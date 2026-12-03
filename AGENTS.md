@@ -5,7 +5,7 @@ Gotero 是 Zotero 7 的纯 Go + `mygo` 原生桌面重写（AGPL-3.0）。所有
 ## 1. 不可触碰的架构红线
 
 1. **禁止 WebView / 隐藏浏览器窗口 / 网页 DOM 界面**：所有主界面、阅读器、弹窗、插件面板一律用 `mygo/ui` 原生绘制；不得引入 `NewWebView`、`ui.WebView`、`LoadURL`/`LoadHTML`/`SetFrontend` 或带 `URL`/`Hidden`/`Page` 的 `WindowOptions`（见 [ADR-0002](docs/adr/0002-no-webview-native-ui-redline.md)）。
-2. **`mygo v0.8.3` 控件 Key 规则**：带状态控件（`Checkbox`、`Radio`、`Select`、`TextInput`、`TextArea`、`Button` 等）必须在构造前通过 `c.Key(...)` 传 Key，禁止构造后再链式调用 `.Key(...)`。
+2. **`mygo v0.11.1` 控件 Key 规则**：带状态控件（`Checkbox`、`Radio`、`Select`、`TextInput`、`TextArea`、`Button` 等）必须在构造前通过 `c.Key(...)` 传 Key，禁止构造后再链式调用 `.Key(...)`。
 3. **不破坏用户数据与旧引用键**：涉及迁移、附件搬运、引用键生成的改动必须可回滚或保留原文件/旧键；未确认前不删除用户本地原文件。
 4. **代码仓不存宣发物料与原型产物**：小红书文案/卡片、官网宣发静态资产、大体积截图（`screenshots/`）与原型画板（`.ryugi/`）一律不提交进代码仓库；代码仓仅保留工程测试（如 `ux_shots_test.go` 默认写向已忽略的 `screenshots/`）与 ADR/PRD 工程文档。
 5. **界面与产品介绍页先画板后写码**：涉及新界面、官网介绍页或视觉改版时，必须先出高保真原型画板经 owner 确认方向后再落实现代码。

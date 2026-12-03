@@ -1,98 +1,124 @@
-# Gotero
+<p align="center">
+  <img src="resources/icon.png" width="88" height="88" alt="Gotero">
+</p>
 
-**Gotero** 是一款基于 **Go + [`mygo`](https://github.com/egoist/mygo)** 原生绘制的跨平台桌面文献管理器（AGPL-3.0）。全应用界面与文档阅读器均采用原生渲染，**不内嵌 WebView、隐藏浏览器或网页 DOM 壳**，追求秒级启动、低内存占用与自包含分发。
+<h1 align="center">Gotero</h1>
+
+<p align="center">
+  <b>不用折腾插件的原生桌面文献库</b><br>
+  <sub>A native desktop reference manager written in Go — fast, light on memory, no embedded browser shell.</sub>
+</p>
+
+<p align="center">
+  <a href="https://gotero.org">官网 gotero.org</a>
+  ·
+  <a href="https://gotero.org/docs/">使用手册</a>
+  ·
+  <a href="https://github.com/Gabyran/Gotero/releases">下载安装包</a>
+  ·
+  <a href="CONTRIBUTING.md">贡献指南</a>
+  ·
+  <a href="docs/README.md">文档中心</a>
+  ·
+  <a href="CHANGELOG.md">变更日志</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/license-AGPL--3.0-1d3557?style=flat-square" alt="AGPL-3.0">
+  <img src="https://img.shields.io/badge/Go-1.27+-1d3557?style=flat-square" alt="Go 1.27+">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4b5260?style=flat-square" alt="macOS | Windows | Linux">
+  <img src="https://img.shields.io/badge/UI-Native%20(Zero%20WebView)-c43c2b?style=flat-square" alt="Zero WebView">
+</p>
+
+---
+
+Gotero 是 Zotero 7 桌面端的纯 Go + [`mygo`](https://github.com/egoist/mygo) 原生重写（GNU AGPL-3.0）。主界面、阅读器、弹窗与插件面板全部原生绘制，**不内嵌 WebView、隐藏浏览器或网页 DOM 壳**（由根目录 [`redline_test.go`](redline_test.go) 机械守卫）。
+
+目标很简单：保留熟悉的文献管理方式，少一点卡顿，也少一点折腾。
 
 > [!NOTE]
-> 当前仓库处于 `v0.1.0` 发布准备阶段，自动化发布流水线与自动更新模块（见 `docs/prd/0002-release-readiness/`）正在收尾。若从源码构建或下载 Nightly 产物试用，请参考下文构建说明与 [文档中心](docs/README.md)。
+> 当前处于 `v0.1.0` 公测准备阶段，安装包与自动更新流水线（见 [`docs/prd/0002-release-readiness/`](docs/prd/0002-release-readiness/README.md)）已就位。从源码构建或参与开发请参考下文与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
----
+## 为什么做 Gotero
 
-## 核心能力速览
+| 模块 | 能力说明 |
+| :--- | :--- |
+| **轻快原生界面** | 零浏览器内核，后台常驻内存占用轻，同时翻阅几百页扫描版 PDF 依然跟手；支持 **PDF / EPUB / Markdown / DOCX** 阅读与批注。 |
+| **护眼扫描阅读与本机离线 OCR** | 内置原始 / 雪色 / 棕褐 / 深色 / 黑色五套纸色，针对单通道灰度扫描件做了深色反色处理；直接调用 **macOS Vision** / **Windows WinRT** 离线识字，自动判断语言、支持自选页码范围、跳过已有文字页，回写隐藏可搜索文字层后版面不变且保留原有批注。 |
+| **高频科研功能原生内置** | 期刊分区（中科院 / JCR / CCF / CSSCI）与被引次数（OpenAlex / Crossref）；**9 家划词翻译**（微软翻译免密钥直连，支持 **DeepSeek**、DeepL、有道、百度、腾讯、彩云、小牛及 OpenAI 兼容接口）+ 术语库 + 生词本；12 色批注、页级阅读热力图、笔记汇总中心、文献矩阵与关系图谱。 |
+| **写作与 AI 接口** | macOS / Windows 版 **Microsoft Word 引文插件**（内置国标 GB/T 7714 等 16 种 CSL 样式与 63 份本地化包）、引用键生成与 `.bib` 自动导出；内置本机只读 **MCP 服务**供本地 AI 工具安全检索书库。 |
+| **同步与抓取不绑官方账号** | **纯 WebDAV 全量同步**（坚果云 / Nextcloud 等）：按设备目录追加 oplog + HLC 字段级合并，免远端锁、首连自动备份、冲突历史可找回，附件沿用 `zotero/<KEY>.zip` 兼容存量目录。<br>**「Gotero 抓取」浏览器扩展**（Chrome / Edge MV3 与 Firefox）：本机端口 `127.0.0.1:23129` + 4 位配对码鉴权，构建期静态打包 715 条站点规则、零 `eval`，支持知网 / Google Scholar 列表多选保存与无规则网页抓取。 |
+| **只读无痛迁移与插件分流** | 从本机 Zotero 数据目录（严格只读复制，不改不删原目录）或线上账号一键迁入文献、分类、批注、附件与密钥；重复导入自动保留 Gotero 新设置与插件。高频能力走纯 Go 内置，长尾 `.xpi` 插件通过修改版 `goja` 运行时继续运行。 |
 
-- **无损只读迁移 Zotero**：
-  - 支持从本机 Zotero 数据目录（严格只读读取，不修改原目录）或 `zotero.org` 在线账号一键导入文献条目、分类、标签、笔记、批注、PDF/EPUB 等附件与全文索引。
-- **原生多格式阅读器与系统本地 OCR**：
-  - 原生渲染 **PDF / EPUB / Markdown / DOCX**，支持连续滚动与双页视图；
-  - 内置 **原始 / 雪色 / 棕褐 / 深色 / 黑色** 五种护眼阅读主题（含灰度扫描件深色反色适配）；
-  - 调用系统原生 **macOS Vision** 与 **Windows WinRT OCR** 识别扫描版 PDF 并回写可搜索文本，无需下载第三方重型模型。
-- **开箱即用的科研效率能力（纯 Go 原生内置）**：
-  - **期刊分区与被引次数**：内置期刊分区 / 影响因子（IF）徽标显示与 OpenAlex / Crossref 被引次数查询；
-  - **9 引擎划词与条目翻译**：支持 Google、Edge、DeepL、百度、腾讯、有道、彩云、小牛翻译及 OpenAI 兼容接口，配套个人**术语库**与**生词本**；
-  - **Ethereal Style 视图组与阅读热力图**：支持自定义列表列、保存/切换视图组、阅读进度统计与页级阅读热力图；
-  - **引用键与 `.bib` 自动导出**：内置引用键生成与多格式转换器（BibTeX / RIS / RDF / XML 等），支持分类/文库 `.bib` 自动导出与 CSL 1.0 引文排版（内置 16 种常用样式与 63 份本地化语言包）；
-  - **12 色自定义批注与知识聚合**：默认 8 色、支持自定义名称与最多 12 色批注；集成**笔记与批注中心**、**文献矩阵**（支持导出 CSV / Markdown）、**关系图谱**；
-  - **本机 MCP 服务**：内置本地 Model Context Protocol 服务端（`search_items`、`get_item`、`get_item_fulltext`、`get_annotations`、`list_collections`、`get_collection_items`），方便本地 AI 工具安全检索文库。
-- **`.xpi` 插件运行时兼容**：
-  - 内置修改版 `goja` JS 引擎（支持 `async generator`）与 XUL / Zotero API 原生控件映射层，兼容以逻辑/菜单/列表列/原生表单为主的社区 `.xpi` 插件；
-  - 严守零 WebView 红线（由根目录 `redline_test.go` 机械保障），明确不支持依赖浏览器内核或 React 网页大面板的插件，核心高频能力均优先提供纯 Go 原生实现。
-- **纯 WebDAV 全量同步（不依赖 Zotero 官方账号）**：
-  - 支持坚果云、Nextcloud 等标准 WebDAV 服务，采用每台设备独立目录追加变更日志（oplog）+ 混合逻辑时钟（HLC）字段级合并方案，无需远端文件锁并保留冲突历史以便找回；
-  - 附件继续沿用 `zotero/<KEY>.zip` 归档格式，可直接兼容存量 WebDAV 附件目录。
-- **自有跨浏览器抓取扩展「Gotero 抓取」**：
-  - 支持 **Chrome / Edge（MV3）** 与 **Firefox（WebExtension）**，通过本机独立端口 `127.0.0.1:23129` 与 **4 位确认码**配对鉴权；
-  - 构建期从 `web/translate/translators.zip` 静态编译打包 **715 条**站点与搜索识别规则（704 条 Web 规则 + 11 条 Search 规则），**零 `eval` / 零远程脚本执行**，支持知网、Google Scholar 列表页多选保存与无规则网页通用元数据抓取（`internal/webcapture`）。
-- **macOS / Windows Microsoft Word 引文插件**：
-  - macOS 通过 `purego` 调用 `libZoteroWordIntegration.dylib` 配合 `Zotero.dotm` / `Zotero.scpt`；Windows 通过 COM 自动化配合 `Gotero.dotm` / `Gotero.bas`，支持在 Word 中插入/编辑引文、刷新、切换样式与生成参考文献表。
+## Zotero 常见插件去向
 
----
+| 原 Zotero 插件 | 在 Gotero 中的方式 | 说明 |
+| :--- | :--- | :--- |
+| **GreenFrog / EasyScholar** | `已原生内置` | 期刊分区、影响因子与被引次数，迁移时可自动带走旧密钥 |
+| **Zotero PDF Translate** | `已原生内置` | 9 家划词翻译（含微软免密钥、DeepSeek、DeepL）+ 术语库与生词本 |
+| **Zotero OCR** | `已原生内置` | macOS / Windows 系统原生离线识字，免装 Tesseract，保留原版面与批注 |
+| **Ethereal Style / Better BibTeX（核心）** | `已原生内置` | 进度评级、页级热力图、视图组、基础引用键与 `.bib` 自动导出 |
+| **Zotero Connector / 官方云同步** | `自有原生替代` | 「Gotero 抓取」跨浏览器扩展 + 坚果云 / Nextcloud 纯 WebDAV 全量同步 |
+| **Reading List / shortDOI / Notero / ZotMoov** | `原版 .xpi 可用` | 迁移向导按需勾选接力，或直接拖入原版 `.xpi` 安装运行 |
+
+> 少数依赖在 PDF 阅读器内嵌网页按钮或复杂 PDF.js DOM 弹窗的小众插件暂不支持，这类能力建议直接使用内置实现（双轨边界见 [ADR-0003](docs/adr/0003-zotero-plugin-dual-track-strategy.md)）。
 
 ## 开发与源码构建
 
 ### 环境要求
 
-- **Go**：`1.27.3`（与 `go.mod` 一致）
-- **Node.js**：`>= 20`（仅构建与测试 `extension/` 浏览器扩展时需要，零外部 npm 依赖）
-- **可选工具**：`ffmpeg` 与中文字体（如 Linux 下的 `fonts-noto-cjk`，仅在本地运行 `ui-preview` 无头录屏测试时需要）
+- **Go**：`1.27.3`（与 [`go.mod`](go.mod) 一致）
+- **Node.js**：`>= 20`（仅构建与测试 [`extension/`](extension/README.md) 浏览器扩展时需要，零外部 npm 依赖）
+- **可选**：`ffmpeg` 与中文字体（仅本地运行 `ui-preview` 无头录屏时需要）
 
-### 常用命令
+### 本地构建与验证门禁
 
 ```bash
-# 1. 文档规范与 Swarm 防撞车门禁
+# 本地构建可执行文件
+go build -o gotero .
+
+# 1. 文档规范与 Swarm 路径防撞车门禁
 go test -count=1 ./internal/doccheck
 
-# 2. 架构红线检查（扫描非测试 Go 源码，禁止 WebView / 隐藏浏览器窗口）
+# 2. 架构红线检查（禁止 WebView 与隐藏浏览器窗口）
 go test -count=1 .
 
-# 3. 静态检查（排除 third_party/）
+# 3. 静态检查与核心测试（排除 third_party/）
 go list ./... | grep -v third_party | xargs go vet
-
-# 4. 运行核心模块测试
 go test -count=1 ./internal/app ./internal/xpi ./internal/store
 
-# 5. 运行全量包测试（排除 third_party/）
-go test -count=1 $(go list ./... | grep -v third_party)
-
-# 6. 构建并测试浏览器扩展「Gotero 抓取」（输出至 extension/dist/）
+# 4. 构建并测试浏览器扩展「Gotero 抓取」（输出至 extension/dist/）
 cd extension && npm test
 ```
 
-### 构建桌面二进制 / 安装包
+<details>
+<summary>使用 mygo 工具链打包各平台安装包</summary>
 
 ```bash
-# 本地直接构建可执行文件
-go build -o gotero .
-
-# 使用 mygo 工具链打包平台安装包（输出至 build/，具体目标由当前平台与环境凭据决定）
 go tool mygo build -platform darwin/universal -skip-notarize
 go tool mygo build -platform windows/amd64
 go tool mygo build -platform linux/amd64
 ```
 
-更多扩展安装与协议说明见 [`extension/README.md`](extension/README.md)。
+更多扩展打包与本地配对协议说明见 [`extension/README.md`](extension/README.md)。
 
----
+</details>
 
-## 文档与发布指引
+## 参与贡献（Human-in-the-loop）
+
+欢迎提交 Issue 与 Pull Request。在动手之前请先阅读 [**`CONTRIBUTING.md`**](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)：
+
+- **欢迎借助 AI / Coding Agent 协作，但强制要求 Human-in-the-loop**：每一份 PR 与 Issue 都必须由真实的人类参与者确认问题、完整通读整个 diff，并用自己的话写清楚改动摘要与验证过程。
+- **不接受无人把关的纯 Agent 自动提交**，也不接受未经维护者邀请、由 Agent 替他人 Issue 顺手跑出来的 PR。
+- **严守架构红线**：禁止引入 WebView / 隐藏浏览器窗口；单 PR 单主题；不向代码仓提交宣发物料、大体积截图或原型画板。
+
+## 文档索引与许可证
 
 - [文档中心（ADR 架构仲裁表 & PRD 施工图）](docs/README.md)
-- [变更日志（CHANGELOG）](CHANGELOG.md)
+- [贡献指南与 Human-in-the-loop 规范](CONTRIBUTING.md)
+- [协作与门禁约定（AGENTS.md）](AGENTS.md)
+- [变更日志（CHANGELOG.md）](CHANGELOG.md)
 - [真机发版冒烟清单（Go / No-Go）](docs/release-checklist.md)
-- [第三方组件与许可证归属说明（THIRD_PARTY_NOTICES）](THIRD_PARTY_NOTICES.md)
-
----
-
-## 许可证
+- [第三方组件与许可证归属说明](THIRD_PARTY_NOTICES.md)
 
 Gotero 依据 **GNU Affero General Public License v3.0（AGPL-3.0）** 发布，完整条款见 [`LICENSE`](LICENSE)。
-
-项目包含或依赖的第三方开源组件、CSL 样式与本地化文件、转换器脚本以及 Word 集成资产的各自版权与许可证归属，请参见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
