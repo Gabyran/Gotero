@@ -1,0 +1,29 @@
+{
+  "id": "EDTF0001",
+  "type": "book",
+  "language": "en",
+  "note": "\noriginal-publisher: Teubner",
+  "publisher": "Loeb",
+  "publisher-place": "Cambridge, MA",
+  "title": "Ancient Rome",
+  "author": [
+    {
+      "family": "",
+      "given": "Livy"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        -429
+      ]
+    ]
+  },
+  "original-date": {
+    "date-parts": [
+      [
+        -100
+      ]
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "ESTH0001",
+  "type": "thesis",
+  "genre": "Tesis doctoral",
+  "language": "es",
+  "publisher": "Universidad Complutense de Madrid",
+  "publisher-place": "Madrid",
+  "title": "La novela histórica en la España contemporánea",
+  "author": [
+    {
+      "family": "García López",
+      "given": "María"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        2018
+      ]
+    ]
+  }
+}

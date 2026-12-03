@@ -1,0 +1,12 @@
+goos: darwin
+goarch: arm64
+pkg: gotero/internal/store
+cpu: Apple M3
+BenchmarkSearch-8          	     300	    156679 ns/op
+BenchmarkSearchChinese-8   	     300	    123882 ns/op
+BenchmarkCollections-8     	     300	    308925 ns/op
+BenchmarkItemList-8        	     300	    369484 ns/op
+BenchmarkDetail-8          	     300	    789300 ns/op
+BenchmarkImport-8          	     300	 204160930 ns/op
+PASS
+ok  	gotero/internal/store	75.176s

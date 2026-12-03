@@ -1,0 +1,709 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"gotero/internal/nreader"
+	"gotero/internal/pdfapi"
+	"gotero/internal/reader"
+)
+
+const (
+	defaultTextFontSize = 12
+	textToolFontSize    = 14
+	textToolWidth       = 200
+	textToolHeight      = 64
+	textEditorMinHeight = 28
+	textEditorMinWidth  = 80
+
+	textMinSize       = 10
+	textHandleSize    = 8
+	textDragThreshold = 4
+	textFontSizeMin   = 6
+	textFontSizeMax   = 192
+
+	textRotateGap     = 16
+	textRotateSticky  = 7
+	textRotateHandleR = 4
+	textRotateHitR    = 7
+)
+
+const (
+	textDragMoving = iota + 1
+	textDragResizing
+	textDragRotating
+)
+
+type textDragState struct {
+	active    bool
+	key       string
+	page      int
+	mode      int
+	corner    int
+	wasActive bool
+	rot0      float32
+	rotation  float32
+	font0     float32
+	font      float32
+	start     nreader.Point
+	rect0     pdfapi.Rect
+	rect      pdfapi.Rect
+	moved     bool
+}
+
+func textFontSize(a nreader.Annotation) float32 {
+	if a.FontSize > 0 {
+		return a.FontSize
+	}
+	return defaultTextFontSize
+}
+
+func textFontZoom(a nreader.Annotation, zoom float32) float32 {
+	if zoom <= 0 {
+		zoom = 1
+	}
+	return max(1, textFontSize(a)*zoom)
+}
+
+func textBody(a nreader.Annotation) string {
+	if s := strings.TrimSpace(a.Text); s != "" {
+		return s
+	}
+	return strings.TrimSpace(a.Comment)
+}
+
+func textRectHit(rects []pdfapi.Rect, pt nreader.Point) bool {
+	for _, rr := range rects {
+		if rr.X1 < rr.X0 || rr.Y1 < rr.Y0 {
+			continue
+		}
+		if pt.X >= rr.X0 && pt.X <= rr.X1 && pt.Y >= rr.Y0 && pt.Y <= rr.Y1 {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *nativeReader) textAt(page int, pt nreader.Point) (nreader.Annotation, bool) {
+	for _, a := range r.annots {
+		if a.Page != page || a.Type != nreader.TypeText {
+			continue
+		}
+		if textRotatedHit(a.Rects, a.Rotation, pt) {
+			return a, true
+		}
+	}
+	return nreader.Annotation{}, false
+}
+
+func textRectCenter(rr pdfapi.Rect) nreader.Point {
+	return nreader.Point{X: (rr.X0 + rr.X1) / 2, Y: (rr.Y0 + rr.Y1) / 2}
+}
+
+func textRotatePoint(p, c nreader.Point, deg float32) nreader.Point {
+	if deg == 0 {
+		return p
+	}
+	sin, cos := math.Sincos(float64(deg) * math.Pi / 180)
+	dx, dy := float64(p.X-c.X), float64(p.Y-c.Y)
+	return nreader.Point{X: c.X + float32(dx*cos-dy*sin), Y: c.Y + float32(dx*sin+dy*cos)}
+}
+
+func textUnrotatePoint(p, c nreader.Point, deg float32) nreader.Point {
+	return textRotatePoint(p, c, -deg)
+}
+
+func textRotatedCorners(rr pdfapi.Rect, deg float32) [4]nreader.Point {
+	c := textRectCenter(rr)
+	corners := [4]nreader.Point{
+		{X: rr.X0, Y: rr.Y0},
+		{X: rr.X1, Y: rr.Y0},
+		{X: rr.X1, Y: rr.Y1},
+		{X: rr.X0, Y: rr.Y1},
+	}
+	for i := range corners {
+		corners[i] = textRotatePoint(corners[i], c, deg)
+	}
+	return corners
+}
+
+func textRotatedHit(rects []pdfapi.Rect, deg float32, pt nreader.Point) bool {
+	for _, rr := range rects {
+		if textRectHit([]pdfapi.Rect{rr}, textUnrotatePoint(pt, textRectCenter(rr), deg)) {
+			return true
+		}
+	}
+	return false
+}
+
+func textToolRect(pt nreader.Point, pageW, pageH float32) pdfapi.Rect {
+	w := min(textToolWidth, max(40, pageW))
+	h := min(textToolHeight, max(20, pageH))
+	x := clampF(pt.X, 0, max(0, pageW-w))
+	y := clampF(pt.Y, 0, max(0, pageH-h))
+	return pdfapi.Rect{X0: x, Y0: y, X1: x + w, Y1: y + h}
+}
+
+func (r *nativeReader) addTextAt(page int, pt nreader.Point) bool {
+	if r.opts.ReadOnly {
+		r.status = "文档只读"
+		return false
+	}
+	if r.opts.Store == nil || r.opts.Key == "" {
+		r.status = "没有可写的数据库"
+		return false
+	}
+	fontSize := r.textSizeDefault()
+	size, err := r.doc.Size(page)
+	if err != nil {
+		r.status = "读取页面失败：" + err.Error()
+		return false
+	}
+	rect := textToolRect(pt, size.W, size.H)
+	a := nreader.Annotation{
+		Key:          reader.GenerateKey(),
+		Type:         nreader.TypeText,
+		Color:        r.pen,
+		AuthorName:   r.opts.Author,
+		Page:         page,
+		PageLabel:    r.labels[page],
+		Rects:        []pdfapi.Rect{rect},
+		FontSize:     fontSize,
+		Rotation:     0,
+		Position:     string(nreader.TextPositionJSON(page, []pdfapi.Rect{rect}, size.H, fontSize, 0)),
+		DateAdded:    isoNow(),
+		DateModified: isoNow(),
+	}
+	a.SortIndex = nreader.SortIndex(page, 0, a.Rects)
+	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
+		r.status = "保存文本批注失败：" + err.Error()
+		return false
+	}
+	r.annots = append(r.annots, a)
+	r.annotRecordCreated(a.Key)
+	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
+	r.active = a.Key
+	r.tool = toolSelect
+	r.sel = nreader.Selection{}
+	r.invalidatePage(page)
+	r.beginTextEdit(a.Key)
+	r.status = "文本批注已创建"
+	return true
+}
+
+func (r *nativeReader) beginTextEdit(key string) bool {
+	a, ok := r.annotationByKey(key)
+	if !ok || a.Type != nreader.TypeText {
+		return false
+	}
+	r.active = a.Key
+	if !r.editable(a) {
+		return false
+	}
+	r.textEditKey = a.Key
+	r.textEditDraft = a.Comment
+	r.textEditFocus = true
+	r.textEditShown = false
+	r.sel = nreader.Selection{}
+	return true
+}
+
+func (r *nativeReader) finishTextEdit() {
+	key := r.textEditKey
+	if key == "" {
+		return
+	}
+	draft := r.textEditDraft
+	r.textEditKey, r.textEditDraft = "", ""
+	r.textEditFocus, r.textEditShown = false, false
+	a, ok := r.annotationByKey(key)
+	if !ok {
+		return
+	}
+	if strings.TrimSpace(draft) == "" {
+		if strings.TrimSpace(a.Text) == "" {
+			r.deleteAnnotation(key)
+			r.status = "文本批注已删除"
+		}
+		return
+	}
+	r.setComment(key, draft)
+}
+
+func (r *nativeReader) textAnnotCanvasRect(a nreader.Annotation) (ui.Rect, bool) {
+	if r.layout == nil || a.Page < 0 || a.Page >= len(r.layout.Pages) || len(a.Rects) == 0 {
+		return ui.Rect{}, false
+	}
+	box := r.layout.Pages[a.Page]
+	dst := ui.Rect{X: box.X - r.scrollX, Y: box.Y - r.scroll, W: box.W, H: box.H}
+	return r.uiRect(box, dst, a.Rects[0]), true
+}
+
+func textHandleCorners(dr ui.Rect) [4]ui.Rect {
+	h := float32(textHandleSize)
+	return [4]ui.Rect{
+		{X: dr.X - h/2, Y: dr.Y - h/2, W: h, H: h},
+		{X: dr.X + dr.W - h/2, Y: dr.Y - h/2, W: h, H: h},
+		{X: dr.X + dr.W - h/2, Y: dr.Y + dr.H - h/2, W: h, H: h},
+		{X: dr.X - h/2, Y: dr.Y + dr.H - h/2, W: h, H: h},
+	}
+}
+
+func textHandleAt(dr ui.Rect, x, y float32) (int, bool) {
+	for i, h := range textHandleCorners(dr) {
+		if x >= h.X && x < h.X+h.W && y >= h.Y && y < h.Y+h.H {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
+func textHandleAtRot(dr ui.Rect, deg float32, x, y float32) (int, bool) {
+	if deg == 0 {
+		return textHandleAt(dr, x, y)
+	}
+	c := nreader.Point{X: dr.X + dr.W/2, Y: dr.Y + dr.H/2}
+	p := textUnrotatePoint(nreader.Point{X: x, Y: y}, c, deg)
+	return textHandleAt(dr, p.X, p.Y)
+}
+
+func (r *nativeReader) textPagePointOn(page int, x, y float32) nreader.Point {
+	box := r.layout.Pages[page]
+	px, py := r.layout.PagePoint(box, x+r.scrollX-box.X, y+r.scroll-box.Y)
+	return nreader.Point{X: px, Y: py}
+}
+
+func (r *nativeReader) textRotateHandleHit(x, y float32) (nreader.Annotation, bool) {
+	if r.layout == nil || r.textEditKey != "" {
+		return nreader.Annotation{}, false
+	}
+	a, ok := r.annotationByKey(r.active)
+	if !ok || a.Type != nreader.TypeText || !r.editable(a) {
+		return nreader.Annotation{}, false
+	}
+	dr, ok := r.textAnnotCanvasRect(a)
+	if !ok {
+		return nreader.Annotation{}, false
+	}
+	if !textRotateHandleTouched(dr, textRotateGap*r.layout.Zoom, a.Rotation, x, y) {
+		return nreader.Annotation{}, false
+	}
+	return a, true
+}
+
+func textRotateHandleTouched(dr ui.Rect, gap, deg, x, y float32) bool {
+	c := nreader.Point{X: dr.X + dr.W/2, Y: dr.Y + dr.H/2}
+	p := textUnrotatePoint(nreader.Point{X: x, Y: y}, c, deg)
+	knob := nreader.Point{X: dr.X + dr.W/2, Y: dr.Y - gap}
+	return math.Hypot(float64(p.X-knob.X), float64(p.Y-knob.Y)) <= textRotateHitR
+}
+
+func textNormalizeDegrees(deg float32) float32 {
+	out := float32(math.Mod(float64(deg), 360))
+	if out < 0 {
+		out += 360
+	}
+	return out
+}
+
+func textSnapDegrees(deg float32) float32 {
+	for _, snap := range []float32{0, 90, 180, 270, 360} {
+		if math.Abs(float64(deg-snap)) <= textRotateSticky {
+			if snap == 360 {
+				return 0
+			}
+			return snap
+		}
+	}
+	return deg
+}
+
+func textRotationFor(rot0 float32, pt, center nreader.Point) float32 {
+	local := textUnrotatePoint(pt, center, rot0)
+	dx, dy := local.X-center.X, local.Y-center.Y
+	if dx == 0 && dy == 0 {
+		return textNormalizeDegrees(rot0)
+	}
+	inc := float32(math.Atan2(float64(dx), float64(-dy)) * 180 / math.Pi)
+	return textSnapDegrees(textNormalizeDegrees(rot0 + inc))
+}
+
+func textCornerCursor(corner int) ui.Cursor {
+	if corner == 1 || corner == 3 {
+		return ui.CursorResizeNESW
+	}
+	return ui.CursorResizeNWSE
+}
+
+func (r *nativeReader) drawTextHandles(p *ui.Painter, dr ui.Rect, col ui.Color) {
+	for _, h := range textHandleCorners(dr) {
+		p.Fill(h, ui.RGBA(255, 255, 255, 1), 1)
+		p.Stroke(h, col, 1, 1)
+	}
+}
+
+func (r *nativeReader) drawTextRotateHandle(p *ui.Painter, dr ui.Rect, col ui.Color) {
+	gap := textRotateGap * r.layout.Zoom
+	cx := dr.X + dr.W/2
+	knob := ui.Rect{X: cx - textRotateHandleR, Y: dr.Y - gap - textRotateHandleR, W: 2 * textRotateHandleR, H: 2 * textRotateHandleR}
+	link := (&ui.Path{}).MoveTo(cx, dr.Y).LineTo(cx, dr.Y-gap).Dash(0, 5, 3)
+	p.StrokePath(link, 1, col)
+	p.Fill(knob, ui.RGBA(255, 255, 255, 1), textRotateHandleR)
+	p.Stroke(knob, col, textRotateHandleR, 1)
+}
+
+func (r *nativeReader) textEditorRect() (ui.Rect, bool) {
+	if r.textEditKey == "" {
+		return ui.Rect{}, false
+	}
+	a, ok := r.annotationByKey(r.textEditKey)
+	if !ok {
+		return ui.Rect{}, false
+	}
+	dr, ok := r.textAnnotCanvasRect(a)
+	if !ok {
+		return ui.Rect{}, false
+	}
+	if dr.W < textEditorMinWidth {
+		dr.X -= (textEditorMinWidth - dr.W) / 2
+		dr.W = textEditorMinWidth
+	}
+	if dr.H < textEditorMinHeight {
+		dr.Y -= (textEditorMinHeight - dr.H) / 2
+		dr.H = textEditorMinHeight
+	}
+	return dr, true
+}
+
+func (r *nativeReader) overTextEditor(x, y float32) bool {
+	dr, ok := r.textEditorRect()
+	return ok && x >= dr.X && x < dr.X+dr.W && y >= dr.Y && y < dr.Y+dr.H
+}
+
+func (r *nativeReader) textAnnotEditor(c *ui.Context) {
+	dr, ok := r.textEditorRect()
+	if !ok {
+		return
+	}
+	t := c.Theme()
+	a, _ := r.annotationByKey(r.textEditKey)
+	size := textFontZoom(a, r.layout.Zoom)
+	field := ui.TextAreaBase(c.Key("text-annot-editor"), &r.textEditDraft).
+		Absolute().Left(dr.X).Top(dr.Y).Width(dr.W).Height(dr.H).
+		Padding(2, 4).Radius(3).Background(t.Background).Border(1, t.Accent).
+		FontSize(size).Label("文本批注编辑").Placeholder("输入文本…").
+		Transform(ui.Rotation(a.Rotation))
+	if r.textEditFocus {
+		r.textEditFocus = false
+		field.Focus()
+	}
+	if field.Focused() {
+		r.textEditShown = true
+	} else if r.textEditShown {
+		r.finishTextEdit()
+		return
+	}
+	field.OnTextKey(func(k ui.TextKey) bool {
+		if k.Key == ui.KeyEscape {
+			r.finishTextEdit()
+			return true
+		}
+		return false
+	})
+}
+
+func (r *nativeReader) drawTextAnnot(p *ui.Painter, dst ui.Rect, box nreader.PageBox, a nreader.Annotation, rr pdfapi.Rect, col ui.Color) {
+	body := textBody(a)
+	if body == "" || r.layout == nil {
+		return
+	}
+	size := textFontZoom(a, r.layout.Zoom)
+	pad := size * 0.15
+	dr := r.uiRect(box, dst, rr)
+	if dr.W <= 1 || dr.H <= 1 {
+		return
+	}
+	inner := ui.Rect{X: dr.X + pad, Y: dr.Y + pad, W: max(1, dr.W-2*pad), H: max(1, dr.H-2*pad)}
+	p.Clip(dr, 0, func() {
+		p.RichText(inner.X, inner.Y, inner.W, ui.Span{Text: body, Size: size, Color: col})
+	})
+}
+
+func textPositionJSON(pos string, page int, rects []pdfapi.Rect, pageH, fontSize, rotation float32) string {
+	fields := map[string]json.RawMessage{}
+	if pos != "" {
+		if err := json.Unmarshal([]byte(pos), &fields); err != nil {
+			fields = map[string]json.RawMessage{}
+		}
+	}
+	pageRaw, _ := json.Marshal(page)
+	fields["pageIndex"] = pageRaw
+	sizeRaw, _ := json.Marshal(float64(fontSize))
+	fields["fontSize"] = sizeRaw
+	rotRaw, _ := json.Marshal(float64(rotation))
+	fields["rotation"] = rotRaw
+	flat := make([][4]float64, 0, len(rects))
+	for _, rr := range nreader.ToPDF(rects, pageH) {
+		flat = append(flat, [4]float64{roundCoord(rr.X0), roundCoord(rr.Y0), roundCoord(rr.X1), roundCoord(rr.Y1)})
+	}
+	rectsRaw, _ := json.Marshal(flat)
+	fields["rects"] = rectsRaw
+	out, _ := json.Marshal(fields)
+	return string(out)
+}
+
+func textMoveRect(orig pdfapi.Rect, from, to nreader.Point, pageW, pageH float32) pdfapi.Rect {
+	dx, dy := to.X-from.X, to.Y-from.Y
+	w, h := orig.W(), orig.H()
+	out := pdfapi.Rect{X0: orig.X0 + dx, Y0: orig.Y0 + dy, X1: orig.X1 + dx, Y1: orig.Y1 + dy}
+	out.X0 = clampF(out.X0, 0, max(0, pageW-w))
+	out.X1 = out.X0 + w
+	out.Y0 = clampF(out.Y0, 0, max(0, pageH-h))
+	out.Y1 = out.Y0 + h
+	return out
+}
+
+func textResizeScale(orig, now pdfapi.Rect) float32 {
+	w1, h1 := orig.W(), orig.H()
+	w2, h2 := now.W(), now.H()
+	if w1 <= 0 || h1 <= 0 || w2 <= 0 || h2 <= 0 {
+		return 0
+	}
+	ar1 := w1 / h1
+	if w2/h2 == ar1 {
+		return w2 / w1
+	}
+	scaledW := h2 * ar1
+	scaledH := w2 / ar1
+	if scaledW <= w2 {
+		return scaledW / w1
+	}
+	return scaledH / h1
+}
+
+func textResizeFont(font0 float32, orig, now pdfapi.Rect) float32 {
+	if font0 <= 0 {
+		return font0
+	}
+	scale := textResizeScale(orig, now)
+	if scale <= 0 {
+		return font0
+	}
+	size := float32(math.Floor(float64(font0*scale)*2) / 2)
+	return clampF(size, textFontSizeMin, textFontSizeMax)
+}
+
+func textResizeRect(orig pdfapi.Rect, corner int, pt nreader.Point, pageW, pageH float32) pdfapi.Rect {
+	out := orig
+	switch corner {
+	case 0:
+		out.X0 = clampF(pt.X, 0, orig.X1-textMinSize)
+		out.Y0 = clampF(pt.Y, 0, orig.Y1-textMinSize)
+	case 1:
+		out.X1 = clampF(pt.X, orig.X0+textMinSize, pageW)
+		out.Y0 = clampF(pt.Y, 0, orig.Y1-textMinSize)
+	case 2:
+		out.X1 = clampF(pt.X, orig.X0+textMinSize, pageW)
+		out.Y1 = clampF(pt.Y, orig.Y0+textMinSize, pageH)
+	case 3:
+		out.X0 = clampF(pt.X, 0, orig.X1-textMinSize)
+		out.Y1 = clampF(pt.Y, orig.Y0+textMinSize, pageH)
+	}
+	return out
+}
+
+func (r *nativeReader) textDragStart(a nreader.Annotation, page int, pt nreader.Point, x, y float32) bool {
+	if r.opts.ReadOnly || r.opts.Store == nil || a.External || len(a.Rects) == 0 || r.layout == nil {
+		return false
+	}
+	if r.textEditKey == a.Key {
+		return false
+	}
+	wasActive := a.Key == r.active
+	mode, corner := textDragMoving, -1
+	if wasActive {
+		if dr, ok := r.textAnnotCanvasRect(a); ok {
+			switch {
+			case textRotateHandleTouched(dr, textRotateGap*r.layout.Zoom, a.Rotation, x, y):
+				mode = textDragRotating
+			default:
+				if c, hit := textHandleAtRot(dr, a.Rotation, x, y); hit {
+					mode, corner = textDragResizing, c
+				}
+			}
+		}
+	}
+	font := textFontSize(a)
+	r.textDrag = textDragState{active: true, key: a.Key, page: page, mode: mode, corner: corner,
+		wasActive: wasActive, rot0: a.Rotation, rotation: a.Rotation, font0: font, font: font,
+		start: pt, rect0: a.Rects[0], rect: a.Rects[0]}
+	r.active = a.Key
+	r.sel = nreader.Selection{}
+	return true
+}
+
+func (r *nativeReader) textDragMove(x, y float32) {
+	d := &r.textDrag
+	if !d.active || r.layout == nil || d.page < 0 || d.page >= len(r.layout.Pages) {
+		return
+	}
+	box := r.layout.Pages[d.page]
+	pt := r.textPagePointOn(d.page, x, y)
+	if !d.moved {
+		if math.Hypot(float64(pt.X-d.start.X), float64(pt.Y-d.start.Y)) <= textDragThreshold {
+			return
+		}
+		d.moved = true
+	}
+	if d.mode == textDragRotating {
+		d.rotation = textRotationFor(d.rot0, pt, textRectCenter(d.rect0))
+		return
+	}
+	if d.mode == textDragResizing {
+		local := textUnrotatePoint(pt, textRectCenter(d.rect0), d.rotation)
+		d.rect = textResizeRect(d.rect0, d.corner, local, box.Points.W, box.Points.H)
+		d.font = textResizeFont(d.font0, d.rect0, d.rect)
+		return
+	}
+	d.rect = textMoveRect(d.rect0, d.start, pt, box.Points.W, box.Points.H)
+}
+
+func (r *nativeReader) cancelTextDrag() {
+	r.textDrag = textDragState{}
+}
+
+func (r *nativeReader) textDragCommit() {
+	d := r.textDrag
+	r.textDrag = textDragState{}
+	if !d.active {
+		return
+	}
+	if !d.moved {
+		if d.wasActive && d.mode != textDragRotating {
+			r.beginTextEdit(d.key)
+		}
+		return
+	}
+	r.setTextRect(d.key, d.rect, d.font, d.rotation)
+}
+
+func (r *nativeReader) setTextRect(key string, rect pdfapi.Rect, fontSize, rotation float32) {
+	prev := r.annotBefore(key)
+	for i := range r.annots {
+		a := &r.annots[i]
+		if a.Key != key {
+			continue
+		}
+		a.Rects = []pdfapi.Rect{rect}
+		if fontSize > 0 {
+			a.FontSize = clampF(fontSize, textFontSizeMin, textFontSizeMax)
+		}
+		a.Rotation = textNormalizeDegrees(rotation)
+		a.Position = textPositionJSON(a.Position, a.Page, a.Rects, r.pageH(a.Page), textFontSize(*a), a.Rotation)
+		a.SortIndex = nreader.SortIndex(a.Page, 0, a.Rects)
+		a.DateModified = isoNow()
+		if r.opts.Store != nil {
+			if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(*a)); err != nil {
+				r.status = "保存文本批注失败：" + err.Error()
+				return
+			}
+		}
+		page := a.Page
+		sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
+		r.invalidatePage(page)
+		r.status = "文本批注已更新"
+		r.annotRecord(prev)
+		return
+	}
+}
+
+func (r *nativeReader) setTextFontSize(key string, size float32) {
+	size = clampF(size, textFontSizeMin, textFontSizeMax)
+	prev := r.annotBefore(key)
+	for i := range r.annots {
+		a := &r.annots[i]
+		if a.Key != key {
+			continue
+		}
+		if textFontSize(*a) == size {
+			return
+		}
+		a.FontSize = size
+		a.Position = textPositionJSON(a.Position, a.Page, a.Rects, r.pageH(a.Page), size, a.Rotation)
+		a.DateModified = isoNow()
+		if r.opts.Store != nil {
+			if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(*a)); err != nil {
+				r.status = "保存字号失败：" + err.Error()
+				return
+			}
+		}
+		r.invalidatePage(a.Page)
+		r.status = "字号已改为 " + strconv.Itoa(int(size))
+		r.annotRecord(prev)
+		return
+	}
+}
+
+func (r *nativeReader) textCursor() (ui.Cursor, bool) {
+	if r.textDrag.active {
+		switch r.textDrag.mode {
+		case textDragResizing:
+			return textCornerCursor(r.textDrag.corner), true
+		case textDragRotating:
+			return ui.CursorMove, true
+		}
+		return ui.CursorGrabbing, true
+	}
+	if !r.ptrSet || r.layout == nil || r.textEditKey != "" {
+		return 0, false
+	}
+	switch r.tool {
+	case toolSelect, toolHighlight, toolUnderline:
+	default:
+		return 0, false
+	}
+	a, ok := r.annotationByKey(r.active)
+	if !ok || a.Type != nreader.TypeText || !r.editable(a) {
+		return 0, false
+	}
+	dr, ok := r.textAnnotCanvasRect(a)
+	if !ok {
+		return 0, false
+	}
+	if textRotateHandleTouched(dr, textRotateGap*r.layout.Zoom, a.Rotation, r.ptrX, r.ptrY) {
+		return ui.CursorMove, true
+	}
+	if c, hit := textHandleAtRot(dr, a.Rotation, r.ptrX, r.ptrY); hit {
+		return textCornerCursor(c), true
+	}
+	if page, pt, ok := r.pagePoint(r.ptrX, r.ptrY); ok && page == a.Page && textRotatedHit(a.Rects, a.Rotation, pt) {
+		return ui.CursorGrab, true
+	}
+	return 0, false
+}
+
+var textFontSizes = []float32{6, 8, 10, 12, 14, 18, 24, 36, 48, 64, 72, 96, 144, 192}
+
+func textFontSizeStep(cur float32, dir int) float32 {
+	if dir > 0 {
+		for _, v := range textFontSizes {
+			if v > cur {
+				return v
+			}
+		}
+		return textFontSizeMax
+	}
+	for _, v := range slices.Backward(textFontSizes) {
+		if v < cur {
+			return v
+		}
+	}
+	return textFontSizeMin
+}

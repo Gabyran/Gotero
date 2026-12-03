@@ -1,0 +1,20 @@
+{
+  "key": "EXTRA001",
+  "version": 9,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "EXTRA001",
+    "version": 9,
+    "itemType": "book",
+    "title": "A Theory of Justice",
+    "creators": [
+      {"creatorType": "author", "firstName": "John", "lastName": "Rawls"}
+    ],
+    "date": "1971",
+    "publisher": "Harvard University Press",
+    "place": "Cambridge, MA",
+    "extra": "Original date: 1971\nOriginal publisher: Belknap Press\nDOI: 10.4159/9780674042605",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

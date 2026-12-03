@@ -1,0 +1,107 @@
+=== BIBLIOGRAPHY TEXT (bibliography) ===
+[1] Full Text PDF[Z/OL]. [2024-02-01]. https://example.org/paper.pdf.
+[2] STEVENS W. The Idea of Order at Key West[M]//VENDLER H. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985: 101-103.
+[3] Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429公元前.
+[4] LECUN Y, BENGIO Y, HINTON G. Deep Learning[J/OL]. Nature, 2015, 521(7553): 436-444. DOI:10.1038/nature14539.
+[5] BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th 版. Chicago: University of Chicago Press, 2016.
+[6] BORGES J L. Ficciones[M]. Buenos Aires: Sur, 1944.
+[7] GARCÍA LÓPEZ M. La novela histórica en la España contemporánea[D]. Madrid: Universidad Complutense de Madrid, 2018.
+[8] RAWLS J. A Theory of Justice[M/OL]. Cambridge, MA: Harvard University Press, 1971. DOI:10.4159/9780674042605.
+[9] Meeting notes[Z].
+[10] VAN GOGH V. Vincent van Gogh: The Letters[M]. London: Thames & Hudson, 2009.
+[11] What Is a Citation? 12[Z/OL]. (2023-09-01). https://example.org/podcast/12.
+[12] LORRIS G de. Le Roman de la Rose[M]. Paris: Champion, vers 1230.
+[13] KING M L Jr. Stride Toward Freedom[M]. New York: Harper & Brothers, 1958.
+[14] CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification[EB/OL]. (2024-01-15)[2024-03-05]. https://docs.citationstyles.org/en/stable/specification.html.
+[15] 张隆溪, 王宁. 中西文化比较研究的方法论反思[J]. 读书, 2019, 12(3): 45-53.
+[16] 费孝通. 乡土中国[M]. 北京: 远山出版社, 2012.
+
+=== BIBLIOGRAPHY HTML (bibliography) ===
+<div class="csl-bib-body" style="line-height: 1.35; ">
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[1]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">Full Text PDF[Z/OL]. [2024-02-01]. <a href="https://example.org/paper.pdf">https://example.org/paper.pdf</a>.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[2]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">STEVENS W. The Idea of Order at Key West[M]//VENDLER H. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985: 101-103.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[3]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429公元前.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[4]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">LECUN Y, BENGIO Y, HINTON G. Deep Learning[J/OL]. Nature, 2015, 521(7553): 436-444. DOI:<a href="https://doi.org/10.1038/nature14539">10.1038/nature14539</a>.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[5]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th 版. Chicago: University of Chicago Press, 2016.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[6]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">BORGES J L. Ficciones[M]. Buenos Aires: Sur, 1944.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[7]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">GARCÍA LÓPEZ M. La novela histórica en la España contemporánea[D]. Madrid: Universidad Complutense de Madrid, 2018.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[8]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">RAWLS J. A Theory of Justice[M/OL]. Cambridge, MA: Harvard University Press, 1971. DOI:<a href="https://doi.org/10.4159/9780674042605">10.4159/9780674042605</a>.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[9]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">Meeting notes[Z].</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[10]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">VAN GOGH V. Vincent van Gogh: The Letters[M]. London: Thames &#38; Hudson, 2009.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[11]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">What Is a Citation? 12[Z/OL]. (2023-09-01). <a href="https://example.org/podcast/12">https://example.org/podcast/12</a>.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[12]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">LORRIS G de. Le Roman de la Rose[M]. Paris: Champion, vers 1230.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[13]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">KING M L Jr. Stride Toward Freedom[M]. New York: Harper &#38; Brothers, 1958.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[14]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification[EB/OL]. (2024-01-15)[2024-03-05]. <a href="https://docs.citationstyles.org/en/stable/specification.html">https://docs.citationstyles.org/en/stable/specification.html</a>.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[15]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">张隆溪, 王宁. 中西文化比较研究的方法论反思[J]. 读书, 2019, 12(3): 45-53.</div>
+  </div>
+  <div class="csl-entry" style="clear: left; ">
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[16]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">费孝通. 乡土中国[M]. 北京: 远山出版社, 2012.</div>
+  </div>
+</div>
+=== BIBLIOGRAPHY RTF (bibliography) ===
+{\rtf \tx504 \li504 \fi-504 \sl240 \slmult1 \sa0 [1]\tab Full Text PDF[Z/OL]. [2024-02-01]. https://example.org/paper.pdf.
+\
+[2]\tab STEVENS W. The Idea of Order at Key West[M]//VENDLER H. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985: 101-103.
+\
+[3]\tab Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429\uc0\u20844{}\uc0\u20803{}\uc0\u21069{}.
+\
+[4]\tab LECUN Y, BENGIO Y, HINTON G. Deep Learning[J/OL]. Nature, 2015, 521(7553): 436-444. DOI:10.1038/nature14539.
+\
+[5]\tab BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th \uc0\u29256{}. Chicago: University of Chicago Press, 2016.
+\
+[6]\tab BORGES J L. Ficciones[M]. Buenos Aires: Sur, 1944.
+\
+[7]\tab GARC\uc0\u205{}A L\uc0\u211{}PEZ M. La novela hist\uc0\u243{}rica en la Espa\uc0\u241{}a contempor\uc0\u225{}nea[D]. Madrid: Universidad Complutense de Madrid, 2018.
+\
+[8]\tab RAWLS J. A Theory of Justice[M/OL]. Cambridge, MA: Harvard University Press, 1971. DOI:10.4159/9780674042605.
+\
+[9]\tab Meeting notes[Z].
+\
+[10]\tab VAN GOGH V. Vincent van Gogh: The Letters[M]. London: Thames & Hudson, 2009.
+\
+[11]\tab What Is a Citation? 12[Z/OL]. (2023-09-01). https://example.org/podcast/12.
+\
+[12]\tab LORRIS G de. Le Roman de la Rose[M]. Paris: Champion, vers 1230.
+\
+[13]\tab KING M L Jr. Stride Toward Freedom[M]. New York: Harper & Brothers, 1958.
+\
+[14]\tab CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification[EB/OL]. (2024-01-15)[2024-03-05]. https://docs.citationstyles.org/en/stable/specification.html.
+\
+[15]\tab \uc0\u24352{}\uc0\u38534{}\uc0\u28330{}, \uc0\u29579{}\uc0\u23425{}. \uc0\u20013{}\uc0\u35199{}\uc0\u25991{}\uc0\u21270{}\uc0\u27604{}\uc0\u36739{}\uc0\u30740{}\uc0\u31350{}\uc0\u30340{}\uc0\u26041{}\uc0\u27861{}\uc0\u35770{}\uc0\u21453{}\uc0\u24605{}[J]. \uc0\u35835{}\uc0\u20070{}, 2019, 12(3): 45-53.
+\
+[16]\tab \uc0\u36153{}\uc0\u23389{}\uc0\u36890{}. \uc0\u20065{}\uc0\u22303{}\uc0\u20013{}\uc0\u22269{}[M]. \uc0\u21271{}\uc0\u20140{}: \uc0\u36828{}\uc0\u23665{}\uc0\u20986{}\uc0\u29256{}\uc0\u31038{}, 2012.
+\
+}
+=== CITATION TEXT ===
+[1]
+=== CITATION HTML ===
+<sup>[1]</sup>

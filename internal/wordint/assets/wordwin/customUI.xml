@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab id="GoteroTab" label="Gotero">
+        <group id="GoteroCitations" label="Citations">
+          <button id="GoteroAddEditCitation" label="Add/Edit Citation" size="large" imageMso="BibliographyInsert" onAction="Gotero.GoteroAddEditCitation"/>
+          <button id="GoteroInsertCitation" label="Add Citation" size="large" imageMso="BibliographyInsert" onAction="Gotero.GoteroInsertCitation"/>
+          <button id="GoteroEditCitation" label="Edit Citation" size="normal" imageMso="BibliographyUpdate" onAction="Gotero.GoteroEditCitation"/>
+          <button id="GoteroRefresh" label="Refresh" size="normal" imageMso="RecurrenceEdit" onAction="Gotero.GoteroRefresh"/>
+        </group>
+        <group id="GoteroBibliography" label="Bibliography">
+          <button id="GoteroAddEditBibliography" label="Add/Edit Bibliography" size="large" imageMso="BibliographyManageSources" onAction="Gotero.GoteroAddEditBibliography"/>
+          <button id="GoteroRemoveCodes" label="Remove Field Codes" size="normal" imageMso="BibliographyRemoveSources" onAction="Gotero.GoteroRemoveCodes"/>
+        </group>
+        <group id="GoteroDocument" label="Document">
+          <button id="GoteroSetDocPrefs" label="Document Preferences" size="normal" imageMso="DocumentProperties" onAction="Gotero.GoteroSetDocPrefs"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

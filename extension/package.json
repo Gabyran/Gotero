@@ -1,0 +1,13 @@
+{
+  "name": "gotero-capture-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gotero 抓取 — 跨浏览器文献抓取扩展（Chrome / Edge MV3 与 Firefox WebExtension）",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check:no-eval": "node scripts/check_no_eval.mjs",
+    "test": "node scripts/build.mjs && node scripts/check_no_eval.mjs && node --test tests/*.test.mjs"
+  }
+}

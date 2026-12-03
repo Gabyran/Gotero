@@ -1,0 +1,59 @@
+{
+  "sessionID": "sess-webpage-001",
+  "uri": "https://www.example.com/articles/coffee-trade",
+  "proxy": false,
+  "items": [
+    {
+      "id": "WEBITEM1",
+      "itemType": "journalArticle",
+      "title": "The Political Economy of Coffee Trade in Andalusia",
+      "creators": [
+        {
+          "firstName": "Elvira",
+          "lastName": "Elguera",
+          "creatorType": "author"
+        },
+        {
+          "firstName": "John",
+          "lastName": "Smith",
+          "creatorType": "author"
+        }
+      ],
+      "abstractNote": "An analysis of coffee trade networks between Andalusia and the Americas.",
+      "publicationTitle": "Revista de la Bruma",
+      "volume": "42",
+      "issue": "3",
+      "pages": "45-67",
+      "date": "2023-05-01",
+      "series": "Estudios",
+      "seriesTitle": "Historia",
+      "DOI": "10.1234/rea.2023.42.3",
+      "ISSN": "1234-5678",
+      "language": "es",
+      "libraryCatalog": "Example Library",
+      "callNumber": "DP302.A5",
+      "url": "https://www.example.com/articles/coffee-trade",
+      "accessDate": "CURRENT_TIMESTAMP",
+      "tags": [
+        {
+          "tag": "coffee",
+          "type": 1
+        },
+        {
+          "tag": "trade",
+          "type": 1
+        }
+      ],
+      "attachments": [
+        {
+          "id": "LINKATT1",
+          "title": "Linked PDF",
+          "url": "https://www.example.com/articles/coffee-trade.pdf",
+          "mimeType": "application/pdf",
+          "snapshot": false
+        }
+      ],
+      "notes": []
+    }
+  ]
+}

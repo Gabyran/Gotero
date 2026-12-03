@@ -1,0 +1,22 @@
+{
+  "id": "ESBOOK01",
+  "type": "book",
+  "language": "es",
+  "number-of-pages": "203",
+  "publisher": "Sur",
+  "publisher-place": "Buenos Aires",
+  "title": "Ficciones",
+  "author": [
+    {
+      "family": "Borges",
+      "given": "Jorge Luis"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        1944
+      ]
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{"run":"first-frame","ms":[218,279,240,236,391,598,727,931],"note":"process start to first painted frame; bare mygo window floor 216-268ms in the same conditions"}
+{"run":"panel-first-frame","ms":[23,41,47,50,65,70,77,86,98],"note":"tray flyout open to first painted frame"}
+{"run":"rss-idle-mb","values":[65,65,80,106],"note":"RSS 8-16s after launch, main window only, no reader"}
+{"run":"store-open+load","ms":[15,22,48,145],"note":"sqlite open, schema check, collections/tags/counts/first item list"}

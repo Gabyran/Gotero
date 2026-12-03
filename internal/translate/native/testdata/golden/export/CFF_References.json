@@ -1,0 +1,8 @@
+{
+ "translatorID": "99A6641F-A8C2-4923-9BBB-0DA87F1E5187",
+ "label": "CFF References",
+ "target": "cff",
+ "displayOptions": null,
+ "itemsFile": "testdata/export_items.json",
+ "error": "Export failed: itemCreators is not iterable"
+}

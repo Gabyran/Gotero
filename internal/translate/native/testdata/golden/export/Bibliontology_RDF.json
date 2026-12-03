@@ -1,0 +1,10 @@
+{
+ "translatorID": "14763d25-8ba0-45df-8f52-b8d1108e7ac9",
+ "label": "Bibliontology RDF",
+ "target": "rdf",
+ "displayOptions": {
+  "exportNotes": true
+ },
+ "itemsFile": "testdata/export_items.json",
+ "error": "Export failed: Cannot read properties of undefined (reading '0')"
+}

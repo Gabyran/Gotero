@@ -1,0 +1,411 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"gotero/internal/connector"
+	"gotero/internal/webcapture"
+)
+
+func drainAppUIQueue(a *App) {
+	for {
+		a.imp.mu.Lock()
+		q := a.imp.queue
+		a.imp.queue = nil
+		a.imp.mu.Unlock()
+		if len(q) == 0 {
+			return
+		}
+		for _, fn := range q {
+			fn()
+		}
+	}
+}
+
+func doCaptureJSON(t *testing.T, method, url, token string, body any) (int, []byte) {
+	t.Helper()
+	var rdr io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, url, rdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, raw
+}
+
+func startPairingHTTP(t *testing.T, baseURL, clientName, browser string) (pairID, code string) {
+	t.Helper()
+	status, raw := doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/pair/start", "", map[string]string{
+		"clientName": clientName,
+		"browser":    browser,
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("pair/start status = %d, body = %s", status, raw)
+	}
+	var res struct {
+		PairID string `json:"pairID"`
+		Code   string `json:"code"`
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.PairID == "" || len(res.Code) != 4 || res.Status != "pending" {
+		t.Fatalf("unexpected pair/start response: %+v", res)
+	}
+	return res.PairID, res.Code
+}
+
+func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
+	a := testApp(t)
+	a.startCaptureServerWith(captureServerOptions{
+		ephemeral: true,
+		capturer:  webcapture.New(nil),
+	})
+	t.Cleanup(a.stopCaptureServer)
+
+	srv := a.captureServer()
+	if srv == nil {
+		t.Fatal("captureServer is nil after startCaptureServerWith")
+	}
+	baseURL := "http://" + srv.Addr()
+
+	// 1. Initiate pairing over HTTP.
+	pairID, code := startPairingHTTP(t, baseURL, "Chrome 抓取助手", "Chrome")
+
+	// 2. Render native 4-digit pairing confirmation dialog and click "允许连接".
+	dlg := ui.NewTester(a.capturePairDialogView, 440, 320)
+	dlg.Frame()
+	if !dlg.HasText(code) {
+		t.Fatalf("pairing dialog missing 4-digit code %q: %v", code, dlg.Texts())
+	}
+	if !dlg.HasText("Chrome 抓取助手（Chrome）") {
+		t.Fatalf("pairing dialog missing client/browser name: %v", dlg.Texts())
+	}
+	if !dlg.HasText("剩余有效时间") {
+		t.Fatalf("pairing dialog missing remaining time hint: %v", dlg.Texts())
+	}
+	if err := dlg.Click("允许连接"); err != nil {
+		t.Fatal(err)
+	}
+	dlg.Frame()
+
+	// 3. Poll /gotero/v1/pair/status to retrieve bearer token.
+	status, raw := doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("pair/status = %d, body = %s", status, raw)
+	}
+	var pollRes connector.PairingStatusResult
+	if err := json.Unmarshal(raw, &pollRes); err != nil {
+		t.Fatal(err)
+	}
+	if pollRes.Status != connector.PairingApproved || pollRes.Token == "" || pollRes.ClientID == "" {
+		t.Fatalf("unexpected poll result: %+v", pollRes)
+	}
+	token1 := pollRes.Token
+
+	// Verify persisted JSON stores TokenHash only (never raw token).
+	storedPref := a.st.Pref(prefCapturePairedClients, "")
+	if storedPref == "" || strings.Contains(storedPref, token1) {
+		t.Fatalf("stored pairedClients invalid or leaks raw token: %q", storedPref)
+	}
+	if !strings.Contains(storedPref, `"tokenHash"`) || !strings.Contains(storedPref, pollRes.ClientID) {
+		t.Fatalf("stored pairedClients missing expected fields: %q", storedPref)
+	}
+
+	// 4. Authenticated /gotero/v1/ping.
+	status, raw = doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/ping", token1, nil)
+	if status != http.StatusOK {
+		t.Fatalf("ping = %d, body = %s", status, raw)
+	}
+	if !strings.Contains(string(raw), `"paired":true`) {
+		t.Fatalf("ping response unexpected: %s", raw)
+	}
+
+	// 5. Authenticated /gotero/v1/capture.
+	captureHTML := `<!DOCTYPE html><html><head>
+		<title>Fallback Title</title>
+		<meta name="citation_title" content="原生桌面网页抓取测试论文">
+		<meta name="citation_author" content="Lin, Ada">
+		<meta name="citation_journal_title" content="Gotero Journal">
+	</head><body></body></html>`
+	status, raw = doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/capture", token1, map[string]any{
+		"url":  "https://example.edu/paper/1",
+		"html": captureHTML,
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("capture = %d, body = %s", status, raw)
+	}
+	drainAppUIQueue(a)
+	foundCapture := false
+	for _, row := range a.items {
+		if row.Title == "原生桌面网页抓取测试论文" {
+			foundCapture = true
+			break
+		}
+	}
+	if !foundCapture {
+		t.Fatalf("captured item not refreshed into App.items: %+v", a.items)
+	}
+	if !strings.Contains(a.status, "原生桌面网页抓取测试论文") {
+		t.Fatalf("status bar not updated after capture: %q", a.status)
+	}
+
+	// 6. Authenticated /gotero/v1/import (BibTeX via App.Import).
+	bib := `@article{gotero2026,
+  title = {Pure Go Reference Management},
+  author = {Grace Hopper},
+  journal = {Systems Quarterly},
+  year = {2026}
+}`
+	status, raw = doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/import", token1, map[string]any{
+		"data": bib,
+		"url":  "https://example.edu/paper/2",
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("import = %d, body = %s", status, raw)
+	}
+	drainAppUIQueue(a)
+	foundImport := false
+	for _, row := range a.items {
+		if row.Title == "Pure Go Reference Management" {
+			foundImport = true
+			break
+		}
+	}
+	if !foundImport {
+		t.Fatalf("imported item not refreshed into App.items: %+v", a.items)
+	}
+
+	// 7. Render captureExtPane, verify paired client & 715 rules note, then revoke via UI button.
+	pane := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() {
+			a.captureExtPane(c)
+		})
+	}, 720, 760)
+	pane.Frame()
+	if !pane.HasText(srv.Addr()) {
+		t.Fatalf("captureExtPane missing listen address %q: %v", srv.Addr(), pane.Texts())
+	}
+	if !pane.HasText("扩展自带 715 条站点识别规则，随扩展一起更新。") {
+		t.Fatalf("captureExtPane missing 715 rules note: %v", pane.Texts())
+	}
+	if !pane.HasText("Chrome 抓取助手") || !pane.HasText("Chrome") {
+		t.Fatalf("captureExtPane missing paired client: %v", pane.Texts())
+	}
+	if err := pane.Click("断开连接"); err != nil {
+		t.Fatal(err)
+	}
+	pane.Frame()
+	if !pane.HasText("暂无已配对浏览器") {
+		t.Fatalf("captureExtPane still lists client after revoke: %v", pane.Texts())
+	}
+
+	// Revoked token must now return 401 Unauthorized.
+	status, _ = doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/ping", token1, nil)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("revoked token ping = %d, want 401", status)
+	}
+
+	// 8. Pair a second client, stop server, and verify persistence across App restart.
+	pairID2, _ := startPairingHTTP(t, baseURL, "Firefox 学术扩展", "Firefox")
+	a.approveCapturePairing(pairID2)
+	status, raw = doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID2, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("pair2 status = %d", status)
+	}
+	var pollRes2 connector.PairingStatusResult
+	if err := json.Unmarshal(raw, &pollRes2); err != nil {
+		t.Fatal(err)
+	}
+	token2 := pollRes2.Token
+	if token2 == "" {
+		t.Fatal("expected non-empty token2")
+	}
+
+	a.stopCaptureServer()
+
+	// Simulate reopening the app against the same SQLite store.
+	a2 := &App{dir: a.dir, st: a.st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1}
+	a2.startCaptureServerWith(captureServerOptions{
+		ephemeral: true,
+		capturer:  webcapture.New(nil),
+	})
+	t.Cleanup(a2.stopCaptureServer)
+
+	srv2 := a2.captureServer()
+	if srv2 == nil {
+		t.Fatal("reopened captureServer is nil")
+	}
+	baseURL2 := "http://" + srv2.Addr()
+
+	// Previously revoked token1 must stay rejected; token2 must stay valid.
+	status, _ = doCaptureJSON(t, http.MethodGet, baseURL2+"/gotero/v1/ping", token1, nil)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("revoked token1 after restart = %d, want 401", status)
+	}
+	status, _ = doCaptureJSON(t, http.MethodGet, baseURL2+"/gotero/v1/ping", token2, nil)
+	if status != http.StatusOK {
+		t.Fatalf("persisted token2 after restart = %d, want 200", status)
+	}
+
+	pane2 := ui.NewTester(a2.captureExtPane, 720, 760)
+	pane2.Frame()
+	if !pane2.HasText("Firefox 学术扩展") || !pane2.HasText("Firefox") {
+		t.Fatalf("reopened captureExtPane missing persisted client: %v", pane2.Texts())
+	}
+}
+
+func TestCaptureExtDialogReject(t *testing.T) {
+	a := prefsTestApp(t)
+	a.startCaptureServerWith(captureServerOptions{
+		ephemeral: true,
+		capturer:  webcapture.New(nil),
+	})
+	t.Cleanup(a.stopCaptureServer)
+
+	baseURL := "http://" + a.captureServer().Addr()
+	pairID, code := startPairingHTTP(t, baseURL, "Edge 扩展", "Edge")
+
+	dlg := ui.NewTester(a.capturePairDialogView, 440, 320)
+	dlg.Frame()
+	if !dlg.HasText(code) {
+		t.Fatalf("dialog missing code %q", code)
+	}
+	if err := dlg.Click("拒绝"); err != nil {
+		t.Fatal(err)
+	}
+	dlg.Frame()
+
+	status, raw := doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("pair/status = %d", status)
+	}
+	var res connector.PairingStatusResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != connector.PairingRejected || res.Token != "" {
+		t.Fatalf("expected rejected pairing without token, got %+v", res)
+	}
+}
+
+func TestCaptureExtPanePendingQuickActionsAndZoteroCompat(t *testing.T) {
+	a := prefsTestApp(t)
+	a.startCaptureServerWith(captureServerOptions{
+		ephemeral: true,
+		capturer:  webcapture.New(nil),
+	})
+	t.Cleanup(a.stopCaptureServer)
+
+	baseURL := "http://" + a.captureServer().Addr()
+	pairID, code := startPairingHTTP(t, baseURL, "Safari 扩展", "Safari")
+
+	pane := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() {
+			a.captureExtPane(c)
+		})
+	}, 720, 760)
+	pane.Frame()
+
+	if !pane.HasText("待处理配对请求") || !pane.HasText("确认码 "+code) {
+		t.Fatalf("captureExtPane missing pending pairing quick section: %v", pane.Texts())
+	}
+	if err := pane.Click("允许连接"); err != nil {
+		t.Fatal(err)
+	}
+	pane.Frame()
+	if pane.HasText("待处理配对请求") {
+		t.Fatalf("pending pairing section still shown after approval: %v", pane.Texts())
+	}
+	if !pane.HasText("Safari 扩展") {
+		t.Fatalf("paired list missing Safari client after approval: %v", pane.Texts())
+	}
+
+	// Verify token issued via settings pane quick-approve.
+	status, raw := doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("pair/status = %d", status)
+	}
+	var res connector.PairingStatusResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != connector.PairingApproved || res.Token == "" {
+		t.Fatalf("expected approved with token, got %+v", res)
+	}
+
+	// Toggle connector.zoteroCompat switch.
+	if !a.st.PrefBool(connector.PrefZoteroCompat, true) {
+		t.Fatal("connector.zoteroCompat should default to true")
+	}
+	if err := pane.Click(captureZoteroCompatLabel); err != nil {
+		t.Fatal(err)
+	}
+	pane.Frame()
+	if a.st.PrefBool(connector.PrefZoteroCompat, true) {
+		t.Fatal("connector.zoteroCompat should be false after toggling switch")
+	}
+	if err := pane.Click(captureZoteroCompatLabel); err != nil {
+		t.Fatal(err)
+	}
+	pane.Frame()
+	if !a.st.PrefBool(connector.PrefZoteroCompat, false) {
+		t.Fatal("connector.zoteroCompat should be true after toggling switch back")
+	}
+}
+
+func TestCaptureExtPortConflict(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	busyPort := ln.Addr().(*net.TCPAddr).Port
+
+	a := prefsTestApp(t)
+	a.startCaptureServerWith(captureServerOptions{
+		port:     busyPort,
+		capturer: webcapture.New(nil),
+	})
+	t.Cleanup(a.stopCaptureServer)
+
+	snap := a.captureStatus()
+	if snap.running || !snap.portConflict {
+		t.Fatalf("expected portConflict=true and running=false, got %+v", snap)
+	}
+	pane := ui.NewTester(a.captureExtPane, 720, 500)
+	pane.Frame()
+	if !pane.HasText(fmt.Sprintf("端口 %d 冲突", connector.CaptureDefaultPort)) {
+		t.Fatalf("pane missing conflict message: %v", pane.Texts())
+	}
+}

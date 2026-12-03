@@ -1,0 +1,1205 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><sru:searchRetrieveResponse xmlns:sru="http://www.loc.gov/zing/srw/"><sru:version>1.1</sru:version><sru:numberOfRecords>7</sru:numberOfRecords><sru:records><sru:record><sru:recordSchema>marcxml</sru:recordSchema><sru:recordPacking>xml</sru:recordPacking><sru:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>01597cam a2200373   4500</leader>
+  <controlfield tag="001">991011948849708606</controlfield>
+  <controlfield tag="003">SpMaBN</controlfield>
+  <controlfield tag="005">20260409085539.0</controlfield>
+  <controlfield tag="008">850530s1984    sp a                spa^^</controlfield>
+  <datafield ind1="7" ind2=" " tag="016">
+    <subfield code="a">bimoBNE19920676740</subfield>
+    <subfield code="z">IBH8505905040</subfield>
+    <subfield code="2">SpMaBN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="017">
+    <subfield code="a">M 41391-1984</subfield>
+    <subfield code="b">Oficina Depósito Legal Madrid</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="020">
+    <subfield code="a">84-376-0494-X</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(OCoLC)434639662</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(SpMaBN)bimo0000158373</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="040">
+    <subfield code="a">IBH</subfield>
+    <subfield code="b">spa</subfield>
+    <subfield code="c">SpMaBN</subfield>
+    <subfield code="e">rdc</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="080">
+    <subfield code="a">860(861)-31"19"</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="100">
+    <subfield code="a">García Márquez, Gabriel</subfield>
+    <subfield code="d">1927-2014</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="240">
+    <subfield code="a">Cien años de soledad</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="245">
+    <subfield code="a">Cien años de soledad</subfield>
+    <subfield code="c">Gabriel García Márquez ; edición de Jacques Joset</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="260">
+    <subfield code="a">Madrid</subfield>
+    <subfield code="b">Cátedra</subfield>
+    <subfield code="c">1984</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="300">
+    <subfield code="a">493 p.</subfield>
+    <subfield code="b">il.</subfield>
+    <subfield code="c">18 cm</subfield>
+  </datafield>
+  <datafield ind1="0" ind2=" " tag="490">
+    <subfield code="a">Letras hispánicas ;</subfield>
+    <subfield code="v">215</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="504">
+    <subfield code="a">Bibliografía: p. 47-65</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="700">
+    <subfield code="a">Joset, Jacques</subfield>
+    <subfield code="d">1943-</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="935">
+    <subfield code="a">bimo0000158373</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="956">
+    <subfield code="a">1 2</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="9">MO01270495</subfield>
+    <subfield code="j">7/129759</subfield>
+    <subfield code="c">SG_RECOLET</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 41391-1984</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO02817122</subfield>
+    <subfield code="j">AHM/247886</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO01270496</subfield>
+    <subfield code="j">DL/254140</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="993">
+    <subfield code="a">713732</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="994">
+    <subfield code="a">MONOMODERN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">7/129759</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1105423959</subfield>
+    <subfield code="d">31/7/2018</subfield>
+    <subfield code="e">31/7/2018</subfield>
+    <subfield code="l">SG_RECOLET</subfield>
+    <subfield code="m">BNMADRID</subfield>
+    <subfield code="n">3</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHM/247886</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">713732-2001</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/254140</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">713732-3001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991011948849708606</subfield>
+    <subfield code="8">221271374170008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="c">Salón General</subfield>
+    <subfield code="d">7/129759</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">SG_RECOLET</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">1</subfield>
+    <subfield code="q">Sede Central (Paseo de Recoletos)</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991011948849708606</subfield>
+    <subfield code="8">221271374130008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/254140</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">2</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+</record></sru:recordData><sru:recordPosition>1</sru:recordPosition></sru:record><sru:record><sru:recordSchema>marcxml</sru:recordSchema><sru:recordPacking>xml</sru:recordPacking><sru:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>03011nam a2200481   4500</leader>
+  <controlfield tag="001">991000389599708606</controlfield>
+  <controlfield tag="003">SpMaBN</controlfield>
+  <controlfield tag="005">20260408135801.0</controlfield>
+  <controlfield tag="008">060227s2005    sp |          ||| ||spa^^</controlfield>
+  <datafield ind1="7" ind2=" " tag="016">
+    <subfield code="a">bimoBNE20060227999</subfield>
+    <subfield code="2">SpMaBN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="017">
+    <subfield code="a">B 33527-2005</subfield>
+    <subfield code="b">Oficina Depósito Legal Barcelona</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="020">
+    <subfield code="a">84-376-0494-X</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(OCoLC)434103442</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(SpMaBN)Mimo0002206366</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="040">
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">spa</subfield>
+    <subfield code="c">SpMaBN</subfield>
+    <subfield code="e">rdc</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="080">
+    <subfield code="a">821.134.2(861)-31"19"</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="100">
+    <subfield code="a">García Márquez, Gabriel</subfield>
+    <subfield code="d">1927-2014</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="240">
+    <subfield code="a">Cien años de soledad</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="245">
+    <subfield code="a">Cien años de soledad</subfield>
+    <subfield code="h">[Texto impreso]</subfield>
+    <subfield code="c">Gabriel García Marquez ; edición de Jacques Joset</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="250">
+    <subfield code="a">17ª ed. act.</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="260">
+    <subfield code="a">Madrid</subfield>
+    <subfield code="b">Cátedra</subfield>
+    <subfield code="c">2005</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="300">
+    <subfield code="a">550 p.</subfield>
+    <subfield code="b">il.</subfield>
+    <subfield code="c">18 cm</subfield>
+  </datafield>
+  <datafield ind1=" " ind2="0" tag="440">
+    <subfield code="a">Letras hispánicas</subfield>
+    <subfield code="v">215</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="504">
+    <subfield code="a">Bibliografía: p. 57-78</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="700">
+    <subfield code="a">Joset, Jacques</subfield>
+    <subfield code="d">1943-</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="935">
+    <subfield code="a">Mimo0002206366</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="956">
+    <subfield code="a">1 2</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">B 33527-2005</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO04838242</subfield>
+    <subfield code="j">AHMO/180213</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">B 715-2007</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">978-84-376-0494-7 (ISBN único)</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO05186665</subfield>
+    <subfield code="j">AHM/857584</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">B 715-2007</subfield>
+    <subfield code="b">Oficina Depósito Legal Barcelona</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">978-84-376-0494-7 (ISBN único)</subfield>
+    <subfield code=".">852. 90</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="9">MO05178509</subfield>
+    <subfield code="k">SB-6</subfield>
+    <subfield code="h">82</subfield>
+    <subfield code="i">CAT</subfield>
+    <subfield code="i">215</subfield>
+    <subfield code="d">AHMo/274808</subfield>
+    <subfield code="c">REF_SALON</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">B 33527-2005</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO04831900</subfield>
+    <subfield code="j">12/346847</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">B 33527-2005</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO04832585</subfield>
+    <subfield code="j">DL/1451869</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">B 715-2007</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">978-84-376-0494-7 (ISBN único)</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO05172956</subfield>
+    <subfield code="j">DL/1569173</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="993">
+    <subfield code="a">4094946</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="994">
+    <subfield code="a">MONOMODERN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHMO/180213</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">4094946-1001</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">27/11/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHM/857584</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">4094946-2001</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">27/11/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">12/346847</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1103577474</subfield>
+    <subfield code="d">3/8/2011</subfield>
+    <subfield code="e">18/7/2011</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="n">2</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">27/11/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/1451869</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">4094946-5001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">27/11/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/1569173</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">4094946-6001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">26/9/2008</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHMO/466705</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1001555592</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">24/8/2009</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+    <subfield code="o">.PUBLIC. B 27832-2009. 978-84-376-0494-7</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/1807242</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1001555594</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">24/8/2009</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+    <subfield code="o">.PUBLIC. B 27832-2009. 978-84-376-0494-7</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">SB-6 82 CAT 215</subfield>
+    <subfield code="w">CDU</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1105838340</subfield>
+    <subfield code="d">8/4/2024</subfield>
+    <subfield code="e">8/4/2024</subfield>
+    <subfield code="l">REF_SALON</subfield>
+    <subfield code="m">BNMADRID</subfield>
+    <subfield code="n">3</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">REFERENCIA</subfield>
+    <subfield code="u">27/11/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991000389599708606</subfield>
+    <subfield code="8">22944960620008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="c">Salón General. Referencia</subfield>
+    <subfield code="d">SB-6 82 CAT 215</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">REF_SALON</subfield>
+    <subfield code="k">9</subfield>
+    <subfield code="p">1</subfield>
+    <subfield code="q">Sede Central (Paseo de Recoletos)</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991000389599708606</subfield>
+    <subfield code="8">22944960720008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Salón General-Petición anticipada</subfield>
+    <subfield code="d">12/346847</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">SG_PETANTI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">2</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991000389599708606</subfield>
+    <subfield code="8">22944960640008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/1807242</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">3</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991000389599708606</subfield>
+    <subfield code="8">22944960680008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/1569173</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">4</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991000389599708606</subfield>
+    <subfield code="8">22944960700008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/1451869</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">5</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+</record></sru:recordData><sru:recordPosition>2</sru:recordPosition></sru:record><sru:record><sru:recordSchema>marcxml</sru:recordSchema><sru:recordPacking>xml</sru:recordPacking><sru:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>02777cam a2200481   4500</leader>
+  <controlfield tag="001">991003142079708606</controlfield>
+  <controlfield tag="003">SpMaBN</controlfield>
+  <controlfield tag="005">20260408185721.0</controlfield>
+  <controlfield tag="008">000731s2000    sp |          ||| ||spa^^</controlfield>
+  <datafield ind1="7" ind2=" " tag="016">
+    <subfield code="a">bimoBNE20001690545</subfield>
+    <subfield code="2">SpMaBN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="017">
+    <subfield code="a">M 16638-2000</subfield>
+    <subfield code="b">Oficina Depósito Legal Madrid</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="020">
+    <subfield code="a">84-376-0494-X</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(OCoLC)433024051</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(SpMaBN)bimo0001586162</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="040">
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">spa</subfield>
+    <subfield code="c">SpMaBN</subfield>
+    <subfield code="e">rdc</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="080">
+    <subfield code="a">821.134.2(861)-31"19"</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="100">
+    <subfield code="a">García Márquez, Gabriel</subfield>
+    <subfield code="d">1927-2014</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="240">
+    <subfield code="a">Cien años de soledad</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="245">
+    <subfield code="a">Cien años de soledad</subfield>
+    <subfield code="h">[Texto impreso]</subfield>
+    <subfield code="c">Gabriel García Márquez ; edición de Jacques Joset</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="250">
+    <subfield code="a">10ª ed.</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="260">
+    <subfield code="a">Madrid</subfield>
+    <subfield code="b">Cátedra</subfield>
+    <subfield code="c">[2000]</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="300">
+    <subfield code="a">548 p.</subfield>
+    <subfield code="b">il.</subfield>
+    <subfield code="c">18 cm</subfield>
+  </datafield>
+  <datafield ind1=" " ind2="0" tag="440">
+    <subfield code="a">Letras hispánicas</subfield>
+    <subfield code="v">215</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="504">
+    <subfield code="a">Bibliografía: p. 57-76</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="1" tag="700">
+    <subfield code="a">Joset, Jacques</subfield>
+    <subfield code="d">1943-</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="935">
+    <subfield code="a">bimo0001586162</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="956">
+    <subfield code="a">2</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 16638-2000</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO03345150</subfield>
+    <subfield code="j">12/29467</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 25609-2002</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO02841694</subfield>
+    <subfield code="j">AHM/265855</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 16638-2000</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO03473681</subfield>
+    <subfield code="j">AHM/463485</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 25609-2002</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO04651501</subfield>
+    <subfield code="j">AHM/824376</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 16638-2000</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO03346467</subfield>
+    <subfield code="j">DL/993952</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 25609-2002</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO03854225</subfield>
+    <subfield code="j">DL/1150541</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 42531-2002</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO03921605</subfield>
+    <subfield code="j">DL/1178269</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="993">
+    <subfield code="a">2141521</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="994">
+    <subfield code="a">MONOMODERN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">12/29467</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1001825644</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">6/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+    <subfield code="o">.STAFF. R. 3345150</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHM/265855</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">2141521-3001</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">6/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHM/463485</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">2141521-4001</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">6/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHM/824376</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">2141521-5001</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">6/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/993952</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">2141521-6001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">6/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/1150541</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">2141521-7001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">6/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/1178269</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">2141521-8001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">6/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991003142079708606</subfield>
+    <subfield code="8">221182847910008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Salón General-Petición anticipada</subfield>
+    <subfield code="d">12/29467</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">SG_PETANTI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">1</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991003142079708606</subfield>
+    <subfield code="8">221182847790008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/1178269</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">2</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991003142079708606</subfield>
+    <subfield code="8">221182847830008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/993952</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">3</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991003142079708606</subfield>
+    <subfield code="8">221182847810008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/1150541</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">4</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+</record></sru:recordData><sru:recordPosition>3</sru:recordPosition></sru:record><sru:record><sru:recordSchema>marcxml</sru:recordSchema><sru:recordPacking>xml</sru:recordPacking><sru:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>01760nam a2200397 i 4500</leader>
+  <controlfield tag="001">991008530449708606</controlfield>
+  <controlfield tag="003">SpMaBN</controlfield>
+  <controlfield tag="005">20260409061411.0</controlfield>
+  <controlfield tag="008">891106s1987    sp                  spa^^</controlfield>
+  <datafield ind1=" " ind2=" " tag="015">
+    <subfield code="a">1989-NOV-22283</subfield>
+  </datafield>
+  <datafield ind1="7" ind2=" " tag="016">
+    <subfield code="a">bimoBNE19910584793</subfield>
+    <subfield code="z">SAB9000063895</subfield>
+    <subfield code="2">SpMaBN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="017">
+    <subfield code="a">M 31073-1987</subfield>
+    <subfield code="b">Oficina Depósito Legal Madrid</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="020">
+    <subfield code="a">84-376-0494-X</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(OCoLC)435359261</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(SpMaBN)bimo0000057725</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="040">
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">spa</subfield>
+    <subfield code="c">SpMaBN</subfield>
+    <subfield code="e">rdc</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="080">
+    <subfield code="a">860(861)-31"19"</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="100">
+    <subfield code="a">García Márquez, Gabriel</subfield>
+    <subfield code="d">1927-2014</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="240">
+    <subfield code="a">Cien años de soledad</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="245">
+    <subfield code="a">Cien años de soledad</subfield>
+    <subfield code="h">[Texto impreso]</subfield>
+    <subfield code="c">Gabriel García Márquez ; edición de Jacques Joset</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="250">
+    <subfield code="a">3ª ed.</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="260">
+    <subfield code="a">Madrid</subfield>
+    <subfield code="b">Cátedra</subfield>
+    <subfield code="c">D.L. 1987</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="300">
+    <subfield code="a">493 p.</subfield>
+    <subfield code="b">il.</subfield>
+    <subfield code="c">18 cm</subfield>
+  </datafield>
+  <datafield ind1=" " ind2="0" tag="440">
+    <subfield code="a">Letras hispánicas</subfield>
+    <subfield code="v">215</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="504">
+    <subfield code="a">Bibliografía: p. 47-65</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="700">
+    <subfield code="a">Joset, Jacques</subfield>
+    <subfield code="d">1943-</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="935">
+    <subfield code="a">bimo0000057725</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="956">
+    <subfield code="a">1 2</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 31073-1987</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="9">MO01648275</subfield>
+    <subfield code="j">3/168122</subfield>
+    <subfield code="c">SG_RECOLET</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 31073-1987</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO02555027</subfield>
+    <subfield code="j">AHM/24437</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">017.</subfield>
+    <subfield code="a">M 31073-1987</subfield>
+    <subfield code=".">020.</subfield>
+    <subfield code="a">84-376-0494-X</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO01648277</subfield>
+    <subfield code="j">DL/377643</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="993">
+    <subfield code="a">613084</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="994">
+    <subfield code="a">MONOMODERN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">3/168122</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1103173317</subfield>
+    <subfield code="d">15/7/2011</subfield>
+    <subfield code="e">15/7/2011</subfield>
+    <subfield code="l">SG_RECOLET</subfield>
+    <subfield code="m">BNMADRID</subfield>
+    <subfield code="n">1</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">UNKNOWN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">AHM/24437</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">613084-2001</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/377643</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">613084-3001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991008530449708606</subfield>
+    <subfield code="8">221332147970008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="c">Salón General</subfield>
+    <subfield code="d">3/168122</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">SG_RECOLET</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">1</subfield>
+    <subfield code="q">Sede Central (Paseo de Recoletos)</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991008530449708606</subfield>
+    <subfield code="8">221332147930008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/377643</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">2</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+</record></sru:recordData><sru:recordPosition>4</sru:recordPosition></sru:record><sru:record><sru:recordSchema>marcxml</sru:recordSchema><sru:recordPacking>xml</sru:recordPacking><sru:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>01389nam a2200361   4500</leader>
+  <controlfield tag="001">991013355149708606</controlfield>
+  <controlfield tag="003">SpMaBN</controlfield>
+  <controlfield tag="005">20260409091435.0</controlfield>
+  <controlfield tag="008">871202s1986    sp a                spa^^</controlfield>
+  <datafield ind1="7" ind2=" " tag="016">
+    <subfield code="a">bimoBNE19921118764</subfield>
+    <subfield code="z">IBH8705216399</subfield>
+    <subfield code="2">SpMaBN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="017">
+    <subfield code="a">M 13321-1986</subfield>
+    <subfield code="b">Oficina Depósito Legal Madrid</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="020">
+    <subfield code="a">84-376-0494-X</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(OCoLC)434032394</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(SpMaBN)bimo0000197184</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="040">
+    <subfield code="a">IBH</subfield>
+    <subfield code="b">spa</subfield>
+    <subfield code="c">SpMaBN</subfield>
+    <subfield code="e">rdc</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="080">
+    <subfield code="a">860(861)-31"19"</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="100">
+    <subfield code="a">García Márquez, Gabriel</subfield>
+    <subfield code="d">1927-2014</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="240">
+    <subfield code="a">Cien años de soledad</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="0" tag="245">
+    <subfield code="a">Cien años de soledad</subfield>
+    <subfield code="h">[Texto impreso]</subfield>
+    <subfield code="c">Gabriel García Márquez ; edición de Jacques Joset</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="250">
+    <subfield code="a">[2ª ed.]</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="260">
+    <subfield code="a">Madrid</subfield>
+    <subfield code="b">Cátedra</subfield>
+    <subfield code="c">D.L. 1986</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="300">
+    <subfield code="a">493 p.</subfield>
+    <subfield code="b">fot.</subfield>
+    <subfield code="c">18 cm</subfield>
+  </datafield>
+  <datafield ind1="0" ind2=" " tag="490">
+    <subfield code="a">Letras hispánicas ;</subfield>
+    <subfield code="v">215</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="504">
+    <subfield code="a">Bibliografía: p. 47-65</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="700">
+    <subfield code="a">Joset, Jacques</subfield>
+    <subfield code="d">1943-</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="935">
+    <subfield code="a">bimo0000197184</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="956">
+    <subfield code="a">1 2</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="9">MO01425509</subfield>
+    <subfield code="j">3/124727</subfield>
+    <subfield code="c">SG_RECOLET</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="9">MO01425510</subfield>
+    <subfield code="j">DL/316008</subfield>
+    <subfield code="c">CONSERVACI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="993">
+    <subfield code="a">752543</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="994">
+    <subfield code="a">MONOMODERN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">3/124727</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">752543-1001</subfield>
+    <subfield code="l">SG_RECOLET</subfield>
+    <subfield code="m">BNMADRID</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">DL/316008</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">752543-2001</subfield>
+    <subfield code="l">CONSERVACI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">NO_PRESTA</subfield>
+    <subfield code="u">5/10/2007</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DEPOSITO_LEGAL</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991013355149708606</subfield>
+    <subfield code="8">221314847970008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNMADRID</subfield>
+    <subfield code="c">Salón General</subfield>
+    <subfield code="d">3/124727</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">SG_RECOLET</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">1</subfield>
+    <subfield code="q">Sede Central (Paseo de Recoletos)</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991013355149708606</subfield>
+    <subfield code="8">221314847950008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Ejemplar de conservación</subfield>
+    <subfield code="d">DL/316008</subfield>
+    <subfield code="e">available</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">0</subfield>
+    <subfield code="j">CONSERVACI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">2</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+</record></sru:recordData><sru:recordPosition>5</sru:recordPosition></sru:record></sru:records><sru:nextRecordPosition>6</sru:nextRecordPosition><sru:extraResponseData xmlns:xb="http://www.exlibris.com/repository/search/xmlbeans/">
+  <xb:exact>true</xb:exact>
+  <xb:responseDate>2026-11-10T10:58:54+0100</xb:responseDate>
+</sru:extraResponseData></sru:searchRetrieveResponse>

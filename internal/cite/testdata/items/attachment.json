@@ -1,0 +1,14 @@
+{
+  "key": "ATT00001",
+  "version": 1,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "ATT00001",
+    "version": 1,
+    "itemType": "attachment",
+    "title": "Full Text PDF",
+    "url": "https://example.org/paper.pdf",
+    "accessDate": "2024-02-01",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

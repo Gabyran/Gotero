@@ -1,0 +1,190 @@
+name: Nightly
+
+on:
+  schedule:
+    # 每日北京时间凌晨 03:00 (UTC 19:00)
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-matrix:
+    name: Test Matrix (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Go vet (exclude third_party)
+        run: go list ./... | grep -v third_party | xargs go vet
+
+      - name: Go full test suite (exclude third_party)
+        run: |
+          go list ./... | grep -v third_party > packages.txt
+          go test -count=1 $(cat packages.txt)
+
+      - name: Extension test suite
+        working-directory: extension
+        run: npm test
+
+  ui-preview-video:
+    name: Nightly UI Preview Video
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install ffmpeg and CJK fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
+
+      - name: Record headless UI frames
+        run: GOTERO_PREVIEW_DIR="$PWD/nightly-preview" go test -count=1 -v ./internal/app -run '^TestUIPreviewRecording$'
+
+      - name: Encode nightly preview video and contact sheet
+        run: |
+          ffmpeg -y -framerate 30 -i nightly-preview/frame-%04d.png \
+            -c:v libx264 -pix_fmt yuv420p -movflags +faststart -crf 20 \
+            nightly-preview/nightly-preview.mp4
+          ffmpeg -y -pattern_type glob -i 'nightly-preview/stills/*.png' \
+            -vf "scale=640:400,tile=2x5:margin=8:padding=8:color=0x1e293b" \
+            -frames:v 1 -update 1 \
+            nightly-preview/contact-sheet.png
+          ls -lh nightly-preview/nightly-preview.mp4 nightly-preview/contact-sheet.png
+
+      - name: Upload nightly preview video
+        uses: actions/upload-artifact@v4
+        with:
+          name: gotero-nightly-preview
+          retention-days: 14
+          path: |
+            nightly-preview/nightly-preview.mp4
+            nightly-preview/contact-sheet.png
+            nightly-preview/stills/*.png
+            nightly-preview/manifest.json
+
+  package-nightly:
+    name: Package Nightly (${{ matrix.platform }})
+    needs: [test-matrix]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin/universal
+            artifact: gotero-nightly-darwin-universal
+          - os: windows-latest
+            platform: windows/amd64
+            artifact: gotero-nightly-windows-amd64
+          - os: ubuntu-latest
+            platform: linux/amd64
+            artifact: gotero-nightly-linux-amd64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build and stage browser extensions for embedding
+        run: |
+          (cd extension && npm run build)
+          go run ./cmd/stageext
+
+      - name: Import macOS signing certificate (when configured)
+        if: matrix.platform == 'darwin/universal'
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE_P12" ]; then
+            echo "MACOS_CERTIFICATE_P12 not configured; skipping signing certificate import."
+            exit 0
+          fi
+          KC_PASS="${KEYCHAIN_PASSWORD:-gotero-ci-keychain}"
+          KEYCHAIN_PATH="$RUNNER_TEMP/gotero-signing.keychain-db"
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KC_PASS" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychain -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KEYCHAIN_PATH"
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Build macOS universal DMG
+        if: matrix.platform == 'darwin/universal'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          if [ -n "$MACOS_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY"
+          elif [ -n "$MACOS_SIGNING_IDENTITY" ]; then
+            go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY" -skip-notarize
+          else
+            go tool mygo build -platform darwin/universal -skip-notarize
+          fi
+
+      - name: Build Windows NSIS installer
+        if: matrix.platform == 'windows/amd64'
+        run: go tool mygo build -platform windows/amd64
+
+      - name: Build Linux packages (.deb & .tar.gz)
+        if: matrix.platform == 'linux/amd64'
+        run: go tool mygo build -platform linux/amd64
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd build
+          if command -v sha256sum >/dev/null 2>&1; then
+            find . -type f ! -name 'SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          else
+            find . -type f ! -name 'SHA256SUMS' -print0 | sort -z | xargs -0 shasum -a 256 > SHA256SUMS
+          fi
+          cat SHA256SUMS
+
+      - name: Upload nightly installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          retention-days: 14
+          path: build/**

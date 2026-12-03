@@ -1,0 +1,20 @@
+{
+  "key": "PART0001",
+  "version": 2,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "PART0001",
+    "version": 2,
+    "itemType": "book",
+    "title": "Vincent van Gogh: The Letters",
+    "creators": [
+      {"creatorType": "author", "firstName": "Vincent", "lastName": "van Gogh"},
+      {"creatorType": "editor", "firstName": "Leo", "lastName": "Jansen"}
+    ],
+    "date": "2009",
+    "publisher": "Thames & Hudson",
+    "place": "London",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

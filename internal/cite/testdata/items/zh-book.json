@@ -1,0 +1,20 @@
+{
+  "key": "ZHBOOK01",
+  "version": 21,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "ZHBOOK01",
+    "version": 21,
+    "itemType": "book",
+    "title": "乡土中国",
+    "creators": [
+      {"creatorType": "author", "firstName": "孝通", "lastName": "费"}
+    ],
+    "date": "2012",
+    "publisher": "远山出版社",
+    "place": "北京",
+    "language": "zh-CN",
+    "numPages": "128",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "Gotero",
+  "slug": "gotero",
+  "identifier": "org.gotero.Gotero",
+  "version": "0.1.0",
+  "copyright": "Copyright © 2026 Gabyran",
+  "publisher": "Gabyran",
+  "license": "AGPL-3.0",
+  "icon": "resources/icon.png",
+  "out": "build",
+  "fileAssociations": [
+    {
+      "ext": ["csl"],
+      "name": "CSL Style",
+      "mimeType": "application/vnd.citationstyles.style+xml"
+    }
+  ],
+  "windows": {
+    "installDirName": "Gotero"
+  },
+  "updates": null,
+  "_updatesTemplate": {
+    "_note": "运行 `go tool mygo keygen` 生成签名密钥对后，将公钥填入 updates.publicKey，并配置公开下载源 url 或公开仓库 github（Private 主仓请勿填自身，参见 ADR-0004）；私钥仅存 MYGO_UPDATER_PRIVATE_KEY Secret，严禁提交到仓库。",
+    "publicKey": "",
+    "github": "",
+    "url": "",
+    "tagPrefix": "v",
+    "changelog": "CHANGELOG.md",
+    "deltas": 3
+  }
+}

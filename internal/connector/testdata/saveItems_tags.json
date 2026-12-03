@@ -1,0 +1,16 @@
+{
+  "sessionID": "sess-tags-001",
+  "uri": "https://www.example.com/notes/field-notes",
+  "proxy": false,
+  "items": [
+    {
+      "id": "TAGITEM1",
+      "itemType": "journalArticle",
+      "title": "Field Notes on Coastal Weather",
+      "tags": [
+        { "tag": "muestra", "type": 1 },
+        { "tag": "propia", "type": 0 }
+      ]
+    }
+  ]
+}

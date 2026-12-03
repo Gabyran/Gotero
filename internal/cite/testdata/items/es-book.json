@@ -1,0 +1,20 @@
+{
+  "key": "ESBOOK01",
+  "version": 3,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "ESBOOK01",
+    "version": 3,
+    "itemType": "book",
+    "title": "Ficciones",
+    "creators": [
+      {"creatorType": "author", "firstName": "Jorge Luis", "lastName": "Borges"}
+    ],
+    "date": "1944",
+    "publisher": "Sur",
+    "place": "Buenos Aires",
+    "language": "es",
+    "numPages": "203",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

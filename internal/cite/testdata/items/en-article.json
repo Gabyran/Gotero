@@ -1,0 +1,25 @@
+{
+  "key": "ENART001",
+  "version": 7,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "ENART001",
+    "version": 7,
+    "itemType": "journalArticle",
+    "title": "Deep Learning",
+    "creators": [
+      {"creatorType": "author", "firstName": "Yann", "lastName": "LeCun"},
+      {"creatorType": "author", "firstName": "Yoshua", "lastName": "Bengio"},
+      {"creatorType": "author", "firstName": "Geoffrey", "lastName": "Hinton"}
+    ],
+    "publicationTitle": "Nature",
+    "volume": "521",
+    "issue": "7553",
+    "pages": "436-444",
+    "date": "2015-05-28",
+    "DOI": "10.1038/nature14539",
+    "url": "https://doi.org/10.1038/nature14539",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

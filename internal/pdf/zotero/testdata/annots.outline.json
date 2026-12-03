@@ -1,0 +1,318 @@
+{
+  "pdfjs": [
+    {
+      "action": null,
+      "dest": "chap1",
+      "url": null,
+      "title": "Chapter 1",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "count": 2,
+      "bold": false,
+      "italic": false,
+      "items": [
+        {
+          "action": null,
+          "dest": [
+            {
+              "num": 3,
+              "gen": 0
+            },
+            {
+              "name": "FitH"
+            },
+            650
+          ],
+          "url": null,
+          "title": "Section 1.1",
+          "color": [
+            255,
+            0,
+            0
+          ],
+          "bold": true,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "sec12",
+          "url": null,
+          "title": "Section 1.2",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        }
+      ]
+    },
+    {
+      "action": null,
+      "dest": [
+        {
+          "num": 4,
+          "gen": 0
+        },
+        {
+          "name": "Fit"
+        }
+      ],
+      "url": null,
+      "title": "Chapter 2",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "count": -2,
+      "bold": true,
+      "italic": true,
+      "items": [
+        {
+          "action": null,
+          "dest": "chap2name",
+          "url": null,
+          "title": "Section 2.1",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "sec21",
+          "url": null,
+          "title": "Section 2.2",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        }
+      ]
+    },
+    {
+      "action": null,
+      "dest": null,
+      "url": "https://example.org/path?q=1",
+      "unsafeUrl": "https://example.org/path?q=1",
+      "title": "Website",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    },
+    {
+      "action": null,
+      "dest": null,
+      "url": null,
+      "unsafeUrl": "other.pdf#[0,{\"name\":\"Fit\"}]",
+      "title": "Remote",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    },
+    {
+      "action": null,
+      "dest": null,
+      "url": null,
+      "unsafeUrl": "doc.pdf",
+      "title": "Launch",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    },
+    {
+      "action": null,
+      "dest": "missing",
+      "url": null,
+      "title": "第三章\r  ü",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    },
+    {
+      "action": null,
+      "dest": [
+        1,
+        {
+          "name": "XYZ"
+        },
+        100,
+        200,
+        null
+      ],
+      "url": null,
+      "title": "Page index dest",
+      "color": [
+        0,
+        128,
+        255
+      ],
+      "bold": false,
+      "italic": true,
+      "items": []
+    }
+  ],
+  "zotero": [
+    {
+      "title": "Chapter 1",
+      "items": [
+        {
+          "title": "Section 1.1",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 0,
+              "rect": [
+                0,
+                650,
+                0,
+                650
+              ]
+            }
+          }
+        },
+        {
+          "title": "Section 1.2",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 0,
+              "rect": [
+                0,
+                792,
+                0,
+                792
+              ]
+            }
+          }
+        }
+      ],
+      "location": {
+        "position": {
+          "pageIndex": 0,
+          "rect": [
+            72,
+            720,
+            72,
+            720
+          ]
+        }
+      }
+    },
+    {
+      "title": "Chapter 2",
+      "items": [
+        {
+          "title": "Section 2.1",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 1,
+              "rect": [
+                50,
+                500,
+                50,
+                500
+              ]
+            }
+          }
+        },
+        {
+          "title": "Section 2.2",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 1,
+              "rect": [
+                100,
+                200,
+                100,
+                200
+              ]
+            }
+          }
+        }
+      ],
+      "location": {
+        "position": {
+          "pageIndex": 1,
+          "rect": [
+            50,
+            742,
+            50,
+            742
+          ]
+        }
+      }
+    },
+    {
+      "title": "Website",
+      "items": [],
+      "url": "https://example.org/path?q=1"
+    },
+    {
+      "title": "Remote",
+      "items": [],
+      "url": "other.pdf#[0,{\"name\":\"Fit\"}]"
+    },
+    {
+      "title": "Launch",
+      "items": [],
+      "url": "doc.pdf"
+    },
+    {
+      "title": "第三章 ü",
+      "items": []
+    },
+    {
+      "title": "Page index dest",
+      "items": [],
+      "location": {
+        "position": {
+          "pageIndex": 1,
+          "rect": [
+            100,
+            200,
+            100,
+            200
+          ]
+        }
+      }
+    }
+  ]
+}

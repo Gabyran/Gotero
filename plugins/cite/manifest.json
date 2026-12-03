@@ -1,0 +1,19 @@
+{
+  "name": "cite",
+  "version": "0.1.0",
+  "description": "Copy a formatted citation for the selected item",
+  "commands": [
+    { "id": "copy", "title": "Copy citation" }
+  ],
+  "events": ["itemSelected"],
+  "settings": [
+    {
+      "key": "style",
+      "type": "enum",
+      "label": "Citation style",
+      "options": ["author-date", "note"],
+      "default": "author-date",
+      "help": "author-date: Author (Year). Title. Container. Publisher. note: Author, Title, Container, Year."
+    }
+  ]
+}

@@ -1,0 +1,552 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd"> 
+<!-- filename: find-b --> 
+<html> 
+<link rel="shortcut icon" href="icon.ico"/> 
+<head> 
+<!-- filename: meta-tags V1.1r002 --> 
+ 
+<META HTTP-EQUIV="Cache-Control" CONTENT="no-cache"> 
+<META HTTP-EQUIV="Pragma" CONTENT="no-cache"> 
+<META HTTP-EQUIV="Expires" CONTENT="Sun, 06 Nov 1994 08:49:37 GMT"> 
+<META HTTP-EQUIV="REFRESH" CONTENT="1200; URL=http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07057?func=logout"> 
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8"> 
+ 
+<link rel="stylesheet" href="/opac_lcl_chi/exlchi.css" TYPE="text/css"> 
+<style> 
+.tabshead{background:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/tab_bg.gif) bottom repeat-x;} 
+.topbar{background-image:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/tab_bg.gif);} 
+.middlebar{background-image:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/f-middle-bar.jpg);} 
+.bottombar{background-image:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/f-bottom-bar.jpg);} 
+#feedbackbar,.feedbackbar{background-image:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/f-feedback.jpg);} 
+</style> 
+<script src="/opac_lcl_chi/param.js"></script> 
+<script>var tmp="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07058";</script> 
+<script src="/opac_lcl_chi/CHI.js"></script> 
+<script src="/opac_lcl_chi/exlchi.js"></script> 
+<script> 
+var icon_path="http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/"; 
+var fmt_code={'BK':'图书','MP':'地图','MU':'录音资料','SE':'连续出版物','VM':'录像资料','EL':'电子资源','ME':'目次信息','BS':'学位论文','AN':'古籍善本','GT':'海外中文图书'} 
+function dispfmt(fmt){ 
+   if(fmtmap[fmt]){fmt=fmtmap[fmt];} 
+   if(fmt.match(/</)){fmt="XX";} 
+   var fmt_name=fmt_code[fmt]||fmt; 
+   document.write("<img src="+icon_path+"icon"+fmt+".gif> "+fmt_name); 
+} 
+document.onclick = function() {if(g('sug'))g('sug').style.display='none';} 
+</script> 
+<script>function g(id){return document.getElementById(id);}</script> 
+<title>中文及特藏文 - 基本检索</title> 
+</head> 
+<body topmargin="0" 
+      onload="window.document.form1.request.focus();"> 
+<!-- filename: head-1-nobor-ill-02 --> 
+<!--   <include>include-window   --> 
+<style type="text/css"> 
+#menu2{position:absolute;top:130px;right:33px;width:120px;height:24px;margin:0px;float:left;display:inline;} 
+#menu2 a.blue4{font-size:11px;color:#064690;margin:0px;padding:1.5px 9px;width:41px;height:13px;line-height:24px;text-align:center;} 
+#menu2 a.blue5{font-size:11px;color:#064690;margin:0px;padding:1.5px 8px;width:58px;height:13px;text-align:center;} 
+#menu2 a.blue4:hover{font-size:11px;color:#FFFFFF;background:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/menu_over4.jpg) no-repeat;} 
+#menu2 a.blue5:hover{font-size:11px;color:#FFFFFF;background:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/menu_over5.jpg) no-repeat;} 
+</style> 
+<script language="javascript"> 
+<!-- 
+ function recommend_nobor(the_url){ 
+     var first_split = the_url.split("//"); 
+     var without_resource = first_split[1]; 
+     var second_split = without_resource.split(":"); 
+     var domain = second_split[0]; 
+ 
+     window.open("http://"+domain+":8118/apsm/recommend/recommend_nobor.jsp","_blank"); 
+} 
+//--> 
+</script> 
+<div id=header> 
+  <div id="menu"> 
+      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07059?func=file&file_name=login-session" class="blue3" title="输入用户名和密码"> 
+      登录</a> 
+      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07060?func=find-b-0" title="返回检索首页" class="blue"> 
+      检索首页</a> 
+      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07061?func=bor-info" title="查看图书馆读者个人信息" class="blue2"> 
+      我的图书馆</a> 
+      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07062?func=option-show&func_param=DISPLAY-OPTION" class="blue" title="设置信息显示选项"> 
+      参数设置</a> 
+<!-- 
+      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07063?func=short" class="blue" title="最近一次检索结果列表"> 
+      结果列表</a> 
+--> 
+      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07064?func=history" class="blue" title="最近检索历史"> 
+      最近检索</a> 
+    <!--  <a href="javascript:recommend_nobor('http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07065');"  class="blue" id=head_jg> --> 
+    <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07066?func=bor-info" title="读者荐购"  class="blue" id=head_jg> 
+      读者荐购</a><script>if(flag_recm==0)g('head_jg').style.display='none'</script> 
+    <!--  <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07067?func=file&file_name=hotinfo" class="blue" title="热门信息" > 
+      热门信息</a>  --> 
+<!--      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07068?func=myshelf-short-lcl" class="blue" title="查看保存在电子书架上的记录"> 
+      电子书架</a> --> 
+      <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07069?func=file&file_name=help-1" class="blue3" title="使用该系统的帮助" > 
+      帮助</a> 
+  </div> 
+ <div id="menu2"><a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07070?func=option-update-lng&file_name=find-b&F2=pc-latin&P_CON_LNG=XNG"  class="blue5">ENGLISH</a><a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07071?func=option-update-lng&file_name=find-b&F2=pc-latin&P_CON_LNG=SEL&local_base=NLC01"  class="blue4">少儿版</a></div> 
+</div> 
+<div id=feedbackbar style="display:none;text-align:center;width:1000px;height:25px;margin:0 auto;padding-top:8px"><img src=http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/f-alert.gif border=0 alt='System Message'>&nbsp;数据库里没有这条请求记录.</div> 
+<script>if(g('feedbackbar').innerHTML.length>10){g('feedbackbar').style.display='';}</script> 
+<div id=indexpage> 
+ 
+<!-- 
+<div class="notice" style="padding:0 31px;width:938px"> 
+
+ <p style="text-align:left;text-align:justify;text-justify:inter-ideograph;padding-top:0px;padding-bottom:0px"> 
+  <span style="font-weight:bold;color:red">通知:</span> 
+  &nbsp;&nbsp;因国家图书馆总馆保存本库房搬迁调整，编目年为2013、2014的保存本图书于1月9日（周五）至1月25日（周日）期间暂停服务。由此给您带来不便，敬请谅解！<span style="font-weight:bold"></span> 
+ </p> 
+<img src="http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/line.jpg" style="margin:0 auto" border="0" /> 
+</div> 
+--> 
+<!----> 
+<div class="notice" style="padding:0 31px;width:938px"> 
+  <p style="text-align:left;text-align:justify;text-justify:inter-ideograph;padding-top:0px;padding-bottom:0px"> 
+  <span style="font-weight:bold;color:red">通知:</span> 
+  &nbsp;&nbsp;1.保存本图书暂不提供服务。2.开馆时间为总馆北区：中文图书区（含工具书区）：夏季（3月1日-10月31日）：周二至周日9:00-21:00；冬季（11月1日-2月28日）：周二至周日9:00-20:00；其他区域：周二至周日9:00-17:00。总馆南区、少年儿童馆：周二至周日，9:00-17:00。 
+  <span style="font-weight:bold;color:red">古籍馆：自2024年4月2日（周二）起闭馆，部分普通古籍自2025年1月14日（周二）起在总馆南区善本特藏阅览室提供服务。3.闭架文献阅览须知：发送预约请求有效受理时间为周二至周日（周一不提供，如遇节假日以官网通知为准）0:00-16:00，预约请求当日有效。</span> 
+ </p> 
+ 
+ <img src="http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/line.jpg" style="margin:0 auto" border="0" /> 
+</div> 
+ 
+<!-- filename: find-b-head --> 
+<script> 
+ 
+function tagsuggest(json){ 
+        var detail=''; 
+        for (var i = 0; i < json["tags"].length; i++) { 
+                detail += "<a style='cursor:pointer' href='/cgi-bin/tag_m.cgi?find="+json["tags"][i]["tag"]+"&sid="+sid+"'>"+json["tags"][i]["tag"] + "</a><br>"; 
+        } 
+        g("details").innerHTML = detail+"<a style='cursor:pointer;float:right'>[关闭1]</a>"; 
+        g("details").style.display=""; 
+        g("details").style.backgroundColor="#f4fcff"; 
+        g("details").style.border = "1px solid #ff0000"; 
+        g("details").style.fontSize = "13px" 
+        g("details").style.left=getPos(g("reqterm")).x+"px"; 
+        g("details").style.top=getPos(g("reqterm")).y+g("reqterm").offsetHeight+"px"; 
+        g("details").style.width=g("reqterm").offsetWidth+"px"; 
+} 
+function presearch(obj){ 
+        if(g('find_code').value=='TAG'){ 
+                var script = document.createElement('script'); 
+                script.setAttribute('src', "/cgi-bin/tag_m.cgi?search="+encodeURI(decodeURI(g('reqterm').value))); 
+                document.documentElement.lastChild.appendChild(script); 
+                return false; 
+        }else if(g('mtl') && g('mtl').checked){ 
+        window.open('http://dportal.nlc.cn:8332/V/?func=quick-1-check1&mode=simple&group_number=000000160&find_request_1='+obj.request.value); 
+        return false; 
+    }else if(g('all_base').checked){ 
+        obj.func.value='find-m';g('find_m').innerHTML='<input type=hidden name=find_base value=NLC01><input type=hidden name=find_base value=NLC09>'; 
+        return true; 
+    } 
+} 
+</script> 
+<form method=get name=form1 action="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07072" onsubmit="return presearch(this);"> 
+<div class="seach_bg" style="z-index:2"> 
+<table width=600  style="margin:85px 139px 6px 0;display:inline" align="right"> 
+  <tr><td width="45%" align=right> 
+<span id=find_m></span> 
+<input type="hidden" name="func" value="find-b" adj="Y"> 
+<span id="fields"> 
+<!-- filename: find-code-include --> 
+    <select name=find_code id=find_code> 
+ 
+     <option value=WRD              selected>所有字段</option> 
+     <option value=WTP             >正题名</option> 
+     <option value=WTI             >其它题名</option> 
+     <option value=WAU             >著者</option> 
+     <option value=WSU             >主题词</option> 
+     <option value=CLC             >中图分类号</option> 
+     <option value=WSC             >论文专业</option> 
+     <option value=WRS             >论文研究方向</option> 
+     <option value=WDU             >论文学位授予单位</option> 
+     <option value=WDD             >论文学位授予时间</option> 
+     <option value=WPL             >出版地</option> 
+     <option value=WPU             >出版者</option> 
+<!-- 
+     <option value=WYR             >出版年</option> 
+--> 
+     <option value=WSE             >丛编</option> 
+     <option value=LOC             >索取号</option> 
+     <option value=ISS             >ISSN</option> 
+     <option value=ISB             >ISBN</option> 
+     <option value=SRC             >ISRC</option> 
+     <option value=BAR             >条码号</option> 
+     <option value=SYS             >系统号</option> 
+<!-- 
+     <option value=LOCA              >外文书索取号</option> --> 
+ 
+ 
+<!--原文件 
+     <option value=WRD             >所有字段</option> 
+     <option value=WTI             >题名关键词</option> 
+
+     <option value=TIT             >题名(精确匹配）</option> 
+ --> 
+<!--     <option value=ETI             >正题名(精确匹配）</option> --> 
+<!-- 
+     <option value=WAU             >著者</option> 
+     <option value=WSU             >主题词</option> 
+     <option value=WPU             >出版社</option> 
+     <option value=ISS             >ISSN</option> 
+     <option value=ISB             >ISBN</option> 
+     <option value=CAL             >索书号</option> 
+     <option value=SYS             >系统号</option> 
+     <option value=BAR             >条形码</option> 
+--> 
+<!--     <option value=SUD             >Gov't Doc, No.</option> 
+         <option value=LCI             >LCCN</option> 
+     <option value=TXT             >全文</option>            --> 
+<!-- 
+     <option value=TAG >用户标签</option> 
+--> 
+    </select> 
+</span> 
+<td style="z-index:100000" width=43%><input autocomplete="off" style="width:250px" name="request" value='9780000000002' id='reqterm' oninput="clearTimeout(tm);if(event.keyCode!=13)tm=setTimeout(getsug,500)" onkeydown="if('\v'=='v'){clearTimeout(tm);if(event.keyCode!=13&&event.keyCode!=38&&event.keyCode!=40)tm=setTimeout(getsug,400)}" onkeyup="if(event.keyCode==38){shiftsug(sugno-1)}else if(event.keyCode==40){shiftsug(sugno+1)}else if(event.keyCode==13)this.blur()"> 
+<td width="12%" align="right"><a href="#" onclick="g('fields').style.display=g('fields').style.display==''?'none':'';g('options').style.display=g('options').style.display==''?'none':''">更多选项</a><br> 
+<span onmouseover="this.lastChild.style.display='';" onmouseout="this.lastChild.style.display='none'"> 
+<a href="#">高级检索</a> 
+<div id="advlist" style="display:none;position:absolute;top:114px;left:800px;z-index:100000"> 
+<a class="gblue1" href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07073?func=find-a-0" >多字段检索</a><br/> 
+<a class="gblue"  href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07074?func=file&file_name=find-m" >多库检索</a><br/> 
+<a class="gblue"  href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07075?func=find-d-0" >组合检索</a><br/> 
+<a class="gblue2" href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07076?func=find-c-0" >通用命令语言检索</a><br/> 
+<a class="gblue3" href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07077?func=scan-list" >浏览</a><br/> 
+<a class="gblue"  href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07078?func=cat-list" >分类浏览</a><br/> 
+<!-- <a href="http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07079?func=tag-list" class="gblue">标签浏览</a><br> --> 
+</div></span> 
+</table> 
+<!-- 
+<center><table width=526px align="right" id=tagstb style="position:absolute;top:144px;left:350px;"> 
+  <tr><td align=right valign=top width=90px>推荐标签： 
+--> 
+ 
+<center><table id=tagstb style="position:absolute;top:133px;left:500px;"> 
+  <tr><td> 
+ 
+ 
+<input id="local_base" type="radio" checked         value="NLC01" name="local_base" checked="checked"/><span style="font-size:13px;" id=label>中文文献</span> 
+<input id="local_base" type="radio"                 value="NLC09" name="local_base"/><span style="font-size:13px;" id=label>外文文献</span> 
+<input id="all_base" type="radio" value="" name="local_base"/><span style="font-size:13px;" id=label>全部文献</span> 
+ 
+<td id=hottag align=left> 
+</table> 
+</center> 
+ 
+<!-- add0928                               --> 
+<center><table id=taglang style="position:absolute;top:142px;left:802px;"> 
+  <tr> 
+    <td> 
+    <a href="javascript:void(0);" onClick="javascript:window.open('http://opac.nlc.cn:80/F/?func=file&file_name=floating-keyboard','mywin','left=100,top=50,width=520,height=350,toolbar=0, resizable=0');">多语种键盘</a> 
+    </td> 
+   </tr> 
+</table> 
+</center> 
+<!-- add0928                               --> 
+ 
+</div> 
+<script>function find(obj,lib){obj.href="/cgi-bin/tag_m.cgi?lib="+lib+"&find="+encodeURI(decodeURI(obj.innerHTML))+"&sid="+sid;} 
+if(flag_idx_hottag){ajaxget('hottag');g('tagstb').style.display='';} 
+</script> 
+<!-- 
+ 
+<input id="local_base" type="radio" checked         value="NLC01" name="local_base" checked="checked"/><span style="font-size:13px;" id=label>中文文献</span> 
+<input id="local_base" type="radio"                 value="NLC09" name="local_base"/><span style="font-size:13px;" id=label>外文文献</span> 
+<input id="all_base" type="radio" value="" name="local_base"/><span style="font-size:13px;" id=label>全部文献</span> 
+--> 
+<div class="btn" style="background:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/btn_bg.jpg) no-repeat;"> 
+<input type=submit style="position:absolute;top:25px;left:525px;z-index:1;width:165px;height:44px;background:url(http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/btn.jpg) no-repeat;border:none;" value="" /> 
+</div> 
+<img style="margin-bottom:3px" src="http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/line2.jpg" border="0" /><br /> 
+ 
+<!-- 3900=CHI --> 
+</div> 
+<div id="details" style='display:none;font-size:14px;width:400px;position:absolute;z-index:10000;background:#fff;border:1px solid #aaa' onclick='this.style.display="none";'></div> 
+<div style="z-index:999;display:none;position:absolute;border:1px solid black" id=sug onclick="g('sug').style.display='none';if(ie&&g('format'))g('format').style.display='';if(ie&&g('sort'))g('sort').style.display='';"></div> 
+ 
+<div style="width:982px;border:none;margin:0 auto;position:relative;border:none;display:none;" id=options> 
+
+ 
+<!-- filename: find-include-filter --> 
+<div style="width:908px;margin:0 auto;"> 
+ 
+<div class=tabcontent id=baseinfo> 
+<img src="http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/table_top.jpg" style="float:left" border="0" /> 
+<br/> 
+<div class=title style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#15589f;vertical-align:top;">检索限制:</div> 
+<table style=" border-collapse:collapse;border:1px solid #fff;" width=90% class=td2> 
+ <tr> 
+  <td class="td2" id="small" width="8%" nowrap  bgcolor="#FFFFFF" style="height:32px;font-size:13px" valign="middle"> 
+      &nbsp;语言: 
+      &nbsp;<input type="hidden" name="filter_code_1" value="WLN"> 
+  </td> 
+  <td class="td2" id="small" style="font-size:13px"  bgcolor="#FFFFFF" valign="middle"> 
+      &nbsp;<select name="filter_request_1"> 
+        <option value="">全部</option> 
+        <option value="CHI"              >中文</option> 
+        <option value="JPN"              >日语</option> 
+        <option value="ENG"              >英语</option> 
+        <option value="FRE"              >法语</option> 
+        <option value="GER"              >德语</option> 
+        <option value="RUS"              >俄语</option> 
+<!-- 
+        <option value="FRE"              >法语</option> 
+        <option value="GER"              >德语</option> 
+        <option value="RUS"              >俄语</option> 
+        <option value="JPN"              >日语</option> 
+        <option value="KOR"              >朝鲜语</option> 
+        <option value="ITA"              >意大利语</option> 
+        <option value="SPA"              >西班牙语</option> 
+        <option value="POR"              >葡萄牙语</option> 
+        <option value="ALA"              >阿拉伯语</option> 
+        <option value="HEB"              >希伯来语</option> 
+--> 
+      </select> 
+  </td> 
+  <td class="td2" id="small" width="8%" style="font-size:13px"  nowrap  bgcolor="#FFFFFF" valign="middle"> 
+      &nbsp;开始年份: 
+      &nbsp;<input type="hidden" name="filter_code_2" value="WYR"> 
+  </td> 
+  <td class="td2" id="small" valign="middle"  style="font-size:13px"  bgcolor="#FFFFFF"> 
+     &nbsp;<input type=text size=10 name="filter_request_2" value=""> 
+  </td> 
+  <td class="td2" id="small" width="8%" nowrap style="font-size:13px"   bgcolor="#FFFFFF" valign="middle"> 
+     &nbsp;结束年份: 
+     &nbsp;<input type="hidden" name="filter_code_3" value="WYR"> 
+  </td> 
+  <td class="td2" id="small"  bgcolor="#FFFFFF" style="font-size:13px"  valign="middle"> 
+     &nbsp;<input type=text size=10 name="filter_request_3" value=""> 
+           <span>yyyy (当不使用起/止时，使用 ? 作截词)</span> 
+  </td> 
+ </tr> 
+ <tr> 
+  <td class="td2" id="small" valign="middle" style="height:32px;font-size:13px"  bgcolor="#FFFFFF"> 
+      &nbsp;资料类型: 
+      &nbsp;<input type="hidden" name="filter_code_4" value="WFM"> 
+  </td> 
+  <td class="td2" id="small" valign="middle" style="font-size:13px"   bgcolor="#FFFFFF"> 
+      &nbsp;<select name="filter_request_4"> 
+        <option value="">全部</option> 
+        <option value="BK"             >图书</option> 
+        <option value="SE"             >报刊</option> 
+        <option value="MU"             >音视频和电子资源</option> 
+<!-- 
+        <option value="AB"             >古籍</option> 
+        <option value="OT"             >音像资料</option> 
+        <option value="MU"             >乐谱</option> 
+        <option value="MP"             >地图</option> 
+        <option value="ER"             >电子资源</option> 
+--> 
+ 
+      </select> 
+  </td> 
+  <td class="td2" id="small" valign="middle" style="font-size:13px"   bgcolor="#FFFFFF"> 
+       &nbsp;分馆 
+       &nbsp;<input type="hidden" name="filter_code_5" value="WSL"> 
+  </td> 
+  <td class="td2" id="small" valign="middle" style="font-size:13px"  colspan=3  bgcolor="#FFFFFF"> 
+      &nbsp;<select name="filter_request_5"> 
+<!--  filename: sub-library-select --> 
+<option value="" >全部</option> 
+ 
+ <!--       <option value="ZWWJ"               >中文图书外借处</option>--> 
+        <option value="ZWTS"               >北区中文图书区</option> 
+        <option value="WWDY"               >外文文献阅览区</option> 
+        <option value="WWJC"               >外文藏书</option> 
+        <option value="ZSQK or ZKQK"                       >北区中文期刊区</option> 
+        <option value="BZDR"               >北区中文报纸区</option> 
+        <option value="YSSJ"               >艺术设计特藏资料室</option> 
+        <option value="TGTS"               >南区台港澳文献阅览室</option> 
+        <option value="TGKK"               >台港期刊(一般)</option> 
+        <option value="TGSK"               >台港期刊(特殊)</option> 
+        <option value="BSLW"               >北区学位论文阅览室</option> 
+        <option value="WXJS"               >文献检索室</option> 
+        <option value="DZDR"               >音视频文献</option> 
+
+        <option value="YBYX"               >音视频文献</option> 
+        <option value="TSYX"               >音像资料库(特殊)</option> 
+        <option value="SWYL"               >缩微文献阅览室</option> 
+        <option value="SBYL"               >古籍馆善本阅览室</option> 
+        <option value="GJSS"               >南区综合阅览室</option> 
+        <option value="NJYL"               >南区年鉴 新方志阅览室</option> 
+        <option value="MZYW"               >南区中国少数民族文献阅览室</option> 
+        <option value="GJZZ"               >南区国际组织与外国政府出版物室</option> 
+        <option value="DHYL"               >南区敦煌吐鲁番资料阅览室</option> 
+        <option value="TSGX"               >图书馆学资料室</option> 
+        <option value="FLWX"               >法律参考阅览室</option> 
+        <option value="ZGWX"               >海外中国问题研究资料中心</option> 
+        <option value="RBWK"               >日本出版物文库阅览室</option> 
+        <option value="FGPG"               >古籍馆普通古籍阅览室</option> 
+        <option value="QSWX"               >古籍馆清史文献中心</option> 
+        <option value="FGFZ"               >古籍馆普通古籍阅览室</option> 
+        <option value="FGGQ"               >方志馆地方文献第二阅览室 </option> 
+        <option value="FGJY"               >古籍馆中文图书借阅室</option> 
+        <option value="FGBK"               >古籍馆中文报刊阅览室</option> 
+        <option value="FGYX"               >古籍馆音像资料视听室</option> 
+        <option value="DFWXY"                >古籍馆家谱旧方志阅览室</option> 
+        <option value="DFWXR"                >古籍馆家谱旧方志阅览室</option> 
+        <option value="SEWX"               >少年儿童图书馆</option> 
+        <option value="SBYL"               >古籍馆善本阅览室</option> 
+ 
+ 
+<!--原文件 
+<option value=NLC50                > 普通阅览</option> 
+<option value=NLCJC                > 原基藏库阅览</option> 
+<option value="WJCN"               >南区基藏外文图书外借出纳台</option> 
+<option value=ZWWJ               > 南区中文图书外借室</option> 
+<option value=WJCN               > 南区基藏外文图书外借出纳台</option> 
+<option value=WJDY               > 中文图书第一外借库</option> 
+<option value=WJDR               > 中文图书第二外借库</option> 
+<option value=FGJY               > 古籍馆中文图书借阅室</option> 
+<option value=XNZC               > 中文图书采选组</option> 
+<option value=SKBC               > 书刊保存本库</option> 
+<option value=ZC-BJ                > 专藏-巴金子库</option> 
+<option value=ZWJC               > 中文图书基藏库</option> 
+<option value=ZWTS               > 北区中文图书区</option> 
+<option value=CJYL               > 古籍馆残疾人阅览室</option> 
+<option value=FGDZ               > 古籍馆电子阅览室</option> 
+<option value=FGYX               > 古籍馆音像资料视听室</option> 
+<option value=FGBK               > 古籍馆中文报刊阅览室</option> 
+<option value=FGFZ               > 古籍馆地方志家谱阅览室</option> 
+<option value=FGGQ               > 方志馆地方文献第二阅览室</option> 
+<option value=FGPG               > 古籍馆普通古籍阅览室</option> 
+<option value=DFWXY                > 方志馆地方文献第一阅览室</option> 
+<option value=DFWXR                > 方志馆地方文献第二阅览室</option> 
+<option value=TCYL               > 南区保存本阅览室</option> 
+<option value=BSLW               > 南区学位论文阅览室</option> 
+<option value=BCBK               > 报纸保存本库</option> 
+<option value=BZDY               > 北区中文报纸区</option> 
+<option value=BZDR               > 北区中文报纸区</option> 
+<option value=BZDS               > 北区中文报纸区</option> 
+<option value=DHYL               > 南区敦煌吐鲁番资料阅览室</option> 
+<option value=DZDY               > 第一电子阅览室</option> 
+<option value=DZDR               > 南区电子阅览室</option> 
+<option value=XNJH               > 国际交换组</option> 
+<option value=GJZZ               > 南区国际组织与外国政府出版物</option> 
+<option value=GJSS               > 南区工具书阅览室</option> 
+<option value=JCSK               > 南区基藏书刊临时阅览室</option> 
+<option value=YLCN               > 南区基藏书刊阅览室</option> 
+<option value=QSWX               > 古籍馆清史文献中心</option> 
+<option value=RBWK               > 南区日本出版物文库阅览室</option> 
+<option value=SBYL               > 南区善本阅览室</option> 
+<option value=SEWX               > 少儿文献研究室</option> 
+<option value=SWYL               > 南区缩微文献阅览室</option> 
+
+<option value=SWKF               > 缩微中心库</option> 
+<option value=TCJC               > 特藏子库</option> 
+<option value=TGKK               > 台港期刊(一般)</option> 
+<option value=TGSK               > 台港期刊(特殊)</option> 
+<option value=TGQK               > 台港澳文献阅览室</option> 
+<option value=TGTS               > 台港澳文献阅览室</option> 
+<option value=TGHZB                > 台港澳文献阅览室</option> 
+<option value=TSTGB                > 台港特殊中文报纸</option> 
+<option value=TGYCN                > 台港文献阅览出纳台</option> 
+<option value=TSWB               > 台港外文报纸(特殊)</option> 
+<option value=YBWB               > 特殊台港外文报纸</option> 
+<option value=TSGX               > 图书馆学资料室</option> 
+<option value=WKDY               > 南区外文文献第三阅览室</option> 
+<option value=WKDR               > 南区外文期刊第二阅览室</option> 
+<option value=WKDS               > 南区外文期刊第三阅览室</option> 
+<option value=WWDY               > 南区外文文献第一阅览室</option> 
+<option value=WWDR               > 南区外文文献第二阅览室</option> 
+<option value=WWDS               > 南区外文文献第四阅览室</option> 
+<option value=XWJY               > 外文图书阅览外借室</option> 
+<option value=WWJC               > 外文图书子库</option> 
+<option value=WXJS               > 文献检索室</option> 
+<option value=YSSJ               > 艺术设计特藏资料室</option> 
+<option value=YBYX               > 音像资料库(一般)</option> 
+<option value=TSYX               > 音像资料库(特殊)</option> 
+<option value=NJYL               > 南区中国年鉴阅览室</option> 
+<option value=MZYW               > 南区中国少数民族文献阅览室</option> 
+<option value=BCKK               > 中文期刊周转库</option> 
+<option value=ZKWJ               > 中文期刊复本库</option> 
+<option value=ZKQK               > 北区中文期刊区</option> 
+<option value=ZSQK               > 北区中文期刊区</option> 
+<option value=JDTS               > 北区经典图书区</option> 
+<option value=QKJC               > 中外文期刊库</option> 
+<option value=XNQK               > 中文期刊组</option> 
+<option value=ILLSL                > 馆际互借库</option> 
+<option value=ILLCN                > 馆际互借出纳台</option> 
+<option value=ILLCR                > 馆际互借出纳台二</option> 
+<option value=ILLCS                > 馆际互借出纳台三</option> 
+<option value=SZGX               > 北区数字共享空间</option> 
+<option value=ZWZL               > 中文资料阅览室</option> 
+<option value=FLWX               > 南区法律参考阅览室</option> 
+<option value=ZGWX               > 南区海外中国学文献研究中心</option> 
+<option value=ZBZCN                > 北区中文报纸区西北出纳台</option> 
+<option value=ZKYCN                > 北区中文期刊区西南出纳台</option> 
+<option value=ZQKBC                > 北区中文期刊保存本库</option> 
+<option value=ZQKMG                > 北区民国期刊库</option> 
+<option value=ZQKJC                > 北区中文期刊基藏本库</option> 
+<option value=VWWCF                > 外文图书采访</option> 
+<option value=VWKCF                > 外文期刊采访</option> 
+--> 
+      </select> 
+  </td> 
+ </tr> 
+</table> 
+<br> 
+<img src="http://opac.nlc.cn:80/exlibris/aleph/u20_1/alephe/www_f_chi/icon/table_bottom.jpg" style="float:left" border="0" /> 
+</div> 
+</div> 
+ 
+</form> 
+ 
+ 
+<div style="text-align:left;width:908px;margin:0 auto"> 
+ 
+ 
+</div> 
+</div> 
+ <!-- of options --> 
+<!-- filename: copyrights --> 
+<p id=copyright class="copyright"> 
+<!--<a href=http://opac.nlc.cn:80/F/CYKP8RG8CUELPGKY3GACGMSRLGUNHECPE6988P29U9R5R3QH19-07080?func=option-update-lng&file_name=find-b&F2=pc-latin&P_CON_LNG=XNG>English Version</a><br> 
+<br> 
+京ICP备05014420号 Copyright &copy; National Library of China. All rights reserved.--> 
+<!--<img src="../opac_lcl_chi/images/footer_bg.jpg" border="0">--> 
+</p> 
+<script>if(self.location!=parent.location&&g('cclterm')){g('cclterm').value='';g('find_code').options[0].selected=true;} 
+</script> 
+<script language="javascript"> 
+changeNoItemDisplayMessage(); 
+ 
+//#测试系统号：009381571, added on 2019/5/23 by HJ ,update on 2021/4/1 by zjz 
+//更改善本和古籍馆无馆藏的显示信息 
+function changeNoItemDisplayMessage(){ 
+        var locationElement=document.getElementById("wybzf"); 
+        if(locationElement){ 
+                var replacable=false; 
+                var currentText="无法提供，敬请谅解！"; 
+                var newText1="请到总馆南区善本阅览室办理相关阅览手续。"; 
+                //var newText2="请到文津街7号古籍馆普通古籍阅览室办理相关阅览手续。" 
+                var newText2="普通古籍提供（1）索书号1-36999、44001-122399、129601-130000，但此三个号段内部分复本、大套丛书、异形书除外；（2）西谛专藏（索书号以XD开头），但其中的异形书除外。详询总馆南区善本特藏阅览室（010-88544234）。" 
+
+                var newText3="请到文津街7号古籍馆家谱旧方志阅览室办理相关阅览手续。" 
+                var newText=""; 
+                var replacable=false; 
+                if(locationElement.children[0].innerHTML.indexOf("南区善本") > 1){newText = newText1; replacable=true;} 
+                if(locationElement.children[0].innerHTML.indexOf("古籍馆普通古籍") > 1){newText = newText2; replacable=true;} 
+                if(locationElement.children[0].innerHTML.indexOf("古籍馆家谱") > 1){newText = newText3; replacable=true;} 
+                if(replacable){ 
+                        var tdArray=document.documentElement.querySelectorAll(".td1"); 
+                        if(tdArray!=null){ 
+                                for(var i=0; i < tdArray.length; i++){ 
+                                        if(tdArray[i].innerHTML.indexOf(currentText) > 1){ 
+                                                tdArray[i].innerHTML = newText; 
+                                        } 
+                                } 
+                        } 
+ 
+                } 
+        } 
+} 
+</script> 
+</body> 
+</html> 
+
+ 

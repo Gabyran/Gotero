@@ -1,0 +1,371 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"gotero/internal/icons"
+	"gotero/internal/nreader"
+	"gotero/internal/vocab"
+)
+
+func (r *nativeReader) trEnabled() bool { return r.opts.Translate != nil }
+
+func (r *nativeReader) trAutoPref() bool {
+	if r.opts.Pref == nil {
+		return false
+	}
+	return prefBool(r.opts.Pref(prefTrAuto, ""), false)
+}
+
+func (r *nativeReader) translateSelection() {
+	text := strings.TrimSpace(r.sel.Text)
+	if text == "" {
+		r.status = "先在页面上拖选文字"
+		return
+	}
+	r.tr.start(text, false, r.opts.Translate, r.opts.Wake)
+}
+
+func (r *nativeReader) trCardRect() (ui.Rect, bool) {
+	pane := r.selectionPane()
+	at, ok := r.selectionAnchor()
+	if !ok || pane == nil {
+		return ui.Rect{}, false
+	}
+	x := clampF(at.X, 6, max(6, pane.viewW-trCardW-6))
+	y := at.Y + at.H + 10
+	if p, ok := r.popupRect(); ok {
+		y = p.Y + p.H + 6
+	}
+	if y+120 > pane.viewH {
+		y = max(6, at.Y-120)
+	}
+	return ui.Rect{X: x, Y: y, W: trCardW}, true
+}
+
+func (r *nativeReader) translationCard(c *ui.Context) {
+	if !r.trEnabled() {
+		return
+	}
+	st, ok := r.tr.snap()
+	if !ok {
+		return
+	}
+	pane := r.selectionPane()
+	rect, ok := r.trCardRect()
+	if !ok || pane == nil {
+		return
+	}
+	src := st.Src
+	app := r.opts.App
+	o := trCardOpts{
+		Target:   r.trTargetPref(),
+		CanAnnot: !r.opts.ReadOnly,
+		Toggle:   r.tr.toggle,
+		Close:    r.tr.close,
+		Offset:   &r.tr.offset,
+		Vocab:    r.addToVocab,
+		Copy: func(text string) {
+			c.WriteClipboard(text)
+			r.status = "已复制译文"
+		},
+		Redo: func() { r.tr.start(src, false, r.opts.Translate, r.opts.Wake) },
+		Next: func() { r.tr.start(src, true, r.opts.Translate, r.opts.Wake) },
+		Annot: func() {
+			if r.saveTranslatedComment(r.tr.text()) {
+				r.tr.close()
+			}
+		},
+	}
+	if app != nil {
+		o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
+	}
+	if app == nil {
+		o.Vocab = nil
+	}
+	ui.Overlay(c, func() {
+		trCardDraw(c, st, rect.X+pane.canvasX, rect.Y+pane.canvasY, rect.W, o)
+	})
+}
+
+func (r *nativeReader) trTargetPref() string {
+	if r.opts.Pref == nil {
+		return trDefaultTo
+	}
+	v := strings.TrimSpace(r.opts.Pref(prefTrTo, trDefaultTo))
+	if v == "" {
+		return trDefaultTo
+	}
+	return v
+}
+
+func (r *nativeReader) saveTranslatedComment(comment string) bool {
+	if strings.TrimSpace(comment) == "" {
+		return false
+	}
+	if r.opts.ReadOnly {
+		r.status = "文档只读，存不了批注"
+		return false
+	}
+	page, _, text, _ := r.selectionTarget()
+	if page < 0 || strings.TrimSpace(text) == "" {
+		r.status = "选区已经没了，重新选一次再存"
+		return false
+	}
+	if !r.addAnnotationComment(nreader.TypeHighlight, comment) {
+		return false
+	}
+	r.status = "已存为批注评论"
+	return true
+}
+
+func (r *nativeReader) trAutoTick(c *ui.Context) {
+	if !r.trEnabled() {
+		return
+	}
+	if strings.TrimSpace(r.sel.Text) == "" {
+		r.tr.close()
+		r.tr.forget()
+		return
+	}
+	r.tr.auto(c, r.sel.Text, r.trAutoPref(), r.opts.Translate, r.opts.Wake)
+}
+
+func (r *flowReader) trEnabled() bool { return r.opts.Translate != nil }
+
+func (r *flowReader) trAutoPref() bool {
+	if r.opts.Pref == nil {
+		return false
+	}
+	return prefBool(r.opts.Pref(prefTrAuto, ""), false)
+}
+
+func (r *flowReader) trTargetPref() string {
+	if r.opts.Pref == nil {
+		return trDefaultTo
+	}
+	v := strings.TrimSpace(r.opts.Pref(prefTrTo, trDefaultTo))
+	if v == "" {
+		return trDefaultTo
+	}
+	return v
+}
+
+func (r *flowReader) translateSelection() {
+	text := strings.TrimSpace(r.selectionPlainText())
+	if text == "" {
+		r.status = "先选中一段文字"
+		return
+	}
+	r.tr.start(text, false, r.opts.Translate, r.wake)
+}
+
+func (r *flowReader) trAutoTick(c *ui.Context) {
+	if !r.trEnabled() || r.tool != 0 {
+		return
+	}
+	text := r.selectionPlainText()
+	if strings.TrimSpace(text) == "" {
+		r.tr.close()
+		r.tr.forget()
+		return
+	}
+	r.tr.auto(c, text, r.trAutoPref(), r.opts.Translate, r.wake)
+}
+
+func (r *flowReader) trCardRect() (ui.Rect, bool) {
+	rect, ok := r.selectionAnchor()
+	if !ok {
+		return ui.Rect{}, false
+	}
+	w := float32(trCardW)
+	x := rect.X + rect.W/2 - w/2
+	if r.listRect.W > 0 {
+		x = clampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-w))
+	}
+	y := rect.Y + rect.H + 8
+	if r.listRect.H > 0 && y+120 > r.listRect.Y+r.listRect.H {
+		y = max(r.listRect.Y+4, rect.Y-128)
+	}
+	return ui.Rect{X: x, Y: y, W: w}, true
+}
+
+func (r *flowReader) translationCard(c *ui.Context) {
+	if !r.trEnabled() {
+		return
+	}
+	st, ok := r.tr.snap()
+	if !ok {
+		return
+	}
+	rect, ok := r.trCardRect()
+	if !ok {
+		return
+	}
+	src := st.Src
+	app := r.opts.App
+	o := trCardOpts{
+		Target:   r.trTargetPref(),
+		CanAnnot: r.canWrite(),
+		Toggle:   r.tr.toggle,
+		Close:    r.tr.close,
+		Offset:   &r.tr.offset,
+		Copy: func(text string) {
+			if r.clipboard != nil {
+				r.clipboard(text)
+			}
+			r.status = "已复制译文"
+		},
+		Redo: func() { r.tr.start(src, false, r.opts.Translate, r.wake) },
+		Next: func() { r.tr.start(src, true, r.opts.Translate, r.wake) },
+		Annot: func() {
+			if r.saveTranslatedComment(r.tr.text()) {
+				r.tr.close()
+			}
+		},
+	}
+	if app != nil {
+		o.Vocab = r.addToVocab
+		o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
+	}
+	ui.Overlay(c, func() {
+		trCardDraw(c, st, rect.X, rect.Y, rect.W, o)
+	})
+}
+
+func (r *flowReader) saveTranslatedComment(comment string) bool {
+	comment = strings.TrimSpace(comment)
+	if comment == "" {
+		return false
+	}
+	if !r.canWrite() {
+		r.status = "这里只能看，不能改批注"
+		return false
+	}
+	parts := r.selectionParts()
+	if len(parts) == 0 {
+		r.status = "选区已经没了，重新选一次再存"
+		return false
+	}
+	key, ok := r.createAnnotationLive("highlight", r.pen, parts)
+	if !ok {
+		return false
+	}
+	if !r.setAnnotComment(key, comment) {
+		return false
+	}
+	r.status = "已存为批注评论"
+	return true
+}
+
+func trButton(c *ui.Context) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Padding(4).Radius(5).Label("翻译").Tooltip("翻译")
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, icons.Get("globe")).FontSize(13).TextColor(t.TextMuted)
+	})
+	return b
+}
+
+func (r *nativeReader) vocabEntry() (vocabAdd, bool) {
+	page, _, text, offset := r.selectionTarget()
+	text = strings.TrimSpace(text)
+	if page < 0 || text == "" {
+		return vocabAdd{}, false
+	}
+	ctxText := text
+	if r.tl != nil {
+		if pt, err := r.tl.Page(context.Background(), page); err == nil {
+			ctxText = vocab.Sentence(pt.Text, offset, offset+len([]rune(text)))
+		}
+	}
+	label := ""
+	if page >= 0 && page < len(r.labels) {
+		label = strings.TrimSpace(r.labels[page])
+	}
+	if label == "" {
+		label = fmt.Sprintf("第 %d 页", page+1)
+	}
+	return vocabAdd{
+		Term:      text,
+		Lemma:     vocab.GuessLemma(text),
+		Context:   ctxText,
+		Key:       r.opts.Key,
+		Pos:       fmt.Sprintf("page:%d", page),
+		PosLabel:  label,
+		LibraryID: r.opts.LibraryID,
+	}, true
+}
+
+func (r *nativeReader) addToVocab() {
+	v, ok := r.vocabEntry()
+	if !ok {
+		r.status = "先在页面上拖选文字"
+		return
+	}
+	if st, open := r.tr.snap(); open && strings.TrimSpace(st.Src) == v.Term {
+		v.Translation = st.Dst
+	}
+	if r.opts.App == nil {
+		r.status = "生词本打不开"
+		return
+	}
+	if err := r.opts.App.vocabAddFromReader(v); err != nil {
+		r.status = err.Error()
+		return
+	}
+	r.status = "已加入生词本"
+}
+
+func (r *flowReader) vocabEntry() (vocabAdd, bool) {
+	text := strings.TrimSpace(r.selectionPlainText())
+	if text == "" {
+		return vocabAdd{}, false
+	}
+	ctxText := text
+	if parts := r.selectionParts(); len(parts) > 0 {
+		p := parts[0]
+		if para, _, ok := r.paraContent(flowParaKey{Block: p.Block, Cell: p.Cell}); ok {
+			ctxText = vocab.Sentence(para, p.Start, p.End)
+		}
+	}
+	label := strings.TrimSpace(r.chapterTitle(r.cur))
+	if label == "" {
+		label = fmt.Sprintf("第 %d 章", r.cur+1)
+	}
+	return vocabAdd{
+		Term:      text,
+		Lemma:     vocab.GuessLemma(text),
+		Context:   ctxText,
+		Key:       r.opts.Key,
+		Pos:       fmt.Sprintf("chapter:%d", r.cur),
+		PosLabel:  label,
+		LibraryID: r.opts.LibraryID,
+	}, true
+}
+
+func (r *flowReader) addToVocab() {
+	v, ok := r.vocabEntry()
+	if !ok {
+		r.status = "先选中一段文字"
+		return
+	}
+	if st, open := r.tr.snap(); open && strings.TrimSpace(st.Src) == v.Term {
+		v.Translation = st.Dst
+	}
+	if r.opts.App == nil {
+		r.status = "生词本打不开"
+		return
+	}
+	if err := r.opts.App.vocabAddFromReader(v); err != nil {
+		r.status = err.Error()
+		return
+	}
+	r.status = "已加入生词本"
+}

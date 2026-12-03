@@ -1,0 +1,27 @@
+{
+  "id": "ZHART001",
+  "type": "article-journal",
+  "container-title": "读书",
+  "issue": "3",
+  "language": "zh-CN",
+  "page": "45-53",
+  "title": "中西文化比较研究的方法论反思",
+  "volume": "12",
+  "author": [
+    {
+      "family": "张",
+      "given": "隆溪"
+    },
+    {
+      "family": "王",
+      "given": "宁"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        "2019"
+      ]
+    ]
+  }
+}

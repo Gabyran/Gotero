@@ -1,0 +1,23 @@
+{
+  "sessionID": "sess-proxy-001",
+  "uri": "https://www-example-com.proxy.example.com/path",
+  "proxy": {
+    "scheme": "https://%h.proxy.example.com/%p"
+  },
+  "items": [
+    {
+      "id": "PROXYIT1",
+      "itemType": "newspaperArticle",
+      "title": "Proxied Article",
+      "creators": [
+        {
+          "firstName": "First",
+          "lastName": "Last",
+          "creatorType": "author"
+        }
+      ],
+      "attachments": [],
+      "url": "https://www-example-com.proxy.example.com/path"
+    }
+  ]
+}

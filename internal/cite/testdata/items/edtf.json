@@ -1,0 +1,20 @@
+{
+  "key": "EDTF0001",
+  "version": 2,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "EDTF0001",
+    "version": 2,
+    "itemType": "book",
+    "title": "Ancient Rome",
+    "creators": [
+      {"creatorType": "author", "firstName": "Livy", "lastName": ""}
+    ],
+    "date": "-0429",
+    "publisher": "Loeb",
+    "place": "Cambridge, MA",
+    "extra": "Original date: 100 BCE\nOriginal publisher: Teubner",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "imported": [
+    {
+      "type": "highlight",
+      "id": "W0000001",
+      "position": {
+        "pageIndex": 0,
+        "rects": [
+          [
+            72,
+            600,
+            300,
+            620
+          ]
+        ]
+      },
+      "dateModified": "2026-11-05T15:32:25.000Z",
+      "authorName": "gotero",
+      "comment": "probe",
+      "color": "#ffd400",
+      "tags": [
+        "probe"
+      ],
+      "transferable": true,
+      "pageLabel": "1",
+      "text": "变;文本细读。",
+      "sortIndex": "00000|000117|00221"
+    }
+  ],
+  "deleted": []
+}

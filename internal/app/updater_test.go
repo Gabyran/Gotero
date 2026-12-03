@@ -1,0 +1,468 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+type mockUpdateBackend struct {
+	mu           sync.Mutex
+	enabled      bool
+	prereleases  bool
+	source       mygo.UpdateSource
+	checkFn      func(ctx context.Context, prereleases bool) (*updateCandidate, error)
+	relaunchHits atomic.Int32
+}
+
+func (m *mockUpdateBackend) Enabled() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.enabled
+}
+
+func (m *mockUpdateBackend) Prereleases() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.prereleases
+}
+
+func (m *mockUpdateBackend) SetPrereleases(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.prereleases = on
+}
+
+func (m *mockUpdateBackend) SetSource(s mygo.UpdateSource) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.source = s
+}
+
+func (m *mockUpdateBackend) Check(ctx context.Context) (*updateCandidate, error) {
+	m.mu.Lock()
+	fn := m.checkFn
+	pre := m.prereleases
+	m.mu.Unlock()
+	if fn == nil {
+		return nil, nil
+	}
+	return fn(ctx, pre)
+}
+
+func (m *mockUpdateBackend) Relaunch() {
+	m.relaunchHits.Add(1)
+}
+
+type mockUpdateSource struct{}
+
+func (mockUpdateSource) Manifest(context.Context, bool) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("{}")), nil
+}
+
+func (mockUpdateSource) Open(context.Context, string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("")), nil
+}
+
+func waitUntil(t *testing.T, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for condition")
+}
+
+func TestUpdaterStatesAndCallbacks(t *testing.T) {
+	fixedNow := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+
+	t.Run("unconfigured when disabled or ErrUpdatesDisabled", func(t *testing.T) {
+		a := testApp(t)
+		backend := &mockUpdateBackend{enabled: false}
+		a.setUpdaterBackend(backend)
+		u := a.updater()
+
+		if got := u.snapshot().Status; got != updateUnconfigured {
+			t.Fatalf("initial status = %q, want %q", got, updateUnconfigured)
+		}
+		err := u.Check(context.Background())
+		if !errors.Is(err, mygo.ErrUpdatesDisabled) {
+			t.Fatalf("Check err = %v, want ErrUpdatesDisabled", err)
+		}
+		if got := u.snapshot().Status; got != updateUnconfigured {
+			t.Fatalf("status after disabled check = %q, want %q", got, updateUnconfigured)
+		}
+
+		// Enabled returns true but Check returns ErrUpdatesDisabled.
+		backend2 := &mockUpdateBackend{
+			enabled: true,
+			checkFn: func(context.Context, bool) (*updateCandidate, error) {
+				return nil, mygo.ErrUpdatesDisabled
+			},
+		}
+		a.setUpdaterBackend(backend2)
+		_ = u.Check(context.Background())
+		if got := u.snapshot().Status; got != updateUnconfigured {
+			t.Fatalf("status after ErrUpdatesDisabled = %q, want %q", got, updateUnconfigured)
+		}
+	})
+
+	t.Run("up to date updates lastCheckedAt", func(t *testing.T) {
+		a := testApp(t)
+		backend := &mockUpdateBackend{
+			enabled: true,
+			checkFn: func(context.Context, bool) (*updateCandidate, error) {
+				return nil, nil
+			},
+		}
+		u := newUpdaterManager(a.st, backend, nil, func() time.Time { return fixedNow })
+		if err := u.Check(context.Background()); err != nil {
+			t.Fatalf("Check failed: %v", err)
+		}
+		snap := u.snapshot()
+		if snap.Status != updateUpToDate {
+			t.Fatalf("status = %q, want %q", snap.Status, updateUpToDate)
+		}
+		wantTS := fixedNow.Format(time.RFC3339)
+		if snap.LastCheckedAt != wantTS {
+			t.Fatalf("lastCheckedAt = %q, want %q", snap.LastCheckedAt, wantTS)
+		}
+		if got := a.st.Pref(prefUpdatesLastCheckedAt, ""); got != wantTS {
+			t.Fatalf("persisted lastCheckedAt = %q, want %q", got, wantTS)
+		}
+	})
+
+	t.Run("network error transitions to error without relaunch", func(t *testing.T) {
+		a := testApp(t)
+		backend := &mockUpdateBackend{
+			enabled: true,
+			checkFn: func(context.Context, bool) (*updateCandidate, error) {
+				return nil, errors.New("mygo: checking for updates: dial tcp: connection refused")
+			},
+		}
+		u := newUpdaterManager(a.st, backend, nil, func() time.Time { return fixedNow })
+		if err := u.Check(context.Background()); err == nil {
+			t.Fatal("expected error")
+		}
+		snap := u.snapshot()
+		if snap.Status != updateError {
+			t.Fatalf("status = %q, want %q", snap.Status, updateError)
+		}
+		if !strings.Contains(snap.ErrorMessage, "connection refused") {
+			t.Fatalf("unexpected error message: %q", snap.ErrorMessage)
+		}
+		if u.Relaunch() {
+			t.Fatal("Relaunch must not trigger when update is not ready")
+		}
+		if backend.relaunchHits.Load() != 0 {
+			t.Fatalf("relaunch hits = %d, want 0", backend.relaunchHits.Load())
+		}
+	})
+
+	t.Run("available -> download progress -> readyToRelaunch -> relaunch", func(t *testing.T) {
+		a := testApp(t)
+		var progressSeen []int
+		var mu sync.Mutex
+
+		backend := &mockUpdateBackend{
+			enabled: true,
+			checkFn: func(context.Context, bool) (*updateCandidate, error) {
+				return &updateCandidate{
+					Version: "0.1.1",
+					Notes:   "修复若干已知问题",
+					Install: func(_ context.Context, progress func(downloaded, total int64)) error {
+						progress(25, 100)
+						progress(45, 100)
+						progress(100, 100)
+						return nil
+					},
+				}, nil
+			},
+		}
+		var u *updaterManager
+		u = newUpdaterManager(a.st, backend, func() {
+			snap := u.snapshot()
+			if snap.Status == updateDownloading {
+				mu.Lock()
+				progressSeen = append(progressSeen, snap.Progress)
+				mu.Unlock()
+			}
+		}, func() time.Time { return fixedNow })
+
+		if err := u.Check(context.Background()); err != nil {
+			t.Fatalf("Check failed: %v", err)
+		}
+		snap := u.snapshot()
+		if snap.Status != updateAvailable || snap.AvailableVersion != "0.1.1" {
+			t.Fatalf("unexpected snapshot after check: %+v", snap)
+		}
+
+		if err := u.Install(context.Background()); err != nil {
+			t.Fatalf("Install failed: %v", err)
+		}
+		snap = u.snapshot()
+		if snap.Status != updateReadyToRelaunch || snap.Progress != 100 {
+			t.Fatalf("unexpected snapshot after install: %+v", snap)
+		}
+		// Never auto-relaunches silently after Install.
+		if backend.relaunchHits.Load() != 0 {
+			t.Fatalf("Install should not auto-relaunch, got %d", backend.relaunchHits.Load())
+		}
+		mu.Lock()
+		gotProgress := append([]int(nil), progressSeen...)
+		mu.Unlock()
+		if len(gotProgress) < 3 {
+			t.Fatalf("expected progress notifications, got %v", gotProgress)
+		}
+
+		if !u.Relaunch() {
+			t.Fatal("expected Relaunch() to succeed in readyToRelaunch state")
+		}
+		if backend.relaunchHits.Load() != 1 {
+			t.Fatalf("relaunch hits = %d, want 1", backend.relaunchHits.Load())
+		}
+	})
+
+	t.Run("SetSource delegates to backend", func(t *testing.T) {
+		a := testApp(t)
+		backend := &mockUpdateBackend{enabled: true}
+		a.setUpdaterBackend(backend)
+		src := mockUpdateSource{}
+		a.updater().SetSource(src)
+		if backend.source == nil {
+			t.Fatal("expected SetSource to forward to backend")
+		}
+	})
+
+	t.Run("default mygoUpdateBackend reports disabled in test build", func(t *testing.T) {
+		b := mygoUpdateBackend{}
+		if b.Enabled() {
+			t.Fatal("expected mygo.Updater.Enabled() == false in test binary without packageUpdateKey")
+		}
+		if _, err := b.Check(context.Background()); !errors.Is(err, mygo.ErrUpdatesDisabled) {
+			t.Fatalf("expected ErrUpdatesDisabled, got %v", err)
+		}
+	})
+}
+
+func TestUpdaterPreferencesAndMaybeAutoCheck(t *testing.T) {
+	a := testApp(t)
+	backend1 := &mockUpdateBackend{enabled: true}
+	a.setUpdaterBackend(backend1)
+	u1 := a.updater()
+
+	if !u1.AutoCheck() {
+		t.Fatal("updates.autoCheck should default to true")
+	}
+	if u1.Prereleases() {
+		t.Fatal("updates.prereleases should default to false")
+	}
+
+	if err := u1.SetAutoCheck(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := u1.SetPrereleases(true); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.st.Pref(prefUpdatesAutoCheck, ""); got != "false" {
+		t.Fatalf("updates.autoCheck = %q, want false", got)
+	}
+	if got := a.st.Pref(prefUpdatesPrereleases, ""); got != "true" {
+		t.Fatalf("updates.prereleases = %q, want true", got)
+	}
+	if !backend1.Prereleases() {
+		t.Fatal("expected backend.SetPrereleases(true) to be called")
+	}
+	if u1.MaybeAutoCheck() {
+		t.Fatal("MaybeAutoCheck must return false when updates.autoCheck is false")
+	}
+
+	// Simulate fresh manager reading persisted prefs from the same store.
+	var checkedWithPre atomic.Bool
+	checkDone := make(chan struct{}, 1)
+	backend2 := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(_ context.Context, pre bool) (*updateCandidate, error) {
+			checkedWithPre.Store(pre)
+			select {
+			case checkDone <- struct{}{}:
+			default:
+			}
+			return nil, nil
+		},
+	}
+	u2 := newUpdaterManager(a.st, backend2, nil, time.Now)
+	if u2.AutoCheck() {
+		t.Fatal("expected persisted autoCheck=false on reload")
+	}
+	if !u2.Prereleases() || !backend2.Prereleases() {
+		t.Fatal("expected persisted prereleases=true to sync to backend on reload")
+	}
+	if err := u2.SetAutoCheck(true); err != nil {
+		t.Fatal(err)
+	}
+	if !u2.MaybeAutoCheck() {
+		t.Fatal("expected MaybeAutoCheck to start when autoCheck=true and enabled=true")
+	}
+	select {
+	case <-checkDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for MaybeAutoCheck")
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		return u2.snapshot().Status == updateUpToDate
+	})
+	if !checkedWithPre.Load() {
+		t.Fatal("expected check to run with prereleases=true")
+	}
+	if backend2.relaunchHits.Load() != 0 {
+		t.Fatal("auto check must never trigger relaunch")
+	}
+}
+
+func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
+	a := testApp(t)
+	checkGate := make(chan struct{})
+	installGate := make(chan struct{})
+	installFinish := make(chan struct{})
+
+	backend := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+			<-checkGate
+			return &updateCandidate{
+				Version: "0.1.1",
+				Notes:   "支持签名增量更新",
+				Install: func(_ context.Context, progress func(downloaded, total int64)) error {
+					progress(45, 100)
+					<-installGate
+					progress(100, 100)
+					close(installFinish)
+					return nil
+				},
+			}, nil
+		},
+	}
+	a.setUpdaterBackend(backend)
+
+	tt := ui.NewTester(a.aboutView, 480, 410)
+	tt.Frame()
+
+	for _, want := range []string{"gotero", "版本 " + appVersion(), "软件更新", "尚未检查更新", "检查更新…", "自动检查更新", "接收测试版（Beta）", "AGPL-3.0"} {
+		if !tt.HasText(want) {
+			t.Fatalf("aboutView missing %q; texts=%v", want, tt.Texts())
+		}
+	}
+
+	// Toggle checkboxes and verify pref persistence.
+	if err := tt.Click("自动检查更新"); err != nil {
+		t.Fatalf("click autocheck: %v", err)
+	}
+	tt.Frame()
+	if got := a.st.Pref(prefUpdatesAutoCheck, ""); got != "false" {
+		t.Fatalf("updates.autoCheck after click = %q, want false", got)
+	}
+	if err := tt.Click("接收测试版（Beta）"); err != nil {
+		t.Fatalf("click prereleases: %v", err)
+	}
+	tt.Frame()
+	if got := a.st.Pref(prefUpdatesPrereleases, ""); got != "true" {
+		t.Fatalf("updates.prereleases after click = %q, want true", got)
+	}
+	if !backend.Prereleases() {
+		t.Fatal("expected backend prereleases=true after checkbox click")
+	}
+
+	// 1. Click "检查更新…" -> observe checking state -> complete to available.
+	if err := tt.Click("检查更新…"); err != nil {
+		t.Fatalf("click check updates: %v", err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		return a.updater().snapshot().Status == updateChecking
+	})
+	tt.Frame()
+	if !tt.HasText("正在检查更新…") {
+		t.Fatalf("expected checking status text, got %v", tt.Texts())
+	}
+
+	close(checkGate)
+	waitUntil(t, 2*time.Second, func() bool {
+		return a.updater().snapshot().Status == updateAvailable
+	})
+	tt.Frame()
+	if !tt.HasText("发现新版本 v0.1.1") || !tt.HasText("下载并安装") {
+		t.Fatalf("expected available version & install button, got %v", tt.Texts())
+	}
+
+	// 2. Click "下载并安装" -> observe "正在下载 45%" -> complete to readyToRelaunch.
+	if err := tt.Click("下载并安装"); err != nil {
+		t.Fatalf("click install: %v", err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		snap := a.updater().snapshot()
+		return snap.Status == updateDownloading && snap.Progress == 45
+	})
+	tt.Frame()
+	if !tt.HasText("正在下载 45%") {
+		t.Fatalf("expected downloading 45%% text, got %v", tt.Texts())
+	}
+
+	close(installGate)
+	<-installFinish
+	waitUntil(t, 2*time.Second, func() bool {
+		return a.updater().snapshot().Status == updateReadyToRelaunch
+	})
+	tt.Frame()
+	if !tt.HasText("立即重启以应用更新") {
+		t.Fatalf("expected relaunch button, got %v", tt.Texts())
+	}
+	if backend.relaunchHits.Load() != 0 {
+		t.Fatal("must not relaunch before clicking relaunch button")
+	}
+
+	// 3. Click "立即重启以应用更新" -> triggers Relaunch callback.
+	if err := tt.Click("立即重启以应用更新"); err != nil {
+		t.Fatalf("click relaunch: %v", err)
+	}
+	tt.Frame()
+	if backend.relaunchHits.Load() != 1 {
+		t.Fatalf("relaunch hits = %d, want 1", backend.relaunchHits.Load())
+	}
+}
+
+func TestAboutWindowUpdaterUnconfiguredAndUpToDate(t *testing.T) {
+	a := testApp(t)
+	a.setUpdaterBackend(&mockUpdateBackend{enabled: false})
+	tt := ui.NewTester(a.aboutView, 480, 410)
+	tt.Frame()
+	if !tt.HasText("当前构建未启用自动更新") {
+		t.Fatalf("expected unconfigured status text, got %v", tt.Texts())
+	}
+
+	a.setUpdaterBackend(&mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) { return nil, nil },
+	})
+	tt.Frame()
+	if err := tt.Click("检查更新…"); err != nil {
+		t.Fatalf("click check: %v", err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		return a.updater().snapshot().Status == updateUpToDate
+	})
+	tt.Frame()
+	if !tt.HasText("当前已是最新版本") {
+		t.Fatalf("expected up-to-date status text, got %v", tt.Texts())
+	}
+}

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gotero 抓取</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img class="brand-icon" src="../icons/icon-32.png" alt="Gotero" width="22" height="22" />
+        <span class="brand-title">Gotero 抓取</span>
+      </div>
+      <div id="header-status" class="header-status hidden">
+        <span class="status-dot"></span>
+        <span>已配对</span>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- 加载中 -->
+      <section id="view-loading" class="card center-box">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="muted" id="loading-text">正在连接 Gotero…</p>
+      </section>
+
+      <!-- 状态 1A：Gotero 未运行 -->
+      <section id="view-offline" class="card hidden">
+        <div class="guide-badge warn">未连接</div>
+        <h2 class="guide-title">未连接到 Gotero 桌面端</h2>
+        <p class="guide-desc">请先打开电脑上的 Gotero 桌面应用，然后点击下方按钮重新检测。</p>
+        <button id="btn-retry-connect" class="btn btn-primary full-width" type="button">重新检测</button>
+      </section>
+
+      <!-- 状态 1B：未配对 -->
+      <section id="view-unpaired" class="card hidden">
+        <div class="guide-badge info">需配对</div>
+        <h2 class="guide-title">尚未与 Gotero 配对</h2>
+        <p class="guide-desc">首次使用需在两边核对 4 位配对码，确认后即可保存文献与网页快照。</p>
+        <p id="unpaired-notice" class="notice error hidden"></p>
+        <button id="btn-start-pair" class="btn btn-primary full-width" type="button">开始配对</button>
+      </section>
+
+      <!-- 状态 1C：展示 4 位配对码并轮询 -->
+      <section id="view-pairing" class="card hidden">
+        <h2 class="guide-title">请在 Gotero 中核对配对码</h2>
+        <div id="pair-code-box" class="pair-code" aria-label="4 位配对码">----</div>
+        <p class="guide-desc">请在 Gotero 弹出的配对确认窗口中核对上方 4 位数字，并点击「允许」。</p>
+        <div id="pair-polling" class="polling-row">
+          <div class="spinner small" aria-hidden="true"></div>
+          <span id="pair-status-text" class="muted">等待 Gotero 确认中…</span>
+        </div>
+        <button id="btn-repair" class="btn btn-secondary full-width hidden" type="button">重新获取配对码</button>
+      </section>
+
+      <!-- 不可抓取页面（如浏览器内置设置页） -->
+      <section id="view-unsupported" class="card hidden">
+        <h2 class="guide-title">当前页面暂不支持抓取</h2>
+        <p class="guide-desc">请切换到需要保存的论文、图书或网页标签页后重试。</p>
+      </section>
+
+      <!-- 状态 2：单条文献保存态 -->
+      <section id="view-single" class="card hidden">
+        <div class="meta-row">
+          <span id="single-type-badge" class="type-badge">期刊文章</span>
+          <span id="single-rule-label" class="rule-label">识别规则：通用网页识别</span>
+        </div>
+        <h2 id="single-title" class="item-title"></h2>
+        <p id="single-url" class="item-url"></p>
+
+        <div class="field">
+          <label class="field-label" for="single-target">保存到分类</label>
+          <select id="single-target" class="select"></select>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="single-snapshot" type="checkbox" />
+          <span>保存网页快照</span>
+        </label>
+
+        <div id="single-feedback" class="notice hidden"></div>
+
+        <button id="btn-save-single" class="btn btn-primary full-width" type="button">保存到文库</button>
+      </section>
+
+      <!-- 状态 3：多条文献列表态 -->
+      <section id="view-multiple" class="card hidden">
+        <div class="meta-row">
+          <span id="multi-heading" class="type-badge">检测到 0 条文献</span>
+          <span id="multi-rule-label" class="rule-label"></span>
+        </div>
+
+        <div class="list-toolbar">
+          <div class="toolbar-actions">
+            <button id="btn-select-all" class="btn-link" type="button">全选</button>
+            <span class="sep">·</span>
+            <button id="btn-invert-select" class="btn-link" type="button">反选</button>
+          </div>
+          <span id="multi-selected-count" class="muted small-text">已选 0 条</span>
+        </div>
+
+        <ul id="multi-list" class="multi-list" aria-label="文献列表"></ul>
+
+        <div class="field">
+          <label class="field-label" for="multi-target">保存到分类</label>
+          <select id="multi-target" class="select"></select>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="multi-snapshot" type="checkbox" />
+          <span>同时保存当前列表页网页快照</span>
+        </label>
+
+        <div id="multi-feedback" class="notice hidden"></div>
+
+        <button id="btn-save-multi" class="btn btn-primary full-width" type="button">保存选中条目 (0)</button>
+      </section>
+    </main>
+
+    <footer id="footer" class="footer hidden">
+      <button id="btn-disconnect" class="btn-link muted-link" type="button">断开配对</button>
+    </footer>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

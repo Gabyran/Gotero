@@ -1,0 +1,41 @@
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:openSearch="http://a9.com/-/spec/opensearchrss/1.0/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" version="2.0">
+  <channel>
+    <title>9787301347775 - 国立国会図書館サーチ OpenSearch</title>
+    <link>https://ios-v2-prod-eks-alb.ndlsearch.ndl.go.jp/api/opensearch?isbn=9787301347775&amp;cnt=5</link>
+    <description>Search results for isbn=9787301347775 cnt=5</description>
+    <language>ja</language>
+    <openSearch:totalResults>1</openSearch:totalResults>
+    <openSearch:startIndex>1</openSearch:startIndex>
+    <openSearch:itemsPerPage>5</openSearch:itemsPerPage>
+    <item>
+      <title>中国现代文学三十年</title>
+      <link>https://ndlsearch.ndl.go.jp/books/R100000136-I1971430859808696015</link>
+      <description><![CDATA[<p>北京大学出版社,2024,9787301347775<p><ul><li>タイトル：中国现代文学三十年</li><li>タイトル（読み）：チュウゴク ゲンダイ ブンガク サンジュウネン</li><li>責任表示：钱理群, 温儒敏, 吴福辉著</li></ul>]]></description>
+      <author>钱, 理群,温, 儒敏,吴, 福辉,钱理群, 温儒敏, 吴福辉著</author>
+      <category>図書</category>
+      <category>紙</category>
+      <guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000136-I1971430859808696015</guid>
+      <pubDate>Fri, 25 Sep 2026 11:13:32 +0900</pubDate>
+      <dc:title>中国现代文学三十年</dc:title>
+      <dcndl:titleTranscription>チュウゴク ゲンダイ ブンガク サンジュウネン</dcndl:titleTranscription>
+      <dc:creator>钱, 理群</dc:creator>
+      <dc:creator>温, 儒敏</dc:creator>
+      <dc:creator>吴, 福辉</dc:creator>
+      <dcndl:creatorTranscription>セン, リグン</dcndl:creatorTranscription>
+      <dcndl:creatorTranscription>オン, ジュビン</dcndl:creatorTranscription>
+      <dcndl:creatorTranscription>ゴ, フクキ</dcndl:creatorTranscription>
+      <dcndl:edition>第3版</dcndl:edition>
+      <dc:publisher>北京大学出版社</dc:publisher>
+      <dcndl:publicationPlace>CN</dcndl:publicationPlace>
+      <dc:date xsi:type="dcterms:W3CDTF">2024</dc:date>
+      <dcterms:issued>2024.5</dcterms:issued>
+      <dc:identifier xsi:type="dcndl:ISBN">9787301347775</dc:identifier>
+      <dc:identifier xsi:type="dcndl:ISBN13">9787301347775</dc:identifier>
+      <dc:identifier xsi:type="dcndl:NIIBibID">BD09245716</dc:identifier>
+      <dc:description>表現種別: テキスト (ncrcontent), 機器種別: 機器不用 (ncrmedia), キャリア種別: 冊子 (ncrcarrier)</dc:description>
+      <dc:description>普通高等教育"九五"教育部重点教材, 普通高等教育"十一五"国家级规划教材</dc:description>
+      <rdfs:seeAlso rdf:resource="https://cir.nii.ac.jp/crid/1971430859808696015"/>
+      <dc:description> 2024</dc:description>
+    </item>
+  </channel>
+</rss>

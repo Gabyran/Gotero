@@ -1,0 +1,1710 @@
+{
+ "style": "note-no-bib",
+ "styleFile": "note-no-bib.csl",
+ "locale": "en-US",
+ "localeNames": [
+  "en-US"
+ ],
+ "note": "回放时 acquire 请求要补两个字段：styleXML = testdata/styles/<styleFile> 的内容；locales = {语言名: 语言包XML}，语言名取 localeNames，语言包在 internal/cite/data/locales/locales-<语言名>.xml",
+ "steps": [
+  {
+   "request": {
+    "op": "acquire",
+    "handle": "h-note-no-bib-en-US",
+    "locale": "en-US",
+    "format": "text",
+    "opts": {
+     "uppercaseSubtitles": false,
+     "forceLocale": false
+    }
+   },
+   "response": {
+    "created": true,
+    "styleClass": "note",
+    "hasBibliography": false
+   }
+  },
+  {
+   "request": {
+    "op": "put",
+    "handle": "h-note-no-bib-en-US",
+    "items": [
+     {
+      "URL": "https://example.org/paper.pdf",
+      "accessed": {
+       "date-parts": [
+        [
+         "2024",
+         2,
+         1
+        ]
+       ]
+      },
+      "id": "ATT00001",
+      "title": "Full Text PDF",
+      "type": "document"
+     },
+     {
+      "author": [
+       {
+        "family": "Stevens",
+        "given": "Wallace"
+       }
+      ],
+      "container-title": "The Harvard Book of Contemporary American Poetry",
+      "editor": [
+       {
+        "family": "Vendler",
+        "given": "Helen"
+       }
+      ],
+      "id": "BSEC0001",
+      "issued": {
+       "date-parts": [
+        [
+         1985
+        ]
+       ]
+      },
+      "language": "en",
+      "page": "101-103",
+      "publisher": "Harvard University Press",
+      "publisher-place": "Cambridge, MA",
+      "title": "The Idea of Order at Key West",
+      "type": "chapter"
+     },
+     {
+      "author": [
+       {
+        "family": "",
+        "given": "Livy"
+       }
+      ],
+      "id": "EDTF0001",
+      "issued": {
+       "date-parts": [
+        [
+         -429
+        ]
+       ]
+      },
+      "language": "en",
+      "note": "\noriginal-publisher: Teubner",
+      "original-date": {
+       "date-parts": [
+        [
+         -100
+        ]
+       ]
+      },
+      "publisher": "Loeb",
+      "publisher-place": "Cambridge, MA",
+      "title": "Ancient Rome",
+      "type": "book"
+     },
+     {
+      "DOI": "10.1038/nature14539",
+      "author": [
+       {
+        "family": "LeCun",
+        "given": "Yann"
+       },
+       {
+        "family": "Bengio",
+        "given": "Yoshua"
+       },
+       {
+        "family": "Hinton",
+        "given": "Geoffrey"
+       }
+      ],
+      "container-title": "Nature",
+      "id": "ENART001",
+      "issue": "7553",
+      "issued": {
+       "date-parts": [
+        [
+         2015,
+         5,
+         28
+        ]
+       ]
+      },
+      "language": "en",
+      "page": "436-444",
+      "title": "Deep Learning",
+      "type": "article-journal",
+      "volume": "521"
+     },
+     {
+      "ISBN": "978-0-226-23973-6",
+      "author": [
+       {
+        "family": "Booth",
+        "given": "Wayne C."
+       },
+       {
+        "family": "Colomb",
+        "given": "Gregory G."
+       },
+       {
+        "family": "Williams",
+        "given": "Joseph M."
+       }
+      ],
+      "edition": "4th",
+      "id": "ENBOOK01",
+      "issued": {
+       "date-parts": [
+        [
+         2016
+        ]
+       ]
+      },
+      "language": "en",
+      "publisher": "University of Chicago Press",
+      "publisher-place": "Chicago",
+      "title": "The Craft of Research",
+      "title-short": "Craft of Research",
+      "type": "book"
+     },
+     {
+      "author": [
+       {
+        "family": "Borges",
+        "given": "Jorge Luis"
+       }
+      ],
+      "id": "ESBOOK01",
+      "issued": {
+       "date-parts": [
+        [
+         1944
+        ]
+       ]
+      },
+      "language": "es",
+      "number-of-pages": "203",
+      "publisher": "Sur",
+      "publisher-place": "Buenos Aires",
+      "title": "Ficciones",
+      "type": "book"
+     },
+     {
+      "author": [
+       {
+        "family": "García López",
+        "given": "María"
+       }
+      ],
+      "genre": "Tesis doctoral",
+      "id": "ESTH0001",
+      "issued": {
+       "date-parts": [
+        [
+         2018
+        ]
+       ]
+      },
+      "language": "es",
+      "publisher": "Universidad Complutense de Madrid",
+      "publisher-place": "Madrid",
+      "title": "La novela histórica en la España contemporánea",
+      "type": "thesis"
+     },
+     {
+      "author": [
+       {
+        "family": "Rawls",
+        "given": "John"
+       }
+      ],
+      "id": "EXTRA001",
+      "issued": {
+       "date-parts": [
+        [
+         1971
+        ]
+       ]
+      },
+      "language": "en",
+      "note": "\noriginal-publisher: Belknap Press\nDOI: 10.4159/9780674042605",
+      "original-date": {
+       "date-parts": [
+        [
+         1971
+        ]
+       ]
+      },
+      "publisher": "Harvard University Press",
+      "publisher-place": "Cambridge, MA",
+      "title": "A Theory of Justice",
+      "type": "book"
+     },
+     {
+      "id": "NOTE0001",
+      "title": "Meeting notes",
+      "type": "document"
+     },
+     {
+      "author": [
+       {
+        "family": "Gogh",
+        "given": "Vincent",
+        "non-dropping-particle": "van"
+       }
+      ],
+      "editor": [
+       {
+        "family": "Jansen",
+        "given": "Leo"
+       }
+      ],
+      "id": "PART0001",
+      "issued": {
+       "date-parts": [
+        [
+         2009
+        ]
+       ]
+      },
+      "language": "en",
+      "publisher": "Thames & Hudson",
+      "publisher-place": "London",
+      "title": "Vincent van Gogh: The Letters",
+      "type": "book"
+     },
+     {
+      "URL": "https://example.org/podcast/12",
+      "collection-title": "Cite Everything",
+      "guest": [
+       {
+        "family": "Hopper",
+        "given": "Grace"
+       }
+      ],
+      "host": [
+       {
+        "family": "Lovelace",
+        "given": "Ada"
+       }
+      ],
+      "id": "POD00001",
+      "issued": {
+       "date-parts": [
+        [
+         2023,
+         9,
+         1
+        ]
+       ]
+      },
+      "language": "en",
+      "number": "12",
+      "title": "What Is a Citation?",
+      "type": "broadcast"
+     },
+     {
+      "author": [
+       {
+        "dropping-particle": "de",
+        "family": "Lorris",
+        "given": "Guillaume"
+       }
+      ],
+      "id": "QUOT0001",
+      "issued": {
+       "literal": "vers 1230"
+      },
+      "language": "fr",
+      "publisher": "Champion",
+      "publisher-place": "Paris",
+      "title": "Le Roman de la Rose",
+      "type": "book"
+     },
+     {
+      "author": [
+       {
+        "family": "King",
+        "given": "Martin Luther",
+        "suffix": "Jr."
+       }
+      ],
+      "id": "SUFF0001",
+      "issued": {
+       "date-parts": [
+        [
+         1958
+        ]
+       ]
+      },
+      "language": "en",
+      "publisher": "Harper & Brothers",
+      "publisher-place": "New York",
+      "title": "Stride Toward Freedom",
+      "type": "book"
+     },
+     {
+      "URL": "https://docs.citationstyles.org/en/stable/specification.html",
+      "accessed": {
+       "date-parts": [
+        [
+         "2024",
+         3,
+         5
+        ]
+       ]
+      },
+      "author": [
+       {
+        "literal": "Citation Style Language Consortium"
+       }
+      ],
+      "container-title": "Citation Style Language",
+      "id": "WEB00001",
+      "issued": {
+       "date-parts": [
+        [
+         2024,
+         1,
+         15
+        ]
+       ]
+      },
+      "language": "en",
+      "title": "CSL Specification",
+      "type": "webpage"
+     },
+     {
+      "author": [
+       {
+        "family": "张",
+        "given": "隆溪"
+       },
+       {
+        "family": "王",
+        "given": "宁"
+       }
+      ],
+      "container-title": "读书",
+      "id": "ZHART001",
+      "issue": "3",
+      "issued": {
+       "date-parts": [
+        [
+         "2019"
+        ]
+       ]
+      },
+      "language": "zh-CN",
+      "page": "45-53",
+      "title": "中西文化比较研究的方法论反思",
+      "type": "article-journal",
+      "volume": "12"
+     },
+     {
+      "author": [
+       {
+        "family": "费",
+        "given": "孝通"
+       }
+      ],
+      "id": "ZHBOOK01",
+      "issued": {
+       "date-parts": [
+        [
+         2012
+        ]
+       ]
+      },
+      "language": "zh-CN",
+      "number-of-pages": "128",
+      "publisher": "远山出版社",
+      "publisher-place": "北京",
+      "title": "乡土中国",
+      "type": "book"
+     },
+     {
+      "id": "DIS00001",
+      "type": "book",
+      "title": "First Things",
+      "author": [
+       {
+        "family": "Smith",
+        "given": "John"
+       }
+      ],
+      "issued": {
+       "date-parts": [
+        [
+         2001
+        ]
+       ]
+      },
+      "publisher": "Alpha Press",
+      "publisher-place": "London"
+     },
+     {
+      "id": "DIS00002",
+      "type": "book",
+      "title": "Second Things",
+      "author": [
+       {
+        "family": "Smith",
+        "given": "John"
+       }
+      ],
+      "issued": {
+       "date-parts": [
+        [
+         2001
+        ]
+       ]
+      },
+      "publisher": "Beta Press",
+      "publisher-place": "New York"
+     },
+     {
+      "id": "DIS00003",
+      "type": "article-journal",
+      "title": "On names",
+      "author": [
+       {
+        "family": "Smith",
+        "given": "Jane"
+       }
+      ],
+      "issued": {
+       "date-parts": [
+        [
+         2001,
+         5
+        ]
+       ]
+      },
+      "container-title": "Journal of Tests",
+      "volume": "3",
+      "issue": "2",
+      "page": "10-19"
+     },
+     {
+      "id": "ETAL0001",
+      "type": "article-journal",
+      "title": "A very collaborative paper",
+      "author": [
+       {
+        "family": "Alpha",
+        "given": "Ann"
+       },
+       {
+        "family": "Bravo",
+        "given": "Bob"
+       },
+       {
+        "family": "Charlie",
+        "given": "Cat"
+       },
+       {
+        "family": "Delta",
+        "given": "Dan"
+       },
+       {
+        "family": "Echo",
+        "given": "Eve"
+       },
+       {
+        "family": "Foxtrot",
+        "given": "Fay"
+       },
+       {
+        "family": "Golf",
+        "given": "Gus"
+       },
+       {
+        "family": "Hotel",
+        "given": "Hal"
+       }
+      ],
+      "issued": {
+       "date-parts": [
+        [
+         2020,
+         3,
+         14
+        ]
+       ]
+      },
+      "container-title": "Collaborative Science",
+      "volume": "12",
+      "page": "1234-1250",
+      "DOI": "10.1000/collab.2020.1"
+     },
+     {
+      "id": "ETAL0002",
+      "type": "article-journal",
+      "title": "Another collaborative paper",
+      "author": [
+       {
+        "family": "Alpha",
+        "given": "Ann"
+       },
+       {
+        "family": "Bravo",
+        "given": "Bob"
+       },
+       {
+        "family": "Charlie",
+        "given": "Cat"
+       },
+       {
+        "family": "Zulu",
+        "given": "Zed"
+       }
+      ],
+      "issued": {
+       "date-parts": [
+        [
+         2020
+        ]
+       ]
+      },
+      "container-title": "Collaborative Science",
+      "volume": "13",
+      "page": "77-80"
+     },
+     {
+      "id": "CHAP0002",
+      "type": "chapter",
+      "title": "the lowercase chapter: a subtitle",
+      "author": [
+       {
+        "family": "de la Cruz",
+        "given": "Juana Inés"
+       }
+      ],
+      "editor": [
+       {
+        "family": "Paz",
+        "given": "Octavio"
+       },
+       {
+        "family": "Fuentes",
+        "given": "Carlos"
+       }
+      ],
+      "container-title": "Antología",
+      "issued": {
+       "date-parts": [
+        [
+         1999
+        ]
+       ]
+      },
+      "publisher": "Fondo de Cultura Económica",
+      "publisher-place": "México",
+      "page": "201-230",
+      "edition": "2",
+      "language": "es"
+     }
+    ]
+   },
+   "response": {
+    "ok": true,
+    "count": 22
+   }
+  },
+  {
+   "request": {
+    "op": "bibliography",
+    "handle": "h-note-no-bib-en-US",
+    "ids": [
+     "ATT00001",
+     "BSEC0001",
+     "EDTF0001",
+     "ENART001",
+     "ENBOOK01",
+     "ESBOOK01",
+     "ESTH0001",
+     "EXTRA001",
+     "NOTE0001",
+     "PART0001",
+     "POD00001",
+     "QUOT0001",
+     "SUFF0001",
+     "WEB00001",
+     "ZHART001",
+     "ZHBOOK01",
+     "DIS00001",
+     "DIS00002",
+     "DIS00003",
+     "ETAL0001",
+     "ETAL0002",
+     "CHAP0002"
+    ],
+    "format": "text"
+   },
+   "response": {
+    "kind": "citations",
+    "format": "text",
+    "out": "1. Full Text PDF.\r\n2. The Idea of Order at Key West.\r\n3. Ancient Rome.\r\n4. Deep Learning.\r\n5. The Craft of Research.\r\n6. Ficciones.\r\n7. La novela histórica en la España contemporánea.\r\n8. A Theory of Justice.\r\n9. Meeting notes.\r\n10. Vincent van Gogh: The Letters.\r\n11. What Is a Citation?\r\n12. Le Roman de la Rose.\r\n13. Stride Toward Freedom.\r\n14. CSL Specification.\r\n15. 中西文化比较研究的方法论反思.\r\n16. 乡土中国.\r\n17. First Things.\r\n18. Second Things.\r\n19. On names.\r\n20. A very collaborative paper.\r\n21. Another collaborative paper.\r\n22. the lowercase chapter: a subtitle.\r\n"
+   }
+  },
+  {
+   "request": {
+    "op": "bibliography",
+    "handle": "h-note-no-bib-en-US",
+    "ids": [
+     "ATT00001",
+     "BSEC0001",
+     "EDTF0001",
+     "ENART001",
+     "ENBOOK01",
+     "ESBOOK01",
+     "ESTH0001",
+     "EXTRA001",
+     "NOTE0001",
+     "PART0001",
+     "POD00001",
+     "QUOT0001",
+     "SUFF0001",
+     "WEB00001",
+     "ZHART001",
+     "ZHBOOK01",
+     "DIS00001",
+     "DIS00002",
+     "DIS00003",
+     "ETAL0001",
+     "ETAL0002",
+     "CHAP0002"
+    ],
+    "format": "html"
+   },
+   "response": {
+    "kind": "citations",
+    "format": "html",
+    "out": "<ol>\n\t<li><i>Full Text PDF</i>.</li>\n\t<li><i>The Idea of Order at Key West</i>.</li>\n\t<li><i>Ancient Rome</i>.</li>\n\t<li><i>Deep Learning</i>.</li>\n\t<li><i>The Craft of Research</i>.</li>\n\t<li><i>Ficciones</i>.</li>\n\t<li><i>La novela histórica en la España contemporánea</i>.</li>\n\t<li><i>A Theory of Justice</i>.</li>\n\t<li><i>Meeting notes</i>.</li>\n\t<li><i>Vincent van Gogh: The Letters</i>.</li>\n\t<li><i>What Is a Citation?</i></li>\n\t<li><i>Le Roman de la Rose</i>.</li>\n\t<li><i>Stride Toward Freedom</i>.</li>\n\t<li><i>CSL Specification</i>.</li>\n\t<li>中西文化比较研究的方法论反思.</li>\n\t<li>乡土中国.</li>\n\t<li><i>First Things</i>.</li>\n\t<li><i>Second Things</i>.</li>\n\t<li><i>On names</i>.</li>\n\t<li><i>A very collaborative paper</i>.</li>\n\t<li><i>Another collaborative paper</i>.</li>\n\t<li><i>the lowercase chapter: a subtitle</i>.</li>\n</ol>"
+   }
+  },
+  {
+   "request": {
+    "op": "bibliography",
+    "handle": "h-note-no-bib-en-US",
+    "ids": [
+     "ATT00001",
+     "BSEC0001",
+     "EDTF0001",
+     "ENART001",
+     "ENBOOK01",
+     "ESBOOK01",
+     "ESTH0001",
+     "EXTRA001",
+     "NOTE0001",
+     "PART0001",
+     "POD00001",
+     "QUOT0001",
+     "SUFF0001",
+     "WEB00001",
+     "ZHART001",
+     "ZHBOOK01",
+     "DIS00001",
+     "DIS00002",
+     "DIS00003",
+     "ETAL0001",
+     "ETAL0002",
+     "CHAP0002"
+    ],
+    "format": "rtf"
+   },
+   "response": {
+    "kind": "citations",
+    "format": "rtf",
+    "out": "{\\rtf \n{\\*\\listtable{\\list\\listtemplateid1\\listhybrid{\\listlevel\\levelnfc0\\levelnfcn0\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1\\levelspace360\\levelindent0{\\*\\levelmarker \\{decimal\\}.}{\\leveltext\\leveltemplateid1\\'02\\'00.;}{\\levelnumbers\\'01;}\\fi-360\\li720\\lin720 }{\\listname ;}\\listid1}}\n{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\n\\tx720\\li720\\fi-480\\ls1\\ilvl0\n{\\listtext 1.\t}{\\i{}Full Text PDF}.\\\n{\\listtext 2.\t}{\\i{}The Idea of Order at Key West}.\\\n{\\listtext 3.\t}{\\i{}Ancient Rome}.\\\n{\\listtext 4.\t}{\\i{}Deep Learning}.\\\n{\\listtext 5.\t}{\\i{}The Craft of Research}.\\\n{\\listtext 6.\t}{\\i{}Ficciones}.\\\n{\\listtext 7.\t}{\\i{}La novela hist\\uc0\\u243{}rica en la Espa\\uc0\\u241{}a contempor\\uc0\\u225{}nea}.\\\n{\\listtext 8.\t}{\\i{}A Theory of Justice}.\\\n{\\listtext 9.\t}{\\i{}Meeting notes}.\\\n{\\listtext 10.\t}{\\i{}Vincent van Gogh: The Letters}.\\\n{\\listtext 11.\t}{\\i{}What Is a Citation?}\\\n{\\listtext 12.\t}{\\i{}Le Roman de la Rose}.\\\n{\\listtext 13.\t}{\\i{}Stride Toward Freedom}.\\\n{\\listtext 14.\t}{\\i{}CSL Specification}.\\\n{\\listtext 15.\t}\\uc0\\u20013{}\\uc0\\u35199{}\\uc0\\u25991{}\\uc0\\u21270{}\\uc0\\u27604{}\\uc0\\u36739{}\\uc0\\u30740{}\\uc0\\u31350{}\\uc0\\u30340{}\\uc0\\u26041{}\\uc0\\u27861{}\\uc0\\u35770{}\\uc0\\u21453{}\\uc0\\u24605{}.\\\n{\\listtext 16.\t}\\uc0\\u20065{}\\uc0\\u22303{}\\uc0\\u20013{}\\uc0\\u22269{}.\\\n{\\listtext 17.\t}{\\i{}First Things}.\\\n{\\listtext 18.\t}{\\i{}Second Things}.\\\n{\\listtext 19.\t}{\\i{}On names}.\\\n{\\listtext 20.\t}{\\i{}A very collaborative paper}.\\\n{\\listtext 21.\t}{\\i{}Another collaborative paper}.\\\n{\\listtext 22.\t}{\\i{}the lowercase chapter: a subtitle}.\\\n}"
+   }
+  },
+  {
+   "request": {
+    "op": "bibliography",
+    "handle": "h-note-no-bib-en-US",
+    "ids": [
+     "ENART001",
+     "ZHBOOK01",
+     "ETAL0001"
+    ],
+    "format": "html"
+   },
+   "response": {
+    "kind": "citations",
+    "format": "html",
+    "out": "<ol>\n\t<li><i>Deep Learning</i>.</li>\n\t<li>乡土中国.</li>\n\t<li><i>A very collaborative paper</i>.</li>\n</ol>"
+   }
+  },
+  {
+   "request": {
+    "op": "bibliography",
+    "handle": "h-note-no-bib-en-US",
+    "ids": [
+     "ATT00001",
+     "BSEC0001",
+     "EDTF0001",
+     "ENART001",
+     "ENBOOK01",
+     "ESBOOK01",
+     "ESTH0001",
+     "EXTRA001"
+    ],
+    "format": "text",
+    "asCitationList": true
+   },
+   "response": {
+    "kind": "citations",
+    "format": "text",
+    "out": "1. Full Text PDF.\r\n2. The Idea of Order at Key West.\r\n3. Ancient Rome.\r\n4. Deep Learning.\r\n5. The Craft of Research.\r\n6. Ficciones.\r\n7. La novela histórica en la España contemporánea.\r\n8. A Theory of Justice.\r\n"
+   }
+  },
+  {
+   "request": {
+    "op": "bibliography",
+    "handle": "h-note-no-bib-en-US",
+    "ids": [
+     "ATT00001",
+     "BSEC0001",
+     "EDTF0001",
+     "ENART001",
+     "ENBOOK01",
+     "ESBOOK01",
+     "ESTH0001",
+     "EXTRA001"
+    ],
+    "format": "html",
+    "asCitationList": true
+   },
+   "response": {
+    "kind": "citations",
+    "format": "html",
+    "out": "<ol>\n\t<li><i>Full Text PDF</i>.</li>\n\t<li><i>The Idea of Order at Key West</i>.</li>\n\t<li><i>Ancient Rome</i>.</li>\n\t<li><i>Deep Learning</i>.</li>\n\t<li><i>The Craft of Research</i>.</li>\n\t<li><i>Ficciones</i>.</li>\n\t<li><i>La novela histórica en la España contemporánea</i>.</li>\n\t<li><i>A Theory of Justice</i>.</li>\n</ol>"
+   }
+  },
+  {
+   "request": {
+    "op": "warm",
+    "handle": "h-note-no-bib-en-US",
+    "ids": [
+     "ATT00001",
+     "BSEC0001",
+     "EDTF0001",
+     "ENART001",
+     "ENBOOK01",
+     "ESBOOK01",
+     "ESTH0001",
+     "EXTRA001",
+     "NOTE0001",
+     "PART0001",
+     "POD00001",
+     "QUOT0001",
+     "SUFF0001",
+     "WEB00001",
+     "ZHART001",
+     "ZHBOOK01",
+     "DIS00001",
+     "DIS00002",
+     "DIS00003",
+     "ETAL0001",
+     "ETAL0002",
+     "CHAP0002"
+    ],
+    "format": "text"
+   },
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "text",
+    "citationItems": [
+     {
+      "id": "ENART001"
+     }
+    ]
+   },
+   "response": {
+    "out": "Deep Learning."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "text",
+    "citationItems": [
+     {
+      "id": "ENBOOK01",
+      "locator": "12-15",
+      "label": "page",
+      "prefix": "see "
+     }
+    ]
+   },
+   "response": {
+    "out": "see The Craft of Research."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "text",
+    "citationItems": [
+     {
+      "id": "DIS00001"
+     },
+     {
+      "id": "DIS00002"
+     },
+     {
+      "id": "ETAL0001"
+     }
+    ]
+   },
+   "response": {
+    "out": "First ThingsSecond ThingsA very collaborative paper."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "text",
+    "citationItems": [
+     {
+      "id": "ESBOOK01",
+      "suppress-author": true,
+      "locator": "5",
+      "label": "chapter"
+     }
+    ]
+   },
+   "response": {
+    "out": "Ficciones."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "text",
+    "citationItems": [
+     {
+      "id": "ZHART001"
+     },
+     {
+      "id": "PART0001",
+      "suffix": ", passim"
+     }
+    ]
+   },
+   "response": {
+    "out": "中西文化比较研究的方法论反思Vincent van Gogh: The Letters, passim."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "html",
+    "citationItems": [
+     {
+      "id": "ENART001"
+     }
+    ]
+   },
+   "response": {
+    "out": "<i>Deep Learning</i>."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "html",
+    "citationItems": [
+     {
+      "id": "ENBOOK01",
+      "locator": "12-15",
+      "label": "page",
+      "prefix": "see "
+     }
+    ]
+   },
+   "response": {
+    "out": "see <i>The Craft of Research</i>."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "html",
+    "citationItems": [
+     {
+      "id": "DIS00001"
+     },
+     {
+      "id": "DIS00002"
+     },
+     {
+      "id": "ETAL0001"
+     }
+    ]
+   },
+   "response": {
+    "out": "<i>First Things</i><i>Second Things</i><i>A very collaborative paper</i>."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "html",
+    "citationItems": [
+     {
+      "id": "ESBOOK01",
+      "suppress-author": true,
+      "locator": "5",
+      "label": "chapter"
+     }
+    ]
+   },
+   "response": {
+    "out": "<i>Ficciones</i>."
+   }
+  },
+  {
+   "request": {
+    "op": "citation",
+    "handle": "h-note-no-bib-en-US",
+    "format": "html",
+    "citationItems": [
+     {
+      "id": "ZHART001"
+     },
+     {
+      "id": "PART0001",
+      "suffix": ", passim"
+     }
+    ]
+   },
+   "response": {
+    "out": "中西文化比较研究的方法论反思<i>Vincent van Gogh: The Letters</i>, passim."
+   }
+  },
+  {
+   "request": {
+    "op": "renderDocument",
+    "handle": "h-note-no-bib-en-US",
+    "format": "text",
+    "citations": [
+     {
+      "citationID": "c1",
+      "citationItems": [
+       {
+        "id": "ENART001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 1
+      }
+     },
+     {
+      "citationID": "c2",
+      "citationItems": [
+       {
+        "id": "ENART001",
+        "locator": "440",
+        "label": "page"
+       }
+      ],
+      "properties": {
+       "noteIndex": 2
+      }
+     },
+     {
+      "citationID": "c3",
+      "citationItems": [
+       {
+        "id": "ENBOOK01",
+        "locator": "12-15",
+        "label": "page",
+        "prefix": "see ",
+        "suffix": " for details"
+       }
+      ],
+      "properties": {
+       "noteIndex": 3
+      }
+     },
+     {
+      "citationID": "c4",
+      "citationItems": [
+       {
+        "id": "DIS00001"
+       },
+       {
+        "id": "DIS00002"
+       },
+       {
+        "id": "DIS00003"
+       }
+      ],
+      "properties": {
+       "noteIndex": 4
+      }
+     },
+     {
+      "citationID": "c5",
+      "citationItems": [
+       {
+        "id": "ETAL0001"
+       },
+       {
+        "id": "ETAL0002"
+       }
+      ],
+      "properties": {
+       "noteIndex": 5
+      }
+     },
+     {
+      "citationID": "c6",
+      "citationItems": [
+       {
+        "id": "ZHART001"
+       },
+       {
+        "id": "ZHBOOK01",
+        "locator": "3",
+        "label": "chapter"
+       }
+      ],
+      "properties": {
+       "noteIndex": 6
+      }
+     },
+     {
+      "citationID": "c7",
+      "citationItems": [
+       {
+        "id": "ENBOOK01",
+        "suppress-author": true,
+        "locator": "20"
+       }
+      ],
+      "properties": {
+       "noteIndex": 7
+      }
+     },
+     {
+      "citationID": "c8",
+      "citationItems": [
+       {
+        "id": "ENART001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 8
+      }
+     },
+     {
+      "citationID": "c9",
+      "citationItems": [
+       {
+        "id": "ENART001",
+        "locator": "441"
+       }
+      ],
+      "properties": {
+       "noteIndex": 9
+      }
+     },
+     {
+      "citationID": "c10",
+      "citationItems": [
+       {
+        "id": "BSEC0001"
+       },
+       {
+        "id": "CHAP0002"
+       },
+       {
+        "id": "PART0001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 10
+      }
+     },
+     {
+      "citationID": "c11",
+      "citationItems": [
+       {
+        "id": "ESBOOK01",
+        "author-only": true
+       }
+      ],
+      "properties": {
+       "noteIndex": 11
+      }
+     },
+     {
+      "citationID": "c12",
+      "citationItems": [
+       {
+        "id": "WEB00001"
+       },
+       {
+        "id": "ENART001"
+       },
+       {
+        "id": "ENBOOK01"
+       },
+       {
+        "id": "ESBOOK01"
+       }
+      ],
+      "properties": {
+       "noteIndex": 12
+      }
+     }
+    ],
+    "uncited": [
+     "SUFF0001",
+     "QUOT0001"
+    ],
+    "bibliography": true,
+    "autoAbbreviate": false
+   },
+   "response": {
+    "format": "text",
+    "clusters": {
+     "c1": "Deep Learning.",
+     "c2": "Deep Learning.",
+     "c3": "see The Craft of Research for details.",
+     "c4": "First ThingsSecond ThingsOn names.",
+     "c5": "A very collaborative paperAnother collaborative paper.",
+     "c6": "中西文化比较研究的方法论反思乡土中国.",
+     "c7": "The Craft of Research.",
+     "c8": "Deep Learning.",
+     "c9": "Deep Learning.",
+     "c10": "The Idea of Order at Key Westthe lowercase chapter: a subtitleVincent van Gogh: The Letters.",
+     "c11": "[NO_PRINTED_FORM]",
+     "c12": "CSL SpecificationDeep LearningThe Craft of ResearchFicciones."
+    },
+    "entries": [],
+    "params": null,
+    "hasBib": false
+   }
+  },
+  {
+   "request": {
+    "op": "renderDocument",
+    "handle": "h-note-no-bib-en-US",
+    "format": "html",
+    "citations": [
+     {
+      "citationID": "c1",
+      "citationItems": [
+       {
+        "id": "ENART001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 1
+      }
+     },
+     {
+      "citationID": "c2",
+      "citationItems": [
+       {
+        "id": "ENART001",
+        "locator": "440",
+        "label": "page"
+       }
+      ],
+      "properties": {
+       "noteIndex": 2
+      }
+     },
+     {
+      "citationID": "c3",
+      "citationItems": [
+       {
+        "id": "ENBOOK01",
+        "locator": "12-15",
+        "label": "page",
+        "prefix": "see ",
+        "suffix": " for details"
+       }
+      ],
+      "properties": {
+       "noteIndex": 3
+      }
+     },
+     {
+      "citationID": "c4",
+      "citationItems": [
+       {
+        "id": "DIS00001"
+       },
+       {
+        "id": "DIS00002"
+       },
+       {
+        "id": "DIS00003"
+       }
+      ],
+      "properties": {
+       "noteIndex": 4
+      }
+     },
+     {
+      "citationID": "c5",
+      "citationItems": [
+       {
+        "id": "ETAL0001"
+       },
+       {
+        "id": "ETAL0002"
+       }
+      ],
+      "properties": {
+       "noteIndex": 5
+      }
+     },
+     {
+      "citationID": "c6",
+      "citationItems": [
+       {
+        "id": "ZHART001"
+       },
+       {
+        "id": "ZHBOOK01",
+        "locator": "3",
+        "label": "chapter"
+       }
+      ],
+      "properties": {
+       "noteIndex": 6
+      }
+     },
+     {
+      "citationID": "c7",
+      "citationItems": [
+       {
+        "id": "ENBOOK01",
+        "suppress-author": true,
+        "locator": "20"
+       }
+      ],
+      "properties": {
+       "noteIndex": 7
+      }
+     },
+     {
+      "citationID": "c8",
+      "citationItems": [
+       {
+        "id": "ENART001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 8
+      }
+     },
+     {
+      "citationID": "c9",
+      "citationItems": [
+       {
+        "id": "ENART001",
+        "locator": "441"
+       }
+      ],
+      "properties": {
+       "noteIndex": 9
+      }
+     },
+     {
+      "citationID": "c10",
+      "citationItems": [
+       {
+        "id": "BSEC0001"
+       },
+       {
+        "id": "CHAP0002"
+       },
+       {
+        "id": "PART0001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 10
+      }
+     },
+     {
+      "citationID": "c11",
+      "citationItems": [
+       {
+        "id": "ESBOOK01",
+        "author-only": true
+       }
+      ],
+      "properties": {
+       "noteIndex": 11
+      }
+     },
+     {
+      "citationID": "c12",
+      "citationItems": [
+       {
+        "id": "WEB00001"
+       },
+       {
+        "id": "ENART001"
+       },
+       {
+        "id": "ENBOOK01"
+       },
+       {
+        "id": "ESBOOK01"
+       }
+      ],
+      "properties": {
+       "noteIndex": 12
+      }
+     }
+    ],
+    "uncited": [
+     "SUFF0001",
+     "QUOT0001"
+    ],
+    "bibliography": true,
+    "autoAbbreviate": false
+   },
+   "response": {
+    "format": "html",
+    "clusters": {
+     "c1": "<i>Deep Learning</i>.",
+     "c2": "<i>Deep Learning</i>.",
+     "c3": "see <i>The Craft of Research</i> for details.",
+     "c4": "<i>First Things</i><i>Second Things</i><i>On names</i>.",
+     "c5": "<i>A very collaborative paper</i><i>Another collaborative paper</i>.",
+     "c6": "中西文化比较研究的方法论反思乡土中国.",
+     "c7": "<i>The Craft of Research</i>.",
+     "c8": "<i>Deep Learning</i>.",
+     "c9": "<i>Deep Learning</i>.",
+     "c10": "<i>The Idea of Order at Key West</i><i>the lowercase chapter: a subtitle</i><i>Vincent van Gogh: The Letters</i>.",
+     "c11": "[NO_PRINTED_FORM]",
+     "c12": "<i>CSL Specification</i><i>Deep Learning</i><i>The Craft of Research</i><i>Ficciones</i>."
+    },
+    "entries": [],
+    "params": null,
+    "hasBib": false
+   }
+  },
+  {
+   "request": {
+    "op": "renderDocument",
+    "handle": "h-note-no-bib-en-US",
+    "format": "rtf",
+    "citations": [
+     {
+      "citationID": "c1",
+      "citationItems": [
+       {
+        "id": "ENART001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 1
+      }
+     },
+     {
+      "citationID": "c2",
+      "citationItems": [
+       {
+        "id": "ENART001",
+        "locator": "440",
+        "label": "page"
+       }
+      ],
+      "properties": {
+       "noteIndex": 2
+      }
+     },
+     {
+      "citationID": "c3",
+      "citationItems": [
+       {
+        "id": "ENBOOK01",
+        "locator": "12-15",
+        "label": "page",
+        "prefix": "see ",
+        "suffix": " for details"
+       }
+      ],
+      "properties": {
+       "noteIndex": 3
+      }
+     },
+     {
+      "citationID": "c4",
+      "citationItems": [
+       {
+        "id": "DIS00001"
+       },
+       {
+        "id": "DIS00002"
+       },
+       {
+        "id": "DIS00003"
+       }
+      ],
+      "properties": {
+       "noteIndex": 4
+      }
+     },
+     {
+      "citationID": "c5",
+      "citationItems": [
+       {
+        "id": "ETAL0001"
+       },
+       {
+        "id": "ETAL0002"
+       }
+      ],
+      "properties": {
+       "noteIndex": 5
+      }
+     },
+     {
+      "citationID": "c6",
+      "citationItems": [
+       {
+        "id": "ZHART001"
+       },
+       {
+        "id": "ZHBOOK01",
+        "locator": "3",
+        "label": "chapter"
+       }
+      ],
+      "properties": {
+       "noteIndex": 6
+      }
+     },
+     {
+      "citationID": "c7",
+      "citationItems": [
+       {
+        "id": "ENBOOK01",
+        "suppress-author": true,
+        "locator": "20"
+       }
+      ],
+      "properties": {
+       "noteIndex": 7
+      }
+     },
+     {
+      "citationID": "c8",
+      "citationItems": [
+       {
+        "id": "ENART001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 8
+      }
+     },
+     {
+      "citationID": "c9",
+      "citationItems": [
+       {
+        "id": "ENART001",
+        "locator": "441"
+       }
+      ],
+      "properties": {
+       "noteIndex": 9
+      }
+     },
+     {
+      "citationID": "c10",
+      "citationItems": [
+       {
+        "id": "BSEC0001"
+       },
+       {
+        "id": "CHAP0002"
+       },
+       {
+        "id": "PART0001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 10
+      }
+     },
+     {
+      "citationID": "c11",
+      "citationItems": [
+       {
+        "id": "ESBOOK01",
+        "author-only": true
+       }
+      ],
+      "properties": {
+       "noteIndex": 11
+      }
+     },
+     {
+      "citationID": "c12",
+      "citationItems": [
+       {
+        "id": "WEB00001"
+       },
+       {
+        "id": "ENART001"
+       },
+       {
+        "id": "ENBOOK01"
+       },
+       {
+        "id": "ESBOOK01"
+       }
+      ],
+      "properties": {
+       "noteIndex": 12
+      }
+     }
+    ],
+    "uncited": [
+     "SUFF0001",
+     "QUOT0001"
+    ],
+    "bibliography": true,
+    "autoAbbreviate": false
+   },
+   "response": {
+    "format": "rtf",
+    "clusters": {
+     "c1": "{\\i{}Deep Learning}.",
+     "c2": "{\\i{}Deep Learning}.",
+     "c3": "see {\\i{}The Craft of Research} for details.",
+     "c4": "{\\i{}First Things}{\\i{}Second Things}{\\i{}On names}.",
+     "c5": "{\\i{}A very collaborative paper}{\\i{}Another collaborative paper}.",
+     "c6": "\\uc0\\u20013{}\\uc0\\u35199{}\\uc0\\u25991{}\\uc0\\u21270{}\\uc0\\u27604{}\\uc0\\u36739{}\\uc0\\u30740{}\\uc0\\u31350{}\\uc0\\u30340{}\\uc0\\u26041{}\\uc0\\u27861{}\\uc0\\u35770{}\\uc0\\u21453{}\\uc0\\u24605{}\\uc0\\u20065{}\\uc0\\u22303{}\\uc0\\u20013{}\\uc0\\u22269{}.",
+     "c7": "{\\i{}The Craft of Research}.",
+     "c8": "{\\i{}Deep Learning}.",
+     "c9": "{\\i{}Deep Learning}.",
+     "c10": "{\\i{}The Idea of Order at Key West}{\\i{}the lowercase chapter: a subtitle}{\\i{}Vincent van Gogh: The Letters}.",
+     "c11": "[NO_PRINTED_FORM]",
+     "c12": "{\\i{}CSL Specification}{\\i{}Deep Learning}{\\i{}The Craft of Research}{\\i{}Ficciones}."
+    },
+    "entries": [],
+    "params": null,
+    "hasBib": false
+   }
+  },
+  {
+   "request": {
+    "op": "renderDocument",
+    "handle": "h-note-no-bib-en-US",
+    "format": "text",
+    "citations": [
+     {
+      "citationID": "c1",
+      "citationItems": [
+       {
+        "id": "ENART001"
+       }
+      ],
+      "properties": {
+       "noteIndex": 1
+      }
+     },
+     {
+      "citationID": "c2",
+      "citationItems": [
+       {
+        "id": "ENART001",
+        "locator": "440",
+        "label": "page"
+       }
+      ],
+      "properties": {
+       "noteIndex": 2
+      }
+     },
+     {
+      "citationID": "c3",
+      "citationItems": [
+       {
+        "id": "ENBOOK01",
+        "locator": "12-15",
+        "label": "page",
+        "prefix": "see ",
+        "suffix": " for details"
+       }
+      ],
+      "properties": {
+       "noteIndex": 3
+      }
+     },
+     {
+      "citationID": "c4",
+      "citationItems": [
+       {
+        "id": "DIS00001"
+       },
+       {
+        "id": "DIS00002"
+       },
+       {
+        "id": "DIS00003"
+       }
+      ],
+      "properties": {
+       "noteIndex": 4
+      }
+     }
+    ],
+    "uncited": [],
+    "bibliography": false
+   },
+   "response": {
+    "format": "text",
+    "clusters": {
+     "c1": "Deep Learning.",
+     "c2": "Deep Learning.",
+     "c3": "see The Craft of Research for details.",
+     "c4": "First ThingsSecond ThingsOn names."
+    },
+    "entries": [],
+    "params": null,
+    "hasBib": false
+   }
+  },
+  {
+   "request": {
+    "op": "free",
+    "handle": "h-note-no-bib-en-US"
+   },
+   "response": {
+    "ok": true
+   }
+  }
+ ]
+}

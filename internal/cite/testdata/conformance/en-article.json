@@ -1,0 +1,35 @@
+{
+  "id": "ENART001",
+  "type": "article-journal",
+  "container-title": "Nature",
+  "DOI": "10.1038/nature14539",
+  "issue": "7553",
+  "language": "en",
+  "page": "436-444",
+  "title": "Deep Learning",
+  "URL": "https://doi.org/10.1038/nature14539",
+  "volume": "521",
+  "author": [
+    {
+      "family": "LeCun",
+      "given": "Yann"
+    },
+    {
+      "family": "Bengio",
+      "given": "Yoshua"
+    },
+    {
+      "family": "Hinton",
+      "given": "Geoffrey"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        2015,
+        5,
+        28
+      ]
+    ]
+  }
+}

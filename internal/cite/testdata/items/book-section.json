@@ -1,0 +1,22 @@
+{
+  "key": "BSEC0001",
+  "version": 8,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "BSEC0001",
+    "version": 8,
+    "itemType": "bookSection",
+    "title": "The Idea of Order at Key West",
+    "creators": [
+      {"creatorType": "author", "firstName": "Wallace", "lastName": "Stevens"},
+      {"creatorType": "editor", "firstName": "Helen", "lastName": "Vendler"}
+    ],
+    "bookTitle": "The Harvard Book of Contemporary American Poetry",
+    "publisher": "Harvard University Press",
+    "place": "Cambridge, MA",
+    "pages": "101-103",
+    "date": "1985",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

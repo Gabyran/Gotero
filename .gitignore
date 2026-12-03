@@ -1,0 +1,10 @@
+build/
+*.db
+*.db-wal
+*.db-shm
+screenshots/
+.ryugi/
+.artideck/
+internal/extbundle/assets/*.zip
+internal/extbundle/assets/*.xpi
+.DS_Store

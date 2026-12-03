@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0" default-locale="en-US">
+  <info>
+    <title>Note Without Bibliography</title>
+    <id>http://example.org/styles/note-no-bib</id>
+    <updated>2024-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout suffix=".">
+      <text variable="title" font-style="italic"/>
+    </layout>
+  </citation>
+</style>

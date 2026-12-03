@@ -1,0 +1,32 @@
+{
+  "id": "ENBOOK01",
+  "type": "book",
+  "edition": "4th",
+  "ISBN": "978-0-226-23973-6",
+  "language": "en",
+  "publisher": "University of Chicago Press",
+  "publisher-place": "Chicago",
+  "title": "The Craft of Research",
+  "title-short": "Craft of Research",
+  "author": [
+    {
+      "family": "Booth",
+      "given": "Wayne C."
+    },
+    {
+      "family": "Colomb",
+      "given": "Gregory G."
+    },
+    {
+      "family": "Williams",
+      "given": "Joseph M."
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        2016
+      ]
+    ]
+  }
+}

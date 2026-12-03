@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/"><zs:version>1.1</zs:version><zs:numberOfRecords>14</zs:numberOfRecords><zs:records><zs:record><zs:recordSchema/><zs:recordPacking>xml</zs:recordPacking><zs:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>     cam a22     2c 4500</leader>
+  <controlfield tag="001">1961817152</controlfield>
+  <controlfield tag="003">DE-627</controlfield>
+  <controlfield tag="005">20260429181451.0</controlfield>
+  <controlfield tag="007">cr uuu---uuuuu</controlfield>
+  <controlfield tag="008">260219s1982    cc |||||o     00| ||chi c</controlfield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(DE-627)1961817152</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(DE-599)KEP123510058</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(SBB-XA)ZhonghuaShuju_ZSKA3100010000000000000000</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(SBB-XA)Zhonghua shuju Katalog-ID 402881e85e702e13015e707f0b5511b6, Titel-Nr. ZSK15169</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(DE-627-1)123510058</subfield>
+  </datafield>
+  <datafield tag="040" ind1=" " ind2=" ">
+    <subfield code="a">DE-627</subfield>
+    <subfield code="b">ger</subfield>
+    <subfield code="c">DE-627</subfield>
+    <subfield code="e">rakwb</subfield>
+  </datafield>
+  <datafield tag="041" ind1=" " ind2=" ">
+    <subfield code="a">chi</subfield>
+  </datafield>
+  <datafield tag="044" ind1=" " ind2=" ">
+    <subfield code="c">XB-CN</subfield>
+  </datafield>
+  <datafield tag="084" ind1=" " ind2=" ">
+    <subfield code="a">ASIEN</subfield>
+    <subfield code="q">DE-1a</subfield>
+    <subfield code="2">fid</subfield>
+  </datafield>
+  <datafield tag="084" ind1=" " ind2=" ">
+    <subfield code="a">K204.2</subfield>
+    <subfield code="2">clc</subfield>
+  </datafield>
+  <datafield tag="100" ind1="0" ind2=" ">
+    <subfield code="6">880-01</subfield>
+    <subfield code="a">si ma qian</subfield>
+    <subfield code="0">eacatpa020275</subfield>
+    <subfield code="4">aut</subfield>
+  </datafield>
+  <datafield tag="245" ind1="1" ind2="0">
+    <subfield code="6">880-01</subfield>
+    <subfield code="a">Shi ji</subfield>
+    <subfield code="c">(Han) si ma qian zhuan ; (nan chao song) pei yin ji jie ; (tang) si ma zhen suo yin ; (tang) zhang shou jie zheng yi ; zhong hua shu ju bian ji bu dian jiao</subfield>
+  </datafield>
+  <datafield tag="246" ind1="3" ind2="3">
+    <subfield code="a">史记</subfield>
+  </datafield>
+  <datafield tag="250" ind1=" " ind2=" ">
+    <subfield code="a">第2版, 2011年5月第2次印</subfield>
+  </datafield>
+  <datafield tag="264" ind1=" " ind2="1">
+    <subfield code="6">880-01</subfield>
+    <subfield code="a">Bei jing</subfield>
+    <subfield code="b">Zhong hua shu ju</subfield>
+    <subfield code="c">1982.11</subfield>
+  </datafield>
+  <datafield tag="300" ind1=" " ind2=" ">
+    <subfield code="a">10册</subfield>
+    <subfield code="b">版式: 豎排</subfield>
+  </datafield>
+  <datafield tag="336" ind1=" " ind2=" ">
+    <subfield code="a">Text</subfield>
+    <subfield code="b">txt</subfield>
+    <subfield code="2">rdacontent</subfield>
+  </datafield>
+  <datafield tag="337" ind1=" " ind2=" ">
+    <subfield code="a">Computermedien</subfield>
+    <subfield code="b">c</subfield>
+    <subfield code="2">rdamedia</subfield>
+  </datafield>
+  <datafield tag="338" ind1=" " ind2=" ">
+    <subfield code="a">Online-Ressource</subfield>
+    <subfield code="b">cr</subfield>
+    <subfield code="2">rdacarrier</subfield>
+  </datafield>
+  <datafield tag="490" ind1="0" ind2=" ">
+    <subfield code="6">880-01</subfield>
+    <subfield code="a">Zhong hua jing dian gu ji ku</subfield>
+    <subfield code="v">Gu ji ku yi qi</subfield>
+    <subfield code="a">Shi bu</subfield>
+    <subfield code="a">Ji chuan lei</subfield>
+  </datafield>
+  <datafield tag="490" ind1="0" ind2=" ">
+    <subfield code="6">880-01</subfield>
+    <subfield code="a">Er shi wu shi xi lie</subfield>
+  </datafield>
+  <datafield tag="500" ind1=" " ind2=" ">
+    <subfield code="a">Pinyin-Umschrift und Kurzzeichen wurden automatisiert erstellt</subfield>
+  </datafield>
+  <datafield tag="500" ind1=" " ind2=" ">
+    <subfield code="a">專業整理本古籍, 全式標點本</subfield>
+  </datafield>
+  <datafield tag="500" ind1=" " ind2=" ">
+    <subfield code="a">相關資源附註: 《史記集解索隱正義合刻本》(金陵書局本)</subfield>
+  </datafield>
+  <datafield tag="500" ind1=" " ind2=" ">
+    <subfield code="a">成書年代: 清</subfield>
+  </datafield>
+  <datafield tag="520" ind1=" " ind2=" ">
+    <subfield code="a">本書共130卷，包括本紀12卷、表10卷、書8卷、世家30卷、列傳70卷，是我國第一部紀傳體通史，記載了自上古傳説中的黄帝時代（前3000）直至漢武帝元狩元年（前122）近三千年的歷史。作者以其“究天人之際、通古今之變、成一家之言”的作史原則，詳實地記録了這一時段内有關政治、經濟、軍事、文化等各個方面的狀况，是研究漢武帝以前中國歷史最權威的資料。現存《史記》舊注有三家，即劉宋裴駰的《史記集解》、唐司馬貞的《史記索隱》和張守節的《史記正義》，自北宋起，三家注便散列于正文下，合爲一編。本書以金陵書局刊行的《史記集解索隱正義合刻本》爲底本，同時參校其他衆多版本，并把原來散列在正文之下的三家注移到每段之後，由顧頡剛先生等分段標點。</subfield>
+  </datafield>
+  <datafield tag="533" ind1=" " ind2=" ">
+    <subfield code="a">Online-Ausgabe</subfield>
+    <subfield code="b">Bei jing</subfield>
+    <subfield code="c">Zhong hua shu ju</subfield>
+    <subfield code="d">2019</subfield>
+    <subfield code="e">1 Online-Ressource</subfield>
+    <subfield code="7">|2019||||||||||</subfield>
+  </datafield>
+  <datafield tag="546" ind1=" " ind2=" ">
+    <subfield code="a">中文繁體</subfield>
+  </datafield>
+  <datafield tag="650" ind1=" " ind2="4">
+    <subfield code="a">史部</subfield>
+    <subfield code="x">紀傳類</subfield>
+  </datafield>
+  <datafield tag="650" ind1=" " ind2="4">
+    <subfield code="a">正史</subfield>
+    <subfield code="x">上古</subfield>
+    <subfield code="x">正史</subfield>
+    <subfield code="x">先秦</subfield>
+    <subfield code="x">正史</subfield>
+    <subfield code="x">秦</subfield>
+    <subfield code="x">正史</subfield>
+    <subfield code="x">西漢</subfield>
+    <subfield code="x">紀傳</subfield>
+  </datafield>
+  <datafield tag="700" ind1="0" ind2=" ">
+    <subfield code="6">880-01</subfield>
+    <subfield code="a">pei yin</subfield>
+    <subfield code="0">eacatpa020276</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="700" ind1="0" ind2=" ">
+    <subfield code="6">880-02</subfield>
+    <subfield code="a">zhang shou jie</subfield>
+    <subfield code="0">eacatpa020278</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="700" ind1="0" ind2=" ">
+    <subfield code="6">880-03</subfield>
+    <subfield code="a">zhang shou jie</subfield>
+    <subfield code="0">eacatpa020278</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="710" ind1="2" ind2=" ">
+    <subfield code="6">880-01</subfield>
+    <subfield code="a">Zhong hua shu ju bian ji bu</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="776" ind1="1" ind2=" ">
+    <subfield code="z">7101003044</subfield>
+    <subfield code="c">ping zhuang : 178.00 yuan</subfield>
+  </datafield>
+  <datafield tag="856" ind1="4" ind2="0">
+    <subfield code="u">https://jingdian.ancientbooks.cn/6/book/720572</subfield>
+    <subfield code="x">Verlag</subfield>
+    <subfield code="z">lizenzpflichtig</subfield>
+    <subfield code="7">1</subfield>
+  </datafield>
+  <datafield tag="856" ind1="4" ind2="0">
+    <subfield code="u">http://erf.sbb.spk-berlin.de/han/zhsj/jingdian.ancientbooks.cn/6/book/720572</subfield>
+    <subfield code="x">Verlag</subfield>
+    <subfield code="y">CrossAsia Link</subfield>
+    <subfield code="z">lizenzpflichtig</subfield>
+    <subfield code="7">1</subfield>
+  </datafield>
+  <datafield tag="880" ind1="0" ind2=" ">
+    <subfield code="6">100-01/Hans</subfield>
+    <subfield code="a">司馬遷</subfield>
+    <subfield code="d">145?-87?</subfield>
+    <subfield code="0">eacatpa020275</subfield>
+    <subfield code="4">aut</subfield>
+  </datafield>
+  <datafield tag="880" ind1="1" ind2="0">
+    <subfield code="6">245-01/Hant</subfield>
+    <subfield code="a">史記</subfield>
+    <subfield code="c">(漢)司馬遷撰 ; (南朝宋)裴駰集解 ; (唐)司馬貞索隱 ; (唐)張守節正義 ; 中華書局編輯部點校</subfield>
+  </datafield>
+  <datafield tag="880" ind1=" " ind2="1">
+    <subfield code="6">264-01/Hant</subfield>
+    <subfield code="a">北京</subfield>
+    <subfield code="b">中華書局</subfield>
+    <subfield code="c">1982.11</subfield>
+  </datafield>
+  <datafield tag="880" ind1="0" ind2=" ">
+    <subfield code="6">490-01/Hant</subfield>
+    <subfield code="a">中華經典古籍庫</subfield>
+    <subfield code="v">古籍库一期</subfield>
+    <subfield code="a">史部</subfield>
+    <subfield code="a">紀傳類</subfield>
+  </datafield>
+  <datafield tag="880" ind1="0" ind2=" ">
+    <subfield code="6">490-01/Hant</subfield>
+    <subfield code="a">二十五史系列</subfield>
+  </datafield>
+  <datafield tag="880" ind1="0" ind2=" ">
+    <subfield code="6">700-01/Hans</subfield>
+    <subfield code="a">裴駰</subfield>
+    <subfield code="d">um 438</subfield>
+    <subfield code="0">eacatpa020276</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="880" ind1="0" ind2=" ">
+    <subfield code="6">700-02/Hans</subfield>
+    <subfield code="a">張守節</subfield>
+    <subfield code="d">um 710</subfield>
+    <subfield code="0">eacatpa020278</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="880" ind1="0" ind2=" ">
+    <subfield code="6">700-03/Hans</subfield>
+    <subfield code="a">張守節</subfield>
+    <subfield code="d">um 710</subfield>
+    <subfield code="0">eacatpa020278</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="880" ind1="2" ind2=" ">
+    <subfield code="6">710-01/Hant</subfield>
+    <subfield code="a">中華書局編輯部</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="880" ind1="2" ind2=" ">
+    <subfield code="6">710-01/Hans</subfield>
+    <subfield code="a">中华书局编辑部</subfield>
+    <subfield code="4">oth</subfield>
+  </datafield>
+  <datafield tag="912" ind1=" " ind2=" ">
+    <subfield code="a">ZDB-1-ZAB</subfield>
+  </datafield>
+  <datafield tag="912" ind1=" " ind2=" ">
+    <subfield code="a">SSG-OLC-oa2.26</subfield>
+  </datafield>
+  <datafield tag="924" ind1="1" ind2=" ">
+    <subfield code="a">4921888612</subfield>
+    <subfield code="b">DE-1a</subfield>
+    <subfield code="9">1a</subfield>
+    <subfield code="c">GBV</subfield>
+    <subfield code="d">e</subfield>
+    <subfield code="h">5:FIDXASIA</subfield>
+    <subfield code="k">http://erf.sbb.spk-berlin.de/han/zhsj/jingdian.ancientbooks.cn/6/book/720572</subfield>
+  </datafield>
+  <datafield tag="951" ind1=" " ind2=" ">
+    <subfield code="a">BO</subfield>
+  </datafield>
+</record></zs:recordData><zs:recordPosition>1</zs:recordPosition></zs:record></zs:records><zs:echoedSearchRetrieveRequest><zs:version>1.1</zs:version><zs:query>pica.isb=9787101003048</zs:query><zs:maximumRecords>1</zs:maximumRecords><zs:recordPacking>xml</zs:recordPacking></zs:echoedSearchRetrieveRequest></zs:searchRetrieveResponse>

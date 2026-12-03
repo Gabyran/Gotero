@@ -1,0 +1,15 @@
+{
+  "id": "ATT00001",
+  "type": "document",
+  "title": "Full Text PDF",
+  "URL": "https://example.org/paper.pdf",
+  "accessed": {
+    "date-parts": [
+      [
+        "2024",
+        2,
+        1
+      ]
+    ]
+  }
+}

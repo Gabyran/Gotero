@@ -1,0 +1,362 @@
+{
+  "prd": "PRD-0001",
+  "work_packages": [
+    {
+      "id": "WP-1",
+      "title": "P0：XPI 运行时缺口、.Key() panic 修复、5 插件 E2E 与 WebView 红线测试",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "allowed_paths": [
+        "redline_test.go",
+        "internal/app/xpi_viewrender_widgets.go",
+        "internal/app/xpi_viewrender_test.go",
+        "internal/app/xpi_bridge.go",
+        "internal/app/xpi_bridge_test.go",
+        "internal/app/reader_attach_switch.go",
+        "internal/app/reader_tabs.go",
+        "internal/store/xpi_stamps.go",
+        "internal/xpi/"
+      ],
+      "existing_refs": [
+        "internal/app/xpi_viewrender_widgets.go",
+        "internal/app/xpi_bridge.go",
+        "internal/xpi/shim_post_chrome.js",
+        "internal/xpi/shim_post_pane.js",
+        "internal/xpi/storelib.go"
+      ],
+      "acceptance": [
+        "分支 plan-zotero-plugin-support (1dbd50d..993279d) 通过 PR 合入 master",
+        "xpi_viewrender_widgets 在 ui.NewTester 真渲染点击测试下无 mygo Key panic",
+        "redline_test.go 扫全部非测试源码通过，禁止 WebView 与隐藏窗口",
+        "attanger/markdb-connect/pdf2zh/translate/jasminum 五个真实插件 E2E 与 Actions & Tags 触发单测全绿"
+      ],
+      "verify_cmds": [
+        "go test -count=1 . ./internal/xpi ./internal/app ./internal/store",
+        "go list ./... | grep -v third_party | xargs go vet"
+      ],
+      "rollback": "按 PR commit 回滚"
+    },
+    {
+      "id": "WP-2a",
+      "title": "P1：Zotero.Reader 扩展点桥接到 nativeReader（右键菜单/选区弹窗/批注卡片头/工具栏）",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Opus5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/xpi/reader_ext*.go",
+        "internal/xpi/shim_post_pane.js",
+        "internal/xpi/view.go",
+        "internal/xpi/hostpane.go",
+        "internal/app/xpi_reader*.go",
+        "internal/app/reader_popup.go",
+        "internal/app/reader_native.go",
+        "internal/app/reader_native_chrome.go",
+        "internal/app/reader_canvas_menu.go"
+      ],
+      "existing_refs": [
+        "internal/xpi/shim_post_pane.js",
+        "internal/xpi/view.go",
+        "internal/xpi/hostpane.go",
+        "internal/app/reader_popup.go",
+        "internal/app/reader_native.go",
+        "internal/app/reader_native_chrome.go",
+        "internal/app/reader_canvas_menu.go"
+      ],
+      "acceptance": [
+        "nativeReader 通过 readerExt 接口解耦，不直接 import internal/xpi",
+        "原生 UI 永不同步阻塞等待 JS；无监听插件时零调用开销；过时选区 generation 自动丢弃",
+        "桥接挂在偏好开关后面，关闭后完全回退原行为",
+        "覆盖右键菜单、选区弹窗、批注卡片头与工具栏的单元测试与 ui.NewTester 渲染测试通过"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/xpi ./internal/app"
+      ],
+      "rollback": "关闭阅读器扩展桥接偏好开关，或回滚本 WP PR"
+    },
+    {
+      "id": "WP-2b",
+      "title": "P1：Better BibTeX 引用键公式子集解释器与 LaTeX 特殊字符转义",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/citekey/",
+        "internal/bibtex/",
+        "internal/app/citekey_settings*.go"
+      ],
+      "existing_refs": [
+        "internal/citekey/citekey.go",
+        "internal/citekey/assign.go",
+        "internal/bibtex/bibtex.go",
+        "internal/bibtex/fields.go"
+      ],
+      "acceptance": [
+        "支持 auth/authors/year/shorttitle/title/journal、lower/fold/nopunct/condense/transliterate、| 备选与重复后缀",
+        "默认公式输出与现行 Base() 100% 一致，已有旧引用键不发生任何变化",
+        "BibTeX 导出正确转义 LaTeX 特殊字符并保留数学/大括号保护用例单测通过"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/citekey ./internal/bibtex"
+      ],
+      "rollback": "默认公式与原 Base() 等价，回滚本 WP 不影响已有库数据"
+    },
+    {
+      "id": "WP-2c",
+      "title": "P1：Find PDF 自定义解析源（兼容 Zotero findPDFs.resolvers JSON）",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/findpdf/",
+        "internal/app/find_pdf*.go"
+      ],
+      "existing_refs": [
+        "internal/findpdf/findpdf.go",
+        "internal/app/find_pdf.go"
+      ],
+      "acceptance": [
+        "直接解析并兼容 Zotero 原生 extensions.zotero.findPDFs.resolvers JSON 配置",
+        "EZProxy 仅做 IP 认证场景 URL 改写，不引入任何内嵌登录网页；需登录提示跳转系统浏览器+Connector",
+        "解析源匹配、超时与降级测试全绿"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/findpdf ./internal/app -run TestFindPDF"
+      ],
+      "rollback": "清空自定义 resolvers 配置即回退默认 DOI/OA 行为"
+    },
+    {
+      "id": "WP-2d",
+      "title": "P1：插件管理页展示缺失 API 与浏览器内核受限提示（先原型后落地）",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/xpi_settings.go",
+        "internal/app/xpi_settings_test.go",
+        "internal/app/xpi_host.go",
+        "internal/app/xpi_host_test.go"
+      ],
+      "existing_refs": [
+        "internal/app/xpi_settings.go",
+        "internal/app/xpi_host.go"
+      ],
+      "acceptance": [
+        "先产出交互/文案原型经 owner 确认",
+        "插件管理页基于 H.missing 清晰展示缺失 API 与「需要浏览器内核，Gotero 不支持」提示",
+        "补齐 ui.NewTester 渲染断言测试"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/app -run TestXPI"
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-3a",
+      "title": "P2：Better BibTeX 本地 /better-bibtex/json-rpc 与原生 CAYW 选择框",
+      "wave": 3,
+      "status": "pending",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-2b"
+      ],
+      "allowed_paths": [
+        "internal/connector/bbt*.go",
+        "internal/connector/routes.go",
+        "internal/app/cayw*.go"
+      ],
+      "existing_refs": [
+        "internal/connector/routes.go",
+        "internal/connector/server.go"
+      ],
+      "acceptance": [
+        "支持 item.search / item.citationkey / item.export / item.attachments / item.notes JSON-RPC 方法",
+        "支持 /better-bibtex/cayw 原生快速选引文弹窗（无 WebView），兼容 Obsidian 与 Pandoc zotero.lua",
+        "接口只读且可通过偏好单独关闭"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/connector ./internal/app -run 'Test(BBT|CAYW)'"
+      ],
+      "rollback": "关闭本地 BBT 端点开关"
+    },
+    {
+      "id": "WP-3b",
+      "title": "P2：附件外部归档（存储 → 外链，带哈希校验与撤销日志）",
+      "wave": 3,
+      "status": "pending",
+      "owner_role": "Opus5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/attachname/",
+        "internal/app/manage_attachments.go",
+        "internal/app/attach_archive*.go"
+      ],
+      "existing_refs": [
+        "internal/attachname/attachname.go",
+        "internal/attachname/template.go",
+        "internal/app/manage_attachments.go"
+      ],
+      "acceptance": [
+        "支持按分类/年份/期刊子目录模板将已存储附件归档到外部目录并改写为相对路径链接",
+        "严格执行先复制 → 校验大小与哈希 → 改库 → 删源文件四步事务并持久化撤销日志",
+        "初期仅支持手动触发，不破坏已有 ZotMoov .xpi 兼容"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/attachname ./internal/app -run 'Test(Attach|Archive)'"
+      ],
+      "rollback": "通过撤销日志恢复已归档附件，或回滚本 WP PR"
+    },
+    {
+      "id": "WP-3c",
+      "title": "P2：导入实时查重弹窗与 Zoplicate 自动避让",
+      "wave": 3,
+      "status": "pending",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/duplicates.go",
+        "internal/app/import_dedup*.go"
+      ],
+      "existing_refs": [
+        "internal/app/duplicates.go"
+      ],
+      "acceptance": [
+        "浏览器 Connector 与本地导入撞车时弹出原生对比提示（保留新/保留旧/合并/都留/记住选择）",
+        "检测到 Zoplicate .xpi 已启用时自动让位不重复弹窗"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/app -run 'Test(Dup|ImportDedup)'"
+      ],
+      "rollback": "关闭导入查重提示偏好开关"
+    },
+    {
+      "id": "WP-3d",
+      "title": "P2：XPI 复杂设置控件（tree 映射、VirtualizedTable 兼容与原生 Dialog）",
+      "wave": 3,
+      "status": "pending",
+      "owner_role": "Codex",
+      "depends_on": [
+        "WP-2a",
+        "WP-2d"
+      ],
+      "allowed_paths": [
+        "internal/app/xpi_viewrender_nodes.go",
+        "internal/app/xpi_viewrender_layout.go",
+        "internal/app/xpi_dialog*.go",
+        "internal/xpi/shim_virtualized_table*.js",
+        "internal/xpi/dialog*.go"
+      ],
+      "existing_refs": [
+        "internal/app/xpi_viewrender_nodes.go",
+        "internal/app/xpi_viewrender_layout.go"
+      ],
+      "acceptance": [
+        "XUL tree/treechildren/treeitem/treecell 映射到原生表格渲染",
+        "shim 提供 chrome://zotero/content/components/virtualized-table.js 兼容实现，改善 Actions & Tags 设置页",
+        "openDialog 与 ztoolkit Dialog 渲染为原生模态窗口，无 WebView"
+      ],
+      "verify_cmds": [
+        "go test -count=1 . ./internal/xpi ./internal/app -run 'Test(XPI|Redline)'"
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-4a",
+      "title": "P3：PDF 文末参考文献解析与阅读器侧栏查库/入库（Zotero Reference 内置版）",
+      "wave": 4,
+      "status": "pending",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-2a"
+      ],
+      "allowed_paths": [
+        "internal/pdf/zotero/refs*.go",
+        "internal/app/reader_refs*.go"
+      ],
+      "existing_refs": [
+        "internal/pdf/zotero/fulltext.go",
+        "internal/app/reader_native_chrome.go"
+      ],
+      "acceptance": [
+        "基于自有 PDF 文本层识别 References/参考文献段并切分单条引文",
+        "调用 Crossref/OpenAlex 匹配 DOI，标注已在本地库状态并支持一键 DOI 入库",
+        "阅读器侧栏原生标签页渲染流畅，不阻塞阅读主线程"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/pdf/zotero ./internal/app -run TestReaderRefs"
+      ],
+      "rollback": "隐藏侧栏参考文献标签页入口"
+    },
+    {
+      "id": "WP-4b",
+      "title": "P3：Jasminum 核心中文能力内置（人名拆合、格式清理、学位论文目录与纯 Go 知网抓取）",
+      "wave": 4,
+      "status": "pending",
+      "owner_role": "Opus5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/pdf/zotero/outline_detect*.go",
+        "internal/cnmeta/",
+        "internal/app/zh_meta*.go"
+      ],
+      "existing_refs": [
+        "internal/pdf/zotero/outline_detect.go",
+        "internal/pdf/zotero/outline_detect_test.go"
+      ],
+      "acceptance": [
+        "支持中文姓名拆合、language 补 zh-CN、日期与期刊名规整",
+        "扩展 outline_detect.go 覆盖知网学位论文目录版式",
+        "纯 Go HTTP 知网元数据抓取不依赖任何隐藏浏览器，通过 redline_test.go"
+      ],
+      "verify_cmds": [
+        "go test -count=1 . ./internal/pdf/zotero ./internal/cnmeta ./internal/app"
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-4c",
+      "title": "P3：按封面特征识别拆分与合并 PDF 页面（独立功能）",
+      "wave": 4,
+      "status": "pending",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/pdf/splitmerge/",
+        "internal/app/pdf_split_merge*.go"
+      ],
+      "existing_refs": [
+        "internal/pdf/zotero/pages.go",
+        "internal/pdf/zotero/write.go"
+      ],
+      "acceptance": [
+        "基于图片占比、字数与页面尺寸突变给出候选封面页，必须人工确认后才执行拆分",
+        "支持将同条目下多个 PDF 按序合并为单个 PDF，所有操作强制保留原文件",
+        "补齐多页合订本拆分与分章合并单测"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/pdf/splitmerge ./internal/app -run TestPDFSplitMerge"
+      ],
+      "rollback": "隐藏右键菜单入口，原文件始终未被破坏"
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "id": "https://doi.org/10.5281/zenodo.3727209",
+  "doi": "10.5281/ZENODO.3727209",
+  "url": "https://zenodo.org/record/3727209",
+  "types": {
+    "ris": "COMP",
+    "bibtex": "misc",
+    "citeproc": "article",
+    "schemaOrg": "SoftwareSourceCode",
+    "resourceTypeGeneral": "Software"
+  },
+  "creators": [
+    {
+      "name": "Coon, Ethan",
+      "nameType": "Personal",
+      "givenName": "Ethan",
+      "familyName": "Coon",
+      "affiliation": [
+        {
+          "name": "Oak Ridge National Laboratory"
+        }
+      ],
+      "nameIdentifiers": [
+        {
+          "schemeUri": "https://orcid.org",
+          "nameIdentifier": "https://orcid.org/0000-0001-8124-9622",
+          "nameIdentifierScheme": "ORCID"
+        }
+      ]
+    },
+    {
+      "name": "Berndt, Markus",
+      "nameType": "Personal",
+      "givenName": "Markus",
+      "familyName": "Berndt",
+      "affiliation": [
+        {
+          "name": "Oak Ridge National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Jan, Ahmad",
+      "nameType": "Personal",
+      "givenName": "Ahmad",
+      "familyName": "Jan",
+      "affiliation": [
+        {
+          "name": "Oak Ridge National Laboratory"
+        }
+      ],
+      "nameIdentifiers": [
+        {
+          "schemeUri": "https://orcid.org",
+          "nameIdentifier": "https://orcid.org/0000-0003-2781-7857",
+          "nameIdentifierScheme": "ORCID"
+        }
+      ]
+    },
+    {
+      "name": "Svyatsky, Daniil",
+      "nameType": "Personal",
+      "givenName": "Daniil",
+      "familyName": "Svyatsky",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Atchley, Adam",
+      "nameType": "Personal",
+      "givenName": "Adam",
+      "familyName": "Atchley",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Kikinzon, Eugene",
+      "nameType": "Personal",
+      "givenName": "Eugene",
+      "familyName": "Kikinzon",
+      "affiliation": []
+    },
+    {
+      "name": "Harp, Dylan",
+      "nameType": "Personal",
+      "givenName": "Dylan",
+      "familyName": "Harp",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Manzini, Gianmarco",
+      "nameType": "Personal",
+      "givenName": "Gianmarco",
+      "familyName": "Manzini",
+      "affiliation": []
+    },
+    {
+      "name": "Shelef, Eitan",
+      "nameType": "Personal",
+      "givenName": "Eitan",
+      "familyName": "Shelef",
+      "affiliation": []
+    },
+    {
+      "name": "Lipnikov, Konstantin",
+      "nameType": "Personal",
+      "givenName": "Konstantin",
+      "familyName": "Lipnikov",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Garimella, Rao",
+      "nameType": "Personal",
+      "givenName": "Rao",
+      "familyName": "Garimella",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Xu, Chonggang",
+      "nameType": "Personal",
+      "givenName": "Chonggang",
+      "familyName": "Xu",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Moulton, David",
+      "nameType": "Personal",
+      "givenName": "David",
+      "familyName": "Moulton",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Karra, Satish",
+      "nameType": "Personal",
+      "givenName": "Satish",
+      "familyName": "Karra",
+      "affiliation": []
+    },
+    {
+      "name": "Painter, Scott",
+      "nameType": "Personal",
+      "givenName": "Scott",
+      "familyName": "Painter",
+      "affiliation": [
+        {
+          "name": "Oak Ridge National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Jafarov, Elchin",
+      "nameType": "Personal",
+      "givenName": "Elchin",
+      "familyName": "Jafarov",
+      "affiliation": [
+        {
+          "name": "Los Alamos National Laboratory"
+        }
+      ]
+    },
+    {
+      "name": "Molins, Sergi",
+      "nameType": "Personal",
+      "givenName": "Sergi",
+      "familyName": "Molins",
+      "affiliation": []
+    }
+  ],
+  "titles": [
+    {
+      "title": "Advanced Terrestrial Simulator (ATS) v0.88"
+    }
+  ],
+  "publisher": {
+    "name": "Zenodo"
+  },
+  "container": {},
+  "subjects": [],
+  "contributors": [],
+  "dates": [
+    {
+      "date": "2020-03-25",
+      "dateType": "Issued"
+    }
+  ],
+  "publicationYear": 2020,
+  "identifiers": [
+    {
+      "identifier": "https://zenodo.org/record/3727209",
+      "identifierType": "URL"
+    }
+  ],
+  "sizes": [],
+  "formats": [],
+  "version": "0.88",
+  "rightsList": [
+    {
+      "rights": "BSD 3-Clause \"New\" or \"Revised\" License",
+      "rightsUri": "https://opensource.org/licenses/BSD-3-Clause",
+      "schemeUri": "https://spdx.org/licenses/",
+      "rightsIdentifier": "bsd-3-clause",
+      "rightsIdentifierScheme": "SPDX"
+    },
+    {
+      "rights": "Open Access",
+      "rightsUri": "info:eu-repo/semantics/openAccess"
+    }
+  ],
+  "descriptions": [
+    {
+      "description": "Advanced Terrestrial Simulator (ATS, v0.88) used for the simulations reported in the publication Jan, A., Coon, E. T., and Painter, S. L.: Evaluating integrated surface/subsurface permafrost thermal hydrology models in ATS (v0.88) against observations from a polygonal tundra site, Geosci. Model Dev. Discuss., https://doi.org/10.5194/gmd-2019-265, in review, 2019. Ethan Coon and Markus Berndt and Ahmad Jan and Daniil Svyatsky and Adam Atchley and Eugene Kikinzon and Dylan Harp and Gianmarco Manzini and Eitan Shelef and Konstantin Lipnikov and Rao Garimella and Chonggang Xu and David Moulton and Satish Karra and Scott Painter and Elchin Jafarov and Sergi Molins",
+      "descriptionType": "Abstract"
+    }
+  ],
+  "geoLocations": [],
+  "fundingReferences": [],
+  "relatedIdentifiers": [
+    {
+      "relationType": "IsCitedBy",
+      "relatedIdentifier": "10.5194/gmd-2019-265",
+      "resourceTypeGeneral": "Text",
+      "relatedIdentifierType": "DOI"
+    },
+    {
+      "relationType": "IsPreviousVersionOf",
+      "relatedIdentifier": "10.11578/dc.20190911.1",
+      "resourceTypeGeneral": "Software",
+      "relatedIdentifierType": "DOI"
+    },
+    {
+      "relationType": "IsVersionOf",
+      "relatedIdentifier": "10.5281/zenodo.3727208",
+      "relatedIdentifierType": "DOI"
+    }
+  ],
+  "providerId": "cern",
+  "clientId": "cern.zenodo",
+  "agency": "datacite",
+  "state": "findable"
+}

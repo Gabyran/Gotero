@@ -1,0 +1,2188 @@
+{
+  "style": "une-iso-690",
+  "styleFile": "styles_extra/une-iso-690.csl",
+  "locale": "es-ES",
+  "localeNames": [
+    "es-ES",
+    "en-US"
+  ],
+  "note": "回放时 acquire 请求要补两个字段：styleXML = testdata/styles/<styleFile> 的内容；locales = {语言名: 语言包XML}，语言名取 localeNames，语言包在 internal/cite/data/locales/locales-<语言名>.xml",
+  "steps": [
+    {
+      "request": {
+        "op": "acquire",
+        "handle": "h-une-iso-690-es-ES",
+        "locale": "es-ES",
+        "format": "text",
+        "opts": {
+          "uppercaseSubtitles": false,
+          "forceLocale": false
+        }
+      },
+      "response": {
+        "created": true,
+        "styleClass": "note",
+        "hasBibliography": true
+      }
+    },
+    {
+      "request": {
+        "op": "put",
+        "handle": "h-une-iso-690-es-ES",
+        "items": [
+          {
+            "URL": "https://example.org/paper.pdf",
+            "accessed": {
+              "date-parts": [
+                [
+                  "2024",
+                  2,
+                  1
+                ]
+              ]
+            },
+            "id": "ATT00001",
+            "title": "Full Text PDF",
+            "type": "document"
+          },
+          {
+            "author": [
+              {
+                "family": "Stevens",
+                "given": "Wallace"
+              }
+            ],
+            "container-title": "The Harvard Book of Contemporary American Poetry",
+            "editor": [
+              {
+                "family": "Vendler",
+                "given": "Helen"
+              }
+            ],
+            "id": "BSEC0001",
+            "issued": {
+              "date-parts": [
+                [
+                  1985
+                ]
+              ]
+            },
+            "language": "en",
+            "page": "101-103",
+            "publisher": "Harvard University Press",
+            "publisher-place": "Cambridge, MA",
+            "title": "The Idea of Order at Key West",
+            "type": "chapter"
+          },
+          {
+            "author": [
+              {
+                "family": "",
+                "given": "Livy"
+              }
+            ],
+            "id": "EDTF0001",
+            "issued": {
+              "date-parts": [
+                [
+                  -429
+                ]
+              ]
+            },
+            "language": "en",
+            "note": "\noriginal-publisher: Teubner",
+            "original-date": {
+              "date-parts": [
+                [
+                  -100
+                ]
+              ]
+            },
+            "publisher": "Loeb",
+            "publisher-place": "Cambridge, MA",
+            "title": "Ancient Rome",
+            "type": "book"
+          },
+          {
+            "DOI": "10.1038/nature14539",
+            "author": [
+              {
+                "family": "LeCun",
+                "given": "Yann"
+              },
+              {
+                "family": "Bengio",
+                "given": "Yoshua"
+              },
+              {
+                "family": "Hinton",
+                "given": "Geoffrey"
+              }
+            ],
+            "container-title": "Nature",
+            "id": "ENART001",
+            "issue": "7553",
+            "issued": {
+              "date-parts": [
+                [
+                  2015,
+                  5,
+                  28
+                ]
+              ]
+            },
+            "language": "en",
+            "page": "436-444",
+            "title": "Deep Learning",
+            "type": "article-journal",
+            "volume": "521"
+          },
+          {
+            "ISBN": "978-0-226-23973-6",
+            "author": [
+              {
+                "family": "Booth",
+                "given": "Wayne C."
+              },
+              {
+                "family": "Colomb",
+                "given": "Gregory G."
+              },
+              {
+                "family": "Williams",
+                "given": "Joseph M."
+              }
+            ],
+            "edition": "4th",
+            "id": "ENBOOK01",
+            "issued": {
+              "date-parts": [
+                [
+                  2016
+                ]
+              ]
+            },
+            "language": "en",
+            "publisher": "University of Chicago Press",
+            "publisher-place": "Chicago",
+            "title": "The Craft of Research",
+            "title-short": "Craft of Research",
+            "type": "book"
+          },
+          {
+            "author": [
+              {
+                "family": "Borges",
+                "given": "Jorge Luis"
+              }
+            ],
+            "id": "ESBOOK01",
+            "issued": {
+              "date-parts": [
+                [
+                  1944
+                ]
+              ]
+            },
+            "language": "es",
+            "number-of-pages": "203",
+            "publisher": "Sur",
+            "publisher-place": "Buenos Aires",
+            "title": "Ficciones",
+            "type": "book"
+          },
+          {
+            "author": [
+              {
+                "family": "García López",
+                "given": "María"
+              }
+            ],
+            "genre": "Tesis doctoral",
+            "id": "ESTH0001",
+            "issued": {
+              "date-parts": [
+                [
+                  2018
+                ]
+              ]
+            },
+            "language": "es",
+            "publisher": "Universidad Complutense de Madrid",
+            "publisher-place": "Madrid",
+            "title": "La novela histórica en la España contemporánea",
+            "type": "thesis"
+          },
+          {
+            "author": [
+              {
+                "family": "Rawls",
+                "given": "John"
+              }
+            ],
+            "id": "EXTRA001",
+            "issued": {
+              "date-parts": [
+                [
+                  1971
+                ]
+              ]
+            },
+            "language": "en",
+            "note": "\noriginal-publisher: Belknap Press\nDOI: 10.4159/9780674042605",
+            "original-date": {
+              "date-parts": [
+                [
+                  1971
+                ]
+              ]
+            },
+            "publisher": "Harvard University Press",
+            "publisher-place": "Cambridge, MA",
+            "title": "A Theory of Justice",
+            "type": "book"
+          },
+          {
+            "id": "NOTE0001",
+            "title": "Meeting notes",
+            "type": "document"
+          },
+          {
+            "author": [
+              {
+                "family": "Gogh",
+                "given": "Vincent",
+                "non-dropping-particle": "van"
+              }
+            ],
+            "editor": [
+              {
+                "family": "Jansen",
+                "given": "Leo"
+              }
+            ],
+            "id": "PART0001",
+            "issued": {
+              "date-parts": [
+                [
+                  2009
+                ]
+              ]
+            },
+            "language": "en",
+            "publisher": "Thames & Hudson",
+            "publisher-place": "London",
+            "title": "Vincent van Gogh: The Letters",
+            "type": "book"
+          },
+          {
+            "URL": "https://example.org/podcast/12",
+            "collection-title": "Cite Everything",
+            "guest": [
+              {
+                "family": "Hopper",
+                "given": "Grace"
+              }
+            ],
+            "host": [
+              {
+                "family": "Lovelace",
+                "given": "Ada"
+              }
+            ],
+            "id": "POD00001",
+            "issued": {
+              "date-parts": [
+                [
+                  2023,
+                  9,
+                  1
+                ]
+              ]
+            },
+            "language": "en",
+            "number": "12",
+            "title": "What Is a Citation?",
+            "type": "broadcast"
+          },
+          {
+            "author": [
+              {
+                "dropping-particle": "de",
+                "family": "Lorris",
+                "given": "Guillaume"
+              }
+            ],
+            "id": "QUOT0001",
+            "issued": {
+              "literal": "vers 1230"
+            },
+            "language": "fr",
+            "publisher": "Champion",
+            "publisher-place": "Paris",
+            "title": "Le Roman de la Rose",
+            "type": "book"
+          },
+          {
+            "author": [
+              {
+                "family": "King",
+                "given": "Martin Luther",
+                "suffix": "Jr."
+              }
+            ],
+            "id": "SUFF0001",
+            "issued": {
+              "date-parts": [
+                [
+                  1958
+                ]
+              ]
+            },
+            "language": "en",
+            "publisher": "Harper & Brothers",
+            "publisher-place": "New York",
+            "title": "Stride Toward Freedom",
+            "type": "book"
+          },
+          {
+            "URL": "https://docs.citationstyles.org/en/stable/specification.html",
+            "accessed": {
+              "date-parts": [
+                [
+                  "2024",
+                  3,
+                  5
+                ]
+              ]
+            },
+            "author": [
+              {
+                "literal": "Citation Style Language Consortium"
+              }
+            ],
+            "container-title": "Citation Style Language",
+            "id": "WEB00001",
+            "issued": {
+              "date-parts": [
+                [
+                  2024,
+                  1,
+                  15
+                ]
+              ]
+            },
+            "language": "en",
+            "title": "CSL Specification",
+            "type": "webpage"
+          },
+          {
+            "author": [
+              {
+                "family": "张",
+                "given": "隆溪"
+              },
+              {
+                "family": "王",
+                "given": "宁"
+              }
+            ],
+            "container-title": "读书",
+            "id": "ZHART001",
+            "issue": "3",
+            "issued": {
+              "date-parts": [
+                [
+                  "2019"
+                ]
+              ]
+            },
+            "language": "zh-CN",
+            "page": "45-53",
+            "title": "中西文化比较研究的方法论反思",
+            "type": "article-journal",
+            "volume": "12"
+          },
+          {
+            "author": [
+              {
+                "family": "费",
+                "given": "孝通"
+              }
+            ],
+            "id": "ZHBOOK01",
+            "issued": {
+              "date-parts": [
+                [
+                  2012
+                ]
+              ]
+            },
+            "language": "zh-CN",
+            "number-of-pages": "128",
+            "publisher": "远山出版社",
+            "publisher-place": "北京",
+            "title": "乡土中国",
+            "type": "book"
+          },
+          {
+            "id": "DIS00001",
+            "type": "book",
+            "title": "First Things",
+            "author": [
+              {
+                "family": "Smith",
+                "given": "John"
+              }
+            ],
+            "issued": {
+              "date-parts": [
+                [
+                  2001
+                ]
+              ]
+            },
+            "publisher": "Alpha Press",
+            "publisher-place": "London"
+          },
+          {
+            "id": "DIS00002",
+            "type": "book",
+            "title": "Second Things",
+            "author": [
+              {
+                "family": "Smith",
+                "given": "John"
+              }
+            ],
+            "issued": {
+              "date-parts": [
+                [
+                  2001
+                ]
+              ]
+            },
+            "publisher": "Beta Press",
+            "publisher-place": "New York"
+          },
+          {
+            "id": "DIS00003",
+            "type": "article-journal",
+            "title": "On names",
+            "author": [
+              {
+                "family": "Smith",
+                "given": "Jane"
+              }
+            ],
+            "issued": {
+              "date-parts": [
+                [
+                  2001,
+                  5
+                ]
+              ]
+            },
+            "container-title": "Journal of Tests",
+            "volume": "3",
+            "issue": "2",
+            "page": "10-19"
+          },
+          {
+            "id": "ETAL0001",
+            "type": "article-journal",
+            "title": "A very collaborative paper",
+            "author": [
+              {
+                "family": "Alpha",
+                "given": "Ann"
+              },
+              {
+                "family": "Bravo",
+                "given": "Bob"
+              },
+              {
+                "family": "Charlie",
+                "given": "Cat"
+              },
+              {
+                "family": "Delta",
+                "given": "Dan"
+              },
+              {
+                "family": "Echo",
+                "given": "Eve"
+              },
+              {
+                "family": "Foxtrot",
+                "given": "Fay"
+              },
+              {
+                "family": "Golf",
+                "given": "Gus"
+              },
+              {
+                "family": "Hotel",
+                "given": "Hal"
+              }
+            ],
+            "issued": {
+              "date-parts": [
+                [
+                  2020,
+                  3,
+                  14
+                ]
+              ]
+            },
+            "container-title": "Collaborative Science",
+            "volume": "12",
+            "page": "1234-1250",
+            "DOI": "10.1000/collab.2020.1"
+          },
+          {
+            "id": "ETAL0002",
+            "type": "article-journal",
+            "title": "Another collaborative paper",
+            "author": [
+              {
+                "family": "Alpha",
+                "given": "Ann"
+              },
+              {
+                "family": "Bravo",
+                "given": "Bob"
+              },
+              {
+                "family": "Charlie",
+                "given": "Cat"
+              },
+              {
+                "family": "Zulu",
+                "given": "Zed"
+              }
+            ],
+            "issued": {
+              "date-parts": [
+                [
+                  2020
+                ]
+              ]
+            },
+            "container-title": "Collaborative Science",
+            "volume": "13",
+            "page": "77-80"
+          },
+          {
+            "id": "CHAP0002",
+            "type": "chapter",
+            "title": "the lowercase chapter: a subtitle",
+            "author": [
+              {
+                "family": "de la Cruz",
+                "given": "Juana Inés"
+              }
+            ],
+            "editor": [
+              {
+                "family": "Paz",
+                "given": "Octavio"
+              },
+              {
+                "family": "Fuentes",
+                "given": "Carlos"
+              }
+            ],
+            "container-title": "Antología",
+            "issued": {
+              "date-parts": [
+                [
+                  1999
+                ]
+              ]
+            },
+            "publisher": "Fondo de Cultura Económica",
+            "publisher-place": "México",
+            "page": "201-230",
+            "edition": "2",
+            "language": "es"
+          }
+        ]
+      },
+      "response": {
+        "ok": true,
+        "count": 22
+      }
+    },
+    {
+      "request": {
+        "op": "bibliography",
+        "handle": "h-une-iso-690-es-ES",
+        "ids": [
+          "ATT00001",
+          "BSEC0001",
+          "EDTF0001",
+          "ENART001",
+          "ENBOOK01",
+          "ESBOOK01",
+          "ESTH0001",
+          "EXTRA001",
+          "NOTE0001",
+          "PART0001",
+          "POD00001",
+          "QUOT0001",
+          "SUFF0001",
+          "WEB00001",
+          "ZHART001",
+          "ZHBOOK01",
+          "DIS00001",
+          "DIS00002",
+          "DIS00003",
+          "ETAL0001",
+          "ETAL0002",
+          "CHAP0002"
+        ],
+        "format": "text"
+      },
+      "response": {
+        "kind": "bibliography",
+        "format": "text",
+        "out": "ALPHA, Ann et al. A very collaborative paper. En Collaborative Science [en línea]. 2020, vol. 12, pp. 1234-1250. DOI: 10.1000/collab.2020.1\nALPHA, Ann et al. Another collaborative paper. En Collaborative Science. 2020, vol. 13, pp. 77-80\nBOOTH, Wayne C., COLOMB, Gregory G., WILLIAMS, Joseph M. The Craft of Research. 4th. ed. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6.\nBORGES, Jorge Luis. Ficciones. Buenos Aires: Sur, 1944.\nCITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En Citation Style Language [en línea] [cit. 05.03.2024]. Disponible en: https://docs.citationstyles.org/en/stable/specification.html\nDE LA CRUZ, Juana Inés. the lowercase chapter: a subtitle. En PAZ, Octavio, FUENTES, Carlos. eds. Antología. 2. ed. México: Fondo de Cultura Económica, 1999, pp. 201-230\nGARCÍA LÓPEZ, María. La novela histórica en la España contemporánea. Tesis doctoral. Madrid: Universidad Complutense de Madrid, 2018.\nVAN GOGH, Vincent. Vincent van Gogh: The Letters. ED. Leo Jansen. London: Thames & Hudson, 2009.\nKING, Martin Luther, Jr. Stride Toward Freedom. New York: Harper & Brothers, 1958.\nLECUN, Yann, BENGIO, Yoshua, HINTON, Geoffrey. Deep Learning. En Nature [en línea]. 2015, vol. 521, nº 7553, pp. 436-444. DOI: 10.1038/nature14539\nLivy. Ancient Rome. Cambridge, MA: Loeb, 429a. C.\nLORRIS, Guillaume de. Le Roman de la Rose. Paris: Champion, vers 1230.\nRAWLS, John. A Theory of Justice [en línea]. Cambridge, MA: Harvard University Press, 1971. DOI: 10.4159/9780674042605\nSMITH, Jane. On names. En Journal of Tests. 2001, vol. 3, nº 2, pp. 10-19\nSMITH, John. First Things. London: Alpha Press, 2001.\nSMITH, John. Second Things. New York: Beta Press, 2001.\nSTEVENS, Wallace. The Idea of Order at Key West. En VENDLER, Helen. ed. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985, pp. 101-103\n张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, nº 3, pp. 45-53\n费孝通. 乡土中国. 北京: 远山出版社, 2012.\nFull Text PDF\nMeeting notes, [s.l.]\nWhat Is a Citation?\n",
+        "params": {
+          "maxoffset": 0,
+          "entryspacing": 1,
+          "linespacing": 1,
+          "second-field-align": false,
+          "entry_ids": [
+            [
+              "ETAL0001"
+            ],
+            [
+              "ETAL0002"
+            ],
+            [
+              "ENBOOK01"
+            ],
+            [
+              "ESBOOK01"
+            ],
+            [
+              "WEB00001"
+            ],
+            [
+              "CHAP0002"
+            ],
+            [
+              "ESTH0001"
+            ],
+            [
+              "PART0001"
+            ],
+            [
+              "SUFF0001"
+            ],
+            [
+              "ENART001"
+            ],
+            [
+              "EDTF0001"
+            ],
+            [
+              "QUOT0001"
+            ],
+            [
+              "EXTRA001"
+            ],
+            [
+              "DIS00003"
+            ],
+            [
+              "DIS00001"
+            ],
+            [
+              "DIS00002"
+            ],
+            [
+              "BSEC0001"
+            ],
+            [
+              "ZHART001"
+            ],
+            [
+              "ZHBOOK01"
+            ],
+            [
+              "ATT00001"
+            ],
+            [
+              "NOTE0001"
+            ],
+            [
+              "POD00001"
+            ]
+          ],
+          "bibliography_errors": [],
+          "done": false,
+          "bibstart": "",
+          "bibend": ""
+        }
+      }
+    },
+    {
+      "request": {
+        "op": "bibliography",
+        "handle": "h-une-iso-690-es-ES",
+        "ids": [
+          "ATT00001",
+          "BSEC0001",
+          "EDTF0001",
+          "ENART001",
+          "ENBOOK01",
+          "ESBOOK01",
+          "ESTH0001",
+          "EXTRA001",
+          "NOTE0001",
+          "PART0001",
+          "POD00001",
+          "QUOT0001",
+          "SUFF0001",
+          "WEB00001",
+          "ZHART001",
+          "ZHBOOK01",
+          "DIS00001",
+          "DIS00002",
+          "DIS00003",
+          "ETAL0001",
+          "ETAL0002",
+          "CHAP0002"
+        ],
+        "format": "html"
+      },
+      "response": {
+        "kind": "bibliography",
+        "format": "html",
+        "out": "<div class=\"csl-bib-body\" style=\"line-height: 1.35; \">\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">ALPHA, Ann et al. A very collaborative paper. En <i>Collaborative Science</i> [en línea]. 2020, vol. 12, pp. 1234-1250. DOI: <a href=\"https://doi.org/10.1000/collab.2020.1\">10.1000/collab.2020.1</a></div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">ALPHA, Ann et al. Another collaborative paper. En <i>Collaborative Science</i>. 2020, vol. 13, pp. 77-80</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">BOOTH, Wayne C., COLOMB, Gregory G., WILLIAMS, Joseph M. <i>The Craft of Research</i>. 4th. ed. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">BORGES, Jorge Luis. <i>Ficciones</i>. Buenos Aires: Sur, 1944.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En <i>Citation Style Language</i> [en línea] [cit. 05.03.2024]. Disponible en: <a href=\"https://docs.citationstyles.org/en/stable/specification.html\">https://docs.citationstyles.org/en/stable/specification.html</a></div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">DE LA CRUZ, Juana Inés. the lowercase chapter: a subtitle. En PAZ, Octavio, FUENTES, Carlos. eds. <i>Antología</i>. 2. ed. México: Fondo de Cultura Económica, 1999, pp. 201-230</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">GARCÍA LÓPEZ, María. <i>La novela histórica en la España contemporánea</i>. Tesis doctoral. Madrid: Universidad Complutense de Madrid, 2018.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">VAN GOGH, Vincent. <i>Vincent van Gogh: The Letters. ED. Leo Jansen</i>. London: Thames &#38; Hudson, 2009.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">KING, Martin Luther, Jr. <i>Stride Toward Freedom</i>. New York: Harper &#38; Brothers, 1958.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">LECUN, Yann, BENGIO, Yoshua, HINTON, Geoffrey. Deep Learning. En <i>Nature</i> [en línea]. 2015, vol. 521, n<sup>o</sup> 7553, pp. 436-444. DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a></div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">Livy. <i>Ancient Rome</i>. Cambridge, MA: Loeb, 429a. C.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">LORRIS, Guillaume de. <i>Le Roman de la Rose</i>. Paris: Champion, vers 1230.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">RAWLS, John. <i>A Theory of Justice</i> [en línea]. Cambridge, MA: Harvard University Press, 1971. DOI: <a href=\"https://doi.org/10.4159/9780674042605\">10.4159/9780674042605</a></div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">SMITH, Jane. On names. En <i>Journal of Tests</i>. 2001, vol. 3, n<sup>o</sup> 2, pp. 10-19</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">SMITH, John. <i>First Things</i>. London: Alpha Press, 2001.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">SMITH, John. <i>Second Things</i>. New York: Beta Press, 2001.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">STEVENS, Wallace. The Idea of Order at Key West. En VENDLER, Helen. ed. <i>The Harvard Book of Contemporary American Poetry</i>. Cambridge, MA: Harvard University Press, 1985, pp. 101-103</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, n<sup>o</sup> 3, pp. 45-53</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">费孝通. <i>乡土中国</i>. 北京: 远山出版社, 2012.</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">Full Text PDF</div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">Meeting notes, [s.l.]</div>\n  <div class=\"csl-entry\">What Is a Citation?</div>\n</div>",
+        "params": {
+          "maxoffset": 0,
+          "entryspacing": 1,
+          "linespacing": 1,
+          "second-field-align": false,
+          "entry_ids": [
+            [
+              "ETAL0001"
+            ],
+            [
+              "ETAL0002"
+            ],
+            [
+              "ENBOOK01"
+            ],
+            [
+              "ESBOOK01"
+            ],
+            [
+              "WEB00001"
+            ],
+            [
+              "CHAP0002"
+            ],
+            [
+              "ESTH0001"
+            ],
+            [
+              "PART0001"
+            ],
+            [
+              "SUFF0001"
+            ],
+            [
+              "ENART001"
+            ],
+            [
+              "EDTF0001"
+            ],
+            [
+              "QUOT0001"
+            ],
+            [
+              "EXTRA001"
+            ],
+            [
+              "DIS00003"
+            ],
+            [
+              "DIS00001"
+            ],
+            [
+              "DIS00002"
+            ],
+            [
+              "BSEC0001"
+            ],
+            [
+              "ZHART001"
+            ],
+            [
+              "ZHBOOK01"
+            ],
+            [
+              "ATT00001"
+            ],
+            [
+              "NOTE0001"
+            ],
+            [
+              "POD00001"
+            ]
+          ],
+          "bibliography_errors": [],
+          "done": false,
+          "bibstart": "<div class=\"csl-bib-body\">\n",
+          "bibend": "</div>"
+        }
+      }
+    },
+    {
+      "request": {
+        "op": "bibliography",
+        "handle": "h-une-iso-690-es-ES",
+        "ids": [
+          "ATT00001",
+          "BSEC0001",
+          "EDTF0001",
+          "ENART001",
+          "ENBOOK01",
+          "ESBOOK01",
+          "ESTH0001",
+          "EXTRA001",
+          "NOTE0001",
+          "PART0001",
+          "POD00001",
+          "QUOT0001",
+          "SUFF0001",
+          "WEB00001",
+          "ZHART001",
+          "ZHBOOK01",
+          "DIS00001",
+          "DIS00002",
+          "DIS00003",
+          "ETAL0001",
+          "ETAL0002",
+          "CHAP0002"
+        ],
+        "format": "rtf"
+      },
+      "response": {
+        "kind": "bibliography",
+        "format": "rtf",
+        "out": "{\\rtf \\li0 \\fi0 \\sl240 \\slmult1 \\sa240 ALPHA, Ann et al. A very collaborative paper. En {\\i{}Collaborative Science} [en l\\uc0\\u237{}nea]. 2020, vol. 12, pp. 1234-1250. DOI: 10.1000/collab.2020.1\\\r\nALPHA, Ann et al. Another collaborative paper. En {\\i{}Collaborative Science}. 2020, vol. 13, pp. 77-80\\\r\nBOOTH, Wayne C., COLOMB, Gregory G., WILLIAMS, Joseph M. {\\i{}The Craft of Research}. 4th. ed. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6.\\\r\nBORGES, Jorge Luis. {\\i{}Ficciones}. Buenos Aires: Sur, 1944.\\\r\nCITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En {\\i{}Citation Style Language} [en l\\uc0\\u237{}nea] [cit. 05.03.2024]. Disponible en: https://docs.citationstyles.org/en/stable/specification.html\\\r\nDE LA CRUZ, Juana In\\uc0\\u233{}s. the lowercase chapter: a subtitle. En PAZ, Octavio, FUENTES, Carlos. eds. {\\i{}Antolog\\uc0\\u237{}a}. 2. ed. M\\uc0\\u233{}xico: Fondo de Cultura Econ\\uc0\\u243{}mica, 1999, pp. 201-230\\\r\nGARC\\uc0\\u205{}A L\\uc0\\u211{}PEZ, Mar\\uc0\\u237{}a. {\\i{}La novela hist\\uc0\\u243{}rica en la Espa\\uc0\\u241{}a contempor\\uc0\\u225{}nea}. Tesis doctoral. Madrid: Universidad Complutense de Madrid, 2018.\\\r\nVAN GOGH, Vincent. {\\i{}Vincent van Gogh: The Letters. ED. Leo Jansen}. London: Thames & Hudson, 2009.\\\r\nKING, Martin Luther, Jr. {\\i{}Stride Toward Freedom}. New York: Harper & Brothers, 1958.\\\r\nLECUN, Yann, BENGIO, Yoshua, HINTON, Geoffrey. Deep Learning. En {\\i{}Nature} [en l\\uc0\\u237{}nea]. 2015, vol. 521, n\\super o\\nosupersub{} 7553, pp. 436-444. DOI: 10.1038/nature14539\\\r\nLivy. {\\i{}Ancient Rome}. Cambridge, MA: Loeb, 429a.\\uc0\\u160{}C.\\\r\nLORRIS, Guillaume de. {\\i{}Le Roman de la Rose}. Paris: Champion, vers 1230.\\\r\nRAWLS, John. {\\i{}A Theory of Justice} [en l\\uc0\\u237{}nea]. Cambridge, MA: Harvard University Press, 1971. DOI: 10.4159/9780674042605\\\r\nSMITH, Jane. On names. En {\\i{}Journal of Tests}. 2001, vol. 3, n\\super o\\nosupersub{} 2, pp. 10-19\\\r\nSMITH, John. {\\i{}First Things}. London: Alpha Press, 2001.\\\r\nSMITH, John. {\\i{}Second Things}. New York: Beta Press, 2001.\\\r\nSTEVENS, Wallace. The Idea of Order at Key West. En VENDLER, Helen. ed. {\\i{}The Harvard Book of Contemporary American Poetry}. Cambridge, MA: Harvard University Press, 1985, pp. 101-103\\\r\n\\uc0\\u24352{}\\uc0\\u38534{}\\uc0\\u28330{}, \\uc0\\u29579{}\\uc0\\u23425{}. \\uc0\\u20013{}\\uc0\\u35199{}\\uc0\\u25991{}\\uc0\\u21270{}\\uc0\\u27604{}\\uc0\\u36739{}\\uc0\\u30740{}\\uc0\\u31350{}\\uc0\\u30340{}\\uc0\\u26041{}\\uc0\\u27861{}\\uc0\\u35770{}\\uc0\\u21453{}\\uc0\\u24605{}. En \\uc0\\u35835{}\\uc0\\u20070{}. 2019, vol. 12, n\\super o\\nosupersub{} 3, pp. 45-53\\\r\n\\uc0\\u36153{}\\uc0\\u23389{}\\uc0\\u36890{}. {\\i{}\\uc0\\u20065{}\\uc0\\u22303{}\\uc0\\u20013{}\\uc0\\u22269{}}. \\uc0\\u21271{}\\uc0\\u20140{}: \\uc0\\u36828{}\\uc0\\u23665{}\\uc0\\u20986{}\\uc0\\u29256{}\\uc0\\u31038{}, 2012.\\\r\nFull Text PDF\\\r\nMeeting notes, [s.l.]\\\r\nWhat Is a Citation?\\\r\n}",
+        "params": {
+          "maxoffset": 0,
+          "entryspacing": 1,
+          "linespacing": 1,
+          "second-field-align": false,
+          "entry_ids": [
+            [
+              "ETAL0001"
+            ],
+            [
+              "ETAL0002"
+            ],
+            [
+              "ENBOOK01"
+            ],
+            [
+              "ESBOOK01"
+            ],
+            [
+              "WEB00001"
+            ],
+            [
+              "CHAP0002"
+            ],
+            [
+              "ESTH0001"
+            ],
+            [
+              "PART0001"
+            ],
+            [
+              "SUFF0001"
+            ],
+            [
+              "ENART001"
+            ],
+            [
+              "EDTF0001"
+            ],
+            [
+              "QUOT0001"
+            ],
+            [
+              "EXTRA001"
+            ],
+            [
+              "DIS00003"
+            ],
+            [
+              "DIS00001"
+            ],
+            [
+              "DIS00002"
+            ],
+            [
+              "BSEC0001"
+            ],
+            [
+              "ZHART001"
+            ],
+            [
+              "ZHBOOK01"
+            ],
+            [
+              "ATT00001"
+            ],
+            [
+              "NOTE0001"
+            ],
+            [
+              "POD00001"
+            ]
+          ],
+          "bibliography_errors": [],
+          "done": false,
+          "bibstart": "{\\rtf ",
+          "bibend": "}"
+        }
+      }
+    },
+    {
+      "request": {
+        "op": "bibliography",
+        "handle": "h-une-iso-690-es-ES",
+        "ids": [
+          "ENART001",
+          "ZHBOOK01",
+          "ETAL0001"
+        ],
+        "format": "html"
+      },
+      "response": {
+        "kind": "bibliography",
+        "format": "html",
+        "out": "<div class=\"csl-bib-body\" style=\"line-height: 1.35; \">\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">ALPHA, Ann et al. A very collaborative paper. En <i>Collaborative Science</i> [en línea]. 2020, vol. 12, pp. 1234-1250. DOI: <a href=\"https://doi.org/10.1000/collab.2020.1\">10.1000/collab.2020.1</a></div>\n  <div class=\"csl-entry\" style=\"margin-bottom: 1em;\">LECUN, Yann, BENGIO, Yoshua, HINTON, Geoffrey. Deep Learning. En <i>Nature</i> [en línea]. 2015, vol. 521, n<sup>o</sup> 7553, pp. 436-444. DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a></div>\n  <div class=\"csl-entry\">费孝通. <i>乡土中国</i>. 北京: 远山出版社, 2012.</div>\n</div>",
+        "params": {
+          "maxoffset": 0,
+          "entryspacing": 1,
+          "linespacing": 1,
+          "second-field-align": false,
+          "entry_ids": [
+            [
+              "ETAL0001"
+            ],
+            [
+              "ENART001"
+            ],
+            [
+              "ZHBOOK01"
+            ]
+          ],
+          "bibliography_errors": [],
+          "done": false,
+          "bibstart": "<div class=\"csl-bib-body\">\n",
+          "bibend": "</div>"
+        }
+      }
+    },
+    {
+      "request": {
+        "op": "bibliography",
+        "handle": "h-une-iso-690-es-ES",
+        "ids": [
+          "ATT00001",
+          "BSEC0001",
+          "EDTF0001",
+          "ENART001",
+          "ENBOOK01",
+          "ESBOOK01",
+          "ESTH0001",
+          "EXTRA001"
+        ],
+        "format": "text",
+        "asCitationList": true
+      },
+      "response": {
+        "kind": "citations",
+        "format": "text",
+        "out": "1. Full Text PDF\r\n2. STEVENS, W. The Idea of Order at Key West. En VENDLER, H. ed. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985\r\n3. Livy. Ancient Rome. Cambridge, MA: Loeb, 429a. C.\r\n4. LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En Nature [en línea]. 2015, vol. 521, nº 7553. DOI: 10.1038/nature14539\r\n5. BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. The Craft of Research. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6\r\n6. BORGES, J.L. Ficciones. Buenos Aires: Sur, 1944\r\n7. GARCÍA LÓPEZ, M. La novela histórica en la España contemporánea. Tesis doctoral. Madrid: Universidad Complutense de Madrid, 2018\r\n8. RAWLS, J. A Theory of Justice [en línea]. Cambridge, MA: Harvard University Press, 1971. DOI: 10.4159/9780674042605\r\n"
+      }
+    },
+    {
+      "request": {
+        "op": "bibliography",
+        "handle": "h-une-iso-690-es-ES",
+        "ids": [
+          "ATT00001",
+          "BSEC0001",
+          "EDTF0001",
+          "ENART001",
+          "ENBOOK01",
+          "ESBOOK01",
+          "ESTH0001",
+          "EXTRA001"
+        ],
+        "format": "html",
+        "asCitationList": true
+      },
+      "response": {
+        "kind": "citations",
+        "format": "html",
+        "out": "<ol>\n\t<li>Full Text PDF</li>\n\t<li>STEVENS, W. The Idea of Order at Key West. En VENDLER, H. ed. <i>The Harvard Book of Contemporary American Poetry</i>. Cambridge, MA: Harvard University Press, 1985</li>\n\t<li>Livy. <i>Ancient Rome</i>. Cambridge, MA: Loeb, 429a. C.</li>\n\t<li>LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En <i>Nature</i> [en línea]. 2015, vol. 521, n<sup>o</sup> 7553. DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a></li>\n\t<li>BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. <i>The Craft of Research</i>. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6</li>\n\t<li>BORGES, J.L. <i>Ficciones</i>. Buenos Aires: Sur, 1944</li>\n\t<li>GARCÍA LÓPEZ, M. <i>La novela histórica en la España contemporánea</i>. Tesis doctoral. Madrid: Universidad Complutense de Madrid, 2018</li>\n\t<li>RAWLS, J. <i>A Theory of Justice</i> [en línea]. Cambridge, MA: Harvard University Press, 1971. DOI: <a href=\"https://doi.org/10.4159/9780674042605\">10.4159/9780674042605</a></li>\n</ol>"
+      }
+    },
+    {
+      "request": {
+        "op": "warm",
+        "handle": "h-une-iso-690-es-ES",
+        "ids": [
+          "ATT00001",
+          "BSEC0001",
+          "EDTF0001",
+          "ENART001",
+          "ENBOOK01",
+          "ESBOOK01",
+          "ESTH0001",
+          "EXTRA001",
+          "NOTE0001",
+          "PART0001",
+          "POD00001",
+          "QUOT0001",
+          "SUFF0001",
+          "WEB00001",
+          "ZHART001",
+          "ZHBOOK01",
+          "DIS00001",
+          "DIS00002",
+          "DIS00003",
+          "ETAL0001",
+          "ETAL0002",
+          "CHAP0002"
+        ],
+        "format": "text"
+      },
+      "response": {
+        "ok": true
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "text",
+        "citationItems": [
+          {
+            "id": "ENART001"
+          }
+        ]
+      },
+      "response": {
+        "out": "LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En Nature [en línea]. 2015, vol. 521, nº 7553. DOI: 10.1038/nature14539"
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "text",
+        "citationItems": [
+          {
+            "id": "ENBOOK01",
+            "locator": "12-15",
+            "label": "page",
+            "prefix": "see "
+          }
+        ]
+      },
+      "response": {
+        "out": "see BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. The Craft of Research. Chicago: University of Chicago Press, 2016, pp. 12-15. ISBN 978-0-226-23973-6"
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "text",
+        "citationItems": [
+          {
+            "id": "DIS00001"
+          },
+          {
+            "id": "DIS00002"
+          },
+          {
+            "id": "ETAL0001"
+          }
+        ]
+      },
+      "response": {
+        "out": "SMITH, J. First Things. London: Alpha Press, 2001; SMITH, J. Second Things. New York: Beta Press, 2001; ALPHA, A. et al. A very collaborative paper. En Collaborative Science [en línea]. 2020, vol. 12. DOI: 10.1000/collab.2020.1"
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "text",
+        "citationItems": [
+          {
+            "id": "ESBOOK01",
+            "suppress-author": true,
+            "locator": "5",
+            "label": "chapter"
+          }
+        ]
+      },
+      "response": {
+        "out": "Ficciones. Buenos Aires: Sur, 1944, cap. 5."
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "text",
+        "citationItems": [
+          {
+            "id": "ZHART001"
+          },
+          {
+            "id": "PART0001",
+            "suffix": ", passim"
+          }
+        ]
+      },
+      "response": {
+        "out": "张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, nº 3; VAN GOGH, V. Vincent van Gogh: The Letters. ED. Leo Jansen. London: Thames & Hudson, 2009, passim"
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "html",
+        "citationItems": [
+          {
+            "id": "ENART001"
+          }
+        ]
+      },
+      "response": {
+        "out": "LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En <i>Nature</i> [en línea]. 2015, vol. 521, n<sup>o</sup> 7553. DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a>"
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "html",
+        "citationItems": [
+          {
+            "id": "ENBOOK01",
+            "locator": "12-15",
+            "label": "page",
+            "prefix": "see "
+          }
+        ]
+      },
+      "response": {
+        "out": "see BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. <i>The Craft of Research</i>. Chicago: University of Chicago Press, 2016, pp. 12-15. ISBN 978-0-226-23973-6"
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "html",
+        "citationItems": [
+          {
+            "id": "DIS00001"
+          },
+          {
+            "id": "DIS00002"
+          },
+          {
+            "id": "ETAL0001"
+          }
+        ]
+      },
+      "response": {
+        "out": "SMITH, J. <i>First Things</i>. London: Alpha Press, 2001; SMITH, J. <i>Second Things</i>. New York: Beta Press, 2001; ALPHA, A. et al. A very collaborative paper. En <i>Collaborative Science</i> [en línea]. 2020, vol. 12. DOI: <a href=\"https://doi.org/10.1000/collab.2020.1\">10.1000/collab.2020.1</a>"
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "html",
+        "citationItems": [
+          {
+            "id": "ESBOOK01",
+            "suppress-author": true,
+            "locator": "5",
+            "label": "chapter"
+          }
+        ]
+      },
+      "response": {
+        "out": "<i>Ficciones</i>. Buenos Aires: Sur, 1944, cap. 5."
+      }
+    },
+    {
+      "request": {
+        "op": "citation",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "html",
+        "citationItems": [
+          {
+            "id": "ZHART001"
+          },
+          {
+            "id": "PART0001",
+            "suffix": ", passim"
+          }
+        ]
+      },
+      "response": {
+        "out": "张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, n<sup>o</sup> 3; VAN GOGH, V. <i>Vincent van Gogh: The Letters. ED. Leo Jansen</i>. London: Thames &#38; Hudson, 2009, passim"
+      }
+    },
+    {
+      "request": {
+        "op": "renderDocument",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "text",
+        "citations": [
+          {
+            "citationID": "c1",
+            "citationItems": [
+              {
+                "id": "ENART001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 1
+            }
+          },
+          {
+            "citationID": "c2",
+            "citationItems": [
+              {
+                "id": "ENART001",
+                "locator": "440",
+                "label": "page"
+              }
+            ],
+            "properties": {
+              "noteIndex": 2
+            }
+          },
+          {
+            "citationID": "c3",
+            "citationItems": [
+              {
+                "id": "ENBOOK01",
+                "locator": "12-15",
+                "label": "page",
+                "prefix": "see ",
+                "suffix": " for details"
+              }
+            ],
+            "properties": {
+              "noteIndex": 3
+            }
+          },
+          {
+            "citationID": "c4",
+            "citationItems": [
+              {
+                "id": "DIS00001"
+              },
+              {
+                "id": "DIS00002"
+              },
+              {
+                "id": "DIS00003"
+              }
+            ],
+            "properties": {
+              "noteIndex": 4
+            }
+          },
+          {
+            "citationID": "c5",
+            "citationItems": [
+              {
+                "id": "ETAL0001"
+              },
+              {
+                "id": "ETAL0002"
+              }
+            ],
+            "properties": {
+              "noteIndex": 5
+            }
+          },
+          {
+            "citationID": "c6",
+            "citationItems": [
+              {
+                "id": "ZHART001"
+              },
+              {
+                "id": "ZHBOOK01",
+                "locator": "3",
+                "label": "chapter"
+              }
+            ],
+            "properties": {
+              "noteIndex": 6
+            }
+          },
+          {
+            "citationID": "c7",
+            "citationItems": [
+              {
+                "id": "ENBOOK01",
+                "suppress-author": true,
+                "locator": "20"
+              }
+            ],
+            "properties": {
+              "noteIndex": 7
+            }
+          },
+          {
+            "citationID": "c8",
+            "citationItems": [
+              {
+                "id": "ENART001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 8
+            }
+          },
+          {
+            "citationID": "c9",
+            "citationItems": [
+              {
+                "id": "ENART001",
+                "locator": "441"
+              }
+            ],
+            "properties": {
+              "noteIndex": 9
+            }
+          },
+          {
+            "citationID": "c10",
+            "citationItems": [
+              {
+                "id": "BSEC0001"
+              },
+              {
+                "id": "CHAP0002"
+              },
+              {
+                "id": "PART0001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 10
+            }
+          },
+          {
+            "citationID": "c11",
+            "citationItems": [
+              {
+                "id": "ESBOOK01",
+                "author-only": true
+              }
+            ],
+            "properties": {
+              "noteIndex": 11
+            }
+          },
+          {
+            "citationID": "c12",
+            "citationItems": [
+              {
+                "id": "WEB00001"
+              },
+              {
+                "id": "ENART001"
+              },
+              {
+                "id": "ENBOOK01"
+              },
+              {
+                "id": "ESBOOK01"
+              }
+            ],
+            "properties": {
+              "noteIndex": 12
+            }
+          }
+        ],
+        "uncited": [
+          "SUFF0001",
+          "QUOT0001"
+        ],
+        "bibliography": true,
+        "autoAbbreviate": false
+      },
+      "response": {
+        "format": "text",
+        "clusters": {
+          "c1": "LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En Nature [en línea]. 2015, vol. 521, nº 7553. DOI: 10.1038/nature14539",
+          "c2": "Ibid. p. 440",
+          "c3": "see BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. The Craft of Research. Chicago: University of Chicago Press, 2016, pp. 12-15. ISBN 978-0-226-23973-6 for details",
+          "c4": "SMITH, J. First Things. London: Alpha Press, 2001; SMITH, J. Second Things. New York: Beta Press, 2001; SMITH, J. On names. En Journal of Tests. 2001, vol. 3, nº 2",
+          "c5": "ALPHA, A. et al. A very collaborative paper. En Collaborative Science [en línea]. 2020, vol. 12. DOI: 10.1000/collab.2020.1; ALPHA, A. et al. Another collaborative paper. En Collaborative Science. 2020, vol. 13",
+          "c6": "张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, nº 3; 费孝通. 乡土中国. 北京: 远山出版社, 2012, cap. 3.",
+          "c7": "Craft of Research, p. 20.",
+          "c8": "LECUN, BENGIO, HINTON, Deep Learning [en línea] . DOI: 10.1038/nature14539",
+          "c9": "Ibid. p. 441",
+          "c10": "STEVENS, W. The Idea of Order at Key West. En VENDLER, H. ed. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985; DE LA CRUZ, J.I. the lowercase chapter: a subtitle. En PAZ, O., FUENTES, C. eds. Antología. México: Fondo de Cultura Económica, 1999; VAN GOGH, V. Vincent van Gogh: The Letters. ED. Leo Jansen. London: Thames & Hudson, 2009",
+          "c11": "BORGES, J.L. ",
+          "c12": "CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En Citation Style Language [en línea] [cit. 05.03.2024]. Disponible en: https://docs.citationstyles.org/en/stable/specification.html; LECUN, BENGIO, HINTON, Deep Learning [en línea] . DOI: 10.1038/nature14539; BOOTH, COLOMB, WILLIAMS, Craft of Research; BORGES, Ficciones"
+        },
+        "entries": [
+          {
+            "id": "ETAL0001",
+            "text": "ALPHA, Ann et al. A very collaborative paper. En Collaborative Science [en línea]. 2020, vol. 12, pp. 1234-1250. DOI: 10.1000/collab.2020.1\n"
+          },
+          {
+            "id": "ETAL0002",
+            "text": "ALPHA, Ann et al. Another collaborative paper. En Collaborative Science. 2020, vol. 13, pp. 77-80\n"
+          },
+          {
+            "id": "ENBOOK01",
+            "text": "BOOTH, Wayne C., COLOMB, Gregory G., WILLIAMS, Joseph M. The Craft of Research. 4th. ed. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6.\n"
+          },
+          {
+            "id": "ESBOOK01",
+            "text": "BORGES, Jorge Luis. Ficciones. Buenos Aires: Sur, 1944.\n"
+          },
+          {
+            "id": "WEB00001",
+            "text": "CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En Citation Style Language [en línea] [cit. 05.03.2024]. Disponible en: https://docs.citationstyles.org/en/stable/specification.html\n"
+          },
+          {
+            "id": "CHAP0002",
+            "text": "DE LA CRUZ, Juana Inés. the lowercase chapter: a subtitle. En PAZ, Octavio, FUENTES, Carlos. eds. Antología. 2. ed. México: Fondo de Cultura Económica, 1999, pp. 201-230\n"
+          },
+          {
+            "id": "PART0001",
+            "text": "VAN GOGH, Vincent. Vincent van Gogh: The Letters. ED. Leo Jansen. London: Thames & Hudson, 2009.\n"
+          },
+          {
+            "id": "SUFF0001",
+            "text": "KING, Martin Luther, Jr. Stride Toward Freedom. New York: Harper & Brothers, 1958.\n"
+          },
+          {
+            "id": "ENART001",
+            "text": "LECUN, Yann, BENGIO, Yoshua, HINTON, Geoffrey. Deep Learning. En Nature [en línea]. 2015, vol. 521, nº 7553, pp. 436-444. DOI: 10.1038/nature14539\n"
+          },
+          {
+            "id": "QUOT0001",
+            "text": "LORRIS, Guillaume de. Le Roman de la Rose. Paris: Champion, vers 1230.\n"
+          },
+          {
+            "id": "DIS00003",
+            "text": "SMITH, Jane. On names. En Journal of Tests. 2001, vol. 3, nº 2, pp. 10-19\n"
+          },
+          {
+            "id": "DIS00001",
+            "text": "SMITH, John. First Things. London: Alpha Press, 2001.\n"
+          },
+          {
+            "id": "DIS00002",
+            "text": "SMITH, John. Second Things. New York: Beta Press, 2001.\n"
+          },
+          {
+            "id": "BSEC0001",
+            "text": "STEVENS, Wallace. The Idea of Order at Key West. En VENDLER, Helen. ed. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985, pp. 101-103\n"
+          },
+          {
+            "id": "ZHART001",
+            "text": "张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, nº 3, pp. 45-53\n"
+          },
+          {
+            "id": "ZHBOOK01",
+            "text": "费孝通. 乡土中国. 北京: 远山出版社, 2012.\n"
+          }
+        ],
+        "params": {
+          "maxoffset": 0,
+          "entryspacing": 1,
+          "linespacing": 1,
+          "second-field-align": false,
+          "bibliography_errors": [],
+          "done": false,
+          "bibstart": "",
+          "bibend": ""
+        },
+        "hasBib": true
+      }
+    },
+    {
+      "request": {
+        "op": "renderDocument",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "html",
+        "citations": [
+          {
+            "citationID": "c1",
+            "citationItems": [
+              {
+                "id": "ENART001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 1
+            }
+          },
+          {
+            "citationID": "c2",
+            "citationItems": [
+              {
+                "id": "ENART001",
+                "locator": "440",
+                "label": "page"
+              }
+            ],
+            "properties": {
+              "noteIndex": 2
+            }
+          },
+          {
+            "citationID": "c3",
+            "citationItems": [
+              {
+                "id": "ENBOOK01",
+                "locator": "12-15",
+                "label": "page",
+                "prefix": "see ",
+                "suffix": " for details"
+              }
+            ],
+            "properties": {
+              "noteIndex": 3
+            }
+          },
+          {
+            "citationID": "c4",
+            "citationItems": [
+              {
+                "id": "DIS00001"
+              },
+              {
+                "id": "DIS00002"
+              },
+              {
+                "id": "DIS00003"
+              }
+            ],
+            "properties": {
+              "noteIndex": 4
+            }
+          },
+          {
+            "citationID": "c5",
+            "citationItems": [
+              {
+                "id": "ETAL0001"
+              },
+              {
+                "id": "ETAL0002"
+              }
+            ],
+            "properties": {
+              "noteIndex": 5
+            }
+          },
+          {
+            "citationID": "c6",
+            "citationItems": [
+              {
+                "id": "ZHART001"
+              },
+              {
+                "id": "ZHBOOK01",
+                "locator": "3",
+                "label": "chapter"
+              }
+            ],
+            "properties": {
+              "noteIndex": 6
+            }
+          },
+          {
+            "citationID": "c7",
+            "citationItems": [
+              {
+                "id": "ENBOOK01",
+                "suppress-author": true,
+                "locator": "20"
+              }
+            ],
+            "properties": {
+              "noteIndex": 7
+            }
+          },
+          {
+            "citationID": "c8",
+            "citationItems": [
+              {
+                "id": "ENART001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 8
+            }
+          },
+          {
+            "citationID": "c9",
+            "citationItems": [
+              {
+                "id": "ENART001",
+                "locator": "441"
+              }
+            ],
+            "properties": {
+              "noteIndex": 9
+            }
+          },
+          {
+            "citationID": "c10",
+            "citationItems": [
+              {
+                "id": "BSEC0001"
+              },
+              {
+                "id": "CHAP0002"
+              },
+              {
+                "id": "PART0001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 10
+            }
+          },
+          {
+            "citationID": "c11",
+            "citationItems": [
+              {
+                "id": "ESBOOK01",
+                "author-only": true
+              }
+            ],
+            "properties": {
+              "noteIndex": 11
+            }
+          },
+          {
+            "citationID": "c12",
+            "citationItems": [
+              {
+                "id": "WEB00001"
+              },
+              {
+                "id": "ENART001"
+              },
+              {
+                "id": "ENBOOK01"
+              },
+              {
+                "id": "ESBOOK01"
+              }
+            ],
+            "properties": {
+              "noteIndex": 12
+            }
+          }
+        ],
+        "uncited": [
+          "SUFF0001",
+          "QUOT0001"
+        ],
+        "bibliography": true,
+        "autoAbbreviate": false
+      },
+      "response": {
+        "format": "html",
+        "clusters": {
+          "c1": "LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En <i>Nature</i> [en línea]. 2015, vol. 521, n<sup>o</sup> 7553. DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a>",
+          "c2": "Ibid. p. 440",
+          "c3": "see BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. <i>The Craft of Research</i>. Chicago: University of Chicago Press, 2016, pp. 12-15. ISBN 978-0-226-23973-6 for details",
+          "c4": "SMITH, J. <i>First Things</i>. London: Alpha Press, 2001; SMITH, J. <i>Second Things</i>. New York: Beta Press, 2001; SMITH, J. On names. En <i>Journal of Tests</i>. 2001, vol. 3, n<sup>o</sup> 2",
+          "c5": "ALPHA, A. et al. A very collaborative paper. En <i>Collaborative Science</i> [en línea]. 2020, vol. 12. DOI: <a href=\"https://doi.org/10.1000/collab.2020.1\">10.1000/collab.2020.1</a>; ALPHA, A. et al. Another collaborative paper. En <i>Collaborative Science</i>. 2020, vol. 13",
+          "c6": "张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, n<sup>o</sup> 3; 费孝通. <i>乡土中国</i>. 北京: 远山出版社, 2012, cap. 3.",
+          "c7": "Craft of Research, p. 20.",
+          "c8": "LECUN, BENGIO, HINTON, Deep Learning [en línea] . DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a>",
+          "c9": "Ibid. p. 441",
+          "c10": "STEVENS, W. The Idea of Order at Key West. En VENDLER, H. ed. <i>The Harvard Book of Contemporary American Poetry</i>. Cambridge, MA: Harvard University Press, 1985; DE LA CRUZ, J.I. the lowercase chapter: a subtitle. En PAZ, O., FUENTES, C. eds. <i>Antología</i>. México: Fondo de Cultura Económica, 1999; VAN GOGH, V. <i>Vincent van Gogh: The Letters. ED. Leo Jansen</i>. London: Thames &#38; Hudson, 2009",
+          "c11": "BORGES, J.L. ",
+          "c12": "CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En <i>Citation Style Language</i> [en línea] [cit. 05.03.2024]. Disponible en: <a href=\"https://docs.citationstyles.org/en/stable/specification.html\">https://docs.citationstyles.org/en/stable/specification.html</a>; LECUN, BENGIO, HINTON, Deep Learning [en línea] . DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a>; BOOTH, COLOMB, WILLIAMS, Craft of Research; BORGES, Ficciones"
+        },
+        "entries": [
+          {
+            "id": "ETAL0001",
+            "text": "  <div class=\"csl-entry\">ALPHA, Ann et al. A very collaborative paper. En <i>Collaborative Science</i> [en línea]. 2020, vol. 12, pp. 1234-1250. DOI: <a href=\"https://doi.org/10.1000/collab.2020.1\">10.1000/collab.2020.1</a></div>\n"
+          },
+          {
+            "id": "ETAL0002",
+            "text": "  <div class=\"csl-entry\">ALPHA, Ann et al. Another collaborative paper. En <i>Collaborative Science</i>. 2020, vol. 13, pp. 77-80</div>\n"
+          },
+          {
+            "id": "ENBOOK01",
+            "text": "  <div class=\"csl-entry\">BOOTH, Wayne C., COLOMB, Gregory G., WILLIAMS, Joseph M. <i>The Craft of Research</i>. 4th. ed. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6.</div>\n"
+          },
+          {
+            "id": "ESBOOK01",
+            "text": "  <div class=\"csl-entry\">BORGES, Jorge Luis. <i>Ficciones</i>. Buenos Aires: Sur, 1944.</div>\n"
+          },
+          {
+            "id": "WEB00001",
+            "text": "  <div class=\"csl-entry\">CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En <i>Citation Style Language</i> [en línea] [cit. 05.03.2024]. Disponible en: <a href=\"https://docs.citationstyles.org/en/stable/specification.html\">https://docs.citationstyles.org/en/stable/specification.html</a></div>\n"
+          },
+          {
+            "id": "CHAP0002",
+            "text": "  <div class=\"csl-entry\">DE LA CRUZ, Juana Inés. the lowercase chapter: a subtitle. En PAZ, Octavio, FUENTES, Carlos. eds. <i>Antología</i>. 2. ed. México: Fondo de Cultura Económica, 1999, pp. 201-230</div>\n"
+          },
+          {
+            "id": "PART0001",
+            "text": "  <div class=\"csl-entry\">VAN GOGH, Vincent. <i>Vincent van Gogh: The Letters. ED. Leo Jansen</i>. London: Thames &#38; Hudson, 2009.</div>\n"
+          },
+          {
+            "id": "SUFF0001",
+            "text": "  <div class=\"csl-entry\">KING, Martin Luther, Jr. <i>Stride Toward Freedom</i>. New York: Harper &#38; Brothers, 1958.</div>\n"
+          },
+          {
+            "id": "ENART001",
+            "text": "  <div class=\"csl-entry\">LECUN, Yann, BENGIO, Yoshua, HINTON, Geoffrey. Deep Learning. En <i>Nature</i> [en línea]. 2015, vol. 521, n<sup>o</sup> 7553, pp. 436-444. DOI: <a href=\"https://doi.org/10.1038/nature14539\">10.1038/nature14539</a></div>\n"
+          },
+          {
+            "id": "QUOT0001",
+            "text": "  <div class=\"csl-entry\">LORRIS, Guillaume de. <i>Le Roman de la Rose</i>. Paris: Champion, vers 1230.</div>\n"
+          },
+          {
+            "id": "DIS00003",
+            "text": "  <div class=\"csl-entry\">SMITH, Jane. On names. En <i>Journal of Tests</i>. 2001, vol. 3, n<sup>o</sup> 2, pp. 10-19</div>\n"
+          },
+          {
+            "id": "DIS00001",
+            "text": "  <div class=\"csl-entry\">SMITH, John. <i>First Things</i>. London: Alpha Press, 2001.</div>\n"
+          },
+          {
+            "id": "DIS00002",
+            "text": "  <div class=\"csl-entry\">SMITH, John. <i>Second Things</i>. New York: Beta Press, 2001.</div>\n"
+          },
+          {
+            "id": "BSEC0001",
+            "text": "  <div class=\"csl-entry\">STEVENS, Wallace. The Idea of Order at Key West. En VENDLER, Helen. ed. <i>The Harvard Book of Contemporary American Poetry</i>. Cambridge, MA: Harvard University Press, 1985, pp. 101-103</div>\n"
+          },
+          {
+            "id": "ZHART001",
+            "text": "  <div class=\"csl-entry\">张隆溪, 王宁. 中西文化比较研究的方法论反思. En 读书. 2019, vol. 12, n<sup>o</sup> 3, pp. 45-53</div>\n"
+          },
+          {
+            "id": "ZHBOOK01",
+            "text": "  <div class=\"csl-entry\">费孝通. <i>乡土中国</i>. 北京: 远山出版社, 2012.</div>\n"
+          }
+        ],
+        "params": {
+          "maxoffset": 0,
+          "entryspacing": 1,
+          "linespacing": 1,
+          "second-field-align": false,
+          "bibliography_errors": [],
+          "done": false,
+          "bibstart": "<div class=\"csl-bib-body\">\n",
+          "bibend": "</div>"
+        },
+        "hasBib": true
+      }
+    },
+    {
+      "request": {
+        "op": "renderDocument",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "rtf",
+        "citations": [
+          {
+            "citationID": "c1",
+            "citationItems": [
+              {
+                "id": "ENART001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 1
+            }
+          },
+          {
+            "citationID": "c2",
+            "citationItems": [
+              {
+                "id": "ENART001",
+                "locator": "440",
+                "label": "page"
+              }
+            ],
+            "properties": {
+              "noteIndex": 2
+            }
+          },
+          {
+            "citationID": "c3",
+            "citationItems": [
+              {
+                "id": "ENBOOK01",
+                "locator": "12-15",
+                "label": "page",
+                "prefix": "see ",
+                "suffix": " for details"
+              }
+            ],
+            "properties": {
+              "noteIndex": 3
+            }
+          },
+          {
+            "citationID": "c4",
+            "citationItems": [
+              {
+                "id": "DIS00001"
+              },
+              {
+                "id": "DIS00002"
+              },
+              {
+                "id": "DIS00003"
+              }
+            ],
+            "properties": {
+              "noteIndex": 4
+            }
+          },
+          {
+            "citationID": "c5",
+            "citationItems": [
+              {
+                "id": "ETAL0001"
+              },
+              {
+                "id": "ETAL0002"
+              }
+            ],
+            "properties": {
+              "noteIndex": 5
+            }
+          },
+          {
+            "citationID": "c6",
+            "citationItems": [
+              {
+                "id": "ZHART001"
+              },
+              {
+                "id": "ZHBOOK01",
+                "locator": "3",
+                "label": "chapter"
+              }
+            ],
+            "properties": {
+              "noteIndex": 6
+            }
+          },
+          {
+            "citationID": "c7",
+            "citationItems": [
+              {
+                "id": "ENBOOK01",
+                "suppress-author": true,
+                "locator": "20"
+              }
+            ],
+            "properties": {
+              "noteIndex": 7
+            }
+          },
+          {
+            "citationID": "c8",
+            "citationItems": [
+              {
+                "id": "ENART001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 8
+            }
+          },
+          {
+            "citationID": "c9",
+            "citationItems": [
+              {
+                "id": "ENART001",
+                "locator": "441"
+              }
+            ],
+            "properties": {
+              "noteIndex": 9
+            }
+          },
+          {
+            "citationID": "c10",
+            "citationItems": [
+              {
+                "id": "BSEC0001"
+              },
+              {
+                "id": "CHAP0002"
+              },
+              {
+                "id": "PART0001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 10
+            }
+          },
+          {
+            "citationID": "c11",
+            "citationItems": [
+              {
+                "id": "ESBOOK01",
+                "author-only": true
+              }
+            ],
+            "properties": {
+              "noteIndex": 11
+            }
+          },
+          {
+            "citationID": "c12",
+            "citationItems": [
+              {
+                "id": "WEB00001"
+              },
+              {
+                "id": "ENART001"
+              },
+              {
+                "id": "ENBOOK01"
+              },
+              {
+                "id": "ESBOOK01"
+              }
+            ],
+            "properties": {
+              "noteIndex": 12
+            }
+          }
+        ],
+        "uncited": [
+          "SUFF0001",
+          "QUOT0001"
+        ],
+        "bibliography": true,
+        "autoAbbreviate": false
+      },
+      "response": {
+        "format": "rtf",
+        "clusters": {
+          "c1": "LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En {\\i{}Nature} [en l\\uc0\\u237{}nea]. 2015, vol. 521, n\\super o\\nosupersub{} 7553. DOI: 10.1038/nature14539",
+          "c2": "Ibid. p. 440",
+          "c3": "see BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. {\\i{}The Craft of Research}. Chicago: University of Chicago Press, 2016, pp. 12-15. ISBN 978-0-226-23973-6 for details",
+          "c4": "SMITH, J. {\\i{}First Things}. London: Alpha Press, 2001; SMITH, J. {\\i{}Second Things}. New York: Beta Press, 2001; SMITH, J. On names. En {\\i{}Journal of Tests}. 2001, vol. 3, n\\super o\\nosupersub{} 2",
+          "c5": "ALPHA, A. et al. A very collaborative paper. En {\\i{}Collaborative Science} [en l\\uc0\\u237{}nea]. 2020, vol. 12. DOI: 10.1000/collab.2020.1; ALPHA, A. et al. Another collaborative paper. En {\\i{}Collaborative Science}. 2020, vol. 13",
+          "c6": "\\uc0\\u24352{}\\uc0\\u38534{}\\uc0\\u28330{}, \\uc0\\u29579{}\\uc0\\u23425{}. \\uc0\\u20013{}\\uc0\\u35199{}\\uc0\\u25991{}\\uc0\\u21270{}\\uc0\\u27604{}\\uc0\\u36739{}\\uc0\\u30740{}\\uc0\\u31350{}\\uc0\\u30340{}\\uc0\\u26041{}\\uc0\\u27861{}\\uc0\\u35770{}\\uc0\\u21453{}\\uc0\\u24605{}. En \\uc0\\u35835{}\\uc0\\u20070{}. 2019, vol. 12, n\\super o\\nosupersub{} 3; \\uc0\\u36153{}\\uc0\\u23389{}\\uc0\\u36890{}. {\\i{}\\uc0\\u20065{}\\uc0\\u22303{}\\uc0\\u20013{}\\uc0\\u22269{}}. \\uc0\\u21271{}\\uc0\\u20140{}: \\uc0\\u36828{}\\uc0\\u23665{}\\uc0\\u20986{}\\uc0\\u29256{}\\uc0\\u31038{}, 2012, cap. 3.",
+          "c7": "Craft of Research, p. 20.",
+          "c8": "LECUN, BENGIO, HINTON, Deep Learning [en l\\uc0\\u237{}nea] . DOI: 10.1038/nature14539",
+          "c9": "Ibid. p. 441",
+          "c10": "STEVENS, W. The Idea of Order at Key West. En VENDLER, H. ed. {\\i{}The Harvard Book of Contemporary American Poetry}. Cambridge, MA: Harvard University Press, 1985; DE LA CRUZ, J.I. the lowercase chapter: a subtitle. En PAZ, O., FUENTES, C. eds. {\\i{}Antolog\\uc0\\u237{}a}. M\\uc0\\u233{}xico: Fondo de Cultura Econ\\uc0\\u243{}mica, 1999; VAN GOGH, V. {\\i{}Vincent van Gogh: The Letters. ED. Leo Jansen}. London: Thames & Hudson, 2009",
+          "c11": "BORGES, J.L. ",
+          "c12": "CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En {\\i{}Citation Style Language} [en l\\uc0\\u237{}nea] [cit. 05.03.2024]. Disponible en: https://docs.citationstyles.org/en/stable/specification.html; LECUN, BENGIO, HINTON, Deep Learning [en l\\uc0\\u237{}nea] . DOI: 10.1038/nature14539; BOOTH, COLOMB, WILLIAMS, Craft of Research; BORGES, Ficciones"
+        },
+        "entries": [
+          {
+            "id": "ETAL0001",
+            "text": "ALPHA, Ann et al. A very collaborative paper. En {\\i{}Collaborative Science} [en l\\uc0\\u237{}nea]. 2020, vol. 12, pp. 1234-1250. DOI: 10.1000/collab.2020.1"
+          },
+          {
+            "id": "ETAL0002",
+            "text": "ALPHA, Ann et al. Another collaborative paper. En {\\i{}Collaborative Science}. 2020, vol. 13, pp. 77-80"
+          },
+          {
+            "id": "ENBOOK01",
+            "text": "BOOTH, Wayne C., COLOMB, Gregory G., WILLIAMS, Joseph M. {\\i{}The Craft of Research}. 4th. ed. Chicago: University of Chicago Press, 2016. ISBN 978-0-226-23973-6."
+          },
+          {
+            "id": "ESBOOK01",
+            "text": "BORGES, Jorge Luis. {\\i{}Ficciones}. Buenos Aires: Sur, 1944."
+          },
+          {
+            "id": "WEB00001",
+            "text": "CITATION STYLE LANGUAGE CONSORTIUM. CSL Specification. En {\\i{}Citation Style Language} [en l\\uc0\\u237{}nea] [cit. 05.03.2024]. Disponible en: https://docs.citationstyles.org/en/stable/specification.html"
+          },
+          {
+            "id": "CHAP0002",
+            "text": "DE LA CRUZ, Juana In\\uc0\\u233{}s. the lowercase chapter: a subtitle. En PAZ, Octavio, FUENTES, Carlos. eds. {\\i{}Antolog\\uc0\\u237{}a}. 2. ed. M\\uc0\\u233{}xico: Fondo de Cultura Econ\\uc0\\u243{}mica, 1999, pp. 201-230"
+          },
+          {
+            "id": "PART0001",
+            "text": "VAN GOGH, Vincent. {\\i{}Vincent van Gogh: The Letters. ED. Leo Jansen}. London: Thames & Hudson, 2009."
+          },
+          {
+            "id": "SUFF0001",
+            "text": "KING, Martin Luther, Jr. {\\i{}Stride Toward Freedom}. New York: Harper & Brothers, 1958."
+          },
+          {
+            "id": "ENART001",
+            "text": "LECUN, Yann, BENGIO, Yoshua, HINTON, Geoffrey. Deep Learning. En {\\i{}Nature} [en l\\uc0\\u237{}nea]. 2015, vol. 521, n\\super o\\nosupersub{} 7553, pp. 436-444. DOI: 10.1038/nature14539"
+          },
+          {
+            "id": "QUOT0001",
+            "text": "LORRIS, Guillaume de. {\\i{}Le Roman de la Rose}. Paris: Champion, vers 1230."
+          },
+          {
+            "id": "DIS00003",
+            "text": "SMITH, Jane. On names. En {\\i{}Journal of Tests}. 2001, vol. 3, n\\super o\\nosupersub{} 2, pp. 10-19"
+          },
+          {
+            "id": "DIS00001",
+            "text": "SMITH, John. {\\i{}First Things}. London: Alpha Press, 2001."
+          },
+          {
+            "id": "DIS00002",
+            "text": "SMITH, John. {\\i{}Second Things}. New York: Beta Press, 2001."
+          },
+          {
+            "id": "BSEC0001",
+            "text": "STEVENS, Wallace. The Idea of Order at Key West. En VENDLER, Helen. ed. {\\i{}The Harvard Book of Contemporary American Poetry}. Cambridge, MA: Harvard University Press, 1985, pp. 101-103"
+          },
+          {
+            "id": "ZHART001",
+            "text": "\\uc0\\u24352{}\\uc0\\u38534{}\\uc0\\u28330{}, \\uc0\\u29579{}\\uc0\\u23425{}. \\uc0\\u20013{}\\uc0\\u35199{}\\uc0\\u25991{}\\uc0\\u21270{}\\uc0\\u27604{}\\uc0\\u36739{}\\uc0\\u30740{}\\uc0\\u31350{}\\uc0\\u30340{}\\uc0\\u26041{}\\uc0\\u27861{}\\uc0\\u35770{}\\uc0\\u21453{}\\uc0\\u24605{}. En \\uc0\\u35835{}\\uc0\\u20070{}. 2019, vol. 12, n\\super o\\nosupersub{} 3, pp. 45-53"
+          },
+          {
+            "id": "ZHBOOK01",
+            "text": "\\uc0\\u36153{}\\uc0\\u23389{}\\uc0\\u36890{}. {\\i{}\\uc0\\u20065{}\\uc0\\u22303{}\\uc0\\u20013{}\\uc0\\u22269{}}. \\uc0\\u21271{}\\uc0\\u20140{}: \\uc0\\u36828{}\\uc0\\u23665{}\\uc0\\u20986{}\\uc0\\u29256{}\\uc0\\u31038{}, 2012."
+          }
+        ],
+        "params": {
+          "maxoffset": 0,
+          "entryspacing": 1,
+          "linespacing": 1,
+          "second-field-align": false,
+          "bibliography_errors": [],
+          "done": false,
+          "bibstart": "{\\rtf ",
+          "bibend": "}"
+        },
+        "hasBib": true
+      }
+    },
+    {
+      "request": {
+        "op": "renderDocument",
+        "handle": "h-une-iso-690-es-ES",
+        "format": "text",
+        "citations": [
+          {
+            "citationID": "c1",
+            "citationItems": [
+              {
+                "id": "ENART001"
+              }
+            ],
+            "properties": {
+              "noteIndex": 1
+            }
+          },
+          {
+            "citationID": "c2",
+            "citationItems": [
+              {
+                "id": "ENART001",
+                "locator": "440",
+                "label": "page"
+              }
+            ],
+            "properties": {
+              "noteIndex": 2
+            }
+          },
+          {
+            "citationID": "c3",
+            "citationItems": [
+              {
+                "id": "ENBOOK01",
+                "locator": "12-15",
+                "label": "page",
+                "prefix": "see ",
+                "suffix": " for details"
+              }
+            ],
+            "properties": {
+              "noteIndex": 3
+            }
+          },
+          {
+            "citationID": "c4",
+            "citationItems": [
+              {
+                "id": "DIS00001"
+              },
+              {
+                "id": "DIS00002"
+              },
+              {
+                "id": "DIS00003"
+              }
+            ],
+            "properties": {
+              "noteIndex": 4
+            }
+          }
+        ],
+        "uncited": [],
+        "bibliography": false
+      },
+      "response": {
+        "format": "text",
+        "clusters": {
+          "c1": "LECUN, Y., BENGIO, Y., HINTON, G. Deep Learning. En Nature [en línea]. 2015, vol. 521, nº 7553. DOI: 10.1038/nature14539",
+          "c2": "Ibid. p. 440",
+          "c3": "see BOOTH, W.C., COLOMB, G.G., WILLIAMS, J.M. The Craft of Research. Chicago: University of Chicago Press, 2016, pp. 12-15. ISBN 978-0-226-23973-6 for details",
+          "c4": "SMITH, J. First Things. London: Alpha Press, 2001; SMITH, J. Second Things. New York: Beta Press, 2001; SMITH, J. On names. En Journal of Tests. 2001, vol. 3, nº 2"
+        },
+        "entries": [],
+        "params": null,
+        "hasBib": false
+      }
+    },
+    {
+      "request": {
+        "op": "free",
+        "handle": "h-une-iso-690-es-ES"
+      },
+      "response": {
+        "ok": true
+      }
+    }
+  ]
+}

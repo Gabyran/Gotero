@@ -1,0 +1,29 @@
+{
+  "id": "EXTRA001",
+  "type": "book",
+  "language": "en",
+  "note": "\noriginal-publisher: Belknap Press\nDOI: 10.4159/9780674042605",
+  "publisher": "Harvard University Press",
+  "publisher-place": "Cambridge, MA",
+  "title": "A Theory of Justice",
+  "author": [
+    {
+      "family": "Rawls",
+      "given": "John"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        1971
+      ]
+    ]
+  },
+  "original-date": {
+    "date-parts": [
+      [
+        1971
+      ]
+    ]
+  }
+}

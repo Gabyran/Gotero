@@ -1,0 +1,2 @@
+CSL 官方测试集的处理器测试样本，来自 https://github.com/citation-style-language/test-suite 的 processor-tests/humans 目录。
+每个文件里 MODE 是 citation 或 bibliography，CSL 是样式，INPUT 是条目，RESULT 是期望输出。

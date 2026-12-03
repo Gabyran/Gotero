@@ -1,0 +1,532 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"hash/fnv"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"gotero/internal/langtr"
+)
+
+const (
+	extraTitleTr = "titleTranslation"
+	extraAbsTr   = "abstractTranslation"
+)
+
+type trField struct {
+	Key      string
+	Label    string
+	Password bool
+	Hint     string
+}
+
+type trService struct {
+	Kind   string
+	Name   string
+	Note   string
+	Fields []trField
+}
+
+var trServices = []trService{
+	{Kind: "edge", Name: "微软翻译", Note: "不用密钥，国内可以直连，默认用它"},
+	{Kind: "google", Name: "谷歌翻译", Note: "不用密钥，可能连不上"},
+	{Kind: "deepl", Name: "DeepL", Note: "密钥以 :fx 结尾的是免费版", Fields: []trField{{Key: "key", Label: "密钥", Password: true}}},
+	{Kind: "baidu", Name: "百度翻译", Note: "在百度翻译开放平台申请通用翻译 AppID 和密钥", Fields: []trField{
+		{Key: "appid", Label: "AppID"},
+		{Key: "key", Label: "密钥", Password: true},
+	}},
+	{Kind: "tencent", Name: "腾讯翻译君", Note: "腾讯云访问管理里的 SecretId 和 SecretKey", Fields: []trField{
+		{Key: "secretid", Label: "SecretId"},
+		{Key: "secretkey", Label: "SecretKey", Password: true},
+	}},
+	{Kind: "youdao", Name: "有道智云", Note: "应用管理里的应用ID和应用密钥", Fields: []trField{
+		{Key: "appid", Label: "应用ID"},
+		{Key: "key", Label: "应用密钥", Password: true},
+	}},
+	{Kind: "caiyun", Name: "彩云小译", Note: "控制台里的令牌", Fields: []trField{{Key: "token", Label: "令牌", Password: true}}},
+	{Kind: "niutrans", Name: "小牛翻译", Note: "云平台里的 API-KEY", Fields: []trField{{Key: "key", Label: "API-KEY", Password: true}}},
+	{Kind: "openai", Name: "OpenAI 兼容接口", Note: "可以接 DeepSeek、通义、本地 Ollama 等", Fields: []trField{
+		{Key: "baseurl", Label: "接口地址", Hint: "https://api.openai.com/v1"},
+		{Key: "key", Label: "密钥", Password: true},
+		{Key: "model", Label: "模型名", Hint: "gpt-4o-mini"},
+	}},
+}
+
+func trServiceByKind(kind string) trService {
+	for _, s := range trServices {
+		if s.Kind == kind {
+			return s
+		}
+	}
+	return trServices[0]
+}
+
+func trServiceName(kind string) string { return trServiceByKind(kind).Name }
+
+func trServiceIndex(kind string) int {
+	for i, s := range trServices {
+		if s.Kind == kind {
+			return i
+		}
+	}
+	return 0
+}
+
+func trPrefKey(kind, field string) string {
+	return "langtr.key." + kind + "." + field
+}
+
+type trBatch struct {
+	mu      sync.Mutex
+	running bool
+	cancel  context.CancelFunc
+	done    int
+	total   int
+}
+
+type langtrState struct {
+	mu       sync.Mutex
+	engine   *langtr.Engine
+	sig      uint64
+	kind     string
+	fn       trFunc
+	client   *http.Client
+	itemBusy map[string]bool
+	batch    trBatch
+
+	loaded    bool
+	svcChoice string
+	toChoice  string
+	inputs    map[string]*string
+	auto      bool
+	msg       string
+	msgFor    string
+	msgKind   int
+	busy      bool
+	edit      trEditState
+}
+
+const (
+	trMsgOK = iota + 1
+	trMsgBad
+)
+
+func (a *App) trAuto() bool {
+	return prefBool(a.st.Pref(prefTrAuto, ""), false)
+}
+
+func prefBool(v string, def bool) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "1", "yes", "on":
+		return true
+	case "false", "0", "no", "off":
+		return false
+	}
+	return def
+}
+
+func (a *App) trTarget() string {
+	v := strings.TrimSpace(a.st.Pref(prefTrTo, trDefaultTo))
+	if v == "" {
+		return trDefaultTo
+	}
+	return v
+}
+
+func (a *App) trKind() string {
+	a.langtr.mu.Lock()
+	kind := a.langtr.kind
+	a.langtr.mu.Unlock()
+	if kind != "" {
+		return kind
+	}
+	kind = strings.TrimSpace(a.st.Pref(prefTrSvc, trDefaultSvc))
+	if !langtr.Valid(langtr.Provider(kind)) {
+		return trDefaultSvc
+	}
+	return kind
+}
+
+func (a *App) trCredential(kind string) langtr.Credential {
+	get := func(field string) string {
+		return strings.TrimSpace(a.st.Pref(trPrefKey(kind, field), ""))
+	}
+	switch kind {
+	case "deepl":
+		return langtr.Credential{Key: get("key")}
+	case "baidu", "youdao":
+		return langtr.Credential{AppID: get("appid"), Key: get("key")}
+	case "tencent":
+		return langtr.Credential{SecretID: get("secretid"), SecretKey: get("secretkey")}
+	case "caiyun":
+		return langtr.Credential{Token: get("token")}
+	case "niutrans":
+		return langtr.Credential{Key: get("key")}
+	case "openai":
+		return langtr.Credential{BaseURL: get("baseurl"), Key: get("key"), Model: get("model")}
+	}
+	return langtr.Credential{}
+}
+
+func (a *App) trConfigured(kind string) bool {
+	for _, f := range trServiceByKind(kind).Fields {
+		if strings.TrimSpace(a.st.Pref(trPrefKey(kind, f.Key), "")) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *App) trNextKind(kind string) string {
+	start := trServiceIndex(kind)
+	for i := 1; i <= len(trServices); i++ {
+		next := trServices[(start+i)%len(trServices)]
+		if a.trConfigured(next.Kind) {
+			return next.Kind
+		}
+	}
+	return kind
+}
+
+func (a *App) trSignature(kind string) uint64 {
+	h := fnv.New64a()
+	parts := []string{kind, a.trTarget()}
+	for _, f := range trServiceByKind(kind).Fields {
+		parts = append(parts, a.st.Pref(trPrefKey(kind, f.Key), ""))
+	}
+	for _, s := range parts {
+		h.Write([]byte(s))
+		h.Write([]byte{0})
+	}
+	return h.Sum64()
+}
+
+func (a *App) trEngine(next bool) (*langtr.Engine, string, error) {
+	kind := a.trKind()
+	if next {
+		kind = a.trNextKind(kind)
+		a.langtr.mu.Lock()
+		a.langtr.kind = kind
+		a.langtr.mu.Unlock()
+	}
+	sig := a.trSignature(kind)
+	a.langtr.mu.Lock()
+	if a.langtr.engine != nil && a.langtr.sig == sig {
+		e := a.langtr.engine
+		a.langtr.mu.Unlock()
+		return e, kind, nil
+	}
+	client := a.langtr.client
+	a.langtr.mu.Unlock()
+	svc, err := langtr.New(langtr.Options{
+		Provider: langtr.Provider(kind),
+		Cred:     a.trCredential(kind),
+		Client:   client,
+	})
+	if err != nil {
+		return nil, kind, err
+	}
+	e := langtr.NewEngine(svc)
+	a.langtr.mu.Lock()
+	a.langtr.engine, a.langtr.sig = e, sig
+	a.langtr.mu.Unlock()
+	return e, kind, nil
+}
+
+func (a *App) trTranslate(ctx context.Context, text string, next bool) (trResult, error) {
+	a.langtr.mu.Lock()
+	fn := a.langtr.fn
+	a.langtr.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, text, next)
+	}
+	if strings.TrimSpace(text) == "" {
+		return trResult{}, fmt.Errorf("没有可翻译的文字")
+	}
+	e, kind, err := a.trEngine(next)
+	if err != nil {
+		return trResult{}, err
+	}
+	res, err := e.Translate(ctx, langtr.Request{Text: text, From: "auto", To: a.trTarget()})
+	if err != nil {
+		return trResult{}, err
+	}
+	return trResult{Text: res.Text, Detected: res.Detected, Service: trServiceName(kind)}, nil
+}
+
+func (a *App) trSetFunc(fn trFunc) {
+	a.langtr.mu.Lock()
+	a.langtr.fn = fn
+	a.langtr.engine = nil
+	a.langtr.sig = 0
+	a.langtr.mu.Unlock()
+}
+
+func (a *App) trReset() {
+	a.langtr.mu.Lock()
+	a.langtr.engine = nil
+	a.langtr.sig = 0
+	a.langtr.mu.Unlock()
+}
+
+func extraValue(extra, key string) string {
+	for _, line := range strings.Split(extra, "\n") {
+		name, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(name), key) {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func setExtraValue(extra, key, value string) string {
+	value = oneLine(value)
+	lines := strings.Split(strings.ReplaceAll(extra, "\r\n", "\n"), "\n")
+	out := make([]string, 0, len(lines)+1)
+	placed := false
+	for _, line := range lines {
+		name, _, ok := strings.Cut(line, ":")
+		if ok && strings.EqualFold(strings.TrimSpace(name), key) {
+			if value != "" && !placed {
+				out = append(out, key+": "+value)
+				placed = true
+			}
+			continue
+		}
+		out = append(out, line)
+	}
+	if value != "" && !placed {
+		for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+			out = out[:len(out)-1]
+		}
+		out = append(out, key+": "+value)
+	}
+	res := strings.Join(out, "\n")
+	return strings.TrimRight(res, "\n")
+}
+
+func oneLine(v string) string {
+	return strings.Join(strings.Fields(v), " ")
+}
+
+func titleTranslation(extra string) string    { return extraValue(extra, extraTitleTr) }
+func abstractTranslation(extra string) string { return extraValue(extra, extraAbsTr) }
+
+func (a *App) saveItemExtra(id int64, key, value string) error {
+	d, err := a.st.Detail(id)
+	if err != nil {
+		return err
+	}
+	extra := fieldValue(d.Fields, "extra")
+	next := setExtraValue(extra, key, value)
+	if next == extra {
+		return nil
+	}
+	return a.st.SetField(id, "extra", next)
+}
+
+func (a *App) trMarkItemBusy(key string, busy bool) {
+	a.langtr.mu.Lock()
+	if a.langtr.itemBusy == nil {
+		a.langtr.itemBusy = map[string]bool{}
+	}
+	if busy {
+		a.langtr.itemBusy[key] = true
+	} else {
+		delete(a.langtr.itemBusy, key)
+	}
+	a.langtr.mu.Unlock()
+}
+
+func (a *App) trItemBusy(key string) bool {
+	a.langtr.mu.Lock()
+	defer a.langtr.mu.Unlock()
+	return a.langtr.itemBusy[key]
+}
+
+func (a *App) trTranslateItemField(id int64, kind string) {
+	if a.inTrash() {
+		a.setStatus("回收站里的条目先还原再翻译")
+		return
+	}
+	key := fmt.Sprintf("%d:%s", id, kind)
+	if a.trItemBusy(key) {
+		return
+	}
+	d := a.currentDetail(id)
+	if d == nil {
+		if e, err := a.st.Detail(id); err == nil {
+			d = e
+		}
+	}
+	if d == nil {
+		return
+	}
+	extra := fieldValue(d.Fields, "extra")
+	var text, field, label string
+	switch kind {
+	case "title":
+		text, field, label = strings.TrimSpace(d.Title), extraTitleTr, "标题"
+	case "abstract":
+		text, field, label = fieldValue(d.Fields, "abstractNote"), extraAbsTr, "摘要"
+	}
+	if text == "" {
+		a.setStatus("没有可翻译的" + label)
+		return
+	}
+	if extraValue(extra, field) != "" {
+		a.setStatus(label + "已经有译文了")
+		return
+	}
+	a.trMarkItemBusy(key, true)
+	a.setStatus("正在翻译" + label + "…")
+	a.bg(func() {
+		defer a.onUI(func() { a.trMarkItemBusy(key, false) })
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		res, err := a.trTranslateCards(ctx, text, false)
+		if err != nil {
+			a.onUI(func() { a.setStatus("翻译失败：" + err.Error()) })
+			return
+		}
+		a.onUI(func() {
+			if err := a.saveItemExtra(id, field, res.Text); err != nil {
+				a.setStatus("保存译文失败：" + err.Error())
+				return
+			}
+			a.refreshItem(id)
+			a.setStatus(label + "译好了")
+		})
+	})
+}
+
+func (a *App) trBatchRunning() (int, int, bool) {
+	b := &a.langtr.batch
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.done, b.total, b.running
+}
+
+func (a *App) trCancelBatch() {
+	b := &a.langtr.batch
+	b.mu.Lock()
+	cancel := b.cancel
+	b.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (a *App) trMenuTargets(ids []int64) []int64 {
+	out := make([]int64, 0, len(ids))
+	for _, id := range a.regularIDs(ids) {
+		out = append(out, id)
+	}
+	return out
+}
+
+func (a *App) trTranslateItems(ids []int64, withAbstract bool) {
+	if a.inTrash() {
+		a.setStatus("回收站里的条目先还原再翻译")
+		return
+	}
+	targets := a.trMenuTargets(ids)
+	if len(targets) == 0 {
+		a.setStatus("先选条目")
+		return
+	}
+	b := &a.langtr.batch
+	b.mu.Lock()
+	if b.running {
+		b.mu.Unlock()
+		a.setStatus("已经在翻译了")
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	b.running, b.cancel, b.done, b.total = true, cancel, 0, 0
+	b.mu.Unlock()
+	a.setStatus("开始翻译…")
+	a.bg(func() {
+		var jobs []trJob
+		for _, id := range targets {
+			d, err := a.st.Detail(id)
+			if err != nil {
+				continue
+			}
+			extra := fieldValue(d.Fields, "extra")
+			if title := strings.TrimSpace(d.Title); title != "" && extraValue(extra, extraTitleTr) == "" {
+				jobs = append(jobs, trJob{id: id, field: extraTitleTr, text: title})
+			}
+			if abs := fieldValue(d.Fields, "abstractNote"); withAbstract && abs != "" && extraValue(extra, extraAbsTr) == "" {
+				jobs = append(jobs, trJob{id: id, field: extraAbsTr, text: abs})
+			}
+		}
+		b.mu.Lock()
+		b.total = len(jobs)
+		b.mu.Unlock()
+		defer func() {
+			cancel()
+			b.mu.Lock()
+			b.running, b.cancel = false, nil
+			b.mu.Unlock()
+			stopped := ctx.Err() != nil
+			a.onUI(func() {
+				if stopped {
+					a.setStatus("翻译已取消")
+					return
+				}
+				a.setStatus(a.trBatchSummary())
+			})
+		}()
+		for i, job := range jobs {
+			if ctx.Err() != nil {
+				return
+			}
+			a.trBatchStep(ctx, job, i+1, len(jobs), b)
+		}
+	})
+}
+
+type trJob struct {
+	id    int64
+	field string
+	text  string
+}
+
+func (a *App) trBatchStep(ctx context.Context, job trJob, done, total int, b *trBatch) {
+	b.mu.Lock()
+	b.done = done
+	b.mu.Unlock()
+	a.onUI(func() { a.setStatus(fmt.Sprintf("翻译 %d/%d…", done, total)) })
+	tctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+	defer cancel()
+	res, err := a.trTranslateCards(tctx, job.text, false)
+	if err != nil || ctx.Err() != nil {
+		return
+	}
+	if err := a.saveItemExtra(job.id, job.field, res.Text); err != nil {
+		return
+	}
+	a.onUI(func() {
+		if a.detail != nil && a.detail.ID == job.id {
+			a.refreshItem(job.id)
+		}
+	})
+}
+
+func (a *App) trBatchSummary() string {
+	b := &a.langtr.batch
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.total == 0 {
+		return "没有需要翻译的条目"
+	}
+	return fmt.Sprintf("翻译完成，共 %d 段", b.total)
+}

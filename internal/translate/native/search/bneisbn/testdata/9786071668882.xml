@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><sru:searchRetrieveResponse xmlns:sru="http://www.loc.gov/zing/srw/"><sru:version>1.1</sru:version><sru:numberOfRecords>1</sru:numberOfRecords><sru:records><sru:record><sru:recordSchema>marcxml</sru:recordSchema><sru:recordPacking>xml</sru:recordPacking><sru:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>01419nam a2200361 c 4500</leader>
+  <controlfield tag="001">991041858999708606</controlfield>
+  <controlfield tag="003">SpMaBN</controlfield>
+  <controlfield tag="005">20260409094942.0</controlfield>
+  <controlfield tag="008">220330s2020    mx     | |||| 000 0 spa^^</controlfield>
+  <datafield ind1=" " ind2=" " tag="020">
+    <subfield code="a">978-607-16-6888-2</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="035">
+    <subfield code="a">(SpMaBN)a7086334</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="040">
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">spa</subfield>
+    <subfield code="c">SpMaBN</subfield>
+    <subfield code="e">rda</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="080">
+    <subfield code="a">821.134.2(72)-4"19"</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="080">
+    <subfield code="a">316.72(720)(091)</subfield>
+  </datafield>
+  <datafield ind1="1" ind2=" " tag="100">
+    <subfield code="a">Paz, Octavio</subfield>
+    <subfield code="d">1914-1998</subfield>
+    <subfield code="e">autor</subfield>
+    <subfield code="4">aut</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="3" tag="240">
+    <subfield code="a">El laberinto de la soledad</subfield>
+  </datafield>
+  <datafield ind1="1" ind2="3" tag="245">
+    <subfield code="a">El laberinto de la soledad</subfield>
+    <subfield code="c">Octavio Paz</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="250">
+    <subfield code="a">Quinta edición (21 para el 21), 2020</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="250">
+    <subfield code="a">Edición no venal</subfield>
+  </datafield>
+  <datafield ind1=" " ind2="1" tag="264">
+    <subfield code="a">Ciudad de México</subfield>
+    <subfield code="b">Fondo de Cultura Económico,</subfield>
+    <subfield code="c">[2020]</subfield>
+  </datafield>
+  <datafield ind1=" " ind2="4" tag="264">
+    <subfield code="c">©2020</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="300">
+    <subfield code="a">175 páginas</subfield>
+    <subfield code="c">21 cm</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="336">
+    <subfield code="a">Texto</subfield>
+    <subfield code="2">rdacontent</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="337">
+    <subfield code="a">sin mediación</subfield>
+    <subfield code="2">rdamedia</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="338">
+    <subfield code="a">volumen</subfield>
+    <subfield code="2">rdacarrier</subfield>
+  </datafield>
+  <datafield ind1="0" ind2=" " tag="490">
+    <subfield code="a">21 para el 21</subfield>
+  </datafield>
+  <datafield ind1=" " ind2="7" tag="650">
+    <subfield code="a">Identidad cultural</subfield>
+    <subfield code="z">México</subfield>
+    <subfield code="v">Historia</subfield>
+    <subfield code="2">embne</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="935">
+    <subfield code="a">a7086334</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="956">
+    <subfield code="a">2</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="980">
+    <subfield code=".">020.</subfield>
+    <subfield code="a">978-607-16-6888-2</subfield>
+    <subfield code=".">541. 1</subfield>
+    <subfield code="c">Donativo de la</subfield>
+    <subfield code="a">Embajada de México en España</subfield>
+    <subfield code="d">enero de 2022</subfield>
+    <subfield code=".">563.</subfield>
+    <subfield code="a">Encuadernación en rústica</subfield>
+    <subfield code=".">852. 40</subfield>
+    <subfield code="a">SpMaBN</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="j">11/225854</subfield>
+    <subfield code="c">SG_PETANTI</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="993">
+    <subfield code="a">7086334</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="994">
+    <subfield code="a">MONOMODERN</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="999">
+    <subfield code="a">11/225854</subfield>
+    <subfield code="w">ALPHANUM</subfield>
+    <subfield code="c">1</subfield>
+    <subfield code="i">1106112378</subfield>
+    <subfield code="d">25/10/2023</subfield>
+    <subfield code="l">SG_PETANTI</subfield>
+    <subfield code="m">BNALCALA</subfield>
+    <subfield code="r">Y</subfield>
+    <subfield code="s">Y</subfield>
+    <subfield code="t">FONDO_MODE</subfield>
+    <subfield code="u">30/3/2022</subfield>
+    <subfield code="x">MONO_MODER</subfield>
+    <subfield code="z">DONATIVO_INSTITUCIONAL</subfield>
+    <subfield code="o">.PUBLIC. Donado por Embajada de México en España, enero 2022</subfield>
+  </datafield>
+  <datafield ind1=" " ind2=" " tag="AVA">
+    <subfield code="0">991041858999708606</subfield>
+    <subfield code="8">221304543940008606</subfield>
+    <subfield code="a">34BNE_INST</subfield>
+    <subfield code="b">BNALCALA</subfield>
+    <subfield code="c">Salón General-Petición anticipada</subfield>
+    <subfield code="d">11/225854</subfield>
+    <subfield code="e">unavailable</subfield>
+    <subfield code="f">1</subfield>
+    <subfield code="g">1</subfield>
+    <subfield code="j">SG_PETANTI</subfield>
+    <subfield code="k">4</subfield>
+    <subfield code="p">1</subfield>
+    <subfield code="q">Sede de Alcalá de Henares</subfield>
+  </datafield>
+</record></sru:recordData><sru:recordPosition>1</sru:recordPosition></sru:record></sru:records><sru:extraResponseData xmlns:xb="http://www.exlibris.com/repository/search/xmlbeans/">
+  <xb:exact>true</xb:exact>
+  <xb:responseDate>2026-11-10T10:58:57+0100</xb:responseDate>
+</sru:extraResponseData></sru:searchRetrieveResponse>

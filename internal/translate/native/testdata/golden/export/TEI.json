@@ -1,0 +1,14 @@
+{
+ "translatorID": "032ae9b7-ab90-9205-a479-baf81f49184a",
+ "label": "TEI",
+ "target": "xml",
+ "displayOptions": {
+  "exportNotes": false,
+  "Export Tags": false,
+  "Generate XML IDs": true,
+  "Full TEI Document": false,
+  "Export Collections": false
+ },
+ "itemsFile": "testdata/export_items.json",
+ "data": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<listBibl xmlns=\"http://www.tei-c.org/ns/1.0\"><biblStruct type=\"webpage\" xml:id=\"Name10000\" corresp=\"undefined\"><analytic><title level=\"a\">Title</title><title type=\"short\">Short Title</title><author><forename>Author</forename><surname>Name1</surname></author><author><forename>Author</forename><surname>Name2</surname></author></analytic><monogr><title level=\"m\">Series Title</title><imprint><pubPlace>Place Published</pubPlace><publisher>Publisher</publisher><date>0000</date><note type=\"accessed\">0000 Access</note><note type=\"url\">URL</note></imprint></monogr></biblStruct></listBibl>"
+}

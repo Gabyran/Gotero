@@ -1,0 +1,42 @@
+# Changelog
+
+本文件记录 Gotero 的版本变更。所有记录均严格对照当前 `master` 分支已合入代码；尚未合入或处于规划阶段的后续特性不列入已发布变更中。
+
+## [0.1.0] - Unreleased（首发候选）
+
+### 核心桌面架构与本地文库
+- **纯 Go + `mygo` 原生界面**：构建三栏文献管理器主界面（文库/分类导航、条目列表、详情/笔记/附件面板）、设置中心、命令面板与关于窗口（`internal/app`、`mygo.json`）。
+- **严格零 WebView 红线**：根包 `redline_test.go` 在 CI 中机械扫描全部非测试 Go 源码，禁止引入 WebView、网页窗口与隐藏浏览器窗口。
+- **SQLite 本地存储与全文检索**：实现条目、作者、分类、标签、笔记、批注、附件与全文索引存储（`internal/store`），并提供独立 CLI 子命令（`migrate`、`backfill`、`fulltext`、`internal/cli`）。
+- **运行稳定性与诊断**：新增轮转运行日志（`logs/gotero.log`）与未捕获 panic 崩溃日志落盘、自动密钥脱敏诊断导出，以及 macOS/Linux/Windows 单实例进程锁（`internal/app/crash_log.go`、`internal/app/single_instance*.go`）。
+
+### 迁移、导入导出与引文排版
+- **Zotero 只读迁移**：支持本机 Zotero 数据目录只读迁移与 `zotero.org` 在线迁移（`internal/importer`、`internal/app/migrate_view.go`、`internal/app/migrate_online.go`）。
+- **纯 Go 转换器与自动导出**：内置 BibTeX / RIS / RDF / XML 等原生导入导出器（`internal/translate/native`）、引用键生成（`internal/citekey`）、BibTeX 导出（`internal/bibtex`）与分类 `.bib` 自动同步导出（`internal/autobib`）。
+- **CSL 1.0 引文引擎**：纯 Go 实现 `internal/csl` 与 `internal/cite`，内置 16 种常用 `.csl` 样式（含 GB/T 7714-2015、APA、IEEE、Nature、Chicago、MLA 等）与 63 份 CSL 本地化语言文件，支持拖拽/打开 `.csl` 安装。
+
+### 原生多格式阅读器、OCR 与批注
+- **原生文档阅读器**：内置 PDF 渲染与流式阅读器（`internal/pdf`、`internal/nreader`、`internal/epub`、`internal/flowdoc`、`internal/mdhtml`、`internal/docx`），支持 PDF、EPUB、Markdown 与 DOCX 阅读。
+- **五套阅读主题与扫描件修复**：支持原始、雪色、棕褐、深色、黑色主题切换，已修复单通道灰度扫描版 PDF 在深色/棕褐主题下的竖向条纹花屏及 ImageMask 映射问题。
+- **系统本地 OCR**：集成 macOS Vision（`vision_darwin.go`）与 Windows WinRT OCR（`ocr_windows.go`），支持扫描版 PDF 文字识别与全文索引回写。
+- **12 色自定义批注**：支持高亮、下划线、文本、区域截图、墨迹等多种批注类型，默认 8 色且支持自定义名称与最多 12 色配置。
+
+### 内置科研效率能力与 Word 集成
+- **期刊分区与被引次数**：内置期刊分区 / 影响因子信息展示与 OpenAlex / Crossref 被引次数查询（`internal/jrank`、`internal/app/cited.go`）。
+- **9 引擎翻译、术语库与生词本**：支持 Google、Edge、DeepL、百度、腾讯、有道、彩云、小牛翻译与 OpenAI 兼容接口（`internal/langtr`），配套个人术语库（`internal/termbase`）和阅读生词本（`internal/vocab`）。
+- **Ethereal Style 视图组与阅读热力图**：支持自定义列表列、保存/重命名/切换视图组、阅读时长统计与页级阅读热力图（`internal/app/columns_views.go`、`internal/app/heat*.go`）。
+- **知识整理与本机 MCP**：提供笔记与批注中心（`notes_hub.go`）、文献矩阵（支持 CSV/Markdown 导出，`matrix.go`）、条目关系图谱（`graph.go`）与本机 MCP 服务（`internal/mcpserver`）。
+- **Microsoft Word 引文集成**：macOS 支持通过 `purego` 加载 `libZoteroWordIntegration.dylib` 配合 `Zotero.dotm`/`Zotero.scpt`；Windows 支持 COM 自动化配合 `Gotero.dotm`/`Gotero.bas`（`internal/wordint`）。
+
+### `.xpi` 插件运行时（P0）
+- **内置 `goja` 运行时与 API Shim**：引入并增强 `third_party/goja`（补齐 `async generator` 支持），通过 `internal/xpi` 与 `internal/app/xpi_*.go` 提供 XUL 控件原生映射、条目标记、`mergeItems` / 删除条目、阅读器监听器注销及 `Actions & Tags` 触发点支持。
+
+### 去 Zotero 官方依赖（WebDAV 全量同步 + 自有抓取扩展）
+- **全 App 中文术语统一**：按统一中文术语规范清扫界面文案与提示（`GLOSSARY` 9 处核心定词与历史错译/英文残留修复）。
+- **纯 WebDAV 全量同步**：新增基于设备独立目录追加 oplog、HLC 时钟合并、SQLite 触发器记录、机器指纹重分配保护与 `zotero/<KEY>.zip` 附件兼容的纯 WebDAV 同步引擎与设置向导（`internal/sync`、`internal/app/webdav_sync_*.go`），支持冲突历史查看，不依赖 Zotero 官方账号。
+- **自有浏览器扩展「Gotero 抓取」**：新增 `extension/`（Chrome / Edge MV3 与 Firefox WebExtension），通过本地 `127.0.0.1:23129` 端口与 4 位确认码配对鉴权；构建期静态编译打包 715 条站点/搜索识别规则且通过零 `eval` 门禁测试；桌面端新增 `/gotero/v1/*` 协议、`internal/webcapture` 通用网页抓取及设置页/配对弹窗（并移除 `zotero.org` CORS 放行）。
+
+### 工程门禁、自动更新与 CI/Release
+- **文档与防撞车门禁**：引入 `docs/adr/`、`docs/prd/` 与零外部依赖校验包 `internal/doccheck`。
+- **应用内签名自动更新**：接入 `mygo.Updater` 状态机与「关于」窗口「软件更新」交互区（支持检查更新、下载进度、安装并重启及 Beta 通道开关，`internal/app/updater.go`、`about_window.go`）。
+- **CI 与多平台发布流水线**：上线 `pr-gate.yml`（`doccheck` + `redline_test` + `go vet` + 扩展 `npm test`）、`ui-preview.yml`（无头 `ui.Tester` + `ffmpeg` 自动生成 PR 录屏视频并回贴预览卡片）、`nightly.yml`（三平台全量单测、全场景视频与 Nightly 安装包产出）与 `release.yml`（`v*` Tag 自动三平台构建、扩展打包、macOS 签名公证/降级与 Draft Release 含独立公开分发镜像）。

@@ -1,0 +1,24 @@
+{
+  "key": "ENBOOK01",
+  "version": 12,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "ENBOOK01",
+    "version": 12,
+    "itemType": "book",
+    "title": "The Craft of Research",
+    "creators": [
+      {"creatorType": "author", "firstName": "Wayne C.", "lastName": "Booth"},
+      {"creatorType": "author", "firstName": "Gregory G.", "lastName": "Colomb"},
+      {"creatorType": "author", "firstName": "Joseph M.", "lastName": "Williams"}
+    ],
+    "date": "2016",
+    "publisher": "University of Chicago Press",
+    "place": "Chicago",
+    "edition": "4th",
+    "ISBN": "978-0-226-23973-6",
+    "language": "en",
+    "shortTitle": "Craft of Research",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

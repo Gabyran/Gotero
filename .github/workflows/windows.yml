@@ -1,0 +1,55 @@
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "win-*"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: |
+          go list ./... | grep -v third_party > packages.txt
+          go test -count=1 $(cat packages.txt)
+      - name: Package
+        run: go tool mygo build -platform windows/amd64
+      - name: Upload installer
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: gotero-windows-amd64
+          path: |
+            build/**/gotero-setup-*.exe
+            build/windows-amd64/**
+          if-no-files-found: warn
+
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...

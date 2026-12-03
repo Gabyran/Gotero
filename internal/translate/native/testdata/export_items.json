@@ -1,0 +1,4650 @@
+[
+ {
+  "key": "W6KDTYUB",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Nancy K",
+    "lastName": "Adams",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Shanaka L",
+    "lastName": "DeSilva",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Steven",
+    "lastName": "Self",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Guido",
+    "lastName": "Salas",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Steven",
+    "lastName": "Schubring",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Jason L",
+    "lastName": "Permenter",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Kendra",
+    "lastName": "Arbesman",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Vulcanian eruptions",
+    "type": 1
+   },
+   {
+    "tag": "breadcrust",
+    "type": 1
+   },
+   {
+    "tag": "plinian",
+    "type": 1
+   }
+  ],
+  "publicationTitle": "Bulletin of Volcanology",
+  "pages": "493–518",
+  "title": "The physical volcanology of the 1600 eruption of Huaynaputina, southern Peru",
+  "volume": "62",
+  "date": "2001",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "SEBJUS6D",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Milton",
+    "lastName": "Abramowitz",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Irene A.",
+    "lastName": "Stegun",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Handbook of Mathematical Functions with Formulas, Graphs, and Mathematical Tables",
+  "publisher": "Dover",
+  "place": "New York",
+  "edition": "ninth Dover printing, tenth GPO printing",
+  "date": "1964",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "6FRVWTQA",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Joe",
+    "lastName": "Torre",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Tom",
+    "lastName": "Verducci",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "publisher": "Doubleday",
+  "title": "The Yankee Years",
+  "ISBN": "0385527403",
+  "date": "2008",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "HE32F64Z",
+  "version": 0,
+  "itemType": "conferencePaper",
+  "creators": [
+   {
+    "firstName": "First",
+    "lastName": "Author",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Second",
+    "lastName": "Author",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Some publication title",
+  "pages": "330—331",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "2F38HCQW",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "First",
+    "lastName": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Second",
+    "lastName": "Editor",
+    "creatorType": "editor"
+   }
+  ],
+  "tags": [],
+  "title": "Proceedings of the Xth Conference on XYZ",
+  "date": "2006-10",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "6YD5NRCA",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Michael, III",
+    "lastName": "von Hicks",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Design of a Carbon Fiber Composite Grid Structure for the GLAST Spacecraft Using a Novel Manufacturing Technique",
+  "publisher": "Stanford Press",
+  "place": "Palo Alto",
+  "edition": "1st,",
+  "ISBN": "0-69-697269-4",
+  "date": "2001",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "KNDPXBIY",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "A",
+    "lastName": "Oliveira",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "USGS monitoring ecological impacts",
+  "volume": "107",
+  "issue": "29",
+  "publicationTitle": "Oil & Gas Journal",
+  "pages": "29",
+  "date": "2009",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "4TMSPL3G",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "non-braking space: ; accented characters: ñ and ñ; tilde operator: ∼",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "2IE4BEEN",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "U.",
+    "lastName": "Fritz",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "C.",
+    "lastName": "Corti",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "M.",
+    "lastName": "Päckert",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Test of markupconversion: Italics, bold, superscript, subscript, and small caps: Mitochondrial DNA₂ sequences suggest unexpected phylogenetic position of Corso-Sardinian grass snakes (<i>Natrix cetti</i>) and <b>do not</b> support their <span style=\"small-caps\">species status</span>, with notes on phylogeography and subspecies delineation of grass snakes.",
+  "publicationTitle": "Actes du 4<sup>ème</sup> Congrès Français d'Acoustique",
+  "volume": "12",
+  "pages": "71-80",
+  "DOI": "10.1007/s13127-011-0069-8",
+  "date": "2012",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "LF3B5XYS",
+  "version": 0,
+  "itemType": "document",
+  "creators": [
+   {
+    "firstName": "American Rights at",
+    "lastName": "Work",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Public Service Research Foundation",
+  "url": "http://www.americanrightsatwork.org/blogcategory-275/",
+  "accessDate": "2012-07-27",
+  "date": "2012",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "RMUZRE6M",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "Zotero: single attachment",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "7HM8H8MT",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "Zotero: multiple attachments",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "2HJ3GG4C",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "Zotero: linked attachments (old)",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "LD949FQU",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "Zotero: linked attachments",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "AKY5LJRG",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "Mendeley: single attachment",
+  "url": "https://forums.zotero.org/discussion/28347/unable-to-get-pdfs-stored-on-computer-into-zotero-standalone/",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "QN8H7W58",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "Mendeley: escaped characters",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "ZF84S6M2",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "Citavi: single attachment",
+  "url": "https://forums.zotero.org/discussion/35909/bibtex-import-from-citavi-including-pdf-attachments/",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "Y65RBFM8",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [],
+  "tags": [],
+  "title": "extbackslash extbackslash{}: {",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "JIS7XUAB",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Comilla",
+    "lastName": "Sasson",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Hendrika",
+    "lastName": "Meischke",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Benjamin S",
+    "lastName": "Abella",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Robert A",
+    "lastName": "Berg",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Bentley J",
+    "lastName": "Bobrow",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Paul S",
+    "lastName": "Chan",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Elisabeth Dowling",
+    "lastName": "Root",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Michele",
+    "lastName": "Heisler",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Jerrold H",
+    "lastName": "Levy",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Mark",
+    "lastName": "Link",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Frederick",
+    "lastName": "Masoudi",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Marcus",
+    "lastName": "Ong",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Michael R",
+    "lastName": "Sayre",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "John S",
+    "lastName": "Rumsfeld",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Thomas D",
+    "lastName": "Rea",
+    "creatorType": "author"
+   },
+   {
+    "name": "American Heart Association Council on Quality of Care and Outcomes Research",
+    "creatorType": "author"
+   },
+   {
+    "name": "Emergency Cardiovascular Care Committee",
+    "creatorType": "author"
+   },
+   {
+    "name": "Council on Cardiopulmonary, Critical Care, Perioperative and Resuscitation",
+    "creatorType": "author"
+   },
+   {
+    "name": "Council on Clinical Cardiology",
+    "creatorType": "author"
+   },
+   {
+    "name": "Council on Cardiovascular Surgery and Anesthesia",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Administrative Personnel",
+    "type": 1
+   },
+   {
+    "tag": "American Heart Association",
+    "type": 1
+   },
+   {
+    "tag": "Cardiopulmonary Resuscitation",
+    "type": 1
+   },
+   {
+    "tag": "Community Health Services",
+    "type": 1
+   },
+   {
+    "tag": "Health Personnel",
+    "type": 1
+   },
+   {
+    "tag": "Heart Arrest",
+    "type": 1
+   },
+   {
+    "tag": "Humans",
+    "type": 1
+   },
+   {
+    "tag": "Leadership",
+    "type": 1
+   },
+   {
+    "tag": "Public Health",
+    "type": 1
+   },
+   {
+    "tag": "United States",
+    "type": 1
+   }
+  ],
+  "title": "Increasing cardiopulmonary resuscitation provision in communities with low bystander cardiopulmonary resuscitation rates: a science advisory from the American Heart Association for healthcare providers, policymakers, public health departments, and community leaders",
+  "volume": "127",
+  "ISSN": "1524-4539",
+  "shortTitle": "Increasing cardiopulmonary resuscitation provision in communities with low bystander cardiopulmonary resuscitation rates",
+  "DOI": "10.1161/CIR.0b013e318288b4dd",
+  "language": "eng",
+  "issue": "12",
+  "publicationTitle": "Circulation",
+  "pages": "1342–1350",
+  "date": "2013-03",
+  "extra": "PMID: 23439512",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "E2PT5UNI",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "John",
+    "lastName": "Smith",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Testing identifier import",
+  "DOI": "10.12345/123456",
+  "extra": "LCCN: L123456\nMR: MR123456\nZbl: ZM123456\nPMID: P123456\nPMCID: PMC123456\narXiv: AX123456",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "LSRIEUSG",
+  "version": 0,
+  "itemType": "bookSection",
+  "creators": [
+   {
+    "firstName": "John",
+    "lastName": "Smith",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Testing identifier import chapter",
+  "DOI": "10.12345/123456",
+  "extra": "LCCN: L123456\nMR: MR123456\nZbl: ZM123456\nPMID: P123456\nPMCID: PMC123456\narXiv: AX123456",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "JDKUPHYG",
+  "version": 0,
+  "itemType": "thesis",
+  "creators": [
+   {
+    "firstName": "Oliver",
+    "lastName": "Hoffmann",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "thesisType": "Master's Thesis",
+  "title": "Regelbasierte Extraktion und asymmetrische Fusion bibliographischer Informationen",
+  "university": "Diplomarbeit, Universität Trier, FB IV, DBIS/DBLP",
+  "url": "http://dblp.uni-trier.de/papers/DiplomarbeitOliverHoffmann.pdf",
+  "date": "2009",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "KFF8R92M",
+  "version": 0,
+  "itemType": "thesis",
+  "creators": [
+   {
+    "firstName": "Marcel R.",
+    "lastName": "Ackermann",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "thesisType": "PhD Thesis",
+  "title": "Algorithms for the Bregman k-Median problem",
+  "university": "University of Paderborn",
+  "url": "http://digital.ub.uni-paderborn.de/hs/content/titleinfo/1561",
+  "date": "2009",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "5HC7K6AJ",
+  "version": 0,
+  "itemType": "conferencePaper",
+  "creators": [
+   {
+    "firstName": "Fosca",
+    "lastName": "Giannotti",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Mirco",
+    "lastName": "Nanni",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Fabio",
+    "lastName": "Pinelli",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Dino",
+    "lastName": "Pedreschi",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "spatio-temporal data mining",
+    "type": 1
+   },
+   {
+    "tag": "trajectory patterns",
+    "type": 1
+   }
+  ],
+  "title": "Trajectory Pattern Mining",
+  "proceedingsTitle": "Proceedings of the 13th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining",
+  "series": "KDD '07",
+  "ISBN": "978-1-59593-609-7",
+  "pages": "330–339",
+  "url": "http://doi.acm.org/10.1145/1281192.1281230",
+  "DOI": "10.1145/1281192.1281230",
+  "publisher": "ACM",
+  "place": "New York, NY, USA",
+  "date": "2007",
+  "extra": "event-place: San Jose, California, USA",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "5LX2D24W",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Elias",
+    "lastName": "Naumann",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Moritz",
+    "lastName": "Heß",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Leander",
+    "lastName": "Steinkopf",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "issue": "6",
+  "language": "Deutsch",
+  "volume": "44",
+  "publisher": "Lucius & Lucius",
+  "place": "Stuttgart",
+  "pages": "426–446",
+  "publicationTitle": "Zeitschrift für Soziologie : ZfS",
+  "DOI": "10.1515/zfsoz-2015-0604",
+  "title": "Die Alterung der Gesellschaft und der Generationenkonflikt in Europa",
+  "url": "https://madoc.bib.uni-mannheim.de/40756/",
+  "date": "2015",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "QPQSMGWI",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Marek",
+    "lastName": "Eliáš",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Jiří",
+    "lastName": "Matoušek",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Higher-order Erdős-Szekeres theorems",
+  "publicationTitle": "Advances in Mathematics",
+  "journalAbbreviation": "Adv. Math.",
+  "volume": "244",
+  "pages": "1–15",
+  "ISSN": "0001-8708",
+  "DOI": "10.1016/j.aim.2013.04.020",
+  "url": "http://dx.doi.org/10.1016/j.aim.2013.04.020",
+  "date": "2013",
+  "extra": "MR: 3077863",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "FR84HJ92",
+  "version": 0,
+  "itemType": "bookSection",
+  "creators": [
+   {
+    "firstName": "Eva H.",
+    "lastName": "Önnudóttir",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "language": "isl",
+  "title": "Búsáhaldabyltingin : Pólitískt jafnræði og þátttaka almennings í mótmælum",
+  "publisher": "Félagsvísindastofnun Háskóla Íslands",
+  "place": "Reykjavik",
+  "pages": "36–44",
+  "date": "2011",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "TGZH9PZH",
+  "version": 0,
+  "itemType": "webpage",
+  "creators": [
+   {
+    "firstName": "Corporation for Digital",
+    "lastName": "Scholarship",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Zotero's Homepage",
+  "url": "https://www.zotero.org/",
+  "accessDate": "2019-10-12",
+  "date": "2019",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "9Q98IHHA",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Stefan",
+    "lastName": "Swe\\ıg",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Xavier",
+    "lastName": "D\\écoret",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "The impossible ℡—book",
+  "publisher": "D\\ëad Po<sub>eee</sub>t Society",
+  "date": "1942-03",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "GJC2FHLQ",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "John A.",
+    "lastName": "Batsis",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Curtis L.",
+    "lastName": "Petersen",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Matthew M.",
+    "lastName": "Clark",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Summer B.",
+    "lastName": "Cook",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "David",
+    "lastName": "Kotz",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Tyler L.",
+    "lastName": "Gooding",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Meredith N.",
+    "lastName": "Roderka",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Rima I.",
+    "lastName": "Al-Nimr",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Dawna M.",
+    "lastName": "Pidgeon",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Ann",
+    "lastName": "Haedrich",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "K. C.",
+    "lastName": "Wright",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Christina",
+    "lastName": "Aquila",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Todd A.",
+    "lastName": "Mackenzie",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "A Rural Mobile Health Obesity Wellness Intervention for Older Adults with Obesity",
+  "publicationTitle": "BMC Geriatrics",
+  "rights": "the authors",
+  "url": "https://www.cs.dartmouth.edu/~kotz/research/batsis-rural/index.html",
+  "date": "2020-12",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "GJC2FHLQ",
+  "note": "<p>Accepted for publication</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "K46SPJKG",
+  "version": 0,
+  "itemType": "report",
+  "creators": [
+   {
+    "firstName": "sudhin",
+    "lastName": "jacob",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Kishore",
+    "lastName": "Tiruveedhula",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "reportNumber": "draft-ietf-bmwg-evpntest-09",
+  "reportType": "Internet-Draft",
+  "institution": "Internet Engineering Task Force",
+  "url": "https://datatracker.ietf.org/doc/html/draft-ietf-bmwg-evpntest-09",
+  "title": "Benchmarking Methodology for EVPN and PBB-EVPN",
+  "abstractNote": "This document defines methodologies for benchmarking EVPN and PBB- EVPN performance. EVPN is defined in RFC 7432, and is being deployed in Service Provider networks. Specifically, this document defines the methodologies for benchmarking EVPN/PBB-EVPN convergence, data plane performance, and control plane performance.",
+  "date": "2021-06-18",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "K46SPJKG",
+  "note": "<p>Work in Progress</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "4W4TBX6N",
+  "version": 0,
+  "itemType": "conferencePaper",
+  "creators": [
+   {
+    "firstName": "Marco",
+    "lastName": "Cuturi",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Jean-philippe",
+    "lastName": "Vert",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Alexandre",
+    "lastName": "D' aspremont",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Y.",
+    "lastName": "Bengio",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "D.",
+    "lastName": "Schuurmans",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "J.",
+    "lastName": "Lafferty",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "C.",
+    "lastName": "Williams",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "A.",
+    "lastName": "Culotta",
+    "creatorType": "editor"
+   }
+  ],
+  "tags": [],
+  "proceedingsTitle": "Advances in Neural Information Processing Systems",
+  "publisher": "Curran Associates, Inc.",
+  "title": "White Functionals for Anomaly Detection in Dynamical Systems",
+  "url": "https://proceedings.neurips.cc/paper/2009/file/0188e8b8b014829e2fa0f430f0a95961-Paper.pdf",
+  "volume": "22",
+  "date": "2009",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "6I8GWJV9",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Alexander",
+    "lastName": "Borissov",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Sergei",
+    "lastName": "Solokhin",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Production of Σ⁰ Hyperon and Search of Σ⁰ Hypernuclei at LHC with ALICE",
+  "publicationTitle": "Phys. At. Nucl.",
+  "volume": "85",
+  "issue": "6",
+  "pages": "970-975",
+  "url": "https://cds.cern.ch/record/2855446",
+  "DOI": "10.1134/S1063778823010131",
+  "date": "2023",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "YHML2TXM",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Romuald",
+    "lastName": "Derbis",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Augustyn",
+    "lastName": "Bańka",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "title": "Poczucie jakości życia a swoboda działania i odpowiedzialność",
+  "publisher": "Stowarzyszenie Psychologia i Architektura",
+  "date": "1998",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "K4975G6N",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "S.A.",
+    "lastName": "Baldwin",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "I.",
+    "lastName": "Fugaccia",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "D.R.",
+    "lastName": "Brown",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "L.V.",
+    "lastName": "Brown",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "S.W.",
+    "lastName": "Scheff",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "cortical contusion",
+    "type": 1
+   },
+   {
+    "tag": "blood-brain barrier",
+    "type": 1
+   },
+   {
+    "tag": "horseradish peroxidase",
+    "type": 1
+   },
+   {
+    "tag": "head trauma",
+    "type": 1
+   },
+   {
+    "tag": "hippocampus",
+    "type": 1
+   },
+   {
+    "tag": "rat",
+    "type": 1
+   }
+  ],
+  "pages": "476-481",
+  "title": "Blood-brain barrier breach following cortical contusion in the rat",
+  "journalAbbreviation": "J.Neurosurg.",
+  "date": "1996",
+  "volume": "85",
+  "abstractNote": "Adult Fisher 344 rats were subjected to a unilateral impact to the dorsal cortex above the hippocampus at 3.5 m/sec with a 2 mm cortical depression. This caused severe cortical damage and neuronal loss in hippocampus subfields CA1, CA3 and hilus. Breakdown of the blood-brain barrier (BBB) was assessed by injecting the protein horseradish peroxidase (HRP) 5 minutes prior to or at various times following injury (5 minutes, 1, 2, 6, 12 hours, 1, 2, 5, and 10 days). Animals were killed 1 hour after HRP injection and brain sections were reacted with diaminobenzidine to visualize extravascular accumulation of the protein. Maximum staining occurred in animals injected with HRP 5 minutes prior to or 5 minutes after cortical contusion. Staining at these time points was observed in the ipsilateral hippocampus. Some modest staining occurred in the dorsal contralateral cortex near the superior sagittal sinus. Cortical HRP stain gradually decreased at increasing time intervals postinjury. By 10 days, no HRP stain was observed in any area of the brain. In the ipsilateral hippocampus, HRP stain was absent by 3 hours postinjury and remained so at the 6- and 12- hour time points. Surprisingly, HRP stain was again observed in the ipsilateral hippocampus 1 and 2 days following cortical contusion, indicating a biphasic opening of the BBB following head trauma and a possible second wave of secondary brain damage days after the contusion injury. These data indicate regions not initially destroyed by cortical impact, but evidencing BBB breach, may be accessible to neurotrophic factors administered intravenously both immediately and days after brain trauma.",
+  "publicationTitle": "J.Neurosurg.",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "AH9556Y9",
+  "version": 0,
+  "itemType": "patent",
+  "creators": [
+   {
+    "firstName": "D.R.",
+    "lastName": "Burger",
+    "creatorType": "inventor"
+   },
+   {
+    "firstName": "A.S.",
+    "lastName": "Goldstein",
+    "creatorType": "inventor"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "AIDS",
+    "type": 1
+   },
+   {
+    "tag": "virus",
+    "type": 1
+   },
+   {
+    "tag": "infection",
+    "type": 1
+   },
+   {
+    "tag": "antigens",
+    "type": 1
+   }
+  ],
+  "issuingAuthority": "Epitope,I.",
+  "assignee": "4,629,783",
+  "accessDate": "1986-06-23",
+  "title": "Method of detecting AIDS virus infection",
+  "issueDate": "1990-02-27",
+  "place": "OR",
+  "applicationNumber": "G01N 33/569 G01N 33/577",
+  "extra": "435/5 424/3 424/7.1 435/7 435/29 435/32 435/70.21 435/240.27 435/172.2 530/387 530/808 530/809 935/110",
+  "abstractNote": "A method is disclosed for detecting the presence of HTLV III infected cells in a medium. The method comprises contacting the medium with monoclonal antibodies against an antigen produced as a result of the infection and detecting the binding of the antibodies to the antigen. The antigen may be a gene product of the HTLV III virus or may be bound to such gene product. On the other hand the antigen may not be a viral gene product but may be produced as a result of the infection and may further be bound to a lymphocyte. The medium may be a human body fluid or a culture medium. A particular embodiment of the present method involves a method for determining the presence of a AIDS virus in a person. The method comprises combining a sample of a body fluid from the person with a monoclonal antibody that binds to an antigen produced as a result of the infection and detecting the binding of the monoclonal antibody to the antigen. The presence of the binding indicates the presence of a AIDS virus infection. Also disclosed are novel monoclonal antibodies, noval compositions of matter, and novel diagnostic kits",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "23DP7DJV",
+  "version": 0,
+  "itemType": "document",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "DOI": "10.1234/123456",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "publisher": "Publisher",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "place": "Place Published",
+  "extra": "Publication Number",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "23DP7DJV",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "23DP7DJV",
+  "note": "<p>ResearchNotes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "HJYVZSUB",
+  "version": 0,
+  "itemType": "document",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "publisher": "Publisher",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Text Number",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "HJYVZSUB",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "HJYVZSUB",
+  "note": "<p>ResearchNotes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "7LR3LZUK",
+  "version": 0,
+  "itemType": "artwork",
+  "creators": [
+   {
+    "name": "Artist",
+    "creatorType": "artist"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "artworkSize": "Size/Length",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "extra": "Size",
+  "artworkMedium": "Type of Work",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "7LR3LZUK",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "7LR3LZUK",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "24I42QZL",
+  "version": 0,
+  "itemType": "film",
+  "creators": [
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "producer"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "director"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "director"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "videoRecordingFormat": "Format",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "distributor": "Publisher",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Number",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "24I42QZL",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "24I42QZL",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "LU2Z33QR",
+  "version": 0,
+  "itemType": "bill",
+  "creators": [
+   {
+    "name": "Sponsor",
+    "creatorType": "sponsor"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "date": "0000 Year Date",
+  "session": "Session",
+  "language": "Language",
+  "codePages": "Code Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "billNumber": "Bill Number",
+  "history": "History",
+  "section": "Code Section",
+  "code": "Code",
+  "legislativeBody": "Legislative Body",
+  "codeVolume": "Code Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "LU2Z33QR",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "LU2Z33QR",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "ETC8WQIV",
+  "version": 0,
+  "itemType": "blogPost",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "date": "0000 Year Last",
+  "language": "Language",
+  "shortTitle": "Short Title",
+  "title": "Title of Entry",
+  "url": "URL",
+  "accessDate": "0000 Number",
+  "websiteType": "Type of Medium",
+  "blogTitle": "Title of WebLog",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "ETC8WQIV",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "ETC8WQIV",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "NHB4TBQA",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "numPages": "Number of Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "seriesNumber": "Series Volume",
+  "numberOfVolumes": "Number of Volumes",
+  "series": "Series Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "NHB4TBQA",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "NHB4TBQA",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "IH9W4UIK",
+  "version": 0,
+  "itemType": "bookSection",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "seriesNumber": "Series Volume",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "numberOfVolumes": "Number of Volumes",
+  "bookTitle": "Book Title",
+  "series": "Series Title",
+  "volume": "Volume",
+  "date": "0000 Year",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "IH9W4UIK",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "IH9W4UIK",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "CMBBCEG8",
+  "version": 0,
+  "itemType": "case",
+  "creators": [
+   {
+    "name": "Counsel",
+    "creatorType": "counsel"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "reporter": "Reporter",
+  "abstractNote": "Abstract",
+  "dateDecided": "0000 Year Date",
+  "language": "Language",
+  "court": "Court",
+  "firstPage": "First Page",
+  "docketNumber": "Docket Number",
+  "caseName": "Case Name",
+  "url": "URL",
+  "history": "History",
+  "reporterVolume": "Reporter Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "CMBBCEG8",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "CMBBCEG8",
+  "note": "<p>ResearchNotes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "SF9TJXWB",
+  "version": 0,
+  "itemType": "magazineArticle",
+  "creators": [
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISSN": "ISBN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Series Volume",
+  "publicationTitle": "Series Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "SF9TJXWB",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "SF9TJXWB",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "ZA8KDXCK",
+  "version": 0,
+  "itemType": "artwork",
+  "creators": [
+   {
+    "firstName": "Created",
+    "lastName": "By",
+    "creatorType": "artist"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "extra": "Number",
+  "artworkMedium": "Type of Image",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "ZA8KDXCK",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "ZA8KDXCK",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "74BPHGB2",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "name": "Attribution",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISSN/ISBN",
+  "numPages": "Number of Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "seriesNumber": "Series Volume",
+  "numberOfVolumes": "Number of Volumes",
+  "series": "Series Title",
+  "volume": "Volume",
+  "date": "0000 Year",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "74BPHGB2",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "74BPHGB2",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "48RZMQUY",
+  "version": 0,
+  "itemType": "computerProgram",
+  "creators": [
+   {
+    "name": "Programmer",
+    "creatorType": "programmer"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "versionNumber": "Version",
+  "programmingLanguage": "Language",
+  "company": "Publisher",
+  "ISBN": "ISBN",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "seriesTitle": "Series Title",
+  "date": "0000 Year",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "48RZMQUY",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "48RZMQUY",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "LLAA38SD",
+  "version": 0,
+  "itemType": "conferencePaper",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "place": "Place Published",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "publisher": "Publisher",
+  "pages": "Pages",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "extra": "Issue",
+  "conferenceName": "Conference Name",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "LLAA38SD",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "LLAA38SD",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "H8WIKAFP",
+  "version": 0,
+  "itemType": "conferencePaper",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "name": "Sponsor",
+    "creatorType": "contributor"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "place": "Place Published",
+  "proceedingsTitle": "Proceedings Title",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "extra": "Issue",
+  "numberOfVolumes": "Number of Volumes",
+  "conferenceName": "Conference Name",
+  "series": "Series Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "H8WIKAFP",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "H8WIKAFP",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "V9BAPJL2",
+  "version": 0,
+  "itemType": "dataset",
+  "creators": [
+   {
+    "firstName": "Funding",
+    "lastName": "Agency",
+    "creatorType": "contributor"
+   },
+   {
+    "name": "Investigators",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "versionNumber": "Version",
+  "language": "Language",
+  "repository": "Distributor",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "repositoryLocation": "Place Published",
+  "identifier": "Study Number",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "V9BAPJL2",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "V9BAPJL2",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "FVW2KM7K",
+  "version": 0,
+  "itemType": "dictionaryEntry",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Number",
+  "numberOfVolumes": "Number of Volumes",
+  "dictionaryTitle": "Dictionary Title",
+  "volume": "Volume",
+  "date": "0000 Year",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "FVW2KM7K",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "FVW2KM7K",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "MK7VNTDH",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "numPages": "Number of Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "seriesNumber": "Series Volume",
+  "numberOfVolumes": "Number of Volumes",
+  "series": "Series Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "MK7VNTDH",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "MK7VNTDH",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "QCRFX56P",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "journalAbbreviation": "Periodical Title",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISSN": "ISSN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "place": "Place Published",
+  "issue": "Issue",
+  "section": "E-Pub Date",
+  "publicationTitle": "Periodical Title",
+  "series": "Website Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "QCRFX56P",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "QCRFX56P",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "S8A9NSNT",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "numPages": "Number of Pages",
+  "title": "Title",
+  "url": "URL",
+  "place": "Place Published",
+  "numberOfVolumes": "Version",
+  "series": "Secondary Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "S8A9NSNT",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "S8A9NSNT",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "ACBCVNZZ",
+  "version": 0,
+  "itemType": "bookSection",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISSN/ISBN",
+  "pages": "Number of Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "numberOfVolumes": "Series Volume",
+  "bookTitle": "Book Title",
+  "series": "Series Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "ACBCVNZZ",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "ACBCVNZZ",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "HT4PR4AP",
+  "version": 0,
+  "itemType": "encyclopediaArticle",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "numberOfVolumes": "Number of Volumes",
+  "encyclopediaTitle": "Encyclopedia Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "HT4PR4AP",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "HT4PR4AP",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "WZ727L3T",
+  "version": 0,
+  "itemType": "document",
+  "creators": [
+   {
+    "firstName": "Name of",
+    "lastName": "File",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Created",
+    "lastName": "By",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "publisher": "Publisher",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Number",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "WZ727L3T",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "WZ727L3T",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "3N6J5H35",
+  "version": 0,
+  "itemType": "artwork",
+  "creators": [
+   {
+    "firstName": "Created",
+    "lastName": "By",
+    "creatorType": "artist"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "extra": "Number",
+  "artworkMedium": "Type of Image",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "3N6J5H35",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "3N6J5H35",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "GPN4EMC9",
+  "version": 0,
+  "itemType": "film",
+  "creators": [
+   {
+    "name": "Producer",
+    "creatorType": "producer"
+   },
+   {
+    "name": "Performers",
+    "creatorType": "contributor"
+   },
+   {
+    "name": "Director",
+    "creatorType": "director"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Synopsis",
+  "archiveLocation": "Accession Number",
+  "genre": "Genre",
+  "videoRecordingFormat": "Format",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "distributor": "Distributor",
+  "runningTime": "Running Time",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "GPN4EMC9",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "GPN4EMC9",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "GSULX6CL",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Secondary",
+    "lastName": "Author",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Subsidiary",
+    "lastName": "Author",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "journalAbbreviation": "Periodical Title",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISSN": "ISSN/ISBN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "issue": "Number",
+  "section": "Section",
+  "publicationTitle": "Secondary Title",
+  "series": "Tertiary Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "GSULX6CL",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "GSULX6CL",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "8TXR74VP",
+  "version": 0,
+  "itemType": "report",
+  "creators": [
+   {
+    "name": "Department",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "institution": "Publisher",
+  "reportNumber": "ISSN/ISBN",
+  "pages": "Pages",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Number",
+  "date": "0000 Year",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "8TXR74VP",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "8TXR74VP",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "QGQJDZSW",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "name": "Investigators",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Deadline",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "journalAbbreviation": "Periodical Title",
+  "language": "Language",
+  "publisher": "Sponsoring Agency",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title of Grant",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Activity Location",
+  "issue": "Status",
+  "section": "Duration of Grant",
+  "volume": "Amount Requested",
+  "publicationTitle": "Periodical Title",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "QGQJDZSW",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "QGQJDZSW",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "6CZYDTPH",
+  "version": 0,
+  "itemType": "hearing",
+  "creators": [],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "date": "0000 Year Date",
+  "session": "Session",
+  "language": "Language",
+  "publisher": "Publisher",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "documentNumber": "Document Number",
+  "numberOfVolumes": "Number of Volumes",
+  "history": "History",
+  "committee": "Committee",
+  "legislativeBody": "Legislative Body",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "6CZYDTPH",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "6CZYDTPH",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "KULDU49X",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "journalAbbreviation": "Periodical Title",
+  "language": "Language",
+  "ISSN": "ISSN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "issue": "Issue",
+  "section": "Start Page",
+  "publicationTitle": "Journal",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "KULDU49X",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "59NEV5KD",
+  "version": 0,
+  "itemType": "case",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "reporter": "Organization, Issuing",
+  "abstractNote": "Abstract",
+  "dateDecided": "0000 Year Date",
+  "language": "Language",
+  "court": "Publisher",
+  "firstPage": "Pages",
+  "caseName": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "extra": "Start Page",
+  "history": "History",
+  "reporterVolume": "Rule Number",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "59NEV5KD",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "59NEV5KD",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "MRCBUKQC",
+  "version": 0,
+  "itemType": "magazineArticle",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISSN": "ISSN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Issue Number",
+  "publicationTitle": "Magazine",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "MRCBUKQC",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "MRCBUKQC",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "N87XNTIC",
+  "version": 0,
+  "itemType": "manuscript",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "institution": "Library/Archive",
+  "numPages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Folio Number",
+  "manuscriptType": "Type of Work",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "N87XNTIC",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "N87XNTIC",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "D6XJKNCX",
+  "version": 0,
+  "itemType": "map",
+  "creators": [
+   {
+    "name": "Cartographer",
+    "creatorType": "cartographer"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "scale": "Scale",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISSN/ISBN",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "mapType": "Type",
+  "seriesTitle": "Series Title",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "D6XJKNCX",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "D6XJKNCX",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "RLP7F7HT",
+  "version": 0,
+  "itemType": "audioRecording",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "performer"
+   },
+   {
+    "name": "Producer",
+    "creatorType": "translator"
+   },
+   {
+    "name": "Composer",
+    "creatorType": "composer"
+   },
+   {
+    "name": "Target Audience",
+    "creatorType": "wordsBy"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "audioRecordingFormat": "Accompanying Matter",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "label": "Publisher",
+  "ISBN": "ISBN",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "numberOfVolumes": "Number of Volumes",
+  "seriesTitle": "Series Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "RLP7F7HT",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "RLP7F7HT",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "Z36SHLFH",
+  "version": 0,
+  "itemType": "newspaperArticle",
+  "creators": [
+   {
+    "name": "Reporter",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Issue",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISSN": "ISSN",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Start Page",
+  "section": "Section",
+  "publicationTitle": "Newspaper",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "Z36SHLFH",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "Z36SHLFH",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "NQLYUZ99",
+  "version": 0,
+  "itemType": "dataset",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "versionNumber": "Date Published",
+  "language": "Language",
+  "repository": "Publisher",
+  "title": "Title",
+  "url": "URL",
+  "repositoryLocation": "Place Published",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "NQLYUZ99",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "NQLYUZ99",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "S4LD4UWZ",
+  "version": 0,
+  "itemType": "videoRecording",
+  "creators": [
+   {
+    "firstName": "Created",
+    "lastName": "By",
+    "creatorType": "director"
+   },
+   {
+    "name": "Year Cited",
+    "creatorType": "castMember"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "videoRecordingFormat": "Format/Length",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "studio": "Distributor",
+  "title": "Title",
+  "url": "URL",
+  "extra": "Number of Screens",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "S4LD4UWZ",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "S4LD4UWZ",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "P5FXKZZS",
+  "version": 0,
+  "itemType": "manuscript",
+  "creators": [
+   {
+    "name": "Translator",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "institution": "Publisher",
+  "numPages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Series Volume\nNumber of Pages",
+  "manuscriptType": "Type of Work",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "P5FXKZZS",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "P5FXKZZS",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "FNWPG3WS",
+  "version": 0,
+  "itemType": "patent",
+  "creators": [
+   {
+    "name": "Inventor",
+    "creatorType": "inventor"
+   },
+   {
+    "name": "Attorney/Agent",
+    "creatorType": "attorneyAgent"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "issuingAuthority": "Organization, Issuing",
+  "abstractNote": "Abstract",
+  "issueDate": "0000 Year Issue",
+  "country": "Designated States",
+  "references": "References",
+  "legalStatus": "Legal Status",
+  "language": "Language",
+  "assignee": "Assignee",
+  "patentNumber": "Patent Number",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Country",
+  "applicationNumber": "Application Number",
+  "priorityNumbers": "Priority Numbers",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "FNWPG3WS",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "FNWPG3WS",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "WA8BPYYX",
+  "version": 0,
+  "itemType": "letter",
+  "creators": [
+   {
+    "name": "Recipient",
+    "creatorType": "recipient"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "extra": "Folio Number",
+  "letterType": "Type",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "WA8BPYYX",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "WA8BPYYX",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "BHVDX34H",
+  "version": 0,
+  "itemType": "report",
+  "creators": [
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "name": "Department/Division",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "institution": "Institution",
+  "reportNumber": "Report Number",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Document Number",
+  "reportType": "Type",
+  "seriesTitle": "Series Title",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "BHVDX34H",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "BHVDX34H",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "HV23V7HL",
+  "version": 0,
+  "itemType": "book",
+  "creators": [
+   {
+    "name": "Editor",
+    "creatorType": "seriesEditor"
+   },
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Volume",
+    "lastName": "Editor",
+    "creatorType": "translator"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "edition": "Edition",
+  "language": "Language",
+  "publisher": "Publisher",
+  "ISBN": "ISBN",
+  "numPages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "seriesNumber": "Series Volume",
+  "numberOfVolumes": "Number of Volumes",
+  "series": "Secondary Title",
+  "volume": "Volume",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "HV23V7HL",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "HV23V7HL",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "K45XH4H4",
+  "version": 0,
+  "itemType": "report",
+  "creators": [
+   {
+    "name": "Institution",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "institution": "Publisher",
+  "reportNumber": "Document Number",
+  "pages": "Pages",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Start Page",
+  "reportType": "Type of Work",
+  "seriesTitle": "Section Title",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "K45XH4H4",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "K45XH4H4",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "MX33HNZW",
+  "version": 0,
+  "itemType": "statute",
+  "creators": [],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "dateEnacted": "0000 Year Date",
+  "session": "Session",
+  "language": "Language",
+  "pages": "Pages",
+  "nameOfAct": "Name of Act",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "publicLawNumber": "Public Law Number",
+  "history": "History",
+  "section": "Sections",
+  "code": "Code",
+  "codeNumber": "Code Number",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "MX33HNZW",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "MX33HNZW",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "FPKEPMGX",
+  "version": 0,
+  "itemType": "thesis",
+  "creators": [
+   {
+    "name": "Advisor",
+    "creatorType": "contributor"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "archiveLocation": "Accession Number",
+  "callNumber": "Call Number",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "language": "Language",
+  "university": "University",
+  "numPages": "Number of Pages",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "extra": "Document Number",
+  "thesisType": "Thesis Type",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "FPKEPMGX",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "FPKEPMGX",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "4SWT5Z2I",
+  "version": 0,
+  "itemType": "journalArticle",
+  "creators": [
+   {
+    "firstName": "Series",
+    "lastName": "Editor",
+    "creatorType": "editor"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "date": "0000 Year Date",
+  "archive": "Name of Database",
+  "libraryCatalog": "Database Provider",
+  "journalAbbreviation": "Abbreviation",
+  "language": "Language",
+  "publisher": "Institution",
+  "pages": "Pages",
+  "shortTitle": "Short Title",
+  "title": "Title of Work",
+  "url": "URL",
+  "accessDate": "0000 Access",
+  "place": "Place Published",
+  "issue": "Number",
+  "publicationTitle": "Series Title",
+  "series": "Department",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "4SWT5Z2I",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "4SWT5Z2I",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "key": "6YG3ZP3U",
+  "version": 0,
+  "itemType": "webpage",
+  "creators": [
+   {
+    "firstName": "Author",
+    "lastName": "Name1",
+    "creatorType": "author"
+   },
+   {
+    "firstName": "Author",
+    "lastName": "Name2",
+    "creatorType": "author"
+   }
+  ],
+  "tags": [
+   {
+    "tag": "Keyword1, Keyword2, Keyword3",
+    "type": 1
+   },
+   {
+    "tag": "Keyword4",
+    "type": 1
+   },
+   {
+    "tag": "Keyword5",
+    "type": 1
+   }
+  ],
+  "abstractNote": "Abstract",
+  "date": "0000 Year Last",
+  "language": "Language",
+  "publisher": "Publisher",
+  "shortTitle": "Short Title",
+  "title": "Title",
+  "url": "URL",
+  "place": "Place Published",
+  "websiteType": "Type of Medium",
+  "websiteTitle": "Series Title",
+  "accessDate": "0000 Access",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "6YG3ZP3U",
+  "note": "<p>Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ },
+ {
+  "itemType": "note",
+  "parentItem": "6YG3ZP3U",
+  "note": "<p>Research Notes</p>",
+  "dateAdded": "2024-01-15T08:00:00Z",
+  "dateModified": "2024-02-01T09:30:00Z",
+  "tags": [],
+  "collections": [],
+  "relations": {}
+ }
+]

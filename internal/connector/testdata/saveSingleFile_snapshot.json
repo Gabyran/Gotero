@@ -1,0 +1,6 @@
+{
+  "sessionID": "sess-snapshot-001",
+  "url": "https://www.example.com/news/coffee-prices",
+  "title": "Coffee prices hit a ten-year high",
+  "snapshotContent": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Coffee prices hit a ten-year high</title>\n<style>body{font-family:serif}</style>\n</head>\n<body>\n<h1>Coffee prices hit a ten-year high</h1>\n<p>Arabica futures rose 12% on Thursday.</p>\n</body>\n</html>"
+}

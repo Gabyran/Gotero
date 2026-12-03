@@ -1,0 +1,466 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0-beta.1 or v0.1.0; empty uses v<mygo.json version>)"
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Mark as Pre-release (tags containing '-' are automatically marked prerelease)"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Dry run: validate & build all platforms without creating a Draft Release"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Preflight & Browser Extensions
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve and validate release tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+            DRY_RUN="false"
+          else
+            TAG="${INPUT_TAG}"
+            if [ -z "$TAG" ]; then
+              BASE_VERSION="$(jq -r '.version' mygo.json)"
+              TAG="v${BASE_VERSION}"
+            fi
+            DRY_RUN="${INPUT_DRY_RUN:-true}"
+          fi
+
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]]; then
+            echo "::error::Invalid release tag '$TAG'. Expected format: vX.Y.Z or vX.Y.Z-beta.N"
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          if [ "$INPUT_PRERELEASE" = "true" ] || [[ "$TAG" == *-* ]]; then
+            PRERELEASE="true"
+          else
+            PRERELEASE="false"
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "prerelease=$PRERELEASE"
+            echo "dry_run=$DRY_RUN"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved release metadata: tag=$TAG version=$VERSION prerelease=$PRERELEASE dry_run=$DRY_RUN"
+
+      - name: ADR & PRD doccheck
+        run: go test -count=1 ./internal/doccheck
+
+      - name: Redline scan (no WebView / hidden window)
+        run: go test -count=1 .
+
+      - name: Go vet (exclude third_party)
+        run: go list ./... | grep -v third_party | xargs go vet
+
+      - name: Extension build, no-eval gate & tests
+        working-directory: extension
+        run: npm test
+
+      - name: Package Chrome and Firefox extension archives
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          mkdir -p extension-dist
+          (cd extension/dist/chrome && zip -r -q "../../../extension-dist/gotero-extension-chrome-${RELEASE_TAG}.zip" .)
+          (cd extension/dist/firefox && zip -r -q "../../../extension-dist/gotero-extension-firefox-${RELEASE_TAG}.zip" .)
+          (cd extension-dist && sha256sum gotero-extension-*.zip > SHA256SUMS)
+          ls -lh extension-dist/
+
+      - name: Upload browser extension artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gotero-release-extensions
+          retention-days: 30
+          path: extension-dist/*
+
+  build-release:
+    name: Build Release (${{ matrix.platform }})
+    needs: [preflight]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin/universal
+            artifact: gotero-release-darwin-universal
+          - os: windows-latest
+            platform: windows/amd64
+            artifact: gotero-release-windows-amd64
+          - os: ubuntu-latest
+            platform: linux/amd64
+            artifact: gotero-release-linux-amd64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download built browser extension archives for embedding
+        uses: actions/download-artifact@v4
+        with:
+          name: gotero-release-extensions
+          path: extension-dist
+
+      - name: Stage browser extensions into internal/extbundle/assets
+        run: |
+          cp extension-dist/gotero-extension-chrome-*.zip internal/extbundle/assets/chrome.zip
+          cp extension-dist/gotero-extension-firefox-*.zip internal/extbundle/assets/firefox.zip
+          if ls extension-dist/*.xpi >/dev/null 2>&1; then
+            cp extension-dist/*.xpi internal/extbundle/assets/firefox.xpi
+          fi
+          ls -lh internal/extbundle/assets/
+
+      - name: Sync release version into mygo.json (build-time only)
+        env:
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          tmp_json="$(mktemp)"
+          jq --arg v "$RELEASE_VERSION" '.version = $v' mygo.json > "$tmp_json"
+          mv "$tmp_json" mygo.json
+          git diff -- mygo.json || true
+
+      - name: Verify embedded universal Word integration dylib
+        if: matrix.platform == 'darwin/universal'
+        run: |
+          file internal/wordint/assets/libZoteroWordIntegration.dylib
+          lipo -info internal/wordint/assets/libZoteroWordIntegration.dylib
+
+      - name: Import macOS signing certificate & notary credentials (when configured)
+        if: matrix.platform == 'darwin/universal'
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE_P12" ]; then
+            echo "MACOS_CERTIFICATE_P12 not configured; skipping signing certificate import."
+            exit 0
+          fi
+
+          KC_PASS="${KEYCHAIN_PASSWORD:-gotero-ci-keychain}"
+          KEYCHAIN_PATH="$RUNNER_TEMP/gotero-signing.keychain-db"
+
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KC_PASS" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychain -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KEYCHAIN_PATH"
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+          if [ -n "$MACOS_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            xcrun notarytool store-credentials "gotero-notary" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" \
+              --keychain "$KEYCHAIN_PATH"
+            tmp_json="$(mktemp)"
+            jq --arg kc "$KEYCHAIN_PATH" \
+              '.macos = ((.macos // {}) + {notarize: {keychainProfile: "gotero-notary", keychain: $kc}})' \
+              mygo.json > "$tmp_json"
+            mv "$tmp_json" mygo.json
+          fi
+
+      - name: Build macOS universal DMG
+        if: matrix.platform == 'darwin/universal'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY"
+            codesign --verify --deep --strict --verbose=2 build/darwin-universal/Gotero.app
+            xcrun stapler validate build/darwin-universal/Gotero.app
+            for dmg in build/darwin-universal/*.dmg; do
+              xcrun stapler validate "$dmg"
+            done
+          elif [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_SIGNING_IDENTITY" ]; then
+            go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY" -skip-notarize
+            codesign --verify --deep --strict --verbose=2 build/darwin-universal/Gotero.app
+          else
+            echo "macOS signing/notarization secrets not fully configured; building unsigned/ad-hoc beta DMG with -skip-notarize."
+            go tool mygo build -platform darwin/universal -skip-notarize
+          fi
+
+      - name: Build Windows NSIS installer
+        if: matrix.platform == 'windows/amd64'
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform windows/amd64
+
+      - name: Build Linux packages (.deb, .tar.gz & PKGBUILD)
+        if: matrix.platform == 'linux/amd64'
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform linux/amd64
+
+      - name: Verify outputs and generate platform SHA256SUMS
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          case "$PLATFORM" in
+            darwin/universal)
+              ls -la build/darwin-universal/*.dmg
+              ;;
+            windows/amd64)
+              ls -la build/windows-amd64/gotero-setup-*.exe
+              ;;
+            linux/amd64)
+              ls -la build/linux-amd64/*.deb build/linux-amd64/*.tar.gz build/linux-amd64/PKGBUILD
+              ;;
+          esac
+
+          (
+            cd build
+            files="$(find . -maxdepth 2 -type f ! -path '*/Gotero.app/*' ! -name 'SHA256SUMS*' ! -name '.mygo-files' | sort)"
+            if [ -z "$files" ]; then
+              echo "::error::No distributable build artifacts found for $PLATFORM"
+              exit 1
+            fi
+            if command -v sha256sum >/dev/null 2>&1; then
+              printf '%s\n' "$files" | xargs sha256sum > SHA256SUMS
+            else
+              printf '%s\n' "$files" | xargs shasum -a 256 > SHA256SUMS
+            fi
+            cat SHA256SUMS
+          )
+
+      - name: Upload platform release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          retention-days: 30
+          path: |
+            build/**
+            !build/darwin-universal/Gotero.app/**
+
+  publish-draft:
+    name: Publish Draft Release
+    needs: [preflight, build-release]
+    if: needs.preflight.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build and extension artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-staging
+
+      - name: Collect release assets and generate SHA256SUMS.txt
+        run: |
+          mkdir -p release-assets
+          while IFS= read -r -d '' file; do
+            base="$(basename "$file")"
+            case "$base" in
+              *.dmg|gotero-setup-*.exe|*.deb|*.tar.gz|*.delta|PKGBUILD|gotero-*x*.png|install.sh|install.ps1|update-*.json|gotero-extension-*.zip)
+                cp -f "$file" "release-assets/$base"
+                ;;
+            esac
+          done < <(find release-staging -type f -print0)
+
+          (
+            cd release-assets
+            if [ -z "$(ls -A .)" ]; then
+              echo "::error::No release assets collected"
+              exit 1
+            fi
+            find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS.txt
+          )
+          ls -lh release-assets/
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Create Draft GitHub Release (primary repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          IS_PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          NOTES_FILE="$(mktemp)"
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="$RELEASE_VERSION" '
+              $0 ~ "^##[[:space:]]+v?" ver "([[:space:]]|$)" { in_sec=1; next }
+              in_sec && /^##[[:space:]]+/ { exit }
+              in_sec { print }
+            ' CHANGELOG.md > "$NOTES_FILE"
+          fi
+
+          PRERELEASE_FLAG=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if ! gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            CREATE_ARGS=(
+              release create "$RELEASE_TAG"
+              --repo "$REPO"
+              --draft
+              --title "Gotero $RELEASE_TAG"
+            )
+            if [ -n "$PRERELEASE_FLAG" ]; then
+              CREATE_ARGS+=("$PRERELEASE_FLAG")
+            fi
+            if ! git rev-parse "$RELEASE_TAG" >/dev/null 2>&1; then
+              CREATE_ARGS+=(--target "$COMMIT_SHA")
+            fi
+            if [ -s "$NOTES_FILE" ]; then
+              CREATE_ARGS+=(--notes-file "$NOTES_FILE")
+            else
+              CREATE_ARGS+=(--generate-notes)
+            fi
+            gh "${CREATE_ARGS[@]}"
+          fi
+
+          UPLOAD_FILES=()
+          MANIFEST_FILES=()
+          for f in release-assets/*; do
+            case "$(basename "$f")" in
+              update-*.json)
+                MANIFEST_FILES+=("$f")
+                ;;
+              *)
+                UPLOAD_FILES+=("$f")
+                ;;
+            esac
+          done
+
+          if [ "${#UPLOAD_FILES[@]}" -gt 0 ]; then
+            gh release upload "$RELEASE_TAG" --repo "$REPO" --clobber "${UPLOAD_FILES[@]}"
+          fi
+          if [ "${#MANIFEST_FILES[@]}" -gt 0 ]; then
+            gh release upload "$RELEASE_TAG" --repo "$REPO" --clobber "${MANIFEST_FILES[@]}"
+          fi
+
+      - name: Mirror Draft Release to public distribution repository (when configured)
+        env:
+          PUBLIC_RELEASE_REPO: ${{ secrets.PUBLIC_RELEASE_REPO }}
+          PUBLIC_RELEASE_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          IS_PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+        run: |
+          if [ -z "$PUBLIC_RELEASE_REPO" ] || [ -z "$PUBLIC_RELEASE_TOKEN" ]; then
+            echo "PUBLIC_RELEASE_REPO / PUBLIC_RELEASE_TOKEN not configured; skipping public mirror upload."
+            exit 0
+          fi
+
+          export GH_TOKEN="$PUBLIC_RELEASE_TOKEN"
+          NOTES_FILE="$(mktemp)"
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="$RELEASE_VERSION" '
+              $0 ~ "^##[[:space:]]+v?" ver "([[:space:]]|$)" { in_sec=1; next }
+              in_sec && /^##[[:space:]]+/ { exit }
+              in_sec { print }
+            ' CHANGELOG.md > "$NOTES_FILE"
+          fi
+          if [ ! -s "$NOTES_FILE" ]; then
+            printf 'Gotero %s draft release artifacts.\n' "$RELEASE_TAG" > "$NOTES_FILE"
+          fi
+
+          PRERELEASE_FLAG=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if ! gh release view "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
+            CREATE_ARGS=(
+              release create "$RELEASE_TAG"
+              --repo "$PUBLIC_RELEASE_REPO"
+              --draft
+              --title "Gotero $RELEASE_TAG"
+              --notes-file "$NOTES_FILE"
+            )
+            if [ -n "$PRERELEASE_FLAG" ]; then
+              CREATE_ARGS+=("$PRERELEASE_FLAG")
+            fi
+            gh "${CREATE_ARGS[@]}"
+          fi
+
+          UPLOAD_FILES=()
+          MANIFEST_FILES=()
+          for f in release-assets/*; do
+            case "$(basename "$f")" in
+              update-*.json)
+                MANIFEST_FILES+=("$f")
+                ;;
+              *)
+                UPLOAD_FILES+=("$f")
+                ;;
+            esac
+          done
+
+          if [ "${#UPLOAD_FILES[@]}" -gt 0 ]; then
+            gh release upload "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --clobber "${UPLOAD_FILES[@]}"
+          fi
+          if [ "${#MANIFEST_FILES[@]}" -gt 0 ]; then
+            gh release upload "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --clobber "${MANIFEST_FILES[@]}"
+          fi

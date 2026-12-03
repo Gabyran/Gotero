@@ -1,0 +1,19 @@
+{
+  "key": "QUOT0001",
+  "version": 2,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "QUOT0001",
+    "version": 2,
+    "itemType": "book",
+    "title": "Le Roman de la Rose",
+    "creators": [
+      {"creatorType": "author", "firstName": "Guillaume de", "lastName": "Lorris"}
+    ],
+    "date": "“vers 1230”",
+    "publisher": "Champion",
+    "place": "Paris",
+    "language": "fr",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

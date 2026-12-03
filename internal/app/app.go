@@ -1,0 +1,621 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"gotero/internal/autobib"
+	"gotero/internal/citations"
+	"gotero/internal/cite"
+	"gotero/internal/connector"
+	"gotero/internal/datadir"
+	"gotero/internal/findpdf"
+	"gotero/internal/jrank"
+	"gotero/internal/platform"
+	"gotero/internal/plugin"
+	"gotero/internal/store"
+	"gotero/internal/translate"
+	"gotero/internal/xpi"
+)
+
+var start = time.Now()
+
+type scope struct {
+	kind string
+	id   int64
+	name string
+}
+
+type App struct {
+	dir           string
+	dirFixed      bool
+	st            *store.Store
+	autobib       *autobib.Runner
+	jrank         *jrank.Service
+	jrankSel      jrank.Selection
+	jrankSortWait bool
+	cited         *citations.Service
+	citedSortWait bool
+
+	win       *mygo.Window
+	panel     *mygo.Window
+	tray      *mygo.Tray
+	menuBar   *mygo.Menu
+	xpiBridge xpiBridgeState
+	xpiMenu   xpiMenuState
+	xpiCols   xpiColumnState
+	xpiInfo   xpiInfoState
+	xpiViews  xpiViewsState
+
+	colls                  []store.Collection
+	tags                   []string
+	all                    []store.Row
+	items                  []store.Row
+	colOn                  map[string]bool
+	sortPrefSeen           string
+	tblCols                []libColumn
+	tblLayoutSeen          string
+	rowExtra               map[int64]store.RowExtra
+	prog                   progressState
+	heat                   heatState
+	ess                    essState
+	cAll, cTrash, cUnfiled int
+	cDup                   int
+	dupOf                  map[int64][]int64
+	dupAdhoc               []int64
+	merge                  mergeState
+	dupNoSelect            bool
+	cur                    scope
+	sort                   string
+	desc                   bool
+	subSort                string
+
+	rows       ui.OutlineState[int64]
+	row        int
+	sel        int
+	selID      int64
+	selDirty   bool
+	focusKid   int64
+	detail     *store.Detail
+	ned        *noteEditor
+	tabPainted bool
+	nhub       *noteHub
+	roots      []int64
+	index      map[int64]int
+	kids       map[int64][]int64
+	kid        map[int64]store.ChildRow
+	best       map[int64]string
+	who        map[int64]string
+	sortBy     ui.SortOrder
+	sortSeen   ui.SortOrder
+	shut       [9]bool
+	ed         itemEdit
+	rel        relatedState
+	graph      graphState
+	mencfg     itemMenuConfigState
+	cpar       changeParentState
+	att        attState
+	pane       paneState
+	bl         backlinksState
+	pv         previewState
+	hub        notesHubState
+	mx         matrixState
+
+	navTree    ui.OutlineState[string]
+	navFocus   ui.Handle
+	navRow     int
+	navLib     []string
+	navSubs    map[string][]string
+	tagQuery   string
+	tagsSorted []string
+	fileMen    *fileMenuRefs
+	editMen    *editMenuRefs
+
+	nav     string
+	sideW   float32
+	detailW float32
+	layout  layoutState
+	vopts   viewOptions
+
+	query   string
+	input   ui.Handle
+	hits    []store.Hit
+	hitSel  int
+	hitList ui.ListState
+
+	cmdQuery string
+	cmdSel   int
+	cmdList  ui.ListState
+
+	plugins   *plugin.Host
+	xpi       *xpi.Manager
+	plugXPI   pluginsPageState
+	plugWin   *mygo.Window
+	plugSel   string
+	plugFlash string
+
+	dbg      debugOutput
+	dbgMenu  debugMenuRefs
+	dbgWinMu sync.Mutex
+	debugWin *mygo.Window
+	aboutWin *mygo.Window
+
+	stats        string
+	painted      bool
+	panelOpened  time.Time
+	panelPainted bool
+	inputFocused bool
+	mu           sync.Mutex
+	status       string
+
+	partsStarted    bool
+	repoMu          sync.Mutex
+	repo            *translate.Repo
+	repoReady       chan struct{}
+	transSvc        *translate.Service
+	transMu         sync.Mutex
+	readerTabsState readerTabs
+	annotImport     pdfAnnotImportState
+	openPath        func(string) error
+	parent          createParentState
+	openURL         func(string) error
+	openNative      func(int64)
+	citeSvc         *cite.Service
+	citeMu          sync.Mutex
+	conn            *connector.Server
+	word            wordHost
+	connMsg         string
+	settingsWin     *mygo.Window
+	setStyle        string
+	styles          []string
+	styleIDs        map[string]string
+	addWin          *mygo.Window
+	addID           string
+	addMsg          string
+	look            lookupState
+	shotAttach      int64
+	shotKey         string
+	srch            searchState
+	lib             libState
+	imp             importState
+	bib             createBibState
+	ocrJobs         map[string]*ocrJob
+	ocrDlg          ocrDialogState
+	rtf             rtfScanState
+	set             settingsState
+	webdavSync      webdavSyncState
+	styleAsk        styleInstallAsk
+	mig             migrateState
+
+	findPDF   findPDFState
+	findPDFFn func(context.Context, findpdf.Input, findpdf.Options) (findpdf.Result, error)
+	expMD     exportMDState
+	ft        fulltextState
+	langtr    langtrState
+	vocab     vocabState
+	terms     termbaseState
+
+	openSettingsFn func()
+	nativeOnlyMenu []*mygo.MenuItem
+}
+
+func Run(dir string) {
+	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", nav: "lib", sel: -1, row: -1, hitSel: -1, cmdSel: -1, sideW: 220, detailW: 380, ocrJobs: map[string]*ocrJob{}}
+	a.openSettingsFn = a.openSettings
+	if !a.acquireSingleInstance() {
+		return
+	}
+	st, err := store.Open(filepath.Join(dir, "gotero.db"))
+	if err != nil {
+		log.Fatal("open store: ", err)
+	}
+	a.st = st
+	a.applySearchKeys()
+	a.plugins, err = plugin.NewHost(filepath.Join(configDir(), "plugins.toml"), filepath.Join(dir, "plugins"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "plugins:", err)
+	}
+	tracef("store open")
+	a.plugins.OnStatus(a.setStatus)
+	a.emptyExpiredTrash()
+	a.startJournalRank()
+	a.startCitationCounts()
+	a.load()
+	a.startXPI()
+	a.startAutoBib()
+	tracef("data loaded")
+	a.applyColorScheme()
+
+	tracef("before run")
+	if os.Getenv("GOTERO_SHOT_LIGHT") != "" {
+		mygo.Theme.SetSource(mygo.ThemeLight)
+	}
+	mygo.App.SetName("gotero")
+	mygo.App.OnOpenFile(a.handleOpenFile)
+	mygo.App.WhenReady(a.ready)
+	defer tracef("run returned")
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func configDir() string {
+	return datadir.ConfigDir()
+}
+
+func tracef(format string, args ...any) {
+	if os.Getenv("GOTERO_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "[%s] "+format+"\n", append([]any{elapsed()}, args...)...)
+	}
+}
+
+func (a *App) ready() {
+	tracef("app ready")
+	a.cleanPrintDir()
+	a.menu()
+	a.win = mygo.NewWindow(mygo.WindowOptions{
+		Title:         "gotero",
+		Width:         1240,
+		Height:        780,
+		MinWidth:      820,
+		MinHeight:     480,
+		StateKey:      "main",
+		TitleBarStyle: mygo.TitleBarHidden,
+		Content:       ui.View(a.rootView),
+	})
+	tracef("window created")
+	a.win.Show()
+	a.win.Focus()
+	a.startSingleInstanceWatch()
+	a.startParts()
+	a.startWebDAVSync()
+	go a.st.WarmFind()
+	a.readyTray()
+	tracef("tray ready")
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.cancelMigrationAndWait()
+		if a.tray != nil {
+			a.tray.Destroy()
+		}
+		a.closeAllTabs()
+		a.stopWebDAVSync()
+		a.stopParts()
+		a.cancelFindPDF()
+		a.plugins.Close()
+		a.stopAutoBib()
+		a.stopJournalRank()
+		a.stopCitationCounts()
+		a.stopXPI()
+		a.stopWord()
+		a.releaseSingleInstance()
+		a.flushNote()
+		a.st.Close()
+	})
+	if dir := os.Getenv("GOTERO_SHOTS"); dir != "" {
+		go a.shots(dir)
+	}
+	if dir := os.Getenv("GOTERO_SHOTS_PARTS"); dir != "" {
+		go a.partsShots(dir)
+	}
+}
+
+func (a *App) menu() {
+	a.nativeOnlyMenu = nil
+	a.menuBar = mygo.NewMenu(a.menuBarItems())
+	mygo.App.SetMenu(a.menuBar)
+	a.syncNativeMenus()
+}
+
+func (a *App) syncNativeMenus() {
+	on := a.activeReader() != nil
+	for _, it := range a.nativeOnlyMenu {
+		menuSetEnabled(it, on)
+	}
+}
+
+func (a *App) menuBarItems() []*mygo.MenuItem {
+	about := &mygo.MenuItem{Label: "关于 gotero", Click: func(*mygo.MenuItem, *mygo.Window) {
+		a.openAbout()
+	}}
+	window := []*mygo.MenuItem{{Role: mygo.RoleMinimize}, {Role: mygo.RoleZoom}}
+	file := a.fileMenuItems()
+	help := a.helpMenuItems()
+	var settings *mygo.MenuItem
+	if platform.Normalize(runtime.GOOS) != platform.Windows {
+		file, settings = menuTakeItem(file, "设置…")
+		help = help[:len(help)-2]
+		window = append(window, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleFront})
+	}
+	file = append(file, a.pluginBarItems("file")...)
+	edit := append(a.editMenuItems(), a.pluginBarItems("edit")...)
+	view := append(a.viewMenu(), a.pluginBarItems("view")...)
+	tools := append(a.toolsMenuItems(), a.pluginBarItems("tools")...)
+	help = append(help, a.pluginBarItems("help")...)
+	if platform.Normalize(runtime.GOOS) == platform.Windows {
+		file = append(file, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleQuit})
+		return []*mygo.MenuItem{
+			{Label: "文件", Submenu: file},
+			{Label: "编辑", Submenu: edit},
+			{Label: "视图", Submenu: view},
+			{Label: "前往", Submenu: a.goMenu()},
+			{Label: "工具", Submenu: tools},
+			{Label: "窗口", Submenu: window},
+			{Label: "帮助", Submenu: help},
+		}
+	}
+	app := []*mygo.MenuItem{about, mygo.Separator()}
+	if settings != nil {
+		app = append(app, settings, mygo.Separator())
+	}
+	app = append(app,
+		&mygo.MenuItem{Role: mygo.RoleServices},
+		mygo.Separator(),
+		&mygo.MenuItem{Role: mygo.RoleHide},
+		&mygo.MenuItem{Role: mygo.RoleHideOthers},
+		&mygo.MenuItem{Role: mygo.RoleUnhide},
+		mygo.Separator(),
+		&mygo.MenuItem{Role: mygo.RoleQuit},
+	)
+	return []*mygo.MenuItem{
+		{Label: "gotero", Submenu: app},
+		{Label: "文件", Submenu: file},
+		{Label: "编辑", Submenu: edit},
+		{Label: "视图", Submenu: view},
+		{Label: "前往", Submenu: a.goMenu()},
+		{Label: "工具", Submenu: tools},
+		{Label: "窗口", Submenu: window},
+		{Label: "帮助", Submenu: help},
+	}
+}
+
+func menuTakeItem(items []*mygo.MenuItem, label string) ([]*mygo.MenuItem, *mygo.MenuItem) {
+	for i, it := range items {
+		if it.Label == label {
+			return append(items[:i:i], items[i+1:]...), it
+		}
+	}
+	return items, nil
+}
+
+func (a *App) statsLine() string {
+	if a.stats != "" {
+		return a.stats
+	}
+	items, notes, anns, atts, err := a.st.Stats()
+	if err != nil {
+		return err.Error()
+	}
+	a.stats = fmt.Sprintf("%d 个条目 · %d 条笔记 · %d 条批注 · %d 个附件", items, notes, anns, atts)
+	return a.stats
+}
+
+func (a *App) load() {
+	colls, err := a.st.ListCollections()
+	if err != nil {
+		log.Fatal(err)
+	}
+	a.colls = colls
+	a.tags, _ = a.st.ListTags()
+	a.cAll, a.cTrash, a.cUnfiled, _ = a.st.Counts()
+	a.refreshDupCount()
+	a.loadColumns()
+	a.backfillProgress()
+	if err := a.st.EnsureNoteLinks(); err != nil {
+		a.logf("note links: %v", err)
+	}
+	a.loadTableLayout()
+	a.loadViewGroups()
+	a.loadLayout()
+	a.loadViewOptions()
+	a.loadPaneSections()
+	a.loadSort()
+	a.loadChildren()
+	a.navTree.Open.Add("lib")
+	a.loadSearch()
+	a.reloadTerms()
+	a.selectScope("lib", store.CollAll, libName)
+	a.restoreTabSession()
+}
+
+func (a *App) selectScope(kind string, id int64, name string) {
+	a.cur = scope{kind: kind, id: id, name: name}
+	a.clearFilter()
+	a.reload()
+}
+
+func (a *App) reload() {
+	a.mig.totalItems = a.libraryItemCount()
+	var rows []store.Row
+	var err error
+	a.srch.scopeMatch = nil
+	if a.cur.kind == "tag" {
+		rows, err = a.st.ItemsByTag(a.cur.name, 0)
+	} else if a.cur.kind == "search" {
+		rows, err = a.savedSearchRows()
+	} else if a.cur.kind == "coll" && a.vopts.recursive {
+		rows, err = a.st.ListItemsRecursive(a.cur.id, a.sort, a.desc, 0)
+	} else {
+		rows, err = a.st.ListItems(a.cur.id, a.sort, a.desc, 0)
+	}
+	if err != nil {
+		a.setStatus(err.Error())
+		return
+	}
+	if a.isDuplicates() {
+		a.loadDupGroups()
+	}
+	if a.sort == "type" && !a.isDuplicates() {
+		sortByType(rows, a.desc)
+	}
+	a.all = rows
+	a.setItems(rows)
+	a.loadRowExtras(rows)
+	a.jrankAutoLookup(rows)
+	a.citedAutoLookup(rows)
+	if !a.sortRowsByPlugin(rows) {
+		a.sortRows(rows)
+	}
+	a.setItems(rows)
+	a.query = ""
+	a.clearSelection()
+	if a.isDuplicates() {
+		a.merge = mergeState{}
+	}
+	if a.isDuplicates() && len(rows) > 0 && !a.dupNoSelect {
+		a.choose(rows[0].ID)
+	}
+	a.dupNoSelect = false
+	a.runFilter()
+}
+
+func (a *App) setStatus(s string) {
+	a.mu.Lock()
+	a.status = s
+	a.mu.Unlock()
+	if a.win != nil {
+		a.win.Update(func() {})
+	}
+}
+
+func (a *App) selectItem(idx int) {
+	if idx < 0 || idx >= len(a.items) {
+		return
+	}
+	a.sel = idx
+	a.selID = a.items[idx].ID
+	a.selDirty = true
+	a.previewWant(a.selID)
+	a.focusKid = 0
+	if a.detail != nil && a.detail.ID == a.selID {
+		return
+	}
+	d, err := a.st.Detail(a.selID)
+	if err != nil {
+		a.setStatus(err.Error())
+		return
+	}
+	a.detail = d
+	a.loadBacklinks(d.ID)
+	a.plugins.Emit("itemSelected", map[string]any{"id": d.ID, "key": d.Key, "title": d.Title})
+}
+
+func (a *App) itemAttachment(item int64) (int64, string, error) {
+	att, err := a.st.FirstAttachment(item)
+	if err != nil {
+		return 0, "", err
+	}
+	if att == 0 {
+		att = item
+	}
+	_, ct, err := a.st.AttachmentPath(att)
+	if err != nil {
+		return 0, "", fmt.Errorf("没有可打开的附件")
+	}
+	return att, ct, nil
+}
+
+func (a *App) openFile(item int64) {
+	att, ct, err := a.itemAttachment(item)
+	if err != nil {
+		a.setStatus(err.Error())
+		return
+	}
+	a.openAttachment(att, ct)
+}
+
+func (a *App) openFileFind(item int64, find string) {
+	att, ct, err := a.itemAttachment(item)
+	if err != nil {
+		a.setStatus(err.Error())
+		return
+	}
+	a.openAttachmentFind(att, ct, find)
+}
+
+func (a *App) openFileExternal(item int64) {
+	att, _, err := a.itemAttachment(item)
+	if err != nil {
+		a.setStatus(err.Error())
+		return
+	}
+	a.openExternal(att)
+}
+
+func (a *App) openExternal(att int64) {
+	if a.openLinkedURL(att) {
+		return
+	}
+	path, err := a.filePathOf(att)
+	if err != nil {
+		a.setStatus(err.Error())
+		return
+	}
+	open := mygo.Shell.OpenPath
+	if a.openPath != nil {
+		open = a.openPath
+	}
+	if err := open(path); err != nil {
+		a.setStatus(err.Error())
+	}
+}
+
+func (a *App) shots(dir string) {
+	os.MkdirAll(dir, 0o755)
+	time.Sleep(2500 * time.Millisecond)
+	a.paintShot(filepath.Join(dir, "main.png"))
+	a.win.Update(func() {
+		if len(a.items) > 1 {
+			a.selectItem(1)
+		}
+	})
+	time.Sleep(700 * time.Millisecond)
+	a.paintShot(filepath.Join(dir, "detail.png"))
+	a.win.Update(func() {
+		a.togglePanel()
+		a.query = "a"
+		a.runSearch()
+	})
+	time.Sleep(1500 * time.Millisecond)
+	if a.panel != nil {
+		if png, err := a.panel.CapturePage(); err == nil {
+			os.WriteFile(filepath.Join(dir, "quicksearch.png"), png, 0o644)
+		}
+	}
+	if a.panel != nil {
+		a.panel.Close()
+	}
+	a.win.Update(func() { a.openCommands() })
+	time.Sleep(1500 * time.Millisecond)
+	if a.panel != nil {
+		if png, err := a.panel.CapturePage(); err == nil {
+			os.WriteFile(filepath.Join(dir, "palette.png"), png, 0o644)
+		}
+		a.panel.Close()
+	}
+	a.win.Update(func() { a.openPlugins() })
+	time.Sleep(1500 * time.Millisecond)
+	if a.plugWin != nil {
+		if png, err := a.plugWin.CapturePage(); err == nil {
+			os.WriteFile(filepath.Join(dir, "plugins.png"), png, 0o644)
+		}
+	}
+	if os.Getenv("GOTERO_SHOT_STAY") == "" {
+		mygo.App.Quit()
+	}
+}
+
+func elapsed() string { return time.Since(start).Round(time.Millisecond).String() }
+
+func (a *App) paintShot(path string) {
+	if png, err := a.win.CapturePage(); err == nil {
+		os.WriteFile(path, png, 0o644)
+	}
+}

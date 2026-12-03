@@ -1,0 +1,99 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"gotero/internal/translate"
+)
+
+const importClipboardNoData = "剪贴板中没有可导入的数据。"
+
+func (a *App) importFromClipboard() {
+	read := mygo.Clipboard.ReadText
+	if a.imp.clipText != nil {
+		read = a.imp.clipText
+	}
+	text := strings.TrimSpace(read())
+	if text == "" {
+		a.setStatus(importClipboardNoData)
+		return
+	}
+	a.setStatus("正在导入…")
+	a.bg(func() {
+		if err := a.importText(text); err != nil {
+			a.setStatus(err.Error())
+		}
+	})
+}
+
+func (a *App) importText(text string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	svc, release, err := a.translator(ctx)
+	if err != nil {
+		a.logf("translate: %v", err)
+		return errors.New("识别出错：" + err.Error())
+	}
+	defer release()
+	res, err := svc.Import(ctx, []byte(text), translate.ImportOptions{})
+	if err != nil {
+		a.logf("import: %v", err)
+		if errors.Is(err, translate.ErrNoTranslator) || errors.Is(err, translate.ErrUnknownTranslator) {
+			return errors.New(importClipboardNoData)
+		}
+		return errors.New("导入出错：" + err.Error())
+	}
+	if len(res.Items) == 0 {
+		return errors.New(importClipboardNoData)
+	}
+	lib, target := a.importDestination(ctx)
+	n, attach, err := a.saveTranslatedImport(ctx, lib, target, *res, "", "", false)
+	if err != nil {
+		return err
+	}
+	a.logAttachmentProblems(attach)
+	msg := "已从剪贴板导入 " + itoa(n) + " 个条目"
+	if res.Translator != nil && res.Translator.Label != "" {
+		msg += "（" + res.Translator.Label + "）"
+	}
+	a.setStatus(msg + attachSummary(attach))
+	return nil
+}
+
+func (a *App) openInBrowser(url string) {
+	open := mygo.Shell.OpenExternal
+	if a.openURL != nil {
+		open = a.openURL
+	}
+	if err := open(url); err != nil {
+		a.setStatus(err.Error())
+	}
+}
+
+func (a *App) toolsMenuItems() []*mygo.MenuItem {
+	return []*mygo.MenuItem{
+		{Label: "管理附件", Submenu: a.manageAttachmentsItems()},
+		{Label: "安装浏览器扩展…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openCaptureInstallWizard() }},
+		{Label: "插件…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openPlugins() }},
+		{Label: "重新加载插件", Click: func(*mygo.MenuItem, *mygo.Window) { a.plugins.Reload() }},
+		{Label: "重建索引", Click: func(*mygo.MenuItem, *mygo.Window) { a.rebuildFulltext() }},
+		mygo.Separator(),
+		{Label: "RTF 扫描", Click: func(*mygo.MenuItem, *mygo.Window) { a.openRTFScan() }},
+	}
+}
+
+func (a *App) helpMenuItems() []*mygo.MenuItem {
+	return []*mygo.MenuItem{
+		{Label: "支持与文档", Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/") }},
+		{Label: "故障排除信息", Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/getting_help") }},
+		{Label: "论坛", Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://forums.zotero.org/") }},
+		mygo.Separator(),
+		{Label: "调试日志", Submenu: a.debugMenuItems()},
+		mygo.Separator(),
+		{Label: "关于 gotero", Click: func(*mygo.MenuItem, *mygo.Window) { a.openAbout() }},
+	}
+}

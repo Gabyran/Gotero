@@ -1,0 +1,656 @@
+{
+  "pdfjs": [
+    {
+      "action": null,
+      "dest": "section.1",
+      "url": null,
+      "title": "Introduction",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    },
+    {
+      "action": null,
+      "dest": "section.2",
+      "url": null,
+      "title": "Background",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    },
+    {
+      "action": null,
+      "dest": "section.3",
+      "url": null,
+      "title": "Model Architecture",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "count": -5,
+      "bold": false,
+      "italic": false,
+      "items": [
+        {
+          "action": null,
+          "dest": "subsection.3.1",
+          "url": null,
+          "title": "Encoder and Decoder Stacks",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.3.2",
+          "url": null,
+          "title": "Attention",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "count": -3,
+          "bold": false,
+          "italic": false,
+          "items": [
+            {
+              "action": null,
+              "dest": "subsubsection.3.2.1",
+              "url": null,
+              "title": "Scaled Dot-Product Attention",
+              "color": [
+                0,
+                0,
+                0
+              ],
+              "bold": false,
+              "italic": false,
+              "items": []
+            },
+            {
+              "action": null,
+              "dest": "subsubsection.3.2.2",
+              "url": null,
+              "title": "Multi-Head Attention",
+              "color": [
+                0,
+                0,
+                0
+              ],
+              "bold": false,
+              "italic": false,
+              "items": []
+            },
+            {
+              "action": null,
+              "dest": "subsubsection.3.2.3",
+              "url": null,
+              "title": "Applications of Attention in our Model",
+              "color": [
+                0,
+                0,
+                0
+              ],
+              "bold": false,
+              "italic": false,
+              "items": []
+            }
+          ]
+        },
+        {
+          "action": null,
+          "dest": "subsection.3.3",
+          "url": null,
+          "title": "Position-wise Feed-Forward Networks",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.3.4",
+          "url": null,
+          "title": "Embeddings and Softmax",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.3.5",
+          "url": null,
+          "title": "Positional Encoding",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        }
+      ]
+    },
+    {
+      "action": null,
+      "dest": "section.4",
+      "url": null,
+      "title": "Why Self-Attention",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    },
+    {
+      "action": null,
+      "dest": "section.5",
+      "url": null,
+      "title": "Training",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "count": -4,
+      "bold": false,
+      "italic": false,
+      "items": [
+        {
+          "action": null,
+          "dest": "subsection.5.1",
+          "url": null,
+          "title": "Training Data and Batching",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.5.2",
+          "url": null,
+          "title": "Hardware and Schedule",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.5.3",
+          "url": null,
+          "title": "Optimizer",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.5.4",
+          "url": null,
+          "title": "Regularization",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        }
+      ]
+    },
+    {
+      "action": null,
+      "dest": "section.6",
+      "url": null,
+      "title": "Results",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "count": -3,
+      "bold": false,
+      "italic": false,
+      "items": [
+        {
+          "action": null,
+          "dest": "subsection.6.1",
+          "url": null,
+          "title": "Machine Translation",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.6.2",
+          "url": null,
+          "title": "Model Variations",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        },
+        {
+          "action": null,
+          "dest": "subsection.6.3",
+          "url": null,
+          "title": "English Constituency Parsing",
+          "color": [
+            0,
+            0,
+            0
+          ],
+          "bold": false,
+          "italic": false,
+          "items": []
+        }
+      ]
+    },
+    {
+      "action": null,
+      "dest": "section.7",
+      "url": null,
+      "title": "Conclusion",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "bold": false,
+      "italic": false,
+      "items": []
+    }
+  ],
+  "zotero": [
+    {
+      "title": "Introduction",
+      "items": [],
+      "location": {
+        "position": {
+          "pageIndex": 1,
+          "rect": [
+            108,
+            720,
+            108,
+            720
+          ]
+        }
+      }
+    },
+    {
+      "title": "Background",
+      "items": [],
+      "location": {
+        "position": {
+          "pageIndex": 1,
+          "rect": [
+            108,
+            436.994,
+            108,
+            436.994
+          ]
+        }
+      }
+    },
+    {
+      "title": "Model Architecture",
+      "items": [
+        {
+          "title": "Encoder and Decoder Stacks",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 2,
+              "rect": [
+                108,
+                315.594,
+                108,
+                315.594
+              ]
+            }
+          }
+        },
+        {
+          "title": "Attention",
+          "items": [
+            {
+              "title": "Scaled Dot-Product Attention",
+              "items": [],
+              "location": {
+                "position": {
+                  "pageIndex": 3,
+                  "rect": [
+                    108,
+                    447.529,
+                    108,
+                    447.529
+                  ]
+                }
+              }
+            },
+            {
+              "title": "Multi-Head Attention",
+              "items": [],
+              "location": {
+                "position": {
+                  "pageIndex": 3,
+                  "rect": [
+                    108,
+                    166.913,
+                    108,
+                    166.913
+                  ]
+                }
+              }
+            },
+            {
+              "title": "Applications of Attention in our Model",
+              "items": [],
+              "location": {
+                "position": {
+                  "pageIndex": 4,
+                  "rect": [
+                    108,
+                    518.313,
+                    108,
+                    518.313
+                  ]
+                }
+              }
+            }
+          ],
+          "location": {
+            "position": {
+              "pageIndex": 2,
+              "rect": [
+                108,
+                117.119,
+                108,
+                117.119
+              ]
+            }
+          }
+        },
+        {
+          "title": "Position-wise Feed-Forward Networks",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 4,
+              "rect": [
+                108,
+                301.225,
+                108,
+                301.225
+              ]
+            }
+          }
+        },
+        {
+          "title": "Embeddings and Softmax",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 4,
+              "rect": [
+                108,
+                149.573,
+                108,
+                149.573
+              ]
+            }
+          }
+        },
+        {
+          "title": "Positional Encoding",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 5,
+              "rect": [
+                108,
+                580.526,
+                108,
+                580.526
+              ]
+            }
+          }
+        }
+      ],
+      "location": {
+        "position": {
+          "pageIndex": 1,
+          "rect": [
+            108,
+            157.59,
+            108,
+            157.59
+          ]
+        }
+      }
+    },
+    {
+      "title": "Why Self-Attention",
+      "items": [],
+      "location": {
+        "position": {
+          "pageIndex": 5,
+          "rect": [
+            108,
+            303.208,
+            108,
+            303.208
+          ]
+        }
+      }
+    },
+    {
+      "title": "Training",
+      "items": [
+        {
+          "title": "Training Data and Batching",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 6,
+              "rect": [
+                108,
+                445.858,
+                108,
+                445.858
+              ]
+            }
+          }
+        },
+        {
+          "title": "Hardware and Schedule",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 6,
+              "rect": [
+                108,
+                332.721,
+                108,
+                332.721
+              ]
+            }
+          }
+        },
+        {
+          "title": "Optimizer",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 6,
+              "rect": [
+                108,
+                241.403,
+                108,
+                241.403
+              ]
+            }
+          }
+        },
+        {
+          "title": "Regularization",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 6,
+              "rect": [
+                108,
+                107.355,
+                108,
+                107.355
+              ]
+            }
+          }
+        }
+      ],
+      "location": {
+        "position": {
+          "pageIndex": 6,
+          "rect": [
+            108,
+            502.238,
+            108,
+            502.238
+          ]
+        }
+      }
+    },
+    {
+      "title": "Results",
+      "items": [
+        {
+          "title": "Machine Translation",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 7,
+              "rect": [
+                108,
+                403.331,
+                108,
+                403.331
+              ]
+            }
+          }
+        },
+        {
+          "title": "Model Variations",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 7,
+              "rect": [
+                108,
+                140.959,
+                108,
+                140.959
+              ]
+            }
+          }
+        },
+        {
+          "title": "English Constituency Parsing",
+          "items": [],
+          "location": {
+            "position": {
+              "pageIndex": 8,
+              "rect": [
+                108,
+                240.152,
+                108,
+                240.152
+              ]
+            }
+          }
+        }
+      ],
+      "location": {
+        "position": {
+          "pageIndex": 7,
+          "rect": [
+            108,
+            428.809,
+            108,
+            428.809
+          ]
+        }
+      }
+    },
+    {
+      "title": "Conclusion",
+      "items": [],
+      "location": {
+        "position": {
+          "pageIndex": 9,
+          "rect": [
+            108,
+            435.273,
+            108,
+            435.273
+          ]
+        }
+      }
+    }
+  ]
+}

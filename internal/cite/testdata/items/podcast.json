@@ -1,0 +1,21 @@
+{
+  "key": "POD00001",
+  "version": 4,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "POD00001",
+    "version": 4,
+    "itemType": "podcast",
+    "title": "What Is a Citation?",
+    "creators": [
+      {"creatorType": "podcaster", "firstName": "Ada", "lastName": "Lovelace"},
+      {"creatorType": "guest", "firstName": "Grace", "lastName": "Hopper"}
+    ],
+    "seriesTitle": "Cite Everything",
+    "episodeNumber": "12",
+    "date": "2023-09-01",
+    "url": "https://example.org/podcast/12",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

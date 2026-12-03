@@ -1,0 +1,254 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/richtext"
+	"gotero/internal/note"
+	"gotero/internal/store"
+)
+
+const (
+	noteImageWidth  = 160
+	noteImageHeight = 120
+)
+
+type noteCitationActions struct {
+	Show   func(key string)
+	Page   func(key, label string)
+	HasPDF func(key string) bool
+}
+
+func (e *noteEditor) dressNoteAtoms(st *store.Store) {
+	if e.note == nil {
+		return
+	}
+	size := float32(note.CitationFontSize)
+	for _, p := range e.note.Text.Paragraphs() {
+		for _, r := range p.Runs {
+			at := r.Attributes.Attachment
+			a, ok := note.AtomOf(at)
+			if !ok {
+				continue
+			}
+			switch a.Kind {
+			case note.AtomCitation:
+				label := a.Label
+				at.Name = label
+				if at.Width <= 0 || at.Height <= 0 {
+					at.Width, at.Height = ui.ShapeText(label, ui.Font{Size: size}, 0).Size()
+				}
+				color := &e.atomColor
+				at.Draw = func(p *ui.Painter, r ui.Rect) {
+					l := ui.ShapeText(label, ui.Font{Size: size}, max(r.W, 1))
+					p.TextLayout(l, r.X, r.Y, *color)
+				}
+			case note.AtomImage:
+				if at.Image == nil && st != nil && a.Key != "" {
+					if id, err := st.ItemIDByKey(e.lib, a.Key); err == nil && id != 0 {
+						if path, err := st.AttachmentStoragePath(id); err == nil {
+							if data, err := os.ReadFile(path); err == nil {
+								if bmp, err := ui.DecodeBitmap(data); err == nil {
+									at.Image = bmp
+								}
+							}
+						}
+					}
+				}
+				if at.Width <= 0 || at.Height <= 0 {
+					at.Width, at.Height = noteImageWidth, noteImageHeight
+				}
+				if at.Name == "" {
+					at.Name = "图片"
+				}
+			}
+		}
+	}
+}
+
+func (e *noteEditor) citationNearCaret() (*note.Atom, bool) {
+	if e.doc == nil {
+		return nil, false
+	}
+	a, z := e.doc.Selection()
+	if a != z {
+		return nil, false
+	}
+	text := e.doc.Text()
+	runes := []rune(text.String())
+	for _, i := range []int{a, a - 1} {
+		if i < 0 || i >= len(runes) || runes[i] != richtext.ObjectReplacement {
+			continue
+		}
+		if at, ok := note.AtomOf(text.AttributesAt(i).Attachment); ok && at.Kind == note.AtomCitation {
+			return at, true
+		}
+	}
+	return nil, false
+}
+
+func citationTarget(at *note.Atom) (key, label string) {
+	if at == nil {
+		return "", ""
+	}
+	i := strings.Index(at.HTML, `data-citation="`)
+	if i < 0 {
+		return "", ""
+	}
+	rest := at.HTML[i+len(`data-citation="`):]
+	j := strings.IndexByte(rest, '"')
+	if j < 0 {
+		return "", ""
+	}
+	raw, ok := uriDecode(rest[:j])
+	if !ok {
+		return "", ""
+	}
+	var data struct {
+		CitationItems []struct {
+			URIs    []string `json:"uris"`
+			Locator string   `json:"locator"`
+		} `json:"citationItems"`
+	}
+	if json.Unmarshal([]byte(raw), &data) != nil || len(data.CitationItems) == 0 {
+		return "", ""
+	}
+	item := data.CitationItems[0]
+	if len(item.URIs) > 0 {
+		uri := strings.TrimSuffix(item.URIs[0], "/")
+		if k := uri[strings.LastIndexByte(uri, '/')+1:]; k != "" {
+			key = k
+		}
+	}
+	return key, strings.TrimSpace(item.Locator)
+}
+
+func (e *noteEditor) citationMenu(c *ui.Context, ed ui.Element) {
+	if e.cites == nil {
+		return
+	}
+	if !e.citeOpen && ed.Clicked() {
+		if at, ok := e.citationNearCaret(); ok {
+			e.citeAtom, e.citeOpen = at, true
+		}
+	}
+	ui.Popover(c, ed, &e.citeOpen, func() {
+		key, label := citationTarget(e.citeAtom)
+		ui.Column(c).Padding(6, 8).Gap(2).Children(func() {
+			if key != "" {
+				if ui.Button(c, "显示条目").Clicked() {
+					e.cites.Show(key)
+					e.citeOpen = false
+				}
+			}
+			if key != "" && label != "" && e.cites.HasPDF != nil && e.cites.HasPDF(key) {
+				if ui.Button(c, "打开 PDF 第 "+label+" 页").Clicked() {
+					e.cites.Page(key, label)
+					e.citeOpen = false
+				}
+			}
+		})
+	})
+}
+
+func (a *App) noteCitationActions(lib int) *noteCitationActions {
+	find := func(key string) int64 {
+		id, err := a.st.ItemIDByKey(lib, key)
+		if err != nil {
+			return 0
+		}
+		return id
+	}
+	pdf := func(key string) (int64, bool) {
+		id := find(key)
+		if id == 0 {
+			return 0, false
+		}
+		att, err := a.st.FirstAttachment(id)
+		if err != nil || att == 0 {
+			return 0, false
+		}
+		path, _, err := a.st.AttachmentPath(att)
+		if err != nil {
+			return 0, false
+		}
+		if !strings.HasSuffix(strings.ToLower(path), ".pdf") {
+			return 0, false
+		}
+		return att, true
+	}
+	return &noteCitationActions{
+		Show: func(key string) {
+			if id := find(key); id != 0 {
+				a.showItemInLibrary(id)
+			}
+		},
+		Page: func(key, label string) {
+			att, ok := pdf(key)
+			if !ok {
+				return
+			}
+			a.openTab(att)
+			if r := a.activeReader(); r != nil {
+				if p := r.pageOfLabel(label); p >= 0 {
+					r.jumpToRecorded(p)
+				}
+			}
+		},
+		HasPDF: func(key string) bool {
+			_, ok := pdf(key)
+			return ok
+		},
+	}
+}
+
+func (r *nativeReader) noteCitationActions() *noteCitationActions {
+	find := func(key string) int64 {
+		if r.opts.NoteDB == nil {
+			return 0
+		}
+		id, err := r.opts.NoteDB.ItemIDByKey(r.opts.LibraryID, key)
+		if err != nil {
+			return 0
+		}
+		return id
+	}
+	return &noteCitationActions{
+		Show: func(key string) {
+			if id := find(key); id != 0 && r.opts.OnShowItem != nil {
+				r.opts.OnShowItem(id)
+			}
+		},
+		Page: func(key, label string) {
+			if key != r.notes.parent {
+				return
+			}
+			if p := r.pageOfLabel(label); p >= 0 {
+				r.jumpToRecorded(p)
+			}
+		},
+		HasPDF: func(key string) bool {
+			return key != "" && key == r.notes.parent
+		},
+	}
+}
+
+func (r *nativeReader) pageOfLabel(label string) int {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return -1
+	}
+	for i, l := range r.labels {
+		if l == label {
+			return i
+		}
+	}
+	if n, err := strconv.Atoi(label); err == nil && n >= 1 && n <= r.pages {
+		return n - 1
+	}
+	return -1
+}

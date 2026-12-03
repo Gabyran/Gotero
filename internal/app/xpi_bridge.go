@@ -1,0 +1,577 @@
+package app
+
+import (
+	"context"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"gotero/internal/store"
+	"gotero/internal/xpi"
+)
+
+const (
+	xpiBridgeDelay   = 150 * time.Millisecond
+	xpiBridgeTimeout = 5 * time.Second
+	xpiWatchInterval = time.Second
+)
+
+type xpiUIKind int
+
+const (
+	xpiUINotify xpiUIKind = iota
+	xpiUIAlert
+	xpiUIConfirm
+	xpiUIPrompt
+)
+
+type xpiUIResult struct {
+	ok    bool
+	value string
+}
+
+type xpiUIRequest struct {
+	kind   xpiUIKind
+	plugin string
+	title  string
+	text   string
+	draft  string
+	value  string
+	open   bool
+	ok     bool
+	done   chan xpiUIResult
+}
+
+func (r *xpiUIRequest) release(res xpiUIResult) {
+	if r == nil || r.done == nil {
+		return
+	}
+	select {
+	case r.done <- res:
+	default:
+	}
+}
+
+type xpiBridgeState struct {
+	mu      sync.Mutex
+	queue   []*xpiUIRequest
+	cur     *xpiUIRequest
+	ui      *xpiBridgeUI
+	stopped bool
+	painted bool
+
+	stopCh   chan struct{}
+	wg       sync.WaitGroup
+	selSig   string
+	selTimer *time.Timer
+	selTries int
+	lastSel  xpi.Selection
+
+	changes int64
+	hasBase bool
+	items   map[int64]store.ItemStamp
+	colls   map[int64]string
+}
+
+type xpiBridgeUI struct{ a *App }
+
+func (u *xpiBridgeUI) push(req *xpiUIRequest) bool {
+	if u == nil || u.a == nil {
+		return false
+	}
+	a := u.a
+	b := &a.xpiBridge
+	b.mu.Lock()
+	if b.stopped {
+		b.mu.Unlock()
+		return false
+	}
+	b.queue = append(b.queue, req)
+	b.mu.Unlock()
+	a.onUI(func() {})
+	return true
+}
+
+func (u *xpiBridgeUI) Notify(plugin, text string) {
+	u.push(&xpiUIRequest{kind: xpiUINotify, plugin: plugin, text: text})
+}
+
+func (u *xpiBridgeUI) Alert(plugin, title, text string) {
+	req := &xpiUIRequest{kind: xpiUIAlert, plugin: plugin, title: title, text: text, done: make(chan xpiUIResult, 1)}
+	if u.push(req) {
+		<-req.done
+	}
+}
+
+func (u *xpiBridgeUI) Confirm(plugin, title, text string) bool {
+	req := &xpiUIRequest{kind: xpiUIConfirm, plugin: plugin, title: title, text: text, done: make(chan xpiUIResult, 1)}
+	if !u.push(req) {
+		return false
+	}
+	return (<-req.done).ok
+}
+
+func (u *xpiBridgeUI) Prompt(plugin, title, text, value string) (string, bool) {
+	req := &xpiUIRequest{kind: xpiUIPrompt, plugin: plugin, title: title, text: text, value: value, done: make(chan xpiUIResult, 1)}
+	if !u.push(req) {
+		return "", false
+	}
+	res := <-req.done
+	return res.value, res.ok
+}
+
+func (u *xpiBridgeUI) OpenURL(url string) {
+	if u == nil || u.a == nil {
+		return
+	}
+	b := &u.a.xpiBridge
+	b.mu.Lock()
+	stopped := b.stopped
+	b.mu.Unlock()
+	if stopped {
+		return
+	}
+	u.a.openInBrowser(url)
+}
+
+func (u *xpiBridgeUI) ShowFile(path string) {
+	if u == nil || u.a == nil {
+		return
+	}
+	b := &u.a.xpiBridge
+	b.mu.Lock()
+	stopped := b.stopped
+	b.mu.Unlock()
+	if stopped {
+		return
+	}
+	if u.a.imp.reveal != nil {
+		u.a.imp.reveal(path)
+		return
+	}
+	mygo.Shell.ShowItemInFolder(path)
+}
+
+func (a *App) startXPIBridge() {
+	if a == nil || a.xpi == nil {
+		return
+	}
+	b := &a.xpiBridge
+	b.mu.Lock()
+	if b.ui != nil {
+		b.mu.Unlock()
+		return
+	}
+	hook := &xpiBridgeUI{a: a}
+	stop := make(chan struct{})
+	b.ui = hook
+	b.stopCh = stop
+	b.stopped = false
+	b.mu.Unlock()
+	a.xpi.SetUI(hook)
+	b.wg.Add(1)
+	go a.xpiWatchChanges(stop)
+}
+
+func (a *App) stopXPIBridge() {
+	if a == nil {
+		return
+	}
+	b := &a.xpiBridge
+	b.mu.Lock()
+	if b.stopped {
+		b.mu.Unlock()
+		return
+	}
+	b.stopped = true
+	stop := b.stopCh
+	b.stopCh = nil
+	reqs := b.queue
+	b.queue = nil
+	if b.cur != nil {
+		reqs = append(reqs, b.cur)
+		b.cur = nil
+	}
+	b.mu.Unlock()
+	if b.selTimer != nil {
+		b.selTimer.Stop()
+	}
+	if stop != nil {
+		close(stop)
+	}
+	b.wg.Wait()
+	for _, req := range reqs {
+		req.release(xpiUIResult{})
+	}
+}
+
+func (a *App) pluginsChanged() {
+	a.refreshPluginBar()
+	a.refreshPluginColumns()
+	a.refreshPluginSections()
+	a.invalidatePluginInfo(nil)
+}
+
+func (a *App) xpiFrame(c *ui.Context) {
+	if a == nil || c == nil || a.xpi == nil {
+		return
+	}
+	b := &a.xpiBridge
+	if !b.painted {
+		b.painted = true
+		a.pluginsChanged()
+	}
+	a.xpiSyncSelection()
+	a.xpiDrainToasts(c)
+	a.xpiDialogFrame(c)
+}
+
+func (a *App) xpiDrainToasts(c *ui.Context) {
+	b := &a.xpiBridge
+	b.mu.Lock()
+	var texts []string
+	keep := b.queue[:0]
+	for _, req := range b.queue {
+		if req.kind == xpiUINotify {
+			texts = append(texts, req.text)
+			continue
+		}
+		keep = append(keep, req)
+	}
+	b.queue = keep
+	b.mu.Unlock()
+	for _, text := range texts {
+		c.Toast(text)
+	}
+}
+
+func (a *App) xpiDialogFrame(c *ui.Context) {
+	b := &a.xpiBridge
+	b.mu.Lock()
+	if b.cur == nil && len(b.queue) > 0 {
+		req := b.queue[0]
+		b.queue = b.queue[1:]
+		req.open = true
+		req.draft = req.value
+		b.cur = req
+	}
+	req := b.cur
+	b.mu.Unlock()
+	if req == nil {
+		return
+	}
+	switch req.kind {
+	case xpiUIAlert:
+		if ret := ui.AlertDialog(c, &req.open, xpiDialogTitle(req), req.text, "好"); ret != -1 {
+			a.xpiFinish(req, xpiUIResult{ok: true})
+			c.Invalidate()
+		}
+	case xpiUIConfirm:
+		if ret := ui.AlertDialog(c, &req.open, xpiDialogTitle(req), req.text, "取消", "确定"); ret != -1 {
+			a.xpiFinish(req, xpiUIResult{ok: ret == 1})
+			c.Invalidate()
+		}
+	case xpiUIPrompt:
+		a.xpiPromptFrame(c, req)
+	}
+}
+
+func (a *App) xpiPromptFrame(c *ui.Context, req *xpiUIRequest) {
+	t := c.Theme()
+	done := false
+	ui.Modal(c, &req.open, func() {
+		ui.Column(c).Width(320).Gap(10).Children(func() {
+			ui.Text(c, xpiDialogTitle(req)).Bold()
+			if req.text != "" {
+				ui.Text(c, req.text).TextColor(t.TextMuted)
+			}
+			submit := ui.TextInputBase(c, &req.draft).AutoFocus().Label("输入").Submitted()
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if ui.Button(c, "取消").Clicked() {
+					req.ok = false
+					done = true
+				}
+				if ui.PrimaryButton(c, "确定").Clicked() {
+					submit = true
+				}
+				if submit {
+					req.ok = true
+					req.value = req.draft
+					done = true
+				}
+			})
+		})
+	})
+	if done {
+		req.open = false
+	}
+	if done || !req.open {
+		a.xpiFinish(req, xpiUIResult{ok: req.ok, value: req.value})
+		c.Invalidate()
+	}
+}
+
+func xpiDialogTitle(req *xpiUIRequest) string {
+	if strings.TrimSpace(req.title) != "" {
+		return req.title
+	}
+	if strings.TrimSpace(req.plugin) != "" {
+		return req.plugin
+	}
+	return "插件"
+}
+
+func (a *App) xpiFinish(req *xpiUIRequest, res xpiUIResult) {
+	b := &a.xpiBridge
+	b.mu.Lock()
+	if b.cur == req {
+		b.cur = nil
+	}
+	b.mu.Unlock()
+	req.release(res)
+}
+
+func (a *App) xpiSelectionSig() string {
+	chosen := a.lib.chosen.Len()
+	att := int64(0)
+	if tab := a.tabs().cur; tab != nil {
+		att = tab.att
+	}
+	var sig strings.Builder
+	sig.WriteString(a.cur.kind)
+	sig.WriteByte('|')
+	sig.WriteString(strconv.FormatInt(a.cur.id, 10))
+	sig.WriteByte('|')
+	sig.WriteString(strconv.FormatInt(a.selID, 10))
+	sig.WriteByte('|')
+	sig.WriteString(strconv.Itoa(chosen))
+	sig.WriteByte('|')
+	sig.WriteString(strconv.FormatInt(att, 10))
+	if chosen > 1 {
+		ids := a.chosenIDs()
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		for _, id := range ids {
+			sig.WriteByte('|')
+			sig.WriteString(strconv.FormatInt(id, 10))
+		}
+	}
+	return sig.String()
+}
+
+func (a *App) xpiSyncSelection() {
+	b := &a.xpiBridge
+	sig := a.xpiSelectionSig()
+	if b.selSig == sig {
+		return
+	}
+	b.selSig = sig
+	if b.selTimer != nil {
+		b.selTimer.Stop()
+	}
+	b.selTimer = time.AfterFunc(xpiBridgeDelay, func() {
+		a.onUI(func() { a.xpiSendSelection() })
+	})
+}
+
+func (a *App) xpiSendSelection() {
+	if a == nil || a.xpi == nil {
+		return
+	}
+	ids := a.chosenIDs()
+	if ids == nil {
+		ids = []int64{}
+	}
+	sel := xpi.Selection{ItemIDs: ids, LibraryID: 1}
+	if a.cur.kind == "coll" {
+		sel.CollectionID = a.cur.id
+	}
+	if tab := a.tabs().cur; tab != nil {
+		sel.ReaderItemID = tab.att
+	}
+	b := &a.xpiBridge
+	b.selTries++
+	b.lastSel = sel
+	a.refreshPluginBar()
+	m := a.xpi
+	a.bg(func() {
+		ctx, cancel := xpiBridgeContext()
+		time.AfterFunc(xpiBridgeTimeout, cancel)
+		m.SetSelection(ctx, sel)
+	})
+}
+
+func xpiBridgeContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), xpiBridgeTimeout)
+}
+
+func (a *App) xpiWatchChanges(stop <-chan struct{}) {
+	b := &a.xpiBridge
+	defer b.wg.Done()
+	a.xpiPollChanges()
+	ticker := time.NewTicker(xpiWatchInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			a.xpiPollChanges()
+		}
+	}
+}
+
+func (a *App) xpiPollChanges() {
+	if a == nil || a.st == nil {
+		return
+	}
+	n, err := a.st.ChangeCounter()
+	if err != nil {
+		return
+	}
+	b := &a.xpiBridge
+	b.mu.Lock()
+	base := !b.hasBase
+	changed := base || n != b.changes
+	b.mu.Unlock()
+	if !changed {
+		return
+	}
+	items, err := a.st.ItemStamps()
+	if err != nil {
+		return
+	}
+	colls, err := a.st.CollectionStamps()
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	oldItems, oldColls := b.items, b.colls
+	b.items, b.colls = items, colls
+	b.hasBase = true
+	b.changes = n
+	b.mu.Unlock()
+	if base {
+		return
+	}
+	a.xpiDispatchStamps(oldItems, items, oldColls, colls)
+}
+
+func (a *App) xpiDispatchStamps(oldItems, items map[int64]store.ItemStamp, oldColls, colls map[int64]string) {
+	itemEvents := xbridgeStampEvents(oldItems, items)
+	collEvents := xbridgeCollectionEvents(oldColls, colls)
+	seen := map[int64]bool{}
+	var touched []int64
+	for _, ids := range itemEvents {
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				touched = append(touched, id)
+			}
+		}
+	}
+	sort.Slice(touched, func(i, j int) bool { return touched[i] < touched[j] })
+	if m := a.xpi; m != nil {
+		a.bg(func() {
+			ctx, cancel := xpiBridgeContext()
+			time.AfterFunc(xpiBridgeTimeout, cancel)
+			for _, event := range []string{"add", "modify", "trash", "delete"} {
+				if ids := itemEvents[event]; len(ids) > 0 {
+					var extra map[string]any
+					if event == "modify" {
+						extra = xbridgeModifyExtra(oldItems, items, ids)
+					}
+					m.Notify(ctx, event, "item", ids, extra)
+				}
+			}
+			for _, event := range []string{"add", "modify", "delete"} {
+				if ids := collEvents[event]; len(ids) > 0 {
+					m.Notify(ctx, event, "collection", ids, nil)
+				}
+			}
+		})
+	}
+	if len(touched) > 0 {
+		a.onUI(func() {
+			a.invalidatePluginValues(touched)
+			a.invalidatePluginInfo(touched)
+		})
+	}
+}
+
+func xbridgeStampEvents(prev, next map[int64]store.ItemStamp) map[string][]int64 {
+	out := map[string][]int64{}
+	for id, stamp := range next {
+		old, ok := prev[id]
+		switch {
+		case !ok:
+			out["add"] = append(out["add"], id)
+		case !old.Deleted && stamp.Deleted:
+			out["trash"] = append(out["trash"], id)
+		case old.Modified != stamp.Modified || old.Version != stamp.Version || old.Deleted != stamp.Deleted || old.Color != stamp.Color:
+			out["modify"] = append(out["modify"], id)
+		}
+	}
+	for id := range prev {
+		if _, ok := next[id]; !ok {
+			out["delete"] = append(out["delete"], id)
+		}
+	}
+	xbridgeSortEvents(out)
+	return out
+}
+
+func xbridgeModifyExtra(prev, next map[int64]store.ItemStamp, ids []int64) map[string]any {
+	var out map[string]any
+	for _, id := range ids {
+		old, cur := prev[id], next[id]
+		if old.Color == cur.Color {
+			continue
+		}
+		if out == nil {
+			out = map[string]any{}
+		}
+		out[strconv.FormatInt(id, 10)] = map[string]any{"changed": map[string]any{"annotationColor": old.Color}}
+	}
+	return out
+}
+
+func xbridgeCollectionEvents(prev, next map[int64]string) map[string][]int64 {
+	out := map[string][]int64{}
+	for id, stamp := range next {
+		old, ok := prev[id]
+		if !ok {
+			out["add"] = append(out["add"], id)
+			continue
+		}
+		if old != stamp {
+			out["modify"] = append(out["modify"], id)
+		}
+	}
+	for id := range prev {
+		if _, ok := next[id]; !ok {
+			out["delete"] = append(out["delete"], id)
+		}
+	}
+	xbridgeSortEvents(out)
+	return out
+}
+
+func xbridgeSortEvents(events map[string][]int64) {
+	for _, ids := range events {
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	}
+}
+
+func (a *App) pluginReaderChanged(itemID int64, event string) {
+	if a == nil || a.xpi == nil {
+		return
+	}
+	m := a.xpi
+	a.bg(func() {
+		m.NotifyReader(context.Background(), itemID, event)
+	})
+}

@@ -1,0 +1,44 @@
+name: PR Gate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: pr-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Doccheck, Redline, Vet & Extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: ADR & PRD doccheck
+        run: go test -count=1 ./internal/doccheck
+
+      - name: Redline scan (no WebView / hidden window)
+        run: go test -count=1 .
+
+      - name: Go vet (exclude third_party)
+        run: go list ./... | grep -v third_party | xargs go vet
+
+      - name: Extension build, no-eval gate & tests
+        working-directory: extension
+        run: npm test

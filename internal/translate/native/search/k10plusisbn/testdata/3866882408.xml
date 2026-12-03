@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/"><zs:version>1.1</zs:version><zs:numberOfRecords>3</zs:numberOfRecords><zs:records><zs:record><zs:recordSchema/><zs:recordPacking>xml</zs:recordPacking><zs:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>     cam a22     2c 4500</leader>
+  <controlfield tag="001">1025252918</controlfield>
+  <controlfield tag="003">DE-627</controlfield>
+  <controlfield tag="005">20260123011400.0</controlfield>
+  <controlfield tag="007">cr uuu---uuuuu</controlfield>
+  <controlfield tag="008">180627s2012    xx |||||o     00| ||ger c</controlfield>
+  <datafield tag="020" ind1=" " ind2=" ">
+    <subfield code="a">9783866882416</subfield>
+    <subfield code="9">978-3-86688-241-6</subfield>
+  </datafield>
+  <datafield tag="024" ind1="3" ind2=" ">
+    <subfield code="a">9783866882416</subfield>
+  </datafield>
+  <datafield tag="024" ind1="7" ind2=" ">
+    <subfield code="a">10.3726/b11976</subfield>
+    <subfield code="2">doi</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(DE-627)1025252918</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(DE-599)GBV1025252918</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(OCoLC)1043939002</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(PLANG)9783866882416</subfield>
+  </datafield>
+  <datafield tag="035" ind1=" " ind2=" ">
+    <subfield code="a">(DE-627-1)044363079</subfield>
+  </datafield>
+  <datafield tag="040" ind1=" " ind2=" ">
+    <subfield code="a">DE-627</subfield>
+    <subfield code="b">ger</subfield>
+    <subfield code="c">DE-627</subfield>
+    <subfield code="e">rakwb</subfield>
+  </datafield>
+  <datafield tag="041" ind1=" " ind2=" ">
+    <subfield code="a">ger</subfield>
+  </datafield>
+  <datafield tag="072" ind1=" " ind2="7">
+    <subfield code="a">FOR 024000</subfield>
+    <subfield code="2">bisacsh</subfield>
+  </datafield>
+  <datafield tag="072" ind1=" " ind2="7">
+    <subfield code="a">FOR 024000</subfield>
+    <subfield code="2">bisacsh</subfield>
+  </datafield>
+  <datafield tag="072" ind1=" " ind2="7">
+    <subfield code="a">9568</subfield>
+    <subfield code="2">wsb</subfield>
+  </datafield>
+  <datafield tag="100" ind1="1" ind2=" ">
+    <subfield code="8">1\p</subfield>
+    <subfield code="a">Karl, Katrin Bente</subfield>
+    <subfield code="d">1979-</subfield>
+    <subfield code="e">VerfasserIn</subfield>
+    <subfield code="0">(DE-588)1015023843</subfield>
+    <subfield code="0">(DE-627)705319350</subfield>
+    <subfield code="0">(DE-576)350001235</subfield>
+    <subfield code="4">aut</subfield>
+  </datafield>
+  <datafield tag="245" ind1="1" ind2="0">
+    <subfield code="a">Bilinguale Lexik</subfield>
+    <subfield code="c">Katrin Bente Karl</subfield>
+  </datafield>
+  <datafield tag="250" ind1=" " ind2=" ">
+    <subfield code="a">1st, New ed</subfield>
+  </datafield>
+  <datafield tag="264" ind1=" " ind2="1">
+    <subfield code="a">Frankfurt a.M</subfield>
+    <subfield code="b">Peter Lang GmbH, Internationaler Verlag der Wissenschaften</subfield>
+    <subfield code="c">2012</subfield>
+  </datafield>
+  <datafield tag="300" ind1=" " ind2=" ">
+    <subfield code="a">1 Online-Ressource (387 p)</subfield>
+  </datafield>
+  <datafield tag="336" ind1=" " ind2=" ">
+    <subfield code="a">Text</subfield>
+    <subfield code="b">txt</subfield>
+    <subfield code="2">rdacontent</subfield>
+  </datafield>
+  <datafield tag="337" ind1=" " ind2=" ">
+    <subfield code="a">Computermedien</subfield>
+    <subfield code="b">c</subfield>
+    <subfield code="2">rdamedia</subfield>
+  </datafield>
+  <datafield tag="338" ind1=" " ind2=" ">
+    <subfield code="a">Online-Ressource</subfield>
+    <subfield code="b">cr</subfield>
+    <subfield code="2">rdacarrier</subfield>
+  </datafield>
+  <datafield tag="490" ind1="0" ind2=" ">
+    <subfield code="a">Slavolinguistica</subfield>
+    <subfield code="v">15</subfield>
+  </datafield>
+  <datafield tag="520" ind1=" " ind2=" ">
+    <subfield code="a">Was ist das Besondere an bilingualer Lexik? Während Entlehnungen und Code-Switching in der bisherigen Forschung breit untersucht wurden, widmet sich die vorliegende Arbeit einem Desiderat und untersucht ausführlich die theoretische und empirische Natur nicht materieller lexikalischer Transfers (u.a. auch bekannt als Calques) bezogen auf die aktuelle Kontaktsituation des Russischen mit dem Deutschen. Im Theorieteil der Arbeit erfolgt eine Abgrenzung möglicher Kontaktphänomene und eine Subklassifizierung der nicht materiellen lexikalischen Transfers in insgesamt fünf Kategorien. Im empirischen Teil werden ein umfangreiches bilinguales Korpus, bestehend aus spontaner mündlicher Kommunikation sowie schriftlicher Sprachproduktion, ausgewertet und Ergebnisse einer computerunterstützt durchgeführten Bewertungsaufgabe präsentiert. Wo in dem einen Teil die realen Vorkommen im Vordergrund stehen, ist es in dem anderen Teil die Bewertung von nicht materiellen lexikalischen Transfers wie otkladyvat' na dlinnuju skamejku 'auf die lange Bank schieben`, wobei die Urteile Bilingualer mit denjenigen einer monolingualen Kontrollgruppe verglichen werden</subfield>
+  </datafield>
+  <datafield tag="520" ind1=" " ind2=" ">
+    <subfield code="a">1. Teil: Einleitung  -  Aufbau und Fragestellung der Arbeit  -  Grundlegende Charakteristika von Sprache und ihre Implikationen für dieSprachbetrachtung -  Lexik (-ologie), lexikalisch und lexikalischer Transfer  - 2. Teil: Theorie -  Allgemeiner Forschungsüberblick -  Die Sprachkontaktforschung  -  Die Entstehung der Sprachkontaktforschung  -  Begriffsbestimmungen: Zweisprachigkeit und Sprachkontakt -  Folgen des Sprachkontakts -  Einige Framework-Modelle in der Sprachkontaktforschung  - Das Matrix Language Frame Model (Myers-Scotton)  - Die borrowing scale (Thomason/Kaufman)  - Das language production model (Levelt)  - Grammatical replication (Heine/Kuteva)  - Das Code-Copying model (Johanson) -  Welche Sprache beeinflusst welche im Sprachkontakt?  -  Attrition vs. incomplete learners und heritage speakers: Definitorische Kriterien -  Die Forschung zum russisch-deutschen Sprachkontakt  -  Die Entstehung der russisch-deutschen Sprachkontaktsituation  -  Grundlegende Arbeiten zur russisch-deutschen Sprachkontaktforschung  - Übersichtswerke  - Untersuchungen zu erwachsenen Bilingualen -  Ausgewählte andere Arbeiten im Sprachkontaktbereich -  Grundlegende Werke aus dem Bereich der Kontrastiven Linguistik, speziellder kontrastiven Phraseologie  -  Spezieller Forschungsüberblick zu nicht materiellen lexikalischen Transfers -  Einleitung  -  Geschichtlicher Abriss über Ansätze zu nicht materiellen lexikalischen Transfersin der Forschung -  Die russisch-deutsche Sprachkontaktforschung zu nicht materiellen lexikalischenTransfers -  Andere Arbeiten aus der Sprachkontaktforschung zu nicht materiellenlexikalischen Transfers -  Eigene Klassifikation -  Einleitung  -  Transfertypen -  Nicht materieller lexikalischer Transfer -  Kriterien - Lexikologisches Kriterium  - Kriterium der Größe der sprachlichen Einheit - Kriterium der Idiomatizität  - Kriterium der Übertragung der Struktur vs. der Semantik -  Subkategorien - Bedeutungstransfer  - Semantischer Phraseologismentransfer  - Struktureller Phraseologismentransfer - Wortbildungstransfer  - Kollokationstransfer -  Überschneidungen zwischen den Kategorien  - 3. Teil: Die Ebene der Sprachproduktion  -  Beschreibung des Korpus  -  Einteilung der Probanden in Probandengruppen  -  Die Korpora  -  Das mündliche Korpus  -  Das schriftliche Korpus  - Internetfragebogen  - Fragebogen Phraseologismen - Sonstige schriftliche Daten  -  Analyse  -  Analyse mündliches Korpus -  Bedeutungstransfer -  Kollokationstransfer  -  Übergeneralisierung  -  Wortbildungstransfer -  Phraseologismentransfer  -  Sonstige Auffälligkeiten -  Verteilung der klassifizierten Vorkommen auf die unterschiedlichen Subkorporaund Bezug zu den Probandengruppen -  Zusammenfassung -  Analyse schriftliches Korpus -  Strukturelle Ebene -  Kollokationen und Kollokationstransfer - Funktionsverbgefüge  - Periphere Kollokationen  -  Struktureller Phraseologismentransfer -  Wortbildungstransfers  -  Exkurs: nicht lexikalische strukturelle Modifikationen -  Zusammenfassung strukturelle Modifikationen und Bezug zu Probandengruppen  -  Semantische Ebene -  Semantischer Phraseologismentransfer  - Internetfragebogen - Fragebogen Phraseologismen  -  Bedeutungstransfer  -  Zusammenfassung zu den Transfers der semantischen Ebene  -  Zusammenfassung: Ebene der Sprachproduktion  - 4. Teil: Die Ebene der Sprachbewertung  -  Zur Methode  -  Die Probanden  -  Die Kontrollgruppe -  Die Experimentalgruppe -  Zum linguistischen Material -  Satztyp 1: Die korrekten Sätze  -  Satztyp 2: Die falschen Sätze  -  Satztyp 3: Die modifizierten Sätze  -  Der Experimentablauf -  Implikationen für die Auswertung aus dem Experimentablauf und Art dergewonnenen Daten -  Auswertung -  Überblick über alle Sätze: Kontrollgruppe vs. Experimentalgruppe -  Satzperspektive  -  Probandenperspektive  -  Die korrekten Sätze  -  Satzperspektive  -  Probandenperspektive  -  Zusammenfassung -  Die falschen Sätze  -  Satzperspektive  -  Probandenperspektive  -  Zusammenfassung -  Die modifizierten Sätze  -  Überblick: Alle modifizierten Sätze - Satzperspektive - Probandenperspektive  -  Bedeutungstransfer - Satzperspektive - Probandenperspektive  -  Kollokationstransfer  - Satzperspektive - Probandenperspektive  -  Wortbildungstransfer - Satzperspektive - Probandenperspektive  -  Struktureller Phraseologismentransfer  - Satzperspektive - Probandenperspektive  -  Zusammenfassung der Ergebnisse  -  Satzperspektive – Zusammenfassung und Anwendung des Vierfelder &gt;2-Tests  -  Probandenperspektive – Zusammenfassung und Anwendung des t-Tests -  Die Subgruppen der Experimentalgruppe und Bezug zu soziolinguistischenVariablen  - 5. Teil: Zusammenfassung und Diskussion  -  Zusammenfassung der Ergebnisse -  Methodische Probleme und Ausblick -  CD-ROM, mit den Teilen:- Dokumente zur Sprachproduktion- Mündlicher Teil: Transkriptionszeichen, Tabellen und Diagramme zu denVorkommen nicht materieller lexikalischer Transfers- Schriftlicher Teil: Muster diverser Fragebögen- Dokumente zur Sprachbewertung- Muster, Überblickstabellen und Instruktion- Histogramme und Abbildungen- Soziolinguistische Variablen zu den Probandengruppen- Berechnungen Vierfelder 2-Test und t-Test</subfield>
+  </datafield>
+  <datafield tag="650" ind1=" " ind2="4">
+    <subfield code="a">FOR024000</subfield>
+  </datafield>
+  <datafield tag="776" ind1="1" ind2=" ">
+    <subfield code="z">9783866882409</subfield>
+  </datafield>
+  <datafield tag="776" ind1="0" ind2="8">
+    <subfield code="i">Erscheint auch als</subfield>
+    <subfield code="n">Druck-Ausgabe</subfield>
+    <subfield code="z">9783866882409</subfield>
+  </datafield>
+  <datafield tag="856" ind1="4" ind2="0">
+    <subfield code="u">https://www.peterlang.com/search?searchstring=9783866882416</subfield>
+    <subfield code="m">X:PETERLANG</subfield>
+    <subfield code="x">Verlag</subfield>
+    <subfield code="z">lizenzpflichtig</subfield>
+    <subfield code="3">Volltext</subfield>
+    <subfield code="7">1</subfield>
+  </datafield>
+  <datafield tag="883" ind1=" " ind2=" ">
+    <subfield code="8">1\p</subfield>
+    <subfield code="a">cgwrk</subfield>
+    <subfield code="d">20241001</subfield>
+    <subfield code="q">DE-101</subfield>
+    <subfield code="u">https://d-nb.info/provenance/plan#cgwrk</subfield>
+  </datafield>
+  <datafield tag="912" ind1=" " ind2=" ">
+    <subfield code="a">ZDB-114-VOS</subfield>
+  </datafield>
+  <datafield tag="912" ind1=" " ind2=" ">
+    <subfield code="a">ZDB-114-LAC</subfield>
+  </datafield>
+  <datafield tag="912" ind1=" " ind2=" ">
+    <subfield code="a">ZDB-114-LGC</subfield>
+  </datafield>
+  <datafield tag="924" ind1="1" ind2=" ">
+    <subfield code="a">1783039310</subfield>
+    <subfield code="b">DE-18</subfield>
+    <subfield code="9">18</subfield>
+    <subfield code="c">GBV</subfield>
+    <subfield code="d">d</subfield>
+    <subfield code="k">https://www.peterlang.com/view/product/85160?format=EPDF</subfield>
+    <subfield code="k">http://emedien.sub.uni-hamburg.de/han/peter-lang/www.peterlang.com/view/product/85160?format=EPDF</subfield>
+    <subfield code="y">Volltextzugang Campus</subfield>
+    <subfield code="y">Nur für Angehörige der Universität Hamburg: Volltextzugang von außerhalb des Campus</subfield>
+  </datafield>
+  <datafield tag="924" ind1="1" ind2=" ">
+    <subfield code="a">1781740410</subfield>
+    <subfield code="b">DE-7</subfield>
+    <subfield code="9">7</subfield>
+    <subfield code="c">GBV</subfield>
+    <subfield code="d">b</subfield>
+    <subfield code="e">n</subfield>
+    <subfield code="k">http://www.peterlang.com/view/product/85160?format=EPDF</subfield>
+  </datafield>
+  <datafield tag="924" ind1="1" ind2=" ">
+    <subfield code="a">4914073749</subfield>
+    <subfield code="b">DE-89</subfield>
+    <subfield code="9">89</subfield>
+    <subfield code="c">GBV</subfield>
+    <subfield code="d">d</subfield>
+  </datafield>
+  <datafield tag="924" ind1="1" ind2=" ">
+    <subfield code="a">4842280506</subfield>
+    <subfield code="b">DE-517</subfield>
+    <subfield code="9">517</subfield>
+    <subfield code="c">GBV</subfield>
+    <subfield code="d">d</subfield>
+    <subfield code="k">https://www.peterlang.com/search?searchstring=9783866882416</subfield>
+  </datafield>
+  <datafield tag="951" ind1=" " ind2=" ">
+    <subfield code="a">BO</subfield>
+  </datafield>
+</record></zs:recordData><zs:recordPosition>1</zs:recordPosition></zs:record></zs:records><zs:echoedSearchRetrieveRequest><zs:version>1.1</zs:version><zs:query>pica.isb=3866882408</zs:query><zs:maximumRecords>1</zs:maximumRecords><zs:recordPacking>xml</zs:recordPacking></zs:echoedSearchRetrieveRequest></zs:searchRetrieveResponse>

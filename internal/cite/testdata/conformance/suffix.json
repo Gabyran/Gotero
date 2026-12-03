@@ -1,0 +1,22 @@
+{
+  "id": "SUFF0001",
+  "type": "book",
+  "language": "en",
+  "publisher": "Harper & Brothers",
+  "publisher-place": "New York",
+  "title": "Stride Toward Freedom",
+  "author": [
+    {
+      "family": "King",
+      "given": "Martin Luther",
+      "suffix": "Jr."
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        1958
+      ]
+    ]
+  }
+}

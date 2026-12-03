@@ -1,0 +1,186 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"math"
+
+	"github.com/egoist/mygo/ui"
+	"gotero/internal/nreader"
+)
+
+const inkEraserRadius = 8
+
+type eraserCursor struct {
+	on   bool
+	page int
+	pt   nreader.Point
+}
+
+type inkEraser struct {
+	active bool
+	page   int
+	last   nreader.Point
+	keys   map[string]bool
+}
+
+func eraseInkPaths(paths [][]nreader.Point, from, to nreader.Point, radius float32) [][]nreader.Point {
+	out := make([][]nreader.Point, 0, len(paths))
+	for _, path := range paths {
+		run := make([]nreader.Point, 0, len(path))
+		for _, pt := range path {
+			if inkPointTouched(pt, from, to, radius) {
+				if len(run) > 1 {
+					out = append(out, run)
+				}
+				run = make([]nreader.Point, 0, len(path))
+				continue
+			}
+			run = append(run, pt)
+		}
+		if len(run) > 1 {
+			out = append(out, run)
+		}
+	}
+	return out
+}
+
+func inkPointTouched(pt, from, to nreader.Point, radius float32) bool {
+	dx, dy := to.X-from.X, to.Y-from.Y
+	if dx == 0 && dy == 0 {
+		return math.Hypot(float64(pt.X-from.X), float64(pt.Y-from.Y)) <= float64(radius)
+	}
+	t := ((pt.X-from.X)*dx + (pt.Y-from.Y)*dy) / (dx*dx + dy*dy)
+	t = clampF(t, 0, 1)
+	x, y := from.X+t*dx, from.Y+t*dy
+	return math.Hypot(float64(pt.X-x), float64(pt.Y-y)) <= float64(radius)
+}
+
+func inkPointCount(paths [][]nreader.Point) int {
+	n := 0
+	for _, path := range paths {
+		n += len(path)
+	}
+	return n
+}
+
+func eraserRing(box nreader.PageBox, pt nreader.Point, zoom float32) (ui.Rect, bool) {
+	return eraserRingFor(box, pt, zoom, inkEraserRadius)
+}
+
+func eraserRingFor(box nreader.PageBox, pt nreader.Point, zoom, radius float32) (ui.Rect, bool) {
+	if pt.X < 0 || pt.Y < 0 || pt.X > box.Points.W || pt.Y > box.Points.H {
+		return ui.Rect{}, false
+	}
+	l := nreader.Layout{Zoom: zoom}
+	cx, cy := l.DisplayPoint(box, pt.X, pt.Y)
+	rad := radius * zoom
+	return ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}, true
+}
+
+func (r *nativeReader) trackEraser(x, y float32) {
+	if r.layout == nil || r.tool != toolEraser {
+		r.eraser = eraserCursor{}
+		return
+	}
+	cx, cy := x+r.scrollX, y+r.scroll
+	page := r.layout.PageAtPoint(cx, cy)
+	box := r.layout.Pages[page]
+	if cx < box.X || cx > box.X+box.W || cy < box.Y || cy > box.Y+box.H {
+		r.eraser = eraserCursor{}
+		return
+	}
+	px, py := r.layout.PagePoint(box, cx-box.X, cy-box.Y)
+	pt := nreader.Point{X: px, Y: py}
+	if _, ok := eraserRingFor(box, pt, r.layout.Zoom, r.eraserRadius()); !ok {
+		r.eraser = eraserCursor{}
+		return
+	}
+	r.eraser = eraserCursor{on: true, page: page, pt: pt}
+}
+
+func (r *nativeReader) eraserStart(page int, pt nreader.Point) {
+	if r.opts.ReadOnly {
+		r.status = "文档只读"
+		return
+	}
+	r.erase = inkEraser{active: true, page: page, last: pt, keys: map[string]bool{}}
+	r.eraseInkAt(page, pt, pt)
+}
+
+func (r *nativeReader) eraserMove(page int, pt nreader.Point) {
+	if !r.erase.active || page != r.erase.page {
+		return
+	}
+	r.eraseInkAt(page, r.erase.last, pt)
+	r.erase.last = pt
+}
+
+func (r *nativeReader) eraseInkAt(page int, from, to nreader.Point) {
+	for i := range r.annots {
+		a := &r.annots[i]
+		if a.Page != page || a.Type != nreader.TypeInk || a.External || len(a.Paths) == 0 {
+			continue
+		}
+		paths := eraseInkPaths(a.Paths, from, to, r.eraserRadius())
+		if inkPointCount(paths) == inkPointCount(a.Paths) && len(paths) == len(a.Paths) {
+			continue
+		}
+		a.Paths = paths
+		r.erase.keys[a.Key] = true
+	}
+}
+
+func (r *nativeReader) eraserCommit() {
+	keys := r.erase.keys
+	page := r.erase.page
+	r.erase = inkEraser{}
+	if len(keys) == 0 {
+		return
+	}
+	if r.opts.Store == nil {
+		r.status = "没有可写的数据库"
+		return
+	}
+	var del []string
+	var upd []int
+	for i := range r.annots {
+		a := &r.annots[i]
+		if !keys[a.Key] {
+			continue
+		}
+		if len(a.Paths) == 0 {
+			del = append(del, a.Key)
+			continue
+		}
+		a.Position = string(inkPositionAfterErase(*a, r.pageH(a.Page)))
+		a.DateModified = isoNow()
+		upd = append(upd, i)
+	}
+	for _, i := range upd {
+		if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
+			r.status = "保存墨迹失败: " + err.Error()
+			return
+		}
+	}
+	for _, key := range del {
+		r.deleteAnnotation(key)
+		if _, ok := r.annotationByKey(key); ok {
+			return
+		}
+	}
+	r.invalidatePage(page)
+	if len(del) > 0 {
+		r.status = fmt.Sprintf("已擦除墨迹，删掉 %d 条批注", len(del))
+	} else {
+		r.status = "墨迹已擦除"
+	}
+}
+
+func inkPositionAfterErase(a nreader.Annotation, pageH float32) []byte {
+	return inkPositionWidth(a, pageH, inkWidthPoints(a))
+}
+
+func roundCoord(v float32) float64 {
+	return math.Round(float64(v)*100) / 100
+}

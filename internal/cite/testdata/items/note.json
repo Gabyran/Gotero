@@ -1,0 +1,12 @@
+{
+  "key": "NOTE0001",
+  "version": 1,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "NOTE0001",
+    "version": 1,
+    "itemType": "note",
+    "note": "<div><h1>Meeting notes</h1><p>Read <i>Ficciones</i> again &amp; take notes.</p></div>",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

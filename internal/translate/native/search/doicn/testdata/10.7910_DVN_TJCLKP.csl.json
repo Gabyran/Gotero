@@ -1,0 +1,26 @@
+{
+  "type": "dataset",
+  "id": "https://doi.org/10.7910/dvn/tjclkp",
+  "categories": [
+    "Social Sciences"
+  ],
+  "author": [
+    {
+      "family": "Durbin",
+      "given": "Philip"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        2017
+      ]
+    ]
+  },
+  "abstract": "The tabular file contains information on known Harvard repositories on GitHub, such as the number of stars, programming language, day last updated, number of open issues, size, number of forks, repository URL, create date, and description. Each repository has a corresponding JSON file (see primary-data.zip) that was retrieved using the GitHub API with code and a list of repositories available from &lt;a href=\"https://github.com/IQSS/open-source-at-harvard\"&gt;https://github.com/IQSS/open-source-at-harvard&lt;/a&gt;.",
+  "DOI": "10.7910/DVN/TJCLKP",
+  "publisher": "Harvard Dataverse",
+  "title": "Open Source at Harvard",
+  "URL": "https://dataverse.harvard.edu/citation?persistentId=doi:10.7910/DVN/TJCLKP",
+  "version": "5.0"
+}

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doi_records>
+  <doi_record owner="10.1017" timestamp="2021-08-26 16:54:22">
+    <crossref>
+      <book book_type="monograph">
+        <book_metadata>
+          <contributors>
+            <person_name sequence="first" contributor_role="author">
+              <given_name>Stephen C.</given_name>
+              <surname>Levinson</surname>
+            </person_name>
+          </contributors>
+          <titles>
+            <title>Pragmatics</title>
+            <subtitle />
+          </titles>
+          <edition_number>1</edition_number>
+          <publication_date media_type="online">
+            <month>05</month>
+            <day>28</day>
+            <year>2018</year>
+          </publication_date>
+          <publication_date media_type="print">
+            <month>06</month>
+            <day>09</day>
+            <year>1983</year>
+          </publication_date>
+          <isbn media_type="print">9780521222358</isbn>
+          <isbn media_type="electronic">9780511813313</isbn>
+          <isbn media_type="print">9780521294140</isbn>
+          <publisher>
+            <publisher_name>Cambridge University Press</publisher_name>
+          </publisher>
+          <program name="AccessIndicators">
+            <license_ref start_date="2018-05-28">https://www.cambridge.org/core/terms</license_ref>
+          </program>
+          <doi_data>
+            <doi>10.1017/CBO9780511813313</doi>
+            <resource>https://www.cambridge.org/core/product/identifier/9780511813313/type/book</resource>
+          </doi_data>
+        </book_metadata>
+        <content_item component_type="chapter" publication_type="full_text">
+          <titles>
+            <title>Preface</title>
+          </titles>
+          <publication_date>
+            <year>1983</year>
+            <month>6</month>
+            <day>9</day>
+          </publication_date>
+          <pages>
+            <first_page>ix</first_page>
+            <last_page>xiii</last_page>
+          </pages>
+          <doi_data>
+            <doi>10.1017/CBO9780511813313.002</doi>
+            <resource>https://www.cambridge.org/highereducation/books/pragmatics/6D0011901AE9E92CBC1F5F21D7C598C3?chapterId=CBO9780511813313A006#contents</resource>
+            <collection property="crawler-based">
+              <item crawler="iParadigms">
+                <resource>https://www.cambridge.org/core/services/aop-cambridge-core/content/view/17E8343A563B00AAC034EEADCB518C37</resource>
+              </item>
+            </collection>
+          </doi_data>
+        </content_item>
+      </book>
+    </crossref>
+  </doi_record>
+</doi_records>

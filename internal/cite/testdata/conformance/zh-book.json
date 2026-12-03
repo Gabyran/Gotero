@@ -1,0 +1,22 @@
+{
+  "id": "ZHBOOK01",
+  "type": "book",
+  "language": "zh-CN",
+  "number-of-pages": "128",
+  "publisher": "远山出版社",
+  "publisher-place": "北京",
+  "title": "乡土中国",
+  "author": [
+    {
+      "family": "费",
+      "given": "孝通"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        2012
+      ]
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "BSEC0001",
+  "type": "chapter",
+  "container-title": "The Harvard Book of Contemporary American Poetry",
+  "language": "en",
+  "page": "101-103",
+  "publisher": "Harvard University Press",
+  "publisher-place": "Cambridge, MA",
+  "title": "The Idea of Order at Key West",
+  "author": [
+    {
+      "family": "Stevens",
+      "given": "Wallace"
+    }
+  ],
+  "editor": [
+    {
+      "family": "Vendler",
+      "given": "Helen"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        1985
+      ]
+    ]
+  }
+}

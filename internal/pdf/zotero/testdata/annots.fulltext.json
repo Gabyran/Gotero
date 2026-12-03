@@ -1,0 +1,5 @@
+{
+  "text": "Zotero annotation fixture, page one.\nThe quick brown fox jumps over the lazy dog.\nHighlighted text spans two lines here and continues on the second line of the paragraph.\nUnderline this word: important.\nA café menu lists crème brûlée.\nHyphenated words break across lines.\nComment equals text here.\n\n\n\fSecond page is rotated ninety degrees.\nIts crop box origin is not zero.\nBottom line near the crop edge.",
+  "extractedPages": 2,
+  "totalPages": 2
+}

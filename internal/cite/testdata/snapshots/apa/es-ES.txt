@@ -1,0 +1,59 @@
+=== BIBLIOGRAPHY TEXT (bibliography) ===
+Booth, W. C., Colomb, G. G., & Williams, J. M. (2016). The Craft of Research (4th ed.). University of Chicago Press.
+Borges, J. L. (1944). Ficciones. Sur.
+Citation Style Language Consortium. (2024, enero 15). CSL Specification. Citation Style Language. https://docs.citationstyles.org/en/stable/specification.html
+Full Text PDF. (s. f.). Recuperado 1 de febrero de 2024, de https://example.org/paper.pdf
+García López, M. (2018). La novela histórica en la España contemporánea [Tesis doctoral]. Universidad Complutense de Madrid.
+Hopper, G. (Guest), Lovelace, A. (Host). (2023, septiembre 1). What Is a Citation? (No. 12) [Broadcast]. https://example.org/podcast/12
+King, M. L., Jr. (1958). Stride Toward Freedom. Harper & Brothers.
+LeCun, Y., Bengio, Y., & Hinton, G. (2015). Deep Learning. Nature, 521(7553), 436-444. https://doi.org/10.1038/nature14539
+Livy. (429a. C.). Ancient Rome. Loeb. (Obra original publicada en 100a. C., Teubner)
+Lorris, G. de. (vers 1230). Le Roman de la Rose. Champion.
+Meeting notes. (s. f.).
+Rawls, J. (1971). A Theory of Justice. Harvard University Press. https://doi.org/10.4159/9780674042605 (Obra original publicada en 1971, Belknap Press)
+Stevens, W. (1985). The Idea of Order at Key West. En H. Vendler (Ed.), The Harvard Book of Contemporary American Poetry (pp. 101-103). Harvard University Press.
+van Gogh, V. (2009). Vincent van Gogh: The Letters (L. Jansen, Ed.). Thames & Hudson.
+张隆溪, & 王宁. (2019). 中西文化比较研究的方法论反思. 读书, 12(3), 45-53.
+费孝通. (2012). 乡土中国. 远山出版社.
+
+=== BIBLIOGRAPHY HTML (bibliography) ===
+<div class="csl-bib-body" style="line-height: 2; margin-left: 2em; text-indent:-2em;">
+  <div class="csl-entry">Booth, W. C., Colomb, G. G., &#38; Williams, J. M. (2016). <i>The Craft of Research</i> (4th ed.). University of Chicago Press.</div>
+  <div class="csl-entry">Borges, J. L. (1944). <i>Ficciones</i>. Sur.</div>
+  <div class="csl-entry">Citation Style Language Consortium. (2024, enero 15). <i>CSL Specification</i>. Citation Style Language. <a href="https://docs.citationstyles.org/en/stable/specification.html">https://docs.citationstyles.org/en/stable/specification.html</a></div>
+  <div class="csl-entry"><i>Full Text PDF</i>. (s. f.). Recuperado 1 de febrero de 2024, de <a href="https://example.org/paper.pdf">https://example.org/paper.pdf</a></div>
+  <div class="csl-entry">García López, M. (2018). <i>La novela histórica en la España contemporánea</i> [Tesis doctoral]. Universidad Complutense de Madrid.</div>
+  <div class="csl-entry">Hopper, G. (Guest), Lovelace, A. (Host). (2023, septiembre 1). <i>What Is a Citation?</i> (No. 12) [Broadcast]. <a href="https://example.org/podcast/12">https://example.org/podcast/12</a></div>
+  <div class="csl-entry">King, M. L., Jr. (1958). <i>Stride Toward Freedom</i>. Harper &#38; Brothers.</div>
+  <div class="csl-entry">LeCun, Y., Bengio, Y., &#38; Hinton, G. (2015). Deep Learning. <i>Nature</i>, <i>521</i>(7553), 436-444. <a href="https://doi.org/10.1038/nature14539">https://doi.org/10.1038/nature14539</a></div>
+  <div class="csl-entry">Livy. (429a. C.). <i>Ancient Rome</i>. Loeb. (Obra original publicada en 100a. C., Teubner)</div>
+  <div class="csl-entry">Lorris, G. de. (vers 1230). <i>Le Roman de la Rose</i>. Champion.</div>
+  <div class="csl-entry"><i>Meeting notes</i>. (s. f.).</div>
+  <div class="csl-entry">Rawls, J. (1971). <i>A Theory of Justice</i>. Harvard University Press. <a href="https://doi.org/10.4159/9780674042605">https://doi.org/10.4159/9780674042605</a> (Obra original publicada en 1971, Belknap Press)</div>
+  <div class="csl-entry">Stevens, W. (1985). The Idea of Order at Key West. En H. Vendler (Ed.), <i>The Harvard Book of Contemporary American Poetry</i> (pp. 101-103). Harvard University Press.</div>
+  <div class="csl-entry">van Gogh, V. (2009). <i>Vincent van Gogh: The Letters</i> (L. Jansen, Ed.). Thames &#38; Hudson.</div>
+  <div class="csl-entry">张隆溪, &#38; 王宁. (2019). 中西文化比较研究的方法论反思. <i>读书</i>, <i>12</i>(3), 45-53.</div>
+  <div class="csl-entry">费孝通. (2012). <i>乡土中国</i>. 远山出版社.</div>
+</div>
+=== BIBLIOGRAPHY RTF (bibliography) ===
+{\rtf \li720 \fi-720 \sl480 \slmult1 \sa0 Booth, W. C., Colomb, G. G., & Williams, J. M. (2016). {\i{}The Craft of Research} (4th ed.). University of Chicago Press.\
+Borges, J. L. (1944). {\i{}Ficciones}. Sur.\
+Citation Style Language Consortium. (2024, enero 15). {\i{}CSL Specification}. Citation Style Language. https://docs.citationstyles.org/en/stable/specification.html\
+{\i{}Full Text PDF}. (s.\uc0\u160{}f.). Recuperado 1 de febrero de 2024, de https://example.org/paper.pdf\
+Garc\uc0\u237{}a L\uc0\u243{}pez, M. (2018). {\i{}La novela hist\uc0\u243{}rica en la Espa\uc0\u241{}a contempor\uc0\u225{}nea} [Tesis doctoral]. Universidad Complutense de Madrid.\
+Hopper, G. (Guest), Lovelace, A. (Host). (2023, septiembre 1). {\i{}What Is a Citation?} (No. 12) [Broadcast]. https://example.org/podcast/12\
+King, M. L., Jr. (1958). {\i{}Stride Toward Freedom}. Harper & Brothers.\
+LeCun, Y., Bengio, Y., & Hinton, G. (2015). Deep Learning. {\i{}Nature}, {\i{}521}(7553), 436-444. https://doi.org/10.1038/nature14539\
+Livy. (429a.\uc0\u160{}C.). {\i{}Ancient Rome}. Loeb. (Obra original publicada en 100a.\uc0\u160{}C., Teubner)\
+Lorris, G. de. (vers 1230). {\i{}Le Roman de la Rose}. Champion.\
+{\i{}Meeting notes}. (s.\uc0\u160{}f.).\
+Rawls, J. (1971). {\i{}A Theory of Justice}. Harvard University Press. https://doi.org/10.4159/9780674042605 (Obra original publicada en 1971, Belknap Press)\
+Stevens, W. (1985). The Idea of Order at Key West. En H. Vendler (Ed.), {\i{}The Harvard Book of Contemporary American Poetry} (pp. 101-103). Harvard University Press.\
+van Gogh, V. (2009). {\i{}Vincent van Gogh: The Letters} (L. Jansen, Ed.). Thames & Hudson.\
+\uc0\u24352{}\uc0\u38534{}\uc0\u28330{}, & \uc0\u29579{}\uc0\u23425{}. (2019). \uc0\u20013{}\uc0\u35199{}\uc0\u25991{}\uc0\u21270{}\uc0\u27604{}\uc0\u36739{}\uc0\u30740{}\uc0\u31350{}\uc0\u30340{}\uc0\u26041{}\uc0\u27861{}\uc0\u35770{}\uc0\u21453{}\uc0\u24605{}. {\i{}\uc0\u35835{}\uc0\u20070{}}, {\i{}12}(3), 45-53.\
+\uc0\u36153{}\uc0\u23389{}\uc0\u36890{}. (2012). {\i{}\uc0\u20065{}\uc0\u22303{}\uc0\u20013{}\uc0\u22269{}}. \uc0\u36828{}\uc0\u23665{}\uc0\u20986{}\uc0\u29256{}\uc0\u31038{}.\
+}
+=== CITATION TEXT ===
+(Booth et al., 2016, p. 12)
+=== CITATION HTML ===
+(Booth et al., 2016, p. 12)

@@ -1,0 +1,20 @@
+{
+  "key": "ESTH0001",
+  "version": 5,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "ESTH0001",
+    "version": 5,
+    "itemType": "thesis",
+    "title": "La novela histórica en la España contemporánea",
+    "creators": [
+      {"creatorType": "author", "firstName": "María", "lastName": "García López"}
+    ],
+    "thesisType": "Tesis doctoral",
+    "university": "Universidad Complutense de Madrid",
+    "place": "Madrid",
+    "date": "2018",
+    "language": "es",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

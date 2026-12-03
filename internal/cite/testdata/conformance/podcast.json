@@ -1,0 +1,30 @@
+{
+  "id": "POD00001",
+  "type": "broadcast",
+  "collection-title": "Cite Everything",
+  "language": "en",
+  "number": "12",
+  "title": "What Is a Citation?",
+  "URL": "https://example.org/podcast/12",
+  "host": [
+    {
+      "family": "Lovelace",
+      "given": "Ada"
+    }
+  ],
+  "guest": [
+    {
+      "family": "Hopper",
+      "given": "Grace"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        2023,
+        9,
+        1
+      ]
+    ]
+  }
+}

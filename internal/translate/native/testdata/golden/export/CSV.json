@@ -1,0 +1,11 @@
+{
+ "translatorID": "25f4c5e2-d790-4daa-a667-797619c7e2f2",
+ "label": "CSV",
+ "target": "csv",
+ "displayOptions": {
+  "exportCharset": "UTF-8xBOM",
+  "exportNotes": false
+ },
+ "itemsFile": "testdata/export_items.json",
+ "error": "Export failed: Cannot read properties of undefined (reading 'match')"
+}

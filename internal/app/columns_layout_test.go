@@ -1,0 +1,11 @@
+package app
+
+import (
+	"testing"
+)
+
+func layoutApp(t *testing.T) *App {
+	t.Helper()
+	a, _ := freshApp(t)
+	return a
+}

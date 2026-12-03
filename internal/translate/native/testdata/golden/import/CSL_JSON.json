@@ -1,0 +1,39 @@
+{
+ "translatorID": "bc03b4fe-436d-4a1f-ba59-de4d2d7a63f7",
+ "label": "CSL JSON",
+ "target": "json",
+ "priority": 100,
+ "cases": [
+  {
+   "input": "[\n\t{\n\t\t\"id\": \"http://zotero.org/users/96641/items/BDQRTS3T\",\n\t\t\"type\": \"book\",\n\t\t\"title\": \"Stochastic biomathematical models: With applications to neuronal modeling\",\n\t\t\"collection-title\": \"Lecture notes in mathematics\",\n\t\t\"publisher\": \"Springer\",\n\t\t\"publisher-place\": \"Heidelberg\",\n\t\t\"volume\": \"2058\",\n\t\t\"number-of-pages\": \"206\",\n\t\t\"event-place\": \"Heidelberg\",\n\t\t\"ISBN\": \"978-3-642-32156-6\",\n\t\t\"language\": \"en\",\n\t\t\"author\": [\n\t\t\t{\n\t\t\t\t\"family\": \"Bachar\",\n\t\t\t\t\"given\": \"Mostafa\"\n\t\t\t}\n\t\t],\n\t\t\"issued\": {\n\t\t\t\"date-parts\": [\n\t\t\t\t[\n\t\t\t\t\t\"2013\",\n\t\t\t\t\t1,\n\t\t\t\t\t1\n\t\t\t\t]\n\t\t\t]\n\t\t}\n\t}\n]",
+   "detect": [
+    "bc03b4fe-436d-4a1f-ba59-de4d2d7a63f7"
+   ],
+   "items": [
+    {
+     "key": "WYAC4ICW",
+     "version": 0,
+     "itemType": "book",
+     "creators": [
+      {
+       "firstName": "Mostafa",
+       "lastName": "Bachar",
+       "creatorType": "author"
+      }
+     ],
+     "tags": [],
+     "series": "Lecture notes in mathematics",
+     "ISBN": "978-3-642-32156-6",
+     "language": "en",
+     "numPages": "206",
+     "publisher": "Springer",
+     "place": "Heidelberg",
+     "title": "Stochastic biomathematical models: With applications to neuronal modeling",
+     "volume": "2058",
+     "date": "January 1, 2013"
+    }
+   ],
+   "collections": []
+  }
+ ]
+}

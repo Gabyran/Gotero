@@ -1,0 +1,20 @@
+{
+  "key": "WEB00001",
+  "version": 6,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "WEB00001",
+    "version": 6,
+    "itemType": "webpage",
+    "title": "CSL Specification",
+    "creators": [
+      {"creatorType": "author", "name": "Citation Style Language Consortium", "fieldMode": 1}
+    ],
+    "websiteTitle": "Citation Style Language",
+    "date": "2024-01-15",
+    "url": "https://docs.citationstyles.org/en/stable/specification.html",
+    "accessDate": "2024-03-05T10:00:00Z",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

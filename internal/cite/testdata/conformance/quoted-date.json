@@ -1,0 +1,18 @@
+{
+  "id": "QUOT0001",
+  "type": "book",
+  "language": "fr",
+  "publisher": "Champion",
+  "publisher-place": "Paris",
+  "title": "Le Roman de la Rose",
+  "author": [
+    {
+      "family": "Lorris",
+      "given": "Guillaume",
+      "dropping-particle": "de"
+    }
+  ],
+  "issued": {
+    "literal": "vers 1230"
+  }
+}

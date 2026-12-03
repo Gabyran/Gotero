@@ -1,0 +1,94 @@
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:openSearch="http://a9.com/-/spec/opensearchrss/1.0/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" version="2.0">
+  <channel>
+    <title>9787544253994 - 国立国会図書館サーチ OpenSearch</title>
+    <link>https://ios-v2-prod-eks-alb.ndlsearch.ndl.go.jp/api/opensearch?isbn=9787544253994&amp;cnt=5</link>
+    <description>Search results for isbn=9787544253994 cnt=5</description>
+    <language>ja</language>
+    <openSearch:totalResults>3</openSearch:totalResults>
+    <openSearch:startIndex>1</openSearch:startIndex>
+    <openSearch:itemsPerPage>5</openSearch:itemsPerPage>
+    <item>
+      <title>百年孤独</title>
+      <link>https://ndlsearch.ndl.go.jp/books/R100000136-I1971712334797002286</link>
+      <description><![CDATA[<p>南海出版,2011,9787544253994<p><ul><li>タイトル：百年孤独</li><li>タイトル（読み）：ヒャクネン コドク</li><li>責任表示：(哥伦比亚)加西亚・马尓克斯著 ; 范晔译</li></ul>]]></description>
+      <author>García Márquez, Gabriel,范, 晔,(哥伦比亚)加西亚・马尓克斯著 ; 范晔译</author>
+      <category>図書</category>
+      <category>紙</category>
+      <guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000136-I1971712334797002286</guid>
+      <pubDate>Fri, 25 Sep 2026 11:13:32 +0900</pubDate>
+      <dc:title>百年孤独</dc:title>
+      <dcndl:titleTranscription>ヒャクネン コドク</dcndl:titleTranscription>
+      <dc:creator>García Márquez, Gabriel</dc:creator>
+      <dc:creator>范, 晔</dc:creator>
+      <dcndl:creatorTranscription>ハン, ヨウ</dcndl:creatorTranscription>
+      <dc:publisher>南海出版</dc:publisher>
+      <dcndl:publicationPlace>CN</dcndl:publicationPlace>
+      <dc:date xsi:type="dcterms:W3CDTF">2011</dc:date>
+      <dcterms:issued>2011.6</dcterms:issued>
+      <dc:identifier xsi:type="dcndl:ISBN">9787544253994</dc:identifier>
+      <dc:identifier xsi:type="dcndl:ISBN13">9787544253994</dc:identifier>
+      <dc:identifier xsi:type="dcndl:NIIBibID">BB1134521X</dc:identifier>
+      <dc:description>記述は2012年10月第12次印刷による</dc:description>
+      <dc:description>ブックジャケットに"新经典文库500 加西亚・马尓克斯作品01"とあり</dc:description>
+      <rdfs:seeAlso rdf:resource="https://cir.nii.ac.jp/crid/1971712334797002286"/>
+      <dc:description> 2011</dc:description>
+    </item>
+    <item>
+      <title>百年孤独</title>
+      <link>https://ndlsearch.ndl.go.jp/books/R100000001-I23111182617683</link>
+      <description><![CDATA[<p>南海出版公司,2011,7-5442-5399-4<p><ul><li>タイトル：百年孤独</li><li>タイトル（読み）：ﾋｬｸﾈﾝ ｺﾄﾞｸ</li><li>責任表示：加西亞・馬爾克斯 著 ; 范曄 譯</li><li>シリーズ名：新經典文庫 ; 500</li><li>シリーズ名（読み）：ｼﾝ ｹｲﾃﾝ ﾌﾞﾝｺ ; 500</li><li>NDC(9)：963</li></ul>]]></description>
+      <author>加西亞・馬爾克斯,范, 曄,加西亞・馬爾克斯 著 ; 范曄 譯</author>
+      <category>図書</category>
+      <category>紙</category>
+      <guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000001-I23111182617683</guid>
+      <pubDate>Fri, 15 Mar 2013 00:00:00 +0900</pubDate>
+      <dc:title>百年孤独</dc:title>
+      <dcndl:titleTranscription>ﾋｬｸﾈﾝ ｺﾄﾞｸ</dcndl:titleTranscription>
+      <dc:creator>加西亞・馬爾克斯</dc:creator>
+      <dc:creator>范, 曄</dc:creator>
+      <dcndl:creatorTranscription>ｶﾞﾙｼｱ, ﾏﾙｹｽ, ｶﾞﾌﾞﾘｴﾙ</dcndl:creatorTranscription>
+      <dcndl:creatorTranscription>ﾊﾝ, ﾖｳ</dcndl:creatorTranscription>
+      <dcndl:seriesTitle>新經典文庫 ; 500</dcndl:seriesTitle>
+      <dcndl:seriesTitleTranscription>ｼﾝ ｹｲﾃﾝ ﾌﾞﾝｺ ; 500</dcndl:seriesTitleTranscription>
+      <dc:publisher>南海出版公司</dc:publisher>
+      <dcndl:publicationPlace>CN</dcndl:publicationPlace>
+      <dc:date xsi:type="dcterms:W3CDTF">2011</dc:date>
+      <dcterms:issued>2011.6</dcterms:issued>
+      <dc:extent>360p ; 21cm</dc:extent>
+      <dc:identifier xsi:type="dcndl:ISBN">7-5442-5399-4</dc:identifier>
+      <dc:identifier xsi:type="dcndl:ISBN13">7-5442-5399-4</dc:identifier>
+      <dc:subject xsi:type="dcndl:NDC9">963</dc:subject>
+      <dc:subject xsi:type="dcndl:NDC8">963</dc:subject>
+      <dc:description>本文は中国語</dc:description>
+      <rdfs:seeAlso rdf:resource="https://www.toshokan.city.shizuoka.jp/licsxp-opac/WOpacMsgNewListToTifTilDetailAction.do?tilcod=1001101978115"/>
+      <rdfs:seeAlso rdf:resource="http://websv.aichi-pref-library.jp/winj/opac/switch-detail-iccap.do?bibid=1182617683"/>
+      <rdfs:seeAlso rdf:resource="http://www.library.pref.tottori.jp/winj/opac/switch-detail-iccap.do?bibid=1101916933"/>
+      <rdfs:seeAlso rdf:resource="http://www.library.city.hiroshima.jp/winj/opac/switch-detail-iccap.do?bibid=1103479490"/>
+      <dc:description> 2011</dc:description>
+    </item>
+    <item>
+      <title>百年孤独 : ＠中国語の本－１４０１１３（簡体字）</title>
+      <link>https://ndlsearch.ndl.go.jp/books/R100000001-I14211113223897</link>
+      <description><![CDATA[<p>南海出版公司,2011,754425399<p><ul><li>タイトル：百年孤独 : ＠中国語の本－１４０１１３（簡体字）</li><li>タイトル（読み）：bai nian gu du : チュウゴクゴ　ノ　ホン　１４０１１３</li><li>責任表示：加西亚•马尔克斯 著 ; 范晔 译</li><li>シリーズ名：新经典文库</li><li>NDC(10)：963</li></ul>]]></description>
+      <author>加西亚•马尔克斯 著 ; 范晔 译</author>
+      <category>図書</category>
+      <category>紙</category>
+      <guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000001-I14211113223897</guid>
+      <pubDate>Wed, 24 Jun 2026 18:52:18 +0900</pubDate>
+      <dc:title>百年孤独 : ＠中国語の本－１４０１１３（簡体字）</dc:title>
+      <dcndl:titleTranscription>bai nian gu du : チュウゴクゴ　ノ　ホン　１４０１１３</dcndl:titleTranscription>
+      <dcndl:edition>第１版</dcndl:edition>
+      <dcndl:seriesTitle>新经典文库</dcndl:seriesTitle>
+      <dc:publisher>南海出版公司</dc:publisher>
+      <dc:date xsi:type="dcterms:W3CDTF">2011</dc:date>
+      <dcterms:issued>２０１１．６</dcterms:issued>
+      <dc:extent>３６０ｐ ; ２１ｃｍ</dc:extent>
+      <dc:identifier xsi:type="dcndl:ISBN">754425399</dc:identifier>
+      <dc:subject>长篇小说 -- 哥伦比亚 -- 现代</dc:subject>
+      <dc:subject xsi:type="dcndl:NDC10">963</dc:subject>
+      <dc:subject xsi:type="dcndl:NDC8">963</dc:subject>
+      <rdfs:seeAlso rdf:resource="https://opac.lib.city.yokohama.lg.jp/winj/opac/switch-detail-iccap.do?bibid=1113223897"/>
+      <dc:description> 2011</dc:description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,28 @@
+{
+  "id": "PART0001",
+  "type": "book",
+  "language": "en",
+  "publisher": "Thames & Hudson",
+  "publisher-place": "London",
+  "title": "Vincent van Gogh: The Letters",
+  "author": [
+    {
+      "family": "Gogh",
+      "given": "Vincent",
+      "non-dropping-particle": "van"
+    }
+  ],
+  "editor": [
+    {
+      "family": "Jansen",
+      "given": "Leo"
+    }
+  ],
+  "issued": {
+    "date-parts": [
+      [
+        2009
+      ]
+    ]
+  }
+}

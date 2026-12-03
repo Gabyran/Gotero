@@ -1,0 +1,31 @@
+{
+  "id": "WEB00001",
+  "type": "webpage",
+  "container-title": "Citation Style Language",
+  "language": "en",
+  "title": "CSL Specification",
+  "URL": "https://docs.citationstyles.org/en/stable/specification.html",
+  "author": [
+    {
+      "literal": "Citation Style Language Consortium"
+    }
+  ],
+  "accessed": {
+    "date-parts": [
+      [
+        "2024",
+        3,
+        5
+      ]
+    ]
+  },
+  "issued": {
+    "date-parts": [
+      [
+        2024,
+        1,
+        15
+      ]
+    ]
+  }
+}

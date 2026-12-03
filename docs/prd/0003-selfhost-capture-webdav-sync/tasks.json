@@ -1,0 +1,194 @@
+{
+  "prd": "PRD-0003",
+  "work_packages": [
+    {
+      "id": "WP-1",
+      "title": "W1：按 Zotero zh-CN 术语表与 owner 裁决统一全 App 中文文案与修错译",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Carbon",
+      "allowed_paths": [
+        "internal/app/",
+        "internal/wordint/"
+      ],
+      "existing_refs": [
+        "internal/app/settings.go",
+        "internal/app/settings_panes.go"
+      ],
+      "acceptance": [
+        "按 GLOSSARY.md 与 ADR-0005 定词统一全 App 中文（批注/识别规则/链接附件/文库内附件/删除自动标签/添加网页链接/图书馆定位 + 回归上级条目/网页快照/已保存搜索）",
+        "清除快速搜索框英文占位字、剪贴板导入英文提示、内部包名 translate 泄漏及 Windows Word 开发备忘报错",
+        "在同步页与扩展页 UI 施工前率先合入，全量 internal/app 与 internal/wordint 测试全绿"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/app ./internal/wordint"
+      ],
+      "rollback": "纯文案改动，按 PR revert 回滚"
+    },
+    {
+      "id": "WP-2a",
+      "title": "S1–S4：本机 SQLite 变更触发器、设备号防复制保护与每设备追加日志存储",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/store/webdav_oplog*.go",
+        "internal/store/triggers*.go",
+        "internal/sync/oplog*.go",
+        "internal/sync/hlc*.go"
+      ],
+      "existing_refs": [
+        "internal/store/sync.go",
+        "internal/sync/merge.go"
+      ],
+      "acceptance": [
+        "独立初始化 SQLite 变更触发器（不混入按分号切分的 schema.sql），完整捕获条目/分类/标签/笔记/批注/关联/删除变更",
+        "实现混合逻辑时钟（HLC）与设备指纹校验，防止整目录拷贝到另一台电脑后设备号撞车",
+        "所有单元测试在隔离 GOTERO_DATA 下全绿"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/store ./internal/sync"
+      ],
+      "rollback": "未启用 sync.webdav.enabled 前不触发远端写入，按 PR 回滚"
+    },
+    {
+      "id": "WP-2b",
+      "title": "S5 & S8：纯 WebDAV 全量同步引擎（gotero-sync/ + zotero/<KEY>.zip）与三设备收敛回归",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/sync/webdav_full*.go",
+        "internal/sync/webdav_converge_test.go",
+        "internal/sync/files.go",
+        "internal/sync/files_test.go"
+      ],
+      "existing_refs": [
+        "internal/sync/files.go",
+        "internal/sync/merge.go",
+        "internal/sync/syncer.go"
+      ],
+      "acceptance": [
+        "每台设备只追加自己的 gotero-sync/<device-id>/ 日志，零远端锁；无变更时单轮同步仅发 1 次请求",
+        "复用 sync.Reconcile 按字段合并，真冲突保留输掉的值到冲突记录不弹窗；附件沿用 zotero/<KEY>.zip 并对坚果云限流做退避重试",
+        "三台模拟设备并发增删改/断网恢复收敛测试全绿（Carbon 独立审查）"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/sync"
+      ],
+      "rollback": "挂在 sync.webdav.enabled 开关后（收敛测试过前默认关），首连前自动备份 gotero.db"
+    },
+    {
+      "id": "WP-2c",
+      "title": "S6–S7：纯 WebDAV 同步设置页、首次连接向导与冲突查看 UI（按确认后画板实现）",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/webdav_sync_*.go",
+        "internal/app/settings.go",
+        "internal/app/settings_panes.go"
+      ],
+      "existing_refs": [
+        "internal/app/settings.go",
+        "internal/app/settings_panes.go"
+      ],
+      "acceptance": [
+        "严格按 owner 确认的画板（`gotero-selfhost` 第二轮画板）与术语表实现 WebDAV 同步设置页、首次连接向导与冲突记录查看",
+        "不提供任何 api.zotero.org 账号登录界面",
+        "补齐 ui.NewTester 渲染与交互断言测试"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/app -run TestWebDAVSync"
+      ],
+      "rollback": "关闭 sync.webdav.enabled 开关隐藏入口"
+    },
+    {
+      "id": "WP-3a",
+      "title": "C1–C3：Gotero 本地 23129 抓取服务、4 位码配对鉴权、/gotero/v1/import 与 internal/webcapture",
+      "wave": 3,
+      "status": "done",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/webcapture/",
+        "internal/connector/capture_*.go",
+        "internal/connector/routes.go",
+        "internal/connector/server.go"
+      ],
+      "existing_refs": [
+        "internal/connector/routes.go",
+        "internal/connector/server.go"
+      ],
+      "acceptance": [
+        "新增独立端口 23129 本地服务与 4 位确认码配对 token 机制，不依赖扩展 Origin 白名单",
+        "保留 23119 给 Word/Local API/MCP，旧 /connector/* 挂在 connector.zoteroCompat（默认开），删除对 zotero.org 的 CORS 放行",
+        "新增 POST /gotero/v1/import 桥接纯 Go internal/translate/native，及 internal/webcapture 通用元数据+DOI/arXiv/ISBN 补全"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/webcapture ./internal/connector"
+      ],
+      "rollback": "停用 23129 监听并保持 connector.zoteroCompat 开启"
+    },
+    {
+      "id": "WP-3b",
+      "title": "C4–C6：跨浏览器扩展「Gotero 抓取」（MV3/Firefox 静态打包 752 条识别规则，零 eval、零 WebView）",
+      "wave": 3,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "extension/"
+      ],
+      "existing_refs": [
+        "web/web.go"
+      ],
+      "acceptance": [
+        "构建期静态打包 752 条站点识别规则（方案 F），构建校验检测到任何 eval/new Function 直接失败",
+        "支持单条抓取、知网/Google Scholar 列表页多选勾选、浏览器登录态代发请求与 single-file-core（AGPL）快照",
+        "Gotero 桌面端零 WebView、零隐藏窗口，通过 redline_test.go"
+      ],
+      "verify_cmds": [
+        "go test -count=1 -run TestRedline ."
+      ],
+      "rollback": "extension/ 为独立目录，不影响桌面端运行"
+    },
+    {
+      "id": "WP-3c",
+      "title": "C5 UI：浏览器扩展设置页与 4 位配对确认弹窗",
+      "wave": 3,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/capture_ext_*.go"
+      ],
+      "existing_refs": [
+        "internal/app/settings.go"
+      ],
+      "acceptance": [
+        "按确认后的画板实现浏览器扩展设置页（含 752 条识别规则说明、已配对浏览器管理与断开）及原生 4 位码配对弹窗",
+        "补齐 ui.NewTester 渲染与配对交互测试"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/app -run TestCaptureExt"
+      ],
+      "rollback": "按 commit 回滚"
+    }
+  ]
+}

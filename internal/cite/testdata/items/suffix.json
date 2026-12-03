@@ -1,0 +1,19 @@
+{
+  "key": "SUFF0001",
+  "version": 3,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "SUFF0001",
+    "version": 3,
+    "itemType": "book",
+    "title": "Stride Toward Freedom",
+    "creators": [
+      {"creatorType": "author", "firstName": "Martin Luther, Jr.", "lastName": "King"}
+    ],
+    "date": "1958",
+    "publisher": "Harper & Brothers",
+    "place": "New York",
+    "language": "en",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

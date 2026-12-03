@@ -1,0 +1,22 @@
+{
+  "key": "ZHART001",
+  "version": 4,
+  "library": {"type": "user", "id": 1, "name": "My Library"},
+  "data": {
+    "key": "ZHART001",
+    "version": 4,
+    "itemType": "journalArticle",
+    "title": "中西文化比较研究的方法论反思",
+    "creators": [
+      {"creatorType": "author", "firstName": "隆溪", "lastName": "张"},
+      {"creatorType": "author", "firstName": "宁", "lastName": "王"}
+    ],
+    "publicationTitle": "读书",
+    "volume": "12",
+    "issue": "3",
+    "pages": "45-53",
+    "date": "2019年第3期",
+    "language": "zh-CN",
+    "tags": [], "collections": [], "relations": {}
+  }
+}

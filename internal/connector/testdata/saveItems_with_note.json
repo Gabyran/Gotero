@@ -1,0 +1,30 @@
+{
+  "sessionID": "sess-note-001",
+  "uri": "https://pubmed.example.com/12345678",
+  "items": [
+    {
+      "id": "NOTEITEM",
+      "itemType": "journalArticle",
+      "title": "Coffee and Cognition",
+      "creators": [
+        {
+          "firstName": "Elena",
+          "lastName": "Pérez",
+          "creatorType": "author"
+        }
+      ],
+      "publicationTitle": "Nutrition Reviews",
+      "date": "2024",
+      "PMID": "12345678",
+      "attachments": [],
+      "notes": [
+        {
+          "note": "<p>Randomized trial, n=120.</p>"
+        },
+        {
+          "note": ""
+        }
+      ]
+    }
+  ]
+}

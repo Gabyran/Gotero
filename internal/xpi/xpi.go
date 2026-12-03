@@ -1,0 +1,373 @@
+package xpi
+
+import (
+	"archive/zip"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/dop251/goja"
+)
+
+const schemePrefix = "gotero-xpi://"
+
+type manifestFile struct {
+	Name         string `json:"name"`
+	Version      string `json:"version"`
+	Applications struct {
+		Zotero struct {
+			ID      string `json:"id"`
+			Version string `json:"version"`
+		} `json:"zotero"`
+	} `json:"applications"`
+}
+
+type archive struct {
+	files    map[string][]byte
+	chromeMu sync.RWMutex
+	chrome   map[string]string
+}
+
+func openArchive(p string) (*archive, error) {
+	zr, err := zip.OpenReader(p)
+	if err != nil {
+		return nil, fmt.Errorf("xpi: 打开 %s 失败：%w", p, err)
+	}
+	defer zr.Close()
+	a := &archive{files: map[string][]byte{}}
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, fmt.Errorf("xpi: 读取 %s 失败：%w", f.Name, err)
+		}
+		b, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			return nil, fmt.Errorf("xpi: 读取 %s 失败：%w", f.Name, err)
+		}
+		a.files[cleanEntry(f.Name)] = b
+	}
+	return a, nil
+}
+
+func cleanEntry(name string) string {
+	name = strings.TrimPrefix(name, "./")
+	return path.Clean("/" + name)[1:]
+}
+
+func archivePath(ref string) (string, bool) {
+	u := strings.TrimSpace(ref)
+	if i := strings.Index(u, "://"); i >= 0 {
+		rest := u[i+3:]
+		j := strings.Index(rest, "/")
+		if j < 0 {
+			return "", false
+		}
+		u = rest[j+1:]
+	}
+	return u, true
+}
+
+func (a *archive) registerChrome(kind, pkg, base string) {
+	dir, ok := archivePath(base)
+	if !ok {
+		return
+	}
+	dir = strings.TrimPrefix(dir, "/")
+	if dir != "" && !strings.HasSuffix(dir, "/") {
+		dir += "/"
+	}
+	a.chromeMu.Lock()
+	defer a.chromeMu.Unlock()
+	if a.chrome == nil {
+		a.chrome = map[string]string{}
+	}
+	a.chrome[pkg+"/"+kind] = dir
+}
+
+func (a *archive) chromeEntry(ref string) (string, bool) {
+	const prefix = "chrome://"
+	u := strings.TrimSpace(ref)
+	if !strings.HasPrefix(u, prefix) {
+		return "", false
+	}
+	parts := strings.SplitN(u[len(prefix):], "/", 3)
+	if len(parts) < 3 {
+		return "", false
+	}
+	a.chromeMu.RLock()
+	dir, ok := a.chrome[parts[0]+"/"+parts[1]]
+	a.chromeMu.RUnlock()
+	if !ok {
+		return "", false
+	}
+	return dir + parts[2], true
+}
+
+func (a *archive) resolve(ref string) (string, bool) {
+	u, ok := a.chromeEntry(ref)
+	if !ok {
+		if u, ok = archivePath(ref); !ok {
+			return "", false
+		}
+	}
+	if i := strings.IndexAny(u, "?#"); i >= 0 {
+		u = u[:i]
+	}
+	name := path.Clean("/" + u)[1:]
+	src, ok := a.files[name]
+	if !ok {
+		return "", false
+	}
+	return string(src), true
+}
+
+func (a *archive) read(ref string) (string, error) {
+	src, ok := a.resolve(ref)
+	if !ok {
+		return "", fmt.Errorf("xpi: 找不到文件 %s", ref)
+	}
+	return src, nil
+}
+
+type prefs struct {
+	path   string
+	values map[string]any
+}
+
+func newPrefs(a *archive, prefsPath string) *prefs {
+	p := &prefs{path: prefsPath, values: map[string]any{}}
+	if src, ok := a.resolve("prefs.js"); ok {
+		for k, v := range parsePrefs(src) {
+			p.values[k] = v
+		}
+	}
+	if prefsPath != "" {
+		if b, err := os.ReadFile(prefsPath); err == nil {
+			user := map[string]any{}
+			if json.Unmarshal(b, &user) == nil {
+				for k, v := range user {
+					p.values[k] = v
+				}
+			}
+		}
+	}
+	return p
+}
+
+func (p *prefs) get(key string) (any, bool) {
+	v, ok := p.values[key]
+	return v, ok
+}
+
+func (p *prefs) set(key string, value any) error {
+	p.values[key] = value
+	return p.save()
+}
+
+func (p *prefs) clear(key string) error {
+	delete(p.values, key)
+	return p.save()
+}
+
+func (p *prefs) save() error {
+	if p.path == "" {
+		return nil
+	}
+	b, err := json.MarshalIndent(p.values, "", "  ")
+	if err != nil {
+		return err
+	}
+	if dir := filepath.Dir(p.path); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(p.path, append(b, '\n'), 0o644)
+}
+
+func parsePrefs(src string) map[string]any {
+	out := map[string]any{}
+	for {
+		i := strings.Index(src, "pref(")
+		if i < 0 {
+			return out
+		}
+		rest := src[i+len("pref("):]
+		key, after, ok := scanString(rest)
+		if !ok {
+			src = rest
+			continue
+		}
+		after = strings.TrimLeft(after, " \t\r\n")
+		if !strings.HasPrefix(after, ",") {
+			src = after
+			continue
+		}
+		after = strings.TrimLeft(after[1:], " \t\r\n")
+		var value any
+		switch {
+		case strings.HasPrefix(after, jsonStringifyCall):
+			inner, next, ok := scanJSONStringify(after)
+			if !ok {
+				src = after
+				continue
+			}
+			s, err := evalJSString(inner)
+			if err != nil {
+				src = next
+				continue
+			}
+			value = s
+			after = next
+		case strings.HasPrefix(after, "true"):
+			value = true
+			after = after[len("true"):]
+		case strings.HasPrefix(after, "false"):
+			value = false
+			after = after[len("false"):]
+		case strings.HasPrefix(after, "\"") || strings.HasPrefix(after, "'"):
+			v, next, ok := scanString(after)
+			if !ok {
+				src = after
+				continue
+			}
+			value = v
+			after = next
+		default:
+			end := strings.IndexAny(after, "),")
+			if end < 0 {
+				return out
+			}
+			num, err := strconv.ParseFloat(strings.TrimSpace(after[:end]), 64)
+			if err != nil {
+				src = after
+				continue
+			}
+			value = num
+			after = after[end:]
+		}
+		out[key] = value
+		src = after
+	}
+}
+
+func scanString(s string) (string, string, bool) {
+	if len(s) < 2 {
+		return "", s, false
+	}
+	quote := s[0]
+	if quote != '"' && quote != '\'' && quote != '`' {
+		return "", s, false
+	}
+	var b strings.Builder
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if c == quote {
+			return b.String(), s[i+1:], true
+		}
+		if c != '\\' {
+			b.WriteByte(c)
+			continue
+		}
+		i++
+		if i >= len(s) {
+			return "", s, false
+		}
+		switch s[i] {
+		case 'n':
+			b.WriteByte('\n')
+		case 't':
+			b.WriteByte('\t')
+		case 'r':
+			b.WriteByte('\r')
+		case 'b':
+			b.WriteByte('\b')
+		case 'f':
+			b.WriteByte('\f')
+		case 'u':
+			if i+4 >= len(s) {
+				return "", s, false
+			}
+			n, err := strconv.ParseUint(s[i+1:i+5], 16, 32)
+			if err != nil {
+				return "", s, false
+			}
+			b.WriteRune(rune(n))
+			i += 4
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return "", s, false
+}
+
+const jsonStringifyCall = "JSON.stringify("
+
+var prefsEvalTimeout = 200 * time.Millisecond
+
+func scanJSONStringify(s string) (string, string, bool) {
+	if !strings.HasPrefix(s, jsonStringifyCall) {
+		return "", s, false
+	}
+	start := len(jsonStringifyCall)
+	depth := 1
+	for i := start; i < len(s); i++ {
+		switch s[i] {
+		case '"', '\'', '`':
+			end, ok := skipJSString(s, i)
+			if !ok {
+				return "", s, false
+			}
+			i = end
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return s[start:i], s[i+1:], true
+			}
+		}
+	}
+	return "", s, false
+}
+
+func skipJSString(s string, at int) (int, bool) {
+	quote := s[at]
+	for i := at + 1; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case quote:
+			return i, true
+		}
+	}
+	return len(s), false
+}
+
+func evalJSString(expr string) (string, error) {
+	rt := goja.New()
+	timer := time.AfterFunc(prefsEvalTimeout, func() {
+		rt.Interrupt(errors.New("xpi: prefs 求值超时"))
+	})
+	defer timer.Stop()
+	v, err := rt.RunString("JSON.stringify(" + expr + ")")
+	if err != nil {
+		return "", err
+	}
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return "", errors.New("xpi: prefs 求值结果为空")
+	}
+	return v.String(), nil
+}
