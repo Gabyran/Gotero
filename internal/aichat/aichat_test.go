@@ -113,3 +113,25 @@ func TestBuildMessages(t *testing.T) {
 		t.Fatal("没正文要说明")
 	}
 }
+
+func TestErrorHintsNameTheHost(t *testing.T) {
+	e := &Error{Kind: ErrAuth, Status: 401}
+	if e.Error() != "密钥不对或没有权限" || !strings.Contains(e.Hint("www.packyapi.com"), "www.packyapi.com 拒绝了这个密钥（401）") {
+		t.Fatalf("auth = %q / %q", e.Error(), e.Hint("www.packyapi.com"))
+	}
+	if s := (&Error{Kind: ErrStatus, Status: 502}).Error(); s != "服务出错了（502）" {
+		t.Fatalf("status = %q", s)
+	}
+}
+
+func TestBuildMessagesIncludesAnnotationsOnlyWhenGiven(t *testing.T) {
+	p := Paper{Title: "T", FullText: "body", Annotations: []Annotation{{Page: "3", Text: "a\n  key   line", Comment: "重要"}, {}}}
+	sys := BuildMessages(p, nil, 0)[0].Content
+	if !strings.Contains(sys, "- 第 3 页 「a key line」 批：重要") {
+		t.Fatalf("system = %q", sys)
+	}
+	p.Annotations = nil
+	if strings.Contains(BuildMessages(p, nil, 0)[0].Content, "读者的批注") {
+		t.Fatal("关掉批注后不该带上")
+	}
+}

@@ -14,7 +14,16 @@ type Paper struct {
 	Publication string
 	Abstract    string
 	FullText    string
+	Annotations []Annotation
 }
+
+type Annotation struct {
+	Page    string
+	Text    string
+	Comment string
+}
+
+const annotationBudget = 8000
 
 type Turn struct {
 	Role  string
@@ -53,7 +62,41 @@ func paperBlock(p Paper, budget int) string {
 	} else {
 		b.WriteString("\n（这篇文献还没有可用的正文，只能根据题录信息回答）\n")
 	}
+	if notes, cut := annotationBlock(p.Annotations, annotationBudget); notes != "" {
+		b.WriteString("\n读者的批注：\n" + notes)
+		if cut {
+			b.WriteString("（批注太多，后面截掉了）\n")
+		}
+	}
 	return b.String()
+}
+
+func annotationBlock(as []Annotation, budget int) (string, bool) {
+	var b strings.Builder
+	used := 0
+	for _, a := range as {
+		text, comment := strings.TrimSpace(a.Text), strings.TrimSpace(a.Comment)
+		if text == "" && comment == "" {
+			continue
+		}
+		line := "-"
+		if p := strings.TrimSpace(a.Page); p != "" {
+			line += " 第 " + p + " 页"
+		}
+		if text != "" {
+			line += " 「" + strings.Join(strings.Fields(text), " ") + "」"
+		}
+		if comment != "" {
+			line += " 批：" + strings.Join(strings.Fields(comment), " ")
+		}
+		n := utf8.RuneCountInString(line)
+		if used+n > budget {
+			return b.String(), true
+		}
+		used += n
+		b.WriteString(line + "\n")
+	}
+	return b.String(), false
 }
 
 func userContent(t Turn) string {

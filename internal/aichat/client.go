@@ -32,15 +32,33 @@ type Error struct {
 func (e *Error) Error() string {
 	switch e.Kind {
 	case ErrConfig:
-		return "AI 问答还没配好模型"
+		return "还没配好模型"
 	case ErrAuth:
-		return "模型服务拒绝了密钥"
+		return "密钥不对或没有权限"
 	case ErrNetwork:
-		return "连不上模型服务"
+		return "连不上服务"
 	case ErrEmpty:
-		return "模型没有返回内容"
+		return "服务没有返回内容"
 	}
-	return fmt.Sprintf("模型服务出错（%d）", e.Status)
+	return fmt.Sprintf("服务出错了（%d）", e.Status)
+}
+
+func (e *Error) Hint(host string) string {
+	switch e.Kind {
+	case ErrConfig:
+		return "AI 问答用你自己的模型服务。填好接口地址和密钥，就能问这篇文献。"
+	case ErrAuth:
+		code := ""
+		if e.Status > 0 {
+			code = fmt.Sprintf("（%d）", e.Status)
+		}
+		return host + " 拒绝了这个密钥" + code + "。到设置里换一个再试，问题会留着。"
+	case ErrNetwork:
+		return host + " 没有回应。看看网络或代理，好了点重试。"
+	case ErrEmpty:
+		return "这次没拿到回答，点重试再问一次，或者先换个模型。"
+	}
+	return "是服务那边的问题，不是你的设置。过一会儿再试，或者先换个模型。"
 }
 
 func (e *Error) Unwrap() error { return e.Err }
