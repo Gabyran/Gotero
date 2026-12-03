@@ -150,14 +150,14 @@ func (a *App) heatBookDetail(d *store.Detail) (store.ReadTimeDetail, bool) {
 
 func (a *App) heatInfoRow(c *ui.Context, t *ui.Theme, d *store.Detail) {
 	rd, ok := a.heatBookDetail(d)
-	ui.Grid(c).ColumnTracks(ui.Fixed(84), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
-		ui.Text(c, "阅读时长").FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
+	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
+		ui.Text(c, tr("阅读时长")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
 		if !ok || rd.Secs <= 0 {
-			ui.Text(c, "还没有记录").FontSize(12.5).TextColor(t.TextMuted)
+			ui.Text(c, tr("还没有记录")).FontSize(12.5).TextColor(t.TextMuted)
 			return
 		}
 		row := ui.Row(c).Gap(5).AlignItems(ui.Center).Focusable().
-			Label("阅读时长详情").Tooltip("点开看每页读了多久")
+			Label(tr("阅读时长详情")).Tooltip(tr("点开看每页读了多久"))
 		switch {
 		case a.heatUse().openID == d.ID:
 			row.Background(t.SurfaceHover)
@@ -261,20 +261,20 @@ func (a *App) heatSidebarBar(c *ui.Context, t *ui.Theme, id int64, jump func(uni
 
 func (a *App) heatSettings(c *ui.Context) {
 	on := a.heatEnabled()
-	if ui.Checkbox(c, &on, "记录每页读了多久，在标题下画出阅读热度").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &on, tr("记录每页读了多久，在标题下画出阅读热度")).FontSize(settingsTextSize).Changed() {
 		a.setHeatEnabled(on)
 	}
-	a.settingsHint(c, "时长只记在这台电脑的本地库里，不会上传，也不会跟着账号同步。窗口不在前台、切到别的标签页或者一分钟没动，都不计时。")
+	a.settingsHint(c, tr("时长只记在这台电脑的本地库里，不会上传，也不会跟着账号同步。窗口不在前台、切到别的标签页或者一分钟没动，都不计时。"))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		items, secs := a.st.ReadTimeTotal()
 		if items <= 0 {
-			a.settingsHint(c, "现在还没有阅读时长记录。")
+			a.settingsHint(c, tr("现在还没有阅读时长记录。"))
 			return
 		}
-		a.settingsHint(c, fmt.Sprintf("现在记着 %d 个条目、共 %s。", items, heatDuration(secs)))
-		if ui.Button(c, "清除全部阅读时长").Clicked() {
+		a.settingsHint(c, trf("现在记着 %d 个条目、共 %s。", items, heatDuration(secs)))
+		if ui.Button(c, tr("清除全部阅读时长")).Clicked() {
 			a.heatClearAll()
 		}
 	})
-	a.settingsHint(c, "想只清掉某一个条目，可以在条目上点右键选「清除阅读时长」。")
+	a.settingsHint(c, tr("想只清掉某一个条目，可以在条目上点右键选「清除阅读时长」。"))
 }

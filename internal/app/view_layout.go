@@ -144,16 +144,16 @@ func (a *App) toggleTagSelector() {
 
 func (a *App) layoutMenu() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{ID: "layout-standard", Label: "标准视图", Type: mygo.MenuItemRadio, Checked: !a.layout.stacked,
+		{ID: "layout-standard", Label: tr("标准视图"), Type: mygo.MenuItemRadio, Checked: !a.layout.stacked,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.setLayoutStacked(false) }},
-		{ID: "layout-stacked", Label: "堆叠视图", Type: mygo.MenuItemRadio, Checked: a.layout.stacked,
+		{ID: "layout-stacked", Label: tr("堆叠视图"), Type: mygo.MenuItemRadio, Checked: a.layout.stacked,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.setLayoutStacked(true) }},
 		mygo.Separator(),
-		{ID: "layout-collections-pane", Label: "分类窗格", Type: mygo.MenuItemCheckbox, Checked: a.layout.collections,
+		{ID: "layout-collections-pane", Label: tr("分类窗格"), Type: mygo.MenuItemCheckbox, Checked: a.layout.collections,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleCollectionsPane() }},
-		{ID: "layout-item-pane", Label: "条目窗格", Type: mygo.MenuItemCheckbox, Checked: a.layout.item,
+		{ID: "layout-item-pane", Label: tr("条目窗格"), Type: mygo.MenuItemCheckbox, Checked: a.layout.item,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleItemPane() }},
-		{ID: "layout-tag-selector", Label: "标签选择器", Type: mygo.MenuItemCheckbox, Checked: a.layout.tags,
+		{ID: "layout-tag-selector", Label: tr("标签选择器"), Type: mygo.MenuItemCheckbox, Checked: a.layout.tags,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleTagSelector() }},
 	}
 }

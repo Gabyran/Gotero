@@ -124,7 +124,7 @@ func (a *App) bindKeyShortcuts(c *ui.Context) {
 
 func (a *App) settingsKeys(c *ui.Context) {
 	t := c.Theme()
-	a.settingsSection(c, "快捷键")
+	a.settingsSection(c, tr("快捷键"))
 	if len(a.set.keyBufs) != len(zoteroKeyBindings) {
 		a.set.keyBufs = make([]string, len(zoteroKeyBindings))
 		for i, kb := range zoteroKeyBindings {
@@ -133,17 +133,17 @@ func (a *App) settingsKeys(c *ui.Context) {
 	}
 	for i, kb := range zoteroKeyBindings {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			a.settingsLabel(c, kb.label+"：").Grow(1)
+			a.settingsLabel(c, tr(kb.label)+tr("：")).Grow(1)
 			ui.Text(c, modPrefix(platform.ModCmd|platform.ModShift)).FontSize(settingsTextSize).TextColor(t.TextMuted)
 			if kb.run == nil {
 				ui.Text(c, a.set.keyBufs[i]).FontSize(settingsTextSize).TextColor(t.TextMuted).Width(44)
 				return
 			}
-			if ui.TextInput(c, &a.set.keyBufs[i]).FontSize(settingsTextSize).Width(44).Label(kb.label).Changed() {
+			if ui.TextInput(c, &a.set.keyBufs[i]).FontSize(settingsTextSize).Width(44).Label(tr(kb.label)).Changed() {
 				a.setKeyPref(kb.cmd, a.set.keyBufs[i])
 				a.set.keyBufs[i] = keyChar(a.set.keyBufs[i])
 			}
 		})
 	}
-	a.settingsHint(c, "灰色的项在本版 gotero 还没有对应功能。")
+	a.settingsHint(c, tr("灰色的项在本版 gotero 还没有对应功能。"))
 }

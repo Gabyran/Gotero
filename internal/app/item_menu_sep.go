@@ -11,14 +11,14 @@ func (b *itemMenuBuild) Item(label string) *ui.MenuItem {
 	if b.g.before() {
 		b.m.Separator()
 	}
-	return b.m.Item(label)
+	return b.m.Item(tr(label))
 }
 
 func (b *itemMenuBuild) Submenu(label string, build func(*ui.Menu)) *ui.MenuItem {
 	if b.g.before() {
 		b.m.Separator()
 	}
-	return b.m.Submenu(label, build)
+	return b.m.Submenu(tr(label), build)
 }
 
 func (b *itemMenuBuild) Separator() { b.g.separator() }

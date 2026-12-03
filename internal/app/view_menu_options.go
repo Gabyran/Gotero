@@ -94,7 +94,7 @@ func (a *App) noteFontSizeMenu() []*mygo.MenuItem {
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.setNoteFontSize(size) }})
 	}
 	return append(items, mygo.Separator(),
-		&mygo.MenuItem{ID: "view-note-font-size-reset", Label: "重置",
+		&mygo.MenuItem{ID: "view-note-font-size-reset", Label: tr("重置"),
 			Disabled: a.vopts.noteFont == noteFontSizeDefault,
 			Click:    func(*mygo.MenuItem, *mygo.Window) { a.setNoteFontSize(noteFontSizeDefault) }})
 }
@@ -140,9 +140,9 @@ func (a *App) viewMenuChanged() {
 
 func (a *App) densityMenu() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{ID: "view-density-compact", Label: "紧凑", Type: mygo.MenuItemRadio, Checked: a.vopts.density == densityCompact,
+		{ID: "view-density-compact", Label: tr("紧凑"), Type: mygo.MenuItemRadio, Checked: a.vopts.density == densityCompact,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.setUIDensity(densityCompact) }},
-		{ID: "view-density-comfortable", Label: "舒适", Type: mygo.MenuItemRadio, Checked: a.vopts.density != densityCompact,
+		{ID: "view-density-comfortable", Label: tr("舒适"), Type: mygo.MenuItemRadio, Checked: a.vopts.density != densityCompact,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.setUIDensity(densityComfortable) }},
 	}
 }
@@ -161,12 +161,12 @@ func (a *App) setUIDensity(density string) {
 
 func (a *App) fontSizeMenu() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{ID: "view-font-size-bigger", Label: "更大", Disabled: !a.fontSizeCanStep(1),
+		{ID: "view-font-size-bigger", Label: tr("更大"), Disabled: !a.fontSizeCanStep(1),
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.stepFontSize(1) }},
-		{ID: "view-font-size-smaller", Label: "更小", Disabled: !a.fontSizeCanStep(-1),
+		{ID: "view-font-size-smaller", Label: tr("更小"), Disabled: !a.fontSizeCanStep(-1),
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.stepFontSize(-1) }},
 		mygo.Separator(),
-		{ID: "view-font-size-reset", Label: "重置", Disabled: a.vopts.fontSize == viewFontSizeReset,
+		{ID: "view-font-size-reset", Label: tr("重置"), Disabled: a.vopts.fontSize == viewFontSizeReset,
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.setFontSize(viewFontSizeReset) }},
 	}
 }
@@ -247,7 +247,7 @@ func (a *App) columnPickerMenu() []*mygo.MenuItem {
 		}
 	}
 	if len(more) > 0 {
-		shown = append(shown, mygo.Separator(), &mygo.MenuItem{ID: "view-columns-more", Label: "更多列", Submenu: more})
+		shown = append(shown, mygo.Separator(), &mygo.MenuItem{ID: "view-columns-more", Label: tr("更多列"), Submenu: more})
 	}
 	return shown
 }
@@ -304,10 +304,10 @@ func (a *App) toggleRecursiveCollections() {
 func (a *App) libraryViewMenu() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
 		mygo.Separator(),
-		{ID: "view-columns", Label: "列", Submenu: a.columnPickerMenu()},
-		{ID: "view-sort", Label: "排序方式", Submenu: a.sortByMenu()},
+		{ID: "view-columns", Label: tr("列"), Submenu: a.columnPickerMenu()},
+		{ID: "view-sort", Label: tr("排序方式"), Submenu: a.sortByMenu()},
 		mygo.Separator(),
-		{ID: "view-recursive-collections", Label: "显示子分类中的条目", Type: mygo.MenuItemCheckbox,
+		{ID: "view-recursive-collections", Label: tr("显示子分类中的条目"), Type: mygo.MenuItemCheckbox,
 			Checked: a.vopts.recursive,
 			Click:   func(*mygo.MenuItem, *mygo.Window) { a.toggleRecursiveCollections() }},
 	}

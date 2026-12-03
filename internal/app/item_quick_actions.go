@@ -147,7 +147,7 @@ func (a *App) quickActionRow(c *ui.Context, t *ui.Theme, id int64) {
 				}
 			}
 			b := ui.ButtonBase(c.Key("qa:"+d.Key)).Size(24, 22).Shrink(0).Radius(5).
-				Justify(ui.Center).AlignItems(ui.Center).Label(d.Label).Tooltip(d.Tip)
+				Justify(ui.Center).AlignItems(ui.Center).Label(tr(d.Label)).Tooltip(tr(d.Tip))
 			if b.Hovered() {
 				b.Background(t.SurfaceHover)
 			}

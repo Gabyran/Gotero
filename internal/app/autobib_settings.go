@@ -240,8 +240,8 @@ func autobibScopePick(scopes []autobibScope, coll int64) int {
 func (a *App) autobibSettings(c *ui.Context) {
 	th := c.Theme()
 	targets, states := autobibState.view(a)
-	a.settingsSection(c, "自动导出 .bib")
-	a.settingsHint(c, "文库一有变化就更新这个文件，LaTeX 里直接引用")
+	a.settingsSection(c, tr("自动导出 .bib"))
+	a.settingsHint(c, tr("文库一有变化就更新这个文件，LaTeX 里直接引用"))
 	home, _ := os.UserHomeDir()
 	for _, tg := range targets {
 		ui.Divider(c)
@@ -251,7 +251,7 @@ func (a *App) autobibSettings(c *ui.Context) {
 		ui.Divider(c)
 	}
 	ui.Row(c).Children(func() {
-		if ui.Button(c, "添加…").Clicked() {
+		if ui.Button(c, tr("添加…")).Clicked() {
 			a.openAutobibDialog(0)
 		}
 	})
@@ -269,10 +269,10 @@ func (a *App) autobibTargetRow(c *ui.Context, th *ui.Theme, tg autobib.Target, s
 				line.TextColor(th.TextMuted)
 			}
 		})
-		if ui.Button(c, "立刻导出").Clicked() {
+		if ui.Button(c, tr("立刻导出")).Clicked() {
 			a.autobibSyncOne(tg)
 		}
-		if ui.Button(c, "删除").Clicked() {
+		if ui.Button(c, tr("删除")).Clicked() {
 			a.autobibRemove(tg.ID)
 		}
 	})

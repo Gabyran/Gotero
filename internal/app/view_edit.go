@@ -273,7 +273,7 @@ func (a *App) tinyButton(c *ui.Context, t *ui.Theme, key, icon, label, tip strin
 
 func (a *App) headerTitle(c *ui.Context, t *ui.Theme) {
 	d := a.editTarget()
-	a.editableValue(c, t, "head", fieldText(d, titleField(d.Type)), valueOpts{label: "条目标题", placeholder: "(无标题)", size: 15, bold: true, area: true})
+	a.editableValue(c, t, "head", fieldText(d, titleField(d.Type)), valueOpts{label: "条目标题", placeholder: tr("(无标题)"), size: 15, bold: true, area: true})
 }
 
 func (a *App) abstractSection(c *ui.Context, t *ui.Theme) {
@@ -284,8 +284,8 @@ func (a *App) abstractSection(c *ui.Context, t *ui.Theme) {
 	if abs == "" && (!has || !a.canEditTarget()) {
 		return
 	}
-	a.section(c, secAbstract, "摘要", 0, func() {
-		a.editableValue(c, t, "f:abstractNote", abs, valueOpts{label: "摘要", placeholder: "添加摘要...", area: true, newline: true})
+	a.section(c, secAbstract, tr("摘要"), 0, func() {
+		a.editableValue(c, t, "f:abstractNote", abs, valueOpts{label: tr("摘要"), placeholder: tr("添加摘要..."), area: true, newline: true})
 		if d.ID != 0 && abs != "" {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				a.trAbstractButton(c, d.ID, abstractTranslation(fieldValue(d.Fields, "extra")) != "")
@@ -308,7 +308,7 @@ func (a *App) infoEdit(c *ui.Context, t *ui.Theme) {
 	label := func(s string) {
 		ui.Text(c, s).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End).Margin(4, 0, 0, 0)
 	}
-	ui.Grid(c).ColumnTracks(ui.Fixed(84), ui.Fr(1)).GapX(6).GapY(1).Children(func() {
+	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(6).GapY(1).Children(func() {
 		label(fieldName("itemType"))
 		ui.Row(c).MinWidth(0).Children(func() { a.typeSelect(c, t) })
 		label(fieldName(tf))
@@ -343,9 +343,9 @@ func (a *App) infoEdit(c *ui.Context, t *ui.Theme) {
 			a.journalRankRow(c, t, f, true)
 		}
 		added, modified, _ := a.st.ItemTimes(d.ID)
-		label("添加日期")
+		label(tr("添加日期"))
 		ui.Text(c, localTime(added)).FontSize(12.5).Padding(3, 6)
-		label("修改日期")
+		label(tr("修改日期"))
 		ui.Text(c, localTime(modified)).FontSize(12.5).Padding(3, 6)
 	})
 	a.citedInfoRow(c, t)
@@ -438,11 +438,11 @@ func (a *App) creatorRow(c *ui.Context, t *ui.Theme, sc *zschema.Schema, i, lib 
 		}
 		add := func() { a.creatorOp(i, "add") }
 		if cr.Mode == 1 {
-			a.editableValue(c, t, k+"last", cr.Last, valueOpts{label: fmt.Sprintf("第 %d 个创建者全称", i+1), placeholder: "全称", fit: true, max: room, shiftAdd: add, src: a.creatorFullSuggestSource(lib, cr.Role)})
+			a.editableValue(c, t, k+"last", cr.Last, valueOpts{label: fmt.Sprintf("第 %d 个创建者全称", i+1), placeholder: tr("全称"), fit: true, max: room, shiftAdd: add, src: a.creatorFullSuggestSource(lib, cr.Role)})
 		} else {
-			a.editableValue(c, t, k+"last", cr.Last, valueOpts{label: fmt.Sprintf("第 %d 个创建者姓", i+1), placeholder: "姓", fit: true, max: room, shiftAdd: add, src: a.creatorLastSuggestSource(lib, cr.Role), pick: a.creatorPick(i)})
+			a.editableValue(c, t, k+"last", cr.Last, valueOpts{label: fmt.Sprintf("第 %d 个创建者姓", i+1), placeholder: tr("姓"), fit: true, max: room, shiftAdd: add, src: a.creatorLastSuggestSource(lib, cr.Role), pick: a.creatorPick(i)})
 			ui.Text(c, ",").FontSize(12.5).TextColor(t.TextMuted).Margin(0, 0, 0, -5)
-			a.editableValue(c, t, k+"first", cr.First, valueOpts{label: fmt.Sprintf("第 %d 个创建者名", i+1), placeholder: "名", fit: true, max: room, shiftAdd: add, src: a.creatorFirstSuggestSource(lib, cr.Role)})
+			a.editableValue(c, t, k+"first", cr.First, valueOpts{label: fmt.Sprintf("第 %d 个创建者名", i+1), placeholder: tr("名"), fit: true, max: room, shiftAdd: add, src: a.creatorFirstSuggestSource(lib, cr.Role)})
 		}
 		tip := "显示一个输入框"
 		if cr.Mode == 1 {
@@ -498,12 +498,12 @@ func (a *App) tagSection(c *ui.Context, t *ui.Theme) {
 		p = ui.CollapsibleBase(c.Key("secTags"), &open)
 		p.Trigger.Grow(1).Padding(9, 0, 6, 0).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Get("chevron-right")).FontSize(11).TextColor(t.TextMuted).Rotate(90 * p.Progress())
-			ui.Text(c, "标签").Bold().FontSize(12.5)
+			ui.Text(c, tr("标签")).Bold().FontSize(12.5)
 			if len(d.Tags) > 0 {
 				ui.Text(c, fmt.Sprint(len(d.Tags))).FontSize(11.5).TextColor(t.TextMuted)
 			}
 		})
-		if edit && a.tinyButton(c, t, "tag+", "plus", "添加标签", "添加", true).Clicked() {
+		if edit && a.tinyButton(c, t, "tag+", "plus", tr("添加标签"), tr("添加"), true).Clicked() {
 			a.setPaneOpen(secTags, true)
 			open = true
 			a.beginEdit("t:+", "")

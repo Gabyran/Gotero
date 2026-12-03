@@ -122,15 +122,15 @@ func (a *App) styledTheme(base *ui.Theme) *ui.Theme {
 }
 
 func (a *App) settingsAppearance(c *ui.Context) {
-	a.settingsSection(c, "主题色")
-	a.settingsHint(c, "选一个预设颜色，或者填一个自己的颜色，整个界面马上跟着换。")
+	a.settingsSection(c, tr("主题色"))
+	a.settingsHint(c, tr("选一个预设颜色，或者填一个自己的颜色，整个界面马上跟着换。"))
 	cur := a.accentHex()
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		for _, p := range accentPresets {
 			preset := p
 			on := strings.EqualFold(cur, preset.Hex)
 			b := ui.ButtonBase(c.Key("accent:"+preset.Key)).Size(26, 26).Radius(7).Shrink(0).
-				Label(preset.Label).Tooltip(preset.Label)
+				Label(tr(preset.Label)).Tooltip(tr(preset.Label))
 			b.Background(ui.Hex(preset.Hex))
 			if on || b.Hovered() {
 				b.Border(2, c.Theme().Text)
@@ -147,16 +147,16 @@ func (a *App) settingsAppearance(c *ui.Context) {
 		a.set.accentOwn = true
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "自选颜色：")
-		if ui.TextInput(c, &a.set.accent).Width(110).FontSize(settingsTextSize).Label("自选主题色").Placeholder("#2563eb").Changed() {
+		a.settingsLabel(c, tr("自选颜色："))
+		if ui.TextInput(c, &a.set.accent).Width(110).FontSize(settingsTextSize).Label(tr("自选主题色")).Placeholder("#2563eb").Changed() {
 			if h, ok := normalizeHex(a.set.accent); ok {
 				a.setAccentHex(h)
 			}
 		}
-		a.settingsHint(c, "填 #rrggbb，例如 #2563eb")
+		a.settingsHint(c, tr("填 #rrggbb，例如 #2563eb"))
 	})
 
-	a.settingsSection(c, "列表行高")
+	a.settingsSection(c, tr("列表行高"))
 	density := a.rowDensity()
 	idx := 1
 	switch density {
@@ -166,33 +166,33 @@ func (a *App) settingsAppearance(c *ui.Context) {
 		idx = 2
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "行高：")
-		if ui.Segmented(c, &idx, "紧凑", "标准", "宽松").FontSize(settingsTextSize).Changed() {
+		a.settingsLabel(c, tr("行高："))
+		if ui.Segmented(c, &idx, tr("紧凑"), tr("标准"), tr("宽松")).FontSize(settingsTextSize).Changed() {
 			a.setRowDensity([]string{densityCompact, densityComfortable, densityRoomy}[idx])
 		}
 	})
 
-	a.settingsSection(c, "字体大小")
+	a.settingsSection(c, tr("字体大小"))
 	if a.set.fontScale <= 0 {
 		a.set.fontScale = float64(a.viewFontScale())
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "大小：")
-		if ui.Slider(c, &a.set.fontScale, 0.77, 1.85).Width(220).Label("字体大小").Changed() {
+		a.settingsLabel(c, tr("大小："))
+		if ui.Slider(c, &a.set.fontScale, 0.77, 1.85).Width(220).Label(tr("字体大小")).Changed() {
 			a.setFontSize(strconv.FormatFloat(a.set.fontScale, 'f', 2, 64))
 		}
 		a.settingsHint(c, strings.TrimSuffix(strconv.FormatFloat(a.set.fontScale*100, 'f', 0, 64), ".0")+"%")
 	})
 
-	a.settingsSection(c, "预览")
+	a.settingsSection(c, tr("预览"))
 	a.appearancePreview(c)
 
-	a.settingsSection(c, "条目侧栏按钮")
-	a.settingsHint(c, "右侧栏顶部那一排小按钮，想显示哪些就勾哪些。")
+	a.settingsSection(c, tr("条目侧栏按钮"))
+	a.settingsHint(c, tr("右侧栏顶部那一排小按钮，想显示哪些就勾哪些。"))
 	for _, d := range quickActionDefs {
 		def := d
 		on := a.quickActionOn(def.Key)
-		if ui.Checkbox(c, &on, def.Label).FontSize(settingsTextSize).Changed() {
+		if ui.Checkbox(c, &on, tr(def.Label)).FontSize(settingsTextSize).Changed() {
 			a.setQuickAction(def.Key, on)
 		}
 	}
@@ -202,7 +202,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 	th := a.styledTheme(c.Theme())
 	ui.Themed(c, th).Fill().Padding(10, 12).Radius(8).Background(th.Background).Border(1, th.Border).Children(func() {
 		ui.Column(c).Fill().Children(func() {
-			for i, row := range []string{"小说的艺术 — 米兰·昆德拉", "百年孤独 — 加西亚·马尔克斯", "追忆似水年华 — 普鲁斯特"} {
+			for i, row := range []string{tr("小说的艺术 — 米兰·昆德拉"), tr("百年孤独 — 加西亚·马尔克斯"), tr("追忆似水年华 — 普鲁斯特")} {
 				el := ui.Row(c).Padding(4, 8).Gap(8).AlignItems(ui.Center)
 				if i == 0 {
 					el.Background(th.Accent.Alpha(0.18))
@@ -214,8 +214,8 @@ func (a *App) appearancePreview(c *ui.Context) {
 				})
 			}
 			ui.Row(c).Padding(6, 0, 0, 0).Gap(6).Children(func() {
-				ui.Text(c, "按钮").FontSize(11.5).Padding(4, 10).Radius(5).Background(th.Accent).TextColor(th.AccentText)
-				ui.Text(c, "标签").FontSize(11.5).Padding(4, 8).Radius(999).Background(th.SurfaceHover).TextColor(th.Text)
+				ui.Text(c, tr("按钮")).FontSize(11.5).Padding(4, 10).Radius(5).Background(th.Accent).TextColor(th.AccentText)
+				ui.Text(c, trCtx("badge", "标签")).FontSize(11.5).Padding(4, 8).Radius(999).Background(th.SurfaceHover).TextColor(th.Text)
 			})
 		})
 	})

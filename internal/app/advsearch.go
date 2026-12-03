@@ -104,7 +104,7 @@ func (a *App) openAdvanced(key string) {
 		return
 	}
 	a.srch.advWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "高级搜索",
+		Title:     tr("高级搜索"),
 		Width:     720,
 		Height:    560,
 		MinWidth:  560,

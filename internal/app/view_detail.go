@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/i18n"
 	"gotero/internal/icons"
 	"gotero/internal/store"
 	"gotero/internal/zschema"
@@ -37,7 +38,7 @@ func (a *App) detailPane(c *ui.Context) {
 	}
 	if a.detail == nil {
 		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "未选择条目").TextColor(t.TextMuted)
+			ui.Text(c, tr("未选择条目")).TextColor(t.TextMuted)
 		})
 		return
 	}
@@ -51,21 +52,24 @@ func (a *App) detailPane(c *ui.Context) {
 		a.attachmentPane(c)
 		return
 	}
-	ui.Column(c).Fill().Children(func() {
-		ui.Column(c).Shrink(0).Padding(12, 16, 10, 16).Gap(4).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Icon(c, icons.ItemType(d.Type)).FontSize(16).TextColor(t.TextMuted).Margin(2, 0, 0, 0)
+	ui.Column(c).Fill().MinWidth(0).Children(func() {
+		ui.Column(c).Shrink(0).Padding(10, 16, 10, 16).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				a.paneModeTabs(c)
+				ui.Spacer(c)
+				a.trTitleButton(c, d.ID, titleTranslation(fieldValue(d.Fields, "extra")) != "")
+			})
+			ui.Row(c).Gap(8).MinWidth(0).AlignItems(ui.Start).Children(func() {
+				ui.Icon(c, icons.ItemType(d.Type)).FontSize(16).TextColor(t.TextMuted).Margin(2, 0, 0, 0).Shrink(0)
 				if a.canEdit() {
 					a.headerTitle(c, t)
 				} else {
 					title := d.Title
 					if title == "" {
-						title = "(无标题)"
+						title = tr("(无标题)")
 					}
-					ui.Text(c, title).FontSize(15).Bold().MaxLines(3).Grow(1).Shrink(1)
+					ui.Text(c, title).FontSize(15).Bold().MaxLines(3).Grow(1).Shrink(1).MinWidth(0)
 				}
-				a.trTitleButton(c, d.ID, titleTranslation(fieldValue(d.Fields, "extra")) != "")
-				a.paneModeTabs(c)
 			})
 			a.trTitleLine(c, t, d)
 			var sub []string
@@ -85,14 +89,14 @@ func (a *App) detailPane(c *ui.Context) {
 			scroll := ui.Scroll(c).TrackScroll(&a.pane.scroll).Grow(1).Padding(2, 16, 16, 16)
 			scroll.Children(func() {
 				if a.canEdit() {
-					a.section(c, secInfo, "信息", 0, func() {
+					a.section(c, secInfo, tr("信息"), 0, func() {
 						a.infoEdit(c, t)
 						a.pluginInfoRows(c, t)
 						a.heatInfoRow(c, t, a.detail)
 					})
 					a.abstractSection(c, t)
 				} else {
-					a.section(c, secInfo, "信息", 0, func() {
+					a.section(c, secInfo, tr("信息"), 0, func() {
 						infoGrid(c, t, a.detail, a.openInBrowser, func(f string) { a.journalRankRow(c, t, f, false) })
 						a.citedInfoRow(c, t)
 						a.pluginInfoRows(c, t)
@@ -100,7 +104,7 @@ func (a *App) detailPane(c *ui.Context) {
 					})
 				}
 				if abs := fieldValue(d.Fields, "abstractNote"); abs != "" && !a.canEdit() {
-					a.section(c, secAbstract, "摘要", 0, func() {
+					a.section(c, secAbstract, tr("摘要"), 0, func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Start).Children(func() {
 							ui.Text(c, abs).FontSize(12.5).LineHeight(1.45).Selectable().Grow(1)
 							a.trAbstractButton(c, d.ID, abstractTranslation(fieldValue(d.Fields, "extra")) != "")
@@ -109,26 +113,26 @@ func (a *App) detailPane(c *ui.Context) {
 					})
 				}
 				if editable || len(d.Attachments) > 0 {
-					a.section(c, secAttachments, "附件", len(d.Attachments), func() {
+					a.section(c, secAttachments, tr("附件"), len(d.Attachments), func() {
 						a.attachmentSectionPreview(c, t)
 						a.attachmentRows(c, t)
 					}, a.attachmentSectionAdd)
 				}
 				if editable || len(d.Notes) > 0 {
-					a.section(c, secNotes, "笔记", len(d.Notes), func() { a.noteRows(c, t) }, a.noteSectionAdd)
+					a.section(c, secNotes, tr("笔记"), len(d.Notes), func() { a.noteRows(c, t) }, a.noteSectionAdd)
 				}
-				a.section(c, secLibColl, "文库和分类", 0, func() { a.libCollSection(c, t) }, a.libCollSectionAdd)
+				a.section(c, secLibColl, tr("文库和分类"), 0, func() { a.libCollSection(c, t) }, a.libCollSectionAdd)
 				a.backlinksSection(c, t)
 				a.relatedSection(c, t)
 				if a.canEdit() {
 					a.tagSection(c, t)
 				} else if len(d.Tags) > 0 {
-					a.section(c, secTags, "标签", len(d.Tags), func() {
+					a.section(c, secTags, tr("标签"), len(d.Tags), func() {
 						a.tagChips(c, t, d.Tags)
 					})
 				}
 				if len(d.Annotations) > 0 {
-					a.section(c, secAnnotations, "批注", len(d.Annotations), func() { a.annotationRows(c, t) })
+					a.section(c, secAnnotations, tr("批注"), len(d.Annotations), func() { a.annotationRows(c, t) })
 				}
 				a.pluginSections(c, t)
 				a.paneTail(c, scroll)
@@ -160,14 +164,14 @@ func (a *App) section(c *ui.Context, i int, title string, count int, body func()
 	}
 	if len(add) > 0 {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			p = ui.CollapsibleBase(c.Key("sec"+title), &open)
+			p = ui.CollapsibleBase(c.Key("sec"+fmt.Sprint(i)), &open)
 			head(true)
 			if add[0] != nil {
 				add[0](c, t, &open)
 			}
 		})
 	} else {
-		p = ui.CollapsibleBase(c.Key("sec"+title), &open)
+		p = ui.CollapsibleBase(c.Key("sec"+fmt.Sprint(i)), &open)
 		head(false)
 	}
 	p.Panel(func() {
@@ -179,7 +183,7 @@ func (a *App) section(c *ui.Context, i int, title string, count int, body func()
 }
 
 func infoGrid(c *ui.Context, t *ui.Theme, d *store.Detail, open func(string), after func(string)) {
-	ui.Grid(c).ColumnTracks(ui.Fixed(84), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
+	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
 		row := func(label, value, link string) {
 			ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
 			if link == "" {
@@ -240,7 +244,7 @@ func (a *App) noteRows(c *ui.Context, t *ui.Theme) {
 	for _, n := range a.detail.Notes {
 		title := n.Title
 		if title == "" {
-			title = "笔记"
+			title = tr("笔记")
 		}
 		row := ui.ButtonBase(c.Key("note"+fmt.Sprint(n.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Start).Label(title)
 		switch {
@@ -272,7 +276,7 @@ func (a *App) annotationRows(c *ui.Context, t *ui.Theme) {
 	anns := a.detail.Annotations
 	for i, an := range anns {
 		if i >= maxAnnotations {
-			ui.Text(c, fmt.Sprintf("另有 %d 条批注，请在阅读器中查看", len(anns)-maxAnnotations)).FontSize(11.5).TextColor(t.TextMuted).Padding(4, 0)
+			ui.Text(c, trf("另有 %d 条批注，请在阅读器中查看", len(anns)-maxAnnotations)).FontSize(11.5).TextColor(t.TextMuted).Padding(4, 0)
 			break
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Stretch).Padding(3, 0).Children(func() {
@@ -293,7 +297,7 @@ func (a *App) annotationRows(c *ui.Context, t *ui.Theme) {
 			})
 			ui.Column(c).Shrink(0).AlignItems(ui.End).Gap(1).Children(func() {
 				if an.Page != "" {
-					ui.Text(c, "第 "+an.Page+" 页").FontSize(11).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, trf("第 %s 页", an.Page)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 				}
 				if an.Type != 1 {
 					ui.Text(c, annKind(an.Type)).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
@@ -306,33 +310,33 @@ func (a *App) annotationRows(c *ui.Context, t *ui.Theme) {
 func annKind(typ int) string {
 	switch typ {
 	case 1:
-		return "高亮"
+		return tr("高亮")
 	case 2:
-		return "笔记"
+		return tr("笔记")
 	case 3:
-		return "图片"
+		return tr("图片")
 	case 4:
-		return "墨迹"
+		return tr("墨迹")
 	case 5:
-		return "下划线"
+		return tr("下划线")
 	case 6:
-		return "文本"
+		return tr("文本")
 	}
-	return "批注"
+	return tr("批注")
 }
 
 func annPlaceholder(typ int) string {
 	switch typ {
 	case 3:
-		return "[图片区域]"
+		return tr("[图片区域]")
 	case 4:
-		return "[墨迹]"
+		return tr("[墨迹]")
 	case 2:
-		return "[空笔记]"
+		return tr("[空笔记]")
 	case 5:
-		return "[下划线区域]"
+		return tr("[下划线区域]")
 	}
-	return "[高亮区域]"
+	return tr("[高亮区域]")
 }
 
 func attKind(ct string) string {
@@ -342,19 +346,19 @@ func attKind(ct string) string {
 	case ct == "application/epub+zip":
 		return "EPUB"
 	case strings.HasPrefix(ct, "text/html"):
-		return "网页快照"
+		return tr("网页快照")
 	case strings.Contains(ct, "wordprocessingml"), ct == "application/msword":
-		return "Word 文档"
+		return tr("Word 文档")
 	case strings.Contains(ct, "presentation"), ct == "application/vnd.ms-powerpoint":
-		return "演示文稿"
+		return tr("演示文稿")
 	case ct == "text/markdown":
 		return "Markdown"
 	case ct == "text/rtf":
 		return "RTF"
 	case strings.HasPrefix(ct, "image/"):
-		return "图片"
+		return tr("图片")
 	case ct == "":
-		return "链接"
+		return tr("链接")
 	}
 	return ct
 }
@@ -385,25 +389,44 @@ func colorOf(c string) ui.Color {
 	return ui.RGBA(153, 153, 153, 1)
 }
 
-var zh struct {
-	once   sync.Once
+type schemaLocaleData struct {
 	types  map[string]string
 	fields map[string]string
 	roles  map[string]string
 }
 
-var fieldOverrides = map[string]string{
+var (
+	schemaLocaleMu    sync.RWMutex
+	schemaLocaleCache = map[string]*schemaLocaleData{}
+)
+
+var fieldOverridesZhCN = map[string]string{
 	"rights": "版权",
 }
 
-func zhLocale() {
-	zh.once.Do(func() {
-		zh.types, zh.fields, zh.roles = map[string]string{}, map[string]string{}, map[string]string{}
-		sc, err := zschema.Load()
-		if err != nil {
-			return
+func schemaLocaleFor(code string) *schemaLocaleData {
+	if code == "" {
+		code = i18n.DefaultLocale
+	}
+	schemaLocaleMu.RLock()
+	d, ok := schemaLocaleCache[code]
+	schemaLocaleMu.RUnlock()
+	if ok {
+		return d
+	}
+	d = &schemaLocaleData{
+		types:  map[string]string{},
+		fields: map[string]string{},
+		roles:  map[string]string{},
+	}
+	if sc, err := zschema.Load(); err == nil {
+		loc, _ := sc.Locales[code].(map[string]any)
+		if loc == nil {
+			loc, _ = sc.Locales[i18n.EnUS].(map[string]any)
 		}
-		loc, _ := sc.Locales["zh-CN"].(map[string]any)
+		if loc == nil {
+			loc, _ = sc.Locales[i18n.ZhCN].(map[string]any)
+		}
 		fill := func(dst map[string]string, key string) {
 			m, _ := loc[key].(map[string]any)
 			for k, v := range m {
@@ -412,38 +435,50 @@ func zhLocale() {
 				}
 			}
 		}
-		fill(zh.types, "itemTypes")
-		fill(zh.fields, "fields")
-		fill(zh.roles, "creatorTypes")
-		for k, v := range fieldOverrides {
-			zh.fields[k] = v
+		fill(d.types, "itemTypes")
+		fill(d.fields, "fields")
+		fill(d.roles, "creatorTypes")
+		if code == i18n.ZhCN {
+			for k, v := range fieldOverridesZhCN {
+				d.fields[k] = v
+			}
 		}
-	})
+	}
+	schemaLocaleMu.Lock()
+	schemaLocaleCache[code] = d
+	schemaLocaleMu.Unlock()
+	return d
+}
+
+func zhLocale() {
+	schemaLocaleFor(i18n.Current())
 }
 
 func typeName(t string) string {
-	zhLocale()
-	if v, ok := zh.types[t]; ok {
+	d := schemaLocaleFor(i18n.Current())
+	if v, ok := d.types[t]; ok {
 		return v
 	}
 	return t
 }
 
 func fieldName(f string) string {
-	zhLocale()
-	if v, ok := zh.fields[f]; ok {
+	d := schemaLocaleFor(i18n.Current())
+	if v, ok := d.fields[f]; ok {
 		return v
 	}
 	return f
 }
 
 func roleName(r string) string {
-	zhLocale()
-	if v, ok := zh.roles[r]; ok {
+	d := schemaLocaleFor(i18n.Current())
+	if v, ok := d.roles[r]; ok {
 		return v
 	}
 	if r == "" {
-		return zh.roles["author"]
+		if v, ok := d.roles["author"]; ok {
+			return v
+		}
 	}
 	return r
 }

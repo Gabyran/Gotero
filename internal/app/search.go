@@ -99,10 +99,10 @@ func (a *App) loadSaved() {
 func modeLabel(id string) string {
 	for _, m := range quickModes {
 		if m.id == id {
-			return m.label
+			return tr(m.label)
 		}
 	}
-	return quickModes[1].label
+	return tr(quickModes[1].label)
 }
 
 func (a *App) setQuickMode(id string) {
@@ -118,9 +118,9 @@ func (a *App) setQuickMode(id string) {
 
 func (a *App) quickSearchBar(c *ui.Context) {
 	t := c.Theme()
-	box := ui.Row(c).Width(280).Height(26).Padding(0, 6, 0, 2).Gap(2).Radius(6).Border(1, t.Border).Background(t.Background).AlignItems(ui.Center)
+	box := ui.Row(c).Width(240).MinWidth(130).Shrink(1).Height(26).Padding(0, 6, 0, 2).Gap(2).Radius(6).Border(1, t.Border).Background(t.Background).AlignItems(ui.Center)
 	box.Children(func() {
-		b := ui.ButtonBase(c).Padding(3, 3, 3, 4).Radius(4).Gap(1).AlignItems(ui.Center).Label("快速搜索模式").Tooltip(modeLabel(a.srch.mode))
+		b := ui.ButtonBase(c).Padding(3, 3, 3, 4).Radius(4).Gap(1).AlignItems(ui.Center).Label(tr("快速搜索模式")).Tooltip(modeLabel(a.srch.mode))
 		if b.Hovered() {
 			b.Background(t.SurfaceHover)
 		}
@@ -130,12 +130,12 @@ func (a *App) quickSearchBar(c *ui.Context) {
 		})
 		b.PopoverMenuButton(func(m *ui.Menu) {
 			for _, md := range quickModes {
-				if m.Item(md.label).Radio(a.srch.mode == md.id).Chosen() {
+				if m.Item(tr(md.label)).Radio(a.srch.mode == md.id).Chosen() {
 					a.setQuickMode(md.id)
 				}
 			}
 		})
-		in := ui.TextInputBase(c, &a.srch.text).Grow(1).FontSize(13).Placeholder(modeLabel(a.srch.mode)).Label("快速搜索")
+		in := ui.TextInputBase(c, &a.srch.text).Grow(1).Shrink(1).MinWidth(0).FontSize(13).Placeholder(modeLabel(a.srch.mode)).Label(tr("快速搜索"))
 		if a.srch.focus {
 			a.srch.focus = false
 			in.Focus()
@@ -145,7 +145,7 @@ func (a *App) quickSearchBar(c *ui.Context) {
 			a.runFilter()
 		}
 		if a.srch.text != "" {
-			x := ui.ButtonBase(c).Padding(2).Radius(8).Label("清除搜索")
+			x := ui.ButtonBase(c).Padding(2).Radius(8).Label(tr("清除搜索"))
 			x.Children(func() { ui.Icon(c, icons.Get("x")).FontSize(11).TextColor(t.TextMuted) })
 			if x.Clicked() {
 				a.srch.text = ""

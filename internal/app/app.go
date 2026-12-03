@@ -218,6 +218,7 @@ func Run(dir string) {
 		log.Fatal("open store: ", err)
 	}
 	a.st = st
+	a.applyLanguage()
 	a.applySearchKeys()
 	a.plugins, err = plugin.NewHost(filepath.Join(configDir(), "plugins.toml"), filepath.Join(dir, "plugins"))
 	if err != nil {
@@ -322,7 +323,7 @@ func (a *App) syncNativeMenus() {
 }
 
 func (a *App) menuBarItems() []*mygo.MenuItem {
-	about := &mygo.MenuItem{Label: "关于 gotero", Click: func(*mygo.MenuItem, *mygo.Window) {
+	about := &mygo.MenuItem{Label: tr("关于 gotero"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.openAbout()
 	}}
 	window := []*mygo.MenuItem{{Role: mygo.RoleMinimize}, {Role: mygo.RoleZoom}}
@@ -330,7 +331,7 @@ func (a *App) menuBarItems() []*mygo.MenuItem {
 	help := a.helpMenuItems()
 	var settings *mygo.MenuItem
 	if platform.Normalize(runtime.GOOS) != platform.Windows {
-		file, settings = menuTakeItem(file, "设置…")
+		file, settings = menuTakeItem(file, tr("设置…"))
 		help = help[:len(help)-2]
 		window = append(window, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleFront})
 	}
@@ -342,13 +343,13 @@ func (a *App) menuBarItems() []*mygo.MenuItem {
 	if platform.Normalize(runtime.GOOS) == platform.Windows {
 		file = append(file, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleQuit})
 		return []*mygo.MenuItem{
-			{Label: "文件", Submenu: file},
-			{Label: "编辑", Submenu: edit},
-			{Label: "视图", Submenu: view},
-			{Label: "前往", Submenu: a.goMenu()},
-			{Label: "工具", Submenu: tools},
-			{Label: "窗口", Submenu: window},
-			{Label: "帮助", Submenu: help},
+			{Label: tr("文件"), Submenu: file},
+			{Label: tr("编辑"), Submenu: edit},
+			{Label: tr("视图"), Submenu: view},
+			{Label: tr("前往"), Submenu: a.goMenu()},
+			{Label: tr("工具"), Submenu: tools},
+			{Label: tr("窗口"), Submenu: window},
+			{Label: tr("帮助"), Submenu: help},
 		}
 	}
 	app := []*mygo.MenuItem{about, mygo.Separator()}
@@ -366,13 +367,13 @@ func (a *App) menuBarItems() []*mygo.MenuItem {
 	)
 	return []*mygo.MenuItem{
 		{Label: "gotero", Submenu: app},
-		{Label: "文件", Submenu: file},
-		{Label: "编辑", Submenu: edit},
-		{Label: "视图", Submenu: view},
-		{Label: "前往", Submenu: a.goMenu()},
-		{Label: "工具", Submenu: tools},
-		{Label: "窗口", Submenu: window},
-		{Label: "帮助", Submenu: help},
+		{Label: tr("文件"), Submenu: file},
+		{Label: tr("编辑"), Submenu: edit},
+		{Label: tr("视图"), Submenu: view},
+		{Label: tr("前往"), Submenu: a.goMenu()},
+		{Label: tr("工具"), Submenu: tools},
+		{Label: tr("窗口"), Submenu: window},
+		{Label: tr("帮助"), Submenu: help},
 	}
 }
 
@@ -393,7 +394,7 @@ func (a *App) statsLine() string {
 	if err != nil {
 		return err.Error()
 	}
-	a.stats = fmt.Sprintf("%d 个条目 · %d 条笔记 · %d 条批注 · %d 个附件", items, notes, anns, atts)
+	a.stats = trf("%d 个条目 · %d 条笔记 · %d 条批注 · %d 个附件", items, notes, anns, atts)
 	return a.stats
 }
 
@@ -421,7 +422,7 @@ func (a *App) load() {
 	a.navTree.Open.Add("lib")
 	a.loadSearch()
 	a.reloadTerms()
-	a.selectScope("lib", store.CollAll, libName)
+	a.selectScope("lib", store.CollAll, tr(libName))
 	a.restoreTabSession()
 }
 
@@ -517,7 +518,7 @@ func (a *App) itemAttachment(item int64) (int64, string, error) {
 	}
 	_, ct, err := a.st.AttachmentPath(att)
 	if err != nil {
-		return 0, "", fmt.Errorf("没有可打开的附件")
+		return 0, "", fmt.Errorf("%s", tr("没有可打开的附件"))
 	}
 	return att, ct, nil
 }

@@ -44,27 +44,27 @@ func (a *App) setAutoDisableTools(on bool) {
 }
 
 func (a *App) settingsReaderPrefs(c *ui.Context) {
-	a.settingsFileHandler(c, "PDF 打开方式：", prefPDFHandler)
-	a.settingsFileHandler(c, "EPUB 打开方式：", prefEPUBHandler)
-	a.settingsFileHandler(c, "网页快照打开方式：", prefSnapshotHandler)
-	a.settingsFileHandler(c, "Word 文档打开方式：", prefDocxHandler)
-	a.settingsFileHandler(c, "Markdown 打开方式：", prefMarkdownHandler)
-	a.settingsChoice(c, "标签页位置：", prefTabsPlacement,
+	a.settingsFileHandler(c, tr("PDF 打开方式："), prefPDFHandler)
+	a.settingsFileHandler(c, tr("EPUB 打开方式："), prefEPUBHandler)
+	a.settingsFileHandler(c, tr("网页快照打开方式："), prefSnapshotHandler)
+	a.settingsFileHandler(c, tr("Word 文档打开方式："), prefDocxHandler)
+	a.settingsFileHandler(c, tr("Markdown 打开方式："), prefMarkdownHandler)
+	a.settingsChoice(c, tr("标签页位置："), prefTabsPlacement,
 		[]string{"top", "left"},
-		[]string{"窗口顶部", "窗口左侧竖排"})
+		[]string{tr("窗口顶部"), tr("窗口左侧竖排")})
 	collapsed := a.tabsCollapsed()
-	if ui.Checkbox(c, &collapsed, "左侧竖排时收成一列图标").FontSize(settingsTextSize).Disabled(!a.tabsVertical()).Changed() {
+	if ui.Checkbox(c, &collapsed, tr("左侧竖排时收成一列图标")).FontSize(settingsTextSize).Disabled(!a.tabsVertical()).Changed() {
 		a.setBoolPref(prefTabsCollapsed, collapsed)
 		a.invalidate()
 	}
-	a.settingsChoice(c, "显示标签页为：", prefReaderTabTitle,
+	a.settingsChoice(c, tr("显示标签页为："), prefReaderTabTitle,
 		[]string{"titleCreatorYear", "creatorYearTitle", "filename"},
-		[]string{"标题 - 作者 - 年份", "作者 - 年份 - 标题", "文件名"})
-	a.settingsChoice(c, "文字选择批注模式：", prefReaderTextAnnotMode,
+		[]string{tr("标题 - 作者 - 年份"), tr("作者 - 年份 - 标题"), tr("文件名")})
+	a.settingsChoice(c, tr("文字选择批注模式："), prefReaderTextAnnotMode,
 		[]string{"highlight", "underline"},
-		[]string{"高亮文本", "下划线文本"})
+		[]string{tr("高亮文本"), tr("下划线文本")})
 	on := a.autoDisableNoteTool() && a.autoDisableTextTool() && a.autoDisableImageTool()
-	if ui.Checkbox(c, &on, "每次使用后关闭便签、文本和图片批注工具").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &on, tr("每次使用后关闭便签、文本和图片批注工具")).FontSize(settingsTextSize).Changed() {
 		a.setAutoDisableTools(on)
 	}
 }
@@ -76,7 +76,7 @@ func (a *App) settingsChoice(c *ui.Context, label, pref string, values, labels [
 			shown = labels[i]
 		}
 	}
-	name := strings.TrimSuffix(label, "：")
+	name := strings.TrimRight(label, "：:")
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		a.settingsLabel(c, label)
 		if !ui.Select(c, &shown, labels).FontSize(settingsTextSize).Width(200).Label(name).Changed() {

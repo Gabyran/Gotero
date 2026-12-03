@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -41,7 +40,7 @@ func (a *App) settingsSync(c *ui.Context) {
 }
 
 func (a *App) settingsGeneral(c *ui.Context) {
-	a.settingsSection(c, "外观和语言")
+	a.settingsSection(c, tr("外观和语言"))
 	scheme := 0
 	switch a.st.Pref(prefColorScheme, "auto") {
 	case "light":
@@ -50,8 +49,8 @@ func (a *App) settingsGeneral(c *ui.Context) {
 		scheme = 2
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "配色方案：")
-		if !ui.Segmented(c, &scheme, "自动", "浅色", "深色").FontSize(settingsTextSize).Changed() {
+		a.settingsLabel(c, tr("配色方案："))
+		if !ui.Segmented(c, &scheme, tr("自动"), tr("浅色"), tr("深色")).FontSize(settingsTextSize).Changed() {
 			return
 		}
 		if err := a.st.SetPref(prefColorScheme, []string{"auto", "light", "dark"}[scheme]); err != nil {
@@ -60,48 +59,49 @@ func (a *App) settingsGeneral(c *ui.Context) {
 			a.applyColorScheme()
 		}
 	})
+	a.settingsLanguage(c)
 
-	a.settingsSection(c, "文件处理")
+	a.settingsSection(c, tr("文件处理"))
 	associated := a.downloadAssociatedFiles()
-	if ui.Checkbox(c, &associated, "保存条目时自动附加相关的 PDF 文档及其他文件").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &associated, tr("保存条目时自动附加相关的 PDF 文档及其他文件")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref(prefAssociated, associated)
 	}
 	recognize := a.autoRecognize()
-	if ui.Checkbox(c, &recognize, "自动检索 PDF 和电子书的元数据").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &recognize, tr("自动检索 PDF 和电子书的元数据")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref("autoRecognizeFiles", recognize)
 	}
 	snapshots := a.autoSnapshots()
-	if ui.Checkbox(c, &snapshots, "从网页创建条目时自动抓取网页快照").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &snapshots, tr("从网页创建条目时自动抓取网页快照")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref(prefSnapshots, snapshots)
 	}
 
-	a.settingsSection(c, "文件重命名")
-	a.settingsHint(c, "gotero 可以根据上级条目的元数据（如标题、作者等）自动重命名文件，并在你进行更改时保持文件名同步。下载的文件始终会根据上级条目进行初始命名。")
+	a.settingsSection(c, tr("文件重命名"))
+	a.settingsHint(c, tr("gotero 可以根据上级条目的元数据（如标题、作者等）自动重命名文件，并在你进行更改时保持文件名同步。下载的文件始终会根据上级条目进行初始命名。"))
 	rename := a.autoRename()
-	if ui.Checkbox(c, &rename, "根据上级条目元数据自动重命名附件文件").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &rename, tr("根据上级条目元数据自动重命名附件文件")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref("autoRenameFiles", rename)
 	}
 	linked := a.autoRenameLinked()
-	if ui.Checkbox(c, &linked, "重命名链接附件").FontSize(settingsTextSize).Disabled(!a.autoRename()).Changed() {
+	if ui.Checkbox(c, &linked, tr("重命名链接附件")).FontSize(settingsTextSize).Disabled(!a.autoRename()).Changed() {
 		a.setBoolPref(prefRenameLinked, linked)
 	}
 	a.settingsRenameTemplate(c)
 
-	a.settingsSection(c, "附件标题")
-	a.settingsHint(c, "附件标题与文件名不同。为了支持某些工作流，gotero 可以在条目列表中显示文件名而不是附件标题。")
+	a.settingsSection(c, tr("附件标题"))
+	a.settingsHint(c, tr("附件标题与文件名不同。为了支持某些工作流，gotero 可以在条目列表中显示文件名而不是附件标题。"))
 	showFiles := a.showAttachmentFilenames()
-	if ui.Checkbox(c, &showFiles, "在条目列表中显示附件文件名").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &showFiles, tr("在条目列表中显示附件文件名")).FontSize(settingsTextSize).Changed() {
 		a.setShowAttachmentFilenames(showFiles)
 	}
 
-	a.settingsSection(c, "阅读器")
+	a.settingsSection(c, tr("阅读器"))
 	a.settingsReaderPrefs(c)
 
 	a.settingsLocate(c)
 
-	a.settingsSection(c, "杂项")
+	a.settingsSection(c, tr("杂项"))
 	autoTags := a.automaticTags()
-	if ui.Checkbox(c, &autoTags, "基于关键词和主题词自动为条目添加标签").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &autoTags, tr("基于关键词和主题词自动为条目添加标签")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref(prefAutomaticTags, autoTags)
 	}
 	a.settingsTrashAutoEmpty(c)
@@ -113,8 +113,8 @@ func (a *App) settingsTrashAutoEmpty(c *ui.Context) {
 		a.set.trashOwn = true
 	}
 	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "自动删除回收站内时间超过")
-		if ui.TextInput(c, &a.set.trashDays).Width(48).FontSize(settingsTextSize).Label("回收站自动清空天数").Changed() {
+		a.settingsLabel(c, tr("自动删除回收站内时间超过"))
+		if ui.TextInput(c, &a.set.trashDays).Width(48).FontSize(settingsTextSize).Label(tr("回收站自动清空天数")).Changed() {
 			days, err := strconv.Atoi(strings.TrimSpace(a.set.trashDays))
 			if err != nil || days < 0 {
 				return
@@ -123,12 +123,12 @@ func (a *App) settingsTrashAutoEmpty(c *ui.Context) {
 				a.setStatus(err.Error())
 			}
 		}
-		a.settingsLabel(c, "天前的条目")
+		a.settingsLabel(c, tr("天前的条目"))
 	})
 }
 
 func (a *App) settingsFileHandler(c *ui.Context, label, pref string) {
-	labels := []string{"gotero 阅读器", "系统默认"}
+	labels := []string{tr("gotero 阅读器"), tr("系统默认")}
 	handler := 0
 	if a.fileHandlerIsSystem(pref) {
 		handler = 1
@@ -136,7 +136,7 @@ func (a *App) settingsFileHandler(c *ui.Context, label, pref string) {
 	shown := labels[handler]
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		a.settingsLabel(c, label)
-		if !ui.Select(c, &shown, labels).FontSize(settingsTextSize).Width(160).Label(strings.TrimSuffix(label, "：")).Changed() {
+		if !ui.Select(c, &shown, labels).FontSize(settingsTextSize).Width(160).Label(strings.TrimRight(label, "：:")).Changed() {
 			return
 		}
 		v := ""
@@ -155,8 +155,8 @@ func (a *App) settingsRenameTemplate(c *ui.Context) {
 		a.set.renameOwn = true
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "文件名格式：")
-		if ui.TextInput(c, &a.set.rename).FontSize(settingsTextSize).Grow(1).Label("文件名格式").Changed() {
+		a.settingsLabel(c, tr("文件名格式："))
+		if ui.TextInput(c, &a.set.rename).FontSize(settingsTextSize).Grow(1).Label(tr("文件名格式")).Changed() {
 			if _, err := attachname.Parse(a.set.rename); err == nil {
 				if err := a.st.SetPref(prefRenameTemplate, a.set.rename); err != nil {
 					a.setStatus(err.Error())
@@ -225,10 +225,10 @@ func (a *App) settingsExport(c *ui.Context) {
 		cur = labels[0]
 	}
 
-	a.settingsSection(c, "条目格式")
+	a.settingsSection(c, tr("条目格式"))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "默认格式：")
-		if !ui.Select(c, &cur, labels).FontSize(settingsTextSize).Grow(1).Label("默认格式").Changed() {
+		a.settingsLabel(c, tr("默认格式："))
+		if !ui.Select(c, &cur, labels).FontSize(settingsTextSize).Grow(1).Label(tr("默认格式")).Changed() {
 			return
 		}
 		next := quickCopyFormat{locale: f.locale}
@@ -262,8 +262,8 @@ func (a *App) settingsExport(c *ui.Context) {
 		loc = locLabels[0]
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "语言：")
-		if !ui.Select(c, &loc, locLabels).FontSize(settingsTextSize).Width(200).Label("语言").Changed() {
+		a.settingsLabel(c, tr("语言："))
+		if !ui.Select(c, &loc, locLabels).FontSize(settingsTextSize).Width(200).Label(tr("语言")).Changed() {
 			return
 		}
 		next := f
@@ -278,7 +278,7 @@ func (a *App) settingsExport(c *ui.Context) {
 	})
 
 	html := f.html && f.translator == ""
-	if ui.Checkbox(c, &html, "以 HTML 格式复制").FontSize(settingsTextSize).Disabled(f.translator != "").Changed() {
+	if ui.Checkbox(c, &html, tr("以 HTML 格式复制")).FontSize(settingsTextSize).Disabled(f.translator != "").Changed() {
 		next := f
 		next.html = html
 		if err := a.setQuickCopyFormat(next); err != nil {
@@ -286,7 +286,7 @@ func (a *App) settingsExport(c *ui.Context) {
 		}
 	}
 
-	a.settingsHint(c, "拖放条目或按 "+cmdShiftHint("C")+" 复制时使用此格式。")
+	a.settingsHint(c, trf("拖放条目或按 %s 复制时使用此格式。", cmdShiftHint("C")))
 }
 
 func (a *App) settingsCite(c *ui.Context) {
@@ -295,31 +295,31 @@ func (a *App) settingsCite(c *ui.Context) {
 	if len(a.styles) == 0 {
 		a.loadStyles()
 	}
-	a.settingsHint(c, "复制引文 / 复制参考文献表用的默认样式。")
+	a.settingsHint(c, tr("复制引文 / 复制参考文献表用的默认样式。"))
 	if len(a.styles) == 0 {
-		a.settingsHint(c, "没有装样式")
+		a.settingsHint(c, tr("没有装样式"))
 	} else {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			a.settingsLabel(c, "默认样式：")
+			a.settingsLabel(c, tr("默认样式："))
 			before := a.setStyle
-			ui.Select(c, &a.setStyle, a.styles).FontSize(settingsTextSize).Width(320).Label("默认样式")
+			ui.Select(c, &a.setStyle, a.styles).FontSize(settingsTextSize).Grow(1).Shrink(1).Label(tr("默认样式"))
 			if a.setStyle != before {
 				if id, ok := a.styleIDs[a.setStyle]; ok {
 					_ = a.st.SetPref("cite.style", id)
-					a.setStatus("已切换默认样式：" + a.setStyle)
+					a.setStatus(tr("已切换默认样式：") + a.setStyle)
 				}
 			}
 		})
 	}
 
-	a.settingsSection(c, "样式")
+	a.settingsSection(c, tr("样式"))
 	list, err := a.st.List(ctx)
 	if err != nil {
 		a.setStatus(err.Error())
 		return
 	}
 	if len(list) == 0 {
-		a.settingsHint(c, "没有装样式")
+		a.settingsHint(c, tr("没有装样式"))
 		return
 	}
 	if a.set.styleRow < 0 || a.set.styleRow >= len(list) {
@@ -328,7 +328,7 @@ func (a *App) settingsCite(c *ui.Context) {
 	ui.Scroll(c).Height(240).Children(func() {
 		ui.Column(c).Gap(2).Children(func() {
 			for i, s := range list {
-				b := ui.ButtonBase(c.Key("style:"+s.ID)).Padding(4, 8).Radius(5).Label(s.Title)
+				b := ui.ButtonBase(c.Key("style:"+s.ID)).Padding(4, 8).Gap(10).Radius(5).Label(s.Title)
 				on := i == a.set.styleRow
 				if on {
 					b.Background(t.Accent.Alpha(0.18))
@@ -336,8 +336,8 @@ func (a *App) settingsCite(c *ui.Context) {
 					b.Background(t.SurfaceHover)
 				}
 				b.Children(func() {
-					ui.Text(c, s.Title).FontSize(settingsTextSize).Grow(1).SingleLine()
-					ui.Text(c, styleDate(s.Updated)).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, s.Title).FontSize(settingsTextSize).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+					ui.Text(c, styleDate(s.Updated)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
 				})
 				if b.Clicked() {
 					a.set.styleRow = i
@@ -347,24 +347,24 @@ func (a *App) settingsCite(c *ui.Context) {
 	})
 
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "").Label("从文件添加…").Tooltip("从文件添加一个样式").Children(func() {
+		if ui.Button(c, "").Label(tr("从文件添加…")).Tooltip(tr("从文件添加一个样式")).Children(func() {
 			ui.Icon(c, icons.Get("plus")).FontSize(14)
 		}).Clicked() {
 			a.installStyleDialog()
 		}
-		if ui.Button(c, "").Label("获取更多样式…").Children(func() {
+		if ui.Button(c, "").Label(tr("获取更多样式…")).Children(func() {
 			ui.Icon(c, icons.Get("plus")).FontSize(14)
 		}).Clicked() {
 			a.openStylesPage()
 		}
-		if ui.Button(c, "").Label("删除选中的样式").Children(func() {
+		if ui.Button(c, "").Label(tr("删除选中的样式")).Children(func() {
 			ui.Icon(c, icons.Get("minus")).FontSize(14)
 		}).Clicked() {
 			a.set.delStyle = list[a.set.styleRow].ID
 			a.set.delAsk = true
 		}
 		if n := len(list); n > 0 {
-			a.settingsHint(c, fmt.Sprintf("%d 个样式已装", n))
+			a.settingsHint(c, trf("%d 个样式已装", n))
 		}
 	})
 	if a.set.styleMsg != "" {
@@ -382,8 +382,8 @@ func styleDate(s string) string {
 
 func (a *App) installStyleDialog() {
 	paths, err := a.openDialog(mygo.OpenDialogOptions{
-		Title:   "添加样式",
-		Filters: []mygo.FileFilter{{Name: "CSL 样式", Extensions: []string{"csl"}}},
+		Title:   tr("添加样式"),
+		Filters: []mygo.FileFilter{{Name: tr("CSL 样式"), Extensions: []string{"csl"}}},
 	})
 	if err != nil {
 		a.set.styleMsg = err.Error()
@@ -430,9 +430,9 @@ func (a *App) deleteStyle(id string) error {
 }
 
 func (a *App) settingsReader(c *ui.Context) {
-	a.settingsSection(c, "打开")
+	a.settingsSection(c, tr("打开"))
 	zoom := a.readerDefaultZoom()
-	zoomLabels := []string{"适合页宽", "适合页面", "100%"}
+	zoomLabels := []string{tr("适合页宽"), tr("适合页面"), "100%"}
 	zoomValues := []string{scalePageWidth, scalePageFit, zoom100}
 	zoomLabel := zoomLabels[0]
 	for i, v := range zoomValues {
@@ -441,8 +441,8 @@ func (a *App) settingsReader(c *ui.Context) {
 		}
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "打开 PDF 时默认缩放：")
-		if !ui.Select(c, &zoomLabel, zoomLabels).FontSize(settingsTextSize).Width(160).Label("打开 PDF 时默认缩放").Changed() {
+		a.settingsLabel(c, tr("打开 PDF 时默认缩放："))
+		if !ui.Select(c, &zoomLabel, zoomLabels).FontSize(settingsTextSize).Width(160).Label(tr("打开 PDF 时默认缩放")).Changed() {
 			return
 		}
 		for i, label := range zoomLabels {
@@ -454,53 +454,55 @@ func (a *App) settingsReader(c *ui.Context) {
 		}
 	})
 	openInTab := a.st.Pref(prefOpenInTab, "true") != "false"
-	if ui.Checkbox(c, &openInTab, "在新标签页中打开 PDF").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &openInTab, tr("在新标签页中打开 PDF")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref(prefOpenInTab, openInTab)
 	}
 	titleBar := a.progressTitleEnabled()
-	if ui.Checkbox(c, &titleBar, "在标题下方显示阅读进度").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &titleBar, tr("在标题下方显示阅读进度")).FontSize(settingsTextSize).Changed() {
 		a.setProgressTitleEnabled(titleBar)
 	}
 
 	a.settingsAnnotColors(c)
 
-	a.settingsSection(c, "阅读热度")
+	a.settingsSection(c, tr("阅读热度"))
 	a.heatSettings(c)
 }
 
 func (a *App) settingsAdvanced(c *ui.Context) {
 	t := c.Theme()
-	a.settingsSection(c, "联网查询")
+	a.settingsSection(c, tr("联网查询"))
 	if !a.set.gbLoaded {
 		a.set.gbLoaded = true
 		a.set.gbKey = a.st.Pref(prefGoogleBooksKey, "")
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "Google Books API 密钥：")
-		if ui.TextInput(c, &a.set.gbKey).Width(260).Password().Label("Google Books API 密钥").Changed() {
+		a.settingsLabel(c, tr("Google Books API 密钥："))
+		if ui.TextInput(c, &a.set.gbKey).Width(260).Password().Label(tr("Google Books API 密钥")).Changed() {
 			if err := a.st.SetPref(prefGoogleBooksKey, strings.TrimSpace(a.set.gbKey)); err != nil {
 				a.setStatus(err.Error())
 			}
 		}
 	})
-	a.settingsHint(c, "可选。留空就用免密钥的方式查 ISBN。")
+	a.settingsHint(c, tr("可选。留空就用免密钥的方式查 ISBN。"))
 
-	a.settingsSection(c, "文件和文件夹")
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "数据目录位置：")
-		ui.Text(c, a.dir).FontSize(settingsTextSize).Grow(1).SingleLine().Selectable()
-		if ui.Button(c, revealLabel()).Clicked() {
-			a.revealPathInFinder(a.dir)
-		}
-		if ui.Button(c, "更改…").Disabled(a.dirFixed).Clicked() {
-			a.changeDataDir()
-		}
+	a.settingsSection(c, tr("文件和文件夹"))
+	ui.Column(c).Gap(4).Children(func() {
+		a.settingsLabel(c, tr("数据目录位置："))
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.dir).FontSize(settingsTextSize).Grow(1).Shrink(1).MinWidth(0).SingleLine().Selectable()
+			if ui.Button(c, revealLabel()).Clicked() {
+				a.revealPathInFinder(a.dir)
+			}
+			if ui.Button(c, tr("更改…")).Disabled(a.dirFixed).Clicked() {
+				a.changeDataDir()
+			}
+		})
 	})
 	if a.dirFixed {
-		a.settingsHint(c, "（已由 GOTERO_DATA 环境变量指定）")
+		a.settingsHint(c, tr("（已由 GOTERO_DATA 环境变量指定）"))
 	}
 	if a.set.dataDirPending != "" {
-		a.settingsHint(c, "重启 gotero 后会把数据目录复制到 "+a.set.dataDirPending)
+		a.settingsHint(c, trf("重启 gotero 后会把数据目录复制到 %s", a.set.dataDirPending))
 	}
 	if a.set.dataDirMsg != "" {
 		ui.Text(c, a.set.dataDirMsg).FontSize(11).TextColor(t.Danger)
@@ -508,23 +510,25 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 	a.settingsDataDirDialogs(c)
 
 	base := a.st.Pref(prefBaseDir, "")
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "链接附件基础目录：")
-		shown := base
-		if shown == "" {
-			shown = "未设置"
-		}
-		ui.Text(c, shown).FontSize(settingsTextSize).TextColor(t.TextMuted).Grow(1).SingleLine().Selectable()
-		if ui.Button(c, "选择…").Clicked() {
-			if dir, err := a.chooseBaseDir(); err != nil {
-				a.setStatus(err.Error())
-			} else if dir != "" && dir != base {
-				a.askBasePathChange(dir)
+	ui.Column(c).Gap(4).Children(func() {
+		a.settingsLabel(c, tr("链接附件基础目录："))
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			shown := base
+			if shown == "" {
+				shown = tr("未设置")
 			}
-		}
-		if ui.Button(c, "还原").Disabled(base == "").Clicked() {
-			a.askClearBasePath()
-		}
+			ui.Text(c, shown).FontSize(settingsTextSize).TextColor(t.TextMuted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Selectable()
+			if ui.Button(c, tr("选择…")).Clicked() {
+				if dir, err := a.chooseBaseDir(); err != nil {
+					a.setStatus(err.Error())
+				} else if dir != "" && dir != base {
+					a.askBasePathChange(dir)
+				}
+			}
+			if ui.Button(c, tr("还原")).Disabled(base == "").Clicked() {
+				a.askClearBasePath()
+			}
+		})
 	})
 	if a.set.baseCount < 0 {
 		a.set.baseCount = 0
@@ -532,12 +536,12 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 			a.set.baseCount = n
 		}
 	}
-	a.settingsHint(c, fmt.Sprintf("找到 %d 个相对路径附件", a.set.baseCount))
+	a.settingsHint(c, trf("找到 %d 个相对路径附件", a.set.baseCount))
 	a.settingsBasePathDialogs(c)
 
 	a.settingsMCP(c)
 
-	a.settingsSection(c, "全文索引")
+	a.settingsSection(c, tr("全文索引"))
 	if !a.set.ftLoaded {
 		a.set.ftLoaded = true
 		if n, err := a.st.FulltextIndexedCount(); err == nil {
@@ -545,17 +549,17 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 		}
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsHint(c, fmt.Sprintf("已索引 %d 个附件", a.set.ftCount))
+		a.settingsHint(c, trf("已索引 %d 个附件", a.set.ftCount))
 		if a.set.ftBusy {
 			if a.set.ftTotal > 0 {
-				a.settingsHint(c, fmt.Sprintf("正在抽取全文 %d/%d…", a.set.ftDone, a.set.ftTotal))
+				a.settingsHint(c, trf("正在抽取全文 %d/%d…", a.set.ftDone, a.set.ftTotal))
 			} else {
-				a.settingsHint(c, "正在统计要抽取的附件…")
+				a.settingsHint(c, tr("正在统计要抽取的附件…"))
 			}
 		}
-		label := "重建索引"
+		label := tr("重建索引")
 		if a.set.ftBusy {
-			label = "取消"
+			label = tr("取消")
 		}
 		if ui.Button(c, label).Clicked() {
 			a.rebuildFulltext()
@@ -565,19 +569,19 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 		ui.Text(c, a.set.ftErr).FontSize(11).TextColor(t.Danger)
 	}
 
-	a.settingsSection(c, "数据库维护")
+	a.settingsSection(c, tr("数据库维护"))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "数据库完整性检查").Disabled(a.set.integrityBusy).Clicked() {
+		if ui.Button(c, tr("数据库完整性检查")).Disabled(a.set.integrityBusy).Clicked() {
 			a.checkIntegrity()
 		}
 		if a.set.integrityBusy {
-			a.settingsHint(c, "正在检查…")
+			a.settingsHint(c, tr("正在检查…"))
 		}
-		if ui.Button(c, "重置识别规则…").Disabled(a.set.trBusy).Clicked() {
+		if ui.Button(c, tr("重置识别规则…")).Disabled(a.set.trBusy).Clicked() {
 			a.set.trAsk = true
 		}
 		if a.set.trBusy {
-			a.settingsHint(c, "正在重置…")
+			a.settingsHint(c, tr("正在重置…"))
 		}
 	})
 	if a.set.integrity != "" {
@@ -586,23 +590,23 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 	if a.set.trMsg != "" {
 		a.settingsHint(c, a.set.trMsg)
 	}
-	if ui.AlertDialog(c, &a.set.trAsk, "警告", "所有新增或修改过的识别规则都将丢失。", "取消", "重置识别规则") == 1 {
+	if ui.AlertDialog(c, &a.set.trAsk, tr("警告"), tr("所有新增或修改过的识别规则都将丢失。"), tr("取消"), tr("重置识别规则")) == 1 {
 		a.resetTranslators()
 	}
 
 	a.wordSettingsRow(c)
-	a.settingsSection(c, "浏览器插件")
+	a.settingsSection(c, tr("浏览器插件"))
 	msg := a.connMsg
 	if msg == "" {
-		msg = "启动中…"
+		msg = tr("启动中…")
 	}
 	a.settingsHint(c, msg)
 	a.settingsHint(c, filepath.Join(a.dir, "translators"))
 	if repo := a.translatorRepo(); repo != nil {
 		if repo.Len() == 0 {
-			a.settingsHint(c, "未找到识别规则：从文件导入、通过标识符添加条目暂不可用")
+			a.settingsHint(c, tr("未找到识别规则：从文件导入、通过标识符添加条目暂不可用"))
 		} else {
-			a.settingsHint(c, fmt.Sprintf("%d 条识别规则", repo.Len()))
+			a.settingsHint(c, trf("%d 条识别规则", repo.Len()))
 		}
 	}
 }
@@ -619,7 +623,7 @@ func (a *App) chooseBaseDir() (string, error) {
 	if a.set.pickDir != nil {
 		return a.set.pickDir()
 	}
-	paths, err := a.openDialog(mygo.OpenDialogOptions{Title: "选择链接附件基础目录", Directory: true})
+	paths, err := a.openDialog(mygo.OpenDialogOptions{Title: tr("选择链接附件基础目录"), Directory: true})
 	if err != nil {
 		return "", err
 	}
@@ -670,12 +674,12 @@ func (a *App) rebuildFulltext() {
 			switch {
 			case canceled:
 				a.set.ftErr = ""
-				a.setStatus("已取消重建全文索引")
+				a.setStatus(tr("已取消重建全文索引"))
 			case err != nil:
 				a.set.ftErr = err.Error()
 			default:
 				a.set.ftCount = count
-				a.setStatus("全文索引已重建")
+				a.setStatus(tr("全文索引已重建"))
 			}
 			if a.set.rebuildDone != nil {
 				a.set.rebuildDone()
@@ -699,7 +703,7 @@ func (a *App) checkIntegrity() {
 			if err != nil {
 				a.set.integrity = err.Error()
 			} else if strings.TrimSpace(res) == "ok" {
-				a.set.integrity = "数据库完整性检查通过"
+				a.set.integrity = tr("数据库完整性检查通过")
 			} else {
 				a.set.integrity = firstLines(res, 3)
 			}

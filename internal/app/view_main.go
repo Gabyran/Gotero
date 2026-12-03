@@ -41,10 +41,10 @@ func (a *App) view(c *ui.Context) {
 	a.xpiFrame(c)
 
 	a.tabChrome(c, func() {
-		ui.Row(c).Height(38).Padding(0, 10, 0, 14).Gap(10).AlignItems(ui.Center).
+		ui.Row(c).Height(38).MinWidth(0).Padding(0, 10, 0, 14).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).DragWindow().Children(func() {
-			ui.Text(c, "gotero").Bold().FontSize(13)
-			ui.Text(c, a.cur.name).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, "gotero").Bold().FontSize(13).Shrink(0)
+			ui.Text(c, a.cur.name).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(48)
 			a.libToolbar(c)
 			a.noteButton(c)
 			a.notesHubButton(c)
@@ -58,7 +58,7 @@ func (a *App) view(c *ui.Context) {
 			return
 		}
 
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
 			if a.layout.collections {
 				a.sidebar(c)
 			}
@@ -67,7 +67,7 @@ func (a *App) view(c *ui.Context) {
 					ui.SplitVerticalPercent(c, &splitStackedPct, func() { a.table(c) }, func() { a.detailPane(c) }).Grow(1)
 					return
 				}
-				ui.SplitPercent(c, &splitPct, func() { a.table(c) }, func() { a.detailPane(c) }).Grow(1)
+				ui.SplitPercent(c, &splitPct, func() { a.table(c) }, func() { a.detailPane(c) }).Grow(1).MinWidth(0)
 				return
 			}
 			a.table(c)
@@ -94,7 +94,7 @@ func (a *App) sidebar(c *ui.Context) {
 			}
 			ui.Icon(c, icons.Get(icon)).FontSize(14).TextColor(muted)
 			a.navLabel(c, k, name, count, muted)
-		}).Grow(1).Padding(6, 6).Label("分类").Ref(&a.navFocus)
+		}).Grow(1).Padding(6, 6).Label(tr("分类")).Ref(&a.navFocus)
 		if nav.Changed() && a.navRow >= 0 && a.navRow < a.navTree.Rows() {
 			a.goNav(a.navTree.Item(a.navRow))
 		}
@@ -110,13 +110,13 @@ func (a *App) goNav(k string) {
 	a.syncNavRow(k)
 	switch {
 	case k == "lib":
-		a.selectScope("lib", store.CollAll, libName)
+		a.selectScope("lib", store.CollAll, tr(libName))
 	case k == "duplicates":
-		a.selectScope("lib", store.CollDuplicates, dupName)
+		a.selectScope("lib", store.CollDuplicates, tr(dupName))
 	case k == "unfiled":
-		a.selectScope("lib", store.CollUnfiled, unfiledName)
+		a.selectScope("lib", store.CollUnfiled, tr(unfiledName))
 	case k == "trash":
-		a.selectScope("lib", store.CollTrash, trashName)
+		a.selectScope("lib", store.CollTrash, tr(trashName))
 	case strings.HasPrefix(k, "coll:"):
 		var id int64
 		fmt.Sscanf(k, "coll:%d", &id)
@@ -170,13 +170,13 @@ func (a *App) navKids(k string) []string {
 func (a *App) navInfo(k string) (icon, name string, count int) {
 	switch k {
 	case "lib":
-		return "library-big", libName, a.cAll
+		return "library-big", tr(libName), a.cAll
 	case "duplicates":
-		return "copy", dupName, a.dupCount()
+		return "copy", tr(dupName), a.dupCount()
 	case "unfiled":
-		return "inbox", unfiledName, a.cUnfiled
+		return "inbox", tr(unfiledName), a.cUnfiled
 	case "trash":
-		return "trash-2", trashName, a.cTrash
+		return "trash-2", tr(trashName), a.cTrash
 	}
 	if ss := a.savedByNav(k); ss != nil && strings.HasPrefix(k, "search:") {
 		return "search", ss.Name, 0
@@ -219,7 +219,7 @@ func (a *App) collName(id int64) string {
 			return c.Name
 		}
 	}
-	return "分类"
+	return tr("分类")
 }
 
 func (a *App) loadChildren() {
@@ -290,9 +290,9 @@ func creatorSummary(cs []model.Creator) string {
 	case 1:
 		return name(pick[0])
 	case 2:
-		return name(pick[0]) + " 和 " + name(pick[1])
+		return trf("%s 和 %s", name(pick[0]), name(pick[1]))
 	}
-	return name(pick[0]) + " 等"
+	return trf("%s 等", name(pick[0]))
 }
 
 func displayDate(d string) string {
@@ -394,14 +394,14 @@ func (a *App) table(c *ui.Context) {
 		}
 	}
 	var tbl ui.Element
-	a.tableDrop(c, ui.Column(c).Grow(1)).Children(func() {
+	a.tableDrop(c, ui.Column(c).Grow(1).MinWidth(0)).Children(func() {
 		tbl = ui.OutlineTable(c, &a.rows, cols, a.roots, a.itemKids, func(id int64, col int) {
 			a.libCell(c, id, col, func() { a.cell(c, t, id, col) })
-		}).Grow(1).Label("条目")
+		}).Grow(1).MinWidth(0).Label(tr("条目"))
 		a.colorKeys(tbl)
 		if a.mig.totalItems == 0 && len(a.items) == 0 {
 			ui.Column(c).Absolute().Fill().Center().Children(func() {
-				if ui.PrimaryButton(c, "从 Zotero 迁移…").Clicked() {
+				if ui.PrimaryButton(c, tr("从 Zotero 迁移…")).Clicked() {
 					a.openMigration()
 				}
 			})
@@ -449,12 +449,12 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 			if k.Note {
 				icon = icons.Get("notebook-pen")
 				if title == "" {
-					title = "笔记"
+					title = tr("笔记")
 				}
 			} else {
 				title = a.attachmentDisplayName(title, k.File)
 				if title == "" {
-					title = "附件"
+					title = tr("附件")
 				}
 			}
 			a.heatTitleBand(c, t, id, on)
@@ -477,7 +477,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 	case "title":
 		title, color := it.Title, text
 		if title == "" {
-			title, color = "(无标题)", muted
+			title, color = tr("(无标题)"), muted
 		}
 		a.heatTitleBand(c, t, it.ID, on)
 		ui.Icon(c, icons.ItemType(it.Type)).FontSize(13).TextColor(muted).Margin(0, 6, 0, 0)
@@ -547,7 +547,7 @@ func (a *App) attIcon(c *ui.Context, t *ui.Theme, ct string, on bool) {
 	case ct == "application/epub+zip":
 		color = t.Accent
 	}
-	ui.Icon(c, icons.Attachment(ct)).FontSize(13).TextColor(color).Label("附件 " + attKind(ct))
+	ui.Icon(c, icons.Attachment(ct)).FontSize(13).TextColor(color).Label(trf("附件 %s", attKind(ct)))
 }
 
 func (a *App) choose(id int64) {
@@ -638,33 +638,33 @@ func (a *App) statusbar(c *ui.Context) {
 	a.mu.Unlock()
 	ui.Row(c).Height(22).Padding(0, 12).Gap(14).AlignItems(ui.Center).Background(t.Surface).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Text(c, fmt.Sprintf("%d 个条目", len(a.items))).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, trf("%d 个条目", len(a.items))).FontSize(11).TextColor(t.TextMuted)
 		if msg != "" {
 			ui.Text(c, msg).FontSize(11).TextColor(t.TextMuted).SingleLine().Grow(1)
 		} else {
 			ui.Spacer(c)
 		}
 		if done, total, running := attachBatchRunning(); running && total > 0 {
-			ui.Text(c, fmt.Sprintf("附件 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			if barTextButton(c, "取消").Clicked() {
+			ui.Text(c, trf("附件 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			if barTextButton(c, tr("取消")).Clicked() {
 				a.cancelImportAttachments()
 			}
 		}
 		if done, total, running := a.citedBatchRunning(); running && total > 0 {
-			ui.Text(c, fmt.Sprintf("被引 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			if barTextButton(c, "取消").Clicked() {
+			ui.Text(c, trf("被引 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			if barTextButton(c, tr("取消")).Clicked() {
 				a.cited.CancelBatch()
-				a.setStatus("已停下，可以随时再点更新")
+				a.setStatus(tr("已停下，可以随时再点更新"))
 			}
 		}
 		if done, total, running := a.trBatchRunning(); running && total > 0 {
-			ui.Text(c, fmt.Sprintf("翻译 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			if barTextButton(c, "取消").Clicked() {
+			ui.Text(c, trf("翻译 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			if barTextButton(c, tr("取消")).Clicked() {
 				a.trCancelBatch()
 			}
 		}
 		ui.Text(c, a.statsLine()).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		ui.Text(c, cmdHint("K")+" 命令   "+cmdShiftHint("F")+" 快速搜索").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, trf("%s 命令   %s 快速搜索", cmdHint("K"), cmdShiftHint("F"))).FontSize(11).TextColor(t.TextMuted)
 	})
 }
 

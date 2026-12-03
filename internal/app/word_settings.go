@@ -85,7 +85,7 @@ func (w *wordInstallCache) startInstall(a *App) {
 		w.err = msg
 		if err == nil {
 			w.state = st
-			w.toast = "装好了，重新打开 Word 就能用"
+			w.toast = tr("装好了，重新打开 Word 就能用")
 		}
 		w.mu.Unlock()
 		a.onUI(func() {})
@@ -95,21 +95,21 @@ func (w *wordInstallCache) startInstall(a *App) {
 func wordInstallStatus(st wordint.InstallState) string {
 	switch {
 	case st.Outdated:
-		return "有新版本"
+		return tr("有新版本")
 	case st.Installed:
-		return "已安装。重新打开 Word 后，在 Zotero 选项卡里插入引文"
+		return tr("已安装。重新打开 Word 后，在 Zotero 选项卡里插入引文")
 	}
-	return "把 Gotero 加到 Word 里，就能在 Word 里插入引文"
+	return tr("把 Gotero 加到 Word 里，就能在 Word 里插入引文")
 }
 
 func wordInstallButton(st wordint.InstallState) string {
 	switch {
 	case st.Outdated:
-		return "更新"
+		return tr("更新")
 	case st.Installed:
-		return "重新安装"
+		return tr("重新安装")
 	}
-	return "安装"
+	return tr("安装")
 }
 
 func wordInstallRowText(v wordInstallView) (string, bool, string) {
@@ -117,11 +117,11 @@ func wordInstallRowText(v wordInstallView) (string, bool, string) {
 		return "", false, ""
 	}
 	if !v.state.WordFound {
-		return "没有找到 Microsoft Word", false, ""
+		return tr("没有找到 Microsoft Word"), false, ""
 	}
 	label := wordInstallButton(v.state)
 	if v.busy {
-		return wordInstallStatus(v.state), false, "安装中…"
+		return wordInstallStatus(v.state), false, tr("安装中…")
 	}
 	if v.err != "" {
 		return v.err, true, label
@@ -145,7 +145,7 @@ func (a *App) wordSettingsRow(c *ui.Context) {
 	a.settingsSection(c, "Word")
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Gap(3).Grow(1).Children(func() {
-			ui.Text(c, "Microsoft Word 插件").FontSize(12)
+			ui.Text(c, tr("Microsoft Word 插件")).FontSize(12)
 			line := ui.Text(c, text).FontSize(11)
 			if danger {
 				line.TextColor(t.Danger)

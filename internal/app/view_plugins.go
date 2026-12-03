@@ -19,7 +19,7 @@ func (a *App) openPlugins() {
 		return
 	}
 	a.plugWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "插件",
+		Title:     tr("插件"),
 		Width:     760,
 		Height:    540,
 		MinWidth:  620,

@@ -12,7 +12,7 @@ import (
 
 func (a *App) manageAttachmentsItems() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{Label: "将链接附件转为文库内附件…", Click: func(*mygo.MenuItem, *mygo.Window) { a.confirmConvertLinkedFiles() }},
+		{Label: tr("将链接附件转为文库内附件…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.confirmConvertLinkedFiles() }},
 	}
 }
 
@@ -58,7 +58,7 @@ func (a *App) linkedFileIDs() []int64 {
 func (a *App) confirmConvertLinkedFiles() {
 	ids := a.linkedFileIDs()
 	if len(ids) == 0 {
-		a.setStatus("没有可转换的链接附件")
+		a.setStatus(tr("没有可转换的链接附件"))
 		return
 	}
 	res, err := mygo.Dialog.Message(mygo.MessageOptions{

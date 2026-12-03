@@ -124,26 +124,26 @@ func (a *App) settingsAnnotColors(c *ui.Context) {
 	st := &a.set.colors
 	list := a.annotColors()
 	st.fill(list)
-	a.settingsSection(c, "批注颜色")
-	a.settingsHint(c, "批注的颜色值会跟文档一起同步；名字只存在这台电脑上，用来标出含义。最多 12 种颜色。")
+	a.settingsSection(c, tr("批注颜色"))
+	a.settingsHint(c, tr("批注的颜色值会跟文档一起同步；名字只存在这台电脑上，用来标出含义。最多 12 种颜色。"))
 	ui.Column(c).Gap(4).Children(func() {
 		for i := range st.names {
 			a.settingsAnnotColorRow(c, st, i)
 		}
 	})
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		add := ui.Button(c.Key("annot-color-add"), "").Label("添加颜色").Disabled(len(st.names) >= reader.AnnotColorMax)
+		add := ui.Button(c.Key("annot-color-add"), "").Label(tr("添加颜色")).Disabled(len(st.names) >= reader.AnnotColorMax)
 		add.Children(func() {
 			ui.Icon(c, icons.Get("plus")).FontSize(13)
-			ui.Text(c, "添加颜色").FontSize(settingsTextSize)
+			ui.Text(c, tr("添加颜色")).FontSize(settingsTextSize)
 		})
 		if add.Clicked() {
 			st.add(a)
 		}
-		reset := ui.Button(c.Key("annot-color-reset"), "").Label("恢复默认颜色")
+		reset := ui.Button(c.Key("annot-color-reset"), "").Label(tr("恢复默认颜色"))
 		reset.Children(func() {
 			ui.Icon(c, icons.Get("rotate-cw")).FontSize(13)
-			ui.Text(c, "恢复默认颜色").FontSize(settingsTextSize)
+			ui.Text(c, tr("恢复默认颜色")).FontSize(settingsTextSize)
 		})
 		if reset.Clicked() {
 			if err := a.resetAnnotColors(); err != nil {
@@ -151,7 +151,7 @@ func (a *App) settingsAnnotColors(c *ui.Context) {
 			} else {
 				st.load(a.annotColors())
 				st.err = ""
-				st.msg = "已恢复默认的八种颜色"
+				st.msg = tr("已恢复默认的八种颜色")
 				st.usageOn = false
 			}
 		}
@@ -212,8 +212,8 @@ func annotColorSwatchHex(value string) string {
 
 func (a *App) settingsAnnotColorLibrary(c *ui.Context, st *annotColorEdit) {
 	t := c.Theme()
-	a.settingsSection(c, "文库里的批注")
-	a.settingsHint(c, "把一个颜色的批注整体换成另一个颜色。只读的批注会跳过：群组里别人加的，以及 PDF 自带的外部批注。")
+	a.settingsSection(c, tr("文库里的批注"))
+	a.settingsHint(c, tr("把一个颜色的批注整体换成另一个颜色。只读的批注会跳过：群组里别人加的，以及 PDF 自带的外部批注。"))
 	if !st.usageOn {
 		st.usage = nil
 		usage, err := a.annotColorUsage()
@@ -227,7 +227,7 @@ func (a *App) settingsAnnotColorLibrary(c *ui.Context, st *annotColorEdit) {
 	list := a.annotColors()
 	order := annotColorUsageOrder(list, st.usage)
 	if len(order) == 0 {
-		a.settingsHint(c, "文库里还没有批注。")
+		a.settingsHint(c, tr("文库里还没有批注。"))
 		return
 	}
 	ui.Column(c).Gap(3).Children(func() {

@@ -156,7 +156,7 @@ func (a *App) debugMenuItems() []*mygo.MenuItem {
 		a.toggleDebugStore()
 	}}
 	status := &mygo.MenuItem{ID: "debug-output-status", Label: a.debugStatusLabel(), Disabled: true}
-	clear := &mygo.MenuItem{ID: "debug-output-clear", Label: "清空输出日志", Disabled: a.dbg.count() == 0, Click: func(*mygo.MenuItem, *mygo.Window) {
+	clear := &mygo.MenuItem{ID: "debug-output-clear", Label: tr("清空输出日志"), Disabled: a.dbg.count() == 0, Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.clearDebugOutput()
 	}}
 	a.dbgMenu = debugMenuRefs{toggle: toggle, status: status, clear: clear}
@@ -166,10 +166,10 @@ func (a *App) debugMenuItems() []*mygo.MenuItem {
 		mygo.Separator(),
 		status,
 		mygo.Separator(),
-		{ID: "debug-output-view", Label: "查看输出日志", Click: func(*mygo.MenuItem, *mygo.Window) {
+		{ID: "debug-output-view", Label: tr("查看输出日志"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.openDebugOutput()
 		}},
-		{ID: "debug-output-export", Label: "导出脱敏诊断日志…", Click: func(*mygo.MenuItem, *mygo.Window) {
+		{ID: "debug-output-export", Label: tr("导出脱敏诊断日志…"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			_, _ = a.exportDebugDiagnostics()
 		}},
 		clear,
@@ -178,13 +178,13 @@ func (a *App) debugMenuItems() []*mygo.MenuItem {
 
 func (a *App) debugToggleLabel() string {
 	if a.dbg.enabled() {
-		return "禁用"
+		return tr("禁用")
 	}
-	return "启用"
+	return tr("启用")
 }
 
 func (a *App) debugStatusLabel() string {
-	return fmt.Sprintf("已记录 %d 行", a.dbg.count())
+	return trf("已记录 %d 行", a.dbg.count())
 }
 
 func (a *App) toggleDebugStore() {
@@ -237,9 +237,9 @@ func (a *App) exportDebugDiagnostics() (string, error) {
 	}
 	defaultName := "gotero-diagnostics-" + time.Now().Format("20060102-150405") + ".txt"
 	path, err := a.saveDialog(mygo.SaveDialogOptions{
-		Title:       "导出脱敏诊断日志",
+		Title:       tr("导出脱敏诊断日志"),
 		DefaultPath: defaultName,
-		Filters:     []mygo.FileFilter{{Name: "诊断日志", Extensions: []string{"txt", "log"}}},
+		Filters:     []mygo.FileFilter{{Name: tr("诊断日志"), Extensions: []string{"txt", "log"}}},
 	})
 	if err != nil {
 		msg := "导出诊断日志失败：" + err.Error()
@@ -271,7 +271,7 @@ func (a *App) openDebugOutput() {
 		return
 	}
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "调试输出",
+		Title:     tr("调试输出"),
 		Width:     760,
 		Height:    520,
 		MinWidth:  520,

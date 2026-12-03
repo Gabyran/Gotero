@@ -13,13 +13,13 @@ type menuDrag struct {
 
 func (a *App) settingsMenus(c *ui.Context) {
 	t := c.Theme()
-	a.settingsSection(c, "条目右键菜单")
-	a.settingsHint(c, "勾上要显示的项，按住左边的小把手上下拖动就能调顺序。设置会存在这台电脑上。")
+	a.settingsSection(c, tr("条目右键菜单"))
+	a.settingsHint(c, tr("勾上要显示的项，按住左边的小把手上下拖动就能调顺序。设置会存在这台电脑上。"))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "恢复默认").FontSize(settingsTextSize).Clicked() {
+		if ui.Button(c, tr("恢复默认")).FontSize(settingsTextSize).Clicked() {
 			a.resetItemMenu()
 		}
-		a.settingsHint(c, "只影响条目右键菜单，别的菜单不变。")
+		a.settingsHint(c, tr("只影响条目右键菜单，别的菜单不变。"))
 	})
 	st := a.menuCfg()
 	ui.Column(c).Gap(1).Children(func() {
@@ -28,15 +28,15 @@ func (a *App) settingsMenus(c *ui.Context) {
 		}
 	})
 	if len(st.seen) > 0 {
-		a.settingsSection(c, "按当前内容出现的项")
-		a.settingsHint(c, "这些项只在特定条目上出现，看过一次菜单后就会记在这里。")
+		a.settingsSection(c, tr("按当前内容出现的项"))
+		a.settingsHint(c, tr("这些项只在特定条目上出现，看过一次菜单后就会记在这里。"))
 		ui.Column(c).Gap(1).Children(func() {
 			for _, label := range a.menuRankedLabels() {
 				if menuIndexOf(st.order, label) >= 0 {
 					continue
 				}
 				on := !st.hidden[label]
-				if ui.Checkbox(c, &on, label).FontSize(settingsTextSize).Changed() {
+				if ui.Checkbox(c, &on, tr(label)).FontSize(settingsTextSize).Changed() {
 					a.setMenuItemHidden(label, !on)
 				}
 			}
@@ -62,7 +62,7 @@ func (a *App) menuConfigRow(c *ui.Context, t *ui.Theme, label string, i int) {
 	row.Drag(menuDrag{from: i})
 	at := ui.ButtonBase(c.Key(fmt.Sprintf("menudrag%d", i))).Size(16, 22).Shrink(0).Radius(4).
 		Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorGrab).
-		Label(fmt.Sprintf("拖动第 %d 项", i+1)).Tooltip("拖动排序")
+		Label(trf("拖动第 %d 项", i+1)).Tooltip(tr("拖动排序"))
 	at.Drag(menuDrag{from: i})
 	at.Children(func() {
 		ui.Icon(c, icons.Get("grip-vertical")).FontSize(11).TextColor(t.TextMuted)
@@ -75,7 +75,7 @@ func (a *App) menuConfigRow(c *ui.Context, t *ui.Theme, label string, i int) {
 	}
 	row.Children(func() {
 		on := !st.hidden[label]
-		if ui.Checkbox(c, &on, label).FontSize(settingsTextSize).Changed() {
+		if ui.Checkbox(c, &on, tr(label)).FontSize(settingsTextSize).Changed() {
 			a.setMenuItemHidden(label, !on)
 		}
 	})

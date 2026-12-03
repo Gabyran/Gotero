@@ -71,7 +71,7 @@ func (a *App) viewAttachmentMenu(b *itemMenuBuild, id int64, single bool) {
 			for _, att := range atts {
 				title := att.title
 				if title == "" {
-					title = strings.TrimPrefix(attachmentViewLabel(att.ct), "查看 ")
+					title = attKind(att.ct)
 				}
 				if m.Item(title).Chosen() {
 					a.afterBuild(func() { a.openAttachment(att.id, att.ct) })

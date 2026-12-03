@@ -70,7 +70,7 @@ func (a *App) openMatrix(ids []int64) {
 		return
 	}
 	m.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "文献矩阵",
+		Title:     tr("文献矩阵"),
 		Width:     1080,
 		Height:    680,
 		MinWidth:  760,

@@ -60,7 +60,16 @@ func xcolsLibColumn(d xpi.ColumnInfo) libColumn {
 
 func (a *App) allColumnDefs() []libColumn {
 	out := make([]libColumn, 0, len(libColumnDefs)+len(a.xpiCols.defs))
-	out = append(out, libColumnDefs...)
+	for _, c := range libColumnDefs {
+		if c.Title != "" {
+			c.Title = trCtx("col", c.Title)
+		}
+		if c.Label != "" {
+			c.Label = tr(c.Label)
+		}
+		c.Width = localizedColumnWidth(c.ID, c.Width)
+		out = append(out, c)
+	}
 	seen := make(map[string]bool, len(a.xpiCols.defs))
 	for _, d := range a.xpiCols.defs {
 		if d.DataKey == "" {

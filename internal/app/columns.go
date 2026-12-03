@@ -172,7 +172,7 @@ func (a *App) headerMenu(m *ui.Menu, col int) {
 		}
 		needKey := isJRankKind(c.Kind) && !a.jrankReady()
 		if needKey && !a.columnVisible(c.ID) {
-			label += "（要先填密钥）"
+			label += tr("（要先填密钥）")
 		}
 		if m.Item(label).Checked(a.columnVisible(c.ID)).Disabled(c.ID == "title").Chosen() {
 			a.toggleColumn(c.ID)
@@ -189,7 +189,7 @@ func (a *App) headerMenu(m *ui.Menu, col int) {
 	a.subSortMenu(m, a.sortKeyFor(a.sort))
 	m.Separator()
 	a.moveColumnMenu(m)
-	if m.Item("恢复列顺序").Chosen() {
+	if m.Item(tr("恢复列顺序")).Chosen() {
 		a.restoreColumnOrder()
 	}
 	m.Separator()

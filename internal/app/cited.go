@@ -210,7 +210,7 @@ func (a *App) citedInfoRow(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	e := a.citedEntry(q, true)
-	ui.Grid(c).ColumnTracks(ui.Fixed(84), ui.Fr(1)).GapX(10).Children(func() {
+	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).Children(func() {
 		ui.Text(c, "被引次数").FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
 		ui.Column(c).MinWidth(0).Gap(1).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
