@@ -2,10 +2,10 @@
 
 本文件记录 Gotero 的版本变更。所有记录均严格对照当前 `master` 分支已合入代码；尚未合入或处于规划阶段的后续特性不列入已发布变更中。
 
-## [0.1.0] - Unreleased（首发候选）
+## [0.1.0-beta.1] - 2026-12-03（公开内测首发）
 
 ### 核心桌面架构与本地文库
-- **纯 Go + `mygo` 原生界面**：构建三栏文献管理器主界面（文库/分类导航、条目列表、详情/笔记/附件面板）、设置中心、命令面板与关于窗口（`internal/app`、`mygo.json`）。
+- **纯 Go + `mygo` 原生界面与多语言切换**：构建三栏文献管理器主界面（文库/分类导航、条目列表、详情/笔记/附件面板）、设置中心、命令面板与关于窗口（`internal/app`、`mygo.json`），支持应用内中英文界面切换与系统语言自动检测（`internal/i18n`）。
 - **严格零 WebView 红线**：根包 `redline_test.go` 在 CI 中机械扫描全部非测试 Go 源码，禁止引入 WebView、网页窗口与隐藏浏览器窗口。
 - **SQLite 本地存储与全文检索**：实现条目、作者、分类、标签、笔记、批注、附件与全文索引存储（`internal/store`），并提供独立 CLI 子命令（`migrate`、`backfill`、`fulltext`、`internal/cli`）。
 - **运行稳定性与诊断**：新增轮转运行日志（`logs/gotero.log`）与未捕获 panic 崩溃日志落盘、自动密钥脱敏诊断导出，以及 macOS/Linux/Windows 单实例进程锁（`internal/app/crash_log.go`、`internal/app/single_instance*.go`）。
@@ -39,4 +39,4 @@
 ### 工程门禁、自动更新与 CI/Release
 - **文档与防撞车门禁**：引入 `docs/adr/`、`docs/prd/` 与零外部依赖校验包 `internal/doccheck`。
 - **应用内签名自动更新**：接入 `mygo.Updater` 状态机与「关于」窗口「软件更新」交互区（支持检查更新、下载进度、安装并重启及 Beta 通道开关，`internal/app/updater.go`、`about_window.go`）。
-- **CI 与多平台发布流水线**：上线 `pr-gate.yml`（`doccheck` + `redline_test` + `go vet` + 扩展 `npm test`）、`ui-preview.yml`（无头 `ui.Tester` + `ffmpeg` 自动生成 PR 录屏视频并回贴预览卡片）、`nightly.yml`（三平台全量单测、全场景视频与 Nightly 安装包产出）与 `release.yml`（`v*` Tag 自动三平台构建、扩展打包、macOS 签名公证/降级与 Draft Release 含独立公开分发镜像）。
+- **CI 与多平台发布流水线**：上线 `pr-gate.yml`（`doccheck` + `redline_test` + `go vet` + 扩展 `npm test`）、`ui-preview.yml`（无头 `ui.Tester` + `ffmpeg` 自动生成 PR 录屏视频并回贴预览卡片）、`nightly.yml`（三平台全量单测、全场景视频与 Nightly 安装包产出）与 `release.yml`（`v*` Tag 自动构建 macOS Universal DMG、Windows x64/ARM64 NSIS 安装包与便携版 `.zip`、Linux `.deb/.tar.gz`、浏览器扩展包，同步上传至 GitHub Release 与 `dl.gotero.org`）。

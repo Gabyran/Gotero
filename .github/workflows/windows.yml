@@ -18,14 +18,21 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Build
         run: go build ./...
-      - name: Vet
-        run: go vet ./...
+      - name: Vet (exclude third_party)
+        run: go list ./... | grep -v third_party | xargs go vet
       - name: Test
         run: |
           go list ./... | grep -v third_party > packages.txt
           go test -count=1 $(cat packages.txt)
+      - name: Build and stage browser extensions
+        run: |
+          (cd extension && npm run build)
+          go run ./cmd/stageext
       - name: Package
         run: go tool mygo build -platform windows/amd64
       - name: Upload installer
