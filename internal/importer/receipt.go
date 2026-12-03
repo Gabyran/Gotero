@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -35,6 +36,7 @@ const (
 	familyOCR         = "ocr"
 	familyLLM         = "llm"
 	familyAddons      = "addons"
+	familyNotes       = "notes"
 )
 
 type receiptBits struct {
@@ -130,6 +132,8 @@ func pluginFamily(id, name string) string {
 		return familyMCP
 	case strings.Contains(lid, "zotero-llm") || strings.Contains(lname, "llm for zotero"):
 		return familyLLM
+	case strings.HasPrefix(lid, "knowledge4zotero@") || strings.Contains(lname, "better notes"):
+		return familyNotes
 	case strings.Contains(lid, "zoteroaddons@") || strings.Contains(lname, "add-on market"):
 		return familyAddons
 	case strings.Contains(lid, "zotfile") || strings.Contains(lid, "attanger") || strings.Contains(lid, "zotmoov"):
@@ -243,4 +247,37 @@ func withReadingReceipt(rs []PluginReceipt, readTime, progress int) []PluginRece
 		out[i].Carried = carried
 	}
 	return out
+}
+
+const betterNotesPrefix = "extensions.zotero.Knowledge4Zotero."
+
+var betterNotesDefaultTemplates = map[string]bool{
+	"[QuickInsertV2]": true, "[QuickInsertV3]": true, "[QuickImportV2]": true, "[QuickNoteV5]": true,
+	"[ExportMDFileNameV2]": true, "[ExportMDFileHeaderV2]": true, "[ExportMDFileContent]": true, "[ExportLatexFileContent]": true,
+}
+
+func reportBetterNotesLeftovers(all map[string]any, c *prefCollector) {
+	custom := 0
+	for k := range all {
+		if name, ok := strings.CutPrefix(k, betterNotesPrefix+"template."); ok && !betterNotesDefaultTemplates[name] {
+			custom++
+		}
+	}
+	if custom > 0 {
+		c.drop(familyNotes, fmt.Sprintf("自定义笔记模板 %d 个：Gotero 还没有笔记模板，模板内容还留在 Zotero 的配置里", custom))
+	}
+	if raw, ok := prefStringVal(all, betterNotesPrefix+"syncNoteIds"); ok {
+		var ids []string
+		if json.Unmarshal([]byte(raw), &ids) == nil {
+			n := 0
+			for _, id := range ids {
+				if strings.TrimSpace(id) != "" {
+					n++
+				}
+			}
+			if n > 0 {
+				c.drop(familyNotes, fmt.Sprintf("笔记同步到 Markdown 文件夹 %d 条：Gotero 不会自动同步，需要时用导出 Markdown", n))
+			}
+		}
+	}
 }

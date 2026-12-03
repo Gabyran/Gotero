@@ -164,7 +164,7 @@ func TestReceiptsRouteAndAddonMarketSkip(t *testing.T) {
 	exts := []ProfileExtension{
 		{ID: "zoteropdftranslate@euclpts.com", Name: "Translate for Zotero", Builtin: true, BuiltinReason: "内置"},
 		{ID: "zoteroAddons@ytshen.com", Name: "Zotero 插件市场"},
-		{ID: "Knowledge4Zotero@windingwind.com", Name: "Better Notes for Zotero", PrefCount: 3},
+		{ID: "zotero-reading-list@test.example", Name: "Reading List", PrefCount: 3},
 	}
 	for i := range exts {
 		if !exts[i].Builtin {
@@ -180,7 +180,7 @@ func TestReceiptsRouteAndAddonMarketSkip(t *testing.T) {
 		t.Fatalf("addon market receipt = %+v", rs[1])
 	}
 	if rs[2].Route != RouteXPI || len(rs[2].Carried) != 1 {
-		t.Fatalf("better notes receipt = %+v", rs[2])
+		t.Fatalf("reading list receipt = %+v", rs[2])
 	}
 	for _, s := range rs[0].Carried {
 		if strings.Contains(s, "tok") {
@@ -232,5 +232,27 @@ func TestEtherealLeftoversAreReported(t *testing.T) {
 		if p.TargetKey == "reader.readTimeHeatOpacity" || p.TargetKey == "reader.readTimeHeatStrength" {
 			t.Fatalf("阅读时长列的透明度不该当成热力图浓淡：%+v", p)
 		}
+	}
+}
+
+func TestBetterNotesIsBuiltinAndReportsLeftovers(t *testing.T) {
+	if ok, reason := classifyBuiltinPlugin("Knowledge4Zotero@windingwind.com", "Better Notes for Zotero"); !ok || reason == "" {
+		t.Fatal("Better Notes 应当走内置")
+	}
+	c := collectMappedPrefs(map[string]any{
+		betterNotesPrefix + "template.[QuickNoteV5]": "x",
+		betterNotesPrefix + "template.读书卡片":          "y",
+		betterNotesPrefix + "syncNoteIds":            `["ABCD1234",""]`,
+	})
+	b := c.bits[familyNotes]
+	if b == nil || len(b.dropped) != 2 {
+		t.Fatalf("dropped = %+v", b)
+	}
+	quiet := collectMappedPrefs(map[string]any{
+		betterNotesPrefix + "template.[QuickNoteV5]": "x",
+		betterNotesPrefix + "syncNoteIds":            `[""]`,
+	})
+	if quiet.bits[familyNotes] != nil {
+		t.Fatalf("只有默认模板、没开同步时不该报：%+v", quiet.bits[familyNotes])
 	}
 }
