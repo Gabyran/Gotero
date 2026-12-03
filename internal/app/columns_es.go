@@ -117,9 +117,9 @@ func (a *App) statusDerivedLabel(id int64) string {
 	p := a.progressOf(id)
 	switch {
 	case p.Pct >= 100:
-		return "已读"
+		return tr("已读")
 	case p.Pct > 0:
-		return "在读"
+		return tr("在读")
 	}
 	return ""
 }

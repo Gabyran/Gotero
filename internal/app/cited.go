@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/citations"
+	"gotero/internal/i18n"
 	"gotero/internal/store"
 )
 
@@ -164,17 +165,53 @@ func (a *App) citedCell(c *ui.Context, t *ui.Theme, r store.Row, muted ui.Color)
 	a.citedText(c, e, muted, false)
 }
 
+func formatIntCommas(n int) string {
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	s := strconv.Itoa(n)
+	if len(s) <= 3 {
+		if neg {
+			return "-" + s
+		}
+		return s
+	}
+	var out []byte
+	rem := len(s) % 3
+	if rem > 0 {
+		out = append(out, s[:rem]...)
+	}
+	for i := rem; i < len(s); i += 3 {
+		if len(out) > 0 {
+			out = append(out, ',')
+		}
+		out = append(out, s[i:i+3]...)
+	}
+	if neg {
+		return "-" + string(out)
+	}
+	return string(out)
+}
+
+func formatCitedCount(n int) string {
+	if i18n.Current() == i18n.EnUS {
+		return formatIntCommas(n)
+	}
+	return strconv.Itoa(n) + " 次"
+}
+
 func (a *App) citedText(c *ui.Context, e citations.Entry, muted ui.Color, detail bool) {
 	switch e.Status {
 	case citations.Pending:
-		ui.Text(c, "查询中…").TextColor(muted).SingleLine()
+		ui.Text(c, tr("查询中…")).TextColor(muted).SingleLine()
 	case citations.Found:
-		ui.Text(c, strconv.Itoa(e.Count)+" 次").TextColor(muted).SingleLine()
+		ui.Text(c, formatCitedCount(e.Count)).TextColor(muted).SingleLine()
 	case citations.Missing, citations.Failed:
-		ui.Text(c, "暂无").TextColor(muted).SingleLine()
+		ui.Text(c, tr("暂无")).TextColor(muted).SingleLine()
 	case citations.None:
 		if detail {
-			ui.Text(c, "暂无").TextColor(muted).SingleLine()
+			ui.Text(c, tr("暂无")).TextColor(muted).SingleLine()
 		}
 	}
 }
@@ -196,9 +233,9 @@ func (a *App) citedStamp(e citations.Entry) string {
 	}
 	at := e.At.Local().Format("2006/1/2 15:04")
 	if e.Source == "" {
-		return "更新于 " + at
+		return tr("更新于 ") + at
 	}
-	return e.Source + " · 更新于 " + at
+	return e.Source + " · " + tr("更新于 ") + at
 }
 
 func (a *App) citedInfoRow(c *ui.Context, t *ui.Theme) {
@@ -211,7 +248,7 @@ func (a *App) citedInfoRow(c *ui.Context, t *ui.Theme) {
 	}
 	e := a.citedEntry(q, true)
 	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).Children(func() {
-		ui.Text(c, "被引次数").FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
+		ui.Text(c, tr("被引次数")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
 		ui.Column(c).MinWidth(0).Gap(1).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				a.citedText(c, e, t.Text, true)
@@ -226,16 +263,16 @@ func (a *App) citedInfoRow(c *ui.Context, t *ui.Theme) {
 
 func (a *App) citedRefreshButton(c *ui.Context, t *ui.Theme, id int64, q citations.Query) {
 	b := ui.ButtonBase(c.Key(fmt.Sprintf("cited-refresh-%d", id))).Padding(2, 6).Radius(4).
-		AlignItems(ui.Center).Label("刷新被引次数")
+		AlignItems(ui.Center).Label(tr("刷新被引次数"))
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {
-		ui.Text(c, "刷新").FontSize(11).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, tr("刷新")).FontSize(11).TextColor(t.TextMuted).SingleLine()
 	})
 	if b.Clicked() {
 		a.cited.Refresh([]citations.Query{q})
-		a.setStatus("开始重新查这个条目的被引次数")
+		a.setStatus(tr("开始重新查这个条目的被引次数"))
 	}
 }
 

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -29,7 +28,7 @@ func (a *App) openCapturePairDialog(ch connector.PairingChallenge) {
 	}
 
 	opts := mygo.WindowOptions{
-		Title:         "浏览器扩展配对确认",
+		Title:         tr("浏览器扩展配对确认"),
 		Width:         440,
 		Height:        320,
 		MinWidth:      400,
@@ -106,12 +105,12 @@ func (a *App) currentCapturePairChallenge() (*connector.PairingChallenge, string
 
 func captureRemainingText(seconds int) string {
 	if seconds <= 0 {
-		return "配对请求已过期"
+		return tr("配对请求已过期")
 	}
 	if seconds >= 60 {
-		return fmt.Sprintf("剩余有效时间：%d 分 %02d 秒", seconds/60, seconds%60)
+		return trf("剩余有效时间：%d 分 %02d 秒", seconds/60, seconds%60)
 	}
-	return fmt.Sprintf("剩余有效时间：%d 秒", seconds)
+	return trf("剩余有效时间：%d 秒", seconds)
 }
 
 func (a *App) capturePairDialogView(c *ui.Context) {
@@ -119,11 +118,11 @@ func (a *App) capturePairDialogView(c *ui.Context) {
 	ch, errMsg := a.currentCapturePairChallenge()
 
 	ui.Column(c).Fill().Padding(22, 24).Gap(12).Children(func() {
-		ui.Text(c, "浏览器扩展配对确认").FontSize(16).Bold()
+		ui.Text(c, tr("浏览器扩展配对确认")).FontSize(16).Bold()
 		if ch == nil {
-			ui.Text(c, "当前没有待确认的浏览器扩展配对请求。").FontSize(12.5).TextColor(t.TextMuted).Grow(1)
+			ui.Text(c, tr("当前没有待确认的浏览器扩展配对请求。")).FontSize(12.5).TextColor(t.TextMuted).Grow(1)
 			ui.Row(c).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("capture-pair-close"), "关闭").Clicked() {
+				if ui.Button(c.Key("capture-pair-close"), tr("关闭")).Clicked() {
 					a.closeCapturePairWindow()
 				}
 			})
@@ -132,10 +131,10 @@ func (a *App) capturePairDialogView(c *ui.Context) {
 
 		clientDesc := ch.Name
 		if ch.Browser != "" {
-			clientDesc = fmt.Sprintf("%s（%s）", ch.Name, ch.Browser)
+			clientDesc = trf("%s（%s）", ch.Name, ch.Browser)
 		}
-		ui.Text(c, fmt.Sprintf("「%s」请求连接到 Gotero 文库。", clientDesc)).FontSize(13)
-		ui.Text(c, "请核对浏览器扩展弹窗中显示的 4 位确认码是否一致：").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, trf("「%s」请求连接到 Gotero 文库。", clientDesc)).FontSize(13)
+		ui.Text(c, tr("请核对浏览器扩展弹窗中显示的 4 位确认码是否一致：")).FontSize(12).TextColor(t.TextMuted)
 
 		ui.Box(c).Padding(14, 20).Radius(10).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, ch.Code).FontSize(34).Bold().Font("monospace")
@@ -144,7 +143,7 @@ func (a *App) capturePairDialogView(c *ui.Context) {
 		rem := int(time.Until(ch.ExpiresAt).Seconds())
 		expired := rem <= 0
 		if expired {
-			ui.Text(c, "配对请求已过期，请在浏览器扩展中重新发起连接。").FontSize(12).TextColor(t.Danger)
+			ui.Text(c, tr("配对请求已过期，请在浏览器扩展中重新发起连接。")).FontSize(12).TextColor(t.Danger)
 		} else {
 			ui.Text(c, captureRemainingText(rem)).FontSize(12).TextColor(t.TextMuted)
 			c.After(time.Second)
@@ -156,10 +155,10 @@ func (a *App) capturePairDialogView(c *ui.Context) {
 
 		ui.Spacer(c)
 		ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c.Key("capture-pair-reject"), "拒绝").Clicked() {
+			if ui.Button(c.Key("capture-pair-reject"), tr("拒绝")).Clicked() {
 				a.rejectCapturePairing(ch.PairID)
 			}
-			if ui.PrimaryButton(c.Key("capture-pair-approve"), "允许连接").Disabled(expired).Clicked() {
+			if ui.PrimaryButton(c.Key("capture-pair-approve"), tr("允许连接")).Disabled(expired).Clicked() {
 				a.approveCapturePairing(ch.PairID)
 			}
 		})

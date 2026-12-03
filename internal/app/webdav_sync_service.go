@@ -301,22 +301,22 @@ func (a *App) webdavFormatError(err error) string {
 		return ""
 	}
 	if errors.Is(err, context.Canceled) {
-		return "操作已取消"
+		return tr("操作已取消")
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return "连接超时，请检查网盘地址或网络状况"
+		return tr("连接超时，请检查网盘地址或网络状况")
 	}
 	var apiErr *sync.APIError
 	if errors.As(err, &apiErr) {
 		switch apiErr.Status {
 		case http.StatusUnauthorized, http.StatusForbidden:
-			return fmt.Sprintf("认证失败：请检查用户名与应用密码是否正确（HTTP %d）", apiErr.Status)
+			return trf("认证失败：请检查用户名与应用密码是否正确（HTTP %d）", apiErr.Status)
 		case http.StatusNotFound:
-			return "网盘路径不存在，请检查网盘地址（HTTP 404）"
+			return tr("网盘路径不存在，请检查网盘地址（HTTP 404）")
 		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
-			return fmt.Sprintf("网盘服务繁忙或触发限流，请稍后再试（HTTP %d）", apiErr.Status)
+			return trf("网盘服务繁忙或触发限流，请稍后再试（HTTP %d）", apiErr.Status)
 		default:
-			return fmt.Sprintf("网盘请求失败（HTTP %d）", apiErr.Status)
+			return trf("网盘请求失败（HTTP %d）", apiErr.Status)
 		}
 	}
 	return a.webdavRedact(err.Error())
@@ -370,11 +370,11 @@ func (a *App) webdavBuildClient() (*sync.WebDAVClient, string, error) {
 	rawURL := a.webdavEffectiveURL()
 	normURL := normalizeWebDAVURL(rawURL)
 	if normURL == "" {
-		return nil, "", errors.New("请先填写 WebDAV 网盘地址")
+		return nil, "", errors.New(tr("请先填写 WebDAV 网盘地址"))
 	}
 	parsed, err := url.Parse(normURL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return nil, "", errors.New("网盘地址格式不正确，请填写以 https:// 开头的完整地址")
+		return nil, "", errors.New(tr("网盘地址格式不正确，请填写以 https:// 开头的完整地址"))
 	}
 
 	var user, pass string
@@ -428,15 +428,15 @@ func (a *App) webdavNewSyncer(client *sync.WebDAVClient) *sync.WebDAVFullSyncer 
 func webdavPhaseChinese(p sync.Phase) string {
 	switch p {
 	case sync.PhaseDownload:
-		return "正在检查网盘更新…"
+		return tr("正在检查网盘更新…")
 	case sync.PhaseUpload:
-		return "正在上传本机变更…"
+		return tr("正在上传本机变更…")
 	case sync.PhaseFiles:
-		return "正在同步文库内附件…"
+		return tr("正在同步文库内附件…")
 	case sync.PhaseDone:
 		return ""
 	default:
-		return "正在同步…"
+		return tr("正在同步…")
 	}
 }
 
@@ -593,7 +593,7 @@ func copyWebDAVBackupFile(src, dst string) error {
 
 func formatWebDAVReportSummary(rep *sync.WebDAVSyncReport) string {
 	if rep == nil {
-		return "上传 0 · 下载 0 · 跳过 0 · 附件 0 个"
+		return tr("上传 0 · 下载 0 · 跳过 0 · 附件 0 个")
 	}
 	up := rep.PushedOps
 	down := rep.AppliedOps
@@ -606,9 +606,9 @@ func formatWebDAVReportSummary(rep *sync.WebDAVSyncReport) string {
 		attCount = rep.Files.Uploaded + rep.Files.Downloaded + rep.Files.Skipped
 		skip += rep.Files.Skipped
 	}
-	summary := fmt.Sprintf("上传 %d · 下载 %d · 跳过 %d · 附件 %d 个", up, down, skip, attCount)
+	summary := trf("上传 %d · 下载 %d · 跳过 %d · 附件 %d 个", up, down, skip, attCount)
 	if rep.Conflicts > 0 {
-		summary += fmt.Sprintf(" · 冲突 %d 处（已保留未采用内容）", rep.Conflicts)
+		summary += trf(" · 冲突 %d 处（已保留未采用内容）", rep.Conflicts)
 	}
 	return summary
 }
@@ -664,9 +664,9 @@ func (a *App) webdavVerifyConnection() {
 		return
 	}
 	a.webdavSync.mu.Lock()
-	a.webdavSync.verifyMsg = "正在验证连接…"
+	a.webdavSync.verifyMsg = tr("正在验证连接…")
 	a.webdavSync.verifyKind = webdavMsgNone
-	a.webdavSync.phaseText = "正在验证连接…"
+	a.webdavSync.phaseText = tr("正在验证连接…")
 	a.webdavSync.mu.Unlock()
 	a.webdavInvalidateUI()
 
@@ -690,7 +690,7 @@ func (a *App) webdavVerifyConnection() {
 				a.webdavSync.mu.Lock()
 				a.webdavSync.busy = false
 				a.webdavSync.phaseText = ""
-				a.webdavSync.verifyMsg = "连接失败：" + msg
+				a.webdavSync.verifyMsg = tr("连接失败：") + msg
 				a.webdavSync.verifyKind = webdavMsgErr
 				a.webdavSync.mu.Unlock()
 				a.webdavInvalidateUI()
@@ -710,9 +710,9 @@ func (a *App) webdavVerifyConnection() {
 			a.webdavSync.probedURL = normURL
 			a.webdavSync.remoteHasData = hasRemote
 			if hasRemote {
-				a.webdavSync.verifyMsg = "连接成功，网盘可正常读写（检测到网盘中已有同步数据）"
+				a.webdavSync.verifyMsg = tr("连接成功，网盘可正常读写（检测到网盘中已有同步数据）")
 			} else {
-				a.webdavSync.verifyMsg = "连接成功，网盘可正常读写"
+				a.webdavSync.verifyMsg = tr("连接成功，网盘可正常读写")
 			}
 			a.webdavSync.verifyKind = webdavMsgOK
 			if needWizard {
@@ -750,7 +750,7 @@ func (a *App) webdavSyncNow() {
 	a.webdavSync.mu.Lock()
 	a.webdavSync.syncMsg = ""
 	a.webdavSync.syncKind = webdavMsgNone
-	a.webdavSync.phaseText = "正在准备同步…"
+	a.webdavSync.phaseText = tr("正在准备同步…")
 	a.webdavSync.mu.Unlock()
 	a.webdavInvalidateUI()
 
@@ -765,7 +765,7 @@ func (a *App) webdavSyncNow() {
 					a.webdavSync.mu.Lock()
 					a.webdavSync.busy = false
 					a.webdavSync.phaseText = ""
-					a.webdavSync.syncMsg = "同步失败：" + msg
+					a.webdavSync.syncMsg = tr("同步失败：") + msg
 					a.webdavSync.syncKind = webdavMsgErr
 					a.webdavSync.mu.Unlock()
 					a.webdavInvalidateUI()
@@ -784,7 +784,7 @@ func (a *App) webdavSyncNow() {
 					if a.webdavSync.wizardChoice == "" {
 						a.webdavSync.wizardChoice = webdavWizardMerge
 					}
-					a.webdavSync.syncMsg = "首次连接检测到已有文库数据，请先在「首次连接向导」中选择同步方式。"
+					a.webdavSync.syncMsg = tr("首次连接检测到已有文库数据，请先在「首次连接向导」中选择同步方式。")
 					a.webdavSync.syncKind = webdavMsgWarn
 					a.webdavSync.mu.Unlock()
 					a.webdavInvalidateUI()
@@ -827,7 +827,7 @@ func (a *App) webdavConfirmFirstSync() {
 	a.webdavSync.mu.Lock()
 	a.webdavSync.syncMsg = ""
 	a.webdavSync.syncKind = webdavMsgNone
-	a.webdavSync.phaseText = "正在备份本地文库并执行首次同步…"
+	a.webdavSync.phaseText = tr("正在备份本地文库并执行首次同步…")
 	a.webdavSync.mu.Unlock()
 	a.webdavInvalidateUI()
 
@@ -859,7 +859,7 @@ func (a *App) webdavRunResetToRemote() {
 	a.webdavSync.mu.Lock()
 	a.webdavSync.syncMsg = ""
 	a.webdavSync.syncKind = webdavMsgNone
-	a.webdavSync.phaseText = "正在自动备份并还原成网盘版…"
+	a.webdavSync.phaseText = tr("正在自动备份并还原成网盘版…")
 	a.webdavSync.mu.Unlock()
 	a.webdavInvalidateUI()
 
@@ -891,7 +891,7 @@ func (a *App) webdavRunOverwriteRemote() {
 	a.webdavSync.mu.Lock()
 	a.webdavSync.syncMsg = ""
 	a.webdavSync.syncKind = webdavMsgNone
-	a.webdavSync.phaseText = "正在自动备份并上传覆盖网盘…"
+	a.webdavSync.phaseText = tr("正在自动备份并上传覆盖网盘…")
 	a.webdavSync.mu.Unlock()
 	a.webdavInvalidateUI()
 
@@ -924,7 +924,7 @@ func (a *App) webdavExecuteMode(ctx context.Context, client *sync.WebDAVClient, 
 				a.webdavSync.mu.Lock()
 				a.webdavSync.busy = false
 				a.webdavSync.phaseText = ""
-				a.webdavSync.syncMsg = "备份本地文库失败，未执行同步：" + msg
+				a.webdavSync.syncMsg = tr("备份本地文库失败，未执行同步：") + msg
 				a.webdavSync.syncKind = webdavMsgErr
 				a.webdavSync.mu.Unlock()
 				a.webdavInvalidateUI()
@@ -956,10 +956,10 @@ func (a *App) webdavExecuteMode(ctx context.Context, client *sync.WebDAVClient, 
 			a.webdavSync.mu.Lock()
 			a.webdavSync.busy = false
 			a.webdavSync.phaseText = ""
-			a.webdavSync.syncMsg = "同步失败：" + msg
+			a.webdavSync.syncMsg = tr("同步失败：") + msg
 			a.webdavSync.syncKind = webdavMsgErr
 			a.webdavSync.mu.Unlock()
-			a.setStatus("WebDAV 同步失败：" + msg)
+			a.setStatus(tr("WebDAV 同步失败：") + msg)
 			a.webdavInvalidateUI()
 		})
 		return
@@ -976,14 +976,14 @@ func (a *App) webdavExecuteMode(ctx context.Context, client *sync.WebDAVClient, 
 	var doneText string
 	switch mode {
 	case webdavWizardResetRemote:
-		doneText = "已按网盘内容还原本地文库"
+		doneText = tr("已按网盘内容还原本地文库")
 	case webdavWizardOverwriteRemote:
-		doneText = "已将这台电脑的文库上传覆盖到网盘"
+		doneText = tr("已将这台电脑的文库上传覆盖到网盘")
 	default:
-		doneText = "同步完成"
+		doneText = tr("同步完成")
 	}
 	if backupPath != "" {
-		doneText += "（已自动备份本地数据库：" + filepath.Base(backupPath) + "）"
+		doneText += trf("（已自动备份本地数据库：%s）", filepath.Base(backupPath))
 	}
 
 	a.webdavLogf("webdav sync ok: mode=%s summary=%s", mode, summary)
@@ -1009,7 +1009,7 @@ func (a *App) webdavExecuteMode(ctx context.Context, client *sync.WebDAVClient, 
 		} else {
 			a.stats = ""
 		}
-		a.setStatus("WebDAV：" + doneText)
+		a.setStatus(tr("WebDAV：") + doneText)
 		a.webdavInvalidateUI()
 	})
 }
@@ -1034,7 +1034,7 @@ func (a *App) webdavResolveConflict(id int64) {
 		return
 	}
 	if err := a.st.ResolveConflict(id); err != nil {
-		a.setStatus("标记冲突失败：" + a.webdavFormatError(err))
+		a.setStatus(tr("标记冲突失败：") + a.webdavFormatError(err))
 		return
 	}
 	a.webdavSync.mu.Lock()
@@ -1043,7 +1043,7 @@ func (a *App) webdavResolveConflict(id int64) {
 	}
 	a.webdavSync.mu.Unlock()
 	a.webdavReloadConflicts()
-	a.setStatus("已将该条冲突标记为已处理")
+	a.setStatus(tr("已将该条冲突标记为已处理"))
 	a.webdavInvalidateUI()
 }
 

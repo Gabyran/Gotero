@@ -9,10 +9,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/connector"
 	"gotero/internal/i18n"
+	"gotero/internal/importer"
+	"gotero/internal/jrank"
+	"gotero/internal/langtr"
 	"gotero/internal/plugin"
 	"gotero/internal/store"
 )
@@ -353,8 +358,111 @@ func TestAppTrCallsCoveredInEnUSCatalog(t *testing.T) {
 	for _, ap := range accentPresets {
 		checkKey("accentPresets:"+ap.Key, ap.Label)
 	}
+	for _, sp := range jrank.Specs() {
+		checkKey("jrank.Specs:"+sp.Key, sp.Title())
+	}
+	for _, svc := range trServices {
+		checkKey("trServices:"+svc.Kind, svc.Name)
+		checkKey("trServices:"+svc.Kind+":note", svc.Note)
+		for _, f := range svc.Fields {
+			checkKey("trServices:"+svc.Kind+":field:"+f.Key, f.Label)
+		}
+	}
+	for _, tg := range langtr.Targets() {
+		checkKey("langtr.Targets:"+tg.Code, tg.Name)
+	}
+	for _, ch := range webdavIntervalChoices {
+		checkKey("webdavIntervalChoices", ch.label)
+	}
+	for k, v := range webdavFieldNames {
+		checkKey("webdavFieldNames:"+k, v)
+	}
 
 	for k, locs := range missing {
 		t.Errorf("missing en-US translation for %q (used at %s)", k, locs[0])
 	}
+}
+
+func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
+	defer i18n.SetLocale(i18n.DefaultLocale)
+	i18n.SetLocale(i18n.EnUS)
+
+	assertNoHan := func(name string, texts []string) {
+		t.Helper()
+		for _, s := range texts {
+			for _, r := range s {
+				if unicode.Is(unicode.Han, r) {
+					t.Errorf("%s contains Han text in en-US mode: %q", name, s)
+					break
+				}
+			}
+		}
+	}
+
+	a := prefsTestApp(t)
+	_ = a.st.SetPref(prefUILanguage, i18n.EnUS)
+	_ = a.st.SetPref(prefMCPEnabled, "true")
+
+	for _, p := range []struct {
+		name string
+		pane int
+	}{
+		{"settingsSync", paneSync},
+		{"settingsCapture", paneCapture},
+		{"settingsRank", paneRank},
+		{"settingsTranslate", paneTranslate},
+		{"settingsCited", paneCited},
+		{"settingsAdvanced", paneAdvanced},
+	} {
+		a.set.pane = p.pane
+		tt := ui.NewTester(a.settingsView, 920, 760)
+		tt.Frame()
+		assertNoHan(p.name, tt.Texts())
+	}
+
+	// Capture pairing dialog.
+	capSt := a.captureState()
+	capSt.mu.Lock()
+	capSt.activePair = &connector.PairingChallenge{
+		PairID:    "pair-i18n",
+		Code:      "1234",
+		Name:      "Gotero Capture",
+		Browser:   "Chrome",
+		ExpiresAt: time.Now().Add(2 * time.Minute),
+	}
+	capSt.mu.Unlock()
+	pairTT := ui.NewTester(a.capturePairDialogView, 480, 340)
+	pairTT.Frame()
+	assertNoHan("capturePairDialog", pairTT.Texts())
+
+	// Migrate confirmation + profile relay section.
+	migApp := migrationApp(t)
+	migApp.mig.sel = "/tmp/Zotero"
+	migApp.mig.probe = importer.Summary{Items: 10}
+	migApp.mig.setProfileSummary(importer.ProfileSummary{
+		ProfileDir: "/tmp/Profile",
+		MappedPrefs: []importer.RelayedPref{
+			{TargetKey: "langtr.key.deepl.key", Label: "DeepL 翻译密钥", Secret: true},
+		},
+		Extensions: []importer.ProfileExtension{
+			{ID: "rl@test", Name: "Reading List", PrefCount: 2},
+			{ID: "bbt@test", Name: "Better BibTeX", Builtin: true},
+		},
+	})
+	migApp.mig.totalItems = 10
+	migApp.mig.step = migStepConfirm
+	migTT := ui.NewTester(migApp.migrateView, 680, 560)
+	migTT.Frame()
+	assertNoHan("migrateConfirm", migTT.Texts())
+
+	// Plugins window.
+	xpiApp := xpiTestApp(t)
+	plugTT := ui.NewTester(xpiApp.pluginsView, 820, 560)
+	plugTT.Frame()
+	assertNoHan("pluginsView", plugTT.Texts())
+
+	// About & Updater.
+	aboutTT := ui.NewTester(a.aboutView, 520, 440)
+	aboutTT.Frame()
+	assertNoHan("aboutView", aboutTT.Texts())
 }

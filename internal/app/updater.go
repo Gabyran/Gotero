@@ -412,7 +412,7 @@ func (u *updaterManager) Install(ctx context.Context) error {
 	u.mu.Lock()
 	if u.status != updateAvailable || u.candidate == nil || u.candidate.Install == nil {
 		u.mu.Unlock()
-		return errors.New("当前没有可安装的更新")
+		return errors.New(tr("当前没有可安装的更新"))
 	}
 	cand := u.candidate
 	u.status = updateDownloading

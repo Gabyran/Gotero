@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"net/http"
@@ -245,7 +246,7 @@ func (a *App) trTranslate(ctx context.Context, text string, next bool) (trResult
 		return fn(ctx, text, next)
 	}
 	if strings.TrimSpace(text) == "" {
-		return trResult{}, fmt.Errorf("没有可翻译的文字")
+		return trResult{}, errors.New(tr("没有可翻译的文字"))
 	}
 	e, kind, err := a.trEngine(next)
 	if err != nil {
@@ -353,7 +354,7 @@ func (a *App) trItemBusy(key string) bool {
 
 func (a *App) trTranslateItemField(id int64, kind string) {
 	if a.inTrash() {
-		a.setStatus("回收站里的条目先还原再翻译")
+		a.setStatus(tr("回收站里的条目先还原再翻译"))
 		return
 	}
 	key := fmt.Sprintf("%d:%s", id, kind)
@@ -373,36 +374,36 @@ func (a *App) trTranslateItemField(id int64, kind string) {
 	var text, field, label string
 	switch kind {
 	case "title":
-		text, field, label = strings.TrimSpace(d.Title), extraTitleTr, "标题"
+		text, field, label = strings.TrimSpace(d.Title), extraTitleTr, tr("标题")
 	case "abstract":
-		text, field, label = fieldValue(d.Fields, "abstractNote"), extraAbsTr, "摘要"
+		text, field, label = fieldValue(d.Fields, "abstractNote"), extraAbsTr, tr("摘要")
 	}
 	if text == "" {
-		a.setStatus("没有可翻译的" + label)
+		a.setStatus(trf("没有可翻译的%s", label))
 		return
 	}
 	if extraValue(extra, field) != "" {
-		a.setStatus(label + "已经有译文了")
+		a.setStatus(trf("%s已经有译文了", label))
 		return
 	}
 	a.trMarkItemBusy(key, true)
-	a.setStatus("正在翻译" + label + "…")
+	a.setStatus(trf("正在翻译%s…", label))
 	a.bg(func() {
 		defer a.onUI(func() { a.trMarkItemBusy(key, false) })
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		res, err := a.trTranslateCards(ctx, text, false)
 		if err != nil {
-			a.onUI(func() { a.setStatus("翻译失败：" + err.Error()) })
+			a.onUI(func() { a.setStatus(tr("翻译失败：") + err.Error()) })
 			return
 		}
 		a.onUI(func() {
 			if err := a.saveItemExtra(id, field, res.Text); err != nil {
-				a.setStatus("保存译文失败：" + err.Error())
+				a.setStatus(tr("保存译文失败：") + err.Error())
 				return
 			}
 			a.refreshItem(id)
-			a.setStatus(label + "译好了")
+			a.setStatus(trf("%s译好了", label))
 		})
 	})
 }
@@ -434,25 +435,25 @@ func (a *App) trMenuTargets(ids []int64) []int64 {
 
 func (a *App) trTranslateItems(ids []int64, withAbstract bool) {
 	if a.inTrash() {
-		a.setStatus("回收站里的条目先还原再翻译")
+		a.setStatus(tr("回收站里的条目先还原再翻译"))
 		return
 	}
 	targets := a.trMenuTargets(ids)
 	if len(targets) == 0 {
-		a.setStatus("先选条目")
+		a.setStatus(tr("先选条目"))
 		return
 	}
 	b := &a.langtr.batch
 	b.mu.Lock()
 	if b.running {
 		b.mu.Unlock()
-		a.setStatus("已经在翻译了")
+		a.setStatus(tr("已经在翻译了"))
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	b.running, b.cancel, b.done, b.total = true, cancel, 0, 0
 	b.mu.Unlock()
-	a.setStatus("开始翻译…")
+	a.setStatus(tr("开始翻译…"))
 	a.bg(func() {
 		var jobs []trJob
 		for _, id := range targets {
@@ -479,7 +480,7 @@ func (a *App) trTranslateItems(ids []int64, withAbstract bool) {
 			stopped := ctx.Err() != nil
 			a.onUI(func() {
 				if stopped {
-					a.setStatus("翻译已取消")
+					a.setStatus(tr("翻译已取消"))
 					return
 				}
 				a.setStatus(a.trBatchSummary())
@@ -504,7 +505,7 @@ func (a *App) trBatchStep(ctx context.Context, job trJob, done, total int, b *tr
 	b.mu.Lock()
 	b.done = done
 	b.mu.Unlock()
-	a.onUI(func() { a.setStatus(fmt.Sprintf("翻译 %d/%d…", done, total)) })
+	a.onUI(func() { a.setStatus(trf("翻译 %d/%d…", done, total)) })
 	tctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	res, err := a.trTranslateCards(tctx, job.text, false)
@@ -526,7 +527,7 @@ func (a *App) trBatchSummary() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.total == 0 {
-		return "没有需要翻译的条目"
+		return tr("没有需要翻译的条目")
 	}
-	return fmt.Sprintf("翻译完成，共 %d 段", b.total)
+	return trf("翻译完成，共 %d 段", b.total)
 }

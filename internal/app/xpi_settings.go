@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"strconv"
 	"sync"
 	"time"
@@ -96,7 +96,7 @@ func (a *App) xsetOpenPane(ctx context.Context, pluginID, paneID string) (*xpi.V
 		return fn(ctx, pluginID, paneID)
 	}
 	if a.xpi == nil {
-		return nil, fmt.Errorf("插件没在运行")
+		return nil, errors.New(tr("插件没在运行"))
 	}
 	return a.xpi.OpenPane(ctx, pluginID, paneID)
 }
@@ -106,7 +106,7 @@ func (a *App) xsetOpenSection(ctx context.Context, pluginID, paneID string, item
 		return fn(ctx, pluginID, paneID, itemID)
 	}
 	if a.xpi == nil {
-		return nil, fmt.Errorf("插件没在运行")
+		return nil, errors.New(tr("插件没在运行"))
 	}
 	return a.xpi.OpenSection(ctx, pluginID, paneID, itemID)
 }
@@ -116,7 +116,7 @@ func (a *App) xsetSetItem(ctx context.Context, v *xpi.View, itemID int64) error 
 		return fn(ctx, v, itemID)
 	}
 	if v == nil {
-		return fmt.Errorf("视图不存在")
+		return errors.New(tr("视图不存在"))
 	}
 	return v.SetItem(ctx, itemID)
 }
@@ -208,9 +208,9 @@ func (a *App) pluginSettingsButton(c *ui.Context, p xpi.PluginInfo) {
 	if len(a.xpiViews.panes[p.ID]) == 0 {
 		return
 	}
-	b := ui.Button(c, "插件设置…")
+	b := ui.Button(c, tr("插件设置…"))
 	if p.State != xpiStateRunning {
-		b.Disabled(true).Tooltip("插件没在运行")
+		b.Disabled(true).Tooltip(tr("插件没在运行"))
 	}
 	if b.Clicked() {
 		a.openPluginSettings(p)
@@ -231,7 +231,7 @@ func (a *App) openPluginSettings(p xpi.PluginInfo) {
 		title = p.ID
 	}
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     title + " 设置",
+		Title:     trf("%s 设置", title),
 		Width:     640,
 		Height:    540,
 		MinWidth:  480,
@@ -266,7 +266,7 @@ func (a *App) xpiSettingsView(c *ui.Context, pluginID string) {
 			}
 			a.xsetPaneBody(c, t, pv)
 			ui.Spacer(c)
-			ui.Text(c, "改了马上生效，不用保存").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, tr("改了马上生效，不用保存")).FontSize(11).TextColor(t.TextMuted)
 		})
 	})
 }
@@ -298,7 +298,7 @@ func (a *App) xsetPaneTabs(c *ui.Context, pluginID string) {
 func (a *App) xsetUnsupportedBanner(c *ui.Context, t *ui.Theme, n int) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(8, 10).Radius(6).Background(t.Surface).Children(func() {
 		ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(t.Warning)
-		ui.Text(c, fmt.Sprintf("这一页有 %d 处内容 Gotero 显示不了，其他设置都能正常改", n)).FontSize(12).Grow(1)
+		ui.Text(c, trf("这一页有 %d 处内容 Gotero 显示不了，其他设置都能正常改", n)).FontSize(12).Grow(1)
 	})
 }
 
@@ -347,16 +347,16 @@ func (a *App) xsetPaneHost(pluginID string) *xpiPaneView {
 func (a *App) xsetPaneBody(c *ui.Context, t *ui.Theme, pv *xpiPaneView) {
 	switch {
 	case pv == nil:
-		ui.Text(c, "这个插件的设置页是空的").FontSize(12.5).TextColor(t.TextMuted)
+		ui.Text(c, tr("这个插件的设置页是空的")).FontSize(12.5).TextColor(t.TextMuted)
 	case pv.loading:
-		ui.Text(c, "正在打开…").FontSize(12.5).TextColor(t.TextMuted)
+		ui.Text(c, tr("正在打开…")).FontSize(12.5).TextColor(t.TextMuted)
 	case pv.err != nil:
 		ui.Column(c).Gap(4).Children(func() {
-			ui.Text(c, "这页打不开：").FontSize(12.5).TextColor(t.Danger)
+			ui.Text(c, tr("这页打不开：")).FontSize(12.5).TextColor(t.Danger)
 			ui.Text(c, pv.err.Error()).FontSize(11.5).TextColor(t.Danger).Selectable()
 		})
 	case pv.host == nil || pv.host.Root() == nil:
-		ui.Text(c, "这个插件的设置页是空的").FontSize(12.5).TextColor(t.TextMuted)
+		ui.Text(c, tr("这个插件的设置页是空的")).FontSize(12.5).TextColor(t.TextMuted)
 	default:
 		a.renderPluginView(c, t, pv.host)
 	}

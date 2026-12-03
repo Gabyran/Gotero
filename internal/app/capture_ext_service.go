@@ -100,7 +100,7 @@ func (a *App) captureStatus() captureStatusSnapshot {
 	if st == nil {
 		return captureStatusSnapshot{
 			addr:      fmt.Sprintf("127.0.0.1:%d", connector.CaptureDefaultPort),
-			statusMsg: fmt.Sprintf("未启动（默认监听 127.0.0.1:%d）", connector.CaptureDefaultPort),
+			statusMsg: trf("未启动（默认监听 127.0.0.1:%d）", connector.CaptureDefaultPort),
 		}
 	}
 	st.mu.Lock()
@@ -118,7 +118,7 @@ func (a *App) captureStatus() captureStatusSnapshot {
 		snap.addr = fmt.Sprintf("127.0.0.1:%d", connector.CaptureDefaultPort)
 	}
 	if snap.statusMsg == "" {
-		snap.statusMsg = fmt.Sprintf("未启动（默认监听 127.0.0.1:%d）", connector.CaptureDefaultPort)
+		snap.statusMsg = trf("未启动（默认监听 127.0.0.1:%d）", connector.CaptureDefaultPort)
 	}
 	return snap
 }
@@ -288,9 +288,9 @@ func (a *App) onCaptureItemsSaved(saved []connector.Item) {
 		a.refreshLibrary(keep)
 		if primaryCount > 0 {
 			if primaryCount == 1 && firstTitle != "" {
-				a.setStatus(fmt.Sprintf("已从浏览器扩展保存：%s", firstTitle))
+				a.setStatus(trf("已从浏览器扩展保存：%s", firstTitle))
 			} else {
-				a.setStatus(fmt.Sprintf("已从浏览器扩展保存 %d 个条目", primaryCount))
+				a.setStatus(trf("已从浏览器扩展保存 %d 个条目", primaryCount))
 			}
 		}
 	})
@@ -398,7 +398,7 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 		},
 	})
 	if err != nil {
-		msg := "未启动：" + err.Error()
+		msg := tr("未启动：") + err.Error()
 		st.mu.Lock()
 		st.listenErr = err.Error()
 		st.statusMsg = msg
@@ -412,9 +412,9 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 		var msg string
 		conflict := connector.IsPortInUse(err)
 		if conflict {
-			msg = fmt.Sprintf("未启动：端口 %d 已被占用（可能已打开另一个 Gotero 实例）", srv.Port())
+			msg = trf("未启动：端口 %d 已被占用（可能已打开另一个 Gotero 实例）", srv.Port())
 		} else {
-			msg = "未启动：" + err.Error()
+			msg = tr("未启动：") + err.Error()
 		}
 		st.mu.Lock()
 		st.portConflict = conflict
@@ -430,7 +430,7 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 	st.srv = srv
 	st.portConflict = false
 	st.listenErr = ""
-	st.statusMsg = "已监听 http://" + srv.Addr()
+	st.statusMsg = trf("已监听 http://%s", srv.Addr())
 	st.mu.Unlock()
 }
 
@@ -491,7 +491,7 @@ func (a *App) approveCapturePairing(pairID string) {
 	st := a.captureState()
 	if err != nil {
 		st.mu.Lock()
-		st.pairErr = "确认配对失败：" + err.Error()
+		st.pairErr = tr("确认配对失败：") + err.Error()
 		st.mu.Unlock()
 		return
 	}
@@ -500,12 +500,12 @@ func (a *App) approveCapturePairing(pairID string) {
 		st.activePair = nil
 	}
 	st.pairErr = ""
-	st.extMsg = fmt.Sprintf("已配对：%s", client.Name)
+	st.extMsg = trf("已配对：%s", client.Name)
 	win := st.pairWin
 	installWin := st.installWin
 	st.mu.Unlock()
 
-	a.setStatus(fmt.Sprintf("已允许浏览器扩展连接：%s", client.Name))
+	a.setStatus(trf("已允许浏览器扩展连接：%s", client.Name))
 	if a.settingsWin != nil {
 		a.settingsWin.Invalidate()
 	}
@@ -526,7 +526,7 @@ func (a *App) rejectCapturePairing(pairID string) {
 	st := a.captureState()
 	st.mu.Lock()
 	if err != nil && !errors.Is(err, connector.ErrPairingResolved) && !errors.Is(err, connector.ErrPairingNotFound) {
-		st.pairErr = "拒绝配对失败：" + err.Error()
+		st.pairErr = tr("拒绝配对失败：") + err.Error()
 		st.mu.Unlock()
 		return
 	}
@@ -559,9 +559,9 @@ func (a *App) revokeCaptureClient(clientID string) {
 	st := a.captureState()
 	st.mu.Lock()
 	if err != nil {
-		st.extMsg = "断开连接失败：" + err.Error()
+		st.extMsg = tr("断开连接失败：") + err.Error()
 	} else {
-		st.extMsg = "已断开该浏览器扩展连接"
+		st.extMsg = tr("已断开该浏览器扩展连接")
 	}
 	st.mu.Unlock()
 	if a.settingsWin != nil {

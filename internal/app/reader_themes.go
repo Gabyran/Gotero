@@ -199,7 +199,7 @@ func (r *nativeReader) saveThemeEditor() {
 
 func (r *nativeReader) themeMenu(c *ui.Context) {
 	t := c.Theme()
-	btn := ui.Button(c.Key("reader-theme"), "").Label("主题").Tooltip("主题").Padding(2, 4).Radius(4)
+	btn := ui.Button(c.Key("reader-theme"), "").Label(tr("主题")).Tooltip(tr("主题")).Padding(2, 4).Radius(4)
 	if btn.Hovered() {
 		btn.Background(t.SurfaceHover)
 	}

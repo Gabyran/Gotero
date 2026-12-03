@@ -244,39 +244,55 @@ func (a *App) heatOf(id int64) store.ReadTimeHeat {
 
 func heatDuration(secs int) string {
 	if secs <= 0 {
-		return "0 秒"
+		return tr("0 秒")
 	}
 	if secs < 60 {
-		return fmt.Sprintf("%d 秒", secs)
+		return trf("%d 秒", secs)
 	}
 	hours, minutes := secs/3600, secs%3600/60
 	if hours == 0 {
-		return fmt.Sprintf("%d 分钟", minutes)
+		return trf("%d 分钟", minutes)
 	}
 	if minutes == 0 {
-		return fmt.Sprintf("%d 小时", hours)
+		return trf("%d 小时", hours)
 	}
-	return fmt.Sprintf("%d 小时 %d 分", hours, minutes)
+	return trf("%d 小时 %d 分", hours, minutes)
 }
 
-func heatUnitName(kind string) string {
+func heatUnitPos(unit int, kind string) string {
 	switch kind {
 	case store.ReadTimeKindChapter:
-		return "章"
+		return trf("第 %d 章", unit)
 	case store.ReadTimeKindSegment:
-		return "段"
+		return trf("第 %d 段", unit)
 	}
-	return "页"
+	return trf("第 %d 页", unit)
+}
+
+func heatLongestText(top int, kind string) string {
+	switch kind {
+	case store.ReadTimeKindChapter:
+		return trf("最久是在第 %d 章", top)
+	case store.ReadTimeKindSegment:
+		return trf("最久是在第 %d 段", top)
+	}
+	return trf("最久是在第 %d 页", top)
 }
 
 func heatHint(d store.ReadTimeDetail) string {
 	if d.Secs <= 0 {
-		return "还没记录阅读时长"
+		return tr("还没记录阅读时长")
 	}
 	if d.Top <= 0 {
-		return "共读了 " + heatDuration(d.Secs)
+		return tr("共读了 ") + heatDuration(d.Secs)
 	}
-	return fmt.Sprintf("共读了 %s，最久的是第 %d %s", heatDuration(d.Secs), d.Top, heatUnitName(d.Kind))
+	switch d.Kind {
+	case store.ReadTimeKindChapter:
+		return trf("共读了 %s，最久的是第 %d 章", heatDuration(d.Secs), d.Top)
+	case store.ReadTimeKindSegment:
+		return trf("共读了 %s，最久的是第 %d 段", heatDuration(d.Secs), d.Top)
+	}
+	return trf("共读了 %s，最久的是第 %d 页", heatDuration(d.Secs), d.Top)
 }
 
 func (a *App) heatKeyID(libID int, key string) int64 {

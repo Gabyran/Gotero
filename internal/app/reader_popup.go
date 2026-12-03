@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 )
@@ -83,27 +81,27 @@ func (r *nativeReader) selectionPopup(c *ui.Context) {
 	t := c.Theme()
 	x, y := rect.X, rect.Y
 	pop := ui.Row(c).Absolute().Left(x).Top(y).Width(popupW).Height(popupH).Padding(0, 8).Gap(6).AlignItems(ui.Center).
-		Radius(8).Background(t.Surface).Border(1, t.Border).Label("选区工具")
+		Radius(8).Background(t.Surface).Border(1, t.Border).Label(tr("选区工具"))
 	pop.Children(func() {
-		annotColorDots(c, r.annotColors(), r.pen, 16, "选区颜色", true, r.opts.EditColors, func(hex string) {
+		annotColorDots(c, r.annotColors(), r.pen, 16, tr("选区颜色"), true, r.opts.EditColors, func(hex string) {
 			r.pickPen(hex)
 			r.annotateSelection(r.textSelectionAnnotationType())
 		})
 		ui.Box(c).Size(1, 18).Background(t.Border)
-		if flatIcon(c, "highlighter", "高亮文本").Clicked() {
+		if flatIcon(c, "highlighter", tr("高亮文本")).Clicked() {
 			r.setTextSelectionAnnotationType(nreader.TypeHighlight)
 			r.annotateSelection(nreader.TypeHighlight)
 		}
-		if flatIcon(c, "underline", "下划线文本").Clicked() {
+		if flatIcon(c, "underline", tr("下划线文本")).Clicked() {
 			r.setTextSelectionAnnotationType(nreader.TypeUnderline)
 			r.annotateSelection(nreader.TypeUnderline)
 		}
-		if r.ned != nil && !r.ned.note.ReadOnly && flatIcon(c, "notebook-pen", "添加至笔记").Clicked() {
+		if r.ned != nil && !r.ned.note.ReadOnly && flatIcon(c, "notebook-pen", tr("添加至笔记")).Clicked() {
 			r.addSelectionToNote()
 		}
-		if flatIcon(c, "copy", "复制").Clicked() {
+		if flatIcon(c, "copy", tr("复制")).Clicked() {
 			c.WriteClipboard(r.sel.Text)
-			r.status = fmt.Sprintf("已复制 %d 字", len([]rune(r.sel.Text)))
+			r.status = trf("已复制 %d 字", len([]rune(r.sel.Text)))
 			r.sel = nreader.Selection{}
 		}
 		if r.trEnabled() {
@@ -112,7 +110,7 @@ func (r *nativeReader) selectionPopup(c *ui.Context) {
 				r.translateSelection()
 			}
 		}
-		if r.opts.App != nil && flatIcon(c, "book", "加入生词本").Clicked() {
+		if r.opts.App != nil && flatIcon(c, "book", tr("加入生词本")).Clicked() {
 			r.addToVocab()
 		}
 	})
