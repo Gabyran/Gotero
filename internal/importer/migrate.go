@@ -504,22 +504,33 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	}
 
 	var relayRep RelayReport
+	var pluginData []pluginDataResult
 	var afterPreserve func(string) error
+	keepLocal := preserveLocalState(opts.PreserveLocalState)
 	if doRelay {
 		afterPreserve = func(tmpDir string) error {
-			var err error
-			relayRep, err = RelayProfileInto(tmpDir, relaySummary, RelayOptions{
+			relayOpts := RelayOptions{
 				ExtensionIDs:   opts.RelayExtensionIDs,
 				SkipRelayPrefs: opts.SkipRelayPrefs,
 				SkipRelayXPIs:  opts.SkipRelayXPIs,
-			})
-			return err
+			}
+			var err error
+			relayRep, err = RelayProfileInto(tmpDir, relaySummary, relayOpts)
+			if err != nil {
+				return err
+			}
+			keepFrom := ""
+			if keepLocal {
+				keepFrom = dest
+			}
+			pluginData = relayPluginData(opts.ZoteroDir, keepFrom, tmpDir, relaySummary, relayOpts)
+			return nil
 		}
 	}
 
 	backup, preserved, err := swapLibrary(dest, tmp, swapOptions{
 		beforeSwap:         opts.BeforeSwap,
-		preserveLocalState: preserveLocalState(opts.PreserveLocalState),
+		preserveLocalState: keepLocal,
 		afterPreserve:      afterPreserve,
 	})
 	if err != nil {
@@ -533,7 +544,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	res.RelayedPluginPrefs = relayRep.PluginPrefs
 	res.RelayedExtensions = relayRep.Extensions
 	if doRelay {
-		res.Receipts = withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress)
+		res.Receipts = withPluginDataReceipts(withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress), pluginData)
 	}
 	report("完成", 1, 1)
 	return res, nil
