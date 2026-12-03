@@ -1,5 +1,8 @@
 * text=auto eol=lf
 
+# CSL RTF bibliography snapshots intentionally embed CRLF inside RTF sections
+internal/cite/testdata/snapshots/**/*.txt -text
+
 *.png binary
 *.ico binary
 *.jpg binary

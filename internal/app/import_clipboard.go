@@ -88,9 +88,9 @@ func (a *App) toolsMenuItems() []*mygo.MenuItem {
 
 func (a *App) helpMenuItems() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{Label: tr("支持与文档"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/") }},
-		{Label: tr("故障排除信息"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/getting_help") }},
-		{Label: tr("论坛"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://forums.zotero.org/") }},
+		{Label: tr("支持与文档"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://gotero.org") }},
+		{Label: tr("故障排除信息"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://github.com/Gabyran/gotero/issues") }},
+		{Label: tr("论坛"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://github.com/Gabyran/gotero") }},
 		mygo.Separator(),
 		{Label: tr("调试日志"), Submenu: a.debugMenuItems()},
 		mygo.Separator(),

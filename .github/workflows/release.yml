@@ -136,6 +136,9 @@ jobs:
           - os: windows-latest
             platform: windows/amd64
             artifact: gotero-release-windows-amd64
+          - os: windows-latest
+            platform: windows/arm64
+            artifact: gotero-release-windows-arm64
           - os: ubuntu-latest
             platform: linux/amd64
             artifact: gotero-release-linux-amd64
@@ -246,11 +249,19 @@ jobs:
             go tool mygo build -platform darwin/universal -skip-notarize
           fi
 
-      - name: Build Windows NSIS installer
-        if: matrix.platform == 'windows/amd64'
+      - name: Build Windows NSIS installer & portable zip
+        if: startsWith(matrix.platform, 'windows/')
         env:
+          PLATFORM: ${{ matrix.platform }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform windows/amd64
+        run: |
+          go tool mygo build -platform "$PLATFORM"
+          ARCH="${PLATFORM#windows/}"
+          STAGE="build/windows-${ARCH}"
+          PORTABLE_ZIP="${STAGE}/gotero-${RELEASE_TAG}-windows-${ARCH}-portable.zip"
+          pwsh -NoProfile -Command "Compress-Archive -Path '${STAGE}/Gotero.exe' -DestinationPath '${PORTABLE_ZIP}' -Force"
+          ls -lh "$PORTABLE_ZIP"
 
       - name: Build Linux packages (.deb, .tar.gz & PKGBUILD)
         if: matrix.platform == 'linux/amd64'
@@ -267,7 +278,10 @@ jobs:
               ls -la build/darwin-universal/*.dmg
               ;;
             windows/amd64)
-              ls -la build/windows-amd64/gotero-setup-*.exe
+              ls -la build/windows-amd64/gotero-setup-*.exe build/windows-amd64/gotero-*-portable.zip
+              ;;
+            windows/arm64)
+              ls -la build/windows-arm64/gotero-setup-*.exe build/windows-arm64/gotero-*-portable.zip
               ;;
             linux/amd64)
               ls -la build/linux-amd64/*.deb build/linux-amd64/*.tar.gz build/linux-amd64/PKGBUILD
@@ -319,7 +333,7 @@ jobs:
           while IFS= read -r -d '' file; do
             base="$(basename "$file")"
             case "$base" in
-              *.dmg|gotero-setup-*.exe|*.deb|*.tar.gz|*.delta|PKGBUILD|gotero-*x*.png|install.sh|install.ps1|update-*.json|gotero-extension-*.zip)
+              *.dmg|gotero-setup-*.exe|gotero-*-portable.zip|*.deb|*.tar.gz|*.delta|PKGBUILD|gotero-*x*.png|install.sh|install.ps1|update-*.json|gotero-extension-*.zip)
                 cp -f "$file" "release-assets/$base"
                 ;;
             esac
@@ -348,8 +362,13 @@ jobs:
           NOTES_FILE="$(mktemp)"
           if [ -f CHANGELOG.md ]; then
             awk -v ver="$RELEASE_VERSION" '
-              $0 ~ "^##[[:space:]]+v?" ver "([[:space:]]|$)" { in_sec=1; next }
-              in_sec && /^##[[:space:]]+/ { exit }
+              /^##[[:space:]]+/ {
+                if (in_sec) exit
+                h = $2
+                gsub(/^\[|\].*$/, "", h)
+                sub(/^v/, "", h)
+                if (h == ver) { in_sec=1; next }
+              }
               in_sec { print }
             ' CHANGELOG.md > "$NOTES_FILE"
           fi
@@ -417,8 +436,13 @@ jobs:
           NOTES_FILE="$(mktemp)"
           if [ -f CHANGELOG.md ]; then
             awk -v ver="$RELEASE_VERSION" '
-              $0 ~ "^##[[:space:]]+v?" ver "([[:space:]]|$)" { in_sec=1; next }
-              in_sec && /^##[[:space:]]+/ { exit }
+              /^##[[:space:]]+/ {
+                if (in_sec) exit
+                h = $2
+                gsub(/^\[|\].*$/, "", h)
+                sub(/^v/, "", h)
+                if (h == ver) { in_sec=1; next }
+              }
               in_sec { print }
             ' CHANGELOG.md > "$NOTES_FILE"
           fi
@@ -464,3 +488,53 @@ jobs:
           if [ "${#MANIFEST_FILES[@]}" -gt 0 ]; then
             gh release upload "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --clobber "${MANIFEST_FILES[@]}"
           fi
+
+      - name: Upload release assets & update manifests to Cloudflare R2 (when configured)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_ENDPOINT" ]; then
+            echo "R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_ENDPOINT not configured; skipping R2 upload."
+            exit 0
+          fi
+
+          BUCKET="${R2_BUCKET:-gotero-releases}"
+          export AWS_DEFAULT_REGION="auto"
+
+          # Upload immutable archives, installers, extensions & checksums first
+          for f in release-assets/*; do
+            base="$(basename "$f")"
+            case "$base" in
+              update-*.json)
+                continue
+                ;;
+              SHA256SUMS.txt)
+                aws s3 cp "$f" "s3://${BUCKET}/releases/${RELEASE_TAG}/${base}" \
+                  --endpoint-url "$R2_ENDPOINT" \
+                  --cache-control "public, max-age=300"
+                ;;
+              *)
+                aws s3 cp "$f" "s3://${BUCKET}/${base}" \
+                  --endpoint-url "$R2_ENDPOINT" \
+                  --cache-control "public, max-age=31536000, immutable"
+                ;;
+            esac
+          done
+
+          # Upload signed update manifests last so clients never see a manifest before its archive exists
+          for f in release-assets/update-*.json; do
+            [ -e "$f" ] || continue
+            base="$(basename "$f")"
+            aws s3 cp "$f" "s3://${BUCKET}/releases/${RELEASE_TAG}/${base}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --content-type "application/json" \
+              --cache-control "public, max-age=300"
+            aws s3 cp "$f" "s3://${BUCKET}/${base}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --content-type "application/json" \
+              --cache-control "public, max-age=60"
+          done
