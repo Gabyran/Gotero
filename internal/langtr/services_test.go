@@ -189,6 +189,47 @@ func TestDeepLQuotaMapsToQuota(t *testing.T) {
 	}
 }
 
+func TestDeepLXRequestAndReply(t *testing.T) {
+	rec := &recorded{}
+	srv := serve(t, 200, `{"code":200,"data":"你好","source_lang":"ES","alternatives":[]}`, rec)
+	svc, err := New(Options{Provider: DeepLX, Client: srv.Client(), Cred: Credential{BaseURL: srv.URL + "/translate", Token: "tok"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Translate(context.Background(), Request{Text: "Hola", To: "zh-CN"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.path != "/translate" || rec.header.Get("Authorization") != "Bearer tok" {
+		t.Fatalf("path = %q auth = %q", rec.path, rec.header.Get("Authorization"))
+	}
+	if rec.jsonBody["text"] != "Hola" || rec.jsonBody["source_lang"] != "auto" || rec.jsonBody["target_lang"] != "ZH" {
+		t.Fatalf("body = %s", rec.body)
+	}
+	if res.Text != "你好" || res.Detected != "ES" {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestDeepLXWithoutTokenAndErrors(t *testing.T) {
+	rec := &recorded{}
+	srv := serve(t, 200, `{"code":429,"message":"too many"}`, rec)
+	svc, err := New(Options{Provider: DeepLX, Client: srv.Client(), Cred: Credential{BaseURL: srv.URL}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.Translate(context.Background(), Request{Text: "Hola", From: "es", To: "en"})
+	if !IsKind(err, ErrRateLimit) {
+		t.Fatalf("error = %v", err)
+	}
+	if rec.header.Get("Authorization") != "" || rec.jsonBody["source_lang"] != "ES" {
+		t.Fatalf("auth = %q body = %s", rec.header.Get("Authorization"), rec.body)
+	}
+	if _, err := New(Options{Provider: DeepLX, Cred: Credential{BaseURL: "ftp://x"}}); err == nil {
+		t.Fatal("non-http endpoint should fail")
+	}
+}
+
 func TestBaiduRequestAndReply(t *testing.T) {
 	rec := &recorded{}
 	srv := serve(t, 200, `{"from":"es","to":"zh","trans_result":[{"src":"Hola","dst":"你好"}]}`, rec)
@@ -427,7 +468,7 @@ func TestOpenAIRequiresModel(t *testing.T) {
 }
 
 func TestMissingCredentialsFailFast(t *testing.T) {
-	for _, p := range []Provider{Baidu, Tencent, Youdao, Caiyun, Niutrans, DeepL, OpenAI} {
+	for _, p := range []Provider{Baidu, Tencent, Youdao, Caiyun, Niutrans, DeepL, DeepLX, OpenAI} {
 		if _, err := New(Options{Provider: p}); err == nil {
 			t.Errorf("%s accepted empty credentials", p)
 		}

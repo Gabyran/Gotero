@@ -70,7 +70,7 @@ func (m *migrateState) setProfileSummary(ps importer.ProfileSummary) {
 	m.relayProfile = ps.HasRelayData()
 	m.relayExtSel = make(map[string]*bool, len(ps.Extensions))
 	for _, ext := range ps.RelayableExtensions() {
-		v := true
+		v := !ext.Skip
 		m.relayExtSel[ext.ID] = &v
 	}
 }
@@ -574,6 +574,9 @@ func (a *App) migrateProfileRelaySection(c *ui.Context, scope string) {
 					label := ext.Name
 					if ext.PrefCount > 0 {
 						label = trf("%s（含 %d 项插件偏好）", ext.Name, ext.PrefCount)
+					}
+					if ext.Skip && ext.SkipReason != "" {
+						label = trf("%s（%s）", ext.Name, tr(ext.SkipReason))
 					}
 					if ui.Checkbox(c.Key("mig-relay-ext-"+scope+":"+ext.ID), a.mig.relayExtPtr(ext.ID), label).Changed() {
 						a.migInvalidate()

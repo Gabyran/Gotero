@@ -156,7 +156,11 @@ func (a *App) heatStrength() int {
 			}
 			if !found {
 				if op, err := strconv.ParseFloat(strings.TrimSpace(a.st.Pref(prefHeatOpacity, "")), 64); err == nil && op > 0 {
-					h.strength = heatLegacyStrength(op, a.heatColorSpec())
+					paired := "ethereal"
+					if spec, ok := heatParseColor(a.st.Pref(prefHeatColor, "")); ok {
+						paired = spec
+					}
+					h.strength = heatLegacyStrength(op, paired)
 				}
 			}
 		}

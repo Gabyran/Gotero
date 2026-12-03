@@ -30,6 +30,7 @@ const (
 	Google   Provider = "google"
 	Edge     Provider = "edge"
 	DeepL    Provider = "deepl"
+	DeepLX   Provider = "deeplx"
 	Baidu    Provider = "baidu"
 	Tencent  Provider = "tencent"
 	Youdao   Provider = "youdao"
@@ -58,7 +59,7 @@ type Options struct {
 
 func Valid(p Provider) bool {
 	switch p {
-	case Google, Edge, DeepL, Baidu, Tencent, Youdao, Caiyun, Niutrans, OpenAI:
+	case Google, Edge, DeepL, DeepLX, Baidu, Tencent, Youdao, Caiyun, Niutrans, OpenAI:
 		return true
 	}
 	return false
@@ -72,6 +73,8 @@ func New(opts Options) (Service, error) {
 		return newEdge(opts), nil
 	case DeepL:
 		return newDeepL(opts)
+	case DeepLX:
+		return newDeepLX(opts)
 	case Baidu:
 		return newBaidu(opts)
 	case Tencent:
@@ -221,7 +224,7 @@ func defaultInterval(name string) time.Duration {
 		return 250 * time.Millisecond
 	case "edge":
 		return 300 * time.Millisecond
-	case "deepl":
+	case "deepl", "deeplx":
 		return 250 * time.Millisecond
 	case "baidu":
 		return time.Second

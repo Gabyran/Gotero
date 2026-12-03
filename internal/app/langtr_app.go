@@ -22,6 +22,7 @@ type trField struct {
 	Key      string
 	Label    string
 	Password bool
+	Optional bool
 	Hint     string
 }
 
@@ -54,6 +55,10 @@ var trServices = []trService{
 		{Key: "baseurl", Label: "接口地址", Hint: "https://api.openai.com/v1"},
 		{Key: "key", Label: "密钥", Password: true},
 		{Key: "model", Label: "模型名", Hint: "gpt-4o-mini"},
+	}},
+	{Kind: "deeplx", Name: "DeepLX", Note: "填自己部署的 DeepLX 服务地址，没设访问令牌就留空", Fields: []trField{
+		{Key: "baseurl", Label: "接口地址", Hint: "http://127.0.0.1:1188/translate"},
+		{Key: "token", Label: "访问令牌", Password: true, Optional: true},
 	}},
 }
 
@@ -169,12 +174,17 @@ func (a *App) trCredential(kind string) langtr.Credential {
 		return langtr.Credential{Key: get("key")}
 	case "openai":
 		return langtr.Credential{BaseURL: get("baseurl"), Key: get("key"), Model: get("model")}
+	case "deeplx":
+		return langtr.Credential{BaseURL: get("baseurl"), Token: get("token")}
 	}
 	return langtr.Credential{}
 }
 
 func (a *App) trConfigured(kind string) bool {
 	for _, f := range trServiceByKind(kind).Fields {
+		if f.Optional {
+			continue
+		}
 		if strings.TrimSpace(a.st.Pref(trPrefKey(kind, f.Key), "")) == "" {
 			return false
 		}

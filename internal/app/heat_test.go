@@ -348,6 +348,13 @@ func TestHeatLegacyOpacityMapsToStrength(t *testing.T) {
 	if got := a.heatStrength(); got != 1 {
 		t.Fatalf("Ethereal 默认 0.7 应落到标准档，得到 %d", got)
 	}
+	b := testApp(t)
+	if err := b.st.SetPref(prefHeatOpacity, "0.7"); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.heatStrength(); got != 1 {
+		t.Fatalf("只迁来透明度、没有颜色时应按 Ethereal 柔粉换算成标准档，得到 %d", got)
+	}
 	if got := heatLegacyStrength(0.4, "ethereal"); got != 0 {
 		t.Fatalf("0.4 柔粉应落到淡档，得到 %d", got)
 	}
