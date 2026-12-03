@@ -37,6 +37,7 @@ const (
 	familyLLM         = "llm"
 	familyAddons      = "addons"
 	familyNotes       = "notes"
+	familyGPT         = "gpt"
 )
 
 type receiptBits struct {
@@ -132,6 +133,8 @@ func pluginFamily(id, name string) string {
 		return familyMCP
 	case strings.Contains(lid, "zotero-llm") || strings.Contains(lname, "llm for zotero"):
 		return familyLLM
+	case strings.HasPrefix(lid, "zoterogpt@") || strings.Contains(lname, "awesome gpt"):
+		return familyGPT
 	case strings.HasPrefix(lid, "knowledge4zotero@") || strings.Contains(lname, "better notes"):
 		return familyNotes
 	case strings.Contains(lid, "zoteroaddons@") || strings.Contains(lname, "add-on market"):

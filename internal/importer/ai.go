@@ -1,0 +1,300 @@
+package importer
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"gotero/internal/aichat"
+	"gotero/internal/store"
+)
+
+const llmConversationSource = "llm-for-zotero"
+
+type llmConversation struct {
+	Key     string
+	Item    int64
+	Title   string
+	Created int64
+	Updated int64
+	Msgs    []store.AIMessage
+}
+
+func hasTable(db *store.Store, name string) bool {
+	r, err := db.Query(`SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name=?`, name)
+	return err == nil && r.Next()
+}
+
+func readLLMConversations(db *store.Store) []llmConversation {
+	if !hasTable(db, "llm_for_zotero_chat_messages") {
+		return nil
+	}
+	convs := map[int64]*llmConversation{}
+	var order []int64
+	add := func(table, kind string, withItem bool) {
+		if !hasTable(db, table) {
+			return
+		}
+		cols := "conversation_key, created_at, title, first_user_title, last_activity_at"
+		if withItem {
+			cols += ", paper_item_id"
+		}
+		r, err := db.Query(`SELECT ` + cols + ` FROM ` + table + ` ORDER BY conversation_key`)
+		if err != nil {
+			r, err = db.Query(`SELECT conversation_key, created_at, title` + map[bool]string{true: ", paper_item_id", false: ""}[withItem] + ` FROM ` + table + ` ORDER BY conversation_key`)
+			if err != nil {
+				return
+			}
+		}
+		for r.Next() {
+			k := r.Int("conversation_key")
+			if _, dup := convs[k]; dup {
+				continue
+			}
+			c := &llmConversation{Key: fmt.Sprintf("%s:%d", kind, k), Title: r.Str("title"), Created: r.Int("created_at"), Updated: r.Int("last_activity_at")}
+			if strings.TrimSpace(c.Title) == "" {
+				c.Title = r.Str("first_user_title")
+			}
+			if withItem {
+				c.Item = r.Int("paper_item_id")
+			}
+			convs[k] = c
+			order = append(order, k)
+		}
+	}
+	add("llm_for_zotero_paper_conversations", "paper", true)
+	add("llm_for_zotero_global_conversations", "global", false)
+
+	r, err := db.Query(`SELECT conversation_key, role, text, timestamp, selected_text, model_name FROM llm_for_zotero_chat_messages ORDER BY conversation_key, timestamp, id`)
+	if err != nil {
+		return nil
+	}
+	for r.Next() {
+		c := convs[r.Int("conversation_key")]
+		if c == nil {
+			continue
+		}
+		m := store.AIMessage{Role: r.Str("role"), Text: r.Str("text"), Quote: strings.TrimSpace(r.Str("selected_text")), Model: r.Str("model_name"), Created: r.Int("timestamp")}
+		c.Msgs = append(c.Msgs, m)
+		if m.Created > c.Updated {
+			c.Updated = m.Created
+		}
+	}
+	var out []llmConversation
+	for _, k := range order {
+		if c := convs[k]; len(c.Msgs) > 0 {
+			if c.Created == 0 {
+				c.Created = c.Msgs[0].Created
+			}
+			out = append(out, *c)
+		}
+	}
+	return out
+}
+
+func importLLMConversations(db *store.Store, convs []llmConversation) int {
+	n := 0
+	for _, c := range convs {
+		ok, err := db.ImportAIConversation(llmConversationSource, c.Key, store.AIConversation{Item: c.Item, Title: c.Title, Created: c.Created, Updated: c.Updated}, c.Msgs)
+		if err == nil && ok {
+			n++
+		}
+	}
+	return n
+}
+
+func preserveAIConversations(oldDB, newDB string) (int, error) {
+	if _, err := os.Stat(oldDB); err != nil {
+		return 0, nil
+	}
+	tmp, err := os.MkdirTemp("", "gotero-ai-")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(tmp)
+	cp := filepath.Join(tmp, "gotero.db")
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if _, err := os.Stat(oldDB + suffix); err != nil {
+			continue
+		}
+		if err := copyFile(oldDB+suffix, cp+suffix); err != nil {
+			return 0, err
+		}
+	}
+	old, err := store.OpenRO(cp)
+	if err != nil {
+		return 0, nil
+	}
+	defer old.Close()
+	if !hasTable(old, "ai_conversations") {
+		return 0, nil
+	}
+	convs, err := old.AllAIConversations()
+	if err != nil || len(convs) == 0 {
+		return 0, nil
+	}
+	dst, err := store.Open(newDB)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, c := range convs {
+		msgs, err := old.AIMessages(c.ID)
+		if err != nil {
+			dst.Close()
+			return n, err
+		}
+		if err := dst.RestoreAIConversation(c, msgs); err != nil {
+			dst.Close()
+			return n, err
+		}
+		n++
+	}
+	return n, dst.Close()
+}
+
+const (
+	llmPrefPrefix = "extensions.zotero.llmforzotero."
+	gptPrefPrefix = "extensions.zotero.zoterogpt."
+)
+
+func aiProviderName(base string) string {
+	if u, err := url.Parse(base); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return base
+}
+
+func llmForZoteroProviders(all map[string]any) ([]aichat.Provider, string) {
+	raw, ok := prefStringVal(all, llmPrefPrefix+"modelProviderGroups")
+	if !ok {
+		return nil, ""
+	}
+	var groups []struct {
+		ID       string `json:"id"`
+		APIBase  string `json:"apiBase"`
+		APIKey   string `json:"apiKey"`
+		Protocol string `json:"providerProtocol"`
+		Models   []struct {
+			ID          string  `json:"id"`
+			Model       string  `json:"model"`
+			Temperature float64 `json:"temperature"`
+		} `json:"models"`
+	}
+	if json.Unmarshal([]byte(raw), &groups) != nil {
+		return nil, ""
+	}
+	lastUsed, _ := prefStringVal(all, llmPrefPrefix+"lastUsedModelEntryId")
+	var out []aichat.Provider
+	sel := ""
+	for _, g := range groups {
+		base := strings.TrimSpace(g.APIBase)
+		if !httpURL(base) {
+			continue
+		}
+		p := aichat.Provider{ID: "llm-" + g.ID, Name: aiProviderName(base), BaseURL: gptBaseURL(base), Key: strings.TrimSpace(g.APIKey), Protocol: aichat.ProtocolChat}
+		if g.Protocol == "responses_api" {
+			p.Protocol = aichat.ProtocolResponses
+		}
+		for _, m := range g.Models {
+			name := strings.TrimSpace(m.Model)
+			if name == "" {
+				continue
+			}
+			if p.Temperature == 0 {
+				p.Temperature = m.Temperature
+			}
+			p.Models = append(p.Models, name)
+			if m.ID != "" && m.ID == lastUsed {
+				sel = aichat.Selection(p.ID, name)
+			}
+		}
+		if len(p.Models) > 0 {
+			out = append(out, p)
+		}
+	}
+	return out, sel
+}
+
+func zoteroGPTProvider(all map[string]any) (aichat.Provider, bool) {
+	base, _ := prefStringVal(all, gptPrefPrefix+"api")
+	key, _ := prefStringVal(all, gptPrefPrefix+"secretKey")
+	model, _ := prefStringVal(all, gptPrefPrefix+"model")
+	base, key, model = strings.TrimSpace(base), strings.TrimSpace(key), strings.TrimSpace(model)
+	if !httpURL(base) || model == "" || key == "" {
+		return aichat.Provider{}, false
+	}
+	p := aichat.Provider{ID: "zoterogpt", Name: "Awesome GPT · " + aiProviderName(base), BaseURL: gptBaseURL(base), Key: key, Protocol: aichat.ProtocolChat, Models: []string{model}}
+	if t, ok := all[gptPrefPrefix+"temperature"]; ok {
+		switch v := t.(type) {
+		case float64:
+			p.Temperature = v
+		case string:
+			fmt.Sscan(v, &p.Temperature)
+		}
+	}
+	return p, true
+}
+
+func hasPrefWithPrefix(all map[string]any, prefix string) bool {
+	for k := range all {
+		if strings.HasPrefix(k, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractAIPrefs(all map[string]any, c *prefCollector) {
+	providers, sel := llmForZoteroProviders(all)
+	llmCount := len(providers)
+	family := familyLLM
+	if gpt, ok := zoteroGPTProvider(all); ok {
+		providers = append(providers, gpt)
+		if llmCount == 0 {
+			family = familyGPT
+		} else {
+			c.note(familyGPT, "它的模型配置并进了 AI 问答，跟 LLM for Zotero 的放在一起")
+		}
+	}
+	put := c.putFor(family)
+	if len(providers) > 0 {
+		if sel == "" {
+			sel = aichat.Selection(providers[0].ID, providers[0].Models[0])
+		}
+		put(RelayedPref{SourceKey: llmPrefPrefix + "modelProviderGroups", TargetKey: aichat.PrefProviders, Value: aichat.EncodeProviders(providers), Label: fmt.Sprintf("AI 问答模型配置 %d 组", len(providers)), Secret: true})
+		model := sel
+		if i := strings.Index(sel, "/"); i >= 0 {
+			model = sel[i+1:]
+		}
+		put(RelayedPref{SourceKey: llmPrefPrefix + "lastUsedModelEntryId", TargetKey: aichat.PrefDefault, Value: sel, Label: "AI 问答默认模型：" + model})
+	}
+	if !hasPrefWithPrefix(all, llmPrefPrefix) {
+		return
+	}
+	c.drop(familyLLM, "智能体模式、研究计划、自定义技能和 Claude Code / Codex 接入：Gotero 的 AI 问答目前只做单篇问答")
+	if on, ok := prefBoolVal(all, llmPrefPrefix+"mineruEnabled"); ok && on {
+		c.drop(familyLLM, "MinerU 解析 PDF：Gotero 直接用自己的全文")
+	}
+	if v, ok := prefStringVal(all, llmPrefPrefix+"embeddingModel"); ok && strings.TrimSpace(v) != "" {
+		c.drop(familyLLM, "全文库向量检索：Gotero 的 AI 问答目前只看当前这篇")
+	}
+}
+
+func withAIReceipt(rs []PluginReceipt, convs int) []PluginReceipt {
+	if convs == 0 {
+		return rs
+	}
+	out := make([]PluginReceipt, len(rs))
+	copy(out, rs)
+	for i := range out {
+		if out[i].Family != familyLLM || !strings.Contains(strings.ToLower(out[i].ID), "zotero-llm") {
+			continue
+		}
+		out[i].Carried = append(append([]string(nil), out[i].Carried...), fmt.Sprintf("AI 对话 %d 段（按文献挂好）", convs))
+	}
+	return out
+}

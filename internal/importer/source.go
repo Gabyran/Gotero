@@ -283,6 +283,7 @@ func read(zoteroDir string) (*srcData, error) {
 		t, _ := parseTime(r.Str("dateDeleted"))
 		d.deleted = append(d.deleted, model.Deleted{ObjectType: "item", ID: r.Int("itemID"), Key: r.Str("key"), Date: t})
 	}
+	d.aiConvs = readLLMConversations(db)
 
 	return d, nil
 }

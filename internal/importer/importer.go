@@ -51,6 +51,8 @@ type Result struct {
 	RelayedExtensions   int
 	ImportedReadTime    int
 	ImportedProgress    int
+	ImportedAIConvs     int
+	PreservedAIConvs    int
 	Notice              string
 	Duration            time.Duration
 	Receipts            []PluginReceipt
@@ -73,6 +75,7 @@ type srcData struct {
 	creators      map[int64][]model.Creator
 	members       map[int64][]int64
 	lastProcessed map[int64]int64
+	aiConvs       []llmConversation
 }
 
 type syncedSetting struct {
@@ -112,6 +115,7 @@ func Run(opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	res.ImportedAIConvs = importLLMConversations(db, src.aiConvs)
 	if erep, eerr := ImportEtherealReadingData(db, opts.ZoteroDir, DetectZoteroProfileForDataDir(opts.ZoteroDir)); eerr == nil {
 		res.ImportedReadTime = erep.ReadTimeItems
 		res.ImportedProgress = erep.ProgressItems

@@ -1,0 +1,115 @@
+package aichat
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestStreamChatCompletions(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer sk-x" {
+			t.Errorf("path=%s auth=%q", r.URL.Path, r.Header.Get("Authorization"))
+		}
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &got)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"样本\"}}]}\n\n: keep-alive\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"120 人\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	p := Provider{ID: "a", BaseURL: srv.URL + "/v1", Key: "sk-x", Models: []string{"m"}, Temperature: 0.3}
+	var deltas []string
+	text, err := Stream(context.Background(), srv.Client(), p, "m", []Message{{Role: "system", Content: "s"}, {Role: "user", Content: "q"}}, func(s string) { deltas = append(deltas, s) })
+	if err != nil || text != "样本120 人" || len(deltas) != 2 {
+		t.Fatalf("text=%q deltas=%v err=%v", text, deltas, err)
+	}
+	if got["model"] != "m" || got["stream"] != true || got["temperature"] != 0.3 {
+		t.Fatalf("body = %v", got)
+	}
+}
+
+func TestStreamResponsesAPI(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/responses" {
+			t.Errorf("path=%s", r.URL.Path)
+		}
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &got)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"Hola\"}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\"}\n\n")
+	}))
+	defer srv.Close()
+	p := Provider{ID: "b", BaseURL: srv.URL + "/v1", Protocol: ProtocolResponses, Models: []string{"gpt-5.4"}}
+	text, err := Stream(context.Background(), srv.Client(), p, "gpt-5.4", []Message{{Role: "system", Content: "s"}, {Role: "user", Content: "q"}}, nil)
+	if err != nil || text != "Hola" {
+		t.Fatalf("text=%q err=%v", text, err)
+	}
+	if got["instructions"] != "s" || len(got["input"].([]any)) != 1 {
+		t.Fatalf("body = %v", got)
+	}
+}
+
+func TestStreamErrorsAndPlainJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/bad/chat/completions":
+			w.WriteHeader(http.StatusUnauthorized)
+		case "/plain/chat/completions":
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"choices":[{"message":{"content":"entero"}}]}`)
+		}
+	}))
+	defer srv.Close()
+	_, err := Stream(context.Background(), srv.Client(), Provider{ID: "x", BaseURL: srv.URL + "/bad", Models: []string{"m"}}, "m", nil, nil)
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != ErrAuth {
+		t.Fatalf("err = %v", err)
+	}
+	text, err := Stream(context.Background(), srv.Client(), Provider{ID: "x", BaseURL: srv.URL + "/plain", Models: []string{"m"}}, "m", nil, nil)
+	if err != nil || text != "entero" {
+		t.Fatalf("text=%q err=%v", text, err)
+	}
+	if _, err := Stream(context.Background(), nil, Provider{}, "", nil, nil); !errors.As(err, &e) || e.Kind != ErrConfig {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestResolveAndParse(t *testing.T) {
+	ps := ParseProviders(`[{"id":"a","baseURL":"","models":["x"]},{"id":"b","baseURL":"https://h/v1","models":["m1","m2"],"protocol":"weird"},{"baseURL":"https://n/v1","models":["z"]}]`)
+	if len(ps) != 2 || ps[1].Protocol != ProtocolChat {
+		t.Fatalf("ps = %+v", ps)
+	}
+	if p, m, ok := Resolve(ps, "b/m2"); !ok || p.ID != "b" || m != "m2" {
+		t.Fatalf("resolve = %v %v %v", p.ID, m, ok)
+	}
+	if p, m, ok := Resolve(ps, "a/x"); !ok || p.ID != "b" || m != "m1" {
+		t.Fatalf("不可用的要跳到下一个可用的：%v %v %v", p.ID, m, ok)
+	}
+}
+
+func TestBuildMessages(t *testing.T) {
+	msgs := BuildMessages(Paper{Title: "T", FullText: strings.Repeat("字", 50)}, []Turn{
+		{Role: "user", Text: "这句什么意思", Quote: "línea uno\nlínea dos"},
+		{Role: "assistant", Text: ""},
+		{Role: "assistant", Text: "意思是"},
+	}, 10)
+	if len(msgs) != 3 || msgs[0].Role != "system" {
+		t.Fatalf("msgs = %+v", msgs)
+	}
+	if !strings.Contains(msgs[0].Content, "后面截掉了") || strings.Count(msgs[0].Content, "字") != 10 {
+		t.Fatalf("system = %q", msgs[0].Content)
+	}
+	if msgs[1].Content != "> línea uno\n> línea dos\n\n这句什么意思" {
+		t.Fatalf("user = %q", msgs[1].Content)
+	}
+	if !strings.Contains(BuildMessages(Paper{Title: "T"}, nil, 0)[0].Content, "还没有可用的正文") {
+		t.Fatal("没正文要说明")
+	}
+}

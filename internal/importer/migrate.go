@@ -454,6 +454,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 		return nil, err
 	}
 	_, _ = ImportBetterBibTeX(db, opts.ZoteroDir)
+	res.ImportedAIConvs = importLLMConversations(db, src.aiConvs)
 	profileDir := strings.TrimSpace(opts.ProfileDir)
 	if profileDir == "" {
 		profileDir = DetectZoteroProfileForDataDir(opts.ZoteroDir)
@@ -504,7 +505,6 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	}
 
 	var relayRep RelayReport
-	var pluginData []pluginDataResult
 	var afterPreserve func(string) error
 	keepLocal := preserveLocalState(opts.PreserveLocalState)
 	if doRelay {
@@ -516,15 +516,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 			}
 			var err error
 			relayRep, err = RelayProfileInto(tmpDir, relaySummary, relayOpts)
-			if err != nil {
-				return err
-			}
-			keepFrom := ""
-			if keepLocal {
-				keepFrom = dest
-			}
-			pluginData = relayPluginData(opts.ZoteroDir, keepFrom, tmpDir, relaySummary, relayOpts)
-			return nil
+			return err
 		}
 	}
 
@@ -540,11 +532,12 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	res.Backup = backup
 	res.PreservedPrefs = preserved.Prefs
 	res.PreservedExtensions = preserved.Extensions
+	res.PreservedAIConvs = preserved.AIConvs
 	res.RelayedPrefs = relayRep.Prefs
 	res.RelayedPluginPrefs = relayRep.PluginPrefs
 	res.RelayedExtensions = relayRep.Extensions
 	if doRelay {
-		res.Receipts = withPluginDataReceipts(withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress), pluginData)
+		res.Receipts = withAIReceipt(withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress), res.ImportedAIConvs)
 	}
 	report("完成", 1, 1)
 	return res, nil

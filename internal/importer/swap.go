@@ -27,6 +27,7 @@ type swapOptions struct {
 type preserveReport struct {
 	Prefs      int
 	Extensions int
+	AIConvs    int
 }
 
 type prefPair struct {
@@ -135,6 +136,11 @@ func preserveLocalData(dest, tmp string) (preserveReport, error) {
 		}
 		rep.Prefs = len(pairs)
 	}
+	convs, err := preserveAIConversations(filepath.Join(dest, "gotero.db"), filepath.Join(tmp, "gotero.db"))
+	if err != nil {
+		return rep, fmt.Errorf("importer: 保留 AI 对话失败：%w", err)
+	}
+	rep.AIConvs = convs
 	return rep, nil
 }
 
