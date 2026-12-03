@@ -148,7 +148,7 @@ func (a *App) openVocab() {
 	}
 	a.vocabReload()
 	a.vocab.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "生词本",
+		Title:     tr("生词本"),
 		Width:     920,
 		Height:    660,
 		MinWidth:  680,
@@ -545,7 +545,7 @@ func (a *App) vocabAttachmentID(e vocab.Entry) int64 {
 }
 
 func (a *App) vocabToolbarButton(c *ui.Context, t *ui.Theme) {
-	b := ui.ButtonBase(c.Key("lib:生词本")).Padding(3, 5).Radius(5).Label("生词本").Tooltip("生词本")
+	b := ui.ButtonBase(c.Key("lib:生词本")).Padding(3, 5).Radius(5).Label(tr("生词本")).Tooltip(tr("生词本"))
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}

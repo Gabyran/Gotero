@@ -19,7 +19,7 @@ func (a *App) subSortUsable(col, primary string) bool {
 }
 
 func (a *App) subSortMenu(m *ui.Menu, primary string) {
-	m.Submenu("二次排序", func(s *ui.Menu) {
+	m.Submenu(tr("二次排序"), func(s *ui.Menu) {
 		for _, c := range a.visibleColumns() {
 			if !appSubSortedColumn(c.ID) {
 				continue

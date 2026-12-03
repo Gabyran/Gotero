@@ -30,6 +30,8 @@ const (
 )
 
 type uiPreviewManifest struct {
+	Title       string           `json:"title,omitempty"`
+	Director    string           `json:"director,omitempty"`
 	Width       int              `json:"width"`
 	Height      int              `json:"height"`
 	FPS         int              `json:"fps"`
@@ -53,6 +55,8 @@ type uiPreviewRecorder struct {
 	dir       string
 	stillsDir string
 	frameIdx  int
+	planTitle string
+	director  string
 	scopes    []string
 	scenes    []uiPreviewScene
 	cursor    previewCursorState
@@ -159,6 +163,8 @@ func (r *uiPreviewRecorder) scene(scope, id, name, desc, still string, fn func()
 func (r *uiPreviewRecorder) writeManifest() {
 	r.t.Helper()
 	manifest := uiPreviewManifest{
+		Title:       r.planTitle,
+		Director:    r.director,
 		Width:       uiPreviewWidth,
 		Height:      uiPreviewHeight,
 		FPS:         uiPreviewFPS,
@@ -348,6 +354,10 @@ func TestUIPreviewRecording(t *testing.T) {
 	outDir := strings.TrimSpace(os.Getenv("GOTERO_PREVIEW_DIR"))
 	if outDir == "" {
 		t.Skip("set GOTERO_PREVIEW_DIR to record UI preview frames")
+	}
+	if planPath := strings.TrimSpace(os.Getenv("GOTERO_PREVIEW_PLAN")); planPath != "" {
+		runUIPreviewPlan(t, outDir, planPath)
+		return
 	}
 
 	scopes := parsePreviewScopes(os.Getenv("GOTERO_PREVIEW_SCOPES"))

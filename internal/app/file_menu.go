@@ -39,40 +39,40 @@ func menuSetVisible(it *mygo.MenuItem, on bool) {
 
 func (a *App) fileMenuRefsFor() *fileMenuRefs {
 	r := &fileMenuRefs{}
-	r.attachChildFile = &mygo.MenuItem{Label: "附加文件…", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.attachChildFile = &mygo.MenuItem{Label: tr("附加文件…"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		if id := a.singleRegularID(); id != 0 {
 			a.addFiles(id, false)
 		}
 	}}
-	r.attachChildLinked = &mygo.MenuItem{Label: "附加文件链接…", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.attachChildLinked = &mygo.MenuItem{Label: tr("附加文件链接…"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		if id := a.singleRegularID(); id != 0 {
 			a.addFiles(id, true)
 		}
 	}}
-	r.attachChildURL = &mygo.MenuItem{Label: "添加网页链接…", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.attachChildURL = &mygo.MenuItem{Label: tr("添加网页链接…"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		if id := a.singleRegularID(); id != 0 {
 			a.openLinkURI(id)
 		}
 	}}
 	r.attachSub = []*mygo.MenuItem{
-		{Label: "添加文件…", Click: func(*mygo.MenuItem, *mygo.Window) { a.addFiles(0, false) }},
-		{Label: "添加文件链接…", Click: func(*mygo.MenuItem, *mygo.Window) { a.addFiles(0, true) }},
+		{Label: tr("添加文件…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.addFiles(0, false) }},
+		{Label: tr("添加文件链接…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.addFiles(0, true) }},
 		mygo.Separator(),
 		r.attachChildFile,
 		r.attachChildLinked,
 		r.attachChildURL,
 	}
-	r.importAnnots = &mygo.MenuItem{Label: "导入批注…", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.importAnnots = &mygo.MenuItem{Label: tr("导入批注…"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		if att := a.currentTabAtt(); att != 0 {
 			a.startPDFAnnotationImport(att)
 		}
 	}}
-	r.saveAs = &mygo.MenuItem{Label: "另存为…", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.saveAs = &mygo.MenuItem{Label: tr("另存为…"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		if att := a.currentTabAtt(); att != 0 {
 			a.saveAsFile(att)
 		}
 	}}
-	r.showInLibrary = &mygo.MenuItem{Label: "在文库中显示", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.showInLibrary = &mygo.MenuItem{Label: tr("在文库中显示"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		if att := a.currentTabAtt(); att != 0 {
 			a.showInLibraryResolved(att)
 		}

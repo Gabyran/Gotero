@@ -29,9 +29,9 @@ func (a *App) relatedSection(c *ui.Context, t *ui.Theme) {
 		p = ui.CollapsibleBase(c.Key("secRelated"), &open)
 		p.Trigger.Grow(1).Padding(9, 0, 6, 0).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Get("chevron-right")).FontSize(11).TextColor(t.TextMuted).Rotate(90 * p.Progress())
-			ui.Text(c, "相关").Bold().FontSize(12.5)
+			ui.Text(c, tr("相关")).Bold().FontSize(12.5)
 		})
-		if a.tinyButton(c, t, "rel+", "plus", "添加相关条目", "添加", true).Clicked() {
+		if a.tinyButton(c, t, "rel+", "plus", tr("添加相关条目"), tr("添加"), true).Clicked() {
 			a.openRelatedPicker(d.ID)
 		}
 	})

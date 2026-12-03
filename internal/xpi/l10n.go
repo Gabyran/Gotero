@@ -10,9 +10,20 @@ import (
 	"sync"
 
 	"github.com/dop251/goja"
+	"gotero/internal/i18n"
 )
 
-var l10nLangOrder = []string{"zh-CN", "zh", "en-US"}
+func l10nLangOrderFor(locale string) []string {
+	if locale == i18n.EnUS {
+		return []string{"en-US", "en", "zh-CN", "zh"}
+	}
+	return []string{"zh-CN", "zh", "en-US", "en"}
+}
+
+type l10nIndexKey struct {
+	p      *Plugin
+	locale string
+}
 
 type l10nIndex struct {
 	langs   []string
@@ -28,17 +39,19 @@ var l10nIndexes sync.Map
 var localeRegRe = regexp.MustCompile(`\[\s*["']locale["']\s*,\s*["'][^"']*["']\s*,\s*["']([^"']+)["']\s*,\s*["']([^"']+)["']\s*\]`)
 
 func (p *Plugin) l10nIndex() *l10nIndex {
-	if v, ok := l10nIndexes.Load(p); ok {
+	loc := i18n.Current()
+	key := l10nIndexKey{p: p, locale: loc}
+	if v, ok := l10nIndexes.Load(key); ok {
 		return v.(*l10nIndex)
 	}
-	idx := p.buildL10nIndex()
-	if v, loaded := l10nIndexes.LoadOrStore(p, idx); loaded {
+	idx := p.buildL10nIndex(loc)
+	if v, loaded := l10nIndexes.LoadOrStore(key, idx); loaded {
 		return v.(*l10nIndex)
 	}
 	return idx
 }
 
-func (p *Plugin) buildL10nIndex() *l10nIndex {
+func (p *Plugin) buildL10nIndex(activeLocale string) *l10nIndex {
 	idx := &l10nIndex{
 		dirs:    map[string][]string{},
 		bundles: map[string]*ftlBundle{},
@@ -73,7 +86,8 @@ func (p *Plugin) buildL10nIndex() *l10nIndex {
 		}
 	}
 	p.addRegisteredLocaleDirs(addDir)
-	for _, lang := range l10nLangOrder {
+	langOrder := l10nLangOrderFor(activeLocale)
+	for _, lang := range langOrder {
 		if _, ok := idx.dirs[lang]; ok {
 			idx.langs = append(idx.langs, lang)
 		}
@@ -81,7 +95,7 @@ func (p *Plugin) buildL10nIndex() *l10nIndex {
 	var rest []string
 	for lang := range idx.dirs {
 		known := false
-		for _, want := range l10nLangOrder {
+		for _, want := range langOrder {
 			if lang == want {
 				known = true
 				break
@@ -332,6 +346,9 @@ func init() {
 				return ""
 			}
 			return string(raw)
+		})
+		h.Set("locale", func() string {
+			return i18n.Current()
 		})
 		h.Set("intlAll", func() string {
 			raw, err := json.Marshal(p.l10nIndex().all)

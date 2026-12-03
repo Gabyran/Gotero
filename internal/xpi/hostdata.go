@@ -7,6 +7,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"gotero/internal/i18n"
 	"gotero/internal/zschema"
 )
 
@@ -1059,7 +1060,10 @@ func buildDataSchema() map[string]any {
 	if err := json.Unmarshal(zschema.Raw(), &raw); err != nil {
 		return map[string]any{"Types": []any{}, "Fields": []any{}, "CreatorTypes": []any{}, "Bases": map[string]any{}}
 	}
-	loc := raw.Locales["zh-CN"]
+	loc, ok := raw.Locales[i18n.Current()]
+	if !ok {
+		loc = raw.Locales["zh-CN"]
+	}
 	localize := func(m map[string]string, name string) string {
 		if v, ok := m[name]; ok && v != "" {
 			return v

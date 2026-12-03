@@ -19,10 +19,10 @@ func (a *App) importFromClipboard() {
 	}
 	text := strings.TrimSpace(read())
 	if text == "" {
-		a.setStatus(importClipboardNoData)
+		a.setStatus(tr(importClipboardNoData))
 		return
 	}
-	a.setStatus("正在导入…")
+	a.setStatus(tr("正在导入…"))
 	a.bg(func() {
 		if err := a.importText(text); err != nil {
 			a.setStatus(err.Error())
@@ -36,19 +36,19 @@ func (a *App) importText(text string) error {
 	svc, release, err := a.translator(ctx)
 	if err != nil {
 		a.logf("translate: %v", err)
-		return errors.New("识别出错：" + err.Error())
+		return errors.New(tr("识别出错：") + err.Error())
 	}
 	defer release()
 	res, err := svc.Import(ctx, []byte(text), translate.ImportOptions{})
 	if err != nil {
 		a.logf("import: %v", err)
 		if errors.Is(err, translate.ErrNoTranslator) || errors.Is(err, translate.ErrUnknownTranslator) {
-			return errors.New(importClipboardNoData)
+			return errors.New(tr(importClipboardNoData))
 		}
-		return errors.New("导入出错：" + err.Error())
+		return errors.New(tr("导入出错：") + err.Error())
 	}
 	if len(res.Items) == 0 {
-		return errors.New(importClipboardNoData)
+		return errors.New(tr(importClipboardNoData))
 	}
 	lib, target := a.importDestination(ctx)
 	n, attach, err := a.saveTranslatedImport(ctx, lib, target, *res, "", "", false)
@@ -56,7 +56,7 @@ func (a *App) importText(text string) error {
 		return err
 	}
 	a.logAttachmentProblems(attach)
-	msg := "已从剪贴板导入 " + itoa(n) + " 个条目"
+	msg := trf("已从剪贴板导入 %d 个条目", n)
 	if res.Translator != nil && res.Translator.Label != "" {
 		msg += "（" + res.Translator.Label + "）"
 	}
@@ -76,24 +76,24 @@ func (a *App) openInBrowser(url string) {
 
 func (a *App) toolsMenuItems() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{Label: "管理附件", Submenu: a.manageAttachmentsItems()},
-		{Label: "安装浏览器扩展…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openCaptureInstallWizard() }},
-		{Label: "插件…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openPlugins() }},
-		{Label: "重新加载插件", Click: func(*mygo.MenuItem, *mygo.Window) { a.plugins.Reload() }},
-		{Label: "重建索引", Click: func(*mygo.MenuItem, *mygo.Window) { a.rebuildFulltext() }},
+		{Label: tr("管理附件"), Submenu: a.manageAttachmentsItems()},
+		{Label: tr("安装浏览器扩展…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openCaptureInstallWizard() }},
+		{Label: tr("插件…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openPlugins() }},
+		{Label: tr("重新加载插件"), Click: func(*mygo.MenuItem, *mygo.Window) { a.plugins.Reload() }},
+		{Label: tr("重建索引"), Click: func(*mygo.MenuItem, *mygo.Window) { a.rebuildFulltext() }},
 		mygo.Separator(),
-		{Label: "RTF 扫描", Click: func(*mygo.MenuItem, *mygo.Window) { a.openRTFScan() }},
+		{Label: tr("RTF 扫描"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openRTFScan() }},
 	}
 }
 
 func (a *App) helpMenuItems() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{Label: "支持与文档", Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/") }},
-		{Label: "故障排除信息", Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/getting_help") }},
-		{Label: "论坛", Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://forums.zotero.org/") }},
+		{Label: tr("支持与文档"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/") }},
+		{Label: tr("故障排除信息"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://www.zotero.org/support/getting_help") }},
+		{Label: tr("论坛"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://forums.zotero.org/") }},
 		mygo.Separator(),
-		{Label: "调试日志", Submenu: a.debugMenuItems()},
+		{Label: tr("调试日志"), Submenu: a.debugMenuItems()},
 		mygo.Separator(),
-		{Label: "关于 gotero", Click: func(*mygo.MenuItem, *mygo.Window) { a.openAbout() }},
+		{Label: tr("关于 gotero"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openAbout() }},
 	}
 }

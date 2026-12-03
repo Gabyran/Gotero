@@ -10,7 +10,7 @@ func (a *App) newItemMenuItems() []*mygo.MenuItem {
 	}
 	more := a.moreItemMenuItems()
 	if len(more) > 0 {
-		out = append(out, mygo.Separator(), &mygo.MenuItem{Label: "更多", Submenu: more})
+		out = append(out, mygo.Separator(), &mygo.MenuItem{Label: tr("更多"), Submenu: more})
 	}
 	return out
 }
@@ -35,34 +35,34 @@ func (a *App) menuNewCollection() {
 func (a *App) fileMenuItems() []*mygo.MenuItem {
 	r := a.fileMenuRefsFor()
 	items := []*mygo.MenuItem{
-		{Label: "新建条目", Submenu: a.newItemMenuItems()},
-		{Label: "新建笔记", Accelerator: a.keyAccelerator("newNote"), Click: func(*mygo.MenuItem, *mygo.Window) { a.newNote() }},
-		{Label: "新建独立笔记", Click: func(*mygo.MenuItem, *mygo.Window) { a.addNote(false) }},
-		{Label: "新建分类…", Click: func(*mygo.MenuItem, *mygo.Window) { a.menuNewCollection() }},
-		{Label: "新建已保存搜索…", Click: func(*mygo.MenuItem, *mygo.Window) { a.newSavedSearch() }},
-		{Label: "添加条目笔记", Click: func(*mygo.MenuItem, *mygo.Window) { a.addNote(true) }},
+		{Label: tr("新建条目"), Submenu: a.newItemMenuItems()},
+		{Label: tr("新建笔记"), Accelerator: a.keyAccelerator("newNote"), Click: func(*mygo.MenuItem, *mygo.Window) { a.newNote() }},
+		{Label: tr("新建独立笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { a.addNote(false) }},
+		{Label: tr("新建分类…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.menuNewCollection() }},
+		{Label: tr("新建已保存搜索…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.newSavedSearch() }},
+		{Label: tr("添加条目笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { a.addNote(true) }},
 		mygo.Separator(),
-		{Label: "通过标识符添加…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openAdd() }},
-		{Label: "导入…", Accelerator: "CmdOrCtrl+Shift+I", Click: func(*mygo.MenuItem, *mygo.Window) { a.importFile() }},
-		{Label: "从剪贴板导入", Accelerator: "CmdOrCtrl+Shift+Alt+I", Click: func(*mygo.MenuItem, *mygo.Window) { a.importFromClipboard() }},
-		{Label: "从 Zotero 迁移…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openMigration() }},
+		{Label: tr("通过标识符添加…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openAdd() }},
+		{Label: tr("导入…"), Accelerator: "CmdOrCtrl+Shift+I", Click: func(*mygo.MenuItem, *mygo.Window) { a.importFile() }},
+		{Label: tr("从剪贴板导入"), Accelerator: "CmdOrCtrl+Shift+Alt+I", Click: func(*mygo.MenuItem, *mygo.Window) { a.importFromClipboard() }},
+		{Label: tr("从 Zotero 迁移…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openMigration() }},
 		mygo.Separator(),
-		{Label: "添加附件", Submenu: r.attachSub},
+		{Label: tr("添加附件"), Submenu: r.attachSub},
 		mygo.Separator(),
 		r.importAnnots,
 		r.saveAs,
-		{Label: "打印", Accelerator: "CmdOrCtrl+P", Click: func(*mygo.MenuItem, *mygo.Window) { a.printReader() }},
+		{Label: tr("打印"), Accelerator: "CmdOrCtrl+P", Click: func(*mygo.MenuItem, *mygo.Window) { a.printReader() }},
 		r.showInLibrary,
 		mygo.Separator(),
 		r.showFile,
-		{Label: "导出 PDF…", Click: func(*mygo.MenuItem, *mygo.Window) { a.exportPDFSelection() }},
-		{Label: "导出文库…", Click: func(*mygo.MenuItem, *mygo.Window) { a.exportLibrary() }},
+		{Label: tr("导出 PDF…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.exportPDFSelection() }},
+		{Label: tr("导出文库…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.exportLibrary() }},
 		mygo.Separator(),
-		{Label: "快速搜索…", Accelerator: "CmdOrCtrl+Alt+F", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePanel() }},
-		{Label: "命令面板…", Accelerator: "CmdOrCtrl+K", Click: func(*mygo.MenuItem, *mygo.Window) { a.openCommands() }},
+		{Label: tr("快速搜索…"), Accelerator: "CmdOrCtrl+Alt+F", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePanel() }},
+		{Label: tr("命令面板…"), Accelerator: "CmdOrCtrl+K", Click: func(*mygo.MenuItem, *mygo.Window) { a.openCommands() }},
 		mygo.Separator(),
-		{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }},
-		{Label: "关闭标签页", Accelerator: "CmdOrCtrl+W", Click: func(_ *mygo.MenuItem, w *mygo.Window) { a.menuCloseTab(w) }},
+		{Label: tr("设置…"), Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }},
+		{Label: tr("关闭标签页"), Accelerator: "CmdOrCtrl+W", Click: func(_ *mygo.MenuItem, w *mygo.Window) { a.menuCloseTab(w) }},
 	}
 	a.fileMen = r
 	a.syncFileMenu()
@@ -78,10 +78,10 @@ type editMenuRefs struct {
 func (a *App) editMenuRefsFor() *editMenuRefs {
 	r := &editMenuRefs{}
 	r.rotateSep = mygo.Separator()
-	r.rotateLeft = &mygo.MenuItem{Label: "逆时针旋转", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.rotateLeft = &mygo.MenuItem{Label: tr("逆时针旋转"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.readerCmd(func(r *nativeReader) { r.rotateThumbPages([]int{r.currentPage()}, 270) })
 	}}
-	r.rotateRight = &mygo.MenuItem{Label: "顺时针旋转", Click: func(*mygo.MenuItem, *mygo.Window) {
+	r.rotateRight = &mygo.MenuItem{Label: tr("顺时针旋转"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.readerCmd(func(r *nativeReader) { r.rotateThumbPages([]int{r.currentPage()}, 90) })
 	}}
 	return r
@@ -114,10 +114,10 @@ func (a *App) editMenuItems() []*mygo.MenuItem {
 		r.rotateLeft,
 		r.rotateRight,
 		mygo.Separator(),
-		{Label: "复制引文", Accelerator: a.keyAccelerator("copySelectedItemCitationsToClipboard"), Click: func(*mygo.MenuItem, *mygo.Window) { a.copyCitation(false) }},
-		{Label: "复制参考文献", Accelerator: "CmdOrCtrl+Shift+C", Click: func(*mygo.MenuItem, *mygo.Window) { a.copyCitation(true) }},
+		{Label: tr("复制引文"), Accelerator: a.keyAccelerator("copySelectedItemCitationsToClipboard"), Click: func(*mygo.MenuItem, *mygo.Window) { a.copyCitation(false) }},
+		{Label: tr("复制参考文献"), Accelerator: "CmdOrCtrl+Shift+C", Click: func(*mygo.MenuItem, *mygo.Window) { a.copyCitation(true) }},
 		mygo.Separator(),
-		{Label: "高级搜索", Accelerator: "CmdOrCtrl+Shift+F", Click: func(*mygo.MenuItem, *mygo.Window) { a.openAdvanced("") }},
+		{Label: tr("高级搜索"), Accelerator: "CmdOrCtrl+Shift+F", Click: func(*mygo.MenuItem, *mygo.Window) { a.openAdvanced("") }},
 	}
 	a.editMen = r
 	a.syncEditMenu()

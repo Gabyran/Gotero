@@ -271,11 +271,11 @@ func (a *App) viewGroupDialog(c *ui.Context) {
 }
 
 func (a *App) viewGroupButton(c *ui.Context, t *ui.Theme) {
-	label := "视图组"
+	label := tr("视图组")
 	if a.ess.vgCur != "" {
-		label = "视图组：" + a.ess.vgCur
+		label = tr("视图组：") + a.ess.vgCur
 	}
-	b := ui.ButtonBase(c.Key("lib:viewgroups")).Padding(3, 5).Radius(5).Gap(4).AlignItems(ui.Center).Label(label).Tooltip("切换、保存、重命名或删除视图组")
+	b := ui.ButtonBase(c.Key("lib:viewgroups")).Padding(3, 5).Radius(5).Gap(4).AlignItems(ui.Center).Label(label).Tooltip(tr("切换、保存、重命名或删除视图组"))
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}

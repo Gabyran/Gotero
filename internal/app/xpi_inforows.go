@@ -96,7 +96,7 @@ func (a *App) pluginInfoRows(c *ui.Context, t *ui.Theme) {
 	a.syncPluginInfoDrafts(itemID, rows)
 	seen := make(map[string]bool, len(list))
 	if len(list) > 0 {
-		ui.Grid(c).ColumnTracks(ui.Fixed(84), ui.Fr(1)).GapX(10).GapY(5).Margin(5, 0, 0, 0).Children(func() {
+		ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).GapY(5).Margin(5, 0, 0, 0).Children(func() {
 			for _, v := range list {
 				label := v.row.Label
 				if label == "" {

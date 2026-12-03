@@ -71,7 +71,7 @@ func (a *App) attachmentPane(c *ui.Context) {
 				top.Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { a.paneModeTabs(c) })
 					a.attachmentPreview(c, t, d.ID, ct, have, attPreviewH, attThumbW, hint)
-					ui.Grid(c).ColumnTracks(ui.Fixed(84), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
+					ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
 						label := func(s string, pad bool) {
 							tx := ui.Text(c, s).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
 							if pad {

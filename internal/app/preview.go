@@ -435,7 +435,7 @@ func previewBlocks(doc *flowdoc.Doc) []string {
 
 func (a *App) paneModeTabs(c *ui.Context) {
 	mode := a.pv.mode
-	seg := ui.Segmented(c, &mode, "信息", "预览").Label("右侧栏").Width(110).Shrink(0)
+	seg := ui.Segmented(c, &mode, tr("信息"), tr("预览")).Label(tr("右侧栏")).Width(124).Shrink(0)
 	if seg.Changed() {
 		a.setPreviewMode(mode)
 	}

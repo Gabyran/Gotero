@@ -143,7 +143,7 @@ func (r *nativeReader) navigateToLastPage() {
 func (a *App) goReader(fn func(*nativeReader)) {
 	r := a.activeReader()
 	if r == nil {
-		a.setStatus("没有打开的阅读器")
+		a.setStatus(tr("没有打开的阅读器"))
 		return
 	}
 	fn(r)
@@ -155,11 +155,11 @@ func (a *App) goMenu() []*mygo.MenuItem {
 		return func(*mygo.MenuItem, *mygo.Window) { a.goReader(fn) }
 	}
 	items := []*mygo.MenuItem{
-		{Label: "首页", Click: cmd((*nativeReader).navigateToFirstPage)},
-		{Label: "尾页", Click: cmd((*nativeReader).navigateToLastPage)},
+		{Label: tr("首页"), Click: cmd((*nativeReader).navigateToFirstPage)},
+		{Label: tr("尾页"), Click: cmd((*nativeReader).navigateToLastPage)},
 		mygo.Separator(),
-		{Label: "后退", Accelerator: "CmdOrCtrl+[", Click: cmd((*nativeReader).navigateBack)},
-		{Label: "前进", Accelerator: "CmdOrCtrl+]", Click: cmd((*nativeReader).navigateForward)},
+		{Label: tr("后退"), Accelerator: "CmdOrCtrl+[", Click: cmd((*nativeReader).navigateBack)},
+		{Label: tr("前进"), Accelerator: "CmdOrCtrl+]", Click: cmd((*nativeReader).navigateForward)},
 	}
 	for _, it := range items {
 		if it.Type != mygo.MenuItemSeparator {

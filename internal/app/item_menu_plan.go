@@ -283,11 +283,11 @@ func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
 		wrote = true
 		switch {
 		case e.sub != nil:
-			m.Submenu(e.label, e.sub)
+			m.Submenu(tr(e.label), e.sub)
 		case e.block != nil:
 			e.block(&itemMenuBuild{m: m})
 		case e.item != nil:
-			e.item(m.Item(e.label))
+			e.item(m.Item(tr(e.label)))
 		}
 	}
 	a.menuNoteSeen(labels)

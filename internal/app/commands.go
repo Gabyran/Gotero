@@ -16,40 +16,40 @@ type command struct {
 
 func (a *App) commands() []command {
 	cmds := []command{
-		{ID: "open", Title: "打开附件", Hint: cmdHint("O"), Run: a.openSelected},
-		{ID: "open-external", Title: "用系统应用打开", Run: a.openSelectedExternal},
-		{ID: "new-note", Title: "新建独立笔记", Run: func() { a.addNote(false) }},
-		{ID: "child-note", Title: "添加条目笔记", Run: func() { a.addNote(true) }},
-		{ID: "search", Title: "快速搜索", Hint: cmdAltHint("F"), Run: a.togglePanel},
-		{ID: "cite", Title: "复制引文", Hint: cmdShiftHint("A"), Run: func() { a.copyCitation(false) }},
-		{ID: "bib", Title: "复制参考文献", Hint: cmdShiftHint("C"), Run: func() { a.copyCitation(true) }},
-		{ID: "import", Title: "从文件导入…", Run: a.importFile},
-		{ID: "add", Title: "通过标识符添加…", Run: a.openAdd},
-		{ID: "tabs", Title: "标签页管理器", Hint: cmdShiftHint("M"), Run: a.openTabManager},
-		{ID: "graph", Title: "查看关系图谱", Run: func() { a.openGraph(a.detailID()) }},
-		{ID: "settings", Title: "设置…", Run: a.openSettings},
-		{ID: "plugins", Title: "插件…", Run: a.openPlugins},
-		{ID: "reload", Title: "重新加载插件", Run: func() { a.plugins.Reload() }},
-		{ID: "preview", Title: "切换右侧预览面板", Run: a.previewToggle},
-		{ID: "notes-hub", Title: "笔记与批注", Run: a.openNotesHub},
-		{ID: "matrix", Title: "文献矩阵…", Run: func() { a.openMatrix(a.targetIDs(a.selID)) }},
+		{ID: "open", Title: tr("打开附件"), Hint: cmdHint("O"), Run: a.openSelected},
+		{ID: "open-external", Title: tr("用系统应用打开"), Run: a.openSelectedExternal},
+		{ID: "new-note", Title: tr("新建独立笔记"), Run: func() { a.addNote(false) }},
+		{ID: "child-note", Title: tr("添加条目笔记"), Run: func() { a.addNote(true) }},
+		{ID: "search", Title: tr("快速搜索"), Hint: cmdAltHint("F"), Run: a.togglePanel},
+		{ID: "cite", Title: tr("复制引文"), Hint: cmdShiftHint("A"), Run: func() { a.copyCitation(false) }},
+		{ID: "bib", Title: tr("复制参考文献"), Hint: cmdShiftHint("C"), Run: func() { a.copyCitation(true) }},
+		{ID: "import", Title: tr("从文件导入…"), Run: a.importFile},
+		{ID: "add", Title: tr("通过标识符添加…"), Run: a.openAdd},
+		{ID: "tabs", Title: tr("标签页管理器"), Hint: cmdShiftHint("M"), Run: a.openTabManager},
+		{ID: "graph", Title: tr("查看关系图谱"), Run: func() { a.openGraph(a.detailID()) }},
+		{ID: "settings", Title: tr("设置…"), Run: a.openSettings},
+		{ID: "plugins", Title: tr("插件…"), Run: a.openPlugins},
+		{ID: "reload", Title: tr("重新加载插件"), Run: func() { a.plugins.Reload() }},
+		{ID: "preview", Title: tr("切换右侧预览面板"), Run: a.previewToggle},
+		{ID: "notes-hub", Title: tr("笔记与批注"), Run: a.openNotesHub},
+		{ID: "matrix", Title: tr("文献矩阵…"), Run: func() { a.openMatrix(a.targetIDs(a.selID)) }},
 	}
 	cmds = append(cmds, a.importCommands()...)
 	for _, pc := range a.plugins.Commands() {
 		pc := pc
 		cmds = append(cmds, command{ID: "plugin:" + pc.ID, Title: pc.Title, Hint: pc.Plugin, Run: func() {
 			if a.detail == nil {
-				a.setStatus("先选一条条目")
+				a.setStatus(tr("先选一条条目"))
 				return
 			}
 			out, err := a.plugins.RunCommand(pc.Plugin, pc.ID, a.currentItem())
 			if err != nil {
-				a.setStatus("插件出错：" + err.Error())
+				a.setStatus(tr("插件出错：") + err.Error())
 				return
 			}
 			if out != "" {
 				mygo.Clipboard.WriteText(out)
-				a.setStatus("已复制：" + truncate(out, 80))
+				a.setStatus(tr("已复制：") + truncate(out, 80))
 			}
 		}})
 	}
@@ -138,7 +138,7 @@ func (a *App) cmdView(c *ui.Context) {
 	}
 	box.Children(func() {
 		ui.Row(c).Padding(12, 14).Children(func() {
-			field := ui.SearchField(c, &a.cmdQuery).Grow(1).FontSize(15).Placeholder("输入命令").Label("命令面板")
+			field := ui.SearchField(c, &a.cmdQuery).Grow(1).FontSize(15).Placeholder(tr("输入命令")).Label(tr("命令面板"))
 			field.Bind(&a.input)
 			if !a.inputFocused {
 				a.inputFocused = true

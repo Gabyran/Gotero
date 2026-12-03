@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -172,13 +171,13 @@ func (a *App) tagSelector(c *ui.Context) {
 	ui.Column(c).Height(tagPanelHeight).Shrink(0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Padding(4, 6, 0, 10).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Icon(c, icons.Get("tag")).FontSize(12).TextColor(t.TextMuted)
-			ui.Text(c, "标签").FontSize(11.5).Bold().TextColor(t.TextMuted)
+			ui.Text(c, tr("标签")).FontSize(11.5).Bold().TextColor(t.TextMuted)
 			if n := len(a.srch.tags); n > 0 {
-				ui.Text(c, fmt.Sprintf("已选 %d", n)).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, trf("已选 %d", n)).FontSize(11).TextColor(t.TextMuted)
 			}
 			ui.Spacer(c)
 			a.tagPanelAdd(c, t)
-			more := ui.ButtonBase(c).Padding(2, 4).Radius(4).Label("标签选择器操作")
+			more := ui.ButtonBase(c).Padding(2, 4).Radius(4).Label(tr("标签选择器操作"))
 			if more.Hovered() {
 				more.Background(t.SurfaceHover)
 			}
@@ -193,7 +192,7 @@ func (a *App) tagSelector(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Padding(4, 8, 6, 8).Children(func() {
-			ui.SearchField(c, &a.tagQuery).Grow(1).Placeholder("筛选标签").Label("筛选标签")
+			ui.SearchField(c, &a.tagQuery).Grow(1).Placeholder(tr("筛选标签")).Label(tr("筛选标签"))
 		})
 	})
 }
@@ -201,7 +200,7 @@ func (a *App) tagSelector(c *ui.Context) {
 const tagPanelHeight float32 = 176
 
 func (a *App) tagPanelMenu(m *ui.Menu) {
-	if m.Item("取消全选").Disabled(len(a.srch.tags) == 0).Chosen() {
+	if m.Item(tr("取消全选")).Disabled(len(a.srch.tags) == 0).Chosen() {
 		a.srch.tags = nil
 		a.runFilter()
 	}
@@ -213,16 +212,16 @@ func (a *App) tagPanelMenu(m *ui.Menu) {
 	}
 	for _, o := range order {
 		o := o
-		if m.Item(o.label).Checked(a.srch.tp.order == o.id).Chosen() {
+		if m.Item(tr(o.label)).Checked(a.srch.tp.order == o.id).Chosen() {
 			a.afterBuild(func() { a.setTagOrder(o.id) })
 		}
 	}
 	m.Separator()
-	if m.Item("使用嵌套标签").Checked(a.srch.tp.nest).Chosen() {
+	if m.Item(tr("使用嵌套标签")).Checked(a.srch.tp.nest).Chosen() {
 		a.afterBuild(func() { a.setTagNested(!a.srch.tp.nest) })
 	}
 	if a.srch.tp.nest {
-		m.Submenu("嵌套分隔符", func(sub *ui.Menu) {
+		m.Submenu(tr("嵌套分隔符"), func(sub *ui.Menu) {
 			for _, s := range tagSeparators {
 				s := s
 				if sub.Item(s).Checked(a.srch.tp.sep == s).Chosen() {
@@ -232,17 +231,17 @@ func (a *App) tagPanelMenu(m *ui.Menu) {
 		})
 	}
 	m.Separator()
-	if m.Item("显示自动标签").Checked(a.srch.showAuto).Chosen() {
+	if m.Item(tr("显示自动标签")).Checked(a.srch.showAuto).Chosen() {
 		a.setTagPref("tagSelector.showAutomatic", &a.srch.showAuto, !a.srch.showAuto)
 	}
-	if m.Item("显示文库中的所有标签").Checked(a.srch.allTags).Chosen() {
+	if m.Item(tr("显示文库中的所有标签")).Checked(a.srch.allTags).Chosen() {
 		a.setTagPref("tagSelector.displayAllTags", &a.srch.allTags, !a.srch.allTags)
 	}
-	if m.Item("取消全部置顶").Disabled(len(a.srch.tp.pinned) == 0).Chosen() {
+	if m.Item(tr("取消全部置顶")).Disabled(len(a.srch.tp.pinned) == 0).Chosen() {
 		a.afterBuild(func() {
 			a.srch.tp.pinned = nil
 			a.savePinned()
-			a.setStatus("已取消全部置顶")
+			a.setStatus(tr("已取消全部置顶"))
 			a.tagPanelRefresh()
 		})
 	}
@@ -250,7 +249,7 @@ func (a *App) tagPanelMenu(m *ui.Menu) {
 }
 
 func (a *App) tagPanelAdd(c *ui.Context, t *ui.Theme) {
-	b := ui.ButtonBase(c).Padding(2, 4).Radius(4).Label("给选中的条目打标签").Tooltip("给选中的条目打标签")
+	b := ui.ButtonBase(c).Padding(2, 4).Radius(4).Label(tr("给选中的条目打标签")).Tooltip(tr("给选中的条目打标签"))
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -272,7 +271,7 @@ func (a *App) tagTreeBody(c *ui.Context, t *ui.Theme, q string) {
 		}
 	})
 	if shown == 0 {
-		ui.Text(c, "无标签可显示").FontSize(11.5).TextColor(t.TextMuted).Margin(4, 2)
+		ui.Text(c, tr("无标签可显示")).FontSize(11.5).TextColor(t.TextMuted).Margin(4, 2)
 	}
 }
 
@@ -372,7 +371,7 @@ func (a *App) tagFlatChips(c *ui.Context, t *ui.Theme, q string) {
 		}
 	})
 	if shown == 0 {
-		ui.Text(c, "无标签可显示").FontSize(11.5).TextColor(t.TextMuted).Margin(4, 2)
+		ui.Text(c, tr("无标签可显示")).FontSize(11.5).TextColor(t.TextMuted).Margin(4, 2)
 	}
 }
 

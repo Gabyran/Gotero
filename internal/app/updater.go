@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -511,27 +510,27 @@ func friendlyUpdateError(err error) string {
 func updateStatusText(snap updateSnapshot) string {
 	switch snap.Status {
 	case updateChecking:
-		return "正在检查更新…"
+		return tr("正在检查更新…")
 	case updateUpToDate:
-		return "当前已是最新版本"
+		return tr("当前已是最新版本")
 	case updateAvailable:
-		return "发现新版本 " + formatUpdateVersion(snap.AvailableVersion)
+		return trf("发现新版本 %s", formatUpdateVersion(snap.AvailableVersion))
 	case updateDownloading:
 		if snap.TotalBytes > 0 {
-			return fmt.Sprintf("正在下载 %d%%", snap.Progress)
+			return trf("正在下载 %d%%", snap.Progress)
 		}
-		return "正在下载更新…"
+		return tr("正在下载更新…")
 	case updateReadyToRelaunch:
-		return fmt.Sprintf("新版本 %s 已安装，重启后生效", formatUpdateVersion(snap.AvailableVersion))
+		return trf("新版本 %s 已安装，重启后生效", formatUpdateVersion(snap.AvailableVersion))
 	case updateError:
 		if snap.ErrorMessage != "" {
-			return "更新未能完成：" + snap.ErrorMessage
+			return tr("更新未能完成：") + snap.ErrorMessage
 		}
-		return "更新未能完成，请稍后重试"
+		return tr("更新未能完成，请稍后重试")
 	case updateUnconfigured:
-		return "当前构建未启用自动更新"
+		return tr("当前构建未启用自动更新")
 	default:
-		return "尚未检查更新"
+		return tr("尚未检查更新")
 	}
 }
 
@@ -542,7 +541,7 @@ func formatLastCheckedText(ts string) string {
 	}
 	t, err := time.Parse(time.RFC3339, ts)
 	if err != nil {
-		return "上次检查：" + ts
+		return tr("上次检查：") + ts
 	}
-	return "上次检查：" + t.Local().Format("2006-01-02 15:04")
+	return tr("上次检查：") + t.Local().Format("2006-01-02 15:04")
 }

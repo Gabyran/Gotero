@@ -107,7 +107,7 @@ func (a *App) tabIndex(tab *readerTab) int {
 func (a *App) rootView(c *ui.Context) {
 	if a.st == nil {
 		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "正在迁移…").TextColor(c.Theme().TextMuted)
+			ui.Text(c, tr("正在迁移…")).TextColor(c.Theme().TextMuted)
 		})
 		return
 	}
@@ -202,7 +202,7 @@ func (a *App) tabStrip(c *ui.Context) {
 	t := c.Theme()
 	bar := c.TitleBar()
 	ui.Row(c).Height(max(bar.Height, 36)).Padding(0, bar.Right+8, 0, bar.Left+8).Gap(4).AlignItems(ui.Center).
-		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).DragWindow().Label("标签栏").Children(func() {
+		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).DragWindow().Label(tr("标签栏")).Children(func() {
 		a.tabButton(c, nil, -1)
 		for i, tab := range ts.list {
 			a.tabButton(c, tab, i)
@@ -213,7 +213,7 @@ func (a *App) tabStrip(c *ui.Context) {
 
 func (a *App) tabButton(c *ui.Context, tab *readerTab, idx int) {
 	t := c.Theme()
-	icon, title := "library-big", libName
+	icon, title := "library-big", tr(libName)
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
@@ -240,7 +240,7 @@ func (a *App) tabButton(c *ui.Context, tab *readerTab, idx int) {
 	el.Children(func() {
 		ui.Icon(c, icons.Get(icon)).FontSize(13).TextColor(t.TextMuted)
 		ui.Text(c, title).FontSize(12).SingleLine().Grow(1).Shrink(1)
-		if tab != nil && flatIcon(c, "x", "关闭标签页").Clicked() {
+		if tab != nil && flatIcon(c, "x", tr("关闭标签页")).Clicked() {
 			closed = true
 			a.closeTab(tab)
 		}
@@ -274,7 +274,7 @@ func (a *App) openTabFind(att int64, find string) {
 	}
 	tab := &readerTab{att: att, key: key, title: a.tabTitle(att, key), author: a.tabAuthor(att), find: find}
 	if err := a.loadTab(tab); err != nil {
-		a.setStatus("阅读器打不开：" + err.Error())
+		a.setStatus(tr("阅读器打不开：") + err.Error())
 		return
 	}
 	a.startPDFAnnotationImport(att)
@@ -507,7 +507,7 @@ func (a *App) selectTab(tab *readerTab) {
 		if !tab.loaded() {
 			if err := a.loadTab(tab); err != nil {
 				ts.cur = nil
-				a.setStatus("阅读器打不开：" + err.Error())
+				a.setStatus(tr("阅读器打不开：") + err.Error())
 				return
 			}
 		}
@@ -668,30 +668,30 @@ func (a *App) viewMenu() []*mygo.MenuItem {
 	}
 	handOn := a.handToolOn()
 	items := []*mygo.MenuItem{
-		{Label: "适应页面高度", Click: cmd(func(r *nativeReader) { r.setScale(scalePageFit) })},
-		{Label: "适应页面宽度", Click: cmd(func(r *nativeReader) { r.setScale(scalePageWidth) })},
-		{Label: "自动调整大小", Click: cmd(func(r *nativeReader) { r.setScale(scaleAuto) })},
+		{Label: tr("适应页面高度"), Click: cmd(func(r *nativeReader) { r.setScale(scalePageFit) })},
+		{Label: tr("适应页面宽度"), Click: cmd(func(r *nativeReader) { r.setScale(scalePageWidth) })},
+		{Label: tr("自动调整大小"), Click: cmd(func(r *nativeReader) { r.setScale(scaleAuto) })},
 		mygo.Separator(),
-		{Label: "放大", Accelerator: "CmdOrCtrl+Plus", Click: cmd((*nativeReader).zoomIn)},
-		{Label: "缩小", Accelerator: "CmdOrCtrl+-", Click: cmd((*nativeReader).zoomOut)},
-		{Label: "重置缩放", Accelerator: "CmdOrCtrl+0", Click: cmd((*nativeReader).zoomReset)},
+		{Label: tr("放大"), Accelerator: "CmdOrCtrl+Plus", Click: cmd((*nativeReader).zoomIn)},
+		{Label: tr("缩小"), Accelerator: "CmdOrCtrl+-", Click: cmd((*nativeReader).zoomOut)},
+		{Label: tr("重置缩放"), Accelerator: "CmdOrCtrl+0", Click: cmd((*nativeReader).zoomReset)},
 		mygo.Separator(),
-		{ID: "view-menu-hand-tool", Label: "手形工具", Type: mygo.MenuItemCheckbox, Checked: handOn,
+		{ID: "view-menu-hand-tool", Label: tr("手形工具"), Type: mygo.MenuItemCheckbox, Checked: handOn,
 			Click: func(it *mygo.MenuItem, _ *mygo.Window) {
 				a.readerCmd(func(r *nativeReader) { r.setHand(it.IsChecked()) })
 			}},
-		{Label: "滚动", Submenu: []*mygo.MenuItem{
-			{Label: "竖向", Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setScroll(nreader.ScrollVertical) })},
-			{Label: "横向", Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setScroll(nreader.ScrollHorizontal) })},
-			{Label: "多页", Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setScroll(nreader.ScrollWrapped) })},
+		{Label: tr("滚动"), Submenu: []*mygo.MenuItem{
+			{Label: tr("竖向"), Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setScroll(nreader.ScrollVertical) })},
+			{Label: tr("横向"), Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setScroll(nreader.ScrollHorizontal) })},
+			{Label: tr("多页"), Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setScroll(nreader.ScrollWrapped) })},
 		}},
-		{Label: "拆分视图", Submenu: []*mygo.MenuItem{
-			{Label: "无", Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setSplitType(splitNone) })},
-			{Label: "竖向拆分", Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setSplitType(splitVertical) })},
-			{Label: "横向拆分", Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setSplitType(splitHorizontal) })},
+		{Label: tr("拆分视图"), Submenu: []*mygo.MenuItem{
+			{Label: tr("无"), Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setSplitType(splitNone) })},
+			{Label: tr("竖向拆分"), Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setSplitType(splitVertical) })},
+			{Label: tr("横向拆分"), Type: mygo.MenuItemRadio, Click: cmd(func(r *nativeReader) { r.setSplitType(splitHorizontal) })},
 		}},
 		mygo.Separator(),
-		{Label: "展开/折叠侧边栏", Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: tr("展开/折叠侧边栏"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			if f := a.activeFlow(); f != nil {
 				f.sideOpen = !f.sideOpen
 				a.invalidate()
@@ -699,12 +699,12 @@ func (a *App) viewMenu() []*mygo.MenuItem {
 			}
 			a.readerCmd(func(r *nativeReader) { r.sideOpen = !r.sideOpen })
 		}},
-		{Label: "开/合内容窗格", Click: cmd((*nativeReader).toggleNotes)},
+		{Label: tr("开/合内容窗格"), Click: cmd((*nativeReader).toggleNotes)},
 		mygo.Separator(),
-		{Label: "布局", Submenu: a.layoutMenu()},
-		{ID: "view-density", Label: "密度", Submenu: a.densityMenu()},
-		{ID: "view-font-size", Label: "字体大小", Submenu: a.fontSizeMenu()},
-		{ID: "view-note-font-size", Label: "笔记字体大小", Submenu: a.noteFontSizeMenu()},
+		{Label: tr("布局"), Submenu: a.layoutMenu()},
+		{ID: "view-density", Label: tr("密度"), Submenu: a.densityMenu()},
+		{ID: "view-font-size", Label: tr("字体大小"), Submenu: a.fontSizeMenu()},
+		{ID: "view-note-font-size", Label: tr("笔记字体大小"), Submenu: a.noteFontSizeMenu()},
 	}
 	for _, it := range append(items[:11:11], items[13]) {
 		if it.Type != mygo.MenuItemSeparator {

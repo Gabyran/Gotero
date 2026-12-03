@@ -408,7 +408,7 @@ func (a *App) noteMenu(m *ui.Menu) {
 }
 
 func (a *App) noteButton(c *ui.Context) {
-	ui.Button(c.Key("new-note"), "").Label("新建笔记").Tooltip("新建笔记 (" + cmdShiftHint("O") + ")").Children(func() {
+	ui.Button(c.Key("new-note"), "").Label(tr("新建笔记")).Tooltip(trf("新建笔记 (%s)", cmdShiftHint("O"))).Children(func() {
 		ui.Icon(c, icons.Get("notebook-pen")).FontSize(14)
 		ui.Icon(c, icons.Get("chevron-down")).FontSize(10)
 	}).PopoverMenuButton(a.noteMenu)

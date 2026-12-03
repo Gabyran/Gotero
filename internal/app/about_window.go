@@ -26,7 +26,7 @@ func (a *App) openAbout() {
 		return
 	}
 	a.aboutWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "关于 gotero",
+		Title:     tr("关于 gotero"),
 		Width:     480,
 		Height:    410,
 		MinWidth:  400,
@@ -46,7 +46,7 @@ func (a *App) aboutView(c *ui.Context) {
 
 	ui.Column(c).Fill().Padding(22, 24).Gap(10).Children(func() {
 		ui.Text(c, "gotero").FontSize(24).Bold()
-		ui.Text(c, "版本 "+appVersion()).FontSize(12.5).TextColor(t.TextMuted)
+		ui.Text(c, trf("版本 %s", appVersion())).FontSize(12.5).TextColor(t.TextMuted)
 		if a.st != nil {
 			if s := a.statsLine(); s != "" {
 				ui.Text(c, s).FontSize(11.5).TextColor(t.TextMuted)
@@ -56,7 +56,7 @@ func (a *App) aboutView(c *ui.Context) {
 		ui.Divider(c)
 
 		ui.Column(c).Gap(8).Children(func() {
-			ui.Text(c, "软件更新").FontSize(13).Bold()
+			ui.Text(c, tr("软件更新")).FontSize(13).Bold()
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				statusColor := t.Text
 				switch snap.Status {
@@ -67,7 +67,7 @@ func (a *App) aboutView(c *ui.Context) {
 				case updateAvailable, updateReadyToRelaunch:
 					statusColor = t.Accent
 				}
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
+				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, updateStatusText(snap)).FontSize(12.5).TextColor(statusColor)
 					if snap.LastCheckedAt != "" {
 						ui.Text(c, formatLastCheckedText(snap.LastCheckedAt)).FontSize(11).TextColor(t.TextMuted)
@@ -76,19 +76,19 @@ func (a *App) aboutView(c *ui.Context) {
 
 				switch snap.Status {
 				case updateAvailable:
-					if ui.Button(c.Key("about-update-install"), "下载并安装").Clicked() {
+					if ui.Button(c.Key("about-update-install"), tr("下载并安装")).Clicked() {
 						u.InstallAsync()
 					}
 				case updateDownloading:
-					ui.Button(c.Key("about-update-downloading"), "正在下载…").Disabled(true)
+					ui.Button(c.Key("about-update-downloading"), tr("正在下载…")).Disabled(true)
 				case updateReadyToRelaunch:
-					if ui.Button(c.Key("about-update-relaunch"), "立即重启以应用更新").Clicked() {
+					if ui.Button(c.Key("about-update-relaunch"), tr("立即重启以应用更新")).Clicked() {
 						u.Relaunch()
 					}
 				case updateChecking:
-					ui.Button(c.Key("about-update-check"), "检查更新…").Disabled(true)
+					ui.Button(c.Key("about-update-check"), tr("检查更新…")).Disabled(true)
 				default:
-					if ui.Button(c.Key("about-update-check"), "检查更新…").Clicked() {
+					if ui.Button(c.Key("about-update-check"), tr("检查更新…")).Clicked() {
 						u.CheckAsync()
 					}
 				}
@@ -104,17 +104,17 @@ func (a *App) aboutView(c *ui.Context) {
 
 			ui.Column(c).Gap(6).Children(func() {
 				autoCheck := snap.AutoCheck
-				if ui.Checkbox(c.Key("about-update-autocheck"), &autoCheck, "自动检查更新").FontSize(12).Changed() {
+				if ui.Checkbox(c.Key("about-update-autocheck"), &autoCheck, tr("自动检查更新")).FontSize(12).Changed() {
 					_ = u.SetAutoCheck(autoCheck)
 				}
 				prereleases := snap.Prereleases
-				if ui.Checkbox(c.Key("about-update-prereleases"), &prereleases, "接收测试版（Beta）").FontSize(12).Changed() {
+				if ui.Checkbox(c.Key("about-update-prereleases"), &prereleases, tr("接收测试版（Beta）")).FontSize(12).Changed() {
 					_ = u.SetPrereleases(prereleases)
 				}
 			})
 		})
 
 		ui.Divider(c)
-		ui.Text(c, appLicenseLine).FontSize(11.5).Selectable()
+		ui.Text(c, tr(appLicenseLine)).FontSize(11.5).Selectable()
 	})
 }

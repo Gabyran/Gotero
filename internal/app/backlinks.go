@@ -38,11 +38,11 @@ func (a *App) backlinksSection(c *ui.Context, t *ui.Theme) {
 	if a.bl.id != a.detail.ID || len(refs) == 0 {
 		return
 	}
-	a.section(c, secBacklinks, "被谁引用", len(refs), func() {
+	a.section(c, secBacklinks, tr("被谁引用"), len(refs), func() {
 		for _, r := range refs {
 			title := strings.TrimSpace(r.Title)
 			if title == "" {
-				title = "笔记"
+				title = tr("笔记")
 			}
 			row := ui.ButtonBase(c.Key("backlink"+fmt.Sprint(r.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Start).Label(title)
 			if row.Hovered() {

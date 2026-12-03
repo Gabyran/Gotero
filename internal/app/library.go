@@ -149,7 +149,7 @@ func (a *App) refreshLibrary(keep int64) {
 	if a.cur.kind == "coll" && !a.hasColl(a.cur.id) {
 		a.nav = "lib"
 		a.navRow = 0
-		a.cur = scope{kind: "lib", id: store.CollAll, name: libName}
+		a.cur = scope{kind: "lib", id: store.CollAll, name: tr(libName)}
 	}
 	if a.cur.kind == "coll" {
 		a.cur.name = a.collName(a.cur.id)
@@ -263,20 +263,20 @@ func (a *App) askText() (title, msg, button string) {
 	n := len(a.lib.askIDs)
 	switch a.lib.askKind {
 	case "trash":
-		return "移动到回收站", "您确定要将选中的条目移动到回收站吗？", "确定"
+		return tr("移动到回收站"), tr("您确定要将选中的条目移动到回收站吗？"), tr("确定")
 	case "remove":
 		if n > 1 {
-			return "从分类中移除", "您确定要从分类中移除所选的多个条目吗？", "移除"
+			return tr("从分类中移除"), tr("您确定要从分类中移除所选的多个条目吗？"), tr("移除")
 		}
-		return "从分类中移除", "您确定要从分类中移除所选的条目吗？", "移除"
+		return tr("从分类中移除"), tr("您确定要从分类中移除所选的条目吗？"), tr("移除")
 	case "erase":
-		return "删除", "您确定要删除所选的条目吗？此操作无法撤销。", "确定"
+		return tr("删除"), tr("您确定要删除所选的条目吗？此操作无法撤销。"), tr("确定")
 	case "empty":
-		return "清空回收站", "您确定要永久删除回收站里的条目吗？", "确定"
+		return tr("清空回收站"), tr("您确定要永久删除回收站里的条目吗？"), tr("确定")
 	case "coll":
-		return "删除分类", "您确定要删除 1 个分类吗？\n这些分类中的条目不会被删除。", "删除"
+		return tr("删除分类"), tr("您确定要删除 1 个分类吗？\n这些分类中的条目不会被删除。"), tr("删除")
 	case "collItems":
-		return "删除分类和条目", "您确定要删除 1 个分类并删除其中所有条目吗？", "删除"
+		return tr("删除分类和条目"), tr("您确定要删除 1 个分类并删除其中所有条目吗？"), tr("删除")
 	}
 	return "", "", ""
 }
@@ -289,7 +289,7 @@ func (a *App) doAsk() {
 	case "trash":
 		err = a.st.TrashItems(ids)
 		if err == nil {
-			a.setStatus(fmt.Sprintf("已将 %d 个条目移到回收站", len(ids)))
+			a.setStatus(trf("已将 %d 个条目移到回收站", len(ids)))
 		}
 	case "remove":
 		err = a.st.RemoveFromCollection(coll, ids)
@@ -312,7 +312,7 @@ func (a *App) restore(ids []int64) {
 	if err := a.st.RestoreItems(ids); err != nil {
 		a.setStatus(err.Error())
 	} else {
-		a.setStatus(fmt.Sprintf("已将 %d 个条目还原到文库中", len(ids)))
+		a.setStatus(trf("已将 %d 个条目还原到文库中", len(ids)))
 	}
 	a.refreshLibrary(0)
 }
@@ -322,7 +322,7 @@ func (a *App) addTo(coll int64, ids []int64) {
 	if err != nil {
 		a.setStatus(err.Error())
 	} else {
-		a.setStatus(fmt.Sprintf("已将 %d 个条目添加到“%s”", n, a.collName(coll)))
+		a.setStatus(trf("已将 %d 个条目添加到“%s”", n, a.collName(coll)))
 	}
 	a.refreshLibrary(a.selID)
 }
@@ -360,7 +360,7 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 	p.blockIf(func() bool { return single && len(a.viewableAttachments(id)) > 0 }, "查看附件", func(b *itemMenuBuild) {
 		a.viewAttachmentMenu(b, id, single)
 	})
-	p.item(revealLabel(), func(it *ui.MenuItem) {
+	p.item(revealKey(), func(it *ui.MenuItem) {
 		it.Disabled(!single || !file)
 		if it.Chosen() {
 			a.afterBuild(func() { a.revealFile(id) })
@@ -636,7 +636,7 @@ func (a *App) duplicateItem(id int64) {
 		a.setStatus(err.Error())
 		return
 	}
-	a.setStatus("已创建条目副本")
+	a.setStatus(tr("已创建条目副本"))
 	a.refreshLibrary(newID)
 }
 
@@ -692,9 +692,9 @@ func (a *App) untitledName() string {
 	for _, c := range a.colls {
 		names[c.Name] = true
 	}
-	name := "未命名"
+	name := tr("未命名")
 	for i := 2; names[name]; i++ {
-		name = fmt.Sprintf("未命名 %d", i)
+		name = trf("未命名 %d", i)
 	}
 	return name
 }
@@ -764,32 +764,32 @@ func (a *App) navLabel(c *ui.Context, k, name string, count int, muted ui.Color)
 func (a *App) navMenu(m *ui.Menu, k string) {
 	switch {
 	case k == "lib":
-		if m.Item("新建分类…").Chosen() {
+		if m.Item(tr("新建分类…")).Chosen() {
 			a.afterBuild(func() { a.newCollection(0, nil) })
 		}
-		if m.Item("新建已保存搜索…").Chosen() {
+		if m.Item(tr("新建已保存搜索…")).Chosen() {
 			a.newSavedSearch()
 		}
 		m.Separator()
-		if m.Item("导出文库…").Chosen() {
+		if m.Item(tr("导出文库…")).Chosen() {
 			a.afterBuild(a.exportLibrary)
 		}
 	case strings.HasPrefix(k, "search:"):
 		a.savedSearchMenu(m, k)
 	case k == "trash":
-		if m.Item("清空回收站").Disabled(a.cTrash == 0).Chosen() {
+		if m.Item(tr("清空回收站")).Disabled(a.cTrash == 0).Chosen() {
 			a.afterBuild(func() { a.ask("empty", nil, 0) })
 		}
 	case strings.HasPrefix(k, "coll:"):
 		id := navColl(k)
-		if m.Item("新建子分类…").Chosen() {
+		if m.Item(tr("新建子分类…")).Chosen() {
 			a.afterBuild(func() { a.newCollection(id, nil) })
 		}
 		m.Separator()
-		if m.Item("重命名").Chosen() {
+		if m.Item(tr("重命名")).Chosen() {
 			a.afterBuild(func() { a.renameCollection(id) })
 		}
-		m.Submenu("移动到", func(m *ui.Menu) {
+		m.Submenu(tr("移动到"), func(m *ui.Menu) {
 			own := map[int64]bool{}
 			if tree, err := a.st.CollectionTree(id); err == nil {
 				for _, d := range tree {
@@ -797,7 +797,7 @@ func (a *App) navMenu(m *ui.Menu, k string) {
 				}
 			}
 			cur := a.collParent(id)
-			if m.Item(libName).Disabled(cur == 0).Chosen() {
+			if m.Item(tr(libName)).Disabled(cur == 0).Chosen() {
 				a.afterBuild(func() { a.moveCollection(id, 0) })
 			}
 			if len(a.colls) > 1 {
@@ -808,22 +808,22 @@ func (a *App) navMenu(m *ui.Menu, k string) {
 			})
 		})
 		m.Separator()
-		if m.Item("导出…").Chosen() {
+		if m.Item(tr("导出…")).Chosen() {
 			a.afterBuild(func() { a.exportColl(id, a.collName(id)) })
 		}
 		a.autobibCollMenuItem(m, id)
 		top := a.collTopIDs(id)
-		if m.Item("创建参考文献表…").Disabled(len(top) == 0).Chosen() {
+		if m.Item(tr("创建参考文献表…")).Disabled(len(top) == 0).Chosen() {
 			a.afterBuild(func() { a.openCreateBib(top) })
 		}
-		if m.Item("生成报告…").Disabled(len(top) == 0).Chosen() {
+		if m.Item(tr("生成报告…")).Disabled(len(top) == 0).Chosen() {
 			a.afterBuild(func() { a.generateItemReport(top) })
 		}
 		m.Separator()
-		if m.Item("删除分类…").Chosen() {
+		if m.Item(tr("删除分类…")).Chosen() {
 			a.afterBuild(func() { a.ask("coll", nil, id) })
 		}
-		if m.Item("删除分类和条目…").Chosen() {
+		if m.Item(tr("删除分类和条目…")).Chosen() {
 			a.afterBuild(func() { a.ask("collItems", nil, id) })
 		}
 	}
@@ -946,7 +946,8 @@ func (a *App) dropOn(k string, v any) {
 func (a *App) libToolbar(c *ui.Context) {
 	t := c.Theme()
 	tool := func(icon, label string, color ui.Color) ui.Element {
-		b := ui.ButtonBase(c.Key("lib:"+label)).Padding(3, 5).Radius(5).Label(label).Tooltip(label)
+		l := tr(label)
+		b := ui.ButtonBase(c.Key("lib:"+label)).Padding(3, 5).Radius(5).Label(l).Tooltip(l)
 		if b.Hovered() {
 			b.Background(t.SurfaceHover)
 		}
@@ -969,7 +970,7 @@ func (a *App) libToolbar(c *ui.Context) {
 			}
 		}
 		m.Separator()
-		m.Submenu("更多", func(m *ui.Menu) {
+		m.Submenu(tr("更多"), func(m *ui.Menu) {
 			for _, typ := range moreTypes() {
 				if m.Item(typeName(typ)).Chosen() {
 					a.afterBuild(func() { a.newItem(typ) })
@@ -987,10 +988,10 @@ func (a *App) libToolbar(c *ui.Context) {
 	a.vocabToolbarButton(c, t)
 	if a.inTrash() {
 		ids := a.chosenIDs()
-		if ui.Button(c, "还原到文库中").Disabled(len(ids) == 0).Clicked() {
+		if ui.Button(c, tr("还原到文库中")).Disabled(len(ids) == 0).Clicked() {
 			a.restore(ids)
 		}
-		if ui.Button(c, "清空回收站").Disabled(a.cTrash == 0).Clicked() {
+		if ui.Button(c, tr("清空回收站")).Disabled(a.cTrash == 0).Clicked() {
 			a.ask("empty", nil, 0)
 		}
 	}
@@ -1022,7 +1023,7 @@ func (a *App) newItem(typ string) {
 		coll = a.cur.id
 	case a.cur.kind == "tag" || a.inTrash():
 		a.nav, a.navRow = "lib", 0
-		a.cur = scope{kind: "lib", id: store.CollAll, name: libName}
+		a.cur = scope{kind: "lib", id: store.CollAll, name: tr(libName)}
 	}
 	id, err := a.st.CreateItem(typ, coll)
 	if err != nil {
@@ -1035,27 +1036,27 @@ func (a *App) newItem(typ string) {
 func (a *App) libDialogs(c *ui.Context) {
 	a.exportMDToast(c)
 	ui.Modal(c, &a.lib.editing, func() {
-		title, button := "新建分类", "创建分类"
+		title, button := tr("新建分类"), tr("创建分类")
 		if a.lib.editRename {
-			title, button = "重命名分类", "重命名"
+			title, button = tr("重命名分类"), tr("重命名")
 		}
 		ui.Column(c).Width(320).Gap(10).Children(func() {
 			ui.Text(c, title).Bold()
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "名称：")
-				if ui.TextInput(c, &a.lib.editName).Grow(1).AutoFocus().Label("名称").Submitted() {
+				ui.Text(c, tr("名称："))
+				if ui.TextInput(c, &a.lib.editName).Grow(1).AutoFocus().Label(tr("名称")).Submitted() {
 					a.commitCollectionEdit()
 				}
 			})
 			if !a.lib.editRename {
-				where := libName
+				where := tr(libName)
 				if a.lib.editParent != 0 {
 					where = a.collName(a.lib.editParent)
 				}
-				ui.Text(c, "创建到："+where).TextColor(c.Theme().TextMuted)
+				ui.Text(c, tr("创建到：")+where).TextColor(c.Theme().TextMuted)
 			}
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
+				if ui.Button(c, tr("取消")).Clicked() {
 					a.lib.editing = false
 					a.lib.editAdd = nil
 				}
@@ -1066,7 +1067,7 @@ func (a *App) libDialogs(c *ui.Context) {
 		})
 	})
 	title, msg, button := a.askText()
-	if ui.AlertDialog(c, &a.lib.asking, title, msg, "取消", button) == 1 {
+	if ui.AlertDialog(c, &a.lib.asking, title, msg, tr("取消"), button) == 1 {
 		a.doAsk()
 	}
 	a.createParentDialog(c)
@@ -1084,7 +1085,7 @@ func (a *App) libMulti(c *ui.Context) bool {
 		return false
 	}
 	ui.Column(c).Fill().Center().Children(func() {
-		ui.Text(c, fmt.Sprintf("已选择 %d 个条目", n)).FontSize(15).TextColor(c.Theme().TextMuted)
+		ui.Text(c, trf("已选择 %d 个条目", n)).FontSize(15).TextColor(c.Theme().TextMuted)
 	})
 	return true
 }

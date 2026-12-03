@@ -143,7 +143,7 @@ func (a *App) mergeFields(c *ui.Context, t *ui.Theme) {
 			}
 		}
 	}
-	ui.Grid(c).ColumnTracks(ui.Fixed(84), ui.Fr(1), ui.Fixed(26)).GapX(8).GapY(4).Children(func() {
+	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1), ui.Fixed(26)).GapX(8).GapY(4).Children(func() {
 		for _, name := range names {
 			label := fieldName(name)
 			ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)

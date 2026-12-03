@@ -362,7 +362,8 @@
   win.queueMicrotask = globalThis.queueMicrotask;
   win.performance = globalThis.performance;
   win.crypto = globalThis.crypto;
-  win.navigator = { userAgent: "Mozilla/5.0 (Macintosh) Gecko/20100101 Firefox/128.0", language: "zh-CN", languages: ["zh-CN"] };
+  var hostLocale = (typeof H === "object" && H && typeof H.locale === "function" && H.locale()) || "zh-CN";
+  win.navigator = { userAgent: "Mozilla/5.0 (Macintosh) Gecko/20100101 Firefox/128.0", language: hostLocale, languages: [hostLocale] };
   win.atob = globalThis.atob;
   win.btoa = globalThis.btoa;
   win.TextEncoder = globalThis.TextEncoder;
@@ -389,7 +390,7 @@
     win.ZoteroContextPane = X.track("ZoteroContextPane", { context: null });
   }
 
-  X.Zotero.locale = "zh-CN";
+  X.Zotero.locale = hostLocale;
   X.Zotero.isWin = false;
   X.Zotero.isLinux = false;
   X.Zotero.isMac = true;

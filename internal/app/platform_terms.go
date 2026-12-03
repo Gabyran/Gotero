@@ -6,7 +6,8 @@ import (
 	"gotero/internal/platform"
 )
 
-func revealLabel() string { return platform.RevealLabel(runtime.GOOS) }
+func revealKey() string   { return platform.RevealLabel(runtime.GOOS) }
+func revealLabel() string { return tr(revealKey()) }
 
 func cmdHint(key string) string {
 	return platform.Shortcut(runtime.GOOS, platform.ModCmd, key)

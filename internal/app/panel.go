@@ -13,6 +13,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func (a *App) trayMenu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Label: tr("快速搜索…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePanel() }},
+		{Label: tr("显示文库"), Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.win.Show()
+			a.win.Focus()
+		}},
+		mygo.Separator(),
+		{Role: mygo.RoleQuit},
+	})
+}
+
+func (a *App) refreshTrayMenu() {
+	if a.tray != nil && runtime.GOOS == "linux" {
+		a.tray.SetMenu(a.trayMenu())
+	}
+}
+
 func (a *App) readyTray() {
 	var err error
 	a.tray, err = mygo.NewTray(mygo.TrayOptions{
@@ -23,24 +41,15 @@ func (a *App) readyTray() {
 	if err != nil {
 		return
 	}
-	menu := mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "快速搜索…", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePanel() }},
-		{Label: "显示文库", Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.win.Show()
-			a.win.Focus()
-		}},
-		mygo.Separator(),
-		{Role: mygo.RoleQuit},
-	})
 	if runtime.GOOS == "linux" {
-		a.tray.SetMenu(menu)
+		a.tray.SetMenu(a.trayMenu())
 	} else {
 		a.tray.OnClick(a.togglePanel)
 		a.tray.OnRightClick(func() {
 			if a.panel != nil {
 				a.panel.Close()
 			}
-			a.tray.SetMenu(menu)
+			a.tray.SetMenu(a.trayMenu())
 			defer a.tray.SetMenu(nil)
 			a.tray.PopUpMenu()
 		})
@@ -96,7 +105,7 @@ func (a *App) panelView(c *ui.Context) {
 	}
 	box.Children(func() {
 		ui.Row(c).Padding(12, 14).Gap(10).AlignItems(ui.Center).Children(func() {
-			field := ui.SearchField(c, &a.query).Grow(1).FontSize(15).Placeholder(panelSearchPlaceholder).Label("快速搜索")
+			field := ui.SearchField(c, &a.query).Grow(1).FontSize(15).Placeholder(tr(panelSearchPlaceholder)).Label(tr("快速搜索"))
 			field.Bind(&a.input)
 			if !a.inputFocused {
 				a.inputFocused = true
@@ -127,8 +136,8 @@ func (a *App) panelView(c *ui.Context) {
 		}
 		ui.Divider(c)
 		ui.Row(c).Padding(8, 14).Children(func() {
-			ui.Text(c, "↑↓ 选择   ↵ 打开附件   esc 关闭").FontSize(11).TextColor(t.TextMuted).Grow(1)
-			ui.Text(c, fmt.Sprintf("%d 条结果", len(a.hits))).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, tr("↑↓ 选择   ↵ 打开附件   esc 关闭")).FontSize(11).TextColor(t.TextMuted).Grow(1)
+			ui.Text(c, trf("%d 条结果", len(a.hits))).FontSize(11).TextColor(t.TextMuted)
 		})
 	})
 }
@@ -195,7 +204,7 @@ func (a *App) resolveFile(item int64) (string, error) {
 	}
 	if att == 0 {
 		if rel, _, perr := a.st.AttachmentPath(item); perr != nil || rel == "" {
-			return "", fmt.Errorf("该条目没有可打开的附件")
+			return "", fmt.Errorf("%s", tr("该条目没有可打开的附件"))
 		}
 		att = item
 	}

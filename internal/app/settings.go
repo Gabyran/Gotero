@@ -18,7 +18,7 @@ func (a *App) openSettings() {
 	a.styleIDs = map[string]string{}
 	a.loadStyles()
 	a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "gotero 设置",
+		Title:     tr("gotero 设置"),
 		Width:     760,
 		Height:    560,
 		MinWidth:  640,
@@ -39,7 +39,7 @@ func (a *App) openAnnotColorSettings() {
 func (a *App) loadStyles() {
 	ctx := context.Background()
 	if err := a.seedStyles(); err != nil {
-		a.setStatus("样式加载失败：" + err.Error())
+		a.setStatus(tr("样式加载失败：") + err.Error())
 	}
 	styles, err := a.st.List(ctx)
 	if err != nil {
@@ -101,18 +101,18 @@ func (a *App) settingsPaneIndex() int {
 
 func (a *App) settingsPaneName(i int) string {
 	if i < 0 || i >= len(paneNames) {
-		return paneNames[0]
+		return tr(paneNames[0])
 	}
-	return paneNames[i]
+	return tr(paneNames[i])
 }
 
 func (a *App) settingsNav(c *ui.Context) {
 	cur := paneKeys[a.settingsPaneIndex()]
 	ui.Sidebar(c, &cur, func() {
 		for i, name := range paneNames {
-			ui.SidebarItem(c, paneKeys[i], icons.Get(paneIcons[i]), name)
+			ui.SidebarItem(c, paneKeys[i], icons.Get(paneIcons[i]), tr(name))
 		}
-	}).Width(180).Label("设置分区")
+	}).Width(180).Label(tr("设置分区"))
 	for i, key := range paneKeys {
 		if key == cur {
 			a.set.pane = i

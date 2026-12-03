@@ -9,22 +9,22 @@ import (
 )
 
 func (a *App) attachMenu(m *ui.Menu) {
-	if m.Item("添加文件…").Chosen() {
+	if m.Item(tr("添加文件…")).Chosen() {
 		a.afterBuild(func() { a.addFiles(0, false) })
 	}
-	if m.Item("添加文件链接…").Chosen() {
+	if m.Item(tr("添加文件链接…")).Chosen() {
 		a.afterBuild(func() { a.addFiles(0, true) })
 	}
 	m.Separator()
 	id := a.selectedID()
 	one := id != 0 && a.isRegular(id) && a.lib.chosen.Len() <= 1
-	if m.Item("附加文件…").Disabled(!one).Chosen() {
+	if m.Item(tr("附加文件…")).Disabled(!one).Chosen() {
 		a.afterBuild(func() { a.addFiles(id, false) })
 	}
-	if m.Item("附加文件链接…").Disabled(!one).Chosen() {
+	if m.Item(tr("附加文件链接…")).Disabled(!one).Chosen() {
 		a.afterBuild(func() { a.addFiles(id, true) })
 	}
-	if m.Item("添加网页链接…").Disabled(!one).Chosen() {
+	if m.Item(tr("添加网页链接…")).Disabled(!one).Chosen() {
 		a.afterBuild(func() { a.openLinkURI(id) })
 	}
 }
@@ -40,7 +40,7 @@ func (a *App) openLinkedURL(att int64) bool {
 	}
 	url := strings.TrimSpace(item.Data.URL)
 	if url == "" {
-		a.setStatus("找不到链接：" + item.Data.Title)
+		a.setStatus(tr("找不到链接：") + item.Data.Title)
 		return true
 	}
 	open := mygo.Shell.OpenExternal

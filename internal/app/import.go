@@ -35,7 +35,7 @@ func (a *App) openAdd() {
 	a.addID = ""
 	a.addMsg = ""
 	a.addWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "通过标识符添加",
+		Title:     tr("通过标识符添加"),
 		Width:     460,
 		Height:    180,
 		MinWidth:  380,

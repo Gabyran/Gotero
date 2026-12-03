@@ -55,7 +55,7 @@ func (a *App) openNotesHub() {
 	h.tags, _ = a.st.ListTags()
 	a.hubReload()
 	h.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "笔记与批注",
+		Title:     tr("笔记与批注"),
 		Width:     920,
 		Height:    700,
 		MinWidth:  700,
@@ -69,7 +69,7 @@ func (a *App) openNotesHub() {
 }
 
 func (a *App) notesHubButton(c *ui.Context) {
-	if ui.Button(c.Key("notes-hub"), "笔记与批注").Tooltip("集中查看所有笔记和批注").Clicked() {
+	if ui.Button(c.Key("notes-hub"), trCtx("toolbar", "笔记与批注")).Tooltip(tr("集中查看所有笔记和批注")).Clicked() {
 		a.openNotesHub()
 	}
 }
