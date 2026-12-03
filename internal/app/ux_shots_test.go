@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,21 @@ import (
 	"gotero/internal/vocab"
 	"gotero/internal/webcapture"
 )
+
+func uxShotScale() float32 {
+	if raw := strings.TrimSpace(os.Getenv("GOTERO_UX_SHOTS_SCALE")); raw != "" {
+		if v, err := strconv.ParseFloat(raw, 32); err == nil && v >= 1 && v <= 4 {
+			return float32(v)
+		}
+	}
+	return 2
+}
+
+func uxNewTester(view func(c *ui.Context), width, height int) *ui.Tester {
+	tt := ui.NewTester(view, width, height)
+	tt.SetScale(uxShotScale())
+	return tt
+}
 
 func uxShotsOutDir(t *testing.T) string {
 	t.Helper()
@@ -390,7 +406,7 @@ func TestUXScreenshots(t *testing.T) {
 	// 1. 主文库浅色 / 深色 / Ethereal Style 状态选择器
 	// ------------------------------------------------------------------
 	a, ids, attID := uxFixtureApp(t)
-	mainTT := ui.NewTester(a.rootView, 1400, 800)
+	mainTT := uxNewTester(a.rootView, 1400, 800)
 	settle(mainTT, 4)
 	if err := mainTT.Click("Attention Is All You Need"); err != nil {
 		t.Fatal(err)
@@ -421,7 +437,7 @@ func TestUXScreenshots(t *testing.T) {
 	a.set.jrank.msg = "能用，试着查了 Nature，没问题"
 	a.set.jrank.kind = jrankMsgOK
 	a.set.pane = paneRank
-	setTT := ui.NewTester(a.settingsView, 920, 680)
+	setTT := uxNewTester(a.settingsView, 920, 680)
 	settle(setTT, 2)
 	uxWriteShot(t, setTT, outDir, "04-jrank-settings.png")
 
@@ -463,27 +479,28 @@ func TestUXScreenshots(t *testing.T) {
 	}
 	scanReader := ocrTestReader(t, a, scanAtt, scanKey, scanPath)
 	scanReader.chooseTheme("dark", true)
-	scanTT := ui.NewTester(scanReader.view, 1200, 760)
+	scanTT := uxNewTester(scanReader.view, 1200, 760)
 	scanTT.SetDark(true)
 	uxWaitReaderPage(t, scanReader, scanTT, 0)
 	uxWriteShot(t, scanTT, outDir, "08-reader-pdf-dark-scan.png")
 	scanTT.SetDark(false)
 
+	scanReader.chooseTheme("original", true)
 	a.openOCRDialog([]int64{scanAtt})
 	a.ocrDlg.all = false
 	a.ocrDlg.rangeText = "1"
-	ocrTT := ui.NewTester(func(c *ui.Context) {
+	ocrTT := uxNewTester(func(c *ui.Context) {
 		scanReader.view(c)
 		a.ocrDialog(c)
 	}, 960, 640)
-	settle(ocrTT, 3)
+	uxWaitReaderPage(t, scanReader, ocrTT, 0)
 	uxWriteShot(t, ocrTT, outDir, "09-reader-ocr-dialog.png")
 	a.ocrDlg.open = false
 	a.closeAllTabs()
 
 	// Translate popup card in PDF reader.
 	trReader := trShotPDFReader(t)
-	trTT := ui.NewTester(trReader.view, 1200, 760)
+	trTT := uxNewTester(trReader.view, 1200, 760)
 	settle(trTT, 10)
 	trShotSelectPDF(t, trTT, trReader)
 	trShotCard(t, trTT, trReader)
@@ -491,7 +508,7 @@ func TestUXScreenshots(t *testing.T) {
 
 	// Translate settings, Termbase settings, Vocab list, Annot colors.
 	a.set.pane = paneTranslate
-	setTT2 := ui.NewTester(a.settingsView, 920, 720)
+	setTT2 := uxNewTester(a.settingsView, 920, 720)
 	settle(setTT2, 2)
 	uxWriteShot(t, setTT2, outDir, "11-translate-settings.png")
 
@@ -520,7 +537,7 @@ func TestUXScreenshots(t *testing.T) {
 		_, _ = a.st.AddVocab(ve)
 	}
 	a.vocabReload()
-	vocabTT := ui.NewTester(a.vocabView, 1040, 680)
+	vocabTT := uxNewTester(a.vocabView, 1040, 680)
 	settle(vocabTT, 2)
 	uxWriteShot(t, vocabTT, outDir, "13-vocab-list.png")
 
@@ -533,7 +550,7 @@ func TestUXScreenshots(t *testing.T) {
 	_ = a.saveAnnotColors(palette)
 	a.set.colors.load(palette)
 	a.set.colors.usageOn = false
-	annotTT := ui.NewTester(func(c *ui.Context) {
+	annotTT := uxNewTester(func(c *ui.Context) {
 		ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 			a.set.pane = paneReader
 			a.settingsNav(c)
@@ -567,7 +584,7 @@ func TestUXScreenshots(t *testing.T) {
 	a.hub.kind = hubKindOptions[0]
 	a.hub.since = hubSinceOptions[0]
 	a.hubReload()
-	hubTT := ui.NewTester(a.notesHubView, 1020, 680)
+	hubTT := uxNewTester(a.notesHubView, 1020, 680)
 	settle(hubTT, 3)
 	uxWriteShot(t, hubTT, outDir, "16-notes-hub.png")
 
@@ -578,7 +595,7 @@ func TestUXScreenshots(t *testing.T) {
 	settle(mainTT, 2)
 
 	// Quick tag picker dialog over main library.
-	tagTT := ui.NewTester(a.rootView, 1400, 800)
+	tagTT := uxNewTester(a.rootView, 1400, 800)
 	settle(tagTT, 2)
 	if err := tagTT.Click("Attention Is All You Need"); err != nil {
 		t.Fatal(err)
@@ -597,7 +614,7 @@ func TestUXScreenshots(t *testing.T) {
 	a.cmdSel = 0
 	a.inputFocused = false
 	a.cmdList.Selected = nil
-	cmdTT := ui.NewTester(func(c *ui.Context) {
+	cmdTT := uxNewTester(func(c *ui.Context) {
 		a.rootView(c)
 		ui.Overlay(c, func() {
 			ui.Column(c.Key("ux-cmd-backdrop")).Absolute().Left(0).Top(0).Size(1400, 800).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
@@ -611,7 +628,7 @@ func TestUXScreenshots(t *testing.T) {
 	uxWriteShot(t, cmdTT, outDir, "19-command-palette.png")
 
 	// Add by identifier (DOI / ISBN / arXiv) popover.
-	lookTT := ui.NewTester(a.rootView, 1400, 800)
+	lookTT := uxNewTester(a.rootView, 1400, 800)
 	a.look.open = true
 	a.look.text = "10.1038/s41586-024-07487-w\narXiv:2402.17764"
 	a.look.msgTitle = ""
@@ -645,9 +662,10 @@ func TestUXScreenshots(t *testing.T) {
 			{ID: "better-bibtex@test.example", Name: "Better BibTeX for Zotero", FilePath: "/tmp/bbt.xpi", Builtin: true, BuiltinReason: "已内置"},
 		},
 	})
-	migApp.mig.step = migStepPreview
-	migApp.migBegin()
-	migTT := ui.NewTester(migApp.migrateView, 680, 560)
+	migApp.dir = "/Users/researcher/Gotero"
+	migApp.mig.totalItems = 1428
+	migApp.mig.step = migStepConfirm
+	migTT := uxNewTester(migApp.migrateView, 680, 520)
 	settle(migTT, 2)
 	uxWriteShot(t, migTT, outDir, "21-migrate-wizard.png")
 
@@ -661,7 +679,7 @@ func TestUXScreenshots(t *testing.T) {
 	_ = a.st.SetPref(prefWebDAVLastSyncAt, "2026-12-03 13:20:18")
 	_ = a.st.SetPref(prefWebDAVLastSummary, "上传 18 · 下载 6 · 跳过 142 · 附件 12 个（坚果云 WebDAV）")
 	a.set.pane = paneSync
-	syncTT := ui.NewTester(a.settingsView, 920, 740)
+	syncTT := uxNewTester(a.settingsView, 920, 740)
 	settle(syncTT, 2)
 	uxWriteShot(t, syncTT, outDir, "22-webdav-sync.png")
 
@@ -708,7 +726,7 @@ func TestUXScreenshots(t *testing.T) {
 		ExpiresAt: time.Now().Add(2*time.Minute + 45*time.Second),
 	}
 	capSt.mu.Unlock()
-	pairTT := ui.NewTester(a.capturePairDialogView, 480, 340)
+	pairTT := uxNewTester(a.capturePairDialogView, 480, 340)
 	settle(pairTT, 2)
 	uxWriteShot(t, pairTT, outDir, "24-capture-pair-dialog.png")
 
@@ -725,12 +743,12 @@ func TestUXScreenshots(t *testing.T) {
 		}
 	}
 	xpiApp.plugSel = "xpi:reading-list@example.com"
-	plugTT := ui.NewTester(xpiApp.pluginsView, 820, 560)
+	plugTT := uxNewTester(xpiApp.pluginsView, 820, 560)
 	settle(plugTT, 2)
 	uxWriteShot(t, plugTT, outDir, "25-xpi-plugins.png")
 
 	_ = a.st.SetPref(prefMCPEnabled, "true")
-	mcpTT := ui.NewTester(func(c *ui.Context) {
+	mcpTT := uxNewTester(func(c *ui.Context) {
 		ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 			a.set.pane = paneAdvanced
 			a.settingsNav(c)
@@ -745,7 +763,7 @@ func TestUXScreenshots(t *testing.T) {
 	a.set.accent = "#2563eb"
 	a.set.accentOwn = true
 	a.set.pane = paneAppearance
-	appTT := ui.NewTester(a.settingsView, 920, 680)
+	appTT := uxNewTester(a.settingsView, 920, 680)
 	settle(appTT, 2)
 	uxWriteShot(t, appTT, outDir, "27-appearance-settings.png")
 
@@ -764,7 +782,7 @@ func TestUXScreenshots(t *testing.T) {
 	if err := updApp.updater().Check(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	aboutTT := ui.NewTester(updApp.aboutView, 520, 440)
+	aboutTT := uxNewTester(updApp.aboutView, 520, 440)
 	settle(aboutTT, 2)
 	uxWriteShot(t, aboutTT, outDir, "28-about-updater.png")
 	_ = fmt.Sprintf("generated 28 UX screenshots in %s", outDir)
