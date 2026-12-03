@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/i18n"
 	"gotero/internal/jrank"
 	"gotero/internal/store"
 )
@@ -75,7 +76,7 @@ func (a *App) jrankChanged(drained bool) {
 	}
 	if a.jrank != nil {
 		if p := a.jrank.Batch(); p.Running && p.Total > 0 && !drained {
-			a.setStatus(fmt.Sprintf("正在更新期刊分区 %d/%d", p.Done, p.Total))
+			a.setStatus(trf("正在更新期刊分区 %d/%d", p.Done, p.Total))
 		}
 	}
 	if drained {
@@ -93,7 +94,7 @@ func (a *App) jrankChanged(drained bool) {
 	if i, ok := a.index[keep]; ok {
 		a.selectItem(i)
 	}
-	a.setStatus("期刊分区查完了，已经重新排好")
+	a.setStatus(tr("期刊分区查完了，已经重新排好"))
 }
 
 func isJRankKind(kind string) bool {
@@ -170,6 +171,33 @@ func (a *App) jrankGet(v jrank.Venue, front bool) jrank.Entry {
 	return a.jrank.GetISSN(v.Name, v.ISSN, front)
 }
 
+var jrankEnReplacer = strings.NewReplacer(
+	"中科院预警", "CAS Warning",
+	"中科院 ", "CAS ",
+	"1区", "Tier 1",
+	"2区", "Tier 2",
+	"3区", "Tier 3",
+	"4区", "Tier 4",
+	"5年 IF", "5-Yr IF",
+	"CSSCI 扩展版", "CSSCI Ext.",
+	"CSCD 核心库", "CSCD Core",
+	"CSCD 扩展库", "CSCD Ext.",
+	"北大核心", "PKU Core",
+	"科技核心", "CSTPCD",
+	"自定义数据集", "Custom Dataset",
+	"近两年篇均被引 ", "2-Yr Mean Citations ",
+	"被引 ", "Citations ",
+	"h 指数 ", "h-index ",
+	"预警", "Warning",
+)
+
+func jrankLocalizeText(s string) string {
+	if s == "" || i18n.Current() != i18n.EnUS {
+		return s
+	}
+	return jrankEnReplacer.Replace(s)
+}
+
 func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, muted ui.Color, on bool) {
 	if a.jrank == nil {
 		return
@@ -193,15 +221,15 @@ func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, mu
 		return
 	}
 	if e.Status == jrank.Pending && e.FreeStatus == jrank.Pending {
-		ui.Text(c, "查询中…").TextColor(muted).SingleLine()
+		ui.Text(c, tr("查询中…")).TextColor(muted).SingleLine()
 		return
 	}
 	color := muted
 	if e.Rank.Warned() && !on {
 		color = t.Danger
 	}
-	text := jrank.ShortSel(e.Rank, a.jrankSelection())
-	if free := jrank.FreeListShort(e.Free); free != "" {
+	text := jrankLocalizeText(jrank.ShortSel(e.Rank, a.jrankSelection()))
+	if free := jrankLocalizeText(jrank.FreeListShort(e.Free)); free != "" {
 		if text == "" {
 			text = free
 		} else {
@@ -210,7 +238,7 @@ func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, mu
 	}
 	if text == "" {
 		if e.Status == jrank.Missing && e.FreeStatus == jrank.Missing {
-			ui.Text(c, "没查到").TextColor(muted).SingleLine()
+			ui.Text(c, tr("没查到")).TextColor(muted).SingleLine()
 		}
 		return
 	}
@@ -226,7 +254,7 @@ func (a *App) jrankQuartileCell(c *ui.Context, e jrank.Entry, muted ui.Color, ca
 		if !ok {
 			return
 		}
-		text := strconv.Itoa(n) + "区"
+		text := trf("%d区", n)
 		if jrank.IsTopCAS(e.Rank) {
 			text += " Top"
 		}
@@ -307,7 +335,7 @@ func (a *App) jrankPrepareSort(rows []store.Row, key string) {
 		return
 	}
 	a.jrankSortWait = true
-	a.setStatus(fmt.Sprintf("还有 %d 本期刊在查分区，查完自动重排", n))
+	a.setStatus(trf("还有 %d 本期刊在查分区，查完自动重排", n))
 }
 
 func (a *App) journalRankRow(c *ui.Context, t *ui.Theme, field string, edit bool) {
@@ -327,20 +355,20 @@ func (a *App) journalRankRow(c *ui.Context, t *ui.Theme, field string, edit bool
 			return
 		}
 	case jrank.Pending:
-		msg = "查询中…"
+		msg = tr("查询中…")
 	case jrank.Missing:
 		if e.FreeStatus == jrank.Missing {
-			msg = "easyScholar 没收录这本刊"
+			msg = tr("easyScholar 没收录这本刊")
 		}
 	case jrank.Failed:
-		msg = "暂时连不上 easyScholar"
+		msg = tr("暂时连不上 easyScholar")
 	case jrank.BadKey:
-		msg = "密钥失效了，去设置里换一个"
+		msg = tr("密钥失效了，去设置里换一个")
 	}
 	if e.Status == jrank.Found && e.FreeStatus == jrank.Pending {
 		msg = ""
 	}
-	label := ui.Text(c, "期刊分区").FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
+	label := ui.Text(c, tr("期刊分区")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
 	var padY, padX float32
 	if edit {
 		label.Margin(4, 0, 0, 0)
@@ -353,11 +381,13 @@ func (a *App) journalRankRow(c *ui.Context, t *ui.Theme, field string, edit bool
 	}
 	ui.Row(c).MinWidth(0).Wrap().Gap(4).AlignItems(ui.Center).Padding(padY, padX).Children(func() {
 		for _, b := range badges {
+			b.Text = jrankLocalizeText(b.Text)
 			jrankChip(c, t, b)
 		}
 		if e.FreeStatus == jrank.Found {
 			ui.Text(c, jrank.FreeSourceName).FontSize(10.5).TextColor(t.TextMuted).Margin(0, 2, 0, 0)
 			for _, b := range jrank.FreeBadges(e.Free) {
+				b.Text = jrankLocalizeText(b.Text)
 				jrankChip(c, t, b)
 			}
 		}
@@ -393,7 +423,7 @@ func (a *App) setJRankFields(key string, on bool) {
 		delete(sel, key)
 	}
 	if sel[key] != on {
-		a.setStatus("勾选没生效，这个榜单名不认识")
+		a.setStatus(tr("勾选没生效，这个榜单名不认识"))
 	}
 	if err := a.st.SetPref(prefJRankFields, sel.String()); err != nil {
 		a.setStatus(err.Error())
@@ -418,10 +448,10 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 		s.loaded = true
 		s.input = a.st.Pref(prefJRankKey, "")
 	}
-	a.settingsSection(c, "免密钥的期刊数据")
-	a.settingsHint(c, "不填密钥也能用：从 OpenAlex 的公开数据取近两年篇均被引、h 指数，以及 DOAJ、SciELO 收录情况。这些不是影响因子，列表里叫「被引」。")
+	a.settingsSection(c, tr("免密钥的期刊数据"))
+	a.settingsHint(c, tr("不填密钥也能用：从 OpenAlex 的公开数据取近两年篇均被引、h 指数，以及 DOAJ、SciELO 收录情况。这些不是影响因子，列表里叫「被引」。"))
 	free := a.jrankFreeOn()
-	if ui.Checkbox(c, &free, "用 OpenAlex 的数据（不需要密钥）").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &free, tr("用 OpenAlex 的数据（不需要密钥）")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref(prefJRankFree, free)
 		if a.jrank != nil {
 			if free {
@@ -433,39 +463,39 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 		a.refreshCells()
 	}
 
-	a.settingsSection(c, "easyScholar 密钥")
-	a.settingsHint(c, "填上 easyScholar 的密钥，才有中科院分区、JCR、CSSCI、北大核心、AMI 这些中文榜单。密钥只存在这台电脑上。")
+	a.settingsSection(c, tr("easyScholar 密钥"))
+	a.settingsHint(c, tr("填上 easyScholar 的密钥，才有中科院分区、JCR、CSSCI、北大核心、AMI 这些中文榜单。密钥只存在这台电脑上。"))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, "密钥")
-		in := ui.TextInput(c, &s.input).Grow(1).Password().Placeholder("粘贴 SecretKey").Label("easyScholar 密钥")
+		a.settingsLabel(c, tr("密钥"))
+		in := ui.TextInput(c, &s.input).Grow(1).Password().Placeholder(tr("粘贴 SecretKey")).Label(tr("easyScholar 密钥"))
 		if in.Submitted() {
 			a.jrankSaveKey()
 		} else if in.Changed() {
 			s.msg = ""
 		}
-		if ui.Button(c, "保存").Disabled(s.busy).Clicked() {
+		if ui.Button(c, tr("保存")).Disabled(s.busy).Clicked() {
 			a.jrankSaveKey()
 		}
-		if ui.Button(c, "去拿密钥").Clicked() {
+		if ui.Button(c, tr("去拿密钥")).Clicked() {
 			a.openInBrowser(jrankHome)
 		}
 	})
-	a.settingsHint(c, "登录 easyScholar，在个人中心的开放接口里复制 SecretKey。")
+	a.settingsHint(c, tr("登录 easyScholar，在个人中心的开放接口里复制 SecretKey。"))
 	a.jrankKeyMessage(c, t)
 
-	a.settingsSection(c, "列表和右栏显示哪些榜单")
-	a.settingsHint(c, "勾上的才会出现在「期刊分区」列和右侧信息栏里。")
+	a.settingsSection(c, tr("列表和右栏显示哪些榜单"))
+	a.settingsHint(c, tr("勾上的才会出现在「期刊分区」列和右侧信息栏里。"))
 	sel := a.jrankSelection()
 	ui.Row(c).Wrap().GapX(18).GapY(6).Children(func() {
 		for _, sp := range jrank.Specs() {
 			on := sel[sp.Key]
-			if ui.Checkbox(c, &on, sp.Title()).FontSize(settingsTextSize).Changed() {
+			if ui.Checkbox(c, &on, tr(sp.Title())).FontSize(settingsTextSize).Changed() {
 				a.setJRankFields(sp.Key, on)
 			}
 		}
 	})
 	ui.Row(c).Gap(8).Children(func() {
-		if ui.Button(c, "全选").Clicked() {
+		if ui.Button(c, tr("全选")).Clicked() {
 			all := jrank.Selection{}
 			for _, sp := range jrank.Specs() {
 				all[sp.Key] = true
@@ -474,29 +504,29 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 			a.jrankSel = all
 			a.refreshCells()
 		}
-		if ui.Button(c, "恢复默认").Clicked() {
+		if ui.Button(c, tr("恢复默认")).Clicked() {
 			_ = a.st.SetPref(prefJRankFields, jrank.DefaultFields())
 			a.jrankSel = jrank.ParseSelection("")
 			a.refreshCells()
 		}
 	})
 
-	a.settingsSection(c, "自动查询和写入")
+	a.settingsSection(c, tr("自动查询和写入"))
 	auto := a.jrankAuto()
-	if ui.Checkbox(c, &auto, "新条目进库时自动查一次期刊分区").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &auto, tr("新条目进库时自动查一次期刊分区")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref(prefJRankAuto, auto)
 		if auto {
 			a.jrankAutoLookup(a.all)
 		}
 	}
 	extra := a.jrankExtraOn()
-	if ui.Checkbox(c, &extra, "把结果写进条目的「其他」字段（和绿青蛙插件同一格式）").FontSize(settingsTextSize).Changed() {
+	if ui.Checkbox(c, &extra, tr("把结果写进条目的「其他」字段（和绿青蛙插件同一格式）")).FontSize(settingsTextSize).Changed() {
 		a.setBoolPref(prefJRankExtra, extra)
 	}
-	a.settingsHint(c, "打开后写进「其他」的格式和绿青蛙一致：JCR分区、中科院分区升级版、影响因子……同步回 Zotero 后那边的插件也认。默认关。")
-	a.settingsHint(c, "查过的期刊会记住 180 天，查不到的记 30 天，同一本刊不会反复请求。")
+	a.settingsHint(c, tr("打开后写进「其他」的格式和绿青蛙一致：JCR分区、中科院分区升级版、影响因子……同步回 Zotero 后那边的插件也认。默认关。"))
+	a.settingsHint(c, tr("查过的期刊会记住 180 天，查不到的记 30 天，同一本刊不会反复请求。"))
 
-	a.settingsSection(c, "批量更新")
+	a.settingsSection(c, tr("批量更新"))
 	a.settingsBatch(c, t)
 }
 
@@ -504,7 +534,7 @@ func (a *App) jrankKeyMessage(c *ui.Context, t *ui.Theme) {
 	s := &a.set.jrank
 	msg, kind := s.msg, s.kind
 	if msg == "" && a.jrank != nil && a.jrank.KeyRejected() {
-		msg, kind = "密钥失效了，去 easyScholar 重新复制一下", jrankMsgBad
+		msg, kind = tr("密钥失效了，去 easyScholar 重新复制一下"), jrankMsgBad
 	}
 	if msg == "" {
 		return
@@ -518,12 +548,12 @@ func (a *App) jrankKeyMessage(c *ui.Context, t *ui.Theme) {
 	case jrankMsgWarn:
 		color = t.Warning
 	}
-	ui.Text(c, msg).FontSize(11).TextColor(color)
+	ui.Text(c, tr(msg)).FontSize(11).TextColor(color)
 }
 
 func (a *App) jrankPersistKey(key string) {
 	if err := a.st.SetPref(prefJRankKey, key); err != nil {
-		a.setStatus("密钥没存上")
+		a.setStatus(tr("密钥没存上"))
 		return
 	}
 	a.jrank.SetKey(key)
@@ -540,7 +570,7 @@ func (a *App) jrankSaveKey() {
 		s.msg = ""
 		return
 	}
-	s.busy, s.msg, s.kind = true, "正在验证…", jrankMsgMuted
+	s.busy, s.msg, s.kind = true, tr("正在验证…"), jrankMsgMuted
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), jrankVerifyLimit)
 		defer cancel()
@@ -559,12 +589,12 @@ func (a *App) jrankKeyVerified(key string, err error) {
 	s.busy = false
 	switch {
 	case errors.Is(err, jrank.ErrBadKey):
-		s.msg, s.kind = "密钥不对，去 easyScholar 重新复制一下", jrankMsgBad
+		s.msg, s.kind = tr("密钥不对，去 easyScholar 重新复制一下"), jrankMsgBad
 	case err != nil:
 		a.jrankPersistKey(key)
-		s.msg, s.kind = "连不上 easyScholar，密钥先存下了，联网后会自动查", jrankMsgWarn
+		s.msg, s.kind = tr("连不上 easyScholar，密钥先存下了，联网后会自动查"), jrankMsgWarn
 	default:
 		a.jrankPersistKey(key)
-		s.msg, s.kind = "能用，试着查了 Nature，没问题", jrankMsgOK
+		s.msg, s.kind = tr("能用，试着查了 Nature，没问题"), jrankMsgOK
 	}
 }

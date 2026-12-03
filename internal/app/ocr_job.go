@@ -169,13 +169,13 @@ func (r *nativeReader) ocrStrip(c *ui.Context) {
 	switch job.state {
 	case ocrRunning:
 		ocrBar(c, t).Children(func() {
-			ui.Textf(c, "正在识别文字，第 %d / %d 页", job.done, job.total).FontSize(12).SingleLine()
+			ui.Text(c, trf("正在识别文字，第 %d / %d 页", job.done, job.total)).FontSize(12).SingleLine()
 			value := 0.0
 			if job.total > 0 {
 				value = float64(job.done) / float64(job.total)
 			}
-			ui.Progress(c, value).Grow(1).Label("识别进度")
-			if ui.Button(c, "取消").Clicked() && job.cancel != nil {
+			ui.Progress(c, value).Grow(1).Label(tr("识别进度"))
+			if ui.Button(c, tr("取消")).Clicked() && job.cancel != nil {
 				job.cancel()
 			}
 		})
@@ -190,8 +190,8 @@ func (r *nativeReader) ocrStrip(c *ui.Context) {
 	default:
 		ocrBar(c, t).Children(func() {
 			ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(t.Danger)
-			ui.Text(c, job.msg).FontSize(12).Grow(1).SingleLine()
-			if ui.Button(c, "重试").Clicked() {
+			ui.Text(c, tr(job.msg)).FontSize(12).Grow(1).SingleLine()
+			if ui.Button(c, tr("重试")).Clicked() {
 				a.startOCR(job.attID, job.key, job.path, job.pages)
 			}
 			if ocrCloseButton(c, t) {
@@ -205,8 +205,8 @@ func (r *nativeReader) ocrHintStrip(c *ui.Context) {
 	t := c.Theme()
 	ocrBar(c, t).Children(func() {
 		ui.Icon(c, icons.Get("square-dashed")).FontSize(14).TextColor(t.TextMuted)
-		ui.Text(c, ocrHintMsg).FontSize(12).Grow(1).SingleLine()
-		if ui.Button(c, "识别文字").Clicked() {
+		ui.Text(c, tr(ocrHintMsg)).FontSize(12).Grow(1).SingleLine()
+		if ui.Button(c, tr("识别文字")).Clicked() {
 			if a := r.opts.App; a != nil {
 				if id := a.ocrAttID(r.opts.Key); id != 0 {
 					a.openOCRDialog([]int64{id})
@@ -223,12 +223,12 @@ func (r *nativeReader) ocrHintStrip(c *ui.Context) {
 }
 
 func ocrBar(c *ui.Context, t *ui.Theme) ui.Element {
-	return ui.Row(c).Height(36).Shrink(0).FillWidth().Padding(0, 8, 0, 12).Gap(8).Label("文字识别").
+	return ui.Row(c).Height(36).Shrink(0).FillWidth().Padding(0, 8, 0, 12).Gap(8).Label(tr("文字识别")).
 		AlignItems(ui.Center).Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 }
 
 func ocrCloseButton(c *ui.Context, t *ui.Theme) bool {
-	return ui.ButtonBase(c).Width(22).Height(22).Label("关闭").Children(func() {
+	return ui.ButtonBase(c).Width(22).Height(22).Label(tr("关闭")).Children(func() {
 		ui.Icon(c, icons.Get("x")).FontSize(13).TextColor(t.TextMuted)
 	}).Clicked()
 }
@@ -239,11 +239,11 @@ func ocrDoneText(job *ocrJob) string {
 	}
 	switch {
 	case job.ocrPages == 0:
-		return "没有需要识别的页面，都已经有文字了"
+		return tr("没有需要识别的页面，都已经有文字了")
 	case job.skipped == 0:
-		return fmt.Sprintf("识别完成：%d 页写入了文字", job.ocrPages)
+		return trf("识别完成：%d 页写入了文字", job.ocrPages)
 	}
-	return fmt.Sprintf("识别完成：%d 页写入了文字，%d 页本来就有文字，跳过了", job.ocrPages, job.skipped)
+	return trf("识别完成：%d 页写入了文字，%d 页本来就有文字，跳过了", job.ocrPages, job.skipped)
 }
 
 func (a *App) startOCR(attID int64, key, path string, pages []int) {
@@ -308,7 +308,7 @@ func (a *App) ocrProgress(job *ocrJob, done, total int) {
 		}
 		job.done, job.total = done, total
 		if a.ocrTab(job.key) == nil {
-			a.setStatus(fmt.Sprintf("正在识别文字，第 %d / %d 页", done, total))
+			a.setStatus(trf("正在识别文字，第 %d / %d 页", done, total))
 		}
 	})
 }
@@ -345,18 +345,18 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 	if !job.written {
 		for _, rd := range released {
 			if rerr := rd.reopenDocument(); rerr != nil {
-				rd.status = "重新打开失败：" + rerr.Error()
+				rd.status = tr("重新打开失败：") + rerr.Error()
 			}
 		}
 		return
 	}
 	if err := a.st.ReindexFulltextItem(job.attID); err != nil {
-		job.msg = "识别完成，但全文索引没更新：" + err.Error()
+		job.msg = tr("识别完成，但全文索引没更新：") + err.Error()
 	}
 	r := tab.r
 	page := r.currentPage()
 	if err := r.reopenDocument(); err != nil {
-		r.status = "文字已写进 PDF，但刷新失败，关掉这个标签再打开就行"
+		r.status = tr("文字已写进 PDF，但刷新失败，关掉这个标签再打开就行")
 		r.ocrScanned = false
 		return
 	}
@@ -438,7 +438,7 @@ func (a *App) canOCR(ids []int64) bool {
 func (a *App) openOCRDialog(ids []int64) {
 	files := a.ocrFiles(ids)
 	if len(files) == 0 {
-		a.setStatus("没有可以识别的 PDF 文件")
+		a.setStatus(tr("没有可以识别的 PDF 文件"))
 		return
 	}
 	d := &a.ocrDlg
@@ -464,8 +464,8 @@ func (a *App) ocrDialog(c *ui.Context) {
 	ui.Modal(c, &d.open, func() {
 		t := c.Theme()
 		ui.Column(c).Width(420 - 2*t.Space(5)).Gap(10).Children(func() {
-			ui.Text(c, "识别文字").Bold()
-			ui.Text(c, ocrHelpMsg).FontSize(12)
+			ui.Text(c, tr("识别文字")).Bold()
+			ui.Text(c, tr(ocrHelpMsg)).FontSize(12)
 			if len(d.files) > 1 {
 				ui.Column(c).Gap(4).Children(func() {
 					for i, f := range d.files {
@@ -476,22 +476,22 @@ func (a *App) ocrDialog(c *ui.Context) {
 				})
 			}
 			ui.Column(c).Gap(6).Children(func() {
-				ui.Radio(c, &d.all, true, fmt.Sprintf("全部页面（%d 页）", d.pages)).FontSize(12)
+				ui.Radio(c, &d.all, true, trf("全部页面（%d 页）", d.pages)).FontSize(12)
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Radio(c, &d.all, false, "页面范围").FontSize(12)
-					ui.TextInput(c, &d.rangeText).Width(110).Disabled(d.all).Placeholder("比如 1-20").Label("页面范围")
+					ui.Radio(c, &d.all, false, tr("页面范围")).FontSize(12)
+					ui.TextInput(c, &d.rangeText).Width(110).Disabled(d.all).Placeholder(tr("比如 1-20")).Label(tr("页面范围"))
 				})
 			})
-			ui.Text(c, ocrNoteMsg).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, tr(ocrNoteMsg)).FontSize(11).TextColor(t.TextMuted)
 			pages, ok := a.ocrRangePages()
 			if !ok {
-				ui.Textf(c, "页码范围不对（共 %d 页）", d.pages).FontSize(12).TextColor(t.Danger)
+				ui.Text(c, trf("页码范围不对（共 %d 页）", d.pages)).FontSize(12).TextColor(t.Danger)
 			}
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
+				if ui.Button(c, tr("取消")).Clicked() {
 					d.open = false
 				}
-				if ui.PrimaryButton(c, "开始识别").Disabled(!ok).Clicked() {
+				if ui.PrimaryButton(c, tr("开始识别")).Disabled(!ok).Clicked() {
 					a.confirmOCR(pages)
 				}
 			})

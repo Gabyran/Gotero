@@ -23,7 +23,7 @@ func (r *nativeReader) trAutoPref() bool {
 func (r *nativeReader) translateSelection() {
 	text := strings.TrimSpace(r.sel.Text)
 	if text == "" {
-		r.status = "先在页面上拖选文字"
+		r.status = tr("先在页面上拖选文字")
 		return
 	}
 	r.tr.start(text, false, r.opts.Translate, r.opts.Wake)
@@ -70,7 +70,7 @@ func (r *nativeReader) translationCard(c *ui.Context) {
 		Vocab:    r.addToVocab,
 		Copy: func(text string) {
 			c.WriteClipboard(text)
-			r.status = "已复制译文"
+			r.status = tr("已复制译文")
 		},
 		Redo: func() { r.tr.start(src, false, r.opts.Translate, r.opts.Wake) },
 		Next: func() { r.tr.start(src, true, r.opts.Translate, r.opts.Wake) },
@@ -107,18 +107,18 @@ func (r *nativeReader) saveTranslatedComment(comment string) bool {
 		return false
 	}
 	if r.opts.ReadOnly {
-		r.status = "文档只读，存不了批注"
+		r.status = tr("文档只读，存不了批注")
 		return false
 	}
 	page, _, text, _ := r.selectionTarget()
 	if page < 0 || strings.TrimSpace(text) == "" {
-		r.status = "选区已经没了，重新选一次再存"
+		r.status = tr("选区已经没了，重新选一次再存")
 		return false
 	}
 	if !r.addAnnotationComment(nreader.TypeHighlight, comment) {
 		return false
 	}
-	r.status = "已存为批注评论"
+	r.status = tr("已存为批注评论")
 	return true
 }
 
@@ -157,7 +157,7 @@ func (r *flowReader) trTargetPref() string {
 func (r *flowReader) translateSelection() {
 	text := strings.TrimSpace(r.selectionPlainText())
 	if text == "" {
-		r.status = "先选中一段文字"
+		r.status = tr("先选中一段文字")
 		return
 	}
 	r.tr.start(text, false, r.opts.Translate, r.wake)
@@ -217,7 +217,7 @@ func (r *flowReader) translationCard(c *ui.Context) {
 			if r.clipboard != nil {
 				r.clipboard(text)
 			}
-			r.status = "已复制译文"
+			r.status = tr("已复制译文")
 		},
 		Redo: func() { r.tr.start(src, false, r.opts.Translate, r.wake) },
 		Next: func() { r.tr.start(src, true, r.opts.Translate, r.wake) },
@@ -242,12 +242,12 @@ func (r *flowReader) saveTranslatedComment(comment string) bool {
 		return false
 	}
 	if !r.canWrite() {
-		r.status = "这里只能看，不能改批注"
+		r.status = tr("这里只能看，不能改批注")
 		return false
 	}
 	parts := r.selectionParts()
 	if len(parts) == 0 {
-		r.status = "选区已经没了，重新选一次再存"
+		r.status = tr("选区已经没了，重新选一次再存")
 		return false
 	}
 	key, ok := r.createAnnotationLive("highlight", r.pen, parts)
@@ -257,13 +257,13 @@ func (r *flowReader) saveTranslatedComment(comment string) bool {
 	if !r.setAnnotComment(key, comment) {
 		return false
 	}
-	r.status = "已存为批注评论"
+	r.status = tr("已存为批注评论")
 	return true
 }
 
 func trButton(c *ui.Context) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Padding(4).Radius(5).Label("翻译").Tooltip("翻译")
+	b := ui.ButtonBase(c).Padding(4).Radius(5).Label(tr("翻译")).Tooltip(tr("翻译"))
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -290,7 +290,7 @@ func (r *nativeReader) vocabEntry() (vocabAdd, bool) {
 		label = strings.TrimSpace(r.labels[page])
 	}
 	if label == "" {
-		label = fmt.Sprintf("第 %d 页", page+1)
+		label = trf("第 %d 页", page+1)
 	}
 	return vocabAdd{
 		Term:      text,
@@ -306,21 +306,21 @@ func (r *nativeReader) vocabEntry() (vocabAdd, bool) {
 func (r *nativeReader) addToVocab() {
 	v, ok := r.vocabEntry()
 	if !ok {
-		r.status = "先在页面上拖选文字"
+		r.status = tr("先在页面上拖选文字")
 		return
 	}
 	if st, open := r.tr.snap(); open && strings.TrimSpace(st.Src) == v.Term {
 		v.Translation = st.Dst
 	}
 	if r.opts.App == nil {
-		r.status = "生词本打不开"
+		r.status = tr("生词本打不开")
 		return
 	}
 	if err := r.opts.App.vocabAddFromReader(v); err != nil {
 		r.status = err.Error()
 		return
 	}
-	r.status = "已加入生词本"
+	r.status = tr("已加入生词本")
 }
 
 func (r *flowReader) vocabEntry() (vocabAdd, bool) {
@@ -337,7 +337,7 @@ func (r *flowReader) vocabEntry() (vocabAdd, bool) {
 	}
 	label := strings.TrimSpace(r.chapterTitle(r.cur))
 	if label == "" {
-		label = fmt.Sprintf("第 %d 章", r.cur+1)
+		label = trf("第 %d 章", r.cur+1)
 	}
 	return vocabAdd{
 		Term:      text,
@@ -353,19 +353,19 @@ func (r *flowReader) vocabEntry() (vocabAdd, bool) {
 func (r *flowReader) addToVocab() {
 	v, ok := r.vocabEntry()
 	if !ok {
-		r.status = "先选中一段文字"
+		r.status = tr("先选中一段文字")
 		return
 	}
 	if st, open := r.tr.snap(); open && strings.TrimSpace(st.Src) == v.Term {
 		v.Translation = st.Dst
 	}
 	if r.opts.App == nil {
-		r.status = "生词本打不开"
+		r.status = tr("生词本打不开")
 		return
 	}
 	if err := r.opts.App.vocabAddFromReader(v); err != nil {
 		r.status = err.Error()
 		return
 	}
-	r.status = "已加入生词本"
+	r.status = tr("已加入生词本")
 }

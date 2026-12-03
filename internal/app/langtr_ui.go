@@ -188,35 +188,35 @@ func trCardDraw(c *ui.Context, st trSnapshot, x, y, w float32, o trCardOpts) {
 	t := c.Theme()
 	card := ui.Column(c).Absolute().Left(x).Top(y).Width(w).Padding(10, 10).Gap(6).
 		Radius(10).Background(t.Surface).Border(1, t.Border).
-		Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.18)).Label("翻译卡片")
+		Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.18)).Label(tr("翻译卡片"))
 	if o.Offset != nil {
 		card.Draggable(o.Offset, ui.DraggableOptions{})
 	}
 	card.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			head := "翻译"
+			head := tr("翻译")
 			if st.Service != "" {
-				head = st.Service
+				head = tr(st.Service)
 			}
 			ui.Text(c, head).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			if st.Detected != "" {
-				ui.Text(c, langtr.LangName(st.Detected)+" → "+langtr.LangName(o.Target)).
+				ui.Text(c, tr(langtr.LangName(st.Detected))+" → "+tr(langtr.LangName(o.Target))).
 					FontSize(11).TextColor(t.TextMuted).SingleLine()
 			}
 			ui.Box(c).Grow(1)
 			if o.Close != nil {
-				if flatIcon(c, "x", "收起译文").Clicked() {
+				if flatIcon(c, "x", tr("收起译文")).Clicked() {
 					o.Close()
 				}
 			}
 		})
 		switch {
 		case st.Loading:
-			ui.Text(c, "正在翻译…").FontSize(12.5).TextColor(t.TextMuted)
+			ui.Text(c, tr("正在翻译…")).FontSize(12.5).TextColor(t.TextMuted)
 		case st.ErrText != "":
 			ui.Text(c, st.ErrText).FontSize(12.5).TextColor(t.Danger).LineHeight(1.4)
 			if o.Redo != nil {
-				if barTextButton(c, "重试").Clicked() {
+				if barTextButton(c, tr("重试")).Clicked() {
 					o.Redo()
 				}
 			}
@@ -224,11 +224,11 @@ func trCardDraw(c *ui.Context, st trSnapshot, x, y, w float32, o trCardOpts) {
 			ui.Scroll(c).MaxHeight(220).Children(func() {
 				if len(o.Terms) > 0 {
 					spans := termHighlightSpans(st.Dst, o.Terms, t.Accent.Alpha(0.18), t.Text, 12.5)
-					ui.RichText(c, spans...).LineHeight(1.5).Selectable().Label("译文")
+					ui.RichText(c, spans...).LineHeight(1.5).Selectable().Label(tr("译文"))
 					ui.Row(c).Wrap().Gap(4).Children(func() {
 						for _, m := range o.Terms {
 							ui.RichText(c,
-								ui.Span{Text: "术语 ", Size: 10, Color: t.TextMuted},
+								ui.Span{Text: tr("术语 "), Size: 10, Color: t.TextMuted},
 								ui.Span{Text: m.Src + " → " + m.Dst, Size: 10.5, Background: t.Accent.Alpha(0.16), Radius: 3},
 							)
 						}
@@ -241,29 +241,29 @@ func trCardDraw(c *ui.Context, st trSnapshot, x, y, w float32, o trCardOpts) {
 		if !st.Loading && st.ErrText == "" {
 			ui.Row(c).Wrap().Gap(2).AlignItems(ui.Center).Children(func() {
 				if o.Vocab != nil {
-					if barTextButton(c, "加入生词本").Clicked() {
+					if barTextButton(c, tr("加入生词本")).Clicked() {
 						o.Vocab()
 					}
 				}
 				if o.Copy != nil {
-					if barTextButton(c, "复制译文").Clicked() {
+					if barTextButton(c, tr("复制译文")).Clicked() {
 						o.Copy(st.Dst)
 					}
 				}
 				if o.Annot != nil && o.CanAnnot {
-					if barTextButton(c, "存为批注评论").Clicked() {
+					if barTextButton(c, tr("存为批注评论")).Clicked() {
 						o.Annot()
 					}
 				}
 				if o.Next != nil {
-					if barTextButton(c, "换一个服务重译").Clicked() {
+					if barTextButton(c, tr("换一个服务重译")).Clicked() {
 						o.Next()
 					}
 				}
 				ui.Box(c).Grow(1)
-				label := "原文"
+				label := tr("原文")
 				if st.Expanded {
-					label = "收起原文"
+					label = tr("收起原文")
 				}
 				if barTextButton(c, label).Clicked() {
 					if o.Toggle != nil {

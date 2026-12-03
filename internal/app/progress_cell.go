@@ -19,7 +19,7 @@ func (a *App) progressCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 		fill, track, num = t.AccentText, t.AccentText.Alpha(0.32), t.AccentText
 	}
 	hint := progressHint(e)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Tooltip(hint).Label("阅读进度 " + hint).Children(func() {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Tooltip(hint).Label(tr("阅读进度 ") + hint).Children(func() {
 		bar := ui.Box(c).Width(progressBarWidth).Height(progressBarHeight).
 			Radius(progressBarHeight / 2).Background(track).Shrink(0)
 		bar.Children(func() {

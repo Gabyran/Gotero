@@ -95,7 +95,7 @@ func (a *App) tagsCell(c *ui.Context, t *ui.Theme, id int64, muted ui.Color, on 
 		return
 	}
 	shown := append(append([]string{}, dots...), plain...)
-	hint := "标签：" + strings.Join(shown, "、")
+	hint := tr("标签：") + strings.Join(shown, tr("、"))
 	row := ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(1).MinWidth(0).Tooltip(hint).Label(hint)
 	row.Children(func() {
 		for _, name := range dots {
@@ -116,7 +116,7 @@ func (a *App) tagTextCell(c *ui.Context, t *ui.Theme, id int64, muted ui.Color, 
 	if len(texts) == 0 {
 		return
 	}
-	hint := "#标签：" + strings.Join(texts, "、")
+	hint := tr("#标签：") + strings.Join(texts, tr("、"))
 	color := muted
 	if on {
 		color = t.AccentText
@@ -132,9 +132,9 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 	} else {
 		label = a.statusDerivedLabel(id)
 	}
-	hint := "状态：还没设，点一下就能选"
+	hint := tr("状态：还没设，点一下就能选")
 	if label != "" {
-		hint = "状态：" + label + "，点一下可以改"
+		hint = trf("状态：%s，点一下可以改", label)
 	}
 	row := ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(1, 5).Tooltip(hint).Label(hint)
 	row.Children(func() {
@@ -159,8 +159,8 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 			ui.Column(c).Gap(1).Children(func() {
 				opts := a.statusOptions()
 				if len(opts) == 0 {
-					ui.Text(c, "还没有状态标签").FontSize(11.5).TextColor(t.TextMuted).Padding(3, 6)
-					if menuButton(c, t, "建好未读、在读、已读").Clicked() {
+					ui.Text(c, tr("还没有状态标签")).FontSize(11.5).TextColor(t.TextMuted).Padding(3, 6)
+					if menuButton(c, t, tr("建好未读、在读、已读")).Clicked() {
 						a.ess.statusOpen = false
 						a.afterBuild(func() { a.statusCreateDefaults() })
 					}
@@ -178,7 +178,7 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 					}
 				}
 				ui.Box(c).Height(1).Background(t.Border).Margin(2, 0)
-				if menuButton(c, t, "清除状态").Clicked() {
+				if menuButton(c, t, tr("清除状态")).Clicked() {
 					a.ess.statusOpen = false
 					a.afterBuild(func() { a.setItemStatus([]int64{id}, "") })
 				}
@@ -203,9 +203,9 @@ func (a *App) ratingCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 	if n == 0 && !on {
 		return
 	}
-	hint := "评级：还没评，点星星就能评"
+	hint := tr("评级：还没评，点星星就能评")
 	if n > 0 {
-		hint = "评级：" + strings.Repeat("★", n) + "，再点同一颗可以清除"
+		hint = trf("评级：%s，再点同一颗可以清除", strings.Repeat("★", n))
 	}
 	row := ui.Row(c).Gap(1).AlignItems(ui.Center).Tooltip(hint).Label(hint)
 	if a.ess.starRects == nil {
@@ -237,7 +237,7 @@ func (a *App) ratingCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 func (a *App) remarkCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 	text := a.remarkOf(id)
 	if a.ess.remID == id {
-		in := ui.TextInputBase(c, &a.ess.remDraft).Grow(1).FontSize(11.5).AutoFocus().Label("简记")
+		in := ui.TextInputBase(c, &a.ess.remDraft).Grow(1).FontSize(11.5).AutoFocus().Label(tr("简记"))
 		if in.Focused() {
 			a.ess.remSeen = true
 		}
@@ -252,9 +252,9 @@ func (a *App) remarkCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 		}
 		return
 	}
-	hint := "简记：双击可以写一句"
+	hint := tr("简记：双击可以写一句")
 	if text != "" {
-		hint = "简记：" + text + "，双击可以改"
+		hint = trf("简记：%s，双击可以改", text)
 	}
 	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Center).Tooltip(hint).Label(hint)
 	row.Children(func() {
@@ -266,7 +266,7 @@ func (a *App) remarkCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 			}
 			ui.Text(c, text).TextColor(color).SingleLine()
 		case on:
-			ui.Text(c, "双击写一句").FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, tr("双击写一句")).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 	})
 }

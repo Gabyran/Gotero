@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"gotero/internal/autobib"
 	"gotero/internal/citations"
 	"gotero/internal/connector"
+	"gotero/internal/i18n"
 	"gotero/internal/importer"
 	"gotero/internal/jrank"
 	"gotero/internal/reader"
@@ -26,6 +28,28 @@ import (
 	"gotero/internal/vocab"
 	"gotero/internal/webcapture"
 )
+
+func uxShotScale() float32 {
+	raw := strings.TrimSpace(os.Getenv("GOTERO_UX_SHOTS_SCALE"))
+	if raw == "" {
+		return 2
+	}
+	v, err := strconv.ParseFloat(raw, 32)
+	if err != nil || v <= 0 {
+		return 2
+	}
+	return float32(v)
+}
+
+func uxNewTester(view func(c *ui.Context), w, h int) *ui.Tester {
+	tt := ui.NewTester(view, w, h)
+	tt.SetScale(uxShotScale())
+	return tt
+}
+
+func uxShotIsEn() bool {
+	return i18n.Normalize(os.Getenv("GOTERO_UX_SHOTS_LOCALE")) == i18n.EnUS
+}
 
 func uxShotsOutDir(t *testing.T) string {
 	t.Helper()
@@ -93,7 +117,11 @@ func uxWaitReaderPage(t *testing.T, r *nativeReader, tt *ui.Tester, page int) {
 
 func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	t.Helper()
+	en := uxShotIsEn()
 	a, _ := freshApp(t)
+	if en {
+		_ = a.st.SetPref(prefUILanguage, i18n.EnUS)
+	}
 	ctx := context.Background()
 	lib := sync.Library{Type: sync.UserLibrary, ID: 1}
 	put := func(typ sync.ObjectType, key string, data map[string]any) {
@@ -108,95 +136,187 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 		}
 	}
 
-	put(sync.TypeCollection, "UXCOLNLP", map[string]any{"name": "自然语言处理", "parentCollection": false})
-	put(sync.TypeCollection, "UXCOLMED", map[string]any{"name": "医学影像分析", "parentCollection": false})
-	put(sync.TypeCollection, "UXCOLSOC", map[string]any{"name": "计算社会科学", "parentCollection": false})
-	put(sync.TypeCollection, "UXCOLREV", map[string]any{"name": "精读与综述", "parentCollection": false})
+	if en {
+		put(sync.TypeCollection, "UXCOLNLP", map[string]any{"name": "Natural Language Processing", "parentCollection": false})
+		put(sync.TypeCollection, "UXCOLMED", map[string]any{"name": "Medical Imaging", "parentCollection": false})
+		put(sync.TypeCollection, "UXCOLSOC", map[string]any{"name": "Computational Social Science", "parentCollection": false})
+		put(sync.TypeCollection, "UXCOLREV", map[string]any{"name": "Deep Reading", "parentCollection": false})
+	} else {
+		put(sync.TypeCollection, "UXCOLNLP", map[string]any{"name": "自然语言处理", "parentCollection": false})
+		put(sync.TypeCollection, "UXCOLMED", map[string]any{"name": "医学影像分析", "parentCollection": false})
+		put(sync.TypeCollection, "UXCOLSOC", map[string]any{"name": "计算社会科学", "parentCollection": false})
+		put(sync.TypeCollection, "UXCOLREV", map[string]any{"name": "精读与综述", "parentCollection": false})
+	}
 
-	items := []struct {
+	type uxItemDef struct {
 		key, itemType, title, pub, date, doi, abs, extra string
 		creators                                         []any
 		collections                                      []any
 		tags                                             []any
-	}{
-		{
-			key:         "UXITEM01",
-			itemType:    "journalArticle",
-			title:       "Attention Is All You Need",
-			pub:         "Nature Machine Intelligence",
-			date:        "2023",
-			doi:         "10.1038/s42256-023-00101-x",
-			abs:         "The dominant sequence transduction models rely on recurrent or convolutional architectures. We propose the Transformer, built solely on self-attention mechanisms for long-range context modeling.",
-			extra:       "citation-key: vaswani2023attention\nrate: 5\nremark: 必读基线模型，公式 (1)-(3) 重点核对",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "Vaswani", "firstName": "Ashish"}, map[string]any{"creatorType": "author", "lastName": "Shazeer", "firstName": "Noam"}},
-			collections: []any{"UXCOLNLP", "UXCOLREV"},
-			tags:        []any{map[string]any{"tag": "/精读"}, map[string]any{"tag": "#模型/Transformer"}, map[string]any{"tag": "方法/基线"}},
-		},
-		{
-			key:         "UXITEM02",
-			itemType:    "journalArticle",
-			title:       "医学影像多尺度残差网络综述",
-			pub:         "计算机学报",
-			date:        "2024",
-			doi:         "10.11897/SP.J.1016.2024.00128",
-			abs:         "系统梳理面向 CT 与 MRI 医学影像的多尺度残差编码器结构、小样本分割泛化策略与临床辅助诊断落地实践。",
-			extra:       "citation-key: zhang2024yixue\nrate: 5\nremark: 综述结构清晰，第 3.2 节实验对比可直接引用",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "张", "firstName": "明"}, map[string]any{"creatorType": "author", "lastName": "李", "firstName": "华"}},
-			collections: []any{"UXCOLMED", "UXCOLREV"},
-			tags:        []any{map[string]any{"tag": "/已读"}, map[string]any{"tag": "#领域/医学影像"}, map[string]any{"tag": "综述"}},
-		},
-		{
-			key:         "UXITEM03",
-			itemType:    "journalArticle",
-			title:       "Retrieval-Augmented Generation for Knowledge-Intensive NLP",
-			pub:         "IEEE Transactions on Pattern Analysis and Machine Intelligence",
-			date:        "2022",
-			doi:         "10.1109/TPAMI.2022.3496517",
-			abs:         "We explore a general-purpose fine-tuning recipe for retrieval-augmented generation combining parametric memory and non-parametric dense retrieval.",
-			extra:       "citation-key: lewis2022rag\nrate: 4\nremark: 外挂知识库检索架构参考",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "Lewis", "firstName": "Patrick"}},
-			collections: []any{"UXCOLNLP"},
-			tags:        []any{map[string]any{"tag": "/在读"}, map[string]any{"tag": "#模型/RAG"}, map[string]any{"tag": "方法/检索"}},
-		},
-		{
-			key:         "UXITEM04",
-			itemType:    "journalArticle",
-			title:       "中文学术文献双语翻译与术语对齐方法研究",
-			pub:         "中文信息学报",
-			date:        "2025",
-			doi:         "10.3969/j.issn.1003-0077.2025.02.001",
-			abs:         "面向双语科研阅读场景，提出基于领域术语库约束与段落上下文缓存的实时划词翻译策略，显著提升专有名词一致性。",
-			extra:       "citation-key: chen2025term\nrate: 4\nremark: 术语一致性约束思路值得借鉴",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "陈", "firstName": "雪"}, map[string]any{"creatorType": "author", "lastName": "王", "firstName": "强"}},
-			collections: []any{"UXCOLNLP", "UXCOLREV"},
-			tags:        []any{map[string]any{"tag": "/在读"}, map[string]any{"tag": "#领域/机器翻译"}, map[string]any{"tag": "术语库"}},
-		},
-		{
-			key:         "UXITEM05",
-			itemType:    "journalArticle",
-			title:       "数字人文视角下的近代文献计量与知识网络重构",
-			pub:         "中国社会科学",
-			date:        "2024",
-			doi:         "10.1000/cass.2024.08.003",
-			abs:         "基于大规模学术引文网络与共词共引图谱，分析跨学科知识扩散路径与核心学者群落演化机制。",
-			extra:       "citation-key: liu2024hum\nrate: 3\nremark: 可用于社会科学章节文献回顾",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "刘", "firstName": "思远"}},
-			collections: []any{"UXCOLSOC"},
-			tags:        []any{map[string]any{"tag": "/未读"}, map[string]any{"tag": "#方法/计量分析"}},
-		},
-		{
-			key:         "UXITEM06",
-			itemType:    "journalArticle",
-			title:       "Large Language Models as Zero-Shot Reasoners",
-			pub:         "NeurIPS",
-			date:        "2022",
-			doi:         "10.5555/3600270.3601883",
-			abs:         "We demonstrate that large language models are strong zero-shot reasoners by prompting step-by-step chains of thought without task-specific exemplars.",
-			extra:       "citation-key: kojima2022cot\nrate: 4\nremark: Prompt 消融实验表格见第 6 页",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "Kojima", "firstName": "Takeshi"}},
-			collections: []any{"UXCOLNLP"},
-			tags:        []any{map[string]any{"tag": "/已读"}, map[string]any{"tag": "#模型/LLM"}},
-		},
+	}
+	var items []uxItemDef
+	if en {
+		items = []uxItemDef{
+			{
+				key:         "UXITEM01",
+				itemType:    "journalArticle",
+				title:       "Attention Is All You Need",
+				pub:         "Nature Machine Intelligence",
+				date:        "2023",
+				doi:         "10.1038/s42256-023-00101-x",
+				abs:         "The dominant sequence transduction models rely on recurrent or convolutional architectures. We propose the Transformer, built solely on self-attention mechanisms for long-range context modeling.",
+				extra:       "citation-key: vaswani2023attention\nrate: 5\nremark: Core baseline; check Eqs. (1)-(3)",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Vaswani", "firstName": "Ashish"}, map[string]any{"creatorType": "author", "lastName": "Shazeer", "firstName": "Noam"}},
+				collections: []any{"UXCOLNLP", "UXCOLREV"},
+				tags:        []any{map[string]any{"tag": "/Deep Read"}, map[string]any{"tag": "#Model/Transformer"}, map[string]any{"tag": "Method/Baseline"}},
+			},
+			{
+				key:         "UXITEM02",
+				itemType:    "journalArticle",
+				title:       "Multi-Scale Residual Networks for Medical Imaging",
+				pub:         "IEEE Transactions on Medical Imaging",
+				date:        "2024",
+				doi:         "10.1109/TMI.2024.00128",
+				abs:         "A systematic review of multi-scale residual encoder architectures for CT and MRI segmentation, few-shot generalization strategies, and clinical diagnostic deployment.",
+				extra:       "citation-key: zhang2024imaging\nrate: 5\nremark: Clean ablation in Sec. 3.2",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Zhang", "firstName": "Ming"}, map[string]any{"creatorType": "author", "lastName": "Li", "firstName": "Hua"}},
+				collections: []any{"UXCOLMED", "UXCOLREV"},
+				tags:        []any{map[string]any{"tag": "/Read"}, map[string]any{"tag": "#Domain/Medical Imaging"}, map[string]any{"tag": "Survey"}},
+			},
+			{
+				key:         "UXITEM03",
+				itemType:    "journalArticle",
+				title:       "Retrieval-Augmented Generation for Knowledge-Intensive NLP",
+				pub:         "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+				date:        "2022",
+				doi:         "10.1109/TPAMI.2022.3496517",
+				abs:         "We explore a general-purpose fine-tuning recipe for retrieval-augmented generation combining parametric memory and non-parametric dense retrieval.",
+				extra:       "citation-key: lewis2022rag\nrate: 4\nremark: Reference architecture for external KB",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Lewis", "firstName": "Patrick"}},
+				collections: []any{"UXCOLNLP"},
+				tags:        []any{map[string]any{"tag": "/Reading"}, map[string]any{"tag": "#Model/RAG"}, map[string]any{"tag": "Method/Retrieval"}},
+			},
+			{
+				key:         "UXITEM04",
+				itemType:    "journalArticle",
+				title:       "Bilingual Terminology Alignment in Academic Translation",
+				pub:         "Computational Linguistics",
+				date:        "2025",
+				doi:         "10.1162/coli_a_00512",
+				abs:         "Presents a glossary-constrained, paragraph-cached translation strategy for bilingual scholarly reading that significantly improves domain term consistency.",
+				extra:       "citation-key: chen2025term\nrate: 4\nremark: Terminology consistency constraints",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Chen", "firstName": "Xue"}, map[string]any{"creatorType": "author", "lastName": "Wang", "firstName": "Qiang"}},
+				collections: []any{"UXCOLNLP", "UXCOLREV"},
+				tags:        []any{map[string]any{"tag": "/Reading"}, map[string]any{"tag": "#Domain/MT"}, map[string]any{"tag": "Glossary"}},
+			},
+			{
+				key:         "UXITEM05",
+				itemType:    "journalArticle",
+				title:       "Scientometrics and Citation Networks in Digital Humanities",
+				pub:         "Journal of Informetrics",
+				date:        "2024",
+				doi:         "10.1016/j.joi.2024.101482",
+				abs:         "Analyzes cross-disciplinary knowledge diffusion pathways and scholarly community evolution through large-scale co-citation and co-word graphs.",
+				extra:       "citation-key: liu2024hum\nrate: 3\nremark: Useful for related-work chapter",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Liu", "firstName": "Siyuan"}},
+				collections: []any{"UXCOLSOC"},
+				tags:        []any{map[string]any{"tag": "/Unread"}, map[string]any{"tag": "#Method/Scientometrics"}},
+			},
+			{
+				key:         "UXITEM06",
+				itemType:    "journalArticle",
+				title:       "Large Language Models as Zero-Shot Reasoners",
+				pub:         "NeurIPS",
+				date:        "2022",
+				doi:         "10.5555/3600270.3601883",
+				abs:         "We demonstrate that large language models are strong zero-shot reasoners by prompting step-by-step chains of thought without task-specific exemplars.",
+				extra:       "citation-key: kojima2022cot\nrate: 4\nremark: Prompt ablation table on p. 6",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Kojima", "firstName": "Takeshi"}},
+				collections: []any{"UXCOLNLP"},
+				tags:        []any{map[string]any{"tag": "/Read"}, map[string]any{"tag": "#Model/LLM"}},
+			},
+		}
+	} else {
+		items = []uxItemDef{
+			{
+				key:         "UXITEM01",
+				itemType:    "journalArticle",
+				title:       "Attention Is All You Need",
+				pub:         "Nature Machine Intelligence",
+				date:        "2023",
+				doi:         "10.1038/s42256-023-00101-x",
+				abs:         "The dominant sequence transduction models rely on recurrent or convolutional architectures. We propose the Transformer, built solely on self-attention mechanisms for long-range context modeling.",
+				extra:       "citation-key: vaswani2023attention\nrate: 5\nremark: 必读基线模型，公式 (1)-(3) 重点核对",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Vaswani", "firstName": "Ashish"}, map[string]any{"creatorType": "author", "lastName": "Shazeer", "firstName": "Noam"}},
+				collections: []any{"UXCOLNLP", "UXCOLREV"},
+				tags:        []any{map[string]any{"tag": "/精读"}, map[string]any{"tag": "#模型/Transformer"}, map[string]any{"tag": "方法/基线"}},
+			},
+			{
+				key:         "UXITEM02",
+				itemType:    "journalArticle",
+				title:       "医学影像多尺度残差网络综述",
+				pub:         "计算机学报",
+				date:        "2024",
+				doi:         "10.11897/SP.J.1016.2024.00128",
+				abs:         "系统梳理面向 CT 与 MRI 医学影像的多尺度残差编码器结构、小样本分割泛化策略与临床辅助诊断落地实践。",
+				extra:       "citation-key: zhang2024yixue\nrate: 5\nremark: 综述结构清晰，第 3.2 节实验对比可直接引用",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "张", "firstName": "明"}, map[string]any{"creatorType": "author", "lastName": "李", "firstName": "华"}},
+				collections: []any{"UXCOLMED", "UXCOLREV"},
+				tags:        []any{map[string]any{"tag": "/已读"}, map[string]any{"tag": "#领域/医学影像"}, map[string]any{"tag": "综述"}},
+			},
+			{
+				key:         "UXITEM03",
+				itemType:    "journalArticle",
+				title:       "Retrieval-Augmented Generation for Knowledge-Intensive NLP",
+				pub:         "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+				date:        "2022",
+				doi:         "10.1109/TPAMI.2022.3496517",
+				abs:         "We explore a general-purpose fine-tuning recipe for retrieval-augmented generation combining parametric memory and non-parametric dense retrieval.",
+				extra:       "citation-key: lewis2022rag\nrate: 4\nremark: 外挂知识库检索架构参考",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Lewis", "firstName": "Patrick"}},
+				collections: []any{"UXCOLNLP"},
+				tags:        []any{map[string]any{"tag": "/在读"}, map[string]any{"tag": "#模型/RAG"}, map[string]any{"tag": "方法/检索"}},
+			},
+			{
+				key:         "UXITEM04",
+				itemType:    "journalArticle",
+				title:       "中文学术文献双语翻译与术语对齐方法研究",
+				pub:         "中文信息学报",
+				date:        "2025",
+				doi:         "10.3969/j.issn.1003-0077.2025.02.001",
+				abs:         "面向双语科研阅读场景，提出基于领域术语库约束与段落上下文缓存的实时划词翻译策略，显著提升专有名词一致性。",
+				extra:       "citation-key: chen2025term\nrate: 4\nremark: 术语一致性约束思路值得借鉴",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "陈", "firstName": "雪"}, map[string]any{"creatorType": "author", "lastName": "王", "firstName": "强"}},
+				collections: []any{"UXCOLNLP", "UXCOLREV"},
+				tags:        []any{map[string]any{"tag": "/在读"}, map[string]any{"tag": "#领域/机器翻译"}, map[string]any{"tag": "术语库"}},
+			},
+			{
+				key:         "UXITEM05",
+				itemType:    "journalArticle",
+				title:       "数字人文视角下的近代文献计量与知识网络重构",
+				pub:         "中国社会科学",
+				date:        "2024",
+				doi:         "10.1000/cass.2024.08.003",
+				abs:         "基于大规模学术引文网络与共词共引图谱，分析跨学科知识扩散路径与核心学者群落演化机制。",
+				extra:       "citation-key: liu2024hum\nrate: 3\nremark: 可用于社会科学章节文献回顾",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "刘", "firstName": "思远"}},
+				collections: []any{"UXCOLSOC"},
+				tags:        []any{map[string]any{"tag": "/未读"}, map[string]any{"tag": "#方法/计量分析"}},
+			},
+			{
+				key:         "UXITEM06",
+				itemType:    "journalArticle",
+				title:       "Large Language Models as Zero-Shot Reasoners",
+				pub:         "NeurIPS",
+				date:        "2022",
+				doi:         "10.5555/3600270.3601883",
+				abs:         "We demonstrate that large language models are strong zero-shot reasoners by prompting step-by-step chains of thought without task-specific exemplars.",
+				extra:       "citation-key: kojima2022cot\nrate: 4\nremark: Prompt 消融实验表格见第 6 页",
+				creators:    []any{map[string]any{"creatorType": "author", "lastName": "Kojima", "firstName": "Takeshi"}},
+				collections: []any{"UXCOLNLP"},
+				tags:        []any{map[string]any{"tag": "/已读"}, map[string]any{"tag": "#模型/LLM"}},
+			},
+		}
 	}
 
 	for _, it := range items {
@@ -222,14 +342,27 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	}
 
 	// Seed tag colors for status tags and hierarchical topic tags.
-	if err := a.st.SetTagColors([]store.TagColor{
-		{Name: "/未读", Color: "#999999"},
-		{Name: "/在读", Color: "#FF8C19"},
-		{Name: "/已读", Color: "#5FB236"},
-		{Name: "/精读", Color: "#576DD9"},
-		{Name: "#模型/Transformer", Color: "#A28AE5"},
-		{Name: "#领域/医学影像", Color: "#2EA8E5"},
-	}); err != nil {
+	var tagColors []store.TagColor
+	if en {
+		tagColors = []store.TagColor{
+			{Name: "/Unread", Color: "#999999"},
+			{Name: "/Reading", Color: "#FF8C19"},
+			{Name: "/Read", Color: "#5FB236"},
+			{Name: "/Deep Read", Color: "#576DD9"},
+			{Name: "#Model/Transformer", Color: "#A28AE5"},
+			{Name: "#Domain/Medical Imaging", Color: "#2EA8E5"},
+		}
+	} else {
+		tagColors = []store.TagColor{
+			{Name: "/未读", Color: "#999999"},
+			{Name: "/在读", Color: "#FF8C19"},
+			{Name: "/已读", Color: "#5FB236"},
+			{Name: "/精读", Color: "#576DD9"},
+			{Name: "#模型/Transformer", Color: "#A28AE5"},
+			{Name: "#领域/医学影像", Color: "#2EA8E5"},
+		}
+	}
+	if err := a.st.SetTagColors(tagColors); err != nil {
 		t.Fatal(err)
 	}
 
@@ -239,16 +372,29 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	_ = a.st.AddRelated(ids["UXITEM03"], ids["UXITEM04"])
 	_ = a.st.AddRelated(ids["UXITEM02"], ids["UXITEM05"])
 
-	put(sync.TypeItem, "UXNOTE01", map[string]any{
-		"itemType":   "note",
-		"parentItem": "UXITEM01",
-		"note":       `<div data-schema-version="9"><h1>核心公式与实验复现要点</h1><p>Scaled Dot-Product Attention 除以 sqrt(d_k) 防止梯度消失；对比 <a href="gotero://item/UXITEM03">RAG 检索增强</a> 架构，可扩展上下文窗口。</p></div>`,
-	})
-	put(sync.TypeItem, "UXNOTE02", map[string]any{
-		"itemType":   "note",
-		"parentItem": "UXITEM02",
-		"note":       `<div data-schema-version="9"><h1>医疗图像分割消融观察</h1><p>多尺度跳跃连接在低对比度 CT 病灶边界上提升 Dice 指标 3.4%，建议作为第 4 章基线。</p></div>`,
-	})
+	if en {
+		put(sync.TypeItem, "UXNOTE01", map[string]any{
+			"itemType":   "note",
+			"parentItem": "UXITEM01",
+			"note":       `<div data-schema-version="9"><h1>Key Equations &amp; Reproduction Notes</h1><p>Scaled Dot-Product Attention divides by sqrt(d_k) to prevent vanishing gradients; compare with <a href="gotero://item/UXITEM03">RAG retrieval architecture</a> for extending context windows.</p></div>`,
+		})
+		put(sync.TypeItem, "UXNOTE02", map[string]any{
+			"itemType":   "note",
+			"parentItem": "UXITEM02",
+			"note":       `<div data-schema-version="9"><h1>Medical Segmentation Ablations</h1><p>Multi-scale skip connections improve Dice by 3.4% on low-contrast CT lesion boundaries; adopt as Chapter 4 baseline.</p></div>`,
+		})
+	} else {
+		put(sync.TypeItem, "UXNOTE01", map[string]any{
+			"itemType":   "note",
+			"parentItem": "UXITEM01",
+			"note":       `<div data-schema-version="9"><h1>核心公式与实验复现要点</h1><p>Scaled Dot-Product Attention 除以 sqrt(d_k) 防止梯度消失；对比 <a href="gotero://item/UXITEM03">RAG 检索增强</a> 架构，可扩展上下文窗口。</p></div>`,
+		})
+		put(sync.TypeItem, "UXNOTE02", map[string]any{
+			"itemType":   "note",
+			"parentItem": "UXITEM02",
+			"note":       `<div data-schema-version="9"><h1>医疗图像分割消融观察</h1><p>多尺度跳跃连接在低对比度 CT 病灶边界上提升 Dice 指标 3.4%，建议作为第 4 章基线。</p></div>`,
+		})
+	}
 
 	// Seed PDF attachment + highlights + reading progress + reading heat.
 	pdfBytes, err := os.ReadFile(filepath.Join("..", "reader", "testdata", "en.pdf"))
@@ -283,23 +429,33 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	if err := os.MkdirAll(attDir2, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(attDir2, "医学影像综述.pdf"), zhPDF, 0o644); err != nil {
+	att2File := "医学影像综述.pdf"
+	att2Title := "医学影像多尺度残差网络综述.pdf"
+	if en {
+		att2File = "Medical_Imaging_Survey.pdf"
+		att2Title = "Multi-Scale Residual Networks for Medical Imaging.pdf"
+	}
+	if err := os.WriteFile(filepath.Join(attDir2, att2File), zhPDF, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	put(sync.TypeItem, attKey2, map[string]any{
 		"itemType":    "attachment",
 		"parentItem":  "UXITEM02",
 		"linkMode":    "imported_file",
-		"title":       "医学影像多尺度残差网络综述.pdf",
+		"title":       att2Title,
 		"contentType": "application/pdf",
-		"filename":    "医学影像综述.pdf",
+		"filename":    att2File,
 	})
 	attID2 := savedItemID(t, a, attKey2)
 
 	// Highlights on UXATT001.
 	addAnnotationItem(t, a, attKey, "Self-attention connects all positions with a constant number of sequentially executed operations.", "#ffd400", 1, "1")
 	addAnnotationItem(t, a, attKey, "Multi-head attention allows the model to jointly attend to information from different representation subspaces.", "#2ea8e5", 1, "2")
-	addAnnotationItem(t, a, attKey2, "多尺度残差结构有效缓解深层网络梯度退化问题。", "#5fb236", 1, "3")
+	if en {
+		addAnnotationItem(t, a, attKey2, "Multi-scale residual skip connections mitigate gradient degradation in deep encoders.", "#5fb236", 1, "3")
+	} else {
+		addAnnotationItem(t, a, attKey2, "多尺度残差结构有效缓解深层网络梯度退化问题。", "#5fb236", 1, "3")
+	}
 
 	// Seed Reading Progress and Reading Heat.
 	a.st.SaveReadProgress(attKey, store.ReadKindPDF, 11, 15)
@@ -318,28 +474,54 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	}
 
 	// Seed Journal Rank cache (no network calls).
-	a.jrank = jrank.NewService(&rankStubCache{rows: []store.JournalRankRow{
-		rankRow("Nature Machine Intelligence", `{"o":{"sciUp":"计算机科学1区","sciUpTop":"Top","sci":"Q1","sciif":"18.8"}}`),
-		rankRow("计算机学报", `{"o":{"pku":"1","cssci":"CSSCI","eii":"EI","ami":"权威"}}`),
-		rankRow("IEEE Transactions on Pattern Analysis and Machine Intelligence", `{"o":{"sciUp":"计算机科学1区","sciUpTop":"Top","sci":"Q1","sciif":"20.8"}}`),
-		rankRow("中文信息学报", `{"o":{"pku":"1","cssci":"CSSCI","ami":"核心"}}`),
-		rankRow("中国社会科学", `{"o":{"pku":"1","cssci":"CSSCI","ami":"顶级"}}`),
-		rankRow("NeurIPS", `{"o":{"ccf":"A","sci":"Q1"}}`),
-	}}, rankStubLookup{}, nil)
+	var rankRows []store.JournalRankRow
+	if en {
+		rankRows = []store.JournalRankRow{
+			rankRow("Nature Machine Intelligence", `{"o":{"sciUp":"1区","sciUpTop":"Top","sci":"Q1","sciif":"18.8"}}`),
+			rankRow("IEEE Transactions on Medical Imaging", `{"o":{"sciUp":"1区","sciUpTop":"Top","sci":"Q1","sciif":"10.6"}}`),
+			rankRow("IEEE Transactions on Pattern Analysis and Machine Intelligence", `{"o":{"sciUp":"1区","sciUpTop":"Top","sci":"Q1","sciif":"20.8"}}`),
+			rankRow("Computational Linguistics", `{"o":{"sciUp":"2区","sci":"Q1","sciif":"5.2"}}`),
+			rankRow("Journal of Informetrics", `{"o":{"sciUp":"2区","sci":"Q1","sciif":"3.9"}}`),
+			rankRow("NeurIPS", `{"o":{"ccf":"A","sci":"Q1"}}`),
+		}
+	} else {
+		rankRows = []store.JournalRankRow{
+			rankRow("Nature Machine Intelligence", `{"o":{"sciUp":"计算机科学1区","sciUpTop":"Top","sci":"Q1","sciif":"18.8"}}`),
+			rankRow("计算机学报", `{"o":{"pku":"1","cssci":"CSSCI","eii":"EI","ami":"权威"}}`),
+			rankRow("IEEE Transactions on Pattern Analysis and Machine Intelligence", `{"o":{"sciUp":"计算机科学1区","sciUpTop":"Top","sci":"Q1","sciif":"20.8"}}`),
+			rankRow("中文信息学报", `{"o":{"pku":"1","cssci":"CSSCI","ami":"核心"}}`),
+			rankRow("中国社会科学", `{"o":{"pku":"1","cssci":"CSSCI","ami":"顶级"}}`),
+			rankRow("NeurIPS", `{"o":{"ccf":"A","sci":"Q1"}}`),
+		}
+	}
+	a.jrank = jrank.NewService(&rankStubCache{rows: rankRows}, rankStubLookup{}, nil)
 	t.Cleanup(a.jrank.Close)
 	a.jrank.SetKey("demo-easyscholar-key-stored-locally")
 	a.jrankSel = jrank.ParseSelection("")
 
 	// Seed Cited Count cache (no network calls).
 	now := time.Now()
-	a.cited = citations.NewService(&citedCache{rows: []store.CitedCountRow{
-		citedCacheRow("doi:10.1038/s42256-023-00101-x", 12845, now),
-		citedCacheRow("doi:10.11897/sp.j.1016.2024.00128", 342, now),
-		citedCacheRow("doi:10.1109/tpami.2022.3496517", 4890, now),
-		citedCacheRow("doi:10.3969/j.issn.1003-0077.2025.02.001", 28, now),
-		citedCacheRow("doi:10.1000/cass.2024.08.003", 164, now),
-		citedCacheRow("doi:10.5555/3600270.3601883", 3120, now),
-	}}, &citedStub{}, nil)
+	var citedRows []store.CitedCountRow
+	if en {
+		citedRows = []store.CitedCountRow{
+			citedCacheRow("doi:10.1038/s42256-023-00101-x", 12845, now),
+			citedCacheRow("doi:10.1109/tmi.2024.00128", 342, now),
+			citedCacheRow("doi:10.1109/tpami.2022.3496517", 4890, now),
+			citedCacheRow("doi:10.1162/coli_a_00512", 28, now),
+			citedCacheRow("doi:10.1016/j.joi.2024.101482", 164, now),
+			citedCacheRow("doi:10.5555/3600270.3601883", 3120, now),
+		}
+	} else {
+		citedRows = []store.CitedCountRow{
+			citedCacheRow("doi:10.1038/s42256-023-00101-x", 12845, now),
+			citedCacheRow("doi:10.11897/sp.j.1016.2024.00128", 342, now),
+			citedCacheRow("doi:10.1109/tpami.2022.3496517", 4890, now),
+			citedCacheRow("doi:10.3969/j.issn.1003-0077.2025.02.001", 28, now),
+			citedCacheRow("doi:10.1000/cass.2024.08.003", 164, now),
+			citedCacheRow("doi:10.5555/3600270.3601883", 3120, now),
+		}
+	}
+	a.cited = citations.NewService(&citedCache{rows: citedRows}, &citedStub{}, nil)
 	t.Cleanup(a.cited.Close)
 
 	// Enable Ethereal Style + Journal Rank + Cited + Progress columns.
@@ -370,6 +552,14 @@ func TestUXScreenshots(t *testing.T) {
 		t.Skip("set GOTERO_UX_SHOTS=1 to write screenshots")
 	}
 	outDir := uxShotsOutDir(t)
+	en := uxShotIsEn()
+	if en {
+		prevLocale := i18n.Requested()
+		i18n.SetLocale(i18n.EnUS)
+		t.Cleanup(func() {
+			i18n.SetLocale(prevLocale)
+		})
+	}
 
 	// Restore global test hooks after run.
 	autobibState.mu.Lock()
@@ -390,7 +580,7 @@ func TestUXScreenshots(t *testing.T) {
 	// 1. 主文库浅色 / 深色 / Ethereal Style 状态选择器
 	// ------------------------------------------------------------------
 	a, ids, attID := uxFixtureApp(t)
-	mainTT := ui.NewTester(a.rootView, 1400, 800)
+	mainTT := uxNewTester(a.rootView, 1400, 800)
 	settle(mainTT, 4)
 	if err := mainTT.Click("Attention Is All You Need"); err != nil {
 		t.Fatal(err)
@@ -399,7 +589,11 @@ func TestUXScreenshots(t *testing.T) {
 	uxWriteShot(t, mainTT, outDir, "01-library-light.png")
 
 	mainTT.SetDark(true)
-	if err := mainTT.Click("医学影像多尺度残差网络综述"); err != nil {
+	secondTitle := "医学影像多尺度残差网络综述"
+	if en {
+		secondTitle = "Multi-Scale Residual Networks for Medical Imaging"
+	}
+	if err := mainTT.Click(secondTitle); err != nil {
 		t.Fatal(err)
 	}
 	settle(mainTT, 3)
@@ -418,10 +612,10 @@ func TestUXScreenshots(t *testing.T) {
 	// ------------------------------------------------------------------
 	a.set.jrank.input = "es_demo_secret_key_8f92a"
 	a.set.jrank.loaded = true
-	a.set.jrank.msg = "能用，试着查了 Nature，没问题"
+	a.set.jrank.msg = tr("能用，试着查了 Nature，没问题")
 	a.set.jrank.kind = jrankMsgOK
 	a.set.pane = paneRank
-	setTT := ui.NewTester(a.settingsView, 920, 680)
+	setTT := uxNewTester(a.settingsView, 920, 680)
 	settle(setTT, 2)
 	uxWriteShot(t, setTT, outDir, "04-jrank-settings.png")
 
@@ -455,7 +649,11 @@ func TestUXScreenshots(t *testing.T) {
 	t.Cleanup(func() { ocrAvailableFn = oldOCRAvail })
 
 	scanPath := ocrTempPDF(t, "scanned.pdf")
-	scanBook := addBook(t, a, "经典力学导论（扫描影印版）", "朗道", "1976")
+	scanTitle, scanAuthor := "经典力学导论（扫描影印版）", "朗道"
+	if en {
+		scanTitle, scanAuthor = "Classical Mechanics (Scanned Edition)", "Landau"
+	}
+	scanBook := addBook(t, a, scanTitle, scanAuthor, "1976")
 	scanAtt := addRelativeAttachment(t, a, scanBook, "application/pdf", scanPath)
 	scanKey, err := a.st.ItemKey(scanAtt)
 	if err != nil {
@@ -463,7 +661,7 @@ func TestUXScreenshots(t *testing.T) {
 	}
 	scanReader := ocrTestReader(t, a, scanAtt, scanKey, scanPath)
 	scanReader.chooseTheme("dark", true)
-	scanTT := ui.NewTester(scanReader.view, 1200, 760)
+	scanTT := uxNewTester(scanReader.view, 1200, 760)
 	scanTT.SetDark(true)
 	uxWaitReaderPage(t, scanReader, scanTT, 0)
 	uxWriteShot(t, scanTT, outDir, "08-reader-pdf-dark-scan.png")
@@ -472,10 +670,12 @@ func TestUXScreenshots(t *testing.T) {
 	a.openOCRDialog([]int64{scanAtt})
 	a.ocrDlg.all = false
 	a.ocrDlg.rangeText = "1"
-	ocrTT := ui.NewTester(func(c *ui.Context) {
+	ocrTT := uxNewTester(func(c *ui.Context) {
 		scanReader.view(c)
 		a.ocrDialog(c)
 	}, 960, 640)
+	scanReader.chooseTheme("original", true)
+	uxWaitReaderPage(t, scanReader, ocrTT, 0)
 	settle(ocrTT, 3)
 	uxWriteShot(t, ocrTT, outDir, "09-reader-ocr-dialog.png")
 	a.ocrDlg.open = false
@@ -483,25 +683,68 @@ func TestUXScreenshots(t *testing.T) {
 
 	// Translate popup card in PDF reader.
 	trReader := trShotPDFReader(t)
-	trTT := ui.NewTester(trReader.view, 1200, 760)
+	if en {
+		trReader.opts.Pref = func(key, def string) string {
+			if key == prefTrTo {
+				return "en"
+			}
+			return def
+		}
+		trReader.opts.Translate = func(ctx context.Context, text string, next bool) (trResult, error) {
+			time.Sleep(15 * time.Millisecond)
+			return trResult{
+				Text:     "Translation is a difficult art: one must listen to the rhythm of the original sentence and say it again without losing breath.",
+				Detected: "es",
+				Service:  "微软翻译",
+			}, nil
+		}
+	}
+	trTT := uxNewTester(trReader.view, 1200, 760)
 	settle(trTT, 10)
 	trShotSelectPDF(t, trTT, trReader)
-	trShotCard(t, trTT, trReader)
+	if err := trTT.Click(tr("翻译")); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		trTT.Frame()
+		if st, ok := trReader.tr.snap(); ok && !st.Loading && st.Dst != "" {
+			trTT.Frame()
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	uxWriteShot(t, trTT, outDir, "10-reader-translate-card.png")
 
 	// Translate settings, Termbase settings, Vocab list, Annot colors.
+	if en {
+		_ = a.st.SetPref(prefTrTo, "en")
+		a.langtr.loaded = false
+	}
 	a.set.pane = paneTranslate
-	setTT2 := ui.NewTester(a.settingsView, 920, 720)
+	setTT2 := uxNewTester(a.settingsView, 920, 720)
 	settle(setTT2, 2)
 	uxWriteShot(t, setTT2, outDir, "11-translate-settings.png")
 
-	for _, term := range []termbase.Term{
-		{Src: "self-attention", Dst: "自注意力机制", Pair: "en→zh", Note: "Transformer 核心模块"},
-		{Src: "retrieval-augmented generation", Dst: "检索增强生成", Pair: "en→zh", Note: "缩写 RAG"},
-		{Src: "ablation study", Dst: "消融实验", Pair: "en→zh", Note: "实验章节固定译法"},
-		{Src: "fine-tuning", Dst: "微调", Pair: "en→zh"},
-		{Src: "zero-shot reasoning", Dst: "零样本推理", Pair: "en→zh"},
-	} {
+	var terms []termbase.Term
+	if en {
+		terms = []termbase.Term{
+			{Src: "self-attention", Dst: "Scaled Dot-Product Attention", Pair: "en→en", Note: "Core Transformer module"},
+			{Src: "retrieval-augmented generation", Dst: "RAG", Pair: "en→en", Note: "Standard abbreviation"},
+			{Src: "ablation study", Dst: "Ablation Experiment", Pair: "en→en", Note: "Evaluation section"},
+			{Src: "fine-tuning", Dst: "Task Adaptation", Pair: "en→en"},
+			{Src: "zero-shot reasoning", Dst: "Zero-Shot CoT", Pair: "en→en"},
+		}
+	} else {
+		terms = []termbase.Term{
+			{Src: "self-attention", Dst: "自注意力机制", Pair: "en→zh", Note: "Transformer 核心模块"},
+			{Src: "retrieval-augmented generation", Dst: "检索增强生成", Pair: "en→zh", Note: "缩写 RAG"},
+			{Src: "ablation study", Dst: "消融实验", Pair: "en→zh", Note: "实验章节固定译法"},
+			{Src: "fine-tuning", Dst: "微调", Pair: "en→zh"},
+			{Src: "zero-shot reasoning", Dst: "零样本推理", Pair: "en→zh"},
+		}
+	}
+	for _, term := range terms {
 		_, _ = a.st.AddTerm(term)
 	}
 	a.reloadTerms()
@@ -511,29 +754,47 @@ func TestUXScreenshots(t *testing.T) {
 
 	vItem := a.vocabItemForAttachment("UXATT001", 1)
 	now := time.Now()
-	for _, ve := range []vocab.Entry{
-		{Term: "transduction", Context: "The dominant sequence transduction models are based on complex recurrent networks.", Translation: "转导；序列转换", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:1", PosLabel: "第 1 页", Added: vocab.Stamp(now), Due: vocab.Today(now), Mastery: vocab.MasteryLearning, Step: 2},
-		{Term: "subspace", Context: "Attend to information from different representation subspaces at different positions.", Translation: "子空间", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:4", PosLabel: "第 4 页", Added: vocab.Stamp(now.Add(-time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryNew, Step: -1},
-		{Term: "parallelizable", Context: "Recurrent models preclude parallelization within training examples.", Translation: "可并行化的", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:2", PosLabel: "第 2 页", Added: vocab.Stamp(now.Add(-2 * time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryKnown, Step: 4},
-		{Term: "autoregressive", Context: "Previously generated symbols as additional input when generating the next.", Translation: "自回归的", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:3", PosLabel: "第 3 页", Added: vocab.Stamp(now.Add(-3 * time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryLearning, Step: 1},
-	} {
+	var vocabEntries []vocab.Entry
+	if en {
+		vocabEntries = []vocab.Entry{
+			{Term: "transduction", Context: "The dominant sequence transduction models are based on complex recurrent networks.", Translation: "Sequence-to-sequence transformation", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:1", PosLabel: "Page 1", Added: vocab.Stamp(now), Due: vocab.Today(now), Mastery: vocab.MasteryLearning, Step: 2},
+			{Term: "subspace", Context: "Attend to information from different representation subspaces at different positions.", Translation: "Lower-dimensional linear subspace", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:4", PosLabel: "Page 4", Added: vocab.Stamp(now.Add(-time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryNew, Step: -1},
+			{Term: "parallelizable", Context: "Recurrent models preclude parallelization within training examples.", Translation: "Capable of parallel computation", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:2", PosLabel: "Page 2", Added: vocab.Stamp(now.Add(-2 * time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryKnown, Step: 4},
+			{Term: "autoregressive", Context: "Previously generated symbols as additional input when generating the next.", Translation: "Sequential token-by-token generation", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:3", PosLabel: "Page 3", Added: vocab.Stamp(now.Add(-3 * time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryLearning, Step: 1},
+		}
+	} else {
+		vocabEntries = []vocab.Entry{
+			{Term: "transduction", Context: "The dominant sequence transduction models are based on complex recurrent networks.", Translation: "转导；序列转换", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:1", PosLabel: "第 1 页", Added: vocab.Stamp(now), Due: vocab.Today(now), Mastery: vocab.MasteryLearning, Step: 2},
+			{Term: "subspace", Context: "Attend to information from different representation subspaces at different positions.", Translation: "子空间", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:4", PosLabel: "第 4 页", Added: vocab.Stamp(now.Add(-time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryNew, Step: -1},
+			{Term: "parallelizable", Context: "Recurrent models preclude parallelization within training examples.", Translation: "可并行化的", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:2", PosLabel: "第 2 页", Added: vocab.Stamp(now.Add(-2 * time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryKnown, Step: 4},
+			{Term: "autoregressive", Context: "Previously generated symbols as additional input when generating the next.", Translation: "自回归的", Item: vItem, AttachmentKey: "UXATT001", Pos: "page:3", PosLabel: "第 3 页", Added: vocab.Stamp(now.Add(-3 * time.Hour)), Due: vocab.Today(now), Mastery: vocab.MasteryLearning, Step: 1},
+		}
+	}
+	for _, ve := range vocabEntries {
 		_, _ = a.st.AddVocab(ve)
 	}
 	a.vocabReload()
-	vocabTT := ui.NewTester(a.vocabView, 1040, 680)
+	vocabTT := uxNewTester(a.vocabView, 1040, 680)
 	settle(vocabTT, 2)
 	uxWriteShot(t, vocabTT, outDir, "13-vocab-list.png")
 
 	// 12-color annotation settings (seeded to 10 meaningful academic colors).
 	palette := append([]reader.AnnotColor(nil), reader.DefaultAnnotColors...)
-	palette = append(palette,
-		reader.AnnotColor{Value: "#00a6a6", Name: "数据与实验"},
-		reader.AnnotColor{Value: "#7a5cff", Name: "核心公式"},
-	)
+	if en {
+		palette = append(palette,
+			reader.AnnotColor{Value: "#00a6a6", Name: "Data & Experiments"},
+			reader.AnnotColor{Value: "#7a5cff", Name: "Core Equations"},
+		)
+	} else {
+		palette = append(palette,
+			reader.AnnotColor{Value: "#00a6a6", Name: "数据与实验"},
+			reader.AnnotColor{Value: "#7a5cff", Name: "核心公式"},
+		)
+	}
 	_ = a.saveAnnotColors(palette)
 	a.set.colors.load(palette)
 	a.set.colors.usageOn = false
-	annotTT := ui.NewTester(func(c *ui.Context) {
+	annotTT := uxNewTester(func(c *ui.Context) {
 		ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 			a.set.pane = paneReader
 			a.settingsNav(c)
@@ -550,9 +811,13 @@ func TestUXScreenshots(t *testing.T) {
 	// ------------------------------------------------------------------
 	autobibState.mu.Lock()
 	autobibState.loaded = true
+	scope1 := "自然语言处理"
+	if en {
+		scope1 = "Natural Language Processing"
+	}
 	autobibState.targets = []autobib.Target{
-		{ID: "ab-thesis", Path: "/Users/researcher/Documents/Thesis/chapters/refs.bib", Format: autobib.FormatBibTeX, ScopeName: "自然语言处理"},
-		{ID: "ab-all", Path: "/Users/researcher/Documents/Papers/gotero-library.bib", Format: autobib.FormatBibLaTeX, ScopeName: "我的文库"},
+		{ID: "ab-thesis", Path: "/Users/researcher/Documents/Thesis/chapters/refs.bib", Format: autobib.FormatBibTeX, ScopeName: scope1},
+		{ID: "ab-all", Path: "/Users/researcher/Documents/Papers/gotero-library.bib", Format: autobib.FormatBibLaTeX, ScopeName: tr(libName)},
 	}
 	autobibState.states = map[string]autobibTargetState{
 		"ab-thesis": {done: true, count: 186, at: time.Date(2026, 12, 3, 10, 42, 0, 0, time.Local)},
@@ -567,7 +832,7 @@ func TestUXScreenshots(t *testing.T) {
 	a.hub.kind = hubKindOptions[0]
 	a.hub.since = hubSinceOptions[0]
 	a.hubReload()
-	hubTT := ui.NewTester(a.notesHubView, 1020, 680)
+	hubTT := uxNewTester(a.notesHubView, 1020, 680)
 	settle(hubTT, 3)
 	uxWriteShot(t, hubTT, outDir, "16-notes-hub.png")
 
@@ -578,7 +843,7 @@ func TestUXScreenshots(t *testing.T) {
 	settle(mainTT, 2)
 
 	// Quick tag picker dialog over main library.
-	tagTT := ui.NewTester(a.rootView, 1400, 800)
+	tagTT := uxNewTester(a.rootView, 1400, 800)
 	settle(tagTT, 2)
 	if err := tagTT.Click("Attention Is All You Need"); err != nil {
 		t.Fatal(err)
@@ -586,7 +851,11 @@ func TestUXScreenshots(t *testing.T) {
 	settle(tagTT, 2)
 	tagTT.Key(ui.Cmd|ui.Shift, ui.KeyB)
 	settle(tagTT, 2)
-	tagTT.Type("方法")
+	if en {
+		tagTT.Type("Method")
+	} else {
+		tagTT.Type("方法")
+	}
 	settle(tagTT, 2)
 	uxWriteShot(t, tagTT, outDir, "18-tags-quick.png")
 	a.srch.tp.qt = quickTagState{}
@@ -597,7 +866,7 @@ func TestUXScreenshots(t *testing.T) {
 	a.cmdSel = 0
 	a.inputFocused = false
 	a.cmdList.Selected = nil
-	cmdTT := ui.NewTester(func(c *ui.Context) {
+	cmdTT := uxNewTester(func(c *ui.Context) {
 		a.rootView(c)
 		ui.Overlay(c, func() {
 			ui.Column(c.Key("ux-cmd-backdrop")).Absolute().Left(0).Top(0).Size(1400, 800).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
@@ -611,13 +880,13 @@ func TestUXScreenshots(t *testing.T) {
 	uxWriteShot(t, cmdTT, outDir, "19-command-palette.png")
 
 	// Add by identifier (DOI / ISBN / arXiv) popover.
-	lookTT := ui.NewTester(a.rootView, 1400, 800)
+	lookTT := uxNewTester(a.rootView, 1400, 800)
 	a.look.open = true
 	a.look.text = "10.1038/s41586-024-07487-w\narXiv:2402.17764"
 	a.look.msgTitle = ""
 	a.look.msg = ""
 	settle(lookTT, 2)
-	if lookTT.HasText("输入标签，或从下面挑一个") {
+	if lookTT.HasText(tr("输入标签，或从下面挑一个")) {
 		t.Fatal("quick tag picker still open in lookup screenshot")
 	}
 	uxWriteShot(t, lookTT, outDir, "20-lookup-identifier.png")
@@ -647,7 +916,9 @@ func TestUXScreenshots(t *testing.T) {
 	})
 	migApp.mig.step = migStepPreview
 	migApp.migBegin()
-	migTT := ui.NewTester(migApp.migrateView, 680, 560)
+	migApp.dir = "/Users/researcher/Gotero"
+	migApp.mig.totalItems = 1428
+	migTT := uxNewTester(migApp.migrateView, 680, 560)
 	settle(migTT, 2)
 	uxWriteShot(t, migTT, outDir, "21-migrate-wizard.png")
 
@@ -659,18 +930,26 @@ func TestUXScreenshots(t *testing.T) {
 	_ = a.st.SetPref(prefWebDAVInitializedURL, "https://dav.jianguoyun.com/dav/Gotero/")
 	_ = a.st.SetPref(prefWebDAVAuto, "1")
 	_ = a.st.SetPref(prefWebDAVLastSyncAt, "2026-12-03 13:20:18")
-	_ = a.st.SetPref(prefWebDAVLastSummary, "上传 18 · 下载 6 · 跳过 142 · 附件 12 个（坚果云 WebDAV）")
+	if en {
+		_ = a.st.SetPref(prefWebDAVLastSummary, "Uploaded 18 · Downloaded 6 · Skipped 142 · 12 attachments")
+	} else {
+		_ = a.st.SetPref(prefWebDAVLastSummary, "上传 18 · 下载 6 · 跳过 142 · 附件 12 个（坚果云 WebDAV）")
+	}
 	a.set.pane = paneSync
-	syncTT := ui.NewTester(a.settingsView, 920, 740)
+	syncTT := uxNewTester(a.settingsView, 920, 740)
 	settle(syncTT, 2)
 	uxWriteShot(t, syncTT, outDir, "22-webdav-sync.png")
 
 	// Browser capture extension ("Gotero 抓取") settings + 4-digit pairing dialog.
+	client1Name, client2Name, pairName := "Gotero 抓取（实验室桌面）", "Gotero 抓取（笔记本）", "Gotero 抓取扩展"
+	if en {
+		client1Name, client2Name, pairName = "Gotero Capture (Lab Desktop)", "Gotero Capture (Laptop)", "Gotero Capture Extension"
+	}
 	pairedRaw, err := json.Marshal([]persistedCaptureClient{
 		{
 			TokenHash:  "hash-chrome-01",
 			ClientID:   "ext-chrome-ux",
-			ClientName: "Gotero 抓取（实验室桌面）",
+			ClientName: client1Name,
 			Browser:    "Chrome",
 			CreatedAt:  time.Now().Add(-72 * time.Hour),
 			LastUsedAt: time.Now().Add(-8 * time.Minute),
@@ -678,7 +957,7 @@ func TestUXScreenshots(t *testing.T) {
 		{
 			TokenHash:  "hash-firefox-02",
 			ClientID:   "ext-firefox-ux",
-			ClientName: "Gotero 抓取（笔记本）",
+			ClientName: client2Name,
 			Browser:    "Firefox",
 			CreatedAt:  time.Now().Add(-24 * time.Hour),
 			LastUsedAt: time.Now().Add(-2 * time.Hour),
@@ -703,12 +982,12 @@ func TestUXScreenshots(t *testing.T) {
 	capSt.activePair = &connector.PairingChallenge{
 		PairID:    "pair-ux-demo",
 		Code:      "4829",
-		Name:      "Gotero 抓取扩展",
+		Name:      pairName,
 		Browser:   "Chrome",
 		ExpiresAt: time.Now().Add(2*time.Minute + 45*time.Second),
 	}
 	capSt.mu.Unlock()
-	pairTT := ui.NewTester(a.capturePairDialogView, 480, 340)
+	pairTT := uxNewTester(a.capturePairDialogView, 480, 340)
 	settle(pairTT, 2)
 	uxWriteShot(t, pairTT, outDir, "24-capture-pair-dialog.png")
 
@@ -716,21 +995,25 @@ func TestUXScreenshots(t *testing.T) {
 	// 6. 社区插件与 AI：.xpi 插件管理 / 本机 MCP / 外观设置 / 关于与自动更新
 	// ------------------------------------------------------------------
 	xpiApp := xpiTestApp(t)
-	xpiReadingList := writeAppXPI(t, "reading-list@example.com", "Reading List", `function startup() { Zotero.ItemTreeManager.registerColumn({ dataKey: "rl", label: "阅读清单" }); Zotero.MenuManager.registerMenu({ menuID: "rl-menu", label: "加入阅读清单" }); }`)
-	xpiZoplicate := writeAppXPI(t, "zoplicate@example.com", "Zoplicate", `function startup() { Zotero.PreferencePanes.register({ pluginID: "zoplicate@example.com", label: "Zoplicate 查重" }); }`)
-	xpiActions := writeAppXPI(t, "actions-tags@example.com", "Actions & Tags", `function startup() { Zotero.MenuManager.registerMenu({ menuID: "at-menu", label: "批量执行动作" }); Zotero.PreferencePanes.register({ pluginID: "actions-tags@example.com", label: "Actions & Tags" }); }`)
+	rlCol, rlMenu, zopLabel, atMenu := "阅读清单", "加入阅读清单", "Zoplicate 查重", "批量执行动作"
+	if en {
+		rlCol, rlMenu, zopLabel, atMenu = "Reading List", "Add to Reading List", "Zoplicate", "Batch Actions"
+	}
+	xpiReadingList := writeAppXPI(t, "reading-list@example.com", "Reading List", fmt.Sprintf(`function startup() { Zotero.ItemTreeManager.registerColumn({ dataKey: "rl", label: %q }); Zotero.MenuManager.registerMenu({ menuID: "rl-menu", label: %q }); }`, rlCol, rlMenu))
+	xpiZoplicate := writeAppXPI(t, "zoplicate@example.com", "Zoplicate", fmt.Sprintf(`function startup() { Zotero.PreferencePanes.register({ pluginID: "zoplicate@example.com", label: %q }); }`, zopLabel))
+	xpiActions := writeAppXPI(t, "actions-tags@example.com", "Actions & Tags", fmt.Sprintf(`function startup() { Zotero.MenuManager.registerMenu({ menuID: "at-menu", label: %q }); Zotero.PreferencePanes.register({ pluginID: "actions-tags@example.com", label: "Actions & Tags" }); }`, atMenu))
 	for _, p := range []string{xpiReadingList, xpiZoplicate, xpiActions} {
 		if _, err := xpiApp.xpi.Install(context.Background(), p); err != nil {
 			t.Fatal(err)
 		}
 	}
 	xpiApp.plugSel = "xpi:reading-list@example.com"
-	plugTT := ui.NewTester(xpiApp.pluginsView, 820, 560)
+	plugTT := uxNewTester(xpiApp.pluginsView, 820, 560)
 	settle(plugTT, 2)
 	uxWriteShot(t, plugTT, outDir, "25-xpi-plugins.png")
 
 	_ = a.st.SetPref(prefMCPEnabled, "true")
-	mcpTT := ui.NewTester(func(c *ui.Context) {
+	mcpTT := uxNewTester(func(c *ui.Context) {
 		ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 			a.set.pane = paneAdvanced
 			a.settingsNav(c)
@@ -745,18 +1028,22 @@ func TestUXScreenshots(t *testing.T) {
 	a.set.accent = "#2563eb"
 	a.set.accentOwn = true
 	a.set.pane = paneAppearance
-	appTT := ui.NewTester(a.settingsView, 920, 680)
+	appTT := uxNewTester(a.settingsView, 920, 680)
 	settle(appTT, 2)
 	uxWriteShot(t, appTT, outDir, "27-appearance-settings.png")
 
 	// About & Auto-Updater window showing available update state.
 	updApp := testApp(t)
+	releaseNotes := "• 优化扫描件深色反色清晰度与多栏批注渲染\n• 新增 WebDAV 增量同步状态摘要与冲突找回"
+	if en {
+		releaseNotes = "• Improved scanned PDF dark-mode inversion clarity & multi-column annotations\n• Added WebDAV incremental sync summary & conflict recovery"
+	}
 	updBackend := &mockUpdateBackend{
 		enabled: true,
 		checkFn: func(context.Context, bool) (*updateCandidate, error) {
 			return &updateCandidate{
 				Version: "0.1.1",
-				Notes:   "• 优化扫描件深色反色清晰度与多栏批注渲染\n• 新增 WebDAV 增量同步状态摘要与冲突找回",
+				Notes:   releaseNotes,
 			}, nil
 		},
 	}
@@ -764,7 +1051,7 @@ func TestUXScreenshots(t *testing.T) {
 	if err := updApp.updater().Check(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	aboutTT := ui.NewTester(updApp.aboutView, 520, 440)
+	aboutTT := uxNewTester(updApp.aboutView, 520, 440)
 	settle(aboutTT, 2)
 	uxWriteShot(t, aboutTT, outDir, "28-about-updater.png")
 	_ = fmt.Sprintf("generated 28 UX screenshots in %s", outDir)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/i18n"
 	"gotero/internal/icons"
 	"gotero/internal/plugin"
 	"gotero/internal/xpi"
@@ -52,7 +53,7 @@ func (a *App) pluginsSidebar(c *ui.Context, xpis []xpi.PluginInfo, natives []plu
 	t := c.Theme()
 	ui.Column(c).Width(230).Gap(1).Background(t.Surface).Children(func() {
 		ui.Row(c).Height(40).Padding(0, 12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "插件").FontSize(11).Bold().TextColor(t.TextMuted)
+			ui.Text(c, tr("插件")).FontSize(11).Bold().TextColor(t.TextMuted)
 		})
 		ui.Scroll(c).Grow(1).Gap(1).Padding(0, 6).Children(func() {
 			for _, p := range xpis {
@@ -65,9 +66,9 @@ func (a *App) pluginsSidebar(c *ui.Context, xpis []xpi.PluginInfo, natives []plu
 			}
 		})
 		ui.Column(c).Padding(8).Children(func() {
-			label := "从文件安装…"
+			label := tr("从文件安装…")
 			if a.plugXPI.installing {
-				label = "安装中…"
+				label = tr("安装中…")
 			}
 			b := ui.Button(c, label).Height(28).FillWidth().Background(t.Background)
 			if a.plugXPI.installing {
@@ -109,26 +110,26 @@ func (a *App) pluginRow(c *ui.Context, key, name, status string, off, danger boo
 func xpiPluginStatus(state string) (status string, off, danger bool) {
 	switch state {
 	case xpiStateRunning:
-		return "运行中", false, false
+		return tr("运行中"), false, false
 	case xpiStateStarting:
-		return "启动中", false, false
+		return tr("启动中"), false, false
 	case xpiStateFailed:
-		return "启动失败", false, true
+		return tr("启动失败"), false, true
 	default:
-		return "已关闭", true, false
+		return tr("已关闭"), true, false
 	}
 }
 
 func nativePluginStatus(p plugin.PluginInfo) (status string, off, danger bool) {
 	switch {
 	case p.Missing:
-		return "文件缺失", false, true
+		return tr("文件缺失"), false, true
 	case p.Running:
-		return "运行中", false, false
+		return tr("运行中"), false, false
 	case p.Enabled:
-		return "启动失败", false, true
+		return tr("启动失败"), false, true
 	default:
-		return "已关闭", true, false
+		return tr("已关闭"), true, false
 	}
 }
 
@@ -138,7 +139,7 @@ func (a *App) pluginsDetail(c *ui.Context, xpis []xpi.PluginInfo, natives []plug
 		switch {
 		case len(xpis) == 0 && len(natives) == 0:
 			ui.Box(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "还没有插件，点左下角安装").FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, tr("还没有插件，点左下角安装")).FontSize(12).TextColor(t.TextMuted)
 			})
 		case strings.HasPrefix(a.plugSel, "xpi:"):
 			if p, ok := findXPIPlugin(xpis, strings.TrimPrefix(a.plugSel, "xpi:")); ok {
@@ -160,25 +161,29 @@ func (a *App) xpiPluginDetail(c *ui.Context, p xpi.PluginInfo) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, p.Name).FontSize(17).Bold().Grow(1).SingleLine()
 		label := ui.ButtonBase(c.Key("xpi-enabled-label-" + p.ID)).Padding(0).Radius(0).Children(func() {
-			ui.Text(c, "启用").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, tr("启用")).FontSize(12).TextColor(t.TextMuted)
 		})
 		if label.Clicked() {
 			a.setXPIPluginEnabled(p.ID, !p.Enabled)
 		}
 		on := p.Enabled
-		if ui.Switch(c.Key("xpi-enabled-"+p.ID), &on).Label("启用").Changed() {
+		if ui.Switch(c.Key("xpi-enabled-"+p.ID), &on).Label(tr("启用")).Changed() {
 			a.setXPIPluginEnabled(p.ID, on)
 		}
 	})
-	ui.Text(c, "版本 "+p.Version+" · Zotero 原版插件").FontSize(11).TextColor(t.TextMuted)
+	ui.Text(c, trf("版本 %s · Zotero 原版插件", p.Version)).FontSize(11).TextColor(t.TextMuted)
 	a.xpiPluginBanner(c, p)
 	if rows := xpiPluginAdds(p.Reg); len(rows) > 0 {
 		ui.Divider(c)
-		ui.Text(c, "这个插件加了什么").FontSize(12).Bold()
+		ui.Text(c, tr("这个插件加了什么")).FontSize(12).Bold()
+		colW := float32(76)
+		if i18n.Current() == i18n.EnUS {
+			colW = 104
+		}
 		ui.Column(c).Gap(6).Children(func() {
 			for _, row := range rows {
 				ui.Row(c).Gap(8).Children(func() {
-					ui.Text(c, row[0]).FontSize(12).TextColor(t.TextMuted).Width(76).SingleLine()
+					ui.Text(c, row[0]).FontSize(12).TextColor(t.TextMuted).Width(colW).SingleLine()
 					ui.Text(c, row[1]).FontSize(12).Grow(1).SingleLine()
 				})
 			}
@@ -186,13 +191,13 @@ func (a *App) xpiPluginDetail(c *ui.Context, p xpi.PluginInfo) {
 	}
 	ui.Spacer(c)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "第三方插件能读写你的文库，只装信得过的").FontSize(11).TextColor(t.TextMuted).Grow(1).SingleLine()
+		ui.Text(c, tr("第三方插件能读写你的文库，只装信得过的")).FontSize(11).TextColor(t.TextMuted).Grow(1).SingleLine()
 		a.pluginSettingsButton(c, p)
-		if ui.Button(c, "卸载").TextColor(t.Danger).Clicked() {
+		if ui.Button(c, tr("卸载")).TextColor(t.Danger).Clicked() {
 			a.plugXPI.ask = true
 		}
 	})
-	if ui.AlertDialog(c, &a.plugXPI.ask, "卸载 "+p.Name+"？", "插件和它的设置都会删除。", "取消", "卸载") == 1 {
+	if ui.AlertDialog(c, &a.plugXPI.ask, trf("卸载 %s？", p.Name), tr("插件和它的设置都会删除。"), tr("取消"), tr("卸载")) == 1 {
 		a.uninstallXPIPlugin(p.ID)
 	}
 }
@@ -210,21 +215,21 @@ func (a *App) xpiPluginBanner(c *ui.Context, p xpi.PluginInfo) {
 		ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(color)
 		ui.Column(c).Grow(1).Gap(2).Children(func() {
 			if p.State == xpiStateFailed {
-				ui.Text(c, "这个插件没能启动").FontSize(12)
+				ui.Text(c, tr("这个插件没能启动")).FontSize(12)
 				ui.Text(c, truncate(p.Err, 200)).FontSize(11).TextColor(t.TextMuted)
 			} else {
-				ui.Text(c, fmt.Sprintf("已启动，有 %d 项功能 Gotero 还不支持，用到时可能没反应", len(p.Missing))).FontSize(12)
+				ui.Text(c, trf("已启动，有 %d 项功能 Gotero 还不支持，用到时可能没反应", len(p.Missing))).FontSize(12)
 			}
 		})
-		if ui.Button(c, "复制详情").Height(24).Background(t.Background).Clicked() {
+		if ui.Button(c, tr("复制详情")).Height(24).Background(t.Background).Clicked() {
 			c.WriteClipboard(xpiPluginDetails(p))
-			c.Toast("已复制")
+			c.Toast(tr("已复制"))
 		}
 	})
 }
 
 func xpiPluginDetails(p xpi.PluginInfo) string {
-	lines := []string{"ID: " + p.ID, "版本: " + p.Version, "错误: " + p.Err}
+	lines := []string{"ID: " + p.ID, tr("版本: ") + p.Version, tr("错误: ") + p.Err}
 	lines = append(lines, p.Missing...)
 	return strings.Join(lines, "\n")
 }
@@ -232,16 +237,16 @@ func xpiPluginDetails(p xpi.PluginInfo) string {
 func xpiPluginAdds(reg xpi.Registrations) [][2]string {
 	out := [][2]string{}
 	if reg.Menus > 0 {
-		out = append(out, [2]string{"菜单", itoa(reg.Menus) + " 项"})
+		out = append(out, [2]string{tr("菜单"), trf("%d 项", reg.Menus)})
 	}
 	if reg.Columns > 0 {
-		out = append(out, [2]string{"列表列", itoa(reg.Columns) + " 列"})
+		out = append(out, [2]string{tr("列表列"), trf("%d 列", reg.Columns)})
 	}
 	if reg.Sections > 0 {
-		out = append(out, [2]string{"条目面板", itoa(reg.Sections) + " 块"})
+		out = append(out, [2]string{tr("条目面板"), trf("%d 块", reg.Sections)})
 	}
 	if reg.PrefPanes > 0 {
-		out = append(out, [2]string{"设置页", itoa(reg.PrefPanes) + " 页"})
+		out = append(out, [2]string{tr("设置页"), trf("%d 页", reg.PrefPanes)})
 	}
 	return out
 }
@@ -251,41 +256,41 @@ func (a *App) nativePluginDetail(c *ui.Context, p plugin.PluginInfo) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, p.Name).FontSize(17).Bold().Grow(1).SingleLine()
 		on := p.Enabled
-		if ui.Switch(c.Key("enable-"+p.Name), &on).Label("启用").Changed() {
+		if ui.Switch(c.Key("enable-"+p.Name), &on).Label(tr("启用")).Changed() {
 			if err := a.plugins.SetEnabled(p.Name, on); err != nil {
 				a.plugFlash = err.Error()
 			} else if on {
-				a.plugFlash = p.Name + " 已启用"
+				a.plugFlash = trf("%s 已启用", p.Name)
 			} else {
-				a.plugFlash = p.Name + " 已关闭"
+				a.plugFlash = trf("%s 已关闭", p.Name)
 			}
 		}
 	})
 	ui.Text(c, p.Version+"  ·  "+p.Description).FontSize(11).TextColor(t.TextMuted)
 	switch {
 	case p.Missing:
-		ui.Text(c, "插件目录里没有 manifest.json").FontSize(12).TextColor(t.Danger)
+		ui.Text(c, tr("插件目录里没有 manifest.json")).FontSize(12).TextColor(t.Danger)
 	case p.Error != "":
-		ui.Text(c, "错误："+p.Error).FontSize(12).TextColor(t.Danger)
+		ui.Text(c, tr("错误：")+p.Error).FontSize(12).TextColor(t.Danger)
 	case p.Running:
-		ui.Text(c, "作为独立进程运行").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, tr("作为独立进程运行")).FontSize(12).TextColor(t.TextMuted)
 	case p.Enabled:
-		ui.Text(c, "已启用但没有运行").FontSize(12).TextColor(t.Danger)
+		ui.Text(c, tr("已启用但没有运行")).FontSize(12).TextColor(t.Danger)
 	default:
-		ui.Text(c, "已关闭").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, tr("已关闭")).FontSize(12).TextColor(t.TextMuted)
 	}
 	if len(p.Manifest.Commands) > 0 {
-		ui.Text(c, "命令").FontSize(11).Bold()
+		ui.Text(c, tr("命令")).FontSize(11).Bold()
 		for _, cmd := range p.Manifest.Commands {
 			ui.Text(c, cmd.ID+"  ·  "+cmd.Title).FontSize(12)
 		}
 	}
 	if len(p.Manifest.Events) > 0 {
-		ui.Text(c, "事件 · "+join(p.Manifest.Events)).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, tr("事件 · ")+join(p.Manifest.Events)).FontSize(11).TextColor(t.TextMuted)
 	}
 	if len(p.Manifest.Settings) > 0 {
 		ui.Divider(c)
-		ui.Text(c, "设置").FontSize(11).Bold()
+		ui.Text(c, tr("设置")).FontSize(11).Bold()
 		for _, s := range p.Manifest.Settings {
 			a.setting(c, p, s)
 		}
@@ -364,5 +369,5 @@ func (a *App) saveSetting(name, key string, value any) {
 		a.plugFlash = err.Error()
 		return
 	}
-	a.plugFlash = fmt.Sprintf("已保存 %s.%s = %v", name, key, value)
+	a.plugFlash = trf("已保存 %s.%s = %v", name, key, value)
 }

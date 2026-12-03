@@ -29,9 +29,9 @@ func trMiniButton(c *ui.Context, label string, busy bool) ui.Element {
 }
 
 func (a *App) trTitleButton(c *ui.Context, id int64, has bool) {
-	label := "翻译标题"
+	label := tr("翻译标题")
 	if has {
-		label = "重新翻译标题"
+		label = tr("重新翻译标题")
 	}
 	if trMiniButton(c, label, a.trItemBusy(trItemKey(id, "title"))).Clicked() {
 		a.trTranslateItemField(id, "title")
@@ -39,9 +39,9 @@ func (a *App) trTitleButton(c *ui.Context, id int64, has bool) {
 }
 
 func (a *App) trAbstractButton(c *ui.Context, id int64, has bool) {
-	label := "翻译摘要"
+	label := tr("翻译摘要")
 	if has {
-		label = "重新翻译摘要"
+		label = tr("重新翻译摘要")
 	}
 	if trMiniButton(c, label, a.trItemBusy(trItemKey(id, "abstract"))).Clicked() {
 		a.trTranslateItemField(id, "abstract")
@@ -53,7 +53,7 @@ func (a *App) trTitleLine(c *ui.Context, t *ui.Theme, d *store.Detail) {
 	if v == "" {
 		return
 	}
-	a.trTranslationLine(c, t, d, v, extraTitleTr, "标题", 4, 0)
+	a.trTranslationLine(c, t, d, v, extraTitleTr, tr("标题"), 4, 0)
 }
 
 func (a *App) trAbstractLine(c *ui.Context, t *ui.Theme, d *store.Detail) {
@@ -61,17 +61,17 @@ func (a *App) trAbstractLine(c *ui.Context, t *ui.Theme, d *store.Detail) {
 	if v == "" {
 		return
 	}
-	a.trTranslationLine(c, t, d, v, extraAbsTr, "摘要", 8, 4)
+	a.trTranslationLine(c, t, d, v, extraAbsTr, tr("摘要"), 8, 4)
 }
 
 func (a *App) trTranslationLine(c *ui.Context, t *ui.Theme, d *store.Detail, text, field, label string, lines int, top float32) {
 	ui.Row(c).Gap(6).AlignItems(ui.Start).Margin(top, 0, 0, 4).Children(func() {
 		ui.Text(c, text).FontSize(12).TextColor(t.TextMuted).LineHeight(1.45).Selectable().MaxLines(lines).Grow(1).Shrink(1)
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-			if barTextButton(c, "编辑").Clicked() {
+			if barTextButton(c, tr("编辑")).Clicked() {
 				a.trOpenEdit(d.ID, field, label)
 			}
-			if barTextButton(c, "清除").Clicked() {
+			if barTextButton(c, tr("清除")).Clicked() {
 				a.trClearTranslation(d.ID, field, label)
 			}
 		})
@@ -108,7 +108,7 @@ func (a *App) trClearTranslation(id int64, field, label string) {
 		return
 	}
 	a.refreshItem(id)
-	a.setStatus(label + "译文已清除")
+	a.setStatus(trf("%s译文已清除", label))
 }
 
 func (a *App) trEditDialog(c *ui.Context) {
@@ -118,23 +118,23 @@ func (a *App) trEditDialog(c *ui.Context) {
 	}
 	ui.Modal(c, &e.open, func() {
 		ui.Column(c).Width(440).Gap(8).Children(func() {
-			ui.Text(c, "编辑"+e.label+"译文").Bold()
-			ui.TextArea(c, &e.text).Lines(3, 10).AutoFocus().Label(e.label + "译文")
+			ui.Text(c, trf("编辑%s译文", e.label)).Bold()
+			ui.TextArea(c, &e.text).Lines(3, 10).AutoFocus().Label(trf("%s译文", e.label))
 			if e.msg != "" {
 				ui.Text(c, e.msg).FontSize(11).TextColor(c.Theme().Danger)
 			}
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
+				if ui.Button(c, tr("取消")).Clicked() {
 					e.open = false
 				}
-				if ui.Button(c, "保存").Clicked() {
+				if ui.Button(c, tr("保存")).Clicked() {
 					if err := a.saveItemExtra(e.id, e.field, e.text); err != nil {
 						e.msg = err.Error()
 						return
 					}
 					e.open = false
 					a.refreshItem(e.id)
-					a.setStatus(e.label + "译文已保存")
+					a.setStatus(trf("%s译文已保存", e.label))
 				}
 			})
 		})
@@ -146,12 +146,12 @@ func (a *App) trMenuVisible(ids []int64) bool {
 }
 
 func (a *App) trMenuLabel(ids []int64, withAbstract bool) string {
-	label := "翻译标题"
+	label := tr("翻译标题")
 	if withAbstract {
-		label = "翻译标题和摘要"
+		label = tr("翻译标题和摘要")
 	}
 	if len(a.regularIDs(ids)) > 1 {
-		label += "（批量）"
+		label += tr("（批量）")
 	}
 	return label
 }

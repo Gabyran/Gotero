@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -166,7 +165,7 @@ func (a *App) heatInfoRow(c *ui.Context, t *ui.Theme, d *store.Detail) {
 		}
 		row.Children(func() {
 			ui.Text(c, heatDuration(rd.Secs)).FontSize(12.5).SingleLine()
-			ui.Text(c, fmt.Sprintf("最久是在第 %d %s", rd.Top, heatUnitName(rd.Kind))).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, heatLongestText(rd.Top, rd.Kind)).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
 			ui.Icon(c, icons.Get("chevron-right")).FontSize(11).TextColor(t.TextMuted).Rotate(90)
 		})
 		if row.Clicked() {
@@ -221,9 +220,9 @@ func (a *App) heatChart(c *ui.Context, t *ui.Theme, d store.ReadTimeDetail) {
 			}
 		})
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprintf("第 1 %s", heatUnitName(d.Kind))).FontSize(10.5).TextColor(t.TextMuted)
+			ui.Text(c, heatUnitPos(1, d.Kind)).FontSize(10.5).TextColor(t.TextMuted)
 			ui.Spacer(c)
-			ui.Text(c, fmt.Sprintf("第 %d %s", span, heatUnitName(d.Kind))).FontSize(10.5).TextColor(t.TextMuted)
+			ui.Text(c, heatUnitPos(span, d.Kind)).FontSize(10.5).TextColor(t.TextMuted)
 		})
 	})
 }
@@ -241,15 +240,15 @@ func (a *App) heatSidebarBar(c *ui.Context, t *ui.Theme, id int64, jump func(uni
 	ui.Column(c).Shrink(0).Padding(6, 10, 8, 10).Gap(5).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Get("book-open")).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, "阅读热度").FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, tr("阅读热度")).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			ui.Spacer(c)
 			ui.Text(c, heatDuration(d.Secs)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		})
 		ui.Row(c).Height(10).Gap(1).Children(func() {
 			for _, s := range segs {
-				name := fmt.Sprintf("第 %d %s", s.from, heatUnitName(d.Kind))
+				name := heatUnitPos(s.from, d.Kind)
 				cell := ui.Box(c).Height(10).Grow(1).Radius(2).Focusable().Background(heatFill(t, s.secs, max, false)).
-					Label(name).Tooltip(name + "，读了 " + heatDuration(s.secs))
+					Label(name).Tooltip(name + tr("，读了 ") + heatDuration(s.secs))
 				if cell.Clicked() {
 					jump(s.from)
 				}

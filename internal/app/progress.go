@@ -254,23 +254,23 @@ func progressDate(unix int64) string {
 	}
 	t := time.Unix(unix, 0)
 	if t.Year() == time.Now().Year() {
-		return fmt.Sprintf("%d月%d日", int(t.Month()), t.Day())
+		return trf("%d月%d日", int(t.Month()), t.Day())
 	}
-	return fmt.Sprintf("%d年%d月%d日", t.Year(), int(t.Month()), t.Day())
+	return trf("%d年%d月%d日", t.Year(), int(t.Month()), t.Day())
 }
 
 func progressHint(e progressEntry) string {
 	var parts []string
 	switch {
 	case e.Pct >= 100:
-		parts = append(parts, "已读完")
+		parts = append(parts, tr("已读完"))
 	case e.Kind == store.ReadKindPDF && e.Total > 0:
-		parts = append(parts, fmt.Sprintf("读到第 %d / %d 页", e.Pos, e.Total))
+		parts = append(parts, trf("读到第 %d / %d 页", e.Pos, e.Total))
 	default:
-		parts = append(parts, fmt.Sprintf("读到全书 %d%%", e.Pct))
+		parts = append(parts, trf("读到全书 %d%%", e.Pct))
 	}
 	if d := progressDate(e.Updated); d != "" {
-		parts = append(parts, "上次阅读 "+d)
+		parts = append(parts, tr("上次阅读 ")+d)
 	}
 	return strings.Join(parts, " · ")
 }

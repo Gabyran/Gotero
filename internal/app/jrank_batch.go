@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/jrank"
 	"gotero/internal/store"
@@ -13,11 +11,11 @@ func (a *App) jrankScopeLabel() string {
 	case "coll":
 		return a.collName(a.cur.id)
 	case "tag":
-		return "标签「" + a.cur.name + "」"
+		return trf("标签「%s」", a.cur.name)
 	case "search":
-		return "这个搜索"
+		return tr("这个搜索")
 	}
-	return "整个文库"
+	return tr("整个文库")
 }
 
 func (a *App) jrankScopeVenues() []jrank.Venue {
@@ -79,23 +77,23 @@ func (a *App) jrankKickBatch(venues []jrank.Venue, ids []int64, what string) {
 	}
 	if !a.jrankReady() {
 		a.openJournalRankSettings()
-		a.setStatus("期刊分区要先在设置里开一个数据源")
+		a.setStatus(tr("期刊分区要先在设置里开一个数据源"))
 		return
 	}
 	if len(venues) == 0 {
-		a.setStatus(what + "里没有能查的期刊名")
+		a.setStatus(trf("%s里没有能查的期刊名", what))
 		return
 	}
 	if a.jrankExtraOn() {
 		a.set.jrank.extraQueue = append(a.set.jrank.extraQueue, ids...)
 	}
 	a.jrank.StartBatch(venues)
-	a.setStatus(fmt.Sprintf("开始更新 %d 本期刊的分区，可以在设置的「期刊分区」里看进度", len(venues)))
+	a.setStatus(trf("开始更新 %d 本期刊的分区，可以在设置的「期刊分区」里看进度", len(venues)))
 }
 
 func (a *App) jrankUpdateSelection(ids []int64) {
 	venues := a.jrankVenuesFor(ids)
-	a.jrankKickBatch(venues, ids, "选中的条目")
+	a.jrankKickBatch(venues, ids, tr("选中的条目"))
 }
 
 func (a *App) jrankUpdateScope() {
@@ -111,27 +109,27 @@ func (a *App) jrankItemMenu(b *itemMenuBuild, ids, top []int64) {
 	if a.jrank == nil {
 		return
 	}
-	label := "更新期刊分区"
+	label := tr("更新期刊分区")
 	if a.inTrash() {
 		return
 	}
 	b.Submenu(label, func(m *ui.Menu) {
-		sel := "更新选中的条目"
+		sel := tr("更新选中的条目")
 		if len(ids) > 1 {
-			sel = fmt.Sprintf("更新选中的 %d 个条目", len(ids))
+			sel = trf("更新选中的 %d 个条目", len(ids))
 		}
 		if m.Item(sel).Chosen() {
 			a.afterBuild(func() { a.jrankUpdateSelection(ids) })
 		}
-		scope := fmt.Sprintf("更新「%s」全部条目", a.jrankScopeLabel())
+		scope := trf("更新「%s」全部条目", a.jrankScopeLabel())
 		if m.Item(scope).Chosen() {
 			a.afterBuild(func() { a.jrankUpdateScope() })
 		}
 		m.Separator()
-		if m.Item("清掉缓存重新查").Chosen() {
+		if m.Item(tr("清掉缓存重新查")).Chosen() {
 			a.afterBuild(func() { a.jrankRefresh(ids) })
 		}
-		if m.Item("把分区写进「其他」字段").Chosen() {
+		if m.Item(tr("把分区写进「其他」字段")).Chosen() {
 			a.afterBuild(func() { a.jrankWriteExtraNow(ids) })
 		}
 	})
@@ -143,11 +141,11 @@ func (a *App) jrankRefresh(ids []int64) {
 	}
 	venues := a.jrankVenuesFor(ids)
 	if len(venues) == 0 {
-		a.setStatus("选中的条目没有期刊名")
+		a.setStatus(tr("选中的条目没有期刊名"))
 		return
 	}
 	n := a.jrank.RefreshVenues(venues)
-	a.setStatus(fmt.Sprintf("重新查 %d 本期刊", n))
+	a.setStatus(trf("重新查 %d 本期刊", n))
 }
 
 func (a *App) jrankAutoLookupWanted() bool {
@@ -171,45 +169,45 @@ func (a *App) settingsBatch(c *ui.Context, t *ui.Theme) {
 	}
 	p := a.jrank.Batch()
 	if p.Total == 0 {
-		a.settingsHint(c, "选中条目右键可以更新一本或几本，这里可以整批更新当前分类或整个文库。")
-		if ui.Button(c, fmt.Sprintf("更新「%s」全部条目", a.jrankScopeLabel())).Clicked() {
+		a.settingsHint(c, tr("选中条目右键可以更新一本或几本，这里可以整批更新当前分类或整个文库。"))
+		if ui.Button(c, trf("更新「%s」全部条目", a.jrankScopeLabel())).Clicked() {
 			a.jrankUpdateScope()
 		}
 		return
 	}
-	title := fmt.Sprintf("正在更新：%d/%d", p.Done, p.Total)
+	title := trf("正在更新：%d/%d", p.Done, p.Total)
 	switch {
 	case !p.Running && p.Remaining > 0:
-		title = fmt.Sprintf("暂停了：%d/%d，还剩 %d 本", p.Done, p.Total, p.Remaining)
+		title = trf("暂停了：%d/%d，还剩 %d 本", p.Done, p.Total, p.Remaining)
 	case !p.Running:
-		title = fmt.Sprintf("上次更新完了：%d 本", p.Total)
+		title = trf("上次更新完了：%d 本", p.Total)
 	}
 	ui.Text(c, title).FontSize(settingsTextSize).Bold()
 	ui.Progress(c, float64(p.Done)/float64(max(1, p.Total))).Width(320)
-	detail := fmt.Sprintf("查到 %d 本 · 没收录 %d 本 · 出错 %d 本", p.Found, p.Missing, p.Failed)
+	detail := trf("查到 %d 本 · 没收录 %d 本 · 出错 %d 本", p.Found, p.Missing, p.Failed)
 	if p.Current != "" && p.Running {
-		detail += " · 正在查 " + p.Current
+		detail += trf(" · 正在查 %s", p.Current)
 	}
 	ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted).SingleLine()
 	ui.Row(c).Gap(8).Children(func() {
 		if p.Running {
-			if ui.Button(c, "停下来").Clicked() {
+			if ui.Button(c, tr("停下来")).Clicked() {
 				a.jrank.CancelBatch()
-				a.setStatus("已暂停，可以随时继续")
+				a.setStatus(tr("已暂停，可以随时继续"))
 			}
 			return
 		}
 		if p.Remaining > 0 {
-			if ui.PrimaryButton(c, "继续").Clicked() {
+			if ui.PrimaryButton(c, tr("继续")).Clicked() {
 				a.jrank.ResumeBatch()
 			}
-			if ui.Button(c, "不要了").Clicked() {
+			if ui.Button(c, tr("不要了")).Clicked() {
 				a.jrank.DiscardBatch()
-				a.setStatus("这批不查了")
+				a.setStatus(tr("这批不查了"))
 			}
 			return
 		}
-		if ui.Button(c, "再查一遍").Clicked() {
+		if ui.Button(c, tr("再查一遍")).Clicked() {
 			a.jrankUpdateScope()
 		}
 	})
