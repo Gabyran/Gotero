@@ -172,6 +172,25 @@ func TestHeatScreenshots(t *testing.T) {
 	rt.SetDark(true)
 	settle(rt, 4)
 	writeShot(t, rt, filepath.Join(dir, "heat-reader-dark.png"))
+
+	if err := tt.Click("Discurso de la lluvia"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	writeShot(t, tt, filepath.Join(dir, "heat-list-mark.png"))
+	tt.SetDark(true)
+	tt.Frame()
+	writeShot(t, tt, filepath.Join(dir, "heat-list-mark-dark.png"))
+	tt.SetDark(false)
+
+	a.set.pane = paneReader
+	st := ui.NewTester(a.settingsView, 820, 900)
+	st.SetScale(2)
+	st.Frame()
+	writeShot(t, st, filepath.Join(dir, "heat-settings.png"))
+	st.SetDark(true)
+	st.Frame()
+	writeShot(t, st, filepath.Join(dir, "heat-settings-dark.png"))
 }
 
 func TestHeatSettingsPane(t *testing.T) {
@@ -179,22 +198,29 @@ func TestHeatSettingsPane(t *testing.T) {
 	a.set.pane = paneReader
 	tt := ui.NewTester(a.settingsView, 820, 1200)
 	tt.Frame()
-	for _, want := range []string{"阅读热度", "记录每页读了多久，在标题背景画出整条阅读热力图", "热力图颜色：", "热力图透明度：", "不会上传"} {
+	for _, want := range []string{"阅读热度", "记录每页读了多久，在标题背景画出整条阅读热力图", "热力图颜色：", "热力图浓淡：", "不会上传"} {
 		if !tt.HasText(want) {
 			t.Fatalf("设置里没有 %q：%v", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("热力图颜色 海青"); err != nil {
+	if err := tt.Click("苔绿"); err != nil {
 		t.Fatal(err)
 	}
-	if a.heatColorHex() != "#62b6b7" {
-		t.Fatalf("点海青预设后颜色 = %q", a.heatColorHex())
+	if a.heatColorSpec() != "moss" {
+		t.Fatalf("点苔绿预设后颜色 = %q", a.heatColorSpec())
+	}
+	if err := tt.Click("浓"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.heatStrength() != 2 {
+		t.Fatalf("点浓之后档位 = %d", a.heatStrength())
 	}
 	if err := tt.Click("恢复默认"); err != nil {
 		t.Fatal(err)
 	}
-	if a.heatColorHex() != defaultHeatColor {
-		t.Fatalf("点恢复默认后颜色 = %q", a.heatColorHex())
+	if a.heatColorSpec() != "mark" || a.heatStrength() != heatStrengthDefault {
+		t.Fatalf("点恢复默认后 = %q %d", a.heatColorSpec(), a.heatStrength())
 	}
 
 	att := progressAttachment(t, a, savedItemID(t, a, "ITEMAAAA"), "HEATSET01", "application/pdf")

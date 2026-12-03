@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -282,10 +283,16 @@ func TestHeatSoftMaxAndCustomAppearance(t *testing.T) {
 		t.Fatalf("deep softMax = %v, want ~774", soft)
 	}
 
-	// 3. Custom color & opacity persist to prefs and reject invalid hex.
+	// 3. 默认朱砂，跟着明暗主题换 token；预设存 key，自定义存 hex。
 	a := testApp(t)
-	if a.heatColorHex() != defaultHeatColor {
-		t.Fatalf("default color = %q", a.heatColorHex())
+	if a.heatColorSpec() != "mark" {
+		t.Fatalf("default color = %q", a.heatColorSpec())
+	}
+	if got := colorHex(a.heatColor(&ui.Theme{})); got != "#c43c2b" {
+		t.Fatalf("light mark = %s", got)
+	}
+	if got := colorHex(a.heatColor(&ui.Theme{Dark: true})); got != "#e2725f" {
+		t.Fatalf("dark mark = %s", got)
 	}
 	if a.setHeatColor("not-a-color") {
 		t.Fatal("invalid hex should fail")
@@ -293,20 +300,59 @@ func TestHeatSoftMaxAndCustomAppearance(t *testing.T) {
 	if a.heat.colorErr == "" {
 		t.Fatal("expected validation error message")
 	}
-	if !a.setHeatColor("#62B6B7") || a.heatColorHex() != "#62b6b7" {
-		t.Fatalf("custom color = %q", a.heatColorHex())
+	if !a.setHeatColor("#62B6B7") || a.heatColorSpec() != "#62b6b7" {
+		t.Fatalf("custom color = %q", a.heatColorSpec())
 	}
-	a.setHeatOpacity(0.55)
-	a.heat.colorLoaded, a.heat.opLoaded = false, false
-	if a.heatColorHex() != "#62b6b7" {
-		t.Fatalf("reloaded color = %q", a.heatColorHex())
+	a.setHeatStrength(2)
+	a.heat.colorLoaded, a.heat.strengthLoaded = false, false
+	if a.heatColorSpec() != "#62b6b7" || a.heatStrength() != 2 {
+		t.Fatalf("reloaded = %q %d", a.heatColorSpec(), a.heatStrength())
 	}
-	if a.heatOpacity() < 0.54 || a.heatOpacity() > 0.56 {
-		t.Fatalf("reloaded opacity = %v", a.heatOpacity())
+	if !a.setHeatColor("#FFC6D3") || a.heatColorSpec() != "ethereal" {
+		t.Fatalf("ethereal hex should map to preset, got %q", a.heatColorSpec())
 	}
 	a.resetHeatAppearance()
-	if a.heatColorHex() != defaultHeatColor || a.heatOpacity() != defaultHeatOpacity {
-		t.Fatalf("reset failed: %q %v", a.heatColorHex(), a.heatOpacity())
+	if a.heatColorSpec() != "mark" || a.heatStrength() != heatStrengthDefault {
+		t.Fatalf("reset failed: %q %d", a.heatColorSpec(), a.heatStrength())
+	}
+}
+
+func TestHeatStrengthEqualizesColors(t *testing.T) {
+	paper := ui.Hex("#fbfbf9")
+	drop := func(hex string) float64 {
+		c := ui.Hex(hex)
+		a := heatMaxAlpha(c, paper, heatStrengthDefault)
+		mixed := colorMix(paper, c, a)
+		return colorLuma(paper) - colorLuma(mixed)
+	}
+	mark, moss := drop("#c43c2b"), drop("#2f7a4b")
+	if math.Abs(mark-moss) > 0.015 || math.Abs(mark-0.12) > 0.015 {
+		t.Fatalf("同一档浓淡下朱砂和苔绿应该一样重：mark=%.3f moss=%.3f", mark, moss)
+	}
+	if a := heatMaxAlpha(ui.Hex("#c43c2b"), paper, 1); a < 0.15 || a > 0.25 {
+		t.Fatalf("朱砂标准档 alpha = %.2f，应在 0.15~0.25 之间", a)
+	}
+	if a := heatMaxAlpha(ui.Hex("#ffc6d3"), paper, 1); a < 0.7 {
+		t.Fatalf("柔粉标准档 alpha = %.2f，应接近 Ethereal 原来的 0.7", a)
+	}
+}
+
+func TestHeatLegacyOpacityMapsToStrength(t *testing.T) {
+	a := testApp(t)
+	if err := a.st.SetPref(prefHeatColor, "#ffc6d3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetPref(prefHeatOpacity, "0.7"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.heatStrength(); got != 1 {
+		t.Fatalf("Ethereal 默认 0.7 应落到标准档，得到 %d", got)
+	}
+	if got := heatLegacyStrength(0.4, "ethereal"); got != 0 {
+		t.Fatalf("0.4 柔粉应落到淡档，得到 %d", got)
+	}
+	if got := heatLegacyStrength(1.0, "#c43c2b"); got != 2 {
+		t.Fatalf("1.0 朱砂应落到浓档，得到 %d", got)
 	}
 }
 
