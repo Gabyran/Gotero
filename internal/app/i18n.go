@@ -110,6 +110,9 @@ func (a *App) applyLanguage() {
 	}
 	a.stats = ""
 	a.refreshBuiltinScopeName()
+	if a.who != nil {
+		a.rebuildCreatorSummaries()
+	}
 	if a.colOn != nil {
 		a.tblCols = a.visibleColumns()
 	}

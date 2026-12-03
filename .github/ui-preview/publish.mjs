@@ -30,7 +30,11 @@ export function fmtBytes(bytes) {
 export function pickPosterStill(manifest) {
   const scenes = manifest?.scenes || [];
   if (scenes.length === 0) return "";
-  // Prefer the last scene (usually the key interaction result) if present.
+  for (const preferredId of ["library-en-light", "settings-language-switch-en"]) {
+    const hero = scenes.find((s) => s.id === preferredId);
+    if (hero?.still) return hero.still;
+  }
+  // Otherwise prefer the last scene (usually the key interaction result) if present.
   return scenes[scenes.length - 1].still || scenes[0].still || "";
 }
 
@@ -411,6 +415,7 @@ export function renderPrBodyBlock({
   const fps = manifest.fps || 30;
   const durationSec = ((manifest.total_frames || 0) / fps).toFixed(1);
   const scopes = (manifest.scopes || []).join(", ") || "all";
+  const directorTag = manifest.director ? ` · 编导 \`${manifest.director}\`` : "";
   const base = String(pagesBaseUrl || "").replace(/\/+$/, "");
   const playerUrl = `${base}/`;
   const posterUrl = `${base}/poster.png`;
@@ -438,7 +443,7 @@ export function renderPrBodyBlock({
     "",
     `[![Gotero UI 录屏预览](${posterUrl})](${playerUrl})`,
     "",
-    `▶ **[打开在线交互播放器（含章节跳转与大图）](${playerUrl})** · [下载 MP4（${fmtBytes(videoBytes)}）](${videoUrl}) · Commit \`${shortSha}\` · 范围 \`${scopes}\` · ${manifest.width}×${manifest.height} @ ${fps}fps（${durationSec}s）${runUrl ? ` · [运行日志](${runUrl})` : ""}`,
+    `▶ **[打开在线交互播放器（含章节跳转与大图）](${playerUrl})** · [下载 MP4（${fmtBytes(videoBytes)}）](${videoUrl}) · Commit \`${shortSha}\` · 范围 \`${scopes}\`${directorTag} · ${manifest.width}×${manifest.height} @ ${fps}fps（${durationSec}s）${runUrl ? ` · [运行日志](${runUrl})` : ""}`,
     "",
     "| # | 场景 | 时间点 | 说明 |",
     "| :---: | :--- | :---: | :--- |",

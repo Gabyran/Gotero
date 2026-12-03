@@ -239,6 +239,13 @@ func (a *App) loadChildren() {
 			}
 		}
 	}
+	a.rebuildCreatorSummaries()
+}
+
+func (a *App) rebuildCreatorSummaries() {
+	if a == nil || a.st == nil {
+		return
+	}
 	a.who = map[int64]string{}
 	if rows, err := a.st.AllCreators(); err == nil {
 		var cur []model.Creator

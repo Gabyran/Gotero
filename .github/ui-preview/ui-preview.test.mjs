@@ -2,10 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { selectScopesFromFiles, ALL_SCOPES } from "./select-scopes.mjs";
 import {
+  analyzeDiffSignals,
+  composeStoryboard,
+  validatePlan,
+} from "./director.mjs";
+import {
   renderPlayerHTML,
   renderPrBodyBlock,
   mergePrBody,
   removePreviewBlock,
+  pickPosterStill,
   MARKER_START,
   MARKER_END,
 } from "./publish.mjs";
@@ -40,12 +46,60 @@ test("selectScopesFromFiles maps capture / sync / reader / command accurately", 
   );
 });
 
+test("director composes bilingual & English storyboard for i18n PRs and skips docs-only PRs", () => {
+  const docsPlan = composeStoryboard({
+    files: ["docs/README.md", "internal/store/items.go"],
+  });
+  assert.equal(docsPlan.scenes.length, 0);
+
+  const i18nPlan = composeStoryboard({
+    files: [
+      "internal/i18n/i18n.go",
+      "internal/app/i18n.go",
+      "internal/app/settings_panes.go",
+      "internal/app/view_main.go",
+    ],
+    prTitle: "feat(i18n): add in-app language settings",
+  });
+  assert.ok(i18nPlan.scopes.includes("i18n"));
+  assert.ok(i18nPlan.scenes.some((s) => s.id === "settings-language-switch-en"));
+  assert.ok(i18nPlan.scenes.some((s) => s.id === "library-en-light"));
+  assert.equal(validatePlan(i18nPlan).ok, true);
+
+  // Poster prefers English hero still
+  assert.match(pickPosterStill(i18nPlan), /library-en-light\.png$/);
+
+  const sig = analyzeDiffSignals({ files: ["internal/app/webdav_sync_ui.go"] });
+  assert.equal(sig.sync, true);
+  assert.equal(sig.i18n, false);
+  const syncPlan = composeStoryboard({ files: ["internal/app/webdav_sync_ui.go"] });
+  assert.deepEqual(syncPlan.scopes, ["sync"]);
+  assert.equal(validatePlan(syncPlan).ok, true);
+});
+
+test("validatePlan rejects invalid views or ops", () => {
+  assert.equal(validatePlan({ scenes: [] }).ok, false);
+  assert.equal(
+    validatePlan({
+      scenes: [{ id: "x", name: "X", view: "invalid", steps: [] }],
+    }).ok,
+    false
+  );
+  assert.equal(
+    validatePlan({
+      scenes: [{ id: "x", name: "X", view: "main", steps: [{ op: "shell_exec" }] }],
+    }).ok,
+    false
+  );
+});
+
 test("renderPlayerHTML & mergePrBody preserve author text and update idempotently", () => {
   const manifest = {
     width: 1280,
     height: 800,
     fps: 30,
     total_frames: 240,
+    director: "diff-director",
     scopes: ["capture"],
     scenes: [
       {
@@ -80,6 +134,7 @@ test("renderPlayerHTML & mergePrBody preserve author text and update idempotentl
     runUrl: "https://github.com/Gabyran/gotero/actions/runs/1",
   });
   assert.match(block1, /https:\/\/gabyran\.github\.io\/gotero\/pr-27\/abc1234\/poster\.png/);
+  assert.match(block1, /diff-director/);
   assert.match(block1, new RegExp(MARKER_START));
   assert.match(block1, new RegExp(MARKER_END));
 
