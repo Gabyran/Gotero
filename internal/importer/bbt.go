@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 
@@ -17,30 +18,13 @@ func ImportBetterBibTeX(db *store.Store, zoteroDir string) (int, error) {
 	if db == nil {
 		return 0, nil
 	}
-	src := filepath.Join(zoteroDir, "better-bibtex.sqlite")
-	if _, err := os.Stat(src); err != nil {
-		return 0, nil
-	}
-	srcDB, cleanup, err := openBBTSource(src)
+	entries, err := bbtSQLiteEntries(zoteroDir)
 	if err != nil {
 		return 0, err
 	}
-	defer cleanup()
-
-	if !bbtHasCitationKeyTable(srcDB) {
+	entries = append(entries, bbtReadOnlyEntries(zoteroDir)...)
+	if len(entries) == 0 {
 		return 0, nil
-	}
-	r, err := srcDB.Query(`SELECT libraryID AS libraryID, itemKey AS itemKey, citationKey AS citationKey FROM citationkey`)
-	if err != nil {
-		return 0, nil
-	}
-	var entries []bbtEntry
-	for r.Next() {
-		e := bbtEntry{Library: r.Int("libraryID"), Key: r.Str("itemKey"), Cite: r.Str("citationKey")}
-		if e.Key == "" || e.Cite == "" {
-			continue
-		}
-		entries = append(entries, e)
 	}
 
 	done := map[int64]bool{}
@@ -118,4 +102,55 @@ func openBBTSource(src string) (*store.Store, func(), error) {
 		return nil, nil, err
 	}
 	return db, func() { db.Close(); cleanup() }, nil
+}
+
+func bbtSQLiteEntries(zoteroDir string) ([]bbtEntry, error) {
+	src := filepath.Join(zoteroDir, "better-bibtex.sqlite")
+	if _, err := os.Stat(src); err != nil {
+		return nil, nil
+	}
+	srcDB, cleanup, err := openBBTSource(src)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	if !bbtHasCitationKeyTable(srcDB) {
+		return nil, nil
+	}
+	r, err := srcDB.Query(`SELECT libraryID AS libraryID, itemKey AS itemKey, citationKey AS citationKey FROM citationkey`)
+	if err != nil {
+		return nil, nil
+	}
+	var entries []bbtEntry
+	for r.Next() {
+		e := bbtEntry{Library: r.Int("libraryID"), Key: r.Str("itemKey"), Cite: r.Str("citationKey")}
+		if e.Key == "" || e.Cite == "" {
+			continue
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
+}
+
+func bbtReadOnlyEntries(zoteroDir string) []bbtEntry {
+	raw, err := os.ReadFile(filepath.Join(zoteroDir, "better-bibtex", "read-only.json"))
+	if err != nil {
+		return nil
+	}
+	var rows []struct {
+		ItemKey     string `json:"itemKey"`
+		LibraryID   int64  `json:"libraryID"`
+		CitationKey string `json:"citationKey"`
+	}
+	if json.Unmarshal(raw, &rows) != nil {
+		return nil
+	}
+	var out []bbtEntry
+	for _, r := range rows {
+		if r.ItemKey == "" || r.CitationKey == "" || r.LibraryID == 0 {
+			continue
+		}
+		out = append(out, bbtEntry{Library: r.LibraryID, Key: r.ItemKey, Cite: r.CitationKey})
+	}
+	return out
 }

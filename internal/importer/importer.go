@@ -53,6 +53,7 @@ type Result struct {
 	ImportedProgress    int
 	Notice              string
 	Duration            time.Duration
+	Receipts            []PluginReceipt
 }
 
 type srcData struct {

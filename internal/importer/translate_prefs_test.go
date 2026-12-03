@@ -172,7 +172,7 @@ func TestReceiptsRouteAndAddonMarketSkip(t *testing.T) {
 		}
 	}
 	c := translateFixture(t, map[string]any{"translateSource": "deeplx"}, map[string]string{"caiyun": "tok"})
-	rs := buildReceipts(exts, c.prefs(), c)
+	rs := buildReceipts(exts, c.prefs(), nil, c)
 	if rs[0].Route != RouteBuiltin || len(rs[0].Carried) == 0 || len(rs[0].Notes) != 1 {
 		t.Fatalf("translate receipt = %+v", rs[0])
 	}
@@ -196,7 +196,7 @@ func TestMCPPluginTurnsOnGoteroMCP(t *testing.T) {
 	if got := prefMap(c)["mcp.enabled"]; got != "true" {
 		t.Fatalf("mcp.enabled = %q", got)
 	}
-	rs := buildReceipts(exts, c.prefs(), c)
+	rs := buildReceipts(exts, c.prefs(), nil, c)
 	if len(rs[0].Carried) != 1 || len(rs[0].Notes) != 1 {
 		t.Fatalf("receipt = %+v", rs[0])
 	}

@@ -498,6 +498,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 			} else {
 				relaySummary = ps
 				doRelay = true
+				relaySummary.Receipts = addBBTAutoExportPref(&relaySummary, src.collections, src.libraries)
 			}
 		}
 	}
@@ -531,6 +532,9 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	res.RelayedPrefs = relayRep.Prefs
 	res.RelayedPluginPrefs = relayRep.PluginPrefs
 	res.RelayedExtensions = relayRep.Extensions
+	if doRelay {
+		res.Receipts = withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress)
+	}
 	report("完成", 1, 1)
 	return res, nil
 }

@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -137,7 +138,7 @@ func pluginFamily(id, name string) string {
 	return ""
 }
 
-func buildReceipts(exts []ProfileExtension, prefs []RelayedPref, c *prefCollector) []PluginReceipt {
+func buildReceipts(exts []ProfileExtension, prefs []RelayedPref, autoExports []BBTAutoExport, c *prefCollector) []PluginReceipt {
 	out := make([]PluginReceipt, 0, len(exts))
 	for _, ext := range exts {
 		r := PluginReceipt{ID: ext.ID, Name: ext.Name, Family: pluginFamily(ext.ID, ext.Name)}
@@ -151,6 +152,9 @@ func buildReceipts(exts []ProfileExtension, prefs []RelayedPref, c *prefCollecto
 			if ext.PrefCount > 0 {
 				r.Carried = append(r.Carried, "插件自己的设置")
 			}
+		}
+		if r.Family == familyBBT && len(autoExports) > 0 {
+			r.Carried = append(r.Carried, fmt.Sprintf("自动导出 .bib 任务 %d 个", len(autoExports)))
 		}
 		if r.Family != "" {
 			for _, p := range prefs {
@@ -217,4 +221,26 @@ func reportEtherealLeftovers(all map[string]any, c *prefCollector) {
 			}
 		}
 	}
+}
+
+func withReadingReceipt(rs []PluginReceipt, readTime, progress int) []PluginReceipt {
+	if readTime == 0 && progress == 0 {
+		return rs
+	}
+	out := make([]PluginReceipt, len(rs))
+	copy(out, rs)
+	for i := range out {
+		if out[i].Family != familyEthereal {
+			continue
+		}
+		carried := append([]string(nil), out[i].Carried...)
+		if readTime > 0 {
+			carried = append(carried, fmt.Sprintf("%d 个条目的阅读时长", readTime))
+		}
+		if progress > 0 {
+			carried = append(carried, fmt.Sprintf("%d 个条目的阅读进度", progress))
+		}
+		out[i].Carried = carried
+	}
+	return out
 }

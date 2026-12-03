@@ -52,6 +52,7 @@ type ProfileSummary struct {
 	PluginPrefCount int
 	Extensions      []ProfileExtension
 	Receipts        []PluginReceipt
+	BBTAutoExports  []BBTAutoExport
 }
 
 // HasRelayData reports whether the profile has any relayable preferences or plugins.
@@ -233,6 +234,7 @@ func ProbeProfile(profileDir string) (ProfileSummary, error) {
 		summary.PrefsPath = prefsPath
 		allPrefs = ParsePrefsJS(string(raw))
 		collected = collectMappedPrefs(allPrefs)
+		summary.BBTAutoExports = parseBBTAutoExports(allPrefs, collected)
 		summary.PluginPrefCount = countThirdPartyPluginPrefs(allPrefs)
 	}
 
@@ -244,7 +246,7 @@ func ProbeProfile(profileDir string) (ProfileSummary, error) {
 	applyPluginPresence(exts, allPrefs, collected)
 	summary.MappedPrefs = collected.prefs()
 	summary.Extensions = exts
-	summary.Receipts = buildReceipts(exts, summary.MappedPrefs, collected)
+	summary.Receipts = buildReceipts(exts, summary.MappedPrefs, summary.BBTAutoExports, collected)
 	return summary, nil
 }
 
