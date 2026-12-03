@@ -664,6 +664,9 @@ func (a *App) migrateDoneView(c *ui.Context) {
 			if res.RelayedPrefs > 0 || res.RelayedExtensions > 0 || res.RelayedPluginPrefs > 0 {
 				ui.Text(c, trf("已接力 Zotero 偏好与插件（%d 项偏好设置、%d 个插件）。", res.RelayedPrefs+res.RelayedPluginPrefs, res.RelayedExtensions)).FontSize(11).TextColor(t.TextMuted)
 			}
+			if res.ImportedReadTime > 0 || res.ImportedProgress > 0 {
+				ui.Text(c, fmt.Sprintf("已迁移阅读记录（%d 条阅读热力图、%d 条阅读进度）。", res.ImportedReadTime, res.ImportedProgress)).FontSize(11).TextColor(t.TextMuted)
+			}
 			if res.Notice != "" {
 				ui.Text(c, res.Notice).FontSize(11).TextColor(t.TextMuted)
 			}

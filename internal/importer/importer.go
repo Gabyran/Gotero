@@ -49,6 +49,8 @@ type Result struct {
 	RelayedPrefs        int
 	RelayedPluginPrefs  int
 	RelayedExtensions   int
+	ImportedReadTime    int
+	ImportedProgress    int
 	Notice              string
 	Duration            time.Duration
 }
@@ -108,6 +110,10 @@ func Run(opts Options) (*Result, error) {
 	res, err := writeInto(db, src)
 	if err != nil {
 		return nil, err
+	}
+	if erep, eerr := ImportEtherealReadingData(db, opts.ZoteroDir, DetectZoteroProfileForDataDir(opts.ZoteroDir)); eerr == nil {
+		res.ImportedReadTime = erep.ReadTimeItems
+		res.ImportedProgress = erep.ProgressItems
 	}
 	if len(preserved) > 0 {
 		if err := writePreservedPrefs(db, preserved); err != nil {

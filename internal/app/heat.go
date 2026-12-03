@@ -3,23 +3,49 @@ package app
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/importer"
+	"gotero/internal/reader"
 	"gotero/internal/store"
 )
 
 const (
-	prefHeatOn = "reader.readTimeHeat"
+	prefHeatOn      = "reader.readTimeHeat"
+	prefHeatColor   = "reader.readTimeHeatColor"
+	prefHeatOpacity = "reader.readTimeHeatOpacity"
+
+	heatTimeKind = "readTime"
+
+	defaultHeatColor   = "#ffc6d3"
+	defaultHeatOpacity = float32(0.70)
+	heatSoftFloorSecs  = 60.0
+	heatReadTimeMaxSec = 600.0
 
 	heatTickEvery   = time.Second
 	heatIdleWindow  = 60 * time.Second
 	heatSaveSeconds = 15
 	heatStayLimit   = 30 * 60.0
 	heatStepMax     = 3 * time.Second
-	heatBuckets     = 24
+	heatBuckets     = 120
 	heatBarCount    = 30
 )
+
+type heatColorPreset struct {
+	Name string
+	Hex  string
+}
+
+var heatColorPresets = []heatColorPreset{
+	{Name: "柔粉", Hex: "#ffc6d3"},
+	{Name: "海青", Hex: "#62b6b7"},
+	{Name: "雾蓝", Hex: "#60a5fa"},
+	{Name: "薄荷", Hex: "#34d399"},
+	{Name: "琥珀", Hex: "#f59e0b"},
+	{Name: "薰衣草", Hex: "#a78bfa"},
+}
 
 type heatPos struct {
 	key   string
@@ -41,6 +67,16 @@ type heatWrite struct {
 type heatState struct {
 	loaded bool
 	on     bool
+
+	colorLoaded bool
+	colorHex    string
+	colorDraft  string
+	colorErr    string
+
+	opLoaded bool
+	opacity  float32
+
+	migrateMsg string
 
 	key   string
 	item  int64
@@ -107,6 +143,113 @@ func (a *App) setHeatEnabled(on bool) {
 	a.invalidate()
 }
 
+func (a *App) heatColorHex() string {
+	h := &a.heat
+	if !h.colorLoaded {
+		h.colorLoaded = true
+		h.colorHex = defaultHeatColor
+		if a.st != nil {
+			if raw := strings.TrimSpace(a.st.Pref(prefHeatColor, "")); raw != "" {
+				if hex, ok := reader.ParseAnnotColorHex(raw); ok {
+					h.colorHex = hex
+				}
+			}
+		}
+		h.colorDraft = h.colorHex
+	}
+	if h.colorHex == "" {
+		return defaultHeatColor
+	}
+	return h.colorHex
+}
+
+func (a *App) setHeatColor(raw string) bool {
+	hex, ok := reader.ParseAnnotColorHex(raw)
+	if !ok {
+		a.heat.colorErr = "请输入 #RRGGBB 格式的颜色值（例如 #ffc6d3）"
+		return false
+	}
+	a.heat.colorLoaded = true
+	a.heat.colorHex = hex
+	a.heat.colorDraft = hex
+	a.heat.colorErr = ""
+	if a.st != nil {
+		if err := a.st.SetPref(prefHeatColor, hex); err != nil {
+			a.heat.colorErr = err.Error()
+			return false
+		}
+	}
+	a.invalidate()
+	return true
+}
+
+func (a *App) heatOpacity() float32 {
+	h := &a.heat
+	if !h.opLoaded {
+		h.opLoaded = true
+		h.opacity = defaultHeatOpacity
+		if a.st != nil {
+			if raw := strings.TrimSpace(a.st.Pref(prefHeatOpacity, "")); raw != "" {
+				if f, err := strconv.ParseFloat(raw, 64); err == nil && f >= 0.15 && f <= 1.0 {
+					h.opacity = float32(f)
+				}
+			}
+		}
+	}
+	if h.opacity < 0.15 {
+		return defaultHeatOpacity
+	}
+	if h.opacity > 1 {
+		return 1
+	}
+	return h.opacity
+}
+
+func (a *App) setHeatOpacity(v float32) {
+	if v < 0.15 {
+		v = 0.15
+	}
+	if v > 1 {
+		v = 1
+	}
+	a.heat.opLoaded = true
+	a.heat.opacity = v
+	if a.st != nil {
+		_ = a.st.SetPref(prefHeatOpacity, strconv.FormatFloat(float64(v), 'f', 2, 64))
+	}
+	a.invalidate()
+}
+
+func (a *App) resetHeatAppearance() {
+	a.setHeatColor(defaultHeatColor)
+	a.setHeatOpacity(defaultHeatOpacity)
+}
+
+func heatSoftMax(h store.ReadTimeHeat) float64 {
+	span := h.Span
+	if span < 1 {
+		span = h.Total
+	}
+	if span < len(h.Buckets) {
+		span = len(h.Buckets)
+	}
+	if span < 1 {
+		span = 1
+	}
+	peak := h.Peak
+	for _, b := range h.Buckets {
+		if b > peak {
+			peak = b
+		}
+	}
+	mean := float64(h.Secs) / float64(span)
+	soft := mean + (float64(peak)-mean)*0.5
+	if soft < heatSoftFloorSecs {
+		soft = heatSoftFloorSecs
+	}
+	return soft
+}
+
 func heatOwner(r store.ReadTimeHeat) int64 {
 	if r.Parent != 0 {
 		return r.Parent
@@ -161,32 +304,56 @@ func (a *App) loadHeat(rows []store.Row) {
 }
 
 func heatFromDetail(id int64, d store.ReadTimeDetail, buckets int) store.ReadTimeHeat {
-	h := store.ReadTimeHeat{Item: id, Parent: d.Parent, Kind: d.Kind, Total: d.Total, Buckets: make([]int, buckets)}
-	span := 0
+	if buckets < 1 {
+		buckets = 1
+	}
+	span := d.Total
+	units := 0
+	peak := 0
 	for _, u := range d.Units {
-		if u.Kind != d.Kind {
+		if u.Kind != d.Kind || u.Secs <= 0 {
 			continue
 		}
-		h.Units++
+		units++
 		if u.Unit > span {
 			span = u.Unit
+		}
+		if u.Secs > peak {
+			peak = u.Secs
 		}
 	}
 	if span < 1 {
 		span = 1
 	}
+	nb := span
+	if nb > buckets {
+		nb = buckets
+	}
+	h := store.ReadTimeHeat{
+		Item:    id,
+		Parent:  d.Parent,
+		Kind:    d.Kind,
+		Secs:    d.Secs,
+		Total:   d.Total,
+		Span:    span,
+		Peak:    peak,
+		Units:   units,
+		Buckets: make([]int, nb),
+	}
 	for _, u := range d.Units {
-		if u.Kind != d.Kind {
+		if u.Kind != d.Kind || u.Secs <= 0 {
 			continue
 		}
-		b := (u.Unit - 1) * buckets / span
+		b := (u.Unit - 1) * nb / span
 		if b < 0 {
 			b = 0
 		}
-		if b >= buckets {
-			b = buckets - 1
+		if b >= nb {
+			b = nb - 1
 		}
-		h.Buckets[b] += u.Secs
+		if u.Secs > h.Buckets[b] {
+			h.Buckets[b] = u.Secs
+		}
 	}
 	return h
 }
@@ -240,6 +407,27 @@ func (a *App) heatOf(id int64) store.ReadTimeHeat {
 		return r
 	}
 	return a.heat.byAtt[id]
+}
+
+func (a *App) heatSortValue(id int64) string {
+	secs := a.heatOf(id).Secs
+	if secs <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%010d", secs)
+}
+
+func heatShortDuration(secs int) string {
+	if secs <= 0 {
+		return ""
+	}
+	if secs < 60 {
+		return fmt.Sprintf("%ds", secs)
+	}
+	if secs < 3600 {
+		return fmt.Sprintf("%.1fm", float64(secs)/60.0)
+	}
+	return fmt.Sprintf("%.1fh", float64(secs)/3600.0)
 }
 
 func heatDuration(secs int) string {
@@ -481,6 +669,30 @@ func (a *App) heatClearAll() {
 	a.heatLeave()
 	a.setStatus(fmt.Sprintf("已清除 %d 个条目的阅读时长", n))
 	a.heatReload()
+}
+
+func (a *App) heatImportLegacy() {
+	if a.st == nil {
+		return
+	}
+	rep, err := importer.ImportEtherealReadingData(a.st, "", "")
+	if err != nil {
+		a.heat.migrateMsg = err.Error()
+		a.invalidate()
+		return
+	}
+	h := a.heatUse()
+	h.detail = map[int64]store.ReadTimeDetail{}
+	h.book = map[int64]store.ReadTimeDetail{}
+	h.byAtt = map[int64]store.ReadTimeHeat{}
+	h.byRow = map[int64]store.ReadTimeHeat{}
+	a.load()
+	if rep.ReadTimeItems == 0 && rep.ProgressItems == 0 {
+		h.migrateMsg = "没有新的 Ethereal Style 阅读记录需要导入。"
+	} else {
+		h.migrateMsg = fmt.Sprintf("已导入 %d 条阅读热力图、%d 条阅读进度。", rep.ReadTimeItems, rep.ProgressItems)
+	}
+	a.invalidate()
 }
 
 func (a *App) heatReload() {

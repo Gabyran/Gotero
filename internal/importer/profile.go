@@ -16,6 +16,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"gotero/internal/reader"
 	"gotero/internal/store"
 )
 
@@ -666,6 +667,7 @@ func extractMappedPrefs(all map[string]any) []RelayedPref {
 	extractTranslatePrefs(all, put)
 	extractEasyScholarPrefs(all, put)
 	extractRenamePrefs(all, put)
+	extractEtherealStylePrefs(all, put)
 
 	out := make([]RelayedPref, 0, len(byTarget))
 	for _, p := range byTarget {
@@ -921,6 +923,7 @@ func extractEasyScholarPrefs(all map[string]any, put func(RelayedPref)) {
 		"extensions.zotero.greenfrog.easyscholar.secretKey",
 		"extensions.zotero.greenfrog.easyscholarKey",
 		"extensions.zotero.greenfrog.secretKey",
+		"extensions.zotero.zoterostyle.easyscholar.secretKey",
 		"extensions.zotero.zotero-style.easyscholarKey",
 		"extensions.zotero.ethereal-style.easyscholarKey",
 	}
@@ -999,6 +1002,230 @@ func extractRenamePrefs(all map[string]any, put func(RelayedPref)) {
 			Label:     "自动识别附件元数据",
 		})
 	}
+}
+
+func extractEtherealStylePrefs(all map[string]any, put func(RelayedPref)) {
+	const prefix = "extensions.zotero.zoterostyle."
+
+	if rawColor, ok := prefStringVal(all, prefix+"titleColumn.color"); ok {
+		if hex, ok := reader.ParseAnnotColorHex(rawColor); ok {
+			put(RelayedPref{
+				SourceKey: prefix + "titleColumn.color",
+				TargetKey: "reader.readTimeHeatColor",
+				Value:     hex,
+				Label:     "阅读热力图颜色",
+			})
+		}
+	}
+
+	if rawOp, ok := prefStringVal(all, prefix+"titleColumn.opacity"); ok {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(rawOp), 64); err == nil && f >= 0.05 && f <= 1.0 {
+			put(RelayedPref{
+				SourceKey: prefix + "titleColumn.opacity",
+				TargetKey: "reader.readTimeHeatOpacity",
+				Value:     strconv.FormatFloat(f, 'f', 2, 64),
+				Label:     "阅读热力图透明度",
+			})
+		}
+	}
+
+	if v, ok := prefBoolVal(all, prefix+"readingProgress.recordingEnabled"); ok {
+		put(RelayedPref{
+			SourceKey: prefix + "readingProgress.recordingEnabled",
+			TargetKey: "reader.readTimeHeat",
+			Value:     strconv.FormatBool(v),
+			Label:     "记录阅读时长与热力图",
+		})
+	}
+
+	if rawColors, ok := prefStringVal(all, prefix+"annotationColors"); ok {
+		if encoded, ok := convertEtherealAnnotColors(rawColors); ok {
+			put(RelayedPref{
+				SourceKey: prefix + "annotationColors",
+				TargetKey: "reader.annotationColors",
+				Value:     encoded,
+				Label:     "批注自定义颜色（Ethereal Style）",
+			})
+		}
+	}
+
+	if rawViews, ok := prefStringVal(all, prefix+"viewGroups"); ok {
+		if encoded, ok := convertEtherealViewGroups(rawViews); ok {
+			put(RelayedPref{
+				SourceKey: prefix + "viewGroups",
+				TargetKey: "table.viewGroups",
+				Value:     encoded,
+				Label:     "多视图列组（Ethereal Style）",
+			})
+		}
+	}
+}
+
+func convertEtherealAnnotColors(raw string) (string, bool) {
+	var pairs [][]string
+	if err := json.Unmarshal([]byte(raw), &pairs); err != nil || len(pairs) == 0 {
+		return "", false
+	}
+	list := make([]reader.AnnotColor, 0, len(pairs))
+	seen := map[string]bool{}
+	for _, p := range pairs {
+		if len(p) < 2 {
+			continue
+		}
+		name, val := strings.TrimSpace(p[0]), strings.TrimSpace(p[1])
+		hex, ok := reader.ParseAnnotColorHex(val)
+		if !ok || seen[hex] {
+			continue
+		}
+		seen[hex] = true
+		if len([]rune(name)) > reader.AnnotColorNameMax {
+			name = string([]rune(name)[:reader.AnnotColorNameMax])
+		}
+		list = append(list, reader.AnnotColor{Name: name, Value: hex})
+		if len(list) >= reader.AnnotColorMax {
+			break
+		}
+	}
+	if len(list) == 0 {
+		return "", false
+	}
+	encoded, err := reader.EncodeAnnotColors(list)
+	if err != nil {
+		return "", false
+	}
+	return encoded, true
+}
+
+func convertEtherealViewGroups(raw string) (string, bool) {
+	type esColPref struct {
+		DataKey string  `json:"dataKey"`
+		Ordinal int     `json:"ordinal"`
+		Hidden  bool    `json:"hidden"`
+		Width   float32 `json:"width"`
+	}
+	type esViewGroup struct {
+		Name     string               `json:"name"`
+		DataKeys []string             `json:"dataKeys"`
+		Prefs    map[string]esColPref `json:"prefs"`
+	}
+	type goteroView struct {
+		Name    string             `json:"name"`
+		Columns []string           `json:"columns,omitempty"`
+		Order   []string           `json:"order,omitempty"`
+		Widths  map[string]float32 `json:"widths,omitempty"`
+	}
+	type goteroViewsSaved struct {
+		Views   []goteroView `json:"views,omitempty"`
+		Current string       `json:"current,omitempty"`
+	}
+
+	var src []esViewGroup
+	if err := json.Unmarshal([]byte(raw), &src); err != nil || len(src) == 0 {
+		return "", false
+	}
+	var out []goteroView
+	for _, g := range src {
+		name := strings.TrimSpace(g.Name)
+		if name == "" {
+			continue
+		}
+		seen := map[string]bool{}
+		var cols []string
+		widths := map[string]float32{}
+		addCol := func(zKey string) {
+			gid := mapEtherealColumnKey(zKey)
+			if gid == "" || seen[gid] {
+				return
+			}
+			seen[gid] = true
+			cols = append(cols, gid)
+			if p, ok := g.Prefs[zKey]; ok && p.Width >= 32 && p.Width <= 1200 {
+				widths[gid] = p.Width
+			}
+		}
+		for _, k := range g.DataKeys {
+			addCol(k)
+		}
+		if len(cols) == 0 && len(g.Prefs) > 0 {
+			type kv struct {
+				k string
+				o int
+			}
+			var list []kv
+			for k, p := range g.Prefs {
+				if !p.Hidden {
+					list = append(list, kv{k: k, o: p.Ordinal})
+				}
+			}
+			sort.Slice(list, func(i, j int) bool { return list[i].o < list[j].o })
+			for _, x := range list {
+				addCol(x.k)
+			}
+		}
+		if !seen["title"] {
+			cols = append([]string{"title"}, cols...)
+		}
+		if len(cols) == 0 {
+			continue
+		}
+		v := goteroView{Name: name, Columns: cols, Order: cols}
+		if len(widths) > 0 {
+			v.Widths = widths
+		}
+		out = append(out, v)
+	}
+	if len(out) == 0 {
+		return "", false
+	}
+	b, err := json.Marshal(goteroViewsSaved{Views: out})
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
+func mapEtherealColumnKey(k string) string {
+	switch strings.TrimSpace(k) {
+	case "title":
+		return "title"
+	case "firstCreator", "creator":
+		return "creators"
+	case "date":
+		return "date"
+	case "year":
+		return "year"
+	case "itemType":
+		return "type"
+	case "publicationTitle":
+		return "publicationTitle"
+	case "publisher":
+		return "publisher"
+	case "dateAdded":
+		return "dateAdded"
+	case "dateModified":
+		return "dateModified"
+	case "numNotes", "zoterostyle-polygon-org-annotation":
+		return "notes"
+	case "hasAttachment":
+		return "att"
+	case "zoterostyle-polygon-org-tags":
+		return "tags"
+	case "zoterostyle-polygon-org-textTags":
+		return "tagstext"
+	case "zoterostyle-polygon-org-status":
+		return "status"
+	case "zoterostyle-polygon-org-rating":
+		return "rating"
+	case "zoterostyle-polygon-org-remark":
+		return "remark"
+	case "zoterostyle-polygon-org-readTime":
+		return "readTime"
+	case "zoterostyle-polygon-org-progress":
+		return "progress"
+	case "zoterostyle-polygon-org-publicationTags", "zoterostyle-polygon-org-IF":
+		return "journalRank"
+	}
+	return ""
 }
 
 func countThirdPartyPluginPrefs(all map[string]any) int {
@@ -1309,9 +1536,9 @@ func classifyBuiltinPlugin(id, name string) (bool, string) {
 	case strings.Contains(lid, "pdftranslate") || strings.Contains(lid, "pdf-translate") ||
 		strings.HasPrefix(lid, "translate@") || strings.Contains(lname, "translate for zotero"):
 		return true, "Gotero 已原生内置划词翻译、术语库与生词本（将自动接力翻译密钥）"
-	case strings.Contains(lid, "ethereal-style") || strings.Contains(lid, "zotero-style") ||
+	case strings.Contains(lid, "zoterostyle") || strings.Contains(lid, "ethereal-style") || strings.Contains(lid, "zotero-style") ||
 		strings.Contains(lname, "ethereal style"):
-		return true, "Gotero 已原生内置多视图、热力图与进度列"
+		return true, "Gotero 已原生内置多视图、热力图与进度列（将自动迁移阅读热力图与外观配置）"
 	case strings.Contains(lid, "easyscholar") || strings.Contains(lid, "greener") || strings.Contains(lid, "greenfrog") ||
 		strings.Contains(lid, "citation-count") || strings.Contains(lid, "citationcount"):
 		return true, "Gotero 已原生内置期刊分区与被引次数（将自动接力 easyScholar 密钥）"

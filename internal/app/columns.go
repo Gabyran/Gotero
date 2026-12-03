@@ -32,6 +32,7 @@ var libColumnDefs = []libColumn{
 	{ID: "date", Title: "日期", Label: "日期", Width: 90, MinWidth: 40, Sortable: true, Kind: "date"},
 	{ID: "type", Title: "条目类型", Label: "条目类型", Width: 78, MinWidth: 40, Sortable: true, Kind: "type"},
 	{ID: progressKind, Title: "阅读进度", Label: "阅读进度", Width: 94, MinWidth: 60, Sortable: true, Kind: progressKind},
+	{ID: heatTimeKind, Title: "阅读时长", Label: "阅读时长", Width: 96, MinWidth: 64, Sortable: true, Kind: heatTimeKind},
 	{ID: "publicationTitle", Title: "出版物", Label: "出版物", Width: 120, MinWidth: 60, Sortable: true, Kind: "field", Field: "publicationTitle"},
 	{ID: "publisher", Title: "出版社", Label: "出版社", Width: 110, MinWidth: 60, Sortable: true, Kind: "field", Field: "publisher"},
 	{ID: "language", Title: "语言", Label: "语言", Width: 70, MinWidth: 40, Sortable: true, Kind: "field", Field: "language"},

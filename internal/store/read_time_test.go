@@ -103,17 +103,82 @@ func TestReadTimeBatchBucketsByKind(t *testing.T) {
 		byItem[r.Item] = r
 	}
 	got, ok := byItem[pdf]
-	if !ok || got.Parent != parent || got.Units != 40 || got.Secs != 130 || got.Total != 40 {
+	if !ok || got.Parent != parent || got.Units != 40 || got.Secs != 130 || got.Total != 40 || got.Span != 40 || got.Peak != 10 {
 		t.Fatalf("pdf heat %+v", got)
 	}
-	if len(got.Buckets) != 4 || got.Buckets[0] != 10 {
+	if len(got.Buckets) != 4 || got.Buckets[0] != 1 {
 		t.Fatalf("buckets %v", got.Buckets)
 	}
-	if got.Buckets[3] != 100 {
+	if got.Buckets[3] != 10 {
 		t.Fatalf("last bucket %v", got.Buckets)
 	}
-	if small := byItem[quiet]; small.Buckets[0] != 12 || small.Buckets[3] != 0 {
+	if small := byItem[quiet]; len(small.Buckets) != 4 || small.Buckets[0] != 12 || small.Buckets[3] != 0 {
 		t.Fatalf("quiet buckets %v", small.Buckets)
+	}
+}
+
+func TestReadTimeBatchUsesTotalSpanNotMaxUnit(t *testing.T) {
+	st, _ := libStore(t)
+	parent := libItem(t, st, "ITEMBOOK9", "book", "长书", 0, 1)
+	pdf := seedReadTimeItem(t, st, "ATTPDF009", "attachment", parent)
+	for page := 1; page <= 77; page++ {
+		if err := st.AddReadTime(ReadTimeWrite{Item: pdf, Kind: ReadTimeKindPDF, Unit: page, Total: 324, Day: "2026-12-01", Secs: 60}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := st.ReadTimeBatch([]int64{parent, pdf}, 100)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows %+v err %v", rows, err)
+	}
+	got := rows[0]
+	if got.Span != 324 || len(got.Buckets) != 100 {
+		t.Fatalf("span=%d buckets=%d", got.Span, len(got.Buckets))
+	}
+	// Front 24% should be populated; right 70% must remain completely empty.
+	for i := 30; i < len(got.Buckets); i++ {
+		if got.Buckets[i] != 0 {
+			t.Fatalf("bucket[%d] = %d, want 0 for unread tail", i, got.Buckets[i])
+		}
+	}
+}
+
+func TestReadTimeBatchShortDocNoGaps(t *testing.T) {
+	st, _ := libStore(t)
+	parent := libItem(t, st, "ITEMART15", "journalArticle", "短论文", 0, 1)
+	pdf := seedReadTimeItem(t, st, "ATTPDF015", "attachment", parent)
+	for page := 1; page <= 15; page++ {
+		if err := st.AddReadTime(ReadTimeWrite{Item: pdf, Kind: ReadTimeKindPDF, Unit: page, Total: 15, Day: "2026-12-01", Secs: 120}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := st.ReadTimeBatch([]int64{parent, pdf}, 120)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows %+v err %v", rows, err)
+	}
+	got := rows[0]
+	if len(got.Buckets) != 15 {
+		t.Fatalf("want 15 buckets (1 per page), got %d", len(got.Buckets))
+	}
+	for i, secs := range got.Buckets {
+		if secs != 120 {
+			t.Fatalf("bucket[%d] = %d, want 120 (no artificial gaps)", i, secs)
+		}
+	}
+}
+
+func TestReadTimeBatchMultiDayPeakAndDirtyTotal(t *testing.T) {
+	st, _ := libStore(t)
+	pdf := seedReadTimeItem(t, st, "ATTPDF099", "attachment", 0)
+	_ = st.AddReadTime(ReadTimeWrite{Item: pdf, Kind: ReadTimeKindPDF, Unit: 5, Total: 4, Day: "2026-12-01", Secs: 100})
+	_ = st.AddReadTime(ReadTimeWrite{Item: pdf, Kind: ReadTimeKindPDF, Unit: 5, Total: 4, Day: "2026-12-02", Secs: 250})
+	_ = st.AddReadTime(ReadTimeWrite{Item: pdf, Kind: ReadTimeKindPDF, Unit: 10, Total: 4, Day: "2026-12-02", Secs: 50})
+	rows, err := st.ReadTimeBatch([]int64{pdf}, 120)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows %+v err %v", rows, err)
+	}
+	got := rows[0]
+	if got.Span != 10 || got.Peak != 350 || len(got.Buckets) != 10 || got.Buckets[4] != 350 || got.Buckets[9] != 50 {
+		t.Fatalf("unexpected %+v", got)
 	}
 }
 

@@ -516,6 +516,8 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 		a.jrankCell(c, t, it, kind, muted, on)
 	case progressKind:
 		a.progressCell(c, t, it.ID, on)
+	case heatTimeKind:
+		a.heatTimeCell(c, t, it.ID, on)
 	case citedKind:
 		a.citedCell(c, t, it, muted)
 	case "added":

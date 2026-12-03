@@ -261,11 +261,52 @@ func TestHeatSegmentsSpreadAcrossTheDocument(t *testing.T) {
 		t.Fatalf("peak %d", got)
 	}
 	heat := heatFromDetail(3, d, 4)
-	if heat.Secs != 0 || heat.Buckets[0] != 10 || heat.Buckets[2] != 100 || heat.Buckets[3] != 20 {
-		t.Fatalf("buckets %v", heat.Buckets)
+	if heat.Secs != 130 || heat.Span != 100 || heat.Peak != 100 || heat.Buckets[0] != 10 || heat.Buckets[2] != 100 || heat.Buckets[3] != 20 {
+		t.Fatalf("heat %+v", heat)
 	}
 	if heatHint(d) != "共读了 2 分钟，最久的是第 51 页" {
 		t.Fatalf("hint %q", heatHint(d))
+	}
+}
+
+func TestHeatSoftMaxAndCustomAppearance(t *testing.T) {
+	// 1. Short skim (<60s) is floored at 60s so 10s never glows at 100%.
+	skim := store.ReadTimeHeat{Secs: 10, Span: 100, Peak: 10, Buckets: []int{10}}
+	if soft := heatSoftMax(skim); soft != 60 {
+		t.Fatalf("skim softMax = %v, want 60", soft)
+	}
+	// 2. Outlier peak is soft-capped at mean + 0.5*(peak - mean) like Ethereal Style.
+	deep := store.ReadTimeHeat{Secs: 21950, Span: 278, Peak: 1470, Buckets: []int{1470, 300}}
+	soft := heatSoftMax(deep)
+	if soft < 750 || soft > 800 {
+		t.Fatalf("deep softMax = %v, want ~774", soft)
+	}
+
+	// 3. Custom color & opacity persist to prefs and reject invalid hex.
+	a := testApp(t)
+	if a.heatColorHex() != defaultHeatColor {
+		t.Fatalf("default color = %q", a.heatColorHex())
+	}
+	if a.setHeatColor("not-a-color") {
+		t.Fatal("invalid hex should fail")
+	}
+	if a.heat.colorErr == "" {
+		t.Fatal("expected validation error message")
+	}
+	if !a.setHeatColor("#62B6B7") || a.heatColorHex() != "#62b6b7" {
+		t.Fatalf("custom color = %q", a.heatColorHex())
+	}
+	a.setHeatOpacity(0.55)
+	a.heat.colorLoaded, a.heat.opLoaded = false, false
+	if a.heatColorHex() != "#62b6b7" {
+		t.Fatalf("reloaded color = %q", a.heatColorHex())
+	}
+	if a.heatOpacity() < 0.54 || a.heatOpacity() > 0.56 {
+		t.Fatalf("reloaded opacity = %v", a.heatOpacity())
+	}
+	a.resetHeatAppearance()
+	if a.heatColorHex() != defaultHeatColor || a.heatOpacity() != defaultHeatOpacity {
+		t.Fatalf("reset failed: %q %v", a.heatColorHex(), a.heatOpacity())
 	}
 }
 
