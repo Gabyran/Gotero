@@ -38,7 +38,7 @@ func TestCitedSettingsCardLayoutAndSwitches(t *testing.T) {
 		"全部更新",
 		"更新整个文库",
 		"立即更新全部",
-		"查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「暂无」",
+		"查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「—」",
 	} {
 		if !st.HasText(want) {
 			t.Fatalf("cited settings missing %q: %v", want, st.Texts())

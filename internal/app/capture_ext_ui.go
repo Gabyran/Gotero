@@ -134,8 +134,6 @@ func (a *App) captureExtPane(c *ui.Context) {
 
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		a.settingsHead(c, tr("浏览器扩展"), tr("装上「Gotero 抓取」扩展，在论文页面点一下就能存进文库。"))
-		ui.Box(c).Height(6)
-
 		if len(clients) == 0 {
 			a.settingsCard(c, func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(12).Padding(12, 14).Children(func() {

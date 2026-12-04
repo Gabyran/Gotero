@@ -88,9 +88,9 @@ func TestSettingsMenusDragHandleInsideRow(t *testing.T) {
 		t.Fatalf("drag handle Y=[%v,%v] outside row label Y=[%v,%v]", src.Y, src.Y+src.H, lbl.Y, lbl.Y+lbl.H)
 	}
 
-	dst, ok := tt.Find(before[3])
+	dst, ok := tt.Find(before[2])
 	if !ok {
-		t.Fatalf("missing target row %q", before[3])
+		t.Fatalf("missing target row %q", before[2])
 	}
 	x, y := src.X+src.W/2, src.Y+src.H/2
 	tt.Press(x, y)
@@ -100,8 +100,8 @@ func TestSettingsMenusDragHandleInsideRow(t *testing.T) {
 	tt.Release(x, dst.Y+dst.H/2)
 	settle(tt, 4)
 	after := a.menuCfg().order
-	if after[3] != before[0] {
-		t.Fatalf("drag did not move %q to index 3: %v", before[0], after[:5])
+	if after[2] != before[0] {
+		t.Fatalf("drag did not move %q to index 2: %v", before[0], after[:5])
 	}
 }
 

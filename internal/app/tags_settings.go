@@ -100,11 +100,13 @@ func (a *App) settingsTags(c *ui.Context) {
 	a.settingsCap(c, tr("置顶的标签"), func() {
 		if len(p.pinned) > 1 {
 			unpinAll := ui.ButtonBase(c.Key("tags-unpin-all")).Padding(3, 8).Radius(6).Cursor(ui.CursorPointer).Label(tr("全部取消置顶"))
+			unpinCol := t.TextMuted
 			if unpinAll.Hovered() {
 				unpinAll.Background(t.SurfaceHover)
+				unpinCol = t.Text
 			}
 			unpinAll.Children(func() {
-				ui.Text(c, tr("全部取消置顶")).FontSize(12).TextColor(t.Text)
+				ui.Text(c, tr("全部取消置顶")).FontSize(12).TextColor(unpinCol)
 			})
 			if unpinAll.Clicked() {
 				p.pinned = []string{}

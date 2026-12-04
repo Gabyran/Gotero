@@ -173,7 +173,7 @@ func (a *App) settingsNav(c *ui.Context) {
 		for _, g := range settingsNavGroups {
 			if g.title != "" {
 				ui.Text(c, tr(g.title)).
-					Margin(4, 0, 0, 0).Padding(1, 8).
+					Margin(8, 0, 0, 0).Padding(1, 8).
 					FontSize(12).FontWeight(600).LineHeight(1.33).
 					TextColor(t.TextMuted).Shrink(0)
 			}

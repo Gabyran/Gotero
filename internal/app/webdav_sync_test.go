@@ -301,7 +301,7 @@ func TestWebDAVSyncPaneNoZoteroLoginAndDefaultPrefs(t *testing.T) {
 		"同步",
 		"网盘",
 		"在这台电脑上同步",
-		"坚果云示例：https://dav.jianguoyun.com/dav/Gotero/",
+		"网盘地址",
 		"验证连接",
 		"立即同步",
 		"自动同步",

@@ -93,9 +93,9 @@ func TestSettingsMenuDragReorders(t *testing.T) {
 	if !ok {
 		t.Fatal("no drag handle")
 	}
-	dst, ok := tt.Find(before[3])
+	dst, ok := tt.Find(before[2])
 	if !ok {
-		t.Fatalf("no row %q", before[3])
+		t.Fatalf("no row %q", before[2])
 	}
 	x, y := src.X+src.W/2, src.Y+src.H/2
 	tt.Press(x, y)
@@ -108,7 +108,7 @@ func TestSettingsMenuDragReorders(t *testing.T) {
 	if after[0] == before[0] {
 		t.Fatalf("drag did not reorder: %v", after[:5])
 	}
-	if after[3] != before[0] {
+	if after[2] != before[0] {
 		t.Fatalf("moved entry at %d: %v", menuIndexOf(after, before[0]), after[:5])
 	}
 }

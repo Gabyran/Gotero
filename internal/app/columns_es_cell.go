@@ -136,8 +136,12 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 		switch {
 		case color != "":
 			col := ui.Hex(color)
+			fg := col
+			if t.Dark {
+				fg = colorMix(col, t.Text, 0.55)
+			}
 			ui.Row(c).Height(18).Padding(0, 6).Radius(5).Background(col.Alpha(0.14)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(col).SingleLine()
+				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
 			})
 		case label != "":
 			ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine()
@@ -221,7 +225,7 @@ func (a *App) ratingCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 			if !filled && !hovered {
 				continue
 			}
-			text, color := "☆", t.Border
+			text, color := "☆", t.TextMuted
 			switch {
 			case hovered && preview > 0 && ((preview > n && i > n && i <= preview) || (preview <= n && i <= preview)):
 				text, color = "★", t.Warning

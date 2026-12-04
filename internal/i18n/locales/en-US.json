@@ -1370,5 +1370,7 @@
   "有 DOI 的按 DOI 查，没有的按标题、作者和年份对；对不上就空着": "Matches by DOI when available, or by title, author, and year; leaves empty if unmatched",
   "查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「暂无」": "Results are cached for 30 days and refreshed silently after expiry. Offline failures do not pop up errors, and the column shows \"N/A\"",
   "正在更新：%s / %s": "Updating: %s / %s",
-  "用免费的 OpenAlex 数据查每篇被引用了多少次，不用密钥。": "Look up how many times each paper has been cited using free OpenAlex data, no API key required."
+  "用免费的 OpenAlex 数据查每篇被引用了多少次，不用密钥。": "Look up how many times each paper has been cited using free OpenAlex data, no API key required.",
+  "坚果云在「账户信息 → 安全选项 → 第三方应用管理」里生成，只存在这台电脑上": "For Jianguoyun, create it under Account → Security → Third-party apps. It stays on this computer.",
+  "查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「—」": "Results are cached for 30 days and refreshed silently after expiry. Offline failures do not pop up errors; the column shows \"—\""
 }

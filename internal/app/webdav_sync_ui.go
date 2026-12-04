@@ -100,7 +100,7 @@ func (a *App) webdavSettingsPane(c *ui.Context) {
 	snap := a.webdavSnapshotUI()
 	enabled := a.webdavEnabled()
 
-	root := ui.Column(c.Key("webdav-pane-root")).Gap(12)
+	root := ui.Column(c.Key("webdav-pane-root")).Gap(6)
 	uiState := ui.Local(root, "webdav-pane-ui", func() webdavPaneUIState {
 		return webdavPaneUIState{}
 	})
@@ -495,7 +495,7 @@ func (a *App) webdavServerCard(c *ui.Context, t *ui.Theme, enabled bool, normURL
 				}
 			})
 		} else {
-			a.settingsStackRow(c, tr("网盘地址"), tr("坚果云示例：https://dav.jianguoyun.com/dav/Gotero/（同样支持 Nextcloud 等标准 WebDAV 网盘地址）"), func() {
+			a.settingsStackRow(c, tr("网盘地址"), "", func() {
 				if ui.TextInput(c.Key("webdav-url"), &s.urlInput).
 					FontSize(settingsTextSize).
 					FillWidth().
@@ -522,7 +522,7 @@ func (a *App) webdavServerCard(c *ui.Context, t *ui.Theme, enabled bool, normURL
 
 			a.settingsRowSep(c)
 
-			a.settingsStackRow(c, tr("应用密码"), tr("坚果云请填写在「账户信息 → 安全选项 → 第三方应用管理」中生成的应用密码。密码仅保存在这台电脑本地，不会写入日志。"), func() {
+			a.settingsStackRow(c, tr("应用密码"), tr("坚果云在「账户信息 → 安全选项 → 第三方应用管理」里生成，只存在这台电脑上"), func() {
 				if ui.TextInput(c.Key("webdav-password"), &s.passInput).
 					FontSize(settingsTextSize).
 					FillWidth().

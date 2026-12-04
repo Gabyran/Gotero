@@ -241,7 +241,10 @@ func (a *App) settingsKeyCap(c *ui.Context, text string, borderCol ui.Color) {
 		BorderColor(borderCol).
 		Radius(5).
 		Children(func() {
-			ui.Text(c, text).Font(mono).FontSize(12).FontWeight(500).TextColor(t.Text)
+			label := ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(t.Text)
+			if len([]rune(text)) == 1 && text[0] < 0x80 {
+				label.Font(mono)
+			}
 		})
 }
 
@@ -377,11 +380,7 @@ func (a *App) settingsKeys(c *ui.Context) {
 			} else if hasConflict {
 				warnMsg = trf("与「%s」冲突", tr(conflictOther))
 			}
-			align := ui.Center
-			if warnMsg != "" {
-				align = ui.Start
-			}
-			ui.Row(c).FillWidth().AlignItems(align).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
 				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					ui.Text(c, tr(kb.label)).FontSize(settingsRowLabel)
 					if warnMsg != "" {

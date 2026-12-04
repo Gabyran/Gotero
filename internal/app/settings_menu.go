@@ -113,7 +113,11 @@ func (a *App) settingsMenus(c *ui.Context) {
 
 	grouped := make([][]int, len(itemMenuGroups))
 	var otherIdx []int
+	reveal := revealKey()
 	for i, label := range st.order {
+		if isMenuRevealVariant(label) && label != reveal {
+			continue
+		}
 		if gi, ok := itemMenuGroupIndex[label]; ok {
 			grouped[gi] = append(grouped[gi], i)
 		} else {

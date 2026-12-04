@@ -63,7 +63,7 @@ func (a *App) settingsCitedBatch(c *ui.Context) {
 		}
 		a.settingsRowSep(c)
 		ui.Row(c).AlignItems(ui.Center).Padding(10, 14).MinHeight(40).Children(func() {
-			ui.Text(c, tr("查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「暂无」")).
+			ui.Text(c, tr("查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「—」")).
 				FontSize(settingsRowDesc).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 		})
 	})
