@@ -1,0 +1,12 @@
+{
+  "上次更新完了：%s 个条目": "Last update completed: %s items",
+  "两个来源取大的": "Use the higher count from the two sources",
+  "停下了：%s / %s，还剩 %s 个": "Paused: %s / %s, %s remaining",
+  "同时看 Crossref": "Also check Crossref",
+  "在列表里显示「被引次数」列": "Show \"Citations\" column in item list",
+  "更新整个文库": "Update entire library",
+  "有 DOI 的按 DOI 查，没有的按标题、作者和年份对；对不上就空着": "Matches by DOI when available, or by title, author, and year; leaves empty if unmatched",
+  "查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「暂无」": "Results are cached for 30 days and refreshed silently after expiry. Offline failures do not pop up errors, and the column shows \"N/A\"",
+  "正在更新：%s / %s": "Updating: %s / %s",
+  "用免费的 OpenAlex 数据查每篇被引用了多少次，不用密钥。": "Look up how many times each paper has been cited using free OpenAlex data, no API key required."
+}
