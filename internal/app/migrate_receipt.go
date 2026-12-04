@@ -190,11 +190,7 @@ func (a *App) migReceiptRow(c *ui.Context, p importer.PluginReceipt) {
 			ui.Text(c, fmt.Sprintf("%s · %d", tr("搬过来的"), len(ps))).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Margin(6, 0, 2, 0)
 			for _, pv := range ps {
 				ui.Row(c).FillWidth().Gap(7).AlignItems(ui.Center).Children(func() {
-					model := ""
-					if len(pv.Models) > 0 {
-						model = pv.Models[0]
-					}
-					if !aiicons.Show(c, aiicons.For(pv.ID, pv.BaseURL, model), 14) {
+					if !aiicons.Show(c, aiGroupIcon(pv), 14) {
 						ui.Box(c).Size(14, 14).Shrink(0)
 					}
 					ui.RichText(c, ui.Span{Text: aiSvcTitle(pv)}, ui.Span{Text: "  " + fmt.Sprintf(tr("%d 个模型"), len(pv.Models)), Color: t.TextMuted}).FontSize(12.5).LineHeight(1.45).Shrink(1)

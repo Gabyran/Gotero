@@ -66,6 +66,9 @@ func (r *nativeReader) aiToggleFavorite(sel string) {
 }
 
 func aiGroupIcon(p aichat.Provider) string {
+	if p.Icon != "" && aiicons.Source(p.Icon) != nil {
+		return p.Icon
+	}
 	model := ""
 	if len(p.Models) > 0 {
 		model = p.Models[0]
@@ -237,7 +240,11 @@ func (r *nativeReader) aiPickRow(c *ui.Context, p aichat.Provider, m string, not
 		row.Background(t.SurfaceHover)
 	}
 	row.Children(func() {
-		if !aiicons.Show(c, aiicons.For("", p.BaseURL, m), 16) {
+		ic := aiicons.For("", p.BaseURL, m)
+		if ic == "" {
+			ic = p.Icon
+		}
+		if !aiicons.Show(c, ic, 16) {
 			ui.Box(c).Size(16, 16).Shrink(0)
 		}
 		ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(9).AlignItems(ui.Center).Children(func() {

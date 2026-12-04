@@ -282,12 +282,12 @@ func (r *nativeReader) aiMarkdownFor(c *ui.Context, key string, caret bool) *aiM
 func (r *nativeReader) aiModelIcon(model string) string {
 	cur, cm, ok := r.aiResolve()
 	if ok && cm == model {
-		return aiicons.For(cur.ID, cur.BaseURL, model)
+		return aiModelIconOf(cur, model)
 	}
 	for _, p := range r.aiProviders() {
 		for _, m := range p.Models {
 			if m == model {
-				return aiicons.For(p.ID, p.BaseURL, model)
+				return aiModelIconOf(p, model)
 			}
 		}
 	}
@@ -539,3 +539,10 @@ func (r *nativeReader) aiComposer(c *ui.Context) {
 }
 
 func utf8Len(s string) int { return len([]rune(s)) }
+
+func aiModelIconOf(p aichat.Provider, model string) string {
+	if ic := aiicons.For(p.ID, p.BaseURL, model); ic != "" {
+		return ic
+	}
+	return p.Icon
+}

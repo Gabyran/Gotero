@@ -1654,5 +1654,19 @@
   "全部模型": "All models",
   "没有对上的模型": "No matching models",
   "还没收藏模型，悬停在模型上点星标就能收藏": "No favorites yet. Hover a model and click the star to add one.",
-  "能装 %d 个 token": "Fits %d tokens"
+  "能装 %d 个 token": "Fits %d tokens",
+  "先填接口地址，再从网站抓图标": "Fill in the base URL first, then fetch the icon from its site",
+  "这张图显示不了，换成 PNG、JPG、GIF、WebP、ICO 或 SVG": "Can't show this picture. Use PNG, JPG, GIF, WebP, ICO or SVG",
+  "用的是你选的图标": "Using the icon you picked",
+  "默认按接口地址和模型认厂商；认不出就从网站抓一个，抓不到再上传": "By default the vendor is recognized from the base URL and model. If not, fetch one from the site, or upload one",
+  "图标": "Icon",
+  "用默认": "Use default",
+  "本机或局域网的服务抓不到图标，上传一张吧": "Can't fetch an icon for a service on this computer or local network. Upload one instead",
+  "图片超过 1 MB，换张小点的": "The picture is over 1 MB. Pick a smaller one",
+  "在 %s 上没找到图标，上传一张吧": "No icon found on %s. Upload one instead",
+  "图标没存上：": "Couldn't save the icon: ",
+  "选一张图标": "Choose an icon",
+  "从网站抓": "From website",
+  "正在找…": "Looking…",
+  "上传图片…": "Upload picture…"
 }

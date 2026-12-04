@@ -27,6 +27,9 @@ type aiSvcForm struct {
 	proto                       int
 	hasKey                      bool
 	autoName                    string
+	icon                        string
+	iconBusy                    bool
+	iconMsg                     string
 }
 
 type aiSettingsState struct {
@@ -81,6 +84,11 @@ func (a *App) aiSaveProviders(ps []aichat.Provider) {
 		return
 	}
 	a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders(ps))
+	used := make([]string, 0, len(ps))
+	for _, p := range ps {
+		used = append(used, p.Icon)
+	}
+	aiicons.Prune(used)
 	if _, _, ok := aichat.Resolve(ps, a.st.Pref(aichat.PrefDefault, "")); !ok {
 		a.st.SetPref(aichat.PrefDefault, "")
 	}
@@ -152,11 +160,7 @@ func aiIsLocal(base string) bool {
 }
 
 func aiProviderIcon(c *ui.Context, p aichat.Provider, size float32) {
-	model := ""
-	if len(p.Models) > 0 {
-		model = p.Models[0]
-	}
-	if !aiicons.Show(c, aiicons.For(p.ID, p.BaseURL, model), size) {
+	if !aiicons.Show(c, aiGroupIcon(p), size) {
 		ui.Box(c).Size(size, size).Shrink(0)
 	}
 }
@@ -310,7 +314,7 @@ func (a *App) aiSvcRow(c *ui.Context, p aichat.Provider, isDefault bool) {
 		}
 		s.adding = false
 		s.open = p.ID
-		s.form = aiSvcForm{id: p.ID, name: aiSvcTitle(p), base: p.BaseURL, models: strings.Join(p.Models, ", "), proto: aiProtoIndex(p.Protocol), hasKey: strings.TrimSpace(p.Key) != "", autoName: aiNameFromBase(p.BaseURL)}
+		s.form = aiSvcForm{id: p.ID, name: aiSvcTitle(p), base: p.BaseURL, models: strings.Join(p.Models, ", "), proto: aiProtoIndex(p.Protocol), hasKey: strings.TrimSpace(p.Key) != "", autoName: aiNameFromBase(p.BaseURL), icon: p.Icon}
 	}
 }
 
@@ -344,6 +348,7 @@ func (f aiSvcForm) provider(old aichat.Provider) aichat.Provider {
 	if k := strings.TrimSpace(f.key); k != "" {
 		p.Key = k
 	}
+	p.Icon = f.icon
 	return p
 }
 
@@ -387,6 +392,7 @@ func (a *App) aiSvcEditor(c *ui.Context, adding bool) {
 				f.syncName()
 			}
 		}, map[bool]string{true: tr("一般以 /v1 结尾，服务商的文档里有"), false: ""}[adding])
+		a.aiIconField(c, k, f, adding)
 		aiFormField(c, tr("协议"), func() {
 			ui.Segmented(c.Key(k+"proto"), &f.proto, tr(aiProtoLabels[0]), tr(aiProtoLabels[1]), tr(aiProtoLabels[2])).Label(tr("协议"))
 		}, map[bool]string{true: tr("不确定就选「对话接口」，大多数服务都支持"), false: ""}[adding])
@@ -464,7 +470,7 @@ func (a *App) aiSaveFormIfChanged() {
 			continue
 		}
 		np := a.aiSet.form.provider(p)
-		if np.Name == p.Name && np.BaseURL == p.BaseURL && np.Protocol == p.Protocol && strings.Join(np.Models, ",") == strings.Join(p.Models, ",") && np.Key == p.Key {
+		if np.Name == p.Name && np.BaseURL == p.BaseURL && np.Protocol == p.Protocol && strings.Join(np.Models, ",") == strings.Join(p.Models, ",") && np.Key == p.Key && np.Icon == p.Icon {
 			return
 		}
 		if np.BaseURL == "" || len(np.Models) == 0 {

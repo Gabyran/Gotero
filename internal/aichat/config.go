@@ -26,6 +26,7 @@ type Provider struct {
 	Protocol    Protocol `json:"protocol,omitempty"`
 	Models      []string `json:"models"`
 	Temperature float64  `json:"temperature,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
 }
 
 func (p Provider) Usable() bool {

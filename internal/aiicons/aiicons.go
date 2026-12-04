@@ -147,7 +147,7 @@ func For(providerID, baseURL, model string) string {
 }
 
 func Show(c *ui.Context, name string, size float32) bool {
-	s := Get(name)
+	s := Source(name)
 	if s == nil {
 		return false
 	}

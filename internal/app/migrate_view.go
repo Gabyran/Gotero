@@ -381,6 +381,7 @@ func (a *App) reopenAfterMigration() error {
 		return err
 	}
 	a.st = st
+	a.useAIIconDir()
 	a.runOnMain(func() {
 		a.mig.detached = false
 		a.stats = ""
