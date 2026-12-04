@@ -137,11 +137,11 @@ func (a *App) webdavStatusCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 	hasURL := strings.TrimSpace(s.urlInput) != ""
 
 	var (
-		dotColor   = t.TextMuted
-		dotHollow  = false
-		title      string
-		desc       string
-		descColor  = t.TextMuted
+		dotColor  = t.TextMuted
+		dotHollow = false
+		title     string
+		desc      string
+		descColor = t.TextMuted
 	)
 
 	switch {

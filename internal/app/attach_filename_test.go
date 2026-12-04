@@ -48,7 +48,7 @@ func TestAttachmentFilenamesPrefDisplay(t *testing.T) {
 		t.Fatalf("detail attachment lacks its file path: %+v", d.Attachments)
 	}
 
-	set := ui.NewTester(f.a.settingsView, 760, 560)
+	set := ui.NewTester(f.a.settingsView, 760, 900)
 	set.Frame()
 	if err := set.Click("在条目列表中显示附件文件名"); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestAttachmentFilenamesPrefDisplay(t *testing.T) {
 		t.Fatalf("filename not restored after reopen: %v", f.tt.Texts())
 	}
 
-	set = ui.NewTester(f.a.settingsView, 760, 560)
+	set = ui.NewTester(f.a.settingsView, 760, 900)
 	set.Frame()
 	if err := set.Click("在条目列表中显示附件文件名"); err != nil {
 		t.Fatal(err)

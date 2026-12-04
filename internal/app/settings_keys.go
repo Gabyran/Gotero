@@ -249,7 +249,7 @@ func (a *App) settingsKeyControl(c *ui.Context, kb keyBinding, letter string, ha
 	t := c.Theme()
 	mods := keyModCaps(runtime.GOOS)
 	if rs.recCmd == kb.cmd {
-		rec := ui.Row(c.Key("keyrec." + kb.cmd)).
+		rec := ui.Row(c.Key("keyrec."+kb.cmd)).
 			Padding(2).
 			Gap(3).
 			AlignItems(ui.Center).
@@ -377,16 +377,16 @@ func (a *App) settingsKeys(c *ui.Context) {
 			} else if hasConflict {
 				warnMsg = trf("与「%s」冲突", tr(conflictOther))
 			}
-			if warnMsg == "" {
-				a.settingsRow(c, tr(kb.label), "", func() {
-					a.settingsKeyControl(c, kb, letter, hasConflict, rs)
-				})
-				continue
+			align := ui.Center
+			if warnMsg != "" {
+				align = ui.Start
 			}
-			ui.Row(c).AlignItems(ui.Start).Gap(12).Padding(10, 14).MinHeight(40).Children(func() {
-				ui.Column(c).Gap(2).Grow(1).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(align).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
+				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					ui.Text(c, tr(kb.label)).FontSize(settingsRowLabel)
-					ui.Text(c, warnMsg).FontSize(settingsRowDesc).TextColor(t.Warning)
+					if warnMsg != "" {
+						ui.Text(c, warnMsg).FontSize(settingsRowDesc).TextColor(t.Warning)
+					}
 				})
 				a.settingsKeyControl(c, kb, letter, hasConflict, rs)
 			})

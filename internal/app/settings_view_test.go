@@ -140,7 +140,7 @@ func TestSettingsCaptureExtTabSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("浏览器扩展（Gotero 抓取）") {
+	if !tt.HasText("装上「Gotero 抓取」扩展") {
 		t.Fatalf("capture extension pane did not render: %v", tt.Texts())
 	}
 	if !tt.HasText("715 条站点识别规则") {

@@ -130,6 +130,7 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 		hint = trf("状态：%s，点一下可以改", label)
 	}
 	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Height(20).AlignItems(ui.Center).Tooltip(hint).Label(hint).ZIndex(1)
+	a.cellDrop(row, id)
 	hovered := row.Hovered()
 	row.Children(func() {
 		switch {
@@ -202,6 +203,7 @@ func (a *App) ratingCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 		hint = trf("评级：%s，再点同一颗可以清除", strings.Repeat("★", n))
 	}
 	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Height(20).Gap(1).AlignItems(ui.Center).Tooltip(hint).Label(hint).ZIndex(1)
+	a.cellDrop(row, id)
 	if a.ess.starRects == nil {
 		a.ess.starRects = map[int64][]essStar{}
 	}

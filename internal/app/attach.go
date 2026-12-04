@@ -508,6 +508,15 @@ func (a *App) rowDrop(c *ui.Context, id int64) {
 	}
 }
 
+func (a *App) cellDrop(e ui.Element, id int64) {
+	if files := e.DroppedFiles(); len(files) > 0 {
+		a.dropFiles(a.itemTarget(id), files)
+	}
+	if e.FileDragOver() {
+		a.imp.rowCur = id
+	}
+}
+
 func (a *App) tableDrop(c *ui.Context, e ui.Element) ui.Element {
 	if a.imp.rowCur != a.imp.rowPrev {
 		c.Invalidate()

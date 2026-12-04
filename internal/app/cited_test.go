@@ -126,7 +126,7 @@ func TestCitedCellShowsCachedCount(t *testing.T) {
 	setDOI(t, fx.a, fx.item["ITEMAAAA"], "10.1000/ARCO")
 	fx.a.reload()
 	fx.tt.Frame()
-	if !fx.tt.HasText("42 次") {
+	if !testerHasExact(fx.tt, "42") {
 		t.Fatalf("cell missing count: %v", fx.tt.Texts())
 	}
 }

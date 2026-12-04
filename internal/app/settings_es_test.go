@@ -17,11 +17,11 @@ func TestSettingsAppearancePage(t *testing.T) {
 	if !tt.HasText("小说的艺术 — 米兰·昆德拉") {
 		t.Fatalf("no live preview: %v", tt.Texts())
 	}
-	if err := tt.Click("青色"); err != nil {
+	if err := tt.Click("黛青"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := a.st.Pref(prefAccent, ""); got != "#0d9488" {
+	if got := a.st.Pref(prefAccent, ""); got != "#2f5d62" {
 		t.Fatalf("accent pref %q", got)
 	}
 	if err := tt.Click("宽松"); err != nil {
@@ -64,7 +64,7 @@ func TestSettingsMenuPage(t *testing.T) {
 	if err := tt.Click("菜单管理"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("条目右键菜单") || !tt.HasText("复制引文") || !tt.HasText("添加到分类") {
+	if !tt.HasText("右键菜单预览") || !tt.HasText("复制引文") || !tt.HasText("添加到分类") {
 		t.Fatalf("menu page texts %v", tt.Texts())
 	}
 	if err := tt.Click("在访达中显示"); err != nil {
