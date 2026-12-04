@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode"
@@ -43,6 +44,10 @@ type noteEditor struct {
 	lib          int
 	fontSize     float32
 	atomColor    ui.Color
+	citeColor    ui.Color
+	markColor    ui.Color
+	editorW      float32
+	spansVer     int
 	cites        *noteCitationActions
 	citeAtom     *note.Atom
 	citeOpen     bool
@@ -185,6 +190,11 @@ func noteRichTextTheme(t *ui.Theme, m *marginTokens) *richtext.Theme {
 func noteBody(c *ui.Context, t *ui.Theme, e *noteEditor) {
 	m := margin(t)
 	size := e.textSize()
+	e.atomColor = m.InkSecondary
+	e.citeColor = t.Accent
+	e.markColor = m.Mark
+	annotCards := noteAnnotCardParagraphs(e)
+	metaText := noteMetaString(e)
 	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 		if e.note.ReadOnly {
 			msg := tr("此笔记含有 gotero 暂不能编辑的内容（引注、批注、表格、图片或文字颜色等），以只读方式显示，不会改动原文。")
@@ -202,37 +212,79 @@ func noteBody(c *ui.Context, t *ui.Theme, e *noteEditor) {
 		} else if !e.viewOnly {
 			noteToolbar(c, t, e)
 		}
-		noteMetaLine(c, t, e)
-		ui.Column(c).Grow(1).MinWidth(0).Padding(8, 16, 12, 16).Children(func() {
-			ed := richtext.EditorBase(c.Key(fmt.Sprint("note-editor-", e.id)), e.doc, richtext.EditorOptions{
-				Label:         tr("笔记"),
-				Font:          ui.Font{Size: size},
-				ReadOnly:      e.note.ReadOnly || e.viewOnly,
-				OnLinkCommand: e.openLink,
-				TagStyle:      func(tag string, s *ui.Span) { noteTagStyle(tag, s, size, t) },
-				Spans: func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
-					return noteEditorSpans(e, m, size, p, style, spans)
-				},
-				Theme: noteRichTextTheme(t, m),
-			}).Grow(1)
-			e.typing = !e.note.ReadOnly && !e.viewOnly && ed.Focused()
-			if !e.note.ReadOnly && !e.viewOnly {
-				ed.OnShortcut(ui.Cmd, ui.KeyK, e.openLink)
-			}
-			e.atomColor = m.InkSecondary
-			e.citationMenu(c, ed)
-			if e.focus {
-				e.focus = false
-				ed.Focus()
-			}
+		boxes := e.doc.VisibleParagraphs()
+		ui.Column(c).Grow(1).MinWidth(0).Padding(14, 20, 14, 20).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				svc := c.Services()
+				cardsLayer := ui.Box(c).Absolute().Fill().IgnoreInput(true)
+				cardsLayer.Draw(func(p *ui.Painter, r ui.Rect) {
+					if r.W > 40 && math.Abs(float64(r.W-e.editorW)) > 1.5 {
+						e.editorW = r.W
+						e.syncAnnotAtomWidths()
+						e.spansVer++
+						svc.Invalidate()
+					}
+					for _, bx := range boxes {
+						if bx.Index < 0 || bx.Index >= len(annotCards) || !annotCards[bx.Index] {
+							continue
+						}
+						card := ui.Rect{
+							X: r.X - 12,
+							Y: r.Y + bx.Top - 10,
+							W: r.W + 24,
+							H: bx.Height + 20,
+						}
+						p.Fill(card, m.Fill, 8)
+					}
+				})
+				if metaText != "" && !(e.failed != "" && e.note.ReadOnly) {
+					metaY := float32(-1)
+					for _, bx := range boxes {
+						if bx.Index == 0 {
+							metaY = bx.Top + bx.Height + 4
+							break
+						}
+					}
+					if len(boxes) == 0 {
+						metaY = size*1.48*1.3 + 4
+					}
+					if metaY >= 0 {
+						ui.Row(c).Absolute().Top(metaY).Left(0).Right(0).IgnoreInput(true).Children(func() {
+							ui.Text(c, metaText).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+						})
+					}
+				}
+				ed := richtext.EditorBase(c.Key(fmt.Sprint("note-editor-", e.id)), e.doc, richtext.EditorOptions{
+					Label:         tr("笔记"),
+					Font:          ui.Font{Size: size},
+					ReadOnly:      e.note.ReadOnly || e.viewOnly,
+					OnLinkCommand: e.openLink,
+					TagStyle:      func(tag string, s *ui.Span) { noteTagStyle(tag, s, size, t) },
+					Spans: func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
+						return noteEditorSpans(e, m, size, p, style, spans)
+					},
+					SpansVersion: e.spansVer,
+					Space:        func(p int) float32 { return noteEditorSpace(metaText != "", annotCards, p) },
+					Theme:        noteRichTextTheme(t, m),
+				}).Grow(1)
+				e.typing = !e.note.ReadOnly && !e.viewOnly && ed.Focused()
+				if !e.note.ReadOnly && !e.viewOnly {
+					ed.OnShortcut(ui.Cmd, ui.KeyK, e.openLink)
+				}
+				e.citationMenu(c, ed)
+				if e.focus {
+					e.focus = false
+					ed.Focus()
+				}
+			})
 		})
 		noteStatusBar(c, t, m, e)
 	})
 }
 
-func noteMetaLine(c *ui.Context, t *ui.Theme, e *noteEditor) {
-	if e.failed != "" && e.note.ReadOnly {
-		return
+func noteMetaString(e *noteEditor) string {
+	if e == nil {
+		return ""
 	}
 	kind := tr("独立笔记")
 	if e.parent != 0 {
@@ -245,9 +297,41 @@ func noteMetaLine(c *ui.Context, t *ui.Theme, e *noteEditor) {
 	if age := noteAge(e.modified); age != "" {
 		parts = append(parts, trf("%s改过", age))
 	}
-	ui.Row(c).Shrink(0).Padding(10, 16, 0, 16).Children(func() {
-		ui.Text(c, strings.Join(parts, " · ")).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-	})
+	return strings.Join(parts, " · ")
+}
+
+func noteAnnotCardParagraphs(e *noteEditor) []bool {
+	if e == nil || e.doc == nil {
+		return nil
+	}
+	var out []bool
+	for _, para := range e.doc.Text().Paragraphs() {
+		hasAnnot, hasCite := false, false
+		for _, r := range para.Runs {
+			if _, _, ok := note.ParseAnnotationTag(r.Attributes.Tag); ok {
+				hasAnnot = true
+			}
+			if a, ok := note.AtomOf(r.Attributes.Attachment); ok && a.Kind == note.AtomCitation {
+				hasCite = true
+			}
+		}
+		out = append(out, hasAnnot && hasCite)
+	}
+	return out
+}
+
+func noteEditorSpace(hasMeta bool, annotCards []bool, p int) float32 {
+	var extra float32
+	if p == 1 && hasMeta {
+		extra += 24
+	}
+	if p >= 0 && p < len(annotCards) && annotCards[p] {
+		extra += 12
+	}
+	if p > 0 && p-1 < len(annotCards) && annotCards[p-1] {
+		extra += 14
+	}
+	return extra
 }
 
 func noteStatusBar(c *ui.Context, t *ui.Theme, m *marginTokens, e *noteEditor) {
@@ -299,6 +383,7 @@ func noteEditorSpans(e *noteEditor, m *marginTokens, base float32, p int, style 
 	isTitle := p == 0 || style.Heading > 0
 	annotCommentAt := noteAnnotCommentRuneOffset(e, p)
 	runeOff := 0
+	firstComment := true
 	for i := range spans {
 		nRunes := utf8.RuneCountInString(spans[i].Text)
 		if isTitle {
@@ -315,6 +400,10 @@ func noteEditorSpans(e *noteEditor, m *marginTokens, base float32, p int, style 
 		if annotCommentAt >= 0 && runeOff >= annotCommentAt && strings.TrimSpace(spans[i].Text) != "" {
 			if spans[i].Color.A == 0 {
 				spans[i].Color = m.Mark
+			}
+			if firstComment {
+				spans[i].PaddingStart = 18
+				firstComment = false
 			}
 		}
 		runeOff += nRunes

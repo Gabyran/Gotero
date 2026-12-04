@@ -139,9 +139,36 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 		t.Fatal("annotation quote + comment paragraph not detected for 朱批 styling")
 	}
 
-	// 4. Citation atom renders localized page label
+	// 4. Citation atom renders localized page label and spans card width
 	if got := formatNoteCitationLabel("(Vaswani, 2017, p. 1)"); !strings.Contains(got, "第 1 页") {
 		t.Fatalf("citation display %q lacks 第 1 页", got)
+	}
+	cites := citationAttachments(t, a.ned)
+	if len(cites) == 0 || cites[0].Width < 200 {
+		t.Fatalf("expected full-width annotation citation atom, got %+v", cites)
+	}
+
+	// 5. Meta line renders below serif title (paragraph 0)
+	boxes := a.ned.doc.VisibleParagraphs()
+	if len(boxes) < 2 || boxes[1].Top-boxes[0].Top-boxes[0].Height < 20 {
+		t.Fatalf("expected meta-line gap below title paragraph: %+v", boxes)
+	}
+	edR, ok := tt.Find("笔记")
+	if !ok {
+		t.Fatal("editor rect not found")
+	}
+	for _, txt := range tt.Texts() {
+		if strings.HasPrefix(txt, "条目笔记") {
+			r, found := tt.Find(txt)
+			if !found {
+				t.Fatalf("meta text %q rect not found", txt)
+			}
+			wantMinY := edR.Y + boxes[0].Top + boxes[0].Height
+			if r.Y < wantMinY {
+				t.Fatalf("meta line y=%.1f appears above title bottom %.1f", r.Y, wantMinY)
+			}
+			break
+		}
 	}
 
 	// Save light screenshot at 420x740 and verify朱批 red pixels are painted
