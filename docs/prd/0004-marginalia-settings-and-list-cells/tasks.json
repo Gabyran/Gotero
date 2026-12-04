@@ -182,6 +182,7 @@
       "allowed_paths": [
         "internal/app/capture_ext_ui.go",
         "internal/app/capture_ext_ui_test.go",
+        "internal/app/capture_ext_test.go",
         "internal/i18n/locales/en-US.ui-wp7.json"
       ],
       "existing_refs": [
