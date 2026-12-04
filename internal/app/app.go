@@ -16,9 +16,11 @@ import (
 	"gotero/internal/citations"
 	"gotero/internal/cite"
 	"gotero/internal/connector"
+	"gotero/internal/control"
 	"gotero/internal/datadir"
 	"gotero/internal/findpdf"
 	"gotero/internal/jrank"
+	"gotero/internal/ops"
 	"gotero/internal/platform"
 	"gotero/internal/plugin"
 	"gotero/internal/store"
@@ -171,6 +173,8 @@ type App struct {
 	citeSvc         *cite.Service
 	citeMu          sync.Mutex
 	conn            *connector.Server
+	opsReg          *ops.Registry
+	ctrl            *control.Server
 	word            wordHost
 	connMsg         string
 	settingsWin     *mygo.Window
@@ -508,7 +512,9 @@ func (a *App) selectItem(idx int) {
 	}
 	a.detail = d
 	a.loadBacklinks(d.ID)
-	a.plugins.Emit("itemSelected", map[string]any{"id": d.ID, "key": d.Key, "title": d.Title})
+	if a.plugins != nil {
+		a.plugins.Emit("itemSelected", map[string]any{"id": d.ID, "key": d.Key, "title": d.Title})
+	}
 }
 
 func (a *App) itemAttachment(item int64) (int64, string, error) {

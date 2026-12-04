@@ -348,6 +348,7 @@ func (a *App) detachForMigration() error {
 		a.closeAllTabs()
 		a.cancelFindPDF()
 		a.flushNote()
+		a.stopControlServer()
 		a.stopConnector()
 		a.stopXPI()
 		a.xpi = nil
@@ -355,9 +356,12 @@ func (a *App) detachForMigration() error {
 		a.migInvalidate()
 	})
 	a.imp.wg.Wait()
-	if a.st != nil {
-		a.st.Close()
-		a.st = nil
+	a.mu.Lock()
+	st := a.st
+	a.st = nil
+	a.mu.Unlock()
+	if st != nil {
+		st.Close()
 	}
 	return nil
 }
@@ -380,7 +384,9 @@ func (a *App) reopenAfterMigration() error {
 	if err != nil {
 		return err
 	}
+	a.mu.Lock()
 	a.st = st
+	a.mu.Unlock()
 	a.useAIIconDir()
 	a.runOnMain(func() {
 		a.mig.detached = false
@@ -394,6 +400,7 @@ func (a *App) reopenAfterMigration() error {
 		if a.win != nil {
 			a.startTranslators()
 			a.startConnector()
+			a.startControlServer()
 			a.startXPI()
 		}
 		a.reload()
