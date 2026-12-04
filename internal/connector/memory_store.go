@@ -73,6 +73,7 @@ func (s *MemoryStore) AddCollection(libraryID int, name, parentKey string) (Coll
 		LibraryID: libraryID,
 		Name:      name,
 		ParentKey: parentKey,
+		Level:     1,
 		ID:        s.nextCollID,
 	}
 	if parentKey != "" {

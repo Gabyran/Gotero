@@ -144,3 +144,77 @@ func TestReaderStores(t *testing.T) {
 		t.Fatalf("annotation survived delete: %+v", list)
 	}
 }
+
+func TestConnectorStoreCollectionsHierarchy(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+
+	// Mix Zotero-imported rows (parent ID set, parent_key empty) and synced rows (parent_key set, parent=0).
+	stmts := []string{
+		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(10, 'ESPLIT01', 1, '01 西班牙文学', 0, '', 1)`,
+		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(11, 'LATLIT02', 1, '02 拉美文学', 0, '', 1)`,
+		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(12, 'SERRAN01', 1, '01 Serranilla', 10, '', 1)`,
+		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(13, 'ESP20C01', 1, '20 世纪', 10, '', 1)`,
+		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(14, 'CIEN0001', 1, '01 Cien años de soledad', 0, 'LATLIT02', 1)`,
+		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(15, 'LAT20C01', 1, '20 世纪', 11, '', 1)`,
+		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(16, 'MAGICO01', 1, '魔幻现实主义', 14, '', 1)`,
+	}
+	for _, q := range stmts {
+		if err := st.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+
+	cols, err := st.Collections(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type wantRow struct {
+		key       string
+		parentKey string
+		level     int
+	}
+	want := []wantRow{
+		{"ESPLIT01", "", 1},
+		{"SERRAN01", "ESPLIT01", 2},
+		{"ESP20C01", "ESPLIT01", 2},
+		{"LATLIT02", "", 1},
+		{"CIEN0001", "LATLIT02", 2},
+		{"MAGICO01", "CIEN0001", 3},
+		{"LAT20C01", "LATLIT02", 2},
+	}
+	if len(cols) != len(want) {
+		t.Fatalf("len(cols) = %d, want %d: %+v", len(cols), len(want), cols)
+	}
+	for i, w := range want {
+		c := cols[i]
+		if c.Key != w.key || c.ParentKey != w.parentKey || c.Level != w.level {
+			t.Fatalf("cols[%d] = {Key:%q ParentKey:%q Level:%d}, want %+v", i, c.Key, c.ParentKey, c.Level, w)
+		}
+	}
+
+	// ResolveTarget should also resolve ParentKey when only parent ID is stored.
+	resolved, err := st.ResolveTarget(ctx, "C12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Collection == nil || resolved.Collection.ParentKey != "ESPLIT01" {
+		t.Fatalf("resolved C12 = %+v, want ParentKey=ESPLIT01", resolved.Collection)
+	}
+
+	// Cycle guard: cyclic rows should neither hang nor disappear.
+	if err := st.Exec(`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(20, 'CYCA0001', 1, 'Cycle A', 21, '', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Exec(`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(21, 'CYCB0001', 1, 'Cycle B', 20, '', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	withCycle, err := st.Collections(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(withCycle) != len(want)+2 {
+		t.Fatalf("withCycle len = %d, want %d", len(withCycle), len(want)+2)
+	}
+}
+
