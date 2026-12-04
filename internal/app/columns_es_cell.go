@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/icons"
 )
 
 type essStar struct {
@@ -68,7 +69,7 @@ func (a *App) startRemark(id int64) {
 	a.invalidate()
 }
 
-func (a *App) tagsCell(c *ui.Context, t *ui.Theme, id int64, muted ui.Color, on bool) {
+func (a *App) tagsCell(c *ui.Context, _ *ui.Theme, id int64, muted ui.Color, _ bool) {
 	tags := a.columnExtra(id).Tags
 	if len(tags) == 0 {
 		return
@@ -102,29 +103,21 @@ func (a *App) tagsCell(c *ui.Context, t *ui.Theme, id int64, muted ui.Color, on 
 			ui.Box(c).Size(8, 8).Radius(4).Background(ui.Hex(a.tagColor(name))).Shrink(0).Tooltip(name)
 		}
 		if len(plain) > 0 {
-			color := muted
-			if on {
-				color = t.AccentText
-			}
-			ui.Text(c, strings.Join(plain, ", ")).TextColor(color).SingleLine()
+			ui.Text(c, strings.Join(plain, ", ")).TextColor(muted).SingleLine()
 		}
 	})
 }
 
-func (a *App) tagTextCell(c *ui.Context, t *ui.Theme, id int64, muted ui.Color, on bool) {
+func (a *App) tagTextCell(c *ui.Context, _ *ui.Theme, id int64, muted ui.Color, _ bool) {
 	texts := essTagTexts(a.columnExtra(id).Tags)
 	if len(texts) == 0 {
 		return
 	}
 	hint := tr("#标签：") + strings.Join(texts, tr("、"))
-	color := muted
-	if on {
-		color = t.AccentText
-	}
-	ui.Text(c, strings.Join(texts, "  ")).TextColor(color).SingleLine().Tooltip(hint).Label(hint)
+	ui.Text(c, strings.Join(texts, "  ")).TextColor(muted).SingleLine().Tooltip(hint).Label(hint)
 }
 
-func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
+func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 	tag := a.statusTagOf(id)
 	label, color := "", ""
 	if tag != "" {
@@ -136,18 +129,22 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 	if label != "" {
 		hint = trf("状态：%s，点一下可以改", label)
 	}
-	row := ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(1, 5).Tooltip(hint).Label(hint)
+	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Height(20).AlignItems(ui.Center).Tooltip(hint).Label(hint).ZIndex(1)
+	hovered := row.Hovered()
 	row.Children(func() {
-		text := t.Text
-		if on {
-			text = t.AccentText
-		}
 		switch {
 		case color != "":
-			ui.Box(c).Size(8, 8).Radius(4).Background(ui.Hex(color)).Shrink(0)
-			ui.Text(c, label).FontSize(11).TextColor(text).SingleLine()
+			col := ui.Hex(color)
+			ui.Row(c).Height(18).Padding(0, 6).Radius(5).Background(col.Alpha(0.14)).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(col).SingleLine()
+			})
 		case label != "":
 			ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		case hovered:
+			ui.Row(c).Height(18).Padding(0, 4).Gap(3).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, icons.Get("plus")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+				ui.Text(c, tr("状态")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			})
 		}
 	})
 	if !a.ess.statusOpen || a.ess.statusFor != id {
@@ -198,40 +195,51 @@ func menuButton(c *ui.Context, t *ui.Theme, label string) ui.Element {
 	return b
 }
 
-func (a *App) ratingCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
+func (a *App) ratingCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 	n := a.ratingOf(id)
-	if n == 0 && !on {
-		return
-	}
 	hint := tr("评级：还没评，点星星就能评")
 	if n > 0 {
 		hint = trf("评级：%s，再点同一颗可以清除", strings.Repeat("★", n))
 	}
-	row := ui.Row(c).Gap(1).AlignItems(ui.Center).Tooltip(hint).Label(hint)
+	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Height(20).Gap(1).AlignItems(ui.Center).Tooltip(hint).Label(hint).ZIndex(1)
 	if a.ess.starRects == nil {
 		a.ess.starRects = map[int64][]essStar{}
 	}
 	a.ess.starRects[id] = nil
+	hovered := row.Hovered()
+	hoverStar := ui.Local(row, "hoverStar", func() int { return 0 })
+	if !hovered {
+		*hoverStar = 0
+	}
+	preview := *hoverStar
+	nextHover := 0
 	row.Children(func() {
 		for i := 1; i <= essRatingMax; i++ {
 			filled := i <= n
-			if !filled && !on {
+			if !filled && !hovered {
 				continue
 			}
-			text, color := "☆", t.TextMuted
-			if filled {
-				text, color = "★", t.Accent
-				if on {
-					color = t.AccentText
-				}
+			text, color := "☆", t.Border
+			switch {
+			case hovered && preview > 0 && ((preview > n && i > n && i <= preview) || (preview <= n && i <= preview)):
+				text, color = "★", t.Warning
+			case filled:
+				text, color = "★", t.Text
 			}
 			star := ui.Text(c, text).FontSize(11).TextColor(color)
+			if hovered && star.Hovered() {
+				nextHover = i
+			}
 			r := star.Bounds()
 			if r.W > 0 {
 				a.ess.starRects[id] = append(a.ess.starRects[id], essStar{N: i, X: r.X, W: r.W})
 			}
 		}
 	})
+	if hovered && nextHover != *hoverStar {
+		*hoverStar = nextHover
+		c.Invalidate()
+	}
 }
 
 func (a *App) remarkCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
@@ -260,11 +268,7 @@ func (a *App) remarkCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 	row.Children(func() {
 		switch {
 		case text != "":
-			color := t.TextMuted
-			if on {
-				color = t.AccentText
-			}
-			ui.Text(c, text).TextColor(color).SingleLine()
+			ui.Text(c, text).TextColor(t.TextMuted).SingleLine()
 		case on:
 			ui.Text(c, tr("双击写一句")).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
