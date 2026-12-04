@@ -515,93 +515,368 @@ func (a *App) refreshCells() {
 	}
 }
 
+type jrankPaneUIState struct {
+	editingKey bool
+	wasBusy    bool
+}
+
+type jrankChipSpec struct {
+	key   string
+	label string
+}
+
+type jrankChipGroup struct {
+	title string
+	items []jrankChipSpec
+}
+
+var jrankChipGroups = []jrankChipGroup{
+	{
+		title: "国内",
+		items: []jrankChipSpec{
+			{key: "sciUp", label: "中科院分区"},
+			{key: "sciwarn", label: "中科院预警"},
+			{key: "pku", label: "北大核心"},
+			{key: "cssci", label: "CSSCI"},
+			{key: "ccf", label: "CCF 推荐"},
+			{key: "sciBase", label: "中科院基础版"},
+			{key: "cscd", label: "CSCD"},
+			{key: "zhongguokejihexin", label: "科技核心"},
+			{key: "ami", label: "AMI"},
+		},
+	},
+	{
+		title: "国际",
+		items: []jrankChipSpec{
+			{key: "sciif", label: "影响因子"},
+			{key: "sciif5", label: "5 年影响因子"},
+			{key: "jci", label: "JCI"},
+			{key: "sci", label: "JCR 分区"},
+			{key: "ssci", label: "SSCI"},
+			{key: "ahci", label: "A&HCI"},
+			{key: "esci", label: "ESCI"},
+			{key: "eii", label: "EI"},
+		},
+	},
+	{
+		title: "商学院",
+		items: []jrankChipSpec{
+			{key: "ajg", label: "ABS"},
+			{key: "fms", label: "FMS"},
+			{key: "utd24", label: "UTD24"},
+			{key: "ft50", label: "FT50"},
+		},
+	},
+}
+
+func jrankGroupedSpecs() []jrankChipGroup {
+	seen := make(map[string]bool)
+	for _, g := range jrankChipGroups {
+		for _, it := range g.items {
+			seen[it.key] = true
+		}
+	}
+	var extra []jrankChipSpec
+	for _, sp := range jrank.Specs() {
+		if !seen[sp.Key] {
+			extra = append(extra, jrankChipSpec{key: sp.Key, label: sp.Title()})
+		}
+	}
+	if len(extra) == 0 {
+		return jrankChipGroups
+	}
+	out := make([]jrankChipGroup, 0, len(jrankChipGroups)+1)
+	out = append(out, jrankChipGroups...)
+	out = append(out, jrankChipGroup{title: "自定义", items: extra})
+	return out
+}
+
+func (a *App) jrankQuietButton(c *ui.Context, key, label string, disabled bool, fontSize float32, padY, padX float32) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(key)).Padding(padY, padX).Radius(6).Label(label)
+	fg := t.TextMuted
+	if disabled {
+		b.Disabled(true)
+	} else {
+		b.Cursor(ui.CursorPointer)
+		if b.Pressed() {
+			b.Background(t.SurfacePressed)
+			fg = t.Text
+		} else if b.Hovered() {
+			b.Background(t.SurfaceHover)
+			fg = t.Text
+		}
+	}
+	b.Children(func() {
+		ui.Text(c, label).FontSize(fontSize).TextColor(fg).SingleLine()
+	})
+	return b
+}
+
+func (a *App) jrankFieldChip(c *ui.Context, t *ui.Theme, key, label string, on bool) {
+	b := ui.ButtonBase(c.Key("jrank.field."+key)).
+		Padding(3, 10).Radius(6).Gap(5).
+		AlignItems(ui.Center).
+		Cursor(ui.CursorPointer).
+		Role(ui.RoleCheckBox).Checked(on).Label(label)
+	fg := t.Text
+	if on {
+		bg := colorMix(t.Surface, t.Accent, 0.09)
+		bd := colorMix(t.Border, t.Accent, 0.35)
+		if b.Hovered() {
+			bg = colorMix(t.Surface, t.Accent, 0.14)
+		}
+		b.Background(bg).Border(1, bd)
+		fg = t.Accent
+	} else {
+		bg := t.Surface
+		if b.Hovered() {
+			bg = t.SurfaceHover
+		}
+		b.Background(bg).Border(1, t.Border)
+	}
+	b.Children(func() {
+		if on {
+			ui.Box(c).Size(9, 9).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+				chk := (&ui.Path{}).
+					MoveTo(r.X+1.5, r.Y+4.7).
+					LineTo(r.X+3.7, r.Y+7.0).
+					LineTo(r.X+7.7, r.Y+2.2)
+				p.StrokePath(chk.Cap(ui.RoundCap).Join(ui.RoundJoin), 1.5, fg)
+			})
+		}
+		ui.Text(c, label).FontSize(12.5).LineHeight(1.44).TextColor(fg).SingleLine()
+	})
+	if b.Clicked() {
+		a.setJRankFields(key, !on)
+	}
+}
+
 func (a *App) settingsJournalRank(c *ui.Context) {
 	t := c.Theme()
 	s := &a.set.jrank
 	if !s.loaded {
 		s.loaded = true
-		s.input = a.st.Pref(prefJRankKey, "")
+		if a.st != nil {
+			s.input = a.st.Pref(prefJRankKey, "")
+		}
 	}
-	a.settingsSection(c, tr("免密钥的期刊数据"))
-	a.settingsHint(c, tr("不填密钥也能用：从 OpenAlex 的公开数据取近两年篇均被引、h 指数，以及 DOAJ、SciELO 收录情况。这些不是影响因子，列表里叫「被引」。"))
-	free := a.jrankFreeOn()
-	if ui.Checkbox(c, &free, tr("用 OpenAlex 的数据（不需要密钥）")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefJRankFree, free)
-		if a.jrank != nil {
-			if free {
-				a.jrank.SetFreeClient(jrank.NewFreeClient())
+
+	root := ui.Column(c.Key("jrank-pane-root")).FillWidth().Gap(6)
+	uiState := ui.Local(root, "jrank-pane-ui", func() jrankPaneUIState {
+		return jrankPaneUIState{}
+	})
+	if uiState.wasBusy && !s.busy && s.kind == jrankMsgOK {
+		uiState.editingKey = false
+	}
+	uiState.wasBusy = s.busy
+
+	savedKey := ""
+	if a.st != nil {
+		savedKey = strings.TrimSpace(a.st.Pref(prefJRankKey, ""))
+	}
+	hasKey := savedKey != "" || (a.jrank != nil && a.jrank.HasKey())
+	rejected := a.jrank != nil && a.jrank.KeyRejected()
+	showKeyEditor := uiState.editingKey || !hasKey || rejected || s.busy || s.kind == jrankMsgBad
+
+	root.Children(func() {
+		a.settingsHead(c, tr("期刊分区"), tr("在条目列表里加一列「分区」，右栏也会显示。"))
+
+		a.settingsCap(c, tr("数据从哪来"), nil)
+		a.settingsCard(c, func() {
+			free := a.jrankFreeOn()
+			if a.settingsSwitchRow(c, "jrank.free", tr("OpenAlex"), tr("免费，不用密钥。给近两年篇均被引和 h 指数，不是影响因子"), &free) {
+				a.setBoolPref(prefJRankFree, free)
+				if a.jrank != nil {
+					if free {
+						a.jrank.SetFreeClient(jrank.NewFreeClient())
+					} else {
+						a.jrank.SetFreeClient(nil)
+					}
+				}
+				a.refreshCells()
+			}
+			a.settingsRowSep(c)
+
+			if !showKeyEditor {
+				dotColor := t.Success
+				statusText := tr("已连上")
+				statusColor := t.Success
+				if s.kind == jrankMsgWarn && s.msg != "" {
+					dotColor = t.Warning
+					statusText = tr("已保存（离线）")
+					statusColor = t.Warning
+				}
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
+					ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+						ui.Text(c, tr("easyScholar")).FontSize(settingsRowLabel).LineHeight(1.23)
+						ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(7, 7).Radius(4).Background(dotColor).Shrink(0)
+							ui.Text(c, statusText).FontSize(settingsRowDesc).LineHeight(1.42).TextColor(statusColor).Shrink(0)
+							ui.Text(c, "· "+tr("有了它才有中科院分区、JCR、CSSCI、北大核心")).FontSize(settingsRowDesc).LineHeight(1.42).TextColor(t.TextMuted).Grow(1).Shrink(1).MinWidth(0)
+						})
+					})
+					if a.jrankQuietButton(c, "jrank.editkey", tr("换密钥…"), false, settingsRowLabel, 5, 9).Clicked() {
+						uiState.editingKey = true
+					}
+				})
 			} else {
-				a.jrank.SetFreeClient(nil)
+				a.settingsStackRow(c, tr("easyScholar 密钥"), tr("登录 easyScholar，在个人中心的开放接口里复制 SecretKey。密钥只存在这台电脑上。"), func() {
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						in := ui.TextInput(c.Key("jrank.key"), &s.input).Grow(1).Password().Placeholder(tr("粘贴 SecretKey")).Label(tr("easyScholar 密钥"))
+						if in.Submitted() {
+							a.jrankSaveKey()
+						} else if in.Changed() {
+							s.msg = ""
+						}
+						if ui.Button(c.Key("jrank.save"), tr("保存")).Disabled(s.busy).Clicked() {
+							a.jrankSaveKey()
+						}
+						if a.jrankQuietButton(c, "jrank.getkey", tr("去拿密钥"), false, settingsRowLabel, 5, 9).Clicked() {
+							a.openInBrowser(jrankHome)
+						}
+						if uiState.editingKey && hasKey && !s.busy {
+							if a.jrankQuietButton(c, "jrank.cancelkey", tr("取消"), false, settingsRowLabel, 5, 9).Clicked() {
+								uiState.editingKey = false
+								if a.st != nil {
+									s.input = a.st.Pref(prefJRankKey, "")
+								}
+								s.msg = ""
+							}
+						}
+					})
+					a.jrankKeyMessage(c, t)
+				})
 			}
-		}
-		a.refreshCells()
-	}
+		})
 
-	a.settingsSection(c, tr("easyScholar 密钥"))
-	a.settingsHint(c, tr("填上 easyScholar 的密钥，才有中科院分区、JCR、CSSCI、北大核心、AMI 这些中文榜单。密钥只存在这台电脑上。"))
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("密钥"))
-		in := ui.TextInput(c, &s.input).Grow(1).Password().Placeholder(tr("粘贴 SecretKey")).Label(tr("easyScholar 密钥"))
-		if in.Submitted() {
-			a.jrankSaveKey()
-		} else if in.Changed() {
-			s.msg = ""
-		}
-		if ui.Button(c, tr("保存")).Disabled(s.busy).Clicked() {
-			a.jrankSaveKey()
-		}
-		if ui.Button(c, tr("去拿密钥")).Clicked() {
-			a.openInBrowser(jrankHome)
-		}
-	})
-	a.settingsHint(c, tr("登录 easyScholar，在个人中心的开放接口里复制 SecretKey。"))
-	a.jrankKeyMessage(c, t)
-
-	a.settingsSection(c, tr("列表和右栏显示哪些榜单"))
-	a.settingsHint(c, tr("勾上的才会出现在「期刊分区」列和右侧信息栏里。"))
-	sel := a.jrankSelection()
-	ui.Row(c).Wrap().GapX(18).GapY(6).Children(func() {
+		sel := a.jrankSelection()
+		selectedCount := 0
 		for _, sp := range jrank.Specs() {
-			on := sel[sp.Key]
-			if ui.Checkbox(c, &on, tr(sp.Title())).FontSize(settingsTextSize).Changed() {
-				a.setJRankFields(sp.Key, on)
+			if sel[sp.Key] {
+				selectedCount++
 			}
 		}
-	})
-	ui.Row(c).Gap(8).Children(func() {
-		if ui.Button(c, tr("全选")).Clicked() {
-			all := jrank.Selection{}
-			for _, sp := range jrank.Specs() {
-				all[sp.Key] = true
+
+		a.settingsCap(c, tr("列表里显示哪些"), func() {
+			if a.jrankQuietButton(c, "jrank.selectall", tr("全选"), false, 12, 3, 7).Clicked() {
+				all := jrank.Selection{}
+				for _, sp := range jrank.Specs() {
+					all[sp.Key] = true
+				}
+				if a.st != nil {
+					_ = a.st.SetPref(prefJRankFields, all.String())
+				}
+				a.jrankSel = all
+				a.refreshCells()
 			}
-			_ = a.st.SetPref(prefJRankFields, all.String())
-			a.jrankSel = all
-			a.refreshCells()
-		}
-		if ui.Button(c, tr("恢复默认")).Clicked() {
-			_ = a.st.SetPref(prefJRankFields, jrank.DefaultFields())
-			a.jrankSel = jrank.ParseSelection("")
-			a.refreshCells()
-		}
+			if a.jrankQuietButton(c, "jrank.resetfields", tr("恢复默认"), false, 12, 3, 7).Clicked() {
+				if a.st != nil {
+					_ = a.st.SetPref(prefJRankFields, jrank.DefaultFields())
+				}
+				a.jrankSel = jrank.ParseSelection("")
+				a.refreshCells()
+			}
+			ui.Text(c, trf("已选 %d 个", selectedCount)).FontSize(12).TextColor(t.TextMuted).SingleLine()
+		})
+		a.settingsCard(c, func() {
+			ui.Column(c).FillWidth().Padding(12, 14, 14, 14).Gap(12).Children(func() {
+				for _, grp := range jrankGroupedSpecs() {
+					grp := grp
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, tr(grp.title)).FontSize(12).TextColor(t.TextMuted)
+						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+							for _, item := range grp.items {
+								a.jrankFieldChip(c, t, item.key, tr(item.label), sel[item.key])
+							}
+						})
+					})
+				}
+			})
+		})
+
+		a.settingsCap(c, tr("自动"), nil)
+		a.settingsCard(c, func() {
+			auto := a.jrankAuto()
+			if a.settingsSwitchRow(c, "jrank.auto", tr("新条目进库时自动查一次"), "", &auto) {
+				a.setBoolPref(prefJRankAuto, auto)
+				if auto {
+					a.jrankAutoLookup(a.all)
+				}
+			}
+			a.settingsRowSep(c)
+			extra := a.jrankExtraOn()
+			if a.settingsSwitchRow(c, "jrank.extra", tr("把结果写进「其他」字段"), tr("格式和绿青蛙插件一样，同步回 Zotero 后那边也能看到"), &extra) {
+				a.setBoolPref(prefJRankExtra, extra)
+			}
+		})
+
+		a.settingsCap(c, tr("批量更新"), nil)
+		a.settingsRankBatchCard(c, t)
 	})
+}
 
-	a.settingsSection(c, tr("自动查询和写入"))
-	auto := a.jrankAuto()
-	if ui.Checkbox(c, &auto, tr("新条目进库时自动查一次期刊分区")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefJRankAuto, auto)
-		if auto {
-			a.jrankAutoLookup(a.all)
+func (a *App) settingsRankBatchCard(c *ui.Context, t *ui.Theme) {
+	var p jrank.BatchProgress
+	if a.jrank != nil {
+		p = a.jrank.Batch()
+	}
+	a.settingsCard(c, func() {
+		if p.Total == 0 {
+			a.settingsRow(c, trf("更新「%s」全部条目", a.jrankScopeLabel()), tr("选中条目右键可以更新一本或几本，这里可以整批更新当前分类或整个文库。"), func() {
+				if ui.Button(c.Key("jrank.batch.start"), tr("立即更新")).Disabled(a.jrank == nil).Clicked() {
+					a.jrankUpdateScope()
+				}
+			})
+		} else {
+			title := trf("正在更新：%d/%d", p.Done, p.Total)
+			switch {
+			case !p.Running && p.Remaining > 0:
+				title = trf("暂停了：%d/%d，还剩 %d 本", p.Done, p.Total, p.Remaining)
+			case !p.Running:
+				title = trf("上次更新完了：%d 本", p.Total)
+			}
+			detail := trf("查到 %d 本 · 没收录 %d 本 · 出错 %d 本", p.Found, p.Missing, p.Failed)
+			if p.Current != "" && p.Running {
+				detail += trf(" · 正在查 %s", p.Current)
+			}
+			ui.Column(c).FillWidth().Gap(8).Padding(12, 14, 14, 14).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+					ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, title).FontSize(14).FontWeight(500)
+						ui.Text(c, detail).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
+					})
+					if p.Running {
+						if ui.Button(c.Key("jrank.batch.stop"), tr("停下来")).Clicked() {
+							a.jrank.CancelBatch()
+							a.setStatus(tr("已暂停，可以随时继续"))
+						}
+					} else if p.Remaining > 0 {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							if a.jrankQuietButton(c, "jrank.batch.discard", tr("不要了"), false, settingsRowLabel, 5, 9).Clicked() {
+								a.jrank.DiscardBatch()
+								a.setStatus(tr("这批不查了"))
+							}
+							if ui.PrimaryButton(c.Key("jrank.batch.resume"), tr("继续")).Clicked() {
+								a.jrank.ResumeBatch()
+							}
+						})
+					} else {
+						if ui.Button(c.Key("jrank.batch.again"), tr("再查一遍")).Clicked() {
+							a.jrankUpdateScope()
+						}
+					}
+				})
+				ui.Progress(c.Key("jrank.batch.prog"), float64(p.Done)/float64(max(1, p.Total))).
+					FillWidth().Height(4).Background(t.SurfacePressed)
+			})
 		}
-	}
-	extra := a.jrankExtraOn()
-	if ui.Checkbox(c, &extra, tr("把结果写进条目的「其他」字段（和绿青蛙插件同一格式）")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefJRankExtra, extra)
-	}
-	a.settingsHint(c, tr("打开后写进「其他」的格式和绿青蛙一致：JCR分区、中科院分区升级版、影响因子……同步回 Zotero 后那边的插件也认。默认关。"))
-	a.settingsHint(c, tr("查过的期刊会记住 180 天，查不到的记 30 天，同一本刊不会反复请求。"))
-
-	a.settingsSection(c, tr("批量更新"))
-	a.settingsBatch(c, t)
+		a.settingsRowSep(c)
+		ui.Row(c).AlignItems(ui.Center).Padding(10, 14).MinHeight(40).Children(func() {
+			ui.Text(c, tr("查过的期刊会记住 180 天，查不到的记 30 天，同一本刊不会反复请求。")).
+				FontSize(settingsRowDesc).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+		})
+	})
 }
 
 func (a *App) jrankKeyMessage(c *ui.Context, t *ui.Theme) {
@@ -622,7 +897,7 @@ func (a *App) jrankKeyMessage(c *ui.Context, t *ui.Theme) {
 	case jrankMsgWarn:
 		color = t.Warning
 	}
-	ui.Text(c, tr(msg)).FontSize(11).TextColor(color)
+	ui.Text(c, tr(msg)).FontSize(settingsRowDesc).TextColor(color)
 }
 
 func (a *App) jrankPersistKey(key string) {
