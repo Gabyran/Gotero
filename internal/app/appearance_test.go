@@ -34,8 +34,15 @@ func TestAccentPersistsAndFallsBack(t *testing.T) {
 		t.Fatalf("accent from nothing: %q", got)
 	}
 	light := ui.LightTheme()
-	if th := f.a.styledTheme(light); th.Accent != light.Accent {
-		t.Fatalf("default accent changed: %v", th.Accent)
+	if th := f.a.styledTheme(light); th.Accent != ui.Hex("#1d3557") {
+		t.Fatalf("default light accent: %v", th.Accent)
+	} else if th.Background != ui.Hex("#fbfbf9") || th.Surface != ui.Hex("#ffffff") || th.Border != ui.Hex("#dcdad3") {
+		t.Fatalf("light marginalia palette mismatch: %+v", th)
+	}
+	if th := f.a.styledTheme(ui.DarkTheme()); th.Accent != ui.Hex("#9db8dc") || th.AccentText != ui.Hex("#0f1a2b") {
+		t.Fatalf("default dark accent: %v / %v", th.Accent, th.AccentText)
+	} else if th.Background != ui.Hex("#16181c") || th.Surface != ui.Hex("#22252b") || th.Border != ui.Hex("#3a3e47") {
+		t.Fatalf("dark marginalia palette mismatch: %+v", th)
 	}
 	f.a.setAccentHex("#0d9488")
 	if got := f.a.accentHex(); got != "#0d9488" {
@@ -57,7 +64,7 @@ func TestAccentPersistsAndFallsBack(t *testing.T) {
 	if got := f.a.accentHex(); got != "" {
 		t.Fatalf("garbage accent accepted: %q", got)
 	}
-	if th := f.a.styledTheme(ui.LightTheme()); th.Accent != ui.LightTheme().Accent {
+	if th := f.a.styledTheme(ui.LightTheme()); th.Accent != ui.Hex("#1d3557") {
 		t.Fatalf("garbage accent changed the theme: %v", th.Accent)
 	}
 	f.reopen()

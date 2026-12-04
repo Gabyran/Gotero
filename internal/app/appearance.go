@@ -21,13 +21,12 @@ type accentPreset struct {
 }
 
 var accentPresets = []accentPreset{
-	{Key: "blue", Label: "蓝色", Hex: "#2563eb"},
-	{Key: "teal", Label: "青色", Hex: "#0d9488"},
-	{Key: "green", Label: "绿色", Hex: "#16a34a"},
-	{Key: "orange", Label: "橙色", Hex: "#ea580c"},
-	{Key: "violet", Label: "紫色", Hex: "#7c3aed"},
-	{Key: "pink", Label: "粉色", Hex: "#db2777"},
-	{Key: "graphite", Label: "石墨", Hex: "#52525b"},
+	{Key: "ink-blue", Label: "墨蓝", Hex: "#1d3557"},
+	{Key: "teal-ink", Label: "黛青", Hex: "#2f5d62"},
+	{Key: "pine-green", Label: "松绿", Hex: "#3c6e47"},
+	{Key: "ochre", Label: "赭石", Hex: "#8a5a2b"},
+	{Key: "sandalwood", Label: "紫檀", Hex: "#5b3a6b"},
+	{Key: "graphite", Label: "石墨", Hex: "#3f4450"},
 }
 
 func normalizeHex(s string) (string, bool) {
@@ -104,7 +103,43 @@ func accentTextColor(c ui.Color) ui.Color {
 }
 
 func (a *App) styledTheme(base *ui.Theme) *ui.Theme {
-	th := *base
+	var th ui.Theme
+	if base != nil {
+		th = *base
+	} else {
+		th = *ui.LightTheme()
+	}
+	m := margin(&th)
+	th.Background = m.Paper
+	th.Surface = m.Card
+	th.Text = m.Ink
+	th.TextMuted = m.InkTertiary
+	th.Accent = m.Accent
+	th.Warning = m.Warn
+	th.Success = m.OK
+	if th.Dark {
+		th.SurfaceHover = ui.Hex("#2a2d34")
+		th.SurfacePressed = ui.Hex("#343841")
+		th.Border = ui.Hex("#3a3e47")
+		th.AccentHover = ui.Hex("#b4c9e6")
+		th.AccentPressed = colorMix(th.Accent, ui.RGB(0, 0, 0), 0.16)
+		th.AccentText = ui.Hex("#0f1a2b")
+		th.Danger = ui.Hex("#f08a7b")
+		th.Selection = th.Accent.Alpha(0.35)
+		th.Focus = th.Accent.Alpha(0.50)
+		th.Scrollbar = ui.RGBA(255, 255, 255, 0.32)
+	} else {
+		th.SurfaceHover = ui.Hex("#f4f3ef")
+		th.SurfacePressed = ui.Hex("#e8e7e1")
+		th.Border = ui.Hex("#dcdad3")
+		th.AccentHover = ui.Hex("#162944")
+		th.AccentPressed = colorMix(th.Accent, ui.RGB(0, 0, 0), 0.16)
+		th.AccentText = ui.Hex("#ffffff")
+		th.Danger = ui.Hex("#a3271b")
+		th.Selection = th.Accent.Alpha(0.25)
+		th.Focus = th.Accent.Alpha(0.45)
+		th.Scrollbar = ui.RGBA(0, 0, 0, 0.32)
+	}
 	th.Spacing = a.viewSpacing()
 	th.FontSize = a.viewFontSize()
 	hex := a.accentHex()
@@ -122,6 +157,26 @@ func (a *App) styledTheme(base *ui.Theme) *ui.Theme {
 }
 
 func (a *App) settingsAppearance(c *ui.Context) {
+	a.settingsSection(c, tr("配色方案"))
+	scheme := 0
+	switch a.st.Pref(prefColorScheme, "auto") {
+	case "light":
+		scheme = 1
+	case "dark":
+		scheme = 2
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		a.settingsLabel(c, tr("配色方案："))
+		if !ui.Segmented(c.Key("appearance.colorScheme"), &scheme, tr("自动"), tr("浅色"), tr("深色")).FontSize(settingsTextSize).Background(marginColor(c.Theme())).Changed() {
+			return
+		}
+		if err := a.st.SetPref(prefColorScheme, []string{"auto", "light", "dark"}[scheme]); err != nil {
+			a.setStatus(err.Error())
+		} else {
+			a.applyColorScheme()
+		}
+	})
+
 	a.settingsSection(c, tr("主题色"))
 	a.settingsHint(c, tr("选一个预设颜色，或者填一个自己的颜色，整个界面马上跟着换。"))
 	cur := a.accentHex()

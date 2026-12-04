@@ -88,8 +88,46 @@ const (
 var (
 	paneKeys  = []string{"general", "sync", "capture", "export", "cite", "reader", "rank", "advanced", "keys", "translate", "cited", "tags", "terms", "appearance", "menus"}
 	paneNames = []string{"常规", "同步", "浏览器扩展", "导出", "引用", "阅读器", "期刊分区", "高级", "快捷键", "翻译", "被引次数", "标签", "术语库", "外观", "菜单管理"}
-	paneIcons = []string{"settings", "refresh-cw", "globe", "file-text", "quote", "book-open", "graduation-cap", "app-window", "type", "globe", "newspaper", "tag", "list", "palette", "list"}
+	paneIcons = []string{"settings", "refresh-cw", "puzzle", "file-text", "quote", "book-open", "graduation-cap", "app-window", "keyboard", "languages", "newspaper", "tag", "book", "palette", "list"}
 )
+
+type settingsNavGroup struct {
+	title string
+	panes []int
+}
+
+var settingsNavGroups = []settingsNavGroup{
+	{panes: []int{paneGeneral, paneAppearance, paneShortcuts, paneMenus, paneAdvanced}},
+	{title: "文库", panes: []int{paneSync, paneCapture, paneTags, paneCite, paneExport, paneRank, paneCited}},
+	{title: "阅读", panes: []int{paneReader, paneTranslate, paneTerms}},
+}
+
+func settingsNavOrder() []int {
+	out := make([]int, 0, len(paneKeys))
+	for _, g := range settingsNavGroups {
+		out = append(out, g.panes...)
+	}
+	return out
+}
+
+func (a *App) stepSettingsPane(delta int) {
+	order := settingsNavOrder()
+	cur := a.settingsPaneIndex()
+	pos := 0
+	for i, idx := range order {
+		if idx == cur {
+			pos = i
+			break
+		}
+	}
+	next := pos + delta
+	if next < 0 {
+		next = 0
+	} else if next >= len(order) {
+		next = len(order) - 1
+	}
+	a.set.pane = order[next]
+}
 
 func (a *App) settingsPaneIndex() int {
 	n := len(paneKeys)
@@ -107,23 +145,83 @@ func (a *App) settingsPaneName(i int) string {
 }
 
 func (a *App) settingsNav(c *ui.Context) {
-	cur := paneKeys[a.settingsPaneIndex()]
-	ui.Sidebar(c, &cur, func() {
-		for i, name := range paneNames {
-			ui.SidebarItem(c, paneKeys[i], icons.Get(paneIcons[i]), tr(name))
+	t := c.Theme()
+	cur := a.settingsPaneIndex()
+	nav := ui.Scroll(c.Key("settings.nav")).
+		Width(180).FillHeight().Shrink(0).
+		Padding(6, 10).Gap(1).
+		Background(marginColor(t)).
+		BorderWidth(0, 1, 0, 0).BorderColor(t.Border).
+		Focusable().FocusRing(false).
+		Label(tr("设置分区")).Role(ui.RoleTree)
+	navFocused := nav.Focused()
+	nav.OnShortcut(0, ui.KeyDown, func() {
+		a.stepSettingsPane(1)
+	})
+	nav.OnShortcut(0, ui.KeyUp, func() {
+		a.stepSettingsPane(-1)
+	})
+	nav.OnShortcut(0, ui.KeyHome, func() {
+		order := settingsNavOrder()
+		a.set.pane = order[0]
+	})
+	nav.OnShortcut(0, ui.KeyEnd, func() {
+		order := settingsNavOrder()
+		a.set.pane = order[len(order)-1]
+	})
+	nav.Children(func() {
+		for _, g := range settingsNavGroups {
+			if g.title != "" {
+				ui.Text(c, tr(g.title)).
+					Margin(4, 0, 0, 0).Padding(1, 8).
+					FontSize(12).FontWeight(600).LineHeight(1.33).
+					TextColor(t.TextMuted).Shrink(0)
+			}
+			for _, idx := range g.panes {
+				paneIdx := idx
+				key := paneKeys[paneIdx]
+				label := tr(paneNames[paneIdx])
+				chosen := cur == paneIdx
+				row := ui.Row(c.Key("nav:"+key)).
+					FillWidth().Height(32).Shrink(0).
+					Padding(0, 7).Gap(9).Radius(8).
+					AlignItems(ui.Center).
+					Role(ui.RoleTreeItem).Label(label)
+				iconColor := t.TextMuted
+				weight := 400
+				if chosen {
+					ring := t.Text.Alpha(0.09)
+					if navFocused {
+						ring = t.Accent.Alpha(0.45)
+					}
+					row.Background(t.Surface).Border(1, ring).Shadow(0, 1, 2, 0, t.Text.Alpha(0.06))
+					iconColor = t.Accent
+					weight = 500
+				} else {
+					row.Border(1, ui.Transparent)
+					if row.Hovered() {
+						row.Background(t.Text.Alpha(0.04))
+					}
+				}
+				row.OnClick(func() {
+					a.set.pane = paneIdx
+					nav.Focus()
+				})
+				row.Children(func() {
+					ui.Icon(c, icons.Get(paneIcons[paneIdx])).FontSize(15).TextColor(iconColor).Shrink(0)
+					ui.Text(c, label).FontSize(13).FontWeight(weight).TextColor(t.Text).SingleLine().Grow(1).Shrink(1)
+				})
+			}
 		}
-	}).Width(180).Label(tr("设置分区"))
-	for i, key := range paneKeys {
-		if key == cur {
-			a.set.pane = i
-		}
-	}
+	})
 }
 
 func (a *App) settingsView(c *ui.Context) {
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+	th := a.styledTheme(c.Theme())
+	c.SetTheme(th)
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(th.Background).Children(func() {
 		a.settingsNav(c)
-		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() {
+		ui.Scroll(c).Fill().Padding(22, 28, 28, 28).Gap(6).Children(func() {
 			switch a.settingsPaneIndex() {
 			case paneSync:
 				a.settingsSync(c)

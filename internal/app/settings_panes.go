@@ -40,71 +40,99 @@ func (a *App) settingsSync(c *ui.Context) {
 }
 
 func (a *App) settingsGeneral(c *ui.Context) {
-	a.settingsSection(c, tr("外观和语言"))
-	scheme := 0
-	switch a.st.Pref(prefColorScheme, "auto") {
-	case "light":
-		scheme = 1
-	case "dark":
-		scheme = 2
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("配色方案："))
-		if !ui.Segmented(c, &scheme, tr("自动"), tr("浅色"), tr("深色")).FontSize(settingsTextSize).Changed() {
-			return
+	a.settingsHead(c, tr("常规"), "")
+
+	a.settingsCap(c, tr("语言"), nil)
+	a.settingsCard(c, func() {
+		a.settingsGeneralLanguage(c)
+	})
+
+	a.settingsCap(c, tr("文件处理"), nil)
+	a.settingsCard(c, func() {
+		associated := a.downloadAssociatedFiles()
+		if a.settingsSwitchRow(c, "general.associated", tr("保存条目时自动附加相关的 PDF 文档及其他文件"), "", &associated) {
+			a.setBoolPref(prefAssociated, associated)
 		}
-		if err := a.st.SetPref(prefColorScheme, []string{"auto", "light", "dark"}[scheme]); err != nil {
-			a.setStatus(err.Error())
-		} else {
-			a.applyColorScheme()
+		a.settingsRowSep(c)
+		recognize := a.autoRecognize()
+		if a.settingsSwitchRow(c, "general.recognize", tr("自动检索 PDF 和电子书的元数据"), "", &recognize) {
+			a.setBoolPref("autoRecognizeFiles", recognize)
+		}
+		a.settingsRowSep(c)
+		snapshots := a.autoSnapshots()
+		if a.settingsSwitchRow(c, "general.snapshots", tr("从网页创建条目时自动抓取网页快照"), "", &snapshots) {
+			a.setBoolPref(prefSnapshots, snapshots)
 		}
 	})
-	a.settingsLanguage(c)
 
-	a.settingsSection(c, tr("文件处理"))
-	associated := a.downloadAssociatedFiles()
-	if ui.Checkbox(c, &associated, tr("保存条目时自动附加相关的 PDF 文档及其他文件")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefAssociated, associated)
-	}
-	recognize := a.autoRecognize()
-	if ui.Checkbox(c, &recognize, tr("自动检索 PDF 和电子书的元数据")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref("autoRecognizeFiles", recognize)
-	}
-	snapshots := a.autoSnapshots()
-	if ui.Checkbox(c, &snapshots, tr("从网页创建条目时自动抓取网页快照")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefSnapshots, snapshots)
-	}
+	a.settingsCap(c, tr("文件重命名"), nil)
+	a.settingsCard(c, func() {
+		rename := a.autoRename()
+		renameDesc := tr("gotero 可以根据上级条目的元数据（如标题、作者等）自动重命名文件，并在你进行更改时保持文件名同步。下载的文件始终会根据上级条目进行初始命名。")
+		if a.settingsSwitchRow(c, "general.autoRename", tr("根据上级条目元数据自动重命名附件文件"), renameDesc, &rename) {
+			a.setBoolPref("autoRenameFiles", rename)
+		}
+		a.settingsRowSep(c)
+		linked := a.autoRenameLinked()
+		a.settingsRow(c, tr("重命名链接附件"), "", func() {
+			if ui.Switch(c.Key("general.renameLinked"), &linked).Label(tr("重命名链接附件")).Disabled(!a.autoRename()).Changed() {
+				a.setBoolPref(prefRenameLinked, linked)
+			}
+		})
+		a.settingsRowSep(c)
+		a.settingsRenameTemplate(c)
+	})
 
-	a.settingsSection(c, tr("文件重命名"))
-	a.settingsHint(c, tr("gotero 可以根据上级条目的元数据（如标题、作者等）自动重命名文件，并在你进行更改时保持文件名同步。下载的文件始终会根据上级条目进行初始命名。"))
-	rename := a.autoRename()
-	if ui.Checkbox(c, &rename, tr("根据上级条目元数据自动重命名附件文件")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref("autoRenameFiles", rename)
-	}
-	linked := a.autoRenameLinked()
-	if ui.Checkbox(c, &linked, tr("重命名链接附件")).FontSize(settingsTextSize).Disabled(!a.autoRename()).Changed() {
-		a.setBoolPref(prefRenameLinked, linked)
-	}
-	a.settingsRenameTemplate(c)
+	a.settingsCap(c, tr("附件标题"), nil)
+	a.settingsCard(c, func() {
+		showFiles := a.showAttachmentFilenames()
+		showDesc := tr("附件标题与文件名不同。为了支持某些工作流，gotero 可以在条目列表中显示文件名而不是附件标题。")
+		if a.settingsSwitchRow(c, "general.showFilenames", tr("在条目列表中显示附件文件名"), showDesc, &showFiles) {
+			a.setShowAttachmentFilenames(showFiles)
+		}
+	})
 
-	a.settingsSection(c, tr("附件标题"))
-	a.settingsHint(c, tr("附件标题与文件名不同。为了支持某些工作流，gotero 可以在条目列表中显示文件名而不是附件标题。"))
-	showFiles := a.showAttachmentFilenames()
-	if ui.Checkbox(c, &showFiles, tr("在条目列表中显示附件文件名")).FontSize(settingsTextSize).Changed() {
-		a.setShowAttachmentFilenames(showFiles)
+	ui.Column(c).FillWidth().Margin(20, 0, 0, 0).Gap(12).Children(func() {
+		a.settingsSection(c, tr("阅读器"))
+		a.settingsReaderPrefs(c)
+
+		a.settingsLocate(c)
+
+		a.settingsSection(c, tr("杂项"))
+		autoTags := a.automaticTags()
+		if ui.Checkbox(c.Key("general.automaticTags"), &autoTags, tr("基于关键词和主题词自动为条目添加标签")).FontSize(settingsTextSize).Changed() {
+			a.setBoolPref(prefAutomaticTags, autoTags)
+		}
+		a.settingsTrashAutoEmpty(c)
+	})
+}
+
+func (a *App) settingsGeneralLanguage(c *ui.Context) {
+	opts := uiLanguageOptions()
+	cur := a.uiLanguagePref()
+	labels := make([]string, 0, len(opts))
+	shown := ""
+	for _, opt := range opts {
+		labels = append(labels, opt.label)
+		if opt.code == cur {
+			shown = opt.label
+		}
 	}
-
-	a.settingsSection(c, tr("阅读器"))
-	a.settingsReaderPrefs(c)
-
-	a.settingsLocate(c)
-
-	a.settingsSection(c, tr("杂项"))
-	autoTags := a.automaticTags()
-	if ui.Checkbox(c, &autoTags, tr("基于关键词和主题词自动为条目添加标签")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefAutomaticTags, autoTags)
+	if shown == "" && len(labels) > 0 {
+		shown = labels[0]
 	}
-	a.settingsTrashAutoEmpty(c)
+	a.settingsRow(c, tr("界面语言"), tr("配色和字号在「外观」里"), func() {
+		if ui.Select(c.Key("settings.language"), &shown, labels).FontSize(settingsTextSize).Width(180).Label(tr("界面语言")).Changed() {
+			for _, opt := range opts {
+				if opt.label == shown {
+					if err := a.setUILanguage(opt.code); err != nil {
+						a.setStatus(err.Error())
+					}
+					break
+				}
+			}
+		}
+	})
 }
 
 func (a *App) settingsTrashAutoEmpty(c *ui.Context) {
@@ -154,26 +182,26 @@ func (a *App) settingsRenameTemplate(c *ui.Context) {
 		a.set.rename = a.st.Pref(prefRenameTemplate, attachname.DefaultTemplate)
 		a.set.renameOwn = true
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("文件名格式："))
-		if ui.TextInput(c, &a.set.rename).FontSize(settingsTextSize).Grow(1).Label(tr("文件名格式")).Changed() {
+	a.settingsStackRow(c, tr("文件名格式"), "", func() {
+		t := c.Theme()
+		if ui.TextInput(c.Key("general.renameTemplate"), &a.set.rename).FillWidth().FontSize(settingsTextSize).FontFeatures("tnum").Label(tr("文件名格式")).Changed() {
 			if _, err := attachname.Parse(a.set.rename); err == nil {
 				if err := a.st.SetPref(prefRenameTemplate, a.set.rename); err != nil {
 					a.setStatus(err.Error())
 				}
 			}
 		}
+		if _, err := attachname.Parse(a.set.rename); err != nil {
+			ui.Text(c, err.Error()).FontSize(12).LineHeight(1.42).TextColor(t.Danger)
+			return
+		}
+		preview, err := attachname.Format(a.set.rename, a.renamePreviewData())
+		if err != nil {
+			ui.Text(c, err.Error()).FontSize(12).LineHeight(1.42).TextColor(t.Danger)
+			return
+		}
+		ui.Text(c, preview).FontSize(12).LineHeight(1.42).TextColor(t.TextMuted)
 	})
-	if _, err := attachname.Parse(a.set.rename); err != nil {
-		ui.Text(c, err.Error()).FontSize(11).TextColor(c.Theme().Danger)
-		return
-	}
-	preview, err := attachname.Format(a.set.rename, a.renamePreviewData())
-	if err != nil {
-		ui.Text(c, err.Error()).FontSize(11).TextColor(c.Theme().Danger)
-		return
-	}
-	a.settingsHint(c, preview)
 }
 
 func (a *App) renamePreviewData() connector.ItemData {
