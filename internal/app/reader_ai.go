@@ -54,22 +54,36 @@ type aiPane struct {
 	errHost string
 	took    map[int64]time.Duration
 
-	pages []aichat.Page
+	pages    []aichat.Page
+	pagesGen uint64
 
 	mdSrc  map[string]*html.Node
 	status string
 }
 
 type aiSettle struct {
-	seq     int
-	conv    int64
-	replace int64
-	text    string
-	model   string
-	err     error
-	stopped bool
-	took    time.Duration
-	pages   []aichat.Page
+	seq        int
+	conv       int64
+	replace    int64
+	text       string
+	model      string
+	err        error
+	stopped    bool
+	took       time.Duration
+	pages      []aichat.Page
+	pagesGen   uint64
+	cachePages bool
+}
+
+func (r *nativeReader) aiInvalidatePages() {
+	if r.ai == nil {
+		return
+	}
+	k := r.ai
+	k.mu.Lock()
+	k.pagesGen++
+	k.pages = nil
+	k.mu.Unlock()
 }
 
 func (r *nativeReader) aiState() *aiPane {
@@ -314,12 +328,12 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	}
 	paper := r.aiPaper()
 	history := r.aiHistory(upTo)
-	pages := k.pages
 	tl, n, labels := r.tl, r.pages, append([]string(nil), r.labels...)
 	ctx, cancel := context.WithCancel(context.Background())
 	k.mu.Lock()
 	k.seq++
 	seq, conv := k.seq, k.conv
+	pages, pagesGen := k.pages, k.pagesGen
 	k.busy, k.reading, k.partial, k.model, k.cancel = true, pages == nil, "", model, cancel
 	k.started = time.Now()
 	k.errHost = aiHost(prov.BaseURL)
@@ -327,8 +341,9 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	k.follow = true
 	wake := r.opts.Wake
 	go func() {
+		cachePages := false
 		if pages == nil && tl != nil {
-			pages = aiReadPages(ctx, tl, n, labels)
+			pages, cachePages = aiReadPages(ctx, tl, n, labels)
 		}
 		paper.Pages = pages
 		k.mu.Lock()
@@ -353,7 +368,19 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 		if stopped {
 			text = k.partial
 		}
-		k.settled = &aiSettle{seq: seq, conv: conv, replace: replace, text: text, model: model, err: err, stopped: stopped, took: time.Since(k.started), pages: pages}
+		k.settled = &aiSettle{
+			seq:        seq,
+			conv:       conv,
+			replace:    replace,
+			text:       text,
+			model:      model,
+			err:        err,
+			stopped:    stopped,
+			took:       time.Since(k.started),
+			pages:      pages,
+			pagesGen:   pagesGen,
+			cachePages: cachePages,
+		}
 		k.mu.Unlock()
 		if wake != nil {
 			wake()
@@ -361,14 +388,19 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	}()
 }
 
-func aiReadPages(ctx context.Context, tl *nreader.TextLayer, n int, labels []string) []aichat.Page {
+func aiReadPages(ctx context.Context, tl *nreader.TextLayer, n int, labels []string) ([]aichat.Page, bool) {
 	out := make([]aichat.Page, 0, n)
+	complete := true
 	for i := 0; i < n; i++ {
 		if ctx.Err() != nil {
-			return nil
+			return nil, false
 		}
 		s, err := tl.PageText(ctx, i)
 		if err != nil {
+			if errors.Is(err, pdfapi.ErrClosed) {
+				return nil, false
+			}
+			complete = false
 			continue
 		}
 		label := strconv.Itoa(i + 1)
@@ -377,7 +409,7 @@ func aiReadPages(ctx context.Context, tl *nreader.TextLayer, n int, labels []str
 		}
 		out = append(out, aichat.Page{Label: label, Text: s})
 	}
-	return out
+	return out, complete
 }
 
 func aiHost(base string) string {
@@ -395,7 +427,7 @@ func (r *nativeReader) aiSettle() {
 	if s != nil && s.seq == k.seq {
 		k.settled = nil
 		k.busy, k.reading, k.cancel = false, false, nil
-		if s.pages != nil {
+		if s.cachePages && s.pages != nil && s.pagesGen == k.pagesGen {
 			k.pages = s.pages
 		}
 	} else {
