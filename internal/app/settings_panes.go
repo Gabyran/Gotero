@@ -616,9 +616,21 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 			a.setBoolPref(prefMCPEnabled, enabled)
 		}
 		if enabled {
+			writeEnabled := a.st.PrefBool(prefMCPWriteEnabled, false)
+			a.settingsRowSep(c)
+			if a.settingsSwitchRow(c, "adv.mcpWriteEnabled",
+				mcpLocalText(mcpWriteSwitchText, "Allow AI tools to modify library"),
+				mcpLocalText(
+					"创建/编辑条目、分类、标签、笔记、批注、导出与 PDF 处理，破坏性删除仍需显式确认",
+					"Create/edit items, collections, tags, notes, annotations, exports, and PDF processing; destructive deletes still require explicit confirmation",
+				), &writeEnabled) {
+				a.setBoolPref(prefMCPWriteEnabled, writeEnabled)
+			}
+
 			endpoint := mcpEndpoint()
 			command := mcpCommand(endpoint)
 			config := mcpCursorConfig(endpoint)
+			stdioCmd := mcpStdioCommand()
 
 			a.settingsRowSep(c)
 			a.settingsRow(c, tr("地址"), endpoint, func() {
@@ -649,6 +661,22 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 					})
 					if a.settingsQuietButton(c, "adv.mcpCopyCfg", tr("复制配置")).Clicked() {
 						c.WriteClipboard(config)
+						c.Toast(tr("已复制"))
+					}
+				})
+			})
+
+			a.settingsRowSep(c)
+			a.settingsStackRow(c, mcpLocalText(
+				"stdio 模式（无需打开界面也可连接，开着界面时自动热重载）",
+				"stdio Mode (connects without GUI open; hot-reloads automatically when GUI is running)",
+			), "", func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Padding(6, 10).Radius(6).Background(marginColor(t)).Children(func() {
+						ui.Text(c, stdioCmd).FontSize(11).Font("monospace").Selectable()
+					})
+					if a.settingsQuietButton(c, "adv.mcpCopyStdio", mcpLocalText("复制 stdio", "Copy stdio")).Clicked() {
+						c.WriteClipboard(stdioCmd)
 						c.Toast(tr("已复制"))
 					}
 				})

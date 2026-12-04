@@ -1,7 +1,7 @@
 ---
 id: PRD-0008
 title: 统一 Ops 能力面、本机热重载控制通道与 GUI / CLI / MCP 能力拉齐
-status: in_progress
+status: done
 date: 2026-12-04
 adrs:
   - ADR-0001
@@ -44,8 +44,8 @@ adrs:
 
 ## 4. 整体验收标准
 
-- [ ] `go test -count=1 ./internal/doccheck` 全绿。
-- [ ] `go test -count=1 .`（WebView 红线门禁）全绿。
-- [ ] `go list ./... | grep -v third_party | xargs go vet` 无报错。
-- [ ] `go test -count=1 ./internal/ops ./internal/control ./internal/cli ./internal/mcpserver ./internal/app ./internal/store ./internal/xpi` 全绿。
-- [ ] CLI 与 MCP 暴露的 Action 集合及 Schema 同源一致；GUI 运行时通过 CLI/MCP 写入后界面状态实时热重载，未知 CLI 子命令返回非零退出码且不拉起 GUI。
+- [x] `go test -count=1 ./internal/doccheck` 全绿。
+- [x] `go test -count=1 .`（WebView 红线门禁）全绿。
+- [x] `go list ./... | grep -v third_party | xargs go vet` 无报错。
+- [x] `go test -count=1 ./internal/ops ./internal/control ./internal/cli ./internal/mcpserver ./internal/app ./internal/store ./internal/xpi` 全绿。
+- [x] CLI 与 MCP 暴露的 Action 集合及 Schema 同源一致；GUI 运行时通过 CLI/MCP 写入后界面状态实时热重载，未知 CLI 子命令返回非零退出码且不拉起 GUI。
