@@ -408,8 +408,18 @@ func (a *App) noteMenu(m *ui.Menu) {
 }
 
 func (a *App) noteButton(c *ui.Context) {
-	ui.Button(c.Key("new-note"), "").Label(tr("新建笔记")).Tooltip(trf("新建笔记 (%s)", cmdShiftHint("O"))).Children(func() {
-		ui.Icon(c, icons.Get("notebook-pen")).FontSize(14)
-		ui.Icon(c, icons.Get("chevron-down")).FontSize(10)
-	}).PopoverMenuButton(a.noteMenu)
+	t := c.Theme()
+	m := margin(t)
+	b := ui.ButtonBase(c.Key("new-note")).Height(28).Padding(0, 4, 0, 7).Gap(1).Radius(6).AlignItems(ui.Center).
+		Label(tr("新建笔记")).Tooltip(trf("新建笔记 (%s)", cmdShiftHint("O")))
+	iconColor := t.TextMuted
+	if b.Hovered() {
+		b.Background(m.Fill)
+		iconColor = t.Text
+	}
+	b.Children(func() {
+		ui.Icon(c, icons.Get("notebook-pen")).FontSize(16).TextColor(iconColor)
+		ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(iconColor)
+	})
+	b.PopoverMenuButton(a.noteMenu)
 }

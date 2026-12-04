@@ -69,7 +69,18 @@ func (a *App) openNotesHub() {
 }
 
 func (a *App) notesHubButton(c *ui.Context) {
-	if ui.Button(c.Key("notes-hub"), trCtx("toolbar", "笔记与批注")).Tooltip(tr("集中查看所有笔记和批注")).Clicked() {
+	t := c.Theme()
+	m := margin(t)
+	label := trCtx("toolbar", "笔记与批注")
+	b := ui.ButtonBase(c.Key("notes-hub")).Height(28).Padding(0, 11).Radius(6).AlignItems(ui.Center).
+		Background(m.Fill).Label(label).Tooltip(tr("集中查看所有笔记和批注"))
+	if b.Hovered() {
+		b.Background(m.FillStrong)
+	}
+	b.Children(func() {
+		ui.Text(c, label).FontSize(12).TextColor(t.Text).SingleLine()
+	})
+	if b.Clicked() {
 		a.openNotesHub()
 	}
 }
