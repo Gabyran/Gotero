@@ -272,6 +272,10 @@ func (r *uiPreviewRecorder) glideAndClickAt(tt *ui.Tester, cx, cy float32, moveF
 func (r *uiPreviewRecorder) glideAndClick(tt *ui.Tester, label string, moveFrames int) []byte {
 	r.t.Helper()
 	tt.Frame()
+	if info, ok := tt.AccessByRole(ui.RolePopUpButton, label); ok {
+		b := info.Bounds
+		return r.glideAndClickAt(tt, b.X+b.W/2, b.Y+b.H/2, moveFrames)
+	}
 	rect, ok := tt.Find(label)
 	if !ok {
 		// Fall back to direct Click so the test reports the exact missing text.
