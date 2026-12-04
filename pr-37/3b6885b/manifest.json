@@ -1,0 +1,78 @@
+{
+  "title": "fix(reader): 英文界面右栏标签跟随界面语言",
+  "director": "diff-director",
+  "width": 1280,
+  "height": 800,
+  "fps": 30,
+  "total_frames": 588,
+  "scopes": [
+    "command",
+    "i18n",
+    "library"
+  ],
+  "scenes": [
+    {
+      "id": "settings-language-switch-en",
+      "scope": "i18n",
+      "name": "设置 → 常规 · 实时切换软件语言为 English",
+      "description": "在「常规 → 语言」中点击界面语言下拉框选择 English，设置页与左侧栏即时切换为英文且无需重启",
+      "start_frame": 1,
+      "end_frame": 98,
+      "still": "stills/01-settings-language-switch-en.png"
+    },
+    {
+      "id": "settings-en-panes-tour",
+      "scope": "i18n",
+      "name": "English Settings · Cite / Reader / Advanced / Tags / Appearance / Menus",
+      "description": "逐一浏览英文模式下的多个设置分区，验证路径排版、下拉默认值与零文字截断",
+      "start_frame": 99,
+      "end_frame": 290,
+      "still": "stills/02-settings-en-panes-tour.png"
+    },
+    {
+      "id": "library-en-light",
+      "scope": "library",
+      "name": "English Main Library · Light Theme \u0026 Detail Pane",
+      "description": "英文主文库浅色界面：左侧导航、表格列头（Title/Creator/Date/Item Type/Progress）与右侧动态 Schema 详情栏",
+      "start_frame": 291,
+      "end_frame": 356,
+      "still": "stills/03-library-en-light.png"
+    },
+    {
+      "id": "library-en-dark",
+      "scope": "library",
+      "name": "English Main Library · Dark Theme",
+      "description": "英文主文库切换深色模式并查看中文期刊条目在英文界面下的双语元数据展示",
+      "start_frame": 357,
+      "end_frame": 421,
+      "still": "stills/04-library-en-dark.png"
+    },
+    {
+      "id": "commands-and-about-en",
+      "scope": "command",
+      "name": "English Command Palette · Instant Filter",
+      "description": "在英文模式下呼出全局命令面板并输入 Settings 过滤英文命令",
+      "start_frame": 422,
+      "end_frame": 459,
+      "still": "stills/05-commands-and-about-en.png"
+    },
+    {
+      "id": "about-en",
+      "scope": "i18n",
+      "name": "English About \u0026 Software Update Dialog",
+      "description": "英文模式下的「关于 gotero」与软件更新窗口",
+      "start_frame": 460,
+      "end_frame": 483,
+      "still": "stills/06-about-en.png"
+    },
+    {
+      "id": "settings-language-follow-system-and-zh",
+      "scope": "i18n",
+      "name": "Follow System \u0026 Live Switch Back to 简体中文",
+      "description": "演示选择「Follow System」显示当前跟随语言，再一键切回简体中文",
+      "start_frame": 484,
+      "end_frame": 588,
+      "still": "stills/07-settings-language-follow-system-and-zh.png"
+    }
+  ]
+}
