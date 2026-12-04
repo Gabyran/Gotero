@@ -32,6 +32,25 @@ func annotCopyText(a nreader.Annotation) string {
 	return a.Comment
 }
 
+func (r *nativeReader) annotCardColorMenu(m *ui.Menu, a nreader.Annotation, targets []nreader.Annotation) {
+	writable := r.annotWritable(targets)
+	if len(writable) == 0 {
+		return
+	}
+	keys := annotKeys(writable)
+	single := len(targets) == 1
+	m.Submenu("颜色", func(sm *ui.Menu) {
+		list := r.annotColors()
+		cur := annotColorHexOf(list, a.Color)
+		for _, col := range list {
+			if annotColorMenuItem(sm, list, col.Value, col.Name).Radio(single && cur == col.Value).Chosen() {
+				r.recolorAnnots(keys, col.Value)
+			}
+		}
+		annotColorEditItem(sm, true, r.opts.EditColors)
+	})
+}
+
 func (r *nativeReader) annotCardMenu(m *ui.Menu, a nreader.Annotation) {
 	targets := r.annotMenuTargets(a.Key)
 	writable := r.annotWritable(targets)
@@ -43,39 +62,16 @@ func (r *nativeReader) annotCardMenu(m *ui.Menu, a nreader.Annotation) {
 			addable = append(addable, t)
 		}
 	}
+	if single && m.Item("复制").Shortcut(ui.Cmd, ui.KeyC).Disabled(annotCopyText(a) == "").Chosen() {
+		r.annotMenu.clipText = annotCopyText(a)
+	}
 	if r.opts.Notes != nil && len(addable) > 0 {
 		if m.Item("添加至笔记").Chosen() {
 			r.addToNote(annotKeys(addable)...)
 		}
 	}
-	r.annotColorMenu(m, a, targets)
 	m.Separator()
-	if m.Item("合并选中的批注").Disabled(!r.canMergeKeys(r.annotSel.keys)).Chosen() {
-		r.mergeSelected()
-	}
-	if g, ok := r.groupFor(a.Key); ok && g.merged {
-		if m.Item("拆开这条合并的批注").Disabled(r.opts.ReadOnly).Chosen() {
-			r.splitGroup(a.Key)
-		}
-	}
-	m.Separator()
-	if m.Item("编辑页码…").Disabled(locked).Chosen() {
-		r.beginPageLabelEdit(a.Key)
-	}
-	if single && (a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline) {
-		if m.Item("编辑批注文本").Disabled(locked).Chosen() {
-			r.beginAnnotTextEdit(a.Key)
-		}
-	}
-	if single && a.Type == nreader.TypeImage {
-		if m.Item("复制图片").Chosen() {
-			r.annotMenu.copyImage = a.Key
-		}
-		if m.Item("图片另存为…").Chosen() {
-			r.annotMenu.saveImage = a.Key
-		}
-	}
-	m.Separator()
+	r.annotCardColorMenu(m, a, targets)
 	if single {
 		switch a.Type {
 		case nreader.TypeUnderline:
@@ -88,11 +84,36 @@ func (r *nativeReader) annotCardMenu(m *ui.Menu, a nreader.Annotation) {
 			}
 		}
 	}
-	m.Separator()
-	if single && m.Item("复制").Disabled(annotCopyText(a) == "").Chosen() {
-		r.annotMenu.clipText = annotCopyText(a)
+	if single && (a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline) {
+		if m.Item("编辑批注文本").Disabled(locked).Chosen() {
+			r.beginAnnotTextEdit(a.Key)
+		}
 	}
-	if m.Item("删除").Disabled(locked).Chosen() {
+	if m.Item("编辑页码…").Disabled(locked).Chosen() {
+		r.beginPageLabelEdit(a.Key)
+	}
+	if single && a.Type == nreader.TypeImage {
+		if m.Item("复制图片").Chosen() {
+			r.annotMenu.copyImage = a.Key
+		}
+		if m.Item("图片另存为…").Chosen() {
+			r.annotMenu.saveImage = a.Key
+		}
+	}
+	canMerge := r.canMergeKeys(r.annotSel.keys)
+	g, hasGroup := r.groupFor(a.Key)
+	canSplit := hasGroup && g.merged
+	if canMerge || canSplit {
+		m.Separator()
+		if canMerge && m.Item("合并选中的批注").Chosen() {
+			r.mergeSelected()
+		}
+		if canSplit && m.Item("拆开这条合并的批注").Disabled(r.opts.ReadOnly).Chosen() {
+			r.splitGroup(a.Key)
+		}
+	}
+	m.Separator()
+	if m.Item("删除").Disabled(locked).Danger().Chosen() {
 		keys := annotKeys(writable)
 		if len(keys) > 1 {
 			r.annotMenu.delKeys, r.annotMenu.delAsk = keys, true

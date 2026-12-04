@@ -64,12 +64,12 @@ func storedAnnot(t *testing.T, st *store.Store) reader.Annotation {
 func TestAnnotCardMenuColor(t *testing.T) {
 	r, st, tt := annotMenuReader(t, nreader.TypeHighlight)
 	openAnnotCardMenu(t, tt)
-	for _, want := range []string{"添加至笔记", "改成…", "编辑批注文本", "转换为下划线", "复制", "删除"} {
+	for _, want := range []string{"复制", "添加至笔记", "颜色", "转换为下划线", "编辑批注文本", "编辑页码…", "删除"} {
 		if !tt.HasText(want) {
 			t.Fatalf("menu item %q missing: %v", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("改成…"); err != nil {
+	if err := tt.Click("颜色"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
