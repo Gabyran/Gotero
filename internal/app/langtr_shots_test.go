@@ -235,12 +235,12 @@ func TestTranslateScreenshots(t *testing.T) {
 	at.SetDark(false)
 
 	a.set.pane = paneTranslate
-	st := ui.NewTester(a.settingsView, 880, 860)
+	st := ui.NewTester(a.settingsView, 760, 560)
 	st.Frame()
 	trWriteShot(t, st, "tr-settings.png")
 
-	if r, ok := st.Find("保存密钥"); !ok || r.W < 20 {
-		t.Fatalf("save button not visible in the screenshot: %+v", r)
+	if r, ok := st.Find("选中文字后自动翻译"); !ok || r.W < 20 {
+		t.Fatalf("auto-translate switch row not visible in the screenshot: %+v", r)
 	}
 	for _, name := range []string{"tr-popup-pdf.png", "tr-popup-epub.png", "tr-item-pane.png", "tr-settings.png", "tr-dark.png"} {
 		p := filepath.Join("..", "..", "screenshots", name)
@@ -251,4 +251,38 @@ func TestTranslateScreenshots(t *testing.T) {
 	if !strings.Contains(strings.Join(tt.Texts(), " "), "翻译") {
 		t.Fatal("pdf card text missing")
 	}
+}
+
+func TestTranslateSettingsBoardScreenshots(t *testing.T) {
+	if os.Getenv("GOTERO_TR_SHOTS") == "" {
+		t.Skip("set GOTERO_TR_SHOTS=1 to write screenshots")
+	}
+	a := testApp(t)
+	a.set.pane = paneTranslate
+	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt.SetScale(2)
+	tt.Frame()
+	trWriteShot(t, tt, "wp8-translate-light.png")
+
+	tt.SetDark(true)
+	tt.Frame()
+	trWriteShot(t, tt, "wp8-translate-dark.png")
+
+	tt.SetDark(false)
+	if err := a.st.SetPref(prefTrSvc, "deepl"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetPref(trPrefKey("deepl", "key"), "demo-key-123456:fx"); err != nil {
+		t.Fatal(err)
+	}
+	a.langtr.loaded = false
+	a.langtr.msgFor = "deepl"
+	a.langtr.msg = "连上了，译文：你好，最近怎么样？"
+	a.langtr.msgKind = trMsgOK
+	tt.Frame()
+	trWriteShot(t, tt, "wp8-translate-deepl-light.png")
+
+	tt.SetDark(true)
+	tt.Frame()
+	trWriteShot(t, tt, "wp8-translate-deepl-dark.png")
 }

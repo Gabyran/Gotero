@@ -26,34 +26,57 @@ func trSettingsApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	a := testApp(t)
 	a.set.pane = paneTranslate
-	tt := ui.NewTester(a.settingsView, 820, 1000)
+	tt := ui.NewTester(a.settingsView, 760, 560)
 	tt.Frame()
 	return a, tt
 }
 
 func TestTranslateSettingsPaneRendersAllServices(t *testing.T) {
 	a, tt := trSettingsApp(t)
-	for _, want := range []string{"翻译", "服务", "目标语言", "选中文字后自动翻译", "密钥", "保存密钥"} {
+	for _, want := range []string{
+		"翻译",
+		"划词翻译和条目的标题、摘要译文都用这里选的服务。选中的文字只发给这一家。",
+		"翻译服务",
+		"翻成",
+		"原文语言自动识别",
+		"选中文字后自动翻译",
+	} {
 		if !tt.HasText(want) {
 			t.Fatalf("settings pane misses %q: %v", want, tt.Texts())
-		}
-	}
-	for _, svc := range trServices {
-		if len(svc.Fields) == 0 {
-			continue
-		}
-		if !tt.HasText(svc.Name) {
-			t.Errorf("service %s not listed", svc.Name)
 		}
 	}
 	if a.set.pane != paneTranslate {
 		t.Fatalf("pane = %d", a.set.pane)
 	}
+	for _, svc := range trServices {
+		if err := a.st.SetPref(prefTrSvc, svc.Kind); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if len(svc.Fields) == 0 {
+			if !tt.HasText(svc.Note) {
+				t.Errorf("free service %s note missing: %v", svc.Name, tt.Texts())
+			}
+			continue
+		}
+		if !tt.HasText("试一下") {
+			t.Errorf("service %s missing test button: %v", svc.Name, tt.Texts())
+		}
+		for _, f := range svc.Fields {
+			want := f.Label
+			if len(svc.Fields) == 1 {
+				want = svc.Name + " " + f.Label
+			}
+			if !tt.HasText(want) {
+				t.Errorf("service %s missing field %q: %v", svc.Name, want, tt.Texts())
+			}
+		}
+	}
 }
 
 func TestTranslateSettingsSelectsServiceAndTarget(t *testing.T) {
 	a, tt := trSettingsApp(t)
-	if err := tt.Click("翻译服务"); err != nil {
+	if err := tt.Click("微软翻译"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -81,7 +104,7 @@ func TestTranslateSettingsSelectsServiceAndTarget(t *testing.T) {
 
 func TestTranslateSettingsSavesKeysAndAutoToggle(t *testing.T) {
 	a, tt := trSettingsApp(t)
-	if err := tt.Click("翻译服务"); err != nil {
+	if err := tt.Click("微软翻译"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -94,13 +117,11 @@ func TestTranslateSettingsSavesKeysAndAutoToggle(t *testing.T) {
 		t.Fatalf("appid input: %v", err)
 	}
 	tt.Type("app-123")
+	tt.Frame()
 	if err := tt.Click("百度翻译 密钥"); err != nil {
 		t.Fatalf("key input: %v", err)
 	}
 	tt.Type("secret-456")
-	if err := tt.Click("保存密钥"); err != nil {
-		t.Fatal(err)
-	}
 	tt.Frame()
 	if got := a.st.Pref(trPrefKey("baidu", "appid"), ""); got != "app-123" {
 		t.Fatalf("appid = %q", got)
@@ -113,7 +134,14 @@ func TestTranslateSettingsSavesKeysAndAutoToggle(t *testing.T) {
 	}
 	tt.Frame()
 	if !a.trAuto() {
-		t.Fatal("auto translate pref not stored")
+		t.Fatal("auto translate pref not stored after label click")
+	}
+	if err := tt.Click("选中文字后自动翻译"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.trAuto() {
+		t.Fatal("auto translate pref not cleared after second label click")
 	}
 }
 
@@ -125,7 +153,7 @@ func TestTranslateSettingsTestButtonUsesFakeService(t *testing.T) {
 		}
 		return trJSONResponse(`{"from":"es","to":"zh","trans_result":[{"src":"Hola","dst":"你好吗？"}]}`)
 	})}
-	if err := tt.Click("翻译服务"); err != nil {
+	if err := tt.Click("微软翻译"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -138,10 +166,12 @@ func TestTranslateSettingsTestButtonUsesFakeService(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("app-123")
+	tt.Frame()
 	if err := tt.Click("百度翻译 密钥"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("secret-456")
+	tt.Frame()
 	if err := tt.Click("测试百度翻译"); err != nil {
 		t.Fatalf("test button: %v", err)
 	}
