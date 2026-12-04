@@ -54,10 +54,13 @@ type Hit struct {
 	Rects   []pdfapi.Rect
 }
 
+const maxCachedTextPages = 32
+
 type TextLayer struct {
 	doc   pdfapi.Document
 	mu    sync.Mutex
 	pages map[int]*PageText
+	order []int
 }
 
 func NewTextLayer(doc pdfapi.Document) *TextLayer {
@@ -77,6 +80,15 @@ func (t *TextLayer) Page(ctx context.Context, page int) (*PageText, error) {
 	}
 	p := buildPageText(page, quads)
 	t.mu.Lock()
+	if _, exists := t.pages[page]; !exists {
+		if len(t.order) >= maxCachedTextPages {
+			evict := t.order[0]
+			copy(t.order, t.order[1:])
+			t.order = t.order[:len(t.order)-1]
+			delete(t.pages, evict)
+		}
+		t.order = append(t.order, page)
+	}
 	t.pages[page] = p
 	t.mu.Unlock()
 	return p, nil
@@ -85,6 +97,7 @@ func (t *TextLayer) Page(ctx context.Context, page int) (*PageText, error) {
 func (t *TextLayer) Forget() {
 	t.mu.Lock()
 	t.pages = map[int]*PageText{}
+	t.order = nil
 	t.mu.Unlock()
 }
 

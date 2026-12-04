@@ -94,6 +94,13 @@ func (d *Document) Close() error {
 		return nil
 	}
 	d.closed = true
+	if d.cache != nil {
+		d.cache.Clear()
+	}
+	d.extra.Range(func(k, _ any) bool {
+		d.extra.Delete(k)
+		return true
+	})
 	return d.cos.Close()
 }
 

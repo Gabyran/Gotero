@@ -144,6 +144,26 @@ func (c *Cache) putImage(k imgKey, img *pimage) {
 	}
 }
 
+func (c *Cache) Clear() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	clear(c.fonts)
+	clear(c.images)
+	c.imageLRU.Init()
+	c.imgBytes = 0
+	c.mu.Unlock()
+	for i := range c.shards {
+		sh := &c.shards[i]
+		sh.mu.Lock()
+		clear(sh.glyphs)
+		sh.lru.Init()
+		sh.bytes = 0
+		sh.mu.Unlock()
+	}
+}
+
 func (c *Cache) Stats() (glyphs int, glyphBytes int64, images int, imageBytes int64) {
 	for i := range c.shards {
 		sh := &c.shards[i]

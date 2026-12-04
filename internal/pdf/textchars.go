@@ -31,7 +31,7 @@ func (p *Page) RawChars(ctx context.Context) ([]text.Char, error) {
 		ctx = context.Background()
 	}
 	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
-	var chars []text.Char
+	chars := make([]text.Char, 0, 512)
 	cx := charCtx{norm: map[string]string{}}
 	r := render.New(d.cos, render.NewCanvas(img, img.Rect), geom.Identity, render.Options{
 		Cache:      d.cache,
