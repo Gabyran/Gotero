@@ -404,6 +404,13 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			}
 		})
 	}
+	if a.showConvertCAJ(ids) {
+		p.item("转换为 PDF", func(it *ui.MenuItem) {
+			if it.Chosen() {
+				a.afterBuild(func() { a.convertCAJToPDF(ids) })
+			}
+		})
+	}
 	p.sep()
 	if a.canChangeParent(ids) {
 		p.item("改变上级条目…", func(it *ui.MenuItem) {

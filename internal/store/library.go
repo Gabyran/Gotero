@@ -860,6 +860,8 @@ func contentTypeOf(name string) string {
 	switch ext {
 	case ".pdf":
 		return "application/pdf"
+	case ".caj", ".nh", ".kdh":
+		return "application/caj"
 	case ".epub":
 		return "application/epub+zip"
 	case ".html", ".htm":

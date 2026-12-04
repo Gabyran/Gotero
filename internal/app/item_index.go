@@ -23,7 +23,7 @@ func (a *App) attachmentIndexable(id int64) bool {
 		return false
 	}
 	ct := item.Data.ContentType
-	return ct == "application/pdf" || ct == "application/epub+zip" || strings.HasPrefix(ct, "text/")
+	return ct == "application/pdf" || ct == "application/caj" || ct == "application/epub+zip" || strings.HasPrefix(ct, "text/")
 }
 
 func (a *App) attachmentsIndexable(ids []int64) bool {

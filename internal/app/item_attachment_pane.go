@@ -224,7 +224,7 @@ func (a *App) attachmentPreview(c *ui.Context, t *ui.Theme, id int64, ct string,
 		})
 		return box
 	}
-	if ct != "application/pdf" {
+	if ct != "application/pdf" && ct != "application/caj" {
 		box.Height(attIconH).Children(func() {
 			ui.Column(c).Fill().Center().Children(func() {
 				ui.Icon(c, icons.Attachment(ct)).FontSize(56).TextColor(t.TextMuted).Label(attKind(ct))
@@ -266,7 +266,7 @@ func (a *App) bestAttachment(d *store.Detail) (int64, string) {
 		switch {
 		case att.Subtype == "application/pdf":
 			k = 3
-		case att.Subtype == "application/epub+zip":
+		case att.Subtype == "application/epub+zip", att.Subtype == "application/caj":
 			k = 2
 		case strings.HasPrefix(att.Subtype, "text/html"):
 			k = 1

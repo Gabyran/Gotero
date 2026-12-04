@@ -458,7 +458,7 @@ func (s *Store) AttachmentFile(id int64) (string, error) {
 }
 
 func (s *Store) FirstAttachment(item int64) (int64, error) {
-	r, err := s.Query(`SELECT item FROM attachments WHERE parent=? ORDER BY content_type='application/pdf' DESC, item LIMIT 1`, item)
+	r, err := s.Query(`SELECT item FROM attachments WHERE parent=? ORDER BY CASE content_type WHEN 'application/pdf' THEN 0 WHEN 'application/caj' THEN 1 ELSE 2 END, item LIMIT 1`, item)
 	if err != nil {
 		return 0, err
 	}

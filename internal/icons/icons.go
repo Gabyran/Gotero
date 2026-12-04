@@ -80,7 +80,7 @@ func ItemType(t string) *ui.SVG {
 
 func Attachment(contentType string) *ui.SVG {
 	switch {
-	case contentType == "application/pdf":
+	case contentType == "application/pdf", contentType == "application/caj":
 		return Get("file-text")
 	case contentType == "application/epub+zip":
 		return Get("book-open")

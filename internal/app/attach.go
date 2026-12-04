@@ -173,6 +173,8 @@ func contentTypeOf(path string) string {
 	switch ext {
 	case ".pdf":
 		return "application/pdf"
+	case ".caj", ".nh", ".kdh":
+		return "application/caj"
 	case ".epub":
 		return "application/epub+zip"
 	case ".html", ".htm":
@@ -194,7 +196,7 @@ func contentTypeOf(path string) string {
 }
 
 func (a *App) childTitle(ctx context.Context, t dropTarget, ct, name string) string {
-	label := map[string]string{"application/pdf": "PDF", "application/epub+zip": "EPUB"}[ct]
+	label := map[string]string{"application/pdf": "PDF", "application/caj": "CAJ", "application/epub+zip": "EPUB"}[ct]
 	if label == "" {
 		return name
 	}

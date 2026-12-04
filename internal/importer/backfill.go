@@ -76,8 +76,9 @@ func backfillTargets(st *store.Store, limit int) ([]backfillTarget, error) {
 	q := `SELECT i.id AS item, i.key AS key, a.content_type AS ct, a.path AS path
 		FROM items i JOIN attachments a ON a.item=i.id
 		WHERE i.deleted=0 AND (
-			a.content_type IN ('application/pdf','application/epub+zip','text/html','application/xhtml+xml','text/plain','text/markdown','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword')
-			OR a.path LIKE '%.pdf' OR a.path LIKE '%.epub' OR a.path LIKE '%.html' OR a.path LIKE '%.htm'
+			a.content_type IN ('application/pdf','application/caj','application/epub+zip','text/html','application/xhtml+xml','text/plain','text/markdown','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword')
+			OR a.path LIKE '%.pdf' OR a.path LIKE '%.caj' OR a.path LIKE '%.nh' OR a.path LIKE '%.kdh'
+			OR a.path LIKE '%.epub' OR a.path LIKE '%.html' OR a.path LIKE '%.htm'
 			OR a.path LIKE '%.xhtml' OR a.path LIKE '%.txt' OR a.path LIKE '%.md'
 			OR a.path LIKE '%.docx' OR a.path LIKE '%.doc')
 		AND NOT EXISTS (SELECT 1 FROM fulltext_doc f WHERE f.item=i.id AND f.text<>'')

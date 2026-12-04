@@ -317,6 +317,8 @@ func attachmentTitle(att translate.Attachment, contentType, filename string) str
 	switch contentType {
 	case "application/pdf":
 		return "PDF"
+	case "application/caj":
+		return "CAJ"
 	case "text/html", "application/xhtml+xml":
 		return "网页快照"
 	case "application/epub+zip":

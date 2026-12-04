@@ -141,7 +141,7 @@ func (a *App) previewAttType(att int64) string {
 
 func previewKind(ct string) string {
 	switch {
-	case ct == "application/pdf":
+	case ct == "application/pdf", ct == "application/caj":
 		return "pdf"
 	case ct == "application/epub+zip":
 		return "epub"
