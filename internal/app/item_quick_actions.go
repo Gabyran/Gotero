@@ -129,9 +129,10 @@ func (a *App) quickActionRow(c *ui.Context, t *ui.Theme, id int64) {
 	for _, k := range shown {
 		on[k] = true
 	}
+	m := margin(t)
 	hasFile := a.best[id] != "" || a.filePathOfID(id) != ""
 	url := a.onlineURLFor(id)
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Margin(0, 0, 0, 6).Children(func() {
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Margin(10, 0, 0, -6).Children(func() {
 		for _, d := range quickActionDefs {
 			if !on[d.Key] {
 				continue
@@ -146,13 +147,15 @@ func (a *App) quickActionRow(c *ui.Context, t *ui.Theme, id int64) {
 					continue
 				}
 			}
-			b := ui.ButtonBase(c.Key("qa:"+d.Key)).Size(24, 22).Shrink(0).Radius(5).
+			b := ui.ButtonBase(c.Key("qa:"+d.Key)).Size(28, 26).Shrink(0).Radius(6).
 				Justify(ui.Center).AlignItems(ui.Center).Label(tr(d.Label)).Tooltip(tr(d.Tip))
+			iconCol := t.TextMuted
 			if b.Hovered() {
-				b.Background(t.SurfaceHover)
+				b.Background(m.Fill)
+				iconCol = t.Text
 			}
 			b.Children(func() {
-				ui.Icon(c, icons.Get(d.Icon)).FontSize(13).TextColor(t.TextMuted)
+				ui.Icon(c, icons.Get(d.Icon)).FontSize(15).TextColor(iconCol)
 			})
 			if d.Key == "collection" {
 				b.PopoverMenu(func(m *ui.Menu) { a.addToCollMenu(m, a.topIDs([]int64{id})) })
