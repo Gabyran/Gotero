@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,11 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"gotero/internal/importer"
 	"gotero/internal/ocr"
 	"gotero/internal/ocrpdf"
+	"gotero/internal/ops"
 	"gotero/internal/pdf"
-	"gotero/internal/pdf/pdfengine"
 )
 
 var ocrRecognize func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error)
@@ -40,17 +40,14 @@ func runOCR(e *env, c *command, args []string) int {
 	out := fs.String("out", "", "输出 PDF 路径")
 	inPlace := fs.Bool("in-place", false, "替换原文件")
 	pages := fs.String("pages", "", "只处理指定页，例如 1,3-5")
-	asJSON := fs.Bool("json", false, "以 JSON 输出结果")
-	if len(args) == 0 {
+	asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
+	if err := parseFlagsPermissive(fs, args); err != nil {
 		return e.usage(c)
 	}
-	if err := fs.Parse(args[1:]); err != nil {
+	if fs.NArg() != 1 {
 		return e.usage(c)
 	}
-	if fs.NArg() > 0 {
-		return e.usage(c)
-	}
-	target := args[0]
+	target := fs.Arg(0)
 	list, err := ocrParsePages(*pages)
 	if err != nil {
 		return e.usage(c)
@@ -67,67 +64,57 @@ func runOCR(e *env, c *command, args []string) int {
 	}
 	data, err := os.ReadFile(target)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(*asJSON, err)
 	}
-	res, code := ocrRun(e, data, list)
+	res, code := ocrRun(e, data, list, *asJSON)
 	if code != 0 {
 		return code
 	}
 	written := ""
 	if res.Data != nil {
 		if err := writeFileAtomic(dest, res.Data); err != nil {
-			return e.fail(err)
+			return e.failJSON(*asJSON, err)
 		}
 		written = dest
 	}
-	return ocrReport(e, res, written, *asJSON)
+	return ocrReport(e, ocrOutput{
+		OCRPages:     res.OCRPages,
+		SkippedPages: res.SkippedPages,
+		Written:      written,
+	}, *asJSON)
 }
 
-func ocrItem(e *env, c *command, target string, list []int, out string, inPlace bool, asJSON bool) int {
+func ocrItem(e *env, c *command, target string, zeroBasedPages []int, out string, inPlace bool, asJSON bool) int {
 	if out != "" || inPlace {
 		return e.usage(c)
 	}
-	st, lib, err := e.openRW()
-	if err != nil {
-		return e.fail(err)
-	}
-	defer st.Close()
-	id, attKey, path, err := e.resolveAttachment(st, lib, target)
-	if err != nil {
-		return e.fail(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return e.fail(err)
-	}
-	res, code := ocrRun(e, data, list)
-	if code != 0 {
-		return code
-	}
-	written := ""
-	if res.Data != nil {
-		if err := writeFileAtomic(path, res.Data); err != nil {
-			return e.fail(err)
+	payload := map[string]any{"key": target}
+	if len(zeroBasedPages) > 0 {
+		oneBased := make([]int, len(zeroBasedPages))
+		for i, p := range zeroBasedPages {
+			oneBased[i] = p + 1
 		}
-		written = path
-		text, _, err := importer.EngineTextSource(pdfengine.Engine{})(e.Ctx, attKey, res.Data)
-		if err != nil {
-			return e.fail(err)
-		}
-		if text != "" {
-			if err := st.SetItemFullText(id, text); err != nil {
-				return e.fail(err)
-			}
-		}
+		payload["pages"] = oneBased
 	}
-	return ocrReport(e, res, written, asJSON)
+	raw, _, err := execAction(e, "pdf.ocr", payload)
+	if err != nil {
+		if errors.Is(err, ops.ErrForbidden) && strings.Contains(err.Error(), "OCR is not available") {
+			err = errors.New("OCR 目前只支持 macOS")
+		}
+		return e.failJSON(asJSON, err)
+	}
+	var res ocrOutput
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return e.failJSON(asJSON, err)
+	}
+	return ocrReport(e, res, asJSON)
 }
 
-func ocrRun(e *env, data []byte, pages []int) (ocrpdf.Result, int) {
+func ocrRun(e *env, data []byte, pages []int, asJSON bool) (ocrpdf.Result, int) {
 	var res ocrpdf.Result
 	doc, err := pdf.OpenBytes(data, pdf.Options{})
 	if err != nil {
-		return res, e.fail(err)
+		return res, e.failJSON(asJSON, err)
 	}
 	defer doc.Close()
 	res, err = ocrpdf.Run(e.Ctx, doc, ocrpdf.Options{
@@ -138,23 +125,19 @@ func ocrRun(e *env, data []byte, pages []int) (ocrpdf.Result, int) {
 		},
 	})
 	if errors.Is(err, ocr.ErrUnavailable) {
-		return res, e.fail(errors.New("OCR 目前只支持 macOS"))
+		return res, e.failJSON(asJSON, errors.New("OCR 目前只支持 macOS"))
 	}
 	if err != nil {
-		return res, e.fail(err)
+		return res, e.failJSON(asJSON, err)
 	}
 	return res, 0
 }
 
-func ocrReport(e *env, res ocrpdf.Result, written string, asJSON bool) int {
+func ocrReport(e *env, out ocrOutput, asJSON bool) int {
 	if asJSON {
-		return e.printJSON(ocrOutput{
-			OCRPages:     res.OCRPages,
-			SkippedPages: res.SkippedPages,
-			Written:      written,
-		})
+		return e.printJSON(out)
 	}
-	fmt.Fprintf(e.Stdout, "ocr=%d skipped=%d written=%s\n", res.OCRPages, res.SkippedPages, written)
+	fmt.Fprintf(e.Stdout, "ocr=%d skipped=%d written=%s\n", out.OCRPages, out.SkippedPages, out.Written)
 	return 0
 }
 

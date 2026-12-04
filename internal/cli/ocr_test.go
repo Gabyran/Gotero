@@ -5,14 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"image"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"gotero/internal/control"
 	"gotero/internal/ocr"
+	"gotero/internal/ops"
 	"gotero/internal/pdf"
 	"gotero/internal/store"
 )
@@ -44,9 +44,6 @@ func ocrTUseFake(t *testing.T) *ocrTFake {
 
 func ocrTNoGUI(t *testing.T) {
 	t.Helper()
-	old := pingURL
-	pingURL = "http://127.0.0.1:1/"
-	t.Cleanup(func() { pingURL = old })
 }
 
 func ocrTEnv(t *testing.T, data string) (*env, *bytes.Buffer, *bytes.Buffer) {
@@ -341,34 +338,48 @@ func TestOCRItemModeUsage(t *testing.T) {
 	}
 }
 
-func TestOCRItemModeGUI(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-	old := pingURL
-	pingURL = srv.URL
-	t.Cleanup(func() { pingURL = old })
-	ocrTUseFake(t)
+func TestOCRItemModeControlIPC(t *testing.T) {
+	fake := ocrTUseFake(t)
+	oldOpsOCR := ops.OCRRecognize
+	ops.OCRRecognize = fake.run
+	t.Cleanup(func() { ops.OCRRecognize = oldOpsOCR })
+
 	data := t.TempDir()
 	path := ocrTSeed(t, data)
-	before, err := os.ReadFile(path)
+	st := ocrTOpen(t, data)
+
+	var gotChanges []ops.ChangeSet
+	srv, err := control.Start(control.Config{
+		DataDir: data,
+		Version: "0.1.0-test",
+		Env: func() *ops.Env {
+			return &ops.Env{
+				Store:   st,
+				DataDir: data,
+				OnChange: func(cs ops.ChangeSet) {
+					gotChanges = append(gotChanges, cs)
+				},
+			}
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, _, stderr := ocrTEnv(t, data)
-	if code := ocrTRun(t, e, "PARENT01"); code != 1 {
+	t.Cleanup(func() { _ = srv.Close() })
+
+	e, stdout, stderr := ocrTEnv(t, data)
+	e.DataDir = data
+	if code := ocrTRun(t, e, "PARENT01"); code != 0 {
 		t.Fatalf("exit %d, stderr %s", code, stderr)
 	}
-	if !strings.Contains(stderr.String(), "正在运行") {
-		t.Fatalf("stderr %s", stderr)
+	if !strings.Contains(stdout.String(), "ocr=1 skipped=0 written="+path) {
+		t.Fatalf("stdout %q", stdout.String())
 	}
-	after, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	if !strings.Contains(ocrTPDFText(t, path), "Gotero") {
+		t.Fatal("附件文件没有文字层")
 	}
-	if !bytes.Equal(before, after) {
-		t.Fatal("GUI 开着时改动了附件文件")
+	if len(gotChanges) == 0 || len(gotChanges[0].PDFRewrittenKeys) == 0 || gotChanges[0].PDFRewrittenKeys[0] != "ATTACH01" {
+		t.Fatalf("expected PDFRewrittenKeys=[ATTACH01], got %+v", gotChanges)
 	}
 }
 

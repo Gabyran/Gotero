@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +11,8 @@ import (
 	"testing"
 
 	"gotero/internal/connector"
+	"gotero/internal/control"
+	"gotero/internal/ops"
 	"gotero/internal/pdf/pdfengine"
 	"gotero/internal/store"
 )
@@ -28,15 +28,13 @@ func outlineTPDF(t *testing.T) []byte {
 
 func outlineTNewEnv(t *testing.T) (*env, string) {
 	t.Helper()
-	old := pingURL
-	pingURL = "http://127.0.0.1:1/"
-	t.Cleanup(func() { pingURL = old })
 	dir := t.TempDir()
 	return &env{
-		DB:     filepath.Join(dir, "gotero.db"),
-		Stdout: &bytes.Buffer{},
-		Stderr: &bytes.Buffer{},
-		Ctx:    context.Background(),
+		DataDir: dir,
+		DB:      filepath.Join(dir, "gotero.db"),
+		Stdout:  &bytes.Buffer{},
+		Stderr:  &bytes.Buffer{},
+		Ctx:     context.Background(),
 	}, dir
 }
 
@@ -302,32 +300,59 @@ func TestOutlineApplyItemMode(t *testing.T) {
 	}
 }
 
-func TestOutlineApplyItemModeGUIRunning(t *testing.T) {
+func TestOutlineApplyItemModeControlIPC(t *testing.T) {
 	e, dir := outlineTNewEnv(t)
 	parent, pdfPath := outlineTLibrary(t, e)
-	before, err := os.ReadFile(pdfPath)
+	st, err := store.Open(e.DB)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	t.Cleanup(server.Close)
-	pingURL = server.URL
+	t.Cleanup(func() { st.Close() })
 
-	from := outlineTWrite(t, filepath.Join(dir, "outline.json"), []byte(`[{"title":"不应写入","page":1,"depth":0}]`))
-	res := outlineTRun(t, e, "apply", parent, "--from", from)
-	if res.code != 1 {
-		t.Fatalf("apply exit %d, want 1: %s", res.code, res.err)
-	}
-	after, err := os.ReadFile(pdfPath)
+	var gotChanges []ops.ChangeSet
+	srv, err := control.Start(control.Config{
+		DataDir: dir,
+		Version: "0.1.0-test",
+		Env: func() *ops.Env {
+			return &ops.Env{
+				Store:   st,
+				DataDir: dir,
+				OnChange: func(cs ops.ChangeSet) {
+					gotChanges = append(gotChanges, cs)
+				},
+			}
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(after, before) {
-		t.Fatal("attachment changed while GUI running")
+	t.Cleanup(func() { _ = srv.Close() })
+
+	want := []outlineJSONItem{
+		{Title: "第一章 引言", Page: 1, Depth: 0},
+		{Title: "1.1 背景", Page: 2, Depth: 1},
+	}
+	from := outlineTWrite(t, filepath.Join(dir, "outline.json"), outlineTItemsJSON(t, want))
+	res := outlineTRun(t, e, "apply", parent, "--from", from, "--json")
+	if res.code != 0 {
+		t.Fatalf("apply exit %d, want 0: %s", res.code, res.err)
+	}
+	var written outlineWrittenJSON
+	outlineTDecode(t, res.out, &written)
+	if written.Written != pdfPath {
+		t.Fatalf("written = %q, want %q", written.Written, pdfPath)
+	}
+	if len(gotChanges) == 0 || len(gotChanges[0].PDFRewrittenKeys) == 0 {
+		t.Fatalf("expected PDFRewrittenKeys in ChangeSet, got %+v", gotChanges)
 	}
 
 	res = outlineTRun(t, e, "show", parent, "--json")
 	if res.code != 0 {
 		t.Fatalf("show exit %d: %s", res.code, res.err)
+	}
+	var got []outlineJSONItem
+	outlineTDecode(t, res.out, &got)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("show = %+v, want %+v", got, want)
 	}
 }
