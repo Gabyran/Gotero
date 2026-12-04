@@ -330,7 +330,7 @@ func (a *App) createBibFormBody(c *ui.Context, th *ui.Theme, m *marginTokens) {
 							if i > 0 {
 								ui.Text(c, "·").FontSize(11.5).TextColor(th.TextMuted).SingleLine().Shrink(0)
 							}
-							btn := ui.ButtonBase(c.Key("bib-recent-"+itoa(i))).Cursor(ui.CursorPointer).MaxWidth(155).Shrink(1).MinWidth(0)
+							btn := ui.ButtonBase(c.Key("bib-recent-" + itoa(i))).Cursor(ui.CursorPointer).MaxWidth(155).Shrink(1).MinWidth(0)
 							btn.Children(func() {
 								ui.Text(c, rname).FontSize(11.5).TextColor(th.Accent).SingleLine().Shrink(1).MinWidth(0)
 							})

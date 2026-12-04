@@ -125,7 +125,7 @@ func TestAnnotCardMultiColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
-	if err := tt.Click("改成…"); err != nil {
+	if err := tt.Click("颜色"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)

@@ -520,14 +520,14 @@ func TestItemMenuOCR(t *testing.T) {
 	f := newLibFixture(t)
 	f.click("Arco de la niebla")
 	f.rightClick("Arco de la niebla")
+	texts := f.tt.Texts()
+	j := menuTextIndex(texts, "文字与翻译")
+	openSubmenu(f.tt, "文字与翻译")
 	if !f.tt.HasText("识别文字（OCR）…") {
 		t.Fatalf("menu lacks OCR: %v", f.tt.Texts())
 	}
-	texts := f.tt.Texts()
-	i := menuTextIndex(texts, "生成条目报告…")
-	j := menuTextIndex(texts, "识别文字（OCR）…")
-	if i < 0 || j < i {
-		t.Fatalf("OCR item out of order: %v", texts)
+	if j < 0 {
+		t.Fatalf("menu lacks 文字与翻译: %v", texts)
 	}
 	f.click("识别文字（OCR）…")
 	f.tt.Frame()

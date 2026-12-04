@@ -60,7 +60,7 @@ func withPreviewCaption(inner func(*ui.Context), caption *string) func(*ui.Conte
 			return
 		}
 		ui.Overlay(c, func() {
-			ui.Row(c.Key("preview-caption-wrap")).Absolute().Left(0).Top(uiPreviewHeight - 54).Size(uiPreviewWidth, 40).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("preview-caption-wrap")).Absolute().Left(0).Top(uiPreviewHeight-54).Size(uiPreviewWidth, 40).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 				ui.Box(c.Key("preview-caption-pill")).Padding(7, 16).Radius(999).Background(ui.RGBA(15, 23, 42, 0.86)).Border(1, ui.RGBA(255, 255, 255, 0.16)).Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 0.30)).Children(func() {
 					ui.Text(c, *caption).FontSize(13).TextColor(ui.Hex("#f8fafc"))
 				})

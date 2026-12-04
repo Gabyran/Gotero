@@ -58,6 +58,7 @@ func exportMDFiles(t *testing.T, dir, ext string) []string {
 func TestExportMDMenuItemOrder(t *testing.T) {
 	f := newLibFixture(t)
 	f.rightClick("Arco de la niebla")
+	openSubmenu(f.tt, "导出")
 	texts := f.tt.Texts()
 	assertMenuOrder(t, texts, []string{"导出条目…", "导出批注为 Markdown…", "用所选条目创建参考文献表…"})
 }
@@ -65,6 +66,7 @@ func TestExportMDMenuItemOrder(t *testing.T) {
 func TestExportMDMenuItemHiddenWithoutPDF(t *testing.T) {
 	f := newLibFixture(t)
 	f.rightClick("Bajo la niebla")
+	openSubmenu(f.tt, "导出")
 	texts := f.tt.Texts()
 	if slices.Contains(texts, "导出批注为 Markdown…") {
 		t.Fatalf("item without PDF shows the export menu entry: %v", texts)
@@ -82,7 +84,7 @@ func TestExportMDWritesMarkdownWithAnnotations(t *testing.T) {
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
 	f.rightClick("Arco de la niebla")
-	if err := choosePopover(f.tt, "导出批注为 Markdown…"); err != nil {
+	if err := choosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	a.settle()
@@ -124,7 +126,7 @@ func TestExportMDWritesImageAnnotation(t *testing.T) {
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
 	f.rightClick("Arco de la niebla")
-	if err := choosePopover(f.tt, "导出批注为 Markdown…"); err != nil {
+	if err := choosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	a.settle()
@@ -156,7 +158,7 @@ func TestExportMDWithoutAnnotationsWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
 	f.rightClick("Arco de la niebla")
-	if err := choosePopover(f.tt, "导出批注为 Markdown…"); err != nil {
+	if err := choosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	a.settle()
@@ -214,6 +216,7 @@ func TestExportMDStandalonePDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	openSubmenu(tt, "导出")
 	if !slices.Contains(tt.Texts(), "导出批注为 Markdown…") {
 		t.Fatalf("standalone PDF lacks the export entry: %v", tt.Texts())
 	}
@@ -262,5 +265,13 @@ func TestExportMDSameTitleKeepsBoth(t *testing.T) {
 	p := a.expMD.pending
 	if p == nil || p.annotations != 2 {
 		t.Fatalf("pending = %+v", p)
+	}
+}
+
+func openSubmenu(tt *ui.Tester, label string) {
+	tt.Frame()
+	if slices.Contains(tt.Texts(), label) {
+		tt.Click(label)
+		tt.Frame()
 	}
 }

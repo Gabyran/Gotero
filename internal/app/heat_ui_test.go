@@ -87,7 +87,7 @@ func TestHeatMenuClearsReadingTime(t *testing.T) {
 		t.Fatalf("多选失败 %d", a.lib.chosen.Len())
 	}
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "清除阅读时长"); err != nil {
+	if err := f.tt.ChooseMenuItem("阅读进度", "清除阅读时长"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	a.settle()

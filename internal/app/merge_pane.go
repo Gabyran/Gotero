@@ -222,7 +222,7 @@ func (a *App) mergeFields(c *ui.Context, t *ui.Theme) {
 				}
 				open := m.openName == name
 				_, overridden := m.pick[name]
-				b := ui.ButtonBase(c.Key("mrg" + name)).Height(22).Padding(0, 6).Radius(5).Gap(3).
+				b := ui.ButtonBase(c.Key("mrg"+name)).Height(22).Padding(0, 6).Radius(5).Gap(3).
 					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
 					Label("选择" + label).Tooltip(tr("选择其他版本的值"))
 				col := t.TextMuted

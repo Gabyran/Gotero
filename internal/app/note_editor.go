@@ -210,8 +210,10 @@ func noteBody(c *ui.Context, t *ui.Theme, e *noteEditor) {
 				ReadOnly:      e.note.ReadOnly || e.viewOnly,
 				OnLinkCommand: e.openLink,
 				TagStyle:      func(tag string, s *ui.Span) { noteTagStyle(tag, s, size, t) },
-				Spans:         func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span { return noteEditorSpans(e, m, size, p, style, spans) },
-				Theme:         noteRichTextTheme(t, m),
+				Spans: func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
+					return noteEditorSpans(e, m, size, p, style, spans)
+				},
+				Theme: noteRichTextTheme(t, m),
 			}).Grow(1)
 			e.typing = !e.note.ReadOnly && !e.viewOnly && ed.Focused()
 			if !e.note.ReadOnly && !e.viewOnly {

@@ -228,7 +228,7 @@ func (r *nativeReader) annotList(c *ui.Context) {
 		shown++
 		col := ui.Hex(annotColorHexOf(palette, a.Color))
 		selected := r.annotSel.has(a.Key) || a.Key == r.active
-		card := ui.Column(c.Key("annot-card-"+a.Key)).FillWidth().Background(t.Surface).Focusable().Label(tr("批注 ") + a.Key)
+		card := ui.Column(c.Key("annot-card-" + a.Key)).FillWidth().Background(t.Surface).Focusable().Label(tr("批注 ") + a.Key)
 		if selected {
 			card.Background(colorMix(t.Surface, t.Accent, 0.06)).Border(1.5, colorMix(t.Surface, t.Accent, 0.55)).Radius(2)
 		}

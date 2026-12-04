@@ -423,7 +423,7 @@ func (a *App) infoEdit(c *ui.Context, t *ui.Theme) {
 				continue
 			}
 			if isDateField(d.Type, f) {
-				dateRow := ui.Row(c.Key("dr:"+f)).MinWidth(0).Gap(4).AlignItems(ui.Center)
+				dateRow := ui.Row(c.Key("dr:" + f)).MinWidth(0).Gap(4).AlignItems(ui.Center)
 				dateShow := dateRow.Hovered() || a.ed.key == "f:"+f
 				dateRow.Children(func() {
 					a.editableValue(c, t, "f:"+f, val, valueOpts{label: fieldName(f)})

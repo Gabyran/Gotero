@@ -348,10 +348,10 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		t.Fatalf("新建笔记 submenu = %v", menuLabels(newNote.Submenu))
 	}
 	for label, wantAcc := range map[string]string{
-		"导入…":     "CmdOrCtrl+Shift+I",
+		"导入…":    "CmdOrCtrl+Shift+I",
 		"从剪贴板导入": "CmdOrCtrl+Shift+Alt+I",
-		"打印":      "CmdOrCtrl+P",
-		"关闭标签页":   "CmdOrCtrl+W",
+		"打印":     "CmdOrCtrl+P",
+		"关闭标签页":  "CmdOrCtrl+W",
 	} {
 		it := menuItemByLabel(file, label)
 		if it == nil || it.Accelerator != wantAcc {
