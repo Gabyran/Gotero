@@ -3,10 +3,14 @@
 package ocr
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
+	_ "image/jpeg"
+	_ "image/png"
 	"runtime"
 	"sync"
 	"time"
@@ -22,7 +26,9 @@ const (
 	asyncStatusError     = 3
 
 	maxLanguageAttempts = 3
-	pollInterval        = 2 * time.Millisecond
+	maxMTAWorkers       = 8
+	initialPollInterval = 200 * time.Microsecond
+	maxPollInterval     = 2 * time.Millisecond
 	recognizeTimeout    = 5 * time.Minute
 )
 
@@ -94,7 +100,7 @@ func loadEngine() error {
 }
 
 func loadEngineOnce() error {
-	return runOnMTA(func() error {
+	return runOnMTA(func(_ *mtaWorkerCache) error {
 		statics, err := activationFactory("Windows.Media.Ocr.OcrEngine", iidOcrEngineStatics)
 		if err != nil {
 			return fmt.Errorf("%w: %v", ErrUnavailable, err)
@@ -114,47 +120,157 @@ func loadEngineOnce() error {
 	})
 }
 
+type mtaWorkerCache struct {
+	langFactory unsafe.Pointer
+	bmpFactory  unsafe.Pointer
+	engines     map[string]unsafe.Pointer
+	profileInit bool
+	profileEng  unsafe.Pointer
+	profileTag  string
+}
+
+func (c *mtaWorkerCache) getLangFactory() (unsafe.Pointer, error) {
+	if c.langFactory != nil {
+		return c.langFactory, nil
+	}
+	f, err := activationFactory("Windows.Globalization.Language", iidLanguageFactory)
+	if err != nil {
+		return nil, err
+	}
+	c.langFactory = f
+	return f, nil
+}
+
+func (c *mtaWorkerCache) getBitmapFactory() (unsafe.Pointer, error) {
+	if c.bmpFactory != nil {
+		return c.bmpFactory, nil
+	}
+	f, err := activationFactory("Windows.Graphics.Imaging.SoftwareBitmap", iidSoftwareBitmapFactory)
+	if err != nil {
+		return nil, err
+	}
+	c.bmpFactory = f
+	return f, nil
+}
+
+func (c *mtaWorkerCache) getUserProfileEngine() (unsafe.Pointer, string) {
+	if !c.profileInit {
+		c.profileInit = true
+		if eng := userProfileEngine(); eng != nil {
+			c.profileEng = eng
+			c.profileTag = engineLanguage(eng)
+		}
+	}
+	return c.profileEng, c.profileTag
+}
+
+func (c *mtaWorkerCache) getEngine(tag string) unsafe.Pointer {
+	if c.engines == nil {
+		c.engines = map[string]unsafe.Pointer{}
+	}
+	if eng, ok := c.engines[tag]; ok {
+		return eng
+	}
+	eng := c.createEngine(tag)
+	c.engines[tag] = eng
+	return eng
+}
+
+func (c *mtaWorkerCache) createEngine(tag string) unsafe.Pointer {
+	factory, err := c.getLangFactory()
+	if err != nil || factory == nil {
+		return nil
+	}
+	h, err := newHString(tag)
+	if err != nil {
+		return nil
+	}
+	defer deleteHString(h)
+	var lang unsafe.Pointer
+	if hr := winrtCall(factory, slotLanguageFactoryCreate, h, uintptr(unsafe.Pointer(&lang))); failedHR(hr) || lang == nil {
+		return nil
+	}
+	defer winrtRelease(lang)
+	var eng unsafe.Pointer
+	if hr := winrtCall(engineStatics, slotOcrEngineStaticsFromLanguage, uintptr(lang), uintptr(unsafe.Pointer(&eng))); failedHR(hr) {
+		return nil
+	}
+	return eng
+}
+
 type mtaJob struct {
-	fn   func() error
+	fn   func(*mtaWorkerCache) error
 	done chan error
 }
 
 var (
-	mtaOnce sync.Once
-	mtaJobs chan mtaJob
-	mtaErr  error
+	mtaOnce    sync.Once
+	mtaJobs    chan mtaJob
+	mtaErr     error
+	mtaWorkers int
 )
+
+func mtaWorkerCount() int {
+	n := runtime.NumCPU()
+	if n > maxMTAWorkers {
+		n = maxMTAWorkers
+	}
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
 
 func apartment() error {
 	mtaOnce.Do(func() {
-		mtaJobs = make(chan mtaJob)
-		ready := make(chan error, 1)
-		go func() {
-			runtime.LockOSThread()
-			if err := roInitialize(); err != nil {
-				ready <- err
-				return
+		n := mtaWorkerCount()
+		mtaWorkers = n
+		mtaJobs = make(chan mtaJob, n*2)
+		ready := make(chan error, n)
+		for i := 0; i < n; i++ {
+			go func() {
+				runtime.LockOSThread()
+				if err := roInitialize(); err != nil {
+					ready <- err
+					return
+				}
+				ready <- nil
+				cache := &mtaWorkerCache{}
+				for job := range mtaJobs {
+					job.done <- runJob(job.fn, cache)
+				}
+			}()
+		}
+		var firstErr error
+		okCount := 0
+		for i := 0; i < n; i++ {
+			if err := <-ready; err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+			} else {
+				okCount++
 			}
-			ready <- nil
-			for job := range mtaJobs {
-				job.done <- runJob(job.fn)
-			}
-		}()
-		mtaErr = <-ready
+		}
+		if okCount == 0 {
+			mtaErr = firstErr
+		} else {
+			mtaWorkers = okCount
+		}
 	})
 	return mtaErr
 }
 
-func runJob(fn func() error) (err error) {
+func runJob(fn func(*mtaWorkerCache) error, cache *mtaWorkerCache) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("ocr: %v", r)
 		}
 	}()
-	return fn()
+	return fn(cache)
 }
 
-func runOnMTA(fn func() error) error {
+func runOnMTA(fn func(*mtaWorkerCache) error) error {
 	if err := apartment(); err != nil {
 		return err
 	}
@@ -204,107 +320,152 @@ func propertyString(obj unsafe.Pointer, index int) string {
 }
 
 func Recognize(ctx context.Context, img *image.RGBA, languages []string) ([]Line, error) {
+	return RecognizeWithOptions(ctx, img, Options{Languages: languages})
+}
+
+func RecognizeWithOptions(ctx context.Context, img *image.RGBA, opt Options) ([]Line, error) {
+	lines, _, err := recognizeWithHint(ctx, img, opt.Languages, "")
+	return lines, err
+}
+
+func RecognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Options) ([]Line, error) {
 	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
-	if err := loadEngine(); err != nil {
-		return nil, err
-	}
-	if img == nil || img.Rect.Empty() {
-		return nil, errors.New("ocr: empty image")
-	}
-	var lines []Line
-	err := runOnMTA(func() error {
-		var err error
-		lines, err = recognizeOnThread(ctx, img, languages)
-		return err
-	})
+	decoded, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ocr: decode image: %w", err)
 	}
-	return lines, nil
+	rgba, ok := decoded.(*image.RGBA)
+	if !ok {
+		b := decoded.Bounds()
+		rgba = image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		draw.Draw(rgba, rgba.Bounds(), decoded, b.Min, draw.Src)
+	}
+	return RecognizeWithOptions(ctx, rgba, opt)
 }
 
-func recognizeOnThread(ctx context.Context, img *image.RGBA, languages []string) ([]Line, error) {
-	engines, err := createEngines(languages)
-	if err != nil {
-		return nil, err
+func recognizeWithHint(ctx context.Context, img *image.RGBA, languages []string, preferredLang string) ([]Line, string, error) {
+	if err := checkContext(ctx); err != nil {
+		return nil, "", err
 	}
-	defer func() {
-		for _, eng := range engines {
-			winrtRelease(eng)
-		}
-	}()
-
+	if err := loadEngine(); err != nil {
+		return nil, "", err
+	}
+	if img == nil || img.Rect.Empty() {
+		return nil, "", errors.New("ocr: empty image")
+	}
+	// Do pixel format conversion & downscaling on the caller goroutine before
+	// occupying an MTA worker thread.
 	src := img.Rect
 	dw, dh := fitBitmapSize(src.Dx(), src.Dy(), int(engineMaxDim), minBitmapSide)
 	pix := bgraPixels(img, dw, dh)
 	if len(pix) == 0 {
-		return nil, errors.New("ocr: empty image")
+		return nil, "", errors.New("ocr: empty image")
 	}
-	bmp, err := newSoftwareBitmap(pix, dw, dh)
+	scale := newBitmapScale(src, dw, dh)
+
+	var lines []Line
+	var winner string
+	err := runOnMTA(func(cache *mtaWorkerCache) error {
+		var err error
+		lines, winner, err = recognizeOnThread(ctx, cache, pix, dw, dh, scale, languages, preferredLang)
+		return err
+	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	return lines, winner, nil
+}
+
+type engineCandidate struct {
+	tag string
+	eng unsafe.Pointer
+}
+
+func recognizeOnThread(ctx context.Context, cache *mtaWorkerCache, pix []byte, dw, dh int, scale bitmapScale, languages []string, preferredLang string) ([]Line, string, error) {
+	bmp, err := newSoftwareBitmap(cache, pix, dw, dh)
+	if err != nil {
+		return nil, "", err
 	}
 	defer winrtRelease(bmp)
-	scale := newBitmapScale(src, dw, dh)
+
+	// Fast path: if the pool already identified the document's language and the
+	// caller did not request explicit languages, try only that engine first.
+	if len(languages) == 0 && preferredLang != "" {
+		if eng := cache.getEngine(preferredLang); eng != nil {
+			lines, err := recognizeWith(ctx, eng, bmp, scale)
+			if err == nil && textScore(lines) > 0 {
+				return lines, preferredLang, nil
+			}
+			if ctx != nil && ctx.Err() != nil {
+				return nil, "", ctx.Err()
+			}
+		}
+	}
+
+	candidates, err := resolveEngines(cache, languages)
+	if err != nil {
+		return nil, "", err
+	}
 
 	var best []Line
 	bestScore := -1
+	bestTag := ""
 	var lastErr error
-	for _, eng := range engines {
+	for _, cand := range candidates {
 		if err := checkContext(ctx); err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		lines, err := recognizeWith(ctx, eng, bmp, scale)
+		lines, err := recognizeWith(ctx, cand.eng, bmp, scale)
 		if err != nil {
 			if ctx != nil && ctx.Err() != nil {
-				return nil, ctx.Err()
+				return nil, "", ctx.Err()
 			}
 			lastErr = err
 			continue
 		}
 		if score := textScore(lines); bestScore < 0 || score > bestScore {
-			best, bestScore = lines, score
+			best, bestScore, bestTag = lines, score, cand.tag
 		}
 	}
 	if best == nil {
 		if lastErr != nil {
-			return nil, lastErr
+			return nil, "", lastErr
 		}
-		return nil, nil
+		return nil, "", nil
 	}
-	return best, nil
+	return best, bestTag, nil
 }
 
-func createEngines(want []string) ([]unsafe.Pointer, error) {
+func resolveEngines(cache *mtaWorkerCache, want []string) ([]engineCandidate, error) {
 	if len(engineLangs) == 0 {
 		return nil, &LanguageError{Requested: want}
 	}
 	if len(want) == 0 {
-		var engines []unsafe.Pointer
+		var out []engineCandidate
 		primary := ""
-		if eng := userProfileEngine(); eng != nil {
-			engines = append(engines, eng)
-			primary = engineLanguage(eng)
+		if eng, tag := cache.getUserProfileEngine(); eng != nil {
+			out = append(out, engineCandidate{tag: tag, eng: eng})
+			primary = tag
 		}
 		for _, tag := range engineLangs {
-			if len(engines) >= maxLanguageAttempts {
+			if len(out) >= maxLanguageAttempts {
 				break
 			}
 			if primary != "" && langMatches(primary, tag) {
 				continue
 			}
-			if eng := engineFor(tag); eng != nil {
-				engines = append(engines, eng)
+			if eng := cache.getEngine(tag); eng != nil {
+				out = append(out, engineCandidate{tag: tag, eng: eng})
 			}
 		}
-		if len(engines) == 0 {
+		if len(out) == 0 {
 			return nil, &LanguageError{Available: engineLangs}
 		}
-		return engines, nil
+		return out, nil
 	}
-	var engines []unsafe.Pointer
+	var out []engineCandidate
 	var used []string
 	for _, w := range want {
 		matched := ""
@@ -317,17 +478,17 @@ func createEngines(want []string) ([]unsafe.Pointer, error) {
 		if matched == "" || containsTag(used, matched) {
 			continue
 		}
-		eng := engineFor(matched)
+		eng := cache.getEngine(matched)
 		if eng == nil {
 			continue
 		}
 		used = append(used, matched)
-		engines = append(engines, eng)
+		out = append(out, engineCandidate{tag: matched, eng: eng})
 	}
-	if len(engines) == 0 {
+	if len(out) == 0 {
 		return nil, &LanguageError{Requested: want, Available: engineLangs}
 	}
-	return engines, nil
+	return out, nil
 }
 
 func containsTag(tags []string, tag string) bool {
@@ -347,19 +508,6 @@ func userProfileEngine() unsafe.Pointer {
 	return eng
 }
 
-func engineFor(tag string) unsafe.Pointer {
-	lang, err := newLanguage(tag)
-	if err != nil || lang == nil {
-		return nil
-	}
-	defer winrtRelease(lang)
-	var eng unsafe.Pointer
-	if hr := winrtCall(engineStatics, slotOcrEngineStaticsFromLanguage, uintptr(lang), uintptr(unsafe.Pointer(&eng))); failedHR(hr) {
-		return nil
-	}
-	return eng
-}
-
 func engineLanguage(eng unsafe.Pointer) string {
 	var lang unsafe.Pointer
 	if hr := winrtCall(eng, slotOcrEngineRecognizerLanguage, uintptr(unsafe.Pointer(&lang))); failedHR(hr) || lang == nil {
@@ -369,30 +517,11 @@ func engineLanguage(eng unsafe.Pointer) string {
 	return languageTag(lang)
 }
 
-func newLanguage(tag string) (unsafe.Pointer, error) {
-	factory, err := activationFactory("Windows.Globalization.Language", iidLanguageFactory)
+func newSoftwareBitmap(cache *mtaWorkerCache, pix []byte, w, h int) (unsafe.Pointer, error) {
+	factory, err := cache.getBitmapFactory()
 	if err != nil {
 		return nil, err
 	}
-	defer winrtRelease(factory)
-	h, err := newHString(tag)
-	if err != nil {
-		return nil, err
-	}
-	defer deleteHString(h)
-	var lang unsafe.Pointer
-	if hr := winrtCall(factory, slotLanguageFactoryCreate, h, uintptr(unsafe.Pointer(&lang))); failedHR(hr) {
-		return nil, hrError("Language.Create", hr)
-	}
-	return lang, nil
-}
-
-func newSoftwareBitmap(pix []byte, w, h int) (unsafe.Pointer, error) {
-	factory, err := activationFactory("Windows.Graphics.Imaging.SoftwareBitmap", iidSoftwareBitmapFactory)
-	if err != nil {
-		return nil, err
-	}
-	defer winrtRelease(factory)
 	var bmp unsafe.Pointer
 	hr := winrtCall(factory, slotSoftwareBitmapFactoryCreate,
 		uintptr(bgra8PixelFormat), uintptr(w), uintptr(h), uintptr(unsafe.Pointer(&bmp)))
@@ -439,9 +568,14 @@ func writePixels(buf unsafe.Pointer, pix []byte, w, h int) error {
 		return errors.New("ocr: bitmap buffer is too small")
 	}
 	dst := unsafe.Slice((*byte)(*data), int(*capacity))
+	rowBytes := w * 4
+	if stride == rowBytes {
+		copy(dst[start:start+h*rowBytes], pix[:h*rowBytes])
+		return nil
+	}
 	for y := 0; y < h; y++ {
 		off := start + y*stride
-		copy(dst[off:off+w*4], pix[y*w*4:(y+1)*w*4])
+		copy(dst[off:off+rowBytes], pix[y*rowBytes:(y+1)*rowBytes])
 	}
 	return nil
 }
@@ -509,6 +643,7 @@ func recognizeWith(ctx context.Context, engine, bmp unsafe.Pointer, scale bitmap
 func waitAsync(ctx context.Context, info unsafe.Pointer) error {
 	deadline := time.Now().Add(recognizeTimeout)
 	status := new(int32)
+	delay := initialPollInterval
 	for {
 		if hr := winrtCall(info, slotAsyncInfoStatus, uintptr(unsafe.Pointer(status))); failedHR(hr) {
 			return hrError("IAsyncInfo.Status", hr)
@@ -531,7 +666,13 @@ func waitAsync(ctx context.Context, info unsafe.Pointer) error {
 			winrtCall(info, slotAsyncInfoCancel)
 			return errors.New("ocr: recognition timed out")
 		}
-		time.Sleep(pollInterval)
+		time.Sleep(delay)
+		if delay < maxPollInterval {
+			delay *= 2
+			if delay > maxPollInterval {
+				delay = maxPollInterval
+			}
+		}
 	}
 }
 

@@ -3,8 +3,11 @@ package ocr
 import (
 	"image"
 	"image/color"
+	"reflect"
 	"strings"
 	"testing"
+
+	"gotero/internal/i18n"
 )
 
 func TestBGRAStraightCopy(t *testing.T) {
@@ -184,6 +187,47 @@ func TestLanguageErrorMessage(t *testing.T) {
 	}
 	if msg := (&LanguageError{}).Error(); !strings.Contains(msg, "一个文字识别语言都没有装") {
 		t.Fatalf("empty message = %q", msg)
+	}
+}
+
+func TestLanguageErrorI18nEnglish(t *testing.T) {
+	prev := i18n.Requested()
+	i18n.SetLocale(i18n.EnUS)
+	t.Cleanup(func() { i18n.SetLocale(prev) })
+
+	if got := LangDisplayName("zh-Hans-CN"); got != "Chinese (Simplified) (zh-Hans-CN)" {
+		t.Fatalf("en zh-Hans-CN = %q", got)
+	}
+	if got := LangDisplayName("es-ES"); got != "Spanish (es-ES)" {
+		t.Fatalf("en es-ES = %q", got)
+	}
+	err := &LanguageError{Requested: []string{"zh-Hans", "es-ES"}, Available: []string{"en-US"}}
+	msg := err.Error()
+	for _, want := range []string{"Required OCR language pack", "Chinese (Simplified) (zh-Hans)", "Spanish (es-ES)", "Optical Character Recognition", "English (en-US)"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("en message %q missing %q", msg, want)
+		}
+	}
+	if empty := (&LanguageError{}).Error(); !strings.Contains(empty, "No OCR language packs") {
+		t.Fatalf("en empty message = %q", empty)
+	}
+}
+
+func TestParseLanguages(t *testing.T) {
+	cases := []struct {
+		in   string
+		want []string
+	}{
+		{"", nil},
+		{"auto", nil},
+		{"AUTO", nil},
+		{"zh_Hans, en-US, zh-hans", []string{"zh-Hans", "en-US"}},
+		{"es-ES, , auto, ja-JP", []string{"es-ES", "ja-JP"}},
+	}
+	for _, tc := range cases {
+		if got := ParseLanguages(tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("ParseLanguages(%q) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
 }
 

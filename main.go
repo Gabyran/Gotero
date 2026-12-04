@@ -11,6 +11,8 @@ import (
 	"gotero/internal/cli"
 	"gotero/internal/datadir"
 	"gotero/internal/importer"
+	"gotero/internal/ocr"
+	"gotero/internal/ocr/onnx"
 	"gotero/internal/pdf/pdfengine"
 	"gotero/internal/pdfapi"
 	"gotero/internal/store"
@@ -31,6 +33,19 @@ func dataDir() string {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == ocr.WorkerArg {
+		if len(os.Args) > 2 && os.Args[2] == onnx.WorkerEngineFlag {
+			onnx.RunWorkerMain()
+			return
+		}
+		ocr.RunWorkerMain()
+		return
+	}
+	onnx.Register()
+	if exe, err := os.Executable(); err == nil {
+		ocr.SetWorkerCommand(exe, ocr.WorkerArg)
+		onnx.SetWorkerCommand(exe, ocr.WorkerArg)
+	}
 	if err := datadir.ApplyPending(); err != nil {
 		fmt.Fprintln(os.Stderr, "data dir:", err)
 	}

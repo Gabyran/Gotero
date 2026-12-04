@@ -2,6 +2,8 @@ package ocr
 
 import (
 	"strings"
+
+	"gotero/internal/i18n"
 )
 
 var langNames = map[string]string{
@@ -42,44 +44,78 @@ type LanguageError struct {
 }
 
 func (e *LanguageError) Error() string {
+	sep := i18n.T("、")
 	var b strings.Builder
-	b.WriteString("这台电脑没有装需要的文字识别语言")
 	if len(e.Requested) > 0 {
 		names := make([]string, 0, len(e.Requested))
 		for _, tag := range e.Requested {
-			names = append(names, langDisplayName(tag))
+			names = append(names, LangDisplayName(tag))
 		}
-		b.WriteString("：" + strings.Join(names, "、"))
+		b.WriteString(i18n.Tf("这台电脑没有装需要的文字识别语言：%s。", strings.Join(names, sep)))
+	} else {
+		b.WriteString(i18n.T("这台电脑没有装需要的文字识别语言。"))
 	}
-	b.WriteString("。请打开「设置 → 时间和语言 → 语言 → 添加语言」，装上这些语言，再在它的「可选功能」里勾上「光学字符识别」。")
+	b.WriteString(i18n.T("请打开「设置 → 时间和语言 → 语言 → 添加语言」，装上这些语言，再在它的「可选功能」里勾上「光学字符识别」。"))
 	if len(e.Available) > 0 {
 		names := make([]string, 0, len(e.Available))
 		for _, tag := range e.Available {
-			names = append(names, langDisplayName(tag))
+			names = append(names, LangDisplayName(tag))
 		}
-		b.WriteString("现在能识别的是：" + strings.Join(names, "、") + "。")
+		b.WriteString(i18n.Tf("现在能识别的是：%s。", strings.Join(names, sep)))
 	} else {
-		b.WriteString("这台电脑现在一个文字识别语言都没有装。")
+		b.WriteString(i18n.T("这台电脑现在一个文字识别语言都没有装。"))
 	}
 	return b.String()
 }
 
+// LangDisplayName returns a localized human-readable label for a BCP-47 language tag.
+func LangDisplayName(tag string) string {
+	return langDisplayName(tag)
+}
+
 func langDisplayName(tag string) string {
 	if name, ok := langNames[strings.ToLower(tag)]; ok {
-		return name + "（" + tag + "）"
+		return i18n.Tf("%s（%s）", i18n.T(name), tag)
 	}
 	if parts := splitLang(tag); len(parts) > 0 {
 		key := parts[0]
 		if len(parts) > 1 && len(parts[1]) == 4 && isAlpha(parts[1]) {
 			if name, ok := langNames[key+"-"+parts[1]]; ok {
-				return name + "（" + tag + "）"
+				return i18n.Tf("%s（%s）", i18n.T(name), tag)
 			}
 		}
 		if name, ok := langNames[key]; ok {
-			return name + "（" + tag + "）"
+			return i18n.Tf("%s（%s）", i18n.T(name), tag)
 		}
 	}
 	return tag
+}
+
+// ParseLanguages parses a comma-separated BCP-47 language list (e.g.
+// "zh-Hans,en-US" or "es-ES"). Empty input or "auto" returns nil (auto-detect).
+func ParseLanguages(spec string) []string {
+	spec = strings.TrimSpace(spec)
+	if spec == "" || strings.EqualFold(spec, "auto") {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range strings.Split(spec, ",") {
+		tag := strings.ReplaceAll(strings.TrimSpace(raw), "_", "-")
+		if tag == "" || strings.EqualFold(tag, "auto") {
+			continue
+		}
+		key := strings.ToLower(tag)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, tag)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func langMatches(want, have string) bool {

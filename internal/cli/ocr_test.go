@@ -407,3 +407,35 @@ func TestOCRRepeatWritesNothing(t *testing.T) {
 		t.Fatal("第二次运行改动了文件")
 	}
 }
+
+func TestOCRLangFlag(t *testing.T) {
+	ocrTNoGUI(t)
+	var gotLangs []string
+	old := ocrRecognize
+	ocrRecognize = func(_ context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+		gotLangs = append([]string(nil), languages...)
+		b := img.Bounds()
+		box := image.Rect(b.Min.X+b.Dx()/4, b.Min.Y+b.Dy()/3, b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()/3+b.Dy()/120)
+		return []ocr.Line{{Text: "Hola", Bounds: box, Words: []ocr.Word{{Text: "Hola", Bounds: box}}}}, nil
+	}
+	t.Cleanup(func() { ocrRecognize = old })
+
+	src := ocrTFixture(t)
+	out := filepath.Join(t.TempDir(), "lang.pdf")
+	e, _, stderr := ocrTEnv(t, t.TempDir())
+	if code := ocrTRun(t, e, src, "--out", out, "--lang", "zh-Hans, es-ES", "--fast", "--workers", "2"); code != 0 {
+		t.Fatalf("exit %d, stderr %s", code, stderr)
+	}
+	if len(gotLangs) != 2 || gotLangs[0] != "zh-Hans" || gotLangs[1] != "es-ES" {
+		t.Fatalf("languages = %v, want [zh-Hans es-ES]", gotLangs)
+	}
+
+	gotLangs = []string{"sentinel"}
+	outAuto := filepath.Join(t.TempDir(), "auto.pdf")
+	if code := ocrTRun(t, e, src, "--out", outAuto, "--lang", "auto"); code != 0 {
+		t.Fatalf("auto exit %d, stderr %s", code, stderr)
+	}
+	if gotLangs != nil {
+		t.Fatalf("auto languages = %v, want nil", gotLangs)
+	}
+}

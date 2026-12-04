@@ -13,6 +13,7 @@
 | [ADR-0003](adr/0003-zotero-plugin-dual-track-strategy.md) | Zotero 社区插件双轨兼容策略（纯 Go 内置 vs XPI 运行时） | `accepted` | 2026-12-02 | 明确内置 vs XPI 边界与 P0–P3 路线 |
 | [ADR-0004](adr/0004-release-packaging-signing-and-updater.md) | v0.1 私有仓分发、Nightly+视频主导 CI、签名公证与自动更新架构 | `proposed` | 2026-12-02 | 分层 CI 与自动化打包方案，待确认公证与分发位后转 `accepted` |
 | [ADR-0005](adr/0005-selfhost-webdav-sync-and-browser-capture.md) | 去 Zotero 官方依赖：纯 WebDAV 全量同步、自有浏览器抓取扩展与全 App 中文术语规范 | `accepted` | 2026-12-02 | 纯 WebDAV + 方案 F 零 WebView 扩展 + 9 处定词 |
+| [ADR-0006](adr/0006-ocr-local-model-and-i18n-architecture.md) | 高速多进程原生 OCR、可配置本地模型下载（purego + ONNX Runtime）与多语言 i18n 架构 | `proposed` | 2026-12-04 | 多进程 mmap 池 + 内存预算 + purego ORT 本地模型方案 + 多语言 i18n |
 
 ## 2. PRD 需求与 Swarm 施工图（`docs/prd/`）
 

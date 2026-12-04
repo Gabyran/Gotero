@@ -421,6 +421,7 @@ func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
 		{"settingsSync", paneSync},
 		{"settingsCapture", paneCapture},
 		{"settingsRank", paneRank},
+		{"settingsOCR", paneOCR},
 		{"settingsTranslate", paneTranslate},
 		{"settingsCited", paneCited},
 		{"settingsAdvanced", paneAdvanced},
