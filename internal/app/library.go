@@ -329,6 +329,10 @@ func (a *App) addTo(coll int64, ids []int64) {
 
 func (a *App) itemMenu(m *ui.Menu, id int64) {
 	ids := a.targetIDs(id)
+	if isNote, _ := a.isNoteMenuTarget(ids); isNote {
+		a.noteRowMenu(m, id)
+		return
+	}
 	top := a.topIDs(ids)
 	p := &itemMenuPlan{}
 	if a.inTrash() {

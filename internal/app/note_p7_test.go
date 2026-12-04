@@ -246,7 +246,7 @@ func TestNoteMenuP7FourItemsAndConfig(t *testing.T) {
 	view := func(c *ui.Context) {
 		box := ui.Button(c.Key("note-ctx-target"), "笔记上下文测试").Padding(12)
 		box.PopoverMenu(func(m *ui.Menu) {
-			a.noteRowMenu(m, targetID)
+			a.itemMenu(m, targetID)
 		})
 	}
 	tt := ui.NewTester(view, 400, 300)
