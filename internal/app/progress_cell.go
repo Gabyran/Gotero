@@ -23,7 +23,7 @@ func (a *App) progressCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 			ui.Box(c).Absolute().Left(0).Top(0).Height(progressBarHeight).
 				Radius(progressBarHeight / 2).WidthPercent(float32(e.Pct)).Background(fill)
 		})
-		ui.Text(c, fmt.Sprintf("%d%%", e.Pct)).FontSize(10).TextColor(num).FontFeatures("tnum").Shrink(0).SingleLine()
+		ui.Text(c, fmt.Sprintf("%d%%", e.Pct)).FontSize(10).TextColor(num).Shrink(0).SingleLine()
 	})
 }
 

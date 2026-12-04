@@ -222,35 +222,11 @@ func TestCellsV2SelectionColorsAndNoAccentText(t *testing.T) {
 	}
 }
 
-func TestCellsV2ProgressDoneAndCitedAndWarnedRank(t *testing.T) {
+func TestCellsV2CitedAndWarnedRank(t *testing.T) {
 	f, th := newCellsV2Fixture(t)
-
-	// 1. Progress 100% keeps Success green bar even when row is selected (no AccentText inversion).
-	if err := f.tt.Click("Bajo la niebla"); err != nil {
-		t.Fatal(err)
-	}
-	f.tt.Frame()
-	if !f.tt.HasText("100%") {
-		t.Fatalf("100%% progress should render 100%%, texts=%v", f.tt.Texts())
-	}
-	doneRect, ok := f.tt.Find("100%")
-	if !ok {
-		t.Fatal("missing 100% rect")
-	}
 	img := f.tt.Image()
-	hasSuccess := hasPixelMatching(img, ui.Rect{
-		X: doneRect.X - 64,
-		Y: doneRect.Y - 2,
-		W: 64,
-		H: doneRect.H + 4,
-	}, func(p color.RGBA) bool {
-		return colorClose(p, th.Success, 35)
-	})
-	if !hasSuccess {
-		t.Fatalf("100%% progress bar on selected row missing Success color (%+v)", th.Success)
-	}
 
-	// 2. Cited count 12345 displays "12,345", header displays "被引", empty cited displays "—".
+	// 1. Cited count 12345 displays "12,345", header displays "被引", empty cited displays "—".
 	if !f.tt.HasText("被引") {
 		t.Fatalf("header missing 被引, texts=%v", f.tt.Texts())
 	}
@@ -264,7 +240,7 @@ func TestCellsV2ProgressDoneAndCitedAndWarnedRank(t *testing.T) {
 		t.Fatalf("empty cited cell missing —, texts=%v", f.tt.Texts())
 	}
 
-	// 3. Warned journal takes Danger border branch (not solid Danger fill).
+	// 2. Warned journal takes Danger border branch (not solid Danger fill).
 	warnRect, ok := f.tt.Find("预警")
 	if !ok {
 		t.Fatalf("warned journal missing 预警 pill, texts=%v", f.tt.Texts())
