@@ -60,6 +60,8 @@ func (a Attachment) ViewType() string {
 	switch strings.ToLower(a.ContentType) {
 	case "application/pdf":
 		return "pdf"
+	case "application/caj", "application/x-caj", "application/vnd.cnki.caj":
+		return "caj"
 	case "application/epub+zip":
 		return "epub"
 	case "text/html", "application/xhtml+xml":
@@ -72,6 +74,8 @@ func (a Attachment) ViewType() string {
 	switch strings.ToLower(path.Ext(a.Filename)) {
 	case ".pdf":
 		return "pdf"
+	case ".caj", ".nh", ".kdh":
+		return "caj"
 	case ".epub":
 		return "epub"
 	case ".html", ".htm", ".xhtml":

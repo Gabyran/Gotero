@@ -25,6 +25,8 @@ func attachKindName(contentType string) string {
 		return "EPUB"
 	case "application/pdf":
 		return "PDF"
+	case "application/caj":
+		return "CAJ"
 	}
 	return "附件"
 }

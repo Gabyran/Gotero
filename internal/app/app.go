@@ -197,6 +197,7 @@ type App struct {
 
 	findPDF   findPDFState
 	findPDFFn func(context.Context, findpdf.Input, findpdf.Options) (findpdf.Result, error)
+	cajCache  cajConvertCache
 	expMD     exportMDState
 	ft        fulltextState
 	langtr    langtrState

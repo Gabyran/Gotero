@@ -89,6 +89,7 @@ var itemMenuGroups = []menuGroupDef{
 			"识别文字（OCR）…",
 			"创建上级条目…",
 			"创建上级条目",
+			"转换为 PDF",
 			"按上级元数据重命名文件",
 			"重建条目索引",
 		},

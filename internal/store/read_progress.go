@@ -208,7 +208,7 @@ func (s *Store) BackfillReadProgress() (int, error) {
 		JOIN items i ON i.id=v.item
 		JOIN attachments a ON a.item=i.id
 		LEFT JOIN fulltext_doc f ON f.item=i.id
-		WHERE i.deleted=0 AND a.content_type IN ('application/pdf','application/epub+zip','text/html','application/xhtml+xml')
+		WHERE i.deleted=0 AND a.content_type IN ('application/pdf','application/caj','application/epub+zip','text/html','application/xhtml+xml')
 		AND NOT EXISTS(SELECT 1 FROM read_progress p WHERE p.item=v.item)`)
 	if err != nil {
 		return 0, err
@@ -222,7 +222,7 @@ func (s *Store) BackfillReadProgress() (int, error) {
 		if json.Unmarshal([]byte(r.Str("state")), &st) != nil {
 			continue
 		}
-		if r.Str("ct") == "application/pdf" {
+		if ct := r.Str("ct"); ct == "application/pdf" || ct == "application/caj" {
 			if st.PageIndex == nil {
 				continue
 			}

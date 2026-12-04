@@ -34,7 +34,7 @@ func FileTypeID(contentType string) string {
 		return "7"
 	case ct == "application/epub+zip":
 		return "8"
-	case strings.HasPrefix(ct, "text/"), ct == "application/msword", ct == "application/rtf", ct == "application/x-rtf",
+	case strings.HasPrefix(ct, "text/"), ct == "application/caj", ct == "application/msword", ct == "application/rtf", ct == "application/x-rtf",
 		ct == "application/vnd.oasis.opendocument.text", strings.Contains(ct, "wordprocessingml"),
 		ct == "application/x-latex", ct == "application/x-tex":
 		return "6"

@@ -325,7 +325,7 @@ func attRank(ct string) int {
 	switch {
 	case ct == "application/pdf":
 		return 4
-	case ct == "application/epub+zip":
+	case ct == "application/epub+zip", ct == "application/caj":
 		return 3
 	case strings.HasPrefix(ct, "text/html"):
 		return 2

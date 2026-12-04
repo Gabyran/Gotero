@@ -44,6 +44,8 @@ func attachmentViewLabel(ct string) string {
 	switch {
 	case ct == "application/pdf":
 		return "查看 PDF"
+	case ct == "application/caj":
+		return "查看 CAJ"
 	case ct == "application/epub+zip":
 		return "查看 EPUB"
 	case strings.HasPrefix(ct, "text/html"), ct == "application/xhtml+xml":
@@ -61,7 +63,7 @@ func (a *App) viewAttachmentMenu(b *itemMenuBuild, id int64, single bool) {
 		seen := make(map[int64]bool, len(ids))
 		for _, itemID := range ids {
 			for _, att := range a.viewableAttachments(itemID) {
-				if att.ct == "application/pdf" {
+				if att.ct == "application/pdf" || att.ct == "application/caj" {
 					if !seen[att.id] {
 						seen[att.id] = true
 						pdfs = append(pdfs, att.id)

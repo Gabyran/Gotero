@@ -575,6 +575,13 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			}
 		})
 	}
+	if a.showConvertCAJ(ids) {
+		p.item("转换为 PDF", func(it *ui.MenuItem) {
+			if it.Chosen() {
+				a.afterBuild(func() { a.convertCAJToPDF(ids) })
+			}
+		})
+	}
 	if single && isKid && !k.Note {
 		p.item("按上级元数据重命名文件", func(it *ui.MenuItem) {
 			if it.Chosen() {

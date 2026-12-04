@@ -400,6 +400,8 @@ func attKind(ct string) string {
 	switch {
 	case ct == "application/pdf":
 		return "PDF"
+	case ct == "application/caj":
+		return "CAJ"
 	case ct == "application/epub+zip":
 		return "EPUB"
 	case strings.HasPrefix(ct, "text/html"):
