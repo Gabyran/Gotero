@@ -12,7 +12,7 @@ import (
 	"gotero/internal/store"
 )
 
-func newTestEnv(t *testing.T) (*Registry, *Env, *[]ChangeSet) {
+func newOrgTestEnv(t *testing.T) (*Registry, *Env, *[]ChangeSet) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "gotero.db")
 	st, err := store.Open(dbPath)
@@ -35,7 +35,7 @@ func newTestEnv(t *testing.T) (*Registry, *Env, *[]ChangeSet) {
 	return NewRegistry(), env, &changes
 }
 
-func execAction(t *testing.T, reg *Registry, env *Env, name string, args any) Result {
+func execOrgAction(t *testing.T, reg *Registry, env *Env, name string, args any) Result {
 	t.Helper()
 	var raw json.RawMessage
 	if args != nil {
@@ -151,14 +151,14 @@ func TestOrgActionsRegistered(t *testing.T) {
 }
 
 func TestCollectionsCRUDAndMembership(t *testing.T) {
-	reg, env, changes := newTestEnv(t)
+	reg, env, changes := newOrgTestEnv(t)
 	seedOrgItems(t, env.Store)
 
 	// Empty list
 	var listRes struct {
 		Collections []collectionDTO `json:"collections"`
 	}
-	decodeResultData(t, execAction(t, reg, env, "collection.list", nil), &listRes)
+	decodeResultData(t, execOrgAction(t, reg, env, "collection.list", nil), &listRes)
 	if len(listRes.Collections) != 0 {
 		t.Fatalf("expected empty collections, got %+v", listRes.Collections)
 	}
@@ -171,7 +171,7 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 		Name      string `json:"name"`
 		ParentKey string `json:"parentKey"`
 	}
-	res1 := execAction(t, reg, env, "collection.create", map[string]any{"name": "AI Papers"})
+	res1 := execOrgAction(t, reg, env, "collection.create", map[string]any{"name": "AI Papers"})
 	decodeResultData(t, res1, &c1)
 	if c1.Key == "" || c1.Name != "AI Papers" || c1.ParentKey != "" {
 		t.Fatalf("c1 = %+v", c1)
@@ -180,17 +180,17 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 		t.Fatalf("c1 changes = %+v", res1.Changes)
 	}
 
-	res2 := execAction(t, reg, env, "create_collection", map[string]any{"name": "Transformers", "parentKey": c1.Key})
+	res2 := execOrgAction(t, reg, env, "create_collection", map[string]any{"name": "Transformers", "parentKey": c1.Key})
 	decodeResultData(t, res2, &c2)
 	if c2.Key == "" || c2.ParentKey != c1.Key {
 		t.Fatalf("c2 = %+v", c2)
 	}
 
-	res3 := execAction(t, reg, env, "collection.create", map[string]any{"name": "Books"})
+	res3 := execOrgAction(t, reg, env, "collection.create", map[string]any{"name": "Books"})
 	decodeResultData(t, res3, &c3)
 
 	// Rename
-	resRen := execAction(t, reg, env, "collection.rename", map[string]any{"collectionKey": c2.Key, "name": "Attention"})
+	resRen := execOrgAction(t, reg, env, "collection.rename", map[string]any{"collectionKey": c2.Key, "name": "Attention"})
 	if !resRen.Changes.LibraryDirty || !slices.Equal(resRen.Changes.CollectionKeys, []string{c2.Key}) {
 		t.Fatalf("rename changes = %+v", resRen.Changes)
 	}
@@ -199,7 +199,7 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 	execActionErr(t, reg, env, "collection.move", map[string]any{"collectionKey": c1.Key, "parentKey": c2.Key}, ErrInvalidInput)
 
 	// Move c2 to top level
-	resMove := execAction(t, reg, env, "collection.move", map[string]any{"collectionKey": c2.Key, "parentKey": ""})
+	resMove := execOrgAction(t, reg, env, "collection.move", map[string]any{"collectionKey": c2.Key, "parentKey": ""})
 	var moved struct {
 		Key       string `json:"key"`
 		ParentKey string `json:"parentKey"`
@@ -210,7 +210,7 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 	}
 
 	// Add items
-	resAdd := execAction(t, reg, env, "collection.add_items", map[string]any{
+	resAdd := execOrgAction(t, reg, env, "collection.add_items", map[string]any{
 		"collectionKey": c1.Key,
 		"itemKeys":      []string{"ITEM0001", "ITEM0002"},
 	})
@@ -224,7 +224,7 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 	}
 
 	// List collections with counts
-	decodeResultData(t, execAction(t, reg, env, "list_collections", nil), &listRes)
+	decodeResultData(t, execOrgAction(t, reg, env, "list_collections", nil), &listRes)
 	if len(listRes.Collections) != 3 {
 		t.Fatalf("collections len = %d", len(listRes.Collections))
 	}
@@ -250,7 +250,7 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 		var itemsOut struct {
 			Items []itemSummaryDTO `json:"items"`
 		}
-		decodeResultData(t, execAction(t, reg, env, "get_collection_items", arg), &itemsOut)
+		decodeResultData(t, execOrgAction(t, reg, env, "get_collection_items", arg), &itemsOut)
 		if len(itemsOut.Items) != 2 {
 			t.Fatalf("items for %v = %+v", arg, itemsOut.Items)
 		}
@@ -260,7 +260,7 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 	}
 
 	// Remove items
-	resRem := execAction(t, reg, env, "collection.remove_items", map[string]any{
+	resRem := execOrgAction(t, reg, env, "collection.remove_items", map[string]any{
 		"collectionKey": c1.Key,
 		"itemKeys":      []string{"ITEM0002"},
 	})
@@ -278,13 +278,13 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 	execActionErr(t, reg, env, "collection.delete", map[string]any{"collectionKey": c1.Key, "withItems": true}, ErrConfirmationRequired)
 
 	// Delete c2 without items
-	resDel2 := execAction(t, reg, env, "collection.delete", map[string]any{"collectionKey": c2.Key, "withItems": false, "confirm": true})
+	resDel2 := execOrgAction(t, reg, env, "collection.delete", map[string]any{"collectionKey": c2.Key, "withItems": false, "confirm": true})
 	if !resDel2.Changes.LibraryDirty || !resDel2.Changes.AutoBibDirty || !slices.Equal(resDel2.Changes.CollectionKeys, []string{c2.Key}) {
 		t.Fatalf("del2 changes = %+v", resDel2.Changes)
 	}
 
 	// Delete c1 withItems=true trashes ITEM0001
-	execAction(t, reg, env, "collection.delete", map[string]any{"collectionKey": c1.Key, "withItems": true, "confirm": true})
+	execOrgAction(t, reg, env, "collection.delete", map[string]any{"collectionKey": c1.Key, "withItems": true, "confirm": true})
 	id1, err := env.Store.ItemIDByKey(1, "ITEM0001")
 	if err != nil {
 		t.Fatal(err)
@@ -299,14 +299,14 @@ func TestCollectionsCRUDAndMembership(t *testing.T) {
 }
 
 func TestTagsActions(t *testing.T) {
-	reg, env, _ := newTestEnv(t)
+	reg, env, _ := newOrgTestEnv(t)
 	seedOrgItems(t, env.Store)
 
 	// List tags
 	var listOut struct {
 		Tags []tagDTO `json:"tags"`
 	}
-	decodeResultData(t, execAction(t, reg, env, "tag.list", nil), &listOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "tag.list", nil), &listOut)
 	if len(listOut.Tags) != 3 {
 		t.Fatalf("tags = %+v", listOut.Tags)
 	}
@@ -319,7 +319,7 @@ func TestTagsActions(t *testing.T) {
 	}
 
 	// Add tags (dedup, preserves existing)
-	resAdd := execAction(t, reg, env, "tag.add", map[string]any{
+	resAdd := execOrgAction(t, reg, env, "tag.add", map[string]any{
 		"itemKeys": []string{"ITEM0001", "ITEM0002"},
 		"tags":     []string{"transformer", "ml", "ml"},
 	})
@@ -333,7 +333,7 @@ func TestTagsActions(t *testing.T) {
 	}
 
 	// Remove tags
-	resRem := execAction(t, reg, env, "tag.remove", map[string]any{
+	resRem := execOrgAction(t, reg, env, "tag.remove", map[string]any{
 		"itemKeys": []string{"ITEM0001"},
 		"tags":     []string{"ml"},
 	})
@@ -346,13 +346,13 @@ func TestTagsActions(t *testing.T) {
 	}
 
 	// Rename tag
-	resRen := execAction(t, reg, env, "tag.rename", map[string]any{"oldName": "ml", "newName": "machine-learning"})
+	resRen := execOrgAction(t, reg, env, "tag.rename", map[string]any{"oldName": "ml", "newName": "machine-learning"})
 	if !resRen.Changes.LibraryDirty {
 		t.Fatalf("tag.rename changes = %+v", resRen.Changes)
 	}
 
 	// Merge tag
-	resMerge := execAction(t, reg, env, "tag.merge", map[string]any{"from": "machine-learning", "into": "neural"})
+	resMerge := execOrgAction(t, reg, env, "tag.merge", map[string]any{"from": "machine-learning", "into": "neural"})
 	var mergeOut struct {
 		MergedItems int `json:"mergedItems"`
 	}
@@ -362,7 +362,7 @@ func TestTagsActions(t *testing.T) {
 	}
 
 	// Delete automatic tags
-	resAuto := execAction(t, reg, env, "tag.delete_automatic", nil)
+	resAuto := execOrgAction(t, reg, env, "tag.delete_automatic", nil)
 	var autoOut struct {
 		Deleted int `json:"deleted"`
 	}
@@ -377,7 +377,7 @@ func TestTagsActions(t *testing.T) {
 
 	// Delete tags requires confirm
 	execActionErr(t, reg, env, "tag.delete", map[string]any{"names": []string{"neural"}, "confirm": false}, ErrConfirmationRequired)
-	resDel := execAction(t, reg, env, "tag.delete", map[string]any{"names": []string{"neural"}, "confirm": true})
+	resDel := execOrgAction(t, reg, env, "tag.delete", map[string]any{"names": []string{"neural"}, "confirm": true})
 	if !resDel.Changes.LibraryDirty {
 		t.Fatalf("tag.delete changes = %+v", resDel.Changes)
 	}
@@ -389,10 +389,10 @@ func TestTagsActions(t *testing.T) {
 }
 
 func TestSavedSearchActions(t *testing.T) {
-	reg, env, _ := newTestEnv(t)
+	reg, env, _ := newOrgTestEnv(t)
 
 	// Create saved search
-	resSave := execAction(t, reg, env, "search.saved.save", map[string]any{
+	resSave := execOrgAction(t, reg, env, "search.saved.save", map[string]any{
 		"name": "Transformers",
 		"conditions": []map[string]any{
 			{"field": "tag", "op": "is", "value": "transformer"},
@@ -405,7 +405,7 @@ func TestSavedSearchActions(t *testing.T) {
 	}
 
 	// Update saved search
-	resUpd := execAction(t, reg, env, "save_search", map[string]any{
+	resUpd := execOrgAction(t, reg, env, "save_search", map[string]any{
 		"key":  saved.Key,
 		"name": "Transformers Updated",
 		"conditions": []map[string]any{
@@ -422,19 +422,19 @@ func TestSavedSearchActions(t *testing.T) {
 	var listOut struct {
 		Searches []savedSearchDTO `json:"searches"`
 	}
-	decodeResultData(t, execAction(t, reg, env, "search.saved.list", nil), &listOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "search.saved.list", nil), &listOut)
 	if len(listOut.Searches) != 1 || listOut.Searches[0].Key != saved.Key || listOut.Searches[0].Conditions[0].Field != "title" {
 		t.Fatalf("listOut = %+v", listOut)
 	}
 
 	// Delete saved search
-	resDel := execAction(t, reg, env, "search.saved.delete", map[string]any{"key": saved.Key})
+	resDel := execOrgAction(t, reg, env, "search.saved.delete", map[string]any{"key": saved.Key})
 	if !resDel.Changes.LibraryDirty {
 		t.Fatalf("delete changes = %+v", resDel.Changes)
 	}
 	execActionErr(t, reg, env, "search.saved.delete", map[string]any{"key": saved.Key}, ErrNotFound)
 
-	decodeResultData(t, execAction(t, reg, env, "list_saved_searches", nil), &listOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "list_saved_searches", nil), &listOut)
 	if len(listOut.Searches) != 0 {
 		t.Fatalf("expected empty searches, got %+v", listOut.Searches)
 	}

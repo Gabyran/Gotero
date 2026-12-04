@@ -5,7 +5,7 @@
       "id": "WP-1a",
       "title": "本机热重载控制通道（internal/control）：按 dataDir 隔离的 IPC 服务端/客户端与令牌鉴权",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Carbon",
       "allowed_paths": [
         "internal/control/"
@@ -28,7 +28,7 @@
       "id": "WP-1b",
       "title": "统一 Ops（读与条目域）：搜索、详情、全文、条目 CRUD、附件、关联、查重合并与索引",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/ops/read*.go",
@@ -54,7 +54,7 @@
       "id": "WP-1c",
       "title": "统一 Ops（组织与知识域）：分类、标签、笔记、批注与已保存搜索",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/ops/org*.go",
@@ -81,7 +81,7 @@
       "id": "WP-1d",
       "title": "统一 Ops（引文/PDF/科研域）：CSL 引文、Bib/MD 导出、PDF OCR/目录、分区/被引/矩阵/生词/术语/偏好/冲突",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Deepseek",
       "allowed_paths": [
         "internal/ops/cite_bib*.go",
@@ -109,7 +109,7 @@
       "id": "WP-2a",
       "title": "统一 MCP 服务升级（internal/mcpserver）：Registry 全量投影、权限分级与 stdio 传输",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Carbon",
       "depends_on": [
         "WP-1a",
@@ -139,7 +139,7 @@
       "id": "WP-2b",
       "title": "统一 CLI 接入与契约修复（internal/cli + main.go）：在线 IPC 热执行、资源子命令、gotero mcp stdio 与未知命令报错",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1a",
@@ -172,7 +172,7 @@
       "id": "WP-2c",
       "title": "GUI 热重载总装与 MCP 写权限开关（internal/app）：挂载 control.Server、按 ChangeSet 精细刷新与阅读器热重载",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Carbon",
       "depends_on": [
         "WP-1a",

@@ -80,7 +80,7 @@ func TestNotesAnnotsActionsRegistered(t *testing.T) {
 }
 
 func TestNoteActionsAndBacklinks(t *testing.T) {
-	reg, env, _ := newTestEnv(t)
+	reg, env, _ := newOrgTestEnv(t)
 	collKey := seedNotesAnnotsStore(t, env.Store)
 
 	// Cannot specify both parentKey and collectionKey
@@ -91,7 +91,7 @@ func TestNoteActionsAndBacklinks(t *testing.T) {
 	}, ErrInvalidInput)
 
 	// Create child note
-	resChild := execAction(t, reg, env, "note.create", map[string]any{
+	resChild := execOrgAction(t, reg, env, "note.create", map[string]any{
 		"parentKey": "BOOK0001",
 		"html":      `<p>Summary of Ficciones</p>`,
 	})
@@ -107,7 +107,7 @@ func TestNoteActionsAndBacklinks(t *testing.T) {
 	}
 
 	// Create collection note
-	resColl := execAction(t, reg, env, "create_note", map[string]any{
+	resColl := execOrgAction(t, reg, env, "create_note", map[string]any{
 		"collectionKey": collKey,
 		"html":          `<h1>Standalone</h1><p>Links to <a href="gotero://item/BOOK0001">Ficciones</a></p>`,
 	})
@@ -122,7 +122,7 @@ func TestNoteActionsAndBacklinks(t *testing.T) {
 
 	// Get note & error cases
 	var gotNote noteDTO
-	decodeResultData(t, execAction(t, reg, env, "note.get", map[string]any{"key": childNote.Key}), &gotNote)
+	decodeResultData(t, execOrgAction(t, reg, env, "note.get", map[string]any{"key": childNote.Key}), &gotNote)
 	if gotNote.HTML != `<p>Summary of Ficciones</p>` || gotNote.ParentKey != "BOOK0001" {
 		t.Fatalf("gotNote = %+v", gotNote)
 	}
@@ -133,11 +133,11 @@ func TestNoteActionsAndBacklinks(t *testing.T) {
 	var listOut struct {
 		Notes []noteSummaryDTO `json:"notes"`
 	}
-	decodeResultData(t, execAction(t, reg, env, "note.list", nil), &listOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "note.list", nil), &listOut)
 	if len(listOut.Notes) != 2 {
 		t.Fatalf("notes = %+v", listOut.Notes)
 	}
-	decodeResultData(t, execAction(t, reg, env, "list_notes", map[string]any{"query": "Standalone", "limit": 10}), &listOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "list_notes", map[string]any{"query": "Standalone", "limit": 10}), &listOut)
 	if len(listOut.Notes) != 1 || listOut.Notes[0].Key != collNote.Key {
 		t.Fatalf("filtered notes = %+v", listOut.Notes)
 	}
@@ -147,14 +147,14 @@ func TestNoteActionsAndBacklinks(t *testing.T) {
 		Key       string           `json:"key"`
 		Backlinks []noteSummaryDTO `json:"backlinks"`
 	}
-	decodeResultData(t, execAction(t, reg, env, "note.backlinks", map[string]any{"key": "BOOK0001"}), &blOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "note.backlinks", map[string]any{"key": "BOOK0001"}), &blOut)
 	if blOut.Key != "BOOK0001" || len(blOut.Backlinks) != 1 || blOut.Backlinks[0].Key != collNote.Key {
 		t.Fatalf("backlinks = %+v", blOut)
 	}
 
 	// Update note
 	newHTML := `<p>Updated link <a href="gotero://item/BOOK0002">Other</a></p>`
-	resUpd := execAction(t, reg, env, "note.update", map[string]any{"key": collNote.Key, "html": newHTML})
+	resUpd := execOrgAction(t, reg, env, "note.update", map[string]any{"key": collNote.Key, "html": newHTML})
 	var updNote noteDTO
 	decodeResultData(t, resUpd, &updNote)
 	if updNote.Title != "Updated link Other" || updNote.HTML != newHTML {
@@ -165,18 +165,18 @@ func TestNoteActionsAndBacklinks(t *testing.T) {
 	}
 
 	// Backlinks reflect update
-	decodeResultData(t, execAction(t, reg, env, "get_note_backlinks", map[string]any{"key": "BOOK0001"}), &blOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "get_note_backlinks", map[string]any{"key": "BOOK0001"}), &blOut)
 	if len(blOut.Backlinks) != 0 {
 		t.Fatalf("expected 0 backlinks on BOOK0001, got %+v", blOut.Backlinks)
 	}
-	decodeResultData(t, execAction(t, reg, env, "get_note_backlinks", map[string]any{"key": "BOOK0002"}), &blOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "get_note_backlinks", map[string]any{"key": "BOOK0002"}), &blOut)
 	if len(blOut.Backlinks) != 1 || blOut.Backlinks[0].Key != collNote.Key {
 		t.Fatalf("expected backlink on BOOK0002, got %+v", blOut)
 	}
 }
 
 func TestAnnotationActions(t *testing.T) {
-	reg, env, _ := newTestEnv(t)
+	reg, env, _ := newOrgTestEnv(t)
 	seedNotesAnnotsStore(t, env.Store)
 
 	// Validation checks on create
@@ -186,7 +186,7 @@ func TestAnnotationActions(t *testing.T) {
 	execActionErr(t, reg, env, "annotation.create", map[string]any{"attachmentKey": "ATT00001", "position": "not-json"}, ErrInvalidInput)
 
 	// Create annotation with position object
-	resCreate := execAction(t, reg, env, "annotation.create", map[string]any{
+	resCreate := execOrgAction(t, reg, env, "annotation.create", map[string]any{
 		"attachmentKey": "ATT00001",
 		"text":          "The Library of Babel",
 		"comment":       "First quote",
@@ -221,7 +221,7 @@ func TestAnnotationActions(t *testing.T) {
 		var listOut struct {
 			Annotations []annotationDTO `json:"annotations"`
 		}
-		decodeResultData(t, execAction(t, reg, env, "get_annotations", map[string]any{"key": key}), &listOut)
+		decodeResultData(t, execOrgAction(t, reg, env, "get_annotations", map[string]any{"key": key}), &listOut)
 		if len(listOut.Annotations) != 1 || listOut.Annotations[0].Key != created.Key || listOut.Annotations[0].AttachmentKey != "ATT00001" {
 			t.Fatalf("annotations(%s) = %+v", key, listOut.Annotations)
 		}
@@ -231,13 +231,13 @@ func TestAnnotationActions(t *testing.T) {
 	var emptyOut struct {
 		Annotations []annotationDTO `json:"annotations"`
 	}
-	decodeResultData(t, execAction(t, reg, env, "annotation.list", map[string]any{"key": "BOOK0002"}), &emptyOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "annotation.list", map[string]any{"key": "BOOK0002"}), &emptyOut)
 	if len(emptyOut.Annotations) != 0 {
 		t.Fatalf("expected empty annotations, got %+v", emptyOut.Annotations)
 	}
 
 	// Partial update preserves existing text & pageLabel
-	resUpd := execAction(t, reg, env, "annotation.update", map[string]any{
+	resUpd := execOrgAction(t, reg, env, "annotation.update", map[string]any{
 		"key":     created.Key,
 		"comment": "Revised note",
 		"color":   "#ff6666",
@@ -255,13 +255,13 @@ func TestAnnotationActions(t *testing.T) {
 	execActionErr(t, reg, env, "annotation.update", map[string]any{"key": "MISSING1", "comment": "x"}, ErrNotFound)
 
 	// Delete annotation
-	resDel := execAction(t, reg, env, "annotation.delete", map[string]any{"key": created.Key})
+	resDel := execOrgAction(t, reg, env, "annotation.delete", map[string]any{"key": created.Key})
 	if !resDel.Changes.LibraryDirty || !slices.Equal(resDel.Changes.AnnotationsKeys, []string{"ATT00001"}) {
 		t.Fatalf("delete changes = %+v", resDel.Changes)
 	}
 	execActionErr(t, reg, env, "annotation.delete", map[string]any{"key": created.Key}, ErrNotFound)
 
-	decodeResultData(t, execAction(t, reg, env, "annotation.list", map[string]any{"key": "ATT00001"}), &emptyOut)
+	decodeResultData(t, execOrgAction(t, reg, env, "annotation.list", map[string]any{"key": "ATT00001"}), &emptyOut)
 	if len(emptyOut.Annotations) != 0 {
 		t.Fatalf("expected empty annotations after delete, got %+v", emptyOut.Annotations)
 	}
