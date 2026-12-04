@@ -29,6 +29,21 @@ type ExternalAISource struct {
 	Name      string
 	Providers []aichat.Provider
 	Notes     []string
+	Skipped   []ExternalAISkip
+	Offline   bool
+}
+
+type ExternalAISkip struct {
+	Names  []string
+	Reason string
+}
+
+func (x ExternalAISource) SkippedCount() int {
+	n := 0
+	for _, s := range x.Skipped {
+		n += len(s.Names)
+	}
+	return n
 }
 
 func DetectExternalAI() []ExternalAISource {
@@ -71,7 +86,7 @@ func ApplyExternalAI(db *store.Store, picked []ExternalAISource) (int, error) {
 	return added, db.SetPref(aichat.PrefDefault, aichat.Selection(p.ID, m))
 }
 
-func externalAIReceipts(picked []ExternalAISource) []PluginReceipt {
+func ExternalAIReceipts(picked []ExternalAISource) []PluginReceipt {
 	var out []PluginReceipt
 	for _, src := range picked {
 		if len(src.Providers) == 0 {
@@ -136,12 +151,15 @@ func readCCSwitch(dir string) (ExternalAISource, bool) {
 	}
 	if len(signIn) > 0 {
 		x.Notes = append(x.Notes, strings.Join(signIn, "、")+" 是账号登录，没有密钥可搬")
+		x.Skipped = append(x.Skipped, ExternalAISkip{signIn, "账号登录，没有密钥"})
 	}
 	if len(native) > 0 {
 		x.Notes = append(x.Notes, strings.Join(native, "、")+" 走 Gemini 原生接口，AI 问答还接不了")
+		x.Skipped = append(x.Skipped, ExternalAISkip{native, "走 Gemini 原生接口，还接不了"})
 	}
 	if len(noModel) > 0 {
 		x.Notes = append(x.Notes, strings.Join(noModel, "、")+" 没写模型名，没搬")
+		x.Skipped = append(x.Skipped, ExternalAISkip{noModel, "没写模型名"})
 	}
 	return x, true
 }
@@ -500,6 +518,7 @@ func readMagpie(home string) (ExternalAISource, bool) {
 	x.Providers = []aichat.Provider{{ID: "magpie", Name: "magpie", BaseURL: base, Key: "magpie", Protocol: aichat.ProtocolChat, Models: models}}
 	x.Notes = append(x.Notes, "问答通过本机的 magpie 网关走，magpie 要开着；加服务、换密钥都在 magpie 里做")
 	if !live {
+		x.Offline = true
 		x.Notes = append(x.Notes, "迁移时 magpie 没开，模型列表按它的配置抄的，账号登录的那些（Claude 订阅等）没列进来")
 	}
 	return x, true

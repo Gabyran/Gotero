@@ -41,14 +41,10 @@ func TestSettingsKitSwitchRowToggles(t *testing.T) {
 func TestSettingsSidebarGroupsAndOrder(t *testing.T) {
 	_, tt := settingsTester(t)
 
-	if tt.HasText("AI 问答") {
-		t.Fatalf("unexpected AI pane in sidebar: %v", tt.Texts())
-	}
-
 	wantOrder := []string{
 		"常规", "外观", "快捷键", "菜单管理", "高级",
 		"同步", "浏览器扩展", "标签", "引用", "导出", "期刊分区", "被引次数",
-		"阅读器", "翻译", "术语库",
+		"阅读器", "翻译", "术语库", "AI 问答",
 	}
 	var gotOrder []string
 	yByName := map[string]float32{}
@@ -134,6 +130,7 @@ func TestSettingsSidebarArrowNavigation(t *testing.T) {
 		paneReader,
 		paneTranslate,
 		paneTerms,
+		paneAI,
 	}
 	for _, want := range wantStep {
 		tt.Key(0, ui.KeyDown)
@@ -146,14 +143,14 @@ func TestSettingsSidebarArrowNavigation(t *testing.T) {
 	// Clamps at last item.
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
-	if got := a.settingsPaneIndex(); got != paneTerms {
-		t.Fatalf("after extra KeyDown at end: pane = %d, want %d", got, paneTerms)
+	if got := a.settingsPaneIndex(); got != paneAI {
+		t.Fatalf("after extra KeyDown at end: pane = %d, want %d", got, paneAI)
 	}
 
 	tt.Key(0, ui.KeyUp)
 	tt.Frame()
-	if got := a.settingsPaneIndex(); got != paneTranslate {
-		t.Fatalf("after KeyUp: pane = %d, want %d", got, paneTranslate)
+	if got := a.settingsPaneIndex(); got != paneTerms {
+		t.Fatalf("after KeyUp: pane = %d, want %d", got, paneTerms)
 	}
 }
 

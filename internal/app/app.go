@@ -202,6 +202,7 @@ type App struct {
 	langtr    langtrState
 	vocab     vocabState
 	terms     termbaseState
+	aiSet     aiSettingsState
 
 	openSettingsFn func()
 	nativeOnlyMenu []*mygo.MenuItem

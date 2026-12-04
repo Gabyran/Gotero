@@ -83,12 +83,13 @@ const (
 	paneTerms
 	paneAppearance
 	paneMenus
+	paneAI
 )
 
 var (
-	paneKeys  = []string{"general", "sync", "capture", "export", "cite", "reader", "rank", "advanced", "keys", "translate", "cited", "tags", "terms", "appearance", "menus"}
-	paneNames = []string{"常规", "同步", "浏览器扩展", "导出", "引用", "阅读器", "期刊分区", "高级", "快捷键", "翻译", "被引次数", "标签", "术语库", "外观", "菜单管理"}
-	paneIcons = []string{"settings", "refresh-cw", "puzzle", "file-text", "quote", "book-open", "graduation-cap", "app-window", "keyboard", "languages", "newspaper", "tag", "book", "palette", "list"}
+	paneKeys  = []string{"general", "sync", "capture", "export", "cite", "reader", "rank", "advanced", "keys", "translate", "cited", "tags", "terms", "appearance", "menus", "ai"}
+	paneNames = []string{"常规", "同步", "浏览器扩展", "导出", "引用", "阅读器", "期刊分区", "高级", "快捷键", "翻译", "被引次数", "标签", "术语库", "外观", "菜单管理", "AI 问答"}
+	paneIcons = []string{"settings", "refresh-cw", "puzzle", "file-text", "quote", "book-open", "graduation-cap", "app-window", "keyboard", "languages", "newspaper", "tag", "book", "palette", "list", "message-square-text"}
 )
 
 type settingsNavGroup struct {
@@ -99,7 +100,7 @@ type settingsNavGroup struct {
 var settingsNavGroups = []settingsNavGroup{
 	{panes: []int{paneGeneral, paneAppearance, paneShortcuts, paneMenus, paneAdvanced}},
 	{title: "文库", panes: []int{paneSync, paneCapture, paneTags, paneCite, paneExport, paneRank, paneCited}},
-	{title: "阅读", panes: []int{paneReader, paneTranslate, paneTerms}},
+	{title: "阅读", panes: []int{paneReader, paneTranslate, paneTerms, paneAI}},
 }
 
 func settingsNavOrder() []int {
@@ -252,6 +253,8 @@ func (a *App) settingsView(c *ui.Context) {
 				a.settingsAppearance(c)
 			case paneMenus:
 				a.settingsMenus(c)
+			case paneAI:
+				a.settingsAI(c)
 			default:
 				a.settingsGeneral(c)
 			}

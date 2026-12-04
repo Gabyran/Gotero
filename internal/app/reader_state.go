@@ -28,6 +28,7 @@ type readerExtra struct {
 	notes         notesPane
 	ned           *noteEditor
 	ctxTab        string
+	ai            *aiPane
 	info          *store.Detail
 	infoFor       int64
 	annotHist     annotHistory

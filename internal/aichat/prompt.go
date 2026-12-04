@@ -14,7 +14,13 @@ type Paper struct {
 	Publication string
 	Abstract    string
 	FullText    string
+	Pages       []Page
 	Annotations []Annotation
+}
+
+type Page struct {
+	Label string
+	Text  string
 }
 
 type Annotation struct {
@@ -31,7 +37,11 @@ type Turn struct {
 	Quote string
 }
 
-const systemPrompt = "你是学术阅读助手，帮读者理解下面这篇文献。回答以文献内容为准，引用原文时标出大概位置；文献里找不到的就直说没写，不要编。用读者提问的语言回答，说人话，先给结论。"
+const systemPrompt = "你是学术阅读助手，帮读者理解下面这篇文献。回答以文献内容为准，文献里找不到的就直说没写，不要编。用读者提问的语言回答，说人话，先给结论；可以用 Markdown 的小标题、列表、加粗和代码块，大段引用原文用 > 引用块。正文按页标了 [p.页码]，引用或依据某一页时在句末照样写上 [p.页码]，只写正文里出现过的页码。"
+
+const followUpMarker = "【追问】"
+
+const followUpPrompt = "回答写完后另起一行写「" + followUpMarker + "」，下面三行各写一个读者可能接着问这篇文献的短问题，每个不超过 20 个字，不加编号。"
 
 func clip(s string, budget int) (string, bool) {
 	s = strings.TrimSpace(s)
@@ -54,7 +64,11 @@ func paperBlock(p Paper, budget int) string {
 	line("年份", p.Year)
 	line("刊物", p.Publication)
 	line("摘要", p.Abstract)
-	if text, cut := clip(p.FullText, budget); text != "" {
+	full := p.FullText
+	if len(p.Pages) > 0 {
+		full = pagedText(p.Pages)
+	}
+	if text, cut := clip(full, budget); text != "" {
 		b.WriteString("\n正文：\n" + text + "\n")
 		if cut {
 			b.WriteString("（正文太长，后面截掉了）\n")
@@ -67,6 +81,18 @@ func paperBlock(p Paper, budget int) string {
 		if cut {
 			b.WriteString("（批注太多，后面截掉了）\n")
 		}
+	}
+	return b.String()
+}
+
+func pagedText(ps []Page) string {
+	var b strings.Builder
+	for _, pg := range ps {
+		t := strings.TrimSpace(pg.Text)
+		if t == "" {
+			continue
+		}
+		b.WriteString("[p." + strings.TrimSpace(pg.Label) + "]\n" + t + "\n\n")
 	}
 	return b.String()
 }
@@ -116,7 +142,7 @@ func BuildMessages(p Paper, history []Turn, budget int) []Message {
 	if budget == 0 {
 		budget = DefaultTextBudget
 	}
-	msgs := []Message{{Role: "system", Content: systemPrompt + "\n\n" + paperBlock(p, budget)}}
+	msgs := []Message{{Role: "system", Content: systemPrompt + followUpPrompt + "\n\n" + paperBlock(p, budget)}}
 	for _, t := range history {
 		switch t.Role {
 		case "user":
@@ -128,4 +154,22 @@ func BuildMessages(p Paper, history []Turn, budget int) []Message {
 		}
 	}
 	return msgs
+}
+
+func SplitFollowUps(text string) (string, []string) {
+	i := strings.LastIndex(text, followUpMarker)
+	if i < 0 {
+		if j := strings.LastIndex(text, "【"); j >= 0 && strings.HasPrefix(followUpMarker, text[j:]) {
+			return strings.TrimRight(text[:j], " \n"), nil
+		}
+		return text, nil
+	}
+	var qs []string
+	for _, l := range strings.Split(text[i+len(followUpMarker):], "\n") {
+		l = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "-*•0123456789.、） "))
+		if l != "" && len(qs) < 3 {
+			qs = append(qs, l)
+		}
+	}
+	return strings.TrimRight(text[:i], " \n"), qs
 }

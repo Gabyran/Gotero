@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -103,7 +105,7 @@ func TestBuildMessages(t *testing.T) {
 	if len(msgs) != 3 || msgs[0].Role != "system" {
 		t.Fatalf("msgs = %+v", msgs)
 	}
-	if !strings.Contains(msgs[0].Content, "后面截掉了") || strings.Count(msgs[0].Content, "字") != 10 {
+	if !strings.Contains(msgs[0].Content, "后面截掉了") || strings.Count(msgs[0].Content[strings.Index(msgs[0].Content, "正文："):], "字") != 10 {
 		t.Fatalf("system = %q", msgs[0].Content)
 	}
 	if msgs[1].Content != "> línea uno\n> línea dos\n\n这句什么意思" {
@@ -160,5 +162,35 @@ func TestStreamAnthropicMessages(t *testing.T) {
 	}
 	if ps := ParseProviders(EncodeProviders([]Provider{{ID: "c", Protocol: ProtocolAnthropic}})); ps[0].Protocol != ProtocolAnthropic {
 		t.Fatalf("protocol lost: %+v", ps)
+	}
+}
+
+func TestContextOfReadsCachedCatalog(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "models.json"), []byte(`{"a":{"models":{"gpt-5.4":{"limit":{"context":1050000}},"tiny":{"limit":{"context":8000}}}},"b":{"models":{"openai/gpt-5.4":{"limit":{"context":1050000,"input":922000}}}}}`), 0o644)
+	old := catalogPaths
+	catalogPaths = func() []string { return []string{filepath.Join(dir, "models.json")} }
+	catMu.Lock()
+	catState, catWindows = 0, nil
+	catMu.Unlock()
+	t.Cleanup(func() {
+		catalogPaths = old
+		catMu.Lock()
+		catState, catWindows = 0, nil
+		catMu.Unlock()
+	})
+	done := make(chan struct{})
+	if ContextOf("gpt-5.4", func() { close(done) }) != 0 {
+		t.Fatal("answered before loading")
+	}
+	<-done
+	if got := ContextOf("vendor/GPT-5.4", nil); got != 922000 {
+		t.Fatalf("gpt-5.4 = %d", got)
+	}
+	if got := ContextOf("tiny:free", nil); got != 8000 {
+		t.Fatalf("tiny = %d", got)
+	}
+	if ContextOf("nope", nil) != 0 {
+		t.Fatal("unknown model has a size")
 	}
 }

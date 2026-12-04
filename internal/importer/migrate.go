@@ -558,7 +558,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	}
 	res.ImportedExternalAI = externalAI
 	if externalAI > 0 {
-		res.Receipts = append(res.Receipts, externalAIReceipts(opts.ExternalAI)...)
+		res.Receipts = append(res.Receipts, ExternalAIReceipts(opts.ExternalAI)...)
 	}
 	report("完成", 1, 1)
 	return res, nil

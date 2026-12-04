@@ -87,6 +87,10 @@ func (s *Store) UpdateAIMessageText(id int64, text string) error {
 	return s.Exec(`UPDATE ai_messages SET text=? WHERE id=?`, text, id)
 }
 
+func (s *Store) DeleteAIMessage(id int64) error {
+	return s.Exec(`DELETE FROM ai_messages WHERE id=?`, id)
+}
+
 func (s *Store) RenameAIConversation(id int64, title string) error {
 	return s.Exec(`UPDATE ai_conversations SET title=? WHERE id=?`, strings.TrimSpace(title), id)
 }
