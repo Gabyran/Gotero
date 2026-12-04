@@ -741,11 +741,19 @@ func (a *App) moveCollection(id, parent int64) {
 }
 
 func (a *App) navLabel(c *ui.Context, k, name string, count int, muted ui.Color) {
+	a.navLabelStyled(c, k, name, count, c.Theme().Text, muted, false)
+}
+
+func (a *App) navLabelStyled(c *ui.Context, k, name string, count int, textColor, countColor ui.Color, selected bool) {
 	t := c.Theme()
+	weight := 400
+	if selected {
+		weight = 600
+	}
 	box := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).SingleLine().Grow(1).Shrink(1)
+		ui.Text(c, name).FontSize(13).FontWeight(weight).TextColor(textColor).SingleLine().Grow(1).Shrink(1)
 		if count > 0 {
-			ui.Text(c, fmt.Sprint(count)).FontSize(11).TextColor(muted)
+			ui.Text(c, fmt.Sprint(count)).FontSize(12).TextColor(countColor)
 		}
 	})
 	if v, ok := ui.DragOver[any](box); ok && a.canDrop(k, v) {
@@ -945,16 +953,36 @@ func (a *App) dropOn(k string, v any) {
 
 func (a *App) libToolbar(c *ui.Context) {
 	t := c.Theme()
-	tool := func(icon, label string, color ui.Color) ui.Element {
+	m := margin(t)
+	tool := func(icon, label string, _ ui.Color) ui.Element {
 		l := tr(label)
-		b := ui.ButtonBase(c.Key("lib:"+label)).Padding(3, 5).Radius(5).Label(l).Tooltip(l)
+		b := ui.ButtonBase(c.Key("lib:"+label)).Size(30, 28).Radius(6).Justify(ui.Center).AlignItems(ui.Center).Label(l).Tooltip(l)
+		iconColor := t.TextMuted
 		if b.Hovered() {
-			b.Background(t.SurfaceHover)
+			b.Background(m.Fill)
+			iconColor = t.Text
 		}
 		b.Children(func() {
-			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(color)
+			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(iconColor)
 		})
 		return b
+	}
+	splitTool := func(icon, label string) ui.Element {
+		l := tr(label)
+		b := ui.ButtonBase(c.Key("lib:"+label)).Height(28).Padding(0, 4, 0, 7).Gap(1).Radius(6).AlignItems(ui.Center).Label(l).Tooltip(l)
+		iconColor := t.TextMuted
+		if b.Hovered() {
+			b.Background(m.Fill)
+			iconColor = t.Text
+		}
+		b.Children(func() {
+			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(iconColor)
+			ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(iconColor)
+		})
+		return b
+	}
+	sep := func() {
+		ui.Box(c).Size(1, 16).Margin(0, 6).Background(m.Separator)
 	}
 	if tool("folder-plus", "新建分类…", t.TextMuted).Clicked() {
 		parent := int64(0)
@@ -963,35 +991,37 @@ func (a *App) libToolbar(c *ui.Context) {
 		}
 		a.newCollection(parent, nil)
 	}
-	tool("circle-plus", "新建条目", t.Success).PopoverMenuButton(func(m *ui.Menu) {
+	splitTool("circle-plus", "新建条目").PopoverMenuButton(func(menu *ui.Menu) {
 		for _, typ := range commonTypes {
-			if m.Item(typeName(typ)).Chosen() {
+			if menu.Item(typeName(typ)).Chosen() {
 				a.afterBuild(func() { a.newItem(typ) })
 			}
 		}
-		m.Separator()
-		m.Submenu(tr("更多"), func(m *ui.Menu) {
+		menu.Separator()
+		menu.Submenu(tr("更多"), func(menu *ui.Menu) {
 			for _, typ := range moreTypes() {
-				if m.Item(typeName(typ)).Chosen() {
+				if menu.Item(typeName(typ)).Chosen() {
 					a.afterBuild(func() { a.newItem(typ) })
 				}
 			}
 		})
 	})
 	a.lookupButton(c, tool)
-	tool("paperclip", "添加附件", t.TextMuted).PopoverMenuButton(a.attachMenu)
-	tool("map", "定位", t.TextMuted).PopoverMenuButton(a.locateMenu)
+	splitTool("paperclip", "添加附件").PopoverMenuButton(a.attachMenu)
+	sep()
+	splitTool("map", "定位").PopoverMenuButton(a.locateMenu)
 	a.viewGroupButton(c, t)
 	if tool("tag", "给选中的条目打标签", t.TextMuted).Clicked() {
 		a.quickTagOpen()
 	}
 	a.vocabToolbarButton(c, t)
+	sep()
 	if a.inTrash() {
 		ids := a.chosenIDs()
-		if ui.Button(c, tr("还原到文库中")).Disabled(len(ids) == 0).Clicked() {
+		if ui.Button(c.Key("lib:restore"), tr("还原到文库中")).Disabled(len(ids) == 0).Clicked() {
 			a.restore(ids)
 		}
-		if ui.Button(c, tr("清空回收站")).Disabled(a.cTrash == 0).Clicked() {
+		if ui.Button(c.Key("lib:empty-trash"), tr("清空回收站")).Disabled(a.cTrash == 0).Clicked() {
 			a.ask("empty", nil, 0)
 		}
 	}

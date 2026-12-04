@@ -287,17 +287,18 @@ func parsedHexColor(s string) bool {
 func (a *App) tabChrome(c *ui.Context, body func()) {
 	if !a.tabsVertical() {
 		ui.Column(c).Fill().Children(func() {
-			a.tabStrip(c)
+			a.marginaliaTabStrip(c)
 			body()
 		})
 		return
 	}
 	t := c.Theme()
+	m := margin(t)
 	bar := c.TitleBar()
 	ui.Column(c).Fill().Children(func() {
 		if bar.Height > 0 {
 			ui.Row(c).Height(bar.Height).Padding(0, bar.Right, 0, bar.Left).
-				Background(t.Surface).DragWindow().Children(func() {
+				Background(m.Margin).DragWindow().Children(func() {
 				ui.Spacer(c)
 			})
 		}
@@ -308,15 +309,82 @@ func (a *App) tabChrome(c *ui.Context, body func()) {
 	})
 }
 
+func (a *App) marginaliaTabStrip(c *ui.Context) {
+	ts := a.tabs()
+	t := c.Theme()
+	m := margin(t)
+	bar := c.TitleBar()
+	ui.Row(c).Height(max(bar.Height, 34)).Padding(0, bar.Right+10, 0, bar.Left+10).Gap(2).AlignItems(ui.End).
+		Background(m.Margin).DragWindow().Label(tr("标签栏")).Children(func() {
+		a.marginaliaTabButton(c, nil, -1)
+		for i, tab := range ts.list {
+			a.marginaliaTabButton(c, tab, i)
+		}
+		ui.Spacer(c)
+	})
+}
+
+func (a *App) marginaliaTabButton(c *ui.Context, tab *readerTab, idx int) {
+	t := c.Theme()
+	m := margin(t)
+	icon, title := "library-big", tr(libName)
+	if tab != nil {
+		icon, title = "file-text", tab.title
+	}
+	active := a.tabs().cur == tab
+	el := ui.Row(c).Height(28).Gap(6).AlignItems(ui.Center).Focusable().Label(title).Tooltip(title)
+	if tab != nil {
+		el.Key(tab.key).Padding(0, 8, 0, 12).Width(210).Shrink(1)
+		el.Drag(tabDrag{tab: tab})
+	} else {
+		el.Padding(0, 12)
+	}
+	iconCol := m.InkTertiary
+	textCol := m.InkTertiary
+	switch {
+	case active:
+		el.Background(m.Paper).BorderWidth(1, 1, 0, 1).BorderColor(m.Separator).Radius(7, 7, 0, 0)
+		iconCol = m.Ink
+		textCol = m.Ink
+	case el.Hovered():
+		el.Background(m.Fill).Radius(7, 7, 0, 0)
+	default:
+		el.Radius(7, 7, 0, 0)
+	}
+	if _, over := ui.DragOver[tabDrag](el); over {
+		el.Border(2, t.Accent)
+	}
+	if d, ok := ui.Drop[tabDrag](el); ok {
+		a.moveTab(d.tab, max(0, idx))
+	}
+	closed := false
+	el.Children(func() {
+		ui.Icon(c, icons.Get(icon)).FontSize(14).TextColor(iconCol)
+		ui.Text(c, title).FontSize(12).TextColor(textCol).SingleLine().Grow(1).Shrink(1)
+		if tab != nil && flatIcon(c, "x", tr("关闭标签页")).Clicked() {
+			closed = true
+			a.closeTab(tab)
+		}
+		if tab != nil {
+			a.tabProgressLine(c, t, tab.att)
+		}
+	})
+	el.PopoverMenu(func(menu *ui.Menu) { a.tabMenu(menu, tab, idx) })
+	if !closed && el.Clicked() {
+		a.selectTab(tab)
+	}
+}
+
 func (a *App) tabRail(c *ui.Context) {
 	t := c.Theme()
+	m := margin(t)
 	collapsed := a.tabsCollapsed()
 	width := float32(196)
 	if collapsed {
 		width = 46
 	}
-	ui.Column(c).Width(width).Basis(width).Shrink(0).Background(t.Surface).
-		BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Label("标签列").Children(func() {
+	ui.Column(c).Width(width).Basis(width).Shrink(0).Background(m.Margin).
+		BorderWidth(0, 0, 0, 1).BorderColor(m.Separator).Label("标签列").Children(func() {
 		a.tabRailHeader(c, collapsed)
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Padding(4, 5).Gap(3).Children(func() {

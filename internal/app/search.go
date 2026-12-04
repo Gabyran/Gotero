@@ -118,24 +118,28 @@ func (a *App) setQuickMode(id string) {
 
 func (a *App) quickSearchBar(c *ui.Context) {
 	t := c.Theme()
-	box := ui.Row(c).Width(240).MinWidth(130).Shrink(1).Height(26).Padding(0, 6, 0, 2).Gap(2).Radius(6).Border(1, t.Border).Background(t.Background).AlignItems(ui.Center)
+	m := margin(t)
+	box := ui.Row(c).Width(248).MinWidth(130).Shrink(1).Height(30).Padding(0, 8, 0, 9).Gap(6).
+		Radius(6).Border(1, m.Separator).Background(t.Surface).AlignItems(ui.Center)
 	box.Children(func() {
-		b := ui.ButtonBase(c).Padding(3, 3, 3, 4).Radius(4).Gap(1).AlignItems(ui.Center).Label(tr("快速搜索模式")).Tooltip(modeLabel(a.srch.mode))
+		b := ui.ButtonBase(c.Key("quick-search-mode")).Padding(2, 3).Radius(4).Gap(2).AlignItems(ui.Center).
+			Label(tr("快速搜索模式")).Tooltip(modeLabel(a.srch.mode))
 		if b.Hovered() {
-			b.Background(t.SurfaceHover)
+			b.Background(m.Fill)
 		}
 		b.Children(func() {
-			ui.Icon(c, icons.Get("search")).FontSize(12).TextColor(t.TextMuted)
-			ui.Icon(c, icons.Get("chevron-down")).FontSize(9).TextColor(t.TextMuted)
+			ui.Icon(c, icons.Get("search")).FontSize(14).TextColor(t.TextMuted)
+			ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(t.TextMuted)
 		})
-		b.PopoverMenuButton(func(m *ui.Menu) {
+		b.PopoverMenuButton(func(menu *ui.Menu) {
 			for _, md := range quickModes {
-				if m.Item(tr(md.label)).Radio(a.srch.mode == md.id).Chosen() {
+				if menu.Item(tr(md.label)).Radio(a.srch.mode == md.id).Chosen() {
 					a.setQuickMode(md.id)
 				}
 			}
 		})
-		in := ui.TextInputBase(c, &a.srch.text).Grow(1).Shrink(1).MinWidth(0).FontSize(13).Placeholder(modeLabel(a.srch.mode)).Label(tr("快速搜索"))
+		in := ui.TextInputBase(c.Key("quick-search-input"), &a.srch.text).Grow(1).Shrink(1).MinWidth(0).
+			FontSize(12).Placeholder(modeLabel(a.srch.mode)).Label(tr("快速搜索"))
 		if a.srch.focus {
 			a.srch.focus = false
 			in.Focus()
@@ -145,12 +149,16 @@ func (a *App) quickSearchBar(c *ui.Context) {
 			a.runFilter()
 		}
 		if a.srch.text != "" {
-			x := ui.ButtonBase(c).Padding(2).Radius(8).Label(tr("清除搜索"))
+			x := ui.ButtonBase(c.Key("quick-search-clear")).Padding(2).Radius(8).Label(tr("清除搜索"))
 			x.Children(func() { ui.Icon(c, icons.Get("x")).FontSize(11).TextColor(t.TextMuted) })
 			if x.Clicked() {
 				a.srch.text = ""
 				a.runFilter()
 			}
+		} else {
+			ui.Row(c).Padding(3, 5).Radius(4).Background(m.Fill).Shrink(0).Children(func() {
+				ui.Text(c, cmdHint("F")).FontSize(10.5).FontWeight(500).LineHeight(1).TextColor(t.TextMuted).SingleLine()
+			})
 		}
 	})
 }
