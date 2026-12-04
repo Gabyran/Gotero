@@ -95,7 +95,13 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+type rpcCallFunc func(ctx context.Context, req *rpcRequest) (any, *rpcError)
+
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	serveRPC(w, r, maxBodyBytes, h.call)
+}
+
+func serveRPC(w http.ResponseWriter, r *http.Request, maxBytes int64, call rpcCallFunc) {
 	if !allowedHost(r.Host) {
 		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
@@ -109,48 +115,50 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	if err != nil {
 		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	trimmed := bytes.TrimSpace(body)
-	if len(trimmed) == 0 || !json.Valid(trimmed) {
-		writeJSON(w, http.StatusOK, parseError())
+	payload, ok := dispatchJSONRPC(r.Context(), bytes.TrimSpace(body), call)
+	if !ok {
+		w.WriteHeader(http.StatusAccepted)
 		return
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func dispatchJSONRPC(ctx context.Context, trimmed []byte, call rpcCallFunc) (any, bool) {
+	if len(trimmed) == 0 || !json.Valid(trimmed) {
+		return parseError(), true
 	}
 	if trimmed[0] == '[' {
 		var batch []json.RawMessage
 		if err := json.Unmarshal(trimmed, &batch); err != nil {
-			writeJSON(w, http.StatusOK, parseError())
-			return
+			return parseError(), true
 		}
 		if len(batch) == 0 {
-			writeJSON(w, http.StatusOK, invalidRequest(nil))
-			return
+			return invalidRequest(nil), true
 		}
 		responses := make([]*rpcResponse, 0, len(batch))
 		for _, raw := range batch {
-			if resp := h.handleOne(r.Context(), raw); resp != nil {
+			if resp := handleOne(ctx, raw, call); resp != nil {
 				responses = append(responses, resp)
 			}
 		}
 		if len(responses) == 0 {
-			w.WriteHeader(http.StatusAccepted)
-			return
+			return nil, false
 		}
-		writeJSON(w, http.StatusOK, responses)
-		return
+		return responses, true
 	}
-	resp := h.handleOne(r.Context(), trimmed)
+	resp := handleOne(ctx, trimmed, call)
 	if resp == nil {
-		w.WriteHeader(http.StatusAccepted)
-		return
+		return nil, false
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp, true
 }
 
-func (h *handler) handleOne(ctx context.Context, raw json.RawMessage) *rpcResponse {
+func handleOne(ctx context.Context, raw json.RawMessage, call rpcCallFunc) *rpcResponse {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		return invalidRequest(nil)
@@ -166,16 +174,13 @@ func (h *handler) handleOne(ctx context.Context, raw json.RawMessage) *rpcRespon
 	if v, ok := obj["params"]; ok {
 		req.Params = v
 	}
-	if req.Method == "" {
-		if !req.hasID {
-			return nil
-		}
-		return invalidRequest(req.ID)
-	}
-	result, rerr := h.call(ctx, req)
 	if !req.hasID {
 		return nil
 	}
+	if req.Method == "" {
+		return invalidRequest(req.ID)
+	}
+	result, rerr := call(ctx, req)
 	id := req.ID
 	if len(id) == 0 {
 		id = json.RawMessage("null")
@@ -186,24 +191,28 @@ func (h *handler) handleOne(ctx context.Context, raw json.RawMessage) *rpcRespon
 	return &rpcResponse{JSONRPC: "2.0", ID: id, Result: result}
 }
 
+func handleInitialize(params json.RawMessage) (any, *rpcError) {
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if e := decodeArgs(params, &p); e != nil {
+		return nil, e
+	}
+	version := p.ProtocolVersion
+	if version == "" {
+		version = defaultProtocolVersion
+	}
+	return map[string]any{
+		"protocolVersion": version,
+		"capabilities":    map[string]any{"tools": map[string]any{}},
+		"serverInfo":      map[string]any{"name": serverName, "version": serverVersion},
+	}, nil
+}
+
 func (h *handler) call(ctx context.Context, req *rpcRequest) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
-		var params struct {
-			ProtocolVersion string `json:"protocolVersion"`
-		}
-		if e := decodeArgs(req.Params, &params); e != nil {
-			return nil, e
-		}
-		version := params.ProtocolVersion
-		if version == "" {
-			version = defaultProtocolVersion
-		}
-		return map[string]any{
-			"protocolVersion": version,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": serverName, "version": serverVersion},
-		}, nil
+		return handleInitialize(req.Params)
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
@@ -225,6 +234,13 @@ type callResult struct {
 	IsError bool           `json:"isError,omitempty"`
 }
 
+func errorCallResult(msg string) callResult {
+	return callResult{
+		Content: []contentBlock{{Type: "text", Text: msg}},
+		IsError: true,
+	}
+}
+
 func (h *handler) callToolRequest(ctx context.Context, params json.RawMessage) (any, *rpcError) {
 	var p struct {
 		Name      string          `json:"name"`
@@ -241,11 +257,11 @@ func (h *handler) callToolRequest(ctx context.Context, params json.RawMessage) (
 		return nil, rerr
 	}
 	if toolErr != nil {
-		return callResult{Content: []contentBlock{{Type: "text", Text: toolErr.Error()}}, IsError: true}, nil
+		return errorCallResult(toolErr.Error()), nil
 	}
 	text, err := json.Marshal(payload)
 	if err != nil {
-		return callResult{Content: []contentBlock{{Type: "text", Text: err.Error()}}, IsError: true}, nil
+		return errorCallResult(err.Error()), nil
 	}
 	return callResult{Content: []contentBlock{{Type: "text", Text: string(text)}}}, nil
 }
