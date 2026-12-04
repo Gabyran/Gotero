@@ -224,3 +224,33 @@ func TestWP5UpdateToastMainWindow(t *testing.T) {
 		t.Fatal("expected toastIsDismissed() == true")
 	}
 }
+
+func TestUpdateToastShowsInReaderTab(t *testing.T) {
+	a, ids := tabsApp(t, 1)
+	a.setUpdaterBackend(&mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+			return &updateCandidate{Version: "0.2.0", Notes: "• 修了几处阅读器问题"}, nil
+		},
+	})
+	if err := a.updater().Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.rootView, 1240, 800)
+	tt.Frame()
+	a.openTab(ids[0])
+	settle(tt, 20)
+	if a.tabs().cur == nil || a.tabs().cur.r == nil {
+		t.Fatal("reader tab not active")
+	}
+	if !tt.HasText("发现新版本 v0.2.0") || !tt.HasText("查看并更新") {
+		t.Fatalf("update toast missing in reader tab: %v", tt.Texts())
+	}
+	if err := tt.Click("稍后"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if tt.HasText("查看并更新") {
+		t.Fatal("toast stayed after 稍后")
+	}
+}
