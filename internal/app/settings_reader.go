@@ -1,8 +1,6 @@
 package app
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,55 +40,135 @@ func (a *App) setAutoDisableTools(on bool) {
 }
 
 func (a *App) settingsReaderPrefs(c *ui.Context) {
-	a.settingsFileHandler(c, tr("PDF 打开方式："), prefPDFHandler)
-	a.settingsFileHandler(c, tr("EPUB 打开方式："), prefEPUBHandler)
-	a.settingsFileHandler(c, tr("网页快照打开方式："), prefSnapshotHandler)
-	a.settingsFileHandler(c, tr("Word 文档打开方式："), prefDocxHandler)
-	a.settingsFileHandler(c, tr("Markdown 打开方式："), prefMarkdownHandler)
-	a.settingsChoice(c, tr("标签页位置："), prefTabsPlacement,
-		[]string{"top", "left"},
-		[]string{tr("窗口顶部"), tr("窗口左侧竖排")})
-	collapsed := a.tabsCollapsed()
-	if ui.Checkbox(c, &collapsed, tr("左侧竖排时收成一列图标")).FontSize(settingsTextSize).Disabled(!a.tabsVertical()).Changed() {
-		a.setBoolPref(prefTabsCollapsed, collapsed)
-		a.invalidate()
+	a.settingsReaderTabRows(c)
+	a.settingsRowSep(c)
+	a.settingsReaderAnnotRows(c)
+	a.settingsRowSep(c)
+	a.settingsReaderHandlerRows(c)
+}
+
+func (a *App) settingsReaderTabRows(c *ui.Context) {
+	t := c.Theme()
+
+	tabValues := []string{"titleCreatorYear", "creatorYearTitle", "filename"}
+	tabLabels := []string{tr("标题 - 作者 - 年份"), tr("作者 - 年份 - 标题"), tr("文件名")}
+	tabShown := tabLabels[0]
+	curTab := a.st.Pref(prefReaderTabTitle, tabValues[0])
+	for i, v := range tabValues {
+		if v == curTab {
+			tabShown = tabLabels[i]
+		}
 	}
-	a.settingsChoice(c, tr("显示标签页为："), prefReaderTabTitle,
-		[]string{"titleCreatorYear", "creatorYearTitle", "filename"},
-		[]string{tr("标题 - 作者 - 年份"), tr("作者 - 年份 - 标题"), tr("文件名")})
-	a.settingsChoice(c, tr("文字选择批注模式："), prefReaderTextAnnotMode,
-		[]string{"highlight", "underline"},
-		[]string{tr("高亮文本"), tr("下划线文本")})
+	a.settingsRow(c, tr("标签页上显示"), "", func() {
+		if ui.Select(c.Key("reader.tabTitle"), &tabShown, tabLabels).FontSize(settingsRowLabel).Width(200).Label(tr("标签页上显示")).Changed() {
+			for i, l := range tabLabels {
+				if l == tabShown {
+					if err := a.st.SetPref(prefReaderTabTitle, tabValues[i]); err != nil {
+						a.setStatus(err.Error())
+						return
+					}
+					a.refreshReaderTabTitles()
+				}
+			}
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	placeIdx := 0
+	if a.st.Pref(prefTabsPlacement, "top") == "left" {
+		placeIdx = 1
+	}
+	a.settingsRow(c, tr("标签页放在"), "", func() {
+		if ui.Segmented(c.Key("reader.tabsPlacement"), &placeIdx, tr("窗口顶部"), tr("左侧竖排")).
+			FontSize(settingsRowLabel).Background(marginColor(t)).Label(tr("标签页放在")).Changed() {
+			v := "top"
+			if placeIdx == 1 {
+				v = "left"
+			}
+			if err := a.st.SetPref(prefTabsPlacement, v); err != nil {
+				a.setStatus(err.Error())
+			}
+		}
+	})
+
+	if a.tabsVertical() {
+		a.settingsRowSep(c)
+		collapsed := a.tabsCollapsed()
+		if a.settingsSwitchRow(c, "reader.tabsCollapsed", tr("左侧竖排时收成一列图标"), "", &collapsed) {
+			a.setBoolPref(prefTabsCollapsed, collapsed)
+			a.invalidate()
+		}
+	}
+}
+
+func (a *App) settingsReaderAnnotRows(c *ui.Context) {
+	t := c.Theme()
+	annotIdx := 0
+	if a.readerTextAnnotMode() == "underline" {
+		annotIdx = 1
+	}
+	a.settingsRow(c, tr("选中文字时"), "", func() {
+		if ui.Segmented(c.Key("reader.textAnnotMode"), &annotIdx, tr("高亮"), tr("下划线")).
+			FontSize(settingsRowLabel).Background(marginColor(t)).Label(tr("选中文字时")).Changed() {
+			v := "highlight"
+			if annotIdx == 1 {
+				v = "underline"
+			}
+			if err := a.st.SetPref(prefReaderTextAnnotMode, v); err != nil {
+				a.setStatus(err.Error())
+			}
+		}
+	})
+
+	a.settingsRowSep(c)
+
 	on := a.autoDisableNoteTool() && a.autoDisableTextTool() && a.autoDisableImageTool()
-	if ui.Checkbox(c, &on, tr("每次使用后关闭便签、文本和图片批注工具")).FontSize(settingsTextSize).Changed() {
+	if a.settingsSwitchRow(c, "reader.autoDisableTools",
+		tr("便签、文本、图片工具用一次就松开"),
+		tr("关掉就一直保持选中，可以连着加"),
+		&on) {
 		a.setAutoDisableTools(on)
 	}
 }
 
-func (a *App) settingsChoice(c *ui.Context, label, pref string, values, labels []string) {
-	shown := labels[0]
-	for i, v := range values {
-		if v == a.st.Pref(pref, values[0]) {
-			shown = labels[i]
-		}
+func (a *App) settingsReaderHandlerRows(c *ui.Context) {
+	handlers := []struct {
+		key   string
+		label string
+		pref  string
+	}{
+		{"pdf", tr("PDF 打开方式"), prefPDFHandler},
+		{"epub", tr("EPUB 打开方式"), prefEPUBHandler},
+		{"snapshot", tr("网页快照打开方式"), prefSnapshotHandler},
+		{"docx", tr("Word 文档打开方式"), prefDocxHandler},
+		{"md", tr("Markdown 打开方式"), prefMarkdownHandler},
 	}
-	name := strings.TrimRight(label, "：:")
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, label)
-		if !ui.Select(c, &shown, labels).FontSize(settingsTextSize).Width(200).Label(name).Changed() {
+	for i, h := range handlers {
+		if i > 0 {
+			a.settingsRowSep(c)
+		}
+		a.settingsFileHandlerRow(c, "reader.handler."+h.key, h.label, h.pref)
+	}
+}
+
+func (a *App) settingsFileHandlerRow(c *ui.Context, key, label, pref string) {
+	labels := []string{tr("gotero 阅读器"), tr("系统默认")}
+	handler := 0
+	if a.fileHandlerIsSystem(pref) {
+		handler = 1
+	}
+	shown := labels[handler]
+	a.settingsRow(c, label, "", func() {
+		if !ui.Select(c.Key(key), &shown, labels).FontSize(settingsRowLabel).Width(160).Label(label).Changed() {
 			return
 		}
-		for i, l := range labels {
-			if l != shown {
-				continue
-			}
-			if err := a.st.SetPref(pref, values[i]); err != nil {
-				a.setStatus(err.Error())
-				return
-			}
-			if pref == prefReaderTabTitle {
-				a.refreshReaderTabTitles()
-			}
+		v := ""
+		if shown == labels[1] {
+			v = "system"
+		}
+		if err := a.st.SetPref(pref, v); err != nil {
+			a.setStatus(err.Error())
 		}
 	})
 }
