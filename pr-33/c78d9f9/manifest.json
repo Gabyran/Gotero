@@ -1,0 +1,31 @@
+{
+  "title": "PRD-0007 WP-7: 引用块三行卡片与标题下元信息行",
+  "director": "diff-director",
+  "width": 1280,
+  "height": 800,
+  "fps": 30,
+  "total_frames": 121,
+  "scopes": [
+    "library"
+  ],
+  "scenes": [
+    {
+      "id": "library-light",
+      "scope": "library",
+      "name": "主文库浅色界面 · 点击查看条目详情",
+      "description": "展示左侧分类与标签树、中间文献列表及右侧详情面板",
+      "start_frame": 1,
+      "end_frame": 59,
+      "still": "stills/01-library-light.png"
+    },
+    {
+      "id": "library-dark",
+      "scope": "library",
+      "name": "切换中文文献条目与深色主题",
+      "description": "点击中文期刊综述条目并将主界面切换为深色外观",
+      "start_frame": 60,
+      "end_frame": 121,
+      "still": "stills/02-library-dark.png"
+    }
+  ]
+}
