@@ -9,8 +9,7 @@ import (
 	"gotero/internal/i18n"
 )
 
-// Keep exported/shared test symbol intact; UI now renders concise card-row copy.
-const captureZoteroCompatLabel = "兼容旧版 Zotero Connector 协议（/connector/*）"
+const captureZoteroCompatLabel = "兼容旧版 Zotero Connector"
 
 func formatCaptureTime(ts time.Time) string {
 	if ts.IsZero() {
@@ -267,7 +266,7 @@ func (a *App) captureExtPane(c *ui.Context) {
 		a.settingsCap(c, tr("旧版兼容"), nil)
 		a.settingsCard(c, func() {
 			compat := a.st.PrefBool(connector.PrefZoteroCompat, true)
-			if a.settingsSwitchRow(c, "capture-zotero-compat", tr("兼容旧版 Zotero Connector"), tr("已经装了 Zotero 官方扩展的话，不用换也能存进 Gotero"), &compat) {
+			if a.settingsSwitchRow(c, "capture-zotero-compat", tr(captureZoteroCompatLabel), tr("已经装了 Zotero 官方扩展的话，不用换也能存进 Gotero"), &compat) {
 				a.setBoolPref(connector.PrefZoteroCompat, compat)
 			}
 		})

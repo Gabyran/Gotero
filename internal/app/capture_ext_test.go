@@ -206,7 +206,7 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 		t.Fatalf("imported item not refreshed into App.items: %+v", a.items)
 	}
 
-	// 7. Render captureExtPane, verify paired client & 715 rules note, then revoke via UI button.
+	// 7. Render captureExtPane, verify paired client & online status, then revoke via UI button.
 	pane := ui.NewTester(func(c *ui.Context) {
 		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() {
 			a.captureExtPane(c)
@@ -216,17 +216,17 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	if !pane.HasText(srv.Addr()) {
 		t.Fatalf("captureExtPane missing listen address %q: %v", srv.Addr(), pane.Texts())
 	}
-	if !pane.HasText("扩展自带 715 条站点识别规则，随扩展一起更新。") {
-		t.Fatalf("captureExtPane missing 715 rules note: %v", pane.Texts())
+	if !pane.HasText("扩展在线") {
+		t.Fatalf("captureExtPane missing online status: %v", pane.Texts())
 	}
 	if !pane.HasText("Chrome 抓取助手") || !pane.HasText("Chrome") {
 		t.Fatalf("captureExtPane missing paired client: %v", pane.Texts())
 	}
-	if err := pane.Click("断开连接"); err != nil {
+	if err := pane.Click("断开"); err != nil {
 		t.Fatal(err)
 	}
 	pane.Frame()
-	if !pane.HasText("暂无已配对浏览器") {
+	if !pane.HasText("还没有浏览器连上") {
 		t.Fatalf("captureExtPane still lists client after revoke: %v", pane.Texts())
 	}
 
@@ -337,17 +337,22 @@ func TestCaptureExtPanePendingQuickActionsAndZoteroCompat(t *testing.T) {
 	}, 720, 760)
 	pane.Frame()
 
-	if !pane.HasText("待处理配对请求") || !pane.HasText("确认码 "+code) {
-		t.Fatalf("captureExtPane missing pending pairing quick section: %v", pane.Texts())
+	if !pane.HasText("Safari 扩展 想连接") {
+		t.Fatalf("captureExtPane missing inline pairing request: %v", pane.Texts())
+	}
+	for _, r := range code {
+		if !pane.HasText(string(r)) {
+			t.Fatalf("captureExtPane missing pairing code digit %q: %v", string(r), pane.Texts())
+		}
 	}
 	if err := pane.Click("允许连接"); err != nil {
 		t.Fatal(err)
 	}
 	pane.Frame()
-	if pane.HasText("待处理配对请求") {
-		t.Fatalf("pending pairing section still shown after approval: %v", pane.Texts())
+	if pane.HasText("Safari 扩展 想连接") {
+		t.Fatalf("inline pairing request still shown after approval: %v", pane.Texts())
 	}
-	if !pane.HasText("Safari 扩展") {
+	if !pane.HasText("扩展在线") || !pane.HasText("Safari 扩展") {
 		t.Fatalf("paired list missing Safari client after approval: %v", pane.Texts())
 	}
 
