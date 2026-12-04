@@ -27,7 +27,7 @@ func (s *Store) ReaderAttachments(ctx context.Context, attachmentKey string) ([]
 			ifnull(a.path,'') AS path, ifnull(f.total_pages,0) AS pages
 		FROM attachments a JOIN items i ON i.id=a.item
 		LEFT JOIN fulltext_doc f ON f.item=i.id
-		WHERE a.parent=? AND i.deleted=0 AND a.content_type IN ('application/pdf','application/epub+zip')
+		WHERE a.parent=? AND i.deleted=0 AND a.content_type IN ('application/pdf','application/epub+zip','application/caj')
 		ORDER BY i.id`, parent)
 	if err != nil {
 		return nil, err

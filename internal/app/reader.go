@@ -6,6 +6,13 @@ func (a *App) openAttachment(attID int64, content string) {
 
 func (a *App) openAttachmentFind(attID int64, content, find string) {
 	switch a.attachmentViewType(attID, content) {
+	case "caj":
+		if a.openNative != nil {
+			a.openNative(attID)
+			return
+		}
+		a.openNativeReaderFind(attID, find)
+		return
 	case "docx":
 		if a.docxOpensInSystem() {
 			a.openExternal(attID)

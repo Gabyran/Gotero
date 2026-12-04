@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/caj"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 	"gotero/internal/platform"
@@ -83,6 +84,9 @@ func (r *nativeReader) rewritePageFile(edit func(ctx context.Context, ed pdfapi.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
+	}
+	if caj.IsCAJData(data) || caj.IsCAJExt(path) {
+		return errors.New("CAJ 原文件不支持原地修改页面或目录，请先右键「转换为 PDF」")
 	}
 	ctx := context.Background()
 	doc, err := app.nativeEngine().Open(ctx, bytes.NewReader(data), int64(len(data)))

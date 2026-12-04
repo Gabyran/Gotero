@@ -263,7 +263,7 @@ func attRank(ct string) int {
 	switch {
 	case ct == "application/pdf":
 		return 4
-	case ct == "application/epub+zip":
+	case ct == "application/epub+zip", ct == "application/caj":
 		return 3
 	case strings.HasPrefix(ct, "text/html"):
 		return 2
@@ -551,7 +551,7 @@ func (a *App) attIcon(c *ui.Context, t *ui.Theme, ct string, on bool) {
 		color = t.AccentText
 	case ct == "application/pdf":
 		color = t.Danger
-	case ct == "application/epub+zip":
+	case ct == "application/epub+zip", ct == "application/caj":
 		color = t.Accent
 	}
 	ui.Icon(c, icons.Attachment(ct)).FontSize(13).TextColor(color).Label(trf("附件 %s", attKind(ct)))

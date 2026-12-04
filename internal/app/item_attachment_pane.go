@@ -59,7 +59,7 @@ func (a *App) attachmentPane(c *ui.Context) {
 		mod = st.ModTime().Format("2006/1/2 15:04:05")
 	}
 	pages := 0
-	if have && ct == "application/pdf" {
+	if have && (ct == "application/pdf" || ct == "application/caj") {
 		pages = a.attPages(d.ID, st.ModTime().UnixNano())
 	}
 	ui.Column(c).Fill().Children(func() {
@@ -94,7 +94,7 @@ func (a *App) attachmentPane(c *ui.Context) {
 						attValue(c, t, attachmentDate(d))
 						label("页数", false)
 						switch {
-						case ct != "application/pdf":
+						case ct != "application/pdf" && ct != "application/caj":
 							attValue(c, t, "—")
 						case pages <= 0:
 							attValue(c, t, "…")
@@ -224,7 +224,7 @@ func (a *App) attachmentPreview(c *ui.Context, t *ui.Theme, id int64, ct string,
 		})
 		return box
 	}
-	if ct != "application/pdf" {
+	if ct != "application/pdf" && ct != "application/caj" {
 		box.Height(attIconH).Children(func() {
 			ui.Column(c).Fill().Center().Children(func() {
 				ui.Icon(c, icons.Attachment(ct)).FontSize(56).TextColor(t.TextMuted).Label(attKind(ct))
@@ -266,7 +266,7 @@ func (a *App) bestAttachment(d *store.Detail) (int64, string) {
 		switch {
 		case att.Subtype == "application/pdf":
 			k = 3
-		case att.Subtype == "application/epub+zip":
+		case att.Subtype == "application/epub+zip", att.Subtype == "application/caj":
 			k = 2
 		case strings.HasPrefix(att.Subtype, "text/html"):
 			k = 1

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/html/charset"
+	"gotero/internal/caj"
 	"gotero/internal/docx"
 	"gotero/internal/epub"
 	"gotero/internal/flowdoc"
@@ -32,6 +33,7 @@ const (
 	KindHTML
 	KindText
 	KindDocx
+	KindCAJ
 )
 
 func (k FileKind) String() string {
@@ -46,6 +48,8 @@ func (k FileKind) String() string {
 		return "text"
 	case KindDocx:
 		return "docx"
+	case KindCAJ:
+		return "caj"
 	}
 	return "other"
 }
@@ -55,6 +59,8 @@ func FileKindOf(contentType, name string) FileKind {
 	switch ct {
 	case "application/pdf":
 		return KindPDF
+	case "application/caj", "application/x-caj", "application/vnd.cnki.caj":
+		return KindCAJ
 	case "application/epub+zip":
 		return KindEPUB
 	case "text/html", "application/xhtml+xml":
@@ -67,6 +73,8 @@ func FileKindOf(contentType, name string) FileKind {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".pdf":
 		return KindPDF
+	case ".caj", ".nh", ".kdh":
+		return KindCAJ
 	case ".epub":
 		return KindEPUB
 	case ".html", ".htm", ".xhtml":
@@ -97,6 +105,21 @@ func EngineFileTextSource(engine pdfapi.Engine) FileTextSource {
 				return "", 0, ErrNoText
 			}
 			return pdf(ctx, req.Key, req.Data)
+		case KindCAJ:
+			if text, pages, err := caj.ExtractText(ctx, req.Data); err == nil {
+				if strings.TrimSpace(text) == "" {
+					return "", pages, ErrNoText
+				}
+				return text, pages, nil
+			}
+			if pdf == nil {
+				return "", 0, ErrNoText
+			}
+			pdfBytes, err := caj.ConvertToPDF(ctx, req.Data)
+			if err != nil {
+				return "", 0, ErrNoText
+			}
+			return pdf(ctx, req.Key, pdfBytes)
 		case KindEPUB:
 			return ExtractEPUBText(ctx, req.Data)
 		case KindHTML:

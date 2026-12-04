@@ -166,7 +166,7 @@ func standaloneable(linkMode, contentType string) bool {
 	if linkMode != "imported_url" && linkMode != "linked_url" {
 		return true
 	}
-	return contentType == "application/pdf" || contentType == "application/epub+zip"
+	return contentType == "application/pdf" || contentType == "application/epub+zip" || contentType == "application/caj"
 }
 
 func (s *Store) ChildCanBeStandalone(id int64) bool {

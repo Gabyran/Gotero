@@ -129,6 +129,7 @@ func (s *Server) autoRecognize(session *SaveSession, attachment Item) {
 
 var mimeExtensions = map[string]string{
 	"application/pdf":       ".pdf",
+	"application/caj":       ".caj",
 	"application/epub+zip":  ".epub",
 	"text/html":             ".html",
 	"application/xhtml+xml": ".xhtml",
