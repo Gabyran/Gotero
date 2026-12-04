@@ -83,6 +83,7 @@ func (a *App) view(c *ui.Context) {
 	})
 	a.searchModals(c)
 	a.trEditDialog(c)
+	a.updateToast(c)
 }
 
 func (a *App) sidebar(c *ui.Context) {

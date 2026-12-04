@@ -18,6 +18,11 @@ func appVersion() string {
 	return appVersionFallback
 }
 
+func isDevAppVersion(v string) bool {
+	s := strings.ToLower(strings.TrimSpace(v))
+	return strings.Contains(s, "dev") || strings.Contains(s, "local")
+}
+
 func (a *App) openAbout() {
 	if a.aboutWin != nil {
 		a.aboutWin.Show()
@@ -40,81 +45,141 @@ func (a *App) openAbout() {
 }
 
 func (a *App) aboutView(c *ui.Context) {
-	t := c.Theme()
+	th := a.styledTheme(c.Theme())
+	c.SetTheme(th)
+	t := th
+	m := margin(t)
 	u := a.updater()
 	snap := u.snapshot()
+	ver := appVersion()
+	isDev := !snap.Enabled || isDevAppVersion(ver)
 
-	ui.Column(c).Fill().Padding(22, 24).Gap(10).Children(func() {
-		ui.Text(c, "gotero").FontSize(24).Bold()
-		ui.Text(c, trf("版本 %s", appVersion())).FontSize(12.5).TextColor(t.TextMuted)
-		if a.st != nil {
-			if s := a.statsLine(); s != "" {
-				ui.Text(c, s).FontSize(11.5).TextColor(t.TextMuted)
-			}
-		}
-
-		ui.Divider(c)
-
-		ui.Column(c).Gap(8).Children(func() {
-			ui.Text(c, tr("软件更新")).FontSize(13).Bold()
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				statusColor := t.Text
-				switch snap.Status {
-				case updateError:
-					statusColor = t.Danger
-				case updateUnconfigured:
-					statusColor = t.TextMuted
-				case updateAvailable, updateReadyToRelaunch:
-					statusColor = t.Accent
-				}
-				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, updateStatusText(snap)).FontSize(12.5).TextColor(statusColor)
-					if snap.LastCheckedAt != "" {
-						ui.Text(c, formatLastCheckedText(snap.LastCheckedAt)).FontSize(11).TextColor(t.TextMuted)
-					}
+	ui.Column(c).Fill().Background(t.Background).Padding(22, 24).Gap(12).Children(func() {
+		ui.Column(c).Gap(6).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "gotero").Font(settingsTitleFont).FontSize(24).FontWeight(600).LineHeight(1.2).TextColor(t.Text)
+				ui.Box(c).Padding(2, 8).Radius(999).Background(m.Fill).Border(1, m.Separator).Children(func() {
+					ui.Text(c, trf("版本 %s", ver)).FontSize(11.5).TextColor(m.InkSecondary).SingleLine()
 				})
-
-				switch snap.Status {
-				case updateAvailable:
-					if ui.Button(c.Key("about-update-install"), tr("下载并安装")).Clicked() {
-						u.InstallAsync()
-					}
-				case updateDownloading:
-					ui.Button(c.Key("about-update-downloading"), tr("正在下载…")).Disabled(true)
-				case updateReadyToRelaunch:
-					if ui.Button(c.Key("about-update-relaunch"), tr("立即重启以应用更新")).Clicked() {
-						u.Relaunch()
-					}
-				case updateChecking:
-					ui.Button(c.Key("about-update-check"), tr("检查更新…")).Disabled(true)
-				default:
-					if ui.Button(c.Key("about-update-check"), tr("检查更新…")).Clicked() {
-						u.CheckAsync()
-					}
-				}
-			})
-
-			if snap.Status == updateAvailable {
-				if notes := strings.TrimSpace(snap.ReleaseNotes); notes != "" {
-					ui.Box(c).Padding(8, 10).Radius(6).Background(t.Surface).Children(func() {
-						ui.Text(c, notes).FontSize(11.5).TextColor(t.TextMuted)
+				if isDev {
+					ui.Box(c).Padding(2, 8).Radius(999).Background(m.Warn.Alpha(0.14)).Border(1, m.Warn.Alpha(0.32)).Children(func() {
+						ui.Text(c, tr("开发版")).FontSize(11).FontWeight(600).TextColor(m.Warn).SingleLine()
 					})
 				}
+			})
+			if a.st != nil {
+				if s := a.statsLine(); s != "" {
+					ui.Text(c, s).FontSize(12).TextColor(t.TextMuted)
+				}
 			}
+		})
 
-			ui.Column(c).Gap(6).Children(func() {
-				autoCheck := snap.AutoCheck
-				if ui.Checkbox(c.Key("about-update-autocheck"), &autoCheck, tr("自动检查更新")).FontSize(12).Changed() {
-					_ = u.SetAutoCheck(autoCheck)
-				}
-				prereleases := snap.Prereleases
-				if ui.Checkbox(c.Key("about-update-prereleases"), &prereleases, tr("接收测试版（Beta）")).FontSize(12).Changed() {
-					_ = u.SetPrereleases(prereleases)
-				}
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
+			ui.Text(c, tr("软件更新")).FontSize(12).FontWeight(600).TextColor(t.TextMuted).Padding(2, 2, 0, 2)
+			a.settingsCard(c, func() {
+				ui.Column(c).FillWidth().Children(func() {
+					ui.Row(c).FillWidth().Padding(12, 14).Gap(10).AlignItems(ui.Center).Children(func() {
+						dotColor := m.Idle
+						statusColor := t.Text
+						switch snap.Status {
+						case updateError:
+							dotColor = t.Danger
+							statusColor = t.Danger
+						case updateUnconfigured:
+							dotColor = m.Idle
+							statusColor = t.TextMuted
+						case updateUpToDate:
+							dotColor = m.OK
+						case updateAvailable, updateChecking, updateDownloading:
+							dotColor = t.Accent
+							statusColor = t.Accent
+						case updateReadyToRelaunch:
+							dotColor = m.OK
+							statusColor = t.Accent
+						}
+
+						ui.Box(c).Size(8, 8).Radius(4).Background(dotColor).Shrink(0)
+						ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+							ui.Text(c, updateStatusText(snap)).FontSize(13).FontWeight(500).TextColor(statusColor)
+							if sub := aboutUpdateSubtitle(snap); sub != "" {
+								ui.Text(c, sub).FontSize(11.5).TextColor(t.TextMuted)
+							}
+						})
+
+						switch snap.Status {
+						case updateAvailable:
+							if ui.PrimaryButton(c.Key("about-update-install"), tr("下载并安装")).Clicked() {
+								u.InstallAsync()
+							}
+						case updateDownloading:
+							ui.Button(c.Key("about-update-downloading"), tr("正在下载…")).Disabled(true)
+						case updateReadyToRelaunch:
+							if ui.PrimaryButton(c.Key("about-update-relaunch"), tr("立即重启以应用更新")).Clicked() {
+								u.Relaunch()
+							}
+						case updateChecking:
+							ui.Button(c.Key("about-update-check"), tr("检查更新…")).Disabled(true)
+						case updateError:
+							if ui.Button(c.Key("about-update-retry"), tr("重试")).Clicked() {
+								u.CheckAsync()
+							}
+						case updateUnconfigured:
+							ui.Button(c.Key("about-update-check"), tr("检查更新…")).Disabled(true)
+						default:
+							if ui.Button(c.Key("about-update-check"), tr("检查更新…")).Clicked() {
+								u.CheckAsync()
+							}
+						}
+					})
+
+					if snap.Status == updateAvailable {
+						if notes := strings.TrimSpace(snap.ReleaseNotes); notes != "" {
+							ui.Box(c).FillWidth().Padding(0, 14, 12, 14).Children(func() {
+								ui.Box(c).FillWidth().Padding(8, 10).Radius(6).Background(marginColor(t)).Border(1, m.Separator).Children(func() {
+									ui.Text(c, notes).FontSize(11.5).LineHeight(1.45).TextColor(m.InkSecondary)
+								})
+							})
+						}
+					}
+
+					a.settingsRowSep(c)
+
+					autoCheck := snap.AutoCheck
+					if a.settingsSwitchRow(c, "about-update-autocheck", tr("自动检查更新"), "", &autoCheck) {
+						_ = u.SetAutoCheck(autoCheck)
+					}
+
+					a.settingsRowSep(c)
+
+					prereleases := snap.Prereleases
+					if a.settingsSwitchRow(c, "about-update-prereleases", tr("接收测试版（Beta）"), "", &prereleases) {
+						_ = u.SetPrereleases(prereleases)
+					}
+				})
 			})
 		})
 
-		ui.Divider(c)
-		ui.Text(c, tr(appLicenseLine)).FontSize(11.5).Selectable()
+		ui.Spacer(c)
+		ui.Text(c, tr(appLicenseLine)).FontSize(11.5).LineHeight(1.4).TextColor(t.TextMuted).Selectable()
 	})
+}
+
+func aboutUpdateSubtitle(snap updateSnapshot) string {
+	switch snap.Status {
+	case updateUnconfigured:
+		return tr("开发或本地构建未配置签名更新源。")
+	case updateError:
+		if snap.LastCheckedAt != "" {
+			return formatLastCheckedText(snap.LastCheckedAt)
+		}
+		return tr("请检查网络连接或稍后重试。")
+	default:
+		if snap.LastCheckedAt != "" {
+			return formatLastCheckedText(snap.LastCheckedAt)
+		}
+		if snap.Status == updateIdle {
+			return tr("点击右侧按钮检查是否有可用更新")
+		}
+		return ""
+	}
 }
