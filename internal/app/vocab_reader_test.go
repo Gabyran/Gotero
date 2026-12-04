@@ -18,6 +18,10 @@ func TestPDFAddWordFromSelectionBar(t *testing.T) {
 	r.opts.App = a
 	dragSelectFirstLine(t, tt, r)
 	want := r.sel.Text
+	if err := tt.Click("更多操作"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("加入生词本"); err != nil {
 		t.Fatalf("生词按钮：%v", err)
 	}
