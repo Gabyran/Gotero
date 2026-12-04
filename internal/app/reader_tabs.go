@@ -19,16 +19,17 @@ import (
 )
 
 type readerTab struct {
-	att    int64
-	key    string
-	title  string
-	author string
-	group  string
-	page   int
-	find   string
-	r      *nativeReader
-	flow   *flowReader
-	used   int64
+	att        int64
+	key        string
+	title      string
+	author     string
+	group      string
+	page       int
+	find       string
+	r          *nativeReader
+	flow       *flowReader
+	used       int64
+	openedOnce bool
 }
 
 func (t *readerTab) loaded() bool { return t.r != nil || t.flow != nil }
@@ -319,6 +320,15 @@ func (a *App) openTab(att int64) {
 	a.openTabFind(att, "")
 }
 
+func (a *App) markTabOpened(tab *readerTab) {
+	if tab == nil || tab.openedOnce {
+		return
+	}
+	tab.openedOnce = true
+	a.startPDFAnnotationImport(tab.att)
+	a.pluginReaderChanged(tab.att, "open")
+}
+
 // openTabs opens multiple attachments in tabs efficiently:
 // metadata for all attachments is loaded in a single batch query, non-active tabs
 // are added lazily (loaded on demand when selected), and only the final active
@@ -348,9 +358,10 @@ func (a *App) openTabs(atts []int64) {
 		}
 	}
 	metas := a.tabMetaByIDs(needIDs)
+	checkDisk := ts.load == nil && ts.loadFlow == nil
 
+	var addedTabs []*readerTab
 	var last *readerTab
-	added := 0
 	for _, att := range atts {
 		if t := existing[att]; t != nil {
 			last = t
@@ -358,6 +369,9 @@ func (a *App) openTabs(atts []int64) {
 		}
 		m, ok := metas[att]
 		if !ok || m.key == "" {
+			continue
+		}
+		if checkDisk && !a.tabMetaUsable(m) {
 			continue
 		}
 		tab := &readerTab{
@@ -368,23 +382,30 @@ func (a *App) openTabs(atts []int64) {
 		}
 		ts.list = append(ts.list, tab)
 		existing[att] = tab
+		addedTabs = append(addedTabs, tab)
 		last = tab
-		added++
 	}
 	if last == nil {
 		return
 	}
 	if !last.loaded() {
 		if err := a.loadTab(last); err != nil {
+			// Remove newly added broken tab instead of leaving a dangling entry.
+			if idx := a.tabIndex(last); idx >= 0 && len(addedTabs) > 0 && addedTabs[len(addedTabs)-1] == last {
+				ts.list = append(ts.list[:idx:idx], ts.list[idx+1:]...)
+				addedTabs = addedTabs[:len(addedTabs)-1]
+			}
 			a.setStatus(tr("阅读器打不开：") + err.Error())
+			if len(addedTabs) > 0 {
+				a.selectTab(addedTabs[len(addedTabs)-1])
+			}
 			return
 		}
-		a.startPDFAnnotationImport(last.att)
-		a.pluginReaderChanged(last.att, "open")
+		a.markTabOpened(last)
 	}
 	a.selectTab(last)
-	if added > 1 {
-		a.setStatus(trf("已打开 %d 个标签页", added))
+	if len(addedTabs) > 1 {
+		a.setStatus(trf("已打开 %d 个标签页", len(addedTabs)))
 	} else {
 		a.setStatus("已打开 " + last.title)
 	}
@@ -421,8 +442,7 @@ func (a *App) openTabFind(att int64, find string) {
 		a.setStatus(tr("阅读器打不开：") + err.Error())
 		return
 	}
-	a.startPDFAnnotationImport(att)
-	a.pluginReaderChanged(att, "open")
+	a.markTabOpened(tab)
 	if cur := ts.cur; cur != nil && a.st.Pref(prefOpenInTab, "true") == "false" {
 		if i := a.tabIndex(cur); i >= 0 {
 			ts.list[i] = tab
@@ -651,6 +671,7 @@ func (a *App) selectTab(tab *readerTab) {
 				a.setStatus(tr("阅读器打不开：") + err.Error())
 				return
 			}
+			a.markTabOpened(tab)
 		}
 		if tab.r != nil {
 			tab.r.focusCanvas = true
@@ -721,7 +742,9 @@ func (a *App) closeTab(tab *readerTab) {
 	if i < 0 {
 		return
 	}
-	a.pluginReaderChanged(tab.att, "close")
+	if tab.openedOnce {
+		a.pluginReaderChanged(tab.att, "close")
+	}
 	entry := a.closedEntry(tab)
 	if ts.cur == tab {
 		a.heatLeave()

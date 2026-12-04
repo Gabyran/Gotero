@@ -33,6 +33,34 @@ func TestPoolTrimDropsReferences(t *testing.T) {
 	if len(p.free) != 0 {
 		t.Fatalf("expected p.free to delete empty bucket after Get, got %d keys", len(p.free))
 	}
-	p.Put(reused)
+	// Verify Get zeroes popped tail slot even when bucket remains non-empty (last > 0).
+	k := bufferKey{W: 640, H: 480}
+	a := p.Get(640, 480)
+	b := p.Get(640, 480)
+	p.Put(a)
+	p.Put(b)
+	fullBacking := p.free[k]
+	if len(fullBacking) != 2 {
+		t.Fatalf("expected 2 entries in bucket, got %d", len(fullBacking))
+	}
+	got := p.Get(640, 480)
+	if got != b {
+		t.Fatalf("expected LIFO reuse of b")
+	}
+	if fullBacking[1] != nil {
+		t.Fatalf("expected popped tail slot [1] to be nil for GC, still holds pointer")
+	}
+	if len(p.free[k]) != 1 {
+		t.Fatalf("expected 1 remaining entry in bucket, got %d", len(p.free[k]))
+	}
+	// Verify trimLocked zeroes trimmed tail slot even when bucket remains non-empty.
+	p.Put(got)
+	fullBacking = p.free[k]
+	p.mu.Lock()
+	p.trimLocked(1)
+	p.mu.Unlock()
+	if fullBacking[1] != nil {
+		t.Fatalf("expected trimmed tail slot [1] to be nil for GC, still holds pointer")
+	}
 	p.Trim()
 }

@@ -58,10 +58,14 @@ func (a *App) viewAttachmentMenu(b *itemMenuBuild, id int64, single bool) {
 	if !single {
 		ids := a.targetIDs(id)
 		var pdfs []int64
+		seen := make(map[int64]bool, len(ids))
 		for _, itemID := range ids {
 			for _, att := range a.viewableAttachments(itemID) {
 				if att.ct == "application/pdf" {
-					pdfs = append(pdfs, att.id)
+					if !seen[att.id] {
+						seen[att.id] = true
+						pdfs = append(pdfs, att.id)
+					}
 					break
 				}
 			}

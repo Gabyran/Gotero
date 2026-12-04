@@ -267,27 +267,30 @@ func (a *App) onCaptureItemsSaved(saved []connector.Item) {
 	var (
 		primaryCount int
 		firstTitle   string
-		keepKey      string
+		primaryKey   string
+		fallbackKey  string
 	)
 	for _, it := range saved {
 		if it.Data.ItemType == connector.ItemTypeAttachment || it.Data.ItemType == connector.ItemTypeNote {
 			continue
 		}
 		primaryCount++
-		if keepKey == "" {
-			keepKey = it.Key
+		if primaryKey == "" {
+			primaryKey = it.Key
 		}
 		if firstTitle == "" {
 			firstTitle = strings.TrimSpace(it.Data.Title)
 		}
 	}
-	if keepKey == "" && len(saved) > 0 {
-		keepKey = saved[0].Key
+	if len(saved) > 0 {
+		fallbackKey = saved[0].Key
 	}
 	st := a.captureState()
 	st.mu.Lock()
-	if keepKey != "" {
-		st.refreshKeepKey = keepKey
+	if primaryKey != "" {
+		st.refreshKeepKey = primaryKey
+	} else if st.refreshKeepKey == "" && fallbackKey != "" {
+		st.refreshKeepKey = fallbackKey
 	}
 	st.refreshCount += primaryCount
 	if st.refreshFirstTitle == "" && firstTitle != "" {

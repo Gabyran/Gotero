@@ -511,7 +511,7 @@ func (s *Store) AddToCollection(coll int64, items []int64) (int, error) {
 		}
 		for sr.Next() {
 			var d map[string]any
-			if json.Unmarshal([]byte(sr.Str("json")), &d) == nil {
+			if json.Unmarshal([]byte(sr.Str("json")), &d) == nil && d != nil {
 				syncData[sr.Str("lib")+"\x00"+sr.Str("key")] = d
 			}
 		}

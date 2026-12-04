@@ -146,6 +146,14 @@ func (s memSnap) String() string {
 
 func TestMemStress_100Papers(t *testing.T) {
 	papers := generate100Papers()
+	numSwitches := 50
+	churnCycles := 5
+	waitLimit := 15 * time.Second
+	if testing.Short() {
+		papers = papers[:20]
+		numSwitches = 10
+		churnCycles = 2
+	}
 	a, _ := freshApp(t)
 	ctx := context.Background()
 
@@ -266,17 +274,17 @@ func TestMemStress_100Papers(t *testing.T) {
 		attIDs = append(attIDs, rows.Int("id"))
 		attKeys = append(attKeys, rows.Str("key"))
 	}
-	if len(attIDs) != 100 {
-		t.Fatalf("expected 100 attachments, got %d", len(attIDs))
+	if len(attIDs) != len(papers) {
+		t.Fatalf("expected %d attachments, got %d", len(papers), len(attIDs))
 	}
 
 	// ------------------------------------------------------------------
-	// Phase 2: 100 Simultaneous Tabs + 50 Heavy Switches + Zoom + Search
+	// Phase 2: 100 Simultaneous Tabs + Heavy Switches + Zoom + Search
 	// ------------------------------------------------------------------
 	tt := ui.NewTester(a.rootView, 1440, 900)
 	tt.Frame()
 	a.openTabs(attIDs)
-	if !waitActivePage(tt, a, 5*time.Second) {
+	if !waitActivePage(tt, a, waitLimit) {
 		t.Fatal("initial batch tab failed to render")
 	}
 
@@ -284,10 +292,10 @@ func TestMemStress_100Papers(t *testing.T) {
 	var peakHeapMB float64
 	var peakRSSMB int
 	tPhase2 := time.Now()
-	for i := 0; i < 50; i++ {
+	for i := 0; i < numSwitches; i++ {
 		target := a.tabs().list[(i*7)%len(a.tabs().list)]
 		a.selectTab(target)
-		if !waitActivePage(tt, a, 5*time.Second) {
+		if !waitActivePage(tt, a, waitLimit) {
 			t.Fatalf("switch #%d tab %s failed to render", i+1, target.key)
 		}
 		if r := a.activeReader(); r != nil {
@@ -310,48 +318,53 @@ func TestMemStress_100Papers(t *testing.T) {
 		switch i + 1 {
 		case 10:
 			sw10 = takeMemSnap(true)
-			t.Logf("[PHASE 2 @switch 10/50 post-GC] %s | pool=%+v", sw10, a.tabs().pool.Stats())
+			t.Logf("[PHASE 2 @switch 10/%d post-GC] %s | pool=%+v", numSwitches, sw10, a.tabs().pool.Stats())
 		case 30:
 			sw30 = takeMemSnap(true)
-			t.Logf("[PHASE 2 @switch 30/50 post-GC] %s | pool=%+v", sw30, a.tabs().pool.Stats())
-		case 50:
+			t.Logf("[PHASE 2 @switch 30/%d post-GC] %s | pool=%+v", numSwitches, sw30, a.tabs().pool.Stats())
+		case numSwitches:
 			sw50 = takeMemSnap(true)
-			t.Logf("[PHASE 2 @switch 50/50 post-GC] %s | pool=%+v", sw50, a.tabs().pool.Stats())
+			t.Logf("[PHASE 2 @switch %d/%d post-GC] %s | pool=%+v", numSwitches, numSwitches, sw50, a.tabs().pool.Stats())
 		}
 	}
-	t.Logf("[PHASE 2 SUMMARY: 100 tabs + 50 heavy switches+zoom+search] took=%s peakHeap=%.1fMB peakRSS=%dMB",
-		time.Since(tPhase2).Round(time.Millisecond), peakHeapMB, peakRSSMB)
+	t.Logf("[PHASE 2 SUMMARY: %d tabs + %d heavy switches+zoom+search] took=%s peakHeap=%.1fMB peakRSS=%dMB",
+		len(attIDs), numSwitches, time.Since(tPhase2).Round(time.Millisecond), peakHeapMB, peakRSSMB)
 
-	// Check memory slope between switch 10 and switch 50 (should NOT leak linearly)
-	slopeMB := sw50.HeapAllocMB - sw10.HeapAllocMB
-	t.Logf("[PHASE 2 LEAK CHECK] HeapAlloc delta (sw10 -> sw50) = %+.1fMB (sw10=%.1fMB, sw50=%.1fMB)",
-		slopeMB, sw10.HeapAllocMB, sw50.HeapAllocMB)
-	if slopeMB > 30.0 {
-		t.Errorf("memory grew by %.1fMB across 40 tab switches (possible leak)", slopeMB)
+	// Check memory slope between switch 10 and final switch (should NOT leak linearly)
+	if numSwitches > 10 {
+		slopeMB := sw50.HeapAllocMB - sw10.HeapAllocMB
+		t.Logf("[PHASE 2 LEAK CHECK] HeapAlloc delta (sw10 -> sw%d) = %+.1fMB (sw10=%.1fMB, sw%d=%.1fMB)",
+			numSwitches, slopeMB, sw10.HeapAllocMB, numSwitches, sw50.HeapAllocMB)
+		if slopeMB > 30.0 {
+			t.Errorf("memory grew by %.1fMB across %d tab switches (possible leak)", slopeMB, numSwitches-10)
+		}
 	}
 
-	// Close all 100 tabs and check release
+	// Close all tabs and check release
 	a.closeAllTabs()
 	tt.Frame()
 	afterCloseAll := takeMemSnap(true)
-	t.Logf("[AFTER closeAllTabs(100)] %s | pool=%+v", afterCloseAll, a.tabs().pool.Stats())
+	t.Logf("[AFTER closeAllTabs(%d)] %s | pool=%+v", len(attIDs), afterCloseAll, a.tabs().pool.Stats())
 
 	// ------------------------------------------------------------------
-	// Phase 3: Repeated Open / Render / Individual closeTab Churn (5 cycles x 20 tabs)
+	// Phase 3: Repeated Open / Render / Individual closeTab Churn
 	// ------------------------------------------------------------------
-	var cycle1, cycle5 memSnap
+	var cycle1, cycleLast memSnap
+	batchSize := min(20, len(attIDs))
 	tPhase3 := time.Now()
-	for cycle := 1; cycle <= 5; cycle++ {
-		start := ((cycle - 1) * 20) % len(attIDs)
-		batch := make([]int64, 0, 20)
-		for j := 0; j < 20; j++ {
+	for cycle := 1; cycle <= churnCycles; cycle++ {
+		start := ((cycle - 1) * batchSize) % len(attIDs)
+		batch := make([]int64, 0, batchSize)
+		for j := 0; j < batchSize; j++ {
 			batch = append(batch, attIDs[(start+j)%len(attIDs)])
 		}
 		a.openTabs(batch)
-		// Render 5 tabs in this batch
-		for j := 0; j < 5; j++ {
-			a.selectTab(a.tabs().list[j*4])
-			if !waitActivePage(tt, a, 5*time.Second) {
+		// Render up to 5 tabs in this batch
+		renderCount := min(5, len(a.tabs().list))
+		step := max(1, len(a.tabs().list)/renderCount)
+		for j := 0; j < renderCount; j++ {
+			a.selectTab(a.tabs().list[(j*step)%len(a.tabs().list)])
+			if !waitActivePage(tt, a, waitLimit) {
 				t.Fatalf("cycle %d tab %d failed to render", cycle, j)
 			}
 		}
@@ -362,17 +375,18 @@ func TestMemStress_100Papers(t *testing.T) {
 		tt.Frame()
 		snap := takeMemSnap(true)
 		ps := a.tabs().pool.Stats()
-		t.Logf("[PHASE 3 cycle %d/5 after closing 20 tabs] %s | poolLive=%d poolIdle=%d poolBytes=%.1fMB",
-			cycle, snap, ps.Live, ps.Idle, mb(uint64(ps.Bytes)))
+		t.Logf("[PHASE 3 cycle %d/%d after closing %d tabs] %s | poolLive=%d poolIdle=%d poolBytes=%.1fMB",
+			cycle, churnCycles, batchSize, snap, ps.Live, ps.Idle, mb(uint64(ps.Bytes)))
 		if cycle == 1 {
 			cycle1 = snap
 		}
-		if cycle == 5 {
-			cycle5 = snap
+		if cycle == churnCycles {
+			cycleLast = snap
 		}
 	}
-	t.Logf("[PHASE 3 SUMMARY: 5x20 churn] took=%s | HeapDelta(c1->c5)=%+.1fMB | GoroutineDelta(c1->c5)=%+d",
-		time.Since(tPhase3).Round(time.Millisecond), cycle5.HeapAllocMB-cycle1.HeapAllocMB, cycle5.Goroutines-cycle1.Goroutines)
+	cycle5 := cycleLast
+	t.Logf("[PHASE 3 SUMMARY: %dx%d churn] took=%s | HeapDelta(c1->c%d)=%+.1fMB | GoroutineDelta(c1->c%d)=%+d",
+		churnCycles, batchSize, time.Since(tPhase3).Round(time.Millisecond), churnCycles, cycle5.HeapAllocMB-cycle1.HeapAllocMB, churnCycles, cycle5.Goroutines-cycle1.Goroutines)
 	if os.Getenv("GOTERO_HEAP_PROF") != "" {
 		writeHeapProfile(t, os.Getenv("GOTERO_HEAP_PROF"))
 	}

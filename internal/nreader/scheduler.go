@@ -224,11 +224,15 @@ func (s *Scheduler) work() {
 		if it != nil {
 			it.cancel()
 		}
-		if err == nil && img != nil && writeback {
+		if err == nil && img != nil {
+			if !writeback {
+				s.pool.Put(img)
+				continue
+			}
 			s.cache.Put(key, img)
 		}
 		select {
-		case s.out <- Result{Req: req, Img: img, Err: err, Took: took, Cached: err == nil && img != nil && writeback}:
+		case s.out <- Result{Req: req, Img: img, Err: err, Took: took, Cached: writeback}:
 			if s.Notify != nil {
 				s.Notify()
 			}

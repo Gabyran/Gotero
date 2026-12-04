@@ -577,7 +577,7 @@ func applyHighwire(data *connector.ItemData, pm *pageMeta) {
 		}
 	}
 	if inst := pm.first("citation_dissertation_institution"); inst != "" {
-		if data.ItemType == "" {
+		if data.ItemType == "" || data.ItemType == "webpage" {
 			data.ItemType = "thesis"
 		}
 		if data.Field("university") == "" {
@@ -585,7 +585,7 @@ func applyHighwire(data *connector.ItemData, pm *pageMeta) {
 		}
 	}
 	if inst := pm.first("citation_technical_report_institution"); inst != "" {
-		if data.ItemType == "" {
+		if data.ItemType == "" || data.ItemType == "webpage" {
 			data.ItemType = "report"
 		}
 		if data.Field("institution") == "" {
@@ -593,7 +593,7 @@ func applyHighwire(data *connector.ItemData, pm *pageMeta) {
 		}
 	}
 	if rnum := pm.first("citation_technical_report_number"); rnum != "" {
-		if data.ItemType == "" {
+		if data.ItemType == "" || data.ItemType == "webpage" {
 			data.ItemType = "report"
 		}
 		if data.Field("reportNumber") == "" {

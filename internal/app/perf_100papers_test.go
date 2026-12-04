@@ -1292,7 +1292,10 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	t.Logf("[PERF] UI Frame time with 100 tabs (top bar): p50=%s, p95=%s",
 		topPs[0].Round(10*time.Microsecond), topPs[1].Round(10*time.Microsecond))
 
-	_ = a.st.SetPref(prefTabsPlacement, "vertical")
+	_ = a.st.SetPref(prefTabsPlacement, "left")
+	if !a.tabsVertical() {
+		t.Fatal("expected tabsVertical() == true after setting prefTabsPlacement=left")
+	}
 	railFrames := frameTimes(t, tt, 30)
 	railPs := percentiles(railFrames, 0.50, 0.95)
 	t.Logf("[PERF] UI Frame time with 100 tabs (vertical rail): p50=%s, p95=%s",
@@ -1349,4 +1352,88 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	// Keep compiler happy if pdfengine import used directly
 	var _ pdfapi.Engine = pdfengine.Engine{}
 	sort.Slice(openDurs, func(i, j int) bool { return openDurs[i] < openDurs[j] })
+}
+
+func TestOpenTabsLazyOpenedOnceAndBrokenLast(t *testing.T) {
+	a, _ := freshApp(t)
+	ctx := context.Background()
+	savedP, err := a.st.SaveItems(ctx, 1, []connector.ItemData{
+		{ItemType: "journalArticle", Title: "Valid Paper 1"},
+		{ItemType: "journalArticle", Title: "Valid Paper 2"},
+		{ItemType: "journalArticle", Title: "Corrupt Paper 3"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	savedA, err := a.st.SaveItems(ctx, 1, []connector.ItemData{
+		{ItemType: "attachment", ParentItem: savedP[0].Key, Title: "p1.pdf", ContentType: "application/pdf", LinkMode: "imported_file", Filename: "p1.pdf"},
+		{ItemType: "attachment", ParentItem: savedP[1].Key, Title: "p2.pdf", ContentType: "application/pdf", LinkMode: "imported_file", Filename: "p2.pdf"},
+		{ItemType: "attachment", ParentItem: savedP[2].Key, Title: "p3.pdf", ContentType: "application/pdf", LinkMode: "imported_file", Filename: "p3.pdf"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	validPDF := buildSyntheticPDF("Valid", "Author", 2)
+	if err := a.st.SaveFile(ctx, savedA[0].Key, connector.File{Data: validPDF, ContentType: "application/pdf", Filename: "p1.pdf"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SaveFile(ctx, savedA[1].Key, connector.File{Data: validPDF, ContentType: "application/pdf", Filename: "p2.pdf"}); err != nil {
+		t.Fatal(err)
+	}
+	// Write corrupt bytes for the 3rd PDF so openNativeDocument fails on loadTab.
+	if err := a.st.SaveFile(ctx, savedA[2].Key, connector.File{Data: []byte("not a valid pdf"), ContentType: "application/pdf", Filename: "p3.pdf"}); err != nil {
+		t.Fatal(err)
+	}
+
+	id1, _ := a.st.ItemIDByKey(1, savedA[0].Key)
+	id2, _ := a.st.ItemIDByKey(1, savedA[1].Key)
+	id3, _ := a.st.ItemIDByKey(1, savedA[2].Key)
+
+	a.openTabs([]int64{id1, id2, id3})
+	ts := a.tabs()
+	if len(ts.list) != 2 {
+		t.Fatalf("expected corrupt last tab removed leaving 2 valid tabs, got %d", len(ts.list))
+	}
+	if ts.cur == nil || ts.cur.att != id2 || !ts.cur.openedOnce {
+		t.Fatalf("expected fallback active tab id2 with openedOnce=true, got cur=%+v", ts.cur)
+	}
+	if ts.list[0].openedOnce {
+		t.Fatalf("lazy tab id1 should not have openedOnce before activation")
+	}
+	a.selectTab(ts.list[0])
+	if !ts.list[0].openedOnce {
+		t.Fatalf("lazy tab id1 must set openedOnce=true upon first selectTab load")
+	}
+}
+
+func TestOnCaptureItemsSavedPrimaryKeyPreserved(t *testing.T) {
+	a, _ := freshApp(t)
+	st := a.captureState()
+	// Hold refreshPending=true so both notifications coalesce before UI drains.
+	st.mu.Lock()
+	st.refreshPending = true
+	st.mu.Unlock()
+
+	a.onCaptureItemsSaved([]connector.Item{
+		{Key: "MAIN0001", Data: connector.ItemData{ItemType: "journalArticle", Title: "Primary Paper"}},
+	})
+	a.onCaptureItemsSaved([]connector.Item{
+		{Key: "NOTE0001", Data: connector.ItemData{ItemType: connector.ItemTypeNote, ParentItem: "MAIN0001", Note: "<p>note</p>"}},
+	})
+	a.onCaptureItemsSaved([]connector.Item{
+		{Key: "ATT00001", Data: connector.ItemData{ItemType: connector.ItemTypeAttachment, ParentItem: "MAIN0001", Title: "paper.pdf"}},
+	})
+
+	st.mu.Lock()
+	gotKey := st.refreshKeepKey
+	gotCount := st.refreshCount
+	st.refreshPending = false
+	st.mu.Unlock()
+
+	if gotKey != "MAIN0001" {
+		t.Fatalf("refreshKeepKey = %q, want MAIN0001 (child note/attachment must not overwrite primary key)", gotKey)
+	}
+	if gotCount != 1 {
+		t.Fatalf("refreshCount = %d, want 1", gotCount)
+	}
 }

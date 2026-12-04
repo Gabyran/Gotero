@@ -12,32 +12,52 @@ func ImportedAnnotationsMarker(attachmentKey string) string {
 }
 
 func (s *Store) Pref(key, fallback string) string {
-	s.prefMu.RLock()
-	if s.prefLoaded {
-		v, ok := s.prefVals[key]
-		s.prefMu.RUnlock()
-		if ok {
-			return v
+	for attempt := 0; attempt < 4; attempt++ {
+		s.prefMu.RLock()
+		if s.prefLoaded {
+			v, ok := s.prefVals[key]
+			s.prefMu.RUnlock()
+			if ok {
+				return v
+			}
+			return fallback
 		}
-		return fallback
-	}
-	s.prefMu.RUnlock()
+		seq := s.prefSeq
+		s.prefMu.RUnlock()
 
-	r, err := s.Query(`SELECT k, v FROM prefs`)
-	if err != nil {
-		return fallback
+		r, err := s.Query(`SELECT k, v FROM prefs`)
+		if err != nil {
+			return fallback
+		}
+		vals := make(map[string]string, r.Len())
+		for r.Next() {
+			vals[r.Str("k")] = r.Str("v")
+		}
+		s.prefMu.Lock()
+		if s.prefLoaded {
+			v, ok := s.prefVals[key]
+			s.prefMu.Unlock()
+			if ok {
+				return v
+			}
+			return fallback
+		}
+		if s.prefSeq == seq {
+			s.prefVals = vals
+			s.prefLoaded = true
+			v, ok := s.prefVals[key]
+			s.prefMu.Unlock()
+			if ok {
+				return v
+			}
+			return fallback
+		}
+		s.prefMu.Unlock()
 	}
-	vals := make(map[string]string, r.Len())
-	for r.Next() {
-		vals[r.Str("k")] = r.Str("v")
-	}
-	s.prefMu.Lock()
-	s.prefVals = vals
-	s.prefLoaded = true
-	v, ok := s.prefVals[key]
-	s.prefMu.Unlock()
-	if ok {
-		return v
+	// Fallback direct single-key lookup under sustained concurrent writes.
+	r, err := s.Query(`SELECT v FROM prefs WHERE k=?`, key)
+	if err == nil && r.Next() {
+		return r.Str("v")
 	}
 	return fallback
 }
@@ -48,6 +68,7 @@ func (s *Store) SetPref(key, value string) error {
 		return err
 	}
 	s.prefMu.Lock()
+	s.prefSeq++
 	if s.prefLoaded {
 		s.prefVals[key] = value
 	}
@@ -57,6 +78,7 @@ func (s *Store) SetPref(key, value string) error {
 
 func (s *Store) invalidatePrefs() {
 	s.prefMu.Lock()
+	s.prefSeq++
 	s.prefLoaded = false
 	s.prefVals = nil
 	s.prefMu.Unlock()

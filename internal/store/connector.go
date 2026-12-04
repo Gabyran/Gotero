@@ -646,6 +646,9 @@ func (s *Store) ItemsByIDs(ctx context.Context, ids []int64) ([]connector.Item, 
 
 	out := make([]connector.Item, 0, len(ids))
 	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
 		rec := byID[id]
 		if rec == nil {
 			return nil, fmt.Errorf("item %d not found", id)

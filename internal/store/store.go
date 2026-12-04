@@ -25,6 +25,7 @@ type Store struct {
 	prefMu     sync.RWMutex
 	prefVals   map[string]string
 	prefLoaded bool
+	prefSeq    uint64
 }
 
 func Open(path string) (*Store, error) {
@@ -111,10 +112,14 @@ type Stmt struct {
 	Args []any
 }
 
+func containsPrefsSQL(q string) bool {
+	return strings.Contains(strings.ToLower(q), "prefs")
+}
+
 func (s *Store) Exec(q string, args ...any) error {
 	s.gen.Add(1)
 	_, err := s.db.Execute(s.ctx, q, args...)
-	if err == nil && strings.Contains(q, "prefs") {
+	if err == nil && containsPrefsSQL(q) {
 		s.invalidatePrefs()
 	}
 	return err
@@ -128,7 +133,7 @@ func (s *Store) Batch(stmts []Stmt) error {
 	touchesPrefs := false
 	out := make([]sqlite.Statement, len(stmts))
 	for i, st := range stmts {
-		if !touchesPrefs && strings.Contains(st.SQL, "prefs") {
+		if !touchesPrefs && containsPrefsSQL(st.SQL) {
 			touchesPrefs = true
 		}
 		out[i] = sqlite.Statement{SQL: st.SQL, Args: st.Args}
