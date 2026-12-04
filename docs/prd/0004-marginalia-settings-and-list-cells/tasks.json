@@ -1,0 +1,185 @@
+{
+  "prd": "PRD-0004",
+  "work_packages": [
+    {
+      "id": "WP-1",
+      "title": "设置窗骨架：墨蓝纸色主题、kero 自绘侧栏、页头与卡片行组件、常规页样板",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/settings.go",
+        "internal/app/settings_kit.go",
+        "internal/app/settings_kit_test.go",
+        "internal/app/settings_view_test.go",
+        "internal/app/settings_panes.go",
+        "internal/app/appearance.go",
+        "internal/app/appearance_test.go",
+        "internal/icons/",
+        "internal/i18n/locales/en-US.ui-wp1.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings.go",
+        "internal/app/settings_panes.go",
+        "internal/app/appearance.go",
+        "internal/icons/icons.go"
+      ],
+      "acceptance": [
+        "主题按 PRD 2.1 色板（浅/深），默认主题色墨蓝，预设换六支墨色，已存 appearance.accent 不变",
+        "侧栏按 PRD 2.2：三组、kero 选中态、图标不重复、↑/↓ 切换，ui.NewTester 断言分组与键盘切换",
+        "新增 settings_kit.go：settingsHead / settingsCap / settingsCard / settingsRow / settingsSwitchRow / settingsStackRow 与 marginColor，供第 2 波使用",
+        "常规页改成卡片行样板；配色方案挪到外观页顶部（只挪位置）；常规里的阅读器选项与图书馆定位暂留常规页底部，由 WP-3 迁走"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-2",
+      "title": "文库列表单元格 v2：选中行、阅读进度热度条、状态标签、评级星、分区墨阶药丸、被引数字",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/view_main.go",
+        "internal/app/progress_cell.go",
+        "internal/app/heat_ui.go",
+        "internal/app/heat_ui_test.go",
+        "internal/app/columns_es_cell.go",
+        "internal/app/jrank.go",
+        "internal/app/cited.go",
+        "internal/app/cells_v2_test.go",
+        "internal/i18n/locales/en-US.ui-wp2.json"
+      ],
+      "existing_refs": [
+        "internal/app/view_main.go",
+        "internal/app/progress_cell.go",
+        "internal/app/heat_ui.go",
+        "internal/app/columns_es_cell.go",
+        "internal/app/jrank.go",
+        "internal/app/cited.go"
+      ],
+      "acceptance": [
+        "选中行用 SelectionColor（Accent@12%，失焦 Text@6%），单元格不反白",
+        "进度/状态/评级/分区/被引按 PRD 2.3 绘制，标题热度带与下划线不再绘制但偏好键保留",
+        "cells_v2_test.go 用 ui.NewTester 覆盖选中行颜色、100% 读完、空被引显示「—」、预警期刊"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert"
+    },
+    {
+      "id": "WP-3",
+      "title": "分区改版 A：导出、引用、阅读器（收进常规里的阅读选项）、高级",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/settings_panes.go",
+        "internal/app/settings_reader.go",
+        "internal/app/settings_reader_test.go",
+        "internal/app/autobib_settings.go",
+        "internal/app/settings_openurl.go",
+        "internal/app/settings_cards_a_test.go",
+        "internal/i18n/locales/en-US.ui-wp3.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_reader.go",
+        "internal/app/autobib_settings.go",
+        "internal/app/settings_openurl.go"
+      ],
+      "acceptance": [
+        "四个分区照画板改卡片行",
+        "阅读器选项与图书馆定位从常规迁入阅读器/高级",
+        "隐藏「标题下显示进度」开关但不删偏好键"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert"
+    },
+    {
+      "id": "WP-4",
+      "title": "分区改版 B：外观、快捷键、菜单管理、标签",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/appearance.go",
+        "internal/app/appearance_test.go",
+        "internal/app/settings_keys.go",
+        "internal/app/settings_keys_test.go",
+        "internal/app/settings_menu.go",
+        "internal/app/tags_settings.go",
+        "internal/app/settings_cards_b_test.go",
+        "internal/i18n/locales/en-US.ui-wp4.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_keys.go",
+        "internal/app/settings_menu.go",
+        "internal/app/tags_settings.go"
+      ],
+      "acceptance": [
+        "四个分区照画板改卡片行",
+        "菜单管理拖动把手放进行内（修复把手画在行外的 bug）"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert"
+    },
+    {
+      "id": "WP-5",
+      "title": "分区改版 C：同步、浏览器扩展、翻译、术语库、期刊分区、被引次数",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1",
+        "WP-2"
+      ],
+      "allowed_paths": [
+        "internal/app/webdav_sync_ui.go",
+        "internal/app/capture_ext_ui.go",
+        "internal/app/langtr_settings.go",
+        "internal/app/termbase.go",
+        "internal/app/jrank.go",
+        "internal/app/cited_settings.go",
+        "internal/app/settings_cards_c_test.go",
+        "internal/i18n/locales/en-US.ui-wp5.json"
+      ],
+      "existing_refs": [
+        "internal/app/webdav_sync_ui.go",
+        "internal/app/capture_ext_ui.go",
+        "internal/app/langtr_settings.go",
+        "internal/app/termbase.go",
+        "internal/app/cited_settings.go"
+      ],
+      "acceptance": [
+        "六个分区照画板改卡片行，只改界面不改同步/抓取协议"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert"
+    }
+  ]
+}
