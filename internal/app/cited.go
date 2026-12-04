@@ -162,7 +162,11 @@ func (a *App) citedCell(c *ui.Context, t *ui.Theme, r store.Row, muted ui.Color)
 		return
 	}
 	e := a.citedEntry(a.citedQuery(r), false)
-	a.citedText(c, e, muted, false)
+	color := t.Text
+	if a.dimmed(r.ID) {
+		color = muted
+	}
+	a.citedText(c, e, color, false)
 }
 
 func formatIntCommas(n int) string {
@@ -202,17 +206,27 @@ func formatCitedCount(n int) string {
 }
 
 func (a *App) citedText(c *ui.Context, e citations.Entry, muted ui.Color, detail bool) {
+	if !detail {
+		t := c.Theme()
+		ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			switch e.Status {
+			case citations.Pending:
+				ui.Box(c).Size(24, 6).Radius(3).Background(t.SurfacePressed)
+			case citations.Found:
+				ui.Text(c, formatIntCommas(e.Count)).TextColor(muted).FontFeatures("tnum").TextAlign(ui.End).SingleLine()
+			case citations.Missing, citations.Failed, citations.None:
+				ui.Text(c, "—").TextColor(t.TextMuted).TextAlign(ui.End).SingleLine()
+			}
+		})
+		return
+	}
 	switch e.Status {
 	case citations.Pending:
 		ui.Text(c, tr("查询中…")).TextColor(muted).SingleLine()
 	case citations.Found:
 		ui.Text(c, formatCitedCount(e.Count)).TextColor(muted).SingleLine()
-	case citations.Missing, citations.Failed:
+	case citations.Missing, citations.Failed, citations.None:
 		ui.Text(c, tr("暂无")).TextColor(muted).SingleLine()
-	case citations.None:
-		if detail {
-			ui.Text(c, tr("暂无")).TextColor(muted).SingleLine()
-		}
 	}
 }
 

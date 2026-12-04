@@ -198,7 +198,68 @@ func jrankLocalizeText(s string) string {
 	return jrankEnReplacer.Replace(s)
 }
 
-func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, muted ui.Color, on bool) {
+type jrankPillTier int
+
+const (
+	jrankPillOutline jrankPillTier = iota
+	jrankPillTier1
+	jrankPillTier2
+	jrankPillWarn
+)
+
+func classifyJRankPill(first string) jrankPillTier {
+	s := strings.TrimSpace(first)
+	upper := strings.ToUpper(s)
+	switch {
+	case s == "预警" || strings.EqualFold(s, "Warning"):
+		return jrankPillWarn
+	case upper == "Q1" || upper == "CCF A" || strings.Contains(s, "1区") || strings.Contains(upper, "TIER 1"):
+		return jrankPillTier1
+	case upper == "Q2" || upper == "CCF B" || strings.Contains(s, "2区") || strings.Contains(upper, "TIER 2"):
+		return jrankPillTier2
+	default:
+		return jrankPillOutline
+	}
+}
+
+func jrankWarnIcon(c *ui.Context, col ui.Color) {
+	ui.Box(c).Size(11, 11).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+		tri := (&ui.Path{}).
+			MoveTo(r.X+r.W*0.5, r.Y+1.2).
+			LineTo(r.X+r.W-1.0, r.Y+r.H-1.2).
+			LineTo(r.X+1.0, r.Y+r.H-1.2).
+			Close()
+		p.StrokePath(tri.Join(ui.RoundJoin), 1.2, col)
+		bang := (&ui.Path{}).MoveTo(r.X+r.W*0.5, r.Y+4.2).LineTo(r.X+r.W*0.5, r.Y+6.6)
+		p.StrokePath(bang.Cap(ui.RoundCap), 1.2, col)
+		p.Fill(ui.Rect{X: r.X + r.W*0.5 - 0.65, Y: r.Y + 7.7, W: 1.3, H: 1.3}, col, 0.65)
+	})
+}
+
+func jrankPill(c *ui.Context, t *ui.Theme, text string, tier jrankPillTier) {
+	pill := ui.Row(c).Height(18).Padding(0, 6).Radius(5).AlignItems(ui.Center).Shrink(0)
+	switch tier {
+	case jrankPillWarn:
+		pill.Gap(3).Border(1, t.Danger).Children(func() {
+			jrankWarnIcon(c, t.Danger)
+			ui.Text(c, text).FontSize(11).FontWeight(500).TextColor(t.Danger).SingleLine()
+		})
+	case jrankPillTier1:
+		pill.Background(t.Text).Children(func() {
+			ui.Text(c, text).FontSize(11).FontWeight(600).TextColor(t.Background).SingleLine()
+		})
+	case jrankPillTier2:
+		pill.Background(t.Text.Alpha(0.14)).Children(func() {
+			ui.Text(c, text).FontSize(11).FontWeight(600).TextColor(t.Text).SingleLine()
+		})
+	default:
+		pill.Border(1, t.Text.Alpha(0.22)).Children(func() {
+			ui.Text(c, text).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+		})
+	}
+}
+
+func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, muted ui.Color, _ bool) {
 	if a.jrank == nil {
 		return
 	}
@@ -210,7 +271,7 @@ func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, mu
 	switch kind {
 	case jrankKindIF:
 		if e.Status == jrank.Found {
-			ui.Text(c, e.Rank.Official["sciif"]).TextColor(muted).SingleLine()
+			ui.Text(c, e.Rank.Official["sciif"]).TextColor(muted).FontFeatures("tnum").SingleLine()
 		}
 		return
 	case jrankKindCAS:
@@ -221,12 +282,8 @@ func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, mu
 		return
 	}
 	if e.Status == jrank.Pending && e.FreeStatus == jrank.Pending {
-		ui.Text(c, tr("查询中…")).TextColor(muted).SingleLine()
+		ui.Box(c).Size(44, 6).Radius(3).Background(t.SurfacePressed)
 		return
-	}
-	color := muted
-	if e.Rank.Warned() && !on {
-		color = t.Danger
 	}
 	text := jrankLocalizeText(jrank.ShortSel(e.Rank, a.jrankSelection()))
 	if free := jrankLocalizeText(jrank.FreeListShort(e.Free)); free != "" {
@@ -237,12 +294,29 @@ func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, mu
 		}
 	}
 	if text == "" {
-		if e.Status == jrank.Missing && e.FreeStatus == jrank.Missing {
-			ui.Text(c, tr("没查到")).TextColor(muted).SingleLine()
+		if e.Rank.Warned() {
+			jrankPill(c, t, tr("预警"), jrankPillWarn)
+			return
+		}
+		if (e.Status == jrank.Missing || e.Status == jrank.Failed) &&
+			(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.None || e.FreeStatus == jrank.Failed) ||
+			(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.Failed) &&
+				(e.Status == jrank.Missing || e.Status == jrank.None || e.Status == jrank.Failed) {
+			ui.Text(c, "—").TextColor(t.TextMuted).SingleLine()
 		}
 		return
 	}
-	ui.Text(c, text).TextColor(color).SingleLine()
+	first, rest, _ := strings.Cut(text, " · ")
+	tier := classifyJRankPill(first)
+	if e.Rank.Warned() && tier != jrankPillWarn {
+		first, rest, tier = tr("预警"), text, jrankPillWarn
+	}
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+		jrankPill(c, t, first, tier)
+		if rest != "" {
+			ui.Text(c, rest).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+		}
+	})
 }
 
 func (a *App) jrankQuartileCell(c *ui.Context, e jrank.Entry, muted ui.Color, cas bool) {

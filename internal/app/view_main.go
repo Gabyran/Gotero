@@ -380,6 +380,11 @@ func (a *App) table(c *ui.Context) {
 	a.tblCols = a.visibleColumns()
 	a.saveTableLayout()
 	cols := a.tableColumns()
+	for i := range cols {
+		if cols[i].ID == "citedCount" {
+			cols[i].Title = tr("被引")
+		}
+	}
 	a.rows.List.Selected = &a.row
 	a.rows.Indent = 12
 	a.libPrepare()
@@ -401,10 +406,18 @@ func (a *App) table(c *ui.Context) {
 		}
 	}
 	var tbl ui.Element
-	a.tableDrop(c, ui.Column(c).Grow(1).MinWidth(0)).Children(func() {
+	wrap := a.tableDrop(c, ui.Column(c).Grow(1).MinWidth(0))
+	tblRef := ui.Local(wrap, "tableFocusRef", func() ui.Handle { return ui.Handle{} })
+	if tblRef.FocusWithin(c) {
+		a.rows.List.SelectionColor = t.Accent.Alpha(0.12)
+	} else {
+		a.rows.List.SelectionColor = t.Text.Alpha(0.06)
+	}
+	a.rows.List.SelectionTextColor = ui.Transparent
+	wrap.Children(func() {
 		tbl = ui.OutlineTable(c, &a.rows, cols, a.roots, a.itemKids, func(id int64, col int) {
 			a.libCell(c, id, col, func() { a.cell(c, t, id, col) })
-		}).Grow(1).MinWidth(0).Label(tr("条目"))
+		}).Grow(1).MinWidth(0).Label(tr("条目")).Ref(tblRef)
 		a.colorKeys(tbl)
 		if a.mig.totalItems == 0 && len(a.items) == 0 {
 			ui.Column(c).Absolute().Fill().Center().Children(func() {
@@ -436,9 +449,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 	a.rowDrop(c, id)
 	on := id == a.selID || a.lib.chosen.Has(id)
 	text, muted := t.Text, t.TextMuted
-	if on {
-		text, muted = t.AccentText, t.AccentText
-	} else if a.dimmed(id) {
+	if a.dimmed(id) {
 		text = muted
 	}
 	kind := "title"
@@ -464,7 +475,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 					title = tr("附件")
 				}
 			}
-			a.heatTitleBand(c, t, id, on)
+			a.heatTitleBand(c, t, id, false)
 			ui.Icon(c, icon).FontSize(13).TextColor(muted).Margin(0, 6, 0, 0)
 			ui.Text(c, title).TextColor(text).SingleLine()
 			a.colorDots(c, id)
@@ -486,7 +497,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 		if title == "" {
 			title, color = tr("(无标题)"), muted
 		}
-		a.heatTitleBand(c, t, it.ID, on)
+		a.heatTitleBand(c, t, it.ID, false)
 		ui.Icon(c, icons.ItemType(it.Type)).FontSize(13).TextColor(muted).Margin(0, 6, 0, 0)
 		a.titleText(c, t, it.ID, title, color, on)
 		a.colorDots(c, it.ID)
@@ -517,7 +528,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 	case progressKind:
 		a.progressCell(c, t, it.ID, on)
 	case heatTimeKind:
-		a.heatTimeCell(c, t, it.ID, on)
+		a.heatTimeCell(c, t, it.ID, false)
 	case citedKind:
 		a.citedCell(c, t, it, muted)
 	case "added":
@@ -546,11 +557,9 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 	}
 }
 
-func (a *App) attIcon(c *ui.Context, t *ui.Theme, ct string, on bool) {
+func (a *App) attIcon(c *ui.Context, t *ui.Theme, ct string, _ bool) {
 	color := t.TextMuted
 	switch {
-	case on:
-		color = t.AccentText
 	case ct == "application/pdf":
 		color = t.Danger
 	case ct == "application/epub+zip":
