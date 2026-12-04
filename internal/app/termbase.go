@@ -224,16 +224,16 @@ func (a *App) termPairLabel(pair string) string {
 func (a *App) termQuietButton(c *ui.Context, key, label string, disabled bool) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(key)).Padding(5, 9).Radius(6).Label(label)
+	fg := t.TextMuted
 	if disabled {
 		b.Disabled(true)
+		fg = colorMix(t.TextMuted, t.Surface, 0.5)
 	} else if b.Pressed() {
 		b.Background(t.SurfacePressed)
+		fg = t.Text
 	} else if b.Hovered() {
 		b.Background(t.SurfaceHover)
-	}
-	fg := t.Text
-	if disabled {
-		fg = t.TextMuted
+		fg = t.Text
 	}
 	b.Children(func() {
 		ui.Text(c, label).FontSize(settingsRowLabel).TextColor(fg)

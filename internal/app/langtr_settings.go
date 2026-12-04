@@ -181,26 +181,30 @@ func (a *App) settingsTranslate(c *ui.Context) {
 
 			a.settingsRowSep(c)
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(9, 14).MinHeight(40).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+					if s.busy && s.msgFor == curSvc.Kind {
+						ui.Text(c, tr("正在连接…")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
+					} else if s.msgFor == curSvc.Kind && s.msg != "" {
+						switch s.msgKind {
+						case trMsgOK:
+							ui.Row(c).AlignItems(ui.Center).Gap(6).Grow(1).Children(func() {
+								ui.Box(c).Size(7, 7).Radius(4).Background(t.Success).Shrink(0)
+								ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Success).LineHeight(1.4).Grow(1)
+							})
+						case trMsgBad:
+							ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Danger).LineHeight(1.4).Grow(1)
+						default:
+							ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.TextMuted).LineHeight(1.4).Grow(1)
+						}
+					} else {
+						ui.Text(c, tr("发一句话过去，看能不能连上")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
+					}
+				})
 				if ui.Button(c.Key("tr-test"), tr("试一下")).
 					Label(trf("测试%s", svcName)).
 					Disabled(s.busy).
 					Clicked() {
 					a.trTestService(curSvc.Kind)
-				}
-				if s.busy && s.msgFor == curSvc.Kind {
-					ui.Text(c, tr("正在连接…")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
-				} else if s.msgFor == curSvc.Kind && s.msg != "" {
-					switch s.msgKind {
-					case trMsgOK:
-						ui.Row(c).AlignItems(ui.Center).Gap(6).Grow(1).Children(func() {
-							ui.Box(c).Size(7, 7).Radius(4).Background(t.Success).Shrink(0)
-							ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Success).LineHeight(1.4).Grow(1)
-						})
-					case trMsgBad:
-						ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Danger).LineHeight(1.4).Grow(1)
-					default:
-						ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.TextMuted).LineHeight(1.4).Grow(1)
-					}
 				}
 			})
 		}
