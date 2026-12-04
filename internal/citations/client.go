@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gotero/internal/netlimit"
 )
 
 const (
@@ -106,6 +108,9 @@ func (c *Client) get(ctx context.Context, u, what string) ([]byte, error) {
 		return nil, fmt.Errorf("连不上 %s: %w", what, err)
 	}
 	defer resp.Body.Close()
+	if err := netlimit.Check(resp, what, time.Now()); err != nil {
+		return nil, err
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s 返回 HTTP %d", what, resp.StatusCode)
 	}
