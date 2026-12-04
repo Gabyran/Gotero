@@ -71,12 +71,13 @@ type heatState struct {
 	pending map[heatWrite]float64
 	pend    float64
 
-	byRow  map[int64]store.ReadTimeHeat
-	byAtt  map[int64]store.ReadTimeHeat
-	detail map[int64]store.ReadTimeDetail
-	book   map[int64]store.ReadTimeDetail
-	ids    map[string]int64
-	openID int64
+	byRow   map[int64]store.ReadTimeHeat
+	byAtt   map[int64]store.ReadTimeHeat
+	detail  map[int64]store.ReadTimeDetail
+	missing map[int64]bool
+	book    map[int64]store.ReadTimeDetail
+	ids     map[string]int64
+	openID  int64
 }
 
 func (a *App) heatUse() *heatState {
@@ -89,6 +90,9 @@ func (a *App) heatUse() *heatState {
 	}
 	if h.detail == nil {
 		h.detail = map[int64]store.ReadTimeDetail{}
+	}
+	if h.missing == nil {
+		h.missing = map[int64]bool{}
 	}
 	if h.ids == nil {
 		h.ids = map[string]int64{}
@@ -264,9 +268,12 @@ func (a *App) heatDetailOf(id int64) (store.ReadTimeDetail, bool) {
 	if d, ok := h.detail[id]; ok {
 		return d, true
 	}
+	if h.missing[id] {
+		return store.ReadTimeDetail{}, false
+	}
 	d, ok := a.st.ReadTimeDetail(id)
 	if !ok {
-		delete(h.detail, id)
+		h.missing[id] = true
 		return store.ReadTimeDetail{}, false
 	}
 	h.detail[id] = d
@@ -278,6 +285,7 @@ func (a *App) heatRefresh(id int64) {
 		return
 	}
 	h := a.heatUse()
+	delete(h.missing, id)
 	d, ok := a.st.ReadTimeDetail(id)
 	if !ok {
 		delete(h.detail, id)
@@ -534,6 +542,7 @@ func (a *App) heatClear(ids []int64) {
 	}
 	h := a.heatUse()
 	h.detail = map[int64]store.ReadTimeDetail{}
+	h.missing = map[int64]bool{}
 	h.book = map[int64]store.ReadTimeDetail{}
 	h.byAtt = map[int64]store.ReadTimeHeat{}
 	h.byRow = map[int64]store.ReadTimeHeat{}
@@ -560,6 +569,7 @@ func (a *App) heatClearAll() {
 	}
 	h := a.heatUse()
 	h.detail = map[int64]store.ReadTimeDetail{}
+	h.missing = map[int64]bool{}
 	h.book = map[int64]store.ReadTimeDetail{}
 	h.byAtt = map[int64]store.ReadTimeHeat{}
 	h.byRow = map[int64]store.ReadTimeHeat{}
@@ -581,6 +591,7 @@ func (a *App) heatImportLegacy() {
 	}
 	h := a.heatUse()
 	h.detail = map[int64]store.ReadTimeDetail{}
+	h.missing = map[int64]bool{}
 	h.book = map[int64]store.ReadTimeDetail{}
 	h.byAtt = map[int64]store.ReadTimeHeat{}
 	h.byRow = map[int64]store.ReadTimeHeat{}

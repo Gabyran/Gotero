@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -18,15 +17,14 @@ const aiPaneWidth = 440
 
 func (r *nativeReader) aiView(c *ui.Context) {
 	r.aiLoad()
-	r.aiSettle()
 	k := r.aiState()
-	if _, _, ok := r.aiResolve(); !ok && len(k.msgs) == 0 && !k.busy {
+	if _, _, ok := r.aiResolve(); !ok && len(k.msgs) == 0 && k.run == nil {
 		r.aiNoModel(c)
 		return
 	}
 	r.aiHeader(c)
 	ui.Divider(c)
-	if k.conv == 0 && !k.busy {
+	if k.conv == 0 && k.run == nil {
 		r.aiFresh(c)
 	} else {
 		r.aiThread(c)
@@ -147,6 +145,7 @@ func (r *nativeReader) aiDeleteConv(id int64) {
 	if r.opts.NoteDB == nil {
 		return
 	}
+	r.aiStop()
 	r.opts.NoteDB.DeleteAIConversation(id)
 	r.aiReloadConvs()
 	k := r.aiState()
@@ -203,48 +202,59 @@ func (r *nativeReader) aiSuggestions(c *ui.Context, key string, qs []string) {
 	})
 }
 
+const (
+	aiRowLive = -1 - iota
+	aiRowErr
+	aiRowSug
+)
+
 func (r *nativeReader) aiThread(c *ui.Context) {
 	k := r.aiState()
-	k.mu.Lock()
-	busy, reading, partial, model := k.busy, k.reading, k.partial, k.model
-	k.mu.Unlock()
-	if k.scroll.MaxY > 0 && k.scroll.Y < k.scroll.MaxY-24 {
-		k.follow = false
-	} else {
-		k.follow = true
+	run := k.run
+	busy := run != nil
+	lastAnswer := -1
+	for i, m := range k.msgs {
+		if m.Role == "assistant" {
+			lastAnswer = i
+		}
 	}
-	if k.follow {
-		k.scroll.Y = math.MaxFloat32
+	rows := make([]int, 0, len(k.msgs)+2)
+	for i := range k.msgs {
+		rows = append(rows, i)
 	}
-	ui.Scroll(c.Key("ai-scroll")).Grow(1).FillWidth().TrackScroll(&k.scroll).Padding(6, 28, 10, 24).Children(func() {
-		ui.Column(c).FillWidth().Gap(26).Justify(ui.End).Grow(1).Children(func() {
-			lastAnswer := -1
-			for i, m := range k.msgs {
-				if m.Role == "assistant" {
-					lastAnswer = i
-				}
+	var sugs []string
+	switch {
+	case busy:
+		rows = append(rows, aiRowLive)
+	case k.err != nil:
+		rows = append(rows, aiRowErr)
+	case k.rev == nil && lastAnswer >= 0 && lastAnswer == len(k.msgs)-1:
+		if _, sugs = aichat.SplitFollowUps(k.msgs[lastAnswer].Text); len(sugs) > 0 {
+			rows = append(rows, aiRowSug)
+		}
+	}
+	k.list.Key = func(i int) any {
+		if rows[i] < 0 {
+			return rows[i]
+		}
+		return k.msgs[rows[i]].ID
+	}
+	ui.List(c.Key("ai-thread"), &k.list, len(rows), func(i int) {
+		switch row := rows[i]; row {
+		case aiRowLive:
+			r.aiStreaming(c, run)
+		case aiRowErr:
+			r.aiErrorBlock(c)
+		case aiRowSug:
+			r.aiSuggestions(c, fmt.Sprintf("ai-sug-%d", k.msgs[lastAnswer].ID), sugs)
+		default:
+			if m := k.msgs[row]; m.Role == "user" {
+				r.aiUserTurn(c, m)
+			} else {
+				r.aiAnswer(c, row, m, row == lastAnswer && row == len(k.msgs)-1 && !busy)
 			}
-			for i, m := range k.msgs {
-				if m.Role == "user" {
-					r.aiUserTurn(c, m)
-					continue
-				}
-				r.aiAnswer(c, i, m, i == lastAnswer && i == len(k.msgs)-1 && !busy)
-			}
-			if busy {
-				r.aiStreaming(c, reading, partial, model)
-			}
-			if k.err != nil && !busy {
-				r.aiErrorBlock(c)
-			}
-			if !busy && k.err == nil && lastAnswer >= 0 && lastAnswer == len(k.msgs)-1 {
-				_, sugs := aichat.SplitFollowUps(k.msgs[lastAnswer].Text)
-				if len(sugs) > 0 {
-					r.aiSuggestions(c, fmt.Sprintf("ai-sug-%d", k.msgs[lastAnswer].ID), sugs)
-				}
-			}
-		})
-	})
+		}
+	}).Grow(1).FillWidth().Padding(6, 28, 10, 24).Gap(26).Justify(ui.End)
 	if k.status != "" {
 		ui.Text(c, k.status).FontSize(11).TextColor(c.Theme().TextMuted).Padding(2, 24).SingleLine()
 	}
@@ -313,14 +323,25 @@ func (r *nativeReader) aiAnswer(c *ui.Context, i int, m store.AIMessage, last bo
 	if i > 0 && k.msgs[i-1].Role == "user" {
 		quote = k.msgs[i-1].Quote
 	}
+	revealing := false
+	if rv := k.rev; rv != nil && rv.msg == m.ID {
+		if body, revealing = rv.step(c, body); revealing {
+			c.Invalidate()
+		} else {
+			k.rev = nil
+		}
+	}
 	col := ui.Column(c.Key(fmt.Sprintf("ai-ans-%d", m.ID))).FillWidth().Gap(10)
 	hovered := col.Hovered()
 	col.Children(func() {
 		if m.Model != "" {
 			r.aiWho(c, m.Model, "")
 		}
-		r.aiMarkdownFor(c, fmt.Sprintf("ai-md-%d", m.ID), false).render(c, k.markdown(body))
+		r.aiMarkdownFor(c, fmt.Sprintf("ai-md-%d", m.ID), revealing).render(c, k.markdown(body))
 		row := ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Margin(0, 0, 0, -7)
+		if revealing {
+			row.Opacity(0)
+		}
 		if !hovered && !last {
 			row.Opacity(0)
 		}
@@ -360,13 +381,20 @@ func (r *nativeReader) aiAct(c *ui.Context, key, icon, label string) bool {
 	return b.Clicked()
 }
 
-func (r *nativeReader) aiStreaming(c *ui.Context, reading bool, partial, model string) {
+func (r *nativeReader) aiStreaming(c *ui.Context, run *aiRun) {
 	k := r.aiState()
+	partial, model := run.partial.String(), run.model
 	state := tr("正在写…")
-	if reading {
+	if run.phase == aiReading {
 		state = tr("正在读全文…")
 	}
 	body, _ := aichat.SplitFollowUps(partial)
+	if k.rev != nil {
+		var more bool
+		if body, more = k.rev.step(c, body); more {
+			c.Invalidate()
+		}
+	}
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
 		r.aiWho(c, model, state)
 		if strings.TrimSpace(body) == "" {
@@ -461,7 +489,7 @@ func (r *nativeReader) aiChip(c *ui.Context, key, icon, label, tip string, closa
 func (r *nativeReader) aiComposer(c *ui.Context) {
 	t := c.Theme()
 	k := r.aiState()
-	busy := k.busy
+	busy := k.run != nil
 	ui.Column(c).FillWidth().Padding(6, 20, 14, 20).Shrink(0).Children(func() {
 		box := ui.Column(c).FillWidth().Radius(14).Padding(10, 10, 8, 12).Gap(8).Background(t.Surface).Border(1, t.Border).Shadow(0, 1, 2, 0, t.Text.Alpha(0.04))
 		box.Children(func() {

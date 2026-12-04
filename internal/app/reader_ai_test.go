@@ -50,9 +50,11 @@ func aiFakeServer(t *testing.T, reply string, seen *[]string) *httptest.Server {
 	return srv
 }
 
-func aiWaitFor(t *testing.T, tt *ui.Tester, text string) {
+func aiWaitFor(t *testing.T, a *App, tt *ui.Tester, text string) {
 	t.Helper()
 	for i := 0; i < 400; i++ {
+		drainAppUIQueue(a)
+		tt.Advance(20 * time.Millisecond)
 		tt.Frame()
 		if tt.HasText(text) {
 			return
@@ -94,7 +96,7 @@ func TestReaderAIAsksStreamsAndCitesPages(t *testing.T) {
 	}
 	tt.Type("讲了什么")
 	tt.Key(0, ui.KeyEnter)
-	aiWaitFor(t, tt, "第二页用了什么方法？")
+	aiWaitFor(t, a, tt, "第二页用了什么方法？")
 	if !tt.HasText("讲了什么") || !tt.HasText("gpt-test") {
 		t.Fatalf("thread lacks the turn: %v", tt.Texts())
 	}
@@ -149,7 +151,7 @@ func TestReaderAIShowsHostInError(t *testing.T) {
 	tt.Click("提问")
 	tt.Type("hi")
 	tt.Key(0, ui.KeyEnter)
-	aiWaitFor(t, tt, "去设置")
+	aiWaitFor(t, a, tt, "去设置")
 	host := strings.TrimPrefix(srv.URL, "http://")
 	found := false
 	for _, s := range tt.Texts() {
@@ -222,6 +224,151 @@ func TestReaderContextTabsFollowUILanguage(t *testing.T) {
 	}
 }
 
+func aiHangingServer(t *testing.T, first string) (*httptest.Server, chan struct{}) {
+	t.Helper()
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": first}}}})
+		fmt.Fprintf(w, "data: %s\n\n", b)
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+			b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": "后半句。"}}}})
+			fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+		srv.Close()
+	})
+	return srv, release
+}
+
+func aiStartHanging(t *testing.T, first string) (*App, *ui.Tester, *nativeReader, chan struct{}) {
+	t.Helper()
+	srv, release := aiHangingServer(t, first)
+	a, ids := readerInfoTabsApp(t)
+	a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders([]aichat.Provider{{ID: "t", BaseURL: srv.URL + "/v1", Key: "k", Models: []string{"m"}}}))
+	a.st.SetPref(aichat.PrefDefault, "t/m")
+	_, tt := aiReaderAppFrom(t, a, ids)
+	tt.Click("提问")
+	tt.Type("讲了什么")
+	tt.Key(0, ui.KeyEnter)
+	aiWaitFor(t, a, tt, first)
+	return a, tt, a.tabs().cur.r, release
+}
+
+func aiAnswers(t *testing.T, a *App, conv int64) []string {
+	t.Helper()
+	msgs, err := a.st.AIMessages(conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, m := range msgs {
+		if m.Role == "assistant" {
+			out = append(out, m.Text)
+		}
+	}
+	return out
+}
+
+func TestReaderAIStopKeepsPartialAtOnce(t *testing.T) {
+	a, tt, r, _ := aiStartHanging(t, "前半句，")
+	conv := r.aiState().conv
+	if err := tt.Click("停下"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if r.aiState().run != nil || tt.HasText("正在写…") {
+		t.Fatalf("still streaming after stop: %v", tt.Texts())
+	}
+	if got := aiAnswers(t, a, conv); len(got) != 1 || got[0] != "前半句，" {
+		t.Fatalf("stored %q", got)
+	}
+}
+
+func TestReaderAISwitchConversationMidStream(t *testing.T) {
+	a, tt, r, _ := aiStartHanging(t, "前半句，")
+	conv := r.aiState().conv
+	if err := tt.Click("新对话"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 3)
+	if !tt.HasText("问这篇文献") || tt.HasText("正在写…") || tt.HasText("前半句，") {
+		t.Fatalf("old stream leaked into new conversation: %v", tt.Texts())
+	}
+	if got := aiAnswers(t, a, conv); len(got) != 1 || got[0] != "前半句，" {
+		t.Fatalf("old conversation stored %q", got)
+	}
+}
+
+func TestReaderAISettlesWhileTabHidden(t *testing.T) {
+	a, tt, r, release := aiStartHanging(t, "前半句，")
+	conv := r.aiState().conv
+	if err := tt.Click("笔记"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	close(release)
+	for i := 0; i < 400 && r.aiState().run != nil; i++ {
+		drainAppUIQueue(a)
+		tt.Frame()
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := aiAnswers(t, a, conv); len(got) != 1 || got[0] != "前半句，后半句。" {
+		t.Fatalf("hidden tab stored %q", got)
+	}
+}
+
+func TestReaderAICloseKeepsPartial(t *testing.T) {
+	a, _, r, _ := aiStartHanging(t, "前半句，")
+	conv := r.aiState().conv
+	r.close()
+	if got := aiAnswers(t, a, conv); len(got) != 1 || got[0] != "前半句，" {
+		t.Fatalf("close stored %q", got)
+	}
+}
+
+func TestReaderAIRevealsBurstGradually(t *testing.T) {
+	reply := strings.Repeat("渲染管线里的缓存失效。", 40) + "\n\n【追问】\n- 下一步呢？"
+	srv := aiFakeServer(t, reply, new([]string))
+	a, ids := readerInfoTabsApp(t)
+	a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders([]aichat.Provider{{ID: "t", BaseURL: srv.URL + "/v1", Key: "k", Models: []string{"m"}}}))
+	a.st.SetPref(aichat.PrefDefault, "t/m")
+	_, tt := aiReaderAppFrom(t, a, ids)
+	r := a.tabs().cur.r
+	tt.Click("提问")
+	tt.Type("讲了什么")
+	tt.Key(0, ui.KeyEnter)
+	for i := 0; i < 400 && r.aiState().run != nil; i++ {
+		drainAppUIQueue(a)
+		time.Sleep(2 * time.Millisecond)
+	}
+	if r.aiState().run != nil {
+		t.Fatal("stream never finished")
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	rv := r.aiState().rev
+	if rv == nil || rv.shown == 0 || rv.shown >= len(reply)/2 {
+		t.Fatalf("burst not paced: %+v", rv)
+	}
+	if tt.HasText("下一步呢？") {
+		t.Fatal("follow-ups showed before the answer finished revealing")
+	}
+	aiWaitFor(t, a, tt, "下一步呢？")
+	if r.aiState().rev != nil {
+		t.Fatal("reveal state left over")
+	}
+}
+
 func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 	ocrSetAvailable(t, func() bool { return true })
 	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
@@ -273,7 +420,7 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 
 	// 1. Ask before OCR -> system prompt has no body text.
 	r.aiAsk("OCR前问一次")
-	aiWaitFor(t, tt, "第1次回答完毕。")
+	aiWaitFor(t, a, tt, "第1次回答完毕。")
 
 	mu.Lock()
 	if len(sysPrompts) != 1 {
@@ -299,7 +446,7 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 
 	// 3. Ask again after OCR in the same reader tab -> must read fresh OCR text!
 	r.aiAsk("OCR后再问一次")
-	aiWaitFor(t, tt, "第2次回答完毕。")
+	aiWaitFor(t, a, tt, "第2次回答完毕。")
 
 	mu.Lock()
 	if len(sysPrompts) != 2 {
@@ -385,11 +532,11 @@ func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
 
 	// Now let request 1 settle; it must NOT write pre-OCR empty pages into k.pages.
 	close(releaseReq1)
-	aiWaitFor(t, tt, "并发第1次回答。")
+	aiWaitFor(t, a, tt, "并发第1次回答。")
 
 	// Ask request 2 -> must read post-OCR text from the reopened document.
 	r.aiAsk("并发问题2")
-	aiWaitFor(t, tt, "并发第2次回答。")
+	aiWaitFor(t, a, tt, "并发第2次回答。")
 
 	mu.Lock()
 	afterPrompt := sysPrompts[len(sysPrompts)-1]
@@ -398,4 +545,3 @@ func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
 		t.Fatalf("post-OCR prompt after concurrent settle missing OCR text: %q", afterPrompt)
 	}
 }
-

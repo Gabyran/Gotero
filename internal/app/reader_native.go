@@ -293,6 +293,7 @@ func (r *nativeReader) close() {
 		return
 	}
 	r.closed = true
+	r.aiStop()
 	r.flushReaderNote()
 	r.saveState()
 	if r.fillStop != nil {
