@@ -213,15 +213,247 @@ body {
   color: var(--muted);
 }
 
-.select {
+.target-picker {
+  position: relative;
+}
+
+.target-trigger {
   width: 100%;
-  height: 32px;
-  padding: 0 8px;
+  min-height: 34px;
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: #fff;
   color: var(--text);
   font-size: 13px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.target-trigger:hover {
+  border-color: #c5cdd9;
+}
+
+.target-trigger:focus-visible,
+.target-trigger[aria-expanded="true"] {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(0, 125, 156, 0.14);
+}
+
+.target-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.target-trigger-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.target-trigger-caret {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.target-trigger[aria-expanded="true"] .target-trigger-caret {
+  transform: rotate(180deg);
+}
+
+.target-menu {
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(27, 34, 48, 0.08);
+  overflow: hidden;
+}
+
+.target-search-wrap {
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+  background: #fafbfc;
+}
+
+.target-search-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--text);
+  background: #fff;
+}
+
+.target-search-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.target-tree {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 232px;
+  overflow-y: auto;
+}
+
+.target-node {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.target-node:hover {
+  background: #f3f6fa;
+}
+
+.target-node.selected {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.target-guides {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: stretch;
+  flex-shrink: 0;
+}
+
+.target-guide {
+  position: relative;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.target-guide.line::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: #d8dee7;
+}
+
+.target-guide.branch::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: -4px;
+  bottom: 50%;
+  width: 1px;
+  background: #d8dee7;
+}
+
+.target-guide.branch::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 7px;
+  height: 1px;
+  background: #d8dee7;
+}
+
+.target-guide.branch.has-next::before {
+  bottom: -4px;
+}
+
+.target-fold {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.target-fold:hover {
+  background: rgba(27, 34, 48, 0.08);
+  color: var(--text);
+}
+
+.target-fold-spacer {
+  width: 16px;
+  flex-shrink: 0;
+}
+
+.target-node-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.target-node.selected .target-node-icon {
+  color: var(--primary);
+}
+
+.target-node.is-library .target-node-name {
+  font-weight: 600;
+}
+
+.target-node-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.target-node-check {
+  font-size: 12px;
+  color: var(--primary);
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+.target-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.target-path {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  word-break: break-word;
 }
 
 .checkbox-row {

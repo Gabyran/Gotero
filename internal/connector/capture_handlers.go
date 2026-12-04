@@ -120,6 +120,8 @@ func (s *CaptureServer) handleCaptureTargets(w http.ResponseWriter, r *http.Requ
 			"name":          lib.Name,
 			"type":          "library",
 			"level":         0,
+			"parentId":      "",
+			"path":          []string{lib.Name},
 			"filesEditable": lib.FilesEditable,
 		})
 		colls, err := s.store.Collections(ctx, lib.ID)
@@ -127,19 +129,18 @@ func (s *CaptureServer) handleCaptureTargets(w http.ResponseWriter, r *http.Requ
 			writeCaptureJSON(w, http.StatusInternalServerError, map[string]string{"error": "STORE_ERROR"})
 			return
 		}
-		for _, c := range colls {
-			level := c.Level
-			if level == 0 {
-				level = 1
-			}
+		for _, c := range orderCollectionsForTargets(lib, colls) {
 			targets = append(targets, map[string]any{
 				"id":            c.TreeViewID(),
 				"libraryID":     lib.ID,
 				"collectionID":  c.ID,
 				"collectionKey": c.Key,
+				"parentKey":     c.ParentKey,
+				"parentId":      c.ParentID,
 				"name":          c.Name,
 				"type":          "collection",
-				"level":         level,
+				"level":         c.Level,
+				"path":          c.Path,
 				"filesEditable": lib.FilesEditable,
 			})
 		}
