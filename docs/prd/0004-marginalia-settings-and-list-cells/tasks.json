@@ -76,7 +76,240 @@
     },
     {
       "id": "WP-3",
-      "title": "分区改版 A：导出、引用、阅读器（收进常规里的阅读选项）、高级",
+      "title": "分区改版：快捷键",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/settings_keys.go",
+        "internal/app/settings_keys_test.go",
+        "internal/i18n/locales/en-US.ui-wp3.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_keys.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "快捷键行右侧画键帽，冲突行用 Warning 标出"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-4",
+      "title": "分区改版：菜单管理",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/settings_menu.go",
+        "internal/app/settings_menu_test.go",
+        "internal/i18n/locales/en-US.ui-wp4.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_menu.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "拖动把手画进行内（修复把手画在行外的 bug）"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-5",
+      "title": "分区改版：标签",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/tags_settings.go",
+        "internal/app/tags_settings_test.go",
+        "internal/app/tags_shots_test.go",
+        "internal/i18n/locales/en-US.ui-wp5.json"
+      ],
+      "existing_refs": [
+        "internal/app/tags_settings.go",
+        "internal/app/tags_settings_test.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-6",
+      "title": "分区改版：同步",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/webdav_sync_ui.go",
+        "internal/app/webdav_sync_ui_test.go",
+        "internal/i18n/locales/en-US.ui-wp6.json"
+      ],
+      "existing_refs": [
+        "internal/app/webdav_sync_ui.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "只改界面，不改 WebDAV 协议与存储"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-7",
+      "title": "分区改版：浏览器扩展",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/capture_ext_ui.go",
+        "internal/app/capture_ext_ui_test.go",
+        "internal/i18n/locales/en-US.ui-wp7.json"
+      ],
+      "existing_refs": [
+        "internal/app/capture_ext_ui.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "只改界面，不改连接器协议"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-8",
+      "title": "分区改版：翻译",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/langtr_settings.go",
+        "internal/app/langtr_settings_test.go",
+        "internal/app/langtr_shots_test.go",
+        "internal/i18n/locales/en-US.ui-wp8.json"
+      ],
+      "existing_refs": [
+        "internal/app/langtr_settings.go",
+        "internal/app/langtr_settings_test.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-9",
+      "title": "分区改版：术语库",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/termbase.go",
+        "internal/app/termbase_test.go",
+        "internal/app/vocab_shots_test.go",
+        "internal/i18n/locales/en-US.ui-wp9.json"
+      ],
+      "existing_refs": [
+        "internal/app/termbase.go",
+        "internal/app/termbase_test.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "空库时给一个说明加导入按钮的空状态"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-10",
+      "title": "分区改版：被引次数",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/cited_settings.go",
+        "internal/app/cited_settings_test.go",
+        "internal/app/cited_shots_test.go",
+        "internal/i18n/locales/en-US.ui-wp10.json"
+      ],
+      "existing_refs": [
+        "internal/app/cited_settings.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-11",
+      "title": "分区改版：外观",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/appearance.go",
+        "internal/app/appearance_test.go",
+        "internal/app/settings_cards_appearance_test.go",
+        "internal/i18n/locales/en-US.ui-wp11.json"
+      ],
+      "existing_refs": [
+        "internal/app/appearance.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "配色方案在最上，六支墨色预设色块"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-12",
+      "title": "分区改版：常规收尾、阅读器、导出、引用、高级",
       "wave": 2,
       "status": "pending",
       "owner_role": "Hydrogen",
@@ -90,7 +323,7 @@
         "internal/app/autobib_settings.go",
         "internal/app/settings_openurl.go",
         "internal/app/settings_cards_a_test.go",
-        "internal/i18n/locales/en-US.ui-wp3.json"
+        "internal/i18n/locales/en-US.ui-wp12.json"
       ],
       "existing_refs": [
         "internal/app/settings_reader.go",
@@ -98,7 +331,7 @@
         "internal/app/settings_openurl.go"
       ],
       "acceptance": [
-        "四个分区照画板改卡片行",
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
         "阅读器选项与图书馆定位从常规迁入阅读器/高级",
         "隐藏「标题下显示进度」开关但不删偏好键"
       ],
@@ -107,79 +340,34 @@
         "go list ./... | grep -v third_party | xargs go vet",
         "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
       ],
-      "rollback": "按 PR revert"
+      "rollback": "按 PR revert；偏好键不变"
     },
     {
-      "id": "WP-4",
-      "title": "分区改版 B：外观、快捷键、菜单管理、标签",
+      "id": "WP-13",
+      "title": "分区改版：期刊分区",
       "wave": 2,
       "status": "pending",
       "owner_role": "Hydrogen",
       "depends_on": [
-        "WP-1"
-      ],
-      "allowed_paths": [
-        "internal/app/appearance.go",
-        "internal/app/appearance_test.go",
-        "internal/app/settings_keys.go",
-        "internal/app/settings_keys_test.go",
-        "internal/app/settings_menu.go",
-        "internal/app/tags_settings.go",
-        "internal/app/settings_cards_b_test.go",
-        "internal/i18n/locales/en-US.ui-wp4.json"
-      ],
-      "existing_refs": [
-        "internal/app/settings_keys.go",
-        "internal/app/settings_menu.go",
-        "internal/app/tags_settings.go"
-      ],
-      "acceptance": [
-        "四个分区照画板改卡片行",
-        "菜单管理拖动把手放进行内（修复把手画在行外的 bug）"
-      ],
-      "verify_cmds": [
-        "go test -count=1 ./internal/doccheck ./internal/i18n",
-        "go list ./... | grep -v third_party | xargs go vet",
-        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
-      ],
-      "rollback": "按 PR revert"
-    },
-    {
-      "id": "WP-5",
-      "title": "分区改版 C：同步、浏览器扩展、翻译、术语库、期刊分区、被引次数",
-      "wave": 2,
-      "status": "pending",
-      "owner_role": "Hydrogen",
-      "depends_on": [
-        "WP-1",
         "WP-2"
       ],
       "allowed_paths": [
-        "internal/app/webdav_sync_ui.go",
-        "internal/app/capture_ext_ui.go",
-        "internal/app/langtr_settings.go",
-        "internal/app/termbase.go",
         "internal/app/jrank.go",
-        "internal/app/cited_settings.go",
-        "internal/app/settings_cards_c_test.go",
-        "internal/i18n/locales/en-US.ui-wp5.json"
+        "internal/app/settings_cards_rank_test.go",
+        "internal/i18n/locales/en-US.ui-wp13.json"
       ],
       "existing_refs": [
-        "internal/app/webdav_sync_ui.go",
-        "internal/app/capture_ext_ui.go",
-        "internal/app/langtr_settings.go",
-        "internal/app/termbase.go",
-        "internal/app/cited_settings.go"
+        "internal/app/jrank.go"
       ],
       "acceptance": [
-        "六个分区照画板改卡片行，只改界面不改同步/抓取协议"
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
       ],
       "verify_cmds": [
         "go test -count=1 ./internal/doccheck ./internal/i18n",
         "go list ./... | grep -v third_party | xargs go vet",
         "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
       ],
-      "rollback": "按 PR revert"
+      "rollback": "按 PR revert；偏好键不变"
     }
   ]
 }
