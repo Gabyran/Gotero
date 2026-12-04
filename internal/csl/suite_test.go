@@ -115,7 +115,7 @@ func runSuiteTest(t *testing.T, name string, fields map[string]string) suiteResu
 		lang = st.defaultLocale
 	}
 	locales := map[string]string{"en-US": suiteLocale(t)}
-	if langFamily(lang) != "en" {
+	if lang != "en-US" {
 		if xml, ok := readSuiteLocaleFile(lang); ok {
 			locales[lang] = xml
 		}
@@ -126,15 +126,14 @@ func runSuiteTest(t *testing.T, name string, fields map[string]string) suiteResu
 		return res
 	}
 	e.parseNames = true
-	var ids []string
 	for i, raw := range rawItems {
 		id := jsonString(raw["id"])
 		if id == "" {
 			id = "ITEM-" + itoa(i+1)
 		}
 		e.putItem(id, raw)
-		ids = append(ids, id)
 	}
+	ids := append([]string(nil), e.order...)
 	if cit, ok := fields["CITATIONS"]; ok {
 		res.got = runCitations(t, e, cit, mode)
 		res.want = strings.TrimRight(fields["RESULT"], " \t\r\n")
@@ -144,6 +143,28 @@ func runSuiteTest(t *testing.T, name string, fields map[string]string) suiteResu
 	switch mode {
 	case "bibliography":
 		e.updateItems(ids)
+		if ci, ok := fields["CITATION-ITEMS"]; ok {
+			var raw [][]map[string]any
+			if err := json.Unmarshal([]byte(ci), &raw); err == nil {
+				var clusters [][]citeItem
+				for _, cluster := range raw {
+					var items []citeItem
+					for _, m := range cluster {
+						items = append(items, citeItem{
+							id:      jsonString(m["id"]),
+							locator: jsonString(m["locator"]),
+							label:   jsonString(m["label"]),
+							prefix:  jsonString(m["prefix"]),
+							suffix:  jsonString(m["suffix"]),
+						})
+					}
+					clusters = append(clusters, items)
+				}
+				if len(clusters) > 0 {
+					e.registerClusters(clusters)
+				}
+			}
+		}
 		bib := e.makeBibliography()
 		if bib == nil {
 			res.got = "no-bibliography"
@@ -167,19 +188,44 @@ func runSuiteTest(t *testing.T, name string, fields map[string]string) suiteResu
 			for _, cluster := range raw {
 				var items []citeItem
 				for _, m := range cluster {
-					items = append(items, citeItem{
-						id:      jsonString(m["id"]),
-						locator: jsonString(m["locator"]),
-						label:   jsonString(m["label"]),
-						prefix:  jsonString(m["prefix"]),
-						suffix:  jsonString(m["suffix"]),
-					})
+					ci := citeItem{
+						id:             jsonString(m["id"]),
+						locator:        jsonString(m["locator"]),
+						label:          jsonString(m["label"]),
+						prefix:         jsonString(m["prefix"]),
+						suffix:         jsonString(m["suffix"]),
+						suppressAuthor: m["suppress-author"] == true,
+						authorOnly:     m["author-only"] == true,
+					}
+					if p, ok := m["position"].(float64); ok {
+						ci.hasPosition = true
+						ci.position = int(p)
+					}
+					if fn, ok := m["first-reference-note-number"].(float64); ok {
+						ci.firstRefNote = int(fn)
+					}
+					if nn, ok := m["near-note"]; ok {
+						ci.hasNearNote = true
+						ci.nearNote = nn == true || jsonString(nn) == "1" || jsonString(nn) == "true"
+					}
+					items = append(items, ci)
 				}
 				clusters = append(clusters, items)
 			}
 		} else {
+			e.updateItems(ids)
+			sortedIDs := ids
+			if e.style.bibliography != nil {
+				if s := e.style.bibliography.kid("sort"); s != nil {
+					sorted := e.sortItems(e.renderItems(), "bibliography", s)
+					sortedIDs = make([]string, len(sorted))
+					for i, it := range sorted {
+						sortedIDs[i] = it.id
+					}
+				}
+			}
 			var items []citeItem
-			for _, id := range ids {
+			for _, id := range sortedIDs {
 				items = append(items, citeItem{id: id})
 			}
 			clusters = append(clusters, items)
@@ -228,6 +274,9 @@ func TestSuite(t *testing.T) {
 		if fields["MODE"] == "" {
 			continue
 		}
+		if f := os.Getenv("CSL_FILTER"); f != "" && !strings.Contains(name, f) {
+			continue
+		}
 		res := runSuiteTest(t, name, fields)
 		if res.skipped {
 			skipped++
@@ -246,7 +295,7 @@ func TestSuite(t *testing.T) {
 	}
 	if cat := os.Getenv("CSL_CATEGORY"); cat != "" {
 		for _, r := range results {
-			if r.ok || !strings.HasPrefix(r.name, cat) {
+			if r.ok || (cat != "*" && !strings.HasPrefix(r.name, cat)) {
 				continue
 			}
 			t.Logf("%s\n got: %q\nwant: %q", r.name, r.got, r.want)
@@ -327,13 +376,35 @@ func parseCiteItems(v any) []citeItem {
 	return out
 }
 
+func parsePrePost(v any) [][2]any {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	var out [][2]any
+	for _, elem := range arr {
+		pair, ok := elem.([]any)
+		if !ok || len(pair) < 2 {
+			continue
+		}
+		id := jsonString(pair[0])
+		note := 0
+		if n, ok := pair[1].(float64); ok {
+			note = int(n)
+		}
+		out = append(out, [2]any{id, note})
+	}
+	return out
+}
+
 func runCitations(t *testing.T, e *engine, raw, mode string) string {
 	var steps [][]any
 	if err := json.Unmarshal([]byte(raw), &steps); err != nil {
 		return "citations-parse-error"
 	}
 	var doc []*docCitation
-	recompute := func() (map[string]bool, []string) {
+	byID := map[string]*docCitation{}
+	recompute := func(targetID string, oldTexts map[string]string) map[string]bool {
 		var groups [][]citeItem
 		var ids []string
 		for _, dc := range doc {
@@ -346,16 +417,16 @@ func runCitations(t *testing.T, e *engine, raw, mode string) string {
 		e.registerClusters(groups)
 		st := newDocState()
 		changed := map[string]bool{}
-		var texts []string
 		for _, dc := range doc {
 			text := e.citationTextWith(&citationCluster{id: dc.id, items: dc.items, noteIndex: dc.note}, st)
-			if text != dc.text {
+			if dc.id == targetID {
+				changed[dc.id] = true
+			} else if old, ok := oldTexts[dc.id]; !ok || text != old {
 				changed[dc.id] = true
 			}
 			dc.text = text
-			texts = append(texts, text)
 		}
-		return changed, texts
+		return changed
 	}
 	var lastChanged map[string]bool
 	for _, step := range steps {
@@ -374,30 +445,52 @@ func runCitations(t *testing.T, e *engine, raw, mode string) string {
 				note = int(n)
 			}
 		}
-		pos := -1
-		for i, dc := range doc {
-			if dc.id == id {
-				pos = i
-				break
-			}
+		oldTexts := map[string]string{}
+		for _, dc := range doc {
+			oldTexts[dc.id] = dc.text
 		}
-		if pos >= 0 {
-			doc[pos].items = items
-			doc[pos].note = note
+		cur := byID[id]
+		if cur == nil {
+			cur = &docCitation{id: id}
+		}
+		cur.items = items
+		cur.note = note
+		if len(step) >= 3 {
+			var newDoc []*docCitation
+			newByID := map[string]*docCitation{}
+			for _, p := range parsePrePost(step[1]) {
+				pid := p[0].(string)
+				pnote := p[1].(int)
+				dc := byID[pid]
+				if dc == nil {
+					dc = &docCitation{id: pid}
+				}
+				dc.note = pnote
+				newDoc = append(newDoc, dc)
+				newByID[pid] = dc
+			}
+			newDoc = append(newDoc, cur)
+			newByID[id] = cur
+			for _, p := range parsePrePost(step[2]) {
+				pid := p[0].(string)
+				pnote := p[1].(int)
+				dc := byID[pid]
+				if dc == nil {
+					dc = &docCitation{id: pid}
+				}
+				dc.note = pnote
+				newDoc = append(newDoc, dc)
+				newByID[pid] = dc
+			}
+			doc = newDoc
+			byID = newByID
 		} else {
-			insert := len(doc)
-			if pre, ok := step[1].([]any); ok && len(pre) > 0 {
-				insert = len(pre)
+			if _, exists := byID[id]; !exists {
+				doc = append(doc, cur)
+				byID[id] = cur
 			}
-			if insert > len(doc) {
-				insert = len(doc)
-			}
-			dc := &docCitation{id: id, items: items, note: note}
-			doc = append(doc, nil)
-			copy(doc[insert+1:], doc[insert:])
-			doc[insert] = dc
 		}
-		lastChanged, _ = recompute()
+		lastChanged = recompute(id, oldTexts)
 	}
 	if mode == "bibliography" {
 		bib := e.makeBibliography()

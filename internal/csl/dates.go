@@ -10,6 +10,9 @@ func (c *ctx) renderDate(n *node) *rt {
 	if varName == "" {
 		return nil
 	}
+	if c.usedVars[varName] {
+		return nil
+	}
 	if c.justLooking && varName == "accessed" {
 		return nil
 	}
@@ -19,6 +22,12 @@ func (c *ctx) renderDate(n *node) *rt {
 		return nil
 	}
 	if d.literal != "" {
+		if c.substitute {
+			if c.usedVars == nil {
+				c.usedVars = map[string]bool{}
+			}
+			c.usedVars[varName] = true
+		}
 		c.markVar(true)
 		return c.finish(n, txt(d.literal))
 	}
@@ -55,6 +64,12 @@ func (c *ctx) renderDate(n *node) *rt {
 	if inner == nil {
 		c.markVar(false)
 		return nil
+	}
+	if c.substitute {
+		if c.usedVars == nil {
+			c.usedVars = map[string]bool{}
+		}
+		c.usedVars[varName] = true
 	}
 	c.markVar(true)
 	return c.finish(n, inner)

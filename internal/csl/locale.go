@@ -272,6 +272,18 @@ func (l *localeSet) hasTerm(name, form string) bool {
 	return ok
 }
 
+func (l *localeSet) exactTerm(name, form string) (string, bool) {
+	if l == nil {
+		return "", false
+	}
+	for _, loc := range l.chain {
+		if v, ok := loc.terms[termKey(name, form, "")]; ok && v.hasSingle {
+			return v.single, true
+		}
+	}
+	return "", false
+}
+
 func (l *localeSet) termGenderAttr(name, form string) string {
 	if form == "" {
 		form = "long"

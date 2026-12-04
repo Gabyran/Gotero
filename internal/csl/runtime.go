@@ -80,6 +80,30 @@ func (e *engine) putItem(id string, raw map[string]any) {
 	e.items[id] = it
 }
 
+func (e *engine) sortUsesCitationNumber(sortNode *node) bool {
+	var scan func(n *node, depth int) bool
+	scan = func(n *node, depth int) bool {
+		if n == nil || depth > 24 {
+			return false
+		}
+		if n.attr("variable") == "citation-number" {
+			return true
+		}
+		if m := n.attr("macro"); m != "" && e.style != nil {
+			if scan(e.style.macros[m], depth+1) {
+				return true
+			}
+		}
+		for _, k := range n.kids {
+			if scan(k, depth+1) {
+				return true
+			}
+		}
+		return false
+	}
+	return scan(sortNode, 0)
+}
+
 func (e *engine) updateItems(ids []string) {
 	e.itemGen++
 	e.renderIDs = nil
@@ -110,6 +134,14 @@ func (e *engine) updateItems(ids []string) {
 		}
 		if len(cluster) > 0 {
 			e.registerClusters([][]citeItem{cluster})
+		}
+	}
+	if e.style != nil && e.style.bibliography != nil {
+		if s := e.style.bibliography.kid("sort"); s != nil && !e.sortUsesCitationNumber(s) {
+			sorted := e.sortItems(e.renderItems(), "bibliography", s)
+			for i, it := range sorted {
+				e.citationNumbers[it.id] = i + 1
+			}
 		}
 	}
 }

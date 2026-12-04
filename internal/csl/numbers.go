@@ -10,6 +10,7 @@ var (
 	reNumberToken  = regexp.MustCompile(`^([0-9]*[a-zA-Z]+0*)?([0-9]+[a-zA-Z]*)$`)
 	rePageRange    = regexp.MustCompile(`(?:[0-9]*[a-zA-Z]+0*)?[0-9]+[a-z]*\s*[-–]\s*(?:[0-9]*[a-zA-Z]+0*)?[0-9]+[a-z]*`)
 	reSpacedHyphen = regexp.MustCompile(`\s*[-–]\s*`)
+	reDigitHyphen  = regexp.MustCompile(`([0-9]+)\s*-\s*([0-9]+)`)
 	reNumberSplit  = regexp.MustCompile(`\s*&\s*|\s*[,;]\s*|\s+and\s+|\s*[-–]\s*`)
 )
 
@@ -18,10 +19,19 @@ func (c *ctx) renderNumber(n *node) *rt {
 	if varName == "" {
 		return nil
 	}
+	if c.usedVars[varName] {
+		return nil
+	}
 	val, ok := c.variableString(varName, "")
 	c.markVar(ok && val != "")
 	if !ok || val == "" {
 		return nil
+	}
+	if c.substitute {
+		if c.usedVars == nil {
+			c.usedVars = map[string]bool{}
+		}
+		c.usedVars[varName] = true
 	}
 	form := n.attr("form")
 	if form == "" {
@@ -41,6 +51,8 @@ func (c *ctx) renderNumber(n *node) *rt {
 func (c *ctx) formatNumberValue(varName, val, form, gender string) string {
 	if varName == "page" {
 		val = c.manglePage(val)
+	} else if isNumeric(val) {
+		val = reDigitHyphen.ReplaceAllString(val, "${1}\u2013${2}")
 	}
 	switch form {
 	case "ordinal", "long-ordinal":
@@ -444,13 +456,17 @@ func (c *ctx) renderLabel(n *node) *rt {
 		}
 		plural = len(names) > 1
 	case varName == "locator":
-		if c.cite == nil || c.cite.locator == "" {
+		if c.cite == nil || strings.TrimSpace(c.cite.locator) == "" {
 			c.markVar(false)
 			return nil
 		}
-		label := c.cite.label
+		label := strings.ReplaceAll(c.cite.label, " ", "-")
 		if label == "" {
 			label = "page"
+		}
+		if (c.cite.label == "" || label == "page") && c.hasLeadingLocatorLabel(c.cite.locator) {
+			c.markVar(true)
+			return nil
 		}
 		termName = label
 		plural = c.pluralFromLocator(c.cite.locator)
@@ -501,6 +517,45 @@ func (c *ctx) labelText(termName, form string, plural bool) *rt {
 		return nil
 	}
 	return txt(val)
+}
+
+var locatorTermNames = []string{
+	"book", "chapter", "column", "figure", "folio", "issue", "line", "note",
+	"opus", "page", "paragraph", "part", "section", "sub-verbo", "verse", "volume",
+}
+
+func (c *ctx) hasLeadingLocatorLabel(raw string) bool {
+	if c.loc == nil {
+		return false
+	}
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	for _, name := range locatorTermNames {
+		for _, form := range []string{"long", "short", "symbol"} {
+			for _, plural := range []bool{false, true} {
+				t, ok := c.loc.term(name, form, plural)
+				if !ok || t == "" || len(s) <= len(t) {
+					continue
+				}
+				if strings.EqualFold(s[:len(t)], t) && (s[len(t)] == ' ' || s[len(t)] == '\u00a0') {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (c *ctx) mangleLocator(raw string) string {
+	v := c.manglePage(strings.TrimSpace(raw))
+	if c.loc != nil {
+		if amp, ok := c.loc.exactTerm("and", "symbol"); ok && amp != "" && amp != "&" {
+			v = strings.ReplaceAll(v, " & ", " "+amp+" ")
+		}
+	}
+	return v
 }
 
 func (c *ctx) pluralFromLocator(v string) bool {

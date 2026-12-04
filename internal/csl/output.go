@@ -44,14 +44,17 @@ type decoAttr struct {
 }
 
 type rt struct {
-	text    string
-	kids    []*rt
-	deco    []decoAttr
-	noCase  bool
-	noDecor bool
-	display string
-	splice  bool
-	raw     string
+	text        string
+	kids        []*rt
+	deco        []decoAttr
+	noCase      bool
+	noDecor     bool
+	isTerm      bool
+	rawQuotes   bool
+	presetQuote int
+	display     string
+	splice      bool
+	raw         string
 }
 
 func expandParts(parts []*rt) []*rt {
@@ -332,6 +335,7 @@ var superscriptMap = map[rune]string{
 	'ˀ': "ʔ",
 	'ˁ': "ʕ",
 	'ۥ': "و",
+	'ۦ': "ي",
 }
 
 var (
@@ -404,6 +408,16 @@ func typographicTree(r *rt, loc *localeSet) {
 	}
 	var leaves []leafRef
 	collectLeaves(r, &leaves)
+	for _, lf := range leaves {
+		if !lf.leaf.rawQuotes && lf.leaf.presetQuote == 0 {
+			if strings.Contains(lf.leaf.text, "« ") {
+				lf.leaf.text = strings.ReplaceAll(lf.leaf.text, "« ", "«\u202f")
+			}
+			if strings.Contains(lf.leaf.text, " »") {
+				lf.leaf.text = strings.ReplaceAll(lf.leaf.text, " »", "\u202f»")
+			}
+		}
+	}
 	processQuotes(leaves, openTerm, closeTerm, innerOpen, innerClose)
 	adjustPunctuation(leaves)
 	if loc.boolOpt("punctuation-in-quote") {
@@ -419,89 +433,91 @@ const (
 	quoteClose
 	quoteApostrophe
 	quoteRaw
+	quotePresetOpen
+	quotePresetClose
 )
 
 type quoteChar struct {
-	leaf *rt
-	off  int
-	r    rune
-	size int
+	leaf   *rt
+	r      rune
+	repl   string
+	block  int
+	raw    bool
+	preset int
 }
 
-func quoteGlyphs(openTerm, closeTerm, innerOpen, innerClose string) (openers, closers map[rune]bool) {
-	openers = map[rune]bool{'"': true, '\'': true}
-	closers = map[rune]bool{'"': true, '\'': true}
-	for _, s := range []string{"\u201c", "\u2018"} {
-		r := []rune(s)[0]
-		openers[r] = true
-	}
-	for _, s := range []string{"\u201d", "\u2019", "\u201c"} {
-		r := []rune(s)[0]
-		closers[r] = true
-	}
-	delete(openers, '\u201d')
-	delete(openers, '\u2019')
-	closers['\u201c'] = false
-	for _, s := range []string{openTerm} {
-		if s == "" {
-			continue
-		}
-		rs := []rune(s)
-		if len(rs) == 1 {
-			openers[rs[0]] = true
-			closers[rs[0]] = false
-		}
-	}
-	for _, s := range []string{closeTerm} {
-		if s == "" {
-			continue
-		}
-		rs := []rune(s)
-		if len(rs) == 1 {
-			closers[rs[0]] = true
-			openers[rs[0]] = false
-		}
-	}
-	return openers, closers
+func isSingleQuoteGlyph(r rune) bool {
+	return r == '\'' || r == '\u2018' || r == '\u2019'
 }
 
 func processQuotes(leaves []leafRef, openTerm, closeTerm, innerOpen, innerClose string) {
 	var chars []quoteChar
 	for _, lf := range leaves {
-		for i, ch := range lf.leaf.text {
-			chars = append(chars, quoteChar{lf.leaf, i, ch, len(string(ch))})
+		if lf.leaf.presetQuote == 1 || lf.leaf.presetQuote == 2 {
+			chars = append(chars, quoteChar{
+				leaf:   lf.leaf,
+				repl:   lf.leaf.text,
+				block:  lf.block,
+				preset: lf.leaf.presetQuote,
+			})
+			continue
+		}
+		for _, ch := range lf.leaf.text {
+			chars = append(chars, quoteChar{
+				leaf:  lf.leaf,
+				r:     ch,
+				block: lf.block,
+				raw:   lf.leaf.rawQuotes,
+			})
 		}
 	}
-	openers, closers := quoteGlyphs(openTerm, closeTerm, innerOpen, innerClose)
 	kinds := make([]int, len(chars))
+	pairClose := make([]int, len(chars))
 	var stack []int
 	for i, qc := range chars {
+		if qc.preset == 1 {
+			kinds[i] = quotePresetOpen
+			continue
+		}
+		if qc.preset == 2 {
+			kinds[i] = quotePresetClose
+			continue
+		}
+		if qc.raw {
+			continue
+		}
 		ch := qc.r
-		isOpenGlyph, _ := openers[ch]
-		isCloseGlyph, _ := closers[ch]
-		if !isOpenGlyph && !isCloseGlyph {
+		switch ch {
+		case '"', '\'', '\u201c', '\u201d', '\u2018', '\u2019':
+		default:
 			continue
 		}
 		prev := rune(0)
-		if i > 0 {
+		prevWasOpen := false
+		if i > 0 && chars[i-1].block == qc.block {
 			prev = chars[i-1].r
+			prevWasOpen = kinds[i-1] == quoteOpen || kinds[i-1] == quotePresetOpen
 		}
 		next := rune(0)
-		hasNext := i+1 < len(chars) && chars[i+1].leaf == qc.leaf
+		hasNext := i+1 < len(chars) && chars[i+1].block == qc.block && chars[i+1].preset == 0
 		if hasNext {
 			next = chars[i+1].r
 		}
+		afterBoundary := prevWasOpen || isQuoteBoundary(prev)
+		topMatches := len(stack) > 0 && isSingleQuoteGlyph(chars[stack[len(stack)-1]].r) == isSingleQuoteGlyph(ch)
 
-		afterBoundary := isQuoteBoundary(prev)
-		if ch == '\'' {
+		switch ch {
+		case '\'':
 			if !afterBoundary {
 				if hasNext && !isApostropheStop(next) && !isSpaceRune(next) {
 					kinds[i] = quoteApostrophe
 					continue
 				}
-				if len(stack) > 0 {
-					kinds[i] = quoteClose
+				if topMatches {
+					openIdx := stack[len(stack)-1]
 					stack = stack[:len(stack)-1]
+					kinds[i] = quoteClose
+					pairClose[openIdx] = i
 					continue
 				}
 				kinds[i] = quoteApostrophe
@@ -512,39 +528,45 @@ func processQuotes(leaves []leafRef, openTerm, closeTerm, innerOpen, innerClose 
 				stack = append(stack, i)
 				continue
 			}
-			if len(stack) > 0 {
-				kinds[i] = quoteClose
+			if topMatches {
+				openIdx := stack[len(stack)-1]
 				stack = stack[:len(stack)-1]
+				kinds[i] = quoteClose
+				pairClose[openIdx] = i
 				continue
 			}
 			kinds[i] = quoteApostrophe
-			continue
-		}
-		if isCloseGlyph && !isOpenGlyph {
-			if len(stack) > 0 {
-				kinds[i] = quoteClose
+		case '\u2018', '\u201c':
+			kinds[i] = quoteOpen
+			stack = append(stack, i)
+		case '\u2019', '\u201d':
+			if topMatches {
+				openIdx := stack[len(stack)-1]
 				stack = stack[:len(stack)-1]
+				kinds[i] = quoteClose
+				pairClose[openIdx] = i
 			} else {
 				kinds[i] = quoteRaw
 			}
-			continue
+		case '"':
+			if afterBoundary {
+				if hasNext && !isSpaceRune(next) {
+					kinds[i] = quoteOpen
+					stack = append(stack, i)
+				} else {
+					kinds[i] = quoteRaw
+				}
+				continue
+			}
+			if topMatches {
+				openIdx := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				kinds[i] = quoteClose
+				pairClose[openIdx] = i
+			} else {
+				kinds[i] = quoteRaw
+			}
 		}
-		if isOpenGlyph && !isCloseGlyph {
-			kinds[i] = quoteOpen
-			stack = append(stack, i)
-			continue
-		}
-		if afterBoundary {
-			kinds[i] = quoteOpen
-			stack = append(stack, i)
-			continue
-		}
-		if len(stack) > 0 {
-			kinds[i] = quoteClose
-			stack = stack[:len(stack)-1]
-			continue
-		}
-		kinds[i] = quoteRaw
 	}
 	for _, idx := range stack {
 		if chars[idx].r == '\'' {
@@ -553,31 +575,54 @@ func processQuotes(leaves []leafRef, openTerm, closeTerm, innerOpen, innerClose 
 			kinds[idx] = quoteRaw
 		}
 	}
-	singleOuter := false
-	for i := range chars {
-		if kinds[i] == quoteOpen || kinds[i] == quoteClose {
-			singleOuter = chars[i].r == '\'' || chars[i].r == '\u2018'
-			break
-		}
-	}
 	var values []string
 	for i := range chars {
 		switch kinds[i] {
-		case quoteOpen:
-			single := chars[i].r == '\'' || chars[i].r == '\u2018'
-			val := ""
+		case quotePresetOpen:
+			val := "true"
 			if len(values) > 0 {
 				val = flipQuoteValue(values[len(values)-1])
-			} else if single == singleOuter {
-				val = "true"
-			} else {
-				val = "inner"
 			}
 			values = append(values, val)
 			if val == "inner" {
-				chars[i].replace(innerOpen)
+				chars[i].repl = innerOpen
 			} else {
-				chars[i].replace(openTerm)
+				chars[i].repl = openTerm
+			}
+		case quotePresetClose:
+			if len(values) == 0 {
+				continue
+			}
+			val := values[len(values)-1]
+			values = values[:len(values)-1]
+			if chars[i].repl == closeTerm || chars[i].repl == innerClose {
+				if val == "inner" {
+					chars[i].repl = innerClose
+				} else {
+					chars[i].repl = closeTerm
+				}
+			}
+		case quoteOpen:
+			val := "true"
+			if len(values) > 0 {
+				val = flipQuoteValue(values[len(values)-1])
+			} else if chars[i].r == '\u2018' {
+				hasNested := false
+				for k := i + 1; k < pairClose[i]; k++ {
+					if kinds[k] == quoteOpen || kinds[k] == quotePresetOpen {
+						hasNested = true
+						break
+					}
+				}
+				if !hasNested {
+					val = "inner"
+				}
+			}
+			values = append(values, val)
+			if val == "inner" {
+				chars[i].repl = innerOpen
+			} else {
+				chars[i].repl = openTerm
 			}
 		case quoteClose:
 			if len(values) == 0 {
@@ -587,12 +632,12 @@ func processQuotes(leaves []leafRef, openTerm, closeTerm, innerOpen, innerClose 
 			val := values[len(values)-1]
 			values = values[:len(values)-1]
 			if val == "inner" {
-				chars[i].replace(innerClose)
+				chars[i].repl = innerClose
 			} else {
-				chars[i].replace(closeTerm)
+				chars[i].repl = closeTerm
 			}
 		case quoteApostrophe:
-			chars[i].replace("\u2019")
+			chars[i].repl = "\u2019"
 		}
 	}
 	applyQuoteChars(chars)
@@ -607,7 +652,7 @@ func flipQuoteValue(v string) string {
 
 func isApostropheStop(r rune) bool {
 	switch r {
-	case ',', '.', '?', ':', ';':
+	case ',', '.', '?', '!', ':', ';', '"', '\'', '\u201d', '\u2019', ')', ']':
 		return true
 	}
 	return false
@@ -624,10 +669,6 @@ func isQuoteBoundary(r rune) bool {
 	return false
 }
 
-func (q *quoteChar) replace(s string) {
-	q.r = []rune(s)[0]
-}
-
 func applyQuoteChars(chars []quoteChar) {
 	byLeaf := map[*rt]*strings.Builder{}
 	order := make([]*rt, 0, 8)
@@ -638,7 +679,11 @@ func applyQuoteChars(chars []quoteChar) {
 			byLeaf[chars[i].leaf] = b
 			order = append(order, chars[i].leaf)
 		}
-		b.WriteRune(chars[i].r)
+		if chars[i].repl != "" {
+			b.WriteString(chars[i].repl)
+		} else {
+			b.WriteRune(chars[i].r)
+		}
 	}
 	for _, leaf := range order {
 		leaf.text = byLeaf[leaf].String()
@@ -944,24 +989,30 @@ type leafRef struct {
 	leaf      *rt
 	protected bool
 	decorated bool
+	block     int
 }
 
 func collectLeaves(r *rt, out *[]leafRef) {
-	collectLeavesDeco(r, false, out)
+	seq := 0
+	collectLeavesDeco(r, false, 0, &seq, out)
 }
 
-func collectLeavesDeco(r *rt, deco bool, out *[]leafRef) {
+func collectLeavesDeco(r *rt, deco bool, block int, seq *int, out *[]leafRef) {
 	if r == nil {
 		return
+	}
+	if r.display != "" {
+		*seq++
+		block = *seq
 	}
 	if len(r.deco) > 0 {
 		deco = true
 	}
 	if r.text != "" {
-		*out = append(*out, leafRef{leaf: r, decorated: deco})
+		*out = append(*out, leafRef{leaf: r, decorated: deco, block: block})
 	}
 	for _, k := range r.kids {
-		collectLeavesDeco(k, deco, out)
+		collectLeavesDeco(k, deco, block, seq, out)
 	}
 }
 
@@ -1444,9 +1495,12 @@ func insertPunctuationInsideQuote(r *rt, ch rune) bool {
 		return false
 	}
 	runes := []rune(r.text)
-	last := runes[len(runes)-1]
-	if isCloseQuoteRune(last) || last == '\'' || last == '"' {
-		r.text = string(runes[:len(runes)-1]) + string(ch) + string(runes[len(runes)-1])
+	pos := len(runes)
+	for pos > 0 && (isCloseQuoteRune(runes[pos-1]) || runes[pos-1] == '\'' || runes[pos-1] == '"') {
+		pos--
+	}
+	if pos < len(runes) {
+		r.text = string(runes[:pos]) + string(ch) + string(runes[pos:])
 	} else {
 		r.text = r.text + string(ch)
 	}
@@ -1472,10 +1526,14 @@ func movePunctuationInQuote(leaves []leafRef) {
 			continue
 		}
 		cur := []rune(leaves[k].leaf.text)
-		if !isCloseQuoteRune(cur[len(cur)-1]) {
+		pos := len(cur)
+		for pos > 0 && isCloseQuoteRune(cur[pos-1]) {
+			pos--
+		}
+		if pos == len(cur) {
 			continue
 		}
-		leaves[k].leaf.text = string(cur[:len(cur)-1]) + string(next[0]) + string(cur[len(cur)-1])
+		leaves[k].leaf.text = string(cur[:pos]) + string(next[0]) + string(cur[pos:])
 		leaves[j].leaf.text = string(next[1:])
 	}
 }
