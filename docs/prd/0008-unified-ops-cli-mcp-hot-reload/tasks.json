@@ -1,0 +1,206 @@
+{
+  "prd": "PRD-0008",
+  "work_packages": [
+    {
+      "id": "WP-1a",
+      "title": "本机热重载控制通道（internal/control）：按 dataDir 隔离的 IPC 服务端/客户端与令牌鉴权",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Carbon",
+      "allowed_paths": [
+        "internal/control/"
+      ],
+      "existing_refs": [
+        "internal/ops/registry.go",
+        "internal/datadir/datadir.go"
+      ],
+      "acceptance": [
+        "实现跨平台本机控制通道：Unix 用 dataDir/control.sock (0600) + control.json 随机令牌，Windows 用 127.0.0.1 临时端口 + control.json (0600) 随机令牌",
+        "提供 /v1/ping、/v1/actions、/v1/exec 端点与 Client.Discover(dataDir) 存活探测及僵尸描述文件清理",
+        "单元测试覆盖并发请求、无令牌/错令牌拒绝、僵尸文件清理、多 dataDir 隔离与 OnChange 热重载触发"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/control"
+      ],
+      "rollback": "独立新包，按 commit 回滚"
+    },
+    {
+      "id": "WP-1b",
+      "title": "统一 Ops（读与条目域）：搜索、详情、全文、条目 CRUD、附件、关联、查重合并与索引",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/ops/read*.go",
+        "internal/ops/items*.go"
+      ],
+      "existing_refs": [
+        "internal/ops/registry.go",
+        "internal/ops/helpers.go",
+        "internal/store/edit.go",
+        "internal/store/duplicates.go"
+      ],
+      "acceptance": [
+        "通过 RegisterDefaults 注册只读检索（item.search/item.get/item.fulltext/item.list/library.stats）与条目全量读写（create/update/duplicate/trash/restore/erase/trash.empty/attachment.add/attachment.rename/related/duplicates/merge/reindex）",
+        "破坏性动作标记 AccessDestructive 并校验 confirm: true，所有写动作返回准确 ChangeSet",
+        "在隔离临时 Store 下通过完整单元测试"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/ops"
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-1c",
+      "title": "统一 Ops（组织与知识域）：分类、标签、笔记、批注与已保存搜索",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/ops/org*.go",
+        "internal/ops/notes_annots*.go"
+      ],
+      "existing_refs": [
+        "internal/ops/registry.go",
+        "internal/ops/helpers.go",
+        "internal/store/notes.go",
+        "internal/store/tagops.go",
+        "internal/store/annotations.go"
+      ],
+      "acceptance": [
+        "通过 RegisterDefaults 注册分类 CRUD/成员增删、标签全量操作、笔记读写与反链、批注读写删、已保存搜索读写删",
+        "兼容既有 list_collections / get_collection_items / get_annotations 的字段结构，写动作返回准确 ChangeSet",
+        "在隔离临时 Store 下通过完整单元测试"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/ops"
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-1d",
+      "title": "统一 Ops（引文/PDF/科研域）：CSL 引文、Bib/MD 导出、PDF OCR/目录、分区/被引/矩阵/生词/术语/偏好/冲突",
+      "wave": 1,
+      "status": "in_progress",
+      "owner_role": "Deepseek",
+      "allowed_paths": [
+        "internal/ops/cite_bib*.go",
+        "internal/ops/pdf*.go",
+        "internal/ops/scholar*.go"
+      ],
+      "existing_refs": [
+        "internal/ops/registry.go",
+        "internal/ops/helpers.go",
+        "internal/autobib/autobib.go",
+        "internal/mdexport/mdexport.go",
+        "internal/ocrpdf/ocrpdf.go"
+      ],
+      "acceptance": [
+        "通过 RegisterDefaults 注册 citekey/export-bib/export-md/cite.format/cite.styles、pdf.ocr/pdf.outline.*、jrank/cited/matrix/vocab/term/prefs/sync.conflicts",
+        "PDF 写入动作设置 PDFRewrittenKeys 供阅读器热重载，Bib/citekey 写入设置 AutoBibDirty",
+        "在隔离临时 Store 下通过完整单元测试"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/ops"
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-2a",
+      "title": "统一 MCP 服务升级（internal/mcpserver）：Registry 全量投影、权限分级与 stdio 传输",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Carbon",
+      "depends_on": [
+        "WP-1a",
+        "WP-1b",
+        "WP-1c",
+        "WP-1d"
+      ],
+      "allowed_paths": [
+        "internal/mcpserver/"
+      ],
+      "existing_refs": [
+        "internal/mcpserver/server.go",
+        "internal/mcpserver/tools.go",
+        "internal/ops/registry.go"
+      ],
+      "acceptance": [
+        "保留现有 NewHandler(Backend) 兼容性的同时新增 NewOpsHandler 与 ServeStdio，动态从 ops.Registry 导出全部 tools/list 与 tools/call",
+        "支持只读/读写策略过滤与鉴权，未开写权限时拒绝写/破坏性工具调用",
+        "全部既有及新增 HTTP/stdio/权限策略单测全绿"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/mcpserver"
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-2b",
+      "title": "统一 CLI 接入与契约修复（internal/cli + main.go）：在线 IPC 热执行、资源子命令、gotero mcp stdio 与未知命令报错",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1a",
+        "WP-1b",
+        "WP-1c",
+        "WP-1d"
+      ],
+      "allowed_paths": [
+        "internal/cli/",
+        "main.go",
+        "migrate.go"
+      ],
+      "existing_refs": [
+        "internal/cli/cli.go",
+        "internal/cli/read.go",
+        "main.go",
+        "migrate.go"
+      ],
+      "acceptance": [
+        "彻底移除 openRW 的 :23119 端口阻塞，在线时通过 internal/control 转发至 GUI 热执行，离线时走本地 ops.Registry",
+        "保持全部既有 CLI 命令兼容，同时新增 exec/actions/schema/mcp/gui 及全量资源子命令与全局 --data-dir/--db/--json",
+        "未知子命令与参数错误返回非零退出码而不拉起 GUI，migrate/backfill/fulltext 收编进 help，全量测试通过"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/cli ."
+      ],
+      "rollback": "按 commit 回滚"
+    },
+    {
+      "id": "WP-2c",
+      "title": "GUI 热重载总装与 MCP 写权限开关（internal/app）：挂载 control.Server、按 ChangeSet 精细刷新与阅读器热重载",
+      "wave": 2,
+      "status": "pending",
+      "owner_role": "Carbon",
+      "depends_on": [
+        "WP-1a",
+        "WP-1b",
+        "WP-1c",
+        "WP-1d"
+      ],
+      "allowed_paths": [
+        "internal/app/control_ipc*.go",
+        "internal/app/services.go",
+        "internal/app/settings_mcp*.go",
+        "internal/app/app.go"
+      ],
+      "existing_refs": [
+        "internal/app/services.go",
+        "internal/app/settings_mcp.go",
+        "internal/app/settings_mcp_test.go",
+        "internal/app/app.go"
+      ],
+      "acceptance": [
+        "App 启动时拉起 control.Server 并在退出时停止；按 ChangeSet 在 UI 线程精细热刷新文库列表、详情、批注视图、已打开 PDF 阅读器与 AutoBib",
+        "将 /mcp 接入统一 ops.Registry 与 mcp.writeEnabled 开关（默认关），在设置页提供开关与 gotero mcp stdio 指引且保持原有文案测试全绿",
+        "新增控制通道热重载与读写权限单测，并通过 internal/app 全量测试与红线检查"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/app ."
+      ],
+      "rollback": "关闭 mcp.writeEnabled 恢复纯只读；按 commit 回滚"
+    }
+  ]
+}
