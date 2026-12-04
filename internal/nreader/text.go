@@ -130,28 +130,82 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 		}
 		qs = append(qs, q)
 	}
-	sort.SliceStable(qs, func(i, j int) bool {
-		yi := qs[i].Rects[0].Y0
-		yj := qs[j].Rects[0].Y0
-		if absF(yi-yj) > 2 {
-			return yi < yj
-		}
-		return qs[i].Rects[0].X0 < qs[j].Rects[0].X0
-	})
 	out := &PageText{Page: page}
 	var b strings.Builder
 	runeCount := 0
-	for line, q := range qs {
+	curLine := -1
+	var lastRect pdfapi.Rect
+	haveLast := false
+	for _, q := range qs {
 		runes := []rune(q.Text)
 		if len(runes) == 0 {
 			continue
 		}
-		cum := make([]float32, len(q.Rects)+1)
-		for i, r := range q.Rects {
-			cum[i+1] = cum[i] + r.W()
+		exact := len(q.Rects) == len(runes)
+		var cum []float32
+		var total float32
+		if !exact {
+			cum = make([]float32, len(q.Rects)+1)
+			for i, r := range q.Rects {
+				cum[i+1] = cum[i] + r.W()
+			}
+			total = cum[len(cum)-1]
+			if total <= 0 {
+				continue
+			}
 		}
-		total := cum[len(cum)-1]
-		if total <= 0 {
+		firstRect := q.Rects[0]
+		sameLine := false
+		if haveLast && sameLineBand(lastRect.Y0, lastRect.Y1, firstRect) && !(isVerticalStrip(lastRect) && isVerticalStrip(firstRect)) {
+			gap := firstRect.X0 - lastRect.X1
+			lineH := max(lastRect.H(), firstRect.H())
+			if gap >= -2 && gap <= max(lineH*1.25, float32(4)) {
+				sameLine = true
+			}
+		}
+		if sameLine {
+			gx0, gx1 := lastRect.X1, firstRect.X0
+			if gx1 <= gx0 {
+				mid := (gx0 + gx1) / 2
+				gx0, gx1 = mid, mid+0.6
+			}
+			out.Chars = append(out.Chars, Char{
+				R:      ' ',
+				Page:   page,
+				Offset: runeCount,
+				Line:   curLine,
+				Rect:   pdfapi.Rect{X0: gx0, X1: gx1, Y0: min(lastRect.Y0, firstRect.Y0), Y1: max(lastRect.Y1, firstRect.Y1)},
+			})
+			runeCount++
+			b.WriteByte(' ')
+		} else {
+			if out.Lines > 0 {
+				b.WriteByte('\n')
+			}
+			curLine = out.Lines
+			out.Lines++
+		}
+		if exact {
+			for i, r := range runes {
+				rc := q.Rects[i]
+				if rc.X1 < rc.X0+0.6 {
+					rc.X1 = rc.X0 + 0.6
+				}
+				if rc.Y1 < rc.Y0+0.6 {
+					rc.Y1 = rc.Y0 + 0.6
+				}
+				out.Chars = append(out.Chars, Char{
+					R:      r,
+					Page:   page,
+					Offset: runeCount,
+					Line:   curLine,
+					Rect:   rc,
+				})
+				runeCount++
+				b.WriteRune(r)
+				lastRect = rc
+				haveLast = true
+			}
 			continue
 		}
 		rectAt := func(x float32) int {
@@ -181,19 +235,18 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 			if x0 < band.X0 {
 				x0 = band.X0
 			}
+			rc := pdfapi.Rect{X0: x0, X1: max(x1, x0+0.6), Y0: band.Y0, Y1: band.Y1}
 			out.Chars = append(out.Chars, Char{
 				R:      r,
 				Page:   page,
 				Offset: runeCount,
-				Line:   line,
-				Rect:   pdfapi.Rect{X0: x0, X1: max(x1, x0+0.6), Y0: band.Y0, Y1: band.Y1},
+				Line:   curLine,
+				Rect:   rc,
 			})
 			runeCount++
 			b.WriteRune(r)
-		}
-		out.Lines++
-		if line != len(qs)-1 {
-			b.WriteByte('\n')
+			lastRect = rc
+			haveLast = true
 		}
 	}
 	out.Text = b.String()

@@ -561,6 +561,9 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 		if r.imgResize.active && r.imgResize.key == a.Key {
 			rects = []pdfapi.Rect{r.imgResize.rect}
 		}
+		if a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline {
+			rects = nreader.MergeLineRects(rects)
+		}
 		for _, rr := range rects {
 			dr := r.uiRect(box, dst, rr)
 			if a.Type == nreader.TypeText {

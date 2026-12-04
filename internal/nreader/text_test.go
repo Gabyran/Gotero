@@ -128,3 +128,61 @@ func TestTextInWidensToWholeWords(t *testing.T) {
 		t.Fatalf("TextIn = %q, selection = %q", got, want)
 	}
 }
+
+func TestBuildPageTextMergesSameLineWordQuads(t *testing.T) {
+	quads := []pdfapi.Quad{
+		{Text: "Hello", Rects: []pdfapi.Rect{{X0: 10, Y0: 100, X1: 40, Y1: 112}}},
+		{Text: "world", Rects: []pdfapi.Rect{{X0: 44, Y0: 100, X1: 74, Y1: 112}}},
+		{Text: "foo", Rects: []pdfapi.Rect{{X0: 78, Y0: 100, X1: 96, Y1: 112}}},
+		// Second column on the same Y with wide gutter (> 1.25 * lineH).
+		{Text: "col2", Rects: []pdfapi.Rect{{X0: 320, Y0: 100, X1: 350, Y1: 112}}},
+		// Next line below.
+		{Text: "Next", Rects: []pdfapi.Rect{{X0: 10, Y0: 118, X1: 36, Y1: 130}}},
+		{Text: "line", Rects: []pdfapi.Rect{{X0: 40, Y0: 118, X1: 62, Y1: 130}}},
+	}
+	p := buildPageText(0, quads)
+	if !strings.HasPrefix(p.Text, "Hello world foo\ncol2\nNext line") {
+		t.Fatalf("Text = %q", p.Text)
+	}
+	rects := p.RectOf(Locator{Page: 0, Offset: 0}, Locator{Page: 0, Offset: len("Hello world foo")})
+	if len(rects) != 1 {
+		t.Fatalf("expected 1 merged line rect across words, got %d: %+v", len(rects), rects)
+	}
+	if rects[0].X0 != 10 || rects[0].X1 != 96 {
+		t.Fatalf("merged rect bounds = %+v, want X=[10,96]", rects[0])
+	}
+	// Multi-word search should match across the inter-word space as 1 rect.
+	tl := &TextLayer{pages: map[int]*PageText{0: p}}
+	hits, err := tl.Search(context.Background(), "Hello world", []int{0}, 10, SearchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || len(hits[0].Rects) != 1 {
+		t.Fatalf("multi-word search hits = %+v", hits)
+	}
+	if hits[0].Rects[0].X0 != 10 || hits[0].Rects[0].X1 != 74 {
+		t.Fatalf("search hit rect = %+v, want X=[10,74]", hits[0].Rects[0])
+	}
+}
+
+func TestBuildPageTextUsesExactCharRects(t *testing.T) {
+	quads := []pdfapi.Quad{{
+		Text: "i W",
+		Rects: []pdfapi.Rect{
+			{X0: 10, Y0: 20, X1: 12, Y1: 32},
+			{X0: 12, Y0: 20, X1: 16, Y1: 32},
+			{X0: 16, Y0: 20, X1: 28, Y1: 32},
+		},
+	}}
+	p := buildPageText(0, quads)
+	if len(p.Chars) != 3 {
+		t.Fatalf("chars = %d", len(p.Chars))
+	}
+	if p.Chars[0].Rect.X1 != 12 || p.Chars[1].Rect.X0 != 12 || p.Chars[1].Rect.X1 != 16 || p.Chars[2].Rect.X0 != 16 || p.Chars[2].Rect.X1 != 28 {
+		t.Fatalf("exact char rects not preserved: %+v", p.Chars)
+	}
+	rects := p.RectOf(Locator{Page: 0, Offset: 0}, Locator{Page: 0, Offset: 3})
+	if len(rects) != 1 || rects[0].X0 != 10 || rects[0].X1 != 28 {
+		t.Fatalf("line rect = %+v", rects)
+	}
+}

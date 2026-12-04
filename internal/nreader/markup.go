@@ -3,6 +3,7 @@ package nreader
 import (
 	"image"
 	"math"
+	"sort"
 
 	"gotero/internal/pdfapi"
 )
@@ -128,6 +129,95 @@ func markupDark(theme *pdfapi.PageTheme) bool {
 	return markupLuminance(theme.Background) <= markupLuminance(theme.Foreground)
 }
 
+func isVerticalStrip(r pdfapi.Rect) bool {
+	return r.H() > 24 && r.H() > r.W()*2.5
+}
+
+func sameLineBand(by0, by1 float32, r pdfapi.Rect) bool {
+	bh := by1 - by0
+	rh := r.H()
+	if bh <= 0 || rh <= 0 {
+		return false
+	}
+	ov := min(by1, r.Y1) - max(by0, r.Y0)
+	if ov <= 0 {
+		return false
+	}
+	hMin := min(bh, rh)
+	hMax := max(bh, rh)
+	if ov < hMin*0.5 || hMax > hMin*2.5 {
+		return false
+	}
+	bcy := (by0 + by1) / 2
+	rcy := (r.Y0 + r.Y1) / 2
+	return absF(bcy-rcy) <= hMax*0.5
+}
+
+// MergeLineRects merges horizontally adjacent or overlapping rectangles on the
+// same text line (including inter-word spaces) into continuous line rectangles.
+func MergeLineRects(rects []pdfapi.Rect) []pdfapi.Rect {
+	if len(rects) <= 1 {
+		out := make([]pdfapi.Rect, 0, len(rects))
+		for _, r := range rects {
+			if !r.Empty() {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	type band struct {
+		y0, y1 float32
+		items  []pdfapi.Rect
+	}
+	var bands []band
+	for _, r := range rects {
+		if r.Empty() {
+			continue
+		}
+		placed := false
+		for i := range bands {
+			if sameLineBand(bands[i].y0, bands[i].y1, r) {
+				bands[i].items = append(bands[i].items, r)
+				if r.Y0 < bands[i].y0 {
+					bands[i].y0 = r.Y0
+				}
+				if r.Y1 > bands[i].y1 {
+					bands[i].y1 = r.Y1
+				}
+				placed = true
+				break
+			}
+		}
+		if !placed {
+			bands = append(bands, band{y0: r.Y0, y1: r.Y1, items: []pdfapi.Rect{r}})
+		}
+	}
+	sort.SliceStable(bands, func(i, j int) bool {
+		return bands[i].y0 < bands[j].y0
+	})
+	var out []pdfapi.Rect
+	for _, b := range bands {
+		sort.SliceStable(b.items, func(i, j int) bool {
+			return b.items[i].X0 < b.items[j].X0
+		})
+		cur := b.items[0]
+		for _, r := range b.items[1:] {
+			if !(isVerticalStrip(cur) && isVerticalStrip(r)) {
+				lineH := max(cur.H(), r.H())
+				maxGap := max(lineH*1.25, float32(4))
+				if r.X0-cur.X1 <= maxGap {
+					cur = cur.Union(r)
+					continue
+				}
+			}
+			out = append(out, cur)
+			cur = r
+		}
+		out = append(out, cur)
+	}
+	return out
+}
+
 func MultiplyMarkup(dst *image.RGBA, page int, points pdfapi.Size, rotate int, scale float32, annots []Annotation, theme *pdfapi.PageTheme) int {
 	if dst == nil || scale <= 0 {
 		return 0
@@ -146,7 +236,7 @@ func MultiplyMarkup(dst *image.RGBA, page int, points pdfapi.Size, rotate int, s
 		if !ok {
 			continue
 		}
-		for _, r := range a.Rects {
+		for _, r := range MergeLineRects(a.Rects) {
 			if a.Type == TypeUnderline {
 				ax, ay := f.mapPoint(r.X0, r.Y1)
 				bx, by := f.mapPoint(r.X1, r.Y1)
