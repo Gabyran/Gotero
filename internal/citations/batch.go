@@ -127,7 +127,7 @@ func (s *Service) runBatch(ctx context.Context, b *batchState, gen int) {
 		s.notify(false)
 
 		_, st := s.resolve(ctx, group)
-		if ctx.Err() != nil || s.stoppedBatch(b, gen) {
+		if ctx.Err() != nil || st.limited || s.stoppedBatch(b, gen) {
 			s.mu.Lock()
 			if b.gen == gen {
 				b.running = false

@@ -12,6 +12,7 @@ import (
 	"gotero/internal/connector"
 	"gotero/internal/csl"
 	"gotero/internal/mcpserver"
+	"gotero/internal/ops"
 	"gotero/internal/store"
 	"gotero/internal/sync"
 	"gotero/internal/translate"
@@ -25,6 +26,8 @@ func (a *App) startParts() {
 	}
 	a.partsStarted = true
 	tracef("startParts begin")
+	a.startControlServer()
+	tracef("startParts: startControlServer 返回")
 	a.startTranslators()
 	tracef("startParts: startTranslators 返回")
 	a.startConnector()
@@ -103,13 +106,26 @@ func (r translatorRegistry) Hashes(context.Context) (string, string, error) {
 	return strings.Join(parts, ","), strings.Join(parts, ","), nil
 }
 
+func (a *App) newMCPHandler() http.Handler {
+	return mcpserver.NewOpsHandler(
+		a.opsRegistry(),
+		mcpserver.LocalOpsExecutor(a.opsRegistry(), a.opsEnv),
+		func(acc ops.Access) bool {
+			if acc == ops.AccessRead {
+				return true
+			}
+			st := a.currentStore()
+			return st != nil && st.PrefBool(prefMCPWriteEnabled, false)
+		},
+	)
+}
+
 func (a *App) startConnector() {
 	selection := connector.NewStaticSelection(a.st)
-	var mcp http.Handler
 	if libs, err := a.st.Libraries(context.Background()); err == nil && len(libs) > 0 {
 		selection.Set(libs[0].TreeViewID())
-		mcp = mcpserver.NewHandler(mcpserver.NewStoreBackend(a.st, libs[0].ID))
 	}
+	mcp := a.newMCPHandler()
 	srv, err := connector.New(connector.Config{
 		Port:        connector.DefaultPort,
 		Version:     "10.0.7",
@@ -140,6 +156,7 @@ func (a *App) startConnector() {
 }
 
 func (a *App) stopParts() {
+	a.stopControlServer()
 	if a.conn != nil {
 		_ = a.conn.Close()
 	}

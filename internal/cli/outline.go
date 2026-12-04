@@ -11,7 +11,6 @@ import (
 
 	"gotero/internal/pdf/pdfengine"
 	"gotero/internal/pdfapi"
-	"gotero/internal/store"
 )
 
 type outlineJSONItem struct {
@@ -52,7 +51,7 @@ func runOutline(e *env, args []string) int {
 	}
 	fs := flag.NewFlagSet("outline", flag.ContinueOnError)
 	fs.SetOutput(e.Stderr)
-	jsonOut := fs.Bool("json", false, "输出 JSON")
+	jsonOut := fs.Bool("json", e.JSON, "输出 JSON")
 	var linesPath string
 	var offset int
 	var fromPath, outPath string
@@ -66,7 +65,10 @@ func runOutline(e *env, args []string) int {
 		fs.StringVar(&outPath, "out", "", "输出 PDF 路径")
 		fs.BoolVar(&inPlace, "in-place", false, "原地写入 PDF")
 	}
-	if err := fs.Parse(args[2:]); err != nil {
+	if err := parseFlagsPermissive(fs, args[2:]); err != nil {
+		return e.usage(outlineCommand)
+	}
+	if fs.NArg() > 0 {
 		return e.usage(outlineCommand)
 	}
 	fileMode := isFileTarget(target)
@@ -119,43 +121,36 @@ func outlineOpen(e *env, path string) (pdfapi.Document, pdfapi.OutlineEditor, er
 	return doc, ed, nil
 }
 
-func outlinePath(e *env, target string, fileMode, writable bool) (string, func(), error) {
-	if fileMode {
-		return target, func() {}, nil
-	}
-	var st *store.Store
-	var lib int
-	var err error
-	if writable {
-		st, lib, err = e.openRW()
-	} else {
-		st, lib, err = e.openRO()
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	_, _, path, err := e.resolveAttachment(st, lib, target)
-	if err != nil {
-		st.Close()
-		return "", nil, err
-	}
-	return path, func() { st.Close() }, nil
-}
-
 func outlineShow(e *env, target string, fileMode, jsonOut bool) int {
-	path, done, err := outlinePath(e, target, fileMode, false)
-	if err != nil {
-		return e.fail(err)
+	if !fileMode {
+		raw, _, err := execAction(e, "pdf.outline.show", map[string]any{"key": target})
+		if err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		var res struct {
+			Items []outlineJSONItem `json:"items"`
+		}
+		if err := json.Unmarshal(raw, &res); err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		if res.Items == nil {
+			res.Items = []outlineJSONItem{}
+		}
+		if jsonOut {
+			return e.printJSON(res.Items)
+		}
+		outlineWriteItems(e, res.Items)
+		return 0
 	}
-	defer done()
-	doc, _, err := outlineOpen(e, path)
+
+	doc, _, err := outlineOpen(e, target)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	defer doc.Close()
 	items, err := doc.Outline(e.Ctx)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	js := outlineJSONItems(items)
 	if jsonOut {
@@ -166,19 +161,35 @@ func outlineShow(e *env, target string, fileMode, jsonOut bool) int {
 }
 
 func outlineDetect(e *env, target string, fileMode, jsonOut bool) int {
-	path, done, err := outlinePath(e, target, fileMode, false)
-	if err != nil {
-		return e.fail(err)
+	if !fileMode {
+		raw, _, err := execAction(e, "pdf.outline.detect", map[string]any{"key": target})
+		if err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		var res struct {
+			Items []outlineJSONItem `json:"items"`
+		}
+		if err := json.Unmarshal(raw, &res); err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		if res.Items == nil {
+			res.Items = []outlineJSONItem{}
+		}
+		if jsonOut {
+			return e.printJSON(res.Items)
+		}
+		outlineWriteItems(e, res.Items)
+		return 0
 	}
-	defer done()
-	doc, ed, err := outlineOpen(e, path)
+
+	doc, ed, err := outlineOpen(e, target)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	defer doc.Close()
 	items, err := ed.DetectOutline(e.Ctx)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	js := outlineJSONItems(items)
 	if jsonOut {
@@ -191,26 +202,49 @@ func outlineDetect(e *env, target string, fileMode, jsonOut bool) int {
 func outlineTOC(e *env, target string, fileMode bool, linesPath string, offset *int, jsonOut bool) int {
 	data, err := os.ReadFile(linesPath)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	text := strings.TrimRight(string(data), "\r\n")
 	var lines []string
 	if text != "" {
 		lines = strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	}
-	path, done, err := outlinePath(e, target, fileMode, false)
-	if err != nil {
-		return e.fail(err)
+
+	if !fileMode {
+		payload := map[string]any{
+			"key":   target,
+			"lines": lines,
+		}
+		if offset != nil {
+			payload["offset"] = *offset
+		}
+		raw, _, err := execAction(e, "pdf.outline.toc", payload)
+		if err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		var res outlineTOCJSON
+		if err := json.Unmarshal(raw, &res); err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		if res.Items == nil {
+			res.Items = []outlineJSONItem{}
+		}
+		if jsonOut {
+			return e.printJSON(res)
+		}
+		fmt.Fprintf(e.Stdout, "offset=%d\n", res.Offset)
+		outlineWriteItems(e, res.Items)
+		return 0
 	}
-	defer done()
-	doc, ed, err := outlineOpen(e, path)
+
+	doc, ed, err := outlineOpen(e, target)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	defer doc.Close()
 	items, off, err := ed.OutlineFromTOC(e.Ctx, lines, offset)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	js := outlineJSONItems(items)
 	if jsonOut {
@@ -224,45 +258,59 @@ func outlineTOC(e *env, target string, fileMode bool, linesPath string, offset *
 func outlineApply(e *env, target string, fileMode bool, fromPath, outPath string, inPlace, jsonOut bool) int {
 	data, err := os.ReadFile(fromPath)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	var input []outlineJSONItem
 	if err := json.Unmarshal(data, &input); err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
-	items := make([]pdfapi.OutlineItem, 0, len(input))
 	for i, it := range input {
 		if it.Page < 1 {
-			return e.fail(fmt.Errorf("第 %d 条目录的 page 必须 >= 1", i+1))
+			return e.failJSON(jsonOut, fmt.Errorf("第 %d 条目录的 page 必须 >= 1", i+1))
 		}
+	}
+
+	if !fileMode {
+		raw, _, err := execAction(e, "pdf.outline.apply", map[string]any{
+			"key":   target,
+			"items": input,
+		})
+		if err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		var res outlineWrittenJSON
+		if err := json.Unmarshal(raw, &res); err != nil {
+			return e.failJSON(jsonOut, err)
+		}
+		if jsonOut {
+			return e.printJSON(res)
+		}
+		fmt.Fprintf(e.Stdout, "written=%s\n", res.Written)
+		return 0
+	}
+
+	items := make([]pdfapi.OutlineItem, 0, len(input))
+	for _, it := range input {
 		items = append(items, pdfapi.OutlineItem{Title: it.Title, Page: it.Page - 1, Depth: it.Depth})
 	}
-	src := target
 	dest := outPath
-	if !fileMode {
-		path, done, err := outlinePath(e, target, false, true)
-		if err != nil {
-			return e.fail(err)
-		}
-		src, dest = path, path
-		defer done()
-	} else if inPlace {
+	if inPlace {
 		dest = target
 	}
-	doc, ed, err := outlineOpen(e, src)
+	doc, ed, err := outlineOpen(e, target)
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	out, werr := ed.WriteOutline(e.Ctx, items)
 	cerr := doc.Close()
 	if werr != nil {
-		return e.fail(werr)
+		return e.failJSON(jsonOut, werr)
 	}
 	if cerr != nil {
-		return e.fail(cerr)
+		return e.failJSON(jsonOut, cerr)
 	}
 	if err := writeFileAtomic(dest, out); err != nil {
-		return e.fail(err)
+		return e.failJSON(jsonOut, err)
 	}
 	if jsonOut {
 		return e.printJSON(outlineWrittenJSON{Written: dest})

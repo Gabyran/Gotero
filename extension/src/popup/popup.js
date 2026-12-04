@@ -2,6 +2,7 @@
 
 import { sendRuntimeMessage } from "../common/browser.js";
 import { formatItemType, UI_TEXT } from "../common/i18n.js";
+import { buildTargetEntries, filterTargetEntries } from "../common/targets.js";
 
 const VIEWS = [
   "view-loading",
@@ -18,9 +19,266 @@ let currentDetect = null;
 let currentTargets = [];
 let currentSelectedTargetId = "";
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 function $(id) {
   return document.getElementById(id);
 }
+
+function createTargetIcon(kind) {
+  if (typeof document.createElementNS !== "function") {
+    const span = document.createElement("span");
+    span.textContent = kind === "library" ? "📚" : "📁";
+    return span;
+  }
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+
+  const path = document.createElementNS(SVG_NS, "path");
+  if (kind === "library") {
+    path.setAttribute(
+      "d",
+      "M2.5 3.2A1.2 1.2 0 0 1 3.7 2h2.6a1.2 1.2 0 0 1 1.2 1.2V14H3.7a1.2 1.2 0 0 1-1.2-1.2V3.2Zm5-0.2h2.2a1.2 1.2 0 0 1 1.2 1.2V14H7.5V3Zm3.9 1.1 1.9-.5a1 1 0 0 1 1.2.7l1.9 7.8a1 1 0 0 1-.7 1.2l-1.9.5-2.4-9.7Z",
+    );
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.2");
+    path.setAttribute("stroke-linejoin", "round");
+  } else {
+    path.setAttribute(
+      "d",
+      "M1.8 4.2A1.2 1.2 0 0 1 3 3h3.1l1.2 1.4H13A1.2 1.2 0 0 1 14.2 5.6v6.2A1.2 1.2 0 0 1 13 13H3a1.2 1.2 0 0 1-1.2-1.2V4.2Z",
+    );
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.2");
+    path.setAttribute("stroke-linejoin", "round");
+  }
+  svg.appendChild(path);
+  return svg;
+}
+
+function createTargetPicker(prefix) {
+  let entries = [];
+  let selectedId = "";
+  let query = "";
+  let isOpen = false;
+  const collapsed = new Set();
+
+  const btn = () => $(`${prefix}-target-btn`);
+  const btnIcon = () => $(`${prefix}-target-btn-icon`);
+  const btnText = () => $(`${prefix}-target-btn-text`);
+  const menu = () => $(`${prefix}-target-menu`);
+  const searchWrap = () => $(`${prefix}-target-search-wrap`);
+  const searchInput = () => $(`${prefix}-target-search`);
+  const treeEl = () => $(`${prefix}-target-tree`);
+  const pathEl = () => $(`${prefix}-target-path`);
+  const rootEl = () => $(`${prefix}-target-picker`);
+
+  function getSelectedEntry() {
+    return entries.find((e) => e.id === selectedId) || entries[0] || null;
+  }
+
+  function updateTrigger() {
+    const selected = getSelectedEntry();
+    const iconBox = btnIcon();
+    if (iconBox) {
+      iconBox.innerHTML = "";
+      iconBox.appendChild(createTargetIcon(selected?.level === 0 ? "library" : "collection"));
+    }
+    const textBox = btnText();
+    if (textBox) {
+      textBox.textContent = selected?.name || UI_TEXT.defaultLibraryName;
+      textBox.title = selected?.pathText || UI_TEXT.defaultLibraryName;
+    }
+    const hint = pathEl();
+    if (hint) {
+      if (selected && selected.level > 0 && selected.pathText) {
+        hint.textContent = `层级：${selected.pathText}`;
+        hint.title = selected.pathText;
+        hint.classList.remove("hidden");
+      } else {
+        hint.textContent = "";
+        hint.title = "";
+        hint.classList.add("hidden");
+      }
+    }
+  }
+
+  function isHiddenByCollapse(entry, byId) {
+    if (query.trim()) return false;
+    let curId = entry.parentId;
+    while (curId) {
+      if (collapsed.has(curId)) return true;
+      curId = byId.get(curId)?.parentId || "";
+    }
+    return false;
+  }
+
+  function renderTree() {
+    const listEl = treeEl();
+    if (!listEl) return;
+    listEl.innerHTML = "";
+
+    const byId = new Map();
+    for (const e of entries) {
+      if (e.id) byId.set(e.id, e);
+    }
+
+    const filtered = filterTargetEntries(entries, query);
+    const visible = filtered.filter((e) => !isHiddenByCollapse(e, byId));
+
+    if (visible.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "target-empty";
+      empty.textContent = "未找到匹配的分类";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const entry of visible) {
+      const li = document.createElement("li");
+      const isSelected = entry.id === selectedId;
+      li.className = `target-node${isSelected ? " selected" : ""}${entry.level === 0 ? " is-library" : ""}`;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", isSelected ? "true" : "false");
+      li.dataset.id = entry.id;
+      li.title = entry.pathText;
+
+      if (entry.level > 0) {
+        const guides = document.createElement("span");
+        guides.className = "target-guides";
+        for (const hasNext of entry.ancestorHasNext) {
+          const g = document.createElement("span");
+          g.className = hasNext ? "target-guide line" : "target-guide";
+          guides.appendChild(g);
+        }
+        const branch = document.createElement("span");
+        branch.className = `target-guide branch${entry.isLastSibling ? "" : " has-next"}`;
+        guides.appendChild(branch);
+        li.appendChild(guides);
+      }
+
+      if (entry.hasChildren && !query.trim()) {
+        const foldBtn = document.createElement("button");
+        foldBtn.type = "button";
+        foldBtn.className = "target-fold";
+        const isCollapsed = collapsed.has(entry.id);
+        foldBtn.textContent = isCollapsed ? "▸" : "▾";
+        foldBtn.setAttribute("aria-label", isCollapsed ? "展开子分类" : "收起子分类");
+        foldBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (collapsed.has(entry.id)) {
+            collapsed.delete(entry.id);
+          } else {
+            collapsed.add(entry.id);
+          }
+          renderTree();
+        });
+        li.appendChild(foldBtn);
+      } else {
+        const spacer = document.createElement("span");
+        spacer.className = "target-fold-spacer";
+        li.appendChild(spacer);
+      }
+
+      const icon = document.createElement("span");
+      icon.className = "target-node-icon";
+      icon.appendChild(createTargetIcon(entry.level === 0 ? "library" : "collection"));
+      li.appendChild(icon);
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "target-node-name";
+      nameSpan.textContent = entry.name;
+      li.appendChild(nameSpan);
+
+      if (isSelected) {
+        const check = document.createElement("span");
+        check.className = "target-node-check";
+        check.textContent = "✓";
+        li.appendChild(check);
+      }
+
+      li.addEventListener("click", () => {
+        selectedId = entry.id;
+        updateTrigger();
+        renderTree();
+        close();
+      });
+
+      listEl.appendChild(li);
+    }
+  }
+
+  function open() {
+    isOpen = true;
+    menu()?.classList.remove("hidden");
+    btn()?.setAttribute("aria-expanded", "true");
+    renderTree();
+    const selectedNode = treeEl()?.querySelector?.(".target-node.selected");
+    selectedNode?.scrollIntoView?.({ block: "nearest" });
+    if (!searchWrap()?.classList.contains("hidden")) {
+      searchInput()?.focus?.();
+    }
+  }
+
+  function close() {
+    isOpen = false;
+    menu()?.classList.add("hidden");
+    btn()?.setAttribute("aria-expanded", "false");
+  }
+
+  function setTargets(targets, preferredId) {
+    entries = buildTargetEntries(targets, UI_TEXT.defaultLibraryName);
+    const hasPreferred = preferredId && entries.some((e) => e.id === preferredId);
+    selectedId = hasPreferred ? preferredId : entries[0]?.id || "L1";
+    query = "";
+    collapsed.clear();
+    if (searchInput()) searchInput().value = "";
+    searchWrap()?.classList.toggle("hidden", entries.length <= 8);
+    close();
+    updateTrigger();
+    renderTree();
+  }
+
+  function bind() {
+    btn()?.addEventListener("click", () => {
+      if (isOpen) close();
+      else open();
+    });
+    searchInput()?.addEventListener("input", (ev) => {
+      query = ev.target?.value || "";
+      renderTree();
+    });
+    document.addEventListener("click", (ev) => {
+      if (!isOpen) return;
+      const root = rootEl();
+      if (root && typeof root.contains === "function" && !root.contains(ev.target)) {
+        close();
+      }
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (isOpen && ev.key === "Escape") {
+        close();
+        btn()?.focus?.();
+      }
+    });
+  }
+
+  return {
+    bind,
+    setTargets,
+    open,
+    close,
+    getValue: () => getSelectedEntry()?.id || "",
+    getDisplayName: () => getSelectedEntry()?.displayName || UI_TEXT.defaultLibraryName,
+    getEntries: () => entries,
+  };
+}
+
+const singleTargetPicker = createTargetPicker("single");
+const multiTargetPicker = createTargetPicker("multi");
 
 function showView(viewId, { paired = false } = {}) {
   for (const id of VIEWS) {
@@ -39,26 +297,6 @@ function setNotice(el, kind, message) {
   }
   el.className = `notice ${kind}`;
   el.textContent = message;
-}
-
-function populateTargetSelect(selectEl, targets, selectedId) {
-  if (!selectEl) return;
-  selectEl.innerHTML = "";
-  const list = Array.isArray(targets) && targets.length > 0
-    ? targets
-    : [{ id: "L1", name: UI_TEXT.defaultLibraryName, level: 0 }];
-
-  for (const t of list) {
-    const opt = document.createElement("option");
-    opt.value = t.id || "";
-    const level = Number(t.level || 0);
-    const indent = level > 0 ? "　".repeat(Math.min(level, 4)) + "└ " : "";
-    opt.textContent = `${indent}${t.name || UI_TEXT.defaultLibraryName}`;
-    if (selectedId && opt.value === selectedId) {
-      opt.selected = true;
-    }
-    selectEl.appendChild(opt);
-  }
 }
 
 function stopPolling() {
@@ -139,7 +377,7 @@ async function detectAndRenderTab() {
       ? `${UI_TEXT.rulePrefix}${detect.label}`
       : `${UI_TEXT.rulePrefix}${UI_TEXT.genericRuleLabel}`;
     renderMultipleList(detect.items);
-    populateTargetSelect($("multi-target"), currentTargets, currentSelectedTargetId);
+    multiTargetPicker.setTargets(currentTargets, currentSelectedTargetId);
     $("multi-snapshot").checked = false;
     setNotice($("multi-feedback"), "", "");
     showView("view-multiple", { paired: true });
@@ -152,7 +390,7 @@ async function detectAndRenderTab() {
     : `${UI_TEXT.rulePrefix}${UI_TEXT.genericRuleLabel}`;
   $("single-title").textContent = detect.title || detect.url || "未命名网页";
   $("single-url").textContent = formatHostAndPath(detect.url);
-  populateTargetSelect($("single-target"), currentTargets, currentSelectedTargetId);
+  singleTargetPicker.setTargets(currentTargets, currentSelectedTargetId);
   $("single-snapshot").checked = !detect.matched;
   setNotice($("single-feedback"), "", "");
   showView("view-single", { paired: true });
@@ -235,9 +473,8 @@ async function handleSaveSingle() {
   if (!currentDetect) return;
   const btn = $("btn-save-single");
   const feedback = $("single-feedback");
-  const targetSelect = $("single-target");
-  const targetId = targetSelect?.value || "";
-  const targetName = targetSelect?.selectedOptions?.[0]?.textContent?.replace(/^[\s\u3000└]+/, "") || UI_TEXT.defaultLibraryName;
+  const targetId = singleTargetPicker.getValue();
+  const targetName = singleTargetPicker.getDisplayName();
   const saveSnapshot = Boolean($("single-snapshot")?.checked);
 
   btn.disabled = true;
@@ -261,7 +498,13 @@ async function handleSaveSingle() {
       setNotice(feedback, "error", res?.error || "保存失败，请检查 Gotero 状态");
       return;
     }
-    setNotice(feedback, "success", UI_TEXT.saveSuccessSingle(targetName));
+    if (res.attachmentsSaved > 0) {
+      setNotice(feedback, "success", UI_TEXT.saveSuccessSingleWithAttachments(targetName, res.attachmentsSaved));
+    } else if (res.attachmentsRequested > 0 && res.attachmentsFailed > 0) {
+      setNotice(feedback, "info", UI_TEXT.saveSuccessSingleAttachmentMissing(targetName));
+    } else {
+      setNotice(feedback, "success", UI_TEXT.saveSuccessSingle(targetName));
+    }
   } catch (err) {
     setNotice(feedback, "error", err?.message || "保存失败");
   } finally {
@@ -279,9 +522,8 @@ async function handleSaveMultiple() {
   }
 
   const btn = $("btn-save-multi");
-  const targetSelect = $("multi-target");
-  const targetId = targetSelect?.value || "";
-  const targetName = targetSelect?.selectedOptions?.[0]?.textContent?.replace(/^[\s\u3000└]+/, "") || UI_TEXT.defaultLibraryName;
+  const targetId = multiTargetPicker.getValue();
+  const targetName = multiTargetPicker.getDisplayName();
   const saveSnapshot = Boolean($("multi-snapshot")?.checked);
 
   btn.disabled = true;
@@ -307,7 +549,15 @@ async function handleSaveMultiple() {
       return;
     }
     const savedCount = res.count || selectedIds.length;
-    setNotice(feedback, "success", UI_TEXT.saveSuccessMultiple(savedCount, targetName));
+    if (res.attachmentsSaved > 0) {
+      setNotice(
+        feedback,
+        "success",
+        UI_TEXT.saveSuccessMultipleWithAttachments(savedCount, targetName, res.attachmentsSaved)
+      );
+    } else {
+      setNotice(feedback, "success", UI_TEXT.saveSuccessMultiple(savedCount, targetName));
+    }
   } catch (err) {
     setNotice(feedback, "error", err?.message || "批量保存失败");
   } finally {
@@ -317,6 +567,8 @@ async function handleSaveMultiple() {
 }
 
 function bindEvents() {
+  singleTargetPicker.bind();
+  multiTargetPicker.bind();
   $("btn-retry-connect")?.addEventListener("click", initialize);
   $("btn-start-pair")?.addEventListener("click", beginPairing);
   $("btn-repair")?.addEventListener("click", beginPairing);

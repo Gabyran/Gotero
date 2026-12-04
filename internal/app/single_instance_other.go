@@ -118,12 +118,7 @@ func (a *App) startSingleInstanceWatch() {
 		return
 	}
 	a.dbg.setDataDir(a.dir)
-	a.startSingleInstanceWatchWith(unixWatchInterval, func() {
-		if a.win == nil {
-			return
-		}
-		a.win.Update(func() { a.drainIncoming() })
-	})
+	a.startSingleInstanceWatchWith(unixWatchInterval, a.pollIncoming)
 }
 
 func (a *App) startSingleInstanceWatchWith(interval time.Duration, tickFn func()) {

@@ -261,7 +261,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	}
 	r.focusCanvas = true
 	if !opts.SharedLimit {
-		r.prevLimit = debug.SetMemoryLimit(int64(budget.MemLimitMB) << 20)
+		r.prevLimit = debug.SetMemoryLimit(readerMemLimit(budget.MemLimitMB))
 	}
 	r.cache = nreader.NewCache(r.pool, int64(budget.CacheMB)<<20)
 	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, 2)
@@ -560,6 +560,9 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 		}
 		if r.imgResize.active && r.imgResize.key == a.Key {
 			rects = []pdfapi.Rect{r.imgResize.rect}
+		}
+		if a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline {
+			rects = nreader.MergeLineRects(rects)
 		}
 		for _, rr := range rects {
 			dr := r.uiRect(box, dst, rr)

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"gotero/internal/netlimit"
 	"gotero/internal/store"
 )
 
@@ -46,6 +47,8 @@ type Service struct {
 	failed  map[string]time.Time
 	running bool
 	closed  bool
+	hold    time.Time
+	holdT   *time.Timer
 	batch   *batchState
 	batchOf context.CancelFunc
 	ctx     context.Context
@@ -227,7 +230,7 @@ func (s *Service) enqueueLocked(q Query, front bool) bool {
 	} else {
 		s.queue = append(s.queue, q)
 	}
-	if !s.running {
+	if !s.running && !s.heldLocked() {
 		s.running = true
 		s.wg.Add(1)
 		go s.run()
@@ -262,7 +265,7 @@ func (s *Service) run() {
 	defer s.wg.Done()
 	for {
 		s.mu.Lock()
-		if s.closed || len(s.queue) == 0 {
+		if s.closed || len(s.queue) == 0 || s.heldLocked() {
 			s.running = false
 			s.mu.Unlock()
 			return
@@ -270,7 +273,10 @@ func (s *Service) run() {
 		group := s.takeGroupLocked()
 		s.mu.Unlock()
 
-		wait, _ := s.resolve(s.ctx, group)
+		wait, st := s.resolve(s.ctx, group)
+		if st.limited {
+			s.requeue(st.rest)
+		}
 		if s.ctx.Err() != nil {
 			s.mu.Lock()
 			s.running = false
@@ -293,6 +299,8 @@ type resolveStats struct {
 	found   int
 	missing int
 	failed  int
+	limited bool
+	rest    []Query
 }
 
 func (s *Service) resolve(ctx context.Context, group []Query) (bool, resolveStats) {
@@ -311,6 +319,11 @@ func (s *Service) resolve(ctx context.Context, group []Query) (bool, resolveStat
 	worksErr := false
 	if len(dois) > 0 {
 		w, err := s.client.Works(ctx, dois)
+		if until, ok := netlimit.Until(err); ok {
+			s.holdOff(until)
+			st.limited, st.rest = true, group
+			return false, st
+		}
 		if err != nil {
 			worksErr, wait = true, true
 		} else {
@@ -322,7 +335,7 @@ func (s *Service) resolve(ctx context.Context, group []Query) (bool, resolveStat
 			}
 		}
 	}
-	for _, q := range group {
+	for i, q := range group {
 		key := q.Key()
 		if key == "" {
 			continue
@@ -358,6 +371,11 @@ func (s *Service) resolve(ctx context.Context, group []Query) (bool, resolveStat
 			return wait, st
 		}
 		w, ok, err := s.client.Search(ctx, q)
+		if until, limited := netlimit.Until(err); limited {
+			s.holdOff(until)
+			st.limited, st.rest = true, group[i:]
+			return false, st
+		}
 		if err != nil {
 			s.markFailed(key)
 			st.failed++
@@ -375,6 +393,60 @@ func (s *Service) resolve(ctx context.Context, group []Query) (bool, resolveStat
 	}
 	s.notifyDrained()
 	return wait, st
+}
+
+func (s *Service) heldLocked() bool {
+	return s.now().Before(s.hold)
+}
+
+func (s *Service) Held() (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hold, s.heldLocked()
+}
+
+func (s *Service) holdOff(until time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	if until.After(s.hold) {
+		s.hold = until
+	}
+	if s.holdT != nil {
+		s.holdT.Stop()
+	}
+	s.holdT = time.AfterFunc(s.hold.Sub(s.now()), s.resume)
+}
+
+func (s *Service) requeue(rest []Query) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	var back []Query
+	for _, q := range rest {
+		key := q.Key()
+		if key == "" || s.queued[key] {
+			continue
+		}
+		s.queued[key] = true
+		back = append(back, q)
+	}
+	s.queue = append(back, s.queue...)
+}
+
+func (s *Service) resume() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.running || len(s.queue) == 0 || s.heldLocked() {
+		return
+	}
+	s.running = true
+	s.wg.Add(1)
+	go s.run()
 }
 
 func (s *Service) notifyDrained() bool {
@@ -423,6 +495,9 @@ func (s *Service) Close() {
 		s.batch.gen++
 	}
 	off := s.batchOf
+	if s.holdT != nil {
+		s.holdT.Stop()
+	}
 	s.mu.Unlock()
 	if off != nil {
 		off()

@@ -1,5 +1,5 @@
 ---
-id: ADR-0006
+id: ADR-0007
 title: 高速多进程原生 OCR、可配置本地模型下载（purego + ONNX Runtime）与多语言 i18n 架构
 status: proposed
 date: 2026-12-04
@@ -7,7 +7,7 @@ owners:
   - gabyran
 ---
 
-# ADR-0006: 高速多进程原生 OCR、可配置本地模型下载（purego + ONNX Runtime）与多语言 i18n 架构
+# ADR-0007: 高速多进程原生 OCR、可配置本地模型下载（purego + ONNX Runtime）与多语言 i18n 架构
 
 ## 背景与问题
 

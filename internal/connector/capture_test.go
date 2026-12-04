@@ -732,6 +732,54 @@ func TestCaptureSaveMultiItemsWithAttachments(t *testing.T) {
 	}
 }
 
+func TestCaptureSaveCNKICajAttachmentNormalized(t *testing.T) {
+	e := newCaptureEnv(t)
+	token, _ := e.pairAndGetToken("Chrome", "chrome")
+
+	cajBytes := []byte("CAJ\x00test-caj-payload")
+	resp, raw := e.do(http.MethodPost, "/gotero/v1/save", token, map[string]any{
+		"target": e.coll1.TreeViewID(),
+		"items": []map[string]any{
+			{
+				"itemType": "thesis",
+				"title":    "知网博士学位论文",
+				"attachments": []map[string]any{
+					{
+						"title":       "Full Text CAJ",
+						"url":         "https://bar.cnki.net/bar/download/order?id=caj1",
+						"contentType": "application/vnd.cnki.caj",
+						"dataBase64":  base64.StdEncoding.EncodeToString(cajBytes),
+					},
+				},
+			},
+		},
+	}, nil)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("save status = %d: %s", resp.StatusCode, raw)
+	}
+
+	items, _ := e.store.Items(context.Background(), 1)
+	var cajAtt connector.Item
+	for _, it := range items {
+		if it.Data.ItemType == connector.ItemTypeAttachment {
+			cajAtt = it
+		}
+	}
+	if cajAtt.Key == "" {
+		t.Fatalf("expected CAJ attachment to be saved, got items=%+v", items)
+	}
+	if cajAtt.Data.ContentType != "application/caj" {
+		t.Fatalf("contentType = %q, want application/caj", cajAtt.Data.ContentType)
+	}
+	if !strings.HasSuffix(cajAtt.Data.Filename, ".caj") {
+		t.Fatalf("filename = %q, want .caj suffix", cajAtt.Data.Filename)
+	}
+	storedFile, err := e.store.File(context.Background(), cajAtt.Key)
+	if err != nil || string(storedFile.Data) != string(cajBytes) {
+		t.Fatalf("stored caj err=%v data=%q", err, string(storedFile.Data))
+	}
+}
+
 func TestCaptureServerStartClose(t *testing.T) {
 	store := connector.NewMemoryStore()
 	srv, err := connector.NewCaptureServer(connector.CaptureConfig{

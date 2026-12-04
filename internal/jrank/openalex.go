@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gotero/internal/netlimit"
 )
 
 const (
@@ -123,6 +125,9 @@ func (c *FreeClient) Lookup(ctx context.Context, name, issn string) (Free, bool,
 		return Free{}, false, fmt.Errorf("连不上 OpenAlex: %w", err)
 	}
 	defer resp.Body.Close()
+	if err := netlimit.Check(resp, "OpenAlex", time.Now()); err != nil {
+		return Free{}, false, err
+	}
 	if resp.StatusCode != http.StatusOK {
 		return Free{}, false, fmt.Errorf("OpenAlex 返回 HTTP %d", resp.StatusCode)
 	}

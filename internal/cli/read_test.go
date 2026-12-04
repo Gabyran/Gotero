@@ -353,11 +353,14 @@ func TestReadUnknownCommandNotHandled(t *testing.T) {
 	db, _ := readTStore(t)
 	var stdout, stderr bytes.Buffer
 	handled, code := run([]string{"nosuchcommand"}, &env{DB: db, Stdout: &stdout, Stderr: &stderr, Ctx: context.Background()})
-	if handled {
-		t.Fatalf("handled = true, code = %d", code)
+	if !handled {
+		t.Fatalf("handled = false, want true")
 	}
-	if code != 0 {
-		t.Fatalf("code = %d", code)
+	if code != 2 {
+		t.Fatalf("code = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "unknown command") {
+		t.Fatalf("stderr = %q", stderr.String())
 	}
 }
 

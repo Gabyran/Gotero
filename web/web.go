@@ -11,7 +11,10 @@ var translateFS embed.FS
 //go:embed all:cite/styles
 var citeFS embed.FS
 
-const TranslatorsCommit = "9d04f4b8b4e44b46782c8572fdb834147df18979"
+const (
+	TranslatorsCommit = "b8ffbf0fae5f4017ecf6250b95072e25ca7f6d5d"
+	TranslatorsCNCommit = "527c5fc1865ac86398c31d3fbd7e43a03116d8ef"
+)
 
 var (
 	Translate  = sub(translateFS, "translate")

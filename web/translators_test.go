@@ -21,6 +21,7 @@ func TestTranslatorBundleEntriesAreSafe(t *testing.T) {
 	if len(zr.File) < 700 {
 		t.Fatalf("bundle has %d entries, want at least 700", len(zr.File))
 	}
+	seenLower := make(map[string]string, len(zr.File))
 	for _, f := range zr.File {
 		name := f.Name
 		if !strings.HasSuffix(name, ".js") {
@@ -32,11 +33,20 @@ func TestTranslatorBundleEntriesAreSafe(t *testing.T) {
 		if !filepath.IsLocal(name) || name != filepath.Clean(name) || strings.Contains(name, "..") {
 			t.Fatalf("entry %q escapes the translator directory", name)
 		}
+		lower := strings.ToLower(name)
+		if prev, dup := seenLower[lower]; dup {
+			t.Fatalf("case-insensitive filename collision in translators.zip: %q vs %q", prev, name)
+		}
+		seenLower[lower] = name
 	}
 }
 
 func TestTranslatorsCommitIsPinned(t *testing.T) {
-	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(TranslatorsCommit) {
+	re := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	if !re.MatchString(TranslatorsCommit) {
 		t.Fatalf("TranslatorsCommit = %q, want a full upstream commit hash", TranslatorsCommit)
+	}
+	if !re.MatchString(TranslatorsCNCommit) {
+		t.Fatalf("TranslatorsCNCommit = %q, want a full upstream commit hash", TranslatorsCNCommit)
 	}
 }

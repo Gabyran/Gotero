@@ -95,16 +95,80 @@ func (s *Store) connectorTarget(id int) (connector.Library, error) {
 }
 
 func (s *Store) Collections(ctx context.Context, libraryID int) ([]connector.Collection, error) {
-	r, err := s.Query(`SELECT id, key, name, parent, parent_key, version FROM collections WHERE library=? ORDER BY name COLLATE NOCASE`, libraryID)
+	r, err := s.Query(`SELECT id, key, name, parent, parent_key, version FROM collections WHERE library=? ORDER BY name COLLATE NOCASE, id`, libraryID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]connector.Collection, 0, r.Len())
+	type collRow struct {
+		coll     connector.Collection
+		parentID int64
+	}
+	rows := make([]collRow, 0, r.Len())
+	byID := make(map[int64]int, r.Len())
+	byKey := make(map[string]int, r.Len())
 	for r.Next() {
-		out = append(out, connector.Collection{
-			ID: int(r.Int("id")), Key: r.Str("key"), Name: r.Str("name"),
-			LibraryID: libraryID, Version: int(r.Int("version")), ParentKey: r.Str("parent_key"),
+		id := r.Int("id")
+		key := r.Str("key")
+		idx := len(rows)
+		rows = append(rows, collRow{
+			coll: connector.Collection{
+				ID:        int(id),
+				Key:       key,
+				Name:      r.Str("name"),
+				LibraryID: libraryID,
+				Version:   int(r.Int("version")),
+				ParentKey: r.Str("parent_key"),
+			},
+			parentID: r.Int("parent"),
 		})
+		byID[id] = idx
+		if key != "" {
+			byKey[key] = idx
+		}
+	}
+
+	children := make(map[int][]int, len(rows)+1)
+	for i := range rows {
+		parentIdx := -1
+		if pk := rows[i].coll.ParentKey; pk != "" {
+			if p, ok := byKey[pk]; ok && p != i {
+				parentIdx = p
+			}
+		} else if pid := rows[i].parentID; pid > 0 {
+			if p, ok := byID[pid]; ok && p != i {
+				parentIdx = p
+				rows[i].coll.ParentKey = rows[p].coll.Key
+			}
+		}
+		children[parentIdx] = append(children[parentIdx], i)
+	}
+
+	out := make([]connector.Collection, 0, len(rows))
+	visited := make([]bool, len(rows))
+	var walk func(parentIdx, level int)
+	walk = func(parentIdx, level int) {
+		for _, idx := range children[parentIdx] {
+			if visited[idx] {
+				continue
+			}
+			visited[idx] = true
+			c := rows[idx].coll
+			c.Level = level
+			out = append(out, c)
+			walk(idx, level+1)
+		}
+	}
+	walk(-1, 1)
+	// Defensive fallback for any corrupted cyclic parent pointers.
+	for i := range rows {
+		if visited[i] {
+			continue
+		}
+		visited[i] = true
+		c := rows[i].coll
+		c.Level = 1
+		out = append(out, c)
+		walk(i, 2)
 	}
 	return out, nil
 }
@@ -126,7 +190,9 @@ func (s *Store) ResolveTarget(ctx context.Context, treeViewID string) (connector
 		}
 		return connector.Target{Library: lib, Editable: lib.Editable}, nil
 	case "C":
-		r, err := s.Query(`SELECT key, name, library, parent_key, version FROM collections WHERE id=?`, id)
+		r, err := s.Query(`SELECT key, name, library,
+			CASE WHEN parent_key<>'' THEN parent_key ELSE COALESCE((SELECT p.key FROM collections p WHERE p.id=collections.parent AND p.library=collections.library), '') END AS parent_key,
+			version FROM collections WHERE id=?`, id)
 		if err != nil {
 			return connector.Target{}, err
 		}

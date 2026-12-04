@@ -71,8 +71,34 @@
         <p id="single-url" class="item-url"></p>
 
         <div class="field">
-          <label class="field-label" for="single-target">保存到分类</label>
-          <select id="single-target" class="select"></select>
+          <span class="field-label" id="single-target-label">保存到分类</span>
+          <div id="single-target-picker" class="target-picker">
+            <button
+              id="single-target-btn"
+              class="target-trigger"
+              type="button"
+              aria-labelledby="single-target-label single-target-btn-text"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+            >
+              <span id="single-target-btn-icon" class="target-trigger-icon" aria-hidden="true"></span>
+              <span id="single-target-btn-text" class="target-trigger-text">我的文库</span>
+              <span class="target-trigger-caret" aria-hidden="true">▾</span>
+            </button>
+            <div id="single-target-menu" class="target-menu hidden">
+              <div id="single-target-search-wrap" class="target-search-wrap hidden">
+                <input
+                  id="single-target-search"
+                  class="target-search-input"
+                  type="search"
+                  placeholder="筛选分类名称或路径…"
+                  autocomplete="off"
+                />
+              </div>
+              <ul id="single-target-tree" class="target-tree" role="listbox" aria-labelledby="single-target-label"></ul>
+            </div>
+          </div>
+          <p id="single-target-path" class="target-path hidden"></p>
         </div>
 
         <label class="checkbox-row">
@@ -104,8 +130,34 @@
         <ul id="multi-list" class="multi-list" aria-label="文献列表"></ul>
 
         <div class="field">
-          <label class="field-label" for="multi-target">保存到分类</label>
-          <select id="multi-target" class="select"></select>
+          <span class="field-label" id="multi-target-label">保存到分类</span>
+          <div id="multi-target-picker" class="target-picker">
+            <button
+              id="multi-target-btn"
+              class="target-trigger"
+              type="button"
+              aria-labelledby="multi-target-label multi-target-btn-text"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+            >
+              <span id="multi-target-btn-icon" class="target-trigger-icon" aria-hidden="true"></span>
+              <span id="multi-target-btn-text" class="target-trigger-text">我的文库</span>
+              <span class="target-trigger-caret" aria-hidden="true">▾</span>
+            </button>
+            <div id="multi-target-menu" class="target-menu hidden">
+              <div id="multi-target-search-wrap" class="target-search-wrap hidden">
+                <input
+                  id="multi-target-search"
+                  class="target-search-input"
+                  type="search"
+                  placeholder="筛选分类名称或路径…"
+                  autocomplete="off"
+                />
+              </div>
+              <ul id="multi-target-tree" class="target-tree" role="listbox" aria-labelledby="multi-target-label"></ul>
+            </div>
+          </div>
+          <p id="multi-target-path" class="target-path hidden"></p>
         </div>
 
         <label class="checkbox-row">
@@ -126,3 +178,4 @@
   <script type="module" src="popup.js"></script>
 </body>
 </html>
+

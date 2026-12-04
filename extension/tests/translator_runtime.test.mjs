@@ -369,6 +369,149 @@ test("静态打包规则运行时：CNKI 单篇抓取（含 RefWorks 桥接 /got
   assert.equal(captured.items[0].attachments[0].mimeType, "application/pdf");
 });
 
+test("静态打包规则运行时：CNKI 新版 kcms2/article/abstract?v=...（无 #loginuserid，支持 .btn-dlpdf 与 a#pdfDown 与 CAJ 回退）", async () => {
+  const CNKI_ID = "5c95b67b-41c5-4f55-b71a-48d5d7183063";
+  loadCompiledTranslatorIntoRegistry(CNKI_ID);
+  const articleUrl =
+    "https://kns.cnki.net/kcms2/article/abstract?v=12-QoRTU8Tdy7hWmmHDwIeOzFki_nGll1HWm3AJc9ixP0et5fKdCQBgzIeq7foUSjTyd8Pg5I_ZOMOl3CV9GA91pCX2fpZCHlYTxElIyz1hxHBHxiXnJA008kr5M_Vsg_iFfpmwHkV6qi8oAoSwsjQjIKXN6de3KJGyUPiFBn18Im7U0Q7CCnRoh08VcWHrc";
+
+  // 场景 1：典型新版页面（无 #loginuserid、无 #paramdbcode，依赖 .btn-note 与 .btn-dlpdf/.btn-dlcaj）
+  const docModern = createMiniDom(
+    (el) =>
+      el("html", {}, "", [
+        el("head", {}, ""),
+        el("body", {}, "", [
+          el("input", { id: "param-filename", value: "JSJX202601001" }),
+          el("input", { id: "paramresource", value: "JOURNAL" }),
+          el("div", { class: "doc-top" }, "", [
+            el("div", { class: "top-tip" }, "计算机学报. 2026,49(01):1-15"),
+            el("li", { class: "btn-note" }, "", [
+              el("a", { href: "https://x.cnki.net/read/index?dbcode=CJFD&tablename=CJFDLAST2026&filename=JSJX202601001" }, "笔记"),
+            ]),
+          ]),
+          el("div", { class: "wx-tit" }, "", [el("h1", {}, "知网新版页面附件抓取测试")]),
+          el("h3", { id: "authorpart" }, "", [
+            el("span", {}, "", [el("a", {}, "张三")]),
+            el("span", {}, "", [el("a", {}, "李四")]),
+          ]),
+          el("span", { class: "abstract-text" }, "这是摘要内容。"),
+          el("p", { class: "keywords" }, "", [el("a", {}, "知网;"), el("a", {}, "PDF附件")]),
+          el("li", { class: "btn-dlpdf" }, "", [
+            el("a", { href: "https://bar.cnki.net/bar/download/order?id=pdf_001" }, "PDF下载"),
+          ]),
+          el("li", { class: "btn-dlcaj" }, "", [
+            el("a", { href: "https://bar.cnki.net/bar/download/order?id=caj_001" }, "CAJ下载"),
+          ]),
+        ]),
+      ]),
+    { url: articleUrl, title: "知网新版页面附件抓取测试 - 中国知网" }
+  );
+
+  const runner = globalThis.__GOTERO_RUNNER__;
+  const detected = await runner.detectCurrentPage({ candidateIds: [CNKI_ID], doc: docModern, url: articleUrl });
+  assert.equal(detected.matched, true);
+  assert.equal(detected.itemType, "journalArticle");
+
+  const captured = await runner.executeCapture({
+    translatorId: CNKI_ID,
+    doc: docModern,
+    url: articleUrl,
+  });
+  assert.equal(captured.mode, "items");
+  assert.equal(captured.items.length, 1);
+  assert.equal(captured.items[0].title, "知网新版页面附件抓取测试");
+  assert.equal(captured.items[0].publicationTitle, "计算机学报");
+  assert.equal(captured.items[0].attachments.length, 1);
+  assert.equal(captured.items[0].attachments[0].mimeType, "application/pdf");
+  assert.equal(captured.items[0].attachments[0].url, "https://bar.cnki.net/bar/download/order?id=pdf_001");
+  assert.equal(captured.items[0].attachments[0].fallbackUrl, "https://bar.cnki.net/bar/download/order?id=caj_001");
+  assert.equal(captured.items[0].attachments[0].fallbackMimeType, "application/caj");
+
+  // 场景 2：无 .btn-dlpdf 包装，使用 a#pdfDown（且跳过无效 javascript:void(0) 链接）
+  const docIdSelector = createMiniDom(
+    (el) =>
+      el("html", {}, "", [
+        el("head", {}, ""),
+        el("body", {}, "", [
+          el("input", { id: "paramresource", value: "DISSERTATION" }),
+          el("div", { class: "wx-tit" }, "", [el("h1", {}, "某博士学位论文")]),
+          el("h3", { id: "authorpart" }, "王五"),
+          el("a", { id: "pdfDown", href: "https://bar.cnki.net/bar/download/order?id=thesis_pdf" }, "PDF下载"),
+        ]),
+      ]),
+    { url: articleUrl, title: "某博士学位论文 - 中国知网" }
+  );
+
+  const det2 = await runner.detectCurrentPage({ candidateIds: [CNKI_ID], doc: docIdSelector, url: articleUrl });
+  assert.equal(det2.matched, true);
+  assert.equal(det2.itemType, "thesis");
+
+  const cap2 = await runner.executeCapture({
+    translatorId: CNKI_ID,
+    doc: docIdSelector,
+    url: articleUrl,
+  });
+  assert.equal(cap2.items.length, 1);
+  assert.equal(cap2.items[0].attachments.length, 1);
+  assert.equal(cap2.items[0].attachments[0].url, "https://bar.cnki.net/bar/download/order?id=thesis_pdf");
+
+  // 场景 3：PDF 按钮为 javascript:void(0) 时跳过并取到 CAJ 下载链接
+  const docCajOnly = createMiniDom(
+    (el) =>
+      el("html", {}, "", [
+        el("head", {}, ""),
+        el("body", {}, "", [
+          el("div", { class: "wx-tit" }, "", [el("h1", {}, "仅含CAJ的文献")]),
+          el("a", { id: "pdfDown", href: "javascript:void(0)" }, "PDF下载"),
+          el("a", { id: "cajDown", href: "/kcms2/article/download?id=caj_rel" }, "CAJ下载"),
+        ]),
+      ]),
+    { url: articleUrl, title: "仅含CAJ的文献 - 中国知网" }
+  );
+
+  const det3 = await runner.detectCurrentPage({ candidateIds: [CNKI_ID], doc: docCajOnly, url: articleUrl });
+  assert.equal(det3.matched, true);
+  const cap3 = await runner.executeCapture({
+    translatorId: CNKI_ID,
+    doc: docCajOnly,
+    url: articleUrl,
+  });
+  assert.equal(cap3.items.length, 1);
+  assert.equal(cap3.items[0].attachments.length, 1);
+  assert.equal(cap3.items[0].attachments[0].mimeType, "application/caj");
+  assert.equal(cap3.items[0].attachments[0].url, "https://kns.cnki.net/kcms2/article/download?id=caj_rel");
+
+  // 场景 4：知网学位论文 CAJ 与 PDF 按钮重复使用 id="pdfDown" 时优先命中真正 PDF（.btn-dlpdf > a）
+  const docDupIdThesis = createMiniDom(
+    (el) =>
+      el("html", {}, "", [
+        el("head", {}, ""),
+        el("body", {}, "", [
+          el("input", { id: "paramresource", value: "DISSERTATION" }),
+          el("div", { class: "wx-tit" }, "", [el("h1", {}, "学位论文重复pdfDown测试")]),
+          el("li", { class: "btn-dlcaj" }, "", [
+            el("a", { id: "pdfDown", href: "https://bar.cnki.net/bar/download/order?id=thesis_caj_first" }, "CAJ下载"),
+          ]),
+          el("li", { class: "btn-dlpdf" }, "", [
+            el("a", { id: "pdfDown", href: "https://bar.cnki.net/bar/download/order?id=thesis_pdf_real" }, "PDF下载"),
+          ]),
+        ]),
+      ]),
+    { url: articleUrl, title: "学位论文重复pdfDown测试 - 中国知网" }
+  );
+
+  const cap4 = await runner.executeCapture({
+    translatorId: CNKI_ID,
+    doc: docDupIdThesis,
+    url: articleUrl,
+  });
+  assert.equal(cap4.items.length, 1);
+  assert.equal(cap4.items[0].attachments.length, 1);
+  assert.equal(cap4.items[0].attachments[0].mimeType, "application/pdf");
+  assert.equal(cap4.items[0].attachments[0].url, "https://bar.cnki.net/bar/download/order?id=thesis_pdf_real");
+  assert.equal(cap4.items[0].attachments[0].fallbackUrl, "https://bar.cnki.net/bar/download/order?id=thesis_caj_first");
+});
+
 test("静态打包规则运行时：Google Scholar 列表页多条文献检测与勾选批量保存", async () => {
   const GS_ID = "57a00950-f0d1-4b41-b6ba-44ff0fc30289";
   loadCompiledTranslatorIntoRegistry(GS_ID);

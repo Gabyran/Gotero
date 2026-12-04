@@ -125,16 +125,12 @@ func (s *Server) handleGetSelectedCollection(r *request) (resp, error) {
 		if err != nil {
 			return resp{}, err
 		}
-		for _, c := range colls {
-			level := c.Level
-			if level == 0 {
-				level = 1
-			}
+		for _, c := range orderCollectionsForTargets(lib, colls) {
 			targets = append(targets, map[string]any{
 				"id":            c.TreeViewID(),
 				"name":          c.Name,
 				"filesEditable": lib.FilesEditable,
-				"level":         level,
+				"level":         c.Level,
 			})
 		}
 	}

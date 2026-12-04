@@ -1,11 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"strings"
 
-	"gotero/internal/mcpserver"
+	"gotero/internal/ops"
 )
 
 var (
@@ -29,29 +30,52 @@ func init() {
 	register(collectionsCmd)
 }
 
+type annotationView struct {
+	Key           string `json:"key,omitempty"`
+	Type          string `json:"type"`
+	Text          string `json:"text"`
+	Comment       string `json:"comment"`
+	Color         string `json:"color"`
+	PageLabel     string `json:"pageLabel"`
+	AttachmentKey string `json:"attachmentKey"`
+}
+
+type collectionView struct {
+	Key       string `json:"key"`
+	Name      string `json:"name"`
+	ParentKey string `json:"parentKey"`
+	ItemCount int    `json:"itemCount"`
+}
+
 func runSearch(e *env, args []string) int {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return e.usage(searchCmd)
-	}
-	query := args[0]
 	fs := flag.NewFlagSet("search", flag.ContinueOnError)
 	fs.SetOutput(e.Stderr)
 	limit := fs.Int("limit", 20, "maximum number of results")
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args[1:]); err != nil {
+	asJSON := fs.Bool("json", e.JSON, "print JSON")
+	if err := parseFlagsPermissive(fs, args); err != nil {
 		return e.usage(searchCmd)
 	}
-	st, lib, err := e.openRO()
-	if err != nil {
-		return e.fail(err)
+	if fs.NArg() != 1 {
+		return e.usage(searchCmd)
 	}
-	defer st.Close()
-	items, err := mcpserver.NewStoreBackend(st, lib).SearchItems(e.Ctx, query, *limit)
+	query := fs.Arg(0)
+
+	raw, _, err := execAction(e, "item.search", map[string]any{
+		"query": query,
+		"limit": *limit,
+	})
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(*asJSON, err)
 	}
+	var res struct {
+		Items []ops.ItemSummary `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return e.failJSON(*asJSON, err)
+	}
+	items := nonNilItems(res.Items)
 	if *asJSON {
-		return e.printJSON(nonNilItems(items))
+		return e.printJSON(items)
 	}
 	for _, it := range items {
 		fmt.Fprintf(e.Stdout, "%s\t%s\t%s\t%s\n", it.Key, it.Date, strings.Join(it.Creators, ";"), it.Title)
@@ -60,24 +84,24 @@ func runSearch(e *env, args []string) int {
 }
 
 func runShow(e *env, args []string) int {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return e.usage(showCmd)
-	}
-	key := args[0]
 	fs := flag.NewFlagSet("show", flag.ContinueOnError)
 	fs.SetOutput(e.Stderr)
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args[1:]); err != nil {
+	asJSON := fs.Bool("json", e.JSON, "print JSON")
+	if err := parseFlagsPermissive(fs, args); err != nil {
 		return e.usage(showCmd)
 	}
-	st, lib, err := e.openRO()
-	if err != nil {
-		return e.fail(err)
+	if fs.NArg() != 1 {
+		return e.usage(showCmd)
 	}
-	defer st.Close()
-	item, err := mcpserver.NewStoreBackend(st, lib).GetItem(e.Ctx, key)
+	key := fs.Arg(0)
+
+	raw, _, err := execAction(e, "item.get", map[string]any{"key": key})
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(*asJSON, err)
+	}
+	var item ops.ItemDetail
+	if err := json.Unmarshal(raw, &item); err != nil {
+		return e.failJSON(*asJSON, err)
 	}
 	if *asJSON {
 		return e.printJSON(item)
@@ -100,62 +124,69 @@ func runShow(e *env, args []string) int {
 }
 
 func runText(e *env, args []string) int {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return e.usage(textCmd)
-	}
-	key := args[0]
 	fs := flag.NewFlagSet("text", flag.ContinueOnError)
 	fs.SetOutput(e.Stderr)
 	offset := fs.Int("offset", 0, "character offset")
 	length := fs.Int("length", 20000, "number of characters")
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args[1:]); err != nil {
+	asJSON := fs.Bool("json", e.JSON, "print JSON")
+	if err := parseFlagsPermissive(fs, args); err != nil {
 		return e.usage(textCmd)
 	}
-	st, lib, err := e.openRO()
-	if err != nil {
-		return e.fail(err)
+	if fs.NArg() != 1 {
+		return e.usage(textCmd)
 	}
-	defer st.Close()
-	text, total, err := mcpserver.NewStoreBackend(st, lib).ItemFulltext(e.Ctx, key, *offset, *length)
+	key := fs.Arg(0)
+
+	raw, _, err := execAction(e, "item.fulltext", map[string]any{
+		"key":    key,
+		"offset": *offset,
+		"length": *length,
+	})
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(*asJSON, err)
+	}
+	var res struct {
+		Text  string `json:"text"`
+		Total int    `json:"total"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return e.failJSON(*asJSON, err)
 	}
 	if *asJSON {
-		return e.printJSON(struct {
-			Text  string `json:"text"`
-			Total int    `json:"total"`
-		}{Text: text, Total: total})
+		return e.printJSON(res)
 	}
-	fmt.Fprint(e.Stdout, text)
-	if !strings.HasSuffix(text, "\n") {
+	fmt.Fprint(e.Stdout, res.Text)
+	if !strings.HasSuffix(res.Text, "\n") {
 		fmt.Fprintln(e.Stdout)
 	}
 	return 0
 }
 
 func runAnnotations(e *env, args []string) int {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return e.usage(annotationsCmd)
-	}
-	key := args[0]
 	fs := flag.NewFlagSet("annotations", flag.ContinueOnError)
 	fs.SetOutput(e.Stderr)
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args[1:]); err != nil {
+	asJSON := fs.Bool("json", e.JSON, "print JSON")
+	if err := parseFlagsPermissive(fs, args); err != nil {
 		return e.usage(annotationsCmd)
 	}
-	st, lib, err := e.openRO()
-	if err != nil {
-		return e.fail(err)
+	if fs.NArg() != 1 {
+		return e.usage(annotationsCmd)
 	}
-	defer st.Close()
-	list, err := mcpserver.NewStoreBackend(st, lib).ItemAnnotations(e.Ctx, key)
+	key := fs.Arg(0)
+
+	raw, _, err := execAction(e, "annotation.list", map[string]any{"key": key})
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(*asJSON, err)
 	}
+	var res struct {
+		Annotations []annotationView `json:"annotations"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return e.failJSON(*asJSON, err)
+	}
+	list := nonNilAnnotations(res.Annotations)
 	if *asJSON {
-		return e.printJSON(nonNilAnnotations(list))
+		return e.printJSON(list)
 	}
 	for _, a := range list {
 		fmt.Fprintf(e.Stdout, "%s\t%s\t%s\t%s\n", oneLine(a.PageLabel), oneLine(a.Type), oneLine(a.Text), oneLine(a.Comment))
@@ -164,43 +195,58 @@ func runAnnotations(e *env, args []string) int {
 }
 
 func runCollections(e *env, args []string) int {
-	key := ""
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		key = args[0]
-		args = args[1:]
-	}
 	fs := flag.NewFlagSet("collections", flag.ContinueOnError)
 	fs.SetOutput(e.Stderr)
 	limit := fs.Int("limit", 50, "maximum number of items")
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args); err != nil {
+	asJSON := fs.Bool("json", e.JSON, "print JSON")
+	if err := parseFlagsPermissive(fs, args); err != nil {
 		return e.usage(collectionsCmd)
 	}
-	st, lib, err := e.openRO()
-	if err != nil {
-		return e.fail(err)
+	if fs.NArg() > 1 {
+		return e.usage(collectionsCmd)
 	}
-	defer st.Close()
-	backend := mcpserver.NewStoreBackend(st, lib)
+	key := ""
+	if fs.NArg() == 1 {
+		key = fs.Arg(0)
+	}
+
 	if key == "" {
-		list, err := backend.ListCollections(e.Ctx)
+		raw, _, err := execAction(e, "collection.list", map[string]any{})
 		if err != nil {
-			return e.fail(err)
+			return e.failJSON(*asJSON, err)
 		}
+		var res struct {
+			Collections []collectionView `json:"collections"`
+		}
+		if err := json.Unmarshal(raw, &res); err != nil {
+			return e.failJSON(*asJSON, err)
+		}
+		list := nonNilCollections(res.Collections)
 		if *asJSON {
-			return e.printJSON(nonNilCollections(list))
+			return e.printJSON(list)
 		}
 		for _, c := range list {
 			fmt.Fprintf(e.Stdout, "%s\t%d\t%s\n", c.Key, c.ItemCount, c.Name)
 		}
 		return 0
 	}
-	items, err := backend.CollectionItems(e.Ctx, key, *limit)
+
+	raw, _, err := execAction(e, "collection.items", map[string]any{
+		"collectionKey": key,
+		"limit":         *limit,
+	})
 	if err != nil {
-		return e.fail(err)
+		return e.failJSON(*asJSON, err)
 	}
+	var res struct {
+		Items []ops.ItemSummary `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return e.failJSON(*asJSON, err)
+	}
+	items := nonNilItems(res.Items)
 	if *asJSON {
-		return e.printJSON(nonNilItems(items))
+		return e.printJSON(items)
 	}
 	for _, it := range items {
 		fmt.Fprintf(e.Stdout, "%s\t%s\t%s\t%s\n", it.Key, it.Date, strings.Join(it.Creators, ";"), it.Title)
@@ -212,23 +258,23 @@ func oneLine(s string) string {
 	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
 }
 
-func nonNilItems(items []mcpserver.ItemSummary) []mcpserver.ItemSummary {
+func nonNilItems(items []ops.ItemSummary) []ops.ItemSummary {
 	if items == nil {
-		return []mcpserver.ItemSummary{}
+		return []ops.ItemSummary{}
 	}
 	return items
 }
 
-func nonNilAnnotations(list []mcpserver.Annotation) []mcpserver.Annotation {
+func nonNilAnnotations(list []annotationView) []annotationView {
 	if list == nil {
-		return []mcpserver.Annotation{}
+		return []annotationView{}
 	}
 	return list
 }
 
-func nonNilCollections(list []mcpserver.Collection) []mcpserver.Collection {
+func nonNilCollections(list []collectionView) []collectionView {
 	if list == nil {
-		return []mcpserver.Collection{}
+		return []collectionView{}
 	}
 	return list
 }

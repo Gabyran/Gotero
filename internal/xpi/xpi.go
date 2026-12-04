@@ -31,7 +31,8 @@ type manifestFile struct {
 }
 
 type archive struct {
-	files    map[string][]byte
+	path     string
+	index    map[string]int
 	chromeMu sync.RWMutex
 	chrome   map[string]string
 }
@@ -42,23 +43,61 @@ func openArchive(p string) (*archive, error) {
 		return nil, fmt.Errorf("xpi: 打开 %s 失败：%w", p, err)
 	}
 	defer zr.Close()
-	a := &archive{files: map[string][]byte{}}
-	for _, f := range zr.File {
+	a := &archive{path: p, index: map[string]int{}}
+	for i, f := range zr.File {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, fmt.Errorf("xpi: 读取 %s 失败：%w", f.Name, err)
-		}
-		b, err := io.ReadAll(rc)
-		rc.Close()
-		if err != nil {
-			return nil, fmt.Errorf("xpi: 读取 %s 失败：%w", f.Name, err)
-		}
-		a.files[cleanEntry(f.Name)] = b
+		a.index[cleanEntry(f.Name)] = i
 	}
 	return a, nil
+}
+
+func (a *archive) names() []string {
+	out := make([]string, 0, len(a.index))
+	for name := range a.index {
+		out = append(out, name)
+	}
+	return out
+}
+
+func (a *archive) has(name string) bool {
+	_, ok := a.index[name]
+	return ok
+}
+
+func (a *archive) entry(name string) ([]byte, bool) {
+	i, ok := a.index[name]
+	if !ok {
+		return nil, false
+	}
+	zr, err := zip.OpenReader(a.path)
+	if err != nil {
+		return nil, false
+	}
+	defer zr.Close()
+	if i >= len(zr.File) || cleanEntry(zr.File[i].Name) != name {
+		i = -1
+		for j, f := range zr.File {
+			if cleanEntry(f.Name) == name {
+				i = j
+				break
+			}
+		}
+		if i < 0 {
+			return nil, false
+		}
+	}
+	rc, err := zr.File[i].Open()
+	if err != nil {
+		return nil, false
+	}
+	defer rc.Close()
+	b, err := io.ReadAll(rc)
+	if err != nil {
+		return nil, false
+	}
+	return b, true
 }
 
 func cleanEntry(name string) string {
@@ -126,7 +165,7 @@ func (a *archive) resolve(ref string) (string, bool) {
 		u = u[:i]
 	}
 	name := path.Clean("/" + u)[1:]
-	src, ok := a.files[name]
+	src, ok := a.entry(name)
 	if !ok {
 		return "", false
 	}
