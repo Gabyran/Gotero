@@ -1,0 +1,8 @@
+{
+  "点右边的按键，再按一个字母就换好了。": "Click a shortcut on the right, then press a letter to reassign it.",
+  "按一个字母…": "Press a letter…",
+  "刚按的 %s 已经给「%s」用了，换一个字母": "%s is already used by \"%s\". Choose another letter.",
+  "与「%s」冲突": "Conflicts with \"%s\"",
+  "修改「%s」快捷键": "Change \"%s\" shortcut",
+  "正在录制「%s」快捷键": "Recording \"%s\" shortcut"
+}
