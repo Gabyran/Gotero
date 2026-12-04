@@ -14,10 +14,7 @@ import (
 func TestReaderPaperPresets(t *testing.T) {
 	prefs := themePrefs{}
 	r, tt, _ := themedReader(t, prefs)
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	for _, want := range []string{"纸张颜色", "白", "米黄", "灰", "夜间", "这篇文档单独设置"} {
 		if !tt.HasText(want) {
 			if _, ok := tt.Find(want); !ok {
@@ -59,10 +56,7 @@ func TestReaderPaperPresets(t *testing.T) {
 func TestReaderPaperCustomColor(t *testing.T) {
 	prefs := themePrefs{}
 	r, tt, _ := themedReader(t, prefs)
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	if err := tt.Click("自定义…"); err != nil {
 		t.Fatal(err)
 	}
@@ -105,10 +99,7 @@ func TestReaderPaperPerDocument(t *testing.T) {
 	if r.pageTheme == nil || r.pageTheme.Background != [3]uint8{0xE2, 0xE2, 0xE2} {
 		t.Fatalf("document theme = %+v", r.pageTheme)
 	}
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	if err := tt.Click("这篇文档单独设置"); err != nil {
 		t.Fatal(err)
 	}

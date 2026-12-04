@@ -165,7 +165,7 @@ func TestNativeReaderSearchAndJump(t *testing.T) {
 	}
 	r.stepHit(1)
 	settle(tt, 4)
-	if !tt.HasText("1/"+fmt.Sprint(len(r.hits))) && len(r.hits) > 1 {
+	if !tt.HasText(fmt.Sprintf("第 1 处，共 %d 处", len(r.hits))) && len(r.hits) > 1 {
 		t.Fatalf("hit counter missing: %v", tt.Texts())
 	}
 }
@@ -267,7 +267,11 @@ func TestNativeReaderRecolorActiveAnnotation(t *testing.T) {
 	r.active = "COLOR001"
 	tt := ui.NewTester(r.view, 1240, 900)
 	settle(tt, 10)
-	if err := tt.Click("颜色 #5fb236"); err != nil {
+	if err := tt.Click("当前颜色"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if err := tt.Click(annotColorMenuLabel(r.annotColors(), "#5fb236", "绿色")); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)

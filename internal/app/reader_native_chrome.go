@@ -209,7 +209,7 @@ func (r *nativeReader) toolbar(c *ui.Context) {
 			}
 		}
 
-		moreBtn := toolbarIconBtn(c, "reader-more-btn", "ellipsis", tr("更多操作"), false, false)
+		moreBtn := toolbarIconBtn(c, "reader-more-btn", "ellipsis", tr("更多工具"), false, false)
 		moreBtn.PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item(tr("手形工具")).Checked(r.hand).Chosen() {
 				r.toggleHand()

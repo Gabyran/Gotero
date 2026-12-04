@@ -83,26 +83,33 @@ func TestAnnotColorToolbarFold(t *testing.T) {
 	tt := ui.NewTester(r.view, 1400, 900)
 	settle(tt, 6)
 	if _, ok := tt.Find("颜色 #e56eee"); ok {
-		t.Fatal("the sixth color shows without folding")
+		t.Fatal("toolbar should collapse palette into a single current-color dot")
 	}
-	if _, ok := tt.Find("更多颜色"); !ok {
-		t.Fatal("no more colors arrow with eight colors")
+	if _, ok := tt.Find("更多颜色"); ok {
+		t.Fatal("old more-colors button should not appear on toolbar")
 	}
-	if err := tt.Click("更多颜色"); err != nil {
+	if _, ok := tt.Find("当前颜色"); !ok {
+		t.Fatal("no current color dot button on toolbar")
+	}
+	if err := tt.Click("当前颜色"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
 	if !tt.HasText("洋红色") {
-		t.Fatalf("the folded colors are not in the menu: %v", tt.Texts())
+		t.Fatalf("the palette colors are not in the menu: %v", tt.Texts())
 	}
 	tt.CloseMenu()
 	setReaderPalette(t, r, list[:annotToolbarMax])
 	settle(tt, 3)
-	if _, ok := tt.Find("更多颜色"); ok {
-		t.Fatal("the arrow shows with six colors")
+	if _, ok := tt.Find("当前颜色"); !ok {
+		t.Fatal("current color dot missing with six colors")
 	}
-	if _, ok := tt.Find("颜色 #e56eee"); !ok {
-		t.Fatal("the sixth color is folded with six colors")
+	if err := tt.Click("当前颜色"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if !tt.HasText("洋红色") || tt.HasText("灰色") {
+		t.Fatalf("six-color palette menu unexpected: %v", tt.Texts())
 	}
 }
 
@@ -604,8 +611,8 @@ func TestAnnotColorEditEntryInReader(t *testing.T) {
 	if _, ok := tt.Find("更多颜色"); ok {
 		t.Fatal("the arrow shows with five colors")
 	}
-	if err := tt.Click("颜色设置"); err != nil {
-		t.Fatalf("no color settings button: %v", err)
+	if err := tt.Click("当前颜色"); err != nil {
+		t.Fatalf("no current color button: %v", err)
 	}
 	settle(tt, 2)
 	if err := tt.Click("编辑颜色…"); err != nil {

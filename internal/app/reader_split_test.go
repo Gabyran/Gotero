@@ -39,7 +39,7 @@ func panePage(p *readerPane) int {
 
 func chooseSplit(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
-	if err := tt.Click("平铺"); err != nil {
+	if err := tt.Click("显示"); err != nil {
 		t.Fatalf("layout menu: %v", err)
 	}
 	settle(tt, 2)

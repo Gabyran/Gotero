@@ -35,7 +35,7 @@ func TestReaderSpreadMenuSwitchesLayout(t *testing.T) {
 	if r.spread != nreader.SpreadNone {
 		t.Fatalf("default spread %d", r.spread)
 	}
-	if err := tt.Click("平铺"); err != nil {
+	if err := tt.Click("显示"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
