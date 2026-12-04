@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -240,6 +239,11 @@ func (a *App) renamePreviewData() connector.ItemData {
 }
 
 func (a *App) settingsExport(c *ui.Context) {
+	a.settingsHead(c, tr("导出"), tr("文库一有变化就重写这些 .bib 文件，LaTeX 里直接引用。"))
+}
+
+func (a *App) settingsCite(c *ui.Context) {
+	t := c.Theme()
 	ctx := context.Background()
 	if len(a.styles) == 0 {
 		a.loadStyles()
@@ -284,12 +288,30 @@ func (a *App) settingsExport(c *ui.Context) {
 		loc = locLabels[0]
 	}
 
-	a.settingsHead(c, tr("导出"), tr("文库变化时重写 .bib 文件，以及快速复制的默认格式。"))
+	a.settingsHead(c, tr("引用"), tr("复制引文、拖进 Word 时用哪种引用样式。"))
+	ui.Box(c).Height(6)
 
-	a.settingsCap(c, tr("快速复制"), nil)
 	a.settingsCard(c, func() {
-		a.settingsRow(c, tr("默认格式"), trf("拖放条目或按 %s 复制时使用此格式", cmdShiftHint("C")), func() {
-			if !ui.Select(c.Key("export.quickCopyFormat"), &cur, labels).FontSize(settingsRowLabel).Width(220).Label(tr("默认格式")).Changed() {
+		if len(a.styles) == 0 {
+			a.settingsRow(c, tr("右键「复制引文」"), tr("没有装样式"), nil)
+		} else {
+			a.settingsRow(c, tr("右键「复制引文」"), "", func() {
+				before := a.setStyle
+				ui.Select(c.Key("cite.defaultStyle"), &a.setStyle, a.styles).FontSize(settingsRowLabel).Width(240).Label(tr("右键「复制引文」"))
+				if a.setStyle != before {
+					if id, ok := a.styleIDs[a.setStyle]; ok {
+						_ = a.st.SetPref("cite.style", id)
+						a.setStatus(tr("已切换默认样式：") + a.setStyle)
+					}
+				}
+			})
+		}
+
+		a.settingsRowSep(c)
+
+		quickLabel := trf("拖进 Word、按 %s", cmdShiftHint("C"))
+		a.settingsRow(c, quickLabel, "", func() {
+			if !ui.Select(c.Key("cite.quickCopyFormat"), &cur, labels).FontSize(settingsRowLabel).Width(240).Label(quickLabel).Changed() {
 				return
 			}
 			next := quickCopyFormat{locale: f.locale}
@@ -314,7 +336,7 @@ func (a *App) settingsExport(c *ui.Context) {
 		a.settingsRowSep(c)
 
 		a.settingsRow(c, tr("语言"), "", func() {
-			if !ui.Select(c.Key("export.quickCopyLocale"), &loc, locLabels).FontSize(settingsRowLabel).Width(200).Label(tr("语言")).Changed() {
+			if !ui.Select(c.Key("cite.quickCopyLocale"), &loc, locLabels).FontSize(settingsRowLabel).Width(200).Label(tr("语言")).Changed() {
 				return
 			}
 			next := f
@@ -332,7 +354,7 @@ func (a *App) settingsExport(c *ui.Context) {
 
 		html := f.html && f.translator == ""
 		if f.translator == "" {
-			if a.settingsSwitchRow(c, "export.quickCopyHTML", tr("以 HTML 格式复制"), tr("粘进 Word 或富文本编辑器时保留斜体和上标"), &html) {
+			if a.settingsSwitchRow(c, "cite.quickCopyHTML", tr("带格式复制"), tr("粘进 Word 时保留斜体和上标"), &html) {
 				next := f
 				next.html = html
 				if err := a.setQuickCopyFormat(next); err != nil {
@@ -340,38 +362,10 @@ func (a *App) settingsExport(c *ui.Context) {
 				}
 			}
 		} else {
-			a.settingsRow(c, tr("以 HTML 格式复制"), tr("粘进 Word 或富文本编辑器时保留斜体和上标"), func() {
-				ui.Switch(c.Key("export.quickCopyHTML"), &html).Label(tr("以 HTML 格式复制")).Disabled(true)
+			a.settingsRow(c, tr("带格式复制"), tr("粘进 Word 时保留斜体和上标"), func() {
+				ui.Switch(c.Key("cite.quickCopyHTML"), &html).Label(tr("带格式复制")).Disabled(true)
 			})
 		}
-	})
-}
-
-func (a *App) settingsCite(c *ui.Context) {
-	t := c.Theme()
-	ctx := context.Background()
-	if len(a.styles) == 0 {
-		a.loadStyles()
-	}
-
-	a.settingsHead(c, tr("引用"), tr("复制引文、参考文献表时使用的默认样式。"))
-
-	a.settingsCap(c, tr("默认样式"), nil)
-	a.settingsCard(c, func() {
-		if len(a.styles) == 0 {
-			a.settingsRow(c, tr("右键「复制引文」"), tr("没有装样式"), nil)
-			return
-		}
-		a.settingsRow(c, tr("右键「复制引文」"), tr("复制引文和参考文献表时使用"), func() {
-			before := a.setStyle
-			ui.Select(c.Key("cite.defaultStyle"), &a.setStyle, a.styles).FontSize(settingsRowLabel).Width(240).Label(tr("默认样式"))
-			if a.setStyle != before {
-				if id, ok := a.styleIDs[a.setStyle]; ok {
-					_ = a.st.SetPref("cite.style", id)
-					a.setStatus(tr("已切换默认样式：") + a.setStyle)
-				}
-			}
-		})
 	})
 
 	list, err := a.st.List(ctx)
@@ -381,52 +375,47 @@ func (a *App) settingsCite(c *ui.Context) {
 	}
 	a.settingsCap(c, tr("已装的样式"), func() {
 		if n := len(list); n > 0 {
-			ui.Text(c, trf("%d 个", n)).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, trf("%d 个", n)).FontSize(12).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 		}
 	})
-	if len(list) == 0 {
-		a.settingsCard(c, func() {
-			a.settingsRow(c, tr("没有装样式"), "", nil)
-		})
-		return
-	}
-	if a.set.styleRow < 0 || a.set.styleRow >= len(list) {
-		a.set.styleRow = 0
-	}
 	curStyleID := a.st.Pref("cite.style", "")
 	a.settingsCard(c, func() {
-		ui.Scroll(c.Key("cite.styles.scroll")).Height(240).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Children(func() {
-				for i, s := range list {
-					if i > 0 {
-						a.settingsRowSep(c)
-					}
-					idx := i
-					b := ui.ButtonBase(c.Key("style:"+s.ID)).FillWidth().Padding(8, 14).MinHeight(36).Cursor(ui.CursorPointer).Label(s.Title)
-					if idx == a.set.styleRow {
-						b.Background(t.Accent.Alpha(0.10))
-					} else if b.Hovered() {
-						b.Background(t.SurfaceHover)
-					}
-					b.Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-							ui.Text(c, s.Title).FontSize(settingsRowLabel).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-							if s.ID == curStyleID {
-								ui.Row(c).Height(18).Padding(0, 6).Radius(5).Background(t.SurfacePressed).AlignItems(ui.Center).Shrink(0).Children(func() {
-									ui.Text(c, tr("复制引文")).FontSize(11).TextColor(t.Text).SingleLine()
-								})
-							}
-							if d := styleDate(s.Updated); d != "" {
-								ui.Text(c, d).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0)
-							}
-						})
-					})
-					if b.Clicked() {
-						a.set.styleRow = idx
-					}
+		if len(list) == 0 {
+			a.settingsRow(c, tr("没有装样式"), "", nil)
+		} else {
+			for i, s := range list {
+				if i > 0 {
+					a.settingsRowSep(c)
 				}
-			})
-		})
+				styleID := s.ID
+				row := ui.Row(c.Key("style:"+s.ID)).FillWidth().AlignItems(ui.Center).Padding(7, 14).MinHeight(36).Gap(10).Label(s.Title)
+				if i == 0 {
+					row.Radius(9, 9, 0, 0)
+				}
+				if row.Hovered() {
+					row.Background(t.SurfaceHover)
+				}
+				row.ContextMenu(func(m *ui.Menu) {
+					if m.Item(tr("删除样式…")).Chosen() {
+						a.set.delStyle = styleID
+						a.set.delAsk = true
+					}
+				})
+				row.Children(func() {
+					ui.Text(c, s.Title).FontSize(settingsRowLabel).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+					if s.ID == curStyleID {
+						ui.Row(c).Height(18).Padding(0, 7).Radius(999).Background(t.Text.Alpha(0.10)).AlignItems(ui.Center).Shrink(0).Children(func() {
+							ui.Text(c, tr("复制引文")).FontSize(11).TextColor(t.Text).SingleLine()
+						})
+					}
+					if f.translator == "" && s.ID == f.style {
+						ui.Row(c).Height(18).Padding(0, 7).Radius(999).Background(t.Text.Alpha(0.10)).AlignItems(ui.Center).Shrink(0).Children(func() {
+							ui.Text(c, tr("拖放")).FontSize(11).TextColor(t.Text).SingleLine()
+						})
+					}
+				})
+			}
+		}
 		a.settingsRowSep(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(9, 14).Gap(8).Children(func() {
 			online := ui.Button(c.Key("cite.online"), "").Label(tr("在线找样式…"))
@@ -441,23 +430,13 @@ func (a *App) settingsCite(c *ui.Context) {
 				a.installStyleDialog()
 			}
 			ui.Spacer(c)
-			if a.settingsQuietButton(c, "cite.delete", tr("删除选中的样式")).Clicked() {
-				a.set.delStyle = list[a.set.styleRow].ID
-				a.set.delAsk = true
-			}
+			ui.Text(c, tr("右键一个样式可以删掉")).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		})
 	})
 	if a.set.styleMsg != "" {
 		a.settingsHint(c, a.set.styleMsg)
 	}
 	a.settingsStyleDialogs(c)
-}
-
-func styleDate(s string) string {
-	if len(s) > 10 {
-		return s[:10]
-	}
-	return s
 }
 
 func (a *App) installStyleDialog() {
@@ -553,19 +532,7 @@ func (a *App) settingsReader(c *ui.Context) {
 			}
 
 			a.settingsRowSep(c)
-
-			titleBar := a.progressTitleEnabled()
-			if a.settingsSwitchRow(c, "reader.progressTitleBar",
-				tr("在标题下方显示阅读进度"),
-				"",
-				&titleBar) {
-				a.setProgressTitleEnabled(titleBar)
-			}
-
-			a.settingsRowSep(c)
 			a.settingsReaderTabRows(c)
-			a.settingsRowSep(c)
-			a.settingsReaderAnnotRows(c)
 			a.settingsRowSep(c)
 
 			a.settingsDisclosureRow(c, "reader.handlers.toggle",
@@ -578,18 +545,8 @@ func (a *App) settingsReader(c *ui.Context) {
 			}
 		})
 
-		a.settingsCard(c, func() {
-			ui.Column(c).FillWidth().Padding(12, 14).Gap(8).Children(func() {
-				a.settingsAnnotColors(c)
-			})
-		})
-
-		a.settingsCap(c, tr("阅读热度"), nil)
-		a.settingsCard(c, func() {
-			ui.Column(c).FillWidth().Padding(12, 14).Gap(8).Children(func() {
-				a.heatSettings(c)
-			})
-		})
+		a.settingsAnnotColors(c)
+		a.settingsHeatCard(c)
 	})
 }
 
@@ -715,6 +672,21 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 		})
 		a.settingsRowSep(c)
 		a.settingsLocate(c)
+		a.settingsRowSep(c)
+		connDesc := a.connMsg
+		if connDesc == "" {
+			connDesc = tr("启动中…")
+		}
+		if strings.HasPrefix(a.connMsg, "未启动") {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
+				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					ui.Text(c, tr("浏览器扩展连接")).FontSize(settingsRowLabel).LineHeight(1.23)
+					ui.Text(c, connDesc).FontSize(settingsRowDesc).LineHeight(1.42).TextColor(t.Danger)
+				})
+			})
+		} else {
+			a.settingsRow(c, tr("浏览器扩展连接"), connDesc, nil)
+		}
 	})
 
 	a.settingsCap(c, tr("维护"), nil)
@@ -806,12 +778,6 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 	if ui.AlertDialog(c.Key("adv.resetTranslatorsDlg"), &a.set.trAsk, tr("警告"), tr("所有新增或修改过的识别规则都将丢失。"), tr("取消"), tr("重置识别规则")) == 1 {
 		a.resetTranslators()
 	}
-
-	msg := a.connMsg
-	if msg == "" {
-		msg = tr("启动中…")
-	}
-	a.settingsHint(c, msg+" · "+filepath.Join(a.dir, "translators"))
 }
 
 func (a *App) revealPathInFinder(path string) {
