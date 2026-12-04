@@ -154,8 +154,9 @@ func TestImportEmbeddedKeepsEveryAnnotation(t *testing.T) {
 		tt.Frame()
 	}
 	for _, a := range r.annots {
-		if !tt.HasText(clipText(a.Text, 20)) {
-			t.Fatalf("sidebar misses %q", clipText(a.Text, 20))
+		wantText := clipText(a.Text, 320)
+		if !tt.HasText(wantText) {
+			t.Fatalf("sidebar misses %q", wantText)
 		}
 	}
 }
@@ -242,4 +243,92 @@ func countMarkupPixels(img interface {
 		}
 	}
 	return n
+}
+
+func TestHighlightSelectionCoversWordSpaces(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join("..", "reader", "testdata", "en.pdf")
+	doc, done := openReal(t, path)
+	defer done()
+	size, err := doc.Size(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := reader.NewMemoryAnnotations()
+	r := newNativeReader(doc, nativeOptions{Key: "ENWORD01", Title: "en.pdf", Store: st})
+	defer r.close()
+	p0, err := r.tl.Page(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Find a line with at least 3 words (2 spaces) so we can verify continuous coverage across word gaps.
+	start, end := -1, -1
+	var spaceChars []nreader.Char
+	for i := 0; i < len(p0.Chars); {
+		line := p0.Chars[i].Line
+		j := i
+		var spaces []nreader.Char
+		for j < len(p0.Chars) && p0.Chars[j].Line == line {
+			if p0.Chars[j].R == ' ' {
+				spaces = append(spaces, p0.Chars[j])
+			}
+			j++
+		}
+		if len(spaces) >= 2 {
+			start, end = i, j
+			spaceChars = spaces
+			break
+		}
+		i = j
+	}
+	if start < 0 {
+		t.Fatal("no multi-word line found on page 0 of en.pdf")
+	}
+	sel, err := r.tl.Select(ctx, nreader.Locator{Page: 0, Offset: start}, nreader.Locator{Page: 0, Offset: end})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sel.Rects[0]) != 1 {
+		t.Fatalf("same-line multi-word selection produced %d rects, want 1: %+v", len(sel.Rects[0]), sel.Rects[0])
+	}
+	if sel.Text == "" || !containsRune(sel.Text, ' ') || containsRune(sel.Text, '\n') {
+		t.Fatalf("same-line selection text = %q, want spaces without newline", sel.Text)
+	}
+	r.sel = sel
+	r.pen = "#ffd400"
+	if !r.addAnnotationComment(nreader.TypeHighlight, "") {
+		t.Fatalf("addAnnotation failed: %s", r.status)
+	}
+	if len(r.annots) != 1 || len(r.annots[0].Rects) != 1 {
+		t.Fatalf("saved highlight rects = %+v", r.annots)
+	}
+	// Verify pixel continuity across every inter-word space on a blank canvas.
+	const scale = 2
+	w, h := int(size.W*scale+0.5), int(size.H*scale+0.5)
+	canvas := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			canvas.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+		}
+	}
+	if n := nreader.MultiplyMarkup(canvas, 0, size, 0, scale, r.annots, nil); n != 1 {
+		t.Fatalf("MultiplyMarkup painted %d rects, want 1", n)
+	}
+	for _, sc := range spaceChars {
+		mx := int(((sc.Rect.X0 + sc.Rect.X1) / 2) * scale)
+		my := int(((sc.Rect.Y0 + sc.Rect.Y1) / 2) * scale)
+		c := canvas.RGBAAt(mx, my)
+		if c.R == 255 && c.G == 255 && c.B == 255 {
+			t.Fatalf("inter-word space at (%d,%d) was not highlighted: %+v", mx, my, c)
+		}
+	}
+}
+
+func containsRune(s string, target rune) bool {
+	for _, r := range s {
+		if r == target {
+			return true
+		}
+	}
+	return false
 }

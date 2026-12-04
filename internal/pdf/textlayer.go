@@ -35,6 +35,7 @@ type TextChar struct {
 	Unicode      string
 	Quad         Quad
 	Bounds       geom.Rect
+	InlineBounds geom.Rect
 	FontName     string
 	FontSize     float64
 	Bold, Italic bool
@@ -108,11 +109,17 @@ func newTextPage(chars []text.Char, m geom.Matrix, rotate int) *TextPage {
 			q[k] = m.Apply(geom.Point{X: c.Quad[2*k], Y: c.Quad[2*k+1]})
 		}
 		angle := ((c.Rotation-rotate)%360 + 360) % 360
+		bounds := t.userRect(c.Rect)
+		inline := t.userRect(c.InlineRect)
+		if inline.Width() <= 0 || inline.Height() <= 0 {
+			inline = bounds
+		}
 		t.Chars[i] = TextChar{
 			Text:         c.C,
 			Unicode:      c.U,
 			Quad:         q,
-			Bounds:       t.userRect(c.Rect),
+			Bounds:       bounds,
+			InlineBounds: inline,
 			FontName:     c.FontName,
 			FontSize:     c.FontSize,
 			Bold:         c.Bold,

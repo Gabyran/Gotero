@@ -112,3 +112,67 @@ func TestEditor(t *testing.T) {
 		t.Fatalf("pages after delete %d", n)
 	}
 }
+
+func TestTextLinesIncludeWordSpacesAndExactRects(t *testing.T) {
+	ctx := context.Background()
+	doc, _ := open(t, enPDF)
+	quads, err := doc.Text(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quads) == 0 {
+		t.Fatal("no text quads on page 0")
+	}
+	multiWord := 0
+	for qi, q := range quads {
+		runes := []rune(q.Text)
+		if len(runes) != len(q.Rects) {
+			t.Fatalf("quad %d %q: %d runes vs %d rects", qi, q.Text, len(runes), len(q.Rects))
+		}
+		hasSpace := false
+		for i, r := range runes {
+			if r != ' ' {
+				continue
+			}
+			hasSpace = true
+			if i == 0 || i == len(runes)-1 {
+				t.Fatalf("quad %d %q has leading/trailing space", qi, q.Text)
+			}
+			prev, sp, next := q.Rects[i-1], q.Rects[i], q.Rects[i+1]
+			if sp.Empty() {
+				t.Fatalf("quad %d space rect at %d is empty: %+v", qi, i, sp)
+			}
+			// Horizontal line: space rect bridges X and line shares uniform Y.
+			// Vertical line (e.g. rotated margin stamp): space rect bridges Y and line shares uniform X.
+			switch {
+			case prev.X1 < next.X0:
+				if sp.X0 > prev.X1+0.5 || sp.X1 < next.X0-0.5 {
+					t.Fatalf("quad %d space rect %+v does not bridge prev=%+v and next=%+v", qi, sp, prev, next)
+				}
+				if prev.Y0 != next.Y0 || prev.Y1 != next.Y1 {
+					t.Fatalf("quad %d non-uniform horizontal line vertical bounds: prev=%+v next=%+v", qi, prev, next)
+				}
+			case next.Y1 < prev.Y0:
+				if sp.Y0 > next.Y1+0.5 || sp.Y1 < prev.Y0-0.5 {
+					t.Fatalf("quad %d vertical space rect %+v does not bridge prev=%+v and next=%+v", qi, sp, prev, next)
+				}
+				if prev.X0 != next.X0 || prev.X1 != next.X1 {
+					t.Fatalf("quad %d non-uniform vertical line horizontal bounds: prev=%+v next=%+v", qi, prev, next)
+				}
+			case prev.Y1 < next.Y0:
+				if sp.Y0 > prev.Y1+0.5 || sp.Y1 < next.Y0-0.5 {
+					t.Fatalf("quad %d vertical space rect %+v does not bridge prev=%+v and next=%+v", qi, sp, prev, next)
+				}
+				if prev.X0 != next.X0 || prev.X1 != next.X1 {
+					t.Fatalf("quad %d non-uniform vertical line horizontal bounds: prev=%+v next=%+v", qi, prev, next)
+				}
+			}
+		}
+		if hasSpace {
+			multiWord++
+		}
+	}
+	if multiWord < 5 {
+		t.Fatalf("expected multi-word line quads on page 0 of en.pdf, got %d", multiWord)
+	}
+}

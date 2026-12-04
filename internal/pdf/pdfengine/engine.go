@@ -169,6 +169,31 @@ func blank(s string) bool {
 	return strings.TrimFunc(s, unicode.IsSpace) == ""
 }
 
+func gapRect(a, b pdfapi.Rect, vertical bool) pdfapi.Rect {
+	if vertical {
+		x0, x1 := min(a.X0, b.X0), max(a.X1, b.X1)
+		y0, y1 := a.Y1, b.Y0
+		if b.Y1 <= a.Y0 {
+			y0, y1 = b.Y1, a.Y0
+		}
+		if y1 <= y0 {
+			mid := (y0 + y1) / 2
+			y0, y1 = mid, mid+0.6
+		}
+		return pdfapi.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}
+	}
+	y0, y1 := min(a.Y0, b.Y0), max(a.Y1, b.Y1)
+	x0, x1 := a.X1, b.X0
+	if b.X1 <= a.X0 {
+		x0, x1 = b.X1, a.X0
+	}
+	if x1 <= x0 {
+		mid := (x0 + x1) / 2
+		x0, x1 = mid, mid+0.6
+	}
+	return pdfapi.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}
+}
+
 func (d *Document) Text(ctx context.Context, page int) ([]pdfapi.Quad, error) {
 	p, err := d.page(page)
 	if err != nil {
@@ -178,18 +203,39 @@ func (d *Document) Text(ctx context.Context, page int) ([]pdfapi.Quad, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	quads := make([]pdfapi.Quad, 0, len(tp.Words))
-	for _, w := range tp.Words {
+	quads := make([]pdfapi.Quad, 0, len(tp.Lines))
+	for _, ln := range tp.Lines {
 		var q pdfapi.Quad
 		var b strings.Builder
-		for i := w.Start; i < w.End; i++ {
+		var prevRect pdfapi.Rect
+		havePrev := false
+		pendingSpace := false
+		for i := ln.Start; i < ln.End; i++ {
 			c := &tp.Chars[i]
 			if c.Ignorable || blank(c.Text) {
+				if (c.Space || blank(c.Text)) && havePrev {
+					pendingSpace = true
+				}
 				continue
 			}
+			bounds := c.InlineBounds
+			if bounds.Width() <= 0 || bounds.Height() <= 0 {
+				bounds = c.Bounds
+			}
 			n := len([]rune(c.Text))
+			charRects := splitRect(bounds, n, c.Vertical)
+			if pendingSpace && havePrev {
+				q.Rects = append(q.Rects, gapRect(prevRect, charRects[0], ln.Vertical))
+				b.WriteByte(' ')
+				pendingSpace = false
+			}
 			b.WriteString(c.Text)
-			q.Rects = append(q.Rects, splitRect(c.Bounds, n, c.Vertical)...)
+			q.Rects = append(q.Rects, charRects...)
+			prevRect = charRects[len(charRects)-1]
+			havePrev = true
+			if c.Space {
+				pendingSpace = true
+			}
 			if q.Size == 0 {
 				q.Size = float32(c.FontSize)
 			}
