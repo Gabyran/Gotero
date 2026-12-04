@@ -104,7 +104,7 @@ func (r *nativeReader) aiHeader(c *ui.Context) {
 		conv.Children(func() {
 			ui.Text(c, k.title()).FontSize(13).FontWeight(600).SingleLine().Shrink(1)
 			if n := len(k.convs); n > 0 {
-				ui.Text(c, fmt.Sprintf(tr("· %d 段"), n)).FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum").Shrink(0)
+				ui.Text(c, aiConvCount(n)).FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum").Shrink(0)
 			}
 			ui.Icon(c, icons.Get("chevron-down")).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 		})
@@ -545,4 +545,11 @@ func aiModelIconOf(p aichat.Provider, model string) string {
 		return ic
 	}
 	return p.Icon
+}
+
+func aiConvCount(n int) string {
+	if n == 1 {
+		return tr("· 1 段")
+	}
+	return fmt.Sprintf(tr("· %d 段"), n)
 }
