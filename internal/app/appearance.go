@@ -1,11 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/icons"
 )
 
 const (
@@ -157,121 +159,207 @@ func (a *App) styledTheme(base *ui.Theme) *ui.Theme {
 }
 
 func (a *App) settingsAppearance(c *ui.Context) {
-	a.settingsSection(c, tr("配色方案"))
-	scheme := 0
-	switch a.st.Pref(prefColorScheme, "auto") {
-	case "light":
-		scheme = 1
-	case "dark":
-		scheme = 2
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("配色方案："))
-		if !ui.Segmented(c.Key("appearance.colorScheme"), &scheme, tr("自动"), tr("浅色"), tr("深色")).FontSize(settingsTextSize).Background(marginColor(c.Theme())).Changed() {
-			return
-		}
-		if err := a.st.SetPref(prefColorScheme, []string{"auto", "light", "dark"}[scheme]); err != nil {
-			a.setStatus(err.Error())
-		} else {
-			a.applyColorScheme()
-		}
-	})
+	t := c.Theme()
+	a.settingsHead(c, tr("外观"), tr("改了马上生效，下面的预览跟着变。"))
 
-	a.settingsSection(c, tr("主题色"))
-	a.settingsHint(c, tr("选一个预设颜色，或者填一个自己的颜色，整个界面马上跟着换。"))
-	cur := a.accentHex()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		for _, p := range accentPresets {
-			preset := p
-			on := strings.EqualFold(cur, preset.Hex)
-			b := ui.ButtonBase(c.Key("accent:"+preset.Key)).Size(26, 26).Radius(7).Shrink(0).
-				Label(tr(preset.Label)).Tooltip(tr(preset.Label))
-			b.Background(ui.Hex(preset.Hex))
-			if on || b.Hovered() {
-				b.Border(2, c.Theme().Text)
-			} else {
-				b.Border(1, c.Theme().Border)
+	a.settingsCard(c, func() {
+		scheme := 0
+		switch a.st.Pref(prefColorScheme, "auto") {
+		case "light":
+			scheme = 1
+		case "dark":
+			scheme = 2
+		}
+		a.settingsRow(c, tr("配色方案"), "", func() {
+			if ui.Segmented(c.Key("appearance.colorScheme"), &scheme, tr("自动"), tr("浅色"), tr("深色")).
+				FontSize(settingsRowLabel).Background(marginColor(t)).Label(tr("配色方案")).Changed() {
+				if err := a.st.SetPref(prefColorScheme, []string{"auto", "light", "dark"}[scheme]); err != nil {
+					a.setStatus(err.Error())
+				} else {
+					a.applyColorScheme()
+				}
 			}
-			if b.Clicked() {
-				a.setAccentHex(preset.Hex)
+		})
+		a.settingsRowSep(c)
+
+		cur := a.accentHex()
+		if !a.set.accentOwn {
+			a.set.accent = cur
+			a.set.accentOwn = true
+		}
+		a.settingsStackRow(c, tr("主题色"), tr("按钮、选中行和开关用这个颜色"), func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Padding(2, 0, 0, 0).Children(func() {
+				for _, p := range accentPresets {
+					preset := p
+					on := strings.EqualFold(cur, preset.Hex) || (cur == "" && preset.Key == "ink-blue")
+					b := ui.ButtonBase(c.Key("accent:"+preset.Key)).Padding(2, 3).Radius(6).Shrink(0).
+						Cursor(ui.CursorPointer).Label(tr(preset.Label)).Tooltip(tr(preset.Label))
+					b.Children(func() {
+						ui.Column(c).AlignItems(ui.Center).Gap(4).Children(func() {
+							ringCol := ui.Transparent
+							if on {
+								ringCol = t.Text
+							} else if b.Hovered() {
+								ringCol = t.TextMuted
+							}
+							ui.Box(c).Size(28, 28).Radius(999).Border(1.5, ringCol).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+								ui.Box(c).Size(22, 22).Radius(999).Background(ui.Hex(preset.Hex)).Border(1, t.Text.Alpha(0.16))
+							})
+							nameCol := t.TextMuted
+							weight := 400
+							if on {
+								nameCol = t.Text
+								weight = 500
+							}
+							ui.Text(c, tr(preset.Label)).FontSize(11).FontWeight(weight).LineHeight(1.2).TextColor(nameCol).SingleLine()
+						})
+					})
+					if b.Clicked() {
+						a.setAccentHex(preset.Hex)
+					}
+				}
+				ui.Spacer(c)
+				wellColor := t.Accent
+				if cur != "" {
+					wellColor = ui.Hex(cur)
+				}
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+					if ui.ColorWell(c.Key("appearance.accent.well"), &wellColor).Label(tr("自选色盘")).Tooltip(tr("打开调色盘")).Changed() {
+						a.setAccentHex(fmt.Sprintf("#%02x%02x%02x", wellColor.R, wellColor.G, wellColor.B))
+					}
+					if ui.TextInput(c.Key("appearance.accent.input"), &a.set.accent).Width(86).FontSize(settingsRowDesc).Label(tr("自选主题色")).Placeholder("#1d3557").Changed() {
+						if h, ok := normalizeHex(a.set.accent); ok {
+							a.setAccentHex(h)
+						}
+					}
+				})
+			})
+		})
+	})
+
+	a.settingsCap(c, tr("条目列表"), nil)
+	a.settingsCard(c, func() {
+		density := a.rowDensity()
+		idx := 1
+		switch density {
+		case densityCompact:
+			idx = 0
+		case densityRoomy:
+			idx = 2
+		}
+		a.settingsRow(c, tr("行高"), "", func() {
+			if ui.Segmented(c.Key("appearance.density"), &idx, tr("紧凑"), tr("标准"), tr("宽松")).
+				FontSize(settingsRowLabel).Background(marginColor(t)).Label(tr("行高")).Changed() {
+				a.setRowDensity([]string{densityCompact, densityComfortable, densityRoomy}[idx])
 			}
-		}
-	})
-	if !a.set.accentOwn {
-		a.set.accent = cur
-		a.set.accentOwn = true
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("自选颜色："))
-		if ui.TextInput(c, &a.set.accent).Width(110).FontSize(settingsTextSize).Label(tr("自选主题色")).Placeholder("#2563eb").Changed() {
-			if h, ok := normalizeHex(a.set.accent); ok {
-				a.setAccentHex(h)
-			}
-		}
-		a.settingsHint(c, tr("填 #rrggbb，例如 #2563eb"))
-	})
+		})
+		a.settingsRowSep(c)
 
-	a.settingsSection(c, tr("列表行高"))
-	density := a.rowDensity()
-	idx := 1
-	switch density {
-	case densityCompact:
-		idx = 0
-	case densityRoomy:
-		idx = 2
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("行高："))
-		if ui.Segmented(c, &idx, tr("紧凑"), tr("标准"), tr("宽松")).FontSize(settingsTextSize).Changed() {
-			a.setRowDensity([]string{densityCompact, densityComfortable, densityRoomy}[idx])
+		if a.set.fontScale <= 0 {
+			a.set.fontScale = float64(a.viewFontScale())
 		}
+		a.settingsRow(c, tr("字号"), "", func() {
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "A").FontSize(11).TextColor(t.Text)
+				if ui.Slider(c.Key("appearance.fontScale"), &a.set.fontScale, 0.77, 1.85).Width(156).Label(tr("字号")).Changed() {
+					a.setFontSize(strconv.FormatFloat(a.set.fontScale, 'f', 2, 64))
+				}
+				ui.Text(c, "A").FontSize(16).TextColor(t.Text)
+				pct := strconv.FormatFloat(math.Round(a.set.fontScale*100), 'f', 0, 64) + "%"
+				ui.Box(c).Width(38).AlignItems(ui.End).Children(func() {
+					ui.Text(c, pct).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
+				})
+			})
+		})
+		a.appearancePreview(c)
 	})
 
-	a.settingsSection(c, tr("字体大小"))
-	if a.set.fontScale <= 0 {
-		a.set.fontScale = float64(a.viewFontScale())
-	}
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("大小："))
-		if ui.Slider(c, &a.set.fontScale, 0.77, 1.85).Width(220).Label(tr("字体大小")).Changed() {
-			a.setFontSize(strconv.FormatFloat(a.set.fontScale, 'f', 2, 64))
-		}
-		a.settingsHint(c, strings.TrimSuffix(strconv.FormatFloat(a.set.fontScale*100, 'f', 0, 64), ".0")+"%")
+	a.settingsCap(c, tr("条目右栏顶部的按钮"), nil)
+	a.settingsCard(c, func() {
+		a.settingsRow(c, tr("预览"), "", func() {
+			ui.Row(c).Gap(2).Padding(4).Radius(8).Background(marginColor(t)).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
+				shown := 0
+				for _, d := range quickActionDefs {
+					if !a.quickActionOn(d.Key) {
+						continue
+					}
+					shown++
+					ui.Box(c).Size(28, 26).Radius(6).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Justify(ui.Center).Tooltip(tr(d.Label)).Children(func() {
+						ui.Icon(c, icons.Get(d.Icon)).FontSize(15).TextColor(t.Text)
+					})
+				}
+				if shown == 0 {
+					ui.Text(c, tr("已全部隐藏")).FontSize(settingsRowDesc).TextColor(t.TextMuted).Padding(3, 8)
+				}
+			})
+		})
+		a.settingsRowSep(c)
+
+		a.settingsStackRow(c, "", "", func() {
+			ui.Grid(c).Columns(2).FillWidth().GapY(10).GapX(16).Padding(2, 0).Children(func() {
+				for _, d := range quickActionDefs {
+					def := d
+					on := a.quickActionOn(def.Key)
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						if ui.Checkbox(c.Key("appearance.qa."+def.Key), &on, "").Label(tr(def.Label)).Changed() {
+							a.setQuickAction(def.Key, on)
+						}
+						lbl := ui.Row(c).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).Grow(1).MinWidth(0)
+						lbl.Children(func() {
+							ui.Icon(c, icons.Get(def.Icon)).FontSize(14).TextColor(t.TextMuted).Shrink(0)
+							ui.Text(c, tr(def.Label)).FontSize(settingsRowLabel).TextColor(t.Text).SingleLine()
+						})
+						if lbl.Clicked() {
+							a.setQuickAction(def.Key, !on)
+						}
+					})
+				}
+			})
+		})
 	})
-
-	a.settingsSection(c, tr("预览"))
-	a.appearancePreview(c)
-
-	a.settingsSection(c, tr("条目侧栏按钮"))
-	a.settingsHint(c, tr("右侧栏顶部那一排小按钮，想显示哪些就勾哪些。"))
-	for _, d := range quickActionDefs {
-		def := d
-		on := a.quickActionOn(def.Key)
-		if ui.Checkbox(c, &on, tr(def.Label)).FontSize(settingsTextSize).Changed() {
-			a.setQuickAction(def.Key, on)
-		}
-	}
 }
 
 func (a *App) appearancePreview(c *ui.Context) {
 	th := a.styledTheme(c.Theme())
-	ui.Themed(c, th).Fill().Padding(10, 12).Radius(8).Background(th.Background).Border(1, th.Border).Children(func() {
-		ui.Column(c).Fill().Children(func() {
-			for i, row := range []string{tr("小说的艺术 — 米兰·昆德拉"), tr("百年孤独 — 加西亚·马尔克斯"), tr("追忆似水年华 — 普鲁斯特")} {
-				el := ui.Row(c).Padding(4, 8).Gap(8).AlignItems(ui.Center)
+	scale := a.viewFontScale()
+	if scale <= 0 {
+		scale = 1
+	}
+	rowPadV := float32(6)
+	switch a.rowDensity() {
+	case densityCompact:
+		rowPadV = 4
+	case densityRoomy:
+		rowPadV = 8
+	}
+	titleSize := float32(13) * scale
+	metaSize := float32(12) * scale
+	rows := []struct {
+		title  string
+		author string
+		year   string
+	}{
+		{"Attention Is All You Need", tr("Vaswani 等"), "2017"},
+		{tr("百年孤独"), tr("加西亚·马尔克斯"), "1967"},
+		{"Deep Residual Learning for Image Recognition", tr("He 等"), "2016"},
+	}
+	ui.Themed(c, th).FillWidth().Padding(4, 6, 6, 6).Children(func() {
+		ui.Column(c).FillWidth().Children(func() {
+			for i, r := range rows {
+				el := ui.Row(c).FillWidth().Padding(rowPadV, 10).Gap(10).Radius(6).AlignItems(ui.Center)
 				if i == 0 {
-					el.Background(th.Accent.Alpha(0.18))
+					el.Background(th.Accent.Alpha(0.14))
 				}
 				el.Children(func() {
-					ui.Text(c, row).FontSize(12.5)
-					ui.Spacer(c)
-					ui.Text(c, "2024").FontSize(11).TextColor(th.TextMuted)
+					ui.Text(c, r.title).FontSize(titleSize).TextColor(th.Text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+					ui.Box(c).Width(106).Shrink(0).Children(func() {
+						ui.Text(c, r.author).FontSize(metaSize).TextColor(th.TextMuted).SingleLine()
+					})
+					ui.Box(c).Width(34).AlignItems(ui.End).Shrink(0).Children(func() {
+						ui.Text(c, r.year).FontSize(metaSize).TextColor(th.TextMuted).SingleLine()
+					})
 				})
 			}
-			ui.Row(c).Padding(6, 0, 0, 0).Gap(6).Children(func() {
-				ui.Text(c, tr("按钮")).FontSize(11.5).Padding(4, 10).Radius(5).Background(th.Accent).TextColor(th.AccentText)
-				ui.Text(c, trCtx("badge", "标签")).FontSize(11.5).Padding(4, 8).Radius(999).Background(th.SurfaceHover).TextColor(th.Text)
-			})
 		})
 	})
 }
