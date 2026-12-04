@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +15,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
 	"gotero/internal/i18n"
+	"gotero/internal/ocr"
+	goterosync "gotero/internal/sync"
 )
 
 func aiReaderApp(t *testing.T) (*App, *ui.Tester) {
@@ -217,3 +221,181 @@ func TestReaderContextTabsFollowUILanguage(t *testing.T) {
 		t.Fatalf("one conversation reads %q", got)
 	}
 }
+
+func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
+	ocrSetAvailable(t, func() bool { return true })
+	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+		return []ocr.Line{{
+			Text:   "这是识别出的正文内容 hola",
+			Bounds: image.Rect(10, 10, 260, 28),
+		}}, nil
+	})
+
+	var mu sync.Mutex
+	var sysPrompts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct{ Role, Content string }
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		for _, m := range body.Messages {
+			if m.Role == "system" {
+				sysPrompts = append(sysPrompts, m.Content)
+			}
+		}
+		n := len(sysPrompts)
+		mu.Unlock()
+		reply := fmt.Sprintf("第%d次回答完毕。", n)
+		w.Header().Set("Content-Type", "text/event-stream")
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": reply}}}})
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+		w.(http.Flusher).Flush()
+	}))
+	t.Cleanup(srv.Close)
+
+	a, path, att, key := ocrTestApp(t, "scanned.pdf")
+	a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders([]aichat.Provider{{
+		ID: "t", Name: "测试服务", BaseURL: srv.URL + "/v1", Key: "k", Models: []string{"gpt-test"},
+	}}))
+	a.st.SetPref(aichat.PrefDefault, "t/gpt-test")
+	a.openSettingsFn = func() {}
+
+	r := ocrTestReader(t, a, att, key, path)
+	r.opts.NoteDB = a.st
+	tt := ui.NewTester(r.view, 1200, 900)
+	settle(tt, 3)
+
+	// Open right context pane -> AI Q&A tab.
+	r.notes.open = true
+	r.setContextTab(paneAIChat)
+	settle(tt, 3)
+
+	// 1. Ask before OCR -> system prompt has no body text.
+	r.aiAsk("OCR前问一次")
+	aiWaitFor(t, tt, "第1次回答完毕。")
+
+	mu.Lock()
+	if len(sysPrompts) != 1 {
+		mu.Unlock()
+		t.Fatalf("got %d system prompts before OCR, want 1", len(sysPrompts))
+	}
+	beforePrompt := sysPrompts[0]
+	mu.Unlock()
+	if !strings.Contains(beforePrompt, "还没有可用的正文") {
+		t.Fatalf("expected pre-OCR prompt to lack body text, got: %q", beforePrompt)
+	}
+
+	// 2. Run OCR on the open scanned PDF.
+	a.startOCR(att, key, path, nil)
+	ocrWait(t, a, key)
+	settle(tt, 3)
+
+	// Also verify fulltext_doc was updated by GUI OCR.
+	ft, _, ok, err := a.st.GetFullText(context.Background(), goterosync.Library{Type: goterosync.UserLibrary, ID: 1}, key)
+	if err != nil || !ok || !strings.Contains(ft, "这是识别出的正文内容") {
+		t.Fatalf("fulltext_doc after GUI OCR: ok=%v err=%v text=%q", ok, err, ft)
+	}
+
+	// 3. Ask again after OCR in the same reader tab -> must read fresh OCR text!
+	r.aiAsk("OCR后再问一次")
+	aiWaitFor(t, tt, "第2次回答完毕。")
+
+	mu.Lock()
+	if len(sysPrompts) != 2 {
+		mu.Unlock()
+		t.Fatalf("got %d system prompts after OCR, want 2", len(sysPrompts))
+	}
+	afterPrompt := sysPrompts[1]
+	mu.Unlock()
+	if strings.Contains(afterPrompt, "还没有可用的正文") {
+		t.Fatalf("post-OCR system prompt still says no body text: %q", afterPrompt)
+	}
+	if !strings.Contains(afterPrompt, "这是识别出的正文内容") || !strings.Contains(afterPrompt, "hola") {
+		t.Fatalf("post-OCR system prompt missing OCR text: %q", afterPrompt)
+	}
+}
+
+func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
+	ocrSetAvailable(t, func() bool { return true })
+	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+		return []ocr.Line{{
+			Text:   "并发场景识别出的正文",
+			Bounds: image.Rect(10, 10, 260, 28),
+		}}, nil
+	})
+
+	req1Hit := make(chan struct{}, 1)
+	releaseReq1 := make(chan struct{})
+	var mu sync.Mutex
+	var sysPrompts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct{ Role, Content string }
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		for _, m := range body.Messages {
+			if m.Role == "system" {
+				sysPrompts = append(sysPrompts, m.Content)
+			}
+		}
+		n := len(sysPrompts)
+		mu.Unlock()
+		if n == 1 {
+			select {
+			case req1Hit <- struct{}{}:
+			default:
+			}
+			<-releaseReq1
+		}
+		reply := fmt.Sprintf("并发第%d次回答。", n)
+		w.Header().Set("Content-Type", "text/event-stream")
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": reply}}}})
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+		w.(http.Flusher).Flush()
+	}))
+	t.Cleanup(srv.Close)
+
+	a, path, att, key := ocrTestApp(t, "scanned.pdf")
+	a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders([]aichat.Provider{{
+		ID: "t", Name: "测试服务", BaseURL: srv.URL + "/v1", Key: "k", Models: []string{"gpt-test"},
+	}}))
+	a.st.SetPref(aichat.PrefDefault, "t/gpt-test")
+	a.openSettingsFn = func() {}
+
+	r := ocrTestReader(t, a, att, key, path)
+	r.opts.NoteDB = a.st
+	tt := ui.NewTester(r.view, 1200, 900)
+	r.notes.open = true
+	r.setContextTab(paneAIChat)
+	settle(tt, 3)
+
+	// Start AI request 1 before OCR; hold its HTTP response open.
+	r.aiAsk("并发问题1")
+	select {
+	case <-req1Hit:
+	case <-time.After(10 * time.Second):
+		t.Fatal("first AI request did not reach server")
+	}
+
+	// Run OCR and finish reopenDocument while request 1 is still in flight.
+	a.startOCR(att, key, path, nil)
+	ocrWait(t, a, key)
+
+	// Now let request 1 settle; it must NOT write pre-OCR empty pages into k.pages.
+	close(releaseReq1)
+	aiWaitFor(t, tt, "并发第1次回答。")
+
+	// Ask request 2 -> must read post-OCR text from the reopened document.
+	r.aiAsk("并发问题2")
+	aiWaitFor(t, tt, "并发第2次回答。")
+
+	mu.Lock()
+	afterPrompt := sysPrompts[len(sysPrompts)-1]
+	mu.Unlock()
+	if !strings.Contains(afterPrompt, "并发场景识别出的正文") {
+		t.Fatalf("post-OCR prompt after concurrent settle missing OCR text: %q", afterPrompt)
+	}
+}
+

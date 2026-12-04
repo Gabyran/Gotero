@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
+	"gotero/internal/importer"
 	"gotero/internal/ocr"
 	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/ocrpdf"
@@ -62,6 +63,7 @@ type ocrOutcome struct {
 	ocrPages int
 	skipped  int
 	data     []byte
+	fulltext string
 }
 
 type ocrFile struct {
@@ -305,7 +307,22 @@ func (a *App) ocrRun(ctx context.Context, job *ocrJob) ocrOutcome {
 	}
 	job.sum = sum
 	out.data = res.Data
+	if text, _, terr := importer.EngineTextSource(a.nativeEngine())(ctx, job.key, res.Data); terr == nil {
+		out.fulltext = text
+	}
 	return out
+}
+
+func (a *App) updateOCRFulltext(attID int64, fulltext string) error {
+	if a.st == nil || attID == 0 {
+		return nil
+	}
+	if fulltext != "" {
+		if err := a.st.SetItemFullText(attID, fulltext); err != nil {
+			return err
+		}
+	}
+	return a.st.ReindexFulltextItem(attID)
 }
 
 func (a *App) ocrProgress(job *ocrJob, done, total int) {
@@ -340,10 +357,18 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 			}
 		}
 	}
+	if job.written {
+		if err := a.updateOCRFulltext(job.attID, out.fulltext); err != nil {
+			job.msg = tr("识别完成，但全文索引没更新：") + err.Error()
+		}
+	}
 	tab := a.ocrTab(job.key)
 	if tab == nil {
 		for _, rd := range released {
 			_ = rd.reopenDocument()
+			if job.written {
+				rd.ocrScanned = false
+			}
 		}
 		a.setStatus(ocrDoneText(job))
 		delete(a.ocrJobs, job.key)
@@ -357,12 +382,14 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 		}
 		return
 	}
-	if err := a.st.ReindexFulltextItem(job.attID); err != nil {
-		job.msg = tr("识别完成，但全文索引没更新：") + err.Error()
-	}
 	r := tab.r
 	page := r.currentPage()
 	if err := r.reopenDocument(); err != nil {
+		for _, rd := range released {
+			if rd != r {
+				_ = rd.reopenDocument()
+			}
+		}
 		r.status = tr("文字已写进 PDF，但刷新失败，关掉这个标签再打开就行")
 		r.ocrScanned = false
 		return

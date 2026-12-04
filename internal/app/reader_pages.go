@@ -134,6 +134,7 @@ func (r *nativeReader) releaseDocument() {
 		r.dispose()
 		r.dispose = nil
 	}
+	r.aiInvalidatePages()
 }
 
 func (a *App) releaseReaderDocsForPath(path string, self *nativeReader) []*nativeReader {
@@ -184,6 +185,7 @@ func (r *nativeReader) reopenDocument() error {
 		release()
 	}
 	r.tl = nreader.NewTextLayer(doc)
+	r.aiInvalidatePages()
 	r.cache.Clear()
 	for k := range r.bmps {
 		r.dropBitmap(k)

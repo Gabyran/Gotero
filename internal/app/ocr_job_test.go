@@ -432,6 +432,9 @@ func TestOCRKeepsRunningAfterReaderCloses(t *testing.T) {
 	if got := ocrPageText(t, path); !strings.Contains(got, "hola") {
 		t.Fatalf("text layer = %q", got)
 	}
+	if has, err := a.st.HasFullText(att); err != nil || !has {
+		t.Fatalf("fulltext_doc not populated after background OCR: has=%v err=%v", has, err)
+	}
 }
 func TestOCRDialogListsPDFsAndValidatesRange(t *testing.T) {
 	if !ocr.Available() {
