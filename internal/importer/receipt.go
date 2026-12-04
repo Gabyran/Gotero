@@ -142,7 +142,7 @@ func pluginFamily(id, name string) string {
 	case strings.Contains(lid, "zotfile") || strings.Contains(lid, "attanger") || strings.Contains(lid, "zotmoov"):
 		return familyRename
 	}
-	return ""
+	return aiPluginFamily(lid, lname)
 }
 
 func buildReceipts(exts []ProfileExtension, prefs []RelayedPref, autoExports []BBTAutoExport, c *prefCollector) []PluginReceipt {

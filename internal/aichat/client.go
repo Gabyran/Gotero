@@ -72,6 +72,15 @@ var DefaultClient = &http.Client{Timeout: 5 * time.Minute}
 
 func endpoint(p Provider) string {
 	b := strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
+	if p.Protocol == ProtocolAnthropic {
+		switch {
+		case strings.HasSuffix(b, "/messages"):
+			return b
+		case strings.HasSuffix(b, "/v1"):
+			return b + "/messages"
+		}
+		return b + "/v1/messages"
+	}
 	if p.Protocol == ProtocolResponses {
 		if strings.HasSuffix(b, "/responses") {
 			return b
@@ -84,10 +93,29 @@ func endpoint(p Provider) string {
 	return b + "/chat/completions"
 }
 
+const anthropicMaxTokens = 8192
+
 func requestBody(p Provider, model string, msgs []Message) map[string]any {
 	body := map[string]any{"model": model, "stream": true}
 	if p.Temperature > 0 {
 		body["temperature"] = p.Temperature
+	}
+	if p.Protocol == ProtocolAnthropic {
+		var sys []string
+		var list []map[string]string
+		for _, m := range msgs {
+			if m.Role == "system" {
+				sys = append(sys, m.Content)
+				continue
+			}
+			list = append(list, map[string]string{"role": m.Role, "content": m.Content})
+		}
+		if len(sys) > 0 {
+			body["system"] = strings.Join(sys, "\n\n")
+		}
+		body["messages"] = list
+		body["max_tokens"] = anthropicMaxTokens
+		return body
 	}
 	if p.Protocol == ProtocolResponses {
 		var input []map[string]string
@@ -131,7 +159,14 @@ func Stream(ctx context.Context, client *http.Client, p Provider, model string, 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	if k := strings.TrimSpace(p.Key); k != "" {
-		req.Header.Set("Authorization", "Bearer "+k)
+		if p.Protocol == ProtocolAnthropic {
+			req.Header.Set("x-api-key", k)
+		} else {
+			req.Header.Set("Authorization", "Bearer "+k)
+		}
+	}
+	if p.Protocol == ProtocolAnthropic {
+		req.Header.Set("anthropic-version", "2023-06-01")
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -214,6 +249,17 @@ func readSSE(r io.Reader, emit func(string)) error {
 			}
 			continue
 		}
+		if c.Type == "content_block_delta" {
+			if d, ok := c.Delta.(map[string]any); ok {
+				if s, ok := d["text"].(string); ok {
+					emit(s)
+				}
+			}
+			continue
+		}
+		if c.Type == "message_stop" {
+			return nil
+		}
 		if c.Type == "response.failed" || c.Type == "error" {
 			return &Error{Kind: ErrStatus}
 		}
@@ -235,7 +281,12 @@ func wholeText(body []byte) string {
 			} `json:"message"`
 		} `json:"choices"`
 		OutputText string `json:"output_text"`
-		Output     []struct {
+		Type       string `json:"type"`
+		Content    []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+		Output []struct {
 			Content []struct {
 				Type string `json:"type"`
 				Text string `json:"text"`
@@ -250,6 +301,15 @@ func wholeText(body []byte) string {
 	}
 	if v.OutputText != "" {
 		return v.OutputText
+	}
+	if v.Type == "message" {
+		var b strings.Builder
+		for _, c := range v.Content {
+			if c.Type == "text" {
+				b.WriteString(c.Text)
+			}
+		}
+		return b.String()
 	}
 	var b strings.Builder
 	for _, o := range v.Output {

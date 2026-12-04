@@ -15,6 +15,8 @@ import (
 const llmConversationSource = "llm-for-zotero"
 
 type llmConversation struct {
+	Source  string
+	Family  string
 	Key     string
 	Item    int64
 	Title   string
@@ -54,7 +56,7 @@ func readLLMConversations(db *store.Store) []llmConversation {
 			if _, dup := convs[k]; dup {
 				continue
 			}
-			c := &llmConversation{Key: fmt.Sprintf("%s:%d", kind, k), Title: r.Str("title"), Created: r.Int("created_at"), Updated: r.Int("last_activity_at")}
+			c := &llmConversation{Source: llmConversationSource, Family: familyLLM, Key: fmt.Sprintf("%s:%d", kind, k), Title: r.Str("title"), Created: r.Int("created_at"), Updated: r.Int("last_activity_at")}
 			if strings.TrimSpace(c.Title) == "" {
 				c.Title = r.Str("first_user_title")
 			}
@@ -95,15 +97,35 @@ func readLLMConversations(db *store.Store) []llmConversation {
 	return out
 }
 
-func importLLMConversations(db *store.Store, convs []llmConversation) int {
-	n := 0
+func importLLMConversations(db *store.Store, convs []llmConversation) map[string]int {
+	n := map[string]int{}
 	for _, c := range convs {
-		ok, err := db.ImportAIConversation(llmConversationSource, c.Key, store.AIConversation{Item: c.Item, Title: c.Title, Created: c.Created, Updated: c.Updated}, c.Msgs)
+		src, fam := c.Source, c.Family
+		if src == "" {
+			src, fam = llmConversationSource, familyLLM
+		}
+		ok, err := db.ImportAIConversation(src, c.Key, store.AIConversation{Item: c.Item, Title: c.Title, Created: c.Created, Updated: c.Updated}, c.Msgs)
 		if err == nil && ok {
-			n++
+			n[fam]++
 		}
 	}
 	return n
+}
+
+func importAIConversations(db *store.Store, llm []llmConversation, zoteroDir, profileDir string) (int, map[string]int) {
+	all := append([]llmConversation(nil), llm...)
+	for _, f := range pluginChatFiles(zoteroDir, profileDir) {
+		for _, c := range f.read(f.file) {
+			c.Source, c.Family = f.source, f.family
+			all = append(all, c)
+		}
+	}
+	by := importLLMConversations(db, all)
+	total := 0
+	for _, n := range by {
+		total += n
+	}
+	return total, by
 }
 
 func preserveAIConversations(oldDB, newDB string) (int, error) {
@@ -273,7 +295,7 @@ func prefFloat(all map[string]any, key string) float64 {
 func translateAIProvider(all map[string]any, c *prefCollector) ([]aichat.Provider, string) {
 	key := strings.TrimSpace(c.byTarget["langtr.key.openai.key"].Value)
 	if key == "" {
-		return nil, ""
+		return collectEndpoints(translateExtraEndpoints(all)), ""
 	}
 	base := strings.TrimSpace(c.byTarget["langtr.key.openai.baseurl"].Value)
 	if !httpURL(base) {
@@ -284,7 +306,7 @@ func translateAIProvider(all map[string]any, c *prefCollector) ([]aichat.Provide
 		model = translateDefaultModel
 	}
 	p := aichat.Provider{ID: "translate-openai", Name: "Translate · " + aiProviderName(base), BaseURL: base, Key: key, Protocol: aichat.ProtocolChat, Models: []string{model}, Temperature: prefFloat(all, translatePrefix+"chatGPT.temperature")}
-	return []aichat.Provider{p}, ""
+	return mergeExtra([]aichat.Provider{p}, translateExtraEndpoints(all)), ""
 }
 
 var aiSources = []aiSource{
@@ -297,7 +319,19 @@ var aiSources = []aiSource{
 		}
 		return nil, ""
 	}},
+	{family: familyAISidebar, name: "zotero-ai-sidebar", read: aiSidebarProviders},
+	{family: familyAIButler, name: "AI Butler", read: aiButlerProviders},
+	{family: familyPapersGPT, name: "PapersGPT", read: papersGPTProviders},
+	{family: familyARIA, name: "ARIA", read: ariaProviders},
+	{family: familyChatbot, name: "Zotero ChatGPT", read: chatbotProviders},
 	{family: familyTranslate, name: "Translate for Zotero", note: "翻译用的 ChatGPT 接口也加进了 AI 问答的服务列表，问答可以直接用", read: translateAIProvider},
+}
+
+func mergeExtra(ps []aichat.Provider, es []aiEndpoint) []aichat.Provider {
+	for _, p := range collectEndpoints(es) {
+		ps = mergeAIProvider(ps, p)
+	}
+	return ps
 }
 
 func aiEndpointKey(p aichat.Provider) string {
@@ -376,17 +410,21 @@ func extractAIPrefs(all map[string]any, c *prefCollector) {
 	}
 }
 
-func withAIReceipt(rs []PluginReceipt, convs int) []PluginReceipt {
-	if convs == 0 {
+func withAIReceipt(rs []PluginReceipt, convs map[string]int) []PluginReceipt {
+	if len(convs) == 0 {
 		return rs
 	}
 	out := make([]PluginReceipt, len(rs))
 	copy(out, rs)
 	for i := range out {
-		if out[i].Family != familyLLM || !strings.Contains(strings.ToLower(out[i].ID), "zotero-llm") {
+		n := convs[out[i].Family]
+		if n == 0 {
 			continue
 		}
-		out[i].Carried = append(append([]string(nil), out[i].Carried...), fmt.Sprintf("AI 对话 %d 段（按文献挂好）", convs))
+		if out[i].Family == familyLLM && !strings.Contains(strings.ToLower(out[i].ID), "zotero-llm") {
+			continue
+		}
+		out[i].Carried = append(append([]string(nil), out[i].Carried...), fmt.Sprintf("AI 对话 %d 段（按文献挂好）", n))
 	}
 	return out
 }

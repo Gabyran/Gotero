@@ -677,6 +677,7 @@ func collectMappedPrefs(all map[string]any) *prefCollector {
 	reportEtherealLeftovers(all, c)
 	reportBetterNotesLeftovers(all, c)
 	extractAIPrefs(all, c)
+	reportAIPluginLeftovers(all, c)
 	return c
 }
 
@@ -1347,7 +1348,7 @@ func classifyBuiltinPlugin(id, name string) (bool, string) {
 		return true, "Gotero 已原生内置本地 OCR 文字识别"
 	case strings.Contains(lid, "zotero-mcp") || strings.HasPrefix(lid, "mcp@"):
 		return true, "Gotero 已原生内置 MCP 服务"
-	case pluginFamily(id, name) == familyLLM || pluginFamily(id, name) == familyGPT:
+	case isAIFamily(pluginFamily(id, name)):
 		return true, "Gotero 已原生内置单篇 AI 问答（接力模型配置，旧对话按文献导入）"
 	case pluginFamily(id, name) == familyNotes:
 		return true, "Gotero 已原生内置笔记编辑器、笔记互链与反向链接、Markdown 导出（笔记随文库一起搬过来）"

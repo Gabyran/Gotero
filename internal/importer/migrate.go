@@ -454,11 +454,11 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 		return nil, err
 	}
 	_, _ = ImportBetterBibTeX(db, opts.ZoteroDir)
-	res.ImportedAIConvs = importLLMConversations(db, src.aiConvs)
 	profileDir := strings.TrimSpace(opts.ProfileDir)
 	if profileDir == "" {
 		profileDir = DetectZoteroProfileForDataDir(opts.ZoteroDir)
 	}
+	res.ImportedAIConvs, res.aiConvsByFamily = importAIConversations(db, src.aiConvs, opts.ZoteroDir, profileDir)
 	if erep, eerr := ImportEtherealReadingData(db, opts.ZoteroDir, profileDir); eerr == nil {
 		res.ImportedReadTime = erep.ReadTimeItems
 		res.ImportedProgress = erep.ProgressItems
@@ -537,7 +537,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	res.RelayedPluginPrefs = relayRep.PluginPrefs
 	res.RelayedExtensions = relayRep.Extensions
 	if doRelay {
-		res.Receipts = withAIReceipt(withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress), res.ImportedAIConvs)
+		res.Receipts = withAIReceipt(withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress), res.aiConvsByFamily)
 	}
 	report("完成", 1, 1)
 	return res, nil

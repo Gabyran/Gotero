@@ -135,3 +135,30 @@ func TestBuildMessagesIncludesAnnotationsOnlyWhenGiven(t *testing.T) {
 		t.Fatal("关掉批注后不该带上")
 	}
 }
+
+func TestStreamAnthropicMessages(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "sk-ant" || r.Header.Get("anthropic-version") == "" || r.Header.Get("Authorization") != "" {
+			t.Errorf("path=%s headers=%v", r.URL.Path, r.Header)
+		}
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &got)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Buenas\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" tardes\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+	}))
+	defer srv.Close()
+	for _, base := range []string{srv.URL, srv.URL + "/v1", srv.URL + "/v1/messages"} {
+		p := Provider{ID: "c", BaseURL: base, Key: "sk-ant", Protocol: ProtocolAnthropic, Models: []string{"claude-x"}}
+		text, err := Stream(context.Background(), srv.Client(), p, "claude-x", []Message{{Role: "system", Content: "s"}, {Role: "user", Content: "q"}}, nil)
+		if err != nil || text != "Buenas tardes" {
+			t.Fatalf("%s: text=%q err=%v", base, text, err)
+		}
+	}
+	if got["system"] != "s" || got["max_tokens"] == nil || len(got["messages"].([]any)) != 1 {
+		t.Fatalf("body = %v", got)
+	}
+	if ps := ParseProviders(EncodeProviders([]Provider{{ID: "c", Protocol: ProtocolAnthropic}})); ps[0].Protocol != ProtocolAnthropic {
+		t.Fatalf("protocol lost: %+v", ps)
+	}
+}

@@ -183,7 +183,7 @@ func TestExtractAIPrefsRelaysProvidersWithoutLeakingKeys(t *testing.T) {
 		{ID: "zoterogpt@polygon.org", Name: "Awesome GPT", Builtin: true},
 	}
 	rs := buildReceipts(exts, c.prefs(), nil, c)
-	rs = withAIReceipt(rs, 6)
+	rs = withAIReceipt(rs, map[string]int{familyLLM: 6})
 	var text strings.Builder
 	for _, r := range rs {
 		text.WriteString(strings.Join(r.Carried, "\n") + strings.Join(r.Dropped, "\n") + strings.Join(r.Notes, "\n") + r.Reason)

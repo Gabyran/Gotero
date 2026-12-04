@@ -15,6 +15,7 @@ type Protocol string
 const (
 	ProtocolChat      Protocol = "chat"
 	ProtocolResponses Protocol = "responses"
+	ProtocolAnthropic Protocol = "anthropic"
 )
 
 type Provider struct {
@@ -41,7 +42,7 @@ func ParseProviders(raw string) []Provider {
 		if strings.TrimSpace(p.ID) == "" {
 			continue
 		}
-		if p.Protocol != ProtocolResponses {
+		if p.Protocol != ProtocolResponses && p.Protocol != ProtocolAnthropic {
 			p.Protocol = ProtocolChat
 		}
 		out = append(out, p)
