@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -314,6 +315,9 @@ func (m *Manager) StartAll() {
 			}(e)
 		}
 		wg.Wait()
+		if len(todo) > 0 {
+			debug.FreeOSMemory()
+		}
 	}()
 }
 

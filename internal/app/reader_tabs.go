@@ -517,7 +517,7 @@ func (a *App) loadTab(tab *readerTab) error {
 		}
 		if !ts.limited {
 			ts.limited = true
-			ts.prevLimit = debug.SetMemoryLimit(int64(a.st.PrefInt("reader.memLimitMB", 160)) << 20)
+			ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 160)))
 		}
 		return nil
 	}
@@ -534,7 +534,7 @@ func (a *App) loadTab(tab *readerTab) error {
 	tab.r = r
 	if !ts.limited {
 		ts.limited = true
-		ts.prevLimit = debug.SetMemoryLimit(int64(a.st.PrefInt("reader.memLimitMB", 160)) << 20)
+		ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 160)))
 	}
 	return nil
 }

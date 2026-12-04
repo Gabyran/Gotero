@@ -71,10 +71,7 @@ func (p *Plugin) buildL10nIndex(activeLocale string) *l10nIndex {
 		}
 		idx.dirs[lang] = append(idx.dirs[lang], dir)
 	}
-	names := make([]string, 0, len(p.arch.files))
-	for name := range p.arch.files {
-		names = append(names, name)
-	}
+	names := p.arch.names()
 	sort.Strings(names)
 	for _, name := range names {
 		segs := strings.Split(name, "/")
@@ -118,9 +115,11 @@ func (p *Plugin) buildL10nIndex(activeLocale string) *l10nIndex {
 				}
 				switch strings.ToLower(path.Ext(name)) {
 				case ".ftl":
-					bundle.merge(parseFTL(string(p.arch.files[name])))
+					src, _ := p.arch.entry(name)
+					bundle.merge(parseFTL(string(src)))
 				case ".properties":
-					m := parseProperties(string(p.arch.files[name]))
+					src, _ := p.arch.entry(name)
+					m := parseProperties(string(src))
 					idx.files[name] = m
 					if idx.props[lang] == nil {
 						idx.props[lang] = map[string]string{}
