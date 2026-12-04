@@ -389,15 +389,26 @@ func processPage(
 	if customRecognize == nil && pool != nil && isScan && scanInfo.directOK &&
 		scanInfo.imgW <= maxSide && scanInfo.imgH <= maxSide &&
 		int64(scanInfo.imgW)*int64(scanInfo.imgH) <= int64(maxPixels)*2 {
-		if raw, ok := extractDirectImageData(ctx, doc, scanInfo); ok {
-			lines, err := pool.RecognizeEncoded(ctx, raw, scanInfo.imgW, scanInfo.imgH, ocrOpt)
-			if err == nil {
-				return linesToOCRWords(lines, imageToPDFMatrix(scanInfo)), nil
+		if raw, imgFilter, ok := extractDirectImageData(ctx, doc, scanInfo); ok {
+			// Guard against decompression bombs where PDF Width/Height lies about
+			// the real compressed JPEG dimensions (P1-3).
+			boundsOK := true
+			if imgFilter == "DCTDecode" {
+				rw, rh, herr := ocr.CheckEncodedImageBounds(raw, int64(maxPixels)*2)
+				if herr != nil || rw > maxSide || rh > maxSide {
+					boundsOK = false
+				}
 			}
-			if ctx.Err() != nil {
-				return nil, fmt.Errorf("ocrpdf: page %d: %w", idx, ctx.Err())
+			if boundsOK {
+				lines, err := pool.RecognizeEncoded(ctx, raw, scanInfo.imgW, scanInfo.imgH, ocrOpt)
+				if err == nil {
+					return linesToOCRWords(lines, imageToPDFMatrix(scanInfo)), nil
+				}
+				if ctx.Err() != nil {
+					return nil, fmt.Errorf("ocrpdf: page %d: %w", idx, ctx.Err())
+				}
 			}
-			// Fall back to standard rendering if native direct decode fails.
+			// Fall back to bounded rendering if header check or direct decode fails.
 		}
 	}
 

@@ -353,3 +353,201 @@ func TestRouteModelPack(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltinManifestHasExactBytes(t *testing.T) {
+	for _, p := range BuiltinPacks() {
+		for _, f := range p.Files {
+			if f.Bytes <= 0 {
+				t.Fatalf("pack %s file %s has Bytes=%d, must declare exact non-zero size", p.ID, f.Path, f.Bytes)
+			}
+			if len(f.SHA256) != 64 {
+				t.Fatalf("pack %s file %s has invalid sha256 %q", p.ID, f.Path, f.SHA256)
+			}
+		}
+	}
+}
+
+func TestResolveRuntimeRequiresPinnedSHA256(t *testing.T) {
+	rtFile := filepath.Join(t.TempDir(), "libonnxruntime.so")
+	if err := os.WriteFile(rtFile, []byte("runtime-so-v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	det := []byte("det-bytes")
+	rec := []byte("rec-bytes")
+	pack := testPack(det, rec, nil, nil)
+	mgr := NewWithPacks(t.TempDir(), []Pack{pack})
+
+	// Saving runtime path WITHOUT SHA-256 must be rejected by ResolveActive!
+	if err := mgr.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.ResolveActive(nil); err == nil || !strings.Contains(err.Error(), "pinned sha256") {
+		t.Fatalf("expected pinned sha256 error, got %v", err)
+	}
+
+	// PinRuntime computes & pins SHA-256; ResolveActive enforces it.
+	pinned, err := PinRuntime(rtFile, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile, RuntimeSHA256: pinned}); err != nil {
+		t.Fatal(err)
+	}
+	// Tamper runtime -> ResolveActive must reject!
+	if err := os.WriteFile(rtFile, []byte("runtime-evil!"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.ResolveActive(nil); err == nil || !strings.Contains(err.Error(), "sha256") {
+		t.Fatalf("expected sha256 failure after tamper, got %v", err)
+	}
+}
+
+func TestDownloadCorruptMirrorFailsOverAndUsesPackScopedPaths(t *testing.T) {
+	det := []byte("good-det-payload-123")
+	rec := []byte("good-rec-payload-456")
+
+	corruptMirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Same length as det/rec, wrong bytes -> must trigger failover to next mirror!
+		if strings.HasSuffix(r.URL.Path, "det.onnx") {
+			_, _ = w.Write([]byte("evil-det-payload-999"))
+		} else {
+			_, _ = w.Write([]byte("evil-rec-payload-999"))
+		}
+	}))
+	defer corruptMirror.Close()
+
+	var sawPackScopedPath atomic.Bool
+	goodMirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/test-pack/1.0.0/") {
+			sawPackScopedPath.Store(true)
+		}
+		if strings.HasSuffix(r.URL.Path, "det.onnx") {
+			_, _ = w.Write(det)
+		} else {
+			_, _ = w.Write(rec)
+		}
+	}))
+	defer goodMirror.Close()
+
+	pack := testPack(det, rec,
+		[]string{corruptMirror.URL + "/det.onnx", goodMirror.URL + "/det.onnx"},
+		[]string{corruptMirror.URL + "/rec.onnx", goodMirror.URL + "/rec.onnx"},
+	)
+	mgr := NewWithPacks(t.TempDir(), []Pack{pack})
+	st, err := mgr.Download(context.Background(), pack.ID, DownloadOptions{Mirror: goodMirror.URL})
+	if err != nil || st.Status != StatusInstalled {
+		t.Fatalf("download with mirror failed: st=%+v err=%v", st, err)
+	}
+	if !sawPackScopedPath.Load() {
+		t.Fatal("mirror URL did not include packID/version scope")
+	}
+
+	// Verify corrupt primary mirror fails over to good secondary URL.
+	mgr2 := NewWithPacks(t.TempDir(), []Pack{pack})
+	st2, err := mgr2.Download(context.Background(), pack.ID, DownloadOptions{})
+	if err != nil || st2.Status != StatusInstalled {
+		t.Fatalf("corrupt primary did not fail over to good secondary: st=%+v err=%v", st2, err)
+	}
+}
+
+func TestRedownloadClearsStaleExternalRef(t *testing.T) {
+	det := []byte("det-for-stale-ref")
+	rec := []byte("rec-for-stale-ref")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "det.onnx") {
+			_, _ = w.Write(det)
+		} else {
+			_, _ = w.Write(rec)
+		}
+	}))
+	defer srv.Close()
+
+	pack := testPack(det, rec, []string{srv.URL + "/det.onnx"}, []string{srv.URL + "/rec.onnx"})
+	extDir := t.TempDir()
+	extDet := filepath.Join(extDir, "d.onnx")
+	extRec := filepath.Join(extDir, "r.onnx")
+	_ = os.WriteFile(extDet, det, 0o644)
+	_ = os.WriteFile(extRec, rec, 0o644)
+
+	mgr := NewWithPacks(t.TempDir(), []Pack{pack})
+	matches, _ := mgr.ScanDirectory(context.Background(), extDir)
+	if err := mgr.RegisterExternal(matches[0]); err != nil {
+		t.Fatal(err)
+	}
+	// User moves/deletes external file -> Inspect shows corrupted.
+	_ = os.Remove(extRec)
+	if st, _ := mgr.Inspect(pack.ID); st.Status != StatusCorrupted {
+		t.Fatalf("expected corrupted after deleting external file, got %+v", st)
+	}
+	// Re-download must succeed AND become installed (not shadowed by stale external ref!).
+	st, err := mgr.Download(context.Background(), pack.ID, DownloadOptions{})
+	if err != nil || st.Status != StatusInstalled || st.External {
+		t.Fatalf("after redownload st=%+v err=%v", st, err)
+	}
+}
+
+func TestResolveActiveStrictLanguageFamilyRouting(t *testing.T) {
+	rtFile := filepath.Join(t.TempDir(), "libonnxruntime.so")
+	_ = os.WriteFile(rtFile, []byte("ort-lib"), 0o755)
+	rtSHA, _ := PinRuntime(rtFile, "")
+
+	det := []byte("det-shared")
+	recLatin := []byte("rec-latin-only")
+	recCJK := []byte("rec-cjk-only")
+
+	latinPack := Pack{
+		ID:      PackPPOCRv5Latin,
+		Version: "1.0.0",
+		Kind:    KindModel,
+		Script:  "latin",
+		Files: []FileSpec{
+			{Path: "det.onnx", Bytes: int64(len(det)), SHA256: sha256Hex(det)},
+			{Path: "rec.onnx", Bytes: int64(len(recLatin)), SHA256: sha256Hex(recLatin)},
+		},
+	}
+	cjkPack := Pack{
+		ID:      PackPPOCRv5CJK,
+		Version: "1.0.0",
+		Kind:    KindModel,
+		Script:  "cjk",
+		Files: []FileSpec{
+			{Path: "det.onnx", Bytes: int64(len(det)), SHA256: sha256Hex(det)},
+			{Path: "rec.onnx", Bytes: int64(len(recCJK)), SHA256: sha256Hex(recCJK)},
+		},
+	}
+
+	// Only Latin installed: requesting zh-Hans must error (never silently run Latin on Chinese!).
+	root1 := t.TempDir()
+	mgr1 := NewWithPacks(root1, []Pack{cjkPack, latinPack})
+	_ = mgr1.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile, RuntimeSHA256: rtSHA})
+	dirL := mgr1.managedDir(latinPack)
+	_ = os.MkdirAll(dirL, 0o755)
+	_ = os.WriteFile(filepath.Join(dirL, "det.onnx"), det, 0o644)
+	_ = os.WriteFile(filepath.Join(dirL, "rec.onnx"), recLatin, 0o644)
+
+	if _, err := mgr1.ResolveActive([]string{"es-ES"}); err != nil {
+		t.Fatalf("es-ES with Latin installed failed: %v", err)
+	}
+	if _, err := mgr1.ResolveActive([]string{"zh-Hans"}); err == nil {
+		t.Fatal("zh-Hans must NOT silently fall back to Latin-only pack")
+	}
+
+	// Only CJK installed: requesting es-ES must error (Chinese model drops Spanish accents!).
+	root2 := t.TempDir()
+	mgr2 := NewWithPacks(root2, []Pack{cjkPack, latinPack})
+	_ = mgr2.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile, RuntimeSHA256: rtSHA})
+	dirC := mgr2.managedDir(cjkPack)
+	_ = os.MkdirAll(dirC, 0o755)
+	_ = os.WriteFile(filepath.Join(dirC, "det.onnx"), det, 0o644)
+	_ = os.WriteFile(filepath.Join(dirC, "rec.onnx"), recCJK, 0o644)
+
+	if _, err := mgr2.ResolveActive([]string{"zh-Hans"}); err != nil {
+		t.Fatalf("zh-Hans with CJK installed failed: %v", err)
+	}
+	if _, err := mgr2.ResolveActive([]string{"en-US"}); err != nil {
+		t.Fatalf("en-US with CJK installed should succeed: %v", err)
+	}
+	if _, err := mgr2.ResolveActive([]string{"es-ES"}); err == nil {
+		t.Fatal("es-ES must NOT silently fall back to CJK-only pack")
+	}
+}

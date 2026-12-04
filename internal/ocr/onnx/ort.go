@@ -19,8 +19,8 @@ const (
 	ortLoggingLevelWarning = 2
 	ortEnableAll           = 99
 
-	ortAllocatorArena = 0 // OrtArenaAllocator
-	ortMemTypeDefault = 0 // OrtMemTypeDefault
+	ortAllocatorDevice = 0 // OrtDeviceAllocator
+	ortMemTypeDefault  = 0 // OrtMemTypeDefault
 
 	ortTensorDataTypeFloat = 1 // ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
 
@@ -37,6 +37,7 @@ const (
 	slotSessionGetOutputName              = 37
 	slotCreateTensorWithDataAsOrtValue    = 49
 	slotGetTensorMutableData              = 51
+	slotGetTensorElementType              = 60
 	slotGetDimensionsCount                = 61
 	slotGetDimensions                     = 62
 	slotGetTensorTypeAndShape             = 65
@@ -105,7 +106,7 @@ func OpenRuntime(libPath string) (*Runtime, error) {
 	rt.env = env
 
 	var memInfo uintptr
-	status = rt.call(slotCreateCpuMemoryInfo, ortAllocatorArena, ortMemTypeDefault, uintptr(unsafe.Pointer(&memInfo)))
+	status = rt.call(slotCreateCpuMemoryInfo, ortAllocatorDevice, ortMemTypeDefault, uintptr(unsafe.Pointer(&memInfo)))
 	if err := rt.checkStatus(status); err != nil {
 		rt.Close()
 		return nil, fmt.Errorf("onnx: CreateCpuMemoryInfo: %w", err)

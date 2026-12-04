@@ -3,11 +3,9 @@
 package ocr
 
 import (
-	"bytes"
 	"context"
-	"fmt"
 	"image"
-	"image/draw"
+	"sort"
 	"sync"
 )
 
@@ -22,6 +20,7 @@ type Pool struct {
 	workers      int
 	mu           sync.RWMutex
 	detectedLang string
+	scores       []int
 }
 
 // DefaultPoolWorkers returns the recommended concurrent worker count on Windows.
@@ -54,19 +53,31 @@ func (p *Pool) Workers() int { return p.workers }
 
 func (p *Pool) Close() error { return nil }
 
+func (p *Pool) medianScoreLocked() int {
+	if len(p.scores) == 0 {
+		return 0
+	}
+	cp := append([]int(nil), p.scores...)
+	sort.Ints(cp)
+	return cp[len(cp)/2]
+}
+
 func (p *Pool) Recognize(ctx context.Context, img *image.RGBA, opt Options) ([]Line, error) {
 	p.mu.RLock()
 	hint := p.detectedLang
+	baseline := p.medianScoreLocked()
 	p.mu.RUnlock()
 
-	lines, winner, err := recognizeWithHint(ctx, img, opt.Languages, hint)
+	lines, winner, err := recognizeWithHint(ctx, img, opt.Languages, hint, baseline)
 	if err != nil {
 		return nil, err
 	}
-	if len(opt.Languages) == 0 && hint == "" && winner != "" && textScore(lines) >= 20 {
+	if len(opt.Languages) == 0 && winner != "" && stickyQualityOK(lines, 0) {
+		sc := textScore(lines)
 		p.mu.Lock()
-		if p.detectedLang == "" {
-			p.detectedLang = winner
+		p.detectedLang = winner
+		if len(p.scores) < 16 {
+			p.scores = append(p.scores, sc)
 		}
 		p.mu.Unlock()
 	}
@@ -77,15 +88,9 @@ func (p *Pool) RecognizeEncoded(ctx context.Context, data []byte, imgW, imgH int
 	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
-	decoded, _, err := image.Decode(bytes.NewReader(data))
+	rgba, err := DecodeImageBounded(data, DefaultMaxEncodedPixels)
 	if err != nil {
-		return nil, fmt.Errorf("ocr: decode image: %w", err)
-	}
-	rgba, ok := decoded.(*image.RGBA)
-	if !ok {
-		b := decoded.Bounds()
-		rgba = image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-		draw.Draw(rgba, rgba.Bounds(), decoded, b.Min, draw.Src)
+		return nil, err
 	}
 	return p.Recognize(ctx, rgba, opt)
 }

@@ -94,7 +94,7 @@ func BuiltinPacks() []Pack {
 				},
 				{
 					Path:   "rec.onnx",
-					Bytes:  0, // Verified strictly by SHA-256
+					Bytes:  7904513,
 					SHA256: "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
 					URLs: []string{
 						"https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",

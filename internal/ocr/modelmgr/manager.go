@@ -14,14 +14,16 @@ import (
 )
 
 const (
-	EnvModelDir = "GOTERO_OCR_MODEL_DIR"
-	EnvORTLib   = "GOTERO_OCR_ORT_LIB"
+	EnvModelDir  = "GOTERO_OCR_MODEL_DIR"
+	EnvORTLib    = "GOTERO_OCR_ORT_LIB"
+	EnvORTSHA256 = "GOTERO_OCR_ORT_SHA256"
 
-	configFileName = "config.json"
-	lockFileName   = ".download.lock"
-	stagingDirName = ".staging"
-	partialSuffix  = ".partial"
-	metaSuffix     = ".meta"
+	configFileName   = "config.json"
+	lockFileName     = ".download.lock"
+	stagingDirName   = ".staging"
+	partialSuffix    = ".partial"
+	metaSuffix       = ".meta"
+	maxDownloadBytes = 256 << 20 // 256 MiB hard ceiling per file
 )
 
 type Status string
@@ -241,25 +243,31 @@ func (m *Manager) Inspect(packID string) (PackState, error) {
 	cfg, _ := m.LoadConfig()
 
 	// 1. Check registered external read-only reference first.
+	var brokenExt *PackState
 	if ref, ok := cfg.ExternalRefs[p.ID]; ok && len(ref.Files) > 0 {
 		st, valid := m.verifyPackFiles(p, ref.Files, false)
 		st.External = true
 		if valid {
 			return st, nil
 		}
-		return st, nil
+		brokenExt = &st
 	}
 
-	// 2. Check managed directory.
+	// 2. Check managed directory (takes precedence over a stale external ref).
 	dir := m.managedDir(p)
 	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
 		files := make(map[string]string, len(p.Files))
 		for _, f := range p.Files {
 			files[f.Path] = filepath.Join(dir, filepath.FromSlash(f.Path))
 		}
-		st, _ := m.verifyPackFiles(p, files, p.Kind == KindModel)
+		st, valid := m.verifyPackFiles(p, files, p.Kind == KindModel)
 		st.Dir = dir
-		return st, nil
+		if valid || brokenExt == nil {
+			return st, nil
+		}
+	}
+	if brokenExt != nil {
+		return *brokenExt, nil
 	}
 
 	// 3. Check staging directory for resumable .partial downloads.
@@ -559,13 +567,13 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 			continue
 		}
 
-		urls := buildCandidateURLs(f, opt.Mirror, cfg.Mirrors)
+		urls := buildCandidateURLs(p, f, opt.Mirror, cfg.Mirrors)
 		if len(urls) == 0 {
 			return PackState{}, fmt.Errorf("modelmgr: no download URLs for %s/%s", p.ID, f.Path)
 		}
 
 		partialPath := finalInStage + partialSuffix
-		if err := downloadFileResumable(ctx, client, urls, partialPath, f, func(downloaded, total int64) {
+		gotHash, gotBytes, err := downloadFileResumable(ctx, client, urls, partialPath, f, func(downloaded, total int64) {
 			if opt.Progress != nil {
 				opt.Progress(Progress{
 					PackID:     p.ID,
@@ -576,24 +584,9 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 					Total:      total,
 				})
 			}
-		}); err != nil {
-			return PackState{}, fmt.Errorf("modelmgr: download %s/%s: %w", p.ID, f.Path, err)
-		}
-
-		// Strict SHA-256 verification before promoting out of .partial.
-		gotHash, gotBytes, err := HashFile(partialPath)
+		})
 		if err != nil {
-			return PackState{}, err
-		}
-		if f.Bytes > 0 && gotBytes != f.Bytes {
-			_ = os.Remove(partialPath)
-			_ = os.Remove(partialPath + metaSuffix)
-			return PackState{}, fmt.Errorf("modelmgr: %s/%s size mismatch: got %d, want %d", p.ID, f.Path, gotBytes, f.Bytes)
-		}
-		if f.SHA256 != "" && !strings.EqualFold(gotHash, f.SHA256) {
-			_ = os.Remove(partialPath)
-			_ = os.Remove(partialPath + metaSuffix)
-			return PackState{}, fmt.Errorf("modelmgr: %s/%s sha256 mismatch: got %s, want %s", p.ID, f.Path, gotHash, f.SHA256)
+			return PackState{}, fmt.Errorf("modelmgr: download %s/%s: %w", p.ID, f.Path, err)
 		}
 
 		if err := os.Rename(partialPath, finalInStage); err != nil {
@@ -633,6 +626,15 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 	}
 	// Clean up empty .staging directory if nothing else is in progress.
 	_ = os.Remove(filepath.Join(m.root, stagingDirName))
+
+	// Clear any stale external reference for this pack so the freshly downloaded
+	// managed pack becomes active immediately (P1-4).
+	if curCfg, err := m.LoadConfig(); err == nil && curCfg.ExternalRefs != nil {
+		if _, hadExt := curCfg.ExternalRefs[p.ID]; hadExt {
+			delete(curCfg.ExternalRefs, p.ID)
+			_ = m.SaveConfig(curCfg)
+		}
+	}
 
 	return m.Inspect(packID)
 }
@@ -689,21 +691,20 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 		}
 	}
 
-	// Determine candidate pack order: routed pack for requested languages first,
-	// then explicit configured model, then any installed model pack fallback.
+	// Determine compatible candidate pack order strictly respecting script
+	// routing (ADR-0006 §4.3): never silently route CJK/mixed documents to a
+	// Latin-only model, and never silently route accented non-English Latin
+	// documents (e.g. Spanish) to a CJK model.
 	var candidates []string
 	routed := RouteModelPack(languages)
-	if len(languages) > 0 {
-		candidates = append(candidates, routed)
-	}
+	candidates = append(candidates, routed)
 	if cfg.Model != "" && cfg.Model != routed {
-		candidates = append(candidates, cfg.Model)
-	}
-	if len(languages) == 0 {
-		candidates = append(candidates, routed)
+		if p, ok := m.PackByID(cfg.Model); ok && packCompatibleWithLanguages(p, languages) {
+			candidates = append(candidates, cfg.Model)
+		}
 	}
 	for _, p := range m.packs {
-		if p.Kind == KindModel {
+		if p.Kind == KindModel && packCompatibleWithLanguages(p, languages) {
 			candidates = append(candidates, p.ID)
 		}
 	}
@@ -733,39 +734,98 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 		}, nil
 	}
 
-	return ActiveModel{}, fmt.Errorf("modelmgr: no installed OCR model pack (recommended: %s)", routed)
+	return ActiveModel{}, fmt.Errorf("modelmgr: no compatible installed OCR model pack (required: %s)", routed)
+}
+
+func packCompatibleWithLanguages(p Pack, languages []string) bool {
+	routed := RouteModelPack(languages)
+	if p.ID == routed {
+		return true
+	}
+	if len(languages) == 0 {
+		return p.Script != "latin"
+	}
+	if p.Script == "cjk" {
+		for _, raw := range languages {
+			tag := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(raw), "_", "-"))
+			primary, _, _ := strings.Cut(tag, "-")
+			if primary != "en" && primary != "zh" && primary != "ja" && primary != "ko" && primary != "auto" && primary != "" {
+				return false
+			}
+		}
+		return true
+	}
+	if p.Script == "latin" {
+		return routed == PackPPOCRv5Latin
+	}
+	return true
+}
+
+// PinRuntime verifies a user-supplied ONNX Runtime shared library and returns
+// its canonical SHA-256 hex digest. When expectedSHA256 is non-empty it is
+// verified strictly; when empty the file's SHA-256 is computed at registration
+// time so every subsequent worker launch enforces full SHA-256 verification.
+func PinRuntime(path, expectedSHA256 string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", errors.New("modelmgr: runtime path is empty")
+	}
+	expected := strings.ToLower(strings.TrimSpace(expectedSHA256))
+	if expected != "" {
+		ok, err := VerifyExecutable(path, expected)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", fmt.Errorf("modelmgr: runtime %s failed sha256 verification", path)
+		}
+		return expected, nil
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !fi.Mode().IsRegular() {
+		return "", fmt.Errorf("modelmgr: runtime %s is not a regular file", path)
+	}
+	got, _, err := HashFile(path)
+	if err != nil {
+		return "", err
+	}
+	return strings.ToLower(got), nil
 }
 
 func (m *Manager) resolveRuntime(cfg Config) (string, string, error) {
-	// 1. Explicit environment override (primarily for dev/testing/packaging).
+	// Strict ADR-0006 §3.4 security invariant: executable runtime libraries MUST
+	// always have a non-empty SHA-256 and pass full streaming verification.
 	if env := strings.TrimSpace(os.Getenv(EnvORTLib)); env != "" {
-		if _, err := os.Stat(env); err != nil {
+		sha := strings.TrimSpace(os.Getenv(EnvORTSHA256))
+		if sha == "" {
+			return "", "", fmt.Errorf("modelmgr: %s requires %s to be set for sha256 verification", EnvORTLib, EnvORTSHA256)
+		}
+		ok, err := VerifyExecutable(env, sha)
+		if err != nil {
 			return "", "", fmt.Errorf("modelmgr: %s=%s: %w", EnvORTLib, env, err)
 		}
-		return env, "", nil
+		if !ok {
+			return "", "", fmt.Errorf("modelmgr: %s=%s failed sha256 verification", EnvORTLib, env)
+		}
+		return env, strings.ToLower(sha), nil
 	}
-	// 2. Configured runtime path in config.json (always full SHA-256 verified when pinned).
 	if cfg.RuntimePath != "" {
-		if cfg.RuntimeSHA256 != "" {
-			ok, err := VerifyExecutable(cfg.RuntimePath, cfg.RuntimeSHA256)
-			if err != nil {
-				return "", "", fmt.Errorf("modelmgr: runtime %s: %w", cfg.RuntimePath, err)
-			}
-			if !ok {
-				return "", "", fmt.Errorf("modelmgr: runtime %s failed sha256 verification", cfg.RuntimePath)
-			}
-		} else if _, err := os.Stat(cfg.RuntimePath); err != nil {
+		if strings.TrimSpace(cfg.RuntimeSHA256) == "" {
+			return "", "", fmt.Errorf("modelmgr: runtime %s has no pinned sha256; re-register runtime to pin its sha256", cfg.RuntimePath)
+		}
+		ok, err := VerifyExecutable(cfg.RuntimePath, cfg.RuntimeSHA256)
+		if err != nil {
 			return "", "", fmt.Errorf("modelmgr: runtime %s: %w", cfg.RuntimePath, err)
 		}
-		return cfg.RuntimePath, cfg.RuntimeSHA256, nil
+		if !ok {
+			return "", "", fmt.Errorf("modelmgr: runtime %s failed sha256 verification", cfg.RuntimePath)
+		}
+		return cfg.RuntimePath, strings.ToLower(strings.TrimSpace(cfg.RuntimeSHA256)), nil
 	}
-	// 3. Managed runtime under <root>/runtime/<libname>.
-	libName := CurrentRuntimeLibraryName()
-	managed := filepath.Join(m.root, "runtime", libName)
-	if _, err := os.Stat(managed); err == nil {
-		return managed, "", nil
-	}
-	return "", "", fmt.Errorf("modelmgr: ONNX Runtime library (%s) not configured", libName)
+	return "", "", fmt.Errorf("modelmgr: ONNX Runtime library (%s) not configured", CurrentRuntimeLibraryName())
 }
 
 func validateRelPath(p string) error {
@@ -783,7 +843,7 @@ func verifyStagedFile(kind PackKind, path string, f FileSpec) (bool, error) {
 	return VerifyModelFile(path, f.SHA256, f.Bytes, false)
 }
 
-func buildCandidateURLs(f FileSpec, explicitMirror string, cfgMirrors []string) []string {
+func buildCandidateURLs(p Pack, f FileSpec, explicitMirror string, cfgMirrors []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(u string) {
@@ -794,12 +854,13 @@ func buildCandidateURLs(f FileSpec, explicitMirror string, cfgMirrors []string) 
 		seen[u] = true
 		out = append(out, u)
 	}
+	mirrorRel := strings.TrimLeft(p.ID, "/") + "/" + strings.TrimLeft(p.Version, "/") + "/" + strings.TrimLeft(f.Path, "/")
 	if explicitMirror != "" {
-		add(strings.TrimRight(explicitMirror, "/") + "/" + strings.TrimLeft(f.Path, "/"))
+		add(strings.TrimRight(explicitMirror, "/") + "/" + mirrorRel)
 	}
 	for _, mir := range cfgMirrors {
 		if mir != "" {
-			add(strings.TrimRight(mir, "/") + "/" + strings.TrimLeft(f.Path, "/"))
+			add(strings.TrimRight(mir, "/") + "/" + mirrorRel)
 		}
 	}
 	for _, u := range f.URLs {
@@ -842,25 +903,44 @@ func downloadFileResumable(
 	partialPath string,
 	spec FileSpec,
 	onProgress func(downloaded, total int64),
-) error {
+) (string, int64, error) {
 	var lastErr error
 	for _, rawURL := range urls {
 		if err := ctx.Err(); err != nil {
-			return err
+			return "", 0, err
 		}
 		err := downloadFromSingleURL(ctx, client, rawURL, partialPath, spec, onProgress)
-		if err == nil {
-			return nil
+		if err != nil {
+			if ctx.Err() != nil {
+				return "", 0, ctx.Err()
+			}
+			lastErr = err
+			continue
 		}
-		if ctx.Err() != nil {
-			return ctx.Err()
+		// Verify size & SHA-256 inside the failover loop so a corrupt mirror
+		// cleanly fails over to the next candidate URL (P1-5).
+		gotHash, gotBytes, herr := HashFile(partialPath)
+		if herr != nil {
+			return "", 0, herr
 		}
-		lastErr = err
+		if spec.Bytes > 0 && gotBytes != spec.Bytes {
+			_ = os.Remove(partialPath)
+			_ = os.Remove(partialPath + metaSuffix)
+			lastErr = fmt.Errorf("size mismatch from %s: got %d, want %d", rawURL, gotBytes, spec.Bytes)
+			continue
+		}
+		if spec.SHA256 != "" && !strings.EqualFold(gotHash, spec.SHA256) {
+			_ = os.Remove(partialPath)
+			_ = os.Remove(partialPath + metaSuffix)
+			lastErr = fmt.Errorf("sha256 mismatch from %s: got %s, want %s", rawURL, gotHash, spec.SHA256)
+			continue
+		}
+		return gotHash, gotBytes, nil
 	}
 	if lastErr == nil {
 		lastErr = errors.New("no mirror succeeded")
 	}
-	return lastErr
+	return "", 0, lastErr
 }
 
 func downloadFromSingleURL(
@@ -872,10 +952,15 @@ func downloadFromSingleURL(
 	onProgress func(downloaded, total int64),
 ) error {
 	metaPath := partialPath + metaSuffix
+	maxBytes := spec.Bytes
+	if maxBytes <= 0 {
+		maxBytes = maxDownloadBytes
+	}
+
 	var offset int64
 	if fi, err := os.Stat(partialPath); err == nil && fi.Mode().IsRegular() {
 		offset = fi.Size()
-		if spec.Bytes > 0 && offset > spec.Bytes {
+		if offset > maxBytes {
 			// Oversized stale partial; start fresh.
 			_ = os.Remove(partialPath)
 			_ = os.Remove(metaPath)
@@ -955,6 +1040,12 @@ func downloadFromSingleURL(
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
+			if written+int64(n) > maxBytes {
+				_ = f.Close()
+				_ = os.Remove(partialPath)
+				_ = os.Remove(metaPath)
+				return fmt.Errorf("download from %s exceeded byte limit (%d)", rawURL, maxBytes)
+			}
 			if _, werr := f.Write(buf[:n]); werr != nil {
 				return werr
 			}

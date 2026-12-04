@@ -239,6 +239,7 @@ func recognizeRGBA(ctx context.Context, pix []byte, w, h, stride int, off image.
 	defer cgColorSpaceRelease(space)
 
 	size := (h-1)*stride + w*4
+	defer runtime.KeepAlive(pix)
 	provider := cgDataProviderCreateWithData(nil, unsafe.Pointer(&pix[0]), uintptr(size), 0)
 	if provider == 0 {
 		return nil, errors.New("ocr: cannot create data provider")
@@ -263,9 +264,7 @@ func recognizeRGBA(ctx context.Context, pix []byte, w, h, stride int, off image.
 	}
 	defer send(handler, "release")
 
-	lines, err := performTextRequest(ctx, handler, w, h, off, opt, devIdx)
-	runtime.KeepAlive(pix)
-	return lines, err
+	return performTextRequest(ctx, handler, w, h, off, opt, devIdx)
 }
 
 func recognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Options, devIdx int) ([]Line, error) {
@@ -285,6 +284,7 @@ func recognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Opti
 	pool, _, _ := purego.SyscallN(poolPush)
 	defer purego.SyscallN(poolPop, pool)
 
+	defer runtime.KeepAlive(data)
 	nsData := send(class("NSData"), "dataWithBytesNoCopy:length:freeWhenDone:",
 		uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 0)
 	if nsData == 0 {
@@ -299,9 +299,7 @@ func recognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Opti
 	}
 	defer send(handler, "release")
 
-	lines, err := performTextRequest(ctx, handler, imgW, imgH, image.Point{}, opt, devIdx)
-	runtime.KeepAlive(data)
-	return lines, err
+	return performTextRequest(ctx, handler, imgW, imgH, image.Point{}, opt, devIdx)
 }
 
 func performTextRequest(ctx context.Context, handler objc.ID, w, h int, off image.Point, opt Options, devIdx int) ([]Line, error) {

@@ -34,6 +34,8 @@ type ocrScanModalState struct {
 	picked   map[string]bool
 	msg      string
 	scanned  bool
+	seq      int
+	cancel   context.CancelFunc
 }
 
 type ocrSettingsState struct {
@@ -457,16 +459,17 @@ func (a *App) ocrPickRuntimeFile() {
 func (a *App) ocrSaveAdvanced() {
 	rtPath := strings.TrimSpace(a.ocrSet.rtPath)
 	rtSHA := strings.TrimSpace(a.ocrSet.rtSHA)
-	if rtPath != "" && rtSHA != "" {
-		ok, err := modelmgr.VerifyExecutable(rtPath, rtSHA)
+	if rtPath != "" {
+		pinned, err := modelmgr.PinRuntime(rtPath, rtSHA)
 		if err != nil {
 			a.ocrSet.errMsg = err.Error()
 			return
 		}
-		if !ok {
-			a.ocrSet.errMsg = tr("运行库 SHA-256 校验未通过")
-			return
-		}
+		rtSHA = pinned
+		a.ocrSet.rtSHA = pinned
+	} else {
+		rtSHA = ""
+		a.ocrSet.rtSHA = ""
 	}
 	a.ocrSet.cfg.RuntimePath = rtPath
 	a.ocrSet.cfg.RuntimeSHA256 = rtSHA
@@ -516,7 +519,9 @@ func (a *App) ocrStartDownload(packID string) {
 			clean := task.cleanOnEnd
 			delete(a.ocrSet.dl, packID)
 			if clean {
-				_ = mgr.Remove(packID)
+				if st, ierr := mgr.Inspect(packID); ierr == nil && st.Status != modelmgr.StatusInstalled {
+					_ = mgr.Remove(packID)
+				}
 				a.ocrSet.errMsg = ""
 			} else if err != nil && ctx.Err() == nil {
 				a.ocrSet.errMsg = err.Error()
@@ -526,8 +531,18 @@ func (a *App) ocrStartDownload(packID string) {
 	}()
 }
 
+func (a *App) ocrCancelScan() {
+	s := &a.ocrSet.scan
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.scanning = false
+}
+
 func (a *App) ocrOpenScanModal() {
 	s := &a.ocrSet.scan
+	a.ocrCancelScan()
 	s.open = true
 	s.msg = ""
 	s.matches = nil
@@ -572,6 +587,11 @@ func (a *App) ocrRunScanDir(dir string) {
 		return
 	}
 	s := &a.ocrSet.scan
+	a.ocrCancelScan()
+	s.seq++
+	seq := s.seq
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
 	s.scanning = true
 	s.msg = ""
 	s.matches = nil
@@ -579,9 +599,18 @@ func (a *App) ocrRunScanDir(dir string) {
 	s.scanned = false
 	mgr := a.ocrModelManager()
 	go func() {
-		matches, err := mgr.ScanDirectory(context.Background(), dir)
+		matches, err := mgr.ScanDirectory(ctx, dir)
+		canceled := ctx.Err() != nil
+		cancel()
 		a.onUI(func() {
+			if s.seq != seq {
+				return
+			}
+			s.cancel = nil
 			s.scanning = false
+			if canceled {
+				return
+			}
 			s.scanned = true
 			if err != nil {
 				s.msg = err.Error()
@@ -595,6 +624,7 @@ func (a *App) ocrRunScanDir(dir string) {
 
 func (a *App) ocrScanDialog(c *ui.Context) {
 	s := &a.ocrSet.scan
+	wasOpen := s.open
 	ui.Modal(c, &s.open, func() {
 		t := c.Theme()
 		ui.Column(c).Width(420).Gap(12).Children(func() {
@@ -648,6 +678,7 @@ func (a *App) ocrScanDialog(c *ui.Context) {
 
 			ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
 				if ui.Button(c.Key("ocr.scan.cancel"), tr("取消")).Clicked() {
+					a.ocrCancelScan()
 					s.open = false
 				}
 				if ui.PrimaryButton(c.Key("ocr.scan.import"), trf("导入（%d）", pickedCount)).
@@ -661,6 +692,7 @@ func (a *App) ocrScanDialog(c *ui.Context) {
 							}
 						}
 					}
+					a.ocrCancelScan()
 					s.open = false
 					a.ocrSet.errMsg = ""
 					a.ocrReloadState()
@@ -668,4 +700,7 @@ func (a *App) ocrScanDialog(c *ui.Context) {
 			})
 		})
 	})
+	if wasOpen && !s.open {
+		a.ocrCancelScan()
+	}
 }

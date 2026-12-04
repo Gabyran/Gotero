@@ -213,17 +213,12 @@ func runOCRModelUse(e *env, mgr *modelmgr.Manager, args []string) int {
 		cfg.Model = target
 	}
 	if *runtimePath != "" {
-		if *runtimeSHA != "" {
-			ok, verr := modelmgr.VerifyExecutable(*runtimePath, *runtimeSHA)
-			if verr != nil {
-				return e.fail(verr)
-			}
-			if !ok {
-				return e.fail(fmt.Errorf("runtime %s failed sha256 verification", *runtimePath))
-			}
+		pinned, verr := modelmgr.PinRuntime(*runtimePath, *runtimeSHA)
+		if verr != nil {
+			return e.fail(verr)
 		}
 		cfg.RuntimePath = *runtimePath
-		cfg.RuntimeSHA256 = *runtimeSHA
+		cfg.RuntimeSHA256 = pinned
 	}
 	if err := mgr.SaveConfig(cfg); err != nil {
 		return e.fail(err)

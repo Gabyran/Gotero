@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gotero/internal/i18n"
 	"gotero/internal/importer"
 	"gotero/internal/ocr"
 	"gotero/internal/ocr/modelmgr"
@@ -177,7 +178,7 @@ func ocrRun(e *env, data []byte, pages []int, opts ocrFlags) (ocrpdf.Result, int
 		},
 	})
 	if errors.Is(err, ocr.ErrUnavailable) {
-		return res, e.fail(errors.New("当前环境不支持系统文字识别"))
+		return res, e.fail(errors.New(i18n.T("当前环境不支持系统文字识别")))
 	}
 	if err != nil {
 		return res, e.fail(err)

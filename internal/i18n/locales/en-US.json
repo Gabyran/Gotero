@@ -2045,5 +2045,7 @@
   "正在校验目录中的文件…": "Verifying files in directory…",
   "未找到校验匹配的模型文件。": "No checksum-matching model files found.",
   "校验匹配": "Checksum matched",
-  "导入（%d）": "Import (%d)"
+  "导入（%d）": "Import (%d)",
+  "留空将在保存时自动计算并锁定 SHA-256": "Leave blank to compute and pin SHA-256 on save",
+  "当前环境不支持系统文字识别": "System OCR is unavailable on this computer"
 }

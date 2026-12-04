@@ -120,9 +120,11 @@ type Pool struct {
 	workers []*procWorker
 	free    chan *procWorker
 	done    chan struct{}
+	allDead chan struct{}
 
-	mu     sync.Mutex
-	closed bool
+	mu         sync.Mutex
+	closed     bool
+	allDeadSet bool
 }
 
 type procWorker struct {
@@ -141,6 +143,8 @@ type procWorker struct {
 	closeM sync.Once
 }
 
+var errPoolExhausted = errors.New("ocr: all worker subprocesses exited")
+
 func NewPool(opt PoolOptions) (*Pool, error) {
 	if err := load(); err != nil {
 		return nil, err
@@ -150,8 +154,9 @@ func NewPool(opt PoolOptions) (*Pool, error) {
 		n = defaultPoolWorkers(opt.Level)
 	}
 	p := &Pool{
-		level: opt.Level,
-		done:  make(chan struct{}),
+		level:   opt.Level,
+		done:    make(chan struct{}),
+		allDead: make(chan struct{}),
 	}
 	exe, args := getWorkerCommand()
 	if n <= 1 || exe == "" {
@@ -190,8 +195,11 @@ func NewPool(opt PoolOptions) (*Pool, error) {
 }
 
 func (p *Pool) Workers() int {
-	if len(p.workers) > 0 {
-		return len(p.workers)
+	p.mu.Lock()
+	n := len(p.workers)
+	p.mu.Unlock()
+	if n > 0 {
+		return n
 	}
 	return 1
 }
@@ -233,22 +241,30 @@ func (p *Pool) Recognize(ctx context.Context, img *image.RGBA, opt Options) ([]L
 	if p.free == nil {
 		return RecognizeWithOptions(ctx, img, opt)
 	}
-	w, err := p.acquire(ctx)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := w.recognizeRGBA(ctx, img, opt)
-	if err != nil && w.dead.Load() {
-		w.close()
-		if ctx != nil && ctx.Err() != nil {
-			return nil, ctx.Err()
+	for attempt := 0; attempt < 2; attempt++ {
+		w, err := p.acquire(ctx)
+		if err != nil {
+			return nil, err
 		}
-		// Respawn a fresh worker if pool is still open, and retry in-process for this page.
-		p.maybeReplace(w.devIdx)
-		return RecognizeWithOptions(ctx, img, opt)
+		lines, err := w.recognizeRGBA(ctx, img, opt)
+		if err != nil && w.dead.Load() {
+			p.removeWorker(w)
+			w.close()
+			if ctx != nil && ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			// Respawn a replacement worker instead of executing a crashing image
+			// inside the main GUI process (P1-2 / P1-3).
+			p.maybeReplace(w.devIdx)
+			if attempt == 0 {
+				continue
+			}
+			return nil, err
+		}
+		p.release(w)
+		return lines, err
 	}
-	p.release(w)
-	return lines, err
+	return nil, errPoolExhausted
 }
 
 func (p *Pool) RecognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Options) ([]Line, error) {
@@ -264,21 +280,28 @@ func (p *Pool) RecognizeEncoded(ctx context.Context, data []byte, imgW, imgH int
 	if p.free == nil {
 		return RecognizeEncoded(ctx, data, imgW, imgH, opt)
 	}
-	w, err := p.acquire(ctx)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := w.recognizeEncoded(ctx, data, imgW, imgH, opt)
-	if err != nil && w.dead.Load() {
-		w.close()
-		if ctx != nil && ctx.Err() != nil {
-			return nil, ctx.Err()
+	for attempt := 0; attempt < 2; attempt++ {
+		w, err := p.acquire(ctx)
+		if err != nil {
+			return nil, err
 		}
-		p.maybeReplace(w.devIdx)
-		return RecognizeEncoded(ctx, data, imgW, imgH, opt)
+		lines, err := w.recognizeEncoded(ctx, data, imgW, imgH, opt)
+		if err != nil && w.dead.Load() {
+			p.removeWorker(w)
+			w.close()
+			if ctx != nil && ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			p.maybeReplace(w.devIdx)
+			if attempt == 0 {
+				continue
+			}
+			return nil, err
+		}
+		p.release(w)
+		return lines, err
 	}
-	p.release(w)
-	return lines, err
+	return nil, errPoolExhausted
 }
 
 func (p *Pool) acquire(ctx context.Context) (*procWorker, error) {
@@ -286,6 +309,8 @@ func (p *Pool) acquire(ctx context.Context) (*procWorker, error) {
 		select {
 		case w := <-p.free:
 			return w, nil
+		case <-p.allDead:
+			return nil, errPoolExhausted
 		case <-p.done:
 			return nil, errors.New("ocr: pool closed")
 		}
@@ -295,6 +320,8 @@ func (p *Pool) acquire(ctx context.Context) (*procWorker, error) {
 		return w, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	case <-p.allDead:
+		return nil, errPoolExhausted
 	case <-p.done:
 		return nil, errors.New("ocr: pool closed")
 	}
@@ -305,10 +332,40 @@ func (p *Pool) release(w *procWorker) {
 	closed := p.closed
 	p.mu.Unlock()
 	if closed || w.dead.Load() {
+		p.removeWorker(w)
 		w.close()
 		return
 	}
+	// Recycle Vision worker periodically on long multi-hundred-page books so
+	// native CoreML/Espresso caches stay bounded (ADR-0006 §1).
+	if w.jobs >= maxJobsPerWorker {
+		devIdx := w.devIdx
+		p.removeWorker(w)
+		w.close()
+		p.maybeReplace(devIdx)
+		return
+	}
 	p.free <- w
+}
+
+func (p *Pool) removeWorker(target *procWorker) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, w := range p.workers {
+		if w == target {
+			p.workers = append(p.workers[:i], p.workers[i+1:]...)
+			break
+		}
+	}
+}
+
+func (p *Pool) markAllDeadIfEmpty() {
+	p.mu.Lock()
+	if len(p.workers) == 0 && !p.allDeadSet {
+		p.allDeadSet = true
+		close(p.allDead)
+	}
+	p.mu.Unlock()
 }
 
 func (p *Pool) maybeReplace(devIdx int) {
@@ -321,10 +378,12 @@ func (p *Pool) maybeReplace(devIdx int) {
 
 	exe, args := getWorkerCommand()
 	if exe == "" {
+		p.markAllDeadIfEmpty()
 		return
 	}
 	nw, err := spawnProcWorker(exe, args, devIdx)
 	if err != nil {
+		p.markAllDeadIfEmpty()
 		return
 	}
 	p.mu.Lock()
@@ -523,6 +582,11 @@ func (w *procWorker) roundTrip(ctx context.Context, req ipcReqHeader) ([]Line, e
 		return nil, err
 	}
 	lines, err := readIPCResp(w.out)
+	w.jobs++
+	if w.shm != nil && w.shmSize > maxRetainedShmSize {
+		// Advise kernel to reclaim oversized shared-memory pages immediately (ADR-0006 §1).
+		_ = unix.Madvise(w.shm, unix.MADV_FREE)
+	}
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			w.kill()

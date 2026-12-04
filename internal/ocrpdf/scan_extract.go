@@ -224,18 +224,18 @@ func imageFitsCropBox(ctm geom.Matrix, crop geom.Rect) bool {
 		imgRect.X1 <= crop.X1+tolX && imgRect.Y1 <= crop.Y1+tolY
 }
 
-func extractDirectImageData(ctx context.Context, doc *pdf.Document, info scannedPageInfo) ([]byte, bool) {
+func extractDirectImageData(ctx context.Context, doc *pdf.Document, info scannedPageInfo) ([]byte, cos.Name, bool) {
 	if !info.directOK || info.stream == nil {
-		return nil, false
+		return nil, "", false
 	}
 	data, f, _, err := doc.COS().ImageStreamDataCtx(ctx, info.stream, filter.DefaultLimit)
 	if err != nil || len(data) == 0 {
-		return nil, false
+		return nil, "", false
 	}
 	if f != "DCTDecode" && f != "JPXDecode" {
-		return nil, false
+		return nil, "", false
 	}
-	return data, true
+	return data, f, true
 }
 
 // imageToPDFMatrix maps top-left pixel coordinates [0,imgW]x[0,imgH] of a

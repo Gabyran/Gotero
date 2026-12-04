@@ -3,14 +3,10 @@
 package ocr
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
-	_ "image/jpeg"
-	_ "image/png"
 	"runtime"
 	"sync"
 	"time"
@@ -324,7 +320,7 @@ func Recognize(ctx context.Context, img *image.RGBA, languages []string) ([]Line
 }
 
 func RecognizeWithOptions(ctx context.Context, img *image.RGBA, opt Options) ([]Line, error) {
-	lines, _, err := recognizeWithHint(ctx, img, opt.Languages, "")
+	lines, _, err := recognizeWithHint(ctx, img, opt.Languages, "", 0)
 	return lines, err
 }
 
@@ -332,20 +328,14 @@ func RecognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Opti
 	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
-	decoded, _, err := image.Decode(bytes.NewReader(data))
+	rgba, err := DecodeImageBounded(data, DefaultMaxEncodedPixels)
 	if err != nil {
-		return nil, fmt.Errorf("ocr: decode image: %w", err)
-	}
-	rgba, ok := decoded.(*image.RGBA)
-	if !ok {
-		b := decoded.Bounds()
-		rgba = image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-		draw.Draw(rgba, rgba.Bounds(), decoded, b.Min, draw.Src)
+		return nil, err
 	}
 	return RecognizeWithOptions(ctx, rgba, opt)
 }
 
-func recognizeWithHint(ctx context.Context, img *image.RGBA, languages []string, preferredLang string) ([]Line, string, error) {
+func recognizeWithHint(ctx context.Context, img *image.RGBA, languages []string, preferredLang string, baselineScore int) ([]Line, string, error) {
 	if err := checkContext(ctx); err != nil {
 		return nil, "", err
 	}
@@ -369,7 +359,7 @@ func recognizeWithHint(ctx context.Context, img *image.RGBA, languages []string,
 	var winner string
 	err := runOnMTA(func(cache *mtaWorkerCache) error {
 		var err error
-		lines, winner, err = recognizeOnThread(ctx, cache, pix, dw, dh, scale, languages, preferredLang)
+		lines, winner, err = recognizeOnThread(ctx, cache, pix, dw, dh, scale, languages, preferredLang, baselineScore)
 		return err
 	})
 	if err != nil {
@@ -383,23 +373,34 @@ type engineCandidate struct {
 	eng unsafe.Pointer
 }
 
-func recognizeOnThread(ctx context.Context, cache *mtaWorkerCache, pix []byte, dw, dh int, scale bitmapScale, languages []string, preferredLang string) ([]Line, string, error) {
+func recognizeOnThread(ctx context.Context, cache *mtaWorkerCache, pix []byte, dw, dh int, scale bitmapScale, languages []string, preferredLang string, baselineScore int) ([]Line, string, error) {
 	bmp, err := newSoftwareBitmap(cache, pix, dw, dh)
 	if err != nil {
 		return nil, "", err
 	}
 	defer winrtRelease(bmp)
 
-	// Fast path: if the pool already identified the document's language and the
-	// caller did not request explicit languages, try only that engine first.
+	// Fast path: if the pool identified a dominant document language, try it
+	// first and accept ONLY if it clears the quality gate (clean letter ratio +
+	// baseline score); otherwise fall through to full multi-language evaluation
+	// while reusing the already-computed preferred result to avoid double work.
+	var best []Line
+	bestScore := -1
+	bestTag := ""
+	triedPreferred := ""
 	if len(languages) == 0 && preferredLang != "" {
 		if eng := cache.getEngine(preferredLang); eng != nil {
 			lines, err := recognizeWith(ctx, eng, bmp, scale)
-			if err == nil && textScore(lines) > 0 {
-				return lines, preferredLang, nil
-			}
-			if ctx != nil && ctx.Err() != nil {
-				return nil, "", ctx.Err()
+			if err != nil {
+				if ctx != nil && ctx.Err() != nil {
+					return nil, "", ctx.Err()
+				}
+			} else {
+				if stickyQualityOK(lines, baselineScore) {
+					return lines, preferredLang, nil
+				}
+				best, bestScore, bestTag = lines, textScore(lines), preferredLang
+				triedPreferred = preferredLang
 			}
 		}
 	}
@@ -409,11 +410,11 @@ func recognizeOnThread(ctx context.Context, cache *mtaWorkerCache, pix []byte, d
 		return nil, "", err
 	}
 
-	var best []Line
-	bestScore := -1
-	bestTag := ""
 	var lastErr error
 	for _, cand := range candidates {
+		if triedPreferred != "" && langMatches(triedPreferred, cand.tag) {
+			continue
+		}
 		if err := checkContext(ctx); err != nil {
 			return nil, "", err
 		}

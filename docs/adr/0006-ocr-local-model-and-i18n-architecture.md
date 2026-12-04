@@ -21,8 +21,9 @@ Gotero 坚持纯 Go + `mygo` 零 CGO / 零 WebView 主二进制与轻量化分�
 
 ### 1. 原生引擎层：多进程零拷贝池 + 内存预算守卫（已落 `perf/ocr-speedup`）
 
-- **macOS**：通过 `gotero __ocr-worker` 无头子进程池绕过 Vision 进程锁，父子进程通过匿名 unlinked `mmap`（`ExtraFiles` fd 3）+ 紧凑二进制协议（`internal/ocr/protocol.go`）通信；扫描版 PDF 的正立无遮罩 `/DCTDecode` 与 `/JPXDecode` 直出裸流免软件解码重采样，其余单图扫描页按原生分辨率封顶。
-- **Windows**：多核 MTA 线程池 + 每线程缓存 COM 工厂与 `OcrEngine` + 文档级语言粘性（首非空页命中后后续页优先单语种直跑）。
+- **macOS**：通过 `gotero __ocr-worker` 无头子进程池绕过 Vision 进程锁，父子进程通过匿名 unlinked `mmap`（`ExtraFiles` fd 3）+ 紧凑二进制协议（`internal/ocr/protocol.go`）通信；扫描版 PDF 的正立无遮罩 `/DCTDecode` 与 `/JPXDecode` 直出裸流免软件解码重采样（JPEG 直出前经 `DecodeConfig` 核验真实像素上限防解压炸弹），其余单图扫描页按原生分辨率封顶。
+  - **显式关闭 `usesLanguageCorrection`**：实测学术英文论文（`en.pdf` 300 DPI）关闭词典纠错后，词精准率/召回率反而从 `94.5% / 94.7%` 提升至 `95.4% / 95.2%`（不再误改 `tensor2tensor`、`arXiv:1706`、`Łukasz`），`zh.pdf` 与 `scanned.pdf` 为 `0` 行差异，单页提速 `1.5x–3.5x`。
+- **Windows**：多核 MTA 线程池 + 每线程缓存 COM 工厂与 `OcrEngine` + 带质量门槛（有效字符数与字母/汉字占比校验）的文档级语言粘性（遇混合语种页面自动回退全候选评估）。
 - **内存压测硬红线**：
   - 并发上限按物理内存 ~8% 预算并按实测甜点封顶（macOS Accurate 最多 4 并发、Fast 最多 6 并发）；
   - `ocrpdf` 默认单页像素上限 `MaxPixels = 12MP`（完整覆盖 300 DPI A4/Letter，拦住 600 DPI 巨图内存炸弹）；
@@ -47,7 +48,7 @@ Gotero 坚持纯 Go + `mygo` 零 CGO / 零 WebView 主二进制与轻量化分�
   1. **OS 文件锁防死锁**：使用 `flock`（Windows 用 `LockFileEx`）替代“锁文件存在”判断，进程崩溃内核自动放锁；
   2. **多文件整包原子安装**：`det + rec + dict` 全量下载至 `.staging/<id>@<ver>/`，逐文件校验通过后再整目录 `os.Rename`，半截包永不可见；
   3. **续传带 `If-Range`**：防止镜像源更新后拼接出损坏文件；
-  4. **信任根隔离**：MVP 将 `manifest` 与所有文件的 `sha256` 直接编入已签名公证的 Gotero 主二进制（绝不把 `sha256` 与下载文件同放一台镜像服务器）；权重文件可走 `.verified.json` 缓存，**可执行动态库（`.dylib`/`.dll`/`.so`）每次 worker 启动均须算全量 SHA256**（20–30MB 仅耗时数十毫秒）。
+  4. **信任根隔离**：MVP 将模型 `manifest` 与权重 `sha256` 直接编入已签名公证的 Gotero 主二进制（绝不把 `sha256` 与下载文件同放一台镜像服务器）；权重文件可走 `.verified.json` 缓存，**可执行动态库（`.dylib`/`.dll`/`.so`）拒绝无哈希加载——在 CI 托管运行库清单落地前，用户本地登记运行库时按 TOFU 原则计算并锁定其 `sha256` 存入配置，每次 worker 启动均须算全量 SHA-256 校验通过后才允许加载**。
 - **本机已有模型检测与用户自主权**：
   - 只按 **SHA256 哈希** 识别，不按文件名猜；扫描用户指定目录或常见位置命中后，登记为**外部只读引用**（不拷贝、不移动、不删除；同 id 不同 hash 共存不覆盖）；允许手填自备 `det/rec/dict` 并标记「未校验」；
   - 严守 owner 规则：默认不自动下载、不无脑覆盖，仅在用户主动选择后下载或启用。

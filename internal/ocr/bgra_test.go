@@ -1,8 +1,10 @@
 package ocr
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"reflect"
 	"strings"
 	"testing"
@@ -250,5 +252,39 @@ func TestGUID(t *testing.T) {
 		if g == (guid{}) {
 			t.Fatalf("%s guid is empty", name)
 		}
+	}
+}
+
+func TestStickyQualityOK(t *testing.T) {
+	clean := []Line{{Text: "Attention Is All You Need by Ashish Vaswani and Noam Shazeer et al."}}
+	if !stickyQualityOK(clean, 50) {
+		t.Fatal("clean English prose should pass sticky quality gate")
+	}
+	gibberish := []Line{{Text: "*l*kl*/TlJJ: **J*----//##!!@@**()[]{}:::;;++==~~^^%%$$"}}
+	if stickyQualityOK(gibberish, 50) {
+		t.Fatal("punctuation gibberish must fail sticky quality gate")
+	}
+	tooShort := []Line{{Text: "Page 1"}}
+	if stickyQualityOK(tooShort, 0) {
+		t.Fatal("short page should fall through to full language scoring")
+	}
+	belowMedian := []Line{{Text: "Only a few words compared to dense baseline pages here"}}
+	if stickyQualityOK(belowMedian, 400) {
+		t.Fatal("score far below document median must fall through to full language scoring")
+	}
+}
+
+func TestCheckEncodedImageBoundsRejectsOversized(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 200, 100))
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 75}); err != nil {
+		t.Fatal(err)
+	}
+	w, h, err := CheckEncodedImageBounds(buf.Bytes(), 25_000)
+	if err != nil || w != 200 || h != 100 {
+		t.Fatalf("within limit: %dx%d err=%v", w, h, err)
+	}
+	if _, _, err := CheckEncodedImageBounds(buf.Bytes(), 10_000); err == nil {
+		t.Fatal("expected error for image exceeding maxPixels")
 	}
 }

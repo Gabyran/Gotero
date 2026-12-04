@@ -2,15 +2,11 @@ package onnx
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"math"
 	"os"
@@ -18,6 +14,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"gotero/internal/ocr"
 	"gotero/internal/ocr/modelmgr"
@@ -39,6 +36,8 @@ const (
 	onnxFmtEnc   uint8  = 1
 	onnxRespOK   uint8  = 0
 	onnxRespErr  uint8  = 1
+
+	defaultWorkerIdleTimeout = 30 * time.Second
 )
 
 var (
@@ -90,18 +89,23 @@ func Register() {
 	)
 }
 
-// SubprocessPool runs ONNX Runtime inference inside a single isolated
-// `gotero __ocr-worker --engine=onnx` child process (crash-isolated; closing
-// the pool terminates the child and returns 100% of model + runtime RAM to OS).
-// If no subprocess command is configured (e.g. direct unit tests), it falls
-// back cleanly to an in-process *Engine.
+// SubprocessPool runs ONNX Runtime inference inside an isolated
+// `gotero __ocr-worker --engine=onnx` child process (crash-isolated; exits
+// automatically when idle or closed to return 100% of model + runtime RAM to OS,
+// and transparently respawns if a new request arrives).
 type SubprocessPool struct {
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	in      io.WriteCloser
-	out     *bufio.Reader
-	outRaw  io.ReadCloser
-	inProc  *Engine
+	mu          sync.Mutex
+	active      modelmgr.ActiveModel
+	threads     int
+	idleTimeout time.Duration
+	idleTimer   *time.Timer
+
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	out    *bufio.Reader
+	outRaw io.ReadCloser
+	inProc *Engine
+
 	dead    atomic.Bool
 	closed  bool
 	closeM  sync.Once
@@ -109,16 +113,17 @@ type SubprocessPool struct {
 }
 
 func OpenSubprocessPool(active modelmgr.ActiveModel, opt ocr.PoolOptions) (*SubprocessPool, error) {
-	// Strict ADR-0006 P0 security check: always verify full SHA-256 of pinned
-	// executable runtime libraries before launching or loading them.
-	if active.RuntimeSHA256 != "" {
-		ok, err := modelmgr.VerifyExecutable(active.RuntimePath, active.RuntimeSHA256)
-		if err != nil {
-			return nil, fmt.Errorf("onnx: verify runtime: %w", err)
-		}
-		if !ok {
-			return nil, fmt.Errorf("onnx: runtime %s failed sha256 check", active.RuntimePath)
-		}
+	// Strict ADR-0006 §3.4 security invariant: executable runtime library MUST
+	// have a non-empty pinned SHA-256 and pass full streaming verification.
+	if active.RuntimeSHA256 == "" {
+		return nil, errors.New("onnx: runtime library requires a pinned sha256")
+	}
+	ok, err := modelmgr.VerifyExecutable(active.RuntimePath, active.RuntimeSHA256)
+	if err != nil {
+		return nil, fmt.Errorf("onnx: verify runtime: %w", err)
+	}
+	if !ok {
+		return nil, fmt.Errorf("onnx: runtime %s failed sha256 check", active.RuntimePath)
 	}
 
 	threads := runtime.NumCPU()
@@ -129,7 +134,14 @@ func OpenSubprocessPool(active modelmgr.ActiveModel, opt ocr.PoolOptions) (*Subp
 		threads = 1
 	}
 
-	exe, baseArgs := getWorkerCommand()
+	p := &SubprocessPool{
+		active:      active,
+		threads:     threads,
+		idleTimeout: defaultWorkerIdleTimeout,
+		workers:     1,
+	}
+
+	exe, _ := getWorkerCommand()
 	if exe == "" {
 		eng, err := OpenEngine(EngineOptions{
 			RuntimePath: active.RuntimePath,
@@ -141,45 +153,111 @@ func OpenSubprocessPool(active modelmgr.ActiveModel, opt ocr.PoolOptions) (*Subp
 		if err != nil {
 			return nil, err
 		}
-		return &SubprocessPool{inProc: eng, workers: 1}, nil
+		p.inProc = eng
+		return p, nil
 	}
 
+	if err := p.spawnLocked(); err != nil {
+		return nil, err
+	}
+	p.resetIdleTimerLocked()
+	return p, nil
+}
+
+func (p *SubprocessPool) spawnLocked() error {
+	p.killChildLocked()
+
+	exe, baseArgs := getWorkerCommand()
+	if exe == "" {
+		return errors.New("onnx: worker executable not configured")
+	}
 	args := append(append([]string(nil), baseArgs...), WorkerEngineFlag)
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(),
-		envWorkerRuntime+"="+active.RuntimePath,
-		envWorkerRuntimeSHA+"="+active.RuntimeSHA256,
-		envWorkerDet+"="+active.DetPath,
-		envWorkerRec+"="+active.RecPath,
-		envWorkerDict+"="+active.DictPath,
-		fmt.Sprintf("%s=%d", envWorkerThreads, threads),
+		envWorkerRuntime+"="+p.active.RuntimePath,
+		envWorkerRuntimeSHA+"="+p.active.RuntimeSHA256,
+		envWorkerDet+"="+p.active.DetPath,
+		envWorkerRec+"="+p.active.RecPath,
+		envWorkerDict+"="+p.active.DictPath,
+		fmt.Sprintf("%s=%d", envWorkerThreads, p.threads),
 	)
 	cmd.Stderr = io.Discard
 
 	inPipe, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	outPipe, err := cmd.StdoutPipe()
 	if err != nil {
 		_ = inPipe.Close()
-		return nil, err
+		return err
 	}
 	if err := cmd.Start(); err != nil {
 		_ = inPipe.Close()
 		_ = outPipe.Close()
-		return nil, err
+		return err
 	}
 
-	// Single ORT process uses multi-threading internally (ADR-0006 Section 2),
-	// avoiding duplicate multi-process model weight copies in RAM.
-	return &SubprocessPool{
-		cmd:     cmd,
-		in:      inPipe,
-		out:     bufio.NewReaderSize(outPipe, 64<<10),
-		outRaw:  outPipe,
-		workers: 1,
-	}, nil
+	outReader := bufio.NewReaderSize(outPipe, 64<<10)
+	// Explicit startup handshake so runtime verification or model load errors
+	// surface immediately with exact diagnostics instead of "EOF" (P1-7).
+	if _, err := readONNXResp(outReader); err != nil {
+		_ = inPipe.Close()
+		_ = outPipe.Close()
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		_ = cmd.Wait()
+		return fmt.Errorf("onnx: worker startup failed: %w", err)
+	}
+
+	p.cmd = cmd
+	p.in = inPipe
+	p.out = outReader
+	p.outRaw = outPipe
+	p.dead.Store(false)
+	return nil
+}
+
+func (p *SubprocessPool) killChildLocked() {
+	if p.idleTimer != nil {
+		p.idleTimer.Stop()
+		p.idleTimer = nil
+	}
+	p.dead.Store(true)
+	if p.in != nil {
+		_ = p.in.Close()
+		p.in = nil
+	}
+	if p.outRaw != nil {
+		_ = p.outRaw.Close()
+		p.outRaw = nil
+	}
+	p.out = nil
+	if p.cmd != nil {
+		if p.cmd.Process != nil {
+			_ = p.cmd.Process.Kill()
+		}
+		_ = p.cmd.Wait()
+		p.cmd = nil
+	}
+}
+
+func (p *SubprocessPool) resetIdleTimerLocked() {
+	if p.idleTimeout <= 0 || p.closed || p.cmd == nil {
+		return
+	}
+	if p.idleTimer != nil {
+		p.idleTimer.Reset(p.idleTimeout)
+		return
+	}
+	p.idleTimer = time.AfterFunc(p.idleTimeout, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if !p.closed && p.cmd != nil {
+			p.killChildLocked()
+		}
+	})
 }
 
 func (p *SubprocessPool) Workers() int { return p.workers }
@@ -188,24 +266,12 @@ func (p *SubprocessPool) Close() error {
 	p.closeM.Do(func() {
 		p.mu.Lock()
 		p.closed = true
-		p.mu.Unlock()
-		p.dead.Store(true)
 		if p.inProc != nil {
 			p.inProc.Close()
 			p.inProc = nil
 		}
-		if p.in != nil {
-			_ = p.in.Close()
-		}
-		if p.outRaw != nil {
-			_ = p.outRaw.Close()
-		}
-		if p.cmd != nil {
-			if p.cmd.Process != nil {
-				_ = p.cmd.Process.Kill()
-			}
-			_ = p.cmd.Wait()
-		}
+		p.killChildLocked()
+		p.mu.Unlock()
 	})
 	return nil
 }
@@ -257,7 +323,7 @@ func (p *SubprocessPool) RecognizeEncoded(ctx context.Context, data []byte, imgW
 		return nil, errors.New("onnx: empty image")
 	}
 	if p.inProc != nil {
-		img, err := decodeToRGBA(data)
+		img, err := ocr.DecodeImageBounded(data, ocr.DefaultMaxEncodedPixels)
 		if err != nil {
 			return nil, err
 		}
@@ -269,53 +335,70 @@ func (p *SubprocessPool) RecognizeEncoded(ctx context.Context, data []byte, imgW
 func (p *SubprocessPool) roundTrip(ctx context.Context, format uint8, w, h int, payload []byte) ([]ocr.Line, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || p.dead.Load() {
+	if p.closed {
 		return nil, errors.New("onnx: worker closed")
 	}
+	if p.idleTimer != nil {
+		p.idleTimer.Stop()
+	}
 
-	var stop func() bool
-	if ctx != nil {
-		stop = context.AfterFunc(ctx, func() {
-			p.dead.Store(true)
-			if p.cmd != nil && p.cmd.Process != nil {
-				_ = p.cmd.Process.Kill()
+	for attempt := 0; attempt < 2; attempt++ {
+		if p.cmd == nil || p.dead.Load() {
+			if err := p.spawnLocked(); err != nil {
+				return nil, err
 			}
-		})
-		defer stop()
-	}
+		}
 
-	var hdr [17]byte
-	binary.LittleEndian.PutUint32(hdr[0:4], onnxIPCMagic)
-	hdr[4] = format
-	binary.LittleEndian.PutUint32(hdr[5:9], uint32(w))
-	binary.LittleEndian.PutUint32(hdr[9:13], uint32(h))
-	binary.LittleEndian.PutUint32(hdr[13:17], uint32(len(payload)))
-	if _, err := p.in.Write(hdr[:]); err != nil {
-		p.dead.Store(true)
-		if ctx != nil && ctx.Err() != nil {
-			return nil, ctx.Err()
+		cmd := p.cmd
+		var stop func() bool
+		if ctx != nil {
+			stop = context.AfterFunc(ctx, func() {
+				p.dead.Store(true)
+				if cmd != nil && cmd.Process != nil {
+					_ = cmd.Process.Kill()
+				}
+			})
 		}
-		return nil, err
-	}
-	if _, err := p.in.Write(payload); err != nil {
-		p.dead.Store(true)
-		if ctx != nil && ctx.Err() != nil {
-			return nil, ctx.Err()
+
+		var hdr [17]byte
+		binary.LittleEndian.PutUint32(hdr[0:4], onnxIPCMagic)
+		hdr[4] = format
+		binary.LittleEndian.PutUint32(hdr[5:9], uint32(w))
+		binary.LittleEndian.PutUint32(hdr[9:13], uint32(h))
+		binary.LittleEndian.PutUint32(hdr[13:17], uint32(len(payload)))
+
+		_, err := p.in.Write(hdr[:])
+		if err == nil {
+			_, err = p.in.Write(payload)
 		}
-		return nil, err
-	}
-	lines, err := readONNXResp(p.out)
-	if err != nil {
+		var lines []ocr.Line
+		if err == nil {
+			lines, err = readONNXResp(p.out)
+		}
+		if stop != nil {
+			stop()
+		}
+
+		if err == nil {
+			p.resetIdleTimerLocked()
+			return lines, nil
+		}
 		if ctx != nil && ctx.Err() != nil {
+			p.killChildLocked()
 			return nil, ctx.Err()
 		}
 		var appErr *onnxAppError
-		if !errors.As(err, &appErr) {
-			p.dead.Store(true)
+		if errors.As(err, &appErr) {
+			p.resetIdleTimerLocked()
+			return nil, err
 		}
-		return nil, err
+		// Child crashed or exited unexpectedly: tear down and retry once with a fresh worker.
+		p.killChildLocked()
+		if attempt == 1 {
+			return nil, err
+		}
 	}
-	return lines, nil
+	return nil, errors.New("onnx: worker failed")
 }
 
 // RunWorkerMain executes the headless ONNX Runtime OCR worker loop inside
@@ -334,11 +417,19 @@ func RunWorkerMain() {
 		_, _ = fmt.Sscanf(s, "%d", &threads)
 	}
 
-	if rtSHA != "" {
-		ok, err := modelmgr.VerifyExecutable(rtPath, rtSHA)
-		if err != nil || !ok {
-			os.Exit(4)
-		}
+	// Strict ADR-0006 §3.4: never load an unverified runtime library.
+	if rtSHA == "" {
+		_ = writeONNXResp(ipcOut, nil, errors.New("onnx: missing pinned runtime sha256"))
+		return
+	}
+	ok, verr := modelmgr.VerifyExecutable(rtPath, rtSHA)
+	if verr != nil {
+		_ = writeONNXResp(ipcOut, nil, fmt.Errorf("onnx: verify runtime: %w", verr))
+		return
+	}
+	if !ok {
+		_ = writeONNXResp(ipcOut, nil, fmt.Errorf("onnx: runtime %s failed sha256 verification", rtPath))
+		return
 	}
 
 	eng, err := OpenEngine(EngineOptions{
@@ -349,9 +440,15 @@ func RunWorkerMain() {
 		Threads:     threads,
 	})
 	if err != nil {
-		os.Exit(5)
+		_ = writeONNXResp(ipcOut, nil, err)
+		return
 	}
 	defer eng.Close()
+
+	// Send OK startup handshake to parent.
+	if err := writeONNXResp(ipcOut, nil, nil); err != nil {
+		return
+	}
 
 	in := bufio.NewReaderSize(os.Stdin, 256<<10)
 	var hdr [17]byte
@@ -390,7 +487,7 @@ func RunWorkerMain() {
 			}
 			img = &image.RGBA{Pix: buf, Stride: w * 4, Rect: image.Rect(0, 0, w, h)}
 		case onnxFmtEnc:
-			img, err = decodeToRGBA(buf)
+			img, err = ocr.DecodeImageBounded(buf, ocr.DefaultMaxEncodedPixels)
 			if err != nil {
 				_ = writeONNXResp(ipcOut, nil, err)
 				continue
@@ -405,20 +502,6 @@ func RunWorkerMain() {
 			return
 		}
 	}
-}
-
-func decodeToRGBA(data []byte) (*image.RGBA, error) {
-	decoded, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("onnx: decode image: %w", err)
-	}
-	if rgba, ok := decoded.(*image.RGBA); ok {
-		return rgba, nil
-	}
-	b := decoded.Bounds()
-	rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-	draw.Draw(rgba, rgba.Bounds(), decoded, b.Min, draw.Src)
-	return rgba, nil
 }
 
 type onnxAppError struct{ msg string }
@@ -489,6 +572,9 @@ func readONNXResp(r io.Reader) ([]ocr.Line, error) {
 	if hdr[0] != onnxRespOK {
 		return nil, fmt.Errorf("onnx: invalid response status %d", hdr[0])
 	}
+	if count > 1<<20 {
+		return nil, errors.New("onnx: too many lines in worker response")
+	}
 	lines := make([]ocr.Line, count)
 	var scratch [24]byte
 	for i := uint32(0); i < count; i++ {
@@ -496,6 +582,9 @@ func readONNXResp(r io.Reader) ([]ocr.Line, error) {
 			return nil, err
 		}
 		tlen := binary.LittleEndian.Uint32(scratch[:4])
+		if tlen > 1<<20 {
+			return nil, errors.New("onnx: line text too large")
+		}
 		tb := make([]byte, tlen)
 		if _, err := io.ReadFull(r, tb); err != nil {
 			return nil, err
@@ -506,6 +595,9 @@ func readONNXResp(r io.Reader) ([]ocr.Line, error) {
 		conf := math.Float32frombits(binary.LittleEndian.Uint32(scratch[0:4]))
 		bounds := getRect32(scratch[4:20])
 		wcount := binary.LittleEndian.Uint32(scratch[20:24])
+		if wcount > 1<<20 {
+			return nil, errors.New("onnx: too many words in worker response")
+		}
 		var words []ocr.Word
 		if wcount > 0 {
 			words = make([]ocr.Word, wcount)
@@ -514,6 +606,9 @@ func readONNXResp(r io.Reader) ([]ocr.Line, error) {
 					return nil, err
 				}
 				wlen := binary.LittleEndian.Uint32(scratch[:4])
+				if wlen > 1<<20 {
+					return nil, errors.New("onnx: word text too large")
+				}
 				wb := make([]byte, wlen)
 				if _, err := io.ReadFull(r, wb); err != nil {
 					return nil, err
