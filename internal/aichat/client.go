@@ -161,6 +161,9 @@ func Stream(ctx context.Context, client *http.Client, p Provider, model string, 
 	if k := strings.TrimSpace(p.Key); k != "" {
 		if p.Protocol == ProtocolAnthropic {
 			req.Header.Set("x-api-key", k)
+			if req.URL.Hostname() != "api.anthropic.com" {
+				req.Header.Set("Authorization", "Bearer "+k)
+			}
 		} else {
 			req.Header.Set("Authorization", "Bearer "+k)
 		}

@@ -139,7 +139,7 @@ func TestBuildMessagesIncludesAnnotationsOnlyWhenGiven(t *testing.T) {
 func TestStreamAnthropicMessages(t *testing.T) {
 	var got map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "sk-ant" || r.Header.Get("anthropic-version") == "" || r.Header.Get("Authorization") != "" {
+		if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "sk-ant" || r.Header.Get("anthropic-version") == "" || r.Header.Get("Authorization") != "Bearer sk-ant" {
 			t.Errorf("path=%s headers=%v", r.URL.Path, r.Header)
 		}
 		b, _ := io.ReadAll(r.Body)

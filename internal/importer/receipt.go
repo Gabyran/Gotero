@@ -48,6 +48,7 @@ type receiptBits struct {
 type prefCollector struct {
 	byTarget map[string]RelayedPref
 	bits     map[string]*receiptBits
+	extra    []PluginReceipt
 }
 
 func newPrefCollector() *prefCollector {
@@ -163,20 +164,33 @@ func buildReceipts(exts []ProfileExtension, prefs []RelayedPref, autoExports []B
 		if r.Family == familyBBT && len(autoExports) > 0 {
 			r.Carried = append(r.Carried, fmt.Sprintf("自动导出 .bib 任务 %d 个", len(autoExports)))
 		}
-		if r.Family != "" {
-			for _, p := range prefs {
-				if p.Plugin == r.Family && p.Label != "" {
-					r.Carried = append(r.Carried, p.Label)
-				}
-			}
-			if b := c.bits[r.Family]; b != nil {
-				r.Dropped = append(r.Dropped, b.dropped...)
-				r.Notes = append(r.Notes, b.notes...)
-			}
+		out = append(out, attachFamily(r, prefs, c))
+	}
+	if c != nil {
+		for _, r := range c.extra {
+			out = append(out, attachFamily(r, prefs, c))
 		}
-		out = append(out, r)
 	}
 	return out
+}
+
+func attachFamily(r PluginReceipt, prefs []RelayedPref, c *prefCollector) PluginReceipt {
+	if r.Family == "" {
+		return r
+	}
+	for _, p := range prefs {
+		if p.Plugin == r.Family && p.Label != "" {
+			r.Carried = append(r.Carried, p.Label)
+		}
+	}
+	if c == nil {
+		return r
+	}
+	if b := c.bits[r.Family]; b != nil {
+		r.Dropped = append(r.Dropped, b.dropped...)
+		r.Notes = append(r.Notes, b.notes...)
+	}
+	return r
 }
 
 func classifySkipPlugin(id, name string) (bool, string) {

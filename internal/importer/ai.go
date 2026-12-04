@@ -363,10 +363,9 @@ func mergeAIProvider(ps []aichat.Provider, p aichat.Provider) []aichat.Provider 
 func extractAIPrefs(all map[string]any, c *prefCollector) {
 	var providers []aichat.Provider
 	sel, owner, ownerName := "", "", ""
-	for _, src := range aiSources {
-		ps, s := src.read(all, c)
+	take := func(family, name, note string, ps []aichat.Provider, s string) {
 		if len(ps) == 0 {
-			continue
+			return
 		}
 		for _, p := range ps {
 			providers = mergeAIProvider(providers, p)
@@ -375,16 +374,29 @@ func extractAIPrefs(all map[string]any, c *prefCollector) {
 			sel = s
 		}
 		switch {
-		case src.note != "":
-			c.note(src.family, src.note)
+		case note != "":
+			c.note(family, note)
 			if owner == "" {
-				owner, ownerName = src.family, src.name
+				owner, ownerName = family, name
 			}
 		case owner == "":
-			owner, ownerName = src.family, src.name
+			owner, ownerName = family, name
 		default:
-			c.note(src.family, "它的模型配置并进了 AI 问答，跟 "+ownerName+" 的放在一起")
+			c.note(family, "它的模型配置并进了 AI 问答，跟 "+ownerName+" 的放在一起")
 		}
+	}
+	for _, src := range aiSources {
+		ps, s := src.read(all, c)
+		take(src.family, src.name, src.note, ps, s)
+	}
+	for _, x := range readExternalAI() {
+		take(x.family, x.name, "", x.providers, "")
+		r := PluginReceipt{ID: x.id, Name: x.name, Family: x.family, Route: RouteBuiltin, Reason: "不是 Zotero 插件，是本机的模型配置，并进 AI 问答"}
+		if x.carried != "" {
+			r.Carried = append(r.Carried, x.carried)
+		}
+		r.Notes = append(r.Notes, x.notes...)
+		c.extra = append(c.extra, r)
 	}
 	if len(providers) > 0 {
 		put := c.putFor(owner)
