@@ -9,9 +9,16 @@ import (
 )
 
 func migrateOptions(args []string) (importer.Options, bool, error) {
+	return migrateOptionsWithDefault(args, dataDir())
+}
+
+func migrateOptionsWithDefault(args []string, defaultDst string) (importer.Options, bool, error) {
+	if defaultDst == "" {
+		defaultDst = dataDir()
+	}
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	src := fs.String("src", filepath.Join(home(), "Zotero"), "zotero data directory")
-	dst := fs.String("dst", dataDir(), "gotero data directory")
+	dst := fs.String("dst", defaultDst, "gotero data directory")
 	skip := fs.Bool("nofiles", false, "skip attachment files")
 	text := fs.Bool("fulltext", true, "import PDF text from Zotero's full text cache")
 	if err := fs.Parse(args); err != nil {
@@ -21,7 +28,11 @@ func migrateOptions(args []string) (importer.Options, bool, error) {
 }
 
 func runMigrate(args []string) error {
-	opts, text, err := migrateOptions(args)
+	return runMigrateWithDefault(args, dataDir())
+}
+
+func runMigrateWithDefault(args []string, defaultDst string) error {
+	opts, text, err := migrateOptionsWithDefault(args, defaultDst)
 	if err != nil {
 		return err
 	}
