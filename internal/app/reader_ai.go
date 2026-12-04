@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -24,8 +23,6 @@ const paneAIChat = "ai"
 var aiStarterQuestions = []string{"这篇主要解决什么问题？", "方法里最关键的一步是什么？", "结论有哪些局限？"}
 
 type aiPane struct {
-	mu sync.Mutex
-
 	loaded bool
 	item   int64
 	convs  []store.AIConversation
@@ -39,17 +36,10 @@ type aiPane struct {
 	pickOpen bool
 	pickQ    string
 	pickRail string
-	scroll   ui.ScrollState
-	follow   bool
+	list     ui.ListState
+	rev      *aiReveal
 
-	busy    bool
-	reading bool
-	partial string
-	model   string
-	cancel  context.CancelFunc
-	seq     int
-	started time.Time
-	settled *aiSettle
+	run     *aiRun
 	err     error
 	errHost string
 	took    map[int64]time.Duration
@@ -60,21 +50,60 @@ type aiPane struct {
 	status string
 }
 
-type aiSettle struct {
-	seq     int
+type aiReveal struct {
+	msg   int64
+	shown int
+	carry float64
+	last  time.Time
+}
+
+func (rv *aiReveal) step(c *ui.Context, src string) (string, bool) {
+	now := c.Now()
+	if rv.shown > len(src) || c.Preferences().ReduceMotion {
+		rv.shown = len(src)
+	}
+	if rv.shown >= len(src) {
+		rv.last = now
+		return src, false
+	}
+	dt := now.Sub(rv.last)
+	if rv.last.IsZero() || dt > 100*time.Millisecond {
+		dt = 16 * time.Millisecond
+	}
+	rv.last = now
+	rate := max(float64(len(src)-rv.shown)/0.25, 240)
+	rv.carry += rate * dt.Seconds()
+	if n := int(rv.carry); n > 0 {
+		rv.carry -= float64(n)
+		rv.shown = min(rv.shown+n, len(src))
+		for rv.shown < len(src) && !utf8.RuneStart(src[rv.shown]) {
+			rv.shown++
+		}
+	}
+	return src[:rv.shown], rv.shown < len(src)
+}
+
+type aiPhase int
+
+const (
+	aiReading aiPhase = iota + 1
+	aiWriting
+)
+
+type aiRun struct {
 	conv    int64
 	replace int64
-	text    string
 	model   string
-	err     error
-	stopped bool
-	took    time.Duration
-	pages   []aichat.Page
+	started time.Time
+	cancel  context.CancelFunc
+	phase   aiPhase
+	partial strings.Builder
+	done    bool
 }
 
 func (r *nativeReader) aiState() *aiPane {
 	if r.ai == nil {
-		r.ai = &aiPane{follow: true, took: map[int64]time.Duration{}, mdSrc: map[string]*html.Node{}}
+		r.ai = &aiPane{list: ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth}, took: map[int64]time.Duration{}, mdSrc: map[string]*html.Node{}}
 	}
 	return r.ai
 }
@@ -134,17 +163,15 @@ func (r *nativeReader) aiReloadConvs() {
 }
 
 func (r *nativeReader) aiOpenConv(id int64) {
+	r.aiStop()
 	k := r.aiState()
-	if k.busy {
-		r.aiStop()
-	}
-	k.conv, k.err, k.partial = id, nil, ""
+	k.conv, k.err = id, nil
 	k.msgs = nil
 	if id != 0 && r.opts.NoteDB != nil {
 		k.msgs, _ = r.opts.NoteDB.AIMessages(id)
 	}
-	k.follow = true
-	k.scroll.Y = 1e9
+	k.rev = nil
+	k.list.ScrollToEnd()
 }
 
 func (r *nativeReader) aiNewConv() {
@@ -256,7 +283,7 @@ func (r *nativeReader) aiHistory(upTo int) []aichat.Turn {
 func (r *nativeReader) aiAsk(question string) {
 	k := r.aiState()
 	question = strings.TrimSpace(question)
-	if question == "" || k.busy || r.opts.NoteDB == nil {
+	if question == "" || k.run != nil || r.opts.NoteDB == nil {
 		return
 	}
 	k.err = nil
@@ -289,7 +316,7 @@ func (r *nativeReader) aiAsk(question string) {
 
 func (r *nativeReader) aiRetry() {
 	k := r.aiState()
-	if k.busy || len(k.msgs) == 0 {
+	if k.run != nil || len(k.msgs) == 0 {
 		return
 	}
 	k.err = nil
@@ -316,48 +343,41 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	history := r.aiHistory(upTo)
 	pages := k.pages
 	tl, n, labels := r.tl, r.pages, append([]string(nil), r.labels...)
+	app := r.opts.App
+	if app == nil {
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	k.mu.Lock()
-	k.seq++
-	seq, conv := k.seq, k.conv
-	k.busy, k.reading, k.partial, k.model, k.cancel = true, pages == nil, "", model, cancel
-	k.started = time.Now()
+	run := &aiRun{conv: k.conv, replace: replace, model: model, started: time.Now(), cancel: cancel, phase: aiWriting}
+	if pages == nil {
+		run.phase = aiReading
+	}
+	k.run = run
+	k.rev = &aiReveal{}
 	k.errHost = aiHost(prov.BaseURL)
-	k.mu.Unlock()
-	k.follow = true
-	wake := r.opts.Wake
+	k.list.ScrollToEnd()
 	go func() {
 		if pages == nil && tl != nil {
 			pages = aiReadPages(ctx, tl, n, labels)
 		}
-		paper.Pages = pages
-		k.mu.Lock()
-		k.reading = false
-		k.mu.Unlock()
-		if wake != nil {
-			wake()
-		}
-		msgs := aichat.BuildMessages(paper, history, 0)
-		text, err := aichat.Stream(ctx, nil, prov, model, msgs, func(d string) {
-			k.mu.Lock()
-			if k.seq == seq {
-				k.partial += d
+		app.onUI(func() {
+			if pages != nil {
+				k.pages = pages
 			}
-			k.mu.Unlock()
-			if wake != nil {
-				wake()
+			if !run.done {
+				run.phase = aiWriting
 			}
 		})
-		stopped := errors.Is(err, context.Canceled)
-		k.mu.Lock()
-		if stopped {
-			text = k.partial
-		}
-		k.settled = &aiSettle{seq: seq, conv: conv, replace: replace, text: text, model: model, err: err, stopped: stopped, took: time.Since(k.started), pages: pages}
-		k.mu.Unlock()
-		if wake != nil {
-			wake()
-		}
+		paper.Pages = pages
+		msgs := aichat.BuildMessages(paper, history, 0)
+		text, err := aichat.Stream(ctx, nil, prov, model, msgs, func(d string) {
+			app.onUI(func() {
+				if !run.done {
+					run.partial.WriteString(d)
+				}
+			})
+		})
+		app.onUI(func() { r.aiFinish(run, text, err) })
 	}()
 }
 
@@ -388,53 +408,56 @@ func aiHost(base string) string {
 	return u.Host
 }
 
-func (r *nativeReader) aiSettle() {
-	k := r.aiState()
-	k.mu.Lock()
-	s := k.settled
-	if s != nil && s.seq == k.seq {
-		k.settled = nil
-		k.busy, k.reading, k.cancel = false, false, nil
-		if s.pages != nil {
-			k.pages = s.pages
-		}
-	} else {
-		s = nil
-	}
-	k.mu.Unlock()
-	if s == nil || r.opts.NoteDB == nil {
+func (r *nativeReader) aiFinish(run *aiRun, text string, err error) {
+	if run.done {
 		return
+	}
+	run.done = true
+	k := r.aiState()
+	if k.run == run {
+		k.run = nil
+	}
+	rev := k.rev
+	k.rev = nil
+	if err != nil && !errors.Is(err, context.Canceled) {
+		k.err = err
+		return
+	}
+	stopped := err != nil
+	if stopped {
+		text = run.partial.String()
 	}
 	db := r.opts.NoteDB
-	if s.err != nil && !s.stopped {
-		k.err = s.err
-		k.partial = ""
+	if db == nil || strings.TrimSpace(text) == "" {
 		return
 	}
-	k.partial = ""
-	if strings.TrimSpace(s.text) == "" {
+	if run.replace != 0 {
+		db.DeleteAIMessage(run.replace)
+	}
+	id, err := db.AddAIMessage(store.AIMessage{Conv: run.conv, Role: "assistant", Text: text, Model: run.model})
+	if err != nil {
+		k.status = err.Error()
 		return
 	}
-	if s.replace != 0 {
-		db.DeleteAIMessage(s.replace)
+	if !stopped {
+		k.took[id] = time.Since(run.started)
+		if rev != nil {
+			rev.msg, k.rev = id, rev
+		}
 	}
-	id, err := db.AddAIMessage(store.AIMessage{Conv: s.conv, Role: "assistant", Text: s.text, Model: s.model})
-	if err == nil && !s.stopped {
-		k.took[id] = s.took
-	}
-	if s.conv == k.conv {
+	if run.conv == k.conv {
 		k.msgs, _ = db.AIMessages(k.conv)
 	}
 	r.aiReloadConvs()
 }
 
 func (r *nativeReader) aiStop() {
-	k := r.aiState()
-	k.mu.Lock()
-	if k.cancel != nil {
-		k.cancel()
+	if r.ai == nil || r.ai.run == nil {
+		return
 	}
-	k.mu.Unlock()
+	run := r.ai.run
+	run.cancel()
+	r.aiFinish(run, "", context.Canceled)
 }
 
 func (r *nativeReader) aiPageIndex(label string) (int, bool) {
