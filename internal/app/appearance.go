@@ -187,54 +187,50 @@ func (a *App) settingsAppearance(c *ui.Context) {
 			a.set.accent = cur
 			a.set.accentOwn = true
 		}
-		a.settingsStackRow(c, tr("主题色"), tr("按钮、选中行和开关用这个颜色"), func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Padding(2, 0, 0, 0).Children(func() {
+		preset := false
+		for _, p := range accentPresets {
+			if strings.EqualFold(cur, p.Hex) || (cur == "" && p.Key == "ink-blue") {
+				preset = true
+			}
+		}
+		a.settingsRow(c, tr("主题色"), tr("按钮、选中行和开关用这个颜色"), func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 				for _, p := range accentPresets {
-					preset := p
-					on := strings.EqualFold(cur, preset.Hex) || (cur == "" && preset.Key == "ink-blue")
-					b := ui.ButtonBase(c.Key("accent:"+preset.Key)).Padding(2, 3).Radius(6).Shrink(0).
-						Cursor(ui.CursorPointer).Label(tr(preset.Label)).Tooltip(tr(preset.Label))
-					b.Children(func() {
-						ui.Column(c).AlignItems(ui.Center).Gap(4).Children(func() {
-							ringCol := ui.Transparent
-							if on {
-								ringCol = t.Text
-							} else if b.Hovered() {
-								ringCol = t.TextMuted
-							}
-							ui.Box(c).Size(28, 28).Radius(999).Border(1.5, ringCol).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-								ui.Box(c).Size(22, 22).Radius(999).Background(ui.Hex(preset.Hex)).Border(1, t.Text.Alpha(0.16))
-							})
-							nameCol := t.TextMuted
-							weight := 400
-							if on {
-								nameCol = t.Text
-								weight = 500
-							}
-							ui.Text(c, tr(preset.Label)).FontSize(11).FontWeight(weight).LineHeight(1.2).TextColor(nameCol).SingleLine()
-						})
-					})
-					if b.Clicked() {
-						a.setAccentHex(preset.Hex)
+					p := p
+					on := strings.EqualFold(cur, p.Hex) || (cur == "" && p.Key == "ink-blue")
+					if a.accentSwatch(c, t, "accent:"+p.Key, tr(p.Label), ui.Hex(p.Hex), on, false) {
+						a.setAccentHex(p.Hex)
+						a.set.accentPick = false
 					}
 				}
-				ui.Spacer(c)
-				wellColor := t.Accent
-				if cur != "" {
-					wellColor = ui.Hex(cur)
+				own := t.Accent
+				if !preset && cur != "" {
+					own = ui.Hex(cur)
 				}
+				if a.accentSwatch(c, t, "accent:custom", tr("自选主题色"), own, !preset, preset) {
+					a.set.accentPick = !a.set.accentPick
+				}
+			})
+		})
+		if a.set.accentPick || !preset {
+			a.settingsRowSep(c)
+			wellColor := t.Accent
+			if cur != "" {
+				wellColor = ui.Hex(cur)
+			}
+			a.settingsRow(c, tr("自选颜色"), tr("点色块打开调色盘，或直接填色值"), func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 					if ui.ColorWell(c.Key("appearance.accent.well"), &wellColor).Label(tr("自选色盘")).Tooltip(tr("打开调色盘")).Changed() {
 						a.setAccentHex(fmt.Sprintf("#%02x%02x%02x", wellColor.R, wellColor.G, wellColor.B))
 					}
-					if ui.TextInput(c.Key("appearance.accent.input"), &a.set.accent).Width(86).FontSize(settingsRowDesc).Label(tr("自选主题色")).Placeholder("#1d3557").Changed() {
+					if ui.TextInput(c.Key("appearance.accent.input"), &a.set.accent).Width(86).FontSize(settingsRowDesc).Label(tr("自选主题色色值")).Placeholder("#1d3557").Changed() {
 						if h, ok := normalizeHex(a.set.accent); ok {
 							a.setAccentHex(h)
 						}
 					}
 				})
 			})
-		})
+		}
 	})
 
 	a.settingsCap(c, tr("条目列表"), nil)
@@ -319,6 +315,28 @@ func (a *App) settingsAppearance(c *ui.Context) {
 	})
 }
 
+func (a *App) accentSwatch(c *ui.Context, t *ui.Theme, key, label string, col ui.Color, on, plus bool) bool {
+	b := ui.ButtonBase(c.Key(key)).Size(26, 26).Radius(999).Shrink(0).Cursor(ui.CursorPointer).
+		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
+	if plus {
+		b.Border(1, t.Border)
+		if b.Hovered() {
+			b.Background(t.SurfaceHover)
+		}
+	} else {
+		b.Background(col).Border(1, t.Text.Alpha(0.12))
+	}
+	b.Children(func() {
+		switch {
+		case plus:
+			ui.Icon(c, icons.Get("plus")).FontSize(13).TextColor(t.TextMuted)
+		case on:
+			ui.Icon(c, icons.Get("check")).FontSize(13).TextColor(accentTextColor(col))
+		}
+	})
+	return b.Clicked()
+}
+
 func (a *App) appearancePreview(c *ui.Context) {
 	th := a.styledTheme(c.Theme())
 	scale := a.viewFontScale()
@@ -343,7 +361,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 		{tr("百年孤独"), tr("加西亚·马尔克斯"), "1967"},
 		{"Deep Residual Learning for Image Recognition", tr("He 等"), "2016"},
 	}
-	ui.Themed(c, th).FillWidth().Padding(4, 6, 6, 6).Children(func() {
+	ui.Themed(c, th).FillWidth().Padding(4, 6, 8, 6).Background(th.Surface).Radius(0, 0, 9, 9).Children(func() {
 		ui.Column(c).FillWidth().Children(func() {
 			for i, r := range rows {
 				el := ui.Row(c).FillWidth().Padding(rowPadV, 10).Gap(10).Radius(6).AlignItems(ui.Center)

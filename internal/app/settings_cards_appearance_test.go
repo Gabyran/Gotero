@@ -65,6 +65,10 @@ func TestSettingsCardsAppearanceLayoutAndControls(t *testing.T) {
 	}
 
 	if err := tt.Click("自选主题色"); err != nil {
+		t.Fatalf("click custom accent swatch: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("自选主题色色值"); err != nil {
 		t.Fatalf("click custom accent input: %v", err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)

@@ -282,7 +282,7 @@
       "id": "WP-11",
       "title": "分区改版：外观",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"

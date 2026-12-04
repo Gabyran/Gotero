@@ -11,10 +11,10 @@ func TestSettingsAppearancePage(t *testing.T) {
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("主题色") || !tt.HasText("列表行高") || !tt.HasText("字体大小") || !tt.HasText("条目侧栏按钮") {
+	if !tt.HasText("主题色") || !tt.HasText("行高") || !tt.HasText("字号") || !tt.HasText("条目右栏顶部的按钮") {
 		t.Fatalf("appearance page texts %v", tt.Texts())
 	}
-	if !tt.HasText("小说的艺术 — 米兰·昆德拉") {
+	if !tt.HasText("百年孤独") {
 		t.Fatalf("no live preview: %v", tt.Texts())
 	}
 	if err := tt.Click("黛青"); err != nil {
@@ -49,6 +49,10 @@ func TestSettingsAppearanceCustomColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := tt.Click("自选主题色"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("自选主题色色值"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
