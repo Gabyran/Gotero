@@ -1117,6 +1117,10 @@ func scanProfileExtensions(extDir string, allPrefs map[string]any) ([]ProfileExt
 	return out, nil
 }
 
+func InspectXPI(path string) (ProfileExtension, bool) {
+	return inspectProfileXPI(path, nil)
+}
+
 func inspectProfileXPI(path string, allPrefs map[string]any) (ProfileExtension, bool) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {

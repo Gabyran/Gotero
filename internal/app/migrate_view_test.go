@@ -314,7 +314,7 @@ func TestMigrateConfirmShowsPreservationAndProfileRelayUI(t *testing.T) {
 	if !tt.HasText("阅读列表（含 2 项插件偏好）") || !tt.HasText("ZotMoov（含 1 项插件偏好）") {
 		t.Fatalf("missing relayable plugin checkboxes: %v", tt.Texts())
 	}
-	if !tt.HasText("已由 Gotero 原生内置（无需复制 .xpi）：Better BibTeX for Zotero") {
+	if !tt.HasText("Gotero 已内置，数据直接迁过来，不用再装这些插件：Better BibTeX for Zotero") {
 		t.Fatalf("missing builtin plugin summary: %v", tt.Texts())
 	}
 
