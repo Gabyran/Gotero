@@ -44,7 +44,8 @@ type aiPane struct {
 	errHost string
 	took    map[int64]time.Duration
 
-	pages []aichat.Page
+	pages    []aichat.Page
+	pagesGen uint64
 
 	mdSrc  map[string]*html.Node
 	status string
@@ -99,6 +100,14 @@ type aiRun struct {
 	phase   aiPhase
 	partial strings.Builder
 	done    bool
+}
+
+func (r *nativeReader) aiInvalidatePages() {
+	if r.ai == nil {
+		return
+	}
+	r.ai.pagesGen++
+	r.ai.pages = nil
 }
 
 func (r *nativeReader) aiState() *aiPane {
@@ -341,13 +350,13 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	}
 	paper := r.aiPaper()
 	history := r.aiHistory(upTo)
-	pages := k.pages
 	tl, n, labels := r.tl, r.pages, append([]string(nil), r.labels...)
 	app := r.opts.App
 	if app == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	pages, pagesGen := k.pages, k.pagesGen
 	run := &aiRun{conv: k.conv, replace: replace, model: model, started: time.Now(), cancel: cancel, phase: aiWriting}
 	if pages == nil {
 		run.phase = aiReading
@@ -357,11 +366,12 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	k.errHost = aiHost(prov.BaseURL)
 	k.list.ScrollToEnd()
 	go func() {
+		cachePages := false
 		if pages == nil && tl != nil {
-			pages = aiReadPages(ctx, tl, n, labels)
+			pages, cachePages = aiReadPages(ctx, tl, n, labels)
 		}
 		app.onUI(func() {
-			if pages != nil {
+			if cachePages && pages != nil && pagesGen == k.pagesGen {
 				k.pages = pages
 			}
 			if !run.done {
@@ -381,14 +391,19 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	}()
 }
 
-func aiReadPages(ctx context.Context, tl *nreader.TextLayer, n int, labels []string) []aichat.Page {
+func aiReadPages(ctx context.Context, tl *nreader.TextLayer, n int, labels []string) ([]aichat.Page, bool) {
 	out := make([]aichat.Page, 0, n)
+	complete := true
 	for i := 0; i < n; i++ {
 		if ctx.Err() != nil {
-			return nil
+			return nil, false
 		}
 		s, err := tl.PageText(ctx, i)
 		if err != nil {
+			if errors.Is(err, pdfapi.ErrClosed) {
+				return nil, false
+			}
+			complete = false
 			continue
 		}
 		label := strconv.Itoa(i + 1)
@@ -397,7 +412,7 @@ func aiReadPages(ctx context.Context, tl *nreader.TextLayer, n int, labels []str
 		}
 		out = append(out, aichat.Page{Label: label, Text: s})
 	}
-	return out
+	return out, complete
 }
 
 func aiHost(base string) string {
