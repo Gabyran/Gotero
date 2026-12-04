@@ -1,0 +1,22 @@
+{
+  "title": "fix(capture): 修复知网附件抓取并接入双上游识别规则自动同步",
+  "director": "diff-director",
+  "width": 1280,
+  "height": 800,
+  "fps": 30,
+  "total_frames": 192,
+  "scopes": [
+    "capture"
+  ],
+  "scenes": [
+    {
+      "id": "capture-install-wizard",
+      "scope": "capture",
+      "name": "浏览器扩展设置与 3 步安装配对向导",
+      "description": "点击「连接另一个浏览器…」弹出模态向导，切换 Edge / Firefox 并实时核对 4 位确认码完成配对",
+      "start_frame": 1,
+      "end_frame": 192,
+      "still": "stills/01-capture-install-wizard.png"
+    }
+  ]
+}
