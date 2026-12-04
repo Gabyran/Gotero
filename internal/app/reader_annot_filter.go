@@ -31,8 +31,12 @@ func (r *nativeReader) filterTags() []string {
 	return out
 }
 
+func (r *nativeReader) annotFilterCriteriaActive() bool {
+	return len(r.annotSelColors) > 0 || len(r.annotSelTags) > 0 || len(r.annotSelAuthors) > 0
+}
+
 func (r *nativeReader) annotFiltering() bool {
-	return len(r.annotSelColors) > 0 || len(r.annotSelTags) > 0 || len(r.annotSelAuthors) > 0 || strings.TrimSpace(r.annotQ) != ""
+	return r.annotFilterCriteriaActive() || strings.TrimSpace(r.annotQ) != ""
 }
 
 func (r *nativeReader) annotMatches(a nreader.Annotation) bool {
@@ -79,12 +83,13 @@ func (r *nativeReader) clearAnnotFilters() {
 
 func (r *nativeReader) annotFilterBar(c *ui.Context) {
 	colors, tags, authors := r.filterColors(), r.filterTags(), r.filterAuthors()
-	if len(colors) <= 1 && len(tags) <= 1 && len(authors) <= 1 {
-		return
-	}
+	hasCriteria := len(colors) > 1 || len(tags) > 1 || len(authors) > 1
 	t := c.Theme()
-	ui.Divider(c)
-	ui.Column(c).Padding(8, 10).Gap(6).Children(func() {
+	ui.Column(c).Padding(6, 10, 8, 10).Gap(6).Background(marginColor(t)).Children(func() {
+		if !hasCriteria {
+			ui.Text(c, tr("没有可筛选的颜色、标签或作者")).FontSize(11).TextColor(t.TextMuted)
+			return
+		}
 		if len(colors) > 1 {
 			ui.Row(c).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
 				list := r.annotColors()
@@ -100,7 +105,8 @@ func (r *nativeReader) annotFilterBar(c *ui.Context) {
 			ui.Row(c).Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
 				for _, tag := range tags {
 					on := slices.Contains(r.annotSelTags, tag)
-					chip := ui.ButtonBase(c).Padding(1, 6).Radius(9).Label("筛选标签 " + tag).Tooltip("按标签筛选")
+					chip := ui.ButtonBase(c.Key("filter-tag-"+tag)).Padding(1, 6).Radius(9).
+						Label(tr("筛选标签 ") + tag).Tooltip(tr("按标签筛选"))
 					switch {
 					case on:
 						chip.Background(t.Accent)
@@ -124,7 +130,8 @@ func (r *nativeReader) annotFilterBar(c *ui.Context) {
 			ui.Row(c).Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
 				for _, author := range authors {
 					on := slices.Contains(r.annotSelAuthors, author)
-					chip := ui.ButtonBase(c).Padding(1, 6).Gap(3).Radius(9).Label("筛选作者 " + author).Tooltip("按作者筛选")
+					chip := ui.ButtonBase(c.Key("filter-author-"+author)).Padding(1, 6).Gap(3).Radius(9).
+						Label(tr("筛选作者 ") + author).Tooltip(tr("按作者筛选"))
 					switch {
 					case on:
 						chip.Background(t.Accent)
@@ -148,7 +155,7 @@ func (r *nativeReader) annotFilterBar(c *ui.Context) {
 		if r.annotFiltering() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Spacer(c)
-				if ui.Button(c.Key("annot-clear"), "清除").Clicked() {
+				if ui.Button(c.Key("annot-clear"), tr("清除")).Clicked() {
 					r.clearAnnotFilters()
 				}
 			})
