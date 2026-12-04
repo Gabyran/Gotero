@@ -9,10 +9,7 @@ const (
 )
 
 func marginColor(t *ui.Theme) ui.Color {
-	if t != nil && t.Dark {
-		return ui.Hex("#1c1e23")
-	}
-	return ui.Hex("#f3f2ee")
+	return margin(t).Margin
 }
 
 func settingsRuleColor(t *ui.Theme) ui.Color {
@@ -63,7 +60,7 @@ func (a *App) settingsRowText(c *ui.Context, label, desc string) ui.Element {
 
 func (a *App) settingsRow(c *ui.Context, label, desc string, control func()) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
-		a.settingsRowText(c, label, desc).IgnoreInput(true)
+		a.settingsRowText(c, label, desc)
 		if control != nil {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(control)
 		}
@@ -91,7 +88,7 @@ func (a *App) settingsSwitchRow(c *ui.Context, key, label, desc string, v *bool)
 func (a *App) settingsStackRow(c *ui.Context, label, desc string, body func()) {
 	ui.Column(c).FillWidth().Gap(6).Padding(9, 14).Children(func() {
 		if label != "" || desc != "" {
-			a.settingsRowText(c, label, desc).IgnoreInput(true)
+			a.settingsRowText(c, label, desc)
 		}
 		if body != nil {
 			body()

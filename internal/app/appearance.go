@@ -109,39 +109,33 @@ func (a *App) styledTheme(base *ui.Theme) *ui.Theme {
 	} else {
 		th = *ui.LightTheme()
 	}
+	m := margin(&th)
+	th.Background = m.Paper
+	th.Surface = m.Card
+	th.Text = m.Ink
+	th.TextMuted = m.InkTertiary
+	th.Accent = m.Accent
+	th.Warning = m.Warn
+	th.Success = m.OK
 	if th.Dark {
-		th.Background = ui.Hex("#16181c")
-		th.Surface = ui.Hex("#22252b")
 		th.SurfaceHover = ui.Hex("#2a2d34")
 		th.SurfacePressed = ui.Hex("#343841")
 		th.Border = ui.Hex("#3a3e47")
-		th.Text = ui.Hex("#ecebe6")
-		th.TextMuted = ui.Hex("#858a95")
-		th.Accent = ui.Hex("#9db8dc")
 		th.AccentHover = ui.Hex("#b4c9e6")
 		th.AccentPressed = colorMix(th.Accent, ui.RGB(0, 0, 0), 0.16)
 		th.AccentText = ui.Hex("#0f1a2b")
 		th.Danger = ui.Hex("#f08a7b")
-		th.Warning = ui.Hex("#e0a458")
-		th.Success = ui.Hex("#6dbb88")
 		th.Selection = th.Accent.Alpha(0.35)
 		th.Focus = th.Accent.Alpha(0.50)
 		th.Scrollbar = ui.RGBA(255, 255, 255, 0.32)
 	} else {
-		th.Background = ui.Hex("#fbfbf9")
-		th.Surface = ui.Hex("#ffffff")
 		th.SurfaceHover = ui.Hex("#f4f3ef")
 		th.SurfacePressed = ui.Hex("#e8e7e1")
 		th.Border = ui.Hex("#dcdad3")
-		th.Text = ui.Hex("#111318")
-		th.TextMuted = ui.Hex("#7b8291")
-		th.Accent = ui.Hex("#1d3557")
 		th.AccentHover = ui.Hex("#162944")
 		th.AccentPressed = colorMix(th.Accent, ui.RGB(0, 0, 0), 0.16)
 		th.AccentText = ui.Hex("#ffffff")
 		th.Danger = ui.Hex("#a3271b")
-		th.Warning = ui.Hex("#b06a1b")
-		th.Success = ui.Hex("#2f7a4b")
 		th.Selection = th.Accent.Alpha(0.25)
 		th.Focus = th.Accent.Alpha(0.45)
 		th.Scrollbar = ui.RGBA(0, 0, 0, 0.32)
