@@ -214,7 +214,7 @@ func (a *App) hubColorFilter(c *ui.Context, t *ui.Theme, m *marginTokens, change
 	curHex := ""
 	curLabel := tr("全部")
 	if h.color != "" {
-		curLabel = h.color
+		curLabel = annotColorShown(h.color)
 		for _, cc := range reader.DefaultAnnotColors {
 			if cc.Name == h.color {
 				curHex = cc.Value
@@ -250,7 +250,7 @@ func (a *App) hubColorFilter(c *ui.Context, t *ui.Theme, m *marginTokens, change
 		menu.Separator()
 		for _, cc := range reader.DefaultAnnotColors {
 			cc := cc
-			it := menu.Item(cc.Name).Checked(h.color == cc.Name)
+			it := menu.Item(annotColorShown(cc.Name)).Checked(h.color == cc.Name)
 			if it.Chosen() && h.color != cc.Name {
 				h.color = cc.Name
 				*changed = true

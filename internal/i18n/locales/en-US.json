@@ -1961,5 +1961,9 @@
   "选择": "Select",
   "更新数据": "Update Data",
   "文字与翻译": "Text & Translation",
-  "高级搜索…": "Advanced Search…"
+  "高级搜索…": "Advanced Search…",
+  "黄色": "Yellow",
+  "红色": "Red",
+  "洋红色": "Magenta",
+  "灰色": "Gray"
 }

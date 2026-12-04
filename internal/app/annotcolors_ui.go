@@ -28,7 +28,7 @@ func annotColorDots(c *ui.Context, list []reader.AnnotColor, current string, siz
 	cur := annotColorHexOf(list, current)
 	for _, col := range head {
 		dot := ui.Box(c).Size(size, size).Radius(size / 2).Background(ui.Hex(col.Value)).Focusable().
-			Label(label + " " + col.Value).Tooltip(col.Name)
+			Label(label + " " + col.Value).Tooltip(annotColorShown(col.Name))
 		if cur == col.Value {
 			dot.Border(2, t.Text)
 		} else {
@@ -125,13 +125,13 @@ func annotColorDialog(c *ui.Context, st *annotColorPick, list []reader.AnnotColo
 				ui.Column(c).Gap(1).Children(func() {
 					for _, col := range list {
 						row := ui.ButtonBase(c).Key("annot-color:"+col.Value).Padding(4, 6).Radius(6).
-							Label("改成 " + col.Name)
+							Label(tr("改成 ") + annotColorShown(col.Name))
 						if row.Hovered() {
 							row.Background(t.SurfaceHover)
 						}
 						row.Children(func() {
 							ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(col.Value)).Border(1, t.Border)
-							ui.Text(c, col.Name).FontSize(12)
+							ui.Text(c, annotColorShown(col.Name)).FontSize(12)
 							ui.Spacer(c)
 							if col.Value == cur {
 								ui.Icon(c, icons.Get("check")).FontSize(11).TextColor(t.Accent)

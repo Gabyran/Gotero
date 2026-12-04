@@ -29,7 +29,7 @@ func (st *annotColorEdit) load(list []reader.AnnotColor) {
 	st.names = make([]string, len(list))
 	st.hexes = make([]string, len(list))
 	for i, c := range list {
-		st.names[i] = c.Name
+		st.names[i] = annotColorShown(c.Name)
 		st.hexes[i] = c.Value
 	}
 }
@@ -44,7 +44,7 @@ func (st *annotColorEdit) fill(list []reader.AnnotColor) {
 func (st *annotColorEdit) build() []reader.AnnotColor {
 	out := make([]reader.AnnotColor, 0, len(st.names))
 	for i := range st.names {
-		out = append(out, reader.AnnotColor{Value: st.hexes[i], Name: st.names[i]})
+		out = append(out, reader.AnnotColor{Value: st.hexes[i], Name: annotColorStored(st.names[i])})
 	}
 	return out
 }
@@ -65,7 +65,7 @@ func (st *annotColorEdit) save(a *App) {
 			st.hexes[i] = list[i].Value
 		}
 		if i < len(st.names) && strings.TrimSpace(st.names[i]) == "" {
-			st.names[i] = list[i].Name
+			st.names[i] = annotColorShown(list[i].Name)
 		}
 	}
 	st.usageOn = false
@@ -444,10 +444,10 @@ func annotColorUsageLabel(list []reader.AnnotColor, color string) string {
 		return tr("没有颜色")
 	}
 	if name := reader.AnnotColorNameIn(list, color); name != "" {
-		return name
+		return annotColorShown(name)
 	}
 	if name := reader.DefaultAnnotColorName(color); name != "" {
-		return name + tr("（调色板外）")
+		return annotColorShown(name) + tr("（调色板外）")
 	}
 	if hex, ok := reader.ParseAnnotColorHex(color); ok {
 		return tr("调色板外 ") + hex
@@ -474,13 +474,13 @@ func (a *App) settingsAnnotRecolorDialogs(c *ui.Context, st *annotColorEdit) {
 							if col.Value == annotColorNormalized(from) {
 								continue
 							}
-							row := ui.ButtonBase(c.Key("annot-recolor-to:"+col.Value)).Padding(4, 6).Radius(6).Label(tr("改成 ") + col.Name)
+							row := ui.ButtonBase(c.Key("annot-recolor-to:"+col.Value)).Padding(4, 6).Radius(6).Label(tr("改成 ") + annotColorShown(col.Name))
 							if row.Hovered() {
 								row.Background(t.SurfaceHover)
 							}
 							row.Children(func() {
 								ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(col.Value)).Border(1, t.Text.Alpha(0.15))
-								ui.Text(c, col.Name).FontSize(12)
+								ui.Text(c, annotColorShown(col.Name)).FontSize(12)
 								ui.Spacer(c)
 								ui.Text(c, col.Value).FontSize(10).TextColor(t.TextMuted)
 							})

@@ -204,7 +204,7 @@ func (r *nativeReader) selectionPopup(c *ui.Context) {
 				selected := curHex == col.Value
 				dot := ui.ButtonBase(c.Key("pop-color-"+col.Value)).Size(20, 20).Radius(10).
 					AlignItems(ui.Center).Justify(ui.Center).
-					Label(tr("选区颜色") + " " + col.Value).Tooltip(col.Name)
+					Label(tr("选区颜色") + " " + col.Value).Tooltip(annotColorShown(col.Name))
 				if selected {
 					dot.Border(1.5, t.Text)
 				}
