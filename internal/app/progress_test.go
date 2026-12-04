@@ -277,7 +277,7 @@ func TestProgressTitleLineSetting(t *testing.T) {
 		t.Fatal("标题细线默认该是关的")
 	}
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 1500)
 	tt.Frame()
 	if err := tt.Click("在标题下方显示阅读进度"); err != nil {
 		t.Fatalf("%v %v", err, tt.Texts())

@@ -49,21 +49,13 @@ func TestWP12GeneralPaneCardsAndSwitch(t *testing.T) {
 
 func TestWP12ExportPaneCardsAndSwitch(t *testing.T) {
 	a := prefsTestApp(t)
-	if err := a.installBundledStyles(); err != nil {
-		t.Fatal(err)
-	}
-	a.loadStyles()
 	a.set.pane = paneExport
 	tt := ui.NewTester(a.settingsView, 760, 560)
 	tt.Frame()
 
 	for _, want := range []string{
 		"导出",
-		"文库变化时重写 .bib 文件，以及快速复制的默认格式。",
-		"快速复制",
-		"默认格式",
-		"语言",
-		"以 HTML 格式复制",
+		"文库一有变化就重写这些 .bib 文件，LaTeX 里直接引用。",
 		"自动导出 .bib",
 		"添加自动导出…",
 	} {
@@ -71,15 +63,8 @@ func TestWP12ExportPaneCardsAndSwitch(t *testing.T) {
 			t.Fatalf("export pane missing %q: %v", want, tt.Texts())
 		}
 	}
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, "以 HTML 格式复制"); !ok {
-		t.Fatal("expected RoleSwitch for 以 HTML 格式复制")
-	}
-	if err := tt.Click("以 HTML 格式复制"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !a.quickCopyFormat(t.Context()).html {
-		t.Fatal("quickCopy HTML switch did not persist true")
+	if tt.HasText("带格式复制") {
+		t.Fatalf("export pane still has the quick copy switch: %v", tt.Texts())
 	}
 }
 
@@ -90,22 +75,37 @@ func TestWP12CitePaneCardsAndBadge(t *testing.T) {
 	}
 	a.loadStyles()
 	a.set.pane = paneCite
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 1200)
 	tt.Frame()
 
 	for _, want := range []string{
 		"引用",
-		"复制引文、参考文献表时使用的默认样式。",
-		"默认样式",
+		"复制引文、拖进 Word 时用哪种引用样式。",
 		"右键「复制引文」",
+		trf("拖进 Word、按 %s", cmdShiftHint("C")),
+		"语言",
+		"带格式复制",
 		"已装的样式",
 		"在线找样式…",
 		"从文件添加…",
-		"删除选中的样式",
+		"右键一个样式可以删掉",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("cite pane missing %q: %v", want, tt.Texts())
 		}
+	}
+	if tt.HasText("删除选中的样式") {
+		t.Fatalf("cite pane still has the delete button: %v", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, "带格式复制"); !ok {
+		t.Fatal("expected RoleSwitch for 带格式复制")
+	}
+	if err := tt.Click("带格式复制"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.quickCopyFormat(t.Context()).html {
+		t.Fatal("quickCopy HTML switch did not persist true")
 	}
 }
 

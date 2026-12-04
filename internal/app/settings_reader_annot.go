@@ -67,7 +67,7 @@ func (a *App) settingsHeatCard(c *ui.Context) {
 						a.heat.colorErr = ""
 					}
 				}
-				if a.settingsQuietButton(c, "heat-color-reset", tr("恢复默认")).Clicked() {
+				if a.settingsQuietButton(c, "heat-color-reset", tr("恢复默认")).Label(tr("恢复默认热力图颜色")).Clicked() {
 					a.resetHeatAppearance()
 				}
 			})

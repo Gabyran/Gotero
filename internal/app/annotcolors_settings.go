@@ -140,7 +140,7 @@ func (a *App) settingsAnnotColors(c *ui.Context) {
 		a.settingsCap(c, tr("批注颜色"), func() {
 			ui.Text(c, fmt.Sprintf("%d / %d", len(st.names), reader.AnnotColorMax)).
 				FontSize(12).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
-			if a.settingsQuietButton(c, "annot-color-reset", tr("恢复默认")).Clicked() {
+			if a.settingsQuietButton(c, "annot-color-reset", tr("恢复默认")).Label(tr("恢复默认批注颜色")).Clicked() {
 				if err := a.resetAnnotColors(); err != nil {
 					st.err = err.Error()
 				} else {

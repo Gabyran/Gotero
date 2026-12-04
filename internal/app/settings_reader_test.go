@@ -99,7 +99,7 @@ func TestTextSelectionAnnotationModeChangesAnnotationType(t *testing.T) {
 func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 1400)
 	tt.Frame()
 
 	for _, want := range []string{

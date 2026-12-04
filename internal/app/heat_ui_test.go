@@ -198,7 +198,7 @@ func TestHeatSettingsPane(t *testing.T) {
 	a.set.pane = paneReader
 	tt := ui.NewTester(a.settingsView, 820, 1200)
 	tt.Frame()
-	for _, want := range []string{"阅读热度", "记录每页读了多久，在标题背景画出整条阅读热力图", "热力图颜色：", "热力图浓淡：", "不会上传"} {
+	for _, want := range []string{"阅读热度", "记录每页读了多久", "热力图颜色", "热力图浓淡", "不上传"} {
 		if !tt.HasText(want) {
 			t.Fatalf("设置里没有 %q：%v", want, tt.Texts())
 		}
@@ -216,7 +216,7 @@ func TestHeatSettingsPane(t *testing.T) {
 	if a.heatStrength() != 2 {
 		t.Fatalf("点浓之后档位 = %d", a.heatStrength())
 	}
-	if err := tt.Click("恢复默认"); err != nil {
+	if err := tt.Click("恢复默认热力图颜色"); err != nil {
 		t.Fatal(err)
 	}
 	if a.heatColorSpec() != "mark" || a.heatStrength() != heatStrengthDefault {
@@ -232,19 +232,19 @@ func TestHeatSettingsPane(t *testing.T) {
 		t.Fatalf("没写清有多少记录：%v", tt.Texts())
 	}
 	a.heat.loaded = false
-	if err := tt.Click("记录每页读了多久，在标题背景画出整条阅读热力图"); err != nil {
+	if err := tt.Click("记录每页读了多久"); err != nil {
 		t.Fatal(err)
 	}
 	if a.heatEnabled() {
 		t.Fatal("点复选框没关掉阅读热度")
 	}
-	if err := tt.Click("记录每页读了多久，在标题背景画出整条阅读热力图"); err != nil {
+	if err := tt.Click("记录每页读了多久"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.heatEnabled() {
 		t.Fatal("再点一次没打开")
 	}
-	if err := tt.Click("清除全部阅读时长"); err != nil {
+	if err := tt.Click("清除全部…"); err != nil {
 		t.Fatal(err)
 	}
 	if items, _ := a.st.ReadTimeTotal(); items != 0 {

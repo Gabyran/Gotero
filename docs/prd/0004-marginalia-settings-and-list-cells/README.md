@@ -1,7 +1,7 @@
 ---
 id: PRD-0004
 title: 页边 Marginalia 设计语言：设置窗卡片行改版与文库列表单元格 v2
-status: in_progress
+status: done
 date: 2026-12-04
 adrs:
   - ADR-0001

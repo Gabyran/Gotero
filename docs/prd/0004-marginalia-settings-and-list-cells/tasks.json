@@ -372,7 +372,7 @@
       "id": "WP-14",
       "title": "阅读器下半页（批注颜色、文库里的批注、阅读热度）、引用页合并快速复制、高级页连接状态",
       "wave": 3,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-12"
