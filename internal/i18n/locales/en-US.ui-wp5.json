@@ -1,0 +1,12 @@
+{
+  "只改标签栏怎么显示，不动标签本身，也不影响和 Zotero 同步。": "Only affects how the tag selector is displayed; does not modify tags or Zotero sync.",
+  "比如「模型/Transformer」会收在「模型」下面": "For example, \"Model/Transformer\" nests under \"Model\"",
+  "分隔符": "Separator",
+  "排序": "Sort",
+  "抓取和导入时自动加上的标签": "Tags automatically added when capturing or importing",
+  "在标签栏里右键 →「置顶」": "Right-click in tag selector → \"Pin\"",
+  "取消置顶 %s": "Unpin %s",
+  "选中条目后按这组键": "Press when items are selected",
+  "输入时可以用拼音首字母找中文标签，回车加上": "Supports pinyin-initial matching for Chinese tags; press Enter to add",
+  "改…": "Change…"
+}

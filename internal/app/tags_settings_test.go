@@ -20,7 +20,18 @@ func tagsSettingsTester(t *testing.T) (*App, *ui.Tester) {
 
 func TestSettingsTagsPaneTogglesPreferences(t *testing.T) {
 	a, tt := tagsSettingsTester(t)
-	for _, want := range []string{"标签栏", "把带分隔符的标签显示成可折叠的树", "分隔符：", "排序：", "只显示当前列表里有的标签", "置顶的标签"} {
+	for _, want := range []string{
+		"标签",
+		"只改标签栏怎么显示",
+		"把带分隔符的标签显示成可折叠的树",
+		"分隔符",
+		"排序",
+		"只显示当前列表里有的标签",
+		"显示自动标签",
+		"置顶的标签",
+		"快捷打标签",
+		"选中条目后按这组键",
+	} {
 		if !tt.HasText(want) {
 			t.Fatalf("settings missing %q: %v", want, tt.Texts())
 		}
@@ -58,6 +69,17 @@ func TestSettingsTagsPaneTogglesPreferences(t *testing.T) {
 	if a.srch.tp.sep != "::" || a.st.Pref(prefTagSeparator, "") != "::" {
 		t.Fatalf("separator %q pref %q", a.srch.tp.sep, a.st.Pref(prefTagSeparator, ""))
 	}
+	if err := tt.Click("按名称"); err != nil {
+		t.Fatalf("sort select: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("按条目数"); err != nil {
+		t.Fatalf("pick sort: %v (%v)", err, tt.Texts())
+	}
+	tt.Frame()
+	if a.srch.tp.order != tagSortCount || a.st.Pref(prefTagSort, "") != tagSortCount {
+		t.Fatalf("order %q pref %q", a.srch.tp.order, a.st.Pref(prefTagSort, ""))
+	}
 	if err := tt.Click("只显示当前列表里有的标签"); err != nil {
 		t.Fatalf("toggle all tags: %v", err)
 	}
@@ -65,21 +87,49 @@ func TestSettingsTagsPaneTogglesPreferences(t *testing.T) {
 	if !a.srch.allTags || a.st.Pref("tagSelector.displayAllTags", "") != "true" {
 		t.Fatalf("all tags %v", a.srch.allTags)
 	}
+	if err := tt.Click("显示自动标签"); err != nil {
+		t.Fatalf("toggle auto tags: %v", err)
+	}
+	tt.Frame()
+	if a.srch.showAuto || a.st.Pref("tagSelector.showAutomatic", "") != "false" {
+		t.Fatalf("showAuto %v", a.srch.showAuto)
+	}
+	if err := tt.Click("改…"); err != nil {
+		t.Fatalf("jump shortcuts: %v", err)
+	}
+	tt.Frame()
+	if a.set.pane != paneShortcuts {
+		t.Fatalf("pane = %d, want paneShortcuts (%d)", a.set.pane, paneShortcuts)
+	}
 }
 
 func TestSettingsTagsPaneUnpins(t *testing.T) {
 	a, tt := tagsSettingsTester(t)
 	a.toggleTagPin("诗歌")
 	tt.Frame()
-	if !tt.HasText("取消置顶") {
-		t.Fatalf("pinned row missing: %v", tt.Texts())
+	if !tt.HasText("诗歌") {
+		t.Fatalf("pinned chip missing: %v", tt.Texts())
 	}
-	if err := tt.Click("取消置顶"); err != nil {
+	if err := tt.Click("取消置顶 诗歌"); err != nil {
 		t.Fatalf("unpin: %v", err)
 	}
 	tt.Frame()
 	if a.tagPinned("诗歌") || a.st.Pref(prefTagPinned, "") != "[]" {
 		t.Fatalf("still pinned %v pref %q", a.srch.tp.pinned, a.st.Pref(prefTagPinned, ""))
+	}
+
+	a.toggleTagPin("诗歌")
+	a.toggleTagPin("小说")
+	tt.Frame()
+	if !tt.HasText("全部取消置顶") {
+		t.Fatalf("unpin all missing: %v", tt.Texts())
+	}
+	if err := tt.Click("全部取消置顶"); err != nil {
+		t.Fatalf("unpin all: %v", err)
+	}
+	tt.Frame()
+	if len(a.srch.tp.pinned) != 0 || a.st.Pref(prefTagPinned, "") != "[]" {
+		t.Fatalf("still pinned after unpin all: %v", a.srch.tp.pinned)
 	}
 }
 
