@@ -97,6 +97,7 @@ func (r *nativeReader) contextSwitch(c *ui.Context, t *ui.Theme) {
 			{paneNotes, "notebook-pen", "笔记"},
 			{paneAIChat, "message-square-text", "问答"},
 		} {
+			it.label = tr(it.label)
 			b := ui.ButtonBase(c.Key("context-"+it.id)).Padding(3, 7).Radius(5).Gap(4).AlignItems(ui.Center).Label(it.label).Tooltip(it.label)
 			switch {
 			case tab == it.id:

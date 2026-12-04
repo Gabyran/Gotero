@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
+	"gotero/internal/i18n"
 )
 
 func aiReaderApp(t *testing.T) (*App, *ui.Tester) {
@@ -198,5 +199,21 @@ func TestReaderAIPickerGroupsSearchesAndStars(t *testing.T) {
 	}
 	if r.aiState().pickOpen {
 		t.Fatal("picker stayed open")
+	}
+}
+
+func TestReaderContextTabsFollowUILanguage(t *testing.T) {
+	_, tt := aiReaderApp(t)
+	prev := i18n.Requested()
+	i18n.SetLocale(i18n.EnUS)
+	t.Cleanup(func() { i18n.SetLocale(prev) })
+	settle(tt, 2)
+	for _, want := range []string{"Item Info", "Notes", "Q&A"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q: %v", want, tt.Texts())
+		}
+	}
+	if got := aiConvCount(1); got != "· 1 chat" {
+		t.Fatalf("one conversation reads %q", got)
 	}
 }

@@ -1545,6 +1545,8 @@
   "magpie 现在没开，账号登录的模型没列进来": "magpie is not running, so sign-in models are not listed",
   "magpie 要开着才连得上": "magpie must be running to connect",
   "· %d 段": "· %d chats",
+  "· 1 段": "· 1 chat",
+  "条目信息": "Item Info",
   "一条都没勾": "Nothing selected",
   "一般以 /v1 结尾，服务商的文档里有": "Usually ends with /v1; see your provider's docs",
   "不填就用域名": "Defaults to the domain",
