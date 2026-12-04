@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/i18n"
 	"gotero/internal/termbase"
 )
 
@@ -131,9 +132,13 @@ func TestSettingsTermsPane(t *testing.T) {
 	a.set.pane = paneTerms
 	tt := ui.NewTester(a.settingsView, 900, 900)
 	tt.Frame()
-	if !tt.HasText("术语库") || !tt.HasText("还没有术语") {
+	if !tt.HasText("术语库") || !tt.HasText("还没有术语") || !tt.HasText("从 CSV 导入…") {
 		t.Fatalf("术语库页面不对：%v", tt.Texts())
 	}
+	if err := tt.Click("添加第一条"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("新术语原文"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,9 +150,12 @@ func TestSettingsTermsPane(t *testing.T) {
 	if err := tt.Click("新术语语言对"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("es→zh")
 	tt.Frame()
-	if err := tt.Click("添加术语"); err != nil {
+	if err := tt.Click("es→zh"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("添加"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -167,6 +175,7 @@ func TestSettingsTermsPane(t *testing.T) {
 	if err := tt.Click("第 1 条术语的译文"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("魔幻现实主义文学")
 	tt.Frame()
@@ -181,20 +190,24 @@ func TestSettingsTermsIgnoreAccentAndDelete(t *testing.T) {
 	a.set.pane = paneTerms
 	tt := ui.NewTester(a.settingsView, 900, 900)
 	tt.Frame()
-	if err := tt.Click("匹配时忽略重音符号（比如 hablabamos 也算命中 hablábamos）"); err != nil {
+	if err := tt.Click("匹配时忽略重音符号"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !a.termIgnoreAccent() {
 		t.Fatal("忽略重音的选项没存上")
 	}
-	if err := tt.Click("匹配时忽略重音符号（比如 hablabamos 也算命中 hablábamos）"); err != nil {
+	if err := tt.Click("匹配时忽略重音符号"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if a.termIgnoreAccent() {
 		t.Fatal("取消忽略重音没生效")
 	}
+	if err := tt.Click("第 1 条术语的原文"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("删掉第 1 条术语"); err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +216,116 @@ func TestSettingsTermsIgnoreAccentAndDelete(t *testing.T) {
 	if len(terms) != 1 {
 		t.Fatalf("删除后 %+v", terms)
 	}
+}
+
+func TestSettingsTermsMarginaliaLayout(t *testing.T) {
+	defer i18n.SetLocale(i18n.DefaultLocale)
+	i18n.SetLocale(i18n.ZhCN)
+
+	// Empty state at 760x560.
+	{
+		a := testApp(t)
+		a.set.pane = paneTerms
+		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt.Frame()
+		for _, want := range []string{"术语库", "还没有术语", "添加第一条", "从 CSV 导入…", "匹配选项", "匹配时忽略重音符号"} {
+			if !tt.HasText(want) {
+				t.Fatalf("empty state missing %q; texts=%v", want, tt.Texts())
+			}
+		}
+	}
+
+	// Populated state at 760x560 + Switch toggle via label click.
+	{
+		a := termTestApp(t)
+		a.set.pane = paneTerms
+		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt.Frame()
+		for _, want := range []string{"术语库", "术语列表", "原文", "译法", "语言", "备注", "匹配选项", "匹配时忽略重音符号"} {
+			if !tt.HasText(want) {
+				t.Fatalf("populated state missing %q; texts=%v", want, tt.Texts())
+			}
+		}
+		if err := tt.Click("匹配时忽略重音符号"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !a.termIgnoreAccent() || !prefBool(a.st.Pref(prefTermIgnoreAccent, ""), false) {
+			t.Fatal("clicking switch label did not toggle and persist prefTermIgnoreAccent")
+		}
+	}
+
+	// English localization at 760x560.
+	{
+		i18n.SetLocale(i18n.EnUS)
+		a := termTestApp(t)
+		a.set.pane = paneTerms
+		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt.Frame()
+		for _, want := range []string{"Glossary", "Terms", "Original", "Translation", "Language", "Note", "Matching", "Ignore diacritics when matching"} {
+			if !tt.HasText(want) {
+				t.Fatalf("en-US state missing %q; texts=%v", want, tt.Texts())
+			}
+		}
+	}
+}
+
+func TestTermsWP9Screenshots(t *testing.T) {
+	if os.Getenv("GOTERO_WP9_SHOTS") == "" {
+		t.Skip("set GOTERO_WP9_SHOTS=1 to write screenshots")
+	}
+	dir := filepath.Join("..", "..", "screenshots")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Empty state (light).
+	{
+		a := testApp(t)
+		a.set.pane = paneTerms
+		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt.Frame()
+		writeShot(t, tt, filepath.Join(dir, "wp9-terms-empty-light.png"))
+	}
+
+	// Populated state (light + dark), matching board examples.
+	seed := func(t *testing.T) *App {
+		t.Helper()
+		a := testApp(t)
+		rows := []termbase.Term{
+			{Src: "realismo mágico", Dst: "魔幻现实主义", Pair: "es→zh", Note: "也译「神奇现实」"},
+			{Src: "Boom latinoamericano", Dst: "拉美文学爆炸", Pair: "es→zh"},
+			{Src: "esperpento", Dst: "荒诞剧", Pair: "es→zh", Note: "巴列-因克兰"},
+			{Src: "novela de la tierra", Dst: "大地小说", Pair: "es→zh"},
+			{Src: "criollismo", Dst: "克里奥约主义", Pair: "es→zh"},
+			{Src: "attention", Dst: "注意力", Pair: "en→zh"},
+		}
+		var thirdID int64
+		for i, r := range rows {
+			id, err := a.st.AddTerm(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 2 {
+				thirdID = id
+			}
+		}
+		a.reloadTerms()
+		a.terms.editID = thirdID
+		a.set.pane = paneTerms
+		return a
+	}
+
+	aLight := seed(t)
+	ttLight := ui.NewTester(aLight.settingsView, 760, 560)
+	ttLight.Frame()
+	writeShot(t, ttLight, filepath.Join(dir, "wp9-terms-light.png"))
+
+	aDark := seed(t)
+	ttDark := ui.NewTester(aDark.settingsView, 760, 560)
+	ttDark.SetDark(true)
+	ttDark.Frame()
+	writeShot(t, ttDark, filepath.Join(dir, "wp9-terms-dark.png"))
 }
 
 func TestTermsImportExport(t *testing.T) {
