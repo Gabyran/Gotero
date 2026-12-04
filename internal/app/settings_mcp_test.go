@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -118,7 +120,11 @@ func TestSettingsMCPCopy(t *testing.T) {
 
 func mcpPost(t *testing.T, url string) (int, string) {
 	t.Helper()
-	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`
+	return mcpPostBody(t, url, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+}
+
+func mcpPostBody(t *testing.T, url, body string) (int, string) {
+	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, url+"/mcp", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -172,5 +178,208 @@ func TestSettingsMCPSwitchGatesConnector(t *testing.T) {
 	tt.Frame()
 	if code, _ := mcpPost(t, ts.URL); code != http.StatusNotFound {
 		t.Fatalf("再次关闭后 /mcp 返回 %d", code)
+	}
+}
+
+func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
+	a := prefsTestApp(t)
+	tt := ui.NewTester(a.settingsMCP, 760, 1000)
+	tt.Frame()
+
+	// Hidden when main MCP switch is off.
+	if a.st.PrefBool(prefMCPWriteEnabled, false) {
+		t.Fatal("mcp.writeEnabled 默认不该为 true")
+	}
+	if tt.HasText(mcpWriteSwitchText) || tt.HasText(mcpStdioCommand()) {
+		t.Fatalf("主开关关闭时不应显示写权限开关或 stdio 指引：%v", tt.Texts())
+	}
+
+	// Enable main switch.
+	if err := tt.Click(mcpSwitchText); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	if !tt.HasText(mcpWriteSwitchText) {
+		t.Fatalf("打开主开关后未显示写权限开关：%v", tt.Texts())
+	}
+	if !tt.HasText(mcpStdioCommand()) {
+		t.Fatalf("打开主开关后未显示 gotero mcp stdio 指引：%v", tt.Texts())
+	}
+
+	// Copy stdio command.
+	if err := tt.Click("复制 stdio"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != mcpStdioCommand() {
+		t.Fatalf("复制 stdio 命令得到 %q, want %q", got, mcpStdioCommand())
+	}
+
+	// Toggle write permission switch on and off.
+	if err := tt.Click(mcpWriteSwitchText); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := a.st.Pref(prefMCPWriteEnabled, ""); got != "true" {
+		t.Fatalf("打开写开关后 pref = %q, want true", got)
+	}
+
+	if err := tt.Click(mcpWriteSwitchText); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := a.st.Pref(prefMCPWriteEnabled, ""); got != "false" {
+		t.Fatalf("关闭写开关后 pref = %q, want false", got)
+	}
+}
+
+func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
+	a := testApp(t)
+	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := connector.New(connector.Config{
+		Store: a.st,
+		Prefs: a.st,
+		MCP:   a.newMCPHandler(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+
+	listToolNames := func() []string {
+		t.Helper()
+		code, raw := mcpPostBody(t, ts.URL, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`)
+		if code != http.StatusOK {
+			t.Fatalf("tools/list status = %d, body = %s", code, raw)
+		}
+		var resp struct {
+			Result struct {
+				Tools []struct {
+					Name string `json:"name"`
+				} `json:"tools"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+			t.Fatalf("decode tools/list: %v (%s)", err, raw)
+		}
+		names := make([]string, 0, len(resp.Result.Tools))
+		for _, tool := range resp.Result.Tools {
+			names = append(names, tool.Name)
+		}
+		return names
+	}
+
+	callCreateItem := func(title string) (isErr bool, text string) {
+		t.Helper()
+		reqBody, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      3,
+			"method":  "tools/call",
+			"params": map[string]any{
+				"name": "create_item",
+				"arguments": map[string]any{
+					"itemType": "book",
+					"title":    title,
+				},
+			},
+		})
+		code, raw := mcpPostBody(t, ts.URL, string(reqBody))
+		if code != http.StatusOK {
+			t.Fatalf("tools/call status = %d, body = %s", code, raw)
+		}
+		var resp struct {
+			Result struct {
+				IsError bool `json:"isError"`
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+			t.Fatalf("decode tools/call: %v (%s)", err, raw)
+		}
+		var joined strings.Builder
+		for _, c := range resp.Result.Content {
+			joined.WriteString(c.Text)
+		}
+		return resp.Result.IsError, joined.String()
+	}
+
+	// 1. Default mcp.writeEnabled == false: read-only tools exposed, create_item hidden & rejected.
+	toolsRO := listToolNames()
+	if !slices.Contains(toolsRO, "search_items") {
+		t.Fatalf("read tool search_items missing when writeEnabled=false: %v", toolsRO)
+	}
+	if slices.Contains(toolsRO, "create_item") || slices.Contains(toolsRO, "erase_items") {
+		t.Fatalf("write/destructive tools leaked when writeEnabled=false: %v", toolsRO)
+	}
+
+	initialCount := len(a.items)
+	isErr, errText := callCreateItem("未授权不应写入")
+	if !isErr || !strings.Contains(errText, "mcp.writeEnabled") {
+		t.Fatalf("expected create_item rejection when writeEnabled=false, got isError=%v text=%q", isErr, errText)
+	}
+	a.settle()
+	if len(a.items) != initialCount {
+		t.Fatalf("a.items changed after rejected create_item: got %d, want %d", len(a.items), initialCount)
+	}
+
+	// 2. Enable mcp.writeEnabled via settingsMCP UI switch -> create_item dynamically exposed & triggers GUI hot-reload.
+	tt := ui.NewTester(a.settingsMCP, 760, 1000)
+	tt.Frame()
+	if err := tt.Click(mcpWriteSwitchText); err != nil {
+		t.Fatalf("click %q: %v", mcpWriteSwitchText, err)
+	}
+	tt.Frame()
+
+	toolsRW := listToolNames()
+	if !slices.Contains(toolsRW, "create_item") {
+		t.Fatalf("create_item not exposed after enabling mcp.writeEnabled: %v", toolsRW)
+	}
+
+	isErr, okText := callCreateItem("MCP 写权限热重载新书")
+	if isErr {
+		t.Fatalf("create_item failed after enabling mcp.writeEnabled: %s", okText)
+	}
+	a.settle()
+
+	found := false
+	for _, row := range a.items {
+		if row.Title == "MCP 写权限热重载新书" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("GUI a.items did not hot-reload after /mcp create_item: %+v", a.items)
+	}
+}
+
+func TestSettingsMCPMountsWhenLibrariesEmpty(t *testing.T) {
+	a := prefsTestApp(t)
+	if err := a.st.Exec(`DELETE FROM libraries`); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := connector.New(connector.Config{
+		Store: a.st,
+		Prefs: a.st,
+		MCP:   a.newMCPHandler(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+
+	code, body := mcpPost(t, ts.URL)
+	if code != http.StatusOK || !strings.Contains(body, `"jsonrpc"`) {
+		t.Fatalf("empty libraries /mcp initialize = %d %q", code, body)
 	}
 }
