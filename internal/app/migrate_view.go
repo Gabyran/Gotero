@@ -29,6 +29,7 @@ const (
 	migStepConfirm
 	migStepProgress
 	migStepDone
+	migStepAI
 )
 
 type migrateState struct {
@@ -63,6 +64,7 @@ type migrateState struct {
 	wait       chan struct{}
 	focused    bool
 	probeDone  func()
+	rc         migReceiptState
 }
 
 func (m *migrateState) setProfileSummary(ps importer.ProfileSummary) {
@@ -70,7 +72,7 @@ func (m *migrateState) setProfileSummary(ps importer.ProfileSummary) {
 	m.relayProfile = ps.HasRelayData()
 	m.relayExtSel = make(map[string]*bool, len(ps.Extensions))
 	for _, ext := range ps.RelayableExtensions() {
-		v := true
+		v := !ext.Skip
 		m.relayExtSel[ext.ID] = &v
 	}
 }
@@ -274,6 +276,10 @@ func (a *App) runMigration(ctx context.Context) {
 	empty := a.mig.totalItems == 0
 	res, err := a.runMigrationSource(ctx)
 	reopenErr := a.reopenAfterMigration()
+	var aiSrcs []importer.ExternalAISource
+	if err == nil && reopenErr == nil && res != nil {
+		aiSrcs = detectExternalAI()
+	}
 	if err == nil && reopenErr == nil && res != nil && empty && res.Backup != "" {
 		os.RemoveAll(res.Backup)
 	}
@@ -287,6 +293,8 @@ func (a *App) runMigration(ctx context.Context) {
 			a.mig.errMsg = tr("重新打开文库失败：") + reopenErr.Error()
 		default:
 			a.mig.result = res
+			a.mig.rc = migReceiptState{}
+			a.migOfferExternalAI(aiSrcs)
 		}
 		a.migInvalidate()
 	})
@@ -373,6 +381,7 @@ func (a *App) reopenAfterMigration() error {
 		return err
 	}
 	a.st = st
+	a.useAIIconDir()
 	a.runOnMain(func() {
 		a.mig.detached = false
 		a.stats = ""
@@ -417,6 +426,8 @@ func (a *App) migrateView(c *ui.Context) {
 			a.migrateProgressView(c)
 		case migStepDone:
 			a.migrateDoneView(c)
+		case migStepAI:
+			a.migrateAIView(c)
 		default:
 			a.migrateSourceView(c)
 		}
@@ -575,6 +586,9 @@ func (a *App) migrateProfileRelaySection(c *ui.Context, scope string) {
 					if ext.PrefCount > 0 {
 						label = trf("%s（含 %d 项插件偏好）", ext.Name, ext.PrefCount)
 					}
+					if ext.Skip && ext.SkipReason != "" {
+						label = trf("%s（%s）", ext.Name, tr(ext.SkipReason))
+					}
 					if ui.Checkbox(c.Key("mig-relay-ext-"+scope+":"+ext.ID), a.mig.relayExtPtr(ext.ID), label).Changed() {
 						a.migInvalidate()
 					}
@@ -653,29 +667,38 @@ func (a *App) migrateDoneView(c *ui.Context) {
 	if a.mig.errMsg != "" {
 		ui.Text(c, tr("迁移失败")).FontSize(13).Bold()
 		ui.Text(c, a.mig.errMsg).FontSize(12).TextColor(t.Danger)
+		ui.Spacer(c)
 	} else {
 		res := a.mig.result
-		ui.Text(c, tr("迁移完成")).FontSize(13).Bold()
-		if res != nil {
-			ui.Text(c, trf("已导入 %d 个条目，%d 个附件复制失败。", res.Items, res.CloneFailed)).FontSize(12)
-			if res.PreservedPrefs > 0 || res.PreservedExtensions > 0 {
-				ui.Text(c, trf("已保留当前文库原有设置与插件（%d 项偏好设置、%d 个插件）。", res.PreservedPrefs, res.PreservedExtensions)).FontSize(11).TextColor(t.TextMuted)
-			}
-			if res.RelayedPrefs > 0 || res.RelayedExtensions > 0 || res.RelayedPluginPrefs > 0 {
-				ui.Text(c, trf("已接力 Zotero 偏好与插件（%d 项偏好设置、%d 个插件）。", res.RelayedPrefs+res.RelayedPluginPrefs, res.RelayedExtensions)).FontSize(11).TextColor(t.TextMuted)
-			}
-			if res.ImportedReadTime > 0 || res.ImportedProgress > 0 {
-				ui.Text(c, fmt.Sprintf("已迁移阅读记录（%d 条阅读热力图、%d 条阅读进度）。", res.ImportedReadTime, res.ImportedProgress)).FontSize(11).TextColor(t.TextMuted)
-			}
-			if res.Notice != "" {
-				ui.Text(c, res.Notice).FontSize(11).TextColor(t.TextMuted)
-			}
-			if res.Backup != "" {
-				ui.Text(c, tr("备份：")+res.Backup).FontSize(11).TextColor(t.TextMuted).SingleLine().Selectable()
-			}
-		}
+		ui.Scroll(c.Key("mig-done-scroll")).Grow(1).FillWidth().Children(func() {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, tr("迁移完成")).Font(settingsTitleFont).FontSize(20).FontWeight(600).LineHeight(1.3)
+				if res == nil {
+					return
+				}
+				ui.Text(c, trf("已导入 %d 个条目，%d 个附件复制失败。", res.Items, res.CloneFailed)).FontSize(12.5).LineHeight(1.5).TextColor(t.TextMuted)
+				muted := func(s string) { ui.Text(c, s).FontSize(11.5).LineHeight(1.45).TextColor(t.TextMuted) }
+				if res.PreservedPrefs > 0 || res.PreservedExtensions > 0 {
+					muted(trf("已保留当前文库原有设置与插件（%d 项偏好设置、%d 个插件）。", res.PreservedPrefs, res.PreservedExtensions))
+				}
+				if res.RelayedPrefs > 0 || res.RelayedExtensions > 0 || res.RelayedPluginPrefs > 0 {
+					muted(trf("已接力 Zotero 偏好与插件（%d 项偏好设置、%d 个插件）。", res.RelayedPrefs+res.RelayedPluginPrefs, res.RelayedExtensions))
+				}
+				if res.ImportedReadTime > 0 || res.ImportedProgress > 0 {
+					muted(trf("已迁移阅读记录（%d 条阅读热力图、%d 条阅读进度）。", res.ImportedReadTime, res.ImportedProgress))
+				}
+				if res.Notice != "" {
+					muted(res.Notice)
+				}
+				a.migReceiptCard(c, res.Receipts)
+			})
+		})
 	}
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		if res := a.mig.result; res != nil && res.Backup != "" && a.mig.errMsg == "" {
+			ui.Text(c, tr("备份：")+res.Backup).FontSize(11).TextColor(t.TextMuted).SingleLine().Selectable().Shrink(1)
+		}
+		ui.Spacer(c)
 		if ui.PrimaryButton(c.Key("mig-done-ok"), tr("完成")).Clicked() {
 			a.closeMigration()
 		}

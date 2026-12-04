@@ -81,6 +81,7 @@ type MigrateOptions struct {
 	RelayExtensionIDs  []string
 	SkipRelayPrefs     bool
 	SkipRelayXPIs      bool
+	ExternalAI         []ExternalAISource
 	Progress           func(Progress)
 	BeforeSwap         func() error
 }
@@ -458,6 +459,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	if profileDir == "" {
 		profileDir = DetectZoteroProfileForDataDir(opts.ZoteroDir)
 	}
+	res.ImportedAIConvs, res.aiConvsByFamily = importAIConversations(db, src.aiConvs, opts.ZoteroDir, profileDir)
 	if erep, eerr := ImportEtherealReadingData(db, opts.ZoteroDir, profileDir); eerr == nil {
 		res.ImportedReadTime = erep.ReadTimeItems
 		res.ImportedProgress = erep.ProgressItems
@@ -498,27 +500,46 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 			} else {
 				relaySummary = ps
 				doRelay = true
+				relaySummary.Receipts = addBBTAutoExportPref(&relaySummary, src.collections, src.libraries)
 			}
 		}
 	}
 
 	var relayRep RelayReport
 	var afterPreserve func(string) error
-	if doRelay {
+	keepLocal := preserveLocalState(opts.PreserveLocalState)
+	var externalAI int
+	if doRelay || len(opts.ExternalAI) > 0 {
 		afterPreserve = func(tmpDir string) error {
-			var err error
-			relayRep, err = RelayProfileInto(tmpDir, relaySummary, RelayOptions{
-				ExtensionIDs:   opts.RelayExtensionIDs,
-				SkipRelayPrefs: opts.SkipRelayPrefs,
-				SkipRelayXPIs:  opts.SkipRelayXPIs,
-			})
+			if doRelay {
+				relayOpts := RelayOptions{
+					ExtensionIDs:   opts.RelayExtensionIDs,
+					SkipRelayPrefs: opts.SkipRelayPrefs,
+					SkipRelayXPIs:  opts.SkipRelayXPIs,
+				}
+				var err error
+				if relayRep, err = RelayProfileInto(tmpDir, relaySummary, relayOpts); err != nil {
+					return err
+				}
+			}
+			if len(opts.ExternalAI) == 0 {
+				return nil
+			}
+			db, err := store.Open(filepath.Join(tmpDir, "gotero.db"))
+			if err != nil {
+				return fmt.Errorf("importer: 打开新文库写入模型配置失败：%w", err)
+			}
+			externalAI, err = ApplyExternalAI(db, opts.ExternalAI)
+			if cerr := db.Close(); err == nil {
+				err = cerr
+			}
 			return err
 		}
 	}
 
 	backup, preserved, err := swapLibrary(dest, tmp, swapOptions{
 		beforeSwap:         opts.BeforeSwap,
-		preserveLocalState: preserveLocalState(opts.PreserveLocalState),
+		preserveLocalState: keepLocal,
 		afterPreserve:      afterPreserve,
 	})
 	if err != nil {
@@ -528,9 +549,17 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	res.Backup = backup
 	res.PreservedPrefs = preserved.Prefs
 	res.PreservedExtensions = preserved.Extensions
+	res.PreservedAIConvs = preserved.AIConvs
 	res.RelayedPrefs = relayRep.Prefs
 	res.RelayedPluginPrefs = relayRep.PluginPrefs
 	res.RelayedExtensions = relayRep.Extensions
+	if doRelay {
+		res.Receipts = withAIReceipt(withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress), res.aiConvsByFamily)
+	}
+	res.ImportedExternalAI = externalAI
+	if externalAI > 0 {
+		res.Receipts = append(res.Receipts, ExternalAIReceipts(opts.ExternalAI)...)
+	}
 	report("完成", 1, 1)
 	return res, nil
 }

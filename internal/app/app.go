@@ -202,6 +202,7 @@ type App struct {
 	langtr    langtrState
 	vocab     vocabState
 	terms     termbaseState
+	aiSet     aiSettingsState
 
 	openSettingsFn func()
 	nativeOnlyMenu []*mygo.MenuItem
@@ -218,6 +219,7 @@ func Run(dir string) {
 		log.Fatal("open store: ", err)
 	}
 	a.st = st
+	a.useAIIconDir()
 	a.applyLanguage()
 	a.applySearchKeys()
 	a.plugins, err = plugin.NewHost(filepath.Join(configDir(), "plugins.toml"), filepath.Join(dir, "plugins"))

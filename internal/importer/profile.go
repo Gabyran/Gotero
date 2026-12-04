@@ -27,6 +27,7 @@ type RelayedPref struct {
 	Value     string
 	Label     string
 	Secret    bool
+	Plugin    string
 }
 
 // ProfileExtension describes one .xpi plugin discovered in a Zotero Profile's extensions/ directory.
@@ -37,6 +38,8 @@ type ProfileExtension struct {
 	FilePath      string
 	Builtin       bool
 	BuiltinReason string
+	Skip          bool
+	SkipReason    string
 	PrefCount     int
 	Prefs         map[string]any
 }
@@ -48,6 +51,8 @@ type ProfileSummary struct {
 	MappedPrefs     []RelayedPref
 	PluginPrefCount int
 	Extensions      []ProfileExtension
+	Receipts        []PluginReceipt
+	BBTAutoExports  []BBTAutoExport
 }
 
 // HasRelayData reports whether the profile has any relayable preferences or plugins.
@@ -223,19 +228,25 @@ func ProbeProfile(profileDir string) (ProfileSummary, error) {
 
 	summary := ProfileSummary{ProfileDir: abs}
 	var allPrefs map[string]any
+	collected := newPrefCollector()
 	prefsPath := filepath.Join(abs, "prefs.js")
 	if raw, err := os.ReadFile(prefsPath); err == nil {
 		summary.PrefsPath = prefsPath
 		allPrefs = ParsePrefsJS(string(raw))
-		summary.MappedPrefs = extractMappedPrefs(allPrefs)
+		collected = collectMappedPrefs(allPrefs)
+		summary.BBTAutoExports = parseBBTAutoExports(allPrefs, collected)
 		summary.PluginPrefCount = countThirdPartyPluginPrefs(allPrefs)
 	}
 
 	exts, err := scanProfileExtensions(filepath.Join(abs, "extensions"), allPrefs)
 	if err != nil {
+		summary.MappedPrefs = collected.prefs()
 		return summary, err
 	}
+	applyPluginPresence(exts, allPrefs, collected)
+	summary.MappedPrefs = collected.prefs()
 	summary.Extensions = exts
+	summary.Receipts = buildReceipts(exts, summary.MappedPrefs, summary.BBTAutoExports, collected)
 	return summary, nil
 }
 
@@ -651,235 +662,23 @@ func prefBoolVal(m map[string]any, key string) (bool, bool) {
 }
 
 func extractMappedPrefs(all map[string]any) []RelayedPref {
+	return collectMappedPrefs(all).prefs()
+}
+
+func collectMappedPrefs(all map[string]any) *prefCollector {
+	c := newPrefCollector()
 	if len(all) == 0 {
-		return nil
+		return c
 	}
-	byTarget := map[string]RelayedPref{}
-	put := func(p RelayedPref) {
-		if strings.TrimSpace(p.TargetKey) == "" || strings.TrimSpace(p.Value) == "" {
-			return
-		}
-		if _, exists := byTarget[p.TargetKey]; !exists {
-			byTarget[p.TargetKey] = p
-		}
-	}
-
-	extractTranslatePrefs(all, put)
-	extractEasyScholarPrefs(all, put)
-	extractRenamePrefs(all, put)
-	extractEtherealStylePrefs(all, put)
-
-	out := make([]RelayedPref, 0, len(byTarget))
-	for _, p := range byTarget {
-		out = append(out, p)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].TargetKey < out[j].TargetKey })
-	return out
-}
-
-func extractTranslatePrefs(all map[string]any, put func(RelayedPref)) {
-	const prefix = "extensions.zotero.ZoteroPDFTranslate."
-
-	srcSvc := ""
-	if rawSvc, ok := prefStringVal(all, prefix+"translateSource"); ok {
-		if mapped, label := mapTranslateService(rawSvc); mapped != "" {
-			srcSvc = mapped
-			put(RelayedPref{
-				SourceKey: prefix + "translateSource",
-				TargetKey: "langtr.service",
-				Value:     mapped,
-				Label:     "默认翻译服务：" + label,
-			})
-		}
-	}
-
-	if lang, ok := prefStringVal(all, prefix+"targetLanguage"); ok {
-		if norm := normalizeTargetLang(lang); norm != "" {
-			put(RelayedPref{
-				SourceKey: prefix + "targetLanguage",
-				TargetKey: "langtr.to",
-				Value:     norm,
-				Label:     "翻译目标语言：" + norm,
-			})
-		}
-	}
-
-	if auto, ok := prefBoolVal(all, prefix+"enableAuto"); ok {
-		val := "false"
-		if auto {
-			val = "true"
-		}
-		put(RelayedPref{
-			SourceKey: prefix + "enableAuto",
-			TargetKey: "langtr.autoSelect",
-			Value:     val,
-			Label:     "划词自动翻译设置",
-		})
-	}
-
-	// 1. Parse aggregate secret JSON / string keys (secret, secrets, apiKey, apikey, api_key).
-	for _, suffix := range []string{"secret", "secrets", "apiKey", "apikey", "api_key"} {
-		key := prefix + suffix
-		raw, ok := prefStringVal(all, key)
-		if !ok {
-			continue
-		}
-		var obj map[string]any
-		if strings.HasPrefix(raw, "{") && json.Unmarshal([]byte(raw), &obj) == nil {
-			keys := make([]string, 0, len(obj))
-			for k := range obj {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, svc := range keys {
-				valStr := anyToTrimmedString(obj[svc])
-				if valStr == "" {
-					continue
-				}
-				applyTranslateSecret(key, svc, valStr, put)
-			}
-		} else if srcSvc != "" {
-			applyTranslateSecret(key, srcSvc, raw, put)
-		}
-	}
-
-	// 2. Parse per-service secret / endpoint / model keys.
-	svcAliases := []string{"deepl", "deeplfree", "deeplx", "baidu", "tencent", "youdao", "caiyun", "niutrans", "openai", "gpt", "chatgpt", "deepseek"}
-	for _, svc := range svcAliases {
-		for _, field := range []string{"secret", "apiKey", "apikey", "api_key", "token", "key"} {
-			k := prefix + svc + "." + field
-			if v, ok := prefStringVal(all, k); ok {
-				applyTranslateSecret(k, svc, v, put)
-			}
-		}
-	}
-	for _, svc := range []string{"openai", "gpt", "chatgpt", "deepseek"} {
-		for _, field := range []string{"endpoint", "baseURL", "baseurl", "api"} {
-			k := prefix + svc + "." + field
-			if v, ok := prefStringVal(all, k); ok {
-				put(RelayedPref{
-					SourceKey: k,
-					TargetKey: "langtr.key.openai.baseurl",
-					Value:     v,
-					Label:     "OpenAI 兼容翻译接口地址",
-				})
-			}
-		}
-		k := prefix + svc + ".model"
-		if v, ok := prefStringVal(all, k); ok {
-			put(RelayedPref{
-				SourceKey: k,
-				TargetKey: "langtr.key.openai.model",
-				Value:     v,
-				Label:     "OpenAI 兼容翻译模型",
-			})
-		}
-	}
-}
-
-func applyTranslateSecret(sourceKey, svc, raw string, put func(RelayedPref)) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return
-	}
-	switch strings.ToLower(strings.TrimSpace(svc)) {
-	case "deepl", "deeplfree", "deeplx":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.deepl.key",
-			Value:     raw,
-			Label:     "DeepL 翻译密钥",
-			Secret:    true,
-		})
-	case "baidu":
-		if appID, key, ok := splitPairSecret(raw); ok {
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.baidu.appid", Value: appID, Label: "百度翻译 AppID", Secret: true})
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.baidu.key", Value: key, Label: "百度翻译密钥", Secret: true})
-		}
-	case "tencent":
-		if sid, skey, ok := splitPairSecret(raw); ok {
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.tencent.secretid", Value: sid, Label: "腾讯翻译君 SecretId", Secret: true})
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.tencent.secretkey", Value: skey, Label: "腾讯翻译君 SecretKey", Secret: true})
-		}
-	case "youdao":
-		if appID, key, ok := splitPairSecret(raw); ok {
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.youdao.appid", Value: appID, Label: "有道智云应用 ID", Secret: true})
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.youdao.key", Value: key, Label: "有道智云密钥", Secret: true})
-		}
-	case "caiyun":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.caiyun.token",
-			Value:     raw,
-			Label:     "彩云小译令牌",
-			Secret:    true,
-		})
-	case "niutrans":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.niutrans.key",
-			Value:     raw,
-			Label:     "小牛翻译密钥",
-			Secret:    true,
-		})
-	case "openai", "gpt", "chatgpt", "deepseek":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.openai.key",
-			Value:     raw,
-			Label:     "OpenAI 兼容翻译密钥",
-			Secret:    true,
-		})
-	}
-}
-
-func splitPairSecret(raw string) (string, string, bool) {
-	if a, b, ok := strings.Cut(raw, "#"); ok {
-		a, b = strings.TrimSpace(a), strings.TrimSpace(b)
-		if a != "" && b != "" {
-			return a, b, true
-		}
-	}
-	if a, b, ok := strings.Cut(raw, ":"); ok {
-		a, b = strings.TrimSpace(a), strings.TrimSpace(b)
-		if a != "" && b != "" {
-			return a, b, true
-		}
-	}
-	return "", "", false
-}
-
-func anyToTrimmedString(v any) string {
-	switch x := v.(type) {
-	case string:
-		return strings.TrimSpace(x)
-	default:
-		return ""
-	}
-}
-
-func mapTranslateService(raw string) (provider, label string) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "google", "googleapi":
-		return "google", "谷歌翻译"
-	case "edge", "bing", "microsoft", "msedge":
-		return "edge", "微软翻译"
-	case "deepl", "deeplfree", "deeplx":
-		return "deepl", "DeepL"
-	case "baidu":
-		return "baidu", "百度翻译"
-	case "tencent":
-		return "tencent", "腾讯翻译君"
-	case "youdao":
-		return "youdao", "有道智云"
-	case "caiyun":
-		return "caiyun", "彩云小译"
-	case "niutrans":
-		return "niutrans", "小牛翻译"
-	case "openai", "gpt", "chatgpt", "deepseek":
-		return "openai", "OpenAI 兼容接口"
-	}
-	return "", ""
+	extractTranslatePrefs(all, c)
+	extractEasyScholarPrefs(all, c.putFor(familyEasyScholar))
+	extractRenamePrefs(all, c.putFor(familyRename))
+	extractEtherealStylePrefs(all, c.putFor(familyEthereal))
+	reportEtherealLeftovers(all, c)
+	reportBetterNotesLeftovers(all, c)
+	extractAIPrefs(all, c)
+	reportAIPluginLeftovers(all, c)
+	return c
 }
 
 func normalizeTargetLang(raw string) string {
@@ -1377,6 +1176,7 @@ func inspectProfileXPI(path string, allPrefs map[string]any) (ProfileExtension, 
 	defaultKeys := collectXPIDefaultPrefKeys(files)
 	matched := matchPluginPrefs(id, defaultKeys, allPrefs)
 	builtin, reason := classifyBuiltinPlugin(id, name)
+	skip, skipReason := classifySkipPlugin(id, name)
 
 	return ProfileExtension{
 		ID:            id,
@@ -1385,6 +1185,8 @@ func inspectProfileXPI(path string, allPrefs map[string]any) (ProfileExtension, 
 		FilePath:      path,
 		Builtin:       builtin,
 		BuiltinReason: reason,
+		Skip:          !builtin && skip,
+		SkipReason:    skipReason,
 		PrefCount:     len(matched),
 		Prefs:         matched,
 	}, true
@@ -1546,6 +1348,10 @@ func classifyBuiltinPlugin(id, name string) (bool, string) {
 		return true, "Gotero 已原生内置本地 OCR 文字识别"
 	case strings.Contains(lid, "zotero-mcp") || strings.HasPrefix(lid, "mcp@"):
 		return true, "Gotero 已原生内置 MCP 服务"
+	case isAIFamily(pluginFamily(id, name)):
+		return true, "Gotero 已原生内置单篇 AI 问答（接力模型配置，旧对话按文献导入）"
+	case pluginFamily(id, name) == familyNotes:
+		return true, "Gotero 已原生内置笔记编辑器、笔记互链与反向链接、Markdown 导出（笔记随文库一起搬过来）"
 	}
 	return false, ""
 }
