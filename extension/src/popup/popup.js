@@ -261,7 +261,13 @@ async function handleSaveSingle() {
       setNotice(feedback, "error", res?.error || "保存失败，请检查 Gotero 状态");
       return;
     }
-    setNotice(feedback, "success", UI_TEXT.saveSuccessSingle(targetName));
+    if (res.attachmentsSaved > 0) {
+      setNotice(feedback, "success", UI_TEXT.saveSuccessSingleWithAttachments(targetName, res.attachmentsSaved));
+    } else if (res.attachmentsRequested > 0 && res.attachmentsFailed > 0) {
+      setNotice(feedback, "info", UI_TEXT.saveSuccessSingleAttachmentMissing(targetName));
+    } else {
+      setNotice(feedback, "success", UI_TEXT.saveSuccessSingle(targetName));
+    }
   } catch (err) {
     setNotice(feedback, "error", err?.message || "保存失败");
   } finally {
@@ -307,7 +313,15 @@ async function handleSaveMultiple() {
       return;
     }
     const savedCount = res.count || selectedIds.length;
-    setNotice(feedback, "success", UI_TEXT.saveSuccessMultiple(savedCount, targetName));
+    if (res.attachmentsSaved > 0) {
+      setNotice(
+        feedback,
+        "success",
+        UI_TEXT.saveSuccessMultipleWithAttachments(savedCount, targetName, res.attachmentsSaved)
+      );
+    } else {
+      setNotice(feedback, "success", UI_TEXT.saveSuccessMultiple(savedCount, targetName));
+    }
   } catch (err) {
     setNotice(feedback, "error", err?.message || "批量保存失败");
   } finally {

@@ -128,9 +128,11 @@ func (s *Server) autoRecognize(session *SaveSession, attachment Item) {
 }
 
 var mimeExtensions = map[string]string{
-	"application/pdf":       ".pdf",
-	"application/caj":       ".caj",
-	"application/epub+zip":  ".epub",
+	"application/pdf":          ".pdf",
+	"application/caj":          ".caj",
+	"application/x-caj":        ".caj",
+	"application/vnd.cnki.caj": ".caj",
+	"application/epub+zip":     ".epub",
 	"text/html":             ".html",
 	"application/xhtml+xml": ".xhtml",
 	"image/jpeg":            ".jpg",
@@ -173,7 +175,11 @@ func normalizeContentType(ct string) string {
 	if parsed, _, err := mime.ParseMediaType(ct); err == nil {
 		ct = parsed
 	}
-	return strings.ToLower(strings.TrimSpace(ct))
+	ct = strings.ToLower(strings.TrimSpace(ct))
+	if ct == "application/x-caj" || ct == "application/vnd.cnki.caj" {
+		return "application/caj"
+	}
+	return ct
 }
 
 func decodeRFC2047(value string) string {

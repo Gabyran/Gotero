@@ -263,6 +263,16 @@ func (s captureNotifyStore) SaveItems(ctx context.Context, libraryID int, datas 
 	return saved, nil
 }
 
+func (s captureNotifyStore) SaveFile(ctx context.Context, attachmentKey string, f connector.File) error {
+	if err := s.fullTextStore.SaveFile(ctx, attachmentKey, f); err != nil {
+		return err
+	}
+	st := s.app.captureState()
+	st.mu.Lock()
+	s.app.scheduleCaptureRefreshLocked(st)
+	return nil
+}
+
 func (a *App) onCaptureItemsSaved(saved []connector.Item) {
 	var (
 		primaryCount int
@@ -296,6 +306,10 @@ func (a *App) onCaptureItemsSaved(saved []connector.Item) {
 	if st.refreshFirstTitle == "" && firstTitle != "" {
 		st.refreshFirstTitle = firstTitle
 	}
+	a.scheduleCaptureRefreshLocked(st)
+}
+
+func (a *App) scheduleCaptureRefreshLocked(st *captureExtState) {
 	if st.refreshPending {
 		st.mu.Unlock()
 		return

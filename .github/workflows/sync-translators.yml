@@ -1,0 +1,93 @@
+name: Sync Translators
+
+on:
+  schedule:
+    # 每周一 03:00 UTC（北京时间 11:00）自动检查上游规则更新
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      zotero_ref:
+        description: "zotero/translators 分支或标签"
+        required: false
+        default: "master"
+      cn_ref:
+        description: "l0o0/translators_CN 分支或标签"
+        required: false
+        default: "master"
+
+concurrency:
+  group: sync-translators
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    name: Sync zotero/translators & translators_CN
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Sync dual-upstream translators
+        env:
+          ZOTERO_TRANSLATORS_REF: ${{ inputs.zotero_ref || 'master' }}
+          CN_TRANSLATORS_REF: ${{ inputs.cn_ref || 'master' }}
+        run: node scripts/sync-translators.mjs --summary-file /tmp/translator-sync-summary.md
+
+      - name: Check for changes
+        id: diff
+        run: |
+          if git diff --quiet web/translate/translators.zip web/web.go; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Extension build, no-eval gate & tests
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: extension
+        run: npm test
+
+      - name: Go bundle & connector tests
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          go test -count=1 ./web ./internal/doccheck ./internal/connector ./internal/extbundle
+          go list ./... | grep -v third_party | xargs go vet
+
+      - name: Open or update pull request
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BRANCH="chore/sync-translators"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add web/translate/translators.zip web/web.go
+          git commit -m "chore(translators): sync zotero/translators & l0o0/translators_CN"
+          git push --force-with-lease origin "$BRANCH"
+
+          BODY="$(cat /tmp/translator-sync-summary.md)"
+          EXISTING_PR="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --body "$BODY"
+          else
+            gh pr create \
+              --base master \
+              --head "$BRANCH" \
+              --title "chore(translators): 同步上游站点识别规则" \
+              --body "$BODY"
+          fi

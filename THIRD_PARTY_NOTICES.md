@@ -61,13 +61,11 @@ Gotero 本体依据 **GNU Affero General Public License v3.0（AGPL-3.0）** 发
 ## 4. 转换器与站点识别规则包（`web/translate/translators.zip`）
 
 - **路径**：`web/translate/translators.zip`
-- **锁定上游提交**：`web/web.go` 中固定为 `TranslatorsCommit = "9d04f4b8b4e44b46782c8572fdb834147df18979"`（源自 `zotero/translators`）。
-- **数量与内容**：共包含 **752** 个 `.js` 转换器/识别规则文件（浏览器扩展构建脚本将其中的 704 条 Web 规则与 11 条 Search 规则静态打包至 `extension/dist/*/translators/`）。
-- **逐文件许可证核查统计**：
-  - **619** 个文件顶部明确包含 **GNU Affero General Public License v3.0 or later（AGPL-3.0+）** 许可块；
-  - **29** 个文件明确包含 **GNU General Public License（GPL）** 许可声明；
-  - **1** 个文件明确包含 **MIT License** 声明；
-  - **103** 个早期/简版文件未在文件头部附带显式许可证注释块，作为 `zotero/translators` 仓库组成部分适用该仓库的默认 **AGPL-3.0** 许可。
+- **双上游来源与锁定提交**：
+  - 国际站点基线：`zotero/translators`（AGPL-3.0），提交哈希钉选于 `web/web.go` 的 `TranslatorsCommit`；
+  - 中文站点叠加：`l0o0/translators_CN`（AGPL-3.0，覆盖已从 Zotero 主仓移交的 `CNKI.js` 等中文站点规则），提交哈希钉选于 `web/web.go` 的 `TranslatorsCNCommit`；
+  - 同步与合并脚本：`scripts/sync-translators.mjs`（由 `.github/workflows/sync-translators.yml` 每周自动检查更新并提 PR，经零 `eval` 门禁与扩展/Go 测试验证后合并）。
+- **许可说明**：全部规则保留各上游文件原有的版权头与许可证注释块（绝大多数为 **AGPL-3.0+**，少量为 GPL / MIT，未单列文件头的规则适用其所属上游仓库默认 **AGPL-3.0** 许可）。
 
 ---
 
