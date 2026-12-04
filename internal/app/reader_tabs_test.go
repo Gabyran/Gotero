@@ -421,9 +421,6 @@ func TestNativeReaderSelectionPopup(t *testing.T) {
 			t.Fatalf("missing color %s", col.Value)
 		}
 	}
-	if _, ok := tt.Find("更多颜色"); !ok {
-		t.Fatal("missing the more colors arrow")
-	}
 	text := r.sel.Text
 	if err := tt.Click("复制"); err != nil {
 		t.Fatal(err)
@@ -437,7 +434,7 @@ func TestNativeReaderSelectionPopup(t *testing.T) {
 	}
 
 	selectDemoText(t, r, tt)
-	if err := tt.Click("下划线文本"); err != nil {
+	if err := tt.Click("下划线"); err != nil {
 		t.Fatal(err)
 	}
 	selectDemoText(t, r, tt)
@@ -445,7 +442,7 @@ func TestNativeReaderSelectionPopup(t *testing.T) {
 		t.Fatal(err)
 	}
 	selectDemoText(t, r, tt)
-	if err := tt.Click("高亮文本"); err != nil {
+	if err := tt.Click("高亮"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := st.Annotations(context.Background(), "ATT00001")

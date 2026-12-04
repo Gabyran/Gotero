@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -189,7 +188,7 @@ func (r *nativeReader) annotDeleteConfirm(c *ui.Context) {
 	if !r.annotMenu.delAsk {
 		return
 	}
-	action := ui.AlertDialog(c, &r.annotMenu.delAsk, "删除批注", "确定要删除选中的批注吗？", "取消", "删除")
+	action := ui.AlertDialog(c, &r.annotMenu.delAsk, tr("删除批注"), tr("确定要删除选中的批注吗？"), tr("取消"), tr("删除"))
 	if action == -1 {
 		return
 	}
@@ -208,7 +207,7 @@ func (r *nativeReader) deleteAnnots(keys []string) int {
 		}
 	}
 	if n > 1 {
-		r.status = fmt.Sprintf("已删除 %d 个批注", n)
+		r.status = trf("已删除 %d 个批注", n)
 	}
 	return n
 }

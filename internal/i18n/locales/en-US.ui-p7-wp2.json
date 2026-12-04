@@ -1,0 +1,22 @@
+{
+  "评论": "Comment",
+  "问问": "Ask AI",
+  "更多操作": "More actions",
+  "筛选批注": "Filter Annotations",
+  "没有可筛选的颜色、标签或作者": "No colors, tags, or authors to filter",
+  "搜索目录": "Search Outline",
+  "加到笔记": "Add to Note",
+  "改颜色": "Change Color",
+  "编辑原文": "Edit Text",
+  "增大字号": "Increase Font Size",
+  "减小字号": "Decrease Font Size",
+  "删除批注…": "Delete Annotation…",
+  "确定要删除选中的批注吗？": "Are you sure you want to delete the selected annotations?",
+  "已删除 %d 个批注": "Deleted %d annotations",
+  "按标签筛选": "Filter by Tag",
+  "按作者筛选": "Filter by Author",
+  "筛选标签 ": "Filter tag ",
+  "筛选作者 ": "Filter author ",
+  "便签": "Note",
+  "文本批注": "Text Annotation"
+}

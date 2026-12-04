@@ -67,10 +67,10 @@ func TestWordingSettledTerms(t *testing.T) {
 		t.Fatalf("delete automatic tags dialog texts = %v", tt.Texts())
 	}
 
-	exportOptionDialog(a, "Zotero RDF")
-	et := ui.NewTester(a.exportView, 380, 320)
+	exportOptionDialog(a, "Zotero RDF").ids = []int64{1}
+	et := ui.NewTester(a.exportView, 480, 600)
 	et.Frame()
-	if !et.HasText("导出选项") || !et.HasText("包括批注") {
+	if !et.HasText("Zotero RDF 选项") || !et.HasText("带上笔记") || et.HasText("注释") {
 		t.Fatalf("export dialog texts = %v", et.Texts())
 	}
 }

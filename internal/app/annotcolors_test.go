@@ -548,6 +548,10 @@ func TestAnnotColorFilterOtherInPDF(t *testing.T) {
 		DateAdded: "2000-01-01T00:00:00Z",
 	})
 	settle(tt, 4)
+	if err := tt.Click("筛选批注"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
 	if _, ok := tt.Find("其他颜色"); !ok {
 		t.Fatalf("no other colors filter: %v", tt.Texts())
 	}

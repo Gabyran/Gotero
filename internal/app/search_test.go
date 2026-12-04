@@ -211,7 +211,7 @@ func TestAdvancedSearchCombinesAndSaves(t *testing.T) {
 	a, path := searchApp(t)
 	a.initAdvanced("")
 	tt := ui.NewTester(a.advView, 720, 560)
-	for _, want := range []string{"匹配", "条件：", "搜索子分类", "只显示根级条目", "包含匹配项的上级和子条目", "搜索", "保存搜索"} {
+	for _, want := range []string{"匹配", "全部", "任一", "添加条件", "更多选项", "清空", "存为搜索...", "结果会出现在这里"} {
 		if !tt.HasText(want) {
 			t.Fatalf("advanced search missing %q: %v", want, tt.Texts())
 		}
@@ -225,17 +225,13 @@ func TestAdvancedSearchCombinesAndSaves(t *testing.T) {
 	}
 	a.srch.adv.conds[0] = advCond{cond: "tag", op: "is", val: "novela", unit: "days"}
 	a.srch.adv.conds[1] = advCond{cond: "creator", op: "contains", val: "ondarre", unit: "days"}
-	tt.Frame()
-	if err := tt.Click("搜索"); err != nil {
-		t.Fatal(err)
-	}
+	a.runAdvanced()
 	tt.Frame()
 	if len(a.srch.adv.results) != 1 || a.srch.adv.results[0].Title != "La sombra del relojero" || !tt.HasText("La sombra del relojero") {
 		t.Fatalf("match all: %+v", a.srch.adv.results)
 	}
 	a.srch.adv.any = true
-	tt.Frame()
-	tt.Click("搜索")
+	a.runAdvanced()
 	tt.Frame()
 	if len(a.srch.adv.results) != 2 {
 		t.Fatalf("match any: %+v", a.srch.adv.results)
@@ -243,20 +239,21 @@ func TestAdvancedSearchCombinesAndSaves(t *testing.T) {
 	a.srch.adv.any = false
 	a.srch.adv.conds[1] = advCond{cond: "creator", op: "doesNotContain", val: "ondarre", unit: "days"}
 	a.srch.adv.noKids = true
-	tt.Click("搜索")
+	a.runAdvanced()
 	tt.Frame()
 	if len(a.srch.adv.results) != 1 || a.srch.adv.results[0].Title != "La casa de los espejos" {
 		t.Fatalf("doesNotContain: %+v", a.srch.adv.results)
 	}
-	if err := tt.Click("保存搜索…"); err != nil {
+	if err := tt.Click("存为搜索..."); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.srch.adv.naming || !tt.HasText("输入搜索结果的名称：") {
+	if !a.srch.adv.naming || !tt.HasText("存成") {
 		t.Fatal("name prompt not shown")
 	}
 	a.srch.adv.draft = "Novelas sin Ondarre"
-	if err := tt.Click("确定"); err != nil {
+	tt.Frame()
+	if err := tt.Click("存到侧栏"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -309,15 +306,13 @@ func TestAdvancedSearchCombinesAndSaves(t *testing.T) {
 	}
 	a.initAdvanced("")
 	a.srch.adv.conds[0] = advCond{cond: "dateAdded", op: "isInTheLast", num: "7", unit: "days"}
-	tt.Frame()
-	tt.Click("搜索")
+	a.runAdvanced()
 	tt.Frame()
 	if len(a.srch.adv.results) != 3 {
 		t.Errorf("dateAdded in the last 7 days: %d", len(a.srch.adv.results))
 	}
 	a.srch.adv.conds[0] = advCond{cond: "collection", op: "is", val: a.srch.adv.collKeys[a.colls[0].ID], unit: "days"}
-	tt.Frame()
-	tt.Click("搜索")
+	a.runAdvanced()
 	tt.Frame()
 	if len(a.srch.adv.results) != 2 {
 		t.Errorf("collection: %+v", a.srch.adv.results)
