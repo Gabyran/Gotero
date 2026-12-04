@@ -79,47 +79,131 @@ func mapTeXmarkup(tex string) string {
 	return tex
 }
 
+type preparedTexPair struct {
+	tex          string
+	bare         string
+	value        string
+	hasBackslash bool
+	hasDollar    bool
+}
+
+var (
+	preparedTexAll   []preparedTexPair
+	preparedTexPlain []preparedTexPair
+)
+
+func init() {
+	stripBraces := strings.NewReplacer("{", "", "}", "")
+	preparedTexAll = make([]preparedTexPair, 0, len(texToUnicode))
+	for _, pair := range texToUnicode {
+		bare := stripBraces.Replace(pair.tex)
+		if bare == pair.tex {
+			bare = ""
+		}
+		p := preparedTexPair{
+			tex:          pair.tex,
+			bare:         bare,
+			value:        pair.value,
+			hasBackslash: strings.IndexByte(pair.tex, '\\') >= 0,
+			hasDollar:    strings.IndexByte(pair.tex, '$') >= 0,
+		}
+		preparedTexAll = append(preparedTexAll, p)
+		if !p.hasBackslash && !p.hasDollar {
+			preparedTexPlain = append(preparedTexPlain, p)
+		}
+	}
+}
+
+func needsSpaceCollapse(s string) bool {
+	prevSpace := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 0x80 {
+			return true
+		}
+		if c == ' ' {
+			if prevSpace {
+				return true
+			}
+			prevSpace = true
+			continue
+		}
+		if c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f' {
+			return true
+		}
+		prevSpace = false
+	}
+	return false
+}
+
 func unescapeBibTeX(value string) string {
 	if len(value) < 2 {
 		return value
 	}
-	value = accentPairRe.ReplaceAllStringFunc(value, func(m string) string {
-		g := accentPairRe.FindStringSubmatch(m)
-		return "{" + g[1] + g[2] + "}"
-	})
-	value = accentLetterRe.ReplaceAllStringFunc(value, func(m string) string {
-		g := accentLetterRe.FindStringSubmatch(m)
-		return "{" + g[1] + " " + g[2] + "}"
-	})
-	value = mapTeXmarkup(value)
-	for _, pair := range texToUnicode {
+	hasBackslash := strings.IndexByte(value, '\\') >= 0
+	hasDollar := strings.IndexByte(value, '$') >= 0
+	if hasBackslash {
+		value = accentPairRe.ReplaceAllStringFunc(value, func(m string) string {
+			g := accentPairRe.FindStringSubmatch(m)
+			return "{" + g[1] + g[2] + "}"
+		})
+		value = accentLetterRe.ReplaceAllStringFunc(value, func(m string) string {
+			g := accentLetterRe.FindStringSubmatch(m)
+			return "{" + g[1] + " " + g[2] + "}"
+		})
+	}
+	if hasBackslash || hasDollar {
+		value = mapTeXmarkup(value)
+		hasBackslash = strings.IndexByte(value, '\\') >= 0
+		hasDollar = strings.IndexByte(value, '$') >= 0
+	}
+	pairs := preparedTexPlain
+	if hasBackslash || hasDollar {
+		pairs = preparedTexAll
+	}
+	for _, pair := range pairs {
+		if pair.hasBackslash && !hasBackslash {
+			continue
+		}
+		if pair.hasDollar && !hasDollar {
+			continue
+		}
 		for strings.Contains(value, pair.tex) {
-			value = strings.Replace(value, pair.tex, pair.value, 1)
+			value = strings.ReplaceAll(value, pair.tex, pair.value)
 		}
-		bare := strings.NewReplacer("{", "", "}", "").Replace(pair.tex)
-		for strings.Contains(value, bare) {
-			value = strings.Replace(value, bare, pair.value, 1)
+		if pair.bare != "" {
+			for strings.Contains(value, pair.bare) {
+				value = strings.ReplaceAll(value, pair.bare, pair.value)
+			}
 		}
 	}
-	if loc := dollarRe.FindStringIndex(value); loc != nil {
-		value = value[:loc[0]] + value[loc[0]+1:loc[1]-1] + value[loc[1]:]
+	if strings.IndexByte(value, '$') >= 0 {
+		if loc := dollarRe.FindStringIndex(value); loc != nil {
+			value = value[:loc[0]] + value[loc[0]+1:loc[1]-1] + value[loc[1]:]
+		}
 	}
-	value = killBracesRe.ReplaceAllString(value, "$1")
-	runes := []rune(value)
-	if len(runes) > 0 && runes[0] == '{' {
-		runes = runes[1:]
+	if strings.IndexByte(value, '{') >= 0 || strings.IndexByte(value, '}') >= 0 {
+		value = killBracesRe.ReplaceAllString(value, "$1")
+		if len(value) > 0 && value[0] == '{' {
+			value = value[1:]
+		}
 	}
-	value = chopSlashRe.ReplaceAllString(string(runes), "$1$2")
-	value = chopSlashRe.ReplaceAllString(value, "$1$2")
-	runes = []rune(value)
-	if len(runes) > 1 && runes[0] == '\\' && strings.ContainsRune("#$%&~_^\\{}", runes[1]) {
-		runes = runes[1:]
+	if strings.IndexByte(value, '\\') >= 0 {
+		value = chopSlashRe.ReplaceAllString(value, "$1$2")
+		value = chopSlashRe.ReplaceAllString(value, "$1$2")
+		runes := []rune(value)
+		if len(runes) > 1 && runes[0] == '\\' && strings.ContainsRune("#$%&~_^\\{}", runes[1]) {
+			runes = runes[1:]
+		}
+		if len(runes) > 1 && runes[len(runes)-1] == '\\' && strings.ContainsRune("#$%&~_^\\{}", runes[len(runes)-2]) {
+			runes = runes[:len(runes)-1]
+		}
+		value = doubleSlashRe.ReplaceAllString(string(runes), `\`)
 	}
-	if len(runes) > 1 && runes[len(runes)-1] == '\\' && strings.ContainsRune("#$%&~_^\\{}", runes[len(runes)-2]) {
-		runes = runes[:len(runes)-1]
+	if needsSpaceCollapse(value) {
+		return jsSpaceRunRe.ReplaceAllString(value, " ")
 	}
-	value = doubleSlashRe.ReplaceAllString(string(runes), `\`)
-	return jsSpaceRunRe.ReplaceAllString(value, " ")
+	return value
 }
 
 var (

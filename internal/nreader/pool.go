@@ -42,8 +42,14 @@ func (p *Pool) Get(w, h int) *image.RGBA {
 	k := bufferKey{W: w, H: h}
 	p.mu.Lock()
 	if stack := p.free[k]; len(stack) > 0 {
-		img := stack[len(stack)-1]
-		p.free[k] = stack[:len(stack)-1]
+		last := len(stack) - 1
+		img := stack[last]
+		stack[last] = nil
+		if last == 0 {
+			delete(p.free, k)
+		} else {
+			p.free[k] = stack[:last]
+		}
 		p.idle--
 		p.bytes -= imageBytes(w, h)
 		p.live++
@@ -93,9 +99,16 @@ func (p *Pool) trimLocked(n int) {
 		dropped := false
 		for k, stack := range p.free {
 			if len(stack) == 0 {
+				delete(p.free, k)
 				continue
 			}
-			p.free[k] = stack[:len(stack)-1]
+			last := len(stack) - 1
+			stack[last] = nil
+			if last == 0 {
+				delete(p.free, k)
+			} else {
+				p.free[k] = stack[:last]
+			}
 			p.idle--
 			p.bytes -= imageBytes(k.W, k.H)
 			n--

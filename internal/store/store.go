@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/plugins/sqlite"
@@ -15,12 +16,16 @@ import (
 var schemaSQL string
 
 type Store struct {
-	db     *sqlite.DB
-	ctx    context.Context
-	dir    string
-	gen    atomic.Int64
-	fnd    finder
-	webdav *webdavSyncState
+	db         *sqlite.DB
+	ctx        context.Context
+	dir        string
+	gen        atomic.Int64
+	fnd        finder
+	webdav     *webdavSyncState
+	prefMu     sync.RWMutex
+	prefVals   map[string]string
+	prefLoaded bool
+	prefSeq    uint64
 }
 
 func Open(path string) (*Store, error) {
@@ -107,9 +112,16 @@ type Stmt struct {
 	Args []any
 }
 
+func containsPrefsSQL(q string) bool {
+	return strings.Contains(strings.ToLower(q), "prefs")
+}
+
 func (s *Store) Exec(q string, args ...any) error {
 	s.gen.Add(1)
 	_, err := s.db.Execute(s.ctx, q, args...)
+	if err == nil && containsPrefsSQL(q) {
+		s.invalidatePrefs()
+	}
 	return err
 }
 
@@ -118,11 +130,18 @@ func (s *Store) Batch(stmts []Stmt) error {
 		return nil
 	}
 	s.gen.Add(1)
+	touchesPrefs := false
 	out := make([]sqlite.Statement, len(stmts))
 	for i, st := range stmts {
+		if !touchesPrefs && containsPrefsSQL(st.SQL) {
+			touchesPrefs = true
+		}
 		out[i] = sqlite.Statement{SQL: st.SQL, Args: st.Args}
 	}
 	_, err := s.db.Transaction(s.ctx, out)
+	if err == nil && touchesPrefs {
+		s.invalidatePrefs()
+	}
 	return err
 }
 

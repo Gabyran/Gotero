@@ -72,6 +72,8 @@ type nativeOptions struct {
 	Find               string
 	Attachments        []readerAttachItem
 	OnSwitchAttachment func(id int64)
+	Pool               *nreader.Pool
+	SkipFreeOS         bool
 }
 
 type bitmapEntry struct {
@@ -236,6 +238,10 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	}
 	first := newReaderPane()
 	second := newReaderPane()
+	pool := opts.Pool
+	if pool == nil {
+		pool = nreader.NewPool(2, int64(budget.PoolMB)<<20)
+	}
 	r := &nativeReader{
 		readerPane:   first,
 		panes:        [2]*readerPane{first, second},
@@ -243,7 +249,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 		doc:          doc,
 		opts:         opts,
 		tl:           nreader.NewTextLayer(doc),
-		pool:         nreader.NewPool(2, int64(budget.PoolMB)<<20),
+		pool:         pool,
 		bmps:         map[nreader.TileKey]*bitmapEntry{},
 		maxBitmaps:   budget.Bitmaps,
 		maxBitmapMem: int64(budget.BitmapsMB) << 20,
@@ -294,12 +300,26 @@ func (r *nativeReader) close() {
 	}
 	r.fillWG.Wait()
 	r.sched.Stop()
+	r.drain()
+	for k := range r.bmps {
+		r.dropBitmap(k)
+	}
+	r.wants = nil
+	r.thumbKeys = nil
+	r.cache.Clear()
+	r.freeRetired()
+	if r.opts.Pool == nil {
+		r.pool.Trim()
+	}
+	r.tl.Forget()
 	_ = r.doc.Close()
 	if r.prevLimit > 0 {
 		debug.SetMemoryLimit(r.prevLimit)
 		r.prevLimit = 0
 	}
-	debug.FreeOSMemory()
+	if !r.opts.SkipFreeOS {
+		debug.FreeOSMemory()
+	}
 	if r.dispose != nil {
 		r.dispose()
 		r.dispose = nil

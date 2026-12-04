@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -17,16 +19,17 @@ import (
 )
 
 type readerTab struct {
-	att    int64
-	key    string
-	title  string
-	author string
-	group  string
-	page   int
-	find   string
-	r      *nativeReader
-	flow   *flowReader
-	used   int64
+	att        int64
+	key        string
+	title      string
+	author     string
+	group      string
+	page       int
+	find       string
+	r          *nativeReader
+	flow       *flowReader
+	used       int64
+	openedOnce bool
 }
 
 func (t *readerTab) loaded() bool { return t.r != nil || t.flow != nil }
@@ -77,6 +80,65 @@ type readerTabs struct {
 	prevLimit    int64
 	limited      bool
 	uri          string
+	pool         *nreader.Pool
+	libID        int
+	libType      string
+	freeMu       sync.Mutex
+	freeTimer    *time.Timer
+}
+
+func (a *App) sharedReaderPool(poolMB int) *nreader.Pool {
+	ts := a.tabs()
+	if ts.pool == nil {
+		if poolMB <= 0 {
+			poolMB = 48
+		}
+		ts.pool = nreader.NewPool(4, int64(poolMB)<<20)
+	}
+	return ts.pool
+}
+
+func (a *App) readerDefaultLibrary() (int, string) {
+	ts := a.tabs()
+	if ts.libID != 0 {
+		return ts.libID, ts.libType
+	}
+	libID := 1
+	libType := connector.LibraryTypeUser
+	if libs, err := a.st.Libraries(context.Background()); err == nil && len(libs) > 0 {
+		libID = libs[0].ID
+		libType = string(libs[0].Type)
+	}
+	ts.libID = libID
+	ts.libType = libType
+	return libID, libType
+}
+
+func (a *App) scheduleFreeOSMemory() {
+	ts := a.tabs()
+	ts.freeMu.Lock()
+	if ts.freeTimer != nil {
+		ts.freeTimer.Reset(250 * time.Millisecond)
+		ts.freeMu.Unlock()
+		return
+	}
+	ts.freeTimer = time.AfterFunc(250*time.Millisecond, func() {
+		ts.freeMu.Lock()
+		ts.freeTimer = nil
+		ts.freeMu.Unlock()
+		debug.FreeOSMemory()
+	})
+	ts.freeMu.Unlock()
+}
+
+func (a *App) cancelFreeOSMemory() {
+	ts := a.tabs()
+	ts.freeMu.Lock()
+	if ts.freeTimer != nil {
+		ts.freeTimer.Stop()
+		ts.freeTimer = nil
+	}
+	ts.freeMu.Unlock()
 }
 
 func (a *App) tabs() *readerTabs { return &a.readerTabsState }
@@ -258,6 +320,97 @@ func (a *App) openTab(att int64) {
 	a.openTabFind(att, "")
 }
 
+func (a *App) markTabOpened(tab *readerTab) {
+	if tab == nil || tab.openedOnce {
+		return
+	}
+	tab.openedOnce = true
+	a.startPDFAnnotationImport(tab.att)
+	a.pluginReaderChanged(tab.att, "open")
+}
+
+// openTabs opens multiple attachments in tabs efficiently:
+// metadata for all attachments is loaded in a single batch query, non-active tabs
+// are added lazily (loaded on demand when selected), and only the final active
+// tab is eagerly opened and rendered.
+func (a *App) openTabs(atts []int64) {
+	if len(atts) == 0 {
+		return
+	}
+	if len(atts) == 1 {
+		a.openTab(atts[0])
+		return
+	}
+	ts := a.tabs()
+	existing := make(map[int64]*readerTab, len(ts.list))
+	for _, t := range ts.list {
+		existing[t.att] = t
+	}
+	needIDs := make([]int64, 0, len(atts))
+	seen := make(map[int64]bool, len(atts))
+	for _, att := range atts {
+		if att == 0 || seen[att] {
+			continue
+		}
+		seen[att] = true
+		if existing[att] == nil {
+			needIDs = append(needIDs, att)
+		}
+	}
+	metas := a.tabMetaByIDs(needIDs)
+	checkDisk := ts.load == nil && ts.loadFlow == nil
+
+	var addedTabs []*readerTab
+	var last *readerTab
+	for _, att := range atts {
+		if t := existing[att]; t != nil {
+			last = t
+			continue
+		}
+		m, ok := metas[att]
+		if !ok || m.key == "" {
+			continue
+		}
+		if checkDisk && !a.tabMetaUsable(m) {
+			continue
+		}
+		tab := &readerTab{
+			att:    att,
+			key:    m.key,
+			title:  a.formatTabMetaTitle(m),
+			author: m.author,
+		}
+		ts.list = append(ts.list, tab)
+		existing[att] = tab
+		addedTabs = append(addedTabs, tab)
+		last = tab
+	}
+	if last == nil {
+		return
+	}
+	if !last.loaded() {
+		if err := a.loadTab(last); err != nil {
+			// Remove newly added broken tab instead of leaving a dangling entry.
+			if idx := a.tabIndex(last); idx >= 0 && len(addedTabs) > 0 && addedTabs[len(addedTabs)-1] == last {
+				ts.list = append(ts.list[:idx:idx], ts.list[idx+1:]...)
+				addedTabs = addedTabs[:len(addedTabs)-1]
+			}
+			a.setStatus(tr("阅读器打不开：") + err.Error())
+			if len(addedTabs) > 0 {
+				a.selectTab(addedTabs[len(addedTabs)-1])
+			}
+			return
+		}
+		a.markTabOpened(last)
+	}
+	a.selectTab(last)
+	if len(addedTabs) > 1 {
+		a.setStatus(trf("已打开 %d 个标签页", len(addedTabs)))
+	} else {
+		a.setStatus("已打开 " + last.title)
+	}
+}
+
 func (a *App) openTabFind(att int64, find string) {
 	ts := a.tabs()
 	for _, t := range ts.list {
@@ -267,18 +420,29 @@ func (a *App) openTabFind(att int64, find string) {
 			return
 		}
 	}
-	key, err := a.st.ItemKey(att)
-	if err != nil {
-		a.setStatus(err.Error())
-		return
+	metas := a.tabMetaByIDs([]int64{att})
+	m, ok := metas[att]
+	var key, title, author string
+	if ok && m.key != "" {
+		key = m.key
+		title = a.formatTabMetaTitle(m)
+		author = m.author
+	} else {
+		var err error
+		key, err = a.st.ItemKey(att)
+		if err != nil {
+			a.setStatus(err.Error())
+			return
+		}
+		title = a.tabTitle(att, key)
+		author = a.tabAuthor(att)
 	}
-	tab := &readerTab{att: att, key: key, title: a.tabTitle(att, key), author: a.tabAuthor(att), find: find}
+	tab := &readerTab{att: att, key: key, title: title, author: author, find: find}
 	if err := a.loadTab(tab); err != nil {
 		a.setStatus(tr("阅读器打不开：") + err.Error())
 		return
 	}
-	a.startPDFAnnotationImport(att)
-	a.pluginReaderChanged(att, "open")
+	a.markTabOpened(tab)
 	if cur := ts.cur; cur != nil && a.st.Pref(prefOpenInTab, "true") == "false" {
 		if i := a.tabIndex(cur); i >= 0 {
 			ts.list[i] = tab
@@ -299,7 +463,6 @@ func (a *App) openTabFind(att int64, find string) {
 	ts.list = append(ts.list, tab)
 	a.selectTab(tab)
 	a.setStatus("已打开 " + tab.title)
-	a.saveTabSession()
 }
 
 func (a *App) findInTab(tab *readerTab, find string) {
@@ -385,21 +548,19 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 	if err != nil {
 		return nil, err
 	}
-	libID := 1
-	libType := connector.LibraryTypeUser
-	if libs, err := a.st.Libraries(context.Background()); err == nil && len(libs) > 0 {
-		libID = libs[0].ID
-		libType = string(libs[0].Type)
-	}
+	libID, libType := a.readerDefaultLibrary()
+	poolMB := a.st.PrefInt("reader.poolMB", 48)
 	w := a.win
 	r := newNativeReader(doc, nativeOptions{
 		Budget: nativeBudget{
 			CacheMB:    a.st.PrefInt("reader.cacheMB", 96),
-			PoolMB:     a.st.PrefInt("reader.poolMB", 48),
+			PoolMB:     poolMB,
 			Bitmaps:    a.st.PrefInt("reader.bitmapSlots", 18),
 			BitmapsMB:  a.st.PrefInt("reader.bitmapMB", 96),
 			MemLimitMB: a.st.PrefInt("reader.memLimitMB", 160),
 		},
+		Pool:               a.sharedReaderPool(poolMB),
+		SkipFreeOS:         true,
 		Key:                tab.key,
 		Title:              tab.title,
 		Author:             a.readerAuthor(),
@@ -494,7 +655,7 @@ func (a *App) selectTab(tab *readerTab) {
 		a.heatLeave()
 		if prev.r != nil {
 			prev.r.suspend()
-			defer debug.FreeOSMemory()
+			a.scheduleFreeOSMemory()
 		}
 		if prev.flow != nil {
 			prev.flow.saveState()
@@ -510,6 +671,7 @@ func (a *App) selectTab(tab *readerTab) {
 				a.setStatus(tr("阅读器打不开：") + err.Error())
 				return
 			}
+			a.markTabOpened(tab)
 		}
 		if tab.r != nil {
 			tab.r.focusCanvas = true
@@ -556,13 +718,16 @@ func (a *App) unloadIdle() {
 
 func (a *App) releaseLimit() {
 	ts := a.tabs()
-	if !ts.limited {
-		return
-	}
 	for _, t := range ts.list {
 		if t.loaded() {
 			return
 		}
+	}
+	if ts.pool != nil {
+		ts.pool.Trim()
+	}
+	if !ts.limited {
+		return
 	}
 	ts.limited = false
 	if ts.prevLimit > 0 {
@@ -577,7 +742,9 @@ func (a *App) closeTab(tab *readerTab) {
 	if i < 0 {
 		return
 	}
-	a.pluginReaderChanged(tab.att, "close")
+	if tab.openedOnce {
+		a.pluginReaderChanged(tab.att, "close")
+	}
 	entry := a.closedEntry(tab)
 	if ts.cur == tab {
 		a.heatLeave()
@@ -598,7 +765,7 @@ func (a *App) closeTab(tab *readerTab) {
 	}
 	a.releaseLimit()
 	a.saveTabSession()
-	debug.FreeOSMemory()
+	a.scheduleFreeOSMemory()
 }
 
 func (a *App) closeActiveTab() {
@@ -632,12 +799,16 @@ func (a *App) moveTab(tab *readerTab, to int) {
 
 func (a *App) closeAllTabs() {
 	ts := a.tabs()
+	a.cancelFreeOSMemory()
 	a.heatLeave()
 	for _, t := range ts.list {
 		t.closeReader()
 	}
 	ts.list = nil
 	ts.cur = nil
+	if ts.pool != nil {
+		ts.pool.Trim()
+	}
 	a.releaseLimit()
 }
 
@@ -729,7 +900,9 @@ func (r *nativeReader) suspend() {
 	r.thumbKeys = nil
 	r.cache.Clear()
 	r.freeRetired()
-	r.pool.Trim()
+	if r.opts.Pool == nil {
+		r.pool.Trim()
+	}
 	r.tl.Forget()
 	r.suspended = true
 }

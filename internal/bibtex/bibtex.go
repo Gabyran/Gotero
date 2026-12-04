@@ -103,7 +103,14 @@ func buildEntry(it connector.Item, opts Options) (entry, bool) {
 		add("year", yearOf(plain(d.Field("date"))))
 	}
 	add("volume", text(d.Field("volume")))
-	add("number", text(d.Field("issue")))
+	num := d.Field("issue")
+	if num == "" && d.ItemType == "report" {
+		num = d.Field("reportNumber")
+	}
+	if num == "" && (d.ItemType == "book" || d.ItemType == "bookSection") {
+		num = d.Field("seriesNumber")
+	}
+	add("number", text(num))
 	add("pages", text(pagesValue(d.Field("pages"))))
 	add("publisher", text(d.Field("publisher")))
 	if opts.BibLaTeX {

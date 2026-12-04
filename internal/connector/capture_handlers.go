@@ -377,27 +377,30 @@ func (s *CaptureServer) handleCaptureImport(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	var noteBatch []ItemData
 	for i := range saved {
 		if i < len(notes) {
 			for _, note := range notes[i] {
 				if strings.TrimSpace(note) == "" {
 					continue
 				}
-				_, _ = s.store.SaveItems(ctx, target.Library.ID, []ItemData{{
+				noteBatch = append(noteBatch, ItemData{
 					ItemType:   ItemTypeNote,
 					ParentItem: saved[i].Key,
 					Note:       note,
-				}})
+				})
 			}
 		}
 	}
-
 	if strings.TrimSpace(req.Note) != "" && len(saved) > 0 {
-		_, _ = s.store.SaveItems(ctx, target.Library.ID, []ItemData{{
+		noteBatch = append(noteBatch, ItemData{
 			ItemType:   ItemTypeNote,
 			ParentItem: saved[0].Key,
 			Note:       req.Note,
-		}})
+		})
+	}
+	if len(noteBatch) > 0 {
+		_, _ = s.store.SaveItems(ctx, target.Library.ID, noteBatch)
 	}
 
 	var savedAtts []Item
@@ -480,30 +483,25 @@ func (s *CaptureServer) handleCaptureSave(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	var noteBatch []ItemData
 	var savedAtts []Item
 	for i := range saved {
 		for _, note := range itemNotes[i] {
 			if strings.TrimSpace(note) == "" {
 				continue
 			}
-			if _, err := s.store.SaveItems(ctx, target.Library.ID, []ItemData{{
+			noteBatch = append(noteBatch, ItemData{
 				ItemType:   ItemTypeNote,
 				ParentItem: saved[i].Key,
 				Note:       note,
-			}}); err != nil {
-				writeCaptureJSON(w, http.StatusInternalServerError, map[string]string{"error": "SAVE_NOTE_FAILED"})
-				return
-			}
+			})
 		}
 		if strings.TrimSpace(req.Note) != "" {
-			if _, err := s.store.SaveItems(ctx, target.Library.ID, []ItemData{{
+			noteBatch = append(noteBatch, ItemData{
 				ItemType:   ItemTypeNote,
 				ParentItem: saved[i].Key,
 				Note:       req.Note,
-			}}); err != nil {
-				writeCaptureJSON(w, http.StatusInternalServerError, map[string]string{"error": "SAVE_NOTE_FAILED"})
-				return
-			}
+			})
 		}
 		atts, err := s.saveCaptureAttachments(ctx, target, saved[i], itemAtts[i])
 		if err != nil {
@@ -511,6 +509,12 @@ func (s *CaptureServer) handleCaptureSave(w http.ResponseWriter, r *http.Request
 			return
 		}
 		savedAtts = append(savedAtts, atts...)
+	}
+	if len(noteBatch) > 0 {
+		if _, err := s.store.SaveItems(ctx, target.Library.ID, noteBatch); err != nil {
+			writeCaptureJSON(w, http.StatusInternalServerError, map[string]string{"error": "SAVE_NOTE_FAILED"})
+			return
+		}
 	}
 
 	if len(saved) > 0 {

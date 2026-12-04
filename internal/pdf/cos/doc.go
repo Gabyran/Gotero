@@ -146,6 +146,7 @@ func Open(r io.ReaderAt, size int64, opt Options) (*Doc, error) {
 }
 
 func (d *Doc) Close() error {
+	d.clearCache()
 	if d.closer != nil {
 		return d.closer.Close()
 	}
