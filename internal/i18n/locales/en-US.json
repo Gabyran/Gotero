@@ -41,6 +41,7 @@
   "AMO 非公开渠道签名 · 无需上架商店": "Signed via AMO unlisted channel · No store listing required",
   "API 密钥": "API Key",
   "API 密钥无效，请检查后重试。": "Invalid API key. Please check and try again.",
+  "CAJ 转换失败：%s": "CAJ conversion failed: %s",
   "CCF 推荐等级": "CCF Rank",
   "CSL 样式": "CSL Style",
   "Cursor（放进 mcp.json）": "Cursor (add to mcp.json)",

@@ -59,7 +59,7 @@ func (a *App) attachmentPane(c *ui.Context) {
 		mod = st.ModTime().Format("2006/1/2 15:04:05")
 	}
 	pages := 0
-	if have && ct == "application/pdf" {
+	if have && (ct == "application/pdf" || ct == "application/caj") {
 		pages = a.attPages(d.ID, st.ModTime().UnixNano())
 	}
 	ui.Column(c).Fill().Children(func() {
@@ -94,7 +94,7 @@ func (a *App) attachmentPane(c *ui.Context) {
 						attValue(c, t, attachmentDate(d))
 						label("页数", false)
 						switch {
-						case ct != "application/pdf":
+						case ct != "application/pdf" && ct != "application/caj":
 							attValue(c, t, "—")
 						case pages <= 0:
 							attValue(c, t, "…")

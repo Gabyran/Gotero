@@ -276,8 +276,12 @@ func DecodeJBIG(ctx context.Context, in []byte, width, height, bytesPerLine int)
 		return nil, fmt.Errorf("%w: invalid JBIG dimensions %dx%d", ErrInvalid, width, height)
 	}
 	minBytes := (width + 7) >> 3
-	if bytesPerLine < minBytes {
-		bytesPerLine = ((width + 31) >> 5) << 2
+	expectedBPL := ((width + 31) >> 5) << 2
+	if bytesPerLine == 0 {
+		bytesPerLine = expectedBPL
+	}
+	if bytesPerLine < minBytes || bytesPerLine > expectedBPL {
+		return nil, fmt.Errorf("%w: invalid JBIG stride %d for width %d", ErrInvalid, bytesPerLine, width)
 	}
 	totalBytes := int64(height) * int64(bytesPerLine)
 	if totalBytes <= 0 || totalBytes > maxJBIGOutput {
@@ -292,20 +296,14 @@ func DecodeJBIG(ctx context.Context, in []byte, width, height, bytesPerLine int)
 	}
 	c.initDecode(in)
 
-	lineCap := 8 * (bytesPerLine + 2)
-	if lineCap < width+8 {
-		lineCap = width + 8
-	}
+	lineCap := width + 8
 	bufA := make([]byte, lineCap)
 	bufB := make([]byte, lineCap)
 	bufC := make([]byte, lineCap)
 
 	// prev2 = bufA, prev1 = bufB, cur = bufC
 	prev2, prev1, cur := bufA, bufB, bufC
-	copyLen := 8 * bytesPerLine
-	if copyLen > lineCap {
-		copyLen = lineCap
-	}
+	copyLen := width
 
 	scanlineOffset := bytesPerLine * (height - 1)
 	for row := 0; row < height; row++ {

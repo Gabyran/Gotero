@@ -116,6 +116,12 @@ func (a *App) previewTarget(d *store.Detail) (int64, string) {
 		}
 	}
 	for _, att := range d.Attachments {
+		ct := a.previewTypeOf(att)
+		if ct == "application/caj" {
+			return att.ID, ct
+		}
+	}
+	for _, att := range d.Attachments {
 		switch prekind := previewKind(a.previewTypeOf(att)); prekind {
 		case "epub", "snapshot", "docx", "markdown":
 			return att.ID, a.previewTypeOf(att)

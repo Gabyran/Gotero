@@ -18,7 +18,7 @@ func (s *Store) AnnotationSources(id int64) (int64, []string, error) {
 		return parent, []string{key}, nil
 	}
 	ar, err := s.Query(`SELECT i.key FROM items i JOIN attachments a ON a.item=i.id
-		WHERE i.deleted=0 AND a.parent=? AND a.content_type='application/pdf' ORDER BY a.item`, id)
+		WHERE i.deleted=0 AND a.parent=? AND a.content_type IN ('application/pdf','application/caj') ORDER BY a.item`, id)
 	if err != nil {
 		return 0, nil, err
 	}

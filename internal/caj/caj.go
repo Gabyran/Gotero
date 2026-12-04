@@ -125,7 +125,7 @@ func convertCAJ(ctx context.Context, data []byte) ([]byte, error) {
 	raw.Write(body)
 	raw.WriteString("\r\n")
 
-	repaired, err := repairCAJPageTree(raw.Bytes(), pageNum)
+	repaired, err := repairCAJPageTree(ctx, raw.Bytes(), pageNum)
 	if err != nil {
 		return nil, err
 	}
@@ -240,10 +240,28 @@ type scannedObj struct {
 	pagesRef  uint32 // for Catalog /Pages
 }
 
-func repairCAJPageTree(raw []byte, headerPageNum int) ([]byte, error) {
-	objs := scanIndirectObjects(raw)
-	if len(objs) == 0 {
+const maxPDFObjectNum = 1 << 22
+
+func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]byte, error) {
+	scanned, err := scanIndirectObjects(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(scanned) == 0 {
 		return nil, fmt.Errorf("%w: CAJ 内嵌 PDF 无有效对象", ErrInvalid)
+	}
+
+	// Deduplicate incrementally updated objects, keeping each object's latest definition
+	// while preserving deterministic first-appearance order.
+	var objs []scannedObj
+	objIndex := make(map[uint32]int, len(scanned))
+	for _, o := range scanned {
+		if idx, dup := objIndex[o.num]; dup {
+			objs[idx] = o
+		} else {
+			objIndex[o.num] = len(objs)
+			objs = append(objs, o)
+		}
 	}
 
 	exists := make(map[uint32]*scannedObj, len(objs))
@@ -298,13 +316,12 @@ func repairCAJPageTree(raw []byte, headerPageNum int) ([]byte, error) {
 	}
 
 	// If a valid Catalog already points to an existing Pages object and no parent is missing,
-	// we only need %%EOF and cos.Rewrite.
-	hasValidCatalog := false
+	// point trailer /Root directly at it without overwriting its extra entries.
+	var validCatalogNum uint32
 	for _, cat := range catalogs {
 		if cat.pagesRef != 0 {
 			if target, ok := exists[cat.pagesRef]; ok && target.typ == "Pages" && len(missingParents) == 0 {
-				hasValidCatalog = true
-				break
+				validCatalogNum = cat.num
 			}
 		}
 	}
@@ -312,8 +329,8 @@ func repairCAJPageTree(raw []byte, headerPageNum int) ([]byte, error) {
 	var out bytes.Buffer
 	out.Write(raw)
 
-	if hasValidCatalog {
-		out.WriteString("\n%%EOF\n")
+	if validCatalogNum != 0 {
+		fmt.Fprintf(&out, "\r\ntrailer\r\n<< /Root %d 0 R >>\r\n%%%%EOF\n", validCatalogNum)
 		return out.Bytes(), nil
 	}
 
@@ -427,26 +444,38 @@ func repairCAJPageTree(raw []byte, headerPageNum int) ([]byte, error) {
 		return nil, ErrNoPages
 	}
 
-	// Emit a fresh Catalog pointing to rootPagesNum.
-	// If an old broken Catalog existed, overwrite it with the same object number so
-	// cos.Doc.scan() picks the latest definition.
+	// Preserve an existing Catalog if it already points to rootPagesNum (keeping /PageLabels, /Names, /Metadata).
 	var catalogNum uint32
-	if len(catalogs) > 0 {
-		catalogNum = catalogs[len(catalogs)-1].num
-	} else {
-		catalogNum = allocNum()
+	for _, cat := range catalogs {
+		if cat.pagesRef == rootPagesNum {
+			catalogNum = cat.num
+		}
 	}
-	fmt.Fprintf(&out, "%d 0 obj\r\n<< /Type /Catalog /Pages %d 0 R >>\r\nendobj\r\n", catalogNum, rootPagesNum)
-	out.WriteString("%%EOF\n")
+	if catalogNum == 0 {
+		if len(catalogs) > 0 {
+			catalogNum = catalogs[len(catalogs)-1].num
+		} else {
+			catalogNum = allocNum()
+		}
+		fmt.Fprintf(&out, "%d 0 obj\r\n<< /Type /Catalog /Pages %d 0 R >>\r\nendobj\r\n", catalogNum, rootPagesNum)
+	}
+	fmt.Fprintf(&out, "trailer\r\n<< /Root %d 0 R >>\r\n%%%%EOF\n", catalogNum)
 	return out.Bytes(), nil
 }
 
 // scanIndirectObjects scans top-level PDF indirect objects while skipping stream payloads.
-func scanIndirectObjects(raw []byte) []scannedObj {
+func scanIndirectObjects(ctx context.Context, raw []byte) ([]scannedObj, error) {
 	var objs []scannedObj
 	n := len(raw)
 	i := 0
+	steps := 0
 	for i < n {
+		steps++
+		if ctx != nil && steps&63 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		j := bytes.Index(raw[i:], []byte(" obj"))
 		if j < 0 {
 			break
@@ -493,21 +522,26 @@ func scanIndirectObjects(raw []byte) []scannedObj {
 			continue
 		}
 
-		num := parseUint32Bytes(raw[ns:ne])
+		num, ok := parseObjectNum(raw[ns:ne])
+		if !ok {
+			i = afterObj
+			continue
+		}
 		bodyStart := afterObj
 
 		// Find end of this object, skipping any embedded stream ... endstream section.
+		// Search for "stream" only inside the current object window [searchPos, searchPos+nextEndObj)
+		// to avoid O(N^2) scanning across large files.
 		searchPos := bodyStart
 		endObjPos := -1
 		for searchPos < n {
 			nextEndObj := bytes.Index(raw[searchPos:], []byte("endobj"))
-			nextStream := bytes.Index(raw[searchPos:], []byte("stream"))
 			if nextEndObj < 0 {
 				break
 			}
-			// If a "stream" keyword appears before "endobj" (and is not "endstream"),
-			// jump past the matching "endstream".
-			if nextStream >= 0 && nextStream < nextEndObj {
+			window := raw[searchPos : searchPos+nextEndObj]
+			nextStream := bytes.Index(window, []byte("stream"))
+			if nextStream >= 0 {
 				absStream := searchPos + nextStream
 				isEndStream := absStream >= 3 && bytes.Equal(raw[absStream-3:absStream], []byte("end"))
 				if !isEndStream && isStreamKeyword(raw, absStream) {
@@ -533,11 +567,8 @@ func scanIndirectObjects(raw []byte) []scannedObj {
 			i = n
 		}
 
-		// Trim at "stream" so cos.NewParser only parses the object dictionary.
-		if st := bytes.Index(dictBytes, []byte("stream")); st >= 0 {
-			dictBytes = dictBytes[:st]
-		}
-
+		// cos.NewParser stops naturally at the closing ">>" of the object dictionary,
+		// so we must NOT truncate on raw "stream" substrings (which breaks names like /BitstreamVeraSans).
 		so := scannedObj{num: num}
 		if parsed, err := cos.NewParser(dictBytes).Parse(); err == nil {
 			if d, ok := parsed.(cos.Dict); ok {
@@ -558,7 +589,7 @@ func scanIndirectObjects(raw []byte) []scannedObj {
 		}
 		objs = append(objs, so)
 	}
-	return objs
+	return objs, nil
 }
 
 func isStreamKeyword(b []byte, pos int) bool {
@@ -572,12 +603,18 @@ func isStreamKeyword(b []byte, pos int) bool {
 	return b[end] == '\r' || b[end] == '\n'
 }
 
-func parseUint32Bytes(b []byte) uint32 {
-	var v uint32
+func parseObjectNum(b []byte) (uint32, bool) {
+	var v uint64
 	for _, c := range b {
-		v = v*10 + uint32(c-'0')
+		v = v*10 + uint64(c-'0')
+		if v >= maxPDFObjectNum {
+			return 0, false
+		}
 	}
-	return v
+	if v == 0 {
+		return 0, false
+	}
+	return uint32(v), true
 }
 
 func rewriteAndValidatePDF(ctx context.Context, raw []byte) ([]byte, error) {

@@ -9,62 +9,151 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"gotero/internal/caj"
 	"gotero/internal/pdf/pdfengine"
 	"gotero/internal/pdfapi"
 )
 
+type cajFlight struct {
+	done      chan struct{}
+	cachePath string
+	pdfBytes  []byte
+	err       error
+}
+
+type cajConvertCache struct {
+	mu      sync.Mutex
+	flights map[string]*cajFlight
+}
+
 func (a *App) nativeEngine() pdfapi.Engine {
 	return pdfengine.Engine{}
 }
 
-func (a *App) cajCachePath(raw []byte) string {
-	if a.dir == "" {
+func (a *App) cajCachePath(hash string) string {
+	if a.dir == "" || hash == "" {
 		return ""
 	}
-	sum := sha256.Sum256(raw)
-	return filepath.Join(a.dir, "cache", "caj-pdf", hex.EncodeToString(sum[:])+".pdf")
+	return filepath.Join(a.dir, "cache", "caj-pdf", hash+".pdf")
+}
+
+func writeFileAtomicUnique(dst string, data []byte) error {
+	dir := filepath.Dir(dst)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, "caj-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+func (a *App) openCachedPDFFile(ctx context.Context, cachePath string) (pdfapi.Document, func(), bool) {
+	if cachePath == "" {
+		return nil, nil, false
+	}
+	f, err := os.Open(cachePath)
+	if err != nil {
+		return nil, nil, false
+	}
+	st, serr := f.Stat()
+	if serr != nil || st.Size() <= 0 {
+		f.Close()
+		return nil, nil, false
+	}
+	doc, oerr := a.nativeEngine().Open(ctx, f, st.Size())
+	if oerr != nil {
+		f.Close()
+		return nil, nil, false
+	}
+	return doc, func() { f.Close() }, true
 }
 
 func (a *App) openConvertedCAJ(ctx context.Context, raw []byte) (pdfapi.Document, func(), error) {
-	cachePath := a.cajCachePath(raw)
-	if cachePath != "" {
-		if f, err := os.Open(cachePath); err == nil {
-			if st, serr := f.Stat(); serr == nil && st.Size() > 0 {
-				if doc, oerr := a.nativeEngine().Open(ctx, f, st.Size()); oerr == nil {
-					return doc, func() { f.Close() }, nil
-				}
-			}
-			f.Close()
-		}
+	sum := sha256.Sum256(raw)
+	hash := hex.EncodeToString(sum[:])
+	cachePath := a.cajCachePath(hash)
+
+	if doc, dispose, ok := a.openCachedPDFFile(ctx, cachePath); ok {
+		return doc, dispose, nil
 	}
+
+	// Deduplicate concurrent conversions for the same CAJ content (e.g. thumbnail + preview + tab).
+	a.cajCache.mu.Lock()
+	if a.cajCache.flights == nil {
+		a.cajCache.flights = make(map[string]*cajFlight)
+	}
+	if fl, active := a.cajCache.flights[hash]; active {
+		a.cajCache.mu.Unlock()
+		select {
+		case <-fl.done:
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
+		if fl.err != nil {
+			return nil, nil, fl.err
+		}
+		if doc, dispose, ok := a.openCachedPDFFile(ctx, fl.cachePath); ok {
+			return doc, dispose, nil
+		}
+		doc, err := a.nativeEngine().Open(ctx, bytes.NewReader(fl.pdfBytes), int64(len(fl.pdfBytes)))
+		if err != nil {
+			return nil, nil, err
+		}
+		return doc, nil, nil
+	}
+
+	fl := &cajFlight{done: make(chan struct{})}
+	a.cajCache.flights[hash] = fl
+	a.cajCache.mu.Unlock()
+
+	defer func() {
+		a.cajCache.mu.Lock()
+		delete(a.cajCache.flights, hash)
+		a.cajCache.mu.Unlock()
+		close(fl.done)
+	}()
 
 	pdfBytes, err := caj.ConvertToPDF(ctx, raw)
 	if err != nil {
+		fl.err = err
 		return nil, nil, err
 	}
 
 	if cachePath != "" {
-		if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err == nil {
-			tmp := cachePath + ".tmp"
-			if werr := os.WriteFile(tmp, pdfBytes, 0o600); werr == nil {
-				if rerr := os.Rename(tmp, cachePath); rerr == nil {
-					if f, oerr := os.Open(cachePath); oerr == nil {
-						if doc, derr := a.nativeEngine().Open(ctx, f, int64(len(pdfBytes))); derr == nil {
-							return doc, func() { f.Close() }, nil
-						}
-						f.Close()
-					}
-				} else {
-					_ = os.Remove(tmp)
-				}
+		if werr := writeFileAtomicUnique(cachePath, pdfBytes); werr == nil {
+			fl.cachePath = cachePath
+			if doc, dispose, ok := a.openCachedPDFFile(ctx, cachePath); ok {
+				return doc, dispose, nil
 			}
 		}
 	}
 
+	fl.pdfBytes = pdfBytes
 	doc, err := a.nativeEngine().Open(ctx, bytes.NewReader(pdfBytes), int64(len(pdfBytes)))
 	if err != nil {
+		fl.err = err
 		return nil, nil, err
 	}
 	return doc, nil, nil

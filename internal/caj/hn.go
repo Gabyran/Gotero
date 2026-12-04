@@ -106,7 +106,7 @@ func readHNPageInfos(data []byte, hdr hnHeader) ([]hnPageInfo, error) {
 	for i := 0; i < hdr.pageNum; i++ {
 		off := hdr.tocEndOffset + i*20
 		rec := data[off : off+20]
-		infos[i] = hnPageInfo{
+		info := hnPageInfo{
 			dataOffset:     int(int32(binary.LittleEndian.Uint32(rec[0:4]))),
 			textSize:       int(int32(binary.LittleEndian.Uint32(rec[4:8]))),
 			imagesPerPage:  int(int16(binary.LittleEndian.Uint16(rec[8:10]))),
@@ -114,15 +114,19 @@ func readHNPageInfos(data []byte, hdr hnHeader) ([]hnPageInfo, error) {
 			unk2:           int(int32(binary.LittleEndian.Uint32(rec[12:16]))),
 			nextDataOffset: int(int32(binary.LittleEndian.Uint32(rec[16:20]))),
 		}
+		if info.dataOffset < 0 || info.textSize < 0 || info.dataOffset > len(data) || info.textSize > len(data)-info.dataOffset {
+			return nil, fmt.Errorf("%w: invalid HN page %d bounds", ErrInvalid, i+1)
+		}
+		infos[i] = info
 	}
 	return infos, nil
 }
 
 func readHNTextSection(data []byte, info hnPageInfo) ([]byte, error) {
-	if info.textSize <= 0 {
+	if info.textSize == 0 {
 		return nil, nil
 	}
-	if info.dataOffset < 0 || info.dataOffset+info.textSize > len(data) {
+	if info.dataOffset < 0 || info.textSize < 0 || info.dataOffset > len(data) || info.textSize > len(data)-info.dataOffset {
 		return nil, ErrInvalid
 	}
 	sec := data[info.dataOffset : info.dataOffset+info.textSize]
@@ -217,7 +221,8 @@ func parseHNPage(sec []byte, oldStyle bool) (string, [][4]int) {
 			}
 
 		default:
-			off += 2
+			// Advance only the 2 bytes already consumed by the dispatch code so any
+			// 2 (mod 4)-byte unknown record resynchronizes on the next 0x8001/0x800A marker.
 		}
 	}
 	return cleanHNText(sb.String()), figures
@@ -257,12 +262,12 @@ func findRedundantImages(data []byte, initialOffset, imagesPerPage int) int {
 	sizes := make([]int, 0, imagesPerPage)
 	cur := initialOffset
 	for j := 0; j < imagesPerPage; j++ {
-		if cur < 0 || cur+12 > len(data) {
+		if cur < 0 || cur > len(data) || len(data)-cur < 12 {
 			return imagesPerPage
 		}
 		imgOff := int(int32(binary.LittleEndian.Uint32(data[cur+4 : cur+8])))
 		imgSize := int(int32(binary.LittleEndian.Uint32(data[cur+8 : cur+12])))
-		if imgSize < 0 || imgOff < 0 || imgOff+imgSize > len(data) {
+		if imgSize < 0 || imgOff < 0 || imgOff > len(data) || imgSize > len(data)-imgOff {
 			return imagesPerPage
 		}
 		if j >= stride && imgSize != sizes[j-stride] {
@@ -340,13 +345,13 @@ func convertHN(ctx context.Context, data []byte) ([]byte, error) {
 
 		pageImgs := make([]hnImage, 0, imgCount)
 		for j := 0; j < imgCount; j++ {
-			if curOff < 0 || curOff+12 > len(data) {
+			if curOff < 0 || curOff > len(data) || len(data)-curOff < 12 {
 				return nil, fmt.Errorf("%w: truncated HN image header on page %d", ErrInvalid, i+1)
 			}
 			imgType := int(int32(binary.LittleEndian.Uint32(data[curOff : curOff+4])))
 			imgOff := int(int32(binary.LittleEndian.Uint32(data[curOff+4 : curOff+8])))
 			imgSize := int(int32(binary.LittleEndian.Uint32(data[curOff+8 : curOff+12])))
-			if imgOff < 0 || imgSize <= 0 || imgOff+imgSize > len(data) {
+			if imgOff < 0 || imgSize <= 0 || imgOff > len(data) || imgSize > len(data)-imgOff {
 				return nil, fmt.Errorf("%w: invalid HN image bounds on page %d", ErrInvalid, i+1)
 			}
 			raw := data[imgOff : imgOff+imgSize]
@@ -401,10 +406,13 @@ func decodeHNImage(ctx context.Context, imgType int, raw []byte) (hnImage, error
 		w := int(binary.LittleEndian.Uint32(raw[4:8]))
 		h := int(binary.LittleEndian.Uint32(raw[8:12]))
 		bpp := int(binary.LittleEndian.Uint16(raw[14:16]))
-		if bpp <= 0 {
-			bpp = 1
+		if bpp != 0 && bpp != 1 {
+			return hnImage{}, fmt.Errorf("%w: unsupported JBIG bpp %d", ErrInvalid, bpp)
 		}
-		bpl := ((w*bpp + 31) >> 5) << 2
+		if w <= 0 || h <= 0 || w > maxJBIGDimension || h > maxJBIGDimension {
+			return hnImage{}, fmt.Errorf("%w: invalid JBIG dimensions %dx%d", ErrInvalid, w, h)
+		}
+		bpl := ((w + 31) >> 5) << 2
 		bits, err := DecodeJBIG(ctx, raw[48:], w, h, bpl)
 		if err != nil {
 			return hnImage{}, err

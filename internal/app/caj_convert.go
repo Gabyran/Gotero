@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -135,7 +134,13 @@ func (a *App) convertCAJAttachment(ctx context.Context, attID int64) (connector.
 		return connector.Item{}, err
 	}
 
-	filename, title := cajConvertedPDFName(item.Data.Filename, item.Data.Title)
+	origName := item.Data.Filename
+	if strings.TrimSpace(origName) == "" {
+		if rawPath, _, perr := a.st.AttachmentPath(attID); perr == nil && rawPath != "" {
+			origName = strings.TrimPrefix(strings.TrimPrefix(rawPath, "attachments:"), "storage:")
+		}
+	}
+	filename, title := cajConvertedPDFName(origName, item.Data.Title)
 	if item.Data.ParentItem != "" && title == "PDF" {
 		title = a.childTitle(ctx, dropTarget{lib: lib, parent: item.Data.ParentItem}, "application/pdf", filename)
 	}
@@ -203,7 +208,7 @@ func (a *App) convertCAJToPDF(ids []int64) {
 			case okCount > 0 && firstErr != nil:
 				a.setStatus(trf("已转换 %d/%d 个 CAJ（原文件已保留），部分失败：%s", okCount, len(targets), firstErr.Error()))
 			case firstErr != nil:
-				a.setStatus(fmt.Sprintf("CAJ 转换失败：%s", firstErr.Error()))
+				a.setStatus(trf("CAJ 转换失败：%s", firstErr.Error()))
 			}
 		})
 	})
