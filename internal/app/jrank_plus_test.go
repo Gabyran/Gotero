@@ -262,7 +262,7 @@ func TestJRankSettingsPaneShowsFieldToggles(t *testing.T) {
 	}, 720, 900)
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), "\n")
-	for _, want := range []string{"免密钥的期刊数据", "easyScholar 密钥", "列表和右栏显示哪些榜单", "批量更新", "A&HCI", "CSSCI", "AMI", "北大核心", "用 OpenAlex 的数据"} {
+	for _, want := range []string{"数据从哪来", "OpenAlex", "easyScholar 密钥", "列表里显示哪些", "自动", "批量更新", "A&HCI", "CSSCI", "AMI", "北大核心"} {
 		if !strings.Contains(texts, want) {
 			t.Fatalf("settings pane missing %q", want)
 		}

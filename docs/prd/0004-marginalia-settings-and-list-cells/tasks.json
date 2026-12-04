@@ -345,7 +345,7 @@
       "id": "WP-13",
       "title": "分区改版：期刊分区",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2"
