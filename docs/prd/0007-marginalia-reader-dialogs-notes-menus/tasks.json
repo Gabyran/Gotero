@@ -5,7 +5,7 @@
       "id": "WP-1",
       "title": "阅读器顶栏 r1-a：工具居中、当前颜色收起、显示菜单、页内查找、深色纸面、问答入口",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/reader_native_chrome.go",
@@ -44,7 +44,7 @@
       "id": "WP-2",
       "title": "阅读器选中弹出框与左侧栏：带字弹出框、问问、页签带字带数、筛选挪位、批注卡片点中才出操作",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/reader_sidebar*.go",
@@ -80,7 +80,7 @@
       "id": "WP-3",
       "title": "高级搜索 r2-adv-b：左条件右实时结果，空/无结果/保存/深色状态",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/advsearch*.go",
@@ -108,7 +108,7 @@
       "id": "WP-4",
       "title": "导出 r2-exp-a 与生成参考文献 r2-bib-a",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/export*.go",
@@ -136,7 +136,7 @@
       "id": "WP-5",
       "title": "合并重复、关于窗口与主窗口更新提示卡片",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/duplicates*.go",
@@ -170,7 +170,7 @@
       "id": "WP-6",
       "title": "Word 三个对话框：插入引文、文档偏好、编辑参考文献",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/word_dialog*.go",
@@ -198,7 +198,7 @@
       "id": "WP-7",
       "title": "笔记编辑器 r3-note-a 与笔记中心",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/note_*.go",
@@ -228,7 +228,7 @@
       "id": "WP-8",
       "title": "右键菜单与菜单栏重新分组",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/app.go",

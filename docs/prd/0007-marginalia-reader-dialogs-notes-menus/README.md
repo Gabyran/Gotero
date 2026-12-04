@@ -1,7 +1,7 @@
 ---
 id: PRD-0007
 title: 页边 Marginalia 设计语言：阅读器、独立弹窗、笔记编辑器与右键菜单
-status: in_progress
+status: done
 date: 2026-12-04
 adrs:
   - ADR-0001
