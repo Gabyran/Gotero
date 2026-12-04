@@ -119,6 +119,10 @@ func (s *Store) PutObject(ctx context.Context, lib sync.Library, typ sync.Object
 	if obj == nil {
 		return fmt.Errorf("store: nil object")
 	}
+	if typ == sync.TypeItem {
+		_, err := s.putItemObjects(ctx, lib, []*sync.Object{obj})
+		return err
+	}
 	data := obj.Data
 	if data == nil {
 		data = map[string]any{}
@@ -128,13 +132,6 @@ func (s *Store) PutObject(ctx context.Context, lib sync.Library, typ sync.Object
 	}
 	if obj.Version != 0 {
 		data["version"] = obj.Version
-	}
-	if typ == sync.TypeItem {
-		if mode, _ := data["linkMode"].(string); mode == "linked_file" || mode == "2" {
-			if p, _ := data["path"].(string); p != "" {
-				data["path"] = s.linkedAttachmentStoredPath(p)
-			}
-		}
 	}
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -147,10 +144,6 @@ func (s *Store) PutObject(ctx context.Context, lib sync.Library, typ sync.Object
 		return err
 	}
 	switch typ {
-	case sync.TypeItem:
-		if err := s.writeItem(ctx, lib, obj.Key, data, obj.Version, obj.Synced); err != nil {
-			return err
-		}
 	case sync.TypeCollection:
 		if err := s.writeCollection(lib, obj.Key, data, obj.Version, obj.Synced); err != nil {
 			return err
@@ -513,116 +506,390 @@ func (s *Store) readItem(lib sync.Library, key string) (*itemdata.Record, bool, 
 	return rec, r.Int("synced") != 0, int(r.Int("version")), nil
 }
 
-func (s *Store) writeItem(ctx context.Context, lib sync.Library, key string, data map[string]any, version int, synced bool) error {
-	rec := itemdata.Parse(data)
-	rec.Key = key
-	libID := int(lib.ID)
-	id, err := s.itemID(lib, key)
-	if err != nil {
-		return err
+type preparedItemObj struct {
+	obj       *sync.Object
+	rec       *itemdata.Record
+	rawJSON   string
+	title     string
+	creators  string
+	sortDate  string
+	listable  int
+	id        int64
+	isNew     bool
+	parentID  int64
+}
+
+func (s *Store) ItemIDsByKeys(libID int, keys []string) (map[string]int64, error) {
+	return s.itemIDsByKeys(libID, keys)
+}
+
+func (s *Store) itemIDsByKeys(libID int, keys []string) (map[string]int64, error) {
+	out := make(map[string]int64, len(keys))
+	if len(keys) == 0 {
+		return out, nil
 	}
-	parent := int64(0)
-	if rec.ParentKey != "" {
-		if parent, err = s.itemID(lib, rec.ParentKey); err != nil {
-			return err
+	const chunk = 400
+	for start := 0; start < len(keys); start += chunk {
+		end := start + chunk
+		if end > len(keys) {
+			end = len(keys)
 		}
-	}
-	title, listable := itemTitle(rec), listableType(rec.Type, rec.ParentKey)
-	if rec.Type == "note" {
-		title = noteTitle(rec.Note)
-	}
-	if id == 0 {
-		if err := s.Exec(`INSERT INTO items(key, library, type, parent, parent_key, version, synced, deleted, added, modified, title, creators_sort, date, listable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			key, libID, rec.Type, parent, rec.ParentKey, version, boolInt(synced), boolInt(rec.Deleted),
-			rec.DateAdded, rec.DateModified, title, creatorsSort(rec.Creators), itemSortDate(rec), boolInt(listable)); err != nil {
-			return err
+		part := keys[start:end]
+		args := make([]any, 0, len(part)+1)
+		args = append(args, libID)
+		var ph strings.Builder
+		for i, k := range part {
+			if i > 0 {
+				ph.WriteByte(',')
+			}
+			ph.WriteByte('?')
+			args = append(args, k)
 		}
-		if id, err = s.itemID(lib, key); err != nil {
-			return err
-		}
-		if id == 0 {
-			return fmt.Errorf("store: item %s did not persist", key)
-		}
-	} else {
-		if err := s.Exec(`UPDATE items SET type=?, parent=?, parent_key=?, version=?, synced=?, deleted=?, added=?, modified=?, title=?, creators_sort=?, date=?, listable=? WHERE id=?`,
-			rec.Type, parent, rec.ParentKey, version, boolInt(synced), boolInt(rec.Deleted),
-			rec.DateAdded, rec.DateModified, title, creatorsSort(rec.Creators), itemSortDate(rec), boolInt(listable), id); err != nil {
-			return err
-		}
-	}
-	for _, q := range []string{`DELETE FROM fields WHERE item=?`, `DELETE FROM creators WHERE item=?`, `DELETE FROM tags WHERE item=?`, `DELETE FROM relations WHERE item=?`, `DELETE FROM collection_items WHERE item=?`} {
-		if err := s.Exec(q, id); err != nil {
-			return err
-		}
-	}
-	var stmts []Stmt
-	for _, f := range rec.Fields {
-		stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO fields(item, name, val, val_fold) VALUES(?,?,?,?)`, Args: []any{id, f.Name, f.Value, Fold(f.Value)}})
-	}
-	for ord, c := range rec.Creators {
-		stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO creators(item, ord, first, last, mode, role, last_fold, first_fold) VALUES(?,?,?,?,?,?,?,?)`, Args: []any{id, ord, c.First, c.Last, c.Mode, c.Role, Fold(c.Last), Fold(c.First)}})
-	}
-	for _, tag := range rec.Tags {
-		stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO tags(item, name, type) VALUES(?,?,?)`, Args: []any{id, tag, rec.TagTypes[tag]}})
-	}
-	for pred, objs := range rec.Relations {
-		for _, obj := range objs {
-			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO relations(item, predicate, object) VALUES(?,?,?)`, Args: []any{id, pred, obj}})
-		}
-	}
-	for _, key := range rec.Collections {
-		cid, err := s.collectionID(lib, key)
+		r, err := s.Query(`SELECT key, id FROM items WHERE library=? AND key IN (`+ph.String()+`)`, args...)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if cid != 0 {
-			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO collection_items(coll, item, ord) VALUES(?,?,0)`, Args: []any{cid, id}})
-		}
-	}
-	if rec.Type == "note" {
-		html := rec.Note
-		stmts = append(stmts,
-			Stmt{SQL: `INSERT OR REPLACE INTO notes(item, parent, title, html) VALUES(?,?,?,?)`, Args: []any{id, parent, noteTitle(html), html}},
-			Stmt{SQL: `DELETE FROM annotations WHERE item=?`, Args: []any{id}},
-			Stmt{SQL: `DELETE FROM attachments WHERE item=?`, Args: []any{id}},
-		)
-		if err := s.indexNoteLinks(id, libID, html); err != nil {
-			return err
+		for r.Next() {
+			out[r.Str("key")] = r.Int("id")
 		}
 	}
-	if rec.Type == "attachment" {
-		path := rec.AttachmentPath()
-		stmts = append(stmts,
-			Stmt{SQL: `INSERT OR REPLACE INTO attachments(item, parent, link_mode, content_type, path, sync_state, hash, mtime) VALUES(?,?,?,?,?,?,?,?)`,
-				Args: []any{id, parent, rec.Attachment.LinkMode, rec.Attachment.ContentType, path, 0, rec.Attachment.MD5, rec.Attachment.MTime}},
-			Stmt{SQL: `DELETE FROM notes WHERE item=?`, Args: []any{id}},
-			Stmt{SQL: `DELETE FROM annotations WHERE item=?`, Args: []any{id}},
-		)
+	return out, nil
+}
+
+func (s *Store) collectionIDMap(libID int) (map[string]int64, error) {
+	r, err := s.Query(`SELECT key, id FROM collections WHERE library=?`, libID)
+	if err != nil {
+		return nil, err
 	}
-	if rec.Type == "annotation" {
-		stmts = append(stmts,
-			Stmt{SQL: `INSERT OR REPLACE INTO annotations(item, parent, type, author, text, comment, color, page, sort, position, external) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-				Args: []any{id, parent, itemdata.AnnotationTypeCode(rec.Annotation.Type), rec.Annotation.Author, rec.Annotation.Text,
-					rec.Annotation.Comment, rec.Annotation.Color, rec.Annotation.Page, rec.Annotation.Sort, rec.Annotation.Position, boolInt(rec.Annotation.External)}},
-			Stmt{SQL: `DELETE FROM notes WHERE item=?`, Args: []any{id}},
-			Stmt{SQL: `DELETE FROM attachments WHERE item=?`, Args: []any{id}},
-		)
+	out := make(map[string]int64, r.Len())
+	for r.Next() {
+		out[r.Str("key")] = r.Int("id")
 	}
+	return out, nil
+}
+
+func inlineSearchText(title, creators string, rec *itemdata.Record) string {
+	parts := make([]string, 0, 2+len(rec.Fields)+len(rec.Tags)+1)
+	parts = append(parts, title, creators)
+	for _, f := range rec.Fields {
+		if f.Name == "date" {
+			continue
+		}
+		parts = append(parts, f.Value)
+	}
+	parts = append(parts, rec.Tags...)
+	if rec.Type == "note" && rec.Note != "" {
+		parts = append(parts, model.StripHTML(rec.Note))
+	}
+	return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+}
+
+func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sync.Object) ([]*itemdata.Record, error) {
+	if len(objs) == 0 {
+		return nil, nil
+	}
+	libID := int(lib.ID)
+	lKey := libKey(lib)
+	prepared := make([]preparedItemObj, 0, len(objs))
+	keySet := make(map[string]bool, len(objs)*2)
+	lookupKeys := make([]string, 0, len(objs)*2)
+	needColls := false
+
+	for _, obj := range objs {
+		if obj == nil {
+			return nil, fmt.Errorf("store: nil object")
+		}
+		data := obj.Data
+		if data == nil {
+			data = map[string]any{}
+		}
+		if _, ok := data["key"]; !ok {
+			data["key"] = obj.Key
+		}
+		if obj.Version != 0 {
+			data["version"] = obj.Version
+		}
+		if mode, _ := data["linkMode"].(string); mode == "linked_file" || mode == "2" {
+			if p, _ := data["path"].(string); p != "" {
+				data["path"] = s.linkedAttachmentStoredPath(p)
+			}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return nil, err
+		}
+		rec := itemdata.Parse(data)
+		rec.Key = obj.Key
+		rec.Version = obj.Version
+		title := itemTitle(rec)
+		if rec.Type == "note" {
+			title = noteTitle(rec.Note)
+		}
+		if len(rec.Collections) > 0 {
+			needColls = true
+		}
+		if !keySet[obj.Key] {
+			keySet[obj.Key] = true
+			lookupKeys = append(lookupKeys, obj.Key)
+		}
+		if rec.ParentKey != "" && !keySet[rec.ParentKey] {
+			keySet[rec.ParentKey] = true
+			lookupKeys = append(lookupKeys, rec.ParentKey)
+		}
+		recCopy := rec
+		prepared = append(prepared, preparedItemObj{
+			obj:      obj,
+			rec:      &recCopy,
+			rawJSON:  string(raw),
+			title:    title,
+			creators: creatorsSort(rec.Creators),
+			sortDate: itemSortDate(rec),
+			listable: boolInt(listableType(rec.Type, rec.ParentKey)),
+		})
+	}
+
+	idByKey, err := s.itemIDsByKeys(libID, lookupKeys)
+	if err != nil {
+		return nil, err
+	}
+	var collMap map[string]int64
+	if needColls {
+		collMap, err = s.collectionIDMap(libID)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	stmts := make([]Stmt, 0, len(prepared)*14)
+	insertedInBatch := make(map[string]bool)
+	for i := range prepared {
+		p := &prepared[i]
+		if existing := idByKey[p.obj.Key]; existing != 0 {
+			p.id = existing
+			continue
+		}
+		if insertedInBatch[p.obj.Key] {
+			continue
+		}
+		insertedInBatch[p.obj.Key] = true
+		p.isNew = true
+		parent := int64(0)
+		if p.rec.ParentKey != "" {
+			parent = idByKey[p.rec.ParentKey]
+		}
+		stmts = append(stmts, Stmt{
+			SQL: `INSERT INTO items(key, library, type, parent, parent_key, version, synced, deleted, added, modified, title, creators_sort, date, listable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			Args: []any{
+				p.obj.Key, libID, p.rec.Type, parent, p.rec.ParentKey, p.obj.Version, boolInt(p.obj.Synced), boolInt(p.rec.Deleted),
+				p.rec.DateAdded, p.rec.DateModified, p.title, p.creators, p.sortDate, p.listable,
+			},
+		})
+	}
+
+	var rebuildKeys []string
+	rebuildKeySeen := map[string]bool{}
+	addRebuildKey := func(k string) {
+		if k != "" && !rebuildKeySeen[k] {
+			rebuildKeySeen[k] = true
+			rebuildKeys = append(rebuildKeys, k)
+		}
+	}
+	type noteLinkTask struct {
+		key  string
+		html string
+	}
+	var noteTasks []noteLinkTask
+
+	for i := range prepared {
+		p := &prepared[i]
+		id := idByKey[p.obj.Key]
+		idExpr := `(SELECT id FROM items WHERE library=? AND key=?)`
+		idArgs := []any{libID, p.obj.Key}
+		if id != 0 {
+			idExpr = `?`
+			idArgs = []any{id}
+		}
+
+		hasParent := p.rec.ParentKey != ""
+		parentID := int64(0)
+		parentExpr := `?`
+		parentArgs := []any{int64(0)}
+		if hasParent {
+			if pid := idByKey[p.rec.ParentKey]; pid != 0 {
+				parentID = pid
+				parentArgs = []any{pid}
+			} else if insertedInBatch[p.rec.ParentKey] {
+				parentExpr = `COALESCE((SELECT id FROM items WHERE library=? AND key=?), 0)`
+				parentArgs = []any{libID, p.rec.ParentKey}
+			}
+		}
+
+		stmts = append(stmts, Stmt{
+			SQL: `INSERT INTO sync_object(lib, type, key, version, synced, json) VALUES(?,?,?,?,?,?)
+				ON CONFLICT(lib, type, key) DO UPDATE SET version=excluded.version, synced=excluded.synced, json=excluded.json`,
+			Args: []any{lKey, string(sync.TypeItem), p.obj.Key, p.obj.Version, boolInt(p.obj.Synced), p.rawJSON},
+		})
+
+		if !p.isNew {
+			args := make([]any, 0, 15)
+			args = append(args, p.rec.Type)
+			args = append(args, parentArgs...)
+			args = append(args, p.rec.ParentKey, p.obj.Version, boolInt(p.obj.Synced), boolInt(p.rec.Deleted),
+				p.rec.DateAdded, p.rec.DateModified, p.title, p.creators, p.sortDate, p.listable)
+			args = append(args, idArgs...)
+			stmts = append(stmts,
+				Stmt{
+					SQL:  `UPDATE items SET type=?, parent=` + parentExpr + `, parent_key=?, version=?, synced=?, deleted=?, added=?, modified=?, title=?, creators_sort=?, date=?, listable=? WHERE id=` + idExpr,
+					Args: args,
+				},
+				Stmt{SQL: `DELETE FROM fields WHERE item=` + idExpr, Args: idArgs},
+				Stmt{SQL: `DELETE FROM creators WHERE item=` + idExpr, Args: idArgs},
+				Stmt{SQL: `DELETE FROM tags WHERE item=` + idExpr, Args: idArgs},
+				Stmt{SQL: `DELETE FROM relations WHERE item=` + idExpr, Args: idArgs},
+				Stmt{SQL: `DELETE FROM collection_items WHERE item=` + idExpr, Args: idArgs},
+			)
+		} else if hasParent && parentID == 0 && insertedInBatch[p.rec.ParentKey] {
+			args := append(append([]any{}, parentArgs...), idArgs...)
+			stmts = append(stmts, Stmt{
+				SQL:  `UPDATE items SET parent=` + parentExpr + ` WHERE id=` + idExpr,
+				Args: args,
+			})
+		}
+
+		for _, f := range p.rec.Fields {
+			args := append(append([]any{}, idArgs...), f.Name, f.Value, Fold(f.Value))
+			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO fields(item, name, val, val_fold) VALUES(` + idExpr + `,?,?,?)`, Args: args})
+		}
+		for ord, c := range p.rec.Creators {
+			args := append(append([]any{}, idArgs...), ord, c.First, c.Last, c.Mode, c.Role, Fold(c.Last), Fold(c.First))
+			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO creators(item, ord, first, last, mode, role, last_fold, first_fold) VALUES(` + idExpr + `,?,?,?,?,?,?,?)`, Args: args})
+		}
+		for _, tag := range p.rec.Tags {
+			args := append(append([]any{}, idArgs...), tag, p.rec.TagTypes[tag])
+			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO tags(item, name, type) VALUES(` + idExpr + `,?,?)`, Args: args})
+		}
+		for pred, vals := range p.rec.Relations {
+			for _, v := range vals {
+				args := append(append([]any{}, idArgs...), pred, v)
+				stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO relations(item, predicate, object) VALUES(` + idExpr + `,?,?)`, Args: args})
+			}
+		}
+		if len(p.rec.Collections) > 0 {
+			validColls := p.rec.Collections[:0]
+			for _, ck := range p.rec.Collections {
+				if cid := collMap[ck]; cid != 0 {
+					validColls = append(validColls, ck)
+					args := append([]any{cid}, idArgs...)
+					stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO collection_items(coll, item, ord) VALUES(?,` + idExpr + `,0)`, Args: args})
+				}
+			}
+			p.rec.Collections = validColls
+		}
+		if p.rec.Type == "note" {
+			html := p.rec.Note
+			args := append(append(append([]any{}, idArgs...), parentArgs...), noteTitle(html), html)
+			stmts = append(stmts,
+				Stmt{SQL: `INSERT OR REPLACE INTO notes(item, parent, title, html) VALUES(` + idExpr + `,` + parentExpr + `,?,?)`, Args: args},
+				Stmt{SQL: `DELETE FROM annotations WHERE item=` + idExpr, Args: idArgs},
+				Stmt{SQL: `DELETE FROM attachments WHERE item=` + idExpr, Args: idArgs},
+			)
+			if !p.isNew || len(noteRefKeys(html)) > 0 {
+				noteTasks = append(noteTasks, noteLinkTask{key: p.obj.Key, html: html})
+			}
+		}
+		if p.rec.Type == "attachment" {
+			path := p.rec.AttachmentPath()
+			args := append(append(append([]any{}, idArgs...), parentArgs...), p.rec.Attachment.LinkMode, p.rec.Attachment.ContentType, path, 0, p.rec.Attachment.MD5, p.rec.Attachment.MTime)
+			stmts = append(stmts,
+				Stmt{SQL: `INSERT OR REPLACE INTO attachments(item, parent, link_mode, content_type, path, sync_state, hash, mtime) VALUES(` + idExpr + `,` + parentExpr + `,?,?,?,?,?,?)`, Args: args},
+				Stmt{SQL: `DELETE FROM notes WHERE item=` + idExpr, Args: idArgs},
+				Stmt{SQL: `DELETE FROM annotations WHERE item=` + idExpr, Args: idArgs},
+			)
+		}
+		if p.rec.Type == "annotation" {
+			args := append(append(append([]any{}, idArgs...), parentArgs...),
+				itemdata.AnnotationTypeCode(p.rec.Annotation.Type), p.rec.Annotation.Author, p.rec.Annotation.Text,
+				p.rec.Annotation.Comment, p.rec.Annotation.Color, p.rec.Annotation.Page, p.rec.Annotation.Sort, p.rec.Annotation.Position, boolInt(p.rec.Annotation.External))
+			stmts = append(stmts,
+				Stmt{SQL: `INSERT OR REPLACE INTO annotations(item, parent, type, author, text, comment, color, page, sort, position, external) VALUES(` + idExpr + `,` + parentExpr + `,?,?,?,?,?,?,?,?,?)`, Args: args},
+				Stmt{SQL: `DELETE FROM notes WHERE item=` + idExpr, Args: idArgs},
+				Stmt{SQL: `DELETE FROM attachments WHERE item=` + idExpr, Args: idArgs},
+			)
+		}
+
+		linkArgs := append(append(append([]any{}, idArgs...), libID, p.obj.Key), idArgs...)
+		stmts = append(stmts, Stmt{
+			SQL:  `UPDATE items SET parent=` + idExpr + ` WHERE library=? AND parent_key=? AND parent<>` + idExpr,
+			Args: linkArgs,
+		})
+
+		parentResolved := parentID != 0 || (hasParent && insertedInBatch[p.rec.ParentKey])
+		if p.rec.Type != "attachment" && !parentResolved {
+			text := inlineSearchText(p.title, p.creators, p.rec)
+			bodyArgs := append(append([]any{}, idArgs...), text)
+			searchArgs := append(append([]any{}, idArgs...), tokenize.Index(p.title), tokenize.Index(p.creators), tokenize.Index(text))
+			stmts = append(stmts,
+				Stmt{SQL: `INSERT OR REPLACE INTO bodies(item, text) VALUES(` + idExpr + `,?)`, Args: bodyArgs},
+				Stmt{SQL: `DELETE FROM search WHERE rowid=` + idExpr, Args: idArgs},
+				Stmt{SQL: `INSERT INTO search(rowid, title, creators, body) VALUES(` + idExpr + `,?,?,?)`, Args: searchArgs},
+			)
+		} else {
+			addRebuildKey(p.obj.Key)
+			if parentResolved {
+				addRebuildKey(p.rec.ParentKey)
+			}
+		}
+	}
+
 	if err := s.Batch(stmts); err != nil {
-		return err
+		return nil, err
 	}
-	if err := s.linkChildren(lib, key, id); err != nil {
-		return err
-	}
-	if err := s.rebuildSearch(id); err != nil {
-		return err
-	}
-	if parent != 0 {
-		if err := s.rebuildSearch(parent); err != nil {
-			return err
+
+	if len(noteTasks) > 0 || len(rebuildKeys) > 0 {
+		needLookup := make([]string, 0, len(noteTasks)+len(rebuildKeys))
+		needSeen := map[string]bool{}
+		addNeed := func(k string) {
+			if k != "" && idByKey[k] == 0 && !needSeen[k] {
+				needSeen[k] = true
+				needLookup = append(needLookup, k)
+			}
+		}
+		for _, nt := range noteTasks {
+			addNeed(nt.key)
+		}
+		for _, rk := range rebuildKeys {
+			addNeed(rk)
+		}
+		if len(needLookup) > 0 {
+			fetched, err := s.itemIDsByKeys(libID, needLookup)
+			if err != nil {
+				return nil, err
+			}
+			for k, id := range fetched {
+				idByKey[k] = id
+			}
+		}
+		for _, nt := range noteTasks {
+			if id := idByKey[nt.key]; id != 0 {
+				if err := s.indexNoteLinks(id, libID, nt.html); err != nil {
+					return nil, err
+				}
+			}
+		}
+		for _, rk := range rebuildKeys {
+			if id := idByKey[rk]; id != 0 {
+				if err := s.rebuildSearch(id); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
-	return nil
+
+	recs := make([]*itemdata.Record, len(prepared))
+	for i := range prepared {
+		recs[i] = prepared[i].rec
+	}
+	return recs, nil
 }
 
 func (s *Store) linkChildren(lib sync.Library, parentKey string, parentID int64) error {
@@ -648,7 +915,8 @@ func (s *Store) rebuildSearch(id int64) error {
 	if !r.Next() {
 		return nil
 	}
-	parts := []string{r.Str("title"), r.Str("creators_sort")}
+	title, creators := r.Str("title"), r.Str("creators_sort")
+	parts := []string{title, creators}
 	typ, parent := r.Str("type"), r.Int("parent")
 	fr, err := s.Query(`SELECT name, val FROM fields WHERE item=?`, id)
 	if err != nil {
@@ -705,14 +973,13 @@ func (s *Store) rebuildSearch(id int64) error {
 		}
 	}
 	text := strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
-	if err := s.Exec(`INSERT OR REPLACE INTO bodies(item, text) VALUES(?,?)`, id, text); err != nil {
-		return err
-	}
-	if err := s.Exec(`DELETE FROM search WHERE rowid=?`, id); err != nil {
-		return err
-	}
-	return s.Exec(`INSERT INTO search(rowid, title, creators, body) VALUES(?,?,?,?)`, id,
-		tokenize.Index(r.Str("title")), tokenize.Index(r.Str("creators_sort")), tokenize.Index(text))
+	return s.Batch([]Stmt{
+		{SQL: `INSERT OR REPLACE INTO bodies(item, text) VALUES(?,?)`, Args: []any{id, text}},
+		{SQL: `DELETE FROM search WHERE rowid=?`, Args: []any{id}},
+		{SQL: `INSERT INTO search(rowid, title, creators, body) VALUES(?,?,?,?)`, Args: []any{
+			id, tokenize.Index(title), tokenize.Index(creators), tokenize.Index(text),
+		}},
+	})
 }
 
 func (s *Store) writeCollection(lib sync.Library, key string, data map[string]any, version int, synced bool) error {

@@ -1,11 +1,9 @@
 package app
 
 import (
-	"context"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"gotero/internal/attachname"
 )
 
 const (
@@ -98,58 +96,38 @@ func (a *App) settingsChoice(c *ui.Context, label, pref string, values, labels [
 }
 
 func (a *App) refreshReaderTabTitles() {
-	for _, t := range a.tabs().list {
-		t.title = a.tabTitle(t.att, t.key)
+	list := a.tabs().list
+	if len(list) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(list))
+	for _, t := range list {
+		if t.key != "" {
+			keys = append(keys, t.key)
+		}
+	}
+	metas := a.tabMetaByKeys(keys)
+	for _, t := range list {
+		if m, ok := metas[t.key]; ok {
+			t.title = a.formatTabMetaTitle(m)
+		} else {
+			t.title = a.tabTitle(t.att, t.key)
+		}
 	}
 	a.invalidate()
 }
 
 func (a *App) tabReaderTitle(name, key string) string {
-	ctx := context.Background()
-	libs, err := a.st.Libraries(ctx)
-	if err != nil || len(libs) == 0 {
+	if a.st == nil || key == "" {
 		return name
 	}
-	item, err := a.st.Item(ctx, libs[0].ID, key)
-	if err != nil {
+	metas := a.tabMetaByKeys([]string{key})
+	m, ok := metas[key]
+	if !ok {
 		return name
 	}
-	own := strings.TrimSpace(item.Data.Title)
-	if a.readerTabTitleMode() == "filename" {
-		if name != "" {
-			return name
-		}
-		return own
+	if m.path == "" && name != "" {
+		m.path = name
 	}
-	data := item.Data
-	if data.ParentItem != "" {
-		if parent, err := a.st.Item(ctx, libs[0].ID, data.ParentItem); err == nil {
-			data = parent.Data
-		}
-	}
-	title := strings.TrimSpace(data.Title)
-	if title == "" {
-		title = own
-	}
-	if title == "" {
-		title = name
-	}
-	creator := attachname.FirstCreator(data.ItemType, data.Creators)
-	year := attachname.Year(data.Field("date"))
-	var parts []string
-	if a.readerTabTitleMode() == "creatorYearTitle" {
-		parts = []string{creator, year, title}
-	} else {
-		parts = []string{title, creator, year}
-	}
-	out := parts[:0]
-	for _, p := range parts {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	if len(out) == 0 {
-		return name
-	}
-	return strings.Join(out, " - ")
+	return a.formatTabMetaTitle(m)
 }

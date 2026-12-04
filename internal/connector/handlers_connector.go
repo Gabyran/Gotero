@@ -194,20 +194,24 @@ func (s *Server) handleSaveItems(r *request) (resp, error) {
 		s.sessions.Remove(session.ID)
 		return resp{}, err
 	}
+	var noteItems []ItemData
 	for i := range saved {
 		session.AddItem(keys[i], saved[i])
 		for _, note := range notes[i] {
 			if strings.TrimSpace(note) == "" {
 				continue
 			}
-			if _, err := s.store.SaveItems(ctx, target.Library.ID, []ItemData{{
+			noteItems = append(noteItems, ItemData{
 				ItemType:   ItemTypeNote,
 				ParentItem: saved[i].Key,
 				Note:       note,
-			}}); err != nil {
-				s.sessions.Remove(session.ID)
-				return resp{}, err
-			}
+			})
+		}
+	}
+	if len(noteItems) > 0 {
+		if _, err := s.store.SaveItems(ctx, target.Library.ID, noteItems); err != nil {
+			s.sessions.Remove(session.ID)
+			return resp{}, err
 		}
 	}
 	return statusOnly(201), nil

@@ -89,3 +89,47 @@ func newTestScheduler(doc pdfapi.Document) *Scheduler {
 	cache := NewCache(pool, 8<<20)
 	return NewScheduler(doc, pool, cache, 2)
 }
+
+type ignoreCancelDoc struct {
+	gatedDoc
+}
+
+func (d *ignoreCancelDoc) Render(ctx context.Context, req pdfapi.RenderRequest, dst *image.RGBA) error {
+	d.mu.Lock()
+	ch := d.started[req.Page]
+	if ch == nil {
+		ch = make(chan struct{})
+		d.started[req.Page] = ch
+	}
+	d.mu.Unlock()
+	select {
+	case <-ch:
+	default:
+		close(ch)
+	}
+	<-d.release
+	return nil
+}
+
+func TestSchedulerReturnsBufferOnCancelAndStop(t *testing.T) {
+	// Case 1: Want(nil) cancels while render completes with err==nil (non-writeback path).
+	doc := &ignoreCancelDoc{gatedDoc: *newGatedDoc()}
+	pool := NewPool(4, 8<<20)
+	cache := NewCache(pool, 8<<20)
+	s := NewScheduler(doc, pool, cache, 2)
+	s.Start()
+	s.Want([]Request{schedulerRequest(0), schedulerRequest(1)})
+	doc.waitStarted(t, 0)
+	doc.waitStarted(t, 1)
+	s.Want(nil)
+	close(doc.release)
+	s.Stop()
+	cache.Clear()
+	if st := pool.Stats(); st.Live != 0 {
+		t.Fatalf("pool leaked %d live buffers after Want(nil)+Stop: %+v", st.Live, st)
+	}
+	// Verify no stale canceled results were queued into s.out.
+	for range s.Results() {
+		t.Fatalf("unexpected stale result delivered after Want(nil)")
+	}
+}

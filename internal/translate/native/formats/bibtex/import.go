@@ -43,7 +43,7 @@ func isMacroChar(r rune) bool {
 }
 
 func (p *parser) parse() {
-	kind := ""
+	var kind strings.Builder
 	active := false
 	for {
 		ch, ok := p.read()
@@ -51,7 +51,7 @@ func (p *parser) parse() {
 			break
 		}
 		if ch == '@' {
-			kind = ""
+			kind.Reset()
 			active = true
 			continue
 		}
@@ -59,15 +59,15 @@ func (p *parser) parse() {
 			continue
 		}
 		switch {
-		case kind == "comment":
+		case kind.String() == "comment":
 			p.processComment()
 			active = false
 		case ch == '{':
-			p.beginRecord(kind, '}')
+			p.beginRecord(kind.String(), '}')
 		case ch == '(':
-			p.beginRecord(kind, ')')
+			p.beginRecord(kind.String(), ')')
 		case isTypeChar(ch):
-			kind += string(ch)
+			kind.WriteRune(ch)
 		}
 	}
 }

@@ -87,25 +87,21 @@ func (a *App) copyContent(ctx context.Context, ids []int64, citation bool) (*cit
 }
 
 func (a *App) copyItems(ctx context.Context, ids []int64) ([]map[string]any, error) {
-	items := make([]map[string]any, 0, len(ids))
-	for _, id := range ids {
-		lib, key, err := a.st.ItemLibrary(id)
-		if err != nil {
-			return nil, err
-		}
-		item, err := a.st.Item(ctx, lib, key)
-		if err != nil {
-			return nil, err
-		}
+	loaded, err := a.st.ItemsByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]map[string]any, 0, len(loaded))
+	for _, item := range loaded {
 		switch item.Data.ItemType {
 		case "note", "attachment":
 			continue
 		}
-		data, err := a.itemJSON(ctx, lib, item)
+		data, err := a.itemJSON(ctx, item.Library.ID, item)
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, map[string]any{"key": key, "data": map[string]any(data)})
+		items = append(items, map[string]any{"key": item.Key, "data": map[string]any(data)})
 	}
 	return items, nil
 }

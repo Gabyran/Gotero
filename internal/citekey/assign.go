@@ -12,43 +12,40 @@ func Assign(ctx context.Context, st *store.Store) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if len(missing) == 0 {
+		return 0, nil
+	}
 	taken, err := st.CitationKeys()
 	if err != nil {
 		return 0, err
 	}
-	n := 0
-	var firstErr error
+	updates := make([]store.CitationKeyUpdate, 0, len(missing))
 	for _, d := range missing {
 		if err := ctx.Err(); err != nil {
-			return n, err
+			return 0, err
 		}
 		lib := d.Library
 		if taken[lib] == nil {
 			taken[lib] = map[string]bool{}
 		}
-		item, err := st.Item(ctx, int(lib), d.Key)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		key := FromExtra(item.Data.Field("extra"))
+		key := FromExtra(d.Data.Field("extra"))
 		if key == "" {
-			key = Base(item.Data)
+			key = Base(d.Data)
 		}
 		if key == "" {
 			continue
 		}
 		key = Unique(key, taken[lib])
-		if err := st.SetCitationKeyQuiet(d.ID, key); err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
 		taken[lib][strings.ToLower(key)] = true
-		n++
+		updates = append(updates, store.CitationKeyUpdate{
+			ID:      d.ID,
+			Library: lib,
+			Key:     d.Key,
+			CiteKey: key,
+		})
 	}
-	return n, firstErr
+	if err := st.SetCitationKeysQuiet(updates); err != nil {
+		return 0, err
+	}
+	return len(updates), nil
 }

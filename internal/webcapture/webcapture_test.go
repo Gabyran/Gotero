@@ -403,3 +403,50 @@ func TestCaptureDublinCoreAndPubMedPMID(t *testing.T) {
 		t.Fatalf("Creators = %+v", item.Creators)
 	}
 }
+
+func TestExtractHighwireBookSectionAndReport(t *testing.T) {
+	bookHTML := `<!doctype html><html><head>
+		<meta name="citation_title" content="Citation Graph Normalization">
+		<meta name="citation_author" content="Smith, Alice">
+		<meta name="citation_editor" content="Rossi, Elena">
+		<meta name="citation_book_title" content="Handbook of Digital Libraries">
+		<meta name="citation_publication_date" content="2024/03/10">
+		<meta name="citation_firstpage" content="50">
+		<meta name="citation_lastpage" content="75">
+		<meta name="citation_publisher" content="MIT Press">
+		<meta name="citation_isbn" content="978-0-262-00083-3">
+	</head><body></body></html>`
+
+	item, _, err := Extract("https://books.example.org/ch/1", bookHTML)
+	if err != nil {
+		t.Fatalf("Extract bookSection failed: %v", err)
+	}
+	if item.ItemType != "bookSection" {
+		t.Fatalf("ItemType = %q, want bookSection", item.ItemType)
+	}
+	if item.Field("bookTitle") != "Handbook of Digital Libraries" {
+		t.Fatalf("bookTitle = %q, want Handbook of Digital Libraries", item.Field("bookTitle"))
+	}
+	if len(item.Creators) != 2 || item.Creators[1].CreatorType != "editor" || item.Creators[1].LastName != "Rossi" {
+		t.Fatalf("Creators = %+v, want author + editor", item.Creators)
+	}
+
+	reportHTML := `<!doctype html><html><head>
+		<meta name="citation_title" content="Native Indexing Report">
+		<meta name="citation_author" content="Chen, Wei">
+		<meta name="citation_technical_report_institution" content="Systems Lab">
+		<meta name="citation_technical_report_number" content="TR-2025-001">
+		<meta name="citation_publication_date" content="2025">
+	</head><body></body></html>`
+
+	rep, _, err := Extract("https://lab.example.org/tr/1", reportHTML)
+	if err != nil {
+		t.Fatalf("Extract report failed: %v", err)
+	}
+	if rep.ItemType != "report" {
+		t.Fatalf("ItemType = %q, want report", rep.ItemType)
+	}
+	if rep.Field("institution") != "Systems Lab" || rep.Field("reportNumber") != "TR-2025-001" {
+		t.Fatalf("institution=%q reportNumber=%q", rep.Field("institution"), rep.Field("reportNumber"))
+	}
+}

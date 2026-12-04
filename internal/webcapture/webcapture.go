@@ -524,8 +524,22 @@ func applyHighwire(data *connector.ItemData, pm *pageMeta) {
 			data.SetField("proceedingsTitle", conf)
 		}
 	}
-	if book := pm.first("citation_book_title"); book != "" && data.Field("publicationTitle") == "" {
-		data.SetField("publicationTitle", book)
+	if book := pm.first("citation_book_title"); book != "" {
+		if data.ItemType == "" || data.ItemType == "webpage" {
+			data.ItemType = "bookSection"
+		}
+		if data.ItemType == "bookSection" {
+			if data.Field("bookTitle") == "" {
+				data.SetField("bookTitle", book)
+			}
+		} else if data.Field("publicationTitle") == "" {
+			data.SetField("publicationTitle", book)
+		}
+	}
+	for _, ed := range pm.all("citation_editor") {
+		if c, ok := parseCreatorName(ed, "editor"); ok {
+			data.Creators = append(data.Creators, c)
+		}
 	}
 	if abbr := pm.first("citation_journal_abbrev"); abbr != "" && data.Field("journalAbbreviation") == "" {
 		data.SetField("journalAbbreviation", abbr)
@@ -563,7 +577,7 @@ func applyHighwire(data *connector.ItemData, pm *pageMeta) {
 		}
 	}
 	if inst := pm.first("citation_dissertation_institution"); inst != "" {
-		if data.ItemType == "" {
+		if data.ItemType == "" || data.ItemType == "webpage" {
 			data.ItemType = "thesis"
 		}
 		if data.Field("university") == "" {
@@ -571,11 +585,19 @@ func applyHighwire(data *connector.ItemData, pm *pageMeta) {
 		}
 	}
 	if inst := pm.first("citation_technical_report_institution"); inst != "" {
-		if data.ItemType == "" {
+		if data.ItemType == "" || data.ItemType == "webpage" {
 			data.ItemType = "report"
 		}
 		if data.Field("institution") == "" {
 			data.SetField("institution", inst)
+		}
+	}
+	if rnum := pm.first("citation_technical_report_number"); rnum != "" {
+		if data.ItemType == "" || data.ItemType == "webpage" {
+			data.ItemType = "report"
+		}
+		if data.Field("reportNumber") == "" {
+			data.SetField("reportNumber", rnum)
 		}
 	}
 	if arxiv := pm.first("citation_arxiv_id"); arxiv != "" {
@@ -712,8 +734,13 @@ func applyIdentifiers(data *connector.ItemData, ids Identifiers) {
 			if data.Field("archiveID") == "" {
 				data.SetField("archiveID", "arXiv:"+ids.ArXiv)
 			}
-		} else if data.Field("extra") == "" {
-			data.SetField("extra", fmt.Sprintf("arXiv: %s", ids.ArXiv))
+		} else {
+			extra := data.Field("extra")
+			if extra == "" {
+				data.SetField("extra", fmt.Sprintf("arXiv: %s", ids.ArXiv))
+			} else if !strings.Contains(extra, ids.ArXiv) {
+				data.SetField("extra", extra+"\narXiv: "+ids.ArXiv)
+			}
 		}
 	}
 }
