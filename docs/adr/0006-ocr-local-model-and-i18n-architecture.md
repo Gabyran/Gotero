@@ -21,7 +21,7 @@ Gotero 坚持纯 Go + `mygo` 零 CGO / 零 WebView 主二进制与轻量化分�
 
 ### 1. 原生引擎层：多进程零拷贝池 + 内存预算守卫（已落 `perf/ocr-speedup`）
 
-- **macOS**：通过 `gotero __ocr-worker` 无头子进程池绕过 Vision 进程锁，父子进程通过匿名 unlinked `mmap`（`ExtraFiles` fd 3）+ 紧凑二进制协议（`internal/ocr/protocol.go`）通信；扫描版 PDF 的正立无遮罩 `/DCTDecode` 与 `/JPXDecode` 直出裸流免软件解码重采样（JPEG 直出前经 `DecodeConfig` 核验真实像素上限防解压炸弹），其余单图扫描页按原生分辨率封顶。
+- **macOS**：通过 `gotero __ocr-worker` 无头子进程池绕过 Vision 进程锁，父子进程通过已 unlink 的共享 `mmap` 文件（`ExtraFiles` fd 3）+ 紧凑二进制协议（`internal/ocr/protocol.go`）通信；扫描版 PDF 的正立无遮罩 `/DCTDecode` 与 `/JPXDecode` 直出裸流免软件解码重采样（JPEG 直出前经 `DecodeConfig` 核验真实像素上限防解压炸弹），其余单图扫描页按原生分辨率封顶。
   - **显式关闭 `usesLanguageCorrection`**：实测学术英文论文（`en.pdf` 300 DPI）关闭词典纠错后，词精准率/召回率反而从 `94.5% / 94.7%` 提升至 `95.4% / 95.2%`（不再误改 `tensor2tensor`、`arXiv:1706`、`Łukasz`），`zh.pdf` 与 `scanned.pdf` 为 `0` 行差异，单页提速 `1.5x–3.5x`。
 - **Windows**：多核 MTA 线程池 + 每线程缓存 COM 工厂与 `OcrEngine` + 带质量门槛（有效字符数与字母/汉字占比校验）的文档级语言粘性（遇混合语种页面自动回退全候选评估）。
 - **内存压测硬红线**：

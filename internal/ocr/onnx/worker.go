@@ -71,9 +71,7 @@ func Register() {
 			if modelRoot == "" {
 				return false
 			}
-			mgr := modelmgr.New(modelRoot)
-			_, err := mgr.ResolveActive(nil)
-			return err == nil
+			return modelmgr.New(modelRoot).HasReadyModel()
 		},
 		func(modelRoot string, languages []string, opt ocr.PoolOptions) (ocr.Backend, error) {
 			if modelRoot == "" {

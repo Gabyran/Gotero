@@ -395,7 +395,7 @@ func processPage(
 			boundsOK := true
 			if imgFilter == "DCTDecode" {
 				rw, rh, herr := ocr.CheckEncodedImageBounds(raw, int64(maxPixels)*2)
-				if herr != nil || rw > maxSide || rh > maxSide {
+				if herr != nil || rw != scanInfo.imgW || rh != scanInfo.imgH || rw > maxSide || rh > maxSide {
 					boundsOK = false
 				}
 			}

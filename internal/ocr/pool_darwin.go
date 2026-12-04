@@ -337,13 +337,34 @@ func (p *Pool) release(w *procWorker) {
 		return
 	}
 	// Recycle Vision worker periodically on long multi-hundred-page books so
-	// native CoreML/Espresso caches stay bounded (ADR-0006 §1).
+	// native CoreML/Espresso caches stay bounded (ADR-0006 §1). Spawn the
+	// replacement BEFORE closing the old worker so a spawn failure preserves
+	// pool capacity instead of shrinking it.
 	if w.jobs >= maxJobsPerWorker {
-		devIdx := w.devIdx
-		p.removeWorker(w)
-		w.close()
-		p.maybeReplace(devIdx)
-		return
+		exe, args := getWorkerCommand()
+		if exe != "" {
+			if nw, err := spawnProcWorker(exe, args, w.devIdx); err == nil {
+				p.mu.Lock()
+				if p.closed {
+					p.mu.Unlock()
+					nw.close()
+					w.close()
+					return
+				}
+				for i, cur := range p.workers {
+					if cur == w {
+						p.workers[i] = nw
+						break
+					}
+				}
+				p.mu.Unlock()
+				w.close()
+				p.free <- nw
+				return
+			}
+		}
+		// Replacement spawn failed: keep the healthy existing worker alive.
+		w.jobs = 0
 	}
 	p.free <- w
 }

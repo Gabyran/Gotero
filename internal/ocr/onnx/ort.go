@@ -338,6 +338,14 @@ func (s *Session) RunFloat32(input []float32, shape []int64) ([]float32, []int64
 	}
 	defer s.rt.call(slotReleaseTensorTypeAndShapeInfo, shapeInfo)
 
+	var elemType int32
+	if err := s.rt.checkStatus(s.rt.call(slotGetTensorElementType, shapeInfo, uintptr(unsafe.Pointer(&elemType)))); err != nil {
+		return nil, nil, fmt.Errorf("onnx: GetTensorElementType: %w", err)
+	}
+	if elemType != ortTensorDataTypeFloat {
+		return nil, nil, fmt.Errorf("onnx: unexpected output tensor element type %d (want float32)", elemType)
+	}
+
 	var ndims uintptr
 	if err := s.rt.checkStatus(s.rt.call(slotGetDimensionsCount, shapeInfo, uintptr(unsafe.Pointer(&ndims)))); err != nil {
 		return nil, nil, fmt.Errorf("onnx: GetDimensionsCount: %w", err)

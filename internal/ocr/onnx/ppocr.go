@@ -199,7 +199,7 @@ func (e *Engine) Recognize(ctx context.Context, img *image.RGBA) ([]ocr.Line, er
 			}
 			steps := int(recShape[1])
 			classes := int(recShape[2])
-			if classes > len(e.vocab)+2 || len(e.vocab) > classes+2 {
+			if classes != len(e.vocab) && classes != len(e.vocab)-1 {
 				return nil, fmt.Errorf("onnx: vocab size (%d) does not match model output classes (%d)", len(e.vocab), classes)
 			}
 			stride := steps * classes

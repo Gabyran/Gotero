@@ -59,7 +59,6 @@ func BuiltinPacks() []Pack {
 					SHA256: "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
 					URLs: []string{
 						"https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
-						"https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv5/ch_PP-OCRv5_det_mobile.onnx",
 					},
 				},
 				{
@@ -68,7 +67,6 @@ func BuiltinPacks() []Pack {
 					SHA256: "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
 					URLs: []string{
 						"https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx",
-						"https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv5/ch_PP-OCRv5_rec_mobile.onnx",
 					},
 				},
 			},
@@ -89,7 +87,6 @@ func BuiltinPacks() []Pack {
 					SHA256: "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
 					URLs: []string{
 						"https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
-						"https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv5/ch_PP-OCRv5_det_mobile.onnx",
 					},
 				},
 				{
@@ -98,7 +95,6 @@ func BuiltinPacks() []Pack {
 					SHA256: "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
 					URLs: []string{
 						"https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
-						"https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv5/latin_PP-OCRv5_rec_mobile.onnx",
 					},
 				},
 			},

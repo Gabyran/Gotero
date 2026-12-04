@@ -663,6 +663,34 @@ func (m *Manager) Remove(packID string) error {
 	return nil
 }
 
+// HasReadyModel reports whether the ONNX Runtime library is verified (with
+// pinned SHA-256) and at least one verified local model pack (or custom model)
+// is installed — independent of document language routing.
+func (m *Manager) HasReadyModel() bool {
+	cfg, err := m.LoadConfig()
+	if err != nil {
+		return false
+	}
+	if _, _, err := m.resolveRuntime(cfg); err != nil {
+		return false
+	}
+	if cfg.Model != "" {
+		if _, ok := cfg.CustomModels[cfg.Model]; ok {
+			return true
+		}
+	}
+	for _, p := range m.packs {
+		if p.Kind != KindModel {
+			continue
+		}
+		if st, err := m.Inspect(p.ID); err == nil && st.Status == StatusInstalled &&
+			st.Files["det.onnx"] != "" && st.Files["rec.onnx"] != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // ResolveActive resolves the ONNX runtime library path and verified model file
 // paths for the given document languages.
 func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
@@ -691,21 +719,36 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 		}
 	}
 
-	// Determine compatible candidate pack order strictly respecting script
-	// routing (ADR-0006 §4.3): never silently route CJK/mixed documents to a
-	// Latin-only model, and never silently route accented non-English Latin
-	// documents (e.g. Spanish) to a CJK model.
+	// Determine compatible candidate pack order:
+	// - When languages is empty ("auto"): prefer explicit cfg.Model first, then
+	//   CJK pack, then any installed pack (so Latin-only installations work out
+	//   of the box in auto mode).
+	// - When explicit languages are requested: strictly enforce script-family
+	//   routing (ADR-0006 §4.3) so CJK docs never silently run on a Latin-only
+	//   model and accented Latin docs (e.g. Spanish) never silently run on CJK.
 	var candidates []string
 	routed := RouteModelPack(languages)
-	candidates = append(candidates, routed)
-	if cfg.Model != "" && cfg.Model != routed {
-		if p, ok := m.PackByID(cfg.Model); ok && packCompatibleWithLanguages(p, languages) {
+	if len(languages) == 0 {
+		if cfg.Model != "" {
 			candidates = append(candidates, cfg.Model)
 		}
-	}
-	for _, p := range m.packs {
-		if p.Kind == KindModel && packCompatibleWithLanguages(p, languages) {
-			candidates = append(candidates, p.ID)
+		candidates = append(candidates, routed)
+		for _, p := range m.packs {
+			if p.Kind == KindModel {
+				candidates = append(candidates, p.ID)
+			}
+		}
+	} else {
+		candidates = append(candidates, routed)
+		if cfg.Model != "" && cfg.Model != routed {
+			if p, ok := m.PackByID(cfg.Model); ok && packCompatibleWithLanguages(p, languages) {
+				candidates = append(candidates, cfg.Model)
+			}
+		}
+		for _, p := range m.packs {
+			if p.Kind == KindModel && packCompatibleWithLanguages(p, languages) {
+				candidates = append(candidates, p.ID)
+			}
 		}
 	}
 
@@ -738,12 +781,12 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 }
 
 func packCompatibleWithLanguages(p Pack, languages []string) bool {
+	if len(languages) == 0 {
+		return true
+	}
 	routed := RouteModelPack(languages)
 	if p.ID == routed {
 		return true
-	}
-	if len(languages) == 0 {
-		return p.Script != "latin"
 	}
 	if p.Script == "cjk" {
 		for _, raw := range languages {

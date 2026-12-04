@@ -418,7 +418,7 @@ func (a *App) ocrAdvancedBody(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			ui.Text(c, tr("运行库 SHA-256（可选）")).FontSize(12).TextColor(t.TextMuted)
 			ui.TextInput(c.Key("ocr.adv.rtsha"), &a.ocrSet.rtSHA).FillWidth().
-				Placeholder(tr("留空则仅检查文件存在")).Label(tr("运行库 SHA-256（可选）"))
+				Placeholder(tr("留空将在保存时自动计算并锁定 SHA-256")).Label(tr("运行库 SHA-256（可选）"))
 		})
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			ui.Text(c, tr("自定义镜像源（可选）")).FontSize(12).TextColor(t.TextMuted)

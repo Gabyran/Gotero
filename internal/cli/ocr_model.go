@@ -68,8 +68,7 @@ func runOCRModelStatus(e *env, mgr *modelmgr.Manager, args []string) int {
 		return e.fail(err)
 	}
 	states := mgr.InspectAll()
-	_, activeErr := mgr.ResolveActive(nil)
-	onnxReady := activeErr == nil
+	onnxReady := mgr.HasReadyModel()
 	if *asJSON {
 		return e.printJSON(ocrModelStatusOutput{
 			Root:      mgr.Root(),

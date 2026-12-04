@@ -516,7 +516,10 @@ func TestResolveActiveStrictLanguageFamilyRouting(t *testing.T) {
 		},
 	}
 
-	// Only Latin installed: requesting zh-Hans must error (never silently run Latin on Chinese!).
+	// Only Latin installed:
+	// - HasReadyModel() MUST be true so Linux/Windows without system OCR enable the OCR UI.
+	// - ResolveActive(nil) ("auto") MUST resolve to the installed Latin pack (and respect cfg.Model).
+	// - Explicit zh-Hans MUST still error (never silently run Latin on Chinese!).
 	root1 := t.TempDir()
 	mgr1 := NewWithPacks(root1, []Pack{cjkPack, latinPack})
 	_ = mgr1.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile, RuntimeSHA256: rtSHA})
@@ -525,11 +528,28 @@ func TestResolveActiveStrictLanguageFamilyRouting(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dirL, "det.onnx"), det, 0o644)
 	_ = os.WriteFile(filepath.Join(dirL, "rec.onnx"), recLatin, 0o644)
 
+	if !mgr1.HasReadyModel() {
+		t.Fatal("HasReadyModel must be true when Latin pack + verified runtime are installed")
+	}
+	if active, err := mgr1.ResolveActive(nil); err != nil || active.PackID != PackPPOCRv5Latin {
+		t.Fatalf("ResolveActive(nil) with Latin-only = %+v, err=%v; want %s", active, err, PackPPOCRv5Latin)
+	}
 	if _, err := mgr1.ResolveActive([]string{"es-ES"}); err != nil {
 		t.Fatalf("es-ES with Latin installed failed: %v", err)
 	}
 	if _, err := mgr1.ResolveActive([]string{"zh-Hans"}); err == nil {
 		t.Fatal("zh-Hans must NOT silently fall back to Latin-only pack")
+	}
+
+	// When both packs are installed and user explicitly picks Latin as cfg.Model,
+	// ResolveActive(nil) honors cfg.Model.
+	dirC1 := mgr1.managedDir(cjkPack)
+	_ = os.MkdirAll(dirC1, 0o755)
+	_ = os.WriteFile(filepath.Join(dirC1, "det.onnx"), det, 0o644)
+	_ = os.WriteFile(filepath.Join(dirC1, "rec.onnx"), recCJK, 0o644)
+	_ = mgr1.SaveConfig(Config{Engine: "onnx", Model: PackPPOCRv5Latin, RuntimePath: rtFile, RuntimeSHA256: rtSHA})
+	if active, err := mgr1.ResolveActive(nil); err != nil || active.PackID != PackPPOCRv5Latin {
+		t.Fatalf("ResolveActive(nil) should honor explicit cfg.Model=%s, got %+v err=%v", PackPPOCRv5Latin, active, err)
 	}
 
 	// Only CJK installed: requesting es-ES must error (Chinese model drops Spanish accents!).
