@@ -23,11 +23,11 @@ const (
 )
 
 var exportOptionLabels = map[string]string{
-	optExportNotes:           "导出笔记",
-	optExportFileData:        "导出文件",
-	optIncludeAnnotations:    "包括批注",
+	optExportNotes:           "带上笔记",
+	optExportFileData:        "带上附件文件",
+	optIncludeAnnotations:    "附件里的批注也写进 PDF",
 	"includeAppLinks":        "包括 gotero 链接",
-	"useJournalAbbreviation": "使用缩写的期刊名",
+	"useJournalAbbreviation": "期刊名用缩写",
 	"Export Tags":            "导出标签",
 	"Generate XML IDs":       "生成 XML ID",
 	"Full TEI Document":      "完整 TEI 文档",
@@ -47,17 +47,30 @@ var exportOptionDisplayOrder = []string{
 	"Export Collections",
 }
 
-var exportCharsets = []struct{ label, value string }{
-	{"Unicode (UTF-8)", "UTF-8"},
-	{"Unicode（不含 BOM 的 UTF-8 编码）", "UTF-8xBOM"},
-	{"西欧语言 (Windows-1252)", "windows-1252"},
+var exportCharsets = []struct{ label, value, short string }{
+	{"Unicode (UTF-8)", "UTF-8", "UTF-8"},
+	{"Unicode（不含 BOM 的 UTF-8 编码）", "UTF-8xBOM", "UTF-8 (无 BOM)"},
+	{"西欧语言 (Windows-1252)", "windows-1252", "Windows-1252"},
 }
 
 func exportOptionLabel(name string) string {
 	if label, ok := exportOptionLabels[name]; ok {
-		return label
+		return tr(label)
 	}
 	return name
+}
+
+func exportOptionDesc(name string, f exportFormat) string {
+	switch name {
+	case optExportFileData:
+		if f.target == "bib" {
+			return tr("PDF 会复制到 .bib 旁边，路径写进 file 字段")
+		}
+		return tr("PDF 会复制到导出文件旁边的 files 文件夹")
+	case "useJournalAbbreviation":
+		return tr("用条目里填的期刊缩写")
+	}
+	return ""
 }
 
 func exportOptionOrder(f exportFormat) []string {
@@ -87,7 +100,7 @@ func exportBoolOption(options map[string]any, name string, fallback bool) bool {
 func exportCharsetLabels() []string {
 	labels := make([]string, 0, len(exportCharsets))
 	for _, cs := range exportCharsets {
-		labels = append(labels, cs.label)
+		labels = append(labels, tr(cs.label))
 	}
 	return labels
 }
@@ -95,15 +108,24 @@ func exportCharsetLabels() []string {
 func exportCharsetLabel(value string) string {
 	for _, cs := range exportCharsets {
 		if cs.value == value {
-			return cs.label
+			return tr(cs.label)
 		}
 	}
-	return exportCharsets[0].label
+	return tr(exportCharsets[0].label)
+}
+
+func exportCharsetShortLabel(value string) string {
+	for _, cs := range exportCharsets {
+		if cs.value == value {
+			return tr(cs.short)
+		}
+	}
+	return exportCharsets[0].short
 }
 
 func exportCharsetValue(label string) string {
 	for _, cs := range exportCharsets {
-		if cs.label == label {
+		if cs.label == label || tr(cs.label) == label {
 			return cs.value
 		}
 	}
@@ -171,11 +193,7 @@ func (a *App) syncExportFormat(d *exportDialog, f exportFormat) {
 	if _, ok := f.options[optExportCharset]; ok {
 		d.enc = exportCharsetLabel(d.savedCharset(f))
 	}
-	height := exportDialogHeight(f)
-	if w := a.imp.expWin; w != nil && height != d.height {
-		d.height = height
-		w.SetContentSize(380, height)
-	}
+	d.height = exportDialogHeight(f)
 }
 
 func exportDialogHeight(f exportFormat) int {

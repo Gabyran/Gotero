@@ -47,10 +47,7 @@ func TestCreateBibSavesHTML(t *testing.T) {
 	if err := choosePopover(tt, "用所选条目创建参考文献表…"); err != nil {
 		t.Fatal(err, tt.Texts())
 	}
-	if err := tt.Click("另存为 HTML"); err != nil {
-		t.Fatal(err, tt.Texts())
-	}
-	if err := tt.Click("确定"); err != nil {
+	if err := tt.Click("存成 HTML..."); err != nil {
 		t.Fatal(err, tt.Texts())
 	}
 	a.settle()
