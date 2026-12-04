@@ -265,7 +265,7 @@ func (r *nativeReader) openNoteView(c *ui.Context, key, title, html string) {
 		return
 	}
 	ui.Divider(c)
-	ui.Column(c).Grow(1).Padding(8).Children(func() {
+	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 		r.noteEditor(c, key, html)
 	})
 }

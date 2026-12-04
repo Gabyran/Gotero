@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"gotero/internal/note"
@@ -56,8 +58,25 @@ func loadNoteEditor(st *store.Store, hub *noteHub, id int64) *noteEditor {
 	e.doc.SetSelection(0, 0)
 	e.seen = e.doc.Version()
 	e.rev = hub.rev
-	if lib, _, err := st.ItemLibrary(id); err == nil {
-		e.lib = lib
+	if st != nil {
+		if lib, _, err := st.ItemLibrary(id); err == nil {
+			e.lib = lib
+		}
+		if r, err := st.Query(`SELECT added, modified FROM items WHERE id=?`, id); err == nil && r.Next() {
+			e.added = r.Str("added")
+			e.modified = r.Str("modified")
+		}
+		if e.parent != 0 {
+			if r, err := st.Query(`SELECT title FROM items WHERE id=?`, e.parent); err == nil && r.Next() {
+				e.parentTitle = r.Str("title")
+			}
+			if n, err := st.CountAnnotations(e.parent); err == nil {
+				e.parentAnnots = n
+			}
+			if r, err := st.Query(`SELECT count(*) AS n FROM attachments a JOIN items i ON i.id=a.item WHERE a.parent=? AND i.deleted=0`, e.parent); err == nil && r.Next() {
+				e.parentAtts = int(r.Int("n"))
+			}
+		}
 	}
 	e.dressNoteAtoms(st)
 	return e
@@ -77,6 +96,7 @@ func (e *noteEditor) save(st *store.Store, hub *noteHub) error {
 		return err
 	}
 	e.saved, e.failed = html, ""
+	e.modified = time.Now().UTC().Format("2006-01-02 15:04:05")
 	hub.saved(e.id, html, e)
 	e.rev = hub.rev
 	return nil
