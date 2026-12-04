@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/icons"
 	"gotero/internal/wordint"
 )
 
@@ -21,13 +23,15 @@ type wordPrefsResult struct {
 }
 
 type wordPrefsDialog struct {
+	a     *App
 	win   *mygo.Window
 	prefs wordint.DocPrefs
 
-	styles   []wordPrefsStyle
-	sel      int
-	list     ui.ListState
-	scrolled bool
+	styles     []wordPrefsStyle
+	styleQuery string
+	sel        int
+	list       ui.ListState
+	scrolled   bool
 
 	locale      string
 	localeShown string
@@ -71,6 +75,17 @@ func (a *App) wordPrefsStyles(ctx context.Context) []wordPrefsStyle {
 			continue
 		}
 		out = append(out, wordPrefsStyle{id: s.ID, title: s.Title, class: s.Class})
+	}
+	return out
+}
+
+func (d *wordPrefsDialog) filteredStyleIndices() []int {
+	q := strings.ToLower(strings.TrimSpace(d.styleQuery))
+	out := make([]int, 0, len(d.styles))
+	for i, s := range d.styles {
+		if q == "" || strings.Contains(strings.ToLower(s.title), q) || strings.Contains(strings.ToLower(s.id), q) {
+			out = append(out, i)
+		}
 	}
 	return out
 }
@@ -129,7 +144,13 @@ func (a *App) wordPrefsRun(ctx context.Context, cur wordint.DocPrefs, first bool
 	if err := ctx.Err(); err != nil {
 		return cur, false, err
 	}
-	d := &wordPrefsDialog{prefs: cur, noteType: cur.NoteType, auto: !cur.DelayUpdates, done: make(chan wordPrefsResult, 1)}
+	d := &wordPrefsDialog{
+		a:        a,
+		prefs:    cur,
+		noteType: cur.NoteType,
+		auto:     !cur.DelayUpdates,
+		done:     make(chan wordPrefsResult, 1),
+	}
 	d.styles = a.wordPrefsStyles(ctx)
 	id, locale := a.wordDefaultStyle()
 	styleID := cur.StyleID
@@ -154,7 +175,7 @@ func (a *App) wordPrefsRun(ctx context.Context, cur wordint.DocPrefs, first bool
 		d.locale = "zh-CN"
 	}
 	d.localeShown = bibLocaleLabel(d.locale)
-	d.win = a.wordDlgWindow("文档设置", 520, 520, d.view)
+	d.win = a.wordDlgWindow(tr("文档设置"), 520, 520, d.view)
 	d.win.OnClosed(func() { d.settle(wordPrefsResult{prefs: cur}, false) })
 	a.wordDlgShow(d.win)
 	select {
@@ -167,22 +188,17 @@ func (a *App) wordPrefsRun(ctx context.Context, cur wordint.DocPrefs, first bool
 }
 
 func (d *wordPrefsDialog) view(c *ui.Context) {
-	t := c.Theme()
-	root := ui.Column(c).Fill().Background(t.Surface).Focusable()
+	t := wordDlgApplyTheme(c, d.a)
+	root := ui.Column(c).Fill().Background(t.Background).Focusable()
 	root.Children(func() {
-		wordDlgHeader(c, "文档设置")
-		ui.Column(c).Grow(1).Padding(16, 20).Gap(14).Children(func() {
+		wordDlgPageHeader(c, tr("文档设置"), tr("只对这份 Word 文档生效。"))
+		ui.Column(c).Grow(1).Padding(14, 22).Gap(12).Children(func() {
+			d.viewFilter(c, t)
 			d.viewStyles(c, t)
-			d.viewLocale(c, t)
-			if d.class() == "note" {
-				d.viewNote(c, t)
-			}
-			ui.Row(c).Children(func() {
-				ui.Checkbox(c, &d.auto, "自动更新引文").FontSize(12)
-			})
+			d.viewOptionsCard(c, t)
 		})
-		ui.Divider(c)
-		wordDlgFooter(c, d.cancel, d.ok)
+		ui.Box(c).FillWidth().Height(1).Background(settingsRuleColor(t))
+		d.viewFoot(c, t)
 	})
 	if !d.keyed {
 		d.keyed = true
@@ -196,49 +212,126 @@ func (d *wordPrefsDialog) view(c *ui.Context) {
 	}
 }
 
+func (d *wordPrefsDialog) viewFilter(c *ui.Context, t *ui.Theme) {
+	ui.SearchField(c.Key("word-prefs-filter"), &d.styleQuery).
+		FillWidth().Height(34).Radius(8).FontSize(13).
+		Background(t.Surface).Border(1, t.Border).
+		Placeholder(tr("筛选样式")).Label(tr("筛选样式"))
+}
+
 func (d *wordPrefsDialog) viewStyles(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Grow(1).Gap(6).Children(func() {
-		ui.Text(c, "引文样式").FontSize(12).TextColor(t.TextMuted)
-		ui.Column(c).Grow(1).Border(1, t.Border).Radius(6).Clip().Children(func() {
-			if len(d.styles) == 0 {
-				ui.Row(c).Padding(10).Children(func() {
-					ui.Text(c, "没有装样式").FontSize(12).TextColor(t.TextMuted)
+	ui.Column(c).Grow(1).Background(t.Surface).Border(1, t.Border).Radius(10).Clip().Children(func() {
+		if len(d.styles) == 0 {
+			ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Padding(16).Children(func() {
+				ui.Text(c, tr("没有装样式")).FontSize(12).TextColor(t.TextMuted)
+			})
+			return
+		}
+		filtered := d.filteredStyleIndices()
+		if len(filtered) == 0 {
+			ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Padding(16).Children(func() {
+				ui.Text(c, tr("没有匹配的样式")).FontSize(12).TextColor(t.TextMuted)
+			})
+			return
+		}
+		filteredSel := -1
+		for i, idx := range filtered {
+			if idx == d.sel {
+				filteredSel = i
+				break
+			}
+		}
+		d.list.Selected = &filteredSel
+		d.list.Key = func(i int) any { return d.styles[filtered[i]].id }
+		d.list.SelectionColor = wordDlgRowSelBg(t)
+		d.list.SelectionTextColor = t.Text
+		d.list.KeepAccent = true
+		if !d.scrolled && filteredSel >= 0 {
+			d.scrolled = true
+			d.list.ScrollIntoView(filteredSel)
+		}
+		list := ui.List(c, &d.list, len(filtered), func(i int) {
+			idx := filtered[i]
+			s := d.styles[idx]
+			selected := idx == d.sel
+			ui.Column(c).Children(func() {
+				ui.Row(c).Height(36).Padding(0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, s.title).FontSize(13).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+					if selected {
+						ui.Icon(c, icons.Get("check")).FontSize(14).TextColor(t.Accent).Shrink(0)
+					}
 				})
-				return
-			}
-			d.list.Selected = &d.sel
-			d.list.Key = func(i int) any { return d.styles[i].id }
-			if !d.scrolled {
-				d.scrolled = true
-				d.list.ScrollIntoView(d.sel)
-			}
-			ui.List(c, &d.list, len(d.styles), func(i int) {
-				s := d.styles[i]
-				bg := ui.Transparent
-				if i == d.sel {
-					bg = t.Selection
+				if i < len(filtered)-1 {
+					ui.Box(c).FillWidth().Height(1).Background(settingsRuleColor(t))
 				}
-				ui.Row(c).Height(30).Padding(0, 10).AlignItems(ui.Center).Background(bg).Children(func() {
-					ui.Text(c, s.title).FontSize(12).SingleLine()
-				})
-			}).Grow(1)
-		})
+			})
+		}).Grow(1)
+		if list.Changed() && filteredSel >= 0 && filteredSel < len(filtered) {
+			d.sel = filtered[filteredSel]
+		}
+	})
+}
+
+func (d *wordPrefsDialog) viewOptionsCard(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Background(t.Surface).Border(1, t.Border).Radius(10).Shrink(0).Children(func() {
+		d.viewLocale(c, t)
+		if d.class() == "note" {
+			ui.Box(c).FillWidth().Height(1).Margin(0, 1).Background(settingsRuleColor(t))
+			d.viewNote(c, t)
+		}
+		ui.Box(c).FillWidth().Height(1).Margin(0, 1).Background(settingsRuleColor(t))
+		d.viewAuto(c, t)
 	})
 }
 
 func (d *wordPrefsDialog) viewLocale(c *ui.Context, t *ui.Theme) {
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, "语言").FontSize(12).TextColor(t.TextMuted).Width(84)
-		ui.Select(c, &d.localeShown, wordPrefsLocaleLabels()).FontSize(12).Grow(1).Label("语言")
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(42).Children(func() {
+		ui.Text(c, tr("语言")).FontSize(13).TextColor(t.Text).Grow(1)
+		ui.Select(c.Key("word-prefs-locale"), &d.localeShown, wordPrefsLocaleLabels()).
+			FontSize(12.5).MinWidth(156).Label(tr("语言"))
 	})
 }
 
 func (d *wordPrefsDialog) viewNote(c *ui.Context, t *ui.Theme) {
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, "显示为").FontSize(12).TextColor(t.TextMuted).Width(84)
-		ui.Row(c).Gap(12).Children(func() {
-			ui.Radio(c, &d.noteType, wordint.NoteFootnote, "脚注").FontSize(12)
-			ui.Radio(c, &d.noteType, wordint.NoteEndnote, "尾注").FontSize(12)
+	seg := 0
+	if d.noteType == wordint.NoteEndnote {
+		seg = 1
+	}
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(42).Children(func() {
+		ui.Text(c, tr("引文显示为")).FontSize(13).TextColor(t.Text).Grow(1)
+		if ui.Segmented(c.Key("word-prefs-notetype"), &seg, tr("脚注"), tr("尾注")).
+			FontSize(12.5).Background(marginColor(t)).Label(tr("引文显示为")).Changed() {
+			if seg == 1 {
+				d.noteType = wordint.NoteEndnote
+			} else {
+				d.noteType = wordint.NoteFootnote
+			}
+		}
+	})
+}
+
+func (d *wordPrefsDialog) viewAuto(c *ui.Context, t *ui.Theme) {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(44).Children(func() {
+		txt := ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0)
+		txt.Children(func() {
+			ui.Text(c, tr("自动更新引文")).FontSize(13).LineHeight(1.23).TextColor(t.Text)
+			ui.Text(c, tr("文档很长时关掉会快一些，改完再点 Refresh")).FontSize(11.5).LineHeight(1.4).TextColor(t.TextMuted)
 		})
+		if txt.Cursor(ui.CursorPointer).Clicked() {
+			d.auto = !d.auto
+		}
+		ui.Switch(c.Key("word-prefs-auto"), &d.auto).Label(tr("自动更新引文"))
+	})
+}
+
+func (d *wordPrefsDialog) viewFoot(c *ui.Context, t *ui.Theme) {
+	ui.Row(c).Height(52).Shrink(0).AlignItems(ui.Center).Padding(0, 22).Gap(8).Background(t.Background).Children(func() {
+		ui.Spacer(c)
+		if ui.Button(c.Key("word-dlg-cancel"), tr("取消")).Clicked() {
+			d.cancel()
+		}
+		if ui.PrimaryButton(c.Key("word-dlg-ok"), tr("保存")).Clicked() {
+			d.ok()
+		}
 	})
 }

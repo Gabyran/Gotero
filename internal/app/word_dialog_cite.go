@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/icons"
 	"gotero/internal/store"
 	"gotero/internal/wordint"
 )
@@ -19,6 +20,8 @@ const (
 	wordDlgResultLimit = 30
 	wordDlgScanLimit   = 400
 )
+
+var wordCiteEmptySVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`))
 
 type wordCiteRow struct {
 	id        int64
@@ -258,7 +261,7 @@ func (a *App) wordCiteRun(ctx context.Context, req wordint.CitationDialogRequest
 			d.sel = 0
 		}
 	}
-	d.win = a.wordDlgWindow("插入引文", 640, 400, d.view)
+	d.win = a.wordDlgWindow(tr("插入引文"), 640, 400, d.view)
 	d.win.OnClosed(func() { d.settle(wordCiteResult{}, false) })
 	a.wordDlgShow(d.win)
 	select {
@@ -417,10 +420,14 @@ func (d *wordCiteDialog) openEdit(i int) {
 }
 
 func (d *wordCiteDialog) view(c *ui.Context) {
-	t := c.Theme()
-	root := ui.Column(c).Fill().Background(t.Background).Padding(30, 18, 18, 18)
+	t := wordDlgApplyTheme(c, d.a)
+	root := ui.Column(c).Fill().Background(t.Background).Padding(26, 18, 18, 18)
 	root.Children(func() {
-		ui.Column(c).Fill().Background(t.Surface).Border(1, t.Border).Radius(10).Clip().Children(func() {
+		card := ui.Column(c).Fill().Background(t.Surface).Border(1, t.Border).Radius(10).Clip()
+		if !t.Dark {
+			card.Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, 0.06))
+		}
+		card.Children(func() {
 			d.viewTop(c, t)
 			d.viewRows(c, t)
 			d.viewFoot(c, t)
@@ -432,11 +439,17 @@ func (d *wordCiteDialog) view(c *ui.Context) {
 }
 
 func (d *wordCiteDialog) viewTop(c *ui.Context, t *ui.Theme) {
-	ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Padding(8, 12).Shrink(0).Children(func() {
+	ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Padding(10, 14).Shrink(0).Children(func() {
+		ui.Icon(c, icons.Get("quote")).FontSize(15).TextColor(t.TextMuted).Shrink(0)
 		for i := range d.items {
 			d.viewBubble(c, t, i)
 		}
-		in := ui.TextInputBase(c, &d.input).FontSize(14).Grow(1).MinWidth(120).Label("插入引文").Placeholder("搜索文库")
+		ph := tr("搜索文库...")
+		if len(d.items) > 0 {
+			ph = tr("再搜一篇...")
+		}
+		in := ui.TextInputBase(c.Key("word-cite-input"), &d.input).FontSize(14).Grow(1).MinWidth(120).
+			TextColor(t.Text).Label(tr("插入引文")).Placeholder(ph)
 		if d.focus {
 			d.focus = false
 			in.Focus()
@@ -446,18 +459,20 @@ func (d *wordCiteDialog) viewTop(c *ui.Context, t *ui.Theme) {
 			d.reload(true)
 		}
 	})
-	ui.Divider(c)
+	ui.Box(c).FillWidth().Height(1).Background(settingsRuleColor(t))
 }
 
 func (d *wordCiteDialog) viewBubble(c *ui.Context, t *ui.Theme, i int) {
-	bg, fg := t.Background, t.Text
+	m := margin(t)
+	bg, fg := m.FillStrong, t.Text
 	if i == d.active {
-		bg, fg = t.Selection, t.Accent
+		bg, fg = m.AccentSoft, t.Accent
 	}
 	text := WordDlgBubbleText(d.items[i])
-	b := ui.ButtonBase(c.Key(fmt.Sprintf("word-cite-bubble-%d", i))).Height(24).Shrink(0).Padding(0, 8).Radius(12).Background(bg).Label(text)
+	b := ui.ButtonBase(c.Key(fmt.Sprintf("word-cite-bubble-%d", i))).Height(26).Shrink(0).
+		Padding(0, 10).Radius(13).Background(bg).Cursor(ui.CursorPointer).Label(text)
 	b.Children(func() {
-		ui.Text(c, text).FontSize(12).TextColor(fg).SingleLine()
+		ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
 	})
 	if b.Clicked() {
 		d.openEdit(i)
@@ -473,31 +488,43 @@ func (d *wordCiteDialog) viewBubble(c *ui.Context, t *ui.Theme, i int) {
 
 func (d *wordCiteDialog) viewEdit(c *ui.Context, t *ui.Theme, i int) {
 	it := &d.items[i]
-	ui.Column(c).Width(272).Padding(10).Gap(6).Children(func() {
-		d.viewEditRow(c, t, "页码类型", func() {
-			if ui.Select(c, &d.editLabel, WordDlgLocatorTitles()).FontSize(12).Grow(1).Label("页码类型").Changed() {
+	titles := WordDlgLocatorTitles()
+	shownTitles := make([]string, len(titles))
+	shown := tr(d.editLabel)
+	for idx, raw := range titles {
+		shownTitles[idx] = tr(raw)
+	}
+	ui.Column(c).Width(272).Padding(12).Gap(8).Children(func() {
+		d.viewEditRow(c, t, tr("页码类型"), func() {
+			if ui.Select(c.Key("word-cite-edit-label"), &shown, shownTitles).FontSize(12).Grow(1).Label(tr("页码类型")).Changed() {
+				for idx, label := range shownTitles {
+					if label == shown {
+						d.editLabel = titles[idx]
+						break
+					}
+				}
 				it.Label = WordDlgLocatorFromTitle(d.editLabel)
 			}
 		})
-		d.viewEditRow(c, t, "页码", func() {
-			if ui.TextInputBase(c, &d.editLocator).FontSize(12).Grow(1).Label("页码").Changed() {
+		d.viewEditRow(c, t, tr("页码"), func() {
+			if ui.TextInputBase(c.Key("word-cite-edit-locator"), &d.editLocator).FontSize(12).Grow(1).Label(tr("页码")).Changed() {
 				it.Locator = d.editLocator
 				if strings.TrimSpace(it.Locator) != "" && it.Label == "" {
 					it.Label = wordDlgLocatorTypes[0].id
 				}
 			}
 		})
-		d.viewEditRow(c, t, "前缀", func() {
-			if ui.TextInputBase(c, &d.editPrefix).FontSize(12).Grow(1).Label("前缀").Changed() {
+		d.viewEditRow(c, t, tr("前缀"), func() {
+			if ui.TextInputBase(c.Key("word-cite-edit-prefix"), &d.editPrefix).FontSize(12).Grow(1).Label(tr("前缀")).Changed() {
 				it.Prefix = d.editPrefix
 			}
 		})
-		d.viewEditRow(c, t, "后缀", func() {
-			if ui.TextInputBase(c, &d.editSuffix).FontSize(12).Grow(1).Label("后缀").Changed() {
+		d.viewEditRow(c, t, tr("后缀"), func() {
+			if ui.TextInputBase(c.Key("word-cite-edit-suffix"), &d.editSuffix).FontSize(12).Grow(1).Label(tr("后缀")).Changed() {
 				it.Suffix = d.editSuffix
 			}
 		})
-		if ui.Checkbox(c, &d.editSuppress, "省略作者").FontSize(12).Changed() {
+		if ui.Checkbox(c.Key("word-cite-edit-suppress"), &d.editSuppress, tr("省略作者")).FontSize(12).Changed() {
 			it.SuppressAuthor = d.editSuppress
 		}
 	})
@@ -514,23 +541,31 @@ func (d *wordCiteDialog) viewRows(c *ui.Context, t *ui.Theme) {
 	if d.sel >= len(d.rows) {
 		d.sel = len(d.rows) - 1
 	}
+	if len(d.rows) == 0 {
+		d.viewEmpty(c, t)
+		return
+	}
 	ui.Column(c).Grow(1).Clip().Children(func() {
-		ui.Row(c).Padding(4, 12).Children(func() {
-			ui.Text(c, "文库").FontSize(11).TextColor(t.TextMuted)
+		ui.Row(c).Padding(8, 14, 4, 14).Children(func() {
+			ui.Text(c, trf("文库 · %d 条", len(d.rows))).FontSize(11).TextColor(t.TextMuted)
 		})
 		d.list.Selected = &d.sel
 		d.list.Key = func(i int) any { return d.rows[i].id }
+		d.list.SelectionColor = wordDlgRowSelBg(t)
+		d.list.SelectionTextColor = t.Text
+		d.list.KeepAccent = true
 		list := ui.List(c, &d.list, len(d.rows), func(i int) {
 			r := d.rows[i]
-			bg := ui.Transparent
-			if i == d.sel {
-				bg = t.Selection
-			}
-			ui.Column(c).Padding(6, 12).Gap(2).Background(bg).Children(func() {
-				ui.Text(c, r.title).FontSize(13).SingleLine()
-				sub := ui.Text(c, WordDlgCiteSubtitle(r)).FontSize(11).SingleLine()
-				if i != d.sel {
-					sub.TextColor(t.TextMuted)
+			ui.Row(c).Padding(8, 14).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, icons.Get("file-text")).FontSize(15).TextColor(t.TextMuted).Shrink(0)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					ui.Text(c, r.title).FontSize(13).FontWeight(500).TextColor(t.Text).SingleLine()
+					if sub := WordDlgCiteSubtitle(r); sub != "" {
+						ui.Text(c, sub).FontSize(11).TextColor(t.TextMuted).SingleLine()
+					}
+				})
+				if i == d.sel {
+					wordDlgKeycap(c, t, "↵")
 				}
 			})
 		}).Grow(1)
@@ -540,11 +575,48 @@ func (d *wordCiteDialog) viewRows(c *ui.Context, t *ui.Theme) {
 	})
 }
 
+func (d *wordCiteDialog) viewEmpty(c *ui.Context, t *ui.Theme) {
+	m := margin(t)
+	q := strings.TrimSpace(d.input)
+	ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Padding(24).Gap(6).Children(func() {
+		if q != "" {
+			ui.Icon(c, wordCiteEmptySVG).FontSize(24).TextColor(m.InkQuaternary)
+			ui.Text(c, trf("文库里没有「%s」", q)).Font(settingsTitleFont).FontSize(15).FontWeight(600).TextColor(t.Text)
+			ui.Text(c, tr("换个词试试。")).FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		ui.Icon(c, icons.Get("search")).FontSize(22).TextColor(m.InkQuaternary)
+		ui.Text(c, tr("输入作者、标题或年份搜索文库")).Font(settingsTitleFont).FontSize(15).FontWeight(600).TextColor(t.Text)
+		sub := tr("支持按标题、作者和年份检索")
+		if len(d.items) > 0 {
+			sub = tr("也可以直接回车插入已选引文")
+		}
+		ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted)
+	})
+}
+
 func (d *wordCiteDialog) viewFoot(c *ui.Context, t *ui.Theme) {
-	ui.Divider(c)
-	ui.Row(c).Height(30).Shrink(0).Padding(0, 12).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "回车选中，再按一次回车插入到 Word").FontSize(11).TextColor(t.TextMuted).Grow(1).SingleLine()
-		ui.Text(c, "点引文可以加页码").FontSize(11).TextColor(t.TextMuted)
-		ui.Text(c, "Esc 取消").FontSize(11).TextColor(t.TextMuted)
+	ui.Box(c).FillWidth().Height(1).Background(settingsRuleColor(t))
+	ui.Row(c).Height(36).Shrink(0).Padding(0, 14).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+			wordDlgKeycap(c, t, "↵")
+			ui.Text(c, tr("选中")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		})
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			wordDlgKeycap(c, t, "↵")
+			wordDlgKeycap(c, t, "↵")
+			ui.Text(c, tr("插入到 Word")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		})
+		ui.Text(c, tr("点引文加页码")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		ui.Spacer(c)
+		cancel := ui.ButtonBase(c.Key("word-cite-cancel")).Cursor(ui.CursorPointer).
+			AlignItems(ui.Center).Gap(6).Label(tr("取消"))
+		cancel.Children(func() {
+			wordDlgKeycap(c, t, "esc")
+			ui.Text(c, tr("取消")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		})
+		if cancel.Clicked() {
+			d.cancel()
+		}
 	})
 }
