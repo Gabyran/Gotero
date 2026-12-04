@@ -14,7 +14,7 @@ func TestItemMenuAddToSubcollection(t *testing.T) {
 	if !f.tt.HasText("添加到分类") {
 		t.Fatalf("no add to collection: %v", f.tt.Texts())
 	}
-	f.keys(ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyDown, ui.KeyEnter)
+	f.keys(ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyDown, ui.KeyEnter)
 	if got := f.collItems("POSGUE01"); !slices.Equal(got, []string{"ITEMBBBB"}) {
 		t.Fatalf("added %v", got)
 	}

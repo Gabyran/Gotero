@@ -312,3 +312,78 @@ func (a *App) libraryViewMenu() []*mygo.MenuItem {
 			Click:   func(*mygo.MenuItem, *mygo.Window) { a.toggleRecursiveCollections() }},
 	}
 }
+
+func (a *App) rearrangeViewMenu(items []*mygo.MenuItem) []*mygo.MenuItem {
+	byLabel := make(map[string]*mygo.MenuItem, len(items))
+	for _, it := range items {
+		if it.Type != mygo.MenuItemSeparator && it.Label != "" {
+			byLabel[it.Label] = it
+		}
+	}
+	take := func(key string) *mygo.MenuItem {
+		lbl := tr(key)
+		it := byLabel[lbl]
+		if it != nil {
+			delete(byLabel, lbl)
+		}
+		return it
+	}
+	var out []*mygo.MenuItem
+	add := func(it *mygo.MenuItem) {
+		if it != nil {
+			out = append(out, it)
+		}
+	}
+	add(take("展开/折叠侧边栏"))
+	add(take("开/合内容窗格"))
+	out = append(out, mygo.Separator())
+	add(take("布局"))
+	add(take("密度"))
+	add(take("字体大小"))
+	add(take("笔记字体大小"))
+	out = append(out, mygo.Separator())
+	out = append(out, &mygo.MenuItem{Label: tr("阅读器"), Disabled: true})
+	add(take("放大"))
+	add(take("缩小"))
+	add(take("重置缩放"))
+	r := a.activeReader()
+	scaleAutoIt := take("自动调整大小")
+	scaleWidthIt := take("适应页面宽度")
+	scaleFitIt := take("适应页面高度")
+	if r != nil {
+		mode := r.scaleMode()
+		if scaleAutoIt != nil {
+			scaleAutoIt.Type = mygo.MenuItemRadio
+			scaleAutoIt.Checked = mode == scaleAuto
+		}
+		if scaleWidthIt != nil {
+			scaleWidthIt.Type = mygo.MenuItemRadio
+			scaleWidthIt.Checked = mode == scalePageWidth
+		}
+		if scaleFitIt != nil {
+			scaleFitIt.Type = mygo.MenuItemRadio
+			scaleFitIt.Checked = mode == scalePageFit
+		}
+	}
+	add(scaleAutoIt)
+	add(scaleWidthIt)
+	add(scaleFitIt)
+	out = append(out, mygo.Separator())
+	add(take("手形工具"))
+	add(take("滚动"))
+	add(take("拆分视图"))
+
+	colIt := take("列")
+	sortIt := take("排序方式")
+	recIt := take("显示子分类中的条目")
+	if colIt != nil || sortIt != nil {
+		out = append(out, mygo.Separator())
+		add(colIt)
+		add(sortIt)
+	}
+	if recIt != nil {
+		out = append(out, mygo.Separator())
+		add(recIt)
+	}
+	return out
+}

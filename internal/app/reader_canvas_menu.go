@@ -39,10 +39,10 @@ func (r *nativeReader) selectionMenu(c *ui.Context, m *ui.Menu) {
 }
 
 func (r *nativeReader) viewMenu(m *ui.Menu) {
-	if m.Item("放大").Disabled(r.zoom >= nreader.MaxZoom).Chosen() {
+	if m.Item("放大").Shortcut(ui.Cmd, ui.KeyEqual).Disabled(r.zoom >= nreader.MaxZoom).Chosen() {
 		r.zoomIn()
 	}
-	if m.Item("缩小").Disabled(r.zoom <= nreader.MinZoom).Chosen() {
+	if m.Item("缩小").Shortcut(ui.Cmd, ui.KeyMinus).Disabled(r.zoom <= nreader.MinZoom).Chosen() {
 		r.zoomOut()
 	}
 	m.Separator()

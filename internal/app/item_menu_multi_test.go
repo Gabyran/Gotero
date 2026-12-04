@@ -86,7 +86,7 @@ func TestItemMenuMultiCopyCitationAndExport(t *testing.T) {
 		}
 	}
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "导出条目…"); err != nil {
+	if err := choosePopover(f.tt, "导出", "导出条目…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	d := a.imp.exp

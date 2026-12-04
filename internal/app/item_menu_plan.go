@@ -11,33 +11,29 @@ import (
 const prefItemMenuCfg = "menus.itemContext"
 
 var itemMenuDefaults = []string{
-	"在文库中显示",
 	"查看附件",
 	"查看快照",
+	"在文库中显示",
 	"在文件夹中显示",
 	"在访达中显示",
 	"在资源管理器中显示",
 	"在线查看",
+	"查看关系图谱",
 	"添加笔记",
 	"从批注添加笔记",
 	"添加附件",
-	"更新期刊分区",
-	"更新被引次数",
-	"查找全文",
-	"改变上级条目…",
 	"添加到分类",
 	"从分类中移除条目…",
 	"从分类中移除多个条目…",
+	"状态与评级",
+	"阅读进度",
+	"清除阅读时长",
+	"改变上级条目…",
 	"创建图书章节",
 	"从章节创建图书",
 	"创建条目副本",
-	"查看关系图谱",
-	"移到回收站…",
 	"合并条目…",
 	"关联条目",
-	"阅读进度",
-	"状态与评级",
-	"清除阅读时长",
 	"复制引文",
 	"复制参考文献",
 	"复制引用键",
@@ -46,12 +42,16 @@ var itemMenuDefaults = []string{
 	"用所选条目创建参考文献表…",
 	"生成条目报告…",
 	"文献矩阵…",
+	"更新期刊分区",
+	"更新被引次数",
 	"检索元数据",
+	"查找全文",
 	"识别文字（OCR）…",
 	"创建上级条目…",
 	"创建上级条目",
 	"按上级元数据重命名文件",
 	"重建条目索引",
+	"移到回收站…",
 }
 
 type itemMenuConfig struct {
@@ -209,12 +209,14 @@ func (a *App) menuRankedLabels() []string {
 }
 
 type itemMenuPlanEntry struct {
-	label   string
-	section int
-	show    func() bool
-	item    func(*ui.MenuItem)
-	sub     func(*ui.Menu)
-	block   func(*itemMenuBuild)
+	label     string
+	anchor    string
+	section   int
+	show      func() bool
+	item      func(*ui.MenuItem)
+	sub       func(*ui.Menu)
+	block     func(*itemMenuBuild)
+	container func(*itemMenuPlan)
 }
 
 type itemMenuPlan struct {
@@ -238,19 +240,16 @@ func (p *itemMenuPlan) blockIf(show func() bool, label string, build func(*itemM
 	p.entries = append(p.entries, itemMenuPlanEntry{label: label, section: p.section, show: show, block: build})
 }
 
+func (p *itemMenuPlan) container(label, anchor string, build func(*itemMenuPlan)) {
+	p.entries = append(p.entries, itemMenuPlanEntry{label: label, anchor: anchor, section: p.section, container: build})
+}
+
 func (p *itemMenuPlan) sep() { p.section++ }
 
-func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
-	if len(p.entries) == 0 {
-		return
-	}
-	rank := make(map[string]float64, len(cfg.order))
-	for i, l := range cfg.order {
-		rank[l] = float64(i + 1)
-	}
-	keys := make([]float64, len(p.entries))
+func sortPlanEntries(entries []itemMenuPlanEntry, rank map[string]float64) []itemMenuPlanEntry {
+	keys := make([]float64, len(entries))
 	last := -1.0
-	for i, e := range p.entries {
+	for i, e := range entries {
 		if r, ok := rank[e.label]; ok {
 			keys[i] = r
 			last = r
@@ -262,33 +261,123 @@ func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
 			keys[i] = -1 + 0.001*float64(i)
 		}
 	}
-	order := make([]int, len(p.entries))
+	order := make([]int, len(entries))
 	for i := range order {
 		order[i] = i
 	}
 	sort.SliceStable(order, func(x, y int) bool { return keys[order[x]] < keys[order[y]] })
+	out := make([]itemMenuPlanEntry, len(entries))
+	for pos, i := range order {
+		out[pos] = entries[i]
+	}
+	return out
+}
+
+func emitPlanEntry(m *ui.Menu, e itemMenuPlanEntry) {
+	switch {
+	case e.sub != nil:
+		m.Submenu(tr(e.label), e.sub)
+	case e.block != nil:
+		e.block(&itemMenuBuild{m: m})
+	case e.item != nil:
+		e.item(m.Item(tr(e.label)))
+	}
+}
+
+func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
+	if len(p.entries) == 0 {
+		return
+	}
+	rank := make(map[string]float64, len(cfg.order))
+	for i, l := range cfg.order {
+		rank[l] = float64(i + 1)
+	}
+	type resolved struct {
+		entry itemMenuPlanEntry
+		vis   []itemMenuPlanEntry
+		key   float64
+	}
+	items := make([]resolved, 0, len(p.entries))
 	labels := make([]string, 0, len(p.entries))
-	wrote := false
-	section := -1
-	for _, i := range order {
-		e := p.entries[i]
-		labels = append(labels, e.label)
-		if cfg.hidden[e.label] || e.show != nil && !e.show() {
+	last := -1.0
+	for i, e := range p.entries {
+		if e.container == nil {
+			labels = append(labels, e.label)
+			if cfg.hidden[e.label] || e.show != nil && !e.show() {
+				continue
+			}
+			k := 0.0
+			if r, ok := rank[e.label]; ok {
+				k = r
+				last = r
+			} else if last >= 0 {
+				k = last + 0.001*float64(i+1)
+			} else {
+				k = -1 + 0.001*float64(i)
+			}
+			items = append(items, resolved{entry: e, key: k})
 			continue
 		}
-		if wrote && e.section != section {
-			m.Separator()
+		sub := &itemMenuPlan{section: e.section}
+		e.container(sub)
+		var vis []itemMenuPlanEntry
+		for _, se := range sub.entries {
+			labels = append(labels, se.label)
+			if cfg.hidden[se.label] || se.show != nil && !se.show() {
+				continue
+			}
+			vis = append(vis, se)
 		}
-		section = e.section
-		wrote = true
-		switch {
-		case e.sub != nil:
-			m.Submenu(tr(e.label), e.sub)
-		case e.block != nil:
-			e.block(&itemMenuBuild{m: m})
-		case e.item != nil:
-			e.item(m.Item(tr(e.label)))
+		if len(vis) == 0 {
+			continue
 		}
+		vis = sortPlanEntries(vis, rank)
+		minRank := -1.0
+		for _, se := range vis {
+			if r, ok := rank[se.label]; ok && (minRank < 0 || r < minRank) {
+				minRank = r
+			}
+		}
+		if minRank < 0 && e.anchor != "" {
+			if r, ok := rank[e.anchor]; ok {
+				minRank = r + 0.001
+			}
+		}
+		k := 0.0
+		if minRank >= 0 {
+			k = minRank
+			last = minRank
+		} else if last >= 0 {
+			k = last + 0.001*float64(i+1)
+		} else {
+			k = -1 + 0.001*float64(i)
+		}
+		items = append(items, resolved{entry: e, vis: vis, key: k})
 	}
 	a.menuNoteSeen(labels)
+	sort.SliceStable(items, func(x, y int) bool { return items[x].key < items[y].key })
+	wrote := false
+	section := -1
+	for _, it := range items {
+		if wrote && it.entry.section != section {
+			m.Separator()
+		}
+		section = it.entry.section
+		wrote = true
+		if it.entry.container == nil {
+			emitPlanEntry(m, it.entry)
+			continue
+		}
+		if len(it.vis) == 1 && it.vis[0].label != "阅读进度" {
+			emitPlanEntry(m, it.vis[0])
+			continue
+		}
+		label := it.entry.label
+		vis := it.vis
+		m.Submenu(tr(label), func(sm *ui.Menu) {
+			for _, se := range vis {
+				emitPlanEntry(sm, se)
+			}
+		})
+	}
 }

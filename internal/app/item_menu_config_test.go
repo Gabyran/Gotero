@@ -53,9 +53,9 @@ func TestItemMenuConfigHideAndOrder(t *testing.T) {
 	f.click("Bajo la niebla")
 	f.rightClick("Bajo la niebla")
 	f.a.setMenuItemHidden("复制引文", true)
-	from := menuIndexOf(f.a.menuCfg().order, "生成条目报告…")
+	from := menuIndexOf(f.a.menuCfg().order, "复制参考文献")
 	if from < 0 {
-		t.Fatal("no report entry")
+		t.Fatal("no bibliography entry")
 	}
 	f.a.menuMoveEntry(from, 0)
 	f.tt.CloseMenu()
@@ -71,7 +71,7 @@ func TestItemMenuConfigHideAndOrder(t *testing.T) {
 			break
 		}
 	}
-	if first < 0 || menu[first] != "生成条目报告…" {
+	if first < 0 || menu[first] != "复制参考文献" {
 		t.Fatalf("order not applied: %v", menu)
 	}
 }
@@ -181,14 +181,14 @@ func TestMenuItemKeepsHiddenOutOfMenu(t *testing.T) {
 	f.click("Bajo la niebla")
 	f.rightClick("Bajo la niebla")
 	before := len(f.tt.Menu())
-	f.a.setMenuItemHidden("生成条目报告…", true)
+	f.a.setMenuItemHidden("复制引文", true)
 	f.tt.CloseMenu()
 	f.rightClick("Bajo la niebla")
 	after := f.tt.Menu()
 	if len(after) >= before {
 		t.Fatalf("menu length %d after hiding one", len(after))
 	}
-	if menuPos(after, "生成条目报告…") >= 0 {
+	if menuPos(after, "复制引文") >= 0 {
 		t.Fatalf("hidden item shown: %v", after)
 	}
 	_ = ui.KeyDown

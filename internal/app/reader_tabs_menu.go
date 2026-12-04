@@ -191,6 +191,7 @@ func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 		if m.Item("在文库中显示").Chosen() {
 			a.showTabInLibrary(tab)
 		}
+		m.Separator()
 		m.Submenu("移动标签", func(m *ui.Menu) {
 			if m.Item("移动到头部").Disabled(idx <= 0).Chosen() {
 				a.moveTab(tab, 0)
@@ -224,7 +225,7 @@ func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 			}
 		})
 		m.Separator()
-		if m.Item("关闭").Chosen() {
+		if m.Item("关闭").Shortcut(ui.Cmd, ui.KeyW).Chosen() {
 			a.closeTab(tab)
 		}
 	}
@@ -235,6 +236,7 @@ func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 	if m.Item("关闭其他标签页").Disabled(others <= 0).Chosen() {
 		a.closeOtherTabs(tab)
 	}
+	m.Separator()
 	if m.Item("重新打开已关闭的标签页").Disabled(len(ts.closed) == 0).Chosen() {
 		a.undoCloseTab()
 	}
