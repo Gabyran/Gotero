@@ -284,7 +284,11 @@ func TestNotesPaneCreateDragAndButton(t *testing.T) {
 		t.Fatalf("dropped note: %s", dropped.Data.Note)
 	}
 
-	if err := tt.Click("添加至笔记"); err != nil {
+	if err := tt.Click("la luz de la tarde"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if err := tt.Click("加到笔记"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)

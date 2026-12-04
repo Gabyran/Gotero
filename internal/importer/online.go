@@ -172,6 +172,10 @@ func PullOnline(ctx context.Context, opts OnlineOptions) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return res, err
 	}
+	if erep, eerr := ImportEtherealReadingData(st, "", ""); eerr == nil {
+		res.ImportedReadTime = erep.ReadTimeItems
+		res.ImportedProgress = erep.ProgressItems
+	}
 	if err := st.Close(); err != nil {
 		return res, err
 	}

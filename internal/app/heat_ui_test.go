@@ -87,7 +87,7 @@ func TestHeatMenuClearsReadingTime(t *testing.T) {
 		t.Fatalf("多选失败 %d", a.lib.chosen.Len())
 	}
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "清除阅读时长"); err != nil {
+	if err := f.tt.ChooseMenuItem("阅读进度", "清除阅读时长"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	a.settle()
@@ -172,18 +172,57 @@ func TestHeatScreenshots(t *testing.T) {
 	rt.SetDark(true)
 	settle(rt, 4)
 	writeShot(t, rt, filepath.Join(dir, "heat-reader-dark.png"))
+
+	if err := tt.Click("Discurso de la lluvia"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	writeShot(t, tt, filepath.Join(dir, "heat-list-mark.png"))
+	tt.SetDark(true)
+	tt.Frame()
+	writeShot(t, tt, filepath.Join(dir, "heat-list-mark-dark.png"))
+	tt.SetDark(false)
+
+	a.set.pane = paneReader
+	st := ui.NewTester(a.settingsView, 820, 900)
+	st.SetScale(2)
+	st.Frame()
+	writeShot(t, st, filepath.Join(dir, "heat-settings.png"))
+	st.SetDark(true)
+	st.Frame()
+	writeShot(t, st, filepath.Join(dir, "heat-settings-dark.png"))
 }
 
 func TestHeatSettingsPane(t *testing.T) {
 	a := testApp(t)
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 820, 1000)
+	tt := ui.NewTester(a.settingsView, 820, 1200)
 	tt.Frame()
-	for _, want := range []string{"阅读热度", "记录每页读了多久，在标题下画出阅读热度", "不会上传"} {
+	for _, want := range []string{"阅读热度", "记录每页读了多久", "热力图颜色", "热力图浓淡", "不上传"} {
 		if !tt.HasText(want) {
 			t.Fatalf("设置里没有 %q：%v", want, tt.Texts())
 		}
 	}
+	if err := tt.Click("苔绿"); err != nil {
+		t.Fatal(err)
+	}
+	if a.heatColorSpec() != "moss" {
+		t.Fatalf("点苔绿预设后颜色 = %q", a.heatColorSpec())
+	}
+	if err := tt.Click("浓"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.heatStrength() != 2 {
+		t.Fatalf("点浓之后档位 = %d", a.heatStrength())
+	}
+	if err := tt.Click("恢复默认热力图颜色"); err != nil {
+		t.Fatal(err)
+	}
+	if a.heatColorSpec() != "mark" || a.heatStrength() != heatStrengthDefault {
+		t.Fatalf("点恢复默认后 = %q %d", a.heatColorSpec(), a.heatStrength())
+	}
+
 	att := progressAttachment(t, a, savedItemID(t, a, "ITEMAAAA"), "HEATSET01", "application/pdf")
 	if err := a.st.AddReadTime(store.ReadTimeWrite{Item: att, Kind: store.ReadTimeKindPDF, Unit: 2, Total: 10, Day: "2024-05-01", Secs: 600}); err != nil {
 		t.Fatal(err)
@@ -193,19 +232,19 @@ func TestHeatSettingsPane(t *testing.T) {
 		t.Fatalf("没写清有多少记录：%v", tt.Texts())
 	}
 	a.heat.loaded = false
-	if err := tt.Click("记录每页读了多久，在标题下画出阅读热度"); err != nil {
+	if err := tt.Click("记录每页读了多久"); err != nil {
 		t.Fatal(err)
 	}
 	if a.heatEnabled() {
 		t.Fatal("点复选框没关掉阅读热度")
 	}
-	if err := tt.Click("记录每页读了多久，在标题下画出阅读热度"); err != nil {
+	if err := tt.Click("记录每页读了多久"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.heatEnabled() {
 		t.Fatal("再点一次没打开")
 	}
-	if err := tt.Click("清除全部阅读时长"); err != nil {
+	if err := tt.Click("清除全部…"); err != nil {
 		t.Fatal(err)
 	}
 	if items, _ := a.st.ReadTimeTotal(); items != 0 {

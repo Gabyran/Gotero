@@ -298,19 +298,27 @@ func TestWebDAVSyncPaneNoZoteroLoginAndDefaultPrefs(t *testing.T) {
 
 	texts := strings.Join(tt.Texts(), "\n")
 	for _, want := range []string{
-		"跨设备同步（WebDAV）",
-		"启用 WebDAV 同步",
-		"坚果云示例：https://dav.jianguoyun.com/dav/Gotero/",
+		"同步",
+		"网盘",
+		"在这台电脑上同步",
+		"网盘地址",
 		"验证连接",
 		"立即同步",
-		"自动定时同步",
-		"同步冲突记录",
-		"出问题时",
-		"还原成网盘版…",
-		"上传覆盖网盘…",
+		"自动同步",
+		"恢复与强制覆盖",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("sync settings pane missing %q in texts:\n%s", want, texts)
+		}
+	}
+
+	if err := tt.Click("恢复与强制覆盖"); err != nil {
+		t.Fatalf("expand danger card: %v", err)
+	}
+	tt.Frame()
+	for _, want := range []string{"还原成网盘版…", "上传覆盖网盘…"} {
+		if !tt.HasText(want) {
+			t.Fatalf("expanded danger card missing %q in texts:\n%s", want, strings.Join(tt.Texts(), "\n"))
 		}
 	}
 
@@ -386,11 +394,11 @@ func TestWebDAVSyncVerifyFirstConnectWizardAndFullSync(t *testing.T) {
 	tt.Frame()
 
 	// Enter wrong password first and click 验证连接 -> expect auth error.
-	if err := tt.Click("用户名"); err != nil {
+	if err := tt.Click("输入用户名"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type(davUser)
-	if err := tt.Click("应用密码"); err != nil {
+	if err := tt.Click("输入应用密码"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("wrong-pass")
@@ -404,7 +412,7 @@ func TestWebDAVSyncVerifyFirstConnectWizardAndFullSync(t *testing.T) {
 	}
 
 	// Fix password and click 验证连接 -> expect success + first-connect wizard.
-	if err := tt.Click("应用密码"); err != nil {
+	if err := tt.Click("输入应用密码"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -428,7 +436,7 @@ func TestWebDAVSyncVerifyFirstConnectWizardAndFullSync(t *testing.T) {
 	}
 
 	// Enable WebDAV sync and run first sync via wizard ("双向合并同步").
-	if err := tt.Click("启用 WebDAV 同步"); err != nil {
+	if err := tt.Click("在这台电脑上同步"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -516,9 +524,13 @@ func TestWebDAVSyncConflictInspectAndResolveUI(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 900, 1100)
 	tt.Frame()
 
-	if !tt.HasText("同步冲突记录（待处理 1 条）") {
+	if !tt.HasText("有 1 处改动要你看一下") {
 		t.Fatalf("conflict count header missing: %v", tt.Texts())
 	}
+	if err := tt.Click("查看…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if !tt.HasText("未采用的值（这台电脑原内容）：被覆盖的旧标题") {
 		t.Fatalf("losing value not displayed: %v", tt.Texts())
 	}
@@ -587,7 +599,11 @@ func TestWebDAVSyncHighRiskOperationsRequireSecondConfirm(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 900, 1200)
 	tt.Frame()
 
-	// 1. Click "还原成网盘版…" -> dialog opens, cancel must NOT wipe LOCONLY1.
+	// 1. Expand "恢复与强制覆盖" and click "还原成网盘版…" -> dialog opens, cancel must NOT wipe LOCONLY1.
+	if err := tt.Click("恢复与强制覆盖"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("还原成网盘版…"); err != nil {
 		t.Fatal(err)
 	}

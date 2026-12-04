@@ -42,13 +42,22 @@ func customThemeReader(t *testing.T, st *customThemeState) (*nativeReader, *ui.T
 	return r, tt
 }
 
-func TestReaderCustomThemeAdd(t *testing.T) {
-	st := &customThemeState{prefs: themePrefs{}}
-	r, tt := customThemeReader(t, st)
-	if err := tt.Click("主题"); err != nil {
+func openThemePanel(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if err := tt.Click("显示"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
+	if err := tt.Click("阅读主题"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+}
+
+func TestReaderCustomThemeAdd(t *testing.T) {
+	st := &customThemeState{prefs: themePrefs{}}
+	r, tt := customThemeReader(t, st)
+	openThemePanel(t, tt)
 	if !tt.HasText("新增主题") {
 		t.Fatalf("no add theme button: %v", tt.Texts())
 	}
@@ -78,10 +87,7 @@ func TestReaderCustomThemeAdd(t *testing.T) {
 	if got != want {
 		t.Fatalf("theme = %+v, want %+v", got, want)
 	}
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	if err := tt.Click("夜间蓝"); err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +120,7 @@ func TestReaderCustomThemeEditAndDelete(t *testing.T) {
 	if r.themeID != "custom1" {
 		t.Fatalf("theme on open = %q", r.themeID)
 	}
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	if err := tt.RightClick("我的主题"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,10 +148,7 @@ func TestReaderCustomThemeEditAndDelete(t *testing.T) {
 	if r.pageTheme == nil || r.pageTheme.Foreground != [3]uint8{0xFF, 0xFF, 0xFF} {
 		t.Fatalf("edited theme not applied: %+v", r.pageTheme)
 	}
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	if err := tt.RightClick("我的主题"); err != nil {
 		t.Fatal(err)
 	}
@@ -180,10 +180,7 @@ func TestReaderCustomThemePerSchemeAndRestart(t *testing.T) {
 	r, tt := customThemeReader(t, st)
 	tt.SetDark(false)
 	settle(tt, 6)
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	if err := tt.Click("浅色自定"); err != nil {
 		t.Fatal(err)
 	}
@@ -192,10 +189,7 @@ func TestReaderCustomThemePerSchemeAndRestart(t *testing.T) {
 	settle(tt, 2)
 	tt.SetDark(true)
 	settle(tt, 8)
-	if err := tt.Click("主题"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	openThemePanel(t, tt)
 	if err := tt.Click("深色自定"); err != nil {
 		t.Fatal(err)
 	}

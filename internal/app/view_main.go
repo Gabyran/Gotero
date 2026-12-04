@@ -32,6 +32,7 @@ func (a *App) view(c *ui.Context) {
 	th := a.styledTheme(c.Theme())
 	c.SetTheme(th)
 	t := th
+	m := margin(t)
 	c.OnShortcut(ui.Cmd, ui.KeyK, a.openCommands)
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.srch.focus = true })
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyF, func() { a.openAdvanced("") })
@@ -41,10 +42,13 @@ func (a *App) view(c *ui.Context) {
 	a.xpiFrame(c)
 
 	a.tabChrome(c, func() {
-		ui.Row(c).Height(38).MinWidth(0).Padding(0, 10, 0, 14).Gap(8).AlignItems(ui.Center).
-			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).DragWindow().Children(func() {
-			ui.Text(c, "gotero").Bold().FontSize(13).Shrink(0)
-			ui.Text(c, a.cur.name).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(48)
+		ui.Row(c).Height(46).MinWidth(0).Padding(0, 12, 0, 16).Gap(4).AlignItems(ui.Center).
+			Background(t.Background).BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).DragWindow().Children(func() {
+			ui.Row(c).AlignItems(ui.Baseline).Gap(8).Margin(0, 14, 0, 0).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, a.cur.name).Font(settingsTitleFont).FontSize(15).FontWeight(600).LineHeight(1.2).
+					TextColor(t.Text).SingleLine().Shrink(1).MinWidth(48)
+				ui.Text(c, trf("%d 个条目", len(a.items))).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0)
+			})
 			a.libToolbar(c)
 			a.noteButton(c)
 			a.notesHubButton(c)
@@ -79,22 +83,80 @@ func (a *App) view(c *ui.Context) {
 	})
 	a.searchModals(c)
 	a.trEditDialog(c)
+	a.updateToast(c)
 }
 
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Width(a.sideW).Basis(a.sideW).Background(t.Surface).Children(func() {
+	m := margin(t)
+	const sidebarW float32 = 212
+	ui.Column(c).Width(sidebarW).Basis(sidebarW).Background(m.Margin).Children(func() {
+		ui.Row(c).Padding(14, 16, 6, 16).Children(func() {
+			ui.Text(c, tr("文库")).FontSize(11).FontWeight(600).LineHeight(1.3).TextColor(t.TextMuted)
+		})
 		a.navTree.List.Selected = &a.navRow
+		a.navTree.List.SelectionColor = t.Accent.Alpha(0.13)
+		a.navTree.List.SelectionTextColor = t.Accent
 		a.navTree.Indent = 14
+		a.navTree.Prefix = func(r ui.OutlineRow) {
+			if r.Depth == 0 {
+				return
+			}
+			if r.Depth == 1 {
+				if !r.Branch {
+					return
+				}
+				ui.Box(c).Width(12).Shrink(0)
+			} else {
+				ui.Box(c).Width(12 + float32(r.Depth-1)*14).Shrink(0)
+			}
+			if r.Branch {
+				arr := r.Arrow().Size(14, 28).Radius(4)
+				arr.Children(func() {
+					ui.Row(c).Fill().Center().Children(func() {
+						icon := "chevron-right"
+						if r.Open {
+							icon = "chevron-down"
+						}
+						ui.Icon(c, icons.Get(icon)).FontSize(11).TextColor(t.TextMuted)
+					})
+				})
+			} else {
+				ui.Box(c).Width(14).Shrink(0)
+			}
+			ui.Box(c).Width(4).Shrink(0)
+		}
 		nav := ui.Outline(c, &a.navTree, []string{"lib"}, a.navKids, func(k string) {
 			icon, name, count := a.navInfo(k)
-			muted := t.TextMuted
-			if k == a.nav && a.cur.kind != "tag" && a.navRow >= 0 && a.navRow < a.navTree.Rows() && a.navTree.Item(a.navRow) == k {
-				muted = t.AccentText
+			selected := k == a.nav && a.cur.kind != "tag" && a.navRow >= 0 && a.navRow < a.navTree.Rows() && a.navTree.Item(a.navRow) == k
+			sys := k == "duplicates" || k == "unfiled" || k == "trash"
+			hasSubColl := strings.HasPrefix(k, "coll:") && len(a.navKids(k)) > 0
+			deepColl := strings.HasPrefix(k, "coll:") && a.collParent(navColl(k)) != 0
+
+			padL := float32(8)
+			switch {
+			case hasSubColl || deepColl:
+				padL = 0
+			case strings.HasPrefix(k, "coll:"), strings.HasPrefix(k, "search:"):
+				padL = 30
 			}
-			ui.Icon(c, icons.Get(icon)).FontSize(14).TextColor(muted)
-			a.navLabel(c, k, name, count, muted)
-		}).Grow(1).Padding(6, 6).Label(tr("分类")).Ref(&a.navFocus)
+
+			iconColor := t.TextMuted
+			textColor := t.Text
+			countColor := t.TextMuted
+			if sys {
+				textColor = t.TextMuted
+			}
+			if selected {
+				iconColor = t.Accent
+				textColor = t.Accent
+				countColor = t.Accent
+			}
+			ui.Row(c).Height(28).Grow(1).Shrink(1).MinWidth(0).Padding(0, 8, 0, padL).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, icons.Get(icon)).FontSize(15).TextColor(iconColor).Shrink(0)
+				a.navLabelStyled(c, k, name, count, textColor, countColor, selected)
+			})
+		}).Grow(1).Padding(0, 8).Label(tr("分类")).Ref(&a.navFocus)
 		if nav.Changed() && a.navRow >= 0 && a.navRow < a.navTree.Rows() {
 			a.goNav(a.navTree.Item(a.navRow))
 		}
@@ -102,7 +164,7 @@ func (a *App) sidebar(c *ui.Context) {
 			a.tagSelector(c)
 		}
 	})
-	ui.Box(c).Width(1).Background(t.Border)
+	ui.Box(c).Width(1).Background(m.Separator)
 }
 
 func (a *App) goNav(k string) {
@@ -380,8 +442,22 @@ func (a *App) table(c *ui.Context) {
 	a.tblCols = a.visibleColumns()
 	a.saveTableLayout()
 	cols := a.tableColumns()
+	for i := range cols {
+		if cols[i].ID == "citedCount" {
+			cols[i].Title = tr("被引")
+		}
+		if cols[i].ID == "att" {
+			cols[i].Title = ""
+			cols[i].Width = attColW
+		}
+	}
 	a.rows.List.Selected = &a.row
 	a.rows.Indent = 12
+	a.rows.List.HeaderCell = func(_ ui.Element, col int) {
+		if col >= 0 && col < len(a.tblCols) && a.tblCols[col].Kind == "att" {
+			ui.Icon(c, icons.Get("paperclip")).FontSize(12).TextColor(t.TextMuted)
+		}
+	}
 	a.libPrepare()
 	if a.isDuplicates() {
 		a.rows.List.Sort = nil
@@ -401,21 +477,24 @@ func (a *App) table(c *ui.Context) {
 		}
 	}
 	var tbl ui.Element
-	a.tableDrop(c, ui.Column(c).Grow(1).MinWidth(0)).Children(func() {
+	wrap := a.tableDrop(c, ui.Column(c).Grow(1).MinWidth(0))
+	tblRef := ui.Local(wrap, "tableFocusRef", func() ui.Handle { return ui.Handle{} })
+	if tblRef.FocusWithin(c) {
+		a.rows.List.SelectionColor = t.Accent.Alpha(0.12)
+	} else {
+		a.rows.List.SelectionColor = t.Text.Alpha(0.06)
+	}
+	a.rows.List.SelectionTextColor = ui.Transparent
+	wrap.Children(func() {
 		tbl = ui.OutlineTable(c, &a.rows, cols, a.roots, a.itemKids, func(id int64, col int) {
 			a.libCell(c, id, col, func() { a.cell(c, t, id, col) })
-		}).Grow(1).MinWidth(0).Label(tr("条目"))
+		}).Grow(1).MinWidth(0).Label(tr("条目")).Ref(tblRef)
 		a.colorKeys(tbl)
 		if a.mig.totalItems == 0 && len(a.items) == 0 {
 			ui.Column(c).Absolute().Fill().Center().Children(func() {
 				if ui.PrimaryButton(c, tr("从 Zotero 迁移…")).Clicked() {
 					a.openMigration()
 				}
-			})
-		}
-		if a.attHeaderIcon() {
-			ui.Row(c).Absolute().Top(0).Right(0).Width(attColW).Height(t.Space(8)).Justify(ui.Center).AlignItems(ui.Center).PassThrough().Children(func() {
-				ui.Icon(c, icons.Get("paperclip")).FontSize(13).TextColor(t.TextMuted)
 			})
 		}
 		a.dropHint(c)
@@ -436,9 +515,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 	a.rowDrop(c, id)
 	on := id == a.selID || a.lib.chosen.Has(id)
 	text, muted := t.Text, t.TextMuted
-	if on {
-		text, muted = t.AccentText, t.AccentText
-	} else if a.dimmed(id) {
+	if a.dimmed(id) {
 		text = muted
 	}
 	kind := "title"
@@ -464,7 +541,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 					title = tr("附件")
 				}
 			}
-			a.heatTitleBand(c, t, id, on)
+			a.heatTitleBand(c, t, id, false)
 			ui.Icon(c, icon).FontSize(13).TextColor(muted).Margin(0, 6, 0, 0)
 			ui.Text(c, title).TextColor(text).SingleLine()
 			a.colorDots(c, id)
@@ -486,7 +563,7 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 		if title == "" {
 			title, color = tr("(无标题)"), muted
 		}
-		a.heatTitleBand(c, t, it.ID, on)
+		a.heatTitleBand(c, t, it.ID, false)
 		ui.Icon(c, icons.ItemType(it.Type)).FontSize(13).TextColor(muted).Margin(0, 6, 0, 0)
 		a.titleText(c, t, it.ID, title, color, on)
 		a.colorDots(c, it.ID)
@@ -516,6 +593,8 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 		a.jrankCell(c, t, it, kind, muted, on)
 	case progressKind:
 		a.progressCell(c, t, it.ID, on)
+	case heatTimeKind:
+		a.heatTimeCell(c, t, it.ID, false)
 	case citedKind:
 		a.citedCell(c, t, it, muted)
 	case "added":
@@ -544,17 +623,8 @@ func (a *App) cell(c *ui.Context, t *ui.Theme, id int64, col int) {
 	}
 }
 
-func (a *App) attIcon(c *ui.Context, t *ui.Theme, ct string, on bool) {
-	color := t.TextMuted
-	switch {
-	case on:
-		color = t.AccentText
-	case ct == "application/pdf":
-		color = t.Danger
-	case ct == "application/epub+zip", ct == "application/caj":
-		color = t.Accent
-	}
-	ui.Icon(c, icons.Attachment(ct)).FontSize(13).TextColor(color).Label(trf("附件 %s", attKind(ct)))
+func (a *App) attIcon(c *ui.Context, t *ui.Theme, ct string, _ bool) {
+	ui.Icon(c, icons.Attachment(ct)).FontSize(14).TextColor(t.TextMuted).Label(trf("附件 %s", attKind(ct)))
 }
 
 func (a *App) choose(id int64) {
@@ -638,13 +708,22 @@ func (a *App) applySort() {
 	a.viewMenuChanged()
 }
 
+type statusStatsCache struct {
+	key             string
+	notes, anns, at int
+	err             string
+}
+
 func (a *App) statusbar(c *ui.Context) {
 	t := c.Theme()
+	m := margin(t)
 	a.mu.Lock()
 	msg := a.status
 	a.mu.Unlock()
-	ui.Row(c).Height(22).Padding(0, 12).Gap(14).AlignItems(ui.Center).Background(t.Surface).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+	bar := ui.Row(c).Height(26).Padding(0, 14).Gap(16).AlignItems(ui.Center).Background(m.Margin).
+		BorderWidth(1, 0, 0, 0).BorderColor(m.Separator)
+	cache := ui.Local(bar, "statusStats", func() statusStatsCache { return statusStatsCache{} })
+	bar.Children(func() {
 		ui.Text(c, trf("%d 个条目", len(a.items))).FontSize(11).TextColor(t.TextMuted)
 		if msg != "" {
 			ui.Text(c, msg).FontSize(11).TextColor(t.TextMuted).SingleLine().Grow(1)
@@ -670,8 +749,40 @@ func (a *App) statusbar(c *ui.Context) {
 				a.trCancelBatch()
 			}
 		}
-		ui.Text(c, a.statsLine()).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		ui.Text(c, trf("%s 命令   %s 快速搜索", cmdHint("K"), cmdShiftHint("F"))).FontSize(11).TextColor(t.TextMuted)
+		line := a.statsLine()
+		if cache.key != line {
+			if _, notes, anns, atts, err := a.st.Stats(); err == nil {
+				cache.notes, cache.anns, cache.at, cache.err = notes, anns, atts, ""
+			} else {
+				cache.err = err.Error()
+			}
+			cache.key = line
+		}
+		if cache.err != "" {
+			ui.Text(c, cache.err).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		} else {
+			ui.Row(c).AlignItems(ui.Center).Gap(0).Shrink(0).Children(func() {
+				ui.Text(c, trf("%d 条笔记", cache.notes)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted).Padding(0, 5).SingleLine()
+				annCol := t.TextMuted
+				if cache.anns > 0 {
+					annCol = m.Mark
+				}
+				ui.Text(c, trf("%d 条批注", cache.anns)).FontSize(11).TextColor(annCol).SingleLine()
+				ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted).Padding(0, 5).SingleLine()
+				ui.Text(c, trf("%d 个附件", cache.at)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			})
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(10).Shrink(0).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+				ui.Text(c, cmdHint("K")).FontSize(11).TextColor(m.InkSecondary).SingleLine()
+				ui.Text(c, tr("命令")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			})
+			ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+				ui.Text(c, cmdShiftHint("F")).FontSize(11).TextColor(m.InkSecondary).SingleLine()
+				ui.Text(c, tr("快速搜索")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			})
+		})
 	})
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -18,6 +19,13 @@ type valueOpts struct {
 	placeholder string
 	size        float32
 	bold        bool
+	weight      int
+	font        string
+	lineHeight  float32
+	color       ui.Color
+	hasColor    bool
+	singleLine  bool
+	minH        float32
 	area        bool
 	newline     bool
 	suggest     []string
@@ -30,26 +38,87 @@ type valueOpts struct {
 
 var noColor = ui.RGBA(0, 0, 0, 0)
 
+var (
+	creatorHoverMu  sync.Mutex
+	creatorHoverRow = map[*App]int{}
+)
+
+func getHoverCreator(a *App) int {
+	creatorHoverMu.Lock()
+	defer creatorHoverMu.Unlock()
+	if idx, ok := creatorHoverRow[a]; ok {
+		return idx
+	}
+	return -1
+}
+
+func setHoverCreator(a *App, idx int) bool {
+	creatorHoverMu.Lock()
+	defer creatorHoverMu.Unlock()
+	prev, ok := creatorHoverRow[a]
+	if !ok {
+		prev = -1
+	}
+	if prev == idx {
+		return false
+	}
+	if idx < 0 {
+		delete(creatorHoverRow, a)
+	} else {
+		creatorHoverRow[a] = idx
+	}
+	return true
+}
+
 func (a *App) editableValue(c *ui.Context, t *ui.Theme, key, value string, o valueOpts) ui.Element {
 	if o.size == 0 {
-		o.size = 12.5
+		o.size = 12
+	}
+	if o.lineHeight == 0 {
+		o.lineHeight = 1.4
+	}
+	if o.minH == 0 {
+		o.minH = max(25, o.size*o.lineHeight+6)
 	}
 	fit := o.fit && a.ed.key != key
 	box := ui.Row(c).MinWidth(0).AlignItems(ui.Center)
 	if !fit {
 		box.Grow(1)
 	}
+	padY := float32(3)
+	inPadY := float32(2)
+	if o.size > 15 {
+		padY = 2
+		inPadY = 1
+	}
+	applyTextStyle := func(tx ui.Element) {
+		if o.font != "" {
+			tx.Font(o.font)
+		}
+		if o.weight > 0 {
+			tx.FontWeight(o.weight)
+		} else if o.bold {
+			tx.Bold()
+		}
+		if o.lineHeight > 0 {
+			tx.LineHeight(o.lineHeight)
+		}
+	}
 	return box.Children(func() {
 		if !a.canEditTarget() {
-			tx := ui.Text(c, value).FontSize(o.size).Selectable().Grow(1).Shrink(1).Padding(2, 5)
-			if o.bold {
-				tx.Bold()
+			tx := ui.Text(c, value).FontSize(o.size).Selectable().Grow(1).Shrink(1).Padding(padY, 5)
+			applyTextStyle(tx)
+			if o.hasColor {
+				tx.TextColor(o.color)
+			}
+			if o.singleLine {
+				tx.SingleLine().MinWidth(0)
 			}
 			return
 		}
 		if a.ed.key != key {
-			b := ui.ButtonBase(c.Key("v:"+key)).MinWidth(0).MinHeight(o.size*1.45+6).
-				Padding(2, 5).Radius(4).Border(1, noColor).AlignItems(ui.Center).Label("编辑" + o.label)
+			b := ui.ButtonBase(c.Key("v:"+key)).MinWidth(0).MinHeight(o.minH).
+				Padding(padY, 5).Radius(4).Border(1, noColor).AlignItems(ui.Center).Label("编辑" + o.label)
 			if !fit {
 				b.Grow(1)
 			}
@@ -58,6 +127,9 @@ func (a *App) editableValue(c *ui.Context, t *ui.Theme, key, value string, o val
 			}
 			b.Children(func() {
 				txt, col := value, t.Text
+				if o.hasColor && txt != "" {
+					col = o.color
+				}
 				if txt == "" {
 					txt, col = o.placeholder, t.TextMuted
 				}
@@ -65,15 +137,13 @@ func (a *App) editableValue(c *ui.Context, t *ui.Theme, key, value string, o val
 				if !fit {
 					tx.Grow(1)
 				}
-				if o.fit {
-					tx.SingleLine()
+				if o.fit || o.singleLine {
+					tx.SingleLine().MinWidth(0)
 				}
 				if o.max > 12 {
 					tx.MaxWidth(o.max - 12)
 				}
-				if o.bold {
-					tx.Bold()
-				}
+				applyTextStyle(tx)
 			})
 			if b.Clicked() {
 				a.beginEdit(key, value)
@@ -91,8 +161,9 @@ func (a *App) editableValue(c *ui.Context, t *ui.Theme, key, value string, o val
 		default:
 			in = ui.TextInputBase(c.Key("e:"+key), &a.ed.draft)
 		}
-		in.Grow(1).Shrink(1).MinWidth(0).Padding(2, 5).Radius(4).Background(t.Background).Border(1, t.Accent).
+		in.Grow(1).Shrink(1).MinWidth(0).Padding(inPadY, 5).Radius(4).Background(t.Background).Border(1, t.Accent).
 			FontSize(o.size).Label(o.label).Placeholder(o.placeholder).AutoFocus()
+		applyTextStyle(in)
 		a.selectDraft(in)
 		area := o.area
 		newline := o.newline
@@ -112,9 +183,6 @@ func (a *App) editableValue(c *ui.Context, t *ui.Theme, key, value string, o val
 			}
 			return false
 		})
-		if o.bold {
-			in.Bold()
-		}
 		if in.Submitted() {
 			a.commitEdit(true)
 			return
@@ -273,7 +341,18 @@ func (a *App) tinyButton(c *ui.Context, t *ui.Theme, key, icon, label, tip strin
 
 func (a *App) headerTitle(c *ui.Context, t *ui.Theme) {
 	d := a.editTarget()
-	a.editableValue(c, t, "head", fieldText(d, titleField(d.Type)), valueOpts{label: "条目标题", placeholder: tr("(无标题)"), size: 15, bold: true, area: true})
+	ui.Box(c).FillWidth().Margin(6, -5, 4, -5).Children(func() {
+		a.editableValue(c, t, "head", fieldText(d, titleField(d.Type)), valueOpts{
+			label:       "条目标题",
+			placeholder: tr("(无标题)"),
+			size:        19,
+			font:        settingsTitleFont,
+			weight:      600,
+			lineHeight:  1.3,
+			area:        true,
+			minH:        30,
+		})
+	})
 }
 
 func (a *App) abstractSection(c *ui.Context, t *ui.Theme) {
@@ -305,14 +384,20 @@ func (a *App) infoEdit(c *ui.Context, t *ui.Theme) {
 	}
 	tf := titleField(d.Type)
 	lib := a.suggestLibrary()
-	label := func(s string) {
-		ui.Text(c, s).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End).Margin(4, 0, 0, 0)
+	label := func(s string, empty bool) {
+		col := t.TextMuted
+		if empty {
+			col = colorMix(t.TextMuted, t.Background, 0.5)
+		}
+		ui.Text(c, s).FontSize(12).LineHeight(1.4).TextColor(col).
+			TextAlign(ui.End).JustifySelf(ui.End).Padding(4, 0).SingleLine()
 	}
-	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(6).GapY(1).Children(func() {
-		label(fieldName("itemType"))
+	ui.Grid(c).ColumnTracks(ui.Fixed(detailLabelColWidth()), ui.Fr(1)).GapX(9).GapY(0).Children(func() {
+		label(fieldName("itemType"), false)
 		ui.Row(c).MinWidth(0).Children(func() { a.typeSelect(c, t) })
-		label(fieldName(tf))
-		a.ed.valW = a.editableValue(c, t, "f:"+tf, fieldText(d, tf), valueOpts{label: fieldName(tf), area: true}).Bounds().W
+		tfVal := fieldText(d, tf)
+		label(fieldName(tf), strings.TrimSpace(tfVal) == "" && a.ed.key != "f:"+tf)
+		a.ed.valW = a.editableValue(c, t, "f:"+tf, tfVal, valueOpts{label: fieldName(tf), area: true}).Bounds().W
 		a.ed.menu, a.ed.menuNow = a.ed.menuNow, 0
 		for i := 0; i < len(a.ed.creators); i++ {
 			a.creatorRow(c, t, sc, i, lib)
@@ -322,31 +407,47 @@ func (a *App) infoEdit(c *ui.Context, t *ui.Theme) {
 				continue
 			}
 			multi := f == "extra"
-			label(fieldName(f))
-			if link := openableFieldLink(f, fieldText(d, f)); link != "" {
+			val := fieldText(d, f)
+			label(fieldName(f), strings.TrimSpace(val) == "" && a.ed.key != "f:"+f)
+			if link := openableFieldLink(f, val); link != "" {
+				o := valueOpts{label: fieldName(f)}
+				if f == "DOI" {
+					o.color = t.Accent
+					o.hasColor = true
+					o.singleLine = true
+				}
 				ui.Row(c).MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
-					a.editableValue(c, t, "f:"+f, fieldText(d, f), valueOpts{label: fieldName(f)})
+					a.editableValue(c, t, "f:"+f, val, o)
 					fieldLinkButton(c, t, "edit:"+f, fieldName(f), link, a.openInBrowser)
 				})
 				continue
 			}
 			if isDateField(d.Type, f) {
-				ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-					a.editableValue(c, t, "f:"+f, fieldText(d, f), valueOpts{label: fieldName(f)})
-					a.dateHint(c, t, "f:"+f, fieldText(d, f))
+				dateRow := ui.Row(c.Key("dr:" + f)).MinWidth(0).Gap(4).AlignItems(ui.Center)
+				dateShow := dateRow.Hovered() || a.ed.key == "f:"+f
+				dateRow.Children(func() {
+					a.editableValue(c, t, "f:"+f, val, valueOpts{label: fieldName(f)})
+					if dateShow {
+						a.dateHint(c, t, "f:"+f, val)
+					}
 				})
 				continue
 			}
 			o := valueOpts{label: fieldName(f), area: multi, newline: multi}
+			if f == "DOI" {
+				o.color = t.Accent
+				o.hasColor = true
+				o.singleLine = true
+			}
 			o.src = a.fieldSuggestSource(d.Type, f, lib)
-			a.editableValue(c, t, "f:"+f, fieldText(d, f), o)
+			a.editableValue(c, t, "f:"+f, val, o)
 			a.journalRankRow(c, t, f, true)
 		}
 		added, modified, _ := a.st.ItemTimes(d.ID)
-		label(tr("添加日期"))
-		ui.Text(c, localTime(added)).FontSize(12.5).Padding(3, 6)
-		label(tr("修改日期"))
-		ui.Text(c, localTime(modified)).FontSize(12.5).Padding(3, 6)
+		label(tr("添加日期"), false)
+		ui.Text(c, localTime(added)).FontSize(12).LineHeight(1.4).Padding(4, 5).MinHeight(25)
+		label(tr("修改日期"), false)
+		ui.Text(c, localTime(modified)).FontSize(12).LineHeight(1.4).Padding(4, 5).MinHeight(25)
 	})
 	a.citedInfoRow(c, t)
 }
@@ -379,12 +480,12 @@ func (a *App) dateHint(c *ui.Context, t *ui.Theme, key, value string) {
 func (a *App) typeSelect(c *ui.Context, t *ui.Theme) {
 	d := a.editTarget()
 	sel := ui.SelectBase(c.Key("itype"), &a.ed.typeSel)
-	sel.Trigger.Padding(3, 5).Radius(4).Gap(4).AlignItems(ui.Center).Label("条目类型")
+	sel.Trigger.Padding(3, 5).MinHeight(25).Radius(4).Gap(4).AlignItems(ui.Center).Label("条目类型")
 	if sel.Trigger.Hovered() {
 		sel.Trigger.Background(t.SurfaceHover)
 	}
 	sel.Trigger.Children(func() {
-		ui.Text(c, typeName(a.ed.typeSel)).FontSize(12.5)
+		ui.Text(c, typeName(a.ed.typeSel)).FontSize(12).LineHeight(1.4)
 		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
 	})
 	sel.Popup(func(panel ui.Element) {
@@ -406,15 +507,27 @@ func (a *App) creatorRow(c *ui.Context, t *ui.Theme, sc *zschema.Schema, i, lib 
 	d := a.editTarget()
 	cr := a.ed.creators[i]
 	n := len(a.ed.creators)
-	role := ui.Row(c).JustifySelf(ui.End)
+	role := ui.Row(c.Key(fmt.Sprintf("crole%d", i))).JustifySelf(ui.End).AlignItems(ui.Center)
+	showGrip := role.Hovered() || getHoverCreator(a) == i || a.ed.menu == i+1 || strings.HasPrefix(a.ed.key, fmt.Sprintf("c:%d:", i))
+	emptyCreator := strings.TrimSpace(cr.Last) == "" && strings.TrimSpace(cr.First) == "" && !strings.HasPrefix(a.ed.key, fmt.Sprintf("c:%d:", i))
+	roleCol := t.TextMuted
+	if emptyCreator {
+		roleCol = colorMix(t.TextMuted, t.Background, 0.5)
+	}
 	role.Children(func() {
-		a.creatorGrip(c, t, i, n)
-		rb := ui.ButtonBase(c.Key(fmt.Sprintf("role%d", i))).Padding(3, 5).Radius(4).Label(fmt.Sprintf("第 %d 个创建者类型", i+1))
+		gripBox := ui.Box(c).AlignItems(ui.Center).Justify(ui.Center)
+		if !showGrip {
+			gripBox.Opacity(0)
+		}
+		gripBox.Children(func() {
+			a.creatorGrip(c, t, i, n)
+		})
+		rb := ui.ButtonBase(c.Key(fmt.Sprintf("role%d", i))).Padding(4, 0).MinHeight(25).Radius(4).Label(fmt.Sprintf("第 %d 个创建者类型", i+1))
 		if rb.Hovered() {
 			rb.Background(t.SurfaceHover)
 		}
 		rb.Children(func() {
-			ui.Text(c, roleName(cr.Role)).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, roleName(cr.Role)).FontSize(12).LineHeight(1.4).TextColor(roleCol).SingleLine()
 		})
 		rb.PopoverMenuButton(func(m *ui.Menu) {
 			for _, r := range sc.CreatorTypes(d.Type) {
@@ -426,7 +539,17 @@ func (a *App) creatorRow(c *ui.Context, t *ui.Theme, sc *zschema.Schema, i, lib 
 	})
 	row := ui.Row(c.Key(fmt.Sprintf("cr%d", i))).MinWidth(0).Gap(1).AlignItems(ui.Center)
 	a.creatorRowDrag(c, t, row, i, n)
-	show := row.Hovered() || a.ed.menu == i+1 || strings.HasPrefix(a.ed.key, fmt.Sprintf("c:%d:", i))
+	rowHovered := row.Hovered()
+	if rowHovered {
+		if setHoverCreator(a, i) {
+			a.invalidate()
+		}
+	} else if getHoverCreator(a) == i {
+		if setHoverCreator(a, -1) {
+			a.invalidate()
+		}
+	}
+	show := rowHovered || role.Hovered() || a.ed.menu == i+1 || strings.HasPrefix(a.ed.key, fmt.Sprintf("c:%d:", i))
 	room := float32(0)
 	if show {
 		room = a.ed.valW - 4*20 - 6
@@ -441,7 +564,7 @@ func (a *App) creatorRow(c *ui.Context, t *ui.Theme, sc *zschema.Schema, i, lib 
 			a.editableValue(c, t, k+"last", cr.Last, valueOpts{label: fmt.Sprintf("第 %d 个创建者全称", i+1), placeholder: tr("全称"), fit: true, max: room, shiftAdd: add, src: a.creatorFullSuggestSource(lib, cr.Role)})
 		} else {
 			a.editableValue(c, t, k+"last", cr.Last, valueOpts{label: fmt.Sprintf("第 %d 个创建者姓", i+1), placeholder: tr("姓"), fit: true, max: room, shiftAdd: add, src: a.creatorLastSuggestSource(lib, cr.Role), pick: a.creatorPick(i)})
-			ui.Text(c, ",").FontSize(12.5).TextColor(t.TextMuted).Margin(0, 0, 0, -5)
+			ui.Text(c, ",").FontSize(12).LineHeight(1.4).TextColor(t.TextMuted).Margin(0, -3, 0, -5)
 			a.editableValue(c, t, k+"first", cr.First, valueOpts{label: fmt.Sprintf("第 %d 个创建者名", i+1), placeholder: tr("名"), fit: true, max: room, shiftAdd: add, src: a.creatorFirstSuggestSource(lib, cr.Role)})
 		}
 		tip := "显示一个输入框"

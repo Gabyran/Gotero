@@ -203,6 +203,7 @@ type App struct {
 	langtr    langtrState
 	vocab     vocabState
 	terms     termbaseState
+	aiSet     aiSettingsState
 
 	openSettingsFn func()
 	nativeOnlyMenu []*mygo.MenuItem
@@ -219,6 +220,7 @@ func Run(dir string) {
 		log.Fatal("open store: ", err)
 	}
 	a.st = st
+	a.useAIIconDir()
 	a.applyLanguage()
 	a.applySearchKeys()
 	a.plugins, err = plugin.NewHost(filepath.Join(configDir(), "plugins.toml"), filepath.Join(dir, "plugins"))
@@ -338,8 +340,8 @@ func (a *App) menuBarItems() []*mygo.MenuItem {
 	}
 	file = append(file, a.pluginBarItems("file")...)
 	edit := append(a.editMenuItems(), a.pluginBarItems("edit")...)
-	view := append(a.viewMenu(), a.pluginBarItems("view")...)
-	tools := append(a.toolsMenuItems(), a.pluginBarItems("tools")...)
+	view := append(a.rearrangeViewMenu(a.viewMenu()), a.pluginBarItems("view")...)
+	tools := append(a.rearrangeToolsMenu(a.toolsMenuItems()), a.pluginBarItems("tools")...)
 	help = append(help, a.pluginBarItems("help")...)
 	if platform.Normalize(runtime.GOOS) == platform.Windows {
 		file = append(file, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleQuit})

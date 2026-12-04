@@ -524,7 +524,11 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 		for _, t := range tiles {
 			r.drawKey(p, t.Key(), dst)
 		}
-		p.Stroke(dst, ui.RGBA(0, 0, 0, 0.12), 1, 1)
+		border := ui.RGBA(0, 0, 0, 0.12)
+		if r.darkPage() {
+			border = ui.RGBA(255, 255, 255, 0.07)
+		}
+		p.Stroke(dst, border, 1, 1)
 		r.drawOverlays(p, i, dst, box)
 	}
 }

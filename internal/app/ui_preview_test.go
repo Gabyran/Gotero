@@ -544,7 +544,7 @@ func TestUIPreviewRecording(t *testing.T) {
 				"配置坚果云 / Nextcloud WebDAV 地址、自动同步频率与冲突处理",
 				"06-settings-webdav-sync.png",
 				func() []byte {
-					if !settingsTT.HasText("跨设备同步（WebDAV）") {
+					if !settingsTT.HasText("用坚果云、Nextcloud 这类 WebDAV 网盘") {
 						t.Fatalf("webdav sync pane missing: %v", settingsTT.Texts())
 					}
 					return rec.hold(settingsTT, 28)
@@ -565,7 +565,7 @@ func TestUIPreviewRecording(t *testing.T) {
 					} else {
 						rec.hold(settingsTT, 12)
 					}
-					if !settingsTT.HasText("浏览器扩展（Gotero 抓取）") {
+					if !settingsTT.HasText("装上「Gotero 抓取」扩展") {
 						t.Fatalf("capture extension pane missing: %v", settingsTT.Texts())
 					}
 					return rec.hold(settingsTT, 22)
@@ -579,7 +579,11 @@ func TestUIPreviewRecording(t *testing.T) {
 				"弹出独立模态向导，切换浏览器说明并在第 3 步实时核对 4 位确认码完成连接",
 				"08-capture-install-wizard.png",
 				func() []byte {
-					rec.glideAndClick(settingsTT, "安装到浏览器…", 14)
+					installBtn := "安装到浏览器…"
+					if _, ok := settingsTT.Find(installBtn); !ok {
+						installBtn = "连接另一个浏览器…"
+					}
+					rec.glideAndClick(settingsTT, installBtn, 14)
 					showWizard = true
 					settingsTT.Frame()
 					rec.hold(settingsTT, 18)

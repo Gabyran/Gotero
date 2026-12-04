@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/autobib"
 	"gotero/internal/cite"
+	"gotero/internal/icons"
 	"gotero/internal/store"
 )
 
@@ -240,41 +241,55 @@ func autobibScopePick(scopes []autobibScope, coll int64) int {
 func (a *App) autobibSettings(c *ui.Context) {
 	th := c.Theme()
 	targets, states := autobibState.view(a)
-	a.settingsSection(c, tr("自动导出 .bib"))
-	a.settingsHint(c, tr("文库一有变化就更新这个文件，LaTeX 里直接引用"))
 	home, _ := os.UserHomeDir()
-	for _, tg := range targets {
-		ui.Divider(c)
-		a.autobibTargetRow(c, th, tg, states[tg.ID], home)
-	}
-	if len(targets) > 0 {
-		ui.Divider(c)
-	}
-	ui.Row(c).Children(func() {
-		if ui.Button(c, tr("添加…")).Clicked() {
-			a.openAutobibDialog(0)
+	a.settingsCap(c, tr("自动导出 .bib"), nil)
+	a.settingsCard(c, func() {
+		if len(targets) == 0 {
+			a.settingsRow(c, tr("还没有自动导出任务"), tr("添加后，文库一有变化就会重写对应的 .bib 文件"), nil)
 		}
+		for i, tg := range targets {
+			if i > 0 {
+				a.settingsRowSep(c)
+			}
+			a.autobibTargetRow(c, th, tg, states[tg.ID], home)
+		}
+		a.settingsRowSep(c)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(9, 14).MinHeight(40).Children(func() {
+			addBtn := ui.Button(c.Key("autobib.add"), "").Label(tr("添加自动导出…"))
+			addBtn.Children(func() {
+				ui.Icon(c, icons.Get("plus")).FontSize(14)
+				ui.Text(c, tr("添加自动导出…")).FontSize(settingsRowLabel).SingleLine()
+			})
+			if addBtn.Clicked() {
+				a.openAutobibDialog(0)
+			}
+		})
 	})
 }
 
 func (a *App) autobibTargetRow(c *ui.Context, th *ui.Theme, tg autobib.Target, st autobibTargetState, home string) {
 	text, danger := autobibTargetLine(tg, st)
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(3).Grow(1).Children(func() {
-			ui.Text(c, autobibShortPath(tg.Path, home)).FontSize(12).SingleLine()
-			line := ui.Text(c, text).FontSize(11).SingleLine()
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
+		ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+			ui.Text(c, autobibShortPath(tg.Path, home)).FontSize(settingsRowLabel).FontFeatures("tnum").LineHeight(1.23).SingleLine()
+			line := ui.Text(c, text).FontSize(settingsRowDesc).LineHeight(1.42).SingleLine()
 			if danger {
 				line.TextColor(th.Danger)
 			} else {
 				line.TextColor(th.TextMuted)
 			}
 		})
-		if ui.Button(c, tr("立刻导出")).Clicked() {
-			a.autobibSyncOne(tg)
-		}
-		if ui.Button(c, tr("删除")).Clicked() {
-			a.autobibRemove(tg.ID)
-		}
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+			if a.settingsQuietButton(c, "autobib.reveal."+tg.ID, revealLabel()).Clicked() {
+				a.revealPathInFinder(tg.Path)
+			}
+			if a.settingsQuietButton(c, "autobib.sync."+tg.ID, tr("立刻导出")).Clicked() {
+				a.autobibSyncOne(tg)
+			}
+			if a.settingsQuietButton(c, "autobib.remove."+tg.ID, tr("删除")).Clicked() {
+				a.autobibRemove(tg.ID)
+			}
+		})
 	})
 }
 
@@ -535,7 +550,7 @@ func (d *autobibDialog) view(c *ui.Context) {
 func (d *autobibDialog) viewScope(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, "范围").FontSize(12).Width(44)
-		if ui.Select(c, &d.shown, d.labels).FontSize(12).Grow(1).Label("范围").Changed() {
+		if ui.Select(c.Key("autobib-scope"), &d.shown, d.labels).FontSize(12).Grow(1).Label("范围").Changed() {
 			d.scope = autobibScopeIndex(d.scopes, d.shown)
 		}
 	})
@@ -544,17 +559,17 @@ func (d *autobibDialog) viewScope(c *ui.Context) {
 func (d *autobibDialog) viewFormat(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, "格式").FontSize(12).Width(44)
-		ui.Segmented(c, &d.format, "BibTeX", "BibLaTeX").FontSize(12).Label("格式")
+		ui.Segmented(c.Key("autobib-format"), &d.format, "BibTeX", "BibLaTeX").FontSize(12).Label("格式")
 	})
 }
 
 func (d *autobibDialog) viewFile(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, "文件").FontSize(12).Width(44)
-		if ui.TextInput(c, &d.path).FontSize(12).Grow(1).Label("文件").Changed() {
+		if ui.TextInput(c.Key("autobib-path"), &d.path).FontSize(12).Grow(1).Label("文件").Changed() {
 			d.dup = strings.TrimSpace(d.path) != "" && autobibState.pathTaken(d.path)
 		}
-		if ui.Button(c, "选择…").Clicked() {
+		if ui.Button(c.Key("autobib-pick"), "选择…").Clicked() {
 			d.pick()
 		}
 	})

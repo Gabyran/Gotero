@@ -95,3 +95,68 @@ func TestTextSelectionAnnotationModeChangesAnnotationType(t *testing.T) {
 		t.Fatalf("annotation types = %q, %q", list[0].Data.AnnotationType, list[1].Data.AnnotationType)
 	}
 }
+
+func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
+	a := prefsTestApp(t)
+	a.set.pane = paneReader
+	tt := ui.NewTester(a.settingsView, 760, 1400)
+	tt.Frame()
+
+	for _, want := range []string{
+		"阅读器",
+		"打开 PDF 的方式、批注颜色和阅读记录。",
+		"打开",
+		"打开 PDF 时默认缩放",
+		"在新标签页中打开 PDF",
+		"在标题下方显示阅读进度",
+		"标签页上显示",
+		"标签页放在",
+		"选中文字时",
+		"便签、文本、图片工具用一次就松开",
+		"别的文件用什么打开",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("reader pane missing %q: %v", want, tt.Texts())
+		}
+	}
+
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, "在新标签页中打开 PDF"); !ok {
+		t.Fatalf("expected RoleSwitch for 在新标签页中打开 PDF")
+	}
+	if err := tt.Click("在新标签页中打开 PDF"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := a.st.Pref(prefOpenInTab, ""); got != "false" {
+		t.Fatalf("prefOpenInTab = %q, want false", got)
+	}
+
+	if err := tt.Click("便签、文本、图片工具用一次就松开"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.autoDisableNoteTool() || a.autoDisableTextTool() || a.autoDisableImageTool() {
+		t.Fatalf("autoDisableTools not toggled off")
+	}
+
+	if err := tt.Click("左侧竖排"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.tabsVertical() {
+		t.Fatalf("tabsVertical = false after clicking 左侧竖排")
+	}
+	if !tt.HasText("左侧竖排时收成一列图标") {
+		t.Fatalf("missing vertical collapse toggle: %v", tt.Texts())
+	}
+
+	if err := tt.Click("别的文件用什么打开"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, want := range []string{"PDF 打开方式", "EPUB 打开方式", "网页快照打开方式", "Word 文档打开方式", "Markdown 打开方式"} {
+		if !tt.HasText(want) {
+			t.Fatalf("expanded handlers missing %q: %v", want, tt.Texts())
+		}
+	}
+}

@@ -945,7 +945,7 @@ func (r *flowReader) currentPos() flowPos {
 				total := r.blockRunes(block)
 				if total > 0 {
 					frac := clampF(float32(intra/float64(rect.H)), 0, 1)
-					p.Offset = int(frac * float32(total))
+					p.Offset = int(frac*float32(total) + 0.5)
 				}
 			}
 		}

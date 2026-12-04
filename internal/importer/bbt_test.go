@@ -159,3 +159,37 @@ func TestImportBetterBibTeXKeepsExistingKey(t *testing.T) {
 		t.Fatal("已有引用键被覆盖了")
 	}
 }
+
+func TestImportBetterBibTeXReadOnlyJSON(t *testing.T) {
+	st := bbtStore(t)
+	bbtAddItem(t, st, 20, 2, "GRP00001")
+	bbtAddItem(t, st, 21, 2, "GRP00002")
+	if err := st.SetCitationKeyQuiet(21, "kept2001"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "better-bibtex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "better-bibtex", "read-only.json")
+	raw := `[{"itemID":1,"itemKey":"GRP00001","libraryID":2,"citationKey":"group2020"},{"itemID":2,"itemKey":"GRP00002","libraryID":2,"citationKey":"other2001"},{"itemID":3,"itemKey":"","libraryID":2,"citationKey":"bad"}]`
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	n, err := ImportBetterBibTeX(st, dir)
+	if err != nil || n != 1 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	for id, want := range map[int64]string{20: "group2020", 21: "kept2001"} {
+		r, err := st.Query(`SELECT val FROM fields WHERE item=? AND name='citationKey'`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !r.Next() || r.Str("val") != want {
+			t.Fatalf("item %d 引用键不对，想要 %s", id, want)
+		}
+	}
+	if after, _ := os.ReadFile(path); string(after) != raw {
+		t.Fatal("read-only.json 被改了")
+	}
+}

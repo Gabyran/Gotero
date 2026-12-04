@@ -16,6 +16,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"gotero/internal/reader"
 	"gotero/internal/store"
 )
 
@@ -26,6 +27,7 @@ type RelayedPref struct {
 	Value     string
 	Label     string
 	Secret    bool
+	Plugin    string
 }
 
 // ProfileExtension describes one .xpi plugin discovered in a Zotero Profile's extensions/ directory.
@@ -36,6 +38,8 @@ type ProfileExtension struct {
 	FilePath      string
 	Builtin       bool
 	BuiltinReason string
+	Skip          bool
+	SkipReason    string
 	PrefCount     int
 	Prefs         map[string]any
 }
@@ -47,6 +51,8 @@ type ProfileSummary struct {
 	MappedPrefs     []RelayedPref
 	PluginPrefCount int
 	Extensions      []ProfileExtension
+	Receipts        []PluginReceipt
+	BBTAutoExports  []BBTAutoExport
 }
 
 // HasRelayData reports whether the profile has any relayable preferences or plugins.
@@ -222,19 +228,25 @@ func ProbeProfile(profileDir string) (ProfileSummary, error) {
 
 	summary := ProfileSummary{ProfileDir: abs}
 	var allPrefs map[string]any
+	collected := newPrefCollector()
 	prefsPath := filepath.Join(abs, "prefs.js")
 	if raw, err := os.ReadFile(prefsPath); err == nil {
 		summary.PrefsPath = prefsPath
 		allPrefs = ParsePrefsJS(string(raw))
-		summary.MappedPrefs = extractMappedPrefs(allPrefs)
+		collected = collectMappedPrefs(allPrefs)
+		summary.BBTAutoExports = parseBBTAutoExports(allPrefs, collected)
 		summary.PluginPrefCount = countThirdPartyPluginPrefs(allPrefs)
 	}
 
 	exts, err := scanProfileExtensions(filepath.Join(abs, "extensions"), allPrefs)
 	if err != nil {
+		summary.MappedPrefs = collected.prefs()
 		return summary, err
 	}
+	applyPluginPresence(exts, allPrefs, collected)
+	summary.MappedPrefs = collected.prefs()
 	summary.Extensions = exts
+	summary.Receipts = buildReceipts(exts, summary.MappedPrefs, summary.BBTAutoExports, collected)
 	return summary, nil
 }
 
@@ -650,234 +662,23 @@ func prefBoolVal(m map[string]any, key string) (bool, bool) {
 }
 
 func extractMappedPrefs(all map[string]any) []RelayedPref {
+	return collectMappedPrefs(all).prefs()
+}
+
+func collectMappedPrefs(all map[string]any) *prefCollector {
+	c := newPrefCollector()
 	if len(all) == 0 {
-		return nil
+		return c
 	}
-	byTarget := map[string]RelayedPref{}
-	put := func(p RelayedPref) {
-		if strings.TrimSpace(p.TargetKey) == "" || strings.TrimSpace(p.Value) == "" {
-			return
-		}
-		if _, exists := byTarget[p.TargetKey]; !exists {
-			byTarget[p.TargetKey] = p
-		}
-	}
-
-	extractTranslatePrefs(all, put)
-	extractEasyScholarPrefs(all, put)
-	extractRenamePrefs(all, put)
-
-	out := make([]RelayedPref, 0, len(byTarget))
-	for _, p := range byTarget {
-		out = append(out, p)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].TargetKey < out[j].TargetKey })
-	return out
-}
-
-func extractTranslatePrefs(all map[string]any, put func(RelayedPref)) {
-	const prefix = "extensions.zotero.ZoteroPDFTranslate."
-
-	srcSvc := ""
-	if rawSvc, ok := prefStringVal(all, prefix+"translateSource"); ok {
-		if mapped, label := mapTranslateService(rawSvc); mapped != "" {
-			srcSvc = mapped
-			put(RelayedPref{
-				SourceKey: prefix + "translateSource",
-				TargetKey: "langtr.service",
-				Value:     mapped,
-				Label:     "默认翻译服务：" + label,
-			})
-		}
-	}
-
-	if lang, ok := prefStringVal(all, prefix+"targetLanguage"); ok {
-		if norm := normalizeTargetLang(lang); norm != "" {
-			put(RelayedPref{
-				SourceKey: prefix + "targetLanguage",
-				TargetKey: "langtr.to",
-				Value:     norm,
-				Label:     "翻译目标语言：" + norm,
-			})
-		}
-	}
-
-	if auto, ok := prefBoolVal(all, prefix+"enableAuto"); ok {
-		val := "false"
-		if auto {
-			val = "true"
-		}
-		put(RelayedPref{
-			SourceKey: prefix + "enableAuto",
-			TargetKey: "langtr.autoSelect",
-			Value:     val,
-			Label:     "划词自动翻译设置",
-		})
-	}
-
-	// 1. Parse aggregate secret JSON / string keys (secret, secrets, apiKey, apikey, api_key).
-	for _, suffix := range []string{"secret", "secrets", "apiKey", "apikey", "api_key"} {
-		key := prefix + suffix
-		raw, ok := prefStringVal(all, key)
-		if !ok {
-			continue
-		}
-		var obj map[string]any
-		if strings.HasPrefix(raw, "{") && json.Unmarshal([]byte(raw), &obj) == nil {
-			keys := make([]string, 0, len(obj))
-			for k := range obj {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, svc := range keys {
-				valStr := anyToTrimmedString(obj[svc])
-				if valStr == "" {
-					continue
-				}
-				applyTranslateSecret(key, svc, valStr, put)
-			}
-		} else if srcSvc != "" {
-			applyTranslateSecret(key, srcSvc, raw, put)
-		}
-	}
-
-	// 2. Parse per-service secret / endpoint / model keys.
-	svcAliases := []string{"deepl", "deeplfree", "deeplx", "baidu", "tencent", "youdao", "caiyun", "niutrans", "openai", "gpt", "chatgpt", "deepseek"}
-	for _, svc := range svcAliases {
-		for _, field := range []string{"secret", "apiKey", "apikey", "api_key", "token", "key"} {
-			k := prefix + svc + "." + field
-			if v, ok := prefStringVal(all, k); ok {
-				applyTranslateSecret(k, svc, v, put)
-			}
-		}
-	}
-	for _, svc := range []string{"openai", "gpt", "chatgpt", "deepseek"} {
-		for _, field := range []string{"endpoint", "baseURL", "baseurl", "api"} {
-			k := prefix + svc + "." + field
-			if v, ok := prefStringVal(all, k); ok {
-				put(RelayedPref{
-					SourceKey: k,
-					TargetKey: "langtr.key.openai.baseurl",
-					Value:     v,
-					Label:     "OpenAI 兼容翻译接口地址",
-				})
-			}
-		}
-		k := prefix + svc + ".model"
-		if v, ok := prefStringVal(all, k); ok {
-			put(RelayedPref{
-				SourceKey: k,
-				TargetKey: "langtr.key.openai.model",
-				Value:     v,
-				Label:     "OpenAI 兼容翻译模型",
-			})
-		}
-	}
-}
-
-func applyTranslateSecret(sourceKey, svc, raw string, put func(RelayedPref)) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return
-	}
-	switch strings.ToLower(strings.TrimSpace(svc)) {
-	case "deepl", "deeplfree", "deeplx":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.deepl.key",
-			Value:     raw,
-			Label:     "DeepL 翻译密钥",
-			Secret:    true,
-		})
-	case "baidu":
-		if appID, key, ok := splitPairSecret(raw); ok {
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.baidu.appid", Value: appID, Label: "百度翻译 AppID", Secret: true})
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.baidu.key", Value: key, Label: "百度翻译密钥", Secret: true})
-		}
-	case "tencent":
-		if sid, skey, ok := splitPairSecret(raw); ok {
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.tencent.secretid", Value: sid, Label: "腾讯翻译君 SecretId", Secret: true})
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.tencent.secretkey", Value: skey, Label: "腾讯翻译君 SecretKey", Secret: true})
-		}
-	case "youdao":
-		if appID, key, ok := splitPairSecret(raw); ok {
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.youdao.appid", Value: appID, Label: "有道智云应用 ID", Secret: true})
-			put(RelayedPref{SourceKey: sourceKey, TargetKey: "langtr.key.youdao.key", Value: key, Label: "有道智云密钥", Secret: true})
-		}
-	case "caiyun":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.caiyun.token",
-			Value:     raw,
-			Label:     "彩云小译令牌",
-			Secret:    true,
-		})
-	case "niutrans":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.niutrans.key",
-			Value:     raw,
-			Label:     "小牛翻译密钥",
-			Secret:    true,
-		})
-	case "openai", "gpt", "chatgpt", "deepseek":
-		put(RelayedPref{
-			SourceKey: sourceKey,
-			TargetKey: "langtr.key.openai.key",
-			Value:     raw,
-			Label:     "OpenAI 兼容翻译密钥",
-			Secret:    true,
-		})
-	}
-}
-
-func splitPairSecret(raw string) (string, string, bool) {
-	if a, b, ok := strings.Cut(raw, "#"); ok {
-		a, b = strings.TrimSpace(a), strings.TrimSpace(b)
-		if a != "" && b != "" {
-			return a, b, true
-		}
-	}
-	if a, b, ok := strings.Cut(raw, ":"); ok {
-		a, b = strings.TrimSpace(a), strings.TrimSpace(b)
-		if a != "" && b != "" {
-			return a, b, true
-		}
-	}
-	return "", "", false
-}
-
-func anyToTrimmedString(v any) string {
-	switch x := v.(type) {
-	case string:
-		return strings.TrimSpace(x)
-	default:
-		return ""
-	}
-}
-
-func mapTranslateService(raw string) (provider, label string) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "google", "googleapi":
-		return "google", "谷歌翻译"
-	case "edge", "bing", "microsoft", "msedge":
-		return "edge", "微软翻译"
-	case "deepl", "deeplfree", "deeplx":
-		return "deepl", "DeepL"
-	case "baidu":
-		return "baidu", "百度翻译"
-	case "tencent":
-		return "tencent", "腾讯翻译君"
-	case "youdao":
-		return "youdao", "有道智云"
-	case "caiyun":
-		return "caiyun", "彩云小译"
-	case "niutrans":
-		return "niutrans", "小牛翻译"
-	case "openai", "gpt", "chatgpt", "deepseek":
-		return "openai", "OpenAI 兼容接口"
-	}
-	return "", ""
+	extractTranslatePrefs(all, c)
+	extractEasyScholarPrefs(all, c.putFor(familyEasyScholar))
+	extractRenamePrefs(all, c.putFor(familyRename))
+	extractEtherealStylePrefs(all, c.putFor(familyEthereal))
+	reportEtherealLeftovers(all, c)
+	reportBetterNotesLeftovers(all, c)
+	extractAIPrefs(all, c)
+	reportAIPluginLeftovers(all, c)
+	return c
 }
 
 func normalizeTargetLang(raw string) string {
@@ -921,6 +722,7 @@ func extractEasyScholarPrefs(all map[string]any, put func(RelayedPref)) {
 		"extensions.zotero.greenfrog.easyscholar.secretKey",
 		"extensions.zotero.greenfrog.easyscholarKey",
 		"extensions.zotero.greenfrog.secretKey",
+		"extensions.zotero.zoterostyle.easyscholar.secretKey",
 		"extensions.zotero.zotero-style.easyscholarKey",
 		"extensions.zotero.ethereal-style.easyscholarKey",
 	}
@@ -999,6 +801,230 @@ func extractRenamePrefs(all map[string]any, put func(RelayedPref)) {
 			Label:     "自动识别附件元数据",
 		})
 	}
+}
+
+func extractEtherealStylePrefs(all map[string]any, put func(RelayedPref)) {
+	const prefix = "extensions.zotero.zoterostyle."
+
+	if rawColor, ok := prefStringVal(all, prefix+"titleColumn.color"); ok {
+		if hex, ok := reader.ParseAnnotColorHex(rawColor); ok {
+			put(RelayedPref{
+				SourceKey: prefix + "titleColumn.color",
+				TargetKey: "reader.readTimeHeatColor",
+				Value:     hex,
+				Label:     "阅读热力图颜色",
+			})
+		}
+	}
+
+	if rawOp, ok := prefStringVal(all, prefix+"titleColumn.opacity"); ok {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(rawOp), 64); err == nil && f >= 0.05 && f <= 1.0 {
+			put(RelayedPref{
+				SourceKey: prefix + "titleColumn.opacity",
+				TargetKey: "reader.readTimeHeatOpacity",
+				Value:     strconv.FormatFloat(f, 'f', 2, 64),
+				Label:     "阅读热力图透明度",
+			})
+		}
+	}
+
+	if v, ok := prefBoolVal(all, prefix+"readingProgress.recordingEnabled"); ok {
+		put(RelayedPref{
+			SourceKey: prefix + "readingProgress.recordingEnabled",
+			TargetKey: "reader.readTimeHeat",
+			Value:     strconv.FormatBool(v),
+			Label:     "记录阅读时长与热力图",
+		})
+	}
+
+	if rawColors, ok := prefStringVal(all, prefix+"annotationColors"); ok {
+		if encoded, ok := convertEtherealAnnotColors(rawColors); ok {
+			put(RelayedPref{
+				SourceKey: prefix + "annotationColors",
+				TargetKey: "reader.annotationColors",
+				Value:     encoded,
+				Label:     "批注自定义颜色（Ethereal Style）",
+			})
+		}
+	}
+
+	if rawViews, ok := prefStringVal(all, prefix+"viewGroups"); ok {
+		if encoded, ok := convertEtherealViewGroups(rawViews); ok {
+			put(RelayedPref{
+				SourceKey: prefix + "viewGroups",
+				TargetKey: "table.viewGroups",
+				Value:     encoded,
+				Label:     "多视图列组（Ethereal Style）",
+			})
+		}
+	}
+}
+
+func convertEtherealAnnotColors(raw string) (string, bool) {
+	var pairs [][]string
+	if err := json.Unmarshal([]byte(raw), &pairs); err != nil || len(pairs) == 0 {
+		return "", false
+	}
+	list := make([]reader.AnnotColor, 0, len(pairs))
+	seen := map[string]bool{}
+	for _, p := range pairs {
+		if len(p) < 2 {
+			continue
+		}
+		name, val := strings.TrimSpace(p[0]), strings.TrimSpace(p[1])
+		hex, ok := reader.ParseAnnotColorHex(val)
+		if !ok || seen[hex] {
+			continue
+		}
+		seen[hex] = true
+		if len([]rune(name)) > reader.AnnotColorNameMax {
+			name = string([]rune(name)[:reader.AnnotColorNameMax])
+		}
+		list = append(list, reader.AnnotColor{Name: name, Value: hex})
+		if len(list) >= reader.AnnotColorMax {
+			break
+		}
+	}
+	if len(list) == 0 {
+		return "", false
+	}
+	encoded, err := reader.EncodeAnnotColors(list)
+	if err != nil {
+		return "", false
+	}
+	return encoded, true
+}
+
+func convertEtherealViewGroups(raw string) (string, bool) {
+	type esColPref struct {
+		DataKey string  `json:"dataKey"`
+		Ordinal int     `json:"ordinal"`
+		Hidden  bool    `json:"hidden"`
+		Width   float32 `json:"width"`
+	}
+	type esViewGroup struct {
+		Name     string               `json:"name"`
+		DataKeys []string             `json:"dataKeys"`
+		Prefs    map[string]esColPref `json:"prefs"`
+	}
+	type goteroView struct {
+		Name    string             `json:"name"`
+		Columns []string           `json:"columns,omitempty"`
+		Order   []string           `json:"order,omitempty"`
+		Widths  map[string]float32 `json:"widths,omitempty"`
+	}
+	type goteroViewsSaved struct {
+		Views   []goteroView `json:"views,omitempty"`
+		Current string       `json:"current,omitempty"`
+	}
+
+	var src []esViewGroup
+	if err := json.Unmarshal([]byte(raw), &src); err != nil || len(src) == 0 {
+		return "", false
+	}
+	var out []goteroView
+	for _, g := range src {
+		name := strings.TrimSpace(g.Name)
+		if name == "" {
+			continue
+		}
+		seen := map[string]bool{}
+		var cols []string
+		widths := map[string]float32{}
+		addCol := func(zKey string) {
+			gid := mapEtherealColumnKey(zKey)
+			if gid == "" || seen[gid] {
+				return
+			}
+			seen[gid] = true
+			cols = append(cols, gid)
+			if p, ok := g.Prefs[zKey]; ok && p.Width >= 32 && p.Width <= 1200 {
+				widths[gid] = p.Width
+			}
+		}
+		for _, k := range g.DataKeys {
+			addCol(k)
+		}
+		if len(cols) == 0 && len(g.Prefs) > 0 {
+			type kv struct {
+				k string
+				o int
+			}
+			var list []kv
+			for k, p := range g.Prefs {
+				if !p.Hidden {
+					list = append(list, kv{k: k, o: p.Ordinal})
+				}
+			}
+			sort.Slice(list, func(i, j int) bool { return list[i].o < list[j].o })
+			for _, x := range list {
+				addCol(x.k)
+			}
+		}
+		if !seen["title"] {
+			cols = append([]string{"title"}, cols...)
+		}
+		if len(cols) == 0 {
+			continue
+		}
+		v := goteroView{Name: name, Columns: cols, Order: cols}
+		if len(widths) > 0 {
+			v.Widths = widths
+		}
+		out = append(out, v)
+	}
+	if len(out) == 0 {
+		return "", false
+	}
+	b, err := json.Marshal(goteroViewsSaved{Views: out})
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
+func mapEtherealColumnKey(k string) string {
+	switch strings.TrimSpace(k) {
+	case "title":
+		return "title"
+	case "firstCreator", "creator":
+		return "creators"
+	case "date":
+		return "date"
+	case "year":
+		return "year"
+	case "itemType":
+		return "type"
+	case "publicationTitle":
+		return "publicationTitle"
+	case "publisher":
+		return "publisher"
+	case "dateAdded":
+		return "dateAdded"
+	case "dateModified":
+		return "dateModified"
+	case "numNotes", "zoterostyle-polygon-org-annotation":
+		return "notes"
+	case "hasAttachment":
+		return "att"
+	case "zoterostyle-polygon-org-tags":
+		return "tags"
+	case "zoterostyle-polygon-org-textTags":
+		return "tagstext"
+	case "zoterostyle-polygon-org-status":
+		return "status"
+	case "zoterostyle-polygon-org-rating":
+		return "rating"
+	case "zoterostyle-polygon-org-remark":
+		return "remark"
+	case "zoterostyle-polygon-org-readTime":
+		return "readTime"
+	case "zoterostyle-polygon-org-progress":
+		return "progress"
+	case "zoterostyle-polygon-org-publicationTags", "zoterostyle-polygon-org-IF":
+		return "journalRank"
+	}
+	return ""
 }
 
 func countThirdPartyPluginPrefs(all map[string]any) int {
@@ -1150,6 +1176,7 @@ func inspectProfileXPI(path string, allPrefs map[string]any) (ProfileExtension, 
 	defaultKeys := collectXPIDefaultPrefKeys(files)
 	matched := matchPluginPrefs(id, defaultKeys, allPrefs)
 	builtin, reason := classifyBuiltinPlugin(id, name)
+	skip, skipReason := classifySkipPlugin(id, name)
 
 	return ProfileExtension{
 		ID:            id,
@@ -1158,6 +1185,8 @@ func inspectProfileXPI(path string, allPrefs map[string]any) (ProfileExtension, 
 		FilePath:      path,
 		Builtin:       builtin,
 		BuiltinReason: reason,
+		Skip:          !builtin && skip,
+		SkipReason:    skipReason,
 		PrefCount:     len(matched),
 		Prefs:         matched,
 	}, true
@@ -1309,9 +1338,9 @@ func classifyBuiltinPlugin(id, name string) (bool, string) {
 	case strings.Contains(lid, "pdftranslate") || strings.Contains(lid, "pdf-translate") ||
 		strings.HasPrefix(lid, "translate@") || strings.Contains(lname, "translate for zotero"):
 		return true, "Gotero 已原生内置划词翻译、术语库与生词本（将自动接力翻译密钥）"
-	case strings.Contains(lid, "ethereal-style") || strings.Contains(lid, "zotero-style") ||
+	case strings.Contains(lid, "zoterostyle") || strings.Contains(lid, "ethereal-style") || strings.Contains(lid, "zotero-style") ||
 		strings.Contains(lname, "ethereal style"):
-		return true, "Gotero 已原生内置多视图、热力图与进度列"
+		return true, "Gotero 已原生内置多视图、热力图与进度列（将自动迁移阅读热力图与外观配置）"
 	case strings.Contains(lid, "easyscholar") || strings.Contains(lid, "greener") || strings.Contains(lid, "greenfrog") ||
 		strings.Contains(lid, "citation-count") || strings.Contains(lid, "citationcount"):
 		return true, "Gotero 已原生内置期刊分区与被引次数（将自动接力 easyScholar 密钥）"
@@ -1319,6 +1348,10 @@ func classifyBuiltinPlugin(id, name string) (bool, string) {
 		return true, "Gotero 已原生内置本地 OCR 文字识别"
 	case strings.Contains(lid, "zotero-mcp") || strings.HasPrefix(lid, "mcp@"):
 		return true, "Gotero 已原生内置 MCP 服务"
+	case isAIFamily(pluginFamily(id, name)):
+		return true, "Gotero 已原生内置单篇 AI 问答（接力模型配置，旧对话按文献导入）"
+	case pluginFamily(id, name) == familyNotes:
+		return true, "Gotero 已原生内置笔记编辑器、笔记互链与反向链接、Markdown 导出（笔记随文库一起搬过来）"
 	}
 	return false, ""
 }

@@ -329,6 +329,10 @@ func (a *App) addTo(coll int64, ids []int64) {
 
 func (a *App) itemMenu(m *ui.Menu, id int64) {
 	ids := a.targetIDs(id)
+	if isNote, _ := a.isNoteMenuTarget(ids); isNote {
+		a.noteRowMenu(m, id)
+		return
+	}
 	top := a.topIDs(ids)
 	p := &itemMenuPlan{}
 	if a.inTrash() {
@@ -338,7 +342,7 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			}
 		})
 		p.item("永久删除…", func(it *ui.MenuItem) {
-			it.Shortcut(0, ui.KeyBackspace)
+			it.Shortcut(0, ui.KeyBackspace).Danger()
 			if it.Chosen() {
 				a.afterBuild(func() { a.ask("erase", ids, 0) })
 			}
@@ -350,6 +354,9 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 	k, isKid := a.kid[id]
 	file := a.best[id] != "" || isKid && !k.Note
 	regular := single && !isKid && a.isRegular(id)
+	p.blockIf(func() bool { return single && len(a.viewableAttachments(id)) > 0 }, "查看附件", func(b *itemMenuBuild) {
+		a.viewAttachmentMenu(b, id, single)
+	})
 	if single && !a.inMyLibrary() {
 		p.item("在文库中显示", func(it *ui.MenuItem) {
 			if it.Chosen() {
@@ -357,9 +364,6 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			}
 		})
 	}
-	p.blockIf(func() bool { return single && len(a.viewableAttachments(id)) > 0 }, "查看附件", func(b *itemMenuBuild) {
-		a.viewAttachmentMenu(b, id, single)
-	})
 	p.item(revealKey(), func(it *ui.MenuItem) {
 		it.Disabled(!single || !file)
 		if it.Chosen() {
@@ -372,6 +376,13 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			a.afterBuild(func() { a.openOnline(id) })
 		}
 	})
+	if single && !isKid && a.isRegular(id) {
+		p.item("查看关系图谱", func(it *ui.MenuItem) {
+			if it.Chosen() {
+				a.afterBuild(func() { a.openGraph(id) })
+			}
+		})
+	}
 	p.sep()
 	if single && !isKid && a.isRegular(id) {
 		p.item("添加笔记", func(it *ui.MenuItem) {
@@ -391,34 +402,6 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 		a.attachMenuItems(m, id, regular)
 	})
 	p.sep()
-	p.blockIf(func() bool { return a.jrank != nil }, "更新期刊分区", func(b *itemMenuBuild) {
-		a.jrankItemMenu(b, ids, top)
-	})
-	p.blockIf(func() bool { return a.cited != nil && !a.inTrash() }, "更新被引次数", func(b *itemMenuBuild) {
-		a.citedItemMenu(b, ids)
-	})
-	if a.showFindPDF(ids) {
-		p.item("查找全文", func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.findAvailableFiles(ids) })
-			}
-		})
-	}
-	if a.showConvertCAJ(ids) {
-		p.item("转换为 PDF", func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.convertCAJToPDF(ids) })
-			}
-		})
-	}
-	p.sep()
-	if a.canChangeParent(ids) {
-		p.item("改变上级条目…", func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.openChangeParent(ids) })
-			}
-		})
-	}
 	if !isKid {
 		p.sub("添加到分类", func(m *ui.Menu) {
 			a.addToCollMenu(m, top)
@@ -434,6 +417,18 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			if it.Chosen() {
 				coll := a.cur.id
 				a.afterBuild(func() { a.ask("remove", top, coll) })
+			}
+		})
+	}
+	p.blockIf(func() bool { return len(top) > 0 }, "状态与评级", func(b *itemMenuBuild) { a.essMenuItems(b, top) })
+	p.container("阅读进度", "阅读进度", func(sub *itemMenuPlan) {
+		sub.block("阅读进度", func(b *itemMenuBuild) { a.progressMenuItems(b, ids) })
+		sub.blockIf(func() bool { return len(ids) > 0 }, "清除阅读时长", func(b *itemMenuBuild) { a.heatMenuItems(b, ids) })
+	})
+	if a.canChangeParent(ids) {
+		p.item("改变上级条目…", func(it *ui.MenuItem) {
+			if it.Chosen() {
+				a.afterBuild(func() { a.openChangeParent(ids) })
 			}
 		})
 	}
@@ -457,22 +452,7 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 				a.afterBuild(func() { a.duplicateItem(id) })
 			}
 		})
-		p.item("查看关系图谱", func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.openGraph(id) })
-			}
-		})
 	}
-	p.item("移到回收站…", func(it *ui.MenuItem) {
-		if a.cur.kind == "coll" {
-			it.Shortcut(ui.Cmd, ui.KeyBackspace)
-		} else {
-			it.Shortcut(0, ui.KeyBackspace)
-		}
-		if it.Chosen() {
-			a.afterBuild(func() { a.ask("trash", ids, 0) })
-		}
-	})
 	if len(a.regularIDs(top)) > 1 {
 		if !a.isDuplicates() {
 			p.item("合并条目…", func(it *ui.MenuItem) {
@@ -488,10 +468,6 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 		})
 	}
 	p.sep()
-	p.block("阅读进度", func(b *itemMenuBuild) { a.progressMenuItems(b, ids) })
-	p.blockIf(func() bool { return len(top) > 0 }, "状态与评级", func(b *itemMenuBuild) { a.essMenuItems(b, top) })
-	p.blockIf(func() bool { return len(ids) > 0 }, "清除阅读时长", func(b *itemMenuBuild) { a.heatMenuItems(b, ids) })
-	p.sep()
 	copyable := len(a.regularIDs(top)) > 0
 	p.item("复制引文", func(it *ui.MenuItem) {
 		it.Disabled(!copyable)
@@ -506,69 +482,88 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 		}
 	})
 	p.block("复制引用键", func(b *itemMenuBuild) { a.citekeyMenuItem(b, top) })
-	if label, show, ok := a.exportMenuItem(top); show {
-		p.item(label, func(it *ui.MenuItem) {
-			it.Disabled(!ok)
+	p.container("导出", "导出条目…", func(sub *itemMenuPlan) {
+		if label, show, ok := a.exportMenuItem(top); show {
+			sub.item(label, func(it *ui.MenuItem) {
+				it.Disabled(!ok)
+				if it.Chosen() {
+					a.afterBuild(func() { a.exportIDs(top, "导出的条目") })
+				}
+			})
+		}
+		if a.exportMDVisible(ids) {
+			sub.item("导出批注为 Markdown…", func(it *ui.MenuItem) {
+				if it.Chosen() {
+					a.afterBuild(func() { a.exportMDAnnotations(ids) })
+				}
+			})
+		}
+		createBib := len(a.regularIDs(top)) > 0
+		sub.item("用所选条目创建参考文献表…", func(it *ui.MenuItem) {
+			it.Disabled(!createBib)
 			if it.Chosen() {
-				a.afterBuild(func() { a.exportIDs(top, "导出的条目") })
+				a.afterBuild(func() { a.openCreateBib(top) })
 			}
 		})
-	}
-	if a.exportMDVisible(ids) {
-		p.item("导出批注为 Markdown…", func(it *ui.MenuItem) {
+		sub.item("生成条目报告…", func(it *ui.MenuItem) {
+			it.Disabled(!createBib)
 			if it.Chosen() {
-				a.afterBuild(func() { a.exportMDAnnotations(ids) })
+				a.afterBuild(func() { a.generateItemReport(top) })
 			}
 		})
-	}
-	createBib := len(a.regularIDs(top)) > 0
-	p.item("用所选条目创建参考文献表…", func(it *ui.MenuItem) {
-		it.Disabled(!createBib)
-		if it.Chosen() {
-			a.afterBuild(func() { a.openCreateBib(top) })
+		if len(a.regularIDs(top)) > 1 {
+			sub.item("文献矩阵…", func(it *ui.MenuItem) {
+				if it.Chosen() {
+					ids := top
+					a.afterBuild(func() { a.openMatrix(ids) })
+				}
+			})
 		}
 	})
-	p.item("生成条目报告…", func(it *ui.MenuItem) {
-		it.Disabled(!createBib)
-		if it.Chosen() {
-			a.afterBuild(func() { a.generateItemReport(top) })
-		}
-	})
-	if len(a.regularIDs(top)) > 1 {
-		p.item("文献矩阵…", func(it *ui.MenuItem) {
-			if it.Chosen() {
-				ids := top
-				a.afterBuild(func() { a.openMatrix(ids) })
-			}
-		})
-	}
 	p.sep()
-	if single && !isKid && a.standaloneRecognizable(id) {
-		p.item("检索元数据", func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.recognizeID(id) })
-			}
+	p.container("更新数据", "更新期刊分区", func(sub *itemMenuPlan) {
+		sub.blockIf(func() bool { return a.jrank != nil }, "更新期刊分区", func(b *itemMenuBuild) {
+			a.jrankItemMenu(b, ids, top)
 		})
-	}
-	if a.canOCR(ids) {
-		p.item("识别文字（OCR）…", func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.openOCRDialog(ids) })
-			}
+		sub.blockIf(func() bool { return a.cited != nil && !a.inTrash() }, "更新被引次数", func(b *itemMenuBuild) {
+			a.citedItemMenu(b, ids)
 		})
-	}
-	if a.trMenuVisible(ids) {
-		p.item(a.trMenuLabel(ids, false), func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.trTranslateItems(ids, false) })
-			}
-		})
-		p.item(a.trMenuLabel(ids, true), func(it *ui.MenuItem) {
-			if it.Chosen() {
-				a.afterBuild(func() { a.trTranslateItems(ids, true) })
-			}
-		})
-	}
+		if single && !isKid && a.standaloneRecognizable(id) {
+			sub.item("检索元数据", func(it *ui.MenuItem) {
+				if it.Chosen() {
+					a.afterBuild(func() { a.recognizeID(id) })
+				}
+			})
+		}
+		if a.showFindPDF(ids) {
+			sub.item("查找全文", func(it *ui.MenuItem) {
+				if it.Chosen() {
+					a.afterBuild(func() { a.findAvailableFiles(ids) })
+				}
+			})
+		}
+	})
+	p.container("文字与翻译", "识别文字（OCR）…", func(sub *itemMenuPlan) {
+		if a.canOCR(ids) {
+			sub.item("识别文字（OCR）…", func(it *ui.MenuItem) {
+				if it.Chosen() {
+					a.afterBuild(func() { a.openOCRDialog(ids) })
+				}
+			})
+		}
+		if a.trMenuVisible(ids) {
+			sub.item(a.trMenuLabel(ids, false), func(it *ui.MenuItem) {
+				if it.Chosen() {
+					a.afterBuild(func() { a.trTranslateItems(ids, false) })
+				}
+			})
+			sub.item(a.trMenuLabel(ids, true), func(it *ui.MenuItem) {
+				if it.Chosen() {
+					a.afterBuild(func() { a.trTranslateItems(ids, true) })
+				}
+			})
+		}
+	})
 	if a.canCreateParent(ids) {
 		label := "创建上级条目"
 		if single {
@@ -577,6 +572,13 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 		p.item(label, func(it *ui.MenuItem) {
 			if it.Chosen() {
 				a.afterBuild(func() { a.createParentItems(ids) })
+			}
+		})
+	}
+	if a.showConvertCAJ(ids) {
+		p.item("转换为 PDF", func(it *ui.MenuItem) {
+			if it.Chosen() {
+				a.afterBuild(func() { a.convertCAJToPDF(ids) })
 			}
 		})
 	}
@@ -594,6 +596,18 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			}
 		})
 	}
+	p.sep()
+	p.item("移到回收站…", func(it *ui.MenuItem) {
+		if a.cur.kind == "coll" {
+			it.Shortcut(ui.Cmd, ui.KeyBackspace)
+		} else {
+			it.Shortcut(0, ui.KeyBackspace)
+		}
+		it.Danger()
+		if it.Chosen() {
+			a.afterBuild(func() { a.ask("trash", ids, 0) })
+		}
+	})
 	p.flush(a, m, a.menuCfg())
 }
 
@@ -748,11 +762,19 @@ func (a *App) moveCollection(id, parent int64) {
 }
 
 func (a *App) navLabel(c *ui.Context, k, name string, count int, muted ui.Color) {
+	a.navLabelStyled(c, k, name, count, c.Theme().Text, muted, false)
+}
+
+func (a *App) navLabelStyled(c *ui.Context, k, name string, count int, textColor, countColor ui.Color, selected bool) {
 	t := c.Theme()
+	weight := 400
+	if selected {
+		weight = 600
+	}
 	box := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).SingleLine().Grow(1).Shrink(1)
+		ui.Text(c, name).FontSize(13).FontWeight(weight).TextColor(textColor).SingleLine().Grow(1).Shrink(1)
 		if count > 0 {
-			ui.Text(c, fmt.Sprint(count)).FontSize(11).TextColor(muted)
+			ui.Text(c, fmt.Sprint(count)).FontSize(12).TextColor(countColor)
 		}
 	})
 	if v, ok := ui.DragOver[any](box); ok && a.canDrop(k, v) {
@@ -784,7 +806,7 @@ func (a *App) navMenu(m *ui.Menu, k string) {
 	case strings.HasPrefix(k, "search:"):
 		a.savedSearchMenu(m, k)
 	case k == "trash":
-		if m.Item(tr("清空回收站")).Disabled(a.cTrash == 0).Chosen() {
+		if m.Item(tr("清空回收站")).Disabled(a.cTrash == 0).Danger().Chosen() {
 			a.afterBuild(func() { a.ask("empty", nil, 0) })
 		}
 	case strings.HasPrefix(k, "coll:"):
@@ -792,7 +814,6 @@ func (a *App) navMenu(m *ui.Menu, k string) {
 		if m.Item(tr("新建子分类…")).Chosen() {
 			a.afterBuild(func() { a.newCollection(id, nil) })
 		}
-		m.Separator()
 		if m.Item(tr("重命名")).Chosen() {
 			a.afterBuild(func() { a.renameCollection(id) })
 		}
@@ -830,7 +851,8 @@ func (a *App) navMenu(m *ui.Menu, k string) {
 		if m.Item(tr("删除分类…")).Chosen() {
 			a.afterBuild(func() { a.ask("coll", nil, id) })
 		}
-		if m.Item(tr("删除分类和条目…")).Chosen() {
+		m.Separator()
+		if m.Item(tr("删除分类和条目…")).Danger().Chosen() {
 			a.afterBuild(func() { a.ask("collItems", nil, id) })
 		}
 	}
@@ -952,16 +974,36 @@ func (a *App) dropOn(k string, v any) {
 
 func (a *App) libToolbar(c *ui.Context) {
 	t := c.Theme()
-	tool := func(icon, label string, color ui.Color) ui.Element {
+	m := margin(t)
+	tool := func(icon, label string, _ ui.Color) ui.Element {
 		l := tr(label)
-		b := ui.ButtonBase(c.Key("lib:"+label)).Padding(3, 5).Radius(5).Label(l).Tooltip(l)
+		b := ui.ButtonBase(c.Key("lib:"+label)).Size(30, 28).Radius(6).Justify(ui.Center).AlignItems(ui.Center).Label(l).Tooltip(l)
+		iconColor := t.TextMuted
 		if b.Hovered() {
-			b.Background(t.SurfaceHover)
+			b.Background(m.Fill)
+			iconColor = t.Text
 		}
 		b.Children(func() {
-			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(color)
+			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(iconColor)
 		})
 		return b
+	}
+	splitTool := func(icon, label string) ui.Element {
+		l := tr(label)
+		b := ui.ButtonBase(c.Key("lib:"+label)).Height(28).Padding(0, 4, 0, 7).Gap(1).Radius(6).AlignItems(ui.Center).Label(l).Tooltip(l)
+		iconColor := t.TextMuted
+		if b.Hovered() {
+			b.Background(m.Fill)
+			iconColor = t.Text
+		}
+		b.Children(func() {
+			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(iconColor)
+			ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(iconColor)
+		})
+		return b
+	}
+	sep := func() {
+		ui.Box(c).Size(1, 16).Margin(0, 6).Background(m.Separator)
 	}
 	if tool("folder-plus", "新建分类…", t.TextMuted).Clicked() {
 		parent := int64(0)
@@ -970,35 +1012,37 @@ func (a *App) libToolbar(c *ui.Context) {
 		}
 		a.newCollection(parent, nil)
 	}
-	tool("circle-plus", "新建条目", t.Success).PopoverMenuButton(func(m *ui.Menu) {
+	splitTool("circle-plus", "新建条目").PopoverMenuButton(func(menu *ui.Menu) {
 		for _, typ := range commonTypes {
-			if m.Item(typeName(typ)).Chosen() {
+			if menu.Item(typeName(typ)).Chosen() {
 				a.afterBuild(func() { a.newItem(typ) })
 			}
 		}
-		m.Separator()
-		m.Submenu(tr("更多"), func(m *ui.Menu) {
+		menu.Separator()
+		menu.Submenu(tr("更多"), func(menu *ui.Menu) {
 			for _, typ := range moreTypes() {
-				if m.Item(typeName(typ)).Chosen() {
+				if menu.Item(typeName(typ)).Chosen() {
 					a.afterBuild(func() { a.newItem(typ) })
 				}
 			}
 		})
 	})
 	a.lookupButton(c, tool)
-	tool("paperclip", "添加附件", t.TextMuted).PopoverMenuButton(a.attachMenu)
-	tool("map", "定位", t.TextMuted).PopoverMenuButton(a.locateMenu)
+	splitTool("paperclip", "添加附件").PopoverMenuButton(a.attachMenu)
+	sep()
+	splitTool("map", "定位").PopoverMenuButton(a.locateMenu)
 	a.viewGroupButton(c, t)
 	if tool("tag", "给选中的条目打标签", t.TextMuted).Clicked() {
 		a.quickTagOpen()
 	}
 	a.vocabToolbarButton(c, t)
+	sep()
 	if a.inTrash() {
 		ids := a.chosenIDs()
-		if ui.Button(c, tr("还原到文库中")).Disabled(len(ids) == 0).Clicked() {
+		if ui.Button(c.Key("lib:restore"), tr("还原到文库中")).Disabled(len(ids) == 0).Clicked() {
 			a.restore(ids)
 		}
-		if ui.Button(c, tr("清空回收站")).Disabled(a.cTrash == 0).Clicked() {
+		if ui.Button(c.Key("lib:empty-trash"), tr("清空回收站")).Disabled(a.cTrash == 0).Clicked() {
 			a.ask("empty", nil, 0)
 		}
 	}

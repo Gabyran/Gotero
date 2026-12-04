@@ -104,7 +104,32 @@ func TestTagPanelScreenshots(t *testing.T) {
 	settle(tt, 2)
 
 	a.set.pane = paneTags
+	a.toggleTagPin("精读")
+	a.toggleTagPin("方法/基线")
+	a.toggleTagPin("待引用")
 	st := ui.NewTester(a.settingsView, 760, 560)
+	st.SetScale(2)
 	st.Frame()
 	tagsShot(t, st, "tags-settings.png")
+	st.SetDark(true)
+	st.Frame()
+	tagsShot(t, st, "tags-settings-dark.png")
+}
+
+func TestTagSettingsScreenshots(t *testing.T) {
+	if os.Getenv("GOTERO_TAG_SHOTS") == "" {
+		t.Skip("set GOTERO_TAG_SHOTS=1 to write screenshots")
+	}
+	a := tagsShotsApp(t)
+	a.set.pane = paneTags
+	a.toggleTagPin("精读")
+	a.toggleTagPin("方法/基线")
+	a.toggleTagPin("待引用")
+	st := ui.NewTester(a.settingsView, 760, 560)
+	st.SetScale(2)
+	st.Frame()
+	tagsShot(t, st, "tags-settings.png")
+	st.SetDark(true)
+	st.Frame()
+	tagsShot(t, st, "tags-settings-dark.png")
 }

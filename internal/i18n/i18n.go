@@ -4,6 +4,8 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -135,6 +137,21 @@ func ensureCatalogs() {
 			if data, err := localeFS.ReadFile("locales/" + loc.Code + ".json"); err == nil {
 				if err := json.Unmarshal(data, &msgs); err != nil {
 					panic("i18n: invalid locale catalog " + loc.Code + ": " + err.Error())
+				}
+			}
+			overlays, _ := fs.Glob(localeFS, "locales/"+loc.Code+".*.json")
+			sort.Strings(overlays)
+			for _, name := range overlays {
+				data, err := localeFS.ReadFile(name)
+				if err != nil {
+					continue
+				}
+				extra := map[string]string{}
+				if err := json.Unmarshal(data, &extra); err != nil {
+					panic("i18n: invalid locale overlay " + name + ": " + err.Error())
+				}
+				for k, v := range extra {
+					msgs[k] = v
 				}
 			}
 			catalogsMap[loc.Code] = &Catalog{

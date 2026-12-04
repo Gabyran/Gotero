@@ -28,7 +28,7 @@ func annotColorDots(c *ui.Context, list []reader.AnnotColor, current string, siz
 	cur := annotColorHexOf(list, current)
 	for _, col := range head {
 		dot := ui.Box(c).Size(size, size).Radius(size / 2).Background(ui.Hex(col.Value)).Focusable().
-			Label(label + " " + col.Value).Tooltip(col.Name)
+			Label(label + " " + col.Value).Tooltip(annotColorShown(col.Name))
 		if cur == col.Value {
 			dot.Border(2, t.Text)
 		} else {
@@ -66,6 +66,29 @@ func annotColorDots(c *ui.Context, list []reader.AnnotColor, current string, siz
 	})
 }
 
+func annotCurrentColorButton(c *ui.Context, list []reader.AnnotColor, current, label string, edit func(), pick func(hex string)) {
+	t := c.Theme()
+	cur := annotColorHexOf(list, current)
+	name := annotColorLabel(list, cur)
+	b := ui.ButtonBase(c.Key("reader-current-color")).Padding(4, 6).Radius(6).Gap(4).AlignItems(ui.Center).
+		Label(label).Tooltip(label + "：" + name)
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Box(c).Size(14, 14).Radius(7).Background(ui.Hex(cur)).Border(1, t.Border)
+		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
+	})
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		for _, col := range list {
+			if annotColorMenuItem(m, list, col.Value, col.Name).Radio(cur == col.Value).Chosen() {
+				pick(col.Value)
+			}
+		}
+		annotColorEditItem(m, len(list) > 0, edit)
+	})
+}
+
 func annotColorEditItem(m *ui.Menu, sep bool, edit func()) {
 	if edit == nil {
 		return
@@ -73,12 +96,12 @@ func annotColorEditItem(m *ui.Menu, sep bool, edit func()) {
 	if sep {
 		m.Separator()
 	}
-	it := m.Item("编辑颜色…")
+	it := m.Item(tr("编辑颜色…"))
 	it.Content(func(content ui.MenuItemContent) {
 		c := content.Context
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Get("palette")).FontSize(11).TextColor(content.Text)
-			ui.Text(c, "编辑颜色…").TextColor(content.Text)
+			ui.Text(c, tr("编辑颜色…")).TextColor(content.Text)
 		})
 	})
 	if it.Chosen() {
@@ -102,13 +125,13 @@ func annotColorDialog(c *ui.Context, st *annotColorPick, list []reader.AnnotColo
 				ui.Column(c).Gap(1).Children(func() {
 					for _, col := range list {
 						row := ui.ButtonBase(c).Key("annot-color:"+col.Value).Padding(4, 6).Radius(6).
-							Label("改成 " + col.Name)
+							Label(tr("改成 ") + annotColorShown(col.Name))
 						if row.Hovered() {
 							row.Background(t.SurfaceHover)
 						}
 						row.Children(func() {
 							ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(col.Value)).Border(1, t.Border)
-							ui.Text(c, col.Name).FontSize(12)
+							ui.Text(c, annotColorShown(col.Name)).FontSize(12)
 							ui.Spacer(c)
 							if col.Value == cur {
 								ui.Icon(c, icons.Get("check")).FontSize(11).TextColor(t.Accent)
@@ -177,7 +200,7 @@ func (r *nativeReader) annotColorMenu(m *ui.Menu, a nreader.Annotation, targets 
 	}
 	keys := annotKeys(writable)
 	single := len(targets) == 1
-	m.Submenu("改成…", func(sm *ui.Menu) {
+	m.Submenu("颜色", func(sm *ui.Menu) {
 		list := r.annotColors()
 		cur := annotColorHexOf(list, a.Color)
 		for _, col := range list {
@@ -305,7 +328,7 @@ func (r *flowReader) annotColorMenu(sm *ui.Menu, targets []*flowAnnot) {
 	targets = writable
 	list := r.annotColors()
 	cur := annotColorHexOf(list, targets[0].Color)
-	sm.Submenu("改成…", func(sm2 *ui.Menu) {
+	sm.Submenu("颜色", func(sm2 *ui.Menu) {
 		for _, col := range list {
 			if annotColorMenuItem(sm2, list, col.Value, col.Name).Radio(len(targets) == 1 && cur == col.Value).Chosen() {
 				keys := make([]string, 0, len(targets))

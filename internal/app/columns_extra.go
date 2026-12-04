@@ -33,7 +33,7 @@ func columnSortable(c libColumn) bool {
 		return false
 	}
 	switch c.Kind {
-	case "title", "creators", "field", "fielddate", "year", jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR, progressKind,
+	case "title", "creators", "field", "fielddate", "year", jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR, progressKind, heatTimeKind,
 		citedKind, essTagTextKind, essStatusKind, essRatingKind, essRemarkKind:
 		return true
 	}
@@ -57,6 +57,8 @@ func (a *App) sortValue(c libColumn, r store.Row) string {
 		return a.jrankSortValue(r, c.Kind)
 	case progressKind:
 		return a.progressSortValue(r.ID)
+	case heatTimeKind:
+		return a.heatSortValue(r.ID)
 	case citedKind:
 		return a.citedSortValue(r)
 	case essTagTextKind:

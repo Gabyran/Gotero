@@ -212,7 +212,7 @@ func TestProgressMenuMarksDoneAndClears(t *testing.T) {
 		t.Fatalf("多选失败 %d", a.lib.chosen.Len())
 	}
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "标为已读完"); err != nil {
+	if err := f.tt.ChooseMenuItem("阅读进度", "标为已读完"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	a.settle()
@@ -227,7 +227,7 @@ func TestProgressMenuMarksDoneAndClears(t *testing.T) {
 	}
 
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "清除阅读进度"); err != nil {
+	if err := f.tt.ChooseMenuItem("阅读进度", "清除阅读进度"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	a.settle()
@@ -277,7 +277,7 @@ func TestProgressTitleLineSetting(t *testing.T) {
 		t.Fatal("标题细线默认该是关的")
 	}
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 1500)
 	tt.Frame()
 	if err := tt.Click("在标题下方显示阅读进度"); err != nil {
 		t.Fatalf("%v %v", err, tt.Texts())

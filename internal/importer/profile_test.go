@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -208,6 +209,7 @@ user_pref("extensions.zotero.zotero-reading-list.show_icon", true);
 user_pref("extensions.zotero.zotero-reading-list.default_status", "To Read");
 user_pref("extensions.shortdoi.autoretrieve", "long");
 user_pref("extensions.zotero.zotmoov.dst_dir", "/Users/test/Papers");
+user_pref("extensions.zotero.translators.better-bibtex.autoExport.%2Ftmp%2Fall%2Ebib", "{\"path\":\"/tmp/all.bib\",\"type\":\"library\",\"id\":1,\"translatorID\":\"ca65189f-8815-4afe-8c8b-8c7c15f0edca\",\"enabled\":true}");
 `
 	if err := os.WriteFile(filepath.Join(dir, "prefs.js"), []byte(prefsJS), 0o644); err != nil {
 		t.Fatal(err)
@@ -431,6 +433,9 @@ func TestMigrateWithProfileRelayAndReadOnlyGuarantee(t *testing.T) {
 	}
 	if got := newDB.Pref("langtr.key.baidu.appid", ""); got != "bdapp" {
 		t.Errorf("relayed baidu appid = %q", got)
+	}
+	if got := newDB.Pref("autobib.targets", ""); !strings.Contains(got, `"path":"/tmp/all.bib"`) || !strings.Contains(got, `"format":"bibtex"`) {
+		t.Errorf("relayed autobib targets = %q", got)
 	}
 	if got := newDB.Pref("attachmentRenameTemplate", ""); got != `{{ firstCreator suffix=" - " }}{{ year suffix=" - " }}{{ title }}` {
 		t.Errorf("relayed rename template = %q", got)

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/platform"
@@ -51,6 +53,16 @@ var keyLetters = map[string]ui.Key{
 	"\\": ui.KeyBackslash, "`": ui.KeyBackquote,
 }
 
+var keyByUIKey = reverseKeyLetters()
+
+func reverseKeyLetters() map[ui.Key]string {
+	out := make(map[ui.Key]string, len(keyLetters))
+	for s, k := range keyLetters {
+		out[k] = s
+	}
+	return out
+}
+
 func keyDefault(cmd string) string {
 	for _, kb := range zoteroKeyBindings {
 		if kb.cmd == cmd {
@@ -91,6 +103,9 @@ func keyChar(v string) string {
 }
 
 func (a *App) setKeyPref(cmd, v string) {
+	if a.st == nil {
+		return
+	}
 	if err := a.st.SetPref("keys."+cmd, keyChar(v)); err != nil {
 		a.setStatus(err.Error())
 	}
@@ -122,28 +137,263 @@ func (a *App) bindKeyShortcuts(c *ui.Context) {
 	}
 }
 
-func (a *App) settingsKeys(c *ui.Context) {
-	t := c.Theme()
-	a.settingsSection(c, tr("快捷键"))
-	if len(a.set.keyBufs) != len(zoteroKeyBindings) {
-		a.set.keyBufs = make([]string, len(zoteroKeyBindings))
-		for i, kb := range zoteroKeyBindings {
-			a.set.keyBufs[i] = a.keyLetter(kb.cmd)
+type keyRecordState struct {
+	recCmd         string
+	needFocus      bool
+	wasFocused     bool
+	conflictCmd    string
+	conflictKey    string
+	conflictOther  string
+	ignoreNextText string
+}
+
+var (
+	keyRecMu sync.Mutex
+	keyRecs  = map[*App]*keyRecordState{}
+)
+
+func (a *App) keyRecState() *keyRecordState {
+	keyRecMu.Lock()
+	defer keyRecMu.Unlock()
+	st := keyRecs[a]
+	if st == nil {
+		st = &keyRecordState{}
+		keyRecs[a] = st
+	}
+	return st
+}
+
+func activeKeyBindings() []keyBinding {
+	out := make([]keyBinding, 0, len(zoteroKeyBindings))
+	for _, kb := range zoteroKeyBindings {
+		if kb.run != nil {
+			out = append(out, kb)
 		}
 	}
-	for i, kb := range zoteroKeyBindings {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			a.settingsLabel(c, tr(kb.label)+tr("：")).Grow(1)
-			ui.Text(c, modPrefix(platform.ModCmd|platform.ModShift)).FontSize(settingsTextSize).TextColor(t.TextMuted)
-			if kb.run == nil {
-				ui.Text(c, a.set.keyBufs[i]).FontSize(settingsTextSize).TextColor(t.TextMuted).Width(44)
-				return
-			}
-			if ui.TextInput(c, &a.set.keyBufs[i]).FontSize(settingsTextSize).Width(44).Label(tr(kb.label)).Changed() {
-				a.setKeyPref(kb.cmd, a.set.keyBufs[i])
-				a.set.keyBufs[i] = keyChar(a.set.keyBufs[i])
+	return out
+}
+
+func keyModCaps(goos string) []string {
+	if platform.Normalize(goos) == platform.Darwin {
+		return []string{"⌘", "⇧"}
+	}
+	return []string{"Ctrl", "Shift"}
+}
+
+func (a *App) keyConflictFor(active []keyBinding, letters map[string]string, cmd string) (string, bool) {
+	cur := letters[cmd]
+	if cur == "" {
+		return "", false
+	}
+	for _, other := range active {
+		if other.cmd == cmd {
+			continue
+		}
+		if letters[other.cmd] == cur {
+			return other.label, true
+		}
+	}
+	return "", false
+}
+
+func (a *App) applyRecordedKey(cmd, letter string, rs *keyRecordState) {
+	for _, other := range activeKeyBindings() {
+		if other.cmd == cmd {
+			continue
+		}
+		if a.keyLetter(other.cmd) == letter {
+			rs.conflictCmd = cmd
+			rs.conflictKey = letter
+			rs.conflictOther = other.label
+			return
+		}
+	}
+	a.setKeyPref(cmd, letter)
+	rs.recCmd = ""
+	rs.conflictCmd = ""
+	rs.conflictKey = ""
+	rs.conflictOther = ""
+	rs.wasFocused = false
+}
+
+func (a *App) resetKeyShortcuts(rs *keyRecordState) {
+	for _, kb := range zoteroKeyBindings {
+		a.setKeyPref(kb.cmd, kb.def)
+	}
+	rs.recCmd = ""
+	rs.conflictCmd = ""
+	rs.conflictKey = ""
+	rs.conflictOther = ""
+	rs.wasFocused = false
+	rs.ignoreNextText = ""
+}
+
+func (a *App) settingsKeyCap(c *ui.Context, text string, borderCol ui.Color) {
+	t := c.Theme()
+	mono := platform.FontFamily(runtime.GOOS, platform.FontMono)
+	ui.Box(c).
+		MinWidth(22).
+		Height(22).
+		Padding(0, 6).
+		Center().
+		Background(t.Surface).
+		BorderWidth(1, 1, 2, 1).
+		BorderColor(borderCol).
+		Radius(5).
+		Children(func() {
+			label := ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(t.Text)
+			if len([]rune(text)) == 1 && text[0] < 0x80 {
+				label.Font(mono)
 			}
 		})
+}
+
+func (a *App) settingsKeyControl(c *ui.Context, kb keyBinding, letter string, hasConflict bool, rs *keyRecordState) {
+	t := c.Theme()
+	mods := keyModCaps(runtime.GOOS)
+	if rs.recCmd == kb.cmd {
+		rec := ui.Row(c.Key("keyrec."+kb.cmd)).
+			Padding(2).
+			Gap(3).
+			AlignItems(ui.Center).
+			Radius(7).
+			Background(t.Surface).
+			BorderWidth(1).
+			BorderColor(t.Accent).
+			Shadow(0, 0, 0, 3, t.Focus).
+			Focusable().
+			FocusRing(false).
+			Label(trf("正在录制「%s」快捷键", tr(kb.label)))
+		if rs.needFocus {
+			rec.Focus()
+			rs.needFocus = false
+			rs.wasFocused = false
+		} else if rec.Focused() {
+			rs.wasFocused = true
+		} else if rs.wasFocused {
+			rs.recCmd = ""
+			rs.conflictCmd = ""
+			rs.conflictKey = ""
+			rs.conflictOther = ""
+			rs.wasFocused = false
+			c.Invalidate()
+			return
+		}
+		rec.HandleInput(func(ev ui.InputEvent) bool {
+			switch ev.Kind {
+			case ui.InputKeyDown:
+				if ev.Key == ui.KeyEscape {
+					rs.recCmd = ""
+					rs.conflictCmd = ""
+					rs.conflictKey = ""
+					rs.conflictOther = ""
+					rs.wasFocused = false
+					rs.ignoreNextText = ""
+					return true
+				}
+				if ev.Mods&^(ui.Shift) != 0 {
+					return false
+				}
+				if pressed, ok := keyByUIKey[ev.Key]; ok {
+					rs.ignoreNextText = pressed
+					a.applyRecordedKey(kb.cmd, pressed, rs)
+					return true
+				}
+			case ui.InputText:
+				if rs.ignoreNextText != "" {
+					prev := rs.ignoreNextText
+					rs.ignoreNextText = ""
+					if strings.ToUpper(strings.TrimSpace(ev.Text)) == prev {
+						return true
+					}
+				}
+				ch := keyChar(ev.Text)
+				if _, ok := keyLetters[ch]; ok {
+					a.applyRecordedKey(kb.cmd, ch, rs)
+					return true
+				}
+			}
+			return false
+		})
+		rec.Children(func() {
+			for _, m := range mods {
+				a.settingsKeyCap(c, m, t.Border)
+			}
+			ui.Text(c, tr("按一个字母…")).FontSize(12).TextColor(t.TextMuted).Padding(0, 6, 0, 4)
+		})
+		return
 	}
-	a.settingsHint(c, tr("灰色的项在本版 gotero 还没有对应功能。"))
+
+	borderCol := t.Border
+	if hasConflict {
+		borderCol = t.Warning
+	}
+	btn := ui.ButtonBase(c.Key("keycap." + kb.cmd)).
+		Padding(2).
+		Gap(3).
+		Radius(7).
+		Cursor(ui.CursorPointer).
+		Label(trf("修改「%s」快捷键", tr(kb.label)))
+	btn.Children(func() {
+		for _, m := range mods {
+			a.settingsKeyCap(c, m, borderCol)
+		}
+		disp := letter
+		if disp == "" {
+			disp = "—"
+		}
+		a.settingsKeyCap(c, disp, borderCol)
+	})
+	if btn.Clicked() {
+		rs.recCmd = kb.cmd
+		rs.needFocus = true
+		rs.wasFocused = false
+		rs.conflictCmd = ""
+		rs.conflictKey = ""
+		rs.conflictOther = ""
+		rs.ignoreNextText = ""
+		c.Invalidate()
+	}
+}
+
+func (a *App) settingsKeys(c *ui.Context) {
+	t := c.Theme()
+	rs := a.keyRecState()
+	active := activeKeyBindings()
+	letters := make(map[string]string, len(active))
+	for _, kb := range active {
+		letters[kb.cmd] = a.keyLetter(kb.cmd)
+	}
+
+	a.settingsHead(c, tr("快捷键"), tr("点右边的按键，再按一个字母就换好了。"))
+	a.settingsCard(c, func() {
+		for i, kb := range active {
+			if i > 0 {
+				a.settingsRowSep(c)
+			}
+			kb := kb
+			letter := letters[kb.cmd]
+			conflictOther, hasConflict := a.keyConflictFor(active, letters, kb.cmd)
+			warnMsg := ""
+			if rs.recCmd == kb.cmd && rs.conflictCmd == kb.cmd && rs.conflictKey != "" {
+				warnMsg = trf("刚按的 %s 已经给「%s」用了，换一个字母", rs.conflictKey, tr(rs.conflictOther))
+			} else if hasConflict {
+				warnMsg = trf("与「%s」冲突", tr(conflictOther))
+			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
+				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					ui.Text(c, tr(kb.label)).FontSize(settingsRowLabel)
+					if warnMsg != "" {
+						ui.Text(c, warnMsg).FontSize(settingsRowDesc).TextColor(t.Warning)
+					}
+				})
+				a.settingsKeyControl(c, kb, letter, hasConflict, rs)
+			})
+		}
+	})
+	ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+		if ui.Button(c.Key("keys.reset"), tr("恢复默认")).Clicked() {
+			a.resetKeyShortcuts(rs)
+		}
+	})
 }

@@ -440,9 +440,35 @@ func previewBlocks(doc *flowdoc.Doc) []string {
 }
 
 func (a *App) paneModeTabs(c *ui.Context) {
+	t := c.Theme()
+	m := margin(t)
 	mode := a.pv.mode
-	seg := ui.Segmented(c, &mode, tr("信息"), tr("预览")).Label(tr("右侧栏")).Width(124).Shrink(0)
-	if seg.Changed() {
+	parts := ui.SegmentedBase(c.Key("pane-mode"), &mode, 2)
+	track := parts.Track.AlignItems(ui.Stretch).Padding(2).Gap(2).Radius(7).Background(m.Fill).Label(tr("右侧栏")).Shrink(0)
+	shadowCol := ui.RGBA(17, 19, 24, 0.08)
+	if t.Dark {
+		shadowCol = ui.RGBA(0, 0, 0, 0.25)
+	}
+	labels := []string{tr("信息"), tr("预览")}
+	track.Children(func() {
+		for i, label := range labels {
+			s := parts.Segment(i).Padding(3, 11).Radius(5)
+			on := i == mode
+			if on {
+				s.Background(t.Surface).Border(0.5, m.Separator).Shadow(0, 1, 2, 0, shadowCol)
+			} else if s.Hovered() {
+				s.Background(m.Fill)
+			}
+			s.Children(func() {
+				if on {
+					ui.Text(c, label).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(t.Text).SingleLine()
+				} else {
+					ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(m.InkSecondary).SingleLine()
+				}
+			})
+		}
+	})
+	if track.Changed() {
 		a.setPreviewMode(mode)
 	}
 }
@@ -452,8 +478,8 @@ func (a *App) previewPane(c *ui.Context) {
 	a.previewTick()
 	p := &a.pv
 	d := a.detail
-	ui.Column(c).Fill().Children(func() {
-		ui.Column(c).Shrink(0).Padding(10, 14, 8, 14).Gap(3).Children(func() {
+	ui.Column(c).Fill().Background(t.Background).Children(func() {
+		ui.Column(c).Shrink(0).Padding(12, 14, 8, 18).Gap(3).Children(func() {
 			titleRow := ui.Row(c).Gap(8).AlignItems(ui.Center)
 			titleRow.Children(func() {
 				a.paneModeTabs(c)

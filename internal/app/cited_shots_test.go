@@ -37,14 +37,35 @@ func TestCitedScreenshots(t *testing.T) {
 	trWriteShot(t, tt, "cited-table.png")
 
 	fx.a.set.pane = paneCited
-	st := ui.NewTester(fx.a.settingsView, 880, 900)
+	st := ui.NewTester(fx.a.settingsView, 760, 560)
+	st.SetDark(false)
 	st.Frame()
 	if !st.HasText("立即更新全部") {
 		t.Fatalf("settings shot misses the button: %v", st.Texts())
 	}
-	trWriteShot(t, st, "cited-settings.png")
+	trWriteShot(t, st, "cited-settings-light.png")
 
-	fx.a.cited.StartBatch([]citations.Query{{DOI: "10.1000/arco"}, {DOI: "10.1000/niebla"}})
+	st.SetDark(true)
 	st.Frame()
-	trWriteShot(t, st, "cited-settings-busy.png")
+	trWriteShot(t, st, "cited-settings-dark.png")
+
+	busyStub := &citedBlockingStub{
+		citedStub: citedStub{works: map[string]citations.Work{"10.1000/arco": {Cited: 128}}},
+		gate:      make(chan struct{}),
+	}
+	fxBusy := newCitedApp(t, nil, busyStub)
+	fxBusy.a.set.pane = paneCited
+	fxBusy.a.cited.StartBatch([]citations.Query{
+		{DOI: "10.1000/arco", Title: "Deep Residual Learning for Image Recognition"},
+		{Title: "Attention Is All You Need", Author: "Vaswani", Year: "2017"},
+	})
+	stBusy := ui.NewTester(fxBusy.a.settingsView, 760, 560)
+	stBusy.SetDark(false)
+	stBusy.Frame()
+	trWriteShot(t, stBusy, "cited-settings-busy-light.png")
+
+	stBusy.SetDark(true)
+	stBusy.Frame()
+	trWriteShot(t, stBusy, "cited-settings-busy-dark.png")
+	close(busyStub.gate)
 }

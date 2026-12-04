@@ -11,17 +11,17 @@ func TestSettingsAppearancePage(t *testing.T) {
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("主题色") || !tt.HasText("列表行高") || !tt.HasText("字体大小") || !tt.HasText("条目侧栏按钮") {
+	if !tt.HasText("主题色") || !tt.HasText("行高") || !tt.HasText("字号") || !tt.HasText("条目右栏顶部的按钮") {
 		t.Fatalf("appearance page texts %v", tt.Texts())
 	}
-	if !tt.HasText("小说的艺术 — 米兰·昆德拉") {
+	if !tt.HasText("百年孤独") {
 		t.Fatalf("no live preview: %v", tt.Texts())
 	}
-	if err := tt.Click("青色"); err != nil {
+	if err := tt.Click("黛青"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := a.st.Pref(prefAccent, ""); got != "#0d9488" {
+	if got := a.st.Pref(prefAccent, ""); got != "#2f5d62" {
 		t.Fatalf("accent pref %q", got)
 	}
 	if err := tt.Click("宽松"); err != nil {
@@ -51,6 +51,10 @@ func TestSettingsAppearanceCustomColor(t *testing.T) {
 	if err := tt.Click("自选主题色"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	if err := tt.Click("自选主题色色值"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("#db2777")
 	tt.Frame()
@@ -64,7 +68,7 @@ func TestSettingsMenuPage(t *testing.T) {
 	if err := tt.Click("菜单管理"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("条目右键菜单") || !tt.HasText("复制引文") || !tt.HasText("添加到分类") {
+	if !tt.HasText("右键菜单预览") || !tt.HasText("复制引文") || !tt.HasText("添加到分类") {
 		t.Fatalf("menu page texts %v", tt.Texts())
 	}
 	if err := tt.Click("在访达中显示"); err != nil {
@@ -93,9 +97,9 @@ func TestSettingsMenuDragReorders(t *testing.T) {
 	if !ok {
 		t.Fatal("no drag handle")
 	}
-	dst, ok := tt.Find(before[3])
+	dst, ok := tt.Find(before[2])
 	if !ok {
-		t.Fatalf("no row %q", before[3])
+		t.Fatalf("no row %q", before[2])
 	}
 	x, y := src.X+src.W/2, src.Y+src.H/2
 	tt.Press(x, y)
@@ -108,7 +112,7 @@ func TestSettingsMenuDragReorders(t *testing.T) {
 	if after[0] == before[0] {
 		t.Fatalf("drag did not reorder: %v", after[:5])
 	}
-	if after[3] != before[0] {
+	if after[2] != before[0] {
 		t.Fatalf("moved entry at %d: %v", menuIndexOf(after, before[0]), after[:5])
 	}
 }

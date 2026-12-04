@@ -37,7 +37,7 @@ func (a *App) detailPane(c *ui.Context) {
 		return
 	}
 	if a.detail == nil {
-		ui.Column(c).Fill().Center().Children(func() {
+		ui.Column(c).Fill().Center().Background(t.Background).Children(func() {
 			ui.Text(c, tr("未选择条目")).TextColor(t.TextMuted)
 		})
 		return
@@ -52,43 +52,44 @@ func (a *App) detailPane(c *ui.Context) {
 		a.attachmentPane(c)
 		return
 	}
-	ui.Column(c).Fill().MinWidth(0).Children(func() {
-		ui.Column(c).Shrink(0).Padding(10, 16, 10, 16).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	m := margin(t)
+	editable := a.canEdit()
+	ui.Row(c).Fill().MinWidth(0).Background(t.Background).AlignItems(ui.Stretch).Children(func() {
+		a.paneSectionsReset()
+		var scroll ui.Element
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).FillHeight().Children(func() {
+			ui.Row(c).Shrink(0).Padding(12, 14, 0, 18).Gap(8).AlignItems(ui.Center).Children(func() {
 				a.paneModeTabs(c)
 				ui.Spacer(c)
 				a.trTitleButton(c, d.ID, titleTranslation(fieldValue(d.Fields, "extra")) != "")
 			})
-			ui.Row(c).Gap(8).MinWidth(0).AlignItems(ui.Start).Children(func() {
-				ui.Icon(c, icons.ItemType(d.Type)).FontSize(16).TextColor(t.TextMuted).Margin(2, 0, 0, 0).Shrink(0)
-				if a.canEdit() {
+			ui.Column(c).Shrink(0).Padding(12, 18, 12, 18).Gap(0).
+				BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
+				kindParts := []string{typeName(d.Type)}
+				if y := displayDate(d.Date); len(y) >= 4 {
+					kindParts = append(kindParts, y[:4])
+				}
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, icons.ItemType(d.Type)).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+					ui.Text(c, strings.Join(kindParts, " · ")).FontSize(11).FontWeight(500).LineHeight(1.3).TextColor(t.TextMuted).SingleLine()
+				})
+				if editable {
 					a.headerTitle(c, t)
 				} else {
 					title := d.Title
 					if title == "" {
 						title = tr("(无标题)")
 					}
-					ui.Text(c, title).FontSize(15).Bold().MaxLines(3).Grow(1).Shrink(1).MinWidth(0)
+					ui.Text(c, title).Font(settingsTitleFont).FontSize(19).FontWeight(600).LineHeight(1.3).
+						Margin(8, 0, 6, 0).MaxLines(3).MinWidth(0)
 				}
+				a.trTitleLine(c, t, d)
+				a.detailByline(c, t, d)
+				a.quickActionRow(c, t, d.ID)
 			})
-			a.trTitleLine(c, t, d)
-			var sub []string
-			if w := a.who[d.ID]; w != "" {
-				sub = append(sub, w)
-			}
-			if y := displayDate(d.Date); len(y) >= 4 {
-				sub = append(sub, y[:4])
-			}
-			sub = append(sub, typeName(d.Type))
-			ui.Text(c, strings.Join(sub, " · ")).FontSize(12).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 24)
-			a.quickActionRow(c, t, d.ID)
-		})
-		editable := a.canEdit()
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			a.paneSectionsReset()
-			scroll := ui.Scroll(c).TrackScroll(&a.pane.scroll).Grow(1).Padding(2, 16, 16, 16)
+			scroll = ui.Scroll(c).TrackScroll(&a.pane.scroll).Grow(1).Padding(4, 18, 16, 18)
 			scroll.Children(func() {
-				if a.canEdit() {
+				if editable {
 					a.section(c, secInfo, tr("信息"), 0, func() {
 						a.infoEdit(c, t)
 						a.pluginInfoRows(c, t)
@@ -103,7 +104,7 @@ func (a *App) detailPane(c *ui.Context) {
 						a.heatInfoRow(c, t, a.detail)
 					})
 				}
-				if abs := fieldValue(d.Fields, "abstractNote"); abs != "" && !a.canEdit() {
+				if abs := fieldValue(d.Fields, "abstractNote"); abs != "" && !editable {
 					a.section(c, secAbstract, tr("摘要"), 0, func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Start).Children(func() {
 							ui.Text(c, abs).FontSize(12.5).LineHeight(1.45).Selectable().Grow(1)
@@ -124,7 +125,7 @@ func (a *App) detailPane(c *ui.Context) {
 				a.section(c, secLibColl, tr("文库和分类"), 0, func() { a.libCollSection(c, t) }, a.libCollSectionAdd)
 				a.backlinksSection(c, t)
 				a.relatedSection(c, t)
-				if a.canEdit() {
+				if editable {
 					a.tagSection(c, t)
 				} else if len(d.Tags) > 0 {
 					a.section(c, secTags, tr("标签"), len(d.Tags), func() {
@@ -137,12 +138,57 @@ func (a *App) detailPane(c *ui.Context) {
 				a.pluginSections(c, t)
 				a.paneTail(c, scroll)
 			})
-			a.sectionNav(c, t, scroll)
 		})
+		a.sectionNav(c, t, scroll)
 	})
 	a.typeDialog(c)
 	a.tagClearDialog(c)
 	a.relatedDialog(c)
+}
+
+func detailLabelColWidth() float32 {
+	if i18n.Current() == i18n.EnUS {
+		return 92
+	}
+	return 72
+}
+
+func (a *App) detailByline(c *ui.Context, t *ui.Theme, d *store.Detail) {
+	who := a.who[d.ID]
+	if who == "" {
+		who = creatorSummary(d.Creators)
+	}
+	pub := detailVenue(d)
+	if who == "" && pub == "" {
+		return
+	}
+	var spans []ui.Span
+	if who != "" {
+		spans = append(spans, ui.Span{Text: who})
+	}
+	if who != "" && pub != "" {
+		spans = append(spans, ui.Span{Text: " · "})
+	}
+	if pub != "" {
+		spans = append(spans, ui.Span{Text: pub, Italic: true})
+	}
+	ui.RichText(c, spans...).FontSize(12).LineHeight(1.4).TextColor(margin(t).InkSecondary).MaxLines(2)
+}
+
+func detailVenue(d *store.Detail) string {
+	if d == nil {
+		return ""
+	}
+	for _, name := range []string{
+		"publicationTitle", "bookTitle", "proceedingsTitle", "conferenceName",
+		"websiteTitle", "blogTitle", "encyclopediaTitle", "dictionaryTitle",
+		"forumTitle", "programTitle", "seriesTitle", "publisher",
+	} {
+		if v := fieldValue(d.Fields, name); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func (a *App) section(c *ui.Context, i int, title string, count int, body func(), add ...func(c *ui.Context, t *ui.Theme, open *bool)) {
@@ -154,11 +200,11 @@ func (a *App) section(c *ui.Context, i int, title string, count int, body func()
 		if grow {
 			tr.Grow(1)
 		}
-		tr.Padding(9, 0, 6, 0).Gap(6).AlignItems(ui.Center).Children(func() {
+		tr.Padding(10, 0, 6, 0).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Get("chevron-right")).FontSize(11).TextColor(t.TextMuted).Rotate(90 * p.Progress())
-			ui.Text(c, title).Bold().FontSize(12.5)
+			ui.Text(c, title).FontSize(11).FontWeight(500).LineHeight(1.3).TextColor(t.TextMuted)
 			if count > 0 {
-				ui.Text(c, fmt.Sprint(count)).FontSize(11.5).TextColor(t.TextMuted)
+				ui.Text(c, fmt.Sprint(count)).FontSize(11).LineHeight(1.3).TextColor(t.TextMuted)
 			}
 		})
 	}
@@ -179,26 +225,37 @@ func (a *App) section(c *ui.Context, i int, title string, count int, body func()
 	})
 	a.paneSection(p.Trigger, sectionIcons[i], title)
 	a.setPaneOpen(i, open)
-	ui.Divider(c)
+	ui.Box(c).FillWidth().Height(1).Background(margin(t).Separator)
 }
 
 func infoGrid(c *ui.Context, t *ui.Theme, d *store.Detail, open func(string), after func(string)) {
-	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
-		row := func(label, value, link string) {
-			ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
+	ui.Grid(c).ColumnTracks(ui.Fixed(detailLabelColWidth()), ui.Fr(1)).GapX(14).GapY(0).Children(func() {
+		row := func(label, value, link string, isDOI bool) {
+			lblCol := t.TextMuted
+			if strings.TrimSpace(value) == "" {
+				lblCol = colorMix(t.TextMuted, t.Background, 0.5)
+			}
+			ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(lblCol).
+				TextAlign(ui.End).JustifySelf(ui.End).Padding(5, 0).SingleLine()
 			if link == "" {
-				ui.Text(c, value).FontSize(12.5).Selectable()
+				tx := ui.Text(c, value).FontSize(12).LineHeight(1.4).Selectable().Padding(5, 0).MinHeight(26)
+				if isDOI {
+					tx.TextColor(t.Accent).SingleLine().MinWidth(0).Shrink(1)
+				}
 				return
 			}
-			ui.Row(c).MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, value).FontSize(12.5).Selectable().MinWidth(0).Shrink(1)
+			ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center).MinHeight(26).Children(func() {
+				tx := ui.Text(c, value).FontSize(12).LineHeight(1.4).Selectable().Padding(5, 0).MinWidth(0).Shrink(1)
+				if isDOI {
+					tx.TextColor(t.Accent).SingleLine()
+				}
 				fieldLinkButton(c, t, "info:"+label, label, link, open)
 			})
 		}
-		row(fieldName("itemType"), typeName(d.Type), "")
-		row(fieldName("title"), d.Title, "")
+		row(fieldName("itemType"), typeName(d.Type), "", false)
+		row(fieldName("title"), d.Title, "", false)
 		for _, cr := range d.Creators {
-			row(roleName(cr.Role), cr.Display(), "")
+			row(roleName(cr.Role), cr.Display(), "", false)
 		}
 		for _, f := range d.Fields {
 			if f.Value == "" || f.Name == "title" || f.Name == "abstractNote" {
@@ -208,7 +265,7 @@ func infoGrid(c *ui.Context, t *ui.Theme, d *store.Detail, open func(string), af
 			if f.Name == "date" {
 				v = humanDate(v)
 			}
-			row(fieldName(f.Name), v, openableFieldLink(f.Name, f.Value))
+			row(fieldName(f.Name), v, openableFieldLink(f.Name, f.Value), f.Name == "DOI")
 			if after != nil {
 				after(f.Name)
 			}

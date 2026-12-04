@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"gotero/internal/i18n"
+	"gotero/internal/icons"
 	"gotero/internal/note"
 	"gotero/internal/store"
 )
@@ -23,12 +25,93 @@ type noteCitationActions struct {
 	HasPDF func(key string) bool
 }
 
+func formatNoteCitationLabel(label string) string {
+	s := strings.TrimSpace(label)
+	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") && len(s) >= 2 {
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	if i18n.Current() != i18n.EnUS {
+		for _, sep := range []string{", pp. ", ", p. "} {
+			if i := strings.LastIndex(s, sep); i >= 0 {
+				page := strings.TrimSpace(s[i+len(sep):])
+				if page != "" {
+					s = s[:i] + "，" + trf("第 %s 页", page)
+				}
+				break
+			}
+		}
+		s = strings.ReplaceAll(s, ", ", "，")
+	}
+	return s
+}
+
+func (e *noteEditor) cardCitationWidth() float32 {
+	if e.editorW > 40 {
+		return e.editorW - 2
+	}
+	return 376
+}
+
+func (e *noteEditor) atomHasComment(target *note.Atom) bool {
+	if e == nil || e.doc == nil || target == nil {
+		return false
+	}
+	for _, p := range e.doc.Text().Paragraphs() {
+		found := false
+		for _, r := range p.Runs {
+			if a, ok := note.AtomOf(r.Attributes.Attachment); ok && a == target {
+				found = true
+				continue
+			}
+			if found && strings.TrimSpace(r.Text) != "" {
+				return true
+			}
+		}
+		if found {
+			return false
+		}
+	}
+	return false
+}
+
+func (e *noteEditor) syncAnnotAtomWidths() {
+	if e == nil || e.doc == nil {
+		return
+	}
+	w := e.cardCitationWidth()
+	for _, p := range e.doc.Text().Paragraphs() {
+		hasAnnot := false
+		for _, r := range p.Runs {
+			if _, _, ok := note.ParseAnnotationTag(r.Attributes.Tag); ok {
+				hasAnnot = true
+				break
+			}
+		}
+		if !hasAnnot {
+			continue
+		}
+		for _, r := range p.Runs {
+			at := r.Attributes.Attachment
+			if a, ok := note.AtomOf(at); ok && a.Kind == note.AtomCitation {
+				at.Width = w
+			}
+		}
+	}
+}
+
 func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 	if e.note == nil {
 		return
 	}
 	size := float32(note.CitationFontSize)
 	for _, p := range e.note.Text.Paragraphs() {
+		hasAnnot := false
+		for _, r := range p.Runs {
+			if _, _, ok := note.ParseAnnotationTag(r.Attributes.Tag); ok {
+				hasAnnot = true
+				break
+			}
+		}
 		for _, r := range p.Runs {
 			at := r.Attributes.Attachment
 			a, ok := note.AtomOf(at)
@@ -39,13 +122,56 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 			case note.AtomCitation:
 				label := a.Label
 				at.Name = label
-				if at.Width <= 0 || at.Height <= 0 {
-					at.Width, at.Height = ui.ShapeText(label, ui.Font{Size: size}, 0).Size()
+				display := formatNoteCitationLabel(label)
+				citeSize := float32(11.5)
+				if size > 0 && size*0.85 < citeSize {
+					citeSize = size * 0.85
 				}
-				color := &e.atomColor
-				at.Draw = func(p *ui.Painter, r ui.Rect) {
-					l := ui.ShapeText(label, ui.Font{Size: size}, max(r.W, 1))
-					p.TextLayout(l, r.X, r.Y, *color)
+				tw, th := ui.ShapeText(display, ui.Font{Size: citeSize}, 0).Size()
+				const iconS float32 = 12
+				if hasAnnot {
+					at.Width = e.cardCitationWidth()
+					at.Height = max(th+8, iconS+10)
+					atomRef := a
+					citeColor := &e.citeColor
+					markColor := &e.markColor
+					at.Draw = func(p *ui.Painter, r ui.Rect) {
+						col := *citeColor
+						if col.A == 0 {
+							col = e.atomColor
+						}
+						if bk := icons.Get("book-open"); bk != nil {
+							p.Icon(bk, ui.Rect{X: r.X, Y: r.Y + (r.H-iconS)/2, W: iconS, H: iconS}, col)
+						}
+						l := ui.ShapeText(display, ui.Font{Size: citeSize}, max(r.W-iconS-5, 1))
+						_, lh := l.Size()
+						p.TextLayout(l, r.X+iconS+5, r.Y+(r.H-lh)/2, col)
+
+						if e.atomHasComment(atomRef) {
+							mc := *markColor
+							if mc.A == 0 {
+								mc = ui.Hex("#c43c2b")
+							}
+							const badgeS float32 = 16
+							badge := ui.Rect{X: r.X, Y: r.Y + r.H + 2, W: badgeS, H: badgeS}
+							p.Stroke(badge, mc.Alpha(0.72), 3, 1)
+							bl := ui.ShapeText("批", ui.Font{Size: 10.5, Weight: 600}, 0)
+							bw, bh := bl.Size()
+							p.TextLayout(bl, badge.X+(badge.W-bw)/2, badge.Y+(badge.H-bh)/2-0.5, mc)
+						}
+					}
+				} else {
+					at.Width = iconS + 5 + tw + 4
+					at.Height = max(th+2, iconS+2)
+					color := &e.atomColor
+					at.Draw = func(p *ui.Painter, r ui.Rect) {
+						if bk := icons.Get("book-open"); bk != nil {
+							p.Icon(bk, ui.Rect{X: r.X + 1, Y: r.Y + (r.H-iconS)/2, W: iconS, H: iconS}, *color)
+						}
+						l := ui.ShapeText(display, ui.Font{Size: citeSize}, max(r.W-iconS-6, 1))
+						_, lh := l.Size()
+						p.TextLayout(l, r.X+iconS+5, r.Y+(r.H-lh)/2, *color)
+					}
 				}
 			case note.AtomImage:
 				if at.Image == nil && st != nil && a.Key != "" {

@@ -38,20 +38,27 @@ func (a *App) advChildRows(c *ui.Context, t *ui.Theme, parent int64) {
 		if k.Note {
 			icon = icons.Get("notebook-pen")
 			if title == "" {
-				title = "笔记"
+				title = tr("笔记")
 			}
 		} else if title == "" {
-			title = "附件"
+			title = tr("附件")
 		}
-		b := ui.ButtonBase(c.Key(id)).Padding(3, 10).Gap(8).AlignItems(ui.Center).Margin(0, 0, 0, 20).Label(title)
-		if b.Hovered() {
+		b := ui.ButtonBase(c.Key(id)).FillWidth().Padding(6, 16, 6, 40).Gap(8).AlignItems(ui.Center).
+			BorderWidth(0, 0, 1, 0).BorderColor(settingsRuleColor(t)).Label(title)
+		switch {
+		case a.srch.adv.selectedID == id:
+			b.Background(margin(t).FillStrong)
+		case b.Hovered():
 			b.Background(t.SurfaceHover)
 		}
 		b.Children(func() {
-			ui.Icon(c, icon).FontSize(13).TextColor(t.TextMuted)
-			ui.Text(c, title).TextColor(t.Text).SingleLine().Grow(1).Shrink(1)
+			ui.Icon(c, icon).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, title).FontSize(12).TextColor(t.Text).SingleLine().Grow(1).Shrink(1)
 		})
 		if b.Clicked() {
+			a.srch.adv.selectedID = id
+		}
+		if b.DoubleClicked() {
 			a.revealItem(id)
 		}
 	}

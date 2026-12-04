@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) progressCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
+func (a *App) progressCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 	e := a.progressOf(id)
 	if e.Pct <= 0 {
 		return
@@ -14,9 +14,6 @@ func (a *App) progressCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
 	fill, track, num := t.Accent, t.Border, t.TextMuted
 	if e.Pct >= 100 {
 		fill = t.Success
-	}
-	if on {
-		fill, track, num = t.AccentText, t.AccentText.Alpha(0.32), t.AccentText
 	}
 	hint := progressHint(e)
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Tooltip(hint).Label(tr("阅读进度 ") + hint).Children(func() {
@@ -42,7 +39,7 @@ func (a *App) progressStrip(c *ui.Context, pct int, color, track ui.Color) {
 	ui.Box(c).Absolute().Left(0).Bottom(0).Height(progressTitleHeight).Width(width).Background(color)
 }
 
-func (a *App) titleText(c *ui.Context, t *ui.Theme, id int64, title string, color ui.Color, on bool) {
+func (a *App) titleText(c *ui.Context, t *ui.Theme, id int64, title string, color ui.Color, _ bool) {
 	e := a.progressOf(id)
 	hint := ""
 	if heat := a.heatOf(id); heat.Secs > 0 {
@@ -60,9 +57,6 @@ func (a *App) titleText(c *ui.Context, t *ui.Theme, id int64, title string, colo
 	fill := t.Accent
 	if e.Pct >= 100 {
 		fill = t.Success
-	}
-	if on {
-		fill = t.AccentText
 	}
 	ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Justify(ui.Center).Tooltip(hint).Children(func() {
 		txt := ui.Text(c, title).TextColor(color).SingleLine()

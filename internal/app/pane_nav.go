@@ -44,8 +44,9 @@ func (a *App) paneTail(c *ui.Context, scroll ui.Element) {
 }
 
 func (a *App) sectionNav(c *ui.Context, t *ui.Theme, scroll ui.Element) {
+	m := margin(t)
 	if len(a.pane.sections) == 0 {
-		ui.Box(c).Width(28).Shrink(0)
+		ui.Box(c).Width(34).Shrink(0).Background(m.Margin).BorderWidth(0, 0, 0, 1).BorderColor(m.Separator)
 		return
 	}
 	view := scroll.Bounds().Y
@@ -56,21 +57,22 @@ func (a *App) sectionNav(c *ui.Context, t *ui.Theme, scroll ui.Element) {
 		}
 	}
 	a.pane.active = active
-	ui.Column(c).Width(28).Shrink(0).Padding(6, 2).Gap(2).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Width(34).Shrink(0).Padding(12, 0, 8, 0).Gap(2).AlignItems(ui.Center).
+		Background(m.Margin).BorderWidth(0, 0, 0, 1).BorderColor(m.Separator).Children(func() {
 		for i, s := range a.pane.sections {
-			b := ui.ButtonBase(c.Key("nav:"+s.title)).Size(24, 24).Shrink(0).Radius(4).Justify(ui.Center).AlignItems(ui.Center).
+			active := i == a.pane.active
+			b := ui.ButtonBase(c.Key("nav:"+s.title)).Size(26, 26).Shrink(0).Radius(6).Justify(ui.Center).AlignItems(ui.Center).
 				Label("跳到" + s.title).Tooltip(s.title)
-			switch {
-			case i == a.pane.active:
-				b.Background(t.Selection)
-			case b.Hovered():
-				b.Background(t.SurfaceHover)
-			}
 			col := t.TextMuted
-			if i == a.pane.active {
-				col = t.AccentText
+			switch {
+			case active:
+				b.Background(t.Accent.Alpha(0.13))
+				col = t.Accent
+			case b.Hovered():
+				b.Background(m.Fill)
+				col = t.Text
 			}
-			b.Children(func() { ui.Icon(c, icons.Get(s.icon)).FontSize(13).TextColor(col) })
+			b.Children(func() { ui.Icon(c, icons.Get(s.icon)).FontSize(14).TextColor(col) })
 			if b.Clicked() {
 				a.scrollToPaneSection(i, view)
 			}

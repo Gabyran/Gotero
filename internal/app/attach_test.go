@@ -585,3 +585,28 @@ func choosePopover(tt *ui.Tester, path ...string) error {
 	}
 	return nil
 }
+
+func TestDropOnStatusAndRatingCellsAddsChild(t *testing.T) {
+	for i, col := range []struct{ kind, head string }{{essStatusKind, "状态"}, {essRatingKind, "评级"}} {
+		a, _ := freshApp(t)
+		book := addBook(t, a, "Discurso de la lluvia", "Elguera", "1977")
+		a.colOn = map[string]bool{"title": true, "creators": true, essStatusKind: true, essRatingKind: true}
+		a.tblCols = a.visibleColumns()
+		tt := ui.NewTester(a.view, 1240, 780)
+		tt.Frame()
+		head, ok := tt.Find(col.head)
+		if !ok {
+			t.Fatalf("missing %s header: %v", col.head, tt.Texts())
+		}
+		_, y := center(t, tt, "Discurso de la lluvia")
+		if !tt.DropFiles(head.X+head.W/2, y, copyFixture(t, "plain.pdf", "scan 0"+string(rune('1'+i))+".pdf")) {
+			t.Fatalf("%s cell did not take the file", col.head)
+		}
+		a.settle()
+		tt.Frame()
+		kids, err := a.st.Children(context.Background(), 1, book.Key)
+		if err != nil || len(kids) != 1 {
+			t.Fatalf("drop on %s cell: children %v %v", col.head, kids, err)
+		}
+	}
+}

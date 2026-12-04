@@ -2,72 +2,109 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/citations"
 )
 
 func (a *App) settingsCited(c *ui.Context) {
 	if a.st == nil {
 		return
 	}
-	a.settingsSection(c, tr("被引次数"))
-	a.settingsHint(c, tr("用不需要密钥的公开数据（OpenAlex，可选再叠一个 Crossref），查每个条目被引用了多少次。有 DOI 的按 DOI 查；没有 DOI 的按标题、第一作者和年份去匹配，对不上就空着，宁可没有也不硬凑。"))
-	on := a.citedOn()
-	if ui.Checkbox(c, &on, tr("在列表里显示「被引次数」列，并自动查询")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefCitedOn, on)
-		a.citedSetColumn(on)
-		if on {
-			a.citedAutoLookup(a.all)
+	a.settingsHead(c, tr("被引次数"), tr("用免费的 OpenAlex 数据查每篇被引用了多少次，不用密钥。"))
+
+	a.settingsCard(c, func() {
+		on := a.citedOn()
+		if a.settingsSwitchRow(c, "cited-on",
+			tr("在列表里显示「被引次数」列"),
+			tr("有 DOI 的按 DOI 查，没有的按标题、作者和年份对；对不上就空着"),
+			&on) {
+			a.setBoolPref(prefCitedOn, on)
+			a.citedSetColumn(on)
+			if on {
+				a.citedAutoLookup(a.all)
+			}
+			a.refreshCells()
 		}
-		a.refreshCells()
-	}
-	cross := a.citedCrossrefOn()
-	if ui.Checkbox(c, &cross, tr("同时看 Crossref 的引用数，两个来源取大的")).FontSize(settingsTextSize).Changed() {
-		a.setBoolPref(prefCitedCrossref, cross)
-		if a.cited != nil {
-			a.cited.SetCrossref(cross)
+		a.settingsRowSep(c)
+		cross := a.citedCrossrefOn()
+		if a.settingsSwitchRow(c, "cited-crossref",
+			tr("同时看 Crossref"),
+			tr("两个来源取大的"),
+			&cross) {
+			a.setBoolPref(prefCitedCrossref, cross)
+			if a.cited != nil {
+				a.cited.SetCrossref(cross)
+			}
 		}
-	}
-	a.settingsHint(c, tr("查过的条目会记住 30 天，过期后自己悄悄更新。连不上网不会弹错，列里只显示「暂无」。"))
-	a.settingsSection(c, tr("全部更新"))
+	})
+
+	a.settingsCap(c, tr("全部更新"), nil)
 	a.settingsCitedBatch(c)
 }
 
 func (a *App) settingsCitedBatch(c *ui.Context) {
 	t := c.Theme()
-	if a.cited == nil {
-		return
+	var p citations.Progress
+	if a.cited != nil {
+		p = a.cited.Batch()
 	}
-	p := a.cited.Batch()
-	if p.Total == 0 {
-		a.settingsHint(c, tr("选中条目右键也能更新，这里可以一次把整个文库都过一遍。"))
-		if ui.Button(c, tr("立即更新全部")).Clicked() {
-			a.citedUpdateAll()
+	a.settingsCard(c, func() {
+		if p.Total == 0 {
+			a.settingsRow(c,
+				tr("更新整个文库"),
+				tr("选中条目右键也能更新，这里可以一次把整个文库都过一遍。"),
+				func() {
+					if ui.Button(c.Key("cited-update-all"), tr("立即更新全部")).Clicked() {
+						a.citedUpdateAll()
+					}
+				},
+			)
+		} else {
+			a.settingsCitedBatchRow(c, p)
 		}
-		return
-	}
-	title := trf("正在更新：%d/%d", p.Done, p.Total)
+		a.settingsRowSep(c)
+		ui.Row(c).AlignItems(ui.Center).Padding(10, 14).MinHeight(40).Children(func() {
+			ui.Text(c, tr("查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「—」")).
+				FontSize(settingsRowDesc).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+		})
+	})
+}
+
+func (a *App) settingsCitedBatchRow(c *ui.Context, p citations.Progress) {
+	t := c.Theme()
+	title := trf("正在更新：%s / %s", formatIntCommas(p.Done), formatIntCommas(p.Total))
 	switch {
 	case !p.Running && p.Remaining > 0:
-		title = trf("停下了：%d/%d，还剩 %d 个", p.Done, p.Total, p.Remaining)
+		title = trf("停下了：%s / %s，还剩 %s 个", formatIntCommas(p.Done), formatIntCommas(p.Total), formatIntCommas(p.Remaining))
 	case !p.Running:
-		title = trf("上次更新完了：%d 个条目", p.Total)
+		title = trf("上次更新完了：%s 个条目", formatIntCommas(p.Total))
 	}
-	ui.Text(c, title).FontSize(settingsTextSize).Bold()
-	ui.Progress(c, float64(p.Done)/float64(max(1, p.Total))).Width(320)
 	detail := trf("查到 %d 个 · 没有 %d 个 · 出错 %d 个", p.Found, p.Missing, p.Failed)
 	if p.Current != "" && p.Running {
 		detail += trf(" · 正在查 %s", p.Current)
 	}
-	ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted).SingleLine()
-	if p.Running {
-		if ui.Button(c, tr("停下来")).Clicked() {
-			a.cited.CancelBatch()
-			a.setStatus(tr("已停下，可以随时再点更新"))
-		}
-		return
-	}
-	if ui.Button(c, tr("再更新一遍")).Clicked() {
-		a.citedUpdateAll()
-	}
+
+	ui.Column(c).Gap(8).Padding(12, 14, 14, 14).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+			ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+				ui.Text(c, title).FontSize(14).FontWeight(500)
+				ui.Text(c, detail).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
+			})
+			if p.Running {
+				if ui.Button(c.Key("cited-stop-batch"), tr("停下来")).Clicked() {
+					if a.cited != nil {
+						a.cited.CancelBatch()
+					}
+					a.setStatus(tr("已停下，可以随时再点更新"))
+				}
+			} else {
+				if ui.Button(c.Key("cited-update-again"), tr("再更新一遍")).Clicked() {
+					a.citedUpdateAll()
+				}
+			}
+		})
+		ui.Progress(c, float64(p.Done)/float64(max(1, p.Total))).
+			FillWidth().Height(4).Background(t.SurfacePressed)
+	})
 }
 
 func (a *App) citedUpdateAll() {

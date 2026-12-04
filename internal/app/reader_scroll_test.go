@@ -31,7 +31,7 @@ func scrollReader(t *testing.T) (*nativeReader, *ui.Tester, annotStore) {
 
 func pickLayout(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
-	if err := tt.Click("平铺"); err != nil {
+	if err := tt.Click("显示"); err != nil {
 		t.Fatalf("layout menu: %v", err)
 	}
 	settle(tt, 2)
@@ -60,21 +60,21 @@ func TestReaderScrollModesFromTheToolbar(t *testing.T) {
 	if r.scrollMode != nreader.ScrollVertical {
 		t.Fatalf("default scroll %d", r.scrollMode)
 	}
-	pickLayout(t, tt, "横向")
+	pickLayout(t, tt, "横向滚动")
 	if r.scrollMode != nreader.ScrollHorizontal || r.layout.Scroll != nreader.ScrollHorizontal {
 		t.Fatalf("scroll %d layout %d", r.scrollMode, r.layout.Scroll)
 	}
 	if l := r.layout; len(l.Pages) < 2 || l.Pages[0].Y != l.Pages[1].Y || l.Pages[0].X >= l.Pages[1].X {
 		t.Fatalf("pages not in a row: %+v", r.layout.Pages[:2])
 	}
-	pickLayout(t, tt, "多页")
+	pickLayout(t, tt, "多页滚动")
 	if r.scrollMode != nreader.ScrollWrapped || r.spread != nreader.SpreadNone {
 		t.Fatalf("wrapped %d spread %d", r.scrollMode, r.spread)
 	}
 	if l := r.layout; len(l.Pages) < 2 || l.Pages[1].Y == l.Pages[0].Y && l.Pages[1].X > l.Pages[0].X {
 		t.Fatalf("wrapped layout %+v", l.Pages[:2])
 	}
-	pickLayout(t, tt, "竖向")
+	pickLayout(t, tt, "竖向滚动")
 	if r.scrollMode != nreader.ScrollVertical || r.layout.Scroll != nreader.ScrollVertical {
 		t.Fatalf("back to vertical: %d", r.scrollMode)
 	}
@@ -82,7 +82,7 @@ func TestReaderScrollModesFromTheToolbar(t *testing.T) {
 
 func TestReaderHorizontalPagingAndWheel(t *testing.T) {
 	r, tt, _ := scrollReader(t)
-	pickLayout(t, tt, "横向")
+	pickLayout(t, tt, "横向滚动")
 	r.jumpTo(0)
 	settle(tt, 3)
 	r.turnPage(1)

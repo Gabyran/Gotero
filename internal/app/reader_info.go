@@ -20,8 +20,11 @@ const (
 func (r *nativeReader) contextTab() string {
 	if r.ctxTab == "" {
 		r.ctxTab = paneInfo
-		if r.opts.NoteDB != nil && r.opts.NoteDB.Pref(ctxPanePref, "") == paneNotes {
-			r.ctxTab = paneNotes
+		if r.opts.NoteDB != nil {
+			switch v := r.opts.NoteDB.Pref(ctxPanePref, ""); v {
+			case paneNotes, paneAIChat:
+				r.ctxTab = v
+			}
 		}
 	}
 	return r.ctxTab
@@ -47,9 +50,25 @@ func (r *nativeReader) toggleContext() {
 	}
 }
 
+func (r *nativeReader) toggleAIChat() {
+	switch {
+	case !r.notes.open:
+		r.notes.open = true
+		r.setContextTab(paneAIChat)
+	case r.contextTab() == paneAIChat:
+		r.notes.open = false
+	default:
+		r.setContextTab(paneAIChat)
+	}
+}
+
 func (r *nativeReader) contextPane(c *ui.Context) {
 	t := c.Theme()
-	pane := ui.Column(c).Width(ctxPaneWidth).Basis(ctxPaneWidth).Fill().Background(t.Surface).Label("右侧窗格")
+	w := float32(ctxPaneWidth)
+	if r.contextTab() == paneAIChat {
+		w = aiPaneWidth
+	}
+	pane := ui.Column(c).Width(w).Basis(w).Fill().Background(t.Surface).Label("右侧窗格")
 	if _, over := ui.DragOver[annotDrag](pane); over {
 		pane.Border(2, t.Accent)
 	}
@@ -59,11 +78,14 @@ func (r *nativeReader) contextPane(c *ui.Context) {
 	pane.Children(func() {
 		r.contextSwitch(c, t)
 		ui.Divider(c)
-		if r.contextTab() == paneNotes {
+		switch r.contextTab() {
+		case paneNotes:
 			r.notesView(c)
-			return
+		case paneAIChat:
+			r.aiView(c)
+		default:
+			r.infoView(c)
 		}
-		r.infoView(c)
 	})
 }
 
@@ -73,6 +95,7 @@ func (r *nativeReader) contextSwitch(c *ui.Context, t *ui.Theme) {
 		for _, it := range []struct{ id, icon, label string }{
 			{paneInfo, "file-text", "条目信息"},
 			{paneNotes, "notebook-pen", "笔记"},
+			{paneAIChat, "message-square-text", "问答"},
 		} {
 			b := ui.ButtonBase(c.Key("context-"+it.id)).Padding(3, 7).Radius(5).Gap(4).AlignItems(ui.Center).Label(it.label).Tooltip(it.label)
 			switch {

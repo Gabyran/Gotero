@@ -53,6 +53,10 @@ func twoAuthorAnnots() []nreader.Annotation {
 
 func TestAnnotationFilterByAuthorAndColorAndTag(t *testing.T) {
 	r, tt := annotAuthorReader(t, twoAuthorAnnots())
+	if err := tt.Click("筛选批注"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("筛选作者 nuria"); err != nil {
 		t.Fatal(err)
 	}

@@ -27,9 +27,14 @@ func TestSettingsGeneralRenameTemplate(t *testing.T) {
 	if !tt.HasText("Elguera - 1967 - Voces del invierno") {
 		t.Fatalf("default preview missing: %v", tt.Texts())
 	}
-	if err := tt.Click("文件名格式"); err != nil {
-		t.Fatal(err)
+	focusRenameInput := func() {
+		info, ok := tt.AccessByRole(ui.RoleTextField, "文件名格式")
+		if !ok {
+			t.Fatal("rename template input not found")
+		}
+		tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
 	}
+	focusRenameInput()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("{{ title }}")
 	tt.Frame()
@@ -39,9 +44,7 @@ func TestSettingsGeneralRenameTemplate(t *testing.T) {
 	if !tt.HasText("Voces del invierno") {
 		t.Fatalf("preview did not follow the template: %v", tt.Texts())
 	}
-	if err := tt.Click("文件名格式"); err != nil {
-		t.Fatal(err)
-	}
+	focusRenameInput()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("{{ title")
 	tt.Frame()
@@ -137,7 +140,7 @@ func TestSettingsCaptureExtTabSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("浏览器扩展（Gotero 抓取）") {
+	if !tt.HasText("装上「Gotero 抓取」扩展") {
 		t.Fatalf("capture extension pane did not render: %v", tt.Texts())
 	}
 	if !tt.HasText("715 条站点识别规则") {

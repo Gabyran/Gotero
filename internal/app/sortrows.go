@@ -56,7 +56,7 @@ func appQuerySortedColumn(key string) bool {
 
 func appEmptyFirst(key string) bool {
 	switch key {
-	case "title", "date", "dateAdded", "dateModified", "type", progressKind,
+	case "title", "date", "dateAdded", "dateModified", "type", progressKind, heatTimeKind,
 		essTagTextKind, essStatusKind, essRatingKind, essRemarkKind:
 		return true
 	}

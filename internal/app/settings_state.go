@@ -21,6 +21,7 @@ type settingsState struct {
 	colors     annotColorEdit
 	accent     string
 	accentOwn  bool
+	accentPick bool
 	fontScale  float64
 
 	revealPath func(string)

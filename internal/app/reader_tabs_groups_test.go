@@ -280,9 +280,10 @@ func TestTabPlacementPreferenceAndSettingsRow(t *testing.T) {
 	if !a.tabsVertical() {
 		t.Fatal("left placement preference not read")
 	}
+	a.set.pane = paneReader
 	tt := ui.NewTester(a.settingsView, 760, 900)
 	tt.Frame()
-	if !tt.HasText("标签页位置：") {
+	if !tt.HasText("标签页放在") {
 		t.Fatalf("settings has no tab placement row: %v", tt.Texts())
 	}
 	if !tt.HasText("左侧竖排时收成一列图标") {

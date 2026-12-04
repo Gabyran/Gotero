@@ -1,0 +1,115 @@
+{
+  "prd": "PRD-0006",
+  "work_packages": [
+    {
+      "id": "WP-1",
+      "title": "插件迁移适配：回执、BBT 自动导出、Translate 密钥与 DeepLX、MCP 接替、Better Notes",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "allowed_paths": [
+        "internal/importer/",
+        "internal/langtr/",
+        "internal/app/langtr_app.go",
+        "internal/app/heat_color.go",
+        "internal/app/heat_test.go",
+        "internal/store/schema.sql"
+      ],
+      "existing_refs": [
+        "internal/importer/migrate.go",
+        "internal/importer/profile.go",
+        "internal/importer/receipt.go",
+        "internal/importer/bbt_autoexport.go",
+        "internal/langtr/deeplx.go"
+      ],
+      "acceptance": [
+        "迁移结果带每个插件的回执，分 Gotero 自带 / 原插件照跑 / 用不上三条路线",
+        "BBT 自动导出任务转成 Gotero 自动导出，旧引用键原样保留",
+        "Translate 的密钥和 DeepLX 设置接力，已有数据不覆盖"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/importer ./internal/langtr ./internal/store"
+      ],
+      "rollback": "按 commit revert；迁移只读 Zotero 原目录，不需要回滚用户数据"
+    },
+    {
+      "id": "WP-2",
+      "title": "AI 问答数据层：服务列表、对话表、三种协议客户端、外部配置导入、上下文窗口目录",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "allowed_paths": [
+        "internal/aichat/",
+        "internal/store/aichat.go",
+        "internal/store/aichat_test.go"
+      ],
+      "existing_refs": [
+        "internal/aichat/config.go",
+        "internal/aichat/client.go",
+        "internal/aichat/catalog.go",
+        "internal/store/aichat.go",
+        "internal/importer/ai_external.go"
+      ],
+      "acceptance": [
+        "支持对话接口、Responses 接口、Claude 格式三种协议，错误分类带下一步提示",
+        "LLM for Zotero、Awesome GPT 的对话搬进来不覆盖已有数据",
+        "CC Switch / magpie 配置只读解析，只并勾选的服务"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/aichat ./internal/store ./internal/importer"
+      ],
+      "rollback": "按 commit revert；ai.providers / ai.model 偏好键保留"
+    },
+    {
+      "id": "WP-3",
+      "title": "AI 问答界面：阅读器右栏、magpie 式模型选择器、设置页与服务图标、迁移导入步骤和回执",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "depends_on": ["WP-2"],
+      "allowed_paths": [
+        "internal/app/reader_ai.go",
+        "internal/app/reader_ai_view.go",
+        "internal/app/reader_ai_picker.go",
+        "internal/app/reader_ai_test.go",
+        "internal/app/aimd.go",
+        "internal/app/ai_settings.go",
+        "internal/app/ai_settings_test.go",
+        "internal/app/ai_icon.go",
+        "internal/app/ai_icon_test.go",
+        "internal/app/ai_testmain_test.go",
+        "internal/app/migrate_view.go",
+        "internal/app/migrate_receipt.go",
+        "internal/app/reader_info.go",
+        "internal/app/reader_state.go",
+        "internal/app/settings.go",
+        "internal/app/settings_kit_test.go",
+        "internal/app/app.go",
+        "internal/aiicons/",
+        "internal/icons/svg/",
+        "internal/i18n/locales/en-US.json",
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "existing_refs": [
+        "internal/app/settings.go",
+        "internal/app/migrate_view.go",
+        "internal/app/reader_info.go",
+        "internal/aiicons/aiicons.go",
+        "docs/adr/0002-no-webview-native-ui-redline.md"
+      ],
+      "acceptance": [
+        "阅读器右栏 440 宽、14px 正文，回答头部无图标，页码可点，批注可关",
+        "模型选择器 352 宽固定高度，竖栏 + 按服务名分组 + 收藏星标 + 搜索灰字服务名 + 1M 标签",
+        "设置「AI 问答」在阅读组：服务名自动填可改、逗号分隔模型、导入弹窗、从网站抓或上传图标（存数据目录 ai-icons/）",
+        "迁移完成前有可跳过的模型导入步骤，回执显示三条路线图例和厂商 logo",
+        "ui.NewTester 断言覆盖设置页、选择器、导入步骤和图标抓取失败转上传"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n ./internal/aiicons",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；自定义图标只在数据目录 ai-icons/，删掉不影响服务配置"
+    }
+  ]
+}

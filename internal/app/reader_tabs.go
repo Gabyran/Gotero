@@ -204,6 +204,7 @@ func (a *App) rootView(c *ui.Context) {
 				a.styleInstallDialog(c)
 				a.heatTabTick(c, tab)
 			})
+			a.updateToast(c)
 		})
 		return
 	}
@@ -218,6 +219,7 @@ func (a *App) rootView(c *ui.Context) {
 			a.styleInstallDialog(c)
 			a.heatTabTick(c, tab)
 		})
+		a.updateToast(c)
 	})
 }
 

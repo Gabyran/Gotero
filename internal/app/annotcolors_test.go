@@ -83,26 +83,33 @@ func TestAnnotColorToolbarFold(t *testing.T) {
 	tt := ui.NewTester(r.view, 1400, 900)
 	settle(tt, 6)
 	if _, ok := tt.Find("颜色 #e56eee"); ok {
-		t.Fatal("the sixth color shows without folding")
+		t.Fatal("toolbar should collapse palette into a single current-color dot")
 	}
-	if _, ok := tt.Find("更多颜色"); !ok {
-		t.Fatal("no more colors arrow with eight colors")
+	if _, ok := tt.Find("更多颜色"); ok {
+		t.Fatal("old more-colors button should not appear on toolbar")
 	}
-	if err := tt.Click("更多颜色"); err != nil {
+	if _, ok := tt.Find("当前颜色"); !ok {
+		t.Fatal("no current color dot button on toolbar")
+	}
+	if err := tt.Click("当前颜色"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
 	if !tt.HasText("洋红色") {
-		t.Fatalf("the folded colors are not in the menu: %v", tt.Texts())
+		t.Fatalf("the palette colors are not in the menu: %v", tt.Texts())
 	}
 	tt.CloseMenu()
 	setReaderPalette(t, r, list[:annotToolbarMax])
 	settle(tt, 3)
-	if _, ok := tt.Find("更多颜色"); ok {
-		t.Fatal("the arrow shows with six colors")
+	if _, ok := tt.Find("当前颜色"); !ok {
+		t.Fatal("current color dot missing with six colors")
 	}
-	if _, ok := tt.Find("颜色 #e56eee"); !ok {
-		t.Fatal("the sixth color is folded with six colors")
+	if err := tt.Click("当前颜色"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if !tt.HasText("洋红色") || tt.HasText("灰色") {
+		t.Fatalf("six-color palette menu unexpected: %v", tt.Texts())
 	}
 }
 
@@ -262,7 +269,7 @@ func TestAnnotColorBatchFromMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
-	if err := tt.Click("改成…"); err != nil {
+	if err := tt.Click("颜色"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
@@ -377,7 +384,7 @@ func TestSettingsAnnotColorsSection(t *testing.T) {
 	if !tt.HasText("批注颜色") {
 		t.Fatalf("no annotation colors section: %v", tt.Texts())
 	}
-	if err := tt.Click("第 1 个颜色的名字"); err != nil {
+	if err := tt.Click("颜色名字"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -387,7 +394,11 @@ func TestSettingsAnnotColorsSection(t *testing.T) {
 	if list[0].Name != "重点" {
 		t.Fatalf("renamed = %+v", list)
 	}
-	if err := tt.Click("第 2 个颜色的值"); err != nil {
+	if err := tt.Click("红色"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("颜色值"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -399,7 +410,7 @@ func TestSettingsAnnotColorsSection(t *testing.T) {
 	if !tt.HasText("不是 #rrggbb") {
 		t.Fatalf("no error line: %v", tt.Texts())
 	}
-	if err := tt.Click("第 2 个颜色的值"); err != nil {
+	if err := tt.Click("颜色值"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -408,28 +419,32 @@ func TestSettingsAnnotColorsSection(t *testing.T) {
 	if got := a.annotColors()[1].Value; got != "#ff6666" {
 		t.Fatalf("fixed value = %q", got)
 	}
-	if err := tt.Click("添加颜色"); err != nil {
+	if err := tt.Click("添加"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if len(a.annotColors()) != 9 {
 		t.Fatalf("after add = %d", len(a.annotColors()))
 	}
-	if err := tt.Click("删掉第 9 个颜色"); err != nil {
+	if err := tt.Click("删掉这个颜色"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if len(a.annotColors()) != 8 {
 		t.Fatalf("after delete = %d", len(a.annotColors()))
 	}
-	if err := tt.Click("第 2 个颜色上移"); err != nil {
+	if err := tt.Click("红色"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("前移"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if got := a.annotColors(); got[0].Name != "红色" || got[1].Name != "重点" {
 		t.Fatalf("after move = %+v", got)
 	}
-	if err := tt.Click("恢复默认颜色"); err != nil {
+	if err := tt.Click("恢复默认批注颜色"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -540,6 +555,10 @@ func TestAnnotColorFilterOtherInPDF(t *testing.T) {
 		DateAdded: "2000-01-01T00:00:00Z",
 	})
 	settle(tt, 4)
+	if err := tt.Click("筛选批注"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
 	if _, ok := tt.Find("其他颜色"); !ok {
 		t.Fatalf("no other colors filter: %v", tt.Texts())
 	}
@@ -592,8 +611,8 @@ func TestAnnotColorEditEntryInReader(t *testing.T) {
 	if _, ok := tt.Find("更多颜色"); ok {
 		t.Fatal("the arrow shows with five colors")
 	}
-	if err := tt.Click("颜色设置"); err != nil {
-		t.Fatalf("no color settings button: %v", err)
+	if err := tt.Click("当前颜色"); err != nil {
+		t.Fatalf("no current color button: %v", err)
 	}
 	settle(tt, 2)
 	if err := tt.Click("编辑颜色…"); err != nil {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -261,11 +262,104 @@ func TestHeatSegmentsSpreadAcrossTheDocument(t *testing.T) {
 		t.Fatalf("peak %d", got)
 	}
 	heat := heatFromDetail(3, d, 4)
-	if heat.Secs != 0 || heat.Buckets[0] != 10 || heat.Buckets[2] != 100 || heat.Buckets[3] != 20 {
-		t.Fatalf("buckets %v", heat.Buckets)
+	if heat.Secs != 130 || heat.Span != 100 || heat.Peak != 100 || heat.Buckets[0] != 10 || heat.Buckets[2] != 100 || heat.Buckets[3] != 20 {
+		t.Fatalf("heat %+v", heat)
 	}
 	if heatHint(d) != "共读了 2 分钟，最久的是第 51 页" {
 		t.Fatalf("hint %q", heatHint(d))
+	}
+}
+
+func TestHeatSoftMaxAndCustomAppearance(t *testing.T) {
+	// 1. Short skim (<60s) is floored at 60s so 10s never glows at 100%.
+	skim := store.ReadTimeHeat{Secs: 10, Span: 100, Peak: 10, Buckets: []int{10}}
+	if soft := heatSoftMax(skim); soft != 60 {
+		t.Fatalf("skim softMax = %v, want 60", soft)
+	}
+	// 2. Outlier peak is soft-capped at mean + 0.5*(peak - mean) like Ethereal Style.
+	deep := store.ReadTimeHeat{Secs: 21950, Span: 278, Peak: 1470, Buckets: []int{1470, 300}}
+	soft := heatSoftMax(deep)
+	if soft < 750 || soft > 800 {
+		t.Fatalf("deep softMax = %v, want ~774", soft)
+	}
+
+	// 3. 默认朱砂，跟着明暗主题换 token；预设存 key，自定义存 hex。
+	a := testApp(t)
+	if a.heatColorSpec() != "mark" {
+		t.Fatalf("default color = %q", a.heatColorSpec())
+	}
+	if got := colorHex(a.heatColor(&ui.Theme{})); got != "#c43c2b" {
+		t.Fatalf("light mark = %s", got)
+	}
+	if got := colorHex(a.heatColor(&ui.Theme{Dark: true})); got != "#e2725f" {
+		t.Fatalf("dark mark = %s", got)
+	}
+	if a.setHeatColor("not-a-color") {
+		t.Fatal("invalid hex should fail")
+	}
+	if a.heat.colorErr == "" {
+		t.Fatal("expected validation error message")
+	}
+	if !a.setHeatColor("#62B6B7") || a.heatColorSpec() != "#62b6b7" {
+		t.Fatalf("custom color = %q", a.heatColorSpec())
+	}
+	a.setHeatStrength(2)
+	a.heat.colorLoaded, a.heat.strengthLoaded = false, false
+	if a.heatColorSpec() != "#62b6b7" || a.heatStrength() != 2 {
+		t.Fatalf("reloaded = %q %d", a.heatColorSpec(), a.heatStrength())
+	}
+	if !a.setHeatColor("#FFC6D3") || a.heatColorSpec() != "ethereal" {
+		t.Fatalf("ethereal hex should map to preset, got %q", a.heatColorSpec())
+	}
+	a.resetHeatAppearance()
+	if a.heatColorSpec() != "mark" || a.heatStrength() != heatStrengthDefault {
+		t.Fatalf("reset failed: %q %d", a.heatColorSpec(), a.heatStrength())
+	}
+}
+
+func TestHeatStrengthEqualizesColors(t *testing.T) {
+	paper := ui.Hex("#fbfbf9")
+	drop := func(hex string) float64 {
+		c := ui.Hex(hex)
+		a := heatMaxAlpha(c, paper, heatStrengthDefault)
+		mixed := colorMix(paper, c, a)
+		return colorLuma(paper) - colorLuma(mixed)
+	}
+	mark, moss := drop("#c43c2b"), drop("#2f7a4b")
+	if math.Abs(mark-moss) > 0.015 || math.Abs(mark-0.12) > 0.015 {
+		t.Fatalf("同一档浓淡下朱砂和苔绿应该一样重：mark=%.3f moss=%.3f", mark, moss)
+	}
+	if a := heatMaxAlpha(ui.Hex("#c43c2b"), paper, 1); a < 0.15 || a > 0.25 {
+		t.Fatalf("朱砂标准档 alpha = %.2f，应在 0.15~0.25 之间", a)
+	}
+	if a := heatMaxAlpha(ui.Hex("#ffc6d3"), paper, 1); a < 0.7 {
+		t.Fatalf("柔粉标准档 alpha = %.2f，应接近 Ethereal 原来的 0.7", a)
+	}
+}
+
+func TestHeatLegacyOpacityMapsToStrength(t *testing.T) {
+	a := testApp(t)
+	if err := a.st.SetPref(prefHeatColor, "#ffc6d3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetPref(prefHeatOpacity, "0.7"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.heatStrength(); got != 1 {
+		t.Fatalf("Ethereal 默认 0.7 应落到标准档，得到 %d", got)
+	}
+	b := testApp(t)
+	if err := b.st.SetPref(prefHeatOpacity, "0.7"); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.heatStrength(); got != 1 {
+		t.Fatalf("只迁来透明度、没有颜色时应按 Ethereal 柔粉换算成标准档，得到 %d", got)
+	}
+	if got := heatLegacyStrength(0.4, "ethereal"); got != 0 {
+		t.Fatalf("0.4 柔粉应落到淡档，得到 %d", got)
+	}
+	if got := heatLegacyStrength(1.0, "#c43c2b"); got != 2 {
+		t.Fatalf("1.0 朱砂应落到浓档，得到 %d", got)
 	}
 }
 

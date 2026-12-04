@@ -1,0 +1,407 @@
+{
+  "prd": "PRD-0004",
+  "work_packages": [
+    {
+      "id": "WP-1",
+      "title": "设置窗骨架：墨蓝纸色主题、kero 自绘侧栏、页头与卡片行组件、常规页样板",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/settings.go",
+        "internal/app/settings_kit.go",
+        "internal/app/settings_kit_test.go",
+        "internal/app/settings_view_test.go",
+        "internal/app/settings_panes.go",
+        "internal/app/appearance.go",
+        "internal/app/appearance_test.go",
+        "internal/icons/",
+        "internal/i18n/locales/en-US.ui-wp1.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings.go",
+        "internal/app/settings_panes.go",
+        "internal/app/appearance.go",
+        "internal/icons/icons.go"
+      ],
+      "acceptance": [
+        "主题按 PRD 2.1 色板（浅/深），默认主题色墨蓝，预设换六支墨色，已存 appearance.accent 不变",
+        "侧栏按 PRD 2.2：三组、kero 选中态、图标不重复、↑/↓ 切换，ui.NewTester 断言分组与键盘切换",
+        "新增 settings_kit.go：settingsHead / settingsCap / settingsCard / settingsRow / settingsSwitchRow / settingsStackRow 与 marginColor，供第 2 波使用",
+        "常规页改成卡片行样板；配色方案挪到外观页顶部（只挪位置）；常规里的阅读器选项与图书馆定位暂留常规页底部，由 WP-3 迁走"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-2",
+      "title": "文库列表单元格 v2：选中行、状态标签、评级星、分区墨阶药丸、被引数字（进度照 Ethereal Style 不重画）",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/view_main.go",
+        "internal/app/progress_cell.go",
+        "internal/app/columns_es_cell.go",
+        "internal/app/jrank.go",
+        "internal/app/cited.go",
+        "internal/app/cells_v2_test.go",
+        "internal/i18n/locales/en-US.ui-wp2.json"
+      ],
+      "existing_refs": [
+        "internal/app/view_main.go",
+        "internal/app/progress_cell.go",
+        "internal/app/columns_es_cell.go",
+        "internal/app/jrank.go",
+        "internal/app/cited.go"
+      ],
+      "acceptance": [
+        "选中行用 SelectionColor（Accent@12%，失焦 Text@6%），单元格不反白",
+        "状态/评级/分区/被引按 PRD 2.3 绘制；进度列和热力图不重画，只去掉选中行反白分支",
+        "cells_v2_test.go 用 ui.NewTester 覆盖选中行颜色、空被引显示「—」、预警期刊"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert"
+    },
+    {
+      "id": "WP-3",
+      "title": "分区改版：快捷键",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/settings_keys.go",
+        "internal/app/settings_keys_test.go",
+        "internal/i18n/locales/en-US.ui-wp3.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_keys.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "快捷键行右侧画键帽，冲突行用 Warning 标出"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-4",
+      "title": "分区改版：菜单管理",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/settings_menu.go",
+        "internal/app/settings_menu_test.go",
+        "internal/i18n/locales/en-US.ui-wp4.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_menu.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "拖动把手画进行内（修复把手画在行外的 bug）"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-5",
+      "title": "分区改版：标签",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/tags_settings.go",
+        "internal/app/tags_settings_test.go",
+        "internal/app/tags_shots_test.go",
+        "internal/i18n/locales/en-US.ui-wp5.json"
+      ],
+      "existing_refs": [
+        "internal/app/tags_settings.go",
+        "internal/app/tags_settings_test.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-6",
+      "title": "分区改版：同步",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/webdav_sync_ui.go",
+        "internal/app/webdav_sync_ui_test.go",
+        "internal/app/webdav_sync_test.go",
+        "internal/i18n/locales/en-US.ui-wp6.json"
+      ],
+      "existing_refs": [
+        "internal/app/webdav_sync_ui.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "只改界面，不改 WebDAV 协议与存储"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-7",
+      "title": "分区改版：浏览器扩展",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/capture_ext_ui.go",
+        "internal/app/capture_ext_ui_test.go",
+        "internal/app/capture_ext_test.go",
+        "internal/i18n/locales/en-US.ui-wp7.json"
+      ],
+      "existing_refs": [
+        "internal/app/capture_ext_ui.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "只改界面，不改连接器协议"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-8",
+      "title": "分区改版：翻译",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/langtr_settings.go",
+        "internal/app/langtr_settings_test.go",
+        "internal/app/langtr_shots_test.go",
+        "internal/i18n/locales/en-US.ui-wp8.json"
+      ],
+      "existing_refs": [
+        "internal/app/langtr_settings.go",
+        "internal/app/langtr_settings_test.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-9",
+      "title": "分区改版：术语库",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/termbase.go",
+        "internal/app/termbase_test.go",
+        "internal/app/vocab_shots_test.go",
+        "internal/i18n/locales/en-US.ui-wp9.json"
+      ],
+      "existing_refs": [
+        "internal/app/termbase.go",
+        "internal/app/termbase_test.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "空库时给一个说明加导入按钮的空状态"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-10",
+      "title": "分区改版：被引次数",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "allowed_paths": [
+        "internal/app/cited_settings.go",
+        "internal/app/cited_settings_test.go",
+        "internal/app/cited_shots_test.go",
+        "internal/app/cited_test.go",
+        "internal/i18n/locales/en-US.ui-wp10.json"
+      ],
+      "existing_refs": [
+        "internal/app/cited_settings.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-11",
+      "title": "分区改版：外观",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/appearance.go",
+        "internal/app/appearance_test.go",
+        "internal/app/settings_cards_appearance_test.go",
+        "internal/i18n/locales/en-US.ui-wp11.json"
+      ],
+      "existing_refs": [
+        "internal/app/appearance.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "配色方案在最上，六支墨色预设色块"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-12",
+      "title": "分区改版：常规收尾、阅读器、导出、引用、高级",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/settings_panes.go",
+        "internal/app/settings_reader.go",
+        "internal/app/settings_reader_test.go",
+        "internal/app/autobib_settings.go",
+        "internal/app/settings_openurl.go",
+        "internal/app/settings_cards_a_test.go",
+        "internal/i18n/locales/en-US.ui-wp12.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_reader.go",
+        "internal/app/autobib_settings.go",
+        "internal/app/settings_openurl.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号",
+        "阅读器选项与图书馆定位从常规迁入阅读器/高级"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-13",
+      "title": "分区改版：期刊分区",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-2"
+      ],
+      "allowed_paths": [
+        "internal/app/jrank.go",
+        "internal/app/settings_cards_rank_test.go",
+        "internal/i18n/locales/en-US.ui-wp13.json"
+      ],
+      "existing_refs": [
+        "internal/app/jrank.go"
+      ],
+      "acceptance": [
+        "用 settings_kit.go 的 settingsHead/Cap/Card/Row/SwitchRow/StackRow 照画板改成宋体页头 + 卡片行，开关一律右侧 Switch，标签不带冒号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-14",
+      "title": "阅读器下半页（批注颜色、文库里的批注、阅读热度）、引用页合并快速复制、高级页连接状态",
+      "wave": 3,
+      "status": "done",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-12"
+      ],
+      "allowed_paths": [
+        "internal/app/settings_panes.go",
+        "internal/app/annotcolors_settings.go",
+        "internal/app/settings_reader_annot.go",
+        "internal/app/settings_reader_annot_test.go",
+        "internal/i18n/locales/en-US.ui-wp14.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_panes.go",
+        "internal/app/annotcolors_settings.go",
+        "internal/app/heat_ui.go"
+      ],
+      "acceptance": [
+        "批注颜色照画板：节标题行右侧「n / 12」与「恢复默认」；卡片内一排圆色块（选中描边加粗、色名在下、末尾「+ 添加」），下方灰底编辑条：名字、颜色、左移、右移、删除；说明一行；「选中文字时」「便签…用一次就松开」两行移进这张卡",
+        "文库里的批注单独一节：每种颜色一行，左侧色点、色名、只读数（有才写），右侧条数和「改成…」，行底按条数占比铺 10% 色条",
+        "阅读热度：开关行（右侧 Switch）+「在标题下方显示阅读进度」从打开卡移来 + 热力图颜色与浓淡做成卡片行 + 有旧版 Ethereal 记录时一行导入 + 记录总数行右侧红字「清除全部…」，不改 heat_ui.go，在新文件里重画",
+        "引用页：快速复制（拖进 Word/⌘⇧C 的格式、语言、带格式复制）从导出页移到引用页默认样式卡；已装样式列表不再定高截半行，样式行标出「复制引文」「拖放」用途，删除改成右键菜单，底部写「右键一个样式可以删掉」",
+        "高级页去掉底部「启动中… · translators 路径」那行，连接器状态改成联网查询卡里的一行；偏好键全部不变"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键与批注颜色数据不变"
+    }
+  ]
+}

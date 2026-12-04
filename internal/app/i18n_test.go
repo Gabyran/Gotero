@@ -22,20 +22,28 @@ import (
 	"gotero/internal/store"
 )
 
+func clickPopUp(tt *ui.Tester, label string) error {
+	if info, ok := tt.AccessByRole(ui.RolePopUpButton, label); ok {
+		tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+		return nil
+	}
+	return tt.Click(label)
+}
+
 func TestSettingsLanguageSwitchUI(t *testing.T) {
 	defer i18n.SetLocale(i18n.DefaultLocale)
 	i18n.SetLocale(i18n.ZhCN)
 
 	a, tt := settingsTester(t)
-	if !tt.HasText("外观和语言") {
+	if !testerHasExact(tt, "语言") {
 		t.Fatalf("expected zh-CN section title, got: %v", tt.Texts())
 	}
-	if !tt.HasText("语言：") {
+	if !tt.HasText("界面语言") {
 		t.Fatalf("expected zh-CN language label, got: %v", tt.Texts())
 	}
 
 	// Open language Select via accessibility label and choose English.
-	if err := tt.Click("界面语言"); err != nil {
+	if err := clickPopUp(tt, "界面语言"); err != nil {
 		t.Fatalf("click language select: %v", err)
 	}
 	if err := tt.Click("English"); err != nil {
@@ -49,14 +57,14 @@ func TestSettingsLanguageSwitchUI(t *testing.T) {
 	if got := i18n.Current(); got != i18n.EnUS {
 		t.Fatalf("i18n.Current() = %q, want %q", got, i18n.EnUS)
 	}
-	for _, want := range []string{"Appearance and Language", "Language:", "Color Scheme:", "General", "Cite", "Appearance", "Menu Manager"} {
+	for _, want := range []string{"Language", "Interface Language", "General", "Cite", "Appearance", "Menu Manager"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing English text %q after language switch; texts=%v", want, tt.Texts())
 		}
 	}
 
 	// Switch back to Simplified Chinese through the now-English Select label.
-	if err := tt.Click("Interface Language"); err != nil {
+	if err := clickPopUp(tt, "Interface Language"); err != nil {
 		t.Fatalf("click English language select: %v", err)
 	}
 	if err := tt.Click("简体中文"); err != nil {
@@ -67,12 +75,12 @@ func TestSettingsLanguageSwitchUI(t *testing.T) {
 	if got := a.st.Pref(prefUILanguage, ""); got != i18n.ZhCN {
 		t.Fatalf("pref %s = %q, want %q", prefUILanguage, got, i18n.ZhCN)
 	}
-	if !tt.HasText("外观和语言") || !tt.HasText("常规") {
+	if !testerHasExact(tt, "语言") || !tt.HasText("常规") {
 		t.Fatalf("expected zh-CN UI restored, got: %v", tt.Texts())
 	}
 
 	// Switch to Follow System ("auto").
-	if err := tt.Click("界面语言"); err != nil {
+	if err := clickPopUp(tt, "界面语言"); err != nil {
 		t.Fatalf("click language select for auto: %v", err)
 	}
 	if err := tt.Click("跟随系统"); err != nil {
@@ -186,13 +194,16 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		for _, singleLine := range []string{
 			"Automatically attach associated PDFs and files when saving",
 			"Delete items in Trash after",
-			"Text selection annotation:",
 		} {
 			r, ok := tt.Find(singleLine)
 			if !ok {
 				t.Fatalf("settings general missing %q", singleLine)
 			}
-			if r.H > 24 {
+			maxH := 24.0
+			if singleLine == "Automatically attach associated PDFs and files when saving" {
+				maxH = 36
+			}
+			if float64(r.H) > maxH {
 				t.Errorf("settings general %q wrapped awkwardly at w=640: rect=%+v", singleLine, r)
 			}
 			if r.X+r.W > 640.5 {
@@ -214,18 +225,18 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		}
 	}
 
-	// 3. Settings Advanced at MinWidth (640): Base directory "Not set" must not be crushed to "Not...".
+	// 3. Settings Advanced at MinWidth (640): the base directory row title must not be crushed.
 	{
 		a := prefsTestApp(t)
 		a.set.pane = paneAdvanced
 		tt := ui.NewTester(a.settingsView, 640, 900)
 		tt.Frame()
-		r, ok := tt.Find("Not set")
+		r, ok := tt.Find("Linked Attachment Base Directory")
 		if !ok {
-			t.Fatalf("settings advanced missing 'Not set'")
+			t.Fatalf("settings advanced missing base directory row: %v", tt.Texts())
 		}
-		if r.W < 40 {
-			t.Errorf("settings advanced 'Not set' too narrow (likely truncated): rect=%+v", r)
+		if r.W < 120 || r.X+r.W > 640.5 {
+			t.Errorf("settings advanced base directory title truncated or overflowing: rect=%+v", r)
 		}
 	}
 

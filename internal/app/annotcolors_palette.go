@@ -152,7 +152,26 @@ func annotColorSwatch(list []reader.AnnotColor, hex string) string {
 	return "🎨"
 }
 
+func annotColorShown(name string) string {
+	for _, d := range reader.DefaultAnnotColors {
+		if d.Name == name {
+			return tr(name)
+		}
+	}
+	return name
+}
+
+func annotColorStored(shown string) string {
+	for _, d := range reader.DefaultAnnotColors {
+		if shown == d.Name || shown == tr(d.Name) {
+			return d.Name
+		}
+	}
+	return shown
+}
+
 func annotColorMenuLabel(list []reader.AnnotColor, value, name string) string {
+	name = annotColorShown(name)
 	label := annotColorSwatch(list, value) + " " + name
 	if !annotColorInPalette(list, value) {
 		label += " " + value
@@ -179,6 +198,7 @@ func (r *flowReader) pickPen(hex string) {
 
 func annotColorMenuItem(m *ui.Menu, list []reader.AnnotColor, value, name string) *ui.MenuItem {
 	it := m.Item(annotColorMenuLabel(list, value, name))
+	name = annotColorShown(name)
 	it.Content(func(content ui.MenuItemContent) {
 		c := content.Context
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {

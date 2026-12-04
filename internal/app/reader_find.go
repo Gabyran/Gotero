@@ -1,9 +1,67 @@
 package app
 
 import (
+	"strings"
+	"sync"
+
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
+
+type readerFindState struct {
+	open          bool
+	lastAutoQuery string
+}
+
+var (
+	findStateMu sync.Mutex
+	findStates  = map[*nativeReader]*readerFindState{}
+)
+
+func (r *nativeReader) findState() *readerFindState {
+	findStateMu.Lock()
+	defer findStateMu.Unlock()
+	for k := range findStates {
+		if k.closed {
+			delete(findStates, k)
+		}
+	}
+	st := findStates[r]
+	if st == nil {
+		st = &readerFindState{}
+		findStates[r] = st
+	}
+	return st
+}
+
+func (r *nativeReader) isFindOpen() bool {
+	st := r.findState()
+	if !st.open && r.query != "" && r.query != st.lastAutoQuery {
+		st.open = true
+		st.lastAutoQuery = r.query
+	}
+	return st.open
+}
+
+func (r *nativeReader) setFindOpen(open bool) {
+	st := r.findState()
+	st.open = open
+	st.lastAutoQuery = r.query
+	if open {
+		r.focusSearch = true
+	} else {
+		r.focusCanvas = true
+	}
+}
+
+func (r *nativeReader) closeFindBar() {
+	r.setFindOpen(false)
+}
+
+func (r *nativeReader) syncFindQuery() {
+	st := r.findState()
+	st.lastAutoQuery = r.query
+}
 
 func (r *nativeReader) pageHits(page int) []int {
 	var out []int
@@ -19,26 +77,74 @@ func (r *nativeReader) pageHits(page int) []int {
 	return out
 }
 
-func (r *nativeReader) findOptions(c *ui.Context) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Padding(2, 4).Radius(4).Label("查找选项").Tooltip("查找选项")
-	if b.Hovered() {
-		b.Background(t.SurfaceHover)
+func (r *nativeReader) findBar(c *ui.Context) {
+	if !r.isFindOpen() {
+		return
 	}
-	b.Children(func() {
-		ui.Icon(c, icons.Get("search")).FontSize(13).TextColor(t.TextMuted)
-	})
-	b.PopoverMenuButton(func(m *ui.Menu) {
-		if m.Item("高亮所有").Checked(r.highlightAll).Chosen() {
-			r.highlightAll = !r.highlightAll
+	t := c.Theme()
+	ui.Divider(c)
+	ui.Row(c).Height(38).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(t.Background).Label(tr("页内查找栏")).Children(func() {
+		search := ui.SearchField(c.Key("reader-find-input"), &r.query).Width(220).Placeholder(tr("在文档中查找")).Label(tr("在文档中查找"))
+		if r.focusSearch {
+			r.focusSearch = false
+			search.Focus()
 		}
-		if m.Item("区分大小写").Checked(r.matchCase).Chosen() {
-			r.matchCase = !r.matchCase
+		search.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key == ui.KeyEscape {
+				r.closeFindBar()
+				return true
+			}
+			if k.Key == ui.KeyEnter && k.Mods&ui.Shift != 0 {
+				r.stepHit(-1)
+				return true
+			}
+			return false
+		})
+		if search.Changed() {
+			r.syncFindQuery()
 			r.runSearch()
 		}
-		if m.Item("整词").Checked(r.wholeWords).Chosen() {
-			r.wholeWords = !r.wholeWords
+		if search.Submitted() {
+			r.stepHit(1)
+		}
+		if strings.TrimSpace(r.query) != "" {
+			if len(r.hits) > 0 {
+				ui.Text(c, trf("第 %d 处，共 %d 处", r.hitIdx+1, len(r.hits))).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			} else {
+				ui.Text(c, tr("没找到")).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			}
+		}
+		prev := ui.ButtonBase(c.Key("find-prev")).Padding(4).Radius(5).Label(tr("上一个")).Tooltip(tr("上一个")).Disabled(len(r.hits) == 0)
+		if prev.Hovered() && len(r.hits) > 0 {
+			prev.Background(t.SurfaceHover)
+		}
+		prev.Children(func() {
+			ui.Icon(c, icons.Get("chevron-up")).FontSize(14).TextColor(t.TextMuted)
+		})
+		if prev.Clicked() {
+			r.stepHit(-1)
+		}
+		next := ui.ButtonBase(c.Key("find-next")).Padding(4).Radius(5).Label(tr("下一个")).Tooltip(tr("下一个")).Disabled(len(r.hits) == 0)
+		if next.Hovered() && len(r.hits) > 0 {
+			next.Background(t.SurfaceHover)
+		}
+		next.Children(func() {
+			ui.Icon(c, icons.Get("chevron-down")).FontSize(14).TextColor(t.TextMuted)
+		})
+		if next.Clicked() {
+			r.stepHit(1)
+		}
+		ui.Box(c).Size(1, 16).Background(t.Border).Margin(0, 4)
+		ui.Checkbox(c.Key("find-highlight-all"), &r.highlightAll, tr("全部高亮")).FontSize(12)
+		if ui.Checkbox(c.Key("find-match-case"), &r.matchCase, tr("区分大小写")).FontSize(12).Changed() {
 			r.runSearch()
+		}
+		if ui.Checkbox(c.Key("find-whole-words"), &r.wholeWords, tr("整词")).FontSize(12).Changed() {
+			r.runSearch()
+		}
+		ui.Spacer(c)
+		if ui.Button(c.Key("find-done"), tr("完成")).Clicked() {
+			r.closeFindBar()
 		}
 	})
 }
