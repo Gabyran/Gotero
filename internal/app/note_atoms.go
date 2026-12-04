@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"gotero/internal/i18n"
+	"gotero/internal/icons"
 	"gotero/internal/note"
 	"gotero/internal/store"
 )
@@ -21,6 +23,25 @@ type noteCitationActions struct {
 	Show   func(key string)
 	Page   func(key, label string)
 	HasPDF func(key string) bool
+}
+
+func formatNoteCitationLabel(label string) string {
+	s := strings.TrimSpace(label)
+	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") && len(s) >= 2 {
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	if i18n.Current() != i18n.EnUS {
+		for _, sep := range []string{", pp. ", ", p. "} {
+			if i := strings.LastIndex(s, sep); i >= 0 {
+				page := strings.TrimSpace(s[i+len(sep):])
+				if page != "" {
+					s = s[:i] + ", " + trf("第 %s 页", page)
+				}
+				break
+			}
+		}
+	}
+	return s
 }
 
 func (e *noteEditor) dressNoteAtoms(st *store.Store) {
@@ -39,13 +60,23 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 			case note.AtomCitation:
 				label := a.Label
 				at.Name = label
-				if at.Width <= 0 || at.Height <= 0 {
-					at.Width, at.Height = ui.ShapeText(label, ui.Font{Size: size}, 0).Size()
+				display := formatNoteCitationLabel(label)
+				citeSize := float32(12)
+				if size > 0 && size*0.88 < citeSize {
+					citeSize = size * 0.88
 				}
+				tw, th := ui.ShapeText(display, ui.Font{Size: citeSize}, 0).Size()
+				const iconS float32 = 12
+				at.Width = iconS + 5 + tw + 4
+				at.Height = max(th+2, iconS+2)
 				color := &e.atomColor
 				at.Draw = func(p *ui.Painter, r ui.Rect) {
-					l := ui.ShapeText(label, ui.Font{Size: size}, max(r.W, 1))
-					p.TextLayout(l, r.X, r.Y, *color)
+					if bk := icons.Get("book-open"); bk != nil {
+						p.Icon(bk, ui.Rect{X: r.X + 1, Y: r.Y + (r.H-iconS)/2, W: iconS, H: iconS}, *color)
+					}
+					l := ui.ShapeText(display, ui.Font{Size: citeSize}, max(r.W-iconS-6, 1))
+					_, lh := l.Size()
+					p.TextLayout(l, r.X+iconS+5, r.Y+(r.H-lh)/2, *color)
 				}
 			case note.AtomImage:
 				if at.Image == nil && st != nil && a.Key != "" {
