@@ -225,3 +225,33 @@ func TestAwesomeGPTAloneIsBuiltin(t *testing.T) {
 		t.Fatalf("没装 LLM for Zotero 时不该报它的缺项：%+v", c.bits[familyLLM])
 	}
 }
+
+func TestTranslateChatGPTJoinsAIProvidersAndDedupes(t *testing.T) {
+	all := aiTestPrefs()
+	all[translatePrefix+"secretObj"] = `{"chatgpt":"sk-tr","deepl":""}`
+	all[translatePrefix+"chatGPT.endPoint"] = "https://tr.example.org/v1/chat/completions"
+	all[translatePrefix+"chatGPT.temperature"] = "0.2"
+	c := collectMappedPrefs(all)
+	ps := aichat.ParseProviders(c.byTarget[aichat.PrefProviders].Value)
+	if len(ps) != 4 {
+		t.Fatalf("providers = %+v", ps)
+	}
+	tr := ps[3]
+	if tr.ID != "translate-openai" || tr.Key != "sk-tr" || tr.Models[0] != translateDefaultModel || tr.Temperature != 0.2 || !strings.HasPrefix(tr.Name, "Translate · tr.example.org") {
+		t.Fatalf("translate provider = %+v", tr)
+	}
+	if c.byTarget[aichat.PrefProviders].Plugin != familyLLM {
+		t.Fatalf("owner = %q", c.byTarget[aichat.PrefProviders].Plugin)
+	}
+	if b := c.bits[familyTranslate]; b == nil || !strings.Contains(strings.Join(b.notes, ""), "AI 问答") {
+		t.Fatalf("translate notes = %+v", b)
+	}
+
+	all[translatePrefix+"secretObj"] = `{"chatgpt":"sk-gpt"}`
+	all[translatePrefix+"chatGPT.endPoint"] = "https://gpt.example.com/v1/chat/completions"
+	all[translatePrefix+"chatGPT.model"] = "gpt-4o"
+	ps = aichat.ParseProviders(collectMappedPrefs(all).byTarget[aichat.PrefProviders].Value)
+	if len(ps) != 3 || len(ps[2].Models) != 2 || ps[2].Models[1] != "gpt-4o" {
+		t.Fatalf("同一个接口和密钥应当合成一条：%+v", ps)
+	}
+}

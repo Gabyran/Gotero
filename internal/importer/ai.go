@@ -248,21 +248,113 @@ func hasPrefWithPrefix(all map[string]any, prefix string) bool {
 	return false
 }
 
+type aiSource struct {
+	family string
+	name   string
+	note   string
+	read   func(all map[string]any, c *prefCollector) ([]aichat.Provider, string)
+}
+
+func prefFloat(all map[string]any, key string) float64 {
+	var f float64
+	switch v := all[key].(type) {
+	case float64:
+		f = v
+	case int:
+		f = float64(v)
+	case int64:
+		f = float64(v)
+	case string:
+		fmt.Sscan(strings.TrimSpace(v), &f)
+	}
+	return f
+}
+
+func translateAIProvider(all map[string]any, c *prefCollector) ([]aichat.Provider, string) {
+	key := strings.TrimSpace(c.byTarget["langtr.key.openai.key"].Value)
+	if key == "" {
+		return nil, ""
+	}
+	base := strings.TrimSpace(c.byTarget["langtr.key.openai.baseurl"].Value)
+	if !httpURL(base) {
+		base = "https://api.openai.com/v1"
+	}
+	model := strings.TrimSpace(c.byTarget["langtr.key.openai.model"].Value)
+	if model == "" {
+		model = translateDefaultModel
+	}
+	p := aichat.Provider{ID: "translate-openai", Name: "Translate · " + aiProviderName(base), BaseURL: base, Key: key, Protocol: aichat.ProtocolChat, Models: []string{model}, Temperature: prefFloat(all, translatePrefix+"chatGPT.temperature")}
+	return []aichat.Provider{p}, ""
+}
+
+var aiSources = []aiSource{
+	{family: familyLLM, name: "LLM for Zotero", read: func(all map[string]any, _ *prefCollector) ([]aichat.Provider, string) {
+		return llmForZoteroProviders(all)
+	}},
+	{family: familyGPT, name: "Awesome GPT", read: func(all map[string]any, _ *prefCollector) ([]aichat.Provider, string) {
+		if p, ok := zoteroGPTProvider(all); ok {
+			return []aichat.Provider{p}, ""
+		}
+		return nil, ""
+	}},
+	{family: familyTranslate, name: "Translate for Zotero", note: "翻译用的 ChatGPT 接口也加进了 AI 问答的服务列表，问答可以直接用", read: translateAIProvider},
+}
+
+func aiEndpointKey(p aichat.Provider) string {
+	b := strings.TrimRight(strings.ToLower(strings.TrimSpace(p.BaseURL)), "/")
+	b = strings.TrimSuffix(strings.TrimSuffix(b, "/chat/completions"), "/responses")
+	return b + "|" + p.Key + "|" + string(p.Protocol)
+}
+
+func mergeAIProvider(ps []aichat.Provider, p aichat.Provider) []aichat.Provider {
+	k := aiEndpointKey(p)
+	for i := range ps {
+		if aiEndpointKey(ps[i]) != k {
+			continue
+		}
+		for _, m := range p.Models {
+			dup := false
+			for _, have := range ps[i].Models {
+				dup = dup || have == m
+			}
+			if !dup {
+				ps[i].Models = append(ps[i].Models, m)
+			}
+		}
+		return ps
+	}
+	return append(ps, p)
+}
+
 func extractAIPrefs(all map[string]any, c *prefCollector) {
-	providers, sel := llmForZoteroProviders(all)
-	llmCount := len(providers)
-	family := familyLLM
-	if gpt, ok := zoteroGPTProvider(all); ok {
-		providers = append(providers, gpt)
-		if llmCount == 0 {
-			family = familyGPT
-		} else {
-			c.note(familyGPT, "它的模型配置并进了 AI 问答，跟 LLM for Zotero 的放在一起")
+	var providers []aichat.Provider
+	sel, owner, ownerName := "", "", ""
+	for _, src := range aiSources {
+		ps, s := src.read(all, c)
+		if len(ps) == 0 {
+			continue
+		}
+		for _, p := range ps {
+			providers = mergeAIProvider(providers, p)
+		}
+		if sel == "" {
+			sel = s
+		}
+		switch {
+		case src.note != "":
+			c.note(src.family, src.note)
+			if owner == "" {
+				owner, ownerName = src.family, src.name
+			}
+		case owner == "":
+			owner, ownerName = src.family, src.name
+		default:
+			c.note(src.family, "它的模型配置并进了 AI 问答，跟 "+ownerName+" 的放在一起")
 		}
 	}
-	put := c.putFor(family)
 	if len(providers) > 0 {
-		if sel == "" {
+		put := c.putFor(owner)
+		if _, _, ok := aichat.Resolve(providers, sel); !ok || sel == "" {
 			sel = aichat.Selection(providers[0].ID, providers[0].Models[0])
 		}
 		put(RelayedPref{SourceKey: llmPrefPrefix + "modelProviderGroups", TargetKey: aichat.PrefProviders, Value: aichat.EncodeProviders(providers), Label: fmt.Sprintf("AI 问答模型配置 %d 组", len(providers)), Secret: true})
