@@ -44,7 +44,7 @@ func TestSettingsSidebarGroupsAndOrder(t *testing.T) {
 	wantOrder := []string{
 		"常规", "外观", "快捷键", "菜单管理", "高级",
 		"同步", "浏览器扩展", "标签", "引用", "导出", "期刊分区", "被引次数",
-		"阅读器", "翻译", "术语库", "AI 问答",
+		"阅读器", "文字识别", "翻译", "术语库", "AI 问答",
 	}
 	var gotOrder []string
 	yByName := map[string]float32{}
@@ -128,6 +128,7 @@ func TestSettingsSidebarArrowNavigation(t *testing.T) {
 		paneRank,
 		paneCited,
 		paneReader,
+		paneOCR,
 		paneTranslate,
 		paneTerms,
 		paneAI,

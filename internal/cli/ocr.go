@@ -11,7 +11,9 @@ import (
 	"strconv"
 	"strings"
 
+	"gotero/internal/i18n"
 	"gotero/internal/ocr"
+	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/ocrpdf"
 	"gotero/internal/ops"
 	"gotero/internal/pdf"
@@ -25,35 +27,67 @@ type ocrOutput struct {
 	Written      string `json:"written"`
 }
 
+type ocrFlags struct {
+	fastSet   bool
+	fast      bool
+	workers   int
+	engine    string
+	languages []string
+}
+
 func init() {
 	c := &command{
 		Name:  "ocr",
-		Usage: "gotero ocr <pdf路径|条目key> [--out 路径] [--in-place] [--pages 1,3-5] [--json]",
+		Usage: "gotero ocr <pdf路径|条目key|model ...> [--out 路径] [--in-place] [--pages 1,3-5] [--lang auto|zh-Hans,en-US] [--engine auto|system|onnx] [--fast] [--workers N] [--json]",
 	}
 	c.Run = func(e *env, args []string) int { return runOCR(e, c, args) }
 	register(c)
 }
 
 func runOCR(e *env, c *command, args []string) int {
+	if len(args) > 0 && args[0] == "model" {
+		return runOCRModel(e, c, args[1:])
+	}
 	fs := flag.NewFlagSet("ocr", flag.ContinueOnError)
 	fs.SetOutput(e.Stderr)
 	out := fs.String("out", "", "输出 PDF 路径")
 	inPlace := fs.Bool("in-place", false, "替换原文件")
 	pages := fs.String("pages", "", "只处理指定页，例如 1,3-5")
+	lang := fs.String("lang", "", "识别语言，例如 zh-Hans,en-US 或 es-ES（默认 auto 自动判断）")
+	engine := fs.String("engine", "", "识别引擎：auto | system | onnx（默认跟随本地配置）")
+	fast := fs.Bool("fast", false, "快速识别模式（适合纯拉丁文/英文 PDF）")
+	workers := fs.Int("workers", 0, "并发识别进程/线程数（0 表示自动）")
 	asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
 	if err := parseFlagsPermissive(fs, args); err != nil {
 		return e.usage(c)
 	}
-	if fs.NArg() != 1 {
+	if fs.NArg() != 1 || *workers < 0 {
 		return e.usage(c)
 	}
+	eng := strings.ToLower(strings.TrimSpace(*engine))
+	if eng != "" && eng != ocr.EngineAuto && eng != ocr.EngineSystem && eng != ocr.EngineONNX {
+		return e.usage(c)
+	}
+	fastSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "fast" {
+			fastSet = true
+		}
+	})
 	target := fs.Arg(0)
 	list, err := ocrParsePages(*pages)
 	if err != nil {
 		return e.usage(c)
 	}
+	opts := ocrFlags{
+		fastSet:   fastSet,
+		fast:      *fast,
+		workers:   *workers,
+		engine:    eng,
+		languages: ocr.ParseLanguages(*lang),
+	}
 	if !isFileTarget(target) {
-		return ocrItem(e, c, target, list, *out, *inPlace, *asJSON)
+		return ocrItem(e, c, target, list, *out, *inPlace, *asJSON, opts)
 	}
 	if (*out != "") == *inPlace {
 		return e.usage(c)
@@ -66,7 +100,7 @@ func runOCR(e *env, c *command, args []string) int {
 	if err != nil {
 		return e.failJSON(*asJSON, err)
 	}
-	res, code := ocrRun(e, data, list, *asJSON)
+	res, code := ocrRun(e, data, list, opts, *asJSON)
 	if code != 0 {
 		return code
 	}
@@ -84,7 +118,7 @@ func runOCR(e *env, c *command, args []string) int {
 	}, *asJSON)
 }
 
-func ocrItem(e *env, c *command, target string, zeroBasedPages []int, out string, inPlace bool, asJSON bool) int {
+func ocrItem(e *env, c *command, target string, zeroBasedPages []int, out string, inPlace bool, asJSON bool, opts ocrFlags) int {
 	if out != "" || inPlace {
 		return e.usage(c)
 	}
@@ -96,10 +130,22 @@ func ocrItem(e *env, c *command, target string, zeroBasedPages []int, out string
 		}
 		payload["pages"] = oneBased
 	}
+	if len(opts.languages) > 0 {
+		payload["languages"] = opts.languages
+	}
+	if opts.engine != "" {
+		payload["engine"] = opts.engine
+	}
+	if opts.fastSet {
+		payload["fast"] = opts.fast
+	}
+	if opts.workers > 0 {
+		payload["workers"] = opts.workers
+	}
 	raw, _, err := execAction(e, "pdf.ocr", payload)
 	if err != nil {
 		if errors.Is(err, ops.ErrForbidden) && strings.Contains(err.Error(), "OCR is not available") {
-			err = errors.New("OCR 目前只支持 macOS")
+			err = errors.New(i18n.T("当前环境不支持系统文字识别"))
 		}
 		return e.failJSON(asJSON, err)
 	}
@@ -110,22 +156,36 @@ func ocrItem(e *env, c *command, target string, zeroBasedPages []int, out string
 	return ocrReport(e, res, asJSON)
 }
 
-func ocrRun(e *env, data []byte, pages []int, asJSON bool) (ocrpdf.Result, int) {
+func ocrRun(e *env, data []byte, pages []int, opts ocrFlags, asJSON bool) (ocrpdf.Result, int) {
 	var res ocrpdf.Result
 	doc, err := pdf.OpenBytes(data, pdf.Options{})
 	if err != nil {
 		return res, e.failJSON(asJSON, err)
 	}
 	defer doc.Close()
+
+	modelDir := ocrModelDir(e)
+	eng := opts.engine
+	if eng == "" {
+		if cfg, err := modelmgr.New(modelDir).LoadConfig(); err == nil && cfg.Engine != "" {
+			eng = cfg.Engine
+		}
+	}
+
 	res, err = ocrpdf.Run(e.Ctx, doc, ocrpdf.Options{
 		Pages:     pages,
+		Languages: opts.languages,
+		Fast:      opts.fast,
+		Workers:   opts.workers,
+		Engine:    eng,
+		ModelDir:  modelDir,
 		Recognize: ocrRecognize,
 		Progress: func(done, total int) {
 			fmt.Fprintf(e.Stderr, "ocr %d/%d\n", done, total)
 		},
 	})
 	if errors.Is(err, ocr.ErrUnavailable) {
-		return res, e.failJSON(asJSON, errors.New("OCR 目前只支持 macOS"))
+		return res, e.failJSON(asJSON, errors.New(i18n.T("当前环境不支持系统文字识别")))
 	}
 	if err != nil {
 		return res, e.failJSON(asJSON, err)

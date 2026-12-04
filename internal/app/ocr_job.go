@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/ocr"
+	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/ocrpdf"
 	"gotero/internal/pdf"
 )
@@ -279,8 +280,14 @@ func (a *App) ocrRun(ctx context.Context, job *ocrJob) ocrOutcome {
 		return fail(ocrFailMsg)
 	}
 	defer doc.Close()
+	langs := a.ocrSavedLanguages()
+	fast := a.ocrSavedFast() && len(langs) > 0 && modelmgr.RouteModelPack(langs) == modelmgr.PackPPOCRv5Latin
 	res, err := ocrpdf.Run(ctx, doc, ocrpdf.Options{
 		Pages:     job.pages,
+		Languages: langs,
+		Fast:      fast,
+		Engine:    a.ocrSavedEngine(),
+		ModelDir:  a.ocrModelDir(),
 		Recognize: ocrRecognizeFn,
 		Progress: func(done, total int) {
 			a.ocrProgress(job, done, total)
@@ -432,7 +439,7 @@ func (a *App) ocrFiles(ids []int64) []ocrFile {
 }
 
 func (a *App) canOCR(ids []int64) bool {
-	return len(ids) == 1 && ocrAvailableFn() && len(a.ocrFiles(ids)) > 0
+	return len(ids) == 1 && a.ocrAnyAvailable() && len(a.ocrFiles(ids)) > 0
 }
 
 func (a *App) openOCRDialog(ids []int64) {

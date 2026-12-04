@@ -33,6 +33,7 @@ const (
 	kCGBitmapByteOrder32Big               = 4 << 12
 	nsUTF8StringEncoding                  = 4
 	vnRequestTextRecognitionLevelAccurate = 0
+	vnRequestTextRecognitionLevelFast     = 1
 )
 
 var (
@@ -43,12 +44,12 @@ var (
 	poolPush    uintptr
 	poolPop     uintptr
 
-	cgColorSpaceCreateDeviceRGB func() uintptr
-	cgColorSpaceRelease         func(uintptr)
-	cgBitmapContextCreate       func(data unsafe.Pointer, width, height, bitsPerComponent, bytesPerRow, space uintptr, bitmapInfo uint32) uintptr
-	cgBitmapContextCreateImage  func(uintptr) uintptr
-	cgContextRelease            func(uintptr)
-	cgImageRelease              func(uintptr)
+	cgColorSpaceCreateDeviceRGB  func() uintptr
+	cgColorSpaceRelease          func(uintptr)
+	cgDataProviderCreateWithData func(info, data unsafe.Pointer, size uintptr, releaseCallback uintptr) uintptr
+	cgDataProviderRelease        func(uintptr)
+	cgImageCreate                func(w, h, bpc, bpp, bpr, space uintptr, bitmapInfo uint32, provider uintptr, decode unsafe.Pointer, shouldInterpolate bool, intent uintptr) uintptr
+	cgImageRelease               func(uintptr)
 
 	msgFloat func(objc.ID, objc.SEL) float32
 
@@ -93,9 +94,9 @@ func doLoad() error {
 
 	purego.RegisterLibFunc(&cgColorSpaceCreateDeviceRGB, cgLib, "CGColorSpaceCreateDeviceRGB")
 	purego.RegisterLibFunc(&cgColorSpaceRelease, cgLib, "CGColorSpaceRelease")
-	purego.RegisterLibFunc(&cgBitmapContextCreate, cgLib, "CGBitmapContextCreate")
-	purego.RegisterLibFunc(&cgBitmapContextCreateImage, cgLib, "CGBitmapContextCreateImage")
-	purego.RegisterLibFunc(&cgContextRelease, cgLib, "CGContextRelease")
+	purego.RegisterLibFunc(&cgDataProviderCreateWithData, cgLib, "CGDataProviderCreateWithData")
+	purego.RegisterLibFunc(&cgDataProviderRelease, cgLib, "CGDataProviderRelease")
+	purego.RegisterLibFunc(&cgImageCreate, cgLib, "CGImageCreate")
 	purego.RegisterLibFunc(&cgImageRelease, cgLib, "CGImageRelease")
 	purego.RegisterFunc(&msgFloat, msgSendAddr)
 
@@ -195,13 +196,33 @@ func nsErrorString(err objc.ID) string {
 }
 
 func Recognize(ctx context.Context, img *image.RGBA, languages []string) ([]Line, error) {
+	return RecognizeWithOptions(ctx, img, Options{Languages: languages})
+}
+
+func RecognizeWithOptions(ctx context.Context, img *image.RGBA, opt Options) ([]Line, error) {
+	if img == nil || img.Rect.Empty() {
+		return nil, errors.New("ocr: empty image")
+	}
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	off := img.PixOffset(img.Rect.Min.X, img.Rect.Min.Y)
+	pix := img.Pix[off:]
+	lines, err := recognizeRGBA(ctx, pix, w, h, img.Stride, img.Rect.Min, opt, -1)
+	runtime.KeepAlive(img)
+	return lines, err
+}
+
+func RecognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Options) ([]Line, error) {
+	return recognizeEncoded(ctx, data, imgW, imgH, opt, -1)
+}
+
+func recognizeRGBA(ctx context.Context, pix []byte, w, h, stride int, off image.Point, opt Options, devIdx int) ([]Line, error) {
 	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
 	if err := load(); err != nil {
 		return nil, err
 	}
-	if img == nil || img.Rect.Empty() {
+	if w <= 0 || h <= 0 || stride < w*4 || len(pix) < (h-1)*stride+w*4 {
 		return nil, errors.New("ocr: empty image")
 	}
 
@@ -211,28 +232,29 @@ func Recognize(ctx context.Context, img *image.RGBA, languages []string) ([]Line
 	pool, _, _ := purego.SyscallN(poolPush)
 	defer purego.SyscallN(poolPop, pool)
 
-	w, h := img.Rect.Dx(), img.Rect.Dy()
 	space := cgColorSpaceCreateDeviceRGB()
 	if space == 0 {
 		return nil, errors.New("ocr: cannot create color space")
 	}
 	defer cgColorSpaceRelease(space)
 
-	pix := img.Pix[img.PixOffset(img.Rect.Min.X, img.Rect.Min.Y):]
-	bitmapCtx := cgBitmapContextCreate(
-		unsafe.Pointer(&pix[0]), uintptr(w), uintptr(h), 8, uintptr(img.Stride),
-		space, kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big)
-	if bitmapCtx == 0 {
-		return nil, errors.New("ocr: cannot create bitmap context")
+	size := (h-1)*stride + w*4
+	defer runtime.KeepAlive(pix)
+	provider := cgDataProviderCreateWithData(nil, unsafe.Pointer(&pix[0]), uintptr(size), 0)
+	if provider == 0 {
+		return nil, errors.New("ocr: cannot create data provider")
 	}
-	defer cgContextRelease(bitmapCtx)
+	defer cgDataProviderRelease(provider)
 
-	cgImage := cgBitmapContextCreateImage(bitmapCtx)
+	cgImage := cgImageCreate(
+		uintptr(w), uintptr(h), 8, 32, uintptr(stride), space,
+		kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big,
+		provider, nil, false, 0,
+	)
 	if cgImage == 0 {
 		return nil, errors.New("ocr: cannot create CGImage")
 	}
 	defer cgImageRelease(cgImage)
-	runtime.KeepAlive(img)
 
 	options := send(class("NSDictionary"), "dictionary")
 	handler := send(send(class("VNImageRequestHandler"), "alloc"), "initWithCGImage:options:",
@@ -242,21 +264,83 @@ func Recognize(ctx context.Context, img *image.RGBA, languages []string) ([]Line
 	}
 	defer send(handler, "release")
 
+	return performTextRequest(ctx, handler, w, h, off, opt, devIdx)
+}
+
+func recognizeEncoded(ctx context.Context, data []byte, imgW, imgH int, opt Options, devIdx int) ([]Line, error) {
+	if err := checkContext(ctx); err != nil {
+		return nil, err
+	}
+	if err := load(); err != nil {
+		return nil, err
+	}
+	if len(data) == 0 || imgW <= 0 || imgH <= 0 {
+		return nil, errors.New("ocr: empty image")
+	}
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	pool, _, _ := purego.SyscallN(poolPush)
+	defer purego.SyscallN(poolPop, pool)
+
+	defer runtime.KeepAlive(data)
+	nsData := send(class("NSData"), "dataWithBytesNoCopy:length:freeWhenDone:",
+		uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 0)
+	if nsData == 0 {
+		return nil, errors.New("ocr: cannot create NSData")
+	}
+
+	options := send(class("NSDictionary"), "dictionary")
+	handler := send(send(class("VNImageRequestHandler"), "alloc"), "initWithData:options:",
+		uintptr(nsData), uintptr(options))
+	if handler == 0 {
+		return nil, errors.New("ocr: cannot create image request handler")
+	}
+	defer send(handler, "release")
+
+	return performTextRequest(ctx, handler, imgW, imgH, image.Point{}, opt, devIdx)
+}
+
+func performTextRequest(ctx context.Context, handler objc.ID, w, h int, off image.Point, opt Options, devIdx int) ([]Line, error) {
 	request := send(send(class("VNRecognizeTextRequest"), "alloc"), "init")
 	if request == 0 {
 		return nil, errors.New("ocr: cannot create text recognition request")
 	}
 	defer send(request, "release")
-	send(request, "setRecognitionLevel:", vnRequestTextRecognitionLevelAccurate)
-	send(request, "setUsesLanguageCorrection:", 1)
-	if len(languages) == 0 {
+
+	level := uintptr(vnRequestTextRecognitionLevelAccurate)
+	if opt.Level == LevelFast {
+		level = vnRequestTextRecognitionLevelFast
+	}
+	send(request, "setRecognitionLevel:", level)
+	send(request, "setUsesLanguageCorrection:", 0)
+
+	if devIdx >= 0 && respondsTo(request, "supportedComputeStageDevicesAndReturnError:") &&
+		respondsTo(request, "setComputeDevice:forComputeStage:") {
+		var devErr objc.ID
+		devsDict := send(request, "supportedComputeStageDevicesAndReturnError:", uintptr(unsafe.Pointer(&devErr)))
+		if devsDict != 0 {
+			stageKey := newString("VNComputeStageMain")
+			devsArr := send(devsDict, "objectForKey:", uintptr(stageKey))
+			if devsArr != 0 && devIdx < sendInt(devsArr, "count") {
+				dev := send(devsArr, "objectAtIndex:", uintptr(devIdx))
+				if dev != 0 {
+					send(request, "setComputeDevice:forComputeStage:", uintptr(dev), uintptr(stageKey))
+				}
+			}
+			send(stageKey, "release")
+		}
+	}
+
+	if len(opt.Languages) == 0 {
 		if respondsTo(request, "setAutomaticallyDetectsLanguage:") {
 			send(request, "setAutomaticallyDetectsLanguage:", 1)
 		} else {
 			setLanguages(request, defaultLanguages)
 		}
 	} else {
-		setLanguages(request, languages)
+		setLanguages(request, opt.Languages)
 	}
 
 	if err := checkContext(ctx); err != nil {
@@ -294,9 +378,9 @@ func Recognize(ctx context.Context, img *image.RGBA, languages []string) ([]Line
 		line := Line{
 			Text:       text,
 			Confidence: msgFloat(cand, selector("confidence")),
-			Bounds:     pixelRect(objcSendRect(obs, "boundingBox"), w, h, img.Rect.Min),
+			Bounds:     pixelRect(objcSendRect(obs, "boundingBox"), w, h, off),
 		}
-		line.Words = words(cand, text, line.Bounds, w, h, img.Rect.Min)
+		line.Words = words(cand, text, line.Bounds, w, h, off)
 		lines = append(lines, line)
 	}
 
@@ -334,9 +418,10 @@ func pixelRect(r cgRect, w, h int, off image.Point) image.Rectangle {
 }
 
 type wordSpan struct {
-	text string
-	loc  uintptr
-	size uintptr
+	text  string
+	loc   uintptr
+	size  uintptr
+	isCJK bool
 }
 
 func words(cand objc.ID, text string, line image.Rectangle, w, h int, off image.Point) []Word {
@@ -347,7 +432,33 @@ func words(cand objc.ID, text string, line image.Rectangle, w, h int, off image.
 	total := spans[len(spans)-1].loc + spans[len(spans)-1].size
 	out := make([]Word, 0, len(spans))
 	for _, sp := range spans {
-		b := wordRect(cand, sp, total, line, w, h, off)
+		var b image.Rectangle
+		if len(spans) == 1 && sp.loc == 0 && sp.size == total {
+			b = line
+		} else {
+			b = wordRect(cand, sp, total, line, w, h, off)
+		}
+		if sp.isCJK {
+			runes := []rune(sp.text)
+			n := len(runes)
+			if n <= 1 {
+				out = append(out, Word{Text: sp.text, Bounds: b})
+				continue
+			}
+			wid := b.Dx()
+			for i, r := range runes {
+				x0 := b.Min.X + (wid*i)/n
+				x1 := b.Min.X + (wid*(i+1))/n
+				if x1 <= x0 {
+					x1 = x0 + 1
+				}
+				out = append(out, Word{
+					Text:   string(r),
+					Bounds: image.Rect(x0, b.Min.Y, x1, b.Max.Y),
+				})
+			}
+			continue
+		}
 		out = append(out, Word{Text: sp.text, Bounds: b})
 	}
 	return out
@@ -374,11 +485,13 @@ func splitWords(s string) []wordSpan {
 	u := 0
 	start := -1
 	loc, size := 0, 0
+	curCJK := false
 	flush := func(end int) {
 		if start >= 0 {
-			out = append(out, wordSpan{s[start:end], uintptr(loc), uintptr(size)})
+			out = append(out, wordSpan{s[start:end], uintptr(loc), uintptr(size), curCJK})
 		}
 		start, size = -1, 0
+		curCJK = false
 	}
 	for i, r := range s {
 		n := utf16.RuneLen(r)
@@ -387,13 +500,21 @@ func splitWords(s string) []wordSpan {
 		}
 		switch {
 		case isCJK(r):
-			flush(i)
-			out = append(out, wordSpan{string(r), uintptr(u), uintptr(n)})
+			if start >= 0 && !curCJK {
+				flush(i)
+			}
+			if start < 0 {
+				start, loc, curCJK = i, u, true
+			}
+			size += n
 		case unicode.IsSpace(r):
 			flush(i)
 		default:
+			if start >= 0 && curCJK {
+				flush(i)
+			}
 			if start < 0 {
-				start, loc = i, u
+				start, loc, curCJK = i, u, false
 			}
 			size += n
 		}

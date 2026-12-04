@@ -12,6 +12,7 @@ import (
 
 	"gotero/internal/importer"
 	"gotero/internal/ocr"
+	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/ocrpdf"
 	"gotero/internal/pdf"
 	"gotero/internal/pdf/pdfengine"
@@ -188,11 +189,15 @@ func openOutlineEditor(ctx context.Context, path string) (pdfapi.Document, pdfap
 }
 
 type pdfOCRInput struct {
-	Key     string `json:"key"`
-	Path    string `json:"path"`
-	Out     string `json:"out"`
-	InPlace bool   `json:"inPlace"`
-	Pages   []int  `json:"pages"`
+	Key       string   `json:"key"`
+	Path      string   `json:"path"`
+	Out       string   `json:"out"`
+	InPlace   bool     `json:"inPlace"`
+	Pages     []int    `json:"pages"`
+	Languages []string `json:"languages"`
+	Engine    string   `json:"engine"`
+	Fast      *bool    `json:"fast"`
+	Workers   int      `json:"workers"`
 }
 
 type pdfOCROutput struct {
@@ -202,9 +207,58 @@ type pdfOCROutput struct {
 	AttachmentKey string `json:"attachmentKey,omitempty"`
 }
 
+func resolveOCROptions(env *Env, in pdfOCRInput) (ocrpdf.Options, error) {
+	if in.Workers < 0 {
+		return ocrpdf.Options{}, fmt.Errorf("%w: workers must be >= 0", ErrInvalidInput)
+	}
+	eng := strings.ToLower(strings.TrimSpace(in.Engine))
+	if eng != "" && eng != ocr.EngineAuto && eng != ocr.EngineSystem && eng != ocr.EngineONNX {
+		return ocrpdf.Options{}, fmt.Errorf("%w: unsupported OCR engine %q", ErrInvalidInput, in.Engine)
+	}
+	dataDir := ""
+	if env != nil {
+		dataDir = env.DataDir
+	}
+	modelDir := modelmgr.DefaultRoot(dataDir)
+	if eng == "" {
+		if cfg, err := modelmgr.New(modelDir).LoadConfig(); err == nil && cfg.Engine != "" {
+			eng = cfg.Engine
+		}
+	}
+
+	var langs []string
+	if len(in.Languages) > 0 {
+		langs = ocr.ParseLanguages(strings.Join(in.Languages, ","))
+	} else if env != nil && env.Store != nil {
+		langs = ocr.ParseLanguages(env.Store.Pref("ocr.languages", ""))
+	}
+
+	fast := false
+	if in.Fast != nil {
+		fast = *in.Fast
+	} else if env != nil && env.Store != nil && env.Store.PrefBool("ocr.fast", true) {
+		// Mirror GUI safety guard: saved fast-mode pref only activates for pure
+		// Latin language selection so Chinese documents stay accurate.
+		fast = len(langs) > 0 && modelmgr.RouteModelPack(langs) == modelmgr.PackPPOCRv5Latin
+	}
+
+	return ocrpdf.Options{
+		Languages: langs,
+		Fast:      fast,
+		Workers:   in.Workers,
+		Engine:    eng,
+		ModelDir:  modelDir,
+		Recognize: OCRRecognize,
+	}, nil
+}
+
 func runPDFOCR(ctx context.Context, env *Env, raw json.RawMessage) (Result, error) {
 	var in pdfOCRInput
 	if err := DecodeArgs(raw, &in); err != nil {
+		return Result{}, err
+	}
+	ocrOpt, err := resolveOCROptions(env, in)
+	if err != nil {
 		return Result{}, err
 	}
 	target, err := resolvePDFTarget(ctx, env, in.Key, in.Path)
@@ -215,7 +269,7 @@ func runPDFOCR(ctx context.Context, env *Env, raw json.RawMessage) (Result, erro
 		if in.Out != "" {
 			return Result{}, fmt.Errorf("%w: out is not supported for library items", ErrInvalidInput)
 		}
-		return runPDFOCRItem(ctx, target, in.Pages)
+		return runPDFOCRItem(ctx, target, in.Pages, ocrOpt)
 	}
 	dest := strings.TrimSpace(in.Out)
 	if in.InPlace {
@@ -224,15 +278,15 @@ func runPDFOCR(ctx context.Context, env *Env, raw json.RawMessage) (Result, erro
 	if dest == "" {
 		return Result{}, fmt.Errorf("%w: out or inPlace is required for file targets", ErrInvalidInput)
 	}
-	return runPDFOCRFile(ctx, target.path, dest, in.Pages)
+	return runPDFOCRFile(ctx, target.path, dest, in.Pages, ocrOpt)
 }
 
-func runPDFOCRFile(ctx context.Context, src, dest string, pages []int) (Result, error) {
+func runPDFOCRFile(ctx context.Context, src, dest string, pages []int, opt ocrpdf.Options) (Result, error) {
 	data, err := os.ReadFile(src)
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := ocrRunPages(ctx, data, pages)
+	res, err := ocrRunPages(ctx, data, pages, opt)
 	if err != nil {
 		return Result{}, err
 	}
@@ -253,12 +307,12 @@ func runPDFOCRFile(ctx context.Context, src, dest string, pages []int) (Result, 
 	}, nil
 }
 
-func runPDFOCRItem(ctx context.Context, target *pdfTarget, pages []int) (Result, error) {
+func runPDFOCRItem(ctx context.Context, target *pdfTarget, pages []int, opt ocrpdf.Options) (Result, error) {
 	data, err := os.ReadFile(target.path)
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := ocrRunPages(ctx, data, pages)
+	res, err := ocrRunPages(ctx, data, pages, opt)
 	if err != nil {
 		return Result{}, err
 	}
@@ -296,7 +350,7 @@ func runPDFOCRItem(ctx context.Context, target *pdfTarget, pages []int) (Result,
 }
 
 // ocrRunPages runs the OCR pipeline, accepting optional 1-based page numbers.
-func ocrRunPages(ctx context.Context, data []byte, pages []int) (ocrpdf.Result, error) {
+func ocrRunPages(ctx context.Context, data []byte, pages []int, opt ocrpdf.Options) (ocrpdf.Result, error) {
 	var res ocrpdf.Result
 	doc, err := pdf.OpenBytes(data, pdf.Options{})
 	if err != nil {
@@ -313,7 +367,8 @@ func ocrRunPages(ctx context.Context, data []byte, pages []int) (ocrpdf.Result, 
 			zeroBased = append(zeroBased, p-1)
 		}
 	}
-	res, err = ocrpdf.Run(ctx, doc, ocrpdf.Options{Pages: zeroBased, Recognize: OCRRecognize})
+	opt.Pages = zeroBased
+	res, err = ocrpdf.Run(ctx, doc, opt)
 	if errors.Is(err, ocr.ErrUnavailable) {
 		return res, fmt.Errorf("%w: OCR is not available on this platform", ErrForbidden)
 	}

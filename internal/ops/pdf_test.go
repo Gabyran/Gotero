@@ -364,3 +364,39 @@ func TestPDFOutlineApplyViaParentItemKey(t *testing.T) {
 		t.Fatalf("item without PDF: %v", err)
 	}
 }
+
+func TestPDFOCROptionsForwarding(t *testing.T) {
+	var gotLangs []string
+	old := OCRRecognize
+	OCRRecognize = func(_ context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+		gotLangs = append([]string(nil), languages...)
+		b := img.Bounds()
+		box := image.Rect(b.Min.X+b.Dx()/4, b.Min.Y+b.Dy()/3, b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()/3+b.Dy()/120)
+		return []ocr.Line{{Text: "Hola", Bounds: box, Words: []ocr.Word{{Text: "Hola", Bounds: box}}}}, nil
+	}
+	t.Cleanup(func() { OCRRecognize = old })
+
+	st := newOpsStore(t)
+	_ = st.SetPref("ocr.languages", "zh-Hans,en-US")
+	src := pdfCopy(t, pdfFixture(t, "scanned.pdf"))
+	out1 := filepath.Join(t.TempDir(), "pref.pdf")
+	if _, err := opsRun(t, st, "pdf.ocr", `{"path":`+strconvQuote(src)+`,"out":`+strconvQuote(out1)+`}`); err != nil {
+		t.Fatalf("pdf.ocr pref fallback: %v", err)
+	}
+	if len(gotLangs) != 2 || gotLangs[0] != "zh-Hans" || gotLangs[1] != "en-US" {
+		t.Fatalf("pref languages = %v, want [zh-Hans en-US]", gotLangs)
+	}
+
+	gotLangs = nil
+	out2 := filepath.Join(t.TempDir(), "explicit.pdf")
+	if _, err := opsRun(t, st, "pdf.ocr", `{"path":`+strconvQuote(src)+`,"out":`+strconvQuote(out2)+`,"languages":["es-ES"],"engine":"auto","fast":true,"workers":2}`); err != nil {
+		t.Fatalf("pdf.ocr explicit options: %v", err)
+	}
+	if len(gotLangs) != 1 || gotLangs[0] != "es-ES" {
+		t.Fatalf("explicit languages = %v, want [es-ES]", gotLangs)
+	}
+
+	if _, err := opsRun(t, st, "pdf.ocr", `{"path":`+strconvQuote(src)+`,"out":`+strconvQuote(out2)+`,"engine":"bogus"}`); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("bad engine err = %v, want ErrInvalidInput", err)
+	}
+}

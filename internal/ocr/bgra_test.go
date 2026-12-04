@@ -1,10 +1,15 @@
 package ocr
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/jpeg"
+	"reflect"
 	"strings"
 	"testing"
+
+	"gotero/internal/i18n"
 )
 
 func TestBGRAStraightCopy(t *testing.T) {
@@ -187,6 +192,47 @@ func TestLanguageErrorMessage(t *testing.T) {
 	}
 }
 
+func TestLanguageErrorI18nEnglish(t *testing.T) {
+	prev := i18n.Requested()
+	i18n.SetLocale(i18n.EnUS)
+	t.Cleanup(func() { i18n.SetLocale(prev) })
+
+	if got := LangDisplayName("zh-Hans-CN"); got != "Chinese (Simplified) (zh-Hans-CN)" {
+		t.Fatalf("en zh-Hans-CN = %q", got)
+	}
+	if got := LangDisplayName("es-ES"); got != "Spanish (es-ES)" {
+		t.Fatalf("en es-ES = %q", got)
+	}
+	err := &LanguageError{Requested: []string{"zh-Hans", "es-ES"}, Available: []string{"en-US"}}
+	msg := err.Error()
+	for _, want := range []string{"Required OCR language pack", "Chinese (Simplified) (zh-Hans)", "Spanish (es-ES)", "Optical Character Recognition", "English (en-US)"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("en message %q missing %q", msg, want)
+		}
+	}
+	if empty := (&LanguageError{}).Error(); !strings.Contains(empty, "No OCR language packs") {
+		t.Fatalf("en empty message = %q", empty)
+	}
+}
+
+func TestParseLanguages(t *testing.T) {
+	cases := []struct {
+		in   string
+		want []string
+	}{
+		{"", nil},
+		{"auto", nil},
+		{"AUTO", nil},
+		{"zh_Hans, en-US, zh-hans", []string{"zh-Hans", "en-US"}},
+		{"es-ES, , auto, ja-JP", []string{"es-ES", "ja-JP"}},
+	}
+	for _, tc := range cases {
+		if got := ParseLanguages(tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("ParseLanguages(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestGUID(t *testing.T) {
 	g := guidOf("5bffa85a-3384-3540-9940-699120d428a8")
 	want := guid{Data1: 0x5bffa85a, Data2: 0x3384, Data3: 0x3540, Data4: [8]byte{0x99, 0x40, 0x69, 0x91, 0x20, 0xd4, 0x28, 0xa8}}
@@ -206,5 +252,39 @@ func TestGUID(t *testing.T) {
 		if g == (guid{}) {
 			t.Fatalf("%s guid is empty", name)
 		}
+	}
+}
+
+func TestStickyQualityOK(t *testing.T) {
+	clean := []Line{{Text: "Attention Is All You Need by Ashish Vaswani and Noam Shazeer et al."}}
+	if !stickyQualityOK(clean, 50) {
+		t.Fatal("clean English prose should pass sticky quality gate")
+	}
+	gibberish := []Line{{Text: "*l*kl*/TlJJ: **J*----//##!!@@**()[]{}:::;;++==~~^^%%$$"}}
+	if stickyQualityOK(gibberish, 50) {
+		t.Fatal("punctuation gibberish must fail sticky quality gate")
+	}
+	tooShort := []Line{{Text: "Page 1"}}
+	if stickyQualityOK(tooShort, 0) {
+		t.Fatal("short page should fall through to full language scoring")
+	}
+	belowMedian := []Line{{Text: "Only a few words compared to dense baseline pages here"}}
+	if stickyQualityOK(belowMedian, 400) {
+		t.Fatal("score far below document median must fall through to full language scoring")
+	}
+}
+
+func TestCheckEncodedImageBoundsRejectsOversized(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 200, 100))
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 75}); err != nil {
+		t.Fatal(err)
+	}
+	w, h, err := CheckEncodedImageBounds(buf.Bytes(), 25_000)
+	if err != nil || w != 200 || h != 100 {
+		t.Fatalf("within limit: %dx%d err=%v", w, h, err)
+	}
+	if _, _, err := CheckEncodedImageBounds(buf.Bytes(), 10_000); err == nil {
+		t.Fatal("expected error for image exceeding maxPixels")
 	}
 }

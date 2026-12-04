@@ -88,17 +88,30 @@ func bgraPixels(img *image.RGBA, dstW, dstH int) []byte {
 	}
 	out := make([]byte, dstW*dstH*4)
 	if sw == dstW && sh == dstH {
+		rowBytes := dstW * 4
 		for y := 0; y < dstH; y++ {
 			row := img.Pix[img.PixOffset(src.Min.X, src.Min.Y+y):]
-			o := y * dstW * 4
-			for x := 0; x < dstW; x++ {
-				i := x * 4
-				a := int(row[i+3])
-				o0 := o + x*4
-				out[o0] = byte((int(row[i+2])*a)/255 + (255 - a))
-				out[o0+1] = byte((int(row[i+1])*a)/255 + (255 - a))
-				out[o0+2] = byte((int(row[i])*a)/255 + (255 - a))
-				out[o0+3] = 255
+			dstRow := out[y*rowBytes : (y+1)*rowBytes]
+			for i := 0; i < rowBytes; i += 4 {
+				a := row[i+3]
+				if a == 255 {
+					dstRow[i] = row[i+2]
+					dstRow[i+1] = row[i+1]
+					dstRow[i+2] = row[i]
+					dstRow[i+3] = 255
+				} else if a == 0 {
+					dstRow[i] = 255
+					dstRow[i+1] = 255
+					dstRow[i+2] = 255
+					dstRow[i+3] = 255
+				} else {
+					ai := int(a)
+					inv := 255 - ai
+					dstRow[i] = byte((int(row[i+2])*ai)/255 + inv)
+					dstRow[i+1] = byte((int(row[i+1])*ai)/255 + inv)
+					dstRow[i+2] = byte((int(row[i])*ai)/255 + inv)
+					dstRow[i+3] = 255
+				}
 			}
 		}
 		return out
@@ -126,10 +139,22 @@ func bgraPixels(img *image.RGBA, dstW, dstH int) []byte {
 				row := img.Pix[img.PixOffset(src.Min.X, y):]
 				for x := sx0; x < sx1; x++ {
 					i := (x - src.Min.X) * 4
-					a := int(row[i+3])
-					r += (int(row[i])*a)/255 + (255 - a)
-					g += (int(row[i+1])*a)/255 + (255 - a)
-					b += (int(row[i+2])*a)/255 + (255 - a)
+					a := row[i+3]
+					if a == 255 {
+						r += int(row[i])
+						g += int(row[i+1])
+						b += int(row[i+2])
+					} else if a == 0 {
+						r += 255
+						g += 255
+						b += 255
+					} else {
+						ai := int(a)
+						inv := 255 - ai
+						r += (int(row[i])*ai)/255 + inv
+						g += (int(row[i+1])*ai)/255 + inv
+						b += (int(row[i+2])*ai)/255 + inv
+					}
 					n++
 				}
 			}

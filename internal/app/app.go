@@ -193,6 +193,7 @@ type App struct {
 	bib             createBibState
 	ocrJobs         map[string]*ocrJob
 	ocrDlg          ocrDialogState
+	ocrSet          ocrSettingsState
 	rtf             rtfScanState
 	set             settingsState
 	webdavSync      webdavSyncState
