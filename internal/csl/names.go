@@ -182,7 +182,7 @@ func (c *ctx) renderNames(n *node) *rt {
 	}
 	addLabel := func(v string, list *rt) *rt {
 		list = fixAffixes(list)
-		if labelNode == nil {
+		if labelNode == nil || c.sortKey {
 			return list
 		}
 		lbl := c.renderNameLabel(n, labelNode, v, labelTerm)
@@ -271,6 +271,11 @@ func (c *ctx) renderNames(n *node) *rt {
 				lists = append(lists, r)
 				break
 			}
+			if ch.name == "text" && ch.attr("term") != "" {
+				if _, ok := c.loc.term(ch.attr("term"), ch.attr("form"), ch.attr("plural") == "true"); ok {
+					break
+				}
+			}
 			if hasVars {
 				suppressedOnly := wasUsed
 				for _, v := range splitList(ch.attr("variable")) {
@@ -308,13 +313,25 @@ func (c *ctx) renderNames(n *node) *rt {
 	}
 	c.markVar(true)
 	namesDelim := n.attr("delimiter")
-	if namesDelim == "" {
+	if !n.has("delimiter") {
 		namesDelim = c.option(n, "names-delimiter")
 	}
-	if namesDelim == "" {
-		namesDelim = ", "
-	}
 	inner := joinRT(lists, namesDelim)
+	if substituted && !substitutedNames && c.bibSub != nil && !c.bibSubDone && !c.sortKey && inner != nil {
+		c.bibSubDone = true
+		st := c.bibSub
+		s := inner.plain()
+		prev := st.prevRendered
+		st.prevRendered = s
+		st.prevShown = []string{s}
+		if s != "" && s == prev {
+			if st.substitute == "" {
+				c.markVar(false)
+				return nil
+			}
+			inner = txt(st.substitute)
+		}
+	}
 	if c.nameCapture != nil {
 		if s := inner.plain(); s != "" {
 			*c.nameCapture = s
@@ -391,18 +408,77 @@ func (c *ctx) renderNameList(n, nameNode *node, names []*nameValue, varName stri
 		parts = append(parts, c.renderOneName(n, nameNode, nv, i))
 		inverted = append(inverted, c.lastInverted)
 	}
+	lastLiteral := false
+	if useLast {
+		lastLiteral = names[len(names)-1].literal != ""
+	} else if len(shown) > 0 {
+		lastLiteral = shown[len(shown)-1].literal != ""
+	}
+	if c.bibSub != nil && !c.bibSubDone && !c.sortKey && len(parts) > 0 {
+		c.bibSubDone = true
+		st := c.bibSub
+		curShown := make([]string, len(parts))
+		for i, p := range parts {
+			if p != nil {
+				curShown[i] = p.plain()
+			}
+		}
+		fullParts := make([]*rt, len(parts))
+		for i, s := range curShown {
+			fullParts[i] = txt(s)
+		}
+		var fullRT *rt
+		if useLast {
+			last := names[len(names)-1]
+			lastRT := c.renderOneName(n, nameNode, last, len(names)-1)
+			delim := c.nameDelimiter(optNode)
+			fullRT = joinRT([]*rt{joinRT(fullParts, delim), txt(delim), txt("\u2026"), txt(" "), lastRT}, "")
+		} else {
+			fullRT = c.joinNames(n, nameNode, fullParts, inverted, etal, lastLiteral)
+		}
+		curRendered := ""
+		if fullRT != nil {
+			curRendered = fullRT.plain()
+		}
+		prevRendered, prevShown := st.prevRendered, st.prevShown
+		st.prevRendered = curRendered
+		st.prevShown = curShown
+		matchedAll := curRendered != "" && curRendered == prevRendered
+		switch st.rule {
+		case "", "complete-all":
+			if matchedAll {
+				if st.substitute == "" {
+					c.bibSubCleared = true
+					return nil
+				}
+				return txt(st.substitute)
+			}
+		case "complete-each":
+			if matchedAll {
+				for i := range parts {
+					parts[i] = txt(st.substitute)
+				}
+			}
+		case "partial-each":
+			for i := 0; i < len(parts) && i < len(prevShown); i++ {
+				if curShown[i] == prevShown[i] {
+					parts[i] = txt(st.substitute)
+				} else {
+					break
+				}
+			}
+		case "partial-first":
+			if len(parts) > 0 && len(prevShown) > 0 && curShown[0] == prevShown[0] {
+				parts[0] = txt(st.substitute)
+			}
+		}
+	}
 	if useLast {
 		last := names[len(names)-1]
 		lastRT := c.renderOneName(n, nameNode, last, len(names)-1)
 		delim := c.nameDelimiter(optNode)
 		out := []*rt{joinRT(parts, delim), txt(delim), txt("\u2026"), txt(" "), lastRT}
 		return joinRT(out, "")
-	}
-	lastLiteral := false
-	if useLast {
-		lastLiteral = names[len(names)-1].literal != ""
-	} else if len(shown) > 0 {
-		lastLiteral = shown[len(shown)-1].literal != ""
 	}
 	return c.joinNames(n, nameNode, parts, inverted, etal, lastLiteral)
 }
@@ -540,7 +616,7 @@ func (c *ctx) renderOneNameInner(n, nameNode *node, nv *nameValue, index int) *r
 	if nv.literal != "" {
 		return c.applyNameDecor(nameNode, c.withAffixes(optNode, "family", c.namePart(optNode, "family", nv.literal, false)))
 	}
-	if form == "short" && !c.disambigHasGiven(nv) {
+	if form == "short" && !c.disambigHasGiven(nv, index) {
 		fam := c.namePart(optNode, "family", nv.family, false)
 		ndp := c.namePart(optNode, "family", nv.nonDroppingParticle, false)
 		if c.sortKey {
@@ -583,7 +659,7 @@ func (c *ctx) renderOneNameInner(n, nameNode *node, nv *nameValue, index int) *r
 	if demote == "" {
 		demote = "display-and-sort"
 	}
-	given := c.givenName(optNode, nv)
+	given := c.givenName(optNode, nv, index)
 	family := c.namePart(optNode, "family", nv.family, false)
 	ndp := c.namePart(optNode, "family", nv.nonDroppingParticle, false)
 	dp := c.namePart(optNode, "given", nv.droppingParticle, false)
@@ -851,11 +927,11 @@ func romanesqueLevel(nv *nameValue, language string) int {
 	return ret
 }
 
-func (c *ctx) givenName(optNode *node, nv *nameValue) *rt {
+func (c *ctx) givenName(optNode *node, nv *nameValue, index int) *rt {
 	if nv.given == "" {
 		return nil
 	}
-	if r, ok := c.disambigGiven(optNode, nv); ok {
+	if r, ok := c.disambigGiven(optNode, nv, index); ok {
 		return r
 	}
 	form := c.nameForm(optNode)
@@ -1093,7 +1169,8 @@ func initializeNameWords(words, seps []string, terminator string) {
 			first += rest
 			rest = ""
 		}
-		upper := first != "" && first[0] == strings.ToUpper(first)[0] && first[0] != strings.ToLower(first)[0]
+		r0, _ := utf8.DecodeRuneInString(first)
+		upper := first != "" && r0 != utf8.RuneError && unicode.IsUpper(r0)
 		if m != nil && upper {
 			extra := ""
 			if rest != "" {
@@ -1171,6 +1248,9 @@ func (c *ctx) nameLimits(optNode *node, count int) (int, bool) {
 			etAlUseFirst = extra
 		}
 	}
+	if etAlMin > 0 && count >= etAlMin && etAlUseFirst == 0 && c.hasNameOption(optNode, "et-al-use-first") {
+		return 0, false
+	}
 	if etAlMin <= 0 || count < etAlMin || etAlUseFirst <= 0 || etAlUseFirst >= count {
 		return count, false
 	}
@@ -1236,13 +1316,13 @@ func (c *ctx) finishInner(n *node, r *rt) *rt {
 	}
 	var parts []*rt
 	if prefix != "" {
-		parts = append(parts, txt(unescapeAffix(prefix)))
+		parts = append(parts, markRawQuotes(txt(unescapeAffix(prefix))))
 	}
 	parts = append(parts, r)
 	if suffix != "" {
 		sfx := adjustSuffix(r.plain(), unescapeAffix(suffix))
 		if sfx != "" {
-			parts = append(parts, txt(sfx))
+			parts = append(parts, markRawQuotes(txt(sfx)))
 		}
 	}
 	return concat(parts...)

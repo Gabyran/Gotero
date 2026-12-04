@@ -11,28 +11,59 @@ const (
 )
 
 type ambigConfig struct {
-	extraNames int
-	givens     map[string]int
-	suffix     int
-	ambiguous  bool
+	extraNames   int
+	givens       map[string]int
+	suffix       int
+	disambigPass int
+	ambiguous    bool
+}
+
+func (c *ambigConfig) clone() *ambigConfig {
+	out := &ambigConfig{
+		extraNames:   c.extraNames,
+		suffix:       c.suffix,
+		disambigPass: c.disambigPass,
+		ambiguous:    c.ambiguous,
+		givens:       map[string]int{},
+	}
+	for k, v := range c.givens {
+		out.givens[k] = v
+	}
+	return out
 }
 
 type disambiguator struct {
 	e                 *engine
 	cfg               map[string]*ambigConfig
-	seq               []string
+	firstNote         map[string]int
 	computing         bool
 	clusters          [][]citeItem
 	ids               []string
 	addNames          bool
 	addGivens         bool
 	addSuffix         bool
+	hasDisambigCond   bool
+	maxDisambigCond   int
 	rule              string
 	hasInitializeWith bool
 }
 
 func newDisambiguator(e *engine) *disambiguator {
-	return &disambiguator{e: e, cfg: map[string]*ambigConfig{}}
+	return &disambiguator{
+		e:         e,
+		cfg:       map[string]*ambigConfig{},
+		firstNote: map[string]int{},
+	}
+}
+
+func givenKey(nv *nameValue, index int, rule string) string {
+	if nv == nil || nv.given == "" {
+		return ""
+	}
+	if rule == "by-cite" {
+		return itoa(index) + "\x00" + nv.family + "\x00" + nv.given
+	}
+	return nv.family + "\x00" + nv.given
 }
 
 func (d *disambiguator) config(id string) *ambigConfig {
@@ -56,9 +87,16 @@ func (e *engine) sortUsesGivens() bool {
 	return d != nil && !d.computing && d.addGivens && d.rule != "by-cite"
 }
 
-func (d *disambiguator) givenLevel(id, given string) int {
-	if c, ok := d.cfg[id]; ok {
-		return c.givens[given]
+func (d *disambiguator) givenLevel(id string, nv *nameValue, index int) int {
+	c, ok := d.cfg[id]
+	if !ok || nv == nil || nv.given == "" {
+		return givenDefault
+	}
+	if lv, ok := c.givens[givenKey(nv, index, d.rule)]; ok {
+		return lv
+	}
+	if lv, ok := c.givens[nv.family+"\x00"+nv.given]; ok {
+		return lv
 	}
 	return givenDefault
 }
@@ -70,12 +108,20 @@ func (d *disambiguator) yearSuffix(id string) string {
 	return ""
 }
 
-func (d *disambiguator) isAmbiguous(id string) bool {
-	if d.computing {
+func (d *disambiguator) evalCond(c *ctx) bool {
+	if c == nil || c.it == nil {
 		return false
 	}
-	if c, ok := d.cfg[id]; ok {
-		return c.ambiguous
+	c.disambigSeen++
+	cfg, ok := d.cfg[c.it.id]
+	if !ok {
+		return false
+	}
+	if cfg.disambigPass > 0 {
+		return c.disambigSeen <= cfg.disambigPass
+	}
+	if !d.computing && cfg.ambiguous {
+		return true
 	}
 	return false
 }
@@ -93,13 +139,6 @@ func suffixLetter(n int) string {
 	return string(b)
 }
 
-func (d *disambiguator) citOpt(name string) string {
-	if d.e.style == nil || d.e.style.citation == nil {
-		return ""
-	}
-	return d.e.style.citation.attr(name)
-}
-
 func (d *disambiguator) itemCtx(id string) *ctx {
 	it := d.e.items[id]
 	if it == nil {
@@ -109,6 +148,8 @@ func (d *disambiguator) itemCtx(id string) *ctx {
 	c.cite = &citeItem{id: id}
 	c.citationNumber = d.e.citationNumbers[id]
 	c.position = posSubsequent
+	c.firstRefNote = d.firstNote[id]
+	c.yearSuffix = d.yearSuffix(id)
 	c.justLooking = true
 	return c
 }
@@ -126,41 +167,39 @@ func (d *disambiguator) renderText(id string) string {
 	return r.plain()
 }
 
-func (d *disambiguator) nameStrings(id string) []string {
-	it := d.e.items[id]
-	if it == nil {
-		return nil
-	}
-	var out []string
-	for _, v := range []string{"author", "editor", "translator", "container-author", "composer", "director"} {
-		for _, nv := range it.names[v] {
-			if nv.given != "" {
-				out = append(out, nv.given)
+func (d *disambiguator) countDisambigConds() int {
+	seenMacros := map[string]bool{}
+	var scan func(n *node, depth int) int
+	scan = func(n *node, depth int) int {
+		if n == nil || depth > 24 {
+			return 0
+		}
+		total := 0
+		if (n.name == "if" || n.name == "else-if") && n.has("disambiguate") {
+			total++
+		}
+		if n.name == "text" && n.attr("macro") != "" {
+			m := n.attr("macro")
+			if !seenMacros[m] {
+				seenMacros[m] = true
+				total += scan(d.e.style.macros[m], depth+1)
+				delete(seenMacros, m)
 			}
 		}
-		if len(out) > 0 {
-			break
+		for _, k := range n.kids {
+			total += scan(k, depth+1)
 		}
+		return total
 	}
-	return out
-}
-
-type ambigStep struct {
-	names  int
-	givens map[string]int
-	level  int
-}
-
-func (b *ambigStep) clone() *ambigStep {
-	c := &ambigStep{names: b.names, level: b.level, givens: map[string]int{}}
-	for k, v := range b.givens {
-		c.givens[k] = v
+	if d.e.style == nil || d.e.style.citation == nil {
+		return 0
 	}
-	return c
+	return scan(d.e.style.citation, 0)
 }
 
 func (d *disambiguator) compute(clusters [][]citeItem) {
 	d.cfg = map[string]*ambigConfig{}
+	d.firstNote = map[string]int{}
 	if d.e.style == nil || d.e.style.citation == nil || len(clusters) == 0 {
 		return
 	}
@@ -168,6 +207,8 @@ func (d *disambiguator) compute(clusters [][]citeItem) {
 	d.addNames = citeNode.attr("disambiguate-add-names") == "true"
 	d.addGivens = citeNode.attr("disambiguate-add-givenname") == "true"
 	d.addSuffix = citeNode.attr("disambiguate-add-year-suffix") == "true"
+	d.maxDisambigCond = d.countDisambigConds()
+	d.hasDisambigCond = d.maxDisambigCond > 0
 	d.rule = citeNode.attr("givenname-disambiguation-rule")
 	if d.rule == "" {
 		d.rule = "by-cite"
@@ -175,34 +216,39 @@ func (d *disambiguator) compute(clusters [][]citeItem) {
 	d.computing = true
 	d.clusters = clusters
 	defer func() { d.computing = false }()
+
 	seen := map[string]bool{}
-	order := []string{}
-	for _, cluster := range clusters {
+	var order []string
+	for ciIdx, cluster := range clusters {
 		for _, ci := range cluster {
-			if seen[ci.id] || d.e.items[ci.id] == nil {
+			if d.e.items[ci.id] == nil {
 				continue
 			}
-			seen[ci.id] = true
-			order = append(order, ci.id)
+			if d.firstNote[ci.id] == 0 {
+				d.firstNote[ci.id] = ciIdx + 1
+			}
+			if !seen[ci.id] {
+				seen[ci.id] = true
+				order = append(order, ci.id)
+			}
 		}
 	}
-	if len(order) < 2 || (!d.addNames && !d.addGivens && !d.addSuffix) {
+	if len(order) < 2 || (!d.addNames && !d.addGivens && !d.addSuffix && !d.hasDisambigCond) {
 		return
 	}
 	d.ids = order
 	d.hasInitializeWith = d.styleHasInitializeWith()
-	baseText := map[string]string{}
-	for _, id := range order {
-		baseText[id] = d.renderText(id)
-	}
+
 	if d.addGivens && d.rule != "by-cite" {
 		d.expandGivensByRule(order)
+		d.resetStuckGivens(order)
 		d.propagateGivens(order)
 	}
+
 	groups := map[string][]string{}
 	var groupOrder []string
 	for _, id := range order {
-		key := baseText[id]
+		key := d.renderText(id)
 		if _, ok := groups[key]; !ok {
 			groupOrder = append(groupOrder, key)
 		}
@@ -213,38 +259,184 @@ func (d *disambiguator) compute(clusters [][]citeItem) {
 		if len(members) < 2 {
 			continue
 		}
-		for _, id := range members {
-			d.config(id).ambiguous = true
+		d.solveCollisionGroup(members)
+	}
+}
+
+func (d *disambiguator) snapshotMap(ids []string) map[string]*ambigConfig {
+	out := make(map[string]*ambigConfig, len(ids))
+	for _, id := range ids {
+		out[id] = d.config(id).clone()
+	}
+	return out
+}
+
+func (d *disambiguator) restoreMap(snap map[string]*ambigConfig) {
+	for id, cfg := range snap {
+		d.cfg[id] = cfg.clone()
+	}
+}
+
+func (d *disambiguator) distinctGroups(ids []string) (map[string][]string, []string) {
+	byText := map[string][]string{}
+	var order []string
+	for _, id := range ids {
+		t := d.renderText(id)
+		if _, ok := byText[t]; !ok {
+			order = append(order, t)
 		}
-		d.solveGroup(members)
+		byText[t] = append(byText[t], id)
 	}
-	texts := map[string]int{}
-	for _, id := range order {
-		texts[d.renderText(id)]++
+	return byText, order
+}
+
+func (d *disambiguator) solveCollisionGroup(ids []string) {
+	if len(ids) < 2 {
+		return
 	}
-	for _, id := range order {
-		d.config(id).ambiguous = texts[d.renderText(id)] > 1
+	if d.tryExpandNamesAndGivens(ids) {
+		return
 	}
 	if d.addSuffix {
-		byText := map[string][]string{}
-		var textOrder []string
-		for _, id := range order {
-			t := d.renderText(id)
-			if _, ok := byText[t]; !ok {
-				textOrder = append(textOrder, t)
-			}
-			byText[t] = append(byText[t], id)
+		sorted := d.sortForSuffix(ids)
+		for i, id := range sorted {
+			d.config(id).suffix = i + 1
 		}
-		for _, t := range textOrder {
-			group := byText[t]
-			if len(group) < 2 {
-				continue
-			}
-			sorted := d.sortForSuffix(group)
-			for i, id := range sorted {
-				d.config(id).suffix = i + 1
+		if d.hasDisambigCond {
+			byText, order := d.distinctGroups(ids)
+			for _, t := range order {
+				if sub := byText[t]; len(sub) >= 2 && len(sub) < len(ids) {
+					d.tryDisambigCond(sub)
+				}
 			}
 		}
+		return
+	}
+	if d.hasDisambigCond {
+		d.tryDisambigCond(ids)
+	}
+}
+
+func (d *disambiguator) tryExpandNamesAndGivens(ids []string) bool {
+	if !d.addNames && !d.addGivens {
+		return false
+	}
+	maxNames := 0
+	for _, id := range ids {
+		if m := d.maxNamesOf(id); m > maxNames {
+			maxNames = m
+		}
+	}
+	if maxNames == 0 {
+		return false
+	}
+	primary := d.rule == "primary-name" || d.rule == "primary-name-with-initials"
+	maxGiven := givenFull
+	if strings.HasSuffix(d.rule, "-with-initials") {
+		maxGiven = givenInitials
+	}
+
+	startK := 1
+	endK := maxNames
+	if !d.addNames {
+		startK = maxNames
+	} else {
+		curMin := d.config(ids[0]).extraNames
+		if curMin > startK {
+			startK = curMin
+		}
+	}
+
+	for k := startK; k <= endK; k++ {
+		if d.addNames && k > d.config(ids[0]).extraNames {
+			snap := d.snapshotMap(ids)
+			for _, id := range ids {
+				if d.config(id).extraNames < k {
+					d.config(id).extraNames = k
+				}
+			}
+			byText, order := d.distinctGroups(ids)
+			if len(byText) > 1 {
+				for _, t := range order {
+					if sub := byText[t]; len(sub) >= 2 {
+						d.solveCollisionGroup(sub)
+					}
+				}
+				return true
+			}
+			d.restoreMap(snap)
+		}
+
+		if d.addGivens && d.rule == "by-cite" {
+			posLimit := k
+			if !d.addNames {
+				posLimit = maxNames
+			}
+			if primary && posLimit > 1 {
+				posLimit = 1
+			}
+			for pos := 0; pos < posLimit; pos++ {
+				for lvl := givenInitials; lvl <= maxGiven; lvl++ {
+					snap := d.snapshotMap(ids)
+					if d.addNames {
+						for _, id := range ids {
+							if d.config(id).extraNames < k {
+								d.config(id).extraNames = k
+							}
+						}
+					}
+					anySet := false
+					for _, id := range ids {
+						list := d.nameList(id)
+						if pos < len(list) && list[pos].given != "" {
+							gk := givenKey(list[pos], pos, d.rule)
+							if d.config(id).givens[gk] < lvl {
+								d.config(id).givens[gk] = lvl
+								anySet = true
+							}
+						}
+					}
+					if !anySet {
+						d.restoreMap(snap)
+						continue
+					}
+					byText, order := d.distinctGroups(ids)
+					if len(byText) > 1 {
+						for _, t := range order {
+							if sub := byText[t]; len(sub) >= 2 {
+								d.solveCollisionGroup(sub)
+							}
+						}
+						return true
+					}
+					d.restoreMap(snap)
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (d *disambiguator) tryDisambigCond(ids []string) {
+	if len(ids) < 2 || d.maxDisambigCond <= 0 {
+		return
+	}
+	curPass := d.config(ids[0]).disambigPass
+	for pass := curPass + 1; pass <= d.maxDisambigCond; pass++ {
+		snap := d.snapshotMap(ids)
+		for _, id := range ids {
+			d.config(id).disambigPass = pass
+		}
+		byText, order := d.distinctGroups(ids)
+		if len(byText) > 1 {
+			for _, t := range order {
+				if sub := byText[t]; len(sub) >= 2 {
+					d.tryDisambigCond(sub)
+				}
+			}
+			return
+		}
+		d.restoreMap(snap)
 	}
 }
 
@@ -294,12 +486,15 @@ func (c *ctx) implicitYearSuffix() string {
 }
 
 func (d *disambiguator) styleHasInitializeWith() bool {
+	if d.e.style != nil && d.e.style.root != nil && d.e.style.root.has("initialize-with") {
+		return true
+	}
 	var scan func(n *node, depth int) bool
 	scan = func(n *node, depth int) bool {
 		if n == nil || depth > 24 {
 			return false
 		}
-		if n.name == "name" && n.has("initialize-with") {
+		if n.has("initialize-with") {
 			return true
 		}
 		if n.name == "text" && n.attr("macro") != "" {
@@ -312,7 +507,7 @@ func (d *disambiguator) styleHasInitializeWith() bool {
 		}
 		return false
 	}
-	if d.e.style.citation != nil && scan(d.e.style.citation, 0) {
+	if d.e.style != nil && d.e.style.citation != nil && scan(d.e.style.citation, 0) {
 		return true
 	}
 	return false
@@ -330,8 +525,8 @@ func (d *disambiguator) propagateGivens(ids []string) {
 			if nv.given == "" {
 				continue
 			}
-			key := nv.family + "\x00" + nv.given
-			if v := cfg.givens[nv.given]; v > levels[key] {
+			key := givenKey(nv, i, d.rule)
+			if v := cfg.givens[key]; v > levels[key] {
 				levels[key] = v
 			}
 		}
@@ -345,9 +540,9 @@ func (d *disambiguator) propagateGivens(ids []string) {
 			if nv.given == "" {
 				continue
 			}
-			key := nv.family + "\x00" + nv.given
-			if lv := levels[key]; lv > cfg.givens[nv.given] {
-				cfg.givens[nv.given] = lv
+			key := givenKey(nv, i, d.rule)
+			if lv := levels[key]; lv > cfg.givens[key] {
+				cfg.givens[key] = lv
 			}
 		}
 	}
@@ -358,32 +553,32 @@ func (d *disambiguator) expandGivensByRule(ids []string) {
 	if len(pairs) == 0 {
 		return
 	}
-	for round := 0; round < 8; round++ {
-		before := d.givensAmbiguity(pairs)
-		if before == 0 {
-			return
-		}
-		snap := map[string]map[string]int{}
-		for _, id := range ids {
-			m := map[string]int{}
-			for k, v := range d.config(id).givens {
-				m[k] = v
-			}
-			snap[id] = m
-		}
+	bestAmbig := d.givensAmbiguity(pairs)
+	if bestAmbig == 0 {
+		return
+	}
+	bestSnap := d.snapshotMap(ids)
+	for round := 0; round < 4; round++ {
 		changed := false
 		for _, p := range pairs {
 			if d.bumpGivens(p[0], p[1], d.rule) {
 				changed = true
 			}
 		}
-		if !changed || d.givensAmbiguity(pairs) >= before {
-			for id, m := range snap {
-				d.config(id).givens = m
+		if !changed {
+			break
+		}
+		d.propagateGivens(ids)
+		cur := d.givensAmbiguity(pairs)
+		if cur < bestAmbig {
+			bestAmbig = cur
+			bestSnap = d.snapshotMap(ids)
+			if bestAmbig == 0 {
+				return
 			}
-			return
 		}
 	}
+	d.restoreMap(bestSnap)
 }
 
 func (d *disambiguator) maxNamesOf(id string) int {
@@ -396,299 +591,35 @@ func (d *disambiguator) maxNamesOf(id string) int {
 	return n
 }
 
-func (d *disambiguator) register(id string, base *ambigStep) {
-	cfg := d.config(id)
-	cfg.extraNames = base.names
-	own := map[string]bool{}
-	for _, nv := range d.nameList(id) {
-		if nv.given != "" {
-			own[nv.given] = true
-		}
-	}
-	cfg.givens = map[string]int{}
-	for k, v := range base.givens {
-		if !own[k] {
-			continue
-		}
-		cfg.givens[k] = v
-	}
-	if base.level > 0 {
-		cfg.ambiguous = true
-	}
-}
-
-type ambigCoord struct {
-	names bool
-	given string
-}
-
-type ambigDelta struct {
-	names bool
-	given map[string]int
-}
-
-func (d *disambiguator) applyDelta(base *ambigStep, delta ambigDelta) *ambigStep {
-	next := base.clone()
-	if delta.names {
-		next.names++
-	}
-	for k, v := range delta.given {
-		if next.givens[k] < v {
-			next.givens[k] = v
-		}
-	}
-	return next
-}
-
-func (d *disambiguator) increment(base *ambigStep, clashing []string) (ambigDelta, bool) {
-	maxNames := 0
-	for _, id := range clashing {
-		if m := d.maxNamesOf(id); m > maxNames {
-			maxNames = m
-		}
-	}
-	if d.addNames && base.names < maxNames {
-		return ambigDelta{names: true}, false
-	}
-	if d.addGivens {
-		primary := d.rule == "primary-name" || d.rule == "primary-name-with-initials"
-		initialsOnly := strings.HasSuffix(d.rule, "-with-initials")
-		names := d.nameList(clashing[0])
-		for i := 0; i < len(names); i++ {
-			if primary && i > 0 {
-				break
-			}
-			if names[i].given == "" {
-				continue
-			}
-			g := names[i].given
-			level := base.givens[g]
-			if initialsOnly && level >= givenInitials {
-				continue
-			}
-			if level >= givenFull {
-				continue
-			}
-			delta := ambigDelta{given: map[string]int{}}
-			for _, id := range clashing {
-				list := d.nameList(id)
-				if i < len(list) && list[i].given != "" {
-					key := list[i].given
-					if delta.given[key] <= level {
-						delta.given[key] = level + 1
-					}
-				}
-			}
-			return delta, false
-		}
-	}
-	return ambigDelta{}, true
-}
-
-func (d *disambiguator) applyCoord(base *ambigStep, c ambigCoord) {
-	if c.names {
-		base.names++
-		return
-	}
-	base.givens[c.given]++
-}
-
-func (d *disambiguator) distinctCount(ids []string, base *ambigStep) int {
-	seen := map[string]bool{}
-	for _, id := range ids {
-		seen[d.renderTextWith(id, base)] = true
-	}
-	return len(seen)
-}
-
-func (d *disambiguator) solveGroup(ids []string) {
-	best := &ambigStep{givens: map[string]int{}}
-	items := make([]string, len(ids))
-	copy(items, ids)
-	for round := 0; round < 64 && len(items) > 0; round++ {
-		item0 := items[0]
-		cite0 := d.renderTextWith(item0, best)
-		var partners, nonpartners []string
-		for _, id := range items[1:] {
-			if d.renderTextWith(id, best) == cite0 {
-				partners = append(partners, id)
-			} else {
-				nonpartners = append(nonpartners, id)
-			}
-		}
-		if len(partners) == 0 {
-			d.register(item0, best)
-			items = nonpartners
-			continue
-		}
-		clashing := append([]string{item0}, partners...)
-		improved := false
-		cur := best.clone()
-		for step := 0; step < 16; step++ {
-			delta, maxed := d.increment(cur, clashing)
-			if maxed {
-				break
-			}
-			before := d.distinctCount(clashing, cur)
-			cur = d.applyDelta(cur, delta)
-			if d.distinctCount(clashing, cur) > before {
-				best = d.applyDelta(best, delta)
-				improved = true
-				break
-			}
-		}
-		if improved {
-			continue
-		}
-		if d.addSuffix {
-			sorted := d.sortForSuffix(clashing)
-			for i, id := range sorted {
-				d.register(id, best)
-				d.config(id).suffix = i + 1
-			}
-		} else {
-			for _, id := range clashing {
-				d.register(id, best)
-			}
-		}
-		items = nonpartners
-	}
-}
-
-func (d *disambiguator) renderTextWith(id string, base *ambigStep) string {
-	saved, had := d.cfg[id]
-	d.cfg[id] = &ambigConfig{extraNames: base.names, givens: base.givens}
-	out := d.renderText(id)
-	if had {
-		d.cfg[id] = saved
-	} else {
-		delete(d.cfg, id)
-	}
-	return out
-}
-
-func (d *disambiguator) ambiguousPairs(clusters [][]citeItem) [][2]string {
-	var out [][2]string
-	for _, cluster := range clusters {
-		byText := map[string][]string{}
-		for _, ci := range cluster {
-			if d.e.items[ci.id] == nil {
-				continue
-			}
-			t := d.renderText(ci.id)
-			byText[t] = append(byText[t], ci.id)
-		}
-		for _, group := range byText {
-			for i := 1; i < len(group); i++ {
-				out = append(out, [2]string{group[0], group[i]})
-			}
-		}
-	}
-	return out
-}
-
-func (d *disambiguator) ambiguousGroups(clusters [][]citeItem) [][]string {
-	var out [][]string
-	seen := map[string]bool{}
-	for _, cluster := range clusters {
-		byText := map[string][]string{}
-		var order []string
-		for _, ci := range cluster {
-			if d.e.items[ci.id] == nil {
-				continue
-			}
-			t := d.renderText(ci.id)
-			if _, ok := byText[t]; !ok {
-				order = append(order, t)
-			}
-			byText[t] = append(byText[t], ci.id)
-		}
-		for _, t := range order {
-			group := byText[t]
-			if len(group) < 2 {
-				continue
-			}
-			key := t
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			out = append(out, group)
-		}
-	}
-	return out
-}
-
-func (d *disambiguator) isAmbiguousNow(id string, clusters [][]citeItem) bool {
-	for _, pair := range d.ambiguousPairs(clusters) {
-		if pair[0] == id || pair[1] == id {
-			return true
-		}
-	}
-	return false
-}
-
-func (d *disambiguator) tryImprove(ids []string, pairs, namePairs [][2]string, addNames, addGivens bool, rule string) bool {
-	before := len(d.ambiguousPairs(d.clusters))
-	beforeGivens := d.givensAmbiguity(namePairs)
-	if addNames && len(pairs) > 0 {
-		snap := d.snapshot(ids)
-		grew := false
-		inPair := map[string]bool{}
-		for _, p := range pairs {
-			inPair[p[0]] = true
-			inPair[p[1]] = true
-		}
-		for _, id := range ids {
-			if !inPair[id] {
-				continue
-			}
-			cfg := d.config(id)
-			if cfg.extraNames < len(d.nameStrings(id)) {
-				cfg.extraNames++
-				grew = true
-			}
-		}
-		if grew && len(d.ambiguousPairs(d.clusters)) < before {
-			return true
-		}
-		d.restore(snap)
-	}
-	if addGivens && beforeGivens > 0 {
-		snap := d.snapshot(ids)
-		for _, pair := range namePairs {
-			d.bumpGivens(pair[0], pair[1], rule)
-		}
-		if d.givensAmbiguity(namePairs) < beforeGivens {
-			return true
-		}
-		d.restore(snap)
-	}
-	return false
-}
-
 func (d *disambiguator) resetStuckGivens(ids []string) {
 	pairs := d.namePairs(ids)
+	keep := map[string]bool{}
+	primary := d.rule == "primary-name" || d.rule == "primary-name-with-initials"
 	for _, p := range pairs {
 		a := d.nameList(p[0])
 		b := d.nameList(p[1])
-		if len(a) != len(b) {
-			continue
+		limit := len(a)
+		if len(b) < limit {
+			limit = len(b)
 		}
-		for i := range a {
+		for i := 0; i < limit; i++ {
+			if primary && i > 0 {
+				break
+			}
 			if a[i].family != b[i].family || a[i].given == "" || b[i].given == "" || a[i].given == b[i].given {
 				continue
 			}
-			if d.renderGivenLevel(p[0], a[i].given) != d.renderGivenLevel(p[1], b[i].given) {
-				continue
+			if d.renderGivenLevel(p[0], a[i], i) != d.renderGivenLevel(p[1], b[i], i) {
+				keep[p[0]+"\x00"+givenKey(a[i], i, d.rule)] = true
+				keep[p[1]+"\x00"+givenKey(b[i], i, d.rule)] = true
 			}
-			ca := d.config(p[0])
-			cb := d.config(p[1])
-			if ca.givens[a[i].given] > 0 {
-				ca.givens[a[i].given] = givenDefault
-			}
-			if cb.givens[b[i].given] > 0 {
-				cb.givens[b[i].given] = givenDefault
+		}
+	}
+	for _, id := range ids {
+		cfg := d.config(id)
+		for k := range cfg.givens {
+			if !keep[id+"\x00"+k] {
+				delete(cfg.givens, k)
 			}
 		}
 	}
@@ -696,60 +627,51 @@ func (d *disambiguator) resetStuckGivens(ids []string) {
 
 func (d *disambiguator) namePairs(ids []string) [][2]string {
 	var out [][2]string
+	primary := d.rule == "primary-name" || d.rule == "primary-name-with-initials"
 	for i := 0; i < len(ids); i++ {
 		for j := i + 1; j < len(ids); j++ {
 			a := d.nameList(ids[i])
 			b := d.nameList(ids[j])
-			if len(a) == 0 || len(a) != len(b) {
+			if len(a) == 0 || len(b) == 0 {
 				continue
 			}
-			same := true
-			for k := range a {
-				if a[k].family != b[k].family || a[k].nonDroppingParticle != b[k].nonDroppingParticle {
-					same = false
+			if primary {
+				if a[0].family == b[0].family && a[0].nonDroppingParticle == b[0].nonDroppingParticle &&
+					a[0].given != "" && b[0].given != "" && a[0].given != b[0].given {
+					out = append(out, [2]string{ids[i], ids[j]})
+				}
+				continue
+			}
+			limit := len(a)
+			if len(b) < limit {
+				limit = len(b)
+			}
+			hasDiffGivenSameFamily := false
+			for k := 0; k < limit; k++ {
+				if a[k].family == b[k].family && a[k].nonDroppingParticle == b[k].nonDroppingParticle &&
+					a[k].given != "" && b[k].given != "" && a[k].given != b[k].given {
+					hasDiffGivenSameFamily = true
 					break
 				}
 			}
-			if !same {
-				continue
+			if hasDiffGivenSameFamily {
+				out = append(out, [2]string{ids[i], ids[j]})
 			}
-			sameGiven := true
-			for k := range a {
-				if a[k].given != b[k].given {
-					sameGiven = false
-					break
-				}
-			}
-			if sameGiven {
-				continue
-			}
-			out = append(out, [2]string{ids[i], ids[j]})
 		}
 	}
 	return out
 }
 
-func stripDigits(s string) string {
-	var b []rune
-	for _, r := range s {
-		if r >= '0' && r <= '9' {
-			continue
-		}
-		b = append(b, r)
-	}
-	return string(b)
-}
-
-func (d *disambiguator) renderGivenLevel(id, given string) string {
-	level := d.givenLevel(id, given)
+func (d *disambiguator) renderGivenLevel(id string, nv *nameValue, index int) string {
+	level := d.givenLevel(id, nv, index)
 	switch level {
 	case givenFull:
-		return given
+		return initializeWithStr(nv.given, ".", true, true)
 	case givenInitials:
 		if !d.hasInitializeWith {
-			return given
+			return nv.given
 		}
-		return initializeWithStr(given, ".", true, false)
+		return initializeWithStr(nv.given, ".", true, false)
 	}
 	return ""
 }
@@ -760,10 +682,11 @@ func (d *disambiguator) givensAmbiguity(pairs [][2]string) int {
 	for _, p := range pairs {
 		a := d.nameList(p[0])
 		b := d.nameList(p[1])
-		if len(a) == 0 || len(a) != len(b) {
-			continue
+		limit := len(a)
+		if len(b) < limit {
+			limit = len(b)
 		}
-		for i := range a {
+		for i := 0; i < limit; i++ {
 			if primary && i > 0 {
 				break
 			}
@@ -773,7 +696,7 @@ func (d *disambiguator) givensAmbiguity(pairs [][2]string) int {
 			if a[i].given == "" || b[i].given == "" || a[i].given == b[i].given {
 				continue
 			}
-			if d.renderGivenLevel(p[0], a[i].given) == d.renderGivenLevel(p[1], b[i].given) {
+			if d.renderGivenLevel(p[0], a[i], i) == d.renderGivenLevel(p[1], b[i], i) {
 				n++
 			}
 		}
@@ -800,28 +723,19 @@ func (d *disambiguator) bumpGivens(a, b, rule string) bool {
 		if ga.family != gb.family || ga.nonDroppingParticle != gb.nonDroppingParticle || ga.given == "" || gb.given == "" {
 			continue
 		}
-		la := d.config(a).givens[ga.given]
-		lb := d.config(b).givens[gb.given]
 		if ga.given == gb.given {
 			continue
 		}
-		if d.renderGivenLevel(a, ga.given) != d.renderGivenLevel(b, gb.given) {
-			continue
-		}
-		if rule == "by-cite" {
-			if la < givenInitials {
-				d.config(a).givens[ga.given] = givenInitials
-				changed = true
-			}
-			if lb < givenInitials {
-				d.config(b).givens[gb.given] = givenInitials
-				changed = true
-			}
+		ka := givenKey(ga, i, rule)
+		kb := givenKey(gb, i, rule)
+		la := d.config(a).givens[ka]
+		lb := d.config(b).givens[kb]
+		if d.renderGivenLevel(a, ga, i) != d.renderGivenLevel(b, gb, i) {
 			continue
 		}
 		if la < givenFull && lb < givenFull {
-			d.config(a).givens[ga.given] = la + 1
-			d.config(b).givens[gb.given] = lb + 1
+			d.config(a).givens[ka] = la + 1
+			d.config(b).givens[kb] = lb + 1
 			changed = true
 		}
 	}
@@ -851,98 +765,16 @@ func (d *disambiguator) nameList(id string) []*nameValue {
 	return nil
 }
 
-func (d *disambiguator) distinct(members []string) []string {
-	byText := map[string][]string{}
-	var order []string
-	for _, id := range members {
-		t := d.renderText(id)
-		if _, ok := byText[t]; !ok {
-			order = append(order, t)
-		}
-		byText[t] = append(byText[t], id)
-	}
-	var out []string
-	for _, t := range order {
-		out = append(out, byText[t][0])
-	}
-	return out
-}
-
-type ambigSnapshot struct {
-	id     string
-	names  int
-	givens map[string]int
-}
-
-func (d *disambiguator) snapshot(members []string) []ambigSnapshot {
-	var out []ambigSnapshot
-	for _, id := range members {
-		cfg := d.config(id)
-		g := map[string]int{}
-		for k, v := range cfg.givens {
-			g[k] = v
-		}
-		out = append(out, ambigSnapshot{id: id, names: cfg.extraNames, givens: g})
-	}
-	return out
-}
-
-func (d *disambiguator) restore(snap []ambigSnapshot) {
-	for _, s := range snap {
-		cfg := d.config(s.id)
-		cfg.extraNames = s.names
-		cfg.givens = s.givens
-	}
-}
-
-func (d *disambiguator) nextGivenLevel(members []string) int {
-	level := givenInitials
-	for _, id := range members {
-		cfg := d.config(id)
-		for _, g := range d.nameStrings(id) {
-			if cfg.givens[g] >= level {
-				level = cfg.givens[g] + 1
-			}
-		}
-	}
-	if strings.HasSuffix(d.citOpt("givenname-disambiguation-rule"), "-with-initials") && level > givenInitials {
-		return givenFull + 1
-	}
-	return level
-}
-
-func (d *disambiguator) applyGiven(id string, level int, rule string) {
-	cfg := d.config(id)
-	givens := d.nameStrings(id)
-	if len(givens) == 0 {
-		return
-	}
-	switch rule {
-	case "primary-name", "primary-name-with-initials":
-		if cfg.givens[givens[0]] < level {
-			cfg.givens[givens[0]] = level
-		}
-	default:
-		for _, g := range givens {
-			if cfg.givens[g] < level {
-				cfg.givens[g] = level
-			}
-		}
-	}
-}
-
 func (d *disambiguator) sortForSuffix(members []string) []string {
 	if d.e.style.bibliography != nil {
 		if s := d.e.style.bibliography.kid("sort"); s != nil {
 			var items []*item
-			index := map[string]int{}
-			for i, id := range members {
+			for _, id := range members {
 				it := d.e.items[id]
 				if it == nil {
 					continue
 				}
 				items = append(items, it)
-				index[id] = i
 			}
 			sorted := d.e.sortItems(items, "bibliography", s)
 			var out []string
@@ -957,7 +789,7 @@ func (d *disambiguator) sortForSuffix(members []string) []string {
 	return members
 }
 
-func (c *ctx) disambigGiven(optNode *node, nv *nameValue) (*rt, bool) {
+func (c *ctx) disambigGiven(optNode *node, nv *nameValue, index int) (*rt, bool) {
 	if c.noDisambig {
 		return nil, false
 	}
@@ -967,7 +799,7 @@ func (c *ctx) disambigGiven(optNode *node, nv *nameValue) (*rt, bool) {
 	if c.it == nil || nv.given == "" {
 		return nil, false
 	}
-	level := c.e.disambig.givenLevel(c.it.id, nv.given)
+	level := c.e.disambig.givenLevel(c.it.id, nv, index)
 	switch level {
 	case givenFull:
 		return c.namePart(optNode, "given", nv.given, true), true
@@ -991,14 +823,14 @@ func (c *ctx) disambigGiven(optNode *node, nv *nameValue) (*rt, bool) {
 	return nil, false
 }
 
-func (c *ctx) disambigHasGiven(nv *nameValue) bool {
+func (c *ctx) disambigHasGiven(nv *nameValue, index int) bool {
 	if c.noDisambig {
 		return false
 	}
 	if c.e == nil || c.e.disambig == nil || c.it == nil || nv.given == "" {
 		return false
 	}
-	return c.e.disambig.givenLevel(c.it.id, nv.given) > givenDefault
+	return c.e.disambig.givenLevel(c.it.id, nv, index) > givenDefault
 }
 
 func (c *ctx) disambigExtraNames(names int) int {

@@ -61,11 +61,18 @@ func (e *engine) makeBibliography() *bibResult {
 	var ids [][]string
 	maxOffset := 0
 	substitute, hasSubstitute := bib.attrs["subsequent-author-substitute"]
-	prevAuthor := ""
+	var subState *bibSubState
+	if hasSubstitute {
+		subState = &bibSubState{
+			substitute: substitute,
+			rule:       e.subsequentAuthorRule(),
+		}
+	}
 	for idx, it := range items {
 		c := e.newCtx(it, "bibliography")
 		c.citationNumber = e.citationNumbers[it.id]
 		c.yearSuffix = e.yearSuffixFor(it.id)
+		c.bibSub = subState
 		var r *rt
 		if bib.attr("second-field-align") != "" {
 			r = c.renderLayoutSecondField(layout)
@@ -75,9 +82,9 @@ func (e *engine) makeBibliography() *bibResult {
 		if r == nil {
 			r = &rt{text: ""}
 		}
-		if hasSubstitute {
-			r = e.applySubsequentAuthor(r, layout, it, substitute, prevAuthor)
-			_, prevAuthor = e.itemAuthorText(it, layout, "bibliography")
+		if subState != nil && !c.bibSubDone {
+			subState.prevRendered = ""
+			subState.prevShown = nil
 		}
 		typographicTree(r, e.loc)
 		text := r.render(f)

@@ -7,7 +7,7 @@ import (
 
 var (
 	reParticleFamily = regexp.MustCompile(`^([^ ]+(?:-|\x{02bb}|\x{2019}| |') *)(.+)$`)
-	reParticleGiven  = regexp.MustCompile(`([^ ]+(?:\x{02bb} |\x{2019} | |' ) *)$`)
+	reParticleGiven  = regexp.MustCompile(`\s+([^\s]+)$`)
 	reParticleLead   = regexp.MustCompile(`^[-'\x{02bb}\x{2019}\s]+`)
 	reGivenSuffix    = regexp.MustCompile(`\s*,!*\s*`)
 )

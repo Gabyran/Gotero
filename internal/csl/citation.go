@@ -20,52 +20,128 @@ func (e *engine) citationLayout() *node {
 	return e.style.citation.kid("layout")
 }
 
+type lastCiteInfo struct {
+	id          string
+	locator     string
+	label       string
+	hasLocator  bool
+	clusterSize int
+	noteIndex   int
+}
+
 type docState struct {
-	firstNote   map[string]int
-	seen        map[string]bool
-	lastCluster []string
-	lastNote    int
-	lastLocator map[string]string
-	notes       map[string]int
-	initialized bool
+	firstNote     map[string]int
+	seen          map[string]bool
+	notes         map[string]int
+	noteCiteCount map[int]int
+	lastInText    lastCiteInfo
+	hasLastInText bool
+	lastNoteCite  lastCiteInfo
+	hasLastNote   bool
 }
 
 func newDocState() *docState {
 	return &docState{
-		firstNote:   map[string]int{},
-		seen:        map[string]bool{},
-		lastLocator: map[string]string{},
-		notes:       map[string]int{},
+		firstNote:     map[string]int{},
+		seen:          map[string]bool{},
+		notes:         map[string]int{},
+		noteCiteCount: map[int]int{},
 	}
 }
 
-func (s *docState) position(id, locator string, cluster []string, noteIndex, nearNote int) int {
-	if !s.seen[id] {
-		return posFirst
+func normLocatorLabel(label string) string {
+	l := strings.ReplaceAll(strings.TrimSpace(label), " ", "-")
+	if l == "" {
+		return "page"
 	}
-	if len(cluster) == 1 && len(s.lastCluster) == 1 && s.lastCluster[0] == id && (noteIndex == 0 || noteIndex == s.lastNote+1) {
-		if locator == s.lastLocator[id] {
-			return posIbid
-		}
-		return posIbidWithLocator
-	}
-	if nearNote > 0 && noteIndex > 0 {
-		if last, ok := s.notes[id]; ok && noteIndex-last <= nearNote {
-			return posNearNote
-		}
-	}
-	return posSubsequent
+	return l
 }
 
-func (s *docState) record(id, locator string, cluster []string, noteIndex int) {
-	if !s.seen[id] {
-		s.seen[id] = true
-		s.firstNote[id] = noteIndex
+func resolveIbid(prevHasLoc bool, prevLoc, prevLabel string, curHasLoc bool, curLoc, curLabel string) (int, bool) {
+	if !prevHasLoc {
+		if !curHasLoc {
+			return posIbid, true
+		}
+		return posIbidWithLocator, true
 	}
-	s.notes[id] = noteIndex
-	s.lastLocator[id] = locator
-	s.lastCluster = cluster
-	s.lastNote = noteIndex
+	if !curHasLoc {
+		return posSubsequent, false
+	}
+	if curLoc == prevLoc && curLabel == prevLabel {
+		return posIbid, true
+	}
+	return posIbidWithLocator, true
+}
+
+func (s *docState) position(ci citeItem, clusterLen, noteIndex, nearNote int) (int, bool) {
+	if !s.seen[ci.id] {
+		return posFirst, false
+	}
+	near := false
+	if noteIndex > 0 {
+		if last, ok := s.notes[ci.id]; ok && noteIndex-last <= nearNote {
+			near = true
+		}
+	}
+	curLoc := strings.TrimSpace(ci.locator)
+	curHasLoc := curLoc != ""
+	curLabel := normLocatorLabel(ci.label)
+	if clusterLen == 1 {
+		if noteIndex == 0 {
+			if s.hasLastInText && s.lastInText.clusterSize == 1 && s.lastInText.id == ci.id {
+				if p, ok := resolveIbid(s.lastInText.hasLocator, s.lastInText.locator, s.lastInText.label, curHasLoc, curLoc, curLabel); ok {
+					return p, near
+				}
+			}
+		} else if s.hasLastNote && s.lastNoteCite.clusterSize == 1 && s.lastNoteCite.id == ci.id {
+			sameNote := noteIndex == s.lastNoteCite.noteIndex
+			adjSingleNote := noteIndex == s.lastNoteCite.noteIndex+1 && s.noteCiteCount[s.lastNoteCite.noteIndex] == 1
+			if sameNote || adjSingleNote {
+				if p, ok := resolveIbid(s.lastNoteCite.hasLocator, s.lastNoteCite.locator, s.lastNoteCite.label, curHasLoc, curLoc, curLabel); ok {
+					return p, near
+				}
+			}
+		}
+	}
+	if near {
+		return posNearNote, true
+	}
+	return posSubsequent, false
+}
+
+func (s *docState) recordItem(ci citeItem, noteIndex int) {
+	if !s.seen[ci.id] {
+		s.seen[ci.id] = true
+		s.firstNote[ci.id] = noteIndex
+	}
+	if noteIndex > 0 {
+		s.notes[ci.id] = noteIndex
+	}
+}
+
+func (s *docState) recordCluster(rendered []renderedItem, noteIndex int) {
+	if len(rendered) == 0 {
+		return
+	}
+	info := lastCiteInfo{
+		clusterSize: len(rendered),
+		noteIndex:   noteIndex,
+	}
+	if len(rendered) == 1 {
+		ci := rendered[0].ci
+		info.id = ci.id
+		info.locator = strings.TrimSpace(ci.locator)
+		info.hasLocator = info.locator != ""
+		info.label = normLocatorLabel(ci.label)
+	}
+	if noteIndex == 0 {
+		s.lastInText = info
+		s.hasLastInText = true
+	} else {
+		s.noteCiteCount[noteIndex]++
+		s.lastNoteCite = info
+		s.hasLastNote = true
+	}
 }
 
 func clusterIDs(items []citeItem) []string {
@@ -97,6 +173,7 @@ type renderedItem struct {
 	noAuthorRT *rt
 	text       string
 	noAuthor   string
+	author     string
 	number     int
 	suffix     string
 }
@@ -116,10 +193,10 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 	if s := citeNode.kid("sort"); s != nil {
 		items = e.sortCiteItems(items, s)
 	}
-	ids := clusterIDs(items)
+	_ = clusterIDs
 	nearNote := e.nearNoteDistance()
 	rendered := make([]renderedItem, 0, len(items))
-	prevID, prevLocator := "", ""
+	prevID, prevLoc, prevLabel, prevHasLoc := "", "", "", false
 	for i := range items {
 		ci := items[i]
 		it := e.items[ci.id]
@@ -127,21 +204,30 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 			continue
 		}
 		pos := posFirst
+		near := false
 		if st != nil {
-			pos = st.position(ci.id, ci.locator, ids, cit.noteIndex, nearNote)
+			pos, near = st.position(ci, len(items), cit.noteIndex, nearNote)
 		}
+		curLoc := strings.TrimSpace(ci.locator)
+		curHasLoc := curLoc != ""
+		curLabel := normLocatorLabel(ci.label)
 		if i > 0 && ci.id == prevID && len(items) > 1 {
-			if ci.locator == prevLocator {
-				pos = posIbid
-			} else {
-				pos = posIbidWithLocator
+			if p, ok := resolveIbid(prevHasLoc, prevLoc, prevLabel, curHasLoc, curLoc, curLabel); ok {
+				pos = p
 			}
 		}
-		prevID, prevLocator = ci.id, ci.locator
+		if ci.hasPosition {
+			pos = ci.position
+		}
+		if ci.hasNearNote {
+			near = ci.nearNote
+		}
+		prevID, prevLoc, prevLabel, prevHasLoc = ci.id, curLoc, curLabel, curHasLoc
 		c := e.newCtx(it, "citation")
 		c.cite = &ci
 		c.noteIndex = cit.noteIndex
 		c.position = pos
+		c.nearNote = near
 		c.suppressAuthor = ci.suppressAuthor
 		c.yearSuffix = e.yearSuffixFor(ci.id)
 		c.citationNumber = e.citationNumbers[ci.id]
@@ -150,6 +236,9 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 		}
 		if st != nil {
 			c.firstRefNote = st.firstNote[ci.id]
+		}
+		if ci.firstRefNote > 0 {
+			c.firstRefNote = ci.firstRefNote
 		}
 		var r *rt
 		if ci.authorOnly {
@@ -160,6 +249,9 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 		if r == nil || r.empty() {
 			continue
 		}
+		if st != nil {
+			st.recordItem(ci, cit.noteIndex)
+		}
 		text := r.plain()
 		noAuthor := ""
 		var noAuthorRT *rt
@@ -168,6 +260,7 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 			c2.cite = &ci
 			c2.noteIndex = cit.noteIndex
 			c2.position = pos
+			c2.nearNote = near
 			c2.suppressAuthor = true
 			c2.yearSuffix = c.yearSuffix
 			c2.citationNumber = c.citationNumber
@@ -205,25 +298,38 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 				noAuthor = noAuthor + sufText
 			}
 		}
+		author := ""
+		if !ci.authorOnly && citeNode.attr("cite-group-delimiter") != "" && citeNode.attr("collapse") == "" {
+			author = e.citationAuthorString(it, layout)
+		}
 		rendered = append(rendered, renderedItem{
 			ci:         ci,
 			rt:         r,
 			noAuthorRT: noAuthorRT,
 			text:       text,
 			noAuthor:   noAuthor,
+			author:     author,
 			number:     c.citationNumber,
 			suffix:     c.yearSuffix,
 		})
 	}
 	joined := e.collapseCluster(citeNode, rendered)
 	if joined == nil {
-		if e.previewEmptyError {
+		onlyAuthor := len(items) > 0
+		for _, ci := range items {
+			if !ci.authorOnly {
+				onlyAuthor = false
+				break
+			}
+		}
+		if !onlyAuthor && len(items) > 0 {
 			c := e.newCtx(nil, "citation")
 			r := c.finish(layout, txt("[CSL STYLE ERROR: reference with no printed form.]"))
 			if r != nil {
 				typographicTree(r, e.loc)
 				return r.render(formatByName(e.formatName))
 			}
+			return "[CSL STYLE ERROR: reference with no printed form.]"
 		}
 		return "[NO_PRINTED_FORM]"
 	}
@@ -257,9 +363,7 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 		capitalizeLeadingTerm(inner, e.loc)
 	}
 	if st != nil {
-		for _, ri := range rendered {
-			st.record(ri.ci.id, ri.ci.locator, ids, cit.noteIndex)
-		}
+		st.recordCluster(rendered, cit.noteIndex)
 	}
 	return inner.render(formatByName(e.formatName))
 }
@@ -353,7 +457,11 @@ func (e *engine) collapseCluster(citeNode *node, items []renderedItem) *rt {
 				skip = true
 			}
 			if !skip {
-				parts = append(parts, txt(layoutDelim))
+				d := layoutDelim
+				if citeGroupDelim != "" && prev.author != "" && it.author == prev.author {
+					d = citeGroupDelim
+				}
+				parts = append(parts, txt(d))
 			}
 		}
 		parts = append(parts, it.rt)
@@ -362,43 +470,42 @@ func (e *engine) collapseCluster(citeNode *node, items []renderedItem) *rt {
 }
 
 func capitalizeLeadingTerm(r *rt, loc *localeSet) {
-	ibid, ok := loc.term("ibid", "long", false)
-	if !ok || ibid == "" {
-		return
-	}
 	var leaves []leafRef
 	collectLeaves(r, &leaves)
 	prev := ""
-	seen := 0
 	for _, lf := range leaves {
 		text := lf.leaf.text
 		if strings.TrimSpace(text) == "" {
 			prev += text
 			continue
 		}
-		if strings.HasPrefix(text, ibid) {
-			if sentenceStartAfter(prev) {
-				r := []rune(text)
-				r[0] = unicode.ToUpper(r[0])
-				lf.leaf.text = string(r)
+		if lf.leaf.isTerm && sentenceStartAfter(prev) {
+			rs := []rune(text)
+			idx := 0
+			for idx < len(rs) && isSpaceRune(rs[idx]) {
+				idx++
 			}
-			return
+			if idx < len(rs) {
+				rs[idx] = unicode.ToUpper(rs[idx])
+				lf.leaf.text = string(rs)
+			}
 		}
-		prev += text
-		seen++
-		if seen > 1 {
-			return
-		}
+		prev += lf.leaf.text
 	}
 }
 
 func sentenceStartAfter(prefix string) bool {
+	openStripped := strings.TrimLeft(prefix, "([{\"'“‘«\u202f\u00a0 ")
+	if openStripped == "" {
+		return true
+	}
 	trimmed := strings.TrimRight(prefix, "\"'\u201d\u2019\u00bb\u202f\u00a0 ")
 	if trimmed == "" {
 		return true
 	}
-	last := trimmed[len(trimmed)-1]
-	if strings.ContainsRune(".!?:;", rune(last)) && strings.Contains(trimmed, " ") {
+	rs := []rune(trimmed)
+	last := rs[len(rs)-1]
+	if strings.ContainsRune(".!?", last) && strings.Contains(trimmed, " ") && strings.HasSuffix(prefix, " ") {
 		return true
 	}
 	return false
@@ -545,6 +652,9 @@ func (e *engine) collapseYear(items []renderedItem, mode, layoutDelim, innerDeli
 			out = append(out, group[0].rt)
 			prevItem, prevCollapsed, havePrev = group[0], false, true
 			for _, it := range group[1:] {
+				if it.noAuthor == "" && strings.TrimSpace(it.ci.locator) == "" && it.ci.suffix == "" {
+					continue
+				}
 				d := delimFor(prevItem, prevCollapsed, true)
 				if it.noAuthorRT != nil {
 					out = append(out, txt(d), it.noAuthorRT)

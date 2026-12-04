@@ -185,6 +185,15 @@ func (it *item) parseNoteFields() {
 			lines[i] = ""
 			continue
 		}
+		if dateVariables[key] {
+			if _, exists := it.dates[key]; !exists {
+				if d := parseEDTFDate(val); d != nil {
+					it.dates[key] = d
+				}
+			}
+			lines[i] = ""
+			continue
+		}
 		if _, exists := it.fields[key]; !exists {
 			it.fields[key] = val
 			lines[i] = ""
@@ -387,4 +396,67 @@ func (it *item) field(name string) string {
 		return ""
 	}
 	return it.fields[name]
+}
+
+func parseEDTFDate(raw string) *dateValue {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	d := &dateValue{}
+	if strings.HasSuffix(raw, "~") || strings.HasSuffix(raw, "?") {
+		d.circa = true
+		raw = strings.TrimRight(raw, "~?")
+	}
+	parts := strings.SplitN(raw, "/", 2)
+	from, ok := parseEDTFPart(parts[0])
+	if !ok {
+		return &dateValue{literal: raw}
+	}
+	d.from = from
+	if len(parts) == 2 {
+		if to, ok2 := parseEDTFPart(parts[1]); ok2 {
+			d.to = to
+			d.hasRange = true
+		}
+	}
+	return d
+}
+
+func parseEDTFPart(s string) (datePart, bool) {
+	s = strings.TrimSpace(strings.TrimRight(s, "~?"))
+	if s == "" {
+		return datePart{}, false
+	}
+	neg := false
+	if strings.HasPrefix(s, "-") {
+		neg = true
+		s = s[1:]
+	}
+	segs := strings.Split(s, "-")
+	y, err := strconv.Atoi(segs[0])
+	if err != nil {
+		return datePart{}, false
+	}
+	if neg {
+		y = -y
+	}
+	dp := datePart{year: y, hasYear: true}
+	if len(segs) >= 2 {
+		if m, err := strconv.Atoi(segs[1]); err == nil {
+			if m >= 1 && m <= 12 {
+				dp.month = m
+				dp.hasMonth = true
+			} else if m >= 21 && m <= 24 {
+				dp.season = m - 20
+			}
+		}
+	}
+	if len(segs) >= 3 {
+		if day, err := strconv.Atoi(segs[2]); err == nil && day >= 1 && day <= 31 {
+			dp.day = day
+			dp.hasDay = true
+		}
+	}
+	return dp, true
 }

@@ -23,6 +23,11 @@ type citeItem struct {
 	suffix         string
 	suppressAuthor bool
 	authorOnly     bool
+	hasPosition    bool
+	position       int
+	firstRefNote   int
+	hasNearNote    bool
+	nearNote       bool
 }
 
 type ctx struct {
@@ -39,6 +44,7 @@ type ctx struct {
 	groups         []*groupFrame
 	cite           *citeItem
 	position       int
+	nearNote       bool
 	noteIndex      int
 	yearSuffix     string
 	citationNumber int
@@ -60,6 +66,10 @@ type ctx struct {
 	pendingQuoteAt int
 	usedVars       map[string]bool
 	nameCapture    *string
+	bibSub         *bibSubState
+	bibSubDone     bool
+	bibSubCleared  bool
+	disambigSeen   int
 }
 
 const (
@@ -218,11 +228,11 @@ func (c *ctx) renderNode(n *node) *rt {
 
 func nodeDecoAttrs(n *node) []decoAttr {
 	return []decoAttr{
-		{"font-style", n.attr("font-style"), false},
-		{"font-variant", n.attr("font-variant"), false},
-		{"font-weight", n.attr("font-weight"), false},
-		{"text-decoration", n.attr("text-decoration"), false},
 		{"vertical-align", n.attr("vertical-align"), false},
+		{"text-decoration", n.attr("text-decoration"), false},
+		{"font-weight", n.attr("font-weight"), false},
+		{"font-variant", n.attr("font-variant"), false},
+		{"font-style", n.attr("font-style"), false},
 	}
 }
 
@@ -338,6 +348,17 @@ func (c *ctx) renderKids(n *node) []*rt {
 	return out
 }
 
+func markRawQuotes(r *rt) *rt {
+	if r == nil {
+		return nil
+	}
+	r.rawQuotes = true
+	for _, k := range r.kids {
+		markRawQuotes(k)
+	}
+	return r
+}
+
 func (c *ctx) quoted(inner *rt, depth int) *rt {
 	openName, closeName := "open-quote", "close-quote"
 	if depth > 0 {
@@ -348,7 +369,14 @@ func (c *ctx) quoted(inner *rt, depth int) *rt {
 	if open == "" && closing == "" {
 		return inner
 	}
-	return concat(txt(open), inner, txt(closing))
+	var openRT, closeRT *rt
+	if open != "" {
+		openRT = &rt{text: open, presetQuote: 1}
+	}
+	if closing != "" {
+		closeRT = &rt{text: closing, presetQuote: 2}
+	}
+	return concat(openRT, inner, closeRT)
 }
 
 func (c *ctx) finish(n *node, inner *rt) *rt {
@@ -391,7 +419,7 @@ func (c *ctx) finishAffix(n *node, inner *rt, prefix, suffix string) *rt {
 		var parts []*rt
 		if prefix != "" {
 			if r := parseRichText(unescapeAffix(prefix)); r != nil {
-				parts = append(parts, r)
+				parts = append(parts, markRawQuotes(r))
 			}
 		}
 		parts = append(parts, inner)
@@ -399,7 +427,7 @@ func (c *ctx) finishAffix(n *node, inner *rt, prefix, suffix string) *rt {
 			suffix = adjustSuffix(inner.plain(), suffix)
 			if suffix != "" {
 				if r := parseRichText(unescapeAffix(suffix)); r != nil {
-					parts = append(parts, r)
+					parts = append(parts, markRawQuotes(r))
 				}
 			}
 		}
@@ -409,6 +437,9 @@ func (c *ctx) finishAffix(n *node, inner *rt, prefix, suffix string) *rt {
 		inner = c.applyDecoFrom(c.decoBase, inner, nodeDecoAttrs(n))
 	}
 	if d := n.attr("display"); d != "" {
+		if len(inner.deco) > 0 || inner.text != "" {
+			inner = &rt{kids: []*rt{inner}}
+		}
 		inner.display = d
 	}
 	return inner
@@ -481,6 +512,7 @@ func (c *ctx) isEnglishItem() bool {
 func (c *ctx) renderLayout(n *node) *rt {
 	parts := c.renderKids(n)
 	moveDisplayPunct(parts)
+	parts = hoistLeftMarginSpace(parts)
 	delim := n.attr("delimiter")
 	inner := joinAdjusted(parts, delim)
 	if suf := n.attr("suffix"); suf != "" && inner != nil {
@@ -498,6 +530,43 @@ func (c *ctx) renderLayout(n *node) *rt {
 		}
 	}
 	return c.finish(n, inner)
+}
+
+func hoistLeftMarginSpace(parts []*rt) []*rt {
+	for i, p := range parts {
+		if p == nil || p.empty() {
+			continue
+		}
+		if p.display == "left-margin" && takeLeadingOneSpace(p) {
+			out := make([]*rt, 0, len(parts)+1)
+			out = append(out, parts[:i]...)
+			out = append(out, txt(" "))
+			out = append(out, parts[i:]...)
+			return out
+		}
+		break
+	}
+	return parts
+}
+
+func takeLeadingOneSpace(r *rt) bool {
+	if r == nil {
+		return false
+	}
+	if r.text != "" {
+		if strings.HasPrefix(r.text, " ") {
+			r.text = r.text[1:]
+			return true
+		}
+		return false
+	}
+	for _, k := range r.kids {
+		if k == nil || k.empty() {
+			continue
+		}
+		return takeLeadingOneSpace(k)
+	}
+	return false
 }
 
 func moveDisplayPunct(parts []*rt) {
@@ -573,7 +642,7 @@ func (c *ctx) renderMacro(n *node) *rt {
 		}
 		return nil
 	}
-	if frame.success || frame.term {
+	if frame.success || frame.term || len(parts) > 0 {
 		if n := len(c.groups); n > 0 {
 			c.groups[n-1].success = true
 		}
@@ -660,7 +729,11 @@ func (c *ctx) renderText(n *node) *rt {
 			return nil
 		}
 		c.markTerm()
-		return c.finish(n, parseRichText(val))
+		inner := parseRichText(val)
+		if inner != nil && !n.has("text-case") {
+			markTermLeaves(inner)
+		}
+		return c.finish(n, inner)
 	}
 	if v, ok := n.attrs["value"]; ok {
 		if v == "" {
@@ -669,6 +742,25 @@ func (c *ctx) renderText(n *node) *rt {
 		return c.finish(n, parseRichText(v))
 	}
 	return nil
+}
+
+func markTermLeaves(r *rt) {
+	if r == nil {
+		return
+	}
+	if r.text != "" {
+		r.isTerm = true
+	}
+	for _, k := range r.kids {
+		markTermLeaves(k)
+	}
+}
+
+var cslNumberVariables = map[string]bool{
+	"chapter-number": true, "collection-number": true, "edition": true,
+	"issue": true, "number": true, "number-of-pages": true,
+	"number-of-volumes": true, "part-number": true, "printing-number": true,
+	"section": true, "supplement-number": true, "version": true, "volume": true,
 }
 
 func (c *ctx) escapeInput(s string) string {
@@ -686,7 +778,7 @@ func (c *ctx) renderGroup(n *node) *rt {
 		}
 		return nil
 	}
-	if frame.success || frame.term {
+	if frame.success || frame.term || len(parts) > 0 {
 		if n := len(c.groups); n > 0 {
 			c.groups[n-1].success = true
 		}
@@ -768,14 +860,14 @@ func (c *ctx) evalConditions(n *node) bool {
 		return ok && d.circa
 	})
 	add("locator", func(v string) bool {
-		if c.cite == nil || c.cite.locator == "" {
+		if c.cite == nil || strings.TrimSpace(c.cite.locator) == "" {
 			return false
 		}
-		label := c.cite.label
+		label := strings.ReplaceAll(c.cite.label, " ", "-")
 		if label == "" {
 			label = "page"
 		}
-		return label == v
+		return label == strings.ReplaceAll(v, " ", "-")
 	})
 	add("position", func(v string) bool {
 		return c.positionMatches(v)
@@ -784,7 +876,7 @@ func (c *ctx) evalConditions(n *node) bool {
 		if c.e == nil || c.e.disambig == nil || c.it == nil {
 			return false
 		}
-		return c.e.disambig.isAmbiguous(c.it.id)
+		return c.e.disambig.evalCond(c)
 	})
 	if len(tests) == 0 {
 		return true
@@ -871,7 +963,7 @@ func (c *ctx) positionMatches(v string) bool {
 	case "ibid-with-locator":
 		return c.position == posIbidWithLocator
 	case "near-note":
-		return c.position == posNearNote
+		return c.nearNote || c.position == posNearNote
 	}
 	return false
 }
@@ -912,8 +1004,8 @@ func (c *ctx) variableString(name, form string) (string, bool) {
 	}
 	switch name {
 	case "locator":
-		if c.cite != nil && c.cite.locator != "" {
-			return c.manglePage(c.cite.locator), true
+		if c.cite != nil && strings.TrimSpace(c.cite.locator) != "" {
+			return c.mangleLocator(c.cite.locator), true
 		}
 		return "", false
 	case "year-suffix":
@@ -960,6 +1052,8 @@ func (c *ctx) variableString(name, form string) (string, bool) {
 	}
 	if name == "page" {
 		v = c.manglePage(v)
+	} else if cslNumberVariables[name] && isNumeric(v) {
+		v = reDigitHyphen.ReplaceAllString(v, "${1}\u2013${2}")
 	}
 	return v, true
 }
@@ -1118,8 +1212,9 @@ func isNumeric(s string) bool {
 	if s == "" {
 		return false
 	}
-	s = strings.ReplaceAll(s, "\\-", "-")
+	s = strings.ReplaceAll(s, "\\-", "\uE000")
 	s = strings.ReplaceAll(s, "–", "-")
+	s = strings.ReplaceAll(s, "-", " ")
 	s = strings.ReplaceAll(s, " and ", " ")
 	s = strings.ReplaceAll(s, "&", " ")
 	s = strings.ReplaceAll(s, ",", " ")
