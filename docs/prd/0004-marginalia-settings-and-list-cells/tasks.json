@@ -367,6 +367,41 @@
         "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
       ],
       "rollback": "按 PR revert；偏好键不变"
+    },
+    {
+      "id": "WP-14",
+      "title": "阅读器下半页（批注颜色、文库里的批注、阅读热度）、引用页合并快速复制、高级页连接状态",
+      "wave": 3,
+      "status": "in_progress",
+      "owner_role": "Hydrogen",
+      "depends_on": [
+        "WP-12"
+      ],
+      "allowed_paths": [
+        "internal/app/settings_panes.go",
+        "internal/app/annotcolors_settings.go",
+        "internal/app/settings_reader_annot.go",
+        "internal/app/settings_reader_annot_test.go",
+        "internal/i18n/locales/en-US.ui-wp14.json"
+      ],
+      "existing_refs": [
+        "internal/app/settings_panes.go",
+        "internal/app/annotcolors_settings.go",
+        "internal/app/heat_ui.go"
+      ],
+      "acceptance": [
+        "批注颜色照画板：节标题行右侧「n / 12」与「恢复默认」；卡片内一排圆色块（选中描边加粗、色名在下、末尾「+ 添加」），下方灰底编辑条：名字、颜色、左移、右移、删除；说明一行；「选中文字时」「便签…用一次就松开」两行移进这张卡",
+        "文库里的批注单独一节：每种颜色一行，左侧色点、色名、只读数（有才写），右侧条数和「改成…」，行底按条数占比铺 10% 色条",
+        "阅读热度：开关行（右侧 Switch）+「在标题下方显示阅读进度」从打开卡移来 + 热力图颜色与浓淡做成卡片行 + 有旧版 Ethereal 记录时一行导入 + 记录总数行右侧红字「清除全部…」，不改 heat_ui.go，在新文件里重画",
+        "引用页：快速复制（拖进 Word/⌘⇧C 的格式、语言、带格式复制）从导出页移到引用页默认样式卡；已装样式列表不再定高截半行，样式行标出「复制引文」「拖放」用途，删除改成右键菜单，底部写「右键一个样式可以删掉」",
+        "高级页去掉底部「启动中… · translators 路径」那行，连接器状态改成联网查询卡里的一行；偏好键全部不变"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck ./internal/i18n",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；偏好键与批注颜色数据不变"
     }
   ]
 }
