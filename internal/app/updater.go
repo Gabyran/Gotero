@@ -111,21 +111,23 @@ type updateSnapshot struct {
 
 // updaterManager 管理更新检查、下载安装、重启触发与偏好持久化。
 type updaterManager struct {
-	mu      sync.Mutex
-	st      *store.Store
-	backend updateBackend
-	notify  func()
-	now     func() time.Time
+	mu          sync.Mutex
+	st          *store.Store
+	backend     updateBackend
+	notify      func()
+	onOpenAbout func()
+	now         func() time.Time
 
-	status        updateStatus
-	candidate     *updateCandidate
-	progress      int
-	downloaded    int64
-	total         int64
-	errMsg        string
-	autoCheck     bool
-	prereleases   bool
-	lastCheckedAt string
+	status         updateStatus
+	candidate      *updateCandidate
+	progress       int
+	downloaded     int64
+	total          int64
+	errMsg         string
+	autoCheck      bool
+	prereleases    bool
+	lastCheckedAt  string
+	toastDismissed bool
 }
 
 var (
@@ -141,9 +143,11 @@ func (a *App) updater() *updaterManager {
 	defer updaterRegistryMu.Unlock()
 	if u, ok := updaterRegistry[a]; ok {
 		u.bindStore(a.st)
+		u.ensureOpenAbout(a.openAbout)
 		return u
 	}
 	u := newUpdaterManager(a.st, mygoUpdateBackend{}, a.notifyAboutUpdate, time.Now)
+	u.onOpenAbout = a.openAbout
 	updaterRegistry[a] = u
 	return u
 }
@@ -154,9 +158,54 @@ func (a *App) setUpdaterBackend(b updateBackend) {
 }
 
 func (a *App) notifyAboutUpdate() {
-	if a != nil && a.aboutWin != nil {
+	if a == nil {
+		return
+	}
+	if a.aboutWin != nil {
 		a.aboutWin.Update(func() {})
 	}
+	if a.win != nil {
+		a.win.Update(func() {})
+	}
+}
+
+func (u *updaterManager) ensureOpenAbout(fn func()) {
+	if fn == nil {
+		return
+	}
+	u.mu.Lock()
+	if u.onOpenAbout == nil {
+		u.onOpenAbout = fn
+	}
+	u.mu.Unlock()
+}
+
+func (u *updaterManager) setOpenAbout(fn func()) {
+	u.mu.Lock()
+	u.onOpenAbout = fn
+	u.mu.Unlock()
+}
+
+func (u *updaterManager) openAbout() {
+	u.mu.Lock()
+	fn := u.onOpenAbout
+	u.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+func (u *updaterManager) toastIsDismissed() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.toastDismissed
+}
+
+func (u *updaterManager) dismissToast() {
+	u.mu.Lock()
+	u.toastDismissed = true
+	u.mu.Unlock()
+	u.emitChange()
 }
 
 func newUpdaterManager(st *store.Store, backend updateBackend, notify func(), now func() time.Time) *updaterManager {
