@@ -159,6 +159,7 @@
       "allowed_paths": [
         "internal/app/webdav_sync_ui.go",
         "internal/app/webdav_sync_ui_test.go",
+        "internal/app/webdav_sync_test.go",
         "internal/i18n/locales/en-US.ui-wp6.json"
       ],
       "existing_refs": [
@@ -263,6 +264,7 @@
         "internal/app/cited_settings.go",
         "internal/app/cited_settings_test.go",
         "internal/app/cited_shots_test.go",
+        "internal/app/cited_test.go",
         "internal/i18n/locales/en-US.ui-wp10.json"
       ],
       "existing_refs": [
