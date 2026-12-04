@@ -389,15 +389,6 @@ func extractAIPrefs(all map[string]any, c *prefCollector) {
 		ps, s := src.read(all, c)
 		take(src.family, src.name, src.note, ps, s)
 	}
-	for _, x := range readExternalAI() {
-		take(x.family, x.name, "", x.providers, "")
-		r := PluginReceipt{ID: x.id, Name: x.name, Family: x.family, Route: RouteBuiltin, Reason: "不是 Zotero 插件，是本机的模型配置，并进 AI 问答"}
-		if x.carried != "" {
-			r.Carried = append(r.Carried, x.carried)
-		}
-		r.Notes = append(r.Notes, x.notes...)
-		c.extra = append(c.extra, r)
-	}
 	if len(providers) > 0 {
 		put := c.putFor(owner)
 		if _, _, ok := aichat.Resolve(providers, sel); !ok || sel == "" {

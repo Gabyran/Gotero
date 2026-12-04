@@ -81,6 +81,7 @@ type MigrateOptions struct {
 	RelayExtensionIDs  []string
 	SkipRelayPrefs     bool
 	SkipRelayXPIs      bool
+	ExternalAI         []ExternalAISource
 	Progress           func(Progress)
 	BeforeSwap         func() error
 }
@@ -507,15 +508,31 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	var relayRep RelayReport
 	var afterPreserve func(string) error
 	keepLocal := preserveLocalState(opts.PreserveLocalState)
-	if doRelay {
+	var externalAI int
+	if doRelay || len(opts.ExternalAI) > 0 {
 		afterPreserve = func(tmpDir string) error {
-			relayOpts := RelayOptions{
-				ExtensionIDs:   opts.RelayExtensionIDs,
-				SkipRelayPrefs: opts.SkipRelayPrefs,
-				SkipRelayXPIs:  opts.SkipRelayXPIs,
+			if doRelay {
+				relayOpts := RelayOptions{
+					ExtensionIDs:   opts.RelayExtensionIDs,
+					SkipRelayPrefs: opts.SkipRelayPrefs,
+					SkipRelayXPIs:  opts.SkipRelayXPIs,
+				}
+				var err error
+				if relayRep, err = RelayProfileInto(tmpDir, relaySummary, relayOpts); err != nil {
+					return err
+				}
 			}
-			var err error
-			relayRep, err = RelayProfileInto(tmpDir, relaySummary, relayOpts)
+			if len(opts.ExternalAI) == 0 {
+				return nil
+			}
+			db, err := store.Open(filepath.Join(tmpDir, "gotero.db"))
+			if err != nil {
+				return fmt.Errorf("importer: 打开新文库写入模型配置失败：%w", err)
+			}
+			externalAI, err = ApplyExternalAI(db, opts.ExternalAI)
+			if cerr := db.Close(); err == nil {
+				err = cerr
+			}
 			return err
 		}
 	}
@@ -538,6 +555,10 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	res.RelayedExtensions = relayRep.Extensions
 	if doRelay {
 		res.Receipts = withAIReceipt(withReadingReceipt(relaySummary.Receipts, res.ImportedReadTime, res.ImportedProgress), res.aiConvsByFamily)
+	}
+	res.ImportedExternalAI = externalAI
+	if externalAI > 0 {
+		res.Receipts = append(res.Receipts, externalAIReceipts(opts.ExternalAI)...)
 	}
 	report("完成", 1, 1)
 	return res, nil

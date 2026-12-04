@@ -52,6 +52,7 @@ type Result struct {
 	ImportedReadTime    int
 	ImportedProgress    int
 	ImportedAIConvs     int
+	ImportedExternalAI  int
 	PreservedAIConvs    int
 	aiConvsByFamily     map[string]int
 	Notice              string

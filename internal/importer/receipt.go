@@ -48,7 +48,6 @@ type receiptBits struct {
 type prefCollector struct {
 	byTarget map[string]RelayedPref
 	bits     map[string]*receiptBits
-	extra    []PluginReceipt
 }
 
 func newPrefCollector() *prefCollector {
@@ -165,11 +164,6 @@ func buildReceipts(exts []ProfileExtension, prefs []RelayedPref, autoExports []B
 			r.Carried = append(r.Carried, fmt.Sprintf("自动导出 .bib 任务 %d 个", len(autoExports)))
 		}
 		out = append(out, attachFamily(r, prefs, c))
-	}
-	if c != nil {
-		for _, r := range c.extra {
-			out = append(out, attachFamily(r, prefs, c))
-		}
 	}
 	return out
 }

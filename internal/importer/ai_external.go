@@ -17,35 +17,74 @@ import (
 	"github.com/egoist/mygo/plugins/sqlite"
 
 	"gotero/internal/aichat"
-)
-
-const (
-	familyCCSwitch = "ccswitch"
-	familyMagpie   = "magpie"
+	"gotero/internal/store"
 )
 
 var externalAIHome = os.UserHomeDir
 
 var magpieHTTP = &http.Client{Timeout: 2 * time.Second}
 
-type externalAI struct {
-	family, id, name string
-	providers        []aichat.Provider
-	carried          string
-	notes            []string
+type ExternalAISource struct {
+	ID        string
+	Name      string
+	Providers []aichat.Provider
+	Notes     []string
 }
 
-func readExternalAI() []externalAI {
+func DetectExternalAI() []ExternalAISource {
 	home, err := externalAIHome()
 	if err != nil || home == "" {
 		return nil
 	}
-	var out []externalAI
+	var out []ExternalAISource
 	if x, ok := readMagpie(home); ok {
 		out = append(out, x)
 	}
 	if x, ok := readCCSwitch(filepath.Join(home, ".cc-switch")); ok {
 		out = append(out, x)
+	}
+	return out
+}
+
+func ApplyExternalAI(db *store.Store, picked []ExternalAISource) (int, error) {
+	ps := aichat.ParseProviders(db.Pref(aichat.PrefProviders, ""))
+	n := len(ps)
+	for _, src := range picked {
+		for _, p := range src.Providers {
+			if !p.Usable() {
+				continue
+			}
+			ps = mergeAIProvider(ps, p)
+		}
+	}
+	added := len(ps) - n
+	if added == 0 {
+		return 0, nil
+	}
+	if err := db.SetPref(aichat.PrefProviders, aichat.EncodeProviders(ps)); err != nil {
+		return 0, err
+	}
+	if _, _, ok := aichat.Resolve(ps, db.Pref(aichat.PrefDefault, "")); ok && strings.TrimSpace(db.Pref(aichat.PrefDefault, "")) != "" {
+		return added, nil
+	}
+	p, m, _ := aichat.Resolve(ps, "")
+	return added, db.SetPref(aichat.PrefDefault, aichat.Selection(p.ID, m))
+}
+
+func externalAIReceipts(picked []ExternalAISource) []PluginReceipt {
+	var out []PluginReceipt
+	for _, src := range picked {
+		if len(src.Providers) == 0 {
+			continue
+		}
+		r := PluginReceipt{ID: src.ID, Name: src.Name, Family: src.ID, Route: RouteBuiltin, Reason: "不是 Zotero 插件，是你勾选的本机模型配置"}
+		if src.ID == "magpie" {
+			r.Carried = append(r.Carried, fmt.Sprintf("经 magpie 网关用它的 %d 个模型", len(src.Providers[0].Models)))
+		} else {
+			r.Carried = append(r.Carried, fmt.Sprintf("模型配置 %d 组并进 AI 问答", len(src.Providers)))
+		}
+		r.Notes = append(r.Notes, src.Notes...)
+		out = append(out, r)
 	}
 	return out
 }
@@ -59,15 +98,15 @@ type ccProvider struct {
 	cfg           map[string]any
 }
 
-func readCCSwitch(dir string) (externalAI, bool) {
+func readCCSwitch(dir string) (ExternalAISource, bool) {
 	rows, ok := ccSwitchFromDB(filepath.Join(dir, "cc-switch.db"))
 	if !ok {
 		rows, ok = ccSwitchFromJSON(filepath.Join(dir, "config.json"))
 	}
 	if !ok {
-		return externalAI{}, false
+		return ExternalAISource{}, false
 	}
-	x := externalAI{family: familyCCSwitch, id: "cc-switch", name: "CC Switch"}
+	x := ExternalAISource{ID: "cc-switch", Name: "CC Switch"}
 	var signIn, native, noModel []string
 	for _, r := range rows {
 		label := ccAppLabel[r.app]
@@ -83,7 +122,7 @@ func readCCSwitch(dir string) (externalAI, bool) {
 		case "":
 			p.ID = "ccswitch-" + r.app + "-" + shortID(r.id)
 			p.Name = display + " · " + label
-			x.providers = mergeAIProvider(x.providers, p)
+			x.Providers = mergeAIProvider(x.Providers, p)
 		case "signin":
 			signIn = append(signIn, display+"（"+label+"）")
 		case "native":
@@ -92,20 +131,17 @@ func readCCSwitch(dir string) (externalAI, bool) {
 			noModel = append(noModel, display+"（"+label+"）")
 		}
 	}
-	if len(x.providers) == 0 && len(signIn)+len(native)+len(noModel) == 0 {
-		return externalAI{}, false
-	}
-	if len(x.providers) > 0 {
-		x.carried = fmt.Sprintf("模型配置 %d 组并进 AI 问答", len(x.providers))
+	if len(x.Providers) == 0 && len(signIn)+len(native)+len(noModel) == 0 {
+		return ExternalAISource{}, false
 	}
 	if len(signIn) > 0 {
-		x.notes = append(x.notes, strings.Join(signIn, "、")+" 是账号登录，没有密钥可搬")
+		x.Notes = append(x.Notes, strings.Join(signIn, "、")+" 是账号登录，没有密钥可搬")
 	}
 	if len(native) > 0 {
-		x.notes = append(x.notes, strings.Join(native, "、")+" 走 Gemini 原生接口，AI 问答还接不了")
+		x.Notes = append(x.Notes, strings.Join(native, "、")+" 走 Gemini 原生接口，AI 问答还接不了")
 	}
 	if len(noModel) > 0 {
-		x.notes = append(x.notes, strings.Join(noModel, "、")+" 没写模型名，没搬")
+		x.Notes = append(x.Notes, strings.Join(noModel, "、")+" 没写模型名，没搬")
 	}
 	return x, true
 }
@@ -436,10 +472,10 @@ func magpieDir(home string) string {
 	return ""
 }
 
-func readMagpie(home string) (externalAI, bool) {
+func readMagpie(home string) (ExternalAISource, bool) {
 	dir := magpieDir(home)
 	if dir == "" {
-		return externalAI{}, false
+		return ExternalAISource{}, false
 	}
 	addr := "127.0.0.1:3425"
 	if raw, err := os.ReadFile(filepath.Join(dir, "gateway.json")); err == nil {
@@ -453,19 +489,18 @@ func readMagpie(home string) (externalAI, bool) {
 		}
 	}
 	base := "http://" + addr + "/v1"
-	x := externalAI{family: familyMagpie, id: "magpie", name: "magpie"}
+	x := ExternalAISource{ID: "magpie", Name: "magpie"}
 	models, live := magpieLiveModels(base)
 	if !live {
 		models = magpieConfiguredModels(dir)
 	}
 	if len(models) == 0 {
-		return externalAI{}, false
+		return ExternalAISource{}, false
 	}
-	x.providers = []aichat.Provider{{ID: "magpie", Name: "magpie", BaseURL: base, Key: "magpie", Protocol: aichat.ProtocolChat, Models: models}}
-	x.carried = fmt.Sprintf("经 magpie 网关用它的 %d 个模型", len(models))
-	x.notes = append(x.notes, "问答通过本机的 magpie 网关走，magpie 要开着；加服务、换密钥都在 magpie 里做")
+	x.Providers = []aichat.Provider{{ID: "magpie", Name: "magpie", BaseURL: base, Key: "magpie", Protocol: aichat.ProtocolChat, Models: models}}
+	x.Notes = append(x.Notes, "问答通过本机的 magpie 网关走，magpie 要开着；加服务、换密钥都在 magpie 里做")
 	if !live {
-		x.notes = append(x.notes, "迁移时 magpie 没开，模型列表按它的配置抄的，账号登录的那些（Claude 订阅等）没列进来")
+		x.Notes = append(x.Notes, "迁移时 magpie 没开，模型列表按它的配置抄的，账号登录的那些（Claude 订阅等）没列进来")
 	}
 	return x, true
 }
