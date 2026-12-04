@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image"
 	"testing"
 
@@ -28,11 +29,11 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	r, _ := demoNative(t, 4)
 	tt := ui.NewTester(r.view, 1240, 900)
 	settle(tt, 10)
-	if err := tt.Click("查找选项"); err != nil {
+	if err := tt.Click("页内查找"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
-	for _, want := range []string{"高亮所有", "区分大小写", "整词"} {
+	for _, want := range []string{"全部高亮", "区分大小写", "整词", "完成"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %v", want, tt.Texts())
 		}
@@ -44,8 +45,12 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	if plain == 0 {
 		t.Fatal("no hits for the demo text")
 	}
+	wantCount := fmt.Sprintf("第 1 处，共 %d 处", plain)
+	if !tt.HasText(wantCount) {
+		t.Fatalf("missing hit counter %q in %v", wantCount, tt.Texts())
+	}
 	if err := tt.Click("整词"); err != nil {
-		t.Fatalf("menu: %v", err)
+		t.Fatalf("checkbox: %v", err)
 	}
 	settle(tt, 2)
 	if !r.wholeWords || len(r.hits) >= plain {
@@ -54,26 +59,22 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	whole := len(r.hits)
 	r.query = "THE"
 	r.runSearch()
+	settle(tt, 2)
 	if len(r.hits) == 0 {
 		t.Fatal("a case insensitive search found nothing")
 	}
-	if err := tt.Click("查找选项"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
 	if err := tt.Click("区分大小写"); err != nil {
-		t.Fatalf("menu: %v", err)
+		t.Fatalf("checkbox: %v", err)
 	}
 	settle(tt, 2)
 	if !r.matchCase || len(r.hits) != 0 {
 		t.Fatalf("case sensitive search found %d hits of THE", len(r.hits))
 	}
-	if err := tt.Click("查找选项"); err != nil {
-		t.Fatal(err)
+	if !tt.HasText("没找到") {
+		t.Fatalf("missing not-found label in %v", tt.Texts())
 	}
-	settle(tt, 2)
 	if err := tt.Click("区分大小写"); err != nil {
-		t.Fatalf("menu: %v", err)
+		t.Fatalf("checkbox: %v", err)
 	}
 	settle(tt, 2)
 	if r.matchCase || len(r.hits) == 0 {
@@ -81,5 +82,12 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	}
 	if whole == 0 || whole >= plain {
 		t.Fatalf("whole word count %d of %d", whole, plain)
+	}
+	if err := tt.Click("完成"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if r.isFindOpen() {
+		t.Fatal("find bar stayed open after clicking 完成")
 	}
 }

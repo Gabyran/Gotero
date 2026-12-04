@@ -362,7 +362,7 @@ func TestReaderDarkDeviceGrayScannedPageNoStripes(t *testing.T) {
 		wantFG [3]uint8
 	}{
 		{"light", nil, [3]uint8{248, 248, 248}, [3]uint8{15, 15, 15}},
-		{"dark", themeOf("dark"), [3]uint8{0x2E, 0x34, 0x40}, [3]uint8{0xD8, 0xDE, 0xE9}},
+		{"dark", themeOf("dark"), [3]uint8{0x24, 0x27, 0x2D}, [3]uint8{0xD9, 0xD7, 0xD1}},
 		{"black", themeOf("black"), [3]uint8{0x00, 0x00, 0x00}, [3]uint8{0xFF, 0xFF, 0xFF}},
 		{"sepia", themeOf("sepia"), [3]uint8{0xF4, 0xEC, 0xD8}, [3]uint8{0x5B, 0x46, 0x36}},
 	}
