@@ -25,7 +25,7 @@ var readerThemeDefs = []readerThemeDef{
 	{id: "", label: "原始", bg: [3]uint8{255, 255, 255}, fg: [3]uint8{0, 0, 0}},
 	{id: "snow", label: "雪色", bg: [3]uint8{0xEC, 0xEF, 0xF4}, fg: [3]uint8{0x3B, 0x42, 0x52}},
 	{id: "sepia", label: "棕褐", bg: [3]uint8{0xF4, 0xEC, 0xD8}, fg: [3]uint8{0x5B, 0x46, 0x36}},
-	{id: "dark", label: "深色", bg: [3]uint8{0x2E, 0x34, 0x40}, fg: [3]uint8{0xD8, 0xDE, 0xE9}, dark: true},
+	{id: "dark", label: "深色", bg: [3]uint8{0x24, 0x27, 0x2D}, fg: [3]uint8{0xD9, 0xD7, 0xD1}, dark: true},
 	{id: "black", label: "黑色", bg: [3]uint8{0, 0, 0}, fg: [3]uint8{255, 255, 255}, invert: true, dark: true},
 }
 

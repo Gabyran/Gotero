@@ -50,6 +50,18 @@ func (r *nativeReader) toggleContext() {
 	}
 }
 
+func (r *nativeReader) toggleAIChat() {
+	switch {
+	case !r.notes.open:
+		r.notes.open = true
+		r.setContextTab(paneAIChat)
+	case r.contextTab() == paneAIChat:
+		r.notes.open = false
+	default:
+		r.setContextTab(paneAIChat)
+	}
+}
+
 func (r *nativeReader) contextPane(c *ui.Context) {
 	t := c.Theme()
 	w := float32(ctxPaneWidth)

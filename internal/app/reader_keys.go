@@ -15,6 +15,8 @@ func (r *nativeReader) shortcuts(c *ui.Context) {
 	c.OnShortcut(ui.Cmd, ui.KeyMinus, r.zoomOut)
 	c.OnShortcut(ui.Cmd, ui.Key0, r.zoomReset)
 	c.OnShortcut(ui.Cmd, ui.KeyF, r.findInDocument)
+	c.OnShortcut(ui.Cmd, ui.KeyG, func() { r.stepHit(1) })
+	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyG, func() { r.stepHit(-1) })
 	c.OnShortcut(ui.Cmd|ui.Alt, ui.KeyG, r.focusPageBox)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, r.navigateBack)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, r.navigateForward)
@@ -29,7 +31,7 @@ func (r *nativeReader) zoomOut() { r.zoomBy(1/1.1, r.viewW/2, r.viewH/2) }
 
 func (r *nativeReader) zoomReset() { r.setScale(scalePageWidth) }
 
-func (r *nativeReader) findInDocument() { r.focusSearch = true }
+func (r *nativeReader) findInDocument() { r.setFindOpen(true) }
 
 func (r *nativeReader) scrollBy(dy float32) {
 	if r.layout == nil {
@@ -180,7 +182,8 @@ func (r *nativeReader) pageBox(c *ui.Context, t *ui.Theme) {
 	if !r.pageEditing {
 		r.pageDraft = r.pageLabel(cur)
 	}
-	in := ui.TextInputBase(c.Key("page-box"), &r.pageDraft).Width(40).FontSize(12).TextColor(t.TextMuted).
+	in := ui.TextInputBase(c.Key("page-box"), &r.pageDraft).Width(40).Height(24).Radius(5).
+		Background(t.Surface).Border(1, t.Border).FontSize(12).TextColor(t.Text).
 		Label("页码").Tooltip("页码").Justify(ui.Center)
 	if r.pageBoxFocus {
 		r.pageBoxFocus = false

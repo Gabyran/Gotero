@@ -197,6 +197,37 @@ func (r *nativeReader) saveThemeEditor() {
 	r.saveCustomThemes(list)
 }
 
+func (r *nativeReader) openThemePanel(dark bool) {
+	r.themes.open = true
+	r.loadCustomThemes()
+	r.syncPageTheme(dark)
+}
+
+func (r *nativeReader) currentThemeDisplayName() string {
+	pid := r.paperID()
+	if pid != "" && pid != paperAuto {
+		if pid == "white" {
+			return tr("纸白")
+		}
+		if def, ok := paperThemeDef(pid); ok {
+			return tr(def.label)
+		}
+	}
+	if r.themeID == "" {
+		return tr("纸白")
+	}
+	if def, ok := r.themeDef(r.themeID); ok {
+		return tr(def.label)
+	}
+	return tr("纸白")
+}
+
+func (r *nativeReader) themeOverlays(c *ui.Context, anchor ui.Element) {
+	ui.Popover(c, anchor, &r.themes.open, func() { r.themePanel(c) })
+	r.themeEditor(c)
+	r.paperColorDialog(c)
+}
+
 func (r *nativeReader) themeMenu(c *ui.Context) {
 	t := c.Theme()
 	btn := ui.Button(c.Key("reader-theme"), "").Label(tr("主题")).Tooltip(tr("主题")).Padding(2, 4).Radius(4)
@@ -213,9 +244,7 @@ func (r *nativeReader) themeMenu(c *ui.Context) {
 			r.syncPageTheme(t.Dark)
 		}
 	}
-	ui.Popover(c, btn, &r.themes.open, func() { r.themePanel(c) })
-	r.themeEditor(c)
-	r.paperColorDialog(c)
+	r.themeOverlays(c, btn)
 }
 
 func (r *nativeReader) themePanel(c *ui.Context) {
