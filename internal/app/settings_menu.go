@@ -339,7 +339,7 @@ func (a *App) menuPreviewColumn(c *ui.Context, t *ui.Theme, st *itemMenuConfigSt
 				}
 				for _, name := range subGroups {
 					ui.Row(c).Padding(2, 8).Radius(4).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, tr(name)).FontSize(12).MaxLines(1).Ellipsis("…").Grow(1).Label(tr(name)+" ›")
+						ui.Text(c, tr(name)).FontSize(12).MaxLines(1).Ellipsis("…").Grow(1).Label(tr(name) + " ›")
 						ui.Text(c, "›").FontSize(12).TextColor(t.TextMuted).Shrink(0)
 					})
 				}
