@@ -114,7 +114,8 @@ func (a *App) newMCPHandler() http.Handler {
 			if acc == ops.AccessRead {
 				return true
 			}
-			return a.st != nil && a.st.PrefBool(prefMCPWriteEnabled, false)
+			st := a.currentStore()
+			return st != nil && st.PrefBool(prefMCPWriteEnabled, false)
 		},
 	)
 }

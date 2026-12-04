@@ -558,7 +558,7 @@ func registerScholarActions(r *Registry) {
 	r.Register(Action{
 		Name:        "prefs.get",
 		MCPName:     "get_pref",
-		Description: "Read a preference value.",
+		Description: "Read a non-sensitive preference value.",
 		Access:      AccessRead,
 		InputSchema: ObjectSchema(map[string]any{
 			"key":      StringProp("preference key"),
@@ -576,6 +576,9 @@ func registerScholarActions(r *Registry) {
 			if key == "" {
 				return Result{}, fmt.Errorf("%w: key is required", ErrInvalidInput)
 			}
+			if isProtectedPrefKey(key) {
+				return Result{}, fmt.Errorf("%w: preference %q is protected", ErrForbidden, key)
+			}
 			st, _, err := RequireStore(env)
 			if err != nil {
 				return Result{}, err
@@ -587,7 +590,7 @@ func registerScholarActions(r *Registry) {
 	r.Register(Action{
 		Name:        "prefs.set",
 		MCPName:     "set_pref",
-		Description: "Write a preference value.",
+		Description: "Write a non-sensitive preference value.",
 		Access:      AccessWrite,
 		InputSchema: ObjectSchema(map[string]any{
 			"key":   StringProp("preference key"),
@@ -604,6 +607,9 @@ func registerScholarActions(r *Registry) {
 			key := strings.TrimSpace(in.Key)
 			if key == "" {
 				return Result{}, fmt.Errorf("%w: key is required", ErrInvalidInput)
+			}
+			if isProtectedPrefKey(key) {
+				return Result{}, fmt.Errorf("%w: preference %q is protected", ErrForbidden, key)
 			}
 			st, _, err := RequireStore(env)
 			if err != nil {
@@ -783,4 +789,52 @@ func int64ArrayProp(description string) map[string]any {
 		"description": description,
 		"items":       map[string]any{"type": "integer"},
 	}
+}
+
+// isProtectedPrefKey rejects credentials, API keys, paired client tokens, and
+// security-gate switches from generic prefs.get / prefs.set access.
+func isProtectedPrefKey(key string) bool {
+	k := strings.ToLower(strings.TrimSpace(key))
+	if k == "" {
+		return false
+	}
+	protectedPrefixes := []string{
+		"mcp.",
+		"langtr.key.",
+		"capture.pairedclients",
+	}
+	for _, p := range protectedPrefixes {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	protectedExact := map[string]bool{
+		"ai.providers":          true,
+		"sync.webdav.password":  true,
+		"sync.webdav.username":  true,
+		"jrank.easyscholarkey":  true,
+		"search.googlebookskey": true,
+	}
+	if protectedExact[k] {
+		return true
+	}
+	protectedSubstrings := []string{
+		"password",
+		"passwd",
+		"secret",
+		"token",
+		"apikey",
+		"api_key",
+		"api.key",
+		"auth",
+		"credential",
+		"privatekey",
+		"private_key",
+	}
+	for _, sub := range protectedSubstrings {
+		if strings.Contains(k, sub) {
+			return true
+		}
+	}
+	return false
 }

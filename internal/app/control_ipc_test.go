@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -227,8 +228,8 @@ func TestControlIPCPrefsAndSyncGuard(t *testing.T) {
 	if _, err := cli.Exec(ctx, "prefs.set", json.RawMessage(`{
 		"key": "search.googleBooksKey",
 		"value": "ipc-gb-key"
-	}`), 0); err != nil {
-		t.Fatalf("prefs.set googleBooksKey: %v", err)
+	}`), 0); !errors.Is(err, ops.ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for protected googleBooksKey, got: %v", err)
 	}
 	if _, err := cli.Exec(ctx, "prefs.set", json.RawMessage(`{
 		"key": "general.colorScheme",
@@ -238,9 +239,6 @@ func TestControlIPCPrefsAndSyncGuard(t *testing.T) {
 	}
 	a.settle()
 
-	if gbooksisbn.APIKey == nil || gbooksisbn.APIKey() != "ipc-gb-key" {
-		t.Fatalf("applySearchKeys did not hot-reload googleBooksKey")
-	}
 	if !slices.Contains(appliedThemes, mygo.ThemeDark) {
 		t.Fatalf("applyColorScheme did not hot-reload dark theme: %v", appliedThemes)
 	}
@@ -280,4 +278,54 @@ func TestControlIPCAutoBibKick(t *testing.T) {
 		time.Sleep(15 * time.Millisecond)
 	}
 	t.Fatalf("autobib target %s was not immediately written after AutoBibDirty kick", bibPath)
+}
+
+func TestControlIPCDetachForMigrationNoRace(t *testing.T) {
+	a := testApp(t)
+	a.startControlServer()
+	t.Cleanup(a.stopControlServer)
+
+	ctx := context.Background()
+	cli, ok := control.Discover(ctx, a.dir)
+	if !ok {
+		t.Fatal("control.Discover failed")
+	}
+
+	// Hammer control IPC while detaching for migration to verify zero data race on a.st / a.ctrl.
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	go func() {
+		defer close(doneCh)
+		for {
+			select {
+			case <-stopCh:
+				return
+			default:
+				_, _ = cli.Exec(ctx, "library.stats", json.RawMessage(`{}`), 0)
+			}
+		}
+	}()
+
+	time.Sleep(20 * time.Millisecond)
+	if err := a.detachForMigration(); err != nil {
+		t.Fatalf("detachForMigration: %v", err)
+	}
+	close(stopCh)
+	<-doneCh
+
+	if _, alive := control.Discover(ctx, a.dir); alive {
+		t.Fatal("control server must not remain discoverable after detachForMigration")
+	}
+
+	if err := a.reopenAfterMigration(); err != nil {
+		t.Fatalf("reopenAfterMigration: %v", err)
+	}
+	a.startControlServer()
+	cli2, ok := control.Discover(ctx, a.dir)
+	if !ok {
+		t.Fatal("control.Discover failed after reopenAfterMigration")
+	}
+	if _, err := cli2.Exec(ctx, "library.stats", json.RawMessage(`{}`), 0); err != nil {
+		t.Fatalf("library.stats after reopen: %v", err)
+	}
 }

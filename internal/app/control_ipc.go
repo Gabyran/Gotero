@@ -8,6 +8,7 @@ import (
 
 	"gotero/internal/control"
 	"gotero/internal/ops"
+	"gotero/internal/store"
 )
 
 func (a *App) opsRegistry() *ops.Registry {
@@ -19,10 +20,24 @@ func (a *App) opsRegistry() *ops.Registry {
 	return a.opsReg
 }
 
+func (a *App) currentStore() *store.Store {
+	if a == nil {
+		return nil
+	}
+	a.mu.Lock()
+	st := a.st
+	a.mu.Unlock()
+	return st
+}
+
 func (a *App) opsEnv() *ops.Env {
+	a.mu.Lock()
+	st := a.st
+	dir := a.dir
+	a.mu.Unlock()
 	return &ops.Env{
-		Store:    a.st,
-		DataDir:  a.dir,
+		Store:    st,
+		DataDir:  dir,
 		OnChange: a.applyOpsChanges,
 		SyncNow:  a.opsSyncNow,
 	}
@@ -43,14 +58,19 @@ func (a *App) opsSyncNow(ctx context.Context) (any, error) {
 }
 
 func (a *App) startControlServer() {
-	if a == nil || a.st == nil || strings.TrimSpace(a.dir) == "" {
+	if a == nil {
 		return
 	}
-	if a.ctrl != nil {
+	a.mu.Lock()
+	st := a.st
+	dir := a.dir
+	already := a.ctrl != nil
+	a.mu.Unlock()
+	if st == nil || strings.TrimSpace(dir) == "" || already {
 		return
 	}
 	srv, err := control.Start(control.Config{
-		DataDir:  a.dir,
+		DataDir:  dir,
 		Version:  "0.1.0",
 		Registry: a.opsRegistry(),
 		Env:      a.opsEnv,
@@ -59,16 +79,27 @@ func (a *App) startControlServer() {
 		log.Printf("control server: %v", err)
 		return
 	}
+	a.mu.Lock()
+	if a.ctrl != nil || a.st == nil {
+		a.mu.Unlock()
+		_ = srv.Close()
+		return
+	}
 	a.ctrl = srv
+	a.mu.Unlock()
 }
 
 func (a *App) stopControlServer() {
-	if a == nil || a.ctrl == nil {
+	if a == nil {
 		return
 	}
+	a.mu.Lock()
 	srv := a.ctrl
 	a.ctrl = nil
-	_ = srv.Close()
+	a.mu.Unlock()
+	if srv != nil {
+		_ = srv.Close()
+	}
 }
 
 func (a *App) applyOpsChanges(cs ops.ChangeSet) {

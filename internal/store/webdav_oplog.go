@@ -33,10 +33,19 @@ var deviceFingerprintFunc = defaultDeviceFingerprint
 type webdavSyncState struct {
 	mu            gosync.Mutex
 	suppressMu    gosync.Mutex
+	suppressCond  *gosync.Cond
 	suppressDepth int
+	activeWrites  int
 	deviceID      string
 	fingerprint   string
 	clock         *sync.Clock
+}
+
+func (w *webdavSyncState) cond() *gosync.Cond {
+	if w.suppressCond == nil {
+		w.suppressCond = gosync.NewCond(&w.suppressMu)
+	}
+	return w.suppressCond
 }
 
 // WebDAVConflict stores a losing/conflicting value recorded during sync so
@@ -716,14 +725,16 @@ func (s *Store) SuppressOplog(fn func() error) error {
 		return fn()
 	}
 	s.webdav.suppressMu.Lock()
-	s.webdav.suppressDepth++
-	if s.webdav.suppressDepth == 1 {
+	for s.webdav.suppressDepth == 0 && s.webdav.activeWrites > 0 {
+		s.webdav.cond().Wait()
+	}
+	if s.webdav.suppressDepth == 0 {
 		if err := s.setSyncMeta(metaOplogSuppress, "1"); err != nil {
-			s.webdav.suppressDepth--
 			s.webdav.suppressMu.Unlock()
 			return err
 		}
 	}
+	s.webdav.suppressDepth++
 	s.webdav.suppressMu.Unlock()
 
 	defer func() {
@@ -731,6 +742,32 @@ func (s *Store) SuppressOplog(fn func() error) error {
 		s.webdav.suppressDepth--
 		if s.webdav.suppressDepth == 0 {
 			_ = s.setSyncMeta(metaOplogSuppress, "0")
+			s.webdav.cond().Broadcast()
+		}
+		s.webdav.suppressMu.Unlock()
+	}()
+
+	return fn()
+}
+
+// WithOplogActive runs a local write fn while guaranteeing oplog triggers are
+// not suppressed by a concurrent ApplyRemote / SuppressOplog replay window.
+func (s *Store) WithOplogActive(fn func() error) error {
+	if s == nil || s.webdav == nil {
+		return fn()
+	}
+	s.webdav.suppressMu.Lock()
+	for s.webdav.suppressDepth > 0 {
+		s.webdav.cond().Wait()
+	}
+	s.webdav.activeWrites++
+	s.webdav.suppressMu.Unlock()
+
+	defer func() {
+		s.webdav.suppressMu.Lock()
+		s.webdav.activeWrites--
+		if s.webdav.activeWrites == 0 {
+			s.webdav.cond().Broadcast()
 		}
 		s.webdav.suppressMu.Unlock()
 	}()

@@ -285,7 +285,19 @@ func (r *Registry) Execute(ctx context.Context, env *Env, name string, raw json.
 			runEnv.LibraryID = lib
 		}
 	}
-	res, err := a.Run(ctx, &runEnv, raw)
+	var (
+		res Result
+		err error
+	)
+	if runEnv.Store != nil && a.Access != AccessRead && a.Name != "sync.run" {
+		err = runEnv.Store.WithOplogActive(func() error {
+			var runErr error
+			res, runErr = a.Run(ctx, &runEnv, raw)
+			return runErr
+		})
+	} else {
+		res, err = a.Run(ctx, &runEnv, raw)
+	}
 	if err != nil {
 		return Result{}, err
 	}

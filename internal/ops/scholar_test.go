@@ -446,3 +446,133 @@ func TestWP1dRegistryContract(t *testing.T) {
 		}
 	}
 }
+
+func TestProtectedPrefsRejected(t *testing.T) {
+	st := newOpsStore(t)
+	reg := NewRegistry()
+	env := &Env{Store: st}
+	ctx := context.Background()
+
+	protected := []string{
+		"sync.webdav.password",
+		"sync.webdav.username",
+		"mcp.enabled",
+		"mcp.writeEnabled",
+		"ai.providers",
+		"langtr.key.deepl.key",
+		"jrank.easyscholarKey",
+		"search.googleBooksKey",
+		"capture.pairedClients",
+		"custom.api_key",
+		"service.token",
+		"vendor.secret",
+	}
+	for _, k := range protected {
+		if err := st.SetPref(k, "super-secret-value"); err != nil {
+			t.Fatalf("seed pref %s: %v", k, err)
+		}
+		getRaw, _ := json.Marshal(map[string]any{"key": k})
+		if _, err := reg.Execute(ctx, env, "prefs.get", getRaw); !errors.Is(err, ErrForbidden) {
+			t.Errorf("prefs.get(%q) error = %v, want ErrForbidden", k, err)
+		}
+		setRaw, _ := json.Marshal(map[string]any{"key": k, "value": "pwn"})
+		if _, err := reg.Execute(ctx, env, "prefs.set", setRaw); !errors.Is(err, ErrForbidden) {
+			t.Errorf("prefs.set(%q) error = %v, want ErrForbidden", k, err)
+		}
+		if got := st.Pref(k, ""); got != "super-secret-value" {
+			t.Errorf("protected pref %q was modified to %q", k, got)
+		}
+	}
+
+	// Non-sensitive preferences (including keyboard shortcuts under keys.*) remain accessible.
+	for _, k := range []string{"general.colorScheme", "keys.search", "cite.style"} {
+		setRaw, _ := json.Marshal(map[string]any{"key": k, "value": "val"})
+		if _, err := reg.Execute(ctx, env, "prefs.set", setRaw); err != nil {
+			t.Errorf("prefs.set(%q) unexpected error: %v", k, err)
+		}
+		getRaw, _ := json.Marshal(map[string]any{"key": k})
+		res, err := reg.Execute(ctx, env, "prefs.get", getRaw)
+		if err != nil {
+			t.Errorf("prefs.get(%q) unexpected error: %v", k, err)
+			continue
+		}
+		m, _ := res.Data.(map[string]any)
+		if m["value"] != "val" {
+			t.Errorf("prefs.get(%q) = %v, want val", k, m["value"])
+		}
+	}
+}
+
+func TestOpsWriteSerializesWithSuppressOplog(t *testing.T) {
+	st := newOpsStore(t)
+	reg := NewRegistry()
+	env := &Env{Store: st}
+	ctx := context.Background()
+
+	inSuppress := make(chan struct{})
+	releaseSuppress := make(chan struct{})
+	suppressErr := make(chan error, 1)
+
+	go func() {
+		suppressErr <- st.SuppressOplog(func() error {
+			close(inSuppress)
+			<-releaseSuppress
+			return nil
+		})
+	}()
+
+	<-inSuppress
+
+	type createOut struct {
+		key string
+		err error
+	}
+	createCh := make(chan createOut, 1)
+	go func() {
+		raw, _ := json.Marshal(map[string]any{
+			"itemType": "journalArticle",
+			"title":    "Concurrent Oplog Test",
+		})
+		res, err := reg.Execute(ctx, env, "item.create", raw)
+		if err != nil {
+			createCh <- createOut{err: err}
+			return
+		}
+		b, _ := json.Marshal(res.Data)
+		var out struct {
+			Key string `json:"key"`
+		}
+		_ = json.Unmarshal(b, &out)
+		createCh <- createOut{key: out.Key}
+	}()
+
+	// Give the concurrent write goroutine time to block on SuppressOplog.
+	time.Sleep(50 * time.Millisecond)
+	close(releaseSuppress)
+
+	if err := <-suppressErr; err != nil {
+		t.Fatalf("SuppressOplog: %v", err)
+	}
+	got := <-createCh
+	if got.err != nil {
+		t.Fatalf("item.create during SuppressOplog: %v", got.err)
+	}
+	if got.key == "" {
+		t.Fatal("expected non-empty created item key")
+	}
+
+	entries, err := st.PendingOplog(0)
+	if err != nil {
+		t.Fatalf("PendingOplog: %v", err)
+	}
+	found := false
+	for _, e := range entries {
+		if e.EntityKey == got.key {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("created item %s missing from webdav_oplog after concurrent SuppressOplog (got %d entries)", got.key, len(entries))
+	}
+}
