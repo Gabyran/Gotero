@@ -5,7 +5,7 @@
       "id": "WP-1",
       "title": "设置窗骨架：墨蓝纸色主题、kero 自绘侧栏、页头与卡片行组件、常规页样板",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/settings.go",
@@ -41,7 +41,7 @@
       "id": "WP-2",
       "title": "文库列表单元格 v2：选中行、状态标签、评级星、分区墨阶药丸、被引数字（进度照 Ethereal Style 不重画）",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/view_main.go",
@@ -75,7 +75,7 @@
       "id": "WP-3",
       "title": "分区改版：快捷键",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/settings_keys.go",
@@ -100,7 +100,7 @@
       "id": "WP-4",
       "title": "分区改版：菜单管理",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/settings_menu.go",
@@ -125,7 +125,7 @@
       "id": "WP-5",
       "title": "分区改版：标签",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/tags_settings.go",
@@ -151,7 +151,7 @@
       "id": "WP-6",
       "title": "分区改版：同步",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/webdav_sync_ui.go",
@@ -177,7 +177,7 @@
       "id": "WP-7",
       "title": "分区改版：浏览器扩展",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/capture_ext_ui.go",
@@ -203,7 +203,7 @@
       "id": "WP-8",
       "title": "分区改版：翻译",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/langtr_settings.go",
@@ -229,7 +229,7 @@
       "id": "WP-9",
       "title": "分区改版：术语库",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/termbase.go",
@@ -256,7 +256,7 @@
       "id": "WP-10",
       "title": "分区改版：被引次数",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/cited_settings.go",
@@ -282,7 +282,7 @@
       "id": "WP-11",
       "title": "分区改版：外观",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -311,7 +311,7 @@
       "id": "WP-12",
       "title": "分区改版：常规收尾、阅读器、导出、引用、高级",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -345,7 +345,7 @@
       "id": "WP-13",
       "title": "分区改版：期刊分区",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2"
