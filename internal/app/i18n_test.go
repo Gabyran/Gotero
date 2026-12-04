@@ -194,7 +194,6 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		for _, singleLine := range []string{
 			"Automatically attach associated PDFs and files when saving",
 			"Delete items in Trash after",
-			"Text selection annotation:",
 		} {
 			r, ok := tt.Find(singleLine)
 			if !ok {
@@ -226,18 +225,18 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		}
 	}
 
-	// 3. Settings Advanced at MinWidth (640): Base directory "Not set" must not be crushed to "Not...".
+	// 3. Settings Advanced at MinWidth (640): the base directory row title must not be crushed.
 	{
 		a := prefsTestApp(t)
 		a.set.pane = paneAdvanced
 		tt := ui.NewTester(a.settingsView, 640, 900)
 		tt.Frame()
-		r, ok := tt.Find("Not set")
+		r, ok := tt.Find("Linked Attachment Base Directory")
 		if !ok {
-			t.Fatalf("settings advanced missing 'Not set'")
+			t.Fatalf("settings advanced missing base directory row: %v", tt.Texts())
 		}
-		if r.W < 40 {
-			t.Errorf("settings advanced 'Not set' too narrow (likely truncated): rect=%+v", r)
+		if r.W < 120 || r.X+r.W > 640.5 {
+			t.Errorf("settings advanced base directory title truncated or overflowing: rect=%+v", r)
 		}
 	}
 

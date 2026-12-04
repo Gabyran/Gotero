@@ -311,7 +311,7 @@
       "id": "WP-12",
       "title": "分区改版：常规收尾、阅读器、导出、引用、高级",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
