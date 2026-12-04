@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -314,6 +315,9 @@ func (m *Manager) StartAll() {
 			}(e)
 		}
 		wg.Wait()
+		if len(todo) > 0 {
+			debug.FreeOSMemory()
+		}
 	}()
 }
 
@@ -531,6 +535,26 @@ func (m *Manager) Uninstall(ctx context.Context, id string) error {
 	m.saveState()
 	m.notifyChange()
 	return nil
+}
+
+func (m *Manager) Discard(file, id string) error {
+	m.mu.Lock()
+	running := m.fileLocked(file) != nil
+	m.mu.Unlock()
+	if running {
+		return fmt.Errorf("xpi: %s 正在运行", id)
+	}
+	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	os.Remove(m.prefsPath(id))
+	os.RemoveAll(pluginDataDir(m.prefsPath(id), id))
+	m.removeDisabled(id)
+	return nil
+}
+
+func (m *Manager) XPIFiles() []string {
+	return listXPIs(m.dir)
 }
 
 func (m *Manager) SetEnabled(ctx context.Context, id string, on bool) error {

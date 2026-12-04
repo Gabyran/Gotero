@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"gotero/internal/netlimit"
 	"gotero/internal/store"
 )
 
@@ -114,6 +115,8 @@ type Service struct {
 	queued   map[string]bool
 	running  bool
 	closed   bool
+	hold     map[scan]time.Time
+	holdT    *time.Timer
 	batch    *batchState
 	batchCtx context.Context
 	batchOff context.CancelFunc
@@ -434,7 +437,7 @@ func (s *Service) enqueueLocked(j job, front bool) {
 	} else {
 		s.queue = append(s.queue, j)
 	}
-	if !s.running {
+	if !s.running && !s.heldLocked(j.src) {
 		s.running = true
 		s.wg.Add(1)
 		go s.run()
@@ -458,13 +461,18 @@ func (s *Service) run() {
 	defer s.wg.Done()
 	for {
 		s.mu.Lock()
-		if s.closed || len(s.queue) == 0 || (s.secret == "" && !s.anyFree()) || s.badKey {
+		next := s.nextLocked()
+		if s.closed || next < 0 || (s.secret == "" && !s.anyFree()) || s.badKey {
 			s.running = false
 			s.mu.Unlock()
 			return
 		}
-		j := s.queue[0]
-		s.queue = s.queue[1:]
+		j := s.queue[next]
+		if next == 0 {
+			s.queue = s.queue[1:]
+		} else {
+			s.queue = append(s.queue[:next:next], s.queue[next+1:]...)
+		}
 		secret := s.secret
 		s.mu.Unlock()
 
@@ -485,6 +493,54 @@ func (s *Service) run() {
 		}
 		timer.Stop()
 	}
+}
+
+func (s *Service) heldLocked(src scan) bool {
+	return s.now().Before(s.hold[src])
+}
+
+func (s *Service) nextLocked() int {
+	for i, j := range s.queue {
+		if !s.heldLocked(j.src) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *Service) holdLocked(src scan, until time.Time) {
+	if s.closed {
+		return
+	}
+	if s.hold == nil {
+		s.hold = map[scan]time.Time{}
+	}
+	if until.After(s.hold[src]) {
+		s.hold[src] = until
+	}
+	var first time.Time
+	for _, t := range s.hold {
+		if t.After(s.now()) && (first.IsZero() || t.Before(first)) {
+			first = t
+		}
+	}
+	if s.holdT != nil {
+		s.holdT.Stop()
+	}
+	if !first.IsZero() {
+		s.holdT = time.AfterFunc(first.Sub(s.now()), s.resume)
+	}
+}
+
+func (s *Service) resume() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.running || s.nextLocked() < 0 {
+		return
+	}
+	s.running = true
+	s.wg.Add(1)
+	go s.run()
 }
 
 func (s *Service) anyFree() bool {
@@ -520,7 +576,12 @@ func (s *Service) finish(j job, secret string, rank Rank, free Free, found bool,
 	}
 	wait := false
 	m := s.mem[j.key]
+	until, limited := netlimit.Until(err)
 	switch {
+	case limited:
+		s.holdLocked(j.src, until)
+		s.queued[jobID(j)] = true
+		s.queue = append([]job{j}, s.queue...)
 	case errors.Is(err, ErrBadKey):
 		s.badKey = true
 		s.queue = nil
@@ -564,6 +625,9 @@ func (s *Service) Close() {
 		s.persistBatchLocked()
 	}
 	off := s.batchOff
+	if s.holdT != nil {
+		s.holdT.Stop()
+	}
 	s.mu.Unlock()
 	if off != nil {
 		off()

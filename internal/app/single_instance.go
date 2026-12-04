@@ -13,10 +13,19 @@ func (a *App) incomingDir() string {
 	return filepath.Join(datadir.ConfigDir(), "incoming")
 }
 
-func (a *App) drainIncoming() {
-	for _, args := range instance.Pop(a.incomingDir()) {
-		a.handleIncomingArgs(args)
+func (a *App) pollIncoming() {
+	if a.win == nil {
+		return
 	}
+	msgs := instance.Pop(a.incomingDir())
+	if len(msgs) == 0 {
+		return
+	}
+	a.win.Update(func() {
+		for _, args := range msgs {
+			a.handleIncomingArgs(args)
+		}
+	})
 }
 
 func (a *App) handleIncomingArgs(args []string) {

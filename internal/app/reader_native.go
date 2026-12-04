@@ -261,7 +261,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	}
 	r.focusCanvas = true
 	if !opts.SharedLimit {
-		r.prevLimit = debug.SetMemoryLimit(int64(budget.MemLimitMB) << 20)
+		r.prevLimit = debug.SetMemoryLimit(readerMemLimit(budget.MemLimitMB))
 	}
 	r.cache = nreader.NewCache(r.pool, int64(budget.CacheMB)<<20)
 	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, 2)

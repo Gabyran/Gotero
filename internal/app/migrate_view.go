@@ -607,7 +607,7 @@ func (a *App) migrateProfileRelaySection(c *ui.Context, scope string) {
 			for _, ext := range builtins {
 				names = append(names, ext.Name)
 			}
-			ui.Text(c, tr("已由 Gotero 原生内置（无需复制 .xpi）：")+strings.Join(names, tr("、"))).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, tr("Gotero 已内置，数据直接迁过来，不用再装这些插件：")+strings.Join(names, tr("、"))).FontSize(11).TextColor(t.TextMuted)
 		}
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"gotero/internal/importer"
 	"gotero/internal/plugin"
 	"gotero/internal/xpi"
 )
@@ -68,7 +69,26 @@ func (a *App) startXPI() {
 		}
 	})
 	a.startXPIBridge()
+	a.discardBuiltinXPIs()
 	m.StartAll()
+}
+
+func (a *App) discardBuiltinXPIs() {
+	var names []string
+	for _, file := range a.xpi.XPIFiles() {
+		ext, ok := importer.InspectXPI(file)
+		if !ok || !ext.Builtin && !ext.Skip {
+			continue
+		}
+		if err := a.xpi.Discard(file, ext.ID); err != nil {
+			fmt.Fprintln(os.Stderr, "xpi:", err)
+			continue
+		}
+		names = append(names, ext.Name)
+	}
+	if len(names) > 0 {
+		a.setStatus(trf("%s 的功能 Gotero 已内置，数据已迁过来，原插件已删除", strings.Join(names, tr("、"))))
+	}
 }
 
 func (a *App) stopXPI() {

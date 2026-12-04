@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gotero/internal/netlimit"
 )
 
 const (
@@ -127,6 +129,9 @@ func (c *Client) fetch(ctx context.Context, key, name string) (Rank, error) {
 		return Rank{}, fmt.Errorf("连不上 easyScholar: %w", err)
 	}
 	defer resp.Body.Close()
+	if err := netlimit.Check(resp, "easyScholar", time.Now()); err != nil {
+		return Rank{}, err
+	}
 	if resp.StatusCode != http.StatusOK {
 		return Rank{}, fmt.Errorf("easyScholar 返回 HTTP %d", resp.StatusCode)
 	}

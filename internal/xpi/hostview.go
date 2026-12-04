@@ -192,8 +192,12 @@ func entityMap(a *archive) map[string]string {
 		return v.(map[string]string)
 	}
 	out := map[string]string{}
-	for name, src := range a.files {
+	for _, name := range a.names() {
 		if !strings.HasSuffix(strings.ToLower(name), ".dtd") {
+			continue
+		}
+		src, ok := a.entry(name)
+		if !ok {
 			continue
 		}
 		for _, m := range entityRe.FindAllStringSubmatch(string(src), -1) {

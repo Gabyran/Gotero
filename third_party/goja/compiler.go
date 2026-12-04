@@ -870,6 +870,9 @@ func (s *scope) trimCode(delta int) {
 		}
 		s.adjustBase(-delta)
 	}
+	if m := s.c.p.srcMap; cap(m) > len(m) {
+		s.c.p.srcMap = append([]srcMapItem(nil), m...)
+	}
 }
 
 func (s *scope) adjustBase(delta int) {

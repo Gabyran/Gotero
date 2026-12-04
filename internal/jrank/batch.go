@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"gotero/internal/netlimit"
 )
 
 const prefBatch = "jrank.batchPending"
@@ -175,10 +177,11 @@ func (s *Service) runBatch(ctx context.Context, b *batchState, gen int) {
 		s.mu.Unlock()
 		s.notify(false)
 
-		found, failed := false, false
+		found, failed, limited := false, false, false
 		if secret != "" && !badKey {
 			if f, err := s.fetchRank(ctx, v, secret); err != nil {
 				failed = true
+				limited = s.limitedBy(srcRank, err) || limited
 			} else if f {
 				found = true
 			}
@@ -186,11 +189,12 @@ func (s *Service) runBatch(ctx context.Context, b *batchState, gen int) {
 		if freeOn {
 			if f, err := s.fetchFree(ctx, v); err != nil {
 				failed = true
+				limited = s.limitedBy(srcFree, err) || limited
 			} else if f {
 				found = true
 			}
 		}
-		if ctx.Err() != nil || s.stopped(b, gen) {
+		if ctx.Err() != nil || limited || s.stopped(b, gen) {
 			s.mu.Lock()
 			if b.gen == gen {
 				b.running = false
@@ -215,6 +219,17 @@ func (s *Service) runBatch(ctx context.Context, b *batchState, gen int) {
 		s.persistBatchLocked()
 		s.mu.Unlock()
 	}
+}
+
+func (s *Service) limitedBy(src scan, err error) bool {
+	until, ok := netlimit.Until(err)
+	if !ok {
+		return false
+	}
+	s.mu.Lock()
+	s.holdLocked(src, until)
+	s.mu.Unlock()
+	return true
 }
 
 func (s *Service) stopped(b *batchState, gen int) bool {
