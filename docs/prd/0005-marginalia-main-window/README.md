@@ -1,7 +1,7 @@
 ---
 id: PRD-0005
 title: 页边 Marginalia 设计语言：首页主窗口外框、左栏与右侧详情栏
-status: in_progress
+status: done
 date: 2026-12-04
 adrs:
   - ADR-0001

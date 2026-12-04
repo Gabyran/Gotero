@@ -762,9 +762,13 @@ func (a *App) statusbar(c *ui.Context) {
 		} else {
 			ui.Row(c).AlignItems(ui.Center).Gap(0).Shrink(0).Children(func() {
 				ui.Text(c, trf("%d 条笔记", cache.notes)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				ui.Text(c, " · ").FontSize(11).TextColor(t.TextMuted).SingleLine()
-				ui.Text(c, trf("%d 条批注", cache.anns)).FontSize(11).TextColor(m.Mark).SingleLine()
-				ui.Text(c, " · ").FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted).Padding(0, 5).SingleLine()
+				annCol := t.TextMuted
+				if cache.anns > 0 {
+					annCol = m.Mark
+				}
+				ui.Text(c, trf("%d 条批注", cache.anns)).FontSize(11).TextColor(annCol).SingleLine()
+				ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted).Padding(0, 5).SingleLine()
 				ui.Text(c, trf("%d 个附件", cache.at)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			})
 		}

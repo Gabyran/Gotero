@@ -447,15 +447,19 @@ func (a *App) paneModeTabs(c *ui.Context) {
 	track.Children(func() {
 		for i, label := range labels {
 			s := parts.Segment(i).Padding(3, 11).Radius(5)
-			if i == mode {
+			on := i == mode
+			if on {
 				s.Background(t.Surface).Border(0.5, m.Separator).Shadow(0, 1, 2, 0, shadowCol)
-				ui.Text(c, label).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(t.Text).SingleLine()
-			} else {
-				if s.Hovered() {
-					s.Background(m.Fill)
-				}
-				ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(m.InkSecondary).SingleLine()
+			} else if s.Hovered() {
+				s.Background(m.Fill)
 			}
+			s.Children(func() {
+				if on {
+					ui.Text(c, label).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(t.Text).SingleLine()
+				} else {
+					ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(m.InkSecondary).SingleLine()
+				}
+			})
 		}
 	})
 	if track.Changed() {

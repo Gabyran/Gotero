@@ -22,7 +22,7 @@ func itemTagRect(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 func TestItemPaneRemoveAllTags(t *testing.T) {
 	a, path := searchApp(t)
 	a.toggleTagSelector()
-	tt := ui.NewTester(a.view, 1240, 1500)
+	tt := ui.NewTester(a.view, 1240, 2000)
 	pickItem(t, a, "Geografía de la niebla")
 	tt.Frame()
 

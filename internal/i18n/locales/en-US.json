@@ -1455,5 +1455,8 @@
   "选填。留空就用免费的方式按 ISBN 查书": "Optional. Leave blank to look up ISBNs using free sources",
   "选中文字时": "When Selecting Text",
   "链接附件的根目录": "Linked Attachment Base Directory",
-  "附件放在网盘或移动硬盘上时才需要设": "Only needed if attachments live on a cloud drive or external disk"
+  "附件放在网盘或移动硬盘上时才需要设": "Only needed if attachments live on a cloud drive or external disk",
+  "%d 条笔记": "%d notes",
+  "%d 条批注": "%d annotations",
+  "%d 个附件": "%d attachments"
 }

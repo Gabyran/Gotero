@@ -5,7 +5,7 @@
       "id": "WP-1",
       "title": "主窗口外框与左栏：标签条、工具栏、左栏与标签区、列表表头、状态栏",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/view_main.go",
@@ -41,7 +41,7 @@
       "id": "WP-2",
       "title": "右侧详情栏：分段控件、衬线条目头、字段两列、竖排导航",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/view_detail.go",
