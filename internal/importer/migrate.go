@@ -454,6 +454,14 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 		return nil, err
 	}
 	_, _ = ImportBetterBibTeX(db, opts.ZoteroDir)
+	profileDir := strings.TrimSpace(opts.ProfileDir)
+	if profileDir == "" {
+		profileDir = DetectZoteroProfileForDataDir(opts.ZoteroDir)
+	}
+	if erep, eerr := ImportEtherealReadingData(db, opts.ZoteroDir, profileDir); eerr == nil {
+		res.ImportedReadTime = erep.ReadTimeItems
+		res.ImportedProgress = erep.ProgressItems
+	}
 	if err := db.Close(); err != nil {
 		return nil, err
 	}
@@ -481,10 +489,6 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	var relaySummary ProfileSummary
 	var doRelay bool
 	if opts.RelayProfile {
-		profileDir := strings.TrimSpace(opts.ProfileDir)
-		if profileDir == "" {
-			profileDir = DetectZoteroProfileForDataDir(opts.ZoteroDir)
-		}
 		if profileDir != "" {
 			ps, err := ProbeProfile(profileDir)
 			if err != nil {

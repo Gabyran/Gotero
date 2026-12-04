@@ -46,6 +46,8 @@ type ReadTimeHeat struct {
 	Kind    string
 	Secs    int
 	Total   int
+	Span    int
+	Peak    int
 	Units   int
 	Buckets []int
 }
@@ -151,8 +153,8 @@ func sortUnits(units []ReadTimeUnit) {
 }
 
 func (s *Store) ReadTimeBatch(ids []int64, buckets int) ([]ReadTimeHeat, error) {
-	if buckets < 2 {
-		buckets = 2
+	if buckets < 1 {
+		buckets = 1
 	}
 	type kindKey struct {
 		item int64
@@ -165,7 +167,7 @@ func (s *Store) ReadTimeBatch(ids []int64, buckets int) ([]ReadTimeHeat, error) 
 		marks := progressMarks(len(chunk))
 		args := progressArgs(chunk)
 		r, err := s.Query(`SELECT r.item AS item, i.parent AS parent, r.kind AS kind, SUM(r.secs) AS secs,
-				COUNT(DISTINCT r.unit) AS units, MAX(r.total) AS total
+				COUNT(DISTINCT r.unit) AS units, MAX(r.total) AS total, MAX(r.unit) AS max_unit
 			FROM read_time r JOIN items i ON i.id=r.item
 			WHERE r.item IN (`+marks+`) GROUP BY r.item, r.kind`, args...)
 		if err != nil {
@@ -173,8 +175,29 @@ func (s *Store) ReadTimeBatch(ids []int64, buckets int) ([]ReadTimeHeat, error) 
 		}
 		for r.Next() {
 			item := r.Int("item")
-			h := &ReadTimeHeat{Item: item, Parent: r.Int("parent"), Kind: r.Str("kind"),
-				Secs: int(r.Int("secs")), Units: int(r.Int("units")), Total: int(r.Int("total"))}
+			total := int(r.Int("total"))
+			maxUnit := int(r.Int("max_unit"))
+			span := total
+			if maxUnit > span {
+				span = maxUnit
+			}
+			if span < 1 {
+				span = 1
+			}
+			nb := span
+			if nb > buckets {
+				nb = buckets
+			}
+			h := &ReadTimeHeat{
+				Item:    item,
+				Parent:  r.Int("parent"),
+				Kind:    r.Str("kind"),
+				Secs:    int(r.Int("secs")),
+				Units:   int(r.Int("units")),
+				Total:   total,
+				Span:    span,
+				Buckets: make([]int, nb),
+			}
 			perKind[kindKey{item, h.Kind}] = h
 			if cur, ok := best[item]; !ok {
 				order = append(order, item)
@@ -183,34 +206,36 @@ func (s *Store) ReadTimeBatch(ids []int64, buckets int) ([]ReadTimeHeat, error) 
 				best[item] = h
 			}
 		}
-		br, err := s.Query(`SELECT r.item AS item, r.kind AS kind,
-				MIN(?, CAST((r.unit - 1) * ? / CASE WHEN m.mx > 0 THEN m.mx ELSE 1 END AS INTEGER)) AS b,
-				SUM(r.secs) AS secs
-			FROM read_time r
-			JOIN (SELECT item AS mi, kind AS mk, MAX(unit) AS mx FROM read_time WHERE item IN (`+marks+`) GROUP BY item, kind) m
-				ON m.mi=r.item AND m.mk=r.kind
-			WHERE r.item IN (`+marks+`)
-			GROUP BY r.item, r.kind, b`,
-			append([]any{float64(buckets - 1), float64(buckets)}, append(args, args...)...)...)
+		ur, err := s.Query(`SELECT item, kind, unit, SUM(secs) AS secs
+			FROM read_time
+			WHERE item IN (`+marks+`)
+			GROUP BY item, kind, unit`, args...)
 		if err != nil {
 			return err
 		}
-		for br.Next() {
-			h := perKind[kindKey{br.Int("item"), br.Str("kind")}]
-			if h == nil {
+		for ur.Next() {
+			h := perKind[kindKey{ur.Int("item"), ur.Str("kind")}]
+			if h == nil || len(h.Buckets) == 0 {
 				continue
 			}
-			if h.Buckets == nil {
-				h.Buckets = make([]int, buckets)
+			secs := int(ur.Int("secs"))
+			if secs <= 0 {
+				continue
 			}
-			b := int(br.Int("b"))
+			if secs > h.Peak {
+				h.Peak = secs
+			}
+			unit := int(ur.Int("unit"))
+			b := (unit - 1) * len(h.Buckets) / h.Span
 			if b < 0 {
 				b = 0
 			}
-			if b >= buckets {
-				b = buckets - 1
+			if b >= len(h.Buckets) {
+				b = len(h.Buckets) - 1
 			}
-			h.Buckets[b] += int(br.Int("secs"))
+			if secs > h.Buckets[b] {
+				h.Buckets[b] = secs
+			}
 		}
 		return nil
 	})
