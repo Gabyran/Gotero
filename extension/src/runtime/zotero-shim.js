@@ -395,6 +395,13 @@
     } catch {
       // ignore if non-configurable
     }
+    if (baseUrl && !doc.location) {
+      try {
+        Object.defineProperty(doc, "location", { value: new URL(baseUrl), configurable: true });
+      } catch {
+        // ignore if non-configurable or invalid URL
+      }
+    }
     return doc;
   }
 
@@ -537,6 +544,14 @@
       return trimInternal(el.textContent);
     }
 
+    function innerText(docOrEl, selector, index = 0) {
+      if (!docOrEl || !docOrEl.querySelectorAll) return "";
+      const list = docOrEl.querySelectorAll(selector);
+      const el = list[index || 0];
+      if (!el) return "";
+      return trimInternal(el.innerText ?? el.textContent);
+    }
+
     class ZoteroItem {
       constructor(itemType) {
         this.itemType = itemType || "webpage";
@@ -545,6 +560,24 @@
         this.notes = [];
         this.attachments = [];
         this.seeAlso = [];
+      }
+
+      setExtra(key, value) {
+        if (!key || value === undefined || value === null || value === "") return;
+        const line = `${key}: ${String(value).trim()}`;
+        if (!this.extra) {
+          this.extra = line;
+          return;
+        }
+        const lines = String(this.extra).split(/\r?\n/);
+        const prefix = `${key}:`;
+        const idx = lines.findIndex((l) => l.startsWith(prefix));
+        if (idx >= 0) {
+          lines[idx] = line;
+        } else {
+          lines.push(line);
+        }
+        this.extra = lines.join("\n");
       }
 
       complete() {
@@ -654,6 +687,9 @@
       isServer: false,
       isMLZ: false,
       locale: "zh-CN",
+      getHiddenPref() {
+        return undefined;
+      },
       debug(msg) {
         debugLogs.push(typeof msg === "string" ? msg : JSON.stringify(msg));
       },
@@ -870,7 +906,8 @@
         requestJSON,
         requestDocument,
         attr,
-        text
+        text,
+        innerText
       );
     }
 

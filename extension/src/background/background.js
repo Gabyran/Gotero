@@ -15,9 +15,14 @@ import {
   executeScriptFiles,
   getExtensionURL,
 } from "../common/browser.js";
+import {
+  buildRefererDomains,
+  enrichItemsWithAttachments,
+} from "../common/attachments.js";
 import { matchTranslatorsForUrl } from "../common/matcher.js";
 
 let cachedIndex = null;
+let nextDnrRuleId = 20001;
 const client = createGoteroClient();
 
 async function loadTranslatorIndex() {
@@ -29,17 +34,6 @@ async function loadTranslatorIndex() {
   }
   cachedIndex = await res.json();
   return cachedIndex;
-}
-
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode.apply(null, chunk);
-  }
-  return btoa(binary);
 }
 
 function parseCharset(contentType, overrideCharset) {
@@ -67,26 +61,128 @@ function headersToObject(headers) {
   return out;
 }
 
-function guessFilename(url, title, mimeType) {
-  let name = "";
+function base64ToUint8Array(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function withRefererRule(targetUrl, refererUrl, fn) {
+  const api = getExtApi();
+  const dnr = api?.declarativeNetRequest;
+  if (!dnr?.updateSessionRules || !refererUrl || !/^https?:\/\//i.test(refererUrl)) {
+    return fn();
+  }
+  const domains = buildRefererDomains(targetUrl, refererUrl);
+  if (domains.length === 0) {
+    return fn();
+  }
+
+  const ruleId = nextDnrRuleId;
+  nextDnrRuleId = nextDnrRuleId >= 29999 ? 20001 : nextDnrRuleId + 1;
+
+  const baseRule = {
+    id: ruleId,
+    priority: 1,
+    action: {
+      type: "modifyHeaders",
+      requestHeaders: [
+        { header: "Referer", operation: "set", value: refererUrl },
+      ],
+    },
+    condition: {
+      requestDomains: domains,
+      resourceTypes: ["xmlhttprequest", "other"],
+      tabIds: [-1],
+    },
+  };
+
+  let installed = false;
   try {
-    const pathname = new URL(url).pathname;
-    const seg = pathname.split("/").filter(Boolean).pop() || "";
-    if (seg && /\.[a-z0-9]{2,5}$/i.test(seg)) {
-      name = decodeURIComponent(seg);
-    }
+    await dnr.updateSessionRules({ addRules: [baseRule], removeRuleIds: [ruleId] });
+    installed = true;
   } catch {
-    // ignore
+    // 兼容部分浏览器不支持 tabIds: [-1]
+    try {
+      const fallbackRule = {
+        ...baseRule,
+        condition: {
+          requestDomains: domains,
+          resourceTypes: ["xmlhttprequest", "other"],
+        },
+      };
+      await dnr.updateSessionRules({ addRules: [fallbackRule], removeRuleIds: [ruleId] });
+      installed = true;
+    } catch {
+      installed = false;
+    }
   }
-  if (!name) {
-    const safeTitle = String(title || "attachment")
-      .replace(/[\\/:*?"<>|]+/g, "_")
-      .slice(0, 64)
-      .trim();
-    const ext = mimeType === "application/pdf" ? ".pdf" : mimeType === "application/caj" ? ".caj" : "";
-    name = `${safeTitle || "attachment"}${ext}`;
+
+  try {
+    return await fn();
+  } finally {
+    if (installed) {
+      try {
+        await dnr.updateSessionRules({ removeRuleIds: [ruleId] });
+      } catch {
+        // ignore cleanup error
+      }
+    }
   }
-  return name;
+}
+
+async function fetchAttachmentInTab(tabId, url) {
+  const api = getExtApi();
+  if (!tabId || !api?.scripting?.executeScript) return null;
+  try {
+    const results = await api.scripting.executeScript({
+      target: { tabId },
+      func: async (downloadUrl) => {
+        try {
+          const res = await fetch(downloadUrl, {
+            method: "GET",
+            credentials: "include",
+            redirect: "follow",
+          });
+          if (!res.ok) return null;
+          const buf = await res.arrayBuffer();
+          if (!buf || buf.byteLength === 0) return null;
+          const bytes = new Uint8Array(buf);
+          const chunkSize = 0x8000;
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+          }
+          return {
+            ok: true,
+            status: res.status,
+            url: res.url || downloadUrl,
+            contentType: res.headers.get("content-type") || "",
+            contentDisposition: res.headers.get("content-disposition") || "",
+            dataBase64: btoa(binary),
+          };
+        } catch {
+          return null;
+        }
+      },
+      args: [url],
+    });
+    const payload = results?.[0]?.result;
+    if (!payload?.ok || !payload.dataBase64) return null;
+    return {
+      ok: true,
+      status: payload.status || 200,
+      url: payload.url || url,
+      contentType: payload.contentType || "",
+      contentDisposition: payload.contentDisposition || "",
+      bytes: base64ToUint8Array(payload.dataBase64),
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function runExecTaskInTab(tabId, task) {
@@ -112,62 +208,6 @@ async function ensureTabScripts(tabId, translatorFiles) {
     "runtime/content-runner.js",
   ];
   await executeScriptFiles(tabId, files);
-}
-
-async function downloadAttachmentWithCookies(att) {
-  if (!att?.url || !/^https?:\/\//i.test(att.url)) return null;
-  try {
-    const res = await fetch(att.url, {
-      method: "GET",
-      credentials: "include",
-    });
-    if (!res.ok) return null;
-    const contentType = (res.headers.get("content-type") || att.mimeType || "").toLowerCase();
-    // 防止把登录跳转 HTML 当成 PDF 存下来
-    if (att.mimeType === "application/pdf" && contentType.includes("text/html")) {
-      return null;
-    }
-    const buffer = await res.arrayBuffer();
-    if (!buffer || buffer.byteLength === 0) return null;
-    const resolvedCt = att.mimeType || contentType.split(";")[0] || "application/octet-stream";
-    return {
-      title: att.title || "全文附件",
-      url: res.url || att.url,
-      contentType: resolvedCt,
-      filename: guessFilename(res.url || att.url, att.title, resolvedCt),
-      dataBase64: arrayBufferToBase64(buffer),
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function enrichItemsWithAttachments(items) {
-  const out = [];
-  for (const item of items) {
-    const attachments = Array.isArray(item.attachments) ? item.attachments : [];
-    const downloaded = [];
-    for (const att of attachments) {
-      if (att.snapshot || att.mimeType === "text/html") {
-        continue;
-      }
-      const file = await downloadAttachmentWithCookies(att);
-      if (file) {
-        downloaded.push(file);
-      } else if (att.url) {
-        downloaded.push({
-          title: att.title || "附件链接",
-          url: att.url,
-          contentType: att.mimeType || att.contentType || "",
-        });
-      }
-    }
-    out.push({
-      ...item,
-      attachments: downloaded,
-    });
-  }
-  return out;
 }
 
 async function handleGetStatus() {
@@ -296,13 +336,26 @@ async function handleSaveTab({ tabId, url, translatorId, selectedIds, targetId, 
 
   try {
     if (captured?.mode === "items" && Array.isArray(captured.items) && captured.items.length > 0) {
-      const enriched = await enrichItemsWithAttachments(captured.items);
+      const pageUrl = captured?.url || targetUrl || "";
+      const { items: enriched, stats } = await enrichItemsWithAttachments(captured.items, {
+        pageUrl,
+        fetchImpl: globalThis.fetch,
+        fetchInTab: (attUrl) => fetchAttachmentInTab(targetTabId, attUrl),
+        withRefererRule,
+      });
       const res = await client.saveItems(auth.token, {
         target: targetId || "",
         items: enriched,
         snapshot: snapshotHtml,
       });
-      return { ok: true, count: res?.items?.length || enriched.length, result: res };
+      return {
+        ok: true,
+        count: res?.items?.length || enriched.length,
+        attachmentsRequested: stats.requested,
+        attachmentsSaved: stats.saved,
+        attachmentsFailed: stats.failed,
+        result: res,
+      };
     }
 
     const res = await client.capture(auth.token, {
@@ -325,12 +378,31 @@ async function handleSaveTab({ tabId, url, translatorId, selectedIds, targetId, 
 
 async function handleProxyFetch({ url, options = {} }) {
   const method = (options.method || "GET").toUpperCase();
-  const res = await fetch(url, {
-    method,
-    headers: options.headers || undefined,
-    body: method === "GET" || method === "HEAD" ? undefined : options.body,
-    credentials: "include",
-  });
+  let referer = "";
+  let cleanHeaders;
+  if (options.headers && typeof options.headers === "object") {
+    cleanHeaders = {};
+    for (const [k, v] of Object.entries(options.headers)) {
+      if (k.toLowerCase() === "referer") {
+        referer = String(v || "");
+      } else {
+        cleanHeaders[k] = v;
+      }
+    }
+    if (Object.keys(cleanHeaders).length === 0) {
+      cleanHeaders = undefined;
+    }
+  }
+
+  const doFetch = () =>
+    fetch(url, {
+      method,
+      headers: cleanHeaders,
+      body: method === "GET" || method === "HEAD" ? undefined : options.body,
+      credentials: "include",
+    });
+
+  const res = referer ? await withRefererRule(url, referer, doFetch) : await doFetch();
   const buf = await res.arrayBuffer();
   const contentType = res.headers.get("content-type") || "";
   const text = decodeBuffer(buf, contentType, options.responseCharset);

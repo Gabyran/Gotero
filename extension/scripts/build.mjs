@@ -122,7 +122,7 @@ function compileTranslatorModule(filename, meta, code) {
   const moduleSource =
     `// Compiled statically from ${filename}\n` +
     `(function (registry) {\n` +
-    `  registry[${JSON.stringify(meta.translatorID)}] = function (Zotero, ZU, Z, request, requestText, requestJSON, requestDocument, attr, text) {\n` +
+    `  registry[${JSON.stringify(meta.translatorID)}] = function (Zotero, ZU, Z, request, requestText, requestJSON, requestDocument, attr, text, innerText) {\n` +
     `${code}\n` +
     `    return {\n` +
     `      meta: ${JSON.stringify(safeMeta)},\n` +

@@ -65,7 +65,13 @@ export const UI_TEXT = {
   savingProgress: "正在保存文献与附件…",
   savingItemProgress: (i, total) => `正在保存第 ${i} / ${total} 条…`,
   saveSuccessSingle: (targetName) => `已保存到「${targetName}」`,
+  saveSuccessSingleWithAttachments: (targetName, attCount) =>
+    `已保存到「${targetName}」（含 ${attCount} 个附件）`,
+  saveSuccessSingleAttachmentMissing: (targetName) =>
+    `已保存题录到「${targetName}」，但未能自动获取全文附件（可能需要先登录、通过网站验证或手动下载）`,
   saveSuccessMultiple: (count, targetName) => `已保存 ${count} 条文献到「${targetName}」`,
+  saveSuccessMultipleWithAttachments: (count, targetName, attCount) =>
+    `已保存 ${count} 条文献到「${targetName}」（含 ${attCount} 个附件）`,
   saveEmptySelection: "请至少勾选 1 条文献。",
   pairedStatus: "已配对",
   disconnectPair: "断开配对",
