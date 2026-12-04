@@ -164,3 +164,22 @@ func TestSettingsMenusScreenshots(t *testing.T) {
 	writeShot("wp4-menus-light.png", false)
 	writeShot("wp4-menus-dark.png", true)
 }
+
+func TestSettingsMenusPreviewUsesRealSubmenus(t *testing.T) {
+	a := prefsTestApp(t)
+	a.set.pane = paneMenus
+	tt := ui.NewTester(a.settingsView, 980, 640)
+	tt.SetScale(2)
+	tt.Frame()
+	for _, want := range []string{"阅读进度 ›", "导出 ›", "更新数据 ›"} {
+		if !tt.HasText(want) {
+			t.Fatalf("preview missing %q: %v", want, tt.Texts())
+		}
+	}
+	for _, gone := range []string{"期刊与被引 ›", "维护 ›", "阅读状态 ›"} {
+		if tt.HasText(gone) {
+			t.Fatalf("preview still shows settings group %q as a submenu", gone)
+		}
+	}
+	p7WriteShot(t, tt, "p7-menu-settings-preview.png")
+}

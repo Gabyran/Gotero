@@ -95,6 +95,23 @@ var itemMenuGroups = []menuGroupDef{
 	},
 }
 
+var itemMenuContainers = []menuGroupDef{
+	{title: "阅读进度", items: []string{"阅读进度", "清除阅读时长"}},
+	{title: "导出", items: []string{"导出条目…", "导出批注为 Markdown…", "用所选条目创建参考文献表…", "生成条目报告…", "文献矩阵…"}},
+	{title: "更新数据", items: []string{"更新期刊分区", "更新被引次数", "检索元数据", "查找全文"}},
+	{title: "文字与翻译", items: []string{"识别文字（OCR）…"}},
+}
+
+var itemMenuContainerOf = func() map[string]string {
+	m := map[string]string{}
+	for _, ct := range itemMenuContainers {
+		for _, label := range ct.items {
+			m[label] = ct.title
+		}
+	}
+	return m
+}()
+
 var itemMenuGroupIndex = func() map[string]int {
 	m := make(map[string]int, len(itemMenuDefaults))
 	for gi, g := range itemMenuGroups {
@@ -273,6 +290,9 @@ func (a *App) menuPreviewColumn(c *ui.Context, t *ui.Theme, st *itemMenuConfigSt
 					if isMenuRevealVariant(label) && label != reveal {
 						continue
 					}
+					if _, inSub := itemMenuContainerOf[label]; inSub {
+						continue
+					}
 					visible = append(visible, label)
 					if len(visible) >= limits[gi] {
 						break
@@ -303,17 +323,10 @@ func (a *App) menuPreviewColumn(c *ui.Context, t *ui.Theme, st *itemMenuConfigSt
 			}
 
 			var subGroups []string
-			for gi := 3; gi < len(itemMenuGroups) && gi < len(grouped); gi++ {
-				hasVisible := false
-				for _, idx := range grouped[gi] {
-					if !st.hidden[st.order[idx]] {
-						hasVisible = true
-						break
-					}
-				}
-				if hasVisible {
-					subGroups = append(subGroups, itemMenuGroups[gi].title)
-					if len(subGroups) >= 2 {
+			for _, ct := range itemMenuContainers {
+				for _, label := range ct.items {
+					if !st.hidden[label] {
+						subGroups = append(subGroups, ct.title)
 						break
 					}
 				}
@@ -326,7 +339,8 @@ func (a *App) menuPreviewColumn(c *ui.Context, t *ui.Theme, st *itemMenuConfigSt
 				}
 				for _, name := range subGroups {
 					ui.Row(c).Padding(2, 8).Radius(4).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, tr(name)+" ›").FontSize(12).TextColor(t.TextMuted).MaxLines(1).Ellipsis("…")
+						ui.Text(c, tr(name)).FontSize(12).MaxLines(1).Ellipsis("…").Grow(1).Label(tr(name)+" ›")
+						ui.Text(c, "›").FontSize(12).TextColor(t.TextMuted).Shrink(0)
 					})
 				}
 			}

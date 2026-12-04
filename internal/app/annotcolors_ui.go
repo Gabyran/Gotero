@@ -177,7 +177,7 @@ func (r *nativeReader) annotColorMenu(m *ui.Menu, a nreader.Annotation, targets 
 	}
 	keys := annotKeys(writable)
 	single := len(targets) == 1
-	m.Submenu("改成…", func(sm *ui.Menu) {
+	m.Submenu("颜色", func(sm *ui.Menu) {
 		list := r.annotColors()
 		cur := annotColorHexOf(list, a.Color)
 		for _, col := range list {
@@ -305,7 +305,7 @@ func (r *flowReader) annotColorMenu(sm *ui.Menu, targets []*flowAnnot) {
 	targets = writable
 	list := r.annotColors()
 	cur := annotColorHexOf(list, targets[0].Color)
-	sm.Submenu("改成…", func(sm2 *ui.Menu) {
+	sm.Submenu("颜色", func(sm2 *ui.Menu) {
 		for _, col := range list {
 			if annotColorMenuItem(sm2, list, col.Value, col.Name).Radio(len(targets) == 1 && cur == col.Value).Chosen() {
 				keys := make([]string, 0, len(targets))
