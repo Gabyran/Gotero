@@ -420,37 +420,143 @@ func joinIDs(ids []int64) string {
 }
 
 func (s *Store) AddToCollection(coll int64, items []int64) (int, error) {
+	if len(items) == 0 {
+		return 0, nil
+	}
 	c, err := s.collRef(coll)
 	if err != nil {
 		return 0, err
 	}
-	n := 0
-	for _, id := range items {
-		ref, err := s.itemRef(id)
-		if err != nil {
-			return n, err
-		}
-		if ref.parent != 0 || ref.typ == "annotation" {
-			continue
-		}
-		r, err := s.Query(`SELECT 1 FROM collection_items WHERE coll=? AND item=?`, coll, id)
-		if err != nil {
-			return n, err
-		}
-		if r.Next() {
-			continue
-		}
-		if err := s.Exec(`INSERT INTO collection_items(coll, item, ord) VALUES(?,?,0)`, coll, id); err != nil {
-			return n, err
-		}
-		if err := s.patchItem(id, func(d map[string]any) {
-			d["collections"] = append(withoutKeys(d["collections"], map[string]bool{c.key: true}), c.key)
-		}); err != nil {
-			return n, err
-		}
-		n++
+	in := joinIDs(items)
+	// Load existing memberships in one query.
+	existing := map[int64]bool{}
+	er, err := s.Query(`SELECT item FROM collection_items WHERE coll=? AND item IN (`+in+`)`, coll)
+	if err != nil {
+		return 0, err
 	}
-	return n, nil
+	for er.Next() {
+		existing[er.Int("item")] = true
+	}
+	// Load item refs in one query.
+	type refInfo struct {
+		id      int64
+		key     string
+		libID   int64
+		version int
+		parent  int64
+		typ     string
+		deleted bool
+	}
+	refs := make(map[int64]refInfo, len(items))
+	rr, err := s.Query(`SELECT id, key, library, version, parent, type, deleted FROM items WHERE id IN (` + in + `)`)
+	if err != nil {
+		return 0, err
+	}
+	for rr.Next() {
+		id := rr.Int("id")
+		refs[id] = refInfo{
+			id: id, key: rr.Str("key"), libID: rr.Int("library"),
+			version: int(rr.Int("version")), parent: rr.Int("parent"),
+			typ: rr.Str("type"), deleted: rr.Int("deleted") != 0,
+		}
+	}
+	libCache := map[int64]sync.Library{}
+	getLib := func(libID int64) sync.Library {
+		if l, ok := libCache[libID]; ok {
+			return l
+		}
+		l := s.libraryOf(libID)
+		libCache[libID] = l
+		return l
+	}
+
+	var toAdd []refInfo
+	seen := make(map[int64]bool, len(items))
+	for _, id := range items {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		ref, ok := refs[id]
+		if !ok {
+			return 0, fmt.Errorf("item %d not found", id)
+		}
+		if ref.parent != 0 || ref.typ == "annotation" || existing[id] {
+			continue
+		}
+		toAdd = append(toAdd, ref)
+	}
+	if len(toAdd) == 0 {
+		return 0, nil
+	}
+
+	// Bulk-load sync_object JSON for items to add.
+	syncData := make(map[string]map[string]any, len(toAdd))
+	const chunk = 400
+	for start := 0; start < len(toAdd); start += chunk {
+		end := min(start+chunk, len(toAdd))
+		var ph strings.Builder
+		args := make([]any, 0, end-start+1)
+		args = append(args, string(sync.TypeItem))
+		for i, ref := range toAdd[start:end] {
+			if i > 0 {
+				ph.WriteByte(',')
+			}
+			ph.WriteByte('?')
+			args = append(args, ref.key)
+		}
+		sr, err := s.Query(`SELECT lib, key, json FROM sync_object WHERE type=? AND key IN (`+ph.String()+`)`, args...)
+		if err != nil {
+			return 0, err
+		}
+		for sr.Next() {
+			var d map[string]any
+			if json.Unmarshal([]byte(sr.Str("json")), &d) == nil {
+				syncData[sr.Str("lib")+"\x00"+sr.Str("key")] = d
+			}
+		}
+	}
+
+	dropKey := map[string]bool{c.key: true}
+	stmts := make([]Stmt, 0, len(toAdd)*3)
+	for _, ref := range toAdd {
+		lib := getLib(ref.libID)
+		lKey := libKey(lib)
+		data, ok := syncData[lKey+"\x00"+ref.key]
+		if !ok {
+			data, err = s.itemData(itemRef{
+				id: ref.id, key: ref.key, lib: lib,
+				version: ref.version, parent: ref.parent, typ: ref.typ, deleted: ref.deleted,
+			})
+			if err != nil {
+				return 0, err
+			}
+		}
+		data["collections"] = append(withoutKeys(data["collections"], dropKey), c.key)
+		data["key"] = ref.key
+		if ref.version > 0 {
+			data["version"] = ref.version
+		} else {
+			delete(data, "version")
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return 0, err
+		}
+		stmts = append(stmts,
+			Stmt{SQL: `INSERT INTO collection_items(coll, item, ord) VALUES(?,?,0)`, Args: []any{coll, ref.id}},
+			Stmt{SQL: `UPDATE items SET synced=0 WHERE id=?`, Args: []any{ref.id}},
+			Stmt{
+				SQL: `INSERT INTO sync_object(lib, type, key, version, synced, json) VALUES(?,?,?,?,?,?)
+					ON CONFLICT(lib, type, key) DO UPDATE SET version=excluded.version, synced=excluded.synced, json=excluded.json`,
+				Args: []any{lKey, string(sync.TypeItem), ref.key, ref.version, 0, string(raw)},
+			},
+		)
+	}
+	if err := s.Batch(stmts); err != nil {
+		return 0, err
+	}
+	return len(toAdd), nil
 }
 
 func (s *Store) RemoveFromCollection(coll int64, items []int64) error {

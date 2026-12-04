@@ -33,17 +33,13 @@ func (a *App) importCollectionTree(lib int, root int64, saved []connector.Item, 
 }
 
 func (a *App) savedImportIDs(lib int, saved []connector.Item) (map[string]int64, error) {
-	ids := make(map[string]int64, len(saved))
+	keys := make([]string, 0, len(saved))
 	for _, it := range saved {
-		id, err := a.st.ItemIDByKey(lib, it.Key)
-		if err != nil {
-			return nil, err
-		}
-		if id != 0 {
-			ids[it.Key] = id
+		if it.Key != "" {
+			keys = append(keys, it.Key)
 		}
 	}
-	return ids, nil
+	return a.st.ItemIDsByKeys(lib, keys)
 }
 
 func markImportItems(colls []translate.Collection, keys map[string]bool) {

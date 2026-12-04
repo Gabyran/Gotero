@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"gotero/internal/translate/native"
 )
@@ -29,28 +30,29 @@ func init() {
 var detectRe = regexp.MustCompile(`^\s*@[a-zA-Z]+[({]`)
 
 func Detect(text string) bool {
-	runes := []rune(text)
+	var block strings.Builder
 	inComment := false
-	block := ""
-	for i, chr := range runes {
+	for _, chr := range text {
 		if inComment && chr != '\r' && chr != '\n' {
 			continue
 		}
 		inComment = false
 		switch {
 		case chr == '%':
-			block = ""
+			block.Reset()
 			inComment = true
-		case (chr == '\n' || chr == '\r' || i == len(runes)-1) && block != "":
-			if detectRe.MatchString(block) {
-				return true
+		case chr == '\n' || chr == '\r':
+			if block.Len() > 0 {
+				if detectRe.MatchString(block.String()) {
+					return true
+				}
+				block.Reset()
 			}
-			block = ""
 		case !isSpaceRune(chr):
-			block += string(chr)
+			block.WriteRune(chr)
 		}
 	}
-	return false
+	return block.Len() > 0 && detectRe.MatchString(block.String())
 }
 
 func Import(ctx context.Context, in native.ImportInput) (*native.ImportOutput, error) {

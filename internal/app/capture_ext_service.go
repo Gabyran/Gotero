@@ -44,6 +44,10 @@ type captureExtState struct {
 	pairErr            string
 	extMsg             string
 	onPairStart        func(connector.PairingChallenge)
+	refreshPending     bool
+	refreshKeepKey     string
+	refreshCount       int
+	refreshFirstTitle  string
 }
 
 type captureStatusSnapshot struct {
@@ -280,17 +284,43 @@ func (a *App) onCaptureItemsSaved(saved []connector.Item) {
 	if keepKey == "" && len(saved) > 0 {
 		keepKey = saved[0].Key
 	}
+	st := a.captureState()
+	st.mu.Lock()
+	if keepKey != "" {
+		st.refreshKeepKey = keepKey
+	}
+	st.refreshCount += primaryCount
+	if st.refreshFirstTitle == "" && firstTitle != "" {
+		st.refreshFirstTitle = firstTitle
+	}
+	if st.refreshPending {
+		st.mu.Unlock()
+		return
+	}
+	st.refreshPending = true
+	st.mu.Unlock()
+
 	a.onUI(func() {
+		st.mu.Lock()
+		key := st.refreshKeepKey
+		count := st.refreshCount
+		title := st.refreshFirstTitle
+		st.refreshPending = false
+		st.refreshKeepKey = ""
+		st.refreshCount = 0
+		st.refreshFirstTitle = ""
+		st.mu.Unlock()
+
 		var keep int64
-		if keepKey != "" && a.plugins != nil {
-			keep = a.itemIDByKey(keepKey)
+		if key != "" && a.plugins != nil {
+			keep = a.itemIDByKey(key)
 		}
 		a.refreshLibrary(keep)
-		if primaryCount > 0 {
-			if primaryCount == 1 && firstTitle != "" {
-				a.setStatus(trf("已从浏览器扩展保存：%s", firstTitle))
+		if count > 0 {
+			if count == 1 && title != "" {
+				a.setStatus(trf("已从浏览器扩展保存：%s", title))
 			} else {
-				a.setStatus(trf("已从浏览器扩展保存 %d 个条目", primaryCount))
+				a.setStatus(trf("已从浏览器扩展保存 %d 个条目", count))
 			}
 		}
 	})

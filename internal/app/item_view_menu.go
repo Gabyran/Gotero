@@ -56,6 +56,22 @@ func attachmentViewLabel(ct string) string {
 
 func (a *App) viewAttachmentMenu(b *itemMenuBuild, id int64, single bool) {
 	if !single {
+		ids := a.targetIDs(id)
+		var pdfs []int64
+		for _, itemID := range ids {
+			for _, att := range a.viewableAttachments(itemID) {
+				if att.ct == "application/pdf" {
+					pdfs = append(pdfs, att.id)
+					break
+				}
+			}
+		}
+		if len(pdfs) > 0 {
+			label := trf("在标签页中打开 %d 篇 PDF", len(pdfs))
+			if b.Item(label).Chosen() {
+				a.afterBuild(func() { a.openTabs(pdfs) })
+			}
+		}
 		return
 	}
 	atts := a.viewableAttachments(id)

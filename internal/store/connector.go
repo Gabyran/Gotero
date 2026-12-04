@@ -14,6 +14,7 @@ import (
 	"gotero/internal/connector"
 	"gotero/internal/itemdata"
 	"gotero/internal/sync"
+	"gotero/model"
 )
 
 var _ connector.Store = (*Store)(nil)
@@ -157,12 +158,31 @@ func (s *Store) Tags(ctx context.Context, libraryID int) ([]connector.Tag, error
 }
 
 func (s *Store) SaveItems(ctx context.Context, libraryID int, datas []connector.ItemData) ([]connector.Item, error) {
+	if len(datas) == 0 {
+		return []connector.Item{}, nil
+	}
 	typ, err := s.libraryType(libraryID)
 	if err != nil {
 		return nil, err
 	}
 	lib := syncLibrary(libraryID, typ)
-	out := make([]connector.Item, 0, len(datas))
+	libRef := connector.LibraryRef{Type: libraryKind(typ), ID: libraryID}
+
+	// Batch-check which provided keys already exist in DB to avoid N+1 readItem calls for new keys.
+	providedKeys := make([]string, 0, len(datas))
+	for _, d := range datas {
+		if d.Key != "" {
+			providedKeys = append(providedKeys, d.Key)
+		}
+	}
+	existingIDs, err := s.itemIDsByKeys(libraryID, providedKeys)
+	if err != nil {
+		return nil, err
+	}
+
+	objs := make([]*sync.Object, 0, len(datas))
+	seenKeys := make(map[string]bool, len(datas))
+	now := nowSQL()
 	for _, data := range datas {
 		data = data.Clone()
 		if data.ItemType == "" {
@@ -172,17 +192,21 @@ func (s *Store) SaveItems(ctx context.Context, libraryID int, datas []connector.
 		var version int
 		var dateAdded string
 		if key == "" {
-			key, err = s.uniqueKey(libraryID)
-			if err != nil {
-				return nil, err
+			for {
+				key, err = s.uniqueKey(libraryID)
+				if err != nil {
+					return nil, err
+				}
+				if !seenKeys[key] {
+					break
+				}
 			}
-		} else {
-			prev, exists, prevVersion, perr := s.readItem(lib, key)
+		} else if existingIDs[key] != 0 {
+			prev, exists, _, perr := s.readItem(lib, key)
 			if perr != nil {
 				return nil, perr
 			}
 			if exists {
-				_ = prevVersion
 				version = prev.Version
 				dateAdded = prev.DateAdded
 				if len(data.Collections) == 0 {
@@ -190,17 +214,18 @@ func (s *Store) SaveItems(ctx context.Context, libraryID int, datas []connector.
 				}
 			}
 		}
+		seenKeys[key] = true
 		version++
 		if data.DateAdded == "" {
 			if dateAdded != "" {
 				data.DateAdded = dateAdded
 			} else {
-				data.DateAdded = nowSQL()
+				data.DateAdded = now
 			}
 		}
 		data.Key = key
 		data.Version = version
-		data.DateModified = nowSQL()
+		data.DateModified = now
 		raw, err := json.Marshal(data)
 		if err != nil {
 			return nil, err
@@ -209,16 +234,51 @@ func (s *Store) SaveItems(ctx context.Context, libraryID int, datas []connector.
 		if err := json.Unmarshal(raw, &obj); err != nil {
 			return nil, err
 		}
-		if err := s.PutObject(ctx, lib, sync.TypeItem, &sync.Object{Key: key, Version: version, Synced: false, Data: obj}); err != nil {
-			return nil, err
-		}
-		item, err := s.connectorItem(lib, key)
+		objs = append(objs, &sync.Object{Key: key, Version: version, Synced: false, Data: obj})
+	}
+
+	recs, err := s.putItemObjects(ctx, lib, objs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]connector.Item, 0, len(recs))
+	for _, rec := range recs {
+		item, err := recordToConnectorItem(libRef, rec)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+func recordToConnectorItem(libRef connector.LibraryRef, rec *itemdata.Record) (connector.Item, error) {
+	if rec.Attachment.Path != "" && strings.HasPrefix(rec.Attachment.Path, "storage:") && rec.Attachment.Filename == "" {
+		rec.Attachment.Filename = strings.TrimPrefix(rec.Attachment.Path, "storage:")
+	}
+	raw, err := json.Marshal(rec.Data())
+	if err != nil {
+		return connector.Item{}, err
+	}
+	var data connector.ItemData
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return connector.Item{}, err
+	}
+	data.Key = rec.Key
+	data.Version = rec.Version
+	if data.DateAdded == "" {
+		data.DateAdded = rec.DateAdded
+	}
+	if data.DateModified == "" {
+		data.DateModified = rec.DateModified
+	}
+	return connector.Item{
+		Key:       rec.Key,
+		Version:   rec.Version,
+		DateAdded: rec.DateAdded,
+		Library:   libRef,
+		Data:      data,
+	}, nil
 }
 
 func (s *Store) MoveItem(ctx context.Context, item connector.Item, libraryID int) (connector.Item, error) {
@@ -268,24 +328,339 @@ func (s *Store) Items(ctx context.Context, libraryID int) ([]connector.Item, err
 	if err != nil {
 		return nil, err
 	}
-	lib := syncLibrary(libraryID, typ)
-	r, err := s.Query(`SELECT key FROM items WHERE library=? AND deleted=0 ORDER BY added, key`, libraryID)
+	libRef := connector.LibraryRef{Type: libraryKind(typ), ID: libraryID}
+	r, err := s.Query(`SELECT id, key, type,
+		CASE WHEN parent_key<>'' THEN parent_key ELSE COALESCE((SELECT p.key FROM items p WHERE p.id=items.parent), '') END AS parent_key,
+		version, deleted, added, modified, title
+		FROM items WHERE library=? AND deleted=0 ORDER BY added, key`, libraryID)
 	if err != nil {
 		return nil, err
 	}
-	var keys []string
+	recs := make([]*itemdata.Record, 0, r.Len())
+	byID := make(map[int64]*itemdata.Record, r.Len())
 	for r.Next() {
-		keys = append(keys, r.Str("key"))
+		id := r.Int("id")
+		rec := &itemdata.Record{
+			Key:          r.Str("key"),
+			Type:         r.Str("type"),
+			ParentKey:    r.Str("parent_key"),
+			Version:      int(r.Int("version")),
+			Deleted:      r.Int("deleted") != 0,
+			DateAdded:    r.Str("added"),
+			DateModified: r.Str("modified"),
+			Title:        r.Str("title"),
+		}
+		recs = append(recs, rec)
+		byID[id] = rec
 	}
-	out := make([]connector.Item, 0, len(keys))
-	for _, key := range keys {
-		item, err := s.connectorItem(lib, key)
+	if len(recs) == 0 {
+		return []connector.Item{}, nil
+	}
+
+	fr, err := s.Query(`SELECT f.item, f.name, f.val FROM fields f JOIN items i ON i.id=f.item WHERE i.library=? AND i.deleted=0 ORDER BY f.rowid`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for fr.Next() {
+		if rec := byID[fr.Int("item")]; rec != nil {
+			rec.Fields = append(rec.Fields, model.Field{Name: fr.Str("name"), Value: fr.Str("val")})
+		}
+	}
+	for _, rec := range recs {
+		rec.Title = fieldValue(rec.Fields, "title")
+	}
+
+	cr, err := s.Query(`SELECT c.item, c.first, c.last, c.mode, c.role FROM creators c JOIN items i ON i.id=c.item WHERE i.library=? AND i.deleted=0 ORDER BY c.item, c.ord`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for cr.Next() {
+		if rec := byID[cr.Int("item")]; rec != nil {
+			rec.Creators = append(rec.Creators, model.Creator{First: cr.Str("first"), Last: cr.Str("last"), Mode: int(cr.Int("mode")), Role: cr.Str("role")})
+		}
+	}
+
+	tr, err := s.Query(`SELECT t.item, t.name, t.type FROM tags t JOIN items i ON i.id=t.item WHERE i.library=? AND i.deleted=0 ORDER BY t.item, t.name`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for tr.Next() {
+		if rec := byID[tr.Int("item")]; rec != nil {
+			name := tr.Str("name")
+			rec.Tags = append(rec.Tags, name)
+			if tt := int(tr.Int("type")); tt != 0 {
+				if rec.TagTypes == nil {
+					rec.TagTypes = map[string]int{}
+				}
+				rec.TagTypes[name] = tt
+			}
+		}
+	}
+
+	clr, err := s.Query(`SELECT ci.item, c.key FROM collection_items ci JOIN collections c ON c.id=ci.coll JOIN items i ON i.id=ci.item WHERE i.library=? AND i.deleted=0 ORDER BY ci.item, c.key`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for clr.Next() {
+		if rec := byID[clr.Int("item")]; rec != nil {
+			rec.Collections = append(rec.Collections, clr.Str("key"))
+		}
+	}
+
+	rr, err := s.Query(`SELECT rel.item, rel.predicate, rel.object FROM relations rel JOIN items i ON i.id=rel.item WHERE i.library=? AND i.deleted=0 ORDER BY rel.item, rel.predicate`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for rr.Next() {
+		if rec := byID[rr.Int("item")]; rec != nil {
+			if rec.Relations == nil {
+				rec.Relations = map[string][]string{}
+			}
+			pred := rr.Str("predicate")
+			rec.Relations[pred] = append(rec.Relations[pred], rr.Str("object"))
+		}
+	}
+
+	nr, err := s.Query(`SELECT n.item, n.html FROM notes n JOIN items i ON i.id=n.item WHERE i.library=? AND i.deleted=0`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for nr.Next() {
+		if rec := byID[nr.Int("item")]; rec != nil {
+			rec.Note = nr.Str("html")
+		}
+	}
+
+	ar, err := s.Query(`SELECT a.item, a.link_mode, a.content_type, a.path, a.hash, a.mtime FROM attachments a JOIN items i ON i.id=a.item WHERE i.library=? AND i.deleted=0`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for ar.Next() {
+		if rec := byID[ar.Int("item")]; rec != nil {
+			rec.Attachment.LinkMode = ar.Str("link_mode")
+			rec.Attachment.ContentType = ar.Str("content_type")
+			rec.Attachment.Path = ar.Str("path")
+			rec.Attachment.MD5 = ar.Str("hash")
+			rec.Attachment.MTime = ar.Int("mtime")
+			if strings.HasPrefix(rec.Attachment.Path, "storage:") {
+				rec.Attachment.Filename = strings.TrimPrefix(rec.Attachment.Path, "storage:")
+			}
+		}
+	}
+
+	anr, err := s.Query(`SELECT a.item, a.type, a.author, a.text, a.comment, a.color, a.page, a.sort, a.position, a.external FROM annotations a JOIN items i ON i.id=a.item WHERE i.library=? AND i.deleted=0`, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	for anr.Next() {
+		if rec := byID[anr.Int("item")]; rec != nil {
+			rec.Annotation.Type = itemdata.AnnotationTypeName(int(anr.Int("type")))
+			rec.Annotation.Author = anr.Str("author")
+			rec.Annotation.Text = anr.Str("text")
+			rec.Annotation.Comment = anr.Str("comment")
+			rec.Annotation.Color = anr.Str("color")
+			rec.Annotation.Page = anr.Str("page")
+			rec.Annotation.Sort = anr.Str("sort")
+			rec.Annotation.Position = anr.Str("position")
+			rec.Annotation.External = anr.Int("external") != 0
+		}
+	}
+
+	out := make([]connector.Item, 0, len(recs))
+	for _, rec := range recs {
+		item, err := recordToConnectorItem(libRef, rec)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, item)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].DateAdded < out[j].DateAdded })
+	return out, nil
+}
+
+// ItemsByIDs bulk-loads items by their internal row IDs, preserving input order.
+func (s *Store) ItemsByIDs(ctx context.Context, ids []int64) ([]connector.Item, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	uniq := make([]int64, 0, len(ids))
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id != 0 && !seen[id] {
+			seen[id] = true
+			uniq = append(uniq, id)
+		}
+	}
+	if len(uniq) == 0 {
+		return nil, nil
+	}
+	byID := make(map[int64]*itemdata.Record, len(uniq))
+	libByID := make(map[int64]int, len(uniq))
+	const chunk = 400
+	for start := 0; start < len(uniq); start += chunk {
+		end := min(start+chunk, len(uniq))
+		in := joinIDs(uniq[start:end])
+
+		r, err := s.Query(`SELECT id, key, library, type,
+			CASE WHEN parent_key<>'' THEN parent_key ELSE COALESCE((SELECT p.key FROM items p WHERE p.id=items.parent), '') END AS parent_key,
+			version, deleted, added, modified, title
+			FROM items WHERE id IN (` + in + `)`)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			id := r.Int("id")
+			libByID[id] = int(r.Int("library"))
+			byID[id] = &itemdata.Record{
+				Key:          r.Str("key"),
+				Type:         r.Str("type"),
+				ParentKey:    r.Str("parent_key"),
+				Version:      int(r.Int("version")),
+				Deleted:      r.Int("deleted") != 0,
+				DateAdded:    r.Str("added"),
+				DateModified: r.Str("modified"),
+				Title:        r.Str("title"),
+			}
+		}
+
+		fr, err := s.Query(`SELECT item, name, val FROM fields WHERE item IN (` + in + `) ORDER BY rowid`)
+		if err != nil {
+			return nil, err
+		}
+		for fr.Next() {
+			if rec := byID[fr.Int("item")]; rec != nil {
+				rec.Fields = append(rec.Fields, model.Field{Name: fr.Str("name"), Value: fr.Str("val")})
+			}
+		}
+
+		cr, err := s.Query(`SELECT item, first, last, mode, role FROM creators WHERE item IN (` + in + `) ORDER BY item, ord`)
+		if err != nil {
+			return nil, err
+		}
+		for cr.Next() {
+			if rec := byID[cr.Int("item")]; rec != nil {
+				rec.Creators = append(rec.Creators, model.Creator{First: cr.Str("first"), Last: cr.Str("last"), Mode: int(cr.Int("mode")), Role: cr.Str("role")})
+			}
+		}
+
+		tr, err := s.Query(`SELECT item, name, type FROM tags WHERE item IN (` + in + `) ORDER BY item, name`)
+		if err != nil {
+			return nil, err
+		}
+		for tr.Next() {
+			if rec := byID[tr.Int("item")]; rec != nil {
+				name := tr.Str("name")
+				rec.Tags = append(rec.Tags, name)
+				if tt := int(tr.Int("type")); tt != 0 {
+					if rec.TagTypes == nil {
+						rec.TagTypes = map[string]int{}
+					}
+					rec.TagTypes[name] = tt
+				}
+			}
+		}
+
+		clr, err := s.Query(`SELECT ci.item, c.key FROM collection_items ci JOIN collections c ON c.id=ci.coll WHERE ci.item IN (` + in + `) ORDER BY ci.item, c.key`)
+		if err != nil {
+			return nil, err
+		}
+		for clr.Next() {
+			if rec := byID[clr.Int("item")]; rec != nil {
+				rec.Collections = append(rec.Collections, clr.Str("key"))
+			}
+		}
+
+		rr, err := s.Query(`SELECT item, predicate, object FROM relations WHERE item IN (` + in + `) ORDER BY item, predicate`)
+		if err != nil {
+			return nil, err
+		}
+		for rr.Next() {
+			if rec := byID[rr.Int("item")]; rec != nil {
+				if rec.Relations == nil {
+					rec.Relations = map[string][]string{}
+				}
+				pred := rr.Str("predicate")
+				rec.Relations[pred] = append(rec.Relations[pred], rr.Str("object"))
+			}
+		}
+
+		nr, err := s.Query(`SELECT item, html FROM notes WHERE item IN (` + in + `)`)
+		if err != nil {
+			return nil, err
+		}
+		for nr.Next() {
+			if rec := byID[nr.Int("item")]; rec != nil {
+				rec.Note = nr.Str("html")
+			}
+		}
+
+		ar, err := s.Query(`SELECT item, link_mode, content_type, path, hash, mtime FROM attachments WHERE item IN (` + in + `)`)
+		if err != nil {
+			return nil, err
+		}
+		for ar.Next() {
+			if rec := byID[ar.Int("item")]; rec != nil {
+				rec.Attachment.LinkMode = ar.Str("link_mode")
+				rec.Attachment.ContentType = ar.Str("content_type")
+				rec.Attachment.Path = ar.Str("path")
+				rec.Attachment.MD5 = ar.Str("hash")
+				rec.Attachment.MTime = ar.Int("mtime")
+				if strings.HasPrefix(rec.Attachment.Path, "storage:") {
+					rec.Attachment.Filename = strings.TrimPrefix(rec.Attachment.Path, "storage:")
+				}
+			}
+		}
+
+		anr, err := s.Query(`SELECT item, type, author, text, comment, color, page, sort, position, external FROM annotations WHERE item IN (` + in + `)`)
+		if err != nil {
+			return nil, err
+		}
+		for anr.Next() {
+			if rec := byID[anr.Int("item")]; rec != nil {
+				rec.Annotation.Type = itemdata.AnnotationTypeName(int(anr.Int("type")))
+				rec.Annotation.Author = anr.Str("author")
+				rec.Annotation.Text = anr.Str("text")
+				rec.Annotation.Comment = anr.Str("comment")
+				rec.Annotation.Color = anr.Str("color")
+				rec.Annotation.Page = anr.Str("page")
+				rec.Annotation.Sort = anr.Str("sort")
+				rec.Annotation.Position = anr.Str("position")
+				rec.Annotation.External = anr.Int("external") != 0
+			}
+		}
+	}
+
+	libRefCache := map[int]connector.LibraryRef{}
+	getLibRef := func(libID int) (connector.LibraryRef, error) {
+		if lr, ok := libRefCache[libID]; ok {
+			return lr, nil
+		}
+		typ, err := s.libraryType(libID)
+		if err != nil {
+			return connector.LibraryRef{}, err
+		}
+		lr := connector.LibraryRef{Type: libraryKind(typ), ID: libID}
+		libRefCache[libID] = lr
+		return lr, nil
+	}
+
+	out := make([]connector.Item, 0, len(ids))
+	for _, id := range ids {
+		rec := byID[id]
+		if rec == nil {
+			return nil, fmt.Errorf("item %d not found", id)
+		}
+		rec.Title = fieldValue(rec.Fields, "title")
+		lr, err := getLibRef(libByID[id])
+		if err != nil {
+			return nil, err
+		}
+		item, err := recordToConnectorItem(lr, rec)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
 	return out, nil
 }
 

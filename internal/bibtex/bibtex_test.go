@@ -219,3 +219,20 @@ func TestEmptyInput(t *testing.T) {
 		t.Fatalf("expected empty output, got %q", got)
 	}
 }
+
+func TestReportNumberExport(t *testing.T) {
+	it := mkItem("rep1", "report", map[string]any{
+		"citationKey":  "rep1",
+		"title":        "Native Reference Engine Report",
+		"institution":  "Systems Lab",
+		"reportNumber": "TR-2025-007",
+		"date":         "2025",
+	}, nil)
+	got := renderOne(t, it, Options{})
+	if !strings.Contains(got, "number = {TR-2025-007}") {
+		t.Fatalf("reportNumber missing from BibTeX export:\n%s", got)
+	}
+	if !strings.Contains(got, "institution = {Systems Lab}") {
+		t.Fatalf("institution missing from BibTeX export:\n%s", got)
+	}
+}
