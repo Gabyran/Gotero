@@ -60,8 +60,8 @@ type CompilerReferenceError struct {
 }
 
 type srcMapItem struct {
-	pc     int
-	srcPos int
+	pc     int32
+	srcPos int32
 }
 
 // Program is an internal, compiled representation of code which is produced by the Compile function.
@@ -459,22 +459,49 @@ func (p *Program) _dumpCode(indent string, logger func(format string, args ...in
 	}
 }
 
+func (p *Program) stripSource() {
+	if p == nil {
+		return
+	}
+	if p.src != nil {
+		p.src.DropSource()
+	}
+	p.srcMap = nil
+	for _, ins := range p.code {
+		switch f := ins.(type) {
+		case newFuncInstruction:
+			f.getPrg().stripSource()
+		case *newDerivedClass:
+			f.initFields.stripSource()
+			f.ctor.stripSource()
+			f.source = ""
+		case *newClass:
+			f.initFields.stripSource()
+			f.ctor.stripSource()
+			f.source = ""
+		case *newStaticFieldInit:
+			f.initFields.stripSource()
+		}
+	}
+}
+
 func (p *Program) sourceOffset(pc int) int {
 	i := sort.Search(len(p.srcMap), func(idx int) bool {
-		return p.srcMap[idx].pc > pc
+		return int(p.srcMap[idx].pc) > pc
 	}) - 1
 	if i >= 0 {
-		return p.srcMap[i].srcPos
+		return int(p.srcMap[i].srcPos)
 	}
 
 	return 0
 }
 
 func (p *Program) addSrcMap(srcPos int) {
-	if len(p.srcMap) > 0 && p.srcMap[len(p.srcMap)-1].srcPos == srcPos {
+	sp := int32(srcPos)
+	if len(p.srcMap) > 0 && p.srcMap[len(p.srcMap)-1].srcPos == sp {
 		return
 	}
-	p.srcMap = append(p.srcMap, srcMapItem{pc: len(p.code), srcPos: srcPos})
+	p.srcMap = append(p.srcMap, srcMapItem{pc: int32(len(p.code)), srcPos: sp})
 }
 
 func (s *scope) lookupName(name unistring.String) (binding *binding, noDynamics bool) {
@@ -865,8 +892,9 @@ func (s *scope) trimCode(delta int) {
 	s.c.trimCode(delta)
 	if delta != 0 {
 		srcMap := s.c.p.srcMap
+		d := int32(delta)
 		for i := range srcMap {
-			srcMap[i].pc -= delta
+			srcMap[i].pc -= d
 		}
 		s.adjustBase(-delta)
 	}

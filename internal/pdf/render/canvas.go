@@ -111,7 +111,9 @@ var covPool sync.Pool
 
 func (c *Canvas) Release() {
 	if c.cov != nil {
-		covPool.Put(c.cov)
+		if cap(c.cov.Pix) <= 4<<20 {
+			covPool.Put(c.cov)
+		}
 		c.cov = nil
 	}
 	if c.z != nil {

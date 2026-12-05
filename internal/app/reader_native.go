@@ -227,19 +227,19 @@ func readerRenderWorkers() int {
 func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	budget := opts.Budget
 	if budget.CacheMB <= 0 {
-		budget.CacheMB = 96
+		budget.CacheMB = 32
 	}
 	if budget.PoolMB <= 0 {
-		budget.PoolMB = 48
+		budget.PoolMB = 32
 	}
 	if budget.Bitmaps <= 0 {
-		budget.Bitmaps = 18
+		budget.Bitmaps = 14
 	}
 	if budget.BitmapsMB <= 0 {
-		budget.BitmapsMB = 96
+		budget.BitmapsMB = 48
 	}
 	if budget.MemLimitMB <= 0 {
-		budget.MemLimitMB = 160
+		budget.MemLimitMB = 64
 	}
 	workers := readerRenderWorkers()
 	first := newReaderPane()

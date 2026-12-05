@@ -2,6 +2,7 @@ package goja
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 
 	"github.com/dop251/goja/unistring"
@@ -59,12 +60,15 @@ type funcObjectImpl interface {
 type baseFuncObject struct {
 	baseObject
 
-	lenProp valueProperty
+	funcName  unistring.String
+	funcLen   int32
+	lazyProps bool
 }
 
 type baseJsFuncObject struct {
 	baseFuncObject
 
+	valObj  Object
 	stash   *stash
 	privEnv *privateEnv
 
@@ -179,7 +183,7 @@ func (f *wrappedFuncObject) export(*objectExportCtx) interface{} {
 
 func (f *funcObject) _addProto(n unistring.String) Value {
 	if n == "prototype" {
-		if _, exists := f.values[n]; !exists {
+		if _, exists := f.hasVal(n); !exists {
 			return f.addPrototype()
 		}
 	}
@@ -199,12 +203,12 @@ func (f *funcObject) getOwnPropStr(name unistring.String) Value {
 		return v
 	}
 
-	return f.baseObject.getOwnPropStr(name)
+	return f.baseFuncObject.getOwnPropStr(name)
 }
 
 func (f *funcObject) setOwnStr(name unistring.String, val Value, throw bool) bool {
 	f._addProto(name)
-	return f.baseObject.setOwnStr(name, val, throw)
+	return f.baseFuncObject.setOwnStr(name, val, throw)
 }
 
 func (f *funcObject) setForeignStr(name unistring.String, val, receiver Value, throw bool) (bool, bool) {
@@ -213,22 +217,23 @@ func (f *funcObject) setForeignStr(name unistring.String, val, receiver Value, t
 
 func (f *funcObject) defineOwnPropertyStr(name unistring.String, descr PropertyDescriptor, throw bool) bool {
 	f._addProto(name)
-	return f.baseObject.defineOwnPropertyStr(name, descr, throw)
+	return f.baseFuncObject.defineOwnPropertyStr(name, descr, throw)
 }
 
 func (f *funcObject) deleteStr(name unistring.String, throw bool) bool {
 	f._addProto(name)
-	return f.baseObject.deleteStr(name, throw)
+	return f.baseFuncObject.deleteStr(name, throw)
 }
 
 func (f *funcObject) addPrototype() Value {
+	f.ensureLazyProps()
 	proto := f.val.runtime.NewObject()
 	proto.self._putProp("constructor", f.val, true, false, true)
 	return f._putProp("prototype", proto, true, false, false)
 }
 
 func (f *funcObject) hasOwnPropertyStr(name unistring.String) bool {
-	if f.baseObject.hasOwnPropertyStr(name) {
+	if f.baseFuncObject.hasOwnPropertyStr(name) {
 		return true
 	}
 
@@ -240,7 +245,7 @@ func (f *funcObject) hasOwnPropertyStr(name unistring.String) bool {
 
 func (f *funcObject) stringKeys(all bool, accum []Value) []Value {
 	if all {
-		if _, exists := f.values["prototype"]; !exists {
+		if _, exists := f.hasVal("prototype"); !exists {
 			accum = append(accum, asciiString("prototype"))
 		}
 	}
@@ -248,7 +253,7 @@ func (f *funcObject) stringKeys(all bool, accum []Value) []Value {
 }
 
 func (f *funcObject) iterateStringKeys() iterNextFunc {
-	if _, exists := f.values["prototype"]; !exists {
+	if _, exists := f.hasVal("prototype"); !exists {
 		f.addPrototype()
 	}
 	return f.baseFuncObject.iterateStringKeys()
@@ -265,6 +270,9 @@ func (f *baseFuncObject) createInstance(newTarget *Object) *Object {
 }
 
 func (f *baseJsFuncObject) source() String {
+	if f.src == "" {
+		return newStringValue(fmt.Sprintf("function %s() { [compiled code] }", nilSafe(f.getStr("name", nil)).toString()))
+	}
 	return newStringValue(f.src)
 }
 
@@ -521,12 +529,117 @@ func (f *arrowFuncObject) export(*objectExportCtx) interface{} {
 
 func (f *baseFuncObject) init(name unistring.String, length Value) {
 	f.baseObject.init()
+	if li, ok := length.(valueInt); ok && li >= 0 && li <= math.MaxInt32 {
+		f.funcName = name
+		f.funcLen = int32(li)
+		f.lazyProps = true
+		return
+	}
+	f.baseObject._putProp("length", length, false, false, true)
+	f.baseObject._putProp("name", stringValueFromRaw(name), false, false, true)
+}
 
-	f.lenProp.configurable = true
-	f.lenProp.value = length
-	f._put("length", &f.lenProp)
+func (f *baseFuncObject) ensureLazyProps() {
+	if !f.lazyProps {
+		return
+	}
+	f.lazyProps = false
+	f.baseObject._putProp("length", intToValue(int64(f.funcLen)), false, false, true)
+	f.baseObject._putProp("name", stringValueFromRaw(f.funcName), false, false, true)
+}
 
-	f._putProp("name", stringValueFromRaw(name), false, false, true)
+func (f *baseFuncObject) _put(name unistring.String, v Value) {
+	if f.lazyProps {
+		f.ensureLazyProps()
+	}
+	f.baseObject._put(name, v)
+}
+
+func (f *baseFuncObject) _putProp(name unistring.String, value Value, writable, enumerable, configurable bool) Value {
+	if f.lazyProps {
+		f.ensureLazyProps()
+	}
+	return f.baseObject._putProp(name, value, writable, enumerable, configurable)
+}
+
+func (f *baseFuncObject) getStr(name unistring.String, receiver Value) Value {
+	if f.lazyProps {
+		switch name {
+		case "length":
+			return intToValue(int64(f.funcLen))
+		case "name":
+			return stringValueFromRaw(f.funcName)
+		}
+	}
+	return f.baseObject.getStr(name, receiver)
+}
+
+func (f *baseFuncObject) hasAndGetStr(name unistring.String, receiver Value) (Value, bool) {
+	if f.lazyProps {
+		switch name {
+		case "length":
+			return intToValue(int64(f.funcLen)), true
+		case "name":
+			return stringValueFromRaw(f.funcName), true
+		}
+	}
+	return f.baseObject.hasAndGetStr(name, receiver)
+}
+
+func (f *baseFuncObject) getOwnPropStr(name unistring.String) Value {
+	if f.lazyProps && (name == "length" || name == "name") {
+		f.ensureLazyProps()
+	}
+	return f.baseObject.getOwnPropStr(name)
+}
+
+func (f *baseFuncObject) hasOwnPropertyStr(name unistring.String) bool {
+	if f.lazyProps && (name == "length" || name == "name") {
+		return true
+	}
+	return f.baseObject.hasOwnPropertyStr(name)
+}
+
+func (f *baseFuncObject) setOwnStr(name unistring.String, val Value, throw bool) bool {
+	if f.lazyProps {
+		f.ensureLazyProps()
+	}
+	return f.baseObject.setOwnStr(name, val, throw)
+}
+
+func (f *baseFuncObject) setForeignStr(name unistring.String, val, receiver Value, throw bool) (bool, bool) {
+	if f.lazyProps && (name == "length" || name == "name") {
+		f.ensureLazyProps()
+	}
+	return f.baseObject.setForeignStr(name, val, receiver, throw)
+}
+
+func (f *baseFuncObject) defineOwnPropertyStr(name unistring.String, descr PropertyDescriptor, throw bool) bool {
+	if f.lazyProps {
+		f.ensureLazyProps()
+	}
+	return f.baseObject.defineOwnPropertyStr(name, descr, throw)
+}
+
+func (f *baseFuncObject) deleteStr(name unistring.String, throw bool) bool {
+	if f.lazyProps && (name == "length" || name == "name") {
+		f.ensureLazyProps()
+	}
+	return f.baseObject.deleteStr(name, throw)
+}
+
+func (f *baseFuncObject) stringKeys(all bool, accum []Value) []Value {
+	if all && f.lazyProps {
+		accum = append(accum, asciiString("length"), asciiString("name"))
+	}
+	return f.baseObject.stringKeys(all, accum)
+}
+
+func (f *baseFuncObject) iterateStringKeys() iterNextFunc {
+	if f.lazyProps {
+		f.ensureLazyProps()
+	}
+	return f.baseObject.iterateStringKeys()
 }
 
 func hasInstance(val *Object, v Value) bool {

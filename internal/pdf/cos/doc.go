@@ -107,7 +107,7 @@ func Open(r io.ReaderAt, size int64, opt Options) (*Doc, error) {
 		size:     size,
 		cache:    map[uint32]*list.Element{},
 		lru:      list.New(),
-		cacheCap: 8192,
+		cacheCap: 1024,
 		objstms:  map[uint32]*objStm{},
 		stmLRU:   list.New(),
 	}
@@ -143,6 +143,10 @@ func Open(r io.ReaderAt, size int64, opt Options) (*Doc, error) {
 		}
 	}
 	return d, nil
+}
+
+func (d *Doc) PurgeCache() {
+	d.clearCache()
 }
 
 func (d *Doc) Close() error {
@@ -532,7 +536,7 @@ func (d *Doc) objStream(num uint32, depth int) (*objStm, error) {
 	d.mu.Lock()
 	os.elem = d.stmLRU.PushFront(os)
 	d.objstms[num] = os
-	for d.stmLRU.Len() > 16 {
+	for d.stmLRU.Len() > 8 {
 		e := d.stmLRU.Back()
 		d.stmLRU.Remove(e)
 		delete(d.objstms, e.Value.(*objStm).num)

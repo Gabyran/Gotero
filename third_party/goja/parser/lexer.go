@@ -152,7 +152,7 @@ func (self *_parser) scanIdentifier() (string, unistring.String, bool, string) {
 		self.read()
 	}
 
-	literal := self.str[offset:self.chrOffset]
+	literal := self.internStr(self.str[offset:self.chrOffset])
 	var parsed unistring.String
 	if hasEscape || isUnicode {
 		var err string
@@ -790,7 +790,7 @@ func (self *_parser) scanString(offset int, parse bool) (literal string, parsed 
 
 	// " ' /
 	self.read()
-	literal = self.str[offset:self.chrOffset]
+	literal = self.internStr(self.str[offset:self.chrOffset])
 	if parse {
 		// TODO strict
 		parsed, err = parseStringLiteral(literal[1:len(literal)-1], length, isUnicode, false)
@@ -876,7 +876,7 @@ func (self *_parser) parseTemplateCharacters() (literal string, parsed unistring
 		}
 		length++
 	}
-	literal = self.str[offset:end]
+	literal = self.internStr(self.str[offset:end])
 	if hasCR {
 		literal = normaliseCRLF(literal)
 	}
@@ -1334,11 +1334,11 @@ func (self *_parser) scanNumericLiteral(decimalPoint bool) (token.Token, string,
 end:
 	if self.chr == 'n' || self.chr == 'N' {
 		self.read()
-		return tkn, self.str[offset:self.chrOffset], kind
+		return tkn, self.internStr(self.str[offset:self.chrOffset]), kind
 	}
 	if isIdentifierStart(self.chr) || isDecimalDigit(self.chr) {
-		return token.ILLEGAL, self.str[offset:self.chrOffset], kind
+		return token.ILLEGAL, self.internStr(self.str[offset:self.chrOffset]), kind
 	}
 
-	return tkn, self.str[offset:self.chrOffset], kind
+	return tkn, self.internStr(self.str[offset:self.chrOffset]), kind
 }

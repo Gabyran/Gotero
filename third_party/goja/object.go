@@ -228,20 +228,21 @@ type objectImpl interface {
 	getPrivateEnv(typ *privateEnvType, create bool) *privateElements
 }
 
+const smallPropLimit = 8
+
 type baseObject struct {
-	class      string
-	val        *Object
-	prototype  *Object
-	extensible bool
-
-	values    map[unistring.String]Value
-	propNames []unistring.String
-
-	lastSortedPropLen, idxPropCount int
-
-	symValues *orderedMap
-
+	class           string
+	val             *Object
+	prototype       *Object
+	values          map[unistring.String]Value
+	propNames       []unistring.String
+	propVals        []Value
+	symValues       *orderedMap
 	privateElements map[*privateEnvType]*privateElements
+
+	lastSortedPropLen int32
+	idxPropCount      int32
+	extensible        bool
 }
 
 type guardedObject struct {
@@ -293,7 +294,68 @@ func (f ConstructorCall) Argument(idx int) Value {
 }
 
 func (o *baseObject) init() {
-	o.values = make(map[unistring.String]Value)
+}
+
+func (o *baseObject) getVal(name unistring.String) Value {
+	if o.values != nil {
+		return o.values[name]
+	}
+	for i, n := range o.propNames {
+		if n == name {
+			return o.propVals[i]
+		}
+	}
+	return nil
+}
+
+func (o *baseObject) hasVal(name unistring.String) (Value, bool) {
+	if o.values != nil {
+		v, ok := o.values[name]
+		return v, ok
+	}
+	for i, n := range o.propNames {
+		if n == name {
+			return o.propVals[i], true
+		}
+	}
+	return nil, false
+}
+
+func (o *baseObject) promoteToMap() {
+	m := make(map[unistring.String]Value, len(o.propNames)+1)
+	for i, n := range o.propNames {
+		m[n] = o.propVals[i]
+	}
+	o.values = m
+	o.propVals = nil
+}
+
+func (o *baseObject) setValNew(name unistring.String, v Value) {
+	if o.values == nil {
+		if len(o.propNames) < smallPropLimit {
+			names := copyNamesIfNeeded(o.propNames, 1)
+			o.propNames = append(names, name)
+			o.propVals = append(o.propVals, v)
+			return
+		}
+		o.promoteToMap()
+	}
+	o.values[name] = v
+	names := copyNamesIfNeeded(o.propNames, 1)
+	o.propNames = append(names, name)
+}
+
+func (o *baseObject) setValExisting(name unistring.String, v Value) {
+	if o.values != nil {
+		o.values[name] = v
+		return
+	}
+	for i, n := range o.propNames {
+		if n == name {
+			o.propVals[i] = v
+			return
+		}
+	}
 }
 
 func (o *baseObject) className() string {
@@ -369,7 +431,7 @@ func (o *baseObject) getSym(s *Symbol, receiver Value) Value {
 }
 
 func (o *baseObject) getStr(name unistring.String, receiver Value) Value {
-	prop := o.values[name]
+	prop := o.getVal(name)
 	if prop == nil {
 		if o.prototype != nil {
 			if receiver == nil {
@@ -388,7 +450,7 @@ func (o *baseObject) getStr(name unistring.String, receiver Value) Value {
 }
 
 func (o *baseObject) hasAndGetStr(name unistring.String, receiver Value) (Value, bool) {
-	prop := o.values[name]
+	prop := o.getVal(name)
 	if prop != nil {
 		if vp, ok := prop.(*valueProperty); ok {
 			if vp.getterFunc == nil {
@@ -454,7 +516,7 @@ func (o *baseObject) getOwnPropSym(s *Symbol) Value {
 }
 
 func (o *baseObject) getOwnPropStr(name unistring.String) Value {
-	return o.values[name]
+	return o.getVal(name)
 }
 
 func (o *baseObject) checkDeleteProp(name unistring.String, prop *valueProperty, throw bool) bool {
@@ -476,7 +538,9 @@ func (o *baseObject) checkDelete(name unistring.String, val Value, throw bool) b
 }
 
 func (o *baseObject) _delete(name unistring.String) {
-	delete(o.values, name)
+	if o.values != nil {
+		delete(o.values, name)
+	}
 	for i, n := range o.propNames {
 		if n == name {
 			names := o.propNames
@@ -490,9 +554,14 @@ func (o *baseObject) _delete(name unistring.String) {
 				names[len(names)-1] = ""
 				o.propNames = names[:len(names)-1]
 			}
-			if i < o.lastSortedPropLen {
+			if o.values == nil {
+				copy(o.propVals[i:], o.propVals[i+1:])
+				o.propVals[len(o.propVals)-1] = nil
+				o.propVals = o.propVals[:len(o.propVals)-1]
+			}
+			if i < int(o.lastSortedPropLen) {
 				o.lastSortedPropLen--
-				if i < o.idxPropCount {
+				if i < int(o.idxPropCount) {
 					o.idxPropCount--
 				}
 			}
@@ -518,7 +587,7 @@ func (o *baseObject) deleteSym(s *Symbol, throw bool) bool {
 }
 
 func (o *baseObject) deleteStr(name unistring.String, throw bool) bool {
-	if val, exists := o.values[name]; exists {
+	if val, exists := o.hasVal(name); exists {
 		if !o.checkDelete(name, val, throw) {
 			return false
 		}
@@ -556,7 +625,7 @@ func (o *baseObject) setProto(proto *Object, throw bool) bool {
 }
 
 func (o *baseObject) setOwnStr(name unistring.String, val Value, throw bool) bool {
-	ownDesc := o.values[name]
+	ownDesc := o.getVal(name)
 	if ownDesc == nil {
 		if proto := o.prototype; proto != nil {
 			// we know it's foreign because prototype loops are not allowed
@@ -569,9 +638,7 @@ func (o *baseObject) setOwnStr(name unistring.String, val Value, throw bool) boo
 			o.val.runtime.typeErrorResult(throw, "Cannot add property %s, object is not extensible", name)
 			return false
 		} else {
-			o.values[name] = val
-			names := copyNamesIfNeeded(o.propNames, 1)
-			o.propNames = append(names, name)
+			o.setValNew(name, val)
 		}
 		return true
 	}
@@ -583,7 +650,7 @@ func (o *baseObject) setOwnStr(name unistring.String, val Value, throw bool) boo
 			prop.set(o.val, val)
 		}
 	} else {
-		o.values[name] = val
+		o.setValExisting(name, val)
 	}
 	return true
 }
@@ -676,7 +743,7 @@ func (o *baseObject) _setForeignIdx(idx valueInt, prop, val, receiver Value, thr
 }
 
 func (o *baseObject) setForeignStr(name unistring.String, val, receiver Value, throw bool) (bool, bool) {
-	return o._setForeignStr(name, o.values[name], val, receiver, throw)
+	return o._setForeignStr(name, o.getVal(name), val, receiver, throw)
 }
 
 func (o *baseObject) setForeignIdx(name valueInt, val, receiver Value, throw bool) (bool, bool) {
@@ -724,7 +791,7 @@ func (o *baseObject) hasOwnPropertySym(s *Symbol) bool {
 }
 
 func (o *baseObject) hasOwnPropertyStr(name unistring.String) bool {
-	_, exists := o.values[name]
+	_, exists := o.hasVal(name)
 	return exists
 }
 
@@ -865,12 +932,12 @@ func (o *baseObject) _defineOwnProperty(name unistring.String, getName func() un
 }
 
 func (o *baseObject) defineOwnPropertyStr(name unistring.String, descr PropertyDescriptor, throw bool) bool {
-	existingVal := o.values[name]
+	existingVal := o.getVal(name)
 	if v, ok := o._defineOwnProperty(name, nil, existingVal, descr, throw); ok {
-		o.values[name] = v
 		if existingVal == nil {
-			names := copyNamesIfNeeded(o.propNames, 1)
-			o.propNames = append(names, name)
+			o.setValNew(name, v)
+		} else {
+			o.setValExisting(name, v)
 		}
 		return true
 	}
@@ -897,12 +964,21 @@ func (o *baseObject) defineOwnPropertySym(s *Symbol, descr PropertyDescriptor, t
 }
 
 func (o *baseObject) _put(name unistring.String, v Value) {
-	if _, exists := o.values[name]; !exists {
-		names := copyNamesIfNeeded(o.propNames, 1)
-		o.propNames = append(names, name)
+	if o.values != nil {
+		if _, exists := o.values[name]; !exists {
+			names := copyNamesIfNeeded(o.propNames, 1)
+			o.propNames = append(names, name)
+		}
+		o.values[name] = v
+		return
 	}
-
-	o.values[name] = v
+	for i, n := range o.propNames {
+		if n == name {
+			o.propVals[i] = v
+			return
+		}
+	}
+	o.setValNew(name, v)
 }
 
 func valueProp(value Value, writable, enumerable, configurable bool) Value {
@@ -1301,7 +1377,7 @@ func (i *objectPropIter) next() (propIterItem, iterNextFunc) {
 	for i.idx < len(i.propNames) {
 		name := i.propNames[i.idx]
 		i.idx++
-		prop := i.o.values[name]
+		prop := i.o.getVal(name)
 		if prop != nil {
 			return propIterItem{name: stringValueFromRaw(name), value: prop}, i.next
 		}
@@ -1430,7 +1506,7 @@ func (o *baseObject) equal(objectImpl) bool {
 
 // hopefully this gets inlined
 func (o *baseObject) ensurePropOrder() {
-	if o.lastSortedPropLen < len(o.propNames) {
+	if int(o.lastSortedPropLen) < len(o.propNames) {
 		o.fixPropOrder()
 	}
 }
@@ -1444,10 +1520,10 @@ func (o *baseObject) ensurePropOrder() {
 // Instead, we keep insertion order and only change it when (if) the properties get enumerated.
 func (o *baseObject) fixPropOrder() {
 	names := o.propNames
-	for i := o.lastSortedPropLen; i < len(names); i++ {
+	for i := int(o.lastSortedPropLen); i < len(names); i++ {
 		name := names[i]
 		if idx := strToArrayIdx(name); idx != math.MaxUint32 {
-			k := sort.Search(o.idxPropCount, func(j int) bool {
+			k := sort.Search(int(o.idxPropCount), func(j int) bool {
 				return strToArrayIdx(names[j]) >= idx
 			})
 			if k < i {
@@ -1462,11 +1538,16 @@ func (o *baseObject) fixPropOrder() {
 					copy(names[k+1:i+1], names[k:i])
 				}
 				names[k] = name
+				if o.values == nil {
+					v := o.propVals[i]
+					copy(o.propVals[k+1:i+1], o.propVals[k:i])
+					o.propVals[k] = v
+				}
 			}
 			o.idxPropCount++
 		}
 	}
-	o.lastSortedPropLen = len(names)
+	o.lastSortedPropLen = int32(len(names))
 }
 
 func (o *baseObject) stringKeys(all bool, keys []Value) []Value {
@@ -1476,8 +1557,13 @@ func (o *baseObject) stringKeys(all bool, keys []Value) []Value {
 			keys = append(keys, stringValueFromRaw(k))
 		}
 	} else {
-		for _, k := range o.propNames {
-			prop := o.values[k]
+		for i, k := range o.propNames {
+			var prop Value
+			if o.values != nil {
+				prop = o.values[k]
+			} else {
+				prop = o.propVals[i]
+			}
 			if prop, ok := prop.(*valueProperty); ok && !prop.enumerable {
 				continue
 			}

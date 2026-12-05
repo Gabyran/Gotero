@@ -145,7 +145,7 @@ func (p *Plugin) installHost() {
 		if err != nil {
 			return err.Error()
 		}
-		prg, err := goja.Compile(ref, src, false)
+		prg, err := goja.CompileCompact(ref, src, false)
 		if err != nil {
 			return err.Error()
 		}

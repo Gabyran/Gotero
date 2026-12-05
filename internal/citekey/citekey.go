@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/mozillazg/go-pinyin"
 	"golang.org/x/text/unicode/norm"
 	"gotero/internal/connector"
+	"gotero/internal/pinyin"
 )
 
 var (
@@ -163,7 +163,7 @@ func splitWords(s string) []string {
 }
 
 func hanKey(s string) string {
-	return latinFold(strings.Join(pinyin.LazyPinyin(s, pinyin.NewArgs()), ""))
+	return latinFold(pinyin.String(s))
 }
 
 var latinSpecial = strings.NewReplacer(

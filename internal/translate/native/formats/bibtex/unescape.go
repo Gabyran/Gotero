@@ -3,6 +3,7 @@ package bibtex
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
 var (
@@ -88,30 +89,33 @@ type preparedTexPair struct {
 }
 
 var (
+	preparedTexOnce  sync.Once
 	preparedTexAll   []preparedTexPair
 	preparedTexPlain []preparedTexPair
 )
 
-func init() {
-	stripBraces := strings.NewReplacer("{", "", "}", "")
-	preparedTexAll = make([]preparedTexPair, 0, len(texToUnicode))
-	for _, pair := range texToUnicode {
-		bare := stripBraces.Replace(pair.tex)
-		if bare == pair.tex {
-			bare = ""
+func ensurePreparedTex() {
+	preparedTexOnce.Do(func() {
+		stripBraces := strings.NewReplacer("{", "", "}", "")
+		preparedTexAll = make([]preparedTexPair, 0, len(texToUnicode))
+		for _, pair := range texToUnicode {
+			bare := stripBraces.Replace(pair.tex)
+			if bare == pair.tex {
+				bare = ""
+			}
+			p := preparedTexPair{
+				tex:          pair.tex,
+				bare:         bare,
+				value:        pair.value,
+				hasBackslash: strings.IndexByte(pair.tex, '\\') >= 0,
+				hasDollar:    strings.IndexByte(pair.tex, '$') >= 0,
+			}
+			preparedTexAll = append(preparedTexAll, p)
+			if !p.hasBackslash && !p.hasDollar {
+				preparedTexPlain = append(preparedTexPlain, p)
+			}
 		}
-		p := preparedTexPair{
-			tex:          pair.tex,
-			bare:         bare,
-			value:        pair.value,
-			hasBackslash: strings.IndexByte(pair.tex, '\\') >= 0,
-			hasDollar:    strings.IndexByte(pair.tex, '$') >= 0,
-		}
-		preparedTexAll = append(preparedTexAll, p)
-		if !p.hasBackslash && !p.hasDollar {
-			preparedTexPlain = append(preparedTexPlain, p)
-		}
-	}
+	})
 }
 
 func needsSpaceCollapse(s string) bool {
@@ -157,6 +161,7 @@ func unescapeBibTeX(value string) string {
 		hasBackslash = strings.IndexByte(value, '\\') >= 0
 		hasDollar = strings.IndexByte(value, '$') >= 0
 	}
+	ensurePreparedTex()
 	pairs := preparedTexPlain
 	if hasBackslash || hasDollar {
 		pairs = preparedTexAll
@@ -293,9 +298,13 @@ func protectCaps(value string) string {
 
 func mapAccents(value string) string {
 	var b strings.Builder
+	var u2t map[rune]string
 	for _, r := range value {
 		if r >= 0x80 && r <= 0xFFFF {
-			if mapped, ok := unicodeToTex[r]; ok {
+			if u2t == nil {
+				u2t = unicodeToTexMap()
+			}
+			if mapped, ok := u2t[r]; ok {
 				b.WriteString(mapped)
 			} else {
 				b.WriteString("?")

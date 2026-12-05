@@ -1,7 +1,8 @@
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
-PRAGMA temp_store=MEMORY;
-PRAGMA cache_size=-16000;
+PRAGMA temp_store=FILE;
+PRAGMA cache_size=-2000;
+PRAGMA mmap_size=0;
 
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY, type TEXT, version INTEGER);

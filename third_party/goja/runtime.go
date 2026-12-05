@@ -521,8 +521,20 @@ func newGuardedObj(proto *Object, class string) *guardedObject {
 }
 
 func (r *Runtime) newBaseObject(proto *Object, class string) (o *baseObject) {
-	v := &Object{runtime: r}
-	return newBaseObjectObj(v, proto, class)
+	alloc := &struct {
+		o baseObject
+		v Object
+	}{
+		o: baseObject{
+			class:      class,
+			prototype:  proto,
+			extensible: true,
+		},
+		v: Object{runtime: r},
+	}
+	alloc.o.val = &alloc.v
+	alloc.v.self = &alloc.o
+	return &alloc.o
 }
 
 func (r *Runtime) newGuardedObject(proto *Object, class string) (o *guardedObject) {
@@ -611,10 +623,9 @@ func (r *Runtime) newClassFunc(name unistring.String, length int, proto *Object,
 }
 
 func (r *Runtime) initBaseJsFunction(f *baseJsFuncObject, strict bool) {
-	v := &Object{runtime: r}
-
+	f.valObj.runtime = r
 	f.class = classFunction
-	f.val = v
+	f.val = &f.valObj
 	f.extensible = true
 	f.strict = strict
 	f.prototype = r.getFunctionPrototype()
@@ -1376,6 +1387,22 @@ func New() *Runtime {
 // at the same time).
 func Compile(name, src string, strict bool) (*Program, error) {
 	return compile(name, src, strict, true, nil)
+}
+
+// CompileCompact compiles JavaScript like Compile while detaching parsed
+// identifiers/literals and dropping source buffers and srcMap tables so raw
+// multi-MB JS bundles can be reclaimed immediately after compilation.
+func CompileCompact(name, src string, strict bool) (*Program, error) {
+	prg, err := Parse(name, src, parser.WithDisableSourceMaps, parser.WithDetachStrings)
+	if err != nil {
+		return nil, err
+	}
+	p, err := compileAST(prg, strict, true, nil)
+	if err != nil {
+		return nil, err
+	}
+	p.stripSource()
+	return p, nil
 }
 
 // CompileAST creates an internal representation of the JavaScript code that can be later run using the Runtime.RunProgram()

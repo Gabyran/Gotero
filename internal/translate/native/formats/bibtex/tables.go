@@ -1,5 +1,7 @@
 package bibtex
 
+import "sync"
+
 type texPair struct {
 	tex   string
 	value string
@@ -474,7 +476,8 @@ var texToUnicode = []texPair{
 	{"~", "\u00A0"},
 }
 
-var unicodeToTex = map[rune]string{
+var unicodeToTexMap = sync.OnceValue(func() map[rune]string {
+	return map[rune]string{
 	'\u00A0': "~",
 	'\u00A1': "{\\textexclamdown}",
 	'\u00A2': "{\\textcent}",
@@ -1439,9 +1442,11 @@ var unicodeToTex = map[rune]string{
 	'\u1EF5': "{\\d y}",
 	'\u1EF8': "{\\~Y}",
 	'\u1EF9': "{\\~y}",
-}
+	}
+})
 
-var diacritics = map[rune]string{
+var diacriticsMap = sync.OnceValue(func() map[rune]string {
+	return map[rune]string{
 	'a':      "a",
 	'\u24D0': "a",
 	'\uFF41': "a",
@@ -1882,4 +1887,5 @@ var diacritics = map[rune]string{
 	'\u0240': "z",
 	'\u2C6C': "z",
 	'\uA763': "z",
-}
+	}
+})

@@ -93,7 +93,7 @@ type globalsFlight struct {
 func NewCache(limit int64) *Cache {
 	defaultBudget := limit <= 0
 	if defaultBudget {
-		limit = 96 << 20
+		limit = 24 << 20
 	}
 	imgLimit := limit * 2 / 3
 	glyphLimit := limit / 3

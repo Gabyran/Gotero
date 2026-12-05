@@ -205,8 +205,9 @@ func removeDiacritics(str string) string {
 		return str
 	}
 	var b strings.Builder
+	dm := diacriticsMap()
 	for _, r := range str {
-		if base, ok := diacritics[r]; ok {
+		if base, ok := dm[r]; ok {
 			b.WriteString(base)
 			continue
 		}

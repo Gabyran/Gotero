@@ -47,6 +47,7 @@ func (s *Store) EnsureFulltextIndex() error {
 		}
 		ids = ids[n:]
 	}
+	s.ShrinkMemory()
 	f.mu.Lock()
 	f.ftReady = true
 	f.mu.Unlock()

@@ -1324,7 +1324,7 @@ func (e *compiledFunctionLiteral) compile() (prg *Program, name unistring.String
 	e.c.p = &Program{
 		src:    e.c.p.src,
 		code:   e.c.newCode(preambleLen, 16),
-		srcMap: []srcMapItem{{srcPos: e.offset}},
+		srcMap: []srcMapItem{{srcPos: int32(e.offset)}},
 	}
 	e.c.newScope()
 	s := e.c.scope
@@ -1686,7 +1686,7 @@ func (e *compiledFunctionLiteral) compile() (prg *Program, name unistring.String
 		}
 	}
 	code[delta] = enter
-	e.c.p.srcMap[0].pc = delta
+	e.c.p.srcMap[0].pc = int32(delta)
 	s.trimCode(delta)
 
 	strict = s.strict

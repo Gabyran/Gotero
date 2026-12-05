@@ -49,6 +49,20 @@ var (
 
 func (d *Document) PDF() *pdf.Document { return d.doc }
 
+func (d *Document) PurgeCache() {
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return
+	}
+	clear(d.links)
+	clear(d.linked)
+	d.mu.Unlock()
+	if d.doc != nil {
+		d.doc.PurgeCache()
+	}
+}
+
 func (d *Document) live() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
