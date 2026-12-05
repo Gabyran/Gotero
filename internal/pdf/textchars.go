@@ -2,7 +2,6 @@ package pdf
 
 import (
 	"context"
-	"image"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -31,10 +30,9 @@ func (p *Page) RawChars(ctx context.Context) ([]text.Char, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	chars := make([]text.Char, 0, 512)
 	cx := charCtx{norm: map[string]string{}}
-	r := render.New(d.cos, render.NewCanvas(img, img.Rect), geom.Identity, render.Options{
+	r := render.New(d.cos, nil, geom.Identity, render.Options{
 		Cache:      d.cache,
 		NoPaint:    true,
 		TextCompat: true,

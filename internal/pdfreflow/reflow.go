@@ -6,12 +6,16 @@ import (
 	"html"
 	"math"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
+	"gotero/internal/flowdoc"
 	"gotero/internal/pdfapi"
 )
 
@@ -63,34 +67,107 @@ type Result struct {
 }
 
 func Extract(ctx context.Context, doc pdfapi.Document) ([]Page, error) {
-	n := doc.PageCount()
-	pages := make([]Page, 0, n)
-	for i := 0; i < n; i++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		sz, err := doc.Size(i)
-		if err != nil {
-			return nil, err
-		}
-		pg := Page{W: sz.W, H: sz.H}
-		if lb, err := doc.Label(i); err == nil {
-			pg.Label = lb
-		}
-		quads, err := doc.Text(ctx, i)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
+	return ExtractRange(ctx, doc, 0, doc.PageCount())
+}
+
+// ExtractRange extracts text lines for pages in [start, end) using bounded
+// concurrency across CPU cores while preserving exact page order.
+func ExtractRange(ctx context.Context, doc pdfapi.Document, start, end int) ([]Page, error) {
+	total := doc.PageCount()
+	if start < 0 {
+		start = 0
+	}
+	if end > total {
+		end = total
+	}
+	if start >= end {
+		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	count := end - start
+	pages := make([]Page, count)
+	workers := runtime.GOMAXPROCS(0)
+	if workers > 8 {
+		workers = 8
+	}
+	if workers > count {
+		workers = count
+	}
+	if workers <= 1 {
+		for idx := 0; idx < count; idx++ {
+			pg, err := extractOne(ctx, doc, start+idx)
+			if err != nil {
+				return nil, err
 			}
-			pages = append(pages, pg)
-			continue
+			pages[idx] = pg
 		}
-		for _, q := range quads {
-			pg.Lines = append(pg.Lines, splitQuad(q)...)
-		}
-		pages = append(pages, pg)
+		return pages, nil
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var next atomic.Int64
+	var errOnce sync.Once
+	var firstErr error
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= count {
+					return
+				}
+				if runCtx.Err() != nil {
+					return
+				}
+				pg, err := extractOne(runCtx, doc, start+idx)
+				if err != nil {
+					errOnce.Do(func() {
+						firstErr = err
+						cancel()
+					})
+					return
+				}
+				pages[idx] = pg
+			}
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return pages, nil
+}
+
+func extractOne(ctx context.Context, doc pdfapi.Document, page int) (Page, error) {
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
+	sz, err := doc.Size(page)
+	if err != nil {
+		return Page{}, err
+	}
+	pg := Page{W: sz.W, H: sz.H}
+	if lb, err := doc.Label(page); err == nil {
+		pg.Label = lb
+	}
+	quads, err := doc.Text(ctx, page)
+	if err != nil {
+		if ctx.Err() != nil {
+			return Page{}, ctx.Err()
+		}
+		return pg, nil
+	}
+	for _, q := range quads {
+		pg.Lines = append(pg.Lines, splitQuad(q)...)
+	}
+	return pg, nil
 }
 
 func splitQuad(q pdfapi.Quad) []Line {
@@ -199,7 +276,13 @@ const (
 )
 
 func Build(pages []Page) Result {
-	b := &builder{pages: pages}
+	return BuildRange(pages, 0, len(pages))
+}
+
+// BuildRange runs reflow on a contiguous page slice starting at PDF page startPage
+// within a document of totalPages pages, preserving real PDF page indices.
+func BuildRange(pages []Page, startPage, totalPages int) Result {
+	b := &builder{pages: pages, startPage: startPage}
 	b.ocr = detectOCR(pages)
 	if b.ocr {
 		b.body = medianBodySize(pages)
@@ -211,21 +294,32 @@ func Build(pages []Page) Result {
 	}
 	b.markRunning()
 	b.run()
+	if startPage > 0 {
+		for i := range b.res.Blocks {
+			b.res.Blocks[i].Page += startPage
+			b.res.Blocks[i].Pages[0] += startPage
+			b.res.Blocks[i].Pages[1] += startPage
+		}
+	}
+	if totalPages > b.res.Pages {
+		b.res.Pages = totalPages
+	}
 	return b.res
 }
 
 type builder struct {
-	pages    []Page
-	body     float32
-	headSize float32
-	ocr      bool
-	running  map[string]int
-	res      Result
-	cur      *para
-	inRefs   bool
-	refLvl   int
-	toc      *Block
-	n        int
+	pages     []Page
+	startPage int
+	body      float32
+	headSize  float32
+	ocr       bool
+	running   map[string]int
+	res       Result
+	cur       *para
+	inRefs    bool
+	refLvl    int
+	toc       *Block
+	n         int
 }
 
 type para struct {
@@ -438,7 +532,9 @@ func (b *builder) run() {
 	}
 	b.flushPara()
 	b.flushTOC()
-	b.finishTitle()
+	if b.startPage == 0 {
+		b.finishTitle()
+	}
 }
 
 type colSplit struct {
@@ -562,6 +658,26 @@ func (b *builder) page(pi int) {
 	items = b.figures(pi, p, items, cs.twoCol)
 	ordered := order(items)
 	pitch := pagePitch(ordered)
+	var cLeft, cRight [3]float32
+	for cls := 0; cls < 3; cls++ {
+		cLeft[cls] = float32(math.MaxFloat32)
+	}
+	for _, it := range ordered {
+		if it.line == nil || it.class < 0 || it.class >= 3 {
+			continue
+		}
+		if it.rect.X0 < cLeft[it.class] {
+			cLeft[it.class] = it.rect.X0
+		}
+		if it.rect.X1 > cRight[it.class] {
+			cRight[it.class] = it.rect.X1
+		}
+	}
+	for cls := 0; cls < 3; cls++ {
+		if cLeft[cls] == float32(math.MaxFloat32) {
+			cLeft[cls] = 0
+		}
+	}
 	for _, it := range ordered {
 		if it.drop {
 			continue
@@ -571,7 +687,11 @@ func (b *builder) page(pi int) {
 			b.emit(*it.block)
 			continue
 		}
-		b.addLine(pi, *it.line, it.class, ordered, pitch)
+		left, right := float32(0), float32(0)
+		if it.class >= 0 && it.class < 3 {
+			left, right = cLeft[it.class], cRight[it.class]
+		}
+		b.addLine(pi, *it.line, it.class, left, right, pitch)
 	}
 }
 
@@ -945,31 +1065,6 @@ func colBounds(items []*item, cls int, p Page) (float32, float32) {
 	return l, r
 }
 
-func colLeft(items []*item, cls int) float32 {
-	l := float32(math.MaxFloat32)
-	for _, it := range items {
-		if it.line == nil || it.class != cls {
-			continue
-		}
-		l = min(l, it.rect.X0)
-	}
-	if l == float32(math.MaxFloat32) {
-		return 0
-	}
-	return l
-}
-
-func colRight(items []*item, cls int) float32 {
-	r := float32(0)
-	for _, it := range items {
-		if it.line == nil || it.class != cls {
-			continue
-		}
-		r = max(r, it.rect.X1)
-	}
-	return r
-}
-
 func endsSentence(s string) bool {
 	r, _ := utf8.DecodeLastRuneInString(strings.TrimSpace(s))
 	switch r {
@@ -1052,9 +1147,7 @@ func paraSize(lines []Line) float32 {
 	return samples[len(samples)-1].size
 }
 
-func (b *builder) addLine(pi int, l Line, class int, ordered []*item, pitch float32) {
-	left := colLeft(ordered, class)
-	right := colRight(ordered, class)
+func (b *builder) addLine(pi int, l Line, class int, left, right, pitch float32) {
 	if c := b.cur; c != nil {
 		prev := c.lines[len(c.lines)-1]
 		if !b.continues(c, prev, l, pi, class, left, pitch) {
@@ -1393,6 +1486,21 @@ func (b *builder) blockSize(i int) float32 {
 	return paraSize(lines)
 }
 
+func maybeTOCEnd(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	c := s[len(s)-1]
+	if c >= '0' && c <= '9' {
+		return true
+	}
+	switch c {
+	case 'i', 'v', 'x', 'l', 'c', 'd', 'm':
+		return true
+	}
+	return false
+}
+
 func (b *builder) tocPage(pi int, lines []Line) bool {
 	headAt := -1
 	for i, l := range lines {
@@ -1406,11 +1514,15 @@ func (b *builder) tocPage(pi int, lines []Line) bool {
 	}
 	matched := 0
 	leaders := 0
+	needMatched := headAt >= 0 || b.toc != nil
 	for _, l := range lines {
-		if reTOCLine.MatchString(l.Text) {
+		if !maybeTOCEnd(l.Text) {
+			continue
+		}
+		if needMatched && reTOCLine.MatchString(l.Text) {
 			matched++
 		}
-		if reTOCLeader.MatchString(l.Text) {
+		if strings.ContainsAny(l.Text, ".·•…_") && reTOCLeader.MatchString(l.Text) {
 			leaders++
 		}
 	}
@@ -1538,6 +1650,87 @@ func joinLines(lines []Line) string {
 		prevHyphen = l.Hyphen
 	}
 	return s
+}
+
+// FlowDoc builds a *flowdoc.Doc directly from reflowed blocks without
+// serializing to HTML and parsing back through net/html.
+func (r Result) FlowDoc() *flowdoc.Doc {
+	blocks := make([]flowdoc.Block, 0, len(r.Blocks))
+	for _, blk := range r.Blocks {
+		ids := []string{blk.ID}
+		switch blk.Kind {
+		case Heading:
+			lv := min(max(blk.Level, 1), 6)
+			if strings.TrimSpace(blk.Text) == "" {
+				continue
+			}
+			blocks = append(blocks, flowdoc.Block{
+				Kind:  flowdoc.KindHeading,
+				Level: lv,
+				IDs:   ids,
+				Spans: []flowdoc.Span{{Text: blk.Text}},
+			})
+		case Caption:
+			if strings.TrimSpace(blk.Text) == "" {
+				continue
+			}
+			blocks = append(blocks, flowdoc.Block{
+				Kind:  flowdoc.KindParagraph,
+				IDs:   ids,
+				Spans: []flowdoc.Span{{Text: blk.Text, Italic: true}},
+			})
+		case Meta:
+			if strings.TrimSpace(blk.Text) == "" {
+				continue
+			}
+			blocks = append(blocks, flowdoc.Block{
+				Kind:  flowdoc.KindParagraph,
+				Align: "center",
+				IDs:   ids,
+				Spans: []flowdoc.Span{{Text: blk.Text}},
+			})
+		case Figure, Table:
+			w, h := int((blk.Rect.X1-blk.Rect.X0)*CropScale+0.5), int((blk.Rect.Y1-blk.Rect.Y0)*CropScale+0.5)
+			img := &flowdoc.Image{
+				Src:    CropSrc(blk.Page, blk.Rect),
+				Width:  w,
+				Height: h,
+			}
+			blocks = append(blocks, flowdoc.Block{
+				Kind:  flowdoc.KindImage,
+				IDs:   ids,
+				Image: img,
+			})
+		case TOC:
+			for ri, row := range blk.Rows {
+				cells := make([][]flowdoc.Span, len(row))
+				for ci, c := range row {
+					if c != "" {
+						cells[ci] = []flowdoc.Span{{Text: c}}
+					}
+				}
+				var rowIDs []string
+				if ri == 0 {
+					rowIDs = ids
+				}
+				blocks = append(blocks, flowdoc.Block{
+					Kind:  flowdoc.KindTableRow,
+					IDs:   rowIDs,
+					Cells: cells,
+				})
+			}
+		default:
+			if strings.TrimSpace(blk.Text) == "" {
+				continue
+			}
+			blocks = append(blocks, flowdoc.Block{
+				Kind:  flowdoc.KindParagraph,
+				IDs:   ids,
+				Spans: []flowdoc.Span{{Text: blk.Text}},
+			})
+		}
+	}
+	return flowdoc.NewDirect(r.Title, blocks)
 }
 
 func (r Result) HTML() string {

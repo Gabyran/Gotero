@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
 	"math"
 
 	"gotero/internal/pdf/color"
@@ -45,10 +46,12 @@ type Renderer struct {
 	ops          int
 	cache        *Cache
 	base         geom.Matrix
+	baseInv      geom.Matrix
 	mapper       *colorMapper
 	err          error
 	rootClip     *Clip
 	glyphBuf     []font.Glyph
+	glyphEv      GlyphEvent
 	fallbackFont *fontRef
 	patBase      geom.Matrix
 	meshes       map[*cos.Stream]*shading
@@ -66,15 +69,27 @@ func New(doc *cos.Doc, c *Canvas, base geom.Matrix, opt Options) *Renderer {
 		cache = NewCache(0)
 	}
 	r := &Renderer{doc: doc, c: c, opt: opt, forms: map[*cos.Stream]bool{}, cache: cache, base: base, patBase: base, mapper: newColorMapper(opt.Theme)}
+	if inv, ok := base.Invert(); ok {
+		r.baseInv = inv
+	} else {
+		r.baseInv = geom.Identity
+	}
 	r.meshes = map[*cos.Stream]*shading{}
 	r.tiles = map[tileKey]*tileImage{}
-	r.gs = newGState(base, &Clip{Rect: c.Bounds})
+	var bounds image.Rectangle
+	if c != nil {
+		bounds = c.Bounds
+	}
+	r.gs = newGState(base, &Clip{Rect: bounds})
 	return r
 }
 
 func (r *Renderer) Canvas() *Canvas { return r.c }
 
 func (r *Renderer) ClipRect(rect geom.Rect) {
+	if r.c == nil || r.opt.NoPaint {
+		return
+	}
 	var p geom.Path
 	p.MoveTo(rect.X0, rect.Y0)
 	p.LineTo(rect.X1, rect.Y0)
@@ -219,6 +234,17 @@ func (r *Renderer) visible() bool { return r.hideN == 0 }
 
 func (r *Renderer) op(op string, a []cos.Object) {
 	gs := r.gs
+	if r.opt.NoPaint {
+		switch op {
+		case "m", "l", "c", "v", "y", "h", "re",
+			"S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n",
+			"W", "W*",
+			"w", "J", "j", "M", "d", "ri", "i",
+			"CS", "cs", "SC", "SCN", "sc", "scn",
+			"G", "g", "RG", "rg", "K", "k", "sh":
+			return
+		}
+	}
 	switch op {
 	case "q":
 		r.pushState()
@@ -510,7 +536,7 @@ func (r *Renderer) paint(fill, stroke, eo, none bool) {
 		r.path.Reset()
 		r.clipMode = 0
 	}()
-	if r.path.Empty() {
+	if r.opt.NoPaint || r.path.Empty() {
 		return
 	}
 	gs := r.gs
@@ -560,6 +586,14 @@ func (r *Renderer) strokePath(p *geom.Path, m geom.Matrix) {
 
 func (r *Renderer) extGState(d cos.Dict) {
 	if d == nil {
+		return
+	}
+	if r.opt.NoPaint {
+		if v, ok := d["Font"]; ok {
+			if arr, ok := cos.AsArray(r.resolve(v)); ok && len(arr) >= 2 {
+				r.setFont(r.resolve(arr[0]), num(r.resolve(arr[1])))
+			}
+		}
 		return
 	}
 	gs := r.gs

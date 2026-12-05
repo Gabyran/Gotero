@@ -55,6 +55,7 @@ func (a *App) biResetJobs() {
 			t.bi.job.Close()
 			t.bi.job = nil
 			t.bi.jobSig = ""
+			t.bi.prefSig = ""
 		}
 	}
 }
@@ -143,7 +144,7 @@ func (a *App) settingsBilingual(c *ui.Context) {
 		a.settingsRow(c, tr("模型"), tr("用「AI 问答」里配好的模型服务，不用再填一遍密钥"), func() { a.biModelChip(c) })
 		a.settingsRowSep(c)
 		a.settingsRow(c, tr("同时发几段"), tr("越多越快。看到很多 429 就调低"), func() {
-			if v, ok := biStepper(c, "bi.conc", a.biConcurrency(), 1, 8, tr("同时发几段")); ok {
+			if v, ok := biStepper(c, "bi.conc", a.biConcurrency(), 1, biConcurrencyMax, tr("同时发几段")); ok {
 				a.setBiPref(prefBiConcurrency, strconv.Itoa(v))
 			}
 		})

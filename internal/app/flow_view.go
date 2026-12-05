@@ -339,17 +339,23 @@ func (r *flowReader) body(c *ui.Context) {
 	r.frameSel = map[flowParaKey][2]int{}
 	r.frameCaret = map[flowParaKey]int{}
 	key := r.layoutKey(n)
+	colW := r.columnWidth()
 	if r.layout != nil && r.layout.key != key {
 		r.layout = nil
 		r.measuring = nil
 	}
 	if r.layout == nil {
-		if r.measuring == nil || r.measuring.key != key || len(r.measuring.heights) != n {
+		if n > 40 || r.kind == flowPDF {
+			r.layout = newFlowLayout(key, r.estimateHeights(ch.doc.Blocks, colW), colW)
+			r.measuring = nil
+		} else if r.measuring == nil || r.measuring.key != key || len(r.measuring.heights) != n {
 			r.measuring = &flowMeasure{key: key, heights: make([]float32, n)}
 		}
 	}
+	if r.layout != nil && r.jump != nil {
+		r.applyJump()
+	}
 	all := r.layout == nil
-	colW := r.columnWidth()
 	first, last := 0, -1
 	el := ui.Scroll(c).Grow(1)
 	el.TrackScroll(&r.scroll).Selectable().SelectionColor(ui.RGBA(0, 0, 0, 0)).Label("正文")
@@ -366,7 +372,11 @@ func (r *flowReader) body(c *ui.Context) {
 					r.builtBlocks = n
 					return
 				}
-				first, last = r.window(r.scroll.Y, r.listRect.H)
+				viewH := r.listRect.H
+				if viewH <= 0 {
+					viewH = 900
+				}
+				first, last = r.window(r.scroll.Y, viewH)
 				ui.Box(c).Height(r.blockTop(first)).Shrink(0)
 				for i := first; i <= last; i++ {
 					r.blockRow(c, ch, i, fg)
@@ -381,8 +391,11 @@ func (r *flowReader) body(c *ui.Context) {
 		})
 	})
 	r.listRect = el.Bounds()
-	if !all && r.opts.Extras != nil {
-		r.patchExtraHeights(first, last)
+	if !all {
+		r.patchMeasuredHeights(first, last)
+		if x := r.opts.Extras; x != nil && x.OnViewport != nil && first <= last {
+			x.OnViewport(first, last)
+		}
 	}
 	if all {
 		complete := true

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 )
 
 type UnitKind int
@@ -40,15 +41,29 @@ const (
 type Translator func(ctx context.Context, u Unit) (string, error)
 
 type Options struct {
-	Store       Store
-	Doc         string
-	Target      string
-	Title       string
-	Model       string
-	Concurrency int
-	SkipRefs    bool
-	Wake        func()
+	Store         Store
+	Doc           string
+	Target        string
+	Title         string
+	Model         string
+	Concurrency   int
+	SkipRefs      bool
+	Wake          func()
+	ClassifyError func(err error) (retryable, rateLimited bool)
 }
+
+const (
+	defaultConcurrency = 6
+	maxConcurrency     = 16
+
+	fastBatchMaxUnits  = 4
+	fastBatchMaxChars  = 700
+	bgBatchMaxUnits    = 10
+	bgBatchMaxChars    = 1600
+	soloCharThreshold  = 1400
+	streamWakeInterval = 55 * time.Millisecond
+	saveDebounce       = 400 * time.Millisecond
+)
 
 type Job struct {
 	mu      sync.Mutex
@@ -57,14 +72,28 @@ type Job struct {
 	index   map[string]int
 	entries map[string]Entry
 	state   map[string]State
+	partial map[string]string
 	errs    map[string]error
+	retries map[string]int
+	noBatch map[string]bool
+	prio    map[string]uint8
 	pending []string
 	workers int
+	effConc int
+	okRun   int
+	coolTo  time.Time
 	ctx     context.Context
 	cancel  context.CancelFunc
 	tr      Translator
+	batchTr BatchTranslator
 	lastErr error
 	loadErr error
+
+	dirty      bool
+	saveTimer  *time.Timer
+	lastWake   time.Time
+	wakeTimer  *time.Timer
+	wakeQueued bool
 }
 
 type Progress struct {
@@ -83,14 +112,20 @@ type Progress struct {
 
 func NewJob(opts Options, units []Unit) *Job {
 	if opts.Concurrency <= 0 {
-		opts.Concurrency = 3
+		opts.Concurrency = defaultConcurrency
 	}
+	opts.Concurrency = max(1, min(opts.Concurrency, maxConcurrency))
 	j := &Job{
-		opts:  opts,
-		units: units,
-		index: make(map[string]int, len(units)),
-		state: make(map[string]State, len(units)),
-		errs:  map[string]error{},
+		opts:    opts,
+		units:   units,
+		index:   make(map[string]int, len(units)),
+		state:   make(map[string]State, len(units)),
+		partial: map[string]string{},
+		errs:    map[string]error{},
+		retries: map[string]int{},
+		noBatch: map[string]bool{},
+		prio:    map[string]uint8{},
+		effConc: opts.Concurrency,
 	}
 	for i, u := range units {
 		if _, ok := j.index[u.Key]; !ok {
@@ -118,9 +153,48 @@ func (j *Job) wake() {
 	}
 }
 
+func (j *Job) wakeThrottled() {
+	if j.opts.Wake == nil {
+		return
+	}
+	j.mu.Lock()
+	since := time.Since(j.lastWake)
+	if since >= streamWakeInterval {
+		j.lastWake = time.Now()
+		j.wakeQueued = false
+		if j.wakeTimer != nil {
+			j.wakeTimer.Stop()
+			j.wakeTimer = nil
+		}
+		j.mu.Unlock()
+		j.wake()
+		return
+	}
+	if !j.wakeQueued {
+		j.wakeQueued = true
+		wait := streamWakeInterval - since
+		j.wakeTimer = time.AfterFunc(wait, func() {
+			j.mu.Lock()
+			j.wakeQueued = false
+			j.wakeTimer = nil
+			j.lastWake = time.Now()
+			j.mu.Unlock()
+			j.wake()
+		})
+	}
+	j.mu.Unlock()
+}
+
 func (j *Job) SetConcurrency(n int) {
 	j.mu.Lock()
-	j.opts.Concurrency = max(1, min(n, 8))
+	c := max(1, min(n, maxConcurrency))
+	j.opts.Concurrency = c
+	if j.effConc > c || j.effConc <= 0 {
+		j.effConc = c
+	} else if c > j.effConc && time.Now().After(j.coolTo) {
+		j.effConc = c
+	}
+	j.spawnLocked()
 	j.mu.Unlock()
 }
 
@@ -134,6 +208,28 @@ func (j *Job) SetModel(m string) {
 	j.mu.Lock()
 	j.opts.Model = m
 	j.mu.Unlock()
+}
+
+func (j *Job) Prioritize(visible, nearby []string) {
+	j.mu.Lock()
+	clear(j.prio)
+	for _, k := range nearby {
+		if k != "" {
+			j.prio[k] = 1
+		}
+	}
+	for _, k := range visible {
+		if k != "" {
+			j.prio[k] = 2
+		}
+	}
+	j.mu.Unlock()
+}
+
+func (j *Job) Partial(key string) string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.partial[key]
 }
 
 func (j *Job) wantsLocked(u Unit) bool {
@@ -151,9 +247,31 @@ func (j *Job) wantsLocked(u Unit) bool {
 	return true
 }
 
+func (j *Job) hasTranslatorLocked() bool {
+	return j.batchTr != nil || j.tr != nil
+}
+
 func (j *Job) Start(tr Translator) int {
 	j.mu.Lock()
 	j.tr = tr
+	j.batchTr = nil
+	n := j.startLocked()
+	j.mu.Unlock()
+	j.wake()
+	return n
+}
+
+func (j *Job) StartBatch(tr BatchTranslator) int {
+	j.mu.Lock()
+	j.batchTr = tr
+	j.tr = nil
+	n := j.startLocked()
+	j.mu.Unlock()
+	j.wake()
+	return n
+}
+
+func (j *Job) startLocked() int {
 	var keys []string
 	for _, u := range j.units {
 		if j.state[u.Key] == StateFailed {
@@ -164,10 +282,7 @@ func (j *Job) Start(tr Translator) int {
 		}
 	}
 	j.enqueueLocked(keys)
-	n := len(keys)
-	j.mu.Unlock()
-	j.wake()
-	return n
+	return len(keys)
 }
 
 func (j *Job) Retry() int {
@@ -175,6 +290,7 @@ func (j *Job) Retry() int {
 	var keys []string
 	for _, u := range j.units {
 		if j.state[u.Key] == StateFailed {
+			delete(j.retries, u.Key)
 			keys = append(keys, u.Key)
 		}
 	}
@@ -193,6 +309,7 @@ func (j *Job) TranslateRefs() int {
 		}
 		switch j.state[u.Key] {
 		case StateNone, StateFailed:
+			delete(j.retries, u.Key)
 			keys = append(keys, u.Key)
 		}
 	}
@@ -207,7 +324,7 @@ func (j *Job) Retranslate(key string) bool {
 	j.mu.Lock()
 	defer j.wake()
 	defer j.mu.Unlock()
-	if _, ok := j.index[key]; !ok || j.tr == nil {
+	if _, ok := j.index[key]; !ok || !j.hasTranslatorLocked() {
 		return false
 	}
 	switch j.state[key] {
@@ -217,6 +334,8 @@ func (j *Job) Retranslate(key string) bool {
 	if e, ok := j.entries[key]; ok && e.Off {
 		delete(j.entries, key)
 	}
+	delete(j.retries, key)
+	j.noBatch[key] = true
 	j.state[key] = StateNone
 	j.enqueueLocked([]string{key})
 	return true
@@ -225,11 +344,19 @@ func (j *Job) Retranslate(key string) bool {
 func (j *Job) SetTranslator(tr Translator) {
 	j.mu.Lock()
 	j.tr = tr
+	j.batchTr = nil
+	j.mu.Unlock()
+}
+
+func (j *Job) SetBatchTranslator(tr BatchTranslator) {
+	j.mu.Lock()
+	j.batchTr = tr
+	j.tr = nil
 	j.mu.Unlock()
 }
 
 func (j *Job) enqueueLocked(keys []string) {
-	if j.tr == nil || len(keys) == 0 {
+	if !j.hasTranslatorLocked() || len(keys) == 0 {
 		return
 	}
 	for _, k := range keys {
@@ -239,75 +366,354 @@ func (j *Job) enqueueLocked(keys []string) {
 		}
 		j.state[k] = StateWaiting
 		delete(j.errs, k)
+		delete(j.partial, k)
 		j.pending = append(j.pending, k)
 	}
 	if j.ctx == nil {
 		j.ctx, j.cancel = context.WithCancel(context.Background())
 		j.lastErr = nil
 	}
-	need := min(j.opts.Concurrency, len(j.pending)) - j.workers
+	j.spawnLocked()
+}
+
+func (j *Job) spawnLocked() {
+	if j.ctx == nil || len(j.pending) == 0 || !j.hasTranslatorLocked() {
+		return
+	}
+	limit := j.effConc
+	if limit <= 0 {
+		limit = 1
+	}
+	if limit > j.opts.Concurrency {
+		limit = j.opts.Concurrency
+	}
+	need := min(limit, len(j.pending)) - j.workers
 	for i := 0; i < need; i++ {
 		j.workers++
-		go j.work(j.ctx, j.tr)
+		go j.work(j.ctx, j.tr, j.batchTr)
 	}
 }
 
-func (j *Job) work(ctx context.Context, tr Translator) {
+func batchableUnit(u Unit, noBatch map[string]bool) bool {
+	if noBatch[u.Key] {
+		return false
+	}
+	if u.Kind != UnitText && u.Kind != UnitHeading {
+		return false
+	}
+	return len(u.Text) <= soloCharThreshold
+}
+
+func (j *Job) popBatchLocked(useBatch bool) []Unit {
+	if len(j.pending) == 0 {
+		return nil
+	}
+	// Find highest priority tier available (2 = visible, 1 = nearby, 0 = background).
+	bestTier := uint8(0)
+	firstIdx := -1
+	for i, k := range j.pending {
+		p := j.prio[k]
+		if firstIdx < 0 || p > bestTier {
+			bestTier = p
+			firstIdx = i
+			if bestTier == 2 {
+				break
+			}
+		}
+	}
+	if firstIdx < 0 {
+		return nil
+	}
+
+	firstKey := j.pending[firstIdx]
+	j.pending = append(j.pending[:firstIdx], j.pending[firstIdx+1:]...)
+	idx, ok := j.index[firstKey]
+	if !ok {
+		return nil
+	}
+	firstUnit := j.units[idx]
+	j.state[firstKey] = StateRunning
+	delete(j.partial, firstKey)
+	batch := []Unit{firstUnit}
+
+	if !useBatch || !batchableUnit(firstUnit, j.noBatch) {
+		return batch
+	}
+
+	maxUnits := bgBatchMaxUnits
+	maxChars := bgBatchMaxChars
+	if bestTier == 2 {
+		maxUnits = fastBatchMaxUnits
+		maxChars = fastBatchMaxChars
+	}
+	chars := len(firstUnit.Text)
+
+	// Pack additional pending units from the same priority tier in document order.
+	kept := j.pending[:0]
+	for _, k := range j.pending {
+		if len(batch) >= maxUnits || chars >= maxChars {
+			kept = append(kept, k)
+			continue
+		}
+		if j.prio[k] != bestTier {
+			kept = append(kept, k)
+			continue
+		}
+		ui, ok := j.index[k]
+		if !ok {
+			continue
+		}
+		u := j.units[ui]
+		if !batchableUnit(u, j.noBatch) {
+			kept = append(kept, k)
+			continue
+		}
+		if len(batch) > 0 && chars+len(u.Text) > maxChars {
+			kept = append(kept, k)
+			continue
+		}
+		j.state[k] = StateRunning
+		delete(j.partial, k)
+		batch = append(batch, u)
+		chars += len(u.Text)
+	}
+	j.pending = kept
+	return batch
+}
+
+func (j *Job) work(ctx context.Context, tr Translator, batchTr BatchTranslator) {
 	for {
 		j.mu.Lock()
-		if ctx.Err() != nil || len(j.pending) == 0 || j.workers > j.opts.Concurrency {
+		limit := min(max(j.effConc, 1), j.opts.Concurrency)
+		if ctx.Err() != nil || len(j.pending) == 0 || j.workers > limit {
 			j.workers--
-			if j.workers == 0 && j.ctx == ctx {
+			lastWorker := j.workers == 0
+			if lastWorker && j.ctx == ctx {
 				j.cancel()
 				j.ctx, j.cancel = nil, nil
 			}
 			j.mu.Unlock()
+			if lastWorker {
+				j.flushSave()
+			}
 			j.wake()
 			return
 		}
-		key := j.pending[0]
-		j.pending = j.pending[1:]
-		i, ok := j.index[key]
-		if !ok {
-			j.mu.Unlock()
-			continue
-		}
-		u := j.units[i]
-		j.state[key] = StateRunning
+		wait := time.Until(j.coolTo)
 		j.mu.Unlock()
-		j.wake()
 
-		text, err := tr(ctx, u)
-		text = Clean(text)
-		if err == nil && strings.TrimSpace(text) == "" {
-			err = errEmpty
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				continue
+			case <-timer.C:
+			}
 		}
 
 		j.mu.Lock()
-		save := false
-		switch {
-		case err != nil && ctx.Err() != nil:
-			j.state[key] = StateNone
-		case err != nil:
-			j.state[key] = StateFailed
-			j.errs[key] = err
-			j.lastErr = err
-		default:
-			j.entries[key] = Entry{Text: text, Model: j.opts.Model, At: now()}
-			j.state[key] = StateDone
-			save = true
+		if ctx.Err() != nil || len(j.pending) == 0 {
+			j.mu.Unlock()
+			continue
 		}
-		var snap map[string]Entry
-		if save {
-			snap = j.snapshotLocked()
+		curTr, curBatch := j.tr, j.batchTr
+		if curTr == nil && curBatch == nil {
+			curTr, curBatch = tr, batchTr
 		}
-		opts := j.opts
+		batch := j.popBatchLocked(curBatch != nil)
 		j.mu.Unlock()
-		if save {
-			_ = opts.Store.Save(opts.Doc, opts.Target, opts.Title, snap)
+		if len(batch) == 0 {
+			continue
 		}
 		j.wake()
+
+		if curBatch != nil {
+			j.runBatch(ctx, curBatch, batch)
+		} else {
+			j.runSingle(ctx, curTr, batch[0])
+		}
 	}
+}
+
+func (j *Job) runSingle(ctx context.Context, tr Translator, u Unit) {
+	text, err := tr(ctx, u)
+	text = Clean(text)
+	if err == nil && strings.TrimSpace(text) == "" {
+		err = errEmpty
+	}
+	j.finishBatch(ctx, []Unit{u}, map[string]string{u.Key: text}, err, false)
+}
+
+func (j *Job) runBatch(ctx context.Context, batchTr BatchTranslator, batch []Unit) {
+	doneKeys := map[string]bool{}
+	var doneMu sync.Mutex
+
+	onPartial := func(key, text string) {
+		j.mu.Lock()
+		if j.state[key] == StateRunning {
+			j.partial[key] = text
+		}
+		j.mu.Unlock()
+		j.wakeThrottled()
+	}
+
+	onDone := func(key, text string) {
+		text = Clean(text)
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		doneMu.Lock()
+		if doneKeys[key] {
+			doneMu.Unlock()
+			return
+		}
+		doneKeys[key] = true
+		doneMu.Unlock()
+
+		j.mu.Lock()
+		if ctx.Err() == nil && j.state[key] == StateRunning {
+			j.entries[key] = Entry{Text: text, Model: j.opts.Model, At: now()}
+			j.state[key] = StateDone
+			delete(j.partial, key)
+			delete(j.errs, key)
+			j.dirty = true
+			j.scheduleSaveLocked()
+		}
+		j.mu.Unlock()
+		j.wake()
+	}
+
+	res, err := batchTr(ctx, batch, onPartial, onDone)
+	j.finishBatch(ctx, batch, res, err, len(batch) > 1)
+}
+
+func (j *Job) finishBatch(ctx context.Context, batch []Unit, res map[string]string, err error, wasMulti bool) {
+	j.mu.Lock()
+	anySaved := false
+	var requeue []string
+
+	for _, u := range batch {
+		if j.state[u.Key] == StateDone {
+			anySaved = true
+			continue
+		}
+		if res != nil {
+			if txt := Clean(res[u.Key]); strings.TrimSpace(txt) != "" && (err == nil || wasMulti) {
+				j.entries[u.Key] = Entry{Text: txt, Model: j.opts.Model, At: now()}
+				j.state[u.Key] = StateDone
+				delete(j.partial, u.Key)
+				delete(j.errs, u.Key)
+				j.dirty = true
+				anySaved = true
+				continue
+			}
+		}
+
+		delete(j.partial, u.Key)
+		if ctx.Err() != nil {
+			j.state[u.Key] = StateNone
+			continue
+		}
+
+		if err == nil {
+			// Batch succeeded overall, but model omitted/mangled this unit's tag:
+			// fall back once to standalone translation so nothing is ever lost.
+			if wasMulti && !j.noBatch[u.Key] {
+				j.noBatch[u.Key] = true
+				j.state[u.Key] = StateNone
+				requeue = append(requeue, u.Key)
+				continue
+			}
+			j.state[u.Key] = StateFailed
+			j.errs[u.Key] = errEmpty
+			j.lastErr = errEmpty
+			continue
+		}
+
+		retryable, rateLimited := false, false
+		if j.opts.ClassifyError != nil {
+			retryable, rateLimited = j.opts.ClassifyError(err)
+		}
+		maxRetries := 0
+		if rateLimited || retryable {
+			maxRetries = 1
+		}
+		if j.retries[u.Key] < maxRetries {
+			j.retries[u.Key]++
+			j.state[u.Key] = StateNone
+			requeue = append(requeue, u.Key)
+			continue
+		}
+
+		j.state[u.Key] = StateFailed
+		j.errs[u.Key] = err
+		j.lastErr = err
+	}
+
+	if err != nil && ctx.Err() == nil && j.opts.ClassifyError != nil {
+		retryable, rateLimited := j.opts.ClassifyError(err)
+		if rateLimited {
+			j.okRun = 0
+			if j.effConc > 1 {
+				j.effConc = max(1, j.effConc/2)
+			}
+			delay := 700 * time.Millisecond
+			if until := time.Now().Add(delay); until.After(j.coolTo) {
+				j.coolTo = until
+			}
+		} else if retryable && len(requeue) > 0 {
+			if until := time.Now().Add(400 * time.Millisecond); until.After(j.coolTo) {
+				j.coolTo = until
+			}
+		}
+	} else if err == nil && anySaved {
+		j.okRun++
+		if j.effConc < j.opts.Concurrency && j.okRun >= 4 {
+			j.effConc++
+			j.okRun = 0
+		}
+	}
+
+	if len(requeue) > 0 {
+		j.enqueueLocked(requeue)
+	} else {
+		j.spawnLocked()
+	}
+	if anySaved {
+		j.scheduleSaveLocked()
+	}
+	j.mu.Unlock()
+	j.wake()
+}
+
+func (j *Job) scheduleSaveLocked() {
+	if !j.dirty || j.opts.Store.Dir == "" {
+		return
+	}
+	if j.saveTimer != nil {
+		return
+	}
+	j.saveTimer = time.AfterFunc(saveDebounce, func() {
+		j.flushSave()
+	})
+}
+
+func (j *Job) flushSave() {
+	j.mu.Lock()
+	if j.saveTimer != nil {
+		j.saveTimer.Stop()
+		j.saveTimer = nil
+	}
+	if !j.dirty || j.opts.Store.Dir == "" {
+		j.mu.Unlock()
+		return
+	}
+	j.dirty = false
+	snap := j.snapshotLocked()
+	opts := j.opts
+	j.mu.Unlock()
+	_ = opts.Store.Save(opts.Doc, opts.Target, opts.Title, snap)
 }
 
 type emptyErr struct{}
@@ -334,13 +740,20 @@ func (j *Job) Stop() {
 	if j.cancel != nil {
 		j.cancel()
 	}
+	if j.wakeTimer != nil {
+		j.wakeTimer.Stop()
+		j.wakeTimer = nil
+		j.wakeQueued = false
+	}
 	for _, k := range j.pending {
 		if j.state[k] == StateWaiting {
 			j.state[k] = StateNone
 		}
 	}
 	j.pending = nil
+	clear(j.partial)
 	j.mu.Unlock()
+	j.flushSave()
 	j.wake()
 }
 
@@ -365,10 +778,10 @@ func (j *Job) Edit(key, text string) {
 	j.entries[key] = e
 	j.state[key] = StateDone
 	delete(j.errs, key)
-	snap := j.snapshotLocked()
-	opts := j.opts
+	delete(j.partial, key)
+	j.dirty = true
 	j.mu.Unlock()
-	_ = opts.Store.Save(opts.Doc, opts.Target, opts.Title, snap)
+	j.flushSave()
 	j.wake()
 }
 
@@ -377,10 +790,10 @@ func (j *Job) Delete(key string) {
 	j.entries[key] = Entry{Off: true, At: now()}
 	j.state[key] = StateNone
 	delete(j.errs, key)
-	snap := j.snapshotLocked()
-	opts := j.opts
+	delete(j.partial, key)
+	j.dirty = true
 	j.mu.Unlock()
-	_ = opts.Store.Save(opts.Doc, opts.Target, opts.Title, snap)
+	j.flushSave()
 	j.wake()
 }
 

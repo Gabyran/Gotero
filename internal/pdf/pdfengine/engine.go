@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"gotero/internal/pdf"
 	"gotero/internal/pdf/geom"
@@ -243,16 +244,28 @@ func (d *Document) Text(ctx context.Context, page int) ([]pdfapi.Quad, error) {
 			if bounds.Width() <= 0 || bounds.Height() <= 0 {
 				bounds = c.Bounds
 			}
-			n := len([]rune(c.Text))
-			charRects := splitRect(bounds, n, c.Vertical)
-			if pendingSpace && havePrev {
-				q.Rects = append(q.Rects, gapRect(prevRect, charRects[0], ln.Vertical))
-				b.WriteByte(' ')
-				pendingSpace = false
+			n := utf8.RuneCountInString(c.Text)
+			if n <= 1 {
+				rc := rect(bounds)
+				if pendingSpace && havePrev {
+					q.Rects = append(q.Rects, gapRect(prevRect, rc, ln.Vertical))
+					b.WriteByte(' ')
+					pendingSpace = false
+				}
+				b.WriteString(c.Text)
+				q.Rects = append(q.Rects, rc)
+				prevRect = rc
+			} else {
+				charRects := splitRect(bounds, n, c.Vertical)
+				if pendingSpace && havePrev {
+					q.Rects = append(q.Rects, gapRect(prevRect, charRects[0], ln.Vertical))
+					b.WriteByte(' ')
+					pendingSpace = false
+				}
+				b.WriteString(c.Text)
+				q.Rects = append(q.Rects, charRects...)
+				prevRect = charRects[len(charRects)-1]
 			}
-			b.WriteString(c.Text)
-			q.Rects = append(q.Rects, charRects...)
-			prevRect = charRects[len(charRects)-1]
 			havePrev = true
 			if c.Space {
 				pendingSpace = true
