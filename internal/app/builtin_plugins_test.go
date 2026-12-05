@@ -196,7 +196,7 @@ func TestSettingsPanesHaveMasterFeatureToggles(t *testing.T) {
 		{"translate", paneTranslate, "启用划词与条目翻译", "翻译服务", prefTranslateOn},
 		{"terms", paneTerms, "启用术语库", "匹配选项", prefTermsOn},
 		{"ai", paneAI, "启用阅读器 AI 问答", "添加服务", prefAIOn},
-		{"ocr", paneOCR, "启用离线文字识别（OCR）", "识别引擎", prefOCROn},
+		{"ocr", paneOCR, "启用离线文字识别（OCR）", "识别模型", prefOCROn},
 	}
 
 	for _, tc := range cases {

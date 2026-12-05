@@ -34,15 +34,44 @@ type Pack struct {
 }
 
 const (
-	PackPPOCRv5CJK   = "ppocrv5-mobile-cjk"
-	PackPPOCRv5Latin = "ppocrv5-mobile-latin"
+	PackPPOCRv5ServerCJK = "ppocrv5-server-cjk"
+	PackPPOCRv5CJK       = "ppocrv5-mobile-cjk"
+	PackPPOCRv5Latin     = "ppocrv5-mobile-latin"
 )
 
 // BuiltinPacks returns the compiled-in trusted manifest catalog.
-// Per ADR-0006, hashes are baked into the signed Gotero binary so mirror servers
+// Per ADR-0007, hashes are baked into the signed Gotero binary so mirror servers
 // cannot forge model weights or executable runtime libraries.
 func BuiltinPacks() []Pack {
 	return []Pack{
+		{
+			ID:              PackPPOCRv5ServerCJK,
+			Version:         "3.10.0",
+			Kind:            KindModel,
+			Script:          "cjk",
+			Languages:       []string{"zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"},
+			License:         "Apache-2.0",
+			RequiresRuntime: "onnxruntime>=1.20",
+			Description:     "PP-OCRv5 Server (高精度大模型，中英等 5 种语言，约 165 MB)",
+			Files: []FileSpec{
+				{
+					Path:   "det.onnx",
+					Bytes:  88118768,
+					SHA256: "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad",
+					URLs: []string{
+						"https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+					},
+				},
+				{
+					Path:   "rec.onnx",
+					Bytes:  84577022,
+					SHA256: "e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a",
+					URLs: []string{
+						"https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx",
+					},
+				},
+			},
+		},
 		{
 			ID:              PackPPOCRv5CJK,
 			Version:         "3.10.0",
@@ -51,7 +80,7 @@ func BuiltinPacks() []Pack {
 			Languages:       []string{"zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"},
 			License:         "Apache-2.0",
 			RequiresRuntime: "onnxruntime>=1.20",
-			Description:     "PP-OCRv5 Mobile (中文简繁 + 英文 + 日韩符号，约 20.5 MB)",
+			Description:     "PP-OCRv5 Mobile (轻量离线模型，中英等 5 种语言，约 20.5 MB)",
 			Files: []FileSpec{
 				{
 					Path:   "det.onnx",
