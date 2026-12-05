@@ -64,9 +64,7 @@ func (a *App) startXPI() {
 		if a.win != nil {
 			a.win.Update(a.pluginsChanged)
 		}
-		if a.plugWin != nil {
-			a.plugWin.Update(func() {})
-		}
+		a.invalidatePluginsUI()
 	})
 	a.startXPIBridge()
 	a.discardBuiltinXPIs()
@@ -201,9 +199,13 @@ func (a *App) installXPIPlugin() {
 	if a.xpi == nil || a.plugXPI.installing {
 		return
 	}
+	parent := a.settingsWin
+	if parent == nil {
+		parent = a.plugWin
+	}
 	paths, err := a.openDialog(mygo.OpenDialogOptions{
 		Title:   "选择 Zotero 插件",
-		Parent:  a.plugWin,
+		Parent:  parent,
 		Filters: []mygo.FileFilter{{Name: "Zotero 插件", Extensions: []string{"xpi"}}},
 	})
 	if err != nil {
@@ -228,9 +230,7 @@ func (a *App) installXPIPlugin() {
 				a.plugSel = xpiPluginKey(info.ID)
 				a.plugXPI.toast = "已安装 " + info.Name
 			}
-			if a.plugWin != nil {
-				a.plugWin.Update(func() {})
-			}
+			a.invalidatePluginsUI()
 		})
 	})
 }
@@ -260,9 +260,7 @@ func (a *App) uninstallXPIPlugin(id string) {
 				a.plugXPI.flash = ""
 				a.plugSel = firstPluginKey(a.xpiPlugins(), a.nativePlugins())
 			}
-			if a.plugWin != nil {
-				a.plugWin.Update(func() {})
-			}
+			a.invalidatePluginsUI()
 		})
 	})
 }
@@ -278,9 +276,7 @@ func (a *App) setXPIPluginEnabled(id string, on bool) {
 		if err != nil {
 			a.onUI(func() {
 				a.plugXPI.flash = err.Error()
-				if a.plugWin != nil {
-					a.plugWin.Update(func() {})
-				}
+				a.invalidatePluginsUI()
 			})
 		}
 	})

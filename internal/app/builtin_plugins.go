@@ -2,9 +2,6 @@ package app
 
 import (
 	"strings"
-
-	"github.com/egoist/mygo/ui"
-	"gotero/internal/icons"
 )
 
 const (
@@ -360,55 +357,6 @@ func builtinPlugins() []builtinPlugin {
 			Set: (*App).setMCPOn,
 		},
 	}
-}
-
-func (a *App) builtinPluginDetail(c *ui.Context, p builtinPlugin) {
-	t := c.Theme()
-	on := p.Enabled(a)
-
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
-			if ic := icons.Get(p.Icon); ic != nil {
-				ui.Icon(c, ic).FontSize(18).TextColor(t.Accent).Shrink(0)
-			}
-			ui.Text(c, tr(p.Name)).Font(settingsTitleFont).FontSize(19).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
-		})
-		label := ui.ButtonBase(c.Key("builtin-enabled-label-" + p.ID)).Padding(0).Radius(0).Children(func() {
-			ui.Text(c, tr("启用")).FontSize(12).TextColor(t.TextMuted)
-		})
-		if label.Clicked() {
-			p.Set(a, !on)
-		}
-		if ui.Switch(c.Key("builtin-enabled-"+p.ID), &on).Label(tr("启用")).Changed() {
-			p.Set(a, on)
-		}
-	})
-
-	ui.Text(c, tr(p.Replaces)).FontSize(11.5).TextColor(t.TextMuted)
-	ui.Text(c, tr(p.Summary)).FontSize(13).LineHeight(1.5).TextColor(t.Text)
-
-	if len(p.Hides) > 0 {
-		a.settingsCap(c, tr("关闭后会隐藏"), nil)
-		a.settingsCard(c, func() {
-			for i, row := range p.Hides {
-				if i > 0 {
-					a.settingsRowSep(c)
-				}
-				a.settingsRow(c, tr(row[0]), tr(row[1]), nil)
-			}
-		})
-	}
-
-	ui.Spacer(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tr("关闭只会隐藏界面入口，不会删除你的任何数据，随时可以重新打开。")).
-			FontSize(11.5).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-		if p.Pane >= 0 {
-			if ui.Button(c.Key("builtin-settings-"+p.ID), tr("打开设置…")).Clicked() {
-				a.openSettingsPane(p.Pane)
-			}
-		}
-	})
 }
 
 func isBuiltinSel(sel string) bool {

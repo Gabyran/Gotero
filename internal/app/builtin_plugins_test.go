@@ -11,33 +11,33 @@ import (
 func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 	a, _ := freshApp(t)
 	a.xpi = nil
-	a.openSettingsFn = func() {}
+	openedSettings := false
+	a.openSettingsFn = func() { openedSettings = true }
 
-	tt := ui.NewTester(a.pluginsView, 780, 560)
+	a.openPlugins()
+	if !openedSettings || a.set.pane != panePlugins {
+		t.Fatalf("openPlugins() should open settings on panePlugins: opened=%v pane=%d", openedSettings, a.set.pane)
+	}
+
+	tt := ui.NewTester(a.settingsView, 820, 960)
 	settle(tt, 2)
 
-	if !tt.HasText("内置功能") {
-		t.Fatalf("missing built-in section header: %v", tt.Texts())
+	if !tt.HasText("已安装插件") || !tt.HasText("内置功能") {
+		t.Fatalf("missing plugins sections: %v", tt.Texts())
 	}
 	if !tt.HasText("期刊分区") || !tt.HasText("AI 问答") || !tt.HasText("关系图谱") {
 		t.Fatalf("missing expected built-in plugins: %v", tt.Texts())
 	}
 
-	// Select a built-in plugin with a dedicated settings pane.
+	// Click built-in row to expand impact details.
 	a.plugSel = builtinPluginKey("ai")
 	settle(tt, 2)
-	if !tt.HasText("关闭后会隐藏") || !tt.HasText("打开设置…") {
-		t.Fatalf("missing built-in plugin details or settings jump: %v", tt.Texts())
-	}
-	if err := tt.Click("打开设置…"); err != nil {
-		t.Fatalf("click Open Settings: %v", err)
-	}
-	if a.set.pane != paneAI {
-		t.Fatalf("settings pane = %d, want paneAI (%d)", a.set.pane, paneAI)
+	if !tt.HasText("阅读器顶栏") {
+		t.Fatalf("missing expanded built-in impact details: %v", tt.Texts())
 	}
 
-	// Toggle built-in feature off via the Enable switch in plugins view.
-	if err := tt.Click("启用"); err != nil {
+	// Toggle built-in feature off via its inline Enable switch.
+	if err := tt.Click("启用 AI 问答"); err != nil {
 		t.Fatalf("click enable toggle: %v", err)
 	}
 	settle(tt, 2)
@@ -49,12 +49,20 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 	}
 
 	// Toggle back on.
-	if err := tt.Click("启用"); err != nil {
+	if err := tt.Click("启用 AI 问答"); err != nil {
 		t.Fatalf("click enable toggle back on: %v", err)
 	}
 	settle(tt, 2)
 	if !a.aiOn() {
 		t.Fatalf("aiOn() = false after toggling back on")
+	}
+
+	// Jump to dedicated settings pane via inline Settings button.
+	if err := tt.Click("设置 AI 问答"); err != nil {
+		t.Fatalf("click inline settings jump: %v", err)
+	}
+	if a.set.pane != paneAI {
+		t.Fatalf("settings pane = %d, want paneAI (%d)", a.set.pane, paneAI)
 	}
 }
 

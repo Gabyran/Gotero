@@ -2212,5 +2212,10 @@
   "内置功能 · 默认关闭，按需开启": "Built-in · Off by default",
   "本机服务": "Local Service",
   "127.0.0.1 MCP 接口接入": "Local 127.0.0.1 MCP endpoint",
-  "关系图谱": "Relation Graph"
+  "关系图谱": "Relation Graph",
+  "开关内置功能，或安装管理 Zotero 原版插件。关闭只会隐藏界面入口，不会删除数据。": "Toggle built-in features or manage Zotero .xpi plugins. Disabling only hides UI entry points without deleting data.",
+  "还没有安装第三方插件": "No third-party plugins installed",
+  "支持导入 Zotero 原版 .xpi 插件，或从 Zotero 迁移时自动接力": "Import Zotero .xpi plugins from file, or carry them over during Zotero migration",
+  "设置 %s": "Configure %s",
+  "启用 %s": "Enable %s"
 }
