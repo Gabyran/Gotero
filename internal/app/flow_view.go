@@ -21,6 +21,9 @@ func (r *flowReader) view(c *ui.Context) {
 	root.Children(func() {
 		r.toolbar(c)
 		ui.Divider(c)
+		if x := r.opts.Extras; x != nil && x.Strip != nil {
+			x.Strip(c)
+		}
 		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
 			if r.sideOpen {
 				r.sidebar(c)
@@ -81,33 +84,13 @@ func (r *flowReader) toolbar(c *ui.Context) {
 			ui.Text(c, p).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 		ui.Spacer(c)
-		ui.ToggleGroup(c, func() {
-			for _, tool := range []struct {
-				id   int
-				icon string
-				name string
-			}{
-				{toolHighlight, "highlighter", "高亮"},
-				{toolUnderline, "underline", "下划线"},
-				{toolNote, "sticky-note", "便签"},
-			} {
-				on := r.tool == tool.id
-				if ui.Toggle(c, &on, "").Label(tool.name).Tooltip(tool.name).Children(func() {
-					ui.Icon(c, icons.Get(tool.icon)).FontSize(16)
-				}).Changed() {
-					r.pickTool(tool.id, on)
-				}
-			}
-		}).Label("批注工具")
-		ui.Row(c).Gap(5).Padding(0, 8).AlignItems(ui.Center).Children(func() {
-			annotColorDots(c, r.annotColors(), r.pen, 14, "颜色", true, r.opts.EditColors, func(hex string) {
-				r.pickPen(hex)
-				if a, ok := r.annotByKey(r.active); ok {
-					r.setAnnotColor(a.Key, hex)
-				}
-			})
-		})
+		if r.kind != flowPDF {
+			r.annotTools(c)
+		}
 		ui.Spacer(c)
+		if x := r.opts.Extras; x != nil && x.Toolbar != nil {
+			x.Toolbar(c)
+		}
 		aa := ui.Button(c, "").Label("外观").Tooltip("外观").Padding(2, 8).Gap(1)
 		if r.appearance {
 			aa.Background(t.SurfaceHover)
@@ -129,6 +112,35 @@ func (r *flowReader) toolbar(c *ui.Context) {
 		r.findBar(c)
 		r.findOptions(c)
 	}).Height(max(bar.Height, 44)).Padding(0, bar.Right+10, 0, bar.Left+10).DragWindow().Label("阅读器工具栏")
+}
+
+func (r *flowReader) annotTools(c *ui.Context) {
+	ui.ToggleGroup(c, func() {
+		for _, tool := range []struct {
+			id   int
+			icon string
+			name string
+		}{
+			{toolHighlight, "highlighter", "高亮"},
+			{toolUnderline, "underline", "下划线"},
+			{toolNote, "sticky-note", "便签"},
+		} {
+			on := r.tool == tool.id
+			if ui.Toggle(c, &on, "").Label(tool.name).Tooltip(tool.name).Children(func() {
+				ui.Icon(c, icons.Get(tool.icon)).FontSize(16)
+			}).Changed() {
+				r.pickTool(tool.id, on)
+			}
+		}
+	}).Label("批注工具")
+	ui.Row(c).Gap(5).Padding(0, 8).AlignItems(ui.Center).Children(func() {
+		annotColorDots(c, r.annotColors(), r.pen, 14, "颜色", true, r.opts.EditColors, func(hex string) {
+			r.pickPen(hex)
+			if a, ok := r.annotByKey(r.active); ok {
+				r.setAnnotColor(a.Key, hex)
+			}
+		})
+	})
 }
 
 func flatTextButton(c *ui.Context, label string) ui.Element {
@@ -321,6 +333,7 @@ func (r *flowReader) body(c *ui.Context) {
 	}
 	fg := r.pageForeground()
 	r.rowRects = map[int]ui.Rect{}
+	r.extraRects = map[int]ui.Rect{}
 	r.frameParas = map[flowParaKey]ui.Element{}
 	r.frameSel = map[flowParaKey][2]int{}
 	r.frameCaret = map[flowParaKey]int{}
@@ -336,6 +349,7 @@ func (r *flowReader) body(c *ui.Context) {
 	}
 	all := r.layout == nil
 	colW := r.columnWidth()
+	first, last := 0, -1
 	el := ui.Scroll(c).Grow(1)
 	el.TrackScroll(&r.scroll).Selectable().SelectionColor(ui.RGBA(0, 0, 0, 0)).Label("正文")
 	el.Children(func() {
@@ -351,7 +365,7 @@ func (r *flowReader) body(c *ui.Context) {
 					r.builtBlocks = n
 					return
 				}
-				first, last := r.window(r.scroll.Y, r.listRect.H)
+				first, last = r.window(r.scroll.Y, r.listRect.H)
 				ui.Box(c).Height(r.blockTop(first)).Shrink(0)
 				for i := first; i <= last; i++ {
 					r.blockRow(c, ch, i, fg)
@@ -366,6 +380,9 @@ func (r *flowReader) body(c *ui.Context) {
 		})
 	})
 	r.listRect = el.Bounds()
+	if !all && r.opts.Extras != nil {
+		r.patchExtraHeights(first, last)
+	}
 	if all {
 		complete := true
 		for i := 0; i < n; i++ {

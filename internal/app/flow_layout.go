@@ -30,6 +30,47 @@ func newFlowLayout(key string, heights []float32, width float32) *flowLayout {
 	return l
 }
 
+func (l *flowLayout) setHeight(i int, h float32) float32 {
+	d := h - l.heights[i]
+	l.heights[i] = h
+	for j := i + 1; j < len(l.tops); j++ {
+		l.tops[j] += d
+	}
+	l.total += d
+	return d
+}
+
+func (r *flowReader) patchExtraHeights(first, last int) {
+	if r.layout == nil {
+		return
+	}
+	changed := false
+	for i := first; i <= last && i < len(r.layout.heights); i++ {
+		rect, ok := r.extraRects[i]
+		if !ok || rect.H <= 0 {
+			continue
+		}
+		old := r.layout.heights[i]
+		if d := rect.H - old; d > -0.5 && d < 0.5 {
+			continue
+		}
+		above := r.blockTop(i)+old <= r.scroll.Y
+		d := r.layout.setHeight(i, rect.H)
+		if above {
+			r.scroll.Y = max(0, r.scroll.Y+d)
+		}
+		changed = true
+	}
+	if changed {
+		r.wake()
+	}
+}
+
+func (r *flowReader) relayout() {
+	r.extraRects = nil
+	r.changeAppearance(func() {})
+}
+
 func (r *flowReader) layoutKey(n int) string {
 	just := 0
 	if r.justify {

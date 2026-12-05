@@ -180,6 +180,9 @@ func (r *nativeReader) toolbar(c *ui.Context) {
 		})
 
 		ui.Spacer(c)
+		if r.opts.ToolbarExtra != nil {
+			r.opts.ToolbarExtra(c)
+		}
 
 		findOpen := r.isFindOpen()
 		if toolbarIconBtn(c, "reader-find-btn", "search", tr("页内查找"), findOpen, false).Clicked() {

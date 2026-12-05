@@ -85,12 +85,13 @@ const (
 	paneMenus
 	paneAI
 	paneOCR
+	paneBilingual
 )
 
 var (
-	paneKeys  = []string{"general", "sync", "capture", "export", "cite", "reader", "rank", "advanced", "keys", "translate", "cited", "tags", "terms", "appearance", "menus", "ai", "ocr"}
-	paneNames = []string{"常规", "同步", "浏览器扩展", "导出", "引用", "阅读器", "期刊分区", "高级", "快捷键", "翻译", "被引次数", "标签", "术语库", "外观", "菜单管理", "AI 问答", "文字识别"}
-	paneIcons = []string{"settings", "refresh-cw", "puzzle", "file-text", "quote", "book-open", "graduation-cap", "app-window", "keyboard", "languages", "newspaper", "tag", "book", "palette", "list", "message-square-text", "text-select"}
+	paneKeys  = []string{"general", "sync", "capture", "export", "cite", "reader", "rank", "advanced", "keys", "translate", "cited", "tags", "terms", "appearance", "menus", "ai", "ocr", "bilingual"}
+	paneNames = []string{"常规", "同步", "浏览器扩展", "导出", "引用", "阅读器", "期刊分区", "高级", "快捷键", "翻译", "被引次数", "标签", "术语库", "外观", "菜单管理", "AI 问答", "文字识别", "双语对照"}
+	paneIcons = []string{"settings", "refresh-cw", "puzzle", "file-text", "quote", "book-open", "graduation-cap", "app-window", "keyboard", "languages", "newspaper", "tag", "book", "palette", "list", "message-square-text", "text-select", "align-left"}
 )
 
 type settingsNavGroup struct {
@@ -101,7 +102,7 @@ type settingsNavGroup struct {
 var settingsNavGroups = []settingsNavGroup{
 	{panes: []int{paneGeneral, paneAppearance, paneShortcuts, paneMenus, paneAdvanced}},
 	{title: "文库", panes: []int{paneSync, paneCapture, paneTags, paneCite, paneExport, paneRank, paneCited}},
-	{title: "阅读", panes: []int{paneReader, paneOCR, paneTranslate, paneTerms, paneAI}},
+	{title: "阅读", panes: []int{paneReader, paneOCR, paneTranslate, paneBilingual, paneTerms, paneAI}},
 }
 
 func settingsNavOrder() []int {
@@ -258,6 +259,8 @@ func (a *App) settingsView(c *ui.Context) {
 				a.settingsAI(c)
 			case paneOCR:
 				a.settingsOCR(c)
+			case paneBilingual:
+				a.settingsBilingual(c)
 			default:
 				a.settingsGeneral(c)
 			}

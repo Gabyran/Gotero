@@ -75,6 +75,7 @@ type nativeOptions struct {
 	OnSwitchAttachment func(id int64)
 	Pool               *nreader.Pool
 	SkipFreeOS         bool
+	ToolbarExtra       func(c *ui.Context)
 }
 
 type bitmapEntry struct {

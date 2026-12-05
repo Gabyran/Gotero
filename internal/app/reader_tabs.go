@@ -28,6 +28,7 @@ type readerTab struct {
 	find       string
 	r          *nativeReader
 	flow       *flowReader
+	bi         *biDoc
 	used       int64
 	openedOnce bool
 }
@@ -35,6 +36,10 @@ type readerTab struct {
 func (t *readerTab) loaded() bool { return t.r != nil || t.flow != nil }
 
 func (t *readerTab) closeReader() {
+	if t.bi != nil {
+		t.bi.close()
+		t.bi = nil
+	}
 	if t.r != nil {
 		t.r.close()
 		t.r = nil
@@ -207,6 +212,20 @@ func (a *App) rootView(c *ui.Context) {
 				ui.Column(c).Grow(1).Key(tab.key).Children(func() { tab.flow.view(c) })
 				a.styleInstallDialog(c)
 				a.heatTabTick(c, tab)
+			})
+			a.updateToast(c)
+		})
+		return
+	}
+	if tab.bi != nil && tab.bi.mode != biModePDF {
+		ui.Column(c).Fill().ObserveInput(a.heatTouch).Children(func() {
+			a.tabChrome(c, func() {
+				if a.tabs().cur != tab || tab.bi == nil {
+					a.invalidate()
+					return
+				}
+				ui.Column(c).Grow(1).Key(tab.key + "#bi").Children(func() { tab.bi.view(c) })
+				a.styleInstallDialog(c)
 			})
 			a.updateToast(c)
 		})
@@ -600,6 +619,7 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 			return list
 		},
 		SetCustomThemes: a.st.SaveReaderCustomThemes,
+		ToolbarExtra:    func(c *ui.Context) { a.biSegment(c, tab) },
 		Wake: func() {
 			if w != nil {
 				w.Invalidate()

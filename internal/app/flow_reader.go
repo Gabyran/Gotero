@@ -32,10 +32,11 @@ const (
 	flowSnapshot
 	flowDocx
 	flowMarkdown
+	flowPDF
 )
 
 func (k flowKind) singlePage() bool {
-	return k == flowSnapshot || k == flowDocx || k == flowMarkdown
+	return k == flowSnapshot || k == flowDocx || k == flowMarkdown || k == flowPDF
 }
 
 func (k flowKind) reloadable() bool {
@@ -130,6 +131,18 @@ type flowFailure struct {
 	Missing bool
 }
 
+type flowReflow struct {
+	HTML string
+	Res  func(src string) ([]byte, error)
+}
+
+type flowExtras struct {
+	Toolbar func(c *ui.Context)
+	Strip   func(c *ui.Context)
+	Has     func(block int) bool
+	After   func(c *ui.Context, block int)
+}
+
 type flowOptions struct {
 	Key               string
 	Title             string
@@ -160,6 +173,8 @@ type flowOptions struct {
 	App               *App
 	Translate         trFunc
 	Find              string
+	Reflow            *flowReflow
+	Extras            *flowExtras
 }
 
 type flowReader struct {
@@ -211,6 +226,7 @@ type flowReader struct {
 	paraMaps       map[int][]int
 	paraRects      map[int]ui.Rect
 	layout         *flowLayout
+	extraRects     map[int]ui.Rect
 	measuring      *flowMeasure
 	builtBlocks    int
 	selRanges      map[flowParaKey][2]int
@@ -337,6 +353,8 @@ func newFlowReader(opts flowOptions) (*flowReader, error) {
 		r.kind = flowDocx
 	case "markdown":
 		r.kind = flowMarkdown
+	case "pdfreflow":
+		r.kind = flowPDF
 	case "snapshot":
 		r.kind = flowSnapshot
 	case "epub":
@@ -411,6 +429,9 @@ func (r *flowReader) setFailure(title, detail string, missing bool) {
 }
 
 func (r *flowReader) loadDocument() error {
+	if r.kind == flowPDF {
+		return r.loadReflow()
+	}
 	if r.opts.Open == nil {
 		r.setFailure("打不开这个文件", "没有可打开的文件", false)
 		return nil
@@ -522,6 +543,33 @@ func (r *flowReader) loadSnapshot(data []byte) error {
 	r.snap = ch
 	r.docs[0] = ch
 	r.cur = 0
+	r.buildSnapshotTOC(doc)
+	return nil
+}
+
+func (r *flowReader) loadReflow() error {
+	src := r.opts.Reflow
+	if src == nil || strings.TrimSpace(src.HTML) == "" {
+		r.setFailure("没有可重排的文字", "这个 PDF 里没有读得出的文字。", false)
+		return nil
+	}
+	doc, root, err := flowdoc.ParseHTMLRoot(strings.NewReader(src.HTML), flowdoc.Options{})
+	if err != nil {
+		r.setFailure("重排失败", err.Error(), false)
+		return nil
+	}
+	ensureImageBlocks(doc)
+	if len(doc.Blocks) == 0 {
+		r.setFailure("没有可重排的文字", "这个 PDF 里没有读得出的文字。", false)
+		return nil
+	}
+	ch := &flowChapter{index: 0, title: doc.Title, doc: doc, node: root, body: flowBody(root)}
+	r.docsMu.Lock()
+	r.snap = ch
+	r.docs[0] = ch
+	r.docsMu.Unlock()
+	r.cur = 0
+	r.res = src.Res
 	r.buildSnapshotTOC(doc)
 	return nil
 }

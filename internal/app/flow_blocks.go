@@ -767,6 +767,24 @@ func (r *flowReader) blockPaddingAt(i int, b flowdoc.Block) (top, right, bottom,
 }
 
 func (r *flowReader) blockRow(c *ui.Context, ch *flowChapter, i int, fg ui.Color) {
+	if x := r.opts.Extras; x != nil && x.Has != nil && x.After != nil && x.Has(i) {
+		outer := ui.Column(c.Key("flow-x-" + strconv.Itoa(i))).Shrink(0)
+		outer.Children(func() {
+			r.blockRowInner(c, ch, i, fg)
+			x.After(c, i)
+		})
+		rect := outer.Bounds()
+		r.rowRects[i+1] = rect
+		if r.extraRects == nil {
+			r.extraRects = map[int]ui.Rect{}
+		}
+		r.extraRects[i] = rect
+		return
+	}
+	r.rowRects[i+1] = r.blockRowInner(c, ch, i, fg)
+}
+
+func (r *flowReader) blockRowInner(c *ui.Context, ch *flowChapter, i int, fg ui.Color) ui.Rect {
 	b := ch.doc.Blocks[i]
 	top, right, bottom, left := r.blockPaddingAt(i, b)
 	row := ui.Column(c).Padding(top, right, bottom, left).Shrink(0)
@@ -776,7 +794,7 @@ func (r *flowReader) blockRow(c *ui.Context, ch *flowChapter, i int, fg ui.Color
 		el.ContextMenu(func(m *ui.Menu) { r.bodyContextMenu(m) })
 		r.captureSelection(flowParaKey{Block: i}, el)
 	}
-	r.rowRects[i+1] = row.Bounds()
+	return row.Bounds()
 }
 
 func (r *flowReader) renderBlock(c *ui.Context, row ui.Element, ch *flowChapter, i int, b flowdoc.Block, fg ui.Color) {
