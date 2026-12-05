@@ -277,6 +277,20 @@ func (a *App) xpiBarNodes(nodes []xpi.MenuNode, pluginID string, sel xpi.Selecti
 	return out
 }
 
+func (a *App) stopPluginBarTimer() {
+	if a == nil {
+		return
+	}
+	st := &a.xpiMenu
+	st.mu.Lock()
+	t := st.barTimer
+	st.barTimer = nil
+	st.mu.Unlock()
+	if t != nil {
+		t.Stop()
+	}
+}
+
 func (a *App) refreshPluginBar() {
 	if a.xpi == nil {
 		return

@@ -200,6 +200,7 @@ func (a *App) stopXPIBridge() {
 	if b.selTimer != nil {
 		b.selTimer.Stop()
 	}
+	a.stopPluginBarTimer()
 	if stop != nil {
 		close(stop)
 	}
@@ -372,6 +373,7 @@ func (a *App) xpiSyncSelection() {
 	if b.selTimer != nil {
 		b.selTimer.Stop()
 	}
+	a.stopPluginBarTimer()
 	b.selTimer = time.AfterFunc(xpiBridgeDelay, func() {
 		a.onUI(func() { a.xpiSendSelection() })
 	})

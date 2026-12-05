@@ -15,6 +15,7 @@ const (
 type xrenderEdit struct {
 	value string
 	sent  time.Time
+	gen   uint64
 }
 
 type xrenderEdits struct {
@@ -63,23 +64,42 @@ func (b *xrenderEdits) schedule(id int) {
 	b.mu.Lock()
 	if t := b.timer[id]; t != nil {
 		t.Stop()
+		delete(b.timer, id)
 	}
-	if b.send == nil || b.delay <= 0 {
+	e := b.vals[id]
+	if e == nil || b.send == nil || b.delay <= 0 {
 		b.mu.Unlock()
 		return
 	}
-	b.timer[id] = time.AfterFunc(b.delay, func() { b.flush(id) })
+	e.gen++
+	gen := e.gen
+	b.timer[id] = time.AfterFunc(b.delay, func() { b.flushGen(id, gen) })
 	b.mu.Unlock()
 }
 
 func (b *xrenderEdits) flush(id int) {
+	b.flushGen(id, 0)
+}
+
+func (b *xrenderEdits) flushGen(id int, gen uint64) {
 	b.mu.Lock()
-	delete(b.timer, id)
 	e := b.vals[id]
 	if e == nil {
+		delete(b.timer, id)
 		b.mu.Unlock()
 		return
 	}
+	if gen != 0 && e.gen != gen {
+		b.mu.Unlock()
+		return
+	}
+	if gen == 0 {
+		if t := b.timer[id]; t != nil {
+			t.Stop()
+		}
+		e.gen++
+	}
+	delete(b.timer, id)
 	e.sent = b.now()
 	value := e.value
 	send := b.send

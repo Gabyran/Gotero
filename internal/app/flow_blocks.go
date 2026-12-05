@@ -766,10 +766,15 @@ func (r *flowReader) blockPaddingAt(i int, b flowdoc.Block) (top, right, bottom,
 	return
 }
 
+type flowBlockKey struct {
+	ch int
+	i  int
+}
+
 func (r *flowReader) blockRow(c *ui.Context, ch *flowChapter, i int, fg ui.Color) {
 	b := ch.doc.Blocks[i]
 	top, right, bottom, left := r.blockPaddingAt(i, b)
-	row := ui.Column(c).Padding(top, right, bottom, left).Shrink(0)
+	row := ui.Column(c.Key(flowBlockKey{ch: r.cur, i: i})).Padding(top, right, bottom, left).Shrink(0)
 	row.Label("正文块 " + strconv.Itoa(i))
 	r.renderBlock(c, row, ch, i, b, fg)
 	if el, ok := r.frameParas[flowParaKey{Block: i}]; ok {

@@ -305,8 +305,8 @@ func TestCellsV2StatusAndRatingHover(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing initial filled star ★")
 	}
-	// Hover over the 4th star position in row 1's rating cell.
-	f.tt.Move(star1.X+41, star1.Y+star1.H/2)
+	// Hover over the 4th star position in row 1's rating cell (Gap(1) between stars).
+	f.tt.Move(star1.X+3.5*star1.W+3, star1.Y+star1.H/2)
 	f.tt.Frame()
 	if !f.tt.HasText("☆") {
 		t.Fatalf("hovered rating cell should show empty star ☆, star1=%+v texts=%v", star1, f.tt.Texts())

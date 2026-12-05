@@ -71,18 +71,19 @@ func TestSettingsMenuPage(t *testing.T) {
 	if !tt.HasText("右键菜单预览") || !tt.HasText("复制引文") || !tt.HasText("添加到分类") {
 		t.Fatalf("menu page texts %v", tt.Texts())
 	}
-	if err := tt.Click("在访达中显示"); err != nil {
+	reveal := revealKey()
+	if err := tt.Click(reveal); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.menuEntryHidden("在访达中显示") {
+	if !a.menuEntryHidden(reveal) {
 		t.Fatalf("checkbox did not hide: %v", tt.Texts())
 	}
 	if err := tt.Click("恢复默认"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.menuEntryHidden("在访达中显示") {
+	if a.menuEntryHidden(reveal) {
 		t.Fatal("reset did not show the entry again")
 	}
 }

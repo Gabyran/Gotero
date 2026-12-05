@@ -3,8 +3,6 @@ package app
 import (
 	"slices"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestItemMenuAddToSubcollection(t *testing.T) {
@@ -14,7 +12,10 @@ func TestItemMenuAddToSubcollection(t *testing.T) {
 	if !f.tt.HasText("添加到分类") {
 		t.Fatalf("no add to collection: %v", f.tt.Texts())
 	}
-	f.keys(ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyDown, ui.KeyEnter)
+	if err := f.tt.ChooseMenuItem("添加到分类", "Poesía", "Posguerra"); err != nil {
+		t.Fatalf("choose subcollection: %v", err)
+	}
+	f.tt.Frame()
 	if got := f.collItems("POSGUE01"); !slices.Equal(got, []string{"ITEMBBBB"}) {
 		t.Fatalf("added %v", got)
 	}

@@ -32,7 +32,7 @@ type importState struct {
 	saveDlg    func(mygo.SaveDialogOptions) (string, error)
 	clipText   func() string
 
-	wg      sync.WaitGroup
+	wg      bgGroup
 	mu      sync.Mutex
 	queue   []func()
 	force   string
@@ -61,6 +61,34 @@ type dropTarget struct {
 }
 
 var importExts = map[string]bool{".bib": true, ".bibtex": true, ".ris": true, ".enw": true, ".nbib": true, ".rdf": true}
+
+type bgGroup struct {
+	mu    sync.Mutex
+	cond  *sync.Cond
+	count int
+}
+
+func (g *bgGroup) Add(delta int) {
+	g.mu.Lock()
+	g.count += delta
+	if g.count <= 0 && g.cond != nil {
+		g.cond.Broadcast()
+	}
+	g.mu.Unlock()
+}
+
+func (g *bgGroup) Done() { g.Add(-1) }
+
+func (g *bgGroup) Wait() {
+	g.mu.Lock()
+	if g.cond == nil {
+		g.cond = sync.NewCond(&g.mu)
+	}
+	for g.count > 0 {
+		g.cond.Wait()
+	}
+	g.mu.Unlock()
+}
 
 func (a *App) bg(f func()) {
 	a.imp.wg.Add(1)
