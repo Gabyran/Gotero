@@ -31,6 +31,9 @@ func trMiniButton(c *ui.Context, label string, busy bool) ui.Element {
 }
 
 func (a *App) trTitleButton(c *ui.Context, id int64, has bool) {
+	if !a.translateOn() {
+		return
+	}
 	label := tr("翻译标题")
 	if has {
 		label = tr("重新翻译标题")
@@ -41,6 +44,9 @@ func (a *App) trTitleButton(c *ui.Context, id int64, has bool) {
 }
 
 func (a *App) trAbstractButton(c *ui.Context, id int64, has bool) {
+	if !a.translateOn() {
+		return
+	}
 	label := tr("翻译摘要")
 	if has {
 		label = tr("重新翻译摘要")

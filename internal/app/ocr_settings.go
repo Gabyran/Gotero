@@ -171,6 +171,16 @@ func (a *App) settingsOCR(c *ui.Context) {
 
 	a.settingsHead(c, tr("文字识别"), tr("离线识别扫描版 PDF，写入可搜索的文字层。"))
 
+	ocrOn := a.ocrOn()
+	a.settingsCard(c, func() {
+		if a.settingsSwitchRow(c, "ocr.on", tr("启用离线文字识别（OCR）"), tr("关闭后隐藏扫描件 PDF 的识别提示条和右键菜单入口"), &ocrOn) {
+			a.setOCROn(ocrOn)
+		}
+	})
+	if !ocrOn {
+		return
+	}
+
 	if !hasSystem {
 		ui.Row(c).FillWidth().Padding(9, 14).Gap(8).Radius(8).AlignItems(ui.Center).
 			Background(m.Warn.Alpha(0.10)).Border(1, m.Warn.Alpha(0.24)).Children(func() {

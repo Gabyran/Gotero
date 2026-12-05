@@ -169,6 +169,9 @@ func firstPluginKey(xpis []xpi.PluginInfo, natives []plugin.PluginInfo) string {
 	if len(natives) > 0 {
 		return nativePluginKey(natives[0].Name)
 	}
+	if bs := builtinPlugins(); len(bs) > 0 {
+		return builtinPluginKey(bs[0].ID)
+	}
 	return ""
 }
 
@@ -179,6 +182,9 @@ func pluginKeyPresent(key string, xpis []xpi.PluginInfo, natives []plugin.Plugin
 		return ok
 	case strings.HasPrefix(key, "native:"):
 		_, ok := findNativePlugin(natives, strings.TrimPrefix(key, "native:"))
+		return ok
+	case isBuiltinSel(key):
+		_, ok := findBuiltinPlugin(strings.TrimPrefix(key, "builtin:"))
 		return ok
 	}
 	return false

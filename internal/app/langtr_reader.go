@@ -11,7 +11,16 @@ import (
 	"gotero/internal/vocab"
 )
 
-func (r *nativeReader) trEnabled() bool { return r.opts.Translate != nil }
+func (r *nativeReader) trEnabled() bool {
+	return r.opts.Translate != nil && prefFuncFeatureOn(r.opts.Pref, prefTranslateOn, true)
+}
+
+func (r *nativeReader) vocabEnabled() bool {
+	if r.opts.App != nil {
+		return r.opts.App.vocabOn()
+	}
+	return prefFuncFeatureOn(r.opts.Pref, prefVocabOn, true)
+}
 
 func (r *nativeReader) trAutoPref() bool {
 	if r.opts.Pref == nil {
@@ -83,7 +92,7 @@ func (r *nativeReader) translationCard(c *ui.Context) {
 	if app != nil {
 		o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
 	}
-	if app == nil {
+	if app == nil || !r.vocabEnabled() {
 		o.Vocab = nil
 	}
 	ui.Overlay(c, func() {

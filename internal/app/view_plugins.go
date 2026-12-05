@@ -34,43 +34,61 @@ func (a *App) openPlugins() {
 }
 
 func (a *App) pluginsView(c *ui.Context) {
-	t := c.Theme()
+	th := a.styledTheme(c.Theme())
+	c.SetTheme(th)
+	t := th
 	if msg := a.plugXPI.toast; msg != "" {
 		a.plugXPI.toast = ""
 		c.Toast(msg)
 	}
 	xpis := a.xpiPlugins()
 	natives := a.nativePlugins()
+	builtins := builtinPlugins()
 	a.pickPlugin(xpis, natives)
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		a.pluginsSidebar(c, xpis, natives)
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(t.Background).Children(func() {
+		a.pluginsSidebar(c, xpis, natives, builtins)
 		ui.Box(c).Width(1).Background(t.Border)
 		a.pluginsDetail(c, xpis, natives)
 	})
 }
 
-func (a *App) pluginsSidebar(c *ui.Context, xpis []xpi.PluginInfo, natives []plugin.PluginInfo) {
+func (a *App) pluginsSidebar(c *ui.Context, xpis []xpi.PluginInfo, natives []plugin.PluginInfo, builtins []builtinPlugin) {
 	t := c.Theme()
-	ui.Column(c).Width(230).Gap(1).Background(t.Surface).Children(func() {
-		ui.Row(c).Height(40).Padding(0, 12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tr("插件")).FontSize(11).Bold().TextColor(t.TextMuted)
-		})
-		ui.Scroll(c).Grow(1).Gap(1).Padding(0, 6).Children(func() {
-			for _, p := range xpis {
-				status, off, danger := xpiPluginStatus(p.State)
-				a.pluginRow(c, xpiPluginKey(p.ID), p.Name, status, off, danger)
+	ui.Column(c).Width(240).Gap(1).Background(marginColor(t)).Children(func() {
+		ui.Scroll(c.Key("plugins-sidebar-scroll")).Grow(1).Gap(2).Padding(8, 8).Children(func() {
+			if len(xpis) > 0 || len(natives) > 0 {
+				ui.Text(c, tr("已安装插件")).
+					Margin(2, 0, 2, 0).Padding(2, 8).
+					FontSize(12).FontWeight(600).LineHeight(1.33).
+					TextColor(t.TextMuted).Shrink(0)
+				for _, p := range xpis {
+					status, off, danger := xpiPluginStatus(p.State)
+					a.pluginRow(c, xpiPluginKey(p.ID), p.Name, status, off, danger)
+				}
+				for _, p := range natives {
+					status, off, danger := nativePluginStatus(p)
+					a.pluginRow(c, nativePluginKey(p.Name), p.Name, status, off, danger)
+				}
 			}
-			for _, p := range natives {
-				status, off, danger := nativePluginStatus(p)
-				a.pluginRow(c, nativePluginKey(p.Name), p.Name, status, off, danger)
+			ui.Text(c, tr("内置功能")).
+				Margin(8, 0, 2, 0).Padding(2, 8).
+				FontSize(12).FontWeight(600).LineHeight(1.33).
+				TextColor(t.TextMuted).Shrink(0)
+			for _, p := range builtins {
+				on := p.Enabled(a)
+				status := tr("运行中")
+				if !on {
+					status = tr("已关闭")
+				}
+				a.pluginRow(c, builtinPluginKey(p.ID), tr(p.Name), status, !on, false)
 			}
 		})
-		ui.Column(c).Padding(8).Children(func() {
+		ui.Column(c).Padding(8).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 			label := tr("从文件安装…")
 			if a.plugXPI.installing {
 				label = tr("安装中…")
 			}
-			b := ui.Button(c, label).Height(28).FillWidth().Background(t.Background)
+			b := ui.Button(c.Key("plugins-install-xpi"), label).Height(28).FillWidth().Background(t.Surface)
 			if a.plugXPI.installing {
 				b = b.Disabled(true)
 			}
@@ -84,23 +102,30 @@ func (a *App) pluginsSidebar(c *ui.Context, xpis []xpi.PluginInfo, natives []plu
 func (a *App) pluginRow(c *ui.Context, key, name, status string, off, danger bool) {
 	t := c.Theme()
 	sel := key == a.plugSel
-	b := ui.ButtonBase(c.Key("plugin-"+key)).Height(30).Padding(0, 8).Radius(5).Gap(6).AlignItems(ui.Center).Label(name)
+	b := ui.ButtonBase(c.Key("plugin-"+key)).Height(32).Padding(0, 8).Radius(8).Gap(6).AlignItems(ui.Center).Label(name)
 	if sel {
-		b.Background(t.Selection)
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
+		b.Background(t.Surface).Border(1, t.Text.Alpha(0.09)).Shadow(0, 1, 2, 0, t.Text.Alpha(0.06))
+	} else {
+		b.Border(1, ui.Transparent)
+		if b.Hovered() {
+			b.Background(t.Text.Alpha(0.04))
+		}
 	}
 	b.Children(func() {
 		color := t.Text
 		if off {
 			color = t.TextMuted
 		}
-		ui.Text(c, name).FontSize(12).Grow(1).SingleLine().TextColor(color)
+		weight := 400
+		if sel {
+			weight = 500
+		}
+		ui.Text(c, name).FontSize(12.5).FontWeight(weight).Grow(1).SingleLine().TextColor(color)
 		statusColor := t.TextMuted
 		if danger {
 			statusColor = t.Danger
 		}
-		ui.Text(c, status).FontSize(11).TextColor(statusColor)
+		ui.Text(c, status).FontSize(11).TextColor(statusColor).Shrink(0)
 	})
 	if b.Clicked() {
 		a.plugSel = key
@@ -135,12 +160,8 @@ func nativePluginStatus(p plugin.PluginInfo) (status string, off, danger bool) {
 
 func (a *App) pluginsDetail(c *ui.Context, xpis []xpi.PluginInfo, natives []plugin.PluginInfo) {
 	t := c.Theme()
-	ui.Column(c).Grow(1).Padding(16, 20).Gap(12).Children(func() {
+	ui.Column(c).Grow(1).Padding(20, 24).Gap(10).Children(func() {
 		switch {
-		case len(xpis) == 0 && len(natives) == 0:
-			ui.Box(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, tr("还没有插件，点左下角安装")).FontSize(12).TextColor(t.TextMuted)
-			})
 		case strings.HasPrefix(a.plugSel, "xpi:"):
 			if p, ok := findXPIPlugin(xpis, strings.TrimPrefix(a.plugSel, "xpi:")); ok {
 				a.xpiPluginDetail(c, p)
@@ -149,6 +170,14 @@ func (a *App) pluginsDetail(c *ui.Context, xpis []xpi.PluginInfo, natives []plug
 			if p, ok := findNativePlugin(natives, strings.TrimPrefix(a.plugSel, "native:")); ok {
 				a.nativePluginDetail(c, p)
 			}
+		case isBuiltinSel(a.plugSel):
+			if p, ok := findBuiltinPlugin(strings.TrimPrefix(a.plugSel, "builtin:")); ok {
+				a.builtinPluginDetail(c, p)
+			}
+		default:
+			ui.Box(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, tr("还没有插件，点左下角安装")).FontSize(12).TextColor(t.TextMuted)
+			})
 		}
 		if a.plugXPI.flash != "" {
 			ui.Text(c, a.plugXPI.flash).FontSize(11).TextColor(t.Danger)

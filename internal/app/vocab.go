@@ -547,6 +547,9 @@ func (a *App) vocabAttachmentID(e vocab.Entry) int64 {
 }
 
 func (a *App) vocabToolbarButton(c *ui.Context, t *ui.Theme) {
+	if !a.vocabOn() {
+		return
+	}
 	b := ui.ButtonBase(c.Key("lib:生词本")).Padding(3, 5).Radius(5).Label(tr("生词本")).Tooltip(tr("生词本"))
 	hovered := b.Hovered()
 	hoverFade(b, hovered)

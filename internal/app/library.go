@@ -511,7 +511,7 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 				a.afterBuild(func() { a.generateItemReport(top) })
 			}
 		})
-		if len(a.regularIDs(top)) > 1 {
+		if a.matrixOn() && len(a.regularIDs(top)) > 1 {
 			sub.item("文献矩阵…", func(it *ui.MenuItem) {
 				if it.Chosen() {
 					ids := top
@@ -522,10 +522,10 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 	})
 	p.sep()
 	p.container("更新数据", "更新期刊分区", func(sub *itemMenuPlan) {
-		sub.blockIf(func() bool { return a.jrank != nil }, "更新期刊分区", func(b *itemMenuBuild) {
+		sub.blockIf(func() bool { return a.jrank != nil && a.jrankOn() }, "更新期刊分区", func(b *itemMenuBuild) {
 			a.jrankItemMenu(b, ids, top)
 		})
-		sub.blockIf(func() bool { return a.cited != nil && !a.inTrash() }, "更新被引次数", func(b *itemMenuBuild) {
+		sub.blockIf(func() bool { return a.cited != nil && a.citedOn() && !a.inTrash() }, "更新被引次数", func(b *itemMenuBuild) {
 			a.citedItemMenu(b, ids)
 		})
 		if single && !isKid && a.standaloneRecognizable(id) {

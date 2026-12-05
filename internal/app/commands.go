@@ -26,13 +26,19 @@ func (a *App) commands() []command {
 		{ID: "import", Title: tr("从文件导入…"), Run: a.importFile},
 		{ID: "add", Title: tr("通过标识符添加…"), Run: a.openAdd},
 		{ID: "tabs", Title: tr("标签页管理器"), Hint: cmdShiftHint("M"), Run: a.openTabManager},
-		{ID: "graph", Title: tr("查看关系图谱"), Run: func() { a.openGraph(a.detailID()) }},
 		{ID: "settings", Title: tr("设置…"), Run: a.openSettings},
 		{ID: "plugins", Title: tr("插件…"), Run: a.openPlugins},
 		{ID: "reload", Title: tr("重新加载插件"), Run: func() { a.plugins.Reload() }},
 		{ID: "preview", Title: tr("切换右侧预览面板"), Run: a.previewToggle},
-		{ID: "notes-hub", Title: tr("笔记与批注"), Run: a.openNotesHub},
-		{ID: "matrix", Title: tr("文献矩阵…"), Run: func() { a.openMatrix(a.targetIDs(a.selID)) }},
+	}
+	if a.graphOn() {
+		cmds = append(cmds, command{ID: "graph", Title: tr("查看关系图谱"), Run: func() { a.openGraph(a.detailID()) }})
+	}
+	if a.notesHubOn() {
+		cmds = append(cmds, command{ID: "notes-hub", Title: tr("笔记与批注"), Run: a.openNotesHub})
+	}
+	if a.matrixOn() {
+		cmds = append(cmds, command{ID: "matrix", Title: tr("文献矩阵…"), Run: func() { a.openMatrix(a.targetIDs(a.selID)) }})
 	}
 	cmds = append(cmds, a.importCommands()...)
 	for _, pc := range a.plugins.Commands() {
