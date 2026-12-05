@@ -2,6 +2,7 @@ package jbig2
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 )
 
@@ -139,20 +140,55 @@ func ctxErr(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func Decode(ctx context.Context, data, globals []byte) (img []byte, width, height int, err error) {
+// Globals holds pre-decoded JBIG2 global segments (shared symbol dictionaries,
+// pattern dictionaries, and custom Huffman tables) that can be safely reused
+// across multiple pages sharing the same JBIG2Globals stream.
+type Globals struct {
+	results map[uint32]any
+}
+
+// ParseGlobals decodes a JBIG2Globals stream once for reuse across pages.
+func ParseGlobals(ctx context.Context, globals []byte) (*Globals, error) {
+	if len(globals) == 0 {
+		return nil, nil
+	}
 	st := &state{ctx: ctx, budget: maxBudget, results: make(map[uint32]any)}
 	for _, s := range parseSegments(globals) {
 		if err := ctxErr(ctx); err != nil {
-			return nil, 0, 0, err
+			return nil, err
 		}
 		switch s.typ {
 		case 0, 16, 53:
 			st.process(s)
 		}
 		if st.canceled {
-			return nil, 0, 0, ctxErr(ctx)
+			return nil, ctxErr(ctx)
 		}
 	}
+	return &Globals{results: st.results}, nil
+}
+
+func Decode(ctx context.Context, data, globals []byte) (img []byte, width, height int, err error) {
+	var g *Globals
+	if len(globals) > 0 {
+		g, err = ParseGlobals(ctx, globals)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+	}
+	return DecodeWithGlobals(ctx, data, g)
+}
+
+// DecodeWithGlobals decodes a JBIG2 page stream using pre-decoded Globals.
+func DecodeWithGlobals(ctx context.Context, data []byte, g *Globals) (img []byte, width, height int, err error) {
+	res := make(map[uint32]any, 8)
+	if g != nil && len(g.results) > 0 {
+		res = make(map[uint32]any, len(g.results)+8)
+		for k, v := range g.results {
+			res[k] = v
+		}
+	}
+	st := &state{ctx: ctx, budget: maxBudget, results: res}
 	for _, s := range parseSegments(data) {
 		if err := ctxErr(ctx); err != nil {
 			return nil, 0, 0, err
@@ -169,9 +205,15 @@ func Decode(ctx context.Context, data, globals []byte) (img []byte, width, heigh
 		return nil, 0, 0, ErrNoPage
 	}
 	p := st.page
-	out := make([]byte, len(p.data))
-	for i, v := range p.data {
-		out[i] = ^v
+	// Invert in-place (st.page is freshly allocated per decode and never shared).
+	out := p.data
+	i := 0
+	for ; i+8 <= len(out); i += 8 {
+		v := binary.LittleEndian.Uint64(out[i : i+8])
+		binary.LittleEndian.PutUint64(out[i:i+8], ^v)
+	}
+	for ; i < len(out); i++ {
+		out[i] = ^out[i]
 	}
 	return out, p.w, p.h, nil
 }

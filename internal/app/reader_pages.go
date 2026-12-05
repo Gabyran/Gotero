@@ -190,7 +190,7 @@ func (r *nativeReader) reopenDocument() error {
 	for k := range r.bmps {
 		r.dropBitmap(k)
 	}
-	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, 2)
+	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, readerRenderWorkers())
 	r.sched.Notify = r.opts.Wake
 	r.sched.Start()
 	r.pages = doc.PageCount()

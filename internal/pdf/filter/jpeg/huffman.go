@@ -5,6 +5,7 @@
 package jpeg
 
 import (
+	"encoding/binary"
 	"io"
 )
 
@@ -15,7 +16,9 @@ const maxCodeLength = 16
 const maxNCodes = 256
 
 // lutSize is the log-2 size of the Huffman decoder's look-up table.
-const lutSize = 8
+// 10 bits (2 KiB) hits >99.5% of JPEG symbols on the first lookup while fitting in L1 cache.
+const lutSize = 10
+const lutMask = (1 << lutSize) - 1
 
 // huffman is a Huffman decoder, specified in section C.
 type huffman struct {
@@ -43,10 +46,21 @@ type huffman struct {
 var errShortHuffmanData = FormatError("short Huffman data")
 
 // ensureNBits reads bytes from the byte buffer to ensure that d.bits.n is at
-// least n. For best performance (avoiding function calls inside hot loops),
-// the caller is the one responsible for first checking that d.bits.n < n.
+// least n. Uses a 4-byte SWAR non-0xFF fast bulk refill into the 64-bit
+// accumulator whenever safe.
 func (d *decoder) ensureNBits(n int32) error {
-	for {
+	for d.bits.n < n {
+		if d.bits.n <= 32 && d.bytes.i+4 <= d.bytes.j {
+			v := binary.BigEndian.Uint32(d.bytes.buf[d.bytes.i : d.bytes.i+4])
+			w := ^v
+			if (w-0x01010101)&^w&0x80808080 == 0 {
+				d.bytes.i += 4
+				d.bytes.nUnreadable += 4
+				d.bits.a = d.bits.a<<32 | uint64(v)
+				d.bits.n += 32
+				return nil
+			}
+		}
 		c, err := d.readByteStuffedByte()
 		if err != nil {
 			if err == io.ErrUnexpectedEOF {
@@ -54,32 +68,39 @@ func (d *decoder) ensureNBits(n int32) error {
 			}
 			return err
 		}
-		d.bits.a = d.bits.a<<8 | uint32(c)
+		d.bits.a = d.bits.a<<8 | uint64(c)
 		d.bits.n += 8
-		if d.bits.m == 0 {
-			d.bits.m = 1 << 7
-		} else {
-			d.bits.m <<= 8
-		}
-		if d.bits.n >= n {
-			break
+	}
+	return nil
+}
+
+// refill32 opportunistically tops up d.bits with 4 non-0xFF bytes when space allows.
+func (d *decoder) refill32() {
+	if d.bits.n <= 32 && d.bytes.i+4 <= d.bytes.j {
+		v := binary.BigEndian.Uint32(d.bytes.buf[d.bytes.i : d.bytes.i+4])
+		w := ^v
+		if (w-0x01010101)&^w&0x80808080 == 0 {
+			d.bytes.i += 4
+			d.bytes.nUnreadable += 4
+			d.bits.a = d.bits.a<<32 | uint64(v)
+			d.bits.n += 32
 		}
 	}
+}
+
+// skipBits advances the bit-stream by t bits without computing receiveExtend.
+func (d *decoder) skipBits(t int32) error {
+	if d.bits.n < t {
+		if err := d.ensureNBits(t); err != nil {
+			return err
+		}
+	}
+	d.bits.n -= t
 	return nil
 }
 
 // receiveExtend is the composition of RECEIVE and EXTEND, specified in section
 // F.2.2.1.
-//
-// It returns the signed integer that's encoded in t bits, where t < 16. The
-// possible return values are:
-//
-//   - t ==  0:   0
-//   - t ==  1:   -1, +1
-//   - t ==  2:   -3, -2, +2, +3
-//   - t ==  3:   -7, -6, -5, -4, +4, +5, +6, +7
-//   - ...
-//   - t == 15:   -32767, -32766, ..., -16384, +16384, ..., +32766, +32767
 func (d *decoder) receiveExtend(t uint8) (int32, error) {
 	if d.bits.n < int32(t) {
 		if err := d.ensureNBits(int32(t)); err != nil {
@@ -87,21 +108,10 @@ func (d *decoder) receiveExtend(t uint8) (int32, error) {
 		}
 	}
 	d.bits.n -= int32(t)
-	d.bits.m >>= t
 	s := int32(1) << t
 	x := int32(d.bits.a>>uint8(d.bits.n)) & (s - 1)
-
-	// This adjustment, assuming two's complement, is a branchless equivalent of:
-	//
-	// if x < s>>1 {
-	//   x += ((-1) << t) + 1
-	// }
-	//
-	// sign is either -1 or 0, depending on whether x is in the low or high
-	// half of the range 0 .. 1<<t.
 	sign := (x >> (t - 1)) - 1
 	x += sign & (((-1) << t) + 1)
-
 	return x, nil
 }
 
@@ -127,8 +137,6 @@ func (d *decoder) processDHT(n int) error {
 		h := &d.huff[tc][th]
 
 		// Read nCodes and h.vals (and derive h.nCodes).
-		// nCodes[i] is the number of codes with code length i.
-		// h.nCodes is the total number of codes.
 		h.nCodes = 0
 		var nCodes [maxCodeLength]int32
 		for i := range nCodes {
@@ -154,15 +162,12 @@ func (d *decoder) processDHT(n int) error {
 		var x, code uint32
 		for i := uint32(0); i < lutSize; i++ {
 			code <<= 1
+			shift := (lutSize - 1) - i
 			for j := int32(0); j < nCodes[i]; j++ {
-				// The codeLength is 1+i, so shift code by 8-(1+i) to
-				// calculate the high bits for every 8-bit sequence
-				// whose codeLength's high bits matches code.
-				// The high 8 bits of lutValue are the encoded value.
-				// The low 8 bits are 1 plus the codeLength.
-				base := uint8(code << (7 - i))
+				base := code << shift
 				lutValue := uint16(h.vals[x])<<8 | uint16(2+i)
-				for k := uint8(0); k < 1<<(7-i); k++ {
+				span := uint32(1) << shift
+				for k := uint32(0); k < span; k++ {
 					h.lut[base|k] = lutValue
 				}
 				code++
@@ -197,24 +202,16 @@ func (d *decoder) decodeHuffman(h *huffman) (uint8, error) {
 		return 0, FormatError("uninitialized Huffman table")
 	}
 
-	if d.bits.n < 8 {
-		if err := d.ensureNBits(8); err != nil {
+	if d.bits.n < lutSize {
+		if err := d.ensureNBits(lutSize); err != nil {
 			if err != errMissingFF00 && err != errShortHuffmanData {
 				return 0, err
-			}
-			// There are no more bytes of data in this segment, but we may still
-			// be able to read the next symbol out of the previously read bits.
-			// First, undo the readByte that the ensureNBits call made.
-			if d.bytes.nUnreadable != 0 {
-				d.unreadByteStuffedByte()
 			}
 			goto slowPath
 		}
 	}
-	if v := h.lut[(d.bits.a>>uint32(d.bits.n-lutSize))&0xff]; v != 0 {
-		n := (v & 0xff) - 1
-		d.bits.n -= int32(n)
-		d.bits.m >>= n
+	if v := h.lut[(d.bits.a>>uint32(d.bits.n-lutSize))&lutMask]; v != 0 {
+		d.bits.n -= int32(v&0xff) - 1
 		return uint8(v >> 8), nil
 	}
 
@@ -225,11 +222,10 @@ slowPath:
 				return 0, err
 			}
 		}
-		if d.bits.a&d.bits.m != 0 {
+		d.bits.n--
+		if (d.bits.a>>uint32(d.bits.n))&1 != 0 {
 			code |= 1
 		}
-		d.bits.n--
-		d.bits.m >>= 1
 		if code <= h.maxCodes[i] {
 			return h.vals[h.valsIndices[i]+code-h.minCodes[i]], nil
 		}
@@ -244,10 +240,8 @@ func (d *decoder) decodeBit() (bool, error) {
 			return false, err
 		}
 	}
-	ret := d.bits.a&d.bits.m != 0
 	d.bits.n--
-	d.bits.m >>= 1
-	return ret, nil
+	return (d.bits.a>>uint32(d.bits.n))&1 != 0, nil
 }
 
 func (d *decoder) decodeBits(n int32) (uint32, error) {
@@ -256,9 +250,8 @@ func (d *decoder) decodeBits(n int32) (uint32, error) {
 			return 0, err
 		}
 	}
-	ret := d.bits.a >> uint32(d.bits.n-n)
-	ret &= (1 << uint32(n)) - 1
 	d.bits.n -= n
-	d.bits.m >>= uint32(n)
+	ret := uint32(d.bits.a >> uint32(d.bits.n))
+	ret &= (1 << uint32(n)) - 1
 	return ret, nil
 }

@@ -1,6 +1,10 @@
 package render
 
-import "math"
+import (
+	"math"
+
+	"gotero/internal/pdf/cos"
+)
 
 type Theme struct {
 	Background   [3]uint8
@@ -13,6 +17,8 @@ type colorMapper struct {
 	fg          [3]float64
 	bgRGB       [3]float64
 	fgRGB       [3]float64
+	bgU8        [3]uint8
+	fgU8        [3]uint8
 	dark        bool
 	forceInvert bool
 	fullPage    bool
@@ -28,11 +34,34 @@ func newColorMapper(t *Theme) *colorMapper {
 		fg:    rgbToLab(t.Foreground),
 		bgRGB: [3]float64{float64(t.Background[0]), float64(t.Background[1]), float64(t.Background[2])},
 		fgRGB: [3]float64{float64(t.Foreground[0]), float64(t.Foreground[1]), float64(t.Foreground[2])},
+		bgU8:  t.Background,
+		fgU8:  t.Foreground,
 		cache: map[[3]uint8][3]uint8{},
 	}
 	m.dark = m.bg[0] < m.fg[0]
 	m.forceInvert = t.InvertImages
 	return m
+}
+
+func (m *colorMapper) themeCacheKey(ref cos.Ref, level int, pageArea, imgArea float64) themeImgKey {
+	fullPage := pageArea > 0 && math.Abs(pageArea-imgArea) < pageArea*0.25
+	return themeImgKey{
+		ref:    ref,
+		level:  level,
+		bg:     m.bgU8,
+		fg:     m.fgU8,
+		invert: m.forceInvert,
+		full:   fullPage,
+	}
+}
+
+func (m *colorMapper) noteCachedTheme(k themeImgKey) {
+	if k.full && !m.fullPage {
+		m.fullPage = true
+		if m.dark {
+			m.forceInvert = true
+		}
+	}
 }
 
 func (m *colorMapper) mapColor(c [4]uint8) [4]uint8 {
@@ -180,20 +209,41 @@ func (m *colorMapper) themeImage(p *pimage, pageArea float64, imgArea float64) (
 	if kind == "" {
 		return p, dim
 	}
-	var out *pimage
 	if p.n == 1 {
-		pix := make([]uint8, len(p.pix)*3)
-		for i, v := range p.pix {
-			j := i * 3
-			pix[j] = v
-			pix[j+1] = v
-			pix[j+2] = v
+		// Precompute a 256-entry RGB lookup table directly from grayscale values.
+		var lut [256][3]uint8
+		tmp := &pimage{w: 256, h: 1, n: 3, pix: make([]uint8, 256*3)}
+		for v := 0; v < 256; v++ {
+			tmp.pix[3*v], tmp.pix[3*v+1], tmp.pix[3*v+2] = uint8(v), uint8(v), uint8(v)
 		}
-		out = &pimage{w: p.w, h: p.h, n: 3, pix: pix}
-	} else {
-		out = &pimage{w: p.w, h: p.h, n: p.n, pix: make([]uint8, len(p.pix))}
-		copy(out.pix, p.pix)
+		switch kind {
+		case "invert":
+			m.invertImage(tmp)
+		case "gradient":
+			m.gradientImage(tmp)
+		case "replace":
+			m.replaceImage(tmp)
+		}
+		for v := 0; v < 256; v++ {
+			lut[v] = [3]uint8{tmp.pix[3*v], tmp.pix[3*v+1], tmp.pix[3*v+2]}
+		}
+		pix := make([]uint8, len(p.pix)*3)
+		src := p.pix
+		parallelRows(p.h, 256*256, len(src), func(y0, y1 int) {
+			for y := y0; y < y1; y++ {
+				srow := src[y*p.w : (y+1)*p.w]
+				drow := pix[y*p.w*3 : (y+1)*p.w*3]
+				for x, v := range srow {
+					c := lut[v]
+					j := x * 3
+					drow[j], drow[j+1], drow[j+2] = c[0], c[1], c[2]
+				}
+			}
+		})
+		return &pimage{w: p.w, h: p.h, n: 3, pix: pix}, dim
 	}
+	out := &pimage{w: p.w, h: p.h, n: p.n, pix: make([]uint8, len(p.pix))}
+	copy(out.pix, p.pix)
 	switch kind {
 	case "invert":
 		m.invertImage(out)
@@ -205,70 +255,94 @@ func (m *colorMapper) themeImage(p *pimage, pageArea float64, imgArea float64) (
 	return out, dim
 }
 
+func clampInt32U8(v int32) uint8 {
+	if v <= 0 {
+		return 0
+	}
+	if v >= 255 {
+		return 255
+	}
+	return uint8(v)
+}
+
 func (m *colorMapper) invertImage(p *pimage) {
 	if p == nil || p.n < 3 {
 		return
 	}
-	br, bgc, bb := m.bgRGB[0], m.bgRGB[1], m.bgRGB[2]
-	fr, fgc, fb := m.fgRGB[0], m.fgRGB[1], m.fgRGB[2]
-	for i := 0; i+2 < len(p.pix); i += p.n {
-		r := 255 - float64(p.pix[i])
-		g := 255 - float64(p.pix[i+1])
-		b := 255 - float64(p.pix[i+2])
-		brightness := (r*0.299 + g*0.587 + b*0.114) / 255
-		factor := (brightness - 0.5) * 2
-		outR, outG, outB := r, g, b
-		if factor > 0 {
-			outR = r + factor*(fr-r)
-			outG = g + factor*(fgc-g)
-			outB = b + factor*(fb-b)
-		} else if factor < 0 {
-			t := -factor
-			outR = r + t*(br-r)
-			outG = g + t*(bgc-g)
-			outB = b + t*(bb-b)
+	br, bgc, bb := int32(m.bgU8[0]), int32(m.bgU8[1]), int32(m.bgU8[2])
+	fr, fgc, fb := int32(m.fgU8[0]), int32(m.fgU8[1]), int32(m.fgU8[2])
+	n := p.n
+	rowStride := p.w * n
+	parallelRows(p.h, 128*128, p.w*p.h, func(y0, y1 int) {
+		for y := y0; y < y1; y++ {
+			off := y * rowStride
+			end := min(off+rowStride, len(p.pix))
+			for i := off; i+2 < end; i += n {
+				r := int32(255 - p.pix[i])
+				g := int32(255 - p.pix[i+1])
+				b := int32(255 - p.pix[i+2])
+				// brightness in [0..65280]: (r*77 + g*150 + b*29) ~= 256*(0.299r+0.587g+0.114b)
+				// factor = (brightness/65280 - 0.5)*2 in [-32640..32640] / 32640
+				lum := r*77 + g*150 + b*29
+				diff := lum - 32640
+				if diff > 0 {
+					p.pix[i] = clampInt32U8(r + (diff*(fr-r)+16320)/32640)
+					p.pix[i+1] = clampInt32U8(g + (diff*(fgc-g)+16320)/32640)
+					p.pix[i+2] = clampInt32U8(b + (diff*(fb-b)+16320)/32640)
+				} else if diff < 0 {
+					t := -diff
+					p.pix[i] = clampInt32U8(r + (t*(br-r)+16320)/32640)
+					p.pix[i+1] = clampInt32U8(g + (t*(bgc-g)+16320)/32640)
+					p.pix[i+2] = clampInt32U8(b + (t*(bb-b)+16320)/32640)
+				} else {
+					p.pix[i], p.pix[i+1], p.pix[i+2] = uint8(r), uint8(g), uint8(b)
+				}
+			}
 		}
-		p.pix[i] = clamp8(outR)
-		p.pix[i+1] = clamp8(outG)
-		p.pix[i+2] = clamp8(outB)
-	}
+	})
 }
 
 func (m *colorMapper) gradientImage(p *pimage) {
 	if p == nil || p.n < 3 {
 		return
 	}
-	br, bgc, bb := m.bgRGB[0], m.bgRGB[1], m.bgRGB[2]
-	fr, fgc, fb := m.fgRGB[0], m.fgRGB[1], m.fgRGB[2]
-	for i := 0; i+2 < len(p.pix); i += p.n {
-		r, g, b := float64(p.pix[i]), float64(p.pix[i+1]), float64(p.pix[i+2])
-		if !neutralRGB(p.pix[i], p.pix[i+1], p.pix[i+2], 12) {
-			continue
+	br, bgc, bb := int32(m.bgU8[0]), int32(m.bgU8[1]), int32(m.bgU8[2])
+	dr, dg, db := int32(m.fgU8[0])-br, int32(m.fgU8[1])-bgc, int32(m.fgU8[2])-bb
+	n := p.n
+	rowStride := p.w * n
+	parallelRows(p.h, 128*128, p.w*p.h, func(y0, y1 int) {
+		for y := y0; y < y1; y++ {
+			off := y * rowStride
+			end := min(off+rowStride, len(p.pix))
+			for i := off; i+2 < end; i += n {
+				pr, pg, pb := p.pix[i], p.pix[i+1], p.pix[i+2]
+				if !neutralRGB(pr, pg, pb, 12) {
+					continue
+				}
+				inv := 65280 - (int32(pr)*77 + int32(pg)*150 + int32(pb)*29)
+				p.pix[i] = clampInt32U8(br + (dr*inv+32640)/65280)
+				p.pix[i+1] = clampInt32U8(bgc + (dg*inv+32640)/65280)
+				p.pix[i+2] = clampInt32U8(bb + (db*inv+32640)/65280)
+			}
 		}
-		brightness := (r*0.299 + g*0.587 + b*0.114) / 255
-		p.pix[i] = clamp8(br + (fr-br)*(1-brightness))
-		p.pix[i+1] = clamp8(bgc + (fgc-bgc)*(1-brightness))
-		p.pix[i+2] = clamp8(bb + (fb-bb)*(1-brightness))
-	}
+	})
 }
 
 func (m *colorMapper) replaceImage(p *pimage) {
 	if p == nil || p.n < 3 {
 		return
 	}
-	for i := 0; i+2 < len(p.pix); i += p.n {
-		if !neutralRGB(p.pix[i], p.pix[i+1], p.pix[i+2], 1) {
+	bg, fg := m.bgU8, m.fgU8
+	n := p.n
+	for i := 0; i+2 < len(p.pix); i += n {
+		pr, pg, pb := p.pix[i], p.pix[i+1], p.pix[i+2]
+		if pr != pg || pr != pb {
 			continue
 		}
-		avg := (float64(p.pix[i]) + float64(p.pix[i+1]) + float64(p.pix[i+2])) / 3
-		if avg > 200 {
-			p.pix[i] = clamp8(m.bgRGB[0])
-			p.pix[i+1] = clamp8(m.bgRGB[1])
-			p.pix[i+2] = clamp8(m.bgRGB[2])
-		} else if avg < 50 {
-			p.pix[i] = clamp8(m.fgRGB[0])
-			p.pix[i+1] = clamp8(m.fgRGB[1])
-			p.pix[i+2] = clamp8(m.fgRGB[2])
+		if pr > 200 {
+			p.pix[i], p.pix[i+1], p.pix[i+2] = bg[0], bg[1], bg[2]
+		} else if pr < 50 {
+			p.pix[i], p.pix[i+1], p.pix[i+2] = fg[0], fg[1], fg[2]
 		}
 	}
 }
@@ -311,26 +385,37 @@ func imageColors(p *pimage, cutoff int) int {
 }
 
 func imageLightness(p *pimage) int {
-	if p == nil || p.n <= 0 {
+	if p == nil || p.n <= 0 || len(p.pix) == 0 {
 		return 0
 	}
 	var sum uint64
 	n := 0
+	step := 1
+	if len(p.pix) > 4096*p.n {
+		step = 16
+	}
 	if p.n == 1 {
-		for _, v := range p.pix {
-			sum += uint64(v)
+		for i := 0; i < len(p.pix); i += step {
+			sum += uint64(p.pix[i])
 			n++
 		}
-	} else if p.n >= 3 {
-		for i := 0; i+2 < len(p.pix); i += p.n {
-			sum += uint64(2126*uint32(p.pix[i])+7152*uint32(p.pix[i+1])+722*uint32(p.pix[i+2])) / 10000
+		if n == 0 {
+			return 0
+		}
+		return int(sum / uint64(n))
+	}
+	if p.n >= 3 {
+		stride := p.n * step
+		for i := 0; i+2 < len(p.pix); i += stride {
+			sum += uint64(2126*uint32(p.pix[i]) + 7152*uint32(p.pix[i+1]) + 722*uint32(p.pix[i+2]))
 			n++
 		}
+		if n == 0 {
+			return 0
+		}
+		return int((sum / 10000) / uint64(n))
 	}
-	if n == 0 {
-		return 0
-	}
-	return int(sum / uint64(n))
+	return 0
 }
 
 func imageNeutralRatio(p *pimage) float64 {

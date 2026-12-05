@@ -62,6 +62,31 @@ type imageInfo struct {
 	colorKey  []int
 }
 
+func (info *imageInfo) expectedBytes() int {
+	if info.w <= 0 || info.h <= 0 {
+		return 0
+	}
+	ncomp, bpc := 1, info.bpc
+	if info.stencil {
+		ncomp, bpc = 1, 1
+	} else {
+		if info.cs != nil {
+			ncomp = info.cs.N()
+		}
+		if bpc <= 0 {
+			bpc = 8
+		}
+	}
+	if ncomp <= 0 {
+		return 0
+	}
+	need := int64((info.w*ncomp*bpc+7)/8) * int64(info.h)
+	if need <= 0 || need > filter.DefaultLimit {
+		return 0
+	}
+	return int(need)
+}
+
 func (r *Renderer) drawImageXObject(s *cos.Stream) {
 	if r.opt.NoPaint || r.opt.NoImages {
 		return
@@ -73,7 +98,7 @@ func (r *Renderer) drawImageXObject(s *cos.Stream) {
 	info.ref = s.Ref
 	info.cacheable = s.Ref != (cos.Ref{})
 	r.drawImage(info, func() error {
-		data, f, parms, err := r.doc.ImageStreamDataCtx(r.ctx, s, filter.DefaultLimit)
+		data, f, parms, err := r.doc.ImageStreamDataHintCtx(r.ctx, s, filter.DefaultLimit, info.expectedBytes())
 		if err != nil && data == nil {
 			return err
 		}
@@ -587,9 +612,25 @@ func buildImage(raw *rawImage, decode []float64, k int, mode imgKind, colorKey [
 		k--
 	}
 	cv := newConverter(raw.cs, raw.ncomp, raw.bpc, decode, mode)
-	if k == 0 && raw.bpc == 8 && raw.alpha == nil && raw.ncomp == cv.n && !(mode == kindColor && len(colorKey) >= 2*raw.ncomp) && cv.identity() && len(raw.data) >= raw.w*raw.h*cv.n {
-		n := raw.w * raw.h * cv.n
-		return &pimage{w: raw.w, h: raw.h, n: cv.n, pix: raw.data[:n:n]}, nil
+	noKeyAlpha := !(mode == kindColor && len(colorKey) >= 2*raw.ncomp) && !(mode == kindColor && raw.alpha != nil)
+	if noKeyAlpha {
+		// Fast path 1: 8-bit identity (copy or fast downsample without row scratch buffers)
+		if raw.bpc == 8 && raw.ncomp == cv.n && cv.identity() && len(raw.data) >= raw.w*raw.h*cv.n {
+			n := raw.w * raw.h * cv.n
+			if k == 0 {
+				return &pimage{w: raw.w, h: raw.h, n: cv.n, pix: raw.data[:n:n]}, nil
+			}
+			if cv.n == 1 || cv.n == 3 {
+				return build8BitDownsample(raw.data[:n], raw.w, raw.h, cv.n, k), nil
+			}
+		}
+		// Fast path 2: 1-bit monochrome / mask packed downsampler & unpacker
+		if raw.bpc == 1 && raw.ncomp == 1 && cv.n == 1 && len(cv.lut) >= 2 {
+			stride := (raw.w + 7) >> 3
+			if len(raw.data) >= stride*raw.h {
+				return build1BitImage(raw.data, raw.w, raw.h, k, cv.lut[0], cv.lut[1]), nil
+			}
+		}
 	}
 	ds := newDownsampler(raw.w, raw.h, cv.n, k)
 	var ka *downsampler
@@ -720,14 +761,28 @@ func (r *Renderer) cachedImage(info *imageInfo, k int, kind imgKind, load func()
 		}
 		return img, a
 	}
-	img, a := load()
-	if img != nil {
-		r.cache.putImage(key, img)
-		if a != nil {
-			r.cache.putImage(akey, a)
+	// If a higher-resolution level (j < k) is already cached, downsample in memory
+	// instead of re-reading and re-decoding the compressed stream.
+	if hi, j, ok := r.cache.imageHigher(info.ref, k, kind); ok && (hi.n == 1 || hi.n == 3) {
+		var hiA *pimage
+		if kind == kindColor {
+			hiA, _ = r.cache.image(imgKey{ref: info.ref, level: j, kind: kindKeyAlpha})
+		}
+		if len(info.colorKey) == 0 || hiA != nil {
+			dk := k - j
+			img := downsamplePImage(hi, dk)
+			var a *pimage
+			if hiA != nil {
+				a = downsamplePImage(hiA, dk)
+			}
+			r.cache.putImage(key, img)
+			if a != nil {
+				r.cache.putImage(akey, a)
+			}
+			return img, a
 		}
 	}
-	return img, a
+	return r.cache.doImage(key, load)
 }
 
 func (r *Renderer) drawImage(info *imageInfo, fetch func() error) {
@@ -800,11 +855,41 @@ func (r *Renderer) drawImage(info *imageInfo, fetch func() error) {
 	d := r.drawFor(&gs.fill, gs.fillAlpha)
 	p := &imagePaint{}
 	if info.stencil {
+		if aligned && gs.fill.pattern == nil {
+			if r.c.tryBlitAlignedMasked(rect, d, nil, img, inv, smooth, 1) {
+				return
+			}
+		}
 		p.alpha = newSampler(img, inv, smooth)
 		p.color = d.Color
 	} else {
 		if r.mapper != nil {
-			img, p.dim = r.mapper.themeImage(img, float64(r.c.Bounds.Dx()*r.c.Bounds.Dy()), float64(bounds.Dx()*bounds.Dy()))
+			pageArea := float64(r.c.Bounds.Dx() * r.c.Bounds.Dy())
+			imgArea := float64(bounds.Dx() * bounds.Dy())
+			if info.cacheable {
+				tk := r.mapper.themeCacheKey(info.ref, k, pageArea, imgArea)
+				if cimg, cdim, ok := r.cache.themedImage(tk); ok {
+					img, p.dim = cimg, cdim
+					r.mapper.noteCachedTheme(tk)
+				} else {
+					img, p.dim = r.mapper.themeImage(img, pageArea, imgArea)
+					r.cache.putThemedImage(tk, img, p.dim)
+				}
+			} else {
+				img, p.dim = r.mapper.themeImage(img, pageArea, imgArea)
+			}
+		}
+		// Fast direct axis-aligned opaque or masked blit (bypasses coverage mask, span buffer, float64 sampling)
+		if aligned {
+			if alpha == nil && (p.dim == 0 || p.dim >= 1) {
+				if r.c.tryBlitAlignedOpaque(rect, d, img, inv, smooth) {
+					return
+				}
+			} else if alpha != nil {
+				if r.c.tryBlitAlignedMasked(rect, d, img, alpha, inv, smooth, p.dim) {
+					return
+				}
+			}
 		}
 		p.img = newSampler(img, inv, smooth)
 		if alpha != nil {
@@ -845,7 +930,7 @@ func (r *Renderer) loadMaskImage(s *cos.Stream, m geom.Matrix, kind imgKind) *pi
 	info.cacheable = s.Ref != (cos.Ref{})
 	k, _ := levelFor(info.w, info.h, m)
 	img, _ := r.cachedImage(info, k, kind, func() (*pimage, *pimage) {
-		data, f, parms, err := r.doc.ImageStreamDataCtx(r.ctx, s, filter.DefaultLimit)
+		data, f, parms, err := r.doc.ImageStreamDataHintCtx(r.ctx, s, filter.DefaultLimit, info.expectedBytes())
 		if err != nil && data == nil {
 			return nil, nil
 		}

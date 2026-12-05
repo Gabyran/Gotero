@@ -53,11 +53,26 @@ func decodeCCITT(r *Renderer, info *imageInfo, raw *rawImage, reduce int) error 
 }
 
 func decodeJBIG2(r *Renderer, info *imageInfo, raw *rawImage, reduce int) error {
-	var globals []byte
+	var parsed *jbig2.Globals
 	if s, ok := cos.AsStream(r.resolve(info.parms["JBIG2Globals"])); ok {
-		globals, _ = r.doc.StreamData(s)
+		if s.Ref != (cos.Ref{}) && r.cache != nil {
+			v, err := r.cache.doGlobals(s.Ref, func() (any, error) {
+				gb, err := r.doc.StreamData(s)
+				if err != nil && len(gb) == 0 {
+					return nil, err
+				}
+				return jbig2.ParseGlobals(r.ctx, gb)
+			})
+			if err == nil && v != nil {
+				parsed = v.(*jbig2.Globals)
+			}
+		} else {
+			if gb, _ := r.doc.StreamData(s); len(gb) > 0 {
+				parsed, _ = jbig2.ParseGlobals(r.ctx, gb)
+			}
+		}
 	}
-	img, w, h, err := jbig2.Decode(r.ctx, info.data, globals)
+	img, w, h, err := jbig2.DecodeWithGlobals(r.ctx, info.data, parsed)
 	if err != nil && len(img) == 0 {
 		return err
 	}

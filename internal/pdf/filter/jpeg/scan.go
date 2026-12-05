@@ -179,7 +179,9 @@ func (d *decoder) processSOS(n int) error {
 		// blocks: the third block in the first row has (bx, by) = (2, 0).
 		bx, by     int
 		blockCount int
+		dirtyBlock bool
 	)
+	skipAC := !d.progressive && d.scale == 8
 	for my := 0; my < myy; my++ {
 		if d.ctx != nil && my&7 == 0 {
 			if err := d.ctx.Err(); err != nil {
@@ -233,10 +235,12 @@ func (d *decoder) processSOS(n int) error {
 					// Load the previous partially decoded coefficients, if applicable.
 					if d.progressive {
 						b = d.progCoeffs[compIndex][by*mxx*hi+bx]
-					} else {
+					} else if dirtyBlock {
 						b = block{}
+						dirtyBlock = false
 					}
 
+					hasAC := false
 					if ah != 0 {
 						if err := d.refine(&b, &d.huff[acTable][scan[i].ta], zigStart, zigEnd, 1<<al); err != nil {
 							return err
@@ -263,14 +267,32 @@ func (d *decoder) processSOS(n int) error {
 
 						if zig <= zigEnd && d.eobRun > 0 {
 							d.eobRun--
-						} else {
-							// Decode the AC coefficients, as specified in section F.2.2.2.
+						} else if skipAC {
 							huff := &d.huff[acTable][scan[i].ta]
+							if huff.nCodes == 0 {
+								return FormatError("uninitialized Huffman table")
+							}
+							lut := &huff.lut
 							for ; zig <= zigEnd; zig++ {
-								value, err := d.decodeHuffman(huff)
-								if err != nil {
-									return err
+								var value uint8
+								if d.bits.n < lutSize {
+									d.refill32()
 								}
+								if d.bits.n >= lutSize {
+									if v := lut[(d.bits.a>>uint32(d.bits.n-lutSize))&lutMask]; v != 0 {
+										d.bits.n -= int32(v&0xff) - 1
+										value = uint8(v >> 8)
+										goto gotSkipVal
+									}
+								}
+								{
+									var err error
+									value, err = d.decodeHuffman(huff)
+									if err != nil {
+										return err
+									}
+								}
+							gotSkipVal:
 								val0 := value >> 4
 								val1 := value & 0x0f
 								if val1 != 0 {
@@ -278,11 +300,76 @@ func (d *decoder) processSOS(n int) error {
 									if zig > zigEnd {
 										break
 									}
-									ac, err := d.receiveExtend(val1)
+									if d.bits.n >= int32(val1) {
+										d.bits.n -= int32(val1)
+									} else if err := d.skipBits(int32(val1)); err != nil {
+										return err
+									}
+								} else {
+									if val0 != 0x0f {
+										d.eobRun = uint16(1 << val0)
+										if val0 != 0 {
+											bits, err := d.decodeBits(int32(val0))
+											if err != nil {
+												return err
+											}
+											d.eobRun |= uint16(bits)
+										}
+										d.eobRun--
+										break
+									}
+									zig += 0x0f
+								}
+							}
+						} else {
+							// Decode the AC coefficients, as specified in section F.2.2.2.
+							huff := &d.huff[acTable][scan[i].ta]
+							if huff.nCodes == 0 {
+								return FormatError("uninitialized Huffman table")
+							}
+							lut := &huff.lut
+							for ; zig <= zigEnd; zig++ {
+								var value uint8
+								if d.bits.n < lutSize {
+									d.refill32()
+								}
+								if d.bits.n >= lutSize {
+									if v := lut[(d.bits.a>>uint32(d.bits.n-lutSize))&lutMask]; v != 0 {
+										d.bits.n -= int32(v&0xff) - 1
+										value = uint8(v >> 8)
+										goto gotACVal
+									}
+								}
+								{
+									var err error
+									value, err = d.decodeHuffman(huff)
 									if err != nil {
 										return err
 									}
+								}
+							gotACVal:
+								val0 := value >> 4
+								val1 := value & 0x0f
+								if val1 != 0 {
+									zig += int32(val0)
+									if zig > zigEnd {
+										break
+									}
+									var ac int32
+									if d.bits.n >= int32(val1) {
+										d.bits.n -= int32(val1)
+										s := int32(1) << val1
+										x := int32(d.bits.a>>uint8(d.bits.n)) & (s - 1)
+										ac = x + (((x >> (val1 - 1)) - 1) & (((-1) << val1) + 1))
+									} else {
+										var err error
+										ac, err = d.receiveExtend(val1)
+										if err != nil {
+											return err
+										}
+									}
 									b[unzig[zig]] = ac << al
+									hasAC = true
 								} else {
 									if val0 != 0x0f {
 										d.eobRun = uint16(1 << val0)
@@ -305,15 +392,15 @@ func (d *decoder) processSOS(n int) error {
 					if d.progressive {
 						// Save the coefficients.
 						d.progCoeffs[compIndex][by*mxx*hi+bx] = b
-						// At this point, we could call reconstructBlock to dequantize and perform the
-						// inverse DCT, to save early stages of a progressive image to the *image.YCbCr
-						// buffers (the whole point of progressive encoding), but in Go, the jpeg.Decode
-						// function does not return until the entire image is decoded, so we "continue"
-						// here to avoid wasted computation. Instead, reconstructBlock is called on each
-						// accumulated block by the reconstructProgressiveImage method after all of the
-						// SOS markers are processed.
 						continue
 					}
+					if !hasAC {
+						if err := d.reconstructBlockDC(b[0], bx, by, int(compIndex)); err != nil {
+							return err
+						}
+						continue
+					}
+					dirtyBlock = true
 					if err := d.reconstructBlock(&b, bx, by, int(compIndex)); err != nil {
 						return err
 					}

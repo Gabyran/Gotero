@@ -188,6 +188,60 @@ func (im *Image) Bytes8() []byte {
 	nc := im.NumComps
 	n := im.Width * im.Height
 	out := make([]byte, n*nc)
+	if nc == 3 && len(im.Data) >= 3 &&
+		len(im.BPC) >= 3 && im.BPC[0] == 8 && im.BPC[1] == 8 && im.BPC[2] == 8 &&
+		(len(im.Signed) == 0 || (!im.Signed[0] && !im.Signed[1] && !im.Signed[2])) {
+		d0, d1, d2 := im.Data[0], im.Data[1], im.Data[2]
+		if len(d0) >= n && len(d1) >= n && len(d2) >= n {
+			d0, d1, d2 = d0[:n], d1[:n], d2[:n]
+			for i := 0; i < n; i++ {
+				o := i * 3
+				v0, v1, v2 := d0[i], d1[i], d2[i]
+				if uint32(v0) > 255 {
+					if v0 < 0 {
+						v0 = 0
+					} else {
+						v0 = 255
+					}
+				}
+				if uint32(v1) > 255 {
+					if v1 < 0 {
+						v1 = 0
+					} else {
+						v1 = 255
+					}
+				}
+				if uint32(v2) > 255 {
+					if v2 < 0 {
+						v2 = 0
+					} else {
+						v2 = 255
+					}
+				}
+				out[o], out[o+1], out[o+2] = byte(v0), byte(v1), byte(v2)
+			}
+			return out
+		}
+	}
+	if nc == 1 && len(im.Data) >= 1 &&
+		len(im.BPC) >= 1 && im.BPC[0] == 8 &&
+		(len(im.Signed) == 0 || !im.Signed[0]) {
+		d0 := im.Data[0]
+		if len(d0) >= n {
+			d0 = d0[:n]
+			for i, v := range d0 {
+				if uint32(v) > 255 {
+					if v < 0 {
+						v = 0
+					} else {
+						v = 255
+					}
+				}
+				out[i] = byte(v)
+			}
+			return out
+		}
+	}
 	for c := 0; c < nc && c < len(im.Data); c++ {
 		prec := 8
 		if c < len(im.BPC) && im.BPC[c] > 0 {

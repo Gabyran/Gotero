@@ -43,7 +43,33 @@ type genericParams struct {
 	skip     *bitmap
 }
 
+func isNominalAT(template int, at []point) bool {
+	nom := nominalAT[template&3]
+	for i := 0; i < len(at) && i < len(nom); i++ {
+		if at[i] != nom[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func decodeGenericArith(mq *mqDecoder, cx []byte, b *bitmap, p genericParams, check func()) {
+	if p.skip == nil && isNominalAT(p.template, p.at) {
+		switch p.template {
+		case 0:
+			decodeGenericT0Nominal(mq, cx, b, p.tpgdon, check)
+			return
+		case 1:
+			decodeGenericT1Nominal(mq, cx, b, p.tpgdon, check)
+			return
+		case 2:
+			decodeGenericT2Nominal(mq, cx, b, p.tpgdon, check)
+			return
+		case 3:
+			decodeGenericT3Nominal(mq, cx, b, p.tpgdon, check)
+			return
+		}
+	}
 	pts := templatePoints(p.template, p.at)
 	n := len(pts)
 	var reuse uint32
