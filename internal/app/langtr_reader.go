@@ -44,13 +44,29 @@ func (r *nativeReader) trCardRect() (ui.Rect, bool) {
 	if !ok || pane == nil {
 		return ui.Rect{}, false
 	}
-	x := clampF(at.X, 6, max(6, pane.viewW-trCardW-6))
-	y := at.Y + at.H + 10
-	if p, ok := r.popupRect(); ok {
-		y = p.Y + p.H + 6
+	ch := r.tr.height()
+	x := clampF(at.X+at.W/2-trCardW/2, 6, max(6, pane.viewW-trCardW-6))
+	p, hasPop := r.popupRect()
+	belowY := at.Y + at.H + 8
+	aboveTop := at.Y
+	if hasPop {
+		if p.Y >= at.Y+at.H {
+			belowY = p.Y + p.H + 6
+		} else if p.Y+p.H <= at.Y {
+			aboveTop = p.Y
+		}
 	}
-	if y+120 > pane.viewH {
-		y = max(6, at.Y-120)
+	y := belowY
+	if hasPop && p.Y+p.H <= at.Y {
+		if aboveTop-ch-6 >= 6 {
+			y = aboveTop - ch - 6
+		} else if belowY+ch <= pane.viewH-6 {
+			y = belowY
+		} else {
+			y = max(6, aboveTop-ch-6)
+		}
+	} else if y+ch > pane.viewH-6 {
+		y = max(6, aboveTop-ch-6)
 	}
 	return ui.Rect{X: x, Y: y, W: trCardW}, true
 }
@@ -76,6 +92,7 @@ func (r *nativeReader) translationCard(c *ui.Context) {
 		Toggle:   r.tr.toggle,
 		Close:    r.tr.close,
 		Offset:   &r.tr.offset,
+		CardH:    &r.tr.cardH,
 		Vocab:    r.addToVocab,
 		Copy: func(text string) {
 			c.WriteClipboard(text)
@@ -91,6 +108,7 @@ func (r *nativeReader) translationCard(c *ui.Context) {
 	}
 	if app != nil {
 		o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
+		o.Settings = app.openTranslateSettings
 	}
 	if app == nil || !r.vocabEnabled() {
 		o.Vocab = nil
@@ -191,13 +209,32 @@ func (r *flowReader) trCardRect() (ui.Rect, bool) {
 		return ui.Rect{}, false
 	}
 	w := float32(trCardW)
+	ch := r.tr.height()
 	x := rect.X + rect.W/2 - w/2
 	if r.listRect.W > 0 {
 		x = clampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-w))
 	}
-	y := rect.Y + rect.H + 8
-	if r.listRect.H > 0 && y+120 > r.listRect.Y+r.listRect.H {
-		y = max(r.listRect.Y+4, rect.Y-128)
+	bar, hasBar := r.selectionBarRect()
+	belowY := rect.Y + rect.H + 8
+	aboveTop := rect.Y
+	if hasBar {
+		if bar.Y >= rect.Y+rect.H {
+			belowY = bar.Y + bar.H + 6
+		} else if bar.Y+bar.H <= rect.Y {
+			aboveTop = bar.Y
+		}
+	}
+	y := belowY
+	if hasBar && bar.Y+bar.H <= rect.Y {
+		if aboveTop-ch-6 >= r.listRect.Y+4 {
+			y = aboveTop - ch - 6
+		} else if r.listRect.H <= 0 || belowY+ch <= r.listRect.Y+r.listRect.H-6 {
+			y = belowY
+		} else {
+			y = max(r.listRect.Y+4, aboveTop-ch-6)
+		}
+	} else if r.listRect.H > 0 && y+ch > r.listRect.Y+r.listRect.H-6 {
+		y = max(r.listRect.Y+4, aboveTop-ch-6)
 	}
 	return ui.Rect{X: x, Y: y, W: w}, true
 }
@@ -222,6 +259,7 @@ func (r *flowReader) translationCard(c *ui.Context) {
 		Toggle:   r.tr.toggle,
 		Close:    r.tr.close,
 		Offset:   &r.tr.offset,
+		CardH:    &r.tr.cardH,
 		Copy: func(text string) {
 			if r.clipboard != nil {
 				r.clipboard(text)
@@ -239,6 +277,7 @@ func (r *flowReader) translationCard(c *ui.Context) {
 	if app != nil {
 		o.Vocab = r.addToVocab
 		o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
+		o.Settings = app.openTranslateSettings
 	}
 	ui.Overlay(c, func() {
 		trCardDraw(c, st, rect.X, rect.Y, rect.W, o)

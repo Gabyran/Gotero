@@ -335,6 +335,7 @@ func (r *flowReader) body(c *ui.Context) {
 	r.rowRects = map[int]ui.Rect{}
 	r.extraRects = map[int]ui.Rect{}
 	r.frameParas = map[flowParaKey]ui.Element{}
+	r.frameParaRects = map[flowParaKey]ui.Rect{}
 	r.frameSel = map[flowParaKey][2]int{}
 	r.frameCaret = map[flowParaKey]int{}
 	key := r.layoutKey(n)

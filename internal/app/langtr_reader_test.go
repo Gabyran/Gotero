@@ -330,3 +330,123 @@ func TestPDFTranslationCardDragsAndScrolls(t *testing.T) {
 		t.Fatalf("card did not move: %+v", r.tr.offset)
 	}
 }
+
+func TestFlowTranslationCardHugsTextAndAlignsWithBar(t *testing.T) {
+	store := newFlowTestStore()
+	data := buildFlowEPUB(t, []flowTestChapter{
+		{title: "Uno", body: "<p>Primera línea introductoria para empujar el párrafo principal.</p><p>Ya el cabrero Melantio, mesturero follón que acarreara lanzas y yelmos para los pretendientes, pateaba solgado de una viga con el cuerpo torcido.</p><p>Leodes, el arúspice, suplicaba sin esperanza.</p>"},
+	})
+	r := flowReaderOpts(t, data, "application/epub+zip", store, func(o *flowOptions) {
+		o.Translate = func(ctx context.Context, s string, next bool) (trResult, error) {
+			return trResult{Text: "译文内容", Detected: "es", Service: "magpie"}, nil
+		}
+		o.Extras = &flowExtras{
+			Has: func(i int) bool { return i == 2 },
+			After: func(c *ui.Context, i int) {
+				// Simulate a tall bilingual translation card below block 2.
+				ui.Box(c).Height(120)
+			},
+		}
+	})
+	tt := ui.NewTester(r.view, 1000, 760)
+	flowSettle(tt, 12)
+
+	selectAllOfRow(tt, r, 3) // block index 2 (1-based row 3)
+	flowSettle(tt, 4)
+	if err := tt.Click("翻译"); err != nil {
+		t.Fatalf("translate button: %v", err)
+	}
+	trWaitText(t, tt, "译文内容")
+	flowSettle(tt, 3)
+
+	paraBounds, ok := r.frameParaRects[flowParaKey{Block: 2}]
+	if !ok {
+		t.Fatal("missing frameParaRects entry for selected block")
+	}
+	anchor, ok := r.selectionAnchor()
+	if !ok {
+		t.Fatal("missing selectionAnchor")
+	}
+	// Anchor must hug the text bounds, NOT include the 120px extra card or bottom paragraph margin.
+	if anchor.Y+anchor.H > paraBounds.Y+paraBounds.H+1 {
+		t.Fatalf("anchor bottom %v exceeded text bottom %v", anchor.Y+anchor.H, paraBounds.Y+paraBounds.H)
+	}
+
+	bar, ok := r.selectionBarRect()
+	if !ok {
+		t.Fatal("missing selectionBarRect")
+	}
+	card, ok := r.trCardRect()
+	if !ok {
+		t.Fatal("missing trCardRect")
+	}
+	// Selection bar sits right below the text (not 120px+ lower below the extra card),
+	// and translation card follows directly under the selection bar (consistent with PDF reader).
+	if diff := bar.Y - (paraBounds.Y + paraBounds.H + 8); diff < -1 || diff > 1 {
+		t.Fatalf("bar.Y = %v, want paraBottom+8 (%v)", bar.Y, paraBounds.Y+paraBounds.H+8)
+	}
+	if diff := card.Y - (bar.Y + bar.H + 6); diff < -1 || diff > 1 {
+		t.Fatalf("card.Y = %v, want barBottom+6 (%v)", card.Y, bar.Y+bar.H+6)
+	}
+	// Selection bar (measured width) and translation card must share the same horizontal center.
+	barCenter := bar.X + bar.W/2
+	cardCenter := card.X + card.W/2
+	if d := barCenter - cardCenter; d < -2 || d > 2 {
+		t.Fatalf("bar center (%v, w=%v) misaligned with card center (%v, w=%v)", barCenter, bar.W, cardCenter, card.W)
+	}
+}
+
+func TestFlowTranslationCardDoesNotOverlapFlippedSelectionBar(t *testing.T) {
+	r, tt := flowTrReader(t, false, nil)
+	// Select row 1 (near top of viewport so selectionBar flips below the selection).
+	selectAllOfRow(tt, r, 1)
+	flowSettle(tt, 4)
+	// Scroll slightly so row 1 top is flush with viewport top, forcing bar to flip below.
+	if b, ok := r.frameParaRects[flowParaKey{Block: 0}]; ok {
+		if dy := b.Y - r.listRect.Y; dy > 2 {
+			r.scroll.Y += dy
+			flowSettle(tt, 4)
+		}
+	}
+	if err := tt.Click("翻译"); err != nil {
+		t.Fatalf("translate button: %v", err)
+	}
+	trWaitText(t, tt, "翻译：")
+	flowSettle(tt, 3)
+
+	bar, ok := r.selectionBarRect()
+	if !ok {
+		t.Fatal("missing selectionBarRect")
+	}
+	card, ok := r.trCardRect()
+	if !ok {
+		t.Fatal("missing trCardRect")
+	}
+	anchor, _ := r.selectionAnchor()
+	if bar.Y >= anchor.Y+anchor.H && card.Y < bar.Y+bar.H {
+		t.Fatalf("card (Y=%v) overlaps flipped selectionBar (Y=%v..%v)", card.Y, bar.Y, bar.Y+bar.H)
+	}
+}
+
+func TestTranslationErrorCardOpensTranslateSettings(t *testing.T) {
+	a := testApp(t)
+	opened := false
+	a.openSettingsFn = func() { opened = true }
+	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
+	r.opts.App = a
+	r.opts.Translate = func(ctx context.Context, s string, next bool) (trResult, error) {
+		return trResult{}, &trFriendlyError{"还没配置好翻译服务，去设置里填一下"}
+	}
+	dragSelectFirstLine(t, tt, r)
+	if err := tt.Click("翻译"); err != nil {
+		t.Fatal(err)
+	}
+	trWaitText(t, tt, "还没配置好翻译服务，去设置里填一下")
+	if err := tt.Click("去设置"); err != nil {
+		t.Fatalf("settings button missing on error card: %v", err)
+	}
+	if !opened || a.set.pane != paneTranslate {
+		t.Fatalf("opened=%v pane=%d, want true and paneTranslate", opened, a.set.pane)
+	}
+}
+

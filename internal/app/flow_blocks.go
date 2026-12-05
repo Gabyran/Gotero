@@ -932,7 +932,9 @@ func (r *flowReader) noteParagraph(block int, el ui.Element, pieces []flowPiece,
 	for _, p := range pieces {
 		sb.WriteString(p.text)
 	}
-	r.paraRects[block] = el.Bounds()
+	b := el.Bounds()
+	r.paraRects[block] = b
+	r.frameParaRects[flowParaKey{Block: block}] = b
 	r.paraIDs[el.ID()] = block
 	r.paraText[block] = sb.String()
 	r.paraMaps[block] = docAt
@@ -1143,6 +1145,7 @@ func (r *flowReader) tableRow(c *ui.Context, row ui.Element, ch *flowChapter, i 
 					el := r.textElementRTL(c, pieces, nil, align, r.lineHeight(), false)
 					el.ContextMenu(func(m *ui.Menu) { r.bodyContextMenu(m) })
 					r.frameParas[key] = el
+					r.frameParaRects[key] = el.Bounds()
 					r.captureSelection(key, el)
 				})
 			}

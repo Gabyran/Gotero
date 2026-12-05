@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/aichat"
+	"gotero/internal/aiicons"
+	"gotero/internal/icons"
 	"gotero/internal/langtr"
 )
 
@@ -78,11 +81,7 @@ func (a *App) trTestService(kind string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		svc, err := langtr.New(langtr.Options{
-			Provider: langtr.Provider(kind),
-			Cred:     a.trCredential(kind),
-			Client:   a.langtr.client,
-		})
+		svc, _, err := a.trNewService(kind, a.langtr.client)
 		if err == nil {
 			var res langtr.Result
 			res, err = langtr.NewEngine(svc).Translate(ctx, langtr.Request{Text: trTestText, From: "auto", To: a.trTarget()})
@@ -107,6 +106,115 @@ func (a *App) trTestService(kind string) {
 	}()
 }
 
+func (a *App) trOpenImport() {
+	before := map[string]bool{}
+	for _, p := range a.aiProviders() {
+		before[p.ID] = true
+	}
+	a.aiOpenImport(func(added int) {
+		if added > 0 && a.st != nil {
+			for _, p := range a.aiProviders() {
+				if !before[p.ID] && p.Usable() {
+					_ = a.st.SetPref(prefTrAIModel, aichat.Selection(p.ID, p.Models[0]))
+					break
+				}
+			}
+		}
+		a.trReset()
+		a.trInvalidateSettings()
+	})
+}
+
+func (a *App) trTestRow(c *ui.Context, kind, svcName string, disabled bool) {
+	t := c.Theme()
+	s := &a.langtr
+	ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(9, 14).MinHeight(40).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+			if s.busy && s.msgFor == kind {
+				ui.Text(c, tr("正在连接…")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
+			} else if s.msgFor == kind && s.msg != "" {
+				switch s.msgKind {
+				case trMsgOK:
+					ui.Row(c).AlignItems(ui.Center).Gap(6).Grow(1).Children(func() {
+						ui.Box(c).Size(7, 7).Radius(4).Background(t.Success).Shrink(0)
+						ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Success).LineHeight(1.4).Grow(1)
+					})
+				case trMsgBad:
+					ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Danger).LineHeight(1.4).Grow(1)
+				default:
+					ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.TextMuted).LineHeight(1.4).Grow(1)
+				}
+			} else {
+				ui.Text(c, tr("发一句话过去，看能不能连上")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
+			}
+		})
+		if ui.Button(c.Key("tr-test"), tr("试一下")).
+			Label(trf("测试%s", svcName)).
+			Disabled(s.busy || disabled).
+			Clicked() {
+			a.trTestService(kind)
+		}
+	})
+}
+
+func (a *App) trModelChip(c *ui.Context) {
+	t := c.Theme()
+	s := &a.langtr
+	p, model, ok := a.trAIResolve()
+	if !ok {
+		return
+	}
+	b := ui.ButtonBase(c.Key("tr-ai-model")).Height(28).Padding(0, 8, 0, 7).Radius(6).Gap(6).AlignItems(ui.Center).Border(1, t.Border).Label(tr("换模型")).MaxWidth(220)
+	if s.pickOpen {
+		b.Background(t.SurfacePressed)
+	} else if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		aiicons.Show(c, aiicons.For(p.ID, p.BaseURL, model), 14)
+		ui.Text(c, model).FontSize(12.5).FontWeight(500).SingleLine().Shrink(1)
+		ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+	})
+	if b.Clicked() {
+		s.pickOpen = !s.pickOpen
+		s.pickQ = ""
+	}
+	pref := func(key, def string) string {
+		if a.st == nil {
+			return def
+		}
+		return a.st.Pref(key, def)
+	}
+	env := aiPickEnv{
+		key:       "tr",
+		open:      &s.pickOpen,
+		q:         &s.pickQ,
+		rail:      &s.pickRail,
+		providers: a.aiProviders(),
+		favs:      aiFavoritesIn(pref),
+		toggleFav: func(sel string) {
+			if a.st != nil {
+				aiToggleFavoriteIn(a.st.Pref, a.st.SetPref, sel)
+			}
+		},
+		pick: func(provider, m string) {
+			if a.st != nil {
+				_ = a.st.SetPref(prefTrAIModel, aichat.Selection(provider, m))
+			}
+			a.trReset()
+			s.pickOpen = false
+			a.trInvalidateSettings()
+		},
+		manage: a.openAISettings,
+		wake:   a.trInvalidateSettings,
+	}
+	ui.PopoverBase(c, b, &s.pickOpen, func(panel ui.Element) {
+		panel.Width(352).Background(t.Surface).Border(1, t.Border).Radius(11).Clip().
+			Shadow(0, 10, 28, 0, ui.RGBA(17, 19, 24, 36)).
+			Children(func() { aiPickerPanel(c, env, p.ID, model) })
+	})
+}
+
 func (a *App) settingsTranslate(c *ui.Context) {
 	t := c.Theme()
 	a.trSettingsLoad()
@@ -125,8 +233,14 @@ func (a *App) settingsTranslate(c *ui.Context) {
 		return
 	}
 
+	_, _, hasAI := a.trAIResolve()
 	a.settingsCap(c, tr("用哪家翻"), func() {
 		ui.Text(c, tr("选中的文字只发给这一家")).FontSize(12).TextColor(c.Theme().TextMuted)
+		if curSvc.Kind == "ai" && hasAI {
+			if ui.Button(c.Key("tr-ai-import"), tr("从其他工具导入…")).Clicked() {
+				a.trOpenImport()
+			}
+		}
 	})
 
 	a.settingsCard(c, func() {
@@ -143,6 +257,26 @@ func (a *App) settingsTranslate(c *ui.Context) {
 				a.trReset()
 			}
 		})
+
+		if curSvc.Kind == "ai" {
+			a.settingsRowSep(c)
+			desc := tr("用「AI 问答」里配好的模型服务，不用再填一遍密钥")
+			if !hasAI {
+				desc = tr("共用「AI 问答」里的模型服务")
+			}
+			a.settingsRow(c, tr("模型"), desc, func() {
+				if hasAI {
+					a.trModelChip(c)
+					return
+				}
+				if ui.Button(c.Key("tr-ai-import-empty"), tr("从 magpie / CC Switch 导入…")).Clicked() {
+					a.trOpenImport()
+				}
+				if ui.Button(c.Key("tr-ai-setup"), tr("去配置模型")).Clicked() {
+					a.openAISettings()
+				}
+			})
+		}
 
 		if len(curSvc.Fields) > 0 {
 			a.settingsRowSep(c)
@@ -186,33 +320,7 @@ func (a *App) settingsTranslate(c *ui.Context) {
 			})
 
 			a.settingsRowSep(c)
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(9, 14).MinHeight(40).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
-					if s.busy && s.msgFor == curSvc.Kind {
-						ui.Text(c, tr("正在连接…")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
-					} else if s.msgFor == curSvc.Kind && s.msg != "" {
-						switch s.msgKind {
-						case trMsgOK:
-							ui.Row(c).AlignItems(ui.Center).Gap(6).Grow(1).Children(func() {
-								ui.Box(c).Size(7, 7).Radius(4).Background(t.Success).Shrink(0)
-								ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Success).LineHeight(1.4).Grow(1)
-							})
-						case trMsgBad:
-							ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.Danger).LineHeight(1.4).Grow(1)
-						default:
-							ui.Text(c, s.msg).FontSize(settingsRowDesc).TextColor(t.TextMuted).LineHeight(1.4).Grow(1)
-						}
-					} else {
-						ui.Text(c, tr("发一句话过去，看能不能连上")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
-					}
-				})
-				if ui.Button(c.Key("tr-test"), tr("试一下")).
-					Label(trf("测试%s", svcName)).
-					Disabled(s.busy).
-					Clicked() {
-					a.trTestService(curSvc.Kind)
-				}
-			})
+			a.trTestRow(c, curSvc.Kind, svcName, false)
 		}
 
 		a.settingsRowSep(c)
@@ -233,4 +341,5 @@ func (a *App) settingsTranslate(c *ui.Context) {
 			a.setBoolPref(prefTrAuto, s.auto)
 		}
 	})
+	a.aiImportDialog(c)
 }

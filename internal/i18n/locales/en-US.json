@@ -2404,5 +2404,9 @@
   "已打开的标签页与阅读进度将自动恢复": "Open tabs and reading progress will be restored automatically",
   "稍后重启": "Restart Later",
   "正在下载更新包…": "Downloading update…",
-  "正在下载更新包… %d%%": "Downloading update… %d%%"
+  "正在下载更新包… %d%%": "Downloading update… %d%%",
+  "AI 模型": "AI Model",
+  "直接用 magpie、CC Switch 或 AI 问答里配好的模型": "Use models from magpie, CC Switch, or AI Q&A directly",
+  "共用「AI 问答」里的模型服务": "Shares AI Q&A model providers",
+  "从 magpie / CC Switch 导入…": "Import from magpie / CC Switch…"
 }

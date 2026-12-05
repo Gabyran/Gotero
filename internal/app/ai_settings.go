@@ -587,6 +587,9 @@ func (a *App) aiOpenImport(onDone func(int)) {
 			im.srcs = srcs
 			im.loading = false
 			a.invalidate()
+			if a.settingsWin != nil {
+				a.settingsWin.Invalidate()
+			}
 		})
 	}()
 }
@@ -674,6 +677,9 @@ func (a *App) aiApplyImport() {
 		im.onDone(added)
 	}
 	a.invalidate()
+	if a.settingsWin != nil {
+		a.settingsWin.Invalidate()
+	}
 }
 
 func aiCheck(c *ui.Context, key string, state int, label string) bool {

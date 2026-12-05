@@ -226,6 +226,27 @@ func (r *flowReader) clearSelection() {
 }
 
 func (r *flowReader) selectionAnchor() (ui.Rect, bool) {
+	if len(r.selRanges) > 0 {
+		var out ui.Rect
+		have := false
+		for key := range r.selRanges {
+			b, ok := r.frameParaRects[key]
+			if !ok || b.W <= 0 || b.H <= 0 {
+				continue
+			}
+			if !have {
+				out = b
+				have = true
+				continue
+			}
+			x0, y0 := min(out.X, b.X), min(out.Y, b.Y)
+			x1, y1 := max(out.X+out.W, b.X+b.W), max(out.Y+out.H, b.Y+b.H)
+			out = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+		}
+		if have {
+			return r.clampAnchorRect(out), true
+		}
+	}
 	block := r.selectionFirstBlock()
 	if block < 0 {
 		if r.active != "" {
@@ -237,22 +258,42 @@ func (r *flowReader) selectionAnchor() (ui.Rect, bool) {
 	if block < 0 {
 		return ui.Rect{}, false
 	}
+	if b, ok := r.frameParaRects[flowParaKey{Block: block}]; ok && b.W > 0 && b.H > 0 {
+		return r.clampAnchorRect(b), true
+	}
 	if r.layout != nil && block < len(r.layout.heights) {
 		rect := r.blockRect(block)
-		if rect.Y < r.listRect.Y {
-			rect.Y = r.listRect.Y
-		}
-		if rect.Y+rect.H > r.listRect.Y+r.listRect.H {
-			rect.Y = r.listRect.Y + r.listRect.H - max(rect.H, 20)
+		if blocks := r.blocks(); block < len(blocks) {
+			top, _, bottom, _ := r.blockPaddingAt(block, blocks[block])
+			if rect.H > top+bottom+8 {
+				rect.Y += top
+				rect.H -= top + bottom
+			}
 		}
 		if rect.W > 0 && rect.H > 0 {
-			return rect, true
+			return r.clampAnchorRect(rect), true
 		}
 	}
 	if rect, ok := r.rowRects[block+1]; ok && rect.W > 0 && rect.H > 0 {
-		return rect, true
+		return r.clampAnchorRect(rect), true
 	}
 	return ui.Rect{}, false
+}
+
+func (r *flowReader) clampAnchorRect(rect ui.Rect) ui.Rect {
+	if r.listRect.H <= 0 {
+		return rect
+	}
+	top := max(rect.Y, r.listRect.Y)
+	bot := min(rect.Y+rect.H, r.listRect.Y+r.listRect.H)
+	if bot <= top {
+		if rect.Y < r.listRect.Y {
+			return ui.Rect{X: rect.X, Y: r.listRect.Y, W: rect.W, H: min(rect.H, 20)}
+		}
+		h := min(rect.H, 20)
+		return ui.Rect{X: rect.X, Y: r.listRect.Y + r.listRect.H - h, W: rect.W, H: h}
+	}
+	return ui.Rect{X: rect.X, Y: top, W: rect.W, H: bot - top}
 }
 
 const (
@@ -260,38 +301,49 @@ const (
 	flowBarH = 34
 )
 
-func (r *flowReader) selectionBar(c *ui.Context) {
-	r.trAutoTick(c)
-	if r.encrypted {
-		return
-	}
-	if r.tool != 0 || r.selDrag {
-		return
+func (r *flowReader) selectionBarRect() (ui.Rect, bool) {
+	if r.encrypted || r.tool != 0 || r.selDrag {
+		return ui.Rect{}, false
 	}
 	parts := r.selectionParts()
-	show := len(parts) > 0
-	if !show && r.active != "" {
-		show = true
-	}
-	if !show {
-		return
+	if len(parts) == 0 && r.active == "" {
+		return ui.Rect{}, false
 	}
 	rect, ok := r.selectionAnchor()
 	if !ok {
+		return ui.Rect{}, false
+	}
+	bw := r.selBarW
+	if bw <= 0 {
+		bw = flowBarW
+	}
+	x := rect.X + rect.W/2 - bw/2
+	if r.listRect.W > 0 {
+		x = clampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-bw))
+	}
+	y := rect.Y + rect.H + 8
+	if r.listRect.H > 0 && y+flowBarH > r.listRect.Y+r.listRect.H-6 {
+		y = max(r.listRect.Y+4, rect.Y-flowBarH-8)
+	}
+	return ui.Rect{X: x, Y: y, W: bw, H: flowBarH}, true
+}
+
+func (r *flowReader) selectionBar(c *ui.Context) {
+	r.trAutoTick(c)
+	bar, ok := r.selectionBarRect()
+	if !ok {
 		return
 	}
-	x := rect.X + rect.W/2 - flowBarW/2
-	if r.listRect.W > 0 {
-		x = clampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-flowBarW))
-	}
-	y := rect.Y - flowBarH - 8
-	if y < r.listRect.Y+4 {
-		y = rect.Y + rect.H + 8
-	}
+	parts := r.selectionParts()
 	ui.Overlay(c, func() {
-		panel := ui.Row(c).Absolute().Left(x).Top(y).Height(flowBarH).Padding(0, 6).Gap(4).
+		panel := ui.Row(c).Absolute().Left(bar.X).Top(bar.Y).Height(flowBarH).Padding(0, 6).Gap(4).
 			AlignItems(ui.Center).Radius(8).Background(c.Theme().Background).
 			Border(1, c.Theme().Border).Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.16))
+		panel.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+			if bounds.W > 0 {
+				r.selBarW = bounds.W
+			}
+		})
 		panel.Children(func() {
 			r.overlayActions(c, parts)
 		})

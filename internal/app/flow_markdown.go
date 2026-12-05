@@ -215,6 +215,7 @@ func (r *flowReader) reloadFile() {
 	r.frameSel = map[flowParaKey][2]int{}
 	r.frameCaret = map[flowParaKey]int{}
 	r.frameParas = map[flowParaKey]ui.Element{}
+	r.frameParaRects = map[flowParaKey]ui.Rect{}
 	r.paraText = map[int]string{}
 	r.searchCache = map[flowSearchKey]map[int][]flowHit{}
 	r.marksDirty = true

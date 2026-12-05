@@ -51,10 +51,18 @@ type trCard struct {
 	errText  string
 	seq      int
 	offset   ui.Point
+	cardH    float32
 	cancel   context.CancelFunc
 	autoDone string
 	selSeen  string
 	selAt    time.Time
+}
+
+func (k *trCard) height() float32 {
+	if k.cardH > 0 {
+		return k.cardH
+	}
+	return 120
 }
 
 func (k *trCard) snap() (trSnapshot, bool) {
@@ -179,7 +187,9 @@ type trCardOpts struct {
 	Next     func()
 	Close    func()
 	Toggle   func()
+	Settings func()
 	Offset   *ui.Point
+	CardH    *float32
 	Vocab    func()
 	Terms    []termCardMatch
 }
@@ -191,6 +201,11 @@ func trCardDraw(c *ui.Context, st trSnapshot, x, y, w float32, o trCardOpts) {
 		Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.18)).Label(tr("翻译卡片"))
 	if o.Offset != nil {
 		card.Draggable(o.Offset, ui.DraggableOptions{})
+	}
+	if o.CardH != nil {
+		card.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+			*o.CardH = bounds.H
+		})
 	}
 	card.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -215,10 +230,19 @@ func trCardDraw(c *ui.Context, st trSnapshot, x, y, w float32, o trCardOpts) {
 			ui.Text(c, tr("正在翻译…")).FontSize(12.5).TextColor(t.TextMuted)
 		case st.ErrText != "":
 			ui.Text(c, st.ErrText).FontSize(12.5).TextColor(t.Danger).LineHeight(1.4)
-			if o.Redo != nil {
-				if barTextButton(c, tr("重试")).Clicked() {
-					o.Redo()
-				}
+			if o.Redo != nil || o.Settings != nil {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					if o.Redo != nil {
+						if barTextButton(c, tr("重试")).Clicked() {
+							o.Redo()
+						}
+					}
+					if o.Settings != nil {
+						if barTextButton(c, tr("去设置")).Clicked() {
+							o.Settings()
+						}
+					}
+				})
 			}
 		default:
 			ui.Scroll(c).MaxHeight(220).Children(func() {
