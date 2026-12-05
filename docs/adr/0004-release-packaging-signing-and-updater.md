@@ -40,6 +40,10 @@ owners:
 3. **自动更新（`mygo.Updater`）**：
    - 通过 `mygo keygen` 生成签名密钥对，公钥写入 `mygo.json`，私钥仅存 Actions Secrets（`MYGO_UPDATER_PRIVATE_KEY`）；
    - 应用内「关于」窗口与菜单增加「检查更新…」与温和的启动检查开关，走签名差分更新并 `mygo.App.Relaunch()`。
+4. **两个分发位各放什么（2026-12-05 补充）**：
+   - **R2（`dl.gotero.org`）放全量**：`update-<platform>.json`、`.delta`、各平台更新用 `.tar.gz`、`install.sh` / `install.ps1`、`PKGBUILD` 与图标、Windows portable zip 以及全部安装包。`mygo.json` 的 `updates.url`、mygo 生成下一版 delta 时读取的已发布清单与旧包、安装脚本和官网下载按钮都只认这里。
+   - **GitHub Release（含公开镜像仓）只放人手动下载的 8 个文件**：`.dmg`、两个 NSIS `setup.exe`、`.deb`、Linux `.tar.gz`、Chrome / Firefox 扩展 zip，以及只覆盖这几个文件的 `SHA256SUMS.txt`。
+   - R2 凭据未配置时，`release.yml` 退回给 GitHub Release 上传全量，避免更新文件无处可取。
 
 ## 后果与边界
 
