@@ -47,7 +47,7 @@
       return entry.id;
     }
     columns.push(entry);
-    H.reg("column", 1);
+    H.reg("column", 1, entry.label || entry.dataKey || "");
     return entry.id;
   }
 
@@ -63,8 +63,9 @@
   X.ItemTreeManager.unregisterColumn = function (key) {
     var i = findColumn(key);
     if (i < 0) return;
+    var lbl = columns[i].label || columns[i].dataKey || "";
     columns.splice(i, 1);
-    H.reg("column", -1);
+    H.reg("column", -1, lbl);
   };
   X.ItemTreeManager.isCustomColumn = function (key) {
     return findColumn(key) >= 0;
@@ -148,6 +149,7 @@
   X.ItemPaneManager.registerInfoRow = function (options) {
     var opts = options || {};
     var id = X.nextId("inforow");
+    var infoLbl = opts.label ? String(opts.label) : (opts.rowID ? String(opts.rowID) : "");
     infoRows.push({
       id: id,
       rowID: opts.rowID ? String(opts.rowID) : id,
@@ -160,16 +162,18 @@
       onGetData: opts.onGetData,
       onSetData: opts.onSetData,
       onItemChange: opts.onItemChange,
+      regLabel: infoLbl,
     });
-    H.reg("section", 1);
+    H.reg("section", 1, infoLbl);
     return id;
   };
   X.ItemPaneManager.unregisterInfoRow = function (key) {
     var k = String(key);
     for (var i = 0; i < infoRows.length; i++) {
       if (infoRows[i].id === k || infoRows[i].rowID === k) {
+        var lbl = infoRows[i].regLabel || "";
         infoRows.splice(i, 1);
-        H.reg("section", -1);
+        H.reg("section", -1, lbl);
         return;
       }
     }

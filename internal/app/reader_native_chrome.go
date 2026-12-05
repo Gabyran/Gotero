@@ -180,29 +180,34 @@ func (r *nativeReader) toolbar(c *ui.Context) {
 		})
 
 		ui.Spacer(c)
+		if r.opts.ToolbarExtra != nil {
+			r.opts.ToolbarExtra(c)
+		}
 
 		findOpen := r.isFindOpen()
 		if toolbarIconBtn(c, "reader-find-btn", "search", tr("页内查找"), findOpen, false).Clicked() {
 			r.setFindOpen(!findOpen)
 		}
 
-		aiOn := r.notes.open && r.contextTab() == paneAIChat
-		aiBtn := ui.ButtonBase(c.Key("reader-ai-btn")).Padding(4, 8).Radius(6).Gap(5).AlignItems(ui.Center).
-			Label(tr("问答")).Tooltip(tr("问答"))
-		aiIconCol, aiTextCol := t.TextMuted, t.Text
-		switch {
-		case aiOn:
-			aiBtn.Background(t.Accent.Alpha(0.13))
-			aiIconCol, aiTextCol = t.Accent, t.Accent
-		case aiBtn.Hovered():
-			aiBtn.Background(t.SurfaceHover)
-		}
-		aiBtn.Children(func() {
-			ui.Icon(c, icons.Get("message-square-text")).FontSize(14).TextColor(aiIconCol)
-			ui.Text(c, tr("问答")).FontSize(12).TextColor(aiTextCol).SingleLine()
-		})
-		if aiBtn.Clicked() {
-			r.toggleAIChat()
+		if r.aiEnabled() {
+			aiOn := r.notes.open && r.contextTab() == paneAIChat
+			aiBtn := ui.ButtonBase(c.Key("reader-ai-btn")).Padding(4, 8).Radius(6).Gap(5).AlignItems(ui.Center).
+				Label(tr("问答")).Tooltip(tr("问答"))
+			aiIconCol, aiTextCol := t.TextMuted, t.Text
+			switch {
+			case aiOn:
+				aiBtn.Background(t.Accent.Alpha(0.13))
+				aiIconCol, aiTextCol = t.Accent, t.Accent
+			case aiBtn.Hovered():
+				aiBtn.Background(t.SurfaceHover)
+			}
+			aiBtn.Children(func() {
+				ui.Icon(c, icons.Get("message-square-text")).FontSize(14).TextColor(aiIconCol)
+				ui.Text(c, tr("问答")).FontSize(12).TextColor(aiTextCol).SingleLine()
+			})
+			if aiBtn.Clicked() {
+				r.toggleAIChat()
+			}
 		}
 
 		if r.opts.Notes != nil {

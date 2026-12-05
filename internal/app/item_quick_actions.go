@@ -142,6 +142,10 @@ func (a *App) quickActionRow(c *ui.Context, t *ui.Theme, id int64) {
 				if !hasFile {
 					continue
 				}
+			case "graph":
+				if !a.graphOn() {
+					continue
+				}
 			case "online":
 				if url == "" {
 					continue

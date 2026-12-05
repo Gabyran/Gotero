@@ -167,17 +167,21 @@ func (r *nativeReader) selectionPopup(c *ui.Context) {
 				r.status = trf("已复制 %d 字", len([]rune(r.sel.Text)))
 				r.sel = nreader.Selection{}
 			}
-			if popupTextBtn(c, "pop-translate", tr("翻译"), false, !r.trEnabled(), func(ic ui.Color) {
-				ui.Icon(c, icons.Get("languages")).FontSize(13).TextColor(ic)
-			}).Clicked() {
-				r.translateSelection()
+			if prefFuncFeatureOn(r.opts.Pref, prefTranslateOn, true) {
+				if popupTextBtn(c, "pop-translate", tr("翻译"), false, !r.trEnabled(), func(ic ui.Color) {
+					ui.Icon(c, icons.Get("languages")).FontSize(13).TextColor(ic)
+				}).Clicked() {
+					r.translateSelection()
+				}
 			}
-			if popupTextBtn(c, "pop-ask", tr("问问"), false, false, func(ic ui.Color) {
-				ui.Icon(c, icons.Get("message-square-text")).FontSize(13).TextColor(ic)
-			}).Clicked() {
-				r.notes.open = true
-				r.setContextTab(paneAIChat)
-				r.aiState().noSel = ""
+			if r.aiEnabled() {
+				if popupTextBtn(c, "pop-ask", tr("问问"), false, false, func(ic ui.Color) {
+					ui.Icon(c, icons.Get("message-square-text")).FontSize(13).TextColor(ic)
+				}).Clicked() {
+					r.notes.open = true
+					r.setContextTab(paneAIChat)
+					r.aiState().noSel = ""
+				}
 			}
 			ui.Box(c).Size(1, 16).Background(t.Border).Margin(0, 3)
 			more := ui.ButtonBase(c.Key("pop-more")).Padding(5, 7).Radius(6).
@@ -191,8 +195,10 @@ func (r *nativeReader) selectionPopup(c *ui.Context) {
 				ui.Icon(c, icons.Get("ellipsis")).FontSize(14).TextColor(t.TextMuted)
 			})
 			more.PopoverMenuButton(func(m *ui.Menu) {
-				if m.Item(tr("加入生词本")).Disabled(r.opts.App == nil).Chosen() {
-					r.addToVocab()
+				if r.vocabEnabled() {
+					if m.Item(tr("加入生词本")).Disabled(r.opts.App == nil).Chosen() {
+						r.addToVocab()
+					}
 				}
 				if m.Item(tr("添加至笔记")).Disabled(r.ned == nil || r.ned.note.ReadOnly).Chosen() {
 					r.addSelectionToNote()

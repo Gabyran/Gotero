@@ -524,9 +524,21 @@
     if (typeof globalThis.ZoteroPane === "undefined") globalThis.ZoteroPane = pane;
   }
 
+  function menuRegLabel(opts) {
+    if (!opts) return "";
+    if (opts.label) return String(opts.label);
+    if (Array.isArray(opts.menus)) {
+      for (var i = 0; i < opts.menus.length; i++) {
+        if (opts.menus[i] && opts.menus[i].label) return String(opts.menus[i].label);
+      }
+    }
+    return "";
+  }
+
   Zotero.MenuManager.registerMenu = function (options) {
-    H.reg("menu", 1);
     var opts = options || {};
+    var lbl = menuRegLabel(opts);
+    H.reg("menu", 1, lbl);
     var id = opts.menuID ? String(opts.menuID) : X.nextId("menu");
     registrations.push({
       id: id,
@@ -534,6 +546,7 @@
       target: str(opts.target),
       menus: opts.menus,
       options: opts,
+      regLabel: lbl,
     });
     return id;
   };
@@ -542,8 +555,9 @@
     var key = str(id);
     for (var i = 0; i < registrations.length; i++) {
       if (registrations[i].id === key) {
+        var lbl = registrations[i].regLabel || "";
         registrations.splice(i, 1);
-        H.reg("menu", -1);
+        H.reg("menu", -1, lbl);
         return;
       }
     }

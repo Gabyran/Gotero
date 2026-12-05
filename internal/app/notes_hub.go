@@ -69,6 +69,9 @@ func (a *App) openNotesHub() {
 }
 
 func (a *App) notesHubButton(c *ui.Context) {
+	if !a.notesHubOn() {
+		return
+	}
 	t := c.Theme()
 	m := margin(t)
 	label := trCtx("toolbar", "笔记与批注")

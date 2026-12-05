@@ -70,6 +70,9 @@ func (a *App) reloadTerms() {
 }
 
 func (a *App) termHits(text, from, to string) []termbase.Hit {
+	if !a.termsOn() {
+		return nil
+	}
 	list := a.termsLoad()
 	if len(list) == 0 || strings.TrimSpace(text) == "" {
 		return nil
@@ -324,6 +327,17 @@ func (a *App) settingsTerms(c *ui.Context) {
 		a.reloadTerms()
 	}
 	a.settingsHead(c, tr("术语库"), tr("翻译时这些词固定用你定的译法，命中的会在译文卡片里标出来。"))
+
+	termsOn := a.termsOn()
+	a.settingsCard(c, func() {
+		if a.settingsSwitchRow(c, "terms.on", tr("启用术语库"), tr("关闭后翻译时不再匹配和提示术语，已保存的词条仍会保留"), &termsOn) {
+			a.setTermsOn(termsOn)
+		}
+	})
+	if !termsOn {
+		return
+	}
+
 	list := a.termsLoad()
 
 	if len(list) == 0 && !a.terms.creating {

@@ -30,25 +30,38 @@ func aiPickerIcon(src string) *ui.SVG {
 
 const aiStarGold = "#D4A017"
 
-func (r *nativeReader) aiFavorites() map[string]bool {
+type aiPickEnv struct {
+	key       string
+	open      *bool
+	q         *string
+	rail      *string
+	providers []aichat.Provider
+	favs      map[string]bool
+	toggleFav func(sel string)
+	pick      func(provider, model string)
+	manage    func()
+	wake      func()
+}
+
+func aiFavoritesIn(pref func(key, def string) string) map[string]bool {
 	out := map[string]bool{}
-	if r.opts.NoteDB == nil {
+	if pref == nil {
 		return out
 	}
 	var xs []string
-	json.Unmarshal([]byte(r.opts.NoteDB.Pref(aiPrefFavorites, "")), &xs)
+	json.Unmarshal([]byte(pref(aiPrefFavorites, "")), &xs)
 	for _, x := range xs {
 		out[x] = true
 	}
 	return out
 }
 
-func (r *nativeReader) aiToggleFavorite(sel string) {
-	if r.opts.NoteDB == nil {
+func aiToggleFavoriteIn(pref func(key, def string) string, set func(key, value string) error, sel string) {
+	if pref == nil || set == nil {
 		return
 	}
 	var xs []string
-	json.Unmarshal([]byte(r.opts.NoteDB.Pref(aiPrefFavorites, "")), &xs)
+	json.Unmarshal([]byte(pref(aiPrefFavorites, "")), &xs)
 	out := xs[:0]
 	found := false
 	for _, x := range xs {
@@ -62,7 +75,21 @@ func (r *nativeReader) aiToggleFavorite(sel string) {
 		out = append(out, sel)
 	}
 	b, _ := json.Marshal(out)
-	r.opts.NoteDB.SetPref(aiPrefFavorites, string(b))
+	set(aiPrefFavorites, string(b))
+}
+
+func (r *nativeReader) aiFavorites() map[string]bool {
+	if r.opts.NoteDB == nil {
+		return map[string]bool{}
+	}
+	return aiFavoritesIn(r.opts.NoteDB.Pref)
+}
+
+func (r *nativeReader) aiToggleFavorite(sel string) {
+	if r.opts.NoteDB == nil {
+		return
+	}
+	aiToggleFavoriteIn(r.opts.NoteDB.Pref, r.opts.NoteDB.SetPref, sel)
 }
 
 func aiGroupIcon(p aichat.Provider) string {
@@ -112,34 +139,57 @@ func (r *nativeReader) aiModelChip(c *ui.Context) {
 	})
 }
 
-func (r *nativeReader) aiPicker(c *ui.Context, curID, curModel string) {
-	t := c.Theme()
+func (r *nativeReader) aiPickEnv() aiPickEnv {
 	k := r.aiState()
+	return aiPickEnv{
+		key:       "ai",
+		open:      &k.pickOpen,
+		q:         &k.pickQ,
+		rail:      &k.pickRail,
+		providers: r.aiProviders(),
+		favs:      r.aiFavorites(),
+		toggleFav: r.aiToggleFavorite,
+		pick:      r.aiSetModel,
+		manage:    r.aiOpenSettings,
+		wake:      r.opts.Wake,
+	}
+}
+
+func (r *nativeReader) aiPicker(c *ui.Context, curID, curModel string) {
+	aiPickerPanel(c, r.aiPickEnv(), curID, curModel)
+}
+
+func aiPickerPanel(c *ui.Context, env aiPickEnv, curID, curModel string) {
+	t := c.Theme()
 	var ps []aichat.Provider
-	for _, p := range r.aiProviders() {
+	for _, p := range env.providers {
 		if p.Usable() {
 			ps = append(ps, p)
 		}
 	}
-	favs := r.aiFavorites()
-	if k.pickRail == "" {
-		k.pickRail = "all"
+	favs := env.favs
+	if favs == nil {
+		favs = map[string]bool{}
 	}
+	if *env.rail == "" {
+		*env.rail = "all"
+	}
+	rail := *env.rail
 	ui.Row(c).FillWidth().Height(38).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.Get("search")).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-		ui.TextInputBase(c.Key("ai-pick-q"), &k.pickQ).Grow(1).Shrink(1).MinWidth(0).FontSize(13).Placeholder(tr("搜索模型")).Label(tr("搜索模型")).AutoFocus()
+		ui.TextInputBase(c.Key(env.key+"-pick-q"), env.q).Grow(1).Shrink(1).MinWidth(0).FontSize(13).Placeholder(tr("搜索模型")).Label(tr("搜索模型")).AutoFocus()
 	})
 	ui.Box(c).FillWidth().Height(1).Background(t.Border)
 	ui.Row(c).FillWidth().Height(324).Children(func() {
 		ui.Column(c).Width(36).FillHeight().Padding(6, 0).Gap(3).AlignItems(ui.Center).Shrink(0).Children(func() {
-			r.aiRailItem(c, "all", tr("全部模型"), func() { ui.Icon(c, aiPickerIcon(aiGridSVG)).FontSize(15) })
-			r.aiRailItem(c, "fav", tr("收藏"), func() { ui.Icon(c, aiPickerIcon(aiStarSVG)).FontSize(15) })
+			aiPickerRail(c, env, "all", tr("全部模型"), func() { ui.Icon(c, aiPickerIcon(aiGridSVG)).FontSize(15) })
+			aiPickerRail(c, env, "fav", tr("收藏"), func() { ui.Icon(c, aiPickerIcon(aiStarSVG)).FontSize(15) })
 			ui.Box(c).Width(20).Height(1).Margin(2, 0).Background(t.Border).Shrink(0)
-			ui.Scroll(c.Key("ai-pick-rail")).Grow(1).FillWidth().Children(func() {
+			ui.Scroll(c.Key(env.key + "-pick-rail")).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Gap(3).AlignItems(ui.Center).Children(func() {
 					for _, p := range ps {
 						ic := aiGroupIcon(p)
-						r.aiRailItem(c, "p:"+p.ID, aiSvcTitle(p), func() {
+						aiPickerRail(c, env, "p:"+p.ID, aiSvcTitle(p), func() {
 							if !aiicons.Show(c, ic, 16) {
 								ui.Text(c, strings.ToUpper(aiSvcTitle(p)[:1])).FontSize(12).FontWeight(600)
 							}
@@ -149,17 +199,17 @@ func (r *nativeReader) aiPicker(c *ui.Context, curID, curModel string) {
 			})
 		})
 		ui.Box(c).Width(1).FillHeight().Background(t.Border).Shrink(0)
-		ui.Scroll(c.Key("ai-pick-list")).Grow(1).Shrink(1).MinWidth(0).FillHeight().Children(func() {
+		ui.Scroll(c.Key(env.key + "-pick-list")).Grow(1).Shrink(1).MinWidth(0).FillHeight().Children(func() {
 			ui.Column(c).FillWidth().Padding(5).Children(func() {
-				q := strings.ToLower(strings.TrimSpace(k.pickQ))
+				q := strings.ToLower(strings.TrimSpace(*env.q))
 				n := 0
 				for _, p := range ps {
-					if strings.HasPrefix(k.pickRail, "p:") && k.pickRail != "p:"+p.ID {
+					if strings.HasPrefix(rail, "p:") && rail != "p:"+p.ID {
 						continue
 					}
 					var ms []string
 					for _, m := range p.Models {
-						if k.pickRail == "fav" && !favs[aichat.Selection(p.ID, m)] {
+						if rail == "fav" && !favs[aichat.Selection(p.ID, m)] {
 							continue
 						}
 						if q != "" && !strings.Contains(strings.ToLower(m), q) {
@@ -177,13 +227,13 @@ func (r *nativeReader) aiPicker(c *ui.Context, curID, curModel string) {
 						})
 					}
 					for _, m := range ms {
-						r.aiPickRow(c, p, m, q != "", p.ID == curID && m == curModel, favs[aichat.Selection(p.ID, m)])
+						aiPickerRow(c, env, p, m, q != "", p.ID == curID && m == curModel, favs[aichat.Selection(p.ID, m)])
 						n++
 					}
 				}
 				if n == 0 {
 					msg := tr("没有对上的模型")
-					if k.pickRail == "fav" && q == "" {
+					if rail == "fav" && q == "" {
 						msg = tr("还没收藏模型，悬停在模型上点星标就能收藏")
 					}
 					ui.Text(c, msg).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).Padding(12, 8)
@@ -192,7 +242,7 @@ func (r *nativeReader) aiPicker(c *ui.Context, curID, curModel string) {
 		})
 	})
 	ui.Box(c).FillWidth().Height(1).Background(t.Border)
-	f := ui.ButtonBase(c.Key("ai-pick-manage")).FillWidth().Height(34).Padding(0, 12).Gap(8).AlignItems(ui.Center).Justify(ui.Start).Label(tr("管理模型服务…"))
+	f := ui.ButtonBase(c.Key(env.key+"-pick-manage")).FillWidth().Height(34).Padding(0, 12).Gap(8).AlignItems(ui.Center).Justify(ui.Start).Label(tr("管理模型服务…"))
 	if f.Hovered() {
 		f.Background(t.SurfaceHover)
 	}
@@ -201,16 +251,17 @@ func (r *nativeReader) aiPicker(c *ui.Context, curID, curModel string) {
 		ui.Text(c, tr("管理模型服务…")).FontSize(12.5).TextColor(t.TextMuted)
 	})
 	if f.Clicked() {
-		k.pickOpen = false
-		r.aiOpenSettings()
+		*env.open = false
+		if env.manage != nil {
+			env.manage()
+		}
 	}
 }
 
-func (r *nativeReader) aiRailItem(c *ui.Context, id, name string, body func()) {
+func aiPickerRail(c *ui.Context, env aiPickEnv, id, name string, body func()) {
 	t := c.Theme()
-	k := r.aiState()
-	on := k.pickRail == id
-	b := ui.ButtonBase(c.Key("ai-rail-"+id)).Size(28, 28).Radius(7).AlignItems(ui.Center).Justify(ui.Center).Label(name).TextColor(t.TextMuted).Shrink(0)
+	on := *env.rail == id
+	b := ui.ButtonBase(c.Key(env.key+"-rail-"+id)).Size(28, 28).Radius(7).AlignItems(ui.Center).Justify(ui.Center).Label(name).TextColor(t.TextMuted).Shrink(0)
 	switch {
 	case on:
 		b.Background(t.SurfacePressed).Border(1, t.Border).TextColor(t.Text)
@@ -223,15 +274,14 @@ func (r *nativeReader) aiRailItem(c *ui.Context, id, name string, body func()) {
 			Children(func() { ui.Text(c, name).FontSize(11.5).FontWeight(500).TextColor(t.Surface).SingleLine() })
 	})
 	if b.Clicked() {
-		k.pickRail = id
+		*env.rail = id
 	}
 }
 
-func (r *nativeReader) aiPickRow(c *ui.Context, p aichat.Provider, m string, note, cur, fav bool) {
+func aiPickerRow(c *ui.Context, env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool) {
 	t := c.Theme()
-	k := r.aiState()
 	sel := aichat.Selection(p.ID, m)
-	row := ui.ButtonBase(c.Key("ai-pick-"+sel)).FillWidth().Height(34).Padding(0, 4, 0, 8).Radius(7).Gap(9).AlignItems(ui.Center).Label(m)
+	row := ui.ButtonBase(c.Key(env.key+"-pick-"+sel)).FillWidth().Height(34).Padding(0, 4, 0, 8).Radius(7).Gap(9).AlignItems(ui.Center).Label(m)
 	hov := row.Hovered()
 	switch {
 	case cur:
@@ -249,7 +299,7 @@ func (r *nativeReader) aiPickRow(c *ui.Context, p aichat.Provider, m string, not
 		}
 		ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(9).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, m).FontSize(12.5).SingleLine().Shrink(1).FontFeatures("tnum")
-			if tag := aiContextTag(aichat.ContextOf(m, r.opts.Wake)); tag != "" {
+			if tag := aiContextTag(aichat.ContextOf(m, env.wake)); tag != "" {
 				ui.Text(c, tag).FontSize(9).LineHeight(1.4).Padding(0, 4).Radius(4).TextColor(t.TextMuted).Background(t.SurfacePressed).Border(1, t.Border).Margin(0, 0, 0, -4).Shrink(0).
 					Tooltip(fmt.Sprintf(tr("能装 %d 个 token"), aichat.ContextOf(m, nil)))
 			}
@@ -258,7 +308,7 @@ func (r *nativeReader) aiPickRow(c *ui.Context, p aichat.Provider, m string, not
 			}
 		})
 		if fav || hov {
-			star := ui.ButtonBase(c.Key("ai-fav-"+sel)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
+			star := ui.ButtonBase(c.Key(env.key+"-fav-"+sel)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
 			if fav {
 				star.Label(tr("取消收藏")).TextColor(ui.Hex(aiStarGold))
 			} else {
@@ -275,7 +325,9 @@ func (r *nativeReader) aiPickRow(c *ui.Context, p aichat.Provider, m string, not
 				ui.Icon(c, aiPickerIcon(svg)).FontSize(14)
 			})
 			if star.Clicked() {
-				r.aiToggleFavorite(sel)
+				if env.toggleFav != nil {
+					env.toggleFav(sel)
+				}
 				return
 			}
 		}
@@ -284,7 +336,9 @@ func (r *nativeReader) aiPickRow(c *ui.Context, p aichat.Provider, m string, not
 		}
 	})
 	if row.Clicked() {
-		r.aiSetModel(p.ID, m)
-		k.pickOpen = false
+		if env.pick != nil {
+			env.pick(p.ID, m)
+		}
+		*env.open = false
 	}
 }

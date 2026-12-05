@@ -17,6 +17,13 @@ const (
 	ctxPaneWidth = 320
 )
 
+func (r *nativeReader) aiEnabled() bool {
+	if r.opts.App != nil {
+		return r.opts.App.aiOn()
+	}
+	return prefFuncFeatureOn(r.opts.Pref, prefAIOn, true)
+}
+
 func (r *nativeReader) contextTab() string {
 	if r.ctxTab == "" {
 		r.ctxTab = paneInfo
@@ -26,6 +33,9 @@ func (r *nativeReader) contextTab() string {
 				r.ctxTab = v
 			}
 		}
+	}
+	if r.ctxTab == paneAIChat && !r.aiEnabled() {
+		return paneInfo
 	}
 	return r.ctxTab
 }

@@ -20,8 +20,15 @@ import (
 const schemePrefix = "gotero-xpi://"
 
 type manifestFile struct {
-	Name         string `json:"name"`
-	Version      string `json:"version"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	Author      string `json:"author"`
+	HomepageURL string `json:"homepage_url"`
+	Developer   struct {
+		Name string `json:"name"`
+		URL  string `json:"url"`
+	} `json:"developer"`
 	Applications struct {
 		Zotero struct {
 			ID      string `json:"id"`

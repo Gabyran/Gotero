@@ -413,7 +413,7 @@ func (a *App) jrankPrepareSort(rows []store.Row, key string) {
 }
 
 func (a *App) journalRankRow(c *ui.Context, t *ui.Theme, field string, edit bool) {
-	if a.jrank == nil || a.detail == nil || a.detail.ID == 0 {
+	if a.jrank == nil || !a.jrankOn() || a.detail == nil || a.detail.ID == 0 {
 		return
 	}
 	d := a.detail
@@ -659,6 +659,16 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 
 	root.Children(func() {
 		a.settingsHead(c, tr("期刊分区"), tr("在条目列表里加一列「分区」，右栏也会显示。"))
+
+		jrankOn := a.jrankOn()
+		a.settingsCard(c, func() {
+			if a.settingsSwitchRow(c, "jrank.on", tr("启用期刊分区"), tr("关闭后隐藏列表分区列、右栏分区信息与自动查询，已有数据不会删除"), &jrankOn) {
+				a.setJRankOn(jrankOn)
+			}
+		})
+		if !jrankOn {
+			return
+		}
 
 		a.settingsCap(c, tr("数据从哪来"), nil)
 		a.settingsCard(c, func() {

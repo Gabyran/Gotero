@@ -174,6 +174,16 @@ func (a *App) settingsAI(c *ui.Context) {
 	ps := a.aiProviders()
 	a.settingsHead(c, tr("AI 问答"), tr("在阅读器右侧问当前这篇文献。用你自己的模型服务。"))
 
+	aiOn := a.aiOn()
+	a.settingsCard(c, func() {
+		if a.settingsSwitchRow(c, "ai.on", tr("启用阅读器 AI 问答"), tr("关闭后隐藏阅读器顶栏「问答」、右侧问答栏和选区「问问」入口"), &aiOn) {
+			a.setAIOn(aiOn)
+		}
+	})
+	if !aiOn {
+		return
+	}
+
 	if len(ps) > 0 {
 		a.settingsCap(c, tr("默认模型"), nil)
 		a.settingsCard(c, func() {

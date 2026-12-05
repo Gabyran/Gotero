@@ -351,7 +351,7 @@
       }
     }
     panes.push(pane);
-    H.reg("pane", 1);
+    H.reg("pane", 1, pane.label || pane.id || "");
     return Promise.resolve(pane.id);
   };
 
@@ -359,8 +359,9 @@
     var key = id === undefined || id === null ? "" : String(id);
     for (var i = 0; i < panes.length; i++) {
       if (panes[i].id === key || (key !== "" && panes[i].pluginID === key)) {
+        var lbl = panes[i].label || panes[i].id || "";
         panes.splice(i, 1);
-        H.reg("pane", -1);
+        H.reg("pane", -1, lbl);
         return;
       }
     }
@@ -391,8 +392,10 @@
         return id;
       }
     }
+    var secLabel = (section.header && section.header.label) || (section.sidenav && section.sidenav.label) || opts.label || "";
+    section.regLabel = secLabel ? String(secLabel) : "";
     sections.push(section);
-    H.reg("section", 1);
+    H.reg("section", 1, section.regLabel);
     return id;
   };
 
@@ -400,8 +403,9 @@
     var key = id && typeof id === "object" && id.paneID ? String(id.paneID) : String(id === undefined ? "" : id);
     for (var i = 0; i < sections.length; i++) {
       if (sections[i].id === key) {
+        var lbl = sections[i].regLabel || "";
         sections.splice(i, 1);
-        H.reg("section", -1);
+        H.reg("section", -1, lbl);
         return;
       }
     }

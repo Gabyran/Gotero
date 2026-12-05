@@ -466,7 +466,7 @@ func (a *App) ocrFiles(ids []int64) []ocrFile {
 }
 
 func (a *App) canOCR(ids []int64) bool {
-	return len(ids) == 1 && a.ocrAnyAvailable() && len(a.ocrFiles(ids)) > 0
+	return a.ocrOn() && len(ids) == 1 && a.ocrAnyAvailable() && len(a.ocrFiles(ids)) > 0
 }
 
 func (a *App) openOCRDialog(ids []int64) {
@@ -594,3 +594,4 @@ func parsePageRange(s string, pages int) ([]int, error) {
 	}
 	return out, nil
 }
+
