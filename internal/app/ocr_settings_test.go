@@ -3,6 +3,7 @@ package app
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -32,39 +33,54 @@ func ocrSettingsTestApp(t *testing.T, packs []modelmgr.Pack) (*App, *modelmgr.Ma
 	return a, mgr
 }
 
-func TestSettingsOCRRenderAndPrefs(t *testing.T) {
+func TestSettingsOCRRenderSwitchAndAdvanced(t *testing.T) {
 	ocrSetAvailable(t, func() bool { return true })
 	a, mgr := ocrSettingsTestApp(t, modelmgr.BuiltinPacks())
 
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 760)
 	settle(tt, 2)
 
-	for _, want := range []string{"文字识别", "识别引擎", "识别语言", "英文快速模式", "本地模型", "扫描本机…", "中文与多语言", "拉丁语系（英 / 西 / 法 / 德）", "高级"} {
+	for _, want := range []string{
+		"文字识别", "识别语言", "英文快速模式", "识别模型", "导入本机…",
+		"推荐", "最准确", "使用中", "免下载",
+		"高精度版（PP-OCRv5）", "165 MB",
+		"轻量版（PP-OCRv5）", "20.5 MB",
+		"西欧语专版（PP-OCRv5）", "12.1 MB",
+		"速度", "精度", "高级",
+	} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %v", want, tt.Texts())
 		}
 	}
 
-	// Switch engine to 本地模型 (onnx).
-	if err := tt.Click("本地模型"); err != nil {
+	// Expand Advanced section and verify simplified runtime + mirror fields appear
+	// without exposing raw SHA-256 input in the default form.
+	if err := tt.Click("高级设置"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
+	if !tt.HasText("推理运行库路径") || !tt.HasText("自定义镜像源（可选）") {
+		t.Fatalf("advanced section did not expand: %v", tt.Texts())
+	}
+	if tt.HasText("运行库 SHA-256（可选）") {
+		t.Fatalf("manual SHA-256 input should not clutter simplified advanced form: %v", tt.Texts())
+	}
+
+	// Saving a runtime path automatically computes and pins its SHA-256.
+	rtFile := filepath.Join(t.TempDir(), modelmgr.CurrentRuntimeLibraryName())
+	if err := os.WriteFile(rtFile, []byte("fake-ort-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.ocrSet.rtPath = rtFile
+	a.ocrSaveAdvanced()
+	settle(tt, 2)
+
 	cfg, err := mgr.LoadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Engine != ocr.EngineONNX {
-		t.Fatalf("saved engine = %q, want %q", cfg.Engine, ocr.EngineONNX)
-	}
-
-	// Expand Advanced section and verify runtime/mirror fields appear.
-	if err := tt.Click("运行库 · 镜像源"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
-	if !tt.HasText("ONNX 运行库路径") || !tt.HasText("自定义镜像源（可选）") {
-		t.Fatalf("advanced section did not expand: %v", tt.Texts())
+	if cfg.RuntimePath != rtFile || cfg.RuntimeSHA256 == "" {
+		t.Fatalf("runtime should be pinned on save: %+v", cfg)
 	}
 }
 
@@ -96,13 +112,12 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 	}
 
 	a.ocrSet.scan.dir = extDir
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 760)
 	settle(tt, 2)
 
-	if err := tt.Click("扫描本机…"); err != nil {
+	if err := tt.Click("导入本机…"); err != nil {
 		t.Fatal(err)
 	}
-	// Wait for background scan to finish.
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		a.settle()
@@ -121,12 +136,10 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 	if len(a.ocrSet.scan.matches) != 1 {
 		t.Fatalf("matches = %d, want 1", len(a.ocrSet.scan.matches))
 	}
-	// Owner rule: strictly unchecked by default.
 	if a.ocrSet.scan.picked[pack.ID] {
 		t.Fatal("detected pack must be unchecked by default")
 	}
 
-	// Check the pack and import as external read-only reference.
 	a.ocrSet.scan.picked[pack.ID] = true
 	settle(tt, 2)
 	if !tt.HasText("导入（1）") {
@@ -140,11 +153,24 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 	if a.ocrSet.scan.open {
 		t.Fatal("scan modal did not close after import")
 	}
-	if !tt.HasText("已就绪") || !tt.HasText("引用本机已有文件") || !tt.HasText("解除") {
-		t.Fatalf("installed external ref not rendered: %v", tt.Texts())
+	if !tt.HasText("使用") || !tt.HasText("解除") {
+		t.Fatalf("installed external ref should offer Use and Unlink: %v", tt.Texts())
 	}
 
-	// Unlinking must not delete user's original files!
+	// Switch to the imported local model.
+	if err := tt.Click("使用"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	cfg, err := mgr.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Engine != ocr.EngineONNX || cfg.Model != pack.ID {
+		t.Fatalf("after clicking Use: cfg = %+v, want onnx/%s", cfg, pack.ID)
+	}
+
+	// Unlinking must not delete user's original files and falls back to system.
 	if err := tt.Click("解除"); err != nil {
 		t.Fatal(err)
 	}
@@ -157,10 +183,10 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 	}
 }
 
-func TestSettingsOCRDownloadFlow(t *testing.T) {
+func TestSettingsOCRDownloadAutoActivatesAndShowsRuntimeHint(t *testing.T) {
 	ocrSetAvailable(t, func() bool { return true })
-	detBytes := []byte("download-det-payload")
-	recBytes := []byte("download-rec-payload")
+	detBytes := []byte("download-server-det-payload")
+	recBytes := []byte("download-server-rec-payload")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/det.onnx":
@@ -174,7 +200,7 @@ func TestSettingsOCRDownloadFlow(t *testing.T) {
 	defer srv.Close()
 
 	pack := modelmgr.Pack{
-		ID:      modelmgr.PackPPOCRv5CJK,
+		ID:      modelmgr.PackPPOCRv5ServerCJK,
 		Version: "3.10.0",
 		Kind:    modelmgr.KindModel,
 		Script:  "cjk",
@@ -185,7 +211,7 @@ func TestSettingsOCRDownloadFlow(t *testing.T) {
 		},
 	}
 	a, mgr := ocrSettingsTestApp(t, []modelmgr.Pack{pack})
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 760)
 	settle(tt, 2)
 
 	if err := tt.Click("下载"); err != nil {
@@ -202,8 +228,38 @@ func TestSettingsOCRDownloadFlow(t *testing.T) {
 	}
 	a.settle()
 	settle(tt, 2)
-	if !tt.HasText("已就绪") || !tt.HasText("删除") {
-		t.Fatalf("downloaded pack not shown as ready: %v", tt.Texts())
+
+	// Downloaded Server model should auto-activate.
+	cfg, err := mgr.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Engine != ocr.EngineONNX || cfg.Model != modelmgr.PackPPOCRv5ServerCJK {
+		t.Fatalf("downloaded model should auto-activate: cfg=%+v", cfg)
+	}
+	// Runtime not yet configured: gentle inline hint with Configure button appears.
+	if !tt.HasText("本地模型需配合离线推理运行库使用") || !tt.HasText("去配置") {
+		t.Fatalf("missing runtime hint after downloading local model: %v", tt.Texts())
+	}
+	if err := tt.Click("去配置"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if !a.ocrSet.advOpen {
+		t.Fatal("clicking Configure should open Advanced section")
+	}
+
+	// Switching back to System built-in should update config cleanly.
+	if err := tt.Click("使用"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	cfg, err = mgr.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Engine != ocr.EngineSystem || cfg.Model != "" {
+		t.Fatalf("expected switch back to system OCR, got %+v", cfg)
 	}
 }
 
@@ -216,11 +272,23 @@ func TestSettingsOCREnglishNoSystemOCRNoHan(t *testing.T) {
 	a, _ := ocrSettingsTestApp(t, modelmgr.BuiltinPacks())
 	a.ocrSet.advOpen = true
 
-	tt := ui.NewTester(a.settingsView, 760, 700)
+	tt := ui.NewTester(a.settingsView, 760, 860)
 	settle(tt, 2)
 
-	if !tt.HasText("Text Recognition (OCR)") || !tt.HasText("Local Models") || !tt.HasText("Scan Local…") {
-		t.Fatalf("missing English OCR labels: %v", tt.Texts())
+	for _, want := range []string{
+		"Text Recognition (OCR)",
+		"Recognition Models",
+		"Import Local…",
+		"High Accuracy (PP-OCRv5)",
+		"Most accurate",
+		"Compact (PP-OCRv5)",
+		"Recommended",
+		"Speed",
+		"Accuracy",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing English OCR label %q in %v", want, tt.Texts())
+		}
 	}
 	for _, s := range tt.Texts() {
 		for _, r := range s {
@@ -229,4 +297,31 @@ func TestSettingsOCREnglishNoSystemOCRNoHan(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestSettingsOCRScreenshots(t *testing.T) {
+	if os.Getenv("GOTERO_OCR_SHOTS") == "" {
+		t.Skip("set GOTERO_OCR_SHOTS=1 to write OCR settings verification screenshots")
+	}
+	ocrSetAvailable(t, func() bool { return true })
+	a, _ := ocrSettingsTestApp(t, modelmgr.BuiltinPacks())
+	outDir := filepath.Join("..", "..", "screenshots")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	save := func(name string, dark bool) {
+		tt := ui.NewTester(a.settingsView, 760, 760)
+		tt.SetDark(dark)
+		settle(tt, 3)
+		f, err := os.Create(filepath.Join(outDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("ocr_settings_dark.png", true)
+	save("ocr_settings_light.png", false)
 }

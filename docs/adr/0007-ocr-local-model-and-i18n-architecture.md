@@ -76,7 +76,7 @@ Gotero 坚持纯 Go + `mygo` 零 CGO / 零 WebView 主二进制与轻量化分�
   - `PP-OCRv5 Mobile (CPU, nocls)`：Python RapidOCR `scanned.pdf` 609ms、`zh.pdf` 1038ms、`en.pdf` 1849ms，24 页并发约 `672ms/页`、峰值 RSS `1.8–2.6 GB`；Gotero 纯 Go `purego` ONNX 实现 `scanned.pdf` 仅 `369ms`（快于 Python 版 1.6x）；
   - 对比 Gotero 原生多进程 Vision（`zh.pdf` `104.2 ms/页` @ `717 MB` RSS、`en.pdf` Fast `21.3 ms/页` @ `466 MB` RSS）：数据坐实 **macOS 保持 Vision 为默认、本地 ONNX 为可选项**，本地 ONNX 的主战场是 **Linux（0→1）** 与 **Windows（免系统语言包）**。
 - **Step 1（MVP 已落基础闭环）**：已落地编译期 `manifest`、`internal/ocr/modelmgr`（`flock`/`LockFileEx`、`.staging` 整包原子安装、`*.partial` + `Range`/`If-Range`、`*.verified.json`、可执行运行库每次全量 SHA-256、按 hash 外部目录扫描与只读引用）、纯 Go + `purego` 推理包 `internal/ocr/onnx`（ORT C API + DBNet + 宽度分桶批量 CTC + 内嵌词表）、`gotero __ocr-worker --engine=onnx` 空闲退出子进程、`gotero ocr model` CLI 与全链路 `i18n`。
-- **Step 2 & 3（部分已落 + 后续）**：已按确认的 R2-A 原型画板落地 `mygo/ui` 设置页「文字识别」分区（`internal/app/ocr_settings.go`，含引擎/语言/英文快速模式、本地模型四态管理、按 SHA-256 扫描本机弹窗默认全不勾与只读外部引用、折叠高级运行库与镜像源及 `en-US` 双语覆盖）；后续在 CI 托管签名三平台 ORT 运行库（Linux glibc / Windows Authenticode / macOS Developer ID 重签）并视需要评估 DirectML / CoreML EP。
+- **Step 2 & 3（部分已落 + 后续）**：已按确认的 R2-A 原型画板落地 `mygo/ui` 设置页「文字识别」分区（`internal/app/ocr_settings.go`，参考 Hex 模型选择器统一系统内置与本地模型卡片、新增 165 MB `ppocrv5-server-cjk` 高精度大模型、5 格速度/精度对比条、中英主导 + 语言数量简介、一键下载/切换/删除、按 SHA-256 导入本机只读引用、静默折叠高级运行库与镜像源并自动锁定 SHA-256 及 `en-US` 双语覆盖）；后续在 CI 托管签名三平台 ORT 运行库（Linux glibc / Windows Authenticode / macOS Developer ID 重签）并视需要评估 DirectML / CoreML EP。
 
 ## 备选方案与否决理由
 

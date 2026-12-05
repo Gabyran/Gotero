@@ -571,3 +571,97 @@ func TestResolveActiveStrictLanguageFamilyRouting(t *testing.T) {
 		t.Fatal("es-ES must NOT silently fall back to CJK-only pack")
 	}
 }
+
+func TestResolveActivePrefersSelectedServerPackAndHasRuntime(t *testing.T) {
+	rtFile := filepath.Join(t.TempDir(), "libonnxruntime.dylib")
+	_ = os.WriteFile(rtFile, []byte("ort-lib-server"), 0o755)
+	rtSHA, err := PinRuntime(rtFile, "")
+	if err != nil {
+		t.Fatalf("PinRuntime: %v", err)
+	}
+
+	detM := []byte("det-mobile")
+	recM := []byte("rec-mobile")
+	detS := []byte("det-server-bigger")
+	recS := []byte("rec-server-bigger")
+
+	serverPack := Pack{
+		ID:      PackPPOCRv5ServerCJK,
+		Version: "3.10.0",
+		Kind:    KindModel,
+		Script:  "cjk",
+		Files: []FileSpec{
+			{Path: "det.onnx", Bytes: int64(len(detS)), SHA256: sha256Hex(detS)},
+			{Path: "rec.onnx", Bytes: int64(len(recS)), SHA256: sha256Hex(recS)},
+		},
+	}
+	mobilePack := Pack{
+		ID:      PackPPOCRv5CJK,
+		Version: "3.10.0",
+		Kind:    KindModel,
+		Script:  "cjk",
+		Files: []FileSpec{
+			{Path: "det.onnx", Bytes: int64(len(detM)), SHA256: sha256Hex(detM)},
+			{Path: "rec.onnx", Bytes: int64(len(recM)), SHA256: sha256Hex(recM)},
+		},
+	}
+
+	root := t.TempDir()
+	mgr := NewWithPacks(root, []Pack{serverPack, mobilePack})
+	if mgr.HasRuntime() {
+		t.Fatal("HasRuntime should be false before runtime is configured")
+	}
+
+	// Install both Mobile and Server CJK packs.
+	for _, item := range []struct {
+		p   Pack
+		det []byte
+		rec []byte
+	}{
+		{mobilePack, detM, recM},
+		{serverPack, detS, recS},
+	} {
+		dir := mgr.managedDir(item.p)
+		_ = os.MkdirAll(dir, 0o755)
+		_ = os.WriteFile(filepath.Join(dir, "det.onnx"), item.det, 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "rec.onnx"), item.rec, 0o644)
+	}
+
+	_ = mgr.SaveConfig(Config{
+		Engine:        "onnx",
+		Model:         PackPPOCRv5ServerCJK,
+		RuntimePath:   rtFile,
+		RuntimeSHA256: rtSHA,
+	})
+	if !mgr.HasRuntime() {
+		t.Fatal("HasRuntime should be true after pinned runtime is saved")
+	}
+
+	// Explicit selection of Server pack must win over Mobile for both auto and
+	// explicit Chinese / Chinese+English language requests.
+	for _, langs := range [][]string{nil, {"zh-Hans"}, {"zh-Hans", "en-US"}, {"en-US"}} {
+		active, err := mgr.ResolveActive(langs)
+		if err != nil {
+			t.Fatalf("ResolveActive(%v): %v", langs, err)
+		}
+		if active.PackID != PackPPOCRv5ServerCJK {
+			t.Fatalf("ResolveActive(%v) = %q, want %q", langs, active.PackID, PackPPOCRv5ServerCJK)
+		}
+	}
+	// Script safety still holds: Spanish must not run on CJK Server model.
+	if _, err := mgr.ResolveActive([]string{"es-ES"}); err == nil {
+		t.Fatal("es-ES must not silently fall back to CJK Server pack")
+	}
+
+	// Removing the currently selected managed pack must clear cfg.Model.
+	if err := mgr.Remove(PackPPOCRv5ServerCJK); err != nil {
+		t.Fatalf("Remove(server): %v", err)
+	}
+	cfg, err := mgr.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if cfg.Model != "" {
+		t.Fatalf("cfg.Model after removing active managed pack = %q, want empty", cfg.Model)
+	}
+}

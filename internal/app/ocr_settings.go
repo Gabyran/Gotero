@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -17,6 +18,8 @@ import (
 const (
 	prefOCRLanguages = "ocr.languages"
 	prefOCRFast      = "ocr.fast"
+
+	ocrModelSystem = "__system__"
 )
 
 type ocrDownloadTask struct {
@@ -39,19 +42,20 @@ type ocrScanModalState struct {
 }
 
 type ocrSettingsState struct {
-	loaded   bool
-	cfg      modelmgr.Config
-	states   []modelmgr.PackState
-	advOpen  bool
-	rtPath   string
-	rtSHA    string
-	mirror   string
-	msg      string
-	errMsg   string
-	dl       map[string]*ocrDownloadTask
-	scan     ocrScanModalState
-	mgrFn    func() *modelmgr.Manager
-	pickFile func() (string, error)
+	loaded     bool
+	cfg        modelmgr.Config
+	states     []modelmgr.PackState
+	hasRuntime bool
+	advOpen    bool
+	rtPath     string
+	rtSHA      string
+	mirror     string
+	msg        string
+	errMsg     string
+	dl         map[string]*ocrDownloadTask
+	scan       ocrScanModalState
+	mgrFn      func() *modelmgr.Manager
+	pickFile   func() (string, error)
 }
 
 type ocrLangPreset struct {
@@ -68,6 +72,25 @@ var ocrLangPresets = []ocrLangPreset{
 	{label: "西班牙语", value: "es-ES"},
 	{label: "日语", value: "ja-JP"},
 	{label: "法语 / 德语", value: "fr-FR,de-DE"},
+}
+
+type ocrBadgeKind uint8
+
+const (
+	ocrBadgeNone ocrBadgeKind = iota
+	ocrBadgeRec
+	ocrBadgeAcc
+)
+
+type ocrCardMeta struct {
+	title    string
+	badge    string
+	badgeKnd ocrBadgeKind
+	desc     string
+	speed    int // 1..5
+	accuracy int // 1..5
+	accHi    bool
+	size     string
 }
 
 func (a *App) ocrModelDir() string {
@@ -90,6 +113,7 @@ func (a *App) ocrReloadState() {
 	}
 	a.ocrSet.cfg = cfg
 	a.ocrSet.states = mgr.InspectAll()
+	a.ocrSet.hasRuntime = mgr.HasRuntime()
 	a.ocrSet.rtPath = cfg.RuntimePath
 	a.ocrSet.rtSHA = cfg.RuntimeSHA256
 	if len(cfg.Mirrors) > 0 {
@@ -129,12 +153,49 @@ func (a *App) ocrSavedEngine() string {
 	return cfg.Engine
 }
 
+func ocrSystemMeta() ocrCardMeta {
+	switch runtime.GOOS {
+	case "darwin":
+		return ocrCardMeta{
+			title:    tr("系统内置（Apple Vision）"),
+			badge:    tr("推荐"),
+			badgeKnd: ocrBadgeRec,
+			desc:     tr("中英等 18 种语言 · 日常清晰论文首选"),
+			speed:    5,
+			accuracy: 4,
+			size:     tr("免下载"),
+		}
+	case "windows":
+		return ocrCardMeta{
+			title:    tr("系统内置（Windows OCR）"),
+			badge:    tr("推荐"),
+			badgeKnd: ocrBadgeRec,
+			desc:     tr("中英等系统已装语言 · 日常清晰论文首选"),
+			speed:    5,
+			accuracy: 4,
+			size:     tr("免下载"),
+		}
+	default:
+		return ocrCardMeta{
+			title:    tr("系统内置"),
+			badge:    tr("推荐"),
+			badgeKnd: ocrBadgeRec,
+			desc:     tr("中英等系统已装语言 · 日常清晰论文首选"),
+			speed:    5,
+			accuracy: 4,
+			size:     tr("免下载"),
+		}
+	}
+}
+
 func ocrPackTitle(p modelmgr.Pack) string {
 	switch p.ID {
+	case modelmgr.PackPPOCRv5ServerCJK:
+		return tr("高精度版（PP-OCRv5）")
 	case modelmgr.PackPPOCRv5CJK:
-		return tr("中文与多语言")
+		return tr("轻量版（PP-OCRv5）")
 	case modelmgr.PackPPOCRv5Latin:
-		return tr("拉丁语系（英 / 西 / 法 / 德）")
+		return tr("西欧语专版（PP-OCRv5）")
 	default:
 		if p.Description != "" {
 			return tr(p.Description)
@@ -149,16 +210,135 @@ func ocrPackSizeLabel(p modelmgr.Pack) string {
 		total += f.Bytes
 	}
 	if total > 0 {
-		return fmt.Sprintf("%.1f MB", float64(total)/(1024*1024))
+		mb := float64(total) / (1024 * 1024)
+		if mb >= 100 {
+			return fmt.Sprintf("%.0f MB", mb)
+		}
+		return fmt.Sprintf("%.1f MB", mb)
 	}
 	switch p.ID {
+	case modelmgr.PackPPOCRv5ServerCJK:
+		return "165 MB"
 	case modelmgr.PackPPOCRv5CJK:
 		return "20.5 MB"
 	case modelmgr.PackPPOCRv5Latin:
-		return "11.2 MB"
+		return "12.1 MB"
 	default:
 		return ""
 	}
+}
+
+func ocrPackMeta(p modelmgr.Pack, hasSystem bool) ocrCardMeta {
+	size := ocrPackSizeLabel(p)
+	switch p.ID {
+	case modelmgr.PackPPOCRv5ServerCJK:
+		return ocrCardMeta{
+			title:    ocrPackTitle(p),
+			badge:    tr("最准确"),
+			badgeKnd: ocrBadgeAcc,
+			desc:     tr("中英等 5 种语言 · 模糊扫描、小字与复杂排版更准"),
+			speed:    2,
+			accuracy: 5,
+			accHi:    true,
+			size:     size,
+		}
+	case modelmgr.PackPPOCRv5CJK:
+		m := ocrCardMeta{
+			title:    ocrPackTitle(p),
+			desc:     tr("中英等 5 种语言 · 小巧省内存，普通电脑流畅跑"),
+			speed:    4,
+			accuracy: 3,
+			size:     size,
+		}
+		if !hasSystem {
+			m.badge = tr("推荐")
+			m.badgeKnd = ocrBadgeRec
+		}
+		return m
+	case modelmgr.PackPPOCRv5Latin:
+		return ocrCardMeta{
+			title:    ocrPackTitle(p),
+			desc:     tr("英文等 17 种语言 · 重音符号与词间空格更准"),
+			speed:    4,
+			accuracy: 4,
+			size:     size,
+		}
+	default:
+		return ocrCardMeta{
+			title:    ocrPackTitle(p),
+			desc:     tr(p.Description),
+			speed:    3,
+			accuracy: 3,
+			size:     size,
+		}
+	}
+}
+
+func (a *App) ocrActiveModelID(hasSystem bool) string {
+	cfg := a.ocrSet.cfg
+	installed := func(id string) bool {
+		for _, st := range a.ocrSet.states {
+			if st.Pack.ID == id && st.Status == modelmgr.StatusInstalled {
+				return true
+			}
+		}
+		return false
+	}
+	firstInstalled := func() string {
+		for _, st := range a.ocrSet.states {
+			if st.Status == modelmgr.StatusInstalled {
+				return st.Pack.ID
+			}
+		}
+		return ""
+	}
+	switch cfg.Engine {
+	case ocr.EngineSystem:
+		if hasSystem {
+			return ocrModelSystem
+		}
+	case ocr.EngineONNX:
+		if cfg.Model != "" && installed(cfg.Model) {
+			return cfg.Model
+		}
+		if id := firstInstalled(); id != "" {
+			return id
+		}
+		return ""
+	default: // auto or empty
+		if hasSystem {
+			return ocrModelSystem
+		}
+		if cfg.Model != "" && installed(cfg.Model) {
+			return cfg.Model
+		}
+		return firstInstalled()
+	}
+	return ""
+}
+
+func (a *App) ocrSelectSystem() {
+	a.ocrSet.cfg.Engine = ocr.EngineSystem
+	a.ocrSet.cfg.Model = ""
+	if err := a.ocrModelManager().SaveConfig(a.ocrSet.cfg); err != nil {
+		a.ocrSet.errMsg = err.Error()
+		return
+	}
+	a.ocrSet.errMsg = ""
+	a.ocrSet.msg = ""
+	a.ocrReloadState()
+}
+
+func (a *App) ocrSelectLocalPack(packID string) {
+	a.ocrSet.cfg.Engine = ocr.EngineONNX
+	a.ocrSet.cfg.Model = packID
+	if err := a.ocrModelManager().SaveConfig(a.ocrSet.cfg); err != nil {
+		a.ocrSet.errMsg = err.Error()
+		return
+	}
+	a.ocrSet.errMsg = ""
+	a.ocrSet.msg = ""
+	a.ocrReloadState()
 }
 
 func (a *App) settingsOCR(c *ui.Context) {
@@ -169,54 +349,23 @@ func (a *App) settingsOCR(c *ui.Context) {
 	m := margin(t)
 	hasSystem := ocrAvailableFn()
 
-	a.settingsHead(c, tr("文字识别"), tr("离线识别扫描版 PDF，写入可搜索的文字层。"))
+	a.settingsHead(c, tr("文字识别"), tr("离线识别扫描版 PDF，生成可搜索文字层。"))
 
 	ocrOn := a.ocrOn()
-	a.settingsCard(c, func() {
-		if a.settingsSwitchRow(c, "ocr.on", tr("启用离线文字识别（OCR）"), tr("关闭后隐藏扫描件 PDF 的识别提示条和右键菜单入口"), &ocrOn) {
-			a.setOCROn(ocrOn)
-		}
-	})
 	if !ocrOn {
+		a.settingsCard(c, func() {
+			if a.settingsSwitchRow(c, "ocr.on", tr("启用离线文字识别（OCR）"), tr("关闭后隐藏扫描件 PDF 的识别提示条和右键菜单入口"), &ocrOn) {
+				a.setOCROn(ocrOn)
+			}
+		})
 		return
 	}
 
-	if !hasSystem {
-		ui.Row(c).FillWidth().Padding(9, 14).Gap(8).Radius(8).AlignItems(ui.Center).
-			Background(m.Warn.Alpha(0.10)).Border(1, m.Warn.Alpha(0.24)).Children(func() {
-			ui.Icon(c, icons.Get("info")).FontSize(14).TextColor(m.Warn).Shrink(0)
-			ui.Text(c, tr("当前系统没有内置文字识别。下载下方的本地模型即可离线使用。")).
-				FontSize(12).LineHeight(1.4).Grow(1).Shrink(1)
-		})
-	}
-
-	// Card 1: Core recognition controls (R2-A clean single-line rows).
+	// Card 1: Core OCR controls (compact, R2-A).
 	a.settingsCard(c, func() {
-		engIdx := 0
-		switch a.ocrSet.cfg.Engine {
-		case ocr.EngineSystem:
-			engIdx = 1
-		case ocr.EngineONNX:
-			engIdx = 2
+		if a.settingsSwitchRow(c, "ocr.on", tr("启用离线文字识别（OCR）"), "", &ocrOn) {
+			a.setOCROn(ocrOn)
 		}
-		a.settingsRow(c, tr("识别引擎"), "", func() {
-			if ui.Segmented(c.Key("ocr.engine"), &engIdx, tr("自动"), tr("系统"), tr("本地模型")).
-				FontSize(settingsRowLabel).Background(marginColor(t)).Label(tr("识别引擎")).Changed() {
-				next := ocr.EngineAuto
-				switch engIdx {
-				case 1:
-					next = ocr.EngineSystem
-				case 2:
-					next = ocr.EngineONNX
-				}
-				a.ocrSet.cfg.Engine = next
-				if err := a.ocrModelManager().SaveConfig(a.ocrSet.cfg); err != nil {
-					a.ocrSet.errMsg = err.Error()
-				} else {
-					a.ocrSet.errMsg = ""
-				}
-			}
-		})
 
 		a.settingsRowSep(c)
 
@@ -253,48 +402,79 @@ func (a *App) settingsOCR(c *ui.Context) {
 		}
 	})
 
-	// Section: Local models (R2-A compact rows + right-aligned Scan Local button).
-	a.settingsCap(c, tr("本地模型"), func() {
-		if ui.Button(c.Key("ocr.scan.open"), tr("扫描本机…")).Clicked() {
+	if !hasSystem {
+		ui.Row(c).FillWidth().Padding(9, 14).Gap(8).Radius(8).AlignItems(ui.Center).
+			Background(m.Warn.Alpha(0.10)).Border(1, m.Warn.Alpha(0.24)).Children(func() {
+			ui.Icon(c, icons.Get("info")).FontSize(14).TextColor(m.Warn).Shrink(0)
+			ui.Text(c, tr("当前系统没有内置文字识别。下载下方的本地模型即可离线使用。")).
+				FontSize(12).LineHeight(1.4).Grow(1).Shrink(1)
+		})
+	}
+
+	// Section: Unified OCR Models (Hex-inspired inline cards with 5-bar speed/accuracy comparison).
+	a.settingsCap(c, tr("识别模型"), func() {
+		if ui.Button(c.Key("ocr.scan.open"), tr("导入本机…")).Clicked() {
 			a.ocrOpenScanModal()
 		}
 	})
-	a.settingsCard(c, func() {
-		for i, st := range a.ocrSet.states {
-			if i > 0 {
-				a.settingsRowSep(c)
-			}
-			a.ocrModelRow(c, st, i == 0)
+
+	activeID := a.ocrActiveModelID(hasSystem)
+	anyLocalInstalled := false
+	for _, st := range a.ocrSet.states {
+		if st.Status == modelmgr.StatusInstalled {
+			anyLocalInstalled = true
+			break
+		}
+	}
+
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		if hasSystem {
+			a.ocrSystemCard(c, activeID == ocrModelSystem)
+		}
+		for _, st := range a.ocrSet.states {
+			a.ocrLocalModelCard(c, st, activeID == st.Pack.ID, hasSystem)
 		}
 	})
 
-	// Card 3: Collapsible Advanced (Runtime · Mirrors).
-	a.settingsCard(c, func() {
-		hdr := ui.ButtonBase(c.Key("ocr.adv.toggle")).FillWidth().Padding(9, 14).MinHeight(40).
-			Gap(8).AlignItems(ui.Center).Label(tr("运行库 · 镜像源"))
-		hovered := hdr.Hovered()
-		hoverFade(hdr, hovered)
-		if hovered {
-			hdr.Background(t.SurfaceHover)
+	// Gentle inline runtime notice only when a local model is active/installed
+	// and ONNX Runtime has not been configured yet.
+	if (anyLocalInstalled || (activeID != "" && activeID != ocrModelSystem)) && !a.ocrSet.hasRuntime {
+		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).Radius(8).AlignItems(ui.Center).
+			Background(m.Warn.Alpha(0.10)).Border(1, m.Warn.Alpha(0.24)).Children(func() {
+			ui.Icon(c, icons.Get("info")).FontSize(14).TextColor(m.Warn).Shrink(0)
+			ui.Text(c, tr("本地模型需配合离线推理运行库使用")).
+				FontSize(12).LineHeight(1.4).Grow(1).Shrink(1)
+			if ui.Button(c.Key("ocr.rt.goto"), tr("去配置")).Clicked() {
+				a.ocrSet.advOpen = true
+			}
+		})
+	}
+
+	// Quiet Advanced disclosure (Hex style, left-aligned under cards).
+	ui.Row(c).FillWidth().Padding(2, 0, 0, 0).Children(func() {
+		advBtn := ui.ButtonBase(c.Key("ocr.adv.toggle")).Padding(6, 4).Gap(5).Radius(6).
+			AlignItems(ui.Center).Label(tr("高级设置"))
+		if advBtn.Hovered() {
+			advBtn.Background(m.Fill)
 		}
-		hdr.Children(func() {
-			ui.Text(c, tr("高级")).FontSize(settingsRowLabel).TextColor(t.TextMuted).Grow(1)
-			ui.Text(c, tr("运行库 · 镜像源")).FontSize(12).TextColor(t.TextMuted)
+		advBtn.Children(func() {
 			ic := "chevron-right"
 			if a.ocrSet.advOpen {
 				ic = "chevron-down"
 			}
-			ui.Icon(c, icons.Get(ic)).FontSize(14).TextColor(t.TextMuted)
+			ui.Icon(c, icons.Get(ic)).FontSize(13).TextColor(t.TextMuted)
+			ui.Text(c, tr("高级")).FontSize(12.5).TextColor(t.TextMuted)
 		})
-		if hdr.Clicked() {
+		if advBtn.Clicked() {
 			a.ocrSet.advOpen = !a.ocrSet.advOpen
 		}
-
-		if a.ocrSet.advOpen {
-			a.settingsRowSep(c)
-			a.ocrAdvancedBody(c)
-		}
 	})
+
+	if a.ocrSet.advOpen {
+		a.settingsCard(c, func() {
+			a.ocrAdvancedBody(c)
+		})
+	}
 
 	if a.ocrSet.errMsg != "" {
 		ui.Text(c, a.ocrSet.errMsg).FontSize(12).TextColor(t.Danger).Padding(4, 2)
@@ -305,37 +485,198 @@ func (a *App) settingsOCR(c *ui.Context) {
 	a.ocrScanDialog(c)
 }
 
-func (a *App) ocrModelRow(c *ui.Context, st modelmgr.PackState, isPrimary bool) {
+func (a *App) ocrModelCardShell(c *ui.Context, active bool, body func()) {
+	t := c.Theme()
+	bg := t.Surface
+	border := t.Border
+	if active {
+		alpha := float32(0.05)
+		borderAlpha := float32(0.45)
+		if t.Dark {
+			alpha = 0.085
+			borderAlpha = 0.56
+		}
+		bg = t.Accent.Alpha(alpha)
+		border = t.Accent.Alpha(borderAlpha)
+	}
+	ui.Column(c).FillWidth().Padding(11, 14).Gap(6).Radius(10).
+		Background(bg).Border(1, border).Children(body)
+}
+
+func (a *App) ocrBadge(c *ui.Context, label string, kind ocrBadgeKind) {
+	if label == "" {
+		return
+	}
 	t := c.Theme()
 	m := margin(t)
-	title := ocrPackTitle(st.Pack)
-	sizeText := ocrPackSizeLabel(st.Pack)
+	var bg, border, fg ui.Color
+	switch kind {
+	case ocrBadgeRec:
+		bg = m.AccentSoft
+		border = t.Accent.Alpha(0.28)
+		fg = t.Accent
+	case ocrBadgeAcc:
+		bg = m.Warn.Alpha(0.13)
+		border = m.Warn.Alpha(0.28)
+		fg = m.Warn
+	default:
+		bg = m.Fill
+		border = m.Separator
+		fg = m.InkSecondary
+	}
+	ui.Box(c).Padding(2, 7).Radius(5).Background(bg).Border(1, border).Children(func() {
+		ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
+	})
+}
 
-	if task := a.ocrSet.dl[st.Pack.ID]; task != nil {
-		ui.Column(c).FillWidth().Gap(6).Padding(10, 14).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).Children(func() {
-					ui.Text(c, title).FontSize(settingsRowLabel)
-					if task.total > 0 {
-						ui.Text(c, fmt.Sprintf("%.1f / %.1f MB",
-							float64(task.downloaded)/(1024*1024),
-							float64(task.total)/(1024*1024))).
-							FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
-					}
-				})
-				if ui.Button(c.Key("ocr.pause."+st.Pack.ID), tr("暂停")).Clicked() {
-					task.cleanOnEnd = false
-					if task.cancel != nil {
-						task.cancel()
-					}
+func (a *App) ocrMetricBars(c *ui.Context, label string, score int, active, highlight bool) {
+	t := c.Theme()
+	m := margin(t)
+	fill := m.InkSecondary
+	if active {
+		fill = t.Accent
+	} else if highlight {
+		fill = m.Warn
+	}
+	empty := m.FillStrong
+	ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
+		ui.Text(c, label).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+		ui.Row(c).AlignItems(ui.Center).Gap(2.5).Children(func() {
+			for i := 1; i <= 5; i++ {
+				col := empty
+				if i <= score {
+					col = fill
 				}
-				if ui.Button(c.Key("ocr.cancel."+st.Pack.ID), tr("取消")).Clicked() {
-					task.cleanOnEnd = true
-					if task.cancel != nil {
-						task.cancel()
+				ui.Box(c).Size(11, 5).Radius(2).Background(col)
+			}
+		})
+	})
+}
+
+func (a *App) ocrActivePill(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 4).Shrink(0).Children(func() {
+		ui.Box(c).Size(7, 7).Radius(4).Background(t.Accent)
+		ui.Text(c, tr("使用中")).FontSize(12.5).FontWeight(600).TextColor(t.Text).SingleLine()
+	})
+}
+
+func (a *App) ocrSystemCard(c *ui.Context, active bool) {
+	t := c.Theme()
+	meta := ocrSystemMeta()
+	a.ocrModelCardShell(c, active, func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(7).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, meta.title).FontSize(settingsRowLabel).FontWeight(600).SingleLine()
+				a.ocrBadge(c, meta.badge, meta.badgeKnd)
+			})
+			if active {
+				a.ocrActivePill(c)
+			} else if ui.Button(c.Key("ocr.use.system"), tr("使用")).Clicked() {
+				a.ocrSelectSystem()
+			}
+		})
+		ui.Text(c, meta.desc).FontSize(settingsRowDesc).LineHeight(1.38).TextColor(t.TextMuted)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(18).Padding(2, 0, 0, 0).Children(func() {
+			a.ocrMetricBars(c, tr("速度"), meta.speed, active, false)
+			a.ocrMetricBars(c, tr("精度"), meta.accuracy, active, false)
+			ui.Spacer(c)
+			ui.Text(c, meta.size).FontSize(11.5).FontWeight(500).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+		})
+	})
+}
+
+func (a *App) ocrLocalModelCard(c *ui.Context, st modelmgr.PackState, active, hasSystem bool) {
+	t := c.Theme()
+	meta := ocrPackMeta(st.Pack, hasSystem)
+	task := a.ocrSet.dl[st.Pack.ID]
+
+	a.ocrModelCardShell(c, active && task == nil, func() {
+		// Top row: model name + optional badge + right-side action/state
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(7).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, meta.title).FontSize(settingsRowLabel).FontWeight(600).SingleLine()
+				a.ocrBadge(c, meta.badge, meta.badgeKnd)
+			})
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
+				switch {
+				case task != nil:
+					if ui.Button(c.Key("ocr.pause."+st.Pack.ID), tr("暂停")).Clicked() {
+						task.cleanOnEnd = false
+						if task.cancel != nil {
+							task.cancel()
+						}
+					}
+					if ui.Button(c.Key("ocr.cancel."+st.Pack.ID), tr("取消")).Clicked() {
+						task.cleanOnEnd = true
+						if task.cancel != nil {
+							task.cancel()
+						}
+					}
+
+				case st.Status == modelmgr.StatusInstalled:
+					rmLabel := tr("删除")
+					if st.External {
+						rmLabel = tr("解除")
+					}
+					if active {
+						if st.External {
+							if ui.Button(c.Key("ocr.rm."+st.Pack.ID), rmLabel).Clicked() {
+								a.ocrRemovePack(st.Pack.ID, hasSystem)
+							}
+						}
+						a.ocrActivePill(c)
+					} else {
+						if ui.Button(c.Key("ocr.rm."+st.Pack.ID), rmLabel).Clicked() {
+							a.ocrRemovePack(st.Pack.ID, hasSystem)
+						}
+						if ui.Button(c.Key("ocr.use."+st.Pack.ID), tr("使用")).Clicked() {
+							a.ocrSelectLocalPack(st.Pack.ID)
+						}
+					}
+
+				case st.Status == modelmgr.StatusCorrupted:
+					if ui.Button(c.Key("ocr.repair."+st.Pack.ID), tr("重新下载")).Clicked() {
+						a.ocrStartDownload(st.Pack.ID)
+					}
+
+				case st.Status == modelmgr.StatusIncomplete:
+					if ui.PrimaryButton(c.Key("ocr.resume."+st.Pack.ID), tr("继续下载")).Clicked() {
+						a.ocrStartDownload(st.Pack.ID)
+					}
+
+				default: // StatusNotInstalled
+					if ui.Button(c.Key("ocr.dl."+st.Pack.ID), tr("下载")).Clicked() {
+						a.ocrStartDownload(st.Pack.ID)
 					}
 				}
 			})
+		})
+
+		// Description line (or status error/resume detail)
+		desc := meta.desc
+		descColor := t.TextMuted
+		switch {
+		case task == nil && st.Status == modelmgr.StatusCorrupted:
+			desc = tr("校验未通过，未启用")
+			descColor = t.Danger
+		case task == nil && st.Status == modelmgr.StatusIncomplete:
+			desc = trf("已下载 %.1f MB · 可继续", float64(st.PartialSize)/(1024*1024))
+		case st.Status == modelmgr.StatusInstalled && st.External:
+			desc += " · " + tr("引用本机已有文件")
+		}
+		ui.Text(c, desc).FontSize(settingsRowDesc).LineHeight(1.38).TextColor(descColor)
+
+		// Metrics row: 5-segment speed & accuracy bars + right-aligned size
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(18).Padding(2, 0, 0, 0).Children(func() {
+			a.ocrMetricBars(c, tr("速度"), meta.speed, active && task == nil, false)
+			a.ocrMetricBars(c, tr("精度"), meta.accuracy, active && task == nil, meta.accHi)
+			ui.Spacer(c)
+			ui.Text(c, meta.size).FontSize(11.5).FontWeight(500).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+		})
+
+		// Active download progress bar
+		if task != nil {
 			ratio := 0.0
 			if task.total > 0 {
 				ratio = float64(task.downloaded) / float64(task.total)
@@ -343,94 +684,58 @@ func (a *App) ocrModelRow(c *ui.Context, st modelmgr.PackState, isPrimary bool) 
 					ratio = 1
 				}
 			}
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Progress(c, ratio).Grow(1).Label(title)
-				ui.Text(c, fmt.Sprintf("%d%%", int(ratio*100))).FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
+			progressText := fmt.Sprintf("%d%%", int(ratio*100))
+			if task.total > 0 {
+				progressText = fmt.Sprintf("%.1f / %.1f MB · %d%%",
+					float64(task.downloaded)/(1024*1024),
+					float64(task.total)/(1024*1024),
+					int(ratio*100))
+			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(3, 0, 0, 0).Children(func() {
+				ui.Progress(c, ratio).Grow(1).Label(meta.title)
+				ui.Text(c, progressText).FontSize(11.5).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 			})
-		})
+		}
+	})
+}
+
+func (a *App) ocrRemovePack(packID string, hasSystem bool) {
+	mgr := a.ocrModelManager()
+	wasSelected := a.ocrSet.cfg.Model == packID
+	if err := mgr.Remove(packID); err != nil {
+		a.ocrSet.errMsg = err.Error()
 		return
 	}
-
-	switch st.Status {
-	case modelmgr.StatusInstalled:
-		desc := sizeText
-		if st.External {
-			if desc != "" {
-				desc += " · " + tr("引用本机已有文件")
-			} else {
-				desc = tr("引用本机已有文件")
-			}
+	if wasSelected && hasSystem {
+		if cfg, err := mgr.LoadConfig(); err == nil {
+			cfg.Engine = ocr.EngineSystem
+			cfg.Model = ""
+			_ = mgr.SaveConfig(cfg)
 		}
-		a.settingsRow(c, title, desc, func() {
-			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(7, 7).Radius(4).Background(m.OK)
-				ui.Text(c, tr("已就绪")).FontSize(12).TextColor(t.TextMuted)
-			})
-			rmLabel := tr("删除")
-			if st.External {
-				rmLabel = tr("解除")
-			}
-			if ui.Button(c.Key("ocr.rm."+st.Pack.ID), rmLabel).Clicked() {
-				if err := a.ocrModelManager().Remove(st.Pack.ID); err != nil {
-					a.ocrSet.errMsg = err.Error()
-				} else {
-					a.ocrSet.errMsg = ""
-					a.ocrReloadState()
-				}
-			}
-		})
-
-	case modelmgr.StatusCorrupted:
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(44).Children(func() {
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, title).FontSize(settingsRowLabel)
-				ui.Text(c, tr("校验未通过，未启用")).FontSize(12).TextColor(t.Danger)
-			})
-			if ui.Button(c.Key("ocr.repair."+st.Pack.ID), tr("重新下载")).Clicked() {
-				a.ocrStartDownload(st.Pack.ID)
-			}
-		})
-
-	case modelmgr.StatusIncomplete:
-		desc := trf("已下载 %.1f MB · 可继续", float64(st.PartialSize)/(1024*1024))
-		a.settingsRow(c, title, desc, func() {
-			if ui.PrimaryButton(c.Key("ocr.resume."+st.Pack.ID), tr("继续下载")).Clicked() {
-				a.ocrStartDownload(st.Pack.ID)
-			}
-		})
-
-	default: // StatusNotInstalled
-		a.settingsRow(c, title, sizeText, func() {
-			if isPrimary {
-				if ui.PrimaryButton(c.Key("ocr.dl."+st.Pack.ID), tr("下载")).Clicked() {
-					a.ocrStartDownload(st.Pack.ID)
-				}
-			} else {
-				if ui.Button(c.Key("ocr.dl."+st.Pack.ID), tr("下载")).Clicked() {
-					a.ocrStartDownload(st.Pack.ID)
-				}
-			}
-		})
 	}
+	a.ocrSet.errMsg = ""
+	a.ocrReloadState()
 }
 
 func (a *App) ocrAdvancedBody(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(10).Padding(10, 14).Children(func() {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, tr("ONNX 运行库路径")).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, tr("推理运行库路径")).FontSize(12).TextColor(t.TextMuted)
 			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.TextInput(c.Key("ocr.adv.rtpath"), &a.ocrSet.rtPath).Grow(1).
-					Placeholder(modelmgr.CurrentRuntimeLibraryName()).Label(tr("ONNX 运行库路径"))
+					Placeholder(modelmgr.CurrentRuntimeLibraryName()).Label(tr("推理运行库路径"))
 				if ui.Button(c.Key("ocr.adv.rtpick"), tr("浏览…")).Clicked() {
 					a.ocrPickRuntimeFile()
 				}
 			})
-		})
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, tr("运行库 SHA-256（可选）")).FontSize(12).TextColor(t.TextMuted)
-			ui.TextInput(c.Key("ocr.adv.rtsha"), &a.ocrSet.rtSHA).FillWidth().
-				Placeholder(tr("留空将在保存时自动计算并锁定 SHA-256")).Label(tr("运行库 SHA-256（可选）"))
+			if a.ocrSet.rtSHA != "" {
+				short := a.ocrSet.rtSHA
+				if len(short) > 16 {
+					short = short[:16] + "…"
+				}
+				ui.Text(c, tr("已自动锁定 SHA-256：")+short).FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum")
+			}
 		})
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			ui.Text(c, tr("自定义镜像源（可选）")).FontSize(12).TextColor(t.TextMuted)
@@ -472,7 +777,13 @@ func (a *App) ocrSaveAdvanced() {
 	rtPath := strings.TrimSpace(a.ocrSet.rtPath)
 	rtSHA := strings.TrimSpace(a.ocrSet.rtSHA)
 	if rtPath != "" {
-		pinned, err := modelmgr.PinRuntime(rtPath, rtSHA)
+		// Recompute & pin SHA-256 automatically whenever a new runtime path is
+		// chosen; re-verify existing pin if the path is unchanged.
+		expected := ""
+		if rtPath == strings.TrimSpace(a.ocrSet.cfg.RuntimePath) {
+			expected = rtSHA
+		}
+		pinned, err := modelmgr.PinRuntime(rtPath, expected)
 		if err != nil {
 			a.ocrSet.errMsg = err.Error()
 			return
@@ -537,6 +848,14 @@ func (a *App) ocrStartDownload(packID string) {
 				a.ocrSet.errMsg = ""
 			} else if err != nil && ctx.Err() == nil {
 				a.ocrSet.errMsg = err.Error()
+			} else if err == nil {
+				// Auto-activate the newly downloaded model when runtime is ready
+				// (or select it cleanly so user sees it active immediately).
+				if cfg, cerr := mgr.LoadConfig(); cerr == nil {
+					cfg.Engine = ocr.EngineONNX
+					cfg.Model = packID
+					_ = mgr.SaveConfig(cfg)
+				}
 			}
 			a.ocrReloadState()
 		})
