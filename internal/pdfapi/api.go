@@ -60,9 +60,11 @@ type RenderRequest struct {
 }
 
 type Quad struct {
-	Text  string
-	Rects []Rect
-	Size  float32
+	Text   string
+	Rects  []Rect
+	Size   float32
+	OCR    bool
+	Hyphen bool
 }
 
 type OutlineItem struct {

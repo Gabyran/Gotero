@@ -6,6 +6,7 @@ import (
 	"image"
 	"math"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -466,15 +467,54 @@ func linesToOCRWords(lines []ocr.Line, m geom.Matrix) []zotero.OCRWord {
 		if len(ws) == 0 {
 			ws = []ocr.Word{{Text: line.Text, Bounds: line.Bounds}}
 		}
+		lb := line.Bounds
+		var hs []int
+		minMidY, maxMidY := math.MaxInt, math.MinInt
 		for _, word := range ws {
 			if word.Text == "" || word.Bounds.Empty() {
 				continue
 			}
+			if lb.Empty() {
+				lb = word.Bounds
+			} else if line.Bounds.Empty() {
+				lb = lb.Union(word.Bounds)
+			}
+			midY := (word.Bounds.Min.Y + word.Bounds.Max.Y) / 2
+			if midY < minMidY {
+				minMidY = midY
+			}
+			if midY > maxMidY {
+				maxMidY = midY
+			}
+			hs = append(hs, word.Bounds.Dy())
+		}
+		useLineY := false
+		uniformH := 0
+		if len(hs) > 1 && lb.Dx() > lb.Dy() && lb.Dy() > 0 {
+			lineH := lb.Dy()
+			if maxMidY-minMidY <= max(lineH/2, 4) {
+				useLineY = true
+			} else {
+				slices.Sort(hs)
+				uniformH = min(max(hs[(len(hs)*3)/4], 1), lineH)
+			}
+		}
+		for _, word := range ws {
+			if word.Text == "" || word.Bounds.Empty() {
+				continue
+			}
+			y0, y1 := float64(word.Bounds.Min.Y), float64(word.Bounds.Max.Y)
+			if useLineY {
+				y0, y1 = float64(lb.Min.Y), float64(lb.Max.Y)
+			} else if uniformH > 0 {
+				mid := float64(word.Bounds.Min.Y+word.Bounds.Max.Y) / 2
+				y0, y1 = mid-float64(uniformH)/2, mid+float64(uniformH)/2
+			}
 			r := m.TransformRect(geom.Rect{
 				X0: float64(word.Bounds.Min.X),
-				Y0: float64(word.Bounds.Min.Y),
+				Y0: y0,
 				X1: float64(word.Bounds.Max.X),
-				Y1: float64(word.Bounds.Max.Y),
+				Y1: y1,
 			})
 			words = append(words, zotero.OCRWord{Text: word.Text, Rect: [4]float64{r.X0, r.Y0, r.X1, r.Y1}})
 		}

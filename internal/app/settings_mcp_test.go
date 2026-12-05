@@ -6,47 +6,64 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
+	"gotero/internal/mcpclients"
 	"gotero/internal/mcpserver"
 )
 
-func mcpSettingsTester(t *testing.T) (*App, *ui.Tester) {
+func sandboxMCPEnv(t *testing.T) mcpclients.Env {
+	t.Helper()
+	return mcpclients.Env{
+		Home:         t.TempDir(),
+		OS:           "darwin",
+		Endpoint:     mcpEndpoint(),
+		StdioCommand: "/Applications/Gotero.app/Contents/MacOS/gotero",
+		StdioArgs:    []string{"mcp"},
+	}
+}
+
+func mcpSettingsTester(t *testing.T) (*App, *ui.Tester, mcpclients.Env) {
 	t.Helper()
 	a := prefsTestApp(t)
+	env := sandboxMCPEnv(t)
+	a.set.mcpEnv = func() mcpclients.Env { return env }
 	a.openPluginPage(builtinPluginKey("mcp"))
-	tt := ui.NewTester(a.settingsView, 760, 1000)
+	tt := ui.NewTester(a.settingsView, 760, 900)
 	tt.Frame()
-	return a, tt
+	return a, tt, env
 }
 
 const mcpPageSwitch = "启用 AI 工具连接"
 
 func TestSettingsMCPHiddenByDefault(t *testing.T) {
-	a, tt := mcpSettingsTester(t)
+	a, tt, _ := mcpSettingsTester(t)
 	if a.st.PrefBool(prefMCPEnabled, false) || a.st.Pref(prefMCPEnabled, "") != "" {
 		t.Fatal("mcp.enabled 默认是开的")
 	}
-	if tt.HasText(mcpEndpoint()) || tt.HasText("地址：") {
+	if tt.HasText(mcpEndpoint()) || tt.HasText("HTTP 地址") {
 		t.Fatalf("关闭时显示了地址：%v", tt.Texts())
 	}
-	if tt.HasText(mcpCommand(mcpEndpoint())) || tt.HasText("复制命令") {
-		t.Fatalf("关闭时显示了 Claude Code 命令：%v", tt.Texts())
+	if tt.HasText(mcpStdioCommand()) || tt.HasText("stdio 命令") {
+		t.Fatalf("关闭时显示了 stdio 命令：%v", tt.Texts())
 	}
-	if tt.HasText("复制配置") {
-		t.Fatalf("关闭时显示了 Cursor 配置：%v", tt.Texts())
+	if tt.HasText("连接 Agent") {
+		t.Fatalf("关闭时显示了连接 Agent 入口：%v", tt.Texts())
 	}
-	if !tt.HasText("启用 AI 工具连接") || !tt.HasText("开启") {
+	if !tt.HasText(mcpPageSwitch) || !tt.HasText("开启") {
 		t.Fatalf("关闭时缺少开关或开启按钮：%v", tt.Texts())
 	}
 }
 
-func TestSettingsMCPToggleWritesPref(t *testing.T) {
-	a, tt := mcpSettingsTester(t)
+func TestSettingsMCPToggleAndAgentAgnosticCard(t *testing.T) {
+	a, tt, _ := mcpSettingsTester(t)
 	if err := tt.Click(mcpPageSwitch); err != nil {
 		t.Fatal(err)
 	}
@@ -55,14 +72,20 @@ func TestSettingsMCPToggleWritesPref(t *testing.T) {
 		t.Fatalf("打开后 pref = %q", got)
 	}
 	endpoint := mcpEndpoint()
-	if !tt.HasText(endpoint) {
-		t.Fatalf("打开后没有地址：%v", tt.Texts())
+	if !tt.HasText(endpoint) || !tt.HasText("HTTP 地址") {
+		t.Fatalf("打开后缺少 HTTP 地址：%v", tt.Texts())
 	}
-	if !tt.HasText(mcpCommand(endpoint)) {
-		t.Fatalf("打开后没有 Claude Code 命令：%v", tt.Texts())
+	if !tt.HasText(mcpStdioCommand()) || !tt.HasText("stdio 命令") {
+		t.Fatalf("打开后缺少 stdio 命令：%v", tt.Texts())
 	}
-	if !tt.HasText(mcpCursorConfig(endpoint)) {
-		t.Fatalf("打开后没有 Cursor 配置：%v", tt.Texts())
+	if !tt.HasText("连接 Agent") {
+		t.Fatalf("打开后缺少连接 Agent 入口：%v", tt.Texts())
+	}
+	// Agent-specific commands/JSON blocks must no longer be hardcoded inline on the card.
+	for _, legacy := range []string{"claude mcp add", "Cursor（放进 mcp.json）", "复制命令"} {
+		if tt.HasText(legacy) {
+			t.Fatalf("主卡片仍残留硬编码 Agent 文案 %q：%v", legacy, tt.Texts())
+		}
 	}
 
 	if err := tt.Click(mcpPageSwitch); err != nil {
@@ -72,25 +95,25 @@ func TestSettingsMCPToggleWritesPref(t *testing.T) {
 	if got := a.st.Pref(prefMCPEnabled, ""); got != "false" {
 		t.Fatalf("关闭后 pref = %q", got)
 	}
-	if tt.HasText(endpoint) || tt.HasText("复制命令") || tt.HasText("复制配置") {
+	if tt.HasText(endpoint) || tt.HasText(mcpStdioCommand()) || tt.HasText("连接 Agent") {
 		t.Fatalf("关闭后仍然显示连接信息：%v", tt.Texts())
 	}
 }
 
-func TestSettingsMCPCopy(t *testing.T) {
-	a, tt := mcpSettingsTester(t)
+func TestSettingsMCPCopyHTTPAndStdio(t *testing.T) {
+	a, tt, _ := mcpSettingsTester(t)
 	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	endpoint := mcpEndpoint()
 
-	if err := tt.Click("复制"); err != nil {
+	if err := tt.Click("复制 HTTP 地址"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if got := tt.Clipboard(); got != endpoint {
-		t.Fatalf("复制地址得到 %q", got)
+		t.Fatalf("复制 HTTP 地址得到 %q, want %q", got, endpoint)
 	}
 	if !tt.HasText("已复制") {
 		t.Fatalf("复制后没有提示：%v", tt.Texts())
@@ -99,24 +122,120 @@ func TestSettingsMCPCopy(t *testing.T) {
 		t.Fatalf("复制提示写到了主窗口状态：%q", a.status)
 	}
 
-	if err := tt.Click("复制命令"); err != nil {
+	if err := tt.Click("复制 stdio 命令"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := tt.Clipboard(); got != mcpCommand(endpoint) {
-		t.Fatalf("复制命令得到 %q", got)
+	if got := tt.Clipboard(); got != mcpStdioCommand() {
+		t.Fatalf("复制 stdio 命令得到 %q, want %q", got, mcpStdioCommand())
+	}
+}
+
+func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
+	a, tt, env := mcpSettingsTester(t)
+	// Seed installed local agents in sandbox home: Claude Code, Codex, Claude Desktop.
+	if err := os.MkdirAll(filepath.Join(env.Home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(env.Home, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(env.Home, "Library", "Application Support", "Claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	// Open modal.
+	if err := tt.Click("连接 Agent"); err != nil {
+		t.Fatalf("click 连接 Agent: %v", err)
+	}
+	tt.Frame()
+	if !a.set.mcpModalOpen {
+		t.Fatal("弹窗未打开")
+	}
+	for _, want := range []string{"连接 AI 工具", "Claude Code", "Codex", "Claude Desktop", "全部连接"} {
+		if !tt.HasText(want) {
+			t.Fatalf("弹窗缺少 %q：%v", want, tt.Texts())
+		}
 	}
 
-	if err := tt.Click("复制配置"); err != nil {
-		t.Fatal(err)
+	// Toggle Claude Code on.
+	if err := tt.Click("Claude Code"); err != nil {
+		t.Fatalf("toggle Claude Code: %v", err)
 	}
 	tt.Frame()
-	config := tt.Clipboard()
-	if config != mcpCursorConfig(endpoint) {
-		t.Fatalf("复制配置得到 %q", config)
+	raw, err := os.ReadFile(filepath.Join(env.Home, ".claude.json"))
+	if err != nil {
+		t.Fatalf("expected ~/.claude.json written: %v", err)
 	}
-	if !strings.Contains(config, "\n  \"mcpServers\": {\n") {
-		t.Fatalf("配置没有按原型换行缩进：%q", config)
+	if !strings.Contains(string(raw), mcpEndpoint()) {
+		t.Fatalf("~/.claude.json missing endpoint: %s", raw)
+	}
+
+	// Connect remaining via 全部连接.
+	if err := tt.Click("全部连接"); err != nil {
+		t.Fatalf("click 全部连接: %v", err)
+	}
+	tt.Frame()
+	codexRaw, err := os.ReadFile(filepath.Join(env.Home, ".codex", "config.toml"))
+	if err != nil {
+		t.Fatalf("expected ~/.codex/config.toml written: %v", err)
+	}
+	if !strings.Contains(string(codexRaw), "[mcp_servers.gotero]") {
+		t.Fatalf("codex config missing gotero: %s", codexRaw)
+	}
+	cdRaw, err := os.ReadFile(filepath.Join(env.Home, "Library", "Application Support", "Claude", "claude_desktop_config.json"))
+	if err != nil {
+		t.Fatalf("expected claude_desktop_config.json written: %v", err)
+	}
+	if !strings.Contains(string(cdRaw), env.StdioCommand) {
+		t.Fatalf("claude desktop config missing stdio command: %s", cdRaw)
+	}
+
+	// Switch to 其他应用 tab and copy TOML snippet.
+	if err := tt.Click("其他应用"); err != nil {
+		t.Fatalf("switch to 其他应用: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("复制 TOML 配置"); err != nil {
+		t.Fatalf("click 复制 TOML 配置: %v", err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); !strings.Contains(got, "[mcp_servers.gotero]") {
+		t.Fatalf("TOML snippet clipboard = %q", got)
+	}
+
+	// Close modal.
+	if err := tt.Click("完成"); err != nil {
+		t.Fatalf("click 完成: %v", err)
+	}
+	tt.Frame()
+	if a.set.mcpModalOpen {
+		t.Fatal("点击完成后弹窗未关闭")
+	}
+	// Badge on main card shows live connected count "3".
+	if !tt.HasText("3") {
+		t.Fatalf("主卡片未显示已连接数量 3：%v", tt.Texts())
+	}
+
+	// Re-enter modal repeatedly and disconnect Claude Code.
+	if err := tt.Click("连接 Agent"); err != nil {
+		t.Fatalf("re-enter 连接 Agent: %v", err)
+	}
+	tt.Frame()
+	if !a.set.mcpModalOpen || a.set.mcpModalTab != 0 {
+		t.Fatalf("二次进入状态异常: open=%v tab=%d", a.set.mcpModalOpen, a.set.mcpModalTab)
+	}
+	if err := tt.Click("Claude Code"); err != nil {
+		t.Fatalf("disconnect Claude Code: %v", err)
+	}
+	tt.Frame()
+	rawAfter, _ := os.ReadFile(filepath.Join(env.Home, ".claude.json"))
+	if strings.Contains(string(rawAfter), `"gotero"`) {
+		t.Fatalf("关闭开关后 ~/.claude.json 仍残留 gotero: %s", rawAfter)
 	}
 }
 
@@ -145,7 +264,7 @@ func mcpPostBody(t *testing.T, url, body string) (int, string) {
 }
 
 func TestSettingsMCPSwitchGatesConnector(t *testing.T) {
-	a, tt := mcpSettingsTester(t)
+	a, tt, _ := mcpSettingsTester(t)
 	libs, err := a.st.Libraries(context.Background())
 	if err != nil || len(libs) == 0 {
 		t.Fatalf("libraries: %v %d", err, len(libs))
@@ -184,7 +303,7 @@ func TestSettingsMCPSwitchGatesConnector(t *testing.T) {
 }
 
 func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
-	a, tt := mcpSettingsTester(t)
+	a, tt, _ := mcpSettingsTester(t)
 
 	// Hidden when main MCP switch is off.
 	if a.st.PrefBool(prefMCPWriteEnabled, false) {
@@ -208,7 +327,7 @@ func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 	}
 
 	// Copy stdio command.
-	if err := tt.Click("复制 stdio"); err != nil {
+	if err := tt.Click("复制 stdio 命令"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -236,6 +355,8 @@ func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 
 func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
 	a := testApp(t)
+	env := sandboxMCPEnv(t)
+	a.set.mcpEnv = func() mcpclients.Env { return env }
 	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
 		t.Fatal(err)
 	}
@@ -382,4 +503,47 @@ func TestSettingsMCPMountsWhenLibrariesEmpty(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, `"jsonrpc"`) {
 		t.Fatalf("empty libraries /mcp initialize = %d %q", code, body)
 	}
+}
+
+func TestSettingsMCPVisualShots(t *testing.T) {
+	outDir := os.Getenv("GOTERO_MCP_SHOTS")
+	if outDir == "" {
+		t.Skip("set GOTERO_MCP_SHOTS=<dir> to write MCP settings verification screenshots")
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := prefsTestApp(t)
+	env := sandboxMCPEnv(t)
+	_ = os.MkdirAll(filepath.Join(env.Home, ".claude"), 0o755)
+	_ = os.MkdirAll(filepath.Join(env.Home, ".codex"), 0o755)
+	_ = os.MkdirAll(filepath.Join(env.Home, ".cursor"), 0o755)
+	_ = os.MkdirAll(filepath.Join(env.Home, "Library", "Application Support", "Claude"), 0o755)
+	_ = mcpclients.Connect(env, "claude")
+	_ = mcpclients.Connect(env, "codex")
+	a.set.mcpEnv = func() mcpclients.Env { return env }
+	a.openPluginPage(builtinPluginKey("mcp"))
+	_ = a.st.SetPref(prefMCPEnabled, "true")
+	_ = a.st.SetPref(prefMCPWriteEnabled, "true")
+
+	tt := uxNewTester(a.settingsView, 760, 680)
+	tt.Frame()
+	tt.Frame()
+	uxWriteShot(t, tt, outDir, "mcp-01-card.png")
+
+	if err := tt.Click("连接 Agent"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	uxWriteShot(t, tt, outDir, "mcp-02-modal-agents.png")
+
+	if err := tt.Click("其他应用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	uxWriteShot(t, tt, outDir, "mcp-03-modal-other.png")
 }

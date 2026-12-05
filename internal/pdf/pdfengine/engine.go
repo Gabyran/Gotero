@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -218,15 +219,21 @@ func (d *Document) Text(ctx context.Context, page int) ([]pdfapi.Quad, error) {
 		return nil, mapErr(err)
 	}
 	quads := make([]pdfapi.Quad, 0, len(tp.Lines))
+	var sizes []float32
 	for _, ln := range tp.Lines {
 		var q pdfapi.Quad
 		var b strings.Builder
 		var prevRect pdfapi.Rect
 		havePrev := false
 		pendingSpace := false
+		sizes = sizes[:0]
+		totalChars, invChars := 0, 0
 		for i := ln.Start; i < ln.End; i++ {
 			c := &tp.Chars[i]
 			if c.Ignorable || blank(c.Text) {
+				if c.Ignorable && c.LineEnd && !blank(c.Text) {
+					q.Hyphen = true
+				}
 				if (c.Space || blank(c.Text)) && havePrev {
 					pendingSpace = true
 				}
@@ -250,13 +257,27 @@ func (d *Document) Text(ctx context.Context, page int) ([]pdfapi.Quad, error) {
 			if c.Space {
 				pendingSpace = true
 			}
-			if q.Size == 0 {
-				q.Size = float32(c.FontSize)
+			totalChars += n
+			if c.Invisible {
+				invChars += n
+			}
+			if c.FontSize > 0 {
+				sizes = append(sizes, float32(c.FontSize))
 			}
 		}
 		if len(q.Rects) == 0 {
 			continue
 		}
+		if len(sizes) > 0 {
+			slices.Sort(sizes)
+			mid := len(sizes) / 2
+			if len(sizes)%2 == 1 {
+				q.Size = sizes[mid]
+			} else {
+				q.Size = (sizes[mid-1] + sizes[mid]) / 2
+			}
+		}
+		q.OCR = totalChars > 0 && invChars*2 >= totalChars
 		q.Text = b.String()
 		quads = append(quads, q)
 	}

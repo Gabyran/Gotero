@@ -227,7 +227,7 @@ func TestSettingsPanesHaveMasterFeatureToggles(t *testing.T) {
 		{"translate", paneTranslate, "启用 翻译", "翻译服务", prefTranslateOn},
 		{"terms", paneTerms, "启用 术语库", "匹配选项", prefTermsOn},
 		{"ai", paneAI, "启用 AI 问答", "添加服务", prefAIOn},
-		{"ocr", paneOCR, "启用 文字识别", "识别引擎", prefOCROn},
+		{"ocr", paneOCR, "启用 文字识别", "识别模型", prefOCROn},
 	}
 
 	for _, tc := range cases {

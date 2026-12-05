@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo"
+	"gotero/internal/mcpclients"
 )
 
 type settingsState struct {
@@ -73,4 +74,12 @@ type settingsState struct {
 	trMsg  string
 	trRan  func()
 	trDone func()
+
+	mcpEnv           func() mcpclients.Env
+	mcpClientsLoaded bool
+	mcpClients       []mcpclients.Client
+	mcpModalOpen     bool
+	mcpModalTab      int
+	mcpModalMsg      string
+	mcpModalErr      string
 }

@@ -132,12 +132,16 @@ func (a *App) aboutView(c *ui.Context) {
 						}
 					})
 
-					if snap.Status == updateAvailable {
+					if snap.Status == updateDownloading {
+						ui.Box(c).FillWidth().Padding(0, 14, 12, 14).Children(func() {
+							updateProgressBox(c, snap)
+						})
+					}
+
+					if snap.Status == updateAvailable || snap.Status == updateReadyToRelaunch {
 						if notes := strings.TrimSpace(snap.ReleaseNotes); notes != "" {
 							ui.Box(c).FillWidth().Padding(0, 14, 12, 14).Children(func() {
-								ui.Box(c).FillWidth().Padding(8, 10).Radius(6).Background(marginColor(t)).Border(1, m.Separator).Children(func() {
-									ui.Text(c, notes).FontSize(11.5).LineHeight(1.45).TextColor(m.InkSecondary)
-								})
+								renderUpdateChangelog(c, "about-update-cl", notes, 150)
 							})
 						}
 					}

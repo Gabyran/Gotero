@@ -297,9 +297,10 @@ func (a *App) tabChrome(c *ui.Context, body func()) {
 	bar := c.TitleBar()
 	ui.Column(c).Fill().Children(func() {
 		if bar.Height > 0 {
-			ui.Row(c).Height(bar.Height).Padding(0, bar.Right, 0, bar.Left).
+			ui.Row(c).Height(bar.Height).Padding(0, bar.Right+10, 0, bar.Left).AlignItems(ui.Center).
 				Background(m.Margin).DragWindow().Children(func() {
 				ui.Spacer(c)
+				a.updatePill(c)
 			})
 		}
 		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
@@ -314,13 +315,17 @@ func (a *App) marginaliaTabStrip(c *ui.Context) {
 	t := c.Theme()
 	m := margin(t)
 	bar := c.TitleBar()
-	ui.Row(c).Height(max(bar.Height, 34)).Padding(0, bar.Right+10, 0, bar.Left+10).Gap(2).AlignItems(ui.End).
+	h := max(bar.Height, 34)
+	ui.Row(c).Height(h).Padding(0, bar.Right+10, 0, bar.Left+10).Gap(2).AlignItems(ui.End).
 		Background(m.Margin).DragWindow().Label(tr("标签栏")).Children(func() {
 		a.marginaliaTabButton(c, nil, -1)
 		for i, tab := range ts.list {
 			a.marginaliaTabButton(c, tab, i)
 		}
 		ui.Spacer(c)
+		ui.Row(c).Height(h).AlignItems(ui.Center).Shrink(0).Children(func() {
+			a.updatePill(c)
+		})
 	})
 }
 

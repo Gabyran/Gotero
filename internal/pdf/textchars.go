@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"math"
+	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -229,6 +230,7 @@ func (cx *charCtx) char(ev *render.GlyphEvent) (text.Char, bool) {
 		Baseline:    base,
 		Rotation:    rot,
 		Diagonal:    rot%90 != 0,
+		Invisible:   ev.Mode == 3 || strings.Contains(ti.Name, "GoteroOCR"),
 	}, true
 }
 

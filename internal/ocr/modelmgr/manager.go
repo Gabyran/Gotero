@@ -660,7 +660,22 @@ func (m *Manager) Remove(packID string) error {
 		return err
 	}
 	_ = os.RemoveAll(m.stagingDir(p))
+	if err == nil && cfg.Model == p.ID {
+		cfg.Model = ""
+		_ = m.SaveConfig(cfg)
+	}
 	return nil
+}
+
+// HasRuntime reports whether a verified ONNX Runtime shared library is
+// configured (via env or pinned config) and passes SHA-256 verification.
+func (m *Manager) HasRuntime() bool {
+	cfg, err := m.LoadConfig()
+	if err != nil {
+		return false
+	}
+	_, _, err = m.resolveRuntime(cfg)
+	return err == nil
 }
 
 // HasReadyModel reports whether the ONNX Runtime library is verified (with
@@ -739,12 +754,15 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 			}
 		}
 	} else {
-		candidates = append(candidates, routed)
-		if cfg.Model != "" && cfg.Model != routed {
+		// Honor user's explicitly chosen model first whenever it supports the
+		// requested languages (e.g. choosing PP-OCRv5 Server over Mobile for
+		// Chinese/English docs), while preserving script-family safety.
+		if cfg.Model != "" {
 			if p, ok := m.PackByID(cfg.Model); ok && packCompatibleWithLanguages(p, languages) {
 				candidates = append(candidates, cfg.Model)
 			}
 		}
+		candidates = append(candidates, routed)
 		for _, p := range m.packs {
 			if p.Kind == KindModel && packCompatibleWithLanguages(p, languages) {
 				candidates = append(candidates, p.ID)
