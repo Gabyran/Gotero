@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -248,3 +249,56 @@ func TestBilingualSettingsPaneOnOff(t *testing.T) {
 		t.Fatalf("off note missing: %q", tt.Texts())
 	}
 }
+
+func TestBilingualProgressiveLargePDFAndFrame1Virtualization(t *testing.T) {
+	f, err := os.Open("../reader/testdata/big.pdf")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := pdfengine.Engine{}.Open(context.Background(), f, st.Size())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+
+	a := prefsTestApp(t)
+	ms := reader.NewMemoryAnnotations()
+	tab := &readerTab{key: "BIG100", title: "Big.pdf"}
+	r := newNativeReader(doc, nativeOptions{
+		Key:          tab.key,
+		Title:        tab.title,
+		Store:        ms,
+		ViewState:    ms,
+		LibraryID:    1,
+		LibraryType:  "user",
+		ToolbarExtra: func(c *ui.Context) { a.biSegment(c, tab) },
+	})
+	tab.r = r
+	t.Cleanup(tab.closeReader)
+
+	d := a.biDocFor(tab)
+	d.syncPage = 50
+	tt := ui.NewTester(func(c *ui.Context) { d.view(c) }, 1100, 800)
+
+	start := time.Now()
+	d.setMode(biModeRead)
+	biWait(t, tt, "stage1 ready", func() bool {
+		return d.flow != nil && len(d.flow.blocks()) > 0
+	})
+	firstScreen := time.Since(start)
+	firstBuilt := d.flow.builtBlocks
+	biWait(t, tt, "stage2 full doc", func() bool {
+		return d.flow != nil && len(d.blockPage) > 0 && d.blockPage[len(d.blockPage)-1] >= 90
+	})
+	fullBlocks := len(d.flow.blocks())
+	if d.flow.builtBlocks >= fullBlocks/3 {
+		t.Fatalf("expected virtualized rendering, built %d of %d blocks", d.flow.builtBlocks, fullBlocks)
+	}
+	t.Logf("big.pdf (100p): first-screen=%v, frame1-built=%d, full-blocks=%d, full-built=%d", firstScreen, firstBuilt, fullBlocks, d.flow.builtBlocks)
+}
+

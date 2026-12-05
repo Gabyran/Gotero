@@ -243,3 +243,66 @@ func wordBoundary(rs []rune, start, end int) bool {
 func isWordRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
+
+// NewDirect constructs an indexed Doc directly from structured blocks without
+// serializing to HTML and parsing back through net/html.
+func NewDirect(title string, blocks []Block) *Doc {
+	d := &Doc{
+		Title:    title,
+		Blocks:   blocks,
+		blockIDs: make(map[string]int, len(blocks)),
+	}
+	var buf strings.Builder
+	pos := 0
+	for i := range d.Blocks {
+		blk := &d.Blocks[i]
+		blk.Start = pos
+		for _, id := range blk.IDs {
+			if id != "" {
+				if _, exists := d.blockIDs[id]; !exists {
+					d.blockIDs[id] = i
+				}
+			}
+		}
+		if blk.Image != nil {
+			d.images = append(d.images, blk.Image)
+		}
+		if blk.Cells != nil {
+			for ci := range blk.Cells {
+				if ci > 0 {
+					buf.WriteByte('\t')
+					pos++
+				}
+				for si := range blk.Cells[ci] {
+					sp := &blk.Cells[ci][si]
+					sp.Start = pos
+					if sp.Image != nil {
+						d.images = append(d.images, sp.Image)
+					}
+					if sp.Text != "" {
+						buf.WriteString(sp.Text)
+						pos += utf16Len(sp.Text)
+					}
+				}
+			}
+		} else {
+			for si := range blk.Spans {
+				sp := &blk.Spans[si]
+				sp.Start = pos
+				if sp.Image != nil {
+					d.images = append(d.images, sp.Image)
+				}
+				if sp.Text != "" {
+					buf.WriteString(sp.Text)
+					pos += utf16Len(sp.Text)
+				}
+			}
+		}
+		blk.End = pos
+		buf.WriteByte('\n')
+		pos++
+	}
+	d.text = buf.String()
+	return d
+}
+

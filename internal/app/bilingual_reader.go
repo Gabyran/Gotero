@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
 	"image/png"
 	"path/filepath"
 	"strconv"
@@ -36,11 +37,17 @@ const (
 	prefBiLine        = "bilingual.lineHeight"
 	prefBiPrompt      = "bilingual.prompt"
 
-	biConcurrencyDef = 3
+	biConcurrencyDef = 6
+	biConcurrencyMax = 16
 	biFontSizeDef    = 15
 	biFontSizeMin    = 11
 	biFontSizeMax    = 26
 	biCropScale      = 2.5
+
+	biProgressiveThreshold = 24
+	biWindowBefore         = 2
+	biWindowSize           = 20
+	biCropWorkers          = 3
 )
 
 type biMode int
@@ -102,7 +109,7 @@ func (a *App) biTarget() string {
 }
 
 func (a *App) biConcurrency() int {
-	return clampInt(prefInt(a.biPref(prefBiConcurrency, ""), biConcurrencyDef), 1, 8)
+	return clampInt(prefInt(a.biPref(prefBiConcurrency, ""), biConcurrencyDef), 1, biConcurrencyMax)
 }
 
 func (a *App) biStyle() string {
@@ -178,6 +185,40 @@ func (a *App) biTranslator() (bilingual.Translator, string, string, bool) {
 	return fn, aiSvcTitle(p), model, true
 }
 
+func (a *App) biBatchTranslator() (bilingual.BatchTranslator, bilingual.Translator, string, string, bool) {
+	if biTranslateHook != nil {
+		return nil, biTranslateHook, "Test", "test-model", true
+	}
+	p, model, ok := a.biResolve()
+	if !ok {
+		return nil, nil, "", "", false
+	}
+	from := a.biPref(prefBiFrom, "auto")
+	to := a.biTarget()
+	prompt := a.biPref(prefBiPrompt, "")
+	stream := func(ctx context.Context, ms []bilingual.Message, onDelta func(string)) (string, error) {
+		msgs := make([]aichat.Message, len(ms))
+		for i, m := range ms {
+			msgs[i] = aichat.Message{Role: m.Role, Content: m.Content}
+		}
+		return aichat.Stream(ctx, nil, p, model, msgs, onDelta)
+	}
+	return bilingual.NewBatchTranslator(prompt, from, to, stream), nil, aiSvcTitle(p), model, true
+}
+
+func biClassifyErr(err error) (retryable, rateLimited bool) {
+	var ae *aichat.Error
+	if errors.As(err, &ae) {
+		if ae.Status == 429 {
+			return true, true
+		}
+		if ae.Status == 500 || ae.Status == 502 || ae.Status == 503 || ae.Status == 504 || ae.Status == 529 {
+			return true, false
+		}
+	}
+	return false, false
+}
+
 func biErrText(err error, host string) string {
 	if err == nil {
 		return ""
@@ -248,7 +289,15 @@ type biDoc struct {
 	ready   bool
 	failed  string
 	res     pdfreflow.Result
+	flowDoc *flowdoc.Doc
 	labels  []string
+
+	fullReady  bool
+	fullRes    pdfreflow.Result
+	fullDoc    *flowdoc.Doc
+	fullLabels []string
+
+	cropSem chan struct{}
 
 	syncPage int
 	flow     *flowReader
@@ -264,6 +313,9 @@ type biDoc struct {
 
 	job      *bilingual.Job
 	jobSig   string
+	prefSig  string
+	vpFirst  int
+	vpLast   int
 	host     string
 	model    string
 	noModel  bool
@@ -279,7 +331,16 @@ type biDoc struct {
 func (a *App) biDocFor(tab *readerTab) *biDoc {
 	if tab.bi == nil {
 		ctx, cancel := context.WithCancel(context.Background())
-		d := &biDoc{a: a, tab: tab, ctx: ctx, cancel: cancel, refHead: -1}
+		d := &biDoc{
+			a:       a,
+			tab:     tab,
+			ctx:     ctx,
+			cancel:  cancel,
+			refHead: -1,
+			vpFirst: -1,
+			vpLast:  -1,
+			cropSem: make(chan struct{}, biCropWorkers),
+		}
 		if tab.r != nil {
 			d.doc = tab.r.doc
 		}
@@ -350,38 +411,158 @@ func (d *biDoc) build() {
 		return
 	}
 	d.started = true
+	startPage := d.syncPage
 	d.mu.Unlock()
 	doc, ctx := d.doc, d.ctx
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
-		pages, err := pdfreflow.Extract(ctx, doc)
-		res := pdfreflow.Build(pages)
-		labels := make([]string, len(pages))
-		for i, p := range pages {
-			labels[i] = p.Label
+		total := doc.PageCount()
+		if total <= biProgressiveThreshold {
+			pages, err := pdfreflow.Extract(ctx, doc)
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				d.mu.Lock()
+				d.failed = err.Error()
+				d.mu.Unlock()
+				d.wake()
+				return
+			}
+			res := pdfreflow.Build(pages)
+			fdoc := res.FlowDoc()
+			labels := make([]string, len(pages))
+			for i, p := range pages {
+				labels[i] = p.Label
+			}
+			d.mu.Lock()
+			if len(res.Units()) == 0 || fdoc == nil || len(fdoc.Blocks) == 0 {
+				d.failed = "notext"
+			} else {
+				d.res, d.flowDoc, d.labels, d.ready = res, fdoc, labels, true
+			}
+			d.mu.Unlock()
+			d.wake()
+			return
+		}
+
+		// Large PDF: Stage 1 extracts a fast window around the current page so the
+		// reader displays within ~15-40ms; Stage 2 extracts remaining pages in parallel
+		// without duplicating Stage 1 work and upgrades seamlessly.
+		winStart := max(0, startPage-biWindowBefore)
+		winEnd := min(total, winStart+biWindowSize)
+		if winEnd-winStart < biWindowSize && winStart > 0 {
+			winStart = max(0, winEnd-biWindowSize)
+		}
+
+		winPages, err := pdfreflow.ExtractRange(ctx, doc, winStart, winEnd)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			d.mu.Lock()
+			d.failed = err.Error()
+			d.mu.Unlock()
+			d.wake()
+			return
+		}
+
+		winRes := pdfreflow.BuildRange(winPages, winStart, total)
+		winDoc := winRes.FlowDoc()
+		publishedWindow := false
+		if len(winRes.Units()) > 0 && winDoc != nil && len(winDoc.Blocks) > 0 {
+			labels := make([]string, total)
+			for i, p := range winPages {
+				labels[winStart+i] = p.Label
+			}
+			d.mu.Lock()
+			d.res, d.flowDoc, d.labels, d.ready = winRes, winDoc, labels, true
+			d.mu.Unlock()
+			publishedWindow = true
+			d.wake()
+		}
+
+		// Stage 2: extract remaining pages before/after the window and stitch.
+		var before, after []pdfreflow.Page
+		var errBefore, errAfter error
+		var swg sync.WaitGroup
+		if winStart > 0 {
+			swg.Add(1)
+			go func() {
+				defer swg.Done()
+				before, errBefore = pdfreflow.ExtractRange(ctx, doc, 0, winStart)
+			}()
+		}
+		if winEnd < total {
+			swg.Add(1)
+			go func() {
+				defer swg.Done()
+				after, errAfter = pdfreflow.ExtractRange(ctx, doc, winEnd, total)
+			}()
+		}
+		swg.Wait()
+		if ctx.Err() != nil {
+			return
+		}
+		if errBefore != nil || errAfter != nil {
+			if !publishedWindow {
+				err = errBefore
+				if err == nil {
+					err = errAfter
+				}
+				d.mu.Lock()
+				d.failed = err.Error()
+				d.mu.Unlock()
+				d.wake()
+			}
+			return
+		}
+
+		allPages := make([]pdfreflow.Page, 0, total)
+		allPages = append(allPages, before...)
+		allPages = append(allPages, winPages...)
+		allPages = append(allPages, after...)
+
+		fullRes := pdfreflow.Build(allPages)
+		fullDoc := fullRes.FlowDoc()
+		fullLabels := make([]string, len(allPages))
+		for i, p := range allPages {
+			fullLabels[i] = p.Label
 		}
 		d.mu.Lock()
-		switch {
-		case ctx.Err() != nil:
-		case err != nil:
-			d.failed = err.Error()
-		case len(res.Units()) == 0:
-			d.failed = "notext"
-		default:
-			d.res, d.labels, d.ready = res, labels, true
+		if len(fullRes.Units()) == 0 || fullDoc == nil || len(fullDoc.Blocks) == 0 {
+			if !publishedWindow {
+				d.failed = "notext"
+			}
+		} else if !publishedWindow {
+			d.res, d.flowDoc, d.labels, d.ready = fullRes, fullDoc, fullLabels, true
+		} else {
+			d.fullRes, d.fullDoc, d.fullLabels, d.fullReady = fullRes, fullDoc, fullLabels, true
 		}
 		d.mu.Unlock()
 		d.wake()
 	}()
 }
 
-func (d *biDoc) crop(src string) ([]byte, error) {
+func (d *biDoc) cropImage(src string) (image.Image, error) {
 	page, rect, ok := pdfreflow.ParseCrop(src)
 	if !ok || d.doc == nil {
 		return nil, errors.New("bad crop")
 	}
-	img, err := pdfapi.RenderTo(d.ctx, d.doc, pdfapi.RenderRequest{Page: page, Scale: biCropScale, Area: rect})
+	if d.cropSem != nil {
+		select {
+		case d.cropSem <- struct{}{}:
+			defer func() { <-d.cropSem }()
+		case <-d.ctx.Done():
+			return nil, d.ctx.Err()
+		}
+	}
+	return pdfapi.RenderTo(d.ctx, d.doc, pdfapi.RenderRequest{Page: page, Scale: biCropScale, Area: rect})
+}
+
+func (d *biDoc) crop(src string) ([]byte, error) {
+	img, err := d.cropImage(src)
 	if err != nil {
 		return nil, err
 	}
@@ -400,13 +581,71 @@ func (d *biDoc) pageLabel(p int) string {
 	return strconv.Itoa(p + 1)
 }
 
+func (d *biDoc) applyFullUpgrade() {
+	d.mu.Lock()
+	if !d.fullReady {
+		d.mu.Unlock()
+		return
+	}
+	fullRes := d.fullRes
+	fullDoc := d.fullDoc
+	fullLabels := d.fullLabels
+	d.fullReady = false
+	d.fullRes = pdfreflow.Result{}
+	d.fullDoc = nil
+	d.fullLabels = nil
+	d.res = fullRes
+	d.flowDoc = fullDoc
+	d.labels = fullLabels
+	d.mu.Unlock()
+
+	anchorPage := d.syncPage
+	if d.flow != nil {
+		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
+			anchorPage = d.blockPage[i]
+		}
+		d.flow.replaceReflowDoc(fullDoc, 0)
+		d.mapBlocks()
+		targetBlock := 0
+		if anchorPage > 0 {
+			for i, p := range d.blockPage {
+				if p >= anchorPage {
+					targetBlock = i
+					break
+				}
+			}
+		}
+		d.flow.jump = &flowPos{Chapter: 0, Block: targetBlock}
+		d.vpFirst, d.vpLast = -1, -1
+		d.prefSig = ""
+		if d.job != nil {
+			d.job.Close()
+			d.job = nil
+			d.jobSig = ""
+		}
+	}
+}
+
 func (d *biDoc) ensureFlow() bool {
 	if d.flow != nil {
+		d.applyFullUpgrade()
 		return true
 	}
 	d.mu.Lock()
 	ready := d.ready
 	res := d.res
+	fdoc := d.flowDoc
+	if d.fullReady {
+		res = d.fullRes
+		fdoc = d.fullDoc
+		d.res = res
+		d.flowDoc = fdoc
+		d.labels = d.fullLabels
+		d.fullReady = false
+		d.fullRes = pdfreflow.Result{}
+		d.fullDoc = nil
+		d.fullLabels = nil
+	}
 	d.mu.Unlock()
 	if !ready {
 		return false
@@ -421,15 +660,16 @@ func (d *biDoc) ensureFlow() bool {
 		Title:     title,
 		ViewType:  "pdfreflow",
 		ReadOnly:  true,
-		Reflow:    &flowReflow{HTML: res.HTML(), Res: d.crop},
+		Reflow:    &flowReflow{Doc: fdoc, Res: d.crop, ResImage: d.cropImage},
 		Wake:      d.wake,
 		App:       a,
 		Translate: a.trTranslateCards,
 		Extras: &flowExtras{
-			Toolbar: func(c *ui.Context) { a.biSegment(c, d.tab) },
-			Strip:   d.strip,
-			Has:     d.has,
-			After:   d.after,
+			Toolbar:    func(c *ui.Context) { a.biSegment(c, d.tab) },
+			Strip:      d.strip,
+			Has:        d.has,
+			After:      d.after,
+			OnViewport: d.onViewport,
 		},
 	}
 	if a.st != nil {
@@ -582,13 +822,95 @@ func (d *biDoc) buildUnits(whole bool) {
 	}
 }
 
+func (d *biDoc) onViewport(first, last int) {
+	if d.job == nil || d.mode != biModeDual {
+		return
+	}
+	if first == d.vpFirst && last == d.vpLast {
+		return
+	}
+	d.vpFirst, d.vpLast = first, last
+	d.prioritizeForBlockRange(first, last)
+}
+
+func (d *biDoc) prioritizeForBlockRange(first, last int) {
+	if d.job == nil {
+		return
+	}
+	n := len(d.blockRB)
+	if n == 0 {
+		return
+	}
+	first = max(0, min(first, n-1))
+	last = max(first, min(last, n-1))
+	var visible, nearby []string
+	for i := first; i <= last; i++ {
+		for _, ui := range d.anchors[i] {
+			visible = append(visible, d.units[ui].unit.Key)
+		}
+	}
+	nearEnd := min(n-1, last+32)
+	for i := last + 1; i <= nearEnd; i++ {
+		for _, ui := range d.anchors[i] {
+			nearby = append(nearby, d.units[ui].unit.Key)
+		}
+	}
+	nearStart := max(0, first-8)
+	for i := nearStart; i < first; i++ {
+		for _, ui := range d.anchors[i] {
+			nearby = append(nearby, d.units[ui].unit.Key)
+		}
+	}
+	d.job.Prioritize(visible, nearby)
+}
+
+func (d *biDoc) prioritizeAroundSyncPage() {
+	if d.job == nil || len(d.blockPage) == 0 {
+		return
+	}
+	start := 0
+	if d.syncPage > 0 {
+		for i, p := range d.blockPage {
+			if p >= d.syncPage {
+				start = i
+				break
+			}
+		}
+	}
+	d.prioritizeForBlockRange(start, min(len(d.blockPage)-1, start+14))
+}
+
+func (d *biDoc) biPrefSignature() string {
+	a := d.a
+	hook := "0"
+	if biTranslateHook != nil {
+		hook = "1"
+	}
+	return hook + "\x00" +
+		a.biPref(aichat.PrefProviders, "") + "\x00" +
+		a.biPref(prefBiModel, "") + "\x00" +
+		a.biPref(aichat.PrefDefault, "") + "\x00" +
+		a.biPref(prefBiFrom, "auto") + "\x00" +
+		a.biTarget() + "\x00" +
+		a.biPref(prefBiPrompt, "") + "\x00" +
+		a.biPref(prefBiConcurrency, "") + "\x00" +
+		a.biPref(prefBiSkipRefs, "1") + "\x00" +
+		a.biPref(prefBiWholeTables, "1") + "\x00" +
+		d.unitsSig
+}
+
 func (d *biDoc) ensureJob() {
 	a := d.a
 	whole := a.biBool(prefBiWholeTables, true)
 	d.buildUnits(whole)
+	prefSig := d.biPrefSignature()
+	if d.job != nil && d.prefSig == prefSig {
+		return
+	}
+	d.prefSig = prefSig
 	target := a.biTarget()
 	sig := target + "|" + d.unitsSig
-	tr, host, model, ok := a.biTranslator()
+	batchTr, singleTr, host, model, ok := a.biBatchTranslator()
 	d.noModel = !ok
 	if d.job == nil || d.jobSig != sig {
 		if d.job != nil {
@@ -602,43 +924,78 @@ func (d *biDoc) ensureJob() {
 		if title == "" {
 			title = d.tab.title
 		}
+		var classify func(error) (bool, bool)
+		if batchTr != nil {
+			classify = biClassifyErr
+		}
 		d.job = bilingual.NewJob(bilingual.Options{
-			Store:       a.biStore(),
-			Doc:         d.tab.key,
-			Target:      target,
-			Title:       title,
-			Model:       model,
-			Concurrency: a.biConcurrency(),
-			SkipRefs:    a.biBool(prefBiSkipRefs, true),
-			Wake:        d.wake,
+			Store:         a.biStore(),
+			Doc:           d.tab.key,
+			Target:        target,
+			Title:         title,
+			Model:         model,
+			Concurrency:   a.biConcurrency(),
+			SkipRefs:      a.biBool(prefBiSkipRefs, true),
+			Wake:          d.wake,
+			ClassifyError: classify,
 		}, us)
 		d.jobSig = sig
+		d.vpFirst, d.vpLast = -1, -1
 		d.host, d.model = host, model
+		d.prioritizeAroundSyncPage()
 		if ok {
-			d.job.SetTranslator(tr)
-			if a.biBool(prefBiAutostart, true) {
-				d.job.Start(tr)
+			if batchTr != nil {
+				d.job.SetBatchTranslator(batchTr)
+				if a.biBool(prefBiAutostart, true) {
+					if d.job.StartBatch(batchTr) > 0 {
+						d.wasBusy = true
+					}
+				}
+			} else {
+				d.job.SetTranslator(singleTr)
+				if a.biBool(prefBiAutostart, true) {
+					if d.job.Start(singleTr) > 0 {
+						d.wasBusy = true
+					}
+				}
 			}
 		}
 		return
 	}
 	d.job.SetConcurrency(a.biConcurrency())
+	d.job.SetSkipRefs(a.biBool(prefBiSkipRefs, true))
 	if ok && (host != d.host || model != d.model) {
 		d.host, d.model = host, model
 		d.job.SetModel(model)
-		d.job.SetTranslator(tr)
 	}
 	if ok {
-		d.job.SetTranslator(tr)
+		if batchTr != nil {
+			d.job.SetBatchTranslator(batchTr)
+		} else {
+			d.job.SetTranslator(singleTr)
+		}
 	}
 }
 
 func (d *biDoc) startAll() {
-	tr, _, _, ok := d.a.biTranslator()
+	batchTr, singleTr, _, _, ok := d.a.biBatchTranslator()
 	if !ok || d.job == nil {
 		return
 	}
-	d.job.Start(tr)
+	if d.vpFirst >= 0 && d.vpLast >= d.vpFirst {
+		d.prioritizeForBlockRange(d.vpFirst, d.vpLast)
+	} else {
+		d.prioritizeAroundSyncPage()
+	}
+	if batchTr != nil {
+		if d.job.StartBatch(batchTr) > 0 {
+			d.wasBusy = true
+		}
+	} else {
+		if d.job.Start(singleTr) > 0 {
+			d.wasBusy = true
+		}
+	}
 }
 
 func (d *biDoc) has(i int) bool {
@@ -709,9 +1066,13 @@ func (d *biDoc) refsNotice(c *ui.Context) {
 }
 
 func (d *biDoc) ensureTranslator() bool {
-	tr, _, _, ok := d.a.biTranslator()
+	batchTr, singleTr, _, _, ok := d.a.biBatchTranslator()
 	if ok && d.job != nil {
-		d.job.SetTranslator(tr)
+		if batchTr != nil {
+			d.job.SetBatchTranslator(batchTr)
+		} else {
+			d.job.SetTranslator(singleTr)
+		}
 	}
 	return ok
 }
@@ -812,6 +1173,15 @@ func (d *biDoc) card(c *ui.Context, bu biUnit) {
 			return
 		}
 		if st == bilingual.StateWaiting || st == bilingual.StateRunning {
+			if st == bilingual.StateRunning {
+				if live := d.job.Partial(key); live != "" {
+					t := d.textStyle(ui.Text(c, live), heading)
+					if bu.title {
+						t.TextAlign(ui.Center).FillWidth()
+					}
+					return
+				}
+			}
 			ink := d.inkColor()
 			lines := []float32{1, 0.62}
 			if heading {

@@ -303,12 +303,32 @@ func (r *Renderer) glyphMatrix(f *font.Font, g *font.Glyph) geom.Matrix {
 
 func (r *Renderer) drawGlyph(f *font.Font, g *font.Glyph) {
 	ts := &r.gs.text
-	gm := r.glyphMatrix(f, g)
 	mode := ts.render
+	if r.opt.NoPaint {
+		if r.opt.OnGlyph != nil {
+			if r.opt.TextCompat {
+				r.glyphEv = GlyphEvent{
+					Font:     f,
+					Glyph:    g,
+					Mode:     mode,
+					TM:       ts.tm,
+					CTM:      r.gs.ctm,
+					FontSize: ts.size,
+					HScale:   ts.hscale,
+					Rise:     ts.rise,
+				}
+				r.opt.OnGlyph(&r.glyphEv)
+			} else {
+				r.emitGlyph(f, g, r.glyphMatrix(f, g), mode)
+			}
+		}
+		return
+	}
+	gm := r.glyphMatrix(f, g)
 	if r.opt.OnGlyph != nil {
 		r.emitGlyph(f, g, gm, mode)
 	}
-	if r.opt.NoPaint || !r.visible() || r.opt.NoText {
+	if !r.visible() || r.opt.NoText {
 		return
 	}
 	if f.Type3 != nil {
@@ -431,6 +451,20 @@ func (r *Renderer) drawType3(f *font.Font, g *font.Glyph, gm geom.Matrix) {
 
 func (r *Renderer) emitGlyph(f *font.Font, g *font.Glyph, gm geom.Matrix, mode int) {
 	ts := &r.gs.text
+	if r.opt.TextCompat && r.opt.NoPaint {
+		r.glyphEv = GlyphEvent{
+			Font:     f,
+			Glyph:    g,
+			Mode:     mode,
+			TM:       ts.tm,
+			CTM:      r.gs.ctm,
+			FontSize: ts.size,
+			HScale:   ts.hscale,
+			Rise:     ts.rise,
+		}
+		r.opt.OnGlyph(&r.glyphEv)
+		return
+	}
 	trm := gm.Mul(r.gs.ctm)
 	var q [4]geom.Point
 	var adv geom.Point
@@ -460,8 +494,8 @@ func (r *Renderer) emitGlyph(f *font.Font, g *font.Glyph, gm geom.Matrix, mode i
 	for i := range q {
 		q[i] = trm.Apply(q[i])
 	}
-	sz := ts.size * math.Sqrt(math.Abs(ts.tm.Mul(r.gs.ctm).Mul(r.textBaseInverse()).Det()))
-	ev := GlyphEvent{
+	sz := ts.size * math.Sqrt(math.Abs(ts.tm.Mul(r.gs.ctm).Mul(r.baseInv).Det()))
+	r.glyphEv = GlyphEvent{
 		Font:     f,
 		Glyph:    g,
 		Trm:      trm,
@@ -479,7 +513,7 @@ func (r *Renderer) emitGlyph(f *font.Font, g *font.Glyph, gm geom.Matrix, mode i
 		HScale:   ts.hscale,
 		Rise:     ts.rise,
 	}
-	r.opt.OnGlyph(&ev)
+	r.opt.OnGlyph(&r.glyphEv)
 }
 
 func (r *Renderer) textBaseInverse() geom.Matrix {

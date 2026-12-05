@@ -2,9 +2,12 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/flowdoc"
 )
 
 type flowMeasure struct {
@@ -40,28 +43,109 @@ func (l *flowLayout) setHeight(i int, h float32) float32 {
 	return d
 }
 
-func (r *flowReader) patchExtraHeights(first, last int) {
+func (r *flowReader) estimateHeights(blocks []flowdoc.Block, colW float32) []float32 {
+	out := make([]float32, len(blocks))
+	if colW <= 60 {
+		colW = 520
+	}
+	baseLH := r.fontSize * r.lineHeight()
+	for i, b := range blocks {
+		top, _, bottom, _ := r.blockPaddingAt(i, b)
+		pad := top + bottom
+		var h float32
+		switch {
+		case b.Kind == flowdoc.KindRule:
+			h = 1
+		case b.Image != nil:
+			w, ih := float32(b.Image.Width), float32(b.Image.Height)
+			if w <= 0 || ih <= 0 {
+				h = colW * 0.45
+			} else {
+				if w > colW {
+					ih = ih * colW / w
+				}
+				h = ih
+			}
+		case b.Kind == flowdoc.KindTableRow:
+			h = r.fontSize * 0.92 * 1.45
+		default:
+			size := r.fontSize
+			lh := baseLH
+			if b.Kind == flowdoc.KindHeading {
+				size *= headingScale(b.Level)
+				lh = size * 1.27
+			}
+			// Estimate visual character width: CJK ~ 1.0em, Latin ~ 0.52em.
+			effChars := float32(0)
+			for _, sp := range b.Spans {
+				for _, rn := range sp.Text {
+					if rn > 0x2E80 {
+						effChars += 1.0
+					} else {
+						effChars += 0.52
+					}
+				}
+			}
+			if effChars < 1 {
+				effChars = float32(max(utf8.RuneCountInString(b.Text()), 1)) * 0.55
+			}
+			w := max(colW-b.Indent*r.fontSize-float32(b.Depth)*r.fontSize, 160)
+			charsPerLine := max(w/max(size, 10), 10)
+			lines := float32(math.Ceil(float64(effChars / charsPerLine)))
+			if lines < 1 {
+				lines = 1
+			}
+			h = lines * lh
+		}
+		if h+pad < 16 {
+			out[i] = 16
+		} else {
+			out[i] = h + pad
+		}
+	}
+	return out
+}
+
+func (r *flowReader) patchMeasuredHeights(first, last int) {
 	if r.layout == nil {
 		return
 	}
-	changed := false
-	for i := first; i <= last && i < len(r.layout.heights); i++ {
-		rect, ok := r.extraRects[i]
-		if !ok || rect.H <= 0 {
+	n := len(r.layout.heights)
+	if last >= n {
+		last = n - 1
+	}
+	minChanged := n
+	var scrollDelta float32
+	for i := first; i <= last; i++ {
+		var h float32
+		if rect, ok := r.extraRects[i]; ok && rect.H > 0 {
+			h = rect.H
+		} else if rect, ok := r.rowRects[i+1]; ok && rect.H > 0 {
+			h = rect.H
+		} else {
 			continue
 		}
 		old := r.layout.heights[i]
-		if d := rect.H - old; d > -0.5 && d < 0.5 {
+		d := h - old
+		if d > -0.5 && d < 0.5 {
 			continue
 		}
-		above := r.blockTop(i)+old <= r.scroll.Y
-		d := r.layout.setHeight(i, rect.H)
-		if above {
-			r.scroll.Y = max(0, r.scroll.Y+d)
+		if r.scroll.Y > 0 && r.blockTop(i)+old <= r.scroll.Y {
+			scrollDelta += d
 		}
-		changed = true
+		r.layout.heights[i] = h
+		if i < minChanged {
+			minChanged = i
+		}
 	}
-	if changed {
+	if minChanged < n {
+		for j := minChanged; j < n; j++ {
+			r.layout.tops[j+1] = r.layout.tops[j] + r.layout.heights[j]
+		}
+		r.layout.total = r.layout.tops[n]
+		if scrollDelta != 0 {
+			r.scroll.Y = max(0, r.scroll.Y+scrollDelta)
+		}
 		r.wake()
 	}
 }

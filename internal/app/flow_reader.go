@@ -132,15 +132,18 @@ type flowFailure struct {
 }
 
 type flowReflow struct {
-	HTML string
-	Res  func(src string) ([]byte, error)
+	Doc      *flowdoc.Doc
+	HTML     string
+	Res      func(src string) ([]byte, error)
+	ResImage func(src string) (image.Image, error)
 }
 
 type flowExtras struct {
-	Toolbar func(c *ui.Context)
-	Strip   func(c *ui.Context)
-	Has     func(block int) bool
-	After   func(c *ui.Context, block int)
+	Toolbar    func(c *ui.Context)
+	Strip      func(c *ui.Context)
+	Has        func(block int) bool
+	After      func(c *ui.Context, block int)
+	OnViewport func(first, last int)
 }
 
 type flowOptions struct {
@@ -192,6 +195,7 @@ type flowReader struct {
 	docsMu sync.Mutex
 
 	res      func(string) ([]byte, error)
+	resImg   func(string) (image.Image, error)
 	baseDir  string
 	fileMod  time.Time
 	fileSize int64
@@ -552,14 +556,27 @@ func (r *flowReader) loadSnapshot(data []byte) error {
 
 func (r *flowReader) loadReflow() error {
 	src := r.opts.Reflow
-	if src == nil || strings.TrimSpace(src.HTML) == "" {
+	if src == nil {
 		r.setFailure("没有可重排的文字", "这个 PDF 里没有读得出的文字。", false)
 		return nil
 	}
-	doc, root, err := flowdoc.ParseHTMLRoot(strings.NewReader(src.HTML), flowdoc.Options{})
-	if err != nil {
-		r.setFailure("重排失败", err.Error(), false)
-		return nil
+	var (
+		doc  *flowdoc.Doc
+		root *html.Node
+		err  error
+	)
+	if src.Doc != nil {
+		doc = src.Doc
+	} else {
+		if strings.TrimSpace(src.HTML) == "" {
+			r.setFailure("没有可重排的文字", "这个 PDF 里没有读得出的文字。", false)
+			return nil
+		}
+		doc, root, err = flowdoc.ParseHTMLRoot(strings.NewReader(src.HTML), flowdoc.Options{})
+		if err != nil {
+			r.setFailure("重排失败", err.Error(), false)
+			return nil
+		}
 	}
 	ensureImageBlocks(doc)
 	if len(doc.Blocks) == 0 {
@@ -573,8 +590,32 @@ func (r *flowReader) loadReflow() error {
 	r.docsMu.Unlock()
 	r.cur = 0
 	r.res = src.Res
+	r.resImg = src.ResImage
 	r.buildSnapshotTOC(doc)
 	return nil
+}
+
+func (r *flowReader) replaceReflowDoc(doc *flowdoc.Doc, jumpBlock int) {
+	if doc == nil || len(doc.Blocks) == 0 {
+		return
+	}
+	ensureImageBlocks(doc)
+	ch := &flowChapter{index: 0, title: doc.Title, doc: doc}
+	r.docsMu.Lock()
+	r.snap = ch
+	r.docs[0] = ch
+	r.docsMu.Unlock()
+	r.cur = 0
+	r.layout = nil
+	r.measuring = nil
+	r.extraRects = nil
+	r.rowRects = map[int]ui.Rect{}
+	r.justifyCache = nil
+	r.marksDirty = true
+	r.buildSnapshotTOC(doc)
+	if jumpBlock >= 0 && jumpBlock < len(doc.Blocks) {
+		r.jump = &flowPos{Chapter: 0, Block: jumpBlock}
+	}
 }
 
 func (r *flowReader) loadBook() error {

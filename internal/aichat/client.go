@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -68,7 +69,22 @@ type Message struct {
 	Content string
 }
 
-var DefaultClient = &http.Client{Timeout: 5 * time.Minute}
+var DefaultTransport = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	ForceAttemptHTTP2:     true,
+	MaxIdleConns:          128,
+	MaxIdleConnsPerHost:   32,
+	MaxConnsPerHost:       32,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   15 * time.Second,
+	ExpectContinueTimeout: 1 * time.Second,
+}
+
+var DefaultClient = &http.Client{
+	Transport: DefaultTransport,
+	Timeout:   5 * time.Minute,
+}
 
 func endpoint(p Provider) string {
 	b := strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")

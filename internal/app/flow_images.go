@@ -118,6 +118,23 @@ func (r *flowReader) imageFor(ch *flowChapter, src, alt string) *flowImage {
 	r.imgsMu.Unlock()
 
 	go func() {
+		if r.resImg != nil {
+			decoded, err := r.resImg(src)
+			r.imgsMu.Lock()
+			img.decoding = false
+			if err != nil || decoded == nil {
+				img.failed = true
+				r.imgsMu.Unlock()
+				r.wake()
+				return
+			}
+			bounds := decoded.Bounds()
+			img.decoded = decoded
+			img.nativeW, img.nativeH = bounds.Dx(), bounds.Dy()
+			r.imgsMu.Unlock()
+			r.wake()
+			return
+		}
 		data, ok := r.imageData(ch, src)
 		if !ok {
 			r.imgsMu.Lock()
