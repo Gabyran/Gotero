@@ -65,7 +65,7 @@ func (r *nativeReader) scaleMode() string {
 		return ""
 	}
 	if r.fitMode == "" {
-		return scalePageWidth
+		return scalePageFit
 	}
 	return r.fitMode
 }

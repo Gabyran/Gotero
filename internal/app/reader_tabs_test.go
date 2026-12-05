@@ -343,7 +343,7 @@ func TestNativeReaderKeyboard(t *testing.T) {
 		t.Fatalf("⌘- zoom %v", r.zoom)
 	}
 	tt.Key(ui.Cmd, ui.Key0)
-	if r.scaleMode() != scalePageWidth {
+	if r.scaleMode() != scalePageFit {
 		t.Fatalf("⌘0 mode %q", r.scaleMode())
 	}
 

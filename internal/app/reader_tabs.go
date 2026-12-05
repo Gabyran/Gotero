@@ -596,7 +596,7 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 		LibraryType:        libType,
 		Engine:             "native",
 		SharedLimit:        true,
-		Scale:              a.st.Pref("reader.defaultScale", scalePageWidth),
+		Scale:              a.st.Pref(prefReaderScale, scalePageFit),
 		DefaultZoom:        a.readerDefaultZoom(),
 		HideSidebar:        !a.readerSidebarOpen(),
 		Notes:              a.st,
