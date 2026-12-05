@@ -421,13 +421,15 @@ func (s *Service) cmdSetDocPrefs(ctx context.Context, session *Session) error {
 	oldStyle := session.Data.Prefs.StyleID
 	oldFieldType := session.Data.Prefs.FieldType
 	oldNoteType := session.Data.Prefs.NoteType
+	oldBidi := session.Data.Prefs.BidirectionalLinks
 	if _, err := session.SetDocPrefs(ctx); err != nil {
 		return err
 	}
 	styleChanged := oldStyle != session.Data.Prefs.StyleID
 	fieldTypeChanged := oldFieldType != session.Data.Prefs.FieldType
 	noteTypeChanged := oldNoteType != session.Data.Prefs.NoteType
-	if session.Data.Prefs.DelayUpdates && !fieldTypeChanged && !noteTypeChanged && !styleChanged {
+	bidiChanged := oldBidi != session.Data.Prefs.BidirectionalLinks
+	if session.Data.Prefs.DelayUpdates && !fieldTypeChanged && !noteTypeChanged && !styleChanged && !bidiChanged {
 		return nil
 	}
 	if err := session.UpdateFromDocument(ctx, ForceCitationsResetText); err != nil {

@@ -44,17 +44,21 @@ type decoAttr struct {
 }
 
 type rt struct {
-	text        string
-	kids        []*rt
-	deco        []decoAttr
-	noCase      bool
-	noDecor     bool
-	isTerm      bool
-	rawQuotes   bool
-	presetQuote int
-	display     string
-	splice      bool
-	raw         string
+	text         string
+	kids         []*rt
+	deco         []decoAttr
+	noCase       bool
+	noDecor      bool
+	isTerm       bool
+	rawQuotes    bool
+	presetQuote  int
+	display      string
+	splice       bool
+	raw          string
+	linkBookmark string
+	linkTarget   string
+	linkTooltip  string
+	linkHidden   []string
 }
 
 func expandParts(parts []*rt) []*rt {
@@ -787,6 +791,7 @@ type outFormat struct {
 	open     map[string]string
 	close    map[string]string
 	passthru bool
+	linkRTF  bool
 }
 
 var formatText = &outFormat{
@@ -859,6 +864,14 @@ var formatRTF = &outFormat{
 	},
 }
 
+var formatRTFLinked = &outFormat{
+	name:    "rtf",
+	escape:  rtfEscape,
+	open:    formatRTF.open,
+	close:   formatRTF.close,
+	linkRTF: true,
+}
+
 func formatByName(name string) *outFormat {
 	switch name {
 	case "html":
@@ -877,6 +890,31 @@ func (r *rt) render(f *outFormat) string {
 func (r *rt) write(b *strings.Builder, f *outFormat) {
 	if r == nil {
 		return
+	}
+	if f.linkRTF && len(r.linkHidden) > 0 {
+		for _, bk := range r.linkHidden {
+			b.WriteString("{\\*\\bkmkstart ")
+			b.WriteString(bk)
+			b.WriteString("}{\\*\\bkmkend ")
+			b.WriteString(bk)
+			b.WriteString("}")
+		}
+	}
+	if f.linkRTF && r.linkBookmark != "" {
+		b.WriteString("{\\*\\bkmkstart ")
+		b.WriteString(r.linkBookmark)
+		b.WriteString("}")
+	}
+	if f.linkRTF && r.linkTarget != "" {
+		b.WriteString("{\\field{\\*\\fldinst HYPERLINK \\\\l \"")
+		b.WriteString(r.linkTarget)
+		b.WriteString("\"")
+		if r.linkTooltip != "" {
+			b.WriteString(" \\\\o \"")
+			b.WriteString(rtfFieldArgEscape(r.linkTooltip))
+			b.WriteString("\"")
+		}
+		b.WriteString("}{\\fldrslt ")
 	}
 	var opened []string
 	dropFontStyle := r.text != "" && !hasRomanesque(r.text)
@@ -909,6 +947,24 @@ func (r *rt) write(b *strings.Builder, f *outFormat) {
 			href = "https://doi.org/" + s
 		}
 		b.WriteString("<a href=\"" + href + "\">" + s + "</a>")
+	} else if anchor != "" && f.linkRTF {
+		var inner strings.Builder
+		if r.text != "" {
+			inner.WriteString(f.escape(r.text))
+		}
+		for _, k := range r.kids {
+			inner.WriteString(k.rendered(f))
+		}
+		s := inner.String()
+		if href := rtfExternalHref(anchor, r.plain()); href != "" {
+			b.WriteString("{\\field{\\*\\fldinst HYPERLINK \"")
+			b.WriteString(rtfFieldArgEscape(href))
+			b.WriteString("\"}{\\fldrslt ")
+			b.WriteString(s)
+			b.WriteString("}}")
+		} else {
+			b.WriteString(s)
+		}
 	} else {
 		if r.text != "" {
 			b.WriteString(f.escape(r.text))
@@ -921,6 +977,14 @@ func (r *rt) write(b *strings.Builder, f *outFormat) {
 		if c, ok := f.close[opened[i]]; ok {
 			b.WriteString(c)
 		}
+	}
+	if f.linkRTF && r.linkTarget != "" {
+		b.WriteString("}}")
+	}
+	if f.linkRTF && r.linkBookmark != "" {
+		b.WriteString("{\\*\\bkmkend ")
+		b.WriteString(r.linkBookmark)
+		b.WriteString("}")
 	}
 }
 

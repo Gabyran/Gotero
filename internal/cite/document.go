@@ -18,6 +18,7 @@ type DocumentRequest struct {
 	Uncited        []string
 	Bibliography   bool
 	AutoAbbreviate bool
+	LinkCitations  bool
 }
 
 type DocumentBibEntry struct {
@@ -78,6 +79,7 @@ func (e *Engine) RenderDocument(ctx context.Context, req DocumentRequest) (*Docu
 		"uncited":        uncited,
 		"bibliography":   req.Bibliography,
 		"autoAbbreviate": req.AutoAbbreviate,
+		"linkCitations":  req.LinkCitations,
 	})
 	if err != nil {
 		return nil, err

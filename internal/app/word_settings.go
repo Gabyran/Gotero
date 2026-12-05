@@ -129,8 +129,38 @@ func wordInstallRowText(v wordInstallView) (string, bool, string) {
 	return wordInstallStatus(v.state), false, label
 }
 
+func (a *App) settingsWordPluginRow(c *ui.Context, btnKey string) {
+	t := c.Theme()
+	if msg := wordInstall.takeToast(); msg != "" {
+		c.Toast(msg)
+	}
+	v := wordInstall.snapshot()
+	if !v.known && !v.busy {
+		wordInstall.startCheck(a)
+	}
+	wordText, wordDanger, wordBtn := wordInstallRowText(v)
+	if wordDanger {
+		a.settingsRow(c, tr("Microsoft Word 插件"), "", func() {
+			if wordBtn != "" {
+				if ui.Button(c.Key(btnKey), wordBtn).Disabled(v.busy).Clicked() {
+					wordInstall.startInstall(a)
+				}
+			}
+		})
+		ui.Text(c, wordText).Padding(0, 14, 8, 14).FontSize(11).TextColor(t.Danger)
+		return
+	}
+	a.settingsRow(c, tr("Microsoft Word 插件"), wordText, func() {
+		if wordBtn != "" {
+			if ui.Button(c.Key(btnKey), wordBtn).Disabled(v.busy).Clicked() {
+				wordInstall.startInstall(a)
+			}
+		}
+	})
+}
+
 func (a *App) wordSettingsRow(c *ui.Context) {
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		return
 	}
 	t := c.Theme()

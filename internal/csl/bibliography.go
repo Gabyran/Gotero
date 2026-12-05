@@ -29,6 +29,10 @@ func (e *engine) bibliographyNode() *node {
 }
 
 func (e *engine) makeBibliography() *bibResult {
+	return e.makeBibliographyWith(nil)
+}
+
+func (e *engine) makeBibliographyWith(cited map[string]bool) *bibResult {
 	bib := e.bibliographyNode()
 	if bib == nil {
 		return nil
@@ -41,7 +45,7 @@ func (e *engine) makeBibliography() *bibResult {
 	if s := bib.kid("sort"); s != nil {
 		items = e.sortItems(items, "bibliography", s)
 	}
-	f := formatByName(e.formatName)
+	f := e.outFormat()
 	params := &bibParams{
 		EntrySpacing:       intAttr(bib, "entry-spacing", 1),
 		LineSpacing:        intAttr(bib, "line-spacing", 1),
@@ -87,6 +91,7 @@ func (e *engine) makeBibliography() *bibResult {
 			subState.prevShown = nil
 		}
 		typographicTree(r, e.loc)
+		r = e.attachBibLink(r, it.id, cited[it.id])
 		text := r.render(f)
 		if strings.TrimSpace(text) == "" {
 			if e.usesCitationNumber() {

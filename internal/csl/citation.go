@@ -30,22 +30,24 @@ type lastCiteInfo struct {
 }
 
 type docState struct {
-	firstNote     map[string]int
-	seen          map[string]bool
-	notes         map[string]int
-	noteCiteCount map[int]int
-	lastInText    lastCiteInfo
-	hasLastInText bool
-	lastNoteCite  lastCiteInfo
-	hasLastNote   bool
+	firstNote      map[string]int
+	seen           map[string]bool
+	notes          map[string]int
+	noteCiteCount  map[int]int
+	linkedBookmark map[string]bool
+	lastInText     lastCiteInfo
+	hasLastInText  bool
+	lastNoteCite   lastCiteInfo
+	hasLastNote    bool
 }
 
 func newDocState() *docState {
 	return &docState{
-		firstNote:     map[string]int{},
-		seen:          map[string]bool{},
-		notes:         map[string]int{},
-		noteCiteCount: map[int]int{},
+		firstNote:      map[string]int{},
+		seen:           map[string]bool{},
+		notes:          map[string]int{},
+		noteCiteCount:  map[int]int{},
+		linkedBookmark: map[string]bool{},
 	}
 }
 
@@ -313,7 +315,7 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 			suffix:     c.yearSuffix,
 		})
 	}
-	joined := e.collapseCluster(citeNode, rendered)
+	joined := e.collapseCluster(citeNode, rendered, st)
 	if joined == nil {
 		onlyAuthor := len(items) > 0
 		for _, ci := range items {
@@ -365,7 +367,7 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 	if st != nil {
 		st.recordCluster(rendered, cit.noteIndex)
 	}
-	return inner.render(formatByName(e.formatName))
+	return inner.render(e.outFormat())
 }
 
 func splitAuthorYear(text, noAuthor string) (string, string) {
@@ -386,7 +388,7 @@ func splitAuthorYear(text, noAuthor string) (string, string) {
 	return text[i : len(text)-j], noAuthor[i : len(noAuthor)-j]
 }
 
-func (e *engine) collapseCluster(citeNode *node, items []renderedItem) *rt {
+func (e *engine) collapseCluster(citeNode *node, items []renderedItem, st *docState) *rt {
 	if len(items) == 0 {
 		return nil
 	}
@@ -418,10 +420,17 @@ func (e *engine) collapseCluster(citeNode *node, items []renderedItem) *rt {
 				}
 			}
 			if j-i >= 2 {
-				parts = append(parts, concat(items[i].rt, txt(rangeDelim), items[j].rt))
+				e.attachCiteLink(items[i].rt, items[i].ci.id, st)
+				dash := txt(rangeDelim)
+				for k := i + 1; k < j; k++ {
+					e.attachHiddenCiteBookmark(dash, items[k].ci.id, st)
+				}
+				e.attachCiteLink(items[j].rt, items[j].ci.id, st)
+				parts = append(parts, concat(items[i].rt, dash, items[j].rt))
 				i = j + 1
 				continue
 			}
+			e.attachCiteLink(items[i].rt, items[i].ci.id, st)
 			parts = append(parts, items[i].rt)
 			i++
 		}
@@ -439,7 +448,7 @@ func (e *engine) collapseCluster(citeNode *node, items []renderedItem) *rt {
 		if citeGroupDelim != "" {
 			groupDelim = citeGroupDelim
 		}
-		return e.collapseYear(items, mode, layoutDelim, groupDelim, afterCollapse, citeGroupDelim, yearSuffixDelim, rangeDelim)
+		return e.collapseYear(items, mode, layoutDelim, groupDelim, afterCollapse, citeGroupDelim, yearSuffixDelim, rangeDelim, st)
 	}
 	var parts []*rt
 	for i, it := range items {
@@ -464,6 +473,7 @@ func (e *engine) collapseCluster(citeNode *node, items []renderedItem) *rt {
 				parts = append(parts, txt(d))
 			}
 		}
+		e.attachCiteLink(it.rt, it.ci.id, st)
 		parts = append(parts, it.rt)
 	}
 	return joinRT(parts, "")
@@ -595,7 +605,7 @@ func (e *engine) collapseInnerDelimiter(layout *node) string {
 	return walk(layout, 0)
 }
 
-func (e *engine) collapseYear(items []renderedItem, mode, layoutDelim, innerDelim, afterCollapse, citeGroupDelim, yearSuffixDelim, rangeDelim string) *rt {
+func (e *engine) collapseYear(items []renderedItem, mode, layoutDelim, innerDelim, afterCollapse, citeGroupDelim, yearSuffixDelim, rangeDelim string, st *docState) *rt {
 	authorOf := func(it renderedItem) string {
 		if it.noAuthor == "" {
 			return strings.TrimSpace(it.text)
@@ -641,6 +651,7 @@ func (e *engine) collapseYear(items []renderedItem, mode, layoutDelim, innerDeli
 			if havePrev {
 				out = append(out, txt(delimFor(prevItem, prevCollapsed, false)))
 			}
+			e.attachCiteLink(group[0].rt, group[0].ci.id, st)
 			out = append(out, group[0].rt)
 			prevItem, prevCollapsed, havePrev = group[0], false, true
 			continue
@@ -649,18 +660,23 @@ func (e *engine) collapseYear(items []renderedItem, mode, layoutDelim, innerDeli
 			if havePrev {
 				out = append(out, txt(delimFor(prevItem, prevCollapsed, false)))
 			}
+			e.attachCiteLink(group[0].rt, group[0].ci.id, st)
 			out = append(out, group[0].rt)
 			prevItem, prevCollapsed, havePrev = group[0], false, true
 			for _, it := range group[1:] {
 				if it.noAuthor == "" && strings.TrimSpace(it.ci.locator) == "" && it.ci.suffix == "" {
+					e.attachHiddenCiteBookmark(group[0].rt, it.ci.id, st)
 					continue
 				}
 				d := delimFor(prevItem, prevCollapsed, true)
 				if it.noAuthorRT != nil {
+					e.attachCiteLink(it.noAuthorRT, it.ci.id, st)
 					out = append(out, txt(d), it.noAuthorRT)
 				} else {
 					_, year := splitAuthorYear(it.text, it.noAuthor)
-					out = append(out, txt(d), txt(year))
+					yn := txt(year)
+					e.attachCiteLink(yn, it.ci.id, st)
+					out = append(out, txt(d), yn)
 				}
 				prevItem, prevCollapsed = it, true
 			}
@@ -686,13 +702,17 @@ func (e *engine) collapseYear(items []renderedItem, mode, layoutDelim, innerDeli
 				if havePrev {
 					out = append(out, txt(delimFor(prevItem, prevCollapsed, false)))
 				}
+				e.attachCiteLink(sub[0].rt, sub[0].ci.id, st)
 				out = append(out, sub[0].rt)
 			} else {
 				out = append(out, txt(delimFor(prevItem, true, true)))
 				if sub[0].noAuthorRT != nil {
+					e.attachCiteLink(sub[0].noAuthorRT, sub[0].ci.id, st)
 					out = append(out, sub[0].noAuthorRT)
 				} else {
-					out = append(out, txt(sub[0].noAuthor))
+					yn := txt(sub[0].noAuthor)
+					e.attachCiteLink(yn, sub[0].ci.id, st)
+					out = append(out, yn)
 				}
 			}
 			prevItem, prevCollapsed, havePrev = sub[len(sub)-1], true, true
@@ -711,14 +731,30 @@ func (e *engine) collapseYear(items []renderedItem, mode, layoutDelim, innerDeli
 					contiguous := i == 1 && len(sub[0].suffix) == 1 && len(sub[1].suffix) == 1 &&
 						sub[1].suffix[0] == sub[0].suffix[0]+1
 					if contiguous {
-						out = append(out, txt(rangeDelim), txt(sub[j].suffix))
+						dash := txt(rangeDelim)
+						for k := 1; k < j; k++ {
+							e.attachHiddenCiteBookmark(dash, sub[k].ci.id, st)
+						}
+						endNode := txt(sub[j].suffix)
+						e.attachCiteLink(endNode, sub[j].ci.id, st)
+						out = append(out, dash, endNode)
 					} else {
-						out = append(out, txt(yearSuffixDelim), txt(sub[i].suffix), txt(rangeDelim), txt(sub[j].suffix))
+						startNode := txt(sub[i].suffix)
+						e.attachCiteLink(startNode, sub[i].ci.id, st)
+						dash := txt(rangeDelim)
+						for k := i + 1; k < j; k++ {
+							e.attachHiddenCiteBookmark(dash, sub[k].ci.id, st)
+						}
+						endNode := txt(sub[j].suffix)
+						e.attachCiteLink(endNode, sub[j].ci.id, st)
+						out = append(out, txt(yearSuffixDelim), startNode, dash, endNode)
 					}
 					i = j + 1
 					continue
 				}
-				out = append(out, txt(yearSuffixDelim), txt(sub[i].suffix))
+				sufNode := txt(sub[i].suffix)
+				e.attachCiteLink(sufNode, sub[i].ci.id, st)
+				out = append(out, txt(yearSuffixDelim), sufNode)
 				i++
 			}
 		}

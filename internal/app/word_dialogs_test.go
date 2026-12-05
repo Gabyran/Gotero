@@ -120,6 +120,7 @@ func TestWordDlgStripRTF(t *testing.T) {
 		{`{\b Bold} plain`, "Bold plain"},
 		{`{\rtf1\ansi{\fonttbl{\f0 Helvetica;}}{\colortbl;\red0;}[1] Foo}`, "[1] Foo"},
 		{`{\*\generator Zotero}[1] Foo`, "[1] Foo"},
+		{`{\*\bkmkstart GT_REF_123456789abc}{\field{\*\fldinst HYPERLINK \\l "GT_CITE_123456789abc" \\o "Back"}{\fldrslt [1]}}\tab Smith. Title. {\field{\*\fldinst HYPERLINK "https://doi.org/10.1000/1"}{\fldrslt https://doi.org/10.1000/1}}{\*\bkmkend GT_REF_123456789abc}`, "[1]Smith. Title. https://doi.org/10.1000/1"},
 		{`\'e9tude`, "étude"},
 		{"", ""},
 		{`plain text`, "plain text"},

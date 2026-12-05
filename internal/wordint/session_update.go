@@ -137,6 +137,7 @@ func (s *Session) renderRequest(citations []*SessionCitation, withBibliography b
 		Format:         FormatRTF,
 		Bibliography:   withBibliography,
 		AutoAbbreviate: prefs.AutoAbbreviate,
+		LinkCitations:  prefs.BidirectionalLinks,
 	}
 	seen := map[string]bool{}
 	for _, c := range citations {

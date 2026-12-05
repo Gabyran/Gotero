@@ -353,6 +353,13 @@ func (a *App) settingsCite(c *ui.Context) {
 		}
 	})
 
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		a.settingsCap(c, tr("文字处理软件"), nil)
+		a.settingsCard(c, func() {
+			a.settingsWordPluginRow(c, "cite.wordInstall")
+		})
+	}
+
 	list, err := a.st.List(ctx)
 	if err != nil {
 		a.setStatus(err.Error())
@@ -733,34 +740,9 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 			ui.Text(c, a.set.ftErr).Padding(0, 14, 8, 14).FontSize(11).TextColor(t.Danger)
 		}
 
-		if runtime.GOOS == "darwin" {
+		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 			a.settingsRowSep(c)
-			if msg := wordInstall.takeToast(); msg != "" {
-				c.Toast(msg)
-			}
-			v := wordInstall.snapshot()
-			if !v.known && !v.busy {
-				wordInstall.startCheck(a)
-			}
-			wordText, wordDanger, wordBtn := wordInstallRowText(v)
-			if wordDanger {
-				a.settingsRow(c, tr("Microsoft Word 插件"), "", func() {
-					if wordBtn != "" {
-						if ui.Button(c.Key("adv.wordInstall"), wordBtn).Disabled(v.busy).Clicked() {
-							wordInstall.startInstall(a)
-						}
-					}
-				})
-				ui.Text(c, wordText).Padding(0, 14, 8, 14).FontSize(11).TextColor(t.Danger)
-			} else {
-				a.settingsRow(c, tr("Microsoft Word 插件"), wordText, func() {
-					if wordBtn != "" {
-						if ui.Button(c.Key("adv.wordInstall"), wordBtn).Disabled(v.busy).Clicked() {
-							wordInstall.startInstall(a)
-						}
-					}
-				})
-			}
+			a.settingsWordPluginRow(c, "adv.wordInstall")
 		}
 
 		a.settingsRowSep(c)
