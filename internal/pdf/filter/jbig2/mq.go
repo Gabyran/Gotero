@@ -1,5 +1,7 @@
 package jbig2
 
+import "math/bits"
+
 type qeEntry struct {
 	qe         uint32
 	nmps, nlps uint8
@@ -19,6 +21,28 @@ var qeTable = [47]qeEntry{
 	{0x0221, 37, 34, 0}, {0x0141, 38, 35, 0}, {0x0111, 39, 36, 0}, {0x0085, 40, 37, 0},
 	{0x0049, 41, 38, 0}, {0x0025, 42, 39, 0}, {0x0015, 43, 40, 0}, {0x0009, 44, 41, 0},
 	{0x0005, 45, 42, 0}, {0x0001, 45, 43, 0}, {0x5601, 46, 46, 0},
+}
+
+var (
+	mqQe   [94]uint32
+	mqNMPS [94]uint8
+	mqNLPS [94]uint8
+)
+
+func init() {
+	for s := 0; s < 47; s++ {
+		e := qeTable[s]
+		for mps := uint8(0); mps < 2; mps++ {
+			i := s*2 + int(mps)
+			mqQe[i] = e.qe
+			mqNMPS[i] = e.nmps<<1 | mps
+			sw := mps
+			if e.sw == 1 {
+				sw = 1 - mps
+			}
+			mqNLPS[i] = e.nlps<<1 | sw
+		}
+	}
 }
 
 const (
@@ -90,55 +114,61 @@ func (d *mqDecoder) spend(n int) {
 
 func (d *mqDecoder) decode(cx []byte, i int) int {
 	s := cx[i]
-	idx := s >> 1
-	mps := int(s & 1)
-	e := &qeTable[idx]
-	qe := e.qe
+	qe := mqQe[s]
 	a := d.a - qe
-	var bit int
-	if d.c>>16 < qe {
-		if a < qe {
-			bit = mps
-			idx = e.nmps
-		} else {
-			bit = 1 ^ mps
-			if e.sw == 1 {
-				mps = bit
-			}
-			idx = e.nlps
-		}
-		a = qe
-	} else {
+	if d.c>>16 >= qe {
 		d.c -= qe << 16
 		if a&0x8000 != 0 {
 			d.a = a
-			return mps
+			return int(s & 1)
 		}
+		var bit int
 		if a < qe {
-			bit = 1 ^ mps
-			if e.sw == 1 {
-				mps = bit
-			}
-			idx = e.nlps
+			bit = int(s&1) ^ 1
+			cx[i] = mqNLPS[s]
 		} else {
-			bit = mps
-			idx = e.nmps
+			bit = int(s & 1)
+			cx[i] = mqNMPS[s]
 		}
+		d.renorm(a)
+		return bit
 	}
+	var bit int
+	if a < qe {
+		bit = int(s & 1)
+		cx[i] = mqNMPS[s]
+	} else {
+		bit = int(s&1) ^ 1
+		cx[i] = mqNLPS[s]
+	}
+	d.renorm(qe)
+	return bit
+}
+
+func (d *mqDecoder) renorm(a uint32) {
+	c, ct := d.c, d.ct
 	for {
-		if d.ct == 0 {
+		if ct == 0 {
+			d.c = c
 			d.byteIn()
+			c, ct = d.c, d.ct
 		}
-		a <<= 1
-		d.c <<= 1
-		d.ct--
+		// Shift multiple bits at once when ct allows.
+		lz := bits.LeadingZeros32(a) - 16
+		if lz > ct {
+			lz = ct
+		}
+		if lz <= 0 {
+			lz = 1
+		}
+		a <<= uint(lz)
+		c <<= uint(lz)
+		ct -= lz
 		if a&0x8000 != 0 {
 			break
 		}
 	}
-	d.a = a
-	cx[i] = idx<<1 | byte(mps)
-	return bit
+	d.a, d.c, d.ct = a, c, ct
 }
 
 type intDecoder struct {

@@ -189,6 +189,10 @@ func (d *Doc) ImageStreamData(s *Stream, limit int) (data []byte, imageFilter Na
 }
 
 func (d *Doc) ImageStreamDataCtx(ctx context.Context, s *Stream, limit int) (data []byte, imageFilter Name, parms Dict, err error) {
+	return d.ImageStreamDataHintCtx(ctx, s, limit, 0)
+}
+
+func (d *Doc) ImageStreamDataHintCtx(ctx context.Context, s *Stream, limit, hint int) (data []byte, imageFilter Name, parms Dict, err error) {
 	data, err = d.RawStreamData(s)
 	if err != nil {
 		return nil, "", nil, err
@@ -204,7 +208,11 @@ func (d *Doc) ImageStreamDataCtx(ctx context.Context, s *Stream, limit int) (dat
 			}
 			return data, f.name, f.parms, nil
 		}
-		out, ferr := filter.DecodeCtx(ctx, string(f.name), data, d.params(f.parms), limit)
+		fp := d.params(f.parms)
+		if i == len(fs)-1 && hint > 0 {
+			fp.Hint = hint
+		}
+		out, ferr := filter.DecodeCtx(ctx, string(f.name), data, fp, limit)
 		if ferr != nil {
 			if ctx != nil && ctx.Err() != nil {
 				return nil, "", nil, ferr

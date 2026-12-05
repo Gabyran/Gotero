@@ -1,5 +1,7 @@
 package jpx
 
+import "math/bits"
+
 var mqTable = [47][4]uint32{
 	{0x5601, 1, 1, 1}, {0x3401, 2, 6, 0}, {0x1801, 3, 9, 0}, {0x0AC1, 4, 12, 0},
 	{0x0521, 5, 29, 0}, {0x0221, 38, 33, 0}, {0x5601, 7, 6, 1}, {0x5401, 8, 14, 0},
@@ -254,9 +256,16 @@ func (m *mqDec) renorm() {
 			m.byteIn()
 			c, ct = m.c, m.ct
 		}
-		a <<= 1
-		c <<= 1
-		ct--
+		lz := bits.LeadingZeros32(a) - 16
+		if lz > ct {
+			lz = ct
+		}
+		if lz <= 0 {
+			lz = 1
+		}
+		a <<= uint(lz)
+		c <<= uint(lz)
+		ct -= lz
 		if a&0x8000 != 0 {
 			break
 		}
@@ -559,11 +568,44 @@ func (t *t1Dec) store(b *band, cb *cblk, reversible bool, roi int) {
 	w, h := t.w, t.h
 	bw := b.x1 - b.x0
 	off := (cb.y0-b.y0)*bw + (cb.x0 - b.x0)
+	scale := b.delta * 0.5
+	if roi == 0 {
+		for y := 0; y < h; y++ {
+			mrow := t.mag[y*w : y*w+w]
+			frow := t.flags[(y+1)*t.stride+1 : (y+1)*t.stride+1+w]
+			o := off + y*bw
+			if reversible {
+				dst := b.ci[o : o+w]
+				for x, m := range mrow {
+					if m == 0 {
+						continue
+					}
+					v := m >> 1
+					if frow[x]&fNeg != 0 {
+						v = -v
+					}
+					dst[x] = v
+				}
+			} else {
+				dst := b.cf[o : o+w]
+				for x, m := range mrow {
+					if m == 0 {
+						continue
+					}
+					v := float32(m) * scale
+					if frow[x]&fNeg != 0 {
+						v = -v
+					}
+					dst[x] = v
+				}
+			}
+		}
+		return
+	}
 	var thr int32
 	if roi > 0 && roi < 30 {
 		thr = int32(1) << uint(roi+1)
 	}
-	scale := b.delta * 0.5
 	for y := 0; y < h; y++ {
 		mrow := t.mag[y*w : y*w+w]
 		frow := t.flags[(y+1)*t.stride+1 : (y+1)*t.stride+1+w]

@@ -1,6 +1,9 @@
 package ccitt
 
-import "errors"
+import (
+	"encoding/binary"
+	"errors"
+)
 
 type Params struct {
 	K                      int
@@ -78,7 +81,7 @@ func fillLookup(t []lookupEntry, width int, codes []faxCode) {
 type decoder struct {
 	data      []byte
 	pos       int
-	buf       uint32
+	buf       uint64
 	bits      int
 	k         int
 	eoline    bool
@@ -107,7 +110,7 @@ func newDecoder(data []byte, k int, eoline, align, eoblock bool, columns, rows i
 		eoblock: eoblock,
 		columns: columns,
 		rows:    rows,
-		coding:  make([]int, columns+1),
+		coding:  make([]int, columns+4),
 		ref:     make([]int, columns+4),
 		next2D:  k < 0,
 	}
@@ -129,19 +132,31 @@ func newDecoder(data []byte, k int, eoline, align, eoblock bool, columns, rows i
 	return d
 }
 
-func (d *decoder) look(n int) int {
-	for d.bits < n {
-		if d.pos >= len(d.data) {
-			if d.bits == 0 {
-				return codeEOF
-			}
-			return int((d.buf << uint(n-d.bits)) & (1<<uint(n) - 1))
-		}
-		d.buf = d.buf<<8 | uint32(d.data[d.pos])
+func (d *decoder) refill() {
+	if d.bits <= 32 && d.pos+4 <= len(d.data) {
+		d.buf = d.buf<<32 | uint64(binary.BigEndian.Uint32(d.data[d.pos:d.pos+4]))
+		d.pos += 4
+		d.bits += 32
+		return
+	}
+	for d.bits <= 56 && d.pos < len(d.data) {
+		d.buf = d.buf<<8 | uint64(d.data[d.pos])
 		d.pos++
 		d.bits += 8
 	}
-	return int((d.buf >> uint(d.bits-n)) & (1<<uint(n) - 1))
+}
+
+func (d *decoder) look(n int) int {
+	if d.bits < n {
+		d.refill()
+		if d.bits < n {
+			if d.bits == 0 {
+				return codeEOF
+			}
+			return int((d.buf << uint(n-d.bits)) & (uint64(1)<<uint(n) - 1))
+		}
+	}
+	return int((d.buf >> uint(d.bits-n)) & (uint64(1)<<uint(n) - 1))
 }
 
 func (d *decoder) eat(n int) {
@@ -257,28 +272,152 @@ func (d *decoder) addPixelsNeg(a1, black int) {
 }
 
 func (d *decoder) decode2D() {
+	// Swap coding and ref instead of copying every changing element each row.
+	d.coding, d.ref = d.ref, d.coding
 	cl, rl, cols := d.coding, d.ref, d.columns
-	i := 0
-	for cl[i] < cols {
-		rl[i] = cl[i]
-		i++
+	end := d.codingPos
+	if rl[end] < cols {
+		end++
 	}
-	rl[i] = cols
-	rl[i+1] = cols
-	rl[i+2] = cols
+	rl[end] = cols
+	rl[end+1] = cols
+	rl[end+2] = cols
 	cl[0] = 0
-	d.codingPos = 0
+	cpos := 0
 	refPos := 0
 	black := 0
-	for cl[d.codingPos] < cols {
-		code := d.twoDimCode()
+	data := d.data
+	dlen := len(data)
+	pos := d.pos
+	buf := d.buf
+	nbits := d.bits
+
+	flush := func() {
+		d.pos, d.buf, d.bits, d.codingPos = pos, buf, nbits, cpos
+	}
+
+	for cl[cpos] < cols {
+		if nbits < 7 {
+			if nbits <= 32 && pos+4 <= dlen {
+				buf = buf<<32 | uint64(binary.BigEndian.Uint32(data[pos:pos+4]))
+				pos += 4
+				nbits += 32
+			} else {
+				for nbits <= 56 && pos < dlen {
+					buf = buf<<8 | uint64(data[pos])
+					pos++
+					nbits += 8
+				}
+			}
+		}
+		var code int
+		if nbits >= 7 {
+			e := twoDimLookup[(buf>>uint(nbits-7))&0x7f]
+			if e.bits > 0 {
+				nbits -= int(e.bits)
+				code = int(e.value)
+			} else {
+				code = codeBad
+			}
+		} else if nbits == 0 {
+			code = codeEOF
+		} else {
+			e := twoDimLookup[(buf<<uint(7-nbits))&0x7f]
+			if e.bits > 0 {
+				nbits -= int(e.bits)
+				if nbits < 0 {
+					nbits = 0
+				}
+				code = int(e.value)
+			} else {
+				code = codeBad
+			}
+		}
 		switch code {
+		case modeV0:
+			a1 := rl[refPos]
+			if a1 > cl[cpos] {
+				if a1 > cols {
+					d.soft = true
+					a1 = cols
+				}
+				if (cpos&1)^black != 0 {
+					cpos++
+				}
+				cl[cpos] = a1
+			}
+			black ^= 1
+			if cl[cpos] < cols {
+				refPos++
+				cur := cl[cpos]
+				for rl[refPos] <= cur && rl[refPos] < cols {
+					refPos += 2
+				}
+			}
+		case modeVR1, modeVR2, modeVR3:
+			a1 := rl[refPos] + (code - modeV0)
+			if code == modeVR2 {
+				a1 = rl[refPos] + 2
+			} else if code == modeVR3 {
+				a1 = rl[refPos] + 3
+			}
+			if a1 > cl[cpos] {
+				if a1 > cols {
+					d.soft = true
+					a1 = cols
+				}
+				if (cpos&1)^black != 0 {
+					cpos++
+				}
+				cl[cpos] = a1
+			}
+			black ^= 1
+			if cl[cpos] < cols {
+				refPos++
+				cur := cl[cpos]
+				for rl[refPos] <= cur && rl[refPos] < cols {
+					refPos += 2
+				}
+			}
+		case modeVL1, modeVL2, modeVL3:
+			delta := 1
+			if code == modeVL2 {
+				delta = 2
+			} else if code == modeVL3 {
+				delta = 3
+			}
+			d.codingPos = cpos
+			d.addPixelsNeg(rl[refPos]-delta, black)
+			cpos = d.codingPos
+			black ^= 1
+			if cl[cpos] < cols {
+				if refPos > 0 {
+					refPos--
+				} else {
+					refPos++
+				}
+				cur := cl[cpos]
+				for rl[refPos] <= cur && rl[refPos] < cols {
+					refPos += 2
+				}
+			}
 		case modePass:
-			d.addPixels(rl[refPos+1], black)
+			a1 := rl[refPos+1]
+			if a1 > cl[cpos] {
+				if a1 > cols {
+					d.soft = true
+					a1 = cols
+				}
+				if (cpos&1)^black != 0 {
+					cpos++
+				}
+				cl[cpos] = a1
+			}
 			if rl[refPos+1] < cols {
 				refPos += 2
 			}
 		case modeHoriz:
+			flush()
 			r1, ok := d.run(black == 1)
 			if !ok {
 				d.addPixels(cols, 0)
@@ -294,46 +433,11 @@ func (d *decoder) decode2D() {
 			if cl[d.codingPos] < cols {
 				d.addPixels(cl[d.codingPos]+r2, black^1)
 			}
-			for rl[refPos] <= cl[d.codingPos] && rl[refPos] < cols {
+			cpos = d.codingPos
+			pos, buf, nbits = d.pos, d.buf, d.bits
+			cur := cl[cpos]
+			for rl[refPos] <= cur && rl[refPos] < cols {
 				refPos += 2
-			}
-		case modeV0, modeVR1, modeVR2, modeVR3:
-			delta := 0
-			switch code {
-			case modeVR1:
-				delta = 1
-			case modeVR2:
-				delta = 2
-			case modeVR3:
-				delta = 3
-			}
-			d.addPixels(rl[refPos]+delta, black)
-			black ^= 1
-			if cl[d.codingPos] < cols {
-				refPos++
-				for rl[refPos] <= cl[d.codingPos] && rl[refPos] < cols {
-					refPos += 2
-				}
-			}
-		case modeVL1, modeVL2, modeVL3:
-			delta := 1
-			switch code {
-			case modeVL2:
-				delta = 2
-			case modeVL3:
-				delta = 3
-			}
-			d.addPixelsNeg(rl[refPos]-delta, black)
-			black ^= 1
-			if cl[d.codingPos] < cols {
-				if refPos > 0 {
-					refPos--
-				} else {
-					refPos++
-				}
-				for rl[refPos] <= cl[d.codingPos] && rl[refPos] < cols {
-					refPos += 2
-				}
 			}
 		default:
 			if code == codeEOF {
@@ -341,10 +445,12 @@ func (d *decoder) decode2D() {
 			} else {
 				d.hard = true
 			}
+			flush()
 			d.addPixels(cols, 0)
 			return
 		}
 	}
+	flush()
 }
 
 func (d *decoder) decode1D() {
@@ -464,6 +570,17 @@ func (d *decoder) emit(row []byte) {
 	}
 }
 
+func invertBytes(b []byte) {
+	i := 0
+	for ; i+8 <= len(b); i += 8 {
+		v := binary.LittleEndian.Uint64(b[i : i+8])
+		binary.LittleEndian.PutUint64(b[i:i+8], ^v)
+	}
+	for ; i < len(b); i++ {
+		b[i] = ^b[i]
+	}
+}
+
 func setBits(row []byte, a, b, limit int) {
 	if a < 0 {
 		a = 0
@@ -482,7 +599,11 @@ func setBits(row []byte, a, b, limit int) {
 		return
 	}
 	row[i] |= first
-	for k := i + 1; k < j; k++ {
+	k := i + 1
+	for ; k+8 <= j; k += 8 {
+		binary.LittleEndian.PutUint64(row[k:k+8], ^uint64(0))
+	}
+	for ; k < j; k++ {
 		row[k] = 0xff
 	}
 	row[j] |= last
@@ -506,20 +627,26 @@ func Decode(data []byte, p Params) (out []byte, err error) {
 		if r := recover(); r != nil {
 			out = out[:n*stride]
 		}
-		if rows > 0 && n < rows {
-			out = append(out, make([]byte, (rows-n)*stride)...)
+		if rows > 0 {
+			if len(out) < rows*stride {
+				grown := make([]byte, rows*stride)
+				copy(grown, out)
+				out = grown
+			} else {
+				out = out[:rows*stride]
+			}
+		} else {
+			out = out[:n*stride]
 		}
 		if !p.BlackIs1 {
-			for i := range out {
-				out[i] = ^out[i]
-			}
+			invertBytes(out)
 		}
 	}()
-	hint := rows
-	if hint == 0 {
-		hint = 64
+	if rows > 0 {
+		out = make([]byte, rows*stride)
+	} else {
+		out = make([]byte, 64*stride)
 	}
-	out = make([]byte, 0, hint*stride)
 	d := newDecoder(data, p.K, p.EndOfLine, p.EncodedByteAlign, p.EndOfBlock, p.Columns, rows)
 	tolerate := p.EndOfLine && p.K >= 0 && p.DamagedRowsBeforeError > 0
 	damaged := 0
@@ -531,8 +658,17 @@ func Decode(data []byte, p Params) (out []byte, err error) {
 		if !d.decodeRow() {
 			break
 		}
-		out = append(out, make([]byte, stride)...)
-		row := out[n*stride:]
+		need := (n + 1) * stride
+		if need > len(out) {
+			nextCap := max(len(out)*2, need)
+			if nextCap > maxRows*stride {
+				nextCap = maxRows * stride
+			}
+			grown := make([]byte, nextCap)
+			copy(grown, out[:n*stride])
+			out = grown
+		}
+		row := out[n*stride : need]
 		bad := d.soft || d.hard
 		if bad && tolerate {
 			damaged++

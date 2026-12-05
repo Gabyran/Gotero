@@ -71,18 +71,18 @@ func decodeJPX(r *Renderer, info *imageInfo, raw *rawImage, reduce int) error {
 }
 
 func yccToRGB(y, cb, cr uint8) (uint8, uint8, uint8) {
-	yy := float64(y)
-	b := float64(cb) - 128
-	c := float64(cr) - 128
-	return clampByte(yy + 1.402*c), clampByte(yy - 0.344136*b - 0.714136*c), clampByte(yy + 1.772*b)
+	yy := int32(y) * 0x10101
+	c1 := int32(cb) - 128
+	c2 := int32(cr) - 128
+	return clipJPX16(yy + 91881*c2), clipJPX16(yy - 22554*c1 - 46802*c2), clipJPX16(yy + 116130*c1)
 }
 
-func clampByte(v float64) uint8 {
-	switch {
-	case v <= 0:
-		return 0
-	case v >= 255:
-		return 255
+func clipJPX16(v int32) uint8 {
+	if uint32(v)&0xff000000 == 0 {
+		return uint8(v >> 16)
 	}
-	return uint8(v + 0.5)
+	if v < 0 {
+		return 0
+	}
+	return 255
 }

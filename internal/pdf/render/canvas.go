@@ -11,8 +11,9 @@ import (
 )
 
 type Clip struct {
-	Rect image.Rectangle
-	Mask *raster.Mask
+	Rect       image.Rectangle
+	Mask       *raster.Mask
+	OpaqueRect image.Rectangle
 }
 
 func (c *Clip) at(x, y int) uint8 {
@@ -77,12 +78,32 @@ func (c *Canvas) Image() *image.RGBA { return c.top().img }
 func (c *Canvas) Fill(r image.Rectangle, col [4]uint8) {
 	img := c.top().img
 	r = r.Intersect(img.Rect)
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		o := img.PixOffset(r.Min.X, y)
-		row := img.Pix[o : o+4*r.Dx()]
-		for i := 0; i < len(row); i += 4 {
-			copy(row[i:i+4], col[:])
+	if r.Empty() {
+		return
+	}
+	w := r.Dx()
+	firstOff := img.PixOffset(r.Min.X, r.Min.Y)
+	first := img.Pix[firstOff : firstOff+4*w]
+	if col[0] == col[1] && col[1] == col[2] && col[2] == col[3] {
+		if col[0] == 0 {
+			for y := r.Min.Y; y < r.Max.Y; y++ {
+				o := img.PixOffset(r.Min.X, y)
+				clear(img.Pix[o : o+4*w])
+			}
+			return
 		}
+		for i := range first {
+			first[i] = col[0]
+		}
+	} else {
+		first[0], first[1], first[2], first[3] = col[0], col[1], col[2], col[3]
+		for n := 4; n < len(first); n *= 2 {
+			copy(first[n:], first[:n])
+		}
+	}
+	for y := r.Min.Y + 1; y < r.Max.Y; y++ {
+		o := img.PixOffset(r.Min.X, y)
+		copy(img.Pix[o:o+4*w], first)
 	}
 }
 
@@ -203,6 +224,7 @@ func (c *Canvas) ClipPath(cur *Clip, p *geom.Path, m geom.Matrix, eo bool) *Clip
 			nc := &Clip{Rect: ir}
 			if cur != nil && cur.Mask != nil {
 				nc.Mask = cur.Mask
+				nc.OpaqueRect = cur.OpaqueRect.Intersect(ir)
 			}
 			return nc
 		}
@@ -211,10 +233,17 @@ func (c *Canvas) ClipPath(cur *Clip, p *geom.Path, m geom.Matrix, eo bool) *Clip
 				return mm.out
 			}
 			mk := rectMask(b, dr)
+			opaque := image.Rect(
+				max(b.Min.X, int(math.Ceil(dr.X0))),
+				max(b.Min.Y, int(math.Ceil(dr.Y0))),
+				min(b.Max.X, int(math.Floor(dr.X1))),
+				min(b.Max.Y, int(math.Floor(dr.Y1))),
+			)
 			if cur != nil && cur.Mask != nil {
 				mk = mk.Intersect(cur.Mask)
+				opaque = opaque.Intersect(cur.OpaqueRect)
 			}
-			out := &Clip{Rect: mk.Rect, Mask: mk}
+			out := &Clip{Rect: mk.Rect, Mask: mk, OpaqueRect: opaque}
 			c.memo = clipMemo{cur: cur, m: m, eo: eo, out: out}
 			c.memo.ops = append(c.memo.ops[:0], p.Ops...)
 			c.memo.pts = append(c.memo.pts[:0], p.Pts...)

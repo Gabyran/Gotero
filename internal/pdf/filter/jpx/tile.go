@@ -253,7 +253,11 @@ func (td *tileDecoder) setup(t int) error {
 		tc.nres = st.levels + 1
 		tc.keep = max(tc.nres-td.reduce, 1)
 		td.maxRes = max(td.maxRes, tc.nres)
-		tc.res = make([]resolution, tc.nres)
+		allocRes := tc.nres
+		if td.cod.prog == 1 && len(td.ti.poc) == 0 && len(td.cs.poc) == 0 {
+			allocRes = tc.keep
+		}
+		tc.res = make([]resolution, allocRes)
 		for r := range tc.res {
 			n, err := td.setupRes(tc, ci, qt, r)
 			if err != nil {
@@ -476,6 +480,13 @@ func (td *tileDecoder) progression(p pocEntry) bool {
 			}
 		}
 	case 1:
+		maxKeep := 0
+		for c := cs; c < ce; c++ {
+			maxKeep = max(maxKeep, td.comps[c].keep)
+		}
+		if len(td.ti.poc) == 0 && len(td.cs.poc) == 0 && re > maxKeep {
+			re = maxKeep
+		}
 		for r := rs; r < re; r++ {
 			for l := 0; l < lye; l++ {
 				for c := cs; c < ce; c++ {
@@ -521,7 +532,7 @@ func (td *tileDecoder) precincts(c, r, l int) bool {
 		return false
 	}
 	tc := &td.comps[c]
-	if r >= tc.nres {
+	if r >= len(tc.res) {
 		return true
 	}
 	for k := range tc.res[r].precs {
@@ -856,14 +867,32 @@ func (td *tileDecoder) output(planes []plane) {
 				src := tc.outF[y*w+xa : y*w+xb]
 				fs := float32(shift) + 0.5
 				flo, fhi := float32(lo), float32(hi)
-				for i, f := range src {
-					f = float32(math.Floor(float64(f + fs)))
-					if f < flo {
-						f = flo
-					} else if f > fhi {
-						f = fhi
+				if lo == 0 {
+					for i, f := range src {
+						f += fs
+						if f <= 0 {
+							dst[i] = 0
+						} else if f >= fhi {
+							dst[i] = hi
+						} else {
+							dst[i] = int32(f)
+						}
 					}
-					dst[i] = int32(f)
+				} else {
+					for i, f := range src {
+						f += fs
+						if f <= flo {
+							dst[i] = lo
+						} else if f >= fhi {
+							dst[i] = hi
+						} else {
+							iv := int32(f)
+							if float32(iv) > f {
+								iv--
+							}
+							dst[i] = iv
+						}
+					}
 				}
 			}
 		}

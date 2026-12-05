@@ -2,12 +2,13 @@ package filter
 
 import (
 	"bytes"
-	"compress/flate"
-	"compress/zlib"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/klauspost/compress/flate"
+	"github.com/klauspost/compress/zlib"
 )
 
 var ErrLimit = errors.New("filter: output exceeds limit")
@@ -18,6 +19,7 @@ type Params struct {
 	BPC         int
 	Columns     int
 	EarlyChange int
+	Hint        int
 }
 
 func DefaultParams() Params {
@@ -36,7 +38,7 @@ func DecodeCtx(ctx context.Context, name string, data []byte, p Params, limit in
 	}
 	switch name {
 	case "FlateDecode", "Fl":
-		out, err := FlateCtx(ctx, data, limit)
+		out, err := flateHintCtx(ctx, data, limit, p.Hint)
 		if err != nil && ctx != nil && ctx.Err() != nil {
 			return out, err
 		}
@@ -87,58 +89,77 @@ func readLimitedCtx(ctx context.Context, r io.Reader, limit int, hint int) ([]by
 	if hint > limit {
 		hint = limit
 	}
-	buf := bytes.NewBuffer(make([]byte, 0, hint))
-	n, err := copyCtx(ctx, buf, io.LimitReader(r, int64(limit)+1))
-	out := buf.Bytes()
-	if n > int64(limit) {
-		return out[:limit], ErrLimit
+	// Allocate +1 byte over exact hint so we can detect EOF vs ErrLimit without growing.
+	initCap := hint
+	if initCap < limit {
+		initCap = min(limit+1, initCap+64)
 	}
-	return out, err
-}
-
-const copyChunk = 1 << 20
-
-func copyCtx(ctx context.Context, dst io.Writer, src io.Reader) (int64, error) {
-	buf := make([]byte, copyChunk)
-	var total int64
+	out := make([]byte, 0, initCap)
 	for {
 		if ctx != nil {
 			if err := ctx.Err(); err != nil {
-				return total, err
+				return out, err
 			}
 		}
-		n, rerr := src.Read(buf)
-		if n > 0 {
-			if _, werr := dst.Write(buf[:n]); werr != nil {
-				return total, werr
+		if len(out) == cap(out) {
+			if len(out) > limit {
+				return out[:limit], ErrLimit
 			}
-			total += int64(n)
+			nextCap := cap(out) * 2
+			if nextCap < 4096 {
+				nextCap = 4096
+			}
+			if nextCap > limit+1 {
+				nextCap = limit + 1
+			}
+			grown := make([]byte, len(out), nextCap)
+			copy(grown, out)
+			out = grown
+		}
+		// Cap each Read to copyChunk (1 MiB) so context cancellation stays responsive.
+		end := cap(out)
+		if end-len(out) > copyChunk {
+			end = len(out) + copyChunk
+		}
+		n, rerr := r.Read(out[len(out):end])
+		out = out[:len(out)+n]
+		if len(out) > limit {
+			return out[:limit], ErrLimit
 		}
 		if rerr == io.EOF {
-			return total, nil
+			return out, nil
 		}
 		if rerr != nil {
-			return total, rerr
+			return out, rerr
 		}
 	}
 }
+
+const copyChunk = 1 << 20
 
 func Flate(data []byte, limit int) ([]byte, error) {
 	return FlateCtx(nil, data, limit)
 }
 
 func FlateCtx(ctx context.Context, data []byte, limit int) ([]byte, error) {
+	return flateHintCtx(ctx, data, limit, 0)
+}
+
+func flateHintCtx(ctx context.Context, data []byte, limit, hint int) ([]byte, error) {
 	if limit <= 0 {
 		limit = DefaultLimit
 	}
 	for len(data) > 0 && (data[0] == ' ' || data[0] == '\r' || data[0] == '\n' || data[0] == '\t') {
 		data = data[1:]
 	}
-	hint := len(data) * 4
+	if hint <= 0 {
+		hint = len(data) * 4
+	}
 	if len(data) >= 2 && (uint(data[0])<<8|uint(data[1]))%31 == 0 && data[0]&0x0f == 8 {
 		zr, err := zlib.NewReader(bytes.NewReader(data))
 		if err == nil {
 			out, err := readLimitedCtx(ctx, zr, limit, hint)
+			_ = zr.Close()
 			if ctx != nil && ctx.Err() != nil {
 				return out, err
 			}
@@ -149,7 +170,9 @@ func FlateCtx(ctx context.Context, data []byte, limit int) ([]byte, error) {
 				return out, nil
 			}
 		}
-		raw, err := readLimitedCtx(ctx, flate.NewReader(bytes.NewReader(data[2:])), limit, hint)
+		fr := flate.NewReader(bytes.NewReader(data[2:]))
+		raw, err := readLimitedCtx(ctx, fr, limit, hint)
+		_ = fr.Close()
 		if ctx != nil && ctx.Err() != nil {
 			return raw, err
 		}
@@ -161,7 +184,9 @@ func FlateCtx(ctx context.Context, data []byte, limit int) ([]byte, error) {
 		}
 		return nil, err
 	}
-	out, err := readLimitedCtx(ctx, flate.NewReader(bytes.NewReader(data)), limit, hint)
+	fr := flate.NewReader(bytes.NewReader(data))
+	out, err := readLimitedCtx(ctx, fr, limit, hint)
+	_ = fr.Close()
 	if ctx != nil && ctx.Err() != nil {
 		return out, err
 	}
@@ -215,16 +240,21 @@ func Predict(data []byte, p Params) ([]byte, error) {
 	if p.Predictor < 10 {
 		return data, nil
 	}
-	out := make([]byte, 0, len(data)/(rowLen+1)*rowLen+rowLen)
-	prev := make([]byte, rowLen)
-	cur := make([]byte, rowLen)
+	nrows := len(data) / (rowLen + 1)
+	if len(data)%(rowLen+1) != 0 {
+		nrows++
+	}
+	out := make([]byte, nrows*rowLen)
+	var prev []byte
+	outRow := 0
 	for pos := 0; pos < len(data); {
 		ft := data[pos]
 		pos++
+		cur := out[outRow : outRow+rowLen]
 		n := copy(cur, data[pos:])
 		pos += n
-		for i := n; i < rowLen; i++ {
-			cur[i] = 0
+		if n < rowLen {
+			clear(cur[n:])
 		}
 		switch ft {
 		case 0:
@@ -233,43 +263,57 @@ func Predict(data []byte, p Params) ([]byte, error) {
 				cur[i] += cur[i-bpp]
 			}
 		case 2:
-			for i := 0; i < rowLen; i++ {
-				cur[i] += prev[i]
+			if prev != nil {
+				for i := 0; i < rowLen; i++ {
+					cur[i] += prev[i]
+				}
 			}
 		case 3:
-			for i := 0; i < bpp && i < rowLen; i++ {
-				cur[i] += prev[i] / 2
-			}
-			for i := bpp; i < rowLen; i++ {
-				cur[i] += byte((int(cur[i-bpp]) + int(prev[i])) / 2)
+			if prev == nil {
+				for i := bpp; i < rowLen; i++ {
+					cur[i] += cur[i-bpp] >> 1
+				}
+			} else {
+				for i := 0; i < bpp && i < rowLen; i++ {
+					cur[i] += prev[i] >> 1
+				}
+				for i := bpp; i < rowLen; i++ {
+					cur[i] += byte((int(cur[i-bpp]) + int(prev[i])) >> 1)
+				}
 			}
 		case 4:
-			for i := 0; i < rowLen; i++ {
-				var a, c int
-				if i >= bpp {
-					a = int(cur[i-bpp])
-					c = int(prev[i-bpp])
+			if prev == nil {
+				for i := bpp; i < rowLen; i++ {
+					cur[i] += cur[i-bpp]
 				}
-				b := int(prev[i])
-				pp := a + b - c
-				pa, pb, pc := abs(pp-a), abs(pp-b), abs(pp-c)
-				switch {
-				case pa <= pb && pa <= pc:
-					cur[i] += byte(a)
-				case pb <= pc:
-					cur[i] += byte(b)
-				default:
-					cur[i] += byte(c)
+			} else {
+				for i := 0; i < bpp && i < rowLen; i++ {
+					cur[i] += prev[i]
+				}
+				for i := bpp; i < rowLen; i++ {
+					a := int(cur[i-bpp])
+					b := int(prev[i])
+					c := int(prev[i-bpp])
+					pp := a + b - c
+					pa, pb, pc := abs(pp-a), abs(pp-b), abs(pp-c)
+					switch {
+					case pa <= pb && pa <= pc:
+						cur[i] += byte(a)
+					case pb <= pc:
+						cur[i] += byte(b)
+					default:
+						cur[i] += byte(c)
+					}
 				}
 			}
 		}
-		out = append(out, cur[:rowLen]...)
-		prev, cur = cur, prev
+		prev = cur
+		outRow += rowLen
 		if n < rowLen {
 			break
 		}
 	}
-	return out, nil
+	return out[:outRow], nil
 }
 
 func tiffPredictBits(line []byte, colors, bpc, cols int) {

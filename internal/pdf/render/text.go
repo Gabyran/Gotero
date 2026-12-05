@@ -223,7 +223,9 @@ func (r *Renderer) showText(s []byte) bool {
 			}
 		}
 		last = true
-		r.drawGlyph(f, g)
+		if ts.render != 3 || r.opt.OnGlyph != nil {
+			r.drawGlyph(f, g)
+		}
 		var tx, ty float64
 		switch {
 		case f.Vertical && compat:

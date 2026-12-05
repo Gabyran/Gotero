@@ -174,8 +174,7 @@ func idwt97v(buf []float32, w, n, p int) {
 
 func (tc *tileComp) idwtInt() []int32 {
 	cur := tc.res[0].bands[0].ci
-	last := &tc.res[tc.keep-1]
-	size := (last.x1 - last.x0) * (last.y1 - last.y0)
+	tc.res[0].bands[0].ci = nil
 	var bufs [2][]int32
 	for r := 1; r < tc.keep; r++ {
 		res := &tc.res[r]
@@ -183,11 +182,20 @@ func (tc *tileComp) idwtInt() []int32 {
 		rw, rh := res.x1-res.x0, res.y1-res.y0
 		lw, lh := prev.x1-prev.x0, prev.y1-prev.y0
 		hw, hh := rw-lw, rh-lh
+		need := rw * rh
 		bi := r & 1
-		if bufs[bi] == nil {
-			bufs[bi] = make([]int32, size)
+		if cap(bufs[bi]) < need {
+			// Size each ping-pong buffer to the maximum resolution that will use this parity.
+			maxNeed := need
+			for nr := r + 2; nr < tc.keep; nr += 2 {
+				nres := &tc.res[nr]
+				if s := (nres.x1 - nres.x0) * (nres.y1 - nres.y0); s > maxNeed {
+					maxNeed = s
+				}
+			}
+			bufs[bi] = make([]int32, maxNeed)
 		}
-		out := bufs[bi][:rw*rh]
+		out := bufs[bi][:need]
 		if rw == 0 || rh == 0 {
 			cur = out
 			continue
@@ -206,6 +214,7 @@ func (tc *tileComp) idwtInt() []int32 {
 			interleaveI(row, lhb[y*lw:y*lw+lw], hhb[y*hw:y*hw+hw], px)
 			idwt53(row, px)
 		}
+		res.bands[0].ci, res.bands[1].ci, res.bands[2].ci = nil, nil, nil
 		idwt53v(out, rw, rh, py)
 		cur = out
 	}
@@ -214,8 +223,7 @@ func (tc *tileComp) idwtInt() []int32 {
 
 func (tc *tileComp) idwtFloat() []float32 {
 	cur := tc.res[0].bands[0].cf
-	last := &tc.res[tc.keep-1]
-	size := (last.x1 - last.x0) * (last.y1 - last.y0)
+	tc.res[0].bands[0].cf = nil
 	var bufs [2][]float32
 	for r := 1; r < tc.keep; r++ {
 		res := &tc.res[r]
@@ -223,11 +231,19 @@ func (tc *tileComp) idwtFloat() []float32 {
 		rw, rh := res.x1-res.x0, res.y1-res.y0
 		lw, lh := prev.x1-prev.x0, prev.y1-prev.y0
 		hw, hh := rw-lw, rh-lh
+		need := rw * rh
 		bi := r & 1
-		if bufs[bi] == nil {
-			bufs[bi] = make([]float32, size)
+		if cap(bufs[bi]) < need {
+			maxNeed := need
+			for nr := r + 2; nr < tc.keep; nr += 2 {
+				nres := &tc.res[nr]
+				if s := (nres.x1 - nres.x0) * (nres.y1 - nres.y0); s > maxNeed {
+					maxNeed = s
+				}
+			}
+			bufs[bi] = make([]float32, maxNeed)
 		}
-		out := bufs[bi][:rw*rh]
+		out := bufs[bi][:need]
 		if rw == 0 || rh == 0 {
 			cur = out
 			continue
@@ -250,6 +266,7 @@ func (tc *tileComp) idwtFloat() []float32 {
 			interleaveF(row, lhb[y*lw:y*lw+lw], hhb[y*hw:y*hw+hw], px, kl, kh)
 			idwt97(row, px)
 		}
+		res.bands[0].cf, res.bands[1].cf, res.bands[2].cf = nil, nil, nil
 		idwt97v(out, rw, rh, py)
 		cur = out
 	}

@@ -100,8 +100,7 @@ type Reader interface {
 // The n least significant bits of a form the unread bits, to be read in MSB to
 // LSB order.
 type bits struct {
-	a uint32 // accumulator.
-	m uint32 // mask. m==1<<(n-1) when n>0, with m==0 when n==0.
+	a uint64 // accumulator.
 	n int32  // the number of unread bits in a.
 }
 
@@ -153,6 +152,7 @@ type decoder struct {
 	progCoeffs [maxComponents][]block // Saved state between progressive-mode scans.
 	huff       [maxTc + 1][maxTh + 1]huffman
 	quant      [maxTq + 1]block // Quantization tables, in zig-zag order.
+	quantNat   [maxTq + 1]block // Quantization tables, in natural 8x8 order.
 	tmp        [2 * blockSize]byte
 }
 
@@ -162,12 +162,12 @@ func (d *decoder) fill() error {
 	if d.bytes.i != d.bytes.j {
 		panic("jpeg: fill called when unread bytes exist")
 	}
-	// Move the last 2 bytes to the start of the buffer, in case we need
-	// to call unreadByteStuffedByte.
-	if d.bytes.j > 2 {
-		d.bytes.buf[0] = d.bytes.buf[d.bytes.j-2]
-		d.bytes.buf[1] = d.bytes.buf[d.bytes.j-1]
-		d.bytes.i, d.bytes.j = 2, 2
+	// Preserve up to 16 bytes at the start of the buffer so rewindOvershot can
+	// safely back up up to 8 bit-buffer bytes (including 0xff 0x00 pairs).
+	const keep = 16
+	if d.bytes.j > keep {
+		copy(d.bytes.buf[:keep], d.bytes.buf[d.bytes.j-keep:d.bytes.j])
+		d.bytes.i, d.bytes.j = keep, keep
 	}
 	// Fill in the rest of the buffer.
 	n, err := d.r.Read(d.bytes.buf[d.bytes.j:])
@@ -181,19 +181,23 @@ func (d *decoder) fill() error {
 	return err
 }
 
-// unreadByteStuffedByte undoes the most recent readByteStuffedByte call,
-// giving a byte of data back from d.bits to d.bytes. The Huffman look-up table
-// requires at least 8 bits for look-up, which means that Huffman decoding can
-// sometimes overshoot and read one or two too many bytes. Two-byte overshoot
-// can happen when expecting to read a 0xff 0x00 byte-stuffed byte.
-func (d *decoder) unreadByteStuffedByte() {
-	d.bytes.i -= d.bytes.nUnreadable
-	d.bytes.nUnreadable = 0
-	if d.bits.n >= 8 {
+// rewindOvershot returns any whole unconsumed bytes held in d.bits back to
+// d.bytes.buf before reading non-entropy marker data.
+func (d *decoder) rewindOvershot() {
+	if d.bytes.nUnreadable == 0 {
+		return
+	}
+	for d.bits.n >= 8 && d.bytes.nUnreadable > 0 {
+		if d.bytes.i >= 2 && d.bytes.buf[d.bytes.i-1] == 0x00 && d.bytes.buf[d.bytes.i-2] == 0xff {
+			d.bytes.i -= 2
+		} else if d.bytes.i >= 1 {
+			d.bytes.i--
+		}
 		d.bits.a >>= 8
 		d.bits.n -= 8
-		d.bits.m >>= 8
+		d.bytes.nUnreadable--
 	}
+	d.bytes.nUnreadable = 0
 }
 
 // readByte returns the next byte, whether buffered or not buffered. It does
@@ -215,42 +219,53 @@ func (d *decoder) readByte() (x byte, err error) {
 var errMissingFF00 = FormatError("missing 0xff00 sequence")
 
 // readByteStuffedByte is like readByte but is for byte-stuffed Huffman data.
+// On errMissingFF00, d.bytes.i is left pointing directly at the 0xff marker byte.
 func (d *decoder) readByteStuffedByte() (x byte, err error) {
 	// Take the fast path if d.bytes.buf contains at least two bytes.
 	if d.bytes.i+2 <= d.bytes.j {
 		x = d.bytes.buf[d.bytes.i]
-		d.bytes.i++
-		d.bytes.nUnreadable = 1
 		if x != 0xff {
-			return x, err
+			d.bytes.i++
+			d.bytes.nUnreadable++
+			return x, nil
 		}
-		if d.bytes.buf[d.bytes.i] != 0x00 {
+		if d.bytes.buf[d.bytes.i+1] != 0x00 {
 			return 0, errMissingFF00
 		}
-		d.bytes.i++
-		d.bytes.nUnreadable = 2
+		d.bytes.i += 2
+		d.bytes.nUnreadable++
 		return 0xff, nil
 	}
 
-	d.bytes.nUnreadable = 0
-
+	prevUnreadable := d.bytes.nUnreadable
 	x, err = d.readByte()
 	if err != nil {
+		d.bytes.nUnreadable = prevUnreadable
 		return 0, err
 	}
-	d.bytes.nUnreadable = 1
 	if x != 0xff {
+		d.bytes.nUnreadable = prevUnreadable + 1
 		return x, nil
 	}
 
 	x, err = d.readByte()
 	if err != nil {
+		// Leave d.bytes.i pointing at the 0xff byte.
+		if d.bytes.i > 0 {
+			d.bytes.i--
+		}
+		d.bytes.nUnreadable = prevUnreadable
 		return 0, err
 	}
-	d.bytes.nUnreadable = 2
 	if x != 0x00 {
+		// Leave d.bytes.i pointing at the 0xff marker byte.
+		if d.bytes.i >= 2 {
+			d.bytes.i -= 2
+		}
+		d.bytes.nUnreadable = prevUnreadable
 		return 0, errMissingFF00
 	}
+	d.bytes.nUnreadable = prevUnreadable + 1
 	return 0xff, nil
 }
 
@@ -258,12 +273,7 @@ func (d *decoder) readByteStuffedByte() (x byte, err error) {
 // stuffing.
 func (d *decoder) readFull(p []byte) error {
 	// Unread the overshot bytes, if any.
-	if d.bytes.nUnreadable != 0 {
-		if d.bits.n >= 8 {
-			d.unreadByteStuffedByte()
-		}
-		d.bytes.nUnreadable = 0
-	}
+	d.rewindOvershot()
 
 	for {
 		n := copy(p, d.bytes.buf[d.bytes.i:d.bytes.j])
@@ -282,12 +292,7 @@ func (d *decoder) readFull(p []byte) error {
 // ignore ignores the next n bytes.
 func (d *decoder) ignore(n int) error {
 	// Unread the overshot bytes, if any.
-	if d.bytes.nUnreadable != 0 {
-		if d.bits.n >= 8 {
-			d.unreadByteStuffedByte()
-		}
-		d.bytes.nUnreadable = 0
-	}
+	d.rewindOvershot()
 
 	for {
 		m := d.bytes.j - d.bytes.i
@@ -454,7 +459,9 @@ loop:
 				return err
 			}
 			for i := range d.quant[tq] {
-				d.quant[tq][i] = int32(d.tmp[i])
+				v := int32(d.tmp[i])
+				d.quant[tq][i] = v
+				d.quantNat[tq][unzig[i]] = v
 			}
 		case 1:
 			if n < 2*blockSize {
@@ -465,7 +472,9 @@ loop:
 				return err
 			}
 			for i := range d.quant[tq] {
-				d.quant[tq][i] = int32(d.tmp[2*i])<<8 | int32(d.tmp[2*i+1])
+				v := int32(d.tmp[2*i])<<8 | int32(d.tmp[2*i+1])
+				d.quant[tq][i] = v
+				d.quantNat[tq][unzig[i]] = v
 			}
 		}
 	}

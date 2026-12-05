@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"runtime"
 	"runtime/debug"
 	"sort"
 	"strings"
@@ -219,6 +220,10 @@ type nativeReader struct {
 	tr        trCard
 }
 
+func readerRenderWorkers() int {
+	return min(max(2, runtime.GOMAXPROCS(0)/2), 6)
+}
+
 func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	budget := opts.Budget
 	if budget.CacheMB <= 0 {
@@ -236,11 +241,12 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	if budget.MemLimitMB <= 0 {
 		budget.MemLimitMB = 160
 	}
+	workers := readerRenderWorkers()
 	first := newReaderPane()
 	second := newReaderPane()
 	pool := opts.Pool
 	if pool == nil {
-		pool = nreader.NewPool(2, int64(budget.PoolMB)<<20)
+		pool = nreader.NewPool(workers, int64(budget.PoolMB)<<20)
 	}
 	r := &nativeReader{
 		readerPane:   first,
@@ -264,7 +270,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 		r.prevLimit = debug.SetMemoryLimit(readerMemLimit(budget.MemLimitMB))
 	}
 	r.cache = nreader.NewCache(r.pool, int64(budget.CacheMB)<<20)
-	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, 2)
+	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, workers)
 	r.sched.Notify = opts.Wake
 	r.sched.Start()
 	r.pages = doc.PageCount()
@@ -748,11 +754,23 @@ func (r *nativeReader) keepPaneKeys(keep map[nreader.TileKey]bool) {
 func (r *nativeReader) evict() {
 	keep := r.keepKeys()
 	if keep != nil {
-		for k := range r.bmps {
+		// Active scales across open panes so stale zoom/theme/rotation bitmaps
+		// are dropped immediately while recently-scrolled pages at the current
+		// view settings remain warm in the bounded LRU below.
+		wantScale := r.zoom * r.ratio
+		for k, e := range r.bmps {
 			if keep[k] {
 				continue
 			}
-			r.dropBitmap(k)
+			if k.Theme != r.themeID || k.Rotate != r.rotate || (wantScale > 0 && k.Scale != wantScale) {
+				r.dropBitmap(k)
+				continue
+			}
+			// Once off-screen and uploaded to GPU, release CPU pixels back to the pool.
+			if e.released && e.img != nil {
+				r.retireImage(e.img)
+				e.img = nil
+			}
 		}
 	}
 	if len(r.bmps) <= r.maxBitmaps && r.bitmapBytes <= r.maxBitmapMem {
@@ -764,7 +782,7 @@ func (r *nativeReader) evict() {
 	}
 	var list []pair
 	for k, e := range r.bmps {
-		if e.used == r.frame {
+		if e.used == r.frame || (keep != nil && keep[k]) {
 			continue
 		}
 		list = append(list, pair{k, e.used})
