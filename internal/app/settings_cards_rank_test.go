@@ -39,7 +39,8 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 
 	for _, want := range []string{
 		"期刊分区",
-		"在条目列表里加一列「分区」，右栏也会显示。",
+		"列表里多一列，一眼看出期刊几区、影响因子多少。",
+		"启用 期刊分区",
 		"数据从哪来",
 		"OpenAlex",
 		"easyScholar",
@@ -251,7 +252,7 @@ func TestSettingsCardsRankBatchStates(t *testing.T) {
 	defer a.jrank.DiscardBatch()
 
 	a.set.pane = paneRank
-	tt := ui.NewTester(a.settingsView, 760, 900)
+	tt := ui.NewTester(a.settingsView, 760, 1200)
 	tt.Frame()
 
 	for _, want := range []string{"正在更新：", "停下来", "查过的期刊会记住 180 天"} {

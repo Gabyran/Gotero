@@ -42,9 +42,12 @@ func TestSettingsSidebarGroupsAndOrder(t *testing.T) {
 	_, tt := settingsTester(t)
 
 	wantOrder := []string{
-		"常规", "外观", "快捷键", "菜单管理", "插件", "高级",
-		"同步", "浏览器扩展", "标签", "引用", "导出", "期刊分区", "被引次数",
-		"阅读器", "文字识别", "翻译", "双语对照", "术语库", "AI 问答",
+		"常规", "外观", "快捷键", "菜单管理", "高级",
+		"同步", "浏览器扩展", "标签", "引用", "导出",
+		"阅读器", "插件",
+	}
+	for _, p := range builtinPlugins() {
+		wantOrder = append(wantOrder, tr(p.Name))
 	}
 	var gotOrder []string
 	yByName := map[string]float32{}
@@ -74,8 +77,8 @@ func TestSettingsSidebarGroupsAndOrder(t *testing.T) {
 	if !(yByName["高级"] < libCap.Y && libCap.Y < yByName["同步"]) {
 		t.Fatalf("文库 header not between 高级 (%.1f) and 同步 (%.1f): %.1f", yByName["高级"], yByName["同步"], libCap.Y)
 	}
-	if !(yByName["被引次数"] < readCap.Y && readCap.Y < yByName["阅读器"]) {
-		t.Fatalf("阅读 header not between 被引次数 (%.1f) and 阅读器 (%.1f): %.1f", yByName["被引次数"], yByName["阅读器"], readCap.Y)
+	if !(yByName["导出"] < readCap.Y && readCap.Y < yByName["阅读器"]) {
+		t.Fatalf("阅读 header not between 导出 (%.1f) and 阅读器 (%.1f): %.1f", yByName["导出"], yByName["阅读器"], readCap.Y)
 	}
 
 	seenIcons := map[string]string{}
@@ -115,45 +118,38 @@ func TestSettingsSidebarArrowNavigation(t *testing.T) {
 		t.Fatalf("initial pane = %d, want %d", a.settingsPaneIndex(), paneGeneral)
 	}
 
-	wantStep := []int{
-		paneAppearance,
-		paneShortcuts,
-		paneMenus,
-		panePlugins,
-		paneAdvanced,
-		paneSync,
-		paneCapture,
-		paneTags,
-		paneCite,
-		paneExport,
-		paneRank,
-		paneCited,
-		paneReader,
-		paneOCR,
-		paneTranslate,
-		paneBilingual,
-		paneTerms,
-		paneAI,
+	type step struct {
+		pane int
+		plug string
+	}
+	wantStep := []step{
+		{paneAppearance, ""}, {paneShortcuts, ""}, {paneMenus, ""}, {paneAdvanced, ""},
+		{paneSync, ""}, {paneCapture, ""}, {paneTags, ""}, {paneCite, ""}, {paneExport, ""},
+		{paneReader, ""}, {panePlugins, ""},
+	}
+	for _, p := range builtinPlugins() {
+		wantStep = append(wantStep, step{panePlugins, builtinPluginKey(p.ID)})
 	}
 	for _, want := range wantStep {
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
-		if got := a.settingsPaneIndex(); got != want {
-			t.Fatalf("after KeyDown: pane = %d (%s), want %d (%s)", got, paneKeys[got], want, paneKeys[want])
+		if got := a.settingsPaneIndex(); got != want.pane || a.set.plug != want.plug {
+			t.Fatalf("after KeyDown: pane = %d (%s) plug=%q, want %d (%s) plug=%q", got, paneKeys[got], a.set.plug, want.pane, paneKeys[want.pane], want.plug)
 		}
 	}
 
-	// Clamps at last item.
+	last := wantStep[len(wantStep)-1]
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
-	if got := a.settingsPaneIndex(); got != paneAI {
-		t.Fatalf("after extra KeyDown at end: pane = %d, want %d", got, paneAI)
+	if a.set.plug != last.plug {
+		t.Fatalf("after extra KeyDown at end: plug = %q, want %q", a.set.plug, last.plug)
 	}
 
+	prev := wantStep[len(wantStep)-2]
 	tt.Key(0, ui.KeyUp)
 	tt.Frame()
-	if got := a.settingsPaneIndex(); got != paneTerms {
-		t.Fatalf("after KeyUp: pane = %d, want %d", got, paneTerms)
+	if a.set.plug != prev.plug {
+		t.Fatalf("after KeyUp: plug = %q, want %q", a.set.plug, prev.plug)
 	}
 }
 

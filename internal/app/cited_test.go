@@ -240,7 +240,7 @@ func TestCitedSettingsPaneToggleAndUpdateAll(t *testing.T) {
 	if !fx.a.citedOn() {
 		t.Fatal("被引次数 should默认开着")
 	}
-	if err := st.Click("在列表里显示「被引次数」列"); err != nil {
+	if err := st.Click("启用 被引次数"); err != nil {
 		t.Fatalf("click toggle: %v", err)
 	}
 	st.Frame()
@@ -250,7 +250,7 @@ func TestCitedSettingsPaneToggleAndUpdateAll(t *testing.T) {
 	if fx.a.columnVisible("citedCount") {
 		t.Fatal("column should hide together with the switch")
 	}
-	if err := st.Click("在列表里显示「被引次数」列"); err != nil {
+	if err := st.Click("开启"); err != nil {
 		t.Fatalf("click toggle again: %v", err)
 	}
 	st.Frame()

@@ -94,11 +94,13 @@ func TestXPIInstallShowsInPluginsPage(t *testing.T) {
 	if _, err := a.xpi.Install(context.Background(), src); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.pluginsView, 760, 540)
+	tt := ui.NewTester(a.pluginsView, 760, 1100)
 	settle(tt, 2)
 	if !tt.HasText("应用插件") {
 		t.Fatalf("列表里没有插件名：%v", tt.Texts())
 	}
+	a.set.plug = xpiPluginKey(id)
+	settle(tt, 2)
 	if !tt.HasText("运行中") {
 		t.Fatalf("没有显示运行中：%v", tt.Texts())
 	}
@@ -107,7 +109,7 @@ func TestXPIInstallShowsInPluginsPage(t *testing.T) {
 		t.Fatalf("插件文件不在：%v", err)
 	}
 
-	if err := tt.Click("卸载"); err != nil {
+	if err := tt.Click("卸载…"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -119,6 +121,9 @@ func TestXPIInstallShowsInPluginsPage(t *testing.T) {
 	tt.Frame()
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatalf("卸载后文件还在：%v", err)
+	}
+	if a.set.plug != "" {
+		t.Fatalf("卸载后应该回到插件总览，plug=%q", a.set.plug)
 	}
 	if tt.HasText("应用插件") {
 		t.Fatalf("卸载后列表里还有：%v", tt.Texts())
@@ -135,11 +140,13 @@ func TestXPIFailedPluginShowsReason(t *testing.T) {
 	if info.State != xpiStateFailed {
 		t.Fatalf("state = %q", info.State)
 	}
-	tt := ui.NewTester(a.pluginsView, 760, 540)
+	tt := ui.NewTester(a.pluginsView, 760, 1100)
 	settle(tt, 2)
 	if !tt.HasText("启动失败") {
 		t.Fatalf("列表没有启动失败：%v", tt.Texts())
 	}
+	a.set.plug = xpiPluginKey("broken-app@example.com")
+	settle(tt, 2)
 	if !tt.HasText("这个插件没能启动") {
 		t.Fatalf("没有提示条：%v", tt.Texts())
 	}
@@ -155,9 +162,10 @@ func TestXPIDisableAndEnable(t *testing.T) {
 	if _, err := a.xpi.Install(context.Background(), src); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.pluginsView, 760, 540)
+	a.set.plug = xpiPluginKey(id)
+	tt := ui.NewTester(a.pluginsView, 760, 900)
 	settle(tt, 2)
-	if err := tt.Click("启用"); err != nil {
+	if err := tt.Click("启用 开关插件"); err != nil {
 		t.Fatal(err)
 	}
 	waitPluginState(t, a, xpiStateOff)
@@ -173,7 +181,7 @@ func TestXPIDisableAndEnable(t *testing.T) {
 		t.Fatalf("state.json 里没有插件：%s", state)
 	}
 
-	if err := tt.Click("启用"); err != nil {
+	if err := tt.Click("开启"); err != nil {
 		t.Fatal(err)
 	}
 	waitPluginState(t, a, xpiStateRunning)
@@ -189,7 +197,8 @@ func TestXPIMissingAPIBanner(t *testing.T) {
 	if _, err := a.xpi.Install(context.Background(), src); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.pluginsView, 760, 540)
+	a.set.plug = xpiPluginKey("missing-app@example.com")
+	tt := ui.NewTester(a.pluginsView, 760, 900)
 	settle(tt, 2)
 	if !tt.HasText("有 1 项功能") {
 		t.Fatalf("没有缺功能提示：%v", tt.Texts())

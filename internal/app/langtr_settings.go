@@ -121,22 +121,13 @@ func (a *App) settingsTranslate(c *ui.Context) {
 		svcDesc = tr(curSvc.Note)
 	}
 
-	a.settingsHead(c, tr("翻译"), tr("划词翻译和条目的标题、摘要译文都用这里选的服务。选中的文字只发给这一家。"))
-
-	trOn := a.translateOn()
-	vocabOn := a.vocabOn()
-	a.settingsCard(c, func() {
-		if a.settingsSwitchRow(c, "tr.on", tr("启用划词与条目翻译"), tr("关闭后隐藏阅读器翻译入口和条目详情里的标题、摘要翻译按钮"), &trOn) {
-			a.setTranslateOn(trOn)
-		}
-		a.settingsRowSep(c)
-		if a.settingsSwitchRow(c, "vocab.on", tr("启用生词本"), tr("关闭后隐藏主工具栏的生词本图标和划词弹窗里的「加入生词本」"), &vocabOn) {
-			a.setVocabOn(vocabOn)
-		}
-	})
-	if !trOn {
+	if !a.translateOn() {
 		return
 	}
+
+	a.settingsCap(c, tr("用哪家翻"), func() {
+		ui.Text(c, tr("选中的文字只发给这一家")).FontSize(12).TextColor(c.Theme().TextMuted)
+	})
 
 	a.settingsCard(c, func() {
 		a.settingsRow(c, tr("翻译服务"), svcDesc, func() {

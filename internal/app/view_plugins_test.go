@@ -29,7 +29,7 @@ func TestPluginsPageNotZoteroFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return []string{bad}, nil }
-	tt := ui.NewTester(a.pluginsView, 760, 540)
+	tt := ui.NewTester(a.pluginsView, 760, 1100)
 	tt.Frame()
 	if err := tt.Click("从文件安装…"); err != nil {
 		t.Fatal(err)

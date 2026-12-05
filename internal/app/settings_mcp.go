@@ -15,7 +15,6 @@ import (
 const (
 	prefMCPEnabled      = "mcp.enabled"
 	prefMCPWriteEnabled = "mcp.writeEnabled"
-	mcpSwitchText       = "允许本机的 AI 工具读取文库"
 	mcpWriteSwitchText  = "允许 AI 工具修改文库"
 )
 
@@ -71,33 +70,14 @@ func (a *App) openMCPConnectModal() {
 	a.set.mcpModalOpen = true
 }
 
-// settingsMCP renders the standalone AI Tools (MCP) settings section (used by screenshot tests).
 func (a *App) settingsMCP(c *ui.Context) {
-	a.settingsCap(c, tr("AI 工具"), nil)
-	a.settingsMCPCard(c)
-}
-
-// settingsMCPCard renders the unified R2-B AI Tools (MCP) card and its re-enterable connect modal.
-func (a *App) settingsMCPCard(c *ui.Context) {
+	if a.st == nil || !a.st.PrefBool(prefMCPEnabled, false) {
+		return
+	}
 	t := c.Theme()
+	a.settingsCap(c, tr("权限"), nil)
 	a.settingsCard(c, func() {
-		enabled := a.st.PrefBool(prefMCPEnabled, false)
-		if a.settingsSwitchRow(c, "adv.mcpEnabled", tr(mcpSwitchText),
-			mcpLocalText(
-				"支持 MCP 的工具可搜索条目、读全文和批注，默认只读",
-				"Local MCP tools can search items and read full text and annotations (read-only by default)",
-			), &enabled) {
-			a.setBoolPref(prefMCPEnabled, enabled)
-			if enabled {
-				a.ensureMCPClients(true)
-			}
-		}
-		if !enabled {
-			return
-		}
-
 		writeEnabled := a.st.PrefBool(prefMCPWriteEnabled, false)
-		a.settingsRowSep(c)
 		if a.settingsSwitchRow(c, "adv.mcpWriteEnabled",
 			mcpLocalText(mcpWriteSwitchText, "Allow AI tools to modify library"),
 			mcpLocalText(
@@ -106,14 +86,14 @@ func (a *App) settingsMCPCard(c *ui.Context) {
 			), &writeEnabled) {
 			a.setBoolPref(prefMCPWriteEnabled, writeEnabled)
 		}
+	})
 
-		clients := a.ensureMCPClients(false)
-		connectedCount := mcpConnectedCount(clients)
-		endpoint := mcpEndpoint()
-		stdioCmd := mcpStdioCommand()
-
-		// Row 3: HTTP endpoint + Copy + Connect Agent (with live connected badge).
-		a.settingsRowSep(c)
+	clients := a.ensureMCPClients(false)
+	connectedCount := mcpConnectedCount(clients)
+	endpoint := mcpEndpoint()
+	stdioCmd := mcpStdioCommand()
+	a.settingsCap(c, tr("怎么连"), nil)
+	a.settingsCard(c, func() {
 		a.settingsMCPEndpointRow(c,
 			mcpLocalText("HTTP 地址", "HTTP Endpoint"),
 			endpoint,
@@ -151,7 +131,6 @@ func (a *App) settingsMCPCard(c *ui.Context) {
 			},
 		)
 
-		// Row 4: stdio command + Copy.
 		a.settingsRowSep(c)
 		a.settingsMCPEndpointRow(c,
 			mcpLocalText("stdio 命令", "stdio Command"),

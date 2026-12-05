@@ -276,7 +276,7 @@ func TestProgressTitleLineSetting(t *testing.T) {
 	if a.progressTitleEnabled() {
 		t.Fatal("标题细线默认该是关的")
 	}
-	a.set.pane = paneReader
+	a.openPluginPage(builtinPluginKey("heat"))
 	tt := ui.NewTester(a.settingsView, 760, 1500)
 	tt.Frame()
 	if err := tt.Click("在标题下方显示阅读进度"); err != nil {

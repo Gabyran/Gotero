@@ -493,7 +493,7 @@ func (a *App) settingsReader(c *ui.Context) {
 		return readerPaneUIState{}
 	})
 	root.Children(func() {
-		a.settingsHead(c, tr("阅读器"), tr("打开 PDF 的方式、批注颜色和阅读记录。"))
+		a.settingsHead(c, tr("阅读器"), tr("打开 PDF 的方式、批注颜色。"))
 
 		a.settingsCap(c, tr("打开"), nil)
 		a.settingsCard(c, func() {
@@ -540,7 +540,7 @@ func (a *App) settingsReader(c *ui.Context) {
 		})
 
 		a.settingsAnnotColors(c)
-		a.settingsHeatCard(c)
+		a.settingsPluginLinks(c, tr("阅读记录和热度颜色搬到这个插件里了"), "heat")
 	})
 }
 
@@ -602,8 +602,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 		a.settingsBasePathDialogs(c)
 	})
 
-	a.settingsCap(c, tr("AI 工具"), nil)
-	a.settingsMCPCard(c)
+	a.settingsPluginLinks(c, "", "mcp")
 
 	a.settingsCap(c, tr("联网查询"), nil)
 	a.settingsCard(c, func() {

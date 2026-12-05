@@ -104,11 +104,12 @@ func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 
 	for _, want := range []string{
 		"阅读器",
-		"打开 PDF 的方式、批注颜色和阅读记录。",
+		"打开 PDF 的方式、批注颜色。",
 		"打开",
 		"打开 PDF 时默认缩放",
 		"在新标签页中打开 PDF",
-		"在标题下方显示阅读进度",
+		"相关插件",
+		"阅读热度",
 		"标签页上显示",
 		"标签页放在",
 		"选中文字时",

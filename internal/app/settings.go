@@ -101,9 +101,25 @@ type settingsNavGroup struct {
 }
 
 var settingsNavGroups = []settingsNavGroup{
-	{panes: []int{paneGeneral, paneAppearance, paneShortcuts, paneMenus, panePlugins, paneAdvanced}},
-	{title: "文库", panes: []int{paneSync, paneCapture, paneTags, paneCite, paneExport, paneRank, paneCited}},
-	{title: "阅读", panes: []int{paneReader, paneOCR, paneTranslate, paneBilingual, paneTerms, paneAI}},
+	{panes: []int{paneGeneral, paneAppearance, paneShortcuts, paneMenus, paneAdvanced}},
+	{title: "文库", panes: []int{paneSync, paneCapture, paneTags, paneCite, paneExport}},
+	{title: "阅读", panes: []int{paneReader}},
+	{title: "插件", panes: []int{panePlugins}},
+}
+
+type settingsNavEntry struct {
+	pane  int
+	plug  string
+	label string
+	icon  string
+	off   bool
+}
+
+func (e settingsNavEntry) key() string {
+	if e.plug != "" {
+		return "plug:" + e.plug
+	}
+	return paneKeys[e.pane]
 }
 
 func settingsNavOrder() []int {
@@ -114,12 +130,50 @@ func settingsNavOrder() []int {
 	return out
 }
 
+func (a *App) settingsNavEntries() [][]settingsNavEntry {
+	out := make([][]settingsNavEntry, 0, len(settingsNavGroups))
+	for _, g := range settingsNavGroups {
+		var es []settingsNavEntry
+		for _, idx := range g.panes {
+			es = append(es, settingsNavEntry{pane: idx, label: tr(paneNames[idx]), icon: paneIcons[idx]})
+			if idx == panePlugins {
+				for _, pg := range a.pluginPages() {
+					es = append(es, settingsNavEntry{pane: panePlugins, plug: pg.key, label: pg.name, icon: pg.icon, off: !pg.on})
+				}
+			}
+		}
+		out = append(out, es)
+	}
+	return out
+}
+
+func (a *App) settingsNavFlat() []settingsNavEntry {
+	var out []settingsNavEntry
+	for _, g := range a.settingsNavEntries() {
+		out = append(out, g...)
+	}
+	return out
+}
+
+func (a *App) settingsNavCurrent(e settingsNavEntry) bool {
+	if e.pane != a.settingsPaneIndex() {
+		return false
+	}
+	if e.pane != panePlugins {
+		return true
+	}
+	return e.plug == a.set.plug
+}
+
 func (a *App) stepSettingsPane(delta int) {
-	order := settingsNavOrder()
-	cur := a.settingsPaneIndex()
+	a.routeSettingsPane()
+	order := a.settingsNavFlat()
+	if len(order) == 0 {
+		return
+	}
 	pos := 0
-	for i, idx := range order {
-		if idx == cur {
+	for i, e := range order {
+		if a.settingsNavCurrent(e) {
 			pos = i
 			break
 		}
@@ -130,7 +184,27 @@ func (a *App) stepSettingsPane(delta int) {
 	} else if next >= len(order) {
 		next = len(order) - 1
 	}
-	a.set.pane = order[next]
+	a.set.pane = order[next].pane
+	a.set.plug = order[next].plug
+}
+
+func (a *App) selectSettingsEntry(e settingsNavEntry) {
+	a.set.pane = e.pane
+	a.set.plug = e.plug
+}
+
+// routeSettingsPane 把旧的插件分区编号转成对应的插件页。
+func (a *App) routeSettingsPane() {
+	if a.set.pane == panePlugins || a.set.pane < 0 || a.set.pane >= len(paneKeys) {
+		return
+	}
+	for _, p := range builtinPlugins() {
+		if p.Pane >= 0 && p.Pane == a.set.pane {
+			a.set.pane = panePlugins
+			a.set.plug = builtinPluginKey(p.ID)
+			return
+		}
+	}
 }
 
 func (a *App) settingsPaneIndex() int {
@@ -150,7 +224,7 @@ func (a *App) settingsPaneName(i int) string {
 
 func (a *App) settingsNav(c *ui.Context) {
 	t := c.Theme()
-	cur := a.settingsPaneIndex()
+	a.routeSettingsPane()
 	nav := ui.Scroll(c.Key("settings.nav")).
 		Width(180).FillHeight().Shrink(0).
 		Padding(6, 10).Gap(1).
@@ -166,27 +240,28 @@ func (a *App) settingsNav(c *ui.Context) {
 		a.stepSettingsPane(-1)
 	})
 	nav.OnShortcut(0, ui.KeyHome, func() {
-		order := settingsNavOrder()
-		a.set.pane = order[0]
+		if order := a.settingsNavFlat(); len(order) > 0 {
+			a.selectSettingsEntry(order[0])
+		}
 	})
 	nav.OnShortcut(0, ui.KeyEnd, func() {
-		order := settingsNavOrder()
-		a.set.pane = order[len(order)-1]
+		if order := a.settingsNavFlat(); len(order) > 0 {
+			a.selectSettingsEntry(order[len(order)-1])
+		}
 	})
 	nav.Children(func() {
-		for _, g := range settingsNavGroups {
-			if g.title != "" {
-				ui.Text(c, tr(g.title)).
+		for gi, g := range a.settingsNavEntries() {
+			if title := settingsNavGroups[gi].title; title != "" {
+				ui.Text(c, tr(title)).
 					Margin(8, 0, 0, 0).Padding(1, 8).
 					FontSize(12).FontWeight(600).LineHeight(1.33).
 					TextColor(t.TextMuted).Shrink(0)
 			}
-			for _, idx := range g.panes {
-				paneIdx := idx
-				key := paneKeys[paneIdx]
-				label := tr(paneNames[paneIdx])
-				chosen := cur == paneIdx
-				row := ui.Row(c.Key("nav:"+key)).
+			for _, e := range g {
+				e := e
+				label := e.label
+				chosen := a.settingsNavCurrent(e)
+				row := ui.Row(c.Key("nav:"+e.key())).
 					FillWidth().Height(32).Shrink(0).
 					Padding(0, 7).Gap(9).Radius(8).
 					AlignItems(ui.Center).
@@ -208,12 +283,16 @@ func (a *App) settingsNav(c *ui.Context) {
 					}
 				}
 				row.OnClick(func() {
-					a.set.pane = paneIdx
+					a.selectSettingsEntry(e)
 					nav.Focus()
 				})
+				textColor := t.Text
+				if e.off && !chosen {
+					textColor = t.TextMuted
+				}
 				row.Children(func() {
-					ui.Icon(c, icons.Get(paneIcons[paneIdx])).FontSize(15).TextColor(iconColor).Shrink(0)
-					ui.Text(c, label).FontSize(13).FontWeight(weight).TextColor(t.Text).SingleLine().Grow(1).Shrink(1)
+					ui.Icon(c, icons.Get(e.icon)).FontSize(15).TextColor(iconColor).Shrink(0)
+					ui.Text(c, label).FontSize(13).FontWeight(weight).TextColor(textColor).SingleLine().Grow(1).Shrink(1)
 				})
 			}
 		}
@@ -223,9 +302,10 @@ func (a *App) settingsNav(c *ui.Context) {
 func (a *App) settingsView(c *ui.Context) {
 	th := a.styledTheme(c.Theme())
 	c.SetTheme(th)
+	a.routeSettingsPane()
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(th.Background).Children(func() {
 		a.settingsNav(c)
-		ui.Scroll(c).Fill().Padding(22, 28, 28, 28).Gap(6).Children(func() {
+		ui.Scroll(c.Key("settings.body:"+a.settingsBodyKey())).Fill().Padding(22, 28, 28, 28).Gap(6).Children(func() {
 			switch a.settingsPaneIndex() {
 			case paneSync:
 				a.settingsSync(c)
@@ -238,37 +318,34 @@ func (a *App) settingsView(c *ui.Context) {
 				a.settingsCite(c)
 			case paneReader:
 				a.settingsReader(c)
-			case paneRank:
-				a.settingsJournalRank(c)
 			case paneAdvanced:
 				a.settingsAdvanced(c)
 			case paneShortcuts:
 				a.settingsKeys(c)
-			case paneTranslate:
-				a.settingsTranslate(c)
-			case paneCited:
-				a.settingsCited(c)
 			case paneTags:
 				a.settingsTags(c)
-			case paneTerms:
-				a.settingsTerms(c)
 			case paneAppearance:
 				a.settingsAppearance(c)
 			case paneMenus:
 				a.settingsMenus(c)
 			case panePlugins:
-				a.settingsPlugins(c)
-			case paneAI:
-				a.settingsAI(c)
-			case paneOCR:
-				a.settingsOCR(c)
-			case paneBilingual:
-				a.settingsBilingual(c)
+				if a.set.plug == "" {
+					a.settingsPlugins(c)
+				} else {
+					a.pluginPageView(c, a.set.plug)
+				}
 			default:
 				a.settingsGeneral(c)
 			}
 		})
 	})
+}
+
+func (a *App) settingsBodyKey() string {
+	if a.settingsPaneIndex() == panePlugins && a.set.plug != "" {
+		return a.set.plug
+	}
+	return paneKeys[a.settingsPaneIndex()]
 }
 
 func (a *App) logf(format string, args ...any) {

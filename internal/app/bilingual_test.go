@@ -218,7 +218,7 @@ func TestBilingualSettingsPaneOnOff(t *testing.T) {
 	a.set.pane = paneBilingual
 	tt := ui.NewTester(a.settingsView, 920, 1400)
 	tt.Frame()
-	for _, s := range []string{"启用双语对照", "怎么翻", "同时发几段", "跳过参考文献", "表格和目录整块翻", "进入阅读模式就开始翻", "怎么和原文区分", "朱砂留给你自己的批注，这里不提供", "翻译提示词", "已存的译文"} {
+	for _, s := range []string{"启用 双语对照", "怎么翻", "同时发几段", "跳过参考文献", "表格和目录整块翻", "进入阅读模式就开始翻", "怎么和原文区分", "朱砂留给你自己的批注，这里不提供", "翻译提示词", "已存的译文"} {
 		if !tt.HasText(s) {
 			t.Fatalf("bilingual pane missing %q: %q", s, tt.Texts())
 		}
@@ -240,7 +240,7 @@ func TestBilingualSettingsPaneOnOff(t *testing.T) {
 	}
 	found := false
 	for _, s := range tt.Texts() {
-		if strings.HasPrefix(s, "已关闭。阅读器里不再出现双语入口") {
+		if strings.HasPrefix(s, "开启后，阅读器工具栏会多出「双语」") {
 			found = true
 		}
 	}

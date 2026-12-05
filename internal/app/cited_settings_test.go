@@ -27,13 +27,14 @@ func TestCitedSettingsCardLayoutAndSwitches(t *testing.T) {
 	fx := newCitedApp(t, nil, &citedStub{})
 	fx.a.set.pane = paneCited
 
-	st := ui.NewTester(fx.a.settingsView, 760, 560)
+	st := ui.NewTester(fx.a.settingsView, 760, 900)
 	st.Frame()
 
 	for _, want := range []string{
 		"被引次数",
-		"用免费的 OpenAlex 数据查每篇被引用了多少次，不用密钥。",
-		"在列表里显示「被引次数」列",
+		"每篇被引用了多少次，自动查好放进列表。",
+		"启用 被引次数",
+		"在列表里长这样",
 		"同时看 Crossref",
 		"全部更新",
 		"更新整个文库",
@@ -69,7 +70,7 @@ func TestCitedSettingsCardLayoutAndSwitches(t *testing.T) {
 		t.Fatalf("prefCitedCrossref = %q, want %q", got, "true")
 	}
 
-	if err := st.Click("在列表里显示「被引次数」列"); err != nil {
+	if err := st.Click("启用 被引次数"); err != nil {
 		t.Fatalf("click cited-on label: %v", err)
 	}
 	st.Frame()

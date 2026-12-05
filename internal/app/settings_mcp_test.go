@@ -35,11 +35,13 @@ func mcpSettingsTester(t *testing.T) (*App, *ui.Tester, mcpclients.Env) {
 	a := prefsTestApp(t)
 	env := sandboxMCPEnv(t)
 	a.set.mcpEnv = func() mcpclients.Env { return env }
-	a.set.pane = paneAdvanced
-	tt := ui.NewTester(a.settingsView, 760, 720)
+	a.openPluginPage(builtinPluginKey("mcp"))
+	tt := ui.NewTester(a.settingsView, 760, 900)
 	tt.Frame()
 	return a, tt, env
 }
+
+const mcpPageSwitch = "启用 AI 工具连接"
 
 func TestSettingsMCPHiddenByDefault(t *testing.T) {
 	a, tt, _ := mcpSettingsTester(t)
@@ -55,14 +57,14 @@ func TestSettingsMCPHiddenByDefault(t *testing.T) {
 	if tt.HasText("连接 Agent") {
 		t.Fatalf("关闭时显示了连接 Agent 入口：%v", tt.Texts())
 	}
-	if !tt.HasText(mcpSwitchText) {
-		t.Fatalf("开关文案缺失：%v", tt.Texts())
+	if !tt.HasText(mcpPageSwitch) || !tt.HasText("开启") {
+		t.Fatalf("关闭时缺少开关或开启按钮：%v", tt.Texts())
 	}
 }
 
 func TestSettingsMCPToggleAndAgentAgnosticCard(t *testing.T) {
 	a, tt, _ := mcpSettingsTester(t)
-	if err := tt.Click(mcpSwitchText); err != nil {
+	if err := tt.Click(mcpPageSwitch); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -86,7 +88,7 @@ func TestSettingsMCPToggleAndAgentAgnosticCard(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click(mcpSwitchText); err != nil {
+	if err := tt.Click(mcpPageSwitch); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -282,7 +284,7 @@ func TestSettingsMCPSwitchGatesConnector(t *testing.T) {
 		t.Fatalf("关闭时 /mcp 返回 %d", code)
 	}
 
-	if err := tt.Click(mcpSwitchText); err != nil {
+	if err := tt.Click(mcpPageSwitch); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -291,7 +293,7 @@ func TestSettingsMCPSwitchGatesConnector(t *testing.T) {
 		t.Fatalf("打开后 /mcp 返回 %d %q", code, body)
 	}
 
-	if err := tt.Click(mcpSwitchText); err != nil {
+	if err := tt.Click(mcpPageSwitch); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -301,11 +303,7 @@ func TestSettingsMCPSwitchGatesConnector(t *testing.T) {
 }
 
 func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
-	a := prefsTestApp(t)
-	env := sandboxMCPEnv(t)
-	a.set.mcpEnv = func() mcpclients.Env { return env }
-	tt := ui.NewTester(a.settingsMCP, 760, 1000)
-	tt.Frame()
+	a, tt, _ := mcpSettingsTester(t)
 
 	// Hidden when main MCP switch is off.
 	if a.st.PrefBool(prefMCPWriteEnabled, false) {
@@ -316,7 +314,7 @@ func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 	}
 
 	// Enable main switch.
-	if err := tt.Click(mcpSwitchText); err != nil {
+	if err := tt.Click(mcpPageSwitch); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -524,7 +522,7 @@ func TestSettingsMCPVisualShots(t *testing.T) {
 	_ = mcpclients.Connect(env, "claude")
 	_ = mcpclients.Connect(env, "codex")
 	a.set.mcpEnv = func() mcpclients.Env { return env }
-	a.set.pane = paneAdvanced
+	a.openPluginPage(builtinPluginKey("mcp"))
 	_ = a.st.SetPref(prefMCPEnabled, "true")
 	_ = a.st.SetPref(prefMCPWriteEnabled, "true")
 

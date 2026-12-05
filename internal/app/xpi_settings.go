@@ -125,6 +125,9 @@ func (a *App) xsetRepaint() {
 	if a.win != nil {
 		a.win.Update(func() {})
 	}
+	if a.settingsWin != nil {
+		a.settingsWin.Update(func() {})
+	}
 	if a.plugWin != nil {
 		a.plugWin.Update(func() {})
 	}
