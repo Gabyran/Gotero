@@ -1,124 +1,164 @@
 <p align="center">
-  <img src="resources/icon.png" width="88" height="88" alt="Gotero">
+  <img src="resources/icon.png" width="84" height="84" alt="Gotero">
 </p>
 
 <h1 align="center">Gotero</h1>
 
 <p align="center">
-  <b>不用折腾插件的原生桌面文献库</b><br>
-  <sub>A native desktop reference manager written in Go — fast, light on memory, no embedded browser shell.</sub>
+  <b>A native desktop reference manager written in Go — fast, light on memory, zero WebView.</b><br>
+  <sub>English · <a href="README.zh-CN.md">简体中文</a></sub>
 </p>
 
 <p align="center">
-  <a href="https://gotero.org">官网 gotero.org</a>
+  <a href="https://gotero.org">Website</a>
   ·
-  <a href="https://gotero.org/docs/">使用手册</a>
+  <a href="https://gotero.org/docs/">Docs</a>
   ·
-  <a href="https://github.com/Gabyran/Gotero/releases">下载安装包</a>
+  <a href="https://github.com/Gabyran/gotero/releases">Releases</a>
   ·
-  <a href="CONTRIBUTING.md">贡献指南</a>
+  <a href="CHANGELOG.md">Changelog</a>
   ·
-  <a href="docs/README.md">文档中心</a>
-  ·
-  <a href="CHANGELOG.md">变更日志</a>
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p align="center">
+  <a href="https://github.com/Gabyran/gotero/releases"><img src="https://img.shields.io/github/v/release/Gabyran/gotero?style=flat-square&color=1d3557" alt="Release"></a>
   <img src="https://img.shields.io/badge/license-AGPL--3.0-1d3557?style=flat-square" alt="AGPL-3.0">
   <img src="https://img.shields.io/badge/Go-1.27+-1d3557?style=flat-square" alt="Go 1.27+">
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-4b5260?style=flat-square" alt="macOS | Windows | Linux">
   <img src="https://img.shields.io/badge/UI-Native%20(Zero%20WebView)-c43c2b?style=flat-square" alt="Zero WebView">
 </p>
 
----
+<p align="center">
+  <img src="https://gotero.org/assets/en/01-library-light.png" alt="Gotero library view" width="900">
+</p>
 
-Gotero 是 Zotero 7 桌面端的纯 Go + [`mygo`](https://github.com/egoist/mygo) 原生重写（GNU AGPL-3.0）。主界面、阅读器、弹窗与插件面板全部原生绘制，**不内嵌 WebView、隐藏浏览器或网页 DOM 壳**（由根目录 [`redline_test.go`](redline_test.go) 机械守卫）。
+Gotero is a ground-up native desktop rewrite of Zotero 7 in Go + [`mygo`](https://github.com/egoist/mygo) (GNU AGPL-3.0). Every window, reader pane, dialog, and plugin page is natively rendered — no embedded browser, no Electron shell, no hidden WebView (enforced mechanically by [`redline_test.go`](redline_test.go)).
 
-目标很简单：保留熟悉的文献管理方式，少一点卡顿，也少一点折腾。
+It ships with full **English and Simplified Chinese** UI switching (auto-detected from your system locale or toggled in Settings).
 
-> [!NOTE]
-> 当前处于 `v0.1.0` 公测准备阶段，安装包与自动更新流水线（见 [`docs/prd/0002-release-readiness/`](docs/prd/0002-release-readiness/README.md)）已就位。从源码构建或参与开发请参考下文与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+- **One native binary, light on memory.** Smooth scrolling through multi-hundred-page scanned PDFs without an embedded browser engine. Reads and annotates **PDF, EPUB, Markdown, DOCX, and CAJ/KDH**.
+- **PDF reading mode & inline bilingual view.** Reflows multi-column PDFs into readable prose while keeping tables and figures cropped as original images. Bilingual mode places paragraph translations directly below the source with local caching, concurrency control, retry, and custom prompts.
+- **Scanned PDF dark mode & offline OCR.** Five paper themes (Original, Snow, Sepia, Dark, Black) with grayscale scan inversion. Offline OCR runs natively via **macOS Vision**, **Windows WinRT**, or local **ONNX** models (including PP-OCRv5 Server and Linux support), embedding a searchable text layer without altering the page appearance or existing annotations.
+- **Built-in translation with `magpie` & CC Switch support.** Free keyless Microsoft Translator out of the box, plus DeepL, DeepLX, Google, Baidu, Tencent, Youdao, Caiyun, Niutrans, OpenAI-compatible endpoints, and an **AI Model** provider that reuses models from [`magpie`](https://github.com/Gabyran/magpie), **CC Switch** (OpenAI Chat, Responses, and Anthropic Messages), or your own endpoints — paired with a domain glossary and spaced-repetition vocabulary book.
+- **In-reader AI Q&A & local MCP server.** Ask questions about the current paper with selected quotes and annotations in the right sidebar. Connect Claude Code, Codex, Cursor, OpenCode, Claude Desktop, Gemini CLI, Windsurf, or Zed to your library in one click via HTTP (`http://127.0.0.1:23119/mcp`) or `gotero mcp` over stdio.
+- **Research essentials built in, `.xpi` plugins still welcome.** Journal rankings (CAS / JCR / CCF / CSSCI), citation counts (OpenAlex / Crossref), 12-color annotations, page-level reading heatmaps, literature matrix, citation keys & `.bib` auto-export, Microsoft Word citation plugin (16 CSL styles + 63 locales), and a `goja` runtime for long-tail Zotero `.xpi` plugins.
+- **Self-hosted sync & browser capture.** Full-library sync over **WebDAV** (Nutstore, Nextcloud, InfiniCLOUD, etc.) or **S3-compatible** storage (Cloudflare R2, AWS S3, Backblaze B2, MinIO) using append-only oplogs and HLC field-level merges. Includes the **Gotero Capture** browser extension (Chrome / Edge MV3 & Firefox) with 715 statically bundled site translators, zero `eval`, and 4-digit loopback pairing on `127.0.0.1:23129`.
+- **Read-only Zotero migration.** Import from a local Zotero data directory (strictly read-only — source files are never modified or deleted) or Zotero online account in one step, carrying over items, collections, annotations, attachments, and plugin settings.
 
-## 为什么做 Gotero
+## Screenshots
 
-| 模块 | 能力说明 |
-| :--- | :--- |
-| **轻快原生界面** | 零浏览器内核，后台常驻内存占用轻，同时翻阅几百页扫描版 PDF 依然跟手；支持 **PDF / EPUB / Markdown / DOCX** 阅读与批注。 |
-| **护眼扫描阅读与本机离线 OCR** | 内置原始 / 雪色 / 棕褐 / 深色 / 黑色五套纸色，针对单通道灰度扫描件做了深色反色处理；直接调用 **macOS Vision** / **Windows WinRT** 离线识字，自动判断语言、支持自选页码范围、跳过已有文字页，回写隐藏可搜索文字层后版面不变且保留原有批注。 |
-| **高频科研功能原生内置** | 期刊分区（中科院 / JCR / CCF / CSSCI）与被引次数（OpenAlex / Crossref）；**9 家划词翻译**（微软翻译免密钥直连，支持 **DeepSeek**、DeepL、有道、百度、腾讯、彩云、小牛及 OpenAI 兼容接口）+ 术语库 + 生词本；12 色批注、页级阅读热力图、笔记汇总中心、文献矩阵与关系图谱。 |
-| **写作与 AI 接口** | macOS / Windows 版 **Microsoft Word 引文插件**（内置国标 GB/T 7714 等 16 种 CSL 样式与 63 份本地化包）、引用键生成与 `.bib` 自动导出；内置本机只读 **MCP 服务**供本地 AI 工具安全检索书库。 |
-| **同步与抓取不绑官方账号** | **纯 WebDAV 全量同步**（坚果云 / Nextcloud 等）：按设备目录追加 oplog + HLC 字段级合并，免远端锁、首连自动备份、冲突历史可找回，附件沿用 `zotero/<KEY>.zip` 兼容存量目录。<br>**「Gotero 抓取」浏览器扩展**（Chrome / Edge MV3 与 Firefox）：本机端口 `127.0.0.1:23129` + 4 位配对码鉴权，构建期静态打包 715 条站点规则、零 `eval`，支持知网 / Google Scholar 列表多选保存与无规则网页抓取。 |
-| **只读无痛迁移与插件分流** | 从本机 Zotero 数据目录（严格只读复制，不改不删原目录）或线上账号一键迁入文献、分类、批注、附件与密钥；重复导入自动保留 Gotero 新设置与插件。高频能力走纯 Go 内置，长尾 `.xpi` 插件通过修改版 `goja` 运行时继续运行。 |
+<table>
+  <tr>
+    <td width="50%">
+      <img src="https://gotero.org/assets/en/10-reader-translate-card.png" alt="PDF reader selection popup and inline translation card"><br>
+      <sub><b>Native PDF reader & selection translation</b> — 12-color highlights, inline translation card, glossary hits, vocabulary book, and Ask AI.</sub>
+    </td>
+    <td width="50%">
+      <img src="https://gotero.org/assets/en/08-reader-pdf-dark-scan.png" alt="Dark mode scanned PDF reader"><br>
+      <sub><b>Scanned PDF dark mode</b> — grayscale inversion for comfortable night reading and one-click scan detection.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="https://gotero.org/assets/en/09-reader-ocr-dialog.png" alt="Offline OCR dialog"><br>
+      <sub><b>Offline OCR</b> — macOS Vision, Windows WinRT, and local ONNX models embed a searchable text layer without altering the layout.</sub>
+    </td>
+    <td width="50%">
+      <img src="https://gotero.org/assets/en/22-webdav-sync.png" alt="Pure WebDAV sync settings"><br>
+      <sub><b>Pure WebDAV & S3 sync</b> — sync metadata and attachments directly to your own server with no third-party account lock-in.</sub>
+    </td>
+  </tr>
+</table>
 
-## Zotero 常见插件去向
+## Zotero Plugin Parity
 
-| 原 Zotero 插件 | 在 Gotero 中的方式 | 说明 |
+Gotero handles high-frequency research workflows natively in Go (all toggleable under **Settings → Plugins**) and runs long-tail logic plugins via its embedded `goja` `.xpi` runtime (see [ADR-0003](docs/adr/0003-zotero-plugin-dual-track-strategy.md)):
+
+| Zotero plugin | In Gotero | Notes |
 | :--- | :--- | :--- |
-| **GreenFrog / EasyScholar** | `已原生内置` | 期刊分区、影响因子与被引次数，迁移时可自动带走旧密钥 |
-| **Zotero PDF Translate** | `已原生内置` | 9 家划词翻译（含微软免密钥、DeepSeek、DeepL）+ 术语库与生词本 |
-| **Zotero OCR** | `已原生内置` | macOS / Windows 系统原生离线识字，免装 Tesseract，保留原版面与批注 |
-| **Ethereal Style / Better BibTeX（核心）** | `已原生内置` | 进度评级、页级热力图、视图组、基础引用键与 `.bib` 自动导出 |
-| **Zotero Connector / 官方云同步** | `自有原生替代` | 「Gotero 抓取」跨浏览器扩展 + 坚果云 / Nextcloud 纯 WebDAV 全量同步 |
-| **Reading List / shortDOI / Notero / ZotMoov** | `原版 .xpi 可用` | 迁移向导按需勾选接力，或直接拖入原版 `.xpi` 安装运行 |
+| **GreenFrog / EasyScholar** | `Built-in` | Journal rankings (CAS / JCR / CCF / CSSCI), impact factors, and citation counts |
+| **Zotero PDF Translate** | `Built-in` | 10+ services (Microsoft, DeepL, DeepLX, AI models via `magpie` / CC Switch) + glossary & vocabulary book |
+| **Awesome GPT / ARIA** | `Built-in` | Per-paper AI Q&A sidebar + bilingual paragraph translation sharing one model catalog |
+| **Zotero OCR** | `Built-in` | Native macOS Vision / Windows WinRT + local ONNX packs (macOS / Windows / Linux) |
+| **Ethereal Style / Better BibTeX (core)** | `Built-in` | Reading progress & heatmaps, view groups, citation keys, and `.bib` auto-export |
+| **Zotero Connector / Official Cloud Sync** | `Native replacement` | Gotero Capture browser extension + pure WebDAV / S3 full-library sync |
+| **Reading List / shortDOI / Notero / ZotMoov** | `.xpi` runtime | Picked during Zotero migration or installed directly from `.xpi` files |
 
-> 少数依赖在 PDF 阅读器内嵌网页按钮或复杂 PDF.js DOM 弹窗的小众插件暂不支持，这类能力建议直接使用内置实现（双轨边界见 [ADR-0003](docs/adr/0003-zotero-plugin-dual-track-strategy.md)）。
+## Install
 
-## 开发与源码构建
+Download signed/packaged builds for **macOS**, **Windows**, and **Linux** from [GitHub Releases](https://github.com/Gabyran/gotero/releases) or [gotero.org](https://gotero.org).
 
-### 环境要求
+Gotero includes an in-app updater (top-bar pill with release notes preview and background download) so you stay current without manual reinstalls.
 
-- **Go**：`1.27.3`（与 [`go.mod`](go.mod) 一致）
-- **Node.js**：`>= 20`（仅构建与测试 [`extension/`](extension/README.md) 浏览器扩展时需要，零外部 npm 依赖）
-- **可选**：`ffmpeg` 与中文字体（仅本地运行 `ui-preview` 无头录屏时需要）
+### Build from source
 
-### 本地构建与验证门禁
+Requirements:
+- **Go `1.27.3`** (matching [`go.mod`](go.mod))
+- **Node.js `>= 20`** (only needed to build/test the [`extension/`](extension/README.md) browser extension; zero npm dependencies)
 
-```bash
-# 本地构建可执行文件
+```sh
 go build -o gotero .
-
-# 1. 文档规范与 Swarm 路径防撞车门禁
-go test -count=1 ./internal/doccheck
-
-# 2. 架构红线检查（禁止 WebView 与隐藏浏览器窗口）
-go test -count=1 .
-
-# 3. 静态检查与核心测试（排除 third_party/）
-go list ./... | grep -v third_party | xargs go vet
-go test -count=1 ./internal/app ./internal/xpi ./internal/store
-
-# 4. 构建并测试浏览器扩展「Gotero 抓取」（输出至 extension/dist/）
-cd extension && npm test
 ```
 
-<details>
-<summary>使用 mygo 工具链打包各平台安装包</summary>
+Package platform installers with the `mygo` toolchain:
 
-```bash
+```sh
 go tool mygo build -platform darwin/universal -skip-notarize
 go tool mygo build -platform windows/amd64
 go tool mygo build -platform linux/amd64
 ```
 
-更多扩展打包与本地配对协议说明见 [`extension/README.md`](extension/README.md)。
+## CLI & MCP
 
-</details>
+Gotero exposes the same library operations to the desktop app, CLI, and MCP server — changes made from the terminal or an AI agent hot-reload the running desktop UI automatically.
 
-## 参与贡献（Human-in-the-loop）
+```sh
+gotero gui                          # launch desktop app
+gotero search "attention" --json    # search items in the local library
+gotero show <key> --json            # inspect item metadata & fields
+gotero text <key>                   # read extracted full text
+gotero export-bib --out refs.bib    # export BibTeX
+gotero ocr model status             # inspect / manage local ONNX OCR models
+gotero mcp                          # run stdio MCP server for local AI agents
+```
 
-欢迎提交 Issue 与 Pull Request。在动手之前请先阅读 [**`CONTRIBUTING.md`**](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)：
+You can also enable the local HTTP MCP endpoint (`http://127.0.0.1:23119/mcp`) or auto-configure Claude Code, Codex, Cursor, OpenCode, Windsurf, and Zed from **Settings → Plugins → AI Tool Connection (MCP)**.
 
-- **欢迎借助 AI / Coding Agent 协作，但强制要求 Human-in-the-loop**：每一份 PR 与 Issue 都必须由真实的人类参与者确认问题、完整通读整个 diff，并用自己的话写清楚改动摘要与验证过程。
-- **不接受无人把关的纯 Agent 自动提交**，也不接受未经维护者邀请、由 Agent 替他人 Issue 顺手跑出来的 PR。
-- **严守架构红线**：禁止引入 WebView / 隐藏浏览器窗口；单 PR 单主题；不向代码仓提交宣发物料、大体积截图或原型画板。
+## Developing & Verification
 
-## 文档索引与许可证
+Before opening a pull request, run the verification gates:
 
-- [文档中心（ADR 架构仲裁表 & PRD 施工图）](docs/README.md)
-- [贡献指南与 Human-in-the-loop 规范](CONTRIBUTING.md)
-- [协作与门禁约定（AGENTS.md）](AGENTS.md)
-- [变更日志（CHANGELOG.md）](CHANGELOG.md)
-- [真机发版冒烟清单（Go / No-Go）](docs/release-checklist.md)
-- [第三方组件与许可证归属说明](THIRD_PARTY_NOTICES.md)
+```sh
+# 1. Docs & Swarm path guardrails
+go test -count=1 ./internal/doccheck
 
-Gotero 依据 **GNU Affero General Public License v3.0（AGPL-3.0）** 发布，完整条款见 [`LICENSE`](LICENSE)。
+# 2. Zero-WebView architecture redline check
+go test -count=1 .
+
+# 3. Vet & core test suites (excluding third_party/)
+go list ./... | grep -v third_party | xargs go vet
+go test -count=1 ./internal/app ./internal/xpi ./internal/store
+
+# 4. Browser extension tests & bundle (outputs to extension/dist/)
+cd extension && npm test
+```
+
+## Contributing (Human-in-the-loop)
+
+Issues and pull requests are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md) first:
+
+- **Human-in-the-loop required**: AI-assisted development is welcome, but every PR and Issue must be verified, read in full, and summarized in your own words by a human contributor.
+- **No unsupervised agent-only PRs**.
+- **Respect the redlines**: zero WebView / hidden browser windows; single-topic PRs; do not commit marketing assets, large screenshots (`screenshots/`), or prototype artboards (`.ryugi/`).
+
+## Documentation & License
+
+- [Documentation Hub (ADRs & PRDs)](docs/README.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Collaboration & Guardrails (`AGENTS.md`)](AGENTS.md)
+- [Changelog](CHANGELOG.md)
+- [Release Smoke Checklist](docs/release-checklist.md)
+- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+
+Gotero is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [`LICENSE`](LICENSE).
