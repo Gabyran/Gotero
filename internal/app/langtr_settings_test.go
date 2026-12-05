@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/aichat"
 )
 
 type trTransport func(*http.Request) (*http.Response, error)
@@ -198,3 +200,119 @@ func trFlushUI(a *App) {
 		f()
 	}
 }
+
+func TestTranslateSettingsImportsMagpieAndTranslates(t *testing.T) {
+	old := detectExternalAI
+	detectExternalAI = aiFakeSources
+	t.Cleanup(func() { detectExternalAI = old })
+
+	a, tt := trSettingsApp(t)
+	if err := a.st.SetPref(prefTrSvc, "ai"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	if err := tt.Click("从 magpie / CC Switch 导入…"); err != nil {
+		t.Fatalf("import button: %v (texts=%v)", err, tt.Texts())
+	}
+	aiFlush(a, tt)
+	if err := tt.Click("magpie 网关"); err != nil {
+		t.Fatalf("pick magpie: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("导入 1 条"); err != nil {
+		t.Fatalf("confirm import: %v", err)
+	}
+	tt.Frame()
+
+	if got := a.st.Pref(prefTrAIModel, ""); got != "magpie/gpt-5.4" {
+		t.Fatalf("prefTrAIModel = %q, want magpie/gpt-5.4", got)
+	}
+
+	var gotPath, gotAuth string
+	a.langtr.client = &http.Client{Transport: trTransport(func(r *http.Request) (*http.Response, error) {
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		return trJSONResponse(`{"choices":[{"message":{"content":"你好，最近怎么样？"}}]}`)
+	})}
+
+	res, err := a.trTranslate(context.Background(), trTestText, false)
+	if err != nil {
+		t.Fatalf("trTranslate with magpie: %v", err)
+	}
+	if res.Text != "你好，最近怎么样？" || res.Service != "magpie 网关" {
+		t.Fatalf("res = %+v", res)
+	}
+	if gotPath != "/v1/chat/completions" || gotAuth != "Bearer magpie" {
+		t.Fatalf("magpie request path=%q auth=%q", gotPath, gotAuth)
+	}
+	if !tt.HasText("gpt-5.4") || !tt.HasText("从其他工具导入…") {
+		t.Fatalf("expected model chip and header import button: %v", tt.Texts())
+	}
+}
+
+func TestTranslateAIProtocolsForCCSwitch(t *testing.T) {
+	tests := []struct {
+		name      string
+		provider  aichat.Provider
+		wantPath  string
+		wantHead  string
+		wantVal   string
+		respBody  string
+		wantText  string
+		wantTitle string
+	}{
+		{
+			name:      "CC Switch Claude (Anthropic)",
+			provider:  aichat.Provider{ID: "ccswitch-claude-a", Name: "鱼鱼连线 · Claude", BaseURL: "https://app.yylx.io", Key: "k-anth", Protocol: aichat.ProtocolAnthropic, Models: []string{"claude-sonnet-4.6"}},
+			wantPath:  "/v1/messages",
+			wantHead:  "x-api-key",
+			wantVal:   "k-anth",
+			respBody:  `{"type":"message","content":[{"type":"text","text":"你好世界"}]}`,
+			wantText:  "你好世界",
+			wantTitle: "鱼鱼连线 · Claude",
+		},
+		{
+			name:      "CC Switch Codex (Responses)",
+			provider:  aichat.Provider{ID: "ccswitch-codex-d", Name: "Axis · Codex", BaseURL: "https://axis.yoga/v1", Key: "k-resp", Protocol: aichat.ProtocolResponses, Models: []string{"gpt-5.4"}},
+			wantPath:  "/v1/responses",
+			wantHead:  "Authorization",
+			wantVal:   "Bearer k-resp",
+			respBody:  `{"output_text":"你好世界"}`,
+			wantText:  "你好世界",
+			wantTitle: "Axis · Codex",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp(t)
+			_ = a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders([]aichat.Provider{tc.provider}))
+			_ = a.st.SetPref(prefTrSvc, "ai")
+			_ = a.st.SetPref(prefTrAIModel, aichat.Selection(tc.provider.ID, tc.provider.Models[0]))
+
+			var gotPath, gotHeader string
+			a.langtr.client = &http.Client{Transport: trTransport(func(r *http.Request) (*http.Response, error) {
+				gotPath = r.URL.Path
+				gotHeader = r.Header.Get(tc.wantHead)
+				return trJSONResponse(tc.respBody)
+			})}
+
+			res, err := a.trTranslate(context.Background(), "Hello world", false)
+			if err != nil {
+				t.Fatalf("trTranslate: %v", err)
+			}
+			if res.Text != tc.wantText {
+				t.Fatalf("Text = %q, want %q", res.Text, tc.wantText)
+			}
+			if res.Service != tc.wantTitle {
+				t.Fatalf("Service = %q, want %q", res.Service, tc.wantTitle)
+			}
+			if gotPath != tc.wantPath || gotHeader != tc.wantVal {
+				t.Fatalf("request path=%q %s=%q, want path=%q val=%q", gotPath, tc.wantHead, gotHeader, tc.wantPath, tc.wantVal)
+			}
+		})
+	}
+}
+
+

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/aichat"
 	"gotero/internal/pdf/pdfengine"
 	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
@@ -285,4 +286,91 @@ func TestTranslateSettingsBoardScreenshots(t *testing.T) {
 	tt.SetDark(true)
 	tt.Frame()
 	trWriteShot(t, tt, "wp8-translate-deepl-dark.png")
+}
+
+func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
+	if os.Getenv("GOTERO_TR_SHOTS") == "" {
+		t.Skip("set GOTERO_TR_SHOTS=1 to write screenshots")
+	}
+
+	// 1. Flow reader dark mode (same layout as user's screenshot: multi-line Spanish paragraph + next paragraph).
+	data := buildFlowEPUB(t, []flowTestChapter{
+		{
+			title: "Canto XXII",
+			body: "<p>cuerpos desinflados.</p>" +
+				"<p>Ya el cabrero Melantio, mesturero follón que acarreara lanzas y yelmos para los pretendientes, pateaba solgado de una viga con el cuerpo torcido, gritando sin esperanza, pues muy pronto sus miembros iban a ser despedazados por el héroe, que dio luego a los perros sus narices y orejas, los enrojecidos testículos y el falo tembloroso.</p>" +
+				"<p>Leodes, el arúspice, se abrazó a las rodillas de Odiseo suplicando perdón, pues sus suertes falseadas bien cabían en la ruina, pero el héroe le cortó la cabeza de un solo tajo y mientras aún hablaba rodó por el polvo.</p>",
+		},
+	})
+	fr := flowReaderOpts(t, data, "application/epub+zip", nil, func(o *flowOptions) {
+		o.Translate = func(ctx context.Context, text string, next bool) (trResult, error) {
+			return trResult{
+				Text:     "牧羊人墨兰提俄斯这个曾替求婚者搬运长矛与头盔的奸猾恶棍，此时正被吊在屋梁上，扭着身子徒劳挣扎，毫无希望地惨叫着。",
+				Detected: "es",
+				Service:  "magpie",
+			}, nil
+		}
+	})
+	fr.sideOpen = false
+	ft := ui.NewTester(fr.view, 960, 620)
+	ft.SetScale(2)
+	ft.SetDark(true)
+	flowSettle(ft, 10)
+	selectAllOfRow(ft, fr, 3)
+	flowSettle(ft, 4)
+	if err := ft.Click("翻译"); err != nil {
+		t.Fatal(err)
+	}
+	trWaitText(t, ft, "牧羊人墨兰提俄斯")
+	flowSettle(ft, 4)
+	trWriteShot(t, ft, "shot-flow-dark-card.png")
+
+	// 2. Native PDF reader popup + translation card.
+	pr := trShotPDFReader(t)
+	pt := ui.NewTester(pr.view, 1100, 720)
+	pt.SetScale(2)
+	settle(pt, 10)
+	trShotSelectPDF(t, pt, pr)
+	trShotCard(t, pt, pr)
+	settle(pt, 3)
+	trWriteShot(t, pt, "shot-pdf-card.png")
+
+	// 3. Settings -> 翻译 -> AI 模型 (configured with magpie & CC Switch).
+	a := testApp(t)
+	a.set.pane = paneTranslate
+	_ = a.st.SetPref(prefTrSvc, "ai")
+	_ = a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders([]aichat.Provider{
+		{ID: "magpie", Name: "magpie", BaseURL: "http://127.0.0.1:3425/v1", Key: "magpie", Protocol: aichat.ProtocolChat, Models: []string{"auto/deepseek-v4.1-flash", "claude/claude-sonnet-4.6"}},
+		{ID: "ccswitch-claude-a", Name: "鱼鱼连线 · Claude", BaseURL: "https://app.yylx.io", Key: "k", Protocol: aichat.ProtocolAnthropic, Models: []string{"claude-sonnet-4.6"}},
+	}))
+	_ = a.st.SetPref(prefTrAIModel, "magpie/auto/deepseek-v4.1-flash")
+	st := ui.NewTester(a.settingsView, 780, 600)
+	st.SetScale(2)
+	st.Frame()
+	trWriteShot(t, st, "shot-settings-translate-ai.png")
+
+	// 4. Settings -> 翻译 -> AI 模型 (no models yet).
+	a2 := testApp(t)
+	a2.set.pane = paneTranslate
+	_ = a2.st.SetPref(prefTrSvc, "ai")
+	st2 := ui.NewTester(a2.settingsView, 780, 600)
+	st2.SetScale(2)
+	st2.Frame()
+	trWriteShot(t, st2, "shot-settings-translate-ai-empty.png")
+
+	// 5. Settings -> 翻译 -> OpenAI 兼容接口.
+	a3 := testApp(t)
+	a3.set.pane = paneTranslate
+	_ = a3.st.SetPref(prefTrSvc, "openai")
+	st3 := ui.NewTester(a3.settingsView, 780, 600)
+	st3.SetScale(2)
+	st3.Frame()
+	trWriteShot(t, st3, "shot-settings-translate-openai.png")
+
+	// 6. Settings -> 双语对照 (for consistency comparison).
+	a.set.pane = paneBilingual
+	stBi := ui.NewTester(a.settingsView, 780, 600)
+	stBi.SetScale(2)
+	stBi.Frame()
+	trWriteShot(t, stBi, "shot-settings-bilingual.png")
 }

@@ -10,12 +10,14 @@ import (
 	"sync"
 	"time"
 
+	"gotero/internal/aichat"
 	"gotero/internal/langtr"
 )
 
 const (
-	extraTitleTr = "titleTranslation"
-	extraAbsTr   = "abstractTranslation"
+	extraTitleTr  = "titleTranslation"
+	extraAbsTr    = "abstractTranslation"
+	prefTrAIModel = "langtr.ai.model"
 )
 
 type trField struct {
@@ -60,6 +62,7 @@ var trServices = []trService{
 		{Key: "baseurl", Label: "接口地址", Hint: "http://127.0.0.1:1188/translate"},
 		{Key: "token", Label: "访问令牌", Password: true, Optional: true},
 	}},
+	{Kind: "ai", Name: "AI 模型", Note: "直接用 magpie、CC Switch 或 AI 问答里配好的模型"},
 }
 
 func trServiceByKind(kind string) trService {
@@ -99,6 +102,7 @@ type langtrState struct {
 	engine   *langtr.Engine
 	sig      uint64
 	kind     string
+	svcLabel string
 	fn       trFunc
 	client   *http.Client
 	itemBusy map[string]bool
@@ -114,6 +118,9 @@ type langtrState struct {
 	msgKind   int
 	busy      bool
 	edit      trEditState
+	pickOpen  bool
+	pickQ     string
+	pickRail  string
 }
 
 const (
@@ -143,6 +150,10 @@ func (a *App) trTarget() string {
 	return v
 }
 
+func trValidKind(kind string) bool {
+	return kind == "ai" || langtr.Valid(langtr.Provider(kind))
+}
+
 func (a *App) trKind() string {
 	a.langtr.mu.Lock()
 	kind := a.langtr.kind
@@ -151,10 +162,112 @@ func (a *App) trKind() string {
 		return kind
 	}
 	kind = strings.TrimSpace(a.st.Pref(prefTrSvc, trDefaultSvc))
-	if !langtr.Valid(langtr.Provider(kind)) {
+	if !trValidKind(kind) {
 		return trDefaultSvc
 	}
 	return kind
+}
+
+func (a *App) openTranslateSettings() {
+	a.set.pane = paneTranslate
+	if a.openSettingsFn != nil {
+		a.openSettingsFn()
+	}
+	a.invalidate()
+}
+
+func (a *App) trAIModelSel() string {
+	if a.st == nil {
+		return ""
+	}
+	sel := strings.TrimSpace(a.st.Pref(prefTrAIModel, ""))
+	if sel == "" {
+		sel = a.st.Pref(aichat.PrefDefault, "")
+	}
+	return sel
+}
+
+func (a *App) trAIResolve() (aichat.Provider, string, bool) {
+	return aichat.Resolve(a.aiProviders(), a.trAIModelSel())
+}
+
+type aiTrService struct {
+	client   *http.Client
+	provider aichat.Provider
+	model    string
+}
+
+func (s *aiTrService) Name() string {
+	return "ai:" + s.provider.ID + "/" + s.model
+}
+
+func (s *aiTrService) ChunkRunes() int { return 4000 }
+
+func (s *aiTrService) Translate(ctx context.Context, req langtr.Request) (langtr.Result, error) {
+	msgs := []aichat.Message{
+		{Role: "system", Content: langtr.LLMPrompt(req.To)},
+		{Role: "user", Content: req.Text},
+	}
+	out, err := aichat.Stream(ctx, s.client, s.provider, s.model, msgs, nil)
+	if err != nil {
+		return langtr.Result{}, mapAIErrToLangtr(err, s.Name())
+	}
+	text := strings.TrimSpace(out)
+	if text == "" {
+		return langtr.Result{}, &langtr.Error{Kind: langtr.ErrEmptyResult, Service: s.Name()}
+	}
+	return langtr.Result{Text: text}, nil
+}
+
+func mapAIErrToLangtr(err error, service string) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &langtr.Error{Kind: langtr.ErrTimeout, Service: service, Err: err}
+	}
+	if errors.Is(err, context.Canceled) {
+		return &langtr.Error{Kind: langtr.ErrCanceled, Service: service, Err: err}
+	}
+	var ae *aichat.Error
+	if errors.As(err, &ae) {
+		switch ae.Kind {
+		case aichat.ErrConfig:
+			return &langtr.Error{Kind: langtr.ErrConfig, Service: service, Err: err}
+		case aichat.ErrAuth:
+			return &langtr.Error{Kind: langtr.ErrAuth, Service: service, Err: err}
+		case aichat.ErrNetwork:
+			return &langtr.Error{Kind: langtr.ErrNetwork, Service: service, Err: err}
+		case aichat.ErrEmpty:
+			return &langtr.Error{Kind: langtr.ErrEmptyResult, Service: service, Err: err}
+		case aichat.ErrStatus:
+			switch {
+			case ae.Status == 429:
+				return &langtr.Error{Kind: langtr.ErrRateLimit, Service: service, Err: err}
+			case ae.Status == 400 || ae.Status == 422:
+				return &langtr.Error{Kind: langtr.ErrBadRequest, Service: service, Err: err}
+			case ae.Status >= 500 && ae.Status <= 599:
+				return &langtr.Error{Kind: langtr.ErrNetwork, Service: service, Err: err}
+			}
+		}
+	}
+	return &langtr.Error{Kind: langtr.ErrOther, Service: service, Err: err}
+}
+
+func (a *App) trNewService(kind string, client *http.Client) (langtr.Service, string, error) {
+	if kind == "ai" {
+		p, model, ok := a.trAIResolve()
+		if !ok {
+			return nil, trServiceName(kind), &langtr.Error{Kind: langtr.ErrConfig, Service: "ai"}
+		}
+		return &aiTrService{client: client, provider: p, model: model}, aiSvcTitle(p), nil
+	}
+	svc, err := langtr.New(langtr.Options{
+		Provider: langtr.Provider(kind),
+		Cred:     a.trCredential(kind),
+		Client:   client,
+	})
+	return svc, trServiceName(kind), err
 }
 
 func (a *App) trCredential(kind string) langtr.Credential {
@@ -181,6 +294,10 @@ func (a *App) trCredential(kind string) langtr.Credential {
 }
 
 func (a *App) trConfigured(kind string) bool {
+	if kind == "ai" {
+		_, _, ok := a.trAIResolve()
+		return ok
+	}
 	for _, f := range trServiceByKind(kind).Fields {
 		if f.Optional {
 			continue
@@ -206,8 +323,14 @@ func (a *App) trNextKind(kind string) string {
 func (a *App) trSignature(kind string) uint64 {
 	h := fnv.New64a()
 	parts := []string{kind, a.trTarget()}
-	for _, f := range trServiceByKind(kind).Fields {
-		parts = append(parts, a.st.Pref(trPrefKey(kind, f.Key), ""))
+	if kind == "ai" {
+		if p, model, ok := a.trAIResolve(); ok {
+			parts = append(parts, p.ID, p.Name, p.BaseURL, p.Key, string(p.Protocol), model)
+		}
+	} else {
+		for _, f := range trServiceByKind(kind).Fields {
+			parts = append(parts, a.st.Pref(trPrefKey(kind, f.Key), ""))
+		}
 	}
 	for _, s := range parts {
 		h.Write([]byte(s))
@@ -228,24 +351,21 @@ func (a *App) trEngine(next bool) (*langtr.Engine, string, error) {
 	a.langtr.mu.Lock()
 	if a.langtr.engine != nil && a.langtr.sig == sig {
 		e := a.langtr.engine
+		label := a.langtr.svcLabel
 		a.langtr.mu.Unlock()
-		return e, kind, nil
+		return e, label, nil
 	}
 	client := a.langtr.client
 	a.langtr.mu.Unlock()
-	svc, err := langtr.New(langtr.Options{
-		Provider: langtr.Provider(kind),
-		Cred:     a.trCredential(kind),
-		Client:   client,
-	})
+	svc, label, err := a.trNewService(kind, client)
 	if err != nil {
-		return nil, kind, err
+		return nil, label, err
 	}
 	e := langtr.NewEngine(svc)
 	a.langtr.mu.Lock()
-	a.langtr.engine, a.langtr.sig = e, sig
+	a.langtr.engine, a.langtr.sig, a.langtr.svcLabel = e, sig, label
 	a.langtr.mu.Unlock()
-	return e, kind, nil
+	return e, label, nil
 }
 
 func (a *App) trTranslate(ctx context.Context, text string, next bool) (trResult, error) {
@@ -258,7 +378,7 @@ func (a *App) trTranslate(ctx context.Context, text string, next bool) (trResult
 	if strings.TrimSpace(text) == "" {
 		return trResult{}, errors.New(tr("没有可翻译的文字"))
 	}
-	e, kind, err := a.trEngine(next)
+	e, label, err := a.trEngine(next)
 	if err != nil {
 		return trResult{}, err
 	}
@@ -266,7 +386,7 @@ func (a *App) trTranslate(ctx context.Context, text string, next bool) (trResult
 	if err != nil {
 		return trResult{}, err
 	}
-	return trResult{Text: res.Text, Detected: res.Detected, Service: trServiceName(kind)}, nil
+	return trResult{Text: res.Text, Detected: res.Detected, Service: label}, nil
 }
 
 func (a *App) trSetFunc(fn trFunc) {

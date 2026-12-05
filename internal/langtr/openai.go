@@ -94,6 +94,10 @@ func openAIChatURL(base string) string {
 }
 
 func openAIPrompt(to string) string {
+	return LLMPrompt(to)
+}
+
+func LLMPrompt(to string) string {
 	return "你是学术文献翻译助手。把用户给出的文字翻译成" + TargetName(to) +
 		"。只输出译文本身，不要解释，不要重复原文，不要加引号。保留人名、书名、术语等专有名词的写法和原文语言，" +
 		"保留方括号编号、页码、脚注符号等引文标记。"

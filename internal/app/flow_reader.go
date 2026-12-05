@@ -235,6 +235,7 @@ type flowReader struct {
 	selectionColor ui.Color
 	dbgSel         map[int][2]int
 	frameParas     map[flowParaKey]ui.Element
+	frameParaRects map[flowParaKey]ui.Rect
 	paraText       map[int]string
 	justifyCache   map[int]flowJustifyEntry
 	accent         ui.Color
@@ -320,9 +321,10 @@ type flowReader struct {
 	savedAt  time.Time
 	stateSig string
 
-	framed bool
-	closed bool
-	tr     trCard
+	framed  bool
+	closed  bool
+	selBarW float32
+	tr      trCard
 }
 
 func newFlowReader(opts flowOptions) (*flowReader, error) {
@@ -343,8 +345,9 @@ func newFlowReader(opts flowOptions) (*flowReader, error) {
 		selRanges:    map[flowParaKey][2]int{},
 		frameSel:     map[flowParaKey][2]int{},
 		frameCaret:   map[flowParaKey]int{},
-		frameParas:   map[flowParaKey]ui.Element{},
-		paraText:     map[int]string{},
+		frameParas:     map[flowParaKey]ui.Element{},
+		frameParaRects: map[flowParaKey]ui.Rect{},
+		paraText:       map[int]string{},
 		pen:          annotPenDefault(opts.Pref),
 		searchCache:  map[flowSearchKey]map[int][]flowHit{},
 	}
