@@ -1007,23 +1007,17 @@ func TestUXScreenshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	xpiApp.plugSel = "xpi:reading-list@example.com"
+	xpiApp.set.plug = "xpi:reading-list@example.com"
 	plugTT := uxNewTester(xpiApp.pluginsView, 820, 560)
 	settle(plugTT, 2)
 	uxWriteShot(t, plugTT, outDir, "25-xpi-plugins.png")
 
 	_ = a.st.SetPref(prefMCPEnabled, "true")
-	mcpTT := uxNewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-			a.set.pane = paneAdvanced
-			a.settingsNav(c)
-			ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() {
-				a.settingsMCP(c)
-			})
-		})
-	}, 920, 640)
+	a.openPluginPage(builtinPluginKey("mcp"))
+	mcpTT := uxNewTester(a.settingsView, 920, 640)
 	settle(mcpTT, 2)
 	uxWriteShot(t, mcpTT, outDir, "26-mcp-settings.png")
+	a.set.plug = ""
 
 	a.set.accent = "#2563eb"
 	a.set.accentOwn = true

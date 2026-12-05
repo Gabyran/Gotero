@@ -8,6 +8,7 @@ type settingsState struct {
 	applyTheme func(mygo.ThemeSource)
 	applyLang  func(string)
 	pane       int
+	plug       string
 	jrank      jrankSettings
 	rename     string
 	renameOwn  bool

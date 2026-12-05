@@ -326,15 +326,7 @@ func (a *App) settingsTerms(c *ui.Context) {
 		a.terms.loaded = false
 		a.reloadTerms()
 	}
-	a.settingsHead(c, tr("术语库"), tr("翻译时这些词固定用你定的译法，命中的会在译文卡片里标出来。"))
-
-	termsOn := a.termsOn()
-	a.settingsCard(c, func() {
-		if a.settingsSwitchRow(c, "terms.on", tr("启用术语库"), tr("关闭后翻译时不再匹配和提示术语，已保存的词条仍会保留"), &termsOn) {
-			a.setTermsOn(termsOn)
-		}
-	})
-	if !termsOn {
+	if !a.termsOn() {
 		return
 	}
 

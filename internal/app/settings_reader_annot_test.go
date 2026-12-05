@@ -22,7 +22,7 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 760, 1400)
 	tt.Frame()
 
-	for _, want := range []string{"批注颜色", "文库里的批注", "阅读热度", "还没有阅读时长记录", "恢复默认", "8 / 12"} {
+	for _, want := range []string{"批注颜色", "文库里的批注", "相关插件", "阅读热度", "恢复默认", "8 / 12"} {
 		if !tt.HasText(want) {
 			t.Fatalf("reader pane missing %q: %v", want, tt.Texts())
 		}
@@ -54,17 +54,30 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 		t.Fatalf("count badge not updated to 9 / 12: %v", tt.Texts())
 	}
 
-	// Heat switch: clicking label toggles and writes back pref.
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, "记录每页读了多久"); !ok {
-		t.Fatal("expected RoleSwitch for 记录每页读了多久")
+	// 阅读热度搬进插件页，阅读器里只留入口。
+	if err := tt.Click("阅读记录和热度颜色搬到这个插件里了"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("heat") {
+		t.Fatalf("related plugin row should open heat page, got pane=%d plug=%q", a.set.pane, a.set.plug)
+	}
+	if !tt.HasText("还没有阅读时长记录") {
+		t.Fatalf("heat page missing history row: %v", tt.Texts())
 	}
 	beforeHeat := a.heatEnabled()
-	if err := tt.Click("记录每页读了多久"); err != nil {
+	if err := tt.Click("启用 阅读热度"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if a.heatEnabled() == beforeHeat {
 		t.Fatalf("heatEnabled did not toggle from %v", beforeHeat)
+	}
+	if !a.heatEnabled() {
+		if err := tt.Click("开启"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
 	}
 
 	// Progress title bar switch in 阅读热度 card.
@@ -122,9 +135,16 @@ func TestWP14ReaderLibraryUsageAndClearAll(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 760, 1400)
 	tt.Frame()
 
-	for _, want := range []string{"黄色", "2 条", "红色", "其中 1 条只读", "改成…", "现在记着 1 个条目", "清除全部…"} {
+	for _, want := range []string{"黄色", "2 条", "红色", "其中 1 条只读", "改成…"} {
 		if !tt.HasText(want) {
 			t.Fatalf("reader pane missing %q: %v", want, tt.Texts())
+		}
+	}
+	a.openPluginPage(builtinPluginKey("heat"))
+	tt.Frame()
+	for _, want := range []string{"现在记着 1 个条目", "清除全部…"} {
+		if !tt.HasText(want) {
+			t.Fatalf("heat plugin page missing %q: %v", want, tt.Texts())
 		}
 	}
 	if err := tt.Click("清除全部…"); err != nil {

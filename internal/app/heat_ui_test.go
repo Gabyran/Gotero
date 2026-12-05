@@ -195,10 +195,10 @@ func TestHeatScreenshots(t *testing.T) {
 
 func TestHeatSettingsPane(t *testing.T) {
 	a := testApp(t)
-	a.set.pane = paneReader
+	a.openPluginPage(builtinPluginKey("heat"))
 	tt := ui.NewTester(a.settingsView, 820, 1200)
 	tt.Frame()
-	for _, want := range []string{"阅读热度", "记录每页读了多久", "热力图颜色", "热力图浓淡", "不上传"} {
+	for _, want := range []string{"阅读热度", "启用 阅读热度", "热力图颜色", "热力图浓淡", "只记在这台电脑，不上传也不同步；窗口不在前台或一分钟没动就不计时。"} {
 		if !tt.HasText(want) {
 			t.Fatalf("设置里没有 %q：%v", want, tt.Texts())
 		}
@@ -232,15 +232,17 @@ func TestHeatSettingsPane(t *testing.T) {
 		t.Fatalf("没写清有多少记录：%v", tt.Texts())
 	}
 	a.heat.loaded = false
-	if err := tt.Click("记录每页读了多久"); err != nil {
+	if err := tt.Click("启用 阅读热度"); err != nil {
 		t.Fatal(err)
 	}
 	if a.heatEnabled() {
 		t.Fatal("点复选框没关掉阅读热度")
 	}
-	if err := tt.Click("记录每页读了多久"); err != nil {
+	tt.Frame()
+	if err := tt.Click("开启"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
 	if !a.heatEnabled() {
 		t.Fatal("再点一次没打开")
 	}

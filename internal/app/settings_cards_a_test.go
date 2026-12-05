@@ -122,7 +122,8 @@ func TestWP12AdvancedPaneCardsOpenURLAndSwitch(t *testing.T) {
 		"数据目录",
 		"链接附件的根目录",
 		"AI 工具",
-		"允许本机的 AI 工具读取文库",
+		"相关插件",
+		"AI 工具连接",
 		"联网查询",
 		"Google Books 密钥",
 		"图书馆定位（OpenURL）",
@@ -143,10 +144,17 @@ func TestWP12AdvancedPaneCardsOpenURLAndSwitch(t *testing.T) {
 		t.Fatalf("openURL pref = %q", got)
 	}
 
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, mcpSwitchText); !ok {
-		t.Fatalf("expected RoleSwitch for %q", mcpSwitchText)
+	if err := tt.Click("AI 工具连接"); err != nil {
+		t.Fatal(err)
 	}
-	if err := tt.Click(mcpSwitchText); err != nil {
+	tt.Frame()
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("mcp") {
+		t.Fatalf("related row opened pane=%v plug=%q", a.set.pane, a.set.plug)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, "启用 AI 工具连接"); !ok {
+		t.Fatalf("expected RoleSwitch for 启用 AI 工具连接")
+	}
+	if err := tt.Click("启用 AI 工具连接"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

@@ -142,8 +142,8 @@ type App struct {
 	xpi       *xpi.Manager
 	plugXPI   pluginsPageState
 	plugWin   *mygo.Window
-	plugSel   string
 	plugFlash string
+	plugTry   plugTryState
 
 	dbg      debugOutput
 	dbgMenu  debugMenuRefs

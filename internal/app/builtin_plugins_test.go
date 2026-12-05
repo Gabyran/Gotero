@@ -22,21 +22,18 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 820, 960)
 	settle(tt, 2)
 
-	if !tt.HasText("已安装插件") || !tt.HasText("内置功能") {
-		t.Fatalf("missing plugins sections: %v", tt.Texts())
+	for _, want := range []string{"读文献时", "管文献时", "连到别的工具", "从 Zotero 带来的插件"} {
+		if !tt.HasText(want) {
+			t.Fatalf("plugins overview missing group %q: %v", want, tt.Texts())
+		}
 	}
 	if !tt.HasText("期刊分区") || !tt.HasText("双语对照") || !tt.HasText("AI 问答") || !tt.HasText("关系图谱") {
 		t.Fatalf("missing expected built-in plugins: %v", tt.Texts())
 	}
-
-	// Click built-in row to expand impact details.
-	a.plugSel = builtinPluginKey("ai")
-	settle(tt, 2)
-	if !tt.HasText("阅读器顶栏") {
-		t.Fatalf("missing expanded built-in impact details: %v", tt.Texts())
+	if !tt.HasText("读文献时直接问它，回答带页码，点一下跳回原文。") {
+		t.Fatalf("overview rows should say what each plugin does: %v", tt.Texts())
 	}
 
-	// Toggle built-in feature off via its inline Enable switch.
 	if err := tt.Click("启用 AI 问答"); err != nil {
 		t.Fatalf("click enable toggle: %v", err)
 	}
@@ -47,8 +44,6 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 	if got := a.st.Pref(prefAIOn, ""); got != "false" {
 		t.Fatalf("prefAIOn = %q, want false", got)
 	}
-
-	// Toggle back on.
 	if err := tt.Click("启用 AI 问答"); err != nil {
 		t.Fatalf("click enable toggle back on: %v", err)
 	}
@@ -57,12 +52,48 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 		t.Fatalf("aiOn() = false after toggling back on")
 	}
 
-	// Jump to dedicated settings pane via inline Settings button.
-	if err := tt.Click("设置 AI 问答"); err != nil {
-		t.Fatalf("click inline settings jump: %v", err)
+	// 旧的分区编号要落到对应的插件页。
+	a.set.pane = paneAI
+	settle(tt, 2)
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("ai") {
+		t.Fatalf("paneAI should route to AI plugin page, got pane=%d plug=%q", a.set.pane, a.set.plug)
 	}
-	if a.set.pane != paneAI {
-		t.Fatalf("settings pane = %d, want paneAI (%d)", a.set.pane, paneAI)
+	for _, want := range []string{"全部插件", "出现在：阅读器顶栏「问答」· 选中文字后「问问」", "模型服务"} {
+		if !tt.HasText(want) {
+			t.Fatalf("AI plugin page missing %q: %v", want, tt.Texts())
+		}
+	}
+
+	// 插件页的「全部插件」回到总览。
+	a.openPluginPage(builtinPluginKey("heat"))
+	settle(tt, 2)
+	if !tt.HasText("怎么显示") {
+		t.Fatalf("heat plugin page should host heat settings: %v", tt.Texts())
+	}
+	if err := tt.Click("全部插件"); err != nil {
+		t.Fatalf("click back link: %v", err)
+	}
+	settle(tt, 2)
+	if a.set.plug != "" || !tt.HasText("读文献时") {
+		t.Fatalf("back link should return to overview, plug=%q", a.set.plug)
+	}
+}
+
+func TestPluginPageOffStateShowsWhatComesBack(t *testing.T) {
+	a, _ := freshApp(t)
+	a.setMCPOn(false)
+	a.openPluginPage(builtinPluginKey("mcp"))
+	tt := ui.NewTester(a.settingsView, 820, 620)
+	settle(tt, 2)
+	if !tt.HasText("开启") || tt.HasText("怎么连") {
+		t.Fatalf("off plugin page should show the off card only: %v", tt.Texts())
+	}
+	if err := tt.Click("开启"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if !a.st.PrefBool(prefMCPEnabled, false) || !tt.HasText("怎么连") {
+		t.Fatalf("开启 should turn MCP on and show its settings: %v", tt.Texts())
 	}
 }
 
@@ -192,11 +223,11 @@ func TestSettingsPanesHaveMasterFeatureToggles(t *testing.T) {
 		hiddenText string
 		prefKey    string
 	}{
-		{"jrank", paneRank, "启用期刊分区", "数据从哪来", prefJRankOn},
-		{"translate", paneTranslate, "启用划词与条目翻译", "翻译服务", prefTranslateOn},
-		{"terms", paneTerms, "启用术语库", "匹配选项", prefTermsOn},
-		{"ai", paneAI, "启用阅读器 AI 问答", "添加服务", prefAIOn},
-		{"ocr", paneOCR, "启用离线文字识别（OCR）", "识别引擎", prefOCROn},
+		{"jrank", paneRank, "启用 期刊分区", "数据从哪来", prefJRankOn},
+		{"translate", paneTranslate, "启用 翻译", "翻译服务", prefTranslateOn},
+		{"terms", paneTerms, "启用 术语库", "匹配选项", prefTermsOn},
+		{"ai", paneAI, "启用 AI 问答", "添加服务", prefAIOn},
+		{"ocr", paneOCR, "启用 文字识别", "识别引擎", prefOCROn},
 	}
 
 	for _, tc := range cases {
@@ -224,6 +255,13 @@ func TestSettingsPanesHaveMasterFeatureToggles(t *testing.T) {
 			if tt.HasText(tc.hiddenText) {
 				t.Fatalf("pane %s should hide detail section %q when disabled", tc.name, tc.hiddenText)
 			}
+			if err := tt.Click("开启"); err != nil {
+				t.Fatalf("click off-card enable: %v", err)
+			}
+			settle(tt, 2)
+			if got := a.st.Pref(tc.prefKey, ""); got != "true" || !tt.HasText(tc.hiddenText) {
+				t.Fatalf("pane %s should come back after 开启: pref=%q", tc.name, got)
+			}
 		})
 	}
 }
@@ -240,12 +278,12 @@ func TestXPIPluginDetailsShowNamesAndToggleColumns(t *testing.T) {
 	}
 	a.refreshPluginColumns()
 	a.set.pane = panePlugins
-	a.plugSel = xpiPluginKey("reading-list@example.com")
+	a.set.plug = xpiPluginKey("reading-list@example.com")
 
 	tt := ui.NewTester(a.settingsView, 880, 740)
 	settle(tt, 2)
 
-	for _, want := range []string{"兼容运行中", "reading-list@example.com", "阅读清单", "加入阅读清单", "阅读清单设置", "复制诊断信息"} {
+	for _, want := range []string{"全部插件", "运行中", "reading-list@example.com", "它加了什么", "阅读清单", "加入阅读清单", "复制诊断信息", "卸载…"} {
 		if !tt.HasText(want) {
 			t.Fatalf("XPI expanded details missing %q: %v", want, tt.Texts())
 		}

@@ -9,22 +9,8 @@ func (a *App) settingsCited(c *ui.Context) {
 	if a.st == nil {
 		return
 	}
-	a.settingsHead(c, tr("被引次数"), tr("用免费的 OpenAlex 数据查每篇被引用了多少次，不用密钥。"))
-
+	a.settingsCap(c, tr("怎么查"), nil)
 	a.settingsCard(c, func() {
-		on := a.citedOn()
-		if a.settingsSwitchRow(c, "cited-on",
-			tr("在列表里显示「被引次数」列"),
-			tr("有 DOI 的按 DOI 查，没有的按标题、作者和年份对；对不上就空着"),
-			&on) {
-			a.setBoolPref(prefCitedOn, on)
-			a.citedSetColumn(on)
-			if on {
-				a.citedAutoLookup(a.all)
-			}
-			a.refreshCells()
-		}
-		a.settingsRowSep(c)
 		cross := a.citedCrossrefOn()
 		if a.settingsSwitchRow(c, "cited-crossref",
 			tr("同时看 Crossref"),

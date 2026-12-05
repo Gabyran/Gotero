@@ -7,20 +7,10 @@ import (
 	"gotero/internal/importer"
 )
 
-func (a *App) settingsHeatCard(c *ui.Context) {
+func (a *App) settingsHeatBody(c *ui.Context) {
 	t := c.Theme()
-	a.settingsCap(c, tr("阅读热度"), nil)
+	a.settingsCap(c, tr("怎么显示"), nil)
 	a.settingsCard(c, func() {
-		on := a.heatEnabled()
-		if a.settingsSwitchRow(c, "heat.enabled",
-			tr("记录每页读了多久"),
-			tr("在标题下画出热度条。只记在这台电脑，不上传也不同步；窗口不在前台或一分钟没动就不计时"),
-			&on) {
-			a.setHeatEnabled(on)
-		}
-
-		a.settingsRowSep(c)
-
 		titleBar := a.progressTitleEnabled()
 		if a.settingsSwitchRow(c, "reader.progressTitleBar",
 			tr("在标题下方显示阅读进度"),
@@ -127,4 +117,5 @@ func (a *App) settingsHeatCard(c *ui.Context) {
 				}
 			})
 	})
+	a.pluginFoot(c, tr("只记在这台电脑，不上传也不同步；窗口不在前台或一分钟没动就不计时。"))
 }

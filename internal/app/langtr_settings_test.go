@@ -26,7 +26,7 @@ func trSettingsApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	a := testApp(t)
 	a.set.pane = paneTranslate
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := ui.NewTester(a.settingsView, 760, 900)
 	tt.Frame()
 	return a, tt
 }
@@ -35,7 +35,9 @@ func TestTranslateSettingsPaneRendersAllServices(t *testing.T) {
 	a, tt := trSettingsApp(t)
 	for _, want := range []string{
 		"翻译",
-		"划词翻译和条目的标题、摘要译文都用这里选的服务。选中的文字只发给这一家。",
+		"选中一段文字就出译文，条目的标题和摘要也能一键翻。",
+		"用哪家翻",
+		"选中的文字只发给这一家",
 		"翻译服务",
 		"翻成",
 		"原文语言自动识别",
@@ -45,8 +47,8 @@ func TestTranslateSettingsPaneRendersAllServices(t *testing.T) {
 			t.Fatalf("settings pane misses %q: %v", want, tt.Texts())
 		}
 	}
-	if a.set.pane != paneTranslate {
-		t.Fatalf("pane = %d", a.set.pane)
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("translate") {
+		t.Fatalf("pane = %d plug = %q", a.set.pane, a.set.plug)
 	}
 	for _, svc := range trServices {
 		if err := a.st.SetPref(prefTrSvc, svc.Kind); err != nil {

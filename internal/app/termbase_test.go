@@ -239,7 +239,7 @@ func TestSettingsTermsMarginaliaLayout(t *testing.T) {
 	{
 		a := termTestApp(t)
 		a.set.pane = paneTerms
-		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt := ui.NewTester(a.settingsView, 760, 900)
 		tt.Frame()
 		for _, want := range []string{"术语库", "术语列表", "原文", "译法", "语言", "备注", "匹配选项", "匹配时忽略重音符号"} {
 			if !tt.HasText(want) {

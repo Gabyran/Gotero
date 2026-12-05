@@ -658,15 +658,7 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 	showKeyEditor := uiState.editingKey || !hasKey || rejected || s.busy || s.kind == jrankMsgBad
 
 	root.Children(func() {
-		a.settingsHead(c, tr("期刊分区"), tr("在条目列表里加一列「分区」，右栏也会显示。"))
-
-		jrankOn := a.jrankOn()
-		a.settingsCard(c, func() {
-			if a.settingsSwitchRow(c, "jrank.on", tr("启用期刊分区"), tr("关闭后隐藏列表分区列、右栏分区信息与自动查询，已有数据不会删除"), &jrankOn) {
-				a.setJRankOn(jrankOn)
-			}
-		})
-		if !jrankOn {
+		if !a.jrankOn() {
 			return
 		}
 

@@ -94,25 +94,17 @@ func biStepper(c *ui.Context, key string, v, lo, hi int, label string) (int, boo
 	return next, changed
 }
 
+func (a *App) biOffNote() string {
+	if st := a.biStats(); st.Docs > 0 {
+		return trf("开启后，阅读器工具栏会多出「双语」，每段原文下面排上译文。已存的 %d 篇译文还在，打开后原样显示。", st.Docs)
+	}
+	return tr("开启后，阅读器工具栏会多出「双语」，每段原文下面排上译文。关着的时候不会自动翻译，也不会发任何请求。")
+}
+
 func (a *App) settingsBilingual(c *ui.Context) {
 	t := c.Theme()
 	s := &a.bi
-	a.settingsHead(c, tr("双语对照"), tr("在阅读模式里，把每段译文排在原文下面，原文一个字不动。PDF 会先重排成阅读模式再翻。"))
-
-	on := a.biEnabled()
-	a.settingsCard(c, func() {
-		if a.settingsSwitchRow(c, "bi.on", tr("启用双语对照"), tr("关掉后阅读器里看不到任何双语入口，阅读模式照常用。已存的译文留着，再打开就能看"), &on) {
-			a.setBiEnabled(on)
-		}
-	})
-	if !on {
-		st := a.biStats()
-		ui.Row(c).FillWidth().Padding(9, 14).Gap(8).Radius(8).AlignItems(ui.Start).
-			Background(marginColor(t)).Children(func() {
-			ui.Icon(c, icons.Get("info")).FontSize(14).TextColor(t.TextMuted).Shrink(0).Margin(1, 0, 0, 0)
-			ui.Text(c, trf("已关闭。阅读器里不再出现双语入口，不会自动翻译，也不会发任何请求。已存的 %d 篇译文还在，打开后原样显示。", st.Docs)).
-				FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).Grow(1).Shrink(1)
-		})
+	if !a.biEnabled() {
 		return
 	}
 

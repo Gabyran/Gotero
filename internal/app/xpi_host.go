@@ -160,41 +160,6 @@ func findNativePlugin(list []plugin.PluginInfo, name string) (plugin.PluginInfo,
 	return plugin.PluginInfo{}, false
 }
 
-func firstPluginKey(xpis []xpi.PluginInfo, natives []plugin.PluginInfo) string {
-	if len(xpis) > 0 {
-		return xpiPluginKey(xpis[0].ID)
-	}
-	if len(natives) > 0 {
-		return nativePluginKey(natives[0].Name)
-	}
-	if bs := builtinPlugins(); len(bs) > 0 {
-		return builtinPluginKey(bs[0].ID)
-	}
-	return ""
-}
-
-func pluginKeyPresent(key string, xpis []xpi.PluginInfo, natives []plugin.PluginInfo) bool {
-	switch {
-	case strings.HasPrefix(key, "xpi:"):
-		_, ok := findXPIPlugin(xpis, strings.TrimPrefix(key, "xpi:"))
-		return ok
-	case strings.HasPrefix(key, "native:"):
-		_, ok := findNativePlugin(natives, strings.TrimPrefix(key, "native:"))
-		return ok
-	case isBuiltinSel(key):
-		_, ok := findBuiltinPlugin(strings.TrimPrefix(key, "builtin:"))
-		return ok
-	}
-	return false
-}
-
-func (a *App) pickPlugin(xpis []xpi.PluginInfo, natives []plugin.PluginInfo) {
-	if pluginKeyPresent(a.plugSel, xpis, natives) {
-		return
-	}
-	a.plugSel = firstPluginKey(xpis, natives)
-}
-
 func (a *App) installXPIPlugin() {
 	if a.xpi == nil || a.plugXPI.installing {
 		return
@@ -227,7 +192,7 @@ func (a *App) installXPIPlugin() {
 			if err != nil {
 				a.plugXPI.flash = xpiInstallErrorText(err)
 			} else {
-				a.plugSel = xpiPluginKey(info.ID)
+				a.set.plug = xpiPluginKey(info.ID)
 				a.plugXPI.toast = "已安装 " + info.Name
 			}
 			a.invalidatePluginsUI()
@@ -258,7 +223,9 @@ func (a *App) uninstallXPIPlugin(id string) {
 				a.plugXPI.flash = err.Error()
 			} else {
 				a.plugXPI.flash = ""
-				a.plugSel = firstPluginKey(a.xpiPlugins(), a.nativePlugins())
+				if a.set.plug == xpiPluginKey(id) {
+					a.set.plug = ""
+				}
 			}
 			a.invalidatePluginsUI()
 		})
