@@ -5,30 +5,19 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/mozillazg/go-pinyin"
+	"gotero/internal/pinyin"
 )
 
-func pinyinArgs() pinyin.Args {
-	a := pinyin.NewArgs()
-	a.Style = pinyin.FirstLetter
-	a.Fallback = func(r rune, _ pinyin.Args) []string { return []string{string(r)} }
-	return a
-}
-
 func Initials(s string) string {
-	args := pinyinArgs()
 	var b strings.Builder
 	word := false
 	for _, r := range s {
 		switch {
 		case unicode.Is(unicode.Han, r):
-			for _, p := range pinyin.LazyPinyin(string(r), args) {
-				for _, c := range strings.ToLower(p) {
-					if unicode.IsLetter(c) || unicode.IsDigit(c) {
-						b.WriteRune(c)
-						break
-					}
-				}
+			if ch := pinyin.FirstLetter(r); ch != 0 {
+				b.WriteByte(ch)
+			} else {
+				b.WriteRune(unicode.ToLower(r))
 			}
 			word = false
 		case unicode.IsLetter(r) || unicode.IsDigit(r):

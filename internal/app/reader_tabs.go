@@ -91,9 +91,9 @@ func (a *App) sharedReaderPool(poolMB int) *nreader.Pool {
 	ts := a.tabs()
 	if ts.pool == nil {
 		if poolMB <= 0 {
-			poolMB = 48
+			poolMB = 32
 		}
-		ts.pool = nreader.NewPool(4, int64(poolMB)<<20)
+		ts.pool = nreader.NewPool(2, int64(poolMB)<<20)
 	}
 	return ts.pool
 }
@@ -125,7 +125,11 @@ func (a *App) scheduleFreeOSMemory() {
 	ts.freeTimer = time.AfterFunc(250*time.Millisecond, func() {
 		ts.freeMu.Lock()
 		ts.freeTimer = nil
+		pool := ts.pool
 		ts.freeMu.Unlock()
+		if pool != nil {
+			pool.Trim()
+		}
 		debug.FreeOSMemory()
 	})
 	ts.freeMu.Unlock()
@@ -517,7 +521,7 @@ func (a *App) loadTab(tab *readerTab) error {
 		}
 		if !ts.limited {
 			ts.limited = true
-			ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 160)))
+			ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 64)))
 		}
 		return nil
 	}
@@ -534,7 +538,7 @@ func (a *App) loadTab(tab *readerTab) error {
 	tab.r = r
 	if !ts.limited {
 		ts.limited = true
-		ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 160)))
+		ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 64)))
 	}
 	return nil
 }
@@ -551,15 +555,15 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 		return nil, err
 	}
 	libID, libType := a.readerDefaultLibrary()
-	poolMB := a.st.PrefInt("reader.poolMB", 48)
+	poolMB := a.st.PrefInt("reader.poolMB", 32)
 	w := a.win
 	r := newNativeReader(doc, nativeOptions{
 		Budget: nativeBudget{
-			CacheMB:    a.st.PrefInt("reader.cacheMB", 96),
+			CacheMB:    a.st.PrefInt("reader.cacheMB", 32),
 			PoolMB:     poolMB,
-			Bitmaps:    a.st.PrefInt("reader.bitmapSlots", 18),
-			BitmapsMB:  a.st.PrefInt("reader.bitmapMB", 96),
-			MemLimitMB: a.st.PrefInt("reader.memLimitMB", 160),
+			Bitmaps:    a.st.PrefInt("reader.bitmapSlots", 14),
+			BitmapsMB:  a.st.PrefInt("reader.bitmapMB", 48),
+			MemLimitMB: a.st.PrefInt("reader.memLimitMB", 64),
 		},
 		Pool:               a.sharedReaderPool(poolMB),
 		SkipFreeOS:         true,
@@ -699,7 +703,7 @@ func (a *App) selectTab(tab *readerTab) {
 
 func (a *App) unloadIdle() {
 	ts := a.tabs()
-	keep := max(1, a.st.PrefInt("reader.loadedTabs", 3))
+	keep := max(1, a.st.PrefInt("reader.loadedTabs", 2))
 	var loaded []*readerTab
 	for _, t := range ts.list {
 		if t.r != nil && t != ts.cur {
@@ -904,6 +908,9 @@ func (r *nativeReader) suspend() {
 	r.freeRetired()
 	if r.opts.Pool == nil {
 		r.pool.Trim()
+	}
+	if p, ok := r.doc.(interface{ PurgeCache() }); ok {
+		p.PurgeCache()
 	}
 	r.tl.Forget()
 	r.suspended = true

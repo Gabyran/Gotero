@@ -136,10 +136,24 @@ func (fl *File) SetSourceMap(m *sourcemap.Consumer) {
 	fl.sourceMap = m
 }
 
+// DropSource releases the retained source string and line offset table while
+// keeping the filename for stack traces.
+func (fl *File) DropSource() {
+	fl.mu.Lock()
+	fl.src = ""
+	fl.lineOffsets = nil
+	fl.lastScannedOffset = 0
+	fl.mu.Unlock()
+}
+
 func (fl *File) Position(offset int) Position {
 	var line int
 	var lineOffsets []int
 	fl.mu.Lock()
+	if fl.src == "" {
+		fl.mu.Unlock()
+		return Position{Filename: fl.name}
+	}
 	if offset > fl.lastScannedOffset {
 		line = fl.scanTo(offset)
 		lineOffsets = fl.lineOffsets

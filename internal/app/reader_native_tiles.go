@@ -20,8 +20,8 @@ func (r *nativeReader) pageTiles(page int) []nreader.Request {
 	box := r.layout.Pages[page]
 	x0 := max(0, int((r.scrollX-box.X)*r.ratio))
 	x1 := min(full.W, int((r.scrollX+r.viewW-box.X)*r.ratio)+1)
-	y0 := max(0, int((r.scroll-r.viewH*0.25-box.Y)*r.ratio))
-	y1 := min(full.H, int((r.scroll+r.viewH*1.75-box.Y)*r.ratio)+1)
+	y0 := max(0, int((r.scroll-r.viewH*0.15-box.Y)*r.ratio))
+	y1 := min(full.H, int((r.scroll+r.viewH*1.25-box.Y)*r.ratio)+1)
 	var out []nreader.Request
 	for ty := y0 / tileSize * tileSize; ty < y1; ty += tileSize {
 		for tx := x0 / tileSize * tileSize; tx < x1; tx += tileSize {

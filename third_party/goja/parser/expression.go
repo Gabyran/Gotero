@@ -251,12 +251,12 @@ func (self *_parser) parseRegExpLiteral() *ast.RegExpLiteral {
 		self.next()
 	}
 
-	literal := self.str[offset:endOffset]
+	literal := self.internStr(self.str[offset:endOffset])
 
 	return &ast.RegExpLiteral{
 		Idx:     idx,
 		Literal: literal,
-		Pattern: pattern,
+		Pattern: self.internStr(pattern),
 		Flags:   flags,
 	}
 }

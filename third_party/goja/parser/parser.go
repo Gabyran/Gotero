@@ -37,6 +37,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/dop251/goja/ast"
 	"github.com/dop251/goja/file"
@@ -53,17 +54,25 @@ const (
 
 type options struct {
 	disableSourceMaps bool
+	detachStrings     bool
 	sourceMapLoader   func(path string) ([]byte, error)
 }
 
 // Option represents one of the options for the parser to use in the Parse methods. Currently supported are:
-// WithDisableSourceMaps and WithSourceMapLoader.
+// WithDisableSourceMaps, WithDetachStrings and WithSourceMapLoader.
 type Option func(*options)
 
 // WithDisableSourceMaps is an option to disable source maps support. May save a bit of time when source maps
 // are not in use.
 func WithDisableSourceMaps(opts *options) {
 	opts.disableSourceMaps = true
+}
+
+// WithDetachStrings clones and interns parsed identifiers and string literals
+// and omits function/class source slices so the raw source string can be GC'd
+// immediately after compilation.
+func WithDetachStrings(opts *options) {
+	opts.detachStrings = true
 }
 
 // WithSourceMapLoader is an option to set a custom source map loader. The loader will be given a path or a
@@ -111,7 +120,26 @@ type _parser struct {
 	mode Mode
 	opts options
 
-	file *file.File
+	strIntern map[string]string
+	file      *file.File
+}
+
+func (self *_parser) internStr(s string) string {
+	if !self.opts.detachStrings || len(s) == 0 {
+		return s
+	}
+	if len(s) <= 128 {
+		if self.strIntern == nil {
+			self.strIntern = make(map[string]string)
+		}
+		if existing, ok := self.strIntern[s]; ok {
+			return existing
+		}
+		cloned := strings.Clone(s)
+		self.strIntern[cloned] = cloned
+		return cloned
+	}
+	return strings.Clone(s)
 }
 
 func _newParser(filename, src string, base int, opts ...Option) *_parser {
@@ -204,6 +232,9 @@ func ParseFunction(parameterList, body string, options ...Option) (*ast.Function
 }
 
 func (self *_parser) slice(idx0, idx1 file.Idx) string {
+	if self.opts.detachStrings {
+		return ""
+	}
 	from := int(idx0) - self.base
 	to := int(idx1) - self.base
 	if from >= 0 && to <= len(self.str) {

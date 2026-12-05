@@ -87,6 +87,21 @@ func newDocument(d *cos.Doc, opt Options) (*Document, error) {
 
 func (d *Document) COS() *cos.Doc { return d.cos }
 
+// PurgeCache clears transient render and COS caches while keeping the document open.
+func (d *Document) PurgeCache() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return
+	}
+	if d.cache != nil {
+		d.cache.Clear()
+	}
+	if d.cos != nil {
+		d.cos.PurgeCache()
+	}
+}
+
 func (d *Document) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

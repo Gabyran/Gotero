@@ -60,9 +60,9 @@ func (st *state) symbolDict(s segment) {
 		}
 		switch (flags >> 2) & 3 {
 		case 0:
-			p.dh = standardTables[4]
+			p.dh = stdTable(4)
 		case 1:
-			p.dh = standardTables[5]
+			p.dh = stdTable(5)
 		case 3:
 			p.dh = custom()
 		default:
@@ -70,19 +70,19 @@ func (st *state) symbolDict(s segment) {
 		}
 		switch (flags >> 4) & 3 {
 		case 0:
-			p.dw = standardTables[2]
+			p.dw = stdTable(2)
 		case 1:
-			p.dw = standardTables[3]
+			p.dw = stdTable(3)
 		case 3:
 			p.dw = custom()
 		default:
 			fail("invalid Huffman table selection")
 		}
-		p.bmsize = standardTables[1]
+		p.bmsize = stdTable(1)
 		if flags&0x40 != 0 {
 			p.bmsize = custom()
 		}
-		p.agg = standardTables[1]
+		p.agg = stdTable(1)
 		if flags&0x80 != 0 {
 			p.agg = custom()
 		}
@@ -228,14 +228,14 @@ func (st *state) decodeSymbols(p *symbolParams, d []byte, gbCx, grCx []byte, out
 					if p.huff {
 						th = &textHuff{
 							r:       r,
-							fs:      standardTables[6],
-							ds:      standardTables[8],
-							dt:      standardTables[11],
-							rdw:     standardTables[15],
-							rdh:     standardTables[15],
-							rdx:     standardTables[15],
-							rdy:     standardTables[15],
-							rsize:   standardTables[1],
+							fs:      stdTable(6),
+							ds:      stdTable(8),
+							dt:      stdTable(11),
+							rdw:     stdTable(15),
+							rdh:     stdTable(15),
+							rdx:     stdTable(15),
+							rdy:     stdTable(15),
+							rsize:   stdTable(1),
 							codeLen: codeLen,
 						}
 					}
@@ -260,7 +260,7 @@ func (st *state) decodeSymbols(p *symbolParams, d []byte, gbCx, grCx []byte, out
 	for i := 0; i < len(all); {
 		var run int
 		if p.huff {
-			run = standardTables[1].must(r)
+			run = stdTable(1).must(r)
 		} else {
 			run = iaex.must()
 		}
@@ -296,9 +296,9 @@ func (st *state) refineSymbol(p *symbolParams, r *bitReader, ta *textArith, grCx
 	var id, rdx, rdy, size int
 	if p.huff {
 		id = int(r.readBits(codeLen))
-		rdx = standardTables[15].must(r)
-		rdy = standardTables[15].must(r)
-		size = standardTables[1].must(r)
+		rdx = stdTable(15).must(r)
+		rdy = stdTable(15).must(r)
+		size = stdTable(1).must(r)
 		r.align()
 	} else {
 		id = ta.iaid.decode()

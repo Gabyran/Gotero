@@ -102,10 +102,24 @@ func OpenRO(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: db, ctx: context.Background(), dir: filepath.Dir(path)}, nil
+	s := &Store{db: db, ctx: context.Background(), dir: filepath.Dir(path)}
+	_, _ = db.Execute(s.ctx, `PRAGMA cache_size=-2000`)
+	_, _ = db.Execute(s.ctx, `PRAGMA temp_store=FILE`)
+	_, _ = db.Execute(s.ctx, `PRAGMA mmap_size=0`)
+	return s, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) ShrinkMemory() {
+	if s == nil || s.db == nil {
+		return
+	}
+	_, _ = s.db.Execute(s.ctx, `PRAGMA shrink_memory`)
+}
+
+func (s *Store) Close() error {
+	s.ReleaseSearchCache()
+	return s.db.Close()
+}
 
 type Stmt struct {
 	SQL  string

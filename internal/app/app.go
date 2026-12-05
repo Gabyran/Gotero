@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -215,6 +216,9 @@ type App struct {
 }
 
 func Run(dir string) {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(50)
+	}
 	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", nav: "lib", sel: -1, row: -1, hitSel: -1, cmdSel: -1, sideW: 220, detailW: 380, ocrJobs: map[string]*ocrJob{}}
 	a.openSettingsFn = a.openSettings
 	if !a.acquireSingleInstance() {
@@ -240,6 +244,8 @@ func Run(dir string) {
 	a.load()
 	a.startXPI()
 	a.startAutoBib()
+	a.st.ShrinkMemory()
+	debug.FreeOSMemory()
 	tracef("data loaded")
 	a.applyColorScheme()
 

@@ -115,56 +115,80 @@ type activeState struct {
 }
 
 var (
-	catalogsOnce sync.Once
-	catalogsMap  map[string]*Catalog
-	active       atomic.Pointer[activeState]
+	catalogsMu  sync.Mutex
+	catalogsMap = map[string]*Catalog{}
+	active      atomic.Pointer[activeState]
 )
 
 func init() {
-	ensureCatalogs()
 	active.Store(&activeState{
 		requested: DefaultLocale,
 		effective: DefaultLocale,
-		catalog:   catalogsMap[DefaultLocale],
+		catalog:   loadCatalog(DefaultLocale),
 	})
 }
 
-func ensureCatalogs() {
-	catalogsOnce.Do(func() {
-		catalogsMap = make(map[string]*Catalog, len(supportedLocales))
-		for _, loc := range supportedLocales {
-			msgs := map[string]string{}
-			if data, err := localeFS.ReadFile("locales/" + loc.Code + ".json"); err == nil {
-				if err := json.Unmarshal(data, &msgs); err != nil {
-					panic("i18n: invalid locale catalog " + loc.Code + ": " + err.Error())
-				}
-			}
-			overlays, _ := fs.Glob(localeFS, "locales/"+loc.Code+".*.json")
-			sort.Strings(overlays)
-			for _, name := range overlays {
-				data, err := localeFS.ReadFile(name)
-				if err != nil {
-					continue
-				}
-				extra := map[string]string{}
-				if err := json.Unmarshal(data, &extra); err != nil {
-					panic("i18n: invalid locale overlay " + name + ": " + err.Error())
-				}
-				for k, v := range extra {
-					msgs[k] = v
-				}
-			}
-			catalogsMap[loc.Code] = &Catalog{
-				code:     loc.Code,
-				messages: msgs,
-			}
+func loadCatalog(code string) *Catalog {
+	catalogsMu.Lock()
+	defer catalogsMu.Unlock()
+	return loadCatalogLocked(code)
+}
+
+func loadCatalogLocked(code string) *Catalog {
+	if c, ok := catalogsMap[code]; ok {
+		return c
+	}
+	var loc Locale
+	found := false
+	for _, l := range supportedLocales {
+		if l.Code == code {
+			loc = l
+			found = true
+			break
 		}
-		for _, loc := range supportedLocales {
-			if loc.Fallback != "" {
-				catalogsMap[loc.Code].fallback = catalogsMap[loc.Fallback]
-			}
+	}
+	if !found {
+		if code == DefaultLocale {
+			c := &Catalog{code: DefaultLocale}
+			catalogsMap[DefaultLocale] = c
+			return c
 		}
-	})
+		return loadCatalogLocked(DefaultLocale)
+	}
+	var msgs map[string]string
+	if data, err := localeFS.ReadFile("locales/" + loc.Code + ".json"); err == nil {
+		msgs = map[string]string{}
+		if err := json.Unmarshal(data, &msgs); err != nil {
+			panic("i18n: invalid locale catalog " + loc.Code + ": " + err.Error())
+		}
+	}
+	overlays, _ := fs.Glob(localeFS, "locales/"+loc.Code+".*.json")
+	sort.Strings(overlays)
+	for _, name := range overlays {
+		data, err := localeFS.ReadFile(name)
+		if err != nil {
+			continue
+		}
+		extra := map[string]string{}
+		if err := json.Unmarshal(data, &extra); err != nil {
+			panic("i18n: invalid locale overlay " + name + ": " + err.Error())
+		}
+		if msgs == nil {
+			msgs = make(map[string]string, len(extra))
+		}
+		for k, v := range extra {
+			msgs[k] = v
+		}
+	}
+	c := &Catalog{
+		code:     loc.Code,
+		messages: msgs,
+	}
+	catalogsMap[loc.Code] = c
+	if loc.Fallback != "" {
+		c.fallback = loadCatalogLocked(loc.Fallback)
+	}
+	return c
 }
 
 // Supported returns a copy of the supported UI locales in display order.
@@ -186,12 +210,11 @@ func IsSupported(code string) bool {
 
 // CatalogFor returns the immutable catalog for a canonical or normalized locale code.
 func CatalogFor(code string) *Catalog {
-	ensureCatalogs()
 	norm := Normalize(code)
-	if c, ok := catalogsMap[norm]; ok {
-		return c
+	if IsSupported(norm) {
+		return loadCatalog(norm)
 	}
-	return catalogsMap[DefaultLocale]
+	return loadCatalog(DefaultLocale)
 }
 
 // Normalize maps a BCP-47 or POSIX locale string (e.g. "en_US.UTF-8", "zh-Hans-CN", "auto")
@@ -273,15 +296,14 @@ func SetLocale(requested string) string {
 
 // SetLocaleWithSystem resolves requested against an explicit system locale and activates it.
 func SetLocaleWithSystem(requested, systemLocale string) string {
-	ensureCatalogs()
 	req := Normalize(requested)
 	if req == "" {
 		req = DefaultLocale
 	}
 	eff := Resolve(req, systemLocale)
-	cat := catalogsMap[eff]
+	cat := loadCatalog(eff)
 	if cat == nil {
-		cat = catalogsMap[DefaultLocale]
+		cat = loadCatalog(DefaultLocale)
 		eff = DefaultLocale
 	}
 	active.Store(&activeState{

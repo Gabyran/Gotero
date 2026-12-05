@@ -111,25 +111,54 @@ func Open(p string, lib Library, prefsPath string) (*Plugin, error) {
 	return pl, nil
 }
 
+type compiledShim struct {
+	name string
+	prg  *goja.Program
+}
+
+var (
+	shimProgramsOnce sync.Once
+	shimPrograms     []compiledShim
+	shimProgramsErr  error
+)
+
+func loadShimPrograms() ([]compiledShim, error) {
+	shimProgramsOnce.Do(func() {
+		names, err := shimFiles()
+		if err != nil {
+			shimProgramsErr = err
+			return
+		}
+		progs := make([]compiledShim, 0, len(names))
+		for _, name := range names {
+			src, err := shimFS.ReadFile(name)
+			if err != nil {
+				shimProgramsErr = fmt.Errorf("xpi: 读取 %s 失败：%w", name, err)
+				return
+			}
+			prg, err := goja.CompileCompact(name, string(src), false)
+			if err != nil {
+				shimProgramsErr = fmt.Errorf("xpi: 加载 %s 失败：%w", name, err)
+				return
+			}
+			progs = append(progs, compiledShim{name: name, prg: prg})
+		}
+		shimPrograms = progs
+	})
+	return shimPrograms, shimProgramsErr
+}
+
 func (p *Plugin) initRuntime() error {
 	rt := goja.New()
 	p.rt = rt
 	p.installHost()
-	names, err := shimFiles()
+	progs, err := loadShimPrograms()
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
-		src, err := shimFS.ReadFile(name)
-		if err != nil {
-			return fmt.Errorf("xpi: 读取 %s 失败：%w", name, err)
-		}
-		prg, err := goja.Compile(name, string(src), false)
-		if err != nil {
-			return fmt.Errorf("xpi: 加载 %s 失败：%w", name, err)
-		}
-		if _, err := rt.RunProgram(prg); err != nil {
-			return fmt.Errorf("xpi: 加载 %s 失败：%w", name, jsError(err))
+	for _, s := range progs {
+		if _, err := rt.RunProgram(s.prg); err != nil {
+			return fmt.Errorf("xpi: 加载 %s 失败：%w", s.name, jsError(err))
 		}
 	}
 	g := rt.GlobalObject()
@@ -436,7 +465,7 @@ func (p *Plugin) runBootstrap() error {
 	if err != nil {
 		return err
 	}
-	prg, err := goja.Compile("bootstrap.js", src, false)
+	prg, err := goja.CompileCompact("bootstrap.js", src, false)
 	if err != nil {
 		return fmt.Errorf("xpi: bootstrap.js 语法错误：%w", err)
 	}

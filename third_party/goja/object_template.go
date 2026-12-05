@@ -63,6 +63,10 @@ func (t *objectTemplate) putSym(s *Symbol, f templatePropFactory) {
 	t.symPropNames = append(t.symPropNames, s)
 }
 
+func (o *templatedObject) init() {
+	o.values = make(map[unistring.String]Value)
+}
+
 func (r *Runtime) newTemplatedObject(tmpl *objectTemplate, obj *Object) *templatedObject {
 	if obj == nil {
 		obj = &Object{runtime: r}
@@ -416,10 +420,10 @@ func (a *templatedArrayObject) setLength(l uint32, throw bool) bool {
 	if l < oldLen {
 		a.materialisePropNames()
 		a.fixPropOrder()
-		i := sort.Search(a.idxPropCount, func(idx int) bool {
+		i := sort.Search(int(a.idxPropCount), func(idx int) bool {
 			return strToArrayIdx(a.propNames[idx]) >= l
 		})
-		for j := a.idxPropCount - 1; j >= i; j-- {
+		for j := int(a.idxPropCount) - 1; j >= i; j-- {
 			if !a.deleteStr(a.propNames[j], false) {
 				l = strToArrayIdx(a.propNames[j]) + 1
 				ret = false

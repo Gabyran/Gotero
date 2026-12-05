@@ -1,5 +1,7 @@
 package jbig2
 
+import "sync"
+
 const (
 	lineNormal = iota
 	lineLower
@@ -25,12 +27,18 @@ type huffTable struct {
 	lines []huffLine
 }
 
-var standardTables [16]*huffTable
+var (
+	standardTablesOnce sync.Once
+	standardTables     [16]*huffTable
+)
 
-func init() {
-	for i := 1; i < len(standardTableLines); i++ {
-		standardTables[i] = buildTable(standardTableLines[i], false)
-	}
+func stdTable(i int) *huffTable {
+	standardTablesOnce.Do(func() {
+		for idx := 1; idx < len(standardTableLines); idx++ {
+			standardTables[idx] = buildTable(standardTableLines[idx], false)
+		}
+	})
+	return standardTables[i]
 }
 
 func assignCodes(lines []huffLine) {

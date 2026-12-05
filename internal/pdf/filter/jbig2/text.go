@@ -306,7 +306,7 @@ func (st *state) textRegion(s segment) {
 				if sel >= len(opts) {
 					fail("invalid Huffman table selection")
 				}
-				return standardTables[opts[sel]]
+				return stdTable(opts[sel])
 			}
 			h.fs = pick(hflags&3, 6, 7)
 			h.ds = pick((hflags>>2)&3, 8, 9, 10)
@@ -318,7 +318,7 @@ func (st *state) textRegion(s segment) {
 			if hflags&0x4000 != 0 {
 				h.rsize = custom()
 			} else {
-				h.rsize = standardTables[1]
+				h.rsize = stdTable(1)
 			}
 			h.ids = readSymbolIDTable(h.r, len(syms))
 		} else {

@@ -37,12 +37,20 @@ const (
 	ModeEverything       = "everything"
 )
 
+const corpusIdleTTL = 45 * time.Second
+
 type finder struct {
 	mu      sync.Mutex
 	gen     int64
 	c       *corpus
+	evict   *time.Timer
 	ftMu    sync.Mutex
 	ftReady bool
+}
+
+type cfield struct {
+	name     string
+	off, end uint32
 }
 
 type citem struct {
@@ -53,7 +61,7 @@ type citem struct {
 	modified   string
 	date       string
 	year       string
-	fields     map[string]string
+	fields     []cfield
 	all        string
 	creators   string
 	tags       []string
@@ -63,6 +71,15 @@ type citem struct {
 	ctype      string
 	colls      []int64
 	kids       []int64
+}
+
+func (it *citem) field(name string) (string, bool) {
+	for i := range it.fields {
+		if it.fields[i].name == name {
+			return it.all[it.fields[i].off:it.fields[i].end], true
+		}
+	}
+	return "", false
 }
 
 type corpus struct {
@@ -132,6 +149,7 @@ func (s *Store) corpus() (*corpus, error) {
 	defer f.mu.Unlock()
 	g := s.gen.Load()
 	if f.c != nil && f.gen == g {
+		s.touchCorpusLocked()
 		return f.c, nil
 	}
 	c, err := s.buildCorpus()
@@ -139,136 +157,215 @@ func (s *Store) corpus() (*corpus, error) {
 		return nil, err
 	}
 	f.c, f.gen = c, g
+	s.touchCorpusLocked()
 	return c, nil
 }
 
+func (s *Store) touchCorpusLocked() {
+	f := &s.fnd
+	if f.evict != nil {
+		f.evict.Reset(corpusIdleTTL)
+		return
+	}
+	f.evict = time.AfterFunc(corpusIdleTTL, func() {
+		s.ReleaseSearchCache()
+		s.ShrinkMemory()
+	})
+}
+
+func (s *Store) ReleaseSearchCache() {
+	f := &s.fnd
+	f.mu.Lock()
+	if f.evict != nil {
+		f.evict.Stop()
+		f.evict = nil
+	}
+	f.c = nil
+	f.mu.Unlock()
+}
+
 func (s *Store) WarmFind() {
-	s.corpus()
 	s.EnsureFulltextIndex()
+	s.ShrinkMemory()
 	debug.FreeOSMemory()
 }
 
 func (s *Store) buildCorpus() (*corpus, error) {
 	c := &corpus{byID: map[int64]*citem{}, collByKey: map[string]int64{}, collParent: map[int64]int64{}}
-	r, err := s.Query(`SELECT id, parent, type, deleted, added, modified FROM items`)
-	if err != nil {
-		return nil, err
+	intern := map[string]string{}
+	internStr := func(v string) string {
+		if existing, ok := intern[v]; ok {
+			return existing
+		}
+		intern[v] = v
+		return v
 	}
-	c.items = make([]*citem, 0, r.Len())
-	for r.Next() {
-		it := &citem{id: r.Int("id"), parent: r.Int("parent"), typ: r.Str("type"), deleted: r.Int("deleted") != 0,
-			added: r.Str("added"), modified: r.Str("modified"), fields: map[string]string{}}
-		c.items = append(c.items, it)
-		c.byID[it.id] = it
+
+	const itemChunk = 500
+	var lastID int64 = -1
+	for {
+		r, err := s.Query(`SELECT id, parent, type, deleted, added, modified FROM items WHERE id > ? ORDER BY id LIMIT ?`, lastID, itemChunk)
+		if err != nil {
+			return nil, err
+		}
+		if r.Len() == 0 {
+			break
+		}
+		for r.Next() {
+			id := r.Int("id")
+			lastID = id
+			it := &citem{
+				id:       id,
+				parent:   r.Int("parent"),
+				typ:      internStr(r.Str("type")),
+				deleted:  r.Int("deleted") != 0,
+				added:    r.Str("added"),
+				modified: r.Str("modified"),
+			}
+			c.items = append(c.items, it)
+			c.byID[it.id] = it
+		}
+		if r.Len() < itemChunk {
+			break
+		}
 	}
 	for _, it := range c.items {
 		if p, ok := c.byID[it.parent]; ok && it.typ != "annotation" {
 			p.kids = append(p.kids, it.id)
 		}
 	}
-	fr, err := s.Query(`SELECT item, name, val FROM fields`)
-	if err != nil {
-		return nil, err
-	}
+
+	// Stream per-item tables in bounded ID batches so SQLite native bridge buffers stay tiny
+	// and sparse item IDs never cause extra iterations.
 	type foldedField struct{ name, val string }
-	all := map[int64][]foldedField{}
-	for fr.Next() {
-		it := c.byID[fr.Int("item")]
-		if it == nil {
-			continue
+	flushFields := func(it *citem, list []foldedField) {
+		if it == nil || len(list) == 0 {
+			return
 		}
-		name, val := fr.Str("name"), fr.Str("val")
-		if name == "date" {
-			it.date = sqlDatePart(val)
-			if len(it.date) >= 4 && it.date[:4] != "0000" {
-				it.year = it.date[:4]
-			}
-		}
-		all[it.id] = append(all[it.id], foldedField{name, Fold(val)})
-	}
-	for id, list := range all {
-		it := c.byID[id]
-		n := len(list)
+		n := len(list) - 1
 		for _, f := range list {
 			n += len(f.val)
 		}
 		var b strings.Builder
 		b.Grow(n)
+		fields := make([]cfield, len(list))
+		off := uint32(0)
 		for i, f := range list {
 			if i > 0 {
 				b.WriteByte(0)
+				off++
 			}
 			b.WriteString(f.val)
+			end := off + uint32(len(f.val))
+			fields[i] = cfield{name: f.name, off: off, end: end}
+			off = end
 		}
 		it.all = b.String()
-		off := 0
-		for _, f := range list {
-			it.fields[f.name] = it.all[off : off+len(f.val)]
-			off += len(f.val) + 1
+		it.fields = fields
+	}
+
+	const rangeStep = 250
+	for start := 0; start < len(c.items); start += rangeStep {
+		end := min(start+rangeStep, len(c.items))
+		lo := c.items[start].id
+		hi := c.items[end-1].id
+		fr, err := s.Query(`SELECT item, name, val FROM fields WHERE item >= ? AND item <= ? ORDER BY item`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		var cur *citem
+		var list []foldedField
+		for fr.Next() {
+			id := fr.Int("item")
+			it := c.byID[id]
+			if it == nil {
+				continue
+			}
+			if cur != it {
+				flushFields(cur, list)
+				cur = it
+				list = list[:0]
+			}
+			name, val := internStr(fr.Str("name")), fr.Str("val")
+			if name == "date" {
+				it.date = sqlDatePart(val)
+				if len(it.date) >= 4 && it.date[:4] != "0000" {
+					it.year = it.date[:4]
+				}
+			}
+			list = append(list, foldedField{name, Fold(val)})
+		}
+		flushFields(cur, list)
+
+		cr, err := s.Query(`SELECT item, first, last FROM creators WHERE item >= ? AND item <= ? ORDER BY item, ord`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for cr.Next() {
+			it := c.byID[cr.Int("item")]
+			if it == nil {
+				continue
+			}
+			first, last := cr.Str("first"), cr.Str("last")
+			name := strings.TrimSpace(first + " " + last)
+			alt := strings.TrimSpace(last + " " + first)
+			if it.creators != "" {
+				it.creators += "\x00"
+			}
+			it.creators += Fold(name + "\x00" + alt)
+		}
+
+		tr, err := s.Query(`SELECT item, name FROM tags WHERE item >= ? AND item <= ?`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for tr.Next() {
+			if it := c.byID[tr.Int("item")]; it != nil {
+				it.tags = append(it.tags, internStr(Fold(tr.Str("name"))))
+			}
+		}
+
+		nr, err := s.Query(`SELECT item, html FROM notes WHERE item >= ? AND item <= ?`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for nr.Next() {
+			if it := c.byID[nr.Int("item")]; it != nil {
+				it.note = Fold(model.StripHTML(nr.Str("html")))
+			}
+		}
+
+		ar, err := s.Query(`SELECT item, text, comment FROM annotations WHERE item >= ? AND item <= ?`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for ar.Next() {
+			if it := c.byID[ar.Int("item")]; it != nil {
+				it.annText, it.annComment = Fold(ar.Str("text")), Fold(ar.Str("comment"))
+			}
+		}
+
+		atr, err := s.Query(`SELECT item, content_type FROM attachments WHERE item >= ? AND item <= ?`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for atr.Next() {
+			if it := c.byID[atr.Int("item")]; it != nil {
+				it.ctype = internStr(strings.ToLower(atr.Str("content_type")))
+			}
+		}
+
+		cir, err := s.Query(`SELECT coll, item FROM collection_items WHERE item >= ? AND item <= ?`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for cir.Next() {
+			if it := c.byID[cir.Int("item")]; it != nil {
+				it.colls = append(it.colls, cir.Int("coll"))
+			}
 		}
 	}
-	cr, err := s.Query(`SELECT item, first, last FROM creators ORDER BY item, ord`)
-	if err != nil {
-		return nil, err
-	}
-	for cr.Next() {
-		it := c.byID[cr.Int("item")]
-		if it == nil {
-			continue
-		}
-		first, last := cr.Str("first"), cr.Str("last")
-		name := strings.TrimSpace(first + " " + last)
-		alt := strings.TrimSpace(last + " " + first)
-		if it.creators != "" {
-			it.creators += "\x00"
-		}
-		it.creators += Fold(name + "\x00" + alt)
-	}
-	tr, err := s.Query(`SELECT item, name FROM tags`)
-	if err != nil {
-		return nil, err
-	}
-	for tr.Next() {
-		if it := c.byID[tr.Int("item")]; it != nil {
-			it.tags = append(it.tags, Fold(tr.Str("name")))
-		}
-	}
-	nr, err := s.Query(`SELECT item, html FROM notes`)
-	if err != nil {
-		return nil, err
-	}
-	for nr.Next() {
-		if it := c.byID[nr.Int("item")]; it != nil {
-			it.note = Fold(model.StripHTML(nr.Str("html")))
-		}
-	}
-	ar, err := s.Query(`SELECT item, text, comment FROM annotations`)
-	if err != nil {
-		return nil, err
-	}
-	for ar.Next() {
-		if it := c.byID[ar.Int("item")]; it != nil {
-			it.annText, it.annComment = Fold(ar.Str("text")), Fold(ar.Str("comment"))
-		}
-	}
-	atr, err := s.Query(`SELECT item, content_type FROM attachments`)
-	if err != nil {
-		return nil, err
-	}
-	for atr.Next() {
-		if it := c.byID[atr.Int("item")]; it != nil {
-			it.ctype = strings.ToLower(atr.Str("content_type"))
-		}
-	}
-	cir, err := s.Query(`SELECT coll, item FROM collection_items`)
-	if err != nil {
-		return nil, err
-	}
-	for cir.Next() {
-		if it := c.byID[cir.Int("item")]; it != nil {
-			it.colls = append(it.colls, cir.Int("coll"))
-		}
-	}
+
 	clr, err := s.Query(`SELECT id, key, parent FROM collections`)
 	if err != nil {
 		return nil, err
@@ -523,7 +620,7 @@ func fieldPred(names []string, m func(string) bool) pred {
 			return false
 		}
 		for _, n := range names {
-			if v, ok := it.fields[n]; ok && m(v) {
+			if v, ok := it.field(n); ok && m(v) {
 				return true
 			}
 		}
@@ -695,7 +792,7 @@ func quickWord(cond string, it *citem, m func(string) bool, tcy []string) bool {
 			return true
 		}
 		for _, n := range tcy {
-			if v, ok := it.fields[n]; ok && m(v) {
+			if v, ok := it.field(n); ok && m(v) {
 				return true
 			}
 		}
@@ -722,7 +819,8 @@ func dateCond(name, op, val string) pred {
 		case "date":
 			return it.date
 		}
-		return sqlDatePart(it.fields[name])
+		v, _ := it.field(name)
+		return sqlDatePart(v)
 	}
 	if op == "isInTheLast" {
 		n, unit := 0, "days"

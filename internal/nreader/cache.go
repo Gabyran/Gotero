@@ -82,7 +82,7 @@ func (c *Cache) Put(k TileKey, img *image.RGBA) {
 }
 
 func (c *Cache) trimLocked() {
-	for c.bytes > c.budget && c.order.Len() > 0 {
+	for c.bytes > c.budget && c.order.Len() > 1 {
 		el := c.order.Back()
 		if el == nil {
 			return
