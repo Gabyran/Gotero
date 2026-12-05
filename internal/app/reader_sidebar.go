@@ -313,9 +313,11 @@ func (r *nativeReader) annotList(c *ui.Context) {
 func cardActionBtn(c *ui.Context, key, icon, text, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(key)).Padding(3, 5).Gap(3).Radius(5).AlignItems(ui.Center).Label(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Icon(c, icons.Get(icon)).FontSize(12).TextColor(t.TextMuted)
 		ui.Text(c, text).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
@@ -349,9 +351,11 @@ func (r *nativeReader) annotCardActions(c *ui.Context, a nreader.Annotation, g a
 		colorBtn := ui.ButtonBase(c.Key("annot-color-"+a.Key)).Size(18, 18).Radius(9).Shrink(0).
 			AlignItems(ui.Center).Justify(ui.Center).
 			Label(tr("改颜色")).Tooltip(tr("改颜色")).Disabled(locked)
-		if colorBtn.Hovered() && !locked {
+		hovered := colorBtn.Hovered() && !locked
+		if hovered {
 			colorBtn.Background(t.SurfaceHover)
 		}
+		hoverFade(colorBtn, hovered)
 		colorBtn.Children(func() {
 			ui.Box(c).Size(12, 12).Radius(6).Background(col).Border(1, t.Text.Alpha(0.18))
 		})
@@ -383,9 +387,11 @@ func (r *nativeReader) annotCardActions(c *ui.Context, a nreader.Annotation, g a
 		ui.Spacer(c)
 		more := ui.ButtonBase(c.Key("annot-more-"+a.Key)).Size(20, 20).Radius(5).
 			AlignItems(ui.Center).Justify(ui.Center).Label(tr("更多操作")).Tooltip(tr("更多操作"))
-		if more.Hovered() {
+		moreHovered := more.Hovered()
+		if moreHovered {
 			more.Background(t.SurfaceHover)
 		}
+		hoverFade(more, moreHovered)
 		more.Children(func() {
 			ui.Icon(c, icons.Get("ellipsis")).FontSize(14).TextColor(t.TextMuted)
 		})
@@ -435,9 +441,11 @@ func (r *nativeReader) tagRow(c *ui.Context, a nreader.Annotation, selected bool
 					}
 					rm := ui.ButtonBase(c.Key("annot-tag-rm-"+a.Key+"-"+tag)).Padding(0).Size(12, 12).Radius(6).
 						Label(tr("移除标签 ") + tag).Tooltip(tr("移除标签 ") + tag)
-					if rm.Hovered() {
+					hovered := rm.Hovered()
+					if hovered {
 						rm.Background(t.SurfacePressed)
 					}
+					hoverFade(rm, hovered)
 					rm.Children(func() {
 						ui.Icon(c, icons.Get("x")).FontSize(8).TextColor(t.TextMuted)
 					})

@@ -262,7 +262,7 @@ func (e *noteEditor) citationMenu(c *ui.Context, ed ui.Element) {
 			e.citeAtom, e.citeOpen = at, true
 		}
 	}
-	ui.Popover(c, ed, &e.citeOpen, func() {
+	marginPopover(c, ed, &e.citeOpen, func() {
 		key, label := citationTarget(e.citeAtom)
 		ui.Column(c).Padding(6, 8).Gap(2).Children(func() {
 			if key != "" {

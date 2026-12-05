@@ -979,10 +979,12 @@ func (a *App) libToolbar(c *ui.Context) {
 		l := tr(label)
 		b := ui.ButtonBase(c.Key("lib:"+label)).Size(30, 28).Radius(6).Justify(ui.Center).AlignItems(ui.Center).Label(l).Tooltip(l)
 		iconColor := t.TextMuted
-		if b.Hovered() {
+		hovered := b.Hovered()
+		if hovered {
 			b.Background(m.Fill)
 			iconColor = t.Text
 		}
+		hoverFade(b, hovered)
 		b.Children(func() {
 			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(iconColor)
 		})
@@ -992,10 +994,12 @@ func (a *App) libToolbar(c *ui.Context) {
 		l := tr(label)
 		b := ui.ButtonBase(c.Key("lib:"+label)).Height(28).Padding(0, 4, 0, 7).Gap(1).Radius(6).AlignItems(ui.Center).Label(l).Tooltip(l)
 		iconColor := t.TextMuted
-		if b.Hovered() {
+		hovered := b.Hovered()
+		if hovered {
 			b.Background(m.Fill)
 			iconColor = t.Text
 		}
+		hoverFade(b, hovered)
 		b.Children(func() {
 			ui.Icon(c, icons.Get(icon)).FontSize(16).TextColor(iconColor)
 			ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(iconColor)
@@ -1086,7 +1090,7 @@ func (a *App) newItem(typ string) {
 
 func (a *App) libDialogs(c *ui.Context) {
 	a.exportMDToast(c)
-	ui.Modal(c, &a.lib.editing, func() {
+	marginModal(c, &a.lib.editing, func() {
 		title, button := tr("新建分类"), tr("创建分类")
 		if a.lib.editRename {
 			title, button = tr("重命名分类"), tr("重命名")
@@ -1118,7 +1122,7 @@ func (a *App) libDialogs(c *ui.Context) {
 		})
 	})
 	title, msg, button := a.askText()
-	if ui.AlertDialog(c, &a.lib.asking, title, msg, tr("取消"), button) == 1 {
+	if marginAlert(c, &a.lib.asking, title, msg, tr("取消"), button) == 1 {
 		a.doAsk()
 	}
 	a.createParentDialog(c)

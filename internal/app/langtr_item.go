@@ -15,9 +15,11 @@ func trItemKey(id int64, kind string) string {
 func trMiniButton(c *ui.Context, label string, busy bool) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Padding(3).Radius(4).Label(label).Tooltip(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		if busy {
 			ui.Text(c, "…").FontSize(11).TextColor(t.TextMuted)
@@ -116,7 +118,7 @@ func (a *App) trEditDialog(c *ui.Context) {
 	if !e.open {
 		return
 	}
-	ui.Modal(c, &e.open, func() {
+	marginModal(c, &e.open, func() {
 		ui.Column(c).Width(440).Gap(8).Children(func() {
 			ui.Text(c, trf("编辑%s译文", e.label)).Bold()
 			ui.TextArea(c, &e.text).Lines(3, 10).AutoFocus().Label(trf("%s译文", e.label))

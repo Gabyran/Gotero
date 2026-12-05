@@ -357,7 +357,7 @@ func (a *App) exportFormatSection(c *ui.Context, th *ui.Theme, m *marginTokens, 
 				if onOther && d.otherChoice != "" {
 					shown = d.otherChoice
 				}
-				sel := ui.Select(c.Key("exp-fmt-other-sel"), &shown, otherLabels).MinWidth(164).FontSize(12.5).Label(tr("其他格式"))
+				sel := marginSelect(c.Key("exp-fmt-other-sel"), &shown, otherLabels).MinWidth(164).FontSize(12.5).Label(tr("其他格式"))
 				if sel.Changed() {
 					d.otherChoice = shown
 					d.choice = shown
@@ -452,12 +452,12 @@ func (a *App) exportMoreOptionsSection(c *ui.Context, th *ui.Theme, m *marginTok
 		a.settingsCard(c, func() {
 			if hasCharset {
 				a.settingsRow(c, tr("字符编码"), "", func() {
-					ui.Select(c.Key("exp-charset"), &d.enc, exportCharsetLabels()).MinWidth(210).FontSize(12.5).Label(tr("字符编码"))
+					marginSelect(c.Key("exp-charset"), &d.enc, exportCharsetLabels()).MinWidth(210).FontSize(12.5).Label(tr("字符编码"))
 				})
 			} else {
 				fixed := exportCharsetLabels()[0]
 				a.settingsRow(c, tr("字符编码"), tr("此格式固定使用 UTF-8"), func() {
-					ui.Select(c.Key("exp-charset-fixed"), &fixed, []string{fixed}).MinWidth(210).FontSize(12.5).Disabled(true).Label(tr("字符编码"))
+					marginSelect(c.Key("exp-charset-fixed"), &fixed, []string{fixed}).MinWidth(210).FontSize(12.5).Disabled(true).Label(tr("字符编码"))
 				})
 			}
 		})

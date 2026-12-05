@@ -129,7 +129,7 @@ func (a *App) settingsTranslate(c *ui.Context) {
 			for i, svc := range trServices {
 				labels[i] = tr(svc.Name)
 			}
-			if ui.Select(c.Key("tr-svc"), &s.svcChoice, labels).Label(tr("翻译服务")).Changed() {
+			if marginSelect(c.Key("tr-svc"), &s.svcChoice, labels).Label(tr("翻译服务")).Changed() {
 				a.st.SetPref(prefTrSvc, trServiceByName(s.svcChoice).Kind)
 				a.langtr.mu.Lock()
 				a.langtr.kind = ""
@@ -216,7 +216,7 @@ func (a *App) settingsTranslate(c *ui.Context) {
 			for i, tg := range targets {
 				labels[i] = tr(tg.Name)
 			}
-			if ui.Select(c.Key("tr-to"), &s.toChoice, labels).Label(tr("翻成")).Changed() {
+			if marginSelect(c.Key("tr-to"), &s.toChoice, labels).Label(tr("翻成")).Changed() {
 				a.st.SetPref(prefTrTo, trTargetFromName(s.toChoice))
 				a.trReset()
 			}

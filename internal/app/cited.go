@@ -278,9 +278,11 @@ func (a *App) citedInfoRow(c *ui.Context, t *ui.Theme) {
 func (a *App) citedRefreshButton(c *ui.Context, t *ui.Theme, id int64, q citations.Query) {
 	b := ui.ButtonBase(c.Key(fmt.Sprintf("cited-refresh-%d", id))).Padding(2, 6).Radius(4).
 		AlignItems(ui.Center).Label(tr("刷新被引次数"))
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Text(c, tr("刷新")).FontSize(11).TextColor(t.TextMuted).SingleLine()
 	})

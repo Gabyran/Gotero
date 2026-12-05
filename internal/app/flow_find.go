@@ -252,9 +252,11 @@ func (r *flowReader) findBar(c *ui.Context) {
 func (r *flowReader) findOptions(c *ui.Context) {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Padding(2, 4).Radius(4).Label("查找选项").Tooltip("查找选项")
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Icon(c, icons.Get("search")).FontSize(13).TextColor(t.TextMuted)
 	})

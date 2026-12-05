@@ -182,9 +182,11 @@ func (r *nativeReader) selectionPopup(c *ui.Context) {
 			ui.Box(c).Size(1, 16).Background(t.Border).Margin(0, 3)
 			more := ui.ButtonBase(c.Key("pop-more")).Padding(5, 7).Radius(6).
 				AlignItems(ui.Center).Justify(ui.Center).Label(tr("更多操作")).Tooltip(tr("更多操作"))
-			if more.Hovered() {
+			hovered := more.Hovered()
+			if hovered {
 				more.Background(t.SurfaceHover)
 			}
+			hoverFade(more, hovered)
 			more.Children(func() {
 				ui.Icon(c, icons.Get("ellipsis")).FontSize(14).TextColor(t.TextMuted)
 			})

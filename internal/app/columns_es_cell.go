@@ -155,7 +155,7 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 	if !a.ess.statusOpen || a.ess.statusFor != id {
 		return
 	}
-	ui.PopoverBase(c, row, &a.ess.statusOpen, func(panel ui.Element) {
+	marginPopoverBase(c, row, &a.ess.statusOpen, func(panel ui.Element) {
 		panel.Width(150).Padding(4).Radius(6).Background(t.Surface).Border(1, t.Border)
 		panel.Children(func() {
 			ui.Column(c).Gap(1).Children(func() {
@@ -191,9 +191,11 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 
 func menuButton(c *ui.Context, t *ui.Theme, label string) ui.Element {
 	b := ui.ButtonBase(c).Grow(1).Padding(3, 6).Radius(4).Label(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Text(c, label).FontSize(11.5).TextColor(t.Text).SingleLine()
 	})

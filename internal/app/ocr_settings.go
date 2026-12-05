@@ -223,7 +223,7 @@ func (a *App) settingsOCR(c *ui.Context) {
 			}
 		}
 		a.settingsRow(c, tr("识别语言"), "", func() {
-			if ui.Select(c.Key("ocr.lang"), &langShown, langLabels).
+			if marginSelect(c.Key("ocr.lang"), &langShown, langLabels).
 				FontSize(settingsRowLabel).Width(164).Label(tr("识别语言")).Changed() {
 				for i, l := range langLabels {
 					if l == langShown && a.st != nil {
@@ -262,7 +262,9 @@ func (a *App) settingsOCR(c *ui.Context) {
 	a.settingsCard(c, func() {
 		hdr := ui.ButtonBase(c.Key("ocr.adv.toggle")).FillWidth().Padding(9, 14).MinHeight(40).
 			Gap(8).AlignItems(ui.Center).Label(tr("运行库 · 镜像源"))
-		if hdr.Hovered() {
+		hovered := hdr.Hovered()
+		hoverFade(hdr, hovered)
+		if hovered {
 			hdr.Background(t.SurfaceHover)
 		}
 		hdr.Children(func() {
@@ -625,7 +627,7 @@ func (a *App) ocrRunScanDir(dir string) {
 func (a *App) ocrScanDialog(c *ui.Context) {
 	s := &a.ocrSet.scan
 	wasOpen := s.open
-	ui.Modal(c, &s.open, func() {
+	marginModal(c, &s.open, func() {
 		t := c.Theme()
 		ui.Column(c).Width(420).Gap(12).Children(func() {
 			ui.Text(c, tr("导入本机已有模型")).Bold().FontSize(15)

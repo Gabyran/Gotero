@@ -246,7 +246,7 @@ func (a *App) viewGroupMenu(m *ui.Menu) {
 }
 
 func (a *App) viewGroupDialog(c *ui.Context) {
-	ui.Modal(c, &a.ess.vgEdit, func() {
+	marginModal(c, &a.ess.vgEdit, func() {
 		title := "保存视图组"
 		if a.ess.vgMode == "rename" {
 			title = "重命名视图组"
@@ -276,9 +276,11 @@ func (a *App) viewGroupButton(c *ui.Context, t *ui.Theme) {
 		label = tr("视图组：") + a.ess.vgCur
 	}
 	b := ui.ButtonBase(c.Key("lib:viewgroups")).Padding(3, 5).Radius(5).Gap(4).AlignItems(ui.Center).Label(label).Tooltip(tr("切换、保存、重命名或删除视图组"))
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Icon(c, icons.Get("layout-grid")).FontSize(16).TextColor(t.TextMuted)
 		if a.ess.vgCur != "" {

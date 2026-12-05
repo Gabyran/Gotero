@@ -113,7 +113,7 @@ func (a *App) rtfScanDialog(c *ui.Context) {
 	if !d.open {
 		return
 	}
-	ui.Modal(c, &d.open, func() {
+	marginModal(c, &d.open, func() {
 		ui.Column(c).Width(620).Gap(10).Children(func() {
 			ui.Text(c, "RTF 扫描").Bold()
 			switch d.step {
@@ -520,7 +520,7 @@ func (a *App) rtfStylePage(c *ui.Context) {
 	styleID := d.styleIDs[d.style]
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "参考文献样式:").FontSize(12)
-		ui.Select(c, &d.style, d.styleNames).Grow(1).Label("参考文献样式")
+		marginSelect(c, &d.style, d.styleNames).Grow(1).Label("参考文献样式")
 	})
 	lock := d.locks[styleID]
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -533,7 +533,7 @@ func (a *App) rtfStylePage(c *ui.Context) {
 		for _, l := range createBibLocales {
 			labels = append(labels, l.label)
 		}
-		sel := ui.Select(c, &shown, labels).Grow(1).Label("语言")
+		sel := marginSelect(c, &shown, labels).Grow(1).Label("语言")
 		sel.Disabled(lock != "")
 		if lock == "" && sel.Changed() {
 			if id := bibLocaleID(shown); id != "" {

@@ -223,7 +223,7 @@ func (r *nativeReader) currentThemeDisplayName() string {
 }
 
 func (r *nativeReader) themeOverlays(c *ui.Context, anchor ui.Element) {
-	ui.Popover(c, anchor, &r.themes.open, func() { r.themePanel(c) })
+	marginPopover(c, anchor, &r.themes.open, func() { r.themePanel(c) })
 	r.themeEditor(c)
 	r.paperColorDialog(c)
 }
@@ -231,9 +231,11 @@ func (r *nativeReader) themeOverlays(c *ui.Context, anchor ui.Element) {
 func (r *nativeReader) themeMenu(c *ui.Context) {
 	t := c.Theme()
 	btn := ui.Button(c.Key("reader-theme"), "").Label(tr("主题")).Tooltip(tr("主题")).Padding(2, 4).Radius(4)
-	if btn.Hovered() {
+	hovered := btn.Hovered()
+	if hovered {
 		btn.Background(t.SurfaceHover)
 	}
+	hoverFade(btn, hovered)
 	btn.Children(func() {
 		ui.Icon(c, icons.Get("palette")).FontSize(14).TextColor(t.TextMuted)
 	})
@@ -262,9 +264,11 @@ func (r *nativeReader) themePanel(c *ui.Context) {
 			}
 			add := ui.Button(c.Key("reader-theme-add"), "").Label("新增主题").Tooltip("新增主题").
 				Size(70, 32).Radius(6).AlignItems(ui.Center).Justify(ui.Center)
-			if add.Hovered() {
+			hovered := add.Hovered()
+			if hovered {
 				add.Background(c.Theme().SurfaceHover)
 			}
+			hoverFade(add, hovered)
 			add.Children(func() {
 				ui.Icon(c, icons.Get("plus")).FontSize(14).TextColor(c.Theme().TextMuted)
 			})
@@ -313,7 +317,7 @@ func (r *nativeReader) themeEditor(c *ui.Context) {
 	if !darkTheme {
 		s.invert = false
 	}
-	ui.Modal(c, &s.editing, func() {
+	marginModal(c, &s.editing, func() {
 		ui.Column(c).Width(320).Gap(10).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "主题名称：")

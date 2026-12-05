@@ -480,7 +480,7 @@ func (d *wordCiteDialog) viewBubble(c *ui.Context, t *ui.Theme, i int) {
 	if !d.editing || d.active != i {
 		return
 	}
-	pop := ui.Popover(c, b, &d.editing, func() { d.viewEdit(c, t, i) })
+	pop := marginPopover(c, b, &d.editing, func() { d.viewEdit(c, t, i) })
 	if pop.Dismissed() {
 		d.focus = true
 	}
@@ -496,7 +496,7 @@ func (d *wordCiteDialog) viewEdit(c *ui.Context, t *ui.Theme, i int) {
 	}
 	ui.Column(c).Width(272).Padding(12).Gap(8).Children(func() {
 		d.viewEditRow(c, t, tr("页码类型"), func() {
-			if ui.Select(c.Key("word-cite-edit-label"), &shown, shownTitles).FontSize(12).Grow(1).Label(tr("页码类型")).Changed() {
+			if marginSelect(c.Key("word-cite-edit-label"), &shown, shownTitles).FontSize(12).Grow(1).Label(tr("页码类型")).Changed() {
 				for idx, label := range shownTitles {
 					if label == shown {
 						d.editLabel = titles[idx]

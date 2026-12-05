@@ -124,7 +124,9 @@ func (a *App) quickSearchBar(c *ui.Context) {
 	box.Children(func() {
 		b := ui.ButtonBase(c.Key("quick-search-mode")).Padding(2, 3).Radius(4).Gap(2).AlignItems(ui.Center).
 			Label(tr("快速搜索模式")).Tooltip(modeLabel(a.srch.mode))
-		if b.Hovered() {
+		hovered := b.Hovered()
+		hoverFade(b, hovered)
+		if hovered {
 			b.Background(m.Fill)
 		}
 		b.Children(func() {

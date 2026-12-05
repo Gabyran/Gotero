@@ -495,7 +495,7 @@ func (a *App) ocrPageCount(key string) int {
 
 func (a *App) ocrDialog(c *ui.Context) {
 	d := &a.ocrDlg
-	ui.Modal(c, &d.open, func() {
+	marginModal(c, &d.open, func() {
 		t := c.Theme()
 		ui.Column(c).Width(420 - 2*t.Space(5)).Gap(10).Children(func() {
 			ui.Text(c, tr("识别文字")).Bold()

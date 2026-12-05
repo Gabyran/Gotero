@@ -30,27 +30,12 @@ func (a *App) settingsLabel(c *ui.Context, text string) ui.Element {
 	return ui.Text(c, text).FontSize(settingsTextSize)
 }
 
-func (a *App) settingsQuietButton(c *ui.Context, key, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(5, 9).Radius(6).Cursor(ui.CursorPointer).Label(label)
-	fg := t.TextMuted
-	if b.Pressed() {
-		b.Background(t.SurfacePressed)
-		fg = t.Text
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
-		fg = t.Text
-	}
-	b.Children(func() {
-		ui.Text(c, label).FontSize(settingsRowLabel).TextColor(fg).SingleLine()
-	})
-	return b
-}
-
 func (a *App) settingsDisclosureRow(c *ui.Context, key, label, desc string, open *bool) bool {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(key)).FillWidth().Padding(9, 14).MinHeight(40).Cursor(ui.CursorPointer).Label(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {
@@ -159,7 +144,7 @@ func (a *App) settingsGeneralLanguage(c *ui.Context) {
 		shown = labels[0]
 	}
 	a.settingsRow(c, tr("界面语言"), tr("配色和字号在「外观」里"), func() {
-		if ui.Select(c.Key("settings.language"), &shown, labels).FontSize(settingsRowLabel).Width(180).Label(tr("界面语言")).Changed() {
+		if marginSelect(c.Key("settings.language"), &shown, labels).FontSize(settingsRowLabel).Width(180).Label(tr("界面语言")).Changed() {
 			for _, opt := range opts {
 				if opt.label == shown {
 					if err := a.setUILanguage(opt.code); err != nil {
@@ -297,7 +282,7 @@ func (a *App) settingsCite(c *ui.Context) {
 		} else {
 			a.settingsRow(c, tr("右键「复制引文」"), "", func() {
 				before := a.setStyle
-				ui.Select(c.Key("cite.defaultStyle"), &a.setStyle, a.styles).FontSize(settingsRowLabel).Width(240).Label(tr("右键「复制引文」"))
+				marginSelect(c.Key("cite.defaultStyle"), &a.setStyle, a.styles).FontSize(settingsRowLabel).Width(240).Label(tr("右键「复制引文」"))
 				if a.setStyle != before {
 					if id, ok := a.styleIDs[a.setStyle]; ok {
 						_ = a.st.SetPref("cite.style", id)
@@ -311,7 +296,7 @@ func (a *App) settingsCite(c *ui.Context) {
 
 		quickLabel := trf("拖进 Word、按 %s", cmdShiftHint("C"))
 		a.settingsRow(c, quickLabel, "", func() {
-			if !ui.Select(c.Key("cite.quickCopyFormat"), &cur, labels).FontSize(settingsRowLabel).Width(240).Label(quickLabel).Changed() {
+			if !marginSelect(c.Key("cite.quickCopyFormat"), &cur, labels).FontSize(settingsRowLabel).Width(240).Label(quickLabel).Changed() {
 				return
 			}
 			next := quickCopyFormat{locale: f.locale}
@@ -336,7 +321,7 @@ func (a *App) settingsCite(c *ui.Context) {
 		a.settingsRowSep(c)
 
 		a.settingsRow(c, tr("语言"), "", func() {
-			if !ui.Select(c.Key("cite.quickCopyLocale"), &loc, locLabels).FontSize(settingsRowLabel).Width(200).Label(tr("语言")).Changed() {
+			if !marginSelect(c.Key("cite.quickCopyLocale"), &loc, locLabels).FontSize(settingsRowLabel).Width(200).Label(tr("语言")).Changed() {
 				return
 			}
 			next := f
@@ -392,7 +377,9 @@ func (a *App) settingsCite(c *ui.Context) {
 				if i == 0 {
 					row.Radius(9, 9, 0, 0)
 				}
-				if row.Hovered() {
+				hovered := row.Hovered()
+				hoverFade(row, hovered)
+				if hovered {
 					row.Background(t.SurfaceHover)
 				}
 				row.ContextMenu(func(m *ui.Menu) {
@@ -565,7 +552,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 			dataDesc += "\n" + trf("重启 gotero 后会把数据目录复制到 %s", a.set.dataDirPending)
 		}
 		a.settingsRow(c, tr("数据目录"), dataDesc, func() {
-			if a.settingsQuietButton(c, "adv.revealDataDir", revealLabel()).Clicked() {
+			if ui.Button(c.Key("adv.revealDataDir"), revealLabel()).Clicked() {
 				a.revealPathInFinder(a.dir)
 			}
 			if ui.Button(c.Key("adv.changeDataDir"), tr("更改…")).Disabled(a.dirFixed).Clicked() {
@@ -593,7 +580,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 		baseDesc += " · " + trf("找到 %d 个相对路径附件", a.set.baseCount)
 		a.settingsRow(c, tr("链接附件的根目录"), baseDesc, func() {
 			if base != "" {
-				if a.settingsQuietButton(c, "adv.clearBaseDir", tr("还原")).Clicked() {
+				if ui.Button(c.Key("adv.clearBaseDir"), tr("还原")).Clicked() {
 					a.askClearBasePath()
 				}
 			}
@@ -634,7 +621,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 
 			a.settingsRowSep(c)
 			a.settingsRow(c, tr("地址"), endpoint, func() {
-				if a.settingsQuietButton(c, "adv.mcpCopyEndpoint", tr("复制")).Clicked() {
+				if ui.Button(c.Key("adv.mcpCopyEndpoint"), tr("复制")).Clicked() {
 					c.WriteClipboard(endpoint)
 					c.Toast(tr("已复制"))
 				}
@@ -646,7 +633,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 					ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Padding(6, 10).Radius(6).Background(marginColor(t)).Children(func() {
 						ui.Text(c, command).FontSize(11).Font("monospace").Selectable()
 					})
-					if a.settingsQuietButton(c, "adv.mcpCopyCmd", tr("复制命令")).Clicked() {
+					if ui.Button(c.Key("adv.mcpCopyCmd"), tr("复制命令")).Clicked() {
 						c.WriteClipboard(command)
 						c.Toast(tr("已复制"))
 					}
@@ -659,7 +646,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 					ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Padding(6, 10).Radius(6).Background(marginColor(t)).Children(func() {
 						ui.Text(c, config).FontSize(11).Font("monospace").Selectable()
 					})
-					if a.settingsQuietButton(c, "adv.mcpCopyCfg", tr("复制配置")).Clicked() {
+					if ui.Button(c.Key("adv.mcpCopyCfg"), tr("复制配置")).Clicked() {
 						c.WriteClipboard(config)
 						c.Toast(tr("已复制"))
 					}
@@ -675,7 +662,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 					ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Padding(6, 10).Radius(6).Background(marginColor(t)).Children(func() {
 						ui.Text(c, stdioCmd).FontSize(11).Font("monospace").Selectable()
 					})
-					if a.settingsQuietButton(c, "adv.mcpCopyStdio", mcpLocalText("复制 stdio", "Copy stdio")).Clicked() {
+					if ui.Button(c.Key("adv.mcpCopyStdio"), mcpLocalText("复制 stdio", "Copy stdio")).Clicked() {
 						c.WriteClipboard(stdioCmd)
 						c.Toast(tr("已复制"))
 					}
@@ -759,7 +746,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 			if wordDanger {
 				a.settingsRow(c, tr("Microsoft Word 插件"), "", func() {
 					if wordBtn != "" {
-						if a.settingsQuietButton(c, "adv.wordInstall", wordBtn).Disabled(v.busy).Clicked() {
+						if ui.Button(c.Key("adv.wordInstall"), wordBtn).Disabled(v.busy).Clicked() {
 							wordInstall.startInstall(a)
 						}
 					}
@@ -768,7 +755,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 			} else {
 				a.settingsRow(c, tr("Microsoft Word 插件"), wordText, func() {
 					if wordBtn != "" {
-						if a.settingsQuietButton(c, "adv.wordInstall", wordBtn).Disabled(v.busy).Clicked() {
+						if ui.Button(c.Key("adv.wordInstall"), wordBtn).Disabled(v.busy).Clicked() {
 							wordInstall.startInstall(a)
 						}
 					}
@@ -795,15 +782,15 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 			}
 		}
 		a.settingsRow(c, tr("数据库检查与识别规则"), maintDesc, func() {
-			if a.settingsQuietButton(c, "adv.integrityCheck", tr("数据库完整性检查")).Disabled(a.set.integrityBusy).Clicked() {
+			if ui.Button(c.Key("adv.integrityCheck"), tr("数据库完整性检查")).Disabled(a.set.integrityBusy).Clicked() {
 				a.checkIntegrity()
 			}
-			if a.settingsQuietButton(c, "adv.resetTranslators", tr("重置识别规则…")).Disabled(a.set.trBusy).Clicked() {
+			if ui.Button(c.Key("adv.resetTranslators"), tr("重置识别规则…")).Disabled(a.set.trBusy).Clicked() {
 				a.set.trAsk = true
 			}
 		})
 	})
-	if ui.AlertDialog(c.Key("adv.resetTranslatorsDlg"), &a.set.trAsk, tr("警告"), tr("所有新增或修改过的识别规则都将丢失。"), tr("取消"), tr("重置识别规则")) == 1 {
+	if marginAlert(c.Key("adv.resetTranslatorsDlg"), &a.set.trAsk, tr("警告"), tr("所有新增或修改过的识别规则都将丢失。"), tr("取消"), tr("重置识别规则")) == 1 {
 		a.resetTranslators()
 	}
 }

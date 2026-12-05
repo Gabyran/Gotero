@@ -60,7 +60,7 @@ func (a *App) settingsReaderTabRows(c *ui.Context) {
 		}
 	}
 	a.settingsRow(c, tr("标签页上显示"), "", func() {
-		if ui.Select(c.Key("reader.tabTitle"), &tabShown, tabLabels).FontSize(settingsRowLabel).Width(200).Label(tr("标签页上显示")).Changed() {
+		if marginSelect(c.Key("reader.tabTitle"), &tabShown, tabLabels).FontSize(settingsRowLabel).Width(200).Label(tr("标签页上显示")).Changed() {
 			for i, l := range tabLabels {
 				if l == tabShown {
 					if err := a.st.SetPref(prefReaderTabTitle, tabValues[i]); err != nil {
@@ -160,7 +160,7 @@ func (a *App) settingsFileHandlerRow(c *ui.Context, key, label, pref string) {
 	}
 	shown := labels[handler]
 	a.settingsRow(c, label, "", func() {
-		if !ui.Select(c.Key(key), &shown, labels).FontSize(settingsRowLabel).Width(160).Label(label).Changed() {
+		if !marginSelect(c.Key(key), &shown, labels).FontSize(settingsRowLabel).Width(160).Label(label).Changed() {
 			return
 		}
 		v := ""

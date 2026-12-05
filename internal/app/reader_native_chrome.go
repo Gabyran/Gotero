@@ -86,9 +86,11 @@ func iconButton(c *ui.Context, icon, label string) ui.Element {
 func flatIcon(c *ui.Context, icon, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Padding(4).Radius(5).Label(label).Tooltip(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Icon(c, icons.Get(icon)).FontSize(13).TextColor(t.TextMuted)
 	})
@@ -239,9 +241,11 @@ func (r *nativeReader) toolbar(c *ui.Context) {
 func (r *nativeReader) zoomPresetMenu(c *ui.Context, t *ui.Theme) {
 	btn := ui.ButtonBase(c.Key("reader-zoom-menu")).Padding(3, 6).Radius(6).Gap(3).AlignItems(ui.Center).
 		Label(tr("缩放")).Tooltip(tr("缩放"))
-	if btn.Hovered() {
+	hovered := btn.Hovered()
+	if hovered {
 		btn.Background(t.SurfaceHover)
 	}
+	hoverFade(btn, hovered)
 	btn.Children(func() {
 		ui.Text(c, fmt.Sprintf("%d%%", int(r.zoom*100+0.5))).FontSize(12).TextColor(t.Text).SingleLine()
 		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
@@ -274,9 +278,11 @@ func (r *nativeReader) zoomPresetMenu(c *ui.Context, t *ui.Theme) {
 func (r *nativeReader) displayMenu(c *ui.Context, t *ui.Theme) ui.Element {
 	btn := ui.ButtonBase(c.Key("reader-display-menu")).Padding(4, 8).Radius(6).Gap(5).AlignItems(ui.Center).
 		Label(tr("显示")).Tooltip(tr("显示"))
-	if btn.Hovered() {
+	hovered := btn.Hovered()
+	if hovered {
 		btn.Background(t.SurfaceHover)
 	}
+	hoverFade(btn, hovered)
 	btn.Children(func() {
 		ui.Icon(c, icons.Get("book-open")).FontSize(14).TextColor(t.TextMuted)
 		ui.Text(c, tr("显示")).FontSize(12).TextColor(t.Text).SingleLine()

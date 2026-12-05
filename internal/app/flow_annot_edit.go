@@ -605,7 +605,7 @@ func (r *flowReader) deleteConfirm(c *ui.Context) {
 	if !r.delAsk {
 		return
 	}
-	action := ui.AlertDialog(c, &r.delAsk, "删除批注", "确定要删除选中的批注吗？", "取消", "删除")
+	action := marginAlert(c, &r.delAsk, "删除批注", "确定要删除选中的批注吗？", "取消", "删除")
 	if action == -1 {
 		return
 	}

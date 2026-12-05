@@ -160,7 +160,7 @@ func (a *App) tagselDropFilter(name string) {
 func (a *App) tagselDialogs(c *ui.Context) {
 	op := &a.srch.tagOp
 	t := c.Theme()
-	ui.Modal(c, &op.coloring, func() {
+	marginModal(c, &op.coloring, func() {
 		ui.Column(c).Width(340).Gap(12).Children(func() {
 			ui.Text(c, "选择标签颜色及位置").Bold()
 			ui.Text(c, op.tag).TextColor(t.TextMuted).SingleLine()
@@ -181,7 +181,7 @@ func (a *App) tagselDialogs(c *ui.Context) {
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "位置:").Width(44)
-				ui.Select(c, &op.pos, a.tagselPositions()).Width(70).Label("位置")
+				marginSelect(c, &op.pos, a.tagselPositions()).Width(70).Label("位置")
 			})
 			ui.Text(c, strings.ReplaceAll("你可以通过按下$NUMBER 为选定的条目添加标签", "$NUMBER", op.pos)).FontSize(11.5).TextColor(t.TextMuted)
 			ui.Row(c).Gap(8).Children(func() {
@@ -201,7 +201,7 @@ func (a *App) tagselDialogs(c *ui.Context) {
 			})
 		})
 	})
-	ui.Modal(c, &op.renaming, func() {
+	marginModal(c, &op.renaming, func() {
 		ui.Column(c).Width(320).Gap(10).Children(func() {
 			ui.Text(c, "重命名标签").Bold()
 			ui.Text(c, "请为此标签输入一个新的名字。\n所有相关条目里的该标签都将改变。")
@@ -220,13 +220,13 @@ func (a *App) tagselDialogs(c *ui.Context) {
 			}
 		})
 	})
-	if ui.AlertDialog(c, &op.deleting, "删除标签", "您确定删除此标签吗？\n\n此标签将从所有条目中移除。", "取消", "确定") == 1 {
+	if marginAlert(c, &op.deleting, "删除标签", "您确定删除此标签吗？\n\n此标签将从所有条目中移除。", "取消", "确定") == 1 {
 		a.tagselDelete(op.tag)
 	}
-	if ui.AlertDialog(c, &op.autoAsk, "删除自动标签", fmt.Sprintf("您确定要删除此文库中的 %d 个自动标签吗？", op.autoCount), "取消", "确定") == 1 {
+	if marginAlert(c, &op.autoAsk, "删除自动标签", fmt.Sprintf("您确定要删除此文库中的 %d 个自动标签吗？", op.autoCount), "取消", "确定") == 1 {
 		a.tagselDeleteAutomatic()
 	}
-	ui.AlertDialog(c, &op.maxWarning, "选择标签颜色及位置", fmt.Sprintf("每个库只允许为%d个标签标记颜色", store.MaxColoredTags), "确定")
+	marginAlert(c, &op.maxWarning, "选择标签颜色及位置", fmt.Sprintf("每个库只允许为%d个标签标记颜色", store.MaxColoredTags), "确定")
 	a.tagselSplitDialog(c)
 	a.quickTagDialog(c)
 	a.tagMergeDialog(c)

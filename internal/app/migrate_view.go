@@ -462,9 +462,11 @@ func (a *App) migrateSourceView(c *ui.Context) {
 		ui.Column(c).Gap(2).Children(func() {
 			for _, dir := range a.mig.dirs {
 				b := ui.ButtonBase(c.Key("mig-dir:"+dir)).Padding(6, 8).Radius(5).Label(dir)
-				if b.Hovered() {
+				hovered := b.Hovered()
+				if hovered {
 					b.Background(t.SurfaceHover)
 				}
+				hoverFade(b, hovered)
 				b.Children(func() {
 					ui.Text(c, dir).FontSize(12).SingleLine().Selectable()
 				})

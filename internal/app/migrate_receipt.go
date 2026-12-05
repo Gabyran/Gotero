@@ -136,9 +136,11 @@ func (a *App) migReceiptRow(c *ui.Context, p importer.PluginReceipt) {
 	t := c.Theme()
 	open := a.mig.rc.open == p.ID
 	row := ui.ButtonBase(c.Key("mig-rc-"+p.ID)).FillWidth().Padding(9, 14).Gap(10).AlignItems(ui.Center).Label(p.Name)
-	if row.Hovered() {
+	hovered := row.Hovered()
+	if hovered {
 		row.Background(t.SurfaceHover)
 	}
+	hoverFade(row, hovered)
 	row.Children(func() {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {

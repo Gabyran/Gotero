@@ -122,7 +122,9 @@ func (a *App) editableValue(c *ui.Context, t *ui.Theme, key, value string, o val
 			if !fit {
 				b.Grow(1)
 			}
-			if b.Hovered() {
+			hovered := b.Hovered()
+			hoverFade(b, hovered)
+			if hovered {
 				b.Background(t.SurfaceHover)
 			}
 			b.Children(func() {
@@ -328,7 +330,9 @@ func foldText(s string) string {
 
 func (a *App) tinyButton(c *ui.Context, t *ui.Theme, key, icon, label, tip string, show bool) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Size(20, 20).Shrink(0).Radius(4).Justify(ui.Center).AlignItems(ui.Center).Label(label).Tooltip(tip)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(t.SurfaceHover)
 	} else if !show {
 		b.Opacity(0).PassThrough()
@@ -481,7 +485,9 @@ func (a *App) typeSelect(c *ui.Context, t *ui.Theme) {
 	d := a.editTarget()
 	sel := ui.SelectBase(c.Key("itype"), &a.ed.typeSel)
 	sel.Trigger.Padding(3, 5).MinHeight(25).Radius(4).Gap(4).AlignItems(ui.Center).Label("条目类型")
-	if sel.Trigger.Hovered() {
+	hovered := sel.Trigger.Hovered()
+	hoverFade(sel.Trigger, hovered)
+	if hovered {
 		sel.Trigger.Background(t.SurfaceHover)
 	}
 	sel.Trigger.Children(func() {
@@ -489,7 +495,7 @@ func (a *App) typeSelect(c *ui.Context, t *ui.Theme) {
 		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(2, 0, 0, 0).Padding(4).Radius(8).Background(t.Background).Border(1, t.Border).MinWidth(160)
+		panel.AttachedOrigin().Transition(motionOverlay).Margin(2, 0, 0, 0).Padding(4).Radius(8).Background(t.Background).Border(1, t.Border).MinWidth(160)
 		for _, typ := range editableTypes() {
 			it := sel.Item(typ).Padding(3, 10).Radius(5)
 			if it.Highlighted() {
@@ -523,7 +529,9 @@ func (a *App) creatorRow(c *ui.Context, t *ui.Theme, sc *zschema.Schema, i, lib 
 			a.creatorGrip(c, t, i, n)
 		})
 		rb := ui.ButtonBase(c.Key(fmt.Sprintf("role%d", i))).Padding(4, 0).MinHeight(25).Radius(4).Label(fmt.Sprintf("第 %d 个创建者类型", i+1))
-		if rb.Hovered() {
+		hovered := rb.Hovered()
+		hoverFade(rb, hovered)
+		if hovered {
 			rb.Background(t.SurfaceHover)
 		}
 		rb.Children(func() {
@@ -666,7 +674,7 @@ func (a *App) tagSuggestions(have []string, self string) []string {
 }
 
 func (a *App) typeDialog(c *ui.Context) {
-	r := ui.AlertDialog(c, &a.ed.typeAsk, "更改条目类型", "您确定要更改条目类型吗？\n\n下列字段将丢失：\n\n"+a.ed.typeLost, "取消", "确定")
+	r := marginAlert(c, &a.ed.typeAsk, "更改条目类型", "您确定要更改条目类型吗？\n\n下列字段将丢失：\n\n"+a.ed.typeLost, "取消", "确定")
 	if r == 1 {
 		a.applyType(a.ed.typeNext)
 	}

@@ -105,9 +105,11 @@ func (r *nativeReader) attachMenu(c *ui.Context) {
 		return
 	}
 	btn := ui.Button(c.Key("reader-attach"), "").Label("切换附件版本").Tooltip("同一本书的其它版本").Padding(2, 6).Radius(4)
-	if btn.Hovered() {
+	hovered := btn.Hovered()
+	if hovered {
 		btn.Background(t.SurfaceHover)
 	}
+	hoverFade(btn, hovered)
 	btn.Children(func() {
 		ui.Icon(c, icons.Get("paperclip")).FontSize(13).TextColor(t.TextMuted)
 		ui.Text(c, clipText(cur.Title, 14)).FontSize(11).SingleLine()
@@ -116,7 +118,7 @@ func (r *nativeReader) attachMenu(c *ui.Context) {
 	if btn.Clicked() {
 		r.attachOpen = !r.attachOpen
 	}
-	ui.Popover(c, btn, &r.attachOpen, func() { r.attachPanel(c) })
+	marginPopover(c, btn, &r.attachOpen, func() { r.attachPanel(c) })
 }
 
 func (r *nativeReader) attachPanel(c *ui.Context) {

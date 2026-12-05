@@ -310,7 +310,7 @@ func (r *nativeReader) pageDeleteConfirm(c *ui.Context) {
 		return
 	}
 	msg := fmt.Sprintf("确定要从 PDF 文件中删除 %d 个页面吗？", len(r.pageDelPages))
-	action := ui.AlertDialog(c, &r.pageDelAsk, "删除页面", msg, "取消", "删除")
+	action := marginAlert(c, &r.pageDelAsk, "删除页面", msg, "取消", "删除")
 	if action == -1 {
 		return
 	}

@@ -83,7 +83,7 @@ func (a *App) itemTagMenu(m *ui.Menu, d *store.Detail, edit bool) {
 }
 
 func (a *App) tagClearDialog(c *ui.Context) {
-	if ui.AlertDialog(c, &a.ed.tagsAsk, "移除所有标签", "从此条目移除所有标签吗？", "取消", "确定") == 1 {
+	if marginAlert(c, &a.ed.tagsAsk, "移除所有标签", "从此条目移除所有标签吗？", "取消", "确定") == 1 {
 		a.clearItemTags(a.ed.tagsClear)
 	}
 }

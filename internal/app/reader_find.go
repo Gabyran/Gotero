@@ -115,9 +115,11 @@ func (r *nativeReader) findBar(c *ui.Context) {
 			}
 		}
 		prev := ui.ButtonBase(c.Key("find-prev")).Padding(4).Radius(5).Label(tr("上一个")).Tooltip(tr("上一个")).Disabled(len(r.hits) == 0)
-		if prev.Hovered() && len(r.hits) > 0 {
+		hovered := prev.Hovered() && len(r.hits) > 0
+		if hovered {
 			prev.Background(t.SurfaceHover)
 		}
+		hoverFade(prev, hovered)
 		prev.Children(func() {
 			ui.Icon(c, icons.Get("chevron-up")).FontSize(14).TextColor(t.TextMuted)
 		})
@@ -125,9 +127,11 @@ func (r *nativeReader) findBar(c *ui.Context) {
 			r.stepHit(-1)
 		}
 		next := ui.ButtonBase(c.Key("find-next")).Padding(4).Radius(5).Label(tr("下一个")).Tooltip(tr("下一个")).Disabled(len(r.hits) == 0)
-		if next.Hovered() && len(r.hits) > 0 {
+		nextHovered := next.Hovered() && len(r.hits) > 0
+		if nextHovered {
 			next.Background(t.SurfaceHover)
 		}
+		hoverFade(next, nextHovered)
 		next.Children(func() {
 			ui.Icon(c, icons.Get("chevron-down")).FontSize(14).TextColor(t.TextMuted)
 		})

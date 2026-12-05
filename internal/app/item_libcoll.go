@@ -40,6 +40,7 @@ func (a *App) libCollRow(c *ui.Context, t *ui.Theme, key, icon, name string, dep
 	if hover {
 		row.Background(t.SurfaceHover)
 	}
+	hoverFade(row, hover)
 	row.Children(func() {
 		if depth > 0 {
 			ui.Box(c).Width(float32(depth * 16)).Shrink(0)

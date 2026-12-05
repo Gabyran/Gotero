@@ -266,12 +266,12 @@ func (a *App) xpiDialogFrame(c *ui.Context) {
 	}
 	switch req.kind {
 	case xpiUIAlert:
-		if ret := ui.AlertDialog(c, &req.open, xpiDialogTitle(req), req.text, "好"); ret != -1 {
+		if ret := marginAlert(c, &req.open, xpiDialogTitle(req), req.text, "好"); ret != -1 {
 			a.xpiFinish(req, xpiUIResult{ok: true})
 			c.Invalidate()
 		}
 	case xpiUIConfirm:
-		if ret := ui.AlertDialog(c, &req.open, xpiDialogTitle(req), req.text, "取消", "确定"); ret != -1 {
+		if ret := marginAlert(c, &req.open, xpiDialogTitle(req), req.text, "取消", "确定"); ret != -1 {
 			a.xpiFinish(req, xpiUIResult{ok: ret == 1})
 			c.Invalidate()
 		}
@@ -283,7 +283,7 @@ func (a *App) xpiDialogFrame(c *ui.Context) {
 func (a *App) xpiPromptFrame(c *ui.Context, req *xpiUIRequest) {
 	t := c.Theme()
 	done := false
-	ui.Modal(c, &req.open, func() {
+	marginModal(c, &req.open, func() {
 		ui.Column(c).Width(320).Gap(10).Children(func() {
 			ui.Text(c, xpiDialogTitle(req)).Bold()
 			if req.text != "" {

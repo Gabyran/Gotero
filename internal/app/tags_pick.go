@@ -97,7 +97,7 @@ func (a *App) chosenTagState() (map[int64]bool, map[string]bool) {
 func (a *App) quickTagDialog(c *ui.Context) {
 	qt := &a.srch.tp.qt
 	t := c.Theme()
-	ui.Modal(c, &qt.open, func() {
+	marginModal(c, &qt.open, func() {
 		ids, has := a.chosenTagState()
 		qt.items = a.tagPickerItems(qt.text)
 		if qt.sel >= len(qt.items) {
@@ -232,7 +232,7 @@ func (a *App) tagMergeOpen(from string) {
 func (a *App) tagMergeDialog(c *ui.Context) {
 	m := &a.srch.tp.merge
 	t := c.Theme()
-	ui.Modal(c, &m.open, func() {
+	marginModal(c, &m.open, func() {
 		m.items = a.tagPickerItems(m.text)
 		for i, n := range m.items {
 			if n == m.from {

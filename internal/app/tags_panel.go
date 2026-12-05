@@ -179,7 +179,9 @@ func (a *App) tagSelector(c *ui.Context) {
 			a.tagPanelAdd(c, t)
 			more := ui.ButtonBase(c.Key("tagpanel-more")).Padding(2).Radius(4).Label(tr("标签选择器操作"))
 			moreCol := t.TextMuted
-			if more.Hovered() {
+			hovered := more.Hovered()
+			hoverFade(more, hovered)
+			if hovered {
 				more.Background(m.Fill)
 				moreCol = t.Text
 			}
@@ -255,7 +257,9 @@ func (a *App) tagPanelAdd(c *ui.Context, t *ui.Theme) {
 	m := margin(t)
 	b := ui.ButtonBase(c.Key("tagpanel-add")).Padding(2).Radius(4).Label(tr("给选中的条目打标签")).Tooltip(tr("给选中的条目打标签"))
 	iconCol := t.TextMuted
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(m.Fill)
 		iconCol = t.Text
 	}
@@ -294,7 +298,9 @@ func (a *App) tagTreeRow(c *ui.Context, t *ui.Theme, row tagRow) {
 				label = "折叠 " + row.path
 			}
 			b := ui.ButtonBase(c.Key("tagfold:"+row.path)).Size(14, 20).Radius(4).Label(label)
-			if b.Hovered() {
+			hovered := b.Hovered()
+			hoverFade(b, hovered)
+			if hovered {
 				b.Background(m.Fill)
 			}
 			b.Children(func() {

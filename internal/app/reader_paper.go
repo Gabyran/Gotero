@@ -170,7 +170,7 @@ func (r *nativeReader) paperColorDialog(c *ui.Context) {
 	if !s.editing {
 		return
 	}
-	ui.Modal(c, &s.editing, func() {
+	marginModal(c, &s.editing, func() {
 		ui.Column(c).Width(280).Gap(10).Children(func() {
 			ui.Text(c, "挑一个纸张底色").FontSize(12)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
