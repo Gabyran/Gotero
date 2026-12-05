@@ -95,7 +95,7 @@ func (a *App) createManualParents(ids []int64) {
 
 func (a *App) createParentDialog(c *ui.Context) {
 	d := &a.parent
-	ui.Modal(c, &d.open, func() {
+	marginModal(c, &d.open, func() {
 		ui.Column(c).Width(460).Gap(10).Children(func() {
 			ui.Text(c, "创建上级条目").Bold()
 			ui.Text(c, "输入一个 DOI, ISBN, PMID, arXiv ID, 或 ADS Bibcode 来识别这个文件：").

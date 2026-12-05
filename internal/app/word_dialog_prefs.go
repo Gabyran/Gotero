@@ -287,7 +287,7 @@ func (d *wordPrefsDialog) viewOptionsCard(c *ui.Context, t *ui.Theme) {
 func (d *wordPrefsDialog) viewLocale(c *ui.Context, t *ui.Theme) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(42).Children(func() {
 		ui.Text(c, tr("语言")).FontSize(13).TextColor(t.Text).Grow(1)
-		ui.Select(c.Key("word-prefs-locale"), &d.localeShown, wordPrefsLocaleLabels()).
+		marginSelect(c.Key("word-prefs-locale"), &d.localeShown, wordPrefsLocaleLabels()).
 			FontSize(12.5).MinWidth(156).Label(tr("语言"))
 	})
 }

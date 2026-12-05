@@ -74,7 +74,9 @@ func (a *App) notesHubButton(c *ui.Context) {
 	label := trCtx("toolbar", "笔记与批注")
 	b := ui.ButtonBase(c.Key("notes-hub")).Height(28).Padding(0, 11).Radius(6).AlignItems(ui.Center).
 		Background(m.Fill).Label(label).Tooltip(tr("集中查看所有笔记和批注"))
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(m.FillStrong)
 	}
 	b.Children(func() {
@@ -176,12 +178,12 @@ func (a *App) hubFilters(c *ui.Context, t *ui.Theme, m *marginTokens) {
 		label := func(s string) { ui.Text(c, s).FontSize(11.5).TextColor(t.TextMuted).SingleLine() }
 		label(tr("范围"))
 		scope := h.scope
-		if ui.Select(c.Key("hub-scope"), &scope, hubScopeOptions).Width(90).Label(tr("范围")).Changed() {
+		if marginSelect(c.Key("hub-scope"), &scope, hubScopeOptions).Width(90).Label(tr("范围")).Changed() {
 			h.scope, changed = scope, true
 		}
 		label(tr("类型"))
 		kind := h.kind
-		if ui.Select(c.Key("hub-kind"), &kind, hubKindOptions).Width(78).Label(tr("类型")).Changed() {
+		if marginSelect(c.Key("hub-kind"), &kind, hubKindOptions).Width(78).Label(tr("类型")).Changed() {
 			h.kind, changed = kind, true
 		}
 		label(tr("颜色"))
@@ -192,7 +194,7 @@ func (a *App) hubFilters(c *ui.Context, t *ui.Theme, m *marginTokens) {
 		if tag == "" {
 			tag = tags[0]
 		}
-		if ui.Select(c.Key("hub-tag"), &tag, tags).Width(96).Label(tr("标签")).Changed() {
+		if marginSelect(c.Key("hub-tag"), &tag, tags).Width(96).Label(tr("标签")).Changed() {
 			if tag == tags[0] {
 				tag = ""
 			}
@@ -200,7 +202,7 @@ func (a *App) hubFilters(c *ui.Context, t *ui.Theme, m *marginTokens) {
 		}
 		label(tr("时间"))
 		since := h.since
-		if ui.Select(c.Key("hub-since"), &since, hubSinceOptions).Width(92).Label(tr("时间")).Changed() {
+		if marginSelect(c.Key("hub-since"), &since, hubSinceOptions).Width(92).Label(tr("时间")).Changed() {
 			h.since, changed = since, true
 		}
 	})
@@ -224,7 +226,9 @@ func (a *App) hubColorFilter(c *ui.Context, t *ui.Theme, m *marginTokens, change
 	}
 	b := ui.ButtonBase(c.Key("hub-color")).Height(28).Padding(0, 8).Radius(6).Gap(6).AlignItems(ui.Center).
 		Background(t.Surface).Border(1, t.Border).Label(tr("颜色"))
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {

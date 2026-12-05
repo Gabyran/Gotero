@@ -47,7 +47,7 @@ func (r *xrenderer) selectNode(n *xpi.ViewNode) {
 	}
 	sel := opts.labels[opts.sel]
 	id := n.ID
-	el := ui.Select(r.c.Key(xrenderNodeKey(id)), &sel, opts.labels).Height(28).Radius(6).FontSize(12)
+	el := marginSelect(r.c.Key(xrenderNodeKey(id)), &sel, opts.labels).Height(28).Radius(6).FontSize(12)
 	if n.Disabled {
 		el = el.Disabled(true)
 	}

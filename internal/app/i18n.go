@@ -193,7 +193,7 @@ func (a *App) settingsLanguage(c *ui.Context) {
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		a.settingsLabel(c, tr("语言："))
-		if ui.Select(c.Key("settings.language"), &shown, labels).FontSize(settingsTextSize).Width(180).Label(tr("界面语言")).Changed() {
+		if marginSelect(c.Key("settings.language"), &shown, labels).FontSize(settingsTextSize).Width(180).Label(tr("界面语言")).Changed() {
 			for _, opt := range opts {
 				if opt.label == shown {
 					if err := a.setUILanguage(opt.code); err != nil {

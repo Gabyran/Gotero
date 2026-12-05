@@ -513,10 +513,12 @@ func (a *App) noteHeader(c *ui.Context, t *ui.Theme) {
 			b := ui.ButtonBase(c.Key("note-parent")).Padding(2, 6).Radius(4).Gap(4).AlignItems(ui.Center).
 				Label(tr("上级条目")).Tooltip(tr("返回上级条目")).Shrink(1).MinWidth(0)
 			txtCol := m.InkSecondary
-			if b.Hovered() {
+			hovered := b.Hovered()
+			if hovered {
 				b.Background(m.Fill)
 				txtCol = t.Text
 			}
+			hoverFade(b, hovered)
 			b.Children(func() {
 				ui.Icon(c, icons.Get("chevron-left")).FontSize(13).TextColor(m.InkTertiary).Shrink(0)
 				ui.Text(c, label).FontSize(12).TextColor(txtCol).SingleLine().Shrink(1)
@@ -546,9 +548,11 @@ func (a *App) noteHeader(c *ui.Context, t *ui.Theme) {
 		})
 		more := ui.ButtonBase(c.Key("note-more")).Size(22, 22).Radius(4).Justify(ui.Center).AlignItems(ui.Center).
 			Label(tr("更多操作")).Tooltip(tr("更多操作"))
-		if more.Hovered() {
+		hovered := more.Hovered()
+		if hovered {
 			more.Background(m.Fill)
 		}
+		hoverFade(more, hovered)
 		more.Children(func() {
 			ui.Icon(c, icons.Get("ellipsis")).FontSize(13).TextColor(t.TextMuted)
 		})
@@ -614,7 +618,7 @@ func noteToolbar(c *ui.Context, t *ui.Theme, e *noteEditor) {
 		if f.ParagraphsMixed {
 			style = ""
 		}
-		if ui.Select(c.Key("note-style"), &style, styles).KeepFocus().Width(66).Label(tr("格式化文本")).Changed() {
+		if marginToolbarSelect(c.Key("note-style"), &style, styles).KeepFocus().Width(66).Label(tr("格式化文本")).Changed() {
 			for i, s := range styles {
 				if s == style {
 					doc.SetHeading(i)
@@ -631,7 +635,7 @@ func noteToolbar(c *ui.Context, t *ui.Theme, e *noteEditor) {
 		sep()
 		toggle("quote", tr("引用"), "quote", f.Paragraph.Quote, doc.ToggleQuote)
 		link := toggle("link", tr("添加链接"), "link", f.Link != "", e.openLink)
-		ui.Popover(c, link, &e.linkOpen, func() {
+		marginPopover(c, link, &e.linkOpen, func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				input := ui.TextInput(c.Key("note-link-url"), &e.linkURL).Placeholder(tr("输入链接")).Width(240).AutoFocus().Label(tr("输入链接"))
 				if input.Submitted() || ui.PrimaryButton(c.Key("note-link-ok"), tr("确定")).Clicked() {
@@ -650,10 +654,12 @@ func noteToolbar(c *ui.Context, t *ui.Theme, e *noteEditor) {
 		clr := ui.Button(c.Key("note-clear"), "").KeepFocus().Size(22, 22).Padding(0).Radius(5).
 			Label(tr("清除格式")).Tooltip(tr("清除格式"))
 		clrCol := t.TextMuted
-		if clr.Hovered() {
+		hovered := clr.Hovered()
+		if hovered {
 			clr.Background(m.Fill)
 			clrCol = t.Text
 		}
+		hoverFade(clr, hovered)
 		clr.Children(func() {
 			ui.Icon(c, icons.Get("remove-formatting")).FontSize(13).TextColor(clrCol)
 		})
@@ -769,10 +775,12 @@ func (a *App) noteButton(c *ui.Context) {
 	b := ui.ButtonBase(c.Key("new-note")).Height(28).Padding(0, 4, 0, 7).Gap(1).Radius(6).AlignItems(ui.Center).
 		Label(tr("新建笔记")).Tooltip(trf("新建笔记 (%s)", cmdShiftHint("O")))
 	iconColor := t.TextMuted
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(m.Fill)
 		iconColor = t.Text
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Icon(c, icons.Get("notebook-pen")).FontSize(16).TextColor(iconColor)
 		ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(iconColor)

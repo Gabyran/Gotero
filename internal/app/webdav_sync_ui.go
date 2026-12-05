@@ -251,7 +251,7 @@ func (a *App) webdavStatusCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 				labels := webdavIntervalOptionLabels()
 				s.intervalLabel = webdavIntervalOptionLabel(a.webdavIntervalSec())
-				if ui.Select(c.Key("webdav-interval"), &s.intervalLabel, labels).
+				if marginSelect(c.Key("webdav-interval"), &s.intervalLabel, labels).
 					FontSize(settingsTextSize).
 					Width(132).
 					Label(tr("定时同步间隔")).
@@ -621,7 +621,7 @@ func (a *App) webdavDangerCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 	})
 
 	if s.askResetRemote {
-		if ui.AlertDialog(c, &s.askResetRemote,
+		if marginAlert(c, &s.askResetRemote,
 			tr("确认还原成网盘版？"),
 			tr("这台电脑上的当前文库将被替换为网盘中的内容，本机尚未上传的修改不会保留。执行前会自动备份本地文库（gotero.db），如需找回可在数据目录中恢复备份。"),
 			tr("取消"), tr("确认还原成网盘版")) == 1 {
@@ -630,7 +630,7 @@ func (a *App) webdavDangerCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 	}
 
 	if s.askOverwriteRemote {
-		if ui.AlertDialog(c, &s.askOverwriteRemote,
+		if marginAlert(c, &s.askOverwriteRemote,
 			tr("确认上传覆盖网盘？"),
 			tr("网盘中的同步数据将以这台电脑上的当前文库为准重新覆盖，网盘上独有的条目将被标记删除。执行前会自动备份本地文库（gotero.db）作为兜底。"),
 			tr("取消"), tr("确认上传覆盖网盘")) == 1 {

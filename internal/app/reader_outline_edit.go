@@ -434,9 +434,11 @@ func (r *nativeReader) outlineManualRow(c *ui.Context, i int) {
 func outlineToolButton(c *ui.Context, icon, label string) bool {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Height(26).Padding(0, 7).Radius(5).Gap(4).AlignItems(ui.Center).Label(label).Tooltip(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Icon(c, icons.Get(icon)).FontSize(14).TextColor(t.Text)
 		ui.Text(c, label).FontSize(12)
@@ -671,9 +673,11 @@ func (r *nativeReader) outlinePreviewPane(c *ui.Context) {
 			ui.Text(c, r.outlinePreviewLabel()).FontSize(11).TextColor(t.TextMuted)
 			ui.Row(c).Gap(2).Children(func() {
 				prev := ui.ButtonBase(c).Size(22, 22).Radius(5).Label("上一页").Tooltip("上一页")
-				if prev.Hovered() {
+				hovered := prev.Hovered()
+				if hovered {
 					prev.Background(t.SurfaceHover)
 				}
+				hoverFade(prev, hovered)
 				prev.Children(func() {
 					ui.Icon(c, icons.Get("chevron-left")).FontSize(13).TextColor(t.TextMuted)
 				})
@@ -681,9 +685,11 @@ func (r *nativeReader) outlinePreviewPane(c *ui.Context) {
 					r.stepOutlinePreview(-1)
 				}
 				next := ui.ButtonBase(c).Size(22, 22).Radius(5).Label("下一页").Tooltip("下一页")
-				if next.Hovered() {
+				nextHovered := next.Hovered()
+				if nextHovered {
 					next.Background(t.SurfaceHover)
 				}
+				hoverFade(next, nextHovered)
 				next.Children(func() {
 					ui.Icon(c, icons.Get("chevron-right")).FontSize(13).TextColor(t.TextMuted)
 				})
@@ -1083,7 +1089,7 @@ func (r *nativeReader) outlineEditDialog(c *ui.Context) {
 	s := &r.outlineEdit
 	if s.open {
 		r.outlinePreviewSync()
-		ui.Modal(c, &s.open, func() {
+		marginModal(c, &s.open, func() {
 			ui.Column(c).Width(outlineEditWidth).MaxWidthPercent(100).Height(outlineEditHeight).MaxHeightPercent(100).Gap(12).Children(func() {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "编辑目录").Bold()

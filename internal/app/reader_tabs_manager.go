@@ -220,7 +220,7 @@ func (a *App) tabManagerActions(c *ui.Context) {
 					label = g.Name
 				}
 			}
-			ui.Select(c, &label, labels).FontSize(11).Width(120).Label("要加入的标签组").OnChange(func() {
+			marginSelect(c, &label, labels).FontSize(11).Width(120).Label("要加入的标签组").OnChange(func() {
 				for _, g := range ts.groups {
 					if g.Name == label {
 						st.groupID = g.ID
@@ -290,9 +290,11 @@ func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
 		}
 		closed := *row.closed
 		el := ui.Row(c).Height(30).Padding(0, 10).Gap(8).Radius(5).AlignItems(ui.Center)
-		if el.Hovered() {
+		hovered := el.Hovered()
+		if hovered {
 			el.Background(t.SurfaceHover)
 		}
+		hoverFade(el, hovered)
 		el.Children(func() {
 			ui.Icon(c, icons.Get("file-text")).FontSize(12).TextColor(t.TextMuted)
 			ui.Text(c, closed.title).FontSize(11.5).Grow(1).SingleLine()

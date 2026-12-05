@@ -150,7 +150,7 @@ func (r *nativeReader) pageLabelDialog(c *ui.Context) {
 	}
 	_, numeric := pageLabelNumber(r.pageLabelEdit.label)
 	empty := strings.TrimSpace(r.pageLabelEdit.label) == ""
-	ui.Modal(c, &r.pageLabelEdit.open, func() {
+	marginModal(c, &r.pageLabelEdit.open, func() {
 		ui.Column(c).Width(300).Gap(10).Children(func() {
 			ui.Text(c, "编辑页码").Bold()
 			field := ui.TextInput(c, &r.pageLabelEdit.label).AutoFocus().Label("页码")

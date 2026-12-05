@@ -287,10 +287,10 @@ func (a *App) vocabListPane(c *ui.Context) {
 		if ui.TextInput(c, &a.vocab.query).Width(200).Label("搜索生词").Placeholder("搜词、上下文或译文").Changed() {
 			a.vocabReload()
 		}
-		if ui.Select(c, &a.vocab.itemChoice, a.vocabItemNames()).Width(200).Label("按条目筛选").Changed() {
+		if marginSelect(c, &a.vocab.itemChoice, a.vocabItemNames()).Width(200).Label("按条目筛选").Changed() {
 			a.vocabReload()
 		}
-		if ui.Select(c, &a.vocab.masteryChoice, []string{"全部", "新词", "学习中", "已掌握"}).Width(110).Label("按掌握程度筛选").Changed() {
+		if marginSelect(c, &a.vocab.masteryChoice, []string{"全部", "新词", "学习中", "已掌握"}).Width(110).Label("按掌握程度筛选").Changed() {
 			a.vocabReload()
 		}
 		if ui.Button(c, "全选").Clicked() {
@@ -326,7 +326,9 @@ func (a *App) vocabRow(c *ui.Context, e vocab.Entry) {
 	t := c.Theme()
 	id := e.ID
 	row := ui.Row(c).Gap(8).Padding(6, 8).AlignItems(ui.Center).Radius(6)
-	if row.Hovered() {
+	hovered := row.Hovered()
+	hoverFade(row, hovered)
+	if hovered {
 		row.Background(t.SurfaceHover)
 	}
 	row.Children(func() {
@@ -407,7 +409,7 @@ func (a *App) vocabDelete(ids []int64) {
 
 func (a *App) vocabDialogs(c *ui.Context) {
 	t := c.Theme()
-	ui.Modal(c, &a.vocab.editing, func() {
+	marginModal(c, &a.vocab.editing, func() {
 		ui.Column(c).Width(420).Gap(10).Children(func() {
 			ui.Text(c, "编辑译文").FontSize(14).Bold()
 			ui.Text(c, a.vocabEditTerm()).FontSize(12).TextColor(t.TextMuted).SingleLine()
@@ -424,7 +426,7 @@ func (a *App) vocabDialogs(c *ui.Context) {
 			})
 		})
 	})
-	if ui.AlertDialog(c, &a.vocab.delAsk, "删除生词", fmt.Sprintf("确定要删除选中的 %d 条生词吗？", len(a.vocab.delIDs)), "取消", "删掉") == 1 {
+	if marginAlert(c, &a.vocab.delAsk, "删除生词", fmt.Sprintf("确定要删除选中的 %d 条生词吗？", len(a.vocab.delIDs)), "取消", "删掉") == 1 {
 		a.vocabDelete(a.vocab.delIDs)
 	}
 }
@@ -546,7 +548,9 @@ func (a *App) vocabAttachmentID(e vocab.Entry) int64 {
 
 func (a *App) vocabToolbarButton(c *ui.Context, t *ui.Theme) {
 	b := ui.ButtonBase(c.Key("lib:生词本")).Padding(3, 5).Radius(5).Label(tr("生词本")).Tooltip(tr("生词本"))
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {

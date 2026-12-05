@@ -349,9 +349,11 @@ func (a *App) advLeftPane(c *ui.Context, th *ui.Theme) {
 							rm := ui.ButtonBase(c.Key(fmt.Sprintf("adv.rm.%d", i))).
 								Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
 								Label(tr("移除条件")).Tooltip(tr("移除条件")).Disabled(len(ad.conds) == 1)
-							if rm.Hovered() && len(ad.conds) > 1 {
+							hovered := rm.Hovered() && len(ad.conds) > 1
+							if hovered {
 								rm.Background(th.SurfaceHover)
 							}
+							hoverFade(rm, hovered)
 							rm.Children(func() {
 								col := th.TextMuted
 								if len(ad.conds) == 1 {
@@ -384,9 +386,11 @@ func (a *App) advLeftPane(c *ui.Context, th *ui.Theme) {
 			ui.Row(c).FillWidth().Children(func() {
 				add := ui.ButtonBase(c.Key("adv.add")).Padding(4, 6).Radius(6).Gap(5).
 					AlignItems(ui.Center).Label(tr("添加条件"))
-				if add.Hovered() {
+				hovered := add.Hovered()
+				if hovered {
 					add.Background(margin(th).Fill)
 				}
+				hoverFade(add, hovered)
 				add.Children(func() {
 					ui.Icon(c, icons.Get("plus")).FontSize(13).TextColor(th.Text)
 					ui.Text(c, tr("添加条件")).FontSize(13).TextColor(th.Text)
@@ -427,9 +431,11 @@ func (a *App) advMoreOptions(c *ui.Context, th *ui.Theme) {
 	ui.Row(c).FillWidth().Children(func() {
 		optToggle := ui.ButtonBase(c.Key("adv.opts.toggle")).Padding(4, 6).Radius(6).Gap(5).
 			AlignItems(ui.Center).Label(tr("更多选项"))
-		if optToggle.Hovered() {
+		hovered := optToggle.Hovered()
+		if hovered {
 			optToggle.Background(margin(th).Fill)
 		}
+		hoverFade(optToggle, hovered)
 		optToggle.Children(func() {
 			ui.Icon(c, icons.Get(chev)).FontSize(13).TextColor(th.TextMuted)
 			ui.Text(c, tr("更多选项")).FontSize(12).FontWeight(500).TextColor(th.Text)
@@ -511,9 +517,11 @@ func (a *App) advLeftFooter(c *ui.Context, th *ui.Theme) {
 
 func (a *App) advSecondaryButton(c *ui.Context, th *ui.Theme, key, label string) bool {
 	b := ui.ButtonBase(c.Key(key)).Padding(6, 10).Radius(7).AlignItems(ui.Center).Justify(ui.Center).Label(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(th.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Text(c, label).FontSize(13).TextColor(th.Text)
 	})
@@ -644,7 +652,7 @@ func (a *App) condFieldSelect(c *ui.Context, i int) bool {
 	}
 	def := defOf(ac.cond)
 	cur := def.label
-	if ui.Select(c.Key(fmt.Sprintf("adv.field.%d", i)), &cur, labels).Width(136).Label(tr("条件")).Changed() {
+	if marginSelect(c.Key(fmt.Sprintf("adv.field.%d", i)), &cur, labels).Width(136).Label(tr("条件")).Changed() {
 		for _, d := range defs {
 			if d.label == cur {
 				if d.kind != def.kind {
@@ -675,7 +683,7 @@ func (a *App) condOpAndValue(c *ui.Context, i int) bool {
 	}
 	op := tr(opLabels[ac.op])
 	changed := false
-	if ui.Select(c.Key(fmt.Sprintf("adv.op.%d", i)), &op, opLabelsList).Width(84).Label(tr("运算符")).Changed() {
+	if marginSelect(c.Key(fmt.Sprintf("adv.op.%d", i)), &op, opLabelsList).Width(84).Label(tr("运算符")).Changed() {
 		for _, o := range ops {
 			if tr(opLabels[o]) == op {
 				ac.op = o
@@ -704,7 +712,7 @@ func (a *App) condOpAndValue(c *ui.Context, i int) bool {
 				unit = unitNames[j]
 			}
 		}
-		if ui.Select(c.Key(fmt.Sprintf("adv.unit.%d", i)), &unit, unitNames).Grow(1).MinWidth(52).Label(tr("单位")).Changed() {
+		if marginSelect(c.Key(fmt.Sprintf("adv.unit.%d", i)), &unit, unitNames).Grow(1).MinWidth(52).Label(tr("单位")).Changed() {
 			for _, u := range unitLabels {
 				if tr(u.label) == unit {
 					ac.unit = u.id
@@ -782,7 +790,7 @@ func (a *App) setValue(c *ui.Context, i int, ac *advCond) bool {
 	if cur == "" {
 		cur, ac.val = labels[0], values[0]
 	}
-	if ui.Select(c.Key(fmt.Sprintf("adv.setval.%d", i)), &cur, labels).Grow(1).MinWidth(0).Label(tr("值")).Changed() {
+	if marginSelect(c.Key(fmt.Sprintf("adv.setval.%d", i)), &cur, labels).Grow(1).MinWidth(0).Label(tr("值")).Changed() {
 		for j, l := range labels {
 			if l == cur {
 				ac.val = values[j]
@@ -873,7 +881,7 @@ func (a *App) savedSearchMenu(m *ui.Menu, k string) {
 
 func (a *App) searchModals(c *ui.Context) {
 	a.tagselDialogs(c)
-	ui.Modal(c, &a.srch.renaming, func() {
+	marginModal(c, &a.srch.renaming, func() {
 		ui.Column(c).Width(300).Gap(10).Children(func() {
 			ui.Text(c, tr("重命名搜索")).Bold()
 			ok := ui.TextInput(c.Key("srch.rename.input"), &a.srch.renameName).AutoFocus().Label(tr("搜索名称")).Submitted()
@@ -891,7 +899,7 @@ func (a *App) searchModals(c *ui.Context) {
 			}
 		})
 	})
-	ui.Modal(c, &a.srch.deleting, func() {
+	marginModal(c, &a.srch.deleting, func() {
 		ui.Column(c).Width(320).Gap(10).Children(func() {
 			ui.Text(c, tr("删除搜索")).Bold()
 			name := ""

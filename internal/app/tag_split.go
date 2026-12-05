@@ -66,7 +66,7 @@ func (a *App) tagselSplitDialog(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Modal(c, &op.splitting, func() {
+	marginModal(c, &op.splitting, func() {
 		ui.Column(c).Width(360).Gap(10).Children(func() {
 			ui.Text(c, "拆分标签").Bold()
 			ui.Text(c, op.splitName).TextColor(t.TextMuted).SingleLine()

@@ -53,13 +53,13 @@ func (a *App) applyBasePathChange() {
 
 func (a *App) settingsBasePathDialogs(c *ui.Context) {
 	if a.set.baseDirErr {
-		ui.AlertDialog(c, &a.set.baseDirErr, "错误", basePathWithinDataDirPrompt, "确定")
+		marginAlert(c, &a.set.baseDirErr, "错误", basePathWithinDataDirPrompt, "确定")
 	}
 	if !a.set.baseAsk {
 		return
 	}
 	title, msg, button := basePathPrompt(a.set.baseClear, a.set.baseToRel, a.set.baseToAbs)
-	if ui.AlertDialog(c, &a.set.baseAsk, title, msg, "取消", button) == 1 {
+	if marginAlert(c, &a.set.baseAsk, title, msg, "取消", button) == 1 {
 		a.applyBasePathChange()
 	}
 	if !a.set.baseAsk {

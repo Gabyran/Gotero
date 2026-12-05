@@ -103,7 +103,7 @@ func (a *App) dataDirRestartText() string {
 }
 
 func (a *App) settingsDataDirDialogs(c *ui.Context) {
-	switch ui.AlertDialog(c, &a.set.dataDirMigAsk, "目录为空",
+	switch marginAlert(c, &a.set.dataDirMigAsk, "目录为空",
 		fmt.Sprintf("您选中的文件夹是空的。要把当前数据目录里的 %s 和 %s 复制到新位置吗？", datadir.Database, datadir.Storage),
 		"取消", "使用新文件夹", "迁移") {
 	case 1:
@@ -111,12 +111,12 @@ func (a *App) settingsDataDirDialogs(c *ui.Context) {
 	case 2:
 		a.switchDataDir(a.set.dataDirTarget, true)
 	}
-	if ui.AlertDialog(c, &a.set.dataDirOtherAsk, "目录非空",
+	if marginAlert(c, &a.set.dataDirOtherAsk, "目录非空",
 		"您所选的目录非空，且它并非 gotero 数据目录。无论如何要在此目录里创建 gotero 文件吗？",
 		"取消", "创建") == 1 {
 		a.switchDataDir(a.set.dataDirTarget, false)
 	}
-	if ui.AlertDialog(c, &a.set.dataDirRestart, "需要重新启动", a.dataDirRestartText(), "稍后重启", "立即重启") == 1 {
+	if marginAlert(c, &a.set.dataDirRestart, "需要重新启动", a.dataDirRestartText(), "稍后重启", "立即重启") == 1 {
 		a.relaunchGotero()
 	}
 }

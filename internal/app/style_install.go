@@ -132,7 +132,7 @@ func (a *App) styleInstallDialog(c *ui.Context) {
 		return
 	}
 	open := true
-	action := ui.AlertDialog(c, &open, styleInstallTitle, ask.msg, "取消", "安装")
+	action := marginAlert(c, &open, styleInstallTitle, ask.msg, "取消", "安装")
 	if open {
 		return
 	}
@@ -156,7 +156,7 @@ func (a *App) settingsStyleDialogs(c *ui.Context) {
 			delTitle = style.Title
 		}
 	}
-	if ui.AlertDialog(c, &a.set.delAsk, "删除样式", fmt.Sprintf(`您确定要删除样式"%s"吗？`, delTitle), "取消", "删除") == 1 {
+	if marginAlert(c, &a.set.delAsk, "删除样式", fmt.Sprintf(`您确定要删除样式"%s"吗？`, delTitle), "取消", "删除") == 1 {
 		if err := a.deleteStyle(a.set.delStyle); err != nil {
 			a.set.styleMsg = err.Error()
 		}

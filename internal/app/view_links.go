@@ -30,7 +30,9 @@ func fieldLinkButton(c *ui.Context, t *ui.Theme, key, label, link string, open f
 	}
 	b := ui.ButtonBase(c.Key(key)).Size(18, 18).Shrink(0).Radius(4).Justify(ui.Center).AlignItems(ui.Center).
 		Label("在线查看 " + label).Tooltip("在线查看")
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {

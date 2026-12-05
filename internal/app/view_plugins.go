@@ -197,7 +197,7 @@ func (a *App) xpiPluginDetail(c *ui.Context, p xpi.PluginInfo) {
 			a.plugXPI.ask = true
 		}
 	})
-	if ui.AlertDialog(c, &a.plugXPI.ask, trf("卸载 %s？", p.Name), tr("插件和它的设置都会删除。"), tr("取消"), tr("卸载")) == 1 {
+	if marginAlert(c, &a.plugXPI.ask, trf("卸载 %s？", p.Name), tr("插件和它的设置都会删除。"), tr("取消"), tr("卸载")) == 1 {
 		a.uninstallXPIPlugin(p.ID)
 	}
 }

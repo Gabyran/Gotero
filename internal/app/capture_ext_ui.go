@@ -41,20 +41,6 @@ func formatCaptureDate(ts time.Time) string {
 	return local.Format("2006 年 1 月 2 日")
 }
 
-func captureQuietButton(c *ui.Context, key, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(5, 9).Radius(6).Label(label)
-	if b.Pressed() {
-		b.Background(t.SurfacePressed)
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
-	}
-	b.Children(func() {
-		ui.Text(c, label).FontSize(settingsRowLabel).TextColor(t.Text).SingleLine()
-	})
-	return b
-}
-
 func captureCode4(c *ui.Context, code string) {
 	t := c.Theme()
 	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -245,7 +231,7 @@ func (a *App) captureExtPane(c *ui.Context) {
 					}
 					ui.Box(c.Key("capture-client-" + client.ID)).Children(func() {
 						a.settingsRow(c, label, desc, func() {
-							if captureQuietButton(c, "capture-revoke-"+client.ID, tr("断开")).Clicked() {
+							if ui.Button(c.Key("capture-revoke-"+client.ID), tr("断开")).Clicked() {
 								a.revokeCaptureClient(client.ID)
 								c.Toast(tr("已断开连接"))
 							}

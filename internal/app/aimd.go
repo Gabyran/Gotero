@@ -254,10 +254,12 @@ func (m *aiMarkdown) pageChip(c *ui.Context, label string) {
 		TextColor(t.Accent).Radius(4).Padding(1, 5).
 		Tooltip(trf("跳到第 %s 页", label)).Cursor(ui.CursorPointer)
 	bg := t.Accent.Alpha(0.10)
-	if chip.Hovered() {
+	hovered := chip.Hovered()
+	if hovered {
 		bg = t.Accent.Alpha(0.18)
 	}
 	chip.Background(bg)
+	hoverFade(chip, hovered)
 	if chip.Clicked() && m.onPage != nil {
 		m.onPage(label)
 	}
@@ -342,9 +344,11 @@ func (m *aiMarkdown) code(c *ui.Context, n *html.Node) {
 		ui.Row(c).FillWidth().Padding(4, 6, 4, 10).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, lang).FontSize(11).TextColor(t.TextMuted).Grow(1)
 			b := ui.ButtonBase(c.Key(key)).Padding(2, 5).Radius(4).Gap(4).AlignItems(ui.Center).Label(tr("复制代码"))
-			if b.Hovered() {
+			hovered := b.Hovered()
+			if hovered {
 				b.Background(t.SurfaceHover)
 			}
+			hoverFade(b, hovered)
 			b.Children(func() {
 				ui.Icon(c, icons.Get("copy")).FontSize(11).TextColor(t.TextMuted)
 				ui.Text(c, tr("复制")).FontSize(11).TextColor(t.TextMuted)

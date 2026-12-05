@@ -264,9 +264,11 @@ func (r *flowReader) saveTranslatedComment(comment string) bool {
 func trButton(c *ui.Context) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Padding(4).Radius(5).Label(tr("翻译")).Tooltip(tr("翻译"))
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Icon(c, icons.Get("globe")).FontSize(13).TextColor(t.TextMuted)
 	})

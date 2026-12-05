@@ -46,11 +46,13 @@ func annotColorDots(c *ui.Context, list []reader.AnnotColor, current string, siz
 		moreLabel, moreIcon = "颜色设置", "palette"
 	}
 	more := ui.ButtonBase(c).Size(size, size).Radius(size / 2).Label(moreLabel).Tooltip(moreLabel)
-	if more.Hovered() {
+	hovered := more.Hovered()
+	if hovered {
 		more.Background(t.SurfaceHover)
 	} else {
 		more.Background(t.SurfaceHover.Alpha(0.6))
 	}
+	hoverFade(more, hovered)
 	more.Children(func() {
 		ui.Icon(c, icons.Get(moreIcon)).FontSize(max(size*0.85, 9)).TextColor(t.TextMuted)
 	})
@@ -72,9 +74,11 @@ func annotCurrentColorButton(c *ui.Context, list []reader.AnnotColor, current, l
 	name := annotColorLabel(list, cur)
 	b := ui.ButtonBase(c.Key("reader-current-color")).Padding(4, 6).Radius(6).Gap(4).AlignItems(ui.Center).
 		Label(label).Tooltip(label + "：" + name)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Box(c).Size(14, 14).Radius(7).Background(ui.Hex(cur)).Border(1, t.Border)
 		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
@@ -115,8 +119,7 @@ func annotColorDialog(c *ui.Context, st *annotColorPick, list []reader.AnnotColo
 	}
 	t := c.Theme()
 	cur := annotColorHexOf(list, current)
-	ui.DialogBase(c, &st.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.28))
+	marginDialog(c, &st.open, 0.28, func(_, panel ui.Element) {
 		panel.Width(280).Padding(14).Radius(10).Background(t.Background).Border(1, t.Border).
 			Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.18))
 		panel.Children(func() {
@@ -126,9 +129,11 @@ func annotColorDialog(c *ui.Context, st *annotColorPick, list []reader.AnnotColo
 					for _, col := range list {
 						row := ui.ButtonBase(c).Key("annot-color:"+col.Value).Padding(4, 6).Radius(6).
 							Label(tr("改成 ") + annotColorShown(col.Name))
-						if row.Hovered() {
+						hovered := row.Hovered()
+						if hovered {
 							row.Background(t.SurfaceHover)
 						}
+						hoverFade(row, hovered)
 						row.Children(func() {
 							ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(col.Value)).Border(1, t.Border)
 							ui.Text(c, annotColorShown(col.Name)).FontSize(12)

@@ -188,7 +188,7 @@ func (r *nativeReader) annotDeleteConfirm(c *ui.Context) {
 	if !r.annotMenu.delAsk {
 		return
 	}
-	action := ui.AlertDialog(c, &r.annotMenu.delAsk, tr("删除批注"), tr("确定要删除选中的批注吗？"), tr("取消"), tr("删除"))
+	action := marginAlert(c, &r.annotMenu.delAsk, tr("删除批注"), tr("确定要删除选中的批注吗？"), tr("取消"), tr("删除"))
 	if action == -1 {
 		return
 	}

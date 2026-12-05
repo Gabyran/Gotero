@@ -140,7 +140,7 @@ func (a *App) settingsAnnotColors(c *ui.Context) {
 		a.settingsCap(c, tr("批注颜色"), func() {
 			ui.Text(c, fmt.Sprintf("%d / %d", len(st.names), reader.AnnotColorMax)).
 				FontSize(12).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
-			if a.settingsQuietButton(c, "annot-color-reset", tr("恢复默认")).Label(tr("恢复默认批注颜色")).Clicked() {
+			if ui.Button(c.Key("annot-color-reset"), tr("恢复默认")).Label(tr("恢复默认批注颜色")).Clicked() {
 				if err := a.resetAnnotColors(); err != nil {
 					st.err = err.Error()
 				} else {
@@ -258,9 +258,11 @@ func (a *App) settingsAnnotColors(c *ui.Context) {
 							Label(tr("前移")).Tooltip(tr("前移")).Disabled(!canLeft)
 						if canLeft {
 							left.Cursor(ui.CursorPointer)
-							if left.Hovered() {
+							hovered := left.Hovered()
+							if hovered {
 								left.Background(t.SurfaceHover)
 							}
+							hoverFade(left, hovered)
 						}
 						leftCol := t.TextMuted
 						if !canLeft {
@@ -277,9 +279,11 @@ func (a *App) settingsAnnotColors(c *ui.Context) {
 							Label(tr("后移")).Tooltip(tr("后移")).Disabled(!canRight)
 						if canRight {
 							right.Cursor(ui.CursorPointer)
-							if right.Hovered() {
+							hovered := right.Hovered()
+							if hovered {
 								right.Background(t.SurfaceHover)
 							}
+							hoverFade(right, hovered)
 						}
 						rightCol := t.TextMuted
 						if !canRight {
@@ -296,9 +300,11 @@ func (a *App) settingsAnnotColors(c *ui.Context) {
 							Label(tr("删掉这个颜色")).Tooltip(tr("删掉这个颜色")).Disabled(!canDel)
 						if canDel {
 							del.Cursor(ui.CursorPointer)
-							if del.Hovered() {
+							hovered := del.Hovered()
+							if hovered {
 								del.Background(t.SurfaceHover)
 							}
+							hoverFade(del, hovered)
 						}
 						delCol := t.Danger
 						if !canDel {
@@ -415,7 +421,7 @@ func (a *App) settingsAnnotColorLibrary(c *ui.Context, st *annotColorEdit) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, trf("%s 条", autobibThousands(u.Total))).
 						FontSize(12).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
-					btn := a.settingsQuietButton(c, "annot-recolor:"+color, tr("改成…")).
+					btn := ui.Button(c.Key("annot-recolor:"+color), tr("改成…")).
 						Label(trf("把「%s」的批注都改成…", name)).Disabled(u.Writable == 0)
 					if btn.Clicked() {
 						st.from, st.pick = color, true
@@ -426,7 +432,7 @@ func (a *App) settingsAnnotColorLibrary(c *ui.Context, st *annotColorEdit) {
 		if hasUndo {
 			a.settingsRowSep(c)
 			a.settingsRow(c, trf("上一次改了 %d 条批注", len(st.undo)), "", func() {
-				if a.settingsQuietButton(c, "annot-recolor-undo", tr("撤销")).Clicked() {
+				if ui.Button(c.Key("annot-recolor-undo"), tr("撤销")).Clicked() {
 					if n := a.undoLibraryRecolor(st.undo); n > 0 {
 						st.msg = trf("已撤销 %d 条批注的颜色", n)
 					}
@@ -461,8 +467,7 @@ func (a *App) settingsAnnotRecolorDialogs(c *ui.Context, st *annotColorEdit) {
 	from := st.from
 	if st.pick {
 		u := annotColorUsageFor(st.usage, from)
-		ui.DialogBase(c, &st.pick, func(backdrop, panel ui.Element) {
-			backdrop.Background(ui.RGBA(0, 0, 0, 0.28))
+		marginDialog(c, &st.pick, 0.28, func(_, panel ui.Element) {
 			panel.Width(320).Padding(14).Radius(10).Background(t.Background).Border(1, t.Border).
 				Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.18))
 			panel.Children(func() {
@@ -475,9 +480,11 @@ func (a *App) settingsAnnotRecolorDialogs(c *ui.Context, st *annotColorEdit) {
 								continue
 							}
 							row := ui.ButtonBase(c.Key("annot-recolor-to:"+col.Value)).Padding(4, 6).Radius(6).Label(tr("改成 ") + annotColorShown(col.Name))
-							if row.Hovered() {
+							hovered := row.Hovered()
+							if hovered {
 								row.Background(t.SurfaceHover)
 							}
+							hoverFade(row, hovered)
 							row.Children(func() {
 								ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(col.Value)).Border(1, t.Text.Alpha(0.15))
 								ui.Text(c, annotColorShown(col.Name)).FontSize(12)
@@ -505,7 +512,7 @@ func (a *App) settingsAnnotRecolorDialogs(c *ui.Context, st *annotColorEdit) {
 	u := annotColorUsageFor(st.usage, from)
 	msg := trf("「%s」的批注共 %d 条，其中 %d 条只读会跳过。全都改成「%s」吗？",
 		annotColorUsageLabel(list, from), u.Total, u.Total-u.Writable, annotColorLabel(list, st.to))
-	switch ui.AlertDialog(c.Key("annot-recolor-confirm"), &st.ask, tr("改批注颜色"), msg, tr("取消"), tr("改成")) {
+	switch marginAlert(c.Key("annot-recolor-confirm"), &st.ask, tr("改批注颜色"), msg, tr("取消"), tr("改成")) {
 	case 1:
 		changed, skipped, undo, err := a.recolorLibraryAnnots(from, st.to)
 		if err != nil {

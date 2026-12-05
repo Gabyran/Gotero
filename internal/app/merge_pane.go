@@ -247,12 +247,14 @@ func (a *App) mergeFields(c *ui.Context, t *ui.Theme) {
 						m.openName = ""
 					}
 				}
-				ui.Popover(c, b, &open, func() {
+				marginPopover(c, b, &open, func() {
 					for _, o := range opts {
 						it := ui.ButtonBase(c.Key("mrgv"+name+o.shown)).Padding(4, 10).Radius(5).Label("使用 " + o.shown)
-						if it.Hovered() {
+						hovered := it.Hovered()
+						if hovered {
 							it.Background(t.SurfaceHover)
 						}
+						hoverFade(it, hovered)
 						it.Children(func() {
 							ui.Text(c, o.shown).FontSize(12).SingleLine().Tooltip(o.shown)
 						})

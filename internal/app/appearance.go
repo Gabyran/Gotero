@@ -320,9 +320,11 @@ func (a *App) accentSwatch(c *ui.Context, t *ui.Theme, key, label string, col ui
 		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
 	if plus {
 		b.Border(1, t.Border)
-		if b.Hovered() {
+		hovered := b.Hovered()
+		if hovered {
 			b.Background(t.SurfaceHover)
 		}
+		hoverFade(b, hovered)
 	} else {
 		b.Background(col).Border(1, t.Text.Alpha(0.12))
 	}

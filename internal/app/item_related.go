@@ -57,6 +57,7 @@ func (a *App) relatedRow(c *ui.Context, t *ui.Theme, id int64, r store.Row) {
 	if hover {
 		row.Background(t.SurfaceHover)
 	}
+	hoverFade(row, hover)
 	row.Children(func() {
 		label := ui.ButtonBase(c.Key(fmt.Sprintf("rel:%d", r.ID))).Grow(1).Padding(3, 2).Radius(4).Gap(7).AlignItems(ui.Center).Label(title)
 		label.Children(func() {
@@ -155,7 +156,7 @@ func (a *App) relatedDialog(c *ui.Context) {
 	}
 	t := c.Theme()
 	rows := a.relatedCandidates()
-	ui.Modal(c, &a.rel.open, func() {
+	marginModal(c, &a.rel.open, func() {
 		ui.Column(c).Width(420).Gap(8).Children(func() {
 			ui.Text(c, "添加相关条目").Bold()
 			ui.TextInput(c, &a.rel.query).AutoFocus().Label("搜索条目").Placeholder("搜索条目")
@@ -167,9 +168,11 @@ func (a *App) relatedDialog(c *ui.Context) {
 							title = "(无标题)"
 						}
 						b := ui.ButtonBase(c.Key(fmt.Sprintf("relpick:%d", r.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Center).Label(title)
-						if b.Hovered() {
+						hovered := b.Hovered()
+						if hovered {
 							b.Background(t.SurfaceHover)
 						}
+						hoverFade(b, hovered)
 						b.Children(func() {
 							ui.Icon(c, icons.ItemType(r.Type)).FontSize(13).TextColor(t.TextMuted)
 							ui.Text(c, title).FontSize(12.5).SingleLine().Grow(1).Shrink(1)

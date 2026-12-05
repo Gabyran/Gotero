@@ -221,26 +221,6 @@ func (a *App) termPairLabel(pair string) string {
 	return p
 }
 
-func (a *App) termQuietButton(c *ui.Context, key, label string, disabled bool) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(5, 9).Radius(6).Label(label)
-	fg := t.TextMuted
-	if disabled {
-		b.Disabled(true)
-		fg = colorMix(t.TextMuted, t.Surface, 0.5)
-	} else if b.Pressed() {
-		b.Background(t.SurfacePressed)
-		fg = t.Text
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
-		fg = t.Text
-	}
-	b.Children(func() {
-		ui.Text(c, label).FontSize(settingsRowLabel).TextColor(fg)
-	})
-	return b
-}
-
 func (a *App) termPairPillView(c *ui.Context, label string) {
 	t := c.Theme()
 	ui.Box(c).Background(t.SurfacePressed).Radius(5).Padding(2, 6).Children(func() {
@@ -252,7 +232,9 @@ func (a *App) termPairButton(c *ui.Context, key, accessLabel, pair string) ui.El
 	t := c.Theme()
 	shown := a.termPairLabel(pair)
 	b := ui.ButtonBase(c.Key(key)).Background(t.SurfacePressed).Radius(5).Padding(2, 6).Label(accessLabel)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	hoverFade(b, hovered)
+	if hovered {
 		b.Background(colorMix(t.SurfacePressed, t.Text, 0.08))
 	}
 	b.Children(func() {
@@ -385,10 +367,10 @@ func (a *App) settingsTerms(c *ui.Context) {
 		if ui.SearchField(c.Key("terms.query"), &a.terms.query).Grow(1).MinWidth(0).Label(tr("搜索术语")).Placeholder(tr("搜原文、译法或备注")).Changed() {
 			a.reloadTerms()
 		}
-		if a.termQuietButton(c, "terms.import", tr("导入 CSV…"), false).Clicked() {
+		if ui.Button(c.Key("terms.import"), tr("导入 CSV…")).Clicked() {
 			a.termImportCSV()
 		}
-		if a.termQuietButton(c, "terms.export", tr("导出 CSV…"), len(list) == 0).Clicked() {
+		if ui.Button(c.Key("terms.export"), tr("导出 CSV…")).Disabled(len(list) == 0).Clicked() {
 			a.termExportCSV()
 		}
 	})
@@ -478,7 +460,7 @@ func (a *App) settingsTerms(c *ui.Context) {
 							}
 						}
 						if a.terms.pairPop && a.terms.pairPopID == tp.ID {
-							ui.Popover(c, pb, &a.terms.pairPop, func() {
+							marginPopover(c, pb, &a.terms.pairPop, func() {
 								a.termPairPopoverContent(c, fmt.Sprintf("term-pair-pop:%d", tp.ID), &tp.Pair, &a.terms.pairPop, func() {
 									a.termSaveRow(idx)
 								})
@@ -550,7 +532,9 @@ func (a *App) settingsTerms(c *ui.Context) {
 				ui.Row(c).Width(36).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 					if editing || rowHovered {
 						del := ui.ButtonBase(c.Key(fmt.Sprintf("term-del:%d", tp.ID))).Size(26, 26).Radius(6).Justify(ui.Center).AlignItems(ui.Center).Label(trf("删掉第 %d 条术语", idx+1)).Tooltip(tr("删掉这条"))
-						if del.Hovered() {
+						hovered := del.Hovered()
+						hoverFade(del, hovered)
+						if hovered {
 							del.Background(t.SurfaceHover)
 						}
 						del.Children(func() {
@@ -605,7 +589,7 @@ func (a *App) settingsTerms(c *ui.Context) {
 					a.terms.newPairPop = !a.terms.newPairPop
 				}
 				if a.terms.newPairPop {
-					ui.Popover(c, pb, &a.terms.newPairPop, func() {
+					marginPopover(c, pb, &a.terms.newPairPop, func() {
 						a.termPairPopoverContent(c, "terms.new.pair.pop", &a.terms.addPair, &a.terms.newPairPop, func() {
 							a.terms.addPairSet = true
 						})
@@ -617,7 +601,7 @@ func (a *App) settingsTerms(c *ui.Context) {
 
 			ui.Row(c).Width(36).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				canAdd := strings.TrimSpace(a.terms.addSrc) != "" && strings.TrimSpace(a.terms.addDst) != ""
-				if a.termQuietButton(c, "terms.new.add", tr("添加"), !canAdd).Clicked() {
+				if ui.Button(c.Key("terms.new.add"), tr("添加")).Disabled(!canAdd).Clicked() {
 					a.termAdd()
 				}
 			})

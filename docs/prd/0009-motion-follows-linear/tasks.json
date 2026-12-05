@@ -1,0 +1,252 @@
+{
+  "prd": "PRD-0009",
+  "work_packages": [
+    {
+      "id": "WP-1",
+      "title": "动效入口与浮层：motion.go、margin* 弹窗/提示框/Popover 封装、全量替换调用处",
+      "wave": 1,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "allowed_paths": [
+        "internal/app/advsearch.go",
+        "internal/app/ai_settings.go",
+        "internal/app/annotcolors_settings.go",
+        "internal/app/annotcolors_ui.go",
+        "internal/app/capture_ext_ui.go",
+        "internal/app/columns_es_cell.go",
+        "internal/app/columns_views.go",
+        "internal/app/create_bib.go",
+        "internal/app/create_parent.go",
+        "internal/app/flow_annot_edit.go",
+        "internal/app/flow_blocks.go",
+        "internal/app/flow_view.go",
+        "internal/app/item_parent_change.go",
+        "internal/app/item_related.go",
+        "internal/app/item_tags_panel.go",
+        "internal/app/langtr_item.go",
+        "internal/app/library.go",
+        "internal/app/lookup_panel.go",
+        "internal/app/merge_pane.go",
+        "internal/app/motion.go",
+        "internal/app/motion_test.go",
+        "internal/app/note_atoms.go",
+        "internal/app/note_editor.go",
+        "internal/app/ocr_job.go",
+        "internal/app/ocr_settings.go",
+        "internal/app/reader_annot_select.go",
+        "internal/app/reader_attach_switch.go",
+        "internal/app/reader_outline_edit.go",
+        "internal/app/reader_page_label.go",
+        "internal/app/reader_pages.go",
+        "internal/app/reader_paper.go",
+        "internal/app/reader_themes.go",
+        "internal/app/rtfscan.go",
+        "internal/app/settings_base_path.go",
+        "internal/app/settings_datadir.go",
+        "internal/app/settings_panes.go",
+        "internal/app/style_install.go",
+        "internal/app/tag_split.go",
+        "internal/app/tags_pick.go",
+        "internal/app/tagsel_ops.go",
+        "internal/app/termbase.go",
+        "internal/app/view_edit.go",
+        "internal/app/view_plugins.go",
+        "internal/app/vocab.go",
+        "internal/app/webdav_sync_ui.go",
+        "internal/app/word_dialog_cite.go",
+        "internal/app/xpi_bridge.go"
+      ],
+      "existing_refs": [
+        "internal/app/tokens.go",
+        "internal/app/capture_ext_ui.go"
+      ],
+      "acceptance": [
+        "internal/app 非测试代码里不再直接调用 ui.Modal / ui.AlertDialog / ui.AlertDialogWith / ui.Popover / ui.PopoverBase / ui.DialogBase（reader_ai*.go 除外，归 AI 状态机）",
+        "弹窗：变暗层只淡入淡出并盖满窗口，面板从 0.98 用 spring(2500,100) 进场，Escape 关闭后有退场，停稳后 FramePending 为 false",
+        "提示框：点遮罩不关，Escape 返回 ui.AlertDismissed，RoleAlertDialog、描述与默认按钮焦点照旧",
+        "悬停：移入瞬切、移出 150ms 淡出；减弱动态效果下不缩放只淡入",
+        "motion_test.go 五条测试通过，拿掉动画的变异版本至少三条变红"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store",
+        "go test -count=1 -run 'TestMargin|TestHoverFade' ./internal/app"
+      ],
+      "rollback": "把 margin* 调用换回 ui.* 并删除 motion.go；数据、偏好键、菜单 ID 未改"
+    },
+    {
+      "id": "WP-2",
+      "title": "悬停统一：手写悬停底色接上 hoverFade，重复的安静按钮换成标准 ui.Button",
+      "wave": 2,
+      "status": "done",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/advsearch.go",
+        "internal/app/advsearch_extra.go",
+        "internal/app/ai_settings.go",
+        "internal/app/aimd.go",
+        "internal/app/annotcolors_settings.go",
+        "internal/app/annotcolors_ui.go",
+        "internal/app/appearance.go",
+        "internal/app/backlinks.go",
+        "internal/app/cited.go",
+        "internal/app/columns_es_cell.go",
+        "internal/app/columns_views.go",
+        "internal/app/create_bib.go",
+        "internal/app/export.go",
+        "internal/app/flow_annots.go",
+        "internal/app/flow_blocks.go",
+        "internal/app/flow_find.go",
+        "internal/app/flow_select.go",
+        "internal/app/flow_view.go",
+        "internal/app/heat_ui.go",
+        "internal/app/item_libcoll.go",
+        "internal/app/item_parent_change.go",
+        "internal/app/item_quick_actions.go",
+        "internal/app/item_related.go",
+        "internal/app/item_tags_panel.go",
+        "internal/app/jrank.go",
+        "internal/app/langtr_item.go",
+        "internal/app/langtr_reader.go",
+        "internal/app/library.go",
+        "internal/app/matrix.go",
+        "internal/app/merge_pane.go",
+        "internal/app/migrate_receipt.go",
+        "internal/app/migrate_view.go",
+        "internal/app/note_editor.go",
+        "internal/app/notes_hub.go",
+        "internal/app/ocr_settings.go",
+        "internal/app/pane_nav.go",
+        "internal/app/preview.go",
+        "internal/app/reader_annot_filter.go",
+        "internal/app/reader_attach_switch.go",
+        "internal/app/reader_find.go",
+        "internal/app/reader_info.go",
+        "internal/app/reader_native_chrome.go",
+        "internal/app/reader_notes_list.go",
+        "internal/app/reader_outline_edit.go",
+        "internal/app/reader_popup.go",
+        "internal/app/reader_sidebar.go",
+        "internal/app/reader_tabs.go",
+        "internal/app/reader_tabs_groups.go",
+        "internal/app/reader_tabs_manager.go",
+        "internal/app/reader_themes.go",
+        "internal/app/search.go",
+        "internal/app/settings.go",
+        "internal/app/settings_menu.go",
+        "internal/app/settings_panes.go",
+        "internal/app/settings_reader_annot.go",
+        "internal/app/tags_panel.go",
+        "internal/app/tags_pick.go",
+        "internal/app/tags_settings.go",
+        "internal/app/termbase.go",
+        "internal/app/view_detail.go",
+        "internal/app/view_edit.go",
+        "internal/app/view_links.go",
+        "internal/app/view_plugins.go",
+        "internal/app/vocab.go",
+        "internal/app/motion_hover_test.go"
+      ],
+      "existing_refs": [
+        "internal/app/motion.go",
+        "internal/app/capture_ext_ui.go"
+      ],
+      "acceptance": [
+        "每处读 Hovered() 换背景色的按钮、行、卡片，都在同一元素上调用 hoverFade(e, hovered)；按下态和选中态不加动画",
+        "外观、尺寸、字号与 SurfaceHover/SurfacePressed 取色不变，只多移出淡出；拿不准是否同一外观的 helper 不合并，留在交付说明里",
+        "Padding(5, 9).Radius(6) 加 settingsRowLabel 字号的安静按钮一律改调标准 ui.Button(c.Key(...), label)，旧 helper 删掉",
+        "不碰 internal/app/reader_ai*.go；不新增颜色或时长常量，只用 motion.go 里的",
+        "补一条 ui.NewTester 断言：设置页折叠行 settingsDisclosureRow 移出后 75ms 底色处于淡出中途"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store"
+      ],
+      "rollback": "按 PR revert；只动样式调用，不碰数据"
+    },
+    {
+      "id": "WP-3",
+      "title": "下拉选择加同一组进出场：marginSelect / marginToolbarSelect",
+      "wave": 3,
+      "status": "done",
+      "owner_role": "Opus5.5",
+      "depends_on": [
+        "WP-1"
+      ],
+      "allowed_paths": [
+        "internal/app/motion_select.go",
+        "internal/app/motion_select_test.go"
+      ],
+      "existing_refs": [
+        "internal/app/motion.go"
+      ],
+      "acceptance": [
+        "用 ui.SelectBase 做 marginSelect，外观与 ui.Select 逐像素一致（静止、悬停、禁用悬停、展开、40 项长列表），色差容差 8/255",
+        "marginToolbarSelect 对应 ui.Toolbar 里的 ui.Select（无底色无边框、左右内边距 Space(2.5)）",
+        "弹出层用 motionOverlay 进出场，停稳后 FramePending 为 false；减弱动态效果下停稳画面与 ui.Select 一致",
+        "键盘：Down/Up/Home/End 移动高亮，Enter 选中；长列表可滚到末项；点击选中；弹出层仍是 RoleListBox",
+        "触发器悬停接 hoverFade；拿掉动画、悬停、工具栏内边距的变异版本都会变红"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store",
+        "go test -count=1 -run 'MarginSelect' ./internal/app"
+      ],
+      "rollback": "删除 motion_select.go 与 motion_select_test.go；调用处尚未替换"
+    },
+    {
+      "id": "WP-4",
+      "title": "38 处 ui.Select 换成 marginSelect（机械替换）",
+      "wave": 4,
+      "status": "done",
+      "owner_role": "Sonnet5.5",
+      "depends_on": [
+        "WP-3"
+      ],
+      "allowed_paths": [
+        "internal/app/advsearch.go",
+        "internal/app/ai_settings.go",
+        "internal/app/autobib_settings.go",
+        "internal/app/create_bib.go",
+        "internal/app/export.go",
+        "internal/app/i18n.go",
+        "internal/app/langtr_settings.go",
+        "internal/app/note_editor.go",
+        "internal/app/notes_hub.go",
+        "internal/app/ocr_settings.go",
+        "internal/app/reader_tabs_manager.go",
+        "internal/app/rtfscan.go",
+        "internal/app/settings_panes.go",
+        "internal/app/settings_reader.go",
+        "internal/app/tags_settings.go",
+        "internal/app/tagsel_ops.go",
+        "internal/app/vocab.go",
+        "internal/app/webdav_sync_ui.go",
+        "internal/app/word_dialog_cite.go",
+        "internal/app/word_dialog_prefs.go",
+        "internal/app/xpi_viewrender_widgets.go"
+      ],
+      "existing_refs": [
+        "internal/app/motion_select.go"
+      ],
+      "acceptance": [
+        "internal/app 非测试代码里 ui.Select( 全部换成 marginSelect(，参数与后面的链式调用原样保留",
+        "note_editor.go 里放在 ui.Toolbar 中的格式下拉换成 marginToolbarSelect(",
+        "不碰 internal/app/reader_ai*.go；不改 Key、Label、宽度、字号"
+      ],
+      "verify_cmds": [
+        "go test -count=1 ./internal/doccheck",
+        "go list ./... | grep -v third_party | xargs go vet",
+        "go test -count=1 ./internal/app ./internal/xpi ./internal/store",
+        "! grep -n 'ui\\.Select(' internal/app/*.go | grep -v _test.go"
+      ],
+      "rollback": "把 marginSelect / marginToolbarSelect 换回 ui.Select；不碰数据"
+    }
+  ]
+}

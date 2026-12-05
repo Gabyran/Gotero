@@ -150,10 +150,12 @@ func (a *App) quickActionRow(c *ui.Context, t *ui.Theme, id int64) {
 			b := ui.ButtonBase(c.Key("qa:"+d.Key)).Size(28, 26).Shrink(0).Radius(6).
 				Justify(ui.Center).AlignItems(ui.Center).Label(tr(d.Label)).Tooltip(tr(d.Tip))
 			iconCol := t.TextMuted
-			if b.Hovered() {
+			hovered := b.Hovered()
+			if hovered {
 				b.Background(m.Fill)
 				iconCol = t.Text
 			}
+			hoverFade(b, hovered)
 			b.Children(func() {
 				ui.Icon(c, icons.Get(d.Icon)).FontSize(15).TextColor(iconCol)
 			})

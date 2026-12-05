@@ -121,7 +121,7 @@ func (r *flowReader) toolbar(c *ui.Context) {
 		if aa.Clicked() {
 			r.appearance = !r.appearance
 		}
-		ui.PopoverBase(c, aa, &r.appearance, func(panel ui.Element) {
+		marginPopoverBase(c, aa, &r.appearance, func(panel ui.Element) {
 			panel.Width(276).Margin(8, 0, 0, 0).Padding(12).Gap(10).Background(t.Background).Border(1, t.Border).Radius(10).
 				Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.18))
 			panel.Children(func() { r.appearancePanel(c) })
@@ -134,9 +134,11 @@ func (r *flowReader) toolbar(c *ui.Context) {
 func flatTextButton(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Padding(3, 7).Radius(5).Label(label).Tooltip(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted)
 	})

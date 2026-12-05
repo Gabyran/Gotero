@@ -291,9 +291,11 @@ func (r *flowReader) tagRow(c *ui.Context, a *flowAnnot, editable bool) {
 						return
 					}
 					rm := ui.ButtonBase(c).Padding(0).Size(12, 12).Radius(6).Label("移除标签 " + tag).Tooltip("移除标签 " + tag)
-					if rm.Hovered() {
+					hovered := rm.Hovered()
+					if hovered {
 						rm.Background(t.SurfacePressed)
 					}
+					hoverFade(rm, hovered)
 					rm.Children(func() {
 						ui.Icon(c, icons.Get("x")).FontSize(8).TextColor(t.TextMuted)
 					})

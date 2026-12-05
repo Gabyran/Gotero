@@ -210,9 +210,11 @@ func (a *App) settingsAI(c *ui.Context) {
 		} else {
 			ui.Row(c).FillWidth().Padding(6, 8).Children(func() {
 				b := ui.ButtonBase(c.Key("ai.add")).Height(28).Padding(0, 8).Radius(6).Gap(5).AlignItems(ui.Center).Label(tr("添加服务"))
-				if b.Hovered() {
+				hovered := b.Hovered()
+				if hovered {
 					b.Background(t.SurfaceHover)
 				}
+				hoverFade(b, hovered)
 				b.Children(func() {
 					ui.Icon(c, icons.Get("plus")).FontSize(14).TextColor(t.TextMuted)
 					ui.Text(c, tr("添加服务")).FontSize(12.5)
@@ -252,7 +254,7 @@ func (a *App) aiDefaultSelect(c *ui.Context, ps []aichat.Provider) {
 		return
 	}
 	a.aiSet.model = cur
-	if ui.Select(c.Key("ai.default"), &a.aiSet.model, labels).Label(tr("新对话用哪个模型")).MinWidth(236).Changed() {
+	if marginSelect(c.Key("ai.default"), &a.aiSet.model, labels).Label(tr("新对话用哪个模型")).MinWidth(236).Changed() {
 		for i, l := range labels {
 			if l == a.aiSet.model {
 				a.st.SetPref(aichat.PrefDefault, sels[i])
@@ -448,9 +450,11 @@ func (a *App) aiSvcEditor(c *ui.Context, adding bool) {
 			ui.Spacer(c)
 			if !adding {
 				del := ui.ButtonBase(c.Key(k+"del")).Height(28).Padding(0, 10).Radius(6).Label(tr("删除"))
-				if del.Hovered() {
+				hovered := del.Hovered()
+				if hovered {
 					del.Background(t.Danger.Alpha(0.08))
 				}
+				hoverFade(del, hovered)
 				del.Children(func() { ui.Text(c, tr("删除")).FontSize(12.5).TextColor(t.Danger) })
 				if del.Clicked() {
 					a.aiDeleteProvider(f.id)
@@ -620,8 +624,7 @@ func (a *App) aiImportDialog(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.DialogBase(c, &im.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.28))
+	marginDialog(c, &im.open, 0.28, func(_, panel ui.Element) {
 		panel.Width(520).MaxHeight(600).Padding(20).Radius(12).Background(t.Background).Border(1, t.Border).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.18)).Label(tr("从其他工具导入"))
 		panel.Children(func() {
 			ui.Column(c).FillWidth().Gap(14).Grow(1).MinHeight(0).Children(func() {
@@ -775,9 +778,11 @@ func (a *App) aiImportRow(c *ui.Context, im *aiImportState, src importer.Externa
 		state = 2
 	}
 	row := ui.ButtonBase(c.Key("ai.imp.row."+src.ID+"."+p.ID)).FillWidth().Padding(8, 12).Gap(10).AlignItems(ui.Start).Label(aiSvcTitle(p))
-	if row.Hovered() {
+	hovered := row.Hovered()
+	if hovered {
 		row.Background(t.SurfaceHover)
 	}
+	hoverFade(row, hovered)
 	row.Children(func() {
 		ui.Box(c).Margin(1, 0, 0, 0).Children(func() {
 			if aiCheck(c, "ai.imp.ck."+src.ID+"."+p.ID, state, aiSvcTitle(p)) {

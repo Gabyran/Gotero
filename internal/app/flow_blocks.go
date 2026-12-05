@@ -713,7 +713,7 @@ func (r *flowReader) footnoteHover(c *ui.Context, link ui.Element, href string) 
 		if !r.footOpen {
 			return
 		}
-		ui.PopoverBase(c, link, &r.footOpen, func(panel ui.Element) {
+		marginPopoverBase(c, link, &r.footOpen, func(panel ui.Element) {
 			t := c.Theme()
 			panel.Width(300).Padding(10).Gap(4).Background(t.Background).Border(1, t.Border).Radius(8).
 				Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16))

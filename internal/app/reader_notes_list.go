@@ -164,9 +164,11 @@ func (r *nativeReader) noteSectionHeader(c *ui.Context, t *ui.Theme, key, label 
 		ui.Text(c, label).FontSize(12).Bold()
 		ui.Text(c, fmt.Sprint(count)).FontSize(11).TextColor(t.TextMuted)
 	})
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	if b.Clicked() {
 		r.notes.folded[key] = !folded
 	}
@@ -178,9 +180,11 @@ func (r *nativeReader) noteRow(c *ui.Context, t *ui.Theme, key, title, modified,
 		title = "未命名笔记"
 	}
 	row := ui.Column(c).Padding(6, 8).Gap(2).Radius(6).Border(1, t.Border).Background(t.Background).Focusable().Label("笔记 " + title)
-	if row.Hovered() {
+	hovered := row.Hovered()
+	if hovered {
 		row.Background(t.SurfaceHover)
 	}
+	hoverFade(row, hovered)
 	row.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Get("notebook-pen")).FontSize(12).TextColor(t.TextMuted)

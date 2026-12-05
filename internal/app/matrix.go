@@ -532,9 +532,11 @@ func (a *App) matrixTable(c *ui.Context, t *ui.Theme) {
 			ui.Row(c).Gap(1).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 				row := ui.ButtonBase(c.Key("mx-item-"+strconv.FormatInt(id, 10))).Width(matrixItemW).Shrink(0).Padding(6, 8).
 					Justify(ui.Start).AlignItems(ui.Center).Label(title)
-				if row.Hovered() {
+				hovered := row.Hovered()
+				if hovered {
 					row.Background(t.SurfaceHover)
 				}
+				hoverFade(row, hovered)
 				row.Children(func() {
 					ui.Text(c, title).FontSize(12.5).SingleLine()
 				})
@@ -551,9 +553,11 @@ func (a *App) matrixTable(c *ui.Context, t *ui.Theme) {
 					key := "mx-" + strconv.FormatInt(id, 10) + "-" + ref
 					cell := ui.ButtonBase(c.Key(key)).Width(a.matrixColWidth(ref)).Shrink(0).Padding(6, 8).
 						Justify(ui.Start).AlignItems(ui.Start).Label(show)
-					if cell.Hovered() {
+					hovered := cell.Hovered()
+					if hovered {
 						cell.Background(t.SurfaceHover)
 					}
+					hoverFade(cell, hovered)
 					cell.Children(func() {
 						color := t.Text
 						if text == "" {

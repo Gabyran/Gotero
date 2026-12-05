@@ -205,9 +205,11 @@ func (r *nativeReader) infoView(c *ui.Context) {
 		if r.opts.OnShowItem != nil {
 			ui.Row(c).Children(func() {
 				b := ui.ButtonBase(c.Key("info-locate")).Padding(2, 6).Radius(5).Gap(4).AlignItems(ui.Center).Label("在文库中显示").Tooltip("在文库中显示")
-				if b.Hovered() {
+				hovered := b.Hovered()
+				if hovered {
 					b.Background(t.SurfaceHover)
 				}
+				hoverFade(b, hovered)
 				b.Children(func() {
 					ui.Icon(c, icons.Get("search")).FontSize(11).TextColor(t.TextMuted)
 					ui.Text(c, "在文库中显示").FontSize(11).TextColor(t.TextMuted)

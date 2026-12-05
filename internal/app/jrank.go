@@ -591,28 +591,6 @@ func jrankGroupedSpecs() []jrankChipGroup {
 	return out
 }
 
-func (a *App) jrankQuietButton(c *ui.Context, key, label string, disabled bool, fontSize float32, padY, padX float32) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(padY, padX).Radius(6).Label(label)
-	fg := t.TextMuted
-	if disabled {
-		b.Disabled(true)
-	} else {
-		b.Cursor(ui.CursorPointer)
-		if b.Pressed() {
-			b.Background(t.SurfacePressed)
-			fg = t.Text
-		} else if b.Hovered() {
-			b.Background(t.SurfaceHover)
-			fg = t.Text
-		}
-	}
-	b.Children(func() {
-		ui.Text(c, label).FontSize(fontSize).TextColor(fg).SingleLine()
-	})
-	return b
-}
-
 func (a *App) jrankFieldChip(c *ui.Context, t *ui.Theme, key, label string, on bool) {
 	b := ui.ButtonBase(c.Key("jrank.field."+key)).
 		Padding(3, 10).Radius(6).Gap(5).
@@ -716,7 +694,7 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 							ui.Text(c, "· "+tr("有了它才有中科院分区、JCR、CSSCI、北大核心")).FontSize(settingsRowDesc).LineHeight(1.42).TextColor(t.TextMuted).Grow(1).Shrink(1).MinWidth(0)
 						})
 					})
-					if a.jrankQuietButton(c, "jrank.editkey", tr("换密钥…"), false, settingsRowLabel, 5, 9).Clicked() {
+					if ui.Button(c.Key("jrank.editkey"), tr("换密钥…")).Clicked() {
 						uiState.editingKey = true
 					}
 				})
@@ -732,11 +710,11 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 						if ui.Button(c.Key("jrank.save"), tr("保存")).Disabled(s.busy).Clicked() {
 							a.jrankSaveKey()
 						}
-						if a.jrankQuietButton(c, "jrank.getkey", tr("去拿密钥"), false, settingsRowLabel, 5, 9).Clicked() {
+						if ui.Button(c.Key("jrank.getkey"), tr("去拿密钥")).Clicked() {
 							a.openInBrowser(jrankHome)
 						}
 						if uiState.editingKey && hasKey && !s.busy {
-							if a.jrankQuietButton(c, "jrank.cancelkey", tr("取消"), false, settingsRowLabel, 5, 9).Clicked() {
+							if ui.Button(c.Key("jrank.cancelkey"), tr("取消")).Clicked() {
 								uiState.editingKey = false
 								if a.st != nil {
 									s.input = a.st.Pref(prefJRankKey, "")
@@ -759,7 +737,7 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 		}
 
 		a.settingsCap(c, tr("列表里显示哪些"), func() {
-			if a.jrankQuietButton(c, "jrank.selectall", tr("全选"), false, 12, 3, 7).Clicked() {
+			if ui.Button(c.Key("jrank.selectall"), tr("全选")).Clicked() {
 				all := jrank.Selection{}
 				for _, sp := range jrank.Specs() {
 					all[sp.Key] = true
@@ -770,7 +748,7 @@ func (a *App) settingsJournalRank(c *ui.Context) {
 				a.jrankSel = all
 				a.refreshCells()
 			}
-			if a.jrankQuietButton(c, "jrank.resetfields", tr("恢复默认"), false, 12, 3, 7).Clicked() {
+			if ui.Button(c.Key("jrank.resetfields"), tr("恢复默认")).Clicked() {
 				if a.st != nil {
 					_ = a.st.SetPref(prefJRankFields, jrank.DefaultFields())
 				}
@@ -853,7 +831,7 @@ func (a *App) settingsRankBatchCard(c *ui.Context, t *ui.Theme) {
 						}
 					} else if p.Remaining > 0 {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							if a.jrankQuietButton(c, "jrank.batch.discard", tr("不要了"), false, settingsRowLabel, 5, 9).Clicked() {
+							if ui.Button(c.Key("jrank.batch.discard"), tr("不要了")).Clicked() {
 								a.jrank.DiscardBatch()
 								a.setStatus(tr("这批不查了"))
 							}

@@ -280,13 +280,13 @@ func (a *App) autobibTargetRow(c *ui.Context, th *ui.Theme, tg autobib.Target, s
 			}
 		})
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if a.settingsQuietButton(c, "autobib.reveal."+tg.ID, revealLabel()).Clicked() {
+			if ui.Button(c.Key("autobib.reveal."+tg.ID), revealLabel()).Clicked() {
 				a.revealPathInFinder(tg.Path)
 			}
-			if a.settingsQuietButton(c, "autobib.sync."+tg.ID, tr("立刻导出")).Clicked() {
+			if ui.Button(c.Key("autobib.sync."+tg.ID), tr("立刻导出")).Clicked() {
 				a.autobibSyncOne(tg)
 			}
-			if a.settingsQuietButton(c, "autobib.remove."+tg.ID, tr("删除")).Clicked() {
+			if ui.Button(c.Key("autobib.remove."+tg.ID), tr("删除")).Clicked() {
 				a.autobibRemove(tg.ID)
 			}
 		})
@@ -550,7 +550,7 @@ func (d *autobibDialog) view(c *ui.Context) {
 func (d *autobibDialog) viewScope(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, "范围").FontSize(12).Width(44)
-		if ui.Select(c.Key("autobib-scope"), &d.shown, d.labels).FontSize(12).Grow(1).Label("范围").Changed() {
+		if marginSelect(c.Key("autobib-scope"), &d.shown, d.labels).FontSize(12).Grow(1).Label("范围").Changed() {
 			d.scope = autobibScopeIndex(d.scopes, d.shown)
 		}
 	})

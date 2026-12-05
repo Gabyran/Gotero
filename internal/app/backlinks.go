@@ -45,9 +45,11 @@ func (a *App) backlinksSection(c *ui.Context, t *ui.Theme) {
 				title = tr("笔记")
 			}
 			row := ui.ButtonBase(c.Key("backlink"+fmt.Sprint(r.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Start).Label(title)
-			if row.Hovered() {
+			hovered := row.Hovered()
+			if hovered {
 				row.Background(t.SurfaceHover)
 			}
+			hoverFade(row, hovered)
 			row.Children(func() {
 				ui.Icon(c, icons.Get("link")).FontSize(13).TextColor(t.TextMuted).Margin(1, 0, 0, 0)
 				ui.Column(c).Grow(1).Shrink(1).Gap(1).Children(func() {

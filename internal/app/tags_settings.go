@@ -55,7 +55,7 @@ func (a *App) settingsTags(c *ui.Context) {
 			sepLabel = seps[0]
 		}
 		a.settingsRow(c, tr("分隔符"), "", func() {
-			sel := ui.Select(c.Key("tags-sep"), &sepLabel, seps).FontSize(settingsRowLabel).MinWidth(140).Label(tr("嵌套分隔符")).Disabled(!p.nest)
+			sel := marginSelect(c.Key("tags-sep"), &sepLabel, seps).FontSize(settingsRowLabel).MinWidth(140).Label(tr("嵌套分隔符")).Disabled(!p.nest)
 			if sel.Changed() {
 				for _, s := range tagSeparators {
 					if tagSeparatorName(s) == sepLabel {
@@ -72,7 +72,7 @@ func (a *App) settingsTags(c *ui.Context) {
 			if cur == "" {
 				cur = labels[0]
 			}
-			if ui.Select(c.Key("tags-sort"), &cur, labels).FontSize(settingsRowLabel).MinWidth(140).Label(tr("标签栏排序")).Changed() {
+			if marginSelect(c.Key("tags-sort"), &cur, labels).FontSize(settingsRowLabel).MinWidth(140).Label(tr("标签栏排序")).Changed() {
 				switch cur {
 				case labels[1]:
 					a.setTagOrder(tagSortCount)
@@ -101,7 +101,9 @@ func (a *App) settingsTags(c *ui.Context) {
 		if len(p.pinned) > 1 {
 			unpinAll := ui.ButtonBase(c.Key("tags-unpin-all")).Padding(3, 8).Radius(6).Cursor(ui.CursorPointer).Label(tr("全部取消置顶"))
 			unpinCol := t.TextMuted
-			if unpinAll.Hovered() {
+			hovered := unpinAll.Hovered()
+			hoverFade(unpinAll, hovered)
+			if hovered {
 				unpinAll.Background(t.SurfaceHover)
 				unpinCol = t.Text
 			}
@@ -130,7 +132,9 @@ func (a *App) settingsTags(c *ui.Context) {
 				ui.Row(c.Key("pinned-chip-"+name)).Padding(3, 8, 3, 10).Radius(6).Background(t.Surface).Border(1, t.Border).Gap(5).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, name).FontSize(12.5).SingleLine()
 					xBtn := ui.ButtonBase(c.Key("unpin-"+name)).Padding(0, 2).Radius(4).Cursor(ui.CursorPointer).Label(trf("取消置顶 %s", name)).Tooltip(tr("取消置顶"))
-					if xBtn.Hovered() {
+					hovered := xBtn.Hovered()
+					hoverFade(xBtn, hovered)
+					if hovered {
 						xBtn.Background(t.SurfaceHover)
 					}
 					xBtn.Children(func() {
@@ -161,7 +165,9 @@ func (a *App) settingsTags(c *ui.Context) {
 					ui.Text(c, tr("未设置")).FontSize(12).TextColor(t.TextMuted)
 				}
 				editBtn := ui.ButtonBase(c.Key("tags-edit-shortcut")).Padding(5, 9).Radius(6).Cursor(ui.CursorPointer).Label(tr("改…"))
-				if editBtn.Hovered() {
+				hovered := editBtn.Hovered()
+				hoverFade(editBtn, hovered)
+				if hovered {
 					editBtn.Background(t.SurfaceHover)
 				}
 				editBtn.Children(func() {

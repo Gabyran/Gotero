@@ -356,9 +356,11 @@ func (r *flowReader) applyColor(col string, parts []flowSelPart, target *flowAnn
 func barTextButton(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Padding(4, 8).Radius(6).Label(label).Tooltip(label)
-	if b.Hovered() {
+	hovered := b.Hovered()
+	if hovered {
 		b.Background(t.SurfaceHover)
 	}
+	hoverFade(b, hovered)
 	b.Children(func() {
 		ui.Text(c, label).FontSize(12).TextColor(t.Text)
 	})

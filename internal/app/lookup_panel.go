@@ -35,7 +35,7 @@ func (a *App) lookupButton(c *ui.Context, tool func(string, string, ui.Color) ui
 		}
 		a.look.open = !a.look.open
 	}
-	ui.Popover(c, b, &a.look.open, func() {
+	marginPopover(c, b, &a.look.open, func() {
 		a.lookupPanel(c)
 	})
 }

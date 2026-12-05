@@ -242,8 +242,7 @@ func (a *App) createBibDialog(c *ui.Context) {
 	if h > 0 && h-40 < maxH {
 		maxH = max(280, h-40)
 	}
-	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.36))
+	marginDialog(c, &d.open, 0.36, func(_, panel ui.Element) {
 		panel.Width(cardW).MaxHeight(maxH).Padding(0).Gap(0).Radius(12).
 			Background(th.Background).Border(1, th.Border).
 			Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.28)).Clip()
@@ -314,7 +313,7 @@ func (a *App) createBibFormBody(c *ui.Context, th *ui.Theme, m *marginTokens) {
 				ui.Text(c, tr("样式")).FontSize(12.5).TextColor(th.TextMuted).SingleLine()
 			})
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-				if ui.Select(c.Key("bib-style"), &d.style, d.names).FillWidth().Label(tr("参考文献样式")).Changed() {
+				if marginSelect(c.Key("bib-style"), &d.style, d.names).FillWidth().Label(tr("参考文献样式")).Changed() {
 					a.refreshCreateBibPreview()
 				}
 				var links []string
@@ -403,7 +402,7 @@ func (a *App) createBibFormBody(c *ui.Context, th *ui.Theme, m *marginTokens) {
 			for _, l := range createBibLocales {
 				labels = append(labels, l.label)
 			}
-			sel := ui.Select(c.Key("bib-locale"), &d.shown, labels).MinWidth(185).Label(tr("语言")).Disabled(lock != "")
+			sel := marginSelect(c.Key("bib-locale"), &d.shown, labels).MinWidth(185).Label(tr("语言")).Disabled(lock != "")
 			if lock == "" && sel.Changed() {
 				if id := bibLocaleID(d.shown); id != "" {
 					d.locale = id
