@@ -1,0 +1,31 @@
+{
+  "title": "fix(reader): 分栏 PDF 页面按阅读顺序选区并防跨栏串选",
+  "director": "diff-director",
+  "width": 1280,
+  "height": 800,
+  "fps": 30,
+  "total_frames": 124,
+  "scopes": [
+    "reader"
+  ],
+  "scenes": [
+    {
+      "id": "reader-pdf-themes",
+      "scope": "reader",
+      "name": "原生 PDF 阅读器 · 浅色 / 棕褐 / 深色与翻页",
+      "description": "打开原生 PDF 阅读器并依次切换浅色、护眼棕褐、深色模式与翻页渲染",
+      "start_frame": 1,
+      "end_frame": 84,
+      "still": "stills/01-reader-pdf-themes.png"
+    },
+    {
+      "id": "reader-translate-annot",
+      "scope": "reader",
+      "name": "阅读器批注与原生划词翻译卡片",
+      "description": "在 PDF 阅读器中选中文本并弹出原生划词翻译结果卡片",
+      "start_frame": 85,
+      "end_frame": 124,
+      "still": "stills/02-reader-translate-annot.png"
+    }
+  ]
+}
