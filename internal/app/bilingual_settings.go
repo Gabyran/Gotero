@@ -102,14 +102,7 @@ func (a *App) settingsBilingual(c *ui.Context) {
 	on := a.biEnabled()
 	a.settingsCard(c, func() {
 		if a.settingsSwitchRow(c, "bi.on", tr("启用双语对照"), tr("关掉后阅读器里看不到任何双语入口，阅读模式照常用。已存的译文留着，再打开就能看"), &on) {
-			a.setBoolPref(prefBiOn, on)
-			if !on {
-				for _, tab := range a.tabs().list {
-					if tab.bi != nil && tab.bi.mode == biModeDual {
-						tab.bi.setMode(biModeRead)
-					}
-				}
-			}
+			a.setBiEnabled(on)
 		}
 	})
 	if !on {

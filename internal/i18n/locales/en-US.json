@@ -2230,5 +2230,8 @@
   "复制诊断信息": "Copy Diagnostics",
   "另有 %d 项…": "+%d more…",
   "状态: ": "State: ",
-  "作者: ": "Author: "
+  "作者: ": "Author: ",
+  "在阅读模式里把每段译文排在原文下方，支持表格与目录整体翻译和本地缓存。": "Shows paragraph-by-paragraph translations under the original text in Reading Mode with table/TOC support and local cache.",
+  "内置功能 · 对应 zotero-reading-bilingual": "Built-in · Replaces zotero-reading-bilingual",
+  "三格切换里的「双语」选项与批翻进度条": "The 'Bilingual' option in the view switcher and batch translation progress bar"
 }

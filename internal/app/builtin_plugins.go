@@ -135,6 +135,20 @@ func (a *App) setTranslateOn(on bool) {
 	a.notifyFeatureChange()
 }
 
+func (a *App) setBiEnabled(on bool) {
+	a.setBoolPref(prefBiOn, on)
+	if !on {
+		if ts := a.tabs(); ts != nil {
+			for _, tab := range ts.list {
+				if tab.bi != nil && tab.bi.mode == biModeDual {
+					tab.bi.setMode(biModeRead)
+				}
+			}
+		}
+	}
+	a.notifyFeatureChange()
+}
+
 func (a *App) setTermsOn(on bool) {
 	a.setBoolPref(prefTermsOn, on)
 	a.notifyFeatureChange()
@@ -230,6 +244,19 @@ func builtinPlugins() []builtinPlugin {
 			Pane:    paneTranslate,
 			Enabled: (*App).translateOn,
 			Set:     (*App).setTranslateOn,
+		},
+		{
+			ID:       "bilingual",
+			Name:     "双语对照",
+			Icon:     "align-left",
+			Summary:  "在阅读模式里把每段译文排在原文下方，支持表格与目录整体翻译和本地缓存。",
+			Replaces: "内置功能 · 对应 zotero-reading-bilingual",
+			Hides: [][2]string{
+				{"阅读器工具栏", "三格切换里的「双语」选项与批翻进度条"},
+			},
+			Pane:    paneBilingual,
+			Enabled: (*App).biEnabled,
+			Set:     (*App).setBiEnabled,
 		},
 		{
 			ID:       "terms",

@@ -25,7 +25,7 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 	if !tt.HasText("已安装插件") || !tt.HasText("内置功能") {
 		t.Fatalf("missing plugins sections: %v", tt.Texts())
 	}
-	if !tt.HasText("期刊分区") || !tt.HasText("AI 问答") || !tt.HasText("关系图谱") {
+	if !tt.HasText("期刊分区") || !tt.HasText("双语对照") || !tt.HasText("AI 问答") || !tt.HasText("关系图谱") {
 		t.Fatalf("missing expected built-in plugins: %v", tt.Texts())
 	}
 
