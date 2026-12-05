@@ -41,11 +41,11 @@ const (
 const zoom100 = "100"
 
 func (a *App) readerDefaultZoom() string {
-	switch v := a.st.Pref(prefDefaultZoom, scalePageWidth); v {
-	case scalePageFit, zoom100:
+	switch v := a.st.Pref(prefDefaultZoom, scalePageFit); v {
+	case scalePageWidth, scalePageFit, zoom100:
 		return v
 	}
-	return scalePageWidth
+	return scalePageFit
 }
 
 func (a *App) autoRenameLinked() bool { return a.st.Pref(prefRenameLinked, "false") == "true" }

@@ -29,7 +29,18 @@ func (r *nativeReader) focusPageBox() { r.pageBoxFocus = true }
 func (r *nativeReader) zoomIn()  { r.zoomBy(1.1, r.viewW/2, r.viewH/2) }
 func (r *nativeReader) zoomOut() { r.zoomBy(1/1.1, r.viewW/2, r.viewH/2) }
 
-func (r *nativeReader) zoomReset() { r.setScale(scalePageWidth) }
+func (r *nativeReader) zoomReset() {
+	switch r.opts.DefaultZoom {
+	case scalePageWidth:
+		r.setScale(scalePageWidth)
+	case zoom100:
+		r.fit, r.fitMode = false, ""
+		r.zoom = 1
+		r.relayout(r.viewW)
+	default:
+		r.setScale(scalePageFit)
+	}
+}
 
 func (r *nativeReader) findInDocument() { r.setFindOpen(true) }
 

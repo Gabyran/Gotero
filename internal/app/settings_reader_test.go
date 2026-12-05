@@ -1,10 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/connector"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
@@ -159,5 +164,110 @@ func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("expanded handlers missing %q: %v", want, tt.Texts())
 		}
+	}
+}
+
+func makeLetterPDF(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	var offsets []int
+	obj := func(body string) {
+		offsets = append(offsets, buf.Len())
+		fmt.Fprintf(&buf, "%d 0 obj\n%s\nendobj\n", len(offsets), body)
+	}
+	buf.WriteString("%PDF-1.4\n")
+	obj("<< /Type /Catalog /Pages 2 0 R >>")
+	obj("<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+	obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+	obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+	xref := buf.Len()
+	fmt.Fprintf(&buf, "xref\n0 %d\n0000000000 65535 f \n", len(offsets)+1)
+	for _, off := range offsets {
+		fmt.Fprintf(&buf, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets)+1, xref)
+	return buf.Bytes()
+}
+
+func addRealPDFAttachment(t *testing.T, a *App, title, name string, data []byte) int64 {
+	t.Helper()
+	book := addBook(t, a, title, "Author", "2026")
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := a.st.SaveItems(context.Background(), 1, []connector.ItemData{{
+		ItemType:    "attachment",
+		ParentItem:  book.Key,
+		Title:       name,
+		LinkMode:    "linked_file",
+		ContentType: "application/pdf",
+		Extra:       map[string]any{"path": path},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return savedItemID(t, a, saved[0].Key)
+}
+
+func TestReaderDefaultOpensFitPage(t *testing.T) {
+	a, _ := freshApp(t)
+	defer a.closeAllTabs()
+
+	if got := a.readerDefaultZoom(); got != scalePageFit {
+		t.Fatalf("readerDefaultZoom = %q, want %q", got, scalePageFit)
+	}
+
+	pdfBytes := makeLetterPDF(t)
+	att1 := addRealPDFAttachment(t, a, "Paper Fit Page", "paper1.pdf", pdfBytes)
+	tt := ui.NewTester(a.rootView, 1240, 800)
+	settle(tt, 4)
+
+	a.openTab(att1)
+	settle(tt, 12)
+
+	tab := a.tabs().cur
+	if tab == nil || tab.r == nil {
+		t.Fatalf("expected active PDF reader tab, status=%q", a.status)
+	}
+	r := tab.r
+	if got := r.scaleMode(); got != scalePageFit {
+		t.Fatalf("opened scaleMode = %q, want %q", got, scalePageFit)
+	}
+	if r.layout == nil || len(r.layout.Pages) < 1 {
+		t.Fatalf("expected reader layout")
+	}
+	first := r.layout.Pages[0]
+	if r.scroll != 0 || r.scrollX != 0 {
+		t.Fatalf("initial scroll = (%v, %v), want (0, 0)", r.scrollX, r.scroll)
+	}
+	if first.Y < 0 || first.Y+first.H > r.viewH {
+		t.Fatalf("first page vertical bounds [%v, %v] exceed viewport height %v", first.Y, first.Y+first.H, r.viewH)
+	}
+	if first.X < 0 || first.X+first.W > r.viewW {
+		t.Fatalf("first page horizontal bounds [%v, %v] exceed viewport width %v", first.X, first.X+first.W, r.viewW)
+	}
+	if first.W >= r.viewW-40 {
+		t.Fatalf("first page width %v should not fill viewport width %v for portrait page in wide window", first.W, r.viewW)
+	}
+
+	// Explicit user pref for fit-width is still respected for newly opened documents.
+	if err := a.st.SetPref(prefDefaultZoom, scalePageWidth); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.readerDefaultZoom(); got != scalePageWidth {
+		t.Fatalf("readerDefaultZoom after pref = %q, want %q", got, scalePageWidth)
+	}
+	att2 := addRealPDFAttachment(t, a, "Paper Fit Width", "paper2.pdf", pdfBytes)
+	a.openTab(att2)
+	settle(tt, 12)
+	r2 := a.tabs().cur.r
+	if got := r2.scaleMode(); got != scalePageWidth {
+		t.Fatalf("opened scaleMode with page-width pref = %q, want %q", got, scalePageWidth)
+	}
+	r2.zoomIn()
+	r2.zoomReset()
+	if got := r2.scaleMode(); got != scalePageWidth {
+		t.Fatalf("zoomReset with page-width pref = %q, want %q", got, scalePageWidth)
 	}
 }
