@@ -28,26 +28,35 @@ const (
 var errNotZotero = errors.New("这不是 Zotero 插件")
 
 type PluginInfo struct {
-	ID      string
-	Name    string
-	Version string
-	Enabled bool
-	State   string
-	Err     string
-	Missing []string
-	Reg     Registrations
+	ID          string
+	Name        string
+	Version     string
+	Description string
+	Author      string
+	Homepage    string
+	File        string
+	FileSize    int64
+	Enabled     bool
+	State       string
+	Err         string
+	Missing     []string
+	Reg         Registrations
 }
 
 type pluginEntry struct {
-	file    string
-	id      string
-	name    string
-	version string
-	state   string
-	err     string
-	missing []string
-	reg     Registrations
-	plugin  *Plugin
+	file        string
+	fileSize    int64
+	id          string
+	name        string
+	version     string
+	description string
+	author      string
+	homepage    string
+	state       string
+	err         string
+	missing     []string
+	reg         Registrations
+	plugin      *Plugin
 }
 
 type Manager struct {
@@ -240,12 +249,17 @@ func (m *Manager) pluginInfo(id string) PluginInfo {
 
 func (m *Manager) infoLocked(e *pluginEntry) PluginInfo {
 	info := PluginInfo{
-		ID:      e.id,
-		Name:    e.name,
-		Version: e.version,
-		Enabled: !m.disabled[e.id],
-		State:   e.state,
-		Err:     e.err,
+		ID:          e.id,
+		Name:        e.name,
+		Version:     e.version,
+		Description: e.description,
+		Author:      e.author,
+		Homepage:    e.homepage,
+		File:        e.file,
+		FileSize:    e.fileSize,
+		Enabled:     !m.disabled[e.id],
+		State:       e.state,
+		Err:         e.err,
 	}
 	if e.plugin != nil {
 		info.Name = e.plugin.Name()
@@ -255,7 +269,7 @@ func (m *Manager) infoLocked(e *pluginEntry) PluginInfo {
 		return info
 	}
 	info.Missing = append([]string{}, e.missing...)
-	info.Reg = e.reg
+	info.Reg = e.reg.clone()
 	return info
 }
 
@@ -357,6 +371,10 @@ func (m *Manager) startEntry(e *pluginEntry) {
 		e.id = mi.id
 		e.name = mi.name
 		e.version = mi.version
+		e.description = mi.description
+		e.author = mi.author
+		e.homepage = mi.homepage
+		e.fileSize = mi.fileSize
 		m.mu.Unlock()
 	}
 	m.mu.Lock()
@@ -405,9 +423,54 @@ func (m *Manager) startEntry(e *pluginEntry) {
 }
 
 type manifestInfo struct {
-	id      string
-	name    string
-	version string
+	id          string
+	name        string
+	version     string
+	description string
+	author      string
+	homepage    string
+	fileSize    int64
+}
+
+func cleanManifestText(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.HasPrefix(s, "__MSG_") {
+		return ""
+	}
+	return s
+}
+
+func manifestMeta(mf manifestFile, file string) manifestInfo {
+	id := mf.Applications.Zotero.ID
+	name := cleanManifestText(mf.Name)
+	if name == "" {
+		name = id
+	}
+	version := mf.Applications.Zotero.Version
+	if version == "" {
+		version = mf.Version
+	}
+	author := cleanManifestText(mf.Author)
+	if author == "" {
+		author = cleanManifestText(mf.Developer.Name)
+	}
+	homepage := strings.TrimSpace(mf.HomepageURL)
+	if homepage == "" {
+		homepage = strings.TrimSpace(mf.Developer.URL)
+	}
+	var size int64
+	if st, err := os.Stat(file); err == nil {
+		size = st.Size()
+	}
+	return manifestInfo{
+		id:          id,
+		name:        name,
+		version:     version,
+		description: cleanManifestText(mf.Description),
+		author:      author,
+		homepage:    homepage,
+		fileSize:    size,
+	}
 }
 
 func readManifestInfo(file string) *manifestInfo {
@@ -419,19 +482,11 @@ func readManifestInfo(file string) *manifestInfo {
 	if err != nil {
 		return nil
 	}
-	id := mf.Applications.Zotero.ID
-	if id == "" || !validPluginID(id) {
+	if !validPluginID(mf.Applications.Zotero.ID) {
 		return nil
 	}
-	name := mf.Name
-	if name == "" || strings.HasPrefix(name, "__MSG_") {
-		name = id
-	}
-	version := mf.Applications.Zotero.Version
-	if version == "" {
-		version = mf.Version
-	}
-	return &manifestInfo{id: id, name: name, version: version}
+	mi := manifestMeta(mf, file)
+	return &mi
 }
 
 func manifestOf(a *archive) (manifestFile, error) {
@@ -490,7 +545,18 @@ func (m *Manager) Install(ctx context.Context, src string) (PluginInfo, error) {
 		os.Remove(old.file)
 	}
 
-	e := &pluginEntry{file: file, id: id, name: name, version: version, state: stateStarting}
+	mi := manifestMeta(mf, file)
+	e := &pluginEntry{
+		file:        file,
+		fileSize:    mi.fileSize,
+		id:          mi.id,
+		name:        mi.name,
+		version:     mi.version,
+		description: mi.description,
+		author:      mi.author,
+		homepage:    mi.homepage,
+		state:       stateStarting,
+	}
 	m.mu.Lock()
 	m.removeLocked(id)
 	m.entries = append(m.entries, e)

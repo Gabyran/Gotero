@@ -227,3 +227,37 @@ func TestSettingsPanesHaveMasterFeatureToggles(t *testing.T) {
 		})
 	}
 }
+
+func TestXPIPluginDetailsShowNamesAndToggleColumns(t *testing.T) {
+	a := xpiTestApp(t)
+	src := writeAppXPI(t, "reading-list@example.com", "Reading List", `function startup() {
+		Zotero.ItemTreeManager.registerColumn({ dataKey: "rl", label: "阅读清单" });
+		Zotero.MenuManager.registerMenu({ menuID: "rl-menu", label: "加入阅读清单" });
+		Zotero.PreferencePanes.register({ pluginID: "reading-list@example.com", label: "阅读清单设置" });
+	}`)
+	if _, err := a.xpi.Install(context.Background(), src); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshPluginColumns()
+	a.set.pane = panePlugins
+	a.plugSel = xpiPluginKey("reading-list@example.com")
+
+	tt := ui.NewTester(a.settingsView, 880, 740)
+	settle(tt, 2)
+
+	for _, want := range []string{"兼容运行中", "reading-list@example.com", "阅读清单", "加入阅读清单", "阅读清单设置", "复制诊断信息"} {
+		if !tt.HasText(want) {
+			t.Fatalf("XPI expanded details missing %q: %v", want, tt.Texts())
+		}
+	}
+
+	colID := xcolsColumnID("reading-list@example.com", "rl")
+	before := a.columnVisible(colID)
+	if err := tt.Click("阅读清单"); err != nil {
+		t.Fatalf("click XPI column toggle chip: %v", err)
+	}
+	settle(tt, 2)
+	if a.columnVisible(colID) == before {
+		t.Fatalf("clicking XPI column chip did not toggle visibility (remained %v)", before)
+	}
+}

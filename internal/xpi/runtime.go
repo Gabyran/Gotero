@@ -440,7 +440,7 @@ func (p *Plugin) shutdown(ctx context.Context, quit bool) error {
 func (p *Plugin) Registrations() Registrations {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.reg
+	return p.reg.clone()
 }
 
 func (p *Plugin) Missing() []string {

@@ -2217,5 +2217,18 @@
   "还没有安装第三方插件": "No third-party plugins installed",
   "支持导入 Zotero 原版 .xpi 插件，或从 Zotero 迁移时自动接力": "Import Zotero .xpi plugins from file, or carry them over during Zotero migration",
   "设置 %s": "Configure %s",
-  "启用 %s": "Enable %s"
+  "启用 %s": "Enable %s",
+  "版本 %s · %s": "Version %s · %s",
+  "部分兼容 · 缺 %d 项接口": "Partial · %d missing APIs",
+  "兼容运行中": "Compatible & Running",
+  "点击可切换是否在条目列表显示": "Click to toggle column visibility in the item list",
+  "右键与工具菜单": "Context & Tools Menus",
+  "后台监听": "Background Hooks",
+  "文库事件 · %d": "Library Events · %d",
+  "阅读器事件 · %d": "Reader Events · %d",
+  "主页": "Homepage",
+  "复制诊断信息": "Copy Diagnostics",
+  "另有 %d 项…": "+%d more…",
+  "状态: ": "State: ",
+  "作者: ": "Author: "
 }

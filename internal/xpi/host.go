@@ -3,6 +3,7 @@ package xpi
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/dop251/goja"
 )
@@ -33,6 +34,43 @@ type Registrations struct {
 	Menus             int
 	NotifierObservers int
 	ReaderListeners   int
+	PrefPaneLabels    []string
+	ColumnLabels      []string
+	SectionLabels     []string
+	MenuLabels        []string
+}
+
+func (r Registrations) clone() Registrations {
+	out := r
+	out.PrefPaneLabels = append([]string(nil), r.PrefPaneLabels...)
+	out.ColumnLabels = append([]string(nil), r.ColumnLabels...)
+	out.SectionLabels = append([]string(nil), r.SectionLabels...)
+	out.MenuLabels = append([]string(nil), r.MenuLabels...)
+	return out
+}
+
+func regLabelUpdate(list *[]string, delta int, label string) {
+	label = strings.TrimSpace(label)
+	if label == "" || strings.HasPrefix(label, "__MSG_") {
+		return
+	}
+	if delta > 0 {
+		for _, v := range *list {
+			if v == label {
+				return
+			}
+		}
+		*list = append(*list, label)
+		return
+	}
+	if delta < 0 {
+		for i, v := range *list {
+			if v == label {
+				*list = append((*list)[:i], (*list)[i+1:]...)
+				return
+			}
+		}
+	}
 }
 
 func itemToMap(d *ItemData) map[string]any {
@@ -87,30 +125,48 @@ func (p *Plugin) installHost() {
 		}
 	})
 
-	h.Set("reg", func(kind string, delta int) {
+	h.Set("reg", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 2 {
+			return goja.Undefined()
+		}
+		kind := call.Argument(0).String()
+		delta := int(call.Argument(1).ToInteger())
+		label := ""
+		if len(call.Arguments) >= 3 && call.Argument(2) != nil && !goja.IsUndefined(call.Argument(2)) && !goja.IsNull(call.Argument(2)) {
+			label = call.Argument(2).String()
+		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		var target *int
+		var labels *[]string
 		switch kind {
 		case "pane":
 			target = &p.reg.PrefPanes
+			labels = &p.reg.PrefPaneLabels
 		case "column":
 			target = &p.reg.Columns
+			labels = &p.reg.ColumnLabels
 		case "section":
 			target = &p.reg.Sections
+			labels = &p.reg.SectionLabels
 		case "menu":
 			target = &p.reg.Menus
+			labels = &p.reg.MenuLabels
 		case "notifier":
 			target = &p.reg.NotifierObservers
 		case "reader":
 			target = &p.reg.ReaderListeners
 		default:
-			return
+			return goja.Undefined()
 		}
 		*target += delta
 		if *target < 0 {
 			*target = 0
 		}
+		if labels != nil {
+			regLabelUpdate(labels, delta, label)
+		}
+		return goja.Undefined()
 	})
 
 	h.Set("prefGet", func(key string) goja.Value {

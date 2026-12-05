@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"gotero/internal/i18n"
 	"gotero/internal/icons"
 	"gotero/internal/plugin"
 	"gotero/internal/xpi"
@@ -116,6 +115,61 @@ func (a *App) settingsPlugins(c *ui.Context) {
 	})
 }
 
+func pluginChip(c *ui.Context, text string, accent bool) {
+	t := c.Theme()
+	bg := t.Surface
+	border := t.Border
+	fg := t.Text
+	if accent {
+		bg = t.Accent.Alpha(0.10)
+		border = t.Accent.Alpha(0.28)
+		fg = t.Accent
+	}
+	ui.Row(c).Height(24).Padding(0, 9).Radius(6).AlignItems(ui.Center).
+		Background(bg).Border(1, border).Shrink(0).Children(func() {
+		ui.Text(c, text).FontSize(11.5).TextColor(fg).SingleLine()
+	})
+}
+
+func pluginMetaBadge(c *ui.Context, dotCol ui.Color, text string, textCol ui.Color) {
+	t := c.Theme()
+	ui.Row(c).Height(22).Padding(0, 8).Gap(5).Radius(999).AlignItems(ui.Center).
+		Background(t.Surface).Border(1, t.Border).Shrink(0).Children(func() {
+		ui.Box(c).Size(6, 6).Radius(3).Background(dotCol).Shrink(0)
+		ui.Text(c, text).FontSize(11).FontWeight(500).TextColor(textCol).SingleLine()
+	})
+}
+
+func formatPluginFileSize(n int64) string {
+	switch {
+	case n <= 0:
+		return ""
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%.0f KB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+	}
+}
+
+func (a *App) xpiPluginColumns(pluginID string) []xpi.ColumnInfo {
+	var out []xpi.ColumnInfo
+	for _, d := range a.xpiCols.defs {
+		if d.PluginID == pluginID && d.DataKey != "" {
+			out = append(out, d)
+		}
+	}
+	if len(out) == 0 && a.xpi != nil {
+		for _, d := range a.xpi.Columns() {
+			if d.PluginID == pluginID && d.DataKey != "" {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
+}
+
 func (a *App) builtinPluginCardRow(c *ui.Context, p builtinPlugin) {
 	t := c.Theme()
 	key := builtinPluginKey(p.ID)
@@ -167,11 +221,19 @@ func (a *App) builtinPluginCardRow(c *ui.Context, p builtinPlugin) {
 	})
 
 	if open && len(p.Hides) > 0 {
-		ui.Column(c).FillWidth().Gap(4).Margin(0, 1, 1, 1).Radius(0, 0, 9, 9).Padding(8, 13, 10, 41).Background(marginColor(t)).Children(func() {
-			ui.Text(c, tr(p.Replaces)).FontSize(11.5).TextColor(t.TextMuted)
-			for _, row := range p.Hides {
-				ui.Text(c, tr(row[0])+" · "+tr(row[1])).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4)
-			}
+		ui.Column(c).FillWidth().Gap(8).Margin(0, 1, 1, 1).Radius(0, 0, 9, 9).
+			Padding(10, 14, 12, 40).Background(marginColor(t)).
+			BorderWidth(1, 0, 0, 0).BorderColor(settingsRuleColor(t)).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+				ui.Text(c, tr(p.Replaces)).FontSize(11.5).TextColor(t.TextMuted)
+			})
+			ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+				for _, row := range p.Hides {
+					pluginChip(c, tr(row[0])+" · "+tr(row[1]), false)
+				}
+			})
+			ui.Text(c, tr("关闭只会隐藏界面入口，不会删除你的任何数据，随时可以重新打开。")).
+				FontSize(11.5).TextColor(t.TextMuted)
 		})
 	}
 }
@@ -182,7 +244,7 @@ func (a *App) xpiPluginCardRow(c *ui.Context, p xpi.PluginInfo) {
 	open := a.plugSel == key
 	status, off, danger := xpiPluginStatus(p.State)
 
-	ui.Row(c.Key("xpi-row-"+p.ID)).FillWidth().AlignItems(ui.Center).Gap(10).Padding(9, 14).MinHeight(48).Children(func() {
+	ui.Row(c.Key("xpi-row-"+p.ID)).FillWidth().AlignItems(ui.Center).Gap(10).Padding(9, 14).MinHeight(50).Children(func() {
 		info := ui.ButtonBase(c.Key("plugin-"+key)).Grow(1).Shrink(1).MinWidth(0).
 			Gap(10).AlignItems(ui.Center).Radius(6).Padding(2, 4).Label(p.Name)
 		if info.Hovered() {
@@ -204,7 +266,14 @@ func (a *App) xpiPluginCardRow(c *ui.Context, p xpi.PluginInfo) {
 					}
 					ui.Text(c, status).FontSize(11).TextColor(stCol).Shrink(0)
 				})
-				ui.Text(c, trf("版本 %s · Zotero 原版插件", p.Version)).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
+				meta := trf("版本 %s · Zotero 原版插件", p.Version)
+				if p.Author != "" {
+					meta = trf("版本 %s · %s", p.Version, p.Author)
+				}
+				if !open && p.Description != "" {
+					meta = p.Description
+				}
+				ui.Text(c, meta).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
 			})
 			chev := "chevron-right"
 			if open {
@@ -227,34 +296,222 @@ func (a *App) xpiPluginCardRow(c *ui.Context, p xpi.PluginInfo) {
 	})
 
 	if open {
-		ui.Column(c).FillWidth().Gap(10).Margin(0, 1, 1, 1).Radius(0, 0, 9, 9).Padding(10, 13, 12, 17).Background(marginColor(t)).Children(func() {
-			a.xpiPluginBanner(c, p)
-			if rows := xpiPluginAdds(p.Reg); len(rows) > 0 {
-				ui.Text(c, tr("这个插件加了什么")).FontSize(12).Bold()
-				colW := float32(76)
-				if i18n.Current() == i18n.EnUS {
-					colW = 104
-				}
-				ui.Column(c).Gap(4).Children(func() {
-					for _, row := range rows {
-						ui.Row(c).Gap(8).Children(func() {
-							ui.Text(c, row[0]).FontSize(12).TextColor(t.TextMuted).Width(colW).SingleLine()
-							ui.Text(c, row[1]).FontSize(12).Grow(1).SingleLine()
-						})
-					}
-				})
+		a.xpiPluginExpanded(c, p)
+	}
+}
+
+func (a *App) xpiPluginExpanded(c *ui.Context, p xpi.PluginInfo) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Gap(12).Margin(0, 1, 1, 1).Radius(0, 0, 9, 9).
+		Padding(12, 16, 14, 16).Background(marginColor(t)).
+		BorderWidth(1, 0, 0, 0).BorderColor(settingsRuleColor(t)).Children(func() {
+		// 1. Metadata & compatibility summary bar
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+			switch {
+			case p.State == xpiStateFailed:
+				pluginMetaBadge(c, t.Danger, tr("启动失败"), t.Danger)
+			case p.State == xpiStateRunning && len(p.Missing) > 0:
+				pluginMetaBadge(c, t.Warning, trf("部分兼容 · 缺 %d 项接口", len(p.Missing)), t.Warning)
+			case p.State == xpiStateRunning:
+				pluginMetaBadge(c, t.Success, tr("兼容运行中"), t.Success)
+			case p.State == xpiStateStarting:
+				pluginMetaBadge(c, t.TextMuted, tr("启动中"), t.TextMuted)
+			default:
+				pluginMetaBadge(c, t.TextMuted, tr("已关闭"), t.TextMuted)
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+
+			var metaParts []string
+			metaParts = append(metaParts, "v"+p.Version)
+			metaParts = append(metaParts, p.ID)
+			if p.Author != "" {
+				metaParts = append(metaParts, p.Author)
+			}
+			if sz := formatPluginFileSize(p.FileSize); sz != "" {
+				metaParts = append(metaParts, sz)
+			}
+			ui.Text(c, strings.Join(metaParts, " · ")).
+				FontSize(11.5).FontFeatures("tnum").TextColor(t.TextMuted).Selectable()
+		})
+
+		if p.Description != "" {
+			ui.Text(c, p.Description).FontSize(12.5).LineHeight(1.45).TextColor(t.Text)
+		}
+
+		// 2. Error / missing API diagnostics banner
+		a.xpiPluginBanner(c, p)
+
+		// 3. Detailed capabilities & interactive controls (list columns toggleable inline!)
+		cols := a.xpiPluginColumns(p.ID)
+		hasSurface := len(cols) > 0 || p.Reg.Columns > 0 || p.Reg.Menus > 0 ||
+			p.Reg.Sections > 0 || p.Reg.PrefPanes > 0 ||
+			p.Reg.NotifierObservers > 0 || p.Reg.ReaderListeners > 0
+
+		if hasSurface {
+			ui.Column(c).FillWidth().Gap(10).Padding(10, 12).Radius(8).
+				Background(t.Surface).Border(1, t.Border).Children(func() {
+				// Interactive list columns section
+				if len(cols) > 0 || p.Reg.Columns > 0 {
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Text(c, tr("列表列")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted)
+							if len(cols) > 0 {
+								ui.Text(c, tr("点击可切换是否在条目列表显示")).FontSize(11).TextColor(t.TextMuted)
+							}
+						})
+						ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+							if len(cols) > 0 {
+								for _, col := range cols {
+									col := col
+									colID := xcolsColumnID(col.PluginID, col.DataKey)
+									shown := a.columnVisible(colID)
+									lbl := strings.TrimSpace(col.Label)
+									if lbl == "" {
+										lbl = col.DataKey
+									}
+									btn := ui.ButtonBase(c.Key("xpi-col-toggle-"+p.ID+"-"+col.DataKey)).
+										Height(26).Padding(0, 9).Radius(6).Gap(5).AlignItems(ui.Center).
+										Cursor(ui.CursorPointer).Label(lbl)
+									if shown {
+										btn.Background(t.Accent.Alpha(0.10)).Border(1, t.Accent.Alpha(0.32))
+									} else {
+										btn.Background(marginColor(t)).Border(1, t.Border)
+									}
+									btn.Children(func() {
+										if shown {
+											ui.Icon(c, icons.Get("check")).FontSize(12).TextColor(t.Accent).Shrink(0)
+											ui.Text(c, lbl).FontSize(12).FontWeight(500).TextColor(t.Accent).SingleLine()
+										} else {
+											ui.Text(c, lbl).FontSize(12).TextColor(t.TextMuted).SingleLine()
+										}
+									})
+									if btn.Clicked() {
+										a.toggleColumn(colID)
+									}
+								}
+							} else if len(p.Reg.ColumnLabels) > 0 {
+								for _, lbl := range p.Reg.ColumnLabels {
+									pluginChip(c, lbl, false)
+								}
+							} else {
+								pluginChip(c, trf("%d 列", p.Reg.Columns), false)
+							}
+						})
+					})
+				}
+
+				// Menu items section
+				if p.Reg.Menus > 0 {
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, tr("右键与工具菜单")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted)
+						ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+							if len(p.Reg.MenuLabels) > 0 {
+								for _, lbl := range p.Reg.MenuLabels {
+									pluginChip(c, lbl, false)
+								}
+							} else {
+								pluginChip(c, trf("%d 项", p.Reg.Menus), false)
+							}
+						})
+					})
+				}
+
+				// Item pane sections / info rows
+				if p.Reg.Sections > 0 {
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, tr("条目面板")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted)
+						ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+							if len(p.Reg.SectionLabels) > 0 {
+								for _, lbl := range p.Reg.SectionLabels {
+									pluginChip(c, lbl, false)
+								}
+							} else {
+								pluginChip(c, trf("%d 块", p.Reg.Sections), false)
+							}
+						})
+					})
+				}
+
+				// Preference panes
+				if p.Reg.PrefPanes > 0 {
+					canOpen := p.State == xpiStateRunning && len(a.xpiViews.panes[p.ID]) > 0
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, tr("设置页")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted)
+						ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+							labels := p.Reg.PrefPaneLabels
+							if len(labels) == 0 {
+								labels = []string{trf("%d 页", p.Reg.PrefPanes)}
+							}
+							for i, lbl := range labels {
+								if canOpen {
+									btn := ui.ButtonBase(c.Key(fmt.Sprintf("xpi-pane-chip-%s-%d", p.ID, i))).
+										Height(26).Padding(0, 9).Radius(6).Gap(5).AlignItems(ui.Center).
+										Background(t.Accent.Alpha(0.10)).Border(1, t.Accent.Alpha(0.28)).
+										Cursor(ui.CursorPointer).Label(lbl)
+									btn.Children(func() {
+										ui.Icon(c, icons.Get("settings")).FontSize(12).TextColor(t.Accent).Shrink(0)
+										ui.Text(c, lbl).FontSize(12).FontWeight(500).TextColor(t.Accent).SingleLine()
+									})
+									if btn.Clicked() {
+										a.openPluginSettings(p)
+									}
+								} else {
+									pluginChip(c, lbl, true)
+								}
+							}
+						})
+					})
+				}
+
+				// Background hooks (notifiers & reader listeners)
+				if p.Reg.NotifierObservers > 0 || p.Reg.ReaderListeners > 0 {
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, tr("后台监听")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted)
+						ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+							if p.Reg.NotifierObservers > 0 {
+								pluginChip(c, trf("文库事件 · %d", p.Reg.NotifierObservers), false)
+							}
+							if p.Reg.ReaderListeners > 0 {
+								pluginChip(c, trf("阅读器事件 · %d", p.Reg.ReaderListeners), false)
+							}
+						})
+					})
+				}
+			})
+		}
+
+		// 4. Action bar: left utilities (reveal file, homepage, copy diagnostics), right primary actions (settings, uninstall)
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if p.File != "" {
+					if ui.Button(c.Key("xpi-reveal-"+p.ID), revealLabel()).Height(26).FontSize(12).Clicked() {
+						a.revealPathInFinder(p.File)
+					}
+				}
+				if p.Homepage != "" {
+					if ui.Button(c.Key("xpi-home-"+p.ID), tr("主页")).Height(26).FontSize(12).Clicked() {
+						a.openInBrowser(p.Homepage)
+					}
+				}
+				hasBanner := p.State == xpiStateFailed || (p.State == xpiStateRunning && len(p.Missing) > 0)
+				if !hasBanner {
+					if ui.Button(c.Key("xpi-diag-"+p.ID), tr("复制诊断信息")).Height(26).FontSize(12).Clicked() {
+						c.WriteClipboard(xpiPluginDetails(p))
+						c.Toast(tr("已复制"))
+					}
+				}
+			})
+			ui.Spacer(c)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				a.pluginSettingsButton(c, p)
-				if ui.Button(c.Key("xpi-uninstall-"+p.ID), tr("卸载")).TextColor(t.Danger).Clicked() {
+				if ui.Button(c.Key("xpi-uninstall-"+p.ID), tr("卸载")).Height(26).FontSize(12).TextColor(t.Danger).Clicked() {
 					a.plugXPI.ask = true
 				}
 			})
-			if marginAlert(c.Key("xpi-uninstall-dlg-"+p.ID), &a.plugXPI.ask, trf("卸载 %s？", p.Name), tr("插件和它的设置都会删除。"), tr("取消"), tr("卸载")) == 1 {
-				a.uninstallXPIPlugin(p.ID)
-			}
 		})
-	}
+		if marginAlert(c.Key("xpi-uninstall-dlg-"+p.ID), &a.plugXPI.ask, trf("卸载 %s？", p.Name), tr("插件和它的设置都会删除。"), tr("取消"), tr("卸载")) == 1 {
+			a.uninstallXPIPlugin(p.ID)
+		}
+	})
 }
 
 func (a *App) nativePluginCardRow(c *ui.Context, p plugin.PluginInfo) {
@@ -323,7 +580,9 @@ func (a *App) nativePluginCardRow(c *ui.Context, p plugin.PluginInfo) {
 	})
 
 	if open {
-		ui.Column(c).FillWidth().Gap(8).Margin(0, 1, 1, 1).Radius(0, 0, 9, 9).Padding(10, 13, 12, 17).Background(marginColor(t)).Children(func() {
+		ui.Column(c).FillWidth().Gap(8).Margin(0, 1, 1, 1).Radius(0, 0, 9, 9).
+			Padding(10, 16, 12, 16).Background(marginColor(t)).
+			BorderWidth(1, 0, 0, 0).BorderColor(settingsRuleColor(t)).Children(func() {
 			switch {
 			case p.Missing:
 				ui.Text(c, tr("插件目录里没有 manifest.json")).FontSize(12).TextColor(t.Danger)
@@ -391,44 +650,49 @@ func (a *App) xpiPluginBanner(c *ui.Context, p xpi.PluginInfo) {
 	if p.State == xpiStateFailed {
 		color = t.Danger
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(8, 10).Radius(6).Background(t.Surface).Border(1, t.Border).Children(func() {
-		ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(color)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			if p.State == xpiStateFailed {
-				ui.Text(c, tr("这个插件没能启动")).FontSize(12)
-				ui.Text(c, truncate(p.Err, 200)).FontSize(11).TextColor(t.TextMuted)
-			} else {
-				ui.Text(c, trf("已启动，有 %d 项功能 Gotero 还不支持，用到时可能没反应", len(p.Missing))).FontSize(12)
+	ui.Column(c).FillWidth().Gap(8).Padding(10, 12).Radius(8).Background(t.Surface).Border(1, color.Alpha(0.32)).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(color).Shrink(0)
+			ui.Column(c).Grow(1).Gap(2).MinWidth(0).Children(func() {
+				if p.State == xpiStateFailed {
+					ui.Text(c, tr("这个插件没能启动")).FontSize(12).FontWeight(500)
+					ui.Text(c, truncate(p.Err, 200)).FontSize(11.5).TextColor(t.TextMuted)
+				} else {
+					ui.Text(c, trf("已启动，有 %d 项功能 Gotero 还不支持，用到时可能没反应", len(p.Missing))).FontSize(12)
+				}
+			})
+			if ui.Button(c.Key("xpi-copy-details-"+p.ID), tr("复制详情")).Height(24).Background(t.Background).Clicked() {
+				c.WriteClipboard(xpiPluginDetails(p))
+				c.Toast(tr("已复制"))
 			}
 		})
-		if ui.Button(c.Key("xpi-copy-details-"+p.ID), tr("复制详情")).Height(24).Background(t.Background).Clicked() {
-			c.WriteClipboard(xpiPluginDetails(p))
-			c.Toast(tr("已复制"))
+		if len(p.Missing) > 0 {
+			ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+				limit := min(4, len(p.Missing))
+				for i := 0; i < limit; i++ {
+					ui.Row(c).Height(22).Padding(0, 7).Radius(5).AlignItems(ui.Center).
+						Background(marginColor(t)).Border(1, t.Border).Shrink(0).Children(func() {
+						ui.Text(c, p.Missing[i]).FontSize(11).Font("monospace").TextColor(t.TextMuted).SingleLine()
+					})
+				}
+				if len(p.Missing) > limit {
+					ui.Text(c, trf("另有 %d 项…", len(p.Missing)-limit)).FontSize(11).TextColor(t.TextMuted)
+				}
+			})
 		}
 	})
 }
 
 func xpiPluginDetails(p xpi.PluginInfo) string {
-	lines := []string{"ID: " + p.ID, tr("版本: ") + p.Version, tr("错误: ") + p.Err}
+	lines := []string{"ID: " + p.ID, tr("版本: ") + p.Version, tr("状态: ") + p.State}
+	if p.Author != "" {
+		lines = append(lines, tr("作者: ")+p.Author)
+	}
+	if p.Err != "" {
+		lines = append(lines, tr("错误: ")+p.Err)
+	}
 	lines = append(lines, p.Missing...)
 	return strings.Join(lines, "\n")
-}
-
-func xpiPluginAdds(reg xpi.Registrations) [][2]string {
-	out := [][2]string{}
-	if reg.Menus > 0 {
-		out = append(out, [2]string{tr("菜单"), trf("%d 项", reg.Menus)})
-	}
-	if reg.Columns > 0 {
-		out = append(out, [2]string{tr("列表列"), trf("%d 列", reg.Columns)})
-	}
-	if reg.Sections > 0 {
-		out = append(out, [2]string{tr("条目面板"), trf("%d 块", reg.Sections)})
-	}
-	if reg.PrefPanes > 0 {
-		out = append(out, [2]string{tr("设置页"), trf("%d 页", reg.PrefPanes)})
-	}
-	return out
 }
 
 func join(ss []string) string {
