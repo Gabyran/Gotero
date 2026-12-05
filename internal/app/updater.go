@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -13,10 +14,16 @@ import (
 
 // 更新模块偏好键（存放在 store.Store prefs 表中）。
 const (
-	prefUpdatesAutoCheck     = "updates.autoCheck"
-	prefUpdatesPrereleases   = "updates.prereleases"
-	prefUpdatesLastCheckedAt = "updates.lastCheckedAt"
+	prefUpdatesAutoCheck      = "updates.autoCheck"
+	prefUpdatesPrereleases    = "updates.prereleases"
+	prefUpdatesLastCheckedAt  = "updates.lastCheckedAt"
+	prefUpdatesSkippedVersion = "updates.skippedVersion"
+	prefUpdatesSnoozeUntil    = "updates.snoozeUntil"
+	prefUpdatesSnoozedVersion = "updates.snoozedVersion"
 )
+
+// updateSnoozeDuration 参考 Magpie：点击胶囊 × 或「3 天后再提醒」暂缓提醒 3 天。
+const updateSnoozeDuration = 72 * time.Hour
 
 // updateStatus 表示自动更新状态机的当前阶段。
 type updateStatus string
@@ -99,6 +106,7 @@ type updateSnapshot struct {
 	Status           updateStatus
 	AvailableVersion string
 	ReleaseNotes     string
+	ReleaseDate      time.Time
 	Progress         int
 	DownloadedBytes  int64
 	TotalBytes       int64
@@ -107,6 +115,11 @@ type updateSnapshot struct {
 	AutoCheck        bool
 	Prereleases      bool
 	Enabled          bool
+	HasCandidate     bool
+	SkippedVersion   string
+	SnoozeUntil      time.Time
+	ModalOpen        bool
+	PillVisible      bool
 }
 
 // updaterManager 管理更新检查、下载安装、重启触发与偏好持久化。
@@ -127,7 +140,11 @@ type updaterManager struct {
 	autoCheck      bool
 	prereleases    bool
 	lastCheckedAt  string
-	toastDismissed bool
+	skippedVersion string
+	snoozeUntil    time.Time
+	snoozedVersion string
+	modalOpen      bool
+	uiModalOpen    bool // UI 线程独占的稳定指针，供 marginDialog 驱动进出场动效
 }
 
 var (
@@ -195,17 +212,114 @@ func (u *updaterManager) openAbout() {
 	}
 }
 
-func (u *updaterManager) toastIsDismissed() bool {
+func (u *updaterManager) OpenChangelogModal() {
 	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.toastDismissed
-}
-
-func (u *updaterManager) dismissToast() {
-	u.mu.Lock()
-	u.toastDismissed = true
+	u.modalOpen = true
 	u.mu.Unlock()
 	u.emitChange()
+}
+
+func (u *updaterManager) CloseChangelogModal() {
+	u.mu.Lock()
+	changed := u.modalOpen
+	u.modalOpen = false
+	u.mu.Unlock()
+	if changed {
+		u.emitChange()
+	}
+}
+
+func (u *updaterManager) ChangelogModalOpen() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.modalOpen
+}
+
+// SnoozePill 暂缓当前版本的顶栏更新胶囊 3 天（参考 Magpie），并关闭预告弹层。
+func (u *updaterManager) SnoozePill() error {
+	u.mu.Lock()
+	until := u.now().UTC().Add(updateSnoozeDuration)
+	ver := ""
+	if u.candidate != nil {
+		ver = normalizeUpdateVersion(u.candidate.Version)
+	}
+	u.snoozeUntil = until
+	u.snoozedVersion = ver
+	u.modalOpen = false
+	st := u.st
+	u.mu.Unlock()
+
+	var err error
+	if st != nil {
+		if e := st.SetPref(prefUpdatesSnoozeUntil, until.Format(time.RFC3339)); e != nil {
+			err = e
+		}
+		if e := st.SetPref(prefUpdatesSnoozedVersion, ver); e != nil && err == nil {
+			err = e
+		}
+	}
+	u.emitChange()
+	return err
+}
+
+// SkipAvailableVersion 跳过当前候选版本（直到发布更新版本前不再显示顶栏胶囊），并关闭预告弹层。
+func (u *updaterManager) SkipAvailableVersion() error {
+	u.mu.Lock()
+	ver := ""
+	if u.candidate != nil {
+		ver = normalizeUpdateVersion(u.candidate.Version)
+	}
+	u.skippedVersion = ver
+	u.modalOpen = false
+	st := u.st
+	u.mu.Unlock()
+
+	var err error
+	if st != nil {
+		err = st.SetPref(prefUpdatesSkippedVersion, ver)
+	}
+	u.emitChange()
+	return err
+}
+
+func (u *updaterManager) pillVisibleLocked() bool {
+	switch u.status {
+	case updateDownloading, updateReadyToRelaunch:
+		return true
+	case updateAvailable:
+		ver := ""
+		if u.candidate != nil {
+			ver = normalizeUpdateVersion(u.candidate.Version)
+		}
+		if ver != "" && u.skippedVersion != "" && ver == u.skippedVersion {
+			return false
+		}
+		if !u.snoozeUntil.IsZero() && u.now().Before(u.snoozeUntil) {
+			if u.snoozedVersion == "" || ver == "" || ver == u.snoozedVersion {
+				return false
+			}
+		}
+		return true
+	case updateError:
+		if u.candidate == nil {
+			return false
+		}
+		ver := normalizeUpdateVersion(u.candidate.Version)
+		if !u.snoozeUntil.IsZero() && u.now().Before(u.snoozeUntil) {
+			if u.snoozedVersion == "" || ver == "" || ver == u.snoozedVersion {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func (u *updaterManager) PillVisible() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.pillVisibleLocked()
 }
 
 func newUpdaterManager(st *store.Store, backend updateBackend, notify func(), now func() time.Time) *updaterManager {
@@ -247,6 +361,13 @@ func (u *updaterManager) loadPrefsLocked(st *store.Store) {
 		u.autoCheck = st.PrefBool(prefUpdatesAutoCheck, true)
 		u.prereleases = st.PrefBool(prefUpdatesPrereleases, false)
 		u.lastCheckedAt = strings.TrimSpace(st.Pref(prefUpdatesLastCheckedAt, ""))
+		u.skippedVersion = normalizeUpdateVersion(st.Pref(prefUpdatesSkippedVersion, ""))
+		u.snoozedVersion = normalizeUpdateVersion(st.Pref(prefUpdatesSnoozedVersion, ""))
+		if raw := strings.TrimSpace(st.Pref(prefUpdatesSnoozeUntil, "")); raw != "" {
+			if ts, err := time.Parse(time.RFC3339, raw); err == nil {
+				u.snoozeUntil = ts
+			}
+		}
 	}
 	u.backend.SetPrereleases(u.prereleases)
 }
@@ -263,6 +384,7 @@ func (u *updaterManager) setBackend(b updateBackend) {
 	u.downloaded = 0
 	u.total = 0
 	u.errMsg = ""
+	u.modalOpen = false
 	if !u.backend.Enabled() {
 		u.status = updateUnconfigured
 	} else {
@@ -298,10 +420,16 @@ func (u *updaterManager) snapshot() updateSnapshot {
 		AutoCheck:       u.autoCheck,
 		Prereleases:     u.prereleases,
 		Enabled:         u.backend.Enabled(),
+		HasCandidate:    u.candidate != nil,
+		SkippedVersion:  u.skippedVersion,
+		SnoozeUntil:     u.snoozeUntil,
+		ModalOpen:       u.modalOpen,
+		PillVisible:     u.pillVisibleLocked(),
 	}
 	if u.candidate != nil {
 		snap.AvailableVersion = u.candidate.Version
 		snap.ReleaseNotes = u.candidate.Notes
+		snap.ReleaseDate = u.candidate.Date
 	}
 	return snap
 }
@@ -444,11 +572,11 @@ func (u *updaterManager) Check(ctx context.Context) error {
 // InstallAsync 在后台下载并安装已发现的新版本，完成后进入待重启状态，不强制静默重启。
 func (u *updaterManager) InstallAsync() {
 	u.mu.Lock()
-	if u.status != updateAvailable || u.candidate == nil || u.candidate.Install == nil {
-		u.mu.Unlock()
+	canInstall := (u.status == updateAvailable || u.status == updateError) && u.candidate != nil && u.candidate.Install != nil
+	u.mu.Unlock()
+	if !canInstall {
 		return
 	}
-	u.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
@@ -459,7 +587,7 @@ func (u *updaterManager) InstallAsync() {
 // Install 同步下载并安装已检查到的新版本，期间实时更新下载进度百分比。
 func (u *updaterManager) Install(ctx context.Context) error {
 	u.mu.Lock()
-	if u.status != updateAvailable || u.candidate == nil || u.candidate.Install == nil {
+	if (u.status != updateAvailable && u.status != updateError) || u.candidate == nil || u.candidate.Install == nil {
 		u.mu.Unlock()
 		return errors.New(tr("当前没有可安装的更新"))
 	}
@@ -531,14 +659,36 @@ func boolPrefValue(v bool) string {
 	return "false"
 }
 
-func formatUpdateVersion(v string) string {
+func normalizeUpdateVersion(v string) string {
 	v = strings.TrimSpace(v)
+	v = strings.TrimPrefix(v, "v")
+	v = strings.TrimPrefix(v, "V")
+	return v
+}
+
+func formatUpdateVersion(v string) string {
+	v = normalizeUpdateVersion(v)
 	if v == "" {
 		return ""
 	}
-	v = strings.TrimPrefix(v, "v")
-	v = strings.TrimPrefix(v, "V")
 	return "v" + v
+}
+
+func isPrereleaseVersion(v string) bool {
+	s := strings.ToLower(strings.TrimSpace(v))
+	return strings.Contains(s, "-beta") || strings.Contains(s, "-alpha") || strings.Contains(s, "-rc")
+}
+
+func formatUpdateBytes(n int64) string {
+	if n <= 0 {
+		return ""
+	}
+	const mb = 1024 * 1024
+	const kb = 1024
+	if n >= mb {
+		return fmt.Sprintf("%.1f MB", float64(n)/float64(mb))
+	}
+	return fmt.Sprintf("%d KB", max(int64(1), (n+kb/2)/kb))
 }
 
 func friendlyUpdateError(err error) string {
