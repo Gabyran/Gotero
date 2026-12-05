@@ -19,10 +19,11 @@ type Char struct {
 }
 
 type PageText struct {
-	Page  int
-	Text  string
-	Chars []Char
-	Lines int
+	Page    int
+	Text    string
+	Chars   []Char
+	Lines   int
+	regions []textRegion
 }
 
 type Locator struct {
@@ -122,7 +123,109 @@ func (t *TextLayer) DocumentText(ctx context.Context, pages []int) (string, erro
 	return b.String(), nil
 }
 
+func appendFragChars(out *PageText, b *strings.Builder, page, curLine int, runes []rune, rects []pdfapi.Rect, exact bool) (lastRect pdfapi.Rect, ok bool) {
+	if len(runes) == 0 || len(rects) == 0 {
+		return pdfapi.Rect{}, false
+	}
+	if exact {
+		for i, r := range runes {
+			rc := rects[i]
+			if rc.X1 < rc.X0+0.6 {
+				rc.X1 = rc.X0 + 0.6
+			}
+			if rc.Y1 < rc.Y0+0.6 {
+				rc.Y1 = rc.Y0 + 0.6
+			}
+			out.Chars = append(out.Chars, Char{
+				R:      r,
+				Page:   page,
+				Offset: len(out.Chars),
+				Line:   curLine,
+				Rect:   rc,
+			})
+			b.WriteRune(r)
+			lastRect = rc
+			ok = true
+		}
+		return lastRect, ok
+	}
+	cum := make([]float32, len(rects)+1)
+	for i, r := range rects {
+		cum[i+1] = cum[i] + r.W()
+	}
+	total := cum[len(cum)-1]
+	if total <= 0 {
+		return pdfapi.Rect{}, false
+	}
+	rectAt := func(x float32) int {
+		idx := sort.Search(len(rects), func(i int) bool { return cum[i+1] > x })
+		if idx >= len(rects) {
+			idx = len(rects) - 1
+		}
+		return idx
+	}
+	absX := func(x float32) float32 {
+		idx := rectAt(x)
+		return rects[idx].X0 + (x - cum[idx])
+	}
+	n := float32(len(runes))
+	for i, r := range runes {
+		fx := total * float32(i) / n
+		idx := rectAt(fx)
+		band := rects[idx]
+		x0 := absX(fx)
+		x1 := absX(total * float32(i+1) / n)
+		if x1 <= x0 {
+			x1 = band.X1
+		}
+		if x1 > band.X1 {
+			x1 = band.X1
+		}
+		if x0 < band.X0 {
+			x0 = band.X0
+		}
+		rc := pdfapi.Rect{X0: x0, X1: max(x1, x0+0.6), Y0: band.Y0, Y1: band.Y1}
+		out.Chars = append(out.Chars, Char{
+			R:      r,
+			Page:   page,
+			Offset: len(out.Chars),
+			Line:   curLine,
+			Rect:   rc,
+		})
+		b.WriteRune(r)
+		lastRect = rc
+		ok = true
+	}
+	return lastRect, ok
+}
+
+func appendSpaceChar(out *PageText, b *strings.Builder, page, curLine int, prevRect, nextRect pdfapi.Rect) {
+	gx0, gx1 := prevRect.X1, nextRect.X0
+	if gx1 <= gx0 {
+		mid := (gx0 + gx1) / 2
+		gx0, gx1 = mid, mid+0.6
+	}
+	out.Chars = append(out.Chars, Char{
+		R:      ' ',
+		Page:   page,
+		Offset: len(out.Chars),
+		Line:   curLine,
+		Rect:   pdfapi.Rect{X0: gx0, X1: gx1, Y0: min(prevRect.Y0, nextRect.Y0), Y1: max(prevRect.Y1, nextRect.Y1)},
+	})
+	b.WriteByte(' ')
+}
+
 func buildPageText(page int, quads []pdfapi.Quad) *PageText {
+	horiz, vert := extractFrags(quads)
+	flines := groupFragLines(horiz)
+	groups, didSplit := segmentColumns(flines, 0)
+	if !didSplit {
+		return buildPageTextLinear(page, quads)
+	}
+	return buildPageTextColumns(page, groups, vert)
+}
+
+func buildPageTextLinear(page int, quads []pdfapi.Quad) *PageText {
 	qs := make([]pdfapi.Quad, 0, len(quads))
 	for _, q := range quads {
 		if strings.TrimSpace(q.Text) == "" || len(q.Rects) == 0 {
@@ -132,7 +235,6 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 	}
 	out := &PageText{Page: page}
 	var b strings.Builder
-	runeCount := 0
 	curLine := -1
 	var lastRect pdfapi.Rect
 	haveLast := false
@@ -142,14 +244,11 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 			continue
 		}
 		exact := len(q.Rects) == len(runes)
-		var cum []float32
-		var total float32
 		if !exact {
-			cum = make([]float32, len(q.Rects)+1)
-			for i, r := range q.Rects {
-				cum[i+1] = cum[i] + r.W()
+			total := float32(0)
+			for _, r := range q.Rects {
+				total += r.W()
 			}
-			total = cum[len(cum)-1]
 			if total <= 0 {
 				continue
 			}
@@ -164,20 +263,7 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 			}
 		}
 		if sameLine {
-			gx0, gx1 := lastRect.X1, firstRect.X0
-			if gx1 <= gx0 {
-				mid := (gx0 + gx1) / 2
-				gx0, gx1 = mid, mid+0.6
-			}
-			out.Chars = append(out.Chars, Char{
-				R:      ' ',
-				Page:   page,
-				Offset: runeCount,
-				Line:   curLine,
-				Rect:   pdfapi.Rect{X0: gx0, X1: gx1, Y0: min(lastRect.Y0, firstRect.Y0), Y1: max(lastRect.Y1, firstRect.Y1)},
-			})
-			runeCount++
-			b.WriteByte(' ')
+			appendSpaceChar(out, &b, page, curLine, lastRect, firstRect)
 		} else {
 			if out.Lines > 0 {
 				b.WriteByte('\n')
@@ -185,69 +271,98 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 			curLine = out.Lines
 			out.Lines++
 		}
-		if exact {
-			for i, r := range runes {
-				rc := q.Rects[i]
-				if rc.X1 < rc.X0+0.6 {
-					rc.X1 = rc.X0 + 0.6
-				}
-				if rc.Y1 < rc.Y0+0.6 {
-					rc.Y1 = rc.Y0 + 0.6
-				}
-				out.Chars = append(out.Chars, Char{
-					R:      r,
-					Page:   page,
-					Offset: runeCount,
-					Line:   curLine,
-					Rect:   rc,
-				})
-				runeCount++
-				b.WriteRune(r)
-				lastRect = rc
-				haveLast = true
-			}
-			continue
-		}
-		rectAt := func(x float32) int {
-			idx := sort.Search(len(q.Rects), func(i int) bool { return cum[i+1] > x })
-			if idx >= len(q.Rects) {
-				idx = len(q.Rects) - 1
-			}
-			return idx
-		}
-		absX := func(x float32) float32 {
-			idx := rectAt(x)
-			return q.Rects[idx].X0 + (x - cum[idx])
-		}
-		n := float32(len(runes))
-		for i, r := range runes {
-			fx := total * float32(i) / n
-			idx := rectAt(fx)
-			band := q.Rects[idx]
-			x0 := absX(fx)
-			x1 := absX(total * float32(i+1) / n)
-			if x1 <= x0 {
-				x1 = band.X1
-			}
-			if x1 > band.X1 {
-				x1 = band.X1
-			}
-			if x0 < band.X0 {
-				x0 = band.X0
-			}
-			rc := pdfapi.Rect{X0: x0, X1: max(x1, x0+0.6), Y0: band.Y0, Y1: band.Y1}
-			out.Chars = append(out.Chars, Char{
-				R:      r,
-				Page:   page,
-				Offset: runeCount,
-				Line:   curLine,
-				Rect:   rc,
-			})
-			runeCount++
-			b.WriteRune(r)
-			lastRect = rc
+		if lr, ok := appendFragChars(out, &b, page, curLine, runes, q.Rects, exact); ok {
+			lastRect = lr
 			haveLast = true
 		}
+	}
+	out.Text = b.String()
+	if len(out.Chars) > 0 {
+		rb := out.Chars[0].Rect
+		for _, c := range out.Chars[1:] {
+			rb = rb.Union(c.Rect)
+		}
+		out.regions = []textRegion{{rect: rb, start: 0, end: len(out.Chars)}}
+	}
+	return out
+}
+
+func buildPageTextColumns(page int, groups []regionGroup, vert []textFrag) *PageText {
+	out := &PageText{Page: page}
+	var b strings.Builder
+	curLine := -1
+	recordRegion := func(start int) {
+		if start >= len(out.Chars) {
+			return
+		}
+		rb := out.Chars[start].Rect
+		for _, c := range out.Chars[start+1:] {
+			rb = rb.Union(c.Rect)
+		}
+		out.regions = append(out.regions, textRegion{rect: rb, start: start, end: len(out.Chars)})
+	}
+	for _, grp := range groups {
+		regStart := len(out.Chars)
+		var lastRect pdfapi.Rect
+		var lastLineY0, lastLineY1, lastLineH float32
+		lastOrigQuad := -1
+		haveLast := false
+		for _, fl := range grp.lines {
+			if len(fl.frags) == 0 {
+				continue
+			}
+			firstFrag := fl.frags[0]
+			firstRect := firstFrag.rects[0]
+			sameLine := false
+			if haveLast && sameLineBand(lastLineY0, lastLineY1, fl.bounds) {
+				gap := firstRect.X0 - lastRect.X1
+				lh := max(lastLineH, fl.lineH)
+				sameOrig := lastOrigQuad >= 0 && firstFrag.origQuad == lastOrigQuad
+				if (sameOrig && gap >= -2 && gap <= max(lh*3.0, float32(20))) || (gap >= -2 && gap <= max(lh*1.25, float32(4))) {
+					sameLine = true
+				}
+			}
+			if sameLine {
+				appendSpaceChar(out, &b, page, curLine, lastRect, firstRect)
+				if fl.bounds.Y0 < lastLineY0 {
+					lastLineY0 = fl.bounds.Y0
+				}
+				if fl.bounds.Y1 > lastLineY1 {
+					lastLineY1 = fl.bounds.Y1
+				}
+				if fl.lineH > lastLineH {
+					lastLineH = fl.lineH
+				}
+			} else {
+				if out.Lines > 0 {
+					b.WriteByte('\n')
+				}
+				curLine = out.Lines
+				out.Lines++
+				lastLineY0, lastLineY1, lastLineH = fl.bounds.Y0, fl.bounds.Y1, fl.lineH
+			}
+			for fi, f := range fl.frags {
+				if fi > 0 && haveLast {
+					appendSpaceChar(out, &b, page, curLine, lastRect, f.rects[0])
+				}
+				if lr, ok := appendFragChars(out, &b, page, curLine, f.runes, f.rects, f.exact); ok {
+					lastRect = lr
+					lastOrigQuad = f.origQuad
+					haveLast = true
+				}
+			}
+		}
+		recordRegion(regStart)
+	}
+	for _, f := range vert {
+		regStart := len(out.Chars)
+		if out.Lines > 0 {
+			b.WriteByte('\n')
+		}
+		curLine = out.Lines
+		out.Lines++
+		appendFragChars(out, &b, page, curLine, f.runes, f.rects, f.exact)
+		recordRegion(regStart)
 	}
 	out.Text = b.String()
 	return out
@@ -266,33 +381,113 @@ func (p *PageText) at(offset int) (Locator, bool) {
 	return Locator{Page: p.Page, Offset: offset}, true
 }
 
-func (p *PageText) Hit(x, y float32) Locator {
-	if len(p.Chars) == 0 {
-		return Locator{Page: p.Page}
+func rectPointDist(r pdfapi.Rect, x, y float32) (dx, dy float32) {
+	if x < r.X0 {
+		dx = r.X0 - x
+	} else if x > r.X1 {
+		dx = x - r.X1
 	}
-	best := 0
+	if y < r.Y0 {
+		dy = r.Y0 - y
+	} else if y > r.Y1 {
+		dy = y - r.Y1
+	}
+	return dx, dy
+}
+
+func (p *PageText) hitRangeScore(x, y float32, start, end int) (int, float32) {
+	best := start
 	bestScore := float32(1e18)
-	for i, c := range p.Chars {
-		dy := float32(0)
-		if y < c.Rect.Y0 {
-			dy = c.Rect.Y0 - y
-		} else if y > c.Rect.Y1 {
-			dy = y - c.Rect.Y1
-		}
-		dx := float32(0)
-		if x < c.Rect.X0 {
-			dx = c.Rect.X0 - x
-		} else if x > c.Rect.X1 {
-			dx = x - c.Rect.X1
-		}
+	bestY0 := start
+	bestY0Score := float32(1e18)
+	haveY0 := false
+	for i := start; i < end; i++ {
+		c := p.Chars[i]
+		dx, dy := rectPointDist(c.Rect, x, y)
 		score := dy*8 + dx
 		if c.R == ' ' {
 			score += 0.4
+		}
+		if dy == 0 {
+			if !haveY0 || score < bestY0Score {
+				haveY0 = true
+				bestY0Score = score
+				bestY0 = i
+			}
 		}
 		if score < bestScore {
 			bestScore = score
 			best = i
 		}
+	}
+	if haveY0 {
+		best = bestY0
+		bestScore = bestY0Score
+	}
+	if best >= start && best < end {
+		c := p.Chars[best]
+		lastOnLine := best+1 == len(p.Chars) || p.Chars[best+1].Line != c.Line
+		if lastOnLine && x > c.Rect.X1 && !isVerticalStrip(c.Rect) {
+			best++
+		}
+	}
+	return best, bestScore
+}
+
+func (p *PageText) Hit(x, y float32) Locator {
+	if len(p.Chars) == 0 {
+		return Locator{Page: p.Page}
+	}
+	if len(p.regions) <= 1 {
+		idx, _ := p.hitRangeScore(x, y, 0, len(p.Chars))
+		return Locator{Page: p.Page, Offset: idx}
+	}
+	best := -1
+	bestScore := float32(1e18)
+	contained := false
+	for _, reg := range p.regions {
+		if reg.start >= reg.end {
+			continue
+		}
+		if x >= reg.rect.X0 && x <= reg.rect.X1 && y >= reg.rect.Y0 && y <= reg.rect.Y1 {
+			contained = true
+			idx, sc := p.hitRangeScore(x, y, reg.start, reg.end)
+			if sc < bestScore {
+				bestScore = sc
+				best = idx
+			}
+		}
+	}
+	if contained && best >= 0 {
+		return Locator{Page: p.Page, Offset: best}
+	}
+	bestRegDist2 := float32(1e30)
+	for _, reg := range p.regions {
+		if reg.start >= reg.end {
+			continue
+		}
+		dx, dy := rectPointDist(reg.rect, x, y)
+		d2 := dx*dx + dy*dy
+		if d2 < bestRegDist2 {
+			bestRegDist2 = d2
+		}
+	}
+	for _, reg := range p.regions {
+		if reg.start >= reg.end {
+			continue
+		}
+		dx, dy := rectPointDist(reg.rect, x, y)
+		d2 := dx*dx + dy*dy
+		if d2 <= bestRegDist2+1 {
+			idx, sc := p.hitRangeScore(x, y, reg.start, reg.end)
+			if sc < bestScore {
+				bestScore = sc
+				best = idx
+			}
+		}
+	}
+	if best < 0 {
+		best = 0
 	}
 	return Locator{Page: p.Page, Offset: best}
 }
