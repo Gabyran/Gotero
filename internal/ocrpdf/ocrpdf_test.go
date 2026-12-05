@@ -302,3 +302,54 @@ func TestRunRecognizeError(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestLinesToOCRWordsNormalizesLineHeights(t *testing.T) {
+	// Horizontal line with per-word tight pixel heights (x-height "sino"/"a" vs tall "original")
+	horiz := ocr.Line{
+		Text:   "sino a original y",
+		Bounds: image.Rect(100, 200, 500, 236),
+		Words: []ocr.Word{
+			{Text: "sino", Bounds: image.Rect(100, 210, 170, 230)},
+			{Text: "a", Bounds: image.Rect(185, 214, 205, 230)},
+			{Text: "original", Bounds: image.Rect(220, 200, 360, 236)},
+			{Text: "y", Bounds: image.Rect(375, 210, 395, 236)},
+		},
+	}
+	words := linesToOCRWords([]ocr.Line{horiz}, geom.Identity)
+	if len(words) != 4 {
+		t.Fatalf("words = %d", len(words))
+	}
+	for i, w := range words {
+		if w.Rect[1] != 200 || w.Rect[3] != 236 {
+			t.Fatalf("word %d %q vertical bounds = [%v,%v], want [200,236]", i, w.Text, w.Rect[1], w.Rect[3])
+		}
+	}
+
+	// Skewed line where vertical center drifts by > lineH/2 across the line
+	skew := ocr.Line{
+		Text:   "left mid right",
+		Bounds: image.Rect(100, 300, 700, 380),
+		Words: []ocr.Word{
+			{Text: "left", Bounds: image.Rect(100, 300, 200, 326)},
+			{Text: "mid", Bounds: image.Rect(320, 328, 420, 350)},
+			{Text: "right", Bounds: image.Rect(580, 354, 700, 380)},
+		},
+	}
+	skewWords := linesToOCRWords([]ocr.Line{skew}, geom.Identity)
+	if len(skewWords) != 3 {
+		t.Fatalf("skew words = %d", len(skewWords))
+	}
+	h0 := skewWords[0].Rect[3] - skewWords[0].Rect[1]
+	for i, w := range skewWords {
+		h := w.Rect[3] - w.Rect[1]
+		if math.Abs(h-h0) > 0.01 {
+			t.Fatalf("skew word %d height %v != %v", i, h, h0)
+		}
+		if h > 30 {
+			t.Fatalf("skew word %d height %v inflated by tilt", i, h)
+		}
+	}
+	if !(skewWords[0].Rect[1] < skewWords[1].Rect[1] && skewWords[1].Rect[1] < skewWords[2].Rect[1]) {
+		t.Fatalf("skew word vertical positions did not track tilt: %+v", skewWords)
+	}
+}

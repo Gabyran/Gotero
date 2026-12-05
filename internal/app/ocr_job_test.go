@@ -562,3 +562,61 @@ func TestOCRPageCharsCountsRunes(t *testing.T) {
 		}
 	}
 }
+
+func TestOCRResetsReadingModeAndReflowsNewText(t *testing.T) {
+	ocrSetAvailable(t, func() bool { return true })
+	a, path, att, key := ocrTestApp(t, "scanned.pdf")
+	_ = ocrTestReader(t, a, att, key, path)
+	tab := a.ocrTab(key)
+	if tab == nil {
+		t.Fatal("missing reader tab")
+	}
+	// Open reading mode before OCR -> scanned PDF has no text yet.
+	bi := a.biDocFor(tab)
+	bi.setMode(biModeRead)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		bi.mu.Lock()
+		failed := bi.failed
+		bi.mu.Unlock()
+		if failed == "notext" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	bi.mu.Lock()
+	if bi.failed != "notext" {
+		bi.mu.Unlock()
+		t.Fatalf("pre-OCR failed = %q, want notext", bi.failed)
+	}
+	bi.mu.Unlock()
+
+	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+		return []ocr.Line{
+			{Text: "Poesía de soledad y poesía de comunión", Bounds: image.Rect(100, 100, 700, 140)},
+		}, nil
+	})
+	a.startOCR(att, key, path, nil)
+	ocrWait(t, a, key)
+
+	if tab.bi == nil {
+		t.Fatal("reading mode was not restored after OCR")
+	}
+	if tab.bi == bi {
+		t.Fatal("stale pre-OCR biDoc was not replaced")
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		tab.bi.mu.Lock()
+		ready := tab.bi.ready
+		blocks := len(tab.bi.res.Blocks)
+		tab.bi.mu.Unlock()
+		if ready && blocks > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	tab.bi.mu.Lock()
+	defer tab.bi.mu.Unlock()
+	t.Fatalf("post-OCR reflow did not succeed: ready=%v failed=%q blocks=%d", tab.bi.ready, tab.bi.failed, len(tab.bi.res.Blocks))
+}
