@@ -456,6 +456,8 @@ func TestProtectedPrefsRejected(t *testing.T) {
 	protected := []string{
 		"sync.webdav.password",
 		"sync.webdav.username",
+		"sync.s3.accessKeyId",
+		"sync.s3.secretAccessKey",
 		"mcp.enabled",
 		"mcp.writeEnabled",
 		"ai.providers",

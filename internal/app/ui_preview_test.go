@@ -544,7 +544,7 @@ func TestUIPreviewRecording(t *testing.T) {
 				"配置坚果云 / Nextcloud WebDAV 地址、自动同步频率与冲突处理",
 				"06-settings-webdav-sync.png",
 				func() []byte {
-					if !settingsTT.HasText("用坚果云、Nextcloud 这类 WebDAV 网盘") {
+					if !settingsTT.HasText("用坚果云、InfiniCLOUD、Nextcloud 等 WebDAV 网盘") {
 						t.Fatalf("webdav sync pane missing: %v", settingsTT.Texts())
 					}
 					return rec.hold(settingsTT, 28)

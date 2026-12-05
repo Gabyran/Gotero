@@ -15,6 +15,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,8 +41,16 @@ type FileSyncer struct {
 	Files  FileStorage
 	Mode   FileMode
 	WebDAV *WebDAVClient
+	Remote RemoteStorage
 	Status func(Status)
 	Now    func() time.Time
+}
+
+func (f *FileSyncer) remote() RemoteStorage {
+	if f.Remote != nil {
+		return f.Remote
+	}
+	return WebDAVRemote(f.WebDAV)
 }
 
 func (f *FileSyncer) mode() FileMode {
@@ -66,7 +75,7 @@ func (f *FileSyncer) status(msg string) {
 
 func (f *FileSyncer) Sync(ctx context.Context, lib Library) (*FileReport, error) {
 	if f.mode() == FileModeWebDAV {
-		if f.Store == nil || f.Files == nil || f.WebDAV == nil {
+		if f.Store == nil || f.Files == nil || f.remote() == nil {
 			return nil, errors.New("sync: store, file storage and webdav client required")
 		}
 	} else if f.Client == nil || f.Store == nil || f.Files == nil {
@@ -108,7 +117,7 @@ func (f *FileSyncer) syncFile(ctx context.Context, lib Library, item *Object, in
 	remoteMD5 := info.MD5
 	remoteMTime := info.MTime
 	if f.mode() == FileModeWebDAV {
-		mtime, hash, ok, err := f.WebDAV.Properties(ctx, item.Key)
+		mtime, hash, ok, err := f.remote().Properties(ctx, item.Key)
 		if err != nil {
 			return err
 		}
@@ -185,7 +194,7 @@ func (f *FileSyncer) hashLocal(ctx context.Context, key string) (string, error) 
 func (f *FileSyncer) upload(ctx context.Context, lib Library, item *Object, info AttachmentInfo, localMD5 string, stat FileInfo, report *FileReport, webdavEnsured *bool) error {
 	if f.mode() == FileModeWebDAV {
 		if webdavEnsured != nil && !*webdavEnsured {
-			if err := f.WebDAV.EnsureRoot(ctx); err != nil {
+			if err := f.remote().EnsureRoot(ctx); err != nil {
 				return err
 			}
 			*webdavEnsured = true
@@ -372,7 +381,8 @@ func unzipFirst(data []byte) ([]byte, error) {
 }
 
 func (f *FileSyncer) uploadWebDAV(ctx context.Context, lib Library, item *Object, info AttachmentInfo, localMD5 string, stat FileInfo) error {
-	if f.WebDAV == nil {
+	rem := f.remote()
+	if rem == nil {
 		return errors.New("sync: webdav client not configured")
 	}
 	f.status("uploading file " + item.Key)
@@ -398,25 +408,26 @@ func (f *FileSyncer) uploadWebDAV(ctx context.Context, lib Library, item *Object
 	if err := zw.Close(); err != nil {
 		return err
 	}
-	if err := f.WebDAV.Put(ctx, item.Key+".zip", bytes.NewReader(buf.Bytes()), "application/zip"); err != nil {
+	if err := rem.Put(ctx, item.Key+".zip", bytes.NewReader(buf.Bytes()), "application/zip"); err != nil {
 		return err
 	}
 	mtime := stat.ModTime
 	if mtime == 0 {
 		mtime = f.now().UnixMilli()
 	}
-	if err := f.WebDAV.PutProperties(ctx, item.Key, mtime, localMD5); err != nil {
+	if err := rem.PutProperties(ctx, item.Key, mtime, localMD5); err != nil {
 		return err
 	}
 	return f.applyFileMetadata(ctx, lib, item, localMD5, mtime, 0)
 }
 
 func (f *FileSyncer) downloadWebDAV(ctx context.Context, item *Object, remoteMD5 string, remoteMTime int64) error {
-	if f.WebDAV == nil {
+	rem := f.remote()
+	if rem == nil {
 		return errors.New("sync: webdav client not configured")
 	}
 	f.status("downloading file " + item.Key)
-	r, err := f.WebDAV.Get(ctx, item.Key+".zip")
+	r, err := rem.Get(ctx, item.Key+".zip")
 	if err != nil {
 		return err
 	}
@@ -454,16 +465,91 @@ func (f *FileSyncer) downloadWebDAV(ctx context.Context, item *Object, remoteMD5
 	return nil
 }
 
+const defaultWebDAVUserAgent = "Gotero/1.0 (WebDAV)"
+
+var defaultWebDAVHTTPClient = newDefaultWebDAVHTTPClient()
+
+func webdavSameOrigin(a, b *url.URL) bool {
+	if strings.EqualFold(a.Host, b.Host) {
+		return true
+	}
+	if !strings.EqualFold(a.Hostname(), b.Hostname()) {
+		return false
+	}
+	defaultPort := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		if strings.EqualFold(u.Scheme, "https") {
+			return "443"
+		}
+		return "80"
+	}
+	// Allow http(:80) -> https(:443) upgrade on the same hostname.
+	if strings.EqualFold(b.Scheme, "http") && strings.EqualFold(a.Scheme, "https") &&
+		defaultPort(b) == "80" && defaultPort(a) == "443" {
+		return true
+	}
+	return defaultPort(a) == defaultPort(b)
+}
+
+func webdavCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("sync: webdav stopped after 10 redirects")
+	}
+	prev := via[len(via)-1]
+	// Never downgrade credentials over HTTPS -> HTTP, and never forward Basic Auth
+	// to unrelated hosts/ports (e.g. AList/OpenList 302 redirects to pre-signed OSS/S3 CDNs).
+	sameOrigin := webdavSameOrigin(req.URL, prev.URL)
+	downgrade := strings.EqualFold(prev.URL.Scheme, "https") && strings.EqualFold(req.URL.Scheme, "http")
+	if sameOrigin && !downgrade {
+		if auth := prev.Header.Get("Authorization"); auth != "" && req.Header.Get("Authorization") == "" {
+			req.Header.Set("Authorization", auth)
+		}
+		if depth := prev.Header.Get("Depth"); depth != "" && req.Header.Get("Depth") == "" {
+			req.Header.Set("Depth", depth)
+		}
+	} else {
+		req.Header.Del("Authorization")
+	}
+	if ua := prev.Header.Get("User-Agent"); ua != "" && req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", ua)
+	}
+	return nil
+}
+
 type WebDAVClient struct {
-	RootURL    string
-	Username   string
-	Password   string
-	HTTP       *http.Client
-	MaxRetries int
-	RetryBase  time.Duration
-	RetryMax   time.Duration
-	Sleep      func(ctx context.Context, d time.Duration) error
-	OnBackoff  func(d time.Duration)
+	RootURL              string
+	Username             string
+	Password             string
+	UserAgent            string
+	DisableDepthInfinity bool
+	HTTP                 *http.Client
+	MaxRetries           int
+	RetryBase            time.Duration
+	RetryMax             time.Duration
+	Sleep                func(ctx context.Context, d time.Duration) error
+	OnBackoff            func(d time.Duration)
+
+	depthNoInfinity *atomic.Bool
+	digest          *webdavDigestState
+}
+
+func (w *WebDAVClient) skipDepthInfinity() bool {
+	return w.DisableDepthInfinity || (w.depthNoInfinity != nil && w.depthNoInfinity.Load())
+}
+
+func (w *WebDAVClient) markNoDepthInfinity() {
+	if w.depthNoInfinity != nil {
+		w.depthNoInfinity.Store(true)
+	}
+}
+
+func (w *WebDAVClient) userAgent() string {
+	if strings.TrimSpace(w.UserAgent) != "" {
+		return w.UserAgent
+	}
+	return defaultWebDAVUserAgent
 }
 
 // DAVResource represents a single resource returned by WebDAV PROPFIND.
@@ -487,12 +573,55 @@ func (w *WebDAVClient) root() string {
 	return u
 }
 
+func (w *WebDAVClient) resolveURL(relPath string) (string, error) {
+	base := w.root()
+	if base == "" {
+		return "", errors.New("sync: webdav url not configured")
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", err
+	}
+	rel := strings.TrimPrefix(relPath, "/")
+	if rel == "" {
+		return u.String(), nil
+	}
+	trailingSlash := strings.HasSuffix(rel, "/")
+	parts := strings.Split(strings.TrimSuffix(rel, "/"), "/")
+	escaped := make([]string, 0, len(parts))
+	for _, seg := range parts {
+		if seg == "" || seg == "." {
+			continue
+		}
+		escaped = append(escaped, url.PathEscape(seg))
+	}
+	joined := strings.Join(escaped, "/")
+	if trailingSlash && joined != "" {
+		joined += "/"
+	}
+	baseEsc := u.EscapedPath()
+	if !strings.HasSuffix(baseEsc, "/") {
+		baseEsc += "/"
+	}
+	u.RawPath = baseEsc + joined
+	if unesc, uerr := url.PathUnescape(u.RawPath); uerr == nil {
+		u.Path = unesc
+	} else {
+		u.Path = u.RawPath
+	}
+	return u.String(), nil
+}
+
 // Sub returns a shallow copy of WebDAVClient scoped to subPath under RootURL.
 func (w *WebDAVClient) Sub(subPath string) *WebDAVClient {
 	cp := *w
 	clean := strings.Trim(subPath, "/")
 	if clean == "" {
 		cp.RootURL = w.root()
+		return &cp
+	}
+	if resolved, err := w.resolveURL(clean + "/"); err == nil {
+		cp.RootURL = resolved
 		return &cp
 	}
 	cp.RootURL = w.root() + clean + "/"
@@ -503,7 +632,7 @@ func (w *WebDAVClient) client() *http.Client {
 	if w.HTTP != nil {
 		return w.HTTP
 	}
-	return &http.Client{Timeout: 120 * time.Second}
+	return defaultWebDAVHTTPClient
 }
 
 func (w *WebDAVClient) maxRetries() int {
@@ -568,22 +697,39 @@ func (w *WebDAVClient) newRequest(ctx context.Context, method, uri string, body 
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", w.userAgent())
 	if w.Username != "" || w.Password != "" {
 		req.SetBasicAuth(w.Username, w.Password)
 	}
 	return req, nil
 }
 
+func isRetryableWebDAVStatus(code int) bool {
+	switch code {
+	case http.StatusTooManyRequests,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
+		return true
+	}
+	return false
+}
+
 func (w *WebDAVClient) doWithRetry(ctx context.Context, method, uri string, body []byte, contentType string, headers map[string]string) (*http.Response, error) {
 	retries := w.maxRetries()
-	for attempt := 0; attempt <= retries; attempt++ {
+	sendOnce := func(digestCh *webdavDigestChallenge) (*http.Response, error) {
 		var bodyReader io.Reader
-		if body != nil {
+		if body != nil || method == http.MethodPut {
 			bodyReader = bytes.NewReader(body)
 		}
 		req, err := w.newRequest(ctx, method, uri, bodyReader)
 		if err != nil {
 			return nil, err
+		}
+		if body != nil || method == http.MethodPut {
+			// Always send explicit Content-Length (never Transfer-Encoding: chunked)
+			// because InfiniCLOUD, Yandex, pCloud, Apache, and nginx reject chunked PUTs.
+			req.ContentLength = int64(len(body))
 		}
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
@@ -591,7 +737,26 @@ func (w *WebDAVClient) doWithRetry(ctx context.Context, method, uri string, body
 		for k, v := range headers {
 			req.Header.Set(k, v)
 		}
-		resp, err := w.client().Do(req)
+		if digestCh != nil && (w.Username != "" || w.Password != "") {
+			authHeader, aerr := digestCh.authorize(req, w.Username, w.Password, w.digest.nextNC(), "")
+			if aerr == nil {
+				req.Header.Set("Authorization", authHeader)
+			}
+		}
+		return w.client().Do(req)
+	}
+
+	for attempt := 0; attempt <= retries; attempt++ {
+		initialCh := w.digest.current()
+		resp, err := sendOnce(initialCh)
+		if err == nil && resp.StatusCode == http.StatusUnauthorized && (w.Username != "" || w.Password != "") {
+			if ch, ok := parseDigestChallenge(resp.Header.Values("WWW-Authenticate")); ok && (initialCh == nil || ch.stale) {
+				io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+				resp.Body.Close()
+				w.digest.set(ch)
+				resp, err = sendOnce(ch)
+			}
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -604,7 +769,7 @@ func (w *WebDAVClient) doWithRetry(ctx context.Context, method, uri string, body
 			}
 			continue
 		}
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		if isRetryableWebDAVStatus(resp.StatusCode) {
 			if attempt < retries {
 				delay := w.retryDelay(attempt)
 				if ra, ok := parseWebDAVRetryAfter(resp.Header.Get("Retry-After"), time.Now()); ok {
@@ -626,6 +791,25 @@ func (w *WebDAVClient) doWithRetry(ctx context.Context, method, uri string, body
 	return nil, errors.New("sync: webdav retry loop exhausted")
 }
 
+func (w *WebDAVClient) dirExists(ctx context.Context, uri string) (bool, error) {
+	resp, err := w.doWithRetry(ctx, "PROPFIND", uri, []byte(propfindRequestBody), "application/xml; charset=utf-8", map[string]string{
+		"Depth": "0",
+	})
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	switch resp.StatusCode {
+	case http.StatusMultiStatus, http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	default:
+		return false, &APIError{Status: resp.StatusCode, Method: "PROPFIND", URL: uri, Body: string(data)}
+	}
+}
+
 func (w *WebDAVClient) mkcol(ctx context.Context, uri string) error {
 	resp, err := w.doWithRetry(ctx, "MKCOL", uri, nil, "", nil)
 	if err != nil {
@@ -636,12 +820,80 @@ func (w *WebDAVClient) mkcol(ctx context.Context, uri string) error {
 	switch resp.StatusCode {
 	case 200, 201, 204, 301, 405:
 		return nil
+	case 302, 307, 308, 403, 409:
+		// InfiniCLOUD, Jianguoyun, Nextcloud, Koofr, Yandex, and Synology often
+		// return 403/409/302 on MKCOL against an already-existing mount root
+		// (e.g. /dav/ or /). Confirm existence via PROPFIND Depth: 0 before failing.
+		if exists, derr := w.dirExists(ctx, uri); derr == nil && exists {
+			return nil
+		}
 	}
 	return &APIError{Status: resp.StatusCode, Method: "MKCOL", URL: uri, Body: string(data)}
 }
 
 func (w *WebDAVClient) EnsureRoot(ctx context.Context) error {
-	return w.mkcol(ctx, w.root())
+	rootURI, err := w.resolveURL("")
+	if err != nil {
+		return err
+	}
+	err = w.mkcol(ctx, rootURI)
+	if err == nil {
+		return nil
+	}
+	if !IsStatus(err, http.StatusConflict) {
+		return err
+	}
+	// HTTP 409 on MKCOL indicates an intermediate parent directory in RootURL
+	// does not exist yet (e.g. /dav/Academic/Gotero/). Walk upward until we
+	// find an existing ancestor collection, then MKCOL each missing level.
+	parsed, perr := url.Parse(rootURI)
+	if perr != nil {
+		return err
+	}
+	trimmed := strings.Trim(parsed.Path, "/")
+	if trimmed == "" {
+		return err
+	}
+	segs := strings.Split(trimmed, "/")
+	buildAncestor := func(n int) string {
+		cp := *parsed
+		if n == 0 {
+			cp.Path = "/"
+			cp.RawPath = "/"
+			return cp.String()
+		}
+		esc := make([]string, n)
+		for i := 0; i < n; i++ {
+			esc[i] = url.PathEscape(segs[i])
+		}
+		cp.RawPath = "/" + strings.Join(esc, "/") + "/"
+		cp.Path = "/" + strings.Join(segs[:n], "/") + "/"
+		return cp.String()
+	}
+
+	existingIdx := -1
+	for i := len(segs) - 1; i >= 0; i-- {
+		exists, derr := w.dirExists(ctx, buildAncestor(i))
+		if derr != nil {
+			if IsStatus(derr, http.StatusUnauthorized) {
+				return derr
+			}
+			continue
+		}
+		if exists {
+			existingIdx = i
+			break
+		}
+	}
+	if existingIdx < 0 {
+		return err
+	}
+	for j := existingIdx + 1; j <= len(segs); j++ {
+		if merr := w.mkcol(ctx, buildAncestor(j)); merr != nil {
+			return merr
+		}
+	}
+	return nil
 }
 
 // EnsureDir ensures relPath (and each intermediate parent directory under RootURL) exists.
@@ -654,13 +906,17 @@ func (w *WebDAVClient) EnsureDir(ctx context.Context, relPath string) error {
 		return nil
 	}
 	parts := strings.Split(clean, "/")
-	cur := w.root()
+	var built []string
 	for _, seg := range parts {
 		if seg == "" || seg == "." {
 			continue
 		}
-		cur += seg + "/"
-		if err := w.mkcol(ctx, cur); err != nil {
+		built = append(built, seg)
+		uri, err := w.resolveURL(strings.Join(built, "/") + "/")
+		if err != nil {
+			return err
+		}
+		if err := w.mkcol(ctx, uri); err != nil {
 			return err
 		}
 	}
@@ -680,7 +936,10 @@ func (w *WebDAVClient) Put(ctx context.Context, name string, body io.Reader, con
 }
 
 func (w *WebDAVClient) PutBytes(ctx context.Context, name string, data []byte, contentType string) error {
-	uri := w.root() + strings.TrimPrefix(name, "/")
+	uri, err := w.resolveURL(name)
+	if err != nil {
+		return err
+	}
 	resp, err := w.doWithRetry(ctx, http.MethodPut, uri, data, contentType, nil)
 	if err != nil {
 		return err
@@ -694,7 +953,10 @@ func (w *WebDAVClient) PutBytes(ctx context.Context, name string, data []byte, c
 }
 
 func (w *WebDAVClient) Get(ctx context.Context, name string) (io.ReadCloser, error) {
-	uri := w.root() + strings.TrimPrefix(name, "/")
+	uri, err := w.resolveURL(name)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := w.doWithRetry(ctx, http.MethodGet, uri, nil, "", nil)
 	if err != nil {
 		return nil, err
@@ -717,7 +979,10 @@ func (w *WebDAVClient) GetBytes(ctx context.Context, name string) ([]byte, error
 }
 
 func (w *WebDAVClient) Delete(ctx context.Context, name string) error {
-	uri := w.root() + strings.TrimPrefix(name, "/")
+	uri, err := w.resolveURL(name)
+	if err != nil {
+		return err
+	}
 	resp, err := w.doWithRetry(ctx, http.MethodDelete, uri, nil, "", nil)
 	if err != nil {
 		return err
@@ -763,7 +1028,10 @@ func (w *WebDAVClient) Propfind(ctx context.Context, relPath, depth string) ([]D
 	if depth == "" {
 		depth = "1"
 	}
-	uri := w.root() + strings.TrimPrefix(relPath, "/")
+	uri, err := w.resolveURL(relPath)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := w.doWithRetry(ctx, "PROPFIND", uri, []byte(propfindRequestBody), "application/xml; charset=utf-8", map[string]string{
 		"Depth": depth,
 	})
@@ -778,6 +1046,7 @@ func (w *WebDAVClient) Propfind(ctx context.Context, relPath, depth string) ([]D
 	if resp.StatusCode != 207 && resp.StatusCode != 200 {
 		return nil, &APIError{Status: resp.StatusCode, Method: "PROPFIND", URL: uri, Body: string(data)}
 	}
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	var ms propfindMultistatus
 	if err := xml.Unmarshal(data, &ms); err != nil {
 		return nil, fmt.Errorf("sync: decode propfind xml: %w", err)
@@ -788,9 +1057,10 @@ func (w *WebDAVClient) Propfind(ctx context.Context, relPath, depth string) ([]D
 	}
 	resources := make([]DAVResource, 0, len(ms.Responses))
 	for _, r := range ms.Responses {
+		trimmedHref := strings.TrimSpace(r.Href)
 		res := DAVResource{
-			Href: r.Href,
-			Path: normalizeDAVHref(r.Href, basePath),
+			Href: trimmedHref,
+			Path: normalizeDAVHref(trimmedHref, basePath),
 		}
 		for _, ps := range r.Propstats {
 			if ps.Status != "" && !strings.Contains(ps.Status, "200") {
@@ -811,7 +1081,7 @@ func (w *WebDAVClient) Propfind(ctx context.Context, relPath, depth string) ([]D
 				}
 			}
 		}
-		if res.IsDir || strings.HasSuffix(r.Href, "/") {
+		if res.IsDir || strings.HasSuffix(trimmedHref, "/") {
 			res.IsDir = true
 		}
 		resources = append(resources, res)
@@ -820,15 +1090,24 @@ func (w *WebDAVClient) Propfind(ctx context.Context, relPath, depth string) ([]D
 }
 
 func normalizeDAVHref(href, basePath string) string {
+	href = strings.TrimSpace(href)
 	p := href
 	if u, err := url.Parse(href); err == nil && u.Path != "" {
 		p = u.Path
+	} else if unesc, err := url.PathUnescape(href); err == nil {
+		p = unesc
 	}
-	if basePath != "" && strings.HasPrefix(p, basePath) {
-		p = strings.TrimPrefix(p, basePath)
+	cleanP := path.Clean("/" + p)
+	cleanBase := path.Clean("/" + basePath)
+	if cleanBase != "/" {
+		if cleanP == cleanBase {
+			return ""
+		}
+		if strings.HasPrefix(cleanP, cleanBase+"/") {
+			cleanP = strings.TrimPrefix(cleanP, cleanBase+"/")
+		}
 	}
-	p = path.Clean("/" + p)
-	return strings.TrimPrefix(p, "/")
+	return strings.TrimPrefix(cleanP, "/")
 }
 
 type webdavProperties struct {

@@ -812,6 +812,8 @@ func isProtectedPrefKey(key string) bool {
 		"ai.providers":          true,
 		"sync.webdav.password":  true,
 		"sync.webdav.username":  true,
+		"sync.s3.accesskeyid":   true,
+		"sync.s3.secretaccesskey": true,
 		"jrank.easyscholarkey":  true,
 		"search.googlebookskey": true,
 	}

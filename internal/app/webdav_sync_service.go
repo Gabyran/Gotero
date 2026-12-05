@@ -21,16 +21,30 @@ import (
 )
 
 const (
+	prefSyncBackend       = "sync.backend"
 	prefWebDAVEnabled     = "sync.webdav.enabled"
+	prefWebDAVProvider    = "sync.webdav.provider"
 	prefWebDAVURL         = "sync.webdav.url"
 	prefWebDAVUsername    = "sync.webdav.username"
 	prefWebDAVPassword    = "sync.webdav.password"
 	prefWebDAVAuto        = "sync.webdav.auto"
 	prefWebDAVIntervalSec = "sync.webdav.intervalSec"
 
+	prefS3Provider        = "sync.s3.provider"
+	prefS3Endpoint        = "sync.s3.endpoint"
+	prefS3Bucket          = "sync.s3.bucket"
+	prefS3Prefix          = "sync.s3.prefix"
+	prefS3Region          = "sync.s3.region"
+	prefS3AccessKeyID     = "sync.s3.accessKeyId"
+	prefS3SecretAccessKey = "sync.s3.secretAccessKey"
+	prefS3PathStyle       = "sync.s3.pathStyle"
+
 	prefWebDAVInitializedURL = "sync.webdav.initializedURL"
 	prefWebDAVLastSyncAt     = "sync.webdav.lastSyncAt"
 	prefWebDAVLastSummary    = "sync.webdav.lastSummary"
+
+	syncBackendWebDAV = "webdav"
+	syncBackendS3     = "s3"
 
 	defaultWebDAVIntervalSec = 300
 	minWebDAVIntervalSec     = 10
@@ -106,15 +120,47 @@ func NewStoreWebDAVSyncer(st *store.Store, dbPath string, client *sync.WebDAVCli
 	}
 }
 
+// NewStoreRemoteSyncer adapts sync.WebDAVFullSyncer to *store.Store over any
+// sync.RemoteStorage backend (WebDAV or S3-compatible object storage).
+func NewStoreRemoteSyncer(st *store.Store, dbPath string, remote sync.RemoteStorage, opts ...WebDAVSyncOptions) *sync.WebDAVFullSyncer {
+	var opt WebDAVSyncOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+	var files sync.FileStorage = st
+	if opt.Files != nil {
+		files = opt.Files
+	}
+	return &sync.WebDAVFullSyncer{
+		Store:     st,
+		Conflicts: storeConflictRecorder{st: st},
+		Remote:    remote,
+		Files:     files,
+		DBPath:    dbPath,
+		Now:       opt.Now,
+	}
+}
+
 type webdavSyncState struct {
 	mu   gosync.Mutex
 	opts WebDAVSyncOptions
 
 	loaded        bool
+	backend       string
+	providerID    sync.WebDAVProviderID
 	urlInput      string
 	userInput     string
 	passInput     string
 	intervalLabel string
+
+	s3ProviderID sync.S3ProviderID
+	s3Endpoint   string
+	s3Bucket     string
+	s3Prefix     string
+	s3Region     string
+	s3AccessKey  string
+	s3SecretKey  string
+	s3PathStyle  bool
 
 	busy       bool
 	phaseText  string
@@ -226,6 +272,9 @@ func normalizeWebDAVURL(raw string) string {
 	if u == "" {
 		return ""
 	}
+	if norm, err := sync.NormalizeWebDAVURL(u); err == nil {
+		return norm
+	}
 	if !strings.HasSuffix(u, "/") {
 		u += "/"
 	}
@@ -273,21 +322,73 @@ func replaceSecretVariants(msg, username, secret string) string {
 	return out
 }
 
+func (a *App) syncBackend() string {
+	if a.st != nil {
+		if strings.EqualFold(strings.TrimSpace(a.st.Pref(prefSyncBackend, "")), syncBackendS3) {
+			return syncBackendS3
+		}
+	}
+	a.webdavSync.mu.Lock()
+	b := a.webdavSync.backend
+	a.webdavSync.mu.Unlock()
+	if b == syncBackendS3 {
+		return syncBackendS3
+	}
+	return syncBackendWebDAV
+}
+
+func (a *App) webdavTargetKey() string {
+	s := &a.webdavSync
+	if a.syncBackend() == syncBackendS3 {
+		bucket := strings.TrimSpace(s.s3Bucket)
+		if bucket == "" {
+			return ""
+		}
+		cfg := sync.S3Config{
+			Endpoint: strings.TrimSpace(s.s3Endpoint),
+			Bucket:   bucket,
+			Prefix:   strings.TrimSpace(s.s3Prefix),
+		}
+		if norm, err := sync.NormalizeS3Config(sync.S3Config{
+			Endpoint:        cfg.Endpoint,
+			Bucket:          cfg.Bucket,
+			Prefix:          cfg.Prefix,
+			Region:          "auto",
+			AccessKeyID:     "k",
+			SecretAccessKey: "s",
+		}); err == nil {
+			return norm.CanonicalKey()
+		}
+		return cfg.CanonicalKey()
+	}
+	return normalizeWebDAVURL(s.urlInput)
+}
+
 func (a *App) webdavRedact(msg string) string {
-	var rawURL, user, pass string
+	var rawURL, user, pass, s3Key, s3Secret string
 	if a.st != nil {
 		rawURL = a.st.Pref(prefWebDAVURL, "")
 		user = a.st.Pref(prefWebDAVUsername, "")
 		pass = a.st.Pref(prefWebDAVPassword, "")
+		s3Key = a.st.Pref(prefS3AccessKeyID, "")
+		s3Secret = a.st.Pref(prefS3SecretAccessKey, "")
 	}
 	a.webdavSync.mu.Lock()
 	inURL := a.webdavSync.urlInput
 	inUser := a.webdavSync.userInput
 	inPass := a.webdavSync.passInput
+	inS3Key := a.webdavSync.s3AccessKey
+	inS3Secret := a.webdavSync.s3SecretKey
 	a.webdavSync.mu.Unlock()
 
 	out := redactWebDAVSecrets(msg, rawURL, user, pass)
 	out = redactWebDAVSecrets(out, inURL, inUser, inPass)
+	if s3Secret != "" {
+		out = replaceSecretVariants(out, s3Key, s3Secret)
+	}
+	if inS3Secret != "" {
+		out = replaceSecretVariants(out, inS3Key, inS3Secret)
+	}
 	return out
 }
 
@@ -306,15 +407,66 @@ func (a *App) webdavFormatError(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return tr("连接超时，请检查网盘地址或网络状况")
 	}
+	if errors.Is(err, sync.ErrWebDAVStalled) {
+		return tr("网盘传输长时间无响应，请检查网络状况后重试")
+	}
+	switch {
+	case errors.Is(err, sync.ErrWebDAVEmptyURL):
+		return tr("请先填写 WebDAV 网盘地址")
+	case errors.Is(err, sync.ErrWebDAVPlaceholderURL):
+		return tr("请将网盘地址中的占位符替换为你的实际节点或用户名")
+	case errors.Is(err, sync.ErrWebDAVInfiniCloudPortalURL):
+		return tr("这是 InfiniCLOUD 网页入口，请在 My Page → Apps Connection 复制专属 WebDAV 地址（形如 https://节点.teracloud.jp/dav/）")
+	case errors.Is(err, sync.ErrWebDAVInvalidURL):
+		return tr("网盘地址格式不正确，请填写以 https:// 开头的完整地址")
+	case errors.Is(err, sync.ErrS3EmptyBucket):
+		return tr("请先填写存储桶（Bucket）名称")
+	case errors.Is(err, sync.ErrS3InvalidBucket):
+		return tr("存储桶名称格式不正确，请勿包含空格或斜杠")
+	case errors.Is(err, sync.ErrS3InvalidEndpoint):
+		return tr("Endpoint 地址格式不正确，请填写以 https:// 开头的完整地址")
+	case errors.Is(err, sync.ErrS3PlaceholderValue):
+		return tr("请将配置中的占位符替换为你的实际账号 ID、区域或存储桶名")
+	case errors.Is(err, sync.ErrS3MissingAccessKey):
+		return tr("请填写 Access Key ID")
+	case errors.Is(err, sync.ErrS3MissingSecretKey):
+		return tr("请填写 Secret Access Key")
+	}
+	var s3Err *sync.S3Error
+	if errors.As(err, &s3Err) {
+		switch s3Err.Code {
+		case "InvalidAccessKeyId", "SignatureDoesNotMatch":
+			return trf("认证失败：请检查 Access Key ID 与 Secret Access Key 是否正确（%s）", s3Err.Code)
+		case "NoSuchBucket":
+			return tr("存储桶（Bucket）不存在，请检查名称及 Endpoint 地址（NoSuchBucket）")
+		case "AccessDenied":
+			return tr("存储桶访问被拒绝：请检查密钥是否具备该桶的读写与列举权限（AccessDenied）")
+		case "RequestTimeTooSkewed":
+			return tr("本机系统时间与服务端偏差过大，请校准系统时钟后重试（RequestTimeTooSkewed）")
+		case "PermanentRedirect", "AuthorizationHeaderMalformed":
+			return trf("区域（Region）或 Endpoint 与该存储桶不匹配，请核对配置（%s）", s3Err.Code)
+		}
+	}
 	var apiErr *sync.APIError
 	if errors.As(err, &apiErr) {
 		switch apiErr.Status {
-		case http.StatusUnauthorized, http.StatusForbidden:
+		case http.StatusUnauthorized:
 			return trf("认证失败：请检查用户名与应用密码是否正确（HTTP %d）", apiErr.Status)
+		case http.StatusForbidden:
+			if apiErr.Method == "MKCOL" {
+				return trf("访问被拒绝：网盘不允许创建该目录，请先在网盘中手动建好目录，或改填已有目录并检查空间配额（HTTP %d）", apiErr.Status)
+			}
+			return trf("访问被拒绝：请检查该网盘是否已开启 WebDAV 或应用连接权限、目录读写权限及剩余空间（HTTP %d）", apiErr.Status)
 		case http.StatusNotFound:
 			return tr("网盘路径不存在，请检查网盘地址（HTTP 404）")
+		case http.StatusMethodNotAllowed:
+			return tr("服务器不支持 WebDAV 请求，请确认填写的是 WebDAV 专用地址而非网页登录地址（HTTP 405）")
+		case http.StatusConflict:
+			return tr("网盘父级目录不存在，请先在网盘中创建对应目录或检查地址（HTTP 409）")
 		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 			return trf("网盘服务繁忙或触发限流，请稍后再试（HTTP %d）", apiErr.Status)
+		case http.StatusInsufficientStorage:
+			return tr("网盘存储空间不足（HTTP 507）")
 		default:
 			return trf("网盘请求失败（HTTP %d）", apiErr.Status)
 		}
@@ -336,12 +488,46 @@ func (a *App) webdavLoadState() {
 		return
 	}
 	s.loaded = true
+	if strings.EqualFold(strings.TrimSpace(a.st.Pref(prefSyncBackend, "")), syncBackendS3) {
+		s.backend = syncBackendS3
+	} else {
+		s.backend = syncBackendWebDAV
+	}
 	s.urlInput = a.st.Pref(prefWebDAVURL, "")
 	if strings.TrimSpace(s.urlInput) == "" && s.opts.MockURL != "" {
 		s.urlInput = s.opts.MockURL
 	}
+	savedProv := sync.WebDAVProviderID(strings.TrimSpace(a.st.Pref(prefWebDAVProvider, "")))
+	if p, ok := sync.WebDAVProviderByID(savedProv); ok {
+		s.providerID = p.ID
+	} else if strings.TrimSpace(s.urlInput) != "" {
+		s.providerID = sync.DetectWebDAVProvider(s.urlInput).ID
+	} else {
+		s.providerID = sync.WebDAVProviderJianguoyun
+	}
 	s.userInput = a.st.Pref(prefWebDAVUsername, "")
 	s.passInput = a.st.Pref(prefWebDAVPassword, "")
+
+	s.s3Endpoint = a.st.Pref(prefS3Endpoint, "")
+	s.s3Bucket = a.st.Pref(prefS3Bucket, "")
+	s.s3Prefix = a.st.Pref(prefS3Prefix, "")
+	s.s3Region = a.st.Pref(prefS3Region, "")
+	s.s3AccessKey = a.st.Pref(prefS3AccessKeyID, "")
+	s.s3SecretKey = a.st.Pref(prefS3SecretAccessKey, "")
+	savedS3Prov := sync.S3ProviderID(strings.TrimSpace(a.st.Pref(prefS3Provider, "")))
+	if p, ok := sync.S3ProviderByID(savedS3Prov); ok {
+		s.s3ProviderID = p.ID
+	} else if strings.TrimSpace(s.s3Endpoint) != "" {
+		s.s3ProviderID = sync.DetectS3Provider(s.s3Endpoint).ID
+	} else {
+		s.s3ProviderID = sync.S3ProviderR2
+	}
+	defaultPS := false
+	if p, ok := sync.S3ProviderByID(s.s3ProviderID); ok {
+		defaultPS = p.DefaultPathStyle
+	}
+	s.s3PathStyle = a.st.PrefBool(prefS3PathStyle, defaultPS)
+
 	s.intervalLabel = webdavIntervalOptionLabel(a.webdavIntervalSec())
 	if s.wizardChoice == "" {
 		s.wizardChoice = webdavWizardMerge
@@ -356,31 +542,57 @@ func (a *App) webdavSaveCredentials() {
 	}
 	s := &a.webdavSync
 	s.mu.Lock()
+	backend := s.backend
 	u := strings.TrimSpace(s.urlInput)
 	user := strings.TrimSpace(s.userInput)
 	pass := s.passInput
+	prov := s.providerID
+
+	s3Prov := s.s3ProviderID
+	s3Ep := strings.TrimSpace(s.s3Endpoint)
+	s3Bucket := strings.TrimSpace(s.s3Bucket)
+	s3Prefix := strings.TrimSpace(s.s3Prefix)
+	s3Region := strings.TrimSpace(s.s3Region)
+	s3AK := strings.TrimSpace(s.s3AccessKey)
+	s3SK := s.s3SecretKey
+	s3PS := s.s3PathStyle
 	s.mu.Unlock()
 
+	if backend == "" {
+		backend = syncBackendWebDAV
+	}
+	_ = a.st.SetPref(prefSyncBackend, backend)
+	if prov != "" {
+		_ = a.st.SetPref(prefWebDAVProvider, string(prov))
+	}
 	_ = a.st.SetPref(prefWebDAVURL, u)
 	_ = a.st.SetPref(prefWebDAVUsername, user)
 	_ = a.st.SetPref(prefWebDAVPassword, pass)
+
+	if s3Prov != "" {
+		_ = a.st.SetPref(prefS3Provider, string(s3Prov))
+	}
+	_ = a.st.SetPref(prefS3Endpoint, s3Ep)
+	_ = a.st.SetPref(prefS3Bucket, s3Bucket)
+	_ = a.st.SetPref(prefS3Prefix, s3Prefix)
+	_ = a.st.SetPref(prefS3Region, s3Region)
+	_ = a.st.SetPref(prefS3AccessKeyID, s3AK)
+	_ = a.st.SetPref(prefS3SecretAccessKey, s3SK)
+	_ = a.st.SetPref(prefS3PathStyle, boolPref(s3PS))
 }
 
 func (a *App) webdavBuildClient() (*sync.WebDAVClient, string, error) {
 	rawURL := a.webdavEffectiveURL()
-	normURL := normalizeWebDAVURL(rawURL)
-	if normURL == "" {
-		return nil, "", errors.New(tr("请先填写 WebDAV 网盘地址"))
-	}
-	parsed, err := url.Parse(normURL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return nil, "", errors.New(tr("网盘地址格式不正确，请填写以 https:// 开头的完整地址"))
+	normURL, err := sync.NormalizeWebDAVURL(rawURL)
+	if err != nil {
+		return nil, "", errors.New(a.webdavFormatError(err))
 	}
 
-	var user, pass string
+	var user, pass, savedProv string
 	if a.st != nil {
 		user = strings.TrimSpace(a.st.Pref(prefWebDAVUsername, ""))
 		pass = a.st.Pref(prefWebDAVPassword, "")
+		savedProv = strings.TrimSpace(a.st.Pref(prefWebDAVProvider, ""))
 	}
 
 	a.webdavSync.mu.Lock()
@@ -395,21 +607,71 @@ func (a *App) webdavBuildClient() (*sync.WebDAVClient, string, error) {
 		return c, normURL, nil
 	}
 
-	client := &sync.WebDAVClient{
-		RootURL:  normURL,
-		Username: user,
-		Password: pass,
-		HTTP:     opts.HTTPClient,
+	client := sync.NewWebDAVClient(normURL, user, pass)
+	if !client.DisableDepthInfinity && savedProv != "" {
+		if prov, ok := sync.WebDAVProviderByID(sync.WebDAVProviderID(savedProv)); ok && prov.DisableDepthInfinity {
+			// Only inherit saved provider's finite-depth hint when URL wasn't already
+			// classified as a different provider (e.g. self-hosted Nextcloud/Synology/AList).
+			if sync.DetectWebDAVProvider(normURL).ID == sync.WebDAVProviderCustom && prov.ID != sync.WebDAVProviderCustom {
+				// Avoid changing behavior for loopback test servers unless explicitly selected.
+				if parsed, perr := url.Parse(normURL); perr == nil && !isLoopbackHost(parsed.Hostname()) {
+					client.DisableDepthInfinity = true
+				}
+			}
+		}
 	}
+	client.HTTP = opts.HTTPClient
 	return client, normURL, nil
 }
 
-func (a *App) webdavNewSyncer(client *sync.WebDAVClient) *sync.WebDAVFullSyncer {
+func isLoopbackHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
+
+func (a *App) webdavBuildRemote() (sync.RemoteStorage, string, string, error) {
+	if a.syncBackend() == syncBackendS3 {
+		var raw sync.S3Config
+		if a.st != nil {
+			raw = sync.S3Config{
+				Endpoint:        a.st.Pref(prefS3Endpoint, ""),
+				Bucket:          a.st.Pref(prefS3Bucket, ""),
+				Prefix:          a.st.Pref(prefS3Prefix, ""),
+				Region:          a.st.Pref(prefS3Region, ""),
+				AccessKeyID:     a.st.Pref(prefS3AccessKeyID, ""),
+				SecretAccessKey: a.st.Pref(prefS3SecretAccessKey, ""),
+				PathStyle:       a.st.PrefBool(prefS3PathStyle, false),
+			}
+		}
+		cfg, err := sync.NormalizeS3Config(raw)
+		if err != nil {
+			return nil, "", "", errors.New(a.webdavFormatError(err))
+		}
+		a.webdavSync.mu.Lock()
+		opts := a.webdavSync.opts
+		a.webdavSync.mu.Unlock()
+
+		client := sync.NewS3Client(cfg)
+		client.HTTP = opts.HTTPClient
+		targetKey := cfg.CanonicalKey()
+		logDesc := fmt.Sprintf("backend=s3 target=%s accessKey=%s secret=***", targetKey, cfg.AccessKeyID)
+		return client, targetKey, logDesc, nil
+	}
+
+	client, normURL, err := a.webdavBuildClient()
+	if err != nil {
+		return nil, "", "", err
+	}
+	logDesc := fmt.Sprintf("backend=webdav url=%s user=%s password=***", normURL, client.Username)
+	return sync.WebDAVRemote(client), normURL, logDesc, nil
+}
+
+func (a *App) webdavNewRemoteSyncer(remote sync.RemoteStorage) *sync.WebDAVFullSyncer {
 	a.webdavSync.mu.Lock()
 	opts := a.webdavSync.opts
 	a.webdavSync.mu.Unlock()
 
-	syncer := NewStoreWebDAVSyncer(a.st, a.webdavDBPath(), client, opts)
+	syncer := NewStoreRemoteSyncer(a.st, a.webdavDBPath(), remote, opts)
 	syncer.Status = func(st sync.Status) {
 		phaseLabel := webdavPhaseChinese(st.Phase)
 		if phaseLabel == "" {
@@ -423,6 +685,10 @@ func (a *App) webdavNewSyncer(client *sync.WebDAVClient) *sync.WebDAVFullSyncer 
 		})
 	}
 	return syncer
+}
+
+func (a *App) webdavNewSyncer(client *sync.WebDAVClient) *sync.WebDAVFullSyncer {
+	return a.webdavNewRemoteSyncer(sync.WebDAVRemote(client))
 }
 
 func webdavPhaseChinese(p sync.Phase) string {
@@ -496,8 +762,8 @@ func (a *App) webdavMarkFirstSyncDone(normURL string) {
 	_ = a.st.SetPref(prefWebDAVInitializedURL, normalizeWebDAVURL(normURL))
 }
 
-func (a *App) webdavProbeRemoteHasData(ctx context.Context, client *sync.WebDAVClient) (bool, error) {
-	resources, err := client.Propfind(ctx, sync.SyncRootDir+"/", "1")
+func (a *App) webdavProbeRemoteHasData(ctx context.Context, remote sync.RemoteStorage) (bool, error) {
+	resources, err := remote.List(ctx, sync.SyncRootDir+"/", false)
 	if err != nil {
 		if !sync.IsStatus(err, http.StatusNotFound) {
 			return false, err
@@ -511,7 +777,7 @@ func (a *App) webdavProbeRemoteHasData(ctx context.Context, client *sync.WebDAVC
 		}
 	}
 
-	fileRes, ferr := client.Sub("zotero").Propfind(ctx, "", "1")
+	fileRes, ferr := remote.Sub("zotero").List(ctx, "", false)
 	if ferr != nil {
 		if sync.IsStatus(ferr, http.StatusNotFound) {
 			return false, nil
@@ -614,6 +880,10 @@ func formatWebDAVReportSummary(rep *sync.WebDAVSyncReport) string {
 }
 
 func (a *App) webdavBeginAsync() (context.Context, func(), bool) {
+	return a.webdavBeginAsyncWithTimeout(15 * time.Minute)
+}
+
+func (a *App) webdavBeginAsyncWithTimeout(timeout time.Duration) (context.Context, func(), bool) {
 	s := &a.webdavSync
 	s.mu.Lock()
 	if s.busy {
@@ -623,7 +893,7 @@ func (a *App) webdavBeginAsync() (context.Context, func(), bool) {
 	s.busy = true
 	s.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	s.activeMu.Lock()
 	s.activeAbort = cancel
 	s.activeMu.Unlock()
@@ -645,11 +915,11 @@ func (a *App) webdavInvalidateUI() {
 	}
 }
 
-// webdavVerifyConnection checks WebDAV connectivity and permissions via
-// EnsureRoot + Propfind and checks whether first-connection wizard is needed.
+// webdavVerifyConnection checks WebDAV/S3 connectivity and permissions and
+// checks whether first-connection wizard is needed.
 func (a *App) webdavVerifyConnection() {
 	a.webdavSaveCredentials()
-	client, normURL, err := a.webdavBuildClient()
+	remote, targetKey, logDesc, err := a.webdavBuildRemote()
 	if err != nil {
 		a.webdavSync.mu.Lock()
 		a.webdavSync.verifyMsg = err.Error()
@@ -659,7 +929,7 @@ func (a *App) webdavVerifyConnection() {
 		return
 	}
 
-	ctx, done, ok := a.webdavBeginAsync()
+	ctx, done, ok := a.webdavBeginAsyncWithTimeout(45 * time.Second)
 	if !ok {
 		return
 	}
@@ -670,22 +940,22 @@ func (a *App) webdavVerifyConnection() {
 	a.webdavSync.mu.Unlock()
 	a.webdavInvalidateUI()
 
-	a.webdavLogf("webdav verify start: url=%s user=%s password=***", normURL, client.Username)
+	a.webdavLogf("sync verify start: %s", logDesc)
 
 	a.bg(func() {
 		defer done()
-		vErr := client.EnsureRoot(ctx)
+		vErr := remote.EnsureRoot(ctx)
 		if vErr == nil {
-			_, vErr = client.Propfind(ctx, "", "1")
+			_, vErr = remote.List(ctx, "", false)
 		}
 		var hasRemote bool
 		if vErr == nil {
-			hasRemote, vErr = a.webdavProbeRemoteHasData(ctx, client)
+			hasRemote, vErr = a.webdavProbeRemoteHasData(ctx, remote)
 		}
 
 		if vErr != nil {
 			msg := a.webdavFormatError(vErr)
-			a.webdavLogf("webdav verify failed: %s", msg)
+			a.webdavLogf("sync verify failed: %s", msg)
 			a.onUI(func() {
 				a.webdavSync.mu.Lock()
 				a.webdavSync.busy = false
@@ -699,15 +969,15 @@ func (a *App) webdavVerifyConnection() {
 		}
 
 		localCount := a.webdavLocalObjectCount()
-		firstDone := a.webdavFirstSyncDone(normURL)
+		firstDone := a.webdavFirstSyncDone(targetKey)
 		needWizard := !firstDone && (hasRemote || localCount > 0)
 
-		a.webdavLogf("webdav verify ok: url=%s remoteHasData=%v localCount=%d", normURL, hasRemote, localCount)
+		a.webdavLogf("sync verify ok: target=%s remoteHasData=%v localCount=%d", targetKey, hasRemote, localCount)
 		a.onUI(func() {
 			a.webdavSync.mu.Lock()
 			a.webdavSync.busy = false
 			a.webdavSync.phaseText = ""
-			a.webdavSync.probedURL = normURL
+			a.webdavSync.probedURL = targetKey
 			a.webdavSync.remoteHasData = hasRemote
 			if hasRemote {
 				a.webdavSync.verifyMsg = tr("连接成功，网盘可正常读写（检测到网盘中已有同步数据）")
@@ -727,13 +997,13 @@ func (a *App) webdavVerifyConnection() {
 	})
 }
 
-// webdavSyncNow triggers a manual WebDAV synchronization round if enabled.
+// webdavSyncNow triggers a manual synchronization round if enabled.
 func (a *App) webdavSyncNow() {
 	if !a.webdavEnabled() {
 		return
 	}
 	a.webdavSaveCredentials()
-	client, normURL, err := a.webdavBuildClient()
+	remote, targetKey, logDesc, err := a.webdavBuildRemote()
 	if err != nil {
 		a.webdavSync.mu.Lock()
 		a.webdavSync.syncMsg = err.Error()
@@ -756,11 +1026,11 @@ func (a *App) webdavSyncNow() {
 
 	a.bg(func() {
 		defer done()
-		if !a.webdavFirstSyncDone(normURL) {
-			hasRemote, perr := a.webdavProbeRemoteHasData(ctx, client)
+		if !a.webdavFirstSyncDone(targetKey) {
+			hasRemote, perr := a.webdavProbeRemoteHasData(ctx, remote)
 			if perr != nil {
 				msg := a.webdavFormatError(perr)
-				a.webdavLogf("webdav pre-sync probe failed: %s", msg)
+				a.webdavLogf("sync pre-sync probe failed: %s", msg)
 				a.onUI(func() {
 					a.webdavSync.mu.Lock()
 					a.webdavSync.busy = false
@@ -778,7 +1048,7 @@ func (a *App) webdavSyncNow() {
 					a.webdavSync.mu.Lock()
 					a.webdavSync.busy = false
 					a.webdavSync.phaseText = ""
-					a.webdavSync.probedURL = normURL
+					a.webdavSync.probedURL = targetKey
 					a.webdavSync.remoteHasData = hasRemote
 					a.webdavSync.wizardOpen = true
 					if a.webdavSync.wizardChoice == "" {
@@ -793,7 +1063,7 @@ func (a *App) webdavSyncNow() {
 			}
 		}
 
-		a.webdavExecuteMode(ctx, client, normURL, webdavWizardMerge, false)
+		a.webdavExecuteMode(ctx, remote, targetKey, logDesc, webdavWizardMerge, false)
 	})
 }
 
@@ -803,7 +1073,7 @@ func (a *App) webdavConfirmFirstSync() {
 		return
 	}
 	a.webdavSaveCredentials()
-	client, normURL, err := a.webdavBuildClient()
+	remote, targetKey, logDesc, err := a.webdavBuildRemote()
 	if err != nil {
 		a.webdavSync.mu.Lock()
 		a.webdavSync.syncMsg = err.Error()
@@ -833,7 +1103,7 @@ func (a *App) webdavConfirmFirstSync() {
 
 	a.bg(func() {
 		defer done()
-		a.webdavExecuteMode(ctx, client, normURL, mode, true)
+		a.webdavExecuteMode(ctx, remote, targetKey, logDesc, mode, true)
 	})
 }
 
@@ -842,7 +1112,7 @@ func (a *App) webdavRunResetToRemote() {
 		return
 	}
 	a.webdavSaveCredentials()
-	client, normURL, err := a.webdavBuildClient()
+	remote, targetKey, logDesc, err := a.webdavBuildRemote()
 	if err != nil {
 		a.webdavSync.mu.Lock()
 		a.webdavSync.syncMsg = err.Error()
@@ -865,7 +1135,7 @@ func (a *App) webdavRunResetToRemote() {
 
 	a.bg(func() {
 		defer done()
-		a.webdavExecuteMode(ctx, client, normURL, webdavWizardResetRemote, true)
+		a.webdavExecuteMode(ctx, remote, targetKey, logDesc, webdavWizardResetRemote, true)
 	})
 }
 
@@ -874,7 +1144,7 @@ func (a *App) webdavRunOverwriteRemote() {
 		return
 	}
 	a.webdavSaveCredentials()
-	client, normURL, err := a.webdavBuildClient()
+	remote, targetKey, logDesc, err := a.webdavBuildRemote()
 	if err != nil {
 		a.webdavSync.mu.Lock()
 		a.webdavSync.syncMsg = err.Error()
@@ -897,15 +1167,15 @@ func (a *App) webdavRunOverwriteRemote() {
 
 	a.bg(func() {
 		defer done()
-		a.webdavExecuteMode(ctx, client, normURL, webdavWizardOverwriteRemote, true)
+		a.webdavExecuteMode(ctx, remote, targetKey, logDesc, webdavWizardOverwriteRemote, true)
 	})
 }
 
-func (a *App) webdavExecuteMode(ctx context.Context, client *sync.WebDAVClient, normURL, mode string, forceSafetyBackup bool) {
+func (a *App) webdavExecuteMode(ctx context.Context, remote sync.RemoteStorage, targetKey, logDesc, mode string, forceSafetyBackup bool) {
 	lib := a.webdavEnsureUserLibrary()
-	syncer := a.webdavNewSyncer(client)
+	syncer := a.webdavNewRemoteSyncer(remote)
 
-	a.webdavLogf("webdav sync start: mode=%s url=%s user=%s password=***", mode, normURL, client.Username)
+	a.webdavLogf("sync start: mode=%s %s", mode, logDesc)
 
 	var backupPath string
 	if forceSafetyBackup {
@@ -965,7 +1235,7 @@ func (a *App) webdavExecuteMode(ctx context.Context, client *sync.WebDAVClient, 
 		return
 	}
 
-	a.webdavMarkFirstSyncDone(normURL)
+	a.webdavMarkFirstSyncDone(targetKey)
 	stamp := a.webdavNow().Format("2006-01-02 15:04:05")
 	summary := formatWebDAVReportSummary(rep)
 	if a.st != nil {
@@ -1113,8 +1383,8 @@ func (a *App) webdavAutoTick(stopCh <-chan struct{}) {
 	if !a.webdavEnabled() || !a.webdavAutoEnabled() {
 		return
 	}
-	client, normURL, err := a.webdavBuildClient()
-	if err != nil || !a.webdavFirstSyncDone(normURL) {
+	remote, targetKey, logDesc, err := a.webdavBuildRemote()
+	if err != nil || !a.webdavFirstSyncDone(targetKey) {
 		return
 	}
 	select {
@@ -1128,7 +1398,7 @@ func (a *App) webdavAutoTick(stopCh <-chan struct{}) {
 		return
 	}
 	defer done()
-	a.webdavExecuteMode(ctx, client, normURL, webdavWizardMerge, false)
+	a.webdavExecuteMode(ctx, remote, targetKey, logDesc, webdavWizardMerge, false)
 }
 
 // stopWebDAVSync stops the periodic WebDAV sync scheduler and waits for any

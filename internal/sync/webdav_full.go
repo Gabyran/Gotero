@@ -84,6 +84,8 @@ type WebDAVFullSyncer struct {
 	OnConflict func(ctx context.Context, c ConflictRecord) error
 	WebDAV     *WebDAVClient
 	FileWebDAV *WebDAVClient
+	Remote     RemoteStorage
+	FileRemote RemoteStorage
 	Files      FileStorage
 	DBPath     string
 	Status     func(Status)
@@ -97,12 +99,20 @@ type manifestMeta struct {
 	HeadSeq      int64  `json:"headSeq"`
 }
 
+func bareETag(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 && (s[:2] == "W/" || s[:2] == "w/") {
+		s = strings.TrimSpace(s[2:])
+	}
+	return strings.Trim(s, `"`)
+}
+
 func (m manifestMeta) matches(res DAVResource) bool {
 	if res.Path == "" {
 		return false
 	}
-	if m.ETag != "" && res.ETag != "" {
-		return m.ETag == res.ETag
+	if a, b := bareETag(m.ETag), bareETag(res.ETag); a != "" && b != "" {
+		return a == b
 	}
 	if m.LastModified != "" && res.LastModified != "" {
 		return m.LastModified == res.LastModified && m.Size == res.Size
@@ -144,14 +154,25 @@ func (s *WebDAVFullSyncer) status(phase Phase, msg string) {
 	}
 }
 
-func (s *WebDAVFullSyncer) fileWebDAV() *WebDAVClient {
-	if s.FileWebDAV != nil {
-		return s.FileWebDAV
+func (s *WebDAVFullSyncer) remote() RemoteStorage {
+	if s.Remote != nil {
+		return s.Remote
 	}
-	if s.WebDAV == nil {
+	return WebDAVRemote(s.WebDAV)
+}
+
+func (s *WebDAVFullSyncer) fileRemote() RemoteStorage {
+	if s.FileRemote != nil {
+		return s.FileRemote
+	}
+	if s.FileWebDAV != nil {
+		return WebDAVRemote(s.FileWebDAV)
+	}
+	rem := s.remote()
+	if rem == nil {
 		return nil
 	}
-	return s.WebDAV.Sub("zotero")
+	return rem.Sub("zotero")
 }
 
 func normalizeLibrary(lib Library) Library {
@@ -246,7 +267,7 @@ func copyFileAtomic(src, dst string) error {
 // When no local changes are pending and no remote device changed, Sync sends
 // exactly 1 remote HTTP request (PROPFIND gotero-sync/).
 func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncReport, error) {
-	if s.Store == nil || s.WebDAV == nil {
+	if s.Store == nil || s.remote() == nil {
 		return nil, errors.New("sync: store and webdav client required")
 	}
 	lib = normalizeLibrary(lib)
@@ -308,7 +329,7 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 			continue
 		}
 
-		manifestBytes, err := s.WebDAV.GetBytes(ctx, DeviceManifestPath(dev.deviceID))
+		manifestBytes, err := s.remote().GetBytes(ctx, DeviceManifestPath(dev.deviceID))
 		if err != nil {
 			if IsStatus(err, 404) {
 				continue
@@ -340,7 +361,7 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 			if !strings.HasPrefix(batchPath, SyncRootDir+"/") {
 				batchPath = path.Join(DeviceLogDir(dev.deviceID), b.Filename)
 			}
-			raw, err := s.WebDAV.GetBytes(ctx, batchPath)
+			raw, err := s.remote().GetBytes(ctx, batchPath)
 			if err != nil {
 				return report, err
 			}
@@ -511,7 +532,7 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 				Store:  s.Store,
 				Files:  s.Files,
 				Mode:   FileModeWebDAV,
-				WebDAV: s.fileWebDAV(),
+				Remote: s.fileRemote(),
 				Status: s.Status,
 				Now:    s.Now,
 			}
@@ -537,9 +558,10 @@ func (b pulledDeviceBatch) hasManifest() bool {
 }
 
 func (s *WebDAVFullSyncer) pushDeviceBatch(ctx context.Context, lib Library, myDeviceID string, entries []OpEntry) error {
+	rem := s.remote()
 	var manifest DeviceManifest
 	manifestExists := false
-	rawManifest, err := s.WebDAV.GetBytes(ctx, DeviceManifestPath(myDeviceID))
+	rawManifest, err := rem.GetBytes(ctx, DeviceManifestPath(myDeviceID))
 	if err == nil {
 		manifest, err = DecodeDeviceManifest(rawManifest)
 		if err != nil {
@@ -551,7 +573,7 @@ func (s *WebDAVFullSyncer) pushDeviceBatch(ctx context.Context, lib Library, myD
 	}
 
 	if !manifestExists {
-		if err := s.WebDAV.EnsureDir(ctx, DeviceLogDir(myDeviceID)); err != nil {
+		if err := rem.EnsureDir(ctx, DeviceLogDir(myDeviceID)); err != nil {
 			return err
 		}
 		manifest = DeviceManifest{Version: 1, DeviceID: myDeviceID}
@@ -585,7 +607,7 @@ func (s *WebDAVFullSyncer) pushDeviceBatch(ctx context.Context, lib Library, myD
 	}
 
 	batchPath := DeviceBatchPath(myDeviceID, batchNum)
-	if err := s.WebDAV.PutBytes(ctx, batchPath, rawBatch, "application/x-ndjson"); err != nil {
+	if err := rem.PutBytes(ctx, batchPath, rawBatch, "application/x-ndjson"); err != nil {
 		return err
 	}
 
@@ -631,28 +653,16 @@ func (s *WebDAVFullSyncer) pushDeviceBatch(ctx context.Context, lib Library, myD
 	if err != nil {
 		return err
 	}
-	return s.WebDAV.PutBytes(ctx, DeviceManifestPath(myDeviceID), encodedManifest, "application/json")
+	return rem.PutBytes(ctx, DeviceManifestPath(myDeviceID), encodedManifest, "application/json")
 }
 
 func (s *WebDAVFullSyncer) discoverRemoteDevices(ctx context.Context, myDeviceID string, includeSelf bool) ([]remoteDevice, error) {
-	resources, err := s.WebDAV.Propfind(ctx, SyncRootDir+"/", "infinity")
-	depthFallback := false
+	resources, err := s.remote().List(ctx, SyncRootDir+"/", true)
 	if err != nil {
 		if IsStatus(err, 404) {
 			return nil, nil
 		}
-		if IsStatus(err, 403) {
-			depthFallback = true
-			resources, err = s.WebDAV.Propfind(ctx, SyncRootDir+"/", "1")
-			if err != nil {
-				if IsStatus(err, 404) {
-					return nil, nil
-				}
-				return nil, err
-			}
-		} else {
-			return nil, err
-		}
+		return nil, err
 	}
 
 	byDev := map[string]*remoteDevice{}
@@ -672,7 +682,7 @@ func (s *WebDAVFullSyncer) discoverRemoteDevices(ctx context.Context, myDeviceID
 			rd = &remoteDevice{deviceID: devID}
 			byDev[devID] = rd
 		}
-		if len(parts) == 2 && parts[1] == "manifest.json" && !depthFallback {
+		if len(parts) == 2 && parts[1] == "manifest.json" {
 			rd.manifestRes = res
 			rd.hasManifest = true
 		}
@@ -1245,7 +1255,7 @@ func (s *WebDAVFullSyncer) needsAttachmentSync(ctx context.Context, lib Library,
 // replays all remote device logs from sequence 0 cleanly without emitting local
 // delete oplogs.
 func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*WebDAVSyncReport, error) {
-	if s.Store == nil || s.WebDAV == nil {
+	if s.Store == nil || s.remote() == nil {
 		return nil, errors.New("sync: store and webdav client required")
 	}
 	lib = normalizeLibrary(lib)
@@ -1270,7 +1280,7 @@ func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*Web
 	var allOps []OpEntry
 	var pulled []pulledDeviceBatch
 	for _, dev := range devices {
-		manifestBytes, err := s.WebDAV.GetBytes(ctx, DeviceManifestPath(dev.deviceID))
+		manifestBytes, err := s.remote().GetBytes(ctx, DeviceManifestPath(dev.deviceID))
 		if err != nil {
 			if IsStatus(err, 404) {
 				continue
@@ -1290,7 +1300,7 @@ func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*Web
 			if !strings.HasPrefix(batchPath, SyncRootDir+"/") {
 				batchPath = path.Join(DeviceLogDir(dev.deviceID), b.Filename)
 			}
-			raw, err := s.WebDAV.GetBytes(ctx, batchPath)
+			raw, err := s.remote().GetBytes(ctx, batchPath)
 			if err != nil {
 				return report, err
 			}
@@ -1399,7 +1409,7 @@ func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*Web
 			Store:  s.Store,
 			Files:  s.Files,
 			Mode:   FileModeWebDAV,
-			WebDAV: s.fileWebDAV(),
+			Remote: s.fileRemote(),
 			Status: s.Status,
 			Now:    s.Now,
 		}
@@ -1422,7 +1432,7 @@ func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*Web
 // explicit deletes for remote-only keys), without writing to any peer device's
 // WebDAV directory.
 func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*WebDAVSyncReport, error) {
-	if s.Store == nil || s.WebDAV == nil {
+	if s.Store == nil || s.remote() == nil {
 		return nil, errors.New("sync: store and webdav client required")
 	}
 	lib = normalizeLibrary(lib)
@@ -1453,7 +1463,7 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 	var peerCursors []pulledDeviceBatch
 
 	for _, dev := range devices {
-		manifestBytes, err := s.WebDAV.GetBytes(ctx, DeviceManifestPath(dev.deviceID))
+		manifestBytes, err := s.remote().GetBytes(ctx, DeviceManifestPath(dev.deviceID))
 		if err != nil {
 			if IsStatus(err, 404) {
 				continue
@@ -1475,7 +1485,7 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 			if !strings.HasPrefix(batchPath, SyncRootDir+"/") {
 				batchPath = path.Join(DeviceLogDir(dev.deviceID), b.Filename)
 			}
-			raw, err := s.WebDAV.GetBytes(ctx, batchPath)
+			raw, err := s.remote().GetBytes(ctx, batchPath)
 			if err != nil {
 				return report, err
 			}
@@ -1664,7 +1674,7 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 			Store:  s.Store,
 			Files:  s.Files,
 			Mode:   FileModeWebDAV,
-			WebDAV: s.fileWebDAV(),
+			Remote: s.fileRemote(),
 			Status: s.Status,
 			Now:    s.Now,
 		}
@@ -1683,9 +1693,10 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 }
 
 func (s *WebDAVFullSyncer) pushSnapshotBatch(ctx context.Context, myDeviceID string, ops []OpEntry) error {
+	rem := s.remote()
 	var manifest DeviceManifest
 	manifestExists := false
-	rawManifest, err := s.WebDAV.GetBytes(ctx, DeviceManifestPath(myDeviceID))
+	rawManifest, err := rem.GetBytes(ctx, DeviceManifestPath(myDeviceID))
 	if err == nil {
 		manifest, err = DecodeDeviceManifest(rawManifest)
 		if err != nil {
@@ -1696,7 +1707,7 @@ func (s *WebDAVFullSyncer) pushSnapshotBatch(ctx context.Context, myDeviceID str
 		return err
 	}
 	if !manifestExists {
-		if err := s.WebDAV.EnsureDir(ctx, DeviceLogDir(myDeviceID)); err != nil {
+		if err := rem.EnsureDir(ctx, DeviceLogDir(myDeviceID)); err != nil {
 			return err
 		}
 		manifest = DeviceManifest{Version: 1, DeviceID: myDeviceID}

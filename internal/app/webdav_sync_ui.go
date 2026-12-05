@@ -96,7 +96,6 @@ func (a *App) webdavSettingsPane(c *ui.Context) {
 	}
 	a.webdavLoadState()
 	t := c.Theme()
-	s := &a.webdavSync
 	snap := a.webdavSnapshotUI()
 	enabled := a.webdavEnabled()
 
@@ -106,23 +105,23 @@ func (a *App) webdavSettingsPane(c *ui.Context) {
 	})
 
 	root.Children(func() {
-		a.settingsHead(c, tr("同步"), tr("用坚果云、Nextcloud 这类 WebDAV 网盘，在几台电脑之间同步整个文库。"))
+		a.settingsHead(c, tr("同步"), tr("用坚果云、InfiniCLOUD、Nextcloud 等 WebDAV 网盘，或 R2、S3、MinIO 等对象存储，在几台电脑之间同步整个文库。"))
 
 		a.webdavStatusCard(c, t, enabled, snap)
 
-		normURL := normalizeWebDAVURL(s.urlInput)
+		targetKey := a.webdavTargetKey()
 		localCount := a.webdavLocalObjectCount()
-		showWizard := !a.webdavFirstSyncDone(normURL) &&
-			(snap.wizardOpen || (enabled && normURL != "" && (snap.remoteHasData || localCount > 0)))
+		showWizard := !a.webdavFirstSyncDone(targetKey) &&
+			(snap.wizardOpen || (enabled && targetKey != "" && (snap.remoteHasData || localCount > 0)))
 		if showWizard {
-			a.webdavFirstSyncWizardCard(c, t, enabled, normURL, localCount, snap)
+			a.webdavFirstSyncWizardCard(c, t, enabled, targetKey, localCount, snap)
 		}
 
 		if len(snap.conflicts) > 0 || uiState.conflictsOpen {
 			a.webdavConflictsCard(c, t, snap, uiState)
 		}
 
-		a.webdavServerCard(c, t, enabled, normURL, snap, uiState)
+		a.webdavServerCard(c, t, enabled, targetKey, snap, uiState)
 		a.webdavDangerCard(c, t, enabled, snap, uiState)
 	})
 }
@@ -134,7 +133,7 @@ func (a *App) webdavStatusCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 	if lastSummary == "" {
 		lastSummary = tr("上传 0 · 下载 0 · 跳过 0 · 附件 0 个")
 	}
-	hasURL := strings.TrimSpace(s.urlInput) != ""
+	hasTarget := a.webdavTargetKey() != ""
 
 	var (
 		dotColor  = t.TextMuted
@@ -199,8 +198,10 @@ func (a *App) webdavStatusCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 	default:
 		dotHollow = true
 		title = tr("尚未同步")
-		if hasURL {
+		if hasTarget {
 			desc = tr("点右侧「立即同步」开始同步，或先验证网盘连接")
+		} else if a.syncBackend() == syncBackendS3 {
+			desc = tr("请先在下方填写存储桶（Bucket）与访问密钥")
 		} else {
 			desc = tr("请先在下方填写网盘地址、用户名与应用密码")
 		}
@@ -224,7 +225,7 @@ func (a *App) webdavStatusCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 			})
 
 			if ui.PrimaryButton(c.Key("webdav-sync-now"), "").
-				Disabled(!enabled || snap.busy || !hasURL).
+				Disabled(!enabled || snap.busy || !hasTarget).
 				Children(func() {
 					ui.Icon(c, icons.Get("refresh-cw")).FontSize(13)
 					ui.Text(c, tr("立即同步")).SingleLine()
@@ -478,64 +479,234 @@ func (a *App) webdavConflictsCard(c *ui.Context, t *ui.Theme, snap webdavUISnaps
 	})
 }
 
-func (a *App) webdavServerCard(c *ui.Context, t *ui.Theme, enabled bool, normURL string, snap webdavUISnapshot, uiState *webdavPaneUIState) {
+func webdavProviderOptionLabels() []string {
+	providers := sync.WebDAVProviders()
+	out := make([]string, len(providers))
+	for i, p := range providers {
+		out[i] = tr(p.Name)
+	}
+	return out
+}
+
+func webdavProviderFromLabel(label string) sync.WebDAVProvider {
+	for _, p := range sync.WebDAVProviders() {
+		if p.Name == label || tr(p.Name) == label {
+			return p
+		}
+	}
+	p, _ := sync.WebDAVProviderByID(sync.WebDAVProviderCustom)
+	return p
+}
+
+func (a *App) webdavCurrentProvider() sync.WebDAVProvider {
 	s := &a.webdavSync
-	hasConfigured := normURL != "" && a.webdavFirstSyncDone(normURL)
+	if p, ok := sync.WebDAVProviderByID(s.providerID); ok {
+		return p
+	}
+	if strings.TrimSpace(s.urlInput) != "" {
+		return sync.DetectWebDAVProvider(s.urlInput)
+	}
+	p, _ := sync.WebDAVProviderByID(sync.WebDAVProviderJianguoyun)
+	return p
+}
+
+func (a *App) webdavApplyProviderChoice(chosen sync.WebDAVProvider) {
+	s := &a.webdavSync
+	s.providerID = chosen.ID
+	if a.st != nil {
+		_ = a.st.SetPref(prefWebDAVProvider, string(chosen.ID))
+	}
+
+	curURL := strings.TrimSpace(s.urlInput)
+	curDetected := sync.DetectWebDAVProvider(curURL)
+	if chosen.DefaultURL != "" {
+		if curURL == "" || curDetected.ID != chosen.ID {
+			s.urlInput = chosen.DefaultURL
+			if a.st != nil {
+				_ = a.st.SetPref(prefWebDAVURL, s.urlInput)
+			}
+			a.wakeWebDAVSyncScheduler()
+		}
+		return
+	}
+	if sync.IsPresetDefaultWebDAVURL(curURL) ||
+		(chosen.ID != sync.WebDAVProviderCustom && curURL != "" && curDetected.ID != sync.WebDAVProviderCustom && curDetected.ID != chosen.ID) {
+		s.urlInput = ""
+		if a.st != nil {
+			_ = a.st.SetPref(prefWebDAVURL, "")
+		}
+		a.wakeWebDAVSyncScheduler()
+	}
+}
+
+func s3ProviderOptionLabels() []string {
+	providers := sync.S3Providers()
+	out := make([]string, len(providers))
+	for i, p := range providers {
+		out[i] = tr(p.Name)
+	}
+	return out
+}
+
+func s3ProviderFromLabel(label string) sync.S3Provider {
+	for _, p := range sync.S3Providers() {
+		if p.Name == label || tr(p.Name) == label {
+			return p
+		}
+	}
+	p, _ := sync.S3ProviderByID(sync.S3ProviderCustom)
+	return p
+}
+
+func (a *App) s3CurrentProvider() sync.S3Provider {
+	s := &a.webdavSync
+	if p, ok := sync.S3ProviderByID(s.s3ProviderID); ok {
+		return p
+	}
+	if strings.TrimSpace(s.s3Endpoint) != "" {
+		return sync.DetectS3Provider(s.s3Endpoint)
+	}
+	p, _ := sync.S3ProviderByID(sync.S3ProviderR2)
+	return p
+}
+
+func (a *App) s3ApplyProviderChoice(chosen sync.S3Provider) {
+	s := &a.webdavSync
+	s.s3ProviderID = chosen.ID
+	s.s3PathStyle = chosen.DefaultPathStyle
+	if chosen.DefaultRegion != "" {
+		s.s3Region = chosen.DefaultRegion
+	} else {
+		s.s3Region = ""
+	}
+	if chosen.ID == sync.S3ProviderAWS && strings.TrimSpace(s.s3Endpoint) != "" {
+		if sync.DetectS3Provider(s.s3Endpoint).ID != sync.S3ProviderAWS {
+			s.s3Endpoint = ""
+		}
+	}
+	if a.st != nil {
+		_ = a.st.SetPref(prefS3Provider, string(chosen.ID))
+		_ = a.st.SetPref(prefS3Endpoint, strings.TrimSpace(s.s3Endpoint))
+		_ = a.st.SetPref(prefS3Region, strings.TrimSpace(s.s3Region))
+		_ = a.st.SetPref(prefS3PathStyle, boolPref(s.s3PathStyle))
+	}
+	a.wakeWebDAVSyncScheduler()
+}
+
+func s3ProviderDisplayName(endpoint string, providerID sync.S3ProviderID) string {
+	if ep := strings.TrimSpace(endpoint); ep != "" {
+		if det := sync.DetectS3Provider(ep); det.ID != sync.S3ProviderCustom {
+			return tr(det.Name)
+		}
+	}
+	if providerID != "" && providerID != sync.S3ProviderCustom {
+		if p, ok := sync.S3ProviderByID(providerID); ok {
+			return tr(p.Name)
+		}
+	}
+	return tr("S3 对象存储")
+}
+
+func (a *App) webdavServerCard(c *ui.Context, t *ui.Theme, enabled bool, targetKey string, snap webdavUISnapshot, uiState *webdavPaneUIState) {
+	s := &a.webdavSync
+	backend := a.syncBackend()
+	hasConfigured := targetKey != "" && a.webdavFirstSyncDone(targetKey)
 
 	a.settingsCap(c, tr("网盘"), nil)
 	a.settingsCard(c, func() {
 		if !uiState.editingServer && hasConfigured {
-			desc := strings.TrimSpace(s.userInput)
-			if desc == "" {
-				desc = strings.TrimSpace(s.urlInput)
+			var title, desc string
+			if backend == syncBackendS3 {
+				title = s3ProviderDisplayName(s.s3Endpoint, s.s3ProviderID)
+				bucket := strings.TrimSpace(s.s3Bucket)
+				prefix := strings.Trim(strings.TrimSpace(s.s3Prefix), "/")
+				if strings.HasPrefix(strings.ToLower(bucket), "s3://") {
+					desc = bucket
+				} else if prefix != "" {
+					desc = "s3://" + bucket + "/" + prefix
+				} else {
+					desc = "s3://" + bucket
+				}
+			} else {
+				title = webdavProviderName(s.urlInput, s.providerID)
+				desc = strings.TrimSpace(s.userInput)
+				if desc == "" {
+					desc = strings.TrimSpace(s.urlInput)
+				}
 			}
-			a.settingsRow(c, webdavProviderName(s.urlInput), desc, func() {
+			a.settingsRow(c, title, desc, func() {
 				if ui.Button(c.Key("webdav-server-edit"), tr("修改…")).Clicked() {
 					uiState.editingServer = true
 				}
 			})
 		} else {
-			a.settingsStackRow(c, tr("网盘地址"), "", func() {
-				if ui.TextInput(c.Key("webdav-url"), &s.urlInput).
-					FontSize(settingsTextSize).
-					FillWidth().
-					Placeholder("https://dav.jianguoyun.com/dav/Gotero/").
-					Label(tr("输入网盘地址")).
-					Changed() {
-					_ = a.st.SetPref(prefWebDAVURL, strings.TrimSpace(s.urlInput))
-					a.wakeWebDAVSyncScheduler()
-				}
+			backendWebDAVLabel := "WebDAV"
+			backendS3Label := tr("S3 对象存储")
+			backendLabel := backendWebDAVLabel
+			if backend == syncBackendS3 {
+				backendLabel = backendS3Label
+			}
+			a.settingsRow(c, tr("网盘服务"), "", func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					if marginSelect(c.Key("sync-backend"), &backendLabel, []string{backendWebDAVLabel, backendS3Label}).
+						FontSize(settingsTextSize).
+						Width(124).
+						Label(tr("同步方式")).
+						Changed() {
+						newBackend := syncBackendWebDAV
+						if backendLabel == backendS3Label {
+							newBackend = syncBackendS3
+						}
+						s.mu.Lock()
+						s.backend = newBackend
+						s.verifyMsg = ""
+						s.verifyKind = webdavMsgNone
+						s.syncMsg = ""
+						s.syncKind = webdavMsgNone
+						s.mu.Unlock()
+						_ = a.st.SetPref(prefSyncBackend, newBackend)
+						backend = newBackend
+						a.wakeWebDAVSyncScheduler()
+					}
+
+					if backend == syncBackendS3 {
+						prov := a.s3CurrentProvider()
+						provLabel := tr(prov.Name)
+						if marginSelect(c.Key("s3-provider"), &provLabel, s3ProviderOptionLabels()).
+							FontSize(settingsTextSize).
+							Width(168).
+							Label(tr("S3 服务")).
+							Changed() {
+							a.s3ApplyProviderChoice(s3ProviderFromLabel(provLabel))
+						}
+					} else {
+						prov := a.webdavCurrentProvider()
+						provLabel := tr(prov.Name)
+						if marginSelect(c.Key("webdav-provider"), &provLabel, webdavProviderOptionLabels()).
+							FontSize(settingsTextSize).
+							Width(168).
+							Label(tr("网盘服务")).
+							Changed() {
+							a.webdavApplyProviderChoice(webdavProviderFromLabel(provLabel))
+						}
+					}
+				})
 			})
 
 			a.settingsRowSep(c)
 
-			a.settingsStackRow(c, tr("用户名"), "", func() {
-				if ui.TextInput(c.Key("webdav-username"), &s.userInput).
-					FontSize(settingsTextSize).
-					FillWidth().
-					Placeholder(tr("网盘账号或邮箱")).
-					Label(tr("输入用户名")).
-					Changed() {
-					_ = a.st.SetPref(prefWebDAVUsername, strings.TrimSpace(s.userInput))
-				}
-			})
+			if backend == syncBackendS3 {
+				a.webdavS3FormFields(c, s)
+			} else {
+				a.webdavDAVFormFields(c, s)
+			}
 
 			a.settingsRowSep(c)
 
-			a.settingsStackRow(c, tr("应用密码"), tr("坚果云在「账户信息 → 安全选项 → 第三方应用管理」里生成，只存在这台电脑上"), func() {
-				if ui.TextInput(c.Key("webdav-password"), &s.passInput).
-					FontSize(settingsTextSize).
-					FillWidth().
-					Password().
-					Placeholder(tr("请在网盘安全设置中生成专用应用密码")).
-					Label(tr("输入应用密码")).
-					Changed() {
-					_ = a.st.SetPref(prefWebDAVPassword, s.passInput)
-				}
-			})
-
-			a.settingsRowSep(c)
-
+			canVerify := strings.TrimSpace(s.urlInput) != ""
+			if backend == syncBackendS3 {
+				canVerify = strings.TrimSpace(s.s3Bucket) != ""
+			}
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(9, 14).MinHeight(40).Children(func() {
 				if uiState.editingServer && snap.verifyMsg != "" && snap.verifyKind == webdavMsgOK {
 					ui.Text(c, snap.verifyMsg).
@@ -551,7 +722,7 @@ func (a *App) webdavServerCard(c *ui.Context, t *ui.Theme, enabled bool, normURL
 					}
 				}
 				if ui.Button(c.Key("webdav-verify"), tr("验证连接")).
-					Disabled(snap.busy || strings.TrimSpace(s.urlInput) == "").
+					Disabled(snap.busy || !canVerify).
 					Clicked() {
 					a.webdavVerifyConnection()
 				}
@@ -563,8 +734,8 @@ func (a *App) webdavServerCard(c *ui.Context, t *ui.Theme, enabled bool, normURL
 		if a.settingsSwitchRow(c, "webdav-enabled", tr("在这台电脑上同步"), "", &enabled) {
 			a.setBoolPref(prefWebDAVEnabled, enabled)
 			if enabled {
-				norm := normalizeWebDAVURL(s.urlInput)
-				if norm != "" && !a.webdavFirstSyncDone(norm) && (snap.remoteHasData || a.webdavLocalObjectCount() > 0) {
+				tk := a.webdavTargetKey()
+				if tk != "" && !a.webdavFirstSyncDone(tk) && (snap.remoteHasData || a.webdavLocalObjectCount() > 0) {
 					s.mu.Lock()
 					s.wizardOpen = true
 					s.mu.Unlock()
@@ -575,9 +746,192 @@ func (a *App) webdavServerCard(c *ui.Context, t *ui.Theme, enabled bool, normURL
 	})
 }
 
+func (a *App) webdavDAVFormFields(c *ui.Context, s *webdavSyncState) {
+	prov := a.webdavCurrentProvider()
+
+	urlHint := ""
+	if prov.URLHint != "" {
+		urlHint = tr(prov.URLHint)
+	}
+	urlPlaceholder := prov.URLPlaceholder
+	if urlPlaceholder != "" {
+		urlPlaceholder = tr(urlPlaceholder)
+	}
+	a.settingsStackRow(c, tr("网盘地址"), urlHint, func() {
+		if ui.TextInput(c.Key("webdav-url"), &s.urlInput).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Placeholder(urlPlaceholder).
+			Label(tr("输入网盘地址")).
+			Changed() {
+			trimmed := strings.TrimSpace(s.urlInput)
+			_ = a.st.SetPref(prefWebDAVURL, trimmed)
+			if det := sync.DetectWebDAVProvider(trimmed); det.ID != sync.WebDAVProviderCustom {
+				s.providerID = det.ID
+				_ = a.st.SetPref(prefWebDAVProvider, string(det.ID))
+			}
+			a.wakeWebDAVSyncScheduler()
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	userPlaceholder := tr("网盘账号或邮箱")
+	if prov.UsernamePlaceholder != "" {
+		userPlaceholder = tr(prov.UsernamePlaceholder)
+	}
+	a.settingsStackRow(c, tr("用户名"), "", func() {
+		if ui.TextInput(c.Key("webdav-username"), &s.userInput).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Placeholder(userPlaceholder).
+			Label(tr("输入用户名")).
+			Changed() {
+			_ = a.st.SetPref(prefWebDAVUsername, strings.TrimSpace(s.userInput))
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	passHint := tr("建议使用网盘生成的专用应用密码，只存在这台电脑上")
+	if prov.PasswordHint != "" {
+		passHint = tr(prov.PasswordHint)
+	}
+	a.settingsStackRow(c, tr("应用密码"), passHint, func() {
+		if ui.TextInput(c.Key("webdav-password"), &s.passInput).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Password().
+			Placeholder(tr("请在网盘安全设置中生成专用应用密码")).
+			Label(tr("输入应用密码")).
+			Changed() {
+			_ = a.st.SetPref(prefWebDAVPassword, s.passInput)
+		}
+	})
+}
+
+func (a *App) webdavS3FormFields(c *ui.Context, s *webdavSyncState) {
+	prov := a.s3CurrentProvider()
+
+	epHint := ""
+	if prov.EndpointHint != "" {
+		epHint = tr(prov.EndpointHint)
+	}
+	epPlaceholder := prov.EndpointPlaceholder
+	if epPlaceholder != "" {
+		epPlaceholder = tr(epPlaceholder)
+	}
+	a.settingsStackRow(c, tr("Endpoint 地址"), epHint, func() {
+		if ui.TextInput(c.Key("s3-endpoint"), &s.s3Endpoint).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Placeholder(epPlaceholder).
+			Label(tr("输入 S3 Endpoint")).
+			Changed() {
+			trimmed := strings.TrimSpace(s.s3Endpoint)
+			_ = a.st.SetPref(prefS3Endpoint, trimmed)
+			if trimmed != "" {
+				det := sync.DetectS3Provider(trimmed)
+				if det.ID != sync.S3ProviderCustom {
+					s.s3ProviderID = det.ID
+					_ = a.st.SetPref(prefS3Provider, string(det.ID))
+					if strings.TrimSpace(s.s3Region) == "" {
+						s.s3Region = sync.DefaultS3Region(trimmed)
+						_ = a.st.SetPref(prefS3Region, s.s3Region)
+					}
+				}
+			}
+			a.wakeWebDAVSyncScheduler()
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	a.settingsStackRow(c, tr("存储桶（Bucket）"), "", func() {
+		if ui.TextInput(c.Key("s3-bucket"), &s.s3Bucket).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Placeholder(tr("例如 my-gotero-bucket")).
+			Label(tr("输入存储桶名称")).
+			Changed() {
+			_ = a.st.SetPref(prefS3Bucket, strings.TrimSpace(s.s3Bucket))
+			a.wakeWebDAVSyncScheduler()
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	a.settingsStackRow(c, tr("目录前缀（可选）"), "", func() {
+		if ui.TextInput(c.Key("s3-prefix"), &s.s3Prefix).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Placeholder(tr("例如 gotero（留空则存在存储桶根目录）")).
+			Label(tr("输入目录前缀")).
+			Changed() {
+			_ = a.st.SetPref(prefS3Prefix, strings.TrimSpace(s.s3Prefix))
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	regPlaceholder := prov.RegionPlaceholder
+	if regPlaceholder == "" {
+		regPlaceholder = "us-east-1"
+	}
+	a.settingsStackRow(c, tr("区域（Region）"), "", func() {
+		if ui.TextInput(c.Key("s3-region"), &s.s3Region).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Placeholder(regPlaceholder).
+			Label(tr("输入区域")).
+			Changed() {
+			_ = a.st.SetPref(prefS3Region, strings.TrimSpace(s.s3Region))
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	a.settingsStackRow(c, "Access Key ID", "", func() {
+		if ui.TextInput(c.Key("s3-access-key"), &s.s3AccessKey).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Placeholder(tr("输入 Access Key ID")).
+			Label(tr("输入 Access Key ID")).
+			Changed() {
+			_ = a.st.SetPref(prefS3AccessKeyID, strings.TrimSpace(s.s3AccessKey))
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	secretHint := tr("填写对象存储的 Access Key ID 与 Secret Access Key，密钥只存在这台电脑上")
+	if prov.SecretHint != "" {
+		secretHint = tr(prov.SecretHint)
+	}
+	a.settingsStackRow(c, "Secret Access Key", secretHint, func() {
+		if ui.TextInput(c.Key("s3-secret-key"), &s.s3SecretKey).
+			FontSize(settingsTextSize).
+			FillWidth().
+			Password().
+			Placeholder(tr("输入 Secret Access Key")).
+			Label(tr("输入 Secret Access Key")).
+			Changed() {
+			_ = a.st.SetPref(prefS3SecretAccessKey, s.s3SecretKey)
+		}
+	})
+
+	a.settingsRowSep(c)
+
+	pathStyle := s.s3PathStyle
+	if a.settingsSwitchRow(c, "s3-path-style", tr("路径风格（Path-Style）"), tr("将存储桶名放在路径中（https://host/bucket/…），MinIO、R2 与自建服务建议开启"), &pathStyle) {
+		s.s3PathStyle = pathStyle
+		a.setBoolPref(prefS3PathStyle, pathStyle)
+	}
+}
+
 func (a *App) webdavDangerCard(c *ui.Context, t *ui.Theme, enabled bool, snap webdavUISnapshot, uiState *webdavPaneUIState) {
 	s := &a.webdavSync
-	disabled := !enabled || snap.busy || strings.TrimSpace(s.urlInput) == ""
+	disabled := !enabled || snap.busy || a.webdavTargetKey() == ""
 
 	a.settingsCard(c, func() {
 		row := ui.Row(c.Key("webdav-danger-toggle")).
@@ -639,20 +993,20 @@ func (a *App) webdavDangerCard(c *ui.Context, t *ui.Theme, enabled bool, snap we
 	}
 }
 
-func webdavProviderName(rawURL string) string {
+func webdavProviderName(rawURL string, providerID sync.WebDAVProviderID) string {
 	u := strings.TrimSpace(rawURL)
 	if u == "" {
 		return tr("尚未设置网盘")
 	}
-	parsed, err := url.Parse(u)
-	if err == nil && parsed.Host != "" {
-		host := strings.ToLower(parsed.Host)
-		if strings.Contains(host, "jianguoyun.com") {
-			return tr("坚果云")
+	if det := sync.DetectWebDAVProvider(u); det.ID != sync.WebDAVProviderCustom {
+		return tr(det.Name)
+	}
+	if providerID != "" && providerID != sync.WebDAVProviderCustom {
+		if prov, ok := sync.WebDAVProviderByID(providerID); ok {
+			return tr(prov.Name)
 		}
-		if strings.Contains(host, "nextcloud") || strings.Contains(strings.ToLower(parsed.Path), "nextcloud") {
-			return "Nextcloud"
-		}
+	}
+	if parsed, err := url.Parse(u); err == nil && parsed.Host != "" {
 		return parsed.Host
 	}
 	return tr("WebDAV 网盘")
