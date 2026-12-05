@@ -269,7 +269,7 @@ func runPDFOCR(ctx context.Context, env *Env, raw json.RawMessage) (Result, erro
 		if in.Out != "" {
 			return Result{}, fmt.Errorf("%w: out is not supported for library items", ErrInvalidInput)
 		}
-		return runPDFOCRItem(ctx, target, in.Pages, ocrOpt)
+		return runPDFOCRItem(ctx, env, target, in.Pages, ocrOpt)
 	}
 	dest := strings.TrimSpace(in.Out)
 	if in.InPlace {
@@ -278,10 +278,10 @@ func runPDFOCR(ctx context.Context, env *Env, raw json.RawMessage) (Result, erro
 	if dest == "" {
 		return Result{}, fmt.Errorf("%w: out or inPlace is required for file targets", ErrInvalidInput)
 	}
-	return runPDFOCRFile(ctx, target.path, dest, in.Pages, ocrOpt)
+	return runPDFOCRFile(ctx, env, target.path, dest, in.Pages, ocrOpt)
 }
 
-func runPDFOCRFile(ctx context.Context, src, dest string, pages []int, opt ocrpdf.Options) (Result, error) {
+func runPDFOCRFile(ctx context.Context, env *Env, src, dest string, pages []int, opt ocrpdf.Options) (Result, error) {
 	data, err := os.ReadFile(src)
 	if err != nil {
 		return Result{}, err
@@ -292,7 +292,7 @@ func runPDFOCRFile(ctx context.Context, src, dest string, pages []int, opt ocrpd
 	}
 	written := ""
 	if res.Data != nil {
-		if err := WriteFileAtomic(dest, res.Data); err != nil {
+		if err := env.writeFileAtomic(dest, res.Data); err != nil {
 			return Result{}, err
 		}
 		written = dest
@@ -307,7 +307,7 @@ func runPDFOCRFile(ctx context.Context, src, dest string, pages []int, opt ocrpd
 	}, nil
 }
 
-func runPDFOCRItem(ctx context.Context, target *pdfTarget, pages []int, opt ocrpdf.Options) (Result, error) {
+func runPDFOCRItem(ctx context.Context, env *Env, target *pdfTarget, pages []int, opt ocrpdf.Options) (Result, error) {
 	data, err := os.ReadFile(target.path)
 	if err != nil {
 		return Result{}, err
@@ -323,7 +323,7 @@ func runPDFOCRItem(ctx context.Context, target *pdfTarget, pages []int, opt ocrp
 	}
 	var changes ChangeSet
 	if res.Data != nil {
-		if err := WriteFileAtomic(target.path, res.Data); err != nil {
+		if err := env.writeFileAtomic(target.path, res.Data); err != nil {
 			return Result{}, err
 		}
 		out.Written = target.path
@@ -509,7 +509,7 @@ func runPDFOutlineApply(ctx context.Context, env *Env, raw json.RawMessage) (Res
 	if cerr != nil {
 		return Result{}, cerr
 	}
-	if err := WriteFileAtomic(dest, out); err != nil {
+	if err := env.writeFileAtomic(dest, out); err != nil {
 		return Result{}, err
 	}
 	res := Result{

@@ -23,7 +23,7 @@ var itemMenuGroups = []menuGroupDef{
 			"在文库中显示",
 			"查看附件",
 			"查看快照",
-			"在文件夹中显示",
+			"在文件管理器中显示",
 			"在访达中显示",
 			"在资源管理器中显示",
 			"在线查看",
@@ -268,7 +268,7 @@ func (a *App) menuConfigRow(c *ui.Context, t *ui.Theme, label string, i int) {
 
 func isMenuRevealVariant(label string) bool {
 	switch label {
-	case "在文件夹中显示", "在访达中显示", "在资源管理器中显示":
+	case "在文件夹中显示", "在文件管理器中显示", "在访达中显示", "在资源管理器中显示":
 		return true
 	}
 	return false

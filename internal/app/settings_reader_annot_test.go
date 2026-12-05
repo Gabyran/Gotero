@@ -150,7 +150,7 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 760, 1400)
 	tt.Frame()
 
-	for _, want := range []string{"拖进 Word、按 ⌘⇧C", "带格式复制", "右键一个样式可以删掉", "复制引文", "拖放"} {
+	for _, want := range []string{trf("拖进 Word、按 %s", cmdShiftHint("C")), "带格式复制", "右键一个样式可以删掉", "复制引文", "拖放"} {
 		if !tt.HasText(want) {
 			t.Fatalf("cite pane missing %q: %v", want, tt.Texts())
 		}

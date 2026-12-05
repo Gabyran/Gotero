@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log"
+	"runtime"
 	"strings"
 
 	"gotero/internal/control"
 	"gotero/internal/ops"
+	"gotero/internal/platform"
 	"gotero/internal/store"
 )
 
@@ -36,11 +38,43 @@ func (a *App) opsEnv() *ops.Env {
 	dir := a.dir
 	a.mu.Unlock()
 	return &ops.Env{
-		Store:    st,
-		DataDir:  dir,
-		OnChange: a.applyOpsChanges,
-		SyncNow:  a.opsSyncNow,
+		Store:       st,
+		DataDir:     dir,
+		OnChange:    a.applyOpsChanges,
+		SyncNow:     a.opsSyncNow,
+		ReplaceFile: a.opsReplaceFile,
 	}
+}
+
+func (a *App) opsReplaceFile(path string, data []byte) error {
+	if platform.Normalize(runtime.GOOS) != platform.Windows {
+		return ops.WriteFileAtomic(path, data)
+	}
+	var released []*nativeReader
+	runSync := func(fn func()) {
+		if a.win != nil {
+			done := make(chan struct{})
+			a.win.Update(func() {
+				fn()
+				close(done)
+			})
+			<-done
+			return
+		}
+		fn()
+	}
+	runSync(func() {
+		released = a.releaseReaderDocsForPath(path, nil)
+	})
+	err := ops.WriteFileAtomic(path, data)
+	if len(released) > 0 {
+		runSync(func() {
+			for _, rd := range released {
+				_ = rd.reopenDocument()
+			}
+		})
+	}
+	return err
 }
 
 func (a *App) opsSyncNow(ctx context.Context) (any, error) {

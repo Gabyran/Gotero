@@ -283,7 +283,7 @@ func TestXrenderEditDebounce(t *testing.T) {
 		got = append(got, value)
 		mu.Unlock()
 	})
-	ed.delay = 10 * time.Millisecond
+	ed.delay = 50 * time.Millisecond
 	ed.set(3, "a")
 	ed.set(3, "ab")
 	ed.set(3, "abc")
@@ -294,11 +294,46 @@ func TestXrenderEditDebounce(t *testing.T) {
 	}) {
 		t.Fatal("no SetValue sent")
 	}
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(120 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(got) != 1 || got[0] != "abc" {
 		t.Fatalf("sent = %v", got)
+	}
+}
+
+func TestXrenderEditStaleTimerIgnored(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	ed := newXrenderEdits(func(id int, value string) {
+		mu.Lock()
+		got = append(got, value)
+		mu.Unlock()
+	})
+	ed.delay = time.Hour
+	t.Cleanup(ed.stop)
+
+	ed.set(3, "ab")
+	ed.mu.Lock()
+	staleGen := ed.vals[3].gen
+	ed.mu.Unlock()
+
+	ed.set(3, "abc")
+	// Simulate the earlier timer firing just after ed.set(3, "abc") replaced it.
+	ed.flushGen(3, staleGen)
+
+	mu.Lock()
+	if len(got) != 0 {
+		mu.Unlock()
+		t.Fatalf("stale timer flushed early: %v", got)
+	}
+	mu.Unlock()
+
+	ed.flush(3)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 1 || got[0] != "abc" {
+		t.Fatalf("sent = %v, want [abc]", got)
 	}
 }
 

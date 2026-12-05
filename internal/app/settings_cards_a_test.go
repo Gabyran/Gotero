@@ -13,7 +13,7 @@ import (
 func TestWP12GeneralPaneCardsAndSwitch(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneGeneral
-	tt := ui.NewTester(a.settingsView, 760, 760)
+	tt := ui.NewTester(a.settingsView, 760, 900)
 	tt.Frame()
 
 	for _, want := range []string{

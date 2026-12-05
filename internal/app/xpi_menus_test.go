@@ -68,6 +68,18 @@ func (e *xmenusEngine) callsByKey() map[string]int {
 	return out
 }
 
+func (e *xmenusEngine) callsByKeyFor(target string) map[string]int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := map[string]int{}
+	for _, c := range e.calls {
+		if c.target == target {
+			out[xpiMenuKey(c.target, c.sel)]++
+		}
+	}
+	return out
+}
+
 func (e *xmenusEngine) targetCalls(target string) int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -107,6 +119,7 @@ func xmenusApp(t *testing.T, engine xpiMenuEngine) *App {
 	}
 	a.xpi = m
 	a.xpiMenu.engine = engine
+	t.Cleanup(a.stopPluginBarTimer)
 	return a
 }
 
@@ -137,6 +150,14 @@ func xmenusWaitCalls(t *testing.T, engine *xmenusEngine, want int) {
 	}
 }
 
+func xmenusWaitTargetCalls(t *testing.T, engine *xmenusEngine, target string, want int) {
+	t.Helper()
+	xmenusWait(t, func() bool { return engine.targetCalls(target) >= want })
+	if got := engine.targetCalls(target); got != want {
+		t.Fatalf("目标 %s 请求了 %d 次，想要 %d 次", target, got, want)
+	}
+}
+
 func TestXmenusItemMenuRequestsOncePerKey(t *testing.T) {
 	engine := &xmenusEngine{menus: map[string][]xpi.PluginMenu{"item": xmenusPlugMenus(xmenusItem("插件甲", "n1"))}}
 	a := xmenusApp(t, engine)
@@ -147,8 +168,8 @@ func TestXmenusItemMenuRequestsOncePerKey(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	xmenusWaitCalls(t, engine, 1)
-	before := engine.callsByKey()
+	xmenusWaitTargetCalls(t, engine, "item", 1)
+	before := engine.callsByKeyFor("item")
 	if len(before) == 0 {
 		t.Fatal("菜单没有请求插件项")
 	}
@@ -164,7 +185,7 @@ func TestXmenusItemMenuRequestsOncePerKey(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	for key, n := range engine.callsByKey() {
+	for key, n := range engine.callsByKeyFor("item") {
 		if n != before[key] {
 			t.Fatalf("拿到结果后又请求了 %d 次（之前 %d 次）：%s", n, before[key], key)
 		}
@@ -195,7 +216,7 @@ func TestXmenusStaleResultStaysUntilRefresh(t *testing.T) {
 	if tt.HasText("新插件项") {
 		t.Fatal("新结果提前出现")
 	}
-	xmenusWaitCalls(t, engine, 1)
+	xmenusWaitTargetCalls(t, engine, "item", 1)
 	tt.Frame()
 	tt.Frame()
 	if got := engine.targetCalls("item"); got != 1 {

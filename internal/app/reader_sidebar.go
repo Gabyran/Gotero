@@ -312,15 +312,15 @@ func (r *nativeReader) annotList(c *ui.Context) {
 
 func cardActionBtn(c *ui.Context, key, icon, text, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(3, 5).Gap(3).Radius(5).AlignItems(ui.Center).Label(label)
+	b := ui.ButtonBase(c.Key(key)).Padding(3, 4).Gap(2).Radius(5).Shrink(1).MinWidth(0).AlignItems(ui.Center).Label(label)
 	hovered := b.Hovered()
 	if hovered {
 		b.Background(t.SurfaceHover)
 	}
 	hoverFade(b, hovered)
 	b.Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(12).TextColor(t.TextMuted)
-		ui.Text(c, text).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+		ui.Icon(c, icons.Get(icon)).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, text).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 	})
 	return b
 }
@@ -385,7 +385,7 @@ func (r *nativeReader) annotCardActions(c *ui.Context, a nreader.Annotation, g a
 			}
 		}
 		ui.Spacer(c)
-		more := ui.ButtonBase(c.Key("annot-more-"+a.Key)).Size(20, 20).Radius(5).
+		more := ui.ButtonBase(c.Key("annot-more-"+a.Key)).Size(20, 20).Radius(5).Shrink(0).
 			AlignItems(ui.Center).Justify(ui.Center).Label(tr("更多操作")).Tooltip(tr("更多操作"))
 		moreHovered := more.Hovered()
 		if moreHovered {

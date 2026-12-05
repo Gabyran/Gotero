@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"runtime"
 	"sort"
 	"strings"
@@ -45,16 +46,20 @@ func TestFlowLongChapterBuildsFewBlocks(t *testing.T) {
 			maxBuilt = r.builtBlocks
 		}
 	}
+	if maxBuilt >= total/4 {
+		t.Fatalf("built up to %d of %d blocks while scrolling", maxBuilt, total)
+	}
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows 上帧耗时波动大，性能阈值只在 macOS 和 Linux 上卡")
 	}
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
 	per := times[len(times)/2]
-	if per > 4*time.Millisecond {
-		t.Fatalf("frame took %v, want under 4ms", per)
+	limit := 4 * time.Millisecond
+	if os.Getenv("CI") != "" {
+		limit = 16 * time.Millisecond
 	}
-	if maxBuilt >= total/4 {
-		t.Fatalf("built up to %d of %d blocks while scrolling", maxBuilt, total)
+	if per > limit {
+		t.Fatalf("frame took %v, want under %v", per, limit)
 	}
 	t.Logf("per frame %v, built %d of %d", per, maxBuilt, total)
 }

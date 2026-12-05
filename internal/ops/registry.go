@@ -119,8 +119,16 @@ type Env struct {
 	LibraryID int // 0 resolves to the default user library
 
 	// Optional hooks provided by live GUI host (nil in offline CLI/tests).
-	OnChange func(ChangeSet)
-	SyncNow  func(ctx context.Context) (any, error)
+	OnChange    func(ChangeSet)
+	SyncNow     func(ctx context.Context) (any, error)
+	ReplaceFile func(path string, data []byte) error
+}
+
+func (e *Env) writeFileAtomic(path string, data []byte) error {
+	if e != nil && e.ReplaceFile != nil {
+		return e.ReplaceFile(path, data)
+	}
+	return WriteFileAtomic(path, data)
 }
 
 // Action is the single source of truth shared by GUI, CLI, HTTP MCP, and stdio MCP.

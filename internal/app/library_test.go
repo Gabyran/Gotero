@@ -240,13 +240,19 @@ func TestLibraryNewRenameMoveDeleteCollection(t *testing.T) {
 	f.tt.Type("Naturalismo")
 	f.click("重命名")
 	f.rightClick("Naturalismo")
-	f.keys(ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyEnter)
+	if err := f.tt.ChooseMenuItem("移动到", "我的文库"); err != nil {
+		t.Fatalf("move to top: %v", err)
+	}
+	f.tt.Frame()
 	f.reopen()
 	if got := f.query(`SELECT name AS v FROM collections WHERE parent=0 ORDER BY name`); !slices.Equal(got, []string{"Ensayo", "Naturalismo", "Novela", "Poesía"}) {
 		t.Fatalf("after rename and move to top %v", got)
 	}
 	f.rightClick("Naturalismo")
-	f.keys(ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyRight, ui.KeyDown, ui.KeyEnter)
+	if err := f.tt.ChooseMenuItem("移动到", "Novela"); err != nil {
+		t.Fatalf("move into Novela: %v", err)
+	}
+	f.tt.Frame()
 	f.reopen()
 	if got := f.query(`SELECT c.name AS v FROM collections c JOIN collections p ON p.id=c.parent WHERE p.key='NOVELA01'`); !slices.Equal(got, []string{"Naturalismo"}) {
 		t.Fatalf("after move into Novela %v", got)

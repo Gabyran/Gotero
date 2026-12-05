@@ -63,6 +63,14 @@ func testApp(t *testing.T) *App {
 	}
 	t.Cleanup(host.Close)
 	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	t.Cleanup(func() {
+		a.mu.Lock()
+		cur := a.st
+		a.mu.Unlock()
+		if cur != nil && cur != st {
+			_ = cur.Close()
+		}
+	})
 	a.load()
 	return a
 }

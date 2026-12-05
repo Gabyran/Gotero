@@ -87,19 +87,27 @@ func TestFlowJustifyStretchesWrappedLines(t *testing.T) {
 		}
 		right := int(row.X + row.W)
 		last := len(bOn) - 1
+		stretched := 0
 		for i := 0; i < last; i++ {
 			if bOn[i].min != bOff[i].min {
 				t.Fatalf("%s line %d: line start moved, %d vs %d", name, i, bOn[i].min, bOff[i].min)
 			}
-			if bOff[i].max >= right-3 {
+			if bOn[i].max > right {
+				t.Fatalf("%s line %d: overflows %d > %d", name, i, bOn[i].max, right)
+			}
+			if bOn[i].max < bOff[i].max {
+				t.Fatalf("%s line %d: shrank from %d to %d", name, i, bOff[i].max, bOn[i].max)
+			}
+			if bOff[i].max >= right-8 {
 				continue
 			}
 			if bOn[i].max < bOff[i].max+3 {
 				t.Fatalf("%s line %d: right edge %d, not stretched from %d of %d", name, i, bOn[i].max, bOff[i].max, right)
 			}
-			if bOn[i].max > right {
-				t.Fatalf("%s line %d: overflows %d > %d", name, i, bOn[i].max, right)
-			}
+			stretched++
+		}
+		if stretched == 0 {
+			t.Fatalf("%s: no wrapped line had stretchable slack (off=%+v on=%+v right=%d)", name, bOff, bOn, right)
 		}
 		if bOn[last].max != bOff[last].max || bOn[last].min != bOff[last].min {
 			t.Fatalf("%s: last line stretched: %+v vs %+v", name, bOn[last], bOff[last])
@@ -164,11 +172,21 @@ func TestFlowJustifyAppearanceToggle(t *testing.T) {
 	}
 	row = r.rowRects[2]
 	after := flowBands(tt, row)
-	if len(after) == 0 || len(before) == 0 {
-		t.Fatalf("no lines: %v vs %v", after, before)
+	if len(after) < 2 || len(before) < 2 {
+		t.Fatalf("no wrapped lines: %v vs %v", after, before)
 	}
-	if after[0].max >= before[0].max {
-		t.Fatalf("line still justified: %d vs %d", after[0].max, before[0].max)
+	n := min(len(before), len(after)) - 1
+	narrowed := false
+	for i := 0; i < n; i++ {
+		if after[i].max > before[i].max {
+			t.Fatalf("line %d widened after disabling justify: %d vs %d", i, after[i].max, before[i].max)
+		}
+		if after[i].max < before[i].max {
+			narrowed = true
+		}
+	}
+	if !narrowed {
+		t.Fatalf("no wrapped line narrowed after disabling justify: after=%+v before=%+v", after, before)
 	}
 	if err := tt.Click("两端对齐"); err != nil {
 		t.Fatal(err)

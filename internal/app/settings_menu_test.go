@@ -37,14 +37,15 @@ func TestSettingsMenusPaneCardRows(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("在访达中显示"); err != nil {
+	reveal := revealKey()
+	if err := tt.Click(reveal); err != nil {
 		t.Fatalf("click label: %v", err)
 	}
 	tt.Frame()
-	if !a.menuEntryHidden("在访达中显示") {
+	if !a.menuEntryHidden(reveal) {
 		t.Fatal("clicking label did not hide menu entry")
 	}
-	if raw := a.st.Pref(prefItemMenuCfg, ""); !strings.Contains(raw, "在访达中显示") {
+	if raw := a.st.Pref(prefItemMenuCfg, ""); !strings.Contains(raw, reveal) {
 		t.Fatalf("hidden menu item not persisted to pref: %q", raw)
 	}
 
@@ -60,7 +61,7 @@ func TestSettingsMenusPaneCardRows(t *testing.T) {
 		t.Fatalf("click reset: %v", err)
 	}
 	tt.Frame()
-	if a.menuEntryHidden("在访达中显示") || a.menuEntryHidden("添加笔记") {
+	if a.menuEntryHidden(reveal) || a.menuEntryHidden("添加笔记") {
 		t.Fatal("reset did not restore hidden menu entries")
 	}
 }
