@@ -13,6 +13,7 @@ type Char struct {
 	Baseline                  float64
 	Rotation                  int
 	Diagonal                  bool
+	Invisible                 bool
 
 	InlineRect                                                                            [4]float64
 	Offset                                                                                int

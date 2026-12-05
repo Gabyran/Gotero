@@ -47,6 +47,7 @@ type TextChar struct {
 	LineEnd      bool
 	ParagraphEnd bool
 	Ignorable    bool
+	Invisible    bool
 }
 
 type TextWord struct {
@@ -132,6 +133,7 @@ func newTextPage(chars []text.Char, m geom.Matrix, rotate int) *TextPage {
 			LineEnd:      c.LineBreakAfter || c.ParagraphBreakAfter,
 			ParagraphEnd: c.ParagraphBreakAfter,
 			Ignorable:    c.Ignorable,
+			Invisible:    c.Invisible,
 		}
 	}
 	t.group()

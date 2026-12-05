@@ -344,11 +344,13 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 	job.state, job.msg = out.state, out.msg
 	job.ocrPages, job.skipped = out.ocrPages, out.skipped
 	var released []*nativeReader
+	var biModes map[*readerTab]biMode
 	if out.data != nil {
 		cur, err := os.ReadFile(job.path)
 		if err != nil || sha256.Sum256(cur) != job.sum {
 			job.state, job.msg = ocrFailed, ocrChangedMsg
 		} else {
+			biModes = a.resetBilingualForPath(job.path)
 			released = a.releaseReaderDocsForPath(job.path, nil)
 			if err := replaceAttachmentFile(job.path, out.data); err != nil {
 				job.state, job.msg = ocrFailed, ocrFailMsg
@@ -370,6 +372,7 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 				rd.ocrScanned = false
 			}
 		}
+		a.restoreBilingualModes(biModes)
 		a.setStatus(ocrDoneText(job))
 		delete(a.ocrJobs, job.key)
 		return
@@ -380,6 +383,7 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 				rd.status = tr("重新打开失败：") + rerr.Error()
 			}
 		}
+		a.restoreBilingualModes(biModes)
 		return
 	}
 	r := tab.r
@@ -390,6 +394,7 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 				_ = rd.reopenDocument()
 			}
 		}
+		a.restoreBilingualModes(biModes)
 		r.status = tr("文字已写进 PDF，但刷新失败，关掉这个标签再打开就行")
 		r.ocrScanned = false
 		return
@@ -397,6 +402,38 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 	r.reopenAttachmentTabs()
 	r.openPage = page
 	r.ocrScanned = false
+	a.restoreBilingualModes(biModes)
+}
+
+func (a *App) resetBilingualForPath(path string) map[*readerTab]biMode {
+	var modes map[*readerTab]biMode
+	for _, tab := range a.tabs().list {
+		if tab == nil || tab.r == nil || tab.bi == nil {
+			continue
+		}
+		p, err := a.attachmentFilePath(tab.r.opts.Key)
+		if err != nil || p != path {
+			continue
+		}
+		if tab.bi.mode != biModePDF {
+			if modes == nil {
+				modes = map[*readerTab]biMode{}
+			}
+			modes[tab] = tab.bi.mode
+		}
+		tab.bi.close()
+		tab.bi = nil
+	}
+	return modes
+}
+
+func (a *App) restoreBilingualModes(modes map[*readerTab]biMode) {
+	for tab, mode := range modes {
+		if tab == nil || tab.r == nil || tab.r.doc == nil {
+			continue
+		}
+		a.biDocFor(tab).setMode(mode)
+	}
 }
 
 func (a *App) ocrTab(key string) *readerTab {

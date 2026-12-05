@@ -16,9 +16,12 @@ import (
 )
 
 type Line struct {
-	Text string
-	Rect pdfapi.Rect
-	Size float32
+	Text      string
+	Rect      pdfapi.Rect
+	Size      float32
+	OCR       bool
+	Hyphen    bool
+	charRects []pdfapi.Rect
 }
 
 type Page struct {
@@ -107,26 +110,46 @@ func splitQuad(q pdfapi.Quad) []Line {
 		return nil
 	}
 	mk := func(rs []rune, rects []pdfapi.Rect) (Line, bool) {
-		t := strings.TrimSpace(string(rs))
-		if t == "" || len(rects) == 0 {
+		lo, hi := 0, len(rs)
+		for lo < hi && unicode.IsSpace(rs[lo]) {
+			lo++
+		}
+		for hi > lo && unicode.IsSpace(rs[hi-1]) {
+			hi--
+		}
+		if lo >= hi || len(rects) == 0 {
 			return Line{}, false
 		}
-		r := rects[0]
-		for _, rc := range rects[1:] {
+		var subRects []pdfapi.Rect
+		if len(rs) == len(rects) {
+			subRects = rects[lo:hi]
+		} else {
+			subRects = rects
+		}
+		r := subRects[0]
+		for _, rc := range subRects[1:] {
 			r = r.Union(rc)
 		}
-		return Line{Text: t, Rect: r, Size: size}, true
+		var crs []pdfapi.Rect
+		if len(rs) == len(rects) {
+			crs = append([]pdfapi.Rect(nil), subRects...)
+		}
+		return Line{Text: string(rs[lo:hi]), Rect: r, Size: size, OCR: q.OCR, charRects: crs}, true
 	}
 	if len(runes) != len(q.Rects) {
 		l, ok := mk(runes, q.Rects)
 		if !ok {
 			return nil
 		}
+		l.Hyphen = q.Hyphen
 		return []Line{l}
 	}
 	var out []Line
 	start := 0
 	limit := max(size*1.2, 8)
+	if q.OCR {
+		limit = max(size*1.25, 10)
+	}
 	for i, r := range runes {
 		if r != ' ' || q.Rects[i].W() < limit {
 			continue
@@ -139,12 +162,15 @@ func splitQuad(q pdfapi.Quad) []Line {
 	if l, ok := mk(runes[start:], q.Rects[start:]); ok {
 		out = append(out, l)
 	}
+	if len(out) > 0 && q.Hyphen {
+		out[len(out)-1].Hyphen = true
+	}
 	return out
 }
 
 var (
 	reNumHeading = regexp.MustCompile(`^((?:\d+\.)*\d+|[IVX]+\.|[A-H]\.(?:\d+\.?)*|第[一二三四五六七八九十百\d]+[章节部分篇]|[一二三四五六七八九十]+、|（[一二三四五六七八九十]+）)\s*[\p{Lu}\p{Han}“《]`)
-	reChapter    = regexp.MustCompile(`(?i)^(chapter|part|appendix)\s+[\dIVXA-Z]+\b`)
+	reChapter    = regexp.MustCompile(`(?i)^(chapter|part|appendix|cap[ií]tulo|parte|ap[eé]ndice|chapitre|kapitel)\s+[\dIVXA-Z]+\b`)
 	reNamedHead  = regexp.MustCompile(`(?i)^(abstract|introduction|conclusions?|discussion|related work|background|methods?|results|acknowledg(e)?ments?|appendix|preface|foreword|摘\s*要|引\s*言|结\s*论|致\s*谢|前\s*言|附\s*录|关键词)\s*[:：]?$`)
 	reRefHead    = regexp.MustCompile(`(?i)^(\d+(\.\d+)*\.?\s*)?(references|bibliography|works cited|literature cited|参\s*考\s*文\s*献|引\s*用\s*文\s*献)\s*$`)
 	reTOCHead    = regexp.MustCompile(`(?i)^(table of )?contents$|^目\s*录$|^目\s*次$`)
@@ -174,22 +200,32 @@ const (
 
 func Build(pages []Page) Result {
 	b := &builder{pages: pages}
-	b.body = bodySize(pages)
+	b.ocr = detectOCR(pages)
+	if b.ocr {
+		b.body = medianBodySize(pages)
+		p95 := sizePercentile(pages, b.body*1.35, 0.95)
+		b.headSize = max(b.body*1.30, p95*1.12)
+	} else {
+		b.body = bodySize(pages)
+		b.headSize = b.body * 1.15
+	}
 	b.markRunning()
 	b.run()
 	return b.res
 }
 
 type builder struct {
-	pages   []Page
-	body    float32
-	running map[string]int
-	res     Result
-	cur     *para
-	inRefs  bool
-	refLvl  int
-	toc     *Block
-	n       int
+	pages    []Page
+	body     float32
+	headSize float32
+	ocr      bool
+	running  map[string]int
+	res      Result
+	cur      *para
+	inRefs   bool
+	refLvl   int
+	toc      *Block
+	n        int
 }
 
 type para struct {
@@ -197,6 +233,7 @@ type para struct {
 	page  int
 	last  int
 	rect  pdfapi.Rect
+	colX1 float32
 	right float32
 	class int
 }
@@ -217,8 +254,127 @@ func bodySize(pages []Page) float32 {
 	return float32(best) / 2
 }
 
+func detectOCR(pages []Page) bool {
+	ocrChars, totalChars := 0, 0
+	adjPairs, jitterPairs := 0, 0
+	for _, p := range pages {
+		var prose []Line
+		for _, l := range p.Lines {
+			n := utf8.RuneCountInString(l.Text)
+			totalChars += n
+			if l.OCR {
+				ocrChars += n
+			}
+			if !inMargin(p, l.Rect) && n >= 20 && l.Size > 0 {
+				prose = append(prose, l)
+			}
+		}
+		sort.SliceStable(prose, func(i, j int) bool { return prose[i].Rect.Y0 < prose[j].Rect.Y0 })
+		for i := 1; i < len(prose); i++ {
+			a, c := prose[i-1], prose[i]
+			if a.Rect.X1 <= c.Rect.X0 || c.Rect.X1 <= a.Rect.X0 {
+				continue
+			}
+			dy := c.Rect.Y0 - a.Rect.Y0
+			maxS := max(a.Size, c.Size)
+			if dy <= 0 || dy > maxS*2.2 {
+				continue
+			}
+			adjPairs++
+			diff := abs32(a.Size - c.Size)
+			if diff > 0.3 && diff <= maxS*0.45 {
+				jitterPairs++
+			}
+		}
+	}
+	if totalChars > 0 && ocrChars*2 > totalChars {
+		return true
+	}
+	return adjPairs >= 4 && jitterPairs*4 >= adjPairs
+}
+
+type sizeWeight struct {
+	size float32
+	n    int
+}
+
+func weightedSizePercentile(pages []Page, maxSize float32, q float64) float32 {
+	var samples []sizeWeight
+	total := 0
+	for _, p := range pages {
+		for _, l := range p.Lines {
+			if l.Size <= 0 || inMargin(p, l.Rect) {
+				continue
+			}
+			if maxSize > 0 && l.Size > maxSize {
+				continue
+			}
+			n := utf8.RuneCountInString(strings.TrimSpace(l.Text))
+			if n <= 0 {
+				continue
+			}
+			samples = append(samples, sizeWeight{size: l.Size, n: n})
+			total += n
+		}
+	}
+	if total == 0 {
+		return 0
+	}
+	sort.Slice(samples, func(i, j int) bool { return samples[i].size < samples[j].size })
+	target := int(math.Ceil(float64(total) * q))
+	if target < 1 {
+		target = 1
+	}
+	seen := 0
+	for _, s := range samples {
+		seen += s.n
+		if seen >= target {
+			return s.size
+		}
+	}
+	return samples[len(samples)-1].size
+}
+
+func medianBodySize(pages []Page) float32 {
+	if s := weightedSizePercentile(pages, 0, 0.5); s > 0 {
+		return s
+	}
+	return bodySize(pages)
+}
+
+func sizePercentile(pages []Page, maxSize float32, q float64) float32 {
+	if s := weightedSizePercentile(pages, maxSize, q); s > 0 {
+		return s
+	}
+	return weightedSizePercentile(pages, 0, q)
+}
+
+func pagePitch(ordered []*item) float32 {
+	var diffs []float32
+	for i := 1; i < len(ordered); i++ {
+		a, c := ordered[i-1], ordered[i]
+		if a.drop || c.drop || a.line == nil || c.line == nil || a.class != c.class {
+			continue
+		}
+		dy := midY(c.rect) - midY(a.rect)
+		maxS := max(a.line.Size, c.line.Size)
+		if dy <= maxS*0.6 || dy > maxS*3.0 {
+			continue
+		}
+		diffs = append(diffs, dy)
+	}
+	if len(diffs) < 3 {
+		return 0
+	}
+	sort.Slice(diffs, func(i, j int) bool { return diffs[i] < diffs[j] })
+	return diffs[len(diffs)/2]
+}
+
+func midY(r pdfapi.Rect) float32 { return (r.Y0 + r.Y1) / 2 }
+
 func normRunning(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.Join(strings.Fields(s), "")
 	return reDigits.ReplaceAllString(s, "#")
 }
 
@@ -285,15 +441,95 @@ func (b *builder) run() {
 	b.finishTitle()
 }
 
-func classify(p Page, r pdfapi.Rect) int {
-	mid := p.W / 2
+type colSplit struct {
+	twoCol    bool
+	mid       float32
+	tol       float32
+	leftEdge  float32
+	rightEdge float32
+	gutter    float32
+}
+
+func (cs colSplit) classify(r pdfapi.Rect) int {
+	if !cs.twoCol {
+		return clsSpan
+	}
 	switch {
-	case r.X1 <= mid+4:
+	case r.X1 <= cs.mid+cs.tol:
 		return clsLeft
-	case r.X0 >= mid-4:
+	case r.X0 >= cs.mid-cs.tol:
 		return clsRight
 	}
 	return clsSpan
+}
+
+func splitLinesAtGutter(lines []Line, cs colSplit) []Line {
+	if !cs.twoCol || cs.gutter <= 0 {
+		return lines
+	}
+	minGap := max(cs.gutter*0.55, 8)
+	out := make([]Line, 0, len(lines))
+	for _, l := range lines {
+		if cs.classify(l.Rect) != clsSpan || len(l.charRects) == 0 {
+			out = append(out, l)
+			continue
+		}
+		runes := []rune(l.Text)
+		if len(runes) != len(l.charRects) {
+			out = append(out, l)
+			continue
+		}
+		best := -1
+		var bestW float32
+		for i, r := range runes {
+			if r != ' ' || i == 0 || i == len(runes)-1 {
+				continue
+			}
+			rc := l.charRects[i]
+			if rc.X1 < cs.leftEdge-4 || rc.X0 > cs.rightEdge+4 {
+				continue
+			}
+			if rc.W() >= minGap && rc.W() > bestW {
+				best, bestW = i, rc.W()
+			}
+		}
+		if best < 0 {
+			out = append(out, l)
+			continue
+		}
+		mkPart := func(rs []rune, rects []pdfapi.Rect, hyph bool) (Line, bool) {
+			lo, hi := 0, len(rs)
+			for lo < hi && unicode.IsSpace(rs[lo]) {
+				lo++
+			}
+			for hi > lo && unicode.IsSpace(rs[hi-1]) {
+				hi--
+			}
+			if lo >= hi {
+				return Line{}, false
+			}
+			sub := rects[lo:hi]
+			box := sub[0]
+			for _, rc := range sub[1:] {
+				box = box.Union(rc)
+			}
+			return Line{
+				Text:      string(rs[lo:hi]),
+				Rect:      box,
+				Size:      l.Size,
+				OCR:       l.OCR,
+				Hyphen:    hyph,
+				charRects: append([]pdfapi.Rect(nil), sub...),
+			}, true
+		}
+		if leftL, ok := mkPart(runes[:best], l.charRects[:best], false); ok {
+			out = append(out, leftL)
+		}
+		if rightL, ok := mkPart(runes[best+1:], l.charRects[best+1:], l.Hyphen); ok {
+			out = append(out, rightL)
+		}
+	}
+	return out
 }
 
 func (b *builder) page(pi int) {
@@ -313,20 +549,19 @@ func (b *builder) page(pi int) {
 	}
 	b.flushTOC()
 
+	cs := detectColumns(p, lines)
+	if cs.twoCol {
+		lines = splitLinesAtGutter(lines, cs)
+	}
 	items := make([]*item, 0, len(lines))
 	for i := range lines {
 		l := &lines[i]
-		items = append(items, &item{line: l, rect: l.Rect})
+		items = append(items, &item{line: l, rect: l.Rect, class: cs.classify(l.Rect)})
 	}
-	twoCol := isTwoColumn(p, lines)
-	for _, it := range items {
-		if twoCol {
-			it.class = classify(p, it.rect)
-		}
-	}
-	items = b.tables(pi, p, items, twoCol)
-	items = b.figures(pi, p, items, twoCol)
+	items = b.tables(pi, p, items, cs)
+	items = b.figures(pi, p, items, cs.twoCol)
 	ordered := order(items)
+	pitch := pagePitch(ordered)
 	for _, it := range ordered {
 		if it.drop {
 			continue
@@ -336,29 +571,86 @@ func (b *builder) page(pi int) {
 			b.emit(*it.block)
 			continue
 		}
-		b.addLine(pi, *it.line, it.class, ordered)
+		b.addLine(pi, *it.line, it.class, ordered, pitch)
 	}
 }
 
-func isTwoColumn(p Page, lines []Line) bool {
-	if p.W <= 0 {
-		return false
+func detectColumns(p Page, lines []Line) colSplit {
+	if p.W <= 0 || len(lines) < 10 {
+		return colSplit{}
 	}
-	mid := p.W / 2
-	left, right, span := 0, 0, 0
-	for _, l := range lines {
-		switch {
-		case l.Rect.X1 <= mid+4:
-			left++
-		case l.Rect.X0 >= mid-4:
-			right++
-		default:
-			if l.Rect.W() > p.W*0.5 {
-				span++
+	step := max(p.W/120, 2)
+	lo, hi := p.W*0.35, p.W*0.65
+	bestScore := -1
+	bestMinSide := -1
+	bestDist := float32(math.MaxFloat32)
+	bestX := float32(-1)
+
+	for x := lo; x <= hi; x += step {
+		left, right, cross := 0, 0, 0
+		lMinY, lMaxY := float32(math.MaxFloat32), float32(-math.MaxFloat32)
+		rMinY, rMaxY := float32(math.MaxFloat32), float32(-math.MaxFloat32)
+		for _, l := range lines {
+			switch {
+			case l.Rect.X1 <= x+4:
+				left++
+				lMinY = min(lMinY, l.Rect.Y0)
+				lMaxY = max(lMaxY, l.Rect.Y1)
+			case l.Rect.X0 >= x-4:
+				right++
+				rMinY = min(rMinY, l.Rect.Y0)
+				rMaxY = max(rMaxY, l.Rect.Y1)
+			default:
+				if l.Rect.W() > p.W*0.45 {
+					cross++
+				} else {
+					cross++
+				}
 			}
 		}
+		if left < 5 || right < 5 || cross*2 >= left+right {
+			continue
+		}
+		overlap := min(lMaxY, rMaxY) - max(lMinY, rMinY)
+		minSpan := min(lMaxY-lMinY, rMaxY-rMinY)
+		if overlap <= 0 || overlap < minSpan*0.4 {
+			continue
+		}
+		score := left + right - cross*2
+		minSide := min(left, right)
+		dist := abs32(x - p.W/2)
+		if score > bestScore ||
+			(score == bestScore && minSide > bestMinSide) ||
+			(score == bestScore && minSide == bestMinSide && dist < bestDist) {
+			bestScore, bestMinSide, bestDist, bestX = score, minSide, dist, x
+		}
 	}
-	return left >= 6 && right >= 6 && span*2 < left+right
+	if bestX < 0 {
+		return colSplit{}
+	}
+	var leftX1s, rightX0s []float32
+	for _, l := range lines {
+		switch {
+		case l.Rect.X1 <= bestX+4:
+			leftX1s = append(leftX1s, l.Rect.X1)
+		case l.Rect.X0 >= bestX-4:
+			rightX0s = append(rightX0s, l.Rect.X0)
+		}
+	}
+	if len(leftX1s) < 5 || len(rightX0s) < 5 {
+		return colSplit{}
+	}
+	sort.Slice(leftX1s, func(i, j int) bool { return leftX1s[i] < leftX1s[j] })
+	sort.Slice(rightX0s, func(i, j int) bool { return rightX0s[i] < rightX0s[j] })
+	leftEdge := leftX1s[(len(leftX1s)*9)/10]
+	rightEdge := rightX0s[len(rightX0s)/10]
+	gutter := rightEdge - leftEdge
+	if gutter < 4 {
+		return colSplit{}
+	}
+	mid := (leftEdge + rightEdge) / 2
+	tol := min(max(gutter*0.45, 4), 10)
+	return colSplit{twoCol: true, mid: mid, tol: tol, leftEdge: leftEdge, rightEdge: rightEdge, gutter: gutter}
 }
 
 func sameBand(a, c *item) bool {
@@ -443,8 +735,33 @@ func abs32(v float32) float32 {
 	return v
 }
 
-func tabular(p Page, bd band, twoCol bool) bool {
+func (b *builder) tabular(p Page, bd band, cs colSplit) bool {
 	n := len(bd.items)
+	if cs.twoCol {
+		leftN, rightN := 0, 0
+		for _, it := range bd.items {
+			switch it.class {
+			case clsLeft:
+				leftN++
+			case clsRight:
+				rightN++
+			}
+		}
+		if n == 2 && leftN == 1 && rightN == 1 {
+			return false
+		}
+		if n == 3 && leftN > 0 && rightN > 0 {
+			minSameGap := float32(math.MaxFloat32)
+			for i := 1; i < len(bd.items); i++ {
+				if bd.items[i-1].class == bd.items[i].class {
+					minSameGap = min(minSameGap, bd.items[i].rect.X0-bd.items[i-1].rect.X1)
+				}
+			}
+			if minSameGap <= max(bd.items[0].line.Size, b.body)*1.8 {
+				return false
+			}
+		}
+	}
 	if n >= 3 {
 		return true
 	}
@@ -452,14 +769,14 @@ func tabular(p Page, bd band, twoCol bool) bool {
 		return false
 	}
 	a, c := bd.items[0].rect, bd.items[1].rect
-	if twoCol && a.X1 <= p.W/2+4 && c.X0 >= p.W/2-4 && a.W() > p.W*0.25 && c.W() > p.W*0.25 {
-		return false
-	}
 	gap := c.X0 - a.X1
+	if b.ocr {
+		return gap > max(bd.items[0].line.Size, b.body)*1.8
+	}
 	return gap > bd.items[0].line.Size*1.2
 }
 
-func (b *builder) tables(pi int, p Page, items []*item, twoCol bool) []*item {
+func (b *builder) tables(pi int, p Page, items []*item, cs colSplit) []*item {
 	bs := bands(items)
 	used := map[*item]bool{}
 	var extra []*item
@@ -474,8 +791,8 @@ func (b *builder) tables(pi int, p Page, items []*item, twoCol bool) []*item {
 		}
 		end := start
 		for end < len(bs) {
-			if !tabular(p, bs[end], twoCol) {
-				bridge := end > start && end+1 < len(bs) && tabular(p, bs[end+1], twoCol) && bs[end].rect.W() < p.W*0.45
+			if !b.tabular(p, bs[end], cs) {
+				bridge := end > start && end+1 < len(bs) && b.tabular(p, bs[end+1], cs) && bs[end].rect.W() < p.W*0.45
 				if !bridge {
 					break
 				}
@@ -515,13 +832,13 @@ func (b *builder) tables(pi int, p Page, items []*item, twoCol bool) []*item {
 			capText := joinLines(itemLines(bs[capIdx].items))
 			capRect := bs[capIdx].rect
 			cap := &item{block: &Block{Kind: Caption, Text: capText, Page: pi, Rect: capRect}, rect: capRect}
-			cap.class = spanClass(p, capRect, twoCol)
+			cap.class = cs.classify(capRect)
 			extra = append(extra, cap)
 		}
 		pad := float32(4)
 		rect = pdfapi.Rect{X0: max(rect.X0-pad, 0), Y0: max(rect.Y0-pad, 0), X1: min(rect.X1+pad, p.W), Y1: min(rect.Y1+pad, p.H)}
 		tb := &item{block: &Block{Kind: Table, Rows: data, Page: pi, Rect: rect}, rect: rect}
-		tb.class = spanClass(p, rect, twoCol)
+		tb.class = cs.classify(rect)
 		extra = append(extra, tb)
 		i = end - 1
 	}
@@ -536,13 +853,6 @@ func (b *builder) tables(pi int, p Page, items []*item, twoCol bool) []*item {
 		out = append(out, it)
 	}
 	return append(out, extra...)
-}
-
-func spanClass(p Page, r pdfapi.Rect, twoCol bool) int {
-	if !twoCol {
-		return clsSpan
-	}
-	return classify(p, r)
 }
 
 func itemLines(items []*item) []Line {
@@ -635,6 +945,20 @@ func colBounds(items []*item, cls int, p Page) (float32, float32) {
 	return l, r
 }
 
+func colLeft(items []*item, cls int) float32 {
+	l := float32(math.MaxFloat32)
+	for _, it := range items {
+		if it.line == nil || it.class != cls {
+			continue
+		}
+		l = min(l, it.rect.X0)
+	}
+	if l == float32(math.MaxFloat32) {
+		return 0
+	}
+	return l
+}
+
 func colRight(items []*item, cls int) float32 {
 	r := float32(0)
 	for _, it := range items {
@@ -655,17 +979,96 @@ func endsSentence(s string) bool {
 	return false
 }
 
-func (b *builder) addLine(pi int, l Line, class int, ordered []*item) {
+func isHyphenRune(r rune) bool {
+	switch r {
+	case '-', '\u00ad', '\u2010', '\u2011':
+		return true
+	}
+	return false
+}
+
+func endsHyphen(s string) bool {
+	s = strings.TrimSpace(s)
+	last, sz := utf8.DecodeLastRuneInString(s)
+	if !isHyphenRune(last) || len(s) <= sz {
+		return false
+	}
+	before, _ := utf8.DecodeLastRuneInString(s[:len(s)-sz])
+	return unicode.IsLetter(before)
+}
+
+func startsLower(s string) bool {
+	s = strings.TrimSpace(s)
+	first, _ := utf8.DecodeRuneInString(s)
+	if !unicode.IsLower(first) {
+		return false
+	}
+	// Allow camel-case proper nouns like iOS or eBay.
+	for _, r := range strings.Fields(s)[0] {
+		if unicode.IsUpper(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func firstWordWidth(l Line) float32 {
+	s := strings.TrimSpace(l.Text)
+	total := utf8.RuneCountInString(s)
+	if total == 0 || l.Rect.W() <= 0 {
+		return 0
+	}
+	fields := strings.Fields(s)
+	if len(fields) == 0 {
+		return 0
+	}
+	fw := utf8.RuneCountInString(fields[0])
+	return l.Rect.W() * float32(fw) / float32(total)
+}
+
+func paraSize(lines []Line) float32 {
+	if len(lines) == 0 {
+		return 0
+	}
+	if len(lines) == 1 {
+		return lines[0].Size
+	}
+	samples := make([]sizeWeight, 0, len(lines))
+	total := 0
+	for _, l := range lines {
+		n := max(utf8.RuneCountInString(strings.TrimSpace(l.Text)), 1)
+		samples = append(samples, sizeWeight{size: l.Size, n: n})
+		total += n
+	}
+	sort.Slice(samples, func(i, j int) bool { return samples[i].size < samples[j].size })
+	target := (total + 1) / 2
+	seen := 0
+	for _, s := range samples {
+		seen += s.n
+		if seen >= target {
+			return s.size
+		}
+	}
+	return samples[len(samples)-1].size
+}
+
+func (b *builder) addLine(pi int, l Line, class int, ordered []*item, pitch float32) {
+	left := colLeft(ordered, class)
 	right := colRight(ordered, class)
 	if c := b.cur; c != nil {
 		prev := c.lines[len(c.lines)-1]
-		if !b.continues(c, prev, l, pi, class) {
+		if !b.continues(c, prev, l, pi, class, left, pitch) {
 			b.flushPara()
 		}
 	}
 	if b.cur == nil {
-		b.cur = &para{page: pi, last: pi, rect: l.Rect, right: right, class: class}
+		b.cur = &para{page: pi, last: pi, rect: l.Rect, colX1: l.Rect.X1, right: right, class: class}
 	} else {
+		if b.cur.class != class || b.cur.last != pi {
+			b.cur.colX1 = l.Rect.X1
+		} else {
+			b.cur.colX1 = max(b.cur.colX1, l.Rect.X1)
+		}
 		b.cur.rect = b.cur.rect.Union(l.Rect)
 	}
 	b.cur.lines = append(b.cur.lines, l)
@@ -674,44 +1077,109 @@ func (b *builder) addLine(pi int, l Line, class int, ordered []*item) {
 	b.cur.last = pi
 }
 
-func (b *builder) continues(c *para, prev, l Line, pi, class int) bool {
-	if abs32(prev.Size-l.Size) > 0.9 {
+func (b *builder) sameSize(prev, l Line) bool {
+	a, c := prev.Size, l.Size
+	if !b.ocr {
+		return abs32(a-c) <= 0.9
+	}
+	if a >= b.headSize && b.looksLikeSizeHeading(prev.Text, a) && abs32(a-c) > b.body*0.18 {
+		return false
+	}
+	if c >= b.headSize && b.looksLikeSizeHeading(l.Text, c) && abs32(a-c) > b.body*0.18 {
+		return false
+	}
+	lo, hi := min(a, c), max(a, c)
+	if lo > 0 && hi > lo*1.38 && hi-lo > b.body*0.32 {
+		// Still allow natural continuation if prev did not end a sentence and l starts lowercase
+		if !endsSentence(prev.Text) && (prev.Hyphen || endsHyphen(prev.Text) || startsLower(l.Text)) && hi <= lo*1.65 {
+			return true
+		}
+		return false
+	}
+	return true
+}
+
+func (b *builder) continues(c *para, prev, l Line, pi, class int, left, pagePitch float32) bool {
+	if !b.sameSize(prev, l) {
 		return false
 	}
 	if reRefEntry.MatchString(l.Text) && b.inRefs {
 		return false
 	}
-	if isHeadingText(prev.Text) && len(c.lines) == 1 && prev.Rect.W() < (c.right-c.rect.X0)*0.75 {
+	if isHeadingText(prev.Text) && len(c.lines) == 1 && !prev.Hyphen && !endsHyphen(prev.Text) &&
+		(prev.Rect.W() < (c.right-c.rect.X0)*0.88 || !startsLower(l.Text)) {
 		return false
 	}
-	if abs32((l.Rect.Y0+l.Rect.Y1)/2-(prev.Rect.Y0+prev.Rect.Y1)/2) <= l.Size*0.45 && l.Rect.X0 > prev.Rect.X1 && c.class == class && pi == c.last {
+	if isHeadingText(l.Text) && endsSentence(prev.Text) {
+		return false
+	}
+	refSize := max(prev.Size, l.Size)
+	if b.ocr {
+		refSize = max(refSize, b.body)
+	}
+	if abs32(midY(l.Rect)-midY(prev.Rect)) <= refSize*0.45 && l.Rect.X0 > prev.Rect.X1 && c.class == class && pi == c.last {
 		return true
 	}
 	tol := max(prev.Size*2.5, 12)
-	edge := max(c.rect.X1, l.Rect.X1)
+	if b.ocr {
+		tol = max(refSize*2.5, 12)
+	}
+	edge := max(c.colX1, l.Rect.X1)
 	if len(c.lines) == 1 && l.Rect.Y0 < prev.Rect.Y0-1 {
 		edge = c.right
 	}
+	fw := firstWordWidth(l)
 	full := prev.Rect.X1 >= edge-tol
+	wrapped := false
+	if !full && !endsSentence(prev.Text) {
+		indentedNext := l.Rect.X0 > prev.Rect.X0+refSize*1.2 || (left > 0 && l.Rect.X0 > left+refSize*1.2 && prev.Rect.X0 <= left+refSize*0.6)
+		colW := edge - left
+		if !indentedNext {
+			switch {
+			case prev.Hyphen || endsHyphen(prev.Text):
+				wrapped = true
+			case prev.Rect.X1+fw >= edge-tol*1.2 && (colW <= 0 || prev.Rect.W() >= colW*0.45):
+				wrapped = true
+			case startsLower(l.Text) && prev.Rect.X1 >= edge-max(fw+tol*1.5, tol*2.5) && (colW <= 0 || prev.Rect.W() >= colW*0.45):
+				wrapped = true
+			}
+		}
+	}
 	if (reTableCap.MatchString(l.Text) || reFigureCap.MatchString(l.Text)) && (!full || endsSentence(prev.Text)) {
 		return false
 	}
 	jumped := c.class != class || pi != c.last || l.Rect.Y0 < prev.Rect.Y0-1
 	if jumped {
-		return prev.Rect.X1 >= max(c.rect.X1, c.right)-tol && !endsSentence(prev.Text)
+		if isHeadingText(l.Text) || (b.ocr && l.Size >= b.headSize && b.looksLikeSizeHeading(l.Text, l.Size)) {
+			return false
+		}
+		jEdge := max(c.colX1, c.right)
+		jFull := prev.Rect.X1 >= jEdge-tol
+		jWrap := prev.Hyphen || endsHyphen(prev.Text) ||
+			prev.Rect.X1+fw >= jEdge-tol*1.2 ||
+			(startsLower(l.Text) && prev.Rect.X1 >= jEdge-max(fw+tol*1.5, tol*2.5))
+		return (jFull || jWrap) && !endsSentence(prev.Text)
 	}
-	pitch := l.Rect.Y0 - prev.Rect.Y0
+	dy := midY(l.Rect) - midY(prev.Rect)
+	gap := l.Rect.Y0 - prev.Rect.Y1
 	limit := float32(1.75)
 	if hasCJK(prev.Text) {
 		limit = 2.3
 	}
-	if pitch > max(prev.Size, l.Size)*limit {
+	maxPitch := refSize * limit
+	if b.ocr && pagePitch > 0 && pagePitch <= b.body*2.6 {
+		maxPitch = max(maxPitch, pagePitch*1.38)
+		if dy > pagePitch*1.45 && gap > refSize*0.75 && endsSentence(prev.Text) {
+			return false
+		}
+	}
+	if dy > maxPitch && (!b.ocr || gap > refSize*0.75) {
 		return false
 	}
-	if !full {
+	if !full && !wrapped {
 		return false
 	}
-	if l.Rect.X0 > prev.Rect.X0+l.Size*1.2 && endsSentence(prev.Text) {
+	if (l.Rect.X0 > prev.Rect.X0+refSize*1.2 || (len(c.lines) == 1 && left > 0 && l.Rect.X0 > left+refSize*1.2)) && endsSentence(prev.Text) {
 		return false
 	}
 	return true
@@ -724,6 +1192,64 @@ func isHeadingText(s string) bool {
 	}
 	return reNamedHead.MatchString(s) || reRefHead.MatchString(s) || reChapter.MatchString(s) ||
 		(reNumHeading.MatchString(s) && !endsSentence(s) && wordCount(s) <= 14)
+}
+
+func hasSentenceSplit(s string) bool {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) <= 45 {
+		return false
+	}
+	for i, r := range s {
+		if r != '.' && r != '?' && r != '!' && r != '。' && r != '？' && r != '！' {
+			continue
+		}
+		nextIdx := i + utf8.RuneLen(r)
+		if nextIdx >= len(s) {
+			continue
+		}
+		nr, _ := utf8.DecodeRuneInString(s[nextIdx:])
+		if (r == '.' || r == '?' || r == '!') && !unicode.IsSpace(nr) {
+			continue
+		}
+		before := strings.TrimSpace(s[:i])
+		after := strings.TrimSpace(s[nextIdx:])
+		if wordCount(before) >= 3 && wordCount(after) >= 4 {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) looksLikeSizeHeading(text string, size float32) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return false
+	}
+	first, _ := utf8.DecodeRuneInString(text)
+	switch first {
+	case ',', '.', ';', ':', ')', ']', '»', '”', '’', '，', '。', '；', '：', '）', '】':
+		return false
+	}
+	if startsLower(text) {
+		return false
+	}
+	last, _ := utf8.DecodeLastRuneInString(text)
+	switch last {
+	case ',', ';', '-', '–', '—', '\u00ad', '\u2010', '\u2011', '、', '，', '；':
+		return false
+	}
+	if b.ocr {
+		if utf8.RuneCountInString(text) > 120 {
+			return false
+		}
+		if hasSentenceSplit(text) {
+			return false
+		}
+		if size < b.body*1.5 && (last == '.' || last == '。') && wordCount(text) > 10 {
+			return false
+		}
+	}
+	return true
 }
 
 func wordCount(s string) int {
@@ -752,7 +1278,7 @@ func (b *builder) flushPara() {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	size := c.lines[0].Size
+	size := paraSize(c.lines)
 	blk := Block{Kind: Para, Text: text, Page: c.page, Rect: c.rect}
 	single := len(c.lines) <= 2
 	switch {
@@ -765,7 +1291,7 @@ func (b *builder) flushPara() {
 		return
 	case reCapStrict.MatchString(text) || ((reTableCap.MatchString(text) || reFigureCap.MatchString(text)) && utf8.RuneCountInString(text) < 160):
 		blk.Kind = Caption
-	case single && size >= b.body*1.15 && utf8.RuneCountInString(text) < 200:
+	case single && size >= b.headSize && utf8.RuneCountInString(text) < 200 && b.looksLikeSizeHeading(text, size):
 		blk.Kind = Heading
 		blk.Level = b.headingLevel(size, text)
 	case single && isHeadingText(text) && !b.inRefs:
@@ -795,6 +1321,10 @@ func (b *builder) headingLevel(size float32, text string) int {
 }
 
 func (b *builder) finishTitle() {
+	minTitle := b.body * 1.2
+	if b.ocr {
+		minTitle = max(b.headSize, b.body*1.35)
+	}
 	best := -1
 	var bestSize float32
 	for i, blk := range b.res.Blocks {
@@ -805,14 +1335,28 @@ func (b *builder) finishTitle() {
 			continue
 		}
 		sz := b.blockSize(i)
+		if b.ocr && blk.Kind == Para && !b.looksLikeSizeHeading(blk.Text, sz) {
+			continue
+		}
 		if sz > bestSize+0.3 && utf8.RuneCountInString(blk.Text) < 300 {
 			best, bestSize = i, sz
 		}
 	}
-	if best < 0 || bestSize < b.body*1.2 {
+	if best < 0 {
 		return
 	}
 	t := &b.res.Blocks[best]
+	if bestSize < minTitle {
+		topTitle := b.ocr && len(b.pages) > 0 && b.pages[0].H > 0 &&
+			t.Rect.Y0 < b.pages[0].H*0.25 &&
+			bestSize >= b.body*1.20 &&
+			!endsSentence(t.Text) &&
+			utf8.RuneCountInString(t.Text) <= 120 &&
+			b.looksLikeSizeHeading(t.Text, bestSize)
+		if !topTitle {
+			return
+		}
+	}
 	t.Kind = Heading
 	t.Level = 1
 	b.res.Title = t.Text
@@ -840,13 +1384,13 @@ func (b *builder) finishTitle() {
 func (b *builder) blockSize(i int) float32 {
 	blk := b.res.Blocks[i]
 	p := b.pages[blk.Page]
-	var best float32
+	var lines []Line
 	for _, l := range p.Lines {
 		if l.Rect.Y0 >= blk.Rect.Y0-0.5 && l.Rect.Y1 <= blk.Rect.Y1+0.5 && l.Rect.X0 >= blk.Rect.X0-0.5 && l.Rect.X1 <= blk.Rect.X1+0.5 {
-			best = max(best, l.Size)
+			lines = append(lines, l)
 		}
 	}
-	return best
+	return paraSize(lines)
 }
 
 func (b *builder) tocPage(pi int, lines []Line) bool {
@@ -953,14 +1497,15 @@ func joinText(a, c string) string {
 	if c == "" {
 		return a
 	}
-	last, _ := utf8.DecodeLastRuneInString(a)
+	last, lastSz := utf8.DecodeLastRuneInString(a)
 	first, _ := utf8.DecodeRuneInString(c)
-	if last == '-' && len(a) > 1 {
-		before, _ := utf8.DecodeLastRuneInString(a[:len(a)-1])
+	if isHyphenRune(last) && len(a) > lastSz {
+		head := a[:len(a)-lastSz]
+		before, _ := utf8.DecodeLastRuneInString(head)
 		words := strings.Fields(a)
 		compound := strings.Count(words[len(words)-1], "-") > 1
 		if unicode.IsLetter(before) && unicode.IsLower(first) && !compound {
-			return a[:len(a)-1] + c
+			return head + c
 		}
 		if unicode.IsLetter(before) && unicode.IsLetter(first) {
 			return a + c
@@ -974,8 +1519,23 @@ func joinText(a, c string) string {
 
 func joinLines(lines []Line) string {
 	s := ""
+	prevHyphen := false
 	for _, l := range lines {
-		s = joinText(s, strings.TrimSpace(l.Text))
+		t := strings.TrimSpace(l.Text)
+		if prevHyphen && s != "" && t != "" {
+			last, _ := utf8.DecodeLastRuneInString(s)
+			first, _ := utf8.DecodeRuneInString(t)
+			if unicode.IsLetter(last) && unicode.IsLower(first) {
+				s += t
+			} else if unicode.IsLetter(last) && unicode.IsLetter(first) {
+				s += "-" + t
+			} else {
+				s = joinText(s, t)
+			}
+		} else {
+			s = joinText(s, t)
+		}
+		prevHyphen = l.Hyphen
 	}
 	return s
 }

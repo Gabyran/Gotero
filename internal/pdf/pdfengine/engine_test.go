@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"gotero/internal/pdf"
+	"gotero/internal/pdf/zotero"
 	"gotero/internal/pdfapi"
 )
 
@@ -174,5 +176,49 @@ func TestTextLinesIncludeWordSpacesAndExactRects(t *testing.T) {
 	}
 	if multiWord < 5 {
 		t.Fatalf("expected multi-word line quads on page 0 of en.pdf, got %d", multiWord)
+	}
+	for qi, q := range quads {
+		if q.OCR {
+			t.Fatalf("digital pdf quad %d %q unexpectedly marked OCR", qi, q.Text)
+		}
+	}
+}
+
+func TestTextMedianFontSizeAndOCRFlag(t *testing.T) {
+	ctx := context.Background()
+	rawDoc, err := pdf.OpenFile("../../reader/testdata/scanned.pdf", pdf.Options{})
+	if err != nil {
+		t.Skip(err)
+	}
+	defer rawDoc.Close()
+
+	// Write a line whose first word is short (7.5pt) while the rest of the line is 12pt.
+	out, err := zotero.WriteTextLayer(ctx, rawDoc, []zotero.OCRPage{{
+		PageIndex: 0,
+		Words: []zotero.OCRWord{
+			{Text: "no", Rect: [4]float64{72, 680, 90, 687.5}},
+			{Text: "ha", Rect: [4]float64{96, 680, 114, 692}},
+			{Text: "de", Rect: [4]float64{120, 680, 138, 692}},
+			{Text: "acertar", Rect: [4]float64{144, 680, 200, 692}},
+			{Text: "la", Rect: [4]float64{206, 680, 220, 692}},
+			{Text: "poesía", Rect: [4]float64{226, 680, 276, 692}},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := reopen(t, out)
+	quads, err := doc.Text(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quads) != 1 {
+		t.Fatalf("expected 1 line quad, got %+v", quads)
+	}
+	if !quads[0].OCR {
+		t.Fatalf("expected OCR flag on invisible OCR text layer: %+v", quads[0])
+	}
+	if quads[0].Size < 11.5 || quads[0].Size > 12.5 {
+		t.Fatalf("expected median size ~12, got %v (first word was 7.5)", quads[0].Size)
 	}
 }
