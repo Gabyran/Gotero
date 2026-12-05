@@ -177,6 +177,8 @@ func TestWordPrefsDialogP7UI(t *testing.T) {
 		"尾注",
 		"自动更新引文",
 		"文档很长时关掉会快一些，改完再点 Refresh",
+		"引用双向链接",
+		"正文引文与文末参考文献可互相点击跳转，并自动链接 DOI",
 		"取消",
 		"保存",
 	} {
@@ -187,6 +189,16 @@ func TestWordPrefsDialogP7UI(t *testing.T) {
 
 	if _, ok := tt.AccessByRole(ui.RoleSwitch, "自动更新引文"); !ok {
 		t.Fatalf("expected RoleSwitch for 自动更新引文")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, "引用双向链接"); !ok {
+		t.Fatalf("expected RoleSwitch for 引用双向链接")
+	}
+	if err := tt.Click("引用双向链接"); err != nil {
+		t.Fatalf("click 引用双向链接: %v", err)
+	}
+	tt.Frame()
+	if !d.result().BidirectionalLinks {
+		t.Fatalf("expected BidirectionalLinks=true after toggle")
 	}
 
 	if err := tt.Click("尾注"); err != nil {
@@ -334,6 +346,18 @@ func TestWordDialogsP7EnUSNoHan(t *testing.T) {
 	ttBib := ui.NewTester(bib.view, 680, 460)
 	ttBib.Frame()
 	assertNoHan("bib", ttBib.Texts())
+}
+
+func TestWordPluginVisibleInCiteSettings(t *testing.T) {
+	a := prefsTestApp(t)
+	a.set.pane = paneCite
+	tt := ui.NewTester(a.settingsView, 920, 760)
+	tt.Frame()
+	for _, want := range []string{"文字处理软件", "Microsoft Word 插件"} {
+		if !tt.HasText(want) {
+			t.Fatalf("settingsCite missing %q: %v", want, tt.Texts())
+		}
+	}
 }
 
 func TestP7WP6Screenshots(t *testing.T) {

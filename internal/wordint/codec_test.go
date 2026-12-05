@@ -473,3 +473,22 @@ func TestCodecDocumentDataBad(t *testing.T) {
 		}
 	}
 }
+
+func TestCodecDocumentDataBidirectionalLinks(t *testing.T) {
+	d := CodecParseDoc(t, `{"style":{"styleID":"http://www.zotero.org/styles/apa","hasBibliography":true},"prefs":{"fieldType":"Field","noteType":0,"bidirectionalLinks":true},"sessionID":"s1","dataVersion":4}`)
+	if !d.Prefs.BidirectionalLinks {
+		t.Fatalf("expected BidirectionalLinks=true, got %+v", d.Prefs)
+	}
+	out := CodecSerializeDoc(t, d)
+	if !strings.Contains(out, `"bidirectionalLinks":true`) {
+		t.Fatalf("serialized missing bidirectionalLinks: %s", out)
+	}
+	again := CodecParseDoc(t, out)
+	if !reflect.DeepEqual(d, again) {
+		t.Fatalf("round trip mismatch\nfirst: %+v\nsecond: %+v", d, again)
+	}
+	xmlDoc := CodecParseDoc(t, `<data data-version="3"><style id="s1"/><prefs><pref name="fieldType" value="Field"/><pref name="bidirectionalLinks" value="true"/></prefs></data>`)
+	if !xmlDoc.Prefs.BidirectionalLinks {
+		t.Fatalf("XML parse missing BidirectionalLinks: %+v", xmlDoc.Prefs)
+	}
+}

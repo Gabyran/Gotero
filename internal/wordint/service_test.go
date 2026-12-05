@@ -553,6 +553,36 @@ func TestCmdSetDocPrefs(t *testing.T) {
 	}
 }
 
+func TestCmdSetDocPrefsTogglesBidirectionalLinks(t *testing.T) {
+	uri := "http://zotero.org/users/1/items/AAA"
+	doc := CmdFakeDoc()
+	doc.data = SessionTestDocData(t, "s1", NoteNone)
+	env := CmdEnv(t, doc)
+	env.lib.items = []*Item{CmdItem(11, "AAA", uri)}
+	env.dlgs.prefs = DocPrefs{
+		StyleID:            "s1",
+		Locale:             "zh-CN",
+		FieldType:          FieldTypeField,
+		DelayUpdates:       true,
+		BidirectionalLinks: true,
+	}
+	cd := SessionTestCitationData("c1", "(11)", "(11)", SessionTestItemData([]string{uri}))
+	field := FakeDocAddField(doc.fakeDocument, FieldTypeField, SessionTestCitationCode(t, cd), "(11)")
+
+	env.exec("setDocPrefs")
+	env.waitCloses(t, 1)
+
+	if !strings.Contains(doc.data, `"bidirectionalLinks":true`) {
+		t.Fatalf("文档设置未保存 bidirectionalLinks: %q", doc.data)
+	}
+	if field.setTextCalls == 0 {
+		t.Fatal("开启双向链接后引文文本应该立即重写")
+	}
+	if len(env.rend.requests) == 0 || !env.rend.requests[len(env.rend.requests)-1].LinkCitations {
+		t.Fatalf("RenderRequest 未传递 LinkCitations=true: %+v", env.rend.requests)
+	}
+}
+
 func TestCmdUnknownAndUnsupportedCommands(t *testing.T) {
 	doc := CmdFakeDoc()
 	env := CmdEnv(t, doc)

@@ -349,7 +349,7 @@ var wordDlgRTFDestinations = map[string]bool{
 	"fonttbl": true, "colortbl": true, "stylesheet": true, "info": true, "pict": true,
 	"object": true, "header": true, "headerl": true, "headerr": true, "footer": true,
 	"footerl": true, "footerr": true, "footnote": true, "annotation": true,
-	"atnid": true, "atnauthor": true, "field": true, "fldinst": true,
+	"atnid": true, "atnauthor": true, "fldinst": true,
 	"listtable": true, "listoverridetable": true, "generator": true,
 	"themedata": true, "colorschememapping": true, "latentstyles": true,
 	"datastore": true, "xmlnstbl": true, "filetbl": true, "revtbl": true,

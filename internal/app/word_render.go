@@ -36,6 +36,7 @@ func wordRender(ctx context.Context, svc *cite.Service, req wordint.RenderReques
 		Uncited:        req.Uncited,
 		Bibliography:   req.Bibliography,
 		AutoAbbreviate: req.AutoAbbreviate,
+		LinkCitations:  req.LinkCitations,
 	}
 	for _, cluster := range req.Clusters {
 		items := make([]cite.CitationItem, 0, len(cluster.Items))

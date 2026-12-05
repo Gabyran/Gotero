@@ -37,6 +37,7 @@ type wordPrefsDialog struct {
 	localeShown string
 	noteType    int
 	auto        bool
+	bidiLinks   bool
 	keyed       bool
 
 	done chan wordPrefsResult
@@ -115,6 +116,7 @@ func (d *wordPrefsDialog) result() wordint.DocPrefs {
 	p.Locale = d.locale
 	p.NoteType = WordDlgNoteType(d.class(), d.noteType)
 	p.DelayUpdates = !d.auto
+	p.BidirectionalLinks = d.bidiLinks
 	if p.FieldType == "" {
 		p.FieldType = wordint.FieldTypeField
 	}
@@ -144,12 +146,17 @@ func (a *App) wordPrefsRun(ctx context.Context, cur wordint.DocPrefs, first bool
 	if err := ctx.Err(); err != nil {
 		return cur, false, err
 	}
+	bidiLinks := cur.BidirectionalLinks
+	if first {
+		bidiLinks = true
+	}
 	d := &wordPrefsDialog{
-		a:        a,
-		prefs:    cur,
-		noteType: cur.NoteType,
-		auto:     !cur.DelayUpdates,
-		done:     make(chan wordPrefsResult, 1),
+		a:         a,
+		prefs:     cur,
+		noteType:  cur.NoteType,
+		auto:      !cur.DelayUpdates,
+		bidiLinks: bidiLinks,
+		done:      make(chan wordPrefsResult, 1),
 	}
 	d.styles = a.wordPrefsStyles(ctx)
 	id, locale := a.wordDefaultStyle()
@@ -175,7 +182,7 @@ func (a *App) wordPrefsRun(ctx context.Context, cur wordint.DocPrefs, first bool
 		d.locale = "zh-CN"
 	}
 	d.localeShown = bibLocaleLabel(d.locale)
-	d.win = a.wordDlgWindow(tr("文档设置"), 520, 520, d.view)
+	d.win = a.wordDlgWindow(tr("文档设置"), 520, 570, d.view)
 	d.win.OnClosed(func() { d.settle(wordPrefsResult{prefs: cur}, false) })
 	a.wordDlgShow(d.win)
 	select {
@@ -281,6 +288,8 @@ func (d *wordPrefsDialog) viewOptionsCard(c *ui.Context, t *ui.Theme) {
 		}
 		ui.Box(c).FillWidth().Height(1).Margin(0, 1).Background(settingsRuleColor(t))
 		d.viewAuto(c, t)
+		ui.Box(c).FillWidth().Height(1).Margin(0, 1).Background(settingsRuleColor(t))
+		d.viewBidiLinks(c, t)
 	})
 }
 
@@ -321,6 +330,20 @@ func (d *wordPrefsDialog) viewAuto(c *ui.Context, t *ui.Theme) {
 			d.auto = !d.auto
 		}
 		ui.Switch(c.Key("word-prefs-auto"), &d.auto).Label(tr("自动更新引文"))
+	})
+}
+
+func (d *wordPrefsDialog) viewBidiLinks(c *ui.Context, t *ui.Theme) {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(44).Children(func() {
+		txt := ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0)
+		txt.Children(func() {
+			ui.Text(c, tr("引用双向链接")).FontSize(13).LineHeight(1.23).TextColor(t.Text)
+			ui.Text(c, tr("正文引文与文末参考文献可互相点击跳转，并自动链接 DOI")).FontSize(11.5).LineHeight(1.4).TextColor(t.TextMuted)
+		})
+		if txt.Cursor(ui.CursorPointer).Clicked() {
+			d.bidiLinks = !d.bidiLinks
+		}
+		ui.Switch(c.Key("word-prefs-bidilinks"), &d.bidiLinks).Label(tr("引用双向链接"))
 	})
 }
 

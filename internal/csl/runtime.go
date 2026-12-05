@@ -30,9 +30,17 @@ type engine struct {
 	disambig             *disambiguator
 	coll                 *collate.Collator
 	wrapURLAndDOI        bool
+	linkCitations        bool
 	seqIndex             map[string]int
 	seqGen               int
 	itemGen              int
+}
+
+func (e *engine) outFormat() *outFormat {
+	if e.linkCitations && e.formatName == "rtf" {
+		return formatRTFLinked
+	}
+	return formatByName(e.formatName)
 }
 
 func newEngine(styleXML, lang string, locales map[string]string, formatName string, forceLocale bool, uppercaseSubtitles bool) (*engine, error) {
@@ -491,6 +499,9 @@ func (r *Runtime) renderDocument(e *engine, request map[string]any) (json.RawMes
 		return nil, err
 	}
 	e.setFormat(format)
+	linkCitations, _ := request["linkCitations"].(bool)
+	e.linkCitations = linkCitations
+	defer func() { e.linkCitations = false }()
 	clusters := map[string]string{}
 	var clustersList []*citationCluster
 	if arr, ok := request["citations"].([]any); ok {
@@ -532,7 +543,7 @@ func (r *Runtime) renderDocument(e *engine, request map[string]any) (json.RawMes
 	var params any
 	hasBib := false
 	if b, ok := request["bibliography"].(bool); ok && b {
-		if bib := e.makeBibliography(); bib != nil {
+		if bib := e.makeBibliographyWith(st.linkedBookmark); bib != nil {
 			for i, text := range bib.entries {
 				id := ""
 				if i < len(bib.params.EntryIDs) && len(bib.params.EntryIDs[i]) > 0 {

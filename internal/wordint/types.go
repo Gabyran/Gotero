@@ -101,6 +101,7 @@ type RenderRequest struct {
 	Uncited        []string
 	Bibliography   bool
 	AutoAbbreviate bool
+	LinkCitations  bool
 }
 
 type RenderedEntry struct {
@@ -148,12 +149,13 @@ type CitationDialogRequest struct {
 }
 
 type DocPrefs struct {
-	StyleID        string
-	Locale         string
-	NoteType       int
-	FieldType      string
-	DelayUpdates   bool
-	AutoAbbreviate bool
+	StyleID            string
+	Locale             string
+	NoteType           int
+	FieldType          string
+	DelayUpdates       bool
+	AutoAbbreviate     bool
+	BidirectionalLinks bool
 }
 
 type BibEditEntry struct {

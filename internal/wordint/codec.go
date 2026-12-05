@@ -509,6 +509,7 @@ func codecStringLists(lists [][]string) [][]string {
 var codecPrefsKnown = map[string]bool{
 	"fieldType": true, "noteType": true,
 	"automaticJournalAbbreviations": true, "delayCitationUpdates": true,
+	"bidirectionalLinks": true,
 }
 
 func ParseDocumentData(s string) (*DocumentData, error) {
@@ -550,6 +551,7 @@ func codecParseDocumentDataJSON(s string) (*DocumentData, error) {
 		d.Prefs.NoteType = codecInt(codecTake(pf, "noteType"))
 		d.Prefs.AutoAbbreviate = codecBool(codecTake(pf, "automaticJournalAbbreviations"))
 		d.Prefs.DelayUpdates = codecBool(codecTake(pf, "delayCitationUpdates"))
+		d.Prefs.BidirectionalLinks = codecBool(codecTake(pf, "bidirectionalLinks"))
 		d.Extra, err = codecCollectExtra(pf, codecPrefsKnown, nil)
 		if err != nil {
 			return nil, fmt.Errorf("wordint: document data prefs: %w", err)
@@ -617,6 +619,8 @@ func codecParseDocumentDataXML(s string) (*DocumentData, error) {
 				d.Prefs.AutoAbbreviate = codecValueBool(v)
 			case "delaycitationupdates":
 				d.Prefs.DelayUpdates = codecValueBool(v)
+			case "bidirectionallinks":
+				d.Prefs.BidirectionalLinks = codecValueBool(v)
 			default:
 				if d.Extra == nil {
 					d.Extra = map[string]any{}
@@ -649,6 +653,9 @@ func (d *DocumentData) Serialize() (string, error) {
 	prefs.put("noteType", d.Prefs.NoteType)
 	prefs.put("automaticJournalAbbreviations", d.Prefs.AutoAbbreviate)
 	prefs.put("delayCitationUpdates", d.Prefs.DelayUpdates)
+	if d.Prefs.BidirectionalLinks {
+		prefs.put("bidirectionalLinks", true)
+	}
 	codecPutExtra(prefs, d.Extra, codecPrefsKnown)
 	prefsJSON, err := prefs.finish()
 	if err != nil {
