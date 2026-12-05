@@ -13,6 +13,7 @@ import (
 	"gotero/internal/icons"
 	"gotero/internal/ocr"
 	"gotero/internal/ocr/modelmgr"
+	"gotero/internal/store"
 )
 
 const (
@@ -46,6 +47,9 @@ type ocrSettingsState struct {
 	cfg        modelmgr.Config
 	states     []modelmgr.PackState
 	hasRuntime bool
+	libLoaded  bool
+	libGen     int64
+	libProfile store.LibraryOCRProfile
 	advOpen    bool
 	rtPath     string
 	rtSHA      string
@@ -56,6 +60,75 @@ type ocrSettingsState struct {
 	scan       ocrScanModalState
 	mgrFn      func() *modelmgr.Manager
 	pickFile   func() (string, error)
+}
+
+type ocrLibraryRecommendation struct {
+	modelID string
+	reason  string
+}
+
+func ocrLibrarySummaryReason(p store.LibraryOCRProfile) string {
+	switch {
+	case p.CJKItems > 0 && p.EnglishItems+p.AccentedLatin > 0:
+		return trf("按文库推荐 · %d 篇文献（中英为主）", p.TotalItems)
+	case p.CJKItems > 0:
+		return trf("按文库推荐 · %d 篇文献（中文为主）", p.TotalItems)
+	case p.EnglishItems > 0:
+		return trf("按文库推荐 · %d 篇文献（英文为主）", p.TotalItems)
+	default:
+		return trf("按文库推荐 · %d 篇文献", p.TotalItems)
+	}
+}
+
+func ocrRecommendForLibrary(p store.LibraryOCRProfile, hasSystem bool) ocrLibraryRecommendation {
+	defaultID := ocrModelSystem
+	if !hasSystem {
+		defaultID = modelmgr.PackPPOCRv5CJK
+	}
+	if p.TotalItems == 0 {
+		return ocrLibraryRecommendation{modelID: defaultID}
+	}
+
+	classified := p.CJKItems + p.EnglishItems + p.AccentedLatin
+
+	// Heavy scanned-PDF library (>= 5 scanned PDFs with CJK or non-Western docs):
+	// recommend the 165 MB High Accuracy PP-OCRv5 Server pack.
+	if p.ScannedPDFCount >= 5 && (p.CJKItems > 0 || p.AccentedLatin == 0) {
+		return ocrLibraryRecommendation{
+			modelID: modelmgr.PackPPOCRv5ServerCJK,
+			reason:  trf("按文库推荐 · 检测到 %d 份扫描件", p.ScannedPDFCount),
+		}
+	}
+
+	// Predominantly Western European (accented Latin) library without CJK:
+	// recommend the specialized 12.1 MB Latin pack for accurate accents & spacing.
+	if p.CJKItems == 0 && p.AccentedLatin > 0 && p.AccentedLatin*4 >= classified {
+		return ocrLibraryRecommendation{
+			modelID: modelmgr.PackPPOCRv5Latin,
+			reason:  trf("按文库推荐 · %d 篇西欧语文献为主", p.AccentedLatin),
+		}
+	}
+
+	// Platforms without built-in OS OCR (Linux):
+	// pure English/Latin libraries use the compact 12.1 MB Latin pack; CJK/mixed use 20.5 MB Mobile.
+	if !hasSystem {
+		if p.CJKItems == 0 && p.EnglishItems+p.AccentedLatin > 0 {
+			return ocrLibraryRecommendation{
+				modelID: modelmgr.PackPPOCRv5Latin,
+				reason:  trf("按文库推荐 · %d 篇英文文献为主", p.TotalItems),
+			}
+		}
+		return ocrLibraryRecommendation{
+			modelID: modelmgr.PackPPOCRv5CJK,
+			reason:  ocrLibrarySummaryReason(p),
+		}
+	}
+
+	// Standard libraries on macOS / Windows: built-in OS OCR is fastest with zero disk footprint.
+	return ocrLibraryRecommendation{
+		modelID: ocrModelSystem,
+		reason:  ocrLibrarySummaryReason(p),
+	}
 }
 
 type ocrLangPreset struct {
@@ -228,7 +301,7 @@ func ocrPackSizeLabel(p modelmgr.Pack) string {
 	}
 }
 
-func ocrPackMeta(p modelmgr.Pack, hasSystem bool) ocrCardMeta {
+func ocrPackMeta(p modelmgr.Pack) ocrCardMeta {
 	size := ocrPackSizeLabel(p)
 	switch p.ID {
 	case modelmgr.PackPPOCRv5ServerCJK:
@@ -243,18 +316,13 @@ func ocrPackMeta(p modelmgr.Pack, hasSystem bool) ocrCardMeta {
 			size:     size,
 		}
 	case modelmgr.PackPPOCRv5CJK:
-		m := ocrCardMeta{
+		return ocrCardMeta{
 			title:    ocrPackTitle(p),
 			desc:     tr("中英等 5 种语言 · 小巧省内存，普通电脑流畅跑"),
 			speed:    4,
 			accuracy: 3,
 			size:     size,
 		}
-		if !hasSystem {
-			m.badge = tr("推荐")
-			m.badgeKnd = ocrBadgeRec
-		}
-		return m
 	case modelmgr.PackPPOCRv5Latin:
 		return ocrCardMeta{
 			title:    ocrPackTitle(p),
@@ -411,8 +479,27 @@ func (a *App) settingsOCR(c *ui.Context) {
 		})
 	}
 
+	// Refresh local library profile lazily when store contents change.
+	if a.st != nil {
+		gen := a.st.ChangeGen()
+		if !a.ocrSet.libLoaded || a.ocrSet.libGen != gen {
+			if prof, err := a.st.LibraryOCRProfile(); err == nil {
+				a.ocrSet.libProfile = prof
+				a.ocrSet.libGen = gen
+				a.ocrSet.libLoaded = true
+			}
+		}
+	}
+	rec := ocrRecommendForLibrary(a.ocrSet.libProfile, hasSystem)
+
 	// Section: Unified OCR Models (Hex-inspired inline cards with 5-bar speed/accuracy comparison).
-	a.settingsCap(c, tr("识别模型"), func() {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(14, 2, 0, 2).Children(func() {
+		ui.Text(c, tr("识别模型")).FontSize(12).FontWeight(600).LineHeight(1.33).TextColor(t.TextMuted).SingleLine()
+		if rec.reason != "" {
+			ui.Text(c, rec.reason).FontSize(11.5).LineHeight(1.33).TextColor(t.TextMuted).SingleLine().Grow(1).Shrink(1)
+		} else {
+			ui.Spacer(c)
+		}
 		if ui.Button(c.Key("ocr.scan.open"), tr("导入本机…")).Clicked() {
 			a.ocrOpenScanModal()
 		}
@@ -429,10 +516,10 @@ func (a *App) settingsOCR(c *ui.Context) {
 
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		if hasSystem {
-			a.ocrSystemCard(c, activeID == ocrModelSystem)
+			a.ocrSystemCard(c, activeID == ocrModelSystem, rec.modelID == ocrModelSystem)
 		}
 		for _, st := range a.ocrSet.states {
-			a.ocrLocalModelCard(c, st, activeID == st.Pack.ID, hasSystem)
+			a.ocrLocalModelCard(c, st, activeID == st.Pack.ID, rec.modelID == st.Pack.ID, hasSystem)
 		}
 	})
 
@@ -561,14 +648,16 @@ func (a *App) ocrActivePill(c *ui.Context) {
 	})
 }
 
-func (a *App) ocrSystemCard(c *ui.Context, active bool) {
+func (a *App) ocrSystemCard(c *ui.Context, active, recommended bool) {
 	t := c.Theme()
 	meta := ocrSystemMeta()
 	a.ocrModelCardShell(c, active, func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Text(c, meta.title).FontSize(settingsRowLabel).FontWeight(600).SingleLine()
-				a.ocrBadge(c, meta.badge, meta.badgeKnd)
+				if recommended {
+					a.ocrBadge(c, tr("推荐"), ocrBadgeRec)
+				}
 			})
 			if active {
 				a.ocrActivePill(c)
@@ -586,17 +675,22 @@ func (a *App) ocrSystemCard(c *ui.Context, active bool) {
 	})
 }
 
-func (a *App) ocrLocalModelCard(c *ui.Context, st modelmgr.PackState, active, hasSystem bool) {
+func (a *App) ocrLocalModelCard(c *ui.Context, st modelmgr.PackState, active, recommended, hasSystem bool) {
 	t := c.Theme()
-	meta := ocrPackMeta(st.Pack, hasSystem)
+	meta := ocrPackMeta(st.Pack)
 	task := a.ocrSet.dl[st.Pack.ID]
 
 	a.ocrModelCardShell(c, active && task == nil, func() {
-		// Top row: model name + optional badge + right-side action/state
+		// Top row: model name + optional badges + right-side action/state
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Text(c, meta.title).FontSize(settingsRowLabel).FontWeight(600).SingleLine()
-				a.ocrBadge(c, meta.badge, meta.badgeKnd)
+				if recommended {
+					a.ocrBadge(c, tr("推荐"), ocrBadgeRec)
+				}
+				if meta.badge != "" && meta.badgeKnd != ocrBadgeRec {
+					a.ocrBadge(c, meta.badge, meta.badgeKnd)
+				}
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
 				switch {

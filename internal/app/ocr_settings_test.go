@@ -16,6 +16,7 @@ import (
 	"gotero/internal/i18n"
 	"gotero/internal/ocr"
 	"gotero/internal/ocr/modelmgr"
+	"gotero/internal/store"
 )
 
 func ocrTestSHA(b []byte) string {
@@ -324,4 +325,131 @@ func TestSettingsOCRScreenshots(t *testing.T) {
 	}
 	save("ocr_settings_dark.png", true)
 	save("ocr_settings_light.png", false)
+
+	// Also render library-driven recommendation state (heavy scanned library -> High Accuracy 165 MB).
+	a.ocrSet.libLoaded = true
+	a.ocrSet.libGen = a.st.ChangeGen()
+	a.ocrSet.libProfile = store.LibraryOCRProfile{
+		TotalItems:      48,
+		CJKItems:        30,
+		EnglishItems:    18,
+		PDFCount:        20,
+		ScannedPDFCount: 8,
+	}
+	save("ocr_settings_lib_rec_dark.png", true)
+}
+
+func TestOCRRecommendForLibrary(t *testing.T) {
+	cases := []struct {
+		name      string
+		prof      store.LibraryOCRProfile
+		hasSystem bool
+		wantID    string
+		wantHint  bool
+	}{
+		{
+			name:      "empty with system",
+			prof:      store.LibraryOCRProfile{},
+			hasSystem: true,
+			wantID:    ocrModelSystem,
+			wantHint:  false,
+		},
+		{
+			name:      "empty without system",
+			prof:      store.LibraryOCRProfile{},
+			hasSystem: false,
+			wantID:    modelmgr.PackPPOCRv5CJK,
+			wantHint:  false,
+		},
+		{
+			name:      "macos mixed cjk+en normal",
+			prof:      store.LibraryOCRProfile{TotalItems: 40, CJKItems: 20, EnglishItems: 20, ScannedPDFCount: 1},
+			hasSystem: true,
+			wantID:    ocrModelSystem,
+			wantHint:  true,
+		},
+		{
+			name:      "macos heavy scanned cjk recommends 165MB server",
+			prof:      store.LibraryOCRProfile{TotalItems: 30, CJKItems: 18, EnglishItems: 12, PDFCount: 12, ScannedPDFCount: 6},
+			hasSystem: true,
+			wantID:    modelmgr.PackPPOCRv5ServerCJK,
+			wantHint:  true,
+		},
+		{
+			name:      "western european library recommends latin pack",
+			prof:      store.LibraryOCRProfile{TotalItems: 20, AccentedLatin: 14, EnglishItems: 6},
+			hasSystem: true,
+			wantID:    modelmgr.PackPPOCRv5Latin,
+			wantHint:  true,
+		},
+		{
+			name:      "linux pure english library recommends latin pack",
+			prof:      store.LibraryOCRProfile{TotalItems: 25, EnglishItems: 25},
+			hasSystem: false,
+			wantID:    modelmgr.PackPPOCRv5Latin,
+			wantHint:  true,
+		},
+		{
+			name:      "linux cjk library recommends compact mobile pack",
+			prof:      store.LibraryOCRProfile{TotalItems: 25, CJKItems: 15, EnglishItems: 10},
+			hasSystem: false,
+			wantID:    modelmgr.PackPPOCRv5CJK,
+			wantHint:  true,
+		},
+		{
+			name:      "linux heavy scanned library recommends 165MB server pack",
+			prof:      store.LibraryOCRProfile{TotalItems: 25, CJKItems: 15, EnglishItems: 10, ScannedPDFCount: 7},
+			hasSystem: false,
+			wantID:    modelmgr.PackPPOCRv5ServerCJK,
+			wantHint:  true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := ocrRecommendForLibrary(tc.prof, tc.hasSystem)
+			if rec.modelID != tc.wantID {
+				t.Fatalf("modelID = %q, want %q (reason=%q)", rec.modelID, tc.wantID, rec.reason)
+			}
+			if (rec.reason != "") != tc.wantHint {
+				t.Fatalf("reason = %q, wantHint=%v", rec.reason, tc.wantHint)
+			}
+		})
+	}
+}
+
+func TestSettingsOCRLibraryRecommendationUI(t *testing.T) {
+	ocrSetAvailable(t, func() bool { return true })
+	a, _ := ocrSettingsTestApp(t, modelmgr.BuiltinPacks())
+
+	// Seed Chinese & English items into the local store.
+	if err := a.st.Exec(`INSERT INTO items(id, key, library, type, title, added, modified, listable, deleted) VALUES
+		(101, 'LIB00001', 1, 'journalArticle', '中文扫描文献测试', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 1, 0),
+		(102, 'LIB00002', 1, 'journalArticle', 'Attention Is All You Need', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 1, 0)`); err != nil {
+		t.Fatal(err)
+	}
+
+	tt := ui.NewTester(a.settingsView, 760, 760)
+	settle(tt, 2)
+
+	if !tt.HasText("按文库推荐 · 2 篇文献（中英为主）") {
+		t.Fatalf("missing library recommendation caption in zh-CN: %v", tt.Texts())
+	}
+
+	// Verify English localization of library recommendation caption has zero Han chars.
+	prev := i18n.Requested()
+	i18n.SetLocale(i18n.EnUS)
+	t.Cleanup(func() { i18n.SetLocale(prev) })
+
+	settle(tt, 2)
+	if !tt.HasText("Recommended for your library · 2 items (ZH/EN)") {
+		t.Fatalf("missing library recommendation caption in en-US: %v", tt.Texts())
+	}
+	for _, s := range tt.Texts() {
+		for _, r := range s {
+			if unicode.Is(unicode.Han, r) {
+				t.Fatalf("settingsOCR with library recommendation in en-US contains Han text: %q", s)
+			}
+		}
+	}
 }
