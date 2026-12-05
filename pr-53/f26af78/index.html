@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gotero UI Preview · PR #53 (f26af78)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c0d10;
+      --surface: #15171c;
+      --surface-2: #1c1f26;
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #f4f4f5;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--accent-soft);
+      color: #93c5fd;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .meta a {
+      color: #93c5fd;
+      text-decoration: none;
+    }
+    .meta a:hover { text-decoration: underline; }
+    .stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .stage { grid-template-columns: 1fr; }
+    }
+    .player-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    video {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #000;
+    }
+    .player-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+    .player-foot a {
+      color: #93c5fd;
+      text-decoration: none;
+    }
+    .chapters {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chapters h2 {
+      font-size: 13px;
+      margin: 2px 4px 4px;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .chapter {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      background: var(--surface-2);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 9px 10px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .chapter:hover {
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    .chapter.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .chapter-idx {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.10);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .chapter-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .chapter-title {
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .chapter-desc {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .chapter-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .gallery-title {
+      margin: 28px 0 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .still-card {
+      margin: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: zoom-in;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .still-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+    .still-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .still-card figcaption {
+      padding: 8px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .still-num {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 100;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 96vw;
+      max-height: 92vh;
+      border-radius: 8px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <strong style="font-size:16px;">Gotero UI Preview</strong>
+        <span class="pill">PR #53</span>
+        <code style="font-size:12px;color:var(--muted);">f26af78</code>
+      </div>
+      <div class="meta">
+        <span>1280×800 @ 30fps · 19.6s</span>
+        <span>范围：command, i18n, library</span>
+        <a href="https://github.com/Gabyran/Gotero/pull/53" target="_blank" rel="noopener">返回 Gabyran/Gotero PR #53 ↗</a>
+      </div>
+    </header>
+
+    <section class="stage">
+      <div class="player-card">
+        <video id="vid" controls autoplay muted loop playsinline poster="poster.png">
+          <source src="preview.mp4" type="video/mp4" />
+        </video>
+        <div class="player-foot">
+          <span>原生无头渲染（含平滑光标轨迹、点击反馈与实时字幕）· 770.8 KB</span>
+          <a href="preview.mp4" download="gotero-ui-preview-f26af78.mp4">下载 MP4</a>
+        </div>
+      </div>
+
+      <aside class="chapters">
+        <h2>章节跳转（7）</h2>
+        
+        <button class="chapter" data-seek="0.00" data-idx="0">
+          <span class="chapter-idx">1</span>
+          <span class="chapter-meta">
+            <span class="chapter-title">设置 → 常规 · 实时切换软件语言为 English</span>
+            <span class="chapter-desc">在「常规 → 语言」中点击界面语言下拉框选择 English，设置页与左侧栏即时切换为英文且无需重启</span>
+          </span>
+          <span class="chapter-time">0.0s</span>
+        </button>
+
+        <button class="chapter" data-seek="3.27" data-idx="1">
+          <span class="chapter-idx">2</span>
+          <span class="chapter-meta">
+            <span class="chapter-title">English Settings · Cite / Reader / Advanced / Tags / Appearance / Menus</span>
+            <span class="chapter-desc">逐一浏览英文模式下的多个设置分区，验证路径排版、下拉默认值与零文字截断</span>
+          </span>
+          <span class="chapter-time">3.3s</span>
+        </button>
+
+        <button class="chapter" data-seek="9.67" data-idx="2">
+          <span class="chapter-idx">3</span>
+          <span class="chapter-meta">
+            <span class="chapter-title">English Main Library · Light Theme &amp; Detail Pane</span>
+            <span class="chapter-desc">英文主文库浅色界面：左侧导航、表格列头（Title/Creator/Date/Item Type/Progress）与右侧动态 Schema 详情栏</span>
+          </span>
+          <span class="chapter-time">9.7s</span>
+        </button>
+
+        <button class="chapter" data-seek="11.87" data-idx="3">
+          <span class="chapter-idx">4</span>
+          <span class="chapter-meta">
+            <span class="chapter-title">English Main Library · Dark Theme</span>
+            <span class="chapter-desc">英文主文库切换深色模式并查看中文期刊条目在英文界面下的双语元数据展示</span>
+          </span>
+          <span class="chapter-time">11.9s</span>
+        </button>
+
+        <button class="chapter" data-seek="14.03" data-idx="4">
+          <span class="chapter-idx">5</span>
+          <span class="chapter-meta">
+            <span class="chapter-title">English Command Palette · Instant Filter</span>
+            <span class="chapter-desc">在英文模式下呼出全局命令面板并输入 Settings 过滤英文命令</span>
+          </span>
+          <span class="chapter-time">14.0s</span>
+        </button>
+
+        <button class="chapter" data-seek="15.30" data-idx="5">
+          <span class="chapter-idx">6</span>
+          <span class="chapter-meta">
+            <span class="chapter-title">English About &amp; Software Update Dialog</span>
+            <span class="chapter-desc">英文模式下的「关于 gotero」与软件更新窗口</span>
+          </span>
+          <span class="chapter-time">15.3s</span>
+        </button>
+
+        <button class="chapter" data-seek="16.10" data-idx="6">
+          <span class="chapter-idx">7</span>
+          <span class="chapter-meta">
+            <span class="chapter-title">Follow System &amp; Live Switch Back to 简体中文</span>
+            <span class="chapter-desc">演示选择「Follow System」显示当前跟随语言，再一键切回简体中文</span>
+          </span>
+          <span class="chapter-time">16.1s</span>
+        </button>
+      </aside>
+    </section>
+
+    <h2 class="gallery-title">关键帧截图（点击放大）</h2>
+    <section class="gallery">
+      
+        <figure class="still-card" data-seek="0.00" data-src="stills/01-settings-language-switch-en.png" data-title="设置 → 常规 · 实时切换软件语言为 English">
+          <img src="stills/01-settings-language-switch-en.png" alt="设置 → 常规 · 实时切换软件语言为 English" loading="lazy" />
+          <figcaption>
+            <span class="still-num">1</span>
+            <span>设置 → 常规 · 实时切换软件语言为 English</span>
+          </figcaption>
+        </figure>
+
+        <figure class="still-card" data-seek="3.27" data-src="stills/02-settings-en-panes-tour.png" data-title="English Settings · Cite / Reader / Advanced / Tags / Appearance / Menus">
+          <img src="stills/02-settings-en-panes-tour.png" alt="English Settings · Cite / Reader / Advanced / Tags / Appearance / Menus" loading="lazy" />
+          <figcaption>
+            <span class="still-num">2</span>
+            <span>English Settings · Cite / Reader / Advanced / Tags / Appearance / Menus</span>
+          </figcaption>
+        </figure>
+
+        <figure class="still-card" data-seek="9.67" data-src="stills/03-library-en-light.png" data-title="English Main Library · Light Theme &amp; Detail Pane">
+          <img src="stills/03-library-en-light.png" alt="English Main Library · Light Theme &amp; Detail Pane" loading="lazy" />
+          <figcaption>
+            <span class="still-num">3</span>
+            <span>English Main Library · Light Theme &amp; Detail Pane</span>
+          </figcaption>
+        </figure>
+
+        <figure class="still-card" data-seek="11.87" data-src="stills/04-library-en-dark.png" data-title="English Main Library · Dark Theme">
+          <img src="stills/04-library-en-dark.png" alt="English Main Library · Dark Theme" loading="lazy" />
+          <figcaption>
+            <span class="still-num">4</span>
+            <span>English Main Library · Dark Theme</span>
+          </figcaption>
+        </figure>
+
+        <figure class="still-card" data-seek="14.03" data-src="stills/05-commands-and-about-en.png" data-title="English Command Palette · Instant Filter">
+          <img src="stills/05-commands-and-about-en.png" alt="English Command Palette · Instant Filter" loading="lazy" />
+          <figcaption>
+            <span class="still-num">5</span>
+            <span>English Command Palette · Instant Filter</span>
+          </figcaption>
+        </figure>
+
+        <figure class="still-card" data-seek="15.30" data-src="stills/06-about-en.png" data-title="English About &amp; Software Update Dialog">
+          <img src="stills/06-about-en.png" alt="English About &amp; Software Update Dialog" loading="lazy" />
+          <figcaption>
+            <span class="still-num">6</span>
+            <span>English About &amp; Software Update Dialog</span>
+          </figcaption>
+        </figure>
+
+        <figure class="still-card" data-seek="16.10" data-src="stills/07-settings-language-follow-system-and-zh.png" data-title="Follow System &amp; Live Switch Back to 简体中文">
+          <img src="stills/07-settings-language-follow-system-and-zh.png" alt="Follow System &amp; Live Switch Back to 简体中文" loading="lazy" />
+          <figcaption>
+            <span class="still-num">7</span>
+            <span>Follow System &amp; Live Switch Back to 简体中文</span>
+          </figcaption>
+        </figure>
+    </section>
+  </div>
+
+  <div class="lightbox" id="lightbox"><img id="lightbox-img" alt="" /></div>
+
+  <script>
+    const vid = document.getElementById("vid");
+    const chapters = Array.from(document.querySelectorAll(".chapter"));
+    const starts = chapters.map((el) => Number(el.dataset.seek || 0));
+
+    chapters.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        vid.currentTime = Number(btn.dataset.seek || 0);
+        vid.play().catch(() => {});
+      });
+    });
+
+    function syncActive() {
+      const t = vid.currentTime || 0;
+      let active = 0;
+      for (let i = 0; i < starts.length; i++) {
+        if (t + 0.05 >= starts[i]) active = i;
+      }
+      chapters.forEach((el, idx) => el.classList.toggle("active", idx === active));
+    }
+    vid.addEventListener("timeupdate", syncActive);
+    syncActive();
+
+    const lb = document.getElementById("lightbox");
+    const lbImg = document.getElementById("lightbox-img");
+    document.querySelectorAll(".still-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        lbImg.src = card.dataset.src;
+        lbImg.alt = card.dataset.title || "";
+        lb.classList.add("open");
+      });
+    });
+    lb.addEventListener("click", () => lb.classList.remove("open"));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") lb.classList.remove("open");
+    });
+  </script>
+</body>
+</html>
