@@ -49,4 +49,9 @@ owners:
 
 - **收益**：PR 审核聚焦「规则门禁 + 真实录屏视频」，反馈快且视觉回归零盲区；Nightly 每天自动产出可安装真机包，把发版压力分散到日常；不把重型三平台编译阻塞在每个小 PR 上。
 - **代价**：Private 仓库无法直接拿仓库自身 GitHub Releases 给公众免登录下载，需为安装包与 `update-<platform>.json` 指定独立公开分发位（公开 release 专用仓或 S3/R2 静态桶）。
-- **回滚点**：Nightly 与 Release 均产出草稿/预发布产物，人工真机冒烟通过后再切换正式更新清单。
+- **回滚点**：Nightly 产出预发布产物；Release 默认先以 Draft 上传全部资产、同步 R2 后再自动发布并按 `sort -V` 守护 `Latest` 标记（`workflow_dispatch` 可勾选 `draft: true` 仅建草稿）。
+
+### 5. 发版流水线提速与自动化（2026-12-06 补充）
+- **并行关键路径**：拆分 `prepare`（仅 Node 打包浏览器扩展，~12s）与 `gate`（`doccheck` / redline / `go vet`，与四平台构建并行），不再让 Go 校验串行阻塞四平台编译。
+- **差分包数量收敛（`mygo.json` `deltas: 1`）**：仅针对紧邻上一版生成差分包（较旧版本自动回退全量包），避免单平台串行跑 3 次 57MB bsdiff 占去 5+ 分钟构建时间。
+- **零阻塞 Release Notes 与并发上传**：新增 `scripts/release-notes.sh`（优先取 `CHANGELOG.md` 对应版本，缺省时可选调用 DeepSeek 或回退按 commit 分类汇总，永不阻塞发版）；R2 不可变资产改为 6 路并发上传，更新清单 `update-*.json` 仍严格最后上传；GitHub Release、R2 与 macOS 签名/公证验证补齐瞬态错误自动重试。
