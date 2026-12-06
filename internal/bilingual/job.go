@@ -50,6 +50,10 @@ type Options struct {
 	SkipRefs      bool
 	Wake          func()
 	ClassifyError func(err error) (retryable, rateLimited bool)
+	// Optional cross-mode normalized translation cache shared with full-PDF export.
+	SharedGet  func(text, target string) (string, bool)
+	SharedPut  func(text, target, translated string)
+	SharedSave func()
 }
 
 const (
@@ -67,6 +71,7 @@ const (
 
 type Job struct {
 	mu      sync.Mutex
+	saveMu  sync.Mutex
 	opts    Options
 	units   []Unit
 	index   map[string]int
@@ -140,7 +145,20 @@ func NewJob(opts Options, units []Unit) *Job {
 		}
 		if !Translatable(u.Text) || AlreadyIn(u.Text, opts.Target) {
 			j.state[u.Key] = StateSkipped
+			continue
 		}
+		if opts.SharedGet != nil && (u.Kind == UnitText || u.Kind == UnitHeading) {
+			if e, exists := j.entries[u.Key]; !exists || !e.Off {
+				if txt, hit := opts.SharedGet(u.Text, opts.Target); hit && strings.TrimSpace(txt) != "" {
+					j.entries[u.Key] = Entry{Text: strings.TrimSpace(txt), Model: opts.Model, At: now()}
+					j.state[u.Key] = StateDone
+					j.dirty = true
+				}
+			}
+		}
+	}
+	if j.dirty {
+		j.scheduleSaveLocked()
 	}
 	return j
 }
@@ -572,6 +590,8 @@ func (j *Job) runBatch(ctx context.Context, batchTr BatchTranslator, batch []Uni
 		doneMu.Unlock()
 
 		j.mu.Lock()
+		var sharedUnit Unit
+		var sharedOK bool
 		if ctx.Err() == nil && j.state[key] == StateRunning {
 			j.entries[key] = Entry{Text: text, Model: j.opts.Model, At: now()}
 			j.state[key] = StateDone
@@ -579,8 +599,17 @@ func (j *Job) runBatch(ctx context.Context, batchTr BatchTranslator, batch []Uni
 			delete(j.errs, key)
 			j.dirty = true
 			j.scheduleSaveLocked()
+			if idx, ok := j.index[key]; ok {
+				sharedUnit = j.units[idx]
+				sharedOK = sharedUnit.Kind == UnitText || sharedUnit.Kind == UnitHeading
+			}
 		}
+		sharedPut := j.opts.SharedPut
+		target := j.opts.Target
 		j.mu.Unlock()
+		if sharedOK && sharedPut != nil {
+			sharedPut(sharedUnit.Text, target, text)
+		}
 		j.wake()
 	}
 
@@ -592,6 +621,8 @@ func (j *Job) finishBatch(ctx context.Context, batch []Unit, res map[string]stri
 	j.mu.Lock()
 	anySaved := false
 	var requeue []string
+	type sharedPair struct{ src, dst string }
+	var sharedPairs []sharedPair
 
 	for _, u := range batch {
 		if j.state[u.Key] == StateDone {
@@ -606,6 +637,9 @@ func (j *Job) finishBatch(ctx context.Context, batch []Unit, res map[string]stri
 				delete(j.errs, u.Key)
 				j.dirty = true
 				anySaved = true
+				if u.Kind == UnitText || u.Kind == UnitHeading {
+					sharedPairs = append(sharedPairs, sharedPair{src: u.Text, dst: txt})
+				}
 				continue
 			}
 		}
@@ -683,12 +717,19 @@ func (j *Job) finishBatch(ctx context.Context, batch []Unit, res map[string]stri
 	if anySaved {
 		j.scheduleSaveLocked()
 	}
+	sharedPut := j.opts.SharedPut
+	target := j.opts.Target
 	j.mu.Unlock()
+	if sharedPut != nil {
+		for _, sp := range sharedPairs {
+			sharedPut(sp.src, target, sp.dst)
+		}
+	}
 	j.wake()
 }
 
 func (j *Job) scheduleSaveLocked() {
-	if !j.dirty || j.opts.Store.Dir == "" {
+	if !j.dirty || (j.opts.Store.Dir == "" && j.opts.SharedSave == nil) {
 		return
 	}
 	if j.saveTimer != nil {
@@ -700,12 +741,14 @@ func (j *Job) scheduleSaveLocked() {
 }
 
 func (j *Job) flushSave() {
+	j.saveMu.Lock()
+	defer j.saveMu.Unlock()
 	j.mu.Lock()
 	if j.saveTimer != nil {
 		j.saveTimer.Stop()
 		j.saveTimer = nil
 	}
-	if !j.dirty || j.opts.Store.Dir == "" {
+	if !j.dirty || (j.opts.Store.Dir == "" && j.opts.SharedSave == nil) {
 		j.mu.Unlock()
 		return
 	}
@@ -713,7 +756,12 @@ func (j *Job) flushSave() {
 	snap := j.snapshotLocked()
 	opts := j.opts
 	j.mu.Unlock()
-	_ = opts.Store.Save(opts.Doc, opts.Target, opts.Title, snap)
+	if opts.Store.Dir != "" {
+		_ = opts.Store.Save(opts.Doc, opts.Target, opts.Title, snap)
+	}
+	if opts.SharedSave != nil {
+		opts.SharedSave()
+	}
 }
 
 type emptyErr struct{}
@@ -780,7 +828,19 @@ func (j *Job) Edit(key, text string) {
 	delete(j.errs, key)
 	delete(j.partial, key)
 	j.dirty = true
+	var sharedSrc string
+	if idx, ok := j.index[key]; ok {
+		u := j.units[idx]
+		if u.Kind == UnitText || u.Kind == UnitHeading {
+			sharedSrc = u.Text
+		}
+	}
+	sharedPut := j.opts.SharedPut
+	target := j.opts.Target
 	j.mu.Unlock()
+	if sharedSrc != "" && sharedPut != nil {
+		sharedPut(sharedSrc, target, text)
+	}
 	j.flushSave()
 	j.wake()
 }

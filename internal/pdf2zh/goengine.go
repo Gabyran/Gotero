@@ -256,6 +256,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		planIdx  int
 		blockIdx int
 		text     string
+		rawText  string
 		spans    []placeholderSpan
 		cacheKey string
 	}
@@ -300,6 +301,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 				planIdx:  i,
 				blockIdx: bi,
 				text:     src,
+				rawText:  b.Text,
 				spans:    b.Placeholders,
 				cacheKey: trCacheKey(src, fromLang, toLang, opts.Terms),
 			})
@@ -340,6 +342,23 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 				results[qi] = restorePlaceholders(cached, item.spans)
 				doneCnt.Add(1)
 				continue
+			}
+			// Cross-mode cache reuse (normalized cache & immersive bilingual store)
+			// for blocks without inline formula placeholders.
+			if !opts.IgnoreCache && len(item.spans) == 0 && len(opts.Terms) == 0 {
+				if cached, hit := cache.GetNormTranslation(item.rawText, toLang); hit && strings.TrimSpace(cached) != "" {
+					results[qi] = cached
+					doneCnt.Add(1)
+					continue
+				}
+				if opts.ExternalCacheGet != nil {
+					if cached, hit := opts.ExternalCacheGet(item.rawText, toLang); hit && strings.TrimSpace(cached) != "" {
+						results[qi] = strings.TrimSpace(cached)
+						cache.PutNormTranslation(item.rawText, toLang, results[qi])
+						doneCnt.Add(1)
+						continue
+					}
+				}
 			}
 			if ui, ok := uniqMap[item.text]; ok {
 				uncached[ui].qIndices = append(uncached[ui].qIndices, qi)
@@ -403,7 +422,12 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 				tr = applyTermbaseReplacements(strings.TrimSpace(tr), u.text, opts.Terms)
 				cache.PutTranslation(u.cacheKey, tr)
 				for _, qi := range u.qIndices {
-					results[qi] = restorePlaceholders(tr, queue[qi].spans)
+					restored := restorePlaceholders(tr, queue[qi].spans)
+					results[qi] = restored
+					cache.PutNormTranslation(queue[qi].rawText, toLang, restored)
+					if opts.ExternalCachePut != nil {
+						opts.ExternalCachePut(queue[qi].rawText, toLang, restored)
+					}
 					doneCnt.Add(1)
 				}
 			}
@@ -458,7 +482,12 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 								tr := applyTermbaseReplacements(strings.TrimSpace(parts[k]), u.text, opts.Terms)
 								cache.PutTranslation(u.cacheKey, tr)
 								for _, qi := range u.qIndices {
-									results[qi] = restorePlaceholders(tr, queue[qi].spans)
+									restored := restorePlaceholders(tr, queue[qi].spans)
+									results[qi] = restored
+									cache.PutNormTranslation(queue[qi].rawText, toLang, restored)
+									if opts.ExternalCachePut != nil {
+										opts.ExternalCachePut(queue[qi].rawText, toLang, restored)
+									}
 									doneCnt.Add(1)
 								}
 							}

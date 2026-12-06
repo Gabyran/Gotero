@@ -552,7 +552,7 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 			})
 		}
 		if a.canPDF2ZH(ids) {
-			sub.item("保版式翻译 PDF（pdf2zh）…", func(it *ui.MenuItem) {
+			sub.item("PDF 全文翻译…", func(it *ui.MenuItem) {
 				if it.Chosen() {
 					a.afterBuild(func() { a.openPDF2ZHDialog(ids) })
 				}

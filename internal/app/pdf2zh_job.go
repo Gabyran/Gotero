@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/bilingual"
 	"gotero/internal/icons"
 	"gotero/internal/pdf2zh"
 )
@@ -124,8 +127,8 @@ func (a *App) pdf2zhDialog(c *ui.Context) {
 	marginModal(c, &d.open, func() {
 		t := c.Theme()
 		ui.Column(c).Width(480 - 2*t.Space(5)).Gap(10).Children(func() {
-			ui.Text(c, tr("保版式翻译 PDF（pdf2zh）")).Bold()
-			ui.Text(c, tr("纯 Go 保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, tr("PDF 全文翻译")).Bold()
+			ui.Text(c, tr("保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).FontSize(12).TextColor(t.TextMuted)
 
 			// Prompt to download DocLayout-YOLO ONNX model on first open if not yet downloaded.
 			a.pdf2zhModelPromptCard(c, "p2z-dlg")
@@ -227,14 +230,19 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 		serviceName: svcName,
 	}
 	a.pdf2zhJobs[key] = job
-	a.setStatus(trf("正在保版式翻译 PDF（%s）…", svcName))
+	a.setStatus(trf("正在翻译 PDF（%s）…", svcName))
 
 	autoAttach := a.pdf2zhAutoAttach()
+	fromLang := a.pdf2zhFrom()
 	toLang := a.pdf2zhTarget()
 	conc := a.pdf2zhConcurrency()
 	skipRefs := a.pdf2zhSkipRefs()
 	trTables := a.pdf2zhTranslateTables()
 	dataDir := a.dir
+	biStore := a.biStore()
+	biEntries, _ := biStore.Load(key, toLang)
+	var biMu sync.Mutex
+	biDirty := false
 
 	go func() {
 		outDir, err := os.MkdirTemp("", "gotero-pdf2zh-*")
@@ -252,7 +260,7 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 			Mode:            mode,
 			DualLayout:      layout,
 			Pages:           pageSpec,
-			From:            "auto",
+			From:            fromLang,
 			To:              toLang,
 			Concurrency:     conc,
 			SkipReferences:  skipRefs,
@@ -260,7 +268,29 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 			DataDir:         dataDir,
 			Terms:           terms,
 			Translator:      trFn,
-			OpenAI:          oaCfg,
+			ExternalCacheGet: func(text, _ string) (string, bool) {
+				biMu.Lock()
+				defer biMu.Unlock()
+				for _, kind := range []bilingual.UnitKind{bilingual.UnitText, bilingual.UnitHeading} {
+					if e, ok := biEntries[bilingual.KeyOf(kind, text)]; ok && !e.Off && strings.TrimSpace(e.Text) != "" {
+						return e.Text, true
+					}
+				}
+				return "", false
+			},
+			ExternalCachePut: func(text, _, translated string) {
+				if strings.TrimSpace(translated) == "" {
+					return
+				}
+				biMu.Lock()
+				k := bilingual.KeyOf(bilingual.UnitText, text)
+				if existing, ok := biEntries[k]; !ok || (!existing.Edited && !existing.Off) {
+					biEntries[k] = bilingual.Entry{Text: strings.TrimSpace(translated), Model: svcName, At: time.Now().Unix()}
+					biDirty = true
+				}
+				biMu.Unlock()
+			},
+			OpenAI: oaCfg,
 			Progress: func(p pdf2zh.Progress) {
 				a.onUI(func() {
 					if a.pdf2zhJobs[key] != job {
@@ -271,7 +301,7 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 					job.total = p.Total
 					job.msg = p.Message
 					if p.Total > 0 {
-						a.setStatus(trf("保版式翻译 %d/%d · %s", p.Done, p.Total, p.Message))
+						a.setStatus(trf("PDF 翻译 %d/%d · %s", p.Done, p.Total, p.Message))
 					}
 					a.invalidate()
 				})
@@ -281,11 +311,17 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 		})
 		cancel()
 
+		biMu.Lock()
+		if biDirty && key != "" && biStore.Dir != "" {
+			_ = biStore.Save(key, toLang, filepath.Base(path), biEntries)
+		}
+		biMu.Unlock()
+
 		out := pdf2zhOutcome{state: pdf2zhFinished, res: res}
 		if runErr != nil {
 			out.state = pdf2zhFailed
 			if ctx.Err() != nil {
-				out.msg = tr("已取消保版式翻译")
+				out.msg = tr("已取消 PDF 翻译")
 			} else {
 				out.msg = runErr.Error()
 			}
@@ -333,32 +369,38 @@ func (a *App) pdf2zhDone(job *pdf2zhJob, out pdf2zhOutcome) {
 
 	if out.state == pdf2zhFailed {
 		job.msg = out.msg
-		a.setStatus(trf("保版式翻译失败：%s", out.msg))
+		a.setStatus(trf("PDF 翻译失败：%s", out.msg))
 	} else {
-		job.msg = trf("保版式翻译完成（%s）", string(out.res.Engine))
+		job.msg = trf("PDF 翻译完成（%s）", string(out.res.Engine))
 		a.setStatus(job.msg)
 	}
 	a.invalidate()
 }
 
 func (r *nativeReader) pdf2zhStrip(c *ui.Context) {
-	a := r.opts.App
-	if a == nil || a.pdf2zhJobs == nil {
+	if r == nil || r.opts.App == nil {
 		return
 	}
-	job, ok := a.pdf2zhJobs[r.opts.Key]
+	r.opts.App.pdf2zhStripForKey(c, r.opts.Key)
+}
+
+func (a *App) pdf2zhStripForKey(c *ui.Context, key string) {
+	if a == nil || a.pdf2zhJobs == nil || key == "" {
+		return
+	}
+	job, ok := a.pdf2zhJobs[key]
 	if !ok || job == nil {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+	ui.Row(c).FillWidth().Padding(6, 12).Gap(8).AlignItems(ui.Center).Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		ui.Icon(c, icons.Get("scroll")).FontSize(14).TextColor(t.Accent)
 		text := job.msg
 		if job.state == pdf2zhRunning {
 			if job.total > 0 {
-				text = trf("正在保版式翻译（%d/%d）%s", job.done, job.total, job.msg)
+				text = trf("正在翻译 PDF（%d/%d）%s", job.done, job.total, job.msg)
 			} else {
-				text = tr("正在保版式翻译 PDF…")
+				text = tr("正在翻译 PDF…")
 			}
 		}
 		ui.Text(c, text).FontSize(12).Grow(1)

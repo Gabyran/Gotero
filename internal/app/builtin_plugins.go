@@ -72,7 +72,7 @@ func (a *App) termsOn() bool     { return a.prefFeatureOn(prefTermsOn, true) }
 func (a *App) vocabOn() bool     { return a.prefFeatureOn(prefVocabOn, true) }
 func (a *App) aiOn() bool        { return a.prefFeatureOn(prefAIOn, true) }
 func (a *App) ocrOn() bool       { return a.prefFeatureOn(prefOCROn, true) }
-func (a *App) pdf2zhOn() bool    { return a.prefFeatureOn(prefPDF2ZHOn, true) }
+func (a *App) pdf2zhOn() bool    { return a.biEnabled() }
 func (a *App) graphOn() bool     { return a.prefFeatureOn(prefGraphOn, true) }
 func (a *App) matrixOn() bool    { return a.prefFeatureOn(prefMatrixOn, true) }
 func (a *App) notesHubOn() bool  { return a.prefFeatureOn(prefNotesHubOn, true) }
@@ -225,6 +225,9 @@ func (a *App) openSettingsPane(pane int) {
 }
 
 func (a *App) openPluginPage(key string) {
+	if key == builtinPluginKey("pdf2zh") {
+		key = builtinPluginKey("bilingual")
+	}
 	a.set.pane = panePlugins
 	a.set.plug = key
 	if a.openSettingsFn != nil {
@@ -253,28 +256,15 @@ func builtinPlugins() []builtinPlugin {
 			ID:      "bilingual",
 			Name:    "双语对照",
 			Icon:    "align-left",
-			Summary: "阅读模式里，每段原文下面排上译文，对着读。",
-			Where:   "阅读器工具栏「原版 / 阅读 / 双语」",
+			Summary: "阅读模式里逐段对照读，也可导出保留双栏、图表与公式的双语或纯译文 PDF。",
+			Where:   "阅读器工具栏「原版 / 阅读 / 双语」· 条目右键「文字与翻译」· 命令行 `gotero pdf2zh`",
 			Group:   plugGroupRead,
 			Pane:    paneBilingual,
-			OffNote: "开启后，阅读器工具栏会多出「双语」，每段原文下面排上译文。已存的译文都还在。",
+			OffNote: "开启后，阅读器工具栏会多出「双语」与导出双语 PDF 入口，右键菜单里也会出现「PDF 全文翻译」。已存的译文都还在。",
 			OffFn:   (*App).biOffNote,
 			Enabled: (*App).biEnabled,
 			Set:     (*App).setBiEnabled,
 			Body:    (*App).settingsBilingual,
-		},
-		{
-			ID:      "pdf2zh",
-			Name:    "保版式翻译 PDF",
-			Icon:    "scroll",
-			Summary: "保留原版双栏排版、图表与数学公式，导出双语对照或纯译文 PDF。",
-			Where:   "条目右键「文字与翻译」· 命令行 `gotero pdf2zh`",
-			Group:   plugGroupRead,
-			Pane:    -1,
-			OffNote: "开启后，右键菜单里会出现「保版式翻译 PDF（pdf2zh）」，不改动原版 PDF。",
-			Enabled: (*App).pdf2zhOn,
-			Set:     (*App).setPDF2ZHOn,
-			Body:    (*App).settingsPDF2ZH,
 		},
 		{
 			ID:      "vocab",

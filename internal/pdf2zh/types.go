@@ -96,6 +96,11 @@ type Options struct {
 	Terms []TermEntry
 	// Translator is used by the pure-Go engine and by the ephemeral BabelDOC bridge.
 	Translator Translator
+	// ExternalCacheGet / ExternalCachePut optionally bridge translations with
+	// Gotero's immersive bilingual store so paragraphs translated in either mode
+	// are reused without duplicate API calls.
+	ExternalCacheGet func(text, to string) (string, bool)
+	ExternalCachePut func(text, to, translated string)
 	// LayoutDetector optionally injects a DocLayout-YOLO detector (mainly for testing);
 	// when nil, the pure-Go engine automatically loads the verified ONNX model if ready.
 	LayoutDetector LayoutDetector
