@@ -25,6 +25,14 @@ const (
 // updateSnoozeDuration 参考 Magpie：点击胶囊 × 或「3 天后再提醒」暂缓提醒 3 天。
 const updateSnoozeDuration = 72 * time.Hour
 
+// 启动后首次检查延迟、常规自动轮询间隔、休眠唤醒兜底心跳与单次检查超时。
+const (
+	updateAutoCheckInitialDelay = 5 * time.Second
+	updateAutoCheckInterval     = 2 * time.Hour
+	updateAutoCheckHeartbeat    = 10 * time.Minute
+	updateCheckTimeout          = 45 * time.Second
+)
+
 // updateStatus 表示自动更新状态机的当前阶段。
 type updateStatus string
 
@@ -145,6 +153,12 @@ type updaterManager struct {
 	snoozedVersion string
 	modalOpen      bool
 	uiModalOpen    bool // UI 线程独占的稳定指针，供 marginDialog 驱动进出场动效
+	bgChecking     bool
+	checkGen       uint64
+
+	pollMu     sync.Mutex
+	pollCancel context.CancelFunc
+	pollDone   chan struct{}
 }
 
 var (
@@ -377,6 +391,7 @@ func (u *updaterManager) setBackend(b updateBackend) {
 		b = mygoUpdateBackend{}
 	}
 	u.mu.Lock()
+	u.checkGen++
 	u.backend = b
 	u.backend.SetPrereleases(u.prereleases)
 	u.candidate = nil
@@ -488,7 +503,7 @@ func (u *updaterManager) CheckAsync() {
 	}
 	u.mu.Unlock()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
 		defer cancel()
 		_ = u.Check(ctx)
 	}()
@@ -506,6 +521,174 @@ func (u *updaterManager) MaybeAutoCheck() bool {
 	return true
 }
 
+// BackgroundCheck 执行一次静默后台检查：仅在开启自动检查且构建已启用更新时运行；
+// 不会在网络瞬断时用错误覆盖已有状态，也不会干扰下载中或待重启状态。
+func (u *updaterManager) BackgroundCheck(ctx context.Context) error {
+	u.mu.Lock()
+	if !u.autoCheck || u.bgChecking || u.status == updateChecking || u.status == updateDownloading || u.status == updateReadyToRelaunch {
+		u.mu.Unlock()
+		return nil
+	}
+	backend := u.backend
+	if !backend.Enabled() {
+		u.mu.Unlock()
+		return nil
+	}
+	backend.SetPrereleases(u.prereleases)
+	u.bgChecking = true
+	gen := u.checkGen
+	u.mu.Unlock()
+
+	cand, err := backend.Check(ctx)
+	nowStr := u.now().UTC().Format(time.RFC3339)
+
+	u.mu.Lock()
+	u.bgChecking = false
+	if ctx.Err() != nil || u.checkGen != gen {
+		u.mu.Unlock()
+		return err
+	}
+	if u.status == updateChecking || u.status == updateDownloading || u.status == updateReadyToRelaunch {
+		u.mu.Unlock()
+		return nil
+	}
+	if err != nil {
+		if errors.Is(err, mygo.ErrUpdatesDisabled) {
+			u.status = updateUnconfigured
+			u.candidate = nil
+			u.errMsg = ""
+			u.mu.Unlock()
+			u.emitChange()
+			return err
+		}
+		u.mu.Unlock()
+		return err
+	}
+
+	u.lastCheckedAt = nowStr
+	if cand == nil {
+		u.status = updateUpToDate
+		u.candidate = nil
+	} else {
+		u.status = updateAvailable
+		u.candidate = cand
+	}
+	u.errMsg = ""
+	st := u.st
+	u.mu.Unlock()
+
+	if st != nil {
+		_ = st.SetPref(prefUpdatesLastCheckedAt, nowStr)
+	}
+	u.emitChange()
+	return nil
+}
+
+// StartAutoCheck 启动后台自动检查与定时轮询循环（幂等）。
+func (u *updaterManager) StartAutoCheck(initialDelay, interval time.Duration) {
+	u.startAutoCheckLoop(initialDelay, interval, updateAutoCheckHeartbeat)
+}
+
+func (u *updaterManager) startAutoCheckLoop(initialDelay, interval, heartbeat time.Duration) {
+	if interval <= 0 {
+		interval = updateAutoCheckInterval
+	}
+	if initialDelay < 0 {
+		initialDelay = 0
+	}
+
+	u.pollMu.Lock()
+	if u.pollCancel != nil {
+		u.pollMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	u.pollCancel = cancel
+	u.pollDone = done
+	u.pollMu.Unlock()
+
+	go func() {
+		defer close(done)
+		var lastAttempt time.Time
+		runOnce := func() {
+			lastAttempt = u.now().Round(0)
+			reqCtx, reqCancel := context.WithTimeout(ctx, updateCheckTimeout)
+			_ = u.BackgroundCheck(reqCtx)
+			reqCancel()
+		}
+
+		if initialDelay > 0 {
+			timer := time.NewTimer(initialDelay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		} else if ctx.Err() != nil {
+			return
+		}
+		runOnce()
+
+		tickInterval := interval
+		useWallClock := false
+		if heartbeat > 0 && interval > heartbeat {
+			tickInterval = heartbeat
+			useWallClock = true
+		}
+		ticker := time.NewTicker(tickInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if useWallClock && !lastAttempt.IsZero() && u.now().Round(0).Sub(lastAttempt) < interval {
+					continue
+				}
+				runOnce()
+			}
+		}
+	}()
+}
+
+// StopAutoCheck 停止后台自动轮询并等待退出，防止与退出时的数据库关闭竞态。
+func (u *updaterManager) StopAutoCheck() {
+	u.pollMu.Lock()
+	cancel := u.pollCancel
+	done := u.pollDone
+	u.pollCancel = nil
+	u.pollDone = nil
+	u.pollMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
+}
+
+func (a *App) startAutoUpdateCheck() {
+	if a == nil {
+		return
+	}
+	a.updater().StartAutoCheck(updateAutoCheckInitialDelay, updateAutoCheckInterval)
+}
+
+func (a *App) stopAutoUpdateCheck() {
+	if a == nil {
+		return
+	}
+	updaterRegistryMu.Lock()
+	u := updaterRegistry[a]
+	updaterRegistryMu.Unlock()
+	if u != nil {
+		u.StopAutoCheck()
+	}
+}
+
 // Check 执行同步更新检查并推进状态机。
 func (u *updaterManager) Check(ctx context.Context) error {
 	u.mu.Lock()
@@ -513,6 +696,7 @@ func (u *updaterManager) Check(ctx context.Context) error {
 		u.mu.Unlock()
 		return nil
 	}
+	u.checkGen++
 	backend := u.backend
 	if !backend.Enabled() {
 		u.status = updateUnconfigured

@@ -466,3 +466,164 @@ func TestAboutWindowUpdaterUnconfiguredAndUpToDate(t *testing.T) {
 		t.Fatalf("expected up-to-date status text, got %v", tt.Texts())
 	}
 }
+
+func TestUpdaterAutoCheckLoopAndErrorPreservation(t *testing.T) {
+	a := testApp(t)
+	var hits atomic.Int32
+	backend := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+			switch hits.Add(1) {
+			case 1:
+				return nil, nil
+			case 2:
+				return &updateCandidate{Version: "0.1.2", Notes: "新版本"}, nil
+			case 3:
+				return nil, errors.New("network unreachable")
+			default:
+				return &updateCandidate{Version: "0.1.3", Notes: "更新的版本"}, nil
+			}
+		},
+	}
+	a.setUpdaterBackend(backend)
+	u := a.updater()
+
+	// Idempotent start.
+	u.StartAutoCheck(10*time.Millisecond, 25*time.Millisecond)
+	u.StartAutoCheck(10*time.Millisecond, 25*time.Millisecond)
+	defer u.StopAutoCheck()
+
+	// Poll 2 discovers 0.1.2 -> pill becomes visible.
+	waitUntil(t, 2*time.Second, func() bool {
+		snap := u.snapshot()
+		return snap.Status == updateAvailable && snap.AvailableVersion == "0.1.2" && snap.PillVisible
+	})
+
+	// Skip 0.1.2, then poll 3 hits a transient network error (must not clobber available state)
+	// and poll 4 discovers 0.1.3 which supersedes skipped 0.1.2 and shows the pill again.
+	if err := u.SkipAvailableVersion(); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		snap := u.snapshot()
+		return snap.Status == updateAvailable && snap.AvailableVersion == "0.1.3" && snap.PillVisible
+	})
+	if backend.relaunchHits.Load() != 0 {
+		t.Fatal("auto poll must never trigger relaunch")
+	}
+
+	// Stopping twice is safe.
+	u.StopAutoCheck()
+	u.StopAutoCheck()
+}
+
+func TestUpdaterAutoCheckLoopRespectsToggleAndCancelsOnStop(t *testing.T) {
+	a := testApp(t)
+	started := make(chan struct{}, 1)
+	canceled := make(chan struct{}, 1)
+	var hits atomic.Int32
+
+	backend := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(ctx context.Context, _ bool) (*updateCandidate, error) {
+			hits.Add(1)
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-ctx.Done()
+			select {
+			case canceled <- struct{}{}:
+			default:
+			}
+			return nil, ctx.Err()
+		},
+	}
+	a.setUpdaterBackend(backend)
+	u := a.updater()
+
+	// When autoCheck is disabled, polling should not invoke backend.Check.
+	if err := u.SetAutoCheck(false); err != nil {
+		t.Fatal(err)
+	}
+	u.StartAutoCheck(5*time.Millisecond, 15*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if hits.Load() != 0 {
+		u.StopAutoCheck()
+		t.Fatalf("expected 0 backend checks when autoCheck=false, got %d", hits.Load())
+	}
+
+	// Enabling autoCheck allows subsequent tick to run; StopAutoCheck cancels in-flight check promptly.
+	if err := u.SetAutoCheck(true); err != nil {
+		u.StopAutoCheck()
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		u.StopAutoCheck()
+		t.Fatal("timed out waiting for auto poll after enabling autoCheck")
+	}
+
+	done := make(chan struct{})
+	go func() {
+		u.StopAutoCheck()
+		close(done)
+	}()
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected StopAutoCheck to cancel in-flight check context")
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("StopAutoCheck did not return promptly")
+	}
+}
+
+func TestUpdaterAutoCheckWallClockWake(t *testing.T) {
+	a := testApp(t)
+	var clockMu sync.Mutex
+	cur := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	nowFn := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return cur
+	}
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		cur = cur.Add(d)
+		clockMu.Unlock()
+	}
+
+	var hits atomic.Int32
+	backend := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+			if hits.Add(1) == 1 {
+				return nil, nil
+			}
+			return &updateCandidate{Version: "0.1.2"}, nil
+		},
+	}
+	u := newUpdaterManager(a.st, backend, nil, nowFn)
+	u.startAutoCheckLoop(0, 2*time.Hour, 15*time.Millisecond)
+	defer u.StopAutoCheck()
+
+	waitUntil(t, 2*time.Second, func() bool {
+		return hits.Load() == 1 && u.snapshot().Status == updateUpToDate
+	})
+	// Before 2h wall clock elapses, heartbeat ticks must not trigger another check.
+	time.Sleep(45 * time.Millisecond)
+	if hits.Load() != 1 {
+		t.Fatalf("expected 1 check before interval elapsed, got %d", hits.Load())
+	}
+
+	// Simulate waking after 2h sleep: next heartbeat triggers check immediately.
+	advance(2*time.Hour + time.Minute)
+	waitUntil(t, 2*time.Second, func() bool {
+		return hits.Load() >= 2 && u.snapshot().Status == updateAvailable && u.snapshot().AvailableVersion == "0.1.2"
+	})
+}
+
