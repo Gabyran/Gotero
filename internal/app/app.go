@@ -48,10 +48,12 @@ type App struct {
 	cited         *citations.Service
 	citedSortWait bool
 
-	win       *mygo.Window
-	panel     *mygo.Window
-	tray      *mygo.Tray
-	menuBar   *mygo.Menu
+	win         *mygo.Window
+	panel       *mygo.Window
+	tray        *mygo.Tray
+	trayDetach  func()
+	traySyncing bool
+	menuBar     *mygo.Menu
 	xpiBridge xpiBridgeState
 	xpiMenu   xpiMenuState
 	xpiCols   xpiColumnState

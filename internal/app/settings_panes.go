@@ -125,6 +125,15 @@ func (a *App) settingsGeneral(c *ui.Context) {
 			a.setBoolPref(prefAutomaticTags, autoTags)
 		}
 		a.settingsRowSep(c)
+		showTray := a.showMenuBarIcon()
+		trayDesc := ""
+		if runtime.GOOS == "darwin" {
+			trayDesc = tr("也可以按住 Command 键拖出菜单栏移除")
+		}
+		if a.settingsSwitchRow(c, "general.showMenuBarIcon", tr("显示状态栏图标"), trayDesc, &showTray) {
+			a.setShowMenuBarIcon(showTray)
+		}
+		a.settingsRowSep(c)
 		a.settingsTrashAutoEmpty(c)
 	})
 }

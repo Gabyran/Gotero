@@ -2466,5 +2466,7 @@
   "恢复失败：": "Restore failed: ",
   "删除失败：": "Delete failed: ",
   "今天": "Today",
-  "保存失败：": "Save failed: "
+  "保存失败：": "Save failed: ",
+  "显示状态栏图标": "Show menu bar icon",
+  "也可以按住 Command 键拖出菜单栏移除": "You can also hold Command and drag the icon out of the menu bar to remove it"
 }

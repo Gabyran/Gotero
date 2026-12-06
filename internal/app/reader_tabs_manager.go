@@ -111,23 +111,17 @@ func (a *App) openTabManager() {
 		return
 	}
 	a.closePanel()
+	opts, ok := a.panelFlyoutOptions(720, 560, ui.View(a.tabManagerView))
+	if !ok {
+		return
+	}
 	st := &a.tabs().mgr
 	st.query = ""
 	st.picked = map[int64]bool{}
 	st.groupID = ""
 	st.list.Selected = nil
 	st.focused = false
-	a.panel = mygo.NewFlyout(mygo.FlyoutOptions{
-		Tray:      a.tray,
-		Placement: mygo.PlacementBottom,
-		Gap:       4,
-		Width:     720,
-		Height:    560,
-		Focusable: true,
-		Shadow:    true,
-		Popover:   true,
-		Content:   ui.View(a.tabManagerView),
-	})
+	a.panel = mygo.NewFlyout(opts)
 	a.panel.OnClosed(func() { a.panel = nil })
 }
 
