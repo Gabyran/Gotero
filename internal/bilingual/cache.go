@@ -85,11 +85,25 @@ func (s Store) Save(doc, target, title string, entries map[string]Entry) error {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return err
 	}
-	data, err := json.Marshal(file{V: 1, Doc: doc, Target: target, Title: title, Entries: entries})
+	p := s.path(doc, target)
+	merged := make(map[string]Entry, len(entries))
+	if raw, err := os.ReadFile(p); err == nil {
+		var f file
+		if err := json.Unmarshal(raw, &f); err == nil && f.Entries != nil {
+			for k, v := range f.Entries {
+				merged[k] = v
+			}
+		}
+	}
+	for k, v := range entries {
+		if cur, ok := merged[k]; !ok || v.At >= cur.At {
+			merged[k] = v
+		}
+	}
+	data, err := json.Marshal(file{V: 1, Doc: doc, Target: target, Title: title, Entries: merged})
 	if err != nil {
 		return err
 	}
-	p := s.path(doc, target)
 	tmp, err := os.CreateTemp(s.Dir, ".tmp-*")
 	if err != nil {
 		return err
