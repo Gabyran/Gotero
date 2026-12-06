@@ -99,21 +99,15 @@ func (a *App) openCommands() {
 		a.panel.Close()
 		a.panel = nil
 	}
+	opts, ok := a.panelFlyoutOptions(560, 380, ui.View(a.cmdView))
+	if !ok {
+		return
+	}
 	a.cmdQuery = ""
 	a.cmdSel = 0
 	a.inputFocused = false
 	a.cmdList.Selected = nil
-	a.panel = mygo.NewFlyout(mygo.FlyoutOptions{
-		Tray:      a.tray,
-		Placement: mygo.PlacementBottom,
-		Gap:       4,
-		Width:     560,
-		Height:    380,
-		Focusable: true,
-		Shadow:    true,
-		Popover:   true,
-		Content:   ui.View(a.cmdView),
-	})
+	a.panel = mygo.NewFlyout(opts)
 	a.panel.OnClosed(func() { a.panel = nil })
 }
 
