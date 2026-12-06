@@ -14,6 +14,7 @@ import (
 	"gotero/internal/bilingual"
 	"gotero/internal/icons"
 	"gotero/internal/langtr"
+	"gotero/internal/pdf2zh"
 )
 
 type biSettingsState struct {
@@ -97,9 +98,9 @@ func biStepper(c *ui.Context, key string, v, lo, hi int, label string) (int, boo
 
 func (a *App) biOffNote() string {
 	if st := a.biStats(); st.Docs > 0 {
-		return trf("开启后，阅读器工具栏会多出「双语」，每段原文下面排上译文。已存的 %d 篇译文还在，打开后原样显示。", st.Docs)
+		return trf("开启后，阅读器工具栏会多出「双语」与导出双语 PDF 入口，右键菜单里也会出现「PDF 全文翻译」。已存的 %d 篇译文还在，打开后原样显示。", st.Docs)
 	}
-	return tr("开启后，阅读器工具栏会多出「双语」，每段原文下面排上译文。关着的时候不会自动翻译，也不会发任何请求。")
+	return tr("开启后，阅读器工具栏会多出「双语」与导出双语 PDF 入口，右键菜单里也会出现「PDF 全文翻译」。关着的时候不会自动翻译，也不会发任何请求。")
 }
 
 func (a *App) settingsBilingual(c *ui.Context) {
@@ -244,6 +245,9 @@ func (a *App) settingsBilingual(c *ui.Context) {
 		a.settingsStackRow(c, tr("预览"), "", func() { a.biPreview(c) })
 	})
 
+	a.settingsPDF2ZHLayoutCard(c)
+	a.settingsPDF2ZHExportCard(c)
+
 	a.settingsCap(c, tr("更多"), nil)
 	a.settingsCard(c, func() {
 		custom := strings.TrimSpace(a.biPref(prefBiPrompt, "")) != ""
@@ -295,6 +299,9 @@ func (a *App) settingsBilingual(c *ui.Context) {
 					a.biResetJobs()
 					if err := a.biStore().Clear(); err != nil {
 						a.setStatus(err.Error())
+					}
+					if sc := pdf2zh.OpenSharedCache(a.dir); sc != nil {
+						sc.ClearTranslations()
 					}
 					s.clearConfirm = false
 					s.statsAt = time.Time{}

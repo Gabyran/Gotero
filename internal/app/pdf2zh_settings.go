@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -87,22 +86,26 @@ func (a *App) pdf2zhAutoAttach() bool {
 }
 
 func (a *App) pdf2zhSkipRefs() bool {
-	return a.prefFeatureOn(prefPDF2ZHSkipRefs, true)
+	return a.biBool(prefBiSkipRefs, true)
 }
 
 func (a *App) pdf2zhTranslateTables() bool {
 	return a.prefFeatureOn(prefPDF2ZHTables, false)
 }
 
-func (a *App) pdf2zhTarget() string {
-	if v := strings.TrimSpace(a.pdf2zhPref(prefPDF2ZHTo, "")); v != "" {
+func (a *App) pdf2zhFrom() string {
+	if v := strings.TrimSpace(a.biPref(prefBiFrom, "auto")); v != "" {
 		return v
 	}
+	return "auto"
+}
+
+func (a *App) pdf2zhTarget() string {
 	return a.biTarget()
 }
 
 func (a *App) pdf2zhConcurrency() int {
-	return clampInt(prefInt(a.pdf2zhPref(prefPDF2ZHConc, ""), 4), 1, 12)
+	return clampInt(a.biConcurrency(), 1, 12)
 }
 
 func (a *App) startPDF2ZHModelDownload() {
@@ -258,10 +261,10 @@ func (a *App) pdf2zhModelPromptCard(c *ui.Context, keyPrefix string) {
 	if s.status.ONNXActive {
 		return
 	}
-	ui.Row(c).Padding(10, 12).Gap(10).Radius(8).AlignItems(ui.Center).
+	ui.Row(c).FillWidth().Padding(10, 12).Gap(10).Radius(8).AlignItems(ui.Center).
 		Background(t.Accent.Alpha(0.08)).Border(1, t.Accent.Alpha(0.22)).Children(func() {
-		ui.Icon(c, icons.Get("download")).FontSize(16).TextColor(t.Accent)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
+		ui.Icon(c, icons.Get("download")).FontSize(16).TextColor(t.Accent).Shrink(0)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, tr("建议下载 DocLayout-YOLO 版面与公式识别模型（71.8 MB）")).FontSize(12).Bold()
 			desc := tr("BabelDOC 同款纯 ONNX 模型与运行库，免 Python / 免 uv，一键下齐即可精准识别公式、图表与段落。不下载也可直接用内置规则版引擎。")
 			if s.downloading {
@@ -277,48 +280,45 @@ func (a *App) pdf2zhModelPromptCard(c *ui.Context, keyPrefix string) {
 			}
 			ui.Text(c, desc).FontSize(11).TextColor(t.TextMuted)
 		})
-		if s.downloading {
-			if ui.Button(c.Key(keyPrefix+"-dl-cancel"), tr("取消")).Clicked() {
-				a.cancelPDF2ZHModelDownload()
+		ui.Row(c).Shrink(0).Children(func() {
+			if s.downloading {
+				if ui.Button(c.Key(keyPrefix+"-dl-cancel"), tr("取消")).Clicked() {
+					a.cancelPDF2ZHModelDownload()
+				}
+			} else {
+				if ui.PrimaryButton(c.Key(keyPrefix+"-dl-start"), tr("下载模型")).Clicked() {
+					a.startPDF2ZHModelDownload()
+				}
 			}
-		} else {
-			if ui.PrimaryButton(c.Key(keyPrefix+"-dl-start"), tr("下载模型")).Clicked() {
-				a.startPDF2ZHModelDownload()
-			}
-		}
+		})
 	})
 }
 
-func (a *App) settingsPDF2ZH(c *ui.Context) {
+func (a *App) settingsPDF2ZHLayoutCard(c *ui.Context) {
 	t := c.Theme()
 	s := &a.pdf2zhSet
-	if !a.pdf2zhOn() {
-		return
-	}
 	if !s.loaded {
 		a.pdf2zhRefreshStatus()
 	}
 
-	// Opening the plugin prompts to download BOTH ONNX Runtime & DocLayout-YOLO model if not ready.
-	if !s.status.ONNXActive {
-		a.pdf2zhModelPromptCard(c, "pdf2zh.set")
-	}
-
-	// 1. Pure-Go ONNX Layout Model Card
-	a.settingsCap(c, tr("版面与公式识别模型（纯 Go + ONNX）"), nil)
+	a.settingsCap(c, tr("版面与公式识别"), nil)
 	a.settingsCard(c, func() {
-		modelSub := tr("未下载（约 71.8 MB，ModelScope / HF-Mirror 多镜像 + SHA-256 校验，免 Python）")
+		modelSub := tr("未下载（约 71.8 MB）· 免 Python 一键下齐模型与 ONNX 运行库，同时增强沉浸双语与双语 PDF 导出（精准识别多栏、图表与独立公式）；不下载也可用内置规则引擎")
 		if s.downloading {
+			stageName := tr("版面模型")
+			if s.dlStage == "runtime" {
+				stageName = "ONNX Runtime"
+			}
 			if s.dlTotalBytes > 0 {
-				modelSub = trf("正在下载：%s / %s", biSizeText(s.dlDoneBytes), biSizeText(s.dlTotalBytes))
+				modelSub = trf("正在下载 %s 并校验 SHA-256：%s / %s", stageName, biSizeText(s.dlDoneBytes), biSizeText(s.dlTotalBytes))
 			} else {
-				modelSub = tr("正在下载 DocLayout-YOLO ONNX 模型…")
+				modelSub = trf("正在连接镜像源下载 %s…", stageName)
 			}
 		} else if s.status.LayoutModelReady {
 			if s.status.RuntimeReady {
-				modelSub = tr("已下载并已接入 ONNX Runtime，纯 Go 引擎将自动启用 10 类版面与数学公式识别")
+				modelSub = tr("已就绪 · 自动用于沉浸双语与双语 PDF 导出，精准识别多栏版面、图表与独立公式")
 			} else {
-				modelSub = tr("模型已下载；前往「文字识别」设置好 ONNX 运行库后即可启用推理（未配时自动回退规则版）")
+				modelSub = tr("模型已下载，还缺 ONNX 运行库；补齐后即可在沉浸双语与 PDF 导出中启用精准版面识别")
 			}
 		}
 		a.settingsRow(c, "DocLayout-YOLO ONNX", modelSub, func() {
@@ -329,8 +329,8 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 					}
 				} else if s.status.LayoutModelReady {
 					if !s.status.RuntimeReady {
-						if ui.Button(c.Key("pdf2zh.goto.ocr"), tr("去配 ONNX 运行库")).Clicked() {
-							a.openPluginPage(builtinPluginKey("ocr"))
+						if ui.PrimaryButton(c.Key("pdf2zh.dl.runtime"), tr("下载运行库")).Clicked() {
+							a.startPDF2ZHModelDownload()
 						}
 					}
 					if ui.Button(c.Key("pdf2zh.model.remove"), tr("删除模型")).Clicked() {
@@ -344,31 +344,6 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 			})
 		})
 
-		if s.status.BabelDOCReady {
-			a.settingsRowSep(c)
-			engOpts := []string{
-				tr("纯 Go 内置引擎（自动结合 DocLayout-YOLO ONNX）"),
-				tr("本机外部 BabelDOC（已检测到）"),
-			}
-			engVals := []string{"auto", "babeldoc"}
-			if s.engineChoice == "" {
-				s.engineChoice = engOpts[0]
-				if a.pdf2zhEngine() == pdf2zh.EngineBabelDOC {
-					s.engineChoice = engOpts[1]
-				}
-			}
-			a.settingsRow(c, tr("执行引擎"), trf("检测到本机已有 babeldoc：%s", s.status.BabelDOCPath), func() {
-				if marginSelect(c.Key("pdf2zh.engine"), &s.engineChoice, engOpts).FontSize(settingsRowLabel).Width(240).Label(tr("执行引擎")).Changed() {
-					for i, o := range engOpts {
-						if o == s.engineChoice {
-							a.setPDF2ZHPref(prefPDF2ZHEngine, engVals[i])
-							break
-						}
-					}
-				}
-			})
-		}
-
 		if s.errMsg != "" {
 			a.settingsRowSep(c)
 			ui.Row(c).Padding(8, 14).Children(func() {
@@ -381,25 +356,16 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 			})
 		}
 	})
+}
 
-	// 2. Output & Translation Options Card
-	a.settingsCap(c, tr("导出与翻译"), nil)
+func (a *App) settingsPDF2ZHExportCard(c *ui.Context) {
+	s := &a.pdf2zhSet
+	if !s.loaded {
+		a.pdf2zhRefreshStatus()
+	}
+
+	a.settingsCap(c, tr("导出原版排版 PDF"), nil)
 	a.settingsCard(c, func() {
-		targets := langtr.Targets()
-		toOpts := make([]string, len(targets))
-		for i, tg := range targets {
-			toOpts[i] = tr(tg.Name)
-		}
-		if s.toChoice == "" {
-			s.toChoice = tr(langtr.TargetName(a.pdf2zhTarget()))
-		}
-		a.settingsRow(c, tr("目标语言"), tr("默认复用「AI 问答」或「翻译」里已配好的服务与密钥，未配密钥时自动用微软翻译"), func() {
-			if marginSelect(c.Key("pdf2zh.to"), &s.toChoice, toOpts).FontSize(settingsRowLabel).Width(130).Label(tr("目标语言")).Changed() {
-				a.setPDF2ZHPref(prefPDF2ZHTo, trTargetFromName(s.toChoice))
-			}
-		})
-		a.settingsRowSep(c)
-
 		modeOpts := []string{tr("双语对照（dual）"), tr("纯译文（mono）"), tr("双语 + 纯译文都生成")}
 		modeVals := []string{"dual", "mono", "both"}
 		if s.modeChoice == "" {
@@ -412,7 +378,7 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 				}
 			}
 		}
-		a.settingsRow(c, tr("默认输出"), tr("原版 PDF 永远保持不动，译文单独输出为新 PDF"), func() {
+		a.settingsRow(c, tr("默认输出"), tr("原版 PDF 永远保持不动，译文单独输出为新 PDF，与沉浸双语共用语言、模型与译文缓存"), func() {
 			if marginSelect(c.Key("pdf2zh.mode"), &s.modeChoice, modeOpts).FontSize(settingsRowLabel).Width(170).Label(tr("默认输出")).Changed() {
 				for i, o := range modeOpts {
 					if o == s.modeChoice {
@@ -444,34 +410,40 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 		})
 		a.settingsRowSep(c)
 
-		a.settingsRow(c, tr("并发数"), tr("同时发出的翻译请求数 / QPS"), func() {
-			if v, ok := biStepper(c, "pdf2zh.conc", a.pdf2zhConcurrency(), 1, 12, tr("并发数")); ok {
-				a.setPDF2ZHPref(prefPDF2ZHConc, strconv.Itoa(v))
-			}
-		})
-		a.settingsRowSep(c)
-
 		autoAttach := a.pdf2zhAutoAttach()
-		a.settingsRow(c, tr("自动挂回条目附件"), tr("翻译完成后自动把新 PDF 挂为文献条目的子附件，方便直接打开与同步"), func() {
-			if ui.Checkbox(c.Key("pdf2zh.autoAttach"), &autoAttach, "").Changed() {
-				a.setBoolPref(prefPDF2ZHAutoAttach, autoAttach)
-			}
-		})
-		a.settingsRowSep(c)
-
-		skipRefs := a.pdf2zhSkipRefs()
-		a.settingsRow(c, tr("跳过参考文献"), tr("纯 Go 引擎跳过 References 段落，节省翻译耗时与费用"), func() {
-			if ui.Checkbox(c.Key("pdf2zh.skipRefs"), &skipRefs, "").Changed() {
-				a.setBoolPref(prefPDF2ZHSkipRefs, skipRefs)
-			}
-		})
+		if a.settingsSwitchRow(c, "pdf2zh.autoAttach", tr("自动挂回条目附件"), tr("翻译完成后自动把新 PDF 挂为文献条目的子附件，方便直接打开与同步"), &autoAttach) {
+			a.setBoolPref(prefPDF2ZHAutoAttach, autoAttach)
+		}
 		a.settingsRowSep(c)
 
 		trTables := a.pdf2zhTranslateTables()
-		a.settingsRow(c, tr("翻译表格文字"), tr("尝试翻译表格区域内的文本（默认保护表格原样不动）"), func() {
-			if ui.Checkbox(c.Key("pdf2zh.tables"), &trTables, "").Changed() {
-				a.setBoolPref(prefPDF2ZHTables, trTables)
+		if a.settingsSwitchRow(c, "pdf2zh.tables", tr("导出时翻译表格文字"), tr("尝试翻译 PDF 表格区域内的文本（默认保护表格原样不动）"), &trTables) {
+			a.setBoolPref(prefPDF2ZHTables, trTables)
+		}
+
+		if s.status.BabelDOCReady {
+			a.settingsRowSep(c)
+			engOpts := []string{
+				tr("纯 Go 内置引擎（自动结合 DocLayout-YOLO ONNX）"),
+				tr("本机外部 BabelDOC（已检测到）"),
 			}
-		})
+			engVals := []string{"auto", "babeldoc"}
+			if s.engineChoice == "" {
+				s.engineChoice = engOpts[0]
+				if a.pdf2zhEngine() == pdf2zh.EngineBabelDOC {
+					s.engineChoice = engOpts[1]
+				}
+			}
+			a.settingsRow(c, tr("执行引擎"), trf("检测到本机已有 babeldoc：%s", s.status.BabelDOCPath), func() {
+				if marginSelect(c.Key("pdf2zh.engine"), &s.engineChoice, engOpts).FontSize(settingsRowLabel).Width(240).Label(tr("执行引擎")).Changed() {
+					for i, o := range engOpts {
+						if o == s.engineChoice {
+							a.setPDF2ZHPref(prefPDF2ZHEngine, engVals[i])
+							break
+						}
+					}
+				}
+			})
+		}
 	})
 }

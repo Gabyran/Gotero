@@ -29,10 +29,11 @@ type Line struct {
 }
 
 type Page struct {
-	W     float32
-	H     float32
-	Label string
-	Lines []Line
+	W      float32
+	H      float32
+	Label  string
+	Lines  []Line
+	Layout []LayoutRegion
 }
 
 type Kind int
@@ -45,6 +46,7 @@ const (
 	Table
 	TOC
 	Meta
+	Formula
 )
 
 type Block struct {
@@ -630,17 +632,18 @@ func splitLinesAtGutter(lines []Line, cs colSplit) []Line {
 
 func (b *builder) page(pi int) {
 	p := b.pages[pi]
+	rawLines := filterAbandonLines(p.Lines, p.Layout)
 	var lines []Line
-	for _, l := range p.Lines {
+	for _, l := range rawLines {
 		if b.isRunning(p, l) {
 			continue
 		}
 		lines = append(lines, l)
 	}
-	if len(lines) == 0 {
+	if len(lines) == 0 && len(p.Layout) == 0 {
 		return
 	}
-	if b.tocPage(pi, lines) {
+	if len(lines) > 0 && b.tocPage(pi, lines) {
 		return
 	}
 	b.flushTOC()
@@ -654,8 +657,12 @@ func (b *builder) page(pi int) {
 		l := &lines[i]
 		items = append(items, &item{line: l, rect: l.Rect, class: cs.classify(l.Rect)})
 	}
+	var layoutFigs []pdfapi.Rect
+	if len(p.Layout) > 0 {
+		items, layoutFigs = b.applyLayoutRegions(pi, p, items, cs)
+	}
 	items = b.tables(pi, p, items, cs)
-	items = b.figures(pi, p, items, cs.twoCol)
+	items = b.figures(pi, p, items, cs.twoCol, layoutFigs)
 	ordered := order(items)
 	pitch := pagePitch(ordered)
 	var cLeft, cRight [3]float32
@@ -983,10 +990,13 @@ func itemLines(items []*item) []Line {
 	return out
 }
 
-func (b *builder) figures(pi int, p Page, items []*item, twoCol bool) []*item {
+func (b *builder) figures(pi int, p Page, items []*item, twoCol bool, layoutFigs []pdfapi.Rect) []*item {
 	var extra []*item
 	for _, cap := range items {
 		if cap.line == nil || cap.drop || !reFigureCap.MatchString(cap.line.Text) {
+			continue
+		}
+		if len(layoutFigs) > 0 && captionNearFigure(cap.rect, layoutFigs) {
 			continue
 		}
 		cr := cap.rect
@@ -1689,7 +1699,7 @@ func (r Result) FlowDoc() *flowdoc.Doc {
 				IDs:   ids,
 				Spans: []flowdoc.Span{{Text: blk.Text}},
 			})
-		case Figure, Table:
+		case Figure, Table, Formula:
 			w, h := int((blk.Rect.X1-blk.Rect.X0)*CropScale+0.5), int((blk.Rect.Y1-blk.Rect.Y0)*CropScale+0.5)
 			img := &flowdoc.Image{
 				Src:    CropSrc(blk.Page, blk.Rect),
@@ -1748,7 +1758,7 @@ func (r Result) HTML() string {
 			fmt.Fprintf(&sb, "<p id=\"%s\"><i>%s</i></p>", id, html.EscapeString(blk.Text))
 		case Meta:
 			fmt.Fprintf(&sb, "<p id=\"%s\" style=\"text-align:center\">%s</p>", id, html.EscapeString(blk.Text))
-		case Figure, Table:
+		case Figure, Table, Formula:
 			w, h := int((blk.Rect.X1-blk.Rect.X0)*CropScale+0.5), int((blk.Rect.Y1-blk.Rect.Y0)*CropScale+0.5)
 			fmt.Fprintf(&sb, "<p id=\"%s\"><img src=\"%s\" alt=\"\" width=\"%d\" height=\"%d\"></p>", id, CropSrc(blk.Page, blk.Rect), w, h)
 		case TOC:

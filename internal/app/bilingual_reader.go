@@ -17,6 +17,7 @@ import (
 	"gotero/internal/bilingual"
 	"gotero/internal/flowdoc"
 	"gotero/internal/icons"
+	"gotero/internal/pdf2zh"
 	"gotero/internal/pdfapi"
 	"gotero/internal/pdfreflow"
 )
@@ -400,6 +401,88 @@ func (d *biDoc) setMode(m biMode) {
 	d.wake()
 }
 
+func docLayoutRegionKind(c pdf2zh.DocLayoutClass) pdfreflow.RegionKind {
+	switch c {
+	case pdf2zh.ClassTitle:
+		return pdfreflow.RegionTitle
+	case pdf2zh.ClassPlainText:
+		return pdfreflow.RegionText
+	case pdf2zh.ClassAbandon:
+		return pdfreflow.RegionAbandon
+	case pdf2zh.ClassFigure:
+		return pdfreflow.RegionFigure
+	case pdf2zh.ClassFigureCaption:
+		return pdfreflow.RegionFigureCaption
+	case pdf2zh.ClassTable:
+		return pdfreflow.RegionTable
+	case pdf2zh.ClassTableCaption:
+		return pdfreflow.RegionTableCaption
+	case pdf2zh.ClassIsolateFormula:
+		return pdfreflow.RegionFormula
+	case pdf2zh.ClassFormulaCaption:
+		return pdfreflow.RegionFormulaCaption
+	default:
+		return pdfreflow.RegionUnknown
+	}
+}
+
+func (d *biDoc) pdfFilePath() string {
+	if d.a == nil || d.tab == nil || d.tab.att == 0 {
+		return ""
+	}
+	p, err := d.a.filePathOf(d.tab.att)
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// enrichPagesWithDocLayout attaches cached or ONNX-detected DocLayout-YOLO
+// regions to extracted reflow pages so standalone formulas and figures stay
+// cleanly cropped and protected in immersive bilingual mode. Zero overhead
+// when DocLayout-YOLO is not downloaded and no cached boxes exist.
+func (d *biDoc) enrichPagesWithDocLayout(ctx context.Context, pages []pdfreflow.Page, startPage int) {
+	if len(pages) == 0 || d.a == nil || d.a.dir == "" {
+		return
+	}
+	pdfPath := d.pdfFilePath()
+	if pdfPath == "" {
+		return
+	}
+	indices := make([]int, len(pages))
+	for i := range pages {
+		indices[i] = startPage + i
+	}
+	boxesByPage, ok, err := pdf2zh.DetectPageLayouts(ctx, d.a.dir, pdfPath, indices)
+	if err != nil || !ok || len(boxesByPage) == 0 {
+		return
+	}
+	for i := range pages {
+		boxes := boxesByPage[startPage+i]
+		if len(boxes) == 0 {
+			continue
+		}
+		regions := make([]pdfreflow.LayoutRegion, 0, len(boxes))
+		for _, bx := range boxes {
+			kind := docLayoutRegionKind(bx.Class)
+			if kind == pdfreflow.RegionUnknown {
+				continue
+			}
+			regions = append(regions, pdfreflow.LayoutRegion{
+				Kind: kind,
+				Rect: pdfapi.Rect{
+					X0: float32(bx.Bounds.X0),
+					Y0: float32(bx.Bounds.Y0),
+					X1: float32(bx.Bounds.X1),
+					Y1: float32(bx.Bounds.Y1),
+				},
+				Conf: bx.Conf,
+			})
+		}
+		pages[i].Layout = regions
+	}
+}
+
 func (d *biDoc) build() {
 	d.mu.Lock()
 	if d.started || d.doc == nil {
@@ -428,6 +511,10 @@ func (d *biDoc) build() {
 				d.failed = err.Error()
 				d.mu.Unlock()
 				d.wake()
+				return
+			}
+			d.enrichPagesWithDocLayout(ctx, pages, 0)
+			if ctx.Err() != nil {
 				return
 			}
 			res := pdfreflow.Build(pages)
@@ -468,6 +555,10 @@ func (d *biDoc) build() {
 			return
 		}
 
+		d.enrichPagesWithDocLayout(ctx, winPages, winStart)
+		if ctx.Err() != nil {
+			return
+		}
 		winRes := pdfreflow.BuildRange(winPages, winStart, total)
 		winDoc := winRes.FlowDoc()
 		publishedWindow := false
@@ -519,6 +610,15 @@ func (d *biDoc) build() {
 			return
 		}
 
+		if len(before) > 0 {
+			d.enrichPagesWithDocLayout(ctx, before, 0)
+		}
+		if len(after) > 0 {
+			d.enrichPagesWithDocLayout(ctx, after, winEnd)
+		}
+		if ctx.Err() != nil {
+			return
+		}
 		allPages := make([]pdfreflow.Page, 0, total)
 		allPages = append(allPages, before...)
 		allPages = append(allPages, winPages...)
@@ -928,6 +1028,7 @@ func (d *biDoc) ensureJob() {
 		if batchTr != nil {
 			classify = biClassifyErr
 		}
+		sharedCache := pdf2zh.OpenSharedCache(a.dir)
 		d.job = bilingual.NewJob(bilingual.Options{
 			Store:         a.biStore(),
 			Doc:           d.tab.key,
@@ -938,6 +1039,9 @@ func (d *biDoc) ensureJob() {
 			SkipRefs:      a.biBool(prefBiSkipRefs, true),
 			Wake:          d.wake,
 			ClassifyError: classify,
+			SharedGet:     sharedCache.GetTranslation,
+			SharedPut:     sharedCache.PutTranslation,
+			SharedSave:    sharedCache.Save,
 		}, us)
 		d.jobSig = sig
 		d.vpFirst, d.vpLast = -1, -1
@@ -1324,6 +1428,9 @@ func (d *biDoc) tocCard(c *ui.Context, bu biUnit, text string) {
 }
 
 func (d *biDoc) strip(c *ui.Context) {
+	if d.a != nil && d.tab != nil {
+		d.a.pdf2zhStripForKey(c, d.tab.key)
+	}
 	if d.mode != biModeDual || d.job == nil {
 		return
 	}
@@ -1447,23 +1554,54 @@ func (a *App) biSegment(c *ui.Context, tab *readerTab) {
 	if on {
 		segs = append(segs, seg{biModeDual, "dual", tr("双语")})
 	}
-	ui.Row(c).Padding(3).Gap(2).Radius(8).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Label(tr("阅读方式")).Margin(0, 6, 0, 0).Children(func() {
-		for _, s := range segs {
-			active := s.m == mode
-			b := ui.ButtonBase(c.Key("bi-seg-"+s.key)).Height(24).Padding(0, 9).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Label(s.label).Tooltip(s.label)
-			col := t.TextMuted
-			switch {
-			case active:
-				b.Background(t.Accent.Alpha(0.13))
-				col = t.Accent
-			case b.Hovered():
-				b.Background(t.SurfaceHover)
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Margin(0, 6, 0, 0).Children(func() {
+		ui.Row(c).Padding(3).Gap(2).Radius(8).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Label(tr("阅读方式")).Children(func() {
+			for _, s := range segs {
+				active := s.m == mode
+				b := ui.ButtonBase(c.Key("bi-seg-"+s.key)).Height(24).Padding(0, 9).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Label(s.label).Tooltip(s.label)
+				col := t.TextMuted
+				switch {
+				case active:
+					b.Background(t.Accent.Alpha(0.13))
+					col = t.Accent
+				case b.Hovered():
+					b.Background(t.SurfaceHover)
+				}
+				b.Children(func() {
+					ui.Text(c, s.label).FontSize(12).FontWeight(500).TextColor(col).SingleLine()
+				})
+				if b.Clicked() && !active {
+					a.biDocFor(tab).setMode(s.m)
+				}
 			}
-			b.Children(func() {
-				ui.Text(c, s.label).FontSize(12).FontWeight(500).TextColor(col).SingleLine()
+		})
+		if on && tab.att != 0 && tab.r != nil {
+			busy := false
+			if a.pdf2zhJobs != nil {
+				if j := a.pdf2zhJobs[tab.key]; j != nil && j.state == pdf2zhRunning {
+					busy = true
+				}
+			}
+			exp := ui.ButtonBase(c.Key("bi-export-pdf")).Height(32).Padding(0, 9).Gap(5).Radius(8).
+				Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Justify(ui.Center).
+				Label(tr("导出双语 PDF")).Tooltip(tr("PDF 全文翻译（保留排版导出双语或纯译文 PDF）")).Disabled(busy)
+			col := t.TextMuted
+			if busy {
+				col = t.Accent
+			} else if exp.Hovered() {
+				exp.Background(t.SurfaceHover)
+				col = t.Text
+			}
+			exp.Children(func() {
+				ui.Icon(c, icons.Get("download")).FontSize(13).TextColor(col)
+				lbl := tr("导出 PDF")
+				if busy {
+					lbl = tr("翻译中…")
+				}
+				ui.Text(c, lbl).FontSize(12).FontWeight(500).TextColor(col).SingleLine()
 			})
-			if b.Clicked() && !active {
-				a.biDocFor(tab).setMode(s.m)
+			if exp.Clicked() && !busy {
+				a.openPDF2ZHDialog([]int64{tab.att})
 			}
 		}
 	})
@@ -1475,6 +1613,9 @@ func (d *biDoc) view(c *ui.Context) {
 			d.ensureJob()
 		}
 		d.flow.view(c)
+		if d.a != nil {
+			d.a.pdf2zhDialog(c)
+		}
 		return
 	}
 	t := c.Theme()
