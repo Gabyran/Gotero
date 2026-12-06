@@ -72,6 +72,8 @@ type App struct {
 	ess                    essState
 	cAll, cTrash, cUnfiled int
 	cDup                   int
+	dupSeq                 uint64
+	dupFindFn              func(int) ([][]int64, error)
 	dupOf                  map[int64][]int64
 	dupAdhoc               []int64
 	merge                  mergeState
@@ -185,6 +187,7 @@ type App struct {
 	addWin          *mygo.Window
 	addID           string
 	addMsg          string
+	addBusy         bool
 	look            lookupState
 	shotAttach      int64
 	shotKey         string
