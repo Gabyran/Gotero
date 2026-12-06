@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	imageThumbMaxH  = 200
-	imageThumbWidth = 222
-	imageThumbMax   = 24
+	imageThumbMaxH   = 200
+	imageThumbWidth  = 222
+	imageThumbMax    = 24
+	imageThumbWorker = 4
 )
 
 type imageReadStore interface {
@@ -39,6 +40,9 @@ type imageThumbs struct {
 	failed  map[thumbKey]bool
 	widths  map[string]float32
 	seq     int64
+	closed  bool
+	wg      sync.WaitGroup
+	sem     chan struct{}
 }
 
 func thumbSig(rects []pdfapi.Rect) string {
@@ -77,7 +81,7 @@ func (t *imageThumbs) get(k thumbKey) (*ui.Bitmap, bool) {
 func (t *imageThumbs) begin(k thumbKey) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.entries[k] != nil || t.pending[k] || t.failed[k] {
+	if t.closed || t.entries[k] != nil || t.pending[k] || t.failed[k] {
 		return false
 	}
 	if t.pending == nil {
@@ -85,6 +89,38 @@ func (t *imageThumbs) begin(k thumbKey) bool {
 	}
 	t.pending[k] = true
 	return true
+}
+
+func (t *imageThumbs) setClosed(closed bool) {
+	t.mu.Lock()
+	t.closed = closed
+	t.mu.Unlock()
+}
+
+func (t *imageThumbs) isClosed() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.closed
+}
+
+func (t *imageThumbs) cancel(k thumbKey) {
+	t.mu.Lock()
+	delete(t.pending, k)
+	t.mu.Unlock()
+}
+
+func (t *imageThumbs) semaphore() chan struct{} {
+	t.mu.Lock()
+	if t.sem == nil {
+		t.sem = make(chan struct{}, imageThumbWorker)
+	}
+	sem := t.sem
+	t.mu.Unlock()
+	return sem
+}
+
+func (t *imageThumbs) wait() {
+	t.wg.Wait()
 }
 
 func (t *imageThumbs) put(k thumbKey, bmp *ui.Bitmap) {
@@ -155,17 +191,30 @@ func (r *nativeReader) thumbBitmap(a nreader.Annotation) (*ui.Bitmap, bool) {
 }
 
 func (r *nativeReader) thumbVisible(a nreader.Annotation) {
-	if len(a.Rects) == 0 {
+	if len(a.Rects) == 0 || r.doc == nil || r.imgThumbs.isClosed() {
 		return
 	}
 	k := thumbKey{key: a.Key, sig: thumbSig(a.Rects)}
 	if r.imgThumbs.begin(k) {
 		page, rect := a.Page, a.Rects[0]
+		r.imgThumbs.wg.Add(1)
 		go r.loadThumb(k, page, rect)
 	}
 }
 
 func (r *nativeReader) loadThumb(k thumbKey, page int, rect pdfapi.Rect) {
+	defer r.imgThumbs.wg.Done()
+	if r.imgThumbs.isClosed() || r.doc == nil {
+		r.imgThumbs.cancel(k)
+		return
+	}
+	sem := r.imgThumbs.semaphore()
+	sem <- struct{}{}
+	defer func() { <-sem }()
+	if r.imgThumbs.isClosed() || r.doc == nil {
+		r.imgThumbs.cancel(k)
+		return
+	}
 	data, err := r.thumbData(k.key, page, rect)
 	if err == nil && len(data) > 0 {
 		if bmp, derr := ui.DecodeBitmap(data); derr == nil {

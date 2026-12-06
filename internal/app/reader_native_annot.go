@@ -304,10 +304,12 @@ func (r *nativeReader) setComment(key, comment string) {
 				return
 			}
 			prev := r.annotBefore(key)
+			old := r.annots[i]
 			r.annots[i].Comment = comment
 			r.annots[i].DateModified = isoNow()
 			if r.opts.Store != nil {
 				if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
+					r.annots[i] = old
 					r.status = "保存失败: " + err.Error()
 					return
 				}
@@ -334,10 +336,12 @@ func (r *nativeReader) setTags(key string, tags []string) {
 	prev := r.annotBefore(key)
 	for i := range r.annots {
 		if r.annots[i].Key == key {
+			old := r.annots[i]
 			r.annots[i].Tags = clean
 			r.annots[i].DateModified = isoNow()
 			if r.opts.Store != nil {
 				if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
+					r.annots[i] = old
 					r.status = "保存失败: " + err.Error()
 					return
 				}
@@ -363,10 +367,12 @@ func (r *nativeReader) setColorOne(key, color string) {
 			if nreader.ColorHex(r.annots[i].Color) == nreader.ColorHex(color) {
 				return
 			}
+			old := r.annots[i]
 			r.annots[i].Color = color
 			r.annots[i].DateModified = isoNow()
 			if r.opts.Store != nil {
 				if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
+					r.annots[i] = old
 					r.status = "保存失败: " + err.Error()
 					return
 				}

@@ -125,6 +125,8 @@ func (r *nativeReader) releaseDocument() {
 		r.fillStop = nil
 	}
 	r.fillWG.Wait()
+	r.imgThumbs.setClosed(true)
+	r.imgThumbs.wait()
 	r.sched.Stop()
 	if r.doc != nil {
 		_ = r.doc.Close()
@@ -171,13 +173,19 @@ func (r *nativeReader) reopenDocument() error {
 		r.fillStop = nil
 	}
 	r.fillWG.Wait()
+	r.imgThumbs.setClosed(true)
+	r.imgThumbs.wait()
 	doc, dispose, err := app.openNativeDocument(r.opts.Key)
 	if err != nil {
+		if r.doc != nil {
+			r.imgThumbs.setClosed(false)
+		}
 		return err
 	}
 	r.sched.Stop()
 	old, release := r.doc, r.dispose
 	r.doc, r.dispose = doc, dispose
+	r.imgThumbs.setClosed(false)
 	if old != nil {
 		_ = old.Close()
 	}
