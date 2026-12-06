@@ -84,7 +84,7 @@
       "id": "WP-3",
       "title": "阅读状态连续：阅读/双语模式与重排位置持久化，全文升级保位，AI 进行中不卸载",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/bilingual_state.go",
@@ -158,7 +158,8 @@
         "internal/app/import.go",
         "internal/app/search.go",
         "internal/app/duplicates.go",
-        "internal/app/input_guard_test.go"
+        "internal/app/input_guard_test.go",
+        "internal/app/app.go"
       ],
       "existing_refs": [
         "internal/app/import.go",
@@ -166,7 +167,7 @@
         "internal/app/duplicates.go"
       ],
       "acceptance": [
-        "import.go：App 上的进行中标记（字段放 import.go 已有的状态结构或新增类型里，不改 app.go）；进行中时 lookup() 直接返回、添加按钮禁用；goroutine 里对 addMsg 等界面状态的写入全部经 a.onUI；结束时在 onUI 里清标记",
+        "import.go：App 上的进行中标记（字段直接放在 App 结构体上，app.go 只加字段；不得用包级 map 按 *App 存状态）；进行中时 lookup() 直接返回、添加按钮禁用；goroutine 里对 addMsg 等界面状态的写入全部经 a.onUI；结束时在 onUI 里清标记",
         "search.go：新增 func (a *App) runFilterSoon()，150ms 防抖（time.AfterFunc + 序号，回到界面线程再调 runFilter）；只有搜索框文字变化的路径改用它，其他调用 runFilter 的地方保持立即执行",
         "duplicates.go：refreshDupCount 加序号，只有最新一次的结果写回",
         "input_guard_test.go：连续两次触发 lookup 只起一次查询；150ms 内连敲 10 个字只执行一次查询且结果对应最后的文字；-race 无报告。说明去掉修复后哪条变红"
@@ -190,7 +191,8 @@
         "internal/app/reader_image_thumb.go",
         "internal/app/reader_pages.go",
         "internal/app/reader_native_annot.go",
-        "internal/app/bg_safety_test.go"
+        "internal/app/bg_safety_test.go",
+        "internal/app/reader_native.go"
       ],
       "existing_refs": [
         "internal/app/ocr_job.go",
@@ -200,7 +202,7 @@
       ],
       "acceptance": [
         "ocrDone 里读 PDF、SHA-256、重写文件、更新全文和重建索引挪进 a.bg；只有状态文字、invalidate、刷新阅读器这些界面动作经 a.onUI 执行",
-        "reader_image_thumb.go 的缩略图缓存结构增加 sync.WaitGroup 与容量 4 的信号量；reader_pages.go 的 releaseDocument 在置 r.doc = nil 前等待该 WaitGroup；loadThumb 开头发现文档已释放直接返回",
+        "reader_image_thumb.go 的缩略图缓存结构增加 sync.WaitGroup 与容量 4 的信号量；reader_pages.go 的 releaseDocument 在置 r.doc = nil 前等待该 WaitGroup；loadThumb 开头发现文档已释放直接返回；nativeReader.close() 在关闭文档前同样 setClosed 并等待缩略图 goroutine，r.doc 为 nil 时不解引用",
         "reader_native_annot.go 改颜色、改标签：写库前保存旧值，SaveAnnotation 失败时恢复 r.annots[i] 并设 r.status，不留下内存与库不一致",
         "bg_safety_test.go：-race 下打开带图片批注的文档后立即关闭不报竞争；SaveAnnotation 返回错误时颜色回滚。说明去掉修复后哪条变红"
       ],
@@ -217,7 +219,7 @@
       "id": "WP-7",
       "title": "手感小修：等宽数字、评分抬起才生效、中键关标签判松手位置、关系图忽略取消、翻译卡片限位",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2"

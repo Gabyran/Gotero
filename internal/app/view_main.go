@@ -739,20 +739,20 @@ func (a *App) statusbar(c *ui.Context) {
 			ui.Spacer(c)
 		}
 		if done, total, running := attachBatchRunning(); running && total > 0 {
-			ui.Text(c, trf("附件 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, trf("附件 %d/%d", done, total)).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 			if barTextButton(c, tr("取消")).Clicked() {
 				a.cancelImportAttachments()
 			}
 		}
 		if done, total, running := a.citedBatchRunning(); running && total > 0 {
-			ui.Text(c, trf("被引 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, trf("被引 %d/%d", done, total)).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 			if barTextButton(c, tr("取消")).Clicked() {
 				a.cited.CancelBatch()
 				a.setStatus(tr("已停下，可以随时再点更新"))
 			}
 		}
 		if done, total, running := a.trBatchRunning(); running && total > 0 {
-			ui.Text(c, trf("翻译 %d/%d", done, total)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, trf("翻译 %d/%d", done, total)).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 			if barTextButton(c, tr("取消")).Clicked() {
 				a.trCancelBatch()
 			}

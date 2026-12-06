@@ -237,7 +237,7 @@ func (r *flowReader) findBar(c *ui.Context) {
 	}
 	label := r.hitLabel()
 	if label != "" {
-		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, label).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
 	}
 	if _, total := r.hitCount(); total > 0 {
 		if iconButton(c, "chevron-up", "上一个").Clicked() {
