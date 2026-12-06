@@ -2,7 +2,6 @@ package app
 
 import (
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
@@ -35,28 +34,52 @@ func (a *App) essStarsLocal(id int64, box ui.Element) {
 }
 
 func (a *App) essCellInput(col int, id int64, ev ui.InputEvent) {
-	if ev.Kind != ui.InputPointerDown || ev.Button != 0 {
+	if ev.Button != 0 || col < 0 || col >= len(a.tblCols) {
 		return
 	}
-	if col < 0 || col >= len(a.tblCols) {
-		return
-	}
-	switch a.tblCols[col].Kind {
-	case essRemarkKind:
-		now := time.Now()
-		if a.ess.remDownID == id && now.Sub(a.ess.remDownAt) < 400*time.Millisecond && a.ess.remID == 0 {
-			a.startRemark(id)
+	kind := a.tblCols[col].Kind
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		switch kind {
+		case essRemarkKind:
+			if ev.Clicks == 2 && a.ess.remID == 0 {
+				a.startRemark(id)
+			}
+		case essStatusKind, essRatingKind:
+			a.ess.cellDownID = id
+			a.ess.cellDownCol = col
+			a.ess.cellDownX = ev.X
+			a.ess.cellDownY = ev.Y
+			a.ess.cellDownClicks = ev.Clicks
 		}
-		a.ess.remDownID, a.ess.remDownAt = id, now
-	case essStatusKind:
-		a.ess.statusFor, a.ess.statusOpen = id, true
-		a.invalidate()
-	case essRatingKind:
-		x := ev.X
-		for _, r := range a.ess.starRects[id] {
-			if x >= r.X && x <= r.X+r.W {
-				a.clickRating(id, r.N)
+	case ui.InputPointerUp:
+		downID := a.ess.cellDownID
+		downCol := a.ess.cellDownCol
+		downX := a.ess.cellDownX
+		downY := a.ess.cellDownY
+		downClicks := a.ess.cellDownClicks
+		a.ess.cellDownID = 0
+		if ev.Canceled || downID != id || downCol != col {
+			return
+		}
+		dx, dy := ev.X-downX, ev.Y-downY
+		if dx*dx+dy*dy > gestureSlopPx*gestureSlopPx {
+			return
+		}
+		switch kind {
+		case essStatusKind:
+			a.ess.statusFor, a.ess.statusOpen = id, true
+			a.invalidate()
+		case essRatingKind:
+			if downClicks > 1 {
 				return
+			}
+			x := ev.X
+			for _, r := range a.ess.starRects[id] {
+				if x >= r.X && x <= r.X+r.W {
+					a.clickRating(id, r.N)
+					return
+				}
 			}
 		}
 	}

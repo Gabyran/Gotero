@@ -200,7 +200,26 @@ func trCardDraw(c *ui.Context, st trSnapshot, x, y, w float32, o trCardOpts) {
 		Radius(10).Background(t.Surface).Border(1, t.Border).
 		Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.18)).Label(tr("翻译卡片"))
 	if o.Offset != nil {
-		card.Draggable(o.Offset, ui.DraggableOptions{})
+		var dragOpts ui.DraggableOptions
+		winW, winH := c.Size()
+		if winW > 0 && winH > 0 {
+			h := float32(120)
+			if o.CardH != nil && *o.CardH > 0 {
+				h = *o.CardH
+			}
+			minX := -x
+			minY := -y
+			maxX := max(minX, winW-w-x)
+			maxY := max(minY, winH-h-y)
+			dragOpts.Bounds = &ui.Rect{
+				X: minX,
+				Y: minY,
+				W: maxX - minX,
+				H: maxY - minY,
+			}
+			dragOpts.Rigid = true
+		}
+		card.Draggable(o.Offset, dragOpts)
 	}
 	if o.CardH != nil {
 		card.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {

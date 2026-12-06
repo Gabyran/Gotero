@@ -484,8 +484,10 @@ func (a *App) tabRailItem(c *ui.Context, tab *readerTab, idx int, collapsed bool
 			ts.midPressed = tab
 		} else if ts.midPressed == tab {
 			ts.midPressed = nil
-			closed = true
-			a.closeTab(tab)
+			if !el.PressCanceled() && el.Hovered() {
+				closed = true
+				a.closeTab(tab)
+			}
 		}
 	}
 	el.Children(func() {
