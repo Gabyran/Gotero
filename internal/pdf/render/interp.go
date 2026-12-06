@@ -51,6 +51,7 @@ type Renderer struct {
 	err          error
 	rootClip     *Clip
 	glyphBuf     []font.Glyph
+	strokeBuf    geom.Path
 	glyphEv      GlyphEvent
 	fallbackFont *fontRef
 	patBase      geom.Matrix
@@ -574,6 +575,10 @@ func (r *Renderer) fillPath(p *geom.Path, m geom.Matrix, eo bool) {
 }
 
 func (r *Renderer) strokePath(p *geom.Path, m geom.Matrix) {
+	r.strokePathWithStyle(p, m, r.strokeStyle())
+}
+
+func (r *Renderer) strokePathWithStyle(p *geom.Path, m geom.Matrix, st raster.StrokeStyle) {
 	gs := r.gs
 	d := r.drawFor(&gs.stroke, gs.strokeAlpha)
 	if gs.stroke.pattern != nil {
@@ -581,7 +586,7 @@ func (r *Renderer) strokePath(p *geom.Path, m geom.Matrix) {
 			return
 		}
 	}
-	r.c.StrokePath(p, m, r.strokeStyle(), d)
+	r.c.StrokePath(p, m, st, d)
 }
 
 func (r *Renderer) extGState(d cos.Dict) {
