@@ -106,9 +106,17 @@ func TestJobBatchingStreamingAndFallback(t *testing.T) {
 		t.Fatalf("expected batched calls <= 5, got %d", got)
 	}
 	// Verify persistence after idle flush.
-	j2 := NewJob(Options{Store: Store{Dir: dir}, Doc: "batchdoc", Target: "zh-CN"}, us)
-	if p2 := j2.Progress(); p2.Done != 16 {
-		t.Fatalf("reloaded done = %d, want 16", p2.Done)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		j2 := NewJob(Options{Store: Store{Dir: dir}, Doc: "batchdoc", Target: "zh-CN"}, us)
+		p2 := j2.Progress()
+		if p2.Done == 16 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("reloaded done = %d, want 16", p2.Done)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
