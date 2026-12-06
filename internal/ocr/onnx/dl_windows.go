@@ -20,3 +20,11 @@ func openORTLibrary(path string) (uintptr, uintptr, error) {
 	}
 	return uintptr(h), sym, nil
 }
+
+func lookupORTSymbol(handle uintptr, name string) (uintptr, bool) {
+	sym, err := windows.GetProcAddress(windows.Handle(handle), name)
+	if err != nil || sym == 0 {
+		return 0, false
+	}
+	return sym, true
+}

@@ -169,14 +169,24 @@ type Session struct {
 }
 
 func (r *Runtime) NewSessionFromFile(modelPath string, intraThreads int) (*Session, error) {
+	return r.NewSessionFromFileOptions(modelPath, intraThreads, false)
+}
+
+// NewSessionFromFileOptions loads an ONNX model from disk and optionally tries
+// Apple CoreML Execution Provider on macOS (falling back cleanly to CPU EP).
+func (r *Runtime) NewSessionFromFileOptions(modelPath string, intraThreads int, tryCoreML bool) (*Session, error) {
 	data, err := os.ReadFile(modelPath)
 	if err != nil {
 		return nil, err
 	}
-	return r.NewSessionFromBytes(data, intraThreads)
+	return r.newSessionFromBytesOptions(data, intraThreads, tryCoreML)
 }
 
 func (r *Runtime) NewSessionFromBytes(modelData []byte, intraThreads int) (*Session, error) {
+	return r.newSessionFromBytesOptions(modelData, intraThreads, false)
+}
+
+func (r *Runtime) newSessionFromBytesOptions(modelData []byte, intraThreads int, tryCoreML bool) (*Session, error) {
 	if len(modelData) == 0 {
 		return nil, errors.New("onnx: empty model data")
 	}
@@ -199,6 +209,16 @@ func (r *Runtime) NewSessionFromBytes(modelData []byte, intraThreads int) (*Sess
 	// Disable CPU memory arena per ADR-0006 so RSS does not ratchet up to the
 	// historical maximum input size across variable-width recognition batches.
 	_ = r.checkStatus(r.call(slotDisableCpuMemArena, opts))
+
+	if tryCoreML && runtime.GOOS == "darwin" {
+		if sym, ok := lookupORTSymbol(r.libHandle, "OrtSessionOptionsAppendExecutionProvider_CoreML"); ok {
+			// Best-effort: CoreML EP accelerates static/compatible ops on Apple Silicon ANE/GPU.
+			// Ignore status error and keep CPU EP if model/host rejects CoreML.
+			if status, _, _ := purego.SyscallN(sym, opts, 0); status != 0 {
+				r.call(slotReleaseStatus, status)
+			}
+		}
+	}
 
 	var sess uintptr
 	status := r.call(

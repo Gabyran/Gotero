@@ -86,9 +86,11 @@ func (r *nativeReader) readingColumn(c *ui.Context) {
 	r.ocrDetectScanned()
 	ui.Column(c).Grow(1).Fill().Children(func() {
 		r.ocrStrip(c)
+		r.pdf2zhStrip(c)
 		r.splitArea(c)
 		if r.opts.App != nil {
 			r.opts.App.ocrDialog(c)
+			r.opts.App.pdf2zhDialog(c)
 		}
 	})
 }
