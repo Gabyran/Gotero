@@ -3,8 +3,12 @@ package importer
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+
+	"gotero/internal/note"
 )
 
 type ReceiptRoute string
@@ -267,15 +271,69 @@ var betterNotesDefaultTemplates = map[string]bool{
 	"[ExportMDFileNameV2]": true, "[ExportMDFileHeaderV2]": true, "[ExportMDFileContent]": true, "[ExportLatexFileContent]": true,
 }
 
-func reportBetterNotesLeftovers(all map[string]any, c *prefCollector) {
-	custom := 0
+// ExtractBetterNotesTemplates extracts non-default Better Notes custom templates from parsed prefs.js entries.
+func ExtractBetterNotesTemplates(all map[string]any) []note.Template {
+	keys := make([]string, 0)
 	for k := range all {
 		if name, ok := strings.CutPrefix(k, betterNotesPrefix+"template."); ok && !betterNotesDefaultTemplates[name] {
-			custom++
+			keys = append(keys, k)
 		}
 	}
-	if custom > 0 {
-		c.drop(familyNotes, fmt.Sprintf("自定义笔记模板 %d 个：Gotero 还没有笔记模板，模板内容还留在 Zotero 的配置里", custom))
+	sort.Strings(keys)
+	out := make([]note.Template, 0, len(keys))
+	for _, k := range keys {
+		name := strings.TrimPrefix(k, betterNotesPrefix+"template.")
+		val, ok := prefStringVal(all, k)
+		if !ok || strings.TrimSpace(val) == "" {
+			continue
+		}
+		out = append(out, note.ParseBetterNotesTemplate(name, val))
+	}
+	return out
+}
+
+// ImportBetterNotesTemplatesFromPrefsJS reads custom Better Notes templates from a Zotero prefs.js file.
+func ImportBetterNotesTemplatesFromPrefsJS(prefsPath string) ([]note.Template, error) {
+	raw, err := os.ReadFile(prefsPath)
+	if err != nil {
+		return nil, err
+	}
+	return ExtractBetterNotesTemplates(ParsePrefsJS(string(raw))), nil
+}
+
+// DetectZoteroBetterNotesTemplates scans locally detected Zotero profiles for custom Better Notes templates.
+func DetectZoteroBetterNotesTemplates() ([]note.Template, string, error) {
+	profiles := DetectZoteroProfiles()
+	if len(profiles) == 0 {
+		return nil, "", fmt.Errorf("未检测到本地 Zotero 配置目录")
+	}
+	var all []note.Template
+	var firstProfile string
+	for _, prof := range profiles {
+		p := filepath.Join(prof, "prefs.js")
+		tpls, err := ImportBetterNotesTemplatesFromPrefsJS(p)
+		if err != nil || len(tpls) == 0 {
+			continue
+		}
+		if firstProfile == "" {
+			firstProfile = p
+		}
+		all, _ = note.MergeImportedTemplates(all, tpls)
+	}
+	return all, firstProfile, nil
+}
+
+func reportBetterNotesLeftovers(all map[string]any, c *prefCollector) {
+	tpls := ExtractBetterNotesTemplates(all)
+	if len(tpls) > 0 {
+		if encoded, err := note.MarshalTemplates(tpls, nil); err == nil {
+			c.putFor(familyNotes)(RelayedPref{
+				SourceKey: betterNotesPrefix + "template.*",
+				TargetKey: note.PrefTemplates,
+				Value:     encoded,
+				Label:     fmt.Sprintf("自定义笔记模板 %d 个", len(tpls)),
+			})
+		}
 	}
 	if raw, ok := prefStringVal(all, betterNotesPrefix+"syncNoteIds"); ok {
 		var ids []string

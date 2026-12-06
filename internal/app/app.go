@@ -211,6 +211,7 @@ type App struct {
 	terms     termbaseState
 	aiSet     aiSettingsState
 	bi        biSettingsState
+	ntpl      noteTemplatesState
 
 	openSettingsFn func()
 	nativeOnlyMenu []*mygo.MenuItem
@@ -220,7 +221,7 @@ func Run(dir string) {
 	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(50)
 	}
-	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", nav: "lib", sel: -1, row: -1, hitSel: -1, cmdSel: -1, sideW: 220, detailW: 380, ocrJobs: map[string]*ocrJob{}}
+	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", nav: "lib", sel: -1, row: -1, hitSel: -1, cmdSel: -1, sideW: sidebarDefaultW, detailW: 380, ocrJobs: map[string]*ocrJob{}}
 	a.openSettingsFn = a.openSettings
 	if !a.acquireSingleInstance() {
 		return

@@ -63,18 +63,28 @@ func (a *App) view(c *ui.Context) {
 		}
 
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
-			if a.layout.collections {
-				a.sidebar(c)
-			}
-			if a.layout.item {
-				if a.layout.stacked {
-					ui.SplitVerticalPercent(c, &splitStackedPct, func() { a.table(c) }, func() { a.detailPane(c) }).Grow(1)
+			content := func() {
+				if a.layout.item {
+					if a.layout.stacked {
+						ui.SplitVerticalPercent(c, &splitStackedPct, func() { a.table(c) }, func() { a.detailPane(c) }).Grow(1)
+						return
+					}
+					ui.SplitPercent(c, &splitPct, func() { a.table(c) }, func() { a.detailPane(c) }).Grow(1).MinWidth(0)
 					return
 				}
-				ui.SplitPercent(c, &splitPct, func() { a.table(c) }, func() { a.detailPane(c) }).Grow(1).MinWidth(0)
+				a.table(c)
+			}
+			if a.layout.collections {
+				if a.sideW <= 0 {
+					a.sideW = sidebarDefaultW
+				}
+				ui.Split(c, &a.sideW, func() { a.sidebar(c) }, content).
+					SplitLimits(ui.SplitLimits{FirstMin: sidebarMinW, FirstMax: sidebarMaxW, SecondMin: 360}).
+					SplitReset(sidebarDefaultW).
+					Grow(1).MinWidth(0)
 				return
 			}
-			a.table(c)
+			content()
 		})
 		a.trackSplitPrefs()
 		a.statusbar(c)
@@ -89,8 +99,7 @@ func (a *App) view(c *ui.Context) {
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	m := margin(t)
-	const sidebarW float32 = 212
-	ui.Column(c).Width(sidebarW).Basis(sidebarW).Background(m.Margin).Children(func() {
+	ui.Column(c).Fill().MinWidth(0).Background(m.Margin).Children(func() {
 		ui.Row(c).Padding(14, 16, 6, 16).Children(func() {
 			ui.Text(c, tr("文库")).FontSize(11).FontWeight(600).LineHeight(1.3).TextColor(t.TextMuted)
 		})
@@ -164,7 +173,6 @@ func (a *App) sidebar(c *ui.Context) {
 			a.tagSelector(c)
 		}
 	})
-	ui.Box(c).Width(1).Background(m.Separator)
 }
 
 func (a *App) goNav(k string) {

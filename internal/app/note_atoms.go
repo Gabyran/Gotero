@@ -87,12 +87,13 @@ func (e *noteEditor) syncAnnotAtomWidths() {
 				break
 			}
 		}
-		if !hasAnnot {
-			continue
-		}
 		for _, r := range p.Runs {
 			at := r.Attributes.Attachment
-			if a, ok := note.AtomOf(at); ok && a.Kind == note.AtomCitation {
+			a, ok := note.AtomOf(at)
+			if !ok {
+				continue
+			}
+			if a.Kind == note.AtomHR || (hasAnnot && a.Kind == note.AtomCitation) {
 				at.Width = w
 			}
 		}
@@ -119,6 +120,16 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 				continue
 			}
 			switch a.Kind {
+			case note.AtomHR:
+				at.Width = e.cardCitationWidth()
+				at.Height = 14
+				at.Draw = func(p *ui.Painter, r ui.Rect) {
+					col := e.atomColor
+					if col.A == 0 {
+						col = ui.Hex("#999999")
+					}
+					p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H/2, W: r.W, H: 1}, col.Alpha(0.28), 0)
+				}
 			case note.AtomCitation:
 				label := a.Label
 				at.Name = label

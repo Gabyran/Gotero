@@ -20,11 +20,7 @@ const (
 	TagSup = "sup"
 	TagSub = "sub"
 
-	tagLink   = "gotero:tag:"
-	markEmpty = "\uE001"
-	markBreak = "\uE002"
-	markNBSP  = "\uE0A0"
-	brID      = "br"
+	brID = "br"
 )
 
 type Note struct {
@@ -42,12 +38,7 @@ func Parse(stored string) *Note {
 	if v, err := strconv.Atoi(version); err == nil && v > maxVersion {
 		n.ReadOnly, n.Newer = true, true
 	}
-	var b strings.Builder
-	for _, x := range nodes {
-		n.prep(x, false)
-		xhtml.Render(&b, x)
-	}
-	n.Text = n.post(richtext.ParseHTML(b.String()))
+	n.Text = n.parseNodes(nodes)
 	if !n.ReadOnly && Canon(stored) != Canon(n.HTML(n.Text)) {
 		n.ReadOnly = true
 	}
@@ -130,93 +121,6 @@ func blank(s string) bool {
 	return strings.TrimFunc(s, isSpace) == ""
 }
 
-func (nt *Note) prep(n *xhtml.Node, inLink bool) {
-	switch n.Type {
-	case xhtml.TextNode:
-		n.Data = strings.ReplaceAll(n.Data, "\u00a0", markNBSP)
-		return
-	case xhtml.ElementNode:
-	default:
-		return
-	}
-	if nt.takeAtom(n) {
-		return
-	}
-	switch n.DataAtom {
-	case atom.Br:
-		n.Type, n.Data, n.DataAtom, n.Attr = xhtml.TextNode, markBreak, 0, nil
-		return
-	case atom.Span:
-		if tag, ok := annotationSpan(n); ok && !inLink {
-			n.Attr = []xhtml.Attribute{{Key: "href", Val: tagLink + tag}}
-			n.Data, n.DataAtom = "a", atom.A
-			inLink = true
-		}
-	case atom.Sup, atom.Sub:
-		if !inLink {
-			n.Attr = []xhtml.Attribute{{Key: "href", Val: tagLink + n.Data}}
-			n.Data, n.DataAtom = "a", atom.A
-			inLink = true
-		}
-	case atom.A:
-		inLink = true
-	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		nt.prep(c, inLink)
-	}
-	switch n.DataAtom {
-	case atom.P, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6, atom.Li:
-		if !filled(n) {
-			n.AppendChild(&xhtml.Node{Type: xhtml.TextNode, Data: markEmpty})
-		}
-	}
-}
-
-func filled(n *xhtml.Node) bool {
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		switch {
-		case c.Type == xhtml.TextNode && !blank(c.Data):
-			return true
-		case c.Type == xhtml.ElementNode && (c.DataAtom == atom.Img || filled(c)):
-			return true
-		}
-	}
-	return false
-}
-
-func (n *Note) post(t richtext.Text) richtext.Text {
-	var out []richtext.Paragraph
-	for _, p := range t.Paragraphs() {
-		cur := richtext.Paragraph{Style: p.Style}
-		for _, r := range p.Runs {
-			a := r.Attributes
-			if tag, ok := strings.CutPrefix(a.Link, tagLink); ok {
-				a.Link, a.Tag = "", tag
-			}
-			text := strings.ReplaceAll(r.Text, markEmpty, "")
-			text = strings.ReplaceAll(text, markNBSP, "\u00a0")
-			for i, part := range strings.Split(text, markBreak) {
-				if i > 0 {
-					trimEnd(&cur)
-					out = append(out, cur)
-					st := p.Style
-					st.ID = brID
-					cur = richtext.Paragraph{Style: st}
-					part = strings.TrimLeft(part, " ")
-				}
-				if part != "" {
-					cur.Runs = append(cur.Runs, n.atomRuns(part, a)...)
-				}
-			}
-		}
-		out = append(out, cur)
-	}
-	if len(out) == 0 {
-		return richtext.Text{}
-	}
-	return richtext.TextOf(out...)
-}
-
 func trimEnd(p *richtext.Paragraph) {
 	for n := len(p.Runs); n > 0; n = len(p.Runs) {
 		p.Runs[n-1].Text = strings.TrimRight(p.Runs[n-1].Text, " ")
@@ -263,6 +167,24 @@ func same(a, b richtext.ParagraphStyle) bool {
 	return a == b
 }
 
+func isHRParagraph(p richtext.Paragraph) bool {
+	if len(p.Runs) != 1 {
+		return false
+	}
+	a, ok := AtomOf(p.Runs[0].Attributes.Attachment)
+	return ok && a.Kind == AtomHR
+}
+
+func sameTableBlock(a, b richtext.ParagraphStyle) bool {
+	if a.Row == richtext.NoRow || b.Row != richtext.BodyRow {
+		return false
+	}
+	if b.ID == tableStartID {
+		return false
+	}
+	return a.Quote == b.Quote && a.QuoteDepth == b.QuoteDepth && a.Indent == b.Indent
+}
+
 func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 	for i := 0; i < len(ps); {
 		st := ps[i].Style
@@ -275,11 +197,22 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 			inner := make([]richtext.Paragraph, j-i)
 			for k := range inner {
 				inner[k] = ps[i+k]
-				inner[k].Style.Quote = false
+				d := inner[k].Style.QuoteDepth
+				if d > 1 {
+					inner[k].Style.QuoteDepth = d - 1
+				} else {
+					inner[k].Style.Quote = false
+					inner[k].Style.QuoteDepth = 0
+				}
 			}
 			b.WriteString("<blockquote>\n")
 			writeBlocks(b, inner)
 			b.WriteString("</blockquote>\n")
+		case st.Row != richtext.NoRow:
+			for j < len(ps) && sameTableBlock(st, ps[j].Style) {
+				j++
+			}
+			writeTable(b, ps[i:j])
 		case st.List != richtext.NoList:
 			for j < len(ps) && ps[j].Style.List != richtext.NoList {
 				j++
@@ -301,6 +234,8 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 				}
 			}
 			b.WriteString("</pre>\n")
+		case isHRParagraph(ps[i]):
+			b.WriteString("<hr>\n")
 		default:
 			for j < len(ps) && ps[j].Style.ID == brID && same(ps[j].Style, st) {
 				j++
@@ -315,6 +250,92 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 		}
 		i = j
 	}
+}
+
+func splitRunsByRune(runs []richtext.Run, sep rune) [][]richtext.Run {
+	parts := [][]richtext.Run{nil}
+	ssep := string(sep)
+	for _, r := range runs {
+		if r.Attributes.Attachment != nil {
+			parts[len(parts)-1] = append(parts[len(parts)-1], r)
+			continue
+		}
+		for {
+			part, rest, cut := strings.Cut(r.Text, ssep)
+			if part != "" {
+				parts[len(parts)-1] = append(parts[len(parts)-1], richtext.Run{Text: part, Attributes: r.Attributes})
+			}
+			if !cut {
+				break
+			}
+			parts = append(parts, nil)
+			r.Text = rest
+		}
+	}
+	return parts
+}
+
+func tableColAlignAttr(cols string, idx int) string {
+	if idx < len(cols) {
+		switch cols[idx] {
+		case 'c':
+			return ` style="text-align: center"`
+		case 'r':
+			return ` style="text-align: right"`
+		}
+	}
+	return ""
+}
+
+func writeTableRow(b *strings.Builder, p richtext.Paragraph, cellTag string, ncols int, cols string) {
+	cells := splitRunsByRune(p.Runs, richtext.CellSeparator)
+	b.WriteString("<tr>\n")
+	for ci := 0; ci < ncols; ci++ {
+		b.WriteString("<" + cellTag + tableColAlignAttr(cols, ci) + ">")
+		if ci < len(cells) {
+			lines := splitRunsByRune(cells[ci], richtext.CellLineBreak)
+			for li, line := range lines {
+				if li > 0 {
+					b.WriteString("<br>")
+				}
+				writeRuns(b, line)
+			}
+		}
+		b.WriteString("</" + cellTag + ">\n")
+	}
+	b.WriteString("</tr>\n")
+}
+
+func writeTable(b *strings.Builder, rows []richtext.Paragraph) {
+	if len(rows) == 0 {
+		return
+	}
+	cols := rows[0].Style.Columns
+	ncols := len(cols)
+	for _, r := range rows {
+		if n := len(splitRunsByRune(r.Runs, richtext.CellSeparator)); n > ncols {
+			ncols = n
+		}
+	}
+	if ncols == 0 {
+		ncols = 1
+	}
+	b.WriteString("<table>\n")
+	startBody := 0
+	if rows[0].Style.Row == richtext.HeaderRow {
+		b.WriteString("<thead>\n")
+		writeTableRow(b, rows[0], "th", ncols, cols)
+		b.WriteString("</thead>\n")
+		startBody = 1
+	}
+	if startBody < len(rows) {
+		b.WriteString("<tbody>\n")
+		for _, r := range rows[startBody:] {
+			writeTableRow(b, r, "td", ncols, cols)
+		}
+		b.WriteString("</tbody>\n")
+	}
+	b.WriteString("</table>\n")
 }
 
 func alignAttr(a ui.Align) string {
@@ -352,14 +373,24 @@ func writeList(b *strings.Builder, ps []richtext.Paragraph) int {
 			i++
 		}
 		b.WriteString("<li>\n")
+		checkbox := ""
+		if ps[start].Style.List == richtext.Tasks {
+			if ps[start].Style.Checked {
+				checkbox = `<input type="checkbox" checked> `
+			} else {
+				checkbox = `<input type="checkbox"> `
+			}
+		}
 		if i < len(ps) && ps[i].Style.Indent > base {
 			b.WriteString("<p>")
+			b.WriteString(checkbox)
 			writeSegments(b, ps[start:i])
 			b.WriteString("</p>\n")
 			for i < len(ps) && ps[i].Style.Indent > base {
 				i += writeList(b, ps[i:])
 			}
 		} else {
+			b.WriteString(checkbox)
 			writeSegments(b, ps[start:i])
 			b.WriteString("\n")
 		}
@@ -384,6 +415,16 @@ func marksOf(a richtext.Attributes) []mark {
 	var ms []mark
 	if class, data, ok := ParseAnnotationTag(a.Tag); ok {
 		ms = append(ms, mark{`<span class="` + escAttr(class) + `" data-annotation="` + escAttr(data) + `">`, "</span>"})
+	}
+	if a.Color.A > 0 || a.Background.A > 0 {
+		var parts []string
+		if a.Color.A > 0 {
+			parts = append(parts, "color: "+formatCSSColor(a.Color))
+		}
+		if a.Background.A > 0 {
+			parts = append(parts, "background-color: "+formatCSSColor(a.Background))
+		}
+		ms = append(ms, mark{`<span style="` + strings.Join(parts, "; ") + `">`, "</span>"})
 	}
 	if a.Bold() {
 		ms = append(ms, mark{"<strong>", "</strong>"})

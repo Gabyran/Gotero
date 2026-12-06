@@ -197,17 +197,34 @@ func noteBody(c *ui.Context, t *ui.Theme, e *noteEditor) {
 	metaText := noteMetaString(e)
 	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 		if e.note.ReadOnly {
-			msg := tr("此笔记含有 gotero 暂不能编辑的内容（引注、批注、表格、图片或文字颜色等），以只读方式显示，不会改动原文。")
+			msg := tr("此笔记含有 gotero 暂不能完全保留的排版样式（如合并单元格或自定义边框等），默认以只读方式显示，不会改动原文。")
 			if e.note.Newer {
 				msg = tr("此笔记是由更新版本的 gotero 编辑的。请更新 gotero 以进行修改。")
 			}
 			if e.failed != "" {
 				msg = tr("无法打开笔记：") + e.failed
 			}
-			ui.Row(c).Shrink(0).Padding(8, 14).Gap(8).AlignItems(ui.Start).Background(m.Margin).
+			ui.Row(c).Shrink(0).Padding(8, 14).Gap(8).AlignItems(ui.Center).Background(m.Margin).
 				BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
-				ui.Icon(c, icons.Get("lock")).FontSize(13).TextColor(t.TextMuted).Margin(1, 0, 0, 0)
+				ui.Icon(c, icons.Get("lock")).FontSize(13).TextColor(t.TextMuted).Shrink(0)
 				ui.Text(c, msg).FontSize(12).TextColor(t.TextMuted).Grow(1).Shrink(1)
+				if !e.note.Newer && e.failed == "" && !e.viewOnly {
+					unlock := ui.ButtonBase(c.Key(fmt.Sprint("note-unlock-", e.id))).Height(24).Padding(0, 10).Radius(5).
+						AlignItems(ui.Center).Background(t.Surface).Border(1, m.Separator).Shrink(0).
+						Label(tr("转为可编辑")).Tooltip(tr("解锁此笔记以进行编辑（保留文本、标题、表格、颜色、列表与批注，仅简化不支持的样式）"))
+					hovered := unlock.Hovered()
+					if hovered {
+						unlock.Background(m.Fill)
+					}
+					hoverFade(unlock, hovered)
+					unlock.Children(func() {
+						ui.Text(c, tr("转为可编辑")).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine()
+					})
+					if unlock.Clicked() {
+						e.note.ReadOnly = false
+						e.focus = true
+					}
+				}
 			})
 		} else if !e.viewOnly {
 			noteToolbar(c, t, e)
@@ -380,7 +397,7 @@ func noteEditorCounts(e *noteEditor) (annots, atts, words int) {
 }
 
 func noteEditorSpans(e *noteEditor, m *marginTokens, base float32, p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
-	isTitle := p == 0 || style.Heading > 0
+	isTitle := (p == 0 && style.Row == richtext.NoRow && !style.CodeBlock && !style.Quote && style.List == richtext.NoList) || style.Heading > 0
 	annotCommentAt := noteAnnotCommentRuneOffset(e, p)
 	runeOff := 0
 	firstComment := true
@@ -566,6 +583,9 @@ func (a *App) noteHeader(c *ui.Context, t *ui.Theme) {
 			if menu.Item(tr("笔记与批注")).Chosen() {
 				a.openNotesHub()
 			}
+			if menu.Item(tr("管理笔记模板…")).Chosen() {
+				a.openNoteTemplates()
+			}
 		})
 	})
 }
@@ -714,19 +734,23 @@ func (a *App) newNote() {
 }
 
 func (a *App) addNote(child bool) {
+	a.addNoteWithHTML(child, "")
+}
+
+func (a *App) addNoteWithHTML(child bool, html string) {
 	a.flushNote()
 	var parent, coll int64
 	if child {
 		if parent = a.noteTarget(); parent == 0 {
-			a.setStatus("先选择一个条目再添加条目笔记")
+			a.setStatus(tr("先选择一个条目再添加条目笔记"))
 			return
 		}
 	} else if a.cur.kind == "coll" {
 		coll = a.cur.id
 	}
-	id, err := a.st.NewNote(parent, coll)
+	id, err := a.st.NewNoteWithHTML(parent, coll, html)
 	if err != nil {
-		a.setStatus("无法新建笔记：" + err.Error())
+		a.setStatus(tr("无法新建笔记：") + err.Error())
 		return
 	}
 	a.stats = ""
@@ -766,6 +790,46 @@ func (a *App) noteMenu(m *ui.Menu) {
 	}
 	if m.Item(tr("添加条目笔记")).Disabled(a.noteTarget() == 0).Chosen() {
 		a.addNote(true)
+	}
+	m.Separator()
+	if m.Item(tr("从 Markdown 文件导入…")).Chosen() {
+		a.afterBuild(func() { a.importMarkdownNote(false) })
+	}
+	itemTpls := a.noteTemplatesFor(true)
+	m.Submenu(tr("从模板新建条目笔记"), func(sub *ui.Menu) {
+		for _, tpl := range itemTpls {
+			tpl := tpl
+			if sub.Item(tpl.Name).Chosen() {
+				a.afterBuild(func() { a.addNoteFromTemplate(true, tpl) })
+			}
+		}
+		if len(itemTpls) == 0 {
+			sub.Item(tr("暂无条目模板")).Disabled(true)
+		}
+		sub.Separator()
+		if sub.Item(tr("管理笔记模板…")).Chosen() {
+			a.afterBuild(a.openNoteTemplates)
+		}
+	}).Disabled(a.noteTarget() == 0)
+	standaloneTpls := a.noteTemplatesFor(false)
+	m.Submenu(tr("从模板新建独立笔记"), func(sub *ui.Menu) {
+		for _, tpl := range standaloneTpls {
+			tpl := tpl
+			if sub.Item(tpl.Name).Chosen() {
+				a.afterBuild(func() { a.addNoteFromTemplate(false, tpl) })
+			}
+		}
+		if len(standaloneTpls) == 0 {
+			sub.Item(tr("暂无独立模板")).Disabled(true)
+		}
+		sub.Separator()
+		if sub.Item(tr("管理笔记模板…")).Chosen() {
+			a.afterBuild(a.openNoteTemplates)
+		}
+	})
+	m.Separator()
+	if m.Item(tr("管理笔记模板…")).Chosen() {
+		a.afterBuild(a.openNoteTemplates)
 	}
 }
 
