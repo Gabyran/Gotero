@@ -281,12 +281,46 @@ func (a *App) askText() (title, msg, button string) {
 	return "", "", ""
 }
 
+func (a *App) neighborAfter(ids []int64) int64 {
+	if len(ids) == 0 || len(a.items) == 0 {
+		return 0
+	}
+	removed := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		removed[id] = true
+	}
+	first, last := -1, -1
+	for i, r := range a.items {
+		if removed[r.ID] {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if last < 0 {
+		return 0
+	}
+	for i := last + 1; i < len(a.items); i++ {
+		if !removed[a.items[i].ID] {
+			return a.items[i].ID
+		}
+	}
+	for i := first - 1; i >= 0; i-- {
+		if !removed[a.items[i].ID] {
+			return a.items[i].ID
+		}
+	}
+	return 0
+}
+
 func (a *App) doAsk() {
 	ids, coll := a.lib.askIDs, a.lib.askColl
 	var err error
 	keep := int64(0)
 	switch a.lib.askKind {
 	case "trash":
+		keep = a.neighborAfter(ids)
 		err = a.st.TrashItems(ids)
 		if err == nil {
 			a.setStatus(trf("已将 %d 个条目移到回收站", len(ids)))
@@ -294,6 +328,7 @@ func (a *App) doAsk() {
 	case "remove":
 		err = a.st.RemoveFromCollection(coll, ids)
 	case "erase":
+		keep = a.neighborAfter(ids)
 		err = a.st.EraseItems(ids)
 	case "empty":
 		err = a.st.EmptyTrash()
@@ -309,12 +344,13 @@ func (a *App) doAsk() {
 }
 
 func (a *App) restore(ids []int64) {
+	keep := a.neighborAfter(ids)
 	if err := a.st.RestoreItems(ids); err != nil {
 		a.setStatus(err.Error())
 	} else {
 		a.setStatus(trf("已将 %d 个条目还原到文库中", len(ids)))
 	}
-	a.refreshLibrary(0)
+	a.refreshLibrary(keep)
 }
 
 func (a *App) addTo(coll int64, ids []int64) {
