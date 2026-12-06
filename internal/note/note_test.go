@@ -67,14 +67,66 @@ b := 2</pre>
 		}
 	}
 }
+func TestRichTablesColorsHRTasksEditable(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{
+			name: "header and body table with alignment and inline marks",
+			in: `<div data-schema-version="9"><table>
+<thead><tr><th style="text-align: center">字段</th><th style="text-align: right">内容</th></tr></thead>
+<tbody>
+<tr><td style="text-align: center"><strong>标题</strong></td><td style="text-align: right">第一行<br>第二行</td></tr>
+<tr><td style="text-align: center"><span style="color: #193c47">作者</span></td><td style="text-align: right"><em>张三</em></td></tr>
+</tbody>
+</table></div>`,
+			want: []string{"<table>", "<thead>", "<th ", "<tbody>", "<strong>标题</strong>", "第一行<br>第二行", "color: #193c47"},
+		},
+		{
+			name: "body-only Zotero table with border and collapse style",
+			in: `<div data-schema-version="9"><table border="1" style="border-collapse: collapse; width: 100%;"><tbody><tr><td style="width: 30%;">项目</td><td style="width: 70%;">值</td></tr></tbody></table></div>`,
+			want: []string{"<table>", "<tbody>", "<td>项目</td>", "<td>值</td>"},
+		},
+		{
+			name: "text color background color mark and styled heading",
+			in: `<div data-schema-version="9"><h1 style="color: #193c47; background-color: #eef9fd">文献阅读日志</h1>
+<p><span style="color: #ff2020">红字</span> <span style="background-color: rgb(255, 243, 163)">高亮</span> <mark>标记</mark> <font color="blue">蓝字</font></p>
+<hr>
+<pre><code>fmt.Println("hi")</code></pre>
+<ul><li><input type="checkbox" checked> 已完成</li><li><input type="checkbox"> 待办</li></ul>
+</div>`,
+			want: []string{"color: #193c47", "background-color: #eef9fd", "color: #ff2020", "background-color: #fff3a3", "color: #0000ff", "<hr>", "<pre>fmt.Println", `type="checkbox" checked`, `type="checkbox"`},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			n := Parse(tc.in)
+			if n.ReadOnly {
+				t.Fatalf("opened read-only:\nIN:\n%s\nOUT:\n%s\nRAW_OUT:\n%s", Canon(tc.in), Canon(n.HTML(n.Text)), n.HTML(n.Text))
+			}
+			out := n.HTML(n.Text)
+			again := Parse(out)
+			if again.ReadOnly || again.HTML(again.Text) != out {
+				t.Fatalf("second round trip not fixed point:\n1: %s\n2: %s", out, again.HTML(again.Text))
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("output lacks %q:\n%s", w, out)
+				}
+			}
+		})
+	}
+}
+
 func TestUnsupportedContentOpensReadOnly(t *testing.T) {
 	for _, in := range []string{
-		`<div data-schema-version="9"><table><tbody><tr><td>a</td></tr></tbody></table></div>`,
-		`<div data-schema-version="9"><p><span style="color: #ff2020">红字</span></p></div>`,
+		`<div data-schema-version="9"><table><tbody><tr><td colspan="2">merged</td></tr></tbody></table></div>`,
 		`<div data-schema-version="9"><p><span class="highlight" data-annotation="%7B%7D" style="color: red">“texto”</span></p></div>`,
-		`<div data-schema-version="9"><p><a href="https://x.org"><span class="highlight" data-annotation="%7B%7D">“texto”</span></a></p></div>`,
 		`<div data-schema-version="9"><p dir="rtl">x</p></div>`,
 		`<div data-schema-version="9"><ul><li><p>a</p><p>b</p></li></ul></div>`,
+		`<div data-schema-version="9"><p style="padding: 8px; border-left: 3px solid #193c47">callout</p></div>`,
 	} {
 		if n := Parse(in); !n.ReadOnly || n.Newer {
 			t.Errorf("not read-only: %s", in)

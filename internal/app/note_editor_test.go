@@ -17,7 +17,7 @@ import (
 
 const (
 	childHTML = `<div data-schema-version="9"><h1>第一条笔记</h1>` + "\n<p>时间与<strong>空间</strong></p>\n</div>"
-	tableHTML = `<div data-schema-version="9"><table><tbody><tr><td>表格笔记</td></tr></tbody></table></div>`
+	tableHTML = `<div data-schema-version="9"><table><tbody><tr><td colspan="2">表格笔记</td></tr></tbody></table></div>`
 )
 
 var noteLib = sync.Library{Type: sync.UserLibrary, ID: 1}
@@ -365,6 +365,40 @@ func TestUnsupportedNoteStaysUntouched(t *testing.T) {
 	}
 	if keys := unsynced(t, a); len(keys) != 0 {
 		t.Errorf("pending sync %v", keys)
+	}
+}
+
+func TestReadOnlyNoteCanUnlockToEdit(t *testing.T) {
+	a, _ := noteTestApp(t)
+	tt := ui.NewTester(a.view, 1600, 900)
+	frames(tt, 2)
+	if err := tt.Click("表格笔记"); err != nil {
+		t.Fatal(err)
+	}
+	frames(tt, 2)
+	if a.ned == nil || !a.ned.note.ReadOnly || !tt.HasText("转为可编辑") {
+		t.Fatalf("expected read-only banner with 转为可编辑, got texts=%v", tt.Texts())
+	}
+	if err := tt.Click("转为可编辑"); err != nil {
+		t.Fatal(err)
+	}
+	frames(tt, 3)
+	if a.ned.note.ReadOnly || !tt.HasText("加粗") {
+		t.Fatalf("note should now be editable; readOnly=%v texts=%v", a.ned.note.ReadOnly, tt.Texts())
+	}
+	// Simply unlocking without typing should NOT dirty/overwrite the DB.
+	tt.Advance(1100 * time.Millisecond)
+	tt.Frame()
+	if got := storedNote(t, a, itemIDByKey(t, a, "NOTE0002")); got != tableHTML {
+		t.Fatalf("unlocking without editing should not write: %s", got)
+	}
+	// Editing after unlock saves cleanly.
+	editorDocEnd(t, tt)
+	tt.Type("已改")
+	tt.Advance(1100 * time.Millisecond)
+	tt.Frame()
+	if got := storedNote(t, a, itemIDByKey(t, a, "NOTE0002")); !strings.Contains(got, "已改") {
+		t.Fatalf("edited unlocked note was not saved: %s", got)
 	}
 }
 

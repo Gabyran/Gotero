@@ -241,18 +241,22 @@ func TestBetterNotesIsBuiltinAndReportsLeftovers(t *testing.T) {
 	}
 	c := collectMappedPrefs(map[string]any{
 		betterNotesPrefix + "template.[QuickNoteV5]": "x",
-		betterNotesPrefix + "template.读书卡片":          "y",
+		betterNotesPrefix + "template.[Item] 读书卡片":   "<h1>${topItem.getField('title')}</h1>",
 		betterNotesPrefix + "syncNoteIds":            `["ABCD1234",""]`,
 	})
 	b := c.bits[familyNotes]
-	if b == nil || len(b.dropped) != 2 {
-		t.Fatalf("dropped = %+v", b)
+	if b == nil || len(b.dropped) != 1 {
+		t.Fatalf("expected 1 dropped (syncNoteIds), got %+v", b)
+	}
+	relayed, ok := c.byTarget["note.templates"]
+	if !ok || relayed.Plugin != familyNotes || !strings.Contains(relayed.Value, "读书卡片") {
+		t.Fatalf("relayed note.templates = (%+v, %v)", relayed, ok)
 	}
 	quiet := collectMappedPrefs(map[string]any{
 		betterNotesPrefix + "template.[QuickNoteV5]": "x",
 		betterNotesPrefix + "syncNoteIds":            `[""]`,
 	})
-	if quiet.bits[familyNotes] != nil {
-		t.Fatalf("只有默认模板、没开同步时不该报：%+v", quiet.bits[familyNotes])
+	if quiet.bits[familyNotes] != nil || len(quiet.byTarget) != 0 {
+		t.Fatalf("只有默认模板、没开同步时不该报：bits=%+v relayed=%+v", quiet.bits[familyNotes], quiet.byTarget)
 	}
 }

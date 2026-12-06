@@ -20,6 +20,8 @@ func (a *App) commands() []command {
 		{ID: "open-external", Title: tr("用系统应用打开"), Run: a.openSelectedExternal},
 		{ID: "new-note", Title: tr("新建独立笔记"), Run: func() { a.addNote(false) }},
 		{ID: "child-note", Title: tr("添加条目笔记"), Run: func() { a.addNote(true) }},
+		{ID: "note-templates", Title: tr("管理笔记模板…"), Run: a.openNoteTemplates},
+		{ID: "import-md-note", Title: tr("从 Markdown 文件导入笔记…"), Run: func() { a.importMarkdownNote(false) }},
 		{ID: "search", Title: tr("快速搜索"), Hint: cmdAltHint("F"), Run: a.togglePanel},
 		{ID: "cite", Title: tr("复制引文"), Hint: cmdShiftHint("A"), Run: func() { a.copyCitation(false) }},
 		{ID: "bib", Title: tr("复制参考文献"), Hint: cmdShiftHint("C"), Run: func() { a.copyCitation(true) }},

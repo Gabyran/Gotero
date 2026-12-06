@@ -344,7 +344,7 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		t.Fatalf("文件 menu should not contain 快速搜索… or 命令面板…: %v", menuLabels(file))
 	}
 	newNote := menuItemByLabel(file, "新建笔记")
-	if newNote == nil || !slices.Equal(menuLabels(newNote.Submenu), []string{"条目笔记", "独立笔记"}) {
+	if newNote == nil || !slices.Equal(menuLabels(newNote.Submenu), []string{"条目笔记", "独立笔记", "-", "从 Markdown 文件导入…", "管理笔记模板…"}) {
 		t.Fatalf("新建笔记 submenu = %v", menuLabels(newNote.Submenu))
 	}
 	for label, wantAcc := range map[string]string{

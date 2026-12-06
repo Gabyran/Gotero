@@ -14,6 +14,7 @@ import (
 const (
 	AtomCitation = "citation"
 	AtomImage    = "image"
+	AtomHR       = "hr"
 
 	tagAnnotation = "annotation:"
 
@@ -90,6 +91,11 @@ func annotationSpan(n *xhtml.Node) (string, bool) {
 
 func atomOf(n *xhtml.Node) *Atom {
 	switch {
+	case n.DataAtom == atom.Hr:
+		if len(n.Attr) > 0 {
+			return nil
+		}
+		return &Atom{Kind: AtomHR, Label: "分隔线", HTML: "<hr>", Width: 360, Height: 12}
 	case n.DataAtom == atom.Img:
 		a := &Atom{Kind: AtomImage, Label: "图片"}
 		a.Key, _ = attrOf(n, "data-attachment-key")
@@ -164,38 +170,4 @@ func writeRaw(b *strings.Builder, n *xhtml.Node) {
 		}
 		b.WriteString("</" + n.Data + ">")
 	}
-}
-
-func (n *Note) takeAtom(x *xhtml.Node) bool {
-	a := atomOf(x)
-	if a == nil {
-		return false
-	}
-	x.Type, x.Data, x.DataAtom, x.Attr = xhtml.TextNode, string(rune(markAtom+len(n.atoms))), 0, nil
-	x.FirstChild, x.LastChild = nil, nil
-	n.atoms = append(n.atoms, a)
-	return true
-}
-
-func (n *Note) atomRuns(text string, a richtext.Attributes) []richtext.Run {
-	var out []richtext.Run
-	start := 0
-	for i, r := range text {
-		k := int(r) - markAtom
-		if k < 0 || k >= len(n.atoms) {
-			continue
-		}
-		if i > start {
-			out = append(out, richtext.Run{Text: text[start:i], Attributes: a})
-		}
-		at := n.atoms[k]
-		x := a
-		x.Attachment = &richtext.Attachment{Name: at.Label, Width: at.Width, Height: at.Height, Data: at}
-		out = append(out, richtext.Run{Text: string(richtext.ObjectReplacement), Attributes: x})
-		start = i + len(string(r))
-	}
-	if start < len(text) {
-		out = append(out, richtext.Run{Text: text[start:], Attributes: a})
-	}
-	return out
 }

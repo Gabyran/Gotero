@@ -15,11 +15,16 @@ const (
 	prefLayoutMode        = "layout.mode"
 	prefSplitPct          = "layout.splitPct"
 	prefSplitStackedPct   = "layout.splitStackedPct"
+	prefSidebarWidth      = "layout.sidebarWidth"
 )
 
 const (
 	splitPrefMin = 10
 	splitPrefMax = 90
+
+	sidebarDefaultW float32 = 212
+	sidebarMinW     float32 = 150
+	sidebarMaxW     float32 = 460
 )
 
 const (
@@ -36,6 +41,8 @@ type layoutState struct {
 	splitWritten float32
 	stackSeen    float32
 	stackWritten float32
+	sideSeen     float32
+	sideWritten  float32
 }
 
 func (a *App) loadLayout() {
@@ -45,8 +52,25 @@ func (a *App) loadLayout() {
 	a.layout.stacked = strings.TrimSpace(a.st.Pref(prefLayoutMode, layoutStandard)) == layoutStacked
 	splitPct = a.splitPrefPct(prefSplitPct, splitPct)
 	splitStackedPct = a.splitPrefPct(prefSplitStackedPct, splitStackedPct)
+	if a.sideW <= 0 {
+		a.sideW = sidebarDefaultW
+	}
+	a.sideW = a.sidebarPrefWidth(a.sideW)
 	a.layout.splitSeen, a.layout.splitWritten = splitPct, splitPct
 	a.layout.stackSeen, a.layout.stackWritten = splitStackedPct, splitStackedPct
+	a.layout.sideSeen, a.layout.sideWritten = a.sideW, a.sideW
+}
+
+func (a *App) sidebarPrefWidth(fallback float32) float32 {
+	v := strings.TrimSpace(a.st.Pref(prefSidebarWidth, ""))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseFloat(v, 32)
+	if err != nil || math.IsNaN(n) || n < float64(sidebarMinW) || n > float64(sidebarMaxW) {
+		return fallback
+	}
+	return float32(n)
 }
 
 func (a *App) splitPrefPct(key string, fallback float32) float32 {
@@ -68,6 +92,7 @@ func splitPrefValue(v float32) string {
 func (a *App) trackSplitPrefs() {
 	a.trackSplitPref(prefSplitPct, &splitPct, &a.layout.splitSeen, &a.layout.splitWritten)
 	a.trackSplitPref(prefSplitStackedPct, &splitStackedPct, &a.layout.stackSeen, &a.layout.stackWritten)
+	a.trackSplitPref(prefSidebarWidth, &a.sideW, &a.layout.sideSeen, &a.layout.sideWritten)
 }
 
 func (a *App) trackSplitPref(key string, v, seen, written *float32) {

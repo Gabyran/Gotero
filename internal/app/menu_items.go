@@ -39,6 +39,9 @@ func (a *App) fileMenuItems() []*mygo.MenuItem {
 		{Label: tr("新建笔记"), Submenu: []*mygo.MenuItem{
 			{Label: tr("条目笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { a.addNote(true) }},
 			{Label: tr("独立笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { a.addNote(false) }},
+			mygo.Separator(),
+			{Label: tr("从 Markdown 文件导入…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.importMarkdownNote(false) }},
+			{Label: tr("管理笔记模板…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openNoteTemplates() }},
 		}},
 		{Label: tr("新建分类…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.menuNewCollection() }},
 		{Label: tr("新建已保存搜索…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.newSavedSearch() }},

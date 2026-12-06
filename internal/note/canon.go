@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/text/unicode/norm"
@@ -127,9 +128,21 @@ func (c *canon) block(n *xhtml.Node, ctx string) {
 	}
 	switch n.DataAtom {
 	case atom.P, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
-		c.begin(ctx + n.Data + blockAttrs(n))
-		c.inlines(n, nil)
+		attrs, marks := blockAttrsAndMarks(n)
+		c.begin(ctx + n.Data + attrs)
+		c.inlines(n, marks)
 		c.flush()
+	case atom.Hr:
+		if len(n.Attr) > 0 {
+			c.raw(n, ctx)
+			return
+		}
+		c.flush()
+		c.out = append(c.out, ctx+"hr|")
+	case atom.Table:
+		if !c.table(n, ctx) {
+			c.raw(n, ctx)
+		}
 	case atom.Pre:
 		if len(n.Attr) > 0 {
 			c.raw(n, ctx)
@@ -137,7 +150,11 @@ func (c *canon) block(n *xhtml.Node, ctx string) {
 		}
 		c.begin(ctx + "pre")
 		c.pre++
-		c.inlines(n, nil)
+		if soleCode := soleElement(n, atom.Code); soleCode != nil && len(soleCode.Attr) == 0 {
+			c.inlines(soleCode, nil)
+		} else {
+			c.inlines(n, nil)
+		}
 		c.flush()
 		c.pre--
 	case atom.Blockquote:
@@ -193,6 +210,227 @@ func (c *canon) block(n *xhtml.Node, ctx string) {
 	}
 }
 
+func soleElement(parent *xhtml.Node, a atom.Atom) *xhtml.Node {
+	var found *xhtml.Node
+	for k := parent.FirstChild; k != nil; k = k.NextSibling {
+		switch {
+		case k.Type == xhtml.TextNode && blank(k.Data):
+		case k.Type == xhtml.ElementNode && k.DataAtom == a && found == nil:
+			found = k
+		default:
+			return nil
+		}
+	}
+	return found
+}
+
+func (c *canon) table(tbl *xhtml.Node, ctx string) bool {
+	if !tableAttrsSupported(tbl) {
+		return false
+	}
+	var rows []tableRowData
+	if !collectCanonTableRows(tbl, false, &rows) || len(rows) == 0 {
+		return false
+	}
+	// Check for unsupported cell attributes (colspan/rowspan > 1, nested tables, etc.).
+	for _, r := range rows {
+		for _, cell := range r.cells {
+			if !cellSupported(cell) {
+				return false
+			}
+		}
+	}
+	c.flush()
+	for ri, r := range rows {
+		kind := "td"
+		if ri == 0 && r.header {
+			kind = "th"
+		}
+		var parts []string
+		for _, cell := range r.cells {
+			var sub canon
+			sub.open = true
+			cellMarks := cellColorMarks(cell)
+			sub.cellContent(cell, cellMarks)
+			segs := tidy(sub.segs)
+			var cb strings.Builder
+			switch cellAlign(cell) {
+			case ui.Center:
+				cb.WriteString("(c)")
+			case ui.End:
+				cb.WriteString("(r)")
+			}
+			for _, s := range segs {
+				if s.atom {
+					cb.WriteString("{" + s.text + "}")
+				} else {
+					cb.WriteString("[" + s.marks + "]" + s.text)
+				}
+			}
+			parts = append(parts, cb.String())
+		}
+		c.out = append(c.out, ctx+"tbl:"+kind+"|"+strings.Join(parts, "\t"))
+	}
+	return true
+}
+
+func tableAttrsSupported(n *xhtml.Node) bool {
+	for _, a := range n.Attr {
+		switch a.Key {
+		case "border", "cellpadding", "cellspacing", "width":
+		case "style":
+			for _, d := range strings.Split(normStyle(a.Val), "; ") {
+				if d == "" {
+					continue
+				}
+				name, _, _ := strings.Cut(d, ":")
+				switch strings.TrimSpace(name) {
+				case "border-collapse", "width", "border", "border-spacing", "table-layout":
+				default:
+					return false
+				}
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func collectCanonTableRows(n *xhtml.Node, inThead bool, out *[]tableRowData) bool {
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if ch.Type == xhtml.TextNode && blank(ch.Data) {
+			continue
+		}
+		if ch.Type != xhtml.ElementNode {
+			return false
+		}
+		switch ch.DataAtom {
+		case atom.Thead:
+			if len(ch.Attr) > 0 || !collectCanonTableRows(ch, true, out) {
+				return false
+			}
+		case atom.Tbody, atom.Tfoot:
+			if len(ch.Attr) > 0 || !collectCanonTableRows(ch, false, out) {
+				return false
+			}
+		case atom.Colgroup, atom.Col:
+			continue
+		case atom.Tr:
+			if len(ch.Attr) > 0 {
+				return false
+			}
+			var cells []*xhtml.Node
+			allTH := true
+			for td := ch.FirstChild; td != nil; td = td.NextSibling {
+				if td.Type == xhtml.TextNode && blank(td.Data) {
+					continue
+				}
+				if td.Type != xhtml.ElementNode || (td.DataAtom != atom.Td && td.DataAtom != atom.Th) {
+					return false
+				}
+				cells = append(cells, td)
+				if td.DataAtom != atom.Th {
+					allTH = false
+				}
+			}
+			if len(cells) > 0 {
+				*out = append(*out, tableRowData{header: inThead || allTH, cells: cells})
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func cellSupported(cell *xhtml.Node) bool {
+	for _, a := range cell.Attr {
+		switch a.Key {
+		case "colspan", "rowspan":
+			if strings.TrimSpace(a.Val) != "" && strings.TrimSpace(a.Val) != "1" {
+				return false
+			}
+		case "width", "align":
+		case "style":
+			for _, d := range strings.Split(normStyle(a.Val), "; ") {
+				if d == "" {
+					continue
+				}
+				name, val, _ := strings.Cut(d, ":")
+				name = strings.TrimSpace(name)
+				val = strings.TrimSpace(val)
+				switch name {
+				case "text-align", "width", "vertical-align":
+				case "color", "background-color", "background":
+					if _, ok := parseCSSColor(val); !ok {
+						return false
+					}
+				default:
+					return false
+				}
+			}
+		default:
+			return false
+		}
+	}
+	// Reject nested tables or lists/blockquotes inside cells.
+	var walk func(*xhtml.Node) bool
+	walk = func(x *xhtml.Node) bool {
+		for ch := x.FirstChild; ch != nil; ch = ch.NextSibling {
+			if ch.Type == xhtml.ElementNode {
+				switch ch.DataAtom {
+				case atom.Table, atom.Ul, atom.Ol, atom.Blockquote, atom.Pre:
+					return false
+				}
+				if !walk(ch) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return walk(cell)
+}
+
+func cellColorMarks(cell *xhtml.Node) []string {
+	var marks []string
+	if st, ok := attrOf(cell, "style"); ok {
+		for _, d := range strings.Split(normStyle(st), "; ") {
+			switch {
+			case strings.HasPrefix(d, "color: "):
+				if col, ok := parseCSSColor(strings.TrimPrefix(d, "color: ")); ok {
+					marks = append(marks, "color="+formatCSSColor(col))
+				}
+			case strings.HasPrefix(d, "background-color: "):
+				if col, ok := parseCSSColor(strings.TrimPrefix(d, "background-color: ")); ok {
+					marks = append(marks, "bg="+formatCSSColor(col))
+				}
+			case strings.HasPrefix(d, "background: "):
+				if col, ok := parseCSSColor(strings.TrimPrefix(d, "background: ")); ok {
+					marks = append(marks, "bg="+formatCSSColor(col))
+				}
+			}
+		}
+	}
+	return marks
+}
+
+func (c *canon) cellContent(n *xhtml.Node, marks []string) {
+	hadBlock := false
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if ch.Type == xhtml.ElementNode && (ch.DataAtom == atom.P || ch.DataAtom == atom.Div) && len(ch.Attr) == 0 {
+			if hadBlock || len(c.segs) > 0 {
+				c.segs = append(c.segs, seg{text: "br", atom: true})
+			}
+			c.inlines(ch, marks)
+			hadBlock = true
+			continue
+		}
+		c.inline(ch, marks)
+	}
+}
+
 func (c *canon) raw(n *xhtml.Node, ctx string) {
 	c.flush()
 	var b strings.Builder
@@ -200,23 +438,63 @@ func (c *canon) raw(n *xhtml.Node, ctx string) {
 	c.out = append(c.out, ctx+"raw|"+b.String())
 }
 
-func blockAttrs(n *xhtml.Node) string {
+func blockAttrsAndMarks(n *xhtml.Node) (string, []string) {
 	var parts []string
+	var marks []string
+	hasContent := hasVisibleText(n)
 	for _, a := range n.Attr {
 		v := a.Val
 		if a.Key == "style" {
-			v = normStyle(v)
-			if v == "" || v == "text-align: left" || v == "text-align: start" {
+			var kept []string
+			for _, d := range strings.Split(normStyle(v), "; ") {
+				switch {
+				case d == "", d == "text-align: left", d == "text-align: start":
+				case hasContent && strings.HasPrefix(d, "color: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "color: ")); ok {
+						marks = append(marks, "color="+formatCSSColor(col))
+					} else {
+						kept = append(kept, d)
+					}
+				case hasContent && strings.HasPrefix(d, "background-color: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "background-color: ")); ok {
+						marks = append(marks, "bg="+formatCSSColor(col))
+					} else {
+						kept = append(kept, d)
+					}
+				case hasContent && strings.HasPrefix(d, "background: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "background: ")); ok {
+						marks = append(marks, "bg="+formatCSSColor(col))
+					} else {
+						kept = append(kept, d)
+					}
+				default:
+					kept = append(kept, d)
+				}
+			}
+			if len(kept) == 0 {
 				continue
 			}
+			v = strings.Join(kept, "; ")
 		}
 		parts = append(parts, a.Key+"="+v)
 	}
 	if len(parts) == 0 {
-		return ""
+		return "", marks
 	}
 	sort.Strings(parts)
-	return "(" + strings.Join(parts, " ") + ")"
+	return "(" + strings.Join(parts, " ") + ")", marks
+}
+
+func hasVisibleText(n *xhtml.Node) bool {
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if ch.Type == xhtml.TextNode && !blank(ch.Data) {
+			return true
+		}
+		if ch.Type == xhtml.ElementNode && hasVisibleText(ch) {
+			return true
+		}
+	}
+	return false
 }
 
 func normStyle(s string) string {
@@ -234,8 +512,8 @@ func normStyle(s string) string {
 
 func inlineTag(n *xhtml.Node) bool {
 	switch n.DataAtom {
-	case atom.B, atom.Strong, atom.I, atom.Em, atom.Cite, atom.Dfn, atom.U, atom.S, atom.Strike, atom.Del,
-		atom.Sup, atom.Sub, atom.Code, atom.Tt, atom.Kbd, atom.Samp, atom.Var, atom.A, atom.Span, atom.Br, atom.Img:
+	case atom.B, atom.Strong, atom.I, atom.Em, atom.Cite, atom.Dfn, atom.U, atom.Ins, atom.S, atom.Strike, atom.Del,
+		atom.Sup, atom.Sub, atom.Code, atom.Tt, atom.Kbd, atom.Samp, atom.Var, atom.A, atom.Span, atom.Mark, atom.Font, atom.Br, atom.Img, atom.Input:
 		return true
 	}
 	return false
@@ -281,6 +559,20 @@ func (c *canon) inline(n *xhtml.Node, marks []string) {
 	case atom.Br:
 		c.segs = append(c.segs, seg{text: "br", atom: true})
 		return
+	case atom.Input:
+		if strings.EqualFold(attrVal(n, "type"), "checkbox") {
+			_, checked := attrOf(n, "checked")
+			if checked {
+				c.segs = append(c.segs, seg{text: "cb:1", atom: true})
+			} else {
+				c.segs = append(c.segs, seg{text: "cb:0", atom: true})
+			}
+			return
+		}
+		var b strings.Builder
+		xhtml.Render(&b, n)
+		c.segs = append(c.segs, seg{text: b.String(), atom: true})
+		return
 	case atom.Img:
 		var parts []string
 		for _, a := range n.Attr {
@@ -295,7 +587,7 @@ func (c *canon) inline(n *xhtml.Node, marks []string) {
 	case atom.I, atom.Em, atom.Cite, atom.Dfn:
 		marks = append(marks, "em")
 		extra()
-	case atom.U:
+	case atom.U, atom.Ins:
 		marks = append(marks, "u")
 		extra()
 	case atom.S, atom.Strike, atom.Del:
@@ -311,6 +603,54 @@ func (c *canon) inline(n *xhtml.Node, marks []string) {
 		href, _ := attrOf(n, "href")
 		marks = append(marks, "a="+strings.TrimSpace(href))
 		extra("href", "rel", "target")
+	case atom.Mark:
+		hasBg := false
+		for _, a := range n.Attr {
+			if a.Key != "style" {
+				marks = append(marks, "mark["+a.Key+"="+a.Val+"]")
+				continue
+			}
+			for _, d := range strings.Split(normStyle(a.Val), "; ") {
+				switch {
+				case d == "":
+				case strings.HasPrefix(d, "color: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "color: ")); ok {
+						marks = append(marks, "color="+formatCSSColor(col))
+					} else {
+						marks = append(marks, "style["+d+"]")
+					}
+				case strings.HasPrefix(d, "background-color: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "background-color: ")); ok {
+						marks = append(marks, "bg="+formatCSSColor(col))
+						hasBg = true
+					} else {
+						marks = append(marks, "style["+d+"]")
+					}
+				case strings.HasPrefix(d, "background: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "background: ")); ok {
+						marks = append(marks, "bg="+formatCSSColor(col))
+						hasBg = true
+					} else {
+						marks = append(marks, "style["+d+"]")
+					}
+				default:
+					marks = append(marks, "style["+d+"]")
+				}
+			}
+		}
+		if !hasBg {
+			marks = append(marks, "bg="+defaultMarkColorHex)
+		}
+	case atom.Font:
+		for _, a := range n.Attr {
+			if a.Key == "color" {
+				if col, ok := parseCSSColor(a.Val); ok {
+					marks = append(marks, "color="+formatCSSColor(col))
+					continue
+				}
+			}
+			marks = append(marks, "font["+a.Key+"="+a.Val+"]")
+		}
 	case atom.Span:
 		for _, a := range n.Attr {
 			if a.Key != "style" {
@@ -318,16 +658,34 @@ func (c *canon) inline(n *xhtml.Node, marks []string) {
 				continue
 			}
 			for _, d := range strings.Split(normStyle(a.Val), "; ") {
-				switch d {
-				case "":
-				case "text-decoration: line-through":
+				switch {
+				case d == "":
+				case d == "text-decoration: line-through":
 					marks = append(marks, "strike")
-				case "text-decoration: underline":
+				case d == "text-decoration: underline":
 					marks = append(marks, "u")
-				case "font-weight: bold", "font-weight: 700":
+				case d == "font-weight: bold", d == "font-weight: 700":
 					marks = append(marks, "strong")
-				case "font-style: italic":
+				case d == "font-style: italic":
 					marks = append(marks, "em")
+				case strings.HasPrefix(d, "color: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "color: ")); ok {
+						marks = append(marks, "color="+formatCSSColor(col))
+					} else {
+						marks = append(marks, "style["+d+"]")
+					}
+				case strings.HasPrefix(d, "background-color: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "background-color: ")); ok {
+						marks = append(marks, "bg="+formatCSSColor(col))
+					} else {
+						marks = append(marks, "style["+d+"]")
+					}
+				case strings.HasPrefix(d, "background: "):
+					if col, ok := parseCSSColor(strings.TrimPrefix(d, "background: ")); ok {
+						marks = append(marks, "bg="+formatCSSColor(col))
+					} else {
+						marks = append(marks, "style["+d+"]")
+					}
 				default:
 					marks = append(marks, "style["+d+"]")
 				}

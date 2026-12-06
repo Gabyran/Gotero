@@ -103,9 +103,13 @@ func (s *Store) SaveNote(id int64, html string) error {
 }
 
 func (s *Store) NewNote(parent, coll int64) (int64, error) {
+	return s.NewNoteWithHTML(parent, coll, "")
+}
+
+func (s *Store) NewNoteWithHTML(parent, coll int64, html string) (int64, error) {
 	var lib sync.Library
 	var err error
-	data := map[string]any{"itemType": "note", "note": ""}
+	data := map[string]any{"itemType": "note", "note": html}
 	switch {
 	case parent != 0:
 		var pkey string
