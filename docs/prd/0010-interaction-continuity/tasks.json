@@ -152,7 +152,7 @@
       "id": "WP-5",
       "title": "添加防重、搜索防抖、重复计数防旧结果覆盖",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/import.go",
@@ -184,7 +184,7 @@
       "id": "WP-6",
       "title": "后台收尾不卡界面：OCR 收尾挪后台、缩略图 goroutine 受管、批注编辑失败回滚",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/ocr_job.go",
