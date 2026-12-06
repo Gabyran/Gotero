@@ -119,6 +119,83 @@ func TestThumbReleaseWhileLoadingNoRace(t *testing.T) {
 	r.loadThumb(thumbKey{key: after.Key, sig: thumbSig(after.Rects)}, after.Page, after.Rects[0])
 }
 
+func TestThumbCloseWhileLoadingNoRace(t *testing.T) {
+	path := filepath.Join("..", "reader", "testdata", "en.pdf")
+	if _, err := os.Stat(path); err != nil {
+		t.Skip("missing test pdf")
+	}
+	doc, done := openReal(t, path)
+	entered := make(chan struct{}, 6)
+	gate := make(chan struct{})
+	st := &slowThumbStore{
+		MemoryAnnotations: reader.NewMemoryAnnotations(),
+		delay: func() {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+			<-gate
+		},
+	}
+	r := newNativeReader(doc, nativeOptions{
+		Key:         "ATT00001",
+		Title:       "en.pdf",
+		Author:      "Gabi",
+		Store:       st,
+		LibraryID:   1,
+		LibraryType: "user",
+	})
+	t.Cleanup(func() {
+		r.close()
+		done()
+	})
+	tt := ui.NewTester(r.view, 1240, 900)
+	settle(tt, 6)
+	r.relayout(r.viewW)
+
+	var annots []nreader.Annotation
+	for i := 0; i < 6; i++ {
+		y0 := float32(100 + i*60)
+		a := nreader.Annotation{
+			Key:          "IMGCLS0" + string(rune('1'+i)),
+			Type:         nreader.TypeImage,
+			Color:        "#ffd400",
+			Page:         0,
+			PageLabel:    "1",
+			Rects:        []pdfapi.Rect{{X0: 100, Y0: y0, X1: 280, Y1: y0 + 50}},
+			DateAdded:    isoNow(),
+			DateModified: isoNow(),
+		}
+		a.SortIndex = nreader.SortIndex(0, i, a.Rects)
+		if err := st.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
+			t.Fatal(err)
+		}
+		annots = append(annots, a)
+	}
+	r.loadAnnotations()
+	for _, a := range annots {
+		r.thumbVisible(a)
+	}
+	// Wait until thumbnail goroutine is in flight, then unblock and immediately close via r.close().
+	<-entered
+	close(gate)
+	r.close()
+
+	// Calling close() when r.doc is already nil (e.g. after releaseDocument) must not panic.
+	doc2, done2 := openReal(t, path)
+	r2 := newNativeReader(doc2, nativeOptions{
+		Key:         "ATT00002",
+		Title:       "en.pdf",
+		Author:      "Gabi",
+		Store:       reader.NewMemoryAnnotations(),
+		LibraryID:   1,
+		LibraryType: "user",
+	})
+	t.Cleanup(done2)
+	r2.releaseDocument()
+	r2.close()
+}
+
 func TestAnnotColorAndTagSaveErrorRollback(t *testing.T) {
 	doc, err := pdfapi.Demo{Pages: 2, Title: "test.pdf"}.Open(context.Background(), bytes.NewReader(nil), 0)
 	if err != nil {

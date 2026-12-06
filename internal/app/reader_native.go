@@ -320,7 +320,11 @@ func (r *nativeReader) close() {
 		r.pool.Trim()
 	}
 	r.tl.Forget()
-	_ = r.doc.Close()
+	r.imgThumbs.setClosed(true)
+	r.imgThumbs.wait()
+	if r.doc != nil {
+		_ = r.doc.Close()
+	}
 	if r.prevLimit > 0 {
 		debug.SetMemoryLimit(r.prevLimit)
 		r.prevLimit = 0
