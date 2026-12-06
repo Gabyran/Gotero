@@ -4,12 +4,16 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
 )
+
+const searchDebounceDelay = 150 * time.Millisecond
 
 type quickMode struct {
 	id, label string
@@ -55,6 +59,12 @@ type searchState struct {
 	advWin     *mygo.Window
 	tagOp      tagselState
 	tp         tagPanelState
+
+	debounceMu    sync.Mutex
+	debounceSeq   int
+	debounceTimer *time.Timer
+	debounceAfter func(time.Duration, func()) *time.Timer
+	findFn        func([]store.Condition, store.FindOptions) (*store.Result, error)
 }
 
 type filterResult struct {
@@ -148,7 +158,7 @@ func (a *App) quickSearchBar(c *ui.Context) {
 			in.SetTextSelection(0, len([]rune(a.srch.text)))
 		}
 		if in.Changed() {
-			a.runFilter()
+			a.runFilterSoon()
 		}
 		if a.srch.text != "" {
 			x := ui.ButtonBase(c.Key("quick-search-clear")).Padding(2).Radius(8).Label(tr("清除搜索"))
@@ -192,7 +202,50 @@ func (a *App) tagFilterGroups() [][]string {
 	return groups
 }
 
+func (a *App) cancelFilterDebounce() {
+	s := &a.srch
+	s.debounceMu.Lock()
+	s.debounceSeq++
+	if s.debounceTimer != nil {
+		s.debounceTimer.Stop()
+		s.debounceTimer = nil
+	}
+	s.debounceMu.Unlock()
+}
+
+func (a *App) runFilterSoon() {
+	s := &a.srch
+	s.debounceMu.Lock()
+	s.debounceSeq++
+	seq := s.debounceSeq
+	if s.debounceTimer != nil {
+		s.debounceTimer.Stop()
+	}
+	after := s.debounceAfter
+	if after == nil {
+		after = time.AfterFunc
+	}
+	s.debounceTimer = after(searchDebounceDelay, func() {
+		s.debounceMu.Lock()
+		cur := s.debounceSeq
+		s.debounceMu.Unlock()
+		if seq != cur {
+			return
+		}
+		a.onUI(func() {
+			s.debounceMu.Lock()
+			cur := s.debounceSeq
+			s.debounceMu.Unlock()
+			if seq == cur {
+				a.runFilter()
+			}
+		})
+	})
+	s.debounceMu.Unlock()
+}
+
 func (a *App) runFilter() {
+	a.cancelFilterDebounce()
 	a.srch.seq++
 	seq := a.srch.seq
 	tags := a.tagFilterGroups()
@@ -203,10 +256,14 @@ func (a *App) runFilter() {
 	}
 	opts := store.FindOptions{Deleted: a.cur.kind == "lib" && a.cur.id == store.CollTrash}
 	st := a.st
+	find := a.srch.findFn
+	if find == nil {
+		find = st.Find
+	}
 	run := func() *filterResult {
 		r := &filterResult{}
 		if len(quick) > 0 {
-			res, err := st.Find(quick, opts)
+			res, err := find(quick, opts)
 			if err != nil {
 				return &filterResult{err: err}
 			}
@@ -216,7 +273,7 @@ func (a *App) runFilter() {
 		for _, names := range tags {
 			union := map[int64]bool{}
 			for _, name := range names {
-				res, err := st.Find([]store.Condition{{Condition: "tag", Operator: "is", Value: name}}, opts)
+				res, err := find([]store.Condition{{Condition: "tag", Operator: "is", Value: name}}, opts)
 				if err != nil {
 					return &filterResult{err: err}
 				}
