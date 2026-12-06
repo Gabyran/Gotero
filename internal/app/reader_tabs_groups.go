@@ -287,6 +287,9 @@ func parsedHexColor(s string) bool {
 func (a *App) tabChrome(c *ui.Context, body func()) {
 	if !a.tabsVertical() {
 		ui.Column(c).Fill().Children(func() {
+			if a.showWindowMenuBar() {
+				a.windowTitleMenuBar(c)
+			}
 			a.marginaliaTabStrip(c)
 			body()
 		})
@@ -296,10 +299,11 @@ func (a *App) tabChrome(c *ui.Context, body func()) {
 	m := margin(t)
 	bar := c.TitleBar()
 	ui.Column(c).Fill().Children(func() {
-		if bar.Height > 0 {
+		if a.showWindowMenuBar() {
+			a.windowTitleMenuBar(c)
+		} else if bar.Height > 0 {
 			ui.Row(c).Height(bar.Height).Padding(0, bar.Right+10, 0, bar.Left+10).Gap(4).AlignItems(ui.Center).
 				Background(m.Margin).DragWindow().Children(func() {
-				a.windowMenuButton(c)
 				ui.Spacer(c)
 				a.updatePill(c)
 				a.windowSettingsButton(c)
@@ -316,15 +320,21 @@ func (a *App) marginaliaTabStrip(c *ui.Context) {
 	ts := a.tabs()
 	t := c.Theme()
 	m := margin(t)
+	if a.showWindowMenuBar() {
+		ui.Row(c).Height(32).Padding(0, 10, 0, 10).Gap(2).AlignItems(ui.End).
+			Background(m.Margin).DragWindow().Label(tr("标签栏")).Children(func() {
+			a.marginaliaTabButton(c, nil, -1)
+			for i, tab := range ts.list {
+				a.marginaliaTabButton(c, tab, i)
+			}
+			ui.Spacer(c)
+		})
+		return
+	}
 	bar := c.TitleBar()
 	h := max(bar.Height, 34)
 	ui.Row(c).Height(h).Padding(0, bar.Right+10, 0, bar.Left+10).Gap(2).AlignItems(ui.End).
 		Background(m.Margin).DragWindow().Label(tr("标签栏")).Children(func() {
-		if a.showWindowMenuButton() {
-			ui.Row(c).Height(h).AlignItems(ui.Center).Margin(0, 4, 0, 0).Shrink(0).Children(func() {
-				a.windowMenuButton(c)
-			})
-		}
 		a.marginaliaTabButton(c, nil, -1)
 		for i, tab := range ts.list {
 			a.marginaliaTabButton(c, tab, i)
@@ -429,9 +439,8 @@ func (a *App) tabRail(c *ui.Context) {
 					a.openTabManager()
 				}
 			})
-		} else if c.TitleBar().Height == 0 {
+		} else if !a.showWindowMenuBar() && c.TitleBar().Height == 0 {
 			ui.Column(c).Padding(4, 0, 6, 0).Gap(4).AlignItems(ui.Center).Children(func() {
-				a.windowMenuButton(c)
 				a.windowSettingsButton(c)
 			})
 		}
@@ -450,11 +459,8 @@ func (a *App) tabRailHeader(c *ui.Context, collapsed bool) {
 			}
 			return
 		}
-		if bar.Height == 0 {
-			a.windowMenuButton(c)
-		}
 		ui.Text(c, "标签页").FontSize(11).TextColor(t.TextMuted).Grow(1).SingleLine()
-		if bar.Height == 0 {
+		if !a.showWindowMenuBar() && bar.Height == 0 {
 			a.windowSettingsButton(c)
 		}
 		if flatIcon(c, "list-tree", "标签页管理器").Clicked() {

@@ -53,11 +53,11 @@ type App struct {
 	tray        *mygo.Tray
 	trayDetach  func()
 	traySyncing bool
-	menuBar        *mygo.Menu
-	menuOS         string
-	setAppMenuFn   func(*mygo.Menu)
-	setWinMenuFn   func(*mygo.Menu)
-	windowMenuOpen bool
+	menuBar      *mygo.Menu
+	menuOS       string
+	setAppMenuFn func(*mygo.Menu)
+	setWinMenuFn func(*mygo.Menu)
+	winMenuOpen  []bool
 	xpiBridge xpiBridgeState
 	xpiMenu   xpiMenuState
 	xpiCols   xpiColumnState

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -9,7 +11,7 @@ import (
 	"gotero/internal/platform"
 )
 
-func (a *App) showWindowMenuButton() bool {
+func (a *App) showWindowMenuBar() bool {
 	return a.menuTargetOS() != platform.Darwin
 }
 
@@ -22,28 +24,66 @@ func (a *App) ensureMenuBar() *mygo.Menu {
 	return a.menuBar
 }
 
-func (a *App) windowMenuButton(c *ui.Context) {
-	if !a.showWindowMenuButton() {
+// windowTitleMenuBar renders the Zotero 7-style integrated title + horizontal
+// menu bar row on Windows and Linux (Row 1 above the dedicated tab strip).
+func (a *App) windowTitleMenuBar(c *ui.Context) {
+	if !a.showWindowMenuBar() {
 		return
 	}
 	t := c.Theme()
 	m := margin(t)
-	label := tr("主菜单")
-	b := ui.ButtonBase(c.Key("window-menu-btn")).Size(28, 26).Radius(6).
-		Justify(ui.Center).AlignItems(ui.Center).Shrink(0).
-		Label(label).Tooltip(label)
-	active := a.windowMenuOpen || b.Hovered()
-	iconCol := t.TextMuted
-	if active {
-		b.Background(m.Fill)
-		iconCol = t.Text
+	bar := c.TitleBar()
+	h := max(bar.Height, 30)
+	topItems := a.ensureMenuBar().Items()
+	if len(a.winMenuOpen) < len(topItems) {
+		grown := make([]bool, len(topItems))
+		copy(grown, a.winMenuOpen)
+		a.winMenuOpen = grown
 	}
-	hoverFade(b, active)
-	b.Children(func() {
-		ui.Icon(c, icons.Get("menu")).FontSize(15).TextColor(iconCol)
-	})
-	b.PopoverMenuButton(a.buildWindowPopoverMenu, ui.PopoverMenuButtonOptions{
-		Open: &a.windowMenuOpen,
+	anyOpen := slices.Contains(a.winMenuOpen[:len(topItems)], true)
+
+	ui.Row(c).Height(h).Padding(0, bar.Right+10, 0, bar.Left+8).Gap(4).AlignItems(ui.Center).
+		Background(m.Margin).DragWindow().Label(tr("主菜单栏")).Children(func() {
+		ui.Row(c).Height(h).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
+			for i, top := range topItems {
+				if top == nil || !top.IsVisible() || len(top.Submenu) == 0 {
+					continue
+				}
+				idx := i
+				subItems := top.Submenu
+				label := a.popoverMenuLabel(top)
+				b := ui.ButtonBase(c.Key("win-menu-"+strconv.Itoa(idx))).Height(24).Padding(0, 9).Radius(5).
+					Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Label(label)
+				hovered := b.Hovered()
+				if anyOpen && !a.winMenuOpen[idx] && hovered {
+					a.winMenuOpen[idx] = true
+				}
+				opened := a.winMenuOpen[idx]
+				textCol := m.InkSecondary
+				switch {
+				case opened:
+					b.Background(m.FillStrong)
+					textCol = m.Ink
+				case hovered:
+					b.Background(m.Fill)
+					textCol = m.Ink
+				}
+				hoverFade(b, opened || hovered)
+				b.Children(func() {
+					ui.Text(c, label).FontSize(12).TextColor(textCol).SingleLine()
+				})
+				b.PopoverMenuButton(func(menu *ui.Menu) {
+					a.populatePopoverMenuItems(menu, subItems)
+				}, ui.PopoverMenuButtonOptions{
+					Open: &a.winMenuOpen[idx],
+				})
+			}
+		})
+		ui.Spacer(c)
+		ui.Row(c).Height(h).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
+			a.updatePill(c)
+			a.windowSettingsButton(c)
+		})
 	})
 }
 
@@ -52,7 +92,11 @@ func (a *App) windowSettingsButton(c *ui.Context) {
 	m := margin(t)
 	label := tr("设置")
 	tip := label + " (" + platform.Shortcut(a.menuTargetOS(), platform.ModCmd, ",") + ")"
-	b := ui.ButtonBase(c.Key("window-settings-btn")).Size(28, 26).Radius(6).
+	btnH := float32(26)
+	if a.showWindowMenuBar() {
+		btnH = 24
+	}
+	b := ui.ButtonBase(c.Key("window-settings-btn")).Size(28, btnH).Radius(6).
 		Justify(ui.Center).AlignItems(ui.Center).Shrink(0).
 		Label(label).Tooltip(tip)
 	hovered := b.Hovered()
@@ -66,15 +110,6 @@ func (a *App) windowSettingsButton(c *ui.Context) {
 		ui.Icon(c, icons.Get("settings")).FontSize(15).TextColor(iconCol)
 	})
 	if b.Clicked() {
-		a.triggerSettings()
-	}
-}
-
-func (a *App) buildWindowPopoverMenu(m *ui.Menu) {
-	items := a.ensureMenuBar().Items()
-	a.populatePopoverMenuItems(m, items)
-	m.Separator()
-	if m.Item(tr("设置…")).ID("window-menu-settings").Shortcut(ui.Cmd, ui.KeyComma).Chosen() {
 		a.triggerSettings()
 	}
 }

@@ -87,23 +87,32 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 		tt := ui.NewTester(a.rootView, 1400, 800)
 		settle(tt, 4)
 
-		menuBtn, ok := tt.Find("主菜单")
+		menuBarRect, ok := tt.Find("主菜单栏")
 		if !ok {
-			t.Fatal("Windows main window should render 主菜单 button")
+			t.Fatal("Windows main window should render 主菜单栏 row")
+		}
+		tabStripRect, ok := tt.Find("标签栏")
+		if !ok {
+			t.Fatal("Windows main window should render 标签栏 row")
+		}
+		if menuBarRect.Y >= tabStripRect.Y {
+			t.Fatalf("主菜单栏 (y=%.1f) should sit above 标签栏 (y=%.1f)", menuBarRect.Y, tabStripRect.Y)
+		}
+		for _, topLabel := range []string{"文件", "编辑", "视图", "前往", "工具", "窗口", "帮助"} {
+			r, ok := tt.Find(topLabel)
+			if !ok {
+				t.Fatalf("Windows 主菜单栏 missing %q", topLabel)
+			}
+			if r.Y < menuBarRect.Y || r.Y >= tabStripRect.Y {
+				t.Fatalf("menu trigger %q (y=%.1f) should sit inside 主菜单栏 [%.1f, %.1f)", topLabel, r.Y, menuBarRect.Y, tabStripRect.Y)
+			}
 		}
 		settingsBtn, ok := tt.Find("设置")
 		if !ok {
 			t.Fatal("Windows main window should render 设置 button")
 		}
-		libTab, ok := tt.Find("我的文库")
-		if !ok {
-			t.Fatal("missing 我的文库 tab")
-		}
-		if menuBtn.X >= libTab.X {
-			t.Fatalf("主菜单 button (x=%.1f) should sit before 我的文库 tab (x=%.1f)", menuBtn.X, libTab.X)
-		}
-		if settingsBtn.X <= libTab.X+libTab.W {
-			t.Fatalf("设置 button (x=%.1f) should sit on the right side of the tab strip", settingsBtn.X)
+		if settingsBtn.Y >= tabStripRect.Y {
+			t.Fatalf("设置 button (y=%.1f) should sit in Row 1 titlebar above 标签栏 (y=%.1f)", settingsBtn.Y, tabStripRect.Y)
 		}
 
 		// Clicking 设置 gear icon opens Settings.
@@ -122,24 +131,35 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 			t.Fatalf("after Cmd+, settingsOpened = %d, want 2", settingsOpened)
 		}
 
-		// Clicking 主菜单 opens the full application menu popover.
-		if err := tt.Click("主菜单"); err != nil {
-			t.Fatalf("click 主菜单: %v", err)
+		// Clicking 文件 directly opens 1-level File dropdown (no extra hamburger layer).
+		if err := tt.Click("文件"); err != nil {
+			t.Fatalf("click 文件: %v", err)
 		}
 		settle(tt, 3)
-		for _, want := range []string{"文件", "编辑", "视图", "前往", "工具", "窗口", "帮助", "设置…"} {
+		for _, want := range []string{"新建条目", "导入…", "从 Zotero 迁移…", "导出文库…", "设置…", "退出"} {
 			if !tt.HasText(want) {
-				t.Fatalf("主菜单 popover missing %q; texts=%v", want, tt.Texts())
+				t.Fatalf("文件 dropdown missing %q; texts=%v", want, tt.Texts())
 			}
 		}
 
-		// Choosing top-level 设置… inside 主菜单 opens Settings.
+		// Choosing 设置… directly from 文件 dropdown opens Settings.
 		if err := tt.Click("设置…"); err != nil {
-			t.Fatalf("click 设置… in 主菜单: %v", err)
+			t.Fatalf("click 设置… in 文件 menu: %v", err)
 		}
 		settle(tt, 2)
 		if settingsOpened != 3 {
-			t.Fatalf("after choosing 设置… from 主菜单, settingsOpened = %d, want 3", settingsOpened)
+			t.Fatalf("after choosing 设置… from 文件 menu, settingsOpened = %d, want 3", settingsOpened)
+		}
+
+		// Clicking 工具 opens Tools dropdown.
+		if err := tt.Click("工具"); err != nil {
+			t.Fatalf("click 工具: %v", err)
+		}
+		settle(tt, 3)
+		for _, want := range []string{"插件…", "管理附件", "RTF 扫描", "重建索引"} {
+			if !tt.HasText(want) {
+				t.Fatalf("工具 dropdown missing %q; texts=%v", want, tt.Texts())
+			}
 		}
 	})
 
@@ -148,8 +168,11 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 		a.menuOS = platform.Linux
 		tt := ui.NewTester(a.rootView, 1400, 800)
 		settle(tt, 3)
-		if _, ok := tt.Find("主菜单"); !ok {
-			t.Fatal("Linux main window should render 主菜单 button")
+		if _, ok := tt.Find("主菜单栏"); !ok {
+			t.Fatal("Linux main window should render 主菜单栏")
+		}
+		if _, ok := tt.Find("文件"); !ok {
+			t.Fatal("Linux main window should render 文件 trigger")
 		}
 		if _, ok := tt.Find("设置"); !ok {
 			t.Fatal("Linux main window should render 设置 button")
@@ -164,8 +187,8 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 
 		tt := ui.NewTester(a.rootView, 1400, 800)
 		settle(tt, 3)
-		if _, ok := tt.Find("主菜单"); ok {
-			t.Fatal("macOS main window should not render redundant 主菜单 button")
+		if _, ok := tt.Find("主菜单栏"); ok {
+			t.Fatal("macOS main window should not render in-window 主菜单栏")
 		}
 		if _, ok := tt.Find("设置"); !ok {
 			t.Fatal("macOS main window should render 设置 button")
@@ -194,8 +217,11 @@ func TestReaderViewKeepsMenuAndSettingsButtons(t *testing.T) {
 	tt := ui.NewTester(a.rootView, 1400, 800)
 	settle(tt, 4)
 
-	if _, ok := tt.Find("主菜单"); !ok {
-		t.Fatal("PDF reader view should keep 主菜单 button on Windows")
+	if _, ok := tt.Find("主菜单栏"); !ok {
+		t.Fatal("PDF reader view should keep 主菜单栏 on Windows")
+	}
+	if _, ok := tt.Find("文件"); !ok {
+		t.Fatal("PDF reader view should keep 文件 trigger on Windows")
 	}
 	if _, ok := tt.Find("设置"); !ok {
 		t.Fatal("PDF reader view should keep 设置 button")
@@ -208,12 +234,12 @@ func TestReaderViewKeepsMenuAndSettingsButtons(t *testing.T) {
 		t.Fatalf("settingsOpened = %d, want 1", settingsOpened)
 	}
 
-	if err := tt.Click("主菜单"); err != nil {
-		t.Fatalf("click 主菜单 in reader view: %v", err)
+	if err := tt.Click("视图"); err != nil {
+		t.Fatalf("click 视图 in reader view: %v", err)
 	}
 	settle(tt, 3)
-	if !tt.HasText("文件") || !tt.HasText("视图") || !tt.HasText("设置…") {
-		t.Fatalf("主菜单 popover in reader view missing expected items; texts=%v", tt.Texts())
+	if !tt.HasText("放大") || !tt.HasText("手形工具") {
+		t.Fatalf("视图 dropdown in reader view missing reader items; texts=%v", tt.Texts())
 	}
 }
 
@@ -223,28 +249,27 @@ func TestVerticalTabsMenuAndSettingsButtons(t *testing.T) {
 	settingsOpened := 0
 	a.openSettingsFn = func() { settingsOpened++ }
 
-	// Vertical tabs expanded (TitleBar.Height == 0 in headless tester).
 	if err := a.st.SetPref(prefTabsPlacement, "left"); err != nil {
 		t.Fatal(err)
 	}
 	a.setBoolPref(prefTabsCollapsed, false)
 	tt := ui.NewTester(a.rootView, 1400, 800)
 	settle(tt, 3)
-	if _, ok := tt.Find("主菜单"); !ok {
-		t.Fatal("vertical tabs expanded should expose 主菜单")
+	if _, ok := tt.Find("主菜单栏"); !ok {
+		t.Fatal("vertical tabs mode should keep 主菜单栏 on Windows")
+	}
+	if _, ok := tt.Find("文件"); !ok {
+		t.Fatal("vertical tabs mode should expose 文件 menu")
 	}
 	if _, ok := tt.Find("设置"); !ok {
-		t.Fatal("vertical tabs expanded should expose 设置")
+		t.Fatal("vertical tabs mode should expose 设置 button")
 	}
 
-	// Vertical tabs collapsed.
+	// Vertical tabs collapsed also retains Row 1 menubar and settings.
 	a.setBoolPref(prefTabsCollapsed, true)
 	settle(tt, 3)
-	if _, ok := tt.Find("主菜单"); !ok {
-		t.Fatal("vertical tabs collapsed should expose 主菜单")
-	}
 	if err := tt.Click("设置"); err != nil {
-		t.Fatalf("click 设置 in collapsed vertical rail: %v", err)
+		t.Fatalf("click 设置 in collapsed vertical rail mode: %v", err)
 	}
 	settle(tt, 2)
 	if settingsOpened != 1 {

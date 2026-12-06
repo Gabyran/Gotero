@@ -53,10 +53,14 @@ func TestMainWindowChromeMarginalia(t *testing.T) {
 		t.Fatalf("missing statusbar stats (notes=%v anns=%v atts=%v) in %v", hasNotes, hasAnns, hasAtts, tt.Texts())
 	}
 
-	// Verify scope title sits in the toolbar (below the 34px tab strip) and caption sits in the 212px sidebar.
+	// Verify scope title sits in the toolbar (below the top chrome) and caption sits in the 212px sidebar.
+	topH := float32(34)
+	if a.showWindowMenuBar() {
+		topH = 62
+	}
 	var foundToolbarScope bool
 	for _, info := range tt.AccessAll() {
-		if info.Name == "我的文库" && info.Bounds.Y >= 34 && info.Bounds.Y < 80 {
+		if info.Name == "我的文库" && info.Bounds.Y >= topH && info.Bounds.Y < topH+46 {
 			foundToolbarScope = true
 		}
 		if info.Name == "6 个条目" && info.Bounds.Y > 770 && info.Bounds.X > 200 {
@@ -64,7 +68,7 @@ func TestMainWindowChromeMarginalia(t *testing.T) {
 		}
 	}
 	if !foundToolbarScope {
-		t.Fatalf("toolbar scope '我的文库' not found in toolbar Y=[34,80)")
+		t.Fatalf("toolbar scope '我的文库' not found in toolbar Y=[%.0f,%.0f)", topH, topH+46)
 	}
 
 	// Clicking a sidebar collection switches the item list.
