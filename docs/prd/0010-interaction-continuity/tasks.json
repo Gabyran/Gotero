@@ -84,7 +84,7 @@
       "id": "WP-3",
       "title": "阅读状态连续：阅读/双语模式与重排位置持久化，全文升级保位，AI 进行中不卸载",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "allowed_paths": [
         "internal/app/bilingual_state.go",
