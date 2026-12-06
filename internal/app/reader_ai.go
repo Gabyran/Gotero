@@ -117,6 +117,16 @@ func (r *nativeReader) aiState() *aiPane {
 	return r.ai
 }
 
+func (r *nativeReader) aiKeepLoaded() bool {
+	if r == nil || r.ai == nil {
+		return false
+	}
+	if r.ai.run != nil && !r.ai.run.done {
+		return true
+	}
+	return strings.TrimSpace(r.ai.input) != ""
+}
+
 func (k *aiPane) markdown(src string) *html.Node {
 	if n, ok := k.mdSrc[src]; ok {
 		return n

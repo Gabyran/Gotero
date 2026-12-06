@@ -275,11 +275,35 @@ func (r *flowReader) topBlockFromRects() (int, ui.Rect, bool) {
 	return bestRow - 1, best, true
 }
 
+func (r *flowReader) topBlockOffset() (block, off int, ok bool) {
+	i, _, ok := r.topBlock()
+	if !ok {
+		return 0, 0, false
+	}
+	if r.layout == nil || i < 0 || i >= len(r.layout.tops) {
+		return i, 0, true
+	}
+	off = int(r.scroll.Y - flowTopInset - r.layout.tops[i])
+	if off < 0 {
+		off = 0
+	}
+	return i, off, true
+}
+
 func (r *flowReader) jumpTarget(p *flowPos) (float32, bool) {
 	if r.layout == nil || p.Block < 0 || p.Block >= len(r.layout.heights) {
 		return 0, false
 	}
 	inner := float32(0)
+	if r.kind == flowPDF {
+		if p.Offset > 0 {
+			h := r.blockHeight(p.Block)
+			if h > 1 {
+				inner = clampF(float32(p.Offset), 0, h-1)
+			}
+		}
+		return r.blockTop(p.Block) + inner, true
+	}
 	if total := r.blockRunes(p.Block); total > 0 && p.Offset > 0 {
 		inner = clampF(float32(p.Offset)/float32(total), 0, 1) * r.blockHeight(p.Block)
 	}
