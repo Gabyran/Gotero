@@ -670,12 +670,18 @@ func (m *Manager) Remove(packID string) error {
 // HasRuntime reports whether a verified ONNX Runtime shared library is
 // configured (via env or pinned config) and passes SHA-256 verification.
 func (m *Manager) HasRuntime() bool {
+	_, _, err := m.ResolveRuntime()
+	return err == nil
+}
+
+// ResolveRuntime returns the verified ONNX Runtime shared library path and
+// pinned SHA-256 configured for this manager.
+func (m *Manager) ResolveRuntime() (string, string, error) {
 	cfg, err := m.LoadConfig()
 	if err != nil {
-		return false
+		return "", "", err
 	}
-	_, _, err = m.resolveRuntime(cfg)
-	return err == nil
+	return m.resolveRuntime(cfg)
 }
 
 // HasReadyModel reports whether the ONNX Runtime library is verified (with

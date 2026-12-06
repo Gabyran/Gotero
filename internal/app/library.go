@@ -551,6 +551,13 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 				}
 			})
 		}
+		if a.canPDF2ZH(ids) {
+			sub.item("保版式翻译 PDF（pdf2zh）…", func(it *ui.MenuItem) {
+				if it.Chosen() {
+					a.afterBuild(func() { a.openPDF2ZHDialog(ids) })
+				}
+			})
+		}
 		if a.trMenuVisible(ids) {
 			sub.item(a.trMenuLabel(ids, false), func(it *ui.MenuItem) {
 				if it.Chosen() {
@@ -1128,6 +1135,7 @@ func (a *App) libDialogs(c *ui.Context) {
 	a.createParentDialog(c)
 	a.changeParentDialog(c)
 	a.ocrDialog(c)
+	a.pdf2zhDialog(c)
 	a.createBibDialog(c)
 	a.viewGroupDialog(c)
 	a.rtfScanDialog(c)

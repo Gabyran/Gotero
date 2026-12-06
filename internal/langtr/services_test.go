@@ -467,6 +467,57 @@ func TestOpenAIRequiresModel(t *testing.T) {
 	}
 }
 
+func TestEdgeBingWebTranslatorDirectFlow(t *testing.T) {
+	var pageHits, trHits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/translator":
+			pageHits++
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = io.WriteString(w, `<div data-iid="translator.5023"></div><script>IG:"TESTIG1234";var params_AbusePreventionHelper = [1700000000,"tok-abc",3600000];</script>`)
+		case "/ttranslatev3":
+			trHits++
+			_ = r.ParseForm()
+			if r.URL.Query().Get("IG") != "TESTIG1234" || r.Form.Get("token") != "tok-abc" || r.Form.Get("key") != "1700000000" {
+				http.Error(w, "bad token", 403)
+				return
+			}
+			if r.Form.Get("fromLang") != "auto-detect" || r.Form.Get("to") != "zh-Hans" {
+				http.Error(w, "bad langs", 400)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `[{"detectedLanguage":{"language":"en"},"translations":[{"text":"注意力就是一切","to":"zh-Hans"}]}]`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	svc, err := New(Options{
+		Provider: Edge,
+		Client:   srv.Client(),
+		Endpoint: srv.URL + "/translator",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res1, err := svc.Translate(context.Background(), Request{Text: "Attention Is All You Need", To: "zh-CN"})
+	if err != nil {
+		t.Fatalf("first translate: %v", err)
+	}
+	if res1.Text != "注意力就是一切" || res1.Detected != "en" {
+		t.Fatalf("res1 = %+v", res1)
+	}
+	// Second call must reuse cached Bing web token without refetching HTML.
+	if _, err := svc.Translate(context.Background(), Request{Text: "Hello", To: "zh-CN"}); err != nil {
+		t.Fatalf("second translate: %v", err)
+	}
+	if pageHits != 1 || trHits != 2 {
+		t.Fatalf("pageHits=%d trHits=%d, want 1 and 2", pageHits, trHits)
+	}
+}
+
 func TestMissingCredentialsFailFast(t *testing.T) {
 	for _, p := range []Provider{Baidu, Tencent, Youdao, Caiyun, Niutrans, DeepL, DeepLX, OpenAI} {
 		if _, err := New(Options{Provider: p}); err == nil {

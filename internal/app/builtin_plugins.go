@@ -13,6 +13,7 @@ const (
 	prefVocabOn     = "vocab.on"
 	prefAIOn        = "ai.on"
 	prefOCROn       = "ocr.on"
+	prefPDF2ZHOn    = "pdf2zh.on"
 	prefGraphOn     = "graph.on"
 	prefMatrixOn    = "matrix.on"
 	prefNotesHubOn  = "notesHub.on"
@@ -71,6 +72,7 @@ func (a *App) termsOn() bool     { return a.prefFeatureOn(prefTermsOn, true) }
 func (a *App) vocabOn() bool     { return a.prefFeatureOn(prefVocabOn, true) }
 func (a *App) aiOn() bool        { return a.prefFeatureOn(prefAIOn, true) }
 func (a *App) ocrOn() bool       { return a.prefFeatureOn(prefOCROn, true) }
+func (a *App) pdf2zhOn() bool    { return a.prefFeatureOn(prefPDF2ZHOn, true) }
 func (a *App) graphOn() bool     { return a.prefFeatureOn(prefGraphOn, true) }
 func (a *App) matrixOn() bool    { return a.prefFeatureOn(prefMatrixOn, true) }
 func (a *App) notesHubOn() bool  { return a.prefFeatureOn(prefNotesHubOn, true) }
@@ -181,6 +183,11 @@ func (a *App) setOCROn(on bool) {
 	a.notifyFeatureChange()
 }
 
+func (a *App) setPDF2ZHOn(on bool) {
+	a.setBoolPref(prefPDF2ZHOn, on)
+	a.notifyFeatureChange()
+}
+
 func (a *App) setGraphOn(on bool) {
 	a.setBoolPref(prefGraphOn, on)
 	if !on && a.graph.open {
@@ -255,6 +262,19 @@ func builtinPlugins() []builtinPlugin {
 			Enabled: (*App).biEnabled,
 			Set:     (*App).setBiEnabled,
 			Body:    (*App).settingsBilingual,
+		},
+		{
+			ID:      "pdf2zh",
+			Name:    "保版式翻译 PDF",
+			Icon:    "scroll",
+			Summary: "保留原版双栏排版、图表与数学公式，导出双语对照或纯译文 PDF。",
+			Where:   "条目右键「文字与翻译」· 命令行 `gotero pdf2zh`",
+			Group:   plugGroupRead,
+			Pane:    -1,
+			OffNote: "开启后，右键菜单里会出现「保版式翻译 PDF（pdf2zh）」，不改动原版 PDF。",
+			Enabled: (*App).pdf2zhOn,
+			Set:     (*App).setPDF2ZHOn,
+			Body:    (*App).settingsPDF2ZH,
 		},
 		{
 			ID:      "vocab",
