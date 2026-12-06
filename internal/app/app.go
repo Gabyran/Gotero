@@ -53,7 +53,11 @@ type App struct {
 	tray        *mygo.Tray
 	trayDetach  func()
 	traySyncing bool
-	menuBar     *mygo.Menu
+	menuBar        *mygo.Menu
+	menuOS         string
+	setAppMenuFn   func(*mygo.Menu)
+	setWinMenuFn   func(*mygo.Menu)
+	windowMenuOpen bool
 	xpiBridge xpiBridgeState
 	xpiMenu   xpiMenuState
 	xpiCols   xpiColumnState
@@ -285,7 +289,6 @@ func tracef(format string, args ...any) {
 func (a *App) ready() {
 	tracef("app ready")
 	a.cleanPrintDir()
-	a.menu()
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "gotero",
 		Width:         1240,
@@ -296,6 +299,7 @@ func (a *App) ready() {
 		TitleBarStyle: mygo.TitleBarHidden,
 		Content:       ui.View(a.rootView),
 	})
+	a.menu()
 	tracef("window created")
 	a.win.Show()
 	a.win.Focus()
@@ -338,11 +342,48 @@ func (a *App) ready() {
 	}
 }
 
+func (a *App) menuTargetOS() string {
+	if a.menuOS != "" {
+		return platform.Normalize(a.menuOS)
+	}
+	return platform.Normalize(runtime.GOOS)
+}
+
+func (a *App) triggerSettings() {
+	if a.openSettingsFn != nil {
+		a.openSettingsFn()
+		return
+	}
+	a.openSettings()
+}
+
 func (a *App) menu() {
 	a.nativeOnlyMenu = nil
 	a.menuBar = mygo.NewMenu(a.menuBarItems())
-	mygo.App.SetMenu(a.menuBar)
+	a.attachMenuBar()
 	a.syncNativeMenus()
+}
+
+func (a *App) attachMenuBar() {
+	if a.menuTargetOS() == platform.Darwin {
+		if a.setAppMenuFn != nil {
+			a.setAppMenuFn(a.menuBar)
+			return
+		}
+		mygo.App.SetMenu(a.menuBar)
+		return
+	}
+	// On Windows and Linux, App.SetMenu attaches the menu bar to every child
+	// window without its own menu (Settings, About, Export, etc.). Attach it
+	// only to the main window so accelerators and Alt/F10 work there while
+	// secondary windows stay clean.
+	if a.setWinMenuFn != nil {
+		a.setWinMenuFn(a.menuBar)
+		return
+	}
+	if a.win != nil {
+		a.win.SetMenu(a.menuBar)
+	}
 }
 
 func (a *App) syncNativeMenus() {
@@ -360,7 +401,8 @@ func (a *App) menuBarItems() []*mygo.MenuItem {
 	file := a.fileMenuItems()
 	help := a.helpMenuItems()
 	var settings *mygo.MenuItem
-	if platform.Normalize(runtime.GOOS) != platform.Windows {
+	isMac := a.menuTargetOS() == platform.Darwin
+	if isMac {
 		file, settings = menuTakeItem(file, tr("设置…"))
 		help = help[:len(help)-2]
 		window = append(window, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleFront})
@@ -370,7 +412,7 @@ func (a *App) menuBarItems() []*mygo.MenuItem {
 	view := append(a.rearrangeViewMenu(a.viewMenu()), a.pluginBarItems("view")...)
 	tools := append(a.rearrangeToolsMenu(a.toolsMenuItems()), a.pluginBarItems("tools")...)
 	help = append(help, a.pluginBarItems("help")...)
-	if platform.Normalize(runtime.GOOS) == platform.Windows {
+	if !isMac {
 		file = append(file, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleQuit})
 		return []*mygo.MenuItem{
 			{Label: tr("文件"), Submenu: file},
