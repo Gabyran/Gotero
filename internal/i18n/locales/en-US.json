@@ -999,6 +999,7 @@
   "腾讯翻译君 SecretId": "Tencent Translate SecretId",
   "腾讯翻译君 SecretKey": "Tencent Translate SecretKey",
   "自动": "Auto",
+  "自动下载更新": "Download updates automatically",
   "自动删除回收站内时间超过": "Delete items in Trash after",
   "自动定时同步": "Auto-Sync",
   "自动导出 .bib": "Auto-Export .bib",

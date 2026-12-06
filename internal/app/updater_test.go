@@ -627,3 +627,205 @@ func TestUpdaterAutoCheckWallClockWake(t *testing.T) {
 	})
 }
 
+func TestUpdaterAutoDownloadFlowAndAboutToggle(t *testing.T) {
+	a := testApp(t)
+	installGate := make(chan struct{})
+	var installHits atomic.Int32
+
+	backend := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+			return &updateCandidate{
+				Version: "0.1.3",
+				Notes:   "自动下载验证",
+				Install: func(_ context.Context, progress func(downloaded, total int64)) error {
+					installHits.Add(1)
+					progress(40, 100)
+					<-installGate
+					progress(100, 100)
+					return nil
+				},
+			}, nil
+		},
+	}
+	a.setUpdaterBackend(backend)
+	u := a.updater()
+
+	// Default autoDownload is true and exposed in About window.
+	if !u.AutoDownload() {
+		t.Fatal("updates.autoDownload should default to true")
+	}
+	tt := ui.NewTester(a.aboutView, 480, 450)
+	tt.Frame()
+	if !tt.HasText("自动下载更新") {
+		t.Fatalf("aboutView missing 自动下载更新; texts=%v", tt.Texts())
+	}
+
+	// Toggle off -> persisted and prevents auto-download.
+	if err := tt.Click("自动下载更新"); err != nil {
+		t.Fatalf("click auto-download off: %v", err)
+	}
+	if u.AutoDownload() || a.st.Pref(prefUpdatesAutoDownload, "") != "false" {
+		t.Fatalf("expected updates.autoDownload=false, got %v / %q", u.AutoDownload(), a.st.Pref(prefUpdatesAutoDownload, ""))
+	}
+
+	u.StartAutoCheck(5*time.Millisecond, 20*time.Millisecond)
+	defer u.StopAutoCheck()
+
+	waitUntil(t, 2*time.Second, func() bool {
+		snap := u.snapshot()
+		return snap.Status == updateAvailable && snap.AvailableVersion == "0.1.3"
+	})
+	time.Sleep(50 * time.Millisecond)
+	if installHits.Load() != 0 {
+		t.Fatalf("expected 0 auto-downloads while autoDownload=false, got %d", installHits.Load())
+	}
+
+	// Toggle back on -> next poll downloads in background and reaches readyToRelaunch.
+	tt.Frame()
+	if err := tt.Click("自动下载更新"); err != nil {
+		t.Fatalf("click auto-download on: %v", err)
+	}
+	if !u.AutoDownload() || a.st.Pref(prefUpdatesAutoDownload, "") != "true" {
+		t.Fatalf("expected updates.autoDownload=true, got %v / %q", u.AutoDownload(), a.st.Pref(prefUpdatesAutoDownload, ""))
+	}
+
+	waitUntil(t, 2*time.Second, func() bool {
+		snap := u.snapshot()
+		return snap.Status == updateDownloading && snap.Progress == 40 && snap.PillVisible
+	})
+	close(installGate)
+
+	waitUntil(t, 2*time.Second, func() bool {
+		snap := u.snapshot()
+		return snap.Status == updateReadyToRelaunch && snap.Progress == 100 && snap.PillVisible
+	})
+	if installHits.Load() != 1 {
+		t.Fatalf("expected exactly 1 auto-download, got %d", installHits.Load())
+	}
+	if backend.relaunchHits.Load() != 0 {
+		t.Fatal("auto-download must never auto-relaunch")
+	}
+}
+
+func TestUpdaterAutoDownloadRespectsSkipAndFallbackOnError(t *testing.T) {
+	a := testApp(t)
+	var failFirst atomic.Bool
+	failFirst.Store(true)
+	var version atomic.Value
+	version.Store("0.1.2")
+	var installHits atomic.Int32
+
+	backend := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+			v := version.Load().(string)
+			return &updateCandidate{
+				Version: v,
+				Install: func(context.Context, func(int64, int64)) error {
+					installHits.Add(1)
+					if v == "0.1.2" && failFirst.Load() {
+						return errors.New("read-only volume")
+					}
+					return nil
+				},
+			}, nil
+		},
+	}
+	a.setUpdaterBackend(backend)
+	u := a.updater()
+
+	// Pre-skip 0.1.2: auto-poll must NOT auto-download it.
+	if err := a.st.SetPref(prefUpdatesSkippedVersion, "0.1.2"); err != nil {
+		t.Fatal(err)
+	}
+	u.loadPrefsLocked(a.st)
+	u.StartAutoCheck(5*time.Millisecond, 20*time.Millisecond)
+	defer u.StopAutoCheck()
+
+	waitUntil(t, 2*time.Second, func() bool {
+		return u.snapshot().Status == updateAvailable && u.snapshot().AvailableVersion == "0.1.2"
+	})
+	time.Sleep(50 * time.Millisecond)
+	if installHits.Load() != 0 {
+		t.Fatalf("skipped version must not auto-download, got %d hits", installHits.Load())
+	}
+
+	// Clear skip: auto-download attempts once, fails silently back to updateAvailable (not updateError),
+	// and does not endlessly retry 0.1.2 on later ticks.
+	u.mu.Lock()
+	u.skippedVersion = ""
+	u.mu.Unlock()
+	waitUntil(t, 2*time.Second, func() bool {
+		return installHits.Load() == 1 && u.snapshot().Status == updateAvailable
+	})
+	time.Sleep(60 * time.Millisecond)
+	if installHits.Load() != 1 {
+		t.Fatalf("failed auto-download should not retry same version repeatedly, got %d hits", installHits.Load())
+	}
+	if snap := u.snapshot(); snap.Status != updateAvailable || snap.ErrorMessage != "" {
+		t.Fatalf("failed auto-download should fall back silently to available, got status=%s err=%q", snap.Status, snap.ErrorMessage)
+	}
+
+	// A newer version 0.1.3 arrives -> auto-downloads and reaches readyToRelaunch.
+	version.Store("0.1.3")
+	waitUntil(t, 2*time.Second, func() bool {
+		snap := u.snapshot()
+		return snap.Status == updateReadyToRelaunch && snap.AvailableVersion == "0.1.3"
+	})
+}
+
+func TestUpdaterStopCancelsInFlightAutoDownload(t *testing.T) {
+	a := testApp(t)
+	started := make(chan struct{}, 1)
+	canceled := make(chan struct{}, 1)
+
+	backend := &mockUpdateBackend{
+		enabled: true,
+		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+			return &updateCandidate{
+				Version: "0.1.4",
+				Install: func(ctx context.Context, _ func(int64, int64)) error {
+					select {
+					case started <- struct{}{}:
+					default:
+					}
+					<-ctx.Done()
+					select {
+					case canceled <- struct{}{}:
+					default:
+					}
+					return ctx.Err()
+				},
+			}, nil
+		},
+	}
+	a.setUpdaterBackend(backend)
+	u := a.updater()
+	u.StartAutoCheck(5*time.Millisecond, time.Hour)
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		u.StopAutoCheck()
+		t.Fatal("timed out waiting for auto-download to start")
+	}
+
+	done := make(chan struct{})
+	go func() {
+		u.StopAutoCheck()
+		close(done)
+	}()
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected StopAutoCheck to cancel in-flight auto-download")
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("StopAutoCheck did not return promptly after canceling download")
+	}
+}
+
+

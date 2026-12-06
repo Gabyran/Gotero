@@ -33,9 +33,9 @@ func (a *App) openAbout() {
 	a.aboutWin = mygo.NewWindow(mygo.WindowOptions{
 		Title:     tr("关于 gotero"),
 		Width:     480,
-		Height:    410,
+		Height:    450,
 		MinWidth:  400,
-		MinHeight: 340,
+		MinHeight: 380,
 		StateKey:  "about",
 		Content:   ui.View(a.aboutView),
 	})
@@ -140,8 +140,10 @@ func (a *App) aboutView(c *ui.Context) {
 
 					if snap.Status == updateAvailable || snap.Status == updateReadyToRelaunch {
 						if notes := strings.TrimSpace(snap.ReleaseNotes); notes != "" {
+							_, winH := c.Size()
+							notesMaxH := max(float32(80), min(float32(140), winH-360))
 							ui.Box(c).FillWidth().Padding(0, 14, 12, 14).Children(func() {
-								renderUpdateChangelog(c, "about-update-cl", notes, 150)
+								renderUpdateChangelog(c, "about-update-cl", notes, notesMaxH)
 							})
 						}
 					}
@@ -151,6 +153,13 @@ func (a *App) aboutView(c *ui.Context) {
 					autoCheck := snap.AutoCheck
 					if a.settingsSwitchRow(c, "about-update-autocheck", tr("自动检查更新"), "", &autoCheck) {
 						_ = u.SetAutoCheck(autoCheck)
+					}
+
+					a.settingsRowSep(c)
+
+					autoDownload := snap.AutoDownload
+					if a.settingsSwitchRow(c, "about-update-autodownload", tr("自动下载更新"), "", &autoDownload) {
+						_ = u.SetAutoDownload(autoDownload)
 					}
 
 					a.settingsRowSep(c)
