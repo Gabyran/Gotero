@@ -23,11 +23,10 @@ const (
 	textEditorMinHeight = 28
 	textEditorMinWidth  = 80
 
-	textMinSize       = 10
-	textHandleSize    = 8
-	textDragThreshold = 4
-	textFontSizeMin   = 6
-	textFontSizeMax   = 192
+	textMinSize     = 10
+	textHandleSize  = 8
+	textFontSizeMin = 6
+	textFontSizeMax = 192
 
 	textRotateGap     = 16
 	textRotateSticky  = 7
@@ -557,7 +556,7 @@ func (r *nativeReader) textDragMove(x, y float32) {
 	box := r.layout.Pages[d.page]
 	pt := r.textPagePointOn(d.page, x, y)
 	if !d.moved {
-		if math.Hypot(float64(pt.X-d.start.X), float64(pt.Y-d.start.Y)) <= textDragThreshold {
+		if math.Hypot(float64(pt.X-d.start.X), float64(pt.Y-d.start.Y)) <= float64(r.gestureSlopPt()) {
 			return
 		}
 		d.moved = true
