@@ -39,6 +39,8 @@ type TextChar struct {
 	FontName     string
 	FontSize     float64
 	Bold, Italic bool
+	Sup, Sub     bool
+	Baseline     float64
 	Angle        int
 	Vertical     bool
 	Diagonal     bool
@@ -125,6 +127,9 @@ func newTextPage(chars []text.Char, m geom.Matrix, rotate int) *TextPage {
 			FontSize:     c.FontSize,
 			Bold:         c.Bold,
 			Italic:       c.Italic,
+			Sup:          c.Sup,
+			Sub:          c.Sub,
+			Baseline:     c.Baseline,
 			Angle:        angle,
 			Vertical:     !c.Diagonal && angle%180 == 90,
 			Diagonal:     c.Diagonal,

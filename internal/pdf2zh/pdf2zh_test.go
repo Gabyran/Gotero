@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"gotero/internal/ocr/modelmgr"
@@ -476,15 +477,16 @@ func TestRunBabelDOCWithFakeCLIAndBridge(t *testing.T) {
 	script := `#!/bin/sh
 OUT=""
 URL=""
-KEY=""
+CFG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --output) OUT="$2"; shift 2;;
     --openai-base-url) URL="$2"; shift 2;;
-    --openai-api-key) KEY="$2"; shift 2;;
+    --config) CFG="$2"; shift 2;;
     *) shift;;
   esac
 done
+KEY=$(sed -n 's/^openai-api-key = "\(.*\)"/\1/p' "$CFG")
 echo "Translating 1/2 pages"
 curl -sf -X POST "$URL/chat/completions" \
   -H "Authorization: Bearer $KEY" \
@@ -539,15 +541,18 @@ func TestGoEngineFormulaProtectionAndVisualPixels(t *testing.T) {
 	}
 	outDir := filepath.Join(tmp, "out")
 
+	var seenMu sync.Mutex
 	var seenInputs []string
 	res, err := TranslatePDF(context.Background(), Options{
-		InputPath:  inPath,
-		OutputDir:  outDir,
-		Engine:     EngineGo,
-		Mode:       OutputMono,
-		To:         "zh-CN",
+		InputPath: inPath,
+		OutputDir: outDir,
+		Engine:    EngineGo,
+		Mode:      OutputMono,
+		To:        "zh-CN",
 		Translator: func(_ context.Context, text, _, _ string) (string, error) {
+			seenMu.Lock()
 			seenInputs = append(seenInputs, text)
+			seenMu.Unlock()
 			return "中文译文测试段落内容，用于验证保版式 PDF 排版渲染。", nil
 		},
 	})

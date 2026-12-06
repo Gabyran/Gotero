@@ -112,6 +112,7 @@ type Result struct {
 	PagesTotal    int        `json:"pagesTotal"`
 	PagesDone     int        `json:"pagesDone"`
 	BlocksDone    int        `json:"blocksDone,omitempty"`
+	BlocksFailed  int        `json:"blocksFailed,omitempty"`
 }
 
 // NormalizeEngine normalizes user/pref engine strings to a valid EngineKind.

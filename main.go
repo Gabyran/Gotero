@@ -14,6 +14,7 @@ import (
 	"gotero/internal/ocr"
 	"gotero/internal/ocr/onnx"
 	"gotero/internal/pdf/pdfengine"
+	"gotero/internal/pdf2zh"
 	"gotero/internal/pdfapi"
 	"gotero/internal/store"
 )
@@ -89,6 +90,10 @@ func runFulltext(args []string, defaultDB string) error {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == pdf2zh.WorkerArg {
+		pdf2zh.RunWorkerMain()
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == ocr.WorkerArg {
 		if len(os.Args) > 2 && os.Args[2] == onnx.WorkerEngineFlag {
 			onnx.RunWorkerMain()
@@ -101,6 +106,7 @@ func main() {
 	if exe, err := os.Executable(); err == nil {
 		ocr.SetWorkerCommand(exe, ocr.WorkerArg)
 		onnx.SetWorkerCommand(exe, ocr.WorkerArg)
+		pdf2zh.SetWorkerCommand(exe, pdf2zh.WorkerArg)
 	}
 	if err := datadir.ApplyPending(); err != nil {
 		fmt.Fprintln(os.Stderr, "data dir:", err)

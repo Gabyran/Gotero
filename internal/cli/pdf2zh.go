@@ -118,13 +118,16 @@ func runPDF2ZHModel(e *env, args []string) int {
 		if err := parseFlagsPermissive(fs, rest); err != nil || fs.NArg() > 0 {
 			return pdf2zhUsage(e)
 		}
-		st, err := mgr.DownloadLayoutModel(e.Ctx, modelmgr.DownloadOptions{
+		st, err := mgr.EnsureAllReady(e.Ctx, modelmgr.DownloadOptions{
 			Mirror: *mirror,
-			Progress: func(p modelmgr.Progress) {
-				if !*asJSON && p.Total > 0 {
-					fmt.Fprintf(e.Stderr, "\rDocLayout-YOLO %.1f / %.1f MB", float64(p.Downloaded)/(1<<20), float64(p.Total)/(1<<20))
+		}, func(stage string, done, total int64) {
+			if !*asJSON && total > 0 {
+				label := "DocLayout-YOLO"
+				if stage == "runtime" {
+					label = "ONNX Runtime"
 				}
-			},
+				fmt.Fprintf(e.Stderr, "\r%s %.1f / %.1f MB", label, float64(done)/(1<<20), float64(total)/(1<<20))
+			}
 		})
 		if !*asJSON {
 			fmt.Fprintln(e.Stderr)
@@ -135,7 +138,7 @@ func runPDF2ZHModel(e *env, args []string) int {
 		if *asJSON {
 			return e.printJSON(st)
 		}
-		fmt.Fprintf(e.Stdout, "DocLayout-YOLO ONNX %s: %s\n", i18n.T("下载完成"), st.Dir)
+		fmt.Fprintf(e.Stdout, "DocLayout-YOLO ONNX + Runtime %s: %s\n", i18n.T("下载完成"), st.ModelRoot)
 		return 0
 	case "remove":
 		fs := flag.NewFlagSet("pdf2zh model remove", flag.ContinueOnError)
@@ -281,14 +284,24 @@ func resolveCLITranslator(e *env) (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.Op
 			}
 		}
 	}
-	svc, _ := langtr.New(langtr.Options{Provider: langtr.Edge})
-	eng := langtr.NewEngine(svc)
+	// Zero-key fallback: try Edge first, automatically fall back to Google if Edge fails.
+	edgeSvc, _ := langtr.New(langtr.Options{Provider: langtr.Edge})
+	edgeEng := langtr.NewEngine(edgeSvc)
+	googleSvc, _ := langtr.New(langtr.Options{Provider: langtr.Google})
+	googleEng := langtr.NewEngine(googleSvc)
 	trFn := func(ctx context.Context, text, from, to string) (string, error) {
-		r, err := eng.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
+		r, err := edgeEng.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
+		if err == nil && strings.TrimSpace(r.Text) != "" {
+			return r.Text, nil
+		}
+		r2, err2 := googleEng.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
+		if err2 == nil && strings.TrimSpace(r2.Text) != "" {
+			return r2.Text, nil
+		}
 		if err != nil {
 			return "", err
 		}
-		return r.Text, nil
+		return "", err2
 	}
 	return trFn, nil, pdf2zh.OpenAIConfig{}, terms
 }

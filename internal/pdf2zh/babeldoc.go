@@ -30,7 +30,9 @@ var (
 )
 
 // buildBabelDOCArgs constructs the exact BabelDOC v0.8.1 CLI argument vector.
-func buildBabelDOCArgs(opts Options, outDir, baseURL, apiKey, model, glossaryPath string) []string {
+// Secrets (API key) are passed via a 0600 TOML config file (--config) rather than
+// CLI argv so process listings (`ps`) never expose credentials.
+func buildBabelDOCArgs(opts Options, outDir, baseURL, configPath, model, glossaryPath string) []string {
 	args := []string{
 		"--files", opts.InputPath,
 		"--output", outDir,
@@ -38,9 +40,11 @@ func buildBabelDOCArgs(opts Options, outDir, baseURL, apiKey, model, glossaryPat
 		"--lang-out", BabelDOCLang(opts.To),
 		"--openai",
 		"--openai-base-url", baseURL,
-		"--openai-api-key", apiKey,
 		"--openai-model", model,
 		"--no-watermark",
+	}
+	if configPath != "" {
+		args = append(args, "--config", configPath)
 	}
 	if p := strings.TrimSpace(opts.Pages); p != "" {
 		args = append(args, "--pages", p)
@@ -132,7 +136,13 @@ func runBabelDOCEngine(ctx context.Context, opts Options, bopts BabelDOCOptions)
 		}
 	}
 
-	args := buildBabelDOCArgs(opts, tmpOut, baseURL, apiKey, model, glossaryPath)
+	configPath := filepath.Join(tmpOut, "babeldoc.toml")
+	tomlBody := fmt.Sprintf("[babeldoc]\nopenai-api-key = %q\n", apiKey)
+	if err := os.WriteFile(configPath, []byte(tomlBody), 0o600); err != nil {
+		return Result{}, fmt.Errorf("pdf2zh: write babeldoc config: %w", err)
+	}
+
+	args := buildBabelDOCArgs(opts, tmpOut, baseURL, configPath, model, glossaryPath)
 	cmdEnv := append([]string(nil), os.Environ()...)
 	cmdEnv = append(cmdEnv, "PYTHONUTF8=1", "NO_COLOR=1")
 	if hf := strings.TrimSpace(bopts.HFEndpoint); hf != "" {

@@ -29,6 +29,7 @@ type pdf2zhSettingsState struct {
 	loaded       bool
 	status       pdf2zh.EnvStatus
 	downloading  bool
+	dlStage      string
 	dlCancel     context.CancelFunc
 	dlDoneBytes  int64
 	dlTotalBytes int64
@@ -118,15 +119,14 @@ func (a *App) startPDF2ZHModelDownload() {
 	mgr := a.pdf2zhEnvMgr()
 
 	go func() {
-		_, err := mgr.DownloadLayoutModel(ctx, modelmgr.DownloadOptions{
-			Progress: func(p modelmgr.Progress) {
-				a.onUI(func() {
-					a.pdf2zhSet.dlDoneBytes = p.Downloaded
-					a.pdf2zhSet.dlTotalBytes = p.Total
-					a.invalidatePluginsUI()
-					a.invalidate()
-				})
-			},
+		_, err := mgr.EnsureAllReady(ctx, modelmgr.DownloadOptions{}, func(stage string, done, total int64) {
+			a.onUI(func() {
+				a.pdf2zhSet.dlStage = stage
+				a.pdf2zhSet.dlDoneBytes = done
+				a.pdf2zhSet.dlTotalBytes = total
+				a.invalidatePluginsUI()
+				a.invalidate()
+			})
 		})
 		cancel()
 		a.onUI(func() {
@@ -222,12 +222,23 @@ func (a *App) pdf2zhTranslator() (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.Ope
 		label = trServiceName("edge")
 	}
 	eng := langtr.NewEngine(svc)
+	var fallbackEng *langtr.Engine
+	if kind == "edge" {
+		if gSvc, gErr := langtr.New(langtr.Options{Provider: langtr.Google}); gErr == nil {
+			fallbackEng = langtr.NewEngine(gSvc)
+		}
+	}
 	trFn := func(ctx context.Context, text, from, to string) (string, error) {
 		r, err := eng.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
-		if err != nil {
-			return "", err
+		if err == nil && strings.TrimSpace(r.Text) != "" {
+			return r.Text, nil
 		}
-		return r.Text, nil
+		if fallbackEng != nil {
+			if r2, err2 := fallbackEng.Translate(ctx, langtr.Request{Text: text, From: from, To: to}); err2 == nil && strings.TrimSpace(r2.Text) != "" {
+				return r2.Text, nil
+			}
+		}
+		return "", err
 	}
 	return trFn, nil, pdf2zh.OpenAIConfig{}, terms, label
 }
@@ -238,7 +249,7 @@ func (a *App) pdf2zhModelPromptCard(c *ui.Context, keyPrefix string) {
 	if !s.loaded {
 		a.pdf2zhRefreshStatus()
 	}
-	if s.status.LayoutModelReady {
+	if s.status.ONNXActive {
 		return
 	}
 	ui.Row(c).Padding(10, 12).Gap(10).Radius(8).AlignItems(ui.Center).
@@ -246,12 +257,16 @@ func (a *App) pdf2zhModelPromptCard(c *ui.Context, keyPrefix string) {
 		ui.Icon(c, icons.Get("download")).FontSize(16).TextColor(t.Accent)
 		ui.Column(c).Grow(1).Gap(2).Children(func() {
 			ui.Text(c, tr("建议下载 DocLayout-YOLO 版面与公式识别模型（71.8 MB）")).FontSize(12).Bold()
-			desc := tr("BabelDOC 同款纯 ONNX 模型，免 Python / 免 uv；下载后可精准避开复杂公式、图表与页眉页脚。不下载也可直接用内置规则版引擎。")
+			desc := tr("BabelDOC 同款纯 ONNX 模型与运行库，免 Python / 免 uv，一键下齐即可精准识别公式、图表与段落。不下载也可直接用内置规则版引擎。")
 			if s.downloading {
+				stageName := tr("版面模型")
+				if s.dlStage == "runtime" {
+					stageName = "ONNX Runtime"
+				}
 				if s.dlTotalBytes > 0 {
-					desc = trf("正在从镜像下载并校验 SHA-256：%s / %s", biSizeText(s.dlDoneBytes), biSizeText(s.dlTotalBytes))
+					desc = trf("正在下载 %s 并校验 SHA-256：%s / %s", stageName, biSizeText(s.dlDoneBytes), biSizeText(s.dlTotalBytes))
 				} else {
-					desc = tr("正在连接镜像源下载 DocLayout-YOLO ONNX 模型…")
+					desc = trf("正在连接镜像源下载 %s…", stageName)
 				}
 			}
 			ui.Text(c, desc).FontSize(11).TextColor(t.TextMuted)
@@ -278,8 +293,8 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 		a.pdf2zhRefreshStatus()
 	}
 
-	// Opening the plugin prompts to download the DocLayout-YOLO ONNX model if missing.
-	if !s.status.LayoutModelReady {
+	// Opening the plugin prompts to download BOTH ONNX Runtime & DocLayout-YOLO model if not ready.
+	if !s.status.ONNXActive {
 		a.pdf2zhModelPromptCard(c, "pdf2zh.set")
 	}
 
