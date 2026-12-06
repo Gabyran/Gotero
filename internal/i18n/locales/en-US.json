@@ -2468,5 +2468,12 @@
   "今天": "Today",
   "保存失败：": "Save failed: ",
   "显示状态栏图标": "Show menu bar icon",
-  "也可以按住 Command 键拖出菜单栏移除": "You can also hold Command and drag the icon out of the menu bar to remove it"
+  "也可以按住 Command 键拖出菜单栏移除": "You can also hold Command and drag the icon out of the menu bar to remove it",
+  "主菜单栏": "Main Menu Bar",
+  "最小化": "Minimize",
+  "最大化": "Maximize",
+  "还原窗口": "Restore Window",
+  "关闭窗口": "Close Window",
+  "全屏": "Full Screen",
+  "退出": "Quit"
 }

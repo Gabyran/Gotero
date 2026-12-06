@@ -248,6 +248,7 @@ func (a *App) rootView(c *ui.Context) {
 
 func (a *App) tabShortcuts(c *ui.Context) {
 	ts := a.tabs()
+	c.OnShortcut(ui.Cmd, ui.KeyComma, a.triggerSettings)
 	c.OnShortcut(ui.Cmd, ui.KeyW, a.closeActiveTab)
 	c.OnShortcut(ui.Cmd, ui.KeyP, a.printReader)
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyT, a.undoCloseTab)
