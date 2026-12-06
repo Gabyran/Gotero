@@ -297,6 +297,9 @@ func (a *App) ready() {
 	a.startSingleInstanceWatch()
 	a.startParts()
 	a.startWebDAVSync()
+	if os.Getenv("GOTERO_SHOTS") == "" && os.Getenv("GOTERO_SHOTS_PARTS") == "" {
+		a.startAutoUpdateCheck()
+	}
 	if st := a.currentStore(); st != nil {
 		a.bg(func() { st.WarmFind() })
 	}
@@ -308,6 +311,7 @@ func (a *App) ready() {
 			a.tray.Destroy()
 		}
 		a.closeAllTabs()
+		a.stopAutoUpdateCheck()
 		a.stopWebDAVSync()
 		a.stopParts()
 		a.cancelFindPDF()
