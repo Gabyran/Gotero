@@ -594,7 +594,7 @@ func (r *flowReader) attachInput(c *ui.Context, el ui.Element) {
 				r.onBodyPress(c, ev)
 			}
 		case ui.InputPointerMove:
-			if ev.Button < 0 {
+			if ev.Button < 0 && r.selDrag {
 				r.onBodyRelease()
 			}
 		}
@@ -603,6 +603,17 @@ func (r *flowReader) attachInput(c *ui.Context, el ui.Element) {
 }
 
 func (r *flowReader) onBodyRelease() { r.releaseSeen = true }
+
+func (r *flowReader) cancelBodyPress() {
+	r.pendingPress = 0
+	r.releaseSeen = false
+	r.selDrag = false
+	r.liveTool = 0
+	r.liveSig = ""
+	r.lastSelSig = ""
+	r.discardDraft()
+	r.clearSelection()
+}
 
 func flowToolKind(tool int) string {
 	if tool == toolUnderline {

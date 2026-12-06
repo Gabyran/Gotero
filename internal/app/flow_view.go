@@ -42,6 +42,10 @@ func (r *flowReader) view(c *ui.Context) {
 		if ev.Kind != ui.InputPointerUp || ev.Button != 0 {
 			return
 		}
+		if ev.Canceled {
+			r.cancelBodyPress()
+			return
+		}
 		r.onBodyRelease()
 	})
 	r.autosave()

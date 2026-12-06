@@ -36,19 +36,31 @@ func (a *App) loadDupGroups() {
 			a.dupOf[id] = g
 		}
 	}
-	a.setDupCount(n)
+	a.mu.Lock()
+	a.dupSeq++
+	a.cDup = n
+	a.mu.Unlock()
 }
 
 func (a *App) refreshDupCount() <-chan struct{} {
 	st := a.st
+	a.mu.Lock()
+	a.dupSeq++
+	seq := a.dupSeq
+	find := a.dupFindFn
+	a.mu.Unlock()
+
 	done := make(chan struct{})
-	if st == nil {
-		close(done)
-		return done
+	if find == nil {
+		if st == nil {
+			close(done)
+			return done
+		}
+		find = st.FindDuplicates
 	}
 	go func() {
 		defer close(done)
-		groups, err := st.FindDuplicates(0)
+		groups, err := find(0)
 		if err != nil {
 			return
 		}
@@ -56,7 +68,15 @@ func (a *App) refreshDupCount() <-chan struct{} {
 		for _, g := range groups {
 			n += len(g)
 		}
-		a.setDupCount(n)
+		a.mu.Lock()
+		latest := seq == a.dupSeq
+		if latest {
+			a.cDup = n
+		}
+		a.mu.Unlock()
+		if !latest {
+			return
+		}
 		if win := a.win; win != nil {
 			win.Update(func() {})
 		}

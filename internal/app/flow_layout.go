@@ -275,6 +275,26 @@ func (r *flowReader) topBlockFromRects() (int, ui.Rect, bool) {
 	return bestRow - 1, best, true
 }
 
+func (r *flowReader) topBlockOffset() (block, off int, ok bool) {
+	block, rect, ok := r.topBlock()
+	if !ok {
+		return 0, 0, false
+	}
+	if r.framed {
+		p := r.currentPos()
+		return p.Block, p.Offset, true
+	}
+	if r.listRect.H > 0 && rect.H > 0 {
+		if intra := float64(r.listRect.Y - rect.Y); intra > 0 {
+			if total := r.blockRunes(block); total > 0 {
+				frac := clampF(float32(intra/float64(rect.H)), 0, 1)
+				off = int(frac*float32(total) + 0.5)
+			}
+		}
+	}
+	return block, off, true
+}
+
 func (r *flowReader) jumpTarget(p *flowPos) (float32, bool) {
 	if r.layout == nil || p.Block < 0 || p.Block >= len(r.layout.heights) {
 		return 0, false

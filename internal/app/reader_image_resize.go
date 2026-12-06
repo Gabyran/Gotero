@@ -40,6 +40,7 @@ type imageResize struct {
 	start  nreader.Point
 	orig   pdfapi.Rect
 	rect   pdfapi.Rect
+	moved  bool
 }
 
 func imageHandlePoints(dr ui.Rect) [8]nreader.Point {
@@ -140,6 +141,12 @@ func (r *nativeReader) imageResizeMove(pt nreader.Point) {
 	if !s.active || r.layout == nil {
 		return
 	}
+	if !s.moved {
+		if math.Hypot(float64(pt.X-s.start.X), float64(pt.Y-s.start.Y)) <= float64(r.gestureSlopPt()) {
+			return
+		}
+		s.moved = true
+	}
 	box := r.layout.Pages[s.page]
 	s.rect = resizeImageRect(s.orig, s.handle, pt.X-s.start.X, pt.Y-s.start.Y, box.Points.W, box.Points.H)
 }
@@ -151,7 +158,7 @@ func (r *nativeReader) cancelImageResize() {
 func (r *nativeReader) imageResizeCommit() {
 	s := r.imgResize
 	r.imgResize = imageResize{}
-	if !s.active {
+	if !s.active || !s.moved {
 		return
 	}
 	prev := r.annotBefore(s.key)

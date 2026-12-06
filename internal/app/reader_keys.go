@@ -109,13 +109,12 @@ func (r *nativeReader) setSpread(mode int) {
 }
 
 func (r *nativeReader) cancelAction() bool {
-	busy := !r.sel.Empty() || r.tool != toolSelect || r.active != "" || r.dragInk || r.imgSel || r.drag
-	r.sel = nreader.Selection{}
-	r.drag = false
+	busy := !r.sel.Empty() || r.tool != toolSelect || r.active != "" || r.dragInk || r.imgSel || r.drag ||
+		r.erase.active || r.textDrag.active || r.noteDrag.active || r.imgResize.active
 	r.tool = toolSelect
 	r.active = ""
-	r.dragInk, r.ink = false, nil
-	r.imgSel = false
+	r.eraser = eraserCursor{}
+	r.cancelGesture()
 	return busy
 }
 

@@ -252,7 +252,7 @@ func (r *nativeReader) zoomPresetMenu(c *ui.Context, t *ui.Theme) {
 	}
 	hoverFade(btn, hovered)
 	btn.Children(func() {
-		ui.Text(c, fmt.Sprintf("%d%%", int(r.zoom*100+0.5))).FontSize(12).TextColor(t.Text).SingleLine()
+		ui.Text(c, fmt.Sprintf("%d%%", int(r.zoom*100+0.5))).FontSize(12).FontFeatures("tnum").TextColor(t.Text).SingleLine()
 		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
 	})
 	btn.PopoverMenuButton(func(m *ui.Menu) {

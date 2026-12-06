@@ -559,6 +559,7 @@ func (a *App) loadTab(tab *readerTab) error {
 		ts.limited = true
 		ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 64)))
 	}
+	a.biRestore(tab)
 	return nil
 }
 
@@ -727,6 +728,9 @@ func (a *App) unloadIdle() {
 	var loaded []*readerTab
 	for _, t := range ts.list {
 		if t.r != nil && t != ts.cur {
+			if t.r.aiKeepLoaded() {
+				continue
+			}
 			loaded = append(loaded, t)
 		}
 	}

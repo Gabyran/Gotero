@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
@@ -25,22 +24,25 @@ const (
 )
 
 type essState struct {
-	statusOpen bool
-	statusFor  int64
-	starRects  map[int64][]essStar
-	remDownID  int64
-	remDownAt  time.Time
-	filter     int
-	remID      int64
-	remDraft   string
-	remSeen    bool
-	skipOpen   bool
-	vgs        []columnView
-	vgCur      string
-	vgEdit     bool
-	vgName     string
-	vgMode     string
-	vgTarget   string
+	statusOpen     bool
+	statusFor      int64
+	starRects      map[int64][]essStar
+	cellDownID     int64
+	cellDownCol    int
+	cellDownX      float32
+	cellDownY      float32
+	cellDownClicks int
+	filter         int
+	remID          int64
+	remDraft       string
+	remSeen        bool
+	skipOpen       bool
+	vgs            []columnView
+	vgCur          string
+	vgEdit         bool
+	vgName         string
+	vgMode         string
+	vgTarget       string
 }
 
 func essTagName(v any) string {

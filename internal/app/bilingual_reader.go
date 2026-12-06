@@ -300,8 +300,11 @@ type biDoc struct {
 
 	cropSem chan struct{}
 
-	syncPage int
-	flow     *flowReader
+	syncPage   int
+	flow       *flowReader
+	restorePos *flowPos
+	savedSig   string
+	savedAt    time.Time
 
 	blockRB   []int
 	blockPage []int
@@ -360,6 +363,21 @@ func (d *biDoc) close() {
 	if d == nil {
 		return
 	}
+	d.saveState()
+	if d.mode != biModePDF && d.flow != nil && d.tab != nil && d.tab.r != nil {
+		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
+			if d.tab.r.layout != nil {
+				d.tab.r.jumpTo(d.blockPage[i])
+			} else {
+				d.tab.r.openPage = d.blockPage[i]
+				if d.tab.r.pending != nil {
+					d.tab.r.pending.page = d.blockPage[i]
+					d.tab.r.pending.top = nil
+					d.tab.r.pending.left = nil
+				}
+			}
+		}
+	}
 	d.cancel()
 	if d.job != nil {
 		d.job.Close()
@@ -377,7 +395,13 @@ func (d *biDoc) setMode(m biMode) {
 	}
 	prev := d.mode
 	if prev == biModePDF && d.tab.r != nil {
-		d.syncPage = d.tab.r.currentPage()
+		if d.tab.r.layout != nil {
+			d.syncPage = d.tab.r.currentPage()
+		} else if d.tab.r.pending != nil {
+			d.syncPage = d.tab.r.pending.page
+		} else if d.tab.page > 0 {
+			d.syncPage = d.tab.page
+		}
 		if d.flow != nil {
 			d.jumpToPage(d.syncPage)
 		}
@@ -398,6 +422,7 @@ func (d *biDoc) setMode(m biMode) {
 	if d.flow != nil && (prev == biModeDual || m == biModeDual) {
 		d.flow.relayout()
 	}
+	d.saveState()
 	d.wake()
 }
 
@@ -700,22 +725,59 @@ func (d *biDoc) applyFullUpgrade() {
 	d.mu.Unlock()
 
 	anchorPage := d.syncPage
+	anchorOrd := 0
+	anchorOff := 0
+	haveAnchor := false
 	if d.flow != nil {
-		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
-			anchorPage = d.blockPage[i]
+		topIdx := -1
+		if d.flow.jump != nil && d.flow.jump.Block >= 0 && d.flow.jump.Block < len(d.blockPage) {
+			topIdx = d.flow.jump.Block
+			anchorOff = max(0, d.flow.jump.Offset)
+			haveAnchor = true
+		} else if i, off, ok := d.flow.topBlockOffset(); ok && i >= 0 && i < len(d.blockPage) {
+			topIdx = i
+			anchorOff = max(0, off)
+			haveAnchor = true
 		}
-		d.flow.replaceReflowDoc(fullDoc, 0)
-		d.mapBlocks()
-		targetBlock := 0
-		if anchorPage > 0 {
-			for i, p := range d.blockPage {
-				if p >= anchorPage {
-					targetBlock = i
-					break
+		if haveAnchor {
+			anchorPage = d.blockPage[topIdx]
+			for j := 0; j < topIdx; j++ {
+				if d.blockPage[j] == anchorPage {
+					anchorOrd++
 				}
 			}
 		}
-		d.flow.jump = &flowPos{Chapter: 0, Block: targetBlock}
+		d.flow.replaceReflowDoc(fullDoc, 0)
+		d.flow.scroll.MaxY = 0
+		d.mapBlocks()
+		targetBlock := 0
+		if haveAnchor || anchorPage > 0 {
+			count := 0
+			lastOnPage := -1
+			firstGE := -1
+			foundExact := false
+			for i, p := range d.blockPage {
+				if p == anchorPage {
+					if count == anchorOrd {
+						targetBlock = i
+						foundExact = true
+						break
+					}
+					lastOnPage = i
+					count++
+				} else if p > anchorPage && firstGE < 0 {
+					firstGE = i
+				}
+			}
+			if !foundExact {
+				if lastOnPage >= 0 {
+					targetBlock = lastOnPage
+				} else if firstGE >= 0 {
+					targetBlock = firstGE
+				}
+			}
+		}
+		d.flow.jump = &flowPos{Chapter: 0, Block: targetBlock, Offset: anchorOff}
 		d.vpFirst, d.vpLast = -1, -1
 		d.prefSig = ""
 		if d.job != nil {
@@ -786,7 +848,16 @@ func (d *biDoc) ensureFlow() bool {
 	}
 	d.flow = f
 	d.mapBlocks()
-	d.jumpToPage(d.syncPage)
+	if d.restorePos != nil {
+		rp := *d.restorePos
+		d.restorePos = nil
+		if n := len(d.flow.blocks()); n > 0 {
+			rp.Block = clampInt(rp.Block, 0, n-1)
+			d.flow.jump = &rp
+		}
+	} else {
+		d.jumpToPage(d.syncPage)
+	}
 	return true
 }
 
@@ -923,6 +994,9 @@ func (d *biDoc) buildUnits(whole bool) {
 }
 
 func (d *biDoc) onViewport(first, last int) {
+	if d.flow != nil && time.Since(d.savedAt) >= 2*time.Second {
+		d.saveState()
+	}
 	if d.job == nil || d.mode != biModeDual {
 		return
 	}

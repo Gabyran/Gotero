@@ -10,8 +10,6 @@ import (
 	"gotero/internal/pdfapi"
 )
 
-const noteDragThreshold = 4
-
 type noteDrag struct {
 	active bool
 	key    string
@@ -78,7 +76,7 @@ func (r *nativeReader) noteDragMove(pt nreader.Point) {
 		return
 	}
 	if !d.moved {
-		if math.Hypot(float64(pt.X-d.start.X), float64(pt.Y-d.start.Y)) <= noteDragThreshold {
+		if math.Hypot(float64(pt.X-d.start.X), float64(pt.Y-d.start.Y)) <= float64(r.gestureSlopPt()) {
 			return
 		}
 		d.moved = true

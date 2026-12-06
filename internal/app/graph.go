@@ -55,9 +55,10 @@ type graphState struct {
 	sel         int64
 	hover       int
 	drag        bool
+	downX       float32
+	downY       float32
 	lastX       float32
 	lastY       float32
-	moved       float32
 	drawn       ui.Rect
 	fitted      bool
 }
@@ -419,8 +420,8 @@ func (a *App) graphInput(c *ui.Context) func(ev ui.InputEvent) bool {
 				return false
 			}
 			g.drag = true
+			g.downX, g.downY = ev.X, ev.Y
 			g.lastX, g.lastY = ev.X, ev.Y
-			g.moved = 0
 			return true
 		case ui.InputPointerMove:
 			if g.drag && ev.Button == 0 {
@@ -428,7 +429,6 @@ func (a *App) graphInput(c *ui.Context) func(ev ui.InputEvent) bool {
 				g.lastX, g.lastY = ev.X, ev.Y
 				g.panX -= dx / g.zoom
 				g.panY -= dy / g.zoom
-				g.moved += float32(math.Abs(float64(dx))) + float32(math.Abs(float64(dy)))
 				a.invalidate()
 				return true
 			}
@@ -442,7 +442,11 @@ func (a *App) graphInput(c *ui.Context) func(ev ui.InputEvent) bool {
 				return false
 			}
 			g.drag = false
-			if g.moved > 4 {
+			if ev.Canceled {
+				return true
+			}
+			dx, dy := ev.X-g.downX, ev.Y-g.downY
+			if dx*dx+dy*dy > gestureSlopPx*gestureSlopPx {
 				return true
 			}
 			hit := a.graphNodeAt(ev.X, ev.Y)

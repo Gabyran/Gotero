@@ -343,32 +343,63 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 	if a.ocrJobs[job.key] != job {
 		return
 	}
-	job.state, job.msg = out.state, out.msg
-	job.ocrPages, job.skipped = out.ocrPages, out.skipped
-	var released []*nativeReader
-	var biModes map[*readerTab]biMode
-	if out.data != nil {
+	if out.data == nil {
+		a.ocrFinishUI(job, out.state, out.msg, out.ocrPages, out.skipped, false, nil, nil)
+		return
+	}
+	a.bg(func() {
 		cur, err := os.ReadFile(job.path)
 		if err != nil || sha256.Sum256(cur) != job.sum {
-			job.state, job.msg = ocrFailed, ocrChangedMsg
-		} else {
-			biModes = a.resetBilingualForPath(job.path)
-			released = a.releaseReaderDocsForPath(job.path, nil)
-			if err := replaceAttachmentFile(job.path, out.data); err != nil {
-				job.state, job.msg = ocrFailed, ocrFailMsg
-			} else {
-				job.written = true
+			a.onUI(func() {
+				a.ocrFinishUI(job, ocrFailed, ocrChangedMsg, out.ocrPages, out.skipped, false, nil, nil)
+			})
+			return
+		}
+		a.onUI(func() {
+			if a.ocrJobs[job.key] != job {
+				return
+			}
+			biModes := a.resetBilingualForPath(job.path)
+			released := a.releaseReaderDocsForPath(job.path, nil)
+			a.bg(func() {
+				state, msg, written := out.state, out.msg, false
+				if err := replaceAttachmentFile(job.path, out.data); err != nil {
+					state, msg = ocrFailed, ocrFailMsg
+				} else {
+					written = true
+				}
+				if written {
+					if err := a.updateOCRFulltext(job.attID, out.fulltext); err != nil {
+						msg = tr("识别完成，但全文索引没更新：") + err.Error()
+					}
+				}
+				a.onUI(func() {
+					a.ocrFinishUI(job, state, msg, out.ocrPages, out.skipped, written, released, biModes)
+				})
+			})
+		})
+	})
+}
+
+func (a *App) ocrFinishUI(job *ocrJob, state int, msg string, ocrPages, skipped int, written bool, released []*nativeReader, biModes map[*readerTab]biMode) {
+	if a.ocrJobs[job.key] != job {
+		for _, rd := range released {
+			if !rd.closed {
+				_ = rd.reopenDocument()
 			}
 		}
+		a.restoreBilingualModes(biModes)
+		return
 	}
-	if job.written {
-		if err := a.updateOCRFulltext(job.attID, out.fulltext); err != nil {
-			job.msg = tr("识别完成，但全文索引没更新：") + err.Error()
-		}
-	}
+	job.state, job.msg = state, msg
+	job.ocrPages, job.skipped = ocrPages, skipped
+	job.written = written
 	tab := a.ocrTab(job.key)
 	if tab == nil {
 		for _, rd := range released {
+			if rd.closed {
+				continue
+			}
 			_ = rd.reopenDocument()
 			if job.written {
 				rd.ocrScanned = false
@@ -377,34 +408,41 @@ func (a *App) ocrDone(job *ocrJob, out ocrOutcome) {
 		a.restoreBilingualModes(biModes)
 		a.setStatus(ocrDoneText(job))
 		delete(a.ocrJobs, job.key)
+		a.invalidate()
 		return
 	}
 	if !job.written {
 		for _, rd := range released {
+			if rd.closed {
+				continue
+			}
 			if rerr := rd.reopenDocument(); rerr != nil {
 				rd.status = tr("重新打开失败：") + rerr.Error()
 			}
 		}
 		a.restoreBilingualModes(biModes)
+		a.invalidate()
 		return
 	}
 	r := tab.r
 	page := r.currentPage()
 	if err := r.reopenDocument(); err != nil {
 		for _, rd := range released {
-			if rd != r {
+			if rd != r && !rd.closed {
 				_ = rd.reopenDocument()
 			}
 		}
 		a.restoreBilingualModes(biModes)
 		r.status = tr("文字已写进 PDF，但刷新失败，关掉这个标签再打开就行")
 		r.ocrScanned = false
+		a.invalidate()
 		return
 	}
 	r.reopenAttachmentTabs()
 	r.openPage = page
 	r.ocrScanned = false
 	a.restoreBilingualModes(biModes)
+	a.invalidate()
 }
 
 func (a *App) resetBilingualForPath(path string) map[*readerTab]biMode {
