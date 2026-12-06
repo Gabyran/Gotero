@@ -3,58 +3,11 @@ package app
 import (
 	"context"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
-
-type addLookupState struct {
-	mu   sync.Mutex
-	busy bool
-}
-
-var (
-	addLookupsMu sync.Mutex
-	addLookups   = map[*App]*addLookupState{}
-)
-
-func (a *App) addLookupState() *addLookupState {
-	addLookupsMu.Lock()
-	defer addLookupsMu.Unlock()
-	st := addLookups[a]
-	if st == nil {
-		st = &addLookupState{}
-		addLookups[a] = st
-	}
-	return st
-}
-
-func (a *App) addBusy() bool {
-	st := a.addLookupState()
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.busy
-}
-
-func (a *App) tryStartAddLookup() bool {
-	st := a.addLookupState()
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if st.busy {
-		return false
-	}
-	st.busy = true
-	return true
-}
-
-func (a *App) finishAddLookup() {
-	st := a.addLookupState()
-	st.mu.Lock()
-	st.busy = false
-	st.mu.Unlock()
-}
 
 func (a *App) importFile() {
 	paths, err := a.openDialog(mygo.OpenDialogOptions{
@@ -96,12 +49,11 @@ func (a *App) openAdd() {
 
 func (a *App) addView(c *ui.Context) {
 	t := c.Theme()
-	busy := a.addBusy()
 	ui.Column(c).Fill().Padding(18).Gap(10).Children(func() {
 		ui.Text(c, "DOI / ISBN").FontSize(12).Bold()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c.Key("add-id"), &a.addID).Grow(1).Placeholder("10.1038/… 或 978-…")
-			if ui.Button(c.Key("add-submit"), "添加").Disabled(busy).Clicked() {
+			if ui.Button(c.Key("add-submit"), "添加").Disabled(a.addBusy).Clicked() {
 				a.lookup()
 			}
 		})
@@ -115,7 +67,7 @@ func (a *App) addView(c *ui.Context) {
 }
 
 func (a *App) lookup() {
-	if a.addBusy() {
+	if a.addBusy {
 		return
 	}
 	id := strings.TrimSpace(a.addID)
@@ -126,9 +78,7 @@ func (a *App) lookup() {
 		}
 		return
 	}
-	if !a.tryStartAddLookup() {
-		return
-	}
+	a.addBusy = true
 	a.addMsg = "查询中…"
 	if a.addWin != nil {
 		a.addWin.Invalidate()
@@ -155,7 +105,7 @@ func (a *App) lookup() {
 			}
 		}
 		a.onUI(func() {
-			a.finishAddLookup()
+			a.addBusy = false
 			a.addMsg = msg
 			if a.addWin != nil {
 				a.addWin.Invalidate()

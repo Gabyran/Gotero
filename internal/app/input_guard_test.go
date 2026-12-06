@@ -120,7 +120,7 @@ func TestLookupGuardEmptyIDDoesNotLock(t *testing.T) {
 	if a.addMsg != "先填 DOI 或 ISBN" {
 		t.Fatalf("addMsg = %q, want %q", a.addMsg, "先填 DOI 或 ISBN")
 	}
-	if a.addBusy() {
+	if a.addBusy {
 		t.Fatal("empty lookup left busy=true")
 	}
 }
@@ -284,9 +284,7 @@ func TestDupCountIgnoresStaleResult(t *testing.T) {
 	releaseFirst := make(chan struct{})
 	var call atomic.Int32
 
-	ds := a.dupState()
-	ds.mu.Lock()
-	ds.findFn = func(int) ([][]int64, error) {
+	a.dupFindFn = func(int) ([][]int64, error) {
 		n := call.Add(1)
 		if n == 1 {
 			close(firstStarted)
@@ -295,7 +293,6 @@ func TestDupCountIgnoresStaleResult(t *testing.T) {
 		}
 		return [][]int64{{10, 11}}, nil // count = 2 (latest)
 	}
-	ds.mu.Unlock()
 
 	done1 := a.refreshDupCount()
 	select {

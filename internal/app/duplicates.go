@@ -1,34 +1,10 @@
 package app
 
 import (
-	"sync"
-
 	"gotero/internal/store"
 )
 
 const dupName = "重复条目"
-
-type dupState struct {
-	mu     sync.Mutex
-	seq    uint64
-	findFn func(int) ([][]int64, error)
-}
-
-var (
-	dupStatesMu sync.Mutex
-	dupStates   = map[*App]*dupState{}
-)
-
-func (a *App) dupState() *dupState {
-	dupStatesMu.Lock()
-	defer dupStatesMu.Unlock()
-	ds := dupStates[a]
-	if ds == nil {
-		ds = &dupState{}
-		dupStates[a] = ds
-	}
-	return ds
-}
 
 func (a *App) isDuplicates() bool {
 	return a.cur.kind == "lib" && a.cur.id == store.CollDuplicates
@@ -60,21 +36,19 @@ func (a *App) loadDupGroups() {
 			a.dupOf[id] = g
 		}
 	}
-	ds := a.dupState()
-	ds.mu.Lock()
-	ds.seq++
-	a.setDupCount(n)
-	ds.mu.Unlock()
+	a.mu.Lock()
+	a.dupSeq++
+	a.cDup = n
+	a.mu.Unlock()
 }
 
 func (a *App) refreshDupCount() <-chan struct{} {
 	st := a.st
-	ds := a.dupState()
-	ds.mu.Lock()
-	ds.seq++
-	seq := ds.seq
-	find := ds.findFn
-	ds.mu.Unlock()
+	a.mu.Lock()
+	a.dupSeq++
+	seq := a.dupSeq
+	find := a.dupFindFn
+	a.mu.Unlock()
 
 	done := make(chan struct{})
 	if find == nil {
@@ -94,12 +68,12 @@ func (a *App) refreshDupCount() <-chan struct{} {
 		for _, g := range groups {
 			n += len(g)
 		}
-		ds.mu.Lock()
-		latest := seq == ds.seq
+		a.mu.Lock()
+		latest := seq == a.dupSeq
 		if latest {
-			a.setDupCount(n)
+			a.cDup = n
 		}
-		ds.mu.Unlock()
+		a.mu.Unlock()
 		if !latest {
 			return
 		}
