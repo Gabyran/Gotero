@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0-beta.1 or v0.1.0; empty uses v<mygo.json version>)"
+        description: "Release tag (e.g. v0.1.3 or v0.1.3-beta.1; empty uses v<mygo.json version>)"
         required: false
         default: ""
         type: string
@@ -16,8 +16,13 @@ on:
         required: false
         default: false
         type: boolean
+      draft:
+        description: "Leave GitHub Release as Draft instead of auto-publishing after all uploads succeed"
+        required: false
+        default: false
+        type: boolean
       dry_run:
-        description: "Dry run: validate & build all platforms without creating a Draft Release"
+        description: "Dry run: validate & build all platforms without uploading or publishing"
         required: false
         default: true
         type: boolean
@@ -30,21 +35,19 @@ permissions:
   contents: read
 
 jobs:
-  preflight:
-    name: Preflight & Browser Extensions
+  # Fast metadata + browser extension packaging (~12s, Node only) so the 4
+  # platform builds start immediately without waiting for Go vet / doccheck.
+  prepare:
+    name: Prepare Metadata & Browser Extensions
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
       dry_run: ${{ steps.meta.outputs.dry_run }}
+      auto_publish: ${{ steps.meta.outputs.auto_publish }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
 
       - uses: actions/setup-node@v4
         with:
@@ -57,11 +60,13 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_DRAFT: ${{ inputs.draft }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ "$EVENT_NAME" = "push" ]; then
             TAG="$REF_NAME"
             DRY_RUN="false"
+            AUTO_PUBLISH="true"
           else
             TAG="${INPUT_TAG}"
             if [ -z "$TAG" ]; then
@@ -69,6 +74,11 @@ jobs:
               TAG="v${BASE_VERSION}"
             fi
             DRY_RUN="${INPUT_DRY_RUN:-true}"
+            if [ "${INPUT_DRAFT:-false}" = "true" ]; then
+              AUTO_PUBLISH="false"
+            else
+              AUTO_PUBLISH="true"
+            fi
           fi
 
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]]; then
@@ -88,18 +98,10 @@ jobs:
             echo "version=$VERSION"
             echo "prerelease=$PRERELEASE"
             echo "dry_run=$DRY_RUN"
+            echo "auto_publish=$AUTO_PUBLISH"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Resolved release metadata: tag=$TAG version=$VERSION prerelease=$PRERELEASE dry_run=$DRY_RUN"
-
-      - name: ADR & PRD doccheck
-        run: go test -count=1 ./internal/doccheck
-
-      - name: Redline scan (no WebView / hidden window)
-        run: go test -count=1 .
-
-      - name: Go vet (exclude third_party)
-        run: go list ./... | grep -v third_party | xargs go vet
+          echo "Resolved release metadata: tag=$TAG version=$VERSION prerelease=$PRERELEASE dry_run=$DRY_RUN auto_publish=$AUTO_PUBLISH"
 
       - name: Extension build, no-eval gate & tests
         working-directory: extension
@@ -122,10 +124,32 @@ jobs:
           retention-days: 30
           path: extension-dist/*
 
+  # Runs in parallel with prepare + build-release; publish requires gate green.
+  gate:
+    name: Doccheck, Redline & Go Vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: ADR & PRD doccheck
+        run: go test -count=1 ./internal/doccheck
+
+      - name: Redline scan (no WebView / hidden window)
+        run: go test -count=1 .
+
+      - name: Go vet (exclude third_party)
+        run: go list ./... | grep -v third_party | xargs go vet
+
   build-release:
     name: Build Release (${{ matrix.platform }})
-    needs: [preflight]
+    needs: [prepare]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -170,7 +194,7 @@ jobs:
 
       - name: Sync release version into mygo.json (build-time only)
         env:
-          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           tmp_json="$(mktemp)"
           jq --arg v "$RELEASE_VERSION" '.version = $v' mygo.json > "$tmp_json"
@@ -234,12 +258,32 @@ jobs:
           MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
+          set -euo pipefail
+          staple_validate() {
+            local target="$1"
+            for attempt in 1 2 3; do
+              if xcrun stapler validate "$target"; then
+                return 0
+              fi
+              echo "::warning::stapler validate $target failed (attempt $attempt); retrying..."
+              sleep $((attempt * 10))
+            done
+            echo "::warning::stapler validate $target could not reach Apple CloudKit; relying on strict codesign verification."
+          }
+
           if [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-            go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY"
+            for attempt in 1 2; do
+              if go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY"; then
+                break
+              fi
+              [ "$attempt" -lt 2 ] || exit 1
+              echo "::warning::macOS build/sign/notarize failed (attempt $attempt); retrying in 20s..."
+              sleep 20
+            done
             codesign --verify --deep --strict --verbose=2 build/darwin-universal/Gotero.app
-            xcrun stapler validate build/darwin-universal/Gotero.app
+            staple_validate build/darwin-universal/Gotero.app
             for dmg in build/darwin-universal/*.dmg; do
-              xcrun stapler validate "$dmg"
+              staple_validate "$dmg"
             done
           elif [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_SIGNING_IDENTITY" ]; then
             go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY" -skip-notarize
@@ -253,7 +297,7 @@ jobs:
         if: startsWith(matrix.platform, 'windows/')
         env:
           PLATFORM: ${{ matrix.platform }}
-          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           go tool mygo build -platform "$PLATFORM"
@@ -312,20 +356,31 @@ jobs:
             build/**
             !build/darwin-universal/Gotero.app/**
 
-  publish-draft:
-    name: Publish Draft Release
-    needs: [preflight, build-release]
-    if: needs.preflight.outputs.dry_run != 'true'
+  publish:
+    name: Publish Release
+    needs: [prepare, gate, build-release]
+    if: needs.prepare.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Download build and extension artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-staging
+
+      - name: Resolve release notes (CHANGELOG.md -> optional DeepSeek -> structured commits)
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          bash scripts/release-notes.sh "$RELEASE_TAG" HEAD "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
 
       - name: Collect release assets and generate SHA256SUMS.txt
         env:
@@ -375,32 +430,106 @@ jobs:
           ls -lh release-assets-github/
           echo "GH_ASSET_DIR=release-assets-github" >> "$GITHUB_ENV"
 
-      - name: Create Draft GitHub Release (primary repository)
+      # Upload to R2 BEFORE publishing GitHub Release so installers & update
+      # manifests are live on dl.gotero.org the moment the release goes public.
+      - name: Upload release assets & update manifests to Cloudflare R2 (parallel)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_ENDPOINT" ]; then
+            echo "R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_ENDPOINT not configured; skipping R2 upload."
+            exit 0
+          fi
+
+          BUCKET="${R2_BUCKET:-gotero-releases}"
+          export AWS_DEFAULT_REGION="auto"
+          export BUCKET R2_ENDPOINT RELEASE_TAG
+
+          upload_one() {
+            local f="$1"
+            local base dst cc
+            base="$(basename "$f")"
+            case "$base" in
+              SHA256SUMS.txt)
+                dst="s3://${BUCKET}/releases/${RELEASE_TAG}/${base}"
+                cc="public, max-age=300"
+                ;;
+              *)
+                dst="s3://${BUCKET}/${base}"
+                cc="public, max-age=31536000, immutable"
+                ;;
+            esac
+            for try in 1 2 3; do
+              if aws s3 cp "$f" "$dst" --endpoint-url "$R2_ENDPOINT" --cache-control "$cc" --only-show-errors; then
+                echo "R2 uploaded: $base"
+                return 0
+              fi
+              echo "::warning::R2 upload $base failed (try $try)"
+              sleep $((try * 5))
+            done
+            echo "::error::R2 upload permanently failed for $base"
+            return 1
+          }
+          export -f upload_one
+
+          # 1. Upload immutable archives, installers, extensions & checksums in parallel (up to 6 streams)
+          find release-assets -maxdepth 1 -type f ! -name 'update-*.json' -print0 \
+            | xargs -0 -n 1 -P 6 bash -c 'upload_one "$1"' _
+
+          # 2. Upload signed update manifests last so clients never see a manifest before its archive exists
+          for f in release-assets/update-*.json; do
+            [ -e "$f" ] || continue
+            base="$(basename "$f")"
+            for try in 1 2 3; do
+              if aws s3 cp "$f" "s3://${BUCKET}/releases/${RELEASE_TAG}/${base}" \
+                   --endpoint-url "$R2_ENDPOINT" \
+                   --content-type "application/json" \
+                   --cache-control "public, max-age=300" \
+                   --only-show-errors \
+                 && aws s3 cp "$f" "s3://${BUCKET}/${base}" \
+                   --endpoint-url "$R2_ENDPOINT" \
+                   --content-type "application/json" \
+                   --cache-control "public, max-age=60" \
+                   --only-show-errors; then
+                echo "R2 manifest updated: $base"
+                break
+              fi
+              [ "$try" -lt 3 ] || exit 1
+              sleep $((try * 5))
+            done
+          done
+
+      - name: Upload & publish GitHub Release (primary repository)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
-          IS_PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          AUTO_PUBLISH: ${{ needs.prepare.outputs.auto_publish }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          NOTES_FILE="$(mktemp)"
-          if [ -f CHANGELOG.md ]; then
-            awk -v ver="$RELEASE_VERSION" '
-              /^##[[:space:]]+/ {
-                if (in_sec) exit
-                h = $2
-                gsub(/^\[|\].*$/, "", h)
-                sub(/^v/, "", h)
-                if (h == ver) { in_sec=1; next }
-              }
-              in_sec { print }
-            ' CHANGELOG.md > "$NOTES_FILE"
-          fi
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
 
-          PRERELEASE_FLAG=""
+          retry_gh() {
+            for try in 1 2 3; do
+              if gh "$@"; then
+                return 0
+              fi
+              echo "::warning::gh $* failed (try $try); retrying..."
+              sleep $((try * 15))
+            done
+            return 1
+          }
+
+          PRERELEASE_FLAG=()
           if [ "$IS_PRERELEASE" = "true" ]; then
-            PRERELEASE_FLAG="--prerelease"
+            PRERELEASE_FLAG=(--prerelease)
           fi
 
           if ! gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
@@ -409,10 +538,8 @@ jobs:
               --repo "$REPO"
               --draft
               --title "Gotero $RELEASE_TAG"
+              "${PRERELEASE_FLAG[@]}"
             )
-            if [ -n "$PRERELEASE_FLAG" ]; then
-              CREATE_ARGS+=("$PRERELEASE_FLAG")
-            fi
             if ! git rev-parse "$RELEASE_TAG" >/dev/null 2>&1; then
               CREATE_ARGS+=(--target "$COMMIT_SHA")
             fi
@@ -421,7 +548,11 @@ jobs:
             else
               CREATE_ARGS+=(--generate-notes)
             fi
-            gh "${CREATE_ARGS[@]}"
+            retry_gh "${CREATE_ARGS[@]}"
+          else
+            if [ -s "$NOTES_FILE" ]; then
+              retry_gh release edit "$RELEASE_TAG" --repo "$REPO" --notes-file "$NOTES_FILE"
+            fi
           fi
 
           UPLOAD_FILES=()
@@ -438,60 +569,77 @@ jobs:
           done
 
           if [ "${#UPLOAD_FILES[@]}" -gt 0 ]; then
-            gh release upload "$RELEASE_TAG" --repo "$REPO" --clobber "${UPLOAD_FILES[@]}"
+            retry_gh release upload "$RELEASE_TAG" --repo "$REPO" --clobber "${UPLOAD_FILES[@]}"
           fi
           if [ "${#MANIFEST_FILES[@]}" -gt 0 ]; then
-            gh release upload "$RELEASE_TAG" --repo "$REPO" --clobber "${MANIFEST_FILES[@]}"
+            retry_gh release upload "$RELEASE_TAG" --repo "$REPO" --clobber "${MANIFEST_FILES[@]}"
           fi
 
-      - name: Mirror Draft Release to public distribution repository (when configured)
+          if [ "$AUTO_PUBLISH" = "true" ]; then
+            # Only mark Latest if this is a non-prerelease AND no higher published tag exists.
+            IS_LATEST="false"
+            if [ "$IS_PRERELEASE" != "true" ]; then
+              TOP="$(gh release list --repo "$REPO" -L 100 --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' \
+                | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -1)"
+              if [ -z "$TOP" ] || [ "$(printf '%s\n%s\n' "$TOP" "$RELEASE_TAG" | sort -V | tail -1)" = "$RELEASE_TAG" ]; then
+                IS_LATEST="true"
+              else
+                echo "$TOP is newer than $RELEASE_TAG; publishing without Latest mark."
+              fi
+            fi
+            retry_gh release edit "$RELEASE_TAG" --repo "$REPO" --draft=false --latest="$IS_LATEST"
+
+            # Final guard: ensure the highest published stable release keeps the Latest mark.
+            TOP="$(gh release list --repo "$REPO" -L 100 --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' \
+              | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -1)"
+            CUR_LATEST="$(gh api "repos/${REPO}/releases/latest" -q .tag_name 2>/dev/null || true)"
+            if [ -n "$TOP" ] && [ "$CUR_LATEST" != "$TOP" ]; then
+              retry_gh release edit "$TOP" --repo "$REPO" --latest=true
+            fi
+          fi
+
+      - name: Mirror Release to public distribution repository (when configured)
         env:
           PUBLIC_RELEASE_REPO: ${{ secrets.PUBLIC_RELEASE_REPO }}
           PUBLIC_RELEASE_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
-          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
-          IS_PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          AUTO_PUBLISH: ${{ needs.prepare.outputs.auto_publish }}
         run: |
+          set -euo pipefail
           if [ -z "$PUBLIC_RELEASE_REPO" ] || [ -z "$PUBLIC_RELEASE_TOKEN" ]; then
             echo "PUBLIC_RELEASE_REPO / PUBLIC_RELEASE_TOKEN not configured; skipping public mirror upload."
             exit 0
           fi
 
           export GH_TOKEN="$PUBLIC_RELEASE_TOKEN"
-          NOTES_FILE="$(mktemp)"
-          if [ -f CHANGELOG.md ]; then
-            awk -v ver="$RELEASE_VERSION" '
-              /^##[[:space:]]+/ {
-                if (in_sec) exit
-                h = $2
-                gsub(/^\[|\].*$/, "", h)
-                sub(/^v/, "", h)
-                if (h == ver) { in_sec=1; next }
-              }
-              in_sec { print }
-            ' CHANGELOG.md > "$NOTES_FILE"
-          fi
-          if [ ! -s "$NOTES_FILE" ]; then
-            printf 'Gotero %s draft release artifacts.\n' "$RELEASE_TAG" > "$NOTES_FILE"
-          fi
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
 
-          PRERELEASE_FLAG=""
+          retry_gh() {
+            for try in 1 2 3; do
+              if gh "$@"; then
+                return 0
+              fi
+              echo "::warning::gh $* failed (try $try); retrying..."
+              sleep $((try * 15))
+            done
+            return 1
+          }
+
+          PRERELEASE_FLAG=()
           if [ "$IS_PRERELEASE" = "true" ]; then
-            PRERELEASE_FLAG="--prerelease"
+            PRERELEASE_FLAG=(--prerelease)
           fi
 
           if ! gh release view "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
-            CREATE_ARGS=(
-              release create "$RELEASE_TAG"
-              --repo "$PUBLIC_RELEASE_REPO"
-              --draft
-              --title "Gotero $RELEASE_TAG"
+            retry_gh release create "$RELEASE_TAG" \
+              --repo "$PUBLIC_RELEASE_REPO" \
+              --draft \
+              --title "Gotero $RELEASE_TAG" \
+              "${PRERELEASE_FLAG[@]}" \
               --notes-file "$NOTES_FILE"
-            )
-            if [ -n "$PRERELEASE_FLAG" ]; then
-              CREATE_ARGS+=("$PRERELEASE_FLAG")
-            fi
-            gh "${CREATE_ARGS[@]}"
+          else
+            retry_gh release edit "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --notes-file "$NOTES_FILE"
           fi
 
           UPLOAD_FILES=()
@@ -508,58 +656,20 @@ jobs:
           done
 
           if [ "${#UPLOAD_FILES[@]}" -gt 0 ]; then
-            gh release upload "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --clobber "${UPLOAD_FILES[@]}"
+            retry_gh release upload "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --clobber "${UPLOAD_FILES[@]}"
           fi
           if [ "${#MANIFEST_FILES[@]}" -gt 0 ]; then
-            gh release upload "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --clobber "${MANIFEST_FILES[@]}"
+            retry_gh release upload "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --clobber "${MANIFEST_FILES[@]}"
           fi
 
-      - name: Upload release assets & update manifests to Cloudflare R2 (when configured)
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: |
-          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_ENDPOINT" ]; then
-            echo "R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_ENDPOINT not configured; skipping R2 upload."
-            exit 0
+          if [ "$AUTO_PUBLISH" = "true" ]; then
+            IS_LATEST="false"
+            if [ "$IS_PRERELEASE" != "true" ]; then
+              TOP="$(gh release list --repo "$PUBLIC_RELEASE_REPO" -L 100 --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' \
+                | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -1)"
+              if [ -z "$TOP" ] || [ "$(printf '%s\n%s\n' "$TOP" "$RELEASE_TAG" | sort -V | tail -1)" = "$RELEASE_TAG" ]; then
+                IS_LATEST="true"
+              fi
+            fi
+            retry_gh release edit "$RELEASE_TAG" --repo "$PUBLIC_RELEASE_REPO" --draft=false --latest="$IS_LATEST"
           fi
-
-          BUCKET="${R2_BUCKET:-gotero-releases}"
-          export AWS_DEFAULT_REGION="auto"
-
-          # Upload immutable archives, installers, extensions & checksums first
-          for f in release-assets/*; do
-            base="$(basename "$f")"
-            case "$base" in
-              update-*.json)
-                continue
-                ;;
-              SHA256SUMS.txt)
-                aws s3 cp "$f" "s3://${BUCKET}/releases/${RELEASE_TAG}/${base}" \
-                  --endpoint-url "$R2_ENDPOINT" \
-                  --cache-control "public, max-age=300"
-                ;;
-              *)
-                aws s3 cp "$f" "s3://${BUCKET}/${base}" \
-                  --endpoint-url "$R2_ENDPOINT" \
-                  --cache-control "public, max-age=31536000, immutable"
-                ;;
-            esac
-          done
-
-          # Upload signed update manifests last so clients never see a manifest before its archive exists
-          for f in release-assets/update-*.json; do
-            [ -e "$f" ] || continue
-            base="$(basename "$f")"
-            aws s3 cp "$f" "s3://${BUCKET}/releases/${RELEASE_TAG}/${base}" \
-              --endpoint-url "$R2_ENDPOINT" \
-              --content-type "application/json" \
-              --cache-control "public, max-age=300"
-            aws s3 cp "$f" "s3://${BUCKET}/${base}" \
-              --endpoint-url "$R2_ENDPOINT" \
-              --content-type "application/json" \
-              --cache-control "public, max-age=60"
-          done
