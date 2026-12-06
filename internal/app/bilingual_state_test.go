@@ -446,6 +446,90 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	}
 }
 
+func TestBilingualFlowPDFFontSizeKeepsPosition(t *testing.T) {
+	a := prefsTestApp(t)
+	tab, _ := biOpenMultiTab(t, a, "BIFONT01", [][]string{
+		{"Heading", "", "Short intro."},
+	}, nil)
+	defer tab.closeReader()
+
+	var paraLines []pdfreflow.Line
+	y := float32(720)
+	for line := 0; line < 15; line++ {
+		var sb strings.Builder
+		for w := 0; w < 10; w++ {
+			fmt.Fprintf(&sb, "word%02d_%02d ", line, w)
+		}
+		paraLines = append(paraLines, pdfreflow.Line{
+			Text: strings.TrimSpace(sb.String()),
+			Size: 12,
+			Rect: pdfapi.Rect{X0: 72, Y0: y - 12, X1: 520, Y1: y},
+		})
+		y -= 15
+	}
+	res := pdfreflow.Build([]pdfreflow.Page{
+		{
+			W: 612, H: 792, Label: "1",
+			Lines: append([]pdfreflow.Line{
+				{Text: "Section Title", Size: 16, Rect: pdfapi.Rect{X0: 72, Y0: 745, X1: 400, Y1: 765}},
+			}, paraLines...),
+		},
+		{
+			W: 612, H: 792, Label: "2",
+			Lines: []pdfreflow.Line{
+				{Text: "Following paragraph on page two for scroll headroom.", Size: 12, Rect: pdfapi.Rect{X0: 72, Y0: 700, X1: 500, Y1: 720}},
+				{Text: "Another trailing paragraph on page two.", Size: 12, Rect: pdfapi.Rect{X0: 72, Y0: 650, X1: 500, Y1: 670}},
+				{Text: "Third trailing paragraph on page two.", Size: 12, Rect: pdfapi.Rect{X0: 72, Y0: 600, X1: 500, Y1: 620}},
+			},
+		},
+	})
+
+	d := a.biDocFor(tab)
+	d.mu.Lock()
+	d.started = true
+	d.ready = true
+	d.mode = biModeRead
+	d.res = res
+	d.flowDoc = res.FlowDoc()
+	d.labels = []string{"1", "2"}
+	d.mu.Unlock()
+
+	tt := ui.NewTester(func(c *ui.Context) { d.view(c) }, 760, 240)
+	biWait(t, tt, "flowPDF ready", func() bool { return d.flow != nil && d.flow.layoutReady() })
+	flowSettle(tt, 3)
+
+	longBlock := -1
+	totalRunes := 0
+	for i := range d.flow.blocks() {
+		if n := d.flow.blockRunes(i); n > totalRunes {
+			longBlock, totalRunes = i, n
+		}
+	}
+	if longBlock < 0 || totalRunes < 500 {
+		t.Fatalf("expected long block >= 500 runes, got block=%d runes=%d", longBlock, totalRunes)
+	}
+	d.flow.scroll.Y = d.flow.blockTop(longBlock) + d.flow.blockHeight(longBlock)/2
+	flowSettle(tt, 3)
+
+	beforeBlock, beforeOff, ok := d.flow.topBlockOffset()
+	if !ok || beforeBlock != longBlock || beforeOff <= 0 {
+		t.Fatalf("before topBlockOffset = (%d, %d, %v), want block=%d off>0", beforeBlock, beforeOff, ok, longBlock)
+	}
+
+	// Change font size via setFontSize -> changeAppearance() -> currentPos() -> jumpTarget().
+	d.flow.setFontSize(d.flow.fontSize - 3)
+	flowSettle(tt, 6)
+
+	afterBlock, afterOff, ok := d.flow.topBlockOffset()
+	if !ok || afterBlock != longBlock {
+		t.Fatalf("after setFontSize topBlockOffset = (%d, %d, %v), want block=%d (beforeOff=%d)", afterBlock, afterOff, ok, longBlock, beforeOff)
+	}
+	tol := totalRunes / 8
+	if diff := afterOff - beforeOff; diff > tol || diff < -tol {
+		t.Fatalf("after setFontSize rune offset = %d, want %d ±%d (totalRunes=%d)", afterOff, beforeOff, tol, totalRunes)
+	}
+}
+
 func TestAIKeepLoadedPreventsUnloadIdle(t *testing.T) {
 	a, ids := tabsApp(t, 4)
 	if err := a.st.SetPref("reader.loadedTabs", "2"); err != nil {

@@ -276,18 +276,23 @@ func (r *flowReader) topBlockFromRects() (int, ui.Rect, bool) {
 }
 
 func (r *flowReader) topBlockOffset() (block, off int, ok bool) {
-	i, _, ok := r.topBlock()
+	block, rect, ok := r.topBlock()
 	if !ok {
 		return 0, 0, false
 	}
-	if r.layout == nil || i < 0 || i >= len(r.layout.tops) {
-		return i, 0, true
+	if r.framed {
+		p := r.currentPos()
+		return p.Block, p.Offset, true
 	}
-	off = int(r.scroll.Y - flowTopInset - r.layout.tops[i])
-	if off < 0 {
-		off = 0
+	if r.listRect.H > 0 && rect.H > 0 {
+		if intra := float64(r.listRect.Y - rect.Y); intra > 0 {
+			if total := r.blockRunes(block); total > 0 {
+				frac := clampF(float32(intra/float64(rect.H)), 0, 1)
+				off = int(frac*float32(total) + 0.5)
+			}
+		}
 	}
-	return i, off, true
+	return block, off, true
 }
 
 func (r *flowReader) jumpTarget(p *flowPos) (float32, bool) {
@@ -295,15 +300,6 @@ func (r *flowReader) jumpTarget(p *flowPos) (float32, bool) {
 		return 0, false
 	}
 	inner := float32(0)
-	if r.kind == flowPDF {
-		if p.Offset > 0 {
-			h := r.blockHeight(p.Block)
-			if h > 1 {
-				inner = clampF(float32(p.Offset), 0, h-1)
-			}
-		}
-		return r.blockTop(p.Block) + inner, true
-	}
 	if total := r.blockRunes(p.Block); total > 0 && p.Offset > 0 {
 		inner = clampF(float32(p.Offset)/float32(total), 0, 1) * r.blockHeight(p.Block)
 	}
