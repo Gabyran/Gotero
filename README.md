@@ -130,10 +130,12 @@ gotero mcp                          # 启动 stdio MCP 服务供本机 AI 工具
 
 ## 反馈与交流群
 
-欢迎加入 Gotero 微信交流与反馈群（遇到 Bug、需求许愿、使用交流都可以直接发群里或提 [GitHub Issue](https://github.com/Gabyran/gotero/issues)）：
+欢迎加入 **Gotero 交流反馈群**（遇到 Bug、需求许愿、使用交流都可以直接发群里或提 [GitHub Issue](https://github.com/Gabyran/gotero/issues)）：
 
-<!-- 微信群二维码图片位：收到群二维码后替换此处 -->
-_微信反馈群二维码待补充_
+<p align="center">
+  <img src="resources/wechat-group.jpg" width="240" alt="Gotero 交流反馈群微信二维码"><br>
+  <sub>微信扫码加入「Gotero 交流反馈群」（若二维码过期，欢迎在 <a href="https://github.com/Gabyran/gotero/issues">Issues</a> 留言更新）</sub>
+</p>
 
 ## 开发与验证门禁
 

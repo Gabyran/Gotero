@@ -132,7 +132,12 @@ You can also enable the local HTTP MCP endpoint (`http://127.0.0.1:23119/mcp`) o
 
 ## Community & Feedback
 
-Questions, bug reports, and feature requests are welcome via [GitHub Issues](https://github.com/Gabyran/gotero/issues) or our WeChat feedback group (see [Chinese README](README.md#反馈与交流群)).
+Questions, bug reports, and feature requests are welcome via [GitHub Issues](https://github.com/Gabyran/gotero/issues) or our WeChat feedback group:
+
+<p align="center">
+  <img src="resources/wechat-group.jpg" width="240" alt="Gotero WeChat Feedback Group QR Code"><br>
+  <sub>Scan with WeChat to join the Gotero feedback group (if the QR code has expired, please ping us in <a href="https://github.com/Gabyran/gotero/issues">Issues</a>)</sub>
+</p>
 
 ## Developing & Verification
 
