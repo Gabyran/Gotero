@@ -363,10 +363,22 @@ func (r *Renderer) drawGlyph(f *font.Font, g *font.Glyph) {
 }
 
 func (r *Renderer) strokeGlyph(p *geom.Path, gm geom.Matrix) {
-	saved := r.gs.ctm
-	r.gs.ctm = gm.Mul(saved)
-	r.strokePath(p, r.gs.ctm)
-	r.gs.ctm = saved
+	if det := gm.Det(); det == 0 || math.IsNaN(det) || math.IsInf(det, 0) {
+		return
+	}
+	// ISO 32000-1 §9.3.6: text stroking parameters (line width, dash pattern,
+	// miter limit) are in user space, transformed by CTM rather than the text
+	// matrix or font size. Transform the glyph outline into user space first.
+	r.strokeBuf.Reset()
+	r.strokeBuf.Append(p, gm)
+	st := r.strokeStyle()
+	if st.Width > 0 {
+		// Faux-bold text (Tr 2) routinely uses sub-pixel user-space stroke widths
+		// (e.g. 0.2–0.5pt); clamping non-zero text strokes up to MinLineWidth
+		// bloats small or zoomed-out glyphs. Keep hairline fallback only for 0 w.
+		st.MinWidth = 0
+	}
+	r.strokePathWithStyle(&r.strokeBuf, r.gs.ctm, st)
 }
 
 func (r *Renderer) fillGlyph(f *font.Font, g *font.Glyph, p *geom.Path, pb geom.Rect, dm geom.Matrix) {
