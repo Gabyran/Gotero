@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"gotero/internal/store"
@@ -168,9 +167,14 @@ func writeInto(db *store.Store, src *srcData) (*Result, error) {
 
 	bodies := make(map[int64][]string, len(src.items))
 	itemKeys := make(map[int64]string, len(src.items))
+	seenItem := make(map[int64]bool, len(src.items))
 	for _, it := range src.items {
+		if seenItem[it.ID] {
+			continue
+		}
+		seenItem[it.ID] = true
 		itemKeys[it.ID] = it.Key
-		add(`INSERT INTO items(id,key,library,type,parent,version,synced,deleted,added,modified,title,creators_sort,date,listable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		add(`INSERT OR IGNORE INTO items(id,key,library,type,parent,version,synced,deleted,added,modified,title,creators_sort,date,listable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			it.ID, it.Key, it.Library, it.Type, it.ParentID, it.Version, it.Synced, boolInt(it.Deleted), it.DateAdded.Format("2006-01-02 15:04:05"), it.DateModified.Format("2006-01-02 15:04:05"), it.Title, creatorsSort(it.Creators), fieldValue(src.fields[it.ID], "date"), boolInt(!isAux(it.Type) || it.Type == "note" && it.ParentID == 0))
 		bodies[it.ID] = []string{it.Title}
 		for _, c := range it.Creators {
@@ -178,28 +182,28 @@ func writeInto(db *store.Store, src *srcData) (*Result, error) {
 		}
 		bodies[it.ID] = append(bodies[it.ID], it.Tags...)
 		for _, f := range src.fields[it.ID] {
-			add(`INSERT INTO fields(item,name,val,val_fold) VALUES(?,?,?,?)`, it.ID, f.Name, f.Value, store.Fold(f.Value))
+			add(`INSERT OR REPLACE INTO fields(item,name,val,val_fold) VALUES(?,?,?,?)`, it.ID, f.Name, f.Value, store.Fold(f.Value))
 			if f.Name != "title" && f.Name != "date" {
 				bodies[it.ID] = append(bodies[it.ID], f.Value)
 			}
 		}
 		for ord, c := range src.creators[it.ID] {
-			add(`INSERT INTO creators(item,ord,first,last,mode,role,last_fold,first_fold) VALUES(?,?,?,?,?,?,?,?)`, it.ID, ord, c.First, c.Last, c.Mode, c.Role, store.Fold(c.Last), store.Fold(c.First))
+			add(`INSERT OR REPLACE INTO creators(item,ord,first,last,mode,role,last_fold,first_fold) VALUES(?,?,?,?,?,?,?,?)`, it.ID, ord, c.First, c.Last, c.Mode, c.Role, store.Fold(c.Last), store.Fold(c.First))
 		}
 		for _, t := range src.tags[it.ID] {
-			add(`INSERT INTO tags(item,name,type) VALUES(?,?,?)`, it.ID, t, src.tagTypes[it.ID][t])
+			add(`INSERT OR IGNORE INTO tags(item,name,type) VALUES(?,?,?)`, it.ID, t, src.tagTypes[it.ID][t])
 		}
 	}
 
 	for _, cl := range src.collections {
-		add(`INSERT INTO collections(id,key,library,name,parent,version,synced) VALUES(?,?,?,?,?,?,?)`, cl.ID, cl.Key, cl.Library, cl.Name, cl.ParentID, cl.Version, cl.Synced)
+		add(`INSERT OR REPLACE INTO collections(id,key,library,name,parent,version,synced) VALUES(?,?,?,?,?,?,?)`, cl.ID, cl.Key, cl.Library, cl.Name, cl.ParentID, cl.Version, cl.Synced)
 		for _, id := range cl.Items {
-			add(`INSERT INTO collection_items(coll,item,ord) VALUES(?,?,0)`, cl.ID, id)
+			add(`INSERT OR IGNORE INTO collection_items(coll,item,ord) VALUES(?,?,0)`, cl.ID, id)
 		}
 	}
 
 	for _, n := range src.notes {
-		add(`INSERT INTO notes(item,parent,title,html) VALUES(?,?,?,?)`, n.ItemID, n.ParentID, n.Title, n.HTML)
+		add(`INSERT OR REPLACE INTO notes(item,parent,title,html) VALUES(?,?,?,?)`, n.ItemID, n.ParentID, n.Title, n.HTML)
 		text := StripHTML(n.HTML)
 		if n.ParentID != 0 {
 			bodies[n.ParentID] = append(bodies[n.ParentID], n.Title, text)
@@ -210,7 +214,7 @@ func writeInto(db *store.Store, src *srcData) (*Result, error) {
 
 	attParent := map[int64]int64{}
 	for _, a := range src.attachments {
-		add(`INSERT INTO attachments(item,parent,link_mode,content_type,path,sync_state,hash,mtime) VALUES(?,?,?,?,?,?,?,?)`,
+		add(`INSERT OR REPLACE INTO attachments(item,parent,link_mode,content_type,path,sync_state,hash,mtime) VALUES(?,?,?,?,?,?,?,?)`,
 			a.ItemID, a.ParentID, a.LinkMode, a.ContentType, a.Path, a.SyncState, a.Hash, a.ModTime)
 		attParent[a.ItemID] = a.ParentID
 		if a.ParentID != 0 {
@@ -231,7 +235,7 @@ func writeInto(db *store.Store, src *srcData) (*Result, error) {
 	}
 
 	for _, a := range src.annotations {
-		add(`INSERT INTO annotations(item,parent,type,author,text,comment,color,page,sort,position,external) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		add(`INSERT OR REPLACE INTO annotations(item,parent,type,author,text,comment,color,page,sort,position,external) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 			a.ItemID, a.ParentID, a.Type, a.Author, a.Text, a.Comment, a.Color, a.Page, a.Sort, a.Position, a.External)
 		if parent, ok := attParent[a.ParentID]; ok && parent != 0 {
 			bodies[parent] = append(bodies[parent], a.Text, a.Comment)
@@ -239,16 +243,16 @@ func writeInto(db *store.Store, src *srcData) (*Result, error) {
 	}
 
 	for _, r := range src.relations {
-		add(`INSERT INTO relations(item,predicate,object) VALUES(?,?,?)`, r.ItemID, r.Predicate, r.Object)
+		add(`INSERT OR IGNORE INTO relations(item,predicate,object) VALUES(?,?,?)`, r.ItemID, r.Predicate, r.Object)
 	}
 	for _, ss := range src.saved {
-		add(`INSERT INTO saved_searches(id,key,library,name,version,synced) VALUES(?,?,?,?,?,?)`, ss.ID, ss.Key, 1, ss.Name, ss.Version, ss.Synced)
+		add(`INSERT OR REPLACE INTO saved_searches(id,key,library,name,version,synced) VALUES(?,?,?,?,?,?)`, ss.ID, ss.Key, 1, ss.Name, ss.Version, ss.Synced)
 		for i, c := range ss.Cond {
-			add(`INSERT INTO saved_search_conditions(search,ord,condition,operator,value) VALUES(?,?,?,?,?)`, ss.ID, i, c.Condition, c.Operator, c.Value)
+			add(`INSERT OR REPLACE INTO saved_search_conditions(search,ord,condition,operator,value) VALUES(?,?,?,?,?)`, ss.ID, i, c.Condition, c.Operator, c.Value)
 		}
 	}
 	for _, d := range src.deleted {
-		add(`INSERT INTO deleted(object,id,key,date) VALUES(?,?,?,?)`, d.ObjectType, d.ID, d.Key, d.Date.Format("2006-01-02 15:04:05"))
+		add(`INSERT OR IGNORE INTO deleted(object,id,key,date) VALUES(?,?,?,?)`, d.ObjectType, d.ID, d.Key, d.Date.Format("2006-01-02 15:04:05"))
 	}
 
 	ids := make([]int64, 0, len(bodies))
@@ -259,14 +263,15 @@ func writeInto(db *store.Store, src *srcData) (*Result, error) {
 	for _, id := range ids {
 		text := strings.Join(bodies[id], " ")
 		text = strings.Join(strings.Fields(text), " ")
-		add(`INSERT INTO bodies(item,text) VALUES(?,?)`, id, text)
+		add(`INSERT OR REPLACE INTO bodies(item,text) VALUES(?,?)`, id, text)
 	}
 
+	seenSearch := make(map[int64]bool, len(src.items))
 	for _, it := range src.items {
-		title := it.Title
-		if t, ok := bodies[it.ID]; ok && title == "" && len(t) > 0 {
-			title = t[0]
+		if seenSearch[it.ID] {
+			continue
 		}
+		seenSearch[it.ID] = true
 		add(`INSERT INTO search(rowid,title,creators,body) VALUES(?,?,?,?)`, it.ID,
 			tokenize.Index(it.Title), tokenize.Index(creatorsSort(it.Creators)),
 			tokenize.Index(strings.Join(bodies[it.ID], " ")))
@@ -461,10 +466,6 @@ func cloneTargets(zoteroDir, dstRoot string, src *srcData) ([]cloneTarget, int) 
 
 func isZoteroMetaFile(name string) bool {
 	return name == ".DS_Store" || strings.HasPrefix(name, ".zotero-")
-}
-
-func isDiskFull(err error) bool {
-	return errors.Is(err, syscall.ENOSPC)
 }
 
 func cloneFile(src, dst string) error {

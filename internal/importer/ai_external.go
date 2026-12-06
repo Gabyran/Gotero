@@ -1,7 +1,6 @@
 package importer
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
-	"github.com/egoist/mygo/plugins/sqlite"
 
 	"gotero/internal/aichat"
 	"gotero/internal/store"
@@ -184,52 +182,24 @@ func ccSwitchFromDB(path string) ([]ccProvider, bool) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, false
 	}
-	tmp, err := os.MkdirTemp("", "gotero-ccswitch-")
+	db, cleanup, err := openSQLiteCopy(path, "gotero-ccswitch-")
 	if err != nil {
 		return nil, false
 	}
-	defer os.RemoveAll(tmp)
-	copyPath := filepath.Join(tmp, "cc-switch.db")
-	if copyFile(path, copyPath) != nil {
-		return nil, false
-	}
-	for _, suf := range []string{"-wal", "-shm"} {
-		if _, err := os.Stat(path + suf); err == nil {
-			_ = copyFile(path+suf, copyPath+suf)
-		}
-	}
-	ctx := context.Background()
-	db, err := sqlite.Open(ctx, copyPath, sqlite.OpenOptions{BusyTimeout: 5 * time.Second})
-	if err != nil {
-		return nil, false
-	}
-	defer db.Close()
-	res, err := db.Query(ctx, `SELECT id, app_type, name, settings_config FROM providers ORDER BY app_type, COALESCE(sort_index, 999999), created_at`)
+	defer cleanup()
+	res, err := db.Query(`SELECT id, app_type, name, settings_config FROM providers ORDER BY app_type, COALESCE(sort_index, 999999), created_at`)
 	if err != nil {
 		return nil, false
 	}
 	var out []ccProvider
-	for _, v := range res.Values {
-		if len(v) < 4 {
-			continue
-		}
+	for res.Next() {
 		var cfg map[string]any
-		if json.Unmarshal([]byte(sqlText(v[3])), &cfg) != nil {
+		if json.Unmarshal([]byte(rowStr(res, "settings_config")), &cfg) != nil {
 			continue
 		}
-		out = append(out, ccProvider{id: sqlText(v[0]), app: sqlText(v[1]), name: sqlText(v[2]), cfg: cfg})
+		out = append(out, ccProvider{id: rowStr(res, "id"), app: rowStr(res, "app_type"), name: rowStr(res, "name"), cfg: cfg})
 	}
 	return out, true
-}
-
-func sqlText(v any) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case []byte:
-		return string(x)
-	}
-	return ""
 }
 
 func ccSwitchFromJSON(path string) ([]ccProvider, bool) {

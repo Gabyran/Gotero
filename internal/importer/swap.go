@@ -45,6 +45,45 @@ func checkLibraryTarget(dest string, replace bool) error {
 	return nil
 }
 
+var (
+	swapRename      = os.Rename
+	swapRemove      = os.Remove
+	swapRetryDelays = []time.Duration{
+		30 * time.Millisecond,
+		60 * time.Millisecond,
+		100 * time.Millisecond,
+		150 * time.Millisecond,
+		200 * time.Millisecond,
+		250 * time.Millisecond,
+		300 * time.Millisecond,
+		400 * time.Millisecond,
+	}
+)
+
+func renameWithRetry(oldPath, newPath string) error {
+	err := swapRename(oldPath, newPath)
+	for _, d := range swapRetryDelays {
+		if err == nil || !isRetryableFileLock(err) {
+			return err
+		}
+		time.Sleep(d)
+		err = swapRename(oldPath, newPath)
+	}
+	return err
+}
+
+func removeWithRetry(path string) error {
+	err := swapRemove(path)
+	for _, d := range swapRetryDelays {
+		if err == nil || !isRetryableFileLock(err) {
+			return err
+		}
+		time.Sleep(d)
+		err = swapRemove(path)
+	}
+	return err
+}
+
 func swapLibrary(dest, tmp string, opts swapOptions) (string, preserveReport, error) {
 	if opts.beforeSwap != nil {
 		if err := opts.beforeSwap(); err != nil {
@@ -75,17 +114,17 @@ func swapLibrary(dest, tmp string, opts swapOptions) (string, preserveReport, er
 
 	if needBackup {
 		backup = uniqueBackupPath(dest)
-		if err := os.Rename(dest, backup); err != nil {
+		if err := renameWithRetry(dest, backup); err != nil {
 			return "", rep, err
 		}
 	} else if _, err := os.Stat(dest); err == nil {
-		if err := os.Remove(dest); err != nil {
+		if err := removeWithRetry(dest); err != nil {
 			return "", rep, err
 		}
 	}
-	if err := os.Rename(tmp, dest); err != nil {
+	if err := renameWithRetry(tmp, dest); err != nil {
 		if backup != "" {
-			if restore := os.Rename(backup, dest); restore != nil {
+			if restore := renameWithRetry(backup, dest); restore != nil {
 				return "", rep, fmt.Errorf("%w（旧目录也没能改回去：%v）", err, restore)
 			}
 		}
@@ -189,30 +228,11 @@ func readPreservablePrefs(dbPath string) ([]prefPair, error) {
 	if _, err := os.Stat(dbPath); err != nil {
 		return nil, nil
 	}
-	tmp, err := os.MkdirTemp("", "gotero-prefs-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(tmp)
-
-	dst := filepath.Join(tmp, "gotero.db")
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		src := dbPath + suffix
-		if _, err := os.Stat(src); err != nil {
-			if suffix == "" {
-				return nil, nil
-			}
-			continue
-		}
-		if err := copyFile(src, dst+suffix); err != nil {
-			return nil, err
-		}
-	}
-	db, err := store.OpenRO(dst)
+	db, cleanup, err := openSQLiteCopy(dbPath, "gotero-prefs-")
 	if err != nil {
 		return nil, nil
 	}
-	defer db.Close()
+	defer cleanup()
 
 	r, err := db.Query(`SELECT k, v FROM prefs ORDER BY k`)
 	if err != nil {
@@ -220,11 +240,11 @@ func readPreservablePrefs(dbPath string) ([]prefPair, error) {
 	}
 	var out []prefPair
 	for r.Next() {
-		k := r.Str("k")
+		k := rowStr(r, "k")
 		if !shouldPreserveLocalPref(k) {
 			continue
 		}
-		out = append(out, prefPair{Key: k, Value: r.Str("v")})
+		out = append(out, prefPair{Key: k, Value: rowStr(r, "v")})
 	}
 	return out, nil
 }
@@ -237,7 +257,7 @@ func writePreservedPrefs(db *store.Store, pairs []prefPair) error {
 	for _, p := range pairs {
 		stmts = append(stmts, store.Stmt{
 			SQL:  `INSERT INTO prefs(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
-			Args: []any{p.Key, p.Value},
+			Args: []any{sanitizeUTF8(p.Key), sanitizeUTF8(p.Value)},
 		})
 	}
 	return writeChunks(db, stmts, 1000)
