@@ -94,6 +94,9 @@ type Options struct {
 	Terms []TermEntry
 	// Translator is used by the pure-Go engine and by the ephemeral BabelDOC bridge.
 	Translator Translator
+	// LayoutDetector optionally injects a DocLayout-YOLO detector (mainly for testing);
+	// when nil, the pure-Go engine automatically loads the verified ONNX model if ready.
+	LayoutDetector LayoutDetector
 	// OpenAI allows BabelDOC to talk directly to an OpenAI-compatible chat endpoint.
 	OpenAI OpenAIConfig
 	// Progress receives optional incremental status updates.
@@ -102,12 +105,13 @@ type Options struct {
 
 // Result describes the output files produced by a PDF translation run.
 type Result struct {
-	Engine     EngineKind `json:"engine"`
-	MonoPath   string     `json:"monoPath,omitempty"`
-	DualPath   string     `json:"dualPath,omitempty"`
-	PagesTotal int        `json:"pagesTotal"`
-	PagesDone  int        `json:"pagesDone"`
-	BlocksDone int        `json:"blocksDone,omitempty"`
+	Engine        EngineKind `json:"engine"`
+	UsedDocLayout bool       `json:"usedDocLayout,omitempty"`
+	MonoPath      string     `json:"monoPath,omitempty"`
+	DualPath      string     `json:"dualPath,omitempty"`
+	PagesTotal    int        `json:"pagesTotal"`
+	PagesDone     int        `json:"pagesDone"`
+	BlocksDone    int        `json:"blocksDone,omitempty"`
 }
 
 // NormalizeEngine normalizes user/pref engine strings to a valid EngineKind.

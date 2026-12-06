@@ -85,10 +85,10 @@ func runBabelDOCEngine(ctx context.Context, opts Options, bopts BabelDOCOptions)
 	envMgr := NewEnvManager(opts.DataDir)
 	binPath := strings.TrimSpace(bopts.BinaryPath)
 	if binPath == "" {
-		binPath, _ = envMgr.DetectBabelDOC()
+		binPath = envMgr.DetectBabelDOC()
 	}
 	if binPath == "" {
-		return Result{}, errors.New("pdf2zh: BabelDOC 未安装；可在设置或运行 `gotero pdf2zh install` 一键安装，或切换为内置纯 Go 引擎")
+		return Result{}, errors.New("pdf2zh: 未在本机检测到外部 babeldoc 命令；请直接使用内置纯 Go 引擎（支持下载 DocLayout-YOLO ONNX 模型）或在设置里指定本机 babeldoc 路径")
 	}
 
 	// Decide direct OpenAI endpoint vs ephemeral loopback bridge.
@@ -133,10 +133,11 @@ func runBabelDOCEngine(ctx context.Context, opts Options, bopts BabelDOCOptions)
 	}
 
 	args := buildBabelDOCArgs(opts, tmpOut, baseURL, apiKey, model, glossaryPath)
-	cmdEnv := envMgr.commandEnv(InstallOptions{
-		MirrorMode: bopts.MirrorMode,
-		HFEndpoint: bopts.HFEndpoint,
-	})
+	cmdEnv := append([]string(nil), os.Environ()...)
+	cmdEnv = append(cmdEnv, "PYTHONUTF8=1", "NO_COLOR=1")
+	if hf := strings.TrimSpace(bopts.HFEndpoint); hf != "" {
+		cmdEnv = append(cmdEnv, "HF_ENDPOINT="+hf)
+	}
 
 	report := func(done, total int, msg string) {
 		if opts.Progress != nil {

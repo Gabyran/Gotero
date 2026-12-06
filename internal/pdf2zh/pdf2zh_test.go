@@ -1,13 +1,14 @@
 package pdf2zh
 
 import (
-	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,7 +18,9 @@ import (
 	"strings"
 	"testing"
 
+	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/pdf"
+	"gotero/internal/pdf/geom"
 	"gotero/internal/pdf/zotero"
 )
 
@@ -342,74 +345,121 @@ func TestBabelDOCArgsProgressAndOutputCollection(t *testing.T) {
 	}
 }
 
-func TestEnvManagerMockInstallAndUninstall(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("uses tar.gz mock uv binary")
-	}
-	// Serve a mock tar.gz containing a dummy `uv` binary.
-	var tarBuf bytes.Buffer
-	gz := gzip.NewWriter(&tarBuf)
-	tw := tar.NewWriter(gz)
-	fakeUV := []byte("#!/bin/sh\nexit 0\n")
-	_ = tw.WriteHeader(&tar.Header{Name: "uv-test/uv", Mode: 0o755, Size: int64(len(fakeUV))})
-	_, _ = tw.Write(fakeUV)
-	_ = tw.Close()
-	_ = gz.Close()
+type fakeDocLayoutDetector struct {
+	boxes []LayoutBox
+}
 
+func (f *fakeDocLayoutDetector) Detect(_ *image.RGBA, _, _ float64) ([]LayoutBox, error) {
+	return f.boxes, nil
+}
+func (f *fakeDocLayoutDetector) Close() {}
+
+func TestDocLayoutPreprocessDecodeAndModelMgr(t *testing.T) {
+	// 1. Verify letterbox preprocessing produces [1,3,1024,1024] with 114/255 padding.
+	img := image.NewRGBA(image.Rect(0, 0, 512, 1024))
+	for y := 0; y < 1024; y++ {
+		for x := 0; x < 512; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: 255, G: 0, B: 128, A: 255})
+		}
+	}
+	tensor, gain, padX, padY := preprocessDocLayout(img, 1024)
+	if len(tensor) != 3*1024*1024 {
+		t.Fatalf("tensor len = %d, want %d", len(tensor), 3*1024*1024)
+	}
+	if gain != 1.0 || padX != 256 || padY != 0 {
+		t.Fatalf("letterbox params = (gain=%.2f, padX=%.1f, padY=%.1f), want (1.0, 256, 0)", gain, padX, padY)
+	}
+	// Left padded region should equal 114/255; center pixel should equal R=1.0, G=0.0.
+	if diff := tensor[0] - float32(docLayoutPadColor); diff < -0.001 || diff > 0.001 {
+		t.Fatalf("pad pixel = %f, want %f", tensor[0], docLayoutPadColor)
+	}
+	centerIdx := 512*1024 + 512
+	if tensor[centerIdx] < 0.99 || tensor[1024*1024+centerIdx] > 0.01 {
+		t.Fatalf("center RGB = (%f, %f), want (~1, ~0)", tensor[centerIdx], tensor[1024*1024+centerIdx])
+	}
+
+	// 2. Verify YOLOv10 [1,N,6] output decoding maps boxes accurately to PDF points.
+	rawOut := []float32{
+		// Detection 1: isolate_formula (class 8), conf 0.91
+		356, 200, 656, 300, 0.91, 8,
+		// Detection 2: low-confidence noise (filtered out)
+		300, 100, 400, 200, 0.12, 1,
+	}
+	boxes := decodeDocLayoutOutput(rawOut, []int64{1, 2, 6}, 512, 1024, 612, 792, gain, padX, padY, 0.25)
+	if len(boxes) != 1 || boxes[0].Class != ClassIsolateFormula {
+		t.Fatalf("decoded boxes = %+v, want 1 isolate_formula box", boxes)
+	}
+	if !boxes[0].Class.Protected(false) {
+		t.Fatal("isolate_formula must be protected")
+	}
+
+	// 3. Verify DocLayout-YOLO guidance protects overlapping blocks during pure-Go translation.
+	tmp := t.TempDir()
+	inPath := filepath.Join(tmp, "guided.pdf")
+	if err := os.WriteFile(inPath, makeSampleAcademicPDF(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	res, err := TranslatePDF(context.Background(), Options{
+		InputPath: inPath,
+		OutputDir: filepath.Join(tmp, "out"),
+		Engine:    EngineGo,
+		Mode:      OutputMono,
+		To:        "zh-CN",
+		// Mark the top title/first paragraph region as Figure so DocLayout protects it.
+		LayoutDetector: &fakeDocLayoutDetector{
+			boxes: []LayoutBox{
+				{Bounds: geom.Rect{X0: 0, Y0: 0, X1: 612, Y1: 140}, Conf: 0.95, Class: ClassFigure},
+			},
+		},
+		Translator: func(_ context.Context, text, _, _ string) (string, error) {
+			seen = append(seen, text)
+			return "译文：" + text, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("TranslatePDF with LayoutDetector failed: %v", err)
+	}
+	if !res.UsedDocLayout {
+		t.Fatal("expected res.UsedDocLayout=true")
+	}
+	for _, s := range seen {
+		if strings.Contains(s, "Attention Is All You Need") || strings.Contains(s, "dominant sequence") {
+			t.Errorf("DocLayout-protected figure block should not be translated, got: %q", s)
+		}
+	}
+
+	// 4. Verify modelmgr download + SHA-256 verification + removal works for DocLayout-YOLO pack.
+	fakeModel := []byte("fake-doclayout-yolo-onnx-model-bytes")
+	sum := sha256.Sum256(fakeModel)
+	sumHex := hex.EncodeToString(sum[:])
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(tarBuf.Bytes())
+		_, _ = w.Write(fakeModel)
 	}))
 	defer srv.Close()
 
-	dataDir := t.TempDir()
-	mgr := NewEnvManager(dataDir)
-	mgr.lookPath = func(string) (string, error) { return "", os.ErrNotExist }
-	// Pre-seed managed uv so download isn't coupled to external github URL,
-	// AND separately verify extractFromTarGz works on our archive.
-	gotBin, err := extractFromTarGz(tarBuf.Bytes(), "uv")
-	if err != nil || !bytes.Equal(gotBin, fakeUV) {
-		t.Fatalf("extractFromTarGz failed: %v", err)
-	}
-	if err := os.MkdirAll(mgr.BinDir(), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(mgr.managedUVPath(), fakeUV, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	pack := DocLayoutPacks()[0]
+	pack.Files[0].Bytes = int64(len(fakeModel))
+	pack.Files[0].SHA256 = sumHex
+	pack.Files[0].URLs = []string{srv.URL + "/doclayout.onnx"}
 
-	var cmds []string
-	mgr.runCmd = func(_ context.Context, name string, args []string, _ []string, onLine func(string)) error {
-		cmds = append(cmds, filepath.Base(name)+" "+strings.Join(args, " "))
-		// Simulate `uv pip install BabelDOC` creating the managed babeldoc binary.
-		if len(args) >= 2 && args[0] == "pip" && args[1] == "install" {
-			bp := mgr.managedBabelDOCPath()
-			if err := os.MkdirAll(filepath.Dir(bp), 0o755); err != nil {
-				return err
-			}
-			return os.WriteFile(bp, []byte("#!/bin/sh\necho 0.8.1\n"), 0o755)
-		}
-		if len(args) == 1 && args[0] == "--version" && onLine != nil {
-			onLine("babeldoc 0.8.1")
-		}
-		return nil
-	}
-
-	st, err := mgr.Install(context.Background(), InstallOptions{MirrorMode: "china"})
+	mgr := NewEnvManager(t.TempDir())
+	mgr.layoutMgr = modelmgr.NewWithPacks(mgr.ModelRoot(), []modelmgr.Pack{pack})
+	st, err := mgr.DownloadLayoutModel(context.Background(), modelmgr.DownloadOptions{Client: srv.Client()})
 	if err != nil {
-		t.Fatalf("Install failed: %v", err)
+		t.Fatalf("DownloadLayoutModel: %v", err)
 	}
-	if !st.BabelDOCReady || !st.BabelDOCManaged || st.BabelDOCVersion != "babeldoc 0.8.1" {
-		t.Fatalf("unexpected status after install: %+v", st)
+	if st.Status != modelmgr.StatusInstalled || st.Files[docLayoutFileName] == "" {
+		t.Fatalf("unexpected pack state: %+v", st)
 	}
-	if len(cmds) < 4 {
-		t.Fatalf("expected venv + pip + version + warmup commands, got %v", cmds)
+	if !mgr.Status().LayoutModelReady {
+		t.Fatal("expected LayoutModelReady=true after download")
 	}
-
-	if err := mgr.Uninstall(); err != nil {
-		t.Fatalf("Uninstall failed: %v", err)
+	if err := mgr.RemoveLayoutModel(); err != nil {
+		t.Fatalf("RemoveLayoutModel: %v", err)
 	}
-	if mgr.Status().BabelDOCManaged {
-		t.Fatal("expected managed BabelDOC to be removed after Uninstall")
+	if mgr.Status().LayoutModelReady {
+		t.Fatal("expected LayoutModelReady=false after removal")
 	}
 }
 

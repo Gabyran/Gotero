@@ -50,6 +50,23 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		}
 	}
 
+	// Optionally open pure-Go ONNX DocLayout-YOLO engine when both the verified
+	// model and ONNX Runtime shared library are available.
+	detector := opts.LayoutDetector
+	ownsDetector := false
+	if detector == nil {
+		st := NewEnvManager(opts.DataDir).Status()
+		if st.ONNXActive {
+			if eng, oErr := OpenDocLayoutEngine(st.RuntimePath, st.LayoutModelPath, 0); oErr == nil {
+				detector = eng
+				ownsDetector = true
+			}
+		}
+	}
+	if ownsDetector && detector != nil {
+		defer detector.Close()
+	}
+
 	report("parse", 0, len(pageIndices), "Extracting layout and formulas")
 
 	// Phase 1: Extract layout blocks & classify protected math/headers per page.
@@ -84,6 +101,11 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 			return Result{}, fmt.Errorf("pdf2zh: extract text page %d: %w", pageIdx+1, err)
 		}
 		blocks := extractPageBlocks(tp, pageIdx)
+		if detector != nil {
+			if boxes, dErr := detectPageDocLayout(ctx, p, w, h, detector); dErr == nil && len(boxes) > 0 {
+				applyDocLayoutGuidance(blocks, boxes, opts.TranslateTables)
+			}
+		}
 		plans[i] = pagePlan{idx: pageIdx, page: p, width: w, height: h, blocks: blocks}
 
 		for bi := range blocks {
@@ -254,10 +276,11 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	mode := NormalizeOutputMode(string(opts.Mode))
 	dualLayout := NormalizeDualLayout(string(opts.DualLayout))
 	res := Result{
-		Engine:     EngineGo,
-		PagesTotal: totalPages,
-		PagesDone:  len(pageIndices),
-		BlocksDone: len(queue),
+		Engine:        EngineGo,
+		UsedDocLayout: detector != nil,
+		PagesTotal:    totalPages,
+		PagesDone:     len(pageIndices),
+		BlocksDone:    len(queue),
 	}
 
 	if mode == OutputMono || mode == OutputBoth {
@@ -309,6 +332,32 @@ func writeFileAtomic(path string, data []byte) error {
 		return err
 	}
 	return nil
+}
+
+// detectPageDocLayout renders the page to a white-backed RGBA image (capped at
+// ~1200 px long edge for fast DocLayout-YOLO inference) and runs ONNX detection.
+func detectPageDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float64, det LayoutDetector) ([]LayoutBox, error) {
+	if p == nil || det == nil || pageW <= 0 || pageH <= 0 {
+		return nil, nil
+	}
+	scale := 1.5
+	longSide := math.Max(pageW, pageH)
+	if longSide*scale > 1200 {
+		scale = 1200 / longSide
+	}
+	if scale < 0.5 {
+		scale = 0.5
+	}
+	pw := maxInt(32, int(math.Round(pageW*scale)))
+	ph := maxInt(32, int(math.Round(pageH*scale)))
+	img := image.NewRGBA(image.Rect(0, 0, pw, ph))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = 255, 255, 255, 255
+	}
+	if err := p.Render(ctx, img, pdf.RenderOptions{Scale: scale}); err != nil {
+		return nil, err
+	}
+	return det.Detect(img, pageW, pageH)
 }
 
 // samplePageBackgrounds renders a lightweight thumbnail of the page and samples

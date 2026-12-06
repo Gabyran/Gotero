@@ -50,7 +50,10 @@ func TestSettingsPDF2ZHRenderAndBilingualI18n(t *testing.T) {
 	settle(tt, 2)
 
 	for _, want := range []string{
-		"保版式翻译 PDF", "翻译引擎", "默认引擎", "BabelDOC", "下载镜像",
+		"保版式翻译 PDF",
+		"建议下载 DocLayout-YOLO 版面与公式识别模型（71.8 MB）",
+		"下载模型",
+		"DocLayout-YOLO ONNX",
 		"导出与翻译", "目标语言", "默认输出", "双语版式", "并发数", "自动挂回条目附件",
 	} {
 		if !tt.HasText(want) {
@@ -65,10 +68,9 @@ func TestSettingsPDF2ZHRenderAndBilingualI18n(t *testing.T) {
 	a.pdf2zhSet.engineChoice = ""
 	a.pdf2zhSet.modeChoice = ""
 	a.pdf2zhSet.layoutChoice = ""
-	a.pdf2zhSet.mirrorChoice = ""
 	a.pdf2zhSet.toChoice = ""
 	settle(tt, 2)
-	for _, want := range []string{"Translation Engine", "Default Engine", "Export & Translation"} {
+	for _, want := range []string{"Download Model", "Export & Translation"} {
 		if !tt.HasText(want) {
 			t.Errorf("settingsPDF2ZH (en-US) missing text %q in %v", want, tt.Texts())
 		}
@@ -78,6 +80,8 @@ func TestSettingsPDF2ZHRenderAndBilingualI18n(t *testing.T) {
 func TestPDF2ZHDialogAndAutoAttachFlow(t *testing.T) {
 	a := prefsTestApp(t)
 	a.pdf2zhJobs = map[string]*pdf2zhJob{}
+	mgr := pdf2zh.NewEnvManager(t.TempDir())
+	a.pdf2zhSet.envMgrFn = func() *pdf2zh.EnvManager { return mgr }
 
 	// Seed a library item + original PDF attachment.
 	itemID, err := a.st.CreateItem("journalArticle", 0)
@@ -98,14 +102,14 @@ func TestPDF2ZHDialogAndAutoAttachFlow(t *testing.T) {
 		t.Fatal("expected canPDF2ZH=true for item with PDF attachment")
 	}
 
-	// Open and render modal dialog via ui.NewTester.
+	// Open and render modal dialog via ui.NewTester (should prompt ONNX model download).
 	a.openPDF2ZHDialog([]int64{itemID})
 	if !a.pdf2zhDlg.open || len(a.pdf2zhDlg.files) != 1 {
 		t.Fatalf("openPDF2ZHDialog state = %+v", a.pdf2zhDlg)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { a.pdf2zhDialog(c) }, 640, 520)
+	tt := ui.NewTester(func(c *ui.Context) { a.pdf2zhDialog(c) }, 640, 560)
 	settle(tt, 2)
-	for _, want := range []string{"保版式翻译 PDF（pdf2zh）", "引擎", "输出", "开始翻译"} {
+	for _, want := range []string{"保版式翻译 PDF（pdf2zh）", "下载模型", "输出", "开始翻译"} {
 		if !tt.HasText(want) {
 			t.Errorf("pdf2zhDialog missing text %q in %v", want, tt.Texts())
 		}

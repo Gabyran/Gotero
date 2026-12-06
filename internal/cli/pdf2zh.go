@@ -11,6 +11,7 @@ import (
 	"gotero/internal/aichat"
 	"gotero/internal/i18n"
 	"gotero/internal/langtr"
+	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/pdf2zh"
 	"gotero/internal/store"
 )
@@ -21,7 +22,7 @@ var pdf2zhTranslatorHook pdf2zh.Translator
 func init() {
 	c := &command{
 		Name:  "pdf2zh",
-		Usage: "gotero pdf2zh <status|install|uninstall|translate> [options]",
+		Usage: "gotero pdf2zh <status|model|translate> [options]",
 	}
 	c.Run = func(e *env, args []string) int { return runPDF2ZH(e, c, args) }
 	register(c)
@@ -49,14 +50,11 @@ func runPDF2ZH(e *env, c *command, args []string) int {
 	switch sub {
 	case "status":
 		return runPDF2ZHStatus(e, rest)
-	case "install":
-		return runPDF2ZHInstall(e, rest)
-	case "uninstall":
-		return runPDF2ZHUninstall(e, rest)
+	case "model":
+		return runPDF2ZHModel(e, rest)
 	case "translate":
 		return runPDF2ZHTranslate(e, rest)
 	default:
-		// Shorthand: `gotero pdf2zh paper.pdf ...` maps directly to `translate`.
 		if isFileTarget(sub) {
 			return runPDF2ZHTranslate(e, args)
 		}
@@ -65,10 +63,9 @@ func runPDF2ZH(e *env, c *command, args []string) int {
 }
 
 func pdf2zhUsage(e *env) int {
-	fmt.Fprintln(e.Stderr, "usage: gotero pdf2zh <status|install|uninstall|translate> [options]")
+	fmt.Fprintln(e.Stderr, "usage: gotero pdf2zh <status|model|translate> [options]")
 	fmt.Fprintln(e.Stderr, "  gotero pdf2zh status [--json]")
-	fmt.Fprintln(e.Stderr, "  gotero pdf2zh install [--mirror china|official] [--pypi URL] [--hf URL] [--skip-warmup] [--json]")
-	fmt.Fprintln(e.Stderr, "  gotero pdf2zh uninstall [--json]")
+	fmt.Fprintln(e.Stderr, "  gotero pdf2zh model <download|remove> [--mirror URL] [--json]")
 	fmt.Fprintln(e.Stderr, "  gotero pdf2zh translate <pdf路径> [--out 目录] [--engine auto|go|babeldoc] [--mode dual|mono|both] [--dual-layout side-by-side|alternating] [--pages 1,3-5] [--from auto] [--to zh-CN] [--json]")
 	return 2
 }
@@ -86,74 +83,78 @@ func runPDF2ZHStatus(e *env, args []string) int {
 		return e.printJSON(st)
 	}
 	fmt.Fprintf(e.Stdout, "%s: %s\n", i18n.T("纯 Go 内置引擎"), i18n.T("已就绪（零依赖开箱即用）"))
-	if st.BabelDOCReady {
-		src := i18n.T("系统 PATH")
-		if st.BabelDOCManaged {
-			src = i18n.T("Gotero 隔离托管")
-		}
-		fmt.Fprintf(e.Stdout, "BabelDOC: %s (%s: %s)\n", i18n.T("已就绪"), src, st.BabelDOCPath)
-		if st.BabelDOCVersion != "" {
-			fmt.Fprintf(e.Stdout, "BabelDOC %s: %s\n", i18n.T("版本"), st.BabelDOCVersion)
-		}
+	if st.LayoutModelReady {
+		fmt.Fprintf(e.Stdout, "DocLayout-YOLO ONNX: %s (%s)\n", i18n.T("已下载"), st.LayoutModelPath)
 	} else {
-		fmt.Fprintf(e.Stdout, "BabelDOC: %s（%s）\n", i18n.T("未安装"), i18n.T("可运行 `gotero pdf2zh install` 一键安装"))
+		fmt.Fprintf(e.Stdout, "DocLayout-YOLO ONNX: %s（%s）\n", i18n.T("未下载"), i18n.T("可运行 `gotero pdf2zh model download` 下载 71.8 MB 版面模型"))
 	}
-	if st.UVPath != "" {
-		fmt.Fprintf(e.Stdout, "uv: %s\n", st.UVPath)
+	if st.RuntimeReady {
+		fmt.Fprintf(e.Stdout, "ONNX Runtime: %s (%s)\n", i18n.T("已就绪"), st.RuntimePath)
+	} else {
+		fmt.Fprintf(e.Stdout, "ONNX Runtime: %s\n", i18n.T("未配置（可在文字识别设置中指定运行库，未配置时自动降级纯 Go 规则引擎）"))
 	}
-	fmt.Fprintf(e.Stdout, "%s: %s\n", i18n.T("数据目录"), st.Root)
+	if st.BabelDOCReady {
+		fmt.Fprintf(e.Stdout, "%s: %s (%s)\n", i18n.T("外部 BabelDOC"), i18n.T("已检测到"), st.BabelDOCPath)
+	}
+	fmt.Fprintf(e.Stdout, "%s: %s\n", i18n.T("模型目录"), st.ModelRoot)
 	return 0
 }
 
-func runPDF2ZHInstall(e *env, args []string) int {
-	fs := flag.NewFlagSet("pdf2zh install", flag.ContinueOnError)
-	fs.SetOutput(e.Stderr)
-	mirror := fs.String("mirror", "china", "镜像模式：china | official")
-	pypi := fs.String("pypi", "", "自定义 PyPI 源地址")
-	hf := fs.String("hf", "", "自定义 HuggingFace 镜像地址")
-	skipWarmup := fs.Bool("skip-warmup", false, "跳过预热下载版面模型与字体")
-	asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
-	if err := parseFlagsPermissive(fs, args); err != nil || fs.NArg() > 0 {
+func runPDF2ZHModel(e *env, args []string) int {
+	if len(args) == 0 {
 		return pdf2zhUsage(e)
 	}
+	sub := args[0]
+	rest := args[1:]
 	mgr := pdf2zh.NewEnvManager(pdf2zhDataDir(e))
-	st, err := mgr.Install(e.Ctx, pdf2zh.InstallOptions{
-		MirrorMode: *mirror,
-		PyPIIndex:  *pypi,
-		HFEndpoint: *hf,
-		SkipWarmup: *skipWarmup,
-		Progress: func(p pdf2zh.Progress) {
-			if !*asJSON {
-				fmt.Fprintf(e.Stderr, "[%d/%d] %s\n", p.Done, p.Total, p.Message)
-			}
-		},
-	})
-	if err != nil {
-		return e.failJSON(*asJSON, err)
-	}
-	if *asJSON {
-		return e.printJSON(st)
-	}
-	fmt.Fprintf(e.Stdout, "BabelDOC %s: %s\n", i18n.T("安装完成"), st.BabelDOCPath)
-	return 0
-}
-
-func runPDF2ZHUninstall(e *env, args []string) int {
-	fs := flag.NewFlagSet("pdf2zh uninstall", flag.ContinueOnError)
-	fs.SetOutput(e.Stderr)
-	asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
-	if err := parseFlagsPermissive(fs, args); err != nil || fs.NArg() > 0 {
+	switch sub {
+	case "status":
+		return runPDF2ZHStatus(e, rest)
+	case "download":
+		fs := flag.NewFlagSet("pdf2zh model download", flag.ContinueOnError)
+		fs.SetOutput(e.Stderr)
+		mirror := fs.String("mirror", "", "自定义镜像根 URL")
+		asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
+		if err := parseFlagsPermissive(fs, rest); err != nil || fs.NArg() > 0 {
+			return pdf2zhUsage(e)
+		}
+		st, err := mgr.DownloadLayoutModel(e.Ctx, modelmgr.DownloadOptions{
+			Mirror: *mirror,
+			Progress: func(p modelmgr.Progress) {
+				if !*asJSON && p.Total > 0 {
+					fmt.Fprintf(e.Stderr, "\rDocLayout-YOLO %.1f / %.1f MB", float64(p.Downloaded)/(1<<20), float64(p.Total)/(1<<20))
+				}
+			},
+		})
+		if !*asJSON {
+			fmt.Fprintln(e.Stderr)
+		}
+		if err != nil {
+			return e.failJSON(*asJSON, err)
+		}
+		if *asJSON {
+			return e.printJSON(st)
+		}
+		fmt.Fprintf(e.Stdout, "DocLayout-YOLO ONNX %s: %s\n", i18n.T("下载完成"), st.Dir)
+		return 0
+	case "remove":
+		fs := flag.NewFlagSet("pdf2zh model remove", flag.ContinueOnError)
+		fs.SetOutput(e.Stderr)
+		asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
+		if err := parseFlagsPermissive(fs, rest); err != nil || fs.NArg() > 0 {
+			return pdf2zhUsage(e)
+		}
+		if err := mgr.RemoveLayoutModel(); err != nil {
+			return e.failJSON(*asJSON, err)
+		}
+		if *asJSON {
+			return e.printJSON(map[string]any{"removed": true, "root": mgr.ModelRoot()})
+		}
+		fmt.Fprintf(e.Stdout, "%s: %s\n", i18n.T("已移除 DocLayout-YOLO 版面模型"), mgr.ModelRoot())
+		return 0
+	default:
 		return pdf2zhUsage(e)
 	}
-	mgr := pdf2zh.NewEnvManager(pdf2zhDataDir(e))
-	if err := mgr.Uninstall(); err != nil {
-		return e.failJSON(*asJSON, err)
-	}
-	if *asJSON {
-		return e.printJSON(map[string]any{"removed": true, "root": mgr.Root()})
-	}
-	fmt.Fprintf(e.Stdout, "%s: %s\n", i18n.T("已清理 BabelDOC 隔离环境"), mgr.Root())
-	return 0
 }
 
 func runPDF2ZHTranslate(e *env, args []string) int {
@@ -169,8 +170,8 @@ func runPDF2ZHTranslate(e *env, args []string) int {
 	to := fs.String("to", "zh-CN", "目标语言")
 	conc := fs.Int("concurrency", 4, "并发翻译数 / QPS")
 	skipRefs := fs.Bool("skip-refs", true, "跳过参考文献（纯 Go 引擎）")
-	tables := fs.Bool("translate-tables", false, "翻译表格文本（BabelDOC）")
-	ocrMode := fs.String("ocr-mode", "", "BabelDOC 扫描件处理：auto | on | off")
+	tables := fs.Bool("translate-tables", false, "翻译表格文本")
+	ocrMode := fs.String("ocr-mode", "", "外部 BabelDOC 扫描件处理：auto | on | off")
 	asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
 	if err := parseFlagsPermissive(fs, args); err != nil {
 		return pdf2zhUsage(e)
@@ -220,7 +221,7 @@ func runPDF2ZHTranslate(e *env, args []string) int {
 	if *asJSON {
 		return e.printJSON(res)
 	}
-	fmt.Fprintf(e.Stdout, "%s: %s\n", i18n.T("引擎"), res.Engine)
+	fmt.Fprintf(e.Stdout, "%s: %s (DocLayout-YOLO=%v)\n", i18n.T("引擎"), res.Engine, res.UsedDocLayout)
 	if res.MonoPath != "" {
 		fmt.Fprintf(e.Stdout, "%s: %s\n", i18n.T("纯译文 PDF"), res.MonoPath)
 	}
@@ -280,7 +281,6 @@ func resolveCLITranslator(e *env) (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.Op
 			}
 		}
 	}
-	// Out-of-the-box zero-key fallback: Microsoft Edge Translate.
 	svc, _ := langtr.New(langtr.Options{Provider: langtr.Edge})
 	eng := langtr.NewEngine(svc)
 	trFn := func(ctx context.Context, text, from, to string) (string, error) {

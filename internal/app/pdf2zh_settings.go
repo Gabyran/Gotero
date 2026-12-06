@@ -8,7 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
+	"gotero/internal/icons"
 	"gotero/internal/langtr"
+	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/pdf2zh"
 )
 
@@ -16,7 +18,6 @@ const (
 	prefPDF2ZHEngine     = "pdf2zh.engine"
 	prefPDF2ZHMode       = "pdf2zh.mode"
 	prefPDF2ZHDualLayout = "pdf2zh.dualLayout"
-	prefPDF2ZHMirror     = "pdf2zh.mirror"
 	prefPDF2ZHAutoAttach = "pdf2zh.autoAttach"
 	prefPDF2ZHTo         = "pdf2zh.to"
 	prefPDF2ZHConc       = "pdf2zh.concurrency"
@@ -25,21 +26,19 @@ const (
 )
 
 type pdf2zhSettingsState struct {
-	loaded        bool
-	status        pdf2zh.EnvStatus
-	installing    bool
-	installCancel context.CancelFunc
-	installMsg    string
-	installDone   int
-	installTotal  int
-	errMsg        string
-	msg           string
-	engineChoice  string
-	modeChoice    string
-	layoutChoice  string
-	mirrorChoice  string
-	toChoice      string
-	envMgrFn      func() *pdf2zh.EnvManager
+	loaded       bool
+	status       pdf2zh.EnvStatus
+	downloading  bool
+	dlCancel     context.CancelFunc
+	dlDoneBytes  int64
+	dlTotalBytes int64
+	errMsg       string
+	msg          string
+	engineChoice string
+	modeChoice   string
+	layoutChoice string
+	toChoice     string
+	envMgrFn     func() *pdf2zh.EnvManager
 }
 
 func (a *App) pdf2zhEnvMgr() *pdf2zh.EnvManager {
@@ -81,14 +80,6 @@ func (a *App) pdf2zhDualLayout() pdf2zh.DualLayout {
 	return pdf2zh.NormalizeDualLayout(a.pdf2zhPref(prefPDF2ZHDualLayout, "side-by-side"))
 }
 
-func (a *App) pdf2zhMirror() string {
-	v := strings.ToLower(strings.TrimSpace(a.pdf2zhPref(prefPDF2ZHMirror, "china")))
-	if v == "official" {
-		return "official"
-	}
-	return "china"
-}
-
 func (a *App) pdf2zhAutoAttach() bool {
 	return a.prefFeatureOn(prefPDF2ZHAutoAttach, true)
 }
@@ -112,70 +103,69 @@ func (a *App) pdf2zhConcurrency() int {
 	return clampInt(prefInt(a.pdf2zhPref(prefPDF2ZHConc, ""), 4), 1, 12)
 }
 
-func (a *App) startPDF2ZHInstall() {
+func (a *App) startPDF2ZHModelDownload() {
 	s := &a.pdf2zhSet
-	if s.installing {
+	if s.downloading {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.installing = true
-	s.installCancel = cancel
-	s.installMsg = tr("正在准备 uv 与 BabelDOC 隔离环境…")
-	s.installDone, s.installTotal = 0, 4
+	s.downloading = true
+	s.dlCancel = cancel
+	s.dlDoneBytes = 0
+	s.dlTotalBytes = 0
 	s.errMsg = ""
 	s.msg = ""
-	mirror := a.pdf2zhMirror()
 	mgr := a.pdf2zhEnvMgr()
 
 	go func() {
-		st, err := mgr.Install(ctx, pdf2zh.InstallOptions{
-			MirrorMode: mirror,
-			Progress: func(p pdf2zh.Progress) {
+		_, err := mgr.DownloadLayoutModel(ctx, modelmgr.DownloadOptions{
+			Progress: func(p modelmgr.Progress) {
 				a.onUI(func() {
-					a.pdf2zhSet.installDone = p.Done
-					a.pdf2zhSet.installTotal = p.Total
-					a.pdf2zhSet.installMsg = p.Message
+					a.pdf2zhSet.dlDoneBytes = p.Downloaded
+					a.pdf2zhSet.dlTotalBytes = p.Total
 					a.invalidatePluginsUI()
+					a.invalidate()
 				})
 			},
 		})
 		cancel()
 		a.onUI(func() {
-			a.pdf2zhSet.installing = false
-			a.pdf2zhSet.installCancel = nil
-			a.pdf2zhSet.status = st
-			a.pdf2zhSet.loaded = true
+			a.pdf2zhSet.downloading = false
+			a.pdf2zhSet.dlCancel = nil
+			a.pdf2zhRefreshStatus()
 			if err != nil {
 				if ctx.Err() != nil {
-					a.pdf2zhSet.msg = tr("已取消安装")
+					a.pdf2zhSet.msg = tr("已取消下载")
 				} else {
 					a.pdf2zhSet.errMsg = err.Error()
 				}
 			} else {
-				a.pdf2zhSet.msg = tr("BabelDOC 引擎已就绪")
+				a.pdf2zhSet.msg = tr("DocLayout-YOLO 版面模型已就绪")
 			}
 			a.invalidatePluginsUI()
+			a.invalidate()
 		})
 	}()
 	a.invalidatePluginsUI()
+	a.invalidate()
 }
 
-func (a *App) cancelPDF2ZHInstall() {
-	if a.pdf2zhSet.installCancel != nil {
-		a.pdf2zhSet.installCancel()
+func (a *App) cancelPDF2ZHModelDownload() {
+	if a.pdf2zhSet.dlCancel != nil {
+		a.pdf2zhSet.dlCancel()
 	}
 }
 
-func (a *App) uninstallPDF2ZH() {
+func (a *App) removePDF2ZHModel() {
 	s := &a.pdf2zhSet
-	if s.installing {
+	if s.downloading {
 		return
 	}
-	if err := a.pdf2zhEnvMgr().Uninstall(); err != nil {
+	if err := a.pdf2zhEnvMgr().RemoveLayoutModel(); err != nil {
 		s.errMsg = err.Error()
 	} else {
 		s.errMsg = ""
-		s.msg = tr("已卸载隔离托管的 BabelDOC 环境")
+		s.msg = tr("已删除 DocLayout-YOLO 版面模型")
 		a.pdf2zhRefreshStatus()
 	}
 	a.invalidatePluginsUI()
@@ -242,6 +232,42 @@ func (a *App) pdf2zhTranslator() (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.Ope
 	return trFn, nil, pdf2zh.OpenAIConfig{}, terms, label
 }
 
+func (a *App) pdf2zhModelPromptCard(c *ui.Context, keyPrefix string) {
+	t := c.Theme()
+	s := &a.pdf2zhSet
+	if !s.loaded {
+		a.pdf2zhRefreshStatus()
+	}
+	if s.status.LayoutModelReady {
+		return
+	}
+	ui.Row(c).Padding(10, 12).Gap(10).Radius(8).AlignItems(ui.Center).
+		Background(t.Accent.Alpha(0.08)).Border(1, t.Accent.Alpha(0.22)).Children(func() {
+		ui.Icon(c, icons.Get("download")).FontSize(16).TextColor(t.Accent)
+		ui.Column(c).Grow(1).Gap(2).Children(func() {
+			ui.Text(c, tr("建议下载 DocLayout-YOLO 版面与公式识别模型（71.8 MB）")).FontSize(12).Bold()
+			desc := tr("BabelDOC 同款纯 ONNX 模型，免 Python / 免 uv；下载后可精准避开复杂公式、图表与页眉页脚。不下载也可直接用内置规则版引擎。")
+			if s.downloading {
+				if s.dlTotalBytes > 0 {
+					desc = trf("正在从镜像下载并校验 SHA-256：%s / %s", biSizeText(s.dlDoneBytes), biSizeText(s.dlTotalBytes))
+				} else {
+					desc = tr("正在连接镜像源下载 DocLayout-YOLO ONNX 模型…")
+				}
+			}
+			ui.Text(c, desc).FontSize(11).TextColor(t.TextMuted)
+		})
+		if s.downloading {
+			if ui.Button(c.Key(keyPrefix+"-dl-cancel"), tr("取消")).Clicked() {
+				a.cancelPDF2ZHModelDownload()
+			}
+		} else {
+			if ui.PrimaryButton(c.Key(keyPrefix+"-dl-start"), tr("下载模型")).Clicked() {
+				a.startPDF2ZHModelDownload()
+			}
+		}
+	})
+}
+
 func (a *App) settingsPDF2ZH(c *ui.Context) {
 	t := c.Theme()
 	s := &a.pdf2zhSet
@@ -252,101 +278,75 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 		a.pdf2zhRefreshStatus()
 	}
 
-	// 1. Engine & BabelDOC Environment Card
-	a.settingsCap(c, tr("翻译引擎"), nil)
-	a.settingsCard(c, func() {
-		engOpts := []string{
-			tr("自动（已装 BabelDOC 时优先用，否则用内置纯 Go）"),
-			tr("内置纯 Go 引擎（零下载秒用）"),
-			tr("BabelDOC 引擎（复杂公式与版面增强）"),
-		}
-		engVals := []string{"auto", "go", "babeldoc"}
-		if s.engineChoice == "" {
-			cur := string(a.pdf2zhEngine())
-			s.engineChoice = engOpts[0]
-			for i, v := range engVals {
-				if v == cur {
-					s.engineChoice = engOpts[i]
-					break
-				}
-			}
-		}
-		a.settingsRow(c, tr("默认引擎"), tr("纯 Go 引擎零依赖开箱即用；BabelDOC 适合满屏复杂 LaTeX 公式的理工科论文"), func() {
-			if marginSelect(c.Key("pdf2zh.engine"), &s.engineChoice, engOpts).FontSize(settingsRowLabel).Width(240).Label(tr("默认引擎")).Changed() {
-				for i, o := range engOpts {
-					if o == s.engineChoice {
-						a.setPDF2ZHPref(prefPDF2ZHEngine, engVals[i])
-						break
-					}
-				}
-			}
-		})
-		a.settingsRowSep(c)
+	// Opening the plugin prompts to download the DocLayout-YOLO ONNX model if missing.
+	if !s.status.LayoutModelReady {
+		a.pdf2zhModelPromptCard(c, "pdf2zh.set")
+	}
 
-		// BabelDOC isolated runtime status + one-click install/uninstall
-		sub := tr("未安装（仍可直接使用内置纯 Go 引擎；点右侧按钮一键拉取隔离环境，不污染系统 Python）")
-		if s.installing {
-			sub = s.installMsg
-			if s.installTotal > 0 {
-				sub = trf("正在安装 (%d/%d)：%s", s.installDone, s.installTotal, s.installMsg)
+	// 1. Pure-Go ONNX Layout Model Card
+	a.settingsCap(c, tr("版面与公式识别模型（纯 Go + ONNX）"), nil)
+	a.settingsCard(c, func() {
+		modelSub := tr("未下载（约 71.8 MB，ModelScope / HF-Mirror 多镜像 + SHA-256 校验，免 Python）")
+		if s.downloading {
+			if s.dlTotalBytes > 0 {
+				modelSub = trf("正在下载：%s / %s", biSizeText(s.dlDoneBytes), biSizeText(s.dlTotalBytes))
+			} else {
+				modelSub = tr("正在下载 DocLayout-YOLO ONNX 模型…")
 			}
-		} else if s.status.BabelDOCReady {
-			origin := tr("系统 PATH")
-			if s.status.BabelDOCManaged {
-				origin = tr("Gotero 隔离托管")
+		} else if s.status.LayoutModelReady {
+			if s.status.RuntimeReady {
+				modelSub = tr("已下载并已接入 ONNX Runtime，纯 Go 引擎将自动启用 10 类版面与数学公式识别")
+			} else {
+				modelSub = tr("模型已下载；前往「文字识别」设置好 ONNX 运行库后即可启用推理（未配时自动回退规则版）")
 			}
-			ver := s.status.BabelDOCVersion
-			if ver != "" {
-				ver = " · " + ver
-			}
-			sizeStr := ""
-			if s.status.DiskBytes > 0 && s.status.BabelDOCManaged {
-				sizeStr = " · " + biSizeText(s.status.DiskBytes)
-			}
-			sub = trf("已就绪（%s%s%s）", origin, ver, sizeStr)
 		}
-		a.settingsRow(c, "BabelDOC", sub, func() {
+		a.settingsRow(c, "DocLayout-YOLO ONNX", modelSub, func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if s.installing {
-					if ui.Button(c.Key("pdf2zh.install.cancel"), tr("取消")).Clicked() {
-						a.cancelPDF2ZHInstall()
+				if s.downloading {
+					if ui.Button(c.Key("pdf2zh.dl.cancel"), tr("取消")).Clicked() {
+						a.cancelPDF2ZHModelDownload()
 					}
-				} else if s.status.BabelDOCReady {
-					if ui.Button(c.Key("pdf2zh.refresh"), tr("刷新")).Clicked() {
-						a.pdf2zhRefreshStatus()
-					}
-					if s.status.BabelDOCManaged {
-						if ui.Button(c.Key("pdf2zh.uninstall"), tr("卸载")).Clicked() {
-							a.uninstallPDF2ZH()
+				} else if s.status.LayoutModelReady {
+					if !s.status.RuntimeReady {
+						if ui.Button(c.Key("pdf2zh.goto.ocr"), tr("去配 ONNX 运行库")).Clicked() {
+							a.openPluginPage(builtinPluginKey("ocr"))
 						}
 					}
+					if ui.Button(c.Key("pdf2zh.model.remove"), tr("删除模型")).Clicked() {
+						a.removePDF2ZHModel()
+					}
 				} else {
-					if ui.PrimaryButton(c.Key("pdf2zh.install"), tr("一键安装 BabelDOC")).Clicked() {
-						a.startPDF2ZHInstall()
+					if ui.PrimaryButton(c.Key("pdf2zh.dl.start"), tr("下载模型（71.8 MB）")).Clicked() {
+						a.startPDF2ZHModelDownload()
 					}
 				}
 			})
 		})
-		a.settingsRowSep(c)
 
-		mirrorOpts := []string{tr("国内镜像（清华 PyPI + HF-Mirror）"), tr("官方源（PyPI + HuggingFace）")}
-		mirrorVals := []string{"china", "official"}
-		if s.mirrorChoice == "" {
-			s.mirrorChoice = mirrorOpts[0]
-			if a.pdf2zhMirror() == "official" {
-				s.mirrorChoice = mirrorOpts[1]
+		if s.status.BabelDOCReady {
+			a.settingsRowSep(c)
+			engOpts := []string{
+				tr("纯 Go 内置引擎（自动结合 DocLayout-YOLO ONNX）"),
+				tr("本机外部 BabelDOC（已检测到）"),
 			}
-		}
-		a.settingsRow(c, tr("下载镜像"), tr("一键安装 BabelDOC 与预热版面模型时使用的源"), func() {
-			if marginSelect(c.Key("pdf2zh.mirror"), &s.mirrorChoice, mirrorOpts).FontSize(settingsRowLabel).Width(220).Label(tr("下载镜像")).Changed() {
-				for i, o := range mirrorOpts {
-					if o == s.mirrorChoice {
-						a.setPDF2ZHPref(prefPDF2ZHMirror, mirrorVals[i])
-						break
-					}
+			engVals := []string{"auto", "babeldoc"}
+			if s.engineChoice == "" {
+				s.engineChoice = engOpts[0]
+				if a.pdf2zhEngine() == pdf2zh.EngineBabelDOC {
+					s.engineChoice = engOpts[1]
 				}
 			}
-		})
+			a.settingsRow(c, tr("执行引擎"), trf("检测到本机已有 babeldoc：%s", s.status.BabelDOCPath), func() {
+				if marginSelect(c.Key("pdf2zh.engine"), &s.engineChoice, engOpts).FontSize(settingsRowLabel).Width(240).Label(tr("执行引擎")).Changed() {
+					for i, o := range engOpts {
+						if o == s.engineChoice {
+							a.setPDF2ZHPref(prefPDF2ZHEngine, engVals[i])
+							break
+						}
+					}
+				}
+			})
+		}
 
 		if s.errMsg != "" {
 			a.settingsRowSep(c)
@@ -447,7 +447,7 @@ func (a *App) settingsPDF2ZH(c *ui.Context) {
 		a.settingsRowSep(c)
 
 		trTables := a.pdf2zhTranslateTables()
-		a.settingsRow(c, tr("翻译表格文字"), tr("BabelDOC 引擎实验性选项：尝试翻译表格内文本"), func() {
+		a.settingsRow(c, tr("翻译表格文字"), tr("尝试翻译表格区域内的文本（默认保护表格原样不动）"), func() {
 			if ui.Checkbox(c.Key("pdf2zh.tables"), &trTables, "").Changed() {
 				a.setBoolPref(prefPDF2ZHTables, trTables)
 			}

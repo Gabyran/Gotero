@@ -54,7 +54,6 @@ type pdf2zhDialogState struct {
 	all          bool
 	rangeText    string
 	pages        int
-	engineChoice string
 	modeChoice   string
 	layoutChoice string
 }
@@ -86,6 +85,7 @@ func (a *App) openPDF2ZHDialog(ids []int64) {
 		a.setStatus(tr("没有可翻译的 PDF 文件"))
 		return
 	}
+	a.pdf2zhRefreshStatus()
 	parentID := int64(0)
 	if len(ids) > 0 {
 		parentID = a.resolveParentItemID(ids[0])
@@ -94,13 +94,6 @@ func (a *App) openPDF2ZHDialog(ids []int64) {
 		parentID = a.resolveParentItemID(files[0].id)
 	}
 
-	engChoice := tr("自动")
-	switch a.pdf2zhEngine() {
-	case pdf2zh.EngineGo:
-		engChoice = tr("内置纯 Go")
-	case pdf2zh.EngineBabelDOC:
-		engChoice = "BabelDOC"
-	}
 	modeChoice := tr("双语对照")
 	switch a.pdf2zhMode() {
 	case pdf2zh.OutputMono:
@@ -120,7 +113,6 @@ func (a *App) openPDF2ZHDialog(ids []int64) {
 		parentID:     parentID,
 		all:          true,
 		pages:        a.ocrPageCount(files[0].key),
-		engineChoice: engChoice,
 		modeChoice:   modeChoice,
 		layoutChoice: layoutChoice,
 	}
@@ -131,9 +123,12 @@ func (a *App) pdf2zhDialog(c *ui.Context) {
 	d := &a.pdf2zhDlg
 	marginModal(c, &d.open, func() {
 		t := c.Theme()
-		ui.Column(c).Width(460 - 2*t.Space(5)).Gap(10).Children(func() {
+		ui.Column(c).Width(480 - 2*t.Space(5)).Gap(10).Children(func() {
 			ui.Text(c, tr("保版式翻译 PDF（pdf2zh）")).Bold()
-			ui.Text(c, tr("保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, tr("纯 Go 保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).FontSize(12).TextColor(t.TextMuted)
+
+			// Prompt to download DocLayout-YOLO ONNX model on first open if not yet downloaded.
+			a.pdf2zhModelPromptCard(c, "p2z-dlg")
 
 			if len(d.files) > 1 {
 				ui.Column(c).Gap(4).Children(func() {
@@ -145,11 +140,6 @@ func (a *App) pdf2zhDialog(c *ui.Context) {
 				})
 			}
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("引擎")).FontSize(12).Width(64)
-				engOpts := []string{tr("自动"), tr("内置纯 Go"), "BabelDOC"}
-				marginSelect(c.Key("p2z-dlg-engine"), &d.engineChoice, engOpts).FontSize(12).Width(140).Label(tr("引擎"))
-			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tr("输出")).FontSize(12).Width(64)
 				modeOpts := []string{tr("双语对照"), tr("纯译文"), tr("双语 + 纯译文")}
@@ -196,13 +186,7 @@ func (a *App) confirmPDF2ZH() {
 		return
 	}
 	f := d.files[d.sel]
-	eng := pdf2zh.EngineAuto
-	switch d.engineChoice {
-	case tr("内置纯 Go"):
-		eng = pdf2zh.EngineGo
-	case "BabelDOC":
-		eng = pdf2zh.EngineBabelDOC
-	}
+	eng := a.pdf2zhEngine()
 	mode := pdf2zh.OutputDual
 	switch d.modeChoice {
 	case tr("纯译文"):
@@ -250,7 +234,6 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 	conc := a.pdf2zhConcurrency()
 	skipRefs := a.pdf2zhSkipRefs()
 	trTables := a.pdf2zhTranslateTables()
-	mirror := a.pdf2zhMirror()
 	dataDir := a.dir
 
 	go func() {
@@ -258,7 +241,6 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 		if err != nil {
 			outDir = filepath.Dir(path)
 		} else if !autoAttach || parentID == 0 {
-			// When not attaching to item, write right beside original PDF (without modifying original).
 			_ = os.RemoveAll(outDir)
 			outDir = filepath.Dir(path)
 		}
@@ -295,8 +277,7 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 				})
 			},
 		}, pdf2zh.BabelDOCOptions{
-			Chat:       chatFn,
-			MirrorMode: mirror,
+			Chat: chatFn,
 		})
 		cancel()
 
@@ -316,7 +297,6 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 		}
 
 		a.onUI(func() {
-			// Attach produced PDF(s) back to parent item on UI thread for store safety.
 			if autoAttach && parentID != 0 && a.st != nil {
 				var firstAttached int64
 				for _, p := range []string{res.DualPath, res.MonoPath} {
