@@ -119,19 +119,13 @@ func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, r
 	if err := a.placeImported(lib, target, collName, saved, res.Collections); err != nil {
 		return len(saved), attach, err
 	}
-	if a.win != nil {
-		a.win.Update(func() {
-			a.load()
-			a.reload()
-		})
-	}
+	a.onUI(func() {
+		a.refreshLibrary(a.selID)
+	})
 	attach = a.importAttachments(lib, res.Attachments, baseDir)
-	if a.win != nil {
-		a.win.Update(func() {
-			a.load()
-			a.reload()
-		})
-	}
+	a.onUI(func() {
+		a.refreshLibrary(a.selID)
+	})
 	return len(saved), attach, nil
 }
 

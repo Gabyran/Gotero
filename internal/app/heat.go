@@ -595,7 +595,8 @@ func (a *App) heatImportLegacy() {
 	h.book = map[int64]store.ReadTimeDetail{}
 	h.byAtt = map[int64]store.ReadTimeHeat{}
 	h.byRow = map[int64]store.ReadTimeHeat{}
-	a.load()
+	a.backfillProgress()
+	a.refreshLibrary(a.selID)
 	if rep.ReadTimeItems == 0 && rep.ProgressItems == 0 {
 		h.migrateMsg = "没有新的 Ethereal Style 阅读记录需要导入。"
 	} else {

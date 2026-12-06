@@ -423,10 +423,19 @@ func (a *App) statsLine() string {
 	return a.stats
 }
 
+func (a *App) closeAllTabReaders() {
+	for _, t := range a.tabs().list {
+		if t != nil {
+			t.closeReader()
+		}
+	}
+}
+
 func (a *App) load() {
 	colls, err := a.st.ListCollections()
 	if err != nil {
-		log.Fatal(err)
+		a.setStatus(err.Error())
+		return
 	}
 	a.colls = colls
 	a.tags, _ = a.st.ListTags()
@@ -448,6 +457,7 @@ func (a *App) load() {
 	a.loadSearch()
 	a.reloadTerms()
 	a.selectScope("lib", store.CollAll, tr(libName))
+	a.closeAllTabReaders()
 	a.restoreTabSession()
 }
 

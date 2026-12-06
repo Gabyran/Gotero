@@ -348,7 +348,7 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 					_ = os.RemoveAll(outDir)
 				}
 				if firstAttached != 0 {
-					a.load()
+					a.refreshLibrary(a.selID)
 				}
 			}
 			a.pdf2zhDone(job, out)
