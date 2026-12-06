@@ -195,6 +195,9 @@ type App struct {
 	ocrJobs         map[string]*ocrJob
 	ocrDlg          ocrDialogState
 	ocrSet          ocrSettingsState
+	pdf2zhJobs      map[string]*pdf2zhJob
+	pdf2zhDlg       pdf2zhDialogState
+	pdf2zhSet       pdf2zhSettingsState
 	rtf             rtfScanState
 	set             settingsState
 	webdavSync      webdavSyncState
@@ -220,7 +223,7 @@ func Run(dir string) {
 	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(50)
 	}
-	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", nav: "lib", sel: -1, row: -1, hitSel: -1, cmdSel: -1, sideW: 220, detailW: 380, ocrJobs: map[string]*ocrJob{}}
+	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", nav: "lib", sel: -1, row: -1, hitSel: -1, cmdSel: -1, sideW: 220, detailW: 380, ocrJobs: map[string]*ocrJob{}, pdf2zhJobs: map[string]*pdf2zhJob{}}
 	a.openSettingsFn = a.openSettings
 	if !a.acquireSingleInstance() {
 		return
