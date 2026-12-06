@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -54,11 +53,6 @@ var zoteroTables = []zoteroTable{
 	{"savedSearchConditions", []string{"savedSearchID", "condition", "operator", "value", "searchConditionID"}},
 	{"syncedSettings", []string{"setting", "libraryID", "value", "version", "synced"}},
 }
-
-var (
-	useDataDirRE = regexp.MustCompile(`user_pref\("extensions\.zotero\.useDataDir",\s*(true|false)\)`)
-	dataDirRE    = regexp.MustCompile(`user_pref\("extensions\.zotero\.dataDir",\s*"((?:[^"\\]|\\.)*)"\)`)
-)
 
 type Summary struct {
 	Items       int
@@ -196,6 +190,13 @@ func DetectZoteroDirsFor(goos string, env ZoteroEnv) []string {
 				add(dir)
 			}
 		}
+		if strings.EqualFold(filepath.Base(root), "Profiles") {
+			for _, profile := range profileDirsFromINI(filepath.Dir(root)) {
+				if dir, ok := dataDirPref(filepath.Join(profile, "prefs.js")); ok {
+					add(dir)
+				}
+			}
+		}
 	}
 	if env.Home != "" {
 		add(filepath.Join(env.Home, "Zotero"))
@@ -302,15 +303,12 @@ func dataDirPref(path string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	if m := useDataDirRE.FindSubmatch(raw); m == nil || string(m[1]) != "true" {
+	prefs := ParsePrefsJS(string(raw))
+	use, ok := prefBoolVal(prefs, "extensions.zotero.useDataDir")
+	if !ok || !use {
 		return "", false
 	}
-	m := dataDirRE.FindSubmatch(raw)
-	if m == nil {
-		return "", false
-	}
-	dir := strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(string(m[1]))
-	return dir, strings.TrimSpace(dir) != ""
+	return prefStringVal(prefs, "extensions.zotero.dataDir")
 }
 
 func Probe(dir string) (Summary, error) {
@@ -398,6 +396,9 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 		return nil, errors.New("importer: 需要 ZoteroDir 和 DataDir")
 	}
 	dest := filepath.Clean(opts.DataDir)
+	if sameOrNestedDir(opts.ZoteroDir, dest) {
+		return nil, errors.New("importer: Zotero 数据目录与 Gotero 文库目录不能相同或互相包含")
+	}
 	if err := checkLibraryTarget(dest, opts.Replace); err != nil {
 		return nil, err
 	}
@@ -480,7 +481,7 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	}
 	res.Cloned, res.CloneFailed = cloned, failed
 	for _, name := range []string{"translators", "styles"} {
-		if err := copyTree(filepath.Join(opts.ZoteroDir, name), filepath.Join(tmp, name)); err != nil {
+		if err := copyTree(ctx, filepath.Join(opts.ZoteroDir, name), filepath.Join(tmp, name)); err != nil {
 			return nil, err
 		}
 	}
@@ -564,25 +565,106 @@ func Migrate(ctx context.Context, opts MigrateOptions) (*Result, error) {
 	return res, nil
 }
 
-func copyTree(src, dst string) error {
-	if _, err := os.Stat(src); err != nil {
-		return os.MkdirAll(dst, 0o755)
+func sameOrNestedDir(a, b string) bool {
+	absA, errA := filepath.Abs(strings.TrimSpace(a))
+	absB, errB := filepath.Abs(strings.TrimSpace(b))
+	if errA != nil || errB != nil {
+		return false
 	}
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
+	absA, absB = filepath.Clean(absA), filepath.Clean(absB)
+	if samePath(absA, absB) || dirWithin(absA, absB) || dirWithin(absB, absA) {
+		return true
+	}
+	resA := resolveExistingPrefix(absA)
+	resB := resolveExistingPrefix(absB)
+	return samePath(resA, resB) || dirWithin(resA, resB) || dirWithin(resB, resA)
+}
+
+func resolveExistingPrefix(p string) string {
+	cur := filepath.Clean(p)
+	var tail []string
+	for {
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			out := filepath.Clean(resolved)
+			for i := len(tail) - 1; i >= 0; i-- {
+				out = filepath.Join(out, tail[i])
+			}
+			return out
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return filepath.Clean(p)
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
+}
+
+func dirWithin(child, parent string) bool {
+	if runtime.GOOS == "windows" {
+		child = strings.ToLower(child)
+		parent = strings.ToLower(parent)
+	}
+	rel, err := filepath.Rel(parent, child)
+	if err != nil {
+		return false
+	}
+	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func copyTree(ctx context.Context, src, dst string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		if isDiskFull(err) {
+			return fmt.Errorf("%w: %v", ErrDiskFull, err)
+		}
+		return err
+	}
+	info, err := os.Stat(src)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	root := src
+	if resolved, rerr := filepath.EvalSymlinks(src); rerr == nil {
+		root = resolved
+	}
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, werr error) error {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(src, path)
+		if werr != nil {
+			// Skip unreadable entries inside optional translators/styles folders
+			// rather than aborting the entire migration.
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
 		if err != nil {
-			return err
+			return nil
 		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				if isDiskFull(err) {
+					return fmt.Errorf("%w: %v", ErrDiskFull, err)
+				}
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		return cloneFile(path, target)
+		if err := cloneFileCtx(ctx, path, target); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if isDiskFull(err) {
+				return fmt.Errorf("%w: %v", ErrDiskFull, err)
+			}
+			return nil
+		}
+		return nil
 	})
 }

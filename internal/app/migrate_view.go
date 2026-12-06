@@ -10,7 +10,10 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/autobib"
+	"gotero/internal/citations"
 	"gotero/internal/importer"
+	"gotero/internal/jrank"
 	"gotero/internal/store"
 )
 
@@ -56,8 +59,13 @@ type migrateState struct {
 	done  int
 	total int
 
-	detached   bool
-	totalItems int
+	detached        bool
+	detachedAutoBib bool
+	detachedJRank   bool
+	detachedCited   bool
+	detachedCapture bool
+	detachedWebDAV  bool
+	totalItems      int
 	result     *importer.Result
 	errMsg     string
 	cancel     context.CancelFunc
@@ -275,7 +283,14 @@ func (a *App) migCancel() {
 func (a *App) runMigration(ctx context.Context) {
 	empty := a.mig.totalItems == 0
 	res, err := a.runMigrationSource(ctx)
-	reopenErr := a.reopenAfterMigration()
+	needReopen := a.currentStore() == nil
+	if !needReopen {
+		a.runOnMain(func() { needReopen = a.mig.detached })
+	}
+	var reopenErr error
+	if needReopen {
+		reopenErr = a.reopenAfterMigration()
+	}
 	var aiSrcs []importer.ExternalAISource
 	if err == nil && reopenErr == nil && res != nil {
 		aiSrcs = detectExternalAI()
@@ -343,18 +358,43 @@ func (a *App) runMigrationSource(ctx context.Context) (*importer.Result, error) 
 }
 
 func (a *App) detachForMigration() error {
+	var ab *autobib.Runner
+	var jr *jrank.Service
+	var ci *citations.Service
 	a.runOnMain(func() {
 		a.mig.detached = true
+		a.mig.detachedAutoBib = a.autobib != nil
+		a.mig.detachedJRank = a.jrank != nil
+		a.mig.detachedCited = a.cited != nil
+		a.mig.detachedCapture = a.captureServer() != nil
+		a.webdavSync.schedMu.Lock()
+		a.mig.detachedWebDAV = a.webdavSync.schedStop != nil
+		a.webdavSync.schedMu.Unlock()
+
 		a.closeAllTabs()
 		a.cancelFindPDF()
 		a.flushNote()
 		a.stopControlServer()
 		a.stopConnector()
+		a.stopCaptureServer()
 		a.stopXPI()
 		a.xpi = nil
 		a.shutdownTranslate()
+		ab, a.autobib = a.autobib, nil
+		jr, a.jrank = a.jrank, nil
+		ci, a.cited = a.cited, nil
 		a.migInvalidate()
 	})
+	a.stopWebDAVSync()
+	if ab != nil {
+		ab.Stop()
+	}
+	if jr != nil {
+		jr.Close()
+	}
+	if ci != nil {
+		ci.Close()
+	}
 	a.imp.wg.Wait()
 	a.mu.Lock()
 	st := a.st
@@ -385,16 +425,36 @@ func (a *App) reopenAfterMigration() error {
 		return err
 	}
 	a.mu.Lock()
+	prev := a.st
 	a.st = st
 	a.mu.Unlock()
+	if prev != nil && prev != st {
+		prev.Close()
+	}
 	a.useAIIconDir()
 	a.runOnMain(func() {
+		restartAutoBib := a.mig.detachedAutoBib || a.win != nil
+		restartJRank := a.mig.detachedJRank || a.win != nil
+		restartCited := a.mig.detachedCited || a.win != nil
+		restartCapture := a.mig.detachedCapture || a.win != nil
+		restartWebDAV := a.mig.detachedWebDAV || a.win != nil
 		a.mig.detached = false
+		a.mig.detachedAutoBib = false
+		a.mig.detachedJRank = false
+		a.mig.detachedCited = false
+		a.mig.detachedCapture = false
+		a.mig.detachedWebDAV = false
 		a.stats = ""
+		if restartJRank {
+			a.startJournalRank()
+		}
+		if restartCited {
+			a.startCitationCounts()
+		}
 		a.load()
 		a.trReset()
-		if a.jrank != nil {
-			a.jrank.SetKey(a.st.Pref(prefJRankKey, ""))
+		if restartAutoBib {
+			a.startAutoBib()
 		}
 		a.mig.totalItems = a.libraryItemCount()
 		if a.win != nil {
@@ -403,9 +463,15 @@ func (a *App) reopenAfterMigration() error {
 			a.startControlServer()
 			a.startXPI()
 		}
+		if restartCapture {
+			a.startCaptureServer()
+		}
+		if restartWebDAV {
+			a.startWebDAVSync()
+		}
 		a.reload()
 	})
-	a.bg(func() { a.st.WarmFind() })
+	a.bg(func() { st.WarmFind() })
 	return nil
 }
 
@@ -496,7 +562,7 @@ func (a *App) migratePreviewView(c *ui.Context) {
 		ui.Text(c, tr("正在读取…")).FontSize(12).TextColor(t.TextMuted)
 		ui.Spacer(c)
 	case a.mig.probeErr != "":
-		ui.Text(c, a.mig.probeErr).FontSize(12).TextColor(t.Danger)
+		ui.Text(c, a.mig.probeErr).FontSize(12).TextColor(t.Danger).Selectable()
 		ui.Spacer(c)
 	default:
 		ui.Scroll(c.Key("mig-preview-scroll")).Grow(1).Children(func() {
@@ -675,7 +741,7 @@ func (a *App) migrateDoneView(c *ui.Context) {
 	t := c.Theme()
 	if a.mig.errMsg != "" {
 		ui.Text(c, tr("迁移失败")).FontSize(13).Bold()
-		ui.Text(c, a.mig.errMsg).FontSize(12).TextColor(t.Danger)
+		ui.Text(c, a.mig.errMsg).FontSize(12).TextColor(t.Danger).Selectable()
 		ui.Spacer(c)
 	} else {
 		res := a.mig.result

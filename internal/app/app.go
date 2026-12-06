@@ -297,7 +297,9 @@ func (a *App) ready() {
 	a.startSingleInstanceWatch()
 	a.startParts()
 	a.startWebDAVSync()
-	go a.st.WarmFind()
+	if st := a.currentStore(); st != nil {
+		a.bg(func() { st.WarmFind() })
+	}
 	a.readyTray()
 	tracef("tray ready")
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {

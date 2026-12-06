@@ -262,14 +262,16 @@ func RelayProfileInto(tmpDir string, summary ProfileSummary, opts RelayOptions) 
 		}
 		var writeErr error
 		for _, p := range summary.MappedPrefs {
-			if strings.TrimSpace(p.TargetKey) == "" || strings.TrimSpace(p.Value) == "" {
+			targetKey := sanitizeUTF8(p.TargetKey)
+			val := sanitizeUTF8(p.Value)
+			if strings.TrimSpace(targetKey) == "" || strings.TrimSpace(val) == "" {
 				continue
 			}
 			// Never overwrite an existing non-empty local Gotero setting.
-			if strings.TrimSpace(db.Pref(p.TargetKey, "")) != "" {
+			if strings.TrimSpace(db.Pref(targetKey, "")) != "" {
 				continue
 			}
-			if err := db.SetPref(p.TargetKey, p.Value); err != nil {
+			if err := db.SetPref(targetKey, val); err != nil {
 				writeErr = err
 				break
 			}

@@ -77,31 +77,7 @@ func bbtItemID(db *store.Store, library int64, key string) (int64, bool) {
 }
 
 func openBBTSource(src string) (*store.Store, func(), error) {
-	tmp, err := os.MkdirTemp("", "gotero-bbt-")
-	if err != nil {
-		return nil, nil, err
-	}
-	cleanup := func() { os.RemoveAll(tmp) }
-	dst := filepath.Join(tmp, "better-bibtex.sqlite")
-	if err := copyFile(src, dst); err != nil {
-		cleanup()
-		return nil, nil, err
-	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if _, err := os.Stat(src + suffix); err != nil {
-			continue
-		}
-		if err := copyFile(src+suffix, dst+suffix); err != nil {
-			cleanup()
-			return nil, nil, err
-		}
-	}
-	db, err := store.OpenRO(dst)
-	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
-	return db, func() { db.Close(); cleanup() }, nil
+	return openSQLiteCopy(src, "gotero-bbt-")
 }
 
 func bbtSQLiteEntries(zoteroDir string) ([]bbtEntry, error) {
@@ -123,7 +99,7 @@ func bbtSQLiteEntries(zoteroDir string) ([]bbtEntry, error) {
 	}
 	var entries []bbtEntry
 	for r.Next() {
-		e := bbtEntry{Library: r.Int("libraryID"), Key: r.Str("itemKey"), Cite: r.Str("citationKey")}
+		e := bbtEntry{Library: r.Int("libraryID"), Key: rowStr(r, "itemKey"), Cite: rowStr(r, "citationKey")}
 		if e.Key == "" || e.Cite == "" {
 			continue
 		}

@@ -429,3 +429,74 @@ func TestMigrateReplacesLibraryPreservingLocalPrefsAndExtensions(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateEarlyFailureDoesNotReopenOrLeakStore(t *testing.T) {
+	a := migrationApp(t)
+	addBook(t, a, "Libro intacto", "Autora", "1999")
+	origStore := a.st
+
+	old := migrateRun
+	migrateRun = func(ctx context.Context, opts importer.MigrateOptions) (*importer.Result, error) {
+		return nil, errors.New("early read error")
+	}
+	t.Cleanup(func() { migrateRun = old })
+
+	a.mig.sel = "/tmp/fake-zotero"
+	a.mig.probe = importer.Summary{Items: 1}
+	a.mig.totalItems = a.libraryItemCount()
+	a.migStart()
+	waitMigration(t, a)
+
+	if a.mig.errMsg != "early read error" {
+		t.Fatalf("errMsg = %q, want early read error", a.mig.errMsg)
+	}
+	if a.st != origStore {
+		t.Fatal("early failure before BeforeSwap reopened and leaked the original store")
+	}
+	items, err := a.st.Items(context.Background(), 1)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("original store unusable after early failure: items=%d err=%v", len(items), err)
+	}
+}
+
+func TestMigrateDetachAndReopenRestartsBackgroundServices(t *testing.T) {
+	a := migrationApp(t)
+	a.startJournalRank()
+	a.startCitationCounts()
+	a.startAutoBib()
+	a.startWebDAVSync()
+	t.Cleanup(func() {
+		a.stopWebDAVSync()
+		a.stopAutoBib()
+		a.stopJournalRank()
+		a.stopCitationCounts()
+	})
+	oldJRank := a.jrank
+	oldCited := a.cited
+	oldAutoBib := a.autobib
+
+	src := writeFakeZotero(t)
+	a.mig.sel = src
+	a.mig.probe = importer.Summary{Items: 1}
+	a.mig.totalItems = 0
+	a.migStart()
+	waitMigration(t, a)
+	if a.mig.errMsg != "" {
+		t.Fatalf("migration failed: %s", a.mig.errMsg)
+	}
+	if a.jrank == nil || a.jrank == oldJRank {
+		t.Fatal("jrank service was not detached and recreated for new store")
+	}
+	if a.cited == nil || a.cited == oldCited {
+		t.Fatal("citation service was not detached and recreated for new store")
+	}
+	if a.autobib == nil || a.autobib == oldAutoBib {
+		t.Fatal("autobib runner was not detached and recreated for new store")
+	}
+	a.webdavSync.schedMu.Lock()
+	webdavRunning := a.webdavSync.schedStop != nil
+	a.webdavSync.schedMu.Unlock()
+	if !webdavRunning {
+		t.Fatal("webdav sync scheduler was not restarted after migration")
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"gotero/internal/aichat"
@@ -56,9 +55,9 @@ func readLLMConversations(db *store.Store) []llmConversation {
 			if _, dup := convs[k]; dup {
 				continue
 			}
-			c := &llmConversation{Source: llmConversationSource, Family: familyLLM, Key: fmt.Sprintf("%s:%d", kind, k), Title: r.Str("title"), Created: r.Int("created_at"), Updated: r.Int("last_activity_at")}
+			c := &llmConversation{Source: llmConversationSource, Family: familyLLM, Key: fmt.Sprintf("%s:%d", kind, k), Title: rowStr(r, "title"), Created: r.Int("created_at"), Updated: r.Int("last_activity_at")}
 			if strings.TrimSpace(c.Title) == "" {
-				c.Title = r.Str("first_user_title")
+				c.Title = rowStr(r, "first_user_title")
 			}
 			if withItem {
 				c.Item = r.Int("paper_item_id")
@@ -79,7 +78,7 @@ func readLLMConversations(db *store.Store) []llmConversation {
 		if c == nil {
 			continue
 		}
-		m := store.AIMessage{Role: r.Str("role"), Text: r.Str("text"), Quote: strings.TrimSpace(r.Str("selected_text")), Model: r.Str("model_name"), Created: r.Int("timestamp")}
+		m := store.AIMessage{Role: rowStr(r, "role"), Text: rowStr(r, "text"), Quote: strings.TrimSpace(rowStr(r, "selected_text")), Model: rowStr(r, "model_name"), Created: r.Int("timestamp")}
 		c.Msgs = append(c.Msgs, m)
 		if m.Created > c.Updated {
 			c.Updated = m.Created
@@ -132,25 +131,11 @@ func preserveAIConversations(oldDB, newDB string) (int, error) {
 	if _, err := os.Stat(oldDB); err != nil {
 		return 0, nil
 	}
-	tmp, err := os.MkdirTemp("", "gotero-ai-")
-	if err != nil {
-		return 0, err
-	}
-	defer os.RemoveAll(tmp)
-	cp := filepath.Join(tmp, "gotero.db")
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		if _, err := os.Stat(oldDB + suffix); err != nil {
-			continue
-		}
-		if err := copyFile(oldDB+suffix, cp+suffix); err != nil {
-			return 0, err
-		}
-	}
-	old, err := store.OpenRO(cp)
+	old, cleanup, err := openSQLiteCopy(oldDB, "gotero-ai-")
 	if err != nil {
 		return 0, nil
 	}
-	defer old.Close()
+	defer cleanup()
 	if !hasTable(old, "ai_conversations") {
 		return 0, nil
 	}

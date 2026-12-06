@@ -1,14 +1,12 @@
 package importer
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/plugins/sqlite"
 	"gotero/internal/store"
 )
 
@@ -33,23 +31,15 @@ func ImportFullText(st *store.Store, zoteroDir string) (*FullTextResult, error) 
 	res := &FullTextResult{}
 	indexed := map[int64]bool{}
 	ftdb := filepath.Join(zoteroDir, "fulltext.sqlite")
-	if _, err := os.Stat(ftdb); err == nil {
-		db, err := sqlite.Open(context.Background(), ftdb, sqlite.OpenOptions{ReadOnly: true, BusyTimeout: 5 * time.Second})
-		if err != nil {
-			return nil, fmt.Errorf("fulltext: open %s: %w", ftdb, err)
-		}
-		rows, err := db.Query(context.Background(), `SELECT itemID, version FROM fulltextIndexState WHERE version > 0`)
-		if err == nil {
-			for i := range rows.Values {
-				if len(rows.Values[i]) == 0 {
-					continue
-				}
-				if id, ok := rows.Values[i][0].(int64); ok {
+	if db, cleanup, err := openSQLiteCopy(ftdb, "gotero-ft-"); err == nil {
+		if rows, qerr := db.Query(`SELECT itemID, version FROM fulltextIndexState WHERE version > 0`); qerr == nil {
+			for rows.Next() {
+				if id := rows.Int("itemID"); id != 0 {
 					indexed[id] = true
 				}
 			}
 		}
-		db.Close()
+		cleanup()
 	}
 	res.ZoteroIndexed = len(indexed)
 
@@ -109,6 +99,7 @@ func readFTCache(zoteroDir string, att ftAttachment) (string, error) {
 }
 
 func normalizeText(s string) string {
+	s = sanitizeUTF8(s)
 	s = strings.ReplaceAll(s, "\f", "\n")
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
