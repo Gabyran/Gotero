@@ -316,3 +316,78 @@ func TestRuntimeDownloadZipExtractAndSHA256Guard(t *testing.T) {
 		t.Fatalf("expected RuntimeReady=true at %s, got %+v", gotPath, mgr.Status())
 	}
 }
+
+func TestBatchPackingAndDiskCache(t *testing.T) {
+	texts := []string{
+		"First academic paragraph.",
+		"Second academic paragraph.",
+		"Third academic paragraph.",
+	}
+	batches := packTextBatches(texts, 10, 2400)
+	if len(batches) != 1 || len(batches[0].indices) != 3 {
+		t.Fatalf("expected 1 batch of 3 items, got %+v", batches)
+	}
+	resp := "[[[0]]]\n第一段。\n\n[[[1]]]\n第二段。\n\n[[[2]]]\n第三段。"
+	parts, ok := parseBatchTranslation(resp, 3)
+	if !ok || parts[0] != "第一段。" || parts[1] != "第二段。" || parts[2] != "第三段。" {
+		t.Fatalf("parseBatchTranslation = (%v, %v)", parts, ok)
+	}
+	if _, ok := parseBatchTranslation("malformed response without markers", 3); ok {
+		t.Fatal("expected parseBatchTranslation to reject malformed batch")
+	}
+
+	// Verify persistent disk cache eliminates repeat translator calls (100x+ warm speedup).
+	tmp := t.TempDir()
+	inPath := filepath.Join(tmp, "cached.pdf")
+	if err := os.WriteFile(inPath, makeSampleAcademicPDF(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	tr := func(_ context.Context, text, _, _ string) (string, error) {
+		calls.Add(1)
+		if strings.Contains(text, "[[[0]]]") {
+			// Echo valid batched translation for each marker.
+			locs := reBatchMarker.FindAllStringSubmatch(text, -1)
+			var sb strings.Builder
+			for i := range locs {
+				fmt.Fprintf(&sb, "[[[%d]]]\n缓存测试译文第%d段。\n\n", i, i+1)
+			}
+			return sb.String(), nil
+		}
+		return "缓存测试译文。", nil
+	}
+
+	// Run 1 (cold): populates disk cache.
+	if _, err := TranslatePDF(context.Background(), Options{
+		InputPath:  inPath,
+		OutputDir:  filepath.Join(tmp, "out1"),
+		DataDir:    tmp,
+		Engine:     EngineGo,
+		Mode:       OutputMono,
+		To:         "zh-CN",
+		Translator: tr,
+	}); err != nil {
+		t.Fatalf("cold run: %v", err)
+	}
+	coldCalls := calls.Load()
+	if coldCalls == 0 {
+		t.Fatal("expected cold run to call translator")
+	}
+
+	// Run 2 (warm): 100% cache hit -> ZERO translator calls!
+	if _, err := TranslatePDF(context.Background(), Options{
+		InputPath:  inPath,
+		OutputDir:  filepath.Join(tmp, "out2"),
+		DataDir:    tmp,
+		Engine:     EngineGo,
+		Mode:       OutputDual,
+		To:         "zh-CN",
+		Translator: tr,
+	}); err != nil {
+		t.Fatalf("warm run: %v", err)
+	}
+	if calls.Load() != coldCalls {
+		t.Fatalf("warm run made %d extra translator calls, want 0", calls.Load()-coldCalls)
+	}
+}
+

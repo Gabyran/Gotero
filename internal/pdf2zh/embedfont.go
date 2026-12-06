@@ -410,7 +410,10 @@ func ttfChecksum(b []byte) uint32 {
 
 func flateCompress(raw []byte) ([]byte, error) {
 	var buf bytes.Buffer
-	zw := zlib.NewWriter(&buf)
+	zw, err := zlib.NewWriterLevel(&buf, zlib.BestSpeed)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := zw.Write(raw); err != nil {
 		return nil, err
 	}

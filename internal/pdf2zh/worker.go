@@ -19,12 +19,13 @@ const (
 	// child process (matching ADR-0007's crash & memory isolation boundary).
 	WorkerArg = "__pdf2zh-worker"
 
-	workerOpInit   byte = 1
-	workerOpDetect byte = 2
-	workerOpPing   byte = 3
+	workerOpInit        byte = 1
+	workerOpDetect      byte = 2
+	workerOpPing        byte = 3
+	workerOpDetectBatch byte = 4
 
 	workerIdleTimeout = 30 * time.Second
-	maxWorkerFrame    = 32 << 20 // 32 MiB cap for a single 1024x1024 RGBA frame
+	maxWorkerFrame    = 128 << 20 // 128 MiB cap for multi-page RGBA batch frames
 )
 
 var (
@@ -55,9 +56,10 @@ type workerInitReq struct {
 }
 
 type workerResp struct {
-	OK    bool        `json:"ok"`
-	Error string      `json:"error,omitempty"`
-	Boxes []LayoutBox `json:"boxes,omitempty"`
+	OK         bool          `json:"ok"`
+	Error      string        `json:"error,omitempty"`
+	Boxes      []LayoutBox   `json:"boxes,omitempty"`
+	BatchBoxes [][]LayoutBox `json:"batchBoxes,omitempty"`
 }
 
 func writeFrame(w io.Writer, op byte, payload []byte) error {
@@ -183,6 +185,53 @@ func RunWorkerMain() {
 				continue
 			}
 			if sendResp(workerResp{OK: true, Boxes: boxes}) != nil {
+				return
+			}
+		case workerOpDetectBatch:
+			if eng == nil {
+				_ = sendResp(workerResp{Error: "worker not initialized"})
+				continue
+			}
+			if len(payload) < 4 {
+				_ = sendResp(workerResp{Error: "truncated batch frame"})
+				continue
+			}
+			cnt := int(binary.BigEndian.Uint32(payload[0:4]))
+			pos := 4
+			imgs := make([]*image.RGBA, 0, cnt)
+			pws := make([]float64, 0, cnt)
+			phs := make([]float64, 0, cnt)
+			valid := true
+			for k := 0; k < cnt; k++ {
+				if pos+24 > len(payload) {
+					valid = false
+					break
+				}
+				w := int(binary.BigEndian.Uint32(payload[pos : pos+4]))
+				h := int(binary.BigEndian.Uint32(payload[pos+4 : pos+8]))
+				pw := mathFloat64FromBits(binary.BigEndian.Uint64(payload[pos+8 : pos+16]))
+				ph := mathFloat64FromBits(binary.BigEndian.Uint64(payload[pos+16 : pos+24]))
+				pos += 24
+				need := w * h * 4
+				if w <= 0 || h <= 0 || pos+need > len(payload) {
+					valid = false
+					break
+				}
+				imgs = append(imgs, &image.RGBA{Pix: payload[pos : pos+need], Stride: w * 4, Rect: image.Rect(0, 0, w, h)})
+				pws = append(pws, pw)
+				phs = append(phs, ph)
+				pos += need
+			}
+			if !valid {
+				_ = sendResp(workerResp{Error: "malformed batch payload"})
+				continue
+			}
+			allBoxes, err := eng.DetectBatch(imgs, pws, phs)
+			if err != nil {
+				_ = sendResp(workerResp{Error: err.Error()})
+				continue
+			}
+			if sendResp(workerResp{OK: true, BatchBoxes: allBoxes}) != nil {
 				return
 			}
 		default:
@@ -359,6 +408,90 @@ func (d *WorkerLayoutDetector) Detect(img *image.RGBA, pageW, pageH float64) ([]
 		return resp.Boxes, nil
 	}
 	return nil, fmt.Errorf("pdf2zh: worker detect failed after respawn: %w", lastErr)
+}
+
+// DetectBatch sends multiple pages in one batch frame so the isolated worker
+// runs concurrent OrtSession.Run calls across CPU/ANE cores in parallel.
+func (d *WorkerLayoutDetector) DetectBatch(imgs []*image.RGBA, pageWs, pageHs []float64) ([][]LayoutBox, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.fallback != nil {
+		return d.fallback.DetectBatch(imgs, pageWs, pageHs)
+	}
+	if len(imgs) == 0 {
+		return nil, nil
+	}
+	total := 4
+	for _, img := range imgs {
+		b := img.Bounds()
+		total += 24 + b.Dx()*b.Dy()*4
+	}
+	if total > maxWorkerFrame {
+		// Chunk into smaller batches if document has dozens of pages.
+		var combined [][]LayoutBox
+		for i := 0; i < len(imgs); i += 4 {
+			end := i + 4
+			if end > len(imgs) {
+				end = len(imgs)
+			}
+			d.mu.Unlock()
+			sub, err := d.DetectBatch(imgs[i:end], pageWs[i:end], pageHs[i:end])
+			d.mu.Lock()
+			if err != nil {
+				return nil, err
+			}
+			combined = append(combined, sub...)
+		}
+		return combined, nil
+	}
+	payload := make([]byte, total)
+	binary.BigEndian.PutUint32(payload[0:4], uint32(len(imgs)))
+	pos := 4
+	for k, img := range imgs {
+		b := img.Bounds()
+		w, h := b.Dx(), b.Dy()
+		binary.BigEndian.PutUint32(payload[pos:pos+4], uint32(w))
+		binary.BigEndian.PutUint32(payload[pos+4:pos+8], uint32(h))
+		binary.BigEndian.PutUint64(payload[pos+8:pos+16], mathFloat64Bits(pageWs[k]))
+		binary.BigEndian.PutUint64(payload[pos+16:pos+24], mathFloat64Bits(pageHs[k]))
+		pos += 24
+		for y := 0; y < h; y++ {
+			srcOff := (y + b.Min.Y - img.Rect.Min.Y) * img.Stride
+			copy(payload[pos+y*w*4:pos+(y+1)*w*4], img.Pix[srcOff:srcOff+w*4])
+		}
+		pos += w * h * 4
+	}
+
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := d.ensureProcessLocked(); err != nil {
+			lastErr = err
+			d.resetProcessLocked()
+			continue
+		}
+		if err := writeFrame(d.stdin, workerOpDetectBatch, payload); err != nil {
+			lastErr = err
+			d.resetProcessLocked()
+			continue
+		}
+		_, respRaw, err := readFrame(d.stdout)
+		if err != nil {
+			lastErr = err
+			d.resetProcessLocked()
+			continue
+		}
+		var resp workerResp
+		if err := json.Unmarshal(respRaw, &resp); err != nil {
+			lastErr = err
+			d.resetProcessLocked()
+			continue
+		}
+		if !resp.OK {
+			return nil, errors.New(resp.Error)
+		}
+		return resp.BatchBoxes, nil
+	}
+	return nil, fmt.Errorf("pdf2zh: worker batch detect failed after respawn: %w", lastErr)
 }
 
 // PID returns the active worker process ID (0 if not running), useful for chaos tests.

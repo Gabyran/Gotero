@@ -148,7 +148,10 @@ func OpenDocLayoutEngine(runtimePath, modelPath string, threads int) (*DocLayout
 		return nil, errors.New("pdf2zh: runtime and doclayout model paths are required")
 	}
 	if threads <= 0 {
-		threads = runtime.NumCPU()
+		threads = runtime.NumCPU() / 2
+		if threads < 2 {
+			threads = 2
+		}
 		if threads > 4 {
 			threads = 4
 		}
@@ -157,7 +160,7 @@ func OpenDocLayoutEngine(runtimePath, modelPath string, threads int) (*DocLayout
 	if err != nil {
 		return nil, fmt.Errorf("pdf2zh: load onnx runtime: %w", err)
 	}
-	sess, err := rt.NewSessionFromFile(modelPath, threads)
+	sess, err := rt.NewSessionFromFileOptions(modelPath, threads, false)
 	if err != nil {
 		rt.Close()
 		return nil, fmt.Errorf("pdf2zh: load doclayout onnx model: %w", err)
@@ -179,7 +182,66 @@ func (e *DocLayoutEngine) Close() {
 	})
 }
 
-// Detect runs letterbox preprocessing, ONNX inference, and box rescaling into
+// DetectBatch runs DocLayout-YOLO across multiple page images concurrently using
+// thread-safe OrtSession.Run calls inside a single shared model instance.
+func (e *DocLayoutEngine) DetectBatch(imgs []*image.RGBA, pageWs, pageHs []float64) ([][]LayoutBox, error) {
+	n := len(imgs)
+	if n == 0 {
+		return nil, nil
+	}
+	if n == 1 {
+		b, err := e.Detect(imgs[0], pageWs[0], pageHs[0])
+		if err != nil {
+			return nil, err
+		}
+		return [][]LayoutBox{b}, nil
+	}
+	out := make([][]LayoutBox, n)
+	workers := 2
+	if runtime.NumCPU() >= 8 {
+		workers = 4
+	}
+	if workers > n {
+		workers = n
+	}
+	var (
+		mu       sync.Mutex
+		nextIdx  int
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				mu.Lock()
+				idx := nextIdx
+				nextIdx++
+				failed := firstErr != nil
+				mu.Unlock()
+				if idx >= n || failed {
+					return
+				}
+				boxes, err := e.Detect(imgs[idx], pageWs[idx], pageHs[idx])
+				if err != nil {
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = err
+					}
+					mu.Unlock()
+					return
+				}
+				out[idx] = boxes
+			}
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return out, nil
+}
 // PDF page visual coordinates [0, pageW] x [0, pageH].
 func (e *DocLayoutEngine) Detect(img *image.RGBA, pageW, pageH float64) ([]LayoutBox, error) {
 	if e == nil || e.sess == nil || img == nil {

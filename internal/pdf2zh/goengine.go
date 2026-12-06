@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -55,69 +56,225 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		}
 	}
 
-	// Prefer injected detector (tests) or worker-isolated ONNX DocLayout-YOLO when ready.
-	detector := opts.LayoutDetector
-	ownsDetector := false
-	if detector == nil {
-		st := NewEnvManager(opts.DataDir).Status()
-		if st.ONNXActive {
-			if wd, wErr := NewWorkerLayoutDetector(st.RuntimePath, st.LayoutModelPath); wErr == nil {
-				detector = wd
-				ownsDetector = true
-			}
-		}
-	}
-	if ownsDetector && detector != nil {
-		defer detector.Close()
+	// Open persistent disk cache (translations + DocLayout-YOLO page boxes) unless disabled.
+	var cache *diskCache
+	if !opts.IgnoreCache && opts.DataDir != "" {
+		cache = openDiskCache(opts.DataDir)
+		defer cache.Save()
 	}
 
 	report("parse", 0, len(pageIndices), "Extracting layout and formulas")
 
-	// Phase 1: Run DocLayout-YOLO FIRST (before line merging!) and extract blocks per page.
+	// Phase 1: Parallel TextPage extraction + persistent DocLayout cache + lazy ONNX worker.
 	type pagePlan struct {
 		idx       int
 		page      *pdf.Page
 		width     float64
 		height    float64
+		tp        *pdf.TextPage
+		boxes     []LayoutBox
+		needDL    bool
+		dlImg     *image.RGBA
 		blocks    []layoutBlock
 		protected []geom.Rect
 	}
 	plans := make([]pagePlan, len(pageIndices))
+	st := NewEnvManager(opts.DataDir).Status()
+	canUseONNX := opts.LayoutDetector != nil || st.ONNXActive
+
+	// Overlap isolated ONNX worker startup with parallel TextPage + Render so
+	// model loading hides completely behind page rasterization!
+	var (
+		workerReadyCh chan *WorkerLayoutDetector
+		workerStarted bool
+	)
+	if opts.LayoutDetector == nil && st.ONNXActive {
+		// Check quickly if any page misses the layout cache before spawning.
+		needAny := false
+		for _, pageIdx := range pageIndices {
+			ck := layoutCacheKey(opts.InputPath, pageIdx)
+			if ck == "" {
+				needAny = true
+				break
+			}
+			if _, ok := cache.GetLayout(ck); !ok {
+				needAny = true
+				break
+			}
+		}
+		if needAny {
+			workerStarted = true
+			workerReadyCh = make(chan *WorkerLayoutDetector, 1)
+			go func() {
+				wd, err := NewWorkerLayoutDetector(st.RuntimePath, st.LayoutModelPath)
+				if err != nil {
+					workerReadyCh <- nil
+					return
+				}
+				workerReadyCh <- wd
+			}()
+		}
+	}
+
+	// Step 1a: Extract TextPage + check layout cache + render pages needing DocLayout in parallel!
+	parseWorkers := runtime.NumCPU()
+	if parseWorkers > 8 {
+		parseWorkers = 8
+	}
+	if parseWorkers > len(pageIndices) {
+		parseWorkers = len(pageIndices)
+	}
+	if parseWorkers < 1 {
+		parseWorkers = 1
+	}
+
+	var parseErr error
+	var parseErrOnce sync.Once
+	var nextPage atomic.Int64
+	var anyNeedDL atomic.Bool
+	var usedDocLayout atomic.Bool
+
+	var pwg sync.WaitGroup
+	for w := 0; w < parseWorkers; w++ {
+		pwg.Add(1)
+		go func() {
+			defer pwg.Done()
+			for {
+				i := int(nextPage.Add(1) - 1)
+				if i >= len(pageIndices) || ctx.Err() != nil {
+					return
+				}
+				pageIdx := pageIndices[i]
+				p, err := doc.Page(pageIdx)
+				if err != nil {
+					parseErrOnce.Do(func() { parseErr = err })
+					return
+				}
+				pw, ph := p.Size()
+				tp, err := p.TextPage(ctx)
+				if err != nil {
+					parseErrOnce.Do(func() { parseErr = fmt.Errorf("pdf2zh: extract text page %d: %w", pageIdx+1, err) })
+					return
+				}
+				pl := pagePlan{idx: pageIdx, page: p, width: pw, height: ph, tp: tp}
+				if canUseONNX {
+					if ck := layoutCacheKey(opts.InputPath, pageIdx); ck != "" {
+						if cachedBoxes, ok := cache.GetLayout(ck); ok {
+							pl.boxes = cachedBoxes
+							if len(cachedBoxes) > 0 {
+								usedDocLayout.Store(true)
+							}
+						} else {
+							pl.needDL = true
+							pl.dlImg = renderPageForDocLayout(ctx, p, pw, ph)
+							anyNeedDL.Store(true)
+						}
+					} else {
+						pl.needDL = true
+						pl.dlImg = renderPageForDocLayout(ctx, p, pw, ph)
+						anyNeedDL.Store(true)
+					}
+				}
+				plans[i] = pl
+			}
+		}()
+	}
+	pwg.Wait()
+	if parseErr != nil {
+		return Result{}, parseErr
+	}
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+
+	// Step 1b: Collect overlapped worker (or injected detector) and run DocLayout on uncached pages.
+	var bgWorker *WorkerLayoutDetector
+	if workerStarted {
+		bgWorker = <-workerReadyCh
+		if bgWorker != nil {
+			defer bgWorker.Close()
+		}
+	}
+	if anyNeedDL.Load() {
+		detector := opts.LayoutDetector
+		if detector == nil && bgWorker != nil {
+			detector = bgWorker
+		}
+		if detector != nil {
+			// Run DocLayout detection; if backed by WorkerLayoutDetector, use concurrent multi-page batching!
+			var needIdx []int
+			for i := range plans {
+				if plans[i].needDL && plans[i].dlImg != nil {
+					needIdx = append(needIdx, i)
+				}
+			}
+			if wd, ok := detector.(*WorkerLayoutDetector); ok && len(needIdx) > 1 {
+				imgs := make([]*image.RGBA, len(needIdx))
+				pws := make([]float64, len(needIdx))
+				phs := make([]float64, len(needIdx))
+				for k, i := range needIdx {
+					imgs[k] = plans[i].dlImg
+					pws[k] = plans[i].width
+					phs[k] = plans[i].height
+				}
+				if allBoxes, dErr := wd.DetectBatch(imgs, pws, phs); dErr == nil && len(allBoxes) == len(needIdx) {
+					for k, i := range needIdx {
+						plans[i].boxes = allBoxes[k]
+						if len(allBoxes[k]) > 0 {
+							usedDocLayout.Store(true)
+						}
+						if ck := layoutCacheKey(opts.InputPath, plans[i].idx); ck != "" {
+							cache.PutLayout(ck, allBoxes[k])
+						}
+						plans[i].dlImg = nil
+					}
+					needIdx = nil
+				}
+			}
+			for _, i := range needIdx {
+				if err := ctx.Err(); err != nil {
+					return Result{}, err
+				}
+				if b, dErr := detector.Detect(plans[i].dlImg, plans[i].width, plans[i].height); dErr == nil {
+					plans[i].boxes = b
+					if len(b) > 0 {
+						usedDocLayout.Store(true)
+					}
+					if ck := layoutCacheKey(opts.InputPath, plans[i].idx); ck != "" {
+						cache.PutLayout(ck, b)
+					}
+				}
+				plans[i].dlImg = nil
+				report("parse", i+1, len(pageIndices), fmt.Sprintf("Parsed page %d/%d", i+1, len(pageIndices)))
+			}
+		}
+	}
+
+	// Step 1c: Build paragraph blocks & translation queue in strict document reading order.
 	inReferences := false
 	type translateItem struct {
 		planIdx  int
 		blockIdx int
 		text     string
 		spans    []placeholderSpan
+		cacheKey string
 	}
 	var queue []translateItem
-	usedDocLayout := false
+	fromLang := opts.From
+	if strings.TrimSpace(fromLang) == "" {
+		fromLang = "auto"
+	}
+	toLang := opts.To
+	if strings.TrimSpace(toLang) == "" {
+		toLang = "zh-CN"
+	}
 
-	for i, pageIdx := range pageIndices {
-		if err := ctx.Err(); err != nil {
-			return Result{}, err
-		}
-		p, err := doc.Page(pageIdx)
-		if err != nil {
-			return Result{}, err
-		}
-		w, h := p.Size()
-		tp, err := p.TextPage(ctx)
-		if err != nil {
-			return Result{}, fmt.Errorf("pdf2zh: extract text page %d: %w", pageIdx+1, err)
-		}
-
-		var boxes []LayoutBox
-		if detector != nil {
-			if b, dErr := detectPageDocLayout(ctx, p, w, h, detector); dErr == nil && len(b) > 0 {
-				boxes = b
-				usedDocLayout = true
-			}
-		}
-
-		blocks := extractPageBlocksWithLayout(tp, pageIdx, boxes, opts.TranslateTables)
+	for i := range plans {
+		pl := &plans[i]
+		blocks := extractPageBlocksWithLayout(pl.tp, pl.idx, pl.boxes, opts.TranslateTables)
+		pl.tp = nil // release TextPage memory
 		var protRects []geom.Rect
-		for _, bx := range boxes {
+		for _, bx := range pl.boxes {
 			if bx.Class.Protected(opts.TranslateTables) {
 				protRects = append(protRects, bx.Bounds)
 			}
@@ -144,21 +301,21 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 				blockIdx: bi,
 				text:     src,
 				spans:    b.Placeholders,
+				cacheKey: trCacheKey(src, fromLang, toLang, opts.Terms),
 			})
 		}
-		plans[i] = pagePlan{idx: pageIdx, page: p, width: w, height: h, blocks: blocks, protected: protRects}
-		report("parse", i+1, len(pageIndices), fmt.Sprintf("Parsed page %d/%d", i+1, len(pageIndices)))
+		pl.blocks = blocks
+		pl.protected = protRects
 	}
+	report("parse", len(pageIndices), len(pageIndices), fmt.Sprintf("Parsed %d pages", len(pageIndices)))
 
-	// Phase 2: Translate all prose blocks concurrently with dedup cache, exponential
-	// backoff, and per-block graceful degradation (a single rate-limited block does
-	// NOT abort the whole document).
+	// Phase 2: Disk cache lookup + Smart Multi-Paragraph Batching + Parallel Workers!
 	conc := opts.Concurrency
 	if conc <= 0 {
-		conc = 4
+		conc = 8
 	}
-	if conc > 12 {
-		conc = 12
+	if conc > 16 {
+		conc = 16
 	}
 	results := make([]string, len(queue))
 	failedFlags := make([]bool, len(queue))
@@ -167,98 +324,167 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 
 	if len(queue) > 0 {
 		report("translate", 0, len(queue), "Translating paragraphs")
-		var (
-			nextIdx atomic.Int64
-			doneCnt atomic.Int64
-			failCnt atomic.Int64
-			cacheMu sync.Mutex
-			cache   = make(map[string]string, len(queue))
-			errMu   sync.Mutex
-		)
 
-		fromLang := opts.From
-		if strings.TrimSpace(fromLang) == "" {
-			fromLang = "auto"
+		// Deduplicate uncached unique source strings so identical headers/strings translate once.
+		type uniqueEntry struct {
+			text     string
+			cacheKey string
+			qIndices []int
 		}
-		toLang := opts.To
-		if strings.TrimSpace(toLang) == "" {
-			toLang = "zh-CN"
+		uniqMap := make(map[string]int, len(queue))
+		var uncached []uniqueEntry
+		var doneCnt atomic.Int64
+
+		for qi, item := range queue {
+			if cached, hit := cache.GetTranslation(item.cacheKey); hit {
+				results[qi] = restorePlaceholders(cached, item.spans)
+				doneCnt.Add(1)
+				continue
+			}
+			if ui, ok := uniqMap[item.text]; ok {
+				uncached[ui].qIndices = append(uncached[ui].qIndices, qi)
+				continue
+			}
+			uniqMap[item.text] = len(uncached)
+			uncached = append(uncached, uniqueEntry{
+				text:     item.text,
+				cacheKey: item.cacheKey,
+				qIndices: []int{qi},
+			})
 		}
 
-		workers := conc
-		if workers > len(queue) {
-			workers = len(queue)
-		}
-		backoff := []time.Duration{150 * time.Millisecond, 450 * time.Millisecond, 1000 * time.Millisecond}
+		if len(uncached) > 0 {
+			rawTexts := make([]string, len(uncached))
+			for i, u := range uncached {
+				rawTexts[i] = u.text
+			}
+			batches := packTextBatches(rawTexts, defaultBatchMaxItems, defaultBatchMaxChars)
 
-		var wg sync.WaitGroup
-		for w := 0; w < workers; w++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for {
-					idx := int(nextIdx.Add(1) - 1)
-					if idx >= len(queue) || ctx.Err() != nil {
+			var (
+				nextBatch atomic.Int64
+				failCnt   atomic.Int64
+				errMu     sync.Mutex
+			)
+			backoff := []time.Duration{120 * time.Millisecond, 350 * time.Millisecond, 800 * time.Millisecond}
+
+			translateSingle := func(uIdx int) {
+				u := uncached[uIdx]
+				var tr string
+				var trErr error
+				for attempt := 0; attempt < 3; attempt++ {
+					tr, trErr = opts.Translator(ctx, u.text, fromLang, toLang)
+					if trErr == nil && strings.TrimSpace(tr) != "" {
+						break
+					}
+					if ctx.Err() != nil {
 						return
 					}
-					item := queue[idx]
-					cacheMu.Lock()
-					cached, hit := cache[item.text]
-					cacheMu.Unlock()
+					if attempt < len(backoff) {
+						select {
+						case <-ctx.Done():
+							return
+						case <-time.After(backoff[attempt]):
+						}
+					}
+				}
+				if trErr != nil || strings.TrimSpace(tr) == "" {
+					for _, qi := range u.qIndices {
+						failedFlags[qi] = true
+						failCnt.Add(1)
+						doneCnt.Add(1)
+					}
+					errMu.Lock()
+					if trErr != nil {
+						lastErr = trErr
+					}
+					errMu.Unlock()
+					return
+				}
+				tr = applyTermbaseReplacements(strings.TrimSpace(tr), u.text, opts.Terms)
+				cache.PutTranslation(u.cacheKey, tr)
+				for _, qi := range u.qIndices {
+					results[qi] = restorePlaceholders(tr, queue[qi].spans)
+					doneCnt.Add(1)
+				}
+			}
 
-					var translated string
-					if hit {
-						translated = cached
-					} else {
-						var trErr error
-						for attempt := 0; attempt < 3; attempt++ {
-							translated, trErr = opts.Translator(ctx, item.text, fromLang, toLang)
-							if trErr == nil && strings.TrimSpace(translated) != "" {
+			workers := conc
+			if workers > len(batches) {
+				workers = len(batches)
+			}
+			var wg sync.WaitGroup
+			for w := 0; w < workers; w++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for {
+						bi := int(nextBatch.Add(1) - 1)
+						if bi >= len(batches) || ctx.Err() != nil {
+							return
+						}
+						b := batches[bi]
+						if len(b.indices) == 1 {
+							translateSingle(b.indices[0])
+							d := int(doneCnt.Load())
+							report("translate", d, len(queue), fmt.Sprintf("Translated %d/%d blocks", d, len(queue)))
+							continue
+						}
+						// Execute batched request with quick retry; fall back cleanly to solo on delimiter mismatch.
+						var parts []string
+						batchOK := false
+						for attempt := 0; attempt < 2; attempt++ {
+							resp, bErr := opts.Translator(ctx, b.joined, fromLang, toLang)
+							if bErr == nil {
+								if parsed, ok := parseBatchTranslation(resp, len(b.indices)); ok {
+									parts = parsed
+									batchOK = true
+									break
+								}
+								// Translator did not preserve batch markers: break immediately to solo fallback.
 								break
 							}
 							if ctx.Err() != nil {
 								return
 							}
-							if attempt < len(backoff) {
-								select {
-								case <-ctx.Done():
-									return
-								case <-time.After(backoff[attempt]):
+							select {
+							case <-ctx.Done():
+								return
+							case <-time.After(backoff[attempt]):
+							}
+						}
+						if batchOK {
+							for k, uIdx := range b.indices {
+								u := uncached[uIdx]
+								tr := applyTermbaseReplacements(strings.TrimSpace(parts[k]), u.text, opts.Terms)
+								cache.PutTranslation(u.cacheKey, tr)
+								for _, qi := range u.qIndices {
+									results[qi] = restorePlaceholders(tr, queue[qi].spans)
+									doneCnt.Add(1)
 								}
 							}
-						}
-						if trErr != nil || strings.TrimSpace(translated) == "" {
-							failedFlags[idx] = true
-							failCnt.Add(1)
-							errMu.Lock()
-							if trErr != nil {
-								lastErr = trErr
+						} else {
+							for _, uIdx := range b.indices {
+								if ctx.Err() != nil {
+									return
+								}
+								translateSingle(uIdx)
 							}
-							errMu.Unlock()
-							d := int(doneCnt.Add(1))
-							report("translate", d, len(queue), fmt.Sprintf("Translated %d/%d blocks", d, len(queue)))
-							continue
 						}
-						translated = applyTermbaseReplacements(strings.TrimSpace(translated), item.text, opts.Terms)
-						cacheMu.Lock()
-						cache[item.text] = translated
-						cacheMu.Unlock()
+						d := int(doneCnt.Load())
+						report("translate", d, len(queue), fmt.Sprintf("Translated %d/%d blocks", d, len(queue)))
 					}
-					results[idx] = restorePlaceholders(translated, item.spans)
-					d := int(doneCnt.Add(1))
-					report("translate", d, len(queue), fmt.Sprintf("Translated %d/%d blocks", d, len(queue)))
-				}
-			}()
+				}()
+			}
+			wg.Wait()
+			if err := ctx.Err(); err != nil {
+				return Result{}, err
+			}
+			blocksFailed = int(failCnt.Load())
+			if blocksFailed == len(queue) && lastErr != nil {
+				return Result{}, fmt.Errorf("pdf2zh: all %d blocks failed to translate: %w", len(queue), lastErr)
+			}
 		}
-		wg.Wait()
-		if err := ctx.Err(); err != nil {
-			return Result{}, err
-		}
-		blocksFailed = int(failCnt.Load())
-		// Only fail the whole run if EVERY block failed.
-		if blocksFailed == len(queue) && lastErr != nil {
-			return Result{}, fmt.Errorf("pdf2zh: all %d blocks failed to translate: %w", len(queue), lastErr)
-		}
+		report("translate", len(queue), len(queue), fmt.Sprintf("Translated %d/%d blocks", len(queue)-blocksFailed, len(queue)))
 	}
 
 	// Map successfully translated blocks back to each page.
@@ -284,7 +510,8 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		})
 	}
 
-	// Sample adaptive background colors (supports both light & dark callout boxes).
+	// Phase 3: Only sample background colors on pages that actually have blocks NOT
+	// erased at content-stream level (zero extra page renders on normal LaTeX/Word PDFs!).
 	report("write", 0, len(pageIndices), "Typesetting translated PDF")
 	for i, pl := range plans {
 		if err := ctx.Err(); err != nil {
@@ -294,12 +521,24 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		if len(tbs) == 0 {
 			continue
 		}
-		samplePageBackgrounds(ctx, pl.page, pl.width, pl.height, tbs)
+		origContent, _ := pl.page.Contents()
+		_, erasedFlags, _ := eraseBlocksFromContentStream(pl.page, origContent, tbs, pl.protected)
+		needSample := false
+		for bi := range tbs {
+			if bi < len(erasedFlags) && erasedFlags[bi] {
+				tbs[bi].Erased = true
+			} else {
+				needSample = true
+			}
+		}
+		if needSample {
+			samplePageBackgrounds(ctx, pl.page, pl.width, pl.height, tbs)
+		}
 		pageBlocks[pl.idx] = tbs
 		report("write", i+1, len(pageIndices), fmt.Sprintf("Prepared page %d/%d", i+1, len(pageIndices)))
 	}
 
-	// Phase 3: Write requested PDF artifact(s) cleanly without modifying input file.
+	// Phase 4: Write requested PDF artifact(s) cleanly without modifying input file.
 	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
 		return Result{}, fmt.Errorf("pdf2zh: create output dir: %w", err)
 	}
@@ -313,7 +552,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	dualLayout := NormalizeDualLayout(string(opts.DualLayout))
 	res := Result{
 		Engine:        EngineGo,
-		UsedDocLayout: usedDocLayout,
+		UsedDocLayout: usedDocLayout.Load(),
 		PagesTotal:    totalPages,
 		PagesDone:     len(pageIndices),
 		BlocksDone:    len(queue) - blocksFailed,
@@ -389,11 +628,11 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// detectPageDocLayout renders the page directly at long-edge 1024 px (matching
-// BabelDOC's single-scale pipeline) and runs DocLayout-YOLO detection.
-func detectPageDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float64, det LayoutDetector) ([]LayoutBox, error) {
-	if p == nil || det == nil || pageW <= 0 || pageH <= 0 {
-		return nil, nil
+// renderPageForDocLayout renders the page directly with long-edge == docLayoutImgSize
+// so preprocessDocLayout takes its zero-resize LUT fast path.
+func renderPageForDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float64) *image.RGBA {
+	if p == nil || pageW <= 0 || pageH <= 0 {
+		return nil
 	}
 	longSide := math.Max(pageW, pageH)
 	scale := float64(docLayoutImgSize) / longSide
@@ -410,7 +649,19 @@ func detectPageDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float64,
 		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = 255, 255, 255, 255
 	}
 	if err := p.Render(ctx, img, pdf.RenderOptions{Scale: scale}); err != nil {
-		return nil, err
+		return nil
+	}
+	return img
+}
+
+// detectPageDocLayout renders the page directly at long-edge 1024 px and runs DocLayout-YOLO detection.
+func detectPageDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float64, det LayoutDetector) ([]LayoutBox, error) {
+	if p == nil || det == nil {
+		return nil, nil
+	}
+	img := renderPageForDocLayout(ctx, p, pageW, pageH)
+	if img == nil {
+		return nil, nil
 	}
 	return det.Detect(img, pageW, pageH)
 }

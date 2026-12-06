@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
@@ -221,24 +222,29 @@ func (a *App) pdf2zhTranslator() (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.Ope
 		svc, _ = langtr.New(langtr.Options{Provider: langtr.Edge})
 		label = trServiceName("edge")
 	}
-	eng := langtr.NewEngine(svc)
-	var fallbackEng *langtr.Engine
+	var edgeDown atomic.Bool
+	var fallbackSvc langtr.Service
 	if kind == "edge" {
 		if gSvc, gErr := langtr.New(langtr.Options{Provider: langtr.Google}); gErr == nil {
-			fallbackEng = langtr.NewEngine(gSvc)
+			fallbackSvc = gSvc
 		}
 	}
 	trFn := func(ctx context.Context, text, from, to string) (string, error) {
-		r, err := eng.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
-		if err == nil && strings.TrimSpace(r.Text) != "" {
-			return r.Text, nil
-		}
-		if fallbackEng != nil {
-			if r2, err2 := fallbackEng.Translate(ctx, langtr.Request{Text: text, From: from, To: to}); err2 == nil && strings.TrimSpace(r2.Text) != "" {
-				return r2.Text, nil
+		if fallbackSvc == nil || !edgeDown.Load() {
+			r, err := svc.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
+			if err == nil && strings.TrimSpace(r.Text) != "" {
+				return r.Text, nil
 			}
+			if fallbackSvc == nil {
+				return "", err
+			}
+			edgeDown.Store(true)
 		}
-		return "", err
+		r2, err2 := fallbackSvc.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
+		if err2 != nil {
+			return "", err2
+		}
+		return r2.Text, nil
 	}
 	return trFn, nil, pdf2zh.OpenAIConfig{}, terms, label
 }

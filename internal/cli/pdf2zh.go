@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"gotero/internal/aichat"
 	"gotero/internal/i18n"
@@ -171,9 +172,10 @@ func runPDF2ZHTranslate(e *env, args []string) int {
 	pages := fs.String("pages", "", "只翻译指定页，例如 1,3-5")
 	from := fs.String("from", "auto", "原文语言")
 	to := fs.String("to", "zh-CN", "目标语言")
-	conc := fs.Int("concurrency", 4, "并发翻译数 / QPS")
+	conc := fs.Int("concurrency", 8, "并发翻译数 / QPS")
 	skipRefs := fs.Bool("skip-refs", true, "跳过参考文献（纯 Go 引擎）")
 	tables := fs.Bool("translate-tables", false, "翻译表格文本")
+	noCache := fs.Bool("no-cache", false, "忽略本地翻译与版面缓存")
 	ocrMode := fs.String("ocr-mode", "", "外部 BabelDOC 扫描件处理：auto | on | off")
 	asJSON := fs.Bool("json", e.JSON, "以 JSON 输出结果")
 	if err := parseFlagsPermissive(fs, args); err != nil {
@@ -205,6 +207,7 @@ func runPDF2ZHTranslate(e *env, args []string) int {
 		Concurrency:        *conc,
 		SkipReferences:     *skipRefs,
 		TranslateTables:    *tables,
+		IgnoreCache:        *noCache,
 		OCRMode:            *ocrMode,
 		DataDir:            pdf2zhDataDir(e),
 		Terms:              terms,
@@ -284,24 +287,25 @@ func resolveCLITranslator(e *env) (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.Op
 			}
 		}
 	}
-	// Zero-key fallback: try Edge first, automatically fall back to Google if Edge fails.
+	// Zero-key fallback with sticky failover: once Edge fails (e.g. retired auth endpoint),
+	// route directly to Google with zero wasted round trips, calling Service directly so
+	// batched requests run in parallel without single-sentence serialization.
 	edgeSvc, _ := langtr.New(langtr.Options{Provider: langtr.Edge})
-	edgeEng := langtr.NewEngine(edgeSvc)
 	googleSvc, _ := langtr.New(langtr.Options{Provider: langtr.Google})
-	googleEng := langtr.NewEngine(googleSvc)
+	var edgeDown atomic.Bool
 	trFn := func(ctx context.Context, text, from, to string) (string, error) {
-		r, err := edgeEng.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
-		if err == nil && strings.TrimSpace(r.Text) != "" {
-			return r.Text, nil
+		if !edgeDown.Load() {
+			r, err := edgeSvc.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
+			if err == nil && strings.TrimSpace(r.Text) != "" {
+				return r.Text, nil
+			}
+			edgeDown.Store(true)
 		}
-		r2, err2 := googleEng.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
-		if err2 == nil && strings.TrimSpace(r2.Text) != "" {
-			return r2.Text, nil
+		r2, err2 := googleSvc.Translate(ctx, langtr.Request{Text: text, From: from, To: to})
+		if err2 != nil {
+			return "", err2
 		}
-		if err != nil {
-			return "", err
-		}
-		return "", err2
+		return r2.Text, nil
 	}
 	return trFn, nil, pdf2zh.OpenAIConfig{}, terms
 }

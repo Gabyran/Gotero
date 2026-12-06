@@ -84,8 +84,10 @@ type Options struct {
 	Concurrency int
 	// SkipReferences skips translating reference/bibliography sections (Go engine).
 	SkipReferences bool
-	// TranslateTables translates table text in BabelDOC mode.
+	// TranslateTables translates table text.
 	TranslateTables bool
+	// IgnoreCache bypasses persistent disk translation & layout caches.
+	IgnoreCache bool
 	// OCRMode passes --ocr-mode (auto|on|off) to BabelDOC when set.
 	OCRMode string
 	// DataDir is Gotero's data directory (used to locate managed <datadir>/pdf2zh).
