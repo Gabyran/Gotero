@@ -1176,6 +1176,10 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		return true
 	case ui.InputPointerUp:
+		if ev.Canceled {
+			r.cancelGesture()
+			return true
+		}
 		if r.hasDown {
 			r.hasDown = false
 			if dx, dy := ev.X-r.downX, ev.Y-r.downY; dx < 3 && dx > -3 && dy < 3 && dy > -3 {
@@ -1193,7 +1197,11 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		if r.dragInk {
 			r.dragInk = false
 			if len(r.ink) > 1 {
-				r.saveInk(r.inkPage, [][]nreader.Point{r.ink})
+				bounds := nreader.Annotation{Paths: [][]nreader.Point{r.ink}}.InkBounds()
+				slop := r.gestureSlopPt()
+				if bounds.W() > slop || bounds.H() > slop {
+					r.saveInk(r.inkPage, [][]nreader.Point{r.ink})
+				}
 			}
 			r.ink = nil
 			return true

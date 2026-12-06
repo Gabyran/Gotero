@@ -22,6 +22,15 @@ type inkEraser struct {
 	page   int
 	last   nreader.Point
 	keys   map[string]bool
+	orig   map[string][][]nreader.Point
+}
+
+func cloneInkPaths(paths [][]nreader.Point) [][]nreader.Point {
+	out := make([][]nreader.Point, len(paths))
+	for i, path := range paths {
+		out[i] = append([]nreader.Point(nil), path...)
+	}
+	return out
 }
 
 func eraseInkPaths(paths [][]nreader.Point, from, to nreader.Point, radius float32) [][]nreader.Point {
@@ -104,7 +113,13 @@ func (r *nativeReader) eraserStart(page int, pt nreader.Point) {
 		r.status = "文档只读"
 		return
 	}
-	r.erase = inkEraser{active: true, page: page, last: pt, keys: map[string]bool{}}
+	r.erase = inkEraser{
+		active: true,
+		page:   page,
+		last:   pt,
+		keys:   map[string]bool{},
+		orig:   map[string][][]nreader.Point{},
+	}
 	r.eraseInkAt(page, pt, pt)
 }
 
@@ -126,9 +141,31 @@ func (r *nativeReader) eraseInkAt(page int, from, to nreader.Point) {
 		if inkPointCount(paths) == inkPointCount(a.Paths) && len(paths) == len(a.Paths) {
 			continue
 		}
+		if r.erase.orig != nil {
+			if _, ok := r.erase.orig[a.Key]; !ok {
+				r.erase.orig[a.Key] = cloneInkPaths(a.Paths)
+			}
+		}
 		a.Paths = paths
 		r.erase.keys[a.Key] = true
 	}
+}
+
+func (r *nativeReader) eraserCancel() {
+	orig := r.erase.orig
+	page := r.erase.page
+	wasActive := r.erase.active
+	r.erase = inkEraser{}
+	if !wasActive || len(orig) == 0 {
+		return
+	}
+	for i := range r.annots {
+		a := &r.annots[i]
+		if paths, ok := orig[a.Key]; ok {
+			a.Paths = paths
+		}
+	}
+	r.invalidatePage(page)
 }
 
 func (r *nativeReader) eraserCommit() {
