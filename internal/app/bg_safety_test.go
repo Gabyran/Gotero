@@ -67,9 +67,7 @@ func TestThumbReleaseWhileLoadingNoRace(t *testing.T) {
 		LibraryType: "user",
 	})
 	t.Cleanup(func() {
-		if r.doc != nil {
-			r.close()
-		}
+		r.close()
 		done()
 	})
 	tt := ui.NewTester(r.view, 1240, 900)
