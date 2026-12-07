@@ -217,7 +217,7 @@ func (r *nativeReader) addTextRect(page int, rect pdfapi.Rect, pageH float32) bo
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	r.tool = toolSelect
 	r.sel = nreader.Selection{}
 	r.beginTextEdit(a.Key)
@@ -302,7 +302,7 @@ func (r *nativeReader) beginTextEdit(key string) bool {
 	if !ok || a.Type != nreader.TypeText {
 		return false
 	}
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	if !r.wp3bEditable(a) {
 		r.wp3bBump()
 		return false
@@ -768,7 +768,7 @@ func (r *nativeReader) textDragStart(a nreader.Annotation, page int, pt nreader.
 	r.textDrag = textDragState{active: true, key: a.Key, page: page, mode: mode, corner: corner,
 		wasActive: wasActive, rot0: a.Rotation, rotation: a.Rotation, font0: font, font: font,
 		start: pt, rect0: a.Rects[0], rect: a.Rects[0]}
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	r.sel = nreader.Selection{}
 	r.wp3bBump()
 	return true

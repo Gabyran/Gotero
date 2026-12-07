@@ -116,10 +116,10 @@ func (r *nativeReader) setSpread(mode int) {
 }
 
 func (r *nativeReader) cancelAction() bool {
-	busy := !r.sel.Empty() || r.tool != toolSelect || r.active != "" || r.annotPopupKey != "" || r.dragInk || r.imgSel || r.drag ||
+	busy := !r.sel.Empty() || r.tool != toolSelect || len(r.selectedKeys()) > 0 || r.annotPopupKey != "" || r.dragInk || r.imgSel || r.drag ||
 		r.erase.active || r.textCreate.active || r.textDrag.active || r.noteDrag.active || r.imgResize.active
 	r.tool = toolSelect
-	r.active = ""
+	r.clearAnnotSelection()
 	r.annotPopupKey = ""
 	r.clearHoverCursors()
 	r.cancelGesture()

@@ -65,7 +65,7 @@ func (r *nativeReader) beginPageLabelEdit(key string) bool {
 	if !ok || a.External || r.opts.ReadOnly || r.opts.Store == nil {
 		return false
 	}
-	r.active = a.Key
+	r.focusAnnot(a.Key)
 	r.pageLabelEdit.key = a.Key
 	r.pageLabelEdit.label = a.PageLabel
 	r.pageLabelEdit.scope = ""

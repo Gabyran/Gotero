@@ -151,7 +151,7 @@ func (r *nativeReader) beginAnnotTextEdit(key string) bool {
 	if a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline {
 		return false
 	}
-	r.active = a.Key
+	r.focusAnnot(a.Key)
 	r.annotMenu.textKey = a.Key
 	r.annotMenu.textDraft = a.Text
 	r.annotMenu.textFocus = true

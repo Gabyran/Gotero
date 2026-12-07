@@ -223,8 +223,7 @@ func (r *nativeReader) reopenDocument() error {
 	r.sel = nreader.Selection{}
 	r.hits = nil
 	r.hitIdx = 0
-	r.active = ""
-	r.annotSel = annotSelection{}
+	r.clearAnnotSelection()
 	r.thumbSel.Clear()
 	r.textEditKey = ""
 	r.pageEditing = false

@@ -274,22 +274,7 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 }
 
 func (r *nativeReader) deleteActiveAnnotation() bool {
-	if r.active == "" || r.opts.ReadOnly || r.opts.Store == nil || r.annotMenu.delAsk {
-		return false
-	}
-	targets := make([]nreader.Annotation, 0, 1)
-	seen := map[string]bool{}
-	for _, k := range r.expandCardKeys([]string{r.active}) {
-		if a, ok := r.annotationByKey(k); ok && !seen[k] {
-			seen[k] = true
-			targets = append(targets, a)
-		}
-	}
-	writable := r.annotWritable(targets)
-	if len(writable) == 0 {
-		return false
-	}
-	return r.deleteAnnots(annotKeys(writable)) > 0
+	return r.deleteSelectedAnnotations()
 }
 
 func (r *nativeReader) deleteAnnotation(key string) bool {
@@ -320,9 +305,7 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 		out = append(out, a)
 	}
 	r.annots = out
-	if r.active == key {
-		r.active = ""
-	}
+	r.dropAnnotSelection(key)
 	if r.annotPopupKey == key {
 		r.annotPopupKey = ""
 	}
@@ -340,7 +323,6 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 		r.annotMenu.textFocus, r.annotMenu.textShown = false, false
 		r.wp3bSigs().annotTextDraft.Set("")
 	}
-	r.annotSel.remove(key)
 	r.rebuildGroups()
 	if needRedraw {
 		r.invalidatePage(page)
@@ -504,7 +486,7 @@ func (r *nativeReader) saveInk(page int, paths [][]nreader.Point) {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	r.status = "墨迹已保存"
 	r.wp3bBump()
 }
@@ -557,7 +539,7 @@ func (r *nativeReader) saveImageRegion(page int, rect pdfapi.Rect) {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	if r.wp3bAutoDisableTool(prefAutoDisableImageTool) {
 		r.tool = toolSelect
 	}
@@ -594,7 +576,7 @@ func (r *nativeReader) addNoteAt(page int, pt nreader.Point) {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	r.sideOpen, r.sideTab = true, 2
 	if r.wp3bAutoDisableTool(prefAutoDisableNoteTool) {
 		r.tool = toolSelect

@@ -256,6 +256,7 @@ func (r *nativeReader) annotRows() []annotCardRow {
 	r.ensureGroups()
 	r.pruneAnnotSel()
 	palette := r.annotColors()
+	selected := r.selectedMembers()
 	rows := make([]annotCardRow, 0, len(r.groups))
 	for _, g := range r.groups {
 		a, ok := r.annotationByKey(g.key)
@@ -265,7 +266,7 @@ func (r *nativeReader) annotRows() []annotCardRow {
 		row := annotCardRow{
 			key: a.Key, kind: a.Type, color: annotColorHexOf(palette, a.Color),
 			text: r.groupText(g), page: r.groupPageText(g), group: strings.Join(g.keys, "\x00"),
-			selected: r.annotSel.has(a.Key) || a.Key == r.active,
+			selected: selected[a.Key],
 			textEdit: r.annotMenu.textKey == a.Key, hasTags: len(a.Tags) > 0, external: a.External,
 		}
 		row.editable = row.selected && r.editable(a)
