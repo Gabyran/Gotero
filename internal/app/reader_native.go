@@ -425,8 +425,13 @@ func (r *nativeReader) canvas(c *ui.Context, pane *readerPane) {
 	}
 	box := ui.Box(c).Grow(1).Fill().Clip().Focusable().Label(label)
 	box.Background(t.Background)
+	if !box.Hovered() && pane.barDrag == barAxisNone {
+		pane.barHover = barAxisNone
+	}
 	r.updateLinkHover()
 	switch {
+	case pane.barDrag != barAxisNone || pane.barHover != barAxisNone:
+		box.Cursor(ui.CursorDefault)
 	case r.hand && r.handDrag:
 		box.Cursor(ui.CursorGrabbing)
 	case r.hand:
@@ -543,6 +548,7 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 		p.Stroke(dst, border, 1, 1)
 		r.drawOverlays(p, i, dst, box)
 	}
+	r.drawScrollbars(p, rect)
 }
 
 func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {
@@ -1014,6 +1020,10 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		if ev.Button != 0 || r.layout == nil || r.overPopup(ev.X, ev.Y) || r.overSizeOverlay(ev.X, ev.Y) {
 			return false
 		}
+		if r.scrollbarPointerDown(ev.X, ev.Y) {
+			return true
+		}
+		r.barHover = barAxisNone
 		if r.hand {
 			r.handDrag = true
 			r.handX, r.handY = ev.X, ev.Y
@@ -1126,6 +1136,9 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		return false
 	case ui.InputPointerMove:
+		if r.barDrag != barAxisNone {
+			return r.scrollbarPointerMove(ev.X, ev.Y)
+		}
 		if r.handDrag {
 			r.scrollX -= ev.X - r.handX
 			r.scroll -= ev.Y - r.handY
@@ -1134,7 +1147,11 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 			return true
 		}
 		if r.tool == toolEraser {
-			r.trackEraser(ev.X, ev.Y)
+			if axis, _ := r.scrollbarAxisAt(ev.X, ev.Y); axis != barAxisNone {
+				r.eraser.on = false
+			} else {
+				r.trackEraser(ev.X, ev.Y)
+			}
 		}
 		if r.dragInk {
 			if _, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
@@ -1171,7 +1188,7 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 			return true
 		}
 		if !r.drag || r.layout == nil {
-			return false
+			return r.updateScrollbarHover(ev.X, ev.Y)
 		}
 		if loc, ok := r.hitTest(ev.X, ev.Y); ok && r.tl != nil {
 			if sel, err := r.tl.Select(context.Background(), r.from, loc); err == nil {
@@ -1182,6 +1199,11 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 	case ui.InputPointerUp:
 		if ev.Canceled {
 			r.cancelGesture()
+			return true
+		}
+		if r.barDrag != barAxisNone {
+			r.barDrag = barAxisNone
+			r.barHover, _ = r.scrollbarAxisAt(ev.X, ev.Y)
 			return true
 		}
 		if r.hasDown {
