@@ -45,6 +45,9 @@ type readerPane struct {
 	scrollMode int
 	openPage   int
 	hist       readerHistory
+	barDrag    int
+	barHover   int
+	barGrab    float32
 }
 
 func newReaderPane() *readerPane {
@@ -112,6 +115,9 @@ func (r *nativeReader) startSplitView() {
 	second.applied = 0
 	second.appRot, second.appSpread, second.appScroll = -1, -1, -1
 	second.hist = readerHistory{}
+	second.barDrag = barAxisNone
+	second.barHover = barAxisNone
+	second.barGrab = 0
 	second.openPage = 0
 	second.zoom = r.zoom
 	second.fit = r.fit

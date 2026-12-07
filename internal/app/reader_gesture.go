@@ -41,6 +41,8 @@ func (r *nativeReader) cancelGesture() {
 	}
 	r.hasDown = false
 	r.downLink = pdfapi.Link{}
+	r.barDrag = barAxisNone
+	r.barHover = barAxisNone
 	r.handDrag = false
 	r.dragInk = false
 	r.ink = nil

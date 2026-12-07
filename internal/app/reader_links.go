@@ -54,7 +54,7 @@ func (r *nativeReader) linkAt(x, y float32) (pdfapi.Link, bool) {
 }
 
 func (r *nativeReader) updateLinkHover() {
-	if !r.linkClickable() || !r.ptrSet || r.drag || r.handDrag {
+	if !r.linkClickable() || !r.ptrSet || r.drag || r.handDrag || r.barDrag != barAxisNone || r.barHover != barAxisNone {
 		r.linkHover = false
 		return
 	}
