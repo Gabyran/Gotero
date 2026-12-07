@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,18 +5,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 )
 
 func TestSettingsBaseAttachmentPathRejectsDataDir(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro de datos", "Autora", "2002")
-	file := writeBaseDirFile(t, t.TempDir(), "fuera.pdf")
-	att := addRelativeAttachment(t, a, book, "application/pdf", file)
+	a := st2cApp(t)
+	book := st2cAddBook(t, a, "Libro de datos", "Autora", "2002")
+	file := st2cBaseDirFile(t, t.TempDir(), "fuera.pdf")
+	att := st2cAttach(t, a, book, "application/pdf", file)
 
 	a.set.pane = paneAdvanced
-	tt := ui.NewTester(a.settingsView, 760, 900)
+	tt := newV1Tester(t, a.settingsView, 760, 900)
 	tt.Frame()
 	inside := filepath.Join(a.dir, "adjuntos")
 	if err := os.MkdirAll(inside, 0o755); err != nil {
@@ -32,7 +29,7 @@ func TestSettingsBaseAttachmentPathRejectsDataDir(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if a.set.baseAsk {
+		if a.setSig().baseAsk.Peek() {
 			t.Fatalf("%s: asked to confirm a directory inside the data directory", dir)
 		}
 		if !tt.HasText("不能将链接附件基础目录设在 gotero 数据目录内。") {

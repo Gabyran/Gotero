@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,9 +8,9 @@ import (
 
 func styleWindowTester(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
-	a := testApp(t)
+	a := st2cApp(t)
 	a.loadStyles()
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.settingsView, 1240, 780)
 	tt.Frame()
 	return a, tt
 }

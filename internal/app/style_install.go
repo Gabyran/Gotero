@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -106,7 +104,7 @@ func (a *App) installStyleFile(path string) error {
 	if err := a.applyStyleInstall(context.Background(), plan); err != nil {
 		return err
 	}
-	a.set.styleMsg = fmt.Sprintf(styleInstalledText, plan.style.Title)
+	a.setSig().styleMsg.Set(fmt.Sprintf(styleInstalledText, plan.style.Title))
 	return nil
 }
 
@@ -119,49 +117,74 @@ func (a *App) installStyleFromPath(path string) error {
 	if plan.existing != nil {
 		msg = fmt.Sprintf(styleUpdateText, path, plan.style.Title, plan.existing.Title)
 	}
-	a.mu.Lock()
-	a.styleAsk = styleInstallAsk{open: true, msg: msg, plan: plan}
-	a.mu.Unlock()
-	a.invalidate()
+	a.syncUI(func() {
+		a.mu.Lock()
+		a.styleAsk = styleInstallAsk{open: true, msg: msg, plan: plan}
+		a.mu.Unlock()
+		bumpRev(a.setSig().styles)
+	})
 	return nil
 }
 
-func (a *App) styleInstallDialog(c *ui.Context) {
-	a.mu.Lock()
-	ask := a.styleAsk
-	a.mu.Unlock()
-	if !ask.open {
+func (a *App) styleInstallDialog() {
+	rev := a.setSig().styles
+	pending := func() styleInstallAsk {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.styleAsk
+	}
+	open := ui.NewSignal(pending().open)
+	ui.Watch(rev.Get, func(int, int) { open.Set(pending().open) })
+	ui.Watch(open.Get, func(now, was bool) {
+		if was && !now {
+			a.mu.Lock()
+			a.styleAsk = styleInstallAsk{}
+			a.mu.Unlock()
+		}
+	})
+	var plan *styleInstallPlan
+	marginAlertWith(open, func() string { return styleInstallTitle }, func() string {
+		ask := pending()
+		if ask.open {
+			plan = ask.plan
+		}
+		return ask.msg
+	},
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "安装", OnClick: func() {
+			a.confirmStyleInstall(plan)
+		}},
+	)
+}
+
+func (a *App) confirmStyleInstall(plan *styleInstallPlan) {
+	if plan == nil {
 		return
 	}
-	open := true
-	action := marginAlert(c, &open, styleInstallTitle, ask.msg, "取消", "安装")
-	if open {
-		return
-	}
-	a.mu.Lock()
-	a.styleAsk = styleInstallAsk{}
-	a.mu.Unlock()
-	if action != 1 || ask.plan == nil {
-		return
-	}
-	if err := a.applyStyleInstall(context.Background(), ask.plan); err != nil {
+	if err := a.applyStyleInstall(context.Background(), plan); err != nil {
 		a.setStatus(err.Error())
 		return
 	}
-	a.setStatus(fmt.Sprintf(styleInstalledText, ask.plan.style.Title))
+	a.setStatus(fmt.Sprintf(styleInstalledText, plan.style.Title))
 }
 
-func (a *App) settingsStyleDialogs(c *ui.Context) {
-	delTitle := ""
-	if a.set.delAsk {
-		if style, err := a.st.Get(context.Background(), a.set.delStyle); err == nil {
-			delTitle = style.Title
+func (a *App) settingsStyleDialogs() {
+	ask := a.setSig().delAsk
+	marginAlertWith(ask, func() string { return "删除样式" }, func() string {
+		title := ""
+		if ask.Peek() {
+			if style, err := a.st.Get(context.Background(), a.set.delStyle); err == nil {
+				title = style.Title
+			}
 		}
-	}
-	if marginAlert(c, &a.set.delAsk, "删除样式", fmt.Sprintf(`您确定要删除样式"%s"吗？`, delTitle), "取消", "删除") == 1 {
-		if err := a.deleteStyle(a.set.delStyle); err != nil {
-			a.set.styleMsg = err.Error()
-		}
-		a.set.delStyle = ""
-	}
+		return fmt.Sprintf(`您确定要删除样式"%s"吗？`, title)
+	},
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "删除", OnClick: func() {
+			if err := a.deleteStyle(a.set.delStyle); err != nil {
+				a.setSig().styleMsg.Set(err.Error())
+			}
+			a.set.delStyle = ""
+		}},
+	)
 }

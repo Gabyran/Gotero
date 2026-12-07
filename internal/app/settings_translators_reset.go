@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -37,25 +35,23 @@ func (a *App) resetBundledTranslatorsNow() (int, error) {
 }
 
 func (a *App) resetTranslators() {
-	a.set.trBusy = true
-	a.set.trMsg = ""
+	sg := a.setSig()
+	sg.trBusy.Set(true)
+	sg.trMsg.Set("")
 	a.bg(func() {
 		n, err := a.resetBundledTranslatorsNow()
 		if a.set.trRan != nil {
 			a.set.trRan()
 		}
 		a.onUI(func() {
-			a.set.trBusy = false
+			sg.trBusy.Set(false)
 			if err != nil {
-				a.set.trMsg = err.Error()
+				sg.trMsg.Set(err.Error())
 			} else {
-				a.set.trMsg = fmt.Sprintf("%d 条识别规则", n)
+				sg.trMsg.Set(fmt.Sprintf("%d 条识别规则", n))
 			}
 			if a.set.trDone != nil {
 				a.set.trDone()
-			}
-			if a.settingsWin != nil {
-				a.settingsWin.Invalidate()
 			}
 		})
 	})

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,11 +6,13 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
 
 func (a *App) openSettings() {
+	bumpRev(a.setSig().route)
 	if a.settingsWin != nil {
 		a.settingsWin.Focus()
 		return
@@ -35,10 +35,15 @@ func (a *App) openSettings() {
 func (a *App) openAnnotColorSettings() {
 	a.set.pane = paneReader
 	a.openSettingsFn()
-	a.invalidate()
+	bumpRev(a.setSig().route)
 }
 
 func (a *App) loadStyles() {
+	a.readStyles()
+	bumpRev(a.setSig().styles)
+}
+
+func (a *App) readStyles() {
 	ctx := context.Background()
 	if err := a.seedStyles(); err != nil {
 		a.setStatus(tr("样式加载失败：") + err.Error())
@@ -186,13 +191,13 @@ func (a *App) stepSettingsPane(delta int) {
 	} else if next >= len(order) {
 		next = len(order) - 1
 	}
-	a.set.pane = order[next].pane
-	a.set.plug = order[next].plug
+	a.selectSettingsEntry(order[next])
 }
 
 func (a *App) selectSettingsEntry(e settingsNavEntry) {
 	a.set.pane = e.pane
 	a.set.plug = e.plug
+	bumpRev(a.setSig().route)
 }
 
 // routeSettingsPane 把旧的插件分区编号转成对应的插件页。
@@ -224,23 +229,19 @@ func (a *App) settingsPaneName(i int) string {
 	return tr(paneNames[i])
 }
 
-func (a *App) settingsNav(c *ui.Context) {
-	t := c.Theme()
+func (a *App) settingsNav() {
+	c := ui.Current()
 	a.routeSettingsPane()
-	nav := ui.Scroll(c.Key("settings.nav")).
-		Width(180).FillHeight().Shrink(0).
-		Padding(6, 10).Gap(1).
-		Background(marginColor(t)).
-		BorderWidth(0, 1, 0, 0).BorderColor(t.Border).
-		Focusable().FocusRing(false).
-		Label(tr("设置分区")).Role(ui.RoleTree)
-	navFocused := nav.Focused()
-	nav.OnShortcut(0, ui.KeyDown, func() {
-		a.stepSettingsPane(1)
-	})
-	nav.OnShortcut(0, ui.KeyUp, func() {
-		a.stepSettingsPane(-1)
-	})
+	nav := ui.ScrollView().
+		Focusable().
+		FocusRing(false).
+		Label(tr("设置分区")).
+		Role(ui.RoleTree)
+	nav.Style(s.Width(180), s.Height(s.Fill), s.NoShrink(true), s.Padding(6, 10), s.Gap(1),
+		s.Background(func() s.Color { return marginColor(c.Theme()) }),
+		s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border))
+	nav.OnShortcut(0, ui.KeyDown, func() { a.stepSettingsPane(1) })
+	nav.OnShortcut(0, ui.KeyUp, func() { a.stepSettingsPane(-1) })
 	nav.OnShortcut(0, ui.KeyHome, func() {
 		if order := a.settingsNavFlat(); len(order) > 0 {
 			a.selectSettingsEntry(order[0])
@@ -252,95 +253,120 @@ func (a *App) settingsNav(c *ui.Context) {
 		}
 	})
 	nav.Children(func() {
-		for gi, g := range a.settingsNavEntries() {
-			if title := settingsNavGroups[gi].title; title != "" {
-				ui.Text(c, tr(title)).
-					Margin(8, 0, 0, 0).Padding(1, 8).
-					FontSize(12).FontWeight(600).LineHeight(1.33).
-					TextColor(t.TextMuted).Shrink(0)
-			}
-			for _, e := range g {
-				e := e
-				label := e.label
-				chosen := a.settingsNavCurrent(e)
-				row := ui.Row(c.Key("nav:"+e.key())).
-					FillWidth().Height(32).Shrink(0).
-					Padding(0, 7).Gap(9).Radius(8).
-					AlignItems(ui.Center).
-					Role(ui.RoleTreeItem).Label(label)
-				iconColor := t.TextMuted
-				weight := 400
-				if chosen {
-					ring := t.Text.Alpha(0.09)
-					if navFocused {
-						ring = t.Accent.Alpha(0.45)
-					}
-					row.Background(t.Surface).Border(1, ring).Shadow(0, 1, 2, 0, t.Text.Alpha(0.06))
-					iconColor = t.Accent
-					weight = 500
-				} else {
-					row.Border(1, ui.Transparent)
-					if row.Hovered() {
-						row.Background(t.Text.Alpha(0.04))
-					}
+		ui.DynamicOn(a.setSig().plugins.Get, func(int) {
+			for gi, g := range a.settingsNavEntries() {
+				if title := settingsNavGroups[gi].title; title != "" {
+					ui.Text(tr(title)).Style(s.Margin(8, 0, 0, 0), s.Padding(1, 8), s.FontSize(12), s.FontWeight(600),
+						s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 				}
-				row.OnClick(func() {
-					a.selectSettingsEntry(e)
-					nav.Focus()
-				})
-				textColor := t.Text
-				if e.off && !chosen {
-					textColor = t.TextMuted
+				for _, e := range g {
+					a.settingsNavRow(nav, e)
 				}
-				row.Children(func() {
-					ui.Icon(c, icons.Get(e.icon)).FontSize(15).TextColor(iconColor).Shrink(0)
-					ui.Text(c, label).FontSize(13).FontWeight(weight).TextColor(textColor).SingleLine().Grow(1).Shrink(1)
-				})
-			}
-		}
-	})
-}
-
-func (a *App) settingsView(c *ui.Context) {
-	th := a.styledTheme(c.Theme())
-	c.SetTheme(th)
-	a.routeSettingsPane()
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(th.Background).Children(func() {
-		a.settingsNav(c)
-		ui.Scroll(c.Key("settings.body:"+a.settingsBodyKey())).Fill().Padding(22, 28, 28, 28).Gap(6).Children(func() {
-			switch a.settingsPaneIndex() {
-			case paneSync:
-				a.settingsSync(c)
-			case paneCapture:
-				a.captureExtPane(c)
-			case paneExport:
-				a.settingsExport(c)
-				a.autobibSettings(c)
-			case paneCite:
-				a.settingsCite(c)
-			case paneReader:
-				a.settingsReader(c)
-			case paneAdvanced:
-				a.settingsAdvanced(c)
-			case paneShortcuts:
-				a.settingsKeys(c)
-			case paneTags:
-				a.settingsTags(c)
-			case paneAppearance:
-				a.settingsAppearance(c)
-			case paneMenus:
-				a.settingsMenus(c)
-			case panePlugins:
-				if a.set.plug == "" {
-					a.settingsPlugins(c)
-				} else {
-					a.pluginPageView(c, a.set.plug)
-				}
-			default:
-				a.settingsGeneral(c)
 			}
 		})
 	})
+}
+
+func (a *App) settingsNavRow(nav ui.Element, e settingsNavEntry) {
+	c := ui.Current()
+	chosen := ui.NewMemo(func() bool {
+		a.setSig().route.Get()
+		return a.settingsNavCurrent(e)
+	})
+	row := ui.Row().
+		Role(ui.RoleTreeItem).
+		Label(e.label).
+		Selected(chosen.Get).
+		OnClick(func() {
+			a.selectSettingsEntry(e)
+			nav.Focus()
+		})
+	row.Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true), s.Padding(0, 7), s.Gap(9), s.Radius(8),
+		s.Align(s.Center), s.BorderWidth(1), s.Dynamic(func() s.Attr {
+			t := c.Theme()
+			text := t.Resolve(t.Text)
+			if !chosen.Get() {
+				return s.Of(s.BorderColor(s.Transparent), hoverFade(s.Background(text.Alpha(0.04))))
+			}
+			ring := text.Alpha(0.09)
+			if nav.Focused() {
+				ring = t.Resolve(t.Accent).Alpha(0.45)
+			}
+			return s.Of(s.Background(s.Palette.Surface), s.BorderColor(ring),
+				s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: text.Alpha(0.06)}))
+		}))
+	row.Children(func() {
+		ui.Icon(icons.Get(e.icon)).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(func() s.Color {
+			if chosen.Get() {
+				return s.Palette.Accent
+			}
+			return s.Palette.TextMuted
+		}))
+		ui.Text(e.label).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.Dynamic(func() s.Attr {
+			weight, color := s.FontWeight(400), s.Palette.Text
+			if chosen.Get() {
+				weight = s.FontWeight(500)
+			} else if e.off {
+				color = s.Palette.TextMuted
+			}
+			return s.Of(weight, s.TextColor(color))
+		}))
+	})
+}
+
+func (a *App) settingsView() {
+	a.useTheme()
+	a.langScope(func() {
+		route, prefs := a.setSig().route, a.sig().prefsRev
+		a.routeSettingsPane()
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
+			a.settingsNav()
+			ui.DynamicOn(func() string {
+				route.Get()
+				a.routeSettingsPane()
+				return a.settingsBodyKey()
+			}, func(string) {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.Shrink(1), s.MinWidth(0),
+					s.Padding(22, 28, 28, 28), s.Gap(6)).Children(func() {
+					ui.DynamicOn(prefs.Get, func(int) { a.settingsBody() })
+				})
+			})
+		})
+	})
+}
+
+func (a *App) settingsBody() {
+	switch a.settingsPaneIndex() {
+	case paneSync:
+		a.settingsSync()
+	case paneCapture:
+		a.captureExtPane()
+	case paneExport:
+		a.settingsExport()
+		a.autobibSettings()
+	case paneCite:
+		a.settingsCite()
+	case paneReader:
+		a.settingsReader()
+	case paneAdvanced:
+		a.settingsAdvanced()
+	case paneShortcuts:
+		a.settingsKeys()
+	case paneTags:
+		a.settingsTags()
+	case paneAppearance:
+		a.settingsAppearance()
+	case paneMenus:
+		a.settingsMenus()
+	case panePlugins:
+		if a.set.plug == "" {
+			a.settingsPlugins()
+		} else {
+			a.pluginPageView(a.set.plug)
+		}
+	default:
+		a.settingsGeneral()
+	}
 }
 
 func (a *App) settingsBodyKey() string {

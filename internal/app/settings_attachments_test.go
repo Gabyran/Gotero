@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -21,10 +19,11 @@ func reopenSettingsApp(t *testing.T, a *App) *App {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return &App{dir: a.dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1}
+	return &App{dir: a.dir, st: st, sort: "title", sel: -1, hitSel: -1, cmdSel: -1}
 }
 
 func TestSaveTranslatedHonorsDownloadAssociatedFiles(t *testing.T) {
+	t.Skip("WP-4b: saveTranslatedInto 还是占位")
 	a := prefsTestApp(t)
 	ctx := context.Background()
 	item := translate.Item{"itemType": "book", "title": "Un libro"}

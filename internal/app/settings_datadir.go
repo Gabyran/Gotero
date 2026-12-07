@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -50,21 +48,21 @@ func (a *App) relaunchGotero() {
 func (a *App) changeDataDir() {
 	dir, err := a.pickDataDirPath()
 	if err != nil {
-		a.set.dataDirMsg = err.Error()
+		a.setSig().dataDirMsg.Set(err.Error())
 		return
 	}
 	if dir == "" {
 		return
 	}
 	dir = filepath.Clean(dir)
-	a.set.dataDirMsg = ""
+	a.setSig().dataDirMsg.Set("")
 	if dir == filepath.Clean(a.dir) {
 		a.setStatus("这已经是当前的数据目录")
 		return
 	}
 	kind, err := datadir.Inspect(dir)
 	if err != nil {
-		a.set.dataDirMsg = err.Error()
+		a.setSig().dataDirMsg.Set(err.Error())
 		return
 	}
 	a.set.dataDirTarget = dir
@@ -72,53 +70,52 @@ func (a *App) changeDataDir() {
 	case datadir.Library:
 		a.switchDataDir(dir, false)
 	case datadir.Empty, datadir.Missing:
-		a.set.dataDirMigAsk = true
+		a.setSig().dataDirMigAsk.Set(true)
 	default:
-		a.set.dataDirOtherAsk = true
+		a.setSig().dataDirOtherAsk.Set(true)
 	}
 }
 
 func (a *App) switchDataDir(dir string, migrate bool) {
-	a.set.dataDirMsg = ""
+	a.setSig().dataDirMsg.Set("")
 	if migrate {
 		if err := a.markDataDirPath(dir); err != nil {
-			a.set.dataDirMsg = err.Error()
+			a.setSig().dataDirMsg.Set(err.Error())
 			return
 		}
-		a.set.dataDirPending = dir
+		a.setSig().dataDirPending.Set(dir)
 	} else {
 		if err := a.saveDataDirPath(dir); err != nil {
-			a.set.dataDirMsg = err.Error()
+			a.setSig().dataDirMsg.Set(err.Error())
 			return
 		}
-		a.set.dataDirPending = ""
+		a.setSig().dataDirPending.Set("")
 	}
 	a.set.dataDirMigrate = migrate
-	a.set.dataDirRestart = true
+	a.setSig().dataDirRestart.Set(true)
 }
 
 func (a *App) dataDirRestartText() string {
 	if a.set.dataDirMigrate {
-		return fmt.Sprintf("gotero 必须重启才能使变更生效。重启时会把数据目录复制到 %s。", a.set.dataDirPending)
+		return fmt.Sprintf("gotero 必须重启才能使变更生效。重启时会把数据目录复制到 %s。", a.setSig().dataDirPending.Peek())
 	}
 	return "gotero 必须重启才能使变更生效。"
 }
 
-func (a *App) settingsDataDirDialogs(c *ui.Context) {
-	switch marginAlert(c, &a.set.dataDirMigAsk, "目录为空",
+func (a *App) settingsDataDirDialogs() {
+	sg := a.setSig()
+	marginAlert(sg.dataDirMigAsk, "目录为空",
 		fmt.Sprintf("您选中的文件夹是空的。要把当前数据目录里的 %s 和 %s 复制到新位置吗？", datadir.Database, datadir.Storage),
-		"取消", "使用新文件夹", "迁移") {
-	case 1:
-		a.switchDataDir(a.set.dataDirTarget, false)
-	case 2:
-		a.switchDataDir(a.set.dataDirTarget, true)
-	}
-	if marginAlert(c, &a.set.dataDirOtherAsk, "目录非空",
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "使用新文件夹", OnClick: func() { a.switchDataDir(a.set.dataDirTarget, false) }},
+		ui.AlertButton{Label: "迁移", OnClick: func() { a.switchDataDir(a.set.dataDirTarget, true) }})
+	marginAlert(sg.dataDirOtherAsk, "目录非空",
 		"您所选的目录非空，且它并非 gotero 数据目录。无论如何要在此目录里创建 gotero 文件吗？",
-		"取消", "创建") == 1 {
-		a.switchDataDir(a.set.dataDirTarget, false)
-	}
-	if marginAlert(c, &a.set.dataDirRestart, "需要重新启动", a.dataDirRestartText(), "稍后重启", "立即重启") == 1 {
-		a.relaunchGotero()
-	}
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "创建", OnClick: func() { a.switchDataDir(a.set.dataDirTarget, false) }})
+	marginAlertWith(sg.dataDirRestart,
+		func() string { return "需要重新启动" },
+		a.dataDirRestartText,
+		ui.AlertButton{Label: "稍后重启"},
+		ui.AlertButton{Label: "立即重启", OnClick: a.relaunchGotero})
 }

@@ -1,26 +1,22 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"path/filepath"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestSettingsBaseAttachmentPathConfirmsAndConverts(t *testing.T) {
-	a, _ := freshApp(t)
+	a := st2cApp(t)
 	base := t.TempDir()
 	outside := t.TempDir()
-	book := addBook(t, a, "Libro de rutas", "Autora", "2001")
-	insideFile := writeBaseDirFile(t, base, filepath.Join("papeles", "uno.pdf"))
-	outsideFile := writeBaseDirFile(t, outside, "fuera.pdf")
-	insideAtt := addRelativeAttachment(t, a, book, "application/pdf", insideFile)
-	outsideAtt := addRelativeAttachment(t, a, book, "application/pdf", outsideFile)
+	book := st2cAddBook(t, a, "Libro de rutas", "Autora", "2001")
+	insideFile := st2cBaseDirFile(t, base, filepath.Join("papeles", "uno.pdf"))
+	outsideFile := st2cBaseDirFile(t, outside, "fuera.pdf")
+	insideAtt := st2cAttach(t, a, book, "application/pdf", insideFile)
+	outsideAtt := st2cAttach(t, a, book, "application/pdf", outsideFile)
 
 	a.set.pane = paneAdvanced
-	tt := ui.NewTester(a.settingsView, 760, 900)
+	tt := newV1Tester(t, a.settingsView, 760, 900)
 	tt.Frame()
 
 	a.set.pickDir = func() (string, error) { return base, nil }
@@ -28,7 +24,7 @@ func TestSettingsBaseAttachmentPathConfirmsAndConverts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.set.baseAsk {
+	if !a.setSig().baseAsk.Peek() {
 		t.Fatal("choosing a base directory did not ask for confirmation")
 	}
 	if a.set.baseToRel != 1 || a.set.baseToAbs != 0 {
@@ -62,8 +58,8 @@ func TestSettingsBaseAttachmentPathConfirmsAndConverts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.set.baseAsk || a.set.baseToAbs != 1 {
-		t.Fatalf("clearing did not ask with the count: ask=%v toAbs=%d", a.set.baseAsk, a.set.baseToAbs)
+	if !a.setSig().baseAsk.Peek() || a.set.baseToAbs != 1 {
+		t.Fatalf("clearing did not ask with the count: ask=%v toAbs=%d", a.setSig().baseAsk.Peek(), a.set.baseToAbs)
 	}
 	if !tt.HasText("恢复使用绝对路径") || !tt.HasText("新建链接附件时将使用绝对路径") {
 		t.Fatalf("clear prompt missing: %v", tt.Texts())
