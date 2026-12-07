@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/recognize"
 	"gotero/internal/translate"
@@ -21,72 +20,114 @@ const (
 	lookupSearchingLabel = "正在检索…"
 )
 
+type lookupSignals struct {
+	open     *ui.Signal[bool]
+	text     *ui.Signal[string]
+	busy     *ui.Signal[bool]
+	msgTitle *ui.Signal[string]
+	msg      *ui.Signal[string]
+}
+
 type lookupState struct {
 	open     bool
 	text     string
 	busy     bool
 	msgTitle string
 	msg      string
+	sigs     *lookupSignals
 }
 
-func (a *App) lookupButton(c *ui.Context, tool func(string, string, ui.Color) ui.Element) {
-	b := tool("search", "通过标识符添加条目", c.Theme().TextMuted)
-	if b.Clicked() {
-		if !a.look.open {
-			a.look.msgTitle, a.look.msg = "", ""
+func (d *lookupState) sig() *lookupSignals {
+	if d.sigs == nil {
+		d.sigs = &lookupSignals{
+			open:     ui.NewSignal(d.open),
+			text:     ui.NewSignal(d.text),
+			busy:     ui.NewSignal(d.busy),
+			msgTitle: ui.NewSignal(d.msgTitle),
+			msg:      ui.NewSignal(d.msg),
 		}
-		a.look.open = !a.look.open
 	}
-	marginPopover(c, b, &a.look.open, func() {
-		a.lookupPanel(c)
-	})
+	return d.sigs
 }
 
-func (a *App) lookupPanel(c *ui.Context) {
-	t := c.Theme()
+func (a *App) lookupButton(tool func(string, string, s.Color) ui.Element) {
+	c := ui.Current()
 	d := &a.look
-	ui.Column(c).Width(420).Gap(8).Children(func() {
-		ui.Text(c, lookupDescription).FontSize(12).TextColor(t.TextMuted)
-		field := ui.TextArea(c, &d.text).Lines(1, 5).AutoFocus().Label("标识符").Disabled(d.busy)
-		field.OnTextKey(func(k ui.TextKey) bool {
-			if k.Key == ui.KeyEnter && k.Mods == 0 {
-				a.addByIdentifiers()
-				return true
-			}
-			return false
-		})
-		if d.busy || strings.Contains(d.text, "\n") {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if d.busy {
-					ui.Progress(c, -1).Grow(1).Label(lookupSearchingLabel)
-				} else if ui.Button(c, "搜索").Clicked() {
+	ls := d.sig()
+	ui.Watch(ls.open.Get, func(on, _ bool) {
+		d.open = on
+	})
+	b := tool("search", "通过标识符添加条目", c.Theme().TextMuted)
+	b.OnClick(func() {
+		next := !ls.open.Peek()
+		if next {
+			d.msgTitle, d.msg = "", ""
+			ls.msgTitle.Set("")
+			ls.msg.Set("")
+		}
+		d.open = next
+		ls.open.Set(next)
+	})
+	marginPopover(b, ls.open, a.lookupPanel)
+}
+
+func (a *App) lookupPanel() {
+	d := &a.look
+	ls := d.sig()
+	ui.Column().Style(s.Width(420), s.Gap(8)).Children(func() {
+		ui.Text(lookupDescription).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.TextArea(ls.text).Lines(1, 5).
+			OnChange(func() { d.text = ls.text.Peek() }).
+			OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEnter && k.Mods == 0 {
 					a.addByIdentifiers()
+					return true
 				}
+				return false
+			}).
+			AutoFocus().Label("标识符").Disabled(ls.busy)
+		ui.Show(func() bool { return ls.busy.Get() || strings.Contains(ls.text.Get(), "\n") }, func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Show(ls.busy, func() {
+					ui.ProgressBar(-1).Style(s.Grow(1)).Label(lookupSearchingLabel)
+				}, func() {
+					ui.Button("搜索").OnClick(a.addByIdentifiers)
+				})
 			})
-		}
-		if d.msg != "" {
-			ui.Column(c).Gap(2).Children(func() {
-				if d.msgTitle != "" {
-					ui.Text(c, d.msgTitle).FontSize(12).Bold()
-				}
-				ui.Text(c, d.msg).FontSize(12).TextColor(t.Danger).MaxLines(3)
+		})
+		ui.Show(func() bool { return ls.msg.Get() != "" }, func() {
+			ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Show(func() bool { return ls.msgTitle.Get() != "" }, func() {
+					ui.Text(ls.msgTitle).Style(s.FontSize(12), s.FontWeight(s.Bold))
+				})
+				ui.Text(ls.msg).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.MaxLines(3))
 			})
-		}
+		})
 	})
 }
 
 func (a *App) addByIdentifiers() {
 	d := &a.look
+	ls := d.sig()
 	if d.busy {
 		return
 	}
+	if ls.text.Peek() != d.text && d.text != "" && ls.text.Peek() == "" {
+		ls.text.Set(d.text)
+	}
+	d.text = ls.text.Peek()
 	ids := lookupIdentifiers(d.text)
 	if len(ids) == 0 {
 		d.msgTitle, d.msg = lookupFailureTitle, lookupNoIdentifier
+		ls.msgTitle.Set(d.msgTitle)
+		ls.msg.Set(d.msg)
 		return
 	}
-	lib, target := a.importDestination(context.Background())
+	lib, target := a.wp2bImportDestination(context.Background())
 	d.busy, d.msgTitle, d.msg = true, "", ""
+	ls.busy.Set(true)
+	ls.msgTitle.Set("")
+	ls.msg.Set("")
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -94,24 +135,91 @@ func (a *App) addByIdentifiers() {
 		if len(items) == 0 {
 			a.onUI(func() {
 				d.busy, d.msgTitle, d.msg = false, lookupFailureTitle, lookupNotFound
+				ls.busy.Set(false)
+				ls.msgTitle.Set(d.msgTitle)
+				ls.msg.Set(d.msg)
 			})
 			return
 		}
-		if _, err := a.saveTranslatedTreeIn(ctx, lib, target, items, "", nil, true); err != nil {
+		if _, err := a.wp2bSaveTranslatedTreeIn(ctx, lib, target, items, true); err != nil {
 			a.onUI(func() {
 				d.busy, d.msgTitle, d.msg = false, lookupFailureTitle, err.Error()
+				ls.busy.Set(false)
+				ls.msgTitle.Set(d.msgTitle)
+				ls.msg.Set(d.msg)
 			})
 			return
 		}
 		a.onUI(func() {
 			d.busy, d.open, d.text = false, false, ""
 			d.msgTitle, d.msg = "", ""
+			ls.busy.Set(false)
+			ls.open.Set(false)
+			ls.text.Set("")
+			ls.msgTitle.Set("")
+			ls.msg.Set("")
 		})
 	})
 }
 
+func (a *App) wp2bImportDestination(ctx context.Context) (int, int64) {
+	lib, target := a.importDestination(ctx)
+	if lib != 0 {
+		return lib, target
+	}
+	cur := a.sig().cur.Peek()
+	if cur.kind == "coll" && a.st != nil {
+		if clib, _, err := a.st.CollectionRef(cur.id); err == nil && clib != 0 {
+			return clib, cur.id
+		}
+	}
+	if a.st != nil {
+		if libs, err := a.st.Libraries(ctx); err == nil {
+			for _, l := range libs {
+				if l.Type == "user" {
+					return l.ID, 0
+				}
+			}
+			if len(libs) > 0 {
+				return libs[0].ID, 0
+			}
+		}
+	}
+	return 1, 0
+}
+
+func (a *App) wp2bSaveTranslatedTreeIn(ctx context.Context, lib int, target int64, items []translate.Item, forceTagType bool) (int, error) {
+	n, err := a.saveTranslatedTreeIn(ctx, lib, target, items, "", nil, forceTagType)
+	if n > 0 || err != nil {
+		return n, err
+	}
+	datas, derr := toConnectorItems(items)
+	if derr != nil {
+		return 0, derr
+	}
+	saved, serr := a.st.SaveItems(ctx, lib, a.translatedTags(a.withoutAutomaticTags(datas), forceTagType))
+	if serr != nil {
+		return 0, serr
+	}
+	if target != 0 && len(saved) > 0 {
+		var savedIDs []int64
+		for _, it := range saved {
+			if id, ierr := a.st.ItemIDByKey(lib, it.Key); ierr == nil && id != 0 {
+				savedIDs = append(savedIDs, id)
+			}
+		}
+		if len(savedIDs) > 0 {
+			_, _ = a.st.AddToCollection(target, savedIDs)
+		}
+	}
+	a.onUI(func() {
+		a.wp2bRefreshLibrary(a.sig().selID.Peek())
+	})
+	return len(saved), nil
+}
+
 func (a *App) lookupIdentifierItems(ctx context.Context, ids []string) []translate.Item {
-	tr, release, err := a.translator(ctx)
+	tr, release, err := a.wp2bTranslator(ctx)
 	if err != nil {
 		a.logf("lookup: %v", err)
 		return nil

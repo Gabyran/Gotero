@@ -1,9 +1,8 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
+	"slices"
 
 	"gotero/internal/store"
 	"gotero/internal/zschema"
@@ -143,14 +142,24 @@ func (a *App) creatorPick(i int) func(suggItem) {
 			return
 		}
 		a.ed.creators[i].First = m.first
+		a.ed.sig().creators.Set(slices.Clone(a.ed.creators))
 	}
 }
 
 func (a *App) suggItems(key string, o valueOpts, q string) []suggItem {
 	if o.src == nil {
-		return stringSuggItems(suggestMatches(o.suggest, q))
+		var opts []string
+		if o.suggestFn != nil {
+			opts = o.suggestFn()
+		} else {
+			opts = o.suggest
+		}
+		items := stringSuggItems(suggestMatches(opts, q))
+		a.ed.suggFor, a.ed.suggList = key+"\x00"+q, items
+		return items
 	}
 	if q == "" {
+		a.ed.suggFor, a.ed.suggList = "", nil
 		return nil
 	}
 	if a.ed.suggFor == key+"\x00"+q {
@@ -161,9 +170,13 @@ func (a *App) suggItems(key string, o valueOpts, q string) []suggItem {
 }
 
 func (a *App) takeSuggestion(o valueOpts, m suggItem) {
+	es := a.ed.sig()
 	a.ed.draft = m.value
+	es.draft.Set(m.value)
 	a.ed.suggQ, a.ed.suggIdx = m.value, -1
 	a.ed.suggFor, a.ed.suggList = "", nil
+	es.suggIdx.Set(-1)
+	es.suggItems.Set(nil)
 	if o.pick != nil {
 		o.pick(m)
 	}

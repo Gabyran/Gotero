@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -26,7 +24,7 @@ type attFixture struct {
 	key string
 }
 
-func newAttFixture(t *testing.T, w, h int) *attFixture {
+func newAttFixture(t *testing.T, w, h float32) *attFixture {
 	t.Helper()
 	data := testPDFBytes(t)
 	dir := t.TempDir()
@@ -41,7 +39,7 @@ func newAttFixture(t *testing.T, w, h int) *attFixture {
 	ctx := context.Background()
 	put := func(key string, data map[string]any) {
 		t.Helper()
-		if err := st.PutObject(ctx, testLib, sync.TypeItem, &sync.Object{Key: key, Version: 3, Synced: true, Data: data}); err != nil {
+		if err := st.PutObject(ctx, wp2bTestLib, sync.TypeItem, &sync.Object{Key: key, Version: 3, Synced: true, Data: data}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -75,16 +73,17 @@ func newAttFixture(t *testing.T, w, h int) *attFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
-	a.load()
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
 	a.imp.reveal = func(string) {}
 	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return nil, nil }
-	return &attFixture{dir: dir, a: a, tt: ui.NewTester(a.view, w, h), id: id, key: key}
+	wp2bInitApp(a)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, w, h)
+	return &attFixture{dir: dir, a: a, tt: tt, id: id, key: key}
 }
 
 func (f *attFixture) selectID(t *testing.T, id int64) {
 	t.Helper()
-	for i, r := range f.a.items {
+	for i, r := range f.a.sig().items.Peek() {
 		if r.ID == id {
 			f.a.selectItem(i)
 			f.tt.Frame()
@@ -120,10 +119,7 @@ func TestAttachmentPane(t *testing.T) {
 	if !f.tt.HasText("文件名") || !f.tt.HasText("文件大小") || !f.tt.HasText("页数") {
 		t.Fatalf("missing rows; texts %v", f.tt.Texts())
 	}
-	f.a.settle()
-	f.tt.Frame()
-	f.a.settle()
-	f.tt.Frame()
+	wp2bSettle(f.a, f.tt, 3)
 	pages := f.a.attPages(f.id, fileMTime(t, filepath.Join(f.dir, "storage", f.key, name)))
 	if pages <= 0 {
 		t.Fatalf("pages %d", pages)
@@ -146,7 +142,7 @@ func TestAttachmentPane(t *testing.T) {
 		t.Fatalf("no thumbnail: %+v", th)
 	}
 	other := int64(0)
-	for _, r := range f.a.items {
+	for _, r := range f.a.sig().items.Peek() {
 		if r.ID != f.id {
 			other = r.ID
 			break

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -113,14 +111,14 @@ func reportFieldValue(name, value string) string {
 			return `<a href="` + esc + `">` + esc + `</a>`
 		}
 	case "DOI":
-		clean := cleanDOI(value)
+		clean := wp2bCleanDOI(value)
 		if clean == "" {
 			return htmlstd.EscapeString(value)
 		}
 		href := "https://doi.org/" + (&url.URL{Path: clean}).EscapedPath()
 		return `<a href="` + htmlstd.EscapeString(href) + `">` + htmlstd.EscapeString(clean) + `</a>`
 	case "date":
-		return htmlstd.EscapeString(humanDate(value))
+		return htmlstd.EscapeString(wp2bHumanDate(value))
 	}
 	return htmlstd.EscapeString(value)
 }
@@ -194,7 +192,7 @@ func cleanReportNode(n *xhtml.Node) {
 }
 
 func (a *App) generateItemReport(ids []int64) {
-	ids = a.regularIDs(ids)
+	ids = a.wp2bRegularIDs(ids)
 	if len(ids) == 0 {
 		a.setStatus("先选一条条目")
 		return

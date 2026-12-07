@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -102,7 +100,7 @@ func locateEngineURL(tmpl string, d *store.Detail) string {
 }
 
 func (a *App) locateDetail() *store.Detail {
-	id := a.selectedID()
+	id := a.wp2bSelectedID()
 	if id == 0 {
 		return nil
 	}
@@ -123,7 +121,7 @@ func (a *App) locateLibraryLookup(d *store.Detail) {
 
 func (a *App) locateMenu(m *ui.Menu) {
 	d := a.locateDetail()
-	if d == nil || !a.isRegular(d.ID) {
+	if d == nil || !a.wp2bIsRegular(d.ID) {
 		m.Item("未选择条目").Disabled(true)
 		return
 	}
@@ -132,12 +130,8 @@ func (a *App) locateMenu(m *ui.Menu) {
 		if u == "" {
 			continue
 		}
-		if m.Item(eng.Name).Chosen() {
-			a.afterBuild(func() { a.openExternalURL(u) })
-		}
+		m.Item(eng.Name).OnClick(func() { a.openExternalURL(u) })
 	}
 	m.Separator()
-	if m.Item("图书馆定位").Chosen() {
-		a.afterBuild(func() { a.locateLibraryLookup(d) })
-	}
+	m.Item("图书馆定位").OnClick(func() { a.locateLibraryLookup(d) })
 }

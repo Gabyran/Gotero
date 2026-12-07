@@ -1,15 +1,22 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
 	"strings"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
 )
+
+type relatedSignals struct {
+	open  *ui.Signal[bool]
+	query *ui.Signal[string]
+	rows  *ui.Signal[[]store.Row]
+	rev   *ui.Signal[int]
+}
 
 type relatedState struct {
 	open  bool
@@ -17,62 +24,92 @@ type relatedState struct {
 	query string
 	seen  string
 	rows  []store.Row
+	sigs  *relatedSignals
 }
 
-func (a *App) relatedSection(c *ui.Context, t *ui.Theme) {
-	d := a.detail
-	if d == nil {
-		return
-	}
-	rows := a.relatedRows(d.ID)
-	open := !a.shut[secRelated]
-	var p ui.CollapsibleParts
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		p = ui.CollapsibleBase(c.Key("secRelated"), &open)
-		p.Trigger.Grow(1).Padding(9, 0, 6, 0).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Get("chevron-right")).FontSize(11).TextColor(t.TextMuted).Rotate(90 * p.Progress())
-			ui.Text(c, tr("相关")).Bold().FontSize(12.5)
-		})
-		if a.tinyButton(c, t, "rel+", "plus", tr("添加相关条目"), tr("添加"), true).Clicked() {
-			a.openRelatedPicker(d.ID)
+func (r *relatedState) sig() *relatedSignals {
+	if r.sigs == nil {
+		r.sigs = &relatedSignals{
+			open:  ui.NewSignal(r.open),
+			query: ui.NewSignal(r.query),
+			rows:  ui.NewSignalFunc[[]store.Row](r.rows, nil),
+			rev:   ui.NewSignal(0),
 		}
-	})
-	p.Panel(func() {
-		ui.Column(c).Gap(4).Padding(0, 0, 8, 0).Children(func() {
-			for _, r := range rows {
-				a.relatedRow(c, t, d.ID, r)
+	}
+	return r.sigs
+}
+
+func (a *App) relatedSection(t *ui.Theme) {
+	rs := a.rel.sig()
+	openSig := a.paneOpenSig(secRelated)
+	rowsFn := func() []store.Row {
+		rs.rev.Get()
+		d := a.sig().detail.Get()
+		if d == nil || a.st == nil {
+			return nil
+		}
+		return a.relatedRows(d.ID)
+	}
+	var p *ui.CollapsibleParts
+	ui.Row().Style(s.Align(s.Center)).Children(func() {
+		p = ui.CollapsibleBase(openSig)
+		p.Trigger.Key("secRelated").
+			Style(s.Grow(1), s.Padding(9, 0, 6, 0), s.Gap(6), s.Align(s.Center)).
+			Children(func() {
+				ui.Icon(icons.Get("chevron-right")).Style(
+					s.FontSize(11), s.TextColor(s.Palette.TextMuted),
+					s.When(openSig, s.Rotate(90)),
+					ui.Animate(&ui.Transition{Pose: true, Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}}),
+				)
+				ui.Text(tr("相关")).Style(s.FontWeight(s.Bold), s.FontSize(12.5))
+			})
+		a.tinyButton(t, "rel+", "plus", tr("添加相关条目"), tr("添加"), true).OnClick(func() {
+			if d := a.sig().detail.Peek(); d != nil {
+				a.openRelatedPicker(d.ID)
 			}
 		})
 	})
-	a.paneSection(p.Trigger, sectionIcons[secRelated], "相关")
-	a.setPaneOpen(secRelated, open)
-	ui.Divider(c)
+	p.Panel(func(ui.Element) {
+		ui.Column().Style(s.Gap(4), s.Padding(0, 0, 8, 0)).Children(func() {
+			ui.For(rowsFn, func(r store.Row) int64 { return r.ID }, func(r store.Row) {
+				a.relatedRow(r)
+			})
+		})
+	})
+	a.recordPaneSection(p.Trigger, secRelated, "相关")
+	ui.Divider()
 }
 
-func (a *App) relatedRow(c *ui.Context, t *ui.Theme, id int64, r store.Row) {
+func (a *App) relatedRow(r store.Row) {
 	title := r.Title
 	if title == "" {
 		title = "(无标题)"
 	}
-	row := ui.Row(c).Padding(0, 4).Radius(5).Gap(2).AlignItems(ui.Center)
-	hover := row.Hovered()
-	if hover {
-		row.Background(t.SurfaceHover)
-	}
-	hoverFade(row, hover)
-	row.Children(func() {
-		label := ui.ButtonBase(c.Key(fmt.Sprintf("rel:%d", r.ID))).Grow(1).Padding(3, 2).Radius(4).Gap(7).AlignItems(ui.Center).Label(title)
-		label.Children(func() {
-			ui.Icon(c, icons.ItemType(r.Type)).FontSize(13).TextColor(t.TextMuted)
-			ui.Text(c, title).FontSize(12.5).SingleLine().Grow(1).Shrink(1)
+	hovered := ui.NewSignal(false)
+	ui.Row().Key(fmt.Sprintf("relrow:%d", r.ID)).
+		Style(s.Padding(0, 4), s.Radius(5), s.Gap(2), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+		OnHover(hovered.Set).
+		Children(func() {
+			ui.ButtonBase().Key(fmt.Sprintf("rel:%d", r.ID)).
+				Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(3, 2), s.Radius(4), s.Gap(7), s.Align(s.Center)).
+				Label(title).
+				OnClick(func() {
+					a.revealItem(r.ID)
+					if len(sectionIcons) == 0 {
+						a.showInLibraryResolved(r.ID)
+					}
+				}).
+				Children(func() {
+					ui.Icon(icons.ItemType(r.Type)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					ui.Text(title).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+				})
+			a.tinyButtonWhen(fmt.Sprintf("relrm:%d", r.ID), "minus", "移除相关条目", "移除", hovered.Get).
+				OnClick(func() {
+					if d := a.sig().detail.Peek(); d != nil {
+						a.removeRelated(d.ID, r.ID)
+					}
+				})
 		})
-		if label.Clicked() {
-			a.afterBuild(func() { a.revealItem(r.ID) })
-		}
-		if a.tinyButton(c, t, fmt.Sprintf("relrm:%d", r.ID), "minus", "移除相关条目", "移除", hover).Clicked() {
-			a.afterBuild(func() { a.removeRelated(id, r.ID) })
-		}
-	})
 }
 
 func (a *App) relatedRows(id int64) []store.Row {
@@ -90,13 +127,23 @@ func (a *App) relatedRows(id int64) []store.Row {
 }
 
 func (a *App) openRelatedPicker(id int64) {
-	a.rel = relatedState{open: true, item: id}
+	rs := a.rel.sig()
+	a.rel.open = true
+	a.rel.item = id
+	a.rel.query = ""
+	a.rel.seen = "\x00"
+	a.rel.rows = nil
+	rs.query.Set("")
+	rs.rows.Set(a.relatedCandidates())
+	rs.open.Set(true)
 }
 
 func (a *App) removeRelated(id, other int64) {
 	if err := a.st.RemoveRelated(id, other); err != nil {
 		a.setStatus(err.Error())
+		return
 	}
+	bumpRev(a.rel.sig().rev)
 }
 
 func (a *App) relatedCandidates() []store.Row {
@@ -152,37 +199,35 @@ func relatedPickable(typ string) bool {
 	return true
 }
 
-func (a *App) relatedDialog(c *ui.Context) {
-	if !a.rel.open || a.detail == nil {
-		return
-	}
-	t := c.Theme()
-	rows := a.relatedCandidates()
-	marginModal(c, &a.rel.open, func() {
-		ui.Column(c).Width(420).Gap(8).Children(func() {
-			ui.Text(c, "添加相关条目").Bold()
-			ui.TextInput(c, &a.rel.query).AutoFocus().Label("搜索条目").Placeholder("搜索条目")
-			ui.Scroll(c).Height(300).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					for _, r := range rows {
+func (a *App) relatedDialog() {
+	rs := a.rel.sig()
+	ui.Watch(rs.open.Get, func(on, _ bool) {
+		a.rel.open = on
+	})
+	marginModal(rs.open, func() {
+		ui.Column().Style(s.Width(420), s.Gap(8)).Children(func() {
+			ui.Text("添加相关条目").Style(s.FontWeight(s.Bold))
+			ui.TextInput(rs.query).Placeholder("搜索条目").OnChange(func() {
+				a.rel.query = rs.query.Peek()
+				a.rel.seen = "\x00"
+				rs.rows.Set(a.relatedCandidates())
+			}).AutoFocus().Label("搜索条目")
+			ui.ScrollView().Style(s.Height(300)).Children(func() {
+				ui.Column().Style(s.Gap(2)).Children(func() {
+					ui.For(rs.rows, func(r store.Row) int64 { return r.ID }, func(r store.Row) {
 						title := r.Title
 						if title == "" {
 							title = "(无标题)"
 						}
-						b := ui.ButtonBase(c.Key(fmt.Sprintf("relpick:%d", r.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Center).Label(title)
-						hovered := b.Hovered()
-						if hovered {
-							b.Background(t.SurfaceHover)
-						}
-						hoverFade(b, hovered)
-						b.Children(func() {
-							ui.Icon(c, icons.ItemType(r.Type)).FontSize(13).TextColor(t.TextMuted)
-							ui.Text(c, title).FontSize(12.5).SingleLine().Grow(1).Shrink(1)
-						})
-						if b.Clicked() {
-							a.addRelated(a.rel.item, r.ID)
-						}
-					}
+						ui.ButtonBase().Key(fmt.Sprintf("relpick:%d", r.ID)).
+							Style(s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+							Label(title).
+							OnClick(func() { a.addRelated(a.rel.item, r.ID) }).
+							Children(func() {
+								ui.Icon(icons.ItemType(r.Type)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+								ui.Text(title).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+							})
+					})
 				})
 			})
 		})
@@ -195,4 +240,7 @@ func (a *App) addRelated(id, other int64) {
 		return
 	}
 	a.rel.open = false
+	rs := a.rel.sig()
+	rs.open.Set(false)
+	bumpRev(rs.rev)
 }

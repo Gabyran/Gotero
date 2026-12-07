@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -19,11 +17,12 @@ func (a *App) mergeGroupOf(id int64) []int64 {
 }
 
 func (a *App) mergeAdhoc(id int64) bool {
-	if len(a.dupAdhoc) < 2 || !slices.Contains(a.dupAdhoc, id) || a.lib.chosen.Len() != len(a.dupAdhoc) {
+	s := a.wp2bChosenSet(false)
+	if len(a.dupAdhoc) < 2 || !slices.Contains(a.dupAdhoc, id) || s == nil || s.PeekLen() != len(a.dupAdhoc) {
 		return false
 	}
 	for _, x := range a.dupAdhoc {
-		if !a.lib.chosen.Has(x) {
+		if !s.PeekHas(x) {
 			return false
 		}
 	}
@@ -31,7 +30,7 @@ func (a *App) mergeAdhoc(id int64) bool {
 }
 
 func (a *App) mergeItems(ids []int64) {
-	ids = a.regularIDs(ids)
+	ids = a.wp2bRegularIDs(ids)
 	if len(ids) < 2 {
 		return
 	}
@@ -42,19 +41,21 @@ func (a *App) mergeItems(ids []int64) {
 			return
 		}
 	}
-	a.lib.chosen.Clear()
+	s := a.wp2bChosenSet(true)
+	s.Clear()
 	for _, id := range ids {
-		a.lib.chosen.Add(id)
+		s.Add(id)
 	}
 	a.dupAdhoc = append([]int64{}, ids...)
-	if !slices.Contains(ids, a.selID) {
-		a.selID = ids[0]
+	selID := a.sig().selID.Peek()
+	if !slices.Contains(ids, selID) {
+		a.sig().selID.Set(ids[0])
 	}
 	a.merge = mergeState{}
 }
 
 func (a *App) relateItems(ids []int64) {
-	ids = a.regularIDs(ids)
+	ids = a.wp2bRegularIDs(ids)
 	if len(ids) < 2 {
 		return
 	}
