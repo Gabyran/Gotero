@@ -267,6 +267,8 @@ func (r *nativeReader) addSelectionToNote() {
 }
 
 func (r *nativeReader) annotateSelection(kind string) {
-	r.addAnnotation(kind)
+	if r.addAnnotationComment(kind, "") {
+		r.focusCanvas = true
+	}
 	r.sel = nreader.Selection{}
 }

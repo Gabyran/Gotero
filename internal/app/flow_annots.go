@@ -242,8 +242,15 @@ func (r *flowReader) annotList(c *ui.Context) {
 		if card.Clicked() {
 			if mods := card.ClickModifiers(); mods&(ui.Cmd|ui.Ctrl) != 0 {
 				r.toggleFlowAnnotSel(a.Key)
-			} else if r.annotSel != a.Key {
-				r.annotJump(a)
+			} else {
+				r.annotSelKeys = nil
+				if r.annotSel != a.Key {
+					r.annotJump(a)
+				}
+				if r.active != a.Key {
+					r.active = a.Key
+					r.annotSel = a.Key
+				}
 			}
 		}
 	}

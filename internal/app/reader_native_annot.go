@@ -232,7 +232,7 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	if (kind == nreader.TypeHighlight || kind == nreader.TypeUnderline) && r.autoDisableToolFor(prefAutoDisableTextTool) {
 		r.tool = toolSelect
 	}
@@ -241,16 +241,36 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	return true
 }
 
+func markupAt(annots []nreader.Annotation, page int, pt nreader.Point) (nreader.Annotation, bool) {
+	for i := len(annots) - 1; i >= 0; i-- {
+		a := annots[i]
+		if a.Page != page || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) || len(a.Rects) == 0 {
+			continue
+		}
+		if textRectHit(nreader.MergeLineRects(a.Rects), pt) {
+			return a, true
+		}
+	}
+	return nreader.Annotation{}, false
+}
+
 func (r *nativeReader) deleteActiveAnnotation() bool {
-	if r.active == "" || r.opts.ReadOnly || r.opts.Store == nil {
+	if r.active == "" || r.opts.ReadOnly || r.opts.Store == nil || r.annotMenu.delAsk {
 		return false
 	}
-	a, ok := r.annotationByKey(r.active)
-	if !ok || a.External {
+	targets := make([]nreader.Annotation, 0, 1)
+	seen := map[string]bool{}
+	for _, k := range r.expandCardKeys([]string{r.active}) {
+		if a, ok := r.annotationByKey(k); ok && !seen[k] {
+			seen[k] = true
+			targets = append(targets, a)
+		}
+	}
+	writable := r.annotWritable(targets)
+	if len(writable) == 0 {
 		return false
 	}
-	r.deleteAnnotation(a.Key)
-	return true
+	return r.deleteAnnots(annotKeys(writable)) > 0
 }
 
 func (r *nativeReader) deleteAnnotation(key string) bool {
@@ -280,6 +300,9 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	r.annots = out
 	if r.active == key {
 		r.active = ""
+	}
+	if r.commentKey == key {
+		r.commentKey, r.commentDraft, r.commentFocus = "", "", false
 	}
 	if r.textEditKey == key {
 		r.textEditKey, r.textEditDraft = "", ""

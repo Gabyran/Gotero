@@ -715,8 +715,10 @@ func (r *flowReader) onBodyPressDone(c *ui.Context) {
 			if a := r.annotAtCaret(key.Block, caret); a != nil {
 				r.active = a.Key
 				r.annotSel = a.Key
+				r.annotSelKeys = nil
 				r.annotScrollTo = a.Key
 				r.sideOpen, r.sideTab = true, 1
+				r.focusBody = true
 			}
 		}
 	}

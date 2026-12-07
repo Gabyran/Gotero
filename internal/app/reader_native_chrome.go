@@ -357,12 +357,10 @@ func (r *nativeReader) pickTool(id int, on bool) {
 	if !r.sel.Empty() {
 		switch id {
 		case toolHighlight:
-			r.addAnnotation(nreader.TypeHighlight)
-			r.sel = nreader.Selection{}
+			r.annotateSelection(nreader.TypeHighlight)
 			return
 		case toolUnderline:
-			r.addAnnotation(nreader.TypeUnderline)
-			r.sel = nreader.Selection{}
+			r.annotateSelection(nreader.TypeUnderline)
 			return
 		}
 	}

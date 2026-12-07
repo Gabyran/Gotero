@@ -461,7 +461,7 @@ func (r *nativeReader) canvas(c *ui.Context, pane *readerPane) {
 		defer r.syncPane()
 		r.canvasMenu(c, m)
 	})
-	if r.focusCanvas && pane == r.panes[0] {
+	if r.focusCanvas && r.paneActive(pane) {
 		r.focusCanvas = false
 		box.Focus()
 	}
@@ -1093,7 +1093,7 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 					return false
 				}
 				if !r.textDragStart(a, page, pt, ev.X, ev.Y) {
-					r.active = a.Key
+					r.selectSingleAnnot(a.Key)
 					r.sel = nreader.Selection{}
 				}
 				return true
@@ -1101,14 +1101,14 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		if page, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
 			if a, hit := r.inkAt(page, pt); hit {
-				r.active = a.Key
+				r.selectSingleAnnot(a.Key)
 				r.sel = nreader.Selection{}
 				return true
 			}
 		}
 		if page, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
 			if a, hit := noteAt(r.annots, page, pt); hit {
-				r.active = a.Key
+				r.selectSingleAnnot(a.Key)
 				r.sel = nreader.Selection{}
 				r.noteDragStart(a, pt)
 				return true
@@ -1116,7 +1116,7 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		if page, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
 			if a, hit := imageAt(r.annots, page, pt); hit {
-				r.active = a.Key
+				r.selectSingleAnnot(a.Key)
 				r.sel = nreader.Selection{}
 				return true
 			}
@@ -1126,7 +1126,7 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 			r.selView = r.activeIndex()
 			r.from = loc
 			r.sel = nreader.Selection{}
-			r.active = ""
+			r.clearAnnotSelection()
 			if r.tl != nil {
 				if sel, err := r.tl.Select(context.Background(), loc, loc); err == nil {
 					r.sel = sel
@@ -1134,6 +1134,14 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 			}
 			return true
 		}
+		if page, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
+			if a, hit := markupAt(r.annots, page, pt); hit {
+				r.selectSingleAnnot(a.Key)
+				r.sel = nreader.Selection{}
+				return true
+			}
+		}
+		r.clearAnnotSelection()
 		return false
 	case ui.InputPointerMove:
 		if r.barDrag != barAxisNone {
@@ -1257,13 +1265,21 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		if r.drag {
 			r.drag = false
-			if !r.sel.Empty() && (r.tool == toolHighlight || r.tool == toolUnderline) {
-				kind := nreader.TypeHighlight
-				if r.tool == toolUnderline {
-					kind = nreader.TypeUnderline
+			if !r.sel.Empty() {
+				if r.tool == toolHighlight || r.tool == toolUnderline {
+					kind := nreader.TypeHighlight
+					if r.tool == toolUnderline {
+						kind = nreader.TypeUnderline
+					}
+					r.addAnnotation(kind)
+					r.sel = nreader.Selection{}
 				}
-				r.addAnnotation(kind)
-				r.sel = nreader.Selection{}
+			} else if r.tool == toolSelect || r.tool == toolHighlight || r.tool == toolUnderline {
+				if page, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
+					if a, hit := markupAt(r.annots, page, pt); hit {
+						r.selectSingleAnnot(a.Key)
+					}
+				}
 			}
 			return true
 		}

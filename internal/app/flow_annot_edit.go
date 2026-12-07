@@ -452,12 +452,15 @@ func (r *flowReader) createAnnotation(kind, color string, parts []flowSelPart, w
 	r.resolveAnnot(&r.annots[len(r.annots)-1])
 	r.active = a.Key
 	r.annotSel = a.Key
+	r.annotSelKeys = nil
 	r.clearSelection()
 	r.marksDirty = true
 	r.annotRecord(prev)
 	r.sideOpen, r.sideTab = true, 1
 	if withComment {
 		r.beginComment(a.Key)
+	} else {
+		r.focusBody = true
 	}
 	r.status = fmt.Sprintf("%s已保存", kindName(kind))
 	r.wake()
@@ -551,10 +554,54 @@ func (r *flowReader) setAnnotTags(key string, tags []string) bool {
 	return true
 }
 
+func (r *flowReader) deleteSelectedAnnots() bool {
+	if !r.canWrite() || r.delAsk {
+		return false
+	}
+	selected := r.annotSelKeys
+	if len(selected) == 0 {
+		key := r.active
+		if key == "" {
+			key = r.annotSel
+		}
+		if key != "" {
+			selected = []string{key}
+		}
+	}
+	if len(selected) == 0 {
+		return false
+	}
+	keys := make([]string, 0, len(selected))
+	seen := map[string]bool{}
+	for _, key := range selected {
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if a, ok := r.annotByKey(key); ok && !a.External {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) == 0 {
+		return false
+	}
+	if len(selected) > 1 && len(keys) > 1 {
+		r.askDelete(keys...)
+		return true
+	}
+	return r.deleteAnnots(keys) > 0
+}
+
 func (r *flowReader) deleteAnnots(keys []string) int {
 	if !r.canWrite() {
 		r.status = "这里只能看，不能改批注"
 		return 0
+	}
+	prev := make(map[string]*flowAnnot, len(keys))
+	for _, key := range keys {
+		if a, ok := r.annotByKey(key); ok && !a.External {
+			prev[key] = flowCloneAnnot(a)
+		}
 	}
 	n := 0
 	for _, key := range keys {
@@ -562,9 +609,9 @@ func (r *flowReader) deleteAnnots(keys []string) int {
 		if !ok || a.External {
 			continue
 		}
-		prev := r.annotBefore(key)
 		if err := r.opts.Store.DeleteAnnotation(context.Background(), key); err != nil {
 			r.status = "删除失败：" + err.Error()
+			delete(prev, key)
 			continue
 		}
 		out := r.annots[:0]
@@ -582,12 +629,14 @@ func (r *flowReader) deleteAnnots(keys []string) int {
 		}
 		if r.commentKey == key {
 			r.commentKey = ""
+			r.commentFocus = false
 		}
 		r.marksDirty = true
-		r.annotRecord(prev)
 		n++
 	}
+	r.pruneFlowAnnotSel()
 	if n > 0 {
+		r.annotRecord(prev)
 		r.status = "批注已删除"
 	}
 	return n
@@ -738,6 +787,8 @@ func (r *flowReader) applyAnnotState(key string, want *flowAnnot) bool {
 	} else {
 		r.annots = append(r.annots, *a)
 	}
+	r.active = a.Key
+	r.annotSel = a.Key
 	r.marksDirty = true
 	return true
 }

@@ -145,7 +145,9 @@ func (r *nativeReader) sidebar(c *ui.Context) {
 			r.thumbs(c)
 		case 2:
 			ui.Scroll(c.Key("annot-scroll")).Grow(1).Background(t.Surface).Children(func() { r.annotList(c) }).
-				OnShortcut(ui.Cmd, ui.KeyA, r.selectAllAnnots)
+				OnShortcut(ui.Cmd, ui.KeyA, r.selectAllAnnots).
+				OnShortcut(0, ui.KeyBackspace, func() { r.deleteSelectedAnnotations() }).
+				OnShortcut(0, ui.KeyDelete, func() { r.deleteSelectedAnnotations() })
 		default:
 			ui.Scroll(c.Key("outline-scroll")).Grow(1).Padding(6).Gap(1).Children(func() { r.outlineList(c) })
 		}

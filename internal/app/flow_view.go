@@ -219,13 +219,17 @@ func (r *flowReader) sidebar(c *ui.Context) {
 		if r.sideTab == 1 {
 			r.flowAnnotFilterBar(c)
 		}
-		ui.Scroll(c).Grow(1).Padding(8).Gap(6).Children(func() {
+		scroll := ui.Scroll(c.Key("flow-side-scroll")).Grow(1).Padding(8).Gap(6).Children(func() {
 			if r.sideTab == 1 {
 				r.annotList(c)
 			} else {
 				r.tocList(c)
 			}
 		})
+		if r.sideTab == 1 {
+			scroll.OnShortcut(0, ui.KeyBackspace, func() { r.deleteSelectedAnnots() })
+			scroll.OnShortcut(0, ui.KeyDelete, func() { r.deleteSelectedAnnots() })
+		}
 	})
 }
 
@@ -362,7 +366,13 @@ func (r *flowReader) body(c *ui.Context) {
 	all := r.layout == nil
 	first, last := 0, -1
 	el := ui.Scroll(c).Grow(1)
-	el.TrackScroll(&r.scroll).Selectable().SelectionColor(ui.RGBA(0, 0, 0, 0)).Label("正文")
+	el.TrackScroll(&r.scroll).Focusable().FocusRing(false).Selectable().SelectionColor(ui.RGBA(0, 0, 0, 0)).Label("正文")
+	if r.focusBody {
+		r.focusBody = false
+		el.Focus()
+	}
+	el.OnShortcut(0, ui.KeyBackspace, func() { r.deleteSelectedAnnots() })
+	el.OnShortcut(0, ui.KeyDelete, func() { r.deleteSelectedAnnots() })
 	el.Children(func() {
 		ui.Row(c).AlignItems(ui.Start).Children(func() {
 			ui.Spacer(c)

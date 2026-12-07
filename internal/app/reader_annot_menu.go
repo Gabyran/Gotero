@@ -113,7 +113,7 @@ func (r *nativeReader) annotCardMenu(m *ui.Menu, a nreader.Annotation) {
 		}
 	}
 	m.Separator()
-	if m.Item("删除").Disabled(locked).Danger().Chosen() {
+	if m.Item("删除").Shortcut(0, ui.KeyBackspace).Disabled(locked).Danger().Chosen() {
 		keys := annotKeys(writable)
 		if len(keys) > 1 {
 			r.annotMenu.delKeys, r.annotMenu.delAsk = keys, true

@@ -263,6 +263,7 @@ type flowReader struct {
 	matchCase    bool
 	wholeWords   bool
 	focusSearch  bool
+	focusBody    bool
 	searchCache  map[flowSearchKey]map[int][]flowHit
 	findFirst    bool
 	findJump     bool
