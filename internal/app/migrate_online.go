@@ -30,6 +30,7 @@ func (a *App) migrateOnlineSource() {
 			a.mig.withFiles = ms.withFiles.Peek()
 		})
 		ui.Text(tr("没有本地 Zotero 数据时可以用这个方式；群组文库不会导入。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		a.migrateTargetRow("online")
 	})
 	ui.Show(func() bool { return ms.onlineErr.Get() != "" }, func() {
 		ui.Text(ms.onlineErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))

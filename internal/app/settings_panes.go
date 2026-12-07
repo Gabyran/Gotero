@@ -100,6 +100,11 @@ func (a *App) settingsGeneral() {
 	a.settingsCap(tr("语言"), nil)
 	a.settingsCard(a.settingsGeneralLanguage)
 
+	a.settingsCap(tr("存储位置"), nil)
+	a.settingsCard(func() {
+		a.settingsDataDirRow("general", true)
+	})
+
 	a.settingsCap(tr("文件处理"), nil)
 	a.settingsCard(func() {
 		a.settingsPrefSwitch(tr("保存条目时自动附加相关的 PDF 文档及其他文件"), "", a.downloadAssociatedFiles(),
@@ -575,11 +580,10 @@ func (a *App) settingsAdvanced() {
 
 	a.settingsCap(tr("文件放在哪"), nil)
 	a.settingsCard(func() {
-		a.settingsDataDirRow(home)
+		a.settingsDataDirRow("adv", false)
 		a.settingsRowSep()
 		a.settingsBaseDirRow(home)
 	})
-	a.settingsDataDirDialogs()
 	a.settingsBasePathDialogs()
 
 	a.settingsPluginLinks("", "mcp")
@@ -612,24 +616,6 @@ func (a *App) settingsAdvanced() {
 	})
 
 	a.settingsMaintenance()
-}
-
-func (a *App) settingsDataDirRow(home string) {
-	pending := a.setSig().dataDirPending
-	a.settingsLiveRow(tr("数据目录"), func() string {
-		desc := autobibShortPath(a.dir, home)
-		if a.dirFixed {
-			desc += " · " + tr("已由 GOTERO_DATA 环境变量指定")
-		}
-		if to := pending.Get(); to != "" {
-			desc += "\n" + trf("重启 gotero 后会把数据目录复制到 %s", to)
-		}
-		return desc
-	}, nil, func() {
-		ui.Button(revealLabel()).OnClick(func() { a.revealPathInFinder(a.dir) })
-		ui.Button(tr("更改…")).Disabled(a.dirFixed).OnClick(a.changeDataDir)
-	})
-	settingsRowError(a.setSig().dataDirMsg.Get)
 }
 
 func (a *App) settingsBaseDirRow(home string) {

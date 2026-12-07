@@ -259,3 +259,153 @@ func TestWindowsDirs(t *testing.T) {
 		t.Errorf("DefaultFor(darwin) = %q, want %q", got, want)
 	}
 }
+
+func TestPathHelpersWindowsAndUnix(t *testing.T) {
+	if !samePathFor("windows", `C:\Users\Alice\Gotero`, `c:/users/alice/gotero/`) {
+		t.Fatal("samePathFor(windows) should ignore case and slash direction")
+	}
+	if samePathFor("windows", `C:\Gotero`, `D:\Gotero`) {
+		t.Fatal("samePathFor(windows) treated different drives as same")
+	}
+	for _, root := range []string{`C:\`, `D:`, `d:/`, `\\server\share`} {
+		if !isRootFor("windows", root) {
+			t.Errorf("isRootFor(windows, %q) = false, want true", root)
+		}
+	}
+	for _, nonRoot := range []string{`D:\Gotero`, `C:\Users\Alice`, `\\server\share\Gotero`} {
+		if isRootFor("windows", nonRoot) {
+			t.Errorf("isRootFor(windows, %q) = true, want false", nonRoot)
+		}
+	}
+	if !isRootFor("darwin", "/") {
+		t.Error("isRootFor(darwin, /) = false, want true")
+	}
+	if isRootFor("darwin", "/Users/alice/Gotero") {
+		t.Error("isRootFor(darwin, /Users/alice/Gotero) = true, want false")
+	}
+	if !withinFor("windows", `c:\Users\Alice\Gotero\storage`, `C:\users\alice\gotero`) {
+		t.Error("withinFor(windows) should detect case-insensitive child")
+	}
+	if withinFor("windows", `D:\Gotero`, `C:\Gotero`) {
+		t.Error("withinFor(windows) should not match across drives")
+	}
+}
+
+func TestMigrateFallbackWhenExistingEmptyDstCannotBeRemoved(t *testing.T) {
+	src := testLibrary(t)
+	dst := filepath.Join(t.TempDir(), "LockedEmptyDir")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origRemove := migrateRemove
+	migrateRemove = func(path string) error {
+		if SamePath(path, dst) {
+			return os.ErrPermission
+		}
+		return origRemove(path)
+	}
+	t.Cleanup(func() { migrateRemove = origRemove })
+
+	if err := Migrate(src, dst); err != nil {
+		t.Fatalf("Migrate fallback failed: %v", err)
+	}
+	if got := readFile(t, filepath.Join(dst, Storage, "KEYAAAAA", "paper.pdf")); got != "pdf bytes" {
+		t.Fatalf("storage not migrated via fallback: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dst, Database)); err != nil {
+		t.Fatalf("database missing after fallback: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(src, Database)); err != nil {
+		t.Fatalf("source database was removed: %v", err)
+	}
+}
+
+func TestMigrateFallbackRollsBackOnPartialMoveFailure(t *testing.T) {
+	src := testLibrary(t)
+	dst := filepath.Join(t.TempDir(), "LockedEmptyDir")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origRemove := migrateRemove
+	origRename := migrateRename
+	migrateRemove = func(path string) error {
+		if SamePath(path, dst) {
+			return os.ErrPermission
+		}
+		return origRemove(path)
+	}
+	moved := 0
+	migrateRename = func(oldPath, newPath string) error {
+		moved++
+		if moved == 2 {
+			return os.ErrPermission
+		}
+		return origRename(oldPath, newPath)
+	}
+	t.Cleanup(func() {
+		migrateRemove = origRemove
+		migrateRename = origRename
+	})
+
+	if err := Migrate(src, dst); err == nil {
+		t.Fatal("Migrate should fail when fallback rename fails midway")
+	}
+	entries, err := os.ReadDir(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("dst was not rolled back to empty: %v", entries)
+	}
+	if _, err := os.Stat(filepath.Join(src, Database)); err != nil {
+		t.Fatalf("source database was removed: %v", err)
+	}
+}
+
+func TestApplyPendingRecordsLastErrorAndClearsPendingOnFailure(t *testing.T) {
+	_, configDir := sandbox(t)
+	src := testLibrary(t)
+	dst := filepath.Join(t.TempDir(), "NonEmpty")
+	writeFile(t, filepath.Join(dst, "keep.txt"), "keep")
+	if err := SetDataDir(configDir, src); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkPending(configDir, dst); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ApplyPending(); err == nil {
+		t.Fatal("ApplyPending should fail on non-empty target")
+	}
+	if p := Pending(configDir); p != "" {
+		t.Fatalf("Pending should be cleared after failure to avoid silent retry loop, got %q", p)
+	}
+	if msg := LastError(configDir); !strings.Contains(msg, dst) {
+		t.Fatalf("LastError = %q, want mention of %q", msg, dst)
+	}
+	if err := CancelPending(configDir); err != nil {
+		t.Fatal(err)
+	}
+	if msg := LastError(configDir); msg != "" {
+		t.Fatalf("LastError should clear after CancelPending, got %q", msg)
+	}
+}
+
+func TestCheckWritable(t *testing.T) {
+	base := t.TempDir()
+	if err := CheckWritable(base); err != nil {
+		t.Fatalf("CheckWritable(existing): %v", err)
+	}
+	nested := filepath.Join(base, "NotCreatedYet", "Gotero")
+	if err := CheckWritable(nested); err != nil {
+		t.Fatalf("CheckWritable(non-existent child): %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(base, "NotCreatedYet")); !os.IsNotExist(err) {
+		t.Fatalf("CheckWritable should not create non-existent target dir: %v", err)
+	}
+	filePath := filepath.Join(base, "a-file")
+	writeFile(t, filePath, "x")
+	if err := CheckWritable(filePath); err == nil {
+		t.Fatal("CheckWritable(file) should fail")
+	}
+}

@@ -14,8 +14,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/autobib"
 	"gotero/internal/citations"
+	"gotero/internal/datadir"
 	"gotero/internal/importer"
 	"gotero/internal/jrank"
+	"gotero/internal/plugin"
 	"gotero/internal/store"
 )
 
@@ -44,6 +46,9 @@ type migrateSignals struct {
 	apiKey       *ui.Signal[string]
 	withFiles    *ui.Signal[bool]
 	onlineErr    *ui.Signal[string]
+	targetDir    *ui.Signal[string]
+	targetNote   *ui.Signal[string]
+	targetErr    *ui.Signal[string]
 	probing      *ui.Signal[bool]
 	probeErr     *ui.Signal[string]
 	relayProfile *ui.Signal[bool]
@@ -73,6 +78,11 @@ type migrateState struct {
 	apiKey    string
 	withFiles bool
 	onlineErr string
+
+	targetDir     string
+	targetNote    string
+	targetErr     string
+	pickTargetDir func() (string, error)
 
 	probing  bool
 	probeErr string
@@ -107,6 +117,9 @@ func (m *migrateState) sig() *migrateSignals {
 			apiKey:       ui.NewSignal(m.apiKey),
 			withFiles:    ui.NewSignal(m.withFiles),
 			onlineErr:    ui.NewSignal(m.onlineErr),
+			targetDir:    ui.NewSignal(m.targetDir),
+			targetNote:   ui.NewSignal(m.targetNote),
+			targetErr:    ui.NewSignal(m.targetErr),
 			probing:      ui.NewSignal(m.probing),
 			probeErr:     ui.NewSignal(m.probeErr),
 			relayProfile: ui.NewSignal(m.relayProfile),
@@ -129,6 +142,9 @@ func (m *migrateState) syncSignals() {
 	ms.apiKey.Set(m.apiKey)
 	ms.withFiles.Set(m.withFiles)
 	ms.onlineErr.Set(m.onlineErr)
+	ms.targetDir.Set(m.targetDir)
+	ms.targetNote.Set(m.targetNote)
+	ms.targetErr.Set(m.targetErr)
 	ms.probing.Set(m.probing)
 	ms.probeErr.Set(m.probeErr)
 	ms.relayProfile.Set(m.relayProfile)
@@ -198,6 +214,9 @@ func (a *App) openMigration() {
 	a.mig.apiKey = ""
 	a.mig.withFiles = true
 	a.mig.onlineErr = ""
+	a.mig.targetDir = ""
+	a.mig.targetNote = ""
+	a.mig.targetErr = ""
 	a.mig.errMsg = ""
 	a.mig.result = nil
 	a.mig.focused = false
@@ -294,11 +313,124 @@ func (a *App) migPickFolder() {
 	a.migSelect(paths[0])
 }
 
+func (a *App) migTargetDir() string {
+	if t := strings.TrimSpace(a.mig.targetDir); t != "" {
+		return filepath.Clean(t)
+	}
+	return filepath.Clean(a.dir)
+}
+
+func (a *App) migUsingCustomTarget() bool {
+	return strings.TrimSpace(a.mig.targetDir) != "" && !datadir.SamePath(a.mig.targetDir, a.dir)
+}
+
+func (a *App) migPickTargetFolder() {
+	if a.dirFixed {
+		return
+	}
+	var (
+		dir string
+		err error
+	)
+	if a.mig.pickTargetDir != nil {
+		dir, err = a.mig.pickTargetDir()
+	} else {
+		var paths []string
+		paths, err = a.openDialog(mygo.OpenDialogOptions{Title: tr("选择 Gotero 存储位置"), Directory: true})
+		if len(paths) > 0 {
+			dir = paths[0]
+		}
+	}
+	if err != nil {
+		a.mig.targetErr = err.Error()
+		a.mig.syncSignals()
+		return
+	}
+	if strings.TrimSpace(dir) == "" {
+		return
+	}
+	a.migSetTargetDir(dir)
+}
+
+func (a *App) migSetTargetDir(dir string) {
+	dir = filepath.Clean(strings.TrimSpace(dir))
+	a.mig.targetErr = ""
+	a.mig.targetNote = ""
+	if datadir.IsRoot(dir) {
+		dir = filepath.Join(dir, datadir.DefaultName)
+		a.mig.targetNote = trf("不能直接使用磁盘根目录，已调整为 %s", dir)
+	}
+	if datadir.SamePath(dir, a.dir) {
+		a.mig.targetDir = ""
+		a.mig.syncSignals()
+		return
+	}
+	if !a.mig.online && a.mig.sel != "" && (datadir.SamePath(dir, a.mig.sel) || datadir.Within(dir, a.mig.sel) || datadir.Within(a.mig.sel, dir)) {
+		a.mig.targetErr = tr("Gotero 存储位置不能与 Zotero 数据目录相同或互相包含。")
+		a.mig.syncSignals()
+		return
+	}
+	if err := datadir.CheckWritable(dir); err != nil {
+		a.mig.targetErr = trf("无法写入所选文件夹：%v", err)
+		a.mig.syncSignals()
+		return
+	}
+	kind, err := datadir.Inspect(dir)
+	if err != nil {
+		a.mig.targetErr = err.Error()
+		a.mig.syncSignals()
+		return
+	}
+	if kind == datadir.Other {
+		a.mig.targetErr = tr("所选文件夹非空且不是 Gotero 数据目录，请选择空文件夹或新建子文件夹。")
+		a.mig.syncSignals()
+		return
+	}
+	a.mig.targetDir = dir
+	a.mig.syncSignals()
+}
+
+func (a *App) migResetTargetDir() {
+	a.mig.targetDir = ""
+	a.mig.targetNote = ""
+	a.mig.targetErr = ""
+	a.mig.syncSignals()
+}
+
 func (a *App) migBegin() {
 	a.mig.onlineErr = ""
+	a.mig.targetErr = ""
 	if a.mig.online && strings.TrimSpace(a.mig.apiKey) == "" {
 		a.mig.onlineErr = tr("请输入 API 密钥。")
 		a.mig.syncSignals()
+		return
+	}
+	target := a.migTargetDir()
+	switching := !datadir.SamePath(target, a.dir)
+	if switching {
+		if !a.mig.online && a.mig.sel != "" && (datadir.SamePath(target, a.mig.sel) || datadir.Within(target, a.mig.sel) || datadir.Within(a.mig.sel, target)) {
+			a.mig.targetErr = tr("Gotero 存储位置不能与 Zotero 数据目录相同或互相包含。")
+			a.mig.syncSignals()
+			return
+		}
+		kind, err := datadir.Inspect(target)
+		if err != nil {
+			a.mig.targetErr = err.Error()
+			a.mig.syncSignals()
+			return
+		}
+		switch kind {
+		case datadir.Other:
+			a.mig.targetErr = tr("所选文件夹非空且不是 Gotero 数据目录，请选择空文件夹或新建子文件夹。")
+			a.mig.syncSignals()
+			return
+		case datadir.Library:
+			a.mig.step = migStepConfirm
+			a.mig.focused = false
+			a.mig.syncSignals()
+			return
+		}
+		a.migStart()
 		return
 	}
 	a.mig.totalItems = a.libraryItemCount()
@@ -346,8 +478,32 @@ func (a *App) migCancel() {
 
 func (a *App) runMigration(ctx context.Context) {
 	empty := a.mig.totalItems == 0
-	res, err := a.runMigrationSource(ctx)
-	needReopen := a.currentStore() == nil
+	prevDir := filepath.Clean(a.dir)
+	target := a.migTargetDir()
+	switching := !datadir.SamePath(target, prevDir)
+
+	res, err := a.runMigrationSource(ctx, target)
+	if err == nil && switching {
+		if saveErr := a.saveDataDirPath(target); saveErr != nil {
+			err = saveErr
+		} else {
+			a.runOnMain(func() {
+				a.dir = target
+				a.dbg.setDataDir(a.dir)
+				a.set.dataDirPending = ""
+				a.set.dataDirMsg = ""
+				a.syncDataDirSignals()
+				if a.plugins != nil {
+					if h, herr := plugin.NewHost(filepath.Join(configDir(), "plugins.toml"), filepath.Join(a.dir, "plugins")); herr == nil {
+						a.plugins.Close()
+						a.plugins = h
+						a.plugins.OnStatus(a.setStatus)
+					}
+				}
+			})
+		}
+	}
+	needReopen := a.currentStore() == nil || (switching && err == nil)
 	if !needReopen {
 		a.runOnMain(func() { needReopen = a.mig.detached })
 	}
@@ -359,7 +515,7 @@ func (a *App) runMigration(ctx context.Context) {
 	if err == nil && reopenErr == nil && res != nil {
 		aiSrcs = detectExternalAI()
 	}
-	if err == nil && reopenErr == nil && res != nil && empty && res.Backup != "" {
+	if err == nil && reopenErr == nil && res != nil && !switching && empty && res.Backup != "" {
 		os.RemoveAll(res.Backup)
 	}
 	a.onUI(func() {
@@ -380,7 +536,7 @@ func (a *App) runMigration(ctx context.Context) {
 	close(a.mig.wait)
 }
 
-func (a *App) runMigrationSource(ctx context.Context) (*importer.Result, error) {
+func (a *App) runMigrationSource(ctx context.Context, target string) (*importer.Result, error) {
 	progress := func(p importer.Progress) {
 		stage := p.Stage
 		if a.mig.online {
@@ -400,7 +556,7 @@ func (a *App) runMigrationSource(ctx context.Context) (*importer.Result, error) 
 		return importer.PullOnline(ctx, importer.OnlineOptions{
 			APIKey:             strings.TrimSpace(a.mig.apiKey),
 			BaseURL:            migrateOnlineBaseURL,
-			DataDir:            a.dir,
+			DataDir:            target,
 			WithFiles:          a.mig.withFiles,
 			Replace:            true,
 			PreserveLocalState: importer.Bool(true),
@@ -410,7 +566,7 @@ func (a *App) runMigrationSource(ctx context.Context) (*importer.Result, error) 
 	}
 	opts := importer.MigrateOptions{
 		ZoteroDir:          a.mig.sel,
-		DataDir:            a.dir,
+		DataDir:            target,
 		Replace:            true,
 		PreserveLocalState: importer.Bool(true),
 		Progress:           progress,
@@ -627,8 +783,9 @@ func (a *App) migrateSourceView() {
 
 func (a *App) migratePreviewView() {
 	ms := a.mig.sig()
+	home, _ := os.UserHomeDir()
 	ui.Text(tr("找到你的 Zotero 文库")).Style(s.FontSize(13), s.FontWeight(s.Bold))
-	ui.Text(ms.sel).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	ui.Text(func() string { return displayDataDirPath(ms.sel.Get(), home) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 
 	ui.DynamicOn(func() int {
 		if ms.probing.Get() {
@@ -669,6 +826,7 @@ func (a *App) migratePreviewView() {
 						}
 					})
 					ui.Text(tr("只是复制一份过来，原来的 Zotero 不会被改。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					a.migrateTargetRow("preview")
 					if a.mig.profile.HasRelayData() {
 						a.migrateProfileRelaySection("preview")
 					}
@@ -688,18 +846,70 @@ func (a *App) migratePreviewView() {
 	})
 }
 
+func (a *App) migrateTargetRow(scope string) {
+	ms := a.mig.sig()
+	home, _ := os.UserHomeDir()
+	pathDesc := func() string {
+		_ = ms.targetDir.Get()
+		desc := displayDataDirPath(a.migTargetDir(), home)
+		if a.dirFixed {
+			desc += " · " + tr("已由 GOTERO_DATA 环境变量指定")
+		}
+		return desc
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Radius(6), s.Background(s.Palette.Surface), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+				ui.Text(tr("Gotero 存储位置")).Style(s.FontSize(12), s.FontWeight(s.Bold))
+				ui.Text(pathDesc).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Selectable()
+			})
+			ui.Show(func() bool {
+				_ = ms.targetDir.Get()
+				return a.migUsingCustomTarget() && !a.dirFixed
+			}, func() {
+				ui.Button(tr("恢复当前")).Key("mig-target-reset-" + scope).OnClick(a.migResetTargetDir)
+			})
+			ui.Button(tr("更改…")).Key("mig-target-pick-" + scope).Disabled(a.dirFixed).OnClick(a.migPickTargetFolder)
+		})
+		ui.Show(func() bool { return ms.targetNote.Get() != "" }, func() {
+			ui.Text(ms.targetNote).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		})
+		ui.Show(func() bool { return ms.targetErr.Get() != "" }, func() {
+			ui.Text(ms.targetErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+		})
+	})
+}
+
 func (a *App) migrateConfirmView() {
 	ms := a.mig.sig()
+	home, _ := os.UserHomeDir()
 	ui.Text(tr("确认迁移")).Style(s.FontSize(13), s.FontWeight(s.Bold))
 	ui.ScrollView().Key("mig-confirm-scroll").Style(s.Grow(1)).Children(func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			ui.Text(func() string {
 				ms.rev.Get()
+				_ = ms.targetDir.Get()
+				if a.migUsingCustomTarget() {
+					return tr("所选存储位置已有 Gotero 文库，会被整体替换，并自动切换到该位置。")
+				}
 				return trf("当前文库有 %d 个条目，会被整体替换。", a.mig.totalItems)
 			}).Style(s.FontSize(12))
-			ui.Text(tr("若当前文库已有设置与插件，迁移时会自动保留（旧文库也会留一份备份）。")).Style(s.FontSize(12))
-			ui.Text(trf("旧数据保留在 %s.before-migration-<时间>（在所在文件夹里）。", filepath.Base(a.dir))).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			ui.Text(filepath.Dir(a.dir)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Selectable()
+			ui.Text(func() string {
+				ms.rev.Get()
+				_ = ms.targetDir.Get()
+				if a.migUsingCustomTarget() {
+					return tr("若目标文库已有设置与插件，迁移时会自动保留（旧文库也会留一份备份）。")
+				}
+				return tr("若当前文库已有设置与插件，迁移时会自动保留（旧文库也会留一份备份）。")
+			}).Style(s.FontSize(12))
+			ui.Text(func() string {
+				_ = ms.targetDir.Get()
+				return trf("旧数据保留在 %s.before-migration-<时间>（在所在文件夹里）。", filepath.Base(a.migTargetDir()))
+			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(func() string {
+				_ = ms.targetDir.Get()
+				return displayDataDirPath(filepath.Dir(a.migTargetDir()), home)
+			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Selectable()
 			ui.Show(func() bool {
 				ms.rev.Get()
 				return !ms.online.Get() && a.mig.profile.HasRelayData()

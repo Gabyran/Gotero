@@ -32,7 +32,7 @@
         "internal/aiicons/aiicons.go 与 internal/note/ 全部迁至 MyGo 1.0 API（internal/note/color.go 禁止 style.Color{...} 字面量，改用 s.RGB/s.RGBA/s.Hex），go test ./internal/aiicons ./internal/note 全绿",
         "redline_test.go 适配 1.0 并保持 TestNoWebViewOrHiddenWindow 全绿（ADR-0002 红线不放松）",
         "internal/app 核心底座迁至 1.0：app.go 定型顶层共享 Signal 契约、tokens.go 提供 s.LightDark 静态 Marginalia Token 表、appearance.go / settings_kit.go / i18n.go / tray_*.go / update_toast.go / updater.go 全部无 TODO 迁移",
-        "motion.go 与 motion_select.go 按 ADR-0008 + ADR-0010 §4 迁至 s.Enter/s.Exit + ui.Animate(&ui.Transition{Animation: motionSpring}) 与 Signal 版 margin* 入口，motion_test.go / motion_hover_test.go / motion_select_test.go 全绿",
+        "motion.go 与 motion_select.go 按 ADR-0008 + ADR-0011 §4 迁至 s.Enter/s.Exit + ui.Animate(&ui.Transition{Animation: motionSpring}) 与 Signal 版 margin* 入口，motion_test.go / motion_hover_test.go / motion_select_test.go 全绿",
         "新增 internal/app/v1_tester_test.go 公共测试收尾助手，自动断言 len(tt.Untracked())==0、len(tt.StaticEffects())==0、len(tt.OwnedWrites())==0",
         "Wave 2–5 尚未迁移的 internal/app 文件统一加 //go:build mygo_v0_pending 并生成 12 份互不相交的最小存根 internal/app/v1_stub_wp2a.go .. v1_stub_wp5.go，使 swarm/mygo-v1 首波即达成 go build ./...、go test ./internal/app 与 go tool mygo vet ./... 全绿"
       ],
@@ -486,7 +486,7 @@
       ],
       "acceptance": [
         "移除本 WP 全部 56 个文件的 //go:build mygo_v0_pending 标签并删除 internal/app/v1_stub_wp3a.go，无 TODO(mygo 1.0) 残留",
-        "reader_native.go 与 reader_native_tiles.go 画布 .Draw 按 ADR-0010 §2 采用 Peek()+el.Repaint() 驱动，逐处核对 p.Border(r, color, width, radius) 参数顺序与 r.Contains(ui.Point{...})",
+        "reader_native.go 与 reader_native_tiles.go 画布 .Draw 按 ADR-0011 §2 采用 Peek()+el.Repaint() 驱动，逐处核对 p.Border(r, color, width, radius) 参数顺序与 r.Contains(ui.Point{...})",
         "reader_native.go / reader_keys.go / reader_gesture.go 输入处理迁至 1.0 OnPointer / OnKey / OnScroll / OnPinch，保留 PRD-0010 PointerCancel 与 Esc 撤销手势语义",
         "reader_native_chrome.go / reader_sidebar.go / reader_outline_edit.go / reader_find.go / reader_themes.go / reader_split.go 迁至 Signal 与 ui.ScrollState 新接口（NewScrollState + TrackScroll）",
         "本 WP 全部 30 个测试文件（reader_native_test.go、reader_gesture_test.go、reader_find_test.go、reader_split_test.go、reader_outline_edit_test.go、reader_themes_test.go 等）迁至 1.0 ui.Tester 并全绿，无 Untracked/StaticEffects/OwnedWrites"
@@ -984,7 +984,7 @@
       "allowed_paths": [
         "AGENTS.md",
         "THIRD_PARTY_NOTICES.md",
-        "docs/adr/0010-mygo-v1-retained-signal-ui-architecture.md",
+        "docs/adr/0011-mygo-v1-retained-signal-ui-architecture.md",
         "docs/prd/0011-mygo-v1-migration/README.md",
         "docs/prd/0011-mygo-v1-migration/tasks.json",
         "internal/app/appearance_pending_test.go",
@@ -1017,7 +1017,7 @@
       "acceptance": [
         "移除本 WP 全部 8 个文件的 //go:build mygo_v0_pending 标签并删除 internal/app/v1_stub_wp5.go；shots.go、ux_shots_test.go、ui_preview*_test.go、mem_stress_test.go、perf_100papers_test.go 全部适配 1.0 ui.Tester/ui.Recorder",
         "机械清零核验：git grep 'mygo_v0_pending' 为 0 条、ls internal/app/v1_stub_*.go 为 0 个、git grep 'TODO(mygo 1.0)' 为 0 条",
-        "更新 AGENTS.md（修订 §1.2 旧 Key 规则指向 ADR-0010，并在 §4 必跑门禁加入 go tool mygo vet ./...）与 THIRD_PARTY_NOTICES.md 版本号；ADR-0010 状态升为 accepted",
+        "更新 AGENTS.md（修订 §1.2 旧 Key 规则指向 ADR-0011，并在 §4 必跑门禁加入 go tool mygo vet ./...）与 THIRD_PARTY_NOTICES.md 版本号；ADR-0011 状态升为 accepted",
         "全仓门禁全绿：doccheck、TestNoWebViewOrHiddenWindow、go tool mygo vet ./...、go vet、全包 go test -count=1、motion_test/motion_select_test 像素与变异测试、关键包 -race",
         "独立 CUA 真机验收（主窗/设置窗/PDF 阅读器/Flow 重排与双语/笔记编辑器/高搜/弹窗动效）通过并附核验记录，再向 master 发起最终合并 PR"
       ],

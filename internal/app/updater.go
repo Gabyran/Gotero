@@ -924,9 +924,15 @@ func (u *updaterManager) Relaunch() bool {
 	u.mu.Lock()
 	ready := u.status == updateReadyToRelaunch
 	backend := u.backend
+	st := u.st
 	u.mu.Unlock()
 	if !ready {
 		return false
+	}
+	if st != nil && strings.TrimSpace(st.Pref(prefUpdatesLastSeenVersion, "")) == "" {
+		if cur := normalizeUpdateVersion(appVersion()); cur != "" && !isDevAppVersion(cur) {
+			_ = st.SetPref(prefUpdatesLastSeenVersion, cur)
+		}
 	}
 	backend.Relaunch()
 	return true

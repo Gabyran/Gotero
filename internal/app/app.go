@@ -208,6 +208,10 @@ type App struct {
 
 	openSettingsFn func()
 	nativeOnlyMenu []*mygo.MenuItem
+	whatsNew       whatsNewState
+	whatsNewOnce   sync.Once
+	whatsNewSigs   *whatsNewSignals
+	versionFn      func() string
 }
 
 func Run(dir string) {
@@ -216,6 +220,13 @@ func Run(dir string) {
 	}
 	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, ocrJobs: map[string]*ocrJob{}, pdf2zhJobs: map[string]*pdf2zhJob{}}
 	a.openSettingsFn = a.openSettings
+	if !a.dirFixed {
+		a.set.dataDirPending = datadir.Pending(configDir())
+		if lastErr := datadir.LastError(configDir()); lastErr != "" {
+			a.set.dataDirMsg = lastErr
+			_ = datadir.ClearLastError(configDir())
+		}
+	}
 	if !a.acquireSingleInstance() {
 		return
 	}
@@ -284,10 +295,14 @@ func (a *App) ready() {
 	tracef("window created")
 	a.win.Show()
 	a.win.Focus()
+	if a.set.dataDirMsg != "" {
+		a.setStatus(a.set.dataDirMsg)
+	}
 	a.startSingleInstanceWatch()
 	a.startParts()
 	a.startWebDAVSync()
 	if os.Getenv("GOTERO_SHOTS") == "" && os.Getenv("GOTERO_SHOTS_PARTS") == "" {
+		a.checkWhatsNewOnLaunch()
 		a.startAutoUpdateCheck()
 	}
 	if st := a.currentStore(); st != nil {

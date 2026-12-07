@@ -7,7 +7,7 @@ adrs:
   - ADR-0001
   - ADR-0002
   - ADR-0008
-  - ADR-0010
+  - ADR-0011
 ---
 
 # PRD-0011: MyGo 1.0（保留式 Signal UI 引擎）全仓分波次迁移
@@ -19,7 +19,7 @@ adrs:
   - 不改视觉外观与交互语义（延续 Marginalia 设计语言 PRD-0004/0005/0007 与 Linear 动效 ADR-0008，无需新画板）；
   - 不改 SQLite 数据库 Schema、用户本地附件路径、引用键格式与偏好键语义；
   - 不借机拆分子包或引入新产品功能；
-  - 不接受用「整窗 `ui.Dynamic` + 全局版本计数器」做假迁移（ADR-0010 §2 明令禁止）。
+  - 不接受用「整窗 `ui.Dynamic` + 全局版本计数器」做假迁移（ADR-0011 §2 明令禁止）。
 
 ## 2. 现状盘点（2026-12-07 实测核对）
 
@@ -36,7 +36,7 @@ adrs:
 
 1. **分支与隔离机制**：
    - 基线集成分支为 `swarm/mygo-v1`（由 `master` 切出）。每个 WP 切 `mygo-v1/wp<ID>-<slug>`，向 `swarm/mygo-v1` 提 PR，严禁直接推 `master`。
-   - 遵循 [ADR-0010](../../adr/0010-mygo-v1-retained-signal-ui-architecture.md) §5：WP-1 切 `go.mod`、迁完底座后，给 Wave 2–5 尚未迁移文件统一加 `//go:build mygo_v0_pending` 并建 12 个独立存根 `internal/app/v1_stub_<wp>.go`（`wp2a`..`wp5`）；每个后续 WP 只删自己模块文件的 `mygo_v0_pending` 标签与专属 `v1_stub_<wp>.go`，保证每一步合并后 `swarm/mygo-v1` 均可编译、可单测、可 `mygo vet`。
+   - 遵循 [ADR-0011](../../adr/0011-mygo-v1-retained-signal-ui-architecture.md) §5：WP-1 切 `go.mod`、迁完底座后，给 Wave 2–5 尚未迁移文件统一加 `//go:build mygo_v0_pending` 并建 12 个独立存根 `internal/app/v1_stub_<wp>.go`（`wp2a`..`wp5`）；每个后续 WP 只删自己模块文件的 `mygo_v0_pending` 标签与专属 `v1_stub_<wp>.go`，保证每一步合并后 `swarm/mygo-v1` 均可编译、可单测、可 `mygo vet`。
 2. **`App` 顶层共享 Signal 契约（由 WP-1 在 `internal/app/app.go` 一次定型，Wave 2–4 不碰 `app.go`）**：
    - 顶层共享可变状态统一升级为 `*ui.Signal[T]`（如 `itemsSig`、`collsSig`、`tagsSig`、`curSig`、`selIDSig`、`detailSig`、`statusSig`、`sideWSig`、`detailWSig`、`querySig`、`cmdQuerySig`、`navSig`、`langRevSig` 等）；
    - 各模块专有状态一律放回各自 `<module>State` 结构体（该字段已在 `App` 上定义，结构定义位于模块自有文件内），避免多路 WP 争抢 `app.go`；
@@ -79,4 +79,4 @@ adrs:
 - [x] 全仓 539 处 `ui.NewTester` 测试在 1.0 下全绿，且 `Untracked()` / `StaticEffects()` / `OwnedWrites()` 均为 0；`motion_test.go` 与 `motion_select_test.go`（含逐像素与变异测试）全绿。
 - [x] 全包单测 `go test -count=1 ./internal/app ./internal/xpi ./internal/store ./internal/note ./internal/aiicons ./internal/pdf/... ./internal/nreader ./internal/wordint ./internal/ocr` 与关键并发包 `-race` 全绿。
 - [ ] 独立 CUA 真机验收覆盖：主窗口、设置窗、PDF 原生阅读器、Flow 重排与双语阅读器、笔记编辑器、高级检索与弹窗动效，无白屏、无失焦/吞输入、无明显帧率回退。
-- [x] `AGENTS.md`（修订 §1.2 旧 Key 规则并增加 `mygo vet` 门禁）与 `THIRD_PARTY_NOTICES.md` 同步更新，ADR-0010 状态升级为 `accepted`。
+- [x] `AGENTS.md`（修订 §1.2 旧 Key 规则并增加 `mygo vet` 门禁）与 `THIRD_PARTY_NOTICES.md` 同步更新，ADR-0011 状态升级为 `accepted`。

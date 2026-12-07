@@ -31,12 +31,21 @@ type settingsState struct {
 	baseToRel  int
 	baseToAbs  int
 
-	pickDataDir    func() (string, error)
-	saveDataDir    func(string) error
-	markDataDir    func(string) error
-	relaunchApp    func()
-	dataDirTarget  string
-	dataDirMigrate bool
+	pickDataDir          func() (string, error)
+	saveDataDir          func(string) error
+	markDataDir          func(string) error
+	cancelDataDir        func() error
+	relaunchApp          func()
+	dataDirTarget        string
+	dataDirMsg           string
+	dataDirPending       string
+	dataDirRootRaw       string
+	dataDirRootSuggested string
+	dataDirRootAsk       bool
+	dataDirMigAsk        bool
+	dataDirOtherAsk      bool
+	dataDirRestart       bool
+	dataDirMigrate       bool
 
 	ftLoaded    bool
 	ftBusy      bool
@@ -81,6 +90,7 @@ type settingsSignals struct {
 
 	dataDirMsg      *ui.Signal[string]
 	dataDirPending  *ui.Signal[string]
+	dataDirRootAsk  *ui.Signal[bool]
 	dataDirMigAsk   *ui.Signal[bool]
 	dataDirOtherAsk *ui.Signal[bool]
 	dataDirRestart  *ui.Signal[bool]
@@ -116,11 +126,12 @@ func (a *App) setSig() *settingsSignals {
 			delAsk:          ui.NewSignal(false),
 			baseAsk:         ui.NewSignal(false),
 			baseDirErr:      ui.NewSignal(false),
-			dataDirMsg:      ui.NewSignal(""),
-			dataDirPending:  ui.NewSignal(""),
-			dataDirMigAsk:   ui.NewSignal(false),
-			dataDirOtherAsk: ui.NewSignal(false),
-			dataDirRestart:  ui.NewSignal(false),
+			dataDirMsg:      ui.NewSignal(a.set.dataDirMsg),
+			dataDirPending:  ui.NewSignal(a.set.dataDirPending),
+			dataDirRootAsk:  ui.NewSignal(a.set.dataDirRootAsk),
+			dataDirMigAsk:   ui.NewSignal(a.set.dataDirMigAsk),
+			dataDirOtherAsk: ui.NewSignal(a.set.dataDirOtherAsk),
+			dataDirRestart:  ui.NewSignal(a.set.dataDirRestart),
 			integrity:       ui.NewSignal(""),
 			integrityBusy:   ui.NewSignal(false),
 			trAsk:           ui.NewSignal(false),

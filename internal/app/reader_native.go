@@ -484,6 +484,8 @@ type outlineRow struct {
 func (r *nativeReader) canvasCursor() style.CursorShape {
 	r.updateLinkHover()
 	switch {
+	case r.barDrag != barAxisNone || r.barHover != barAxisNone:
+		return style.CursorDefault
 	case r.hand && r.handDrag:
 		return style.CursorGrabbing
 	case r.hand:
@@ -572,6 +574,12 @@ func (r *nativeReader) canvas(pane *readerPane) {
 			r.pointerMove(x, y)
 			r.moved()
 		})
+	})
+	box.OnHover(func(in bool) {
+		if !in && pane.barDrag == barAxisNone && pane.barHover != barAxisNone {
+			pane.barHover = barAxisNone
+			r.onPane(pane, r.moved)
+		}
 	})
 	box.OnScroll(func(ev ui.ScrollEvent) bool {
 		took := false
@@ -722,6 +730,7 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 		p.Border(dst, border, 1, 1)
 		r.drawOverlays(p, i, dst, box)
 	}
+	r.drawScrollbars(p, rect)
 }
 
 func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {
@@ -1192,6 +1201,10 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	if button != 0 || r.layout == nil || r.overPopup(x, y) || r.overSizeOverlay(x, y) {
 		return false
 	}
+	if r.scrollbarPointerDown(x, y) {
+		return true
+	}
+	r.barHover = barAxisNone
 	if r.hand {
 		r.handDrag = true
 		r.handX, r.handY = x, y
@@ -1307,6 +1320,9 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 
 func (r *nativeReader) pointerMove(x, y float32) bool {
 	r.ptrX, r.ptrY, r.ptrSet = x, y, true
+	if r.barDrag != barAxisNone {
+		return r.scrollbarPointerMove(x, y)
+	}
 	if r.handDrag {
 		r.scrollX -= x - r.handX
 		r.scroll -= y - r.handY
@@ -1315,7 +1331,11 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		return true
 	}
 	if r.tool == toolEraser {
-		r.trackEraser(x, y)
+		if axis, _ := r.scrollbarAxisAt(x, y); axis != barAxisNone {
+			r.eraser.on = false
+		} else {
+			r.trackEraser(x, y)
+		}
 	}
 	if r.dragInk {
 		if _, pt, ok := r.pagePoint(x, y); ok {
@@ -1352,7 +1372,7 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		return true
 	}
 	if !r.drag || r.layout == nil {
-		return false
+		return r.updateScrollbarHover(x, y)
 	}
 	if loc, ok := r.hitTest(x, y); ok && r.tl != nil {
 		if sel, err := r.tl.Select(context.Background(), r.from, loc); err == nil {
@@ -1363,6 +1383,11 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 }
 
 func (r *nativeReader) pointerUp(x, y float32) bool {
+	if r.barDrag != barAxisNone {
+		r.barDrag = barAxisNone
+		r.barHover, _ = r.scrollbarAxisAt(x, y)
+		return true
+	}
 	if r.hasDown {
 		r.hasDown = false
 		if dx, dy := x-r.downX, y-r.downY; dx < 3 && dx > -3 && dy < 3 && dy > -3 {
@@ -1485,7 +1510,7 @@ func (r *nativeReader) runSearch() {
 	r.hits = hits
 	r.status = fmt.Sprintf("%d 处匹配", len(hits))
 	if len(hits) > 0 {
-		r.jumpToRecorded(hits[0].Page)
+		r.jumpToHit(hits[0])
 	}
 }
 
@@ -1494,7 +1519,7 @@ func (r *nativeReader) stepHit(dir int) {
 		return
 	}
 	r.hitIdx = (r.hitIdx + dir + len(r.hits)) % len(r.hits)
-	r.jumpToRecorded(r.hits[r.hitIdx].Page)
+	r.jumpToHit(r.hits[r.hitIdx])
 }
 
 func clipText(s string, n int) string {

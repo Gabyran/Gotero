@@ -130,7 +130,11 @@ func (a *App) updatePill() {
 					s.Dynamic(func() s.Attr { return look().style(c.Theme().Dark) })).
 				Label(func() string { return look().label }).
 				Tooltip(func() string { return look().tooltip }).
-				OnClick(u.OpenChangelogModal).
+				OnClick(func() {
+					a.whatsNew.open = false
+					a.syncWhatsNewSignals()
+					u.OpenChangelogModal()
+				}).
 				PopoverMenu(func(menu *ui.Menu) {
 					menu.Item(tr("查看更新日志")).OnClick(u.OpenChangelogModal)
 					if canSnooze() {
@@ -165,10 +169,11 @@ func (a *App) updatePill() {
 	})
 }
 
-// updateToast 挂载主窗口与阅读器标签页共用的更新预告（Changelog）居中弹层。
+// updateToast 挂载主窗口与阅读器标签页共用的更新预告（Changelog）与更新后开屏弹层。
 // 原右下角浮动 Toast 已替换为顶栏常驻更新胶囊（updatePill）+ 本预告弹层。
 func (a *App) updateToast() {
 	a.updateChangelogModal()
+	a.whatsNewModal()
 }
 
 func updateModalShows(st updateStatus) bool {

@@ -1,5 +1,5 @@
 ---
-id: ADR-0010
+id: ADR-0011
 title: MyGo 1.0 保留式 Signal UI 架构规范与单包分波次迁移策略
 status: accepted
 date: 2026-12-07
@@ -7,7 +7,7 @@ owners:
   - gabyran
 ---
 
-# ADR-0010: MyGo 1.0 保留式 Signal UI 架构规范与单包分波次迁移策略
+# ADR-0011: MyGo 1.0 保留式 Signal UI 架构规范与单包分波次迁移策略
 
 ## 背景与问题
 
