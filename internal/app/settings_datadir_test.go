@@ -13,6 +13,7 @@ type dataDirTest struct {
 	tt       *ui.Tester
 	saved    []string
 	marked   []string
+	canceled int
 	relaunch int
 	saveErr  error
 	markErr  error
@@ -34,6 +35,10 @@ func newDataDirTest(t *testing.T) *dataDirTest {
 			return d.markErr
 		}
 		d.marked = append(d.marked, dir)
+		return nil
+	}
+	d.app.set.cancelDataDir = func() error {
+		d.canceled++
 		return nil
 	}
 	d.app.set.relaunchApp = func() { d.relaunch++ }
@@ -118,5 +123,67 @@ func TestSettingsDataDirNonEmptyWarns(t *testing.T) {
 	d.click(t, "创建")
 	if len(d.saved) != 1 || d.saved[0] != other {
 		t.Fatalf("saved data directories %v, want [%s]", d.saved, other)
+	}
+}
+
+func TestSettingsGeneralShowsStorageLocationAndCanCancelPending(t *testing.T) {
+	d := newDataDirTest(t)
+	d.app.set.pane = paneGeneral
+	d.tt.Frame()
+
+	if !d.tt.HasText("存储位置") || !d.tt.HasText("数据目录") {
+		t.Fatalf("general pane should show storage location row: %v", d.tt.Texts())
+	}
+	empty := t.TempDir()
+	d.pick(empty)
+	d.click(t, "更改…")
+	d.click(t, "迁移")
+	d.click(t, "稍后重启")
+
+	if !d.tt.HasText("取消迁移") {
+		t.Fatalf("cancel migration button not shown when pending: %v", d.tt.Texts())
+	}
+	d.click(t, "取消迁移")
+	if d.canceled != 1 {
+		t.Fatalf("cancelDataDir called %d times, want 1", d.canceled)
+	}
+	if d.app.set.dataDirPending != "" {
+		t.Fatalf("dataDirPending = %q, want empty", d.app.set.dataDirPending)
+	}
+}
+
+func TestSettingsDataDirRejectsNestedAndPromptsOnRoot(t *testing.T) {
+	d := newDataDirTest(t)
+	nested := filepath.Join(d.app.dir, "sub")
+	d.pick(nested)
+	d.click(t, "更改…")
+	if !d.tt.HasText("新数据目录不能与当前数据目录互相包含。") {
+		t.Fatalf("nested directory was not rejected: %v", d.tt.Texts())
+	}
+	if d.app.set.dataDirMigAsk || d.app.set.dataDirRestart {
+		t.Fatal("nested directory should not open migration or restart dialog")
+	}
+
+	root := string(filepath.Separator)
+	d.pick(root)
+	d.click(t, "更改…")
+	if !d.tt.HasText("不能使用磁盘根目录") {
+		t.Fatalf("root directory did not open suggestion prompt: %v", d.tt.Texts())
+	}
+	if d.app.set.dataDirRootSuggested != filepath.Join(root, "Gotero") {
+		t.Fatalf("suggested root path = %q, want %q", d.app.set.dataDirRootSuggested, filepath.Join(root, "Gotero"))
+	}
+}
+
+func TestSettingsDataDirExistingLibrarySwitchesImmediately(t *testing.T) {
+	d := newDataDirTest(t)
+	existing := makeLibrary(t, filepath.Join(t.TempDir(), "ExistingGotero"))
+	d.pick(existing)
+	d.click(t, "更改…")
+	if len(d.saved) != 1 || d.saved[0] != existing {
+		t.Fatalf("saved data directories = %v, want [%s]", d.saved, existing)
+	}
+	if !d.tt.HasText("需要重新启动") {
+		t.Fatalf("expected restart dialog for existing library: %v", d.tt.Texts())
 	}
 }

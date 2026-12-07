@@ -500,3 +500,79 @@ func TestMigrateDetachAndReopenRestartsBackgroundServices(t *testing.T) {
 		t.Fatal("webdav sync scheduler was not restarted after migration")
 	}
 }
+
+func TestMigrateToCustomTargetDirPersistsAndSwitches(t *testing.T) {
+	a := migrationApp(t)
+	origDir := a.dir
+	src := writeFakeZotero(t)
+	customTarget := filepath.Join(t.TempDir(), "DDriveGotero")
+
+	var saved []string
+	a.set.saveDataDir = func(dir string) error {
+		saved = append(saved, dir)
+		return nil
+	}
+	a.mig.pickTargetDir = func() (string, error) { return customTarget, nil }
+	a.mig.sel = src
+	a.mig.probe = importer.Summary{Items: 1, Attachments: 1, StorageSize: 4096}
+	a.mig.step = migStepPreview
+
+	tt := ui.NewTester(a.migrateView, 580, 480)
+	tt.Frame()
+	if !tt.HasText("Gotero 存储位置") {
+		t.Fatalf("migration preview missing storage location section: %v", tt.Texts())
+	}
+	if err := tt.Click("更改…"); err != nil {
+		t.Fatalf("click 更改…: %v", err)
+	}
+	tt.Frame()
+	if a.migTargetDir() != customTarget {
+		t.Fatalf("migTargetDir = %q, want %q", a.migTargetDir(), customTarget)
+	}
+	if err := tt.Click("开始迁移"); err != nil {
+		t.Fatalf("click 开始迁移: %v", err)
+	}
+	waitMigration(t, a)
+	if a.mig.errMsg != "" {
+		t.Fatalf("migration to custom target failed: %s", a.mig.errMsg)
+	}
+	if len(saved) != 1 || saved[0] != customTarget {
+		t.Fatalf("saveDataDir called with %v, want [%s]", saved, customTarget)
+	}
+	if a.dir != customTarget {
+		t.Fatalf("a.dir = %q, want %q", a.dir, customTarget)
+	}
+	if _, err := os.Stat(filepath.Join(customTarget, "gotero.db")); err != nil {
+		t.Fatalf("new library db missing at custom target: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(origDir, "gotero.db")); err != nil {
+		t.Fatalf("original dir should not be deleted: %v", err)
+	}
+}
+
+func TestMigrateTargetDirRejectsNonEmptyNonLibraryAndNestedSource(t *testing.T) {
+	a := migrationApp(t)
+	src := writeFakeZotero(t)
+	a.mig.sel = src
+
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "user.txt"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.migSetTargetDir(other)
+	if a.mig.targetDir != "" {
+		t.Fatalf("non-empty non-library dir should be rejected, got %q", a.mig.targetDir)
+	}
+	if a.mig.targetErr == "" {
+		t.Fatal("expected targetErr for non-empty non-library dir")
+	}
+
+	nested := filepath.Join(src, "inside")
+	a.migSetTargetDir(nested)
+	if a.mig.targetDir != "" {
+		t.Fatalf("target nested in Zotero dir should be rejected, got %q", a.mig.targetDir)
+	}
+	if a.mig.targetErr == "" {
+		t.Fatal("expected targetErr for target nested in Zotero dir")
+	}
+}
