@@ -75,6 +75,22 @@ test("director composes bilingual & English storyboard for i18n PRs and skips do
   const syncPlan = composeStoryboard({ files: ["internal/app/webdav_sync_ui.go"] });
   assert.deepEqual(syncPlan.scopes, ["sync"]);
   assert.equal(validatePlan(syncPlan).ok, true);
+
+  // Feature PR that also adds English keys to locales/en-US.json must preview the feature, not i18n!
+  const datadirPlan = composeStoryboard({
+    files: [
+      "internal/datadir/migrate.go",
+      "internal/app/settings_datadir.go",
+      "internal/app/settings_panes.go",
+      "internal/app/migrate_view.go",
+      "internal/i18n/locales/en-US.json",
+    ],
+    prTitle: "feat(datadir): storage location selection",
+  });
+  assert.deepEqual(datadirPlan.scopes, ["datadir"]);
+  assert.ok(datadirPlan.scenes.some((s) => s.id === "settings-storage-location-general"));
+  assert.ok(datadirPlan.scenes.some((s) => s.id === "migrate-zotero-target-dir"));
+  assert.equal(validatePlan(datadirPlan).ok, true);
 });
 
 test("validatePlan rejects invalid views or ops", () => {

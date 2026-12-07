@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/extbundle"
 	"gotero/internal/i18n"
+	"gotero/internal/importer"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 	"gotero/internal/webcapture"
@@ -187,6 +189,14 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					})
 				})
 			})
+		case "migrate":
+			ui.Overlay(c, func() {
+				ui.Column(c.Key("preview-migrate-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.30)).Children(func() {
+					ui.Column(c.Key("preview-migrate-card")).Size(600, 480).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 14, 38, 0, ui.RGBA(0, 0, 0, 0.26)).Children(func() {
+						a.migrateView(c)
+					})
+				})
+			})
 		}
 	}, &rec.caption)
 	mainTT := ui.NewTester(mainView, uiPreviewWidth, uiPreviewHeight)
@@ -277,6 +287,30 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				a.hits = nil
 				a.hitSel = -1
 				a.inputFocused = false
+			case "migrate":
+				tt = mainTT
+				mainOverlay = "migrate"
+				a.mig.step = migStepPreview
+				a.mig.online = false
+				a.mig.sel = filepath.Join(t.TempDir(), "Zotero")
+				a.mig.probing = false
+				a.mig.probeErr = ""
+				a.mig.probe = importer.Summary{
+					Items:       128,
+					Attachments: 64,
+					Notes:       23,
+					Annotations: 89,
+					Collections: 12,
+					StorageSize: 2576980377,
+				}
+				a.mig.targetDir = ""
+				a.mig.targetNote = ""
+				a.mig.targetErr = ""
+				customMigDir := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
+				if err := os.MkdirAll(customMigDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				a.mig.pickTargetDir = func() (string, error) { return customMigDir, nil }
 			default:
 				tt = mainTT
 				mainOverlay = ""
@@ -384,6 +418,20 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					lastRaw = rec.captureFrame(settingsTT)
 				case "close_capture_wizard":
 					showWizard = false
+					settingsTT.Frame()
+					lastRaw = rec.captureFrame(settingsTT)
+				case "prepare_datadir_pick":
+					picked := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
+					if err := os.MkdirAll(picked, 0o755); err != nil {
+						t.Fatal(err)
+					}
+					a.set.pickDataDir = func() (string, error) { return picked, nil }
+					a.set.saveDataDir = func(string) error { return nil }
+					a.set.markDataDir = func(string) error { return nil }
+					a.set.cancelDataDir = func() error { return nil }
+					a.set.relaunchApp = func() {}
+					a.set.dataDirPending = ""
+					a.set.dataDirMsg = ""
 					settingsTT.Frame()
 					lastRaw = rec.captureFrame(settingsTT)
 				default:

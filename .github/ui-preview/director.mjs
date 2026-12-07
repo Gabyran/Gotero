@@ -13,6 +13,7 @@ export const VALID_VIEWS = new Set([
   "about",
   "commands",
   "panel",
+  "migrate",
   "reader_translate",
 ]);
 
@@ -51,6 +52,7 @@ export const VALID_OPS = new Set([
   "trigger_capture_pairing",
   "approve_capture_pairing",
   "close_capture_wizard",
+  "prepare_datadir_pick",
 ]);
 
 const PANE_FILE_RULES = [
@@ -79,10 +81,21 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
       /^\.github\/workflows\/ui-preview\.yml$/.test(f)
   );
 
-  const i18nTouched =
+  const i18nCodeTouched =
     nonTestFiles.some(
-      (f) => /^internal\/i18n\//.test(f) || f === "internal/app/i18n.go"
+      (f) => /^internal\/i18n\/[^/]+\.go$/.test(f) || f === "internal/app/i18n.go"
     ) || /prefUILanguage|intl\.locale\.requested|settingsLanguage/i.test(diffText);
+
+  const i18nLocaleOnlyTouched = nonTestFiles.some((f) =>
+    /^internal\/i18n\/locales\//.test(f)
+  );
+
+  const datadirTouched = nonTestFiles.some(
+    (f) =>
+      /^internal\/datadir\//.test(f) ||
+      /^internal\/app\/settings_datadir\.go$/.test(f) ||
+      /^internal\/app\/migrate_(view|online)\.go$/.test(f)
+  );
 
   const captureTouched = nonTestFiles.some(
     (f) =>
@@ -124,6 +137,17 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
     /^internal\/app\/(settings\.go|settings_panes\.go|settings_prefs\.go)$/.test(f)
   );
 
+  const hasOtherFeature =
+    datadirTouched ||
+    captureTouched ||
+    syncTouched ||
+    readerTouched ||
+    commandTouched ||
+    aboutTouched ||
+    libraryTouched;
+
+  const i18nTouched = i18nCodeTouched || (i18nLocaleOnlyTouched && !hasOtherFeature && !settingsGeneralTouched);
+
   const settingsPanes = [];
   for (const { pane, re } of PANE_FILE_RULES) {
     if (nonTestFiles.some((f) => re.test(f))) {
@@ -134,6 +158,7 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
   const anyAppUI = nonTestFiles.some(
     (f) =>
       /^internal\/app\//.test(f) ||
+      /^internal\/datadir\//.test(f) ||
       /^internal\/i18n\//.test(f) ||
       /^internal\/icons\//.test(f) ||
       /^internal\/(nreader|pdf|pdfapi|reader|langtr|ocr|sync|extbundle)\//.test(f) ||
@@ -146,6 +171,7 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
     uiChanged: anyAppUI || uiPreviewTouched,
     uiPreviewTouched,
     i18n: i18nTouched,
+    datadir: datadirTouched,
     capture: captureTouched,
     sync: syncTouched,
     reader: readerTouched,
@@ -435,6 +461,100 @@ function buildCaptureScenes() {
   ];
 }
 
+function buildDataDirScenes() {
+  return [
+    {
+      id: "settings-storage-location-general",
+      scope: "datadir",
+      name: "设置 → 常规 · 选择存储位置并发起迁移",
+      description: "在「常规 → 存储位置」中点击「更改…」选择空目录，弹出迁移确认与重启提示，并展示待迁移状态与取消入口",
+      still: "settings-storage-general.png",
+      view: "settings",
+      pane: "general",
+      locale: "zh-CN",
+      dark: false,
+      steps: [
+        { op: "prepare_datadir_pick" },
+        { op: "assert_text", text: "存储位置" },
+        { op: "assert_text", text: "数据目录" },
+        { op: "caption", text: "设置 → 常规：新增「存储位置」卡片，可直接更改数据目录" },
+        { op: "hold", frames: 18 },
+        { op: "click", target: "更改…", steps: 14 },
+        { op: "assert_text", text: "目录为空" },
+        { op: "caption", text: "选中空目录后提示迁移数据库与附件（不删原目录）" },
+        { op: "hold", frames: 22 },
+        { op: "click", target: "迁移", steps: 12 },
+        { op: "assert_text", text: "需要重新启动" },
+        { op: "caption", text: "确认迁移后提示重启生效，可选择立即重启或稍后重启" },
+        { op: "hold", frames: 22 },
+        { op: "click", target: "稍后重启", steps: 12 },
+        { op: "assert_text", text: "取消迁移" },
+        { op: "caption", text: "待迁移状态持续展示，支持随时「取消迁移」或「立即重启」" },
+        { op: "hold", frames: 26 },
+      ],
+    },
+    {
+      id: "settings-storage-location-advanced-cancel",
+      scope: "datadir",
+      name: "设置 → 高级 · 查看数据目录待迁移并取消",
+      description: "切到「高级 → 文件放在哪」，待迁移状态与常规页保持同步，点击「取消迁移」即时撤销",
+      still: "settings-storage-advanced.png",
+      view: "settings",
+      pane: "general",
+      dark: false,
+      steps: [
+        { op: "caption", text: "切到「高级 → 文件放在哪」查看同步展示的待迁移状态" },
+        { op: "click", target: "高级", steps: 12 },
+        { op: "assert_text", text: "文件放在哪" },
+        { op: "assert_text", text: "取消迁移" },
+        { op: "hold", frames: 20 },
+        { op: "click", target: "取消迁移", steps: 12 },
+        { op: "caption", text: "已撤销待迁移任务，恢复当前数据目录" },
+        { op: "hold", frames: 24 },
+      ],
+    },
+    {
+      id: "migrate-zotero-target-dir",
+      scope: "datadir",
+      name: "从 Zotero 迁移向导 · 直选 Gotero 存储位置",
+      description: "在 Zotero 迁移预览页直接更改 Gotero 存储位置到其他磁盘目录，避免先写入 C 盘再二次搬迁",
+      still: "migrate-zotero-target-dir.png",
+      view: "migrate",
+      locale: "zh-CN",
+      dark: false,
+      steps: [
+        { op: "assert_text", text: "Gotero 存储位置" },
+        { op: "caption", text: "从 Zotero 迁移预览页新增「Gotero 存储位置」选择" },
+        { op: "hold", frames: 20 },
+        { op: "click", target: "更改…", steps: 14 },
+        { op: "assert_text", text: "恢复当前" },
+        { op: "caption", text: "已切换目标存储目录，迁移完成后将直接写入并热切换到该位置" },
+        { op: "hold", frames: 28 },
+      ],
+    },
+    {
+      id: "settings-storage-location-dark-en",
+      scope: "datadir",
+      name: "深色模式与英文界面 · 存储位置卡片排版验证",
+      description: "验证深色主题及英文模式下「Storage Location / Data Directory」卡片的清晰度与排版",
+      still: "settings-storage-dark-en.png",
+      view: "settings",
+      pane: "general",
+      dark: true,
+      steps: [
+        { op: "caption", text: "深色模式 · 设置 → 常规「存储位置」卡片" },
+        { op: "assert_text", text: "存储位置" },
+        { op: "hold", frames: 22 },
+        { op: "set_locale", locale: "en-US" },
+        { op: "assert_text", text: "Storage Location" },
+        { op: "assert_text", text: "Data Directory" },
+        { op: "caption", text: "Dark + English · Storage Location & Data Directory" },
+        { op: "hold", frames: 26 },
+      ],
+    },
+  ];
+}
+
 function buildCommandScenes() {
   return [
     {
@@ -467,6 +587,7 @@ export function composeStoryboard({
     const all = set.has("all");
     const scenes = [];
     if (all || set.has("i18n")) scenes.push(...buildI18nScenes());
+    if (all || set.has("datadir")) scenes.push(...buildDataDirScenes());
     if ((all || set.has("library")) && !set.has("i18n") && !all) scenes.push(...buildLibraryScenes());
     if (all || set.has("reader")) scenes.push(...buildReaderScenes());
     if (all || set.has("sync")) scenes.push(...buildSyncScenes());
@@ -491,11 +612,12 @@ export function composeStoryboard({
     // PR touches i18n / language settings -> compose dedicated bilingual & English showcase!
     scenes.push(...buildI18nScenes());
   } else {
+    if (sig.datadir) scenes.push(...buildDataDirScenes());
     if (sig.capture) scenes.push(...buildCaptureScenes());
     if (sig.sync) scenes.push(...buildSyncScenes());
     if (sig.reader) scenes.push(...buildReaderScenes());
     if (sig.command) scenes.push(...buildCommandScenes());
-    if (sig.library || sig.settingsGeneral || scenes.length === 0) {
+    if (sig.library || (sig.settingsGeneral && scenes.length === 0) || scenes.length === 0) {
       scenes.push(...buildLibraryScenes());
     }
     if (sig.about) {
