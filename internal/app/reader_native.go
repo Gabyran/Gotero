@@ -118,14 +118,17 @@ type nativeReader struct {
 	bitmapBytes  int64
 	wants        []nreader.Request
 
-	outline []pdfapi.OutlineItem
-	annots  []nreader.Annotation
-	sel     nreader.Selection
-	selView int
-	drag    bool
-	from    nreader.Locator
-	pen     string
-	active  string
+	outline   []pdfapi.OutlineItem
+	annots    []nreader.Annotation
+	sel       nreader.Selection
+	selView   int
+	drag      bool
+	dragDownX float32
+	dragDownY float32
+	dragMoved bool
+	from      nreader.Locator
+	pen       string
+	active    string
 
 	links     linkCache
 	linkHover bool
@@ -750,6 +753,11 @@ func (r *nativeReader) drawDashedRect(p *ui.Painter, dr ui.Rect, col style.Color
 	p.StrokePath(path, w, col)
 }
 
+func noteBadgeRect(dr ui.Rect) ui.Rect {
+	const size = 14
+	return ui.Rect{X: dr.X + (dr.W-size)/2, Y: dr.Y + (dr.H-size)/2, W: size, H: size}
+}
+
 func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {
 	eraseCol := style.RGBA(220, 38, 38, 0.85)
 	for _, a := range r.annots {
@@ -787,7 +795,15 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 					p.Fill(dr, style.RGBA(255, 255, 255, 0.55), 0)
 					r.drawDashedRect(p, dr, eraseCol, 1.2)
 				} else if a.Key == r.active {
-					p.Border(dr, col, 1.2, 1)
+					if a.Type == nreader.TypeUnderline {
+						ax, ay := r.layout.DisplayPoint(box, rr.X0, rr.Y1)
+						bx, by := r.layout.DisplayPoint(box, rr.X1, rr.Y1)
+						w := nreader.UnderlineThickness(rr, r.layout.Zoom)
+						p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w+3, col.Alpha(0.32))
+						p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w, col)
+					} else {
+						p.Border(dr, col, 1.2, 1)
+					}
 				}
 			}
 			continue
@@ -832,11 +848,19 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 				}
 				continue
 			}
+			if a.Type == nreader.TypeNote {
+				badge := noteBadgeRect(dr)
+				p.Fill(badge, drawCol, 3)
+				if erasing {
+					r.drawDashedRect(p, dr, eraseCol, 1.2)
+				} else if a.Key == r.active {
+					p.Border(ui.Rect{X: badge.X - 2, Y: badge.Y - 2, W: badge.W + 4, H: badge.H + 4}, col, 1.5, 4.5)
+				}
+				continue
+			}
 			switch a.Type {
 			case nreader.TypeImage:
 				p.Border(dr, drawCol, 1.5, 1)
-			case nreader.TypeNote:
-				p.Fill(ui.Rect{X: dr.X, Y: dr.Y, W: 14, H: 14}, drawCol, 3)
 			}
 			if erasing {
 				r.drawDashedRect(p, dr, eraseCol, 1.2)
@@ -1379,7 +1403,7 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 				return false
 			}
 			if !r.textDragStart(a, page, pt, x, y) {
-				r.active = a.Key
+				r.selectSingleAnnot(a.Key)
 				r.sel = nreader.Selection{}
 			}
 			return true
@@ -1387,14 +1411,14 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	}
 	if page, pt, ok := r.pagePoint(x, y); ok {
 		if a, hit := r.inkAt(page, pt); hit {
-			r.active = a.Key
+			r.selectSingleAnnot(a.Key)
 			r.sel = nreader.Selection{}
 			return true
 		}
 	}
 	if page, pt, ok := r.pagePoint(x, y); ok {
 		if a, hit := noteAt(r.annots, page, pt); hit {
-			r.active = a.Key
+			r.selectSingleAnnot(a.Key)
 			r.sel = nreader.Selection{}
 			r.noteDragStart(a, pt)
 			return true
@@ -1402,14 +1426,14 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	}
 	if page, pt, ok := r.pagePoint(x, y); ok {
 		if a, hit := imageAt(r.annots, page, pt); hit {
-			r.active = a.Key
+			r.selectSingleAnnot(a.Key)
 			r.sel = nreader.Selection{}
 			return true
 		}
 	}
 	if r.tool == toolSelect {
 		if page, pt, ok := r.pagePoint(x, y); ok {
-			if a, hit := r.markupAt(page, pt); hit {
+			if a, hit := markupAt(r.annots, page, pt, r.underlineHitPadPt()); hit {
 				r.downAnnotKey = a.Key
 				r.downAnnotX, r.downAnnotY = x, y
 			}
@@ -1417,10 +1441,12 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	}
 	if loc, ok := r.hitTest(x, y); ok {
 		r.drag = true
+		r.dragDownX, r.dragDownY = x, y
+		r.dragMoved = false
 		r.selView = r.activeIndex()
 		r.from = loc
 		r.sel = nreader.Selection{}
-		r.active = ""
+		r.clearAnnotSelection()
 		if r.tl != nil {
 			if sel, err := r.tl.Select(context.Background(), loc, loc); err == nil {
 				r.sel = sel
@@ -1428,7 +1454,17 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 		}
 		return true
 	}
-	return r.downAnnotKey != ""
+	if r.downAnnotKey != "" {
+		return true
+	}
+	if page, pt, ok := r.pagePoint(x, y); ok {
+		if a, hit := markupAt(r.annots, page, pt, r.underlineHitPadPt()); hit {
+			r.selectMarkup(a)
+			return true
+		}
+	}
+	r.clearAnnotSelection()
+	return false
 }
 
 func (r *nativeReader) pointerMove(x, y float32) bool {
@@ -1485,6 +1521,9 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 	}
 	if !r.drag || r.layout == nil {
 		return r.updateHoverOnMove(x, y)
+	}
+	if !r.dragMoved && math.Hypot(float64(x-r.dragDownX), float64(y-r.dragDownY)) > gestureSlopPx {
+		r.dragMoved = true
 	}
 	if loc, ok := r.hitTest(x, y); ok && r.tl != nil {
 		if sel, err := r.tl.Select(context.Background(), r.from, loc); err == nil {
@@ -1559,25 +1598,99 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 		r.downAnnotKey = ""
 		if math.Hypot(float64(x-r.downAnnotX), float64(y-r.downAnnotY)) <= gestureSlopPx {
 			r.drag = false
+			r.dragMoved = false
 			r.sel = nreader.Selection{}
-			r.active = key
+			r.selectSingleAnnot(key)
 			r.annotPopupKey = key
 			return true
 		}
 	}
 	if r.drag {
 		r.drag = false
-		if !r.sel.Empty() && (r.tool == toolHighlight || r.tool == toolUnderline) {
-			kind := nreader.TypeHighlight
-			if r.tool == toolUnderline {
-				kind = nreader.TypeUnderline
+		moved := r.dragMoved || math.Hypot(float64(x-r.dragDownX), float64(y-r.dragDownY)) > gestureSlopPx
+		r.dragMoved = false
+		if !moved {
+			if page, pt, ok := r.pagePoint(x, y); ok {
+				if a, hit := markupAt(r.annots, page, pt, r.underlineHitPadPt()); hit {
+					r.selectMarkup(a)
+					return true
+				}
 			}
-			r.addAnnotation(kind)
-			r.sel = nreader.Selection{}
+		}
+		if !r.sel.Empty() {
+			if r.tool == toolHighlight || r.tool == toolUnderline {
+				kind := nreader.TypeHighlight
+				if r.tool == toolUnderline {
+					kind = nreader.TypeUnderline
+				}
+				r.addAnnotation(kind)
+				r.sel = nreader.Selection{}
+			}
+		} else if r.tool == toolSelect || r.tool == toolHighlight || r.tool == toolUnderline {
+			if page, pt, ok := r.pagePoint(x, y); ok {
+				if a, hit := markupAt(r.annots, page, pt, r.underlineHitPadPt()); hit {
+					r.selectMarkup(a)
+				}
+			}
 		}
 		return true
 	}
 	return false
+}
+
+func (r *nativeReader) underlineHitPadPt() float32 {
+	const padPx = 6
+	if r.layout == nil || r.layout.Zoom <= 0 {
+		return padPx
+	}
+	return max(float32(4), padPx/r.layout.Zoom)
+}
+
+func (r *nativeReader) selectMarkup(a nreader.Annotation) {
+	r.selectSingleAnnot(a.Key)
+	r.sel = nreader.Selection{}
+}
+
+func markupAt(annots []nreader.Annotation, page int, pt nreader.Point, underlinePad float32) (nreader.Annotation, bool) {
+	// Pass 1: exact hit inside the merged line bounding box (works for both
+	// highlight and underline, including inter-word spaces).
+	for i := len(annots) - 1; i >= 0; i-- {
+		a := annots[i]
+		if a.Page != page || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) || len(a.Rects) == 0 {
+			continue
+		}
+		for _, rr := range nreader.MergeLineRects(a.Rects) {
+			if pt.X >= rr.X0 && pt.X <= rr.X1 && pt.Y >= rr.Y0 && pt.Y <= rr.Y1 {
+				return a, true
+			}
+		}
+	}
+	// Pass 2: comfortable click padding around underline strokes when the click
+	// landed just outside the text bounding box.
+	if underlinePad <= 0 {
+		return nreader.Annotation{}, false
+	}
+	var best nreader.Annotation
+	bestDist := underlinePad + 1
+	found := false
+	for i := len(annots) - 1; i >= 0; i-- {
+		a := annots[i]
+		if a.Page != page || a.Type != nreader.TypeUnderline || len(a.Rects) == 0 {
+			continue
+		}
+		for _, rr := range nreader.MergeLineRects(a.Rects) {
+			if pt.X < rr.X0-underlinePad || pt.X > rr.X1+underlinePad {
+				continue
+			}
+			dy := float32(math.Abs(float64(pt.Y - rr.Y1)))
+			if dy <= underlinePad && dy < bestDist {
+				best = a
+				bestDist = dy
+				found = true
+			}
+		}
+	}
+	return best, found
 }
 
 func (r *nativeReader) pagePoint(x, y float32) (int, nreader.Point, bool) {

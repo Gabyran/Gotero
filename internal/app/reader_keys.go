@@ -257,9 +257,15 @@ func (r *nativeReader) applyFocus() {
 		r.focusSearch = false
 		r.searchEl.Focus()
 	}
-	if r.focusCanvas && r.canvasEls[0].Valid() {
-		r.focusCanvas = false
-		r.canvasEls[0].Focus()
+	if r.focusCanvas {
+		idx := r.activeIndex()
+		if !r.canvasEls[idx].Valid() {
+			idx = 0
+		}
+		if r.canvasEls[idx].Valid() {
+			r.focusCanvas = false
+			r.canvasEls[idx].Focus()
+		}
 	}
 }
 

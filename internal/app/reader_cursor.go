@@ -129,7 +129,7 @@ func (r *nativeReader) updateMarkupHover() {
 		r.markupHover = false
 		return
 	}
-	_, r.markupHover = r.markupAt(page, pt)
+	_, r.markupHover = markupAt(r.annots, page, pt, r.underlineHitPadPt())
 }
 
 func (r *nativeReader) canvasCursor() style.CursorShape {

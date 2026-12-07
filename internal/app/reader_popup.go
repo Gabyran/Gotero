@@ -339,24 +339,11 @@ func (r *nativeReader) addSelectionToNote() {
 }
 
 func (r *nativeReader) annotateSelection(kind string) {
-	r.addAnnotation(kind)
+	if r.addAnnotationComment(kind, "") {
+		r.focusCanvas = true
+	}
 	r.sel = nreader.Selection{}
 	r.wp3bBump()
-}
-
-func (r *nativeReader) markupAt(page int, pt nreader.Point) (nreader.Annotation, bool) {
-	for i := len(r.annots) - 1; i >= 0; i-- {
-		a := r.annots[i]
-		if a.Page != page || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) {
-			continue
-		}
-		for _, rr := range nreader.MergeLineRects(a.Rects) {
-			if pt.X >= rr.X0-1 && pt.X <= rr.X1+1 && pt.Y >= rr.Y0-2 && pt.Y <= rr.Y1+2 {
-				return a, true
-			}
-		}
-	}
-	return nreader.Annotation{}, false
 }
 
 func (r *nativeReader) annotPopupBounds() (float32, float32) {
