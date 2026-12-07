@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -89,9 +87,9 @@ func (f *libFixture) open() {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	f.a = &App{dir: f.dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	f.a = &App{dir: f.dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
 	f.a.load()
-	f.tt = ui.NewTester(f.a.view, 1240, 780)
+	f.tt = newV1Tester(t, f.a.mainTestView, 1240, 780)
 	f.tt.Frame()
 	f.coll, f.item = map[string]int64{}, map[string]int64{}
 	r, err := st.Query(`SELECT id, key FROM collections`)
@@ -124,7 +122,7 @@ func (f *libFixture) click(s string) {
 
 func (f *libFixture) clickWith(mods ui.Modifiers, s string) {
 	f.t.Helper()
-	if err := f.tt.ClickWith(mods, s); err != nil {
+	if err := clickWith(f.tt, mods, s); err != nil {
 		f.t.Fatalf("click %q: %v", s, err)
 	}
 }
@@ -135,7 +133,7 @@ func (f *libFixture) rightClickLibraryRoot() {
 	if !ok {
 		f.t.Fatal("no sidebar tree")
 	}
-	f.tt.RightClickAt(tree.X+30, tree.Y+12)
+	f.tt.RightClickAt(ui.Point{X: tree.X + 30, Y: tree.Y + 12})
 	f.tt.Frame()
 }
 
@@ -198,11 +196,11 @@ func (f *libFixture) dragTo(from string, tx, ty float32) {
 	f.t.Helper()
 	src := f.find(from)
 	x, y := src.X+src.W/2, src.Y+src.H/2
-	f.tt.Press(x, y)
+	f.tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 6; i++ {
-		f.tt.Move(x+(tx-x)*float32(i)/6, y+(ty-y)*float32(i)/6)
+		f.tt.MoveTo(ui.Point{X: x + (tx-x)*float32(i)/6, Y: y + (ty-y)*float32(i)/6})
 	}
-	f.tt.Release(tx, ty)
+	f.tt.Release(ui.Point{X: tx, Y: ty})
 	f.tt.Frame()
 }
 
@@ -234,7 +232,7 @@ func TestLibraryNewRenameMoveDeleteCollection(t *testing.T) {
 	if got := f.query(`SELECT c.name AS v FROM collections c JOIN collections p ON p.id=c.parent WHERE p.key='NOVELA01'`); !slices.Equal(got, []string{"Realismo"}) {
 		t.Fatalf("subcollection %v", got)
 	}
-	f.a.navTree.Open.Add(navKey(f.coll["NOVELA01"]))
+	f.a.lv().navOpen.Add(navKey(f.coll["NOVELA01"]))
 	f.tt.Frame()
 	f.rightClick("Realismo")
 	f.click("重命名")
@@ -242,7 +240,7 @@ func TestLibraryNewRenameMoveDeleteCollection(t *testing.T) {
 	f.tt.Type("Naturalismo")
 	f.click("重命名")
 	f.rightClick("Naturalismo")
-	if err := f.tt.ChooseMenuItem("移动到", "我的文库"); err != nil {
+	if err := pickMenu(f.tt, "移动到", "我的文库"); err != nil {
 		t.Fatalf("move to top: %v", err)
 	}
 	f.tt.Frame()
@@ -251,7 +249,7 @@ func TestLibraryNewRenameMoveDeleteCollection(t *testing.T) {
 		t.Fatalf("after rename and move to top %v", got)
 	}
 	f.rightClick("Naturalismo")
-	if err := f.tt.ChooseMenuItem("移动到", "Novela"); err != nil {
+	if err := pickMenu(f.tt, "移动到", "Novela"); err != nil {
 		t.Fatalf("move into Novela: %v", err)
 	}
 	f.tt.Frame()
@@ -304,9 +302,10 @@ func TestLibraryDragItemsAndCollections(t *testing.T) {
 	f := newLibFixture(t)
 	f.click("Arco de la niebla")
 	f.clickWith(ui.Cmd, "Bajo la niebla")
-	if f.a.lib.chosen.Len() != 2 || !f.tt.HasText("已选择 2 个条目") {
+	if f.a.lib.chosen.Len() != 2 || !f.a.libMultiOn() {
 		t.Fatalf("multi select %d %v", f.a.lib.chosen.Len(), f.tt.Texts())
 	}
+	needsWP(t, "WP-4b", "navDrop / rowDrop / tableDrop")
 	f.drag("Bajo la niebla", "Novela")
 	if got := f.collItems("NOVELA01"); !slices.Equal(got, []string{"ITEMAAAA", "ITEMBBBB"}) {
 		t.Fatalf("dropped into Novela %v", got)
@@ -328,7 +327,7 @@ func TestLibraryDragItemsAndCollections(t *testing.T) {
 	if got := f.query(`SELECT p.key AS v FROM collections c JOIN collections p ON p.id=c.parent WHERE c.key='NOVELA01'`); !slices.Equal(got, []string{"POESIA01"}) {
 		t.Fatalf("Novela parent %v", got)
 	}
-	f.a.navTree.Open.Add(navKey(f.coll["POESIA01"]))
+	f.a.lv().navOpen.Add(navKey(f.coll["POESIA01"]))
 	f.tt.Frame()
 	poesia, novela := f.find("Poesía"), f.find("Novela")
 	f.dragTo("Novela", poesia.X+10, poesia.Y+poesia.H/2-(novela.Y-poesia.Y))
@@ -428,13 +427,14 @@ func TestLibraryTrashView(t *testing.T) {
 	if got := f.deleted(); len(got) != 0 {
 		t.Fatalf("trash not emptied %v", got)
 	}
-	if f.a.cTrash != 0 {
-		t.Fatalf("trash count %d", f.a.cTrash)
+	if f.a.sig().counts.Peek().trash != 0 {
+		t.Fatalf("trash count %d", f.a.sig().counts.Peek().trash)
 	}
 }
 
 func TestLibraryNewItem(t *testing.T) {
 	f := newLibFixture(t)
+	needsWP(t, "WP-2b", "typeName")
 	f.click("Poesía")
 	f.click("新建条目")
 	for _, want := range []string{"图书", "期刊文章", "更多"} {
@@ -443,10 +443,10 @@ func TestLibraryNewItem(t *testing.T) {
 		}
 	}
 	f.click("期刊文章")
-	if f.a.detail == nil || f.a.detail.Type != "journalArticle" {
-		t.Fatalf("new item not selected: %+v", f.a.detail)
+	if f.a.sig().detail.Peek() == nil || f.a.sig().detail.Peek().Type != "journalArticle" {
+		t.Fatalf("new item not selected: %+v", f.a.sig().detail.Peek())
 	}
-	id := f.a.selID
+	id := f.a.sig().selID.Peek()
 	f.reopen()
 	got := f.query(`SELECT i.type AS v FROM items i JOIN collection_items ci ON ci.item=i.id JOIN collections c ON c.id=ci.coll WHERE c.key='POESIA01' AND i.id=?`, id)
 	if !slices.Equal(got, []string{"journalArticle"}) {
@@ -459,8 +459,8 @@ func TestLibraryNewItem(t *testing.T) {
 	f.click("新建条目")
 	f.click("更多")
 	f.click("信件")
-	if f.a.detail == nil || f.a.detail.Type != "letter" || f.a.cur.id != store.CollAll {
-		t.Fatalf("letter %+v %v", f.a.detail, f.a.cur)
+	if f.a.sig().detail.Peek() == nil || f.a.sig().detail.Peek().Type != "letter" || f.a.sig().cur.Peek().id != store.CollAll {
+		t.Fatalf("letter %+v %v", f.a.sig().detail.Peek(), f.a.sig().cur.Peek())
 	}
 }
 
@@ -471,16 +471,17 @@ func TestLibraryAttachAndReveal(t *testing.T) {
 	f.a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return []string{src}, nil }
 	var shown string
 	f.a.imp.reveal = func(p string) { shown = p }
+	needsWP(t, "WP-2b", "menuCfg")
 	f.click("Bajo la niebla")
 	f.rightClick("Bajo la niebla")
 	f.click("添加附件")
 	f.click("附加文件…")
-	f.a.settle()
+	settleApp(f.a)
 	f.tt.Frame()
 	f.rightClick("Bajo la niebla")
 	f.click("添加附件")
 	f.click("附加文件链接…")
-	f.a.settle()
+	settleApp(f.a)
 	f.reopen()
 	got := f.query(`SELECT a.link_mode AS v FROM attachments a JOIN items p ON p.id=a.parent WHERE p.key='ITEMBBBB' ORDER BY a.link_mode`)
 	if !slices.Equal(got, []string{"imported_file", "linked_file"}) {

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 func (a *App) collTopIDs(id int64) []int64 {

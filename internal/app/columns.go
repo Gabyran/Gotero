@@ -1,11 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 )
@@ -23,7 +22,7 @@ type libColumn struct {
 	MinWidth float32
 	Sortable bool
 	Fixed    bool
-	Align    ui.Align
+	Align    s.Alignment
 	Kind     string
 	Field    string
 }
@@ -65,11 +64,11 @@ var libColumnDefs = []libColumn{
 	{ID: essRemarkKind, Title: "简记", Label: "简记", Width: 160, MinWidth: 60, Sortable: true, Kind: essRemarkKind},
 	{ID: "notes", Title: "笔记", Label: "笔记", Width: 52, MinWidth: 40, Sortable: true, Kind: "notes"},
 	{ID: "journalRank", Title: "期刊分区", Label: "期刊分区", Width: 152, MinWidth: 60, Sortable: true, Kind: jrankKindRank},
-	{ID: "impactFactor", Title: "影响因子", Label: "影响因子", Width: 66, MinWidth: 50, Sortable: true, Align: ui.End, Kind: jrankKindIF},
+	{ID: "impactFactor", Title: "影响因子", Label: "影响因子", Width: 66, MinWidth: 50, Sortable: true, Align: s.End, Kind: jrankKindIF},
 	{ID: "casRank", Title: "中科院分区", Label: "中科院分区", Width: 84, MinWidth: 56, Sortable: true, Kind: jrankKindCAS},
 	{ID: "jcrRank", Title: "JCR 分区", Label: "JCR 分区", Width: 72, MinWidth: 52, Sortable: true, Kind: jrankKindJCR},
-	{ID: "citedCount", Title: "被引次数", Label: "被引次数", Width: 78, MinWidth: 56, Sortable: true, Align: ui.End, Kind: citedKind},
-	{ID: "att", Title: "", Label: "附件", Width: attColW, Fixed: true, Align: ui.Center, Kind: "att"},
+	{ID: "citedCount", Title: "被引次数", Label: "被引次数", Width: 78, MinWidth: 56, Sortable: true, Align: s.End, Kind: citedKind},
+	{ID: "att", Title: "", Label: "附件", Width: attColW, Fixed: true, Align: s.Center, Kind: "att"},
 }
 
 var defaultColumnIDs = []string{"title", "creators", "date", "type", progressKind, "att"}
@@ -92,12 +91,30 @@ func (a *App) loadColumns() {
 	a.colOn = shown
 }
 
+func (a *App) columnDefs() []libColumn {
+	if defs := a.allColumnDefs(); len(defs) > 0 {
+		return defs
+	}
+	out := make([]libColumn, len(libColumnDefs))
+	for i, c := range libColumnDefs {
+		if c.Title != "" {
+			c.Title = trCtx("col", c.Title)
+		}
+		if c.Label != "" {
+			c.Label = tr(c.Label)
+		}
+		c.Width = localizedColumnWidth(c.ID, c.Width)
+		out[i] = c
+	}
+	return out
+}
+
 func (a *App) columnVisible(id string) bool {
 	return id == "title" || a.colOn[id]
 }
 
 func (a *App) visibleColumns() []libColumn {
-	defs := a.allColumnDefs()
+	defs := a.columnDefs()
 	out := make([]libColumn, 0, len(defs))
 	for _, c := range defs {
 		if a.columnVisible(c.ID) {
@@ -108,7 +125,7 @@ func (a *App) visibleColumns() []libColumn {
 }
 
 func (a *App) saveColumns() {
-	defs := a.allColumnDefs()
+	defs := a.columnDefs()
 	ids := make([]string, 0, len(defs)+len(a.colOn))
 	seen := make(map[string]bool, len(defs))
 	for _, c := range defs {
@@ -145,15 +162,13 @@ func (a *App) toggleColumn(id string) {
 	a.saveColumns()
 	a.dropHiddenSubSort()
 	a.tblCols = a.visibleColumns()
-	a.loadRowExtras(a.items)
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.loadRowExtras(a.sig().items.Peek())
+	a.columnsChanged()
 	a.viewMenuChanged()
 }
 
 func (a *App) headerMenu(m *ui.Menu, col int) {
-	defs := a.allColumnDefs()
+	defs := a.columnDefs()
 	count := make(map[string]int, len(defs))
 	for _, c := range defs {
 		count[columnLabel(c)]++
@@ -177,12 +192,12 @@ func (a *App) headerMenu(m *ui.Menu, col int) {
 		if needKey && !a.columnVisible(c.ID) {
 			label += tr("（要先填密钥）")
 		}
-		if m.Item(label).Checked(a.columnVisible(c.ID)).Disabled(c.ID == "title").Chosen() {
+		m.Item(label).Checked(a.columnVisible(c.ID)).Disabled(c.ID == "title").OnClick(func() {
 			a.toggleColumn(c.ID)
 			if needKey && a.columnVisible(c.ID) {
 				a.openJournalRankSettings()
 			}
-		}
+		})
 	}
 	m.Separator()
 	if ratingCol {
@@ -192,9 +207,7 @@ func (a *App) headerMenu(m *ui.Menu, col int) {
 	a.subSortMenu(m, a.sortKeyFor(a.sort))
 	m.Separator()
 	a.moveColumnMenu(m)
-	if m.Item(tr("恢复列顺序")).Chosen() {
-		a.restoreColumnOrder()
-	}
+	m.Item(tr("恢复列顺序")).OnClick(func() { a.restoreColumnOrder() })
 	m.Separator()
 	a.viewGroupMenu(m)
 }
@@ -203,7 +216,7 @@ func (a *App) sortKeyFor(col string) string {
 	if col == "" {
 		return "title"
 	}
-	for _, c := range a.allColumnDefs() {
+	for _, c := range a.columnDefs() {
 		if strings.EqualFold(c.ID, col) && (c.Sortable || c.Kind == "plugin") {
 			return c.ID
 		}

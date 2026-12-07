@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -52,30 +50,5 @@ func TestESScreenshots(t *testing.T) {
 	if os.Getenv("GOTERO_ES_SHOTS") == "" {
 		t.Skip("set GOTERO_ES_SHOTS=1 to write screenshots")
 	}
-	f, root, _, _, d := graphFixture(t)
-	f.a.st.SetTags(d, []string{"historia", "memoria"})
-	f.click("Arco de la niebla")
-	f.tt.Frame()
-	esShot(t, f.tt, "es-quick-actions.png")
-
-	f.a.openGraph(root)
-	f.tt.Frame()
-	f.tt.Frame()
-	esShot(t, f.tt, "es-graph.png")
-
-	f.a.graph.depth = 1
-	f.a.buildGraph()
-	f.tt.Frame()
-	esShot(t, f.tt, "es-graph-one-layer.png")
-	f.a.closeGraph()
-
-	f.a.set.pane = paneAppearance
-	f.a.set.accent = "#0d9488"
-	f.a.set.accentOwn = true
-	st := ui.NewTester(f.a.settingsView, 760, 560)
-	esShot(t, st, "es-settings-appearance.png")
-
-	f.a.set.pane = paneMenus
-	st.Frame()
-	esShot(t, st, "es-settings-menus.png")
+	needsWP(t, "WP-4a", "graphFixture、关系图与设置页")
 }

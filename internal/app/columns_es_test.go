@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -28,7 +26,7 @@ func essSetTags(t *testing.T, a *App, id int64, tags ...string) {
 	}
 	a.srch.colors, _ = a.st.TagColors()
 	a.loadItemTags()
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 }
 
 func essShow(t *testing.T, f *libFixture, ids ...string) {
@@ -88,6 +86,7 @@ func TestEsStatusUsesColoredSlashTags(t *testing.T) {
 	if got := a.statusTagOf(second); got != "" {
 		t.Fatalf("没设状态的条目取到 %q", got)
 	}
+	needsEssWrites(t, a, first)
 	a.setItemStatus([]int64{first}, "/已读")
 	if got := a.statusTagOf(first); got != "/已读" {
 		t.Fatalf("切换后状态是 %q", got)
@@ -125,6 +124,7 @@ func TestEsStatusLinkedWithProgress(t *testing.T) {
 	}
 	a.srch.colors, _ = a.st.TagColors()
 	item := f.item["ITEMAAAA"]
+	needsEssWrites(t, a, item)
 	a.progressRecord("ATTAAAAA", store.ReadKindPDF, 100, 100)
 	if got := a.statusTagOf(item); got != "/已读" {
 		t.Fatalf("读完没有自动标已读，状态是 %q", got)
@@ -146,7 +146,8 @@ func TestEsRatingRoundTripAndLegacy(t *testing.T) {
 	f := newLibFixture(t)
 	a := f.a
 	item := f.item["ITEMAAAA"]
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
+	needsEssWrites(t, a, item)
 	a.setItemRating([]int64{item}, 4)
 	data, err := a.st.ItemData(item)
 	if err != nil {
@@ -155,12 +156,12 @@ func TestEsRatingRoundTripAndLegacy(t *testing.T) {
 	if v := extraValue(stringField(data["extra"]), essRateKey); v != "4" {
 		t.Fatalf("其它字段里存的是 %q", v)
 	}
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	if got := a.ratingOf(item); got != 4 {
 		t.Fatalf("读回评级 %d", got)
 	}
 	a.clickRating(item, 4)
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	if got := a.ratingOf(item); got != 0 {
 		t.Fatalf("再点同一颗星没清除，评级 %d", got)
 	}
@@ -170,7 +171,7 @@ func TestEsRatingRoundTripAndLegacy(t *testing.T) {
 		t.Fatalf("旧的星星标签没读成评级 %d", got)
 	}
 	a.setItemRating([]int64{item}, 5)
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	if got := a.ratingOf(item); got != 5 {
 		t.Fatalf("新评级 %d", got)
 	}
@@ -190,23 +191,24 @@ func TestEsRatingSortAndFilter(t *testing.T) {
 	a := f.a
 	low := f.item["ITEMBBBB"]
 	high := f.item["ITEMCCCC"]
+	needsEssWrites(t, a, low)
 	a.setItemRating([]int64{low}, 2)
 	a.setItemRating([]int64{high}, 5)
 	a.sort, a.desc = essRatingKind, true
 	a.reload()
 	f.tt.Frame()
-	if len(a.items) == 0 || a.items[0].ID != high {
+	if len(a.sig().items.Peek()) == 0 || a.sig().items.Peek()[0].ID != high {
 		t.Fatalf("评级倒序第一位不是 5 星 %v", rowTitles(a))
 	}
 	a.ess.filter = 5
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	a.runFilter()
-	if len(a.items) != 1 || a.items[0].ID != high {
+	if len(a.sig().items.Peek()) != 1 || a.sig().items.Peek()[0].ID != high {
 		t.Fatalf("按 5 星筛选得到 %v", rowTitles(a))
 	}
 	a.ess.filter = -2
 	a.runFilter()
-	for _, r := range a.items {
+	for _, r := range a.sig().items.Peek() {
 		if r.ID == low || r.ID == high {
 			t.Fatalf("未评级筛选里出现了评过级的条目 %v", rowTitles(a))
 		}
@@ -222,7 +224,8 @@ func TestEsRemarkInExtra(t *testing.T) {
 	if err := a.st.SetField(item, "extra", "rate: 3\n备注: 别的"); err != nil {
 		t.Fatal(err)
 	}
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
+	needsEssWrites(t, a, item)
 	if err := a.setRemark(item, "方法可复现，适合作为实验基线"); err != nil {
 		t.Fatal(err)
 	}
@@ -255,6 +258,7 @@ func TestEsRemarkDoubleClickEdit(t *testing.T) {
 	a := f.a
 	a.layout.item = false
 	item := f.item["ITEMAAAA"]
+	needsEssWrites(t, a, item)
 	if err := a.setRemark(item, "先记一句"); err != nil {
 		t.Fatal(err)
 	}
@@ -265,8 +269,8 @@ func TestEsRemarkDoubleClickEdit(t *testing.T) {
 		t.Fatalf("简记列没显示 %v", f.tt.Texts())
 	}
 	r := f.find("先记一句")
-	f.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	f.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	f.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	f.tt.ClickCount(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 2)
 	f.tt.Frame()
 	if a.ess.remID != item {
 		t.Fatalf("双击没进入编辑 remID=%d", a.ess.remID)
@@ -285,16 +289,15 @@ func TestEsRemarkDoubleClickEdit(t *testing.T) {
 }
 
 func TestEsViewGroupsSaveSwitchRenameDelete(t *testing.T) {
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	if !a.columnVisible("title") {
 		t.Fatal("标题列该一直显示")
 	}
 	essShowApp(t, a, "tags", essRatingKind)
-	a.rows.List.Columns.Widths = map[string]float32{"title": 200}
-	a.rows.List.Columns.Order = []string{"tags", "title", "creators", "date", "type", progressKind, essRatingKind}
+	a.setColLayout([]string{"tags", "title", "creators", "date", "type", progressKind, essRatingKind}, map[string]float32{"title": 200})
 	a.tblCols = a.visibleColumns()
 	a.openViewGroupDialog("save", "")
-	a.ess.vgName = "阅读"
+	a.lv().vgName.Set("阅读")
 	a.commitViewGroupDialog()
 	if len(a.ess.vgs) != 1 || a.ess.vgs[0].Name != "阅读" || a.ess.vgCur != "阅读" {
 		t.Fatalf("保存视图组 %+v cur=%q", a.ess.vgs, a.ess.vgCur)
@@ -302,20 +305,20 @@ func TestEsViewGroupsSaveSwitchRenameDelete(t *testing.T) {
 
 	a.toggleColumn("tags")
 	a.toggleColumn(essRatingKind)
-	a.rows.List.Columns.Widths = map[string]float32{"title": 120}
+	a.setColLayout(a.colLayout().Order, map[string]float32{"title": 120})
 	a.applyViewGroup("阅读")
 	if !a.columnVisible("tags") || !a.columnVisible(essRatingKind) {
 		t.Fatalf("切换视图后列没回来 %v", a.colOn)
 	}
-	if got := a.rows.List.Columns.Widths["title"]; got != 200 {
-		t.Fatalf("宽度没恢复 %v", a.rows.List.Columns.Widths)
+	if got := a.colLayout().Widths["title"]; got != 200 {
+		t.Fatalf("宽度没恢复 %v", a.colLayout().Widths)
 	}
 	if a.effectiveColumnOrder()[0] != "tags" {
 		t.Fatalf("列顺序没恢复 %v", a.effectiveColumnOrder())
 	}
 
 	a.openViewGroupDialog("rename", "阅读")
-	a.ess.vgName = "写作"
+	a.lv().vgName.Set("写作")
 	a.commitViewGroupDialog()
 	if a.ess.vgs[0].Name != "写作" || a.ess.vgCur != "写作" {
 		t.Fatalf("改名后 %+v cur=%q", a.ess.vgs, a.ess.vgCur)
@@ -364,6 +367,7 @@ func TestEsStatusCellClickOpensPicker(t *testing.T) {
 	if !a.ess.statusOpen {
 		t.Fatal("点状态格没弹出选择")
 	}
+	needsEssWrites(t, a, item)
 	f.click("已读")
 	f.tt.Frame()
 	if got := a.statusTagOf(item); got != "/已读" {
@@ -379,6 +383,7 @@ func TestEsRatingCellClickSetsStars(t *testing.T) {
 	a := f.a
 	a.layout.item = false
 	item := f.item["ITEMAAAA"]
+	needsEssWrites(t, a, item)
 	a.setItemRating([]int64{item}, 3)
 	essShow(t, f, essRatingKind)
 	a.reload()
@@ -389,7 +394,7 @@ func TestEsRatingCellClickSetsStars(t *testing.T) {
 	if !ok {
 		t.Fatalf("评级列没画出星星 %v", f.tt.Texts())
 	}
-	f.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	f.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	f.tt.Frame()
 	if got := a.ratingOf(item); got != 1 {
 		t.Fatalf("点第一颗星后评级 %d", got)

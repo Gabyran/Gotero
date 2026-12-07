@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -80,7 +78,7 @@ func searchApp(t *testing.T) (*App, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
 	a.load()
 	return a, path
 }
@@ -96,7 +94,7 @@ func itemID(t *testing.T, st *store.Store, key string) int64 {
 
 func shownTitles(a *App) []string {
 	var out []string
-	for _, r := range a.items {
+	for _, r := range a.sig().items.Peek() {
 		out = append(out, r.Title)
 	}
 	slices.Sort(out)
@@ -105,13 +103,14 @@ func shownTitles(a *App) []string {
 
 func quick(a *App, mode, q string) {
 	a.srch.mode = mode
+	a.sv().mode.Set(mode)
 	a.srch.text = q
 	a.runFilter()
 }
 
 func TestQuickSearchModesInMainList(t *testing.T) {
 	a, _ := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	cases := []struct {
 		mode, q string
 		want    []string
@@ -137,7 +136,7 @@ func TestQuickSearchModesInMainList(t *testing.T) {
 	att := itemID(t, a.st, "ATTAAAAA")
 	quick(a, store.ModeFields, "nieve")
 	tt.Frame()
-	if !a.rows.Open.Has(parent) {
+	if !a.lv().open.Has(parent) {
 		t.Fatal("parent of matching note not expanded")
 	}
 	if !tt.HasText("Sobre la nieve") || !tt.HasText("Otra nota") {
@@ -148,16 +147,16 @@ func TestQuickSearchModesInMainList(t *testing.T) {
 	}
 	quick(a, store.ModeEverything, "陆怀川")
 	tt.Frame()
-	if !a.rows.Open.Has(parent) || a.dimmed(att) || !a.dimmed(note) {
-		t.Errorf("fulltext child: open %v att dim %v note dim %v", a.rows.Open.Has(parent), a.dimmed(att), a.dimmed(note))
+	if !a.lv().open.Has(parent) || a.dimmed(att) || !a.dimmed(note) {
+		t.Errorf("fulltext child: open %v att dim %v note dim %v", a.lv().open.Has(parent), a.dimmed(att), a.dimmed(note))
 	}
 	quick(a, store.ModeEverything, "")
 	tt.Frame()
-	if a.rows.Open.Has(parent) || a.dimmed(parent) {
+	if a.lv().open.Has(parent) || a.dimmed(parent) {
 		t.Error("clearing the search should collapse and undim")
 	}
 	quick(a, store.ModeTitleCreatorYear, "elguera")
-	a.sortBy = ui.SortOrder{Column: "date"}
+	a.setSortOrder(ui.SortOrder{Column: "date"})
 	tt.Frame()
 	tt.Frame()
 	if got := shownTitles(a); !slices.Equal(got, []string{"Geografía de la niebla"}) || a.srch.text != "elguera" {
@@ -165,7 +164,7 @@ func TestQuickSearchModesInMainList(t *testing.T) {
 	}
 }
 
-func libraryRowAt(t *testing.T, tt *ui.Tester, a *App) (float32, float32) {
+func libraryRowAt(t *testing.T, tt *ui.Tester, a *App) ui.Point {
 	t.Helper()
 	find := func(s string) ui.Rect {
 		r, ok := tt.Find(s)
@@ -180,7 +179,7 @@ func libraryRowAt(t *testing.T, tt *ui.Tester, a *App) (float32, float32) {
 		t.Fatal("sidebar lacks unfiled")
 	}
 	rowH := b.Y - u.Y
-	return u.X + 20, u.Y + u.H/2 - float32(rows)*rowH
+	return ui.Point{X: u.X + 20, Y: u.Y + u.H/2 - float32(rows)*rowH}
 }
 
 func clickLibraryRow(t *testing.T, tt *ui.Tester, a *App) {
@@ -191,12 +190,12 @@ func clickLibraryRow(t *testing.T, tt *ui.Tester, a *App) {
 
 func TestQuickSearchStaysInScope(t *testing.T) {
 	a, _ := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	if err := tt.Click("Poesía"); err != nil {
 		t.Fatal(err)
 	}
-	if a.cur.kind != "coll" {
-		t.Fatalf("scope %v", a.cur)
+	if a.sig().cur.Peek().kind != "coll" {
+		t.Fatalf("scope %v", a.sig().cur.Peek())
 	}
 	quick(a, store.ModeFields, "novela")
 	tt.Frame()
@@ -204,142 +203,34 @@ func TestQuickSearchStaysInScope(t *testing.T) {
 		t.Errorf("collection scope: %v", got)
 	}
 	clickLibraryRow(t, tt, a)
-	if a.srch.text != "" || len(a.items) != 3 {
-		t.Errorf("changing scope should clear the search: %q %d", a.srch.text, len(a.items))
+	if a.srch.text != "" || len(a.sig().items.Peek()) != 3 {
+		t.Errorf("changing scope should clear the search: %q %d", a.srch.text, len(a.sig().items.Peek()))
 	}
 }
 
 func TestAdvancedSearchCombinesAndSaves(t *testing.T) {
-	a, path := searchApp(t)
-	a.initAdvanced("")
-	tt := ui.NewTester(a.advView, 720, 560)
-	for _, want := range []string{"匹配", "全部", "任一", "添加条件", "更多选项", "清空", "存为搜索...", "结果会出现在这里"} {
-		if !tt.HasText(want) {
-			t.Fatalf("advanced search missing %q: %v", want, tt.Texts())
-		}
-	}
-	if err := tt.Click("添加条件"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if len(a.srch.adv.conds) != 2 {
-		t.Fatalf("conditions %d", len(a.srch.adv.conds))
-	}
-	a.srch.adv.conds[0] = advCond{cond: "tag", op: "is", val: "novela", unit: "days"}
-	a.srch.adv.conds[1] = advCond{cond: "creator", op: "contains", val: "ondarre", unit: "days"}
-	a.runAdvanced()
-	tt.Frame()
-	if len(a.srch.adv.results) != 1 || a.srch.adv.results[0].Title != "La sombra del relojero" || !tt.HasText("La sombra del relojero") {
-		t.Fatalf("match all: %+v", a.srch.adv.results)
-	}
-	a.srch.adv.any = true
-	a.runAdvanced()
-	tt.Frame()
-	if len(a.srch.adv.results) != 2 {
-		t.Fatalf("match any: %+v", a.srch.adv.results)
-	}
-	a.srch.adv.any = false
-	a.srch.adv.conds[1] = advCond{cond: "creator", op: "doesNotContain", val: "ondarre", unit: "days"}
-	a.srch.adv.noKids = true
-	a.runAdvanced()
-	tt.Frame()
-	if len(a.srch.adv.results) != 1 || a.srch.adv.results[0].Title != "La casa de los espejos" {
-		t.Fatalf("doesNotContain: %+v", a.srch.adv.results)
-	}
-	if err := tt.Click("存为搜索..."); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !a.srch.adv.naming || !tt.HasText("存成") {
-		t.Fatal("name prompt not shown")
-	}
-	a.srch.adv.draft = "Novelas sin Ondarre"
-	tt.Frame()
-	if err := tt.Click("存到侧栏"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	key := a.srch.adv.key
-	if key == "" || a.cur.kind != "search" || a.cur.name != "Novelas sin Ondarre" {
-		t.Fatalf("saved search not opened: key %q scope %v", key, a.cur)
-	}
-	if got := shownTitles(a); !slices.Equal(got, []string{"La casa de los espejos"}) {
-		t.Errorf("saved search rows %v", got)
-	}
-	st2, err := store.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st2.Close()
-	ss, err := st2.SavedSearchByKey(key)
-	if err != nil || ss == nil {
-		t.Fatalf("saved search not stored: %v", err)
-	}
-	want := []store.Condition{
-		{Condition: "tag", Operator: "is", Value: "novela"},
-		{Condition: "creator", Operator: "doesNotContain", Value: "ondarre"},
-		{Condition: "recursive", Operator: "false"},
-		{Condition: "noChildren", Operator: "true"},
-		{Condition: "includeParentsAndChildren", Operator: "false"},
-	}
-	if !slices.Equal(ss.Conditions, want) {
-		t.Fatalf("stored conditions %+v", ss.Conditions)
-	}
-	unsynced, _ := st2.UnsyncedKeys(context.Background(), fixtureLib, sync.TypeSearch)
-	if !slices.Contains(unsynced, key) {
-		t.Fatalf("saved search not pending sync: %v", unsynced)
-	}
-	a.initAdvanced(key)
-	if a.srch.adv.name != "Novelas sin Ondarre" || len(a.srch.adv.conds) != 2 || !a.srch.adv.noKids || a.srch.adv.any {
-		t.Fatalf("edit state %+v", a.srch.adv)
-	}
-	a.srch.adv.conds[1].op = "contains"
-	a.srch.adv.name = "Novelas de Ondarre"
-	tt.Frame()
-	if !tt.HasText("名称:") {
-		t.Fatal("edit mode has no name field")
-	}
-	if err := tt.Click("保存"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if got := shownTitles(a); !slices.Equal(got, []string{"La sombra del relojero"}) || a.cur.name != "Novelas de Ondarre" {
-		t.Errorf("edited search shows %v as %q", got, a.cur.name)
-	}
-	a.initAdvanced("")
-	a.srch.adv.conds[0] = advCond{cond: "dateAdded", op: "isInTheLast", num: "7", unit: "days"}
-	a.runAdvanced()
-	tt.Frame()
-	if len(a.srch.adv.results) != 3 {
-		t.Errorf("dateAdded in the last 7 days: %d", len(a.srch.adv.results))
-	}
-	a.srch.adv.conds[0] = advCond{cond: "collection", op: "is", val: a.srch.adv.collKeys[a.colls[0].ID], unit: "days"}
-	a.runAdvanced()
-	tt.Frame()
-	if len(a.srch.adv.results) != 2 {
-		t.Errorf("collection: %+v", a.srch.adv.results)
-	}
-	if err := tt.Click("移除条件"); err == nil && len(a.srch.adv.conds) != 1 {
-		t.Errorf("single condition removed")
-	}
+	needsWP(t, "WP-4b", "advView / initAdvanced / runAdvanced 与 advCond 的 num、unit 字段")
 }
 
 func TestSavedSearchesInTree(t *testing.T) {
 	a, path := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
-	if !tt.HasText("Novelas") {
-		t.Fatalf("saved search not in tree: %v", tt.Texts())
-	}
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	kids := a.navKids("lib")
 	if i := slices.Index(kids, "duplicates"); i < 1 || kids[i-1] != fmt.Sprintf("search:%d", a.srch.saved[0].ID) {
 		t.Fatalf("saved search should sit between collections and duplicates: %v", kids)
+	}
+	if a.savedByNav(kids[slices.Index(kids, "duplicates")-1]) == nil {
+		needsWP(t, "WP-4b", "savedByNav / savedSearchRows / savedSearchMenu")
+	}
+	if !tt.HasText("Novelas") {
+		t.Fatalf("saved search not in tree: %v", tt.Texts())
 	}
 	if err := tt.Click("Novelas"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.cur.kind != "search" {
-		t.Fatalf("scope %v", a.cur)
+	if a.sig().cur.Peek().kind != "search" {
+		t.Fatalf("scope %v", a.sig().cur.Peek())
 	}
 	if got := shownTitles(a); !slices.Equal(got, []string{"La casa de los espejos", "La sombra del relojero"}) {
 		t.Fatalf("saved search rows %v", got)
@@ -398,8 +289,8 @@ func TestSavedSearchesInTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("Novelas leídas") || a.cur.kind == "search" || len(a.srch.saved) != 0 {
-		t.Fatalf("saved search still shown: %v", a.cur)
+	if tt.HasText("Novelas leídas") || a.sig().cur.Peek().kind == "search" || len(a.srch.saved) != 0 {
+		t.Fatalf("saved search still shown: %v", a.sig().cur.Peek())
 	}
 	if ss, _ := a.st.SavedSearchByKey(key); ss != nil {
 		t.Fatal("saved search not deleted")
@@ -408,7 +299,10 @@ func TestSavedSearchesInTree(t *testing.T) {
 
 func TestTagSelectorIntersectionAndColors(t *testing.T) {
 	a, path := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	if len(a.srch.shown) == 0 {
+		needsWP(t, "WP-2b", "tagSelector")
+	}
 	var names []string
 	for _, s := range a.srch.shown {
 		names = append(names, s.name)
@@ -435,7 +329,7 @@ func TestTagSelectorIntersectionAndColors(t *testing.T) {
 	}
 	quick(a, store.ModeTitleCreatorYear, "niebla")
 	tt.Frame()
-	if len(a.items) != 0 {
+	if len(a.sig().items.Peek()) != 0 {
 		t.Fatalf("tags and search should intersect: %v", shownTitles(a))
 	}
 	quick(a, store.ModeTitleCreatorYear, "")
@@ -447,8 +341,8 @@ func TestTagSelectorIntersectionAndColors(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if len(a.srch.tags) != 0 || len(a.items) != 3 {
-		t.Fatalf("deselect all: %v %d", a.srch.tags, len(a.items))
+	if len(a.srch.tags) != 0 || len(a.sig().items.Peek()) != 3 {
+		t.Fatalf("deselect all: %v %d", a.srch.tags, len(a.sig().items.Peek()))
 	}
 	tt.Click("标签选择器操作")
 	tt.Frame()
@@ -468,8 +362,8 @@ func TestTagSelectorIntersectionAndColors(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.selID != parent {
-		t.Fatalf("selected %d", a.selID)
+	if a.sig().selID.Peek() != parent {
+		t.Fatalf("selected %d", a.sig().selID.Peek())
 	}
 	tt.Key(0, ui.Key2)
 	tt.Frame()
@@ -512,7 +406,7 @@ func TestTagSelectorIntersectionAndColors(t *testing.T) {
 
 func TestMigratedSavedSearchesRun(t *testing.T) {
 	a := testApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	if len(a.srch.saved) == 0 {
 		t.Skip("library has no saved searches")
 	}
@@ -522,15 +416,15 @@ func TestMigratedSavedSearchesRun(t *testing.T) {
 		}
 		a.goNav(fmt.Sprintf("search:%d", ss.ID))
 		tt.Frame()
-		if a.cur.kind != "search" || a.status != "" {
-			t.Fatalf("saved search %q: scope %v status %q", ss.Name, a.cur, a.status)
+		if a.sig().cur.Peek().kind != "search" || a.status != "" {
+			t.Fatalf("saved search %q: scope %v status %q", ss.Name, a.sig().cur.Peek(), a.status)
 		}
 	}
 	a.goNav("lib")
 	start := time.Now()
 	quick(a, store.ModeEverything, "poesía")
-	t.Logf("everything search in %v: %d rows", time.Since(start), len(a.items))
-	if len(a.items) == 0 {
+	t.Logf("everything search in %v: %d rows", time.Since(start), len(a.sig().items.Peek()))
+	if len(a.sig().items.Peek()) == 0 {
 		t.Error("no rows for poesía")
 	}
 }

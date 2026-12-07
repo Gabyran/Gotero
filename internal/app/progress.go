@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -51,7 +49,7 @@ func (a *App) progressTitleEnabled() bool {
 func (a *App) setProgressTitleEnabled(on bool) {
 	a.prog.titleLoaded, a.prog.titleLine = true, on
 	a.setBoolPref(prefProgressTitle, on)
-	a.invalidate()
+	a.refreshRows()
 }
 
 func (a *App) progressUse() *progressState {
@@ -158,7 +156,7 @@ func (a *App) progressPut(r store.ReadProgress) {
 	}
 	p.tab[r.Item] = e
 	if !had || e.Pct > old.Pct {
-		a.invalidate()
+		a.refreshRows()
 	}
 	if e.Pct >= 100 {
 		a.statusAutoDone(owner)
@@ -205,16 +203,16 @@ func (a *App) tabProgress(id int64) (progressEntry, bool) {
 }
 
 func (a *App) progressReload() {
-	a.loadProgress(a.items)
+	a.loadProgress(a.sig().items.Peek())
 	if a.sortKeyFor(a.sort) == progressKind {
-		keep := a.selID
-		a.sortRows(a.items)
-		a.setItems(a.items)
+		keep := a.sig().selID.Peek()
+		a.sortRows(a.sig().items.Peek())
+		a.setItems(a.sig().items.Peek())
 		if i, ok := a.index[keep]; ok {
 			a.selectItem(i)
 		}
 	}
-	a.invalidate()
+	a.refreshRows()
 }
 
 func (a *App) markProgressDone(ids []int64) {
@@ -311,12 +309,8 @@ func (a *App) progressMenuItems(b *itemMenuBuild, ids []int64) {
 		return
 	}
 	b.Separator()
-	if b.Item("标为已读完").Chosen() {
-		a.afterBuild(func() { a.markProgressDone(ids) })
-	}
-	if b.Item("清除阅读进度").Chosen() {
-		a.afterBuild(func() { a.clearProgress(ids) })
-	}
+	b.Item("标为已读完").OnClick(func() { a.markProgressDone(ids) })
+	b.Item("清除阅读进度").OnClick(func() { a.clearProgress(ids) })
 }
 
 func (r *nativeReader) progressSaved(v savedView) {

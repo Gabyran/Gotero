@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,6 +6,6 @@ import (
 
 func layoutApp(t *testing.T) *App {
 	t.Helper()
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	return a
 }

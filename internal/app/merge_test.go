@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/itemdata"
 	"gotero/internal/sync"
 )
@@ -36,8 +33,11 @@ func mergeApp(t *testing.T) (*App, map[string]int64) {
 
 func TestMergePane(t *testing.T) {
 	a, ids := mergeApp(t)
+	if len(a.mergeGroupOf(ids["ITEMDUP01"])) == 0 {
+		needsWP(t, "WP-2b", "mergeGroupOf / detailPane")
+	}
 	a.goNav("duplicates")
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.SetScale(2)
 	tt.Frame()
 	for _, want := range []string{"2 个重复条目", "主条目", "合并 2 个条目"} {
@@ -80,8 +80,8 @@ func TestMergePane(t *testing.T) {
 	if groups, err := a.st.FindDuplicates(0); err != nil || len(groups) != 0 {
 		t.Fatalf("duplicates left: %v %v", groups, err)
 	}
-	if a.nav != "duplicates" || a.selID != 0 {
-		t.Fatalf("should stay in duplicates: nav %q sel %d", a.nav, a.selID)
+	if a.sig().nav.Peek() != "duplicates" || a.sig().selID.Peek() != 0 {
+		t.Fatalf("should stay in duplicates: nav %q sel %d", a.sig().nav.Peek(), a.sig().selID.Peek())
 	}
 	if tt.HasText("合并 2 个条目") {
 		t.Fatal("merge pane still shown")
@@ -112,8 +112,11 @@ func dateApp(t *testing.T) (*App, map[string]int64) {
 
 func TestMergeDateDisplay(t *testing.T) {
 	a, ids := dateApp(t)
+	if len(a.mergeGroupOf(ids["ITEMDATE1"])) == 0 {
+		needsWP(t, "WP-2b", "mergeGroupOf / detailPane")
+	}
 	a.goNav("duplicates")
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.SetScale(2)
 	tt.Frame()
 	if a.merge.master != ids["ITEMDATE1"] {

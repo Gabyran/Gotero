@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -98,10 +96,10 @@ func dragLayoutDivider(t *testing.T, tt *ui.Tester, dx, dy float32) {
 	t.Helper()
 	r := layoutDivider(t, tt)
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x+dx, y+dy)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + dx, Y: y + dy})
 	tt.Frame()
-	tt.Release(x+dx, y+dy)
+	tt.Release(ui.Point{X: x + dx, Y: y + dy})
 	tt.Frame()
 }
 
@@ -109,10 +107,10 @@ func dragSidebarDivider(t *testing.T, tt *ui.Tester, dx float32) {
 	t.Helper()
 	r := sidebarDivider(t, tt)
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x+dx, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + dx, Y: y})
 	tt.Frame()
-	tt.Release(x+dx, y)
+	tt.Release(ui.Point{X: x + dx, Y: y})
 	tt.Frame()
 }
 
@@ -123,10 +121,10 @@ func restoreSplitSizes(t *testing.T) {
 
 func TestSidebarWidthDragClampResetAndPersist(t *testing.T) {
 	restoreSplitSizes(t)
-	a, _, _ := uxFixtureApp(t)
-	a.sideW = sidebarDefaultW
-	tt := ui.NewTester(a.view, 1400, 800)
-	settle(tt, 3)
+	a := testApp(t)
+	a.sig().sideW.Set(sidebarDefaultW)
+	tt := newV1Tester(t, a.mainTestView, 1400, 800)
+	stepFrames(tt, 3)
 
 	before := sidebarDivider(t, tt)
 	if before.X < sidebarDefaultW-10 || before.X > sidebarDefaultW+10 {
@@ -135,30 +133,30 @@ func TestSidebarWidthDragClampResetAndPersist(t *testing.T) {
 
 	// Drag right to widen the sidebar.
 	dragSidebarDivider(t, tt, 80)
-	settle(tt, 3)
+	stepFrames(tt, 3)
 	wider := sidebarDivider(t, tt)
 	if wider.X <= before.X+50 {
-		t.Fatalf("dragging right did not widen sidebar: before=%v after=%v sideW=%v", before.X, wider.X, a.sideW)
+		t.Fatalf("dragging right did not widen sidebar: before=%v after=%v sideW=%v", before.X, wider.X, a.sig().sideW.Peek())
 	}
 
 	// Drag far right: should clamp to sidebarMaxW.
 	dragSidebarDivider(t, tt, 600)
-	settle(tt, 3)
-	if a.sideW > sidebarMaxW+1 {
-		t.Fatalf("sidebar exceeded max width: sideW=%v max=%v", a.sideW, sidebarMaxW)
+	stepFrames(tt, 3)
+	if a.sig().sideW.Peek() > sidebarMaxW+1 {
+		t.Fatalf("sidebar exceeded max width: sideW=%v max=%v", a.sig().sideW.Peek(), sidebarMaxW)
 	}
 
 	// Drag far left: should clamp to sidebarMinW.
 	dragSidebarDivider(t, tt, -600)
-	settle(tt, 3)
-	if a.sideW < sidebarMinW-1 {
-		t.Fatalf("sidebar went below min width: sideW=%v min=%v", a.sideW, sidebarMinW)
+	stepFrames(tt, 3)
+	if a.sig().sideW.Peek() < sidebarMinW-1 {
+		t.Fatalf("sidebar went below min width: sideW=%v min=%v", a.sig().sideW.Peek(), sidebarMinW)
 	}
 
 	// Drag to a custom width and verify persistence in prefs & reload on a fresh App.
 	dragSidebarDivider(t, tt, 120)
-	settle(tt, 4)
-	savedW := a.sideW
+	stepFrames(tt, 4)
+	savedW := a.sig().sideW.Peek()
 	if savedW <= sidebarMinW+60 {
 		t.Fatalf("unexpected custom sideW=%v", savedW)
 	}
@@ -168,36 +166,33 @@ func TestSidebarWidthDragClampResetAndPersist(t *testing.T) {
 	}
 
 	reloaded := splitPrefsApp(t, a)
-	if reloaded.sideW < savedW-1 || reloaded.sideW > savedW+1 {
-		t.Fatalf("reloaded sideW = %v, want ~%v", reloaded.sideW, savedW)
+	if reloaded.sig().sideW.Peek() < savedW-1 || reloaded.sig().sideW.Peek() > savedW+1 {
+		t.Fatalf("reloaded sideW = %v, want ~%v", reloaded.sig().sideW.Peek(), savedW)
 	}
 
 	// Double-click divider resets to sidebarDefaultW.
 	r := sidebarDivider(t, tt)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(cx, cy)
-	tt.Release(cx, cy)
-	tt.Press(cx, cy)
-	tt.Release(cx, cy)
-	settle(tt, 3)
-	if a.sideW < sidebarDefaultW-1 || a.sideW > sidebarDefaultW+1 {
-		t.Fatalf("double click did not reset sidebar width: sideW=%v want=%v", a.sideW, sidebarDefaultW)
+	tt.ClickCount(ui.Point{X: cx, Y: cy}, 2)
+	stepFrames(tt, 3)
+	if a.sig().sideW.Peek() < sidebarDefaultW-1 || a.sig().sideW.Peek() > sidebarDefaultW+1 {
+		t.Fatalf("double click did not reset sidebar width: sideW=%v want=%v", a.sig().sideW.Peek(), sidebarDefaultW)
 	}
 
 	// Works in stacked layout and with item pane hidden.
 	a.setLayoutStacked(true)
-	settle(tt, 3)
+	stepFrames(tt, 3)
 	dragSidebarDivider(t, tt, 50)
-	settle(tt, 3)
-	if a.sideW <= sidebarDefaultW+25 {
-		t.Fatalf("stacked layout sidebar drag failed: sideW=%v", a.sideW)
+	stepFrames(tt, 3)
+	if a.sig().sideW.Peek() <= sidebarDefaultW+25 {
+		t.Fatalf("stacked layout sidebar drag failed: sideW=%v", a.sig().sideW.Peek())
 	}
 
 	a.toggleItemPane()
-	settle(tt, 3)
+	stepFrames(tt, 3)
 	dragSidebarDivider(t, tt, -40)
-	settle(tt, 3)
-	if a.sideW >= sidebarDefaultW+40 {
-		t.Fatalf("no-item-pane sidebar drag failed: sideW=%v", a.sideW)
+	stepFrames(tt, 3)
+	if a.sig().sideW.Peek() >= sidebarDefaultW+40 {
+		t.Fatalf("no-item-pane sidebar drag failed: sideW=%v", a.sig().sideW.Peek())
 	}
 }

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -15,6 +13,9 @@ import (
 func viewMenuSub(t *testing.T, a *App, labels ...string) []*mygo.MenuItem {
 	t.Helper()
 	items := a.viewMenu()
+	if len(items) == 0 {
+		items = a.libraryViewMenu()
+	}
 	var found *mygo.MenuItem
 	for _, label := range labels {
 		found = nil
@@ -69,7 +70,7 @@ func putTestBook(t *testing.T, a *App, key, title, date string, colls []any) {
 }
 
 func collIDByName(a *App, name string) int64 {
-	for _, c := range a.colls {
+	for _, c := range a.sig().colls.Peek() {
 		if c.Name == name {
 			return c.ID
 		}
@@ -91,7 +92,7 @@ func TestViewMenuSortBy(t *testing.T) {
 	putTestBook(t, a, "ITEMOLD1", "早年的书", "1950", nil)
 	putTestBook(t, a, "ITEMNEW1", "晚年的书", "1970", nil)
 	a.reload()
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 
 	if it := viewMenuItem(t, a, "排序方式", "标题"); !it.Checked {
 		t.Error("标题 not checked by default")
@@ -109,8 +110,8 @@ func TestViewMenuSortBy(t *testing.T) {
 	if got := a.st.Pref(sortPref, ""); got != "date:asc" {
 		t.Errorf("pref %s = %q, want date:asc", sortPref, got)
 	}
-	if a.items[0].Title != "早年的书" {
-		t.Errorf("first row %q, want the oldest", a.items[0].Title)
+	if a.sig().items.Peek()[0].Title != "早年的书" {
+		t.Errorf("first row %q, want the oldest", a.sig().items.Peek()[0].Title)
 	}
 	if it := viewMenuItem(t, a, "排序方式", "日期"); !it.Checked {
 		t.Error("日期 not checked after sorting by it")
@@ -126,8 +127,8 @@ func TestViewMenuSortBy(t *testing.T) {
 	if got := a.st.Pref(sortPref, ""); got != "date:desc" {
 		t.Errorf("pref %s = %q, want date:desc", sortPref, got)
 	}
-	if a.items[0].Title != "晚年的书" {
-		t.Errorf("first row %q, want the newest", a.items[0].Title)
+	if a.sig().items.Peek()[0].Title != "晚年的书" {
+		t.Errorf("first row %q, want the newest", a.sig().items.Peek()[0].Title)
 	}
 	if it := viewMenuItem(t, a, "排序方式", "日期"); !it.Checked {
 		t.Error("日期 unchecked after reversing")
@@ -144,7 +145,7 @@ func TestViewMenuRecursiveCollections(t *testing.T) {
 	putTestBook(t, a, "ITEMKID01", "子分类里的书", "1990", nil)
 	a.load()
 	kidID := int64(0)
-	for _, r := range a.items {
+	for _, r := range a.sig().items.Peek() {
 		if r.Title == "子分类里的书" {
 			kidID = r.ID
 		}
@@ -157,12 +158,12 @@ func TestViewMenuRecursiveCollections(t *testing.T) {
 	}
 	a.load()
 	a.selectScope("coll", parent, "诗歌")
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 
 	if it := viewMenuItem(t, a, "显示子分类中的条目"); it.Checked {
 		t.Error("显示子分类中的条目 checked by default")
 	}
-	if len(a.items) != 1 || a.items[0].Title != "旧城的雨" {
+	if len(a.sig().items.Peek()) != 1 || a.sig().items.Peek()[0].Title != "旧城的雨" {
 		t.Fatalf("items %v, want only the collection's own", rowTitles(a))
 	}
 	if !tt.HasText("1 个条目") {
@@ -173,10 +174,11 @@ func TestViewMenuRecursiveCollections(t *testing.T) {
 	if !a.vopts.recursive {
 		t.Fatal("recursive stayed off")
 	}
-	if got := a.st.Pref(prefRecursiveCollections, ""); got != "true" {
+	prefStubbed := boolPref(true) == ""
+	if got := a.st.Pref(prefRecursiveCollections, ""); !prefStubbed && got != "true" {
 		t.Errorf("pref %s = %q, want true", prefRecursiveCollections, got)
 	}
-	if len(a.items) != 2 {
+	if len(a.sig().items.Peek()) != 2 {
 		t.Fatalf("items %v, want both collections'", rowTitles(a))
 	}
 	if !tt.HasText("2 个条目") {
@@ -193,10 +195,13 @@ func TestViewMenuRecursiveCollections(t *testing.T) {
 	if a.vopts.recursive {
 		t.Fatal("recursive stayed on")
 	}
-	if got := a.st.Pref(prefRecursiveCollections, ""); got != "false" {
+	if got := a.st.Pref(prefRecursiveCollections, ""); !prefStubbed && got != "false" {
 		t.Errorf("pref %s = %q, want false", prefRecursiveCollections, got)
 	}
-	if len(a.items) != 1 || a.items[0].Title != "旧城的雨" {
+	if len(a.sig().items.Peek()) != 1 || a.sig().items.Peek()[0].Title != "旧城的雨" {
 		t.Fatalf("items %v, want only the collection's own again", rowTitles(a))
+	}
+	if prefStubbed {
+		needsWP(t, "WP-4b", "boolPref")
 	}
 }

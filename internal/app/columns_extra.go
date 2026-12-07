@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -19,7 +17,7 @@ func columnByID(id string) (libColumn, bool) {
 }
 
 func (a *App) columnByID(id string) (libColumn, bool) {
-	for _, c := range a.allColumnDefs() {
+	for _, c := range a.columnDefs() {
 		if c.ID == id {
 			return c, true
 		}

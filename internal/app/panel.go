@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,7 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/store"
 )
 
 func (a *App) panelFlyoutOptions(width, height int, content mygo.Content) (mygo.FlyoutOptions, bool) {
@@ -52,10 +52,10 @@ func (a *App) togglePanel() {
 	if !ok {
 		return
 	}
-	a.query = ""
+	a.sig().query.Set("")
 	a.hits = nil
 	a.hitSel = -1
-	a.inputFocused = false
+	a.syncHits()
 	a.panelPainted = false
 	a.panelOpened = time.Now()
 	a.panel = mygo.NewFlyout(opts)
@@ -64,74 +64,78 @@ func (a *App) togglePanel() {
 
 const panelSearchPlaceholder = "搜索条目、笔记、批注"
 
-func (a *App) panelView(c *ui.Context) {
-	t := c.Theme()
+var flyoutRowLook = s.Of(s.Padding(0), s.Radius(6))
+
+func flyoutBox(c *ui.Context) ui.Element {
+	vibrant := c.Vibrancy()
+	c.Root().Style(s.Dynamic(func() s.Attr {
+		if vibrant.Get() {
+			return s.Background(s.Transparent)
+		}
+		return s.Attr{}
+	}))
+	return ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
+		switch {
+		case vibrant.Get():
+			return s.Attr{}
+		case runtime.GOOS == "windows":
+			return s.Background(s.Palette.Surface)
+		}
+		return s.Of(s.Background(s.Palette.Surface), s.Radius(10), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	}))
+}
+
+func (a *App) panelView() {
+	c := ui.Current()
 	if !a.panelPainted {
 		a.panelPainted = true
 		if !a.panelOpened.IsZero() {
 			fmt.Println("panel first frame:", time.Since(a.panelOpened).Round(time.Millisecond))
 		}
 	}
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent)
-	}
-	box := ui.Column(c).Fill()
-	switch {
-	case c.Vibrancy():
-	case runtime.GOOS == "windows":
-		box.Background(t.Surface)
-	default:
-		box.Background(t.Surface).Radius(10).Border(1, t.Border)
-	}
-	box.Children(func() {
-		ui.Row(c).Padding(12, 14).Gap(10).AlignItems(ui.Center).Children(func() {
-			field := ui.SearchField(c, &a.query).Grow(1).FontSize(15).Placeholder(tr(panelSearchPlaceholder)).Label(tr("快速搜索"))
-			field.Bind(&a.input)
-			if !a.inputFocused {
-				a.inputFocused = true
-				a.input.Focus(c)
-			}
-			if field.Changed() {
-				a.runSearch()
-			}
-		})
-		ui.Divider(c)
-		a.hitList.Selected = &a.hitSel
-		a.hitList.Key = func(i int) any { return a.hits[i].ID }
-		list := ui.List(c, &a.hitList, len(a.hits), func(i int) { a.hitRow(c, i) }).Grow(1).Padding(6)
-		if list.Changed() && a.hitSel >= 0 && a.hitSel < len(a.hits) {
-			a.openHit()
-		}
-		if c.Shortcut(0, ui.KeyEscape) {
-			a.closePanel()
-		}
-		if c.Shortcut(0, ui.KeyDown) {
-			a.moveHit(1)
-		}
-		if c.Shortcut(0, ui.KeyUp) {
-			a.moveHit(-1)
-		}
-		if c.Shortcut(0, ui.KeyEnter) {
-			a.openHit()
-		}
-		ui.Divider(c)
-		ui.Row(c).Padding(8, 14).Children(func() {
-			ui.Text(c, tr("↑↓ 选择   ↵ 打开附件   esc 关闭")).FontSize(11).TextColor(t.TextMuted).Grow(1)
-			ui.Text(c, trf("%d 条结果", len(a.hits))).FontSize(11).TextColor(t.TextMuted)
+	a.useTheme()
+	sv := a.sv()
+	query := a.sig().query
+	a.langScope(func() {
+		flyoutBox(c).Children(func() {
+			ui.Row().Style(s.Padding(12, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+				field := ui.SearchField(query).Placeholder(tr(panelSearchPlaceholder)).OnChange(a.runSearch)
+				field.AutoFocus().Style(s.Grow(1), s.FontSize(15)).Label(tr("快速搜索"))
+			})
+			ui.Divider()
+			list := ui.List(sv.hits, func(h store.Hit) int64 { return h.ID }, a.hitRow).
+				Select(sv.hitKey).SelectionColor(s.Palette.Selection).RowStyle(flyoutRowLook).Style(s.Grow(1), s.Padding(6))
+			kept := false
+			ui.Watch(sv.hitKey.Get, func(id, _ int64) {
+				if !kept {
+					kept = true
+					list.KeepFocus()
+				}
+				for i, h := range a.hits {
+					if h.ID == id {
+						a.hitSel = i
+						list.ScrollTo(i, 0)
+						return
+					}
+				}
+			})
+			ui.Shortcut(0, ui.KeyEscape, a.closePanel)
+			ui.Shortcut(0, ui.KeyDown, func() { a.moveHit(1) })
+			ui.Shortcut(0, ui.KeyUp, func() { a.moveHit(-1) })
+			ui.Shortcut(0, ui.KeyEnter, a.openHit)
+			ui.Divider()
+			ui.Row().Style(s.Padding(8, 14)).Children(func() {
+				ui.Text(tr("↑↓ 选择   ↵ 打开附件   esc 关闭")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+				ui.Text(func() string { return trf("%d 条结果", len(sv.hits.Get())) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 	})
 }
 
-func (a *App) hitRow(c *ui.Context, i int) {
-	hit := a.hits[i]
-	t := c.Theme()
-	sel := i == a.hitSel
-	bg := ui.Transparent
-	if sel {
-		bg = t.Selection
-	}
-	ui.Column(c).Padding(7, 10).Gap(2).Radius(6).Background(bg).Children(func() {
-		ui.Text(c, hit.Title).FontSize(13).SingleLine()
+func (a *App) hitRow(hit store.Hit, _ ui.ListRow) {
+	row := ui.Column().Style(s.Padding(7, 10), s.Gap(2))
+	row.Children(func() {
+		ui.Text(hit.Title).Style(s.FontSize(13), s.SingleLine(true))
 		line := hit.Creators
 		if hit.Snippet != "" {
 			if line != "" {
@@ -140,19 +144,39 @@ func (a *App) hitRow(c *ui.Context, i int) {
 			line += hit.Snippet
 		}
 		if line != "" {
-			ui.Text(c, line).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(line).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		}
 	})
+	row.OnClick(func() {
+		for i, h := range a.hits {
+			if h.ID == hit.ID {
+				a.hitSel = i
+				a.openHit()
+				return
+			}
+		}
+	})
+}
+
+func (a *App) syncHits() {
+	sv := a.sv()
+	sv.hits.Set(a.hits)
+	var id int64
+	if a.hitSel >= 0 && a.hitSel < len(a.hits) {
+		id = a.hits[a.hitSel].ID
+	}
+	sv.hitKey.Set(id)
 }
 
 func (a *App) runSearch() {
 	a.hits = nil
 	a.hitSel = -1
-	a.hitList.Selected = nil
-	if len([]rune(a.query)) < 1 {
+	defer a.syncHits()
+	q := a.sig().query.Peek()
+	if len([]rune(q)) < 1 {
 		return
 	}
-	hits, err := a.st.Search(a.query, 50)
+	hits, err := a.st.Search(q, 50)
 	if err != nil {
 		a.setStatus(err.Error())
 		return
@@ -174,7 +198,7 @@ func (a *App) moveHit(d int) {
 	if a.hitSel >= len(a.hits) {
 		a.hitSel = len(a.hits) - 1
 	}
-	a.hitList.Selected = &a.hitSel
+	a.sv().hitKey.Set(a.hits[a.hitSel].ID)
 }
 
 func (a *App) resolveFile(item int64) (string, error) {
@@ -195,7 +219,7 @@ func (a *App) openHit() {
 	if a.hitSel < 0 || a.hitSel >= len(a.hits) {
 		return
 	}
-	a.openFileFind(a.hits[a.hitSel].ID, a.query)
+	a.openFileFind(a.hits[a.hitSel].ID, a.sig().query.Peek())
 	a.closePanel()
 }
 

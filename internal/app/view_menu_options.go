@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -109,7 +107,7 @@ func (a *App) setNoteFontSize(size int) {
 	if err := a.st.SetPref(prefNoteFontSize, strconv.Itoa(size)); err != nil {
 		a.logf("note font size pref: %v", err)
 	}
-	a.invalidate()
+	a.restyle()
 	a.viewMenuChanged()
 }
 
@@ -157,7 +155,7 @@ func (a *App) setUIDensity(density string) {
 	if err := a.st.SetPref(prefUIDensity, density); err != nil {
 		a.logf("ui density pref: %v", err)
 	}
-	a.invalidate()
+	a.restyle()
 	a.viewMenuChanged()
 }
 
@@ -220,7 +218,7 @@ func (a *App) setFontSize(v string) {
 	if err := a.st.SetPref(prefFontSize, n); err != nil {
 		a.logf("font size pref: %v", err)
 	}
-	a.invalidate()
+	a.restyle()
 	a.viewMenuChanged()
 }
 
@@ -233,7 +231,7 @@ func columnMenuLabel(c libColumn) string {
 
 func (a *App) columnPickerMenu() []*mygo.MenuItem {
 	var shown, more []*mygo.MenuItem
-	for _, c := range a.allColumnDefs() {
+	for _, c := range a.columnDefs() {
 		label := columnMenuLabel(c)
 		if label == "" {
 			continue
@@ -275,10 +273,9 @@ func (a *App) setSortColumn(col string) {
 	if key == a.sort {
 		desc = !a.desc
 	}
-	keep := a.selID
+	keep := a.sig().selID.Peek()
 	a.sort, a.desc = key, desc
-	a.sortBy = ui.SortOrder{Column: key, Descending: desc}
-	a.sortSeen = a.sortBy
+	a.setSortOrder(ui.SortOrder{Column: key, Descending: desc})
 	if a.subSort == key {
 		a.subSort = ""
 	}
@@ -295,7 +292,7 @@ func (a *App) toggleRecursiveCollections() {
 	if err := a.st.SetPref(prefRecursiveCollections, boolPref(a.vopts.recursive)); err != nil {
 		a.logf("recursive collections pref: %v", err)
 	}
-	keep := a.selID
+	keep := a.sig().selID.Peek()
 	a.reload()
 	if i, ok := a.index[keep]; ok {
 		a.selectItem(i)
