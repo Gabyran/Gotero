@@ -13,6 +13,7 @@ import (
 func settingsTester(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	a := st2cApp(t)
+	a.plugins = nil
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
 	}

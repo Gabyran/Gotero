@@ -84,7 +84,7 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 				label: "改变上级条目…",
 				build: func() {
 					m.Item(tr("改变上级条目…")).ID("改变上级条目…").Disabled(!a.canChangeParent(ids)).OnClick(func() {
-						a.afterBuild(func() { a.openChangeParent(ids) })
+						a.openChangeParent(ids)
 					})
 				},
 			},

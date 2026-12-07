@@ -44,6 +44,7 @@ var wp2bSectionIcons = map[int]string{
 type detailModeKey struct {
 	kind     string
 	id       int64
+	selID    int64
 	itemType string
 	editable bool
 }
@@ -144,19 +145,23 @@ func (a *App) detailPane() {
 
 	modeFn := func() detailModeKey {
 		d := a.sig().detail.Get()
+		sel := a.sig().selID.Get()
 		cur := a.sig().cur.Get()
 		pvMode := ps.mode.Get()
 		if d == nil {
-			return detailModeKey{kind: "empty"}
-		}
-		if d.Type != "note" && d.Type != "annotation" && pvMode == 1 {
-			return detailModeKey{kind: "preview", id: d.ID, itemType: d.Type}
+			return detailModeKey{kind: "empty", selID: sel}
 		}
 		editable := a.st != nil && !d.Deleted && cur.id != store.CollTrash
-		if d.Type == "attachment" {
-			return detailModeKey{kind: "att", id: d.ID, itemType: d.Type, editable: editable}
+		if nid := a.noteID(); nid != 0 {
+			return detailModeKey{kind: "note", id: nid, selID: sel, itemType: "note", editable: editable}
 		}
-		return detailModeKey{kind: "item", id: d.ID, itemType: d.Type, editable: editable}
+		if d.Type != "note" && d.Type != "annotation" && pvMode == 1 {
+			return detailModeKey{kind: "preview", id: d.ID, selID: sel, itemType: d.Type}
+		}
+		if d.Type == "attachment" {
+			return detailModeKey{kind: "att", id: d.ID, selID: sel, itemType: d.Type, editable: editable}
+		}
+		return detailModeKey{kind: "item", id: d.ID, selID: sel, itemType: d.Type, editable: editable}
 	}
 
 	ui.Watch(modeFn, func(mk, _ detailModeKey) {

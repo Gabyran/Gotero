@@ -709,7 +709,7 @@
       "id": "WP-4a",
       "title": "笔记编辑器、笔记中心、知识图谱、矩阵对比与 XPI 插件视图渲染",
       "wave": 4,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-2a",

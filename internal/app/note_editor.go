@@ -200,10 +200,13 @@ func (a *App) flushNotePost(c *ui.Context) {
 		e.cancelAt()
 		e.cancelAt = nil
 	}
-	if err := e.save(a.st, a.noteHub()); err != nil {
+	if err := e.saveQuiet(a.st, a.noteHub()); err != nil {
 		if c != nil {
 			msg := "笔记保存失败：" + err.Error()
-			c.Post(func() { a.setStatus(msg) })
+			c.Post(func() {
+				e.syncSignals()
+				a.setStatus(msg)
+			})
 		}
 		return
 	}
@@ -243,10 +246,6 @@ func (a *App) noteSavedModel(id int64, html string) {
 		if d.ID == id {
 			d.Title = title
 		}
-		if a.bl.id == d.ID {
-			a.bl.id = 0
-			a.loadBacklinks(d.ID)
-		}
 		for i := range d.Notes {
 			if d.Notes[i].ID == id {
 				d.Notes[i].Title, d.Notes[i].Text = title, model.StripHTML(html)
@@ -259,6 +258,10 @@ func (a *App) noteSavedNotify(id int64) {
 	items := a.sig().items.Peek()
 	a.sig().items.Set(slices.Clone(items))
 	if d := a.sig().detail.Peek(); d != nil {
+		if a.bl.id == d.ID {
+			a.bl.id = 0
+			a.loadBacklinks(d.ID)
+		}
 		a.sig().detail.Set(d)
 	}
 	_ = id
@@ -922,6 +925,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 				u := strings.TrimSpace(es.linkURL.Peek())
 				e.linkURL = u
 				doc.SetLink(u)
+				e.onEditorChange(ui.Current())
 				e.closeLinkPopover()
 			}
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -932,6 +936,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 				ui.Show(func() bool { return linkOn.Get() }, func() {
 					ui.Button(tr("断开链接")).Key("note-link-unlink").OnClick(func() {
 						doc.SetLink("")
+						e.onEditorChange(ui.Current())
 						e.closeLinkPopover()
 					})
 				})

@@ -83,26 +83,28 @@ func loadNoteEditor(st *store.Store, hub *noteHub, id int64) *noteEditor {
 }
 
 func (e *noteEditor) save(st *store.Store, hub *noteHub) error {
+	err := e.saveQuiet(st, hub)
+	e.syncSignals()
+	return err
+}
+
+func (e *noteEditor) saveQuiet(st *store.Store, hub *noteHub) error {
 	e.dirty = false
 	if e.note.ReadOnly || e.viewOnly {
-		e.syncSignals()
 		return nil
 	}
-	html := e.note.HTML(e.doc.Text())
+	html := e.note.HTML(ui.Untrack(e.doc.Text))
 	if html == e.saved {
-		e.syncSignals()
 		return nil
 	}
 	if err := st.SaveNote(e.id, html); err != nil {
 		e.failed = err.Error()
-		e.syncSignals()
 		return err
 	}
 	e.saved, e.failed = html, ""
 	e.modified = time.Now().UTC().Format("2006-01-02 15:04:05")
 	hub.saved(e.id, html, e)
 	e.rev = hub.rev
-	e.syncSignals()
 	return nil
 }
 

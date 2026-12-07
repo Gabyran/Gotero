@@ -852,8 +852,8 @@ func (a *App) choose(id int64) {
 		if i, ok := a.index[k.Parent]; ok {
 			a.selectItem(i)
 		}
-		sg.selID.Set(id)
 		a.focusKid, a.selDirty = id, false
+		sg.selID.Set(id)
 		if !k.Note {
 			a.selectAttachment(id)
 		}
