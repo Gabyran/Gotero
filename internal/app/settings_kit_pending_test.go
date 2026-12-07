@@ -1,9 +1,8 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -131,7 +130,7 @@ func TestSettingsGeneralUsesSwitchesNotCheckboxes(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.loadStyles()
-	tt := ui.NewTester(a.settingsView, 760, 960)
+	tt := newV1Tester(t, a.settingsView, 760, 960)
 	tt.Frame()
 
 	if tt.HasText("配色方案") {
@@ -184,7 +183,7 @@ func TestSettingsColorSchemeMovedToAppearance(t *testing.T) {
 		t.Fatalf("appearance pane missing 配色方案: %v", tt.Texts())
 	}
 	for _, preset := range []string{"墨蓝", "黛青", "松绿", "赭石", "紫檀", "石墨"} {
-		if _, ok := tt.Access(preset); !ok {
+		if _, ok := tt.AccessNamed(preset); !ok {
 			t.Fatalf("missing ink accent preset %q", preset)
 		}
 	}
@@ -213,7 +212,7 @@ func TestWP1Screenshots(t *testing.T) {
 	if os.Getenv("GOTERO_WP1_SHOTS") == "" {
 		t.Skip("set GOTERO_WP1_SHOTS=1 to write WP-1 verification screenshots")
 	}
-	outDir := uxShotsOutDir(t)
+	outDir := filepath.Join("..", "..", "screenshots")
 
 	a := prefsTestApp(t)
 	if err := a.installBundledStyles(); err != nil {
@@ -222,22 +221,14 @@ func TestWP1Screenshots(t *testing.T) {
 	a.loadStyles()
 
 	a.set.pane = paneGeneral
-	tt := uxNewTester(a.settingsView, 760, 560)
-	settle(tt, 2)
-	if err := tt.Click("常规"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp1-general-light.png")
+	tt := newV1Tester(t, a.settingsView, 760, 560)
+	tt.SetScale(2)
+	st2cShot(t, tt, outDir, "wp1-general-light.png")
 
 	tt.SetDark(true)
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp1-general-dark.png")
+	st2cShot(t, tt, outDir, "wp1-general-dark.png")
 
 	tt.SetDark(false)
-	if err := tt.Click("引用"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp1-cite-light.png")
+	st2cClick(t, tt, "引用")
+	st2cShot(t, tt, outDir, "wp1-cite-light.png")
 }

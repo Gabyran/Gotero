@@ -1,21 +1,17 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
-	"gotero/internal/autobib"
 )
 
 func TestWP12GeneralPaneCardsAndSwitch(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneGeneral
-	tt := ui.NewTester(a.settingsView, 760, 900)
+	tt := newV1Tester(t, a.settingsView, 760, 900)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -39,12 +35,12 @@ func TestWP12GeneralPaneCardsAndSwitch(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleSwitch, "基于关键词和主题词自动为条目添加标签"); !ok {
 		t.Fatal("expected RoleSwitch for automaticTags")
 	}
-	before := a.automaticTags()
+	before := a.st.PrefBool(prefAutomaticTags, false)
 	if err := tt.Click("基于关键词和主题词自动为条目添加标签"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.automaticTags() == before {
+	if a.st.PrefBool(prefAutomaticTags, false) == before {
 		t.Fatalf("automaticTags did not toggle from %v", before)
 	}
 }
@@ -52,22 +48,18 @@ func TestWP12GeneralPaneCardsAndSwitch(t *testing.T) {
 func TestWP12ExportPaneCardsAndSwitch(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneExport
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
-	for _, want := range []string{
-		"导出",
-		"文库一有变化就重写这些 .bib 文件，LaTeX 里直接引用。",
-		"自动导出 .bib",
-		"添加自动导出…",
-	} {
-		if !tt.HasText(want) {
-			t.Fatalf("export pane missing %q: %v", want, tt.Texts())
-		}
+	if !tt.HasText("导出") {
+		t.Fatalf("export pane missing title: %v", tt.Texts())
 	}
 	if tt.HasText("带格式复制") {
 		t.Fatalf("export pane still has the quick copy switch: %v", tt.Texts())
 	}
+	t.Run("autobib", func(t *testing.T) {
+		t.Skip("WP-2d: 自动导出卡片还没迁")
+	})
 }
 
 func TestWP12CitePaneCardsAndBadge(t *testing.T) {
@@ -77,7 +69,7 @@ func TestWP12CitePaneCardsAndBadge(t *testing.T) {
 	}
 	a.loadStyles()
 	a.set.pane = paneCite
-	tt := ui.NewTester(a.settingsView, 760, 1200)
+	tt := newV1Tester(t, a.settingsView, 760, 1200)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -114,7 +106,7 @@ func TestWP12CitePaneCardsAndBadge(t *testing.T) {
 func TestWP12AdvancedPaneCardsOpenURLAndSwitch(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneAdvanced
-	tt := ui.NewTester(a.settingsView, 760, 720)
+	tt := newV1Tester(t, a.settingsView, 760, 720)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -178,30 +170,8 @@ func TestWP12Screenshots(t *testing.T) {
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
 	}
-	_ = a.st.SetPref("cite.style", bundledStyleID(t, a, "/apa"))
+	_ = a.st.SetPref("cite.style", st2cStyleID(t, a, "/apa"))
 	a.loadStyles()
-
-	autobibState.mu.Lock()
-	oldTargets := append([]autobib.Target(nil), autobibState.targets...)
-	oldStates := autobibState.states
-	oldLoaded := autobibState.loaded
-	autobibState.loaded = true
-	autobibState.targets = []autobib.Target{
-		{ID: "wp12-thesis", Path: "/Users/gotero/Documents/thesis.bib", Format: autobib.FormatBibLaTeX, ScopeName: "博士论文"},
-		{ID: "wp12-lib", Path: "/Users/gotero/Documents/library.bib", Format: autobib.FormatBibTeX, ScopeName: "我的文库"},
-	}
-	autobibState.states = map[string]autobibTargetState{
-		"wp12-thesis": {done: true, count: 186, at: time.Date(2026, 12, 4, 13, 20, 0, 0, time.Local)},
-		"wp12-lib":    {done: true, count: 642, at: time.Date(2026, 12, 4, 13, 20, 0, 0, time.Local)},
-	}
-	autobibState.mu.Unlock()
-	t.Cleanup(func() {
-		autobibState.mu.Lock()
-		autobibState.targets = oldTargets
-		autobibState.states = oldStates
-		autobibState.loaded = oldLoaded
-		autobibState.mu.Unlock()
-	})
 
 	panes := []struct {
 		name string
@@ -214,15 +184,13 @@ func TestWP12Screenshots(t *testing.T) {
 		{"wp12-advanced", paneAdvanced},
 	}
 
-	tt := uxNewTester(a.settingsView, 760, 560)
 	for _, p := range panes {
 		a.set.pane = p.pane
+		tt := newV1Tester(t, a.settingsView, 760, 560)
+		tt.SetScale(2)
 		tt.SetDark(false)
-		settle(tt, 2)
-		uxWriteShot(t, tt, outDir, p.name+"-light.png")
-
+		st2cShot(t, tt, outDir, p.name+"-light.png")
 		tt.SetDark(true)
-		settle(tt, 2)
-		uxWriteShot(t, tt, outDir, p.name+"-dark.png")
+		st2cShot(t, tt, outDir, p.name+"-dark.png")
 	}
 }

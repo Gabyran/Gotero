@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -66,8 +64,8 @@ func TestInstallStyleFileValid(t *testing.T) {
 	if style.FileName != "install-valid.csl" {
 		t.Fatalf("filename = %q", style.FileName)
 	}
-	if want := `样式"安装测试样式"已成功安装。`; a.set.styleMsg != want {
-		t.Fatalf("styleMsg = %q, want %q", a.set.styleMsg, want)
+	if want, got := `样式"安装测试样式"已成功安装。`, a.setSig().styleMsg.Peek(); got != want {
+		t.Fatalf("styleMsg = %q, want %q", got, want)
 	}
 	tt.Frame()
 	if !tt.HasText("安装测试样式") {
@@ -131,7 +129,7 @@ func TestDeleteInstalledStyleFallsBack(t *testing.T) {
 	}
 
 	a.set.delStyle = id
-	a.set.delAsk = true
+	a.setSig().delAsk.Set(true)
 	tt.Frame()
 	if !tt.HasText(`您确定要删除样式"待删除样式"吗？`) {
 		t.Fatalf("delete prompt missing: %v", tt.Texts())
@@ -139,7 +137,7 @@ func TestDeleteInstalledStyleFallsBack(t *testing.T) {
 	if err := a.deleteStyle(id); err != nil {
 		t.Fatal(err)
 	}
-	a.set.delAsk = false
+	a.setSig().delAsk.Set(false)
 	tt.Frame()
 	if tt.HasText("待删除样式") {
 		t.Fatalf("deleted style still listed: %v", tt.Texts())

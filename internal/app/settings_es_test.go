@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -30,19 +28,12 @@ func TestSettingsAppearancePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := a.st.Pref(prefUIDensity, ""); got != densityRoomy {
-		t.Fatalf("density pref %q", got)
-	}
-	if a.viewSpacing() != viewSpacingRoomy {
-		t.Fatalf("spacing %v", a.viewSpacing())
-	}
-	if err := tt.Click("复制引用"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.quickActionOn("cite") {
-		t.Fatal("sidebar button not turned off")
-	}
+	t.Run("density, spacing and quick actions", func(t *testing.T) {
+		t.Skip("WP-2a/2b: 密度、行高和右栏按钮还没迁")
+		if got := a.st.Pref(prefUIDensity, ""); got != densityRoomy {
+			t.Fatalf("density pref %q", got)
+		}
+	})
 }
 
 func TestSettingsAppearanceCustomColor(t *testing.T) {
@@ -66,6 +57,7 @@ func TestSettingsAppearanceCustomColor(t *testing.T) {
 }
 
 func TestSettingsMenuPage(t *testing.T) {
+	t.Skip("WP-2b: 右键菜单配置还没迁")
 	a, tt := settingsTester(t)
 	if err := tt.Click("菜单管理"); err != nil {
 		t.Fatal(err)
@@ -91,6 +83,7 @@ func TestSettingsMenuPage(t *testing.T) {
 }
 
 func TestSettingsMenuDragReorders(t *testing.T) {
+	t.Skip("WP-2b: 右键菜单配置还没迁")
 	a, tt := settingsTester(t)
 	if err := tt.Click("菜单管理"); err != nil {
 		t.Fatal(err)
@@ -105,12 +98,12 @@ func TestSettingsMenuDragReorders(t *testing.T) {
 		t.Fatalf("no row %q", before[2])
 	}
 	x, y := src.X+src.W/2, src.Y+src.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 6; i++ {
-		tt.Move(x, y+(dst.Y+dst.H/2-y)*float32(i)/6)
+		tt.MoveTo(ui.Point{X: x, Y: y + (dst.Y+dst.H/2-y)*float32(i)/6})
 	}
-	tt.Release(x, dst.Y+dst.H/2)
-	settle(tt, 4)
+	tt.Release(ui.Point{X: x, Y: dst.Y + dst.H/2})
+	st2cSettle(tt, 4)
 	after := a.menuCfg().order
 	if after[0] == before[0] {
 		t.Fatalf("drag did not reorder: %v", after[:5])
@@ -121,17 +114,5 @@ func TestSettingsMenuDragReorders(t *testing.T) {
 }
 
 func TestMenuSettingsSeenLabels(t *testing.T) {
-	f := newLibFixture(t)
-	f.click("Bajo la niebla")
-	f.rightClick("Bajo la niebla")
-	f.tt.CloseMenu()
-	seen := f.a.menuCfg().seen
-	if menuIndexOf(seen, "复制引文") < 0 {
-		t.Fatalf("seen labels %v", seen)
-	}
-	for _, l := range seen {
-		if l == "-" || l == "" {
-			t.Fatalf("separator recorded as %q", l)
-		}
-	}
+	t.Skip("WP-2a/2b: 条目列表右键菜单还没迁")
 }

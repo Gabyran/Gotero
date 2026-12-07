@@ -1,11 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/plugin"
@@ -17,37 +16,54 @@ func (a *App) openPlugins() {
 }
 
 func (a *App) invalidatePluginsUI() {
-	if a.settingsWin != nil {
-		a.settingsWin.Update(func() {})
-	}
-	if a.plugWin != nil {
-		a.plugWin.Update(func() {})
-	}
-}
-
-func (a *App) pluginsView(c *ui.Context) {
-	th := a.styledTheme(c.Theme())
-	c.SetTheme(th)
-	ui.Scroll(c.Key("plugins-standalone-scroll:"+a.set.plug)).Fill().Padding(22, 28, 28, 28).Gap(6).Background(th.Background).Children(func() {
-		if a.set.plug == "" {
-			a.settingsPlugins(c)
-		} else {
-			a.pluginPageView(c, a.set.plug)
-		}
+	a.syncUI(func() {
+		sig := a.setSig()
+		bumpRev(sig.plugins)
+		bumpRev(sig.route)
 	})
 }
 
-func (a *App) settingsPlugins(c *ui.Context) {
-	t := c.Theme()
-	if msg := a.plugXPI.toast; msg != "" {
-		a.plugXPI.toast = ""
-		c.Toast(msg)
-	}
+func (a *App) pluginsScope(fn func()) {
+	ui.DynamicOn(a.setSig().plugins.Get, func(int) { fn() })
+}
+
+func (a *App) pluginsView() {
+	a.useTheme()
+	a.langScope(func() {
+		route := a.setSig().route
+		ui.DynamicOn(func() string {
+			route.Get()
+			return a.set.plug
+		}, func(string) {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(22, 28, 28, 28), s.Gap(6),
+				s.Background(s.Palette.Background)).Children(func() {
+				if a.set.plug == "" {
+					a.settingsPlugins()
+				} else {
+					a.pluginPageView(a.set.plug)
+				}
+			})
+		})
+	})
+}
+
+func (a *App) settingsPlugins() {
+	a.pluginsScope(a.pluginsOverview)
+}
+
+func (a *App) pluginsOverview() {
+	c := ui.Current()
+	ui.Watch(a.setSig().plugins.Get, func(int, int) {
+		if msg := a.plugXPI.toast; msg != "" {
+			a.plugXPI.toast = ""
+			c.Toast(msg)
+		}
+	})
 	xpis := a.xpiPlugins()
 	natives := a.nativePlugins()
 	builtins := builtinPlugins()
 
-	a.settingsHead(c, tr("插件"), tr("插件开了就在对应的地方用得上；关掉只是藏起入口，数据都还在。点一行进去设置。"))
+	a.settingsHead(tr("插件"), tr("插件开了就在对应的地方用得上；关掉只是藏起入口，数据都还在。点一行进去设置。"))
 
 	enabled := 0
 	for _, p := range builtins {
@@ -59,6 +75,9 @@ func (a *App) settingsPlugins(c *ui.Context) {
 		{plugGroupRead, tr("读文献时")},
 		{plugGroupLib, tr("管文献时")},
 		{plugGroupExt, tr("连到别的工具")},
+	}
+	count := func(text string) {
+		ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"))
 	}
 	for gi, g := range groups {
 		var list []builtinPlugin
@@ -72,18 +91,15 @@ func (a *App) settingsPlugins(c *ui.Context) {
 		}
 		var extra func()
 		if gi == 0 {
-			extra = func() {
-				ui.Text(c, trf("%d / %d 已开启", enabled, len(builtins))).FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
-			}
+			extra = func() { count(trf("%d / %d 已开启", enabled, len(builtins))) }
 		}
-		a.settingsCap(c, g.title, extra)
-		a.settingsCard(c, func() {
+		a.settingsCap(g.title, extra)
+		a.settingsCard(func() {
 			for i, p := range list {
 				if i > 0 {
-					a.settingsRowSep(c)
+					a.settingsRowSep()
 				}
-				p := p
-				a.pluginOverviewRow(c, pluginRow{
+				a.pluginOverviewRow(pluginRow{
 					key: builtinPluginKey(p.ID), icon: p.Icon, name: tr(p.Name), desc: tr(p.Summary), on: p.Enabled(a),
 					set: func(v bool) { p.Set(a, v) },
 				})
@@ -91,34 +107,33 @@ func (a *App) settingsPlugins(c *ui.Context) {
 		})
 	}
 
-	a.settingsCap(c, tr("从 Zotero 带来的插件"), func() {
+	a.settingsCap(tr("从 Zotero 带来的插件"), func() {
 		if total := len(xpis) + len(natives); total > 0 {
-			ui.Text(c, trf("%d 个", total)).FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
+			count(trf("%d 个", total))
 		}
 		label := tr("从文件安装…")
 		if a.plugXPI.installing {
 			label = tr("安装中…")
 		}
-		b := ui.Button(c.Key("plugins-install-xpi"), label)
-		if a.plugXPI.installing {
-			b = b.Disabled(true)
-		}
-		if b.Clicked() && !a.plugXPI.installing {
+		ui.Button(label).Disabled(a.plugXPI.installing).OnClick(func() {
+			if a.plugXPI.installing {
+				return
+			}
 			a.installXPIPlugin()
-		}
+			a.invalidatePluginsUI()
+		})
 	})
-	a.settingsCard(c, func() {
+	a.settingsCard(func() {
 		if len(xpis) == 0 && len(natives) == 0 {
-			a.settingsRow(c, tr("还没有安装第三方插件"), tr("支持导入 Zotero 原版 .xpi 插件，或从 Zotero 迁移时自动接力"), nil)
+			a.settingsRow(tr("还没有安装第三方插件"), tr("支持导入 Zotero 原版 .xpi 插件，或从 Zotero 迁移时自动接力"), nil)
 			return
 		}
 		i := 0
 		for _, p := range xpis {
 			if i > 0 {
-				a.settingsRowSep(c)
+				a.settingsRowSep()
 			}
 			i++
-			p := p
 			status, off, danger := xpiPluginStatus(p.State)
 			desc := p.Description
 			if desc == "" {
@@ -127,11 +142,11 @@ func (a *App) settingsPlugins(c *ui.Context) {
 			if danger || (p.State == xpiStateRunning && len(p.Missing) > 0) {
 				desc = tr("Zotero 原版插件 · 点进去看缺什么、怎么修")
 			}
-			a.pluginOverviewRow(c, pluginRow{
+			a.pluginOverviewRow(pluginRow{
 				key: xpiPluginKey(p.ID), icon: "puzzle", name: p.Name, desc: desc, on: p.Enabled, plain: true,
 				badge: func() {
 					if danger || off {
-						pluginStatusText(c, status, off, danger)
+						pluginStatusText(status, off, danger)
 					}
 				},
 				set: func(v bool) { a.setXPIPluginEnabled(p.ID, v) },
@@ -139,20 +154,19 @@ func (a *App) settingsPlugins(c *ui.Context) {
 		}
 		for _, p := range natives {
 			if i > 0 {
-				a.settingsRowSep(c)
+				a.settingsRowSep()
 			}
 			i++
-			p := p
 			status, off, danger := nativePluginStatus(p)
 			desc := p.Description
 			if desc == "" {
 				desc = tr("独立运行的 Gotero 插件")
 			}
-			a.pluginOverviewRow(c, pluginRow{
+			a.pluginOverviewRow(pluginRow{
 				key: nativePluginKey(p.Name), icon: "package", name: p.Name, desc: desc, on: p.Enabled, plain: true,
 				badge: func() {
 					if danger {
-						pluginStatusText(c, status, off, danger)
+						pluginStatusText(status, off, danger)
 					}
 				},
 				set: func(v bool) { a.setNativePluginEnabled(p.Name, v) },
@@ -160,9 +174,9 @@ func (a *App) settingsPlugins(c *ui.Context) {
 		}
 	})
 	if a.plugXPI.flash != "" {
-		ui.Text(c, a.plugXPI.flash).FontSize(12).TextColor(t.Danger).Padding(2, 2)
+		ui.Text(a.plugXPI.flash).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(2, 2))
 	}
-	a.pluginFoot(c, tr("第三方插件能读写你的文库，只装信得过的。"))
+	a.pluginFoot(tr("第三方插件能读写你的文库，只装信得过的。"))
 }
 
 type pluginRow struct {
@@ -177,87 +191,78 @@ type pluginRow struct {
 	state string
 }
 
-func (a *App) pluginOverviewRow(c *ui.Context, r pluginRow) {
-	t := c.Theme()
-	ui.Row(c.Key("plugrow:"+r.key)).FillWidth().AlignItems(ui.Center).Gap(10).Padding(7, 14, 7, 10).MinHeight(46).Children(func() {
-		info := ui.ButtonBase(c.Key("plugrow-open:"+r.key)).Grow(1).Shrink(1).MinWidth(0).
-			Gap(12).AlignItems(ui.Center).Radius(6).Padding(3, 4).Cursor(ui.CursorPointer).Label(r.name)
-		if info.Hovered() {
-			info.Background(t.SurfaceHover)
-		}
+func (a *App) pluginOverviewRow(r pluginRow) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(7, 14, 7, 10), s.MinHeight(46)).Children(func() {
+		info := ui.ButtonBase().Label(r.name).OnClick(func() {
+			a.set.pane = panePlugins
+			a.set.plug = r.key
+			bumpRev(a.setSig().route)
+		})
+		info.Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Radius(6), s.Padding(3, 4),
+			s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
 		info.Children(func() {
-			pluginTile(c, r.icon, 30, r.on, r.plain)
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					col := t.Text
+			pluginTile(r.icon, 30, r.on, r.plain)
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					col := s.Palette.Text
 					if !r.on {
-						col = t.TextMuted
+						col = s.Palette.TextMuted
 					}
-					ui.Text(c, r.name).FontSize(settingsRowLabel).FontWeight(500).TextColor(col).SingleLine().Shrink(1)
+					ui.Text(r.name).Style(s.FontSize(settingsRowLabel), s.FontWeight(500), s.TextColor(col), s.SingleLine(true), s.Shrink(1))
 					if r.badge != nil {
 						r.badge()
 					}
 				})
 				if r.desc != "" {
-					ui.Text(c, r.desc).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
+					ui.Text(r.desc).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				}
 			})
 		})
-		if info.Clicked() {
-			a.set.pane = panePlugins
-			a.set.plug = r.key
-		}
 		if r.state != "" {
-			ui.Text(c, r.state).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(r.state).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 		if r.set != nil {
-			on := r.on
-			if ui.Switch(c.Key("plugrow-on:"+r.key), &on).Label(trf("启用 %s", r.name)).Changed() {
-				r.set(on)
-			}
+			on := ui.NewSignal(r.on)
+			ui.Switch(on, "").Label(trf("启用 %s", r.name)).OnChange(func() { r.set(on.Peek()) })
 		}
-		ui.Icon(c, icons.Get("chevron-right")).FontSize(14).TextColor(t.TextMuted).Shrink(0)
+		ui.Icon(icons.Get("chevron-right")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 	})
 }
 
-func (a *App) settingsPluginLinks(c *ui.Context, note string, ids ...string) {
-	a.settingsCap(c, tr("相关插件"), nil)
-	a.settingsCard(c, func() {
-		for i, id := range ids {
-			p, ok := findBuiltinPlugin(id)
-			if !ok {
-				continue
+func (a *App) settingsPluginLinks(note string, ids ...string) {
+	a.settingsCap(tr("相关插件"), nil)
+	a.pluginsScope(func() {
+		a.settingsCard(func() {
+			for i, id := range ids {
+				p, ok := findBuiltinPlugin(id)
+				if !ok {
+					continue
+				}
+				if i > 0 {
+					a.settingsRowSep()
+				}
+				state := tr("已关闭")
+				on := p.Enabled(a)
+				if on {
+					state = tr("已开启")
+				}
+				desc := tr(p.Summary)
+				if i == 0 && note != "" {
+					desc = note
+				}
+				a.pluginOverviewRow(pluginRow{key: builtinPluginKey(p.ID), icon: p.Icon, name: tr(p.Name), desc: desc, on: on, state: state})
 			}
-			if i > 0 {
-				a.settingsRowSep(c)
-			}
-			state := tr("已关闭")
-			on := p.Enabled(a)
-			if on {
-				state = tr("已开启")
-			}
-			desc := tr(p.Summary)
-			if i == 0 && note != "" {
-				desc = note
-			}
-			a.pluginOverviewRow(c, pluginRow{key: builtinPluginKey(p.ID), icon: p.Icon, name: tr(p.Name), desc: desc, on: on, state: state})
-		}
+		})
 	})
 }
 
-func pluginChip(c *ui.Context, text string, accent bool) {
-	t := c.Theme()
-	bg := t.Surface
-	border := t.Border
-	fg := t.Text
+func pluginChip(text string, accent bool) {
+	bg, border, fg := s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border), s.Palette.Text
 	if accent {
-		bg = t.Accent.Alpha(0.10)
-		border = t.Accent.Alpha(0.28)
-		fg = t.Accent
+		bg, border, fg = s.Background(accentTint(0.10)), s.BorderColor(accentTint(0.28)), s.Palette.Accent
 	}
-	ui.Row(c).Height(24).Padding(0, 9).Radius(6).AlignItems(ui.Center).
-		Background(bg).Border(1, border).Shrink(0).Children(func() {
-		ui.Text(c, text).FontSize(11.5).TextColor(fg).SingleLine()
+	ui.Row().Style(s.Height(24), s.Padding(0, 9), s.Radius(6), s.Align(s.Center), bg, s.BorderWidth(1), border, s.NoShrink(true)).Children(func() {
+		ui.Text(text).Style(s.FontSize(11.5), s.TextColor(fg), s.SingleLine(true))
 	})
 }
 
@@ -317,42 +322,44 @@ func nativePluginStatus(p plugin.PluginInfo) (status string, off, danger bool) {
 	}
 }
 
-func (a *App) xpiPluginBanner(c *ui.Context, p xpi.PluginInfo) {
-	t := c.Theme()
+func (a *App) xpiPluginBanner(p xpi.PluginInfo) {
 	if p.State != xpiStateFailed && !(p.State == xpiStateRunning && len(p.Missing) > 0) {
 		return
 	}
-	color := t.Warning
+	c := ui.Current()
+	pick := func() s.Color { return c.Theme().Warning }
 	if p.State == xpiStateFailed {
-		color = t.Danger
+		pick = func() s.Color { return c.Theme().Danger }
 	}
-	ui.Column(c).FillWidth().Gap(8).Padding(10, 12).Radius(8).Background(t.Surface).Border(1, color.Alpha(0.32)).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(color).Shrink(0)
-			ui.Column(c).Grow(1).Gap(2).MinWidth(0).Children(func() {
+	edge := func() s.Color { return c.Theme().Resolve(pick()).Alpha(0.32) }
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12), s.Radius(8), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(edge)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(14), s.TextColor(pick), s.NoShrink(true))
+			ui.Column().Style(s.Grow(1), s.Gap(2), s.MinWidth(0)).Children(func() {
 				if p.State == xpiStateFailed {
-					ui.Text(c, tr("这个插件没能启动")).FontSize(12).FontWeight(500)
-					ui.Text(c, truncate(p.Err, 200)).FontSize(11.5).TextColor(t.TextMuted)
+					ui.Text(tr("这个插件没能启动")).Style(s.FontSize(12), s.FontWeight(500))
+					ui.Text(truncate(p.Err, 200)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				} else {
-					ui.Text(c, trf("已启动，有 %d 项功能 Gotero 还不支持，用到时可能没反应", len(p.Missing))).FontSize(12)
+					ui.Text(trf("已启动，有 %d 项功能 Gotero 还不支持，用到时可能没反应", len(p.Missing))).Style(s.FontSize(12))
 				}
 			})
-			if ui.Button(c.Key("xpi-copy-details-"+p.ID), tr("复制详情")).Height(24).Background(t.Background).Clicked() {
+			ui.Button(tr("复制详情")).Style(s.Height(24), s.Background(s.Palette.Background)).OnClick(func() {
 				c.WriteClipboard(xpiPluginDetails(p))
 				c.Toast(tr("已复制"))
-			}
+			})
 		})
 		if len(p.Missing) > 0 {
-			ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
 				limit := min(4, len(p.Missing))
 				for i := 0; i < limit; i++ {
-					ui.Row(c).Height(22).Padding(0, 7).Radius(5).AlignItems(ui.Center).
-						Background(marginColor(t)).Border(1, t.Border).Shrink(0).Children(func() {
-						ui.Text(c, p.Missing[i]).FontSize(11).Font("monospace").TextColor(t.TextMuted).SingleLine()
+					ui.Row().Style(s.Height(22), s.Padding(0, 7), s.Radius(5), s.Align(s.Center),
+						s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.NoShrink(true)).Children(func() {
+						ui.Text(p.Missing[i]).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
 				}
 				if len(p.Missing) > limit {
-					ui.Text(c, trf("另有 %d 项…", len(p.Missing)-limit)).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(trf("另有 %d 项…", len(p.Missing)-limit)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 		}
@@ -382,55 +389,48 @@ func join(ss []string) string {
 	return out
 }
 
-func (a *App) setting(c *ui.Context, p plugin.PluginInfo, s plugin.Setting) {
-	t := c.Theme()
-	ui.Column(c).Gap(4).Children(func() {
-		label := s.Label
+func (a *App) setting(p plugin.PluginInfo, opt plugin.Setting) {
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		label := opt.Label
 		if label == "" {
-			label = s.Key
+			label = opt.Key
 		}
-		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
-		switch s.Type {
+		ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		switch opt.Type {
 		case "bool":
-			on := false
-			if v, ok := p.Settings[s.Key].(bool); ok {
-				on = v
-			}
-			if ui.Switch(c.Key("set-"+p.Name+"-"+s.Key), &on).Label(label).Changed() {
-				a.saveSetting(p.Name, s.Key, on)
-			}
+			v, _ := p.Settings[opt.Key].(bool)
+			on := ui.NewSignal(v)
+			ui.Switch(on, "").Label(label).OnChange(func() { a.saveSetting(p.Name, opt.Key, on.Peek()) })
 		case "enum":
-			opts := s.Options
+			opts := opt.Options
 			if len(opts) == 0 {
-				ui.Text(c, fmt.Sprint(p.Settings[s.Key])).FontSize(12)
+				ui.Text(fmt.Sprint(p.Settings[opt.Key])).Style(s.FontSize(12))
 				return
 			}
 			cur := 0
-			val := fmt.Sprint(p.Settings[s.Key])
+			val := fmt.Sprint(p.Settings[opt.Key])
 			for i, o := range opts {
 				if o == val {
 					cur = i
 				}
 			}
-			if ui.Segmented(c.Key("set-"+p.Name+"-"+s.Key), &cur, opts...).Changed() {
-				a.saveSetting(p.Name, s.Key, opts[cur])
-			}
+			picked := ui.NewSignal(cur)
+			ui.Segmented(picked, opts...).Label(label)
+			onPick(picked, func(i int) { a.saveSetting(p.Name, opt.Key, opts[i]) })
 		case "number":
-			val := fmt.Sprint(p.Settings[s.Key])
-			if ui.TextInputBase(c.Key("set-"+p.Name+"-"+s.Key), &val).Width(120).Label(label).Submitted() {
+			val := ui.NewSignal(fmt.Sprint(p.Settings[opt.Key]))
+			ui.TextInput(val).OnSubmit(func() {
 				var f float64
-				if _, err := fmt.Sscanf(val, "%g", &f); err == nil {
-					a.saveSetting(p.Name, s.Key, f)
+				if _, err := fmt.Sscanf(val.Peek(), "%g", &f); err == nil {
+					a.saveSetting(p.Name, opt.Key, f)
 				}
-			}
+			}).Label(label).Style(s.Width(120))
 		default:
-			val := fmt.Sprint(p.Settings[s.Key])
-			if ui.TextInputBase(c.Key("set-"+p.Name+"-"+s.Key), &val).Width(220).Label(label).Submitted() {
-				a.saveSetting(p.Name, s.Key, val)
-			}
+			val := ui.NewSignal(fmt.Sprint(p.Settings[opt.Key]))
+			ui.TextInput(val).OnSubmit(func() { a.saveSetting(p.Name, opt.Key, val.Peek()) }).Label(label).Style(s.Width(220))
 		}
-		if s.Help != "" {
-			ui.Text(c, s.Help).FontSize(10.5).TextColor(t.TextMuted)
+		if opt.Help != "" {
+			ui.Text(opt.Help).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -15,6 +13,7 @@ import (
 )
 
 func TestSaveTranslatedKeepsImportedTagsWhenAutomaticTagsOff(t *testing.T) {
+	t.Skip("WP-4b: 抓取结果保存还没迁")
 	a := prefsTestApp(t)
 	ctx := context.Background()
 	item := translate.Item{
@@ -127,6 +126,7 @@ func trashTestItems(t *testing.T, a *App) (oldKey, freshKey, file string) {
 }
 
 func TestEmptyExpiredTrashOnStartup(t *testing.T) {
+	t.Skip("WP-2a: 过期回收站清理还没迁")
 	a := prefsTestApp(t)
 	oldKey, freshKey, file := trashTestItems(t, a)
 
@@ -143,6 +143,7 @@ func TestEmptyExpiredTrashOnStartup(t *testing.T) {
 }
 
 func TestEmptyExpiredTrashZeroDaysKeepsItems(t *testing.T) {
+	t.Skip("WP-2a: 过期回收站清理还没迁")
 	a := prefsTestApp(t)
 	oldKey, _, file := trashTestItems(t, a)
 	if err := a.st.SetPref(store.TrashAutoEmptyDaysPref, "0"); err != nil {
