@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -97,57 +96,57 @@ func (r *nativeReader) currentAttachment() (readerAttachItem, bool) {
 	return readerAttachItem{}, false
 }
 
-func (r *nativeReader) attachMenu(c *ui.Context) {
-	if len(r.attachments) < 2 || r.opts.OnSwitchAttachment == nil {
-		return
-	}
-	t := c.Theme()
-	cur, ok := r.currentAttachment()
-	if !ok {
-		return
-	}
-	btn := ui.Button(c.Key("reader-attach"), "").Label("切换附件版本").Tooltip("同一本书的其它版本").Padding(2, 6).Radius(4)
-	hovered := btn.Hovered()
-	if hovered {
-		btn.Background(t.SurfaceHover)
-	}
-	hoverFade(btn, hovered)
-	btn.Children(func() {
-		ui.Icon(c, icons.Get("paperclip")).FontSize(13).TextColor(t.TextMuted)
-		ui.Text(c, clipText(cur.Title, 14)).FontSize(11).SingleLine()
-		ui.Icon(c, icons.Get("chevron-down")).FontSize(9).TextColor(t.TextMuted)
+func (r *nativeReader) attachMenu() {
+	sg := r.sig()
+	ui.Show(func() bool {
+		sg.rev.Get()
+		_, ok := r.currentAttachment()
+		return ok && len(r.attachments) >= 2 && r.opts.OnSwitchAttachment != nil
+	}, func() {
+		open := bind(r, &r.attachOpen)
+		btn := ui.Button("").Key("reader-attach").Label("切换附件版本").Tooltip("同一本书的其它版本").
+			Style(style.Padding(2, 6), style.Radius(4), readerHoverBg)
+		btn.Children(func() {
+			ui.Icon(icons.Get("paperclip")).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
+			ui.Text(func() string {
+				sg.rev.Get()
+				cur, _ := r.currentAttachment()
+				return clipText(cur.Title, 14)
+			}).Style(style.FontSize(11), style.SingleLine(true))
+			ui.Icon(icons.Get("chevron-down")).Style(style.FontSize(9), style.TextColor(style.Palette.TextMuted))
+		})
+		btn.OnClick(r.do(func() { r.attachOpen = !r.attachOpen }))
+		marginPopover(btn, open, r.attachPanel)
 	})
-	if btn.Clicked() {
-		r.attachOpen = !r.attachOpen
-	}
-	marginPopover(c, btn, &r.attachOpen, func() { r.attachPanel(c) })
 }
 
-func (r *nativeReader) attachPanel(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Width(320).Gap(2).Padding(4).Children(func() {
-		for _, it := range r.attachments {
-			row := ui.ButtonBase(c).Key("attach-"+it.Key).Padding(4, 6).Radius(5).Label(readerAttachLabel(it))
-			if it.Key == r.opts.Key {
-				row.Background(t.SurfaceHover)
-			} else if row.Hovered() {
-				row.Background(t.SurfaceHover)
-			}
-			row.Children(func() {
-				if it.Key == r.opts.Key {
-					ui.Icon(c, icons.Get("check")).FontSize(12).TextColor(t.Accent)
-				}
-				ui.Column(c).Gap(1).Grow(1).Children(func() {
-					ui.Text(c, clipText(it.Title, 42)).FontSize(12).SingleLine()
-					ui.Text(c, readerAttachMeta(it)).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-				})
-			})
-			id := it.ID
-			if row.Clicked() {
-				r.attachOpen = false
-				r.switchTo = id
-			}
-		}
+var attachRowLook = style.Of(style.Padding(4, 6), style.Radius(5), readerHoverBg)
+
+func (r *nativeReader) attachPanel() {
+	sg := r.sig()
+	ui.Column().Style(style.Width(320), style.Gap(2), style.Padding(4)).Children(func() {
+		ui.For(func() []readerAttachItem {
+			sg.rev.Get()
+			return r.attachments
+		}, func(it readerAttachItem) int64 { return it.ID }, func(it readerAttachItem) {
+			current := it.Key == r.opts.Key
+			ui.ButtonBase().Key("attach-"+it.Key).
+				Style(attachRowLook, style.When(current, style.Background(style.Palette.SurfaceHover))).
+				Label(readerAttachLabel(it)).
+				Children(func() {
+					if current {
+						ui.Icon(icons.Get("check")).Style(style.FontSize(12), style.TextColor(style.Palette.Accent))
+					}
+					ui.Column().Style(style.Gap(1), style.Grow(1)).Children(func() {
+						ui.Text(clipText(it.Title, 42)).Style(style.FontSize(12), style.SingleLine(true))
+						ui.Text(readerAttachMeta(it)).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+					})
+				}).
+				OnClick(r.do(func() {
+					r.attachOpen = false
+					r.switchTo = it.ID
+				}))
+		})
 	})
 }
 

@@ -1,11 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/pdfapi"
@@ -18,8 +17,8 @@ type readerThemeState struct {
 	editing bool
 	id      string
 	label   string
-	bg      ui.Color
-	fg      ui.Color
+	bg      style.Color
+	fg      style.Color
 	invert  bool
 }
 
@@ -83,16 +82,16 @@ func themeHex(c [3]uint8) string {
 	return string(out)
 }
 
-func themeRGBOf(c ui.Color) [3]uint8 {
+func themeRGBOf(c style.Color) [3]uint8 {
 	return [3]uint8{c.R, c.G, c.B}
 }
 
-func themeUIColor(s string, fallback ui.Color) ui.Color {
+func themeUIColor(s string, fallback style.Color) style.Color {
 	c, ok := themeRGB(s)
 	if !ok {
 		return fallback
 	}
-	return ui.RGB(c[0], c[1], c[2])
+	return style.RGB(c[0], c[1], c[2])
 }
 
 func samePageTheme(a, b *pdfapi.PageTheme) bool {
@@ -151,15 +150,15 @@ func (r *nativeReader) openThemeEditor(id string) {
 	s.id = id
 	if t, ok := r.customTheme(id); ok {
 		s.label = t.Label
-		s.bg = themeUIColor(t.Background, ui.RGB(255, 255, 255))
-		s.fg = themeUIColor(t.Foreground, ui.RGB(0, 0, 0))
+		s.bg = themeUIColor(t.Background, style.RGB(255, 255, 255))
+		s.fg = themeUIColor(t.Foreground, style.RGB(0, 0, 0))
 		s.invert = t.InvertImages
 	} else {
 		s.label = ""
-		s.bg, s.fg, s.invert = ui.RGB(255, 255, 255), ui.RGB(0, 0, 0), false
+		s.bg, s.fg, s.invert = style.RGB(255, 255, 255), style.RGB(0, 0, 0), false
 		if def, ok := r.themeDef(r.themeID); ok && r.themeID != "" {
-			s.bg = ui.RGB(def.bg[0], def.bg[1], def.bg[2])
-			s.fg = ui.RGB(def.fg[0], def.fg[1], def.fg[2])
+			s.bg = style.RGB(def.bg[0], def.bg[1], def.bg[2])
+			s.fg = style.RGB(def.fg[0], def.fg[1], def.fg[2])
 			s.invert = def.invert
 		}
 	}
@@ -224,123 +223,117 @@ func (r *nativeReader) currentThemeDisplayName() string {
 	return tr("纸白")
 }
 
-func (r *nativeReader) themeOverlays(c *ui.Context, anchor ui.Element) {
-	marginPopover(c, anchor, &r.themes.open, func() { r.themePanel(c) })
-	r.themeEditor(c)
-	r.paperColorDialog(c)
+func (r *nativeReader) themeOverlays(anchor ui.Element) {
+	marginPopover(anchor, bind(r, &r.themes.open), r.themePanel)
+	r.themeEditor()
+	r.paperColorDialog()
 }
 
-func (r *nativeReader) themeMenu(c *ui.Context) {
-	t := c.Theme()
-	btn := ui.Button(c.Key("reader-theme"), "").Label(tr("主题")).Tooltip(tr("主题")).Padding(2, 4).Radius(4)
-	hovered := btn.Hovered()
-	if hovered {
-		btn.Background(t.SurfaceHover)
-	}
-	hoverFade(btn, hovered)
+func (r *nativeReader) themeMenu() {
+	c := ui.Current()
+	btn := ui.Button("").Key("reader-theme").Label(tr("主题")).Tooltip(tr("主题")).Style(style.Padding(2, 4), style.Radius(4), readerHoverBg)
 	btn.Children(func() {
-		ui.Icon(c, icons.Get("palette")).FontSize(14).TextColor(t.TextMuted)
+		ui.Icon(icons.Get("palette")).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 	})
-	if btn.Clicked() {
-		r.themes.open = !r.themes.open
+	btn.OnClick(r.do(func() {
 		if r.themes.open {
-			r.loadCustomThemes()
-			r.syncPageTheme(t.Dark)
+			r.themes.open = false
+			return
 		}
-	}
-	r.themeOverlays(c, btn)
+		r.openThemePanel(c.Theme().Dark)
+	}))
+	r.themeOverlays(btn)
 }
 
-func (r *nativeReader) themePanel(c *ui.Context) {
-	dark := c.Theme().Dark
-	ui.Column(c).Width(260).Gap(8).Children(func() {
-		r.paperRow(c, dark)
-		ui.Divider(c)
-		ui.Text(c, "更多主题").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Row(c).Width(260).Wrap().Gap(6).Children(func() {
+var themeSwatchLook = style.Of(
+	style.Width(70), style.Height(32), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+	style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+)
+
+func (r *nativeReader) themePanel() {
+	sg := r.sig()
+	ui.Column().Style(style.Width(260), style.Gap(8)).Children(func() {
+		r.paperRow(ui.Current().Theme().Dark)
+		ui.Divider()
+		ui.Text("更多主题").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		ui.Row().Style(style.Width(260), style.Wrap(true), style.Gap(6)).Children(func() {
 			for _, def := range readerThemeDefs {
-				r.themeSwatch(c, def, false, dark)
+				r.themeSwatch(def, false)
 			}
-			for _, ct := range r.themes.list {
-				r.themeSwatch(c, customThemeDef(ct), true, dark)
-			}
-			add := ui.Button(c.Key("reader-theme-add"), "").Label("新增主题").Tooltip("新增主题").
-				Size(70, 32).Radius(6).AlignItems(ui.Center).Justify(ui.Center)
-			hovered := add.Hovered()
-			if hovered {
-				add.Background(c.Theme().SurfaceHover)
-			}
-			hoverFade(add, hovered)
-			add.Children(func() {
-				ui.Icon(c, icons.Get("plus")).FontSize(14).TextColor(c.Theme().TextMuted)
+			ui.For(func() []reader.CustomTheme {
+				sg.rev.Get()
+				return r.themes.list
+			}, func(ct reader.CustomTheme) string { return ct.ID }, func(ct reader.CustomTheme) {
+				r.themeSwatch(customThemeDef(ct), true)
 			})
-			if add.Clicked() {
-				r.openThemeEditor("")
-			}
+			ui.Button("").Key("reader-theme-add").Label("新增主题").Tooltip("新增主题").
+				Style(style.Width(70), style.Height(32), style.Radius(6), style.Align(style.Center), style.Justify(style.Center), readerHoverBg).
+				Children(func() {
+					ui.Icon(icons.Get("plus")).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+				}).
+				OnClick(r.do(func() { r.openThemeEditor("") }))
 		})
 	})
 }
 
-func (r *nativeReader) themeSwatch(c *ui.Context, def readerThemeDef, custom, dark bool) {
-	active := r.themeID == def.id
-	sw := ui.ButtonBase(c).Key("reader-sw-"+def.id).Size(70, 32).Radius(6).Focusable().
-		AlignItems(ui.Center).Justify(ui.Center).Label(def.label).Tooltip(def.label).
-		Background(ui.RGB(def.bg[0], def.bg[1], def.bg[2]))
-	if active {
-		sw.Border(2, c.Theme().Accent)
-	} else {
-		sw.Border(1, c.Theme().Border)
+func (r *nativeReader) themeSwatch(def readerThemeDef, custom bool) {
+	c := ui.Current()
+	sg := r.sig()
+	active := func() bool {
+		sg.rev.Get()
+		return r.themeID == def.id
 	}
+	sw := ui.ButtonBase().Key("reader-sw-"+def.id).
+		Style(themeSwatchLook, style.Background(style.RGB(def.bg[0], def.bg[1], def.bg[2])),
+			style.When(active, style.BorderWidth(2), style.BorderColor(style.Palette.Accent))).
+		Label(def.label).Tooltip(def.label)
 	sw.Children(func() {
-		ui.Text(c, def.label).FontSize(11).SingleLine().TextColor(ui.RGB(def.fg[0], def.fg[1], def.fg[2]))
+		ui.Text(def.label).Style(style.FontSize(11), style.SingleLine(true), style.TextColor(style.RGB(def.fg[0], def.fg[1], def.fg[2])))
 	})
 	if custom {
 		id := def.id
 		sw.PopoverMenu(func(m *ui.Menu) {
-			if m.Item("编辑").Chosen() {
-				r.openThemeEditor(id)
-			}
-			if m.Item("删除").Chosen() {
-				r.deleteCustomTheme(id)
-			}
+			m.Item("编辑").OnClick(r.do(func() { r.openThemeEditor(id) }))
+			m.Item("删除").OnClick(r.do(func() { r.deleteCustomTheme(id) }))
 		})
 	}
-	if sw.Clicked() {
-		r.chooseTheme(def.id, dark)
-	}
+	sw.OnClick(r.do(func() { r.chooseTheme(def.id, c.Theme().Dark) }))
 }
 
-func (r *nativeReader) themeEditor(c *ui.Context) {
-	s := &r.themes
-	if !s.editing {
-		return
+func (r *nativeReader) themeEditor() {
+	st := &r.themes
+	editing := bind(r, &st.editing)
+	label, bg, fg, invert := bind(r, &st.label), bind(r, &st.bg), bind(r, &st.fg), bind(r, &st.invert)
+	darkTheme := func() bool {
+		return luma(themeRGBOf(bg.Get())) < luma(themeRGBOf(fg.Get()))
 	}
-	darkTheme := luma(themeRGBOf(s.bg)) < luma(themeRGBOf(s.fg))
-	if !darkTheme {
-		s.invert = false
-	}
-	marginModal(c, &s.editing, func() {
-		ui.Column(c).Width(320).Gap(10).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "主题名称：")
-				ui.TextInput(c, &s.label).Grow(1).AutoFocus().Label("主题名称")
+	marginModal(editing, func() {
+		ui.Watch(darkTheme, func(dark, _ bool) {
+			if !dark && st.invert {
+				st.invert = false
+				r.changed()
+			}
+		})
+		ui.Column().Style(style.Width(320), style.Gap(10)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text("主题名称：")
+				ui.TextInput(label).Style(style.Grow(1)).AutoFocus().Label("主题名称")
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "背景色")
-				ui.ColorWell(c, &s.bg).Label("背景色")
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text("背景色")
+				ui.ColorWell(bg).Label("背景色")
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "前景色：")
-				ui.ColorWell(c, &s.fg).Label("前景色")
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text("前景色：")
+				ui.ColorWell(fg).Label("前景色")
 			})
-			ui.Checkbox(c, &s.invert, "图片反色").Disabled(!darkTheme)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					s.editing = false
-				}
-				if ui.PrimaryButton(c, "保存").Disabled(strings.TrimSpace(s.label) == "").Clicked() {
+			ui.Checkbox(invert, "图片反色").Disabled(func() bool { return !darkTheme() })
+			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+				ui.Button("取消").OnClick(r.do(func() { st.editing = false }))
+				ui.PrimaryButton("保存").Disabled(func() bool { return strings.TrimSpace(label.Get()) == "" }).OnClick(r.do(func() {
+					st.label, st.bg, st.fg, st.invert = label.Peek(), bg.Peek(), fg.Peek(), invert.Peek()
 					r.saveThemeEditor()
-				}
+				}))
 			})
 		})
 	})

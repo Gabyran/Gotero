@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -31,16 +29,16 @@ func addVersionAttachment(t *testing.T, a *App, parent, title, filename string, 
 
 func versionsApp(t *testing.T) (*App, *ui.Tester, int64, int64) {
 	t.Helper()
-	a, ids := tabsApp(t, 1)
+	a, ids := rdTabsApp(t, 1)
 	second := addVersionAttachment(t, a, "ITEM0001", "Segunda edición", "segunda.pdf", 42)
 	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
-		r := demoReaderFor(t, a.st, tab.key, 12, nil)
+		r := rdDemoReaderFor(t, a.st, tab.key, 12, nil)
 		r.attachments = a.readerAttachments(tab.key)
 		r.opts.Attachments = r.attachments
 		r.opts.OnSwitchAttachment = a.switchTabAttachment
 		return r, nil
 	}
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	settle(tt, 4)
 	a.openTab(ids[0])
 	settle(tt, 16)
@@ -113,8 +111,8 @@ func TestReaderAttachmentSwitchKeepsPositions(t *testing.T) {
 }
 
 func TestReaderAttachmentDropdownHiddenForSingle(t *testing.T) {
-	a, ids := tabsApp(t, 1)
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	a, ids := rdTabsApp(t, 1)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	settle(tt, 4)
 	a.openTab(ids[0])
 	settle(tt, 16)

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -201,7 +199,7 @@ func (r *nativeReader) reopenDocument() error {
 		r.dropBitmap(k)
 	}
 	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, readerRenderWorkers())
-	r.sched.Notify = r.opts.Wake
+	r.sched.Notify = r.tilesNotify(r.rawWake)
 	r.sched.Start()
 	r.pages = doc.PageCount()
 	r.labels = make([]string, r.pages)
@@ -285,25 +283,25 @@ func (r *nativeReader) thumbMenuPages(page int) []int {
 func (r *nativeReader) thumbPageMenu(m *ui.Menu, page int) {
 	pages := r.thumbMenuPages(page)
 	off := r.opts.ReadOnly || r.opts.App == nil || len(pages) == 0
-	if m.Item("逆时针旋转").Disabled(off).Chosen() {
+	m.Item("逆时针旋转").Disabled(off).OnClick(r.do(func() {
 		r.focusThumbPage(page)
 		r.rotateThumbPages(pages, 270)
-	}
-	if m.Item("顺时针旋转").Disabled(off).Chosen() {
+	}))
+	m.Item("顺时针旋转").Disabled(off).OnClick(r.do(func() {
 		r.focusThumbPage(page)
 		r.rotateThumbPages(pages, 90)
-	}
+	}))
 	m.Separator()
-	if m.Item("删除").Disabled(off).Chosen() {
+	m.Item("删除").Disabled(off).OnClick(r.do(func() {
 		r.focusThumbPage(page)
 		r.pageDelAsk = true
 		r.pageDelPages = pages
-	}
+	}))
 }
 
 func (r *nativeReader) thumbPages(page int) []int {
 	out := make([]int, 0, r.thumbSel.Len())
-	for i := range r.thumbSel.All() {
+	for i := range r.thumbSel {
 		if i >= 0 && i < r.pages {
 			out = append(out, i)
 		}
@@ -315,20 +313,21 @@ func (r *nativeReader) thumbPages(page int) []int {
 	return out
 }
 
-func (r *nativeReader) pageDeleteConfirm(c *ui.Context) {
-	if !r.pageDelAsk {
-		return
-	}
-	msg := fmt.Sprintf("确定要从 PDF 文件中删除 %d 个页面吗？", len(r.pageDelPages))
-	action := marginAlert(c, &r.pageDelAsk, "删除页面", msg, "取消", "删除")
-	if action == -1 {
-		return
-	}
-	pages := r.pageDelPages
-	r.pageDelPages = nil
-	if action == 1 {
-		r.deleteThumbPages(pages)
-	}
+func (r *nativeReader) pageDeleteConfirm() {
+	marginAlertWith(bind(r, &r.pageDelAsk), func() string { return "删除页面" }, func() string {
+		return fmt.Sprintf("确定要从 PDF 文件中删除 %d 个页面吗？", len(r.pageDelPages))
+	},
+		ui.AlertButton{Label: "取消", OnClick: r.do(func() {
+			r.pageDelAsk = false
+			r.pageDelPages = nil
+		})},
+		ui.AlertButton{Label: "删除", OnClick: r.do(func() {
+			pages := r.pageDelPages
+			r.pageDelAsk = false
+			r.pageDelPages = nil
+			r.deleteThumbPages(pages)
+		})},
+	)
 }
 
 func (r *nativeReader) rotateThumbPages(pages []int, deg int) {

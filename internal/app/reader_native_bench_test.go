@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -41,7 +39,7 @@ func percentiles(d []time.Duration, ps ...float64) []time.Duration {
 func TestNativeReaderFirstScreenTime(t *testing.T) {
 	start := time.Now()
 	r, _ := demoNative(t, 100)
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Frame()

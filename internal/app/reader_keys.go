@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,23 +5,30 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 )
 
-func (r *nativeReader) shortcuts(c *ui.Context) {
-	c.OnShortcut(ui.Cmd, ui.KeyEqual, r.zoomIn)
-	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyEqual, r.zoomIn)
-	c.OnShortcut(ui.Cmd, ui.KeyMinus, r.zoomOut)
-	c.OnShortcut(ui.Cmd, ui.Key0, r.zoomReset)
-	c.OnShortcut(ui.Cmd, ui.KeyF, r.findInDocument)
-	c.OnShortcut(ui.Cmd, ui.KeyG, func() { r.stepHit(1) })
-	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyG, func() { r.stepHit(-1) })
-	c.OnShortcut(ui.Cmd|ui.Alt, ui.KeyG, r.focusPageBox)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, r.navigateBack)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, r.navigateForward)
-	c.OnShortcut(ui.Cmd, ui.KeyZ, r.undoAnnotationChange)
-	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyZ, r.redoAnnotationChange)
+func (r *nativeReader) shortcuts() {
+	on := func(mods ui.Modifiers, key ui.Key, fn func()) {
+		ui.Shortcut(mods, key, func() {
+			fn()
+			r.changed()
+		})
+	}
+	on(ui.Cmd, ui.KeyEqual, r.zoomIn)
+	on(ui.Cmd|ui.Shift, ui.KeyEqual, r.zoomIn)
+	on(ui.Cmd, ui.KeyMinus, r.zoomOut)
+	on(ui.Cmd, ui.Key0, r.zoomReset)
+	on(ui.Cmd, ui.KeyF, r.findInDocument)
+	on(ui.Cmd, ui.KeyG, func() { r.stepHit(1) })
+	on(ui.Cmd|ui.Shift, ui.KeyG, func() { r.stepHit(-1) })
+	on(ui.Cmd|ui.Alt, ui.KeyG, r.focusPageBox)
+	on(ui.Cmd, ui.KeyBracketLeft, r.navigateBack)
+	on(ui.Cmd, ui.KeyBracketRight, r.navigateForward)
+	on(ui.Cmd, ui.KeyZ, r.undoAnnotationChange)
+	on(ui.Cmd|ui.Shift, ui.KeyZ, r.redoAnnotationChange)
 }
 
 func (r *nativeReader) focusPageBox() { r.pageBoxFocus = true }
@@ -120,7 +125,7 @@ func (r *nativeReader) cancelAction() bool {
 	return busy
 }
 
-func (r *nativeReader) handleKey(ev ui.InputEvent) bool {
+func (r *nativeReader) handleKey(ev ui.KeyEvent) bool {
 	if r.layout == nil {
 		return false
 	}
@@ -189,41 +194,72 @@ func (r *nativeReader) pageLabel(page int) string {
 	return fmt.Sprint(page + 1)
 }
 
-func (r *nativeReader) pageBox(c *ui.Context, t *ui.Theme) {
-	cur := r.currentPage()
-	if !r.pageEditing {
-		r.pageDraft = r.pageLabel(cur)
-	}
-	in := ui.TextInputBase(c.Key("page-box"), &r.pageDraft).Width(40).Height(24).Radius(5).
-		Background(t.Surface).Border(1, t.Border).FontSize(12).TextColor(t.Text).
-		Label("页码").Tooltip("页码").Justify(ui.Center)
-	if r.pageBoxFocus {
-		r.pageBoxFocus = false
-		in.Focus()
-	}
-	if in.Focused() {
-		if !r.pageEditing {
-			r.pageEditing = true
-			in.SetTextSelection(0, len([]rune(r.pageDraft)))
-		}
-	} else if r.pageEditing {
-		r.pageEditing = false
-		r.pageDraft = r.pageLabel(r.currentPage())
-	}
+var pageBoxStyle = s.Of(
+	s.Width(40), s.Height(24), s.Radius(5), s.Background(s.Palette.Surface),
+	s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.FontSize(12),
+	s.TextColor(s.Palette.Text), s.Justify(s.Center),
+)
+
+func (r *nativeReader) pageBox() {
+	c := ui.Current()
+	sg := r.sig()
+	in := ui.TextInputBase(sg.pageDraft)
+	in.OnChange(func() { r.pageDraft = sg.pageDraft.Peek() })
 	in.OnTextKey(func(k ui.TextKey) bool {
-		if k.Key == ui.KeyEscape {
-			k.SetText(r.pageLabel(r.currentPage()))
-			r.pageDraft = r.pageLabel(r.currentPage())
-			r.pageEditing = false
-			r.focusCanvas = true
-			return true
+		if k.Key != ui.KeyEscape {
+			return false
 		}
-		return false
+		label := r.pageLabel(r.currentPage())
+		k.SetText(label)
+		r.pageDraft = label
+		r.pageEditing = false
+		r.focusCanvas = true
+		r.changed()
+		return true
 	})
-	if in.Submitted() {
+	in.OnSubmit(func() {
+		r.pageDraft = sg.pageDraft.Peek()
 		r.goToPageLabel(strings.TrimSpace(r.pageDraft))
+		r.changed()
+	})
+	box := in.Style(pageBoxStyle).Label("页码").Tooltip("页码")
+	box.OnFocus(func(on bool) {
+		r.pageEditing = on
+		if on {
+			c.Post(func() { in.SetTextSelection(0, len([]rune(sg.pageDraft.Peek()))) })
+			return
+		}
+		r.changed()
+	})
+	r.pageBoxEl = box
+	ui.Text(func() string {
+		sg.rev.Get()
+		return "/ " + fmt.Sprint(r.pages)
+	}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+}
+
+func (r *nativeReader) applyFocus() {
+	st := sidebarUI(r)
+	if st.commentFocusKey != "" && st.commentFocusKey == r.commentKey && st.commentEl.Valid() {
+		st.commentFocusKey = ""
+		st.commentEl.Focus()
 	}
-	ui.Text(c, "/ "+fmt.Sprint(r.pages)).FontSize(12).TextColor(t.TextMuted).SingleLine()
+	if st.tagFocusKey != "" && st.tagFocusKey == r.tagKey && st.tagEl.Valid() {
+		st.tagFocusKey = ""
+		st.tagEl.Focus()
+	}
+	if r.pageBoxFocus && r.pageBoxEl.Valid() {
+		r.pageBoxFocus = false
+		r.pageBoxEl.Focus()
+	}
+	if r.focusSearch && r.searchEl.Valid() {
+		r.focusSearch = false
+		r.searchEl.Focus()
+	}
+	if r.focusCanvas && r.canvasEls[0].Valid() {
+		r.focusCanvas = false
+		r.canvasEls[0].Focus()
+	}
 }
 
 func (r *nativeReader) goToPageLabel(text string) {

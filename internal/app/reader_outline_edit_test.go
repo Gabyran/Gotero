@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -211,7 +209,7 @@ func outlineEditableReader(t *testing.T, rect [4]float64) (*nativeReader, *ui.Te
 		{Title: "Sin destino", Page: -1, Depth: 1},
 		{Title: "Dos", Page: 3, Depth: 0, Rect: rect},
 	}}
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 6)
 	return r, tt
 }
@@ -220,6 +218,7 @@ func TestOutlineEditLoadsEditableOutline(t *testing.T) {
 	rect := [4]float64{10, 700, 10, 700}
 	r, tt := outlineEditableReader(t, rect)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	if len(r.outlineEdit.drafts) != 4 {
 		t.Fatalf("drafts = %+v", r.outlineEdit.drafts)
@@ -248,6 +247,7 @@ func TestOutlineEditLoadsEditableOutline(t *testing.T) {
 	}
 	before := r.outlineEdit.drafts[1].Page
 	r.setOutlinePreviewPage()
+	r.changed()
 	if r.outlineEdit.drafts[1].Page != before {
 		t.Fatalf("url row page changed: %+v", r.outlineEdit.drafts[1])
 	}
@@ -271,6 +271,7 @@ func TestOutlineEditTypingPageClearsRect(t *testing.T) {
 	rect := [4]float64{10, 700, 10, 700}
 	r, tt := outlineEditableReader(t, rect)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	if err := tt.Click("PDF 页码"); err != nil {
 		t.Fatal(err)
@@ -295,7 +296,7 @@ func TestOutlineEditTypingPageClearsRect(t *testing.T) {
 	if !ok {
 		t.Fatalf("row missing: %v", tt.Texts())
 	}
-	tt.ClickAt(row.X+200, row.Y+row.H/2)
+	tt.ClickAt(ui.Point{X: row.X + 200, Y: row.Y + row.H/2})
 	settle(tt, 2)
 	tt.Type("x")
 	settle(tt, 3)
@@ -393,12 +394,14 @@ func outlineSaveReader(t *testing.T) (*nativeReader, *ui.Tester, string, []pdfap
 func TestOutlineEditSaveKeepsRectAndURL(t *testing.T) {
 	r, tt, path, items := outlineSaveReader(t)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 3)
 	if r.outlineEdit.drafts[1].URL != "https://www.zotero.org" {
 		t.Fatalf("url not loaded: %+v", r.outlineEdit.drafts[1])
 	}
 	r.outlineEdit.drafts[0].Title = "Uno editado"
 	r.writeOutline()
+	r.changed()
 	if r.outlineEdit.err != "" {
 		t.Fatalf("save error: %s", r.outlineEdit.err)
 	}
@@ -419,9 +422,11 @@ func TestOutlineEditSaveKeepsRectAndURL(t *testing.T) {
 func TestOutlineEditSavePageChangeDropsRect(t *testing.T) {
 	r, tt, path, items := outlineSaveReader(t)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 3)
 	outlineDraftSetPage(&r.outlineEdit.drafts[0], "4")
 	r.writeOutline()
+	r.changed()
 	if r.outlineEdit.err != "" {
 		t.Fatalf("save error: %s", r.outlineEdit.err)
 	}
@@ -492,7 +497,7 @@ func outlineDialogReader(t *testing.T) (*nativeReader, *ui.Tester) {
 	t.Helper()
 	r, _ := demoNative(t, 12)
 	r.sideOpen, r.sideTab = true, 0
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 6)
 	return r, tt
 }
@@ -589,6 +594,7 @@ func TestOutlineEditAddDeleteValidateCancel(t *testing.T) {
 		t.Fatalf("after delete drafts %d sel %d", len(r.outlineEdit.drafts), r.outlineEdit.sel)
 	}
 	r.outlineEdit.drafts[0].Page = "99"
+	r.changed()
 	settle(tt, 3)
 	if !tt.HasText("第 1 条页码超出范围（共 12 页）") {
 		t.Fatalf("page hint missing: %v", tt.Texts())
@@ -605,11 +611,13 @@ func TestOutlineEditAddDeleteValidateCancel(t *testing.T) {
 	}
 	r.outlineEdit.drafts[0].Page = "1"
 	r.outlineEdit.drafts[0].Title = "   "
+	r.changed()
 	settle(tt, 3)
 	if !tt.HasText("第 1 条标题是空的") {
 		t.Fatalf("title hint missing: %v", tt.Texts())
 	}
 	r.outlineEdit.drafts[0].Title = "Cambiado"
+	r.changed()
 	settle(tt, 2)
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
@@ -624,13 +632,16 @@ func TestOutlineEditAddDeleteValidateCancel(t *testing.T) {
 }
 
 func TestOutlineEditReadOnlyHidesEntryPoints(t *testing.T) {
-	r, tt := outlineDialogReader(t)
+	r, _ := demoNative(t, 12)
+	r.sideOpen, r.sideTab = true, 0
 	r.opts.ReadOnly = true
-	settle(tt, 3)
+	tt := newV1Tester(t, r.view, 1400, 900)
+	settle(tt, 6)
 	if tt.HasText("编辑目录") {
 		t.Fatalf("edit button shown in read only: %v", tt.Texts())
 	}
 	r.outline = nil
+	r.changed()
 	settle(tt, 3)
 	if !tt.HasText("这份文档没有目录") {
 		t.Fatalf("empty state missing: %v", tt.Texts())
@@ -653,7 +664,7 @@ func TestOutlineEditEmptyStateOpensFontTab(t *testing.T) {
 	})
 	t.Cleanup(r.close)
 	r.sideOpen, r.sideTab = true, 0
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 6)
 	if !tt.HasText("这份文档没有目录") {
 		t.Fatalf("empty state missing: %v", tt.Texts())
@@ -713,10 +724,11 @@ func TestOutlineEditTOCOffset(t *testing.T) {
 	}
 	r.doc = fake
 	r.openOutlineEdit(2)
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 4)
 	r.outlineEdit.tocText = "Prefacio .... vii\nUno .... 1"
 	r.runOutlineTOC()
+	r.changed()
 	if fake.gotOffset != nil {
 		t.Fatalf("auto offset passed %d", *fake.gotOffset)
 	}
@@ -732,6 +744,7 @@ func TestOutlineEditTOCOffset(t *testing.T) {
 	r.outlineEdit.offsetTouched = true
 	r.outlineEdit.offset = "-3"
 	r.runOutlineTOC()
+	r.changed()
 	if fake.gotOffset == nil || *fake.gotOffset != -3 {
 		t.Fatalf("touched offset not passed: %v", fake.gotOffset)
 	}
@@ -742,15 +755,17 @@ func TestOutlineEditTOCDebounce(t *testing.T) {
 	fake := &outlineFakeDoc{Document: r.doc, offset: 2}
 	r.doc = fake
 	r.openOutlineEdit(2)
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 4)
 	r.outlineEdit.tocDirty = true
-	r.outlineEdit.tocDue = tt.Now().Add(time.Hour)
+	r.outlineEdit.tocDue = r.outlineNow().Add(time.Hour)
+	r.changed()
 	settle(tt, 2)
 	if !r.outlineEdit.tocDirty {
 		t.Fatal("recomputed before the debounce")
 	}
-	r.outlineEdit.tocDue = tt.Now().Add(-time.Second)
+	r.outlineEdit.tocDue = r.outlineNow().Add(-time.Second)
+	r.changed()
 	settle(tt, 3)
 	if r.outlineEdit.tocDirty {
 		t.Fatal("debounce never fired")
@@ -763,15 +778,17 @@ func TestOutlineEditTOCDebounce(t *testing.T) {
 func TestOutlineEditReadTOCPages(t *testing.T) {
 	r, _ := demoNative(t, 12)
 	r.openOutlineEdit(2)
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 4)
 	r.outlineEdit.from, r.outlineEdit.to = "1", "1"
 	r.readOutlineTOC()
+	r.changed()
 	if strings.TrimSpace(r.outlineEdit.tocText) == "" {
 		t.Fatalf("no text read: %q", r.outlineEdit.tocNote)
 	}
 	r.outlineEdit.from, r.outlineEdit.to = "99", "99"
 	r.readOutlineTOC()
+	r.changed()
 	if r.outlineEdit.tocNote != "这几页没有文字，可能是扫描件。先识别文字，或者自己把目录粘贴进来" {
 		t.Fatalf("empty read note = %q", r.outlineEdit.tocNote)
 	}
@@ -808,6 +825,7 @@ func TestOutlineEditSaveWritesOutline(t *testing.T) {
 		{Title: "Segundo", Page: "3", Depth: 1},
 	}
 	r.writeOutline()
+	r.changed()
 	if r.outlineEdit.open {
 		t.Fatalf("dialog stayed open: %q", r.outlineEdit.err)
 	}
@@ -835,17 +853,20 @@ func TestOutlineEditSaveWritesOutline(t *testing.T) {
 func TestOutlineEditPreview(t *testing.T) {
 	r, tt := outlineDialogReader(t)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	if !tt.HasText("第 1 页 · 印刷页码 1") {
 		t.Fatalf("preview label missing: %v", tt.Texts())
 	}
 	r.stepOutlinePreview(1)
 	r.stepOutlinePreview(1)
+	r.changed()
 	settle(tt, 2)
 	if r.outlineEdit.preview != 2 || !tt.HasText("第 3 页 · 印刷页码 3") {
 		t.Fatalf("preview = %d texts %v", r.outlineEdit.preview, tt.Texts())
 	}
 	r.stepOutlinePreview(-1)
+	r.changed()
 	settle(tt, 2)
 	if r.outlineEdit.preview != 1 {
 		t.Fatalf("preview = %d", r.outlineEdit.preview)
@@ -861,6 +882,7 @@ func TestOutlineEditPreview(t *testing.T) {
 		t.Fatalf("draft page = %q", r.outlineEdit.drafts[0].Page)
 	}
 	r.outlineEdit.drafts[0].Page = "nada"
+	r.changed()
 	if err := tt.Click("目录第 4 条 Annotations"); err != nil {
 		t.Fatal(err)
 	}
@@ -877,6 +899,7 @@ func TestOutlineEditPreview(t *testing.T) {
 func TestOutlineEditTabShortcuts(t *testing.T) {
 	r, tt := outlineDialogReader(t)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	if err := tt.Click("目录第 4 条 Annotations"); err != nil {
 		t.Fatal(err)
@@ -903,7 +926,7 @@ func TestOutlineEditTabShortcuts(t *testing.T) {
 	if !ok {
 		t.Fatalf("row missing: %v", tt.Texts())
 	}
-	tt.ClickAt(row.X+200, row.Y+row.H/2)
+	tt.ClickAt(ui.Point{X: row.X + 200, Y: row.Y + row.H/2})
 	settle(tt, 2)
 	tt.Key(0, ui.KeyTab)
 	settle(tt, 3)
@@ -922,18 +945,19 @@ func outlineDragRow(tt *ui.Tester, t *testing.T, from, to string) {
 	if !ok {
 		t.Fatalf("%q not found", to)
 	}
-	tt.Press(src.X+8, src.Y+src.H/2)
+	tt.Press(ui.Point{X: src.X + 8, Y: src.Y + src.H/2}, 0)
 	tt.Frame()
-	tt.Move(dst.X+8, dst.Y+dst.H/2)
+	tt.MoveTo(ui.Point{X: dst.X + 8, Y: dst.Y + dst.H/2})
 	tt.Frame()
-	tt.Move(dst.X+8, dst.Y+dst.H/2+2)
-	tt.Release(dst.X+8, dst.Y+dst.H/2+2)
+	tt.MoveTo(ui.Point{X: dst.X + 8, Y: dst.Y + dst.H/2 + 2})
+	tt.Release(ui.Point{X: dst.X + 8, Y: dst.Y + dst.H/2 + 2})
 	settle(tt, 3)
 }
 
 func TestOutlineEditDragRow(t *testing.T) {
 	r, tt := outlineDialogReader(t)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	outlineDragRow(tt, t, "目录第 6 条 Measurements", "目录第 1 条 Native PDF rendering")
 	if len(r.outlineEdit.drafts) != 6 {
@@ -950,6 +974,7 @@ func TestOutlineEditDragRow(t *testing.T) {
 func TestOutlineEditDragSubtree(t *testing.T) {
 	r, tt := outlineDialogReader(t)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	outlineDragRow(tt, t, "目录第 1 条 Native PDF rendering", "目录第 5 条 Sort order and Zotero")
 	want := []string{"Annotations", "Native PDF rendering", "Rendering off the main thread", "Tiles and budget", "Sort order and Zotero", "Measurements"}
@@ -964,6 +989,7 @@ func TestOutlineEditDragSubtree(t *testing.T) {
 func TestOutlineEditDragIntoSubtreeIgnored(t *testing.T) {
 	r, tt := outlineDialogReader(t)
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	before := append([]outlineDraft(nil), r.outlineEdit.drafts...)
 	outlineDragRow(tt, t, "目录第 1 条 Native PDF rendering", "目录第 2 条 Rendering off the main thread")
@@ -984,9 +1010,11 @@ func TestOutlineEditCancelWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.openOutlineEdit(0)
+	r.changed()
 	settle(tt, 4)
 	r.outlineEdit.drafts[0].Title = "Cambiado"
 	r.outlineEdit.drafts[0].Page = "2"
+	r.changed()
 	if err := tt.Click("新增"); err != nil {
 		t.Fatal(err)
 	}

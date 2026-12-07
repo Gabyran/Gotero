@@ -1,17 +1,13 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestReaderFindJumpsEnterBackHistory(t *testing.T) {
 	r, _ := demoNative(t, 12)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	waitPage(t, r, tt, 0, 5*time.Second)
 	r.scroll = r.layout.ScrollForPage(2, r.viewH) + 23

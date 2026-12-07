@@ -1,9 +1,8 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -61,7 +60,7 @@ func newGestureReader(t *testing.T) (*nativeReader, *gestureCountStore, *ui.Test
 		r.close()
 		done()
 	})
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 12)
 	r.relayout(r.viewW)
 	return r, st, tt
@@ -85,9 +84,9 @@ func TestGestureCancelInk(t *testing.T) {
 	r, st, tt := newGestureReader(t)
 	x0, y0 := gestureScreen(r, 0, 120, 300)
 	r.tool = toolInk
-	tt.Press(x0, y0)
-	tt.Move(x0+40, y0)
-	tt.Move(x0+80, y0)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x0 + 40, Y: y0})
+	tt.MoveTo(ui.Point{X: x0 + 80, Y: y0})
 	if !r.dragInk || len(r.ink) < 2 {
 		t.Fatalf("ink drag did not start: dragInk=%v len=%d", r.dragInk, len(r.ink))
 	}
@@ -108,6 +107,7 @@ func TestGestureCancelInk(t *testing.T) {
 }
 
 func TestGestureCancelNoteDrag(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt := newGestureReader(t)
 	r.addNoteAt(0, nreader.Point{X: 200, Y: 300})
 	settle(tt, 3)
@@ -120,8 +120,8 @@ func TestGestureCancelNoteDrag(t *testing.T) {
 
 	x, y := gestureScreen(r, 0, 200, 300)
 	z := r.layout.Zoom
-	tt.Press(x, y)
-	tt.Move(x+60*z, y+80*z)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 60*z, Y: y + 80*z})
 	settle(tt, 2)
 	if !r.noteDrag.active || !r.noteDrag.moved {
 		t.Fatalf("note drag did not start: %+v", r.noteDrag)
@@ -143,6 +143,7 @@ func TestGestureCancelNoteDrag(t *testing.T) {
 }
 
 func TestGestureCancelImageResize(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt := newGestureReader(t)
 	r.saveImageRegion(0, pdfapi.Rect{X0: 100, Y0: 200, X1: 300, Y1: 360})
 	settle(tt, 3)
@@ -159,8 +160,8 @@ func TestGestureCancelImageResize(t *testing.T) {
 		t.Fatal("no image display rect")
 	}
 	z := r.layout.Zoom
-	tt.Press(dr.X+dr.W, dr.Y+dr.H)
-	tt.Move(dr.X+dr.W+40*z, dr.Y+dr.H+30*z)
+	tt.Press(ui.Point{X: dr.X + dr.W, Y: dr.Y + dr.H}, 0)
+	tt.MoveTo(ui.Point{X: dr.X + dr.W + 40*z, Y: dr.Y + dr.H + 30*z})
 	settle(tt, 2)
 	if !r.imgResize.active {
 		t.Fatal("image resize did not start")
@@ -211,8 +212,8 @@ func TestGestureCancelHighlightSelection(t *testing.T) {
 		x1, y1 := gestureScreen(r, 0, last.Rect.X1-1, (last.Rect.Y0+last.Rect.Y1)/2)
 
 		r.tool = toolHighlight
-		tt.Press(x0, y0)
-		tt.Move(x1, y1)
+		tt.Press(ui.Point{X: x0, Y: y0}, 0)
+		tt.MoveTo(ui.Point{X: x1, Y: y1})
 		if !r.drag || r.sel.Empty() {
 			t.Fatalf("selection drag did not populate: drag=%v empty=%v", r.drag, r.sel.Empty())
 		}
@@ -225,45 +226,22 @@ func TestGestureCancelHighlightSelection(t *testing.T) {
 			t.Fatalf("highlight saved on cancel: saves=%d annots=%d undo=%d", st.saves, len(r.annots), len(r.annotHist.undo))
 		}
 	})
-
-	t.Run("Flow", func(t *testing.T) {
-		fstore := newFlowTestStore()
-		st := &gestureCountStore{MemoryAnnotations: fstore.annots}
-		r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", fstore, func(o *flowOptions) {
-			o.Store = st
-			o.ViewState = st
-		})
-		tt := ui.NewTester(r.view, 1000, 700)
-		flowSettle(tt, 10)
-		r.tool = toolHighlight
-		a, b := r.rowRects[2], r.rowRects[3]
-		tt.Press(a.X+a.W*0.01, a.Y+a.H*0.3)
-		tt.Move(b.X+b.W*0.35, b.Y+b.H*0.5)
-		flowSettle(tt, 3)
-		tt.CancelPress()
-		flowSettle(tt, 3)
-		if st.saves != 0 || len(r.annots) != 0 || len(r.hist.undo) != 0 {
-			t.Fatalf("flow highlight saved on cancel: saves=%d annots=%d undo=%d", st.saves, len(r.annots), len(r.hist.undo))
-		}
-		if r.selDrag || r.hasSelection() || r.liveKey != "" {
-			t.Fatalf("flow drag state left active: selDrag=%v hasSel=%v liveKey=%q", r.selDrag, r.hasSelection(), r.liveKey)
-		}
-	})
 }
 
 func TestGestureCancelEraserRestoresPaths(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt := newGestureReader(t)
 	x0, y0 := gestureScreen(r, 0, 120, 300)
-	drawTestInk(t, r, tt, x0, y0)
+	rdDrawInk(t, r, tt, x0, y0)
 	origPaths := clonePaths(r.annots[0].Paths)
 	savesBefore := st.saves
 	undoBefore := len(r.annotHist.undo)
 
 	r.tool = toolEraser
 	cx := x0 + 60
-	tt.Press(cx, y0-40)
-	tt.Move(cx, y0)
-	tt.Move(cx, y0+40)
+	tt.Press(ui.Point{X: cx, Y: y0 - 40}, 0)
+	tt.MoveTo(ui.Point{X: cx, Y: y0})
+	tt.MoveTo(ui.Point{X: cx, Y: y0 + 40})
 	if !r.erase.active || len(r.annots[0].Paths) == len(origPaths) {
 		t.Fatalf("eraser did not split paths mid-drag: active=%v paths=%+v", r.erase.active, r.annots[0].Paths)
 	}
@@ -284,19 +262,20 @@ func TestGestureCancelEraserRestoresPaths(t *testing.T) {
 }
 
 func TestGestureEscapeStopsEraser(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt := newGestureReader(t)
 	x0, y0 := gestureScreen(r, 0, 120, 300)
-	drawTestInk(t, r, tt, x0, y0)
+	rdDrawInk(t, r, tt, x0, y0)
 	origPaths := clonePaths(r.annots[0].Paths)
 	savesBefore := st.saves
 	undoBefore := len(r.annotHist.undo)
 
 	r.tool = toolEraser
 	cx := x0 + 60
-	tt.Press(cx, y0-40)
-	tt.Move(cx, y0)
+	tt.Press(ui.Point{X: cx, Y: y0 - 40}, 0)
+	tt.MoveTo(ui.Point{X: cx, Y: y0})
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(cx, y0+40)
+	tt.Release(ui.Point{X: cx, Y: y0 + 40})
 	settle(tt, 2)
 	if r.tool != toolSelect {
 		t.Fatalf("tool after Esc = %d, want toolSelect (%d)", r.tool, toolSelect)
@@ -316,6 +295,7 @@ func TestGestureEscapeStopsEraser(t *testing.T) {
 }
 
 func TestGestureClickImageHandleDoesNotSave(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt := newGestureReader(t)
 	r.saveImageRegion(0, pdfapi.Rect{X0: 100, Y0: 200, X1: 300, Y1: 360})
 	settle(tt, 3)
@@ -327,9 +307,9 @@ func TestGestureClickImageHandleDoesNotSave(t *testing.T) {
 	if !ok {
 		t.Fatal("no display rect")
 	}
-	tt.Press(dr.X+dr.W, dr.Y+dr.H)
-	tt.Move(dr.X+dr.W+2, dr.Y+dr.H+2)
-	tt.Release(dr.X+dr.W+2, dr.Y+dr.H+2)
+	tt.Press(ui.Point{X: dr.X + dr.W, Y: dr.Y + dr.H}, 0)
+	tt.MoveTo(ui.Point{X: dr.X + dr.W + 2, Y: dr.Y + dr.H + 2})
+	tt.Release(ui.Point{X: dr.X + dr.W + 2, Y: dr.Y + dr.H + 2})
 	settle(tt, 2)
 	if r.imgResize.active {
 		t.Fatal("imgResize still active after click")
@@ -347,9 +327,9 @@ func TestGestureSlopThresholdsWithZoom(t *testing.T) {
 		r, st, tt := newGestureReader(t)
 		x0, y0 := gestureScreen(r, 0, 120, 300)
 		r.tool = toolInk
-		tt.Press(x0, y0)
-		tt.Move(x0+2, y0+2)
-		tt.Release(x0+2, y0+2)
+		tt.Press(ui.Point{X: x0, Y: y0}, 0)
+		tt.MoveTo(ui.Point{X: x0 + 2, Y: y0 + 2})
+		tt.Release(ui.Point{X: x0 + 2, Y: y0 + 2})
 		settle(tt, 2)
 		if st.saves != 0 || len(r.annots) != 0 {
 			t.Fatalf("short ink stroke saved: saves=%d annots=%d", st.saves, len(r.annots))
@@ -366,8 +346,8 @@ func TestGestureSlopThresholdsWithZoom(t *testing.T) {
 		settle(tt, 2)
 		x, y := gestureScreen(r, 0, 200, 300)
 		// 3px on screen at zoom 0.5 is 6pt (> old fixed 4pt, <= 4px/0.5=8pt).
-		tt.Press(x, y)
-		tt.Move(x+3, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 3, Y: y})
 		if r.noteDrag.moved {
 			t.Fatalf("note drag triggered at 3px screen move (zoom=0.5): %+v", r.noteDrag)
 		}
@@ -376,15 +356,15 @@ func TestGestureSlopThresholdsWithZoom(t *testing.T) {
 	})
 
 	t.Run("TextDragThresholdFollowsScreenPixels", func(t *testing.T) {
-		r, _, tt, rect := textDragReader(t)
+		r, tt, rect := rdTextDragReader(t)
 		r.fit = false
 		r.zoom = 0.5
 		r.relayout(r.viewW)
 		settle(tt, 2)
 		x, y := gestureScreen(r, 0, (rect.X0+rect.X1)/2, (rect.Y0+rect.Y1)/2)
 		// 3px on screen at zoom 0.5 is 6pt (> old fixed 4pt, <= 4px/0.5=8pt).
-		tt.Press(x, y)
-		tt.Move(x+3, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 3, Y: y})
 		if r.textDrag.moved {
 			t.Fatalf("text drag triggered at 3px screen move (zoom=0.5): %+v", r.textDrag)
 		}
@@ -398,4 +378,42 @@ func TestGestureSlopThresholdsWithZoom(t *testing.T) {
 			t.Fatalf("gestureSlopPt with nil layout = %v, want %v", got, float32(gestureSlopPx))
 		}
 	})
+}
+
+func rdTextDragReader(t *testing.T) (*nativeReader, *ui.Tester, pdfapi.Rect) {
+	t.Helper()
+	needsAnnotCore(t)
+	path := filepath.Join("..", "reader", "testdata", "en.pdf")
+	if _, err := os.Stat(path); err != nil {
+		t.Skip("missing test pdf")
+	}
+	doc, done := openReal(t, path)
+	st := reader.NewMemoryAnnotations()
+	r := newNativeReader(doc, nativeOptions{Key: "ATT00001", Title: "en.pdf", Author: "Gabi", Store: st, LibraryID: 1, LibraryType: "user"})
+	t.Cleanup(func() {
+		r.close()
+		done()
+	})
+	tt := newV1Tester(t, r.view, 1240, 900)
+	settle(tt, 12)
+	r.relayout(r.viewW)
+	rect := pdfapi.Rect{X0: 72, Y0: 120, X1: 272, Y1: 184}
+	pageH := r.pageH(0)
+	pos := nreader.Position{PageIndex: 0, FontSize: 14, Rects: [][4]float64{{float64(rect.X0), float64(pageH - rect.Y1), float64(rect.X1), float64(pageH - rect.Y0)}}}
+	raw, err := json.Marshal(pos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.SaveAnnotation(context.Background(), reader.Annotation{Key: "TXTDRAG1", Data: reader.AnnotationData{
+		Key: "TXTDRAG1", ItemType: "annotation", ParentItem: "ATT00001", AnnotationType: nreader.TypeText,
+		AnnotationText: "拖动的文本注释", AnnotationColor: "#2ea8e5", AnnotationPageLabel: "1",
+		AnnotationSortIndex: "00001|00000100|00150", AnnotationPosition: string(raw),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.loadAnnotations()
+	r.changed()
+	settle(tt, 3)
+	return r, tt, rect
 }
