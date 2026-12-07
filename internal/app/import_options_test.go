@@ -1,12 +1,9 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/translate"
 )
 
@@ -18,7 +15,8 @@ func TestImportOptionsViewUncheckedKeepsFlat(t *testing.T) {
 	}}
 	a := importTestApp(t, tr)
 	a.imp.impOpts = &importOptionsDialog{paths: []string{bib}, newColl: false}
-	tt := ui.NewTester(a.importOptionsView, 420, 160)
+	tt := newV1Tester(t, a.importOptionsView, 420, 160)
+	tt.Frame()
 	if err := tt.Click("继续"); err != nil {
 		t.Fatal(err)
 	}

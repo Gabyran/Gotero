@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -78,7 +76,9 @@ func freshApp(t *testing.T) (*App, *fakeTranslator) {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a.sig().nav.Set("lib")
+	a.sig().sideW.Set(220)
 	t.Cleanup(a.closeAllTabs)
 	a.ft.src = func(context.Context, importer.TextRequest) (string, int, error) { return "", 0, importer.ErrNoText }
 	fake := &fakeTranslator{found: map[string][]translate.Item{}}
@@ -140,7 +140,7 @@ func addColl(t *testing.T, a *App, key, name string) int64 {
 		t.Fatal(err)
 	}
 	a.refreshLibrary(0)
-	for _, c := range a.colls {
+	for _, c := range a.sig().colls.Peek() {
 		if c.Name == name {
 			return c.ID
 		}
@@ -163,22 +163,23 @@ func addBook(t *testing.T, a *App, title, last, date string) connector.Item {
 	return saved[0]
 }
 
-func center(t *testing.T, tt *ui.Tester, s string) (float32, float32) {
+func center(t *testing.T, tt *ui.Tester, str string) (float32, float32) {
 	t.Helper()
-	r, ok := tt.Find(s)
+	r, ok := tt.Find(str)
 	if !ok {
-		t.Fatalf("%q not shown: %v", s, tt.Texts())
+		t.Fatalf("%q not shown: %v", str, tt.Texts())
 	}
 	return r.X + r.W/2, r.Y + r.H/2
 }
 
 func TestDropFilesImportsStandaloneAttachments(t *testing.T) {
 	a, fake := freshApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
 	pdf := copyFixture(t, "plain.pdf", "notas.pdf")
 	txt := filepath.Join(t.TempDir(), "leeme.txt")
 	os.WriteFile(txt, []byte("hola"), 0o644)
-	if !tt.DropFiles(400, 500, pdf, txt) {
+	if !tt.DropFiles(ui.Point{X: 400, Y: 500}, pdf, txt) {
 		t.Fatal("the item list did not take the files")
 	}
 	a.settle()
@@ -217,9 +218,10 @@ func TestDropFilesImportsStandaloneAttachments(t *testing.T) {
 func TestDropOnItemAddsRenamedChild(t *testing.T) {
 	a, _ := freshApp(t)
 	book := addBook(t, a, "Discurso de la lluvia", "Elguera", "1977")
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
 	x, y := center(t, tt, "Discurso de la lluvia")
-	if !tt.DropFiles(x, y, copyFixture(t, "plain.pdf", "scan 01.pdf")) {
+	if !tt.DropFiles(ui.Point{X: x, Y: y}, copyFixture(t, "plain.pdf", "scan 01.pdf")) {
 		t.Fatal("row did not take the file")
 	}
 	a.settle()
@@ -260,11 +262,12 @@ func TestDropOnCollectionImportsIntoIt(t *testing.T) {
 		{"itemType": "book", "title": "Libro importado", "key": "AAAA1111"},
 		{"itemType": "note", "note": "<p>nota</p>", "parentItem": "AAAA1111"},
 	}
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
 	x, y := center(t, tt, "Poesía")
 	bib := filepath.Join(t.TempDir(), "refs.bib")
 	os.WriteFile(bib, []byte("@book{a, title={Libro importado}}"), 0o644)
-	if !tt.DropFiles(x, y, copyFixture(t, "plain.pdf", "suelto.pdf"), bib) {
+	if !tt.DropFiles(ui.Point{X: x, Y: y}, copyFixture(t, "plain.pdf", "suelto.pdf"), bib) {
 		t.Fatal("collection did not take the files")
 	}
 	a.settle()
@@ -289,7 +292,7 @@ func TestDropOnCollectionImportsIntoIt(t *testing.T) {
 		}
 	}
 	x, y = center(t, tt, "回收站")
-	if tt.DropFiles(x, y, copyFixture(t, "plain.pdf", "basura.pdf")) {
+	if tt.DropFiles(ui.Point{X: x, Y: y}, copyFixture(t, "plain.pdf", "basura.pdf")) {
 		t.Fatal("trash takes no files")
 	}
 }
@@ -307,9 +310,10 @@ func TestDroppedPDFGetsMetadata(t *testing.T) {
 	a, fake := freshApp(t)
 	addColl(t, a, "COLL0001", "Poesía")
 	fake.found["10.1234/jt.2020.0042"] = []translate.Item{lookupItem()}
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
 	x, y := center(t, tt, "Poesía")
-	if !tt.DropFiles(x, y, copyFixture(t, "doi.pdf", "download.pdf")) {
+	if !tt.DropFiles(ui.Point{X: x, Y: y}, copyFixture(t, "doi.pdf", "download.pdf")) {
 		t.Fatal("drop not taken")
 	}
 	a.settle()
@@ -357,8 +361,9 @@ func TestRecognizeFromContextMenu(t *testing.T) {
 	a.st.SetPref("autoRecognizeFiles", "false")
 	fake.found["ISBN 9788437624129"] = []translate.Item{{"itemType": "book", "title": "Poesía completa", "date": "1999", "ISBN": "9788437624129",
 		"creators": []any{map[string]any{"creatorType": "editor", "lastName": "Ibarra"}}}}
-	tt := ui.NewTester(a.view, 1240, 780)
-	tt.DropFiles(400, 500, copyFixture(t, "isbn.pdf", "libro.pdf"))
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
+	tt.DropFiles(ui.Point{X: 400, Y: 500}, copyFixture(t, "isbn.pdf", "libro.pdf"))
 	a.settle()
 	tt.Frame()
 	if len(fake.lookups) != 0 {
@@ -397,8 +402,8 @@ func TestRenameFromContextMenu(t *testing.T) {
 	}
 	a.refreshLibrary(0)
 	pid, _ := a.st.ItemIDByKey(1, book.Key)
-	a.rows.Open.Add(pid)
-	tt := ui.NewTester(a.view, 1240, 780)
+	a.lv().open.Add(pid)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -407,7 +412,7 @@ func TestRenameFromContextMenu(t *testing.T) {
 	aid, _ := a.st.ItemIDByKey(1, att.Key)
 	lid, _ := a.st.ItemIDByKey(1, linked.Key)
 	pitch := (ly - py) / float32(a.rowOf(lid)-a.rowOf(pid))
-	tt.RightClickAt(300, py+pitch*float32(a.rowOf(aid)-a.rowOf(pid)))
+	tt.RightClickAt(ui.Point{X: 300, Y: py + pitch*float32(a.rowOf(aid)-a.rowOf(pid))})
 	if err := choosePopover(tt, "按上级元数据重命名文件"); err != nil {
 		t.Fatalf("%v, menu %v", err, tt.Texts())
 	}
@@ -450,7 +455,8 @@ func TestAddAttachmentsFromItemMenu(t *testing.T) {
 	}
 	var revealed []string
 	a.imp.reveal = func(p string) { revealed = append(revealed, p) }
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
 	for _, item := range []string{"附加文件…", "附加文件链接…"} {
 		if err := tt.RightClick("Aguas del invierno"); err != nil {
 			t.Fatal(err)
@@ -473,9 +479,10 @@ func TestAddAttachmentsFromItemMenu(t *testing.T) {
 	if a.imp.uri == nil {
 		t.Fatal("link dialog not opened")
 	}
-	ut := ui.NewTester(a.uriView, 460, 170)
+	ut := newV1Tester(t, a.uriView, 460, 170)
 	a.imp.uri.url = "example.org/elguera"
 	a.imp.uri.title = "Entrevista"
+	bumpRev(a.imp.sig(a).uriRev)
 	ut.Frame()
 	if !ut.HasText("链接:") || !ut.HasText("标题:") {
 		t.Fatalf("uri dialog %v", ut.Texts())
@@ -533,7 +540,14 @@ func TestQuickCopyShortcuts(t *testing.T) {
 	}
 	var clip []cite.Content
 	a.imp.clip = func(c cite.Content) error { clip = append(clip, c); return nil }
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			a.bindKeyShortcuts()
+			a.mainTestView()
+		})
+	}, 1240, 780)
+	tt.Frame()
 	if err := tt.Click("Lienzos de sombra"); err != nil {
 		t.Fatal(err)
 	}
@@ -594,14 +608,14 @@ func TestDropOnStatusAndRatingCellsAddsChild(t *testing.T) {
 		book := addBook(t, a, "Discurso de la lluvia", "Elguera", "1977")
 		a.colOn = map[string]bool{"title": true, "creators": true, essStatusKind: true, essRatingKind: true}
 		a.tblCols = a.visibleColumns()
-		tt := ui.NewTester(a.view, 1240, 780)
+		tt := newV1Tester(t, a.mainTestView, 1240, 780)
 		tt.Frame()
 		head, ok := tt.Find(col.head)
 		if !ok {
 			t.Fatalf("missing %s header: %v", col.head, tt.Texts())
 		}
 		_, y := center(t, tt, "Discurso de la lluvia")
-		if !tt.DropFiles(head.X+head.W/2, y, copyFixture(t, "plain.pdf", "scan 0"+string(rune('1'+i))+".pdf")) {
+		if !tt.DropFiles(ui.Point{X: head.X + head.W/2, Y: y}, copyFixture(t, "plain.pdf", "scan 0"+string(rune('1'+i))+".pdf")) {
 			t.Fatalf("%s cell did not take the file", col.head)
 		}
 		a.settle()

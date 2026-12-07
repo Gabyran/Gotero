@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gotero/internal/cite"
 	"gotero/internal/connector"
 	"gotero/internal/rtfscan"
 	"gotero/internal/wordint"
@@ -57,15 +56,22 @@ func citeGoLibrary(t *testing.T, a *App) []citeGoItem {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lib := &wordLibrary{a: a}
+	conv, err := cite.NewConverter("")
+	if err != nil {
+		t.Fatal(err)
+	}
 	out := make([]citeGoItem, 0, len(saved))
 	for _, it := range saved {
 		id := savedItemID(t, a, it.Key)
-		word, err := lib.ItemByID(context.Background(), id)
+		items, err := a.copyItems(context.Background(), []int64{id})
+		if err != nil || len(items) == 0 {
+			t.Fatalf("copyItems(%d): %v", id, err)
+		}
+		csl, err := conv.ItemToCSL(items[0])
 		if err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, citeGoItem{ID: id, Key: it.Key, CSL: word.CSL})
+		out = append(out, citeGoItem{ID: id, Key: it.Key, CSL: csl})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -232,10 +238,11 @@ func wordCiteRequest(styleID string, items []citeGoItem) wordint.RenderRequest {
 }
 
 func TestWordRenderGoEngine(t *testing.T) {
+	needsWP(t, "WP-4c", "wordRenderer")
 	a, library := citeGoApp(t)
 	ctx := context.Background()
 	apa := bundledStyleID(t, a, "/apa")
-	result, err := (&wordRenderer{a: a}).Render(ctx, wordCiteRequest(apa, library))
+	result, err := (&wordRenderer{}).Render(ctx, wordCiteRequest(apa, library))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +280,7 @@ func TestWordRenderGoEngine(t *testing.T) {
 	}
 
 	notes := bundledStyleID(t, a, "/chicago-notes-bibliography")
-	noteResult, err := (&wordRenderer{a: a}).Render(ctx, wordCiteRequest(notes, library))
+	noteResult, err := (&wordRenderer{}).Render(ctx, wordCiteRequest(notes, library))
 	if err != nil {
 		t.Fatal(err)
 	}

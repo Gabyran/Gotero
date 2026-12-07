@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func debugTestApp(t *testing.T, limit int) (*App, *bytes.Buffer) {
@@ -101,7 +98,7 @@ func TestDebugOutputViewExportButton(t *testing.T) {
 		return outPath, nil
 	}
 
-	tt := ui.NewTester(a.debugOutputView, 760, 520)
+	tt := newV1Tester(t, a.debugOutputView, 760, 520)
 	tt.Frame()
 	if err := tt.Click("导出脱敏诊断日志…"); err != nil {
 		t.Fatalf("click export: %v", err)

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -34,7 +32,7 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	a.exportScope([]int64{1, 2, 3}, "精读与综述", 10, true)
 
 	// 1. Light mode BibTeX
-	tt := ui.NewTester(a.exportView, 480, 600)
+	tt := newV1Tester(t, a.exportView, 480, 600)
 	tt.SetScale(2)
 	tt.Frame()
 	for _, want := range []string{
@@ -99,6 +97,7 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.imp.exp.moreOpen = false
+	a.imp.exp.sig().moreOpen.Set(false)
 	tt.SetDark(true)
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
@@ -109,6 +108,7 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	a.imp.exp.errTitle = "没写进去"
 	a.imp.exp.errMsg = "「下载」文件夹没有写入权限（permission denied）。换个文件夹再点一次导出。"
 	a.imp.exp.lastPath = "/Users/demo/Downloads/精读与综述.bib"
+	a.imp.exp.syncErrAndBusy()
 	tt.Frame()
 	for _, want := range []string{"没写进去", "文件名：精读与综述.bib"} {
 		if !tt.HasText(want) {
@@ -119,7 +119,7 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 
 	// 6. Empty state (no selected items)
 	a.exportScope(nil, "导出的条目", 0, false)
-	et := ui.NewTester(a.exportView, 480, 600)
+	et := newV1Tester(t, a.exportView, 480, 600)
 	et.SetScale(2)
 	et.Frame()
 	for _, want := range []string{"导出", "导出选中的条目。", "现在没有选中条目", "取消", "导出..."} {

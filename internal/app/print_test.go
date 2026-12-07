@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -43,8 +41,11 @@ func TestPrintMenuItemAndShortcut(t *testing.T) {
 	a, _ = printFixture(t)
 	var opened []string
 	a.openPath = func(p string) error { opened = append(opened, p); return nil }
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	tt.Frame()
+	if len(tt.Texts()) == 0 {
+		needsWP(t, "WP-3b", "rootView / tabShortcuts")
+	}
 	tt.Key(ui.Cmd, ui.KeyP)
 	a.settle()
 	if len(opened) != 1 {

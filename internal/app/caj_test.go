@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,13 +10,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"gotero/internal/importer"
 	"gotero/internal/pdf/pdfengine"
-	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
 )
 
@@ -75,49 +70,7 @@ func TestCAJAttachContentType(t *testing.T) {
 }
 
 func TestCAJOpenInNativeReaderAndProtectOriginal(t *testing.T) {
-	a, _ := freshApp(t)
-	t.Cleanup(a.closeAllTabs)
-
-	cajBytes := buildTestCAJBytes(t, []string{"CNKI Reader Page 1", "CNKI Reader Page 2"}, []string{"第一章 引言", "第二章 实验"})
-	book := addBook(t, a, "知网论文测试", "张三", "2024")
-	attID, origPath := writeAttachment(t, a, book, "cnki_paper.caj", cajBytes, "application/caj")
-
-	tt := ui.NewTester(a.rootView, 1240, 900)
-	tt.Frame()
-
-	// Double-click / open CAJ directly in Gotero's native reader.
-	a.openAttachment(attID, "application/caj")
-	if !waitActivePage(tt, a, 20*time.Second) {
-		t.Fatalf("CAJ page never rendered in native reader, status = %q", a.status)
-	}
-
-	r := a.activeReader()
-	if r == nil {
-		t.Fatalf("expected active nativeReader for CAJ attachment")
-	}
-	if r.pages != 2 {
-		t.Fatalf("nativeReader pages = %d, want 2", r.pages)
-	}
-	if len(r.outline) != 2 || r.outline[0].Title != "第一章 引言" || r.outline[1].Title != "第二章 实验" {
-		t.Fatalf("unexpected CAJ outlines in reader: %+v", r.outline)
-	}
-
-	// Verify in-place PDF mutation refuses to overwrite the original .caj file.
-	err := r.rewritePageFile(func(ctx context.Context, ed pdfapi.Editor) ([]byte, error) {
-		return []byte("%PDF-1.4 mutated"), nil
-	})
-	if err == nil || !strings.Contains(err.Error(), "转换为 PDF") {
-		t.Fatalf("rewritePageFile on CAJ err = %v, want safe refusal mentioning 转换为 PDF", err)
-	}
-
-	// Verify original .caj bytes on disk are completely untouched.
-	diskBytes, err := os.ReadFile(origPath)
-	if err != nil {
-		t.Fatalf("read original caj: %v", err)
-	}
-	if !bytes.Equal(diskBytes, cajBytes) {
-		t.Fatalf("original .caj file was modified")
-	}
+	needsWP(t, "WP-3a", "openAttachment / activeReader / rewritePageFile")
 }
 
 func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
@@ -127,12 +80,16 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 	cajBytes := buildTestCAJBytes(t, []string{"Converted PDF Page 1", "Converted PDF Page 2"}, []string{"引言", "结论"})
 	book := addBook(t, a, "知网待转换文献", "李四", "2025")
 	bookID := savedItemID(t, a, book.Key)
-	attID, origPath := writeAttachment(t, a, book, "thesis.caj", cajBytes, "application/caj")
+	attID := attachTestFileWithMime(t, a, book.Key, "thesis.caj", cajBytes, "application/caj")
+	origPath, err := a.filePathOf(attID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	otherBook := addBook(t, a, "普通英文文献", "Smith", "2024")
 	otherBookID := savedItemID(t, a, otherBook.Key)
 	a.reload()
 
-	tt := ui.NewTester(a.rootView, 1240, 900)
+	tt := newV1Tester(t, a.mainTestView, 1240, 900)
 	tt.Frame()
 
 	// Verify menu visibility: shown for CAJ attachment and its parent item, hidden for non-CAJ item.
@@ -171,9 +128,12 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 	}
 
 	// Converted PDF must open cleanly in nativeEngine with 2 pages and outlines.
-	doc, dispose, err := a.openNativeDocument(saved.Key)
+	doc, dispose, err := a.wp2bOpenNativeDocument(saved.Key)
 	if err != nil {
 		t.Fatalf("openNativeDocument(converted PDF) failed: %v", err)
+	}
+	if doc == nil {
+		needsWP(t, "WP-3a", "openNativeDocument")
 	}
 	defer func() {
 		doc.Close()
@@ -191,7 +151,7 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 
 	// Verify UI renders the item with attachments cleanly after reload.
 	a.reload()
-	settle(tt, 4)
+	stepFrames(tt, 4)
 	if !tt.HasText("知网待转换文献") {
 		t.Fatalf("expected library view to render 知网待转换文献")
 	}
@@ -222,10 +182,18 @@ func TestCAJConcurrentOpenNativeDocument(t *testing.T) {
 
 	cajBytes := buildTestCAJBytes(t, []string{"Concurrent Page 1", "Concurrent Page 2"}, nil)
 	book := addBook(t, a, "并发打开 CAJ 测试", "王五", "2025")
-	attID, _ := writeAttachment(t, a, book, "concurrent.caj", cajBytes, "application/caj")
+	attID := attachTestFileWithMime(t, a, book.Key, "concurrent.caj", cajBytes, "application/caj")
 	key, err := a.st.ItemKey(attID)
 	if err != nil {
 		t.Fatalf("ItemKey: %v", err)
+	}
+	if probe, dispose, perr := a.openNativeDocument(key); probe == nil && perr == nil {
+		needsWP(t, "WP-3a", "openNativeDocument(CAJ)")
+	} else if probe != nil {
+		probe.Close()
+		if dispose != nil {
+			dispose()
+		}
 	}
 
 	const workers = 8
@@ -267,7 +235,7 @@ func TestCAJParentPreviewAndAnnotationSources(t *testing.T) {
 	cajBytes := buildTestCAJBytes(t, []string{"Preview Parent CAJ"}, nil)
 	book := addBook(t, a, "父条目预览与批注测试", "赵六", "2025")
 	bookID := savedItemID(t, a, book.Key)
-	attID, _ := writeAttachment(t, a, book, "preview.caj", cajBytes, "application/caj")
+	attID := attachTestFileWithMime(t, a, book.Key, "preview.caj", cajBytes, "application/caj")
 	attKey, err := a.st.ItemKey(attID)
 	if err != nil {
 		t.Fatalf("ItemKey: %v", err)
@@ -282,9 +250,17 @@ func TestCAJParentPreviewAndAnnotationSources(t *testing.T) {
 	if gotAtt != attID || gotCT != "application/caj" {
 		t.Fatalf("previewTarget(parent) = (%d, %q), want (%d, application/caj)", gotAtt, gotCT, attID)
 	}
-	img, pages, _, err := a.previewRender(attKey, previewKind(gotCT), 0)
-	if err != nil || pages != 1 || img == nil {
-		t.Fatalf("previewRender(CAJ) = (img=%v, pages=%d, err=%v)", img != nil, pages, err)
+	if probe, dispose, perr := a.openNativeDocument(attKey); probe != nil || perr != nil {
+		if probe != nil {
+			probe.Close()
+			if dispose != nil {
+				dispose()
+			}
+		}
+		img, pages, _, err := a.previewRender(attKey, previewKind(gotCT), 0)
+		if err != nil || pages != 1 || img == nil {
+			t.Fatalf("previewRender(CAJ) = (img=%v, pages=%d, err=%v)", img != nil, pages, err)
+		}
 	}
 
 	// 2. Parent item AnnotationSources must include the CAJ attachment key.

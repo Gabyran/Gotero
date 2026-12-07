@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,6 +28,14 @@ func (a *App) importPath(path string) {
 	a.importPaths([]string{path})
 }
 
+func (a *App) setAddState(busy bool, msg string) {
+	a.addBusy = busy
+	a.addMsg = msg
+	is := a.imp.sig(a)
+	is.addBusy.Set(busy)
+	is.addMsg.Set(msg)
+}
+
 func (a *App) openAdd() {
 	if a.addWin != nil {
 		a.addWin.Focus()
@@ -36,6 +43,11 @@ func (a *App) openAdd() {
 	}
 	a.addID = ""
 	a.addMsg = ""
+	a.addBusy = false
+	is := a.imp.sig(a)
+	is.addID.Set("")
+	is.addMsg.Set("")
+	is.addBusy.Set(false)
 	a.addWin = mygo.NewWindow(mygo.WindowOptions{
 		Title:     tr("通过标识符添加"),
 		Width:     460,
@@ -49,22 +61,29 @@ func (a *App) openAdd() {
 	a.addWin.Focus()
 }
 
-func (a *App) addView(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Padding(18).Gap(10).Children(func() {
-		ui.Text(c, "DOI / ISBN").FontSize(12).Bold()
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c.Key("add-id"), &a.addID).Grow(1).Placeholder("10.1038/… 或 978-…")
-			if ui.Button(c.Key("add-submit"), "添加").Disabled(a.addBusy).Clicked() {
-				a.lookup()
-			}
+func (a *App) addView() {
+	a.useTheme()
+	a.langScope(func() {
+		is := a.imp.sig(a)
+
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(10)).Children(func() {
+			ui.Text("DOI / ISBN").Style(s.FontSize(12), s.FontWeight(s.Bold))
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.TextInput(is.addID).Placeholder("10.1038/… 或 978-…").
+					OnChange(func() { a.addID = is.addID.Peek() }).
+					OnSubmit(a.lookup).
+					Key("add-id").Style(s.Grow(1))
+				ui.Button("添加").Key("add-submit").Disabled(is.addBusy).OnClick(a.lookup)
+			})
+			ui.Text("按识别规则自动查询，并将条目添加到当前文库。").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(func() string {
+				msg := is.addMsg.Get()
+				if msg == "" {
+					return " "
+				}
+				return msg
+			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
-		ui.Text(c, "按识别规则自动查询，并将条目添加到当前文库。").FontSize(11).TextColor(t.TextMuted)
-		msg := a.addMsg
-		if msg == "" {
-			msg = " "
-		}
-		ui.Text(c, msg).FontSize(11).TextColor(t.TextMuted)
 	})
 }
 
@@ -74,17 +93,10 @@ func (a *App) lookup() {
 	}
 	id := strings.TrimSpace(a.addID)
 	if id == "" {
-		a.addMsg = "先填 DOI 或 ISBN"
-		if a.addWin != nil {
-			a.addWin.Invalidate()
-		}
+		a.setAddState(false, "先填 DOI 或 ISBN")
 		return
 	}
-	a.addBusy = true
-	a.addMsg = "查询中…"
-	if a.addWin != nil {
-		a.addWin.Invalidate()
-	}
+	a.setAddState(true, "查询中…")
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
@@ -107,11 +119,7 @@ func (a *App) lookup() {
 			}
 		}
 		a.onUI(func() {
-			a.addBusy = false
-			a.addMsg = msg
-			if a.addWin != nil {
-				a.addWin.Invalidate()
-			}
+			a.setAddState(false, msg)
 		})
 	})
 }

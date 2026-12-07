@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -80,8 +78,8 @@ func TestCreateParentManual(t *testing.T) {
 	if f.a.parent.open {
 		t.Fatal("dialog left open")
 	}
-	if f.a.selID != parent || f.a.ed.key != "head" {
-		t.Fatalf("selection %d edit %q", f.a.selID, f.a.ed.key)
+	if selID := f.a.sig().selID.Peek(); selID != parent || f.a.ed.key != "head" {
+		t.Fatalf("selection %d edit %q", selID, f.a.ed.key)
 	}
 }
 

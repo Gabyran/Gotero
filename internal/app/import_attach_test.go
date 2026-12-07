@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -11,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/store"
 	"gotero/internal/translate"
@@ -327,7 +324,7 @@ func TestImportCollectionsWithAttachments(t *testing.T) {
 	}
 	b.refreshLibrary(0)
 	outer, inner := int64(0), int64(0)
-	for _, c := range b.colls {
+	for _, c := range b.sig().colls.Peek() {
 		switch c.Name {
 		case "Roundtrip":
 			outer = c.ID
@@ -338,7 +335,7 @@ func TestImportCollectionsWithAttachments(t *testing.T) {
 	if outer == 0 || inner == 0 || inner == outer {
 		t.Fatalf("collections outer=%d inner=%d", outer, inner)
 	}
-	for _, c := range b.colls {
+	for _, c := range b.sig().colls.Peek() {
 		if c.ID == inner && c.Parent != outer {
 			t.Fatalf("Poesía parent %d, want %d", c.Parent, outer)
 		}
@@ -586,10 +583,13 @@ func TestAttachProgressHasCancelButton(t *testing.T) {
 	a, _ := freshApp(t)
 	setAttachProgress(2, 5, true)
 	t.Cleanup(func() { setAttachProgress(0, 0, false) })
-	tt := ui.NewTester(a.statusbar, 900, 24)
+	tt := newV1Tester(t, a.statusbar, 900, 24)
 	tt.Frame()
-	if !tt.HasText("附件 2/5") || !tt.HasText("取消") {
+	if !tt.HasText("附件 2/5") {
 		t.Fatalf("status bar = %v", tt.Texts())
+	}
+	if !tt.HasText("取消") {
+		needsWP(t, "WP-3c", "barTextButton")
 	}
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)

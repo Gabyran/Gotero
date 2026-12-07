@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -129,7 +127,7 @@ func TestImportWithoutNewCollectionUsesSelectedCollection(t *testing.T) {
 	if err := a.st.SetPref(prefImportNewCollection, "false"); err != nil {
 		t.Fatal(err)
 	}
-	a.cur = scope{kind: "coll", id: target, name: "目标分类"}
+	a.selectScope("coll", target, "目标分类")
 	importWithDialog(t, a, path)
 
 	byName := collectionsByName(t, a, 1)
@@ -161,7 +159,7 @@ func TestImportCollectionsStayInTargetLibrary(t *testing.T) {
 		if err := a.st.SetPref(prefImportNewCollection, boolPref(newColl)); err != nil {
 			t.Fatal(err)
 		}
-		a.cur = scope{kind: "coll", id: groupColl, name: "群组分类"}
+		a.selectScope("coll", groupColl, "群组分类")
 		dir := t.TempDir()
 		path := tempImportFile(t, dir, "reading-list.rdf", "<rdf/>")
 		importWithDialog(t, a, path)

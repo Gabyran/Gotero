@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,7 +10,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/sqlite"
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/importer"
 )
 
@@ -108,7 +105,7 @@ func TestMigrateNonEmptyNeedsConfirmation(t *testing.T) {
 	if a.mig.busy {
 		t.Fatal("migration started before confirmation")
 	}
-	tt := ui.NewTester(a.migrateView, 560, 420)
+	tt := newV1Tester(t, a.migrateView, 560, 420)
 	tt.Frame()
 	if !tt.HasText("当前文库有 1 个条目，会被整体替换。") {
 		t.Fatalf("confirmation text missing: %v", tt.Texts())
@@ -133,7 +130,7 @@ func TestMigrateCancelKeepsLibrary(t *testing.T) {
 	a.mig.totalItems = a.libraryItemCount()
 	a.migStart()
 	a.migCancel()
-	<-a.mig.wait
+	waitMigration(t, a)
 	if a.mig.step != migStepDone || !strings.Contains(a.mig.errMsg, "context canceled") {
 		t.Fatalf("step %d err %q", a.mig.step, a.mig.errMsg)
 	}
@@ -157,8 +154,8 @@ func TestMigrateCancelKeepsLibrary(t *testing.T) {
 		t.Fatal("fixture book has no key")
 	}
 	a.reload()
-	if len(a.items) != 1 {
-		t.Fatalf("view rows %d", len(a.items))
+	if len(a.sig().items.Peek()) != 1 {
+		t.Fatalf("view rows %d", len(a.sig().items.Peek()))
 	}
 }
 
@@ -166,6 +163,7 @@ func waitMigration(t *testing.T, a *App) {
 	t.Helper()
 	select {
 	case <-a.mig.wait:
+		drainV1UI(a)
 	case <-time.After(30 * time.Second):
 		t.Fatal("migration did not finish")
 	}
@@ -204,8 +202,9 @@ func TestMigrateSuccessReplacesLibrary(t *testing.T) {
 		}
 	}
 	a.reload()
-	if len(a.items) != 1 || a.items[0].Title != "Libro migrado" {
-		t.Fatalf("view rows %+v", a.items)
+	rows := a.sig().items.Peek()
+	if len(rows) != 1 || rows[0].Title != "Libro migrado" {
+		t.Fatalf("view rows %+v", rows)
 	}
 	a.refreshLibrary(0)
 	if a.mig.totalItems < 1 {
@@ -248,8 +247,8 @@ func TestMigrateFailureKeepsLibrary(t *testing.T) {
 		t.Fatalf("old data lost: %+v", items)
 	}
 	a.reload()
-	if len(a.items) != 1 {
-		t.Fatalf("view rows %d", len(a.items))
+	if len(a.sig().items.Peek()) != 1 {
+		t.Fatalf("view rows %d", len(a.sig().items.Peek()))
 	}
 }
 
@@ -297,7 +296,7 @@ func TestMigrateConfirmShowsPreservationAndProfileRelayUI(t *testing.T) {
 		t.Fatalf("step %d, want confirm", a.mig.step)
 	}
 
-	tt := ui.NewTester(a.migrateView, 580, 480)
+	tt := newV1Tester(t, a.migrateView, 580, 480)
 	tt.Frame()
 	if !tt.HasText("若当前文库已有设置与插件，迁移时会自动保留（旧文库也会留一份备份）。") {
 		t.Fatalf("missing preservation guarantee text: %v", tt.Texts())

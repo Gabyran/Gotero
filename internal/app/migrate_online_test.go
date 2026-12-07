@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -14,7 +12,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/importer"
 )
 
@@ -167,8 +164,8 @@ func TestMigrateOnlineSuccess(t *testing.T) {
 		t.Fatalf("items %+v", items)
 	}
 	a.reload()
-	if len(a.items) != 1 {
-		t.Fatalf("view rows %+v", a.items)
+	if len(a.sig().items.Peek()) != 1 {
+		t.Fatalf("view rows %+v", a.sig().items.Peek())
 	}
 	if prefsContain(t, a, migrateStubKey) {
 		t.Fatal("api key was written to prefs")
@@ -179,7 +176,7 @@ func TestMigrateOnlineSuccess(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTester(a.migrateView, 560, 420)
+	tt := newV1Tester(t, a.migrateView, 560, 420)
 	tt.Frame()
 	if !tt.HasText("迁移完成") || !tt.HasText(res.Notice) {
 		t.Fatalf("done view %v", tt.Texts())

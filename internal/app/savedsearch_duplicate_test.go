@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -11,7 +9,7 @@ import (
 
 func TestDuplicateSavedSearchFromSidebar(t *testing.T) {
 	a, path := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.Frame()
 	orig := a.srch.saved[0]
 	origName, origKey, origConds := orig.Name, orig.Key, orig.Conditions
@@ -47,8 +45,9 @@ func TestDuplicateSavedSearchFromSidebar(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.cur.kind != "search" || a.cur.name != dupName {
-		t.Fatalf("scope %+v", a.cur)
+	cur := a.sig().cur.Peek()
+	if cur.kind != "search" || cur.name != dupName {
+		t.Fatalf("scope %+v", cur)
 	}
 	if got := shownTitles(a); len(got) != 2 || got[0] != "La casa de los espejos" || got[1] != "La sombra del relojero" {
 		t.Fatalf("duplicate rows %v", got)

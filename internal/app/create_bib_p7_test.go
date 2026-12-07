@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -30,7 +28,7 @@ func TestCreateBibDialogP7StatesAndScreenshots(t *testing.T) {
 	if !aEmpty.bib.open {
 		t.Fatal("expected createBib modal to open in empty-style state")
 	}
-	et := ui.NewTester(aEmpty.createBibView, 720, 560)
+	et := newV1Tester(t, aEmpty.createBibView, 720, 560)
 	et.SetScale(2)
 	et.Frame()
 	for _, want := range []string{"生成参考文献", "还没装引用样式", "打开设置", "取消", "复制"} {
@@ -89,7 +87,7 @@ func TestCreateBibDialogP7StatesAndScreenshots(t *testing.T) {
 	a.settle()
 
 	// Switch to bibliography mode
-	tt := ui.NewTester(a.createBibView, 720, 560)
+	tt := newV1Tester(t, a.createBibView, 720, 560)
 	tt.SetScale(2)
 	tt.Frame()
 	if err := tt.Click("参考文献表"); err != nil {

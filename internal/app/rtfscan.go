@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
 	"gotero/internal/rtfscan"
@@ -44,7 +44,27 @@ type rtfScanMapping struct {
 	id   int64
 }
 
+type rtfScanSignals struct {
+	open      *ui.Signal[bool]
+	step      *ui.Signal[int]
+	inPath    *ui.Signal[string]
+	outPath   *ui.Signal[string]
+	pick      *ui.Signal[int]
+	pickQuery *ui.Signal[string]
+	style     *ui.Signal[string]
+	locale    *ui.Signal[string]
+	shownLoc  *ui.Signal[string]
+	displayAs *ui.Signal[string]
+	msg       *ui.Signal[string]
+	err       *ui.Signal[string]
+	busy      *ui.Signal[bool]
+	mapsRev   *ui.Signal[int]
+}
+
 type rtfScanState struct {
+	once sync.Once
+	s    *rtfScanSignals
+
 	open       bool
 	step       int
 	inPath     string
@@ -68,14 +88,81 @@ type rtfScanState struct {
 	busy       bool
 }
 
+func (d *rtfScanState) sig() *rtfScanSignals {
+	d.once.Do(func() {
+		d.s = &rtfScanSignals{
+			open:      ui.NewSignal(d.open),
+			step:      ui.NewSignal(d.step),
+			inPath:    ui.NewSignal(d.inPath),
+			outPath:   ui.NewSignal(d.outPath),
+			pick:      ui.NewSignal(d.pick),
+			pickQuery: ui.NewSignal(d.pickQuery),
+			style:     ui.NewSignal(d.style),
+			locale:    ui.NewSignal(d.locale),
+			shownLoc:  ui.NewSignal(d.shownLocale()),
+			displayAs: ui.NewSignal(d.displayAs),
+			msg:       ui.NewSignal(d.msg),
+			err:       ui.NewSignal(d.err),
+			busy:      ui.NewSignal(d.busy),
+			mapsRev:   ui.NewSignal(0),
+		}
+	})
+	return d.s
+}
+
+func (d *rtfScanState) shownLocale() string {
+	styleID := d.styleIDs[d.style]
+	if lock := d.locks[styleID]; lock != "" {
+		return bibLocaleLabel(lock)
+	}
+	return bibLocaleLabel(d.locale)
+}
+
+func (d *rtfScanState) syncSignals() {
+	rs := d.sig()
+	rs.open.Set(d.open)
+	rs.step.Set(d.step)
+	rs.inPath.Set(d.inPath)
+	rs.outPath.Set(d.outPath)
+	rs.pick.Set(d.pick)
+	rs.pickQuery.Set(d.pickQuery)
+	rs.style.Set(d.style)
+	rs.locale.Set(d.locale)
+	rs.shownLoc.Set(d.shownLocale())
+	rs.displayAs.Set(d.displayAs)
+	rs.msg.Set(d.msg)
+	rs.err.Set(d.err)
+	rs.busy.Set(d.busy)
+	bumpRev(rs.mapsRev)
+}
+
 func (a *App) openRTFScan() {
 	if a.st == nil {
 		return
 	}
 	d := &a.rtf
-	*d = rtfScanState{step: rtfStepIntro, pick: -1, displayAs: "footnotes", styleIDs: map[string]string{}, classes: map[string]string{}}
+	d.open = false
+	d.step = rtfStepIntro
 	d.inPath = a.st.Pref(prefRTFScanInput, "")
 	d.outPath = a.st.Pref(prefRTFScanOutput, "")
+	d.content = ""
+	d.citations = nil
+	d.maps = nil
+	d.links = nil
+	d.titles = nil
+	d.pick = -1
+	d.pickQuery = ""
+	d.styleNames = nil
+	d.styleIDs = map[string]string{}
+	d.classes = map[string]string{}
+	d.style = ""
+	d.locale = ""
+	d.locks = nil
+	d.displayAs = "footnotes"
+	d.msg = ""
+	d.err = ""
+	d.busy = false
+
 	if err := a.seedStyles(); err != nil {
 		a.logf("rtfscan: %v", err)
 	}
@@ -83,13 +170,13 @@ func (a *App) openRTFScan() {
 	if err != nil {
 		d.err = err.Error()
 	} else {
-		for _, s := range list {
-			if s.Hidden {
+		for _, st := range list {
+			if st.Hidden {
 				continue
 			}
-			d.styleNames = append(d.styleNames, s.Title)
-			d.styleIDs[s.Title] = s.ID
-			d.classes[s.ID] = s.Class
+			d.styleNames = append(d.styleNames, st.Title)
+			d.styleIDs[st.Title] = st.ID
+			d.classes[st.ID] = st.Class
 		}
 	}
 	f := a.quickCopyFormat(context.Background())
@@ -108,66 +195,73 @@ func (a *App) openRTFScan() {
 	}
 	d.locale = createBibLocaleDefault(loc)
 	d.open = true
+	a.syncUI(func() { d.syncSignals() })
 }
 
-func (a *App) rtfScanDialog(c *ui.Context) {
+func (a *App) rtfScanDialog() {
 	d := &a.rtf
-	if !d.open {
-		return
-	}
-	marginModal(c, &d.open, func() {
-		ui.Column(c).Width(620).Gap(10).Children(func() {
-			ui.Text(c, "RTF 扫描").Bold()
-			switch d.step {
-			case rtfStepIntro:
-				a.rtfIntroPage(c)
-			case rtfStepCitations:
-				if d.pick >= 0 {
-					a.rtfPickPage(c)
-				} else {
-					a.rtfCitationsPage(c)
-				}
-			case rtfStepStyle:
-				a.rtfStylePage(c)
-			case rtfStepDone:
-				a.rtfDonePage(c)
+	rs := d.sig()
+	ui.Watch(rs.open.Get, func(on, _ bool) {
+		d.open = on
+	})
+	marginModal(rs.open, func() {
+		ui.Column().Style(s.Width(620), s.Gap(10)).Children(func() {
+			ui.Text("RTF 扫描").Style(s.FontWeight(s.Bold))
+			type rtfPageKey struct {
+				step   int
+				pickOn bool
 			}
+			ui.DynamicOn(func() rtfPageKey {
+				return rtfPageKey{step: rs.step.Get(), pickOn: rs.pick.Get() >= 0}
+			}, func(k rtfPageKey) {
+				switch k.step {
+				case rtfStepIntro:
+					a.rtfIntroPage()
+				case rtfStepCitations:
+					if k.pickOn {
+						a.rtfPickPage()
+					} else {
+						a.rtfCitationsPage()
+					}
+				case rtfStepStyle:
+					a.rtfStylePage()
+				case rtfStepDone:
+					a.rtfDonePage()
+				}
+			})
 		})
 	})
 }
 
-func (a *App) rtfIntroPage(c *ui.Context) {
+func (a *App) rtfIntroPage() {
 	d := &a.rtf
-	t := c.Theme()
-	ui.Text(c, "gotero 可以自动提取、重新格式化引注，并将参考文献表插入 RTF 文件中。目前它支持以下格式的引注：").FontSize(12)
+	rs := d.sig()
+	ui.Text("gotero 可以自动提取、重新格式化引注，并将参考文献表插入 RTF 文件中。目前它支持以下格式的引注：").Style(s.FontSize(12))
 	for _, ex := range []string{"{Smith, 2009}", "Smith {2009}", "{Smith et al., 2009}", "{John Smith, 2009}", "{Smith, 2009, 10-14}", `{Smith, "Title," 2009}`, "{Jones, 2005; Smith, 2009}"} {
-		ui.Text(c, ex).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(ex).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
-	ui.Text(c, "如要开始，请选择 RTF 输入文件和输出文件：").FontSize(12)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "输入文件：").FontSize(12)
-		ui.Text(c, a.rtfPathLabel(d.inPath)).FontSize(12).SingleLine().Grow(1).Shrink(1)
-		if ui.Button(c, "选择输入文件…").Clicked() {
-			a.rtfChooseInput()
-		}
+	ui.Text("如要开始，请选择 RTF 输入文件和输出文件：").Style(s.FontSize(12))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text("输入文件：").Style(s.FontSize(12))
+		ui.Text(func() string { return a.rtfPathLabel(rs.inPath.Get()) }).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
+		ui.Button("选择输入文件…").OnClick(a.rtfChooseInput)
 	})
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "输出文件：").FontSize(12)
-		ui.Text(c, a.rtfPathLabel(d.outPath)).FontSize(12).SingleLine().Grow(1).Shrink(1)
-		if ui.Button(c, "选择输出文件…").Clicked() {
-			a.rtfChooseOutput()
-		}
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text("输出文件：").Style(s.FontSize(12))
+		ui.Text(func() string { return a.rtfPathLabel(rs.outPath.Get()) }).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
+		ui.Button("选择输出文件…").OnClick(a.rtfChooseOutput)
 	})
-	if d.err != "" {
-		ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
-	}
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c, "取消").Clicked() {
+	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
+		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+	})
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.Button("取消").OnClick(func() {
 			d.open = false
-		}
-		if ui.PrimaryButton(c, "下一步").Disabled(d.inPath == "" || d.outPath == "").Clicked() {
-			a.rtfScanRun()
-		}
+			rs.open.Set(false)
+		})
+		ui.PrimaryButton("下一步").
+			Disabled(func() bool { return rs.inPath.Get() == "" || rs.outPath.Get() == "" }).
+			OnClick(a.rtfScanRun)
 	})
 }
 
@@ -186,6 +280,7 @@ func (a *App) rtfChooseInput() {
 	})
 	if err != nil {
 		d.err = err.Error()
+		d.sig().err.Set(d.err)
 		return
 	}
 	if len(paths) == 0 {
@@ -193,6 +288,9 @@ func (a *App) rtfChooseInput() {
 	}
 	d.inPath = paths[0]
 	d.err = ""
+	rs := d.sig()
+	rs.inPath.Set(d.inPath)
+	rs.err.Set("")
 }
 
 func (a *App) rtfChooseOutput() {
@@ -204,6 +302,7 @@ func (a *App) rtfChooseOutput() {
 	})
 	if err != nil {
 		d.err = err.Error()
+		d.sig().err.Set(d.err)
 		return
 	}
 	if path == "" {
@@ -211,6 +310,9 @@ func (a *App) rtfChooseOutput() {
 	}
 	d.outPath = path
 	d.err = ""
+	rs := d.sig()
+	rs.outPath.Set(d.outPath)
+	rs.err.Set("")
 }
 
 func (a *App) rtfScanSuggestion(in string) string {
@@ -232,6 +334,7 @@ func (a *App) rtfScanRun() {
 	raw, err := os.ReadFile(d.inPath)
 	if err != nil {
 		d.err = "读取文件出错：" + err.Error()
+		d.sig().err.Set(d.err)
 		return
 	}
 	d.err = ""
@@ -251,6 +354,7 @@ func (a *App) rtfScanRun() {
 			ids, titles, err := a.rtfScanCandidates(data.Creators, data.Title, data.Date)
 			if err != nil {
 				d.err = "匹配出错：" + err.Error()
+				d.sig().err.Set(d.err)
 				return
 			}
 			m := rtfScanMapping{text: text}
@@ -275,6 +379,7 @@ func (a *App) rtfScanRun() {
 		}
 	}
 	d.step = rtfStepCitations
+	d.syncSignals()
 }
 
 func (a *App) rtfScanCandidates(creators, title, date string) ([]int64, []string, error) {
@@ -326,10 +431,10 @@ func (a *App) rtfScanCandidates(creators, title, date string) ([]int64, []string
 				primaryRole = sc.PrimaryCreatorType(detail.Type)
 			}
 			var all, primary []rtfscan.Creator
-			for _, c := range detail.Creators {
-				rc := rtfscan.Creator{First: c.First, Last: c.Last}
+			for _, cr := range detail.Creators {
+				rc := rtfscan.Creator{First: cr.First, Last: cr.Last}
 				all = append(all, rc)
-				if c.Role == primaryRole {
+				if cr.Role == primaryRole {
 					primary = append(primary, rc)
 				}
 			}
@@ -369,59 +474,69 @@ func (a *App) rtfMappingDone() bool {
 	return true
 }
 
-func (a *App) rtfCitationsPage(c *ui.Context) {
+func (a *App) rtfCitationsPage() {
 	d := &a.rtf
-	t := c.Theme()
-	ui.Text(c, "校验已引用的条目").Bold()
-	ui.Text(c, "请核查下面的已识别引文列表，以确保 gotero 正确选择了相应的条目。在继续下一步之前，必须解决任何未映射或不明确的引用。").FontSize(12).TextColor(t.TextMuted)
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Text(c, "引注").FontSize(12).Bold().Grow(1)
-		ui.Text(c, "条目名称").FontSize(12).Bold().Width(260)
+	rs := d.sig()
+	ui.Text("校验已引用的条目").Style(s.FontWeight(s.Bold))
+	ui.Text("请核查下面的已识别引文列表，以确保 gotero 正确选择了相应的条目。在继续下一步之前，必须解决任何未映射或不明确的引用。").
+		Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(8)).Children(func() {
+		ui.Text("引注").Style(s.FontSize(12), s.FontWeight(s.Bold), s.Grow(1))
+		ui.Text("条目名称").Style(s.FontSize(12), s.FontWeight(s.Bold), s.Width(260))
 	})
-	ui.Scroll(c).Height(340).Grow(1).Children(func() {
-		ui.Column(c).Gap(3).Children(func() {
-			a.rtfGroup(c, "未映射引注", rtfScanUnmapped)
-			a.rtfGroup(c, "含糊的引注", rtfScanAmbiguous)
-			a.rtfGroup(c, "已映射的引注", rtfScanMapped)
+	ui.ScrollView().Style(s.Height(340), s.Grow(1)).Children(func() {
+		ui.DynamicOn(rs.mapsRev.Get, func(int) {
+			ui.Column().Style(s.Gap(3)).Children(func() {
+				a.rtfGroup("未映射引注", rtfScanUnmapped)
+				a.rtfGroup("含糊的引注", rtfScanAmbiguous)
+				a.rtfGroup("已映射的引注", rtfScanMapped)
+			})
 		})
 	})
-	if d.err != "" {
-		ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
-	}
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c, "取消").Clicked() {
+	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
+		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+	})
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.Button("取消").OnClick(func() {
 			d.open = false
-		}
-		if ui.Button(c, "后退").Clicked() {
-			a.rtfRewind()
-		}
-		if ui.PrimaryButton(c, "下一步").Disabled(!a.rtfMappingDone()).Clicked() {
-			d.step = rtfStepStyle
-		}
+			rs.open.Set(false)
+		})
+		ui.Button("后退").OnClick(a.rtfRewind)
+		ui.PrimaryButton("下一步").
+			Disabled(func() bool {
+				rs.mapsRev.Get()
+				return !a.rtfMappingDone()
+			}).
+			OnClick(func() {
+				d.step = rtfStepStyle
+				rs.step.Set(rtfStepStyle)
+			})
 	})
 }
 
-func (a *App) rtfGroup(c *ui.Context, label string, kind int) {
+func (a *App) rtfGroup(label string, kind int) {
 	d := &a.rtf
-	t := c.Theme()
-	ui.Text(c, label).FontSize(12).Bold().TextColor(t.TextMuted).Padding(8, 0, 0, 0)
+	rs := d.sig()
+	ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(8, 0, 0, 0))
 	for i := range d.maps {
 		if d.maps[i].kind != kind {
 			continue
 		}
 		idx := i
 		m := d.maps[i]
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.text).FontSize(12.5).SingleLine().Grow(1).Shrink(1)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(m.text).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 			title := ""
 			if m.id != 0 {
 				title = a.rtfItemTitle(m.id)
 			}
-			ui.Text(c, title).FontSize(12).TextColor(t.TextMuted).Width(240).SingleLine()
-			if ui.Button(c, "选择…").Clicked() {
+			ui.Text(title).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(240), s.SingleLine(true))
+			ui.Button("选择…").OnClick(func() {
 				d.pick = idx
 				d.pickQuery = ""
-			}
+				rs.pickQuery.Set("")
+				rs.pick.Set(idx)
+			})
 		})
 		if kind != rtfScanAmbiguous {
 			continue
@@ -429,36 +544,42 @@ func (a *App) rtfGroup(c *ui.Context, label string, kind int) {
 		for _, id := range m.ids {
 			itemID := id
 			title := "　" + a.rtfItemTitle(itemID)
-			if ui.Button(c, title).Clicked() {
+			ui.Button(title).OnClick(func() {
 				a.rtfChoose(idx, itemID)
-			}
+			})
 		}
 	}
 }
 
-func (a *App) rtfPickPage(c *ui.Context) {
+func (a *App) rtfPickPage() {
 	d := &a.rtf
-	ui.Text(c, "选择匹配的条目").Bold()
-	ui.TextInput(c, &d.pickQuery).AutoFocus().Label("搜索条目").Placeholder("搜索条目")
-	rows := a.rtfScanChoices(d.pickQuery)
-	ui.Scroll(c).Height(320).Grow(1).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			for _, row := range rows {
+	rs := d.sig()
+	rows := ui.NewMemoFunc(func() []store.Row {
+		return a.rtfScanChoices(rs.pickQuery.Get())
+	}, nil)
+	ui.Text("选择匹配的条目").Style(s.FontWeight(s.Bold))
+	ui.TextInput(rs.pickQuery).Placeholder("搜索条目").
+		OnChange(func() { d.pickQuery = rs.pickQuery.Peek() }).
+		AutoFocus().Label("搜索条目")
+	ui.ScrollView().Style(s.Height(320), s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.For(rows, func(r store.Row) int64 { return r.ID }, func(row store.Row) {
 				itemID := row.ID
 				title := row.Title
 				if title == "" {
 					title = "(无标题)"
 				}
-				if ui.Button(c, "　"+title).Clicked() {
+				ui.Button("　" + title).OnClick(func() {
 					a.rtfChoose(d.pick, itemID)
-				}
-			}
+				})
+			})
 		})
 	})
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c, "后退").Clicked() {
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.Button("后退").OnClick(func() {
 			d.pick = -1
-		}
+			rs.pick.Set(-1)
+		})
 	})
 }
 
@@ -503,6 +624,7 @@ func (a *App) rtfChoose(index int, id int64) {
 	d.links[m.text] = id
 	d.pick = -1
 	d.pickQuery = ""
+	d.syncSignals()
 }
 
 func (a *App) rtfRewind() {
@@ -513,75 +635,86 @@ func (a *App) rtfRewind() {
 	d.pick = -1
 	d.pickQuery = ""
 	d.err = ""
+	d.syncSignals()
 }
 
-func (a *App) rtfStylePage(c *ui.Context) {
+func (a *App) rtfStylePage() {
 	d := &a.rtf
-	t := c.Theme()
-	ui.Text(c, "文档格式化").Bold()
-	styleID := d.styleIDs[d.style]
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "参考文献样式:").FontSize(12)
-		marginSelect(c, &d.style, d.styleNames).Grow(1).Label("参考文献样式")
-	})
-	lock := d.locks[styleID]
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "语言：").FontSize(12)
-		labels := make([]string, 0, len(createBibLocales))
-		shown := bibLocaleLabel(d.locale)
-		if lock != "" {
-			shown = bibLocaleLabel(lock)
-		}
-		for _, l := range createBibLocales {
-			labels = append(labels, l.label)
-		}
-		sel := marginSelect(c, &shown, labels).Grow(1).Label("语言")
-		sel.Disabled(lock != "")
-		if lock == "" && sel.Changed() {
-			if id := bibLocaleID(shown); id != "" {
-				d.locale = id
-			}
-		}
-	})
-	if d.classes[styleID] == "note" {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "引注显示为:").FontSize(12)
-			ui.Radio(c, &d.displayAs, "footnotes", "脚注")
-			ui.Radio(c, &d.displayAs, "endnotes", "尾注")
+	rs := d.sig()
+	localeLabels := make([]string, 0, len(createBibLocales))
+	for _, l := range createBibLocales {
+		localeLabels = append(localeLabels, l.label)
+	}
+	styleLock := func() string {
+		st := rs.style.Get()
+		return d.locks[d.styleIDs[st]]
+	}
+	isNoteStyle := func() bool {
+		st := rs.style.Get()
+		return d.classes[d.styleIDs[st]] == "note"
+	}
+
+	ui.Text("文档格式化").Style(s.FontWeight(s.Bold))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text("参考文献样式:").Style(s.FontSize(12))
+		marginSelect(rs.style, func() []string { return d.styleNames }).
+			Style(s.Grow(1)).Label("参考文献样式").OnChange(func() {
+			d.style = rs.style.Peek()
+			rs.shownLoc.Set(d.shownLocale())
 		})
-	}
-	if d.msg != "" {
-		ui.Text(c, d.msg).FontSize(12).TextColor(t.TextMuted)
-	}
-	if d.err != "" {
-		ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
-	}
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c, "取消").Clicked() {
+	})
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text("语言：").Style(s.FontSize(12))
+		marginSelect(rs.shownLoc, localeLabels).
+			Style(s.Grow(1)).Label("语言").
+			Disabled(func() bool { return styleLock() != "" }).
+			OnChange(func() {
+				if d.locks[d.styleIDs[d.style]] != "" {
+					return
+				}
+				if id := bibLocaleID(rs.shownLoc.Peek()); id != "" {
+					d.locale = id
+					rs.locale.Set(id)
+				}
+			})
+	})
+	ui.Show(isNoteStyle, func() {
+		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+			ui.Text("引注显示为:").Style(s.FontSize(12))
+			ui.Radio(rs.displayAs, "footnotes", "脚注").OnChange(func() { d.displayAs = rs.displayAs.Peek() })
+			ui.Radio(rs.displayAs, "endnotes", "尾注").OnChange(func() { d.displayAs = rs.displayAs.Peek() })
+		})
+	})
+	ui.Show(func() bool { return rs.msg.Get() != "" }, func() {
+		ui.Text(rs.msg).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	})
+	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
+		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+	})
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.Button("取消").OnClick(func() {
 			d.open = false
-		}
-		if ui.Button(c, "后退").Clicked() {
-			a.rtfRewind()
-		}
-		if ui.PrimaryButton(c, "完成").Disabled(d.busy).Clicked() {
-			a.rtfScanWrite()
-		}
+			rs.open.Set(false)
+		})
+		ui.Button("后退").OnClick(a.rtfRewind)
+		ui.PrimaryButton("完成").Disabled(rs.busy).OnClick(a.rtfScanWrite)
 	})
 }
 
-func (a *App) rtfDonePage(c *ui.Context) {
+func (a *App) rtfDonePage() {
 	d := &a.rtf
-	t := c.Theme()
-	ui.Text(c, "RTF 扫描完成").Bold()
-	ui.Text(c, "您的文档扫描和处理完成。请检查确保其格式正确。").FontSize(12)
-	ui.Text(c, d.outPath).FontSize(12).TextColor(t.TextMuted).SingleLine()
-	if d.err != "" {
-		ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
-	}
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.PrimaryButton(c, "完成").Clicked() {
+	rs := d.sig()
+	ui.Text("RTF 扫描完成").Style(s.FontWeight(s.Bold))
+	ui.Text("您的文档扫描和处理完成。请检查确保其格式正确。").Style(s.FontSize(12))
+	ui.Text(rs.outPath).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
+		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+	})
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.PrimaryButton("完成").OnClick(func() {
 			d.open = false
-		}
+			rs.open.Set(false)
+		})
 	})
 }
 
@@ -593,6 +726,7 @@ func (a *App) rtfScanWrite() {
 	styleID := d.styleIDs[d.style]
 	if styleID == "" {
 		d.err = "先选一个样式"
+		d.sig().err.Set(d.err)
 		return
 	}
 	locale := d.locale
@@ -605,11 +739,13 @@ func (a *App) rtfScanWrite() {
 	for _, m := range d.maps {
 		if m.id == 0 {
 			d.err = "先为每条引注选择条目"
+			d.sig().err.Set(d.err)
 			return
 		}
 		_, key, err := a.st.ItemLibrary(m.id)
 		if err != nil {
 			d.err = err.Error()
+			d.sig().err.Set(d.err)
 			return
 		}
 		keys[m.text] = key
@@ -637,6 +773,7 @@ func (a *App) rtfScanWrite() {
 	d.busy = true
 	d.msg = "正在格式化 RTF 文档…"
 	d.err = ""
+	d.syncSignals()
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -646,7 +783,7 @@ func (a *App) rtfScanWrite() {
 				d.busy = false
 				d.msg = ""
 				d.err = "格式化出错：" + err.Error()
-				a.invalidate()
+				d.syncSignals()
 			})
 			return
 		}
@@ -655,7 +792,7 @@ func (a *App) rtfScanWrite() {
 				d.busy = false
 				d.msg = ""
 				d.err = "保存出错：" + err.Error()
-				a.invalidate()
+				d.syncSignals()
 			})
 			return
 		}
@@ -663,7 +800,7 @@ func (a *App) rtfScanWrite() {
 			d.busy = false
 			d.msg = ""
 			d.step = rtfStepDone
-			a.invalidate()
+			d.syncSignals()
 		})
 	})
 }
