@@ -108,26 +108,25 @@ func ocrTestReader(t *testing.T, a *App, att int64, key, path string) *nativeRea
 		f.Close()
 		t.Fatal(err)
 	}
-	r := &nativeReader{
-		doc:   doc,
-		pages: doc.PageCount(),
-		opts: nativeOptions{
-			Key:         key,
-			Author:      "Gabi",
-			Store:       a.st,
-			LibraryID:   1,
-			LibraryType: "user",
-			Notes:       a.st,
-			App:         a,
-			Pref:        a.st.Pref,
-			PrefSet:     a.st.SetPref,
-		},
-		dispose: func() { f.Close() },
-	}
+	r := newNativeReader(doc, nativeOptions{
+		Key:         key,
+		Title:       filepath.Base(path),
+		Author:      "Gabi",
+		Store:       a.st,
+		ViewState:   a.st,
+		LibraryID:   1,
+		LibraryType: "user",
+		SharedLimit: true,
+		Notes:       a.st,
+		App:         a,
+		Pref:        a.st.Pref,
+		PrefSet:     a.st.SetPref,
+	})
 	t.Cleanup(func() {
-		doc.Close()
+		r.close()
 		f.Close()
 	})
+	r.dispose = func() { f.Close() }
 	tab := &readerTab{att: att, key: key, title: filepath.Base(path), r: r}
 	a.tabs().list = append(a.tabs().list, tab)
 	a.tabs().cur = tab

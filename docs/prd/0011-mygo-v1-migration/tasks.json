@@ -409,7 +409,7 @@
       "id": "WP-3a",
       "title": "原生 PDF 阅读器核心：画布/瓦片/分页/缩放/深色/主题/分屏/查找/历史/快捷键/大纲/侧栏",
       "wave": 3,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-2a",

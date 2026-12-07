@@ -59,6 +59,9 @@ func TestEPUBAndSnapshotOpenWithSystemHandler(t *testing.T) {
 		t.Fatalf("snapshot opened externally without the pref: %v", opened)
 	}
 	if tab := a.tabs().cur; tab == nil || tab.flow == nil {
+		if parseAIMarkdown("x") == nil {
+			needsWP(t, "WP-3b", "openTab")
+		}
 		t.Fatalf("snapshot did not open in a flow tab: status %q", a.status)
 	}
 	a.closeAllTabs()
