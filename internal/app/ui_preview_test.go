@@ -32,6 +32,8 @@ const (
 
 var previewSlugRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
 
+var previewFrameEncoder = png.Encoder{CompressionLevel: png.BestSpeed}
+
 type uiPreviewShot struct {
 	File    string `json:"file"`
 	Name    string `json:"name,omitempty"`
@@ -51,6 +53,7 @@ type uiPreviewManifest struct {
 	Height      int              `json:"height"`
 	FPS         int              `json:"fps"`
 	TotalFrames int              `json:"total_frames"`
+	Interactive bool             `json:"interactive"`
 	Scopes      []string         `json:"scopes,omitempty"`
 	Scenes      []uiPreviewScene `json:"scenes"`
 	Errors      []string         `json:"errors,omitempty"`
@@ -90,6 +93,7 @@ type uiPreviewRecorder struct {
 	errors      []string
 	cursor      previewCursorState
 	caption     string
+	interactive bool
 }
 
 func newUIPreviewRecorder(t *testing.T, dir string, scopeMap map[string]bool) *uiPreviewRecorder {
@@ -148,14 +152,11 @@ func (r *uiPreviewRecorder) wipeOnLeak(reason string) {
 func (r *uiPreviewRecorder) encodeCleanImage(tt *ui.Tester) []byte {
 	r.t.Helper()
 	prevVisible := r.cursor.visible
-	prevRipple := r.cursor.rippleStep
 	prevCaption := r.caption
 	r.cursor.visible = false
-	r.cursor.rippleStep = 0
 	r.caption = ""
 	defer func() {
 		r.cursor.visible = prevVisible
-		r.cursor.rippleStep = prevRipple
 		r.caption = prevCaption
 		tt.Frame()
 	}()
@@ -227,7 +228,7 @@ func (r *uiPreviewRecorder) encodeFrame(tt *ui.Tester) []byte {
 	}
 	composited := r.compositeCursor(img)
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, composited); err != nil {
+	if err := previewFrameEncoder.Encode(&buf, composited); err != nil {
 		r.t.Fatal(err)
 	}
 	return buf.Bytes()
@@ -246,11 +247,12 @@ func (r *uiPreviewRecorder) hold(tt *ui.Tester, frames int) []byte {
 	r.t.Helper()
 	var last []byte
 	for i := 0; i < frames; i++ {
-		if r.cursor.rippleStep > 0 || i == 0 || tt.FramePending() {
+		if i == 0 || r.cursorAnimating() || tt.FramePending() {
 			last = r.captureFrame(tt)
 		} else {
 			tt.Advance(uiPreviewFrameStep)
 			r.writeFrameBytes(last)
+			r.tickCursor()
 		}
 	}
 	return last
@@ -303,6 +305,7 @@ func (r *uiPreviewRecorder) writeManifest() {
 		Height:      uiPreviewHeight,
 		FPS:         uiPreviewFPS,
 		TotalFrames: r.frameIdx,
+		Interactive: r.interactive,
 		Scopes:      r.scopes,
 		Scenes:      r.scenes,
 		Errors:      r.errors,

@@ -3,9 +3,11 @@
 // Phase 2 of the two-phase pipeline:
 //   - Consumes live mygo/ui.Tester accessibility outlines (outlines.json),
 //     full PR diff, and 2-hop Go UI call-chain source context.
-//   - Directs a storyboard JSON via LLM (DeepSeek / OpenAI-compatible API) when
-//     configured, or falls back to a rich diff-aware rule director that consumes
-//     settingsPanes and never lets locales/*.json short-circuit feature PRs.
+//   - An LLM (any OpenAI-compatible API) plans what to record from the diff.
+//     Without one, or when it fails, the plan only locates the changed screens
+//     (one clean screenshot each) and says why: a stock tour would look like a
+//     preview of the change without being one.
+//   - The rule director's stock storyboards remain for manually chosen scopes.
 //   - Also supports step-failure self-repair using live accessibility outlines.
 
 import { execFileSync } from "node:child_process";
@@ -15,6 +17,7 @@ import { pathToFileURL } from "node:url";
 
 export const VALID_VIEWS = new Set([
   "main",
+  "reader",
   "settings",
   "about",
   "commands",
@@ -53,9 +56,14 @@ export const VALID_OPS = new Set([
   "shot",
   "click",
   "hover",
+  "drag",
+  "menu",
   "type",
   "press",
   "scroll",
+  "reader_select",
+  "reader_click_text",
+  "reader_annotate",
   "set_dark",
   "set_locale",
   "set_pane",
@@ -922,6 +930,33 @@ export function composeStoryboard({
   };
 }
 
+function hasPoint(st, prefix = "") {
+  const target = prefix ? st.to_target : st.target;
+  if (typeof target === "string" && target.trim()) return true;
+  const x = Number(st[`${prefix}x`]);
+  const y = Number(st[`${prefix}y`]);
+  return Number.isFinite(x) && Number.isFinite(y) && (x > 0 || y > 0);
+}
+
+function hasText(v) {
+  return typeof v === "string" && v.trim().length > 0;
+}
+
+const STEP_NEEDS = {
+  click: (st) => hasPoint(st) || "needs target or x,y",
+  hover: (st) => hasPoint(st) || "needs target or x,y",
+  drag: (st) => (hasPoint(st) && hasPoint(st, "to_")) || "needs both ends (target|x,y and to_target|to_x,to_y)",
+  menu: (st) => (Array.isArray(st.path) && st.path.length > 0 && st.path.every(hasText)) || hasText(st.target) || "needs path",
+  type: (st) => typeof st.text === "string" || "needs text",
+  press: (st) => hasText(st.key) || st.key === " " || "needs key",
+  reader_select: (st) => hasText(st.text) || "needs text",
+  reader_click_text: (st) => hasText(st.text) || "needs text",
+  reader_annotate: (st) =>
+    !hasText(st.text)
+      ? "needs text"
+      : !st.kind || st.kind === "highlight" || st.kind === "underline" || "kind must be highlight or underline",
+};
+
 export function validateSteps(steps, sceneId = "scene") {
   if (!Array.isArray(steps)) {
     return { ok: false, error: `scene ${sceneId} missing steps array` };
@@ -929,12 +964,16 @@ export function validateSteps(steps, sceneId = "scene") {
   if (steps.length > 35) {
     return { ok: false, error: `scene ${sceneId} has too many steps (>35)` };
   }
-  for (const st of steps) {
+  for (const [i, st] of steps.entries()) {
     if (!st || typeof st !== "object" || !VALID_OPS.has(st.op)) {
       return { ok: false, error: `scene ${sceneId} invalid op: ${st?.op}` };
     }
     if (st.op === "set_pane" && st.pane && !VALID_PANES.has(st.pane)) {
       return { ok: false, error: `scene ${sceneId} invalid set_pane: ${st.pane}` };
+    }
+    const need = STEP_NEEDS[st.op]?.(st);
+    if (typeof need === "string") {
+      return { ok: false, error: `scene ${sceneId} step ${i + 1} (${st.op}) ${need}` };
     }
   }
   return { ok: true };
@@ -944,7 +983,7 @@ export function validatePlan(plan) {
   if (!plan || typeof plan !== "object") {
     return { ok: false, error: "plan must be an object" };
   }
-  if (plan.ui_change === false && Array.isArray(plan.scenes) && plan.scenes.length === 0) {
+  if (plan.ui_change === false && (!Array.isArray(plan.scenes) || plan.scenes.length === 0)) {
     return { ok: true };
   }
   if (!Array.isArray(plan.scenes) || plan.scenes.length === 0) {
@@ -1095,77 +1134,126 @@ export function extractGoCodeContext(diffText, srcDir, { maxChars = 24000 } = {}
   return out;
 }
 
-export function formatOutlinesForPrompt(outlines, { maxChars = 42000 } = {}) {
+// The outline keys a diff points at, most relevant first: these go into the
+// prompt whole, before the rest competes for what room is left.
+export function relevantOutlineKeys(sig, outlines) {
+  const all = Object.keys(outlines?.views || {});
+  const picked = [];
+  const add = (test) => {
+    for (const k of all) {
+      if (!picked.includes(k) && (typeof test === "string" ? k === test : test(k))) picked.push(k);
+    }
+  };
+  if (!sig) return picked;
+  if (sig.reader) add((k) => k === "reader" || k.startsWith("reader:"));
+  for (const pane of sig.settingsPanes || []) add(`settings:${pane}`);
+  if (sig.datadir) {
+    add("settings:general");
+    add("settings:advanced");
+    add((k) => k === "migrate" || k.startsWith("migrate:"));
+  }
+  if (sig.capture) add((k) => k.startsWith("settings:capture"));
+  if (sig.sync) add("settings:sync");
+  if (sig.command) {
+    add("commands");
+    add("panel");
+  }
+  if (sig.about) add("about");
+  if (sig.i18n || sig.settingsGeneral) add("settings:general");
+  if (sig.library || picked.length === 0) add("main");
+  return picked;
+}
+
+export function formatOutlinesForPrompt(outlines, { maxChars = 42000, prefer = [] } = {}) {
   if (!outlines || typeof outlines !== "object" || !outlines.views) return "";
+  const keys = Object.keys(outlines.views);
+  const first = prefer.filter((k) => keys.includes(k));
+  const order = [...first, ...keys.filter((k) => !first.includes(k))];
   let out = "";
-  for (const [key, v] of Object.entries(outlines.views)) {
+  const cut = [];
+  for (const key of order) {
+    const v = outlines.views[key];
     const text = v?.outline_text || (Array.isArray(v?.texts) ? v.texts.join(" | ") : "");
     const chunk = `=== outline: ${key} ===\n${text}\n\n`;
     if (out.length + chunk.length > maxChars) {
-      return out + "… (remaining outlines cut)\n";
+      cut.push(key);
+      continue;
     }
     out += chunk;
   }
+  if (cut.length > 0) out += `… (outlines left out for length: ${cut.join(", ")})\n`;
   return out;
 }
 
-const DIRECTOR_SYSTEM_PROMPT = `You are the UI Video Preview Director for Gotero (a pure Go + mygo native desktop Zotero client, rendered headlessly at 1280x800 @ 30fps via mygo/ui.Tester).
+const DIRECTOR_SYSTEM_PROMPT = `You plan a short screen recording that shows a reviewer what THIS pull request changes in the interface of Gotero, a native desktop reference manager (pure Go + mygo/ui, a rewrite of Zotero). CI builds the PR's own code and runs it headlessly at 1280x800. It replays your plan with a visible mouse: the cursor glides to each target, a ring marks every click, text is typed key by key, the wheel scrolls in notches. The recorder paces all of that itself.
 
-### Sandbox Environment (ground truth)
-- Clean isolated HOME: ~/Gotero (active library), ~/Zotero (mock Zotero source with 128 items / 64 attachments / 2.4 GB), ~/Documents/Gotero (empty target), ~/Documents/Gotero-Archive (existing Gotero library with gotero.db), ~/Documents/Gotero-Online, ~/Downloads (non-empty user folder).
-- Library contains 5 bilingual papers ("Attention Is All You Need", "医学影像残差网络综述", "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", "Large Language Models as Zero-Shot Reasoners", "中文学术文献自动翻译与术语对齐综述"), 1 note, 1 PDF attachment, bundled CSL styles, WebDAV fixture, and an ephemeral Chrome extension pairing server.
-- What the sandbox CANNOT show: real OS native file-picker dialogs (mocked via prepare_datadir_pick / prepare_migrate_target), live internet requests (zotero.org / real WebDAV servers / real LLM endpoints / real updater downloads), or real OS process relaunch. Mention any unshowable parts clearly in "unseen".
+### What to show
+- Show exactly what this PR changes and nothing else. Usually 1-3 scenes, each under 15 steps.
+- A reviewer must see the changed behaviour happen: bring the app to the state the change needs, do what a user would do, then take a "shot" of the result.
+- For a bug fix: set up the situation the bug needed, do the action, shot the now-correct result.
+- Do not tour unrelated screens. Do not add dark-mode or English passes unless the diff is about theming or translations.
+- If nothing in the diff is visible to a user (refactor, tests, docs, CI), reply {"ui_change": false, "summary": "...", "mismatch": "", "unseen": "", "scenes": []}.
+- If the change cannot be reached in the sandbox, show the closest screen that exists and say what is missing in "unseen".
 
-### Truthfulness & Anti-Hallucination Rules (Magpie Discipline)
-1. **Trust ONLY the PR diff.** PR title and description may be outdated or inaccurate. Plan and summarize strictly from the diff. If the PR description claims a UI change that is NOT in the diff, report it in "mismatch".
-2. **Use ONLY real visible targets** from the provided live accessibility outlines (outlines.json) or elements explicitly rendered after an interaction shown in the diff / 2-hop Go code context. Never invent button labels or text.
-3. **Captions describe what is being done or what to inspect** (e.g. "点击「更改…」选择空目录"), never blindly claim an outcome the reviewer must judge from the screenshot.
-4. **Never leak sensitive data or temp paths.** Never type fake API keys starting with sk-/ghp_.
+### Truthfulness
+1. Trust only the diff. The PR title and description may be out of date. If they claim an interface change the diff does not make, say so in "mismatch".
+2. Use only targets that exist: labels from the live outlines below, or elements the diff / Go context shows appearing after an interaction. Never invent a label.
+3. A caption says what is being done ("拖选摘要里的一句"), never what the result is. The reviewer judges the result from the picture.
+4. Never type anything that looks like a key, token or password.
 
-### 5-Category Coverage Checklist (ADR-0010)
-Design 2–7 focused scenes covering what THIS PR actually changed:
-1. Primary interaction flow with real cursor click + state transition + assert_text.
-2. Key modals / dialogs / animations settled before taking a clean "shot".
-3. Boundary / error / guard / locked states where applicable.
-4. Multi-entry or synced state across views/panes where applicable.
-5. At least 1 scene or step checking Dark Mode + English ("en-US") layout & translations.
+### The sandbox
+- A clean HOME: ~/Gotero (active library), ~/Zotero (mock Zotero source: 128 items, 64 attachments, 2.4 GB), ~/Documents/Gotero (empty), ~/Documents/Gotero-Archive (an existing Gotero library), ~/Documents/Gotero-Online, ~/Downloads (non-empty).
+- The library has 5 papers ("Attention Is All You Need", "医学影像残差网络综述", "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", "Large Language Models as Zero-Shot Reasoners", "中文学术文献自动翻译与术语对齐综述"), 1 note, bundled CSL styles, a WebDAV fixture and a local browser-extension pairing server.
+- One PDF: "Attention Is All You Need", 15 pages. It has no annotations until a step makes one.
+- Not available: OS file pickers (use prepare_datadir_pick / prepare_migrate_target), the network (zotero.org, real WebDAV, real model or translation endpoints, updater downloads), relaunching the app. System context menus are not drawn in the picture either: after a right-click, pick the item with "menu" and name it in the caption. List what could not be shown in "unseen".
 
-Use independent { "op": "shot", "name": "kebab-case", "caption": "Chinese caption" } steps at every meaningful before/after, modal, error, and dark+English state (the recorder automatically settles animations and hides cursor & caption bar during "shot").
+### Scenes
+view is one of: main, reader, settings (with "pane"), about, commands, panel, migrate.
+- "reader" starts with the PDF already open, the sidebar closed and nothing selected. Annotations and scroll position carry over to the next reader scene. Any other view closes the reader.
+- An outline shows one moment. "reader:selection" was taken after a reader_select; "reader:annotation" after a reader_annotate, a click on 侧栏 and a click on the 批注 tab. Your scene has to make those steps itself before it can use what such an outline shows.
+- Settings panes: general, sync, capture, export, cite, reader, rank, advanced, keys, translate, cited, tags, terms, appearance, menus, plugins, ai, ocr, bilingual.
+Each scene's "name" is a short Chinese title of what it demonstrates; it becomes a heading in the PR description.
 
-Available views: main, settings, about, commands, panel, migrate, reader_translate.
-Available settings panes: general, sync, capture, export, cite, reader, rank, advanced, keys, translate, cited, tags, terms, appearance, menus, plugins, ai, ocr, bilingual.
-Available ops:
-- hold (frames), wait (ms), settle, caption (text)
-- shot (name, caption)
-- click (target, steps, optional), hover (target, steps, optional)
-- type (text, target?), press (key: Escape|Enter|Tab|Up|Down|Left|Right)
-- scroll (dy, dx?, target?)
-- set_dark (dark: bool), set_locale (locale: "zh-CN"|"en-US"), set_pane (pane)
-- assert_text (text, optional)
-- open_reader, reader_theme (theme: "light"|"sepia"|"dark"), reader_page (page), close_reader
-- open_capture_wizard, trigger_capture_pairing, approve_capture_pairing, close_capture_wizard
-- prepare_datadir_pick (target: "empty"|"nested"|"root"|"nonempty"|"existing_library"|"env_fixed"|"env_clear")
-- prepare_migrate_target (target: "empty"|"nonempty"|"existing_library"|"online")
+### Steps
+Pointing steps take "target" (a label exactly as the outline prints it) or "x","y" (the @x,y the outline prints after an element).
+- When a label appears more than once on screen, add "within": the label of the group or toolbar it sits in. Example: 高亮 is both a tool in "批注工具" and a button in the "选区工具" popup.
+- x,y from an outline hold only while the layout is as it was when the outline was taken; once a sidebar or popup has moved things, use labels.
+- Every click, drag, type, press and menu step must visibly do something. The recorder compares the screen before and after and fails a step that changed nothing (a click on an empty spot, a key pressed with nothing selected). Add "optional": true only to an action that is not supposed to show (copying, say).
+- click {target|x,y, within?, button?: "right", double?: true}
+- hover {target|x,y, within?}
+- drag {target|x,y, to_target|to_x,to_y}
+- type {text, target?}: clicks the target first when given
+- press {key}: "Escape", "Enter", "Backspace", "Delete", "Tab", "Space", arrows ("Up"...), "PageDown", "Home", a letter or digit, or a chord such as "Mod+Z", "Mod+Shift+Z", "Mod+F" (Mod is the app's command key)
+- scroll {dy, dx?, target|x,y}: positive dy scrolls down
+- menu {path: ["item"]}: picks from the context menu the last right-click opened
+PDF reader. The page canvas has no accessible children, so the outline lists "Text lines on screen" and "Annotations in this document" instead:
+- reader_select {text}: drags the mouse over that text (scrolling to it first if needed). A selection opens the popup shown in outline "reader:selection".
+- reader_click_text {text, button?, double?}: clicks on that text, for instance on an annotation that covers it
+- reader_annotate {kind: "highlight"|"underline", text, color?, comment?}: makes an annotation off camera, as starting state. Use it when the PR is about annotations that already exist, not about creating them. Outline "reader:annotation" shows the sidebar with one.
+- reader_theme {theme: "light"|"sepia"|"dark"}, reader_page {page} (0-based)
+Results:
+- shot {name, caption}: a clean screenshot (no cursor, no caption bar) for the PR description. Take one wherever a reviewer needs to judge a state, and end every scene with one.
+- assert_text {text, optional?}: fails the step when the text is not on screen. Use it sparingly, to confirm the app is where you think.
+- "caption" on any step: one short Chinese line shown at the bottom of the video while that step runs.
+- wait {ms}: only when the app itself needs time (at most 3000).
+Instant state changes (no mouse): set_dark {dark}, set_locale {locale: "zh-CN"|"en-US"}, set_pane {pane}, open_capture_wizard, trigger_capture_pairing, approve_capture_pairing, close_capture_wizard, prepare_datadir_pick {target: "empty"|"nested"|"root"|"nonempty"|"existing_library"|"env_fixed"|"env_clear"}, prepare_migrate_target {target: "empty"|"nonempty"|"existing_library"|"online"}.
+Add "optional": true to a step the plan can go on without.
 
 Reply with STRICT JSON ONLY:
 {
   "ui_change": true,
-  "summary": "一到两句中文，仅按代码 diff 总结这次 PR 的界面改动",
-  "mismatch": "中文或空字符串：PR 描述声称但代码 diff 并未实现的界面改动",
-  "unseen": "中文或空字符串：本次改动中沙盒无法展示的部分及原因",
-  "scopes": ["..."],
+  "summary": "一到两句中文，只按代码 diff 说这次 PR 改了界面的什么",
+  "mismatch": "中文或空字符串：PR 描述里说了、diff 里却没有的界面改动",
+  "unseen": "中文或空字符串：这次改动里沙盒演示不了的部分和原因",
   "scenes": [
     {
       "id": "kebab-case-id",
-      "scope": "short-scope",
-      "name": "简短中文场景标题",
-      "description": "一行说明",
-      "still": "01-kebab-case-id.png",
-      "view": "main|settings|about|commands|panel|migrate|reader_translate",
-      "pane": "optional settings pane",
-      "locale": "zh-CN|en-US",
-      "dark": false,
-      "steps": [ ... ]
+      "scope": "reader|library|settings|...",
+      "name": "简短中文标题",
+      "description": "一行中文说明",
+      "view": "main|reader|settings|about|commands|panel|migrate",
+      "pane": "settings 才需要",
+      "steps": [ { "op": "...", "caption": "..." } ]
     }
   ]
 }`;
@@ -1178,11 +1266,11 @@ export function buildDirectorMessages({
   prBody = "",
   outlines = null,
   codeContext = "",
-  fallbackPlan = null,
 } = {}) {
   const MAX_DIFF = 120000;
   const trimmedDiff = String(diffText || "");
-  const outlineText = formatOutlinesForPrompt(outlines);
+  const sig = analyzeDiffSignals({ files, diffText, prTitle, prBody });
+  const outlineText = formatOutlinesForPrompt(outlines, { prefer: relevantOutlineKeys(sig, outlines) });
 
   const userParts = [
     `PR Title: ${prTitle || "(none)"}`,
@@ -1196,19 +1284,80 @@ export function buildDirectorMessages({
     );
   }
   if (outlineText) {
-    userParts.push(`=== Live Accessibility Outlines (mygo/ui.Tester) ===\n${outlineText}`);
+    userParts.push(
+      `=== Live Accessibility Outlines (mygo/ui.Tester), the screens this diff most likely touches first ===\n${outlineText}`
+    );
   }
   if (codeContext) {
     userParts.push(`=== 2-Hop Go UI Call Chain Around the Diff ===\n${codeContext}`);
-  }
-  if (fallbackPlan) {
-    userParts.push(`Reference Rule-Director Baseline Plan (for schema & domain ops reference):\n${JSON.stringify(fallbackPlan)}`);
   }
 
   return [
     { role: "system", content: DIRECTOR_SYSTEM_PROMPT },
     { role: "user", content: userParts.join("\n\n") },
   ];
+}
+
+// With no director to plan from the diff, record nothing made up: one clean
+// screenshot of each screen the diff points at, labelled as only that.
+export function composeLocatePlan({ files = [], diffText = "", prTitle = "", prBody = "", outlines = null, reason = "" } = {}) {
+  const sig = analyzeDiffSignals({ files, diffText, prTitle, prBody });
+  if (!sig.uiChanged) {
+    return {
+      ui_change: false,
+      title: prTitle || "",
+      director: "locate",
+      summary: "本次 PR 未触及用户可见的原生 UI 文件。",
+      mismatch: "",
+      unseen: "",
+      scopes: [],
+      scenes: [],
+    };
+  }
+  const keys = outlines?.views
+    ? relevantOutlineKeys(sig, outlines)
+    : [
+        ...(sig.reader ? ["reader"] : []),
+        ...(sig.settingsPanes || []).map((p) => `settings:${p}`),
+        ...(sig.library || (!sig.reader && (sig.settingsPanes || []).length === 0) ? ["main"] : []),
+      ];
+  const seen = new Set();
+  const scenes = [];
+  for (const key of keys) {
+    const [view, pane = ""] = key.split(":");
+    if (!VALID_VIEWS.has(view)) continue;
+    const isPane = view === "settings" && VALID_PANES.has(pane);
+    const id = isPane ? `settings-${pane}` : view;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const label = isPane
+      ? `设置 · ${PANE_DISPLAY_NAMES[pane]?.zh || pane}`
+      : { main: "主文库", reader: "PDF 阅读器", about: "关于窗口", commands: "命令面板", panel: "搜索面板", migrate: "迁移向导", settings: "设置" }[view] || view;
+    scenes.push({
+      id: `locate-${id}`,
+      scope: isPane ? "settings" : view,
+      name: `${label}（现状）`,
+      description: "改动落在这个页面，这是它现在的样子",
+      view,
+      ...(isPane ? { pane } : {}),
+      locale: "zh-CN",
+      dark: false,
+      steps: [{ op: "shot", name: `locate-${id}`, caption: `${label}现在的样子` }],
+    });
+    if (scenes.length >= 3) break;
+  }
+  const numbered = scenes.map((sc, idx) => ({ ...sc, still: `${String(idx + 1).padStart(2, "0")}-${sc.id}.png` }));
+  return {
+    ui_change: numbered.length > 0,
+    title: prTitle || "Gotero UI Preview",
+    director: "locate",
+    director_error: reason,
+    summary: "",
+    mismatch: "",
+    unseen: "",
+    scopes: [...new Set(numbered.map((sc) => sc.scope))],
+    scenes: numbered,
+  };
 }
 
 export function buildRepairMessages({ directorMessages = [], plan, failure }) {
@@ -1261,7 +1410,7 @@ export function resolveLLMConfig(env = process.env) {
   return { apiKey, baseUrl, model };
 }
 
-async function callLLMJSON(messages, cfg, { timeoutMs = 120000 } = {}) {
+async function callLLMJSON(messages, cfg, { timeoutMs = 180000 } = {}) {
   let lastErr;
   for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
@@ -1298,6 +1447,8 @@ async function callLLMJSON(messages, cfg, { timeoutMs = 120000 } = {}) {
   throw lastErr;
 }
 
+// Returns { plan, messages } or { error, messages }: error is a short Chinese
+// reason fit for the PR description; details go to the log only.
 export async function tryLLMDirector({
   files = [],
   diffStat = "",
@@ -1306,10 +1457,9 @@ export async function tryLLMDirector({
   prBody = "",
   outlines = null,
   codeContext = "",
-  fallbackPlan = null,
 } = {}) {
   const cfg = resolveLLMConfig();
-  if (!cfg) return null;
+  if (!cfg) return { error: "仓库没配编导用的模型密钥（UI_PREVIEW_LLM_API_KEY）", messages: [] };
 
   const messages = buildDirectorMessages({
     files,
@@ -1319,31 +1469,32 @@ export async function tryLLMDirector({
     prBody,
     outlines,
     codeContext,
-    fallbackPlan,
   });
 
+  let parsed;
   try {
-    const parsed = await callLLMJSON(messages, cfg);
-    const check = validatePlan(parsed);
-    if (!check.ok) {
-      console.error(`[director] LLM plan rejected by validator: ${check.error}`);
-      return null;
-    }
-    parsed.director = `llm-director (${cfg.model})`;
-    if (Array.isArray(parsed.scenes)) {
-      parsed.scenes = parsed.scenes.map((s, idx) => ({
-        ...s,
-        still: s.still || `${String(idx + 1).padStart(2, "0")}-${s.id}.png`,
-      }));
-      if (!Array.isArray(parsed.scopes) || parsed.scopes.length === 0) {
-        parsed.scopes = [...new Set(parsed.scenes.map((s) => s.scope).filter(Boolean))];
-      }
-    }
-    return { plan: parsed, messages };
+    parsed = await callLLMJSON(messages, cfg);
   } catch (err) {
-    console.error(`[director] LLM call failed, falling back to rule-director: ${err.message}`);
-    return null;
+    console.error(`[director] LLM call failed: ${err.message}`);
+    const status = /LLM HTTP (\d+)/.exec(String(err.message))?.[1];
+    return { error: status ? `编导模型调用失败（HTTP ${status}）` : "编导模型调用失败（超时或回复不是 JSON）", messages };
   }
+  const check = validatePlan(parsed);
+  if (!check.ok) {
+    console.error(`[director] LLM plan rejected by validator: ${check.error}`);
+    return { error: "编导模型给的计划不合规", messages };
+  }
+  parsed.director = `llm-director (${cfg.model})`;
+  if (Array.isArray(parsed.scenes)) {
+    parsed.scenes = parsed.scenes.map((s, idx) => ({
+      ...s,
+      still: s.still || `${String(idx + 1).padStart(2, "0")}-${s.id}.png`,
+    }));
+    if (!Array.isArray(parsed.scopes) || parsed.scopes.length === 0) {
+      parsed.scopes = [...new Set(parsed.scenes.map((s) => s.scope).filter(Boolean))];
+    }
+  }
+  return { plan: parsed, messages };
 }
 
 export async function repairSceneWithLLM({ directorMessages, plan, failure }) {
@@ -1356,6 +1507,57 @@ export async function repairSceneWithLLM({ directorMessages, plan, failure }) {
     throw new Error(`repaired steps rejected: ${check.error}`);
   }
   return parsed.steps;
+}
+
+// The preview block a previous run wrote into the PR description is not the
+// author's words: left in, the director reads it as claims to check.
+export function stripPreviewBlock(body) {
+  return String(body || "")
+    .replace(/<!-- gotero-ui-preview:start -->[\s\S]*?<!-- gotero-ui-preview:end -->/g, "")
+    .trim();
+}
+
+// Manually chosen scopes get the stock storyboards; a PR gets the LLM's plan
+// from its diff, or a locate plan carrying the reason there is none.
+export async function directPlan({
+  files = [],
+  diffStat = "",
+  diffText = "",
+  prTitle = "",
+  prBody = "",
+  outlines = null,
+  codeContext = "",
+  forcedScopes = [],
+} = {}) {
+  if (forcedScopes.length > 0) {
+    return composeStoryboard({ files, diffText, prTitle, prBody, forcedScopes });
+  }
+  return (await directPlanWithMessages({ files, diffStat, diffText, prTitle, prBody, outlines, codeContext })).plan;
+}
+
+export async function directPlanWithMessages({
+  files = [],
+  diffStat = "",
+  diffText = "",
+  prTitle = "",
+  prBody = "",
+  outlines = null,
+  codeContext = "",
+} = {}) {
+  prBody = stripPreviewBlock(prBody);
+  const sig = analyzeDiffSignals({ files, diffText, prTitle, prBody });
+  if (!sig.uiChanged) {
+    return { plan: composeLocatePlan({ files, diffText, prTitle, prBody, outlines }), messages: [] };
+  }
+  const res = await tryLLMDirector({ files, diffStat, diffText, prTitle, prBody, outlines, codeContext });
+  if (res.plan) {
+    res.plan.title = res.plan.title || prTitle || "Gotero UI Preview";
+    return { plan: res.plan, messages: res.messages };
+  }
+  return {
+    plan: composeLocatePlan({ files, diffText, prTitle, prBody, outlines, reason: res.error }),
+    messages: res.messages || [],
+  };
 }
 
 export function readGitDiffBundle(base, head = "HEAD", cwd = process.cwd()) {
@@ -1430,22 +1632,7 @@ async function main() {
   const prTitle = process.env.PR_TITLE || "";
   const prBody = process.env.PR_BODY || "";
 
-  let plan = composeStoryboard({ files, diffText, prTitle, prBody, forcedScopes });
-  if (plan.scenes.length > 0 && forcedScopes.length === 0) {
-    const llmRes = await tryLLMDirector({
-      files,
-      diffStat,
-      diffText,
-      prTitle,
-      prBody,
-      outlines,
-      codeContext,
-      fallbackPlan: plan,
-    });
-    if (llmRes?.plan) {
-      plan = llmRes.plan;
-    }
-  }
+  const plan = await directPlan({ files, diffStat, diffText, prTitle, prBody, outlines, codeContext, forcedScopes });
 
   if (outPath) {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -19,6 +20,45 @@ import (
 	"gotero/internal/pdfapi"
 	"gotero/internal/webcapture"
 )
+
+// previewStepActs reports whether a step is a user action whose effect a
+// reviewer should be able to see.
+func previewStepActs(st uiPreviewPlanStep) bool {
+	if st.Optional {
+		return false
+	}
+	switch st.Op {
+	case "click", "drag", "menu", "type", "press", "reader_select", "reader_click_text":
+		return true
+	}
+	return false
+}
+
+func previewScreenSum(tt *ui.Tester) [sha256.Size]byte {
+	tt.Frame()
+	img := tt.Image()
+	if img == nil {
+		return [sha256.Size]byte{}
+	}
+	return sha256.Sum256(img.Pix)
+}
+
+// previewStepNoEffect names what went wrong when an action left the app as it
+// was: a recording of an action that did nothing would show the reviewer a
+// change that is not there.
+func previewStepNoEffect(tt *ui.Tester, st uiPreviewPlanStep, before [sha256.Size]byte) string {
+	if strings.EqualFold(st.Button, "right") {
+		if len(tt.Menu()) == 0 {
+			return "the right-click opened no context menu here"
+		}
+		return ""
+	}
+	settlePreviewAnimations(tt)
+	if previewScreenSum(tt) != before {
+		return ""
+	}
+	return "nothing on screen changed after this step: it had no effect in the state the app is in (wrong spot, a panel that is not open, or nothing selected). Bring the app to the right state first, or mark the step optional if no visible change is expected"
+}
 
 type uiPreviewPlan struct {
 	UIChange *bool                `json:"ui_change,omitempty"`
@@ -45,23 +85,35 @@ type uiPreviewPlanScene struct {
 }
 
 type uiPreviewPlanStep struct {
-	Op       string  `json:"op"`
-	Target   string  `json:"target,omitempty"`
-	Text     string  `json:"text,omitempty"`
-	Name     string  `json:"name,omitempty"`
-	Caption  string  `json:"caption,omitempty"`
-	Key      string  `json:"key,omitempty"`
-	Frames   int     `json:"frames,omitempty"`
-	MS       int     `json:"ms,omitempty"`
-	Steps    int     `json:"steps,omitempty"`
-	DX       float32 `json:"dx,omitempty"`
-	DY       float32 `json:"dy,omitempty"`
-	Dark     bool    `json:"dark,omitempty"`
-	Locale   string  `json:"locale,omitempty"`
-	Pane     string  `json:"pane,omitempty"`
-	Theme    string  `json:"theme,omitempty"`
-	Page     int     `json:"page,omitempty"`
-	Optional bool    `json:"optional,omitempty"`
+	Op       string   `json:"op"`
+	Target   string   `json:"target,omitempty"`
+	Text     string   `json:"text,omitempty"`
+	Name     string   `json:"name,omitempty"`
+	Caption  string   `json:"caption,omitempty"`
+	Key      string   `json:"key,omitempty"`
+	Frames   int      `json:"frames,omitempty"`
+	MS       int      `json:"ms,omitempty"`
+	Steps    int      `json:"steps,omitempty"`
+	DX       float32  `json:"dx,omitempty"`
+	DY       float32  `json:"dy,omitempty"`
+	Dark     bool     `json:"dark,omitempty"`
+	Locale   string   `json:"locale,omitempty"`
+	Pane     string   `json:"pane,omitempty"`
+	Theme    string   `json:"theme,omitempty"`
+	Page     int      `json:"page,omitempty"`
+	Optional bool     `json:"optional,omitempty"`
+	X        float32  `json:"x,omitempty"`
+	Y        float32  `json:"y,omitempty"`
+	ToX      float32  `json:"to_x,omitempty"`
+	ToY      float32  `json:"to_y,omitempty"`
+	ToTarget string   `json:"to_target,omitempty"`
+	Within   string   `json:"within,omitempty"`
+	Button   string   `json:"button,omitempty"`
+	Double   bool     `json:"double,omitempty"`
+	Path     []string `json:"path,omitempty"`
+	Kind     string   `json:"kind,omitempty"`
+	Color    string   `json:"color,omitempty"`
+	Comment  string   `json:"comment,omitempty"`
 }
 
 func previewPaneIndex(name string) int {
@@ -74,15 +126,36 @@ func previewPaneIndex(name string) int {
 	return paneGeneral
 }
 
+var previewLetterKeys = [26]ui.Key{
+	ui.KeyA, ui.KeyB, ui.KeyC, ui.KeyD, ui.KeyE, ui.KeyF, ui.KeyG, ui.KeyH, ui.KeyI, ui.KeyJ, ui.KeyK, ui.KeyL, ui.KeyM,
+	ui.KeyN, ui.KeyO, ui.KeyP, ui.KeyQ, ui.KeyR, ui.KeyS, ui.KeyT, ui.KeyU, ui.KeyV, ui.KeyW, ui.KeyX, ui.KeyY, ui.KeyZ,
+}
+
+var previewDigitKeys = [10]ui.Key{
+	ui.Key0, ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9,
+}
+
 func previewKeyFromName(name string) (ui.Key, bool) {
-	switch strings.ToLower(strings.TrimSpace(name)) {
+	n := strings.ToLower(strings.TrimSpace(name))
+	if name == " " {
+		return ui.KeySpace, true
+	}
+	if len(n) == 1 {
+		switch c := n[0]; {
+		case c >= 'a' && c <= 'z':
+			return previewLetterKeys[c-'a'], true
+		case c >= '0' && c <= '9':
+			return previewDigitKeys[c-'0'], true
+		}
+	}
+	switch n {
 	case "escape", "esc":
 		return ui.KeyEscape, true
 	case "enter", "return":
 		return ui.KeyEnter, true
 	case "tab":
 		return ui.KeyTab, true
-	case "space", " ":
+	case "space":
 		return ui.KeySpace, true
 	case "backspace":
 		return ui.KeyBackspace, true
@@ -104,9 +177,52 @@ func previewKeyFromName(name string) (ui.Key, bool) {
 		return ui.KeyHome, true
 	case "end":
 		return ui.KeyEnd, true
+	case "-", "minus":
+		return ui.KeyMinus, true
+	case "=", "equal", "plus":
+		return ui.KeyEqual, true
+	case ",", "comma":
+		return ui.KeyComma, true
+	case ".", "period":
+		return ui.KeyPeriod, true
+	case "/", "slash":
+		return ui.KeySlash, true
 	default:
 		return ui.KeyUnknown, false
 	}
+}
+
+// previewChordFromName reads "Mod+Shift+Z" style chords; Mod is the
+// platform's command key, the one the app's shortcuts are bound to.
+func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
+	raw := strings.TrimSpace(name)
+	if raw == "" {
+		return 0, ui.KeyUnknown, false
+	}
+	if raw == "+" {
+		return 0, ui.KeyEqual, true
+	}
+	parts := strings.Split(raw, "+")
+	if name == " " {
+		parts = []string{" "}
+	}
+	var mods ui.Modifiers
+	for _, m := range parts[:len(parts)-1] {
+		switch strings.ToLower(strings.TrimSpace(m)) {
+		case "mod", "cmd", "command", "meta", "primary":
+			mods |= ui.Cmd
+		case "ctrl", "control":
+			mods |= ui.Ctrl
+		case "shift":
+			mods |= ui.Shift
+		case "alt", "option", "opt":
+			mods |= ui.Alt
+		default:
+			return 0, ui.KeyUnknown, false
+		}
+	}
+	k, ok := previewKeyFromName(parts[len(parts)-1])
+	return mods, k, ok
 }
 
 func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
@@ -180,6 +296,55 @@ func findPreviewTargetCenter(tt *ui.Tester, target string) (float32, float32, bo
 	return 0, 0, false
 }
 
+// findPreviewTargetIn picks, among elements sharing a label, the one that
+// sits inside the group or toolbar labelled within.
+func findPreviewTargetIn(tt *ui.Tester, target, within string) (float32, float32, bool) {
+	tt.Frame()
+	all := tt.AccessAll()
+	for _, box := range all {
+		if box.Name != within || box.Bounds.W <= 0 || box.Bounds.H <= 0 {
+			continue
+		}
+		for _, n := range all {
+			if n.Name != target || n.Offscreen || n.Bounds.W <= 0 || n.Bounds.H <= 0 {
+				continue
+			}
+			cx, cy := n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2
+			if cx >= box.Bounds.X && cx < box.Bounds.X+box.Bounds.W && cy >= box.Bounds.Y && cy < box.Bounds.Y+box.Bounds.H &&
+				(n.Bounds.W < box.Bounds.W || n.Bounds.H < box.Bounds.H) {
+				return cx, cy, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+func previewStepPoint(tt *ui.Tester, target, within string, x, y float32) (float32, float32, bool) {
+	if strings.TrimSpace(target) != "" {
+		if strings.TrimSpace(within) != "" {
+			return findPreviewTargetIn(tt, target, within)
+		}
+		return findPreviewTargetCenter(tt, target)
+	}
+	if x > 0 || y > 0 {
+		if x < 0 || y < 0 || x >= uiPreviewWidth || y >= uiPreviewHeight {
+			return 0, 0, false
+		}
+		return x, y, true
+	}
+	return 0, 0, false
+}
+
+func previewStepWhere(target, within string, x, y float32) string {
+	if strings.TrimSpace(target) != "" {
+		if strings.TrimSpace(within) != "" {
+			return fmt.Sprintf("%q within %q", target, within)
+		}
+		return fmt.Sprintf("%q", target)
+	}
+	return fmt.Sprintf("(%.0f,%.0f)", x, y)
+}
+
 func writePreviewFailureReport(path string, rep previewFailureReport) error {
 	if strings.TrimSpace(path) == "" {
 		return nil
@@ -250,6 +415,13 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	for sceneIdx, sc := range plan.Scenes {
 		sc := sc
 		if sc.View == "reader_translate" {
+			if currentLocale != "zh-CN" {
+				if err := a.setUILanguage("zh-CN"); err != nil {
+					t.Fatalf("scene %s reset locale: %v", sc.ID, err)
+				}
+				currentLocale = "zh-CN"
+			}
+			rec.interactive = true
 			rec.scene(sc.Scope, sc.ID, sc.Name, sc.Description, sc.Still, func() []byte {
 				trReader := trShotPDFReader(t)
 				trTT := ui.NewTester(withPreviewCaption(trReader.view, &rec.caption), uiPreviewWidth, uiPreviewHeight)
@@ -323,18 +495,32 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				tt = mainTT
 				sb.mainOverlay = "migrate"
 				sb.resetMigratePreview(false)
+			case "reader":
+				tt = mainTT
+				sb.mainOverlay = ""
 			default:
 				tt = mainTT
 				sb.mainOverlay = ""
 				viewName = "main"
 			}
+			if tt == mainTT && viewName != "reader" && a.activeReader() != nil {
+				a.closeAllTabs()
+			}
 
 			tt.SetDark(sb.darkMode)
 			settlePreviewAnimations(tt)
+			var readerErr error
+			if viewName == "reader" {
+				_, readerErr = previewOpenReader(t, a, mainTT, attID)
+				settlePreviewAnimations(tt)
+			}
 			rec.assertSanity(tt, fmt.Sprintf("scene:%s:start", sc.ID))
 
 			handleStepError := func(stepIdx int, st uiPreviewPlanStep, msg string) bool {
-				live := extractTesterOutline(tt, viewName, paneName, currentLocale)
+				live := previewAppendReaderOutline(extractTesterOutline(tt, viewName, paneName, currentLocale), a.activeReader())
+				if items := tt.Menu(); len(items) > 0 {
+					live.OutlineText += "\nContext menu open: " + strings.Join(items, " | ")
+				}
 				fullErr := fmt.Sprintf("scene %s (step %d %s): %s", sc.ID, stepIdx+1, st.Op, msg)
 				if allowPartial {
 					rec.errors = append(rec.errors, fullErr)
@@ -357,10 +543,27 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 			}
 
 			var lastRaw []byte
+			if readerErr != nil {
+				handleStepError(0, uiPreviewPlanStep{Op: "open_reader"}, readerErr.Error())
+			}
+			needReader := func(stepIdx int, st uiPreviewPlanStep) *nativeReader {
+				r := a.activeReader()
+				if r == nil && !st.Optional {
+					handleStepError(stepIdx, st, st.Op+" needs the PDF reader: use a scene with view \"reader\"")
+				}
+				return r
+			}
+			lastRaw = rec.hold(tt, previewSceneLeadFrames)
 			for stepIdx, st := range sc.Steps {
 				if st.Caption != "" && st.Op != "shot" && st.Op != "caption" {
 					rec.setCaption(st.Caption)
 				}
+				acts := previewStepActs(st)
+				var before [sha256.Size]byte
+				if acts {
+					before = previewScreenSum(tt)
+				}
+				errsBefore := len(rec.errors)
 				switch st.Op {
 				case "hold":
 					n := st.Frames
@@ -399,59 +602,82 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					if strings.TrimSpace(shotCaption) == "" {
 						shotCaption = sc.Name
 					}
+					rec.hold(tt, previewBeforeShotFrames)
 					_, clean := rec.captureCleanShot(tt, shotName, shotCaption)
 					lastRaw = clean
 				case "hover":
-					steps := st.Steps
-					if steps <= 0 {
-						steps = 12
-					}
-					cx, cy, ok := findPreviewTargetCenter(tt, st.Target)
+					cx, cy, ok := previewStepPoint(tt, st.Target, st.Within, st.X, st.Y)
 					if !ok {
 						if st.Optional {
 							continue
 						}
-						if handleStepError(stepIdx, st, fmt.Sprintf("hover target %q not found", st.Target)) {
+						if handleStepError(stepIdx, st, fmt.Sprintf("hover target %s not found", previewStepWhere(st.Target, st.Within, st.X, st.Y))) {
 							break
 						}
 					}
-					rec.glideTo(tt, cx, cy, steps)
-					settlePreviewAnimations(tt)
-					lastRaw = rec.hold(tt, 8)
+					rec.glideTo(tt, cx, cy, 0)
+					lastRaw = rec.hold(tt, previewHoverFrames)
 				case "click":
-					steps := st.Steps
-					if steps <= 0 {
-						steps = 12
-					}
-					cx, cy, ok := findPreviewTargetCenter(tt, st.Target)
+					cx, cy, ok := previewStepPoint(tt, st.Target, st.Within, st.X, st.Y)
 					if !ok {
 						if st.Optional {
 							continue
 						}
-						if handleStepError(stepIdx, st, fmt.Sprintf("click target %q not found", st.Target)) {
+						if handleStepError(stepIdx, st, fmt.Sprintf("click target %s not found", previewStepWhere(st.Target, st.Within, st.X, st.Y))) {
 							break
 						}
 					}
-					if _, found := tt.Find(st.Target); found {
-						rec.glideAndClick(tt, st.Target, steps)
-					} else {
-						rec.glideAndClickAt(tt, cx, cy, steps)
-					}
+					lastRaw = rec.glideAndPressAt(tt, cx, cy, st.Button, st.Double)
 					settlePreviewAnimations(tt)
 					rec.assertSanity(tt, fmt.Sprintf("scene:%s:click:%s", sc.ID, st.Target))
-					lastRaw = rec.captureFrame(tt)
-				case "type":
-					if st.Target != "" {
-						if cx, cy, ok := findPreviewTargetCenter(tt, st.Target); ok {
-							rec.glideAndClickAt(tt, cx, cy, 10)
+				case "drag":
+					x0, y0, ok := previewStepPoint(tt, st.Target, st.Within, st.X, st.Y)
+					x1, y1, ok2 := previewStepPoint(tt, st.ToTarget, st.Within, st.ToX, st.ToY)
+					if !ok || !ok2 {
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, fmt.Sprintf("drag from %s to %s: an end was not found",
+							previewStepWhere(st.Target, st.Within, st.X, st.Y), previewStepWhere(st.ToTarget, st.Within, st.ToX, st.ToY))) {
+							break
 						}
 					}
-					tt.Type(st.Text)
+					lastRaw = rec.dragBetween(tt, x0, y0, x1, y1)
+					settlePreviewAnimations(tt)
+					rec.assertSanity(tt, fmt.Sprintf("scene:%s:drag", sc.ID))
+				case "menu":
+					if len(st.Path) == 0 && st.Target != "" {
+						st.Path = []string{st.Target}
+					}
+					if err := tt.ChooseMenuItem(st.Path...); err != nil {
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, fmt.Sprintf("menu %v: %v (open menu: %v)", st.Path, err, tt.Menu())) {
+							break
+						}
+					}
+					lastRaw = rec.hold(tt, previewAfterClickFrames)
+					settlePreviewAnimations(tt)
+					rec.assertSanity(tt, fmt.Sprintf("scene:%s:menu", sc.ID))
+				case "type":
+					if st.Target != "" || st.X > 0 || st.Y > 0 {
+						cx, cy, ok := previewStepPoint(tt, st.Target, st.Within, st.X, st.Y)
+						if !ok {
+							if st.Optional {
+								continue
+							}
+							if handleStepError(stepIdx, st, fmt.Sprintf("type target %s not found", previewStepWhere(st.Target, st.Within, st.X, st.Y))) {
+								break
+							}
+						}
+						rec.glideAndPressAt(tt, cx, cy, "", false)
+					}
+					lastRaw = rec.typeText(tt, st.Text)
 					settlePreviewAnimations(tt)
 					rec.assertSanity(tt, fmt.Sprintf("scene:%s:type", sc.ID))
-					lastRaw = rec.captureFrame(tt)
 				case "press":
-					k, ok := previewKeyFromName(st.Key)
+					mods, k, ok := previewChordFromName(st.Key)
 					if !ok {
 						if st.Optional {
 							continue
@@ -460,27 +686,80 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 							break
 						}
 					}
-					tt.Key(0, k)
+					rec.interactive = true
+					tt.Key(mods, k)
+					lastRaw = rec.hold(tt, previewAfterKeyFrames)
 					settlePreviewAnimations(tt)
-					lastRaw = rec.captureFrame(tt)
 				case "scroll":
 					cx, cy := float32(uiPreviewWidth)/2, float32(uiPreviewHeight)/2
-					if st.Target != "" {
-						if tx, ty, ok := findPreviewTargetCenter(tt, st.Target); ok {
-							cx, cy = tx, ty
-							rec.glideTo(tt, cx, cy, 8)
-						}
+					if tx, ty, ok := previewStepPoint(tt, st.Target, st.Within, st.X, st.Y); ok {
+						cx, cy = tx, ty
 					}
+					rec.glideTo(tt, cx, cy, 0)
 					dy := st.DY
 					if dy == 0 && st.DX == 0 {
 						dy = 240
 					}
-					const scrollSlices = 6
-					for i := 0; i < scrollSlices; i++ {
-						tt.Wheel(cx, cy, st.DX/scrollSlices, dy/scrollSlices)
-						lastRaw = rec.captureFrame(tt)
-					}
+					rec.wheelBy(tt, cx, cy, st.DX, dy)
+					lastRaw = rec.hold(tt, previewAfterWheelFrames)
 					settlePreviewAnimations(tt)
+				case "reader_select":
+					r := needReader(stepIdx, st)
+					if r == nil {
+						continue
+					}
+					raw, err := rec.readerSelectText(tt, r, st.Text)
+					if err != nil {
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, err.Error()) {
+							break
+						}
+					}
+					lastRaw = raw
+					settlePreviewAnimations(tt)
+				case "reader_click_text":
+					r := needReader(stepIdx, st)
+					if r == nil {
+						continue
+					}
+					raw, err := rec.readerClickText(tt, r, st.Text, st.Button, st.Double)
+					if err != nil {
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, err.Error()) {
+							break
+						}
+					}
+					lastRaw = raw
+					settlePreviewAnimations(tt)
+				case "reader_annotate":
+					r := needReader(stepIdx, st)
+					if r == nil {
+						continue
+					}
+					kind := strings.ToLower(strings.TrimSpace(st.Kind))
+					if kind == "" {
+						kind = nreader.TypeHighlight
+					}
+					if kind != nreader.TypeHighlight && kind != nreader.TypeUnderline {
+						if handleStepError(stepIdx, st, fmt.Sprintf("reader_annotate kind %q: use highlight or underline", st.Kind)) {
+							break
+						}
+					}
+					if err := previewSeedAnnotation(r, kind, st.Text, st.Color, st.Comment); err != nil {
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, err.Error()) {
+							break
+						}
+					}
+					waitPreviewReaderPage(t, r, tt, r.currentPage())
+					settlePreviewAnimations(tt)
+					lastRaw = rec.captureFrame(tt)
 				case "set_dark":
 					sb.setDark(st.Dark)
 					settlePreviewAnimations(tt)
@@ -513,14 +792,10 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 				case "open_reader":
 					sb.mainOverlay = ""
-					a.openTab(attID)
-					if !waitActivePage(mainTT, a, 20*time.Second) {
-						if handleStepError(stepIdx, st, fmt.Sprintf("reader page did not render, status=%q", a.status)) {
+					if _, err := previewOpenReader(t, a, mainTT, attID); err != nil {
+						if handleStepError(stepIdx, st, err.Error()) {
 							break
 						}
-					}
-					if r := a.activeReader(); r != nil {
-						waitPreviewReaderPage(t, r, mainTT, 0)
 					}
 					lastRaw = rec.captureFrame(mainTT)
 				case "reader_theme":
@@ -559,9 +834,9 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					lastRaw = rec.captureFrame(settingsTT)
 				case "approve_capture_pairing":
 					if codeRect, ok := settingsTT.Find(lastPairCode); ok {
-						rec.glideAndClickAt(settingsTT, 360+560-86, codeRect.Y+codeRect.H/2, 14)
+						rec.glideAndClickAt(settingsTT, 360+560-86, codeRect.Y+codeRect.H/2, 0)
 					} else {
-						rec.glideAndClick(settingsTT, "允许连接", 14)
+						rec.glideAndClick(settingsTT, "允许连接", 0)
 					}
 					settlePreviewAnimations(settingsTT)
 					lastRaw = rec.captureFrame(settingsTT)
@@ -619,11 +894,14 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						break
 					}
 				}
+				if acts && len(rec.errors) == errsBefore {
+					if msg := previewStepNoEffect(tt, st, before); msg != "" {
+						handleStepError(stepIdx, st, msg)
+					}
+				}
 			}
 
-			if len(lastRaw) == 0 {
-				lastRaw = rec.hold(tt, 14)
-			}
+			lastRaw = rec.hold(tt, previewSceneTailFrames)
 			rec.assertSanity(tt, fmt.Sprintf("scene:%s:end", sc.ID))
 			// Always ensure a crisp cursor/caption-free still when no explicit shot step ran.
 			if len(rec.activeShots) == 0 {
@@ -661,6 +939,8 @@ func TestUIPreviewPlanShotAndPartialError(t *testing.T) {
 					{Op: "assert_text", Text: "Vaswani"},
 					{Op: "shot", Name: "library-selected", Caption: "选中 Attention 论文后的详情页"},
 					{Op: "assert_text", Text: "THIS_TEXT_DOES_NOT_EXIST_FOR_PARTIAL_TEST"},
+					{Op: "press", Key: "Escape"},
+					{Op: "press", Key: "Escape", Optional: true},
 				},
 			},
 		},
@@ -697,7 +977,13 @@ func TestUIPreviewPlanShotAndPartialError(t *testing.T) {
 	if _, err := os.Stat(shotPath); err != nil {
 		t.Fatalf("clean shot file missing: %v", err)
 	}
-	if len(m.Errors) != 1 || !strings.Contains(m.Errors[0], "THIS_TEXT_DOES_NOT_EXIST_FOR_PARTIAL_TEST") {
+	if len(m.Errors) != 2 || !strings.Contains(m.Errors[0], "THIS_TEXT_DOES_NOT_EXIST_FOR_PARTIAL_TEST") {
 		t.Fatalf("expected partial error recorded in manifest.errors, got %v", m.Errors)
+	}
+	if !strings.Contains(m.Errors[1], "step 6 press") || !strings.Contains(m.Errors[1], "nothing on screen changed") {
+		t.Fatalf("a key press that changes nothing should be reported once, got %v", m.Errors)
+	}
+	if !m.Interactive {
+		t.Fatalf("a plan with a click should be marked interactive")
 	}
 }

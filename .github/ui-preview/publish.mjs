@@ -57,6 +57,7 @@ export function collectGalleryShots(manifest) {
           title: sh.caption || sh.name || s.name,
           sceneName: s.name,
           frame: sh.frame || s.start_frame || 1,
+          width: sh.width,
         });
       }
     } else if (s.still) {
@@ -102,6 +103,7 @@ export function renderPlayerHTML({
   const scopes = (manifest.scopes || []).join(", ") || "all";
   const scenes = manifest.scenes || [];
   const galleryItems = collectGalleryShots(manifest);
+  const hasVideo = manifestHasVideo(manifest) && videoBytes !== 0;
 
   const chapterButtons = scenes
     .map((s, idx) => {
@@ -138,6 +140,11 @@ export function renderPlayerHTML({
 
   const titleLabel = prNumber ? `PR #${prNumber}` : "Manual Preview";
   const reportBlocks = [];
+  if (manifest.director_error) {
+    reportBlocks.push(
+      `<div class="note note-info"><strong>这次没按改动编排：</strong>${escapeHTML(manifest.director_error)}。下面只是改动所在页面现在的样子，不代表改动本身。</div>`
+    );
+  }
   if (manifest.summary) {
     reportBlocks.push(
       `<div class="note note-summary"><strong>改动（按代码）：</strong>${escapeHTML(manifest.summary)}</div>`
@@ -312,7 +319,7 @@ export function renderPlayerHTML({
         <code style="font-size:12px;color:var(--muted);">${escapeHTML(shortSha)}</code>
       </div>
       <div class="meta">
-        <span>${manifest.width}×${manifest.height} @ ${fps}fps · ${totalSec}s</span>
+        <span>${manifest.width}×${manifest.height}${hasVideo ? ` @ ${fps}fps · ${totalSec}s` : ""}</span>
         <span>范围：${escapeHTML(scopes)}</span>
         ${manifest.director ? `<span>编导：${escapeHTML(manifest.director)}</span>` : ""}
         ${prUrl ? `<a href="${escapeHTML(prUrl)}" target="_blank" rel="noopener">返回 ${escapeHTML(repo || "GitHub")} ${escapeHTML(titleLabel)} ↗</a>` : ""}
@@ -321,7 +328,7 @@ export function renderPlayerHTML({
 
     ${reportBlocks.length ? `<section class="notes">${reportBlocks.join("\n")}</section>` : ""}
 
-    <section class="stage">
+    ${hasVideo ? `<section class="stage">
       <div class="player-card">
         <video id="vid" controls autoplay muted loop playsinline poster="poster.png">
           <source src="preview.mp4" type="video/mp4" />
@@ -337,6 +344,7 @@ export function renderPlayerHTML({
         ${chapterButtons}
       </aside>
     </section>
+    <p class="muted" style="margin:10px 2px 0;font-size:12.5px;color:var(--muted);">红线是鼠标走过的轨迹，红色圆环是一次点击；底部文字是这一步在做什么。</p>` : ""}
 
     <h2 class="gallery-title">干净关键帧截图（${galleryItems.length} 张 · 点击放大）</h2>
     <section class="gallery">
@@ -348,6 +356,7 @@ export function renderPlayerHTML({
 
   <script>
     const vid = document.getElementById("vid");
+    if (vid) {
     const chapters = Array.from(document.querySelectorAll(".chapter"));
     const starts = chapters.map((el) => Number(el.dataset.seek || 0));
 
@@ -368,6 +377,7 @@ export function renderPlayerHTML({
     }
     vid.addEventListener("timeupdate", syncActive);
     syncActive();
+    }
 
     const lb = document.getElementById("lightbox");
     const lbImg = document.getElementById("lightbox-img");
@@ -388,28 +398,31 @@ export function renderPlayerHTML({
 `;
 }
 
-export function renderPendingBlock({ shortSha, runUrl }) {
-  return [
-    MARKER_START,
-    "---",
-    "### UI 自动录屏预览（Gotero）",
-    "",
-    `<sub>Commit \`${shortSha}\`${runUrl ? ` · [运行日志](${runUrl})` : ""}</sub>`,
-    "",
-    "⏳ 正在导出实时控件树并录制这次提交的界面改动…",
-    MARKER_END,
-  ].join("\n");
+function manifestHasVideo(manifest) {
+  if (!manifest) return false;
+  if (manifest.video === null || manifest.video === false) return false;
+  return Number(manifest.total_frames) > 0;
 }
 
-export function renderFailureOrSkipBlock({ manifest, shortSha, recordResult = "failure", runUrl = "" }) {
-  const lines = [
-    MARKER_START,
-    "---",
-    "### UI 自动录屏预览（Gotero）",
-    "",
-    `<sub>Commit \`${shortSha}\`${runUrl ? ` · [运行日志](${runUrl})` : ""}</sub>`,
-    "",
+function blockHeader({ shortSha, runUrl, director }) {
+  const parts = [
+    "CI 用这个 PR 的代码在无头沙盒里真实运行 Gotero，按改动自动操作、截图和录屏",
+    `<code>${shortSha}</code>`,
   ];
+  if (director) parts.push(`编导 <code>${director}</code>`);
+  if (runUrl) parts.push(`[运行记录](${runUrl})`);
+  return ["---", "### 🎬 界面预览", "", `<sub>${parts.join(" · ")}</sub>`, ""];
+}
+
+function reportLines(manifest) {
+  const lines = [];
+  if (manifest?.director_error) {
+    lines.push(
+      "> [!NOTE]",
+      `> **这次没按改动编排**：${manifest.director_error}。下面只是改动所在页面现在的样子，不代表改动本身。`,
+      ""
+    );
+  }
   if (manifest?.summary) {
     lines.push(`**改动**（按代码）：${manifest.summary}`, "");
   }
@@ -419,23 +432,50 @@ export function renderFailureOrSkipBlock({ manifest, shortSha, recordResult = "f
   if (manifest?.unseen) {
     lines.push("> [!NOTE]", `> **沙盒里看不到**：${manifest.unseen}`, "");
   }
+  return lines;
+}
+
+function foldedList(summary, items) {
+  return ["", "<details>", `<summary>${summary}</summary>`, "", ...items.map((e) => `- ${e}`), "", "</details>"];
+}
+
+export function renderPendingBlock({ shortSha, runUrl }) {
+  return [
+    MARKER_START,
+    ...blockHeader({ shortSha, runUrl }),
+    "⏳ 正在录制这次提交的界面改动…",
+    MARKER_END,
+  ].join("\n");
+}
+
+export function renderFailureOrSkipBlock({ manifest, shortSha, recordResult = "failure", runUrl = "" }) {
+  const lines = [
+    MARKER_START,
+    ...blockHeader({ shortSha, runUrl, director: manifest?.director }),
+  ];
+  const director_error = manifest?.director_error;
+  if (director_error) {
+    lines.push(
+      "> [!NOTE]",
+      `> **这次没按改动编排**：${director_error}。下面只是改动所在页面现在的样子，不代表改动本身。`,
+      ""
+    );
+  }
+  if (manifest?.summary) {
+    lines.push(`**改动**（按代码）：${manifest.summary}`, "");
+  }
+  if (manifest?.mismatch) {
+    lines.push("> [!WARNING]", `> **描述与代码不符**：${manifest.mismatch}`, "");
+  }
   const why = manifest?.leak
-    ? "⚠️ 录制时屏幕上检测到敏感信息或临时路径，已全部丢弃，没有发布任何截图或视频。"
+    ? "录制时屏幕上出现了密钥或临时路径，已全部丢弃，没有发布任何截图。"
     : manifest?.skipped
     ? "看了改动，没有找到用户能看到的界面变化，所以没有录制。"
-    : `这次没录成（${recordResult}）${runUrl ? `，详见[运行日志](${runUrl})` : ""}。`;
+    : `这次没录成（${recordResult}）。${runUrl ? `详见[运行记录](${runUrl})。` : ""}`;
   lines.push(why);
 
-  if (manifest?.errors?.length) {
-    lines.push(
-      "",
-      "<details>",
-      `<summary>细节（${manifest.errors.length}）</summary>`,
-      "",
-      ...manifest.errors.map((e) => `- ${e}`),
-      "",
-      "</details>"
-    );
+  if (!manifest?.leak && !manifest?.skipped && manifest?.errors?.length) {
+    lines.push(...foldedList(`⚠️ 有 ${manifest.errors.length} 步没能照计划执行`, manifest.errors));
   }
   lines.push(MARKER_END);
   return lines.join("\n");
@@ -449,77 +489,47 @@ export function renderPrBodyBlock({
   runUrl,
 }) {
   const fps = manifest.fps || 30;
-  const durationSec = ((manifest.total_frames || 0) / fps).toFixed(1);
-  const scopes = (manifest.scopes || []).join(", ") || "all";
-  const directorTag = manifest.director ? ` · 编导 \`${manifest.director}\`` : "";
   const base = String(pagesBaseUrl || "").replace(/\/+$/, "");
   const playerUrl = `${base}/`;
   const posterUrl = `${base}/poster.png`;
   const videoUrl = `${base}/preview.mp4`;
-  const scenes = manifest.scenes || [];
-  const galleryItems = collectGalleryShots(manifest);
-
-  const rows = scenes
-    .map(
-      (s, idx) =>
-        `| ${idx + 1} | **${s.name}** | \`${fmtTime(s.start_frame, fps)}\` | ${s.description} |`
-    )
-    .join("\n");
-
-  const stillGallery = galleryItems
-    .map((item, idx) => {
-      const label =
-        item.title && item.title !== item.sceneName
-          ? `${item.sceneName} · ${item.title}`
-          : item.title || item.sceneName;
-      return `**${idx + 1}. ${label}**\n\n![${label}](${base}/${item.file})`;
-    })
-    .join("\n\n");
+  const hasVideo = manifestHasVideo(manifest) && Boolean(videoBytes);
+  const durationSec = Math.max(1, Math.round((manifest.total_frames || 0) / fps));
 
   const lines = [
     MARKER_START,
-    "---",
-    "### UI 自动录屏预览（Gotero）",
-    "",
+    ...blockHeader({ shortSha, runUrl, director: manifest.director }),
+    ...reportLines(manifest),
   ];
 
-  if (manifest.summary) {
-    lines.push(`**改动**（按代码）：${manifest.summary}`, "");
-  }
-  if (manifest.mismatch) {
-    lines.push("> [!WARNING]", `> **描述与代码不符**：${manifest.mismatch}`, "");
-  }
-  if (manifest.unseen) {
-    lines.push("> [!NOTE]", `> **沙盒里看不到**：${manifest.unseen}`, "");
+  if (hasVideo) {
+    lines.push(
+      `[![播放录屏](${posterUrl})](${playerUrl})`,
+      "",
+      `<sub>▶️ 点图打开录屏（可暂停、拖动、按场景跳转）· [直接下载 mp4](${videoUrl})（${fmtBytes(videoBytes)}）· ${durationSec} 秒 · 红线是鼠标轨迹，红色圆环是点击</sub>`,
+      ""
+    );
   }
 
-  lines.push(
-    `[![Gotero UI 录屏预览](${posterUrl})](${playerUrl})`,
-    "",
-    `▶ **[打开在线交互播放器（含章节跳转与大图）](${playerUrl})** · [下载 MP4（${fmtBytes(videoBytes)}）](${videoUrl}) · Commit \`${shortSha}\` · 范围 \`${scopes}\`${directorTag} · ${manifest.width}×${manifest.height} @ ${fps}fps（${durationSec}s）${runUrl ? ` · [运行日志](${runUrl})` : ""}`,
-    "",
-    "| # | 场景 | 时间点 | 说明 |",
-    "| :---: | :--- | :---: | :--- |",
-    rows,
-    "",
-    "<details>",
-    `<summary>展开全部干净关键帧截图（${galleryItems.length} 张）</summary>`,
-    "",
-    stillGallery,
-    "",
-    "</details>"
-  );
+  const groups = new Map();
+  for (const item of collectGalleryShots(manifest)) {
+    if (!groups.has(item.sceneName)) groups.set(item.sceneName, []);
+    groups.get(item.sceneName).push(item);
+  }
+  for (const [sceneName, items] of groups) {
+    lines.push(`#### ${sceneName}`, "");
+    for (const item of items) {
+      const caption = item.title || sceneName;
+      const width = Math.min(760, item.width || 1280);
+      lines.push(`<img src="${base}/${item.file}" width="${width}" alt="${escapeHTML(caption)}">`, "", caption, "");
+    }
+  }
 
   if (manifest.errors?.length) {
-    lines.push(
-      "",
-      "<details>",
-      `<summary>⚠️ 有 ${manifest.errors.length} 步没能照计划执行</summary>`,
-      "",
-      ...manifest.errors.map((e) => `- ${e}`),
-      "",
-      "</details>"
-    );
+    lines.push(...foldedList(`⚠️ 有 ${manifest.errors.length} 步没能照计划执行`, manifest.errors));
+  }
+  if (manifest.repairs?.length) {
+    lines.push(...foldedList(`🔧 自动修复了 ${manifest.repairs.length} 处`, manifest.repairs));
   }
 
   lines.push(MARKER_END);
