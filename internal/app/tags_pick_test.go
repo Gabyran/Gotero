@@ -41,6 +41,7 @@ func TestQuickTagShortcutAndSuggestions(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	drainV1UI(a)
 	tt.Frame()
 	if !a.srch.tp.qt.open {
 		t.Fatalf("shortcut did not open the picker: %v", tt.Texts())
@@ -123,6 +124,7 @@ func TestQuickTagBatchOverSelection(t *testing.T) {
 		t.Fatalf("chosen %v", a.wp2bChosenIDs())
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	drainV1UI(a)
 	tt.Frame()
 	tt.Type("待读")
 	tt.Frame()
@@ -134,6 +136,7 @@ func TestQuickTagBatchOverSelection(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	drainV1UI(a)
 	tt.Frame()
 	tt.Type("待读")
 	tt.Frame()
@@ -154,6 +157,7 @@ func TestQuickTagNeedsSelection(t *testing.T) {
 	}
 	a.sig().selID.Set(0)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	drainV1UI(a)
 	tt.Frame()
 	if a.srch.tp.qt.open {
 		t.Fatal("picker opened without a selection")
@@ -263,6 +267,7 @@ func TestQuickTagResolvesPinyinInitialsOnEnter(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	drainV1UI(a)
 	tt.Frame()
 	tt.Type("mhx")
 	tt.Frame()

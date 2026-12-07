@@ -563,7 +563,7 @@ func (a *App) setStatus(msg string) {
 	a.mu.Lock()
 	a.status = msg
 	a.mu.Unlock()
-	a.syncUI(func() { a.sig().status.Set(msg) })
+	a.onUI(func() { a.sig().status.Set(msg) })
 }
 
 func (a *App) selectItem(idx int) {
