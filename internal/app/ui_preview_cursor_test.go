@@ -10,15 +10,40 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type previewCursorState struct {
-	x, y       float32
-	visible    bool
-	rippleX    float32
-	rippleY    float32
-	rippleStep int // 0 = inactive, 1..rippleMax = animating
+type previewTrailPoint struct {
+	x, y  float32
+	frame int
 }
 
-const previewRippleMax = 10
+type previewClickRing struct {
+	x, y  float32
+	frame int
+}
+
+type previewCursorState struct {
+	x, y    float32
+	visible bool
+	down    bool
+	tick    int
+	trail   []previewTrailPoint
+	rings   []previewClickRing
+}
+
+const (
+	previewTrailFrames      = 42
+	previewRingFrames       = 27
+	previewAimFrames        = 5
+	previewPressFrames      = 3
+	previewAfterClickFrames = 21
+	previewHoverFrames      = 27
+	previewAfterKeyFrames   = 15
+	previewAfterTypeFrames  = 18
+	previewAfterWheelFrames = 21
+	previewWheelNotch       = 90
+	previewBeforeShotFrames = 8
+	previewSceneLeadFrames  = 14
+	previewSceneTailFrames  = 18
+)
 
 // parsePreviewScopes parses comma-separated scopes from GOTERO_PREVIEW_SCOPES.
 // Empty or "all" enables every scope.
@@ -103,28 +128,65 @@ func blendPixel(img *image.RGBA, x, y int, c color.NRGBA) {
 	img.Pix[off+3] = 255
 }
 
-func drawClickRipple(img *image.RGBA, cx, cy float32, step int) {
-	if step <= 0 || step > previewRippleMax {
+var previewPointerRed = color.NRGBA{R: 255, G: 59, B: 48, A: 255}
+
+func previewRed(alpha float64) color.NRGBA {
+	c := previewPointerRed
+	c.A = uint8(math.Round(255 * math.Min(1, math.Max(0, alpha))))
+	return c
+}
+
+func drawCursorTrail(img *image.RGBA, trail []previewTrailPoint, tick int) {
+	for i := 1; i < len(trail); i++ {
+		a, b := trail[i-1], trail[i]
+		age := float64(tick-b.frame) / previewTrailFrames
+		if age >= 1 {
+			continue
+		}
+		alpha := 0.75 * (1 - age)
+		half := (3.5*(1-age) + 1) / 2
+		x0, x1 := math.Min(float64(a.x), float64(b.x)), math.Max(float64(a.x), float64(b.x))
+		y0, y1 := math.Min(float64(a.y), float64(b.y)), math.Max(float64(a.y), float64(b.y))
+		pad := half + 1
+		for py := int(math.Floor(y0 - pad)); py <= int(math.Ceil(y1+pad)); py++ {
+			for px := int(math.Floor(x0 - pad)); px <= int(math.Ceil(x1+pad)); px++ {
+				d := distToSegment(float64(px), float64(py), float64(a.x), float64(a.y), float64(b.x), float64(b.y))
+				if cov := half + 0.5 - d; cov > 0 {
+					blendPixel(img, px, py, previewRed(alpha*math.Min(1, cov)))
+				}
+			}
+		}
+	}
+}
+
+func drawCursorDisc(img *image.RGBA, cx, cy float32, radius, alpha float64) {
+	rMax := int(math.Ceil(radius + 1))
+	ix, iy := int(math.Round(float64(cx))), int(math.Round(float64(cy)))
+	for dy := -rMax; dy <= rMax; dy++ {
+		for dx := -rMax; dx <= rMax; dx++ {
+			if cov := radius + 0.5 - math.Hypot(float64(dx), float64(dy)); cov > 0 {
+				blendPixel(img, ix+dx, iy+dy, previewRed(alpha*math.Min(1, cov)))
+			}
+		}
+	}
+}
+
+func drawClickRing(img *image.RGBA, cx, cy float32, age int) {
+	if age < 0 || age >= previewRingFrames {
 		return
 	}
-	progress := float64(step) / float64(previewRippleMax)
-	radius := 6.0 + progress*22.0
-	ringAlpha := uint8(math.Round((1.0 - progress) * 210.0))
-	fillAlpha := uint8(math.Round((1.0 - progress) * 55.0))
+	k := float64(age) / previewRingFrames
+	radius := 8 + 26*math.Sqrt(k)
 	rMax := int(math.Ceil(radius + 3))
 	ix, iy := int(math.Round(float64(cx))), int(math.Round(float64(cy)))
 	for dy := -rMax; dy <= rMax; dy++ {
 		for dx := -rMax; dx <= rMax; dx++ {
-			d := math.Hypot(float64(dx), float64(dy))
-			if d <= radius-1.5 {
-				blendPixel(img, ix+dx, iy+dy, color.NRGBA{R: 37, G: 99, B: 235, A: fillAlpha})
-			} else if math.Abs(d-radius) <= 1.75 {
-				edge := 1.0 - math.Abs(d-radius)/1.75
-				a := uint8(math.Round(float64(ringAlpha) * edge))
-				blendPixel(img, ix+dx, iy+dy, color.NRGBA{R: 37, G: 99, B: 235, A: a})
+			if cov := 2 - math.Abs(math.Hypot(float64(dx), float64(dy))-radius); cov > 0 {
+				blendPixel(img, ix+dx, iy+dy, previewRed((1-k)*math.Min(1, cov)))
 			}
 		}
 	}
+	drawCursorDisc(img, cx, cy, 5, 0.9*(1-k))
 }
 
 // macOS-style vector pointer polygon (tip at 0,0)
@@ -218,66 +280,125 @@ func easeInOutCubic(t float64) float64 {
 }
 
 func (r *uiPreviewRecorder) compositeCursor(img *image.RGBA) *image.RGBA {
-	if !r.cursor.visible && r.cursor.rippleStep == 0 {
+	cs := &r.cursor
+	if !cs.visible {
 		return img
 	}
 	out := cloneRGBA(img)
-	if r.cursor.rippleStep > 0 {
-		drawClickRipple(out, r.cursor.rippleX, r.cursor.rippleY, r.cursor.rippleStep)
+	drawCursorTrail(out, cs.trail, cs.tick)
+	for _, ring := range cs.rings {
+		drawClickRing(out, ring.x, ring.y, cs.tick-ring.frame)
 	}
-	if r.cursor.visible {
-		drawPointer(out, r.cursor.x, r.cursor.y)
+	if cs.down {
+		drawCursorDisc(out, cs.x, cs.y, 14, 0.35)
 	}
+	drawPointer(out, cs.x, cs.y)
 	return out
+}
+
+func (r *uiPreviewRecorder) cursorAnimating() bool {
+	cs := &r.cursor
+	if !cs.visible {
+		return false
+	}
+	if cs.down || len(cs.rings) > 0 {
+		return true
+	}
+	return len(cs.trail) > 1
+}
+
+func (r *uiPreviewRecorder) tickCursor() {
+	cs := &r.cursor
+	cs.tick++
+	for len(cs.trail) > 0 && cs.tick-cs.trail[0].frame >= previewTrailFrames {
+		cs.trail = cs.trail[1:]
+	}
+	for len(cs.rings) > 0 && cs.tick-cs.rings[0].frame >= previewRingFrames {
+		cs.rings = cs.rings[1:]
+	}
 }
 
 func (r *uiPreviewRecorder) captureFrame(tt *ui.Tester) []byte {
 	r.t.Helper()
 	raw := r.encodeFrame(tt)
 	r.writeFrameBytes(raw)
-	if r.cursor.rippleStep > 0 {
-		r.cursor.rippleStep++
-		if r.cursor.rippleStep > previewRippleMax {
-			r.cursor.rippleStep = 0
-		}
-	}
+	r.tickCursor()
 	return raw
 }
 
-func (r *uiPreviewRecorder) glideTo(tt *ui.Tester, x, y float32, frames int) {
+func (r *uiPreviewRecorder) showCursor() {
+	r.interactive = true
+	if r.cursor.visible {
+		return
+	}
+	r.cursor.x = float32(uiPreviewWidth) * 0.52
+	r.cursor.y = float32(uiPreviewHeight) * 0.52
+	r.cursor.visible = true
+}
+
+func (r *uiPreviewRecorder) moveCursor(tt *ui.Tester, x, y float32) {
+	r.cursor.x, r.cursor.y = x, y
+	r.cursor.trail = append(r.cursor.trail, previewTrailPoint{x: x, y: y, frame: r.cursor.tick})
+	tt.MoveTo(ui.Point{X: x, Y: y})
+}
+
+func previewGlideFrames(dist float64) int {
+	ms := math.Min(900, math.Max(250, dist*1.1))
+	return max(8, int(math.Round(ms*uiPreviewFPS/1000)))
+}
+
+func (r *uiPreviewRecorder) glideTo(tt *ui.Tester, x, y float32, minFrames int) {
 	r.t.Helper()
-	if !r.cursor.visible {
-		r.cursor.x = float32(uiPreviewWidth) * 0.52
-		r.cursor.y = float32(uiPreviewHeight) * 0.52
-		r.cursor.visible = true
-	}
-	if frames < 1 {
-		frames = 1
-	}
+	r.showCursor()
 	x0, y0 := r.cursor.x, r.cursor.y
+	dist := math.Hypot(float64(x-x0), float64(y-y0))
+	if dist < 1 {
+		tt.MoveTo(ui.Point{X: x, Y: y})
+		return
+	}
+	frames := max(previewGlideFrames(dist), minFrames)
+	bendMax := math.Min(40, dist*0.08)
 	for i := 1; i <= frames; i++ {
-		e := float32(easeInOutCubic(float64(i) / float64(frames)))
-		r.cursor.x = x0 + (x-x0)*e
-		r.cursor.y = y0 + (y-y0)*e
-		tt.MoveTo(ui.Point{X: r.cursor.x, Y: r.cursor.y})
+		t := float64(i) / float64(frames)
+		e := easeInOutCubic(t)
+		bend := math.Sin(math.Pi*t) * bendMax
+		nx := float64(x0) + float64(x-x0)*e - float64(y-y0)/dist*bend
+		ny := float64(y0) + float64(y-y0)*e + float64(x-x0)/dist*bend
+		r.moveCursor(tt, float32(nx), float32(ny))
 		r.captureFrame(tt)
 	}
+}
+
+func (r *uiPreviewRecorder) pressHere(tt *ui.Tester, act func()) []byte {
+	r.t.Helper()
+	r.hold(tt, previewAimFrames)
+	r.cursor.down = true
+	r.cursor.rings = append(r.cursor.rings, previewClickRing{x: r.cursor.x, y: r.cursor.y, frame: r.cursor.tick})
+	r.hold(tt, previewPressFrames)
+	act()
+	r.cursor.down = false
+	return r.hold(tt, previewAfterClickFrames)
 }
 
 func (r *uiPreviewRecorder) glideAndClickAt(tt *ui.Tester, cx, cy float32, moveFrames int) []byte {
 	r.t.Helper()
 	r.glideTo(tt, cx, cy, moveFrames)
-	r.captureFrame(tt)
-	r.captureFrame(tt)
-	tt.ClickAt(ui.Point{X: cx, Y: cy})
-	r.cursor.rippleX = cx
-	r.cursor.rippleY = cy
-	r.cursor.rippleStep = 1
-	var last []byte
-	for i := 0; i < 6; i++ {
-		last = r.captureFrame(tt)
-	}
-	return last
+	return r.pressHere(tt, func() { tt.ClickAt(ui.Point{X: cx, Y: cy}) })
+}
+
+func (r *uiPreviewRecorder) glideAndPressAt(tt *ui.Tester, cx, cy float32, button string, double bool) []byte {
+	r.t.Helper()
+	r.glideTo(tt, cx, cy, 0)
+	return r.pressHere(tt, func() {
+		switch {
+		case button == "right":
+			tt.RightClickAt(ui.Point{X: cx, Y: cy})
+		case double:
+			tt.ClickCount(ui.Point{X: cx, Y: cy}, 2)
+		default:
+			tt.ClickAt(ui.Point{X: cx, Y: cy})
+		}
+	})
 }
 
 func (r *uiPreviewRecorder) glideAndClick(tt *ui.Tester, label string, moveFrames int) []byte {
@@ -289,28 +410,64 @@ func (r *uiPreviewRecorder) glideAndClick(tt *ui.Tester, label string, moveFrame
 	}
 	rect, ok := tt.Find(label)
 	if !ok {
-		// Fall back to direct Click so the test reports the exact missing text.
 		if err := tt.Click(label); err != nil {
 			r.t.Fatalf("glideAndClick(%q): %v", label, err)
 		}
 		return r.captureFrame(tt)
 	}
-	cx := rect.X + rect.W/2
-	cy := rect.Y + rect.H/2
-	r.glideTo(tt, cx, cy, moveFrames)
-	// Hover pause before click
-	r.captureFrame(tt)
-	r.captureFrame(tt)
-	// Trigger click + ripple
-	if err := tt.Click(label); err != nil {
-		r.t.Fatalf("glideAndClick(%q): %v", label, err)
+	r.glideTo(tt, rect.X+rect.W/2, rect.Y+rect.H/2, moveFrames)
+	return r.pressHere(tt, func() {
+		if err := tt.Click(label); err != nil {
+			r.t.Fatalf("glideAndClick(%q): %v", label, err)
+		}
+	})
+}
+
+func (r *uiPreviewRecorder) dragBetween(tt *ui.Tester, x0, y0, x1, y1 float32) []byte {
+	r.t.Helper()
+	r.glideTo(tt, x0, y0, 0)
+	r.hold(tt, previewAimFrames)
+	r.cursor.down = true
+	r.cursor.rings = append(r.cursor.rings, previewClickRing{x: x0, y: y0, frame: r.cursor.tick})
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	r.hold(tt, previewPressFrames)
+	frames := max(12, previewGlideFrames(math.Hypot(float64(x1-x0), float64(y1-y0)))+6)
+	for i := 1; i <= frames; i++ {
+		e := float32(easeInOutCubic(float64(i) / float64(frames)))
+		r.moveCursor(tt, x0+(x1-x0)*e, y0+(y1-y0)*e)
+		r.captureFrame(tt)
 	}
-	r.cursor.rippleX = cx
-	r.cursor.rippleY = cy
-	r.cursor.rippleStep = 1
+	r.hold(tt, previewAimFrames)
+	tt.Release(ui.Point{X: x1, Y: y1})
+	r.cursor.down = false
+	return r.hold(tt, previewAfterClickFrames)
+}
+
+func (r *uiPreviewRecorder) wheelBy(tt *ui.Tester, cx, cy, dx, dy float32) []byte {
+	r.t.Helper()
+	r.interactive = true
 	var last []byte
-	for i := 0; i < 6; i++ {
+	for math.Abs(float64(dx)) >= 1 || math.Abs(float64(dy)) >= 1 {
+		nx := float32(math.Copysign(math.Min(math.Abs(float64(dx)), previewWheelNotch), float64(dx)))
+		ny := float32(math.Copysign(math.Min(math.Abs(float64(dy)), previewWheelNotch), float64(dy)))
+		tt.Wheel(ui.Point{X: cx, Y: cy}, nx, ny, false, 0)
+		dx -= nx
+		dy -= ny
 		last = r.captureFrame(tt)
 	}
 	return last
+}
+
+func (r *uiPreviewRecorder) typeText(tt *ui.Tester, text string) []byte {
+	r.t.Helper()
+	r.interactive = true
+	per := 2
+	if len([]rune(text)) > 40 {
+		per = 1
+	}
+	for _, ch := range text {
+		tt.Type(string(ch))
+		r.hold(tt, per)
+	}
+	return r.hold(tt, previewAfterTypeFrames)
 }
