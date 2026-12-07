@@ -1,29 +1,44 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
+	"gotero/internal/reader"
 )
 
-func thumbReader(t *testing.T) (*nativeReader, *ui.Tester) {
+func thumbReader(t *testing.T) (*nativeReader, *reader.MemoryAnnotations, *ui.Tester) {
 	t.Helper()
-	r, st, tt := eraserReader(t)
-	r.saveImageRegion(0, pdfapi.Rect{X0: 100, Y0: 200, X1: 300, Y1: 360})
-	settle(tt, 3)
-	if len(r.annots) != 1 {
-		t.Fatalf("annots = %d", len(r.annots))
+	path := filepath.Join("..", "reader", "testdata", "en.pdf")
+	if _, err := os.Stat(path); err != nil {
+		t.Skip("missing test pdf")
 	}
-	if _, err := st.AnnotationImage(context.Background(), r.annots[0].Key); err != nil {
-		t.Fatalf("image not saved: %v", err)
+	doc, done := wp3bOpenReal(t, path)
+	st := reader.NewMemoryAnnotations()
+	opts := nativeOptions{
+		Key:         "ATT00001",
+		Author:      "Gabi",
+		Store:       st,
+		LibraryID:   1,
+		LibraryType: "user",
 	}
-	return r, tt
+	setOptField(&opts, "Title", "en.pdf")
+	r := wp3bNewReader(t, doc, opts)
+	t.Cleanup(func() {
+		r.imgThumbs.setClosed(true)
+		r.imgThumbs.wait()
+		r.close()
+		done()
+	})
+	tt := newV1Tester(t, wp3bSidebarHarness(r), 1240, 900)
+	wp3bSettle(tt, 4)
+	return r, st, tt
 }
 
 func waitThumb(t *testing.T, r *nativeReader, tt *ui.Tester, key string) {
@@ -36,7 +51,7 @@ func waitThumb(t *testing.T, r *nativeReader, tt *ui.Tester, key string) {
 				continue
 			}
 			if _, ok := r.thumbBitmap(a); ok {
-				settle(tt, 2)
+				wp3bSettle(tt, 3)
 				return
 			}
 		}
@@ -46,7 +61,7 @@ func waitThumb(t *testing.T, r *nativeReader, tt *ui.Tester, key string) {
 }
 
 func TestNativeReaderImageThumbBackfills(t *testing.T) {
-	r, st, tt := eraserReader(t)
+	r, st, tt := thumbReader(t)
 	a := nreader.Annotation{
 		Key:          "IMGNOBLOB",
 		Type:         nreader.TypeImage,
@@ -54,8 +69,8 @@ func TestNativeReaderImageThumbBackfills(t *testing.T) {
 		Page:         0,
 		PageLabel:    "1",
 		Rects:        []pdfapi.Rect{{X0: 100, Y0: 200, X1: 300, Y1: 300}},
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    wp3bIsoNow(),
+		DateModified: wp3bIsoNow(),
 	}
 	a.SortIndex = nreader.SortIndex(0, 0, a.Rects)
 	if err := st.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
@@ -65,13 +80,13 @@ func TestNativeReaderImageThumbBackfills(t *testing.T) {
 		t.Fatal("fixture already has an image")
 	}
 	r.loadAnnotations()
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	waitThumb(t, r, tt, a.Key)
 	b, err := st.AnnotationImage(context.Background(), a.Key)
 	if err != nil || len(b) == 0 {
 		t.Fatalf("image not backfilled: %d bytes, %v", len(b), err)
 	}
-	if !tt.HasText("图片批注缩略图") {
+	if _, ok := tt.Find("图片批注缩略图"); !ok && !tt.HasText("图片批注缩略图") {
 		t.Fatal("thumbnail missing after backfill")
 	}
 }

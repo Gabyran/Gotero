@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/net/html"
 	"gotero/internal/icons"
@@ -53,12 +52,12 @@ func aiFind(n *html.Node, tag string) *html.Node {
 	return nil
 }
 
-func (m *aiMarkdown) render(c *ui.Context, body *html.Node) {
+func (m *aiMarkdown) render(body *html.Node) {
 	if body == nil {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(m.gap).Children(func() {
-		m.blocks(c, body, m.caret)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(m.gap)).Children(func() {
+		m.blocks(body, m.caret)
 	})
 }
 
@@ -72,8 +71,7 @@ func aiLastBlock(n *html.Node) *html.Node {
 	return last
 }
 
-func (m *aiMarkdown) blocks(c *ui.Context, n *html.Node, caret bool) {
-	t := c.Theme()
+func (m *aiMarkdown) blocks(n *html.Node, caret bool) {
 	last := aiLastBlock(n)
 	var loose []*html.Node
 	flush := func(withCaret bool) {
@@ -82,37 +80,44 @@ func (m *aiMarkdown) blocks(c *ui.Context, n *html.Node, caret bool) {
 		}
 		parts := loose
 		loose = nil
-		m.para(c, parts, m.size, 0, t.Text, withCaret)
+		m.para(parts, m.size, 0, s.Palette.Text, withCaret)
 	}
+	first := true
 	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if ch.Type == html.TextNode && strings.TrimSpace(ch.Data) == "" && len(loose) == 0 {
+			continue
+		}
 		tail := caret && ch == last
 		if ch.Type != html.ElementNode || aiInlineTag(ch.Data) {
 			loose = append(loose, ch)
+			first = false
 			if ch == last {
 				flush(tail)
 			}
 			continue
 		}
 		flush(false)
+		isFirst := first
+		first = false
 		switch ch.Data {
 		case "p":
-			m.para(c, aiKids(ch), m.size, 0, t.Text, tail)
+			m.para(aiKids(ch), m.size, 0, s.Palette.Text, tail)
 		case "h1", "h2", "h3":
-			m.heading(c, ch, m.size+1.5, tail)
+			m.heading(ch, m.size+1.5, tail, isFirst)
 		case "h4", "h5", "h6":
-			m.heading(c, ch, m.size+0.5, tail)
+			m.heading(ch, m.size+0.5, tail, isFirst)
 		case "ul", "ol":
-			m.list(c, ch, tail)
+			m.list(ch, tail)
 		case "pre":
-			m.code(c, ch)
+			m.code(ch)
 		case "blockquote":
-			m.quote(c, ch, tail)
+			m.quote(ch, tail)
 		case "table":
-			m.table(c, ch)
+			m.table(ch)
 		case "hr":
-			ui.Divider(c)
+			ui.Divider()
 		default:
-			m.blocks(c, ch, tail)
+			m.blocks(ch, tail)
 		}
 	}
 	flush(caret)
@@ -139,35 +144,44 @@ type aiInline struct {
 	href                       string
 }
 
-func (m *aiMarkdown) heading(c *ui.Context, n *html.Node, size float32, caret bool) {
-	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(4, 0, 0, 0).Children(func() {
-		m.para(c, aiKids(n), size, 600, t.Text, caret)
+func (m *aiMarkdown) heading(n *html.Node, size float32, caret bool, first bool) {
+	topPad := float32(10)
+	if first {
+		topPad = 0
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Padding(topPad, 0, 0, 0)).Children(func() {
+		m.para(aiKids(n), size, 600, s.Palette.Text, caret)
 	})
 }
 
-func (m *aiMarkdown) para(c *ui.Context, nodes []*html.Node, size float32, weight int, color ui.Color, caret bool) {
+func (m *aiMarkdown) para(nodes []*html.Node, size float32, weight int, color s.Color, caret bool) {
 	if len(nodes) == 0 && !caret {
 		return
 	}
-	rt := ui.RichText(c).FontSize(size).LineHeight(m.line / m.size).TextColor(color).Selectable().FillWidth()
-	if weight > 0 {
-		rt.FontWeight(weight)
+	lh := float32(1.5)
+	if m.size > 0 && m.line > 0 {
+		lh = m.line / m.size
 	}
-	rt.Children(func() {
+	attrs := []s.Attr{
+		s.FontSize(size), s.LineHeight(lh), s.TextColor(color), s.Width(s.Fill),
+	}
+	if weight > 0 {
+		attrs = append(attrs, s.FontWeight(s.Weight(weight)))
+	}
+	ui.RichText(func() {
 		for _, n := range nodes {
-			m.inline(c, n, aiInline{})
+			m.inline(n, aiInline{})
 		}
 		if caret {
-			ui.Text(c, "▍").TextColor(c.Theme().Accent).FontWeight(400)
+			ui.Text("▍").Style(s.TextColor(s.Palette.Accent), s.FontWeight(s.Regular))
 		}
-	})
+	}).Selectable().Style(attrs...)
 }
 
-func (m *aiMarkdown) inline(c *ui.Context, n *html.Node, st aiInline) {
+func (m *aiMarkdown) inline(n *html.Node, st aiInline) {
 	switch n.Type {
 	case html.TextNode:
-		m.text(c, n.Data, st)
+		m.text(n.Data, st)
 		return
 	case html.ElementNode:
 	default:
@@ -189,86 +203,94 @@ func (m *aiMarkdown) inline(c *ui.Context, n *html.Node, st aiInline) {
 			}
 		}
 	case "br":
-		ui.Text(c, "\n")
+		ui.Text("\n")
 		return
 	case "img":
 		return
 	}
 	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
-		m.inline(c, ch, st)
+		m.inline(ch, st)
 	}
 }
 
-func (m *aiMarkdown) text(c *ui.Context, s string, st aiInline) {
-	if s == "" {
+func (m *aiMarkdown) text(txt string, st aiInline) {
+	if txt == "" {
 		return
 	}
 	if st.code {
-		m.run(c, s, st)
+		m.run(txt, st)
 		return
 	}
 	at := 0
-	for _, loc := range aiPageRef.FindAllStringSubmatchIndex(s, -1) {
+	for _, loc := range aiPageRef.FindAllStringSubmatchIndex(txt, -1) {
 		if loc[0] > at {
-			m.run(c, s[at:loc[0]], st)
+			m.run(txt[at:loc[0]], st)
 		}
-		m.pageChip(c, s[loc[2]:loc[3]])
+		m.pageChip(txt[loc[2]:loc[3]])
 		at = loc[1]
 	}
-	if at < len(s) {
-		m.run(c, s[at:], st)
+	if at < len(txt) {
+		m.run(txt[at:], st)
 	}
 }
 
-func (m *aiMarkdown) run(c *ui.Context, s string, st aiInline) {
-	t := c.Theme()
+func (m *aiMarkdown) run(txt string, st aiInline) {
 	if st.href != "" {
-		e := ui.Link(c, s, st.href)
+		e := ui.Link(txt, st.href)
 		if st.bold {
-			e.FontWeight(600)
+			e.Style(s.FontWeight(s.Semibold))
 		}
 		return
 	}
-	e := ui.Text(c, s)
+	var attrs []s.Attr
 	if st.bold {
-		e.FontWeight(600)
+		attrs = append(attrs, s.FontWeight(s.Semibold))
 	}
 	if st.italic {
-		e.Italic()
+		attrs = append(attrs, s.Italic(true))
 	}
 	if st.strike {
-		e.Strikethrough()
+		attrs = append(attrs, s.Strikethrough(true))
 	}
 	if st.code {
-		e.Font(aiMono).FontSize(m.size*0.9).Background(t.SurfacePressed).Radius(4).Padding(1, 4)
+		attrs = append(attrs,
+			s.Font(aiMono), s.FontSize(m.size*0.9),
+			s.Background(s.Palette.SurfacePressed), s.Radius(4), s.Padding(1, 4),
+		)
+	}
+	e := ui.Text(txt)
+	if len(attrs) > 0 {
+		e.Style(attrs...)
 	}
 }
 
-func (m *aiMarkdown) pageChip(c *ui.Context, label string) {
-	t := c.Theme()
+var aiPageChipLook = s.Of(
+	s.FontSize(11), s.FontWeight(s.Medium), s.FontFeatures("tnum"),
+	s.TextColor(s.Palette.Accent), s.Radius(4), s.Padding(1, 5),
+	s.Cursor(s.CursorPointer),
+	s.Background(s.Palette.Accent.Alpha(0.10)),
+	hoverFade(s.Background(s.Palette.Accent.Alpha(0.18))),
+)
+
+func (m *aiMarkdown) pageChip(label string) {
 	if m.pageOK != nil && !m.pageOK(label) {
-		ui.Text(c, "p."+label).TextColor(t.TextMuted)
+		ui.Text("p." + label).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	m.n++
-	chip := ui.Text(c.Key(fmt.Sprintf("%s-pg-%d", m.key, m.n)), "p."+label).
-		FontSize(11).FontWeight(500).FontFeatures("tnum").
-		TextColor(t.Accent).Radius(4).Padding(1, 5).
-		Tooltip(trf("跳到第 %s 页", label)).Cursor(ui.CursorPointer)
-	bg := t.Accent.Alpha(0.10)
-	hovered := chip.Hovered()
-	if hovered {
-		bg = t.Accent.Alpha(0.18)
-	}
-	chip.Background(bg)
-	hoverFade(chip, hovered)
-	if chip.Clicked() && m.onPage != nil {
-		m.onPage(label)
-	}
+	onPage := m.onPage
+	ui.Text("p." + label).
+		Key(fmt.Sprintf("%s-pg-%d", m.key, m.n)).
+		Tooltip(trf("跳到第 %s 页", label)).
+		OnClick(func() {
+			if onPage != nil {
+				onPage(label)
+			}
+		}).
+		Style(aiPageChipLook)
 }
 
-func (m *aiMarkdown) list(c *ui.Context, n *html.Node, caret bool) {
-	t := c.Theme()
+func (m *aiMarkdown) list(n *html.Node, caret bool) {
 	ordered := n.Data == "ol"
 	start := 1
 	for _, a := range n.Attr {
@@ -279,7 +301,11 @@ func (m *aiMarkdown) list(c *ui.Context, n *html.Node, caret bool) {
 		}
 	}
 	last := aiLastBlock(n)
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
+	lh := float32(1.5)
+	if m.size > 0 && m.line > 0 {
+		lh = m.line / m.size
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		i := start
 		for li := n.FirstChild; li != nil; li = li.NextSibling {
 			if li.Type != html.ElementNode || li.Data != "li" {
@@ -291,14 +317,18 @@ func (m *aiMarkdown) list(c *ui.Context, n *html.Node, caret bool) {
 			}
 			i++
 			item, tail := li, caret && li == last
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, mark).FontSize(m.size).LineHeight(m.line / m.size).TextColor(t.TextMuted).FontFeatures("tnum").Width(m.size * 1.2).Shrink(0)
-				ui.Column(c).Grow(1).Shrink(1).Gap(4).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Start)).Children(func() {
+				ui.Text(mark).Style(
+					s.FontSize(m.size), s.LineHeight(lh),
+					s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"),
+					s.Width(m.size*1.2), s.NoShrink(true),
+				)
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(4)).Children(func() {
 					if aiHasBlock(item) {
-						m.blocks(c, item, tail)
+						m.blocks(item, tail)
 						return
 					}
-					m.para(c, aiKids(item), m.size, 0, t.Text, tail)
+					m.para(aiKids(item), m.size, 0, s.Palette.Text, tail)
 				})
 			})
 		}
@@ -329,8 +359,7 @@ func aiText(n *html.Node) string {
 	return b.String()
 }
 
-func (m *aiMarkdown) code(c *ui.Context, n *html.Node) {
-	t := c.Theme()
+func (m *aiMarkdown) code(n *html.Node) {
 	lang := ""
 	if code := aiFind(n, "code"); code != nil {
 		for _, a := range code.Attr {
@@ -342,63 +371,76 @@ func (m *aiMarkdown) code(c *ui.Context, n *html.Node) {
 	src := strings.TrimRight(aiText(n), "\n")
 	m.n++
 	key := fmt.Sprintf("%s-code-%d", m.key, m.n)
-	ui.Column(c).FillWidth().Background(marginColor(t)).Border(1, t.Border).Radius(8).Children(func() {
-		ui.Row(c).FillWidth().Padding(4, 6, 4, 10).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, lang).FontSize(11).TextColor(t.TextMuted).Grow(1)
-			b := ui.ButtonBase(c.Key(key)).Padding(2, 5).Radius(4).Gap(4).AlignItems(ui.Center).Label(tr("复制代码"))
-			hovered := b.Hovered()
-			if hovered {
-				b.Background(t.SurfaceHover)
-			}
-			hoverFade(b, hovered)
-			b.Children(func() {
-				ui.Icon(c, icons.Get("copy")).FontSize(11).TextColor(t.TextMuted)
-				ui.Text(c, tr("复制")).FontSize(11).TextColor(t.TextMuted)
+	onCopy := m.onCopy
+	ui.Column().Style(
+		s.Width(s.Fill), s.Background(marginStyle.Margin),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8),
+	).Children(func() {
+		ui.Row().Style(
+			s.Width(s.Fill), s.Padding(4, 6, 4, 10), s.Align(s.Center),
+			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		).Children(func() {
+			ui.Text(lang).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+			ui.ButtonBase().Key(key).Label(tr("复制代码")).OnClick(func() {
+				if onCopy != nil {
+					onCopy(src)
+				}
+			}).Style(
+				s.Padding(2, 5), s.Radius(4), s.Gap(4), s.Align(s.Center),
+				hoverFade(s.Background(s.Palette.SurfaceHover)),
+			).Children(func() {
+				ui.Icon(icons.Get("copy")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("复制")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
-			if b.Clicked() && m.onCopy != nil {
-				m.onCopy(src)
-			}
 		})
-		ui.Scroll(c).FillWidth().ScrollbarAxes(true, false).Children(func() {
-			ui.Text(c, src).Font(aiMono).FontSize(12).LineHeight(19.0/12).Padding(9, 12).Selectable()
+		ui.ScrollView().Style(s.Width(s.Fill), s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).Children(func() {
+			ui.Text(src).Selectable().Style(s.Font(aiMono), s.FontSize(12), s.LineHeight(19.0/12), s.Padding(9, 12))
 		})
 	})
 }
 
-func (m *aiMarkdown) quote(c *ui.Context, n *html.Node, caret bool) {
-	t := c.Theme()
+func (m *aiMarkdown) quote(n *html.Node, caret bool) {
 	label := ""
 	if loc := aiPageRef.FindStringSubmatch(aiText(n)); loc != nil {
 		label = loc[1]
 	}
-	ui.Column(c).FillWidth().Background(marginColor(t)).Radius(8).Padding(10, 14, 12, 14).Gap(5).Children(func() {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Get("quote")).FontSize(12).TextColor(t.TextMuted)
-			ui.Text(c, tr("原文")).FontSize(11).TextColor(t.TextMuted).Grow(1)
+	lh := float32(1.5)
+	if m.size > 0 && m.line > 0 {
+		lh = m.line / m.size
+	}
+	ui.Column().Style(
+		s.Width(s.Fill), s.Background(marginStyle.Margin),
+		s.Radius(8), s.Padding(10, 14, 12, 14), s.Gap(5),
+	).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Icon(icons.Get("quote")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("原文")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			if label != "" {
-				ui.RichText(c).FontSize(11).Children(func() { m.pageChip(c, label) })
+				ui.RichText(func() { m.pageChip(label) }).Style(s.FontSize(11))
 			}
 		})
 		inner := *m
 		inner.key = m.key + "-q"
-		ui.Column(c).FillWidth().Gap(m.gap).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(m.gap)).Children(func() {
 			for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 				if ch.Type == html.ElementNode && ch.Data == "p" {
 					nodes := aiStripRefs(aiKids(ch))
 					tail := caret && ch == aiLastBlock(n)
-					rt := ui.RichText(c).FontSize(m.size).LineHeight(m.line / m.size).Font(flowSerif).TextColor(t.Text).Selectable().FillWidth()
-					rt.Children(func() {
+					ui.RichText(func() {
 						for _, x := range nodes {
-							inner.inline(c, x, aiInline{})
+							inner.inline(x, aiInline{})
 						}
 						if tail {
-							ui.Text(c, "▍").TextColor(t.Accent)
+							ui.Text("▍").Style(s.TextColor(s.Palette.Accent))
 						}
-					})
+					}).Selectable().Style(
+						s.FontSize(m.size), s.LineHeight(lh),
+						s.Font(flowSerif), s.TextColor(s.Palette.Text), s.Width(s.Fill),
+					)
 					continue
 				}
 				if ch.Type == html.ElementNode {
-					inner.blocks(c, ch, false)
+					inner.blocks(ch, false)
 				}
 			}
 		})
@@ -420,8 +462,7 @@ func aiStripRefs(nodes []*html.Node) []*html.Node {
 	return out
 }
 
-func (m *aiMarkdown) table(c *ui.Context, n *html.Node) {
-	t := c.Theme()
+func (m *aiMarkdown) table(n *html.Node) {
 	var rows [][]*html.Node
 	var head []bool
 	var walk func(*html.Node, bool)
@@ -448,25 +489,28 @@ func (m *aiMarkdown) table(c *ui.Context, n *html.Node) {
 		}
 	}
 	walk(n, false)
-	ui.Column(c).FillWidth().Border(1, t.Border).Radius(8).Children(func() {
+	ui.Column().Style(
+		s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8),
+	).Children(func() {
 		for i, cells := range rows {
-			row := ui.Row(c).FillWidth().AlignItems(ui.Stretch)
+			var rowAttrs []s.Attr
+			rowAttrs = append(rowAttrs, s.Width(s.Fill), s.Align(s.Stretch))
 			if i > 0 {
-				row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
+				rowAttrs = append(rowAttrs, s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border))
 			}
 			if head[i] {
-				row.Background(marginColor(t))
+				rowAttrs = append(rowAttrs, s.Background(marginStyle.Margin))
 			}
 			hd := head[i]
-			row.Children(func() {
+			ui.Row().Style(rowAttrs...).Children(func() {
 				for _, td := range cells {
 					w := 0
 					if hd {
 						w = 600
 					}
 					cell := td
-					ui.Column(c).Grow(1).Basis(0).Shrink(1).Padding(5, 8).Children(func() {
-						m.para(c, aiKids(cell), m.size-1, w, t.Text, false)
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.Shrink(1), s.Padding(5, 8)).Children(func() {
+						m.para(aiKids(cell), m.size-1, w, s.Palette.Text, false)
 					})
 				}
 			})

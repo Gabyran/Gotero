@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -86,6 +84,7 @@ func (a *App) reopenClosedTab(c closedTab) *readerTab {
 		}
 	}
 	if tab == nil {
+		a.bumpTabs()
 		return nil
 	}
 	if c.page > 0 {
@@ -114,6 +113,7 @@ func (a *App) reopenClosedTab(c closedTab) *readerTab {
 	a.moveTab(tab, clampInt(c.index, 0, len(ts.list)-1))
 	a.normalizeTabGroups()
 	a.saveTabSession()
+	a.bumpTabs()
 	return tab
 }
 
@@ -153,6 +153,7 @@ func (a *App) undoCloseTab() {
 		}
 	}
 	a.saveTabSession()
+	a.bumpTabs()
 }
 
 func (a *App) closeOtherTabs(tab *readerTab) {
@@ -177,6 +178,7 @@ func (a *App) closeOtherTabs(tab *readerTab) {
 		a.releaseLimit()
 	}
 	a.saveTabSession()
+	a.bumpTabs()
 	debug.FreeOSMemory()
 }
 
@@ -190,56 +192,54 @@ func (a *App) showTabInLibrary(tab *readerTab) {
 func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 	ts := a.tabs()
 	if tab != nil {
-		if m.Item("在文库中显示").Chosen() {
+		m.Item("在文库中显示").OnClick(func() {
 			a.showTabInLibrary(tab)
-		}
+		})
 		m.Separator()
-		m.Submenu("移动标签", func(m *ui.Menu) {
-			if m.Item("移动到头部").Disabled(idx <= 0).Chosen() {
+		m.Submenu("移动标签", func(sm *ui.Menu) {
+			sm.Item("移动到头部").Disabled(idx <= 0).OnClick(func() {
 				a.moveTab(tab, 0)
-			}
-			if m.Item("移到末尾").Disabled(idx < 0 || idx >= len(ts.list)-1).Chosen() {
+			})
+			sm.Item("移到末尾").Disabled(idx < 0 || idx >= len(ts.list)-1).OnClick(func() {
 				a.moveTab(tab, len(ts.list)-1)
-			}
+			})
 		})
 		g := a.tabGroupByID(tab.group)
-		m.Submenu("标签组", func(m *ui.Menu) {
-			if m.Item("加入新组").Chosen() {
+		m.Submenu("标签组", func(sm *ui.Menu) {
+			sm.Item("加入新组").OnClick(func() {
 				a.addTabToNewGroup(tab)
 				a.invalidate()
-			}
-			if m.Item("移出组").Disabled(g == nil).Chosen() {
+			})
+			sm.Item("移出组").Disabled(g == nil).OnClick(func() {
 				a.removeTabFromGroup(tab)
 				a.invalidate()
-			}
+			})
 			if len(ts.groups) > 0 {
-				m.Separator()
+				sm.Separator()
 			}
 			for _, other := range ts.groups {
 				if other.ID == tab.group {
 					continue
 				}
 				id := other.ID
-				if m.Item("加入「" + other.Name + "」").Chosen() {
+				sm.Item("加入「" + other.Name + "」").OnClick(func() {
 					a.addTabToGroup(tab, id)
 					a.invalidate()
-				}
+				})
 			}
 		})
 		m.Separator()
-		if m.Item("关闭").Shortcut(ui.Cmd, ui.KeyW).Chosen() {
+		m.Item("关闭").Shortcut(ui.Cmd, ui.KeyW).OnClick(func() {
 			a.closeTab(tab)
-		}
+		})
 	}
 	others := len(ts.list)
 	if tab != nil {
 		others--
 	}
-	if m.Item("关闭其他标签页").Disabled(others <= 0).Chosen() {
+	m.Item("关闭其他标签页").Disabled(others <= 0).OnClick(func() {
 		a.closeOtherTabs(tab)
-	}
+	})
 	m.Separator()
-	if m.Item("重新打开已关闭的标签页").Disabled(len(ts.closed) == 0).Chosen() {
-		a.undoCloseTab()
-	}
+	m.Item("重新打开已关闭的标签页").Disabled(len(ts.closed) == 0).OnClick(a.undoCloseTab)
 }

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -18,11 +16,14 @@ func tabMenuOpen(t *testing.T, tt *ui.Tester, label string) {
 	if err := tt.RightClick(label); err != nil {
 		t.Fatalf("right click %s: %v", label, err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 }
 
 func menuHas(t *testing.T, tt *ui.Tester, label string) bool {
 	t.Helper()
+	if tt.HasText(label) {
+		return true
+	}
 	_, ok := tt.Find(label)
 	return ok
 }
@@ -35,7 +36,9 @@ func sessionAppAt(t *testing.T, dir string, st *store.Store) *App {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a.sig().nav.Set("lib")
+	a.sig().sideW.Set(220)
 	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
 		return demoReaderFor(t, st, tab.key, 12, nil), nil
 	}
@@ -81,19 +84,22 @@ func sessionApp(t *testing.T, dir string, n int) (*App, []int64) {
 }
 
 func TestTabSessionSavesAndRestores(t *testing.T) {
+	if !wp3aActive() {
+		needsWP(t, "WP-3a", "nativeReader")
+	}
 	dir := t.TempDir()
 	a, ids := sessionApp(t, dir, 3)
 	ts := a.tabs()
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	pages := []int{3, 5, 7}
 	for i, id := range ids {
 		a.openTab(id)
-		settle(tt, 4)
+		wp3bSettle(tt, 4)
 		ts.list[i].r.jumpTo(pages[i])
-		settle(tt, 3)
+		wp3bSettle(tt, 3)
 	}
 	a.selectTab(ts.list[1])
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if got := ts.list[1].r.currentPage(); got != 5 {
 		t.Fatalf("page before quitting %d", got)
 	}
@@ -110,8 +116,8 @@ func TestTabSessionSavesAndRestores(t *testing.T) {
 	if bs.cur.r != nil || b.tabPainted {
 		t.Fatal("restore opened the file before the first frame")
 	}
-	ttb := ui.NewTester(b.rootView, 1240, 800)
-	settle(ttb, 6)
+	ttb := newV1Tester(t, b.rootView, 1240, 800)
+	wp3bSettle(ttb, 6)
 	if !b.tabPainted {
 		t.Fatal("the placeholder was never painted")
 	}
@@ -127,7 +133,7 @@ func TestTabSessionSavesAndRestores(t *testing.T) {
 		}
 	}
 	b.selectTab(bs.list[2])
-	settle(ttb, 4)
+	wp3bSettle(ttb, 4)
 	if got := bs.list[2].r.currentPage(); got != 7 {
 		t.Fatalf("lazy tab restored page %d, want 7", got)
 	}
@@ -149,9 +155,55 @@ func TestTabSessionSkipsMissingAttachments(t *testing.T) {
 	}
 	b := openSessionApp(t, dir)
 	bs := b.tabs()
-	ttb := ui.NewTester(b.rootView, 1240, 800)
-	settle(ttb, 6)
+	ttb := newV1Tester(t, b.rootView, 1240, 800)
+	wp3bSettle(ttb, 6)
 	if len(bs.list) != 1 || bs.list[0].att != ids[1] {
 		t.Fatalf("restored tabs %+v", bs.list)
+	}
+}
+
+func TestTabContextMenuOperations(t *testing.T) {
+	a, ids := tabsApp(t, 3)
+	ts := a.tabs()
+	for _, id := range ids {
+		a.openTab(id)
+	}
+	tt := newV1Tester(t, a.rootView, 1240, 800)
+	wp3bSettle(tt, 4)
+
+	tabMenuOpen(t, tt, tabName(2))
+	for _, want := range []string{"在文库中显示", "移动标签", "标签组", "关闭", "关闭其他标签页", "重新打开已关闭的标签页"} {
+		if !menuHas(t, tt, want) {
+			t.Fatalf("menu missing %q: %v", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("标签组"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 2)
+	if err := tt.Click("加入新组"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 3)
+	if len(ts.groups) != 1 || ts.list[1].group == "" {
+		t.Fatalf("group not created from menu: %+v", ts.groups)
+	}
+
+	tabMenuOpen(t, tt, tabName(2))
+	if err := tt.Click("关闭其他标签页"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 3)
+	if len(ts.list) != 1 || ts.list[0].att != ids[1] {
+		t.Fatalf("close others kept %v", tabAtts(ts))
+	}
+
+	tabMenuOpen(t, tt, tabName(2))
+	if err := tt.Click("重新打开已关闭的标签页"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 4)
+	if len(ts.list) != 3 {
+		t.Fatalf("undo close restored %d tabs, want 3", len(ts.list))
 	}
 }

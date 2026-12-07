@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,15 +7,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func openReaderInfo(t *testing.T, a *App, ids []int64, height int) *ui.Tester {
+func openReaderInfo(t *testing.T, a *App, ids []int64, height float32) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(a.rootView, 1400, height)
+	tt := newV1Tester(t, a.rootView, 1400, height)
 	a.openTab(ids[0])
-	settle(tt, 6)
+	wp3bSettle(tt, 6)
 	if err := tt.Click("开/合内容窗格"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if _, ok := tt.Find("条目信息"); !ok {
 		t.Fatalf("info pane not shown: %v", tt.Texts())
 	}
@@ -29,14 +27,14 @@ func editField(t *testing.T, tt *ui.Tester, label, value string) {
 	click(t, tt, label)
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type(value)
-	settle(tt, 1)
+	wp3bSettle(tt, 1)
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 }
 
 func TestReaderInfoEditsWriteToTheLibrary(t *testing.T) {
-	a, ids := readerInfoTabsApp(t)
-	parent := itemIDByKey(t, a, "ITEM0001")
+	a, ids := wp3bReaderInfoTabsApp(t)
+	parent := wp3bItemIDByKey(t, a, "ITEM0001")
 	tt := openReaderInfo(t, a, ids, 1500)
 	editField(t, tt, "编辑条目标题", "La casa de los espejos editada")
 	editField(t, tt, "编辑第 1 个创建者姓", "Queralt")
@@ -63,11 +61,11 @@ func TestReaderInfoEditsWriteToTheLibrary(t *testing.T) {
 	if err := tt.Click("添加标签"); err != nil {
 		t.Fatalf("add tag: %v", err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	tt.Type("novela")
-	settle(tt, 1)
+	wp3bSettle(tt, 1)
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	d, err = a.st.Detail(parent)
 	if err != nil {
 		t.Fatal(err)
@@ -83,14 +81,15 @@ func TestReaderInfoEditsWriteToTheLibrary(t *testing.T) {
 	if row.Title != "La casa de los espejos editada" {
 		t.Errorf("library row %q", row.Title)
 	}
-	if i, ok := a.index[parent]; !ok || a.items[i].Title != "La casa de los espejos editada" {
-		t.Errorf("main list %+v", a.items)
+	items := a.sig().items.Peek()
+	if i, ok := a.index[parent]; !ok || i >= len(items) || items[i].Title != "La casa de los espejos editada" {
+		t.Errorf("main list %+v", items)
 	}
 }
 
 func TestReaderInfoReadOnlyInTrash(t *testing.T) {
-	a, ids := readerInfoTabsApp(t)
-	if err := a.st.TrashItems([]int64{itemIDByKey(t, a, "ITEM0001")}); err != nil {
+	a, ids := wp3bReaderInfoTabsApp(t)
+	if err := a.st.TrashItems([]int64{wp3bItemIDByKey(t, a, "ITEM0001")}); err != nil {
 		t.Fatal(err)
 	}
 	tt := openReaderInfo(t, a, ids, 1200)

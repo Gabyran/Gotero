@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -350,9 +348,11 @@ func (r *nativeReader) mergeAnnotations(keys []string) bool {
 	sort.SliceStable(keys, func(i, j int) bool { return order[keys[i]] < order[keys[j]] })
 	if !r.saveMerge(keys, "m:"+reader.GenerateKey()) {
 		r.status = "合并没保存成功"
+		r.wp3bBump()
 		return false
 	}
 	r.status = fmt.Sprintf("已合并 %d 条批注", len(keys))
+	r.wp3bBump()
 	return true
 }
 
@@ -360,17 +360,21 @@ func (r *nativeReader) splitGroup(key string) bool {
 	g, ok := r.groupFor(key)
 	if !ok || !g.merged {
 		r.status = "这条批注没有合并"
+		r.wp3bBump()
 		return false
 	}
 	if r.opts.ReadOnly {
 		r.status = "文档只读"
+		r.wp3bBump()
 		return false
 	}
 	if !r.saveMerge(g.keys, annotMergeSkip) {
 		r.status = "拆开没保存成功"
+		r.wp3bBump()
 		return false
 	}
 	r.status = fmt.Sprintf("已拆开 %d 条批注", len(g.keys))
+	r.wp3bBump()
 	return true
 }
 
@@ -384,10 +388,10 @@ func (r *nativeReader) quoteGroup(key string) string {
 		if author == "" {
 			author = "gotero"
 		}
-		return fmt.Sprintf("%s, %s: “%s”", author, g.pageLabel(), clipText(r.groupText(g), 400))
+		return fmt.Sprintf("%s, %s: “%s”", author, g.pageLabel(), wp3bClipText(r.groupText(g), 400))
 	}
 	a, _ := r.annotationByKey(key)
-	return r.quote(a)
+	return r.wp3bQuote(a)
 }
 
 func joinAnnotText(parts []string) string {
@@ -474,7 +478,7 @@ func readerGroupValid(members []reader.Annotation) bool {
 }
 
 func noteAnnotationGroup(grp []reader.Annotation) noteAnnotation {
-	out := noteAnnotationOf(grp[0])
+	out := wp3bNoteAnnotationOf(grp[0])
 	if len(grp) == 1 {
 		return out
 	}
@@ -491,4 +495,19 @@ func noteAnnotationGroup(grp []reader.Annotation) noteAnnotation {
 		out.PageLabel = labels[0] + "–" + labels[len(labels)-1]
 	}
 	return out
+}
+
+func wp3bNoteAnnotationOf(a reader.Annotation) noteAnnotation {
+	if len(hubScopeOptions) > 0 {
+		return noteAnnotationOf(a)
+	}
+	return noteAnnotation{
+		Key:       a.Key,
+		Type:      a.Data.AnnotationType,
+		Text:      a.Data.AnnotationText,
+		Comment:   a.Data.AnnotationComment,
+		Color:     nreader.ColorHex(a.Data.AnnotationColor),
+		PageLabel: a.Data.AnnotationPageLabel,
+		Position:  a.Data.AnnotationPosition,
+	}
 }

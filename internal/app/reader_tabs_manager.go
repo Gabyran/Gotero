@@ -1,13 +1,12 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
-	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -16,9 +15,25 @@ type tabManagerState struct {
 	query   string
 	picked  map[int64]bool
 	groupID string
-	focus   ui.Handle
-	focused bool
-	list    ui.ListState
+
+	sigOnce       sync.Once
+	revSig        *ui.Signal[int]
+	querySig      *ui.Signal[string]
+	groupLabelSig *ui.Signal[string]
+}
+
+func (st *tabManagerState) initSigs() {
+	st.sigOnce.Do(func() {
+		st.revSig = ui.NewSignal(0)
+		st.querySig = ui.NewSignal(st.query)
+		st.groupLabelSig = ui.NewSignal("")
+	})
+}
+
+func (st *tabManagerState) bump() {
+	if st.revSig != nil {
+		bumpRev(st.revSig)
+	}
 }
 
 type tabManagerRowKind int
@@ -30,6 +45,7 @@ const (
 )
 
 type tabManagerRow struct {
+	key    string
 	kind   tabManagerRowKind
 	group  *tabGroup
 	tab    *readerTab
@@ -70,16 +86,33 @@ func (a *App) tabManagerRows() []tabManagerRow {
 		if tab.group != curGroup {
 			curGroup = tab.group
 			if g := a.tabGroupByID(tab.group); g != nil {
-				rows = append(rows, tabManagerRow{kind: mgrRowGroup, group: g})
+				rows = append(rows, tabManagerRow{
+					key:   "g:" + g.ID + ":" + g.Name + ":" + strconv.FormatBool(g.Collapsed) + ":" + strconv.Itoa(len(a.tabGroupMembers(g.ID))),
+					kind:  mgrRowGroup,
+					group: g,
+				})
 			}
 		}
-		rows = append(rows, tabManagerRow{kind: mgrRowTab, tab: tab})
+		picked := ts.mgr.picked[tab.att]
+		active := ts.cur == tab
+		rows = append(rows, tabManagerRow{
+			key:  "t:" + tab.key + ":" + tab.group + ":" + strconv.FormatBool(picked) + ":" + strconv.FormatBool(active),
+			kind: mgrRowTab,
+			tab:  tab,
+		})
 	}
 	recent := a.tabManagerRecent()
 	if len(recent) > 0 {
-		rows = append(rows, tabManagerRow{kind: mgrRowRecent})
+		rows = append(rows, tabManagerRow{
+			key:  "h:recent:" + strconv.Itoa(len(recent)),
+			kind: mgrRowRecent,
+		})
 		for i := range recent {
-			rows = append(rows, tabManagerRow{kind: mgrRowRecent, closed: &recent[i]})
+			rows = append(rows, tabManagerRow{
+				key:    "c:" + strconv.FormatInt(recent[i].att, 10) + ":" + recent[i].title,
+				kind:   mgrRowRecent,
+				closed: &recent[i],
+			})
 		}
 	}
 	return rows
@@ -118,232 +151,252 @@ func (a *App) openTabManager() {
 		return
 	}
 	st := &a.tabs().mgr
+	st.initSigs()
 	st.query = ""
+	st.querySig.Set("")
 	st.picked = map[int64]bool{}
 	st.groupID = ""
-	st.list.Selected = nil
-	st.focused = false
+	st.bump()
 	a.panel = mygo.NewFlyout(opts)
 	a.panel.OnClosed(func() { a.panel = nil })
 }
 
-func (a *App) tabManagerView(c *ui.Context) {
-	t := c.Theme()
-	st := &a.tabs().mgr
+func (a *App) tabManagerView() {
+	c := ui.Current()
+	a.useTheme()
+	ts := a.tabs()
+	ts.initSigs()
+	st := &ts.mgr
+	st.initSigs()
 	if st.picked == nil {
 		st.picked = map[int64]bool{}
 	}
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent)
-	}
-	box := ui.Column(c).Fill()
-	switch {
-	case c.Vibrancy():
-	case runtime.GOOS == "windows":
-		box.Background(t.Surface)
-	default:
-		box.Background(t.Surface).Radius(10).Border(1, t.Border)
-	}
-	box.Children(func() {
-		ui.Row(c).Padding(12, 14).Gap(10).AlignItems(ui.Center).Children(func() {
-			field := ui.SearchField(c, &st.query).Grow(1).FontSize(14).
-				Placeholder("搜索标题或作者").Label("搜索标签页")
-			field.Bind(&st.focus)
-			if !st.focused {
-				st.focused = true
-				st.focus.Focus(c)
-			}
-			if field.Changed() {
-				st.list.Selected = nil
-			}
-			if flatIcon(c, "x", "关闭标签页管理器").Clicked() {
-				a.closePanel()
-			}
+	querySig := ui.NewSignal(st.query)
+	ui.Watch(querySig.Get, func(q string, _ string) {
+		if st.query != q {
+			st.query = q
+			st.bump()
+		}
+	})
+
+	a.langScope(func() {
+		ui.Shortcut(0, ui.KeyEscape, a.closePanel)
+		flyoutBox(c).Children(func() {
+			ui.Row().Style(s.Padding(12, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.SearchField(querySig).
+					Placeholder("搜索标题或作者").
+					AutoFocus().
+					Label("搜索标签页").
+					Style(s.Grow(1), s.FontSize(14))
+				wp3bFlatIcon("x", "关闭标签页管理器").OnClick(a.closePanel)
+			})
+			ui.Divider()
+			a.tabManagerActions()
+			ui.Divider()
+			rowsMemo := ui.NewMemoFunc(func() []tabManagerRow {
+				ts.revSig.Get()
+				st.revSig.Get()
+				return a.tabManagerRows()
+			}, nil)
+			ui.List(rowsMemo, func(r tabManagerRow) string { return r.key }, func(r tabManagerRow, _ ui.ListRow) {
+				a.tabManagerRow(c, r)
+			}).RowStyle(flyoutRowLook).Style(s.Grow(1), s.Padding(6))
 		})
-		ui.Divider(c)
-		a.tabManagerActions(c)
-		ui.Divider(c)
-		rows := a.tabManagerRows()
-		st.list.Key = func(i int) any {
-			if i < 0 || i >= len(rows) {
-				return i
-			}
-			r := rows[i]
-			switch {
-			case r.group != nil:
-				return "g:" + r.group.ID
-			case r.tab != nil:
-				return "t:" + r.tab.key
-			case r.closed != nil:
-				return "c:" + strconv.FormatInt(r.closed.att, 10)
-			}
-			return "h:" + strconv.Itoa(i)
-		}
-		ui.List(c, &st.list, len(rows), func(i int) { a.tabManagerRow(c, rows[i]) }).Grow(1).Padding(6)
-		if c.Shortcut(0, ui.KeyEscape) {
-			a.closePanel()
-		}
 	})
 }
 
-func (a *App) tabManagerActions(c *ui.Context) {
-	t := c.Theme()
-	st := &a.tabs().mgr
+func (a *App) tabManagerActions() {
 	ts := a.tabs()
-	picked := a.tabManagerPickedTabs()
-	ui.Row(c).Padding(6, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "已选 "+strconv.Itoa(len(picked))+" 个").FontSize(11).TextColor(t.TextMuted)
-		if ui.Button(c, "全选").FontSize(11).Clicked() {
-			for _, tab := range ts.list {
-				if a.tabManagerMatchesTitle(tab.title, tab.author) {
-					st.picked[tab.att] = true
-				}
-			}
-		}
-		if ui.Button(c, "取消选择").FontSize(11).Clicked() {
+	st := &ts.mgr
+	ui.Dynamic(func() {
+		ts.revSig.Get()
+		st.revSig.Get()
+		if st.picked == nil {
 			st.picked = map[int64]bool{}
 		}
-		ui.Spacer(c)
-		if len(ts.groups) > 0 {
-			labels := make([]string, 0, len(ts.groups))
-			if st.groupID == "" {
-				st.groupID = ts.groups[0].ID
-			}
-			label := ts.groups[0].Name
-			for _, g := range ts.groups {
-				labels = append(labels, g.Name)
-				if g.ID == st.groupID {
-					label = g.Name
+		picked := a.tabManagerPickedTabs()
+		ui.Row().Style(s.Padding(6, 14), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Text("已选 " + strconv.Itoa(len(picked)) + " 个").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Button("全选").OnClick(func() {
+				if st.picked == nil {
+					st.picked = map[int64]bool{}
 				}
-			}
-			marginSelect(c, &label, labels).FontSize(11).Width(120).Label("要加入的标签组").OnChange(func() {
-				for _, g := range ts.groups {
-					if g.Name == label {
-						st.groupID = g.ID
+				for _, tab := range ts.list {
+					if a.tabManagerMatchesTitle(tab.title, tab.author) {
+						st.picked[tab.att] = true
 					}
 				}
-			})
-			if ui.Button(c, "加入组").FontSize(11).Disabled(len(picked) == 0).Clicked() {
-				a.addTabsToGroup(picked, st.groupID)
+				st.bump()
+			}).Style(s.FontSize(11))
+			ui.Button("取消选择").OnClick(func() {
 				st.picked = map[int64]bool{}
+				st.bump()
+			}).Style(s.FontSize(11))
+			ui.Spacer()
+			if len(ts.groups) > 0 {
+				labels := make([]string, 0, len(ts.groups))
+				if st.groupID == "" || a.tabGroupByID(st.groupID) == nil {
+					st.groupID = ts.groups[0].ID
+				}
+				label := ts.groups[0].Name
+				for _, g := range ts.groups {
+					labels = append(labels, g.Name)
+					if g.ID == st.groupID {
+						label = g.Name
+					}
+				}
+				groupLabelSig := ui.NewSignal(label)
+				ui.Watch(groupLabelSig.Get, func(_ string, chosen string) {
+					for _, g := range ts.groups {
+						if g.Name == chosen {
+							st.groupID = g.ID
+							return
+						}
+					}
+				})
+				marginSelect(groupLabelSig, labels).Label("要加入的标签组").Style(s.FontSize(11), s.Width(120))
+				ui.Button("加入组").Disabled(len(picked) == 0).OnClick(func() {
+					p := a.tabManagerPickedTabs()
+					a.addTabsToGroup(p, st.groupID)
+					st.picked = map[int64]bool{}
+					st.bump()
+				}).Style(s.FontSize(11))
+				ui.Button("移出组").Disabled(len(picked) == 0).OnClick(func() {
+					p := a.tabManagerPickedTabs()
+					a.removeTabsFromGroups(p)
+					st.picked = map[int64]bool{}
+					st.bump()
+				}).Style(s.FontSize(11))
 			}
-			if ui.Button(c, "移出组").FontSize(11).Disabled(len(picked) == 0).Clicked() {
-				a.removeTabsFromGroups(picked)
+			ui.Button("新建组").Disabled(len(picked) == 0).OnClick(func() {
+				p := a.tabManagerPickedTabs()
+				a.addTabsToNewGroup(p)
 				st.picked = map[int64]bool{}
-			}
-		}
-		if ui.Button(c, "新建组").FontSize(11).Disabled(len(picked) == 0).Clicked() {
-			a.addTabsToNewGroup(picked)
-			st.picked = map[int64]bool{}
-		}
-		if ui.Button(c, "关闭选中").FontSize(11).Disabled(len(picked) == 0).Clicked() {
-			for _, tab := range picked {
-				a.closeTab(tab)
-			}
-			st.picked = map[int64]bool{}
-		}
+				st.bump()
+			}).Style(s.FontSize(11))
+			ui.Button("关闭选中").Disabled(len(picked) == 0).OnClick(func() {
+				p := a.tabManagerPickedTabs()
+				for _, tab := range p {
+					a.closeTab(tab)
+				}
+				st.picked = map[int64]bool{}
+				st.bump()
+			}).Style(s.FontSize(11))
+		})
 	})
 }
 
 func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
-	t := c.Theme()
-	st := &a.tabs().mgr
+	ts := a.tabs()
+	st := &ts.mgr
 	switch row.kind {
 	case mgrRowGroup:
 		g := row.group
+		if g == nil {
+			return
+		}
 		n := len(a.tabGroupMembers(g.ID))
 		color := a.tabGroupColor(g)
-		ui.Row(c).Height(26).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(8).Height(8).Radius(2).Background(color).Shrink(0)
-			ui.Text(c, g.Name).FontSize(11.5).Bold().TextColor(color.Mix(t.Text, 0.55))
-			ui.Text(c, strconv.Itoa(n)+" 个").FontSize(10).TextColor(t.TextMuted)
-			ui.Spacer(c)
+		t := c.Theme()
+		ui.Row().Style(s.Height(26), s.Padding(0, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(color), s.NoShrink(true))
+			ui.Text(g.Name).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(color.Mix(t.Text, 0.55)))
+			ui.Text(strconv.Itoa(n) + " 个").Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+			ui.Spacer()
 			label := "收起组"
 			if g.Collapsed {
 				label = "展开组"
 			}
-			if ui.Button(c, label).FontSize(10).Clicked() {
+			ui.Button(label).OnClick(func() {
 				a.toggleTabGroup(g.ID)
 				a.invalidate()
-			}
-			if ui.Button(c, "整组关闭").FontSize(10).Clicked() {
+			}).Style(s.FontSize(10))
+			ui.Button("整组关闭").OnClick(func() {
 				a.closeTabGroup(g.ID)
 				a.invalidate()
-			}
+			}).Style(s.FontSize(10))
 		})
 	case mgrRowRecent:
 		if row.closed == nil {
 			recent := a.tabManagerRecent()
-			ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "最近关闭").FontSize(11).Bold().TextColor(t.TextMuted)
-				ui.Text(c, strconv.Itoa(len(recent))+" 个").FontSize(10).TextColor(t.TextMuted)
-				ui.Spacer(c)
-				if ui.Button(c, "清空").FontSize(10).Disabled(len(recent) == 0).Clicked() {
+			ui.Row().Style(s.Height(28), s.Padding(0, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text("最近关闭").Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
+				ui.Text(strconv.Itoa(len(recent)) + " 个").Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+				ui.Spacer()
+				ui.Button("清空").Disabled(len(recent) == 0).OnClick(func() {
 					a.tabs().recent = nil
-				}
+					a.bumpTabs()
+				}).Style(s.FontSize(10))
 			})
 			return
 		}
 		closed := *row.closed
-		el := ui.Row(c).Height(30).Padding(0, 10).Gap(8).Radius(5).AlignItems(ui.Center)
-		hovered := el.Hovered()
-		if hovered {
-			el.Background(t.SurfaceHover)
-		}
-		hoverFade(el, hovered)
-		el.Children(func() {
-			ui.Icon(c, icons.Get("file-text")).FontSize(12).TextColor(t.TextMuted)
-			ui.Text(c, closed.title).FontSize(11.5).Grow(1).SingleLine()
+		ui.Row().Style(
+			s.Height(30), s.Padding(0, 10), s.Gap(8), s.Radius(5), s.Align(s.Center),
+			hoverFade(s.Background(s.Palette.SurfaceHover)),
+		).Children(func() {
+			ui.Icon(icons.Get("file-text")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text(closed.title).Style(s.FontSize(11.5), s.Grow(1), s.SingleLine(true))
 			if closed.author != "" {
-				ui.Text(c, closed.author).FontSize(10).TextColor(t.TextMuted).SingleLine()
+				ui.Text(closed.author).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			}
-			if ui.Button(c, "找回").FontSize(10).Clicked() {
+			ui.Button("找回").OnClick(func() {
 				a.reopenClosedTab(closed)
 				a.closePanel()
-			}
+			}).Style(s.FontSize(10))
 		})
 	case mgrRowTab:
 		tab := row.tab
 		if tab == nil {
 			return
 		}
-		el := ui.Row(c).Height(36).Padding(0, 10).Gap(8).Radius(5).AlignItems(ui.Center)
-		el.Key(tab.key)
-		if a.tabs().cur == tab {
-			el.Background(t.Background).Border(1, t.Border)
-		} else if el.Hovered() {
-			el.Background(t.SurfaceHover)
+		checkedSig := ui.NewSignal(st.picked[tab.att])
+		subClicked := false
+
+		var rowLook s.Attr
+		if ts.cur == tab {
+			rowLook = s.Of(s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+		} else {
+			rowLook = s.Hover(s.Background(s.Palette.SurfaceHover))
 		}
-		chosen := st.picked[tab.att]
-		changed := false
-		el.Children(func() {
-			if ui.Checkbox(c, &chosen, "").Label("选择 " + tab.title).Changed() {
-				changed = true
+		el := ui.Row().Key(tab.key).OnClick(func() {
+			if subClicked {
+				subClicked = false
+				return
 			}
-			ui.Icon(c, icons.Get("file-text")).FontSize(12).TextColor(t.TextMuted)
-			ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).AlignItems(ui.Center).OnClick(func() {
-				a.selectTab(tab)
-				a.closePanel()
-			}).Children(func() {
-				ui.Text(c, tab.title).FontSize(12).Grow(1).Shrink(1).SingleLine()
-				if tab.author != "" {
-					ui.Text(c, tab.author).FontSize(10).TextColor(t.TextMuted).SingleLine()
-				}
-				if g := a.tabGroupByID(tab.group); g != nil {
-					ui.Text(c, g.Name).FontSize(9.5).TextColor(a.tabGroupColor(g)).SingleLine()
-				}
-			})
-			if ui.Button(c, "切换").FontSize(10).Clicked() {
-				a.selectTab(tab)
-				a.closePanel()
-			}
-		})
-		if changed {
-			st.picked[tab.att] = chosen
-		}
-		if !changed && el.Clicked() {
 			a.selectTab(tab)
 			a.closePanel()
-		}
+		}).Style(s.Height(36), s.Padding(0, 10), s.Gap(8), s.Radius(5), s.Align(s.Center), rowLook)
+
+		el.Children(func() {
+			cb := ui.Checkbox(checkedSig, "").Label("选择 " + tab.title)
+			cb.OnChange(func() {
+				subClicked = true
+				if st.picked == nil {
+					st.picked = map[int64]bool{}
+				}
+				st.picked[tab.att] = checkedSig.Peek()
+				st.bump()
+			})
+			ui.Icon(icons.Get("file-text")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Row().OnClick(func() {
+				subClicked = true
+				a.selectTab(tab)
+				a.closePanel()
+			}).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(tab.title).Style(s.FontSize(12), s.Grow(1), s.Shrink(1), s.SingleLine(true))
+				if tab.author != "" {
+					ui.Text(tab.author).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				}
+				if g := a.tabGroupByID(tab.group); g != nil {
+					ui.Text(g.Name).Style(s.FontSize(9.5), s.TextColor(a.tabGroupColor(g)), s.SingleLine(true))
+				}
+			})
+			ui.Button("切换").OnClick(func() {
+				subClicked = true
+				a.selectTab(tab)
+				a.closePanel()
+			}).Style(s.FontSize(10))
+		})
 	}
 }

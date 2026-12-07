@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -31,6 +29,9 @@ func libraryPDFs(t *testing.T, a *App, n int, where string) []int64 {
 		if err != nil {
 			continue
 		}
+		if doc == nil {
+			continue
+		}
 		doc.Close()
 		if dispose != nil {
 			dispose()
@@ -50,7 +51,7 @@ func waitActivePage(tt *ui.Tester, a *App, limit time.Duration) bool {
 	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
 		tt.Frame()
-		if r := a.activeReader(); r != nil && r.layout != nil && r.bmps[r.pageRequest(r.currentPage()).Key()] != nil {
+		if r := a.activeReader(); r != nil && r.mainPane() != nil && r.mainPane().layout != nil && r.bmps[r.pageRequest(r.currentPage()).Key()] != nil {
 			return true
 		}
 		time.Sleep(time.Millisecond)

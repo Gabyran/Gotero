@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -358,10 +356,12 @@ func (a *App) restoreTabSession() {
 		}
 	}
 	a.normalizeTabGroups()
+	a.bumpTabs()
 	if cur == nil {
 		return
 	}
 	ts.cur = cur
 	ts.seq++
 	cur.used = ts.seq
+	a.bumpTabs()
 }

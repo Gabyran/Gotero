@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -74,15 +72,15 @@ func resizeImageRect(orig pdfapi.Rect, h imgHandle, dx, dy, pageW, pageH float32
 	case imgHandleNone:
 		return r
 	case imgHandleNW, imgHandleW, imgHandleSW:
-		r.X0 = clampF(orig.X0+dx, 0, max(0, orig.X1-imageMinSize))
+		r.X0 = wp3bClampF(orig.X0+dx, 0, max(0, orig.X1-imageMinSize))
 	case imgHandleNE, imgHandleE, imgHandleSE:
-		r.X1 = clampF(orig.X1+dx, min(pageW, orig.X0+imageMinSize), pageW)
+		r.X1 = wp3bClampF(orig.X1+dx, min(pageW, orig.X0+imageMinSize), pageW)
 	}
 	switch h {
 	case imgHandleNW, imgHandleN, imgHandleNE:
-		r.Y0 = clampF(orig.Y0+dy, 0, max(0, orig.Y1-imageMinSize))
+		r.Y0 = wp3bClampF(orig.Y0+dy, 0, max(0, orig.Y1-imageMinSize))
 	case imgHandleSW, imgHandleS, imgHandleSE:
-		r.Y1 = clampF(orig.Y1+dy, min(pageH, orig.Y0+imageMinSize), pageH)
+		r.Y1 = wp3bClampF(orig.Y1+dy, min(pageH, orig.Y0+imageMinSize), pageH)
 	}
 	return r
 }
@@ -111,15 +109,20 @@ func (r *nativeReader) imageResizeTarget() (nreader.Annotation, bool) {
 }
 
 func (r *nativeReader) imageDisplayRect(a nreader.Annotation) (ui.Rect, bool) {
-	if r.layout == nil || a.Page < 0 || a.Page >= len(r.layout.Pages) {
+	pane := r.mainPane()
+	if pane == nil || pane.layout == nil || a.Page < 0 || a.Page >= len(pane.layout.Pages) {
 		return ui.Rect{}, false
 	}
-	box := r.layout.Pages[a.Page]
-	dst := ui.Rect{X: r.canvasX + box.X - r.scrollX, Y: r.canvasY + box.Y - r.scroll, W: box.W, H: box.H}
-	return r.uiRect(box, dst, a.Rects[0]), true
+	box := pane.layout.Pages[a.Page]
+	dst := ui.Rect{X: pane.canvasX + box.X - pane.scrollX, Y: pane.canvasY + box.Y - pane.scroll, W: box.W, H: box.H}
+	return r.wp3bUIRect(box, dst, a.Rects[0]), true
 }
 
 func (r *nativeReader) imageHandleHit(x, y float32) (nreader.Annotation, imgHandle, bool) {
+	pane := r.mainPane()
+	if pane == nil {
+		return nreader.Annotation{}, imgHandleNone, false
+	}
 	a, ok := r.imageResizeTarget()
 	if !ok {
 		return nreader.Annotation{}, imgHandleNone, false
@@ -128,7 +131,7 @@ func (r *nativeReader) imageHandleHit(x, y float32) (nreader.Annotation, imgHand
 	if !ok {
 		return nreader.Annotation{}, imgHandleNone, false
 	}
-	if h := imageHandleAt(dr, x+r.canvasX, y+r.canvasY); h != imgHandleNone {
+	if h := imageHandleAt(dr, x+pane.canvasX, y+pane.canvasY); h != imgHandleNone {
 		return a, h, true
 	}
 	return nreader.Annotation{}, imgHandleNone, false
@@ -139,18 +142,19 @@ func (r *nativeReader) imageResizeStart(a nreader.Annotation, h imgHandle, page 
 }
 
 func (r *nativeReader) imageResizeMove(pt nreader.Point) {
-	s := &r.imgResize
-	if !s.active || r.layout == nil {
+	st := &r.imgResize
+	pane := r.mainPane()
+	if !st.active || pane == nil || pane.layout == nil || st.page < 0 || st.page >= len(pane.layout.Pages) {
 		return
 	}
-	if !s.moved {
-		if math.Hypot(float64(pt.X-s.start.X), float64(pt.Y-s.start.Y)) <= float64(r.gestureSlopPt()) {
+	if !st.moved {
+		if math.Hypot(float64(pt.X-st.start.X), float64(pt.Y-st.start.Y)) <= float64(r.wp3bGestureSlopPt()) {
 			return
 		}
-		s.moved = true
+		st.moved = true
 	}
-	box := r.layout.Pages[s.page]
-	s.rect = resizeImageRect(s.orig, s.handle, pt.X-s.start.X, pt.Y-s.start.Y, box.Points.W, box.Points.H)
+	box := pane.layout.Pages[st.page]
+	st.rect = resizeImageRect(st.orig, st.handle, pt.X-st.start.X, pt.Y-st.start.Y, box.Points.W, box.Points.H)
 }
 
 func (r *nativeReader) cancelImageResize() {
@@ -158,33 +162,37 @@ func (r *nativeReader) cancelImageResize() {
 }
 
 func (r *nativeReader) imageResizeCommit() {
-	s := r.imgResize
+	st := r.imgResize
 	r.imgResize = imageResize{}
-	if !s.active || !s.moved {
+	if !st.active || !st.moved {
 		return
 	}
-	prev := r.annotBefore(s.key)
+	prev := r.annotBefore(st.key)
 	for i := range r.annots {
 		a := &r.annots[i]
-		if a.Key != s.key {
+		if a.Key != st.key {
 			continue
 		}
-		a.Rects = []pdfapi.Rect{s.rect}
+		a.Rects = []pdfapi.Rect{st.rect}
 		a.Position = notePositionJSON(a.Position, a.Page, a.Rects, r.pageH(a.Page))
 		a.SortIndex = nreader.SortIndex(a.Page, 0, a.Rects)
-		a.DateModified = isoNow()
+		a.DateModified = wp3bIsoNow()
 		if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(*a)); err != nil {
 			r.status = "保存图片批注失败: " + err.Error()
+			r.wp3bBump()
 			return
 		}
-		if err := r.saveAnnotationImage(a.Key, a.Page, s.rect); err != nil {
+		if err := r.saveAnnotationImage(a.Key, a.Page, st.rect); err != nil {
 			r.status = "图片更新失败: " + err.Error()
+			r.wp3bBump()
 			return
 		}
 		sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
+		r.rebuildGroups()
 		r.invalidatePage(a.Page)
 		r.status = "图片区域已调整"
 		r.annotRecord(prev)
+		r.wp3bBump()
 		return
 	}
 }

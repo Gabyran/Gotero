@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
 	"gotero/internal/aiicons"
@@ -17,43 +16,56 @@ import (
 
 const aiPaneWidth = 440
 
-func (r *nativeReader) aiView(c *ui.Context) {
-	r.aiLoad()
+func (r *nativeReader) aiView() {
+	r.aiLoadInit()
 	k := r.aiState()
-	if _, _, ok := r.aiResolve(); !ok && len(k.msgs) == 0 && k.run == nil {
-		r.aiNoModel(c)
-		return
-	}
-	r.aiHeader(c)
-	ui.Divider(c)
-	if k.conv == 0 && k.run == nil {
-		r.aiFresh(c)
-	} else {
-		r.aiThread(c)
-	}
-	r.aiComposer(c)
+	k.initSigs()
+	c := ui.Current()
+	ui.Watch(k.inputSig.Get, func(v string, _ string) {
+		k.input = v
+	})
+	ui.Show(func() bool {
+		k.revSig.Get()
+		_, _, ok := r.aiResolve()
+		return !ok && len(k.msgs) == 0 && k.run == nil
+	}, func() {
+		r.aiNoModel()
+	}, func() {
+		r.aiHeader()
+		ui.Divider()
+		ui.Show(func() bool {
+			k.revSig.Get()
+			return k.conv == 0 && k.run == nil
+		}, func() {
+			r.aiFresh()
+		}, func() {
+			r.aiThread(c)
+		})
+		r.aiComposer()
+	})
 }
 
-func aiButton(c *ui.Context, key, label string, primary bool) bool {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(4, 11).Radius(6).Label(label)
-	fg := t.Text
-	switch {
-	case primary:
-		bg := t.Accent
-		if b.Hovered() {
-			bg = t.AccentHover
-		}
-		b.Background(bg)
-		fg = t.AccentText
-	default:
-		b.Border(1, t.Border).Background(t.Surface)
-		if b.Hovered() {
-			b.Background(t.SurfaceHover)
-		}
+func aiButton(key, label string, primary bool, onClick func()) {
+	var look s.Attr
+	fg := s.Palette.Text
+	if primary {
+		look = s.Of(
+			s.Background(s.Palette.Accent),
+			hoverFade(s.Background(s.Palette.AccentHover)),
+		)
+		fg = s.Palette.AccentText
+	} else {
+		look = s.Of(
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Background(s.Palette.Surface),
+			hoverFade(s.Background(s.Palette.SurfaceHover)),
+		)
 	}
-	b.Children(func() { ui.Text(c, label).FontSize(12).TextColor(fg) })
-	return b.Clicked()
+	ui.ButtonBase().Key(key).Label(label).OnClick(onClick).Style(
+		s.Padding(4, 11), s.Radius(6), look,
+	).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(fg))
+	})
 }
 
 func (r *nativeReader) aiOpenSettings() {
@@ -62,15 +74,18 @@ func (r *nativeReader) aiOpenSettings() {
 	}
 }
 
-func (r *nativeReader) aiNoModel(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Padding(0, 28, 60, 28).Gap(6).Children(func() {
-		ui.Icon(c, icons.Get("message-square-text")).FontSize(22).TextColor(t.TextMuted).Margin(0, 0, 4, 0)
-		ui.Text(c, tr("还没配好模型")).FontSize(14).FontWeight(500)
-		ui.Text(c, aiHint(&aichat.Error{Kind: aichat.ErrConfig}, "")).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted).TextAlign(ui.Center).Margin(0, 0, 8, 0)
-		if aiButton(c, "ai-go-settings", tr("去设置"), true) {
-			r.aiOpenSettings()
-		}
+func (r *nativeReader) aiNoModel() {
+	ui.Column().Style(
+		s.Grow(1), s.Align(s.Center), s.Justify(s.Center),
+		s.Padding(0, 28, 60, 28), s.Gap(6),
+	).Children(func() {
+		ui.Icon(icons.Get("message-square-text")).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 4, 0))
+		ui.Text(tr("还没配好模型")).Style(s.FontSize(14), s.FontWeight(s.Medium))
+		ui.Text(aiHint(&aichat.Error{Kind: aichat.ErrConfig}, "")).Style(
+			s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted),
+			s.TextAlign(s.Center), s.Margin(0, 0, 8, 0),
+		)
+		aiButton("ai-go-settings", tr("去设置"), true, r.aiOpenSettings)
 	})
 }
 
@@ -93,20 +108,28 @@ func aiWhen(ms int64) string {
 	return at.Format("2006-01-02")
 }
 
-func (r *nativeReader) aiHeader(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) aiHeader() {
 	k := r.aiState()
-	ui.Row(c).FillWidth().Padding(10, 14, 10, 20).Gap(4).AlignItems(ui.Center).Children(func() {
-		conv := ui.ButtonBase(c.Key("ai-conv")).Padding(4, 8).Margin(0, 0, 0, -8).Radius(6).Gap(5).AlignItems(ui.Center).Shrink(1).Label(tr("切换对话"))
-		if conv.Hovered() {
-			conv.Background(t.SurfaceHover)
-		}
+	ui.Row().Style(s.Width(s.Fill), s.Padding(10, 14, 10, 20), s.Gap(4), s.Align(s.Center)).Children(func() {
+		conv := ui.ButtonBase().Key("ai-conv").Label(tr("切换对话")).Style(
+			s.Padding(4, 8), s.Margin(0, 0, 0, -8), s.Radius(6), s.Gap(5), s.Align(s.Center), s.Shrink(1),
+			hoverFade(s.Background(s.Palette.SurfaceHover)),
+		)
 		conv.Children(func() {
-			ui.Text(c, k.title()).FontSize(13).FontWeight(600).SingleLine().Shrink(1)
-			if n := len(k.convs); n > 0 {
-				ui.Text(c, aiConvCount(n)).FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum").Shrink(0)
-			}
-			ui.Icon(c, icons.Get("chevron-down")).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(func() string {
+				k.revSig.Get()
+				return k.title()
+			}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(1))
+			ui.Show(func() bool {
+				k.revSig.Get()
+				return len(k.convs) > 0
+			}, func() {
+				ui.Text(func() string {
+					k.revSig.Get()
+					return aiConvCount(len(k.convs))
+				}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"), s.NoShrink(true))
+			})
+			ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		})
 		conv.PopoverMenuButton(func(m *ui.Menu) {
 			for _, cv := range k.convs {
@@ -115,31 +138,28 @@ func (r *nativeReader) aiHeader(c *ui.Context) {
 					title = tr("未命名对话")
 				}
 				id := cv.ID
-				if m.Item(title).Checked(id == k.conv).Subtitle(aiWhen(cv.Updated)).Chosen() {
+				m.Item(title).Checked(id == k.conv).Subtitle(aiWhen(cv.Updated)).OnClick(func() {
 					r.aiOpenConv(id)
-				}
+				})
 			}
 			if len(k.convs) > 0 {
 				m.Separator()
 			}
-			if m.Item(tr("新对话")).Chosen() {
-				r.aiNewConv()
-			}
+			m.Item(tr("新对话")).OnClick(r.aiNewConv)
 			if k.conv != 0 {
-				if m.Item(tr("删除这段对话")).Danger().Chosen() {
-					r.aiDeleteConv(k.conv)
-				}
+				curConv := k.conv
+				m.Item(tr("删除这段对话")).Danger().OnClick(func() {
+					r.aiDeleteConv(curConv)
+				})
 			}
 		})
-		ui.Spacer(c)
-		nb := ui.ButtonBase(c.Key("ai-new")).Size(26, 26).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Label(tr("新对话")).Tooltip(tr("新对话"))
-		if nb.Hovered() {
-			nb.Background(t.SurfaceHover)
-		}
-		nb.Children(func() { ui.Icon(c, icons.Get("square-pen")).FontSize(15).TextColor(t.TextMuted) })
-		if nb.Clicked() {
-			r.aiNewConv()
-		}
+		ui.Spacer()
+		ui.ButtonBase().Key("ai-new").Label(tr("新对话")).Tooltip(tr("新对话")).OnClick(r.aiNewConv).Style(
+			s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+			hoverFade(s.Background(s.Palette.SurfaceHover)),
+		).Children(func() {
+			ui.Icon(icons.Get("square-pen")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		})
 	})
 }
 
@@ -162,44 +182,48 @@ func (r *nativeReader) aiAnnCount() int {
 	return len(r.aiAnnotations())
 }
 
-func (r *nativeReader) aiFresh(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) aiFresh() {
 	k := r.aiState()
-	ui.Column(c).Grow(1).Justify(ui.Center).Padding(0, 30, 20, 30).Gap(16).Children(func() {
-		ui.Column(c).Gap(4).Children(func() {
-			ui.Text(c, tr("问这篇文献")).Font(flowSerif).FontSize(20).FontWeight(600).LineHeight(1.4)
-			sub := tr("会带上全文；在正文里选一段再问，会一起带上。")
-			if n := r.aiAnnCount(); n > 0 && !k.noAnn {
-				sub = fmt.Sprintf(tr("会带上全文和你的 %d 条批注；在正文里选一段再问，会一起带上。"), n)
-			}
-			ui.Text(c, sub).FontSize(13).LineHeight(1.54).TextColor(t.TextMuted)
+	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Padding(0, 30, 20, 30), s.Gap(16)).Children(func() {
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Text(tr("问这篇文献")).Style(s.Font(flowSerif), s.FontSize(20), s.FontWeight(s.Semibold), s.LineHeight(1.4))
+			ui.Text(func() string {
+				k.revSig.Get()
+				r.wp3bSigs().rev.Get()
+				if n := r.aiAnnCount(); n > 0 && !k.noAnn {
+					return fmt.Sprintf(tr("会带上全文和你的 %d 条批注；在正文里选一段再问，会一起带上。"), n)
+				}
+				return tr("会带上全文；在正文里选一段再问，会一起带上。")
+			}).Style(s.FontSize(13), s.LineHeight(1.54), s.TextColor(s.Palette.TextMuted))
 		})
 		qs := make([]string, len(aiStarterQuestions))
 		for i, q := range aiStarterQuestions {
 			qs[i] = tr(q)
 		}
-		r.aiSuggestions(c, "ai-start", qs)
-		if k.err != nil {
-			r.aiErrorBlock(c)
-		}
+		r.aiSuggestions("ai-start", qs)
+		ui.Dynamic(func() {
+			k.revSig.Get()
+			if k.err != nil {
+				r.aiErrorBlock()
+			}
+		})
 	})
 }
 
-func (r *nativeReader) aiSuggestions(c *ui.Context, key string, qs []string) {
-	t := c.Theme()
-	ui.Column(c).Gap(7).AlignItems(ui.Start).Children(func() {
+func (r *nativeReader) aiSuggestions(key string, qs []string) {
+	ui.Column().Style(s.Gap(7), s.Align(s.Start)).Children(func() {
 		for i, q := range qs {
-			b := ui.ButtonBase(c.Key(fmt.Sprintf("%s-%d", key, i))).Height(32).Padding(0, 12).Radius(16).Gap(7).AlignItems(ui.Center).Border(1, t.Border).Background(t.Surface).Label(q).Shrink(1)
-			if b.Hovered() {
-				b.Background(t.SurfaceHover)
-			}
-			b.Children(func() {
-				ui.Icon(c, icons.Get("corner-down-right")).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-				ui.Text(c, q).FontSize(13).SingleLine().Shrink(1)
-			})
-			if b.Clicked() {
+			q := q
+			ui.ButtonBase().Key(fmt.Sprintf("%s-%d", key, i)).Label(q).OnClick(func() {
 				r.aiAsk(q)
-			}
+			}).Style(
+				s.Height(32), s.Padding(0, 12), s.Radius(16), s.Gap(7), s.Align(s.Center), s.Shrink(1),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface),
+				hoverFade(s.Background(s.Palette.SurfaceHover)),
+			).Children(func() {
+				ui.Icon(icons.Get("corner-down-right")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+				ui.Text(q).Style(s.FontSize(13), s.SingleLine(true), s.Shrink(1))
+			})
 		}
 	})
 }
@@ -210,74 +234,149 @@ const (
 	aiRowSug
 )
 
-func (r *nativeReader) aiThread(c *ui.Context) {
-	k := r.aiState()
-	run := k.run
-	busy := run != nil
-	lastAnswer := -1
-	for i, m := range k.msgs {
-		if m.Role == "assistant" {
-			lastAnswer = i
-		}
-	}
-	rows := make([]int, 0, len(k.msgs)+2)
-	for i := range k.msgs {
-		rows = append(rows, i)
-	}
-	var sugs []string
-	switch {
-	case busy:
-		rows = append(rows, aiRowLive)
-	case k.err != nil:
-		rows = append(rows, aiRowErr)
-	case k.rev == nil && lastAnswer >= 0 && lastAnswer == len(k.msgs)-1:
-		if _, sugs = aichat.SplitFollowUps(k.msgs[lastAnswer].Text); len(sugs) > 0 {
-			rows = append(rows, aiRowSug)
-		}
-	}
-	k.list.Key = func(i int) any {
-		if rows[i] < 0 {
-			return rows[i]
-		}
-		return k.msgs[rows[i]].ID
-	}
-	ui.List(c.Key("ai-thread"), &k.list, len(rows), func(i int) {
-		switch row := rows[i]; row {
-		case aiRowLive:
-			r.aiStreaming(c, run)
-		case aiRowErr:
-			r.aiErrorBlock(c)
-		case aiRowSug:
-			r.aiSuggestions(c, fmt.Sprintf("ai-sug-%d", k.msgs[lastAnswer].ID), sugs)
-		default:
-			if m := k.msgs[row]; m.Role == "user" {
-				r.aiUserTurn(c, m)
-			} else {
-				r.aiAnswer(c, row, m, row == lastAnswer && row == len(k.msgs)-1 && !busy)
-			}
-		}
-	}).Grow(1).FillWidth().Padding(6, 28, 10, 24).Gap(26).Justify(ui.End)
-	if k.status != "" {
-		ui.Text(c, k.status).FontSize(11).TextColor(c.Theme().TextMuted).Padding(2, 24).SingleLine()
-	}
+type aiThreadItem struct {
+	key        string
+	kind       int
+	idx        int
+	msg        store.AIMessage
+	last       bool
+	lastAnswer int64
+	sugsKey    string
 }
 
-func (r *nativeReader) aiUserTurn(c *ui.Context, m store.AIMessage) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-		ui.Column(c).MaxWidth(aiPaneWidth*0.74).Background(marginColor(t)).Radius(12).Padding(10, 14).Gap(7).Shrink(1).Children(func() {
-			if m.Quote != "" {
-				label, text := aiSplitQuote(m.Quote)
-				ui.Row(c).Gap(6).AlignItems(ui.Start).Children(func() {
-					ui.Icon(c, icons.Get("text-select")).FontSize(12).TextColor(t.TextMuted).Margin(2, 0, 0, 0).Shrink(0)
-					s := "「" + text + "」"
-					if label != "" {
-						s = "p." + label + s
-					}
-					ui.Text(c, s).FontSize(12).LineHeight(1.42).TextColor(t.TextMuted).MaxLines(2).Shrink(1)
+func (r *nativeReader) aiStepReveal(c *ui.Context) bool {
+	k := r.aiState()
+	rv := k.rev
+	if rv == nil {
+		return false
+	}
+	src := ""
+	if k.run != nil {
+		src, _ = aichat.SplitFollowUps(k.run.partial.String())
+	} else if rv.msg != 0 {
+		for _, m := range k.msgs {
+			if m.ID == rv.msg {
+				src, _ = aichat.SplitFollowUps(m.Text)
+				break
+			}
+		}
+	}
+	if src == "" && k.run == nil {
+		k.rev = nil
+		k.bump()
+		return false
+	}
+	_, more := rv.stepAt(c.Now(), c.Preferences().ReduceMotion, src)
+	k.bumpStream()
+	if !more && k.run == nil && rv.msg != 0 {
+		k.rev = nil
+		k.bump()
+		return false
+	}
+	return more || k.run != nil
+}
+
+func (r *nativeReader) aiThread(c *ui.Context) {
+	k := r.aiState()
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		return r.aiStepReveal(c)
+	})
+	ui.Watch(func() int {
+		return k.revSig.Get() + k.streamSig.Get()
+	}, func(_, _ int) {
+		if k.rev != nil || k.run != nil {
+			loop.Start()
+		}
+	})
+
+	rowsMemo := ui.NewMemoFunc(func() []aiThreadItem {
+		k.revSig.Get()
+		run := k.run
+		busy := run != nil
+		lastAnswer := -1
+		for i, m := range k.msgs {
+			if m.Role == "assistant" {
+				lastAnswer = i
+			}
+		}
+		items := make([]aiThreadItem, 0, len(k.msgs)+2)
+		for i, m := range k.msgs {
+			isLast := i == lastAnswer && i == len(k.msgs)-1 && !busy
+			key := fmt.Sprintf("m:%d:%t:%s", m.ID, isLast, m.Text)
+			items = append(items, aiThreadItem{
+				key:  key,
+				kind: 0,
+				idx:  i,
+				msg:  m,
+				last: isLast,
+			})
+		}
+		switch {
+		case busy:
+			items = append(items, aiThreadItem{key: "live", kind: aiRowLive})
+		case k.err != nil:
+			items = append(items, aiThreadItem{key: fmt.Sprintf("err:%v", k.err), kind: aiRowErr})
+		case k.rev == nil && lastAnswer >= 0 && lastAnswer == len(k.msgs)-1:
+			if _, sugs := aichat.SplitFollowUps(k.msgs[lastAnswer].Text); len(sugs) > 0 {
+				items = append(items, aiThreadItem{
+					key:        fmt.Sprintf("sug:%d", k.msgs[lastAnswer].ID),
+					kind:       aiRowSug,
+					lastAnswer: k.msgs[lastAnswer].ID,
+					sugsKey:    strings.Join(sugs, "\x00"),
 				})
 			}
-			ui.Text(c, m.Text).FontSize(14).LineHeight(1.5).Selectable()
+		}
+		return items
+	}, nil)
+
+	ui.List(rowsMemo, func(it aiThreadItem) string { return it.key }, func(it aiThreadItem, _ ui.ListRow) {
+		switch it.kind {
+		case aiRowLive:
+			r.aiStreaming(c)
+		case aiRowErr:
+			r.aiErrorBlock()
+		case aiRowSug:
+			sugs := strings.Split(it.sugsKey, "\x00")
+			r.aiSuggestions(fmt.Sprintf("ai-sug-%d", it.lastAnswer), sugs)
+		default:
+			if it.msg.Role == "user" {
+				r.aiUserTurn(it.msg)
+			} else {
+				r.aiAnswer(c, it.idx, it.msg, it.last)
+			}
+		}
+	}).FollowEnd().FollowAnimation(ui.Smooth).Style(
+		s.Grow(1), s.Width(s.Fill), s.Padding(6, 28, 10, 24), s.Gap(26), s.Justify(s.End),
+	).Key("ai-thread")
+	ui.Show(func() bool {
+		k.revSig.Get()
+		return k.status != ""
+	}, func() {
+		ui.Text(func() string {
+			k.revSig.Get()
+			return k.status
+		}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(2, 24), s.SingleLine(true))
+	})
+}
+
+func (r *nativeReader) aiUserTurn(m store.AIMessage) {
+	ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+		ui.Column().Style(
+			s.MaxWidth(aiPaneWidth*0.74), s.Background(marginStyle.Margin),
+			s.Radius(12), s.Padding(10, 14), s.Gap(7), s.Shrink(1),
+		).Children(func() {
+			if m.Quote != "" {
+				label, text := aiSplitQuote(m.Quote)
+				ui.Row().Style(s.Gap(6), s.Align(s.Start)).Children(func() {
+					ui.Icon(icons.Get("text-select")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+					txt := "「" + text + "」"
+					if label != "" {
+						txt = "p." + label + txt
+					}
+					ui.Text(txt).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.MaxLines(2), s.Shrink(1))
+				})
+			}
+			ui.Text(m.Text).Selectable().Style(s.FontSize(14), s.LineHeight(1.5))
 		})
 	})
 }
@@ -286,7 +385,7 @@ func (r *nativeReader) aiMarkdownFor(c *ui.Context, key string, caret bool) *aiM
 	return &aiMarkdown{
 		key: key, size: 14, line: 23, gap: 10, caret: caret,
 		onPage: r.aiJump,
-		onCopy: func(s string) { c.WriteClipboard(s) },
+		onCopy: func(txt string) { c.Clipboard().SetText(txt) },
 		pageOK: func(l string) bool { _, ok := r.aiPageIndex(l); return ok },
 	}
 }
@@ -306,135 +405,148 @@ func (r *nativeReader) aiModelIcon(model string) string {
 	return aiicons.ForModel(model)
 }
 
-func (r *nativeReader) aiWho(c *ui.Context, model, state string) {
-	t := c.Theme()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		aiicons.Show(c, r.aiModelIcon(model), 16)
-		ui.Text(c, model).FontSize(12).FontWeight(500)
+func (r *nativeReader) aiWho(model, state string) {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		aiicons.Show(r.aiModelIcon(model), 16)
+		ui.Text(model).Style(s.FontSize(12), s.FontWeight(s.Medium))
 		if state != "" {
-			ui.Text(c, "· "+state).FontSize(12).TextColor(t.TextMuted)
+			ui.Text("· " + state).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }
 
 func (r *nativeReader) aiAnswer(c *ui.Context, i int, m store.AIMessage, last bool) {
-	t := c.Theme()
 	k := r.aiState()
-	body, _ := aichat.SplitFollowUps(m.Text)
+	fullBody, _ := aichat.SplitFollowUps(m.Text)
 	quote := ""
-	if i > 0 && k.msgs[i-1].Role == "user" {
+	if i > 0 && i-1 < len(k.msgs) && k.msgs[i-1].Role == "user" {
 		quote = k.msgs[i-1].Quote
 	}
-	revealing := false
-	if rv := k.rev; rv != nil && rv.msg == m.ID {
-		if body, revealing = rv.step(c, body); revealing {
-			c.Invalidate()
-		} else {
-			k.rev = nil
-		}
-	}
-	col := ui.Column(c.Key(fmt.Sprintf("ai-ans-%d", m.ID))).FillWidth().Gap(10)
-	hovered := col.Hovered()
+	hovered := ui.NewSignal(false)
+	col := ui.Column().Key(fmt.Sprintf("ai-ans-%d", m.ID)).
+		OnHover(func(in bool) { hovered.Set(in) }).
+		Style(s.Width(s.Fill), s.Gap(10))
 	col.Children(func() {
 		if m.Model != "" {
-			r.aiWho(c, m.Model, "")
+			r.aiWho(m.Model, "")
 		}
-		r.aiMarkdownFor(c, fmt.Sprintf("ai-md-%d", m.ID), revealing).render(c, k.markdown(body))
-		row := ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Margin(0, 0, 0, -7)
-		if revealing {
-			row.Opacity(0)
-		}
-		if !hovered && !last {
-			row.Opacity(0)
-		}
+		ui.Dynamic(func() {
+			k.streamSig.Get()
+			k.revSig.Get()
+			body := fullBody
+			revealing := false
+			if rv := k.rev; rv != nil && rv.msg == m.ID {
+				body, revealing = rv.peek(fullBody)
+			}
+			r.aiMarkdownFor(c, fmt.Sprintf("ai-md-%d", m.ID), revealing).render(k.markdown(body))
+		})
+		row := ui.Row().Style(
+			s.Width(s.Fill), s.Gap(2), s.Align(s.Center), s.Margin(0, 0, 0, -7),
+			s.Dynamic(func() s.Attr {
+				k.streamSig.Get()
+				k.revSig.Get()
+				revealing := false
+				if rv := k.rev; rv != nil && rv.msg == m.ID {
+					_, revealing = rv.peek(fullBody)
+				}
+				if revealing || (!hovered.Get() && !last) {
+					return s.Opacity(0)
+				}
+				return s.Attr{}
+			}),
+		)
 		row.Children(func() {
-			if r.aiAct(c, fmt.Sprintf("ai-copy-%d", m.ID), "copy", tr("复制")) {
-				c.WriteClipboard(body)
+			r.aiAct(fmt.Sprintf("ai-copy-%d", m.ID), "copy", tr("复制"), func() {
+				c.Clipboard().SetText(fullBody)
 				k.status = tr("已复制")
+				k.bump()
+			})
+			if last {
+				r.aiAct(fmt.Sprintf("ai-retry-%d", m.ID), "rotate-ccw", tr("重试"), r.aiRetry)
 			}
-			if last && r.aiAct(c, fmt.Sprintf("ai-retry-%d", m.ID), "rotate-ccw", tr("重试")) {
-				r.aiRetry()
+			if !r.opts.ReadOnly {
+				r.aiAct(fmt.Sprintf("ai-annot-%d", m.ID), "highlighter", tr("存成批注"), func() {
+					r.aiSaveAnnotation(m, quote)
+				})
 			}
-			if !r.opts.ReadOnly && r.aiAct(c, fmt.Sprintf("ai-annot-%d", m.ID), "highlighter", tr("存成批注")) {
-				r.aiSaveAnnotation(m, quote)
-			}
-			ui.Spacer(c)
+			ui.Spacer()
 			meta := m.Model
 			if d, ok := k.took[m.ID]; ok {
 				meta += fmt.Sprintf(tr(" · %d 秒"), int(d.Seconds()+0.5))
 			}
-			ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+			ui.Text(meta).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"), s.SingleLine(true))
 		})
 	})
 }
 
-func (r *nativeReader) aiAct(c *ui.Context, key, icon, label string) bool {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Height(26).Padding(0, 7).Radius(6).Gap(4).AlignItems(ui.Center).Label(label)
-	fg := t.TextMuted
-	if b.Hovered() {
-		b.Background(t.SurfaceHover)
-		fg = t.Text
-	}
-	b.Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(14).TextColor(fg)
-		ui.Text(c, label).FontSize(12).TextColor(fg)
+func (r *nativeReader) aiAct(key, icon, label string, onClick func()) {
+	ui.ButtonBase().Key(key).Label(label).OnClick(onClick).Style(
+		s.Height(26), s.Padding(0, 7), s.Radius(6), s.Gap(4), s.Align(s.Center),
+		s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+	).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(14))
+		ui.Text(label).Style(s.FontSize(12))
 	})
-	return b.Clicked()
 }
 
-func (r *nativeReader) aiStreaming(c *ui.Context, run *aiRun) {
+func (r *nativeReader) aiStreaming(c *ui.Context) {
 	k := r.aiState()
-	partial, model := run.partial.String(), run.model
-	state := tr("正在写…")
-	if run.phase == aiReading {
-		state = tr("正在读全文…")
-	}
-	body, _ := aichat.SplitFollowUps(partial)
-	if k.rev != nil {
-		var more bool
-		if body, more = k.rev.step(c, body); more {
-			c.Invalidate()
-		}
-	}
-	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		r.aiWho(c, model, state)
-		if strings.TrimSpace(body) == "" {
-			ui.Text(c, "▍").FontSize(14).TextColor(c.Theme().Accent)
+	ui.Dynamic(func() {
+		k.streamSig.Get()
+		k.revSig.Get()
+		run := k.run
+		if run == nil {
 			return
 		}
-		r.aiMarkdownFor(c, "ai-md-live", true).render(c, k.markdown(body))
+		partial, model := run.partial.String(), run.model
+		state := tr("正在写…")
+		if run.phase == aiReading {
+			state = tr("正在读全文…")
+		}
+		body, _ := aichat.SplitFollowUps(partial)
+		if k.rev != nil {
+			body, _ = k.rev.peek(body)
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+			r.aiWho(model, state)
+			if strings.TrimSpace(body) == "" {
+				ui.Text("▍").Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+				return
+			}
+			r.aiMarkdownFor(c, "ai-md-live", true).render(k.markdown(body))
+		})
 	})
 }
 
-func (r *nativeReader) aiErrorBlock(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) aiErrorBlock() {
 	k := r.aiState()
+	if k.err == nil {
+		return
+	}
 	var e *aichat.Error
 	if !errors.As(k.err, &e) {
 		e = &aichat.Error{Kind: aichat.ErrNetwork, Err: k.err}
 	}
-	ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Start).Children(func() {
-		ui.Icon(c, icons.Get("circle-alert")).FontSize(15).TextColor(t.Warning).Margin(2, 0, 0, 0).Shrink(0)
-		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-			ui.Text(c, aiErrTitle(e)).FontSize(13).FontWeight(500)
-			ui.Text(c, aiHint(e, k.errHost)).FontSize(12).LineHeight(1.42).TextColor(t.TextMuted).Margin(0, 0, 6, 0)
-			ui.Row(c).Gap(6).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(9), s.Align(s.Start)).Children(func() {
+		ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(15), s.TextColor(s.Palette.Warning), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(2)).Children(func() {
+			ui.Text(aiErrTitle(e)).Style(s.FontSize(13), s.FontWeight(s.Medium))
+			ui.Text(aiHint(e, k.errHost)).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 6, 0))
+			ui.Row().Style(s.Gap(6)).Children(func() {
 				switch e.Kind {
 				case aichat.ErrConfig, aichat.ErrAuth:
-					if aiButton(c, "ai-err-settings", tr("去设置"), false) {
-						r.aiOpenSettings()
-					}
-					if e.Kind == aichat.ErrAuth && aiButton(c, "ai-err-retry", tr("重试"), false) {
-						r.aiRetry()
+					aiButton("ai-err-settings", tr("去设置"), false, r.aiOpenSettings)
+					if e.Kind == aichat.ErrAuth {
+						aiButton("ai-err-retry", tr("重试"), false, r.aiRetry)
 					}
 				default:
-					if aiButton(c, "ai-err-retry", tr("重试"), false) {
-						r.aiRetry()
-					}
-					if alt, ok := r.aiAltModel(); ok && aiButton(c, "ai-err-alt", fmt.Sprintf(tr("换成 %s"), alt.model), false) {
-						r.aiSetModel(alt.provider, alt.model)
-						r.aiRetry()
+					aiButton("ai-err-retry", tr("重试"), false, r.aiRetry)
+					if alt, ok := r.aiAltModel(); ok {
+						aiButton("ai-err-alt", fmt.Sprintf(tr("换成 %s"), alt.model), false, func() {
+							r.aiSetModel(alt.provider, alt.model)
+							r.aiRetry()
+						})
 					}
 				}
 			})
@@ -468,103 +580,150 @@ func (r *nativeReader) aiSetModel(provider, model string) {
 	}
 }
 
-func (r *nativeReader) aiChip(c *ui.Context, key, icon, label, tip string, closable bool) (closed bool) {
-	t := c.Theme()
-	ui.Row(c).Height(22).Padding(0, 4, 0, 7).Radius(6).Gap(4).AlignItems(ui.Center).Background(marginColor(t)).Border(1, t.Border).Shrink(1).Tooltip(tip).Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(12).TextColor(t.TextMuted).Shrink(0)
-		ui.Text(c, label).FontSize(11.5).SingleLine().Shrink(1).Margin(0, 3, 0, 0)
-		if !closable {
+func (r *nativeReader) aiChip(key, icon, label, tip string, onClose func()) {
+	ui.Row().Tooltip(tip).Style(
+		s.Height(22), s.Padding(0, 4, 0, 7), s.Radius(6), s.Gap(4), s.Align(s.Center),
+		s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Shrink(1),
+	).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		ui.Text(label).Style(s.FontSize(11.5), s.SingleLine(true), s.Shrink(1), s.Margin(0, 3, 0, 0))
+		if onClose == nil {
 			return
 		}
-		x := ui.ButtonBase(c.Key(key)).Size(16, 16).Radius(4).AlignItems(ui.Center).Justify(ui.Center).Label(tr("去掉"))
-		fg := t.TextMuted
-		if x.Hovered() {
-			x.Background(t.SurfacePressed)
-			fg = t.Text
-		}
-		x.Children(func() { ui.Icon(c, icons.Get("x")).FontSize(11).TextColor(fg) })
-		closed = x.Clicked()
+		ui.ButtonBase().Key(key).Label(tr("去掉")).OnClick(onClose).Style(
+			s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
+			s.TextColor(s.Palette.TextMuted),
+			s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
+		).Children(func() {
+			ui.Icon(icons.Get("x")).Style(s.FontSize(11))
+		})
 	})
-	return closed
 }
 
-func (r *nativeReader) aiComposer(c *ui.Context) {
-	t := c.Theme()
+var aiComposerShadow = s.LightDark(
+	marginLight.Ink.Alpha(0.04),
+	marginDark.Ink.Alpha(0.04),
+)
+
+func (r *nativeReader) aiComposer() {
 	k := r.aiState()
-	busy := k.run != nil
-	ui.Column(c).FillWidth().Padding(6, 20, 14, 20).Shrink(0).Children(func() {
-		box := ui.Column(c).FillWidth().Radius(14).Padding(10, 10, 8, 12).Gap(8).Background(t.Surface).Border(1, t.Border).Shadow(0, 1, 2, 0, t.Text.Alpha(0.04))
+	focused := ui.NewSignal(false)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(6, 20, 14, 20), s.NoShrink(true)).Children(func() {
+		box := ui.Column().Style(
+			s.Width(s.Fill), s.Radius(14), s.Padding(10, 10, 8, 12), s.Gap(8),
+			s.Background(s.Palette.Surface),
+			s.Dynamic(func() s.Attr {
+				if focused.Get() {
+					return s.Of(
+						s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.55)),
+						s.Shadow(s.BoxShadow{Spread: 3, Color: s.Palette.Accent.Alpha(0.12)}),
+					)
+				}
+				return s.Of(
+					s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: aiComposerShadow}),
+				)
+			}),
+		)
 		box.Children(func() {
-			ui.Row(c).FillWidth().Gap(5).Wrap().Children(func() {
-				r.aiChip(c, "ai-chip-full", "file-text", tr("全文"), tr("全文总会带上"), false)
-				if n := r.aiAnnCount(); n > 0 {
-					label := fmt.Sprintf(tr("批注 %d 条"), n)
-					if k.noAnn {
-						b := ui.ButtonBase(c.Key("ai-chip-ann-on")).Height(22).Padding(0, 7).Radius(6).Gap(4).AlignItems(ui.Center).Border(1, t.Border).BorderStyle(ui.BorderDashed).Label(label).Tooltip(tr("带上批注"))
-						b.Children(func() {
-							ui.Icon(c, icons.Get("plus")).FontSize(12).TextColor(t.TextMuted)
-							ui.Text(c, label).FontSize(11.5).TextColor(t.TextMuted)
-						})
-						if b.Clicked() {
-							k.noAnn = false
+			ui.Dynamic(func() {
+				k.revSig.Get()
+				r.wp3bSigs().rev.Get()
+				ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Wrap(true)).Children(func() {
+					r.aiChip("ai-chip-full", "file-text", tr("全文"), tr("全文总会带上"), nil)
+					if n := r.aiAnnCount(); n > 0 {
+						label := fmt.Sprintf(tr("批注 %d 条"), n)
+						if k.noAnn {
+							ui.ButtonBase().Key("ai-chip-ann-on").Label(label).Tooltip(tr("带上批注")).OnClick(func() {
+								k.noAnn = false
+								k.bump()
+							}).Style(
+								s.Height(22), s.Padding(0, 7), s.Radius(6), s.Gap(4), s.Align(s.Center),
+								s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.BorderStyle(s.Dashed),
+							).Children(func() {
+								ui.Icon(icons.Get("plus")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+								ui.Text(label).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+							})
+						} else {
+							r.aiChip("ai-chip-ann", "highlighter", label, tr("你在这篇里的批注"), func() {
+								k.noAnn = true
+								k.bump()
+							})
 						}
-					} else if r.aiChip(c, "ai-chip-ann", "highlighter", label, tr("你在这篇里的批注"), true) {
-						k.noAnn = true
 					}
-				}
-				if sel, _ := r.aiSelection(); sel != "" && k.noSel != sel {
-					short := sel
-					if utf8Len(short) > 14 {
-						short = string([]rune(short)[:14]) + "…"
+					if sel, _ := r.aiSelection(); sel != "" && k.noSel != sel {
+						short := sel
+						if utf8Len(short) > 14 {
+							short = string([]rune(short)[:14]) + "…"
+						}
+						r.aiChip("ai-chip-sel", "text-select", fmt.Sprintf(tr("选中「%s」"), short), sel, func() {
+							k.noSel = sel
+							k.bump()
+						})
 					}
-					if r.aiChip(c, "ai-chip-sel", "text-select", fmt.Sprintf(tr("选中「%s」"), short), sel, true) {
-						k.noSel = sel
-					}
-				}
+				})
 			})
-			ph := tr("接着问…")
-			if k.conv == 0 {
-				ph = tr("问点什么…")
-			}
-			in := ui.TextAreaBase(c.Key("ai-input"), &k.input).FillWidth().Lines(2, 8).FontSize(14).LineHeight(1.5).Placeholder(ph).Label(tr("提问")).Padding(0, 2)
-			in.OnTextKey(func(e ui.TextKey) bool {
-				if e.Key == ui.KeyEnter && e.Mods == 0 {
-					r.aiAsk(k.input)
-					return true
-				}
-				return false
-			})
-			if in.Focused() {
-				box.Border(1, t.Accent.Alpha(0.55)).Shadow(0, 0, 0, 3, t.Accent.Alpha(0.12))
-			}
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				r.aiModelChip(c)
-				ui.Spacer(c)
-				send := ui.ButtonBase(c.Key("ai-send")).Size(30, 30).Radius(15).AlignItems(ui.Center).Justify(ui.Center)
-				switch {
-				case busy:
-					send.Background(t.Text).Label(tr("停下")).Tooltip(tr("停下"))
-					send.Children(func() { ui.Icon(c, icons.Get("square")).FontSize(11).TextColor(t.Background) })
-					if send.Clicked() {
-						r.aiStop()
+			ui.TextAreaBase(k.inputSig).
+				Lines(2, 8).
+				Placeholder(func() string {
+					k.revSig.Get()
+					if k.conv == 0 {
+						return tr("问点什么…")
 					}
-				case strings.TrimSpace(k.input) == "":
-					send.Background(t.SurfacePressed).Label(tr("发送")).Disabled(true)
-					send.Children(func() { ui.Icon(c, icons.Get("arrow-up")).FontSize(15).TextColor(t.TextMuted) })
-				default:
-					bg := t.Accent
-					if send.Hovered() {
-						bg = t.AccentHover
+					return tr("接着问…")
+				}).
+				OnTextKey(func(e ui.TextKey) bool {
+					if e.Key == ui.KeyEnter && e.Mods == 0 {
+						r.aiAsk(k.inputSig.Peek())
+						return true
 					}
-					send.Background(bg).Label(tr("发送")).Tooltip(tr("发送"))
-					send.Children(func() { ui.Icon(c, icons.Get("arrow-up")).FontSize(15).TextColor(t.AccentText) })
-					if send.Clicked() {
-						r.aiAsk(k.input)
+					return false
+				}).
+				Key("ai-input").
+				Label(tr("提问")).
+				OnFocus(func(in bool) { focused.Set(in) }).
+				Style(s.Width(s.Fill), s.FontSize(14), s.LineHeight(1.5), s.Padding(0, 2))
+
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+				r.aiModelChip()
+				ui.Spacer()
+				ui.Dynamic(func() {
+					k.revSig.Get()
+					busy := k.run != nil
+					empty := strings.TrimSpace(k.inputSig.Get()) == ""
+					switch {
+					case busy:
+						ui.ButtonBase().Key("ai-send").Label(tr("停下")).Tooltip(tr("停下")).OnClick(r.aiStop).Style(
+							s.Width(30), s.Height(30), s.Radius(15), s.Align(s.Center), s.Justify(s.Center),
+							s.Background(s.Palette.Text),
+						).Children(func() {
+							ui.Icon(icons.Get("square")).Style(s.FontSize(11), s.TextColor(s.Palette.Background))
+						})
+					case empty:
+						ui.ButtonBase().Key("ai-send").Label(tr("发送")).Disabled(true).Style(
+							s.Width(30), s.Height(30), s.Radius(15), s.Align(s.Center), s.Justify(s.Center),
+							s.Background(s.Palette.SurfacePressed),
+						).Children(func() {
+							ui.Icon(icons.Get("arrow-up")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+						})
+					default:
+						ui.ButtonBase().Key("ai-send").Label(tr("发送")).Tooltip(tr("发送")).OnClick(func() {
+							r.aiAsk(k.inputSig.Peek())
+						}).Style(
+							s.Width(30), s.Height(30), s.Radius(15), s.Align(s.Center), s.Justify(s.Center),
+							s.Background(s.Palette.Accent),
+							hoverFade(s.Background(s.Palette.AccentHover)),
+						).Children(func() {
+							ui.Icon(icons.Get("arrow-up")).Style(s.FontSize(15), s.TextColor(s.Palette.AccentText))
+						})
 					}
-				}
+				})
 			})
 		})
-		ui.Text(c, tr("回答可能出错，引用的页码点了可以核对原文")).FontSize(10.5).TextColor(t.TextMuted).TextAlign(ui.Center).FillWidth().Margin(8, 0, 0, 0)
+		ui.Text(tr("回答可能出错，引用的页码点了可以核对原文")).Style(
+			s.FontSize(10.5), s.TextColor(s.Palette.TextMuted),
+			s.TextAlign(s.Center), s.Width(s.Fill), s.Margin(8, 0, 0, 0),
+		)
 	})
 }
 

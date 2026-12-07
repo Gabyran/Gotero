@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -13,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/icons"
@@ -43,6 +42,7 @@ func (t *readerTab) closeReader() {
 		t.bi = nil
 	}
 	if t.r != nil {
+		wp3bDropExtra(t.r)
 		t.r.close()
 		t.r = nil
 	}
@@ -92,6 +92,30 @@ type readerTabs struct {
 	libType      string
 	freeMu       sync.Mutex
 	freeTimer    *time.Timer
+
+	sigOnce       sync.Once
+	revSig        *ui.Signal[int]
+	groupDraftSig *ui.Signal[string]
+}
+
+func (ts *readerTabs) initSigs() {
+	ts.sigOnce.Do(func() {
+		ts.revSig = ui.NewSignal(0)
+		ts.groupDraftSig = ui.NewSignal(ts.groupDraft)
+	})
+}
+
+func (ts *readerTabs) bump() {
+	if ts.revSig != nil {
+		bumpRev(ts.revSig)
+	}
+}
+
+func (a *App) bumpTabs() {
+	a.tabs().bump()
+	if a.tabs().mgr.revSig != nil {
+		bumpRev(a.tabs().mgr.revSig)
+	}
 }
 
 func (a *App) sharedReaderPool(poolMB int) *nreader.Pool {
@@ -177,90 +201,159 @@ func (a *App) tabIndex(tab *readerTab) int {
 	return -1
 }
 
-func (a *App) rootView(c *ui.Context) {
+type rootBodyMode struct {
+	migrating bool
+	kind      string // "lib", "placeholder", "flow", "bi", "pdf"
+	key       string
+	biMode    biMode
+}
+
+func (a *App) currentRootMode() rootBodyMode {
 	if a.st == nil {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, tr("正在迁移…")).TextColor(c.Theme().TextMuted)
-		})
-		return
+		return rootBodyMode{migrating: true}
 	}
-	a.tabShortcuts(c)
 	tab := a.tabs().cur
-	if tab != nil && !tab.loaded() {
-		if a.tabPainted {
-			a.selectTab(tab)
-		} else {
-			a.tabPainted = true
-			a.invalidate()
-			ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-				a.tabChrome(c, func() {
-					ui.Box(c).Grow(1).Fill()
-				})
-			})
-			return
-		}
+	if tab == nil {
+		return rootBodyMode{kind: "lib"}
 	}
-	if tab == nil || !tab.loaded() {
-		a.view(c)
-		return
+	if !tab.loaded() {
+		return rootBodyMode{kind: "placeholder", key: tab.key}
 	}
 	if tab.flow != nil {
-		ui.Column(c).Fill().ObserveInput(a.heatTouch).Children(func() {
-			a.tabChrome(c, func() {
-				if a.tabs().cur != tab || tab.flow == nil {
-					a.invalidate()
-					return
-				}
-				ui.Column(c).Grow(1).Key(tab.key).Children(func() { tab.flow.view(c) })
-				a.styleInstallDialog(c)
-				a.heatTabTick(c, tab)
-			})
-			a.updateToast(c)
-		})
-		return
+		return rootBodyMode{kind: "flow", key: tab.key}
 	}
 	if tab.bi != nil && tab.bi.mode != biModePDF {
-		ui.Column(c).Fill().ObserveInput(a.heatTouch).Children(func() {
-			a.tabChrome(c, func() {
-				if a.tabs().cur != tab || tab.bi == nil {
-					a.invalidate()
-					return
-				}
-				ui.Column(c).Grow(1).Key(tab.key + "#bi").Children(func() { tab.bi.view(c) })
-				a.styleInstallDialog(c)
-			})
-			a.updateToast(c)
-		})
-		return
+		return rootBodyMode{kind: "bi", key: tab.key, biMode: tab.bi.mode}
 	}
-	tab.r.shortcuts(c)
-	ui.Column(c).Fill().ObserveInput(a.heatTouch).Children(func() {
-		a.tabChrome(c, func() {
-			if a.tabs().cur != tab || tab.r == nil {
-				a.invalidate()
+	if tab.r != nil {
+		return rootBodyMode{kind: "pdf", key: tab.key}
+	}
+	return rootBodyMode{kind: "lib"}
+}
+
+func (a *App) rootView() {
+	ts := a.tabs()
+	ts.initSigs()
+	c := ui.Current()
+	a.useTheme()
+	a.langScope(func() {
+		a.tabShortcuts()
+		ui.DynamicOn(func() rootBodyMode {
+			ts.revSig.Get()
+			a.sig().prefsRev.Get()
+			return a.currentRootMode()
+		}, func(mode rootBodyMode) {
+			if mode.migrating {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text(tr("正在迁移…")).Style(s.TextColor(s.Palette.TextMuted))
+				})
 				return
 			}
-			ui.Column(c).Grow(1).Key(tab.key).Children(func() { tab.r.view(c) })
-			a.styleInstallDialog(c)
-			a.heatTabTick(c, tab)
+			tab := ts.cur
+			if mode.kind == "placeholder" && tab != nil && !tab.loaded() {
+				if a.tabPainted {
+					c.Post(func() {
+						if ts.cur == tab && !tab.loaded() {
+							a.selectTab(tab)
+						}
+					})
+				} else {
+					a.tabPainted = true
+					c.Post(func() {
+						if ts.cur == tab && !tab.loaded() {
+							a.selectTab(tab)
+						}
+					})
+				}
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background),
+				).Children(func() {
+					a.tabChrome(func() {
+						ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
+					})
+				})
+				return
+			}
+			if mode.kind == "lib" || tab == nil || !tab.loaded() {
+				a.rootLibraryView()
+				return
+			}
+			if mode.kind == "flow" && tab.flow != nil {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
+					a.tabChrome(func() {
+						ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+							tab.flow.view()
+						})
+						a.styleInstallDialog()
+						a.heatTabTick(tab)
+					})
+					a.updateToast()
+				})
+				return
+			}
+			if mode.kind == "bi" && tab.bi != nil {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
+					a.tabChrome(func() {
+						ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+							tab.bi.view()
+						})
+						a.styleInstallDialog()
+					})
+					a.updateToast()
+				})
+				return
+			}
+			if tab.r != nil {
+				tab.r.shortcuts()
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
+					a.tabChrome(func() {
+						ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+							tab.r.view()
+						})
+						a.styleInstallDialog()
+						a.heatTabTick(tab)
+					})
+					a.updateToast()
+				})
+			}
 		})
-		a.updateToast(c)
 	})
 }
 
-func (a *App) tabShortcuts(c *ui.Context) {
-	ts := a.tabs()
-	c.OnShortcut(ui.Cmd, ui.KeyComma, a.triggerSettings)
-	c.OnShortcut(ui.Cmd, ui.KeyW, a.closeActiveTab)
-	c.OnShortcut(ui.Cmd, ui.KeyP, a.printReader)
-	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyT, a.undoCloseTab)
-	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyM, a.openTabManager)
-	if len(ts.list) == 0 {
-		return
+func (a *App) rootLibraryView() {
+	if !a.painted {
+		a.painted = true
+		tracef("first frame")
 	}
+	ui.Shortcut(ui.Cmd, ui.KeyK, a.openCommands)
+	ui.Shortcut(ui.Cmd, ui.KeyF, a.focusSearch)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyF, func() { a.openAdvanced("") })
+	ui.Shortcut(ui.Cmd|ui.Alt, ui.KeyF, a.togglePanel)
+	ui.Shortcut(ui.Cmd, ui.KeyO, a.openSelected)
+	a.bindKeyShortcuts()
+	a.xpiFrame()
+	a.tabChrome(a.mainBody)
+	a.searchModals()
+	a.trEditDialog()
+	a.updateToast()
+}
+
+func (a *App) tabShortcuts() {
+	ts := a.tabs()
+	ui.Shortcut(ui.Cmd, ui.KeyComma, a.triggerSettings)
+	ui.Shortcut(ui.Cmd, ui.KeyW, a.closeActiveTab)
+	ui.Shortcut(ui.Cmd, ui.KeyP, a.printReader)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyT, a.undoCloseTab)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, a.openTabManager)
 	for i := 1; i <= 9; i++ {
 		n := i
-		c.OnShortcut(ui.Cmd, ui.Key1+ui.Key(i-1), func() {
+		ui.Shortcut(ui.Cmd, ui.Key1+ui.Key(i-1), func() {
+			if len(ts.list) == 0 {
+				return
+			}
 			switch {
 			case n == 1:
 				a.selectTab(nil)
@@ -271,8 +364,16 @@ func (a *App) tabShortcuts(c *ui.Context) {
 			}
 		})
 	}
-	c.OnShortcut(ui.Ctrl, ui.KeyTab, func() { a.cycleTab(1) })
-	c.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { a.cycleTab(-1) })
+	ui.Shortcut(ui.Ctrl, ui.KeyTab, func() {
+		if len(ts.list) > 0 {
+			a.cycleTab(1)
+		}
+	})
+	ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() {
+		if len(ts.list) > 0 {
+			a.cycleTab(-1)
+		}
+	})
 }
 
 func (a *App) cycleTab(dir int) {
@@ -287,61 +388,143 @@ func (a *App) cycleTab(dir int) {
 	a.selectTab(all[(i+dir+len(all))%len(all)])
 }
 
-func (a *App) tabStrip(c *ui.Context) {
+func (a *App) tabStrip() {
 	ts := a.tabs()
-	t := c.Theme()
+	ts.initSigs()
+	c := ui.Current()
 	bar := c.TitleBar()
-	ui.Row(c).Height(max(bar.Height, 36)).Padding(0, bar.Right+8, 0, bar.Left+8).Gap(4).AlignItems(ui.Center).
-		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).DragWindow().Label(tr("标签栏")).Children(func() {
-		a.tabButton(c, nil, -1)
-		for i, tab := range ts.list {
-			a.tabButton(c, tab, i)
-		}
-		ui.Spacer(c)
+	ui.Row().Label(tr("标签栏")).DragWindow().Style(
+		s.Gap(4), s.Align(s.Center),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		s.Dynamic(func() s.Attr {
+			b := bar.Get()
+			return s.Of(s.Height(max(b.Height, 36)), s.Padding(0, b.Right+8, 0, b.Left+8))
+		}),
+	).Children(func() {
+		a.tabButton(nil)
+		tabsMemo := ui.NewMemoFunc(func() []*readerTab {
+			ts.revSig.Get()
+			return append([]*readerTab(nil), ts.list...)
+		}, nil)
+		ui.For(tabsMemo, func(tab *readerTab) string { return tab.key }, func(tab *readerTab) {
+			a.tabButton(tab)
+		})
+		ui.Spacer()
 	})
 }
 
-func (a *App) tabButton(c *ui.Context, tab *readerTab, idx int) {
-	t := c.Theme()
+func (a *App) tabButton(tab *readerTab) {
+	ts := a.tabs()
+	c := ui.Current()
 	icon, title := "library-big", tr(libName)
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
-	el := ui.Row(c).Height(28).Padding(0, 4, 0, 10).Gap(6).Radius(6).AlignItems(ui.Center).Focusable().Label(title).Tooltip(title)
-	if tab != nil {
-		el.Key(tab.key).Width(210).Shrink(1)
-		el.Drag(tabDrag{tab: tab})
-	} else {
-		el.Padding(0, 12, 0, 10)
-	}
-	switch {
-	case a.tabs().cur == tab:
-		el.Background(t.Background).Border(1, t.Border)
-	case el.Hovered():
-		el.Background(t.SurfaceHover)
-	}
-	if _, over := ui.DragOver[tabDrag](el); over {
-		el.Border(2, t.Accent)
-	}
-	if d, ok := ui.Drop[tabDrag](el); ok {
-		a.moveTab(d.tab, max(0, idx))
-	}
+	dragOver := ui.NewSignal(false)
 	closed := false
-	el.Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(13).TextColor(t.TextMuted)
-		ui.Text(c, title).FontSize(12).SingleLine().Grow(1).Shrink(1)
-		if tab != nil && flatIcon(c, "x", tr("关闭标签页")).Clicked() {
-			closed = true
-			a.closeTab(tab)
-		}
+	midDown := false
+	hovered := false
+
+	el := ui.Row().Focusable().Label(title).Tooltip(title)
+	if tab != nil {
+		el.Key(tab.key).Drag(tabDrag{tab: tab})
+	}
+	el.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
+	el.OnDrop(func(d tabDrag, _ ui.Point) {
+		dragOver.Set(false)
+		idx := 0
 		if tab != nil {
-			a.tabProgressLine(c, t, tab.att)
+			idx = max(0, a.tabIndex(tab))
+		}
+		a.moveTab(d.tab, idx)
+	})
+	if tab != nil {
+		el.OnHover(func(in bool) { hovered = in })
+		el.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 2 {
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				midDown = true
+				ts.midPressed = tab
+			case ui.PointerCancel:
+				midDown = false
+				if ts.midPressed == tab {
+					ts.midPressed = nil
+				}
+			case ui.PointerRelease:
+				wasDown := midDown || ts.midPressed == tab
+				midDown = false
+				if ts.midPressed == tab {
+					ts.midPressed = nil
+				}
+				inside := hovered
+				if b := el.Bounds(); b.W > 0 && b.H > 0 {
+					inside = ev.X >= 0 && ev.Y >= 0 && ev.X <= b.W && ev.Y <= b.H
+				}
+				if wasDown && inside {
+					closed = true
+					a.closeTab(tab)
+				}
+			}
+		})
+	}
+	el.OnClick(func() {
+		if closed {
+			closed = false
+			return
+		}
+		a.selectTab(tab)
+	})
+	el.PopoverMenu(func(m *ui.Menu) {
+		idx := -1
+		if tab != nil {
+			idx = a.tabIndex(tab)
+		}
+		a.tabMenu(m, tab, idx)
+	})
+
+	padAttr := s.Padding(0, 12, 0, 10)
+	var sizeAttr s.Attr
+	if tab != nil {
+		padAttr = s.Padding(0, 4, 0, 10)
+		sizeAttr = s.Of(s.Width(210), s.Shrink(1))
+	}
+	el.Style(
+		s.Height(28), padAttr, sizeAttr, s.Gap(6), s.Radius(6), s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			ts.revSig.Get()
+			if dragOver.Get() {
+				return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+			}
+			if ts.cur == tab {
+				return s.Of(s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+			}
+			return s.Hover(s.Background(s.Palette.SurfaceHover))
+		}),
+	)
+	el.Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		ui.Text(func() string {
+			ts.revSig.Get()
+			if tab != nil {
+				return tab.title
+			}
+			return title
+		}).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
+		if tab != nil {
+			wp3bFlatIcon("x", tr("关闭标签页")).OnClick(func() {
+				closed = true
+				a.closeTab(tab)
+			})
+			ui.Dynamic(func() {
+				ts.revSig.Get()
+				a.tabProgressLine(c.Theme(), tab.att)
+			})
 		}
 	})
-	el.PopoverMenu(func(m *ui.Menu) { a.tabMenu(m, tab, idx) })
-	if !closed && el.Clicked() {
-		a.selectTab(tab)
-	}
 }
 
 func (a *App) openTab(att int64) {
@@ -426,6 +609,8 @@ func (a *App) openTabs(atts []int64) {
 			a.setStatus(tr("阅读器打不开：") + err.Error())
 			if len(addedTabs) > 0 {
 				a.selectTab(addedTabs[len(addedTabs)-1])
+			} else {
+				a.bumpTabs()
 			}
 			return
 		}
@@ -478,6 +663,7 @@ func (a *App) openTabFind(att int64, find string) {
 			ts.list = append(ts.list, tab)
 		}
 		if cur.r != nil {
+			wp3bDropExtra(cur.r)
 			cur.r.close()
 			cur.r = nil
 		}
@@ -555,8 +741,15 @@ func (a *App) loadTab(tab *readerTab) error {
 	if err != nil {
 		return err
 	}
-	r.embedded = true
-	r.onResult = a.invalidate
+	if r != nil {
+		r.setEmbedded(true)
+		r.onResult = func() {
+			a.onUI(func() {
+				r.wp3bBump()
+				a.bumpTabs()
+			})
+		}
+	}
 	tab.r = r
 	if !ts.limited {
 		ts.limited = true
@@ -567,9 +760,12 @@ func (a *App) loadTab(tab *readerTab) error {
 }
 
 func (a *App) invalidate() {
-	if a.win != nil {
-		a.win.Invalidate()
-	}
+	a.syncUI(func() {
+		a.bumpTabs()
+		if r := a.activeReader(); r != nil {
+			r.wp3bBump()
+		}
+	})
 }
 
 func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
@@ -579,59 +775,63 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 	}
 	libID, libType := a.readerDefaultLibrary()
 	poolMB := a.st.PrefInt("reader.poolMB", 32)
-	w := a.win
-	r := newNativeReader(doc, nativeOptions{
-		Budget: nativeBudget{
-			CacheMB:    a.st.PrefInt("reader.cacheMB", 32),
-			PoolMB:     poolMB,
-			Bitmaps:    a.st.PrefInt("reader.bitmapSlots", 14),
-			BitmapsMB:  a.st.PrefInt("reader.bitmapMB", 48),
-			MemLimitMB: a.st.PrefInt("reader.memLimitMB", 64),
-		},
-		Pool:               a.sharedReaderPool(poolMB),
-		SkipFreeOS:         true,
-		Key:                tab.key,
-		Title:              tab.title,
-		Author:             a.readerAuthor(),
-		Find:               tab.find,
-		Store:              a.st,
-		ViewState:          a.st,
-		LibraryID:          libID,
-		LibraryType:        libType,
-		Engine:             "native",
-		SharedLimit:        true,
-		Scale:              a.st.Pref(prefReaderScale, scalePageFit),
-		DefaultZoom:        a.readerDefaultZoom(),
-		HideSidebar:        !a.readerSidebarOpen(),
-		Notes:              a.st,
-		NoteDB:             a.st,
-		NoteHub:            a.noteHub(),
-		OnNoteSaved:        a.noteSaved,
-		OnShowItem:         a.showItemInLibrary,
-		App:                a,
-		LibraryURI:         a.libraryURI(libType, libID),
-		ThemePref:          a.st.Pref,
-		ThemeSet:           a.st.SetPref,
-		Pref:               a.st.Pref,
-		PrefSet:            a.st.SetPref,
-		EditColors:         a.openAnnotColorSettings,
-		Translate:          a.trTranslateCards,
-		Attachments:        a.readerAttachments(tab.key),
-		OnSwitchAttachment: a.switchTabAttachment,
-		CustomThemes: func() []reader.CustomTheme {
-			list, _ := a.st.ReaderCustomThemes()
-			return list
-		},
-		SetCustomThemes: a.st.SaveReaderCustomThemes,
-		ToolbarExtra:    func(c *ui.Context) { a.biSegment(c, tab) },
+	var r *nativeReader
+	opts := nativeOptions{
+		Key:         tab.key,
+		Author:      a.readerAuthor(),
+		Store:       a.st,
+		LibraryID:   libID,
+		LibraryType: libType,
+		Notes:       a.st,
+		NoteDB:      a.st,
+		NoteHub:     a.noteHub(),
+		OnNoteSaved: a.noteSaved,
+		OnShowItem:  a.showItemInLibrary,
+		App:         a,
+		LibraryURI:  a.libraryURI(libType, libID),
+		ThemePref:   a.st.Pref,
+		ThemeSet:    a.st.SetPref,
+		Pref:        a.st.Pref,
+		PrefSet:     a.st.SetPref,
+		EditColors:  a.openAnnotColorSettings,
+		Translate:   a.trTranslateCards,
+		Pool:        a.sharedReaderPool(poolMB),
 		Wake: func() {
-			if w != nil {
-				w.Invalidate()
-			}
+			a.onUI(func() {
+				if r != nil {
+					r.wp3bBump()
+				}
+				a.bumpTabs()
+			})
 		},
-	})
-	r.dispose = dispose
+	}
+	setOptionalReaderOptions(&opts, tab, a, poolMB)
+	r = newNativeReader(doc, opts)
+	if r != nil {
+		r.dispose = dispose
+	}
 	return r, nil
+}
+
+func setOptionalReaderOptions(opts *nativeOptions, tab *readerTab, a *App, poolMB int) {
+	setOptField(opts, "SkipFreeOS", true)
+	setOptField(opts, "Title", tab.title)
+	setOptField(opts, "Find", tab.find)
+	setOptField(opts, "ViewState", viewStateStore(a.st))
+	setOptField(opts, "Engine", "native")
+	setOptField(opts, "SharedLimit", true)
+	setOptField(opts, "Scale", a.st.Pref(prefReaderScale, scalePageFit))
+	setOptField(opts, "DefaultZoom", a.readerDefaultZoom())
+	setOptField(opts, "HideSidebar", !a.readerSidebarOpen())
+	setOptField(opts, "Attachments", a.readerAttachments(tab.key))
+	setOptField(opts, "OnSwitchAttachment", a.switchTabAttachment)
+	setOptField(opts, "CustomThemes", func() []reader.CustomTheme {
+		list, _ := a.st.ReaderCustomThemes()
+		return list
+	})
+	setOptField(opts, "SetCustomThemes", a.st.SaveReaderCustomThemes)
+	setOptField(opts, "ToolbarExtra", func() { a.biSegment(tab) })
+	setOptBudget(opts, a.st, poolMB)
 }
 
 var zoteroUserURI = regexp.MustCompile(`http://zotero\.org/users/(\d+)/`)
@@ -699,12 +899,13 @@ func (a *App) selectTab(tab *readerTab) {
 			if err := a.loadTab(tab); err != nil {
 				ts.cur = nil
 				a.setStatus(tr("阅读器打不开：") + err.Error())
+				a.bumpTabs()
 				return
 			}
 			a.markTabOpened(tab)
 		}
 		if tab.r != nil {
-			tab.r.focusCanvas = true
+			tab.r.setFocusCanvas(true)
 			if tab.page > 0 {
 				tab.r.openPage = clampInt(tab.page, 0, max(0, tab.r.pages-1))
 				tab.page = 0
@@ -723,6 +924,7 @@ func (a *App) selectTab(tab *readerTab) {
 		}
 		a.win.SetTitle(title)
 	}
+	a.bumpTabs()
 }
 
 func (a *App) unloadIdle() {
@@ -799,12 +1001,12 @@ func (a *App) closeTab(tab *readerTab) {
 	a.releaseLimit()
 	a.saveTabSession()
 	a.scheduleFreeOSMemory()
+	a.bumpTabs()
 }
 
 func (a *App) closeActiveTab() {
 	if t := a.tabs().cur; t != nil {
 		a.closeTab(t)
-		a.invalidate()
 	}
 }
 
@@ -828,6 +1030,7 @@ func (a *App) moveTab(tab *readerTab, to int) {
 	ts.list = list
 	a.normalizeTabGroups()
 	a.saveTabSession()
+	a.bumpTabs()
 }
 
 func (a *App) closeAllTabs() {
@@ -843,11 +1046,13 @@ func (a *App) closeAllTabs() {
 		ts.pool.Trim()
 	}
 	a.releaseLimit()
+	a.bumpTabs()
 }
 
 func (a *App) readerCmd(fn func(*nativeReader)) {
 	if r := a.activeReader(); r != nil {
 		fn(r)
+		r.wp3bBump()
 		a.invalidate()
 	}
 }
@@ -898,6 +1103,7 @@ func (a *App) viewMenu() []*mygo.MenuItem {
 		{Label: tr("展开/折叠侧边栏"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			if f := a.activeFlow(); f != nil {
 				f.sideOpen = !f.sideOpen
+				f.wake()
 				a.invalidate()
 				return
 			}
@@ -924,26 +1130,35 @@ func (r *nativeReader) suspend() {
 		return
 	}
 	r.saveState()
-	r.sched.Want(nil)
-	r.drain()
+	if r.sched != nil {
+		r.sched.Want(nil)
+		r.drain()
+	}
 	for k := range r.bmps {
 		r.dropBitmap(k)
 	}
 	r.wants = nil
 	r.thumbKeys = nil
-	r.cache.Clear()
+	if r.cache != nil {
+		r.cache.Clear()
+	}
 	r.freeRetired()
-	if r.opts.Pool == nil {
+	if r.opts.Pool == nil && r.pool != nil {
 		r.pool.Trim()
 	}
 	if p, ok := r.doc.(interface{ PurgeCache() }); ok {
 		p.PurgeCache()
 	}
-	r.tl.Forget()
-	r.suspended = true
+	if r.tl != nil {
+		r.tl.Forget()
+	}
+	r.setSuspended(true)
 }
 
 func (r *nativeReader) drain() {
+	if r.sched == nil {
+		return
+	}
 	for {
 		select {
 		case res, ok := <-r.sched.Results():
