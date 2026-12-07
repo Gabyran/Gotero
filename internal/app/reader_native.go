@@ -555,6 +555,11 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 	r.drawScrollbars(p, rect)
 }
 
+func noteBadgeRect(dr ui.Rect) ui.Rect {
+	const size = 14
+	return ui.Rect{X: dr.X + (dr.W-size)/2, Y: dr.Y + (dr.H-size)/2, W: size, H: size}
+}
+
 func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {
 	for _, a := range r.annots {
 		if a.Page != page {
@@ -616,11 +621,17 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 				}
 				continue
 			}
+			if a.Type == nreader.TypeNote {
+				badge := noteBadgeRect(dr)
+				p.Fill(badge, col, 3)
+				if a.Key == r.active {
+					p.Stroke(ui.Rect{X: badge.X - 2, Y: badge.Y - 2, W: badge.W + 4, H: badge.H + 4}, col, 4.5, 1.5)
+				}
+				continue
+			}
 			switch a.Type {
 			case nreader.TypeImage:
 				p.Stroke(dr, col, 1, 1.5)
-			case nreader.TypeNote:
-				p.Fill(ui.Rect{X: dr.X, Y: dr.Y, W: 14, H: 14}, col, 3)
 			}
 			if a.Key == r.active {
 				p.Stroke(dr, col, 1, 1.2)

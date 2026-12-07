@@ -506,9 +506,19 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 				if sp.Text == "" {
 					continue
 				}
-				out := r.spanFrom(ch, b, sp, fg)
-				pieces = append(pieces, flowPiece{spans: []ui.Span{out}, text: out.Text, size: out.Size, italic: out.Italic, color: out.Color})
-				runes += len([]rune(out.Text))
+				base := r.spanFrom(ch, b, sp, fg)
+				segs := splitMarked(sp.Text, sp.Start, sp.Start+utf16LenString(sp.Text), marks, selFrom, selTo, hasSel)
+				for _, seg := range segs {
+					out := base
+					out.Text = seg.text
+					out = r.decorateSpan(out, marks, seg.start, seg.end)
+					if hasSel && seg.end > selFrom && seg.start < selTo {
+						out.Background = r.selectionColor
+						out.Radius = 2
+					}
+					pieces = append(pieces, flowPiece{spans: []ui.Span{out}, text: out.Text, size: out.Size, italic: out.Italic, color: out.Color, href: sp.Href})
+					runes += len([]rune(out.Text))
+				}
 			}
 		}
 	}
@@ -665,9 +675,14 @@ func (r *flowReader) textElementRTL(c *ui.Context, pieces []flowPiece, objects [
 	el.Children(func() {
 		for _, p := range pieces {
 			if p.href != "" {
-				link := ui.Text(c, p.text).FontSize(p.size).Font(flowSerif).TextColor(p.color).Underline().Cursor(ui.CursorPointer).Tooltip(p.href)
-				if p.italic {
-					link.Italic()
+				var link ui.Element
+				if len(p.spans) > 0 {
+					link = ui.RichText(c, p.spans...).Cursor(ui.CursorPointer).Tooltip(p.href)
+				} else {
+					link = ui.Text(c, p.text).FontSize(p.size).Font(flowSerif).TextColor(p.color).Underline().Cursor(ui.CursorPointer).Tooltip(p.href)
+					if p.italic {
+						link.Italic()
+					}
 				}
 				if p.footnote {
 					link.Label("脚注 " + p.href)

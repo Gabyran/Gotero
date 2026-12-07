@@ -260,3 +260,129 @@ func TestFlowTableLinkClicks(t *testing.T) {
 		t.Fatalf("links opened = %v", opened)
 	}
 }
+
+func TestFlowJustifySigChangesOnUnderlineDecorationColor(t *testing.T) {
+	r := &flowReader{cur: 0, fontSize: 16}
+	pYellow := []flowPiece{{
+		text: "hola mundo",
+		size: 16,
+		spans: []ui.Span{{
+			Text:                "hola mundo",
+			Size:                16,
+			Underline:           true,
+			DecorationColor:     ui.Hex("#ffd400"),
+			DecorationThickness: 2,
+		}},
+	}}
+	pRed := []flowPiece{{
+		text: "hola mundo",
+		size: 16,
+		spans: []ui.Span{{
+			Text:                "hola mundo",
+			Size:                16,
+			Underline:           true,
+			DecorationColor:     ui.Hex("#ff6666"),
+			DecorationThickness: 2,
+		}},
+	}}
+	pThick := []flowPiece{{
+		text: "hola mundo",
+		size: 16,
+		spans: []ui.Span{{
+			Text:                "hola mundo",
+			Size:                16,
+			Underline:           true,
+			DecorationColor:     ui.Hex("#ffd400"),
+			DecorationThickness: 3,
+		}},
+	}}
+	sigY := r.justifySig(pYellow, 400)
+	sigR := r.justifySig(pRed, 400)
+	sigT := r.justifySig(pThick, 400)
+	if sigY == sigR {
+		t.Fatalf("justifySig ignored DecorationColor change: both %x", sigY)
+	}
+	if sigY == sigT {
+		t.Fatalf("justifySig ignored DecorationThickness change: both %x", sigY)
+	}
+}
+
+func TestFlowLinkPreservesHighlightAndUnderlineDecoration(t *testing.T) {
+	var opened []string
+	data := buildFlowEPUB(t, []flowTestChapter{{
+		title: "Enlace",
+		body:  `<p>Antes <a href="https://example.com/doc">enlace anotado largo</a> despues.</p>`,
+	}})
+	store := newFlowTestStore()
+	r := flowReaderOpts(t, data, "application/epub+zip", store, func(o *flowOptions) {
+		o.OpenURL = func(u string) { opened = append(opened, u) }
+	})
+	tt := ui.NewTester(r.view, 1000, 700)
+	flowSettle(tt, 10)
+	row := r.rowRects[2]
+	if row.W <= 0 {
+		t.Fatalf("missing paragraph row: %+v", r.rowRects)
+	}
+	tintedPixels := func() int {
+		img := tt.Image()
+		b := img.Bounds()
+		n := 0
+		for y := max(b.Min.Y, int(row.Y)); y < min(b.Max.Y, int(row.Y+row.H)); y++ {
+			for x := max(b.Min.X, int(row.X)); x < min(b.Max.X, int(row.X+row.W)); x++ {
+				c := img.RGBAAt(x, y)
+				if int(c.R)-int(c.G) > 25 && int(c.R)-int(c.B) > 25 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	// Baseline: no reddish tint pixels in the paragraph row.
+	if base := tintedPixels(); base > 0 {
+		t.Fatalf("unexpected tinted pixels before highlight: %d", base)
+	}
+	// Annotate the link text with a red highlight.
+	blockIdx, linkStart, linkEnd := -1, 0, 0
+	for bi, b := range r.blocks() {
+		for _, sp := range b.Spans {
+			if sp.Href != "" {
+				blockIdx = bi
+				linkStart = sp.Start
+				linkEnd = sp.Start + utf16LenString(sp.Text)
+				break
+			}
+		}
+		if blockIdx >= 0 {
+			break
+		}
+	}
+	if blockIdx < 0 || linkEnd <= linkStart {
+		t.Fatalf("link span not found in blocks")
+	}
+	if !r.createAnnotation("highlight", "#ff6666", []flowSelPart{{Block: blockIdx, DocStart: linkStart, DocEnd: linkEnd}}, false) {
+		t.Fatal("createAnnotation failed")
+	}
+	flowSettle(tt, 6)
+	after := tintedPixels()
+	if after < 40 {
+		t.Fatalf("highlighted link painted too few tinted pixels: %d", after)
+	}
+	// Also test colored underline on the same link text.
+	if !r.createAnnotation("underline", "#ff6666", []flowSelPart{{Block: blockIdx, DocStart: linkStart, DocEnd: linkEnd}}, false) {
+		t.Fatal("createAnnotation underline failed")
+	}
+	flowSettle(tt, 6)
+	if uRed := redPixels(tt.Image(), int(row.X), int(row.Y), int(row.W), int(row.H)); uRed < 30 {
+		t.Fatalf("underlined link painted too few red pixels: %d", uRed)
+	}
+	// Link must still be clickable in the body text.
+	r.active = ""
+	r.sideOpen = false
+	flowSettle(tt, 4)
+	row = r.rowRects[2]
+	tt.ClickAt(row.X+90, row.Y+row.H/2)
+	flowSettle(tt, 3)
+	if len(opened) != 1 || opened[0] != "https://example.com/doc" {
+		t.Fatalf("opened URLs = %v", opened)
+	}
+}

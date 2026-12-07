@@ -233,3 +233,34 @@ func TestMarkupAtPrefersDirectBoxOverNeighborUnderlinePad(t *testing.T) {
 	}
 }
 
+func TestActiveNoteDrawsTightRingAroundBadgeNotOversizedRect(t *testing.T) {
+	r, tt, _ := themedReader(t, themePrefs{})
+	r.fit = false
+	r.zoom = 2.0
+	r.relayout(r.viewW)
+	r.pen = "#ff6666"
+	r.addNoteAt(0, nreader.Point{X: 200, Y: 260})
+	settle(tt, 10)
+
+	if len(r.annots) != 1 || r.active == "" {
+		t.Fatalf("note not active: len=%d active=%q", len(r.annots), r.active)
+	}
+	box := r.layout.Pages[0]
+	dst := ui.Rect{X: r.canvasX + box.X - r.scrollX, Y: r.canvasY + box.Y - r.scroll, W: box.W, H: box.H}
+	dr := r.uiRect(box, dst, r.annots[0].Rects[0])
+	// At zoom=2.0, dr is 44x44 while the note badge is 14x14 centered inside dr.
+	// The far bottom-right corner of dr (outside the centered badge + ring) must NOT be stroked.
+	img := tt.Image()
+	cornerRed := redPixels(img, int(dr.X+dr.W)-4, int(dr.Y+dr.H)-4, 6, 6)
+	if cornerRed > 0 {
+		t.Fatalf("active note stroked oversized dr corner (%d red px) instead of badge ring", cornerRed)
+	}
+	// The centered 14x14 badge must be painted at the center of dr.
+	cx, cy := int(dr.X+dr.W/2), int(dr.Y+dr.H/2)
+	centerRed := redPixels(img, cx-4, cy-4, 8, 8)
+	if centerRed < 40 {
+		t.Fatalf("note badge missing at center (%d,%d): got %d red px", cx, cy, centerRed)
+	}
+}
+
+
