@@ -162,6 +162,7 @@ func TestReaderGoBackKeepsPageOffsetAfterOutlineJump(t *testing.T) {
 	_, rs, tt := historyTab(t, 1)
 	r := rs[0]
 	r.sideTab = 0
+	r.changed()
 	settle(tt, 6)
 	r.scroll = r.layout.ScrollForPage(1, r.viewH) + r.layout.Pages[1].H*0.3
 	r.clampScroll()

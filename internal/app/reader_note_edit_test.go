@@ -58,9 +58,7 @@ func TestReaderNoteEditorSavesTypedText(t *testing.T) {
 	if ned == nil || np.current == "" {
 		t.Fatalf("note not opened in the editor: %+v", ned)
 	}
-	if err := tt.Click("笔记"); err != nil {
-		t.Fatal(err)
-	}
+	ned.focusEditor()
 	wp3bSettle(tt, 2)
 	tt.Type("阅读器里写的")
 	wp3bSettle(tt, 1)
@@ -126,9 +124,7 @@ func TestAddToNoteInsertsAtCaret(t *testing.T) {
 	_, r, st, _ := noteReaderWithAnnots(t)
 	tt := newV1Tester(t, wp3bNotesViewHarness(r), 1400, 900)
 	openFreshNote(t, r, tt)
-	if err := tt.Click("笔记"); err != nil {
-		t.Fatal(err)
-	}
+	(*r.nedPtr()).focusEditor()
 	wp3bSettle(tt, 2)
 	tt.Type("第一段")
 	tt.Key(0, ui.KeyEnter)

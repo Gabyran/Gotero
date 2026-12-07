@@ -334,6 +334,8 @@ func (r *nativeReader) addToNote(keys ...string) bool {
 			r.wp3bBump()
 			return false
 		}
+		r.saveReaderNote()
+		r.loadNotes()
 		np.open = true
 		r.setContextTab(paneNotes)
 		r.status = fmt.Sprintf("已添加 %d 条批注到笔记", added)

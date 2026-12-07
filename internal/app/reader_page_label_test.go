@@ -162,6 +162,7 @@ func TestAnnotPageLabelNonNumeric(t *testing.T) {
 	r, st, tt, _ := pageLabelFixture(t)
 	openPageLabelPopup(t, tt, "批注 PLBL0002")
 	r.pageLabelEdit.label = "iv"
+	r.changed()
 	settle(tt, 3)
 	if r.pageLabelEdit.scope != pageLabelSingle {
 		t.Fatalf("non-numeric scope = %q", r.pageLabelEdit.scope)

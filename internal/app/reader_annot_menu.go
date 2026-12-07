@@ -334,6 +334,9 @@ func (r *nativeReader) saveAnnotImage(key string) {
 }
 
 func (r *nativeReader) applyAnnotMenu() {
+	if r.annotMenu.clipText == "" && r.annotMenu.copyImage == "" && r.annotMenu.saveImage == "" {
+		return
+	}
 	c := ui.Current()
 	if text := r.annotMenu.clipText; text != "" {
 		r.annotMenu.clipText = ""

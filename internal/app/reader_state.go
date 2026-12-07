@@ -149,7 +149,7 @@ func (r *nativeReader) sync() {
 }
 
 func (r *nativeReader) changed() {
-	if r.flushing {
+	if r == nil || r.readerPane == nil || r.flushing {
 		return
 	}
 	r.flushing = true
@@ -165,6 +165,7 @@ func (r *nativeReader) changed() {
 	r.settleComment()
 	r.sync()
 	bumpRev(r.sig().rev)
+	r.wp3bBumpOnly()
 	r.applyFocus()
 	r.repaint()
 	r.autosave()

@@ -853,7 +853,9 @@ func (r *nativeReader) invalidatePage(page int) {
 		}
 		r.dropBitmap(k)
 	}
-	r.cache.Drop(func(k nreader.TileKey) bool { return k.Page != page })
+	if r.cache != nil {
+		r.cache.Drop(func(k nreader.TileKey) bool { return k.Page != page })
+	}
 }
 
 func (r *nativeReader) drawPath(p *ui.Painter, box nreader.PageBox, dst ui.Rect, pts []nreader.Point, w float32, col style.Color) {
@@ -1110,7 +1112,7 @@ func (r *nativeReader) clampScroll() {
 }
 
 func (r *nativeReader) currentPage() int {
-	if r.layout == nil {
+	if r == nil || r.readerPane == nil || r.layout == nil || len(r.layout.Pages) == 0 {
 		return 0
 	}
 	if r.layout.Scroll == nreader.ScrollHorizontal {

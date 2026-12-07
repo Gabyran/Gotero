@@ -24,6 +24,7 @@ type readerSidebarUIState struct {
 	popupH          float32
 	commentEl       ui.Element
 	tagEl           ui.Element
+	annotScroll     ui.Element
 }
 
 var (
@@ -142,7 +143,8 @@ func (r *nativeReader) sidebar() {
 			case 1:
 				r.thumbs()
 			case 2:
-				ui.ScrollView().Key("annot-scroll").Style(s.Grow(1), s.Background(s.Palette.Surface)).Children(r.annotList).
+				ui.ScrollView().Key("annot-scroll").Focusable().TabStop(false).FocusRing(false).Ref(&sidebarUI(r).annotScroll).
+					Style(s.Grow(1), s.Background(s.Palette.Surface)).Children(r.annotList).
 					OnShortcut(ui.Cmd, ui.KeyA, r.do(r.selectAllAnnots))
 			default:
 				ui.ScrollView().Key("outline-scroll").Style(s.Grow(1), s.Padding(6), s.Gap(1)).Children(r.outlineList)
@@ -377,6 +379,11 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 				if st.commentFocusKey == key {
 					st.commentFocusKey = ""
 					el.AutoFocus()
+					c.Post(func() {
+						if el.Valid() {
+							el.Focus()
+						}
+					})
 				}
 				st.commentEl = el
 				ui.OnCleanup(func() { st.commentEl = ui.Element{} })
@@ -395,7 +402,14 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 	if r.opts.Notes != nil && !row.external {
 		card.Drag(annotDrag{key: key})
 	}
-	card.OnClick(r.do(func() { r.selectAnnotCard(cur(), c.Modifiers()) }))
+	card.OnClick(r.do(func() {
+		if st.annotScroll.Valid() {
+			st.annotScroll.Focus()
+		} else {
+			card.Focus()
+		}
+		r.selectAnnotCard(cur(), c.Modifiers())
+	}))
 	if !row.selected {
 		ui.Divider()
 	}

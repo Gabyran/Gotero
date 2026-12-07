@@ -47,13 +47,6 @@ func addTextAnnotation(t *testing.T, r *nativeReader, st *reader.MemoryAnnotatio
 	return pos
 }
 
-func absF(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)

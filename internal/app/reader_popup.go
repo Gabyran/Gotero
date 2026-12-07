@@ -35,6 +35,9 @@ func (r *nativeReader) selectionPane() *readerPane {
 	if r.selView == 1 && r.splitType != splitNone && r.panes[1] != nil {
 		return r.panes[1]
 	}
+	if r.panes[0] != nil {
+		return r.panes[0]
+	}
 	return r.mainPane()
 }
 
@@ -149,14 +152,38 @@ func (r *nativeReader) selectionPopup() {
 			}
 		})
 		pop.Children(func() {
-			ui.Dynamic(func() {
+			type popKey struct {
+				curHex      string
+				mode        string
+				readOnly    bool
+				vocabOn     bool
+				aiOn        bool
+				translateOn bool
+				trEn        bool
+				paletteLen  int
+			}
+			keyFn := func() popKey {
 				sg.rev.Get()
 				palette := r.annotColors()
-				curHex := annotColorHexOf(palette, r.pen)
 				mode := r.textSelectionAnnotationType()
 				if mode == "" {
 					mode = nreader.TypeHighlight
 				}
+				return popKey{
+					curHex:      annotColorHexOf(palette, r.pen),
+					mode:        mode,
+					readOnly:    r.opts.ReadOnly || r.opts.Store == nil,
+					vocabOn:     r.vocabEnabled(),
+					aiOn:        r.aiEnabled(),
+					translateOn: prefFuncFeatureOn(r.opts.Pref, prefTranslateOn, true),
+					trEn:        r.trEnabled(),
+					paletteLen:  len(palette),
+				}
+			}
+			ui.DynamicOn(keyFn, func(pk popKey) {
+				palette := r.annotColors()
+				curHex := pk.curHex
+				mode := pk.mode
 				ui.Row().Style(s.Padding(5, 6), s.Gap(2), s.Align(s.Center)).Children(func() {
 					popupTextBtn("pop-highlight", tr("高亮"), mode == nreader.TypeHighlight, false, func(_ s.Color) {
 						ui.Box().Style(

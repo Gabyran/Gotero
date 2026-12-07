@@ -173,10 +173,7 @@ func TestImageResizeStateMachineUnit(t *testing.T) {
 	st := reader.NewMemoryAnnotations()
 	r := wp3bNewReader(t, doc, nativeOptions{Key: "ATT00001", Store: st, LibraryID: 1, LibraryType: "user"})
 	sz, _ := doc.Size(0)
-	r.mainPane().layout = &nreader.Layout{
-		Zoom:  1,
-		Pages: []nreader.PageBox{{Index: 0, Points: sz, W: sz.W, H: sz.H}},
-	}
+	r.mainPane().layout, _ = nreader.BuildLayout(doc, nreader.LayoutOptions{Zoom: 1, Width: 900})
 	r.saveImageRegion(0, pdfapi.Rect{X0: 100, Y0: 200, X1: 300, Y1: 360})
 	a := r.annots[0]
 	r.imageResizeStart(a, imgHandleSE, 0, nreader.Point{X: 300, Y: 360})

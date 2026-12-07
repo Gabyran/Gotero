@@ -34,6 +34,7 @@ func TestPluginsPageNotZoteroFile(t *testing.T) {
 	if err := tt.Click("从文件安装…"); err != nil {
 		t.Fatal(err)
 	}
+	a.imp.wg.Wait()
 	drainV1UI(a)
 	tt.Frame()
 	if !tt.HasText("这个文件不是 Zotero 插件") {

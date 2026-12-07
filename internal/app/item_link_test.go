@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/sync"
 )
 
@@ -30,6 +31,10 @@ func openLinkInInfo(t *testing.T, f *wp2bLibFixture, button string) []string {
 	f.a.openURL = func(u string) error {
 		opened = append(opened, u)
 		return nil
+	}
+	if r, ok := f.tt.Find(button); ok && r.Y+r.H > 740 {
+		f.tt.Scroll(ui.Point{X: r.X, Y: 400}, 0, r.Y-400)
+		f.tt.Frame()
 	}
 	f.click(button)
 	f.tt.Frame()

@@ -503,7 +503,7 @@
       "id": "WP-3b",
       "title": "原生 PDF 批注生态、阅读标签页组与 AI 侧栏：批注/墨迹/橡皮擦/便签/标签管理/reader_ai",
       "wave": 3,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-2a",

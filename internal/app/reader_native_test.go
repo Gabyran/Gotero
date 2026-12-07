@@ -455,6 +455,7 @@ func TestNativeReaderAnnotationSearchMatchesTags(t *testing.T) {
 	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	r.annotQ = "novela"
+	r.changed()
 	settle(tt, 3)
 	if !tt.HasText("alpha line") {
 		t.Fatalf("tagged annotation filtered out: %v", tt.Texts())
@@ -563,11 +564,13 @@ func TestNativeReaderCardEditingRespectsReadOnlyAndExternal(t *testing.T) {
 	}
 	r.annots[0].External = false
 	r.opts.ReadOnly = true
+	r.changed()
 	settle(tt, 3)
 	if _, ok := tt.Find("添加标签"); ok {
 		t.Fatal("read-only reader shows a tag field")
 	}
 	r.opts.ReadOnly = false
+	r.changed()
 	settle(tt, 3)
 	if _, ok := tt.Find("批注评论"); !ok {
 		t.Fatal("editable annotation lacks a comment field")

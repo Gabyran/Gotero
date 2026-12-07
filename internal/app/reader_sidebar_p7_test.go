@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -29,16 +30,28 @@ func p7WP2Reader(t *testing.T, withAI bool) (*App, *nativeReader, *reader.Memory
 		}
 	}
 	st := reader.NewMemoryAnnotations()
-	r, tt := splitReader(t, 8, st)
-	r.opts.App = a
-	r.opts.Notes = a.st
-	r.opts.NoteDB = a.st
-	r.opts.Translate = func(ctx context.Context, s string, next bool) (trResult, error) {
-		if next {
-			return trResult{Text: "另一个译文", Service: "另一个服务"}, nil
-		}
-		return trResult{Text: "译文：" + s, Service: "假服务"}, nil
+	doc, err := pdfapi.Demo{Pages: 8, Title: "Split PDF"}.Open(context.Background(), bytes.NewReader(nil), 0)
+	if err != nil {
+		t.Fatal(err)
 	}
+	r := newNativeReader(doc, nativeOptions{
+		Key:         "ATT00001",
+		Title:       "split.pdf",
+		Store:       st,
+		ViewState:   st,
+		LibraryID:   1,
+		LibraryType: "user",
+		App:         a,
+		Notes:       a.st,
+		NoteDB:      a.st,
+		Translate: func(ctx context.Context, s string, next bool) (trResult, error) {
+			if next {
+				return trResult{Text: "另一个译文", Service: "另一个服务"}, nil
+			}
+			return trResult{Text: "译文：" + s, Service: "假服务"}, nil
+		},
+	})
+	t.Cleanup(r.close)
 	themedView := func() {
 		c := ui.Current()
 		th := a.styledTheme(c.Theme())
@@ -46,7 +59,7 @@ func p7WP2Reader(t *testing.T, withAI bool) (*App, *nativeReader, *reader.Memory
 			r.view()
 		})
 	}
-	tt = newV1Tester(t, themedView, 1280, 800)
+	tt := newV1Tester(t, themedView, 1280, 800)
 	settle(tt, 8)
 	return a, r, st, tt
 }
@@ -127,6 +140,7 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 
 	// Clicking 评论 creates an annotation, switches sidebar to 批注, and focuses comment input.
 	r.notes.open = false
+	r.changed()
 	settle(tt, 2)
 	rdDragSelectFirstLine(t, tt, r)
 	if err := tt.Click("评论"); err != nil {

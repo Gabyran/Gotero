@@ -565,7 +565,9 @@ func (r *nativeReader) aiStop() {
 		return
 	}
 	run := ap.run
-	run.cancel()
+	if run.cancel != nil {
+		run.cancel()
+	}
 	r.aiFinish(run, "", context.Canceled)
 }
 

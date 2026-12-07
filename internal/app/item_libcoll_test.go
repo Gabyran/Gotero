@@ -11,7 +11,7 @@ func (f *wp2bLibFixture) panelRow(t *testing.T, label string) ui.Rect {
 	t.Helper()
 	w, h := float32(1240), float32(780)
 	for i := 0; i < 40; i++ {
-		if r, ok := f.tt.Find(label); ok && r.W > 0 && r.Y >= 0 && r.Y+r.H <= h {
+		if r, ok := f.tt.Find(label); ok && r.W > 0 && r.Y >= 0 && r.Y+r.H <= h-40 {
 			return r
 		}
 		f.tt.Scroll(ui.Point{X: w * 3 / 4, Y: h / 2}, 0, 120)

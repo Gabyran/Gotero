@@ -40,6 +40,7 @@ func pageEditReader(t *testing.T, name string) (*App, *nativeReader, *ui.Tester,
 	}
 	r := a.activeReader()
 	r.sideOpen, r.sideTab = true, 1
+	r.changed()
 	settle(tt, 6)
 	return a, r, tt, path
 }

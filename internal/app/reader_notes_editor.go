@@ -58,6 +58,7 @@ func (r *nativeReader) noteEditor(key, html string) {
 		}
 		if e != nil {
 			e.cites = r.noteCitationActions()
+			e.saveFn = r.saveReaderNote
 		}
 		*nedP = e
 	}
@@ -67,7 +68,6 @@ func (r *nativeReader) noteEditor(key, html string) {
 		return
 	}
 	if len(hubScopeOptions) > 0 {
-		ned.tick(r.opts.NoteDB, r.opts.NoteHub, r.saveReaderNote)
 		noteBody(c.Theme(), ned)
 		return
 	}

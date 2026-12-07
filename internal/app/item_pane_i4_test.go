@@ -51,6 +51,7 @@ func wp2bParentOpenSig(a *App, id int64) *ui.Signal[bool] {
 
 func wp2bExpandParent(a *App, id int64) {
 	wp2bParentOpenSig(a, id).Set(true)
+	a.expandItem(id)
 }
 
 type wp2bFakeTranslator struct {

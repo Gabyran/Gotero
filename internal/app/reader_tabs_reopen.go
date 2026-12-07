@@ -279,7 +279,7 @@ func (r *nativeReader) wp3bSigs() *wp3bReaderExtra {
 	return x
 }
 
-func (r *nativeReader) wp3bBump() {
+func (r *nativeReader) wp3bBumpOnly() {
 	if r == nil {
 		return
 	}
@@ -289,6 +289,14 @@ func (r *nativeReader) wp3bBump() {
 	if x != nil && x.rev != nil {
 		bumpRev(x.rev)
 	}
+}
+
+func (r *nativeReader) wp3bBump() {
+	if r == nil {
+		return
+	}
+	r.wp3bBumpOnly()
+	r.changed()
 }
 
 func (r *nativeReader) wp3bBumpNotes() {
@@ -301,6 +309,7 @@ func (r *nativeReader) wp3bBumpNotes() {
 	if x != nil && x.notesRev != nil {
 		bumpRev(x.notesRev)
 	}
+	r.changed()
 }
 
 func wp3bFieldPtr[T any](r *nativeReader, name string) (*T, bool) {
@@ -385,6 +394,7 @@ func (r *nativeReader) setEmbedded(v bool) {
 func (r *nativeReader) setFocusCanvas(v bool) {
 	if p, ok := wp3bFieldPtr[bool](r, "focusCanvas"); ok {
 		*p = v
+		r.changed()
 		return
 	}
 	wp3bExtraFor(r).focusCanvas = v

@@ -156,6 +156,7 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 	}
 	r.query = "the"
 	r.runSearch()
+	r.changed()
 	settle(tt, 3)
 	wantMatch := fmt.Sprintf("第 %d 处，共 %d 处", r.hitIdx+1, len(r.hits))
 	if len(r.hits) == 0 || !tt.HasText(wantMatch) {
@@ -165,6 +166,7 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 
 	r.query = "zzzznotfound999"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 	if !tt.HasText("没找到") {
 		t.Fatalf("not-found text missing in %v", tt.Texts())
