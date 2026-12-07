@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,6 +7,7 @@ import (
 	"image/png"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
@@ -45,6 +44,7 @@ type imageThumbs struct {
 	closed  bool
 	wg      sync.WaitGroup
 	sem     chan struct{}
+	notify  func()
 }
 
 func thumbSig(rects []pdfapi.Rect) string {
@@ -103,6 +103,21 @@ func (t *imageThumbs) isClosed() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.closed
+}
+
+func (t *imageThumbs) setNotify(fn func()) {
+	t.mu.Lock()
+	t.notify = fn
+	t.mu.Unlock()
+}
+
+func (t *imageThumbs) fireNotify() {
+	t.mu.Lock()
+	fn := t.notify
+	t.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
 }
 
 func (t *imageThumbs) cancel(k thumbKey) {
@@ -221,6 +236,7 @@ func (r *nativeReader) loadThumb(k thumbKey, page int, rect pdfapi.Rect) {
 	if err == nil && len(data) > 0 {
 		if bmp, derr := ui.DecodeBitmap(data); derr == nil {
 			r.imgThumbs.put(k, bmp)
+			r.imgThumbs.fireNotify()
 			if r.onResult != nil {
 				r.onResult()
 			}
@@ -228,6 +244,7 @@ func (r *nativeReader) loadThumb(k thumbKey, page int, rect pdfapi.Rect) {
 		}
 	}
 	r.imgThumbs.fail(k)
+	r.imgThumbs.fireNotify()
 	if r.onResult != nil {
 		r.onResult()
 	}
@@ -255,24 +272,37 @@ func (r *nativeReader) thumbData(key string, page int, rect pdfapi.Rect) ([]byte
 	return buf.Bytes(), nil
 }
 
-func (r *nativeReader) imageThumbCard(c *ui.Context, a nreader.Annotation) {
-	t := c.Theme()
-	wrap := ui.Box(c).Label("图片批注缩略图区")
-	wrap.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+func (r *nativeReader) imageThumbCard(a nreader.Annotation) {
+	sg := r.wp3bSigs()
+	c := ui.Current()
+	r.imgThumbs.setNotify(func() {
+		c.Post(func() {
+			bumpRev(sg.thumbRev)
+			r.wp3bBump()
+		})
+	})
+	wrap := ui.Box().Label("图片批注缩略图区")
+	wrap.DrawOver(func(_ *ui.Painter, rect ui.Rect) {
 		r.imgThumbs.setWidth(a.Key, rect.W)
 		r.thumbVisible(a)
 	})
 	wrap.Children(func() {
-		if bmp, ok := r.thumbBitmap(a); ok {
-			bw, bh := bmp.Size()
-			iw, ih := fitThumbSize(float32(bw), float32(bh), r.imgThumbs.width(a.Key), imageThumbMaxH)
-			if iw > 0 {
-				ui.Image(c, bmp).Width(iw).Height(ih).Fit(ui.Contain).Label("图片批注缩略图")
-				return
+		ui.Dynamic(func() {
+			sg.thumbRev.Get()
+			sg.rev.Get()
+			if bmp, ok := r.thumbBitmap(a); ok {
+				bw, bh := bmp.Size()
+				iw, ih := fitThumbSize(float32(bw), float32(bh), r.imgThumbs.width(a.Key), imageThumbMaxH)
+				if iw > 0 {
+					ui.Image(bmp).Fit(ui.Contain).Label("图片批注缩略图").Style(s.Width(iw), s.Height(ih))
+					return
+				}
 			}
-		}
-		ui.Box(c).Height(80).Radius(4).Background(t.SurfaceHover).Label("图片生成中").Children(func() {
-			ui.Text(c, "正在生成图片…").FontSize(11).TextColor(t.TextMuted)
+			ui.Box().Label("图片生成中").Style(
+				s.Height(80), s.Radius(4), s.Background(s.Palette.SurfaceHover),
+			).Children(func() {
+				ui.Text("正在生成图片…").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 	})
 }

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/nreader"
@@ -63,17 +62,21 @@ func (r *nativeReader) annotMatches(a nreader.Annotation) bool {
 func (r *nativeReader) toggleAnnotColor(col string) {
 	if i := slices.Index(r.annotSelColors, col); i >= 0 {
 		r.annotSelColors = slices.Delete(r.annotSelColors, i, i+1)
+		r.wp3bBump()
 		return
 	}
 	r.annotSelColors = append(r.annotSelColors, col)
+	r.wp3bBump()
 }
 
 func (r *nativeReader) toggleAnnotTag(tag string) {
 	if i := slices.Index(r.annotSelTags, tag); i >= 0 {
 		r.annotSelTags = slices.Delete(r.annotSelTags, i, i+1)
+		r.wp3bBump()
 		return
 	}
 	r.annotSelTags = append(r.annotSelTags, tag)
+	r.wp3bBump()
 }
 
 func (r *nativeReader) clearAnnotFilters() {
@@ -81,86 +84,86 @@ func (r *nativeReader) clearAnnotFilters() {
 	r.annotSelTags = nil
 	r.annotSelAuthors = nil
 	r.annotQ = ""
+	r.wp3bBump()
 }
 
-func (r *nativeReader) annotFilterBar(c *ui.Context) {
-	colors, tags, authors := r.filterColors(), r.filterTags(), r.filterAuthors()
-	hasCriteria := len(colors) > 1 || len(tags) > 1 || len(authors) > 1
-	t := c.Theme()
-	ui.Column(c).Padding(6, 10, 8, 10).Gap(6).Background(marginColor(t)).Children(func() {
-		if !hasCriteria {
-			ui.Text(c, tr("没有可筛选的颜色、标签或作者")).FontSize(11).TextColor(t.TextMuted)
-			return
-		}
-		if len(colors) > 1 {
-			ui.Row(c).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
-				list := r.annotColors()
-				for _, col := range colors {
-					chip := annotColorFilterChip(c, list, col, slices.Contains(r.annotSelColors, col))
-					if chip.Clicked() {
-						r.toggleAnnotColor(col)
+func (r *nativeReader) annotFilterBar() {
+	sg := r.wp3bSigs()
+	ui.Dynamic(func() {
+		sg.rev.Get()
+		colors, tags, authors := r.filterColors(), r.filterTags(), r.filterAuthors()
+		hasCriteria := len(colors) > 1 || len(tags) > 1 || len(authors) > 1
+		ui.Column().Style(s.Padding(6, 10, 8, 10), s.Gap(6), s.Background(marginStyle.Margin)).Children(func() {
+			if !hasCriteria {
+				ui.Text(tr("没有可筛选的颜色、标签或作者")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				return
+			}
+			if len(colors) > 1 {
+				ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {
+					list := r.annotColors()
+					for _, col := range colors {
+						col := col
+						annotColorFilterChip(list, col, slices.Contains(r.annotSelColors, col)).OnClick(func() {
+							r.toggleAnnotColor(col)
+						})
 					}
-				}
-			})
-		}
-		if len(tags) > 1 {
-			ui.Row(c).Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
-				for _, tag := range tags {
-					on := slices.Contains(r.annotSelTags, tag)
-					chip := ui.ButtonBase(c.Key("filter-tag-"+tag)).Padding(1, 6).Radius(9).
-						Label(tr("筛选标签 ") + tag).Tooltip(tr("按标签筛选"))
-					switch {
-					case on:
-						chip.Background(t.Accent)
-					case chip.Hovered():
-						chip.Background(t.SurfaceHover)
-					}
-					chip.Children(func() {
-						color := t.TextMuted
+				})
+			}
+			if len(tags) > 1 {
+				ui.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+					for _, tag := range tags {
+						tag := tag
+						on := slices.Contains(r.annotSelTags, tag)
+						var chipLook s.Attr
+						fg := s.Palette.TextMuted
 						if on {
-							color = t.AccentText
+							chipLook = s.Background(s.Palette.Accent)
+							fg = s.Palette.AccentText
+						} else {
+							chipLook = s.Hover(s.Background(s.Palette.SurfaceHover))
 						}
-						ui.Text(c, tag).FontSize(11).TextColor(color).SingleLine()
-					})
-					if chip.Clicked() {
-						r.toggleAnnotTag(tag)
+						ui.ButtonBase().Key("filter-tag-" + tag).
+							Label(tr("筛选标签 ") + tag).
+							Tooltip(tr("按标签筛选")).
+							OnClick(func() { r.toggleAnnotTag(tag) }).
+							Style(s.Padding(1, 6), s.Radius(9), chipLook).
+							Children(func() {
+								ui.Text(tag).Style(s.FontSize(11), s.TextColor(fg), s.SingleLine(true))
+							})
 					}
-				}
-			})
-		}
-		if len(authors) > 1 {
-			ui.Row(c).Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
-				for _, author := range authors {
-					on := slices.Contains(r.annotSelAuthors, author)
-					chip := ui.ButtonBase(c.Key("filter-author-"+author)).Padding(1, 6).Gap(3).Radius(9).
-						Label(tr("筛选作者 ") + author).Tooltip(tr("按作者筛选"))
-					switch {
-					case on:
-						chip.Background(t.Accent)
-					case chip.Hovered():
-						chip.Background(t.SurfaceHover)
-					}
-					chip.Children(func() {
-						color := t.TextMuted
+				})
+			}
+			if len(authors) > 1 {
+				ui.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+					for _, author := range authors {
+						author := author
+						on := slices.Contains(r.annotSelAuthors, author)
+						var chipLook s.Attr
+						fg := s.Palette.TextMuted
 						if on {
-							color = t.AccentText
+							chipLook = s.Background(s.Palette.Accent)
+							fg = s.Palette.AccentText
+						} else {
+							chipLook = s.Hover(s.Background(s.Palette.SurfaceHover))
 						}
-						ui.Icon(c, icons.Get("user-round")).FontSize(10).TextColor(color)
-						ui.Text(c, author).FontSize(11).TextColor(color).SingleLine()
-					})
-					if chip.Clicked() {
-						r.toggleAnnotAuthor(author)
+						ui.ButtonBase().Key("filter-author-" + author).
+							Label(tr("筛选作者 ") + author).
+							Tooltip(tr("按作者筛选")).
+							OnClick(func() { r.toggleAnnotAuthor(author) }).
+							Style(s.Padding(1, 6), s.Gap(3), s.Radius(9), chipLook).
+							Children(func() {
+								ui.Icon(icons.Get("user-round")).Style(s.FontSize(10), s.TextColor(fg))
+								ui.Text(author).Style(s.FontSize(11), s.TextColor(fg), s.SingleLine(true))
+							})
 					}
-				}
-			})
-		}
-		if r.annotFiltering() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Spacer(c)
-				if ui.Button(c.Key("annot-clear"), tr("清除")).Clicked() {
-					r.clearAnnotFilters()
-				}
-			})
-		}
+				})
+			}
+			if r.annotFiltering() {
+				ui.Row().Style(s.Align(s.Center)).Children(func() {
+					ui.Spacer()
+					ui.Button(tr("清除")).Key("annot-clear").OnClick(r.clearAnnotFilters)
+				})
+			}
+		})
 	})
 }

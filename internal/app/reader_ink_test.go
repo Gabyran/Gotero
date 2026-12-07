@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/reader"
 )
@@ -45,30 +44,52 @@ func TestNativeReaderInkSelectionAndCardJump(t *testing.T) {
 	r, st, tt := eraserReader(t)
 	pts := []nreader.Point{{X: 100, Y: 600}, {X: 250, Y: 600}, {X: 400, Y: 600}}
 	addInkStroke(t, r, st, "INKHIT01", 0, pts, 6)
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if len(r.annots) != 1 || len(r.annots[0].Paths) != 1 || len(r.annots[0].Paths[0]) != 3 {
 		t.Fatalf("loaded ink = %+v", r.annots)
 	}
-	box := r.layout.Pages[0]
-	originX := r.canvasX + box.X - r.scrollX
-	originY := r.canvasY + box.Y - r.scroll
-	sy := originY + 600*r.layout.Zoom
-	tt.Press(originX+250*r.layout.Zoom, sy)
-	tt.Release(originX+250*r.layout.Zoom, sy)
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	originX := pane.canvasX + box.X - pane.scrollX
+	originY := pane.canvasY + box.Y - pane.scroll
+	sy := originY + 600*pane.layout.Zoom
+	pt := ui.Point{X: originX + 250*pane.layout.Zoom, Y: sy}
+	tt.Press(pt, 0)
+	tt.Release(pt)
 	if r.active != "INKHIT01" {
 		t.Fatalf("active = %q", r.active)
 	}
 	addInkStroke(t, r, st, "INKJUMP1", 2, []nreader.Point{{X: 120, Y: 700}, {X: 260, Y: 700}, {X: 400, Y: 700}}, 3)
-	settle(tt, 3)
-	r.scroll = 0
+	wp3bSettle(tt, 3)
+	pane.scroll = 0
 	if err := tt.Click("批注 INKJUMP1"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if r.active != "INKJUMP1" {
 		t.Fatalf("active after card = %q", r.active)
 	}
-	if want := r.layout.ScrollForPage(2, r.viewH); r.scroll <= want+50 {
-		t.Fatalf("scroll after card = %v, page top = %v", r.scroll, want)
+	if want := pane.layout.ScrollForPage(2, pane.viewH); pane.scroll <= want+50 {
+		t.Fatalf("scroll after card = %v, page top = %v", pane.scroll, want)
+	}
+}
+
+func TestInkHitAndStrokeWidthUnit(t *testing.T) {
+	st := reader.NewMemoryAnnotations()
+	r := &nativeReader{
+		opts:   nativeOptions{Key: "ATT00001", Store: st},
+		pages:  1,
+		labels: []string{"1"},
+	}
+	addInkStroke(t, r, st, "INKHIT01", 0, []nreader.Point{{X: 100, Y: 200}, {X: 300, Y: 200}}, 6)
+	a, ok := r.inkAt(0, nreader.Point{X: 200, Y: 201})
+	if !ok || a.Key != "INKHIT01" {
+		t.Fatalf("inkAt missed: %+v %v", a, ok)
+	}
+	if _, ok := r.inkAt(0, nreader.Point{X: 200, Y: 250}); ok {
+		t.Fatal("inkAt hit far away")
+	}
+	if w := inkStrokeWidth(a, 2); w != 12 {
+		t.Fatalf("inkStrokeWidth = %v, want 12", w)
 	}
 }

@@ -1,10 +1,9 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"encoding/json"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
@@ -59,7 +58,8 @@ func (r *nativeReader) inkAt(page int, pt nreader.Point) (nreader.Annotation, bo
 }
 
 func (r *nativeReader) revealAnnotation(a nreader.Annotation) {
-	if r.layout == nil || a.Page < 0 || a.Page >= len(r.layout.Pages) {
+	pane := r.mainPane()
+	if pane == nil || pane.layout == nil || a.Page < 0 || a.Page >= len(pane.layout.Pages) {
 		return
 	}
 	r.jumpTo(a.Page)
@@ -72,19 +72,19 @@ func (r *nativeReader) revealAnnotation(a nreader.Annotation) {
 	default:
 		return
 	}
-	box := r.layout.Pages[a.Page]
-	dr := r.layout.DisplayRect(box, rr)
-	r.scroll = clampF(box.Y+dr.Y0+dr.H()/2-r.viewH/2, 0, r.layout.MaxScroll(r.viewH))
-	if r.layout.Width > r.viewW {
-		r.scrollX = clampF(box.X+dr.X0+dr.W()/2-r.viewW/2, 0, max(0, r.layout.Width-r.viewW))
+	box := pane.layout.Pages[a.Page]
+	dr := pane.layout.DisplayRect(box, rr)
+	pane.scroll = wp3bClampF(box.Y+dr.Y0+dr.H()/2-pane.viewH/2, 0, pane.layout.MaxScroll(pane.viewH))
+	if pane.layout.Width > pane.viewW {
+		pane.scrollX = wp3bClampF(box.X+dr.X0+dr.W()/2-pane.viewW/2, 0, max(0, pane.layout.Width-pane.viewW))
 	}
 }
 
-func (r *nativeReader) strokeInkSelection(p *ui.Painter, box nreader.PageBox, dst ui.Rect, a nreader.Annotation, col ui.Color) {
+func (r *nativeReader) strokeInkSelection(p *ui.Painter, box nreader.PageBox, dst ui.Rect, a nreader.Annotation, col s.Color) {
 	b := a.InkBounds()
 	if b.X1 < b.X0 || b.Y1 < b.Y0 || len(a.Paths) == 0 {
 		return
 	}
-	dr := r.uiRect(box, dst, b)
-	p.Stroke(ui.Rect{X: dr.X - 3, Y: dr.Y - 3, W: dr.W + 6, H: dr.H + 6}, col, 1, 1.2)
+	dr := r.wp3bUIRect(box, dst, b)
+	p.Border(ui.Rect{X: dr.X - 3, Y: dr.Y - 3, W: dr.W + 6, H: dr.H + 6}, col, 1.2, 1)
 }

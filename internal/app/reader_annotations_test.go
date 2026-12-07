@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -11,7 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdf"
 	"gotero/internal/pdf/zotero"
@@ -35,7 +32,7 @@ func highlightRects(t *testing.T, page int, pageH float32, rects []pdfapi.Rect) 
 func TestImportEmbeddedKeepsEveryAnnotation(t *testing.T) {
 	ctx := context.Background()
 	src := filepath.Join("..", "reader", "testdata", "zh.pdf")
-	doc, done := openReal(t, src)
+	doc, done := wp3bOpenReal(t, src)
 	defer done()
 	size, err := doc.Size(0)
 	if err != nil {
@@ -71,7 +68,7 @@ func TestImportEmbeddedKeepsEveryAnnotation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	doc2, done2 := openReal(t, path)
+	doc2, done2 := wp3bOpenReal(t, path)
 	defer done2()
 	embedded, err := doc2.FileAnnotations(ctx)
 	if err != nil {
@@ -144,19 +141,21 @@ func TestImportEmbeddedKeepsEveryAnnotation(t *testing.T) {
 		}
 	}
 
-	r := newNativeReader(doc2, nativeOptions{Key: "ATTACH01", Title: "marked.pdf", Store: st})
+	opts := nativeOptions{Key: "ATTACH01", Store: st}
+	setOptField(&opts, "Title", "marked.pdf")
+	r := wp3bNewReader(t, doc2, opts)
 	defer r.close()
 	r.loadAnnotations()
 	if len(r.annots) != 3 {
 		t.Fatalf("reader annotations = %d", len(r.annots))
 	}
 	r.sideTab = 2
-	tt := ui.NewTester(r.view, 1200, 800)
+	tt := newV1Tester(t, wp3bSidebarHarness(r), 1200, 800)
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
 	for _, a := range r.annots {
-		wantText := clipText(a.Text, 320)
+		wantText := wp3bClipText(a.Text, 320)
 		if !tt.HasText(wantText) {
 			t.Fatalf("sidebar misses %q", wantText)
 		}
@@ -166,7 +165,7 @@ func TestImportEmbeddedKeepsEveryAnnotation(t *testing.T) {
 func TestAnnotatedTileIsMarkedOnce(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join("..", "reader", "testdata", "annotated.pdf")
-	doc, done := openReal(t, path)
+	doc, done := wp3bOpenReal(t, path)
 	defer done()
 	size, err := doc.Size(0)
 	if err != nil {
@@ -250,20 +249,21 @@ func countMarkupPixels(img interface {
 func TestHighlightSelectionCoversWordSpaces(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join("..", "reader", "testdata", "en.pdf")
-	doc, done := openReal(t, path)
+	doc, done := wp3bOpenReal(t, path)
 	defer done()
 	size, err := doc.Size(0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	st := reader.NewMemoryAnnotations()
-	r := newNativeReader(doc, nativeOptions{Key: "ENWORD01", Title: "en.pdf", Store: st})
+	opts := nativeOptions{Key: "ENWORD01", Store: st}
+	setOptField(&opts, "Title", "en.pdf")
+	r := wp3bNewReader(t, doc, opts)
 	defer r.close()
 	p0, err := r.tl.Page(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Find a line with at least 3 words (2 spaces) so we can verify continuous coverage across word gaps.
 	start, end := -1, -1
 	var spaceChars []nreader.Char
 	for i := 0; i < len(p0.Chars); {
@@ -304,7 +304,6 @@ func TestHighlightSelectionCoversWordSpaces(t *testing.T) {
 	if len(r.annots) != 1 || len(r.annots[0].Rects) != 1 {
 		t.Fatalf("saved highlight rects = %+v", r.annots)
 	}
-	// Verify pixel continuity across every inter-word space on a blank canvas.
 	const scale = 2
 	w, h := int(size.W*scale+0.5), int(size.H*scale+0.5)
 	canvas := image.NewRGBA(image.Rect(0, 0, w, h))

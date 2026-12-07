@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -53,15 +51,15 @@ func TestTabManagerBatchClose(t *testing.T) {
 		a.openTab(id)
 	}
 	ts.mgr.picked = map[int64]bool{ids[0]: true, ids[2]: true}
-	tt := ui.NewTester(a.tabManagerView, 720, 560)
-	settle(tt, 3)
+	tt := newV1Tester(t, a.tabManagerView, 720, 560)
+	wp3bSettle(tt, 3)
 	if !tt.HasText("已选 2 个") {
 		t.Fatalf("selection count missing: %v", tt.Texts())
 	}
 	if err := tt.Click("关闭选中"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if len(ts.list) != 1 || ts.list[0].att != ids[1] {
 		t.Fatalf("tabs after batch close: %v", tabAtts(ts))
 	}
@@ -80,12 +78,12 @@ func TestTabManagerSelectionCreatesGroup(t *testing.T) {
 		a.openTab(id)
 	}
 	ts.mgr.picked = map[int64]bool{ids[1]: true, ids[2]: true}
-	tt := ui.NewTester(a.tabManagerView, 720, 560)
-	settle(tt, 3)
+	tt := newV1Tester(t, a.tabManagerView, 720, 560)
+	wp3bSettle(tt, 3)
 	if err := tt.Click("新建组"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if len(ts.groups) != 1 {
 		t.Fatalf("groups = %d", len(ts.groups))
 	}
@@ -106,15 +104,15 @@ func TestTabManagerRestoresRecentlyClosed(t *testing.T) {
 	if len(ts.recent) != 1 {
 		t.Fatalf("recent closed = %d", len(ts.recent))
 	}
-	tt := ui.NewTester(a.tabManagerView, 720, 560)
-	settle(tt, 3)
+	tt := newV1Tester(t, a.tabManagerView, 720, 560)
+	wp3bSettle(tt, 3)
 	if !tt.HasText("最近关闭") {
 		t.Fatalf("recent section missing: %v", tt.Texts())
 	}
 	if err := tt.Click("找回"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 6)
+	wp3bSettle(tt, 6)
 	if len(ts.list) != 2 {
 		t.Fatalf("tab not reopened: %v", tabAtts(ts))
 	}
@@ -166,9 +164,9 @@ func TestTabManagerScreenshots(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rail := ui.NewTester(a.rootView, 1100, 800)
-	settle(rail, 5)
-	writeShot(t, rail, filepath.Join(dir, "tab-rail-vertical.png"))
+	rail := newV1Tester(t, a.rootView, 1100, 800)
+	wp3bSettle(rail, 5)
+	wp3bWriteShot(t, rail, filepath.Join(dir, "tab-rail-vertical.png"))
 	if !rail.HasText("文献综述") {
 		t.Fatalf("rail screenshot lacks the group: %v", rail.Texts())
 	}
@@ -181,9 +179,9 @@ func TestTabManagerScreenshots(t *testing.T) {
 	}
 	t.Logf("rail group header at %+v, window 1100x800", groupRect)
 	ts.mgr.picked = map[int64]bool{ids[0]: true}
-	mgr := ui.NewTester(a.tabManagerView, 720, 560)
-	settle(mgr, 4)
-	writeShot(t, mgr, filepath.Join(dir, "tab-manager.png"))
+	mgr := newV1Tester(t, a.tabManagerView, 720, 560)
+	wp3bSettle(mgr, 4)
+	wp3bWriteShot(t, mgr, filepath.Join(dir, "tab-manager.png"))
 	if !mgr.HasText("最近关闭") {
 		t.Fatalf("manager screenshot lacks sections: %v", mgr.Texts())
 	}
@@ -212,12 +210,12 @@ func TestTabManagerAddsSelectionToExistingGroup(t *testing.T) {
 	g := a.addTabToNewGroup(ts.list[0])
 	a.renameTabGroup(g.ID, "已存在的组")
 	ts.mgr.picked = map[int64]bool{ids[1]: true}
-	tt := ui.NewTester(a.tabManagerView, 720, 560)
-	settle(tt, 3)
+	tt := newV1Tester(t, a.tabManagerView, 720, 560)
+	wp3bSettle(tt, 3)
 	if err := tt.Click("加入组"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if got := len(a.tabGroupMembers(g.ID)); got != 2 {
 		t.Fatalf("group members = %d, want 2", got)
 	}
@@ -225,11 +223,12 @@ func TestTabManagerAddsSelectionToExistingGroup(t *testing.T) {
 		t.Fatalf("picked tab was not added: %v", tabAtts(ts))
 	}
 	ts.mgr.picked = map[int64]bool{ids[1]: true}
+	ts.mgr.bump()
 	tt.Frame()
 	if err := tt.Click("移出组"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if got := len(a.tabGroupMembers(g.ID)); got != 1 {
 		t.Fatalf("group members after removal = %d", got)
 	}
@@ -241,14 +240,14 @@ func TestTabManagerRowClickSwitches(t *testing.T) {
 	a.openTab(ids[0])
 	a.openTab(ids[1])
 	a.openTab(ids[2])
-	tt := ui.NewTester(a.tabManagerView, 720, 560)
-	settle(tt, 3)
+	tt := newV1Tester(t, a.tabManagerView, 720, 560)
+	wp3bSettle(tt, 3)
 	r, ok := tt.Find(tabName(1))
 	if !ok {
 		t.Fatal("row missing")
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	settle(tt, 3)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	wp3bSettle(tt, 3)
 	if ts.cur == nil || ts.cur.att != ids[0] {
 		t.Fatalf("row click selected %v", ts.cur)
 	}

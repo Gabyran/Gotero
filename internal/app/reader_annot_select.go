@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -83,6 +81,7 @@ func (r *nativeReader) selectAnnotCard(a nreader.Annotation, mods ui.Modifiers) 
 		r.revealAnnotation(a)
 		r.recordPosition()
 	}
+	r.wp3bBump()
 }
 
 func (r *nativeReader) extendAnnotSel(key string) {
@@ -138,6 +137,7 @@ func (r *nativeReader) selectAllAnnots() {
 	}
 	r.annotSel.keys = keys
 	r.annotSel.anchor = keys[0]
+	r.wp3bBump()
 }
 
 func (r *nativeReader) annotMenuTargets(key string) []nreader.Annotation {
@@ -184,21 +184,43 @@ func (r *nativeReader) setAnnotColorMany(keys []string, color string) {
 		}
 		r.setColor(key, color)
 	}
+	r.wp3bBump()
 }
 
-func (r *nativeReader) annotDeleteConfirm(c *ui.Context) {
-	if !r.annotMenu.delAsk {
-		return
-	}
-	action := marginAlert(c, &r.annotMenu.delAsk, tr("删除批注"), tr("确定要删除选中的批注吗？"), tr("取消"), tr("删除"))
-	if action == -1 {
-		return
-	}
-	keys := r.annotMenu.delKeys
-	r.annotMenu.delKeys = nil
-	if action == 1 {
-		r.deleteAnnots(keys)
-	}
+func (r *nativeReader) annotDeleteConfirm() {
+	sg := r.wp3bSigs()
+	ui.Watch(sg.rev.Get, func(_, _ int) {
+		if r.annotMenu.delAsk && !sg.delAsk.Peek() {
+			sg.delAsk.Set(true)
+		}
+	})
+	ui.Watch(sg.delAsk.Get, func(open bool, _ bool) {
+		r.annotMenu.delAsk = open
+	})
+	marginAlertWith(
+		sg.delAsk,
+		func() string { return tr("删除批注") },
+		func() string { return tr("确定要删除选中的批注吗？") },
+		ui.AlertButton{
+			Label: tr("取消"),
+			OnClick: func() {
+				r.annotMenu.delAsk = false
+				r.annotMenu.delKeys = nil
+				r.wp3bBump()
+			},
+		},
+		ui.AlertButton{
+			Label:       tr("删除"),
+			Destructive: true,
+			OnClick: func() {
+				keys := r.annotMenu.delKeys
+				r.annotMenu.delAsk = false
+				r.annotMenu.delKeys = nil
+				r.deleteAnnots(keys)
+				r.wp3bBump()
+			},
+		},
+	)
 }
 
 func (r *nativeReader) deleteAnnots(keys []string) int {
@@ -211,5 +233,6 @@ func (r *nativeReader) deleteAnnots(keys []string) int {
 	if n > 1 {
 		r.status = trf("已删除 %d 个批注", n)
 	}
+	r.wp3bBump()
 	return n
 }

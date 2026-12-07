@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 )
@@ -50,7 +49,7 @@ func prefSize(raw string, def, lo, hi float32) float32 {
 	if err != nil || v <= 0 {
 		return def
 	}
-	return clampF(float32(v), lo, hi)
+	return wp3bClampF(float32(v), lo, hi)
 }
 
 func formatSize(v float32) string {
@@ -59,11 +58,11 @@ func formatSize(v float32) string {
 
 func snapSize(v, lo, hi, step float32) float32 {
 	if step <= 0 {
-		return clampF(v, lo, hi)
+		return wp3bClampF(v, lo, hi)
 	}
 	n := math.Round(float64(v-lo) / float64(step))
 	snapped := math.Round((float64(lo)+n*float64(step))*1000) / 1000
-	return clampF(float32(snapped), lo, hi)
+	return wp3bClampF(float32(snapped), lo, hi)
 }
 
 func (r *nativeReader) loadToolSizes() {
@@ -107,6 +106,7 @@ func (r *nativeReader) setInkSize(v float32) {
 	r.sizes.ink = v
 	r.setToolPref(prefInkSize, formatSize(v))
 	r.status = "墨迹粗细 " + formatSize(v)
+	r.wp3bBump()
 }
 
 func (r *nativeReader) setEraserSize(v float32) {
@@ -117,16 +117,18 @@ func (r *nativeReader) setEraserSize(v float32) {
 	r.sizes.eraser = v
 	r.setToolPref(prefEraserSize, formatSize(v))
 	r.status = "橡皮大小 " + formatSize(v)
+	r.wp3bBump()
 }
 
 func (r *nativeReader) setTextSizeDefault(v float32) {
-	v = clampF(v, textFontSizeMin, textFontSizeMax)
+	v = wp3bClampF(v, textFontSizeMin, textFontSizeMax)
 	if r.sizes.text == v {
 		return
 	}
 	r.sizes.text = v
 	r.setToolPref(prefTextSize, formatSize(v))
 	r.status = "字号 " + formatSize(v)
+	r.wp3bBump()
 }
 
 func inkPositionWidth(a nreader.Annotation, pageH, width float32) []byte {
@@ -156,15 +158,17 @@ func (r *nativeReader) setInkWidth(key string, width float32) {
 			return
 		}
 		a.Position = string(inkPositionWidth(*a, r.pageH(a.Page), width))
-		a.DateModified = isoNow()
+		a.DateModified = wp3bIsoNow()
 		if r.opts.Store != nil {
 			if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(*a)); err != nil {
 				r.status = "保存墨迹粗细失败：" + err.Error()
+				r.wp3bBump()
 				return
 			}
 		}
 		r.invalidatePage(a.Page)
 		r.status = "墨迹粗细已改为 " + formatSize(width)
+		r.wp3bBump()
 		return
 	}
 }
@@ -180,6 +184,7 @@ func textFontSizeIndex(size float32) int {
 }
 
 type toolSizeTarget struct {
+	id    string
 	label string
 	name  string
 	value float32
@@ -193,27 +198,27 @@ type toolSizeTarget struct {
 func (r *nativeReader) toolSizeTarget() (toolSizeTarget, bool) {
 	switch r.tool {
 	case toolInk:
-		return toolSizeTarget{label: "粗细", name: "墨迹粗细", value: r.inkWidthDefault(),
+		return toolSizeTarget{id: "tool:ink", label: "粗细", name: "墨迹粗细", value: r.inkWidthDefault(),
 			lo: minInkSize, hi: maxInkSize, step: inkSizeStep, apply: r.setInkSize}, true
 	case toolEraser:
-		return toolSizeTarget{label: "橡皮大小", name: "橡皮大小", value: r.eraserWidth(),
+		return toolSizeTarget{id: "tool:eraser", label: "橡皮大小", name: "橡皮大小", value: r.eraserWidth(),
 			lo: minInkSize, hi: maxInkSize, step: inkSizeStep, apply: r.setEraserSize}, true
 	case toolText:
-		return toolSizeTarget{label: "字号", name: "文字批注字号", value: r.textSizeDefault(),
+		return toolSizeTarget{id: "tool:text", label: "字号", name: "文字批注字号", value: r.textSizeDefault(),
 			sizes: textFontSizes, apply: r.setTextSizeDefault}, true
 	}
 	a, ok := r.annotationByKey(r.active)
-	if !ok || !r.editable(a) {
+	if !ok || !r.wp3bEditable(a) {
 		return toolSizeTarget{}, false
 	}
 	switch a.Type {
 	case nreader.TypeInk:
 		key := a.Key
-		return toolSizeTarget{label: "粗细", name: "墨迹粗细", value: inkWidthPoints(a),
+		return toolSizeTarget{id: "annot:ink:" + key, label: "粗细", name: "墨迹粗细", value: inkWidthPoints(a),
 			lo: minInkSize, hi: maxInkSize, step: inkSizeStep, apply: func(v float32) { r.setInkWidth(key, v) }}, true
 	case nreader.TypeText:
 		key := a.Key
-		return toolSizeTarget{label: "字号", name: "文字批注字号", value: textFontSize(a),
+		return toolSizeTarget{id: "annot:text:" + key, label: "字号", name: "文字批注字号", value: textFontSize(a),
 			sizes: textFontSizes, apply: func(v float32) { r.setTextFontSize(key, v) }}, true
 	}
 	return toolSizeTarget{}, false
@@ -238,38 +243,67 @@ func (r *nativeReader) overSizeOverlay(x, y float32) bool {
 	return ok && x >= r2.X && x < r2.X+r2.W && y >= r2.Y && y < r2.Y+r2.H
 }
 
-func (r *nativeReader) toolSizeOverlay(c *ui.Context) {
-	tg, ok := r.toolSizeTarget()
-	if !ok {
-		return
-	}
-	t := c.Theme()
-	ui.Row(c).Absolute().Left(toolSizeOverlayX).Top(toolSizeOverlayY).Width(toolSizeOverlayW).Height(toolSizeOverlayH).
-		Padding(0, 10).Gap(8).Radius(8).
-		Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Label("批注大小工具条").Children(func() {
-		ui.Text(c, tg.label).FontSize(11).TextColor(t.TextMuted)
-		if len(tg.sizes) > 0 {
-			r.textSizeSlider(c, tg)
-		} else {
-			r.sizeSlider(c, tg)
+func (r *nativeReader) toolSizeOverlay() {
+	sg := r.wp3bSigs()
+	ui.DynamicOn(func() string {
+		sg.rev.Get()
+		tg, ok := r.toolSizeTarget()
+		if !ok {
+			return ""
 		}
-		ui.Text(c, formatSize(tg.value)).FontSize(11).TextColor(t.TextMuted).Width(30)
+		return tg.id
+	}, func(id string) {
+		if id == "" {
+			return
+		}
+		tg, ok := r.toolSizeTarget()
+		if !ok {
+			return
+		}
+		ui.Row().Label("批注大小工具条").Style(
+			s.Position(s.Absolute),
+			s.Left(toolSizeOverlayX), s.Top(toolSizeOverlayY),
+			s.Width(toolSizeOverlayW), s.Height(toolSizeOverlayH),
+			s.Padding(0, 10), s.Gap(8), s.Radius(8),
+			s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Align(s.Center),
+		).Children(func() {
+			ui.Text(tg.label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			if len(tg.sizes) > 0 {
+				r.textSizeSlider(tg)
+			} else {
+				r.sizeSlider(tg)
+			}
+			ui.Text(func() string {
+				sg.rev.Get()
+				cur, ok := r.toolSizeTarget()
+				if !ok {
+					return formatSize(tg.value)
+				}
+				return formatSize(cur.value)
+			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Width(30))
+		})
 	})
 }
 
-func (r *nativeReader) sizeSlider(c *ui.Context, tg toolSizeTarget) {
-	val := float64(tg.value)
-	s := ui.StepSlider(c, &val, float64(tg.lo), float64(tg.hi), float64(tg.step)).Width(120).Label(tg.name)
-	if s.Changed() {
-		tg.apply(float32(val))
-	}
+func (r *nativeReader) sizeSlider(tg toolSizeTarget) {
+	valSig := ui.NewSignal(float64(tg.value))
+	ui.Watch(valSig.Get, func(v float64, _ float64) {
+		tg.apply(float32(v))
+	})
+	ui.StepSlider(valSig, float64(tg.lo), float64(tg.hi), float64(tg.step)).
+		Label(tg.name).
+		Style(s.Width(120))
 }
 
-func (r *nativeReader) textSizeSlider(c *ui.Context, tg toolSizeTarget) {
+func (r *nativeReader) textSizeSlider(tg toolSizeTarget) {
 	top := float64(len(tg.sizes) - 1)
-	idx := float64(textFontSizeIndex(tg.value))
-	s := ui.StepSlider(c, &idx, 0, top, 1).Width(120).Label(tg.name)
-	if s.Changed() {
+	idxSig := ui.NewSignal(float64(textFontSizeIndex(tg.value)))
+	ui.Watch(idxSig.Get, func(idx float64, _ float64) {
 		tg.apply(tg.sizes[clampInt(int(math.Round(idx)), 0, len(tg.sizes)-1)])
-	}
+	})
+	ui.StepSlider(idxSig, 0, top, 1).
+		Label(tg.name).
+		Style(s.Width(120))
 }

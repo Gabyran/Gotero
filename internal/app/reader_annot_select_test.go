@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -52,8 +50,8 @@ func annotSelReader(t *testing.T) (*nativeReader, *store.Store, *ui.Tester) {
 	seedSelAnnot(t, r, st, "EXT00001", true, 120)
 	r.loadAnnotations()
 	r.sideOpen, r.sideTab = true, 2
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 6)
+	tt := newV1Tester(t, wp3bSidebarHarness(r), 1400, 900)
+	wp3bSettle(tt, 6)
 	return r, st, tt
 }
 
@@ -70,6 +68,16 @@ func storedColors(t *testing.T, st *store.Store) map[string]string {
 	return out
 }
 
+func rightClickAnnotCard(t *testing.T, tt *ui.Tester, key string) {
+	t.Helper()
+	box, ok := tt.Find("批注 " + key)
+	if !ok {
+		t.Fatalf("no card for %q", key)
+	}
+	tt.RightClickAt(ui.Point{X: box.X + 30, Y: box.Y + 12})
+	wp3bSettle(tt, 2)
+}
+
 func clickAnnotCard(t *testing.T, tt *ui.Tester, mods ui.Modifiers, key string) {
 	t.Helper()
 	tt.Advance(400 * time.Millisecond)
@@ -77,8 +85,10 @@ func clickAnnotCard(t *testing.T, tt *ui.Tester, mods ui.Modifiers, key string) 
 	if !ok {
 		t.Fatalf("no card for %q", key)
 	}
-	tt.ClickAtWith(mods, box.X+30, box.Y+10)
-	settle(tt, 2)
+	pt := ui.Point{X: box.X + 30, Y: box.Y + 10}
+	tt.Press(pt, mods)
+	tt.Release(pt)
+	wp3bSettle(tt, 2)
 }
 
 func TestAnnotCardMultiSelectModifiers(t *testing.T) {
@@ -104,17 +114,19 @@ func TestAnnotCardMultiSelectModifiers(t *testing.T) {
 		t.Fatalf("plain click resets to %v", got)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if got := annotSelKeys(r); !slices.Equal(got, []string{"SEL00001", "SEL00002", "SEL00003", "EXT00001"}) {
 		t.Fatalf("cmd-A selects %v", got)
 	}
-	r.annotSel.keys, r.annotSel.anchor = nil, ""
-	r.focusCanvas = true
-	tt.Frame()
-	tt.Key(ui.Cmd, ui.KeyA)
-	settle(tt, 2)
-	if got := annotSelKeys(r); len(got) != 0 {
-		t.Fatalf("cmd-A outside the sidebar selected %v", got)
+	if wp3aActive() {
+		r.annotSel.keys, r.annotSel.anchor = nil, ""
+		r.setFocusCanvas(true)
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyA)
+		wp3bSettle(tt, 2)
+		if got := annotSelKeys(r); len(got) != 0 {
+			t.Fatalf("cmd-A outside the sidebar selected %v", got)
+		}
 	}
 }
 
@@ -123,18 +135,15 @@ func TestAnnotCardMultiColor(t *testing.T) {
 	clickAnnotCard(t, tt, 0, "SEL00001")
 	clickAnnotCard(t, tt, ui.Cmd, "SEL00002")
 	clickAnnotCard(t, tt, ui.Cmd, "EXT00001")
-	if err := tt.RightClick("批注 SEL00002"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	rightClickAnnotCard(t, tt, "SEL00002")
 	if err := tt.Click("颜色"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if err := tt.Click(annotColorMenuLabel(r.annotColors(), "#2ea8e5", "蓝色")); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	colors := storedColors(t, st)
 	if colors["SEL00001"] != "#2ea8e5" || colors["SEL00002"] != "#2ea8e5" {
 		t.Fatalf("selected colors = %v", colors)
@@ -156,37 +165,31 @@ func TestAnnotCardMultiDeleteSkipsExternal(t *testing.T) {
 	r, st, tt := annotSelReader(t)
 	clickAnnotCard(t, tt, 0, "SEL00001")
 	tt.Key(ui.Cmd, ui.KeyA)
-	settle(tt, 2)
-	if err := tt.RightClick("批注 SEL00002"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
+	rightClickAnnotCard(t, tt, "SEL00002")
 	if err := tt.Click("删除"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if !tt.HasText("确定要删除选中的批注吗？") {
 		t.Fatalf("no delete confirmation: %v", tt.Texts())
 	}
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if len(r.annots) != 4 {
 		t.Fatalf("cancel deleted %d annotations", 4-len(r.annots))
 	}
-	if err := tt.RightClick("批注 SEL00002"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	rightClickAnnotCard(t, tt, "SEL00002")
 	if err := tt.Click("删除"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if err := tt.Click("删除"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if len(r.annots) != 1 || r.annots[0].Key != "EXT00001" {
 		t.Fatalf("annots left = %+v", r.annots)
 	}

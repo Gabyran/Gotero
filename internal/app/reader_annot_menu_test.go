@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -38,17 +36,19 @@ func annotMenuReader(t *testing.T, kind string) (*nativeReader, *store.Store, *u
 	}
 	r.loadAnnotations()
 	r.sideOpen, r.sideTab = true, 2
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 6)
+	tt := newV1Tester(t, wp3bSidebarHarness(r), 1400, 900)
+	wp3bSettle(tt, 6)
 	return r, st, tt
 }
 
 func openAnnotCardMenu(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	if err := tt.RightClick("第 1 页"); err != nil {
-		t.Fatal(err)
+	r, ok := tt.Find("第 1 页")
+	if !ok {
+		t.Fatalf("page label missing: %v", tt.Texts())
 	}
-	settle(tt, 2)
+	tt.RightClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	wp3bSettle(tt, 2)
 }
 
 func storedAnnot(t *testing.T, st *store.Store) reader.Annotation {
@@ -74,14 +74,14 @@ func TestAnnotCardMenuColor(t *testing.T) {
 	if err := tt.Click("颜色"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if _, ok := tt.Find("颜色圆点 红色"); !ok {
 		t.Fatalf("color menu has no drawn dot: %v", tt.Texts())
 	}
 	if err := tt.Click(annotColorMenuLabel(r.annotColors(), "#ff6666", "红色")); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if len(r.annots) != 1 || r.annots[0].Color != "#ff6666" {
 		t.Fatalf("annots = %+v", r.annots)
 	}
@@ -100,7 +100,7 @@ func TestAnnotCardMenuConvert(t *testing.T) {
 	if err := tt.Click("转换为下划线"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	r.loadAnnotations()
 	if len(r.annots) != 1 || r.annots[0].Type != nreader.TypeUnderline {
 		t.Fatalf("after convert annots = %+v", r.annots)
@@ -112,7 +112,7 @@ func TestAnnotCardMenuConvert(t *testing.T) {
 	if err := tt.Click("转换为高亮"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	r.loadAnnotations()
 	if len(r.annots) != 1 || r.annots[0].Type != nreader.TypeHighlight {
 		t.Fatalf("after convert back annots = %+v", r.annots)
@@ -131,7 +131,7 @@ func TestAnnotCardMenuEditTextAndCopy(t *testing.T) {
 	if err := tt.Click("复制"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if got := tt.Clipboard(); got != "la luz de la tarde" {
 		t.Fatalf("clipboard = %q", got)
 	}
@@ -139,13 +139,13 @@ func TestAnnotCardMenuEditTextAndCopy(t *testing.T) {
 	if err := tt.Click("编辑批注文本"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if _, ok := tt.Find("批注文本编辑"); !ok {
 		t.Fatalf("no text editor: %v", tt.Texts())
 	}
 	r.annotMenu.textDraft = "la sombra"
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	r.loadAnnotations()
 	if len(r.annots) != 1 || r.annots[0].Text != "la sombra" {
 		t.Fatalf("annots = %+v", r.annots)

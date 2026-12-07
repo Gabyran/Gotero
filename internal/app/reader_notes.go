@@ -1,9 +1,8 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/cite"
 	"gotero/internal/connector"
 	"gotero/internal/nreader"
 	"gotero/internal/store"
@@ -41,30 +41,39 @@ type notesPane struct {
 }
 
 func (r *nativeReader) toggleNotes() {
+	np := r.notesPtr()
 	switch {
-	case !r.notes.open:
-		r.notes.open = true
+	case !np.open:
+		np.open = true
 		r.setContextTab(paneNotes)
 		r.loadNotes()
 	case r.contextTab() == paneNotes:
-		r.notes.open = false
+		np.open = false
 	default:
 		r.setContextTab(paneNotes)
 	}
+	r.wp3bBumpNotes()
+	r.wp3bBump()
 }
 
 func (r *nativeReader) loadNotes() {
-	r.notes.loaded = true
-	r.notes.err = ""
+	r.loadNotesFromStore()
+	r.wp3bBumpNotes()
+}
+
+func (r *nativeReader) loadNotesFromStore() {
+	np := r.notesPtr()
+	np.loaded = true
+	np.err = ""
 	if r.opts.NoteDB != nil {
-		all, err := r.opts.NoteDB.ListNotes(r.opts.LibraryID, r.notes.applied, 0)
+		all, err := r.opts.NoteDB.ListNotes(r.opts.LibraryID, np.applied, 0)
 		if err != nil {
-			r.notes.err = err.Error()
+			np.err = err.Error()
 			return
 		}
-		r.notes.all = all
-		if r.notes.shown == 0 {
-			r.notes.shown = notesPageSize
+		np.all = all
+		if np.shown == 0 {
+			np.shown = notesPageSize
 		}
 	}
 	st := r.opts.Notes
@@ -74,31 +83,31 @@ func (r *nativeReader) loadNotes() {
 	ctx := context.Background()
 	att, err := st.Item(ctx, r.opts.LibraryID, r.opts.Key)
 	if err != nil {
-		r.notes.err = err.Error()
+		np.err = err.Error()
 		return
 	}
-	r.notes.parent = att.Data.ParentItem
-	r.notes.notes = nil
-	if r.notes.parent == "" {
+	np.parent = att.Data.ParentItem
+	np.notes = nil
+	if np.parent == "" {
 		return
 	}
-	kids, err := st.Children(ctx, r.opts.LibraryID, r.notes.parent)
+	kids, err := st.Children(ctx, r.opts.LibraryID, np.parent)
 	if err != nil {
-		r.notes.err = err.Error()
+		np.err = err.Error()
 		return
 	}
 	for _, k := range kids {
 		if k.Data.ItemType == "note" {
-			r.notes.notes = append(r.notes.notes, k)
+			np.notes = append(np.notes, k)
 		}
 	}
-	sort.SliceStable(r.notes.notes, func(i, j int) bool {
-		return r.notes.notes[i].Data.DateModified > r.notes.notes[j].Data.DateModified
+	sort.SliceStable(np.notes, func(i, j int) bool {
+		return np.notes[i].Data.DateModified > np.notes[j].Data.DateModified
 	})
 }
 
 func (r *nativeReader) noteByKey(key string) (connector.Item, bool) {
-	for _, n := range r.notes.notes {
+	for _, n := range r.notesPtr().notes {
 		if n.Key == key {
 			return n, true
 		}
@@ -117,7 +126,7 @@ func noteHeading(html string) string {
 	s = strings.NewReplacer("&nbsp;", " ", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#039;", "'", "&#39;", "'", "&amp;", "&").Replace(s)
 	for _, line := range strings.Split(s, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
-			return clipText(line, 80)
+			return wp3bClipText(line, 80)
 		}
 	}
 	return ""
@@ -140,32 +149,38 @@ func noteSnippet(html string) string {
 		}
 		rest = append(rest, line)
 	}
-	return clipText(strings.NewReplacer("&nbsp;", " ", "&amp;", "&", "&lt;", "<", "&gt;", ">").Replace(strings.Join(rest, " ")), 120)
+	return wp3bClipText(strings.NewReplacer("&nbsp;", " ", "&amp;", "&", "&lt;", "<", "&gt;", ">").Replace(strings.Join(rest, " ")), 120)
 }
 
 func (r *nativeReader) newNote() (string, bool) {
 	if r.opts.Notes == nil || r.opts.ReadOnly {
 		r.status = "文档只读"
+		r.wp3bBump()
 		return "", false
 	}
-	if !r.notes.loaded {
+	np := r.notesPtr()
+	if !np.loaded {
 		r.loadNotes()
 	}
-	if r.notes.parent == "" {
+	if np.parent == "" {
 		r.status = "没有上级条目"
+		r.wp3bBump()
 		return "", false
 	}
 	saved, err := r.opts.Notes.SaveItems(context.Background(), r.opts.LibraryID, []connector.ItemData{{
 		ItemType:   "note",
-		ParentItem: r.notes.parent,
+		ParentItem: np.parent,
 		Note:       newNoteHTML("", nil),
 	}})
 	if err != nil || len(saved) == 0 {
 		r.status = fmt.Sprint("新建笔记失败：", err)
+		r.wp3bBump()
 		return "", false
 	}
 	r.loadNotes()
-	r.notes.current = saved[0].Key
+	np.current = saved[0].Key
+	r.wp3bBumpNotes()
+	r.wp3bBump()
 	return saved[0].Key, true
 }
 
@@ -179,11 +194,46 @@ func (r *nativeReader) libraryURI() string {
 	return "http://zotero.org/users/local/gotero"
 }
 
-func (r *nativeReader) noteCitation() (*noteCitation, error) {
-	if r.notes.parent == "" {
+func wp3bItemCitation(ctx context.Context, items noteStore, lib int, parentKey, attKey, base string) (*noteCitation, error) {
+	if len(hubScopeOptions) > 0 {
+		return itemCitation(ctx, items, lib, parentKey, attKey, base)
+	}
+	if items == nil {
 		return nil, nil
 	}
-	return itemCitation(context.Background(), r.opts.Notes, r.opts.LibraryID, r.notes.parent, r.opts.Key, r.libraryURI())
+	parent, err := items.Item(ctx, lib, parentKey)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(parent.Data)
+	if err != nil {
+		return nil, err
+	}
+	var data map[string]any
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return nil, err
+	}
+	conv, err := cite.NewConverter("en-US")
+	if err != nil {
+		return nil, err
+	}
+	csl, err := conv.ItemToCSL(data)
+	if err != nil {
+		return nil, err
+	}
+	return &noteCitation{
+		AttachmentURI: base + "/items/" + attKey,
+		ParentURI:     base + "/items/" + parentKey,
+		ItemData:      csl,
+	}, nil
+}
+
+func (r *nativeReader) noteCitation() (*noteCitation, error) {
+	np := r.notesPtr()
+	if np.parent == "" {
+		return nil, nil
+	}
+	return wp3bItemCitation(context.Background(), r.opts.Notes, r.opts.LibraryID, np.parent, r.opts.Key, r.libraryURI())
 }
 
 func (r *nativeReader) noteAnnotation(a nreader.Annotation) noteAnnotation {
@@ -191,7 +241,7 @@ func (r *nativeReader) noteAnnotation(a nreader.Annotation) noteAnnotation {
 	if text == "" {
 		text = r.filledText(a.Key)
 	}
-	if text == "" && len(a.Rects) > 0 && (a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline) {
+	if text == "" && r.tl != nil && len(a.Rects) > 0 && (a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline) {
 		if p, err := r.tl.Page(context.Background(), a.Page); err == nil {
 			text = p.TextIn(a.Rects)
 		}
@@ -223,18 +273,22 @@ func (r *nativeReader) noteGroupParagraph(g annotGroup, cit *noteCitation) strin
 func (r *nativeReader) addToNote(keys ...string) bool {
 	if r.opts.Notes == nil || r.opts.ReadOnly {
 		r.status = "文档只读"
+		r.wp3bBump()
 		return false
 	}
-	if !r.notes.loaded || r.notes.parent == "" {
+	np := r.notesPtr()
+	if !np.loaded || np.parent == "" {
 		r.loadNotes()
 	}
-	if r.notes.parent == "" {
+	if np.parent == "" {
 		r.status = "没有上级条目"
+		r.wp3bBump()
 		return false
 	}
 	cit, err := r.noteCitation()
 	if err != nil {
 		r.status = "添加至笔记失败：" + err.Error()
+		r.wp3bBump()
 		return false
 	}
 	r.ensureGroups()
@@ -265,24 +319,30 @@ func (r *nativeReader) addToNote(keys ...string) bool {
 	}
 	if added == 0 {
 		r.status = "这条批注没有可加入笔记的内容"
+		r.wp3bBump()
 		return false
 	}
 	item, uri := "", ""
 	if cit != nil {
 		item, uri = citationItemJSON(*cit), cit.ParentURI
 	}
-	if r.ned != nil && !r.ned.note.ReadOnly {
+	nedP := r.nedPtr()
+	ned := *nedP
+	if ned != nil && ned.note != nil && !ned.note.ReadOnly {
 		if !r.insertNoteParagraphs(strings.TrimSuffix(paras.String(), "\n"), item) {
 			r.status = "无法插入到当前笔记"
+			r.wp3bBump()
 			return false
 		}
-		r.notes.open = true
+		np.open = true
 		r.setContextTab(paneNotes)
 		r.status = fmt.Sprintf("已添加 %d 条批注到笔记", added)
+		r.wp3bBumpNotes()
+		r.wp3bBump()
 		return true
 	}
-	if r.ned != nil && r.opts.NoteDB != nil && r.notes.current != "" {
-		if id, err := r.opts.NoteDB.ItemIDByKey(r.opts.LibraryID, r.notes.current); err == nil && id == r.ned.id && r.ned.dirty {
+	if ned != nil && r.opts.NoteDB != nil && np.current != "" {
+		if id, err := r.opts.NoteDB.ItemIDByKey(r.opts.LibraryID, np.current); err == nil && id == ned.id && ned.dirty {
 			if !r.flushReaderNote() {
 				return false
 			}
@@ -290,7 +350,7 @@ func (r *nativeReader) addToNote(keys ...string) bool {
 		}
 	}
 	var data connector.ItemData
-	if n, ok := r.noteByKey(r.notes.current); ok {
+	if n, ok := r.noteByKey(np.current); ok {
 		data = n.Data.Clone()
 		data.Note = appendNoteHTML(data.Note, paras.String(), item, uri)
 	} else {
@@ -298,17 +358,18 @@ func (r *nativeReader) addToNote(keys ...string) bool {
 		if item != "" {
 			items = []string{item}
 		}
-		data = connector.ItemData{ItemType: "note", ParentItem: r.notes.parent, Note: newNoteHTML(paras.String(), items)}
+		data = connector.ItemData{ItemType: "note", ParentItem: np.parent, Note: newNoteHTML(paras.String(), items)}
 	}
 	saved, err := r.opts.Notes.SaveItems(context.Background(), r.opts.LibraryID, []connector.ItemData{data})
 	if err != nil || len(saved) == 0 {
 		r.status = fmt.Sprint("添加至笔记失败：", err)
+		r.wp3bBump()
 		return false
 	}
-	r.ned = nil
-	r.notes.open = true
+	*nedP = nil
+	np.open = true
 	r.setContextTab(paneNotes)
-	r.notes.current = saved[0].Key
+	np.current = saved[0].Key
 	r.loadNotes()
 	if r.opts.NoteHub != nil && r.opts.NoteDB != nil {
 		if id, err := r.opts.NoteDB.ItemIDByKey(r.opts.LibraryID, saved[0].Key); err == nil && id != 0 {
@@ -316,20 +377,40 @@ func (r *nativeReader) addToNote(keys ...string) bool {
 		}
 	}
 	r.status = fmt.Sprintf("已添加 %d 条批注到笔记", added)
+	r.wp3bBumpNotes()
+	r.wp3bBump()
 	return true
 }
 
-func (r *nativeReader) notesView(c *ui.Context) {
-	if !r.notes.loaded {
-		r.loadNotes()
+func (r *nativeReader) notesView() {
+	sg := r.wp3bSigs()
+	np := r.notesPtr()
+	if !np.loaded {
+		r.loadNotesFromStore()
 	}
-	r.applyNoteQuery(c)
-	if title, html, ok := r.noteEntry(r.notes.current); ok {
-		r.openNoteView(c, r.notes.current, title, html)
-		return
-	}
-	r.notes.current = ""
-	r.notesList(c)
+	ui.DynamicOn(func() string {
+		sg.notesRev.Get()
+		if np.current == "" {
+			return ""
+		}
+		if _, _, ok := r.noteEntry(np.current); !ok {
+			return ""
+		}
+		return np.current
+	}, func(cur string) {
+		if cur == "" {
+			np.current = ""
+			r.notesList()
+			return
+		}
+		title, html, ok := r.noteEntry(cur)
+		if !ok {
+			np.current = ""
+			r.notesList()
+			return
+		}
+		r.openNoteView(cur, title, html)
+	})
 }
 
 func shortDate(s string) string {

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -32,8 +30,8 @@ func notesFixture(t *testing.T) (*App, *nativeReader, *store.Store) {
 	t.Helper()
 	st := fixtureStore(t, filepath.Join(t.TempDir(), "gotero.db"), 2)
 	t.Cleanup(func() { st.Close() })
-	first := itemIDByKey(t, &App{st: st}, "ITEM0001")
-	other := itemIDByKey(t, &App{st: st}, "ITEM0002")
+	first := wp3bItemIDByKey(t, &App{st: st}, "ITEM0001")
+	other := wp3bItemIDByKey(t, &App{st: st}, "ITEM0002")
 	for i := 0; i < 22; i++ {
 		id := addLibraryNote(t, st, 0, fmt.Sprintf("填充笔记 %d", i))
 		if err := st.Exec(`UPDATE items SET modified='2021-01-01 00:00:00' WHERE id=?`, id); err != nil {
@@ -56,18 +54,19 @@ func notesFixture(t *testing.T) (*App, *nativeReader, *store.Store) {
 
 func TestNotesPaneSearchFiltersBothGroups(t *testing.T) {
 	_, r, _ := notesFixture(t)
-	tt := ui.NewTester(r.view, 1400, 1500)
-	settle(tt, 4)
+	tt := newV1Tester(t, wp3bNotesViewHarness(r), 1400, 1500)
+	wp3bSettle(tt, 4)
 	if err := tt.Click("搜索笔记"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 1)
+	wp3bSettle(tt, 1)
 	tt.Type("murmullo")
-	settle(tt, 1)
+	wp3bSettle(tt, 1)
 	tt.Advance(notesQueryDelay)
-	settle(tt, 2)
-	if len(r.notes.all) != 1 || r.notes.all[0].Title != "别处的笔记 murmullo" {
-		t.Fatalf("all after search: %+v", r.notes.all)
+	wp3bSettle(tt, 2)
+	np := r.notesPtr()
+	if len(np.all) != 1 || np.all[0].Title != "别处的笔记 murmullo" {
+		t.Fatalf("all after search: %+v", np.all)
 	}
 	if _, ok := tt.Find("条目一"); ok {
 		t.Fatal("item notes not filtered")
@@ -76,11 +75,11 @@ func TestNotesPaneSearchFiltersBothGroups(t *testing.T) {
 		t.Fatal("matching note missing")
 	}
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 1)
+	wp3bSettle(tt, 1)
 	tt.Advance(notesQueryDelay)
-	settle(tt, 2)
-	if r.notes.query != "" || len(r.notes.all) != 26 {
-		t.Fatalf("cleared %q, all %d", r.notes.query, len(r.notes.all))
+	wp3bSettle(tt, 2)
+	if np.query != "" || len(np.all) != 26 {
+		t.Fatalf("cleared %q, all %d", np.query, len(np.all))
 	}
 	if _, ok := tt.Find("条目一"); !ok {
 		t.Fatal("item notes not restored")
@@ -89,24 +88,26 @@ func TestNotesPaneSearchFiltersBothGroups(t *testing.T) {
 
 func TestNotesPaneAddsStandaloneNote(t *testing.T) {
 	_, r, st := notesFixture(t)
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 4)
-	before := len(r.notes.all)
+	tt := newV1Tester(t, wp3bNotesViewHarness(r), 1400, 900)
+	wp3bSettle(tt, 4)
+	np := r.notesPtr()
+	before := len(np.all)
 	if err := tt.Click("新建笔记"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if err := tt.Click("添加独立笔记"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
-	if r.ned == nil || r.notes.current == "" {
-		t.Fatalf("standalone note not opened: %+v", r.ned)
+	wp3bSettle(tt, 3)
+	ned := *r.nedPtr()
+	if ned == nil || np.current == "" {
+		t.Fatalf("standalone note not opened: %+v", ned)
 	}
-	if len(r.notes.all) != before+1 {
-		t.Fatalf("all notes %d, before %d", len(r.notes.all), before)
+	if len(np.all) != before+1 {
+		t.Fatalf("all notes %d, before %d", len(np.all), before)
 	}
-	row, err := st.Query(`SELECT n.parent FROM notes n WHERE n.item=?`, r.ned.id)
+	row, err := st.Query(`SELECT n.parent FROM notes n WHERE n.item=?`, ned.id)
 	if err != nil || !row.Next() {
 		t.Fatal(err)
 	}
