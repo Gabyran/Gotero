@@ -359,6 +359,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 
 			var lastRaw []byte
 			for stepIdx, st := range sc.Steps {
+				sb.syncDark()
 				if st.Caption != "" && st.Op != "shot" && st.Op != "caption" {
 					rec.setCaption(st.Caption)
 				}
@@ -703,5 +704,37 @@ func TestUIPreviewPlanShotAndPartialError(t *testing.T) {
 	}
 	if len(m.Errors) != 1 || !strings.Contains(m.Errors[0], "THIS_TEXT_DOES_NOT_EXIST_FOR_PARTIAL_TEST") {
 		t.Fatalf("expected partial error recorded in manifest.errors, got %v", m.Errors)
+	}
+}
+
+func TestPreviewSandboxAppearanceSchemeClickKeepsRecording(t *testing.T) {
+	sb := newPreviewSandbox(t, ui.NewSignal(""))
+	sb.selectSettingsPane("appearance")
+	sb.settingsTT.Frame()
+	if _, ok := sb.settingsTT.Find("深色"); !ok {
+		t.Fatalf("appearance pane missing 深色: %v", sb.settingsTT.Texts())
+	}
+	if err := sb.settingsTT.Click("深色"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sb.app.st.Pref(prefColorScheme, ""); got != "dark" {
+		t.Fatalf("color scheme pref = %q, want dark", got)
+	}
+	if !sb.darkMode {
+		t.Fatal("dark scheme click not tracked for the recorder")
+	}
+	sb.syncDark()
+	if !sb.darkApplied {
+		t.Fatal("dark scheme not applied to the testers")
+	}
+	if err := sb.settingsTT.Click("浅色"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sb.app.st.Pref(prefColorScheme, ""); got != "light" {
+		t.Fatalf("color scheme pref = %q, want light", got)
+	}
+	sb.syncDark()
+	if sb.darkApplied {
+		t.Fatal("light scheme not applied to the testers")
 	}
 }
