@@ -605,7 +605,7 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 				dr := r.uiRect(box, dst, rr)
 				if pending {
 					if a.Type == nreader.TypeHighlight {
-						p.Fill(dr, col.Alpha(0.35), 0)
+						r.drawHighlightFill(p, dr, col, 0)
 					} else {
 						uh := max(float32(1.5), 1.5*r.layout.Zoom)
 						p.Fill(ui.Rect{X: dr.X, Y: dr.Y + dr.H - uh, W: dr.W, H: uh}, col, 0)
@@ -683,9 +683,9 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 	if selRects := r.sel.Rects[page]; len(selRects) > 0 {
 		switch r.tool {
 		case toolHighlight:
-			col := r.annotationColor(r.pen).Alpha(0.35)
+			col := r.annotationColor(r.pen)
 			for _, rr := range nreader.MergeLineRects(selRects) {
-				p.Fill(r.uiRect(box, dst, rr), col, 0)
+				r.drawHighlightFill(p, r.uiRect(box, dst, rr), col, 0)
 			}
 		case toolUnderline:
 			col := r.annotationColor(r.pen)

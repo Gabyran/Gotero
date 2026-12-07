@@ -4,8 +4,45 @@ import (
 	"context"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 	"gotero/internal/nreader"
 )
+
+var highlightMultiplyShader = shader.MustCompile(`package main
+
+var Tint vec4
+var Dark float
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	b := backdropAt(pos)
+	a := Tint.a
+	if Dark > 0.5 {
+		rgb := min(b.rgb+Tint.rgb*a, vec3(1))
+		return vec4(rgb, 1)
+	}
+	rgb := b.rgb*(1-a) + (b.rgb*Tint.rgb)*a
+	return vec4(rgb, 1)
+}
+`)
+
+func (r *nativeReader) drawHighlightFill(p *ui.Painter, dr ui.Rect, col ui.Color, radius float32) {
+	if dr.W <= 0 || dr.H <= 0 {
+		return
+	}
+	alpha := float32(0.4)
+	dark := float32(0)
+	if r.darkPage() {
+		alpha = 0.3
+		dark = 1
+	}
+	highlightMultiplyShader.Draw(p, dr, shader.Options{
+		Uniforms: map[string]any{
+			"Tint": col.Alpha(alpha),
+			"Dark": dark,
+		},
+		Radius: radius,
+	})
+}
 
 type toolCursorState struct {
 	on       bool
@@ -182,17 +219,17 @@ func (r *nativeReader) drawToolCursor(p *ui.Painter, page int, dst ui.Rect, box 
 		if r.toolCur.overText || r.drag {
 			return
 		}
-		const rad = float32(8)
+		const rad = float32(6.5)
 		ring := ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}
-		p.Fill(ring, col.Alpha(0.45), rad)
-		p.Stroke(ring, col.Alpha(0.85), rad, 1)
+		r.drawHighlightFill(p, ring, col, rad)
+		p.Stroke(ring, col.Alpha(0.38), rad, 0.8)
 	case toolUnderline:
 		if r.toolCur.overText || r.drag {
 			return
 		}
-		const rad = float32(5)
+		const rad = float32(4.5)
 		ring := ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}
-		p.Fill(ring, col.Alpha(0.28), rad)
-		p.Fill(ui.Rect{X: cx - 7, Y: cy + rad + 2, W: 14, H: 2}, col, 1)
+		r.drawHighlightFill(p, ring, col, rad)
+		p.Fill(ui.Rect{X: cx - 6, Y: cy + rad + 2, W: 12, H: 1.8}, col, 0.9)
 	}
 }

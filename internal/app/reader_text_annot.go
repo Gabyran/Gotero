@@ -536,10 +536,12 @@ func (r *nativeReader) textAnnotEditor(c *ui.Context) {
 	}
 	t := c.Theme()
 	a, _ := r.annotationByKey(r.textEditKey)
+	col := r.annotationColor(a.Color)
 	size := textFontZoom(a, r.layout.Zoom)
 	field := ui.TextAreaBase(c.Key("text-annot-editor-"+r.textEditKey), &r.textEditDraft).
 		Absolute().Left(dr.X).Top(dr.Y).Width(dr.W).Height(dr.H).
-		Padding(2, 4).Radius(3).Background(t.Background).Border(1, t.Accent).
+		Padding(2, 4).Radius(3).Background(ui.RGBA(0, 0, 0, 0)).Border(1, col.Alpha(0.75)).
+		TextColor(col).PlaceholderColor(t.TextMuted.Alpha(0.75)).
 		FontSize(size).Label("文本批注编辑").Placeholder("输入文本…").
 		Transform(ui.Rotation(a.Rotation))
 	if r.textEditCommit {
