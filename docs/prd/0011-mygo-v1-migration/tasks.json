@@ -595,7 +595,7 @@
       "id": "WP-3c",
       "title": "重排阅读器（Flow Reader）：全套排版/选区/批注/查找与手工修复 flow_view.go:667",
       "wave": 3,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a"
