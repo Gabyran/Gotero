@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func hugeChapterEPUB(t *testing.T, blocks int) []byte {
@@ -24,7 +20,7 @@ func hugeChapterEPUB(t *testing.T, blocks int) []byte {
 
 func TestFlowLongChapterBuildsFewBlocks(t *testing.T) {
 	r := flowReaderOpts(t, hugeChapterEPUB(t, 5000), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1100, 800)
+	tt := newV1Tester(t, r.view, 1100, 800)
 	flowSettle(tt, 12)
 	total := len(r.blocks())
 	if total < 5000 {
@@ -40,7 +36,7 @@ func TestFlowLongChapterBuildsFewBlocks(t *testing.T) {
 	frames := 40
 	times := make([]time.Duration, 0, frames)
 	for i := 0; i < frames; i++ {
-		r.scroll.Y += 120
+		r.scrollState().ScrollTo(0, r.scrollState().Y()+120)
 		start := time.Now()
 		tt.Frame()
 		times = append(times, time.Since(start))

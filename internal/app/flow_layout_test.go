@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 func tallParagraphEPUB(t *testing.T, words int) []byte {
@@ -25,12 +23,12 @@ func tallParagraphEPUB(t *testing.T, words int) []byte {
 func TestFlowPositionInsideLongBlock(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, tallParagraphEPUB(t, 900), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	if r.rowRects[2].H <= r.listRect.H {
 		t.Fatalf("block not taller than the viewport: %+v", r.rowRects[2])
 	}
-	r.scroll.Y = r.rowRects[2].H / 2
+	r.scrollState().ScrollTo(0, r.rowRects[2].H/2)
 	flowSettle(tt, 6)
 	pos := r.currentPos()
 	if pos.Block != 1 || pos.Offset <= 0 {
@@ -39,7 +37,7 @@ func TestFlowPositionInsideLongBlock(t *testing.T) {
 	r.jump = &flowPos{Chapter: 0, Block: pos.Block, Offset: pos.Offset}
 	r.saveState()
 	again := flowReaderOpts(t, tallParagraphEPUB(t, 900), "application/epub+zip", store, nil)
-	tt2 := ui.NewTester(again.view, 1000, 700)
+	tt2 := newV1Tester(t, again.view, 1000, 700)
 	flowSettle(tt2, 12)
 	got := again.currentPos()
 	if got.Block != 1 {
@@ -53,17 +51,17 @@ func TestFlowPositionInsideLongBlock(t *testing.T) {
 func TestFlowPageFlipLongBlock(t *testing.T) {
 	r := flowReaderOpts(t, tallParagraphEPUB(t, 900), "application/epub+zip", nil, nil)
 	r.pageMode = 1
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	h := r.listRect.H
 	line := r.fontSize * r.lineHeight()
 	if h <= line*2 {
 		t.Fatalf("viewport too short: %v", h)
 	}
-	before := r.scroll.Y
+	before := r.scrollState().Y()
 	r.flipPage(1)
 	flowSettle(tt, 6)
-	step := r.scroll.Y - before
+	step := r.scrollState().Y() - before
 	if step < h-line-2 || step > h-line+2 {
 		t.Fatalf("page step = %v, want %v", step, h-line)
 	}
@@ -73,8 +71,8 @@ func TestFlowPageFlipLongBlock(t *testing.T) {
 	}
 	r.flipPage(-1)
 	flowSettle(tt, 6)
-	if r.scroll.Y != before {
-		t.Fatalf("flip back = %v, want %v", r.scroll.Y, before)
+	if r.scrollState().Y() != before {
+		t.Fatalf("flip back = %v, want %v", r.scrollState().Y(), before)
 	}
 }
 
@@ -134,27 +132,27 @@ func TestFlowSearchCacheAndCancel(t *testing.T) {
 func TestFlowTypographyAndInsets(t *testing.T) {
 	data := buildFlowEPUB(t, []flowTestChapter{{title: "T", body: "<h1>Uno</h1><h2>Dos</h2><h3>Tres</h3><p>Texto</p>"}})
 	r := flowReaderOpts(t, data, "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 8)
 	blocks := r.blocks()
 	if blocks[1].Level != 1 || blocks[2].Level != 2 || blocks[3].Level != 3 {
 		t.Fatalf("levels = %v %v %v", blocks[1].Level, blocks[2].Level, blocks[3].Level)
 	}
 	ch := r.chapterAt(0)
-	h1 := r.spanFrom(ch, blocks[1], blocks[1].Spans[0], ui.RGBA(0, 0, 0, 1))
-	h2 := r.spanFrom(ch, blocks[2], blocks[2].Spans[0], ui.RGBA(0, 0, 0, 1))
-	h3 := r.spanFrom(ch, blocks[3], blocks[3].Spans[0], ui.RGBA(0, 0, 0, 1))
-	if h1.Size < 29 || h1.Size > 30.5 {
-		t.Fatalf("h1 size = %v", h1.Size)
+	h1 := r.spanSpec(ch, blocks[1], blocks[1].Spans[0], s.RGBA(0, 0, 0, 1))
+	h2 := r.spanSpec(ch, blocks[2], blocks[2].Spans[0], s.RGBA(0, 0, 0, 1))
+	h3 := r.spanSpec(ch, blocks[3], blocks[3].Spans[0], s.RGBA(0, 0, 0, 1))
+	if h1.size < 29 || h1.size > 30.5 {
+		t.Fatalf("h1 size = %v", h1.size)
 	}
-	if h2.Size < 21.5 || h2.Size > 22.8 {
-		t.Fatalf("h2 size = %v", h2.Size)
+	if h2.size < 21.5 || h2.size > 22.8 {
+		t.Fatalf("h2 size = %v", h2.size)
 	}
-	if h3.Size != r.fontSize {
-		t.Fatalf("h3 size = %v", h3.Size)
+	if h3.size != r.fontSize {
+		t.Fatalf("h3 size = %v", h3.size)
 	}
-	if h1.Weight != 400 || h2.Weight != 400 || h3.Weight != 600 {
-		t.Fatalf("weights = %d %d %d", h1.Weight, h2.Weight, h3.Weight)
+	if h1.weight != 400 || h2.weight != 400 || h3.weight != 600 {
+		t.Fatalf("weights = %d %d %d", h1.weight, h2.weight, h3.weight)
 	}
 	if r.rowRects[1].Y-r.listRect.Y < 43 {
 		t.Fatalf("top inset = %v", r.rowRects[1].Y-r.listRect.Y)
@@ -170,7 +168,7 @@ func TestFlowBannerMeta(t *testing.T) {
 		o.Source = "https://www.es.wikipedia.org/wiki/Modernismo"
 		o.SourceDate = "2026-10-21T08:00:00Z"
 	})
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 6)
 	if !tt.HasText("es.wikipedia.org · 2026-10-21") {
 		t.Fatalf("banner meta missing: %v", tt.Texts())

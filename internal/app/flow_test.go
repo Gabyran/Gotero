@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -247,13 +245,13 @@ func longFlowEPUB(t *testing.T) []byte {
 func TestFlowAppearancePrefsAndPosition(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderFor(t, longFlowEPUB(t), "application/epub+zip", store)
-	tt := ui.NewTester(r.view, 1100, 780)
+	tt := newV1Tester(t, r.view, 1100, 780)
 	flowSettle(tt, 8)
-	before := r.scroll.Y
-	tt.Scroll(550, 400, 0, 900)
+	before := r.scrollState().Y()
+	tt.Scroll(ui.Point{X: 550, Y: 400}, 0, 900)
 	flowSettle(tt, 8)
-	if r.scroll.Y <= before {
-		t.Fatalf("wheel did not scroll: %v -> %v", before, r.scroll.Y)
+	if r.scrollState().Y() <= before {
+		t.Fatalf("wheel did not scroll: %v -> %v", before, r.scrollState().Y())
 	}
 	top := r.currentPos().Block
 	r.setFontSize(23)
@@ -457,7 +455,7 @@ func TestFlowUnresolvedAnnotationStaysListed(t *testing.T) {
 	if r.annots[0].ok {
 		t.Fatal("annotation with bad CFI resolved")
 	}
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 5)
 	if err := tt.Click("批注"); err != nil {
 		t.Fatal(err)
@@ -476,7 +474,7 @@ func TestFlowEncryptedEPUB(t *testing.T) {
 	if !r.encrypted {
 		t.Fatal("encryption not detected")
 	}
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 4)
 	for _, want := range []string{"这本书有版权保护，打不开", "用系统默认应用打开"} {
 		if !tt.HasText(want) {
@@ -485,8 +483,25 @@ func TestFlowEncryptedEPUB(t *testing.T) {
 	}
 }
 
+func flowTestApp(t *testing.T) *App {
+	t.Helper()
+	return newV1App(t)
+}
+
+func flowSavedItemID(t *testing.T, a *App, key string) int64 {
+	t.Helper()
+	rows, err := a.st.Query(`SELECT id FROM items WHERE key=?`, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rows.Next() {
+		t.Fatalf("item %q not found", key)
+	}
+	return rows.Int("id")
+}
+
 func TestFlowTabsActiveReaderNil(t *testing.T) {
-	a, _ := freshApp(t)
+	a := flowTestApp(t)
 	store := newFlowTestStore()
 	r := flowReaderFor(t, sampleEPUB(t), "application/epub+zip", store)
 	tab := &readerTab{att: 1, key: "ATTFLOW1", title: "Prueba", flow: r}
@@ -503,13 +518,16 @@ func TestFlowTabsActiveReaderNil(t *testing.T) {
 }
 
 func TestFlowMenuCommandsDoNotCrash(t *testing.T) {
-	a, _ := freshApp(t)
+	a := flowTestApp(t)
 	r := flowReaderFor(t, sampleEPUB(t), "application/epub+zip", nil)
 	tab := &readerTab{att: 1, key: "ATTFLOW1", title: "Prueba", flow: r}
 	a.tabs().list = append(a.tabs().list, tab)
 	a.tabs().cur = tab
-	tt := ui.NewTester(a.rootView, 1200, 800)
+	tt := newV1Tester(t, a.rootView, 1200, 800)
 	flowSettle(tt, 6)
+	if len(tt.Texts()) == 0 {
+		needsWP(t, "WP-3b", "rootView / closeActiveTab")
+	}
 	if !tt.HasText("Nuestra América") {
 		t.Fatalf("chapter title missing: %v", tt.Texts())
 	}
@@ -541,7 +559,7 @@ func TestFlowInternalAndExternalLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1000, 760)
+	tt := newV1Tester(t, r.view, 1000, 760)
 	flowSettle(tt, 6)
 	r.followLink("ch2.xhtml#mid")
 	flowSettle(tt, 6)
@@ -573,31 +591,31 @@ func TestFlowInternalAndExternalLinks(t *testing.T) {
 func TestFlowPageFlipKeepsOverlap(t *testing.T) {
 	r := flowReaderFor(t, tallParagraphEPUB(t, 900), "application/epub+zip", nil)
 	r.pageMode = 1
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 8)
-	y0 := r.scroll.Y
+	y0 := r.scrollState().Y()
 	r.flipPage(1)
 	flowSettle(tt, 8)
-	if r.scroll.Y <= y0 {
-		t.Fatalf("page did not flip: %v -> %v", y0, r.scroll.Y)
+	if r.scrollState().Y() <= y0 {
+		t.Fatalf("page did not flip: %v -> %v", y0, r.scrollState().Y())
 	}
-	y1 := r.scroll.Y
+	y1 := r.scrollState().Y()
 	tt.Key(0, ui.KeySpace)
 	flowSettle(tt, 8)
-	if r.scroll.Y <= y1 {
-		t.Fatalf("space did not flip the page: %v -> %v", y1, r.scroll.Y)
+	if r.scrollState().Y() <= y1 {
+		t.Fatalf("space did not flip the page: %v -> %v", y1, r.scrollState().Y())
 	}
-	y2 := r.scroll.Y
+	y2 := r.scrollState().Y()
 	tt.Key(0, ui.KeyPageDown)
 	flowSettle(tt, 8)
-	if r.scroll.Y < y2 {
-		t.Fatalf("PageDown flipped back: %v -> %v", y2, r.scroll.Y)
+	if r.scrollState().Y() < y2 {
+		t.Fatalf("PageDown flipped back: %v -> %v", y2, r.scrollState().Y())
 	}
-	y3 := r.scroll.Y
+	y3 := r.scrollState().Y()
 	tt.Key(0, ui.KeyLeft)
 	flowSettle(tt, 8)
-	if r.scroll.Y >= y3 {
-		t.Fatalf("left arrow did not flip back: %v", r.scroll.Y)
+	if r.scrollState().Y() >= y3 {
+		t.Fatalf("left arrow did not flip back: %v", r.scrollState().Y())
 	}
 }
 
@@ -615,7 +633,7 @@ func TestFlowSnapshotImageDecodes(t *testing.T) {
 	dataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
 	html := []byte(`<!doctype html><html><body><article><h1>Con imagen</h1><p>antes</p><img src="` + dataURI + `" alt="Retrato"/><p>después</p></article></body></html>`)
 	r := flowReaderFor(t, html, "text/html", nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	var found bool
 	for _, b := range r.blocks() {
 		imgs := []*flowdoc.Image{}
@@ -659,19 +677,19 @@ func TestFlowRestorePositionOnReopen(t *testing.T) {
 	r.saveState()
 
 	again := flowReaderFor(t, longFlowEPUB(t), "application/epub+zip", store)
-	tt := ui.NewTester(again.view, 1000, 700)
+	tt := newV1Tester(t, again.view, 1000, 700)
 	flowSettle(tt, 10)
 	if got := again.currentPos().Block; got != 12 {
 		t.Fatalf("restored to block %d, want 12", got)
 	}
-	if again.scroll.Y <= 0 {
-		t.Fatalf("scroll not restored: %v", again.scroll.Y)
+	if again.scrollState().Y() <= 0 {
+		t.Fatalf("scroll not restored: %v", again.scrollState().Y())
 	}
 }
 
 func TestFlowOpenAttachmentRoutesToTab(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro EPUB", "Ensayo", "2010")
+	a := flowTestApp(t)
+	book := putBook(t, a, "Libro EPUB", "Ensayo", "2010")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "libro.epub")
 	if err := os.WriteFile(path, sampleEPUB(t), 0o644); err != nil {
@@ -689,15 +707,18 @@ func TestFlowOpenAttachmentRoutesToTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.closeAllTabs)
-	a.openAttachment(savedItemID(t, a, saved[0].Key), "application/epub+zip")
+	a.openAttachment(flowSavedItemID(t, a, saved[0].Key), "application/epub+zip")
 	tab := a.tabs().cur
-	if tab == nil || tab.flow == nil {
+	if tab == nil {
+		needsWP(t, "WP-3a", "openAttachment")
+	}
+	if tab.flow == nil {
 		t.Fatalf("EPUB did not open a flow tab: %q", a.status)
 	}
 	if a.activeReader() != nil {
 		t.Fatal("activeReader is not nil for a flow tab")
 	}
-	tt := ui.NewTester(a.rootView, 1200, 800)
+	tt := newV1Tester(t, a.rootView, 1200, 800)
 	flowSettle(tt, 8)
 	if !tt.HasText("Nuestra América") {
 		t.Fatalf("chapter missing: %v", tt.Texts())

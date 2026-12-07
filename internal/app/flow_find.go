@@ -1,11 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/flowdoc"
 	"gotero/internal/icons"
@@ -36,12 +35,16 @@ func (r *flowReader) startFind(q string) {
 		return
 	}
 	r.query = q
+	r.sig().query.Set(q)
 	r.findFirst = true
 	r.runSearch()
 }
 
 func (r *flowReader) runSearch() {
 	q := strings.TrimSpace(r.query)
+	if sg := r.sig(); sg.query.Peek() != r.query {
+		sg.query.Set(r.query)
+	}
 	r.searchGen++
 	gen := r.searchGen
 	key := flowSearchKey{q: q, cs: r.matchCase, ww: r.wholeWords}
@@ -59,7 +62,10 @@ func (r *flowReader) runSearch() {
 		}
 	}
 	r.searchMu.Unlock()
+	bumpRev(r.sig().hitsRev)
 	if q == "" {
+		r.marksDirty = true
+		bumpRev(r.sig().docRev)
 		return
 	}
 	caseSensitive, whole := r.matchCase, r.wholeWords
@@ -206,9 +212,14 @@ func (r *flowReader) gotoHit(idx int) {
 		r.cur = h.Chapter
 		r.marks = nil
 		r.marksChapter = -1
+		r.sig().cur.Set(r.cur)
 	}
+	r.marksDirty = true
+	r.ensureMarks()
 	r.applyPos(flowPos{Chapter: h.Chapter, Block: h.Block})
 	r.saveState()
+	bumpRev(r.sig().hitsRev)
+	bumpRev(r.sig().docRev)
 }
 
 func (r *flowReader) hitLabel() string {
@@ -227,53 +238,63 @@ func (r *flowReader) hitLabel() string {
 	return fmt.Sprintf("%d / %d", idx+1, n)
 }
 
-func (r *flowReader) findBar(c *ui.Context) {
-	t := c.Theme()
-	search := ui.SearchField(c, &r.query).Width(150).Placeholder("在全书里查找").Label("在全书里查找")
-	if r.focusSearch {
-		r.focusSearch = false
-		search.Focus()
-	}
-	if search.Changed() {
+func (r *flowReader) findBar() {
+	sg := r.sig()
+	search := ui.SearchField(sg.query).Placeholder("在全书里查找").OnChange(func() {
+		r.query = sg.query.Peek()
 		r.runSearch()
-	}
-	label := r.hitLabel()
-	if label != "" {
-		ui.Text(c, label).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
-	}
-	if _, total := r.hitCount(); total > 0 {
-		if iconButton(c, "chevron-up", "上一个").Clicked() {
-			r.stepHit(-1)
+	})
+	search.Style(s.Width(150)).Label("在全书里查找")
+	r.searchEl = search
+	ui.Watch(sg.focusSearch.Get, func(want, _ bool) {
+		if want {
+			r.focusSearch = false
+			sg.focusSearch.Set(false)
+			search.Focus()
 		}
-		if iconButton(c, "chevron-down", "下一个").Clicked() {
-			r.stepHit(1)
-		}
-	}
+	})
+	ui.Show(func() bool {
+		sg.query.Get()
+		sg.hitsRev.Get()
+		return r.hitLabel() != ""
+	}, func() {
+		ui.Text(func() string {
+			sg.query.Get()
+			sg.hitsRev.Get()
+			return r.hitLabel()
+		}).Style(s.FontSize(11), s.FontFeatures("tnum"), s.TextColor(s.Palette.TextMuted))
+	})
+	ui.Show(func() bool {
+		sg.hitsRev.Get()
+		total, _ := r.hitCount()
+		return total > 0
+	}, func() {
+		flowIconButton("chevron-up", "上一个").OnClick(func() { r.stepHit(-1) })
+		flowIconButton("chevron-down", "下一个").OnClick(func() { r.stepHit(1) })
+	})
 }
 
-func (r *flowReader) findOptions(c *ui.Context) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Padding(2, 4).Radius(4).Label("查找选项").Tooltip("查找选项")
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Icon(c, icons.Get("search")).FontSize(13).TextColor(t.TextMuted)
-	})
-	b.PopoverMenuButton(func(m *ui.Menu) {
-		if m.Item("高亮所有").Checked(r.highlightAll).Chosen() {
+func (r *flowReader) findOptions() {
+	sg := r.sig()
+	ui.ButtonBase().Style(
+		s.Padding(2, 4), s.Radius(4),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label("查找选项").Tooltip("查找选项").Children(func() {
+		ui.Icon(icons.Get("search")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+	}).PopoverMenuButton(func(m *ui.Menu) {
+		m.Item("高亮所有").Checked(r.highlightAll).OnClick(func() {
 			r.highlightAll = !r.highlightAll
 			r.marksDirty = true
-		}
-		if m.Item("区分大小写").Checked(r.matchCase).Chosen() {
+			r.ensureMarks()
+			bumpRev(sg.docRev)
+		})
+		m.Item("区分大小写").Checked(r.matchCase).OnClick(func() {
 			r.matchCase = !r.matchCase
 			r.runSearch()
-		}
-		if m.Item("整词").Checked(r.wholeWords).Chosen() {
+		})
+		m.Item("整词").Checked(r.wholeWords).OnClick(func() {
 			r.wholeWords = !r.wholeWords
 			r.runSearch()
-		}
+		})
 	})
 }
