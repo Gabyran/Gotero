@@ -1310,7 +1310,7 @@ func (r *nativeReader) runSearch() {
 	r.hits = hits
 	r.status = fmt.Sprintf("%d 处匹配", len(hits))
 	if len(hits) > 0 {
-		r.jumpToRecorded(hits[0].Page)
+		r.jumpToHit(hits[0])
 	}
 }
 
@@ -1319,7 +1319,7 @@ func (r *nativeReader) stepHit(dir int) {
 		return
 	}
 	r.hitIdx = (r.hitIdx + dir + len(r.hits)) % len(r.hits)
-	r.jumpToRecorded(r.hits[r.hitIdx].Page)
+	r.jumpToHit(r.hits[r.hitIdx])
 }
 
 func clipText(s string, n int) string {
