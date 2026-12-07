@@ -48,13 +48,15 @@ func attachTestFileWithMime(t *testing.T, a *App, parentKey, name string, data [
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	it, err := a.attachFile(context.Background(), dropTarget{parent: parentKey}, path, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if it.Key != "" {
-		a.wp2bRefreshLibrary(0)
-		return savedItemID(t, a, it.Key)
+	if ct == "" {
+		it, err := a.attachFile(context.Background(), dropTarget{parent: parentKey}, path, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if it.Key != "" {
+			a.wp2bRefreshLibrary(0)
+			return savedItemID(t, a, it.Key)
+		}
 	}
 	saved, serr := a.st.SaveItems(context.Background(), 1, []connector.ItemData{{
 		ItemType:    "attachment",

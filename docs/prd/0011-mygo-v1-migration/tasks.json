@@ -792,7 +792,7 @@
       "id": "WP-4b",
       "title": "全套功能弹窗与工具窗口：导入/导出/附件/迁移/高搜/书目/打印/RTF/关于/调试窗",
       "wave": 4,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a",

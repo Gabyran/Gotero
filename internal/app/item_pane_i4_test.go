@@ -423,7 +423,7 @@ func wp2bHarnessItemMenu(a *App, m *ui.Menu, id int64) {
 func wp2bHarnessView(a *App) {
 	a.useTheme()
 	a.langScope(func() {
-		if len(sectionIcons) > 0 && len(condDefs()) > 0 {
+		if len(sectionIcons) > 0 && len(condDefs()) > 0 && parseAIMarkdown("x") != nil {
 			a.layout.collections = true
 			a.layout.item = true
 			a.layout.tags = true
