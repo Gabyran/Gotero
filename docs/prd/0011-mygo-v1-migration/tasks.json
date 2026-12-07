@@ -966,7 +966,7 @@
       "id": "WP-5",
       "title": "收口清零与全仓门禁：截图/压测测试迁移、零存根/零标签校验、文档同步与 CUA 真机验收",
       "wave": 5,
-      "status": "pending",
+      "status": "done",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-2a",
