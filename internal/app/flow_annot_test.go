@@ -50,10 +50,10 @@ func flowReaderOpts(t *testing.T, data []byte, ct string, store *flowTestStore, 
 }
 
 func dragAcross(tt *ui.Tester, a, b ui.Rect, ax, ay, bx, by float32) {
-	tt.Press(a.X+a.W*ax, a.Y+a.H*ay)
-	tt.Move(b.X+b.W*bx, b.Y+b.H*by)
-	tt.Release(b.X+b.W*bx, b.Y+b.H*by)
-	tt.Move(b.X+b.W*bx+1, b.Y+b.H*by+1)
+	tt.Press(ui.Point{X: a.X + a.W*ax, Y: a.Y + a.H*ay}, 0)
+	tt.MoveTo(ui.Point{X: b.X + b.W*bx, Y: b.Y + b.H*by})
+	tt.Release(ui.Point{X: b.X + b.W*bx, Y: b.Y + b.H*by})
+	tt.MoveTo(ui.Point{X: b.X + b.W*bx + 1, Y: b.Y + b.H*by + 1})
 }
 
 func twoParagraphEPUB(t *testing.T) []byte {
@@ -63,7 +63,7 @@ func twoParagraphEPUB(t *testing.T) []byte {
 func TestFlowSelectCreatesEPUBHighlight(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[2], r.rowRects[3], 0.01, 0.3, 0.35, 0.5)
 	flowSettle(tt, 3)
@@ -126,7 +126,7 @@ func TestFlowSnapshotHighlightRoundTrip(t *testing.T) {
 	store := newFlowTestStore()
 	data := []byte(`<!doctype html><html><body><article><p>El modernismo fue un movimiento literario.</p><p>Se desarrolló entre 1880 y 1920.</p></article></body></html>`)
 	r := flowReaderOpts(t, data, "text/html", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[1], r.rowRects[2], 0.02, 0.4, 0.5, 0.6)
 	flowSettle(tt, 3)
@@ -178,7 +178,7 @@ func TestFlowSnapshotHighlightRoundTrip(t *testing.T) {
 func TestFlowUnderlineAndNote(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	if err := tt.Click("下划线"); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestFlowUnderlineAndNote(t *testing.T) {
 	}
 	flowSettle(tt, 2)
 	row := r.rowRects[3]
-	tt.ClickAt(row.X+row.W*0.4, row.Y+row.H*0.5)
+	tt.ClickAt(ui.Point{X: row.X + row.W*0.4, Y: row.Y + row.H*0.5})
 	flowSettle(tt, 4)
 	list, _ = store.annots.Annotations(context.Background(), "ATTFLOW1")
 	if len(list) != 2 {
@@ -221,7 +221,7 @@ func TestFlowUnderlineAndNote(t *testing.T) {
 func TestFlowAnnotEditAndUndo(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[2], r.rowRects[2], 0.02, 0.3, 0.6, 0.6)
 	flowSettle(tt, 3)
@@ -287,7 +287,7 @@ func TestFlowReadOnlyAnnotations(t *testing.T) {
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, func(o *flowOptions) {
 		o.ReadOnly = true
 	})
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[2], r.rowRects[2], 0.02, 0.3, 0.6, 0.6)
 	flowSettle(tt, 3)
@@ -306,7 +306,7 @@ func TestFlowReadOnlyAnnotations(t *testing.T) {
 
 func TestFlowSelectionCopyKeepsNewline(t *testing.T) {
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[2], r.rowRects[3], 0.01, 0.3, 0.4, 0.5)
 	flowSettle(tt, 3)
@@ -321,7 +321,7 @@ func TestFlowSelectionCopyKeepsNewline(t *testing.T) {
 
 func TestFlowCopyShortcut(t *testing.T) {
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[2], r.rowRects[3], 0.02, 0.4, 0.4, 0.5)
 	flowSettle(tt, 3)
@@ -336,7 +336,7 @@ func TestFlowCopyShortcut(t *testing.T) {
 func TestFlowClickAnnotationSelects(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[2], r.rowRects[2], 0.05, 0.4, 0.5, 0.5)
 	flowSettle(tt, 3)
@@ -345,9 +345,10 @@ func TestFlowClickAnnotationSelects(t *testing.T) {
 	}
 	flowSettle(tt, 4)
 	key := r.annots[0].Key
-	r.active = ""
+	r.setActive("")
+	flowSettle(tt, 2)
 	row := r.rowRects[2]
-	tt.ClickAt(row.X+row.W*0.2, row.Y+row.H*0.5)
+	tt.ClickAt(ui.Point{X: row.X + row.W*0.2, Y: row.Y + row.H*0.5})
 	flowSettle(tt, 3)
 	if r.active != key {
 		t.Fatalf("active = %q, want %q", r.active, key)
@@ -368,7 +369,7 @@ func TestFlowReadOnlyUI(t *testing.T) {
 	})
 	r.sideTab = 1
 	r.sideOpen = true
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 6)
 	for _, label := range []string{"删除批注", "添加标签", "批注评论"} {
 		if _, ok := tt.Find(label); ok {
@@ -383,7 +384,7 @@ func TestFlowReadOnlyUI(t *testing.T) {
 func TestFlowUndoShortcutAfterDelete(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[2], r.rowRects[2], 0.05, 0.4, 0.5, 0.5)
 	flowSettle(tt, 3)
@@ -404,7 +405,7 @@ func TestFlowUndoShortcutAfterDelete(t *testing.T) {
 func TestFlowSnapshotCommentEdit(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, []byte(`<!doctype html><html><body><p>Texto para comentar aquí.</p></body></html>`), "text/html", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	dragAcross(tt, r.rowRects[1], r.rowRects[1], 0.05, 0.4, 0.4, 0.5)
 	flowSettle(tt, 3)
@@ -428,20 +429,17 @@ func TestFlowSnapshotCommentEdit(t *testing.T) {
 
 func TestFlowDoubleAndTripleClickSelect(t *testing.T) {
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	row := r.rowRects[2]
 	x, y := row.X+row.W*0.12, row.Y+row.H*0.35
-	tt.ClickAt(x, y)
-	tt.ClickAt(x, y)
+	tt.ClickCount(ui.Point{X: x, Y: y}, 2)
 	flowSettle(tt, 3)
 	word := r.selectionPlainText()
 	if word == "" || strings.Contains(word, " ") {
 		t.Fatalf("double click selected %q", word)
 	}
-	tt.ClickAt(x, y)
-	tt.ClickAt(x, y)
-	tt.ClickAt(x, y)
+	tt.ClickCount(ui.Point{X: x, Y: y}, 3)
 	flowSettle(tt, 3)
 	line := r.selectionPlainText()
 	if !strings.Contains(line, "Primer párrafo") {
@@ -452,7 +450,7 @@ func TestFlowDoubleAndTripleClickSelect(t *testing.T) {
 func TestFlowAnnotBackspaceDelete(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 
 	// Create highlight from selection bar and immediately press Backspace.
@@ -494,7 +492,7 @@ func TestFlowAnnotBackspaceDelete(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing card %s", key1)
 	}
-	tt.ClickAt(cardBox.X+10, cardBox.Y+10)
+	tt.ClickAt(ui.Point{X: cardBox.X + 10, Y: cardBox.Y + 10})
 	flowSettle(tt, 2)
 	tt.Key(0, ui.KeyBackspace)
 	flowSettle(tt, 3)
@@ -519,20 +517,24 @@ func TestFlowAnnotBackspaceDelete(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing card %s", kA)
 	}
-	tt.ClickAtWith(ui.Cmd, boxA.X+10, boxA.Y+10)
+	tt.Press(ui.Point{X: boxA.X + 10, Y: boxA.Y + 10}, ui.Cmd)
+	tt.Release(ui.Point{X: boxA.X + 10, Y: boxA.Y + 10})
 	flowSettle(tt, 2)
 	boxB, ok := tt.Find("批注 " + kB)
 	if !ok {
 		t.Fatalf("missing card %s", kB)
 	}
-	tt.ClickAtWith(ui.Cmd, boxB.X+10, boxB.Y+10)
+	tt.Press(ui.Point{X: boxB.X + 10, Y: boxB.Y + 10}, ui.Cmd)
+	tt.Release(ui.Point{X: boxB.X + 10, Y: boxB.Y + 10})
 	flowSettle(tt, 2)
 	tt.Key(0, ui.KeyBackspace)
 	flowSettle(tt, 2)
 	if !tt.HasText("确定要删除选中的批注吗？") {
 		t.Fatalf("expected confirm dialog on multi-select backspace, texts=%v", tt.Texts())
 	}
-	tt.Key(0, ui.KeyEnter)
+	if err := tt.Click("删除"); err != nil {
+		t.Fatal(err)
+	}
 	flowSettle(tt, 3)
 	if len(r.annots) != 0 {
 		t.Fatalf("confirm multi-delete left %+v", r.annots)

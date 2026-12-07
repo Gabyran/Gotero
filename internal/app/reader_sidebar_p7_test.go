@@ -1,12 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
 	"gotero/internal/nreader"
@@ -28,18 +30,36 @@ func p7WP2Reader(t *testing.T, withAI bool) (*App, *nativeReader, *reader.Memory
 		}
 	}
 	st := reader.NewMemoryAnnotations()
-	r, tt := splitReader(t, 8, st)
-	r.opts.App = a
-	r.opts.Notes = a.st
-	r.opts.NoteDB = a.st
-	r.opts.Translate = trFake()
-	themedView := func(c *ui.Context) {
+	doc, err := pdfapi.Demo{Pages: 8, Title: "Split PDF"}.Open(context.Background(), bytes.NewReader(nil), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newNativeReader(doc, nativeOptions{
+		Key:         "ATT00001",
+		Title:       "split.pdf",
+		Store:       st,
+		ViewState:   st,
+		LibraryID:   1,
+		LibraryType: "user",
+		App:         a,
+		Notes:       a.st,
+		NoteDB:      a.st,
+		Translate: func(ctx context.Context, s string, next bool) (trResult, error) {
+			if next {
+				return trResult{Text: "另一个译文", Service: "另一个服务"}, nil
+			}
+			return trResult{Text: "译文：" + s, Service: "假服务"}, nil
+		},
+	})
+	t.Cleanup(r.close)
+	themedView := func() {
+		c := ui.Current()
 		th := a.styledTheme(c.Theme())
-		ui.Themed(c, th).Fill().Children(func() {
-			r.view(c)
+		ui.Themed(th).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			r.view()
 		})
 	}
-	tt = ui.NewTester(themedView, 1280, 800)
+	tt := newV1Tester(t, themedView, 1280, 800)
 	settle(tt, 8)
 	return a, r, st, tt
 }
@@ -67,8 +87,9 @@ func seedP7Annot(t *testing.T, r *nativeReader, st annotStore, key, kind, text, 
 }
 
 func TestReaderPopupButtonsAndAskAI(t *testing.T) {
+	needsAnnotCore(t)
 	_, r, st, tt := p7WP2Reader(t, true)
-	dragSelectFirstLine(t, tt, r)
+	rdDragSelectFirstLine(t, tt, r)
 	selectedText := strings.Join(strings.Fields(r.sel.Text), " ")
 	if selectedText == "" {
 		t.Fatal("empty selection")
@@ -119,8 +140,9 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 
 	// Clicking 评论 creates an annotation, switches sidebar to 批注, and focuses comment input.
 	r.notes.open = false
+	r.changed()
 	settle(tt, 2)
-	dragSelectFirstLine(t, tt, r)
+	rdDragSelectFirstLine(t, tt, r)
 	if err := tt.Click("评论"); err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +159,7 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 }
 
 func TestReaderSidebarTabsCountFilterAndCardSelection(t *testing.T) {
+	needsAnnotCore(t)
 	_, r, st, tt := p7WP2Reader(t, false)
 	seedP7Annot(t, r, st, "P7ANN001", nreader.TypeHighlight, "这里的匹配程度用点积来算", "与缩放点积注意力一致", "#ffd400", 0, "方法")
 	seedP7Annot(t, r, st, "P7ANN002", nreader.TypeUnderline, "免得数值太大推到梯度很小的区域", "回头看附录推导", "#ff6666", 40)
@@ -252,7 +275,7 @@ func TestReaderSidebarP7Screenshots(t *testing.T) {
 	r.active = "SHOT0001"
 	r.annotSel.keys = []string{"SHOT0001"}
 	settle(tt, 6)
-	dragSelectFirstLine(t, tt, r)
+	rdDragSelectFirstLine(t, tt, r)
 	r.active = "SHOT0001"
 	r.annotSel.keys = []string{"SHOT0001"}
 	settle(tt, 4)

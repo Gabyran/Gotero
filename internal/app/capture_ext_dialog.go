@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 )
@@ -20,9 +21,10 @@ func (a *App) openCapturePairDialog(ch connector.PairingChallenge) {
 	if existing != nil {
 		existing.Show()
 		existing.Focus()
-		existing.Update(func() {})
+		bumpRev(a.captureRev())
 		return
 	}
+	bumpRev(a.captureRev())
 	if a.win == nil {
 		return
 	}
@@ -34,7 +36,7 @@ func (a *App) openCapturePairDialog(ch connector.PairingChallenge) {
 		MinWidth:      400,
 		MinHeight:     280,
 		DisableResize: true,
-		Content:       ui.View(a.capturePairDialogView),
+		Content:       ui.View(a.wordDlgRoot(a.capturePairDialogView)),
 	}
 	if a.win != nil {
 		opts.Parent = a.win
@@ -58,9 +60,7 @@ func (a *App) openCapturePairDialog(ch connector.PairingChallenge) {
 		if cur != nil && srv != nil {
 			_ = srv.RejectPairing(cur.PairID)
 		}
-		if a.settingsWin != nil {
-			a.settingsWin.Invalidate()
-		}
+		a.captureChanged()
 	})
 	w.Show()
 	w.Focus()
@@ -113,54 +113,85 @@ func captureRemainingText(seconds int) string {
 	return trf("剩余有效时间：%d 秒", seconds)
 }
 
-func (a *App) capturePairDialogView(c *ui.Context) {
-	t := c.Theme()
-	ch, errMsg := a.currentCapturePairChallenge()
+func captureCountdown(expires time.Time) *ui.Signal[int] {
+	c := ui.Current()
+	left := func() int { return int(time.Until(expires).Seconds()) }
+	rem := ui.NewSignal(left())
+	var cancel func()
+	var tick func()
+	tick = func() {
+		rem.Set(left())
+		if rem.Peek() > 0 {
+			cancel = c.After(time.Second, tick)
+		}
+	}
+	if rem.Peek() > 0 {
+		cancel = c.After(time.Second, tick)
+	}
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+	})
+	return rem
+}
 
-	ui.Column(c).Fill().Padding(22, 24).Gap(12).Children(func() {
-		ui.Text(c, tr("浏览器扩展配对确认")).FontSize(16).Bold()
-		if ch == nil {
-			ui.Text(c, tr("当前没有待确认的浏览器扩展配对请求。")).FontSize(12.5).TextColor(t.TextMuted).Grow(1)
-			ui.Row(c).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("capture-pair-close"), tr("关闭")).Clicked() {
-					a.closeCapturePairWindow()
-				}
+func (a *App) capturePairDialogView() {
+	rev := a.captureRev()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(22, 24), s.Gap(12)).Children(func() {
+		ui.Text(tr("浏览器扩展配对确认")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.DynamicOn(rev.Get, func(int) {
+			ch, errMsg := a.currentCapturePairChallenge()
+			ui.Column().Style(s.Grow(1), s.Gap(12)).Children(func() {
+				a.capturePairBody(ch, errMsg)
 			})
-			return
-		}
-
-		clientDesc := ch.Name
-		if ch.Browser != "" {
-			clientDesc = trf("%s（%s）", ch.Name, ch.Browser)
-		}
-		ui.Text(c, trf("「%s」请求连接到 Gotero 文库。", clientDesc)).FontSize(13)
-		ui.Text(c, tr("请核对浏览器扩展弹窗中显示的 4 位确认码是否一致：")).FontSize(12).TextColor(t.TextMuted)
-
-		ui.Box(c).Padding(14, 20).Radius(10).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, ch.Code).FontSize(34).Bold().Font("monospace")
 		})
+	})
+}
 
-		rem := int(time.Until(ch.ExpiresAt).Seconds())
-		expired := rem <= 0
-		if expired {
-			ui.Text(c, tr("配对请求已过期，请在浏览器扩展中重新发起连接。")).FontSize(12).TextColor(t.Danger)
-		} else {
-			ui.Text(c, captureRemainingText(rem)).FontSize(12).TextColor(t.TextMuted)
-			c.After(time.Second)
-		}
-
-		if errMsg != "" {
-			ui.Text(c, errMsg).FontSize(11.5).TextColor(t.Danger)
-		}
-
-		ui.Spacer(c)
-		ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c.Key("capture-pair-reject"), tr("拒绝")).Clicked() {
-				a.rejectCapturePairing(ch.PairID)
-			}
-			if ui.PrimaryButton(c.Key("capture-pair-approve"), tr("允许连接")).Disabled(expired).Clicked() {
-				a.approveCapturePairing(ch.PairID)
-			}
+func (a *App) capturePairBody(ch *connector.PairingChallenge, errMsg string) {
+	muted := s.TextColor(s.Palette.TextMuted)
+	if ch == nil {
+		ui.Text(tr("当前没有待确认的浏览器扩展配对请求。")).Style(s.FontSize(12.5), muted, s.Grow(1))
+		ui.Row().Style(s.Justify(s.End)).Children(func() {
+			ui.Button(tr("关闭")).OnClick(a.closeCapturePairWindow)
 		})
+		return
+	}
+
+	clientDesc := ch.Name
+	if ch.Browser != "" {
+		clientDesc = trf("%s（%s）", ch.Name, ch.Browser)
+	}
+	ui.Text(trf("「%s」请求连接到 Gotero 文库。", clientDesc)).Style(s.FontSize(13))
+	ui.Text(tr("请核对浏览器扩展弹窗中显示的 4 位确认码是否一致：")).Style(s.FontSize(12), muted)
+
+	ui.Box().Style(s.Padding(14, 20), s.Radius(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Text(ch.Code).Style(s.FontSize(34), s.FontWeight(s.Bold), s.Font("monospace"))
+	})
+
+	rem := captureCountdown(ch.ExpiresAt)
+	expired := func() bool { return rem.Get() <= 0 }
+	ui.Text(func() string {
+		if expired() {
+			return tr("配对请求已过期，请在浏览器扩展中重新发起连接。")
+		}
+		return captureRemainingText(rem.Get())
+	}).Style(s.FontSize(12), s.Dynamic(func() s.Attr {
+		if expired() {
+			return s.TextColor(s.Palette.Danger)
+		}
+		return muted
+	}))
+
+	if errMsg != "" {
+		ui.Text(errMsg).Style(s.FontSize(11.5), s.TextColor(s.Palette.Danger))
+	}
+
+	ui.Spacer()
+	ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+		ui.Button(tr("拒绝")).OnClick(func() { a.rejectCapturePairing(ch.PairID) })
+		ui.PrimaryButton(tr("允许连接")).Disabled(expired).OnClick(func() { a.approveCapturePairing(ch.PairID) })
 	})
 }

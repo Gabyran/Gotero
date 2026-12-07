@@ -9,24 +9,14 @@ import (
 )
 
 func (a *App) attachMenu(m *ui.Menu) {
-	if m.Item(tr("添加文件…")).Chosen() {
-		a.afterBuild(func() { a.addFiles(0, false) })
-	}
-	if m.Item(tr("添加文件链接…")).Chosen() {
-		a.afterBuild(func() { a.addFiles(0, true) })
-	}
+	m.Item(tr("添加文件…")).OnClick(func() { a.wp2bAddFiles(0, false) })
+	m.Item(tr("添加文件链接…")).OnClick(func() { a.wp2bAddFiles(0, true) })
 	m.Separator()
-	id := a.selectedID()
-	one := id != 0 && a.isRegular(id) && a.lib.chosen.Len() <= 1
-	if m.Item(tr("附加文件…")).Disabled(!one).Chosen() {
-		a.afterBuild(func() { a.addFiles(id, false) })
-	}
-	if m.Item(tr("附加文件链接…")).Disabled(!one).Chosen() {
-		a.afterBuild(func() { a.addFiles(id, true) })
-	}
-	if m.Item(tr("添加网页链接…")).Disabled(!one).Chosen() {
-		a.afterBuild(func() { a.openLinkURI(id) })
-	}
+	id := a.wp2bSelectedID()
+	one := id != 0 && a.wp2bIsRegular(id) && a.wp2bChosenLen() <= 1
+	m.Item(tr("附加文件…")).Disabled(!one).OnClick(func() { a.wp2bAddFiles(id, false) })
+	m.Item(tr("附加文件链接…")).Disabled(!one).OnClick(func() { a.wp2bAddFiles(id, true) })
+	m.Item(tr("添加网页链接…")).Disabled(!one).OnClick(func() { a.openLinkURI(id) })
 }
 
 func (a *App) openLinkedURL(att int64) bool {

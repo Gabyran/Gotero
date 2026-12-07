@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/flowdoc"
 )
@@ -22,23 +23,9 @@ type flowParaKey struct {
 	Cell  int
 }
 
-func (r *flowReader) captureSelection(key flowParaKey, el ui.Element) {
-	anchor, caret := el.TextAnchorCaret()
-	if anchor == caret {
-		r.frameCaret[key] = anchor
-		if r.selDrag {
-			delete(r.selRanges, key)
-		}
-		return
-	}
-	if anchor > caret {
-		anchor, caret = caret, anchor
-	}
-	r.frameSel[key] = [2]int{anchor, caret}
-	if r.selSuppress {
-		return
-	}
-	r.selRanges[key] = [2]int{anchor, caret}
+type flowSelSnap struct {
+	selecting bool
+	texts     []ui.SelectedText
 }
 
 func (r *flowReader) hasSelection() bool { return len(r.selRanges) > 0 }
@@ -217,12 +204,13 @@ func (r *flowReader) copySelection() {
 	if r.clipboard != nil {
 		r.clipboard(text)
 	}
-	r.status = "已复制"
+	r.setStatus("已复制")
 }
 
 func (r *flowReader) clearSelection() {
 	r.selRanges = map[flowParaKey][2]int{}
 	r.selSuppress = true
+	bumpRev(r.sig().selRev)
 }
 
 func (r *flowReader) selectionAnchor() (ui.Rect, bool) {
@@ -319,7 +307,7 @@ func (r *flowReader) selectionBarRect() (ui.Rect, bool) {
 	}
 	x := rect.X + rect.W/2 - bw/2
 	if r.listRect.W > 0 {
-		x = clampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-bw))
+		x = flowClampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-bw))
 	}
 	y := rect.Y + rect.H + 8
 	if r.listRect.H > 0 && y+flowBarH > r.listRect.Y+r.listRect.H-6 {
@@ -328,29 +316,71 @@ func (r *flowReader) selectionBarRect() (ui.Rect, bool) {
 	return ui.Rect{X: x, Y: y, W: bw, H: flowBarH}, true
 }
 
-func (r *flowReader) selectionBar(c *ui.Context) {
-	r.trAutoTick(c)
-	bar, ok := r.selectionBarRect()
-	if !ok {
-		return
-	}
-	parts := r.selectionParts()
-	ui.Overlay(c, func() {
-		panel := ui.Row(c).Absolute().Left(bar.X).Top(bar.Y).Height(flowBarH).Padding(0, 6).Gap(4).
-			AlignItems(ui.Center).Radius(8).Background(c.Theme().Background).
-			Border(1, c.Theme().Border).Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.16))
-		panel.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
-			if bounds.W > 0 {
-				r.selBarW = bounds.W
-			}
-		})
-		panel.Children(func() {
-			r.overlayActions(c, parts)
+func (r *flowReader) selectionBar() {
+	sg := r.sig()
+	ui.Show(func() bool {
+		sg.selRev.Get()
+		sg.active.Get()
+		sg.tool.Get()
+		sg.layoutRev.Get()
+		sg.docRev.Get()
+		sg.annotsRev.Get()
+		r.trAutoTick()
+		_, ok := r.selectionBarRect()
+		return ok
+	}, func() {
+		ui.Overlay(func() {
+			panel := ui.Row().Style(
+				s.Position(s.Absolute),
+				s.Left(func() s.Length {
+					sg.selRev.Get()
+					sg.active.Get()
+					sg.layoutRev.Get()
+					sg.docRev.Get()
+					b, _ := r.selectionBarRect()
+					return s.Px(b.X)
+				}),
+				s.Top(func() s.Length {
+					sg.selRev.Get()
+					sg.active.Get()
+					sg.layoutRev.Get()
+					sg.docRev.Get()
+					b, _ := r.selectionBarRect()
+					return s.Px(b.Y)
+				}),
+				s.Height(flowBarH), s.Padding(0, 6), s.Gap(4), s.Align(s.Center),
+				s.Radius(8), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.16)}),
+			)
+			panel.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+				if bounds.W > 0 && absF(bounds.W-r.selBarW) > 0.5 {
+					r.selBarW = bounds.W
+					r.postUI(func() { bumpRev(sg.selRev) })
+				}
+			})
+			panel.Children(func() {
+				ui.Dynamic(func() {
+					sg.selRev.Get()
+					sg.active.Get()
+					sg.pen.Get()
+					sg.annotsRev.Get()
+					parts := r.selectionParts()
+					r.overlayActions(parts)
+				})
+			})
 		})
 	})
 }
 
-func (r *flowReader) overlayActions(c *ui.Context, parts []flowSelPart) {
+func absF(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func (r *flowReader) overlayActions(parts []flowSelPart) {
 	var target *flowAnnot
 	if len(parts) == 0 && r.active != "" {
 		target, _ = r.annotByKey(r.active)
@@ -359,43 +389,44 @@ func (r *flowReader) overlayActions(c *ui.Context, parts []flowSelPart) {
 	if target != nil {
 		cur = target.Color
 	}
-	annotColorDots(c, r.annotColors(), cur, 16, "标记颜色", true, r.opts.EditColors, func(hex string) {
+	annotColorDots(r.annotColors(), cur, 16, "标记颜色", true, r.opts.EditColors, func(hex string) {
 		r.applyColor(hex, parts, target)
 	})
-	ui.Box(c).Size(1, 18).Background(c.Theme().Border).Margin(0, 3)
+	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 3))
 	if len(parts) > 0 {
-		if iconButton(c, "underline", "下划线").Clicked() {
+		flowIconButton("underline", "下划线").OnClick(func() {
 			r.createAnnotation("underline", r.pen, parts, false)
-		}
-		if barTextButton(c, "加笔记").Clicked() {
+		})
+		barTextButton("加笔记").OnClick(func() {
 			r.createAnnotation("highlight", r.pen, parts, true)
-			return
-		}
-		if barTextButton(c, "复制").Clicked() {
+		})
+		barTextButton("复制").OnClick(func() {
 			r.copySelection()
+		})
+		if r.trEnabled() {
+			trButton().OnClick(r.translateSelection)
 		}
-		if r.trEnabled() && trButton(c).Clicked() {
-			r.translateSelection()
-		}
-		if r.opts.App != nil && barTextButton(c, "加入生词本").Clicked() {
-			r.addToVocab()
+		if r.opts.App != nil {
+			barTextButton("加入生词本").OnClick(r.addToVocab)
 		}
 		return
 	}
 	if target == nil {
 		return
 	}
-	if iconButton(c, "notebook-pen", "评论").Clicked() {
+	flowIconButton("notebook-pen", "评论").OnClick(func() {
 		r.beginComment(target.Key)
-		r.sideOpen, r.sideTab = true, 1
-	}
-	if barTextButton(c, "删除").Clicked() {
+		r.setSideOpen(true)
+		r.setSideTab(1)
+	})
+	barTextButton("删除").OnClick(func() {
 		r.askDelete(target.Key)
-	}
+	})
 }
 
 func (r *flowReader) applyColor(col string, parts []flowSelPart, target *flowAnnot) {
 	r.pickPen(col)
+	r.sig().pen.Set(r.pen)
 	if target != nil {
 		r.setAnnotColor(target.Key, col)
 		return
@@ -405,18 +436,13 @@ func (r *flowReader) applyColor(col string, parts []flowSelPart, target *flowAnn
 	}
 }
 
-func barTextButton(c *ui.Context, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Padding(4, 8).Radius(6).Label(label).Tooltip(label)
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(t.Text)
+func barTextButton(label string) ui.Element {
+	return ui.ButtonBase().Style(
+		s.Padding(4, 8), s.Radius(6),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(label).Tooltip(label).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
 	})
-	return b
 }
 
 func (r *flowReader) blockAt(x, y float32) (int, bool) {
@@ -435,19 +461,16 @@ func (r *flowReader) blockAt(x, y float32) (int, bool) {
 	return -1, false
 }
 
-func (r *flowReader) paraAtPointer() (flowParaKey, bool) {
-	if !r.pointerIn {
-		return flowParaKey{}, false
-	}
-	winX, winY := r.listRect.X+r.pointerX, r.listRect.Y+r.pointerY
+func (r *flowReader) paraAtWindow(winX, winY float32) (flowParaKey, bool) {
 	var best flowParaKey
 	found := false
+	pt := ui.Point{X: winX, Y: winY}
 	for key, el := range r.frameParas {
 		rect := el.Bounds()
 		if rect.W <= 0 || rect.H <= 0 {
 			continue
 		}
-		if winX >= rect.X && winX < rect.X+rect.W && winY >= rect.Y && winY < rect.Y+rect.H {
+		if rect.Contains(pt) {
 			if !found || paraKeyLess(key, best) {
 				best, found = key, true
 			}
@@ -456,12 +479,76 @@ func (r *flowReader) paraAtPointer() (flowParaKey, bool) {
 	return best, found
 }
 
+func (r *flowReader) paraAtPointer() (flowParaKey, bool) {
+	if !r.pointerIn {
+		return flowParaKey{}, false
+	}
+	return r.paraAtWindow(r.listRect.X+r.pointerX, r.listRect.Y+r.pointerY)
+}
+
+func (r *flowReader) caretAtWindow(key flowParaKey, winX, winY float32) (int, bool) {
+	el, ok := r.frameParas[key]
+	if !ok {
+		return 0, false
+	}
+	rect := el.Bounds()
+	if rect.W <= 0 || rect.H <= 0 {
+		return 0, false
+	}
+	ch := r.currentChapter()
+	if ch == nil || ch.doc == nil || key.Block < 0 || key.Block >= len(ch.doc.Blocks) {
+		return 0, false
+	}
+	b := ch.doc.Blocks[key.Block]
+	fg := r.pageForeground()
+	var spans []ui.Span
+	var align s.Alignment
+	var rtl bool
+	lineHeight := r.lineHeight()
+	if key.Cell > 0 {
+		spans, _ = r.tableCellSpans(key.Block, key.Cell-1, b, fg, 1)
+		align = r.blockAlign(b)
+	} else {
+		if b.Kind == flowdoc.KindHeading {
+			lineHeight = 1.27
+		}
+		pieces, _, docAt := r.blockPieces(ch, key.Block, b, fg)
+		if b.Marker != "" {
+			pieces, _ = r.applyMarker(b, pieces, docAt, nil, fg)
+		}
+		for _, p := range pieces {
+			spans = append(spans, p.spans...)
+		}
+		align = r.blockAlign(b)
+		rtl = b.RTL
+	}
+	if len(spans) == 0 {
+		return 0, false
+	}
+	lay := ui.ShapeRichTextWith(spans, s.Of(s.Font(flowSerif), s.FontSize(r.fontSize), s.LineHeight(lineHeight)), ui.TextShape{
+		Width: rect.W,
+		Align: align,
+		RTL:   rtl,
+	})
+	if lay == nil {
+		return 0, false
+	}
+	idx := lay.IndexAt(winX-rect.X, winY-rect.Y)
+	if key.Cell == 0 && b.Marker != "" && !b.RTL {
+		idx -= len([]rune(b.Marker + " "))
+		if idx < 0 {
+			idx = 0
+		}
+	}
+	return idx, true
+}
+
 func (r *flowReader) annotAtPointer() *flowAnnot {
 	key, ok := r.paraAtPointer()
 	if !ok {
 		return nil
 	}
-	caret, hasCaret := r.frameCaret[key]
+	caret, hasCaret := r.caretAtWindow(key, r.listRect.X+r.pointerX, r.listRect.Y+r.pointerY)
 	if !hasCaret {
 		return nil
 	}
@@ -501,23 +588,15 @@ func (r *flowReader) annotAtCaret(block, caret int) *flowAnnot {
 
 func (r *flowReader) bodyContextMenu(m *ui.Menu) {
 	if parts := r.selectionParts(); len(parts) > 0 {
-		if m.Item("复制").Chosen() {
-			r.copySelection()
-		}
-		if m.Item("高亮").Chosen() {
-			r.createAnnotation("highlight", r.pen, parts, false)
-		}
-		if m.Item("下划线").Chosen() {
-			r.createAnnotation("underline", r.pen, parts, false)
-		}
-		if m.Item("加笔记").Chosen() {
-			r.createAnnotation("highlight", r.pen, parts, true)
-		}
+		m.Item("复制").OnClick(func() { r.copySelection() })
+		m.Item("高亮").OnClick(func() { r.createAnnotation("highlight", r.pen, parts, false) })
+		m.Item("下划线").OnClick(func() { r.createAnnotation("underline", r.pen, parts, false) })
+		m.Item("加笔记").OnClick(func() { r.createAnnotation("highlight", r.pen, parts, true) })
 		if r.opts.SearchLibrary != nil {
 			if text := strings.TrimSpace(r.selectionPlainText()); text != "" {
-				if m.Item("在文库中搜索「" + clipText(text, 24) + "」").Chosen() {
+				m.Item("在文库中搜索「" + flowClipText(text, 24) + "」").OnClick(func() {
 					r.opts.SearchLibrary(text)
-				}
+				})
 			}
 		}
 		m.Separator()
@@ -526,30 +605,30 @@ func (r *flowReader) bodyContextMenu(m *ui.Menu) {
 	if a == nil {
 		return
 	}
-	r.active = a.Key
-	r.annotSel = a.Key
+	r.setActive(a.Key)
 	if r.canWrite() && !a.External {
 		r.annotColorMenu(m, []*flowAnnot{a})
-		if m.Item("加/改评论").Chosen() {
+		m.Item("加/改评论").OnClick(func() {
 			r.beginComment(a.Key)
-			r.sideOpen, r.sideTab = true, 1
-		}
-		if m.Item("删除批注").Chosen() {
+			r.setSideOpen(true)
+			r.setSideTab(1)
+		})
+		m.Item("删除批注").OnClick(func() {
 			r.askDelete(a.Key)
-		}
+		})
 	}
-	if m.Item("复制摘录").Chosen() {
+	m.Item("复制摘录").OnClick(func() {
 		if r.clipboard != nil {
 			r.clipboard(a.Text)
 		}
-		r.status = "已复制"
-	}
+		r.setStatus("已复制")
+	})
 }
 
 func (r *flowReader) pickTool(id int, on bool) {
-	r.status = ""
+	r.setStatus("")
 	if !on {
-		r.tool = 0
+		r.setTool(0)
 		return
 	}
 	if parts := r.selectionParts(); len(parts) > 0 {
@@ -562,49 +641,67 @@ func (r *flowReader) pickTool(id int, on bool) {
 			return
 		}
 	}
-	r.tool = id
+	r.setTool(id)
 	if id == toolNote {
-		r.status = "点一下正文，在那里放一条便签"
+		r.setStatus("点一下正文，在那里放一条便签")
 	}
 }
 
-func (r *flowReader) autoScrollBody() {
-	if !r.selDrag || !r.pointerIn || r.listRect.H <= 0 {
-		return
-	}
-	const edge = 30
-	y := r.pointerY
-	var dy float32
-	switch {
-	case y < edge:
-		dy = -max(4, (edge-y)*0.6)
-	case y > r.listRect.H-edge:
-		dy = max(4, (y-(r.listRect.H-edge))*0.6)
-	}
-	if dy != 0 {
-		r.scroll.Y = clampF(r.scroll.Y+dy, 0, r.scroll.MaxY)
-	}
-}
-
-func (r *flowReader) attachInput(c *ui.Context, el ui.Element) {
-	el.HandleInput(func(ev ui.InputEvent) bool {
+func (r *flowReader) attachBodySelection(root, scrollEl ui.Element) {
+	scrollEl.OnPointerMove(func(x, y float32) {
+		r.pointerX, r.pointerY, r.pointerIn = x, y, true
+	})
+	scrollEl.OnHover(func(in bool) {
+		if !in {
+			r.pointerIn = false
+		}
+	})
+	root.ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				r.onBodyPress(c, ev)
+			rb := root.Bounds()
+			winX, winY := rb.X+ev.X, rb.Y+ev.Y
+			if !r.listRect.Contains(ui.Point{X: winX, Y: winY}) {
+				return
 			}
-		case ui.InputPointerMove:
-			if ev.Button < 0 && r.selDrag {
-				r.onBodyRelease()
+			r.pointerX, r.pointerY, r.pointerIn = winX-r.listRect.X, winY-r.listRect.Y, true
+			if ev.Button == 0 {
+				r.onBodyPress()
+			}
+		case ui.InputPointerUp:
+			if ev.Button != 0 {
+				return
+			}
+			rb := root.Bounds()
+			winX, winY := rb.X+ev.X, rb.Y+ev.Y
+			if ev.Canceled {
+				r.cancelBodyPress()
+				return
+			}
+			if r.selDrag {
+				r.onBodyRelease(winX, winY)
 			}
 		}
-		return false
 	})
+	ui.WatchFunc(func() flowSelSnap {
+		return flowSelSnap{
+			selecting: scrollEl.Selecting(),
+			texts:     scrollEl.SelectedTexts(),
+		}
+	}, func(snap, prev flowSelSnap) {
+		r.handleSelectionWatch(snap, prev)
+	}, nil)
 }
 
-func (r *flowReader) onBodyRelease() { r.releaseSeen = true }
+func (r *flowReader) onBodyRelease(winX, winY float32) {
+	r.releaseSeen = true
+	if !r.hasSelection() {
+		r.onBodyPressDone(winX, winY)
+	}
+}
 
 func (r *flowReader) cancelBodyPress() {
+	r.pressCanceled = true
 	r.pendingPress = 0
 	r.releaseSeen = false
 	r.selDrag = false
@@ -622,39 +719,53 @@ func flowToolKind(tool int) string {
 	return "highlight"
 }
 
-func (r *flowReader) onBodyPress(c *ui.Context, ev ui.InputEvent) {
-	if r.hasSelection() {
-		r.releaseSeen = true
-	}
+func (r *flowReader) onBodyPress() {
+	r.pressCanceled = false
 	r.selSuppress = false
 	r.selRanges = map[flowParaKey][2]int{}
 	r.selDrag = true
-	r.active = ""
-	r.annotSel = ""
+	r.setActive("")
 	if r.liveKey != "" {
 		r.commitDraft()
 		r.liveTool = 0
 		r.liveSig = ""
 	}
-	r.pendingPress = 2
 	r.releaseSeen = false
+	bumpRev(r.sig().selRev)
 }
 
-func (r *flowReader) bodyPointerTick(c *ui.Context, el ui.Element) {
-	x, y, over := el.PointerPosition()
-	r.pointerX, r.pointerY, r.pointerIn = x, y, over
-	if r.pendingPress > 0 {
-		r.pendingPress--
-		if r.pendingPress == 0 {
-			r.onBodyPressDone(c)
-		}
+func (r *flowReader) handleSelectionWatch(snap, prev flowSelSnap) {
+	if r.pressCanceled {
 		return
+	}
+	r.selDrag = snap.selecting
+	if !r.selSuppress {
+		if len(snap.texts) > 0 {
+			seen := make(map[flowParaKey]bool, len(snap.texts))
+			for _, st := range snap.texts {
+				key, ok := r.paraKeyByID[st.Element.ID()]
+				if !ok || st.End <= st.Start {
+					continue
+				}
+				r.selRanges[key] = [2]int{st.Start, st.End}
+				seen[key] = true
+			}
+			if snap.selecting {
+				for key := range r.selRanges {
+					if _, mounted := r.frameParas[key]; mounted && !seen[key] {
+						delete(r.selRanges, key)
+					}
+				}
+			}
+		} else if snap.selecting || (prev.selecting && !snap.selecting) {
+			r.selRanges = map[flowParaKey][2]int{}
+		}
 	}
 	sig := r.selectionSignature()
 	if sig != r.lastSelSig {
 		r.lastSelSig = sig
 	}
-	if r.releaseSeen {
+	if r.releaseSeen || (prev.selecting && !snap.selecting) {
 		r.releaseSeen = false
 		r.selDrag = false
 		if r.liveKey == "" && (r.tool == toolHighlight || r.tool == toolUnderline) && r.hasSelection() {
@@ -669,8 +780,14 @@ func (r *flowReader) bodyPointerTick(c *ui.Context, el ui.Element) {
 			r.liveSig = ""
 			return
 		}
+		if !r.hasSelection() && r.pointerIn {
+			r.onBodyPressDone(r.listRect.X+r.pointerX, r.listRect.Y+r.pointerY)
+		}
+		bumpRev(r.sig().selRev)
+		return
 	}
 	if r.tool == 0 || r.tool == toolNote {
+		bumpRev(r.sig().selRev)
 		return
 	}
 	if r.selDrag && r.liveTool == 0 {
@@ -694,15 +811,12 @@ func (r *flowReader) bodyPointerTick(c *ui.Context, el ui.Element) {
 	r.updateDraft(r.liveKey, parts)
 }
 
-func (r *flowReader) onBodyPressDone(c *ui.Context) {
+func (r *flowReader) onBodyPressDone(winX, winY float32) {
 	if r.tool == toolNote {
-		if key, ok := r.paraAtPointer(); ok {
-			caret, ok2 := r.frameCaret[key]
-			if !ok2 {
-				caret = 0
-			}
+		if key, ok := r.paraAtWindow(winX, winY); ok {
+			caret, _ := r.caretAtWindow(key, winX, winY)
 			r.noteAtKey(key, caret)
-			r.tool = 0
+			r.setTool(0)
 		}
 		r.selDrag = false
 		return
@@ -710,15 +824,15 @@ func (r *flowReader) onBodyPressDone(c *ui.Context) {
 	if r.hasSelection() {
 		return
 	}
-	if key, ok := r.paraAtPointer(); ok {
-		if caret, ok2 := r.frameCaret[key]; ok2 {
+	if key, ok := r.paraAtWindow(winX, winY); ok {
+		if caret, ok2 := r.caretAtWindow(key, winX, winY); ok2 {
 			if a := r.annotAtCaret(key.Block, caret); a != nil {
-				r.active = a.Key
-				r.annotSel = a.Key
-				r.annotSelKeys = nil
 				r.annotScrollTo = a.Key
-				r.sideOpen, r.sideTab = true, 1
-				r.focusBody = true
+				r.setActive(a.Key)
+				r.clearFlowAnnotSel()
+				r.setSideOpen(true)
+				r.setSideTab(1)
+				r.wantBodyFocus()
 			}
 		}
 	}

@@ -51,6 +51,13 @@ func (a *App) startPDFAnnotationImport(att int64) {
 	})
 }
 
+func (a *App) wp3bFilePathOf(att int64) (string, error) {
+	if p, err := a.filePathOf(att); err != nil || p != "" {
+		return p, err
+	}
+	return a.st.AttachmentStoragePath(att)
+}
+
 func (a *App) importPDFAnnotations(ctx context.Context, att int64, key string) (pdfAnnotationImport, error) {
 	var res pdfAnnotationImport
 	if a.st == nil || key == "" {
@@ -60,7 +67,7 @@ func (a *App) importPDFAnnotations(ctx context.Context, att int64, key string) (
 		return res, nil
 	}
 	defer a.endPDFAnnotationImport(att)
-	path, err := a.filePathOf(att)
+	path, err := a.wp3bFilePathOf(att)
 	if err != nil {
 		return res, nil
 	}
@@ -156,12 +163,11 @@ func (a *App) reloadPDFAnnotations(att int64, key string) {
 	for _, t := range a.tabs().list {
 		if t.att == att && t.r != nil {
 			t.r.loadAnnotations()
+			t.r.wp3bBump()
 		}
 	}
 	a.syncFileMenu()
-	if a.win != nil {
-		a.win.Invalidate()
-	}
+	a.invalidate()
 }
 
 func hasExternalPDFAnnotations(list []reader.Annotation) bool {

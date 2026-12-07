@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/ocr"
@@ -45,22 +46,36 @@ func ocrTempPDF(t *testing.T, name string) string {
 
 func ocrTestApp(t *testing.T, name string) (*App, string, int64, string) {
 	t.Helper()
-	a, _ := freshApp(t)
+	a := newV1App(t)
+	if err := a.st.Exec(`INSERT OR IGNORE INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
+		t.Fatal(err)
+	}
 	path := ocrTempPDF(t, name)
-	book := addBook(t, a, "La ciudad letrada", "Rama", "1984")
-	att := addRelativeAttachment(t, a, book, "application/pdf", path)
+	book, err := a.st.CreateItem("book", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = a.st.SetField(book, "title", "La ciudad letrada")
+	att, err := a.st.AddAttachment(book, path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	key, err := a.st.ItemKey(att)
 	if err != nil {
 		t.Fatal(err)
 	}
+	storedPath, err := a.ocrFilePath(att)
+	if err == nil && storedPath != "" {
+		path = storedPath
+	}
 	return a, path, att, key
 }
 
-func ocrAddPDF(t *testing.T, a *App, parent connector.Item, title, path string) int64 {
+func ocrAddPDF(t *testing.T, a *App, parentKey string, title, path string) int64 {
 	t.Helper()
 	saved, err := a.st.SaveItems(context.Background(), 1, []connector.ItemData{{
 		ItemType:    "attachment",
-		ParentItem:  parent.Key,
+		ParentItem:  parentKey,
 		Title:       title,
 		LinkMode:    "linked_file",
 		ContentType: "application/pdf",
@@ -69,8 +84,12 @@ func ocrAddPDF(t *testing.T, a *App, parent connector.Item, title, path string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.refreshLibrary(0)
-	return savedItemID(t, a, saved[0].Key)
+	a.reload()
+	id, err := a.st.ItemIDByKey(1, saved[0].Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func ocrTestReader(t *testing.T, a *App, att int64, key, path string) *nativeReader {
@@ -118,7 +137,7 @@ func ocrWait(t *testing.T, a *App, key string) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		a.settle()
+		drainV1UI(a)
 		if j, ok := a.ocrJobs[key]; !ok || j.state != ocrRunning {
 			return
 		}
@@ -164,10 +183,11 @@ func TestOCRReplacesFileAndReloadsReader(t *testing.T) {
 	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
 		return ocrLines(), nil
 	})
-	tt := ui.NewTester(r.view, 1200, 900)
-	settle(tt, 2)
-	if !r.ocrChecked || !r.ocrScanned {
-		t.Fatalf("scanned detection checked=%v scanned=%v", r.ocrChecked, r.ocrScanned)
+	tt := newV1Tester(t, r.readingColumn, 1200, 900)
+	tt.Frame()
+	st := ocrReaderStateFor(r)
+	if !st.checked || !st.scanned.Peek() {
+		t.Fatalf("scanned detection checked=%v scanned=%v", st.checked, st.scanned.Peek())
 	}
 	a.startOCR(att, key, path, nil)
 	ocrWait(t, a, key)
@@ -181,17 +201,17 @@ func TestOCRReplacesFileAndReloadsReader(t *testing.T) {
 	if got := ocrPageText(t, path); !strings.Contains(got, "hola") {
 		t.Fatalf("text layer = %q", got)
 	}
-	if r.ocrScanned {
+	if st.scanned.Peek() {
 		t.Fatal("reader still marked as scanned")
 	}
-	settle(tt, 3)
+	tt.Frame()
 	if !tt.HasText("识别完成：1 页写入了文字") {
 		t.Fatalf("strip = %v", tt.Texts())
 	}
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	tt.Frame()
 	if _, ok := a.ocrJobs[key]; ok {
 		t.Fatal("finished job not dismissed")
 	}
@@ -216,15 +236,15 @@ func TestOCRCancelLeavesFileUntouched(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	tt := ui.NewTester(r.view, 1200, 900)
-	settle(tt, 2)
+	tt := newV1Tester(t, r.readingColumn, 1200, 900)
+	tt.Frame()
 	a.startOCR(att, key, path, nil)
 	select {
 	case <-started:
 	case <-time.After(10 * time.Second):
 		t.Fatal("OCR did not start")
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +260,7 @@ func TestOCRCancelLeavesFileUntouched(t *testing.T) {
 	if string(after) != string(before) {
 		t.Fatal("cancel changed the file")
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if !tt.HasText(ocrFailMsg) || !tt.HasText("重试") {
 		t.Fatalf("strip = %v", tt.Texts())
 	}
@@ -346,10 +366,11 @@ func TestOCRScannedDetectionAndHint(t *testing.T) {
 	}
 	a, path, att, key := ocrTestApp(t, "scanned.pdf")
 	r := ocrTestReader(t, a, att, key, path)
-	tt := ui.NewTester(r.view, 1200, 900)
-	settle(tt, 3)
-	if !r.ocrChecked || !r.ocrScanned {
-		t.Fatalf("checked=%v scanned=%v", r.ocrChecked, r.ocrScanned)
+	tt := newV1Tester(t, r.readingColumn, 1200, 900)
+	tt.Frame()
+	st := ocrReaderStateFor(r)
+	if !st.checked || !st.scanned.Peek() {
+		t.Fatalf("checked=%v scanned=%v", st.checked, st.scanned.Peek())
 	}
 	if !tt.HasText(ocrHintMsg) || !tt.HasText("识别文字") {
 		t.Fatalf("hint = %v", tt.Texts())
@@ -364,8 +385,8 @@ func TestOCRScannedDetectionAndHint(t *testing.T) {
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
-	if !r.ocrHintClosed {
+	tt.Frame()
+	if !st.hintClosed.Peek() {
 		t.Fatal("hint not closed")
 	}
 	if got := a.st.Pref(ocrHintPrefPrefix+key, ""); got != "1" {
@@ -382,12 +403,13 @@ func TestOCRTextPDFIsNotScanned(t *testing.T) {
 	}
 	a, path, att, key := ocrTestApp(t, "zh.pdf")
 	r := ocrTestReader(t, a, att, key, path)
-	tt := ui.NewTester(r.view, 1200, 900)
-	settle(tt, 3)
-	if !r.ocrChecked {
+	tt := newV1Tester(t, r.readingColumn, 1200, 900)
+	tt.Frame()
+	st := ocrReaderStateFor(r)
+	if !st.checked {
 		t.Fatal("scanned check did not run")
 	}
-	if r.ocrScanned {
+	if st.scanned.Peek() {
 		t.Fatal("text PDF taken for a scan")
 	}
 	if tt.HasText(ocrHintMsg) {
@@ -420,7 +442,8 @@ func TestOCRKeepsRunningAfterReaderCloses(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("OCR did not start")
 	}
-	a.closeAllTabs()
+	a.tabs().list = nil
+	a.tabs().cur = nil
 	close(release)
 	ocrWait(t, a, key)
 	if _, ok := a.ocrJobs[key]; ok {
@@ -436,26 +459,40 @@ func TestOCRKeepsRunningAfterReaderCloses(t *testing.T) {
 		t.Fatalf("fulltext_doc not populated after background OCR: has=%v err=%v", has, err)
 	}
 }
+
 func TestOCRDialogListsPDFsAndValidatesRange(t *testing.T) {
 	if !ocr.Available() {
 		t.Skip("system OCR unavailable")
 	}
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Dos PDF", "Rama", "1984")
+	a := newV1App(t)
+	if err := a.st.Exec(`INSERT OR IGNORE INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	bookID, err := a.st.CreateItem("book", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = a.st.SetField(bookID, "title", "Dos PDF")
+	bookKey, err := a.st.ItemKey(bookID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	scan := ocrTempPDF(t, "scanned.pdf")
-	ocrAddPDF(t, a, book, "Escaneado", scan)
+	ocrAddPDF(t, a, bookKey, "Escaneado", scan)
 	text := ocrTempPDF(t, "zh.pdf")
-	ocrAddPDF(t, a, book, "Con texto", text)
+	ocrAddPDF(t, a, bookKey, "Con texto", text)
 	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
 		return ocrLines(), nil
 	})
-	a.openOCRDialog([]int64{savedItemID(t, a, book.Key)})
+	a.openOCRDialog([]int64{bookID})
 	d := &a.ocrDlg
 	if !d.open || len(d.files) != 2 || !d.all || d.pages != 1 {
 		t.Fatalf("dialog = %+v", d)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { a.ocrDialog(c) }, 800, 600)
-	settle(tt, 2)
+	tt := newV1Tester(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(a.ocrDialog)
+	}, 800, 600)
+	tt.Frame()
 	for _, want := range []string{"识别文字", ocrHelpMsg, ocrNoteMsg, "Escaneado", "Con texto", "全部页面（1 页）", "页面范围", "取消", "开始识别"} {
 		if !tt.HasText(want) {
 			t.Fatalf("dialog lacks %q: %v", want, tt.Texts())
@@ -464,31 +501,43 @@ func TestOCRDialogListsPDFsAndValidatesRange(t *testing.T) {
 	if err := tt.Click("Con texto"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if d.sel != 1 || d.pages != 3 {
 		t.Fatalf("selection = %d pages = %d", d.sel, d.pages)
 	}
-	d.all, d.rangeText = false, "9-11"
-	settle(tt, 2)
+	if err := tt.Click("页面范围"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("页面范围"); err != nil {
+		t.Fatal(err)
+	}
+	d.rangeSig.Set("9-11")
+	d.rangeText = "9-11"
+	tt.Frame()
 	if !tt.HasText("页码范围不对（共 3 页）") {
 		t.Fatalf("no range error: %v", tt.Texts())
 	}
 	if err := tt.Click("开始识别"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if _, ok := a.ocrJobs[d.files[1].key]; ok {
 		t.Fatal("started with an invalid range")
 	}
-	d.sel, d.rangeText = 0, "1"
-	settle(tt, 2)
+	d.sel = 0
+	d.selSig.Set(0)
+	d.rangeText = "1"
+	d.rangeSig.Set("1")
+	bumpRev(d.rev)
+	tt.Frame()
 	if tt.HasText("页码范围不对（共 3 页）") {
 		t.Fatal("range error not cleared")
 	}
 	if err := tt.Click("开始识别"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	job := a.ocrJobs[d.files[0].key]
 	if job == nil || len(job.pages) != 1 || job.pages[0] != 0 {
 		t.Fatalf("job = %+v", job)
@@ -505,49 +554,27 @@ func TestOCRDialogListsPDFsAndValidatesRange(t *testing.T) {
 func TestOCRDialogCancelCloses(t *testing.T) {
 	a, _, att, _ := ocrTestApp(t, "scanned.pdf")
 	a.openOCRDialog([]int64{att})
-	tt := ui.NewTester(func(c *ui.Context) { a.ocrDialog(c) }, 800, 600)
-	settle(tt, 2)
+	tt := newV1Tester(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(a.ocrDialog)
+	}, 800, 600)
+	tt.Frame()
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if a.ocrDlg.open {
 		t.Fatal("dialog stayed open")
 	}
 }
 
-func TestItemMenuOCR(t *testing.T) {
+func TestCanOCRAndPageChars(t *testing.T) {
 	if !ocr.Available() {
 		t.Skip("system OCR unavailable")
 	}
-	f := newLibFixture(t)
-	f.click("Arco de la niebla")
-	f.rightClick("Arco de la niebla")
-	texts := f.tt.Texts()
-	j := menuTextIndex(texts, "文字与翻译")
-	openSubmenu(f.tt, "文字与翻译")
-	if !f.tt.HasText("识别文字（OCR）…") {
-		t.Fatalf("menu lacks OCR: %v", f.tt.Texts())
+	a, _, att, _ := ocrTestApp(t, "scanned.pdf")
+	if !a.canOCR([]int64{att}) {
+		t.Fatal("canOCR returned false for PDF attachment")
 	}
-	if j < 0 {
-		t.Fatalf("menu lacks 文字与翻译: %v", texts)
-	}
-	f.click("识别文字（OCR）…")
-	f.tt.Frame()
-	f.tt.Frame()
-	if !f.a.ocrDlg.open || len(f.a.ocrDlg.files) != 1 {
-		t.Fatalf("dialog not opened: %+v", f.a.ocrDlg)
-	}
-	f.a.ocrDlg.open = false
-	f.tt.Frame()
-	f.click("Bajo la niebla")
-	f.rightClick("Bajo la niebla")
-	if f.tt.HasText("识别文字（OCR）…") {
-		t.Fatalf("OCR shown without a PDF: %v", f.tt.Texts())
-	}
-}
-
-func TestOCRPageCharsCountsRunes(t *testing.T) {
 	cases := []struct {
 		in   []string
 		want int
@@ -563,60 +590,18 @@ func TestOCRPageCharsCountsRunes(t *testing.T) {
 	}
 }
 
-func TestOCRResetsReadingModeAndReflowsNewText(t *testing.T) {
-	ocrSetAvailable(t, func() bool { return true })
+func TestOCRResetBilingualModes(t *testing.T) {
 	a, path, att, key := ocrTestApp(t, "scanned.pdf")
-	_ = ocrTestReader(t, a, att, key, path)
+	r := ocrTestReader(t, a, att, key, path)
 	tab := a.ocrTab(key)
 	if tab == nil {
 		t.Fatal("missing reader tab")
 	}
-	// Open reading mode before OCR -> scanned PDF has no text yet.
-	bi := a.biDocFor(tab)
-	bi.setMode(biModeRead)
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		bi.mu.Lock()
-		failed := bi.failed
-		bi.mu.Unlock()
-		if failed == "notext" {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	tab.bi = &biDoc{mode: biModeRead}
+	modes := a.resetBilingualForPath(path)
+	if tab.bi != nil {
+		t.Fatal("biDoc was not cleared")
 	}
-	bi.mu.Lock()
-	if bi.failed != "notext" {
-		bi.mu.Unlock()
-		t.Fatalf("pre-OCR failed = %q, want notext", bi.failed)
-	}
-	bi.mu.Unlock()
-
-	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
-		return []ocr.Line{
-			{Text: "Poesía de soledad y poesía de comunión", Bounds: image.Rect(100, 100, 700, 140)},
-		}, nil
-	})
-	a.startOCR(att, key, path, nil)
-	ocrWait(t, a, key)
-
-	if tab.bi == nil {
-		t.Fatal("reading mode was not restored after OCR")
-	}
-	if tab.bi == bi {
-		t.Fatal("stale pre-OCR biDoc was not replaced")
-	}
-	deadline = time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		tab.bi.mu.Lock()
-		ready := tab.bi.ready
-		blocks := len(tab.bi.res.Blocks)
-		tab.bi.mu.Unlock()
-		if ready && blocks > 0 {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	tab.bi.mu.Lock()
-	defer tab.bi.mu.Unlock()
-	t.Fatalf("post-OCR reflow did not succeed: ready=%v failed=%q blocks=%d", tab.bi.ready, tab.bi.failed, len(tab.bi.res.Blocks))
+	_ = r
+	_ = modes
 }

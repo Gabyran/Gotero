@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/plugin"
 	"gotero/internal/store"
 	"gotero/internal/sync"
@@ -35,7 +34,7 @@ func tagsFixtureApp(t *testing.T) (*App, string) {
 		now := time.Now().UTC().Format("2006-01-02 15:04:05")
 		data := map[string]any{"itemType": "book", "title": title, "date": "1967", "key": key,
 			"tags": list, "dateAdded": now, "dateModified": now}
-		if err := st.PutObject(ctx, fixtureLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
+		if err := st.PutObject(ctx, wp2bTestLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,8 +49,8 @@ func tagsFixtureApp(t *testing.T) (*App, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
-	a.load()
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	wp2bInitApp(a)
 	return a, path
 }
 
@@ -65,7 +64,7 @@ func tagRowPaths(a *App) []string {
 
 func TestTagTreeShowsHierarchyAndCounts(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	if got := tagRowPaths(a); !slices.Equal(got, []string{"小说", "小说/中国", "小说/拉美", "小说/拉美/魔幻现实主义", "诗歌"}) {
 		t.Fatalf("tree rows %v", got)
@@ -86,13 +85,13 @@ func TestTagTreeShowsHierarchyAndCounts(t *testing.T) {
 
 func TestTagTreeParentFiltersSubtree(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	if err := tt.Click("小说"); err != nil {
 		t.Fatalf("click parent: %v", err)
 	}
 	tt.Frame()
-	if got := shownTitles(a); !slices.Equal(got, []string{"南方", "活着", "百年孤独"}) {
+	if got := wp2bShownTitles(a); !slices.Equal(got, []string{"南方", "活着", "百年孤独"}) {
 		t.Fatalf("parent filter %v", got)
 	}
 	if !a.srch.tags["小说"] {
@@ -102,28 +101,28 @@ func TestTagTreeParentFiltersSubtree(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if len(a.items) != 4 {
-		t.Fatalf("deselect parent: %v", shownTitles(a))
+	if len(a.sig().items.Peek()) != 4 {
+		t.Fatalf("deselect parent: %v", wp2bShownTitles(a))
 	}
 }
 
 func TestTagTreeSubtreeFilterIsUnion(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
 	a.srch.tags = map[string]bool{"小说/拉美": true}
-	a.runFilter()
-	if got := shownTitles(a); !slices.Equal(got, []string{"南方", "百年孤独"}) {
+	a.wp2bRunFilter()
+	if got := wp2bShownTitles(a); !slices.Equal(got, []string{"南方", "百年孤独"}) {
 		t.Fatalf("subtree union %v", got)
 	}
 	a.srch.tags["诗歌"] = true
-	a.runFilter()
-	if len(a.items) != 0 {
-		t.Fatalf("groups should intersect: %v", shownTitles(a))
+	a.wp2bRunFilter()
+	if len(a.sig().items.Peek()) != 0 {
+		t.Fatalf("groups should intersect: %v", wp2bShownTitles(a))
 	}
 }
 
 func TestTagTreeFoldTopplesChildren(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	if err := tt.Click("折叠 小说"); err != nil {
 		t.Fatalf("fold: %v", err)
@@ -152,7 +151,7 @@ func TestTagTreeRevealsAncestorsOfSelectedTag(t *testing.T) {
 		t.Fatalf("prefolded rows %v", got)
 	}
 	a.srch.tags = map[string]bool{"小说/拉美/魔幻现实主义": true}
-	a.runFilter()
+	a.wp2bRunFilter()
 	if got := tagRowPaths(a); !slices.Contains(got, "小说/拉美/魔幻现实主义") {
 		t.Fatalf("selected leaf hidden: %v", got)
 	}
@@ -160,10 +159,12 @@ func TestTagTreeRevealsAncestorsOfSelectedTag(t *testing.T) {
 
 func TestTagPanelPinsThroughMenu(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
-	if err := tt.RightClick("中国"); err != nil {
-		t.Fatalf("right click: %v", err)
+	if err := tt.RightClick("小说/中国"); err != nil {
+		if err2 := tt.RightClick("中国"); err2 != nil {
+			t.Fatalf("right click: %v", err)
+		}
 	}
 	tt.Frame()
 	if err := tt.Click("置顶"); err != nil {
@@ -219,7 +220,7 @@ func TestTagPanelSortModes(t *testing.T) {
 func TestTagPanelOnlyInListToggle(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
 	a.srch.tags = map[string]bool{"诗歌": true}
-	a.runFilter()
+	a.wp2bRunFilter()
 	if got := tagRowPaths(a); len(got) != 1 || got[0] != "诗歌" {
 		t.Fatalf("scope-only rows %v", got)
 	}

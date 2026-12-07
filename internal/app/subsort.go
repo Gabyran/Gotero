@@ -28,13 +28,13 @@ func (a *App) subSortMenu(m *ui.Menu, primary string) {
 			if label == "" {
 				label = c.Title
 			}
-			if s.Item(label).Checked(a.subSort == c.ID).Disabled(c.ID == primary).Chosen() {
+			s.Item(label).Checked(a.subSort == c.ID).Disabled(c.ID == primary).OnClick(func() {
 				col := c.ID
 				if a.subSort == col {
 					col = ""
 				}
 				a.setSubSort(col)
-			}
+			})
 		}
 	})
 }
@@ -47,7 +47,7 @@ func (a *App) setSubSort(col string) {
 	if col == a.subSort {
 		return
 	}
-	keep := a.selID
+	keep := a.sig().selID.Peek()
 	a.subSort = col
 	a.saveSort()
 	a.reload()

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/flowdoc"
@@ -21,15 +22,15 @@ import (
 func TestFlowToolModeSkipsBarAndCommitsOnce(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	if err := tt.Click("下划线"); err != nil {
 		t.Fatal(err)
 	}
 	flowSettle(tt, 2)
 	row := r.rowRects[2]
-	tt.Press(row.X+row.W*0.05, row.Y+row.H*0.4)
-	tt.Move(row.X+row.W*0.6, row.Y+row.H*0.5)
+	tt.Press(ui.Point{X: row.X + row.W*0.05, Y: row.Y + row.H*0.4}, 0)
+	tt.MoveTo(ui.Point{X: row.X + row.W*0.6, Y: row.Y + row.H*0.5})
 	flowSettle(tt, 2)
 	if n, _ := store.annots.Annotations(context.Background(), "ATTFLOW1"); len(n) != 0 {
 		t.Fatalf("draft wrote to the store during the drag: %d", len(n))
@@ -43,8 +44,8 @@ func TestFlowToolModeSkipsBarAndCommitsOnce(t *testing.T) {
 	if from, to, ok := r.selectionDocRange(1, r.blocks()[1]); ok && to > from {
 		t.Fatal("selection painted while a tool is active")
 	}
-	tt.Release(row.X+row.W*0.6, row.Y+row.H*0.5)
-	tt.Move(row.X+row.W*0.6+1, row.Y+row.H*0.5+1)
+	tt.Release(ui.Point{X: row.X + row.W*0.6, Y: row.Y + row.H*0.5})
+	tt.MoveTo(ui.Point{X: row.X + row.W*0.6 + 1, Y: row.Y + row.H*0.5 + 1})
 	flowSettle(tt, 4)
 	list, _ := store.annots.Annotations(context.Background(), "ATTFLOW1")
 	if len(list) != 1 || list[0].Data.AnnotationType != "underline" {
@@ -78,7 +79,7 @@ func tableEPUB(t *testing.T) []byte {
 func TestFlowTableSelectionAndMarks(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, tableEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 800)
+	tt := newV1Tester(t, r.view, 1000, 800)
 	flowSettle(tt, 10)
 	var rowRect ui.Rect
 	found := false
@@ -92,10 +93,10 @@ func TestFlowTableSelectionAndMarks(t *testing.T) {
 		t.Fatalf("table row missing: %+v", r.rowRects)
 	}
 	cellW := r.columnWidth() / 2
-	tt.Press(rowRect.X+4, rowRect.Y+8)
-	tt.Move(rowRect.X+cellW-8, rowRect.Y+12)
-	tt.Release(rowRect.X+cellW-8, rowRect.Y+12)
-	tt.Move(rowRect.X+cellW-7, rowRect.Y+13)
+	tt.Press(ui.Point{X: rowRect.X + 4, Y: rowRect.Y + 8}, 0)
+	tt.MoveTo(ui.Point{X: rowRect.X + cellW - 8, Y: rowRect.Y + 12})
+	tt.Release(ui.Point{X: rowRect.X + cellW - 8, Y: rowRect.Y + 12})
+	tt.MoveTo(ui.Point{X: rowRect.X + cellW - 7, Y: rowRect.Y + 13})
 	flowSettle(tt, 4)
 	parts := r.selectionParts()
 	if len(parts) != 1 || parts[0].Cell == 0 {
@@ -128,7 +129,7 @@ func TestFlowTableSelectionAndMarks(t *testing.T) {
 
 func TestFlowTableHeaderAlignAndSpacing(t *testing.T) {
 	r := flowReaderOpts(t, tableEPUB(t), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 800)
+	tt := newV1Tester(t, r.view, 1000, 800)
 	flowSettle(tt, 8)
 	var header, body, last int = -1, -1, -1
 	for i, b := range r.blocks() {
@@ -146,10 +147,10 @@ func TestFlowTableHeaderAlignAndSpacing(t *testing.T) {
 		t.Fatalf("table rows = %v %v", header, body)
 	}
 	aligns := r.tableAligns(header, 2)
-	if aligns[1] != ui.End {
+	if aligns[1] != s.End {
 		t.Fatalf("price column align = %v", aligns[1])
 	}
-	if aligns[0] != ui.Start {
+	if aligns[0] != s.Start {
 		t.Fatalf("name column align = %v", aligns[0])
 	}
 	_, _, bottom, _ := r.blockPaddingAt(last, r.blocks()[last])
@@ -193,7 +194,7 @@ func TestFlowImageAsyncAndCache(t *testing.T) {
 	if img == nil || img.w != 120 || img.h != 60 {
 		t.Fatalf("placeholder box = %+v", img)
 	}
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) && img.bmp == nil {
 		tt.Frame()
@@ -214,8 +215,6 @@ func TestFlowImageAsyncAndCache(t *testing.T) {
 }
 
 func TestFlowCoverPage(t *testing.T) {
-	var buf strings.Builder
-	_ = buf
 	png := tinyPNG(t)
 	data := buildFlowEPUB(t, []flowTestChapter{{title: "Portada", body: `<img src="data:image/png;base64,` + png + `" alt="Cubierta" width="600" height="900">`}})
 	store := newFlowTestStore()
@@ -229,7 +228,7 @@ func TestFlowCoverPage(t *testing.T) {
 	if !r.isCoverBlock(0, coverImg) {
 		t.Fatalf("cover not detected: %+v", r.blocks())
 	}
-	tt := ui.NewTester(r.view, 900, 700)
+	tt := newV1Tester(t, r.view, 900, 700)
 	flowSettle(tt, 8)
 	rect := r.rowRects[1]
 	if rect.H > r.listRect.H {
@@ -241,7 +240,7 @@ func TestFlowImageZoom(t *testing.T) {
 	png := tinyPNG(t)
 	src := `<html><body><img src="data:image/png;base64,` + png + `" alt="Foto" width="80" height="60"></body></html>`
 	r := flowReaderOpts(t, []byte(src), "text/html", nil, nil)
-	tt := ui.NewTester(r.view, 900, 700)
+	tt := newV1Tester(t, r.view, 900, 700)
 	flowSettle(tt, 10)
 	if err := tt.Click("图片 Foto"); err != nil {
 		t.Fatalf("image not clickable: %v", err)
@@ -268,7 +267,7 @@ func TestFlowLargeInlineImageBecomesBlock(t *testing.T) {
 
 func TestFlowKeyboardShortcuts(t *testing.T) {
 	r := flowReaderOpts(t, tallParagraphEPUB(t, 900), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	before := r.fontSize
 	tt.Key(ui.Cmd, ui.KeyEqual)
@@ -287,10 +286,10 @@ func TestFlowKeyboardShortcuts(t *testing.T) {
 		t.Fatalf("font after Cmd+0 = %v", r.fontSize)
 	}
 	row := r.rowRects[2]
-	tt.Press(row.X+row.W*0.05, row.Y+40)
-	tt.Move(row.X+row.W*0.5, row.Y+80)
-	tt.Release(row.X+row.W*0.5, row.Y+80)
-	tt.Move(row.X+row.W*0.5+1, row.Y+81)
+	tt.Press(ui.Point{X: row.X + row.W*0.05, Y: row.Y + 40}, 0)
+	tt.MoveTo(ui.Point{X: row.X + row.W*0.5, Y: row.Y + 80})
+	tt.Release(ui.Point{X: row.X + row.W*0.5, Y: row.Y + 80})
+	tt.MoveTo(ui.Point{X: row.X + row.W*0.5 + 1, Y: row.Y + 81})
 	flowSettle(tt, 3)
 	if !r.hasSelection() {
 		t.Fatal("no selection")
@@ -302,18 +301,18 @@ func TestFlowKeyboardShortcuts(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnd)
 	flowSettle(tt, 4)
-	if r.scroll.Y <= 0 {
-		t.Fatalf("End did not scroll: %v", r.scroll.Y)
+	if r.scrollState().Y() <= 0 {
+		t.Fatalf("End did not scroll: %v", r.scrollState().Y())
 	}
 	tt.Key(0, ui.KeyHome)
 	flowSettle(tt, 4)
-	if r.scroll.Y != 0 {
-		t.Fatalf("Home did not scroll to the top: %v", r.scroll.Y)
+	if r.scrollState().Y() != 0 {
+		t.Fatalf("Home did not scroll to the top: %v", r.scrollState().Y())
 	}
 }
 
 func TestFlowViewMenuDisabledForFlow(t *testing.T) {
-	a, _ := freshApp(t)
+	a := flowTestApp(t)
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
 	tab := &readerTab{att: 1, key: "ATTFLOW1", title: "Prueba", flow: r}
@@ -334,8 +333,8 @@ func TestFlowViewMenuDisabledForFlow(t *testing.T) {
 }
 
 func TestFlowTabTitleAndSession(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro EPUB", "Ensayo", "2010")
+	a := flowTestApp(t)
+	book := putBook(t, a, "Libro EPUB", "Ensayo", "2010")
 	dir := t.TempDir()
 	path := dir + "/libro.epub"
 	if err := os.WriteFile(path, buildFlowEPUB(t, []flowTestChapter{{title: "Uno", body: "<p>Texto uno.</p>"}}), 0o644); err != nil {
@@ -352,10 +351,13 @@ func TestFlowTabTitleAndSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := savedItemID(t, a, saved[0].Key)
+	id := flowSavedItemID(t, a, saved[0].Key)
 	a.openAttachment(id, "application/epub+zip")
 	tab := a.tabs().cur
-	if tab == nil || tab.flow == nil {
+	if tab == nil {
+		t.Fatalf("tab is nil: %q", a.status)
+	}
+	if tab.flow == nil {
 		t.Fatalf("flow tab missing: %q", a.status)
 	}
 	if tab.title != "Prueba" {
@@ -384,7 +386,7 @@ func TestFlowFriendlyErrors(t *testing.T) {
 	if missing.failure == nil || missing.failure.Title != "打不开这个文件" {
 		t.Fatalf("missing failure = %+v", missing.failure)
 	}
-	tt := ui.NewTester(missing.view, 900, 600)
+	tt := newV1Tester(t, missing.view, 900, 600)
 	flowSettle(tt, 4)
 	for _, want := range []string{"打不开这个文件", "用系统默认应用打开", revealLabel()} {
 		if !tt.HasText(want) {
@@ -403,7 +405,7 @@ func TestFlowFriendlyErrors(t *testing.T) {
 	if !all.fallbackAll {
 		t.Fatalf("readable-empty snapshot did not fall back: %+v", all.failure)
 	}
-	ttAll := ui.NewTester(all.view, 900, 600)
+	ttAll := newV1Tester(t, all.view, 900, 600)
 	flowSettle(ttAll, 4)
 	if !ttAll.HasText("没找到正文，显示的是全部内容") {
 		t.Fatalf("fallback banner missing: %v", ttAll.Texts())
@@ -453,8 +455,8 @@ func TestFlowImageCacheEvicts(t *testing.T) {
 	store := newFlowTestStore()
 	srcs := []string{bigPNG(t, 10), bigPNG(t, 60), bigPNG(t, 120)}
 	html := `<html><body><p>inicio</p>`
-	for _, s := range srcs {
-		html += `<img src="data:image/png;base64,` + s + `" width="700" height="500" alt="big">`
+	for _, src := range srcs {
+		html += `<img src="data:image/png;base64,` + src + `" width="700" height="500" alt="big">`
 	}
 	html += `</body></html>`
 	r := flowReaderOpts(t, []byte(html), "text/html", store, func(o *flowOptions) {
@@ -465,7 +467,7 @@ func TestFlowImageCacheEvicts(t *testing.T) {
 			return store.pref(key, def)
 		}
 	})
-	tt := ui.NewTester(r.view, 1200, 800)
+	tt := newV1Tester(t, r.view, 1200, 800)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Frame()
@@ -476,9 +478,9 @@ func TestFlowImageCacheEvicts(t *testing.T) {
 				ready++
 			}
 		}
-		bytes := r.imageBytes
+		b := r.imageBytes
 		r.imgsMu.Unlock()
-		if ready >= 3 || bytes > 2<<20 {
+		if ready >= 3 || b > 2<<20 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -491,8 +493,8 @@ func TestFlowImageCacheEvicts(t *testing.T) {
 }
 
 func TestFlowUndoCloseKeepsPosition(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro", "Ensayo", "2010")
+	a := flowTestApp(t)
+	book := putBook(t, a, "Libro", "Ensayo", "2010")
 	dir := t.TempDir()
 	path := dir + "/libro.epub"
 	if err := os.WriteFile(path, buildFlowEPUB(t, []flowTestChapter{{title: "Uno", body: "<h1>Uno</h1><p>" + strings.Repeat("palabra ", 400) + "</p>"}}), 0o644); err != nil {
@@ -509,15 +511,18 @@ func TestFlowUndoCloseKeepsPosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := savedItemID(t, a, saved[0].Key)
+	id := flowSavedItemID(t, a, saved[0].Key)
 	a.openAttachment(id, "application/epub+zip")
 	tab := a.tabs().cur
-	if tab == nil || tab.flow == nil {
+	if tab == nil {
+		t.Fatalf("tab is nil: %q", a.status)
+	}
+	if tab.flow == nil {
 		t.Fatalf("flow tab missing: %q", a.status)
 	}
-	tt := ui.NewTester(a.rootView, 1200, 800)
+	tt := newV1Tester(t, a.rootView, 1200, 800)
 	flowSettle(tt, 8)
-	tab.flow.scroll.Y = 700
+	tab.flow.scrollState().ScrollTo(0, 700)
 	flowSettle(tt, 4)
 	tab.flow.saveState()
 	pos := tab.flow.currentPos()
@@ -527,7 +532,7 @@ func TestFlowUndoCloseKeepsPosition(t *testing.T) {
 	if restored == nil || restored.flow == nil {
 		t.Fatalf("reopened tab missing: %q", a.status)
 	}
-	tt2 := ui.NewTester(a.rootView, 1200, 800)
+	tt2 := newV1Tester(t, a.rootView, 1200, 800)
 	flowSettle(tt2, 10)
 	got := restored.flow.currentPos()
 	if got.Block != pos.Block || got.Offset != pos.Offset {

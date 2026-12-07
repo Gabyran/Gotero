@@ -4,15 +4,16 @@ import (
 	"context"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/sync"
 )
 
-func putLinkItems(t *testing.T, f *libFixture) {
+func putLinkItems(t *testing.T, f *wp2bLibFixture) {
 	t.Helper()
 	put := func(key string, data map[string]any) {
 		t.Helper()
 		data["key"] = key
-		if err := f.a.st.PutObject(context.Background(), testLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
+		if err := f.a.st.PutObject(context.Background(), wp2bTestLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -21,15 +22,19 @@ func putLinkItems(t *testing.T, f *libFixture) {
 	put("LNKDOI02", map[string]any{"itemType": "journalArticle", "title": "Con enlace de identificador", "DOI": "https://doi.org/10.1000/ABC"})
 	put("LNKOTHR1", map[string]any{"itemType": "book", "title": "Con enlace no web", "url": "ftp://example.org/obra"})
 	put("LNKNO001", map[string]any{"itemType": "book", "title": "Sin enlace"})
-	f.a.refreshLibrary(0)
+	f.a.wp2bRefreshLibrary(0)
 }
 
-func openLinkInInfo(t *testing.T, f *libFixture, button string) []string {
+func openLinkInInfo(t *testing.T, f *wp2bLibFixture, button string) []string {
 	t.Helper()
 	var opened []string
 	f.a.openURL = func(u string) error {
 		opened = append(opened, u)
 		return nil
+	}
+	if r, ok := f.tt.Find(button); ok && r.Y+r.H > 740 {
+		f.tt.Scroll(ui.Point{X: r.X, Y: 400}, 0, r.Y-400)
+		f.tt.Frame()
 	}
 	f.click(button)
 	f.tt.Frame()
@@ -38,7 +43,7 @@ func openLinkInInfo(t *testing.T, f *libFixture, button string) []string {
 }
 
 func TestInfoFieldLinkButtons(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	putLinkItems(t, f)
 	f.tt.Frame()
 	cases := []struct {

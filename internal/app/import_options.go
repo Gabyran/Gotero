@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,11 +21,11 @@ func (a *App) openImportOptions(paths []string) {
 		return
 	}
 	a.imp.impOpts = &importOptionsDialog{paths: paths, newColl: a.importIntoNewCollection()}
+	bumpRev(a.imp.sig(a).impOptsRev)
 	if a.win == nil {
 		return
 	}
 	if a.imp.impOptsWin != nil {
-		a.imp.impOptsWin.Invalidate()
 		a.imp.impOptsWin.Focus()
 		return
 	}
@@ -41,28 +42,33 @@ func (a *App) openImportOptions(paths []string) {
 	a.imp.impOptsWin.Focus()
 }
 
-func (a *App) importOptionsView(c *ui.Context) {
-	d := a.imp.impOpts
-	if d == nil {
-		return
-	}
-	ui.Column(c).Fill().Padding(18).Gap(10).Children(func() {
-		ui.Checkbox(c, &d.newColl, importNewCollectionTxt)
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spacer(c)
-			if ui.Button(c, "取消").Clicked() {
-				a.closeImportOptions()
+func (a *App) importOptionsView() {
+	a.useTheme()
+	a.langScope(func() {
+		ui.DynamicOn(a.imp.sig(a).impOptsRev.Get, func(int) {
+			d := a.imp.impOpts
+			if d == nil {
+				return
 			}
-			if ui.PrimaryButton(c, "继续").Clicked() {
-				a.confirmImportOptions()
-			}
+			newColl := ui.NewSignal(d.newColl)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(10)).Children(func() {
+				ui.Checkbox(newColl, importNewCollectionTxt).OnChange(func() {
+					d.newColl = newColl.Peek()
+				})
+				ui.Spacer()
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Spacer()
+					ui.Button("取消").OnClick(a.closeImportOptions)
+					ui.PrimaryButton("继续").OnClick(a.confirmImportOptions)
+				})
+			})
 		})
 	})
 }
 
 func (a *App) closeImportOptions() {
 	a.imp.impOpts = nil
+	bumpRev(a.imp.sig(a).impOptsRev)
 	if w := a.imp.impOptsWin; w != nil {
 		a.imp.impOptsWin = nil
 		w.Close()

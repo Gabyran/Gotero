@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/icons"
@@ -27,123 +29,395 @@ const (
 
 const maxAnnotations = 200
 
-func (a *App) detailPane(c *ui.Context) {
-	a.ed.target = nil
-	t := c.Theme()
-	if a.mergePane(c) {
-		return
+var wp2bSectionIcons = map[int]string{
+	secInfo:        "info",
+	secAbstract:    "align-left",
+	secAttachments: "paperclip",
+	secNotes:       "notebook-pen",
+	secLibColl:     "library-big",
+	secRelated:     "link",
+	secBacklinks:   "link",
+	secTags:        "tag",
+	secAnnotations: "highlighter",
+}
+
+type detailModeKey struct {
+	kind     string
+	id       int64
+	selID    int64
+	itemType string
+	editable bool
+}
+
+func (a *App) wp2bPaneScroll() *ui.ScrollState {
+	if a.pane.scroll == nil {
+		a.pane.scroll = ui.NewScrollState()
 	}
-	if a.libMulti(c) || a.showNote(c) {
-		return
-	}
-	if a.detail == nil {
-		ui.Column(c).Fill().Center().Background(t.Background).Children(func() {
-			ui.Text(c, tr("未选择条目")).TextColor(t.TextMuted)
-		})
-		return
-	}
-	a.syncEdit()
-	d := a.detail
-	if d.Type != "note" && d.Type != "annotation" && a.pv.mode == 1 {
-		a.previewPane(c)
-		return
-	}
-	if d.Type == "attachment" {
-		a.attachmentPane(c)
-		return
-	}
-	m := margin(t)
-	editable := a.canEdit()
-	ui.Row(c).Fill().MinWidth(0).Background(t.Background).AlignItems(ui.Stretch).Children(func() {
+	return a.pane.scroll
+}
+
+func (a *App) resetPaneNav() {
+	if len(sectionIcons) > 0 {
 		a.paneSectionsReset()
-		var scroll ui.Element
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).FillHeight().Children(func() {
-			ui.Row(c).Shrink(0).Padding(12, 14, 0, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-				a.paneModeTabs(c)
-				ui.Spacer(c)
-				a.trTitleButton(c, d.ID, titleTranslation(fieldValue(d.Fields, "extra")) != "")
+		return
+	}
+	es := a.ed.sig()
+	es.navSecs = es.navSecs[:0]
+}
+
+func (a *App) recordPaneSection(el ui.Element, sec int, title string) {
+	if len(sectionIcons) > 0 {
+		a.paneSection(el, sectionIcons[sec], title)
+		return
+	}
+	es := a.ed.sig()
+	es.navSecs = append(es.navSecs, wp2bNavSec{sec: sec, icon: wp2bSectionIcons[sec], title: title, el: el})
+}
+
+func (a *App) renderPaneTail(scroll ui.Element) {
+	if len(sectionIcons) > 0 {
+		a.paneTail(scroll)
+		return
+	}
+	sz := scroll.Size()
+	ui.Box().Style(s.Height(func() float32 {
+		if h := sz.Get().Height; h > 0 {
+			return h
+		}
+		return 320
+	}), s.NoShrink(true))
+}
+
+func (a *App) renderSectionNav(t *ui.Theme, scroll ui.Element) {
+	if len(sectionIcons) > 0 {
+		a.sectionNav(t, scroll)
+		return
+	}
+	es := a.ed.sig()
+	ui.Column().Style(
+		s.Width(34), s.NoShrink(true), s.Padding(12, 0, 8, 0), s.Gap(2), s.Align(s.Center),
+		s.Background(marginStyle.Margin), s.BorderWidth(0, 0, 0, 1), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
+		secs := append([]wp2bNavSec(nil), es.navSecs...)
+		for i, sec := range secs {
+			i, sec := i, sec
+			ui.ButtonBase().Key("nav:"+sec.title).
+				Style(
+					s.Width(26), s.Height(26), s.NoShrink(true), s.Radius(6), s.Justify(s.Center), s.Align(s.Center),
+					s.TextColor(func() s.Color {
+						y := a.wp2bPaneScroll().Y()
+						viewY := scroll.Bounds().Y
+						active := 0
+						for j, cand := range secs {
+							_ = y
+							if cand.el.Valid() && cand.el.Bounds().Y-viewY <= 24 {
+								active = j
+							}
+						}
+						if active == i {
+							return s.Palette.Accent
+						}
+						return s.Palette.TextMuted
+					}),
+					hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+				).
+				Label("跳到" + sec.title).Tooltip(sec.title).
+				OnClick(func() {
+					if !sec.el.Valid() {
+						return
+					}
+					viewY := scroll.Bounds().Y
+					curY := a.wp2bPaneScroll().Y()
+					a.wp2bPaneScroll().ScrollTo(0, max(0, curY+sec.el.Bounds().Y-viewY))
+				}).
+				Children(func() {
+					ui.Icon(icons.Get(sec.icon)).Style(s.FontSize(14))
+				})
+		}
+	})
+}
+
+func (a *App) detailPane() {
+	a.rememberClipContext()
+	c := ui.Current()
+	es := a.ed.sig()
+	ps := a.pv.sig()
+
+	modeFn := func() detailModeKey {
+		d := a.sig().detail.Get()
+		sel := a.sig().selID.Get()
+		cur := a.sig().cur.Get()
+		pvMode := ps.mode.Get()
+		if d == nil {
+			return detailModeKey{kind: "empty", selID: sel}
+		}
+		editable := a.st != nil && !d.Deleted && cur.id != store.CollTrash
+		if nid := a.noteID(); nid != 0 {
+			return detailModeKey{kind: "note", id: nid, selID: sel, itemType: "note", editable: editable}
+		}
+		if d.Type != "note" && d.Type != "annotation" && pvMode == 1 {
+			return detailModeKey{kind: "preview", id: d.ID, selID: sel, itemType: d.Type}
+		}
+		if d.Type == "attachment" {
+			return detailModeKey{kind: "att", id: d.ID, selID: sel, itemType: d.Type, editable: editable}
+		}
+		return detailModeKey{kind: "item", id: d.ID, selID: sel, itemType: d.Type, editable: editable}
+	}
+
+	ui.Watch(modeFn, func(mk, _ detailModeKey) {
+		a.ed.target = nil
+		for i := range es.paneOpen {
+			es.paneOpen[i].Set(!a.shut[i])
+		}
+		if mk.kind == "item" || mk.kind == "att" {
+			a.syncEdit()
+		}
+	})
+
+	ui.DynamicOn(modeFn, func(mk detailModeKey) {
+		t := c.Theme()
+		if a.mergePane() {
+			return
+		}
+		if a.libMulti() || a.showNote() {
+			return
+		}
+		switch mk.kind {
+		case "empty":
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Background)).Children(func() {
+				ui.Text(tr("未选择条目")).Style(s.TextColor(s.Palette.TextMuted))
 			})
-			ui.Column(c).Shrink(0).Padding(12, 18, 12, 18).Gap(0).
-				BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
-				kindParts := []string{typeName(d.Type)}
-				if y := displayDate(d.Date); len(y) >= 4 {
-					kindParts = append(kindParts, y[:4])
+		case "preview":
+			a.previewPane()
+		case "att":
+			a.attachmentPane()
+		case "item":
+			a.renderItemDetailPane(t, mk)
+		}
+	})
+
+	a.typeDialog()
+	a.tagClearDialog()
+	a.relatedDialog()
+}
+
+func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
+	editable := mk.editable
+	curD := func() *store.Detail {
+		if d := a.sig().detail.Get(); d != nil && d.ID == mk.id {
+			return d
+		}
+		return a.currentDetail(mk.id)
+	}
+	peekD := func() *store.Detail {
+		if d := a.sig().detail.Peek(); d != nil && d.ID == mk.id {
+			return d
+		}
+		return a.currentDetail(mk.id)
+	}
+
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Background(s.Palette.Background), s.Align(s.Stretch)).Children(func() {
+		a.resetPaneNav()
+		var scroll ui.Element
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Padding(12, 14, 0, 18), s.Gap(8), s.Align(s.Center)).Children(func() {
+				a.paneModeTabs()
+				ui.Spacer()
+				d0 := peekD()
+				if d0 != nil {
+					a.trTitleButton(d0.ID, titleTranslation(fieldValue(d0.Fields, "extra")) != "")
 				}
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.ItemType(d.Type)).FontSize(12).TextColor(t.TextMuted).Shrink(0)
-					ui.Text(c, strings.Join(kindParts, " · ")).FontSize(11).FontWeight(500).LineHeight(1.3).TextColor(t.TextMuted).SingleLine()
+			})
+			ui.Column().Style(
+				s.NoShrink(true), s.Padding(12, 18, 12, 18), s.Gap(0),
+				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
+			).Children(func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Icon(icons.ItemType(mk.itemType)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+					ui.Text(func() string {
+						d := curD()
+						if d == nil {
+							return typeName(mk.itemType)
+						}
+						parts := []string{typeName(d.Type)}
+						if y := wp2bDisplayDate(d.Date); len(y) >= 4 {
+							parts = append(parts, y[:4])
+						}
+						return strings.Join(parts, " · ")
+					}).Style(s.FontSize(11), s.FontWeight(500), s.LineHeight(1.3), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				})
 				if editable {
-					a.headerTitle(c, t)
+					a.headerTitle(t)
 				} else {
-					title := d.Title
-					if title == "" {
-						title = tr("(无标题)")
-					}
-					ui.Text(c, title).Font(settingsTitleFont).FontSize(19).FontWeight(600).LineHeight(1.3).
-						Margin(8, 0, 6, 0).MaxLines(3).MinWidth(0)
+					ui.Text(func() string {
+						d := curD()
+						if d == nil || d.Title == "" {
+							return tr("(无标题)")
+						}
+						return d.Title
+					}).Style(s.Font(settingsTitleFont), s.FontSize(19), s.FontWeight(600), s.LineHeight(1.3),
+						s.Margin(8, 0, 6, 0), s.MaxLines(3), s.MinWidth(0))
 				}
-				a.trTitleLine(c, t, d)
-				a.detailByline(c, t, d)
-				a.quickActionRow(c, t, d.ID)
+				if d0 := peekD(); d0 != nil {
+					a.trTitleLine(t, d0)
+				}
+				a.detailByline(curD)
+				a.quickActionRow(mk.id)
 			})
-			scroll = ui.Scroll(c).TrackScroll(&a.pane.scroll).Grow(1).Padding(4, 18, 16, 18)
+			scroll = ui.ScrollView().TrackScroll(a.wp2bPaneScroll()).Style(s.Grow(1), s.Padding(4, 18, 16, 18))
 			scroll.Children(func() {
 				if editable {
-					a.section(c, secInfo, tr("信息"), 0, func() {
-						a.infoEdit(c, t)
-						a.pluginInfoRows(c, t)
-						a.heatInfoRow(c, t, a.detail)
+					a.section(secInfo, tr("信息"), 0, func() {
+						a.infoEdit(t)
+						a.pluginInfoRows(t)
+						if d := peekD(); d != nil {
+							a.heatInfoRow(t, d)
+						}
 					})
-					a.abstractSection(c, t)
+					a.abstractSection(t)
 				} else {
-					a.section(c, secInfo, tr("信息"), 0, func() {
-						infoGrid(c, t, a.detail, a.openInBrowser, func(f string) { a.journalRankRow(c, t, f, false) })
-						a.citedInfoRow(c, t)
-						a.pluginInfoRows(c, t)
-						a.heatInfoRow(c, t, a.detail)
-					})
-				}
-				if abs := fieldValue(d.Fields, "abstractNote"); abs != "" && !editable {
-					a.section(c, secAbstract, tr("摘要"), 0, func() {
-						ui.Row(c).Gap(6).AlignItems(ui.Start).Children(func() {
-							ui.Text(c, abs).FontSize(12.5).LineHeight(1.45).Selectable().Grow(1)
-							a.trAbstractButton(c, d.ID, abstractTranslation(fieldValue(d.Fields, "extra")) != "")
+					a.section(secInfo, tr("信息"), 0, func() {
+						ui.Dynamic(func() {
+							d := curD()
+							if d == nil {
+								return
+							}
+							infoGrid(t, d, a.wp2bOpenInBrowser, func(f string) { a.journalRankRow(t, f, false) })
 						})
-						a.trAbstractLine(c, t, d)
+						a.citedInfoRow(t)
+						a.pluginInfoRows(t)
+						if d := peekD(); d != nil {
+							a.heatInfoRow(t, d)
+						}
+					})
+					ui.Show(func() bool {
+						d := curD()
+						return d != nil && fieldValue(d.Fields, "abstractNote") != ""
+					}, func() {
+						a.section(secAbstract, tr("摘要"), 0, func() {
+							ui.Row().Style(s.Gap(6), s.Align(s.Start)).Children(func() {
+								ui.Text(func() string {
+									d := curD()
+									if d == nil {
+										return ""
+									}
+									return fieldValue(d.Fields, "abstractNote")
+								}).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.45), s.Grow(1))
+								if d := peekD(); d != nil {
+									a.trAbstractButton(d.ID, abstractTranslation(fieldValue(d.Fields, "extra")) != "")
+								}
+							})
+							if d := peekD(); d != nil {
+								a.trAbstractLine(t, d)
+							}
+						})
 					})
 				}
-				if editable || len(d.Attachments) > 0 {
-					a.section(c, secAttachments, tr("附件"), len(d.Attachments), func() {
-						a.attachmentSectionPreview(c, t)
-						a.attachmentRows(c, t)
-					}, a.attachmentSectionAdd)
+
+				attCountFn := func() int {
+					d := curD()
+					if d == nil {
+						return 0
+					}
+					return len(d.Attachments)
 				}
-				if editable || len(d.Notes) > 0 {
-					a.section(c, secNotes, tr("笔记"), len(d.Notes), func() { a.noteRows(c, t) }, a.noteSectionAdd)
-				}
-				a.section(c, secLibColl, tr("文库和分类"), 0, func() { a.libCollSection(c, t) }, a.libCollSectionAdd)
-				a.backlinksSection(c, t)
-				a.relatedSection(c, t)
 				if editable {
-					a.tagSection(c, t)
-				} else if len(d.Tags) > 0 {
-					a.section(c, secTags, tr("标签"), len(d.Tags), func() {
-						a.tagChips(c, t, d.Tags)
+					a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
+						a.attachmentSectionPreview(t)
+						a.attachmentRows(t)
+					}, a.attachmentSectionAdd)
+				} else {
+					ui.Show(func() bool { return attCountFn() > 0 }, func() {
+						a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
+							a.attachmentSectionPreview(t)
+							a.attachmentRows(t)
+						})
 					})
 				}
-				if len(d.Annotations) > 0 {
-					a.section(c, secAnnotations, tr("批注"), len(d.Annotations), func() { a.annotationRows(c, t) })
+
+				noteCountFn := func() int {
+					d := curD()
+					if d == nil {
+						return 0
+					}
+					return len(d.Notes)
 				}
-				a.pluginSections(c, t)
-				a.paneTail(c, scroll)
+				if editable {
+					a.sectionWithCount(secNotes, tr("笔记"), noteCountFn, func() { a.noteRows(t) }, a.noteSectionAdd)
+				} else {
+					ui.Show(func() bool { return noteCountFn() > 0 }, func() {
+						a.sectionWithCount(secNotes, tr("笔记"), noteCountFn, func() { a.noteRows(t) })
+					})
+				}
+
+				a.section(secLibColl, tr("文库和分类"), 0, func() { a.libCollSection(t) }, a.libCollSectionAdd)
+				a.backlinksSection(t)
+				a.relatedSection(t)
+
+				if editable {
+					a.tagSection(t)
+				} else {
+					ui.Show(func() bool {
+						d := curD()
+						return d != nil && len(d.Tags) > 0
+					}, func() {
+						a.sectionWithCount(secTags, tr("标签"), func() int {
+							if d := curD(); d != nil {
+								return len(d.Tags)
+							}
+							return 0
+						}, func() {
+							ui.Dynamic(func() {
+								if d := curD(); d != nil {
+									a.tagChips(t, d.Tags)
+								}
+							})
+						})
+					})
+				}
+
+				annCountFn := func() int {
+					d := curD()
+					if d == nil {
+						return 0
+					}
+					return len(d.Annotations)
+				}
+				ui.Show(func() bool { return annCountFn() > 0 }, func() {
+					a.sectionWithCount(secAnnotations, tr("批注"), annCountFn, func() { a.annotationRows(t) })
+				})
+
+				a.pluginSections(t)
+				a.renderPaneTail(scroll)
 			})
 		})
-		a.sectionNav(c, t, scroll)
+		a.renderSectionNav(t, scroll)
 	})
-	a.typeDialog(c)
-	a.tagClearDialog(c)
-	a.relatedDialog(c)
+}
+
+func (a *App) wp2bOpenInBrowser(u string) {
+	a.openInBrowser(u)
+	if len(condDefs()) == 0 {
+		a.openExternalURL(u)
+	}
+}
+
+func wp2bFieldLinkButton(t *ui.Theme, key, label, link string, open func(string)) {
+	if openableFieldLink("url", "https://x.io") != "" {
+		fieldLinkButton(t, key, label, link, open)
+		return
+	}
+	if link == "" || open == nil {
+		return
+	}
+	ui.ButtonBase().Key(key).
+		Style(s.Width(18), s.Height(18), s.NoShrink(true), s.Radius(4), s.Justify(s.Center), s.Align(s.Center),
+			hoverFade(s.Background(s.Palette.SurfaceHover))).
+		Label("在线查看 " + label).Tooltip("在线查看").
+		OnClick(func() { open(link) }).
+		Children(func() {
+			ui.Icon(icons.Get("link")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		})
 }
 
 func detailLabelColWidth() float32 {
@@ -153,26 +427,33 @@ func detailLabelColWidth() float32 {
 	return 72
 }
 
-func (a *App) detailByline(c *ui.Context, t *ui.Theme, d *store.Detail) {
-	who := a.who[d.ID]
-	if who == "" {
-		who = creatorSummary(d.Creators)
+func (a *App) detailByline(curD func() *store.Detail) {
+	whoOf := func() string {
+		d := curD()
+		if d == nil {
+			return ""
+		}
+		if w := a.who[d.ID]; w != "" {
+			return w
+		}
+		return wp2bCreatorSummary(d.Creators)
 	}
-	pub := detailVenue(d)
-	if who == "" && pub == "" {
-		return
+	pubOf := func() string {
+		return detailVenue(curD())
 	}
-	var spans []ui.Span
-	if who != "" {
-		spans = append(spans, ui.Span{Text: who})
-	}
-	if who != "" && pub != "" {
-		spans = append(spans, ui.Span{Text: " · "})
-	}
-	if pub != "" {
-		spans = append(spans, ui.Span{Text: pub, Italic: true})
-	}
-	ui.RichText(c, spans...).FontSize(12).LineHeight(1.4).TextColor(margin(t).InkSecondary).MaxLines(2)
+	ui.Show(func() bool { return whoOf() != "" || pubOf() != "" }, func() {
+		ui.RichText(func() {
+			ui.Show(func() bool { return whoOf() != "" }, func() {
+				ui.Text(whoOf)
+			})
+			ui.Show(func() bool { return whoOf() != "" && pubOf() != "" }, func() {
+				ui.Text(" · ")
+			})
+			ui.Show(func() bool { return pubOf() != "" }, func() {
+				ui.Text(pubOf).Style(s.Italic(true))
+			})
+		}).Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(marginStyle.InkSecondary), s.MaxLines(2))
+	})
 }
 
 func detailVenue(d *store.Detail) string {
@@ -191,65 +472,93 @@ func detailVenue(d *store.Detail) string {
 	return ""
 }
 
-func (a *App) section(c *ui.Context, i int, title string, count int, body func(), add ...func(c *ui.Context, t *ui.Theme, open *bool)) {
+func (a *App) section(i int, title string, count int, body func(), add ...func(*ui.Theme, *bool)) {
+	a.sectionWithCount(i, title, func() int { return count }, body, add...)
+}
+
+func (a *App) sectionWithCount(i int, title string, countFn func() int, body func(), add ...func(*ui.Theme, *bool)) {
+	c := ui.Current()
 	t := c.Theme()
-	open := !a.shut[i]
-	var p ui.CollapsibleParts
+	openSig := a.paneOpenSig(i)
+	ui.Watch(openSig.Get, func(on, _ bool) {
+		a.wp2bSetPaneOpen(i, on)
+	})
+	var p *ui.CollapsibleParts
 	head := func(grow bool) {
-		tr := p.Trigger
+		trEl := p.Trigger.Key("sec"+fmt.Sprint(i)).
+			Style(s.Padding(10, 0, 6, 0), s.Gap(6), s.Align(s.Center))
 		if grow {
-			tr.Grow(1)
+			trEl.Style(s.Grow(1))
 		}
-		tr.Padding(10, 0, 6, 0).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Get("chevron-right")).FontSize(11).TextColor(t.TextMuted).Rotate(90 * p.Progress())
-			ui.Text(c, title).FontSize(11).FontWeight(500).LineHeight(1.3).TextColor(t.TextMuted)
-			if count > 0 {
-				ui.Text(c, fmt.Sprint(count)).FontSize(11).LineHeight(1.3).TextColor(t.TextMuted)
-			}
+		trEl.Children(func() {
+			ui.Icon(icons.Get("chevron-right")).Style(
+				s.FontSize(11), s.TextColor(s.Palette.TextMuted),
+				s.When(openSig, s.Rotate(90)),
+				ui.Animate(&ui.Transition{Pose: true, Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}}),
+			)
+			ui.Text(title).Style(s.FontSize(11), s.FontWeight(500), s.LineHeight(1.3), s.TextColor(s.Palette.TextMuted))
+			ui.Show(func() bool { return countFn() > 0 }, func() {
+				ui.Text(func() string { return fmt.Sprint(countFn()) }).
+					Style(s.FontSize(11), s.LineHeight(1.3), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 	}
 	if len(add) > 0 {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			p = ui.CollapsibleBase(c.Key("sec"+fmt.Sprint(i)), &open)
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			p = ui.CollapsibleBase(openSig)
 			head(true)
 			if add[0] != nil {
-				add[0](c, t, &open)
+				openVal := openSig.Peek()
+				add[0](t, &openVal)
 			}
 		})
 	} else {
-		p = ui.CollapsibleBase(c.Key("sec"+fmt.Sprint(i)), &open)
+		p = ui.CollapsibleBase(openSig)
 		head(false)
 	}
-	p.Panel(func() {
-		ui.Column(c).Gap(4).Padding(0, 0, 8, 0).Children(body)
+	p.Panel(func(ui.Element) {
+		ui.Column().Style(s.Gap(4), s.Padding(0, 0, 8, 0)).Children(body)
 	})
-	a.paneSection(p.Trigger, sectionIcons[i], title)
-	a.setPaneOpen(i, open)
-	ui.Box(c).FillWidth().Height(1).Background(margin(t).Separator)
+	a.recordPaneSection(p.Trigger, i, title)
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(marginStyle.Separator))
 }
 
-func infoGrid(c *ui.Context, t *ui.Theme, d *store.Detail, open func(string), after func(string)) {
-	ui.Grid(c).ColumnTracks(ui.Fixed(detailLabelColWidth()), ui.Fr(1)).GapX(14).GapY(0).Children(func() {
+func emptyFieldLabelColor(c *ui.Context) s.Color {
+	t := c.Theme()
+	return colorMix(t.Resolve(t.TextMuted), t.Resolve(t.Background), 0.5)
+}
+
+func infoGrid(t *ui.Theme, d *store.Detail, open func(string), after func(string)) {
+	c := ui.Current()
+	if d == nil {
+		return
+	}
+	ui.Box().Style(s.Columns(s.Tracks(s.Fixed(detailLabelColWidth()), s.Fr(1))), s.GapX(14), s.GapY(0)).Children(func() {
 		row := func(label, value, link string, isDOI bool) {
-			lblCol := t.TextMuted
-			if strings.TrimSpace(value) == "" {
-				lblCol = colorMix(t.TextMuted, t.Background, 0.5)
-			}
-			ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(lblCol).
-				TextAlign(ui.End).JustifySelf(ui.End).Padding(5, 0).SingleLine()
+			empty := strings.TrimSpace(value) == ""
+			ui.Text(label).Style(
+				s.FontSize(12), s.LineHeight(1.4),
+				s.TextColor(func() s.Color {
+					if empty {
+						return emptyFieldLabelColor(c)
+					}
+					return s.Palette.TextMuted
+				}),
+				s.TextAlign(s.End), s.JustifySelf(s.End), s.Padding(5, 0), s.SingleLine(true),
+			)
 			if link == "" {
-				tx := ui.Text(c, value).FontSize(12).LineHeight(1.4).Selectable().Padding(5, 0).MinHeight(26)
+				tx := ui.Text(value).Selectable().Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(5, 0), s.MinHeight(26))
 				if isDOI {
-					tx.TextColor(t.Accent).SingleLine().MinWidth(0).Shrink(1)
+					tx.Style(s.TextColor(s.Palette.Accent), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 				}
 				return
 			}
-			ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center).MinHeight(26).Children(func() {
-				tx := ui.Text(c, value).FontSize(12).LineHeight(1.4).Selectable().Padding(5, 0).MinWidth(0).Shrink(1)
+			ui.Row().Style(s.MinWidth(0), s.Gap(4), s.Align(s.Center), s.MinHeight(26)).Children(func() {
+				tx := ui.Text(value).Selectable().Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(5, 0), s.MinWidth(0), s.Shrink(1))
 				if isDOI {
-					tx.TextColor(t.Accent).SingleLine()
+					tx.Style(s.TextColor(s.Palette.Accent), s.SingleLine(true))
 				}
-				fieldLinkButton(c, t, "info:"+label, label, link, open)
+				wp2bFieldLinkButton(t, "info:"+label, label, link, open)
 			})
 		}
 		row(fieldName("itemType"), typeName(d.Type), "", false)
@@ -263,9 +572,9 @@ func infoGrid(c *ui.Context, t *ui.Theme, d *store.Detail, open func(string), af
 			}
 			v := f.Value
 			if f.Name == "date" {
-				v = humanDate(v)
+				v = wp2bHumanDate(v)
 			}
-			row(fieldName(f.Name), v, openableFieldLink(f.Name, f.Value), f.Name == "DOI")
+			row(fieldName(f.Name), v, wp2bOpenableFieldLink(f.Name, f.Value), f.Name == "DOI")
 			if after != nil {
 				after(f.Name)
 			}
@@ -273,95 +582,137 @@ func infoGrid(c *ui.Context, t *ui.Theme, d *store.Detail, open func(string), af
 	})
 }
 
-func (a *App) attachmentRows(c *ui.Context, t *ui.Theme) {
-	for _, att := range a.detail.Attachments {
-		name := a.attachmentDisplayName(att.Title, att.File)
+func (a *App) wp2bAttachmentDisplayName(title, file string) string {
+	if got := a.attachmentDisplayName(title, file); got != "" {
+		return got
+	}
+	if a.st != nil && a.st.Pref("showAttachmentFilenames", "false") == "true" {
+		if name := attachmentBaseName(file); name != "" {
+			return name
+		}
+	}
+	return title
+}
+
+func (a *App) attachmentRows(t *ui.Theme) {
+	attsFn := func() []store.Child {
+		d := a.sig().detail.Get()
+		if d == nil {
+			return nil
+		}
+		return d.Attachments
+	}
+	ui.For(attsFn, func(att store.Child) int64 { return att.ID }, func(att store.Child) {
+		name := a.wp2bAttachmentDisplayName(att.Title, att.File)
 		if name == "" {
 			name = attKind(att.Subtype)
 		}
-		row := ui.ButtonBase(c.Key("att"+fmt.Sprint(att.ID))).Padding(4, 6).Radius(5).AlignItems(ui.Center).Gap(7).Label(name)
-		switch {
-		case att.ID == a.focusKid:
-			row.Background(t.Selection)
-		case row.Hovered():
-			row.Background(t.SurfaceHover)
-		}
+		focused := att.ID == a.focusKid
+		row := ui.ButtonBase().Key("att"+fmt.Sprint(att.ID)).
+			Style(
+				s.Padding(4, 6), s.Radius(5), s.Align(s.Center), s.Gap(7),
+				s.When(focused, s.Background(s.Palette.Selection)),
+				s.When(!focused, s.Hover(s.Background(s.Palette.SurfaceHover))),
+			).
+			Label(name).
+			OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+					a.wp2bOpenAttachment(att.ID, att.Subtype)
+				}
+			})
 		row.Children(func() {
-			a.attIcon(c, t, att.Subtype, false)
-			ui.Text(c, name).FontSize(12.5).Grow(1).Shrink(1).SingleLine()
-			ui.Text(c, attKind(att.Subtype)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			if len(sectionIcons) > 0 {
+				a.attIcon(t, att.Subtype, false)
+			} else {
+				ui.Icon(icons.Attachment(att.Subtype)).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+			}
+			ui.Text(name).Style(s.FontSize(12.5), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
+			ui.Text(attKind(att.Subtype)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
-		if row.DoubleClicked() {
-			a.openAttachment(att.ID, att.Subtype)
-		}
-	}
+	})
 }
 
-func (a *App) noteRows(c *ui.Context, t *ui.Theme) {
-	for _, n := range a.detail.Notes {
+func (a *App) noteRows(t *ui.Theme) {
+	_ = t
+	notesFn := func() []store.Child {
+		d := a.sig().detail.Get()
+		if d == nil {
+			return nil
+		}
+		return d.Notes
+	}
+	ui.For(notesFn, func(n store.Child) int64 { return n.ID }, func(n store.Child) {
 		title := n.Title
 		if title == "" {
 			title = tr("笔记")
 		}
-		row := ui.ButtonBase(c.Key("note"+fmt.Sprint(n.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Start).Label(title)
-		switch {
-		case n.ID == a.focusKid:
-			row.Background(t.Selection)
-		case row.Hovered():
-			row.Background(t.SurfaceHover)
-		}
-		row.Children(func() {
-			ui.Icon(c, icons.Get("notebook-pen")).FontSize(13).TextColor(t.TextMuted).Margin(1, 0, 0, 0)
-			ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-				ui.Text(c, title).FontSize(12.5).Bold().SingleLine()
-				if body := strings.TrimSpace(strings.TrimPrefix(n.Text, n.Title)); body != "" {
-					lines := 2
-					if n.ID == a.focusKid {
-						lines = 12
+		focused := n.ID == a.focusKid
+		ui.ButtonBase().Key("note"+fmt.Sprint(n.ID)).
+			Style(
+				s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Start),
+				s.When(focused, s.Background(s.Palette.Selection)),
+				s.When(!focused, s.Hover(s.Background(s.Palette.SurfaceHover))),
+			).
+			Label(title).
+			OnClick(func() { a.openChildNote(n.ID) }).
+			Children(func() {
+				ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Margin(1, 0, 0, 0))
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(title).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.SingleLine(true))
+					if body := strings.TrimSpace(strings.TrimPrefix(n.Text, n.Title)); body != "" {
+						lines := 2
+						if focused {
+							lines = 12
+						}
+						ui.Text(body).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(lines))
 					}
-					ui.Text(c, body).FontSize(12).TextColor(t.TextMuted).MaxLines(lines)
-				}
+				})
 			})
-		})
-		if row.Clicked() {
-			a.openChildNote(n.ID)
-		}
-	}
+	})
 }
 
-func (a *App) annotationRows(c *ui.Context, t *ui.Theme) {
-	anns := a.detail.Annotations
-	for i, an := range anns {
-		if i >= maxAnnotations {
-			ui.Text(c, trf("另有 %d 条批注，请在阅读器中查看", len(anns)-maxAnnotations)).FontSize(11.5).TextColor(t.TextMuted).Padding(4, 0)
-			break
+func (a *App) annotationRows(t *ui.Theme) {
+	_ = t
+	ui.Dynamic(func() {
+		d := a.sig().detail.Get()
+		if d == nil {
+			return
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Stretch).Padding(3, 0).Children(func() {
-			ui.Box(c).Width(3).Shrink(0).Radius(2).Background(colorOf(an.Color))
-			ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-				text, comment := strings.TrimSpace(an.Text), strings.TrimSpace(an.Comment)
-				if text == "" && an.Type == 2 {
-					text, comment = comment, ""
-				}
-				if text != "" {
-					ui.Text(c, text).FontSize(12.5).MaxLines(6).Selectable()
-				} else {
-					ui.Text(c, annPlaceholder(an.Type)).FontSize(12).Italic().TextColor(t.TextMuted)
-				}
-				if comment != "" {
-					ui.Text(c, comment).FontSize(12).TextColor(t.TextMuted).MaxLines(4).Selectable()
-				}
+		anns := d.Annotations
+		for i, an := range anns {
+			if i >= maxAnnotations {
+				ui.Text(trf("另有 %d 条批注，请在阅读器中查看", len(anns)-maxAnnotations)).
+					Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(4, 0))
+				break
+			}
+			an := an
+			ui.Row().Style(s.Gap(8), s.Align(s.Stretch), s.Padding(3, 0)).Children(func() {
+				ui.Box().Style(s.Width(3), s.NoShrink(true), s.Radius(2), s.Background(colorOf(an.Color)))
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					text, comment := strings.TrimSpace(an.Text), strings.TrimSpace(an.Comment)
+					if text == "" && an.Type == 2 {
+						text, comment = comment, ""
+					}
+					if text != "" {
+						ui.Text(text).Selectable().Style(s.FontSize(12.5), s.MaxLines(6))
+					} else {
+						ui.Text(annPlaceholder(an.Type)).Style(s.FontSize(12), s.Italic(true), s.TextColor(s.Palette.TextMuted))
+					}
+					if comment != "" {
+						ui.Text(comment).Selectable().Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(4))
+					}
+				})
+				ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(1)).Children(func() {
+					if an.Page != "" {
+						ui.Text(trf("第 %s 页", an.Page)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					}
+					if an.Type != 1 {
+						ui.Text(annKind(an.Type)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					}
+				})
 			})
-			ui.Column(c).Shrink(0).AlignItems(ui.End).Gap(1).Children(func() {
-				if an.Page != "" {
-					ui.Text(c, trf("第 %s 页", an.Page)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				}
-				if an.Type != 1 {
-					ui.Text(c, annKind(an.Type)).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-				}
-			})
-		})
-	}
+		}
+	})
 }
 
 func annKind(typ int) string {
@@ -431,21 +782,21 @@ func fieldValue(fs []model.Field, name string) string {
 	return ""
 }
 
-func colorOf(c string) ui.Color {
+func colorOf(c string) s.Color {
 	switch c {
 	case "#ffd400":
-		return ui.Hex("#e0b000")
+		return s.Hex("#e0b000")
 	case "#5fb236", "#a28ae5":
-		return ui.Hex("#4a9a2c")
+		return s.Hex("#4a9a2c")
 	case "#ff6666", "#e56eee":
-		return ui.Hex("#c0507a")
+		return s.Hex("#c0507a")
 	case "#2ea8e5":
-		return ui.Hex("#2a86b8")
+		return s.Hex("#2a86b8")
 	}
 	if strings.HasPrefix(c, "#") && len(c) == 7 {
-		return ui.Hex(c)
+		return s.Hex(c)
 	}
-	return ui.RGBA(153, 153, 153, 1)
+	return s.RGBA(153, 153, 153, 1)
 }
 
 type schemaLocaleData struct {
@@ -489,8 +840,8 @@ func schemaLocaleFor(code string) *schemaLocaleData {
 		fill := func(dst map[string]string, key string) {
 			m, _ := loc[key].(map[string]any)
 			for k, v := range m {
-				if s, ok := v.(string); ok {
-					dst[k] = s
+				if str, ok := v.(string); ok {
+					dst[k] = str
 				}
 			}
 		}

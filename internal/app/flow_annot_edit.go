@@ -263,8 +263,8 @@ func (r *flowReader) startDraft(kind, color string, parts []flowSelPart) string 
 		SortIndex:    sortIndex,
 		Page:         pageLabel,
 		Author:       r.opts.Author,
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    flowIsoNow(),
+		DateModified: flowIsoNow(),
 		chapter:      -1,
 		draft:        true,
 	}
@@ -277,6 +277,8 @@ func (r *flowReader) startDraft(kind, color string, parts []flowSelPart) string 
 		r.resolveAnnot(cur)
 	}
 	r.marksDirty = true
+	r.ensureMarks()
+	r.notifyAnnotsChanged()
 	return a.Key
 }
 
@@ -299,6 +301,8 @@ func (r *flowReader) updateDraft(key string, parts []flowSelPart) {
 	a.ok = false
 	r.resolveAnnot(a)
 	r.marksDirty = true
+	r.ensureMarks()
+	r.notifyAnnotsChanged()
 }
 
 func (r *flowReader) discardDraft() {
@@ -314,6 +318,8 @@ func (r *flowReader) discardDraft() {
 	r.annots = out
 	r.liveKey = ""
 	r.marksDirty = true
+	r.ensureMarks()
+	r.notifyAnnotsChanged()
 }
 
 func (r *flowReader) commitDraft() bool {
@@ -331,17 +337,18 @@ func (r *flowReader) commitDraft() bool {
 		return false
 	}
 	a.draft = false
-	a.DateModified = isoNow()
+	a.DateModified = flowIsoNow()
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "保存批注失败：" + err.Error()
+		r.setStatus("保存批注失败：" + err.Error())
 		r.discardDraft()
 		return false
 	}
 	r.annotRecord(map[string]*flowAnnot{key: nil})
-	r.active = key
-	r.annotSel = key
+	r.setActive(key)
 	r.liveKey = ""
 	r.marksDirty = true
+	r.ensureMarks()
+	r.notifyAnnotsChanged()
 	return true
 }
 
@@ -366,20 +373,22 @@ func (r *flowReader) createAnnotationLive(kind, color string, parts []flowSelPar
 		SortIndex:    sortIndex,
 		Page:         pageLabel,
 		Author:       r.opts.Author,
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    flowIsoNow(),
+		DateModified: flowIsoNow(),
 		chapter:      -1,
 	}
 	prev := r.annotBefore(a.Key)
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "保存批注失败：" + err.Error()
+		r.setStatus("保存批注失败：" + err.Error())
 		return "", false
 	}
 	r.annots = append(r.annots, *a)
 	r.sortAnnots()
 	r.resolveAnnot(&r.annots[len(r.annots)-1])
 	r.marksDirty = true
+	r.ensureMarks()
 	r.annotRecord(prev)
+	r.notifyAnnotsChanged()
 	return a.Key, true
 }
 
@@ -395,7 +404,7 @@ func (r *flowReader) updateAnnotationRange(key string, parts []flowSelPart) {
 	a.Raw = position
 	a.SortIndex = sortIndex
 	a.Page = pageLabel
-	a.DateModified = isoNow()
+	a.DateModified = flowIsoNow()
 	if a.Type == "highlight" || a.Type == "underline" {
 		a.Text = r.annotatedText(parts)
 	}
@@ -403,15 +412,17 @@ func (r *flowReader) updateAnnotationRange(key string, parts []flowSelPart) {
 	a.ok = false
 	r.resolveAnnot(a)
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "保存失败：" + err.Error()
+		r.setStatus("保存失败：" + err.Error())
 		return
 	}
 	r.marksDirty = true
+	r.ensureMarks()
+	r.notifyAnnotsChanged()
 }
 
 func (r *flowReader) createAnnotation(kind, color string, parts []flowSelPart, withComment bool) bool {
 	if !r.canWrite() {
-		r.status = "这里只能看，不能改批注"
+		r.setStatus("这里只能看，不能改批注")
 		return false
 	}
 	if len(parts) == 0 {
@@ -419,7 +430,7 @@ func (r *flowReader) createAnnotation(kind, color string, parts []flowSelPart, w
 	}
 	position, sortIndex, pageLabel, ok := r.positionForParts(parts)
 	if !ok {
-		r.status = "这段文字定位不了"
+		r.setStatus("这段文字定位不了")
 		return false
 	}
 	text := ""
@@ -438,31 +449,33 @@ func (r *flowReader) createAnnotation(kind, color string, parts []flowSelPart, w
 		SortIndex:    sortIndex,
 		Page:         pageLabel,
 		Author:       r.opts.Author,
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    flowIsoNow(),
+		DateModified: flowIsoNow(),
 		chapter:      -1,
 	}
 	prev := r.annotBefore(a.Key)
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "保存批注失败：" + err.Error()
+		r.setStatus("保存批注失败：" + err.Error())
 		return false
 	}
 	r.annots = append(r.annots, *a)
 	r.sortAnnots()
 	r.resolveAnnot(&r.annots[len(r.annots)-1])
-	r.active = a.Key
-	r.annotSel = a.Key
-	r.annotSelKeys = nil
+	r.setActive(a.Key)
+	r.clearFlowAnnotSel()
 	r.clearSelection()
 	r.marksDirty = true
+	r.ensureMarks()
 	r.annotRecord(prev)
-	r.sideOpen, r.sideTab = true, 1
+	r.setSideOpen(true)
+	r.setSideTab(1)
 	if withComment {
 		r.beginComment(a.Key)
 	} else {
-		r.focusBody = true
+		r.wantBodyFocus()
 	}
-	r.status = fmt.Sprintf("%s已保存", kindName(kind))
+	r.setStatus(fmt.Sprintf("%s已保存", kindName(kind)))
+	r.notifyAnnotsChanged()
 	r.wake()
 	return true
 }
@@ -499,13 +512,15 @@ func (r *flowReader) setAnnotColor(key, color string) bool {
 	}
 	prev := r.annotBefore(key)
 	a.Color = color
-	a.DateModified = isoNow()
+	a.DateModified = flowIsoNow()
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "保存失败：" + err.Error()
+		r.setStatus("保存失败：" + err.Error())
 		return false
 	}
 	r.marksDirty = true
+	r.ensureMarks()
 	r.annotRecord(prev)
+	r.notifyAnnotsChanged()
 	return true
 }
 
@@ -519,12 +534,13 @@ func (r *flowReader) setAnnotComment(key, comment string) bool {
 	}
 	prev := r.annotBefore(key)
 	a.Comment = comment
-	a.DateModified = isoNow()
+	a.DateModified = flowIsoNow()
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "保存失败：" + err.Error()
+		r.setStatus("保存失败：" + err.Error())
 		return false
 	}
 	r.annotRecord(prev)
+	r.notifyAnnotsChanged()
 	return true
 }
 
@@ -545,13 +561,34 @@ func (r *flowReader) setAnnotTags(key string, tags []string) bool {
 	}
 	prev := r.annotBefore(key)
 	a.Tags = clean
-	a.DateModified = isoNow()
+	a.DateModified = flowIsoNow()
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "保存失败：" + err.Error()
+		r.setStatus("保存失败：" + err.Error())
 		return false
 	}
 	r.annotRecord(prev)
+	r.notifyAnnotsChanged()
 	return true
+}
+
+func flowDeleteKey(k ui.KeyEvent) bool {
+	return k.Mods == 0 && (k.Key == ui.KeyBackspace || k.Key == ui.KeyDelete)
+}
+
+func (r *flowReader) clearFlowAnnotSel() {
+	if len(r.annotSelKeys) == 0 {
+		return
+	}
+	r.annotSelKeys = nil
+	bumpRev(flowAnnotRevFor(r))
+}
+
+func (r *flowReader) wantBodyFocus() {
+	r.focusBody = true
+	if r.listEl.Valid() {
+		r.focusBody = false
+		r.listEl.Focus(ui.FocusOptions{PreventScroll: true})
+	}
 }
 
 func (r *flowReader) deleteSelectedAnnots() bool {
@@ -594,7 +631,7 @@ func (r *flowReader) deleteSelectedAnnots() bool {
 
 func (r *flowReader) deleteAnnots(keys []string) int {
 	if !r.canWrite() {
-		r.status = "这里只能看，不能改批注"
+		r.setStatus("这里只能看，不能改批注")
 		return 0
 	}
 	prev := make(map[string]*flowAnnot, len(keys))
@@ -610,7 +647,7 @@ func (r *flowReader) deleteAnnots(keys []string) int {
 			continue
 		}
 		if err := r.opts.Store.DeleteAnnotation(context.Background(), key); err != nil {
-			r.status = "删除失败：" + err.Error()
+			r.setStatus("删除失败：" + err.Error())
 			delete(prev, key)
 			continue
 		}
@@ -622,22 +659,25 @@ func (r *flowReader) deleteAnnots(keys []string) int {
 		}
 		r.annots = out
 		if r.active == key {
-			r.active = ""
-		}
-		if r.annotSel == key {
+			r.setActive("")
+		} else if r.annotSel == key {
 			r.annotSel = ""
+			r.sig().annotSel.Set("")
 		}
 		if r.commentKey == key {
 			r.commentKey = ""
 			r.commentFocus = false
+			r.sig().commentKey.Set("")
 		}
 		r.marksDirty = true
+		r.ensureMarks()
 		n++
 	}
 	r.pruneFlowAnnotSel()
 	if n > 0 {
 		r.annotRecord(prev)
-		r.status = "批注已删除"
+		r.setStatus("批注已删除")
+		r.notifyAnnotsChanged()
 	}
 	return n
 }
@@ -648,21 +688,23 @@ func (r *flowReader) askDelete(keys ...string) {
 	}
 	r.delKeys = keys
 	r.delAsk = true
+	r.sig().delAsk.Set(true)
 }
 
-func (r *flowReader) deleteConfirm(c *ui.Context) {
-	if !r.delAsk {
-		return
-	}
-	action := marginAlert(c, &r.delAsk, "删除批注", "确定要删除选中的批注吗？", "取消", "删除")
-	if action == -1 {
-		return
-	}
-	keys := r.delKeys
-	r.delKeys = nil
-	if action == 1 {
-		r.deleteAnnots(keys)
-	}
+func (r *flowReader) deleteConfirm() {
+	sg := r.sig()
+	marginAlert(sg.delAsk, "删除批注", "确定要删除选中的批注吗？",
+		ui.AlertButton{Label: "取消", OnClick: func() {
+			r.delKeys = nil
+			r.delAsk = false
+		}},
+		ui.AlertButton{Label: "删除", Destructive: true, OnClick: func() {
+			keys := r.delKeys
+			r.delKeys = nil
+			r.delAsk = false
+			r.deleteAnnots(keys)
+		}},
+	)
 }
 
 func flowCloneAnnot(a *flowAnnot) *flowAnnot {
@@ -757,13 +799,15 @@ func (r *flowReader) stepAnnotHistory(back bool) {
 	*to = append(*to, next)
 	r.sortAnnots()
 	r.marksDirty = true
+	r.ensureMarks()
 	if !failed {
 		if back {
-			r.status = "已撤销"
+			r.setStatus("已撤销")
 		} else {
-			r.status = "已重做"
+			r.setStatus("已重做")
 		}
 	}
+	r.notifyAnnotsChanged()
 }
 
 func (r *flowReader) applyAnnotState(key string, want *flowAnnot) bool {
@@ -777,9 +821,9 @@ func (r *flowReader) applyAnnotState(key string, want *flowAnnot) bool {
 		return n > 0
 	}
 	a := flowCloneAnnot(want)
-	a.DateModified = isoNow()
+	a.DateModified = flowIsoNow()
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReaderAnnot(a)); err != nil {
-		r.status = "撤销失败：" + err.Error()
+		r.setStatus("撤销失败：" + err.Error())
 		return false
 	}
 	if cur, ok := r.annotByKey(key); ok {
@@ -787,8 +831,7 @@ func (r *flowReader) applyAnnotState(key string, want *flowAnnot) bool {
 	} else {
 		r.annots = append(r.annots, *a)
 	}
-	r.active = a.Key
-	r.annotSel = a.Key
+	r.setActive(a.Key)
 	r.marksDirty = true
 	return true
 }
@@ -801,6 +844,10 @@ func (r *flowReader) beginComment(key string) {
 	r.commentKey = key
 	r.commentDraft = a.Comment
 	r.commentWant = true
+	sg := r.sig()
+	sg.commentKey.Set(key)
+	sg.commentDraft.Set(a.Comment)
+	bumpRev(sg.annotsRev)
 }
 
 func (r *flowReader) commitComment() {
@@ -809,7 +856,14 @@ func (r *flowReader) commitComment() {
 		return
 	}
 	r.commentFocus = false
-	r.setAnnotComment(key, r.commentDraft)
+	draft := r.commentDraft
+	if sg := r.sig(); sg.commentDraft.Peek() != "" || r.commentDraft == "" {
+		draft = sg.commentDraft.Peek()
+	}
+	r.setAnnotComment(key, draft)
 	r.commentKey = ""
 	r.commentDraft = ""
+	sg := r.sig()
+	sg.commentKey.Set("")
+	sg.commentDraft.Set("")
 }

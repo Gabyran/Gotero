@@ -6,7 +6,6 @@ import (
 	"image"
 	"strings"
 	"testing"
-
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
@@ -31,7 +30,7 @@ func searchOverlayPixels(img *image.RGBA) int {
 
 func TestReaderFindOptionsChangeHits(t *testing.T) {
 	r, _ := demoNative(t, 4)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	if err := tt.Click("页内查找"); err != nil {
 		t.Fatal(err)
@@ -44,6 +43,7 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	}
 	r.query = "the"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 	plain := len(r.hits)
 	if plain == 0 {
@@ -63,6 +63,7 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	whole := len(r.hits)
 	r.query = "THE"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 	if len(r.hits) == 0 {
 		t.Fatal("a case insensitive search found nothing")
@@ -127,12 +128,13 @@ func assertHitVisible(t *testing.T, r *nativeReader, h nreader.Hit) ui.Rect {
 
 func TestReaderFindStepHitScrollsToOffscreenMatchOnSamePage(t *testing.T) {
 	r, _ := demoNative(t, 4)
-	tt := ui.NewTester(r.view, 1000, 520)
+	tt := newV1Tester(t, r.view, 1000, 520)
 	settle(tt, 10)
 
 	r.fit = false
 	r.zoom = 1.35
 	r.relayout(r.viewW)
+	r.changed()
 	settle(tt, 4)
 
 	if err := tt.Click("页内查找"); err != nil {
@@ -143,6 +145,7 @@ func TestReaderFindStepHitScrollsToOffscreenMatchOnSamePage(t *testing.T) {
 	r.highlightAll = false
 	r.query = "the"
 	r.runSearch()
+	r.changed()
 	settle(tt, 4)
 
 	// Find two hits on the same page where the second hit is well below the first viewport.
@@ -214,16 +217,18 @@ func TestReaderFindStepHitScrollsToOffscreenMatchOnSamePage(t *testing.T) {
 
 func TestReaderFindCrossPageScrollsToLowerHalfMatch(t *testing.T) {
 	r, _ := demoNative(t, 5)
-	tt := ui.NewTester(r.view, 1000, 500)
+	tt := newV1Tester(t, r.view, 1000, 500)
 	settle(tt, 10)
 
 	r.fit = false
 	r.zoom = 1.4
 	r.relayout(r.viewW)
+	r.changed()
 	settle(tt, 4)
 
 	r.query = "the"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 
 	// Pick a hit on page 2 that sits below the top viewport of page 2.
@@ -247,6 +252,7 @@ func TestReaderFindCrossPageScrollsToLowerHalfMatch(t *testing.T) {
 	r.jumpTo(0)
 	r.hitIdx = targetIdx - 1
 	r.stepHit(1)
+	r.changed()
 	settle(tt, 2)
 
 	if r.hitIdx != targetIdx {
@@ -263,13 +269,14 @@ func TestReaderFindCrossPageScrollsToLowerHalfMatch(t *testing.T) {
 
 func TestReaderFindScrollsHorizontallyWhenZoomedOrHorizontalMode(t *testing.T) {
 	r, _ := demoNative(t, 4)
-	tt := ui.NewTester(r.view, 700, 500)
+	tt := newV1Tester(t, r.view, 700, 500)
 	settle(tt, 10)
 
 	// Zoom in so page is much wider than viewport.
 	r.fit = false
 	r.zoom = 2.4
 	r.relayout(r.viewW)
+	r.changed()
 	settle(tt, 4)
 	if r.layout.TotalW <= r.viewW+200 {
 		t.Fatalf("setup failed: TotalW=%.1f not wider than viewW=%.1f", r.layout.TotalW, r.viewW)
@@ -277,6 +284,7 @@ func TestReaderFindScrollsHorizontallyWhenZoomedOrHorizontalMode(t *testing.T) {
 
 	r.query = "the"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 
 	// Find a hit near the right edge of page 0 that would be horizontally off-screen at scrollX=0.
@@ -309,33 +317,38 @@ func TestReaderFindScrollsHorizontallyWhenZoomedOrHorizontalMode(t *testing.T) {
 	// Also verify rotated (90°) and horizontal scroll mode.
 	r.rotate = 90
 	r.relayout(r.viewW)
+	r.changed()
 	settle(tt, 2)
 	r.scroll = 0
 	r.scrollX = 0
 	r.hitIdx = rightIdx - 1
 	r.stepHit(1)
+	r.moved()
 	settle(tt, 2)
 	assertHitVisible(t, r, r.hits[rightIdx])
 
 	r.rotate = 0
 	r.setScroll(nreader.ScrollHorizontal)
+	r.changed()
 	settle(tt, 2)
 	r.scroll = 0
 	r.scrollX = 0
 	r.hitIdx = rightIdx - 1
 	r.stepHit(1)
+	r.moved()
 	settle(tt, 2)
 	assertHitVisible(t, r, r.hits[rightIdx])
 }
 
 func TestReaderFindRunSearchAndEdgeHits(t *testing.T) {
 	r, _ := demoNative(t, 4)
-	tt := ui.NewTester(r.view, 900, 480)
+	tt := newV1Tester(t, r.view, 900, 480)
 	settle(tt, 10)
 
 	r.fit = false
 	r.zoom = 1.5
 	r.relayout(r.viewW)
+	r.changed()
 	settle(tt, 4)
 
 	// Extract a unique multi-word phrase from the bottom lines of page 2 so runSearch()
@@ -360,6 +373,7 @@ func TestReaderFindRunSearchAndEdgeHits(t *testing.T) {
 	r.jumpTo(0)
 	r.query = phrase
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 	if len(r.hits) == 0 {
 		t.Fatalf("runSearch(%q) found no hits", phrase)
@@ -380,6 +394,7 @@ func TestReaderFindRunSearchAndEdgeHits(t *testing.T) {
 	// Multi-line hit wider than viewport when zoomed in centers the first rect horizontally.
 	r.zoom = 2.6
 	r.relayout(r.viewW)
+	r.changed()
 	settle(tt, 2)
 	wrapped := nreader.Hit{
 		Page: 1,

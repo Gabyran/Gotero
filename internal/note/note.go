@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -338,11 +337,11 @@ func writeTable(b *strings.Builder, rows []richtext.Paragraph) {
 	b.WriteString("</table>\n")
 }
 
-func alignAttr(a ui.Align) string {
+func alignAttr(a richtext.Alignment) string {
 	switch a {
-	case ui.Center:
+	case richtext.AlignCenter:
 		return ` style="text-align: center"`
-	case ui.End:
+	case richtext.AlignEnd:
 		return ` style="text-align: right"`
 	}
 	return ""

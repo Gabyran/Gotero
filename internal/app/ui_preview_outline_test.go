@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/importer"
@@ -89,10 +90,8 @@ type previewFailureReport struct {
 	CompletedScenes int                `json:"completed_scenes"`
 }
 
-func previewRoleName(r ui.Role) string {
+func previewRoleName(r ui.AccessRole) string {
 	switch r {
-	case ui.RoleAuto:
-		return "auto"
 	case ui.RoleNone:
 		return "none"
 	case ui.RoleGroup:
@@ -246,7 +245,7 @@ func settlePreviewAnimations(tt *ui.Tester) {
 	for i := 0; i < previewMaxSettleFrames; i++ {
 		tt.Advance(uiPreviewFrameStep)
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.Animating() && !tt.FrameRequested() {
 			quiet++
 			if quiet >= 2 {
 				return
@@ -424,18 +423,18 @@ type previewSandbox struct {
 	app            *App
 	attID          int64
 	stopCapture    func()
-	secrets        []string
-	mainOverlay    string
-	showWizard     bool
-	darkMode       bool
-	mainTT         *ui.Tester
-	settingsTT     *ui.Tester
+	secrets     []string
+	mainOverlay *ui.Signal[string]
+	showWizard  *ui.Signal[bool]
+	darkMode    bool
+	mainTT      *ui.Tester
+	settingsTT  *ui.Tester
 }
 
 // newPreviewSandbox creates a unified, clean, reproducible sandbox HOME
 // (~/Gotero, ~/Zotero, ~/Documents/Gotero, etc.) so all UI previews display
 // realistic user paths and never leak /tmp/Test... directories.
-func newPreviewSandbox(t *testing.T, caption *string) *previewSandbox {
+func newPreviewSandbox(t *testing.T, caption *ui.Signal[string]) *previewSandbox {
 	t.Helper()
 
 	previewHome := t.TempDir()
@@ -486,13 +485,13 @@ func newPreviewSandbox(t *testing.T, caption *string) *previewSandbox {
 		dir:     dataDir,
 		st:      st,
 		sort:    "title",
-		nav:     "lib",
-		sideW:   220,
 		sel:     -1,
 		hitSel:  -1,
 		cmdSel:  -1,
 		plugins: host,
 	}
+	a.sig().nav.Set("lib")
+	a.sig().sideW.Set(220)
 	t.Cleanup(a.closeAllTabs)
 	a.ft.src = func(context.Context, importer.TextRequest) (string, int, error) { return "", 0, importer.ErrNoText }
 	fake := &fakeTranslator{found: map[string][]translate.Item{}}
@@ -514,60 +513,110 @@ func newPreviewSandbox(t *testing.T, caption *string) *previewSandbox {
 		attID:         attID,
 		stopCapture:   stopCapture,
 		secrets:       parsePreviewSecretsEnv(),
+		mainOverlay:   ui.NewSignal(""),
+		showWizard:    ui.NewSignal(false),
 	}
 
-	mainView := withPreviewCaption(func(c *ui.Context) {
-		a.rootView(c)
-		switch sb.mainOverlay {
-		case "about":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-about-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.30)).Children(func() {
-					ui.Column(c.Key("preview-about-card")).Size(480, 410).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.aboutView(c)
+	mainView := withPreviewCaption(func() {
+		a.rootView()
+		ui.DynamicOn(sb.mainOverlay.Get, func(ov string) {
+			switch ov {
+			case "about":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-about-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.30)),
+					).Children(func() {
+						ui.Column().Key("preview-about-card").Style(
+							s.Width(480), s.Height(410), s.Radius(10),
+							s.Background(s.Palette.Background),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: s.RGBA(0, 0, 0, 0.25)}),
+						).Children(func() {
+							a.aboutView()
+						})
 					})
 				})
-			})
-		case "commands":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-cmd-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
-					ui.Column(c.Key("preview-cmd-card")).Size(560, 380).Radius(10).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.cmdView(c)
+			case "commands":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-cmd-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.28)),
+					).Children(func() {
+						ui.Column().Key("preview-cmd-card").Style(
+							s.Width(560), s.Height(380), s.Radius(10),
+							s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.25)}),
+						).Children(func() {
+							a.cmdView()
+						})
 					})
 				})
-			})
-		case "panel":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-panel-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
-					ui.Column(c.Key("preview-panel-card")).Size(560, 440).Radius(10).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.panelView(c)
+			case "panel":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-panel-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.28)),
+					).Children(func() {
+						ui.Column().Key("preview-panel-card").Style(
+							s.Width(560), s.Height(440), s.Radius(10),
+							s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.25)}),
+						).Children(func() {
+							a.panelView()
+						})
 					})
 				})
-			})
-		case "migrate":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-migrate-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.30)).Children(func() {
-					ui.Column(c.Key("preview-migrate-card")).Size(600, 480).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 14, 38, 0, ui.RGBA(0, 0, 0, 0.26)).Children(func() {
-						a.migrateView(c)
+			case "migrate":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-migrate-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.30)),
+					).Children(func() {
+						ui.Column().Key("preview-migrate-card").Style(
+							s.Width(600), s.Height(480), s.Radius(10),
+							s.Background(s.Palette.Background),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Shadow(s.BoxShadow{Y: 14, Blur: 38, Color: s.RGBA(0, 0, 0, 0.26)}),
+						).Children(func() {
+							a.migrateView()
+						})
 					})
 				})
-			})
-		}
+			}
+		})
 	}, caption)
-	sb.mainTT = ui.NewTester(mainView, uiPreviewWidth, uiPreviewHeight)
+	sb.mainTT = newV1Tester(t, mainView, uiPreviewWidth, uiPreviewHeight)
 
-	settingsView := withPreviewCaption(func(c *ui.Context) {
-		a.settingsView(c)
-		if sb.showWizard {
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-wizard-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.34)).Children(func() {
-					ui.Column(c.Key("preview-wizard-card")).Size(560, 540).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 14, 38, 0, ui.RGBA(0, 0, 0, 0.26)).Children(func() {
-						a.captureInstallWizardView(c)
+	settingsView := withPreviewCaption(func() {
+		a.settingsView()
+		ui.Show(sb.showWizard.Get, func() {
+			ui.Overlay(func() {
+				ui.Column().Key("preview-wizard-backdrop").Style(
+					s.Position(s.Absolute), s.Left(0), s.Top(0),
+					s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+					s.Justify(s.Center), s.Align(s.Center),
+					s.Background(s.RGBA(15, 23, 42, 0.34)),
+				).Children(func() {
+					ui.Column().Key("preview-wizard-card").Style(
+						s.Width(560), s.Height(540), s.Radius(10),
+						s.Background(s.Palette.Background),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+						s.Shadow(s.BoxShadow{Y: 14, Blur: 38, Color: s.RGBA(0, 0, 0, 0.26)}),
+					).Children(func() {
+						a.captureInstallWizardView()
 					})
 				})
 			})
-		}
+		})
 	}, caption)
-	sb.settingsTT = ui.NewTester(settingsView, uiPreviewWidth, uiPreviewHeight)
+	sb.settingsTT = newV1Tester(t, settingsView, uiPreviewWidth, uiPreviewHeight)
 
 	return sb
 }
@@ -579,9 +628,7 @@ func (sb *previewSandbox) setDark(d bool) {
 }
 
 func (sb *previewSandbox) selectSettingsPane(pane string) {
-	sb.app.set.pane = previewPaneIndex(pane)
-	sb.app.set.plug = ""
-	sb.app.routeSettingsPane()
+	sb.app.selectSettingsEntry(settingsNavEntry{pane: previewPaneIndex(pane)})
 }
 
 func (sb *previewSandbox) resetMigratePreview(online bool) {
@@ -610,6 +657,7 @@ func (sb *previewSandbox) resetMigratePreview(online bool) {
 		sb.app.mig.step = migStepPreview
 		sb.app.mig.pickTargetDir = func() (string, error) { return sb.docsGoteroDir, nil }
 	}
+	sb.app.mig.syncSignals()
 }
 
 func seedPreviewLibrary(t *testing.T, a *App) int64 {
@@ -756,8 +804,8 @@ func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 	defer i18n.SetLocale(i18n.DefaultLocale)
 	i18n.SetLocale("zh-CN")
 
-	caption := ""
-	sb := newPreviewSandbox(t, &caption)
+	caption := ui.NewSignal("")
+	sb := newPreviewSandbox(t, caption)
 	bundle := previewOutlinesBundle{
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		Width:       uiPreviewWidth,
@@ -776,46 +824,47 @@ func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 	}
 
 	// Main library + overlays + migration wizard
-	sb.mainOverlay = ""
+	sb.mainOverlay.Set("")
 	captureView("main", "main", "", sb.mainTT)
 
-	sb.mainOverlay = "about"
+	sb.mainOverlay.Set("about")
 	captureView("about", "about", "", sb.mainTT)
 
-	sb.mainOverlay = "commands"
-	sb.app.cmdQuery = ""
+	sb.mainOverlay.Set("commands")
+	sb.app.sig().cmdQuery.Set("")
 	sb.app.cmdSel = 0
 	sb.app.inputFocused = false
-	sb.app.cmdList.Selected = nil
+	sb.app.sv().cmdKey.Set("")
 	captureView("commands", "commands", "", sb.mainTT)
 
-	sb.mainOverlay = "panel"
-	sb.app.query = ""
+	sb.mainOverlay.Set("panel")
+	sb.app.sig().query.Set("")
 	sb.app.hits = nil
+	sb.app.sv().hits.Set(nil)
 	sb.app.hitSel = -1
 	sb.app.inputFocused = false
 	captureView("panel", "panel", "", sb.mainTT)
 
-	sb.mainOverlay = "migrate"
+	sb.mainOverlay.Set("migrate")
 	sb.resetMigratePreview(false)
 	captureView("migrate", "migrate", "", sb.mainTT)
 
 	sb.resetMigratePreview(true)
 	captureView("migrate:online", "migrate", "online", sb.mainTT)
-	sb.mainOverlay = ""
+	sb.mainOverlay.Set("")
 
 	// All settings panes
 	for _, pane := range paneKeys {
-		sb.showWizard = false
+		sb.showWizard.Set(false)
 		sb.selectSettingsPane(pane)
 		captureView("settings:"+pane, "settings", pane, sb.settingsTT)
 	}
 
 	// Capture install wizard modal
 	sb.selectSettingsPane("capture")
-	sb.showWizard = true
+	sb.showWizard.Set(true)
 	captureView("settings:capture:wizard", "settings", "capture", sb.settingsTT)
-	sb.showWizard = false
+	sb.showWizard.Set(false)
 
 	if outPath != "" {
 		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
@@ -855,16 +904,16 @@ func TestUIPreviewSandboxSanityAndOutlines(t *testing.T) {
 	}
 
 	// Verify runtime leak guard catches secrets and /tmp/Test paths.
-	fakeLeak := ui.NewTester(func(c *ui.Context) {
-		ui.Text(c, "Secret key: sk-1234567890abcdefghij12345")
+	fakeLeak := newV1Tester(t, func() {
+		ui.Text("Secret key: sk-1234567890abcdefghij12345")
 	}, 400, 120)
 	fakeLeak.Frame()
 	if leak, _ := checkPreviewScreenSanity(fakeLeak, "", nil); !leak {
 		t.Fatal("expected credential pattern to trigger screen sanity guard")
 	}
 
-	fakeTemp := ui.NewTester(func(c *ui.Context) {
-		ui.Text(c, "Data dir: /tmp/TestUIPreviewRecording999/001")
+	fakeTemp := newV1Tester(t, func() {
+		ui.Text("Data dir: /tmp/TestUIPreviewRecording999/001")
 	}, 400, 120)
 	fakeTemp.Frame()
 	if leak, _ := checkPreviewScreenSanity(fakeTemp, "", nil); !leak {

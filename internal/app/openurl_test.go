@@ -67,7 +67,7 @@ func mustDetail(t *testing.T, a *App, key string) *store.Detail {
 	return d
 }
 
-func putLocateItem(t *testing.T, f *libFixture) {
+func putLocateItem(t *testing.T, f *wp2bLibFixture) {
 	t.Helper()
 	data := map[string]any{
 		"key": "LOCATE01", "itemType": "journalArticle", "title": "Estudio de prueba",
@@ -75,15 +75,15 @@ func putLocateItem(t *testing.T, f *libFixture) {
 		"pages": "45-67", "date": "2019-05-01", "DOI": "10.1000/xyz",
 		"creators": []any{map[string]any{"creatorType": "author", "lastName": "Ruiz", "firstName": "Ana"}},
 	}
-	if err := f.a.st.PutObject(context.Background(), testLib, sync.TypeItem, &sync.Object{Key: "LOCATE01", Version: 1, Synced: true, Data: data}); err != nil {
+	if err := f.a.st.PutObject(context.Background(), wp2bTestLib, sync.TypeItem, &sync.Object{Key: "LOCATE01", Version: 1, Synced: true, Data: data}); err != nil {
 		t.Fatal(err)
 	}
-	f.a.refreshLibrary(0)
+	f.a.wp2bRefreshLibrary(0)
 	f.tt.Frame()
 }
 
 func TestLocateMenuItems(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	putLocateItem(t, f)
 	if err := f.a.st.SetPref(prefOpenURLResolver, testOpenURLBase); err != nil {
 		t.Fatal(err)

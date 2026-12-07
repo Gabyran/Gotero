@@ -25,7 +25,7 @@ func spreadReader(t *testing.T) (*nativeReader, *ui.Tester, annotStore) {
 	})
 	r.dispose = done
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1200, 900)
+	tt := newV1Tester(t, r.view, 1200, 900)
 	settle(tt, 10)
 	return r, tt, st
 }
@@ -62,6 +62,7 @@ func TestReaderSpreadMenuSwitchesLayout(t *testing.T) {
 }
 
 func TestReaderSpreadHighlightLandsOnRightPage(t *testing.T) {
+	needsAnnotCore(t)
 	r, tt, st := spreadReader(t)
 	r.setSpread(nreader.SpreadEven)
 	settle(tt, 4)

@@ -6,6 +6,6 @@ import (
 
 func layoutApp(t *testing.T) *App {
 	t.Helper()
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	return a
 }

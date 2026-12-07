@@ -2,14 +2,14 @@ package app
 
 import (
 	"context"
+	"gotero/internal/reader"
+	"gotero/internal/vocab"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"gotero/internal/reader"
 	"gotero/internal/store"
-	"gotero/internal/vocab"
 )
 
 func TestPDFAddWordFromSelectionBar(t *testing.T) {
@@ -91,7 +91,7 @@ func flowVocabReader(t *testing.T, body string, a *App) (*flowReader, *ui.Tester
 			return trResult{Text: "我们在课上讲魔幻现实主义。", Detected: "es", Service: "假服务"}, nil
 		}
 	})
-	ft := ui.NewTester(fr.view, 1000, 760)
+	ft := newV1Tester(t, fr.view, 1000, 760)
 	flowSettle(ft, 10)
 	return fr, ft
 }

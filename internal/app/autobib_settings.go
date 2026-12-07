@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/autobib"
 	"gotero/internal/cite"
@@ -27,6 +28,8 @@ type autobibTargetState struct {
 }
 
 type autobibCache struct {
+	once    sync.Once
+	rev     *ui.Signal[int]
 	mu      sync.Mutex
 	targets []autobib.Target
 	states  map[string]autobibTargetState
@@ -35,6 +38,13 @@ type autobibCache struct {
 }
 
 var autobibState autobibCache
+
+func (w *autobibCache) sig() *ui.Signal[int] {
+	w.once.Do(func() {
+		w.rev = ui.NewSignal(0)
+	})
+	return w.rev
+}
 
 type autobibScope struct {
 	id    int64
@@ -75,7 +85,7 @@ func (a *App) loadAutobib() {
 		autobibState.loaded = true
 		autobibState.loading = false
 		autobibState.mu.Unlock()
-		a.onUI(func() {})
+		a.onUI(func() { bumpRev(autobibState.sig()) })
 	})
 }
 
@@ -131,6 +141,7 @@ func (w *autobibCache) pathTaken(path string) bool {
 	}
 	return false
 }
+
 func autobibShortPath(path, home string) string {
 	path = strings.TrimSpace(path)
 	if home == "" || path == "" {
@@ -151,13 +162,13 @@ func autobibThousands(n int) string {
 	if n < 0 {
 		return "-" + autobibThousands(-n)
 	}
-	s := fmt.Sprintf("%d", n)
+	str := fmt.Sprintf("%d", n)
 	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if i > 0 && (len(s)-i)%3 == 0 {
+	for i := 0; i < len(str); i++ {
+		if i > 0 && (len(str)-i)%3 == 0 {
 			b.WriteByte(',')
 		}
-		b.WriteByte(s[i])
+		b.WriteByte(str[i])
 	}
 	return b.String()
 }
@@ -214,15 +225,15 @@ func autobibScopes(colls []store.Collection) []autobibScope {
 
 func autobibScopeLabels(scopes []autobibScope) []string {
 	out := make([]string, 0, len(scopes))
-	for _, s := range scopes {
-		out = append(out, s.label)
+	for _, sc := range scopes {
+		out = append(out, sc.label)
 	}
 	return out
 }
 
 func autobibScopeIndex(scopes []autobibScope, label string) int {
-	for i, s := range scopes {
-		if s.label == label {
+	for i, sc := range scopes {
+		if sc.label == label {
 			return i
 		}
 	}
@@ -230,73 +241,73 @@ func autobibScopeIndex(scopes []autobibScope, label string) int {
 }
 
 func autobibScopePick(scopes []autobibScope, coll int64) int {
-	for i, s := range scopes {
-		if s.id == coll {
+	for i, sc := range scopes {
+		if sc.id == coll {
 			return i
 		}
 	}
 	return 0
 }
 
-func (a *App) autobibSettings(c *ui.Context) {
-	th := c.Theme()
-	targets, states := autobibState.view(a)
+func (a *App) autobibSettings() {
+	rev := autobibState.sig()
 	home, _ := os.UserHomeDir()
-	a.settingsCap(c, tr("自动导出 .bib"), nil)
-	a.settingsCard(c, func() {
-		if len(targets) == 0 {
-			a.settingsRow(c, tr("还没有自动导出任务"), tr("添加后，文库一有变化就会重写对应的 .bib 文件"), nil)
-		}
-		for i, tg := range targets {
-			if i > 0 {
-				a.settingsRowSep(c)
+	a.settingsCap(tr("自动导出 .bib"), nil)
+	a.settingsCard(func() {
+		ui.DynamicOn(rev.Get, func(int) {
+			targets, states := autobibState.view(a)
+			if len(targets) == 0 {
+				a.settingsRow(tr("还没有自动导出任务"), tr("添加后，文库一有变化就会重写对应的 .bib 文件"), nil)
 			}
-			a.autobibTargetRow(c, th, tg, states[tg.ID], home)
-		}
-		a.settingsRowSep(c)
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(9, 14).MinHeight(40).Children(func() {
-			addBtn := ui.Button(c.Key("autobib.add"), "").Label(tr("添加自动导出…"))
-			addBtn.Children(func() {
-				ui.Icon(c, icons.Get("plus")).FontSize(14)
-				ui.Text(c, tr("添加自动导出…")).FontSize(settingsRowLabel).SingleLine()
-			})
-			if addBtn.Clicked() {
+			for i, tg := range targets {
+				if i > 0 {
+					a.settingsRowSep()
+				}
+				a.autobibTargetRow(tg, states[tg.ID], home)
+			}
+		})
+		a.settingsRowSep()
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+			ui.Button("").Label(tr("添加自动导出…")).OnClick(func() {
 				a.openAutobibDialog(0)
-			}
+			}).Children(func() {
+				ui.Icon(icons.Get("plus")).Style(s.FontSize(14))
+				ui.Text(tr("添加自动导出…")).Style(s.FontSize(settingsRowLabel), s.SingleLine(true))
+			})
 		})
 	})
 }
 
-func (a *App) autobibTargetRow(c *ui.Context, th *ui.Theme, tg autobib.Target, st autobibTargetState, home string) {
+func (a *App) autobibTargetRow(tg autobib.Target, st autobibTargetState, home string) {
 	text, danger := autobibTargetLine(tg, st)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
-		ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, autobibShortPath(tg.Path, home)).FontSize(settingsRowLabel).FontFeatures("tnum").LineHeight(1.23).SingleLine()
-			line := ui.Text(c, text).FontSize(settingsRowDesc).LineHeight(1.42).SingleLine()
-			if danger {
-				line.TextColor(th.Danger)
-			} else {
-				line.TextColor(th.TextMuted)
-			}
+	descCol := s.Palette.TextMuted
+	if danger {
+		descCol = s.Palette.Danger
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Text(autobibShortPath(tg.Path, home)).Style(s.FontSize(settingsRowLabel), s.FontFeatures("tnum"), s.LineHeight(1.23), s.SingleLine(true))
+			ui.Text(text).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.42), s.SingleLine(true), s.TextColor(descCol))
 		})
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if ui.Button(c.Key("autobib.reveal."+tg.ID), revealLabel()).Clicked() {
+		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Button(revealLabel()).OnClick(func() {
 				a.revealPathInFinder(tg.Path)
-			}
-			if ui.Button(c.Key("autobib.sync."+tg.ID), tr("立刻导出")).Clicked() {
+			})
+			ui.Button(tr("立刻导出")).OnClick(func() {
 				a.autobibSyncOne(tg)
-			}
-			if ui.Button(c.Key("autobib.remove."+tg.ID), tr("删除")).Clicked() {
+			})
+			ui.Button(tr("删除")).OnClick(func() {
 				a.autobibRemove(tg.ID)
-			}
+			})
 		})
 	})
 }
 
 func (a *App) autobibResults(assigned int, results []autobib.Result) {
 	autobibState.record(results)
+	bumpRev(autobibState.sig())
 	if assigned > 0 {
-		a.refreshLibrary(a.selID)
+		a.refreshLibrary(a.sig().selID.Peek())
 	}
 }
 
@@ -312,6 +323,7 @@ func (a *App) autobibSyncOne(tg autobib.Target) {
 
 func (a *App) autobibRemove(id string) {
 	list := autobibState.remove(id)
+	bumpRev(autobibState.sig())
 	if a.st == nil {
 		return
 	}
@@ -320,7 +332,6 @@ func (a *App) autobibRemove(id string) {
 			a.logf("autobib save: %v", err)
 		}
 	})
-	a.onUI(func() {})
 }
 
 func (a *App) autobibSave(list []autobib.Target) {
@@ -355,26 +366,24 @@ func (a *App) citekeyMenuItem(b *itemMenuBuild, ids []int64) {
 	if a.st == nil {
 		return
 	}
-	if b.Item("复制引用键").Disabled(len(a.regularIDs(ids)) == 0).Chosen() {
-		a.afterBuild(func() {
-			keys := a.autobibKeys(ids)
-			if len(keys) == 0 {
-				a.setStatus("引用键还没生成好，过几秒再试")
-				return
-			}
-			if err := a.writeClipboard(cite.Content{Text: strings.Join(keys, ",")}); err != nil {
-				a.setStatus("剪贴板出错：" + err.Error())
-				return
-			}
-			a.setStatus(fmt.Sprintf("已复制 %d 个引用键", len(keys)))
-		})
-	}
+	b.Item("复制引用键").Disabled(len(a.regularIDs(ids)) == 0).OnClick(func() {
+		keys := a.autobibKeys(ids)
+		if len(keys) == 0 {
+			a.setStatus("引用键还没生成好，过几秒再试")
+			return
+		}
+		if err := a.writeClipboard(cite.Content{Text: strings.Join(keys, ",")}); err != nil {
+			a.setStatus("剪贴板出错：" + err.Error())
+			return
+		}
+		a.setStatus(fmt.Sprintf("已复制 %d 个引用键", len(keys)))
+	})
 }
 
 func (a *App) autobibCollMenuItem(m *ui.Menu, id int64) {
-	if m.Item("自动导出为 .bib…").Chosen() {
-		a.afterBuild(func() { a.openAutobibDialog(id) })
-	}
+	m.Item("自动导出为 .bib…").OnClick(func() {
+		a.openAutobibDialog(id)
+	})
 }
 
 func autobibNewID() string {
@@ -391,10 +400,10 @@ type autobibDialog struct {
 	scopes []autobibScope
 	labels []string
 	scope  int
-	shown  string
-	format int
-	path   string
-	dup    bool
+	shown  *ui.Signal[string]
+	format *ui.Signal[int]
+	path   *ui.Signal[string]
+	dup    *ui.Signal[bool]
 }
 
 var autobibDlg *autobibDialog
@@ -409,14 +418,23 @@ func (a *App) openAutobibDialog(coll int64) {
 		}
 		return
 	}
-	colls := a.colls
+	colls := a.sig().colls.Peek()
 	if len(colls) == 0 {
 		colls, _ = a.st.ListCollections()
 	}
-	d := &autobibDialog{a: a, scopes: autobibScopes(colls)}
-	d.labels = autobibScopeLabels(d.scopes)
-	d.scope = autobibScopePick(d.scopes, coll)
-	d.shown = d.labels[d.scope]
+	scopes := autobibScopes(colls)
+	labels := autobibScopeLabels(scopes)
+	pickIdx := autobibScopePick(scopes, coll)
+	d := &autobibDialog{
+		a:      a,
+		scopes: scopes,
+		labels: labels,
+		scope:  pickIdx,
+		shown:  ui.NewSignal(labels[pickIdx]),
+		format: ui.NewSignal(0),
+		path:   ui.NewSignal(""),
+		dup:    ui.NewSignal(false),
+	}
 	d.win = a.wordDlgWindow("自动导出 .bib", 440, 264, d.view)
 	d.win.OnClosed(func() {
 		if autobibDlg == d {
@@ -437,7 +455,7 @@ func (d *autobibDialog) scopeIndex() int {
 }
 
 func (d *autobibDialog) formatKey() string {
-	if d.format == 1 {
+	if d.format.Peek() == 1 {
 		return autobib.FormatBibLaTeX
 	}
 	return autobib.FormatBibTeX
@@ -445,20 +463,14 @@ func (d *autobibDialog) formatKey() string {
 
 func (d *autobibDialog) setPath(path string) {
 	fill := func() {
-		d.path = path
-		d.dup = autobibState.pathTaken(path)
+		d.path.Set(path)
+		d.dup.Set(autobibState.pathTaken(path))
 	}
 	if d.win != nil {
 		d.win.Update(fill)
 		return
 	}
 	fill()
-}
-
-func (d *autobibDialog) refresh() {
-	if d.win != nil {
-		d.win.Update(func() {})
-	}
 }
 
 func (d *autobibDialog) close() {
@@ -488,13 +500,12 @@ func (d *autobibDialog) pick() {
 
 func (d *autobibDialog) add() {
 	a := d.a
-	path := strings.TrimSpace(d.path)
+	path := strings.TrimSpace(d.path.Peek())
 	if path == "" || a.st == nil {
 		return
 	}
 	if autobibState.pathTaken(path) {
-		d.dup = true
-		d.refresh()
+		d.dup.Set(true)
 		return
 	}
 	sc := d.scopes[d.scopeIndex()]
@@ -518,59 +529,55 @@ func (d *autobibDialog) add() {
 		a.autobib.Kick()
 	}
 	d.close()
-	a.onUI(func() {})
+	a.onUI(func() { bumpRev(autobibState.sig()) })
 }
 
-func (d *autobibDialog) view(c *ui.Context) {
-	th := c.Theme()
-	ui.Column(c).Fill().Background(th.Surface).Children(func() {
-		wordDlgHeader(c, "自动导出 .bib")
-		ui.Column(c).Grow(1).Padding(16, 20).Gap(12).Children(func() {
-			d.viewScope(c)
-			d.viewFormat(c)
-			d.viewFile(c)
-			ui.Text(c, "子分类里的文献也会导出").FontSize(11).TextColor(th.TextMuted)
-			if d.dup {
-				ui.Text(c, "这个文件已经在自动导出了").FontSize(11).TextColor(th.Danger)
-			}
+func (d *autobibDialog) view() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
+		wordDlgHeader("自动导出 .bib")
+		ui.Column().Style(s.Grow(1), s.Padding(16, 20), s.Gap(12)).Children(func() {
+			d.viewScope()
+			d.viewFormat()
+			d.viewFile()
+			ui.Text("子分类里的文献也会导出").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Show(d.dup, func() {
+				ui.Text("这个文件已经在自动导出了").Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+			})
 		})
-		ui.Divider(c)
-		ui.Row(c).Height(52).Shrink(0).AlignItems(ui.Center).Padding(0, 20).Gap(8).Children(func() {
-			ui.Spacer(c)
-			if ui.Button(c.Key("autobib-cancel"), "取消").Clicked() {
-				d.close()
-			}
-			if ui.PrimaryButton(c.Key("autobib-add"), "添加").Disabled(strings.TrimSpace(d.path) == "").Clicked() {
-				d.add()
-			}
+		ui.Divider()
+		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 20), s.Gap(8)).Children(func() {
+			ui.Spacer()
+			ui.Button("取消").OnClick(d.close)
+			ui.PrimaryButton("添加").Disabled(func() bool {
+				return strings.TrimSpace(d.path.Get()) == ""
+			}).OnClick(d.add)
 		})
 	})
 }
 
-func (d *autobibDialog) viewScope(c *ui.Context) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, "范围").FontSize(12).Width(44)
-		if marginSelect(c.Key("autobib-scope"), &d.shown, d.labels).FontSize(12).Grow(1).Label("范围").Changed() {
-			d.scope = autobibScopeIndex(d.scopes, d.shown)
-		}
+func (d *autobibDialog) viewScope() {
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Text("范围").Style(s.FontSize(12), s.Width(44))
+		marginSelect(d.shown, d.labels).Style(s.FontSize(12), s.Grow(1)).Label("范围").OnChange(func() {
+			d.scope = autobibScopeIndex(d.scopes, d.shown.Peek())
+		})
 	})
 }
 
-func (d *autobibDialog) viewFormat(c *ui.Context) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, "格式").FontSize(12).Width(44)
-		ui.Segmented(c.Key("autobib-format"), &d.format, "BibTeX", "BibLaTeX").FontSize(12).Label("格式")
+func (d *autobibDialog) viewFormat() {
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Text("格式").Style(s.FontSize(12), s.Width(44))
+		ui.Segmented(d.format, "BibTeX", "BibLaTeX").Style(s.FontSize(12)).Label("格式")
 	})
 }
 
-func (d *autobibDialog) viewFile(c *ui.Context) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, "文件").FontSize(12).Width(44)
-		if ui.TextInput(c.Key("autobib-path"), &d.path).FontSize(12).Grow(1).Label("文件").Changed() {
-			d.dup = strings.TrimSpace(d.path) != "" && autobibState.pathTaken(d.path)
-		}
-		if ui.Button(c.Key("autobib-pick"), "选择…").Clicked() {
-			d.pick()
-		}
+func (d *autobibDialog) viewFile() {
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Text("文件").Style(s.FontSize(12), s.Width(44))
+		ui.TextInput(d.path).OnChange(func() {
+			p := d.path.Peek()
+			d.dup.Set(strings.TrimSpace(p) != "" && autobibState.pathTaken(p))
+		}).Style(s.FontSize(12), s.Grow(1)).Label("文件")
+		ui.Button("选择…").OnClick(d.pick)
 	})
 }

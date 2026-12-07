@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -46,6 +47,15 @@ type changelogRelease struct {
 	Notes   string
 }
 
+type whatsNewSignals struct {
+	open        *ui.Signal[bool]
+	manual      *ui.Signal[bool]
+	prevVersion *ui.Signal[string]
+	version     *ui.Signal[string]
+	date        *ui.Signal[string]
+	notes       *ui.Signal[string]
+}
+
 type whatsNewState struct {
 	open        bool
 	manual      bool
@@ -53,6 +63,32 @@ type whatsNewState struct {
 	version     string
 	date        string
 	notes       string
+}
+
+func (a *App) whatsNewSig() *whatsNewSignals {
+	a.whatsNewOnce.Do(func() {
+		w := &a.whatsNew
+		a.whatsNewSigs = &whatsNewSignals{
+			open:        ui.NewSignal(w.open),
+			manual:      ui.NewSignal(w.manual),
+			prevVersion: ui.NewSignal(w.prevVersion),
+			version:     ui.NewSignal(w.version),
+			date:        ui.NewSignal(w.date),
+			notes:       ui.NewSignal(w.notes),
+		}
+	})
+	return a.whatsNewSigs
+}
+
+func (a *App) syncWhatsNewSignals() {
+	ws := a.whatsNewSig()
+	w := &a.whatsNew
+	ws.open.Set(w.open)
+	ws.manual.Set(w.manual)
+	ws.prevVersion.Set(w.prevVersion)
+	ws.version.Set(w.version)
+	ws.date.Set(w.date)
+	ws.notes.Set(w.notes)
 }
 
 func (a *App) currentAppVersion() string {
@@ -265,15 +301,13 @@ func (a *App) checkWhatsNewOnLaunch() bool {
 	if !ok || strings.TrimSpace(rel.Notes) == "" {
 		return false
 	}
-	a.whatsNew = whatsNewState{
-		open:        true,
-		manual:      false,
-		prevVersion: lastSeen,
-		version:     cur,
-		date:        rel.Date,
-		notes:       rel.Notes,
-	}
-	a.invalidate()
+	a.whatsNew.open = true
+	a.whatsNew.manual = false
+	a.whatsNew.prevVersion = lastSeen
+	a.whatsNew.version = cur
+	a.whatsNew.date = rel.Date
+	a.whatsNew.notes = rel.Notes
+	a.syncUI(a.syncWhatsNewSignals)
 	return true
 }
 
@@ -296,153 +330,147 @@ func (a *App) openWhatsNewManual() {
 		rel.Version = cur
 	}
 	a.updater().CloseChangelogModal()
-	a.whatsNew = whatsNewState{
-		open:    true,
-		manual:  true,
-		version: rel.Version,
-		date:    rel.Date,
-		notes:   rel.Notes,
-	}
+	a.whatsNew.open = true
+	a.whatsNew.manual = true
+	a.whatsNew.prevVersion = ""
+	a.whatsNew.version = rel.Version
+	a.whatsNew.date = rel.Date
+	a.whatsNew.notes = rel.Notes
 	if a.win != nil {
 		a.win.Show()
 		a.win.Focus()
 	}
-	a.invalidate()
+	a.syncUI(a.syncWhatsNewSignals)
 }
 
 // whatsNewModal 渲染更新完成后的开屏 Changelog 弹层（方案 A：底部社区条，严格原生 mygo 控件）。
-func (a *App) whatsNewModal(c *ui.Context) {
-	t := c.Theme()
-	m := margin(t)
-	w, h := c.Size()
-	modalW := min(float32(560), max(float32(360), w-48))
-	modalH := min(float32(610), max(float32(340), h-56))
-	notesMaxH := max(float32(140), modalH-276)
-
-	shadowCol := ui.RGBA(17, 19, 24, 0.24)
-	if t.Dark {
-		shadowCol = ui.RGBA(0, 0, 0, 0.55)
+func (a *App) whatsNewModal() {
+	c := ui.Current()
+	size := c.Size()
+	ws := a.whatsNewSig()
+	ui.Watch(ws.open.Get, func(now, _ bool) {
+		a.whatsNew.open = now
+	})
+	closeModal := func() {
+		a.whatsNew.open = false
+		ws.open.Set(false)
 	}
 
-	ver := formatUpdateVersion(a.whatsNew.version)
-	if ver == "" {
-		ver = formatUpdateVersion(a.currentAppVersion())
-	}
-	prevVer := formatUpdateVersion(a.whatsNew.prevVersion)
+	modalW := func() float32 { return min(float32(560), max(float32(360), size.Get().Width-48)) }
+	modalH := func() float32 { return min(float32(610), max(float32(340), size.Get().Height-56)) }
+	notesMaxH := func() float32 { return max(float32(140), modalH()-276) }
 
-	title := trf("已更新至 %s", ver)
-	if a.whatsNew.manual {
-		title = trf("%s 更新日志", ver)
+	ver := func() string {
+		if v := formatUpdateVersion(ws.version.Get()); v != "" {
+			return v
+		}
+		return formatUpdateVersion(a.currentAppVersion())
 	}
-	primaryLabel := tr("开始使用")
-	if a.whatsNew.manual {
-		primaryLabel = tr("关闭")
+	prevVer := func() string { return formatUpdateVersion(ws.prevVersion.Get()) }
+	title := func() string {
+		if ws.manual.Get() {
+			return trf("%s 更新日志", ver())
+		}
+		return trf("已更新至 %s", ver())
+	}
+	primaryLabel := func() string {
+		if ws.manual.Get() {
+			return tr("关闭")
+		}
+		return tr("开始使用")
 	}
 
-	marginDialog(c, &a.whatsNew.open, motionDimAlpha, func(_, panel ui.Element) {
-		panel.Width(modalW).MaxHeight(modalH).Padding(0).Gap(0).Radius(12).
-			Background(t.Background).Border(1, m.SeparatorStrong).
-			Shadow(0, 12, 32, 0, shadowCol).Label(title)
+	marginDialog(ws.open, motionDimAlpha, func(_, panel ui.Element) {
+		panel.Style(updateModalLook, s.Width(modalW), s.MaxHeight(modalH)).Label(title)
 
-		ui.Column(c).FillWidth().Children(func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			// 1. Header：官方 Gotero 图标 + 宋体标题 + 「已更新」徽章 + 版本跃迁行 + 关闭按钮
-			ui.Row(c).FillWidth().Padding(18, 20, 14, 20).Gap(12).AlignItems(ui.Start).
-				BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
-				ui.Image(c, goteroAppIconBitmap()).Size(44, 44).Radius(10).Fit(ui.Contain).Shrink(0).Label("gotero")
+			ui.Row().Style(s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12), s.Align(s.Start),
+				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
+				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("gotero")
 
-				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, title).Font(settingsTitleFont).FontSize(17).FontWeight(600).LineHeight(1.25).TextColor(t.Text).SingleLine()
-						if !a.whatsNew.manual {
-							ui.Box(c).Padding(2, 7).Radius(999).Background(m.OK.Alpha(0.12)).Border(1, m.OK.Alpha(0.30)).Children(func() {
-								ui.Text(c, tr("已更新")).FontSize(10.5).FontWeight(500).TextColor(m.OK).SingleLine()
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(title).Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600), s.LineHeight(1.25), s.TextColor(s.Palette.Text), s.SingleLine(true))
+						ui.Show(func() bool { return !ws.manual.Get() }, func() {
+							ui.Box().Style(s.Padding(2, 7), s.Radius(999), s.Background(marginStyle.OK.Alpha(0.12)),
+								s.BorderWidth(1), s.BorderColor(marginStyle.OK.Alpha(0.30))).Children(func() {
+								ui.Text(tr("已更新")).Style(updateBadgeText, s.FontWeight(500), s.TextColor(marginStyle.OK))
 							})
-						}
+						})
 					})
 
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-						if prevVer != "" && ver != "" {
-							ui.Text(c, prevVer).FontSize(12).TextColor(m.InkTertiary).Strikethrough().SingleLine()
-							ui.Text(c, "→").FontSize(12).TextColor(m.InkTertiary).SingleLine()
-							ui.Text(c, ver).FontSize(12).FontWeight(600).TextColor(m.OK).SingleLine()
-						} else if ver != "" {
-							ui.Text(c, ver).FontSize(12).FontWeight(600).TextColor(t.Accent).SingleLine()
-						}
-						if a.whatsNew.date != "" {
-							ui.Text(c, "·").FontSize(12).TextColor(m.InkTertiary).SingleLine()
-							ui.Text(c, trf("%s 发布", a.whatsNew.date)).FontSize(12).TextColor(t.TextMuted).SingleLine()
-						}
+					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+						ui.Show(func() bool { return prevVer() != "" && ver() != "" }, func() {
+							ui.Text(prevVer).Style(updateMetaText, s.TextColor(marginStyle.InkTertiary), s.Strikethrough(true))
+							ui.Text("→").Style(updateMetaText, s.TextColor(marginStyle.InkTertiary))
+							ui.Text(ver).Style(updateMetaText, s.FontWeight(600), s.TextColor(marginStyle.OK))
+						}, func() {
+							ui.Show(func() bool { return ver() != "" }, func() {
+								ui.Text(ver).Style(updateMetaText, s.FontWeight(600), s.TextColor(s.Palette.Accent))
+							})
+						})
+						ui.Show(func() bool { return ws.date.Get() != "" }, func() {
+							ui.Text("·").Style(updateMetaText, s.TextColor(marginStyle.InkTertiary))
+							ui.Text(func() string { return trf("%s 发布", ws.date.Get()) }).Style(updateMetaText, s.TextColor(s.Palette.TextMuted))
+						})
 					})
 				})
 
-				closeBtn := ui.ButtonBase(c.Key("whats-new-close")).Padding(4).Radius(6).Label(tr("关闭")).Tooltip(tr("关闭"))
-				if closeBtn.Hovered() {
-					closeBtn.Background(t.SurfaceHover)
-				}
-				closeBtn.Children(func() {
-					ui.Icon(c, icons.Get("x")).FontSize(14).TextColor(t.TextMuted)
+				ui.ButtonBase().Key("whats-new-close").
+					Style(s.Padding(4), s.Radius(6), s.TextColor(s.Palette.TextMuted), hoverFade(s.Background(s.Palette.SurfaceHover))).
+					Label(tr("关闭")).Tooltip(tr("关闭")).OnClick(closeModal).Children(func() {
+					ui.Icon(icons.Get("x")).Style(s.FontSize(14))
 				})
-				if closeBtn.Clicked() {
-					a.whatsNew.open = false
-				}
 			})
 
 			// 2. Body：结构化更新日志 + 底部社区支持条（Star / 提 Issue）
-			ui.Column(c).FillWidth().Padding(14, 20, 14, 20).Gap(11).Children(func() {
-				renderUpdateChangelog(c, "whats-new-cl", a.whatsNew.notes, notesMaxH)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 14, 20), s.Gap(11)).Children(func() {
+				renderUpdateChangelog(ws.notes.Get, notesMaxH)
 
-				ui.Row(c).FillWidth().Padding(9, 12).Gap(12).Radius(9).AlignItems(ui.Center).
-					Background(m.Margin).Border(1, m.Separator).Children(func() {
-					ui.Text(c, tr("Gotero 开源免费，欢迎支持或反馈")).FontSize(12.5).TextColor(m.InkSecondary).Grow(1).Shrink(1).MinWidth(0)
+				ui.Row().Style(s.Width(s.Fill), s.Padding(9, 12), s.Gap(12), s.Radius(9), s.Align(s.Center),
+					s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
+					ui.Text(tr("Gotero 开源免费，欢迎支持或反馈")).Style(s.FontSize(12.5), s.TextColor(marginStyle.InkSecondary), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-						if whatsNewCommunityButton(c, "whats-new-star", "star", m.Warn, tr("给个 Star"), goteroRepoURL).Clicked() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+						whatsNewCommunityButton("whats-new-star", "star", marginStyle.Warn, tr("给个 Star"), goteroRepoURL, func() {
 							a.openInBrowser(goteroRepoURL)
-						}
-						if whatsNewCommunityButton(c, "whats-new-issue", "message-square-text", m.InkSecondary, tr("提 Issue"), goteroIssuesURL).Clicked() {
+						})
+						whatsNewCommunityButton("whats-new-issue", "message-square-text", marginStyle.InkSecondary, tr("提 Issue"), goteroIssuesURL, func() {
 							a.openInBrowser(goteroIssuesURL)
-						}
+						})
 					})
 				})
 			})
 
 			// 3. Footer：左侧完整更新日志外链，右侧开始使用
-			ui.Row(c).FillWidth().Padding(12, 20, 14, 20).Gap(8).AlignItems(ui.Center).
-				Background(m.Margin).BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-				relBtn := ui.ButtonBase(c.Key("whats-new-releases")).Height(26).Padding(0, 8).Gap(4).Radius(6).
-					AlignItems(ui.Center).Justify(ui.Center).Label(tr("完整更新日志")).Tooltip(goteroReleasesURL)
-				relFg := t.TextMuted
-				if relBtn.Hovered() {
-					relBtn.Background(t.SurfaceHover)
-					relFg = t.Text
-				}
-				hoverFade(relBtn, relBtn.Hovered())
-				relBtn.Children(func() {
-					ui.Text(c, tr("完整更新日志")).FontSize(12).FontWeight(500).TextColor(relFg).SingleLine()
-					ui.Icon(c, icons.Get("arrow-up-right")).FontSize(12).TextColor(relFg).Shrink(0)
-				})
-				if relBtn.Clicked() {
-					a.openInBrowser(goteroReleasesURL)
-				}
+			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20, 14, 20), s.Gap(8), s.Align(s.Center),
+				s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
+				ui.ButtonBase().Key("whats-new-releases").
+					Style(s.Height(26), s.Padding(0, 8), s.Gap(4), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+						s.TextColor(s.Palette.TextMuted),
+						hoverFade(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))).
+					Label(tr("完整更新日志")).Tooltip(goteroReleasesURL).
+					OnClick(func() { a.openInBrowser(goteroReleasesURL) }).
+					Children(func() {
+						ui.Text(tr("完整更新日志")).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true))
+						ui.Icon(icons.Get("arrow-up-right")).Style(s.FontSize(12), s.NoShrink(true))
+					})
 
-				ui.Spacer(c)
+				ui.Spacer()
 
-				if ui.PrimaryButton(c.Key("whats-new-start"), primaryLabel).Clicked() {
-					a.whatsNew.open = false
-				}
+				ui.PrimaryButton(primaryLabel).Key("whats-new-start").OnClick(closeModal)
 			})
 		})
 	})
 }
 
-func whatsNewCommunityButton(c *ui.Context, key, iconName string, iconCol ui.Color, label, tooltip string) ui.Element {
-	t := c.Theme()
-	b := ui.Button(c.Key(key), "").Height(28).Padding(0, 11).Gap(6).Radius(6).
-		AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
-		Label(label).Tooltip(tooltip)
-	b.Children(func() {
-		ui.Icon(c, icons.Get(iconName)).FontSize(13).TextColor(iconCol).Shrink(0)
-		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine()
-	})
-	return b
+func whatsNewCommunityButton(key, iconName string, iconCol s.Color, label, tooltip string, onClick func()) {
+	ui.Button("").Key(key).
+		Style(s.Height(28), s.Padding(0, 11), s.Gap(6), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).
+		Label(label).Tooltip(tooltip).OnClick(onClick).
+		Children(func() {
+			ui.Icon(icons.Get(iconName)).Style(s.FontSize(13), s.TextColor(iconCol), s.NoShrink(true))
+			ui.Text(label).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true))
+		})
 }

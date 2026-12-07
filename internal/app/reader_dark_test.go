@@ -51,7 +51,7 @@ func themedReader(t *testing.T, prefs themePrefs) (*nativeReader, *ui.Tester, *r
 	})
 	r.dispose = done
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	return r, tt, st
 }

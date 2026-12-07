@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func writeCustomTranslator(t *testing.T, dir, name string) string {
@@ -56,15 +59,16 @@ func TestResetTranslatorsRestoresBundledCopy(t *testing.T) {
 }
 func TestSettingsResetTranslatorsAsksFirst(t *testing.T) {
 	a, tt := settingsTester(t)
-	a.set.pane = paneAdvanced
-	tt.Frame()
+	st2cGoto(tt, a, paneAdvanced, "")
+	tt.Scroll(ui.Point{X: 470, Y: 400}, 0, 400)
+	st2cSettle(tt, 2)
 	mine := writeCustomTranslator(t, filepath.Join(a.dir, "translators"), "Mine.js")
 
 	if err := tt.Click("重置识别规则…"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.set.trAsk {
+	if !a.setSig().trAsk.Peek() {
 		t.Fatal("点重置没有先问确认")
 	}
 	if !tt.HasText("所有新增或修改过的识别规则都将丢失。") {
@@ -77,7 +81,7 @@ func TestSettingsResetTranslatorsAsksFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.set.trAsk {
+	if a.setSig().trAsk.Peek() {
 		t.Fatal("取消后确认框没有关闭")
 	}
 	if _, err := os.Stat(mine); err != nil {
@@ -95,23 +99,33 @@ func TestSettingsResetTranslatorsAsksFirst(t *testing.T) {
 	if err := tt.Click("重置识别规则"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.set.trBusy {
+	if !a.setSig().trBusy.Peek() {
 		t.Fatal("确认后没有开始重置")
 	}
 	<-ran
-	a.settle()
-	<-done
+	deadline := time.After(10 * time.Second)
+	for finished := false; !finished; {
+		drainV1UI(a)
+		select {
+		case <-done:
+			finished = true
+		case <-deadline:
+			t.Fatal("重置一直没结束")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
 	tt.Frame()
-	if a.set.trBusy {
+	if a.setSig().trBusy.Peek() {
 		t.Fatal("重置一直没结束")
 	}
 	if _, err := os.Stat(mine); !os.IsNotExist(err) {
 		t.Fatalf("确认后自定义转换器还在：%v", err)
 	}
-	if !strings.HasSuffix(a.set.trMsg, "条识别规则") {
-		t.Fatalf("重置结果 %q", a.set.trMsg)
+	msg := a.setSig().trMsg.Peek()
+	if !strings.HasSuffix(msg, "条识别规则") {
+		t.Fatalf("重置结果 %q", msg)
 	}
-	if !tt.HasText(a.set.trMsg) {
-		t.Fatalf("设置页没有显示 %q：%v", a.set.trMsg, tt.Texts())
+	if !tt.HasText(msg) {
+		t.Fatalf("设置页没有显示 %q：%v", msg, tt.Texts())
 	}
 }

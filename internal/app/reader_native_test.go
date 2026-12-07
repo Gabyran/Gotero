@@ -6,14 +6,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/connector"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
+	"gotero/internal/plugin"
 	"gotero/internal/reader"
+	"gotero/internal/store"
+	"gotero/internal/sync"
 )
 
 func demoNative(t *testing.T, pages int) (*nativeReader, *reader.MemoryAnnotations) {
@@ -44,10 +49,10 @@ func settle(tt *ui.Tester, rounds int) {
 
 func TestNativeReaderScrollsAndCancels(t *testing.T) {
 	r, _ := demoNative(t, 100)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	first := r.currentPage()
-	tt.Wheel(600, 400, 0, 900)
+	tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 900, false, 0)
 	settle(tt, 6)
 	if r.currentPage() <= first {
 		t.Fatalf("page did not advance: %d", r.currentPage())
@@ -64,8 +69,9 @@ func TestNativeReaderScrollsAndCancels(t *testing.T) {
 }
 
 func TestNativeReaderSelectionAndHighlight(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNative(t, 12)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
 	r.relayout(r.viewW)
 	box := r.layout.Pages[0]
@@ -73,9 +79,9 @@ func TestNativeReaderSelectionAndHighlight(t *testing.T) {
 	originY := r.canvasY + box.Y - r.scroll
 	x0 := originX + 74
 	y0 := originY + box.Points.H*0.09
-	tt.Press(x0, y0)
-	tt.Move(x0+320, y0+40)
-	tt.Release(x0+320, y0+40)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x0 + 320, Y: y0 + 40})
+	tt.Release(ui.Point{X: x0 + 320, Y: y0 + 40})
 	settle(tt, 3)
 	if r.sel.Empty() {
 		t.Fatalf("nothing selected: %+v", r.sel)
@@ -115,6 +121,7 @@ func TestNativeReaderSelectionAndHighlight(t *testing.T) {
 }
 
 func TestNativeReaderAnnotationsRoundTrip(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNative(t, 6)
 	rects := []pdfapi.Rect{{X0: 72, Y0: 200, X1: 400, Y1: 212}}
 	a := nreader.Annotation{
@@ -156,7 +163,7 @@ func absDiff(a, b float32) float32 {
 
 func TestNativeReaderSearchAndJump(t *testing.T) {
 	r, _ := demoNative(t, 10)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 12)
 	r.query = "native"
 	r.runSearch()
@@ -181,12 +188,12 @@ func TestNativeReaderMemoryBounded(t *testing.T) {
 		t.Skip("这条按进程 RSS 断言，和同进程里跑的性能测试冲突")
 	}
 	r, _ := demoNative(t, 100)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
 	base := rssMB()
 	peak := base
 	for i := 0; i < 120; i++ {
-		tt.Wheel(600, 400, 0, 700)
+		tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 700, false, 0)
 		tt.Frame()
 		if m := rssMB(); m > peak {
 			peak = m
@@ -204,8 +211,9 @@ func TestNativeReaderMemoryBounded(t *testing.T) {
 }
 
 func TestNativeReaderInkAndImageRegion(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNative(t, 8)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
 	r.relayout(r.viewW)
 	box := r.layout.Pages[0]
@@ -215,10 +223,10 @@ func TestNativeReaderInkAndImageRegion(t *testing.T) {
 	r.tool = toolInk
 	x0 := originX + 120
 	y0 := originY + 300
-	tt.Press(x0, y0)
-	tt.Move(x0+60, y0+30)
-	tt.Move(x0+120, y0+10)
-	tt.Release(x0+120, y0+10)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x0 + 60, Y: y0 + 30})
+	tt.MoveTo(ui.Point{X: x0 + 120, Y: y0 + 10})
+	tt.Release(ui.Point{X: x0 + 120, Y: y0 + 10})
 	settle(tt, 3)
 	if len(r.annots) != 1 || r.annots[0].Type != nreader.TypeInk {
 		t.Fatalf("ink annotation missing: %+v", r.annots)
@@ -238,9 +246,9 @@ func TestNativeReaderInkAndImageRegion(t *testing.T) {
 	r.tool = toolImage
 	x1 := originX + 100
 	y1 := originY + 500
-	tt.Press(x1, y1)
-	tt.Move(x1+160, y1+90)
-	tt.Release(x1+160, y1+90)
+	tt.Press(ui.Point{X: x1, Y: y1}, 0)
+	tt.MoveTo(ui.Point{X: x1 + 160, Y: y1 + 90})
+	tt.Release(ui.Point{X: x1 + 160, Y: y1 + 90})
 	settle(tt, 3)
 	if len(r.annots) != 2 {
 		t.Fatalf("image annotation missing: %+v", r.annots)
@@ -256,6 +264,7 @@ func TestNativeReaderInkAndImageRegion(t *testing.T) {
 }
 
 func TestNativeReaderRecolorActiveAnnotation(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNative(t, 4)
 	rects := []pdfapi.Rect{{X0: 72, Y0: 100, X1: 300, Y1: 112}}
 	a := nreader.Annotation{Key: "COLOR001", Type: nreader.TypeHighlight, Page: 0, PageLabel: "1", Rects: rects, Color: "#ffd400"}
@@ -265,7 +274,7 @@ func TestNativeReaderRecolorActiveAnnotation(t *testing.T) {
 	}
 	r.loadAnnotations()
 	r.active = "COLOR001"
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	if err := tt.Click("当前颜色"); err != nil {
 		t.Fatal(err)
@@ -282,6 +291,7 @@ func TestNativeReaderRecolorActiveAnnotation(t *testing.T) {
 }
 
 func TestNativeReaderKeepsForeignAnnotationFormats(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNative(t, 6)
 	ctx := context.Background()
 	foreign := []struct {
@@ -389,6 +399,7 @@ func seedAnnot(t *testing.T, r *nativeReader, st annotStore, key, text, comment,
 }
 
 func TestNativeReaderSetTagsCleansAndSaves(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNativeCounting(t, 4)
 	seedAnnot(t, r, st, "TAG00001", "a quoted line", "", "")
 	r.loadAnnotations()
@@ -413,6 +424,7 @@ func TestNativeReaderSetTagsCleansAndSaves(t *testing.T) {
 }
 
 func TestNativeReaderReloadKeepsCommentAndTags(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNativeCounting(t, 4)
 	seedAnnot(t, r, st, "KEEP0001", "a quoted line", "", "")
 	r.loadAnnotations()
@@ -435,13 +447,15 @@ func TestNativeReaderReloadKeepsCommentAndTags(t *testing.T) {
 }
 
 func TestNativeReaderAnnotationSearchMatchesTags(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNative(t, 4)
 	seedAnnot(t, r, st, "SRCH0001", "alpha line", "", "novela")
 	seedAnnot(t, r, st, "SRCH0002", "beta line", "", "poema")
 	r.loadAnnotations()
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	r.annotQ = "novela"
+	r.changed()
 	settle(tt, 3)
 	if !tt.HasText("alpha line") {
 		t.Fatalf("tagged annotation filtered out: %v", tt.Texts())
@@ -452,11 +466,12 @@ func TestNativeReaderAnnotationSearchMatchesTags(t *testing.T) {
 }
 
 func TestNativeReaderEditsCommentAndTagsInCard(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNativeCounting(t, 4)
 	seedAnnot(t, r, st, "EDIT0001", "a quoted line", "旧评论", "")
 	r.loadAnnotations()
 	r.active = "EDIT0001"
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	if err := tt.Click("批注评论"); err != nil {
 		t.Fatal(err)
@@ -502,12 +517,13 @@ func TestNativeReaderEditsCommentAndTagsInCard(t *testing.T) {
 }
 
 func TestNativeReaderCommentCommitsOnBlur(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNativeCounting(t, 4)
 	seedAnnot(t, r, st, "BLUR0001", "a quoted line", "", "")
 	seedAnnot(t, r, st, "BLUR0002", "another line", "", "")
 	r.loadAnnotations()
 	r.active = "BLUR0001"
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	if err := tt.Click("批注评论"); err != nil {
 		t.Fatal(err)
@@ -535,23 +551,26 @@ func TestNativeReaderCommentCommitsOnBlur(t *testing.T) {
 }
 
 func TestNativeReaderCardEditingRespectsReadOnlyAndExternal(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNativeCounting(t, 4)
 	seedAnnot(t, r, st, "EXT00001", "from the file", "", "")
 	r.loadAnnotations()
 	r.active = "EXT00001"
 	r.annots[0].External = true
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	if _, ok := tt.Find("批注评论"); ok {
 		t.Fatal("external annotation shows a comment field")
 	}
 	r.annots[0].External = false
 	r.opts.ReadOnly = true
+	r.changed()
 	settle(tt, 3)
 	if _, ok := tt.Find("添加标签"); ok {
 		t.Fatal("read-only reader shows a tag field")
 	}
 	r.opts.ReadOnly = false
+	r.changed()
 	settle(tt, 3)
 	if _, ok := tt.Find("批注评论"); !ok {
 		t.Fatal("editable annotation lacks a comment field")
@@ -562,5 +581,213 @@ func TestNativeReaderCardEditingRespectsReadOnlyAndExternal(t *testing.T) {
 	r.addTag("EXT00001", "poema")
 	if st.saves != saves+1 {
 		t.Fatalf("saves = %d, want %d", st.saves, saves+1)
+	}
+}
+
+const rdUserURI = "http://zotero.org/users/7654321"
+
+func needsAnnotCore(t *testing.T) {
+	t.Helper()
+}
+
+func rdFixtureStore(t *testing.T, path string, n int) *store.Store {
+	t.Helper()
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Exec(`INSERT OR IGNORE INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	lib := sync.Library{Type: sync.UserLibrary, ID: 1}
+	for i := 1; i <= n; i++ {
+		parent := map[string]any{
+			"itemType": "book",
+			"title":    fmt.Sprintf("Libro %d", i),
+			"date":     "2016",
+			"creators": []any{map[string]any{"creatorType": "author", "firstName": "Ana", "lastName": "Ondarre"}},
+		}
+		pk := fmt.Sprintf("ITEM%04d", i)
+		if err := st.PutObject(ctx, lib, sync.TypeItem, &sync.Object{Key: pk, Version: 1, Synced: true, Data: parent}); err != nil {
+			t.Fatal(err)
+		}
+		att := map[string]any{"itemType": "attachment", "parentItem": pk, "linkMode": "imported_file", "contentType": "application/pdf", "filename": fmt.Sprintf("libro%d.pdf", i)}
+		if err := st.PutObject(ctx, lib, sync.TypeItem, &sync.Object{Key: fmt.Sprintf("ATT%05d", i), Version: 1, Synced: true, Data: att}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st
+}
+
+func rdDemoReaderFor(t *testing.T, st *store.Store, key string, pages int, annots annotStore) *nativeReader {
+	t.Helper()
+	doc, err := pdfapi.Demo{Pages: pages, Title: "Native PDF rendering"}.Open(context.Background(), bytes.NewReader(nil), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if annots == nil {
+		annots = reader.NewMemoryAnnotations()
+	}
+	return newNativeReader(doc, nativeOptions{
+		Key:         key,
+		Title:       key,
+		Author:      "Gabi",
+		Store:       annots,
+		ViewState:   st,
+		LibraryID:   1,
+		LibraryType: "user",
+		SharedLimit: true,
+		Notes:       st,
+		LibraryURI:  rdUserURI,
+	})
+}
+
+func rdTabsApp(t *testing.T, n int) (*App, []int64) {
+	t.Helper()
+	needsAnnotCore(t)
+	st := rdFixtureStore(t, filepath.Join(t.TempDir(), "gotero.db"), n)
+	t.Cleanup(func() { st.Close() })
+	cfg := t.TempDir()
+	host, err := plugin.NewHost(filepath.Join(cfg, "plugins.toml"), filepath.Join(cfg, "plugins"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(host.Close)
+	a := &App{dir: cfg, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a.load()
+	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
+		return rdDemoReaderFor(t, st, tab.key, 12, nil), nil
+	}
+	t.Cleanup(a.closeAllTabs)
+	var ids []int64
+	for i := 1; i <= n; i++ {
+		ids = append(ids, itemID(t, st, fmt.Sprintf("ATT%05d", i)))
+	}
+	return a, ids
+}
+
+func rdSelectDemoText(t *testing.T, r *nativeReader, tt *ui.Tester) {
+	t.Helper()
+	r.relayout(r.viewW)
+	box := r.layout.Pages[0]
+	originX := r.canvasX + box.X - r.scrollX
+	originY := r.canvasY + box.Y - r.scroll
+	x0 := originX + 74
+	y0 := originY + box.Points.H*0.09*r.zoom
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x0 + 320, Y: y0 + 40})
+	tt.Release(ui.Point{X: x0 + 320, Y: y0 + 40})
+	settle(tt, 3)
+	if r.sel.Empty() {
+		t.Fatal("nothing selected")
+	}
+}
+
+func rdDragSelectFirstLine(t *testing.T, tt *ui.Tester, r *nativeReader) {
+	t.Helper()
+	page, err := r.tl.Page(context.Background(), 0)
+	if err != nil || len(page.Chars) == 0 {
+		t.Skipf("no text on page 0: %v", err)
+	}
+	line := page.Chars[0].Line
+	rect := page.Chars[0].Rect
+	for _, ch := range page.Chars {
+		if ch.Line == line {
+			rect = rect.Union(ch.Rect)
+		}
+	}
+	pane := r.panes[0]
+	box := pane.layout.Pages[0]
+	dr := pane.layout.DisplayRect(box, rect)
+	y := pane.canvasY + box.Y - pane.scroll + dr.Y0 + dr.H()/2
+	x0 := pane.canvasX + box.X - pane.scrollX + dr.X0 + 2
+	x1 := x0 + dr.W() - 4
+	tt.Press(ui.Point{X: x0, Y: y}, 0)
+	settle(tt, 1)
+	for _, f := range []float32{0.3, 0.6, 1} {
+		tt.MoveTo(ui.Point{X: x0 + (x1-x0)*f, Y: y})
+	}
+	settle(tt, 2)
+	tt.Release(ui.Point{X: x1, Y: y})
+	settle(tt, 3)
+	if r.sel.Empty() {
+		t.Fatalf("the drag did not select text at %v,%v", x0, y)
+	}
+}
+
+func rdWaitActivePage(tt *ui.Tester, a *App, limit time.Duration) bool {
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if r := a.activeReader(); r != nil && r.layout != nil && r.bmps[r.pageRequest(r.currentPage()).Key()] != nil {
+			return true
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return false
+}
+
+func rdDrawInk(t *testing.T, r *nativeReader, tt *ui.Tester, x0, y0 float32) {
+	t.Helper()
+	r.tool = toolInk
+	r.changed()
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	for _, dx := range []float32{20, 40, 60, 80, 100, 120} {
+		tt.MoveTo(ui.Point{X: x0 + dx, Y: y0})
+	}
+	tt.Release(ui.Point{X: x0 + 120, Y: y0})
+	settle(tt, 2)
+	if len(r.annots) != 1 || r.annots[0].Type != nreader.TypeInk {
+		t.Fatalf("ink missing: %+v", r.annots)
+	}
+}
+
+func rdLinkedAttachment(t *testing.T, a *App, parent connector.Item, ct, path string) int64 {
+	t.Helper()
+	saved, err := a.st.SaveItems(context.Background(), 1, []connector.ItemData{{
+		ItemType:    "attachment",
+		ParentItem:  parent.Key,
+		Title:       "PDF",
+		LinkMode:    "linked_file",
+		ContentType: ct,
+		Extra:       map[string]any{"path": path},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.refreshLibrary(0)
+	return savedItemID(t, a, saved[0].Key)
+}
+
+func rdNoteApp(t *testing.T) (*App, *nativeReader, *store.Store) {
+	t.Helper()
+	needsAnnotCore(t)
+	st := rdFixtureStore(t, filepath.Join(t.TempDir(), "gotero.db"), 1)
+	t.Cleanup(func() { st.Close() })
+	a := &App{st: st}
+	r := rdDemoReaderFor(t, st, "ATT00001", 4, nil)
+	r.opts.NoteDB = st
+	r.opts.NoteHub = a.noteHub()
+	r.opts.OnNoteSaved = a.noteSaved
+	t.Cleanup(r.close)
+	r.notes.open = true
+	r.setContextTab(paneNotes)
+	return a, r, st
+}
+
+func rdOpenFreshNote(t *testing.T, r *nativeReader, tt *ui.Tester) {
+	t.Helper()
+	settle(tt, 3)
+	if err := tt.Click("新建笔记"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if err := tt.Click("添加条目笔记"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 3)
+	if r.ned == nil {
+		t.Fatalf("note not open: %s", r.status)
 	}
 }

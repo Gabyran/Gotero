@@ -9,11 +9,24 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/reader"
 	"gotero/internal/store"
 )
+
+type notesHubSignals struct {
+	rev         *ui.Signal[int]
+	query       *ui.Signal[string]
+	scope       *ui.Signal[string]
+	kind        *ui.Signal[string]
+	color       *ui.Signal[string]
+	tag         *ui.Signal[string]
+	since       *ui.Signal[string]
+	chosenCount *ui.Signal[int]
+	msg         *ui.Signal[string]
+}
 
 type notesHubState struct {
 	win    *mygo.Window
@@ -29,6 +42,75 @@ type notesHubState struct {
 	query string
 
 	tags []string
+	sigs *notesHubSignals
+}
+
+func (h *notesHubState) sig() *notesHubSignals {
+	if h.sigs == nil {
+		scope := h.scope
+		if scope == "" {
+			scope = hubScopeOptions[0]
+		}
+		kind := h.kind
+		if kind == "" {
+			kind = hubKindOptions[0]
+		}
+		since := h.since
+		if since == "" {
+			since = hubSinceOptions[0]
+		}
+		tag := h.tag
+		if tag == "" {
+			tag = tr("全部标签")
+		}
+		h.sigs = &notesHubSignals{
+			rev:         ui.NewSignal(0),
+			query:       ui.NewSignal(h.query),
+			scope:       ui.NewSignal(scope),
+			kind:        ui.NewSignal(kind),
+			color:       ui.NewSignal(h.color),
+			tag:         ui.NewSignal(tag),
+			since:       ui.NewSignal(since),
+			chosenCount: ui.NewSignal(h.countChosen()),
+			msg:         ui.NewSignal(h.msg),
+		}
+	}
+	return h.sigs
+}
+
+func (h *notesHubState) countChosen() int {
+	n := 0
+	for _, r := range h.rows {
+		if h.chosen[hubRowKey(r)] {
+			n++
+		}
+	}
+	return n
+}
+
+func (h *notesHubState) syncSignals() {
+	if h.sigs == nil {
+		return
+	}
+	h.sigs.query.Set(h.query)
+	if h.scope != "" {
+		h.sigs.scope.Set(h.scope)
+	}
+	if h.kind != "" {
+		h.sigs.kind.Set(h.kind)
+	}
+	h.sigs.color.Set(h.color)
+	tag := h.tag
+	if tag == "" {
+		tag = tr("全部标签")
+	}
+	h.sigs.tag.Set(tag)
+	if h.since != "" {
+		h.sigs.since.Set(h.since)
+	}
+	h.sigs.chosenCount.Set(h.countChosen())
+	h.sigs.msg.Set(h.msg)
+	bumpRev(h.sigs.rev)
 }
 
 var hubScopeOptions = []string{"整个文库", "当前条目"}
@@ -68,33 +150,31 @@ func (a *App) openNotesHub() {
 	h.win.Focus()
 }
 
-func (a *App) notesHubButton(c *ui.Context) {
-	if !a.notesHubOn() {
-		return
-	}
-	t := c.Theme()
-	m := margin(t)
-	label := trCtx("toolbar", "笔记与批注")
-	b := ui.ButtonBase(c.Key("notes-hub")).Height(28).Padding(0, 11).Radius(6).AlignItems(ui.Center).
-		Background(m.Fill).Label(label).Tooltip(tr("集中查看所有笔记和批注"))
-	hovered := b.Hovered()
-	hoverFade(b, hovered)
-	if hovered {
-		b.Background(m.FillStrong)
-	}
-	b.Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(t.Text).SingleLine()
+func (a *App) notesHubButton() {
+	ui.Show(func() bool {
+		a.sig().prefsRev.Get()
+		return a.notesHubOn()
+	}, func() {
+		label := trCtx("toolbar", "笔记与批注")
+		ui.ButtonBase().Key("notes-hub").
+			Style(
+				s.Height(28), s.Padding(0, 11), s.Radius(6), s.Align(s.Center),
+				s.Background(marginStyle.Fill),
+				hoverFade(s.Background(marginStyle.FillStrong)),
+			).
+			Label(label).Tooltip(tr("集中查看所有笔记和批注")).
+			OnClick(a.openNotesHub).
+			Children(func() {
+				ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true))
+			})
 	})
-	if b.Clicked() {
-		a.openNotesHub()
-	}
 }
 
 func (a *App) hubReload() {
 	h := &a.hub
 	f := store.HubFilter{Library: a.hubLibrary(), Query: h.query}
 	if h.scope == hubScopeOptions[1] {
-		id := a.selID
+		id := a.sig().selID.Peek()
 		if k, ok := a.kid[id]; ok && k.Parent != 0 {
 			id = k.Parent
 		}
@@ -136,134 +216,146 @@ func (a *App) hubReload() {
 	if err != nil {
 		h.msg = tr("读取失败：") + err.Error()
 		h.rows = nil
+		h.syncSignals()
 		return
 	}
 	h.rows = rows
 	h.msg = ""
-	if h.win != nil {
-		h.win.Invalidate()
-	}
+	h.syncSignals()
 }
 
 func (a *App) hubLibrary() int {
 	return a.userLib(context.Background())
 }
 
-func (a *App) notesHubView(c *ui.Context) {
-	t := a.styledTheme(c.Theme())
-	c.SetTheme(t)
-	m := margin(t)
-	h := &a.hub
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Row(c).Shrink(0).Padding(14, 18, 8, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Get("notebook-pen")).FontSize(16).TextColor(t.TextMuted)
-			ui.Text(c, tr("笔记与批注")).Font(settingsTitleFont).FontSize(17).FontWeight(600)
-			ui.Text(c, trf("%d 条", len(h.rows))).FontSize(12).TextColor(t.TextMuted)
-			ui.Spacer(c)
-			q := ui.SearchField(c.Key("hub-query"), &h.query).Width(220).Placeholder(tr("搜索文字和批注")).Label(tr("搜索文字和批注"))
-			if q.Changed() {
-				a.hubReload()
-			}
+func (a *App) notesHubView() {
+	a.useTheme()
+	a.langScope(func() {
+		h := &a.hub
+		hs := h.sig()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Padding(14, 18, 8, 18), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("笔记与批注")).Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600))
+				ui.Text(func() string {
+					hs.rev.Get()
+					return trf("%d 条", len(h.rows))
+				}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.Spacer()
+				ui.SearchField(hs.query).Placeholder(tr("搜索文字和批注")).
+					Style(s.Width(220)).Label(tr("搜索文字和批注")).
+					OnChange(func() {
+						h.query = hs.query.Peek()
+						a.hubReload()
+					})
+			})
+			a.hubFilters()
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(marginStyle.Separator))
+			ui.ScrollView().Style(s.Grow(1), s.Padding(6, 14, 10, 14)).Children(func() {
+				a.hubList()
+			})
+			a.hubFooter()
 		})
-		a.hubFilters(c, t, m)
-		ui.Box(c).FillWidth().Height(1).Background(m.Separator)
-		ui.Scroll(c).Grow(1).Padding(6, 14, 10, 14).Children(func() {
-			a.hubList(c, t, m)
-		})
-		a.hubFooter(c, t, m)
 	})
 }
 
-func (a *App) hubFilters(c *ui.Context, t *ui.Theme, m *marginTokens) {
+func (a *App) hubFilters() {
 	h := &a.hub
-	changed := false
-	ui.Row(c).Shrink(0).Padding(2, 18, 10, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-		label := func(s string) { ui.Text(c, s).FontSize(11.5).TextColor(t.TextMuted).SingleLine() }
+	hs := h.sig()
+	ui.Row().Style(s.NoShrink(true), s.Padding(2, 18, 10, 18), s.Gap(8), s.Align(s.Center)).Children(func() {
+		label := func(lbl string) {
+			ui.Text(lbl).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		}
 		label(tr("范围"))
-		scope := h.scope
-		if marginSelect(c.Key("hub-scope"), &scope, hubScopeOptions).Width(90).Label(tr("范围")).Changed() {
-			h.scope, changed = scope, true
-		}
+		marginSelect(hs.scope, hubScopeOptions).Key("hub-scope").Style(s.Width(90)).Label(tr("范围")).
+			OnChange(func() {
+				h.scope = hs.scope.Peek()
+				a.hubReload()
+			})
 		label(tr("类型"))
-		kind := h.kind
-		if marginSelect(c.Key("hub-kind"), &kind, hubKindOptions).Width(78).Label(tr("类型")).Changed() {
-			h.kind, changed = kind, true
-		}
+		marginSelect(hs.kind, hubKindOptions).Key("hub-kind").Style(s.Width(78)).Label(tr("类型")).
+			OnChange(func() {
+				h.kind = hs.kind.Peek()
+				a.hubReload()
+			})
 		label(tr("颜色"))
-		a.hubColorFilter(c, t, m, &changed)
+		a.hubColorFilter()
 		label(tr("标签"))
 		tags := append([]string{tr("全部标签")}, h.tags...)
-		tag := h.tag
-		if tag == "" {
-			tag = tags[0]
-		}
-		if marginSelect(c.Key("hub-tag"), &tag, tags).Width(96).Label(tr("标签")).Changed() {
-			if tag == tags[0] {
-				tag = ""
-			}
-			h.tag, changed = tag, true
-		}
+		marginSelect(hs.tag, tags).Key("hub-tag").Style(s.Width(96)).Label(tr("标签")).
+			OnChange(func() {
+				v := hs.tag.Peek()
+				if v == tr("全部标签") {
+					v = ""
+				}
+				h.tag = v
+				a.hubReload()
+			})
 		label(tr("时间"))
-		since := h.since
-		if marginSelect(c.Key("hub-since"), &since, hubSinceOptions).Width(92).Label(tr("时间")).Changed() {
-			h.since, changed = since, true
-		}
+		marginSelect(hs.since, hubSinceOptions).Key("hub-since").Style(s.Width(92)).Label(tr("时间")).
+			OnChange(func() {
+				h.since = hs.since.Peek()
+				a.hubReload()
+			})
 	})
-	if changed {
-		a.hubReload()
-	}
 }
 
-func (a *App) hubColorFilter(c *ui.Context, t *ui.Theme, m *marginTokens, changed *bool) {
+func (a *App) hubColorFilter() {
 	h := &a.hub
-	curHex := ""
-	curLabel := tr("全部")
-	if h.color != "" {
-		curLabel = annotColorShown(h.color)
+	hs := h.sig()
+	colorHex := func(name string) string {
 		for _, cc := range reader.DefaultAnnotColors {
-			if cc.Name == h.color {
-				curHex = cc.Value
-				break
+			if cc.Name == name {
+				return cc.Value
 			}
 		}
+		return ""
 	}
-	b := ui.ButtonBase(c.Key("hub-color")).Height(28).Padding(0, 8).Radius(6).Gap(6).AlignItems(ui.Center).
-		Background(t.Surface).Border(1, t.Border).Label(tr("颜色"))
-	hovered := b.Hovered()
-	hoverFade(b, hovered)
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	b.Children(func() {
-		if curHex != "" {
-			ui.Box(c).Size(10, 10).Radius(999).Background(colorOf(curHex))
-		} else {
-			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-				for _, cc := range reader.DefaultAnnotColors[:min(4, len(reader.DefaultAnnotColors))] {
-					ui.Box(c).Size(8, 8).Radius(999).Background(colorOf(cc.Value))
+	ui.ButtonBase().Key("hub-color").
+		Style(
+			s.Height(28), s.Padding(0, 8), s.Radius(6), s.Gap(6), s.Align(s.Center),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			hoverFade(s.Background(s.Palette.SurfaceHover)),
+		).
+		Label(tr("颜色")).
+		PopoverMenuButton(func(menu *ui.Menu) {
+			menu.Item(tr("全部颜色")).Checked(h.color == "").OnClick(func() {
+				if h.color != "" {
+					h.color = ""
+					a.hubReload()
 				}
 			})
-		}
-		ui.Text(c, curLabel).FontSize(12).TextColor(t.Text).SingleLine()
-		ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(t.TextMuted)
-	})
-	b.PopoverMenuButton(func(menu *ui.Menu) {
-		if menu.Item(tr("全部颜色")).Checked(h.color == "").Chosen() {
-			if h.color != "" {
-				h.color = ""
-				*changed = true
+			menu.Separator()
+			for _, cc := range reader.DefaultAnnotColors {
+				cc := cc
+				menu.Item(annotColorShown(cc.Name)).Checked(h.color == cc.Name).OnClick(func() {
+					if h.color != cc.Name {
+						h.color = cc.Name
+						a.hubReload()
+					}
+				})
 			}
-		}
-		menu.Separator()
-		for _, cc := range reader.DefaultAnnotColors {
-			cc := cc
-			it := menu.Item(annotColorShown(cc.Name)).Checked(h.color == cc.Name)
-			if it.Chosen() && h.color != cc.Name {
-				h.color = cc.Name
-				*changed = true
-			}
-		}
-	})
+		}).
+		Children(func() {
+			ui.Show(func() bool { return colorHex(hs.color.Get()) != "" }, func() {
+				ui.Box().Style(s.Width(10), s.Height(10), s.Radius(999), s.Background(func() s.Color {
+					return colorOf(colorHex(hs.color.Get()))
+				}))
+			}, func() {
+				ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
+					for _, cc := range reader.DefaultAnnotColors[:min(4, len(reader.DefaultAnnotColors))] {
+						ui.Box().Style(s.Width(8), s.Height(8), s.Radius(999), s.Background(colorOf(cc.Value)))
+					}
+				})
+			})
+			ui.Text(func() string {
+				if name := hs.color.Get(); name != "" {
+					return annotColorShown(name)
+				}
+				return tr("全部")
+			}).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true))
+			ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		})
 }
 
 func (a *App) hubGroupMeta(groupID int64) string {
@@ -293,103 +385,120 @@ func (a *App) hubGroupMeta(groupID int64) string {
 	return year
 }
 
-func (a *App) hubList(c *ui.Context, t *ui.Theme, m *marginTokens) {
+func (a *App) hubList() {
 	h := &a.hub
-	if len(h.rows) == 0 {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, tr("这里还没有符合条件的笔记或批注")).FontSize(12.5).TextColor(t.TextMuted)
-		})
-		return
-	}
-	groupCounts := make(map[int64]int)
-	for _, r := range h.rows {
-		groupCounts[r.GroupID]++
-	}
-	last := int64(-1)
-	shown := 0
-	for _, r := range h.rows {
-		if shown >= 500 {
-			ui.Text(c, tr("只显示前 500 条，请用上面的筛选缩小范围")).FontSize(11.5).TextColor(t.TextMuted).Padding(6, 4)
-			break
-		}
-		shown++
-		if r.GroupID != last {
-			last = r.GroupID
-			title := strings.TrimSpace(r.GroupTitle)
-			if title == "" {
-				title = tr("(无标题条目)")
-			}
-			meta := a.hubGroupMeta(r.GroupID)
-			ui.Row(c).Padding(12, 6, 4, 6).Gap(8).AlignItems(ui.Baseline).Children(func() {
-				ui.Text(c, title).FontSize(13).FontWeight(600).SingleLine().Shrink(1)
-				if meta != "" {
-					ui.Text(c, meta).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(1)
-				}
-				ui.Spacer(c)
-				ui.Text(c, trf("%d 条", groupCounts[r.GroupID])).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(0)
+	hs := h.sig()
+	ui.DynamicOn(hs.rev.Get, func(int) {
+		if len(h.rows) == 0 {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("这里还没有符合条件的笔记或批注")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 			})
+			return
 		}
-		key := hubRowKey(r)
-		v := h.chosen[key]
-		ui.Row(c).Gap(6).AlignItems(ui.Start).Padding(1, 4).Children(func() {
-			ui.Checkbox(c.Key("hub-check-"+key), &v, "").Margin(6, 0, 0, 0).Label(tr("选择"))
-			if v != h.chosen[key] {
-				if v {
-					h.chosen[key] = true
-				} else {
-					delete(h.chosen, key)
-				}
+		groupCounts := make(map[int64]int)
+		for _, r := range h.rows {
+			groupCounts[r.GroupID]++
+		}
+		last := int64(-1)
+		shown := 0
+		for _, r := range h.rows {
+			if shown >= 500 {
+				ui.Text(tr("只显示前 500 条，请用上面的筛选缩小范围")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(6, 4))
+				break
 			}
-			row := ui.ButtonBase(c.Key("hub-row-"+key)).Padding(6, 8).Radius(6).Gap(10).Grow(1).MinWidth(0).
-				AlignItems(ui.Start).Label(hubRowLabel(r))
-			if v {
-				row.Background(m.Fill)
-			} else if row.Hovered() {
-				row.Background(t.SurfaceHover)
-			}
-			row.Children(func() {
-				if r.Kind == "annotation" {
-					ui.Box(c).Size(10, 10).Radius(999).Shrink(0).Background(colorOf(r.Color)).Margin(4, 0, 0, 0)
-				} else {
-					ui.Icon(c, icons.Get("notebook-pen")).FontSize(13).TextColor(t.TextMuted).Margin(2, 0, 0, 0).Shrink(0)
+			shown++
+			if r.GroupID != last {
+				last = r.GroupID
+				title := strings.TrimSpace(r.GroupTitle)
+				if title == "" {
+					title = tr("(无标题条目)")
 				}
-				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-					text, comment := strings.TrimSpace(r.Text), strings.TrimSpace(r.Comment)
-					if r.Kind == "note" {
-						text = strings.TrimSpace(r.Title)
-						if text == "" {
-							text = tr("笔记")
+				meta := a.hubGroupMeta(r.GroupID)
+				ui.Row().Style(s.Padding(12, 6, 4, 6), s.Gap(8), s.Align(s.Baseline)).Children(func() {
+					ui.Text(title).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true), s.Shrink(1))
+					if meta != "" {
+						ui.Text(meta).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1))
+					}
+					ui.Spacer()
+					ui.Text(trf("%d 条", groupCounts[r.GroupID])).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+				})
+			}
+			r := r
+			key := hubRowKey(r)
+			checked := ui.NewSignal(h.chosen[key])
+			hovered := ui.NewSignal(false)
+			ui.Row().Style(s.Gap(6), s.Align(s.Start), s.Padding(1, 4)).Children(func() {
+				ui.Checkbox(checked, "").Key("hub-check-"+key).Style(s.Margin(6, 0, 0, 0)).Label(tr("选择")).
+					OnChange(func() {
+						if h.chosen == nil {
+							h.chosen = map[string]bool{}
 						}
-					} else if text == "" {
-						text = annPlaceholder(r.Type)
-					}
-					ui.Text(c, text).FontSize(12.5).MaxLines(3)
-					if comment != "" && comment != text {
-						ui.Text(c, comment).FontSize(12).TextColor(m.Mark).MaxLines(2)
-					}
-					if len(r.Tags) > 0 {
-						ui.Text(c, strings.Join(r.Tags, " · ")).FontSize(11).TextColor(t.TextMuted).SingleLine()
-					}
-				})
-				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).Margin(1, 0, 0, 0).Children(func() {
-					if row.Hovered() && r.Kind == "annotation" && r.Attachment != 0 {
-						ui.Text(c, tr("跳到原文 ↗")).FontSize(11.5).TextColor(t.Accent).SingleLine()
-					}
-					metaParts := []string{hubKindLabel(r)}
-					if r.Kind == "annotation" && r.Page != "" {
-						metaParts = append(metaParts, trf("第 %s 页", r.Page))
-					}
-					if date := displayDate(r.Date); date != "" {
-						metaParts = append(metaParts, date)
-					}
-					ui.Text(c, strings.Join(metaParts, " · ")).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				})
+						if checked.Peek() {
+							h.chosen[key] = true
+						} else {
+							delete(h.chosen, key)
+						}
+						hs.chosenCount.Set(h.countChosen())
+					})
+				ui.ButtonBase().Key("hub-row-"+key).
+					Style(
+						s.Padding(6, 8), s.Radius(6), s.Gap(10), s.Grow(1), s.MinWidth(0), s.Align(s.Start),
+						s.Dynamic(func() s.Attr {
+							if checked.Get() {
+								return s.Background(marginStyle.Fill)
+							}
+							if hovered.Get() {
+								return s.Background(s.Palette.SurfaceHover)
+							}
+							return s.Attr{}
+						}),
+					).
+					Label(hubRowLabel(r)).
+					OnHover(func(in bool) { hovered.Set(in) }).
+					OnClick(func() { a.hubOpen(r) }).
+					Children(func() {
+						if r.Kind == "annotation" {
+							ui.Box().Style(s.Width(10), s.Height(10), s.Radius(999), s.NoShrink(true), s.Background(colorOf(r.Color)), s.Margin(4, 0, 0, 0))
+						} else {
+							ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+						}
+						ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+							text, comment := strings.TrimSpace(r.Text), strings.TrimSpace(r.Comment)
+							if r.Kind == "note" {
+								text = strings.TrimSpace(r.Title)
+								if text == "" {
+									text = tr("笔记")
+								}
+							} else if text == "" {
+								text = annPlaceholder(r.Type)
+							}
+							ui.Text(text).Style(s.FontSize(12.5), s.MaxLines(3))
+							if comment != "" && comment != text {
+								ui.Text(comment).Style(s.FontSize(12), s.TextColor(marginStyle.Mark), s.MaxLines(2))
+							}
+							if len(r.Tags) > 0 {
+								ui.Text(strings.Join(r.Tags, " · ")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+							}
+						})
+						ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Margin(1, 0, 0, 0)).Children(func() {
+							ui.Show(func() bool {
+								return hovered.Get() && r.Kind == "annotation" && r.Attachment != 0
+							}, func() {
+								ui.Text(tr("跳到原文 ↗")).Style(s.FontSize(11.5), s.TextColor(s.Palette.Accent), s.SingleLine(true))
+							})
+							metaParts := []string{hubKindLabel(r)}
+							if r.Kind == "annotation" && r.Page != "" {
+								metaParts = append(metaParts, trf("第 %s 页", r.Page))
+							}
+							if date := displayDate(r.Date); date != "" {
+								metaParts = append(metaParts, date)
+							}
+							ui.Text(strings.Join(metaParts, " · ")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						})
+					})
 			})
-			if row.Clicked() {
-				a.hubOpen(r)
-			}
-		})
-	}
+		}
+	})
 }
 
 func hubRowKey(r store.HubRow) string {
@@ -450,30 +559,27 @@ func (a *App) hubChosenRows() []store.HubRow {
 	return out
 }
 
-func (a *App) hubFooter(c *ui.Context, t *ui.Theme, m *marginTokens) {
+func (a *App) hubFooter() {
 	h := &a.hub
-	n := 0
-	for _, r := range h.rows {
-		if h.chosen[hubRowKey(r)] {
-			n++
-		}
-	}
-	ui.Row(c).Shrink(0).Padding(9, 18).Gap(8).AlignItems(ui.Center).
-		BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-		ui.Text(c, trf("已选 %d 条", n)).FontSize(12).TextColor(t.TextMuted)
-		if ui.Button(c.Key("hub-clear"), tr("清空选择")).Disabled(n == 0).Clicked() {
+	hs := h.sig()
+	zeroChosen := func() bool { return hs.chosenCount.Get() == 0 }
+	ui.Row().Style(
+		s.NoShrink(true), s.Padding(9, 18), s.Gap(8), s.Align(s.Center),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
+		ui.Text(func() string {
+			return trf("已选 %d 条", hs.chosenCount.Get())
+		}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Button(tr("清空选择")).Key("hub-clear").Disabled(zeroChosen).OnClick(func() {
 			h.chosen = map[string]bool{}
-		}
-		ui.Spacer(c)
-		if h.msg != "" {
-			ui.Text(c, h.msg).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-		}
-		if ui.Button(c.Key("hub-copy"), tr("复制所选")).Disabled(n == 0).Clicked() {
-			a.hubCopy()
-		}
-		if ui.PrimaryButton(c.Key("hub-export"), tr("导出 Markdown…")).Disabled(n == 0).Clicked() {
-			a.hubExportMarkdown()
-		}
+			h.syncSignals()
+		})
+		ui.Spacer()
+		ui.Show(func() bool { return hs.msg.Get() != "" }, func() {
+			ui.Text(hs.msg).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		})
+		ui.Button(tr("复制所选")).Key("hub-copy").Disabled(zeroChosen).OnClick(a.hubCopy)
+		ui.PrimaryButton(tr("导出 Markdown…")).Key("hub-export").Disabled(zeroChosen).OnClick(a.hubExportMarkdown)
 	})
 }
 
@@ -483,12 +589,14 @@ func (a *App) hubCopy() {
 		return
 	}
 	text := a.hubCopyText(rows)
-	mygo.Clipboard.WriteText(text)
+	if c := ui.Current(); c != nil {
+		c.Clipboard().SetText(text)
+	} else {
+		mygo.Clipboard.WriteText(text)
+	}
 	a.hub.msg = "已复制 " + fmt.Sprint(len(rows)) + " 条（带引用格式）"
 	a.setStatus(a.hub.msg)
-	if a.hub.win != nil {
-		a.hub.win.Invalidate()
-	}
+	a.hub.syncSignals()
 }
 
 func (a *App) hubCopyText(rows []store.HubRow) string {
@@ -638,11 +746,10 @@ func (a *App) hubExportMarkdown() {
 	if err := os.WriteFile(path, []byte(md), 0o644); err != nil {
 		a.hub.msg = "导出失败：" + err.Error()
 		a.setStatus(a.hub.msg)
+		a.hub.syncSignals()
 		return
 	}
 	a.hub.msg = "已导出到 " + path
 	a.setStatus(a.hub.msg)
-	if a.hub.win != nil {
-		a.hub.win.Invalidate()
-	}
+	a.hub.syncSignals()
 }

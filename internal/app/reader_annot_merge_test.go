@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 	"gotero/internal/store"
-	"time"
 )
 
 func seedMergedAnnot(t *testing.T, r *nativeReader, st *store.Store, key string, page int, label string, rect pdfapi.Rect, color, typ, text string) {
@@ -64,8 +64,8 @@ func TestCrossPageAnnotationsMergeInSidebar(t *testing.T) {
 		t.Fatalf("drawing annotations = %d", len(r.annots))
 	}
 	r.sideOpen, r.sideTab = true, 2
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 8)
+	tt := newV1Tester(t, wp3bSidebarHarness(r), 1400, 900)
+	wp3bSettle(tt, 8)
 	if !tt.HasText("第 1–2 页") {
 		t.Fatalf("merged card missing: %v", tt.Texts())
 	}
@@ -78,7 +78,7 @@ func TestCrossPageAnnotationsMergeInSidebar(t *testing.T) {
 	if err := tt.Click("批注 MRG00001"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 4)
+	wp3bSettle(tt, 4)
 	if r.currentPage() != 0 || r.active != "MRG00001" {
 		t.Fatalf("click went to page %d active %q", r.currentPage(), r.active)
 	}
@@ -221,26 +221,23 @@ func samePageFixtures(t *testing.T) (*nativeReader, *ui.Tester) {
 	seedMergedAnnot(t, r, st, "UI000002", 0, "1", pdfapi.Rect{X0: 72, Y0: 140, X1: 300, Y1: 158}, "#ffd400", nreader.TypeHighlight, "segunda luz")
 	r.loadAnnotations()
 	r.sideOpen, r.sideTab = true, 2
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 8)
+	tt := newV1Tester(t, wp3bSidebarHarness(r), 1400, 900)
+	wp3bSettle(tt, 8)
 	return r, tt
 }
 
 func TestMergeAndSplitThroughCardMenu(t *testing.T) {
 	r, tt := samePageFixtures(t)
-	clickAnnotCard(t, tt, ui.Ctrl, "UI000001")
-	clickAnnotCard(t, tt, ui.Ctrl, "UI000002")
-	if err := tt.RightClick("批注 UI000001"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	clickAnnotCard(t, tt, ui.Cmd, "UI000001")
+	clickAnnotCard(t, tt, ui.Cmd, "UI000002")
+	rightClickAnnotCard(t, tt, "UI000001")
 	if !tt.HasText("合并选中的批注") {
 		t.Fatalf("no merge item: %v", tt.Texts())
 	}
 	if err := tt.Click("合并选中的批注"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 4)
+	wp3bSettle(tt, 4)
 	if len(r.groups) != 1 || !r.groups[0].merged {
 		t.Fatalf("groups after menu merge = %+v", r.groups)
 	}
@@ -251,17 +248,14 @@ func TestMergeAndSplitThroughCardMenu(t *testing.T) {
 		t.Fatalf("page label = %q", text.pageLabel())
 	}
 	shot(t, tt, "reader-annot-merged-menu.png")
-	if err := tt.RightClick("批注 UI000001"); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt, 2)
+	rightClickAnnotCard(t, tt, "UI000001")
 	if !tt.HasText("拆开这条合并的批注") {
 		t.Fatalf("no split item: %v", tt.Texts())
 	}
 	if err := tt.Click("拆开这条合并的批注"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 4)
+	wp3bSettle(tt, 4)
 	if len(r.groups) != 2 {
 		t.Fatalf("groups after split = %+v", r.groups)
 	}

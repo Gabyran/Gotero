@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"gotero/internal/i18n"
@@ -26,23 +27,23 @@ type noteCitationActions struct {
 }
 
 func formatNoteCitationLabel(label string) string {
-	s := strings.TrimSpace(label)
-	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") && len(s) >= 2 {
-		s = strings.TrimSpace(s[1 : len(s)-1])
+	str := strings.TrimSpace(label)
+	if strings.HasPrefix(str, "(") && strings.HasSuffix(str, ")") && len(str) >= 2 {
+		str = strings.TrimSpace(str[1 : len(str)-1])
 	}
 	if i18n.Current() != i18n.EnUS {
 		for _, sep := range []string{", pp. ", ", p. "} {
-			if i := strings.LastIndex(s, sep); i >= 0 {
-				page := strings.TrimSpace(s[i+len(sep):])
+			if i := strings.LastIndex(str, sep); i >= 0 {
+				page := strings.TrimSpace(str[i+len(sep):])
 				if page != "" {
-					s = s[:i] + "，" + trf("第 %s 页", page)
+					str = str[:i] + "，" + trf("第 %s 页", page)
 				}
 				break
 			}
 		}
-		s = strings.ReplaceAll(s, ", ", "，")
+		str = strings.ReplaceAll(str, ", ", "，")
 	}
-	return s
+	return str
 }
 
 func (e *noteEditor) cardCitationWidth() float32 {
@@ -56,7 +57,7 @@ func (e *noteEditor) atomHasComment(target *note.Atom) bool {
 	if e == nil || e.doc == nil || target == nil {
 		return false
 	}
-	for _, p := range e.doc.Text().Paragraphs() {
+	for _, p := range ui.Untrack(e.doc.Text).Paragraphs() {
 		found := false
 		for _, r := range p.Runs {
 			if a, ok := note.AtomOf(r.Attributes.Attachment); ok && a == target {
@@ -79,7 +80,7 @@ func (e *noteEditor) syncAnnotAtomWidths() {
 		return
 	}
 	w := e.cardCitationWidth()
-	for _, p := range e.doc.Text().Paragraphs() {
+	for _, p := range ui.Untrack(e.doc.Text).Paragraphs() {
 		hasAnnot := false
 		for _, r := range p.Runs {
 			if _, _, ok := note.ParseAnnotationTag(r.Attributes.Tag); ok {
@@ -125,8 +126,8 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 				at.Height = 14
 				at.Draw = func(p *ui.Painter, r ui.Rect) {
 					col := e.atomColor
-					if col.A == 0 {
-						col = ui.Hex("#999999")
+					if !col.IsSet() {
+						col = s.Hex("#999999")
 					}
 					p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H/2, W: r.W, H: 1}, col.Alpha(0.28), 0)
 				}
@@ -138,7 +139,8 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 				if size > 0 && size*0.85 < citeSize {
 					citeSize = size * 0.85
 				}
-				tw, th := ui.ShapeText(display, ui.Font{Size: citeSize}, 0).Size()
+				layout := ui.ShapeText(display, s.FontSize(citeSize), 0)
+				tw, th := layout.Width, layout.Height
 				const iconS float32 = 12
 				if hasAnnot {
 					at.Width = e.cardCitationWidth()
@@ -148,27 +150,25 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 					markColor := &e.markColor
 					at.Draw = func(p *ui.Painter, r ui.Rect) {
 						col := *citeColor
-						if col.A == 0 {
+						if !col.IsSet() {
 							col = e.atomColor
 						}
 						if bk := icons.Get("book-open"); bk != nil {
 							p.Icon(bk, ui.Rect{X: r.X, Y: r.Y + (r.H-iconS)/2, W: iconS, H: iconS}, col)
 						}
-						l := ui.ShapeText(display, ui.Font{Size: citeSize}, max(r.W-iconS-5, 1))
-						_, lh := l.Size()
-						p.TextLayout(l, r.X+iconS+5, r.Y+(r.H-lh)/2, col)
+						l := p.ShapeText(display, s.FontSize(citeSize), max(r.W-iconS-5, 1))
+						p.Text(l, r.X+iconS+5, r.Y+(r.H-l.Height)/2, col)
 
 						if e.atomHasComment(atomRef) {
 							mc := *markColor
-							if mc.A == 0 {
-								mc = ui.Hex("#c43c2b")
+							if !mc.IsSet() {
+								mc = s.Hex("#c43c2b")
 							}
 							const badgeS float32 = 16
 							badge := ui.Rect{X: r.X, Y: r.Y + r.H + 2, W: badgeS, H: badgeS}
-							p.Stroke(badge, mc.Alpha(0.72), 3, 1)
-							bl := ui.ShapeText("批", ui.Font{Size: 10.5, Weight: 600}, 0)
-							bw, bh := bl.Size()
-							p.TextLayout(bl, badge.X+(badge.W-bw)/2, badge.Y+(badge.H-bh)/2-0.5, mc)
+							p.Border(badge, mc.Alpha(0.72), 1, 3)
+							bl := p.ShapeText("批", s.Of(s.FontSize(10.5), s.FontWeight(600)), 0)
+							p.Text(bl, badge.X+(badge.W-bl.Width)/2, badge.Y+(badge.H-bl.Height)/2-0.5, mc)
 						}
 					}
 				} else {
@@ -179,9 +179,8 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 						if bk := icons.Get("book-open"); bk != nil {
 							p.Icon(bk, ui.Rect{X: r.X + 1, Y: r.Y + (r.H-iconS)/2, W: iconS, H: iconS}, *color)
 						}
-						l := ui.ShapeText(display, ui.Font{Size: citeSize}, max(r.W-iconS-6, 1))
-						_, lh := l.Size()
-						p.TextLayout(l, r.X+iconS+5, r.Y+(r.H-lh)/2, *color)
+						l := p.ShapeText(display, s.FontSize(citeSize), max(r.W-iconS-6, 1))
+						p.Text(l, r.X+iconS+5, r.Y+(r.H-l.Height)/2, *color)
 					}
 				}
 			case note.AtomImage:
@@ -264,29 +263,36 @@ func citationTarget(at *note.Atom) (key, label string) {
 	return key, strings.TrimSpace(item.Locator)
 }
 
-func (e *noteEditor) citationMenu(c *ui.Context, ed ui.Element) {
+func (e *noteEditor) citationMenu(ed ui.Element) {
 	if e.cites == nil {
 		return
 	}
-	if !e.citeOpen && ed.Clicked() {
-		if at, ok := e.citationNearCaret(); ok {
-			e.citeAtom, e.citeOpen = at, true
+	es := e.sig()
+	ed.OnClick(func() {
+		if !es.citeOpen.Peek() {
+			if at, ok := e.citationNearCaret(); ok {
+				e.citeAtom = at
+				e.citeOpen = true
+				es.citeOpen.Set(true)
+			}
 		}
-	}
-	marginPopover(c, ed, &e.citeOpen, func() {
+	})
+	marginPopover(ed, es.citeOpen, func() {
 		key, label := citationTarget(e.citeAtom)
-		ui.Column(c).Padding(6, 8).Gap(2).Children(func() {
+		ui.Column().Style(s.Padding(6, 8), s.Gap(2)).Children(func() {
 			if key != "" {
-				if ui.Button(c, "显示条目").Clicked() {
+				ui.Button("显示条目").OnClick(func() {
 					e.cites.Show(key)
 					e.citeOpen = false
-				}
+					es.citeOpen.Set(false)
+				})
 			}
 			if key != "" && label != "" && e.cites.HasPDF != nil && e.cites.HasPDF(key) {
-				if ui.Button(c, "打开 PDF 第 "+label+" 页").Clicked() {
+				ui.Button("打开 PDF 第 " + label + " 页").OnClick(func() {
 					e.cites.Page(key, label)
 					e.citeOpen = false
-				}
+					es.citeOpen.Set(false)
+				})
 			}
 		})
 	})
@@ -361,7 +367,11 @@ func (r *nativeReader) noteCitationActions() *noteCitationActions {
 			}
 		},
 		Page: func(key, label string) {
-			if key != r.notes.parent {
+			parent := ""
+			if pf, ok := readerNotesField(r, "parent"); ok {
+				parent = pf.String()
+			}
+			if key != parent {
 				return
 			}
 			if p := r.pageOfLabel(label); p >= 0 {
@@ -369,7 +379,11 @@ func (r *nativeReader) noteCitationActions() *noteCitationActions {
 			}
 		},
 		HasPDF: func(key string) bool {
-			return key != "" && key == r.notes.parent
+			parent := ""
+			if pf, ok := readerNotesField(r, "parent"); ok {
+				parent = pf.String()
+			}
+			return key != "" && key == parent
 		},
 	}
 }

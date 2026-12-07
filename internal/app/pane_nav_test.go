@@ -10,7 +10,7 @@ func slicesContains(list []string, s string) bool {
 }
 
 func idxOfItem(a *App, id int64) int {
-	for i, r := range a.items {
+	for i, r := range a.sig().items.Peek() {
 		if r.ID == id {
 			return i
 		}

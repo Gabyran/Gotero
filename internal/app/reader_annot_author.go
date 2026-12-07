@@ -34,7 +34,9 @@ func (r *nativeReader) annotByAuthor(a nreader.Annotation) bool {
 func (r *nativeReader) toggleAnnotAuthor(author string) {
 	if i := slices.Index(r.annotSelAuthors, author); i >= 0 {
 		r.annotSelAuthors = slices.Delete(r.annotSelAuthors, i, i+1)
+		r.wp3bBump()
 		return
 	}
 	r.annotSelAuthors = append(r.annotSelAuthors, author)
+	r.wp3bBump()
 }

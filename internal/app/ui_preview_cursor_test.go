@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,16 +54,26 @@ func parsePreviewScopes(raw string) map[string]bool {
 }
 
 // withPreviewCaption wraps a mygo view with a floating bottom caption bar.
-func withPreviewCaption(inner func(*ui.Context), caption *string) func(*ui.Context) {
-	return func(c *ui.Context) {
-		inner(c)
-		if caption == nil || strings.TrimSpace(*caption) == "" {
+func withPreviewCaption(inner func(), caption *ui.Signal[string]) func() {
+	return func() {
+		inner()
+		if caption == nil {
 			return
 		}
-		ui.Overlay(c, func() {
-			ui.Row(c.Key("preview-caption-wrap")).Absolute().Left(0).Top(uiPreviewHeight-54).Size(uiPreviewWidth, 40).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Box(c.Key("preview-caption-pill")).Padding(7, 16).Radius(999).Background(ui.RGBA(15, 23, 42, 0.86)).Border(1, ui.RGBA(255, 255, 255, 0.16)).Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 0.30)).Children(func() {
-					ui.Text(c, *caption).FontSize(13).TextColor(ui.Hex("#f8fafc"))
+		ui.Show(func() bool { return strings.TrimSpace(caption.Get()) != "" }, func() {
+			ui.Overlay(func() {
+				ui.Row().Key("preview-caption-wrap").Style(
+					s.Position(s.Absolute), s.Left(0), s.Top(uiPreviewHeight-54),
+					s.Width(uiPreviewWidth), s.Height(40), s.Justify(s.Center), s.Align(s.Center),
+				).Children(func() {
+					ui.Box().Key("preview-caption-pill").Style(
+						s.Padding(7, 16), s.Radius(999),
+						s.Background(s.RGBA(15, 23, 42, 0.86)),
+						s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.16)),
+						s.Shadow(s.BoxShadow{Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.30)}),
+					).Children(func() {
+						ui.Text(caption.Get).Style(s.FontSize(13), s.TextColor(s.Hex("#f8fafc")))
+					})
 				})
 			})
 		})
@@ -248,7 +259,7 @@ func (r *uiPreviewRecorder) glideTo(tt *ui.Tester, x, y float32, frames int) {
 		e := float32(easeInOutCubic(float64(i) / float64(frames)))
 		r.cursor.x = x0 + (x-x0)*e
 		r.cursor.y = y0 + (y-y0)*e
-		tt.Move(r.cursor.x, r.cursor.y)
+		tt.MoveTo(ui.Point{X: r.cursor.x, Y: r.cursor.y})
 		r.captureFrame(tt)
 	}
 }
@@ -258,7 +269,7 @@ func (r *uiPreviewRecorder) glideAndClickAt(tt *ui.Tester, cx, cy float32, moveF
 	r.glideTo(tt, cx, cy, moveFrames)
 	r.captureFrame(tt)
 	r.captureFrame(tt)
-	tt.ClickAt(cx, cy)
+	tt.ClickAt(ui.Point{X: cx, Y: cy})
 	r.cursor.rippleX = cx
 	r.cursor.rippleY = cy
 	r.cursor.rippleStep = 1

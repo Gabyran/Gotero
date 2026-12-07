@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/pdf/zotero"
@@ -75,6 +76,7 @@ type outlineEditState struct {
 	tocAuto       string
 	tocDirty      bool
 	tocDue        time.Time
+	tocCancel     func()
 	offset        string
 	offsetTouched bool
 
@@ -378,193 +380,288 @@ func (r *nativeReader) openOutlineEdit(tab int) {
 	r.outlinePreviewSync()
 }
 
-func (r *nativeReader) outlineManualRow(c *ui.Context, i int) {
-	t := c.Theme()
+var (
+	outlineRowLook     = style.Of(style.Height(outlineManualRowH), style.Padding(0, 6), style.Gap(6), style.Align(style.Center), style.Radius(5))
+	outlineRowSelLook  = style.Background(style.Palette.Selection)
+	outlineRowOverLook = style.Of(style.BorderWidth(1), style.BorderColor(style.Palette.Accent))
+	outlineFieldLook   = style.Of(style.Height(24), style.FontSize(12))
+	outlineMutedLook   = style.Of(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+	outlineHeadLook    = style.Of(style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 1, 0))
+	outlineFrameLook   = style.Of(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(6), style.Overflow(style.Clip))
+	outlineStepLook    = style.Of(style.Width(22), style.Height(22), style.Radius(5), readerHoverBg)
+)
+
+func outlineFollow[T comparable](r *nativeReader, get func() T) *ui.Signal[T] {
+	v := ui.NewSignal(get())
+	ui.Watch(r.sig().rev.Get, func(int, int) { v.Set(get()) })
+	return v
+}
+
+func outlineTone(danger func() bool) style.Attr {
+	return style.TextColor(func() style.Color {
+		if danger() {
+			return style.Palette.Danger
+		}
+		return style.Palette.TextMuted
+	})
+}
+
+type outlineRowItem struct {
+	idx      int
+	selected bool
+	hasPage  bool
+	title    string
+	page     string
+}
+
+func (r *nativeReader) outlineRowItems() []outlineRowItem {
+	r.sig().rev.Get()
 	s := &r.outlineEdit
-	d := &s.drafts[i]
-	selected := s.sel == i
-	row := ui.Row(c.Key(fmt.Sprintf("outline-row-%d", i))).Height(outlineManualRowH).Padding(0, 6).Gap(6).
-		AlignItems(ui.Center).Radius(5).Focusable().Label(fmt.Sprintf("目录第 %d 条 %s", i+1, d.Title))
-	switch {
-	case selected:
-		row.Background(t.Selection)
-	case row.Hovered():
-		row.Background(t.SurfaceHover)
+	out := make([]outlineRowItem, len(s.drafts))
+	for i, d := range s.drafts {
+		out[i] = outlineRowItem{idx: i, selected: s.sel == i, hasPage: d.hasPage()}
+		if !out[i].selected {
+			out[i].title, out[i].page = d.Title, d.pageText()
+		}
+	}
+	return out
+}
+
+func (r *nativeReader) outlineManualRow(it outlineRowItem) {
+	s := &r.outlineEdit
+	sg := r.sig()
+	i := it.idx
+	draft := func() outlineDraft {
+		if i < len(s.drafts) {
+			return s.drafts[i]
+		}
+		return outlineDraft{}
+	}
+	over := ui.NewSignal(false)
+	row := ui.Row().Key(fmt.Sprintf("outline-row-%d", i)).Style(outlineRowLook, style.When(over, outlineRowOverLook)).Focusable().Label(func() string {
+		sg.rev.Get()
+		return fmt.Sprintf("目录第 %d 条 %s", i+1, draft().Title)
+	})
+	if it.selected {
+		row.Style(outlineRowSelLook)
+	} else {
+		row.Style(readerHoverBg)
 	}
 	row.Drag(outlineRowDrag{idx: i})
-	if _, over := ui.DragOver[outlineRowDrag](row); over {
-		row.Border(1, t.Accent)
-	}
-	if drag, ok := ui.Drop[outlineRowDrag](row); ok {
+	row.OnDragOver(func(_ outlineRowDrag, in bool) { over.Set(in) })
+	row.OnDrop(func(drag outlineRowDrag, _ ui.Point) {
+		over.Set(false)
 		r.moveOutlineRow(drag.idx, i)
-	}
+		r.changed()
+	})
 	row.Children(func() {
-		ui.Icon(c, icons.Get("grip-vertical")).FontSize(12).TextColor(t.TextMuted)
-		ui.Box(c).Width(float32(d.Depth) * outlineIndentWidth)
-		if selected {
-			title := ui.TextInput(c, &d.Title).Grow(1).Shrink(1).Height(24).FontSize(12).Label("标题")
-			if s.focus {
-				s.focus = false
-				title.Focus()
-			}
-			if title.Changed() {
+		ui.Icon(icons.Get("grip-vertical")).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		ui.Box().Style(style.Width(func() float32 {
+			sg.rev.Get()
+			return float32(draft().Depth) * outlineIndentWidth
+		}))
+		if !it.selected {
+			ui.Text(it.title).Style(style.FontSize(12), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+			ui.Text(it.page).Style(style.FontSize(12), style.Width(52), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.End))
+			return
+		}
+		indent, outdent := r.do(r.indentOutlineRow), r.do(r.outdentOutlineRow)
+		title := outlineFollow(r, func() string { return draft().Title })
+		in := ui.TextInput(title).OnChange(func() {
+			if i < len(s.drafts) {
+				s.drafts[i].Title = title.Peek()
 				normalizeOutlineDrafts(s.drafts)
 			}
-			title.OnShortcut(0, ui.KeyTab, r.indentOutlineRow).OnShortcut(ui.Shift, ui.KeyTab, r.outdentOutlineRow)
-			if !d.hasPage() {
-				ui.TextInput(c, &d.Page).Width(52).Height(24).FontSize(12).Label("PDF 页码").ReadOnly(true)
-			} else {
-				page := ui.TextInput(c, &d.Page).Width(52).Height(24).FontSize(12).Label("PDF 页码")
-				page.OnShortcut(0, ui.KeyTab, r.indentOutlineRow).OnShortcut(ui.Shift, ui.KeyTab, r.outdentOutlineRow)
-				if page.Changed() {
-					outlineDraftSetPage(d, d.Page)
-					normalizeOutlineDrafts(s.drafts)
-				}
-			}
-		} else {
-			ui.Text(c, d.Title).FontSize(12).SingleLine().Grow(1).Shrink(1)
-			ui.Text(c, d.pageText()).FontSize(12).Width(52).TextColor(t.TextMuted).TextAlign(ui.End)
+			r.changed()
+		}).Style(style.Grow(1), style.Shrink(1), outlineFieldLook).Label("标题")
+		if s.focus {
+			s.focus = false
+			in.AutoFocus()
 		}
+		in.OnShortcut(0, ui.KeyTab, indent).OnShortcut(ui.Shift, ui.KeyTab, outdent)
+		page := outlineFollow(r, func() string { return draft().Page })
+		if !it.hasPage {
+			ui.TextInput(page).ReadOnly(true).Style(style.Width(52), outlineFieldLook).Label("PDF 页码")
+			return
+		}
+		ui.TextInput(page).OnChange(func() {
+			if i < len(s.drafts) {
+				outlineDraftSetPage(&s.drafts[i], page.Peek())
+				normalizeOutlineDrafts(s.drafts)
+			}
+			r.changed()
+		}).Style(style.Width(52), outlineFieldLook).Label("PDF 页码").
+			OnShortcut(0, ui.KeyTab, indent).OnShortcut(ui.Shift, ui.KeyTab, outdent)
 	})
-	if row.Clicked() {
-		s.sel = i
-	}
+	row.OnClick(r.do(func() { s.sel = i }))
 }
 
-func outlineToolButton(c *ui.Context, icon, label string) bool {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Height(26).Padding(0, 7).Radius(5).Gap(4).AlignItems(ui.Center).Label(label).Tooltip(label)
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(14).TextColor(t.Text)
-		ui.Text(c, label).FontSize(12)
+func outlineToolButton(icon, label string) ui.Element {
+	return ui.ButtonBase().Style(style.Height(26), style.Padding(0, 7), style.Radius(5), style.Gap(4), style.Align(style.Center), readerHoverBg).Label(label).Tooltip(label).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(style.FontSize(14), style.TextColor(style.Palette.Text))
+		ui.Text(label).Style(style.FontSize(12))
 	})
-	return b.Clicked()
 }
 
-func (r *nativeReader) outlineManualBody(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) outlineManualBody() {
 	s := &r.outlineEdit
-	ui.Column(c).Grow(1).Shrink(1).Basis(0).Border(1, t.Border).Radius(6).Clip().Children(func() {
-		ui.Row(c).Height(36).Padding(0, 6).Gap(2).AlignItems(ui.Center).Background(t.Surface).
-			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			if outlineToolButton(c, "plus", "新增") {
-				r.addOutlineRow()
-			}
-			if outlineToolButton(c, "indent-increase", "降一级") {
-				r.indentOutlineRow()
-			}
-			if outlineToolButton(c, "indent-decrease", "升一级") {
-				r.outdentOutlineRow()
-			}
-			if outlineToolButton(c, "trash-2", "删除") {
-				r.deleteOutlineRow()
-			}
-			ui.Spacer(c)
-			ui.Text(c, fmt.Sprintf("共 %d 条", len(s.drafts))).FontSize(11).TextColor(t.TextMuted).Padding(0, 6)
+	sg := r.sig()
+	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), outlineFrameLook).Children(func() {
+		ui.Row().Style(style.Height(36), style.Padding(0, 6), style.Gap(2), style.Align(style.Center), style.Background(style.Palette.Surface), outlineHeadLook).Children(func() {
+			outlineToolButton("plus", "新增").OnClick(r.do(r.addOutlineRow))
+			outlineToolButton("indent-increase", "降一级").OnClick(r.do(r.indentOutlineRow))
+			outlineToolButton("indent-decrease", "升一级").OnClick(r.do(r.outdentOutlineRow))
+			outlineToolButton("trash-2", "删除").OnClick(r.do(r.deleteOutlineRow))
+			ui.Spacer()
+			ui.Text(func() string {
+				sg.rev.Get()
+				return fmt.Sprintf("共 %d 条", len(s.drafts))
+			}).Style(outlineMutedLook, style.Padding(0, 6))
 		})
-		ui.Row(c).Padding(6, 12, 6, 28).Children(func() {
-			ui.Text(c, "标题").FontSize(11).TextColor(t.TextMuted).Grow(1)
-			ui.Text(c, "PDF 页").FontSize(11).TextColor(t.TextMuted).Width(60).TextAlign(ui.End)
+		ui.Row().Style(style.Padding(6, 12, 6, 28)).Children(func() {
+			ui.Text("标题").Style(outlineMutedLook, style.Grow(1))
+			ui.Text("PDF 页").Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
 		})
-		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
-			ui.Column(c).Children(func() {
-				for i := range s.drafts {
-					r.outlineManualRow(c, i)
-				}
+		ui.ScrollView().Style(style.Grow(1), style.Padding(4)).Children(func() {
+			ui.Column().Children(func() {
+				ui.For(r.outlineRowItems, func(it outlineRowItem) int { return it.idx }, r.outlineManualRow)
 			})
 		})
 	})
-	ui.Column(c).Width(outlinePreviewWidth).Basis(outlinePreviewWidth).Children(func() {
-		r.outlinePreviewPane(c)
+	ui.Column().Style(style.Width(outlinePreviewWidth), style.Basis(outlinePreviewWidth)).Children(func() {
+		r.outlinePreviewPane()
 	})
 }
 
-func (r *nativeReader) outlineManualFooter(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) outlineManualHint() (string, bool) {
 	s := &r.outlineEdit
 	_, issue := outlineDraftIssue(s.drafts, r.pages)
-	hint, color := "Tab 降一级，Shift+Tab 升一级，拖动换位置。保存会替换原 PDF，批注不受影响。", t.TextMuted
 	switch {
 	case s.err != "":
-		hint, color = s.err, t.Danger
+		return s.err, true
 	case issue != "":
-		hint, color = issue, t.Danger
+		return issue, true
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, hint).FontSize(11).TextColor(color).Grow(1).Shrink(1).SingleLine()
-		if ui.Button(c, "取消").Clicked() {
-			s.open = false
-		}
-		if ui.PrimaryButton(c, "保存目录").Disabled(issue != "" || r.opts.ReadOnly).Clicked() {
-			r.requestOutlineSave()
-		}
+	return "Tab 降一级，Shift+Tab 升一级，拖动换位置。保存会替换原 PDF，批注不受影响。", false
+}
+
+func (r *nativeReader) outlineManualFooter() {
+	s := &r.outlineEdit
+	sg := r.sig()
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(func() string {
+			sg.rev.Get()
+			hint, _ := r.outlineManualHint()
+			return hint
+		}).Style(style.FontSize(11), style.Grow(1), style.Shrink(1), style.SingleLine(true), outlineTone(func() bool {
+			sg.rev.Get()
+			_, danger := r.outlineManualHint()
+			return danger
+		}))
+		ui.Button("取消").OnClick(r.do(func() { s.open = false }))
+		ui.PrimaryButton("保存目录").Disabled(func() bool {
+			sg.rev.Get()
+			_, issue := outlineDraftIssue(s.drafts, r.pages)
+			return issue != "" || r.opts.ReadOnly
+		}).OnClick(r.do(r.requestOutlineSave))
 	})
 }
 
-func (r *nativeReader) outlineFontBody(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) outlineDetectHint() (string, bool) {
 	s := &r.outlineEdit
+	switch {
+	case s.detecting:
+		return "正在检测…", false
+	case s.detectErr != "":
+		return s.detectErr, true
+	case len(s.found) == 0:
+		if s.detected {
+			return "没找到像标题的文字。这份 PDF 可能是扫描件，先识别文字再试", false
+		}
+	case s.detected:
+		return fmt.Sprintf("按字号找到 %d 条标题。这是草稿，可能认错，把不是标题的取消勾选", len(s.found)), false
+	}
+	return "", false
+}
+
+type outlineFoundItem struct {
+	idx  int
+	item pdfapi.OutlineItem
+}
+
+func (r *nativeReader) outlineFoundItems() []outlineFoundItem {
+	r.sig().rev.Get()
+	s := &r.outlineEdit
+	out := make([]outlineFoundItem, 0, len(s.found))
+	for i, it := range s.found {
+		if i >= len(s.checked) {
+			break
+		}
+		out = append(out, outlineFoundItem{idx: i, item: it})
+	}
+	return out
+}
+
+func (r *nativeReader) outlineFoundRow(row outlineFoundItem) {
+	s := &r.outlineEdit
+	i, it := row.idx, row.item
+	on := outlineFollow(r, func() bool { return i < len(s.checked) && s.checked[i] })
+	ui.Row().Key(fmt.Sprintf("outline-found-%d", i)).Style(style.Height(outlineFontRowH), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(5)).Children(func() {
+		ui.Checkbox(on, "").OnChange(func() {
+			if i < len(s.checked) {
+				s.checked[i] = on.Peek()
+			}
+			r.changed()
+		}).Label(it.Title)
+		ui.Box().Style(style.Width(float32(it.Depth) * outlineIndentWidth))
+		ui.Text(it.Title).Style(style.FontSize(12), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.TextColor(func() style.Color {
+			if on.Get() {
+				return style.Palette.Text
+			}
+			return style.Palette.TextMuted
+		}))
+		ui.Text(strconv.Itoa(it.Page+1)).Style(style.FontSize(12), style.Width(60), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.End))
+	})
+}
+
+func (r *nativeReader) outlineFontBody() {
+	s := &r.outlineEdit
+	sg := r.sig()
 	if !s.detected && !s.detecting {
 		r.startOutlineDetect()
 	}
-	text, color := "", t.TextMuted
-	switch {
-	case s.detecting:
-		text = "正在检测…"
-	case s.detectErr != "":
-		text, color = s.detectErr, t.Danger
-	case len(s.found) == 0:
-		if s.detected {
-			text = "没找到像标题的文字。这份 PDF 可能是扫描件，先识别文字再试"
-		}
-	case s.detected:
-		text = fmt.Sprintf("按字号找到 %d 条标题。这是草稿，可能认错，把不是标题的取消勾选", len(s.found))
-	}
-	ui.Column(c).Grow(1).Shrink(1).Basis(0).Gap(12).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(8, 10).Radius(6).Background(t.Surface).Children(func() {
-			ui.Text(c, text).FontSize(12).TextColor(color).Grow(1).Shrink(1).SingleLine()
-			if ui.Button(c, "重新检测").Height(24).Disabled(s.detecting).Clicked() {
-				r.startOutlineDetect()
-			}
+	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), style.Gap(12)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(8, 10), style.Radius(6), style.Background(style.Palette.Surface)).Children(func() {
+			ui.Text(func() string {
+				sg.rev.Get()
+				text, _ := r.outlineDetectHint()
+				return text
+			}).Style(style.FontSize(12), style.Grow(1), style.Shrink(1), style.SingleLine(true), outlineTone(func() bool {
+				sg.rev.Get()
+				_, danger := r.outlineDetectHint()
+				return danger
+			}))
+			ui.Button("重新检测").Style(style.Height(24)).Disabled(func() bool {
+				sg.rev.Get()
+				return s.detecting
+			}).OnClick(r.do(r.startOutlineDetect))
 		})
-		ui.Column(c).Grow(1).Border(1, t.Border).Radius(6).Clip().Children(func() {
-			ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-				ui.Box(c).Width(16)
-				ui.Text(c, "标题").FontSize(11).TextColor(t.TextMuted).Grow(1)
-				ui.Text(c, "PDF 页").FontSize(11).TextColor(t.TextMuted).Width(60).TextAlign(ui.End)
+		ui.Column().Style(style.Grow(1), outlineFrameLook).Children(func() {
+			ui.Row().Style(style.Padding(6, 12), style.Gap(8), style.Align(style.Center), outlineHeadLook).Children(func() {
+				ui.Box().Style(style.Width(16))
+				ui.Text("标题").Style(outlineMutedLook, style.Grow(1))
+				ui.Text("PDF 页").Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
 			})
-			ui.Scroll(c).Grow(1).Padding(2, 4).Children(func() {
-				ui.Column(c).Children(func() {
-					for i, it := range s.found {
-						if i >= len(s.checked) {
-							break
-						}
-						on := &s.checked[i]
-						color := t.TextMuted
-						if *on {
-							color = t.Text
-						}
-						ui.Row(c.Key(fmt.Sprintf("outline-found-%d", i))).Height(outlineFontRowH).Padding(0, 8).Gap(8).
-							AlignItems(ui.Center).Radius(5).Children(func() {
-							ui.Checkbox(c, on, "").Label(it.Title)
-							ui.Box(c).Width(float32(it.Depth) * outlineIndentWidth)
-							ui.Text(c, it.Title).FontSize(12).TextColor(color).SingleLine().Grow(1).Shrink(1)
-							ui.Text(c, strconv.Itoa(it.Page+1)).FontSize(12).Width(60).TextColor(t.TextMuted).TextAlign(ui.End)
-						})
-					}
+			ui.ScrollView().Style(style.Grow(1), style.Padding(2, 4)).Children(func() {
+				ui.Column().Children(func() {
+					ui.For(r.outlineFoundItems, func(it outlineFoundItem) int { return it.idx }, r.outlineFoundRow)
 				})
 			})
 		})
 	})
 }
 
-func (r *nativeReader) outlinePickFooter(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) outlinePickHint() (string, bool, int) {
 	s := &r.outlineEdit
 	n := 0
 	if s.tab == 1 {
@@ -576,137 +673,169 @@ func (r *nativeReader) outlinePickFooter(c *ui.Context) {
 	} else {
 		n = len(s.tocResult)
 	}
-	hint, color := fmt.Sprintf("已选 %d 条，会替换当前的目录", n), t.TextMuted
+	hint := fmt.Sprintf("已选 %d 条，会替换当前的目录", n)
 	if s.tab == 2 {
 		hint = fmt.Sprintf("共 %d 条，会替换当前的目录", n)
 	}
 	if s.err != "" {
-		hint, color = s.err, t.Danger
+		return s.err, true, n
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, hint).FontSize(11).TextColor(color).Grow(1).Shrink(1).SingleLine()
-		if ui.Button(c, "取消").Clicked() {
-			s.open = false
-		}
-		if ui.PrimaryButton(c, "用这份，继续改").Disabled(n == 0).Clicked() {
+	return hint, false, n
+}
+
+func (r *nativeReader) outlinePickFooter() {
+	s := &r.outlineEdit
+	sg := r.sig()
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(func() string {
+			sg.rev.Get()
+			hint, _, _ := r.outlinePickHint()
+			return hint
+		}).Style(style.FontSize(11), style.Grow(1), style.Shrink(1), style.SingleLine(true), outlineTone(func() bool {
+			sg.rev.Get()
+			_, danger, _ := r.outlinePickHint()
+			return danger
+		}))
+		ui.Button("取消").OnClick(r.do(func() { s.open = false }))
+		ui.PrimaryButton("用这份，继续改").Disabled(func() bool {
+			sg.rev.Get()
+			_, _, n := r.outlinePickHint()
+			return n == 0
+		}).OnClick(r.do(func() {
 			if s.tab == 1 {
 				r.applyOutlineDetected()
 			} else {
 				r.applyOutlineTOC()
 			}
-		}
+		}))
 	})
 }
 
-func (r *nativeReader) outlineTOCBody(c *ui.Context) {
-	t := c.Theme()
+type outlineTOCItem struct {
+	idx     int
+	item    pdfapi.OutlineItem
+	printed string
+}
+
+func (r *nativeReader) outlineTOCItems() []outlineTOCItem {
+	r.sig().rev.Get()
 	s := &r.outlineEdit
-	r.applyOutlineTOCQuery(c)
-	ui.Column(c).Width(340).Basis(340).Gap(10).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "目录在第")
-			ui.TextInput(c, &s.from).Width(44).Height(24).FontSize(12).Label("起始页")
-			ui.Text(c, "到")
-			ui.TextInput(c, &s.to).Width(44).Height(24).FontSize(12).Label("结束页")
-			ui.Text(c, "页")
-			ui.Spacer(c)
-			if ui.Button(c, "读取").Height(24).Clicked() {
-				r.readOutlineTOC()
-			}
+	printed := s.tocEntries
+	if len(printed) != len(s.tocResult) {
+		printed = nil
+	}
+	out := make([]outlineTOCItem, len(s.tocResult))
+	for i, it := range s.tocResult {
+		out[i] = outlineTOCItem{idx: i, item: it, printed: "-"}
+		if i < len(printed) {
+			out[i].printed = outlinePrintedPage(printed[i].PrintedPage)
+		}
+	}
+	return out
+}
+
+func (r *nativeReader) outlineTOCBody() {
+	s := &r.outlineEdit
+	sg := r.sig()
+	ui.Column().Style(style.Width(340), style.Basis(340), style.Gap(10)).Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text("目录在第")
+			ui.TextInput(bind(r, &s.from)).Style(style.Width(44), outlineFieldLook).Label("起始页")
+			ui.Text("到")
+			ui.TextInput(bind(r, &s.to)).Style(style.Width(44), outlineFieldLook).Label("结束页")
+			ui.Text("页")
+			ui.Spacer()
+			ui.Button("读取").Style(style.Height(24)).OnClick(r.do(r.readOutlineTOC))
 		})
-		ui.Column(c).Gap(4).Grow(1).Children(func() {
-			ui.Text(c, "读出来的文字，可以直接改，也可以自己粘贴").FontSize(11).TextColor(t.TextMuted)
-			area := ui.TextArea(c, &s.tocText).FontSize(12).Grow(1).Label("印刷目录文字")
-			if area.Changed() {
-				r.scheduleOutlineTOC(c)
-			}
+		ui.Column().Style(style.Gap(4), style.Grow(1)).Children(func() {
+			ui.Text("读出来的文字，可以直接改，也可以自己粘贴").Style(outlineMutedLook)
+			text := bind(r, &s.tocText)
+			ui.TextArea(text).OnChange(func() {
+				s.tocText = text.Peek()
+				r.scheduleOutlineTOC()
+				r.changed()
+			}).Style(style.FontSize(12), style.Grow(1)).Label("印刷目录文字")
 		})
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "页码偏移")
-			offset := ui.TextInput(c, &s.offset).Width(52).Height(24).FontSize(12).Label("页码偏移")
-			if offset.Changed() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text("页码偏移")
+			offset := bind(r, &s.offset)
+			ui.TextInput(offset).OnChange(func() {
+				s.offset = offset.Peek()
 				s.offsetTouched = true
 				s.tocAuto = ""
-				r.scheduleOutlineTOC(c)
-			}
-			hint := s.tocAuto
-			if s.tocNote != "" {
-				hint = s.tocNote
-			}
-			ui.Text(c, hint).FontSize(11).TextColor(t.TextMuted).Grow(1).Shrink(1).SingleLine()
+				r.scheduleOutlineTOC()
+				r.changed()
+			}).Style(style.Width(52), outlineFieldLook).Label("页码偏移")
+			ui.Text(func() string {
+				sg.rev.Get()
+				if s.tocNote != "" {
+					return s.tocNote
+				}
+				return s.tocAuto
+			}).Style(outlineMutedLook, style.Grow(1), style.Shrink(1), style.SingleLine(true))
 		})
 	})
-	ui.Column(c).Grow(1).Shrink(1).Basis(0).Border(1, t.Border).Radius(6).Clip().Children(func() {
-		ui.Row(c).Padding(6, 12).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, "生成结果").FontSize(11).TextColor(t.TextMuted).Grow(1)
-			ui.Text(c, "印刷页").FontSize(11).TextColor(t.TextMuted).Width(56).TextAlign(ui.End)
-			ui.Text(c, "PDF 页").FontSize(11).TextColor(t.TextMuted).Width(56).TextAlign(ui.End)
+	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), outlineFrameLook).Children(func() {
+		ui.Row().Style(style.Padding(6, 12), outlineHeadLook).Children(func() {
+			ui.Text("生成结果").Style(outlineMutedLook, style.Grow(1))
+			ui.Text("印刷页").Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
+			ui.Text("PDF 页").Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
 		})
-		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
-			ui.Column(c).Children(func() {
-				printed := s.tocEntries
-				if len(printed) != len(s.tocResult) {
-					printed = nil
-				}
-				for i, it := range s.tocResult {
-					label := "-"
-					if i < len(printed) {
-						label = outlinePrintedPage(printed[i].PrintedPage)
-					}
-					ui.Row(c.Key(fmt.Sprintf("outline-toc-%d", i))).Height(outlineManualRowH).Padding(0, 8).Children(func() {
-						ui.Box(c).Width(float32(it.Depth) * outlineIndentWidth)
-						ui.Text(c, it.Title).FontSize(12).SingleLine().Grow(1).Shrink(1)
-						ui.Text(c, label).FontSize(12).Width(56).TextColor(t.TextMuted).TextAlign(ui.End)
-						ui.Text(c, strconv.Itoa(it.Page+1)).FontSize(12).Width(56).TextAlign(ui.End)
+		ui.ScrollView().Style(style.Grow(1), style.Padding(4)).Children(func() {
+			ui.Column().Children(func() {
+				ui.For(r.outlineTOCItems, func(it outlineTOCItem) int { return it.idx }, func(row outlineTOCItem) {
+					it := row.item
+					ui.Row().Key(fmt.Sprintf("outline-toc-%d", row.idx)).Style(style.Height(outlineManualRowH), style.Padding(0, 8)).Children(func() {
+						ui.Box().Style(style.Width(float32(it.Depth) * outlineIndentWidth))
+						ui.Text(it.Title).Style(style.FontSize(12), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+						ui.Text(row.printed).Style(style.FontSize(12), style.Width(56), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.End))
+						ui.Text(strconv.Itoa(it.Page+1)).Style(style.FontSize(12), style.Width(56), style.TextAlign(style.End))
 					})
-				}
+				})
 			})
 		})
 	})
 }
 
-func (r *nativeReader) outlinePreviewPane(c *ui.Context) {
-	t := c.Theme()
+func (r *nativeReader) outlinePreviewPane() {
 	s := &r.outlineEdit
-	ui.Column(c).Grow(1).Gap(8).Padding(10).Radius(6).Background(t.Surface).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			ui.Text(c, r.outlinePreviewLabel()).FontSize(11).TextColor(t.TextMuted)
-			ui.Row(c).Gap(2).Children(func() {
-				prev := ui.ButtonBase(c).Size(22, 22).Radius(5).Label("上一页").Tooltip("上一页")
-				hovered := prev.Hovered()
-				if hovered {
-					prev.Background(t.SurfaceHover)
+	sg := r.sig()
+	step := func(icon, label string, dir int) {
+		ui.ButtonBase().Style(outlineStepLook).Label(label).Tooltip(label).Children(func() {
+			ui.Icon(icons.Get(icon)).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
+		}).OnClick(r.do(func() { r.stepOutlinePreview(dir) }))
+	}
+	ui.Column().Style(style.Grow(1), style.Gap(8), style.Padding(10), style.Radius(6), style.Background(style.Palette.Surface)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+			ui.Text(func() string {
+				sg.rev.Get()
+				r.outlinePreviewSync()
+				return r.outlinePreviewLabel()
+			}).Style(outlineMutedLook)
+			ui.Row().Style(style.Gap(2)).Children(func() {
+				step("chevron-left", "上一页", -1)
+				step("chevron-right", "下一页", 1)
+			})
+		})
+		ui.Box().Style(style.Grow(1), style.Overflow(style.Clip), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Background)).Children(func() {
+			ui.DynamicOn(func() *ui.Bitmap {
+				sg.rev.Get()
+				r.outlinePreviewSync()
+				if s.previewPage != s.preview {
+					return nil
 				}
-				hoverFade(prev, hovered)
-				prev.Children(func() {
-					ui.Icon(c, icons.Get("chevron-left")).FontSize(13).TextColor(t.TextMuted)
-				})
-				if prev.Clicked() {
-					r.stepOutlinePreview(-1)
-				}
-				next := ui.ButtonBase(c).Size(22, 22).Radius(5).Label("下一页").Tooltip("下一页")
-				nextHovered := next.Hovered()
-				if nextHovered {
-					next.Background(t.SurfaceHover)
-				}
-				hoverFade(next, nextHovered)
-				next.Children(func() {
-					ui.Icon(c, icons.Get("chevron-right")).FontSize(13).TextColor(t.TextMuted)
-				})
-				if next.Clicked() {
-					r.stepOutlinePreview(1)
+				return s.previewBmp
+			}, func(bmp *ui.Bitmap) {
+				if bmp != nil {
+					ui.Image(bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)).Label("目录预览")
 				}
 			})
 		})
-		page := ui.Box(c).Grow(1).Clip().Border(1, t.Border).Background(t.Background)
-		page.Children(func() {
-			if s.previewBmp != nil && s.previewPage == s.preview {
-				ui.Image(c, s.previewBmp).Fit(ui.Contain).Fill().Label("目录预览")
-			}
-		})
-		if ui.Button(c, "设为这条目录的页码").Height(26).Disabled(!r.outlinePreviewValid()).Clicked() {
-			r.setOutlinePreviewPage()
-		}
+		ui.Button("设为这条目录的页码").Style(style.Height(26)).Disabled(func() bool {
+			sg.rev.Get()
+			r.outlinePreviewSync()
+			return !r.outlinePreviewValid()
+		}).OnClick(r.do(r.setOutlinePreviewPage))
 	})
 }
 
@@ -839,6 +968,7 @@ func (r *nativeReader) requestOutlinePreview(page int) {
 			}
 			r.outlineEdit.previewBmp = ui.NewBitmap(img)
 			r.outlineEdit.previewPage = page
+			r.changed()
 		})
 	}()
 }
@@ -919,6 +1049,7 @@ func (r *nativeReader) startOutlineDetect() {
 			if r.outlineEdit.detectGen != gen {
 				return
 			}
+			defer r.changed()
 			r.outlineEdit.detecting = false
 			r.outlineEdit.detected = true
 			if err != nil {
@@ -1002,20 +1133,44 @@ func (r *nativeReader) readOutlineTOC() {
 	r.runOutlineTOC()
 }
 
-func (r *nativeReader) scheduleOutlineTOC(c *ui.Context) {
-	s := &r.outlineEdit
-	s.tocDirty = true
-	s.tocDue = c.Now().Add(outlineTOCDelay)
-	c.After(outlineTOCDelay)
+func (r *nativeReader) outlineNow() time.Time {
+	r.uiMu.Lock()
+	c := r.uiCtx
+	r.uiMu.Unlock()
+	if c == nil {
+		return time.Now()
+	}
+	return c.Now()
 }
 
-func (r *nativeReader) applyOutlineTOCQuery(c *ui.Context) {
+func (r *nativeReader) scheduleOutlineTOC() {
 	s := &r.outlineEdit
-	if !s.tocDirty || c.Now().Before(s.tocDue) {
+	if s.tocCancel != nil {
+		s.tocCancel()
+		s.tocCancel = nil
+	}
+	s.tocDirty = true
+	s.tocDue = r.outlineNow().Add(outlineTOCDelay)
+	r.uiMu.Lock()
+	c := r.uiCtx
+	r.uiMu.Unlock()
+	if c == nil {
 		return
+	}
+	s.tocCancel = c.After(outlineTOCDelay, func() {
+		r.outlineEdit.tocCancel = nil
+		r.changed()
+	})
+}
+
+func (r *nativeReader) applyOutlineTOCQuery() bool {
+	s := &r.outlineEdit
+	if !s.tocDirty || r.outlineNow().Before(s.tocDue) {
+		return false
 	}
 	s.tocDirty = false
 	r.runOutlineTOC()
+	return true
 }
 
 func (r *nativeReader) runOutlineTOC() {
@@ -1085,38 +1240,46 @@ func (r *nativeReader) writeOutline() {
 	r.stopOutlinePreview()
 }
 
-func (r *nativeReader) outlineEditDialog(c *ui.Context) {
+func (r *nativeReader) outlineEditUpkeep() {
 	s := &r.outlineEdit
-	if s.open {
-		r.outlinePreviewSync()
-		marginModal(c, &s.open, func() {
-			ui.Column(c).Width(outlineEditWidth).MaxWidthPercent(100).Height(outlineEditHeight).MaxHeightPercent(100).Gap(12).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "编辑目录").Bold()
-					ui.Segmented(c, &s.tab, "手动", "按字号生成", "从印刷目录").Label("编辑方式")
-				})
-				ui.Row(c).Grow(1).Gap(12).AlignItems(ui.Stretch).Children(func() {
-					switch s.tab {
+	if !s.open {
+		if s.previewStop != nil || s.previewBmp != nil || s.previewRend >= 0 {
+			r.stopOutlinePreview()
+		}
+		return
+	}
+	r.outlinePreviewSync()
+	if s.tab == 0 && s.preview >= 0 {
+		r.requestOutlinePreview(s.preview)
+	}
+	if s.tab == 2 && r.applyOutlineTOCQuery() {
+		r.changed()
+	}
+}
+
+func (r *nativeReader) outlineEditDialog() {
+	s := &r.outlineEdit
+	ui.Watch(r.sig().rev.Get, func(int, int) { r.outlineEditUpkeep() })
+	marginModal(bind(r, &s.open), func() {
+		tab := bind(r, &s.tab)
+		ui.Column().Style(style.Width(outlineEditWidth), style.MaxWidth(style.Percent(100)), style.Height(outlineEditHeight), style.MaxHeight(style.Percent(100)), style.Gap(12)).Children(func() {
+			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+				ui.Text("编辑目录").Style(style.FontWeight(style.Bold))
+				ui.Segmented(tab, "手动", "按字号生成", "从印刷目录").Label("编辑方式")
+			})
+			ui.Row().Style(style.Grow(1), style.Gap(12), style.Align(style.Stretch)).Children(func() {
+				ui.DynamicOn(tab.Get, func(tab int) {
+					switch tab {
 					case 1:
-						r.outlineFontBody(c)
+						r.outlineFontBody()
 					case 2:
-						r.outlineTOCBody(c)
+						r.outlineTOCBody()
 					default:
-						r.outlineManualBody(c)
+						r.outlineManualBody()
 					}
 				})
-				switch s.tab {
-				case 1, 2:
-					r.outlinePickFooter(c)
-				default:
-					r.outlineManualFooter(c)
-				}
 			})
+			ui.Show(func() bool { return tab.Get() == 0 }, r.outlineManualFooter, r.outlinePickFooter)
 		})
-		if s.tab == 0 && s.preview >= 0 {
-			r.requestOutlinePreview(s.preview)
-		}
-	} else {
-		r.stopOutlinePreview()
-	}
+	})
 }

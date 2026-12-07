@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
@@ -23,7 +24,7 @@ func tagselClick(t *testing.T, tt *ui.Tester, labels ...string) {
 func tagselRight(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	if err := tt.RightClick(label); err != nil {
-		t.Fatalf("right click %q: %v", label, err)
+		t.Fatalf("right click %q: %v; texts %v", label, err, tt.Texts())
 	}
 	tt.Frame()
 }
@@ -38,8 +39,10 @@ func tagselHas(a *App, id int64, name string) bool {
 }
 
 func TestTagSelectorContextMenu(t *testing.T) {
-	a, path := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	a, path := wp2bSearchApp(t)
+	a.setTagNested(false)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
+	tt.Frame()
 	tagselRight(t, tt, "novela")
 	for _, want := range []string{"分配颜色…", "重命名标签…", "删除标签…"} {
 		if !tt.HasText(want) {
@@ -52,6 +55,7 @@ func TestTagSelectorContextMenu(t *testing.T) {
 	}
 	a.srch.tagOp.pos = "1"
 	tagselClick(t, tt, "#5FB236", "设置颜色")
+	tt.Advance(time.Second)
 	if len(a.srch.colors) != 3 || a.srch.colors[0].Name != "novela" || a.srch.colors[0].Color != "#5FB236" {
 		t.Fatalf("colors %v", a.srch.colors)
 	}
@@ -66,7 +70,8 @@ func TestTagSelectorContextMenu(t *testing.T) {
 	}
 	a.srch.tagOp.newName = "narrativa"
 	tagselClick(t, tt, "确定")
-	niebla, rayuela := itemID(t, a.st, "ITEMBBBB"), itemID(t, a.st, "ITEMCCCC")
+	tt.Advance(time.Second)
+	niebla, rayuela := wp2bItemID(t, a.st, "ITEMBBBB"), wp2bItemID(t, a.st, "ITEMCCCC")
 	if !tagselHas(a, niebla, "narrativa") || tagselHas(a, rayuela, "novela") || a.srch.colors[0].Name != "narrativa" {
 		t.Fatalf("rename: %v %v", a.srch.itemTags[niebla], a.srch.colors)
 	}
@@ -75,17 +80,19 @@ func TestTagSelectorContextMenu(t *testing.T) {
 	}
 
 	tagselClick(t, tt, "poesía")
-	if len(a.items) != 2 {
-		t.Fatalf("filter by poesía: %v", shownTitles(a))
+	if len(a.sig().items.Peek()) != 2 {
+		t.Fatalf("filter by poesía: %v", wp2bShownTitles(a))
 	}
 	tagselRight(t, tt, "poesía")
 	tagselClick(t, tt, "删除标签…")
+	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("删除标签") {
 		t.Fatalf("delete alert missing: %v", tt.Texts())
 	}
 	tagselClick(t, tt, "确定")
-	if a.srch.tags["poesía"] || len(a.items) != 3 || tagselHas(a, rayuela, "poesía") {
-		t.Fatalf("delete: filter %v items %v tags %v", a.srch.tags, shownTitles(a), a.srch.itemTags[rayuela])
+	tt.Advance(time.Second)
+	if a.srch.tags["poesía"] || len(a.sig().items.Peek()) != 3 || tagselHas(a, rayuela, "poesía") {
+		t.Fatalf("delete: filter %v items %v tags %v", a.srch.tags, wp2bShownTitles(a), a.srch.itemTags[rayuela])
 	}
 
 	tagselClick(t, tt, "标签选择器操作")
@@ -95,17 +102,20 @@ func TestTagSelectorContextMenu(t *testing.T) {
 		}
 	}
 	tagselClick(t, tt, "删除此文库中的自动标签…")
+	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("您确定要删除此文库中的 1 个自动标签吗？") {
 		t.Fatalf("automatic alert: %v", tt.Texts())
 	}
 	tagselClick(t, tt, "确定")
+	tt.Advance(time.Second)
 	if tagselHas(a, rayuela, "importado") {
 		t.Fatal("automatic tag left")
 	}
 
-	libro := itemID(t, a.st, "ITEMAAAA")
+	libro := wp2bItemID(t, a.st, "ITEMAAAA")
 	tagselClick(t, tt, "Geografía de la niebla")
-	a.lib.chosen.Add(niebla)
+	set := a.wp2bChosenSet(true)
+	set.Add(niebla)
 	tt.Frame()
 	tt.Key(0, ui.Key1)
 	tt.Frame()
@@ -131,14 +141,14 @@ func TestTagSelectorContextMenu(t *testing.T) {
 	if slices.Contains(tags, "novela") || slices.Contains(tags, "poesía") || slices.Contains(tags, "importado") || !slices.Contains(tags, "narrativa") {
 		t.Fatalf("stored tags %v", tags)
 	}
-	unsynced, _ := st2.UnsyncedKeys(context.Background(), fixtureLib, sync.TypeItem)
+	unsynced, _ := st2.UnsyncedKeys(context.Background(), wp2bTestLib, sync.TypeItem)
 	for _, k := range []string{"ITEMAAAA", "ITEMBBBB", "ITEMCCCC"} {
 		if !slices.Contains(unsynced, k) {
 			t.Fatalf("%s not pending: %v", k, unsynced)
 		}
 	}
-	set, _, _ := st2.GetSetting(context.Background(), fixtureLib, "tagColors")
-	if set.Synced {
+	setting, _, _ := st2.GetSetting(context.Background(), wp2bTestLib, "tagColors")
+	if setting.Synced {
 		t.Fatal("tagColors not pending")
 	}
 }

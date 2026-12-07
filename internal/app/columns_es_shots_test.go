@@ -2,8 +2,9 @@ package app
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestEsColumnsScreenshots(t *testing.T) {
@@ -42,35 +43,32 @@ func TestEsColumnsScreenshots(t *testing.T) {
 	essShow(t, f, "tags", essTagTextKind, essStatusKind, essRatingKind, essRemarkKind)
 	a.reload()
 	f.tt.Frame()
-	dir := filepath.Join("..", "..", "screenshots")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	for _, want := range []string{"标签", "#标签", "状态", "评级", "简记", "已读", "在读", "方法/机器学习", "方法可复现，适合作为实验基线"} {
 		if !f.tt.HasText(want) {
 			t.Fatalf("截图里缺少 %q: %v", want, f.tt.Texts())
 		}
 	}
-	writeShot(t, f.tt, filepath.Join(dir, "es-columns.png"))
+	esShot(t, f.tt, "es-columns.png")
 
-	a.ess.statusFor, a.ess.statusOpen = items[1], true
+	f.click("在读")
 	f.tt.Frame()
 	for _, want := range []string{"未读", "在读", "已读", "精读", "清除状态"} {
 		if !f.tt.HasText(want) {
 			t.Fatalf("状态选择里缺少 %q: %v", want, f.tt.Texts())
 		}
 	}
-	writeShot(t, f.tt, filepath.Join(dir, "es-status-picker.png"))
-	a.ess.statusOpen = false
+	esShot(t, f.tt, "es-status-picker.png")
+	f.tt.Key(0, ui.KeyEscape)
+	f.tt.Frame()
 
 	a.openViewGroupDialog("save", "")
-	a.ess.vgName = "阅读"
+	a.lv().vgName.Set("阅读")
 	f.tt.Frame()
 	if !f.tt.HasText("保存视图组") {
 		t.Fatalf("视图组对话框没打开 %v", f.tt.Texts())
 	}
-	writeShot(t, f.tt, filepath.Join(dir, "es-view-group.png"))
+	esShot(t, f.tt, "es-view-group.png")
 	a.commitViewGroupDialog()
 	f.tt.Frame()
-	writeShot(t, f.tt, filepath.Join(dir, "es-view-group-saved.png"))
+	esShot(t, f.tt, "es-view-group-saved.png")
 }

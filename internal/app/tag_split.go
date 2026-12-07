@@ -5,18 +5,21 @@ import (
 	"sort"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 )
 
 type tagSplitItem struct {
-	name string
-	on   bool
+	name  string
+	on    bool
+	onSig *ui.Signal[bool]
 }
 
 func splitTagNames(tag, delim string) []tagSplitItem {
 	if delim == "" {
-		return []tagSplitItem{{name: strings.TrimSpace(tag), on: true}}
+		name := strings.TrimSpace(tag)
+		return []tagSplitItem{{name: name, on: true, onSig: ui.NewSignal(true)}}
 	}
 	re := regexp.MustCompile(`\s*` + regexp.QuoteMeta(delim) + `\s*`)
 	seen := map[string]bool{}
@@ -27,7 +30,7 @@ func splitTagNames(tag, delim string) []tagSplitItem {
 			continue
 		}
 		seen[p] = true
-		out = append(out, tagSplitItem{name: p, on: true})
+		out = append(out, tagSplitItem{name: p, on: true, onSig: ui.NewSignal(true)})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		x, y := store.Fold(out[i].name), store.Fold(out[j].name)
@@ -41,71 +44,106 @@ func splitTagNames(tag, delim string) []tagSplitItem {
 
 func (a *App) tagselOpenSplit(name string) {
 	op := &a.srch.tagOp
+	ops := op.sig()
 	op.splitName = name
 	op.splitDelim = a.st.Pref("lastLongTagDelimiter", "")
 	op.splitUsed = "\x00"
 	op.splitItems = nil
+	ops.splitDelim.Set(op.splitDelim)
+	a.tagselSplitRefresh()
 	op.splitting = true
+	ops.splitting.Set(true)
 }
 
 func (a *App) tagselSplitRefresh() {
 	op := &a.srch.tagOp
+	ops := op.sig()
 	if op.splitUsed == op.splitDelim {
 		return
 	}
 	op.splitUsed = op.splitDelim
 	op.splitItems = splitTagNames(op.splitName, op.splitDelim)
-	if op.splitDelim != "" {
-		a.st.SetPref("lastLongTagDelimiter", op.splitDelim)
+	if op.splitDelim != "" && a.st != nil {
+		_ = a.st.SetPref("lastLongTagDelimiter", op.splitDelim)
 	}
+	bumpRev(ops.rev)
 }
 
-func (a *App) tagselSplitDialog(c *ui.Context) {
+func (a *App) tagselSplitDialog() {
 	op := &a.srch.tagOp
-	if !op.splitting {
-		return
-	}
-	t := c.Theme()
-	marginModal(c, &op.splitting, func() {
-		ui.Column(c).Width(360).Gap(10).Children(func() {
-			ui.Text(c, "拆分标签").Bold()
-			ui.Text(c, op.splitName).TextColor(t.TextMuted).SingleLine()
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "分割在").Shrink(0)
-				ui.TextInput(c, &op.splitDelim).Grow(1).AutoFocus().Label("分割在")
-				unit := "字符"
-				if len(op.splitDelim) > 1 {
-					unit = "字符串"
-				}
-				ui.Text(c, unit).TextColor(t.TextMuted).Shrink(0)
-			})
+	ops := op.sig()
+	ui.Watch(ops.splitting.Get, func(on, _ bool) {
+		op.splitting = on
+		if on {
 			a.tagselSplitRefresh()
-			ui.Column(c).Gap(2).Children(func() {
-				for i := range op.splitItems {
-					ui.Checkbox(c, &op.splitItems[i].on, op.splitItems[i].name)
-				}
+		}
+	})
+	marginModal(ops.splitting, func() {
+		ui.Column().Style(s.Width(360), s.Gap(10)).Children(func() {
+			ui.Text("拆分标签").Style(s.FontWeight(s.Bold))
+			ui.Text(func() string { ops.rev.Get(); return op.splitName }).
+				Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text("分割在").Style(s.NoShrink(true))
+				ui.TextInput(ops.splitDelim).
+					OnChange(func() {
+						op.splitDelim = ops.splitDelim.Peek()
+						a.tagselSplitRefresh()
+					}).
+					Style(s.Grow(1)).AutoFocus().Label("分割在")
+				ui.Text(func() string {
+					if len(ops.splitDelim.Get()) > 1 {
+						return "字符串"
+					}
+					return "字符"
+				}).Style(s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			})
-			ui.Row(c).Gap(6).Children(func() {
-				ui.Text(c, "未勾选的标签不会被保存.").FontSize(11.5).TextColor(t.TextMuted).Grow(1).Shrink(1)
-				if ui.Button(c, "取消全选").Clicked() {
+			ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Dynamic(func() {
+					ops.rev.Get()
+					for i := range op.splitItems {
+						idx := i
+						it := &op.splitItems[idx]
+						if it.onSig == nil {
+							it.onSig = ui.NewSignal(it.on)
+						}
+						ui.Checkbox(it.onSig, it.name).OnChange(func() {
+							op.splitItems[idx].on = op.splitItems[idx].onSig.Peek()
+						})
+					}
+				})
+			})
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text("未勾选的标签不会被保存.").Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
+				ui.Button("取消全选").OnClick(func() {
 					for i := range op.splitItems {
 						op.splitItems[i].on = false
+						if op.splitItems[i].onSig != nil {
+							op.splitItems[i].onSig.Set(false)
+						}
 					}
-				}
-				if ui.Button(c, "全选").Clicked() {
+				})
+				ui.Button("全选").OnClick(func() {
 					for i := range op.splitItems {
 						op.splitItems[i].on = true
+						if op.splitItems[i].onSig != nil {
+							op.splitItems[i].onSig.Set(true)
+						}
 					}
-				}
+				})
 			})
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Button("取消").OnClick(func() {
 					op.splitting = false
-				}
-				ui.Spacer(c)
-				if ui.PrimaryButton(c, "保存标签").Disabled(len(op.splitItems) < 2).Clicked() {
-					a.tagselSplitApply()
-				}
+					ops.splitting.Set(false)
+				})
+				ui.Spacer()
+				ui.PrimaryButton("保存标签").
+					Disabled(func() bool {
+						ops.rev.Get()
+						return len(op.splitItems) < 2
+					}).
+					OnClick(a.tagselSplitApply)
 			})
 		})
 	})
@@ -113,10 +151,16 @@ func (a *App) tagselSplitDialog(c *ui.Context) {
 
 func (a *App) tagselSplitApply() {
 	op := &a.srch.tagOp
+	ops := op.sig()
 	op.splitting = false
+	ops.splitting.Set(false)
 	names := make([]string, 0, len(op.splitItems))
 	for _, it := range op.splitItems {
-		if it.on && it.name != op.splitName {
+		on := it.on
+		if it.onSig != nil {
+			on = it.onSig.Peek()
+		}
+		if on && it.name != op.splitName {
 			names = append(names, it.name)
 		}
 	}

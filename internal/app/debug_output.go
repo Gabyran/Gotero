@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,6 +27,16 @@ type debugOutput struct {
 	logDir    string
 	logger    *rotatingLog
 	exportMsg string
+
+	sigOnce sync.Once
+	rev     *ui.Signal[int]
+}
+
+func (d *debugOutput) revSig() *ui.Signal[int] {
+	d.sigOnce.Do(func() {
+		d.rev = ui.NewSignal(0)
+	})
+	return d.rev
 }
 
 func (d *debugOutput) setDataDir(dir string) {
@@ -222,8 +233,10 @@ func (a *App) setDebugWindow(w *mygo.Window) {
 func (a *App) debugRecorded() {
 	a.updateDebugMenu()
 	if w := a.debugWindow(); w != nil {
-		w.Update(func() {})
+		w.Update(func() { bumpRev(a.dbg.revSig()) })
+		return
 	}
+	a.syncUI(func() { bumpRev(a.dbg.revSig()) })
 }
 
 func (a *App) exportDebugDiagnostics() (string, error) {
@@ -232,6 +245,7 @@ func (a *App) exportDebugDiagnostics() (string, error) {
 	if err != nil {
 		msg := "导出诊断日志失败：" + err.Error()
 		a.dbg.setExportMsg(msg)
+		a.debugRecorded()
 		a.setStatus(msg)
 		return "", err
 	}
@@ -244,6 +258,7 @@ func (a *App) exportDebugDiagnostics() (string, error) {
 	if err != nil {
 		msg := "导出诊断日志失败：" + err.Error()
 		a.dbg.setExportMsg(msg)
+		a.debugRecorded()
 		a.setStatus(msg)
 		return "", err
 	}
@@ -253,11 +268,13 @@ func (a *App) exportDebugDiagnostics() (string, error) {
 	if err := os.WriteFile(path, []byte(report), 0o600); err != nil {
 		msg := "导出诊断日志失败：" + err.Error()
 		a.dbg.setExportMsg(msg)
+		a.debugRecorded()
 		a.setStatus(msg)
 		return "", err
 	}
 	msg := "已导出脱敏诊断日志：" + filepath.Base(path)
 	a.dbg.setExportMsg(msg)
+	a.debugRecorded()
 	a.setStatus(msg)
 	return path, nil
 }
@@ -267,7 +284,7 @@ func (a *App) openDebugOutput() {
 	if w := a.debugWindow(); w != nil {
 		w.Show()
 		w.Focus()
-		w.Update(func() {})
+		w.Update(func() { bumpRev(a.dbg.revSig()) })
 		return
 	}
 	w := mygo.NewWindow(mygo.WindowOptions{
@@ -285,33 +302,60 @@ func (a *App) openDebugOutput() {
 	w.Focus()
 }
 
-func (a *App) debugOutputView(c *ui.Context) {
-	a.dbg.setDataDir(a.dir)
-	t := c.Theme()
-	lines := a.dbg.snapshot()
-	exportMsg := a.dbg.getExportMsg()
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Padding(12, 8).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, a.debugStatusLabel()).FontSize(11.5).TextColor(t.TextMuted).Grow(1)
-			if exportMsg != "" {
-				ui.Text(c, exportMsg).FontSize(11).TextColor(t.TextMuted)
+type debugLineItem struct {
+	idx  int
+	text string
+}
+
+func (a *App) debugOutputView() {
+	if a.st != nil {
+		a.useTheme()
+	}
+	a.langScope(func() {
+		a.dbg.setDataDir(a.dir)
+		rev := a.dbg.revSig()
+		lines := ui.NewMemoFunc(func() []debugLineItem {
+			rev.Get()
+			snap := a.dbg.snapshot()
+			out := make([]debugLineItem, len(snap))
+			for i, line := range snap {
+				out[i] = debugLineItem{idx: i, text: line}
 			}
-			if ui.Button(c.Key("debug-output-view-export"), "导出脱敏诊断日志…").Clicked() {
-				_, _ = a.exportDebugDiagnostics()
-			}
-			if ui.Button(c.Key("debug-output-view-clear"), "清空").Disabled(len(lines) == 0).Clicked() {
-				a.clearDebugOutput()
-			}
-		})
-		ui.Divider(c)
-		ui.Scroll(c).Grow(1).Padding(10, 12).Children(func() {
-			if len(lines) == 0 {
-				ui.Text(c, "暂无调试输出。").FontSize(11.5).TextColor(t.TextMuted)
-				return
-			}
-			for _, line := range lines {
-				ui.Text(c, line).FontSize(11).Font("monospace").NoWrap().Selectable()
-			}
+			return out
+		}, nil)
+
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Row().Style(s.Padding(12, 8), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(func() string {
+					rev.Get()
+					return a.debugStatusLabel()
+				}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+				ui.Show(func() bool {
+					rev.Get()
+					return a.dbg.getExportMsg() != ""
+				}, func() {
+					ui.Text(func() string {
+						rev.Get()
+						return a.dbg.getExportMsg()
+					}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				})
+				ui.Button("导出脱敏诊断日志…").Key("debug-output-view-export").OnClick(func() {
+					_, _ = a.exportDebugDiagnostics()
+				})
+				ui.Button("清空").Key("debug-output-view-clear").
+					Disabled(func() bool { return len(lines.Get()) == 0 }).
+					OnClick(a.clearDebugOutput)
+			})
+			ui.Divider()
+			ui.ScrollView().Style(s.Grow(1), s.Padding(10, 12)).Children(func() {
+				ui.Show(func() bool { return len(lines.Get()) == 0 }, func() {
+					ui.Text("暂无调试输出。").Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+				}, func() {
+					ui.For(lines, func(it debugLineItem) int { return it.idx }, func(it debugLineItem) {
+						ui.Text(it.text).Style(s.FontSize(11), s.Font("monospace"), s.NoWrap(true)).Selectable()
+					})
+				})
+			})
 		})
 	})
 }

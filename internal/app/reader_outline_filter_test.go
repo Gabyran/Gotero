@@ -25,7 +25,7 @@ func outlineFilterReader(t *testing.T) (*nativeReader, *ui.Tester) {
 		{Title: "附录 Appendix Notes", Page: 20, Depth: 0},
 	}
 	r.sideOpen, r.sideTab = true, 0
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 8)
 	return r, tt
 }

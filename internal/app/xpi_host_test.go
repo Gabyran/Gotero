@@ -7,17 +7,17 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/sync"
 )
 
 func xpiTestApp(t *testing.T) *App {
 	t.Helper()
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	a.startXPI()
 	t.Cleanup(a.stopXPI)
 	if a.xpi == nil {
@@ -74,7 +74,7 @@ func waitPluginState(t *testing.T, a *App, want string) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		a.settle()
+		wp4aSettle(a)
 		for _, p := range a.xpiPlugins() {
 			if p.State == want {
 				return
@@ -94,13 +94,15 @@ func TestXPIInstallShowsInPluginsPage(t *testing.T) {
 	if _, err := a.xpi.Install(context.Background(), src); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.pluginsView, 760, 1100)
-	settle(tt, 2)
+	tt := newV1Tester(t, a.pluginsView, 760, 1100)
+	st2cSettle(tt, 2)
 	if !tt.HasText("应用插件") {
 		t.Fatalf("列表里没有插件名：%v", tt.Texts())
 	}
 	a.set.plug = xpiPluginKey(id)
-	settle(tt, 2)
+	a.invalidatePluginsUI()
+	drainV1UI(a)
+	st2cSettle(tt, 2)
 	if !tt.HasText("运行中") {
 		t.Fatalf("没有显示运行中：%v", tt.Texts())
 	}
@@ -116,8 +118,10 @@ func TestXPIInstallShowsInPluginsPage(t *testing.T) {
 	if !tt.HasText("卸载 应用插件？") {
 		t.Fatalf("没有确认框：%v", tt.Texts())
 	}
-	tt.Key(0, ui.KeyEnter)
-	a.settle()
+	if err := tt.Click("卸载"); err != nil {
+		t.Fatal(err)
+	}
+	wp4aSettle(a)
 	tt.Frame()
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatalf("卸载后文件还在：%v", err)
@@ -140,13 +144,15 @@ func TestXPIFailedPluginShowsReason(t *testing.T) {
 	if info.State != xpiStateFailed {
 		t.Fatalf("state = %q", info.State)
 	}
-	tt := ui.NewTester(a.pluginsView, 760, 1100)
-	settle(tt, 2)
+	tt := newV1Tester(t, a.pluginsView, 760, 1100)
+	st2cSettle(tt, 2)
 	if !tt.HasText("启动失败") {
 		t.Fatalf("列表没有启动失败：%v", tt.Texts())
 	}
 	a.set.plug = xpiPluginKey("broken-app@example.com")
-	settle(tt, 2)
+	a.invalidatePluginsUI()
+	drainV1UI(a)
+	st2cSettle(tt, 2)
 	if !tt.HasText("这个插件没能启动") {
 		t.Fatalf("没有提示条：%v", tt.Texts())
 	}
@@ -163,8 +169,10 @@ func TestXPIDisableAndEnable(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.set.plug = xpiPluginKey(id)
-	tt := ui.NewTester(a.pluginsView, 760, 900)
-	settle(tt, 2)
+	a.invalidatePluginsUI()
+	drainV1UI(a)
+	tt := newV1Tester(t, a.pluginsView, 760, 900)
+	st2cSettle(tt, 2)
 	if err := tt.Click("启用 开关插件"); err != nil {
 		t.Fatal(err)
 	}
@@ -198,8 +206,10 @@ func TestXPIMissingAPIBanner(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.set.plug = xpiPluginKey("missing-app@example.com")
-	tt := ui.NewTester(a.pluginsView, 760, 900)
-	settle(tt, 2)
+	a.invalidatePluginsUI()
+	drainV1UI(a)
+	tt := newV1Tester(t, a.pluginsView, 760, 900)
+	st2cSettle(tt, 2)
 	if !tt.HasText("有 1 项功能") {
 		t.Fatalf("没有缺功能提示：%v", tt.Texts())
 	}
@@ -233,34 +243,34 @@ func TestXPISaveRefreshesLibrary(t *testing.T) {
 		t.Fatalf("item id = %d, %v", id, err)
 	}
 	idx := -1
-	for i, row := range a.items {
+	for i, row := range a.sig().items.Peek() {
 		if row.ID == id {
 			idx = i
 		}
 	}
 	if idx < 0 {
-		t.Fatalf("列表里没有条目：%v", a.items)
+		t.Fatalf("列表里没有条目：%v", a.sig().items.Peek())
 	}
 	a.selectItem(idx)
 
-	bootstrap := `function startup() { var item = Zotero.Items.get(` + itoa(int(id)) + `); item.setField("title", "插件改过的标题"); item.saveTx(); }`
+	bootstrap := `function startup() { var item = Zotero.Items.get(` + strconv.Itoa(int(id)) + `); item.setField("title", "插件改过的标题"); item.saveTx(); }`
 	src := writeAppXPI(t, "save-app@example.com", "保存插件", bootstrap)
 	if _, err := a.xpi.Install(ctx, src); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		a.settle()
-		for _, row := range a.items {
+		wp4aSettle(a)
+		for _, row := range a.sig().items.Peek() {
 			if row.ID == id && row.Title == "插件改过的标题" {
-				if a.selID != id {
-					t.Fatalf("选中项变成了 %d", a.selID)
+				if a.sig().selID.Peek() != id {
+					t.Fatalf("选中项变成了 %d", a.sig().selID.Peek())
 				}
 				return
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("列表没有刷新：%v", a.items)
+			t.Fatalf("列表没有刷新：%v", a.sig().items.Peek())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

@@ -174,7 +174,7 @@ func findPreviewTargetCenter(tt *ui.Tester, target string) (float32, float32, bo
 	if rect, ok := tt.Find(target); ok && rect.W > 0 && rect.H > 0 {
 		return rect.X + rect.W/2, rect.Y + rect.H/2, true
 	}
-	if info, ok := tt.Access(target); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
+	if info, ok := tt.AccessNamed(target); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
 		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
 	}
 	return 0, 0, false
@@ -238,7 +238,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 		return
 	}
 
-	sb := newPreviewSandbox(t, &rec.caption)
+	sb := newPreviewSandbox(t, rec.caption)
 	rec.sandboxHome = sb.home
 	a := sb.app
 	attID := sb.attID
@@ -252,7 +252,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 		if sc.View == "reader_translate" {
 			rec.scene(sc.Scope, sc.ID, sc.Name, sc.Description, sc.Still, func() []byte {
 				trReader := trShotPDFReader(t)
-				trTT := ui.NewTester(withPreviewCaption(trReader.view, &rec.caption), uiPreviewWidth, uiPreviewHeight)
+				trTT := newV1Tester(t, withPreviewCaption(trReader.view, rec.caption), uiPreviewWidth, uiPreviewHeight)
 				settle(trTT, 10)
 				if err := trReader.opts.Store.SaveAnnotation(context.Background(), trReader.toReader(nreader.Annotation{
 					Key:          "PRVANNOT1",
@@ -301,31 +301,32 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				if paneName != "" {
 					sb.selectSettingsPane(paneName)
 				}
-				sb.showWizard = false
+				sb.showWizard.Set(false)
 			case "about":
 				tt = mainTT
-				sb.mainOverlay = "about"
+				sb.mainOverlay.Set("about")
 			case "commands":
 				tt = mainTT
-				sb.mainOverlay = "commands"
-				a.cmdQuery = ""
+				sb.mainOverlay.Set("commands")
+				a.sig().cmdQuery.Set("")
 				a.cmdSel = 0
 				a.inputFocused = false
-				a.cmdList.Selected = nil
+				a.sv().cmdKey.Set("")
 			case "panel":
 				tt = mainTT
-				sb.mainOverlay = "panel"
-				a.query = ""
+				sb.mainOverlay.Set("panel")
+				a.sig().query.Set("")
 				a.hits = nil
+				a.sv().hits.Set(nil)
 				a.hitSel = -1
 				a.inputFocused = false
 			case "migrate":
 				tt = mainTT
-				sb.mainOverlay = "migrate"
+				sb.mainOverlay.Set("migrate")
 				sb.resetMigratePreview(false)
 			default:
 				tt = mainTT
-				sb.mainOverlay = ""
+				sb.mainOverlay.Set("")
 				viewName = "main"
 			}
 
@@ -477,7 +478,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					const scrollSlices = 6
 					for i := 0; i < scrollSlices; i++ {
-						tt.Wheel(cx, cy, st.DX/scrollSlices, dy/scrollSlices)
+						tt.Wheel(ui.Point{X: cx, Y: cy}, st.DX/scrollSlices, dy/scrollSlices, false, 0)
 						lastRaw = rec.captureFrame(tt)
 					}
 					settlePreviewAnimations(tt)
@@ -512,7 +513,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						}
 					}
 				case "open_reader":
-					sb.mainOverlay = ""
+					sb.mainOverlay.Set("")
 					a.openTab(attID)
 					if !waitActivePage(mainTT, a, 20*time.Second) {
 						if handleStepError(stepIdx, st, fmt.Sprintf("reader page did not render, status=%q", a.status)) {
@@ -527,13 +528,14 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					if r := a.activeReader(); r != nil {
 						dark := st.Theme == "dark"
 						sb.setDark(dark)
-						r.chooseTheme(st.Theme, dark)
+						r.do(func() { r.chooseTheme(st.Theme, dark) })()
 						waitPreviewReaderPage(t, r, mainTT, r.currentPage())
 						lastRaw = rec.captureFrame(mainTT)
 					}
 				case "reader_page":
 					if r := a.activeReader(); r != nil {
 						r.jumpTo(st.Page)
+						r.moved()
 						waitPreviewReaderPage(t, r, mainTT, st.Page)
 						lastRaw = rec.captureFrame(mainTT)
 					}
@@ -543,7 +545,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					settlePreviewAnimations(mainTT)
 					lastRaw = rec.captureFrame(mainTT)
 				case "open_capture_wizard":
-					sb.showWizard = true
+					sb.showWizard.Set(true)
 					settlePreviewAnimations(settingsTT)
 					lastRaw = rec.captureFrame(settingsTT)
 				case "trigger_capture_pairing":
@@ -566,7 +568,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					settlePreviewAnimations(settingsTT)
 					lastRaw = rec.captureFrame(settingsTT)
 				case "close_capture_wizard":
-					sb.showWizard = false
+					sb.showWizard.Set(false)
 					settlePreviewAnimations(settingsTT)
 					lastRaw = rec.captureFrame(settingsTT)
 				case "prepare_datadir_pick":
@@ -589,6 +591,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						a.dirFixed = true
 						a.set.dataDirPending = ""
 						a.set.dataDirMsg = ""
+						a.syncDataDirSignals()
 					case "env_clear":
 						a.dirFixed = false
 					default:
@@ -596,6 +599,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						a.set.pickDataDir = func() (string, error) { return sb.docsGoteroDir, nil }
 						a.set.dataDirPending = ""
 						a.set.dataDirMsg = ""
+						a.syncDataDirSignals()
 					}
 					settlePreviewAnimations(settingsTT)
 					rec.assertSanity(settingsTT, fmt.Sprintf("scene:%s:datadir:%s", sc.ID, st.Target))
