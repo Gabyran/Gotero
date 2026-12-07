@@ -227,6 +227,8 @@ type App struct {
 
 	openSettingsFn func()
 	nativeOnlyMenu []*mygo.MenuItem
+	whatsNew       whatsNewState
+	versionFn      func() string
 }
 
 func Run(dir string) {
@@ -317,6 +319,7 @@ func (a *App) ready() {
 	a.startParts()
 	a.startWebDAVSync()
 	if os.Getenv("GOTERO_SHOTS") == "" && os.Getenv("GOTERO_SHOTS_PARTS") == "" {
+		a.checkWhatsNewOnLaunch()
 		a.startAutoUpdateCheck()
 	}
 	if st := a.currentStore(); st != nil {
