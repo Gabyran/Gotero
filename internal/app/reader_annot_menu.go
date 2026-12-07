@@ -193,7 +193,6 @@ func (r *nativeReader) setAnnotText(key, text string) {
 				return
 			}
 		}
-		r.invalidatePage(r.annots[i].Page)
 		r.status = "批注文本已更新"
 		return
 	}

@@ -196,6 +196,10 @@ func (r *nativeReader) addAnnotation(kind string) {
 	r.addAnnotationComment(kind, "")
 }
 
+func isMarkupType(kind string) bool {
+	return kind == nreader.TypeHighlight || kind == nreader.TypeUnderline
+}
+
 func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	if r.opts.ReadOnly {
 		r.status = "文档只读"
@@ -236,7 +240,10 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	if (kind == nreader.TypeHighlight || kind == nreader.TypeUnderline) && r.autoDisableToolFor(prefAutoDisableTextTool) {
 		r.tool = toolSelect
 	}
-	r.invalidatePage(page)
+	if isMarkupType(kind) {
+		r.markPendingMarkup(a.Key, page)
+		r.invalidatePage(page)
+	}
 	r.status = fmt.Sprintf("%s 已写入第 %s 页", kindName(kind), a.PageLabel)
 	return true
 }
@@ -259,9 +266,11 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	}
 	prev := r.annotBefore(key)
 	page := -1
+	needRedraw := false
 	for _, a := range r.annots {
 		if a.Key == key {
 			page = a.Page
+			needRedraw = isMarkupType(a.Type)
 		}
 	}
 	if r.opts.Store != nil {
@@ -281,9 +290,13 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	if r.active == key {
 		r.active = ""
 	}
+	if r.annotPopupKey == key {
+		r.annotPopupKey = ""
+	}
+	delete(r.pendingMarkup, key)
 	if r.textEditKey == key {
 		r.textEditKey, r.textEditDraft = "", ""
-		r.textEditFocus, r.textEditShown = false, false
+		r.textEditFocus, r.textEditShown, r.textEditCommit = false, false, false
 	}
 	if r.annotMenu.textKey == key {
 		r.annotMenu.textKey, r.annotMenu.textDraft = "", ""
@@ -291,7 +304,9 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	}
 	r.annotSel.remove(key)
 	r.rebuildGroups()
-	r.invalidatePage(page)
+	if needRedraw {
+		r.invalidatePage(page)
+	}
 	r.status = "批注已删除"
 	r.annotRecord(prev)
 	return true
@@ -314,7 +329,6 @@ func (r *nativeReader) setComment(key, comment string) {
 					return
 				}
 			}
-			r.invalidatePage(r.annots[i].Page)
 			r.status = "批注已更新"
 			r.annotRecord(prev)
 			return
@@ -346,7 +360,6 @@ func (r *nativeReader) setTags(key string, tags []string) {
 					return
 				}
 			}
-			r.invalidatePage(r.annots[i].Page)
 			r.status = "标签已更新"
 			r.annotRecord(prev)
 			return
@@ -377,7 +390,9 @@ func (r *nativeReader) setColorOne(key, color string) {
 					return
 				}
 			}
-			r.invalidatePage(r.annots[i].Page)
+			if isMarkupType(r.annots[i].Type) {
+				r.invalidatePage(r.annots[i].Page)
+			}
 			r.annotRecord(prev)
 			return
 		}
@@ -442,7 +457,6 @@ func (r *nativeReader) saveInk(page int, paths [][]nreader.Point) {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.active = a.Key
-	r.invalidatePage(page)
 	r.status = "墨迹已保存"
 }
 

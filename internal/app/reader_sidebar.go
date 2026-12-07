@@ -22,6 +22,8 @@ type readerSidebarUIState struct {
 	tagFocusKey     string
 	popupW          float32
 	popupH          float32
+	annotPopupW     float32
+	annotPopupH     float32
 }
 
 var (
@@ -170,7 +172,7 @@ func (r *nativeReader) thumbs(c *ui.Context) {
 		}
 		want := r.thumbRequest(i)
 		r.thumbKeys = append(r.thumbKeys, want.Key())
-		if r.bmps[want.Key()] == nil {
+		if e := r.bmps[want.Key()]; e == nil || e.stale {
 			r.wants = append(r.wants, want)
 		}
 		box := r.layout.Pages[i]

@@ -161,7 +161,6 @@ func (r *nativeReader) setInkWidth(key string, width float32) {
 				return
 			}
 		}
-		r.invalidatePage(a.Page)
 		r.status = "墨迹粗细已改为 " + formatSize(width)
 		return
 	}

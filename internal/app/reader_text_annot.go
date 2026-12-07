@@ -23,15 +23,16 @@ const (
 	textEditorMinHeight = 28
 	textEditorMinWidth  = 80
 
-	textMinSize     = 10
-	textHandleSize  = 8
-	textFontSizeMin = 6
-	textFontSizeMax = 192
+	textMinSize       = 10
+	textHandleSize    = 8
+	textHandleHitSize = 16
+	textFontSizeMin   = 6
+	textFontSizeMax   = 192
 
 	textRotateGap     = 16
 	textRotateSticky  = 7
 	textRotateHandleR = 4
-	textRotateHitR    = 7
+	textRotateHitR    = 11
 )
 
 const (
@@ -39,6 +40,14 @@ const (
 	textDragResizing
 	textDragRotating
 )
+
+type textCreateState struct {
+	active bool
+	page   int
+	from   nreader.Point
+	rect   pdfapi.Rect
+	moved  bool
+}
 
 type textDragState struct {
 	active    bool
@@ -159,13 +168,24 @@ func (r *nativeReader) addTextAt(page int, pt nreader.Point) bool {
 		r.status = "没有可写的数据库"
 		return false
 	}
-	fontSize := r.textSizeDefault()
 	size, err := r.doc.Size(page)
 	if err != nil {
 		r.status = "读取页面失败：" + err.Error()
 		return false
 	}
-	rect := textToolRect(pt, size.W, size.H)
+	return r.addTextRect(page, textToolRect(pt, size.W, size.H), size.H)
+}
+
+func (r *nativeReader) addTextRect(page int, rect pdfapi.Rect, pageH float32) bool {
+	if r.opts.ReadOnly {
+		r.status = "文档只读"
+		return false
+	}
+	if r.opts.Store == nil || r.opts.Key == "" {
+		r.status = "没有可写的数据库"
+		return false
+	}
+	fontSize := r.textSizeDefault()
 	a := nreader.Annotation{
 		Key:          reader.GenerateKey(),
 		Type:         nreader.TypeText,
@@ -176,7 +196,7 @@ func (r *nativeReader) addTextAt(page int, pt nreader.Point) bool {
 		Rects:        []pdfapi.Rect{rect},
 		FontSize:     fontSize,
 		Rotation:     0,
-		Position:     string(nreader.TextPositionJSON(page, []pdfapi.Rect{rect}, size.H, fontSize, 0)),
+		Position:     string(nreader.TextPositionJSON(page, []pdfapi.Rect{rect}, pageH, fontSize, 0)),
 		DateAdded:    isoNow(),
 		DateModified: isoNow(),
 	}
@@ -191,10 +211,76 @@ func (r *nativeReader) addTextAt(page int, pt nreader.Point) bool {
 	r.active = a.Key
 	r.tool = toolSelect
 	r.sel = nreader.Selection{}
-	r.invalidatePage(page)
 	r.beginTextEdit(a.Key)
 	r.status = "文本批注已创建"
 	return true
+}
+
+func (r *nativeReader) textCreateStart(page int, pt nreader.Point) bool {
+	if r.opts.ReadOnly {
+		r.status = "文档只读"
+		return false
+	}
+	if r.opts.Store == nil || r.opts.Key == "" {
+		r.status = "没有可写的数据库"
+		return false
+	}
+	r.textCreate = textCreateState{
+		active: true,
+		page:   page,
+		from:   pt,
+		rect:   pdfapi.Rect{X0: pt.X, Y0: pt.Y, X1: pt.X, Y1: pt.Y},
+	}
+	return true
+}
+
+func (r *nativeReader) textCreateMove(x, y float32) {
+	tc := &r.textCreate
+	if !tc.active || r.layout == nil || tc.page < 0 || tc.page >= len(r.layout.Pages) {
+		return
+	}
+	box := r.layout.Pages[tc.page]
+	pt := r.textPagePointOn(tc.page, x, y)
+	pt.X = clampF(pt.X, 0, box.Points.W)
+	pt.Y = clampF(pt.Y, 0, box.Points.H)
+	if !tc.moved {
+		if math.Hypot(float64(pt.X-tc.from.X), float64(pt.Y-tc.from.Y)) <= float64(r.gestureSlopPt()) {
+			return
+		}
+		tc.moved = true
+	}
+	tc.rect = pdfapi.Rect{
+		X0: min(tc.from.X, pt.X),
+		Y0: min(tc.from.Y, pt.Y),
+		X1: max(tc.from.X, pt.X),
+		Y1: max(tc.from.Y, pt.Y),
+	}
+}
+
+func (r *nativeReader) cancelTextCreate() {
+	r.textCreate = textCreateState{}
+}
+
+func (r *nativeReader) textCreateCommit() {
+	tc := r.textCreate
+	r.textCreate = textCreateState{}
+	if !tc.active {
+		return
+	}
+	size, err := r.doc.Size(tc.page)
+	if err != nil {
+		r.status = "读取页面失败：" + err.Error()
+		return
+	}
+	rect := textToolRect(tc.from, size.W, size.H)
+	if tc.moved && (tc.rect.W() >= 24 || tc.rect.H() >= 16) {
+		w := clampF(tc.rect.W(), min(40, size.W), size.W)
+		h := clampF(tc.rect.H(), min(24, size.H), size.H)
+		x0 := clampF(tc.rect.X0, 0, max(0, size.W-w))
+		y0 := clampF(tc.rect.Y0, 0, max(0, size.H-h))
+		rect = pdfapi.Rect{X0: x0, Y0: y0, X1: x0 + w, Y1: y0 + h}
+	}
+	r.addTextRect(tc.page, rect, size.H)
 }
 
 func (r *nativeReader) beginTextEdit(key string) bool {
@@ -207,9 +293,10 @@ func (r *nativeReader) beginTextEdit(key string) bool {
 		return false
 	}
 	r.textEditKey = a.Key
-	r.textEditDraft = a.Comment
+	r.textEditDraft = textBody(a)
 	r.textEditFocus = true
 	r.textEditShown = false
+	r.textEditCommit = false
 	r.sel = nreader.Selection{}
 	return true
 }
@@ -221,7 +308,7 @@ func (r *nativeReader) finishTextEdit() {
 	}
 	draft := r.textEditDraft
 	r.textEditKey, r.textEditDraft = "", ""
-	r.textEditFocus, r.textEditShown = false, false
+	r.textEditFocus, r.textEditShown, r.textEditCommit = false, false, false
 	a, ok := r.annotationByKey(key)
 	if !ok {
 		return
@@ -233,7 +320,35 @@ func (r *nativeReader) finishTextEdit() {
 		}
 		return
 	}
-	r.setComment(key, draft)
+	r.setTextBody(key, draft)
+}
+
+func (r *nativeReader) setTextBody(key, body string) {
+	for i := range r.annots {
+		if r.annots[i].Key != key {
+			continue
+		}
+		if r.annots[i].Comment == body && r.annots[i].Text == "" {
+			return
+		}
+		prev := r.annotBefore(key)
+		old := r.annots[i]
+		r.annots[i].Comment = body
+		if r.annots[i].Text != "" {
+			r.annots[i].Text = ""
+		}
+		r.annots[i].DateModified = isoNow()
+		if r.opts.Store != nil {
+			if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
+				r.annots[i] = old
+				r.status = "保存失败: " + err.Error()
+				return
+			}
+		}
+		r.status = "批注已更新"
+		r.annotRecord(prev)
+		return
+	}
 }
 
 func (r *nativeReader) textAnnotCanvasRect(a nreader.Annotation) (ui.Rect, bool) {
@@ -255,8 +370,18 @@ func textHandleCorners(dr ui.Rect) [4]ui.Rect {
 	}
 }
 
+func textHandleHitCorners(dr ui.Rect) [4]ui.Rect {
+	h := float32(textHandleHitSize)
+	return [4]ui.Rect{
+		{X: dr.X - h/2, Y: dr.Y - h/2, W: h, H: h},
+		{X: dr.X + dr.W - h/2, Y: dr.Y - h/2, W: h, H: h},
+		{X: dr.X + dr.W - h/2, Y: dr.Y + dr.H - h/2, W: h, H: h},
+		{X: dr.X - h/2, Y: dr.Y + dr.H - h/2, W: h, H: h},
+	}
+}
+
 func textHandleAt(dr ui.Rect, x, y float32) (int, bool) {
-	for i, h := range textHandleCorners(dr) {
+	for i, h := range textHandleHitCorners(dr) {
 		if x >= h.X && x < h.X+h.W && y >= h.Y && y < h.Y+h.H {
 			return i, true
 		}
@@ -277,6 +402,24 @@ func (r *nativeReader) textPagePointOn(page int, x, y float32) nreader.Point {
 	box := r.layout.Pages[page]
 	px, py := r.layout.PagePoint(box, x+r.scrollX-box.X, y+r.scroll-box.Y)
 	return nreader.Point{X: px, Y: py}
+}
+
+func (r *nativeReader) textResizeHandleHit(x, y float32) (nreader.Annotation, bool) {
+	if r.layout == nil || r.textEditKey != "" {
+		return nreader.Annotation{}, false
+	}
+	a, ok := r.annotationByKey(r.active)
+	if !ok || a.Type != nreader.TypeText || !r.editable(a) {
+		return nreader.Annotation{}, false
+	}
+	dr, ok := r.textAnnotCanvasRect(a)
+	if !ok {
+		return nreader.Annotation{}, false
+	}
+	if _, hit := textHandleAtRot(dr, a.Rotation, x, y); !hit {
+		return nreader.Annotation{}, false
+	}
+	return a, true
 }
 
 func (r *nativeReader) textRotateHandleHit(x, y float32) (nreader.Annotation, bool) {
@@ -394,11 +537,15 @@ func (r *nativeReader) textAnnotEditor(c *ui.Context) {
 	t := c.Theme()
 	a, _ := r.annotationByKey(r.textEditKey)
 	size := textFontZoom(a, r.layout.Zoom)
-	field := ui.TextAreaBase(c.Key("text-annot-editor"), &r.textEditDraft).
+	field := ui.TextAreaBase(c.Key("text-annot-editor-"+r.textEditKey), &r.textEditDraft).
 		Absolute().Left(dr.X).Top(dr.Y).Width(dr.W).Height(dr.H).
 		Padding(2, 4).Radius(3).Background(t.Background).Border(1, t.Accent).
 		FontSize(size).Label("文本批注编辑").Placeholder("输入文本…").
 		Transform(ui.Rotation(a.Rotation))
+	if r.textEditCommit {
+		r.finishTextEdit()
+		return
+	}
 	if r.textEditFocus {
 		r.textEditFocus = false
 		field.Focus()
@@ -411,6 +558,7 @@ func (r *nativeReader) textAnnotEditor(c *ui.Context) {
 	}
 	field.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key == ui.KeyEscape {
+			r.textEditDraft = k.Text()
 			r.finishTextEdit()
 			return true
 		}

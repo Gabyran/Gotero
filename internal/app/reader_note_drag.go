@@ -110,7 +110,6 @@ func (r *nativeReader) noteDragCommit() {
 			return
 		}
 		sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
-		r.invalidatePage(a.Page)
 		r.status = "便签已移动"
 		r.annotRecord(prev)
 		return

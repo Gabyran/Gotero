@@ -23,14 +23,15 @@ var readerTools = []struct {
 	id   int
 	icon string
 	name string
+	tip  string
 }{
-	{toolHighlight, "highlighter", "高亮"},
-	{toolUnderline, "underline", "下划线"},
-	{toolNote, "sticky-note", "便签"},
-	{toolText, "type", "新增文字"},
-	{toolImage, "square-dashed", "图片区域"},
-	{toolInk, "pen-line", "墨迹"},
-	{toolEraser, "eraser", "橡皮擦"},
+	{toolHighlight, "highlighter", "高亮", "高亮：拖选文字添加高亮"},
+	{toolUnderline, "underline", "下划线", "下划线：拖选文字添加下划线"},
+	{toolNote, "sticky-note", "便签", "便签：点击页面添加便签"},
+	{toolText, "type", "新增文字", "新增文字：点击或拖拽在页面上添加文字批注"},
+	{toolImage, "square-dashed", "图片区域", "图片区域：拖拽框选 PDF 中的图表或公式，保存为图片批注"},
+	{toolInk, "pen-line", "墨迹", "墨迹：在页面上自由手绘"},
+	{toolEraser, "eraser", "橡皮擦", "橡皮擦：点击或拖拽擦除批注"},
 }
 
 func readerStyledTheme(a *App, base *ui.Theme) *ui.Theme {
@@ -153,7 +154,7 @@ func (r *nativeReader) toolbar(c *ui.Context) {
 				on := r.tool == tool.id
 				name := tr(tool.name)
 				btn := ui.ButtonBase(c.Key("reader-tool-"+tool.icon)).Size(28, 24).Radius(6).
-					AlignItems(ui.Center).Justify(ui.Center).Label(name).Tooltip(name)
+					AlignItems(ui.Center).Justify(ui.Center).Label(name).Tooltip(tr(tool.tip))
 				iconCol := t.TextMuted
 				switch {
 				case on:
@@ -167,6 +168,9 @@ func (r *nativeReader) toolbar(c *ui.Context) {
 				})
 				if btn.Clicked() {
 					r.pickTool(tool.id, !on)
+				}
+				if tool.id == toolEraser {
+					r.eraserMenuButton(c, t)
 				}
 			}
 		})
@@ -347,10 +351,59 @@ func (r *nativeReader) displayMenu(c *ui.Context, t *ui.Theme) ui.Element {
 	return btn
 }
 
+func (r *nativeReader) eraserMenuButton(c *ui.Context, t *ui.Theme) {
+	btn := ui.ButtonBase(c.Key("reader-eraser-menu")).Size(16, 24).Radius(5).
+		AlignItems(ui.Center).Justify(ui.Center).Label(tr("橡皮擦选项")).Tooltip(tr("橡皮擦选项"))
+	iconCol := t.TextMuted
+	switch {
+	case r.tool == toolEraser:
+		iconCol = t.Accent
+		if btn.Hovered() {
+			btn.Background(t.Accent.Alpha(0.13))
+		}
+	case btn.Hovered():
+		btn.Background(t.SurfaceHover)
+	}
+	btn.Children(func() {
+		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(iconCol)
+	})
+	btn.PopoverMenuButton(func(m *ui.Menu) {
+		if m.Item(tr("按元素删除")).Radio(r.eraserMode == eraserModeElement).Chosen() {
+			r.eraserMode = eraserModeElement
+			r.pickTool(toolEraser, true)
+		}
+		if m.Item(tr("局部擦除墨迹")).Radio(r.eraserMode == eraserModeStroke).Chosen() {
+			r.eraserMode = eraserModeStroke
+			r.pickTool(toolEraser, true)
+		}
+		m.Separator()
+		mask := r.eraserTargetMask()
+		elemMode := r.eraserMode == eraserModeElement
+		for _, item := range []struct {
+			bit   uint8
+			label string
+		}{
+			{eraseTargetHighlight, "擦除高亮"},
+			{eraseTargetUnderline, "擦除下划线"},
+			{eraseTargetInk, "擦除墨迹"},
+			{eraseTargetText, "擦除文本批注"},
+			{eraseTargetNote, "擦除便签"},
+			{eraseTargetImage, "擦除图片区域"},
+		} {
+			if m.Item(tr(item.label)).Checked(mask&item.bit != 0).Disabled(!elemMode).Chosen() {
+				r.toggleEraserTarget(item.bit)
+				r.pickTool(toolEraser, true)
+			}
+		}
+	})
+}
+
 func (r *nativeReader) pickTool(id int, on bool) {
 	r.status = ""
+	r.annotPopupKey = ""
 	if !on {
 		r.tool = toolSelect
+		r.clearHoverCursors()
 		return
 	}
 	r.setHand(false)

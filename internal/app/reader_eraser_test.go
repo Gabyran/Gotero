@@ -66,6 +66,17 @@ func TestNativeReaderEraserSplitsInk(t *testing.T) {
 	if r.tool != toolEraser {
 		t.Fatalf("tool = %d", r.tool)
 	}
+	if err := tt.Click("橡皮擦选项"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if err := tt.Click("局部擦除墨迹"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if r.eraserMode != eraserModeStroke {
+		t.Fatalf("eraserMode = %d, want stroke", r.eraserMode)
+	}
 	r.tool = toolEraser
 
 	cx := x0 + 60
@@ -136,7 +147,7 @@ func TestNativeReaderEraserRemovesInkAnnotation(t *testing.T) {
 	}
 }
 
-func TestNativeReaderEraserKeepsHighlight(t *testing.T) {
+func TestNativeReaderEraserElementDeletesHighlightAndSelectiveKeepsIt(t *testing.T) {
 	r, st, tt := eraserReader(t)
 	rects := []pdfapi.Rect{{X0: 72, Y0: 200, X1: 400, Y1: 212}}
 	a := nreader.Annotation{Key: "HIGH0001", Type: nreader.TypeHighlight, Page: 0, PageLabel: "1", Rects: rects, Color: "#ffd400"}
@@ -148,15 +159,67 @@ func TestNativeReaderEraserKeepsHighlight(t *testing.T) {
 	box := r.layout.Pages[0]
 	originX := r.canvasX + box.X - r.scrollX
 	originY := r.canvasY + box.Y - r.scroll
+
+	// Disable highlight target via selective eraser dropdown -> highlight is kept.
+	if err := tt.Click("橡皮擦选项"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if err := tt.Click("擦除高亮"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if r.eraserAllows(nreader.TypeHighlight) {
+		t.Fatal("highlight target still enabled after toggle")
+	}
 	r.tool = toolEraser
 	tt.Press(originX+72, originY+206)
 	tt.Move(originX+300, originY+206)
 	tt.Release(originX+300, originY+206)
 	settle(tt, 3)
 	if len(r.annots) != 1 {
-		t.Fatalf("annotations = %+v", r.annots)
+		t.Fatalf("highlight should be kept when filtered out: %+v", r.annots)
 	}
 	if list, _ := st.Annotations(context.Background(), "ATT00001"); len(list) != 1 {
 		t.Fatalf("stored = %d", len(list))
+	}
+
+	// Re-enable highlight target -> clicking/sweeping deletes the whole highlight.
+	if err := tt.Click("橡皮擦选项"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	if err := tt.Click("擦除高亮"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	tt.Press(originX+120, originY+206)
+	tt.Release(originX+120, originY+206)
+	settle(tt, 3)
+	if len(r.annots) != 0 {
+		t.Fatalf("highlight survived element erase: %+v", r.annots)
+	}
+	if list, _ := st.Annotations(context.Background(), "ATT00001"); len(list) != 0 {
+		t.Fatalf("stored = %d, want 0", len(list))
+	}
+}
+
+func TestNativeReaderEraserElementDeletesWholeInkOnClick(t *testing.T) {
+	r, st, tt := eraserReader(t)
+	box := r.layout.Pages[0]
+	originX := r.canvasX + box.X - r.scrollX
+	originY := r.canvasY + box.Y - r.scroll
+	x0, y0 := originX+120, originY+300
+	drawTestInk(t, r, tt, x0, y0)
+	r.tool = toolEraser
+	// Single tap in the middle of the stroke removes the entire ink element.
+	tt.Press(x0+60, y0)
+	tt.Release(x0+60, y0)
+	settle(tt, 3)
+	if len(r.annots) != 0 {
+		t.Fatalf("ink survived element click erase: %+v", r.annots)
+	}
+	if list, _ := st.Annotations(context.Background(), "ATT00001"); len(list) != 0 {
+		t.Fatalf("stored = %d, want 0", len(list))
 	}
 }
