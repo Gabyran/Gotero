@@ -66,6 +66,10 @@ func (a *App) aboutView(c *ui.Context) {
 						ui.Text(c, tr("开发版")).FontSize(11).FontWeight(600).TextColor(m.Warn).SingleLine()
 					})
 				}
+				ui.Spacer(c)
+				if ghostUpdateAction(c, "about-changelog", tr("更新日志")).Clicked() {
+					a.openWhatsNewManual()
+				}
 			})
 			if a.st != nil {
 				if s := a.statsLine(); s != "" {

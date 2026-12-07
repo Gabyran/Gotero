@@ -89,6 +89,7 @@ func (a *App) toolsMenuItems() []*mygo.MenuItem {
 func (a *App) helpMenuItems() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
 		{Label: tr("支持与文档"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://gotero.org") }},
+		{Label: tr("更新日志"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openWhatsNewManual() }},
 		{Label: tr("故障排除信息"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://github.com/Gabyran/gotero/issues") }},
 		{Label: tr("论坛"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openInBrowser("https://github.com/Gabyran/gotero") }},
 		mygo.Separator(),

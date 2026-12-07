@@ -195,15 +195,17 @@ func (a *App) updatePill(c *ui.Context) {
 		}
 
 		if !hideClicked && pill.Clicked() {
+			a.whatsNew.open = false
 			u.OpenChangelogModal()
 		}
 	})
 }
 
-// updateToast 挂载主窗口与阅读器标签页共用的更新预告（Changelog）居中弹层。
+// updateToast 挂载主窗口与阅读器标签页共用的更新预告（Changelog）与更新后开屏弹层。
 // 原右下角浮动 Toast 已替换为顶栏常驻更新胶囊（updatePill）+ 本预告弹层。
 func (a *App) updateToast(c *ui.Context) {
 	a.updateChangelogModal(c)
+	a.whatsNewModal(c)
 }
 
 func (a *App) updateChangelogModal(c *ui.Context) {
