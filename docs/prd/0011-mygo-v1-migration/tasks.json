@@ -652,7 +652,7 @@
       "id": "WP-3d",
       "title": "双语阅读器、划词翻译、生词本与术语库：bilingual / langtr / vocab / termbase",
       "wave": 3,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a",

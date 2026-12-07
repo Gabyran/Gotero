@@ -301,7 +301,7 @@ func (a *App) remarkCell(t *ui.Theme, id int64, on bool) {
 	if text != "" {
 		hint = trf("简记：%s，双击可以改", text)
 	}
-	row := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center)).Tooltip(hint).Label(hint)
+	row := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.ZIndex(1)).Tooltip(hint).Label(hint)
 	a.essTap(row, id, func(ev ui.InputEvent) {
 		if ev.Clicks == 2 && a.ess.remID == 0 {
 			a.startRemark(id)
