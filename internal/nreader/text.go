@@ -538,6 +538,38 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
+func (p *PageText) ContainsPoint(x, y, pad float32) bool {
+	if p == nil || len(p.Chars) == 0 {
+		return false
+	}
+	if pad < 0 {
+		pad = 0
+	}
+	for _, reg := range p.regions {
+		if x < reg.rect.X0-pad || x > reg.rect.X1+pad || y < reg.rect.Y0-pad || y > reg.rect.Y1+pad {
+			continue
+		}
+		for i := reg.start; i < reg.end; i++ {
+			r := p.Chars[i].Rect
+			if x >= r.X0-pad && x <= r.X1+pad && y >= r.Y0-pad && y <= r.Y1+pad {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (t *TextLayer) HasTextAt(ctx context.Context, page int, x, y, pad float32) bool {
+	if t == nil {
+		return false
+	}
+	p, err := t.Page(ctx, page)
+	if err != nil {
+		return false
+	}
+	return p.ContainsPoint(x, y, pad)
+}
+
 func (t *TextLayer) Hit(ctx context.Context, page int, x, y float32) (Locator, error) {
 	p, err := t.Page(ctx, page)
 	if err != nil {

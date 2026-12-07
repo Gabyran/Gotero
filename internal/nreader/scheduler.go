@@ -127,6 +127,14 @@ func (s *Scheduler) Results() <-chan Result { return s.out }
 func (s *Scheduler) Cache() *Cache { return s.cache }
 
 func (s *Scheduler) Want(reqs []Request) {
+	if len(reqs) == 0 {
+		s.mu.Lock()
+		idle := len(s.want) == 0 && len(s.inflight) == 0
+		s.mu.Unlock()
+		if idle {
+			return
+		}
+	}
 	next := map[TileKey]bool{}
 	list := make([]Request, 0, len(reqs))
 	for _, r := range reqs {

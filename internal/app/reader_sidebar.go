@@ -22,6 +22,8 @@ type readerSidebarUIState struct {
 	tagFocusKey     string
 	popupW          float32
 	popupH          float32
+	annotPopupW     float32
+	annotPopupH     float32
 	commentEl       ui.Element
 	tagEl           ui.Element
 	annotScroll     ui.Element

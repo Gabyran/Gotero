@@ -161,12 +161,16 @@ func (r *nativeReader) applyAnnotationState(key string, want *nreader.Annotation
 }
 
 func (r *nativeReader) putAnnotation(a nreader.Annotation) {
-	r.invalidatePage(a.Page)
+	if isMarkupType(a.Type) {
+		r.invalidatePage(a.Page)
+	}
 	for i := range r.annots {
 		if r.annots[i].Key != a.Key {
 			continue
 		}
-		r.invalidatePage(r.annots[i].Page)
+		if isMarkupType(r.annots[i].Type) {
+			r.invalidatePage(r.annots[i].Page)
+		}
 		r.annots[i] = a
 		return
 	}

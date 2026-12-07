@@ -86,6 +86,7 @@ type bitmapEntry struct {
 	img      *image.RGBA
 	used     int64
 	released bool
+	stale    bool
 }
 
 type nativeReader struct {
@@ -180,6 +181,18 @@ type nativeReader struct {
 	textEditFocus bool
 	textEditShown bool
 	textDrag      textDragState
+	textCreate    textCreateState
+	toolCur       toolCursorState
+	lastCursor    style.CursorShape
+	markupHover   bool
+	downAnnotKey  string
+	downAnnotX    float32
+	downAnnotY    float32
+	annotPopupKey string
+	pendingMarkup map[string]int
+	eraserMode    int
+	eraserMask    uint8
+	eraserMaskSet bool
 	ptrX          float32
 	ptrY          float32
 	ptrSet        bool
@@ -485,24 +498,6 @@ type outlineRow struct {
 	item pdfapi.OutlineItem
 }
 
-func (r *nativeReader) canvasCursor() style.CursorShape {
-	r.updateLinkHover()
-	switch {
-	case r.barDrag != barAxisNone || r.barHover != barAxisNone:
-		return style.CursorDefault
-	case r.hand && r.handDrag:
-		return style.CursorGrabbing
-	case r.hand:
-		return style.CursorGrab
-	case r.linkHover:
-		return style.CursorPointer
-	}
-	if cur, ok := r.textCursor(); ok {
-		return cur
-	}
-	return style.CursorDefault
-}
-
 func (r *nativeReader) onPane(pane *readerPane, fn func()) {
 	r.usePane(pane)
 	defer r.syncPane()
@@ -580,10 +575,16 @@ func (r *nativeReader) canvas(pane *readerPane) {
 		})
 	})
 	box.OnHover(func(in bool) {
-		if !in && pane.barDrag == barAxisNone && pane.barHover != barAxisNone {
-			pane.barHover = barAxisNone
-			r.onPane(pane, r.moved)
+		if in {
+			return
 		}
+		if pane.barDrag == barAxisNone {
+			pane.barHover = barAxisNone
+		}
+		if r.paneActive(pane) && !r.erase.active && !r.dragInk {
+			r.clearHoverCursors()
+		}
+		r.onPane(pane, r.moved)
 	})
 	box.OnScroll(func(ev ui.ScrollEvent) bool {
 		took := false
@@ -640,6 +641,7 @@ func (r *nativeReader) canvas(pane *readerPane) {
 		}, func() {
 			r.toolSizeOverlay()
 			r.textAnnotEditor()
+			r.annotPopup()
 		})
 		ui.Show(func() bool {
 			sg.rev.Get()
@@ -679,7 +681,7 @@ func (r *nativeReader) allWants() []nreader.Request {
 	}
 	for _, t := range r.wants {
 		r.thumbKeys = append(r.thumbKeys, t.Key())
-		if r.bmps[t.Key()] == nil {
+		if e := r.bmps[t.Key()]; e == nil || e.stale {
 			want = append(want, t)
 		}
 	}
@@ -697,7 +699,7 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 	r.want = r.want[:0]
 	for _, i := range vis {
 		for _, t := range r.pageTiles(i) {
-			if r.bmps[t.Key()] == nil {
+			if e := r.bmps[t.Key()]; e == nil || e.stale {
 				r.want = append(r.want, t)
 			}
 		}
@@ -737,16 +739,32 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 	r.drawScrollbars(p, rect)
 }
 
+func (r *nativeReader) drawDashedRect(p *ui.Painter, dr ui.Rect, col style.Color, w float32) {
+	if dr.W <= 0 || dr.H <= 0 {
+		return
+	}
+	path := (&ui.Path{}).
+		MoveTo(dr.X, dr.Y).
+		LineTo(dr.X+dr.W, dr.Y).
+		LineTo(dr.X+dr.W, dr.Y+dr.H).
+		LineTo(dr.X, dr.Y+dr.H).
+		Close().
+		Dash(0, 5, 3)
+	p.StrokePath(path, w, col)
+}
+
 func noteBadgeRect(dr ui.Rect) ui.Rect {
 	const size = 14
 	return ui.Rect{X: dr.X + (dr.W-size)/2, Y: dr.Y + (dr.H-size)/2, W: size, H: size}
 }
 
 func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {
+	eraseCol := style.RGBA(220, 38, 38, 0.85)
 	for _, a := range r.annots {
 		if a.Page != page {
 			continue
 		}
+		erasing := r.erase.active && r.erase.delKeys[a.Key]
 		col := r.annotationColor(a.Color)
 		if a.Type == nreader.TypeInk {
 			w := inkStrokeWidth(a, r.layout.Zoom)
@@ -755,6 +773,38 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 			}
 			if a.Key == r.active {
 				r.strokeInkSelection(p, box, dst, a, col)
+			}
+			continue
+		}
+		if a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline {
+			_, pending := r.pendingMarkup[a.Key]
+			if a.Key != r.active && !erasing && !pending {
+				continue
+			}
+			for _, rr := range nreader.MergeLineRects(a.Rects) {
+				dr := r.uiRect(box, dst, rr)
+				if pending {
+					if a.Type == nreader.TypeHighlight {
+						r.drawHighlightFill(p, dr, col, 0)
+					} else {
+						uh := max(float32(1.5), 1.5*r.layout.Zoom)
+						p.Fill(ui.Rect{X: dr.X, Y: dr.Y + dr.H - uh, W: dr.W, H: uh}, col, 0)
+					}
+				}
+				if erasing {
+					p.Fill(dr, style.RGBA(255, 255, 255, 0.55), 0)
+					r.drawDashedRect(p, dr, eraseCol, 1.2)
+				} else if a.Key == r.active {
+					if a.Type == nreader.TypeUnderline {
+						ax, ay := r.layout.DisplayPoint(box, rr.X0, rr.Y1)
+						bx, by := r.layout.DisplayPoint(box, rr.X1, rr.Y1)
+						w := nreader.UnderlineThickness(rr, r.layout.Zoom)
+						p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w+3, col.Alpha(0.32))
+						p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w, col)
+					} else {
+						p.Border(dr, col, 1.2, 1)
+					}
+				}
 			}
 			continue
 		}
@@ -770,15 +820,20 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 		if r.imgResize.active && r.imgResize.key == a.Key {
 			rects = []pdfapi.Rect{r.imgResize.rect}
 		}
-		if a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline {
-			rects = nreader.MergeLineRects(rects)
+		drawCol := col
+		if erasing {
+			drawCol = col.Alpha(0.3)
 		}
 		for _, rr := range rects {
 			dr := r.uiRect(box, dst, rr)
 			if a.Type == nreader.TypeText {
 				draw := func() {
-					r.drawTextAnnot(p, dst, box, a, rr, col)
-					if a.Key == r.active {
+					if r.textEditKey != a.Key {
+						r.drawTextAnnot(p, dst, box, a, rr, drawCol)
+					}
+					if erasing {
+						r.drawDashedRect(p, dr, eraseCol, 1.2)
+					} else if a.Key == r.active && r.textEditKey != a.Key {
 						p.Border(dr, col, 1.2, 1)
 						if r.editable(a) {
 							r.drawTextHandles(p, dr, col)
@@ -793,29 +848,23 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 				}
 				continue
 			}
-			if a.Type == nreader.TypeUnderline {
-				if a.Key == r.active {
-					ax, ay := r.layout.DisplayPoint(box, rr.X0, rr.Y1)
-					bx, by := r.layout.DisplayPoint(box, rr.X1, rr.Y1)
-					w := nreader.UnderlineThickness(rr, r.layout.Zoom)
-					p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w+3, col.Alpha(0.32))
-					p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w, col)
-				}
-				continue
-			}
 			if a.Type == nreader.TypeNote {
 				badge := noteBadgeRect(dr)
-				p.Fill(badge, col, 3)
-				if a.Key == r.active {
+				p.Fill(badge, drawCol, 3)
+				if erasing {
+					r.drawDashedRect(p, dr, eraseCol, 1.2)
+				} else if a.Key == r.active {
 					p.Border(ui.Rect{X: badge.X - 2, Y: badge.Y - 2, W: badge.W + 4, H: badge.H + 4}, col, 1.5, 4.5)
 				}
 				continue
 			}
 			switch a.Type {
 			case nreader.TypeImage:
-				p.Border(dr, col, 1.5, 1)
+				p.Border(dr, drawCol, 1.5, 1)
 			}
-			if a.Key == r.active {
+			if erasing {
+				r.drawDashedRect(p, dr, eraseCol, 1.2)
+			} else if a.Key == r.active {
 				p.Border(dr, col, 1.2, 1)
 			}
 		}
@@ -823,8 +872,38 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 	if len(r.ink) > 1 && r.dragInk {
 		r.drawPath(p, box, dst, r.ink, max(1, r.inkWidthDefault()*r.layout.Zoom), r.annotationColor(r.pen))
 	}
-	for _, rr := range r.sel.Rects[page] {
-		p.Fill(r.uiRect(box, dst, rr), style.RGBA(60, 130, 246, 0.28), 0)
+	if selRects := r.sel.Rects[page]; len(selRects) > 0 {
+		switch r.tool {
+		case toolHighlight:
+			col := r.annotationColor(r.pen)
+			for _, rr := range nreader.MergeLineRects(selRects) {
+				r.drawHighlightFill(p, r.uiRect(box, dst, rr), col, 0)
+			}
+		case toolUnderline:
+			col := r.annotationColor(r.pen)
+			uh := max(float32(1.5), 1.5*r.layout.Zoom)
+			for _, rr := range nreader.MergeLineRects(selRects) {
+				dr := r.uiRect(box, dst, rr)
+				p.Fill(dr, col.Alpha(0.10), 0)
+				p.Fill(ui.Rect{X: dr.X, Y: dr.Y + dr.H - uh, W: dr.W, H: uh}, col, 0)
+			}
+		default:
+			for _, rr := range selRects {
+				p.Fill(r.uiRect(box, dst, rr), style.RGBA(60, 130, 246, 0.28), 0)
+			}
+		}
+	}
+	if r.imgSel && r.imgPage == page && r.imgRect.W() > 0 && r.imgRect.H() > 0 {
+		dr := r.uiRect(box, dst, r.imgRect)
+		col := r.annotationColor(r.pen)
+		p.Fill(dr, col.Alpha(0.12), 0)
+		r.drawDashedRect(p, dr, col, 1.5)
+	}
+	if r.textCreate.active && r.textCreate.moved && r.textCreate.page == page && r.textCreate.rect.W() > 0 && r.textCreate.rect.H() > 0 {
+		dr := r.uiRect(box, dst, r.textCreate.rect)
+		col := r.annotationColor(r.pen)
+		p.Fill(dr, col.Alpha(0.08), 0)
+		r.drawDashedRect(p, dr, col, 1.2)
 	}
 	if a, ok := r.imageResizeTarget(); ok && a.Page == page {
 		rect := a.Rects[0]
@@ -838,11 +917,7 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 			p.Border(sq, style.RGBA(60, 130, 246, 1), 1, 1)
 		}
 	}
-	if r.tool == toolEraser && r.eraser.on && r.eraser.page == page {
-		if ring, ok := eraserRingFor(box, r.eraser.pt, r.layout.Zoom, r.eraserRadius()); ok {
-			p.Border(ui.Rect{X: dst.X + ring.X, Y: dst.Y + ring.Y, W: ring.W, H: ring.H}, style.RGBA(80, 80, 80, 0.85), 1.5, ring.W/2)
-		}
-	}
+	r.drawToolCursor(p, page, dst, box)
 	for _, i := range r.pageHits(page) {
 		col := style.RGBA(255, 190, 0, 0.3)
 		if i == r.hitIdx {
@@ -881,14 +956,35 @@ func (r *nativeReader) dropBitmap(k nreader.TileKey) {
 }
 
 func (r *nativeReader) invalidatePage(page int) {
-	for k := range r.bmps {
-		if k.Page != page {
+	if page < 0 {
+		return
+	}
+	for k, e := range r.bmps {
+		if k.Page != page || e == nil {
 			continue
 		}
-		r.dropBitmap(k)
+		e.stale = true
 	}
 	if r.cache != nil {
 		r.cache.Drop(func(k nreader.TileKey) bool { return k.Page != page })
+	}
+}
+
+func (r *nativeReader) markPendingMarkup(key string, page int) {
+	if key == "" || page < 0 {
+		return
+	}
+	if r.pendingMarkup == nil {
+		r.pendingMarkup = map[string]int{}
+	}
+	r.pendingMarkup[key] = page
+}
+
+func (r *nativeReader) clearPendingMarkupForPage(page int) {
+	for k, p := range r.pendingMarkup {
+		if p == page {
+			delete(r.pendingMarkup, k)
+		}
 	}
 }
 
@@ -1063,11 +1159,13 @@ func (r *nativeReader) apply(res nreader.Result) {
 		r.retireImage(e.img)
 		e.img = img
 		e.released = false
+		e.stale = false
 		e.used = r.frame
 	} else {
 		r.bmps[key] = &bitmapEntry{bmp: ui.NewBitmap(img), img: img, used: r.frame}
 		r.bitmapBytes += tileBytes(key)
 	}
+	r.clearPendingMarkupForPage(res.Req.Page)
 	if r.onResult != nil {
 		r.onResult()
 	}
@@ -1220,12 +1318,15 @@ func (r *nativeReader) wheel(ev ui.ScrollEvent) bool {
 func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	r.ptrX, r.ptrY, r.ptrSet = x, y, true
 	r.hasDown = false
+	r.downAnnotKey = ""
 	if button == 0 && r.textEditKey != "" && !r.overTextEditor(x, y) {
 		r.finishTextEdit()
+		return true
 	}
-	if button != 0 || r.layout == nil || r.overPopup(x, y) || r.overSizeOverlay(x, y) {
+	if button != 0 || r.layout == nil || r.overPopup(x, y) || r.overAnnotPopup(x, y) || r.overSizeOverlay(x, y) {
 		return false
 	}
+	r.annotPopupKey = ""
 	if r.scrollbarPointerDown(x, y) {
 		return true
 	}
@@ -1278,8 +1379,7 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	}
 	if r.tool == toolText {
 		if page, pt, ok := r.pagePoint(x, y); ok {
-			r.addTextAt(page, pt)
-			return true
+			return r.textCreateStart(page, pt)
 		}
 		return false
 	}
@@ -1290,6 +1390,10 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 		}
 	}
 	if a, hit := r.textRotateHandleHit(x, y); hit {
+		r.textDragStart(a, a.Page, r.textPagePointOn(a.Page, x, y), x, y)
+		return true
+	}
+	if a, hit := r.textResizeHandleHit(x, y); hit {
 		r.textDragStart(a, a.Page, r.textPagePointOn(a.Page, x, y), x, y)
 		return true
 	}
@@ -1327,6 +1431,14 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 			return true
 		}
 	}
+	if r.tool == toolSelect {
+		if page, pt, ok := r.pagePoint(x, y); ok {
+			if a, hit := markupAt(r.annots, page, pt, r.underlineHitPadPt()); hit {
+				r.downAnnotKey = a.Key
+				r.downAnnotX, r.downAnnotY = x, y
+			}
+		}
+	}
 	if loc, ok := r.hitTest(x, y); ok {
 		r.drag = true
 		r.dragDownX, r.dragDownY = x, y
@@ -1340,6 +1452,9 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 				r.sel = sel
 			}
 		}
+		return true
+	}
+	if r.downAnnotKey != "" {
 		return true
 	}
 	if page, pt, ok := r.pagePoint(x, y); ok {
@@ -1364,20 +1479,15 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		r.clampScroll()
 		return true
 	}
-	if r.tool == toolEraser {
-		if axis, _ := r.scrollbarAxisAt(x, y); axis != barAxisNone {
-			r.eraser.on = false
-		} else {
-			r.trackEraser(x, y)
-		}
-	}
 	if r.dragInk {
+		r.trackToolCursor(x, y)
 		if _, pt, ok := r.pagePoint(x, y); ok {
 			r.ink = append(r.ink, pt)
 		}
 		return true
 	}
 	if r.erase.active {
+		r.trackEraser(x, y)
 		if page, pt, ok := r.pagePoint(x, y); ok {
 			r.eraserMove(page, pt)
 		}
@@ -1387,6 +1497,10 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		if _, pt, ok := r.pagePoint(x, y); ok {
 			r.imgRect = pdfapi.Rect{X0: min(r.imgFrom.X, pt.X), Y0: min(r.imgFrom.Y, pt.Y), X1: max(r.imgFrom.X, pt.X), Y1: max(r.imgFrom.Y, pt.Y)}
 		}
+		return true
+	}
+	if r.textCreate.active {
+		r.textCreateMove(x, y)
 		return true
 	}
 	if r.textDrag.active {
@@ -1406,7 +1520,7 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		return true
 	}
 	if !r.drag || r.layout == nil {
-		return r.updateScrollbarHover(x, y)
+		return r.updateHoverOnMove(x, y)
 	}
 	if !r.dragMoved && math.Hypot(float64(x-r.dragDownX), float64(y-r.dragDownY)) > gestureSlopPx {
 		r.dragMoved = true
@@ -1428,6 +1542,7 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 	if r.hasDown {
 		r.hasDown = false
 		if dx, dy := x-r.downX, y-r.downY; dx < 3 && dx > -3 && dy < 3 && dy > -3 {
+			r.downAnnotKey = ""
 			r.drag = false
 			r.sel = nreader.Selection{}
 			r.active = ""
@@ -1455,6 +1570,10 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 		r.eraserCommit()
 		return true
 	}
+	if r.textCreate.active {
+		r.textCreateCommit()
+		return true
+	}
 	if r.textDrag.active {
 		r.textDragCommit()
 		return true
@@ -1473,6 +1592,18 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 			r.saveImageRegion(r.imgPage, r.imgRect)
 		}
 		return true
+	}
+	if r.downAnnotKey != "" {
+		key := r.downAnnotKey
+		r.downAnnotKey = ""
+		if math.Hypot(float64(x-r.downAnnotX), float64(y-r.downAnnotY)) <= gestureSlopPx {
+			r.drag = false
+			r.dragMoved = false
+			r.sel = nreader.Selection{}
+			r.selectSingleAnnot(key)
+			r.annotPopupKey = key
+			return true
+		}
 	}
 	if r.drag {
 		r.drag = false

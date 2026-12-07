@@ -24,15 +24,16 @@ const (
 	textEditorMinHeight = 28
 	textEditorMinWidth  = 80
 
-	textMinSize     = 10
-	textHandleSize  = 8
-	textFontSizeMin = 6
-	textFontSizeMax = 192
+	textMinSize       = 10
+	textHandleSize    = 8
+	textHandleHitSize = 16
+	textFontSizeMin   = 6
+	textFontSizeMax   = 192
 
 	textRotateGap     = 16
 	textRotateSticky  = 7
 	textRotateHandleR = 4
-	textRotateHitR    = 7
+	textRotateHitR    = 11
 )
 
 const (
@@ -40,6 +41,14 @@ const (
 	textDragResizing
 	textDragRotating
 )
+
+type textCreateState struct {
+	active bool
+	page   int
+	from   nreader.Point
+	rect   pdfapi.Rect
+	moved  bool
+}
 
 type textDragState struct {
 	active    bool
@@ -162,15 +171,28 @@ func (r *nativeReader) addTextAt(page int, pt nreader.Point) bool {
 		r.wp3bBump()
 		return false
 	}
-	fontSize := r.textSizeDefault()
 	size, err := r.doc.Size(page)
 	if err != nil {
 		r.status = "读取页面失败：" + err.Error()
 		r.wp3bBump()
 		return false
 	}
+	return r.addTextRect(page, textToolRect(pt, size.W, size.H), size.H)
+}
+
+func (r *nativeReader) addTextRect(page int, rect pdfapi.Rect, pageH float32) bool {
+	if r.opts.ReadOnly {
+		r.status = "文档只读"
+		r.wp3bBump()
+		return false
+	}
+	if r.opts.Store == nil || r.opts.Key == "" {
+		r.status = "没有可写的数据库"
+		r.wp3bBump()
+		return false
+	}
+	fontSize := r.textSizeDefault()
 	now := wp3bIsoNow()
-	rect := textToolRect(pt, size.W, size.H)
 	a := nreader.Annotation{
 		Key:          reader.GenerateKey(),
 		Type:         nreader.TypeText,
@@ -181,7 +203,7 @@ func (r *nativeReader) addTextAt(page int, pt nreader.Point) bool {
 		Rects:        []pdfapi.Rect{rect},
 		FontSize:     fontSize,
 		Rotation:     0,
-		Position:     string(nreader.TextPositionJSON(page, []pdfapi.Rect{rect}, size.H, fontSize, 0)),
+		Position:     string(nreader.TextPositionJSON(page, []pdfapi.Rect{rect}, pageH, fontSize, 0)),
 		DateAdded:    now,
 		DateModified: now,
 	}
@@ -198,11 +220,81 @@ func (r *nativeReader) addTextAt(page int, pt nreader.Point) bool {
 	r.active = a.Key
 	r.tool = toolSelect
 	r.sel = nreader.Selection{}
-	r.invalidatePage(page)
 	r.beginTextEdit(a.Key)
 	r.status = "文本批注已创建"
 	r.wp3bBump()
 	return true
+}
+
+func (r *nativeReader) textCreateStart(page int, pt nreader.Point) bool {
+	if r.opts.ReadOnly {
+		r.status = "文档只读"
+		r.wp3bBump()
+		return false
+	}
+	if r.opts.Store == nil || r.opts.Key == "" {
+		r.status = "没有可写的数据库"
+		r.wp3bBump()
+		return false
+	}
+	r.textCreate = textCreateState{
+		active: true,
+		page:   page,
+		from:   pt,
+		rect:   pdfapi.Rect{X0: pt.X, Y0: pt.Y, X1: pt.X, Y1: pt.Y},
+	}
+	return true
+}
+
+func (r *nativeReader) textCreateMove(x, y float32) {
+	tc := &r.textCreate
+	pane := r.mainPane()
+	if !tc.active || pane == nil || pane.layout == nil || tc.page < 0 || tc.page >= len(pane.layout.Pages) {
+		return
+	}
+	box := pane.layout.Pages[tc.page]
+	pt := r.textPagePointOn(tc.page, x, y)
+	pt.X = wp3bClampF(pt.X, 0, box.Points.W)
+	pt.Y = wp3bClampF(pt.Y, 0, box.Points.H)
+	if !tc.moved {
+		if math.Hypot(float64(pt.X-tc.from.X), float64(pt.Y-tc.from.Y)) <= float64(r.wp3bGestureSlopPt()) {
+			return
+		}
+		tc.moved = true
+	}
+	tc.rect = pdfapi.Rect{
+		X0: min(tc.from.X, pt.X),
+		Y0: min(tc.from.Y, pt.Y),
+		X1: max(tc.from.X, pt.X),
+		Y1: max(tc.from.Y, pt.Y),
+	}
+}
+
+func (r *nativeReader) cancelTextCreate() {
+	r.textCreate = textCreateState{}
+}
+
+func (r *nativeReader) textCreateCommit() {
+	tc := r.textCreate
+	r.textCreate = textCreateState{}
+	if !tc.active {
+		return
+	}
+	size, err := r.doc.Size(tc.page)
+	if err != nil {
+		r.status = "读取页面失败：" + err.Error()
+		r.wp3bBump()
+		return
+	}
+	rect := textToolRect(tc.from, size.W, size.H)
+	if tc.moved && (tc.rect.W() >= 24 || tc.rect.H() >= 16) {
+		w := wp3bClampF(tc.rect.W(), min(40, size.W), size.W)
+		h := wp3bClampF(tc.rect.H(), min(24, size.H), size.H)
+		x0 := wp3bClampF(tc.rect.X0, 0, max(0, size.W-w))
+		y0 := wp3bClampF(tc.rect.Y0, 0, max(0, size.H-h))
+		rect = pdfapi.Rect{X0: x0, Y0: y0, X1: x0 + w, Y1: y0 + h}
+	}
+	r.addTextRect(tc.page, rect, size.H)
 }
 
 func (r *nativeReader) beginTextEdit(key string) bool {
@@ -216,11 +308,11 @@ func (r *nativeReader) beginTextEdit(key string) bool {
 		return false
 	}
 	r.textEditKey = a.Key
-	r.textEditDraft = a.Comment
+	r.textEditDraft = textBody(a)
 	r.textEditFocus = true
 	r.textEditShown = false
 	r.sel = nreader.Selection{}
-	r.wp3bSigs().textEditDraft.Set(a.Comment)
+	r.wp3bSigs().textEditDraft.Set(r.textEditDraft)
 	r.wp3bBump()
 	return true
 }
@@ -251,8 +343,34 @@ func (r *nativeReader) finishTextEdit() {
 		r.wp3bBump()
 		return
 	}
-	r.setComment(key, draft)
+	r.setTextBody(key, draft)
 	r.wp3bBump()
+}
+
+func (r *nativeReader) setTextBody(key, body string) {
+	for i := range r.annots {
+		if r.annots[i].Key != key {
+			continue
+		}
+		if r.annots[i].Comment == body && r.annots[i].Text == "" {
+			return
+		}
+		prev := r.annotBefore(key)
+		old := r.annots[i]
+		r.annots[i].Comment = body
+		r.annots[i].Text = ""
+		r.annots[i].DateModified = wp3bIsoNow()
+		if r.opts.Store != nil {
+			if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
+				r.annots[i] = old
+				r.status = "保存失败: " + err.Error()
+				return
+			}
+		}
+		r.status = "批注已更新"
+		r.annotRecord(prev)
+		return
+	}
 }
 
 func (r *nativeReader) textAnnotCanvasRect(a nreader.Annotation) (ui.Rect, bool) {
@@ -275,8 +393,18 @@ func textHandleCorners(dr ui.Rect) [4]ui.Rect {
 	}
 }
 
+func textHandleHitCorners(dr ui.Rect) [4]ui.Rect {
+	h := float32(textHandleHitSize)
+	return [4]ui.Rect{
+		{X: dr.X - h/2, Y: dr.Y - h/2, W: h, H: h},
+		{X: dr.X + dr.W - h/2, Y: dr.Y - h/2, W: h, H: h},
+		{X: dr.X + dr.W - h/2, Y: dr.Y + dr.H - h/2, W: h, H: h},
+		{X: dr.X - h/2, Y: dr.Y + dr.H - h/2, W: h, H: h},
+	}
+}
+
 func textHandleAt(dr ui.Rect, x, y float32) (int, bool) {
-	for i, h := range textHandleCorners(dr) {
+	for i, h := range textHandleHitCorners(dr) {
 		if x >= h.X && x < h.X+h.W && y >= h.Y && y < h.Y+h.H {
 			return i, true
 		}
@@ -301,6 +429,25 @@ func (r *nativeReader) textPagePointOn(page int, x, y float32) nreader.Point {
 	box := pane.layout.Pages[page]
 	px, py := pane.layout.PagePoint(box, x+pane.scrollX-box.X, y+pane.scroll-box.Y)
 	return nreader.Point{X: px, Y: py}
+}
+
+func (r *nativeReader) textResizeHandleHit(x, y float32) (nreader.Annotation, bool) {
+	pane := r.mainPane()
+	if pane == nil || pane.layout == nil || r.textEditKey != "" {
+		return nreader.Annotation{}, false
+	}
+	a, ok := r.annotationByKey(r.active)
+	if !ok || a.Type != nreader.TypeText || !r.wp3bEditable(a) {
+		return nreader.Annotation{}, false
+	}
+	dr, ok := r.textAnnotCanvasRect(a)
+	if !ok {
+		return nreader.Annotation{}, false
+	}
+	if _, hit := textHandleAtRot(dr, a.Rotation, x, y); !hit {
+		return nreader.Annotation{}, false
+	}
+	return a, true
 }
 
 func (r *nativeReader) textRotateHandleHit(x, y float32) (nreader.Annotation, bool) {
@@ -418,13 +565,15 @@ func (r *nativeReader) overTextEditor(x, y float32) bool {
 
 func (r *nativeReader) textAnnotEditor() {
 	sg := r.wp3bSigs()
-	ui.Show(func() bool {
+	ui.DynamicOn(func() string {
 		sg.rev.Get()
-		_, ok := r.textEditorRect()
-		return ok
-	}, func() {
+		if _, ok := r.textEditorRect(); !ok {
+			return ""
+		}
+		return r.textEditKey
+	}, func(key string) {
 		dr, ok := r.textEditorRect()
-		if !ok {
+		if key == "" || !ok {
 			return
 		}
 		pane := r.mainPane()
@@ -440,6 +589,7 @@ func (r *nativeReader) textAnnotEditor() {
 			}).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape {
+					r.textEditDraft = k.Text()
 					r.finishTextEdit()
 					return true
 				}
@@ -472,15 +622,18 @@ func (r *nativeReader) textAnnotEditor() {
 						curZoom = p.layout.Zoom
 					}
 					curSize := textFontZoom(curAnnot, curZoom)
+					col := r.annotationColor(curAnnot.Color)
 					return s.Of(
 						s.Left(curRect.X), s.Top(curRect.Y),
 						s.Width(curRect.W), s.Height(curRect.H),
 						s.FontSize(curSize), s.Rotate(curAnnot.Rotation),
+						s.TextColor(col), s.BorderColor(col.Alpha(0.75)),
 					)
 				}),
 				s.Padding(2, 4), s.Radius(3),
-				s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
+				s.Background(s.RGBA(0, 0, 0, 0)),
+				s.BorderWidth(1),
+				s.PlaceholderColor(s.Palette.TextMuted.Alpha(0.75)),
 			)
 	})
 }
