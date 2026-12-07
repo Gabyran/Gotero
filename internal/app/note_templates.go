@@ -1,19 +1,30 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/importer"
 	"gotero/internal/note"
 )
+
+type noteTemplatesSignals struct {
+	rev         *ui.Signal[int]
+	sel         *ui.Signal[int]
+	editID      *ui.Signal[string]
+	editName    *ui.Signal[string]
+	editScope   *ui.Signal[string]
+	editFormat  *ui.Signal[string]
+	editContent *ui.Signal[string]
+	msg         *ui.Signal[string]
+}
 
 type noteTemplatesState struct {
 	win         *mygo.Window
@@ -29,6 +40,37 @@ type noteTemplatesState struct {
 	msg         string
 
 	detectZoteroFn func() ([]note.Template, string, error)
+	sigs           *noteTemplatesSignals
+}
+
+func (st *noteTemplatesState) sig() *noteTemplatesSignals {
+	if st.sigs == nil {
+		st.sigs = &noteTemplatesSignals{
+			rev:         ui.NewSignal(0),
+			sel:         ui.NewSignal(st.sel),
+			editID:      ui.NewSignal(st.editID),
+			editName:    ui.NewSignal(st.editName),
+			editScope:   ui.NewSignal(st.editScope),
+			editFormat:  ui.NewSignal(st.editFormat),
+			editContent: ui.NewSignal(st.editContent),
+			msg:         ui.NewSignal(st.msg),
+		}
+	}
+	return st.sigs
+}
+
+func (st *noteTemplatesState) syncSignals() {
+	if st.sigs == nil {
+		return
+	}
+	st.sigs.sel.Set(st.sel)
+	st.sigs.editID.Set(st.editID)
+	st.sigs.editName.Set(st.editName)
+	st.sigs.editScope.Set(st.editScope)
+	st.sigs.editFormat.Set(st.editFormat)
+	st.sigs.editContent.Set(st.editContent)
+	st.sigs.msg.Set(st.msg)
+	bumpRev(st.sigs.rev)
 }
 
 var noteTemplateScopeOpts = []string{"条目笔记", "独立笔记", "通用"}
@@ -132,7 +174,7 @@ func (a *App) templateContextForItem(parent int64) note.TemplateContext {
 	if parent == 0 || a.st == nil {
 		return ctx
 	}
-	d := a.detail
+	d := a.sig().detail.Peek()
 	if d == nil || d.ID != parent {
 		var err error
 		d, err = a.st.Detail(parent)
@@ -236,13 +278,13 @@ func (a *App) importMarkdownNote(child bool) {
 }
 
 func (a *App) openNoteTemplates() {
-	s := &a.ntpl
-	if s.win != nil {
-		s.win.Focus()
+	st := &a.ntpl
+	if st.win != nil {
+		st.win.Focus()
 		return
 	}
 	a.ntplReload()
-	s.win = mygo.NewWindow(mygo.WindowOptions{
+	st.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:     tr("笔记模板"),
 		Width:     860,
 		Height:    620,
@@ -251,44 +293,46 @@ func (a *App) openNoteTemplates() {
 		StateKey:  "note-templates",
 		Content:   ui.View(a.noteTemplatesView),
 	})
-	s.win.OnClosed(func() { a.ntpl.win = nil })
-	s.win.Show()
-	s.win.Focus()
+	st.win.OnClosed(func() { a.ntpl.win = nil })
+	st.win.Show()
+	st.win.Focus()
 }
 
 func (a *App) ntplReload() {
-	s := &a.ntpl
-	s.list, s.hidden = a.loadNoteTemplates()
-	s.msg = ""
-	if len(s.list) == 0 {
-		s.sel = -1
-		s.editID, s.editName, s.editScope, s.editFormat, s.editContent = "", "", "通用", "HTML", ""
-		s.dirty = false
+	st := &a.ntpl
+	st.list, st.hidden = a.loadNoteTemplates()
+	st.msg = ""
+	if len(st.list) == 0 {
+		st.sel = -1
+		st.editID, st.editName, st.editScope, st.editFormat, st.editContent = "", "", "通用", "HTML", ""
+		st.dirty = false
+		st.syncSignals()
 		return
 	}
-	if s.sel < 0 || s.sel >= len(s.list) {
-		s.sel = 0
+	if st.sel < 0 || st.sel >= len(st.list) {
+		st.sel = 0
 	}
-	a.ntplSelect(s.sel)
+	a.ntplSelect(st.sel)
 }
 
 func (a *App) ntplSelect(idx int) {
-	s := &a.ntpl
-	if idx < 0 || idx >= len(s.list) {
+	st := &a.ntpl
+	if idx < 0 || idx >= len(st.list) {
 		return
 	}
-	t := s.list[idx]
-	s.sel = idx
-	s.editID = t.ID
-	s.editName = t.Name
-	s.editScope = scopeToLabel(t.Scope)
-	s.editFormat = formatToLabel(t.Format)
-	s.editContent = t.Content
-	s.dirty = false
+	t := st.list[idx]
+	st.sel = idx
+	st.editID = t.ID
+	st.editName = t.Name
+	st.editScope = scopeToLabel(t.Scope)
+	st.editFormat = formatToLabel(t.Format)
+	st.editContent = t.Content
+	st.dirty = false
+	st.syncSignals()
 }
 
 func (a *App) ntplNew() {
-	s := &a.ntpl
+	st := &a.ntpl
 	t := note.Template{
 		ID:      fmt.Sprintf("user-%d", time.Now().UnixNano()),
 		Name:    tr("新建笔记模板"),
@@ -297,131 +341,143 @@ func (a *App) ntplNew() {
 		Source:  note.TemplateSourceUser,
 		Content: "<h1>{{title}}</h1>\n<p><strong>日期：</strong>{{today}}</p>\n<p></p>",
 	}
-	s.list = append([]note.Template{t}, s.list...)
-	if err := a.saveNoteTemplates(s.list, s.hidden); err != nil {
-		s.msg = tr("保存失败：") + err.Error()
+	st.list = append([]note.Template{t}, st.list...)
+	if err := a.saveNoteTemplates(st.list, st.hidden); err != nil {
+		st.msg = tr("保存失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
 	a.ntplSelect(0)
-	s.msg = tr("已创建新模板")
+	st.msg = tr("已创建新模板")
+	st.syncSignals()
 }
 
 func (a *App) ntplDuplicate() {
-	s := &a.ntpl
-	if s.sel < 0 || s.sel >= len(s.list) {
+	st := &a.ntpl
+	if st.sel < 0 || st.sel >= len(st.list) {
 		return
 	}
-	src := s.list[s.sel]
+	src := st.list[st.sel]
 	cp := note.Template{
 		ID:      fmt.Sprintf("user-%d", time.Now().UnixNano()),
 		Name:    src.Name + tr(" 副本"),
-		Scope:   labelToScope(s.editScope),
-		Format:  labelToFormat(s.editFormat),
-		Content: s.editContent,
+		Scope:   labelToScope(st.editScope),
+		Format:  labelToFormat(st.editFormat),
+		Content: st.editContent,
 		Source:  note.TemplateSourceUser,
 	}
-	s.list = append([]note.Template{cp}, s.list...)
-	if err := a.saveNoteTemplates(s.list, s.hidden); err != nil {
-		s.msg = tr("保存失败：") + err.Error()
+	st.list = append([]note.Template{cp}, st.list...)
+	if err := a.saveNoteTemplates(st.list, st.hidden); err != nil {
+		st.msg = tr("保存失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
 	a.ntplSelect(0)
-	s.msg = tr("已复制模板")
+	st.msg = tr("已复制模板")
+	st.syncSignals()
 }
 
 func (a *App) ntplSaveCurrent() {
-	s := &a.ntpl
-	if s.sel < 0 || s.sel >= len(s.list) {
+	st := &a.ntpl
+	if st.sel < 0 || st.sel >= len(st.list) {
 		return
 	}
-	name := strings.TrimSpace(s.editName)
+	name := strings.TrimSpace(st.editName)
 	if name == "" {
-		s.msg = tr("模板名称不能为空")
+		st.msg = tr("模板名称不能为空")
+		st.syncSignals()
 		return
 	}
-	cur := s.list[s.sel]
+	cur := st.list[st.sel]
 	cur.Name = name
-	cur.Scope = labelToScope(s.editScope)
-	cur.Format = labelToFormat(s.editFormat)
-	cur.Content = s.editContent
-	s.list[s.sel] = cur
-	if err := a.saveNoteTemplates(s.list, s.hidden); err != nil {
-		s.msg = tr("保存失败：") + err.Error()
+	cur.Scope = labelToScope(st.editScope)
+	cur.Format = labelToFormat(st.editFormat)
+	cur.Content = st.editContent
+	st.list = slices.Clone(st.list)
+	st.list[st.sel] = cur
+	if err := a.saveNoteTemplates(st.list, st.hidden); err != nil {
+		st.msg = tr("保存失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
-	s.dirty = false
-	s.msg = tr("已保存模板")
+	st.dirty = false
+	st.msg = tr("已保存模板")
+	st.syncSignals()
 }
 
 func (a *App) ntplDeleteCurrent() {
-	s := &a.ntpl
-	if s.sel < 0 || s.sel >= len(s.list) {
+	st := &a.ntpl
+	if st.sel < 0 || st.sel >= len(st.list) {
 		return
 	}
-	cur := s.list[s.sel]
+	cur := st.list[st.sel]
 	if cur.Builtin {
 		found := false
-		for _, id := range s.hidden {
+		for _, id := range st.hidden {
 			if id == cur.ID {
 				found = true
 				break
 			}
 		}
 		if !found {
-			s.hidden = append(s.hidden, cur.ID)
+			st.hidden = append(st.hidden, cur.ID)
 		}
 	}
-	s.list = append(s.list[:s.sel], s.list[s.sel+1:]...)
-	if err := a.saveNoteTemplates(s.list, s.hidden); err != nil {
-		s.msg = tr("删除失败：") + err.Error()
+	list := slices.Clone(st.list)
+	st.list = append(list[:st.sel], list[st.sel+1:]...)
+	if err := a.saveNoteTemplates(st.list, st.hidden); err != nil {
+		st.msg = tr("删除失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
-	if len(s.list) == 0 {
-		s.sel = -1
-		s.editID, s.editName, s.editContent = "", "", ""
+	if len(st.list) == 0 {
+		st.sel = -1
+		st.editID, st.editName, st.editContent = "", "", ""
 	} else {
-		if s.sel >= len(s.list) {
-			s.sel = len(s.list) - 1
+		if st.sel >= len(st.list) {
+			st.sel = len(st.list) - 1
 		}
-		a.ntplSelect(s.sel)
+		a.ntplSelect(st.sel)
 	}
-	s.msg = tr("已删除模板")
+	st.msg = tr("已删除模板")
+	st.syncSignals()
 }
 
 func (a *App) ntplRestoreBuiltins() {
-	s := &a.ntpl
+	st := &a.ntpl
 	builtinIDs := map[string]bool{}
 	for _, b := range note.BuiltinTemplates() {
 		builtinIDs[b.ID] = true
 	}
-	kept := make([]note.Template, 0, len(s.list))
-	for _, t := range s.list {
+	kept := make([]note.Template, 0, len(st.list))
+	for _, t := range st.list {
 		if !builtinIDs[t.ID] {
 			kept = append(kept, t)
 		}
 	}
 	kept = append(kept, note.BuiltinTemplates()...)
-	s.list = kept
-	s.hidden = nil
-	if err := a.saveNoteTemplates(s.list, nil); err != nil {
-		s.msg = tr("恢复失败：") + err.Error()
+	st.list = kept
+	st.hidden = nil
+	if err := a.saveNoteTemplates(st.list, nil); err != nil {
+		st.msg = tr("恢复失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
-	if len(s.list) > 0 {
+	if len(st.list) > 0 {
 		a.ntplSelect(0)
 	}
-	s.msg = tr("已恢复默认内置模板")
+	st.msg = tr("已恢复默认内置模板")
+	st.syncSignals()
 }
 
 func (a *App) ntplImportFromZotero() {
-	s := &a.ntpl
-	detect := s.detectZoteroFn
+	st := &a.ntpl
+	detect := st.detectZoteroFn
 	if detect == nil {
 		detect = importer.DetectZoteroBetterNotesTemplates
 	}
 	tpls, _, err := detect()
 	if err != nil || len(tpls) == 0 {
-		// Fall back to letting the user pick a prefs.js file directly.
 		paths, dlgErr := a.openDialog(mygo.OpenDialogOptions{
 			Title: tr("选择 Zotero 配置目录中的 prefs.js"),
 			Filters: []mygo.FileFilter{
@@ -430,40 +486,45 @@ func (a *App) ntplImportFromZotero() {
 		})
 		if dlgErr != nil || len(paths) == 0 {
 			if err != nil {
-				s.msg = tr("未自动发现 Zotero 模板：") + err.Error()
+				st.msg = tr("未自动发现 Zotero 模板：") + err.Error()
 			} else {
-				s.msg = tr("本地 Zotero 配置中未找到自定义 Better Notes 模板")
+				st.msg = tr("本地 Zotero 配置中未找到自定义 Better Notes 模板")
 			}
+			st.syncSignals()
 			return
 		}
 		tpls, err = importer.ImportBetterNotesTemplatesFromPrefsJS(paths[0])
 		if err != nil {
-			s.msg = tr("读取 prefs.js 失败：") + err.Error()
+			st.msg = tr("读取 prefs.js 失败：") + err.Error()
+			st.syncSignals()
 			return
 		}
 		if len(tpls) == 0 {
-			s.msg = tr("所选 prefs.js 中未找到自定义 Better Notes 模板")
+			st.msg = tr("所选 prefs.js 中未找到自定义 Better Notes 模板")
+			st.syncSignals()
 			return
 		}
 	}
-	merged, changed := note.MergeImportedTemplates(s.list, tpls)
-	s.list = merged
-	if err := a.saveNoteTemplates(s.list, s.hidden); err != nil {
-		s.msg = tr("保存导入模板失败：") + err.Error()
+	merged, changed := note.MergeImportedTemplates(st.list, tpls)
+	st.list = merged
+	if err := a.saveNoteTemplates(st.list, st.hidden); err != nil {
+		st.msg = tr("保存导入模板失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
-	if len(s.list) > 0 && s.sel < 0 {
+	if len(st.list) > 0 && st.sel < 0 {
 		a.ntplSelect(0)
 	}
 	if changed == 0 {
-		s.msg = trf("已检查 %d 个 Zotero 模板（均已存在，无新增）", len(tpls))
+		st.msg = trf("已检查 %d 个 Zotero 模板（均已存在，无新增）", len(tpls))
 	} else {
-		s.msg = trf("已从 Zotero 导入 %d 个 Better Notes 模板", changed)
+		st.msg = trf("已从 Zotero 导入 %d 个 Better Notes 模板", changed)
 	}
+	st.syncSignals()
 }
 
 func (a *App) ntplImportFromFile() {
-	s := &a.ntpl
+	st := &a.ntpl
 	paths, err := a.openDialog(mygo.OpenDialogOptions{
 		Title: tr("导入笔记模板文件"),
 		Filters: []mygo.FileFilter{
@@ -475,171 +536,200 @@ func (a *App) ntplImportFromFile() {
 	}
 	raw, err := os.ReadFile(paths[0])
 	if err != nil {
-		s.msg = tr("读取模板文件失败：") + err.Error()
+		st.msg = tr("读取模板文件失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
 	tpls, err := note.ParseTemplateFile(paths[0], string(raw))
 	if err != nil || len(tpls) == 0 {
-		s.msg = tr("无法解析所选模板文件")
+		st.msg = tr("无法解析所选模板文件")
+		st.syncSignals()
 		return
 	}
-	merged, changed := note.MergeImportedTemplates(s.list, tpls)
-	s.list = merged
-	if err := a.saveNoteTemplates(s.list, s.hidden); err != nil {
-		s.msg = tr("保存导入模板失败：") + err.Error()
+	merged, changed := note.MergeImportedTemplates(st.list, tpls)
+	st.list = merged
+	if err := a.saveNoteTemplates(st.list, st.hidden); err != nil {
+		st.msg = tr("保存导入模板失败：") + err.Error()
+		st.syncSignals()
 		return
 	}
-	if len(s.list) > 0 {
-		a.ntplSelect(len(s.list) - 1)
+	if len(st.list) > 0 {
+		a.ntplSelect(len(st.list) - 1)
 	}
-	s.msg = trf("已导入 %d 个模板", max(changed, len(tpls)))
+	st.msg = trf("已导入 %d 个模板", max(changed, len(tpls)))
+	st.syncSignals()
 }
 
-func (a *App) noteTemplatesView(c *ui.Context) {
-	t := a.styledTheme(c.Theme())
-	c.SetTheme(t)
-	m := margin(t)
-	s := &a.ntpl
-
-	ui.Row(c).Fill().Background(t.Background).AlignItems(ui.Stretch).Children(func() {
-		// Left sidebar: template list + import/create actions.
-		ui.Column(c).Width(244).Shrink(0).Background(m.Margin).BorderWidth(0, 1, 0, 0).BorderColor(m.Separator).Children(func() {
-			ui.Row(c).Shrink(0).Padding(14, 14, 10, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icons.Get("notebook-pen")).FontSize(15).TextColor(t.TextMuted)
-				ui.Text(c, tr("笔记模板")).Font(settingsTitleFont).FontSize(15).FontWeight(600)
-				ui.Spacer(c)
-				ui.Text(c, trf("%d 个", len(s.list))).FontSize(11.5).TextColor(t.TextMuted)
-			})
-			ui.Scroll(c).Grow(1).Padding(0, 8, 8, 8).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					for i, tpl := range s.list {
-						i, tpl := i, tpl
-						selected := i == s.sel
-						row := ui.ButtonBase(c.Key(fmt.Sprintf("ntpl-row-%d-%s", i, tpl.ID))).FillWidth().
-							Padding(7, 10).Radius(6).AlignItems(ui.Center).Gap(6).Label(tpl.Name)
-						if selected {
-							row.Background(m.AccentSoft)
-						} else if row.Hovered() {
-							row.Background(m.Fill)
-						}
-						row.Children(func() {
-							nameCol := t.Text
-							if selected {
-								nameCol = t.Accent
+func (a *App) noteTemplatesView() {
+	a.useTheme()
+	a.langScope(func() {
+		st := &a.ntpl
+		ts := st.sig()
+		listFn := func() []note.Template {
+			ts.rev.Get()
+			return st.list
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Align(s.Stretch)).Children(func() {
+			ui.Column().Style(
+				s.Width(244), s.NoShrink(true), s.Background(marginStyle.Margin),
+				s.BorderWidth(0, 1, 0, 0), s.BorderColor(marginStyle.Separator),
+			).Children(func() {
+				ui.Row().Style(s.NoShrink(true), s.Padding(14, 14, 10, 14), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("笔记模板")).Style(s.Font(settingsTitleFont), s.FontSize(15), s.FontWeight(600))
+					ui.Spacer()
+					ui.Text(func() string {
+						return trf("%d 个", len(listFn()))
+					}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+				})
+				ui.ScrollView().Style(s.Grow(1), s.Padding(0, 8, 8, 8)).Children(func() {
+					ui.Column().Style(s.Gap(2)).Children(func() {
+						ui.For(listFn, func(tpl note.Template) string { return tpl.ID }, func(tpl note.Template) {
+							selected := func() bool {
+								ts.rev.Get()
+								sel := ts.sel.Get()
+								return sel >= 0 && sel < len(st.list) && st.list[sel].ID == tpl.ID
 							}
-							ui.Text(c, tpl.Name).FontSize(12.5).FontWeight(500).TextColor(nameCol).SingleLine().Grow(1).Shrink(1)
-							ui.Text(c, scopeBadgeText(tpl.Scope)).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Shrink(0)
-							if tpl.Source == note.TemplateSourceBetterNotes {
-								ui.Text(c, "Zotero").FontSize(10).TextColor(t.Accent).SingleLine().Shrink(0)
+							ui.ButtonBase().Key("ntpl-row-"+tpl.ID).
+								Style(
+									s.Width(s.Fill), s.Padding(7, 10), s.Radius(6), s.Align(s.Center), s.Gap(6),
+									s.Dynamic(func() s.Attr {
+										if selected() {
+											return s.Background(marginStyle.AccentSoft)
+										}
+										return s.Hover(s.Background(marginStyle.Fill))
+									}),
+								).
+								Label(tpl.Name).
+								OnClick(func() {
+									for i, cur := range st.list {
+										if cur.ID == tpl.ID {
+											a.ntplSelect(i)
+											break
+										}
+									}
+								}).
+								Children(func() {
+									ui.Text(tpl.Name).Style(
+										s.FontSize(12.5), s.FontWeight(500),
+										s.TextColor(func() s.Color {
+											if selected() {
+												return s.Palette.Accent
+											}
+											return s.Palette.Text
+										}),
+										s.SingleLine(true), s.Grow(1), s.Shrink(1),
+									)
+									ui.Text(scopeBadgeText(tpl.Scope)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+									if tpl.Source == note.TemplateSourceBetterNotes {
+										ui.Text("Zotero").Style(s.FontSize(10), s.TextColor(s.Palette.Accent), s.SingleLine(true), s.NoShrink(true))
+									}
+								})
+						})
+					})
+				})
+				ui.Column().Style(
+					s.NoShrink(true), s.Padding(10, 10), s.Gap(6),
+					s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
+				).Children(func() {
+					ui.PrimaryButton(tr("新建模板")).Key("ntpl-new").Style(s.Width(s.Fill)).OnClick(a.ntplNew)
+					ui.Button(tr("从 Zotero 导入模板")).Key("ntpl-import-zotero").Style(s.Width(s.Fill)).OnClick(a.ntplImportFromZotero)
+					ui.Button(tr("导入 YAML / MD 文件…")).Key("ntpl-import-file").Style(s.Width(s.Fill)).OnClick(a.ntplImportFromFile)
+				})
+			})
+
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(16, 18), s.Gap(10)).Children(func() {
+				hasSel := func() bool {
+					ts.rev.Get()
+					sel := ts.sel.Get()
+					return sel >= 0 && sel < len(st.list)
+				}
+				ui.Show(hasSel, func() {
+					ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(tr("名称")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						ui.TextInput(ts.editName).Placeholder(tr("模板名称")).Style(s.Grow(1)).Label(tr("模板名称")).
+							OnChange(func() {
+								st.editName = ts.editName.Peek()
+								st.dirty = true
+							})
+						ui.Text(tr("范围")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						marginSelect(ts.editScope, noteTemplateScopeOpts).Style(s.Width(94)).Label(tr("适用范围")).
+							OnChange(func() {
+								st.editScope = ts.editScope.Peek()
+								st.dirty = true
+							})
+						ui.Text(tr("格式")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						marginSelect(ts.editFormat, noteTemplateFormatOpts).Style(s.Width(96)).Label(tr("模板格式")).
+							OnChange(func() {
+								st.editFormat = ts.editFormat.Peek()
+								st.dirty = true
+							})
+					})
+
+					ui.Row().Style(s.NoShrink(true), s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
+						ui.Text(tr("插入变量：")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						for _, v := range noteTemplateQuickVars {
+							v := v
+							ui.ButtonBase().Key("ntpl-var-"+v.token).
+								Style(
+									s.Height(22), s.Padding(0, 7), s.Radius(4),
+									s.Align(s.Center), s.Background(marginStyle.Fill),
+									hoverFade(s.Background(marginStyle.FillStrong)),
+								).
+								Label(tr(v.label)).Tooltip(v.token).
+								OnClick(func() {
+									next := ts.editContent.Peek() + v.token
+									st.editContent = next
+									st.dirty = true
+									ts.editContent.Set(next)
+								}).
+								Children(func() {
+									ui.Text(tr(v.label)).Style(s.FontSize(11), s.TextColor(s.Palette.Text), s.SingleLine(true))
+								})
+						}
+					})
+
+					ui.Text(tr("支持 Gotero 变量（{{title}}、{{authors}}、{{today}} 等）与 Zotero Better Notes 语法（${topItem.getField('title')}、${{ ... }}$、// @use-markdown）。")).
+						Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+
+					ui.TextArea(ts.editContent).Placeholder(tr("输入 HTML 或 Markdown 模板内容…")).
+						Style(s.Grow(1), s.Width(s.Fill)).Label(tr("模板内容")).
+						OnChange(func() {
+							st.editContent = ts.editContent.Peek()
+							st.dirty = true
+						})
+
+					ui.Show(func() bool { return ts.msg.Get() != "" }, func() {
+						ui.Text(ts.msg).Style(s.FontSize(12), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+					})
+
+					ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Button(tr("复制")).Key("ntpl-dup").OnClick(a.ntplDuplicate)
+						ui.Button(tr("删除")).Key("ntpl-del").Style(s.TextColor(s.Palette.Danger)).OnClick(a.ntplDeleteCurrent)
+						ui.Button(tr("恢复内置")).Key("ntpl-restore").OnClick(a.ntplRestoreBuiltins)
+						ui.Spacer()
+						ui.Button(tr("用此模板新建笔记")).Key("ntpl-use").OnClick(func() {
+							a.ntplSaveCurrent()
+							if st.sel >= 0 && st.sel < len(st.list) {
+								tpl := st.list[st.sel]
+								child := tpl.Scope == note.TemplateScopeItem || (tpl.Scope == note.TemplateScopeBoth && a.noteTarget() != 0)
+								if child && a.noteTarget() == 0 {
+									child = false
+								}
+								a.addNoteFromTemplate(child, tpl)
+								st.msg = tr("已按模板新建笔记")
+								st.syncSignals()
 							}
 						})
-						if row.Clicked() {
-							a.ntplSelect(i)
-						}
-					}
-				})
-			})
-			ui.Column(c).Shrink(0).Padding(10, 10).Gap(6).BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-				if ui.PrimaryButton(c.Key("ntpl-new"), tr("新建模板")).FillWidth().Clicked() {
-					a.ntplNew()
-				}
-				if ui.Button(c.Key("ntpl-import-zotero"), tr("从 Zotero 导入模板")).FillWidth().Clicked() {
-					a.ntplImportFromZotero()
-				}
-				if ui.Button(c.Key("ntpl-import-file"), tr("导入 YAML / MD 文件…")).FillWidth().Clicked() {
-					a.ntplImportFromFile()
-				}
-			})
-		})
-
-		// Right pane: selected template editor.
-		ui.Column(c).Grow(1).MinWidth(0).Padding(16, 18).Gap(10).Children(func() {
-			if s.sel < 0 || s.sel >= len(s.list) {
-				ui.Spacer(c)
-				ui.Row(c).Center().Children(func() {
-					ui.Text(c, tr("选择或新建一个笔记模板")).FontSize(13).TextColor(t.TextMuted)
-				})
-				ui.Spacer(c)
-				return
-			}
-
-			ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("名称")).FontSize(12).TextColor(t.TextMuted).Shrink(0)
-				if ui.TextInput(c.Key("ntpl-name-"+s.editID), &s.editName).Grow(1).Placeholder(tr("模板名称")).Label(tr("模板名称")).Changed() {
-					s.dirty = true
-				}
-				ui.Text(c, tr("范围")).FontSize(12).TextColor(t.TextMuted).Shrink(0)
-				scope := s.editScope
-				if marginSelect(c.Key("ntpl-scope-"+s.editID), &scope, noteTemplateScopeOpts).Width(94).Label(tr("适用范围")).Changed() {
-					s.editScope = scope
-					s.dirty = true
-				}
-				ui.Text(c, tr("格式")).FontSize(12).TextColor(t.TextMuted).Shrink(0)
-				format := s.editFormat
-				if marginSelect(c.Key("ntpl-format-"+s.editID), &format, noteTemplateFormatOpts).Width(96).Label(tr("模板格式")).Changed() {
-					s.editFormat = format
-					s.dirty = true
-				}
-			})
-
-			// Quick variable insert chips.
-			ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).Wrap().Children(func() {
-				ui.Text(c, tr("插入变量：")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
-				for _, v := range noteTemplateQuickVars {
-					v := v
-					chip := ui.ButtonBase(c.Key("ntpl-var-"+v.token)).Height(22).Padding(0, 7).Radius(4).
-						AlignItems(ui.Center).Background(m.Fill).Label(tr(v.label)).Tooltip(v.token)
-					if chip.Hovered() {
-						chip.Background(m.FillStrong)
-					}
-					chip.Children(func() {
-						ui.Text(c, tr(v.label)).FontSize(11).TextColor(t.Text).SingleLine()
+						ui.PrimaryButton(tr("保存模板")).Key("ntpl-save").OnClick(a.ntplSaveCurrent)
 					})
-					if chip.Clicked() {
-						s.editContent += v.token
-						s.dirty = true
-					}
-				}
-			})
-
-			ui.Text(c, tr("支持 Gotero 变量（{{title}}、{{authors}}、{{today}} 等）与 Zotero Better Notes 语法（${topItem.getField('title')}、${{ ... }}$、// @use-markdown）。")).
-				FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
-
-			if ui.TextArea(c.Key("ntpl-content-"+s.editID), &s.editContent).Grow(1).FillWidth().
-				Placeholder(tr("输入 HTML 或 Markdown 模板内容…")).Label(tr("模板内容")).Changed() {
-				s.dirty = true
-			}
-
-			if s.msg != "" {
-				ui.Text(c, s.msg).FontSize(12).TextColor(t.Accent).Shrink(0)
-			}
-
-			ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("ntpl-dup"), tr("复制")).Clicked() {
-					a.ntplDuplicate()
-				}
-				if ui.Button(c.Key("ntpl-del"), tr("删除")).TextColor(t.Danger).Clicked() {
-					a.ntplDeleteCurrent()
-				}
-				if ui.Button(c.Key("ntpl-restore"), tr("恢复内置")).Clicked() {
-					a.ntplRestoreBuiltins()
-				}
-				ui.Spacer(c)
-				if ui.Button(c.Key("ntpl-use"), tr("用此模板新建笔记")).Clicked() {
-					a.ntplSaveCurrent()
-					if s.sel >= 0 && s.sel < len(s.list) {
-						tpl := s.list[s.sel]
-						child := tpl.Scope == note.TemplateScopeItem || (tpl.Scope == note.TemplateScopeBoth && a.noteTarget() != 0)
-						if child && a.noteTarget() == 0 {
-							child = false
-						}
-						a.addNoteFromTemplate(child, tpl)
-						s.msg = tr("已按模板新建笔记")
-					}
-				}
-				if ui.PrimaryButton(c.Key("ntpl-save"), tr("保存模板")).Clicked() {
-					a.ntplSaveCurrent()
-				}
+				}, func() {
+					ui.Spacer()
+					ui.Row().Style(s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Text(tr("选择或新建一个笔记模板")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					})
+					ui.Spacer()
+				})
 			})
 		})
 	})

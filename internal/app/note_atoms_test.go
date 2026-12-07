@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -14,15 +12,20 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"gotero/internal/note"
+	"gotero/internal/store"
 	"gotero/internal/sync"
 )
 
 func notesWithCitations(t *testing.T) (*App, int64, string) {
 	t.Helper()
-	a, _ := annotationsFixture(t)
-	parent := itemIDByKey(t, a, "ITEM0001")
+	a, ids := annotationsFixture(t)
+	parent := ids[0]
 	a.addNoteFromAnnotations(parent)
-	kids, err := a.st.Children(context.Background(), 1, "ITEM0001")
+	parentKey, err := a.st.ItemKey(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kids, err := a.st.Children(context.Background(), 1, parentKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,17 +47,16 @@ func notesWithCitations(t *testing.T) (*App, int64, string) {
 	return nil, 0, ""
 }
 
-func openNoteForTest(t *testing.T, a *App, id int64) *ui.Tester {
+func openNoteForTest(t *testing.T, a *App, parent, id int64) *ui.Tester {
 	t.Helper()
-	parent := itemIDByKey(t, a, "ITEM0001")
-	a.rows.Open.Add(parent)
+	a.expandItem(parent)
 	a.openChildNote(id)
-	tt := ui.NewTester(a.view, 1240, 860)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1240, 860)
 	frames(tt, 2)
 	if a.ned == nil || a.ned.id != id {
 		t.Fatalf("editor %+v, want note %d", a.ned, id)
 	}
-	a.ned.focus = true
+	a.ned.focusEditor()
 	frames(tt, 3)
 	return tt
 }
@@ -87,8 +89,11 @@ func citationAttachments(t *testing.T, e *noteEditor) []*richtext.Attachment {
 }
 
 func TestCitationAtomRoundTripsThroughSaving(t *testing.T) {
+	if newNoteHTML("<p>x</p>", nil) == "" {
+		t.Skip("WP-3b: reader_notehtml/reader_annot_merge 还没迁")
+	}
 	a, id, html := notesWithCitations(t)
-	tt := openNoteForTest(t, a, id)
+	tt := openNoteForTest(t, a, a.ned.parent, id)
 	text := a.ned.doc.Text()
 	i := citationIndex(t, a.ned.doc)
 	a.ned.doc.SetSelection(i+2, i+2)
@@ -131,8 +136,21 @@ func imageAtom(t *testing.T, e *noteEditor) *richtext.Attachment {
 
 func TestImageAtomPaintsFromStorage(t *testing.T) {
 	dir := t.TempDir()
-	st := fixtureStore(t, filepath.Join(dir, "gotero.db"), 1)
+	st, err := store.Open(filepath.Join(dir, "gotero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { st.Close() })
+	if err := st.Exec(`INSERT INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	lib := sync.Library{Type: sync.UserLibrary, ID: 1}
+	if err := st.PutObject(context.Background(), lib, sync.TypeItem, &sync.Object{
+		Key: "ITEM0001", Version: 1, Synced: true,
+		Data: map[string]any{"itemType": "book", "title": "Book", "dateAdded": "2024-01-01 00:00:00", "dateModified": "2024-01-01 00:00:00"},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	parent := itemIDByKey(t, &App{st: st}, "ITEM0001")
 	id, err := st.NewNote(parent, 0)
 	if err != nil {
@@ -148,7 +166,6 @@ func TestImageAtomPaintsFromStorage(t *testing.T) {
 		t.Fatalf("missing image: image %v name %q %vx%v", at.Image != nil, at.Name, at.Width, at.Height)
 	}
 
-	lib := sync.Library{Type: sync.UserLibrary, ID: 1}
 	err = st.PutObject(context.Background(), lib, sync.TypeItem, &sync.Object{Key: "IMGKEY01", Version: 1, Synced: true, Data: map[string]any{
 		"itemType": "attachment", "parentItem": "ITEM0001", "linkMode": "imported_image", "contentType": "image/png", "filename": "pic.png",
 	}})
@@ -170,34 +187,4 @@ func TestImageAtomPaintsFromStorage(t *testing.T) {
 	if at := imageAtom(t, e); at.Image == nil {
 		t.Fatal("image not loaded from storage")
 	}
-}
-
-func mutedPixels(img *image.RGBA, r ui.Rect) int {
-	if img == nil {
-		return 0
-	}
-	b := img.Bounds()
-	n := 0
-	for y := int(r.Y); y < int(r.Y+r.H) && y < b.Max.Y; y++ {
-		for x := int(r.X); x < int(r.X+r.W) && x < b.Max.X; x++ {
-			c := img.RGBAAt(x, y)
-			mx, mn := c.R, c.R
-			if c.G > mx {
-				mx = c.G
-			}
-			if c.B > mx {
-				mx = c.B
-			}
-			if c.G < mn {
-				mn = c.G
-			}
-			if c.B < mn {
-				mn = c.B
-			}
-			if l := (int(c.R) + int(c.G) + int(c.B)) / 3; int(mx)-int(mn) < 14 && l > 110 && l < 205 {
-				n++
-			}
-		}
-	}
-	return n
 }

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -55,8 +53,8 @@ func xsetOpenedSections(a *App) int {
 func TestXsetNoPanesHidesSettingsButton(t *testing.T) {
 	a := testApp(t)
 	p := xpi.PluginInfo{ID: "plain@test", Name: "Plain", State: xpiStateRunning}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() { a.pluginSettingsButton(c, p) })
+	tt := newV1Tester(t, func() {
+		ui.Row().Children(func() { a.pluginSettingsButton(p) })
 	}, 320, 120)
 	tt.Frame()
 	if _, ok := tt.Find("插件设置…"); ok {
@@ -65,6 +63,7 @@ func TestXsetNoPanesHidesSettingsButton(t *testing.T) {
 	a.xpiViews.panes = map[string][]xpi.PrefPaneInfo{
 		"plain@test": {{ID: "prefs", Label: "常规", PluginID: "plain@test", PluginName: "Plain"}},
 	}
+	a.xsetRepaint()
 	tt.Frame()
 	if _, ok := tt.Find("插件设置…"); !ok {
 		t.Fatal("有 pane 时应该画插件设置按钮")
@@ -73,7 +72,7 @@ func TestXsetNoPanesHidesSettingsButton(t *testing.T) {
 
 func TestXsetRepeatedOpenSharesSectionHost(t *testing.T) {
 	a := testApp(t)
-	a.detail = &store.Detail{ID: 7}
+	a.sig().detail.Set(&store.Detail{ID: 7})
 	var calls atomic.Int32
 	a.xpiViews.openSectionFn = func(ctx context.Context, pluginID, paneID string, itemID int64) (*xpi.View, error) {
 		calls.Add(1)
@@ -117,7 +116,7 @@ func TestXsetRepeatedPaneOpenSharesHost(t *testing.T) {
 
 func TestXsetCollapsedSectionDoesNotOpen(t *testing.T) {
 	a := testApp(t)
-	a.detail = &store.Detail{ID: 7}
+	a.sig().detail.Set(&store.Detail{ID: 7})
 	var calls atomic.Int32
 	a.xpiViews.openSectionFn = func(ctx context.Context, pluginID, paneID string, itemID int64) (*xpi.View, error) {
 		calls.Add(1)
@@ -181,9 +180,10 @@ func TestXsetItemSwitchKeepsOnlyLatest(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 }
+
 func TestXsetPluginVanishedClosesHosts(t *testing.T) {
 	a := testApp(t)
-	a.detail = &store.Detail{ID: 7}
+	a.sig().detail.Set(&store.Detail{ID: 7})
 	a.xpiViews.openSectionFn = func(ctx context.Context, pluginID, paneID string, itemID int64) (*xpi.View, error) {
 		return &xpi.View{}, nil
 	}
@@ -242,7 +242,7 @@ func TestXsetSectionOpenPrefPersists(t *testing.T) {
 
 func TestXsetClosePluginViewsIdempotent(t *testing.T) {
 	a := testApp(t)
-	a.detail = &store.Detail{ID: 7}
+	a.sig().detail.Set(&store.Detail{ID: 7})
 	a.xpiViews.openSectionFn = func(ctx context.Context, pluginID, paneID string, itemID int64) (*xpi.View, error) {
 		return &xpi.View{}, nil
 	}

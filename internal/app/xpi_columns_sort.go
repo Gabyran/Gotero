@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -111,7 +109,8 @@ func (a *App) xpiasyncApplySort(seq int64, n int, vals map[int64]string, desc bo
 	}
 	xpiasyncSortRows(a.all[:n], vals, desc)
 	if a.srch.match != nil {
-		rows := make([]store.Row, 0, len(a.items))
+		cur := a.sig().items.Peek()
+		rows := make([]store.Row, 0, len(cur))
 		for _, row := range a.all {
 			if a.srch.match[row.ID] {
 				rows = append(rows, row)
@@ -121,11 +120,8 @@ func (a *App) xpiasyncApplySort(seq int64, n int, vals map[int64]string, desc bo
 	} else {
 		a.setItems(a.all)
 	}
-	if a.selID != 0 {
+	if a.sig().selID.Peek() != 0 {
 		a.selDirty = true
-	}
-	if a.win != nil {
-		a.win.Update(func() {})
 	}
 	return true
 }

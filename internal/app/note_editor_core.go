@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -58,7 +56,7 @@ func loadNoteEditor(st *store.Store, hub *noteHub, id int64) *noteEditor {
 	}
 	e.doc = richtext.NewDocument(e.note.Text)
 	e.doc.SetSelection(0, 0)
-	e.seen = e.doc.Version()
+	e.seen = ui.Untrack(e.doc.Version)
 	e.rev = hub.rev
 	if st != nil {
 		if lib, _, err := st.ItemLibrary(id); err == nil {
@@ -87,33 +85,36 @@ func loadNoteEditor(st *store.Store, hub *noteHub, id int64) *noteEditor {
 func (e *noteEditor) save(st *store.Store, hub *noteHub) error {
 	e.dirty = false
 	if e.note.ReadOnly || e.viewOnly {
+		e.syncSignals()
 		return nil
 	}
 	html := e.note.HTML(e.doc.Text())
 	if html == e.saved {
+		e.syncSignals()
 		return nil
 	}
 	if err := st.SaveNote(e.id, html); err != nil {
 		e.failed = err.Error()
+		e.syncSignals()
 		return err
 	}
 	e.saved, e.failed = html, ""
 	e.modified = time.Now().UTC().Format("2006-01-02 15:04:05")
 	hub.saved(e.id, html, e)
 	e.rev = hub.rev
+	e.syncSignals()
 	return nil
 }
 
-func (e *noteEditor) tick(c *ui.Context, st *store.Store, hub *noteHub, save func()) {
+func (e *noteEditor) tick(st *store.Store, hub *noteHub, save func()) {
 	if v := e.doc.Version(); v != e.seen {
 		e.seen = v
 		if !e.note.ReadOnly && !e.viewOnly {
 			e.dirty = true
-			e.due = c.Now().Add(noteSaveDelay)
-			c.After(noteSaveDelay)
+			e.due = time.Now().Add(noteSaveDelay)
 		}
 	}
-	if e.dirty && !c.Now().Before(e.due) {
+	if e.dirty && !e.due.IsZero() && !time.Now().Before(e.due) {
 		save()
 	}
 	if e.dirty {

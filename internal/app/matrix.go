@@ -1,15 +1,15 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
@@ -36,6 +36,18 @@ const (
 	prefMatrix  = "matrix.columns"
 )
 
+type matrixSignals struct {
+	rev      *ui.Signal[int]
+	selCol   *ui.Signal[int]
+	editing  *ui.Signal[bool]
+	editText *ui.Signal[string]
+	editingC *ui.Signal[bool]
+	renaming *ui.Signal[bool]
+	newName  *ui.Signal[string]
+	msg      *ui.Signal[string]
+	scroll   *ui.ScrollState
+}
+
 type matrixState struct {
 	win     *mygo.Window
 	ids     []int64
@@ -54,11 +66,42 @@ type matrixState struct {
 	newName  string
 	renaming bool
 
-	scroll ui.ScrollState
+	sigs *matrixSignals
 }
 
 type matrixColDrag struct {
 	ref string
+}
+
+func (m *matrixState) sig() *matrixSignals {
+	if m.sigs == nil {
+		m.sigs = &matrixSignals{
+			rev:      ui.NewSignal(0),
+			selCol:   ui.NewSignal(m.selCol),
+			editing:  ui.NewSignal(m.editing),
+			editText: ui.NewSignal(m.editText),
+			editingC: ui.NewSignal(m.editingC),
+			renaming: ui.NewSignal(m.renaming),
+			newName:  ui.NewSignal(m.newName),
+			msg:      ui.NewSignal(m.msg),
+			scroll:   ui.NewScrollState(),
+		}
+	}
+	return m.sigs
+}
+
+func (m *matrixState) syncSignals() {
+	if m.sigs == nil {
+		return
+	}
+	m.sigs.selCol.Set(m.selCol)
+	m.sigs.editing.Set(m.editing)
+	m.sigs.editText.Set(m.editText)
+	m.sigs.editingC.Set(m.editingC)
+	m.sigs.renaming.Set(m.renaming)
+	m.sigs.newName.Set(m.newName)
+	m.sigs.msg.Set(m.msg)
+	bumpRev(m.sigs.rev)
 }
 
 func (a *App) openMatrix(ids []int64) {
@@ -117,6 +160,7 @@ func (a *App) matrixLoad(ids []int64) bool {
 	m.selCol = -1
 	m.editing, m.renaming = false, false
 	m.msg = fmt.Sprintf("共 %d 条条目", len(picked))
+	m.syncSignals()
 	return true
 }
 
@@ -257,12 +301,14 @@ func (a *App) matrixEdit(ref string, item int64) {
 	m := &a.mx
 	if !strings.HasPrefix(ref, "c:") {
 		m.msg = "内置列是自动带出来的，只能改自定义列"
+		m.syncSignals()
 		return
 	}
 	m.editing = true
 	m.editRow = item
 	m.editRef = ref
 	m.editText = a.matrixCellText(item, ref)
+	m.syncSignals()
 }
 
 func (a *App) matrixCommit() {
@@ -270,10 +316,12 @@ func (a *App) matrixCommit() {
 	c, ok := m.column(m.editRef)
 	if !ok {
 		m.editing = false
+		m.syncSignals()
 		return
 	}
 	if err := a.st.SetMatrixCell(m.editRow, c.ID, m.editText); err != nil {
 		m.msg = "保存失败：" + err.Error()
+		m.syncSignals()
 		return
 	}
 	if m.cells[m.editRow] == nil {
@@ -286,19 +334,19 @@ func (a *App) matrixCommit() {
 	}
 	m.editing = false
 	m.msg = "已保存"
-	if m.win != nil {
-		m.win.Invalidate()
-	}
+	m.syncSignals()
 }
 
 func (a *App) matrixAddField(ref string) {
 	m := &a.mx
 	if refsContain(m.refs, ref) {
 		m.msg = "这一列已经有了"
+		m.syncSignals()
 		return
 	}
-	m.refs = append(m.refs, ref)
+	m.refs = append(slices.Clone(m.refs), ref)
 	a.saveMatrixRefs()
+	m.syncSignals()
 }
 
 func (a *App) matrixAddCustom(name string) {
@@ -309,19 +357,22 @@ func (a *App) matrixAddCustom(name string) {
 	id, err := a.st.AddMatrixColumn(name)
 	if err != nil {
 		a.mx.msg = "新建列失败：" + err.Error()
+		a.mx.syncSignals()
 		return
 	}
 	cols, err := a.st.MatrixColumns()
 	if err != nil {
 		a.mx.msg = "新建列失败：" + err.Error()
+		a.mx.syncSignals()
 		return
 	}
 	a.mx.cols = cols
-	a.mx.refs = append(a.mx.refs, "c:"+strconv.FormatInt(id, 10))
+	a.mx.refs = append(slices.Clone(a.mx.refs), "c:"+strconv.FormatInt(id, 10))
 	a.saveMatrixRefs()
 	a.mx.newName = ""
 	a.mx.renaming = false
 	a.mx.msg = "已添加自定义列 “" + name + "”"
+	a.mx.syncSignals()
 }
 
 func (a *App) matrixRemoveColumn(index int) {
@@ -330,10 +381,12 @@ func (a *App) matrixRemoveColumn(index int) {
 		return
 	}
 	ref := m.refs[index]
-	m.refs = append(m.refs[:index], m.refs[index+1:]...)
+	refs := slices.Clone(m.refs)
+	m.refs = append(refs[:index], refs[index+1:]...)
 	if c, ok := m.column(ref); ok {
 		if err := a.st.DeleteMatrixColumn(c.ID); err != nil {
 			m.msg = "删除失败：" + err.Error()
+			m.syncSignals()
 			return
 		}
 		cols, _ := a.st.MatrixColumns()
@@ -347,6 +400,7 @@ func (a *App) matrixRemoveColumn(index int) {
 	}
 	m.selCol = -1
 	a.saveMatrixRefs()
+	m.syncSignals()
 }
 
 func (a *App) matrixRename(ref, name string) {
@@ -356,12 +410,14 @@ func (a *App) matrixRename(ref, name string) {
 	}
 	if err := a.st.RenameMatrixColumn(c.ID, name); err != nil {
 		a.mx.msg = "改名失败：" + err.Error()
+		a.mx.syncSignals()
 		return
 	}
 	cols, _ := a.st.MatrixColumns()
 	a.mx.cols = cols
 	a.mx.renaming = false
 	a.mx.msg = "已改名为 “" + strings.TrimSpace(name) + "”"
+	a.mx.syncSignals()
 }
 
 func (a *App) matrixMoveColumn(ref string, to int) {
@@ -375,7 +431,7 @@ func (a *App) matrixMoveColumn(ref string, to int) {
 	if from < 0 || to < 0 || to >= len(m.refs) || from == to {
 		return
 	}
-	refs := append([]string{}, m.refs...)
+	refs := slices.Clone(m.refs)
 	moved := refs[from]
 	refs = append(refs[:from], refs[from+1:]...)
 	refs = append(refs[:to], append([]string{moved}, refs[to:]...)...)
@@ -389,44 +445,51 @@ func (a *App) matrixMoveColumn(ref string, to int) {
 			}
 		}
 	}
+	m.syncSignals()
 }
 
-func (a *App) matrixView(c *ui.Context) {
-	t := c.Theme()
-	m := &a.mx
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Row(c).Shrink(0).Padding(12, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Get("layout-grid")).FontSize(16).TextColor(t.TextMuted)
-			ui.Text(c, "文献矩阵").FontSize(15).Bold()
-			ui.Text(c, m.msg).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Grow(1)
+func (a *App) matrixView() {
+	a.useTheme()
+	a.langScope(func() {
+		m := &a.mx
+		ms := m.sig()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Padding(12, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(icons.Get("layout-grid")).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+				ui.Text("文献矩阵").Style(s.FontSize(15), s.FontWeight(s.Bold))
+				ui.Text(ms.msg).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
+			})
+			a.matrixToolbar()
+			ui.Divider()
+			ui.ScrollView().TrackScroll(ms.scroll).Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
+				a.matrixTable()
+			})
+			ui.Show(ms.editing.Get, a.matrixEditBar)
+			ui.Show(ms.renaming.Get, a.matrixRenameBar)
+			a.matrixFooter()
 		})
-		a.matrixToolbar(c, t)
-		ui.Divider(c)
-		ui.ScrollBoth(c).Grow(1).Children(func() {
-			a.matrixTable(c, t)
-		})
-		if m.editing {
-			a.matrixEditBar(c, t)
-		}
-		if m.renaming {
-			a.matrixRenameBar(c, t)
-		}
-		a.matrixFooter(c, t)
 	})
 }
 
-func (a *App) matrixToolbar(c *ui.Context, t *ui.Theme) {
+func (a *App) matrixToolbar() {
 	m := &a.mx
-	ui.Row(c).Shrink(0).Padding(4, 16, 8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Button(c.Key("mx-add"), "添加列").PopoverMenuButton(func(menu *ui.Menu) {
+	ms := m.sig()
+	selectedRef := func() string {
+		ms.rev.Get()
+		sc := ms.selCol.Get()
+		if sc >= 0 && sc < len(m.refs) {
+			return m.refs[sc]
+		}
+		return ""
+	}
+	ui.Row().Style(s.NoShrink(true), s.Padding(4, 16, 8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button("添加列").PopoverMenuButton(func(menu *ui.Menu) {
 			for _, f := range matrixFields {
 				if refsContain(m.refs, f.Key) {
 					continue
 				}
 				ref := f.Key
-				if menu.Item(f.Label).Chosen() {
-					a.matrixAddField(ref)
-				}
+				menu.Item(f.Label).OnClick(func() { a.matrixAddField(ref) })
 			}
 			for _, col := range m.cols {
 				ref := "c:" + strconv.FormatInt(col.ID, 10)
@@ -434,95 +497,131 @@ func (a *App) matrixToolbar(c *ui.Context, t *ui.Theme) {
 					continue
 				}
 				id := col.ID
-				if menu.Item(col.Name).Chosen() {
-					a.matrixAddField("c:" + strconv.FormatInt(id, 10))
-				}
+				menu.Item(col.Name).OnClick(func() { a.matrixAddField("c:" + strconv.FormatInt(id, 10)) })
 			}
 			menu.Separator()
-			if menu.Item("新建自定义列…").Chosen() {
+			menu.Item("新建自定义列…").OnClick(func() {
 				m.newName = ""
 				m.renaming = false
 				m.editingC = true
-			}
+				m.syncSignals()
+			})
 		})
-		if m.editingC {
-			in := ui.TextInput(c.Key("mx-new-name"), &m.newName).Width(160).Placeholder("新列名称").Label("新列名称")
-			if in.Submitted() || ui.Button(c.Key("mx-new-ok"), "新建").Clicked() {
+		ui.Show(ms.editingC.Get, func() {
+			commitNew := func() {
+				m.newName = ms.newName.Peek()
 				a.matrixAddCustom(m.newName)
 				m.editingC = false
-				if m.win != nil {
-					m.win.Invalidate()
-				}
+				m.syncSignals()
 			}
-		}
-		selected := ""
-		if m.selCol >= 0 && m.selCol < len(m.refs) {
-			selected = m.refs[m.selCol]
-		}
-		if ui.Button(c.Key("mx-rename"), "重命名列").Disabled(selected == "" || !strings.HasPrefix(selected, "c:")).Clicked() {
-			if sel, ok := m.column(selected); ok {
+			ui.TextInput(ms.newName).Placeholder("新列名称").OnSubmit(commitNew).
+				Style(s.Width(160)).Label("新列名称").OnChange(func() {
+				m.newName = ms.newName.Peek()
+			})
+			ui.Button("新建").OnClick(commitNew)
+		})
+		ui.Button("重命名列").Disabled(func() bool {
+			sel := selectedRef()
+			return sel == "" || !strings.HasPrefix(sel, "c:")
+		}).OnClick(func() {
+			if sel, ok := m.column(selectedRef()); ok {
 				m.newName = sel.Name
 				m.renaming = true
+				m.syncSignals()
 			}
-		}
-		if ui.Button(c.Key("mx-del"), "删除列").Disabled(selected == "").Clicked() {
-			a.matrixRemoveColumn(m.selCol)
-		}
-		if selected != "" && strings.HasPrefix(selected, "c:") {
-			if ui.Button(c.Key("mx-left"), "左移").Clicked() {
-				a.matrixMoveColumn(selected, m.selCol-1)
-			}
-			if ui.Button(c.Key("mx-right"), "右移").Clicked() {
-				a.matrixMoveColumn(selected, m.selCol+1)
-			}
-		}
-		ui.Spacer(c)
-		ui.Text(c, "拖动列标题也能换位置，点自定义列的格子改内容").FontSize(11).TextColor(t.TextMuted)
+		})
+		ui.Button("删除列").Disabled(func() bool {
+			return selectedRef() == ""
+		}).OnClick(func() {
+			a.matrixRemoveColumn(ms.selCol.Peek())
+		})
+		ui.Show(func() bool {
+			sel := selectedRef()
+			return sel != "" && strings.HasPrefix(sel, "c:")
+		}, func() {
+			ui.Button("左移").OnClick(func() {
+				sc := ms.selCol.Peek()
+				if sc >= 0 && sc < len(m.refs) {
+					a.matrixMoveColumn(m.refs[sc], sc-1)
+				}
+			})
+			ui.Button("右移").OnClick(func() {
+				sc := ms.selCol.Peek()
+				if sc >= 0 && sc < len(m.refs) {
+					a.matrixMoveColumn(m.refs[sc], sc+1)
+				}
+			})
+		})
+		ui.Spacer()
+		ui.Text("拖动列标题也能换位置，点自定义列的格子改内容").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
-func (a *App) matrixTable(c *ui.Context, t *ui.Theme) {
+func (a *App) matrixTable() {
 	m := &a.mx
-	ui.Column(c).Padding(8, 12).Gap(0).Children(func() {
-		ui.Row(c).Gap(1).Children(func() {
-			head := ui.Row(c).Width(matrixItemW).Shrink(0).Padding(6, 8).AlignItems(ui.Center).Background(t.Surface)
-			head.Children(func() {
-				ui.Text(c, "条目").FontSize(12).Bold().TextColor(t.TextMuted)
+	ms := m.sig()
+	refsFn := func() []string {
+		ms.rev.Get()
+		return m.refs
+	}
+	idsFn := func() []int64 {
+		ms.rev.Get()
+		return m.ids
+	}
+	ui.Column().Style(s.Padding(8, 12), s.Gap(0)).Children(func() {
+		ui.Row().Style(s.Gap(1)).Children(func() {
+			ui.Row().Style(s.Width(matrixItemW), s.NoShrink(true), s.Padding(6, 8), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
+				ui.Text("条目").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
 			})
-			ui.Box(c).Width(matrixItemW).Height(1)
-			for i, ref := range m.refs {
-				ref := ref
-				idx := i
-				cell := ui.Row(c).Width(a.matrixColWidth(ref)).Shrink(0).Padding(6, 8).Gap(4).AlignItems(ui.Center)
-				if i == m.selCol {
-					cell.Background(t.Selection)
-				} else {
-					cell.Background(t.Surface)
+			ui.Box().Style(s.Width(matrixItemW), s.Height(1))
+			ui.For(refsFn, func(ref string) string { return ref }, func(ref string) {
+				over := ui.NewSignal(false)
+				isSelected := func() bool {
+					ms.rev.Get()
+					sc := ms.selCol.Get()
+					return sc >= 0 && sc < len(m.refs) && m.refs[sc] == ref
 				}
-				cell.Children(func() {
-					ui.Text(c, a.matrixColLabel(ref)).FontSize(12).Bold().SingleLine().Grow(1)
-					if i == m.selCol {
-						ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
-					}
-				})
-				cell.Drag(matrixColDrag{ref: ref})
-				if v, ok := ui.DragOver[any](cell); ok {
-					if d, ok := v.(matrixColDrag); ok && d.ref != ref {
-						cell.Background(t.Accent.Alpha(0.2))
-					}
-				}
-				if v, ok := ui.Drop[any](cell); ok {
-					if d, ok := v.(matrixColDrag); ok && d.ref != ref {
-						a.matrixMoveColumn(d.ref, idx)
-					}
-				}
-				if cell.Clicked() {
-					m.selCol = idx
-				}
-			}
+				ui.Row().Style(
+					s.Width(a.matrixColWidth(ref)), s.NoShrink(true), s.Padding(6, 8), s.Gap(4), s.Align(s.Center),
+					s.Background(func() s.Color {
+						if over.Get() {
+							return s.Palette.Accent.Alpha(0.2)
+						}
+						if isSelected() {
+							return s.Palette.Selection
+						}
+						return s.Palette.Surface
+					}),
+				).Drag(matrixColDrag{ref: ref}).
+					OnDragOver(func(d matrixColDrag, in bool) {
+						over.Set(in && d.ref != ref)
+					}).
+					OnDrop(func(d matrixColDrag, _ ui.Point) {
+						over.Set(false)
+						if d.ref != ref {
+							if to := slices.Index(m.refs, ref); to >= 0 {
+								a.matrixMoveColumn(d.ref, to)
+							}
+						}
+					}).
+					OnClick(func() {
+						if idx := slices.Index(m.refs, ref); idx >= 0 {
+							m.selCol = idx
+							ms.selCol.Set(idx)
+						}
+					}).
+					Children(func() {
+						ui.Text(func() string {
+							ms.rev.Get()
+							return a.matrixColLabel(ref)
+						}).Style(s.FontSize(12), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
+						ui.Show(isSelected, func() {
+							ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+						})
+					})
+			})
 		})
-		for _, id := range m.ids {
-			id := id
+		ui.For(idsFn, func(id int64) int64 { return id }, func(id int64) {
 			d := m.details[id]
 			title := ""
 			if d != nil {
@@ -531,48 +630,51 @@ func (a *App) matrixTable(c *ui.Context, t *ui.Theme) {
 			if title == "" {
 				title = "(无标题)"
 			}
-			ui.Row(c).Gap(1).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-				row := ui.ButtonBase(c.Key("mx-item-"+strconv.FormatInt(id, 10))).Width(matrixItemW).Shrink(0).Padding(6, 8).
-					Justify(ui.Start).AlignItems(ui.Center).Label(title)
-				hovered := row.Hovered()
-				if hovered {
-					row.Background(t.SurfaceHover)
-				}
-				hoverFade(row, hovered)
-				row.Children(func() {
-					ui.Text(c, title).FontSize(12.5).SingleLine()
-				})
-				if row.Clicked() {
-					a.hubOpenItem(id)
-				}
-				for _, ref := range m.refs {
-					ref := ref
-					text := strings.TrimSpace(a.matrixCellText(id, ref))
-					show := text
-					if show == "" {
-						show = "—"
-					}
-					key := "mx-" + strconv.FormatInt(id, 10) + "-" + ref
-					cell := ui.ButtonBase(c.Key(key)).Width(a.matrixColWidth(ref)).Shrink(0).Padding(6, 8).
-						Justify(ui.Start).AlignItems(ui.Start).Label(show)
-					hovered := cell.Hovered()
-					if hovered {
-						cell.Background(t.SurfaceHover)
-					}
-					hoverFade(cell, hovered)
-					cell.Children(func() {
-						color := t.Text
-						if text == "" {
-							color = t.TextMuted
-						}
-						ui.Text(c, show).FontSize(12).TextColor(color).MaxLines(4)
+			ui.Row().Style(s.Gap(1), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+				ui.ButtonBase().Key("mx-item-"+strconv.FormatInt(id, 10)).
+					Style(
+						s.Width(matrixItemW), s.NoShrink(true), s.Padding(6, 8),
+						s.Justify(s.Start), s.Align(s.Center),
+						hoverFade(s.Background(s.Palette.SurfaceHover)),
+					).
+					Label(title).
+					OnClick(func() { a.hubOpenItem(id) }).
+					Children(func() {
+						ui.Text(title).Style(s.FontSize(12.5), s.SingleLine(true))
 					})
-					if cell.Clicked() {
-						a.matrixEdit(ref, id)
+				ui.For(refsFn, func(ref string) string { return ref }, func(ref string) {
+					cellText := func() string {
+						ms.rev.Get()
+						return strings.TrimSpace(a.matrixCellText(id, ref))
 					}
-				}
+					shownText := func() string {
+						if t := cellText(); t != "" {
+							return t
+						}
+						return "—"
+					}
+					ui.ButtonBase().Key("mx-"+strconv.FormatInt(id, 10)+"-"+ref).
+						Style(
+							s.Width(a.matrixColWidth(ref)), s.NoShrink(true), s.Padding(6, 8),
+							s.Justify(s.Start), s.Align(s.Start),
+							hoverFade(s.Background(s.Palette.SurfaceHover)),
+						).
+						Label(shownText).
+						OnClick(func() { a.matrixEdit(ref, id) }).
+						Children(func() {
+							ui.Text(shownText).Style(
+								s.FontSize(12), s.MaxLines(4),
+								s.TextColor(func() s.Color {
+									if cellText() == "" {
+										return s.Palette.TextMuted
+									}
+									return s.Palette.Text
+								}),
+							)
+						})
+				})
 			})
-		}
+		})
 	})
 }
 
@@ -580,55 +682,79 @@ func (a *App) hubOpenItem(id int64) {
 	a.showItemInLibrary(id)
 }
 
-func (a *App) matrixEditBar(c *ui.Context, t *ui.Theme) {
+func (a *App) matrixEditBar() {
 	m := &a.mx
-	title := ""
-	if d := m.details[m.editRow]; d != nil {
-		title = d.Title
+	ms := m.sig()
+	commit := func() {
+		m.editText = ms.editText.Peek()
+		a.matrixCommit()
 	}
-	ui.Row(c).Shrink(0).Padding(8, 16).Gap(8).AlignItems(ui.Center).Background(t.Surface).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Text(c, a.matrixColLabel(m.editRef)).FontSize(12).Bold().SingleLine()
-		if title != "" {
-			ui.Text(c, title).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-		}
-		in := ui.TextInput(c.Key("mx-edit"), &m.editText).Grow(1).Label("单元格内容")
-		if in.Submitted() || ui.PrimaryButton(c.Key("mx-save"), "保存").Clicked() {
-			a.matrixCommit()
-		}
-		if ui.Button(c.Key("mx-cancel"), "取消").Clicked() {
-			m.editing = false
-		}
-	})
-}
-
-func (a *App) matrixRenameBar(c *ui.Context, t *ui.Theme) {
-	m := &a.mx
-	ui.Row(c).Shrink(0).Padding(8, 16).Gap(8).AlignItems(ui.Center).Background(t.Surface).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Text(c, "新名字").FontSize(12).TextColor(t.TextMuted)
-		in := ui.TextInput(c.Key("mx-rename-name"), &m.newName).Width(260).Label("列名")
-		if in.Submitted() || ui.PrimaryButton(c.Key("mx-rename-ok"), "确定").Clicked() {
-			if m.selCol >= 0 && m.selCol < len(m.refs) {
-				a.matrixRename(m.refs[m.selCol], m.newName)
+	ui.Row().Style(
+		s.NoShrink(true), s.Padding(8, 16), s.Gap(8), s.Align(s.Center),
+		s.Background(s.Palette.Surface), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+	).Children(func() {
+		ui.Text(func() string {
+			ms.rev.Get()
+			return a.matrixColLabel(m.editRef)
+		}).Style(s.FontSize(12), s.FontWeight(s.Bold), s.SingleLine(true))
+		ui.Text(func() string {
+			ms.rev.Get()
+			if d := m.details[m.editRow]; d != nil {
+				return d.Title
 			}
-		}
-		if ui.Button(c.Key("mx-rename-cancel"), "取消").Clicked() {
-			m.renaming = false
-		}
+			return ""
+		}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.TextInput(ms.editText).OnSubmit(commit).Style(s.Grow(1)).Label("单元格内容").OnChange(func() {
+			m.editText = ms.editText.Peek()
+		})
+		ui.PrimaryButton("保存").OnClick(commit)
+		ui.Button("取消").OnClick(func() {
+			m.editing = false
+			m.syncSignals()
+		})
 	})
 }
 
-func (a *App) matrixFooter(c *ui.Context, t *ui.Theme) {
-	ui.Row(c).Shrink(0).Padding(8, 16).Gap(8).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Text(c, fmt.Sprintf("%d 条 × %d 列", len(a.mx.ids), len(a.mx.refs))).FontSize(11.5).TextColor(t.TextMuted)
-		ui.Spacer(c)
-		if ui.Button(c.Key("mx-csv"), "导出 CSV…").Clicked() {
-			a.matrixExport("csv")
+func (a *App) matrixRenameBar() {
+	m := &a.mx
+	ms := m.sig()
+	commit := func() {
+		m.newName = ms.newName.Peek()
+		sc := ms.selCol.Peek()
+		if sc >= 0 && sc < len(m.refs) {
+			a.matrixRename(m.refs[sc], m.newName)
 		}
-		if ui.PrimaryButton(c.Key("mx-md"), "导出 Markdown…").Clicked() {
-			a.matrixExport("md")
-		}
+	}
+	ui.Row().Style(
+		s.NoShrink(true), s.Padding(8, 16), s.Gap(8), s.Align(s.Center),
+		s.Background(s.Palette.Surface), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+	).Children(func() {
+		ui.Text("新名字").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.TextInput(ms.newName).OnSubmit(commit).Style(s.Width(260)).Label("列名").OnChange(func() {
+			m.newName = ms.newName.Peek()
+		})
+		ui.PrimaryButton("确定").OnClick(commit)
+		ui.Button("取消").OnClick(func() {
+			m.renaming = false
+			m.syncSignals()
+		})
+	})
+}
+
+func (a *App) matrixFooter() {
+	m := &a.mx
+	ms := m.sig()
+	ui.Row().Style(
+		s.NoShrink(true), s.Padding(8, 16), s.Gap(8), s.Align(s.Center),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+	).Children(func() {
+		ui.Text(func() string {
+			ms.rev.Get()
+			return fmt.Sprintf("%d 条 × %d 列", len(m.ids), len(m.refs))
+		}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+		ui.Spacer()
+		ui.Button("导出 CSV…").OnClick(func() { a.matrixExport("csv") })
+		ui.PrimaryButton("导出 Markdown…").OnClick(func() { a.matrixExport("md") })
 	})
 }
 
@@ -660,12 +786,11 @@ func (a *App) matrixExport(kind string) {
 	}
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		m.msg = "导出失败：" + err.Error()
+		m.syncSignals()
 		return
 	}
 	m.msg = "已导出到 " + path
-	if m.win != nil {
-		m.win.Invalidate()
-	}
+	m.syncSignals()
 }
 
 func (a *App) matrixTableData() [][]string {

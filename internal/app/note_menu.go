@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import "github.com/egoist/mygo/ui"
@@ -38,16 +36,14 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 	cfg := a.menuCfg()
 	if a.inTrash() {
 		if !cfg.hidden["还原到文库中"] {
-			it := m.Item(tr("还原到文库中")).ID("还原到文库中")
-			if it.Chosen() {
+			m.Item(tr("还原到文库中")).ID("还原到文库中").OnClick(func() {
 				a.afterBuild(func() { a.restore(ids) })
-			}
+			})
 		}
 		if !cfg.hidden["永久删除…"] {
-			it := m.Item(tr("永久删除…")).ID("永久删除…").Danger().Shortcut(0, ui.KeyBackspace)
-			if it.Chosen() {
+			m.Item(tr("永久删除…")).ID("永久删除…").Danger().Shortcut(0, ui.KeyBackspace).OnClick(func() {
 				a.afterBuild(func() { a.ask("erase", ids, 0) })
-			}
+			})
 		}
 		return
 	}
@@ -65,8 +61,7 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 	entries = append(entries, noteMenuEntry{
 		label: "打开笔记",
 		build: func() {
-			it := m.Item(tr("打开笔记")).ID("打开笔记").Shortcut(0, ui.KeyEnter).Disabled(!single)
-			if it.Chosen() {
+			m.Item(tr("打开笔记")).ID("打开笔记").Shortcut(0, ui.KeyEnter).Disabled(!single).OnClick(func() {
 				a.afterBuild(func() {
 					if isChild {
 						a.openChildNote(id)
@@ -79,7 +74,7 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 						}
 					}
 				})
-			}
+			})
 		},
 	})
 
@@ -88,20 +83,18 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 			noteMenuEntry{
 				label: "改变上级条目…",
 				build: func() {
-					it := m.Item(tr("改变上级条目…")).ID("改变上级条目…").Disabled(!a.canChangeParent(ids))
-					if it.Chosen() {
+					m.Item(tr("改变上级条目…")).ID("改变上级条目…").Disabled(!a.canChangeParent(ids)).OnClick(func() {
 						a.afterBuild(func() { a.openChangeParent(ids) })
-					}
+					})
 				},
 			},
 			noteMenuEntry{
 				label: "生成条目报告…",
 				build: func() {
 					reportIDs := a.regularIDs(top)
-					it := m.Item(tr("生成条目报告…")).ID("生成条目报告…").Disabled(len(reportIDs) == 0)
-					if it.Chosen() {
+					m.Item(tr("生成条目报告…")).ID("生成条目报告…").Disabled(len(reportIDs) == 0).OnClick(func() {
 						a.afterBuild(func() { a.generateItemReport(reportIDs) })
-					}
+					})
 				},
 			},
 		)
@@ -118,20 +111,18 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 			noteMenuEntry{
 				label: "创建上级条目…",
 				build: func() {
-					it := m.Item(tr("创建上级条目…")).ID("创建上级条目…").Disabled(!a.canCreateParent(ids))
-					if it.Chosen() {
+					m.Item(tr("创建上级条目…")).ID("创建上级条目…").Disabled(!a.canCreateParent(ids)).OnClick(func() {
 						a.afterBuild(func() { a.createParentItems(ids) })
-					}
+					})
 				},
 			},
 			noteMenuEntry{
 				label: "生成条目报告…",
 				build: func() {
 					reportIDs := a.regularIDs(top)
-					it := m.Item(tr("生成条目报告…")).ID("生成条目报告…").Disabled(len(reportIDs) == 0)
-					if it.Chosen() {
+					m.Item(tr("生成条目报告…")).ID("生成条目报告…").Disabled(len(reportIDs) == 0).OnClick(func() {
 						a.afterBuild(func() { a.generateItemReport(reportIDs) })
-					}
+					})
 				},
 			},
 		)
@@ -142,14 +133,14 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 		section: 1,
 		build: func() {
 			it := m.Item(tr("移到回收站…")).ID("移到回收站…").Danger()
-			if a.cur.kind == "coll" {
+			if a.sig().cur.Peek().kind == "coll" {
 				it.Shortcut(ui.Cmd, ui.KeyBackspace)
 			} else {
 				it.Shortcut(0, ui.KeyBackspace)
 			}
-			if it.Chosen() {
+			it.OnClick(func() {
 				a.afterBuild(func() { a.ask("trash", ids, 0) })
-			}
+			})
 		},
 	})
 
