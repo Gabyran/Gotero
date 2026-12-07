@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/richtext"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/text/unicode/norm"
@@ -255,9 +255,9 @@ func (c *canon) table(tbl *xhtml.Node, ctx string) bool {
 			segs := tidy(sub.segs)
 			var cb strings.Builder
 			switch cellAlign(cell) {
-			case ui.Center:
+			case richtext.AlignCenter:
 				cb.WriteString("(c)")
-			case ui.End:
+			case richtext.AlignEnd:
 				cb.WriteString("(r)")
 			}
 			for _, s := range segs {

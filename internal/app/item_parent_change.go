@@ -4,10 +4,18 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
 )
+
+type changeParentSignals struct {
+	open  *ui.Signal[bool]
+	query *ui.Signal[string]
+	stand *ui.Signal[string]
+	rows  *ui.Signal[[]store.Row]
+}
 
 type changeParentState struct {
 	open  bool
@@ -16,6 +24,19 @@ type changeParentState struct {
 	seen  string
 	rows  []store.Row
 	stand string
+	sigs  *changeParentSignals
+}
+
+func (d *changeParentState) sig() *changeParentSignals {
+	if d.sigs == nil {
+		d.sigs = &changeParentSignals{
+			open:  ui.NewSignal(d.open),
+			query: ui.NewSignal(d.query),
+			stand: ui.NewSignal(d.stand),
+			rows:  ui.NewSignalFunc[[]store.Row](d.rows, nil),
+		}
+	}
+	return d.sigs
 }
 
 func (a *App) canChangeParent(ids []int64) bool {
@@ -32,8 +53,9 @@ func (a *App) canChangeParent(ids []int64) bool {
 
 func (a *App) openChangeParent(ids []int64) {
 	d := &a.cpar
+	cs := d.sig()
 	d.open, d.ids = true, append([]int64{}, ids...)
-	d.query, d.seen, d.rows, d.stand = "", "", nil, ""
+	d.query, d.seen, d.rows, d.stand = "", "\x00", nil, ""
 	notes, atts, parent := 0, 0, false
 	for _, id := range ids {
 		k, ok := a.kid[id]
@@ -60,6 +82,10 @@ func (a *App) openChangeParent(ids []int64) {
 	if !parent || !a.canMakeStandalone(ids) {
 		d.stand = ""
 	}
+	cs.query.Set("")
+	cs.stand.Set(d.stand)
+	cs.rows.Set(a.changeParentCandidates())
+	cs.open.Set(true)
 }
 
 func (a *App) canMakeStandalone(ids []int64) bool {
@@ -114,50 +140,49 @@ func (a *App) changeParentCandidates() []store.Row {
 	return out
 }
 
-func (a *App) changeParentDialog(c *ui.Context) {
+func (a *App) changeParentDialog() {
 	d := &a.cpar
-	if !d.open {
-		return
-	}
-	t := c.Theme()
-	rows := a.changeParentCandidates()
-	marginModal(c, &d.open, func() {
-		ui.Column(c).Width(420).Gap(8).Children(func() {
-			ui.Text(c, "选择条目").Bold()
-			ui.TextInput(c, &d.query).AutoFocus().Label("搜索条目").Placeholder("搜索条目")
-			ui.Scroll(c).Height(300).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					if len(rows) == 0 {
-						ui.Text(c, "没有匹配的条目").FontSize(12).TextColor(t.TextMuted)
-					}
-					for _, r := range rows {
+	cs := d.sig()
+	ui.Watch(cs.open.Get, func(on, _ bool) {
+		d.open = on
+	})
+	marginModal(cs.open, func() {
+		ui.Column().Style(s.Width(420), s.Gap(8)).Children(func() {
+			ui.Text("选择条目").Style(s.FontWeight(s.Bold))
+			ui.TextInput(cs.query).Placeholder("搜索条目").OnChange(func() {
+				d.query = cs.query.Peek()
+				d.seen = "\x00"
+				cs.rows.Set(a.changeParentCandidates())
+			}).AutoFocus().Label("搜索条目")
+			ui.ScrollView().Style(s.Height(300)).Children(func() {
+				ui.Column().Style(s.Gap(2)).Children(func() {
+					ui.Show(func() bool { return len(cs.rows.Get()) == 0 }, func() {
+						ui.Text("没有匹配的条目").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					})
+					ui.For(cs.rows, func(r store.Row) int64 { return r.ID }, func(r store.Row) {
 						title := r.Title
 						if title == "" {
 							title = "(无标题)"
 						}
-						b := ui.ButtonBase(c.Key(fmt.Sprintf("cparpick:%d", r.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Center).Label(title)
-						hovered := b.Hovered()
-						if hovered {
-							b.Background(t.SurfaceHover)
-						}
-						hoverFade(b, hovered)
-						b.Children(func() {
-							ui.Icon(c, icons.ItemType(r.Type)).FontSize(13).TextColor(t.TextMuted)
-							ui.Text(c, title).FontSize(12.5).SingleLine().Grow(1).Shrink(1)
-						})
-						if b.Clicked() {
-							a.changeParent(d.ids, r.ID)
-						}
-					}
+						ui.ButtonBase().Key(fmt.Sprintf("cparpick:%d", r.ID)).
+							Style(s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+							Label(title).
+							OnClick(func() { a.changeParent(d.ids, r.ID) }).
+							Children(func() {
+								ui.Icon(icons.ItemType(r.Type)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+								ui.Text(title).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+							})
+					})
 				})
 			})
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if d.stand != "" && ui.Button(c, d.stand).Clicked() {
-					a.changeParent(d.ids, 0)
-				}
-				if ui.Button(c, "取消").Clicked() {
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Show(func() bool { return cs.stand.Get() != "" }, func() {
+					ui.Button(cs.stand).OnClick(func() { a.changeParent(d.ids, 0) })
+				})
+				ui.Button("取消").OnClick(func() {
 					d.open = false
-				}
+					cs.open.Set(false)
+				})
 			})
 		})
 	})
@@ -172,10 +197,11 @@ func (a *App) changeParent(ids []int64, parent int64) {
 		return
 	}
 	a.cpar.open = false
+	a.cpar.sig().open.Set(false)
 	if parent == 0 {
 		a.setStatus(fmt.Sprintf("将 %d 个条目转换为独立条目", len(ids)))
 	} else {
 		a.setStatus(fmt.Sprintf("为 %d 个条目改变上级条目", len(ids)))
 	}
-	a.refreshLibrary(ids[0])
+	a.wp2bRefreshLibrary(ids[0])
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/note"
@@ -39,8 +40,8 @@ func p7WriteShot(t *testing.T, tt *ui.Tester, name string) {
 
 func p7NoteRichFixture(t *testing.T) (*App, int64, int64) {
 	t.Helper()
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Attention Is All You Need", "Vaswani", "2017")
+	a := emptyApp(t)
+	book := putBook(t, a, "Attention Is All You Need", "Vaswani", "2017")
 	parentID := savedItemID(t, a, book.Key)
 	attID := attachTestFile(t, a, book.Key, "Attention Is All You Need.pdf", testPDFBytes(t))
 	attKey, err := a.st.ItemKey(attID)
@@ -55,15 +56,18 @@ func p7NoteRichFixture(t *testing.T) (*App, int64, int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	annotPara := annotationParagraph(noteAnnotation{
-		Key:       "ANNQUOTE1",
-		Type:      "highlight",
-		Text:      "Self-attention connects all positions with a constant number of sequentially executed operations.",
-		Comment:   "比 RNN 少了顺序依赖，所以能整句并行",
-		Color:     "#ffd400",
-		PageLabel: "1",
-		Position:  `{"pageIndex":0,"rects":[]}`,
-	}, cit)
+	annotPara := annotationParagraph(noteAnnotationOf(reader.Annotation{
+		Key: "ANNQUOTE1",
+		Data: reader.AnnotationData{
+			Key:                 "ANNQUOTE1",
+			AnnotationType:      "highlight",
+			AnnotationText:      "Self-attention connects all positions with a constant number of sequentially executed operations.",
+			AnnotationComment:   "比 RNN 少了顺序依赖，所以能整句并行",
+			AnnotationColor:     "#ffd400",
+			AnnotationPageLabel: "1",
+			AnnotationPosition:  `{"pageIndex":0,"rects":[]}`,
+		},
+	}), cit)
 	body := strings.Join([]string{
 		"<h1>核心公式与实验复现要点</h1>",
 		"<p>Scaled Dot-Product Attention 除以 √dk，防止 softmax 落进梯度很小的区域；对比 RAG 架构，可扩展上下文窗口。</p>",
@@ -79,10 +83,10 @@ func p7NoteRichFixture(t *testing.T) (*App, int64, int64) {
 	}
 	noteID := saveChildNote(t, a, parentID, n.HTML(n.Text))
 	a.load()
-	a.rows.Open.Add(parentID)
+	a.expandItem(parentID)
 	a.openChildNote(noteID)
 	if d, err := a.st.Detail(parentID); err == nil {
-		a.detail = d
+		a.sig().detail.Set(d)
 	}
 	a.openNote(noteID)
 	return a, parentID, noteID
@@ -91,11 +95,10 @@ func p7NoteRichFixture(t *testing.T) (*App, int64, int64) {
 func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 	a, parentID, noteID := p7NoteRichFixture(t)
 
-	tt := ui.NewTester(a.notePane, 420, 740)
+	tt := newV1Tester(t, a.notePane, 420, 740)
 	tt.SetScale(2)
 	frames(tt, 3)
 
-	// 1. Parent back link & serif title & status bar counts
 	texts := strings.Join(tt.Texts(), " | ")
 	for _, want := range []string{"上级条目", "Attention Is All You Need", "条目笔记", "3 条批注", "1 个附件", "字"} {
 		if !strings.Contains(texts, want) {
@@ -106,7 +109,6 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 		t.Fatalf("note document missing title text")
 	}
 
-	// 2. One-line slim toolbar: all formatting controls on the same horizontal row
 	toolbarLabels := []string{"格式化文本", "加粗", "斜体", "下划线", "无序列表", "有序列表", "引用", "添加链接", "删除线", "上标", "下标", "清除格式"}
 	minY, maxY := float32(math.MaxFloat32), float32(-1)
 	for _, lbl := range toolbarLabels {
@@ -126,7 +128,6 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 		t.Fatalf("toolbar wrapped onto multiple lines: y span %.1f..%.1f", minY, maxY)
 	}
 
-	// 3. Annotation highlight + citation + 朱批 comment offset detected (0-based para index)
 	foundAnnotPara := false
 	idx := 0
 	for range a.ned.doc.Text().Paragraphs() {
@@ -139,7 +140,6 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 		t.Fatal("annotation quote + comment paragraph not detected for 朱批 styling")
 	}
 
-	// 4. Citation atom renders localized page label and spans card width
 	if got := formatNoteCitationLabel("(Vaswani, 2017, p. 1)"); !strings.Contains(got, "第 1 页") {
 		t.Fatalf("citation display %q lacks 第 1 页", got)
 	}
@@ -148,7 +148,6 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 		t.Fatalf("expected full-width annotation citation atom, got %+v", cites)
 	}
 
-	// 5. Meta line renders below serif title (paragraph 0)
 	boxes := a.ned.doc.VisibleParagraphs()
 	if len(boxes) < 2 || boxes[1].Top-boxes[0].Top-boxes[0].Height < 20 {
 		t.Fatalf("expected meta-line gap below title paragraph: %+v", boxes)
@@ -171,7 +170,6 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 		}
 	}
 
-	// Save light screenshot at 420x740 and verify朱批 red pixels are painted
 	p7WriteShot(t, tt, "p7-wp7-note-light.png")
 	if img := tt.Image(); img != nil {
 		b := img.Bounds()
@@ -189,25 +187,22 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 		}
 	}
 
-	// Save dark screenshot at 420x740
-	darkTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(ui.DarkTheme())
-		a.notePane(c)
+	darkTT := newV1Tester(t, func() {
+		ui.Current().SetTheme(ui.DarkTheme())
+		a.notePane()
 	}, 420, 740)
 	darkTT.SetScale(2)
 	frames(darkTT, 3)
 	p7WriteShot(t, darkTT, "p7-wp7-note-dark.png")
 
-	// 5. Clicking "上级条目" navigates back to parent item
 	if err := tt.Click("上级条目"); err != nil {
 		t.Fatal(err)
 	}
 	frames(tt, 2)
-	if a.selID != parentID || a.focusKid != 0 {
-		t.Fatalf("after clicking parent link: selID=%d focusKid=%d, want parent=%d", a.selID, a.focusKid, parentID)
+	if a.sig().selID.Peek() != parentID || a.focusKid != 0 {
+		t.Fatalf("after clicking parent link: selID=%d focusKid=%d, want parent=%d", a.sig().selID.Peek(), a.focusKid, parentID)
 	}
 
-	// 6. Stored HTML remains untouched
 	stored, err := a.st.Note(noteID)
 	if err != nil || !strings.Contains(stored.HTML, `data-schema-version="9"`) {
 		t.Fatalf("stored note HTML corrupted: %v %+v", err, stored)
@@ -216,17 +211,15 @@ func TestNoteEditorP7MarginaliaLayoutAndActions(t *testing.T) {
 
 func TestNotesHubP7SingleRowFiltersAndRows(t *testing.T) {
 	a := hubFixture(t)
-	// Add a comment to the highlight annotation so 朱批 comment rendering is exercised too
 	if err := a.st.Exec(`UPDATE annotations SET comment='比 RNN 少了顺序依赖，所以能整句并行' WHERE text='时间与空间'`); err != nil {
 		t.Fatal(err)
 	}
 	a.hubReload()
 
-	tt := ui.NewTester(a.notesHubView, 920, 700)
+	tt := newV1Tester(t, a.notesHubView, 920, 700)
 	tt.SetScale(2)
 	frames(tt, 3)
 
-	// All 5 filters on ONE single horizontal line
 	filterLabels := []string{"范围", "类型", "颜色", "标签", "时间"}
 	minY, maxY := float32(math.MaxFloat32), float32(-1)
 	for _, lbl := range filterLabels {
@@ -246,8 +239,11 @@ func TestNotesHubP7SingleRowFiltersAndRows(t *testing.T) {
 		t.Fatalf("hub filter row wrapped: y span %.1f..%.1f", minY, maxY)
 	}
 
+	if _, ok := tt.Find("搜索文字和批注"); !ok {
+		t.Fatalf("hub missing search field: %v", tt.Texts())
+	}
 	texts := strings.Join(tt.Texts(), " | ")
-	for _, want := range []string{"搜索文字和批注", "比 RNN 少了顺序依赖，所以能整句并行", "高亮 · 第 12 页"} {
+	for _, want := range []string{"比 RNN 少了顺序依赖，所以能整句并行", "高亮 · 第 12 页"} {
 		if !strings.Contains(texts, want) {
 			t.Fatalf("hub missing %q: %s", want, texts)
 		}
@@ -255,9 +251,9 @@ func TestNotesHubP7SingleRowFiltersAndRows(t *testing.T) {
 
 	p7WriteShot(t, tt, "p7-wp7-hub-light.png")
 
-	darkTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(ui.DarkTheme())
-		a.notesHubView(c)
+	darkTT := newV1Tester(t, func() {
+		ui.Current().SetTheme(ui.DarkTheme())
+		a.notesHubView()
 	}, 920, 700)
 	darkTT.SetScale(2)
 	frames(darkTT, 3)
@@ -270,15 +266,14 @@ func TestNoteMenuP7FourItemsAndConfig(t *testing.T) {
 	standaloneID := itemIDByKey(t, a, "NOTE0002")
 
 	var targetID int64
-	view := func(c *ui.Context) {
-		box := ui.Button(c.Key("note-ctx-target"), "笔记上下文测试").Padding(12)
-		box.PopoverMenu(func(m *ui.Menu) {
-			a.itemMenu(m, targetID)
-		})
+	view := func() {
+		ui.Button("笔记上下文测试").Key("note-ctx-target").Style(s.Padding(12)).
+			ContextMenu(func(m *ui.Menu) {
+				a.itemMenu(m, targetID)
+			})
 	}
-	tt := ui.NewTester(view, 400, 300)
+	tt := newV1Tester(t, view, 400, 300)
 
-	// Child note -> exactly 4 actionable items (+ 1 separator)
 	targetID = childID
 	frames(tt, 2)
 	if err := tt.RightClick("笔记上下文测试"); err != nil {
@@ -291,7 +286,6 @@ func TestNoteMenuP7FourItemsAndConfig(t *testing.T) {
 		t.Fatalf("child note menu = %v, want %v", gotChild, wantChild)
 	}
 
-	// Close menu and verify PRD-0004 WP-4 hide toggle works by item label/ID
 	tt.Key(0, ui.KeyEscape)
 	frames(tt, 2)
 	a.setMenuItemHidden("生成条目报告…", true)
@@ -309,7 +303,6 @@ func TestNoteMenuP7FourItemsAndConfig(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	frames(tt, 2)
 
-	// Standalone note -> 5 actionable items (+ 1 separator)
 	targetID = standaloneID
 	frames(tt, 2)
 	if err := tt.RightClick("笔记上下文测试"); err != nil {
@@ -329,7 +322,7 @@ func TestNoteP7EnUSTranslationSmoke(t *testing.T) {
 
 	a, _, _ := p7NoteRichFixture(t)
 	a.ned.modified = time.Now().UTC().Format("2006-01-02 15:04:05")
-	tt := ui.NewTester(a.notePane, 420, 740)
+	tt := newV1Tester(t, a.notePane, 420, 740)
 	frames(tt, 2)
 	texts := strings.Join(tt.Texts(), " | ")
 	for _, want := range []string{"Saved", "Item Note", "3 annotations", "1 attachments", "chars"} {
@@ -338,7 +331,6 @@ func TestNoteP7EnUSTranslationSmoke(t *testing.T) {
 		}
 	}
 
-	// Verify reader default colors slice is non-empty for hub color filter
 	if len(reader.DefaultAnnotColors) == 0 {
 		t.Fatal("DefaultAnnotColors empty")
 	}

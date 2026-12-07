@@ -2,8 +2,6 @@ package app
 
 import (
 	"strings"
-
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -37,8 +35,8 @@ type builtinPlugin struct {
 	OffFn   func(*App) string
 	Enabled func(*App) bool
 	Set     func(*App, bool)
-	Body    func(*App, *ui.Context)
-	Try     func(*App, *ui.Context)
+	Body    func(*App)
+	Try     func(*App)
 }
 
 func builtinPluginKey(id string) string { return "builtin:" + id }
@@ -78,15 +76,8 @@ func (a *App) matrixOn() bool    { return a.prefFeatureOn(prefMatrixOn, true) }
 func (a *App) notesHubOn() bool  { return a.prefFeatureOn(prefNotesHubOn, true) }
 
 func (a *App) notifyFeatureChange() {
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
-	if a.plugWin != nil {
-		a.plugWin.Update(func() {})
-	}
+	a.syncUI(a.prefsChanged)
+	a.invalidatePluginsUI()
 	if ts := a.tabs(); ts != nil {
 		for _, t := range ts.list {
 			if t.r != nil && t.r.opts.Wake != nil {
@@ -130,7 +121,7 @@ func (a *App) jrankSetColumns(on bool) {
 	}
 	a.saveColumns()
 	a.tblCols = a.visibleColumns()
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	a.dropHiddenSubSort()
 }
 
@@ -220,6 +211,7 @@ func (a *App) openSettingsPane(pane int) {
 		a.set.plug = ""
 	}
 	a.routeSettingsPane()
+	bumpRev(a.setSig().route)
 	a.openSettingsFn()
 	a.invalidate()
 }
@@ -230,6 +222,7 @@ func (a *App) openPluginPage(key string) {
 	}
 	a.set.pane = panePlugins
 	a.set.plug = key
+	bumpRev(a.setSig().route)
 	if a.openSettingsFn != nil {
 		a.openSettingsFn()
 	}

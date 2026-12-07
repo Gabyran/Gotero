@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/nreader"
@@ -79,6 +80,8 @@ func (r *nativeReader) pageHits(page int) []int {
 	return out
 }
 
+var findStepLook = s.Of(s.Padding(4), s.Radius(5), readerHoverBg)
+
 func hitBounds(rects []pdfapi.Rect) (pdfapi.Rect, bool) {
 	if len(rects) == 0 {
 		return pdfapi.Rect{}, false
@@ -125,78 +128,74 @@ func (r *nativeReader) jumpToHit(h nreader.Hit) {
 	r.recordPosition()
 }
 
-func (r *nativeReader) findBar(c *ui.Context) {
-	if !r.isFindOpen() {
-		return
+func (r *nativeReader) findBar() {
+	sg := r.sig()
+	noHits := func() bool {
+		sg.rev.Get()
+		return len(r.hits) == 0
 	}
-	t := c.Theme()
-	ui.Divider(c)
-	ui.Row(c).Height(38).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(t.Background).Label(tr("页内查找栏")).Children(func() {
-		search := ui.SearchField(c.Key("reader-find-input"), &r.query).Width(220).Placeholder(tr("在文档中查找")).Label(tr("在文档中查找"))
-		if r.focusSearch {
+	step := func(key, icon, label string, dir int) {
+		ui.ButtonBase().Key(key).Style(findStepLook).Label(label).Tooltip(label).Disabled(noHits).Children(func() {
+			ui.Icon(icons.Get(icon)).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		}).OnClick(r.do(func() { r.stepHit(dir) }))
+	}
+	ui.Show(func() bool {
+		sg.rev.Get()
+		return r.isFindOpen()
+	}, func() {
+		ui.Divider()
+		ui.Row().Style(s.Height(38), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.Background)).Label(tr("页内查找栏")).Children(func() {
+			search := ui.SearchField(sg.query).Placeholder(tr("在文档中查找"))
+			search.OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEscape {
+					r.closeFindBar()
+					r.changed()
+					return true
+				}
+				if k.Key == ui.KeyEnter && k.Mods&ui.Shift != 0 {
+					r.stepHit(-1)
+					r.changed()
+					return true
+				}
+				return false
+			})
+			search.OnChange(func() {
+				r.query = sg.query.Peek()
+				r.syncFindQuery()
+				r.runSearch()
+				r.changed()
+			})
+			search.OnSubmit(r.do(func() { r.stepHit(1) }))
 			r.focusSearch = false
-			search.Focus()
-		}
-		search.OnTextKey(func(k ui.TextKey) bool {
-			if k.Key == ui.KeyEscape {
-				r.closeFindBar()
-				return true
-			}
-			if k.Key == ui.KeyEnter && k.Mods&ui.Shift != 0 {
-				r.stepHit(-1)
-				return true
-			}
-			return false
+			r.searchEl = search.Key("reader-find-input").Style(s.Width(220)).Label(tr("在文档中查找")).AutoFocus()
+			ui.OnCleanup(func() { r.searchEl = ui.Element{} })
+			ui.Show(func() bool { return strings.TrimSpace(sg.query.Get()) != "" }, func() {
+				ui.Text(func() string {
+					sg.rev.Get()
+					if len(r.hits) > 0 {
+						return trf("第 %d 处，共 %d 处", r.hitIdx+1, len(r.hits))
+					}
+					return tr("没找到")
+				}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+			step("find-prev", "chevron-up", tr("上一个"), -1)
+			step("find-next", "chevron-down", tr("下一个"), 1)
+			ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 4))
+			ui.Checkbox(bind(r, &r.highlightAll), tr("全部高亮")).Key("find-highlight-all").Style(s.FontSize(12))
+			matchCase := bind(r, &r.matchCase)
+			ui.Checkbox(matchCase, tr("区分大小写")).Key("find-match-case").Style(s.FontSize(12)).OnChange(func() {
+				r.matchCase = matchCase.Peek()
+				r.runSearch()
+				r.changed()
+			})
+			wholeWords := bind(r, &r.wholeWords)
+			ui.Checkbox(wholeWords, tr("整词")).Key("find-whole-words").Style(s.FontSize(12)).OnChange(func() {
+				r.wholeWords = wholeWords.Peek()
+				r.runSearch()
+				r.changed()
+			})
+			ui.Spacer()
+			ui.Button(tr("完成")).Key("find-done").OnClick(r.do(r.closeFindBar))
 		})
-		if search.Changed() {
-			r.syncFindQuery()
-			r.runSearch()
-		}
-		if search.Submitted() {
-			r.stepHit(1)
-		}
-		if strings.TrimSpace(r.query) != "" {
-			if len(r.hits) > 0 {
-				ui.Text(c, trf("第 %d 处，共 %d 处", r.hitIdx+1, len(r.hits))).FontSize(12).TextColor(t.TextMuted).SingleLine()
-			} else {
-				ui.Text(c, tr("没找到")).FontSize(12).TextColor(t.TextMuted).SingleLine()
-			}
-		}
-		prev := ui.ButtonBase(c.Key("find-prev")).Padding(4).Radius(5).Label(tr("上一个")).Tooltip(tr("上一个")).Disabled(len(r.hits) == 0)
-		hovered := prev.Hovered() && len(r.hits) > 0
-		if hovered {
-			prev.Background(t.SurfaceHover)
-		}
-		hoverFade(prev, hovered)
-		prev.Children(func() {
-			ui.Icon(c, icons.Get("chevron-up")).FontSize(14).TextColor(t.TextMuted)
-		})
-		if prev.Clicked() {
-			r.stepHit(-1)
-		}
-		next := ui.ButtonBase(c.Key("find-next")).Padding(4).Radius(5).Label(tr("下一个")).Tooltip(tr("下一个")).Disabled(len(r.hits) == 0)
-		nextHovered := next.Hovered() && len(r.hits) > 0
-		if nextHovered {
-			next.Background(t.SurfaceHover)
-		}
-		hoverFade(next, nextHovered)
-		next.Children(func() {
-			ui.Icon(c, icons.Get("chevron-down")).FontSize(14).TextColor(t.TextMuted)
-		})
-		if next.Clicked() {
-			r.stepHit(1)
-		}
-		ui.Box(c).Size(1, 16).Background(t.Border).Margin(0, 4)
-		ui.Checkbox(c.Key("find-highlight-all"), &r.highlightAll, tr("全部高亮")).FontSize(12)
-		if ui.Checkbox(c.Key("find-match-case"), &r.matchCase, tr("区分大小写")).FontSize(12).Changed() {
-			r.runSearch()
-		}
-		if ui.Checkbox(c.Key("find-whole-words"), &r.wholeWords, tr("整词")).FontSize(12).Changed() {
-			r.runSearch()
-		}
-		ui.Spacer(c)
-		if ui.Button(c.Key("find-done"), tr("完成")).Clicked() {
-			r.closeFindBar()
-		}
 	})
 }

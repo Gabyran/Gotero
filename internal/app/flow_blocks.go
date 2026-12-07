@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/webp"
@@ -29,8 +30,8 @@ const flowMono = "monospace"
 type flowMark struct {
 	start     int
 	end       int
-	bg        ui.Color
-	line      ui.Color
+	bg        s.Color
+	line      s.Color
 	underline bool
 	note      bool
 	current   bool
@@ -44,14 +45,68 @@ type flowObject struct {
 	h   float32
 }
 
+type flowSpanMeta struct {
+	font          string
+	size          float32
+	weight        s.Weight
+	color         s.Color
+	bg            s.Color
+	hasBG         bool
+	radius        float32
+	italic        bool
+	underline     bool
+	strike        bool
+	decoColor     s.Color
+	hasDecoColor  bool
+	decoThick     float32
+	baselineShift float32
+}
+
+func (m flowSpanMeta) toSpan(text string) ui.Span {
+	attrs := []s.Attr{
+		s.Font(m.font),
+		s.FontSize(m.size),
+		s.TextColor(m.color),
+	}
+	if m.weight != 0 {
+		attrs = append(attrs, s.FontWeight(m.weight))
+	}
+	if m.italic {
+		attrs = append(attrs, s.Italic(true))
+	}
+	if m.underline {
+		attrs = append(attrs, s.Underline(true))
+	}
+	if m.strike {
+		attrs = append(attrs, s.Strikethrough(true))
+	}
+	if m.hasDecoColor {
+		attrs = append(attrs, s.DecorationColor(m.decoColor))
+	}
+	if m.decoThick > 0 {
+		attrs = append(attrs, s.DecorationThickness(m.decoThick))
+	}
+	if m.baselineShift != 0 {
+		attrs = append(attrs, s.BaselineShift(m.baselineShift))
+	}
+	if m.hasBG {
+		attrs = append(attrs, s.Background(m.bg))
+	}
+	if m.radius > 0 {
+		attrs = append(attrs, s.Radius(m.radius))
+	}
+	return ui.Span{Text: text, Style: s.Of(attrs...)}
+}
+
 type flowPiece struct {
 	text     string
 	spans    []ui.Span
+	metas    []flowSpanMeta
 	href     string
 	footnote bool
 	size     float32
 	italic   bool
-	color    ui.Color
+	color    s.Color
 }
 
 func decodeFlowBitmap(data []byte) (*ui.Bitmap, float32, float32) {
@@ -71,103 +126,103 @@ func decodeFlowBitmap(data []byte) (*ui.Bitmap, float32, float32) {
 	return nil, 0, 0
 }
 
-func flowColor(s string) (ui.Color, bool) {
-	s = strings.TrimSpace(strings.ToLower(s))
-	if s == "" {
-		return ui.Color{}, false
+func flowColor(str string) (s.Color, bool) {
+	str = strings.TrimSpace(strings.ToLower(str))
+	if str == "" {
+		return s.Color{}, false
 	}
-	if strings.HasPrefix(s, "#") {
-		h := s[1:]
+	if strings.HasPrefix(str, "#") {
+		h := str[1:]
 		if len(h) == 3 {
 			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 		}
 		if len(h) != 6 {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
 		v, err := strconv.ParseUint(h, 16, 32)
 		if err != nil {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
-		return ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
+		return s.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
 	}
-	if strings.HasPrefix(s, "rgb") {
-		i := strings.IndexByte(s, '(')
-		j := strings.LastIndexByte(s, ')')
+	if strings.HasPrefix(str, "rgb") {
+		i := strings.IndexByte(str, '(')
+		j := strings.LastIndexByte(str, ')')
 		if i < 0 || j < i {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
-		parts := strings.Split(s[i+1:j], ",")
+		parts := strings.Split(str[i+1:j], ",")
 		if len(parts) < 3 {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
 		var vals [3]uint8
 		for k := 0; k < 3; k++ {
 			p := strings.TrimSpace(strings.TrimSuffix(parts[k], "%"))
 			f, err := strconv.ParseFloat(p, 32)
 			if err != nil {
-				return ui.Color{}, false
+				return s.Color{}, false
 			}
 			if strings.HasSuffix(parts[k], "%") {
 				f *= 2.55
 			}
-			vals[k] = uint8(clampF(float32(f), 0, 255))
+			vals[k] = uint8(flowClampF(float32(f), 0, 255))
 		}
-		return ui.RGB(vals[0], vals[1], vals[2]), true
+		return s.RGB(vals[0], vals[1], vals[2]), true
 	}
-	switch s {
+	switch str {
 	case "black":
-		return ui.RGBA(0, 0, 0, 1), true
+		return s.RGBA(0, 0, 0, 1), true
 	case "white":
-		return ui.RGBA(255, 255, 255, 1), true
+		return s.RGBA(255, 255, 255, 1), true
 	case "red":
-		return ui.RGB(220, 38, 38), true
+		return s.RGB(220, 38, 38), true
 	case "blue":
-		return ui.RGB(37, 99, 235), true
+		return s.RGB(37, 99, 235), true
 	case "green":
-		return ui.RGB(22, 163, 74), true
+		return s.RGB(22, 163, 74), true
 	case "gray", "grey":
-		return ui.RGB(113, 113, 122), true
+		return s.RGB(113, 113, 122), true
 	}
-	return ui.Color{}, false
+	return s.Color{}, false
 }
 
-func (r *flowReader) shade(a float32) ui.Color {
+func (r *flowReader) shade(a float32) s.Color {
 	if r.themeDark {
-		return ui.RGBA(255, 255, 255, a)
+		return s.RGBA(255, 255, 255, a)
 	}
-	return ui.RGBA(0, 0, 0, a)
+	return s.RGBA(0, 0, 0, a)
 }
 
-func (r *flowReader) muted(l float32) ui.Color {
+func (r *flowReader) muted(l float32) s.Color {
 	fg := r.pageForeground()
 	bg := r.pageBackground()
 	return fg.Mix(bg, l)
 }
 
-func flowAnnotColor(col string, dark bool) ui.Color {
-	c := ui.Hex(nreader.ColorHex(col))
+func flowAnnotColor(col string, dark bool) s.Color {
+	c := s.Hex(nreader.ColorHex(col))
 	if dark {
-		l := lumaColor(c) / 255
+		l := flowLumaColor(c) / 255
 		if l < 0.7 {
 			t := (0.8 - l) / 0.8
 			if t > 1 {
 				t = 1
 			}
 			mix := func(v uint8) uint8 { return uint8(float32(v) + t*(255-float32(v))*0.75) }
-			c = ui.RGB(mix(c.R), mix(c.G), mix(c.B))
+			c = s.RGB(mix(c.R), mix(c.G), mix(c.B))
 		}
 	}
 	return c
 }
 
-func flowHighlight(c ui.Color, dark bool) ui.Color {
+func flowHighlight(c s.Color, dark bool) s.Color {
 	if dark {
-		return ui.RGBA(c.R, c.G, c.B, 0.34)
+		return s.RGBA(c.R, c.G, c.B, 0.34)
 	}
-	if lumaColor(c) > 190 {
-		return ui.RGBA(c.R, c.G, c.B, 0.55)
+	if flowLumaColor(c) > 190 {
+		return s.RGBA(c.R, c.G, c.B, 0.55)
 	}
-	return ui.RGBA(c.R, c.G, c.B, 0.32)
+	return s.RGBA(c.R, c.G, c.B, 0.32)
 }
 
 func headingScale(level int) float32 {
@@ -180,7 +235,7 @@ func headingScale(level int) float32 {
 	return 1
 }
 
-func (r *flowReader) annotBackground(c ui.Color) ui.Color {
+func (r *flowReader) annotBackground(c s.Color) s.Color {
 	if !r.themeDark {
 		return flowHighlight(c, false)
 	}
@@ -189,20 +244,20 @@ func (r *flowReader) annotBackground(c ui.Color) ui.Color {
 	for _, a := range []float32{0.34, 0.28, 0.22, 0.16, 0.1, 0.05} {
 		blend := blendColor(bg, c, a)
 		if colorContrast(fg, blend) >= 4.5 {
-			return ui.RGBA(c.R, c.G, c.B, a)
+			return s.RGBA(c.R, c.G, c.B, a)
 		}
 	}
-	return ui.RGBA(c.R, c.G, c.B, 0.05)
+	return s.RGBA(c.R, c.G, c.B, 0.05)
 }
 
-func blendColor(bg, fg ui.Color, a float32) ui.Color {
+func blendColor(bg, fg s.Color, a float32) s.Color {
 	mix := func(x, y uint8) uint8 {
 		return uint8(float32(x)*(1-a) + float32(y)*a + 0.5)
 	}
-	return ui.RGBA(mix(bg.R, fg.R), mix(bg.G, fg.G), mix(bg.B, fg.B), 1)
+	return s.RGBA(mix(bg.R, fg.R), mix(bg.G, fg.G), mix(bg.B, fg.B), 1)
 }
 
-func colorContrast(a, b ui.Color) float32 {
+func colorContrast(a, b s.Color) float32 {
 	l1, l2 := relativeLuminance(a), relativeLuminance(b)
 	if l1 < l2 {
 		l1, l2 = l2, l1
@@ -210,7 +265,7 @@ func colorContrast(a, b ui.Color) float32 {
 	return (l1 + 0.05) / (l2 + 0.05)
 }
 
-func relativeLuminance(c ui.Color) float32 {
+func relativeLuminance(c s.Color) float32 {
 	lin := func(v uint8) float32 {
 		f := float32(v) / 255
 		if f <= 0.03928 {
@@ -238,7 +293,7 @@ func (r *flowReader) ensureMarks() {
 	if ch == nil || ch.doc == nil {
 		return
 	}
-	accent := ui.RGB(191, 133, 0)
+	accent := s.RGB(191, 133, 0)
 	r.searchMu.Lock()
 	hits := append([]flowHit(nil), r.hits...)
 	idx := r.hitIdx
@@ -271,9 +326,9 @@ func (r *flowReader) ensureMarks() {
 		if b < 0 {
 			continue
 		}
-		m := flowMark{start: h.Start, end: h.End, bg: ui.RGBA(accent.R, accent.G, accent.B, 0.25), current: i == idx}
+		m := flowMark{start: h.Start, end: h.End, bg: s.RGBA(accent.R, accent.G, accent.B, 0.25), current: i == idx}
 		if i == idx {
-			m.bg = ui.RGBA(accent.R, accent.G, accent.B, 0.55)
+			m.bg = s.RGBA(accent.R, accent.G, accent.B, 0.55)
 		}
 		r.marks[b] = append(r.marks[b], m)
 	}
@@ -286,7 +341,7 @@ func (r *flowReader) blockMarks(i int) []flowMark {
 	return r.marks[i]
 }
 
-func (r *flowReader) spanFrom(ch *flowChapter, b flowdoc.Block, sp flowdoc.Span, fg ui.Color) ui.Span {
+func (r *flowReader) spanSpec(ch *flowChapter, b flowdoc.Block, sp flowdoc.Span, fg s.Color) flowSpanMeta {
 	size := r.fontSize
 	switch b.Kind {
 	case flowdoc.KindHeading:
@@ -305,64 +360,70 @@ func (r *flowReader) spanFrom(ch *flowChapter, b flowdoc.Block, sp flowdoc.Span,
 		}
 		size = scaled
 	}
-	out := ui.Span{Text: sp.Text, Font: flowSerif, Size: size, Color: fg}
+	out := flowSpanMeta{font: flowSerif, size: size, color: fg}
 	if b.Kind == flowdoc.KindPre || sp.Code {
-		out.Font = flowMono
+		out.font = flowMono
 	}
 	switch {
 	case b.Kind == flowdoc.KindHeading && b.Level >= 3:
-		out.Weight = 600
+		out.weight = 600
 	case b.Kind == flowdoc.KindHeading:
-		out.Weight = 400
+		out.weight = 400
 	case sp.Bold:
-		out.Weight = 600
+		out.weight = 600
 	}
 	if b.Kind == flowdoc.KindCaption {
-		out.Font = flowSans
-		out.Color = r.muted(0.45)
+		out.font = flowSans
+		out.color = r.muted(0.45)
 	}
 	if b.Kind == flowdoc.KindQuote {
-		out.Color = r.muted(0.25)
+		out.color = r.muted(0.25)
 	}
 	if sp.Italic {
-		out.Italic = true
+		out.italic = true
 	}
 	if sp.Underline {
-		out.Underline = true
+		out.underline = true
 	}
 	if sp.Strike {
-		out.Strikethrough = true
+		out.strike = true
 	}
 	if sp.Sup || sp.Sub {
-		out.Size = size * 0.72
+		out.size = size * 0.72
 		shift := size * 0.38
 		if sp.Sub {
 			shift = -shift
 		}
-		out.BaselineShift = shift
+		out.baselineShift = shift
 	}
 	if sp.Code && b.Kind != flowdoc.KindPre {
-		out.Size = size * 0.94
-		out.Background = r.shade(0.08)
-		out.Radius = 3
+		out.size = size * 0.94
+		out.bg = r.shade(0.08)
+		out.hasBG = true
+		out.radius = 3
 	}
 	if c, ok := flowColor(sp.Background); ok {
-		out.Background = c
-		out.Radius = 2
+		out.bg = c
+		out.hasBG = true
+		out.radius = 2
 	}
 	if c, ok := flowColor(sp.Color); ok {
-		if !r.themeDark || lumaColor(c) < 200 {
-			out.Color = c
+		if !r.themeDark || flowLumaColor(c) < 200 {
+			out.color = c
 		}
 	}
 	if sp.Href != "" {
-		out.Color = r.accent
-		out.Underline = true
+		out.color = r.accent
+		out.underline = true
 	}
 	return out
 }
 
-func (r *flowReader) decorateSpan(sp ui.Span, marks []flowMark, start, end int) ui.Span {
+func (r *flowReader) spanFrom(ch *flowChapter, b flowdoc.Block, sp flowdoc.Span, fg s.Color) ui.Span {
+	return r.spanSpec(ch, b, sp, fg).toSpan(sp.Text)
+}
+
+func (r *flowReader) decorateMeta(meta flowSpanMeta, marks []flowMark, start, end int) flowSpanMeta {
 	for _, m := range marks {
 		if m.end <= start || m.start >= end {
 			continue
@@ -371,22 +432,26 @@ func (r *flowReader) decorateSpan(sp ui.Span, marks []flowMark, start, end int) 
 			continue
 		}
 		if m.bg.A > 0 {
-			sp.Background = m.bg
-			sp.Radius = 2
+			meta.bg = m.bg
+			meta.hasBG = true
+			meta.radius = 2
 		}
 		if m.underline {
-			sp.Underline = true
-			sp.DecorationColor = m.line
-			sp.DecorationThickness = 2
+			meta.underline = true
+			meta.decoColor = m.line
+			meta.hasDecoColor = true
+			meta.decoThick = 2
 		}
 		if m.current {
-			sp.Weight = max(sp.Weight, 600)
+			if meta.weight < 600 {
+				meta.weight = 600
+			}
 		}
 	}
-	return sp
+	return meta
 }
 
-func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.Color) ([]flowPiece, []flowObject, []int) {
+func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg s.Color) ([]flowPiece, []flowObject, []int) {
 	marks := r.blockMarks(i)
 	selFrom, selTo, hasSel := r.selectionDocRange(i, b)
 	var pieces []flowPiece
@@ -398,7 +463,7 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 	if maxW < 160 {
 		maxW = 160
 	}
-	flush := func(spans []ui.Span, href string) {
+	flush := func(spans []ui.Span, metas []flowSpanMeta, href string) {
 		if len(spans) == 0 {
 			return
 		}
@@ -409,26 +474,31 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 		if sb.Len() == 0 {
 			return
 		}
-		p := flowPiece{spans: spans, text: sb.String(), href: href, footnote: curFoot}
-		last := spans[len(spans)-1]
-		p.size, p.italic, p.color = last.Size, last.Italic, last.Color
+		p := flowPiece{spans: spans, metas: metas, text: sb.String(), href: href, footnote: curFoot}
+		if len(metas) > 0 {
+			last := metas[len(metas)-1]
+			p.size, p.italic, p.color = last.size, last.italic, last.color
+		}
 		pieces = append(pieces, p)
 	}
 	var cur []ui.Span
+	var curMetas []flowSpanMeta
 	curHref := ""
-	emit := func(sp ui.Span, href string) {
+	emit := func(sp ui.Span, meta flowSpanMeta, href string) {
 		if href != curHref && len(cur) > 0 {
-			flush(cur, curHref)
+			flush(cur, curMetas, curHref)
 			cur = nil
+			curMetas = nil
 		}
 		curHref = href
 		cur = append(cur, sp)
+		curMetas = append(curMetas, meta)
 	}
-	emitText := func(sp ui.Span, start int) {
+	emitText := func(text string, start int) {
 		off := start
-		for _, r := range sp.Text {
+		for _, ch := range text {
 			docAt = append(docAt, off)
-			if r > 0xFFFF {
+			if ch > 0xFFFF {
 				off += 2
 			} else {
 				off++
@@ -436,8 +506,9 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 		}
 	}
 	marker := func(start int) {
-		sp := ui.Span{Text: "▏", Font: flowSerif, Size: r.fontSize, Color: r.muted(0.35)}
-		emit(sp, "")
+		meta := flowSpanMeta{font: flowSerif, size: r.fontSize, color: r.muted(0.35)}
+		sp := meta.toSpan("▏")
+		emit(sp, meta, "")
 		docAt = append(docAt, start)
 		runes++
 	}
@@ -453,13 +524,18 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 				}
 			}
 			if len(cur) > 0 {
-				flush(cur, curHref)
+				flush(cur, curMetas, curHref)
 				cur = nil
+				curMetas = nil
 			}
 			curHref = ""
 			obj := flowObject{at: runes, src: sp.Image.Src, alt: sp.Image.Alt, w: w, h: h}
 			objects = append(objects, obj)
-			pieces = append(pieces, flowPiece{spans: []ui.Span{{Text: "\uFFFC", ObjectWidth: w, ObjectHeight: h}}, text: "\uFFFC"})
+			pieces = append(pieces, flowPiece{
+				spans: []ui.Span{{Text: "\uFFFC", ObjectWidth: w, ObjectHeight: h}},
+				metas: []flowSpanMeta{{size: r.fontSize}},
+				text:  "\uFFFC",
+			})
 			docAt = append(docAt, sp.Start)
 			runes++
 			continue
@@ -467,27 +543,27 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 		if sp.Text == "" {
 			continue
 		}
-		base := r.spanFrom(ch, b, sp, fg)
+		base := r.spanSpec(ch, b, sp, fg)
 		segs := splitMarked(sp.Text, sp.Start, sp.Start+utf16LenString(sp.Text), marks, selFrom, selTo, hasSel)
 		for _, seg := range segs {
 			if noteMarkAt(marks, seg.start) {
 				marker(seg.start)
 			}
-			out := base
-			out.Text = seg.text
-			out = r.decorateSpan(out, marks, seg.start, seg.end)
+			meta := r.decorateMeta(base, marks, seg.start, seg.end)
 			if hasSel && seg.end > selFrom && seg.start < selTo {
-				out.Background = r.selectionColor
-				out.Radius = 2
+				meta.bg = r.selectionColor
+				meta.hasBG = true
+				meta.radius = 2
 			}
-			emit(out, sp.Href)
+			out := meta.toSpan(seg.text)
+			emit(out, meta, sp.Href)
 			curFoot = sp.Footnote
-			emitText(out, seg.start)
+			emitText(seg.text, seg.start)
 			runes += len([]rune(seg.text))
 		}
 	}
 	if len(cur) > 0 {
-		flush(cur, curHref)
+		flush(cur, curMetas, curHref)
 	}
 	if len(b.Cells) > 0 {
 		pieces = nil
@@ -495,9 +571,11 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 		runes = 0
 		for ci, cell := range b.Cells {
 			if ci > 0 {
-				sep := r.spanFrom(ch, b, flowdoc.Span{Text: "    "}, fg)
+				sepMeta := r.spanSpec(ch, b, flowdoc.Span{Text: "    "}, fg)
+				sep := sepMeta.toSpan("    ")
 				if len(pieces) > 0 {
 					pieces[len(pieces)-1].spans = append(pieces[len(pieces)-1].spans, sep)
+					pieces[len(pieces)-1].metas = append(pieces[len(pieces)-1].metas, sepMeta)
 					pieces[len(pieces)-1].text += sep.Text
 				}
 				runes += 4
@@ -506,17 +584,25 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg ui.
 				if sp.Text == "" {
 					continue
 				}
-				base := r.spanFrom(ch, b, sp, fg)
+				base := r.spanSpec(ch, b, sp, fg)
 				segs := splitMarked(sp.Text, sp.Start, sp.Start+utf16LenString(sp.Text), marks, selFrom, selTo, hasSel)
 				for _, seg := range segs {
-					out := base
-					out.Text = seg.text
-					out = r.decorateSpan(out, marks, seg.start, seg.end)
+					meta := r.decorateMeta(base, marks, seg.start, seg.end)
 					if hasSel && seg.end > selFrom && seg.start < selTo {
-						out.Background = r.selectionColor
-						out.Radius = 2
+						meta.bg = r.selectionColor
+						meta.hasBG = true
+						meta.radius = 2
 					}
-					pieces = append(pieces, flowPiece{spans: []ui.Span{out}, text: out.Text, size: out.Size, italic: out.Italic, color: out.Color, href: sp.Href})
+					out := meta.toSpan(seg.text)
+					pieces = append(pieces, flowPiece{
+						spans:  []ui.Span{out},
+						metas:  []flowSpanMeta{meta},
+						text:   out.Text,
+						size:   meta.size,
+						italic: meta.italic,
+						color:  meta.color,
+						href:   sp.Href,
+					})
 					runes += len([]rune(out.Text))
 				}
 			}
@@ -606,21 +692,21 @@ func utf16LenString(s string) int {
 	return n
 }
 
-func (r *flowReader) blockAlign(b flowdoc.Block) ui.Align {
+func (r *flowReader) blockAlign(b flowdoc.Block) s.Alignment {
 	switch strings.ToLower(b.Align) {
 	case "center":
-		return ui.Center
+		return s.Center
 	case "right", "end":
-		return ui.End
+		return s.End
 	}
 	if b.RTL {
-		return ui.End
+		return s.End
 	}
 	switch b.Kind {
 	case flowdoc.KindCaption:
-		return ui.Center
+		return s.Center
 	}
-	return ui.Start
+	return s.Start
 }
 
 func (r *flowReader) blockPadding(b flowdoc.Block) (top, right, bottom, left float32) {
@@ -661,87 +747,147 @@ func (r *flowReader) blockPadding(b flowdoc.Block) (top, right, bottom, left flo
 	return
 }
 
-func (r *flowReader) textElement(c *ui.Context, pieces []flowPiece, objects []flowObject, align ui.Align, lineHeight float32) ui.Element {
-	return r.textElementRTL(c, pieces, objects, align, lineHeight, false)
+func hasInteractivePieces(pieces []flowPiece, objects []flowObject) bool {
+	if len(objects) > 0 {
+		return true
+	}
+	for _, p := range pieces {
+		if p.href != "" {
+			return true
+		}
+	}
+	return false
 }
 
-func (r *flowReader) textElementRTL(c *ui.Context, pieces []flowPiece, objects []flowObject, align ui.Align, lineHeight float32, rtl bool) ui.Element {
-	el := ui.RichText(c)
-	el.LineHeight(lineHeight)
-	el.TextAlign(align)
+func (r *flowReader) textElementRTL(align s.Alignment, lineHeight float32, rtl bool, build func() ([]flowPiece, []flowObject)) ui.Element {
+	sg := r.sig()
+	var initPieces []flowPiece
+	var initObjects []flowObject
+	ui.Untrack(func() int {
+		initPieces, initObjects = build()
+		return 0
+	})
+	el := ui.RichText(func() {
+		if !hasInteractivePieces(initPieces, initObjects) {
+			ui.Spans(func() []ui.Span {
+				sg.docRev.Get()
+				sg.selRev.Get()
+				sg.annotsRev.Get()
+				sg.layoutRev.Get()
+				sg.themeID.Get()
+				sg.themeDark.Get()
+				sg.justify.Get()
+				if r.justify {
+					r.scrollState().Y()
+				}
+				ps, _ := build()
+				var all []ui.Span
+				for _, p := range ps {
+					all = append(all, p.spans...)
+				}
+				return all
+			})
+			return
+		}
+		ui.Dynamic(func() {
+			sg.docRev.Get()
+			sg.selRev.Get()
+			sg.annotsRev.Get()
+			sg.layoutRev.Get()
+			sg.themeID.Get()
+			sg.themeDark.Get()
+			sg.justify.Get()
+			if r.justify {
+				r.scrollState().Y()
+			}
+			pieces, objects := build()
+			objIdx := 0
+			for _, p := range pieces {
+				if p.href != "" {
+					p := p
+					var link ui.Element
+					if len(p.spans) > 0 {
+						link = ui.Spans(p.spans).Style(s.Cursor(s.CursorPointer))
+					} else {
+						attrs := []s.Attr{
+							s.FontSize(p.size),
+							s.Font(flowSerif),
+							s.TextColor(p.color),
+							s.Underline(true),
+							s.Cursor(s.CursorPointer),
+						}
+						if p.italic {
+							attrs = append(attrs, s.Italic(true))
+						}
+						link = ui.Text(p.text).Style(attrs...)
+					}
+					link.Tooltip(p.href).OnClick(func() {
+						r.followLink(p.href)
+					})
+					if p.footnote {
+						link.Label("脚注 " + p.href)
+						r.footnoteHover(link, p.href)
+					}
+					continue
+				}
+				if p.text == "\uFFFC" && objIdx < len(objects) {
+					o := objects[objIdx]
+					objIdx++
+					objBox := ui.Box().Style(s.Width(o.w), s.Height(o.h))
+					objBox.Draw(func(painter *ui.Painter, rect ui.Rect) {
+						r.drawObject(painter, o, rect)
+					})
+					ui.Effect(func() {
+						sg.imgRev.Get()
+						objBox.Repaint()
+					})
+					continue
+				}
+				ui.Spans(p.spans)
+			}
+		})
+	})
 	if rtl {
 		el.Direction(ui.RightToLeft)
 	}
-	el.Children(func() {
-		for _, p := range pieces {
-			if p.href != "" {
-				var link ui.Element
-				if len(p.spans) > 0 {
-					link = ui.RichText(c, p.spans...).Cursor(ui.CursorPointer).Tooltip(p.href)
-				} else {
-					link = ui.Text(c, p.text).FontSize(p.size).Font(flowSerif).TextColor(p.color).Underline().Cursor(ui.CursorPointer).Tooltip(p.href)
-					if p.italic {
-						link.Italic()
-					}
-				}
-				if p.footnote {
-					link.Label("脚注 " + p.href)
-					r.footnoteHover(c, link, p.href)
-				}
-				href := p.href
-				if link.Clicked() {
-					r.followLink(href)
-				}
-				continue
-			}
-			ui.RichText(c, p.spans...)
-		}
-	})
-	if len(objects) > 0 {
-		list := objects
-		el.DrawObjects(func(p *ui.Painter, at int, rect ui.Rect) {
-			for _, o := range list {
-				if o.at != at {
-					continue
-				}
-				r.drawObject(p, o, rect)
-			}
-		})
-	}
+	el.Style(s.LineHeight(lineHeight), s.TextAlign(align))
 	return el
 }
 
-func (r *flowReader) footnoteHover(c *ui.Context, link ui.Element, href string) {
-	if link.Hovered() {
-		if r.footHref != href {
-			r.footHref = href
-			r.footAt = c.Now()
-			r.footOpen = false
-		}
-		if !r.footOpen && c.Now().Sub(r.footAt) >= 300*time.Millisecond {
-			text, ok := r.footnoteText(href)
-			if ok {
-				r.footText = text
-				r.footOpen = true
+func (r *flowReader) footnoteHover(link ui.Element, href string) {
+	open := ui.NewSignal(false)
+	footText := ui.NewSignal("")
+	ui.Watch(open.Get, func(on, _ bool) {
+		if !on {
+			if r.footHref == href {
+				r.footHref = ""
+				r.footOpen = false
 			}
-		}
-		if !r.footOpen {
 			return
 		}
-		marginPopoverBase(c, link, &r.footOpen, func(panel ui.Element) {
-			t := c.Theme()
-			panel.Width(300).Padding(10).Gap(4).Background(t.Background).Border(1, t.Border).Radius(8).
-				Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16))
-			panel.Children(func() {
-				ui.Text(c, r.footText).FontSize(12).MaxLines(6).Ellipsis("…").TextColor(t.Text)
-			})
+		if text, ok := r.footnoteText(href); ok {
+			r.footHref = href
+			r.footOpen = true
+			r.footText = text
+			footText.Set(text)
+		} else {
+			open.Set(false)
+		}
+	})
+	ui.PreviewCardBase(link, func(panel ui.Element) {
+		panel.Style(
+			motionOverlay,
+			s.Width(300), s.Padding(10), s.Gap(4),
+			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Radius(8), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.16)}),
+		)
+		panel.Children(func() {
+			ui.Text(footText).Style(s.FontSize(12), s.MaxLines(6), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
 		})
-		return
-	}
-	if r.footHref == href {
-		r.footHref = ""
-		r.footOpen = false
-	}
+	}, ui.PreviewCardOptions{
+		Delay: 300 * time.Millisecond,
+		Open:  open,
+	})
 }
 
 func (r *flowReader) footnoteText(href string) (string, bool) {
@@ -761,7 +907,8 @@ func (r *flowReader) drawObject(p *ui.Painter, o flowObject, rect ui.Rect) {
 		if label == "" {
 			label = "图片"
 		}
-		p.Text(rect.X+6, rect.Y+6, label, 11, r.muted(0.45))
+		lay := p.ShapeText(label, s.FontSize(11), max(rect.W-12, 20))
+		p.Text(lay, rect.X+6, rect.Y+6, r.muted(0.45))
 		return
 	}
 	p.Image(img.bmp, rect, ui.Contain)
@@ -786,46 +933,57 @@ type flowBlockKey struct {
 	i  int
 }
 
-func (r *flowReader) blockRow(c *ui.Context, ch *flowChapter, i int, fg ui.Color) {
+func (r *flowReader) blockRow(ch *flowChapter, i int) {
 	if x := r.opts.Extras; x != nil && x.Has != nil && x.After != nil && x.Has(i) {
-		outer := ui.Column(c.Key("flow-x-" + strconv.Itoa(i))).Shrink(0)
-		outer.Children(func() {
-			r.blockRowInner(c, ch, i, fg)
-			x.After(c, i)
+		outer := ui.Column().Style(s.NoShrink(true))
+		r.extraEls[i] = outer
+		ui.OnCleanup(func() {
+			if r.extraEls[i] == outer {
+				delete(r.extraEls, i)
+			}
 		})
-		rect := outer.Bounds()
-		r.rowRects[i+1] = rect
-		if r.extraRects == nil {
-			r.extraRects = map[int]ui.Rect{}
-		}
-		r.extraRects[i] = rect
+		outer.Children(func() {
+			r.blockRowInner(ch, i)
+			x.After(i)
+		})
 		return
 	}
-	r.rowRects[i+1] = r.blockRowInner(c, ch, i, fg)
+	r.blockRowInner(ch, i)
 }
 
-func (r *flowReader) blockRowInner(c *ui.Context, ch *flowChapter, i int, fg ui.Color) ui.Rect {
+func (r *flowReader) blockRowInner(ch *flowChapter, i int) {
 	b := ch.doc.Blocks[i]
 	top, right, bottom, left := r.blockPaddingAt(i, b)
-	row := ui.Column(c.Key(flowBlockKey{ch: r.cur, i: i})).Padding(top, right, bottom, left).Shrink(0)
-	row.Label("正文块 " + strconv.Itoa(i))
-	r.renderBlock(c, row, ch, i, b, fg)
+	row := ui.Column().Style(s.Padding(top, right, bottom, left), s.NoShrink(true)).Label("正文块 " + strconv.Itoa(i))
+	if r.rowEls == nil {
+		r.rowEls = map[int]ui.Element{}
+	}
+	r.rowEls[i] = row
+	ui.OnCleanup(func() {
+		if r.rowEls[i] == row {
+			delete(r.rowEls, i)
+		}
+	})
+	r.renderBlock(row, ch, i, b)
 	if el, ok := r.frameParas[flowParaKey{Block: i}]; ok {
 		el.ContextMenu(func(m *ui.Menu) { r.bodyContextMenu(m) })
-		r.captureSelection(flowParaKey{Block: i}, el)
 	}
-	return row.Bounds()
 }
 
-func (r *flowReader) renderBlock(c *ui.Context, row ui.Element, ch *flowChapter, i int, b flowdoc.Block, fg ui.Color) {
+func (r *flowReader) renderBlock(row ui.Element, ch *flowChapter, i int, b flowdoc.Block) {
+	sg := r.sig()
 	if b.Kind == flowdoc.KindRule {
 		row.Children(func() {
-			ui.Box(c).Height(1).Background(r.shade(0.25))
+			ui.Box().Style(s.Height(1), s.Dynamic(func() s.Attr {
+				sg.themeID.Get()
+				sg.themeDark.Get()
+				return s.Background(r.shade(0.25))
+			}))
 		})
 		return
 	}
 	if b.Image != nil {
-		r.imageBlock(c, row, ch, b.Image, fg)
+		r.imageBlock(row, ch, b.Image)
 		return
 	}
 	allImages := len(b.Spans) > 0
@@ -838,7 +996,7 @@ func (r *flowReader) renderBlock(c *ui.Context, row ui.Element, ch *flowChapter,
 	if allImages {
 		for _, sp := range b.Spans {
 			if sp.Image != nil {
-				r.imageBlock(c, row, ch, sp.Image, fg)
+				r.imageBlock(row, ch, sp.Image)
 			}
 		}
 		return
@@ -848,53 +1006,68 @@ func (r *flowReader) renderBlock(c *ui.Context, row ui.Element, ch *flowChapter,
 		lineHeight = 1.27
 	}
 	if b.Kind == flowdoc.KindTableRow && len(b.Cells) > 0 {
-		r.tableRow(c, row, ch, i, b, fg)
+		r.tableRow(row, ch, i, b)
 		return
 	}
 	if r.hasLargeInlineImage(ch, b) {
-		r.imageFlowBlock(c, row, ch, i, b, fg)
+		r.imageFlowBlock(row, ch, i, b)
 		return
 	}
 	if b.Kind == flowdoc.KindPre {
 		row.Children(func() {
-			box := ui.Column(c).Padding(10, 12, 10, 12).Radius(6).Background(r.shade(0.07))
+			box := ui.Column().Style(s.Padding(10, 12, 10, 12), s.Radius(6), s.Dynamic(func() s.Attr {
+				sg.themeID.Get()
+				sg.themeDark.Get()
+				return s.Background(r.shade(0.07))
+			}))
 			box.Children(func() {
-				pieces, objs, _ := r.blockPieces(ch, i, b, fg)
-				r.textElement(c, pieces, objs, ui.Start, lineHeight)
+				r.textElementRTL(s.Start, lineHeight, false, func() ([]flowPiece, []flowObject) {
+					ps, objs, _ := r.blockPieces(ch, i, b, r.pageForeground())
+					return ps, objs
+				})
 			})
 		})
 		return
 	}
 	if b.Kind == flowdoc.KindQuote {
+		pieces, _, docAt := r.blockPieces(ch, i, b, r.pageForeground())
+		if len(pieces) == 0 {
+			return
+		}
 		row.Children(func() {
-			bar := ui.Row(c).AlignItems(ui.Stretch).Gap(12).Children(func() {
-				ui.Box(c).Width(3).Shrink(0).Background(c.Theme().Border)
-				pieces, objs, docAt := r.blockPieces(ch, i, b, fg)
-				if len(pieces) == 0 {
-					return
-				}
-				if len(objs) == 0 {
-					pieces = r.justifyPieces(c, i, b, pieces, lineHeight)
-				}
-				el := r.textElementRTL(c, pieces, objs, r.blockAlign(b), lineHeight, b.RTL).Grow(1)
+			ui.Row().Style(s.Align(s.Stretch), s.Gap(12)).Children(func() {
+				ui.Box().Style(s.Width(3), s.NoShrink(true), s.Background(s.Palette.Border))
+				el := r.textElementRTL(r.blockAlign(b), lineHeight, b.RTL, func() ([]flowPiece, []flowObject) {
+					ps, objs, _ := r.blockPieces(ch, i, b, r.pageForeground())
+					if len(objs) == 0 {
+						ps = r.justifyPieces(i, b, ps, lineHeight)
+					}
+					return ps, objs
+				}).Style(s.Grow(1))
 				r.noteParagraph(i, el, pieces, docAt)
 			})
-			_ = bar
 		})
 		return
 	}
-	pieces, objects, docAt := r.blockPieces(ch, i, b, fg)
+	pieces, objects, docAt := r.blockPieces(ch, i, b, r.pageForeground())
 	if b.Marker != "" {
-		pieces, docAt = r.applyMarker(b, pieces, docAt, objects, fg)
+		pieces, docAt = r.applyMarker(b, pieces, docAt, objects, r.pageForeground())
 	}
 	if len(pieces) == 0 {
 		return
 	}
-	if len(objects) == 0 {
-		pieces = r.justifyPieces(c, i, b, pieces, lineHeight)
-	}
 	row.Children(func() {
-		el := r.textElementRTL(c, pieces, objects, r.blockAlign(b), lineHeight, b.RTL)
+		el := r.textElementRTL(r.blockAlign(b), lineHeight, b.RTL, func() ([]flowPiece, []flowObject) {
+			fg := r.pageForeground()
+			ps, objs, da := r.blockPieces(ch, i, b, fg)
+			if b.Marker != "" {
+				ps, _ = r.applyMarker(b, ps, da, objs, fg)
+			}
+			if len(objs) == 0 {
+				ps = r.justifyPieces(i, b, ps, lineHeight)
+			}
+			return ps, objs
+		})
 		r.noteParagraph(i, el, pieces, docAt)
 	})
 }
@@ -913,9 +1086,10 @@ func (r *flowReader) selectionDocRange(block int, b flowdoc.Block) (int, int, bo
 	return from, to, to > from
 }
 
-func (r *flowReader) applyMarker(b flowdoc.Block, pieces []flowPiece, docAt []int, objects []flowObject, fg ui.Color) ([]flowPiece, []int) {
+func (r *flowReader) applyMarker(b flowdoc.Block, pieces []flowPiece, docAt []int, objects []flowObject, fg s.Color) ([]flowPiece, []int) {
 	markerText := b.Marker + " "
-	marker := ui.Span{Text: markerText, Font: flowSerif, Size: r.fontSize, Color: fg}
+	meta := flowSpanMeta{font: flowSerif, size: r.fontSize, color: fg}
+	marker := meta.toSpan(markerText)
 	at := make([]int, 0, len([]rune(markerText)))
 	for range []rune(markerText) {
 		at = append(at, b.Start)
@@ -923,14 +1097,15 @@ func (r *flowReader) applyMarker(b flowdoc.Block, pieces []flowPiece, docAt []in
 	if b.RTL {
 		if len(pieces) > 0 {
 			pieces[len(pieces)-1].spans = append(pieces[len(pieces)-1].spans, marker)
+			pieces[len(pieces)-1].metas = append(pieces[len(pieces)-1].metas, meta)
 			pieces[len(pieces)-1].text += markerText
 		} else {
-			pieces = append(pieces, flowPiece{spans: []ui.Span{marker}, text: markerText, size: r.fontSize, color: fg})
+			pieces = append(pieces, flowPiece{spans: []ui.Span{marker}, metas: []flowSpanMeta{meta}, text: markerText, size: r.fontSize, color: fg})
 			docAt = append(docAt, at...)
 		}
 		return pieces, docAt
 	}
-	pieces = append([]flowPiece{{spans: []ui.Span{marker}, text: markerText, size: r.fontSize, color: fg}}, pieces...)
+	pieces = append([]flowPiece{{spans: []ui.Span{marker}, metas: []flowSpanMeta{meta}, text: markerText, size: r.fontSize, color: fg}}, pieces...)
 	docAt = append(at, docAt...)
 	for k := range objects {
 		objects[k].at += len([]rune(markerText))
@@ -942,17 +1117,32 @@ func (r *flowReader) noteParagraph(block int, el ui.Element, pieces []flowPiece,
 	if len(docAt) == 0 {
 		return
 	}
-	r.frameParas[flowParaKey{Block: block}] = el
+	key := flowParaKey{Block: block}
+	id := el.ID()
+	r.frameParas[key] = el
+	if r.paraKeyByID == nil {
+		r.paraKeyByID = map[uint64]flowParaKey{}
+	}
+	r.paraKeyByID[id] = key
 	var sb strings.Builder
 	for _, p := range pieces {
 		sb.WriteString(p.text)
 	}
-	b := el.Bounds()
-	r.paraRects[block] = b
-	r.frameParaRects[flowParaKey{Block: block}] = b
-	r.paraIDs[el.ID()] = block
+	r.paraIDs[id] = block
 	r.paraText[block] = sb.String()
 	r.paraMaps[block] = docAt
+	ui.OnCleanup(func() {
+		if r.frameParas[key] == el {
+			delete(r.frameParas, key)
+			delete(r.frameParaRects, key)
+		}
+		if r.paraKeyByID[id] == key {
+			delete(r.paraKeyByID, id)
+		}
+		if r.paraIDs[id] == block {
+			delete(r.paraIDs, id)
+		}
+	})
 }
 
 func (r *flowReader) tableRun(i int) (int, int) {
@@ -967,7 +1157,7 @@ func (r *flowReader) tableRun(i int) (int, int) {
 	return start, end
 }
 
-func (r *flowReader) tableCellSpans(block, j int, b flowdoc.Block, fg ui.Color, scale float32) ([]ui.Span, []int) {
+func (r *flowReader) tableCellSpans(block, j int, b flowdoc.Block, fg s.Color, scale float32) ([]ui.Span, []int) {
 	if j < 0 || j >= len(b.Cells) {
 		return nil, nil
 	}
@@ -979,23 +1169,22 @@ func (r *flowReader) tableCellSpans(block, j int, b flowdoc.Block, fg ui.Color, 
 		if sp.Text == "" {
 			continue
 		}
-		base := r.spanFrom(nil, b, sp, fg)
+		base := r.spanSpec(nil, b, sp, fg)
 		if scale != 1 {
-			base.Size *= scale
+			base.size *= scale
 		}
 		if b.Header {
-			base.Weight = 600
+			base.weight = 600
 		}
 		segs := splitMarked(sp.Text, sp.Start, sp.Start+utf16LenString(sp.Text), marks, selFrom, selTo, hasSel)
 		for _, seg := range segs {
-			out := base
-			out.Text = seg.text
-			out = r.decorateSpan(out, marks, seg.start, seg.end)
+			meta := r.decorateMeta(base, marks, seg.start, seg.end)
 			if hasSel && seg.end > selFrom && seg.start < selTo {
-				out.Background = r.selectionColor
-				out.Radius = 2
+				meta.bg = r.selectionColor
+				meta.hasBG = true
+				meta.radius = 2
 			}
-			spans = append(spans, out)
+			spans = append(spans, meta.toSpan(seg.text))
 			off := seg.start
 			for _, ch := range seg.text {
 				docAt = append(docAt, off)
@@ -1036,7 +1225,7 @@ func (r *flowReader) cellSelectionRange(block, cell int, b flowdoc.Block) (int, 
 	return docAt[start], docAt[end], true
 }
 
-func (r *flowReader) tableCellPieces(block, j int, b flowdoc.Block, fg ui.Color, scale float32) []flowPiece {
+func (r *flowReader) tableCellPieces(block, j int, b flowdoc.Block, fg s.Color, scale float32) []flowPiece {
 	if j < 0 || j >= len(b.Cells) {
 		return nil
 	}
@@ -1044,43 +1233,47 @@ func (r *flowReader) tableCellPieces(block, j int, b flowdoc.Block, fg ui.Color,
 	selFrom, selTo, hasSel := r.cellSelectionRange(block, j+1, b)
 	var pieces []flowPiece
 	var cur []ui.Span
+	var curMetas []flowSpanMeta
 	curText := ""
 	curHref := ""
 	flush := func() {
 		if len(cur) == 0 {
 			return
 		}
-		p := flowPiece{spans: cur, text: curText, href: curHref}
-		last := cur[len(cur)-1]
-		p.size, p.italic, p.color = last.Size, last.Italic, last.Color
+		p := flowPiece{spans: cur, metas: curMetas, text: curText, href: curHref}
+		if len(curMetas) > 0 {
+			last := curMetas[len(curMetas)-1]
+			p.size, p.italic, p.color = last.size, last.italic, last.color
+		}
 		pieces = append(pieces, p)
-		cur, curText = nil, ""
+		cur, curMetas, curText = nil, nil, ""
 	}
 	for _, sp := range b.Cells[j] {
 		if sp.Text == "" {
 			continue
 		}
-		base := r.spanFrom(nil, b, sp, fg)
+		base := r.spanSpec(nil, b, sp, fg)
 		if scale != 1 {
-			base.Size *= scale
+			base.size *= scale
 		}
 		if b.Header {
-			base.Weight = 600
+			base.weight = 600
 		}
 		segs := splitMarked(sp.Text, sp.Start, sp.Start+utf16LenString(sp.Text), marks, selFrom, selTo, hasSel)
 		for _, seg := range segs {
-			out := base
-			out.Text = seg.text
-			out = r.decorateSpan(out, marks, seg.start, seg.end)
+			meta := r.decorateMeta(base, marks, seg.start, seg.end)
 			if hasSel && seg.end > selFrom && seg.start < selTo {
-				out.Background = r.selectionColor
-				out.Radius = 2
+				meta.bg = r.selectionColor
+				meta.hasBG = true
+				meta.radius = 2
 			}
+			out := meta.toSpan(seg.text)
 			if sp.Href != curHref {
 				flush()
 				curHref = sp.Href
 			}
 			cur = append(cur, out)
+			curMetas = append(curMetas, meta)
 			curText += out.Text
 		}
 	}
@@ -1088,7 +1281,7 @@ func (r *flowReader) tableCellPieces(block, j int, b flowdoc.Block, fg ui.Color,
 	return pieces
 }
 
-func (r *flowReader) tableLayout(c *ui.Context, i int, b flowdoc.Block, fg ui.Color) (int, float32) {
+func (r *flowReader) tableLayout(i int, b flowdoc.Block, fg s.Color) (int, float32) {
 	start, end := r.tableRun(i)
 	blocks := r.blocks()
 	cols := 1
@@ -1109,8 +1302,8 @@ func (r *flowReader) tableLayout(c *ui.Context, i int, b flowdoc.Block, fg ui.Co
 				_ = cell
 				continue
 			}
-			if w, _ := c.MeasureText(0, spans...); w > widths[j] {
-				widths[j] = w
+			if lay := ui.ShapeRichText(spans, s.Of(), 0); lay != nil && lay.Width > widths[j] {
+				widths[j] = lay.Width
 			}
 		}
 	}
@@ -1128,49 +1321,69 @@ func tableScale(cols int, widths []float32, colW float32) float32 {
 	return 1
 }
 
-func (r *flowReader) tableRow(c *ui.Context, row ui.Element, ch *flowChapter, i int, b flowdoc.Block, fg ui.Color) {
-	cols, scale := r.tableLayout(c, i, b, fg)
+func (r *flowReader) tableRow(row ui.Element, ch *flowChapter, i int, b flowdoc.Block) {
+	sg := r.sig()
+	cols, scale := r.tableLayout(i, b, r.pageForeground())
 	colW := r.columnWidth()
 	cellW := colW / float32(cols)
 	aligns := r.tableAligns(i, cols)
 	row.Children(func() {
-		ui.Row(c).AlignItems(ui.Start).Children(func() {
+		ui.Row().Style(s.Align(s.Start)).Children(func() {
 			for j := 0; j < cols; j++ {
+				j := j
 				align := aligns[j]
 				if j < len(b.CellAlign) && strings.TrimSpace(b.CellAlign[j]) != "" {
 					switch strings.ToLower(b.CellAlign[j]) {
 					case "center":
-						align = ui.Center
+						align = s.Center
 					case "right", "end":
-						align = ui.End
+						align = s.End
 					case "left", "start":
-						align = ui.Start
+						align = s.Start
 					}
 				}
 				key := flowParaKey{Block: i, Cell: j + 1}
-				col := ui.Column(c).Width(cellW).Basis(cellW).Padding(5, 7)
+				col := ui.Column().Style(s.Width(cellW), s.Basis(cellW), s.Padding(5, 7))
 				if j < len(b.CellRowspan) && b.CellRowspan[j] == 0 {
 					continue
 				}
 				col.Children(func() {
-					pieces := r.tableCellPieces(i, j, b, fg, scale)
+					pieces := r.tableCellPieces(i, j, b, r.pageForeground(), scale)
 					if len(pieces) == 0 {
 						return
 					}
-					el := r.textElementRTL(c, pieces, nil, align, r.lineHeight(), false)
+					el := r.textElementRTL(align, r.lineHeight(), false, func() ([]flowPiece, []flowObject) {
+						return r.tableCellPieces(i, j, b, r.pageForeground(), scale), nil
+					})
 					el.ContextMenu(func(m *ui.Menu) { r.bodyContextMenu(m) })
+					id := el.ID()
 					r.frameParas[key] = el
-					r.frameParaRects[key] = el.Bounds()
-					r.captureSelection(key, el)
+					if r.paraKeyByID == nil {
+						r.paraKeyByID = map[uint64]flowParaKey{}
+					}
+					r.paraKeyByID[id] = key
+					ui.OnCleanup(func() {
+						if r.frameParas[key] == el {
+							delete(r.frameParas, key)
+							delete(r.frameParaRects, key)
+						}
+						if r.paraKeyByID[id] == key {
+							delete(r.paraKeyByID, id)
+						}
+					})
 				})
 			}
 		})
 		if b.Header {
-			ui.Row(c).Height(1).Children(func() {
+			ui.Row().Style(s.Height(1)).Children(func() {
 				for j := 0; j < cols; j++ {
-					line := ui.Box(c).Width(cellW).Height(1)
+					line := ui.Box().Style(s.Width(cellW), s.Height(1))
 					if j >= len(b.CellRowspan) || b.CellRowspan[j] <= 1 {
-						line.Background(r.shade(0.25))
+						line.Style(s.Dynamic(func() s.Attr {
+							sg.themeID.Get()
+							sg.themeDark.Get()
+							return s.Background(r.shade(0.25))
+						}))
 					}
 				}
 			})
@@ -1178,12 +1391,12 @@ func (r *flowReader) tableRow(c *ui.Context, row ui.Element, ch *flowChapter, i 
 	})
 }
 
-func (r *flowReader) tableAligns(i, cols int) []ui.Align {
+func (r *flowReader) tableAligns(i, cols int) []s.Alignment {
 	blocks := r.blocks()
 	start, end := r.tableRun(i)
-	out := make([]ui.Align, cols)
+	out := make([]s.Alignment, cols)
 	for j := range out {
-		out[j] = ui.Start
+		out[j] = s.Start
 	}
 	for k := start; k <= end; k++ {
 		b := blocks[k]
@@ -1193,9 +1406,9 @@ func (r *flowReader) tableAligns(i, cols int) []ui.Align {
 		for j := 0; j < cols && j < len(b.CellAlign); j++ {
 			switch strings.ToLower(strings.TrimSpace(b.CellAlign[j])) {
 			case "center":
-				out[j] = ui.Center
+				out[j] = s.Center
 			case "right", "end":
-				out[j] = ui.End
+				out[j] = s.End
 			}
 		}
 		break
@@ -1217,15 +1430,18 @@ func (r *flowReader) hasLargeInlineImage(ch *flowChapter, b flowdoc.Block) bool 
 	return false
 }
 
-func (r *flowReader) imageFlowBlock(c *ui.Context, row ui.Element, ch *flowChapter, i int, b flowdoc.Block, fg ui.Color) {
+func (r *flowReader) imageFlowBlock(row ui.Element, ch *flowChapter, i int, b flowdoc.Block) {
 	lineHeight := r.lineHeight()
 	var spans []ui.Span
 	flush := func() {
 		if len(spans) == 0 {
 			return
 		}
+		chunk := append([]ui.Span(nil), spans...)
 		row.Children(func() {
-			r.textElementRTL(c, []flowPiece{{spans: spans, text: spanText(spans), size: r.fontSize}}, nil, r.blockAlign(b), lineHeight, b.RTL)
+			r.textElementRTL(r.blockAlign(b), lineHeight, b.RTL, func() ([]flowPiece, []flowObject) {
+				return []flowPiece{{spans: chunk, text: spanText(chunk), size: r.fontSize}}, nil
+			})
 		})
 		spans = nil
 	}
@@ -1234,8 +1450,8 @@ func (r *flowReader) imageFlowBlock(c *ui.Context, row ui.Element, ch *flowChapt
 			flush()
 			img := sp.Image
 			row.Children(func() {
-				ui.Column(c).Fill().Center().Children(func() {
-					r.imageElement(c, ch, img, false)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					r.imageElement(ch, img, false)
 				})
 			})
 			continue
@@ -1243,7 +1459,7 @@ func (r *flowReader) imageFlowBlock(c *ui.Context, row ui.Element, ch *flowChapt
 		if sp.Text == "" {
 			continue
 		}
-		base := r.spanFrom(ch, b, sp, fg)
+		base := r.spanFrom(ch, b, sp, r.pageForeground())
 		spans = append(spans, base)
 	}
 	flush()
@@ -1299,7 +1515,7 @@ func (r *flowReader) imageBox(ch *flowChapter, img *flowdoc.Image, cover bool) (
 	return w, h, got
 }
 
-func (r *flowReader) imageElement(c *ui.Context, ch *flowChapter, img *flowdoc.Image, cover bool) {
+func (r *flowReader) imageElement(ch *flowChapter, img *flowdoc.Image, cover bool) {
 	if img == nil || img.Src == "" {
 		return
 	}
@@ -1311,66 +1527,98 @@ func (r *flowReader) imageElement(c *ui.Context, ch *flowChapter, img *flowdoc.I
 	if cover || r.isCoverBlock(0, img) {
 		cover = true
 	}
+	sg := r.sig()
 	if r.srcIsSVG(img.Src) {
 		w, h, _ := r.imageBox(ch, img, cover)
 		label := img.Alt
 		if label == "" {
 			label = "SVG 图片"
 		}
-		ui.Column(c).Width(w).Height(h).Radius(6).Background(r.shade(0.08)).Center().Children(func() {
-			ui.Text(c, label).FontSize(12).TextColor(r.muted(0.45))
+		ui.Column().Style(
+			s.Width(w), s.Height(h), s.Radius(6),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Dynamic(func() s.Attr {
+				sg.themeID.Get()
+				sg.themeDark.Get()
+				return s.Background(r.shade(0.08))
+			}),
+		).Children(func() {
+			ui.Text(label).Style(s.FontSize(12), s.Dynamic(func() s.Attr {
+				sg.themeID.Get()
+				sg.themeDark.Get()
+				return s.TextColor(r.muted(0.45))
+			}))
 		})
 		return
 	}
-	w, h, got := r.imageBox(ch, img, cover)
-	if w <= 0 || h <= 0 {
-		return
-	}
-	if got == nil || got.failed {
-		label := img.Alt
-		if label == "" {
-			label = "图片打不开"
+	ui.Dynamic(func() {
+		sg.imgRev.Get()
+		sg.themeID.Get()
+		sg.themeDark.Get()
+		w, h, got := r.imageBox(ch, img, cover)
+		if w <= 0 || h <= 0 {
+			return
 		}
-		ui.Column(c).Width(w).Height(h).Radius(6).Background(r.shade(0.08)).Center().Children(func() {
-			ui.Text(c, label).FontSize(12).TextColor(r.muted(0.45))
-		})
-		return
-	}
-	bmp := got.bmp
-	if bmp == nil {
-		ui.Column(c).Width(w).Height(h).Radius(6).Background(r.shade(0.05)).Center().Children(func() {
+		if got == nil || got.failed {
 			label := img.Alt
 			if label == "" {
-				label = "图片"
+				label = "图片打不开"
 			}
-			ui.Text(c, label).FontSize(11).TextColor(r.muted(0.4)).SingleLine()
-		})
-		return
-	}
-	el := ui.Image(c, bmp).Width(w).Height(h).Radius(4).Fit(ui.Contain).Label("图片 " + clipText(img.Alt, 24))
-	if el.Clicked() {
-		r.zoomSrc = img.Src
-		r.zoomChapter = r.cur
-	}
+			ui.Column().Style(
+				s.Width(w), s.Height(h), s.Radius(6),
+				s.Background(r.shade(0.08)), s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Text(label).Style(s.FontSize(12), s.TextColor(r.muted(0.45)))
+			})
+			return
+		}
+		bmp := got.bmp
+		if bmp == nil {
+			ui.Column().Style(
+				s.Width(w), s.Height(h), s.Radius(6),
+				s.Background(r.shade(0.05)), s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				label := img.Alt
+				if label == "" {
+					label = "图片"
+				}
+				ui.Text(label).Style(s.FontSize(11), s.TextColor(r.muted(0.4)), s.SingleLine(true))
+			})
+			return
+		}
+		ui.Image(bmp).Fit(ui.Contain).Style(s.Width(w), s.Height(h), s.Radius(4)).
+			Label("图片 " + flowClipText(img.Alt, 24)).
+			OnClick(func() {
+				r.openImageZoom(img.Src)
+			})
+	})
 }
 
-func (r *flowReader) imageBlock(c *ui.Context, row ui.Element, ch *flowChapter, img *flowdoc.Image, fg ui.Color) {
+func (r *flowReader) imageBlock(row ui.Element, ch *flowChapter, img *flowdoc.Image) {
 	if img == nil || img.Src == "" {
 		return
 	}
+	sg := r.sig()
 	cover := r.isCoverBlock(0, img)
 	row.Children(func() {
 		if cover {
-			ui.Column(c).Fill().Center().Children(func() {
-				r.imageElement(c, ch, img, true)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				r.imageElement(ch, img, true)
 			})
 		} else {
-			r.imageElement(c, ch, img, false)
+			r.imageElement(ch, img, false)
 		}
 	})
 	if img.Alt != "" && !cover {
 		row.Children(func() {
-			ui.Text(c, img.Alt).FontSize(11).TextColor(fg.Mix(ui.RGBA(0, 0, 0, 0.2), 0.5)).Italic().SingleLine()
+			ui.Text(img.Alt).Style(
+				s.FontSize(11), s.Italic(true), s.SingleLine(true),
+				s.Dynamic(func() s.Attr {
+					sg.themeID.Get()
+					sg.themeDark.Get()
+					return s.TextColor(r.pageForeground().Mix(s.RGBA(0, 0, 0, 0.2), 0.5))
+				}),
+			)
 		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/pdf/pdfengine"
 	"gotero/internal/pdfapi"
@@ -97,17 +98,18 @@ func readerLink(t *testing.T, r *nativeReader, x, y float32) pdfapi.Link {
 
 func TestReaderLinkCursorAndURIOpen(t *testing.T) {
 	r, opened := linksReader(t)
-	tt := ui.NewTester(r.view, 1240, 900)
+	*opened = nil
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
 	r.relayout(r.viewW)
 	uri := r.links.get(r, 0)[1]
 	x, y := linkScreenPoint(r, 0, uri)
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	settle(tt, 3)
-	if tt.Cursor() != ui.CursorPointer {
+	if tt.Cursor() != s.CursorPointer {
 		t.Fatalf("cursor over a link is %v", tt.Cursor())
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	settle(tt, 3)
 	if len(*opened) != 1 || (*opened)[0] != "https://example.org/page" {
 		t.Fatalf("opened %v", *opened)
@@ -115,22 +117,22 @@ func TestReaderLinkCursorAndURIOpen(t *testing.T) {
 	if r.readerPosition().page != 0 {
 		t.Fatalf("URI link moved to page %d", r.readerPosition().page)
 	}
-	tt.Move(r.canvasX+10, r.canvasY+10)
+	tt.MoveTo(ui.Point{X: r.canvasX + 10, Y: r.canvasY + 10})
 	settle(tt, 3)
-	if tt.Cursor() == ui.CursorPointer {
+	if tt.Cursor() == s.CursorPointer {
 		t.Fatal("pointer cursor kept away from the link")
 	}
 }
 
 func TestReaderLinkFollowsGoToAndGoesBack(t *testing.T) {
 	r, _ := linksReader(t)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
 	r.relayout(r.viewW)
 	start := r.readerPosition()
 	gotoLink := r.links.get(r, 0)[0]
 	x, y := linkScreenPoint(r, 0, gotoLink)
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	settle(tt, 3)
 	if !pageShown(r, 1) || !linkInView(r, 1, gotoLink) {
 		t.Fatalf("GoTo did not reveal its target: page %d scroll %v", r.readerPosition().page, r.scroll)
@@ -153,7 +155,7 @@ func TestReaderLinkFollowsGoToAndGoesBack(t *testing.T) {
 
 func TestReaderLinkNamedDestination(t *testing.T) {
 	r, _ := linksReader(t)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
 	r.relayout(r.viewW)
 	named := r.links.get(r, 0)[2]
@@ -161,7 +163,7 @@ func TestReaderLinkNamedDestination(t *testing.T) {
 		t.Fatalf("named destination page = %d", named.Page)
 	}
 	x, y := linkScreenPoint(r, 0, named)
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	settle(tt, 3)
 	if !pageShown(r, 2) || !linkInView(r, 2, named) {
 		t.Fatalf("named destination did not reveal its target: page %d", r.readerPosition().page)
@@ -170,14 +172,15 @@ func TestReaderLinkNamedDestination(t *testing.T) {
 
 func TestReaderLinkDragDoesNotOpen(t *testing.T) {
 	r, opened := linksReader(t)
-	tt := ui.NewTester(r.view, 1240, 900)
+	*opened = nil
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
 	r.relayout(r.viewW)
 	uri := r.links.get(r, 0)[1]
 	x, y := linkScreenPoint(r, 0, uri)
-	tt.Press(x, y)
-	tt.Move(x+60, y+10)
-	tt.Release(x+60, y+10)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 60, Y: y + 10})
+	tt.Release(ui.Point{X: x + 60, Y: y + 10})
 	settle(tt, 3)
 	if len(*opened) != 0 {
 		t.Fatalf("dragging a link opened %v", *opened)

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/nreader"
@@ -52,258 +53,238 @@ func readerStyledTheme(a *App, base *ui.Theme) *ui.Theme {
 	th.Warning = m.Warn
 	th.Success = m.OK
 	if th.Dark {
-		th.SurfaceHover = ui.Hex("#2a2d34")
-		th.SurfacePressed = ui.Hex("#343841")
-		th.Border = ui.Hex("#3a3e47")
-		th.AccentHover = ui.Hex("#b4c9e6")
-		th.AccentPressed = colorMix(th.Accent, ui.RGB(0, 0, 0), 0.16)
-		th.AccentText = ui.Hex("#0f1a2b")
-		th.Danger = ui.Hex("#f08a7b")
+		th.SurfaceHover = s.Hex("#2a2d34")
+		th.SurfacePressed = s.Hex("#343841")
+		th.Border = s.Hex("#3a3e47")
+		th.AccentHover = s.Hex("#b4c9e6")
+		th.AccentPressed = colorMix(th.Accent, s.RGB(0, 0, 0), 0.16)
+		th.AccentText = s.Hex("#0f1a2b")
+		th.Danger = s.Hex("#f08a7b")
 		th.Selection = th.Accent.Alpha(0.35)
 		th.Focus = th.Accent.Alpha(0.50)
-		th.Scrollbar = ui.RGBA(255, 255, 255, 0.32)
+		th.Scrollbar = s.RGBA(255, 255, 255, 0.32)
 	} else {
-		th.SurfaceHover = ui.Hex("#f4f3ef")
-		th.SurfacePressed = ui.Hex("#e8e7e1")
-		th.Border = ui.Hex("#dcdad3")
-		th.AccentHover = ui.Hex("#162944")
-		th.AccentPressed = colorMix(th.Accent, ui.RGB(0, 0, 0), 0.16)
-		th.AccentText = ui.Hex("#ffffff")
-		th.Danger = ui.Hex("#a3271b")
+		th.SurfaceHover = s.Hex("#f4f3ef")
+		th.SurfacePressed = s.Hex("#e8e7e1")
+		th.Border = s.Hex("#dcdad3")
+		th.AccentHover = s.Hex("#162944")
+		th.AccentPressed = colorMix(th.Accent, s.RGB(0, 0, 0), 0.16)
+		th.AccentText = s.Hex("#ffffff")
+		th.Danger = s.Hex("#a3271b")
 		th.Selection = th.Accent.Alpha(0.25)
 		th.Focus = th.Accent.Alpha(0.45)
-		th.Scrollbar = ui.RGBA(0, 0, 0, 0.32)
+		th.Scrollbar = s.RGBA(0, 0, 0, 0.32)
 	}
 	return &th
 }
 
-func iconButton(c *ui.Context, icon, label string) ui.Element {
-	return ui.Button(c, "").Label(label).Tooltip(label).Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(16)
+func iconButton(icon, label string) ui.Element {
+	return ui.Button("").Label(label).Tooltip(label).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(16))
 	})
 }
 
-func flatIcon(c *ui.Context, icon, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Padding(4).Radius(5).Label(label).Tooltip(label)
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
+var (
+	readerHoverBg    = hoverFade(s.Background(s.Palette.SurfaceHover))
+	readerActiveBg   = s.Background(s.Palette.Accent.Alpha(0.13))
+	toolbarBtnLook   = s.Of(s.Width(28), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), readerHoverBg)
+	toolbarMenuLook  = s.Of(s.Radius(6), s.Align(s.Center), readerHoverBg)
+	toolbarLabelLook = s.Of(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true))
+	toolbarSepLook   = s.Of(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 4))
+)
+
+func flatIcon(icon, label string) ui.Element {
+	return ui.ButtonBase().Style(s.Padding(4), s.Radius(5), readerHoverBg).Label(label).Tooltip(label).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
+func activeTint(active func() bool) s.Attr {
+	return s.TextColor(func() s.Color {
+		if active != nil && active() {
+			return s.Palette.Accent
+		}
+		return s.Palette.TextMuted
+	})
+}
+
+func toolbarIconBtn(key, icon, label string, active, disabled func() bool) ui.Element {
+	b := ui.ButtonBase().Key(key).Style(toolbarBtnLook).Label(label).Tooltip(label)
+	if active != nil {
+		b.Style(s.When(active, readerActiveBg))
 	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(13).TextColor(t.TextMuted)
-	})
-	return b
-}
-
-func toolbarIconBtn(c *ui.Context, key, icon, label string, active, disabled bool) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(28, 26).Radius(6).
-		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Disabled(disabled)
-	iconCol := t.TextMuted
-	switch {
-	case active:
-		b.Background(t.Accent.Alpha(0.13))
-		iconCol = t.Accent
-	case b.Hovered() && !disabled:
-		b.Background(t.SurfaceHover)
+	if disabled != nil {
+		b.Disabled(disabled)
 	}
-	b.Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(15).TextColor(iconCol)
+	return b.Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(15), activeTint(active))
 	})
-	return b
 }
 
-func (r *nativeReader) toolbar(c *ui.Context) {
-	t := readerStyledTheme(r.opts.App, c.Theme())
-	c.SetTheme(t)
-	bar := r.titleBar(c)
-	ui.Toolbar(c, func() {
-		if toolbarIconBtn(c, "reader-side", "panel-left", tr("侧栏"), r.sideOpen, false).Clicked() {
+func (r *nativeReader) do(fn func()) func() {
+	return func() {
+		fn()
+		r.changed()
+	}
+}
+
+func (r *nativeReader) toolbar() {
+	sg := r.sig()
+	bar := r.titleBar()
+	ui.Toolbar(func() {
+		toolbarIconBtn("reader-side", "panel-left", tr("侧栏"), sg.sideOpen.Get, nil).OnClick(r.do(func() {
 			r.sideOpen = !r.sideOpen
-		}
-		ui.Box(c).Size(1, 18).Background(t.Border).Margin(0, 4)
+		}))
+		ui.Box().Style(toolbarSepLook)
 
-		cur := r.currentPage()
-		if toolbarIconBtn(c, "reader-prev-page", "chevron-up", tr("上一页"), false, cur <= 0).Clicked() {
-			r.turnPage(-1)
-		}
-		if toolbarIconBtn(c, "reader-next-page", "chevron-down", tr("下一页"), false, cur >= r.pages-1).Clicked() {
-			r.turnPage(1)
-		}
-		r.pageBox(c, t)
+		toolbarIconBtn("reader-prev-page", "chevron-up", tr("上一页"), nil, func() bool {
+			return sg.page.Get() <= 0
+		}).OnClick(r.do(func() { r.turnPage(-1) }))
+		toolbarIconBtn("reader-next-page", "chevron-down", tr("下一页"), nil, func() bool {
+			sg.rev.Get()
+			return sg.page.Get() >= r.pages-1
+		}).OnClick(r.do(func() { r.turnPage(1) }))
+		r.pageBox()
 
-		if toolbarIconBtn(c, "reader-zoom-out", "zoom-out", tr("缩小"), false, r.zoom <= nreader.MinZoom).Clicked() {
-			r.zoomBy(1/1.25, r.viewW/2, r.viewH/2)
-		}
-		r.zoomPresetMenu(c, t)
-		if toolbarIconBtn(c, "reader-zoom-in", "zoom-in", tr("放大"), false, r.zoom >= nreader.MaxZoom).Clicked() {
-			r.zoomBy(1.25, r.viewW/2, r.viewH/2)
-		}
+		toolbarIconBtn("reader-zoom-out", "zoom-out", tr("缩小"), nil, func() bool {
+			return sg.zoom.Get() <= nreader.MinZoom
+		}).OnClick(r.do(func() { r.zoomBy(1/1.25, r.viewW/2, r.viewH/2) }))
+		r.zoomPresetMenu()
+		toolbarIconBtn("reader-zoom-in", "zoom-in", tr("放大"), nil, func() bool {
+			return sg.zoom.Get() >= nreader.MaxZoom
+		}).OnClick(r.do(func() { r.zoomBy(1.25, r.viewW/2, r.viewH/2) }))
 
-		displayBtn := r.displayMenu(c, t)
-		r.themeOverlays(c, displayBtn)
-		r.attachMenu(c)
+		r.themeOverlays(r.displayMenu())
+		r.attachMenu()
 
-		ui.Spacer(c)
+		ui.Spacer()
 
-		ui.Row(c).Padding(3).Gap(2).Radius(8).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Label(tr("批注工具")).Children(func() {
+		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("批注工具")).Children(func() {
 			for _, tool := range readerTools {
-				on := r.tool == tool.id
+				on := func() bool { return sg.tool.Get() == tool.id }
 				name := tr(tool.name)
-				btn := ui.ButtonBase(c.Key("reader-tool-"+tool.icon)).Size(28, 24).Radius(6).
-					AlignItems(ui.Center).Justify(ui.Center).Label(name).Tooltip(name)
-				iconCol := t.TextMuted
-				switch {
-				case on:
-					btn.Background(t.Accent.Alpha(0.13))
-					iconCol = t.Accent
-				case btn.Hovered():
-					btn.Background(t.SurfaceHover)
-				}
-				btn.Children(func() {
-					ui.Icon(c, icons.Get(tool.icon)).FontSize(15).TextColor(iconCol)
+				ui.ButtonBase().Key("reader-tool-"+tool.icon).
+					Style(s.Width(28), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), readerHoverBg, s.When(on, readerActiveBg)).
+					Label(name).Tooltip(name).
+					Children(func() {
+						ui.Icon(icons.Get(tool.icon)).Style(s.FontSize(15), activeTint(on))
+					}).
+					OnClick(r.do(func() { r.pickTool(tool.id, r.tool != tool.id) }))
+			}
+		})
+		ui.Row().Style(s.Padding(0, 0, 0, 6), s.Align(s.Center)).Children(func() {
+			ui.DynamicOn(func() string {
+				sg.rev.Get()
+				return r.pen + "|" + fmt.Sprint(r.annotColors())
+			}, func(string) {
+				annotCurrentColorButton(r.annotColors(), r.pen, tr("当前颜色"), r.opts.EditColors, func(hex string) {
+					if r.active != "" {
+						r.setColor(r.active, hex)
+					}
+					r.pickPen(hex)
+					r.changed()
 				})
-				if btn.Clicked() {
-					r.pickTool(tool.id, !on)
-				}
-			}
-		})
-		ui.Row(c).Padding(0, 0, 0, 6).AlignItems(ui.Center).Children(func() {
-			annotCurrentColorButton(c, r.annotColors(), r.pen, tr("当前颜色"), r.opts.EditColors, func(hex string) {
-				if r.active != "" {
-					r.setColor(r.active, hex)
-				}
-				r.pickPen(hex)
 			})
 		})
 
-		ui.Spacer(c)
+		ui.Spacer()
 		if r.opts.ToolbarExtra != nil {
-			r.opts.ToolbarExtra(c)
+			r.opts.ToolbarExtra()
 		}
 
-		findOpen := r.isFindOpen()
-		if toolbarIconBtn(c, "reader-find-btn", "search", tr("页内查找"), findOpen, false).Clicked() {
-			r.setFindOpen(!findOpen)
-		}
+		toolbarIconBtn("reader-find-btn", "search", tr("页内查找"), func() bool {
+			sg.rev.Get()
+			return r.isFindOpen()
+		}, nil).OnClick(r.do(func() { r.setFindOpen(!r.isFindOpen()) }))
 
-		if r.aiEnabled() {
-			aiOn := r.notes.open && r.contextTab() == paneAIChat
-			aiBtn := ui.ButtonBase(c.Key("reader-ai-btn")).Padding(4, 8).Radius(6).Gap(5).AlignItems(ui.Center).
-				Label(tr("问答")).Tooltip(tr("问答"))
-			aiIconCol, aiTextCol := t.TextMuted, t.Text
-			switch {
-			case aiOn:
-				aiBtn.Background(t.Accent.Alpha(0.13))
-				aiIconCol, aiTextCol = t.Accent, t.Accent
-			case aiBtn.Hovered():
-				aiBtn.Background(t.SurfaceHover)
-			}
-			aiBtn.Children(func() {
-				ui.Icon(c, icons.Get("message-square-text")).FontSize(14).TextColor(aiIconCol)
-				ui.Text(c, tr("问答")).FontSize(12).TextColor(aiTextCol).SingleLine()
-			})
-			if aiBtn.Clicked() {
-				r.toggleAIChat()
-			}
-		}
+		ui.Show(func() bool {
+			sg.rev.Get()
+			return r.aiEnabled()
+		}, func() {
+			aiOn := func() bool { return sg.ctxOpen.Get() && sg.ctxTab.Get() == paneAIChat }
+			ui.ButtonBase().Key("reader-ai-btn").
+				Style(s.Padding(4, 8), s.Gap(5), toolbarMenuLook, s.When(aiOn, readerActiveBg)).
+				Label(tr("问答")).Tooltip(tr("问答")).
+				Children(func() {
+					ui.Icon(icons.Get("message-square-text")).Style(s.FontSize(14), activeTint(aiOn))
+					ui.Text(tr("问答")).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(func() s.Color {
+						if aiOn() {
+							return s.Palette.Accent
+						}
+						return s.Palette.Text
+					}))
+				}).
+				OnClick(r.do(r.toggleAIChat))
+		})
 
 		if r.opts.Notes != nil {
-			if toolbarIconBtn(c, "reader-context-pane", "panel-right", tr("开/合内容窗格"), r.notes.open, false).Clicked() {
-				r.toggleContext()
-			}
+			toolbarIconBtn("reader-context-pane", "panel-right", tr("开/合内容窗格"), sg.ctxOpen.Get, nil).OnClick(r.do(r.toggleContext))
 		}
 
-		moreBtn := toolbarIconBtn(c, "reader-more-btn", "ellipsis", tr("更多工具"), false, false)
-		moreBtn.PopoverMenuButton(func(m *ui.Menu) {
-			if m.Item(tr("手形工具")).Checked(r.hand).Chosen() {
-				r.toggleHand()
-			}
+		toolbarIconBtn("reader-more-btn", "ellipsis", tr("更多工具"), nil, nil).PopoverMenuButton(func(m *ui.Menu) {
+			m.Item(tr("手形工具")).Checked(r.hand).OnClick(r.do(r.toggleHand))
 			m.Separator()
-			if m.Item(tr("顺时针旋转")).Chosen() {
-				r.rotateBy(90)
-			}
-			if m.Item(tr("逆时针旋转")).Chosen() {
-				r.rotateBy(-90)
-			}
+			m.Item(tr("顺时针旋转")).OnClick(r.do(func() { r.rotateBy(90) }))
+			m.Item(tr("逆时针旋转")).OnClick(r.do(func() { r.rotateBy(-90) }))
 			m.Separator()
-			if m.Item(tr("编辑页码…")).Chosen() {
-				r.focusPageBox()
-			}
+			m.Item(tr("编辑页码…")).OnClick(r.do(r.focusPageBox))
 			if r.opts.App != nil {
 				m.Separator()
-				if m.Item(tr("打印")).Shortcut(ui.Cmd, ui.KeyP).Chosen() {
-					r.opts.App.printReader()
-				}
+				m.Item(tr("打印")).Shortcut(ui.Cmd, ui.KeyP).OnClick(r.opts.App.printReader)
 			}
 		})
-	}).Height(max(bar.Height, 44)).Padding(0, bar.Right+10, 0, bar.Left+10).Background(t.Background).DragWindow().Label(tr("阅读器工具栏"))
-	r.findBar(c)
+	}).Style(s.Background(s.Palette.Background), s.Dynamic(func() s.Attr {
+		b := bar()
+		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
+	})).DragWindow().Label(tr("阅读器工具栏"))
+	r.findBar()
 }
 
-func (r *nativeReader) zoomPresetMenu(c *ui.Context, t *ui.Theme) {
-	btn := ui.ButtonBase(c.Key("reader-zoom-menu")).Padding(3, 6).Radius(6).Gap(3).AlignItems(ui.Center).
-		Label(tr("缩放")).Tooltip(tr("缩放"))
-	hovered := btn.Hovered()
-	if hovered {
-		btn.Background(t.SurfaceHover)
+func (r *nativeReader) scaleMenuItems(m *ui.Menu, labels [3]string) {
+	mode := r.scaleMode()
+	for i, it := range [3]string{scalePageWidth, scalePageFit, scaleAuto} {
+		m.Item(tr(labels[i])).Radio(mode == it).OnClick(r.do(func() { r.setScale(it) }))
 	}
-	hoverFade(btn, hovered)
-	btn.Children(func() {
-		ui.Text(c, fmt.Sprintf("%d%%", int(r.zoom*100+0.5))).FontSize(12).FontFeatures("tnum").TextColor(t.Text).SingleLine()
-		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
-	})
-	btn.PopoverMenuButton(func(m *ui.Menu) {
-		mode := r.scaleMode()
-		if m.Item(tr("适应宽度")).Radio(mode == scalePageWidth).Chosen() {
-			r.setScale(scalePageWidth)
-		}
-		if m.Item(tr("适应整页")).Radio(mode == scalePageFit).Chosen() {
-			r.setScale(scalePageFit)
-		}
-		if m.Item(tr("自动调整大小")).Radio(mode == scaleAuto).Chosen() {
-			r.setScale(scaleAuto)
-		}
-		m.Separator()
-		for _, pct := range []int{50, 75, 100, 125, 150, 200} {
-			z := float32(pct) / 100
-			cur := mode == "" && r.zoom-z > -0.01 && r.zoom-z < 0.01
-			if m.Item(fmt.Sprintf("%d%%", pct)).Radio(cur).Chosen() {
-				r.fit = false
-				r.fitMode = ""
-				r.zoom = z
-				r.relayout(r.viewW)
+}
+
+func (r *nativeReader) zoomPresetMenu() {
+	sg := r.sig()
+	ui.ButtonBase().Key("reader-zoom-menu").Style(s.Padding(3, 6), s.Gap(3), toolbarMenuLook).
+		Label(tr("缩放")).Tooltip(tr("缩放")).
+		Children(func() {
+			ui.Text(func() string {
+				return fmt.Sprintf("%d%%", int(sg.zoom.Get()*100+0.5))
+			}).Style(toolbarLabelLook, s.FontFeatures("tnum"))
+			ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+		}).
+		PopoverMenuButton(func(m *ui.Menu) {
+			r.scaleMenuItems(m, [3]string{"适应宽度", "适应整页", "自动调整大小"})
+			m.Separator()
+			mode := r.scaleMode()
+			for _, pct := range []int{50, 75, 100, 125, 150, 200} {
+				z := float32(pct) / 100
+				cur := mode == "" && r.zoom-z > -0.01 && r.zoom-z < 0.01
+				m.Item(fmt.Sprintf("%d%%", pct)).Radio(cur).OnClick(r.do(func() {
+					r.fit = false
+					r.fitMode = ""
+					r.zoom = z
+					r.relayout(r.viewW)
+				}))
 			}
-		}
-	})
+		})
 }
 
-func (r *nativeReader) displayMenu(c *ui.Context, t *ui.Theme) ui.Element {
-	btn := ui.ButtonBase(c.Key("reader-display-menu")).Padding(4, 8).Radius(6).Gap(5).AlignItems(ui.Center).
-		Label(tr("显示")).Tooltip(tr("显示"))
-	hovered := btn.Hovered()
-	if hovered {
-		btn.Background(t.SurfaceHover)
-	}
-	hoverFade(btn, hovered)
-	btn.Children(func() {
-		ui.Icon(c, icons.Get("book-open")).FontSize(14).TextColor(t.TextMuted)
-		ui.Text(c, tr("显示")).FontSize(12).TextColor(t.Text).SingleLine()
-		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
-	})
+func (r *nativeReader) displayMenu() ui.Element {
+	c := ui.Current()
+	btn := ui.ButtonBase().Key("reader-display-menu").Style(s.Padding(4, 8), s.Gap(5), toolbarMenuLook).
+		Label(tr("显示")).Tooltip(tr("显示")).
+		Children(func() {
+			ui.Icon(icons.Get("book-open")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("显示")).Style(toolbarLabelLook)
+			ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+		})
 	btn.PopoverMenuButton(func(m *ui.Menu) {
-		mode := r.scaleMode()
-		if m.Item(tr("适应宽度")).Radio(mode == scalePageWidth).Chosen() {
-			r.setScale(scalePageWidth)
-		}
-		if m.Item(tr("适应整页")).Radio(mode == scalePageFit).Chosen() {
-			r.setScale(scalePageFit)
-		}
-		if m.Item(tr("自动调整大小")).Radio(mode == scaleAuto).Chosen() {
-			r.setScale(scaleAuto)
-		}
+		r.scaleMenuItems(m, [3]string{"适应宽度", "适应整页", "自动调整大小"})
 		m.Separator()
 		for _, it := range []struct {
 			mode  int
@@ -313,9 +294,7 @@ func (r *nativeReader) displayMenu(c *ui.Context, t *ui.Theme) ui.Element {
 			{nreader.ScrollHorizontal, "横向滚动"},
 			{nreader.ScrollWrapped, "多页滚动"},
 		} {
-			if m.Item(tr(it.label)).Radio(r.scrollMode == it.mode).Chosen() {
-				r.setScroll(it.mode)
-			}
+			m.Item(tr(it.label)).Radio(r.scrollMode == it.mode).OnClick(r.do(func() { r.setScroll(it.mode) }))
 		}
 		m.Separator()
 		wrapped := r.scrollMode == nreader.ScrollWrapped
@@ -327,21 +306,17 @@ func (r *nativeReader) displayMenu(c *ui.Context, t *ui.Theme) ui.Element {
 			{nreader.SpreadOdd, "奇数页起始（无封面）"},
 			{nreader.SpreadEven, "偶数页起始（有封面）"},
 		} {
-			if m.Item(tr(it.label)).Radio(r.spread == it.mode).Disabled(wrapped).Chosen() {
-				r.setSpread(it.mode)
-			}
+			m.Item(tr(it.label)).Radio(r.spread == it.mode).Disabled(wrapped).OnClick(r.do(func() { r.setSpread(it.mode) }))
 		}
 		m.Separator()
-		if m.Item(tr("阅读主题")).Trailing(r.currentThemeDisplayName()).Chosen() {
-			r.openThemePanel(t.Dark)
-		}
+		m.Item(tr("阅读主题")).Trailing(r.currentThemeDisplayName()).OnClick(r.do(func() {
+			r.openThemePanel(c.Theme().Dark)
+		}))
 		m.Separator()
 		m.Submenu(tr("拆分视图"), func(sm *ui.Menu) { r.splitMenu(sm) })
 		if r.opts.App != nil {
 			m.Separator()
-			if m.Item(tr("打印")).Shortcut(ui.Cmd, ui.KeyP).Chosen() {
-				r.opts.App.printReader()
-			}
+			m.Item(tr("打印")).Shortcut(ui.Cmd, ui.KeyP).OnClick(r.opts.App.printReader)
 		}
 	})
 	return btn
@@ -369,19 +344,18 @@ func (r *nativeReader) pickTool(id int, on bool) {
 	r.tool = id
 }
 
-func (r *nativeReader) statusbar(c *ui.Context) {
-	if r.status == "" {
-		return
-	}
-	t := c.Theme()
-	ui.Row(c).Height(22).Padding(0, 12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, r.status).FontSize(11).TextColor(t.TextMuted).SingleLine()
+func (r *nativeReader) statusbar() {
+	sg := r.sig()
+	ui.Show(func() bool { return sg.status.Get() != "" }, func() {
+		ui.Row().Style(s.Height(22), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
+			ui.Text(sg.status).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		})
 	})
 }
 
-func (r *nativeReader) titleBar(c *ui.Context) ui.TitleBar {
+func (r *nativeReader) titleBar() func() ui.TitleBar {
 	if r.embedded {
-		return ui.TitleBar{}
+		return func() ui.TitleBar { return ui.TitleBar{} }
 	}
-	return c.TitleBar()
+	return ui.Current().TitleBar().Get
 }

@@ -26,8 +26,8 @@ func (a *App) moreItemMenuItems() []*mygo.MenuItem {
 
 func (a *App) menuNewCollection() {
 	parent := int64(0)
-	if a.cur.kind == "coll" {
-		parent = a.cur.id
+	if a.sig().cur.Peek().kind == "coll" {
+		parent = a.sig().cur.Peek().id
 	}
 	a.newCollection(parent, nil)
 }

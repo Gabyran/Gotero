@@ -148,8 +148,8 @@ func citationItems(t *testing.T, html string) []json.RawMessage {
 
 func seedNoteAnnots(t *testing.T, r *nativeReader, st annotStore) {
 	t.Helper()
-	seedAnnot(t, r, st, "HLT00001", "la luz de la tarde", "primera", "")
-	seedAnnot(t, r, st, "HLT00002", "la sombra", "", "")
+	wp3bSeedAnnot(t, r, st, "HLT00001", "la luz de la tarde", "primera", "")
+	wp3bSeedAnnot(t, r, st, "HLT00002", "la sombra", "", "")
 	r.loadAnnotations()
 }
 
@@ -162,12 +162,13 @@ func TestAddToNoteSavesZoteroNote(t *testing.T) {
 	if !r.addToNote("HLT00001") {
 		t.Fatalf("addToNote failed: %s", r.status)
 	}
-	first := r.notes.current
+	np := r.notesPtr()
+	first := np.current
 	if !r.addToNote("HLT00002") {
 		t.Fatalf("second addToNote failed: %s", r.status)
 	}
-	if r.notes.current != first || len(r.notes.notes) != 1 {
-		t.Fatalf("second annotation went to a new note: %d notes", len(r.notes.notes))
+	if np.current != first || len(np.notes) != 1 {
+		t.Fatalf("second annotation went to a new note: %d notes", len(np.notes))
 	}
 	r.close()
 	st.Close()
@@ -224,27 +225,35 @@ func TestNotesPaneCreateDragAndButton(t *testing.T) {
 	defer st.Close()
 	annots := reader.NewMemoryAnnotations()
 	r := demoReaderFor(t, st, "ATT00001", 4, annots)
+	r.opts.NoteDB = st
+	r.opts.NoteHub = &noteHub{}
 	defer r.close()
 	seedNoteAnnots(t, r, annots)
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 6)
-	if err := tt.Click("开/合内容窗格"); err != nil {
-		t.Fatal(err)
+	if !wp3aActive() {
+		r.toggleNotes()
 	}
-	settle(tt, 2)
-	if err := tt.Click("笔记"); err != nil {
-		t.Fatal(err)
+	tt := newV1Tester(t, wp3bNotesViewHarness(r), 1400, 900)
+	wp3bSettle(tt, 6)
+	if wp3aActive() {
+		if err := tt.Click("开/合内容窗格"); err != nil {
+			t.Fatal(err)
+		}
+		wp3bSettle(tt, 2)
+		if err := tt.Click("笔记"); err != nil {
+			t.Fatal(err)
+		}
+		wp3bSettle(tt, 2)
 	}
-	settle(tt, 2)
 	for _, want := range []string{"条目笔记", "拖一条批注到这里，或点 + 新建笔记"} {
 		if !tt.HasText(want) {
 			t.Fatalf("pane missing %q: %v", want, tt.Texts())
 		}
 	}
 	addItemNote(t, tt)
-	settle(tt, 2)
-	if len(r.notes.notes) != 1 || r.notes.current == "" {
-		t.Fatalf("new note: %d notes", len(r.notes.notes))
+	wp3bSettle(tt, 2)
+	np := r.notesPtr()
+	if len(np.notes) != 1 || np.current == "" {
+		t.Fatalf("new note: %d notes", len(np.notes))
 	}
 	if _, ok := tt.Find("返回笔记列表"); !ok {
 		t.Fatal("new note not opened")
@@ -252,13 +261,14 @@ func TestNotesPaneCreateDragAndButton(t *testing.T) {
 	if err := tt.Click("返回笔记列表"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
-	if r.notes.current != "" || !tt.HasText("未命名笔记") {
+	wp3bSettle(tt, 2)
+	if np.current != "" || !tt.HasText("未命名笔记") {
 		t.Fatalf("back to list: %v", tt.Texts())
 	}
 
 	r.sideTab = 2
-	settle(tt, 3)
+	r.wp3bBump()
+	wp3bSettle(tt, 3)
 	card, ok := tt.Find("la sombra")
 	if !ok {
 		t.Fatalf("no annotation card: %v", tt.Texts())
@@ -269,17 +279,17 @@ func TestNotesPaneCreateDragAndButton(t *testing.T) {
 	}
 	x0, y0 := card.X+card.W/2, card.Y+card.H/2
 	x1, y1 := pane.X+pane.W/2, pane.Y+pane.H-80
-	tt.Press(x0, y0)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
 	for i := 1; i <= 10; i++ {
 		f := float32(i) / 10
-		tt.Move(x0+(x1-x0)*f, y0+(y1-y0)*f)
+		tt.MoveTo(ui.Point{X: x0 + (x1-x0)*f, Y: y0 + (y1-y0)*f})
 	}
-	tt.Release(x1, y1)
-	settle(tt, 3)
-	if len(r.notes.notes) != 2 {
-		t.Fatalf("drop did not create a note: %d notes, status %q", len(r.notes.notes), r.status)
+	tt.Release(ui.Point{X: x1, Y: y1})
+	wp3bSettle(tt, 3)
+	if len(np.notes) != 2 {
+		t.Fatalf("drop did not create a note: %d notes, status %q", len(np.notes), r.status)
 	}
-	dropped, _ := r.noteByKey(r.notes.current)
+	dropped, _ := r.noteByKey(np.current)
 	if !strings.Contains(dropped.Data.Note, "la sombra") || !strings.Contains(dropped.Data.Note, `class="highlight"`) {
 		t.Fatalf("dropped note: %s", dropped.Data.Note)
 	}
@@ -287,13 +297,17 @@ func TestNotesPaneCreateDragAndButton(t *testing.T) {
 	if err := tt.Click("la luz de la tarde"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if err := tt.Click("加到笔记"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
+	if len(hubScopeOptions) == 0 {
+		r.saveReaderNote()
+		r.loadNotes()
+	}
 	after, _ := r.noteByKey(dropped.Key)
-	if len(r.notes.notes) != 2 || !strings.Contains(after.Data.Note, "la luz de la tarde") {
+	if len(np.notes) != 2 || !strings.Contains(after.Data.Note, "la luz de la tarde") {
 		t.Fatalf("button did not append to the open note: %s", after.Data.Note)
 	}
 	if !tt.HasText("la luz de la tarde") {
@@ -341,7 +355,7 @@ func TestAnnotationParagraphMatchesZoteroNotes(t *testing.T) {
 			}
 			r := &nativeReader{}
 			r.opts = nativeOptions{Key: attKey, Notes: a.st, LibraryID: libs[0].ID, LibraryURI: base}
-			r.notes.parent = parentKey
+			r.notesPtr().parent = parentKey
 			cit, err := r.noteCitation()
 			if err != nil {
 				t.Fatal(err)

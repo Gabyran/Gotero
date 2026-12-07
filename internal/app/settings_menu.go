@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -123,11 +124,17 @@ var itemMenuGroupIndex = func() map[string]int {
 	return m
 }()
 
-func (a *App) settingsMenus(c *ui.Context) {
-	t := c.Theme()
-	st := a.menuCfg()
+func (a *App) settingsMenus() {
+	a.settingsHead(tr("菜单管理"), tr("决定在条目上点右键时出现哪些项。拖左边的把手调顺序。"))
+	rev := ui.NewSignal(0)
+	ui.DynamicOn(rev.Get, func(int) { a.settingsMenuLists(rev) })
+}
 
-	a.settingsHead(c, tr("菜单管理"), tr("决定在条目上点右键时出现哪些项。拖左边的把手调顺序。"))
+func (a *App) settingsMenuLists(rev *ui.Signal[int]) {
+	st := a.menuCfg()
+	if st == nil {
+		st = &itemMenuConfigState{}
+	}
 
 	grouped := make([][]int, len(itemMenuGroups))
 	var otherIdx []int
@@ -150,69 +157,55 @@ func (a *App) settingsMenus(c *ui.Context) {
 		}
 	}
 
-	ui.Row(c).Gap(16).AlignItems(ui.Start).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			for gi, g := range itemMenuGroups {
-				indices := grouped[gi]
-				if len(indices) == 0 {
-					continue
-				}
-				enabled := 0
-				for _, idx := range indices {
-					if !st.hidden[st.order[idx]] {
-						enabled++
-					}
-				}
-				a.settingsCap(c, tr(g.title), func() {
-					ui.Text(c, fmt.Sprintf("%d / %d", enabled, len(indices))).FontSize(12).TextColor(t.TextMuted)
-				})
-				a.settingsCard(c, func() {
-					for pos, idx := range indices {
-						if pos > 0 {
-							a.settingsRowSep(c)
-						}
-						a.menuConfigRow(c, t, st.order[idx], idx)
-					}
-				})
+	section := func(title string, indices []int) {
+		enabled := 0
+		for _, idx := range indices {
+			if !st.hidden[st.order[idx]] {
+				enabled++
 			}
-
-			if len(otherIdx) > 0 {
-				enabled := 0
-				for _, idx := range otherIdx {
-					if !st.hidden[st.order[idx]] {
-						enabled++
-					}
+		}
+		a.settingsCap(title, func() {
+			ui.Text(fmt.Sprintf("%d / %d", enabled, len(indices))).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+		a.settingsCard(func() {
+			for pos, idx := range indices {
+				if pos > 0 {
+					a.settingsRowSep()
 				}
-				a.settingsCap(c, tr("其他项"), func() {
-					ui.Text(c, fmt.Sprintf("%d / %d", enabled, len(otherIdx))).FontSize(12).TextColor(t.TextMuted)
-				})
-				a.settingsCard(c, func() {
-					for pos, idx := range otherIdx {
-						if pos > 0 {
-							a.settingsRowSep(c)
-						}
-						a.menuConfigRow(c, t, st.order[idx], idx)
-					}
-				})
+				a.menuConfigRow(st.order[idx], idx, st.hidden[st.order[idx]], rev)
+			}
+		})
+	}
+
+	ui.Row().Style(s.Gap(16), s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			for gi, g := range itemMenuGroups {
+				if len(grouped[gi]) > 0 {
+					section(tr(g.title), grouped[gi])
+				}
+			}
+			if len(otherIdx) > 0 {
+				section(tr("其他项"), otherIdx)
 			}
 
 			if len(extraSeen) > 0 {
-				a.settingsCap(c, tr("按当前内容出现的项"), nil)
-				a.settingsCard(c, func() {
+				a.settingsCap(tr("按当前内容出现的项"), nil)
+				a.settingsCard(func() {
 					for pos, label := range extraSeen {
 						if pos > 0 {
-							a.settingsRowSep(c)
+							a.settingsRowSep()
 						}
-						on := !st.hidden[label]
-						if a.settingsSwitchRow(c, "menuseen:"+label, tr(label), "", &on) {
-							a.setMenuItemHidden(label, !on)
-						}
+						on := ui.NewSignal(!st.hidden[label])
+						a.settingsSwitchRow(tr(label), "", on, func(v bool) {
+							a.setMenuItemHidden(label, !v)
+							bumpRev(rev)
+						})
 					}
 				})
 			}
 		})
 
-		a.menuPreviewColumn(c, t, st, grouped)
+		a.menuPreviewColumn(st, grouped, rev)
 	})
 }
 
@@ -225,44 +218,44 @@ func menuIndexOf(list []string, label string) int {
 	return -1
 }
 
-func (a *App) menuConfigRow(c *ui.Context, t *ui.Theme, label string, i int) {
-	st := a.menuCfg()
-	row := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14, 7, 10).MinHeight(38)
-	if row.Hovered() {
-		row.Background(t.SurfaceHover)
+func (a *App) menuConfigRow(label string, i int, hidden bool, rev *ui.Signal[int]) {
+	set := func(hide bool) {
+		a.setMenuItemHidden(label, hide)
+		bumpRev(rev)
 	}
-	row.Drag(menuDrag{from: i})
-	if d, over := ui.DragOver[menuDrag](row); over && d.from != i {
-		row.Background(t.Accent.Alpha(0.15))
-	}
-	if d, ok := ui.Drop[menuDrag](row); ok && d.from != i {
-		a.menuMoveEntry(d.from, i)
-	}
+	over := ui.NewSignal(false)
+	tint := accentTint(0.15)
+	row := ui.Row().Drag(menuDrag{from: i}).
+		OnDragOver(func(d menuDrag, in bool) { over.Set(in && d.from != i) }).
+		OnDrop(func(d menuDrag, _ ui.Point) {
+			over.Set(false)
+			if d.from != i {
+				a.menuMoveEntry(d.from, i)
+				bumpRev(rev)
+			}
+		})
+	row.Style(s.Align(s.Center), s.Gap(8), s.Padding(7, 14, 7, 10), s.MinHeight(38),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+		s.Dynamic(func() s.Attr {
+			if over.Get() {
+				return s.Background(tint)
+			}
+			return s.Of()
+		}))
 	row.Children(func() {
-		at := ui.ButtonBase(c.Key(fmt.Sprintf("menudrag%d", i))).Size(18, 24).Shrink(0).Radius(4).
-			Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorGrab).
-			Label(trf("拖动第 %d 项", i+1)).Tooltip(tr("拖动排序"))
-		at.Drag(menuDrag{from: i})
-		at.Children(func() {
-			ui.Icon(c, icons.Get("grip-vertical")).FontSize(13).TextColor(t.TextMuted)
+		grip := ui.ButtonBase().Label(trf("拖动第 %d 项", i+1)).Tooltip(tr("拖动排序")).Drag(menuDrag{from: i})
+		grip.Style(s.Width(18), s.Height(24), s.NoShrink(true), s.Radius(4), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorGrab))
+		grip.Children(func() {
+			ui.Icon(icons.Get("grip-vertical")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 		})
 
-		on := !st.hidden[label]
-		changed := false
-		lbl := ui.Text(c, tr(label)).FontSize(settingsRowLabel).Grow(1)
-		if !on {
-			lbl.TextColor(t.TextMuted)
+		lbl := ui.Text(tr(label)).OnClick(func() { set(!hidden) })
+		lbl.Style(s.FontSize(settingsRowLabel), s.Grow(1), s.Cursor(s.CursorPointer))
+		if hidden {
+			lbl.Style(s.TextColor(s.Palette.TextMuted))
 		}
-		if lbl.Cursor(ui.CursorPointer).Clicked() {
-			on = !on
-			changed = true
-		}
-		if ui.Switch(c.Key("menutoggle:"+label), &on).Label(tr(label)).Changed() {
-			changed = true
-		}
-		if changed {
-			a.setMenuItemHidden(label, !on)
-		}
+		on := ui.NewSignal(!hidden)
+		ui.Switch(on, "").Label(tr(label)).OnChange(func() { set(!on.Peek()) })
 	})
 }
 
@@ -274,11 +267,17 @@ func isMenuRevealVariant(label string) bool {
 	return false
 }
 
-func (a *App) menuPreviewColumn(c *ui.Context, t *ui.Theme, st *itemMenuConfigState, grouped [][]int) {
+func (a *App) menuPreviewColumn(st *itemMenuConfigState, grouped [][]int, rev *ui.Signal[int]) {
+	c := ui.Current()
 	reveal := revealKey()
-	ui.Column(c).Width(188).Shrink(0).Gap(6).Children(func() {
-		a.settingsCap(c, tr("右键菜单预览"), nil)
-		ui.Column(c).Background(t.Surface).BorderWidth(1).BorderColor(t.Border).Radius(8).Padding(5).Gap(1).Children(func() {
+	divider := func() {
+		ui.Box().Style(s.Padding(2, 2)).Children(func() {
+			ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
+		})
+	}
+	ui.Column().Style(s.Width(188), s.NoShrink(true), s.Gap(6)).Children(func() {
+		a.settingsCap(tr("右键菜单预览"), nil)
+		ui.Column().Style(s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Padding(5), s.Gap(1)).Children(func() {
 			wrote := false
 			limits := []int{5, 4, 3}
 			for gi := 0; gi < len(limits) && gi < len(grouped); gi++ {
@@ -303,21 +302,19 @@ func (a *App) menuPreviewColumn(c *ui.Context, t *ui.Theme, st *itemMenuConfigSt
 					continue
 				}
 				if wrote {
-					ui.Box(c).Padding(2, 2).Children(func() {
-						ui.Box(c).Height(1).Background(t.Border)
-					})
+					divider()
 				}
 				wrote = true
 				for _, label := range visible {
 					hi := label == reveal
-					item := ui.Row(c).Padding(2, 8).Radius(4).AlignItems(ui.Center)
+					item := ui.Row().Style(s.Padding(2, 8), s.Radius(4), s.Align(s.Center))
 					if hi {
-						item.Background(t.Accent)
+						item.Style(s.Background(s.Palette.Accent))
 					}
 					item.Children(func() {
-						txt := ui.Text(c, tr(label)).FontSize(12).MaxLines(1).Ellipsis("…")
+						txt := ui.Text(tr(label)).Style(s.FontSize(12), s.MaxLines(1), s.Ellipsis("…"))
 						if hi {
-							txt.TextColor(t.AccentText)
+							txt.Style(s.TextColor(func() s.Color { return c.Theme().AccentText }))
 						}
 					})
 				}
@@ -334,23 +331,22 @@ func (a *App) menuPreviewColumn(c *ui.Context, t *ui.Theme, st *itemMenuConfigSt
 			}
 			if len(subGroups) > 0 {
 				if wrote {
-					ui.Box(c).Padding(2, 2).Children(func() {
-						ui.Box(c).Height(1).Background(t.Border)
-					})
+					divider()
 				}
 				for _, name := range subGroups {
-					ui.Row(c).Padding(2, 8).Radius(4).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, tr(name)).FontSize(12).MaxLines(1).Ellipsis("…").Grow(1).Label(tr(name) + " ›")
-						ui.Text(c, "›").FontSize(12).TextColor(t.TextMuted).Shrink(0)
+					ui.Row().Style(s.Padding(2, 8), s.Radius(4), s.Align(s.Center)).Children(func() {
+						ui.Text(tr(name)).Label(tr(name)+" ›").Style(s.FontSize(12), s.MaxLines(1), s.Ellipsis("…"), s.Grow(1))
+						ui.Text("›").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					})
 				}
 			}
 		})
 
-		ui.Row(c).Padding(4, 0, 0, 0).Children(func() {
-			if ui.Button(c, tr("恢复默认")).FontSize(settingsRowLabel).Clicked() {
+		ui.Row().Style(s.Padding(4, 0, 0, 0)).Children(func() {
+			ui.Button(tr("恢复默认")).OnClick(func() {
 				a.resetItemMenu()
-			}
+				bumpRev(rev)
+			}).Style(s.FontSize(settingsRowLabel))
 		})
 	})
 }

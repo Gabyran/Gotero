@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/pdfapi"
 )
 
@@ -23,14 +22,17 @@ func TestFlowReaderFindOnOpen(t *testing.T) {
 	r := flowReaderOpts(t, data, "application/epub+zip", nil, func(o *flowOptions) {
 		o.Find = "aguja"
 	})
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && !r.searchDone() {
+	for time.Now().Before(deadline) {
 		tt.Frame()
+		n, _ := r.hitCount()
+		if r.searchDone() && n > 0 && r.currentPos().Chapter == 1 && r.layout != nil && r.jump == nil {
+			break
+		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	tt.Frame()
-	settle(tt, 2)
+	flowSettle(tt, 3)
 	n, idx := r.hitCount()
 	if n != 1 || idx != 0 {
 		t.Fatalf("hits = %d idx = %d", n, idx)
@@ -43,7 +45,7 @@ func TestFlowReaderFindOnOpen(t *testing.T) {
 	if pos.Chapter != 1 {
 		t.Fatalf("position = %+v, hit = %+v", pos, hits[0])
 	}
-	top := r.blockTop(hits[0].Block) - r.scroll.Y
+	top := r.blockTop(hits[0].Block) - r.scroll.Y()
 	if top < 0 || top > r.listRect.H {
 		t.Fatalf("first hit is off screen: top = %v, viewport = %v", top, r.listRect.H)
 	}
@@ -56,7 +58,7 @@ func TestNativeReaderFindOnOpen(t *testing.T) {
 	}
 	r := newNativeReader(doc, nativeOptions{Key: "ATT00002", Title: "find.pdf", Find: "Chapter 2"})
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 4)
 	if len(r.hits) == 0 {
 		t.Fatal("no hits after opening")

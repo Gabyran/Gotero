@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/reader"
 )
@@ -79,7 +80,7 @@ func (a *App) reloadAnnotColors() {
 			tab.flow.loadAnnotations()
 		}
 	}
-	a.invalidate()
+	a.prefsChanged()
 }
 
 func (r *nativeReader) annotColors() []reader.AnnotColor { return annotColorsFromPref(r.opts.Pref) }
@@ -200,12 +201,17 @@ func annotColorMenuItem(m *ui.Menu, list []reader.AnnotColor, value, name string
 	it := m.Item(annotColorMenuLabel(list, value, name))
 	name = annotColorShown(name)
 	it.Content(func(content ui.MenuItemContent) {
-		c := content.Context
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(10, 10).Radius(5).Background(ui.Hex(annotColorHexOf(list, value))).Label("颜色圆点 " + name)
-			ui.Text(c, name).TextColor(content.Text)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Hex(annotColorHexOf(list, value)))).
+				Label("颜色圆点 " + name)
+			ui.Text(name)
 			if !annotColorInPalette(list, value) {
-				ui.Text(c, value).TextColor(content.Muted)
+				ui.Text(value).Style(s.TextColor(func() s.Color {
+					if content.Highlighted.Get() {
+						return s.Palette.AccentText
+					}
+					return s.Palette.TextMuted
+				}))
 			}
 		})
 	})

@@ -20,9 +20,7 @@ func (a *App) startTranslators() {
 		}
 		a.onMainReady(func() {
 			a.setTranslatorRepo(repo)
-			if a.settingsWin != nil {
-				a.settingsWin.Invalidate()
-			}
+			a.prefsChanged()
 			close(a.repoReady)
 		})
 	})

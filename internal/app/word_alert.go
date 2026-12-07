@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,8 +37,8 @@ func (a *App) wordShowAlert(err error) {
 	}
 	content := wordAlertFor(err)
 	var win *mygo.Window
-	win = a.wordDlgWindow(content.title, 440, 190, func(c *ui.Context) {
-		wordAlertView(c, content, func() { win.Close() })
+	win = a.wordDlgWindow(content.title, 440, 190, func() {
+		wordAlertView(content, func() { win.Close() })
 	})
 	win.OnClosed(func() { a.word.alert.Store(false) })
 	mygo.App.Focus()
@@ -45,31 +46,26 @@ func (a *App) wordShowAlert(err error) {
 	win.Focus()
 }
 
-func wordAlertView(c *ui.Context, content wordAlertContent, onClose func()) {
-	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Surface).Children(func() {
-		wordDlgHeader(c, content.title)
-		ui.Column(c).Grow(1).Padding(16, 20).Gap(6).Children(func() {
-			ui.Text(c, content.body).FontSize(12)
+func wordAlertView(content wordAlertContent, onClose func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
+		wordDlgHeader(content.title)
+		ui.Column().Style(s.Grow(1), s.Padding(16, 20), s.Gap(6)).Children(func() {
+			ui.Text(content.body).Style(s.FontSize(12))
 			if content.detail != "" {
-				ui.Text(c, content.detail).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(content.detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 		})
-		ui.Row(c).Height(52).Shrink(0).AlignItems(ui.Center).Padding(0, 20).Gap(8).Children(func() {
-			ui.Spacer(c)
+		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 20), s.Gap(8)).Children(func() {
+			ui.Spacer()
 			if content.settings {
-				if ui.Button(c.Key("word-alert-close"), "知道了").Clicked() {
-					onClose()
-				}
-				if ui.PrimaryButton(c.Key("word-alert-settings"), "打开系统设置").Clicked() {
+				ui.Button("知道了").OnClick(onClose)
+				ui.PrimaryButton("打开系统设置").OnClick(func() {
 					mygo.Shell.OpenExternal(wordAutomationSettingsURL)
 					onClose()
-				}
+				})
 				return
 			}
-			if ui.PrimaryButton(c.Key("word-alert-close"), "知道了").Clicked() {
-				onClose()
-			}
+			ui.PrimaryButton("知道了").OnClick(onClose)
 		})
 	})
 }

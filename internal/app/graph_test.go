@@ -178,6 +178,7 @@ func TestGraphOpenFromMenuAndPalette(t *testing.T) {
 		t.Fatalf("menu lacks the graph item: %v", f.tt.Menu())
 	}
 	f.click("查看关系图谱")
+	drainV1UI(f.a)
 	f.tt.Frame()
 	if !f.a.graph.open {
 		t.Fatal("graph did not open")
@@ -204,7 +205,7 @@ func TestGraphOpenFromMenuAndPalette(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no graph command")
 	}
-	f.a.detail = nil
+	f.a.sig().detail.Set(nil)
 	f.a.selectItem(f.a.index[a])
 	cmd.Run()
 	if !f.a.graph.open || f.a.graph.root != a {
@@ -234,13 +235,33 @@ func TestGraphClickSelectsNode(t *testing.T) {
 		t.Fatalf("no node %d", b)
 	}
 	x, y := f.a.graphScreen(f.a.graph.nodes[i])
-	f.tt.ClickAt(x, y)
+	f.tt.ClickAt(ui.Point{X: x, Y: y})
+	drainV1UI(f.a)
 	f.tt.Frame()
 	if f.a.graph.sel != b {
 		t.Fatalf("selected %d, want %d", f.a.graph.sel, b)
 	}
-	if f.a.selID != b {
-		t.Fatalf("library selected %d, want %d", f.a.selID, b)
+	if f.a.sig().selID.Peek() != b {
+		t.Fatalf("library selected %d, want %d", f.a.sig().selID.Peek(), b)
+	}
+}
+
+func TestGraphPointerCancelDoesNotSelectNode(t *testing.T) {
+	f, a, b, _, _ := graphFixture(t)
+	f.a.openGraph(a)
+	f.tt.Frame()
+	f.tt.Frame()
+	i := f.a.graphIndex(b)
+	if i < 0 {
+		t.Fatalf("no node %d", b)
+	}
+	x, y := f.a.graphScreen(f.a.graph.nodes[i])
+	f.tt.Press(ui.Point{X: x, Y: y}, 0)
+	f.tt.CancelPress()
+	drainV1UI(f.a)
+	f.tt.Frame()
+	if f.a.graph.sel != a {
+		t.Fatalf("PointerCancel selected %d, want %d", f.a.graph.sel, a)
 	}
 }
 
@@ -254,7 +275,7 @@ func TestGraphWheelZoomsAndDragPans(t *testing.T) {
 		t.Fatal("the graph never drew")
 	}
 	zoom := f.a.graph.zoom
-	f.tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, 120)
+	f.tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 120, false, 0)
 	f.tt.Frame()
 	if f.a.graph.zoom >= zoom {
 		t.Fatalf("wheel did not zoom: %.3f -> %.3f", zoom, f.a.graph.zoom)
@@ -264,11 +285,11 @@ func TestGraphWheelZoomsAndDragPans(t *testing.T) {
 	}
 	panX, panY := f.a.graph.panX, f.a.graph.panY
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	f.tt.Press(cx, cy)
+	f.tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	for i := 1; i <= 5; i++ {
-		f.tt.Move(cx+float32(i)*12, cy+float32(i)*8)
+		f.tt.MoveTo(ui.Point{X: cx + float32(i)*12, Y: cy + float32(i)*8})
 	}
-	f.tt.Release(cx+60, cy+40)
+	f.tt.Release(ui.Point{X: cx + 60, Y: cy + 40})
 	f.tt.Frame()
 	if f.a.graph.panX == panX && f.a.graph.panY == panY {
 		t.Fatalf("drag did not pan: %+.2f %+.2f", f.a.graph.panX, f.a.graph.panY)
@@ -282,7 +303,7 @@ func TestGraphHoverShowsTitle(t *testing.T) {
 	f.tt.Frame()
 	i := f.a.graphIndex(b)
 	x, y := f.a.graphScreen(f.a.graph.nodes[i])
-	f.tt.Move(x, y)
+	f.tt.MoveTo(ui.Point{X: x, Y: y})
 	f.tt.Frame()
 	if f.a.graph.hover != i {
 		t.Fatalf("hover %d, want %d", f.a.graph.hover, i)
@@ -299,14 +320,9 @@ func TestGraphInputDoubleClickOpens(t *testing.T) {
 	}
 	r := f.a.graph.drawn
 	x, y := f.a.graphScreen(f.a.graph.nodes[i])
-	in := f.a.graphInput(nil)
 	lx, ly := x-r.X, y-r.Y
-	if !in(ui.InputEvent{Kind: ui.InputPointerDown, Button: 0, X: lx, Y: ly}) {
-		t.Fatal("press not taken")
-	}
-	if !in(ui.InputEvent{Kind: ui.InputPointerUp, Button: 0, X: lx, Y: ly, Clicks: 2}) {
-		t.Fatal("release not taken")
-	}
+	f.a.graphPointer(ui.PointerEvent{Kind: ui.PointerPress, Button: 0, X: lx, Y: ly})
+	f.a.graphPointer(ui.PointerEvent{Kind: ui.PointerRelease, Button: 0, X: lx, Y: ly, Clicks: 2})
 	if f.a.graph.sel != b {
 		t.Fatalf("selected %d, want %d", f.a.graph.sel, b)
 	}

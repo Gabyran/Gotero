@@ -26,7 +26,7 @@ func saveP7WP1Shot(t *testing.T, tt *ui.Tester, name string) {
 
 func p7WP1RealReader(t *testing.T) (*App, *nativeReader, *ui.Tester) {
 	t.Helper()
-	a, ids := tabsApp(t, 1)
+	a, ids := rdTabsApp(t, 1)
 	st := a.st
 	var opened *nativeReader
 	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
@@ -55,7 +55,7 @@ func p7WP1RealReader(t *testing.T) (*App, *nativeReader, *ui.Tester) {
 		opened = r
 		return r, nil
 	}
-	tt := ui.NewTester(a.rootView, 1280, 800)
+	tt := newV1Tester(t, a.rootView, 1280, 800)
 	a.openTab(ids[0])
 	settle(tt, 12)
 	if opened == nil {
@@ -156,6 +156,7 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 	}
 	r.query = "the"
 	r.runSearch()
+	r.changed()
 	settle(tt, 3)
 	wantMatch := fmt.Sprintf("第 %d 处，共 %d 处", r.hitIdx+1, len(r.hits))
 	if len(r.hits) == 0 || !tt.HasText(wantMatch) {
@@ -165,6 +166,7 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 
 	r.query = "zzzznotfound999"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 	if !tt.HasText("没找到") {
 		t.Fatalf("not-found text missing in %v", tt.Texts())

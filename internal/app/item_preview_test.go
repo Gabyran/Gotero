@@ -44,7 +44,7 @@ func newPreviewLib(t *testing.T, w, h, pdfs int) *previewLib {
 	ctx := context.Background()
 	put := func(typ sync.ObjectType, key string, data map[string]any) {
 		t.Helper()
-		if err := st.PutObject(ctx, testLib, typ, &sync.Object{Key: key, Version: 3, Synced: true, Data: data}); err != nil {
+		if err := st.PutObject(ctx, wp2bTestLib, typ, &sync.Object{Key: key, Version: 3, Synced: true, Data: data}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -77,11 +77,12 @@ func newPreviewLib(t *testing.T, w, h, pdfs int) *previewLib {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
-	a.load()
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
 	a.imp.reveal = func(string) {}
 	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return nil, nil }
-	out.a, out.tt = a, ui.NewTester(a.view, w, h)
+	wp2bInitApp(a)
+	out.a = a
+	out.tt = newV1Tester(t, func() { wp2bHarnessView(a) }, float32(w), float32(h))
 	ids := map[string]int64{}
 	r, err := st.Query(`SELECT id, key FROM items`)
 	if err != nil {
@@ -99,7 +100,7 @@ func newPreviewLib(t *testing.T, w, h, pdfs int) *previewLib {
 }
 
 func selectItemID(a *App, id int64) bool {
-	for i, row := range a.items {
+	for i, row := range a.sig().items.Peek() {
 		if row.ID == id {
 			a.selectItem(i)
 			return true
@@ -114,16 +115,12 @@ func TestAttachmentPreviewShownAndOpened(t *testing.T) {
 	p := f.pdf[0]
 	var opened int64
 	a.openNative = func(id int64) { opened = id }
-	for range 3 {
-		tt.Frame()
-	}
+	tt.Frame()
 	if !selectItemID(a, p.item) {
 		t.Fatalf("item %d not in the list", p.item)
 	}
-	for range 3 {
-		tt.Frame()
-	}
-	if best, ct := a.bestAttachment(a.detail); best != p.att || ct != "application/pdf" {
+	tt.Frame()
+	if best, ct := a.bestAttachment(a.sig().detail.Peek()); best != p.att || ct != "application/pdf" {
 		t.Fatalf("best %d %q, want %d pdf", best, ct, p.att)
 	}
 	if r, ok := tt.Find("跳到附件"); ok && r.W > 0 {
@@ -131,10 +128,7 @@ func TestAttachmentPreviewShownAndOpened(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a.settle()
-	for range 3 {
-		tt.Frame()
-	}
+	wp2bSettle(a, tt, 3)
 	a.att.mu.Lock()
 	drawn := a.att.drawn
 	a.att.mu.Unlock()
@@ -148,15 +142,10 @@ func TestAttachmentPreviewShownAndOpened(t *testing.T) {
 	if pv.H > attSectionPreviewH+1 {
 		t.Fatalf("preview height %+v over %d", pv, attSectionPreviewH)
 	}
-	if err := tt.Click("附件预览"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("附件预览"); err != nil {
-		t.Fatal(err)
-	}
-	for range 3 {
-		tt.Frame()
-	}
+	pt := ui.Point{X: pv.X + pv.W/2, Y: pv.Y + pv.H/2}
+	tt.ClickCount(pt, 1)
+	tt.ClickCount(pt, 2)
+	tt.Frame()
 	if opened != p.att {
 		t.Fatalf("opened %d, want %d", opened, p.att)
 	}
@@ -172,9 +161,8 @@ func TestAttachmentPreviewHeap(t *testing.T) {
 		a, tt := f.a, f.tt
 		atts := f.pdf
 		a.shut[secAttachments] = !preview
-		for range 3 {
-			tt.Frame()
-		}
+		a.paneOpenSig(secAttachments).Set(preview)
+		tt.Frame()
 		for i, att := range atts {
 			if i%4 == 0 {
 				runtime.GC()
@@ -183,22 +171,15 @@ func TestAttachmentPreviewHeap(t *testing.T) {
 			if !selectItemID(a, att.item) {
 				t.Fatalf("item %d not in the list", att.item)
 			}
-			for range 2 {
-				tt.Frame()
-			}
+			tt.Frame()
 			if preview {
 				if err := tt.Click("跳到附件"); err != nil {
 					t.Fatalf("nav: %v", err)
 				}
 			}
-			for range 2 {
-				tt.Frame()
-			}
-		}
-		a.settle()
-		for range 3 {
 			tt.Frame()
 		}
+		wp2bSettle(a, tt, 2)
 		runtime.GC()
 		debug.FreeOSMemory()
 		runtime.ReadMemStats(&ms)

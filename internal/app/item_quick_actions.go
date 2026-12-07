@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -117,62 +118,74 @@ func (a *App) setQuickAction(key string, on bool) {
 	if err := a.st.SetPref(prefQuickActions, value); err != nil {
 		a.setStatus(err.Error())
 	}
-	a.invalidate()
+	a.prefsChanged()
 }
 
-func (a *App) quickActionRow(c *ui.Context, t *ui.Theme, id int64) {
-	shown := a.quickActionEnabled()
-	if len(shown) == 0 {
-		return
-	}
-	on := map[string]bool{}
-	for _, k := range shown {
-		on[k] = true
-	}
-	m := margin(t)
-	hasFile := a.best[id] != "" || a.filePathOfID(id) != ""
-	url := a.onlineURLFor(id)
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Margin(10, 0, 0, -6).Children(func() {
-		for _, d := range quickActionDefs {
-			if !on[d.Key] {
-				continue
-			}
-			switch d.Key {
-			case "open":
-				if !hasFile {
-					continue
-				}
-			case "graph":
-				if !a.graphOn() {
-					continue
-				}
-			case "online":
-				if url == "" {
-					continue
-				}
-			}
-			b := ui.ButtonBase(c.Key("qa:"+d.Key)).Size(28, 26).Shrink(0).Radius(6).
-				Justify(ui.Center).AlignItems(ui.Center).Label(tr(d.Label)).Tooltip(tr(d.Tip))
-			iconCol := t.TextMuted
-			hovered := b.Hovered()
-			if hovered {
-				b.Background(m.Fill)
-				iconCol = t.Text
-			}
-			hoverFade(b, hovered)
-			b.Children(func() {
-				ui.Icon(c, icons.Get(d.Icon)).FontSize(15).TextColor(iconCol)
-			})
-			if d.Key == "collection" {
-				b.PopoverMenu(func(m *ui.Menu) { a.addToCollMenu(m, a.topIDs([]int64{id})) })
-				continue
-			}
-			if b.Clicked() {
-				key := d.Key
-				a.afterBuild(func() { a.runQuickAction(key, id) })
-			}
+func (a *App) quickActionRow(id int64) {
+	ui.Dynamic(func() {
+		a.sig().prefsRev.Get()
+		a.sig().detail.Get()
+		shown := a.quickActionEnabled()
+		if len(shown) == 0 {
+			return
 		}
+		on := map[string]bool{}
+		for _, k := range shown {
+			on[k] = true
+		}
+		hasFile := a.best[id] != "" || a.filePathOfID(id) != ""
+		url := a.wp2bOnlineURLFor(id)
+		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.Margin(10, 0, 0, -6)).Children(func() {
+			for _, d := range quickActionDefs {
+				d := d
+				if !on[d.Key] {
+					continue
+				}
+				switch d.Key {
+				case "open":
+					if !hasFile {
+						continue
+					}
+				case "graph":
+					if !a.graphOn() {
+						continue
+					}
+				case "online":
+					if url == "" {
+						continue
+					}
+				}
+				b := ui.ButtonBase().Key("qa:"+d.Key).
+					Style(s.Width(28), s.Height(26), s.NoShrink(true), s.Radius(6),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.TextColor(s.Palette.TextMuted),
+						hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text))).
+					Label(tr(d.Label)).Tooltip(tr(d.Tip))
+				b.Children(func() {
+					ui.Icon(icons.Get(d.Icon)).Style(s.FontSize(15))
+				})
+				if d.Key == "collection" {
+					b.PopoverMenu(func(m *ui.Menu) { a.addToCollMenu(m, a.wp2bTopIDs([]int64{id})) })
+					continue
+				}
+				b.OnClick(func() { a.runQuickAction(d.Key, id) })
+			}
+		})
 	})
+}
+
+func (a *App) wp2bOnlineURLFor(id int64) string {
+	if u := a.onlineURLFor(id); u != "" {
+		return u
+	}
+	d := a.currentDetail(id)
+	if d == nil {
+		return ""
+	}
+	if u := wp2bOpenableFieldLink("url", fieldValue(d.Fields, "url")); u != "" {
+		return u
+	}
+	return wp2bOpenableFieldLink("DOI", fieldValue(d.Fields, "DOI"))
 }
 
 func (a *App) filePathOfID(id int64) string {
@@ -180,7 +193,7 @@ func (a *App) filePathOfID(id int64) string {
 		return ""
 	}
 	if first, err := a.st.FirstAttachment(id); err == nil && first != 0 {
-		if p, err := a.filePathOf(first); err == nil {
+		if p, err := a.wp2bFilePathOf(first); err == nil {
 			return p
 		}
 	}
@@ -196,12 +209,14 @@ func (a *App) runQuickAction(key string, id int64) {
 	case "cite":
 		a.copyCitation(false)
 	case "tag":
-		a.setPaneOpen(secTags, true)
+		a.expandPaneSection(secTags, nil)
 		a.beginEdit("t:+", "")
 	case "graph":
 		a.openGraph(id)
 	case "online":
 		a.openOnline(id)
+		if len(sectionIcons) == 0 {
+			a.openExternalURL(a.wp2bOnlineURLFor(id))
+		}
 	}
-	a.invalidate()
 }

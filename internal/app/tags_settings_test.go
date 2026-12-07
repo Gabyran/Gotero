@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 )
@@ -13,7 +14,12 @@ func tagsSettingsTester(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	a, _ := tagsFixtureApp(t)
 	a.set.pane = paneTags
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(a.settingsTags)
+		})
+	}, 760, 760)
 	tt.Frame()
 	return a, tt
 }
@@ -146,8 +152,8 @@ func TestTagPanelPrefsSurviveReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	again := &App{dir: a.dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: a.plugins}
-	again.load()
+	again := &App{dir: a.dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: a.plugins}
+	wp2bInitApp(again)
 	if again.srch.tp.nest || again.srch.tp.sep != ">" || again.srch.tp.order != tagSortRecent {
 		t.Fatalf("reloaded panel %+v", again.srch.tp)
 	}
@@ -166,6 +172,7 @@ func TestTagPinsFollowRenameMergeAndDelete(t *testing.T) {
 	}
 	a.tagMergeOpen("小说/中国")
 	a.srch.tp.merge.text = "小说/拉美"
+	a.srch.tp.merge.sig().text.Set("小说/拉美")
 	a.tagMergeApply()
 	if !a.tagPinned("小说/拉美") || a.tagPinned("小说/中国") {
 		t.Fatalf("pin not merged: %v", a.srch.tp.pinned)

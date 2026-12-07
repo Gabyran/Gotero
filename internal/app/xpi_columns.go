@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/xpi"
 )
@@ -27,6 +28,14 @@ type xpiColumnState struct {
 	inflight map[string]map[int64]bool
 	waiting  bool
 	fetch    func(context.Context, string, string, []int64) (map[int64]string, error)
+	rev      *ui.Signal[int]
+}
+
+func (st *xpiColumnState) sig() *ui.Signal[int] {
+	if st.rev == nil {
+		st.rev = ui.NewSignal(0)
+	}
+	return st.rev
 }
 
 func xcolsColumnID(pluginID, dataKey string) string {
@@ -121,9 +130,8 @@ func (a *App) xcolsDrop() {
 	a.xpiCols.defs, a.xpiCols.vals = nil, nil
 	a.xpiCols.pending, a.xpiCols.inflight = nil, nil
 	a.tblCols = a.visibleColumns()
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.columnsChanged()
+	bumpRev(a.xpiCols.sig())
 	a.viewMenuChanged()
 }
 
@@ -144,9 +152,8 @@ func (a *App) xcolsSetDefs(defs []xpi.ColumnInfo) {
 		}
 	}
 	a.tblCols = a.visibleColumns()
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.columnsChanged()
+	bumpRev(a.xpiCols.sig())
 	a.viewMenuChanged()
 }
 
@@ -168,9 +175,7 @@ func (a *App) invalidatePluginValues(ids []int64) {
 			}
 		}
 	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(a.xpiCols.sig())
 }
 
 func (a *App) xcolsValue(colID string, id int64) (string, bool) {
@@ -178,19 +183,21 @@ func (a *App) xcolsValue(colID string, id int64) (string, bool) {
 	return v, ok
 }
 
-func (a *App) pluginCell(c *ui.Context, t *ui.Theme, id int64, col int, muted ui.Color) {
+func (a *App) pluginCell(_ *ui.Theme, id int64, col int, muted s.Color) {
 	if col < 0 || col >= len(a.tblCols) || !a.xcolsReady() {
 		return
 	}
 	colID := a.tblCols[col].ID
-	v, ok := a.xcolsValue(colID, id)
-	if !ok {
-		a.xcolsQueue(colID, id)
-		return
-	}
-	if v != "" {
-		ui.Text(c, v).TextColor(muted).SingleLine()
-	}
+	rev := a.xpiCols.sig()
+	ui.Text(func() string {
+		rev.Get()
+		v, ok := a.xcolsValue(colID, id)
+		if !ok {
+			a.xcolsQueue(colID, id)
+			return ""
+		}
+		return v
+	}).Style(s.TextColor(muted), s.SingleLine(true))
 }
 
 func (a *App) xcolsQueue(colID string, id int64) {
@@ -318,7 +325,5 @@ func (a *App) xcolsStore(colID string, ids []int64, vals map[int64]string) {
 			delete(a.xpiCols.inflight[colID], id)
 		}
 	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(a.xpiCols.sig())
 }

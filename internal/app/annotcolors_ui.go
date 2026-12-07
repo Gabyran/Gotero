@@ -3,7 +3,9 @@ package app
 import (
 	"fmt"
 	"slices"
+	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/nreader"
@@ -11,13 +13,55 @@ import (
 )
 
 type annotColorPick struct {
-	open  bool
-	keys  []string
-	title string
+	once    sync.Once
+	openSig *ui.Signal[bool]
+	rev     *ui.Signal[int]
+	open    bool
+	keys    []string
+	title   string
 }
 
-func annotColorDots(c *ui.Context, list []reader.AnnotColor, current string, size float32, label string, fold bool, edit func(), pick func(hex string)) {
-	t := c.Theme()
+func (st *annotColorPick) init() {
+	st.once.Do(func() {
+		st.openSig = ui.NewSignal(st.open)
+		st.rev = ui.NewSignal(0)
+	})
+}
+
+func (st *annotColorPick) show(keys []string, title string) {
+	st.init()
+	st.keys = keys
+	st.title = title
+	st.open = true
+	st.openSig.Set(true)
+	bumpRev(st.rev)
+}
+
+func (st *annotColorPick) hide() {
+	st.init()
+	st.open = false
+	st.keys = nil
+	st.openSig.Set(false)
+}
+
+var (
+	nativeColorPickMu sync.Mutex
+	nativeColorPicks  = map[*nativeReader]*annotColorPick{}
+)
+
+func nativeColorPickFor(r *nativeReader) *annotColorPick {
+	nativeColorPickMu.Lock()
+	defer nativeColorPickMu.Unlock()
+	p := nativeColorPicks[r]
+	if p == nil {
+		p = &annotColorPick{}
+		p.init()
+		nativeColorPicks[r] = p
+	}
+	return p
+}
+
+func annotColorDots(list []reader.AnnotColor, current string, size float32, label string, fold bool, edit func(), pick func(hex string)) {
 	head, rest := list, []reader.AnnotColor(nil)
 	if fold {
 		head, rest = annotColorsFold(list)
@@ -27,16 +71,19 @@ func annotColorDots(c *ui.Context, list []reader.AnnotColor, current string, siz
 	}
 	cur := annotColorHexOf(list, current)
 	for _, col := range head {
-		dot := ui.Box(c).Size(size, size).Radius(size / 2).Background(ui.Hex(col.Value)).Focusable().
-			Label(label + " " + col.Value).Tooltip(annotColorShown(col.Name))
+		col := col
+		bdW := float32(1)
+		bdCol := s.Palette.Border
 		if cur == col.Value {
-			dot.Border(2, t.Text)
-		} else {
-			dot.Border(1, t.Border)
+			bdW = 2
+			bdCol = s.Palette.Text
 		}
-		if dot.Clicked() {
+		ui.Box().Style(
+			s.Width(size), s.Height(size), s.Radius(size/2),
+			s.Background(s.Hex(col.Value)), s.BorderWidth(bdW), s.BorderColor(bdCol),
+		).Focusable().Label(label+" "+col.Value).Tooltip(annotColorShown(col.Name)).OnClick(func() {
 			pick(col.Value)
-		}
+		})
 	}
 	if len(rest) == 0 && (!fold || edit == nil) {
 		return
@@ -45,49 +92,41 @@ func annotColorDots(c *ui.Context, list []reader.AnnotColor, current string, siz
 	if len(rest) == 0 {
 		moreLabel, moreIcon = "颜色设置", "palette"
 	}
-	more := ui.ButtonBase(c).Size(size, size).Radius(size / 2).Label(moreLabel).Tooltip(moreLabel)
-	hovered := more.Hovered()
-	if hovered {
-		more.Background(t.SurfaceHover)
-	} else {
-		more.Background(t.SurfaceHover.Alpha(0.6))
-	}
-	hoverFade(more, hovered)
-	more.Children(func() {
-		ui.Icon(c, icons.Get(moreIcon)).FontSize(max(size*0.85, 9)).TextColor(t.TextMuted)
-	})
-	more.PopoverMenuButton(func(m *ui.Menu) {
+	ui.ButtonBase().Style(
+		s.Width(size), s.Height(size), s.Radius(size/2),
+		s.Background(s.Palette.SurfaceHover.Alpha(0.6)),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(moreLabel).Tooltip(moreLabel).Children(func() {
+		ui.Icon(icons.Get(moreIcon)).Style(s.FontSize(max(size*0.85, 9)), s.TextColor(s.Palette.TextMuted))
+	}).PopoverMenuButton(func(m *ui.Menu) {
 		if len(rest) > 0 {
 			for _, col := range list {
-				if annotColorMenuItem(m, list, col.Value, col.Name).Radio(cur == col.Value).Chosen() {
+				col := col
+				annotColorMenuItem(m, list, col.Value, col.Name).Radio(cur == col.Value).OnClick(func() {
 					pick(col.Value)
-				}
+				})
 			}
 		}
 		annotColorEditItem(m, len(rest) > 0, edit)
 	})
 }
 
-func annotCurrentColorButton(c *ui.Context, list []reader.AnnotColor, current, label string, edit func(), pick func(hex string)) {
-	t := c.Theme()
+func annotCurrentColorButton(list []reader.AnnotColor, current, label string, edit func(), pick func(hex string)) {
 	cur := annotColorHexOf(list, current)
 	name := annotColorLabel(list, cur)
-	b := ui.ButtonBase(c.Key("reader-current-color")).Padding(4, 6).Radius(6).Gap(4).AlignItems(ui.Center).
-		Label(label).Tooltip(label + "：" + name)
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Box(c).Size(14, 14).Radius(7).Background(ui.Hex(cur)).Border(1, t.Border)
-		ui.Icon(c, icons.Get("chevron-down")).FontSize(10).TextColor(t.TextMuted)
-	})
-	b.PopoverMenuButton(func(m *ui.Menu) {
+	ui.ButtonBase().Style(
+		s.Padding(4, 6), s.Radius(6), s.Gap(4), s.Align(s.Center),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(label).Tooltip(label + "：" + name).Children(func() {
+		ui.Box().Style(s.Width(14), s.Height(14), s.Radius(7),
+			s.Background(s.Hex(cur)), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+		ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+	}).PopoverMenuButton(func(m *ui.Menu) {
 		for _, col := range list {
-			if annotColorMenuItem(m, list, col.Value, col.Name).Radio(cur == col.Value).Chosen() {
+			col := col
+			annotColorMenuItem(m, list, col.Value, col.Name).Radio(cur == col.Value).OnClick(func() {
 				pick(col.Value)
-			}
+			})
 		}
 		annotColorEditItem(m, len(list) > 0, edit)
 	})
@@ -102,61 +141,56 @@ func annotColorEditItem(m *ui.Menu, sep bool, edit func()) {
 	}
 	it := m.Item(tr("编辑颜色…"))
 	it.Content(func(content ui.MenuItemContent) {
-		c := content.Context
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Get("palette")).FontSize(11).TextColor(content.Text)
-			ui.Text(c, tr("编辑颜色…")).TextColor(content.Text)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Icon(icons.Get("palette")).Style(s.FontSize(11))
+			ui.Text(tr("编辑颜色…"))
 		})
 	})
-	if it.Chosen() {
-		edit()
-	}
+	it.OnClick(edit)
 }
 
-func annotColorDialog(c *ui.Context, st *annotColorPick, list []reader.AnnotColor, current string, apply func(keys []string, hex string)) {
-	if !st.open {
-		return
-	}
-	t := c.Theme()
+func annotColorDialog(st *annotColorPick, list []reader.AnnotColor, current string, apply func(keys []string, hex string)) {
+	st.init()
 	cur := annotColorHexOf(list, current)
-	marginDialog(c, &st.open, 0.28, func(_, panel ui.Element) {
-		panel.Width(280).Padding(14).Radius(10).Background(t.Background).Border(1, t.Border).
-			Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.18))
+	marginDialog(st.openSig, 0.28, func(_, panel ui.Element) {
+		panel.Style(
+			s.Width(280), s.Padding(14), s.Radius(10),
+			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.18)}),
+		)
 		panel.Children(func() {
-			ui.Column(c).Gap(8).Children(func() {
-				ui.Text(c, st.title).FontSize(13).Bold()
-				ui.Column(c).Gap(1).Children(func() {
+			ui.Column().Style(s.Gap(8)).Children(func() {
+				ui.Text(func() string {
+					st.rev.Get()
+					return st.title
+				}).Style(s.FontSize(13), s.FontWeight(s.Bold))
+				ui.Column().Style(s.Gap(1)).Children(func() {
 					for _, col := range list {
-						row := ui.ButtonBase(c).Key("annot-color:"+col.Value).Padding(4, 6).Radius(6).
-							Label(tr("改成 ") + annotColorShown(col.Name))
-						hovered := row.Hovered()
-						if hovered {
-							row.Background(t.SurfaceHover)
-						}
-						hoverFade(row, hovered)
-						row.Children(func() {
-							ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(col.Value)).Border(1, t.Border)
-							ui.Text(c, annotColorShown(col.Name)).FontSize(12)
-							ui.Spacer(c)
-							if col.Value == cur {
-								ui.Icon(c, icons.Get("check")).FontSize(11).TextColor(t.Accent)
-							}
-							ui.Text(c, col.Value).FontSize(10).TextColor(t.TextMuted)
-						})
-						if row.Clicked() {
+						col := col
+						ui.ButtonBase().Style(
+							s.Padding(4, 6), s.Radius(6),
+							hoverFade(s.Background(s.Palette.SurfaceHover)),
+						).Label(tr("改成 ") + annotColorShown(col.Name)).OnClick(func() {
 							keys := st.keys
-							st.keys = nil
-							st.open = false
+							st.hide()
 							apply(keys, col.Value)
-						}
+						}).Children(func() {
+							ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6),
+								s.Background(s.Hex(col.Value)), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+							ui.Text(annotColorShown(col.Name)).Style(s.FontSize(12))
+							ui.Spacer()
+							if col.Value == cur {
+								ui.Icon(icons.Get("check")).Style(s.FontSize(11), s.TextColor(s.Palette.Accent))
+							}
+							ui.Text(col.Value).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+						})
 					}
 				})
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					ui.Spacer(c)
-					if ui.Button(c, "取消").Clicked() {
-						st.open = false
-						st.keys = nil
-					}
+				ui.Row().Style(s.Align(s.Center)).Children(func() {
+					ui.Spacer()
+					ui.Button(tr("取消")).OnClick(func() {
+						st.hide()
+					})
 				})
 			})
 		})
@@ -171,12 +205,12 @@ func (r *nativeReader) openAnnotColorDialog(keys []string) {
 	if len(keys) > 1 {
 		title = fmt.Sprintf("把选中的 %d 条批注改成", len(keys))
 	}
-	r.colorPick = annotColorPick{open: true, keys: keys, title: title}
+	nativeColorPickFor(r).show(keys, title)
 }
 
-func (r *nativeReader) annotColorPicker(c *ui.Context) {
+func (r *nativeReader) annotColorPicker() {
 	list := r.annotColors()
-	annotColorDialog(c, &r.colorPick, list, "", func(keys []string, hex string) {
+	annotColorDialog(nativeColorPickFor(r), list, "", func(keys []string, hex string) {
 		r.recolorAnnots(keys, hex)
 	})
 }
@@ -209,23 +243,24 @@ func (r *nativeReader) annotColorMenu(m *ui.Menu, a nreader.Annotation, targets 
 		list := r.annotColors()
 		cur := annotColorHexOf(list, a.Color)
 		for _, col := range list {
-			if annotColorMenuItem(sm, list, col.Value, col.Name).Radio(single && cur == col.Value).Chosen() {
+			col := col
+			annotColorMenuItem(sm, list, col.Value, col.Name).Radio(single && cur == col.Value).OnClick(func() {
 				r.recolorAnnots(keys, col.Value)
-			}
+			})
 		}
 		annotColorEditItem(sm, true, r.opts.EditColors)
 	})
 }
 
-func (r *nativeReader) cardColors(c *ui.Context, a nreader.Annotation, palette []reader.AnnotColor) {
+func (r *nativeReader) cardColors(a nreader.Annotation, palette []reader.AnnotColor) {
 	if !r.editable(a) && a.External {
 		return
 	}
 	if r.opts.ReadOnly || r.opts.Store == nil {
 		return
 	}
-	ui.Row(c).Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
-		annotColorDots(c, palette, a.Color, 14, "批注颜色", false, nil, func(hex string) {
+	ui.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+		annotColorDots(palette, a.Color, 14, "批注颜色", false, nil, func(hex string) {
 			keys := []string{a.Key}
 			if r.annotSel.has(a.Key) && len(r.annotSel.keys) > 1 {
 				keys = append([]string(nil), r.annotSel.keys...)
@@ -243,11 +278,11 @@ func (r *flowReader) openAnnotColorDialog(keys []string) {
 	if len(keys) > 1 {
 		title = fmt.Sprintf("把选中的 %d 条批注改成", len(keys))
 	}
-	r.colorPick = annotColorPick{open: true, keys: keys, title: title}
+	r.colorPick.show(keys, title)
 }
 
-func (r *flowReader) annotColorPicker(c *ui.Context) {
-	annotColorDialog(c, &r.colorPick, r.annotColors(), "", func(keys []string, hex string) {
+func (r *flowReader) annotColorPicker() {
+	annotColorDialog(&r.colorPick, r.annotColors(), "", func(keys []string, hex string) {
 		r.recolorAnnots(keys, hex)
 	})
 }
@@ -335,13 +370,14 @@ func (r *flowReader) annotColorMenu(sm *ui.Menu, targets []*flowAnnot) {
 	cur := annotColorHexOf(list, targets[0].Color)
 	sm.Submenu("颜色", func(sm2 *ui.Menu) {
 		for _, col := range list {
-			if annotColorMenuItem(sm2, list, col.Value, col.Name).Radio(len(targets) == 1 && cur == col.Value).Chosen() {
+			col := col
+			annotColorMenuItem(sm2, list, col.Value, col.Name).Radio(len(targets) == 1 && cur == col.Value).OnClick(func() {
 				keys := make([]string, 0, len(targets))
 				for _, a := range targets {
 					keys = append(keys, a.Key)
 				}
 				r.recolorAnnots(keys, col.Value)
-			}
+			})
 		}
 		annotColorEditItem(sm2, true, r.opts.EditColors)
 	})
@@ -381,29 +417,25 @@ func annotColorsInAnnots(list []reader.AnnotColor, colors []string) []string {
 	return out
 }
 
-func annotColorFilterChip(c *ui.Context, list []reader.AnnotColor, col string, on bool) ui.Element {
-	t := c.Theme()
-	if col == annotColorOther {
-		chip := ui.ButtonBase(c).Size(16, 16).Radius(8).Background(t.SurfaceHover).
-			Label("其他颜色").Tooltip("调色板以外的颜色")
-		chip.Children(func() {
-			ui.Icon(c, icons.Get("palette")).FontSize(9).TextColor(t.TextMuted)
-		})
-		if on {
-			chip.Border(2, t.Text)
-		} else {
-			chip.Border(1, t.Border)
-		}
-		return chip
-	}
-	dot := ui.ButtonBase(c).Size(16, 16).Radius(8).Background(ui.Hex(col)).
-		Label("筛选颜色 " + col).Tooltip(annotColorLabel(list, col))
+func annotColorFilterChip(list []reader.AnnotColor, col string, on bool) ui.Element {
+	bdW := float32(1)
+	bdCol := s.Palette.Border
 	if on {
-		dot.Border(2, t.Text)
-	} else {
-		dot.Border(1, t.Border)
+		bdW = 2
+		bdCol = s.Palette.Text
 	}
-	return dot
+	if col == annotColorOther {
+		return ui.ButtonBase().Style(
+			s.Width(16), s.Height(16), s.Radius(8),
+			s.Background(s.Palette.SurfaceHover), s.BorderWidth(bdW), s.BorderColor(bdCol),
+		).Label("其他颜色").Tooltip("调色板以外的颜色").Children(func() {
+			ui.Icon(icons.Get("palette")).Style(s.FontSize(9), s.TextColor(s.Palette.TextMuted))
+		})
+	}
+	return ui.ButtonBase().Style(
+		s.Width(16), s.Height(16), s.Radius(8),
+		s.Background(s.Hex(col)), s.BorderWidth(bdW), s.BorderColor(bdCol),
+	).Label("筛选颜色 " + col).Tooltip(annotColorLabel(list, col))
 }
 
 func (r *flowReader) flowFilterColors() []string {
@@ -414,28 +446,50 @@ func (r *flowReader) flowFilterColors() []string {
 	return annotColorsInAnnots(r.annotColors(), colors)
 }
 
-func (r *flowReader) flowAnnotFilterBar(c *ui.Context) {
-	colors := r.flowFilterColors()
-	if len(colors) <= 1 {
-		return
+var (
+	flowAnnotSelMu  sync.Mutex
+	flowAnnotSelRev = map[*flowReader]*ui.Signal[int]{}
+)
+
+func flowAnnotRevFor(r *flowReader) *ui.Signal[int] {
+	flowAnnotSelMu.Lock()
+	defer flowAnnotSelMu.Unlock()
+	rev := flowAnnotSelRev[r]
+	if rev == nil {
+		rev = ui.NewSignal(0)
+		flowAnnotSelRev[r] = rev
 	}
-	list := r.annotColors()
-	ui.Divider(c)
-	ui.Column(c).Padding(6, 10).Gap(4).Children(func() {
-		ui.Row(c).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
-			for _, col := range colors {
-				on := slices.Contains(r.annotSelColors, col)
-				chip := annotColorFilterChip(c, list, col, on)
-				if chip.Clicked() {
-					r.toggleFlowAnnotColor(col)
+	return rev
+}
+
+func (r *flowReader) flowAnnotFilterBar() {
+	rev := flowAnnotRevFor(r)
+	ui.Dynamic(func() {
+		rev.Get()
+		colors := r.flowFilterColors()
+		if len(colors) <= 1 {
+			return
+		}
+		list := r.annotColors()
+		ui.Divider()
+		ui.Column().Style(s.Padding(6, 10), s.Gap(4)).Children(func() {
+			ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {
+				for _, col := range colors {
+					col := col
+					on := slices.Contains(r.annotSelColors, col)
+					annotColorFilterChip(list, col, on).OnClick(func() {
+						r.toggleFlowAnnotColor(col)
+						bumpRev(rev)
+					})
 				}
-			}
-			if len(r.annotSelColors) > 0 {
-				ui.Spacer(c)
-				if ui.Button(c.Key("flow-annot-color-clear"), "清除").Clicked() {
-					r.annotSelColors = nil
+				if len(r.annotSelColors) > 0 {
+					ui.Spacer()
+					ui.Button("清除").OnClick(func() {
+						r.annotSelColors = nil
+						bumpRev(rev)
+					})
 				}
-			}
+			})
 		})
 	})
 }

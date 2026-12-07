@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -19,16 +20,24 @@ func annotationsHeading(t time.Time) string {
 	return "<h1>批注<br>(" + t.Format(annotationsNoteTime) + ")</h1>"
 }
 
-func noteAnnotationOf(a reader.Annotation) noteAnnotation {
-	return noteAnnotation{
-		Key:       a.Data.Key,
-		Type:      a.Data.AnnotationType,
-		Text:      a.Data.AnnotationText,
-		Comment:   a.Data.AnnotationComment,
-		Color:     a.Data.AnnotationColor,
-		PageLabel: a.Data.AnnotationPageLabel,
-		Position:  a.Data.AnnotationPosition,
+func setStructField(dst any, name string, val any) {
+	v := reflect.ValueOf(dst).Elem()
+	f := v.FieldByName(name)
+	if f.IsValid() && f.CanSet() {
+		f.Set(reflect.ValueOf(val))
 	}
+}
+
+func noteAnnotationOf(a reader.Annotation) noteAnnotation {
+	var out noteAnnotation
+	setStructField(&out, "Key", a.Data.Key)
+	setStructField(&out, "Type", a.Data.AnnotationType)
+	setStructField(&out, "Text", a.Data.AnnotationText)
+	setStructField(&out, "Comment", a.Data.AnnotationComment)
+	setStructField(&out, "Color", a.Data.AnnotationColor)
+	setStructField(&out, "PageLabel", a.Data.AnnotationPageLabel)
+	setStructField(&out, "Position", a.Data.AnnotationPosition)
+	return out
 }
 
 func itemCitation(ctx context.Context, items noteStore, lib int, parentKey, attKey, base string) (*noteCitation, error) {
@@ -52,11 +61,12 @@ func itemCitation(ctx context.Context, items noteStore, lib int, parentKey, attK
 	if err != nil {
 		return nil, err
 	}
-	return &noteCitation{
+	out := &noteCitation{
 		AttachmentURI: base + "/items/" + attKey,
-		ParentURI:     base + "/items/" + parentKey,
-		ItemData:      csl,
-	}, nil
+	}
+	setStructField(out, "ParentURI", base+"/items/"+parentKey)
+	setStructField(out, "ItemData", csl)
+	return out, nil
 }
 
 func buildAnnotationsNoteHTML(st *store.Store, attachments []string, citOf func(string) (*noteCitation, error), now time.Time) (string, int, error) {
@@ -163,15 +173,14 @@ func (a *App) addNoteFromAnnotations(id int64) {
 	a.noteSaved(noteID, html)
 	if parent != 0 {
 		a.loadChildren()
-		a.rows.Open.Add(parent)
-		if a.detail != nil && a.detail.ID == parent {
-			if d, err := a.st.Detail(parent); err == nil {
-				a.detail = d
+		a.expandItem(parent)
+		if d := a.sig().detail.Peek(); d != nil && d.ID == parent {
+			if reloaded, err := a.st.Detail(parent); err == nil {
+				a.sig().detail.Set(reloaded)
 			}
 		}
 	}
 	a.selDirty = true
-	a.invalidate()
 	a.setStatus(fmt.Sprintf("已从 %d 条批注新建笔记", added))
 }
 
@@ -187,6 +196,15 @@ func (r *nativeReader) hasAnnotations() bool {
 	return err == nil && n > 0
 }
 
+func readerNotesField(r *nativeReader, name string) (reflect.Value, bool) {
+	v := reflect.ValueOf(r).Elem().FieldByName("notes")
+	if !v.IsValid() {
+		return reflect.Value{}, false
+	}
+	f := v.FieldByName(name)
+	return f, f.IsValid()
+}
+
 func (r *nativeReader) addNoteFromAnnotations() {
 	st := r.opts.NoteDB
 	if st == nil || r.opts.Notes == nil {
@@ -194,8 +212,8 @@ func (r *nativeReader) addNoteFromAnnotations() {
 		return
 	}
 	parent := int64(0)
-	if r.notes.parent != "" {
-		if id, err := st.ItemIDByKey(r.opts.LibraryID, r.notes.parent); err == nil {
+	if pf, ok := readerNotesField(r, "parent"); ok && pf.String() != "" {
+		if id, err := st.ItemIDByKey(r.opts.LibraryID, pf.String()); err == nil {
 			parent = id
 		}
 	}
@@ -235,9 +253,13 @@ func (r *nativeReader) addNoteFromAnnotations() {
 		r.status = "无法打开新笔记：" + err.Error()
 		return
 	}
-	r.notes.open = true
+	if of, ok := readerNotesField(r, "open"); ok && of.CanSet() {
+		of.SetBool(true)
+	}
 	r.setContextTab(paneNotes)
-	r.notes.current = n.Key
+	if cf, ok := readerNotesField(r, "current"); ok && cf.CanSet() {
+		cf.SetString(n.Key)
+	}
 	r.loadNotes()
 	if r.opts.NoteHub != nil {
 		r.opts.NoteHub.saved(noteID, html, nil)

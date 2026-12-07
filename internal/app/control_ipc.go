@@ -145,8 +145,9 @@ func (a *App) applyOpsChanges(cs ops.ChangeSet) {
 			return
 		}
 		if cs.LibraryDirty || len(cs.ItemKeys) > 0 || len(cs.CollectionKeys) > 0 || len(cs.AttachmentKeys) > 0 || cs.NotesChanged {
-			keep := a.selID
-			a.detail = nil
+			sg := a.sig()
+			keep := sg.selID.Peek()
+			sg.detail.Set(nil)
 			a.refreshLibrary(keep)
 		}
 		if len(cs.AnnotationsKeys) > 0 {
@@ -177,18 +178,11 @@ func (a *App) applyOpsChanges(cs ops.ChangeSet) {
 			a.applyLanguage()
 			a.applyColorScheme()
 			a.applySearchKeys()
-			if a.settingsWin != nil {
-				a.settingsWin.Invalidate()
-			}
-			if a.win != nil {
-				a.win.Invalidate()
-			}
+			a.restyle()
+			a.prefsChanged()
 		}
 		if cs.AutoBibDirty && a.autobib != nil {
 			a.autobib.Kick()
-		}
-		if a.win != nil {
-			a.win.Invalidate()
 		}
 	})
 }

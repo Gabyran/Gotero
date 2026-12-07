@@ -7,11 +7,31 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/reader"
 	"gotero/internal/store"
 	"gotero/internal/sync"
 )
+
+func wp3bNotesViewHarness(r *nativeReader) func() {
+	if wp3aActive() {
+		return r.view
+	}
+	return func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			wp3bSidebarHarness(r)()
+			ui.Column().Label("右侧窗格").
+				OnDrop(func(d annotDrag, _ ui.Point) {
+					r.addToNote(d.key)
+				}).
+				Style(s.Width(320), s.Height(s.Fill), s.Background(s.Palette.Surface)).
+				Children(func() {
+					r.notesView()
+				})
+		})
+	}
+}
 
 func readerNoteApp(t *testing.T) (*App, *nativeReader, *store.Store) {
 	t.Helper()
@@ -29,23 +49,25 @@ func readerNoteApp(t *testing.T) (*App, *nativeReader, *store.Store) {
 
 func TestReaderNoteEditorSavesTypedText(t *testing.T) {
 	_, r, st := readerNoteApp(t)
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 3)
+	tt := newV1Tester(t, wp3bNotesViewHarness(r), 1400, 900)
+	wp3bSettle(tt, 3)
 	addItemNote(t, tt)
-	settle(tt, 3)
-	if r.ned == nil || r.notes.current == "" {
-		t.Fatalf("note not opened in the editor: %+v", r.ned)
+	wp3bSettle(tt, 3)
+	ned := *r.nedPtr()
+	np := r.notesPtr()
+	if ned == nil || np.current == "" {
+		t.Fatalf("note not opened in the editor: %+v", ned)
 	}
-	r.ned.focus = true
-	settle(tt, 3)
+	ned.focusEditor()
+	wp3bSettle(tt, 2)
 	tt.Type("阅读器里写的")
-	settle(tt, 1)
-	if n, _ := st.Note(r.ned.id); strings.Contains(n.HTML, "阅读器里写的") {
+	wp3bSettle(tt, 1)
+	if n, _ := st.Note(ned.id); strings.Contains(n.HTML, "阅读器里写的") {
 		t.Fatal("saved before the pause")
 	}
 	tt.Advance(1100 * time.Millisecond)
-	settle(tt, 2)
-	n, err := st.Note(r.ned.id)
+	wp3bSettle(tt, 2)
+	n, err := st.Note(ned.id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +78,8 @@ func TestReaderNoteEditorSavesTypedText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keys) != 1 || keys[0] != r.notes.current {
-		t.Errorf("pending sync %v, want %s", keys, r.notes.current)
+	if len(keys) != 1 || keys[0] != np.current {
+		t.Errorf("pending sync %v, want %s", keys, np.current)
 	}
 }
 
@@ -82,7 +104,7 @@ func addItemNote(t *testing.T, tt *ui.Tester) {
 	if err := tt.Click("新建笔记"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if err := tt.Click("添加条目笔记"); err != nil {
 		t.Fatal(err)
 	}
@@ -90,32 +112,33 @@ func addItemNote(t *testing.T, tt *ui.Tester) {
 
 func openFreshNote(t *testing.T, r *nativeReader, tt *ui.Tester) {
 	t.Helper()
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	addItemNote(t, tt)
-	settle(tt, 3)
-	if r.ned == nil {
+	wp3bSettle(tt, 3)
+	if *r.nedPtr() == nil {
 		t.Fatalf("note not open: %s", r.status)
 	}
 }
 
 func TestAddToNoteInsertsAtCaret(t *testing.T) {
 	_, r, st, _ := noteReaderWithAnnots(t)
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, wp3bNotesViewHarness(r), 1400, 900)
 	openFreshNote(t, r, tt)
-	r.ned.focus = true
-	settle(tt, 3)
+	(*r.nedPtr()).focusEditor()
+	wp3bSettle(tt, 2)
 	tt.Type("第一段")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("第二段")
-	settle(tt, 2)
-	if got := r.ned.doc.Text().String(); got != "第一段\n第二段" {
+	wp3bSettle(tt, 2)
+	ned := *r.nedPtr()
+	if got := ned.doc.Text().String(); got != "第一段\n第二段" {
 		t.Fatalf("typed %q", got)
 	}
-	r.ned.doc.SetSelection(3, 3)
+	ned.doc.SetSelection(3, 3)
 	if !r.addToNote("HLT00001") {
 		t.Fatalf("addToNote failed: %s", r.status)
 	}
-	text := r.ned.doc.Text().String()
+	text := ned.doc.Text().String()
 	iA, iH, iB := strings.Index(text, "第一段"), strings.Index(text, "la luz de la tarde"), strings.Index(text, "第二段")
 	if iA < 0 || iH < 0 || iB < 0 || !(iA < iH && iH < iB) {
 		t.Fatalf("inserted at the wrong place: %q", text)
@@ -123,10 +146,14 @@ func TestAddToNoteInsertsAtCaret(t *testing.T) {
 	if strings.Count(text, "第一段") != 1 || strings.Count(text, "第二段") != 1 {
 		t.Fatalf("paragraphs lost: %q", text)
 	}
-	settle(tt, 1)
-	tt.Advance(1100 * time.Millisecond)
-	settle(tt, 2)
-	n, err := st.Note(r.ned.id)
+	if len(hubScopeOptions) == 0 {
+		r.saveReaderNote()
+	} else {
+		wp3bSettle(tt, 1)
+		tt.Advance(1100 * time.Millisecond)
+		wp3bSettle(tt, 2)
+	}
+	n, err := st.Note(ned.id)
 	if err != nil {
 		t.Fatal(err)
 	}

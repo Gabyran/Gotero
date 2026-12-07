@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,16 +40,16 @@ func (a *App) setAutoDisableTools(on bool) {
 	}
 }
 
-func (a *App) settingsReaderPrefs(c *ui.Context) {
-	a.settingsReaderTabRows(c)
-	a.settingsRowSep(c)
-	a.settingsReaderAnnotRows(c)
-	a.settingsRowSep(c)
-	a.settingsReaderHandlerRows(c)
+func (a *App) settingsReaderPrefs() {
+	a.settingsReaderTabRows()
+	a.settingsRowSep()
+	a.settingsReaderAnnotRows()
+	a.settingsRowSep()
+	a.settingsReaderHandlerRows()
 }
 
-func (a *App) settingsReaderTabRows(c *ui.Context) {
-	t := c.Theme()
+func (a *App) settingsReaderTabRows() {
+	c := ui.Current()
 
 	tabValues := []string{"titleCreatorYear", "creatorYearTitle", "filename"}
 	tabLabels := []string{tr("标题 - 作者 - 年份"), tr("作者 - 年份 - 标题"), tr("文件名")}
@@ -59,112 +60,116 @@ func (a *App) settingsReaderTabRows(c *ui.Context) {
 			tabShown = tabLabels[i]
 		}
 	}
-	a.settingsRow(c, tr("标签页上显示"), "", func() {
-		if marginSelect(c.Key("reader.tabTitle"), &tabShown, tabLabels).FontSize(settingsRowLabel).Width(200).Label(tr("标签页上显示")).Changed() {
-			for i, l := range tabLabels {
-				if l == tabShown {
-					if err := a.st.SetPref(prefReaderTabTitle, tabValues[i]); err != nil {
-						a.setStatus(err.Error())
-						return
-					}
-					a.refreshReaderTabTitles()
+	title := ui.NewSignal(tabShown)
+	a.settingsRow(tr("标签页上显示"), "", func() {
+		marginSelect(title, tabLabels).Label(tr("标签页上显示")).Style(s.FontSize(settingsRowLabel), s.Width(200))
+	})
+	onPick(title, func(shown string) {
+		for i, l := range tabLabels {
+			if l == shown {
+				if err := a.st.SetPref(prefReaderTabTitle, tabValues[i]); err != nil {
+					a.setStatus(err.Error())
+					return
 				}
+				a.refreshReaderTabTitles()
 			}
 		}
 	})
 
-	a.settingsRowSep(c)
+	a.settingsRowSep()
 
-	placeIdx := 0
+	place := 0
 	if a.st.Pref(prefTabsPlacement, "top") == "left" {
-		placeIdx = 1
+		place = 1
 	}
-	a.settingsRow(c, tr("标签页放在"), "", func() {
-		if ui.Segmented(c.Key("reader.tabsPlacement"), &placeIdx, tr("窗口顶部"), tr("左侧竖排")).
-			FontSize(settingsRowLabel).Background(marginColor(t)).Label(tr("标签页放在")).Changed() {
-			v := "top"
-			if placeIdx == 1 {
-				v = "left"
-			}
-			if err := a.st.SetPref(prefTabsPlacement, v); err != nil {
-				a.setStatus(err.Error())
-			}
+	placeIdx := ui.NewSignal(place)
+	a.settingsRow(tr("标签页放在"), "", func() {
+		ui.Segmented(placeIdx, tr("窗口顶部"), tr("左侧竖排")).Label(tr("标签页放在")).
+			Style(s.FontSize(settingsRowLabel), s.Background(func() s.Color { return marginColor(c.Theme()) }))
+	})
+	vertical := ui.NewSignal(a.tabsVertical())
+	onPick(placeIdx, func(i int) {
+		v := "top"
+		if i == 1 {
+			v = "left"
 		}
+		if err := a.st.SetPref(prefTabsPlacement, v); err != nil {
+			a.setStatus(err.Error())
+		}
+		vertical.Set(a.tabsVertical())
 	})
 
-	if a.tabsVertical() {
-		a.settingsRowSep(c)
-		collapsed := a.tabsCollapsed()
-		if a.settingsSwitchRow(c, "reader.tabsCollapsed", tr("左侧竖排时收成一列图标"), "", &collapsed) {
-			a.setBoolPref(prefTabsCollapsed, collapsed)
+	ui.Show(vertical.Get, func() {
+		a.settingsRowSep()
+		a.settingsPrefSwitch(tr("左侧竖排时收成一列图标"), "", a.tabsCollapsed(), func(on bool) {
+			a.setBoolPref(prefTabsCollapsed, on)
 			a.invalidate()
-		}
-	}
+		})
+	})
 }
 
-func (a *App) settingsReaderAnnotRows(c *ui.Context) {
-	t := c.Theme()
-	annotIdx := 0
+func (a *App) settingsReaderAnnotRows() {
+	c := ui.Current()
+	annot := 0
 	if a.readerTextAnnotMode() == "underline" {
-		annotIdx = 1
+		annot = 1
 	}
-	a.settingsRow(c, tr("选中文字时"), "", func() {
-		if ui.Segmented(c.Key("reader.textAnnotMode"), &annotIdx, tr("高亮"), tr("下划线")).
-			FontSize(settingsRowLabel).Background(marginColor(t)).Label(tr("选中文字时")).Changed() {
-			v := "highlight"
-			if annotIdx == 1 {
-				v = "underline"
-			}
-			if err := a.st.SetPref(prefReaderTextAnnotMode, v); err != nil {
-				a.setStatus(err.Error())
-			}
+	annotIdx := ui.NewSignal(annot)
+	a.settingsRow(tr("选中文字时"), "", func() {
+		ui.Segmented(annotIdx, tr("高亮"), tr("下划线")).Label(tr("选中文字时")).
+			Style(s.FontSize(settingsRowLabel), s.Background(func() s.Color { return marginColor(c.Theme()) }))
+	})
+	onPick(annotIdx, func(i int) {
+		v := "highlight"
+		if i == 1 {
+			v = "underline"
+		}
+		if err := a.st.SetPref(prefReaderTextAnnotMode, v); err != nil {
+			a.setStatus(err.Error())
 		}
 	})
 
-	a.settingsRowSep(c)
+	a.settingsRowSep()
 
-	on := a.autoDisableNoteTool() && a.autoDisableTextTool() && a.autoDisableImageTool()
-	if a.settingsSwitchRow(c, "reader.autoDisableTools",
+	a.settingsPrefSwitch(
 		tr("便签、文本、图片工具用一次就松开"),
 		tr("关掉就一直保持选中，可以连着加"),
-		&on) {
-		a.setAutoDisableTools(on)
-	}
+		a.autoDisableNoteTool() && a.autoDisableTextTool() && a.autoDisableImageTool(),
+		a.setAutoDisableTools)
 }
 
-func (a *App) settingsReaderHandlerRows(c *ui.Context) {
+func (a *App) settingsReaderHandlerRows() {
 	handlers := []struct {
-		key   string
 		label string
 		pref  string
 	}{
-		{"pdf", tr("PDF 打开方式"), prefPDFHandler},
-		{"epub", tr("EPUB 打开方式"), prefEPUBHandler},
-		{"snapshot", tr("网页快照打开方式"), prefSnapshotHandler},
-		{"docx", tr("Word 文档打开方式"), prefDocxHandler},
-		{"md", tr("Markdown 打开方式"), prefMarkdownHandler},
+		{tr("PDF 打开方式"), prefPDFHandler},
+		{tr("EPUB 打开方式"), prefEPUBHandler},
+		{tr("网页快照打开方式"), prefSnapshotHandler},
+		{tr("Word 文档打开方式"), prefDocxHandler},
+		{tr("Markdown 打开方式"), prefMarkdownHandler},
 	}
 	for i, h := range handlers {
 		if i > 0 {
-			a.settingsRowSep(c)
+			a.settingsRowSep()
 		}
-		a.settingsFileHandlerRow(c, "reader.handler."+h.key, h.label, h.pref)
+		a.settingsFileHandlerRow(h.label, h.pref)
 	}
 }
 
-func (a *App) settingsFileHandlerRow(c *ui.Context, key, label, pref string) {
+func (a *App) settingsFileHandlerRow(label, pref string) {
 	labels := []string{tr("gotero 阅读器"), tr("系统默认")}
 	handler := 0
 	if a.fileHandlerIsSystem(pref) {
 		handler = 1
 	}
-	shown := labels[handler]
-	a.settingsRow(c, label, "", func() {
-		if !marginSelect(c.Key(key), &shown, labels).FontSize(settingsRowLabel).Width(160).Label(label).Changed() {
-			return
-		}
+	shown := ui.NewSignal(labels[handler])
+	a.settingsRow(label, "", func() {
+		marginSelect(shown, labels).Label(label).Style(s.FontSize(settingsRowLabel), s.Width(160))
+	})
+	onPick(shown, func(picked string) {
 		v := ""
-		if shown == labels[1] {
+		if picked == labels[1] {
 			v = "system"
 		}
 		if err := a.st.SetPref(pref, v); err != nil {

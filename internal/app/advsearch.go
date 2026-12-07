@@ -2,11 +2,14 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
@@ -22,9 +25,44 @@ type condDef struct {
 type advCond struct {
 	cond, op, val string
 	num, unit     string
+	uid           int
+}
+
+type advSignals struct {
+	key        *ui.Signal[string]
+	creating   *ui.Signal[bool]
+	name       *ui.Signal[string]
+	joinIdx    *ui.Signal[int]
+	condUIDs   *ui.Signal[[]int]
+	condRev    *ui.Signal[int]
+	recursive  *ui.Signal[bool]
+	noKids     *ui.Signal[bool]
+	withKin    *ui.Signal[bool]
+	optsOpen   *ui.Signal[bool]
+	naming     *ui.Signal[bool]
+	draft      *ui.Signal[string]
+	results    *ui.Signal[[]store.Row]
+	ran        *ui.Signal[bool]
+	selectedID *ui.Signal[int64]
+	resultsRev *ui.Signal[int]
+
+	cancelDebounce func()
+}
+
+type searchModalSignals struct {
+	renameOpen *ui.Signal[bool]
+	renameName *ui.Signal[string]
+	deleteOpen *ui.Signal[bool]
+	deleteKey  *ui.Signal[string]
 }
 
 type advState struct {
+	once      sync.Once
+	s         *advSignals
+	modalOnce sync.Once
+	ms        *searchModalSignals
+
+	nextUID    int
 	conds      []advCond
 	any        bool
 	recursive  bool
@@ -43,6 +81,101 @@ type advState struct {
 	dirty      bool
 	due        time.Time
 	selectedID int64
+}
+
+func (ad *advState) ensureCondUIDs() []int {
+	uids := make([]int, len(ad.conds))
+	for i := range ad.conds {
+		if ad.conds[i].uid == 0 {
+			ad.nextUID++
+			ad.conds[i].uid = ad.nextUID
+		}
+		uids[i] = ad.conds[i].uid
+	}
+	return uids
+}
+
+func (ad *advState) condIndexByUID(uid int) int {
+	for i := range ad.conds {
+		if ad.conds[i].uid == uid {
+			return i
+		}
+	}
+	return -1
+}
+
+func (ad *advState) sig() *advSignals {
+	ad.once.Do(func() {
+		joinIdx := 0
+		if ad.any {
+			joinIdx = 1
+		}
+		ad.s = &advSignals{
+			key:        ui.NewSignal(ad.key),
+			creating:   ui.NewSignal(ad.creating),
+			name:       ui.NewSignal(ad.name),
+			joinIdx:    ui.NewSignal(joinIdx),
+			condUIDs:   ui.NewSignalFunc(ad.ensureCondUIDs(), slices.Equal),
+			condRev:    ui.NewSignal(0),
+			recursive:  ui.NewSignal(ad.recursive),
+			noKids:     ui.NewSignal(ad.noKids),
+			withKin:    ui.NewSignal(ad.withKin),
+			optsOpen:   ui.NewSignal(ad.optsOpen),
+			naming:     ui.NewSignal(ad.naming),
+			draft:      ui.NewSignal(ad.draft),
+			results:    ui.NewSignalFunc(ad.results, nil),
+			ran:        ui.NewSignal(ad.ran),
+			selectedID: ui.NewSignal(ad.selectedID),
+			resultsRev: ui.NewSignal(0),
+		}
+	})
+	return ad.s
+}
+
+func (ad *advState) modalSig(srch *searchState) *searchModalSignals {
+	ad.modalOnce.Do(func() {
+		ad.ms = &searchModalSignals{
+			renameOpen: ui.NewSignal(srch.renaming),
+			renameName: ui.NewSignal(srch.renameName),
+			deleteOpen: ui.NewSignal(srch.deleting),
+			deleteKey:  ui.NewSignal(srch.deleteKey),
+		}
+	})
+	return ad.ms
+}
+
+func (ad *advState) syncAll() {
+	as := ad.sig()
+	if as.cancelDebounce != nil {
+		as.cancelDebounce()
+		as.cancelDebounce = nil
+	}
+	ad.dirty = false
+	as.key.Set(ad.key)
+	as.creating.Set(ad.creating)
+	as.name.Set(ad.name)
+	if ad.any {
+		as.joinIdx.Set(1)
+	} else {
+		as.joinIdx.Set(0)
+	}
+	as.condUIDs.Set(ad.ensureCondUIDs())
+	bumpRev(as.condRev)
+	as.recursive.Set(ad.recursive)
+	as.noKids.Set(ad.noKids)
+	as.withKin.Set(ad.withKin)
+	as.optsOpen.Set(ad.optsOpen)
+	as.naming.Set(ad.naming)
+	as.draft.Set(ad.draft)
+	ad.syncResults()
+}
+
+func (ad *advState) syncResults() {
+	as := ad.sig()
+	as.results.Set(ad.results)
+	as.ran.Set(ad.ran)
+	as.selectedID.Set(ad.selectedID)
+	bumpRev(as.resultsRev)
 }
 
 var opLabels = map[string]string{
@@ -104,7 +237,6 @@ func defOf(id string) condDef {
 func (a *App) openAdvanced(key string) {
 	a.initAdvanced(key)
 	if a.srch.advWin != nil {
-		a.srch.advWin.Update(func() {})
 		a.srch.advWin.Focus()
 		return
 	}
@@ -125,7 +257,26 @@ func (a *App) openAdvanced(key string) {
 }
 
 func (a *App) initAdvanced(key string) {
-	ad := advState{collKeys: map[int64]string{}}
+	ad := &a.srch.adv
+	ad.conds = nil
+	ad.any = false
+	ad.recursive = false
+	ad.noKids = false
+	ad.withKin = false
+	ad.key = ""
+	ad.name = ""
+	ad.results = nil
+	ad.ran = false
+	ad.naming = false
+	ad.draft = ""
+	ad.collKeys = map[int64]string{}
+	ad.creating = false
+	ad.match = nil
+	ad.optsOpen = false
+	ad.dirty = false
+	ad.due = time.Time{}
+	ad.selectedID = 0
+
 	if keys, err := a.st.CollectionKeys(); err == nil {
 		ad.collKeys = keys
 	}
@@ -153,10 +304,11 @@ func (a *App) initAdvanced(key string) {
 	if len(ad.conds) == 0 {
 		ad.conds = []advCond{{cond: "title", op: "contains", unit: "days"}}
 	}
-	a.srch.adv = ad
+	ad.ensureCondUIDs()
 	if key != "" && a.advHasInput() {
 		a.runAdvanced()
 	}
+	a.syncUI(func() { ad.syncAll() })
 }
 
 func (a *App) advFrom(cd store.Condition) advCond {
@@ -226,11 +378,18 @@ func (a *App) advHasInput() bool {
 
 func (a *App) syncAdvanced() {
 	ad := &a.srch.adv
+	as := ad.sig()
+	if as.cancelDebounce != nil {
+		as.cancelDebounce()
+		as.cancelDebounce = nil
+	}
+	ad.dirty = false
 	if !a.advHasInput() {
 		ad.results = nil
 		ad.ran = false
 		ad.match = nil
 		ad.selectedID = 0
+		ad.syncResults()
 		return
 	}
 	a.runAdvanced()
@@ -238,9 +397,19 @@ func (a *App) syncAdvanced() {
 
 func (a *App) scheduleAdvanced(c *ui.Context) {
 	ad := &a.srch.adv
+	as := ad.sig()
+	if as.cancelDebounce != nil {
+		as.cancelDebounce()
+		as.cancelDebounce = nil
+	}
 	ad.dirty = true
-	ad.due = c.Now().Add(advSearchDelay)
-	c.After(advSearchDelay)
+	as.cancelDebounce = c.After(advSearchDelay, func() {
+		as.cancelDebounce = nil
+		if ad.dirty {
+			ad.dirty = false
+			a.syncAdvanced()
+		}
+	})
 }
 
 func (a *App) runAdvanced() {
@@ -270,6 +439,7 @@ func (a *App) runAdvanced() {
 			ad.selectedID = 0
 		}
 	}
+	ad.syncResults()
 }
 
 func (a *App) saveAdvanced(name string) {
@@ -280,482 +450,306 @@ func (a *App) saveAdvanced(name string) {
 		return
 	}
 	ad.key, ad.name, ad.creating = key, name, false
+	as := ad.sig()
+	as.key.Set(key)
+	as.name.Set(name)
+	as.creating.Set(false)
 	a.loadSaved()
 	if ss, err := a.st.SavedSearchByKey(key); err == nil && ss != nil {
 		nav := fmt.Sprintf("search:%d", ss.ID)
-		if a.nav == nav || a.cur.kind != "search" {
+		if a.sig().nav.Peek() == nav || a.sig().cur.Peek().kind != "search" {
 			a.goNav(nav)
 		}
 	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
 }
 
-func (a *App) advView(c *ui.Context) {
-	th := a.styledTheme(c.Theme())
-	c.SetTheme(th)
-	ad := &a.srch.adv
-	if ad.dirty && !c.Now().Before(ad.due) {
-		ad.dirty = false
-		a.syncAdvanced()
-	}
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(th.Background).Children(func() {
-		a.advLeftPane(c, th)
-		a.advRightPane(c, th)
+func (a *App) advView() {
+	a.useTheme()
+	a.langScope(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
+			a.advLeftPane()
+			a.advRightPane()
+		})
 	})
 }
 
-func (a *App) advLeftPane(c *ui.Context, th *ui.Theme) {
+func (a *App) advLeftPane() {
 	ad := &a.srch.adv
-	ui.Column(c).Width(286).FillHeight().Shrink(0).Background(marginColor(th)).
-		BorderWidth(0, 1, 0, 0).BorderColor(th.Border).Children(func() {
-		ui.Scroll(c.Key("adv.left.scroll")).Fill().Padding(16, 14, 14, 14).Gap(12).Children(func() {
-			ui.Column(c).FillWidth().Gap(3).Children(func() {
-				ui.Text(c, tr("高级搜索")).Font(settingsTitleFont).FontSize(20).FontWeight(600).LineHeight(1.25).TextColor(th.Text)
-				ui.Text(c, tr("条件一改，右边马上跟着变。")).FontSize(12).LineHeight(1.4).TextColor(th.TextMuted)
-			})
-			if ad.key != "" || ad.creating {
-				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tr("名称:")).FontSize(12).TextColor(th.TextMuted)
-					ui.TextInput(c.Key("adv.name"), &ad.name).Grow(1).MinWidth(0).Label(tr("名称"))
-				})
-			}
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("匹配")).FontSize(13).TextColor(th.Text)
-				joinIdx := 0
-				if ad.any {
-					joinIdx = 1
-				}
-				if ui.Segmented(c.Key("adv.join"), &joinIdx, tr("全部"), tr("任一")).
-					FontSize(12).Background(th.Background).Label(tr("匹配方式")).Changed() {
-					ad.any = joinIdx == 1
-					ad.dirty = false
-					a.syncAdvanced()
-				}
+	as := ad.sig()
+
+	ui.Column().Style(
+		s.Width(286), s.Height(s.Fill), s.NoShrink(true),
+		s.Background(marginStyle.Margin),
+		s.BorderWidth(s.Edges{Right: 1}), s.BorderColor(s.Palette.Border),
+	).Children(func() {
+		ui.ScrollView().Key("adv.left.scroll").Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 14, 14, 14), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+				ui.Text(tr("高级搜索")).Style(s.Font(settingsTitleFont), s.FontSize(20), s.FontWeight(600), s.LineHeight(1.25), s.TextColor(s.Palette.Text))
+				ui.Text(tr("条件一改，右边马上跟着变。")).Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 			})
 
-			remove, changedImmediate := -1, false
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				for i := range ad.conds {
-					ui.Column(c.Key(fmt.Sprintf("adv.cond.%d", i))).
-						FillWidth().Background(th.Surface).Border(1, th.Border).Radius(10).
-						Padding(8, 10).Gap(7).Children(func() {
-						ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-							if a.condFieldSelect(c, i) {
-								changedImmediate = true
-							}
-							ui.Spacer(c)
-							rm := ui.ButtonBase(c.Key(fmt.Sprintf("adv.rm.%d", i))).
-								Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
-								Label(tr("移除条件")).Tooltip(tr("移除条件")).Disabled(len(ad.conds) == 1)
-							hovered := rm.Hovered() && len(ad.conds) > 1
-							if hovered {
-								rm.Background(th.SurfaceHover)
-							}
-							hoverFade(rm, hovered)
-							rm.Children(func() {
-								col := th.TextMuted
-								if len(ad.conds) == 1 {
-									col = margin(th).InkQuaternary
-								}
-								ui.Icon(c, icons.Get("x")).FontSize(13).TextColor(col)
-							})
-							if rm.Clicked() {
-								remove = i
-							}
-						})
-						ui.Box(c).FillWidth().Height(1).Background(settingsRuleColor(th))
-						ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-							if a.condOpAndValue(c, i) {
-								changedImmediate = true
-							}
-						})
+			ui.Show(func() bool { return as.key.Get() != "" || as.creating.Get() }, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("名称:")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.TextInput(as.name).OnChange(func() { ad.name = as.name.Peek() }).
+						Key("adv.name").Style(s.Grow(1), s.MinWidth(0)).Label(tr("名称"))
+				})
+			})
+
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("匹配")).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+				ui.Segmented(as.joinIdx, tr("全部"), tr("任一")).Key("adv.join").
+					Style(s.FontSize(12), s.Background(s.Palette.Background)).Label(tr("匹配方式")).
+					OnChange(func() {
+						ad.any = as.joinIdx.Peek() == 1
+						a.syncAdvanced()
 					})
-				}
 			})
-			if remove >= 0 {
-				ad.conds = append(ad.conds[:remove], ad.conds[remove+1:]...)
-				ad.dirty = false
-				a.syncAdvanced()
-			} else if changedImmediate {
-				ad.dirty = false
-				a.syncAdvanced()
-			}
 
-			ui.Row(c).FillWidth().Children(func() {
-				add := ui.ButtonBase(c.Key("adv.add")).Padding(4, 6).Radius(6).Gap(5).
-					AlignItems(ui.Center).Label(tr("添加条件"))
-				hovered := add.Hovered()
-				if hovered {
-					add.Background(margin(th).Fill)
-				}
-				hoverFade(add, hovered)
-				add.Children(func() {
-					ui.Icon(c, icons.Get("plus")).FontSize(13).TextColor(th.Text)
-					ui.Text(c, tr("添加条件")).FontSize(13).TextColor(th.Text)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.For(as.condUIDs, func(uid int) int { return uid }, func(uid int) {
+					a.advCondCard(uid)
 				})
-				if add.Clicked() {
-					nc := advCond{cond: "title", op: "contains", unit: "days"}
-					ad.conds = append(ad.conds, nc)
-				}
 			})
 
-			a.advMoreOptions(c, th)
+			ui.Row().Style(s.Width(s.Fill)).Children(func() {
+				ui.ButtonBase().Key("adv.add").
+					Style(
+						s.Direction(s.Horizontal), s.Padding(4, 6), s.Radius(6), s.Gap(5), s.Align(s.Center),
+						hoverFade(s.Background(marginStyle.Fill)),
+					).
+					Label(tr("添加条件")).
+					OnClick(func() {
+						ad.nextUID++
+						nc := advCond{cond: "title", op: "contains", unit: "days", uid: ad.nextUID}
+						ad.conds = append(ad.conds, nc)
+						as.condUIDs.Set(ad.ensureCondUIDs())
+					}).Children(func() {
+					ui.Icon(icons.Get("plus")).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+					ui.Text(tr("添加条件")).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+				})
+			})
+
+			a.advMoreOptions()
 		})
 
-		a.advLeftFooter(c, th)
+		a.advLeftFooter()
 	})
 }
 
-func (a *App) advMoreOptions(c *ui.Context, th *ui.Theme) {
+func (a *App) advCondCard(uid int) {
+	c := ui.Current()
 	ad := &a.srch.adv
-	optCount := 0
-	if ad.recursive {
-		optCount++
-	}
-	if ad.noKids {
-		optCount++
-	}
-	if ad.withKin {
-		optCount++
-	}
-	optSummary := tr("全关")
-	if optCount > 0 {
-		optSummary = trf("已开 %d 项", optCount)
-	}
-	chev := "chevron-right"
-	if ad.optsOpen {
-		chev = "chevron-down"
-	}
-	ui.Row(c).FillWidth().Children(func() {
-		optToggle := ui.ButtonBase(c.Key("adv.opts.toggle")).Padding(4, 6).Radius(6).Gap(5).
-			AlignItems(ui.Center).Label(tr("更多选项"))
-		hovered := optToggle.Hovered()
-		if hovered {
-			optToggle.Background(margin(th).Fill)
-		}
-		hoverFade(optToggle, hovered)
-		optToggle.Children(func() {
-			ui.Icon(c, icons.Get(chev)).FontSize(13).TextColor(th.TextMuted)
-			ui.Text(c, tr("更多选项")).FontSize(12).FontWeight(500).TextColor(th.Text)
-			ui.Text(c, "· "+optSummary).FontSize(12).TextColor(th.TextMuted)
-		})
-		if optToggle.Clicked() {
-			ad.optsOpen = !ad.optsOpen
-		}
-	})
-	if ad.optsOpen {
-		ui.Column(c).FillWidth().Padding(0, 0, 0, 8).Gap(6).Children(func() {
-			if ui.Checkbox(c.Key("adv.opt.recursive"), &ad.recursive, tr("搜索子分类")).Changed() {
-				ad.dirty = false
-				a.syncAdvanced()
-			}
-			if ui.Checkbox(c.Key("adv.opt.nokids"), &ad.noKids, tr("只显示根级条目")).Changed() {
-				ad.dirty = false
-				a.syncAdvanced()
-			}
-			if ui.Checkbox(c.Key("adv.opt.withkin"), &ad.withKin, tr("包含匹配项的上级和子条目")).Changed() {
-				ad.dirty = false
-				a.syncAdvanced()
-			}
-		})
-	}
-}
+	as := ad.sig()
 
-func (a *App) advLeftFooter(c *ui.Context, th *ui.Theme) {
-	ad := &a.srch.adv
-	ui.Column(c).FillWidth().Padding(10, 14).BorderWidth(1, 0, 0, 0).BorderColor(th.Border).Children(func() {
-		if ad.naming {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				var submitted bool
-				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tr("存成")).FontSize(12).TextColor(th.TextMuted)
-					in := ui.TextInput(c.Key("adv.draft"), &ad.draft).Grow(1).MinWidth(0).
-						AutoFocus().Placeholder(tr("输入搜索名称")).Label(tr("搜索名称"))
-					submitted = in.Submitted()
-				})
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					if a.advSecondaryButton(c, th, "adv.cancelSave", tr("取消")) {
-						ad.naming = false
-					}
-					ui.Spacer(c)
-					if (ui.PrimaryButton(c.Key("adv.confirmSave"), tr("存到侧栏")).
-						Disabled(strings.TrimSpace(ad.draft) == "").Clicked() || submitted) &&
-						strings.TrimSpace(ad.draft) != "" {
-						ad.naming = false
-						a.saveAdvanced(strings.TrimSpace(ad.draft))
-					}
-				})
-			})
+	idx := ad.condIndexByUID(uid)
+	if idx < 0 {
+		return
+	}
+	initCond := ad.conds[idx]
+	fieldID := ui.NewSignal(initCond.cond)
+	fieldLabel := ui.NewSignal(defOf(initCond.cond).label)
+	opID := ui.NewSignal(initCond.op)
+	opLabel := ui.NewSignal(tr(opLabels[initCond.op]))
+	valSig := ui.NewSignal(initCond.val)
+	numSig := ui.NewSignal(initCond.num)
+	unitLabel := ui.NewSignal(advUnitLabel(initCond.unit))
+
+	ui.Watch(as.condRev.Get, func(int, int) {
+		i := ad.condIndexByUID(uid)
+		if i < 0 {
 			return
 		}
-		ui.Row(c).FillWidth().MinHeight(33).AlignItems(ui.Center).Children(func() {
-			if a.advSecondaryButton(c, th, "adv.clear", tr("清空")) {
-				key, name, creating := ad.key, ad.name, ad.creating
-				a.initAdvanced("")
-				a.srch.adv.key, a.srch.adv.name, a.srch.adv.creating = key, name, creating
-				if key != "" {
-					a.syncAdvanced()
-				}
-			}
-			ui.Spacer(c)
-			if ad.key != "" || ad.creating {
-				if ui.PrimaryButton(c.Key("adv.save"), tr("保存")).
-					Disabled(strings.TrimSpace(ad.name) == "").Clicked() {
-					a.saveAdvanced(strings.TrimSpace(ad.name))
-				}
-			} else {
-				if ui.PrimaryButton(c.Key("adv.saveas"), tr("存为搜索...")).Clicked() {
-					ad.draft = tr("未命名")
-					ad.naming = true
-				}
-			}
-		})
+		ac := ad.conds[i]
+		fieldID.Set(ac.cond)
+		fieldLabel.Set(defOf(ac.cond).label)
+		opID.Set(ac.op)
+		opLabel.Set(tr(opLabels[ac.op]))
+		valSig.Set(ac.val)
+		numSig.Set(ac.num)
+		unitLabel.Set(advUnitLabel(ac.unit))
 	})
-}
 
-func (a *App) advSecondaryButton(c *ui.Context, th *ui.Theme, key, label string) bool {
-	b := ui.ButtonBase(c.Key(key)).Padding(6, 10).Radius(7).AlignItems(ui.Center).Justify(ui.Center).Label(label)
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(th.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Text(c, label).FontSize(13).TextColor(th.Text)
-	})
-	return b.Clicked()
-}
-
-func (a *App) advRightPane(c *ui.Context, th *ui.Theme) {
-	ad := &a.srch.adv
-	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Background(th.Background).Children(func() {
-		ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(th.Border).Children(func() {
-			if ad.ran {
-				ui.Text(c, trf("%d 个条目", len(ad.results))).FontSize(13).FontWeight(600).TextColor(th.Text)
-			} else {
-				ui.Text(c, tr("搜索结果")).FontSize(13).FontWeight(600).TextColor(th.Text)
-			}
-			ui.Text(c, tr("随条件实时更新")).FontSize(12).TextColor(th.TextMuted)
-		})
-
-		switch {
-		case !ad.ran:
-			a.advEmptyFresh(c, th)
-		case len(ad.results) == 0:
-			a.advEmptyNone(c, th)
-		default:
-			a.advResultsList(c, th)
-		}
-
-		ui.Row(c).FillWidth().MinHeight(54).Padding(10, 16).AlignItems(ui.Center).
-			BorderWidth(1, 0, 0, 0).BorderColor(th.Border).Children(func() {
-			ui.Text(c, tr("双击在文库中打开")).FontSize(12).TextColor(th.TextMuted)
-		})
-	})
-}
-
-func (a *App) advEmptyFresh(c *ui.Context, th *ui.Theme) {
-	ui.Column(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Padding(24).Gap(8).Children(func() {
-		ui.Icon(c, icons.Get("search")).FontSize(28).TextColor(th.TextMuted)
-		ui.Text(c, tr("结果会出现在这里")).FontSize(14).FontWeight(600).TextColor(th.Text)
-		ui.Text(c, tr("填好条件，结果会实时更新。加条件点左侧「添加条件」。")).
-			FontSize(12).LineHeight(1.45).TextColor(th.TextMuted)
-	})
-}
-
-func (a *App) advEmptyNone(c *ui.Context, th *ui.Theme) {
-	ad := &a.srch.adv
-	ui.Column(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Padding(24).Gap(8).Children(func() {
-		ui.Icon(c, icons.Get("search")).FontSize(28).TextColor(th.TextMuted)
-		if !ad.any && len(ad.conds) > 1 {
-			ui.Text(c, trf("没有条目同时满足这 %d 个条件", len(ad.conds))).FontSize(14).FontWeight(600).TextColor(th.Text)
-			ui.Text(c, tr("把「全部」换成「任一」，只要满足其中一个就算")).FontSize(12).TextColor(th.TextMuted)
-			if ui.Button(c.Key("adv.switchAny"), tr("改成任一")).Margin(6, 0, 0, 0).Clicked() {
-				ad.any = true
-				ad.dirty = false
-				a.syncAdvanced()
-			}
-			return
-		}
-		ui.Text(c, tr("没有找到匹配的条目")).FontSize(14).FontWeight(600).TextColor(th.Text)
-		ui.Text(c, tr("试试调整关键词或条件，或在更多选项中扩大范围")).FontSize(12).TextColor(th.TextMuted)
-	})
-}
-
-func (a *App) advResultsList(c *ui.Context, th *ui.Theme) {
-	ad := &a.srch.adv
-	m := margin(th)
-	ui.Scroll(c.Key("adv.results.scroll")).Fill().Children(func() {
-		for idx, r := range ad.results {
-			title := r.Title
-			if title == "" {
-				title = tr("(无标题)")
-			}
-			selected := ad.selectedID == r.ID || (ad.selectedID == 0 && idx == 0)
-			b := ui.ButtonBase(c.Key(r.ID)).FillWidth().Padding(10, 16).Gap(10).AlignItems(ui.Start).
-				BorderWidth(0, 0, 1, 0).BorderColor(settingsRuleColor(th)).Label(title)
-			switch {
-			case selected:
-				b.Background(m.FillStrong)
-			case b.Hovered():
-				b.Background(th.SurfaceHover)
-			}
-			b.Children(func() {
-				ui.Icon(c, icons.ItemType(r.Type)).FontSize(15).TextColor(th.TextMuted).Margin(2, 0, 0, 0).Shrink(0)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-					col := th.Text
-					if ad.match != nil && !ad.match[r.ID] {
-						col = th.TextMuted
-					}
-					ui.Text(c, title).FontSize(13).FontWeight(500).LineHeight(1.35).TextColor(col)
-					if meta := a.advResultMeta(r); meta != "" {
-						ui.Text(c, meta).FontSize(12).TextColor(th.TextMuted).SingleLine()
-					}
-				})
-			})
-			if b.Clicked() {
-				ad.selectedID = r.ID
-			}
-			if b.DoubleClicked() {
-				a.revealItem(r.ID)
-			}
-			a.advChildRows(c, th, r.ID)
-		}
-	})
-}
-
-func (a *App) advResultMeta(r store.Row) string {
-	var parts []string
-	who := a.who[r.ID]
-	if who == "" {
-		who = r.Creators
-	}
-	if who != "" {
-		parts = append(parts, who)
-	}
-	if d := displayDate(r.Date); d != "" {
-		parts = append(parts, d)
-	}
-	return strings.Join(parts, " · ")
-}
-
-func (a *App) condFieldSelect(c *ui.Context, i int) bool {
-	ad := &a.srch.adv
-	ac := &ad.conds[i]
 	defs := condDefs()
-	labels := make([]string, len(defs))
+	defLabels := make([]string, len(defs))
 	for j, d := range defs {
-		labels[j] = d.label
+		defLabels[j] = d.label
 	}
-	def := defOf(ac.cond)
-	cur := def.label
-	if marginSelect(c.Key(fmt.Sprintf("adv.field.%d", i)), &cur, labels).Width(136).Label(tr("条件")).Changed() {
-		for _, d := range defs {
-			if d.label == cur {
-				if d.kind != def.kind {
-					ac.op, ac.val = kindOps[d.kind][0], ""
+
+	onlyOne := func() bool { return len(as.condUIDs.Get()) <= 1 }
+
+	ui.Column().Key(fmt.Sprintf("adv.cond.%d", uid)).
+		Style(
+			s.Width(s.Fill), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10),
+			s.Padding(8, 10), s.Gap(7),
+		).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			marginSelect(fieldLabel, defLabels).Key(fmt.Sprintf("adv.field.%d", uid)).
+				Style(s.Width(136)).Label(tr("条件")).
+				OnChange(func() {
+					i := ad.condIndexByUID(uid)
+					if i < 0 {
+						return
+					}
+					ac := &ad.conds[i]
+					cur := fieldLabel.Peek()
+					oldDef := defOf(ac.cond)
+					newDef := oldDef
+					for _, d := range defs {
+						if d.label == cur {
+							if d.kind != oldDef.kind {
+								ac.op, ac.val = kindOps[d.kind][0], ""
+							}
+							ac.cond, newDef = d.id, d
+							break
+						}
+					}
+					if newDef.kind == "set" {
+						ac.val = ""
+					}
+					fieldID.Set(ac.cond)
+					opID.Set(ac.op)
+					opLabel.Set(tr(opLabels[ac.op]))
+					valSig.Set(ac.val)
+					a.syncAdvanced()
+				})
+			ui.Spacer()
+			ui.ButtonBase().Key(fmt.Sprintf("adv.rm.%d", uid)).
+				Style(
+					s.Width(22), s.Height(22), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+					s.When(func() bool { return !onlyOne() }, hoverFade(s.Background(s.Palette.SurfaceHover))),
+				).
+				Label(tr("移除条件")).Tooltip(tr("移除条件")).Disabled(onlyOne).
+				OnClick(func() {
+					i := ad.condIndexByUID(uid)
+					if i < 0 || len(ad.conds) <= 1 {
+						return
+					}
+					ad.conds = append(ad.conds[:i], ad.conds[i+1:]...)
+					as.condUIDs.Set(ad.ensureCondUIDs())
+					a.syncAdvanced()
+				}).Children(func() {
+				ui.Icon(icons.Get("x")).Style(s.FontSize(13), s.TextColor(func() s.Color {
+					if onlyOne() {
+						return marginStyle.InkQuaternary
+					}
+					return s.Palette.TextMuted
+				}))
+			})
+		})
+
+		ui.Box().Style(s.Width(s.Fill), s.Height(1),
+			s.Background(func() s.Color { return settingsRuleColor(c.Theme()) }))
+
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.DynamicOn(fieldID.Get, func(condID string) {
+				def := defOf(condID)
+				ops := kindOps[def.kind]
+				opList := make([]string, len(ops))
+				for j, o := range ops {
+					opList[j] = tr(opLabels[o])
 				}
-				ac.cond, def = d.id, d
-			}
-		}
-		if def.kind == "set" {
-			ac.val = ""
-		}
-		return true
-	}
-	return false
+				marginSelect(opLabel, opList).Key(fmt.Sprintf("adv.op.%d", uid)).
+					Style(s.Width(84)).Label(tr("运算符")).
+					OnChange(func() {
+						i := ad.condIndexByUID(uid)
+						if i < 0 {
+							return
+						}
+						lbl := opLabel.Peek()
+						for _, o := range ops {
+							if tr(opLabels[o]) == lbl {
+								ad.conds[i].op = o
+								opID.Set(o)
+								break
+							}
+						}
+						a.syncAdvanced()
+					})
+
+				type valMode struct {
+					cond string
+					op   string
+				}
+				ui.DynamicOn(func() valMode {
+					return valMode{cond: condID, op: opID.Get()}
+				}, func(vm valMode) {
+					switch {
+					case def.kind == "set":
+						a.advSetValue(uid, vm.cond)
+					case vm.op == "isInTheLast":
+						ui.TextInput(numSig).
+							OnChange(func() {
+								if i := ad.condIndexByUID(uid); i >= 0 {
+									ad.conds[i].num = numSig.Peek()
+									a.scheduleAdvanced(c)
+								}
+							}).
+							OnSubmit(a.syncAdvanced).
+							Key(fmt.Sprintf("adv.num.%d", uid)).
+							Style(s.Width(48)).Label(tr("数量"))
+						unitNames := make([]string, len(unitLabels))
+						for j, u := range unitLabels {
+							unitNames[j] = tr(u.label)
+						}
+						marginSelect(unitLabel, unitNames).Key(fmt.Sprintf("adv.unit.%d", uid)).
+							Style(s.Grow(1), s.MinWidth(52)).Label(tr("单位")).
+							OnChange(func() {
+								if i := ad.condIndexByUID(uid); i >= 0 {
+									lbl := unitLabel.Peek()
+									for _, u := range unitLabels {
+										if tr(u.label) == lbl {
+											ad.conds[i].unit = u.id
+											break
+										}
+									}
+									a.syncAdvanced()
+								}
+							})
+					default:
+						ph := ""
+						if vm.cond == "title" {
+							ph = tr("比如 transformer")
+						}
+						ui.TextInput(valSig).Placeholder(ph).
+							OnChange(func() {
+								if i := ad.condIndexByUID(uid); i >= 0 {
+									ad.conds[i].val = valSig.Peek()
+									a.scheduleAdvanced(c)
+								}
+							}).
+							OnSubmit(a.syncAdvanced).
+							Key(fmt.Sprintf("adv.val.%d", uid)).
+							Style(s.Grow(1), s.MinWidth(0)).Label(tr("值"))
+					}
+				})
+			})
+		})
+	})
 }
 
-func (a *App) condOpAndValue(c *ui.Context, i int) bool {
+func advUnitLabel(unit string) string {
+	for _, u := range unitLabels {
+		if u.id == unit {
+			return tr(u.label)
+		}
+	}
+	return tr("天")
+}
+
+func (a *App) advSetValue(uid int, cond string) {
 	ad := &a.srch.adv
-	ac := &ad.conds[i]
-	def := defOf(ac.cond)
-	ops := kindOps[def.kind]
-	if !containsStr(ops, ac.op) {
-		ac.op = ops[0]
-	}
-	opLabelsList := make([]string, len(ops))
-	for j, o := range ops {
-		opLabelsList[j] = tr(opLabels[o])
-	}
-	op := tr(opLabels[ac.op])
-	changed := false
-	if marginSelect(c.Key(fmt.Sprintf("adv.op.%d", i)), &op, opLabelsList).Width(84).Label(tr("运算符")).Changed() {
-		for _, o := range ops {
-			if tr(opLabels[o]) == op {
-				ac.op = o
-			}
-		}
-		changed = true
-	}
-	switch {
-	case def.kind == "set":
-		if a.setValue(c, i, ac) {
-			changed = true
-		}
-	case ac.op == "isInTheLast":
-		in := ui.TextInput(c.Key(fmt.Sprintf("adv.num.%d", i)), &ac.num).Width(48).Label(tr("数量"))
-		if in.Changed() {
-			a.scheduleAdvanced(c)
-		}
-		if in.Submitted() {
-			changed = true
-		}
-		unit := tr("天")
-		unitNames := make([]string, len(unitLabels))
-		for j, u := range unitLabels {
-			unitNames[j] = tr(u.label)
-			if u.id == ac.unit {
-				unit = unitNames[j]
-			}
-		}
-		if marginSelect(c.Key(fmt.Sprintf("adv.unit.%d", i)), &unit, unitNames).Grow(1).MinWidth(52).Label(tr("单位")).Changed() {
-			for _, u := range unitLabels {
-				if tr(u.label) == unit {
-					ac.unit = u.id
-				}
-			}
-			changed = true
-		}
-	default:
-		ph := ""
-		if ac.cond == "title" {
-			ph = tr("比如 transformer")
-		}
-		in := ui.TextInput(c.Key(fmt.Sprintf("adv.val.%d", i)), &ac.val).Grow(1).MinWidth(0).Placeholder(ph).Label(tr("值"))
-		if in.Changed() {
-			a.scheduleAdvanced(c)
-		}
-		if in.Submitted() {
-			changed = true
-		}
-	}
-	return changed
-}
-
-func containsStr(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
-func (a *App) setValue(c *ui.Context, i int, ac *advCond) bool {
 	var labels, values []string
-	switch ac.cond {
+	switch cond {
 	case "collection":
 		for _, r := range a.tree() {
 			labels = append(labels, strings.Repeat("  ", r.Depth)+r.C.Name)
-			values = append(values, a.srch.adv.collKeys[r.C.ID])
+			values = append(values, ad.collKeys[r.C.ID])
 		}
 	case "savedSearch":
 		for _, ss := range a.srch.saved {
-			if ss.Key == a.srch.adv.key {
+			if ss.Key == ad.key {
 				continue
 			}
 			labels = append(labels, ss.Name)
@@ -778,25 +772,328 @@ func (a *App) setValue(c *ui.Context, i int, ac *advCond) bool {
 		}
 	}
 	if len(values) == 0 {
-		ui.Text(c, tr("（无）")).TextColor(c.Theme().TextMuted).Grow(1)
-		return false
+		ui.Text(tr("（无）")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+		return
 	}
 	cur := ""
-	for j, v := range values {
-		if v == ac.val {
-			cur = labels[j]
-		}
-	}
-	if cur == "" {
-		cur, ac.val = labels[0], values[0]
-	}
-	if marginSelect(c.Key(fmt.Sprintf("adv.setval.%d", i)), &cur, labels).Grow(1).MinWidth(0).Label(tr("值")).Changed() {
-		for j, l := range labels {
-			if l == cur {
-				ac.val = values[j]
+	if i := ad.condIndexByUID(uid); i >= 0 {
+		for j, v := range values {
+			if v == ad.conds[i].val {
+				cur = labels[j]
+				break
 			}
 		}
-		return true
+		if cur == "" {
+			cur, ad.conds[i].val = labels[0], values[0]
+		}
+	} else {
+		cur = labels[0]
+	}
+	curSig := ui.NewSignal(cur)
+	marginSelect(curSig, labels).Key(fmt.Sprintf("adv.setval.%d", uid)).
+		Style(s.Grow(1), s.MinWidth(0)).Label(tr("值")).
+		OnChange(func() {
+			if i := ad.condIndexByUID(uid); i >= 0 {
+				lbl := curSig.Peek()
+				for j, l := range labels {
+					if l == lbl {
+						ad.conds[i].val = values[j]
+						break
+					}
+				}
+				a.syncAdvanced()
+			}
+		})
+}
+
+func (a *App) advMoreOptions() {
+	ad := &a.srch.adv
+	as := ad.sig()
+
+	ui.Row().Style(s.Width(s.Fill)).Children(func() {
+		ui.ButtonBase().Key("adv.opts.toggle").
+			Style(
+				s.Direction(s.Horizontal), s.Padding(4, 6), s.Radius(6), s.Gap(5), s.Align(s.Center),
+				hoverFade(s.Background(marginStyle.Fill)),
+			).
+			Label(tr("更多选项")).
+			OnClick(func() {
+				next := !as.optsOpen.Peek()
+				ad.optsOpen = next
+				as.optsOpen.Set(next)
+			}).Children(func() {
+			ui.Icon(func() *ui.SVG {
+				if as.optsOpen.Get() {
+					return icons.Get("chevron-down")
+				}
+				return icons.Get("chevron-right")
+			}).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("更多选项")).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Text))
+			ui.Text(func() string {
+				optCount := 0
+				if as.recursive.Get() {
+					optCount++
+				}
+				if as.noKids.Get() {
+					optCount++
+				}
+				if as.withKin.Get() {
+					optCount++
+				}
+				if optCount > 0 {
+					return "· " + trf("已开 %d 项", optCount)
+				}
+				return "· " + tr("全关")
+			}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+	})
+
+	ui.Show(as.optsOpen, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 0, 8), s.Gap(6)).Children(func() {
+			ui.Checkbox(as.recursive, tr("搜索子分类")).Key("adv.opt.recursive").OnChange(func() {
+				ad.recursive = as.recursive.Peek()
+				a.syncAdvanced()
+			})
+			ui.Checkbox(as.noKids, tr("只显示根级条目")).Key("adv.opt.nokids").OnChange(func() {
+				ad.noKids = as.noKids.Peek()
+				a.syncAdvanced()
+			})
+			ui.Checkbox(as.withKin, tr("包含匹配项的上级和子条目")).Key("adv.opt.withkin").OnChange(func() {
+				ad.withKin = as.withKin.Peek()
+				a.syncAdvanced()
+			})
+		})
+	})
+}
+
+func (a *App) advLeftFooter() {
+	ad := &a.srch.adv
+	as := ad.sig()
+
+	ui.Column().Style(
+		s.Width(s.Fill), s.Padding(10, 14),
+		s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(s.Palette.Border),
+	).Children(func() {
+		ui.Show(as.naming, func() {
+			confirmSave := func() {
+				name := strings.TrimSpace(as.draft.Peek())
+				if name == "" {
+					return
+				}
+				ad.naming = false
+				as.naming.Set(false)
+				a.saveAdvanced(name)
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("存成")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.TextInput(as.draft).Placeholder(tr("输入搜索名称")).
+						OnChange(func() { ad.draft = as.draft.Peek() }).
+						OnSubmit(confirmSave).
+						Key("adv.draft").Style(s.Grow(1), s.MinWidth(0)).AutoFocus().Label(tr("搜索名称"))
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					a.advSecondaryButton("adv.cancelSave", tr("取消"), func() {
+						ad.naming = false
+						as.naming.Set(false)
+					})
+					ui.Spacer()
+					ui.PrimaryButton(tr("存到侧栏")).Key("adv.confirmSave").
+						Disabled(func() bool { return strings.TrimSpace(as.draft.Get()) == "" }).
+						OnClick(confirmSave)
+				})
+			})
+		}, func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinHeight(33), s.Align(s.Center)).Children(func() {
+				a.advSecondaryButton("adv.clear", tr("清空"), func() {
+					key, name, creating := ad.key, ad.name, ad.creating
+					a.initAdvanced("")
+					ad.key, ad.name, ad.creating = key, name, creating
+					ad.syncAll()
+					if key != "" {
+						a.syncAdvanced()
+					}
+				})
+				ui.Spacer()
+				ui.Show(func() bool { return as.key.Get() != "" || as.creating.Get() }, func() {
+					ui.PrimaryButton(tr("保存")).Key("adv.save").
+						Disabled(func() bool { return strings.TrimSpace(as.name.Get()) == "" }).
+						OnClick(func() { a.saveAdvanced(strings.TrimSpace(as.name.Peek())) })
+				}, func() {
+					ui.PrimaryButton(tr("存为搜索...")).Key("adv.saveas").OnClick(func() {
+						ad.draft = tr("未命名")
+						ad.naming = true
+						as.draft.Set(ad.draft)
+						as.naming.Set(true)
+					})
+				})
+			})
+		})
+	})
+}
+
+func (a *App) advSecondaryButton(key, label string, onClick func()) {
+	ui.ButtonBase().Key(key).
+		Style(
+			s.Padding(6, 10), s.Radius(7), s.Align(s.Center), s.Justify(s.Center),
+			hoverFade(s.Background(s.Palette.SurfaceHover)),
+		).
+		Label(label).OnClick(onClick).Children(func() {
+		ui.Text(label).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+	})
+}
+
+func (a *App) advRightPane() {
+	ad := &a.srch.adv
+	as := ad.sig()
+
+	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Background(s.Palette.Background)).Children(func() {
+		ui.Row().Style(
+			s.Width(s.Fill), s.Padding(12, 16), s.Gap(8), s.Align(s.Center),
+			s.BorderWidth(s.Edges{Bottom: 1}), s.BorderColor(s.Palette.Border),
+		).Children(func() {
+			ui.Text(func() string {
+				if as.ran.Get() {
+					return trf("%d 个条目", len(as.results.Get()))
+				}
+				return tr("搜索结果")
+			}).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(s.Palette.Text))
+			ui.Text(tr("随条件实时更新")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+
+		ui.DynamicOn(func() int {
+			if !as.ran.Get() {
+				return 0
+			}
+			if len(as.results.Get()) == 0 {
+				return 1
+			}
+			return 2
+		}, func(state int) {
+			switch state {
+			case 0:
+				a.advEmptyFresh()
+			case 1:
+				a.advEmptyNone()
+			default:
+				a.advResultsList()
+			}
+		})
+
+		ui.Row().Style(
+			s.Width(s.Fill), s.MinHeight(54), s.Padding(10, 16), s.Align(s.Center),
+			s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(s.Palette.Border),
+		).Children(func() {
+			ui.Text(tr("双击在文库中打开")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+	})
+}
+
+func (a *App) advEmptyFresh() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(8)).Children(func() {
+		ui.Icon(icons.Get("search")).Style(s.FontSize(28), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr("结果会出现在这里")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text))
+		ui.Text(tr("填好条件，结果会实时更新。加条件点左侧「添加条件」。")).
+			Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
+func (a *App) advEmptyNone() {
+	ad := &a.srch.adv
+	as := ad.sig()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(8)).Children(func() {
+		ui.Icon(icons.Get("search")).Style(s.FontSize(28), s.TextColor(s.Palette.TextMuted))
+		ui.Show(func() bool { return as.joinIdx.Get() == 0 && len(as.condUIDs.Get()) > 1 }, func() {
+			ui.Text(func() string {
+				return trf("没有条目同时满足这 %d 个条件", len(as.condUIDs.Get()))
+			}).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text))
+			ui.Text(tr("把「全部」换成「任一」，只要满足其中一个就算")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Button(tr("改成任一")).Key("adv.switchAny").Style(s.Margin(6, 0, 0, 0)).OnClick(func() {
+				ad.any = true
+				as.joinIdx.Set(1)
+				a.syncAdvanced()
+			})
+		}, func() {
+			ui.Text(tr("没有找到匹配的条目")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text))
+			ui.Text(tr("试试调整关键词或条件，或在更多选项中扩大范围")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+	})
+}
+
+func (a *App) advResultsList() {
+	c := ui.Current()
+	ad := &a.srch.adv
+	as := ad.sig()
+	ui.ScrollView().Key("adv.results.scroll").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.DynamicOn(as.resultsRev.Get, func(int) {
+			rows := as.results.Peek()
+			for idx, r := range rows {
+				idx, r := idx, r
+				title := r.Title
+				if title == "" {
+					title = tr("(无标题)")
+				}
+				selected := func() bool {
+					sid := as.selectedID.Get()
+					return sid == r.ID || (sid == 0 && idx == 0)
+				}
+				b := ui.ButtonBase().Key(r.ID).
+					Style(
+						s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(10, 16), s.Gap(10), s.Align(s.Start),
+						s.BorderWidth(s.Edges{Bottom: 1}),
+						s.BorderColor(func() s.Color { return settingsRuleColor(c.Theme()) }),
+						s.When(selected, s.Background(marginStyle.FillStrong)),
+						s.When(func() bool { return !selected() }, s.Hover(s.Background(s.Palette.SurfaceHover))),
+					).
+					Label(title).
+					OnClick(func() {
+						ad.selectedID = r.ID
+						as.selectedID.Set(r.ID)
+					}).
+					OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+							a.revealItem(r.ID)
+						}
+					})
+				b.Children(func() {
+					ui.Icon(icons.ItemType(r.Type)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+						col := s.Palette.Text
+						if ad.match != nil && !ad.match[r.ID] {
+							col = s.Palette.TextMuted
+						}
+						ui.Text(title).Style(s.FontSize(13), s.FontWeight(500), s.LineHeight(1.35), s.TextColor(col))
+						if meta := a.advResultMeta(r); meta != "" {
+							ui.Text(meta).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						}
+					})
+				})
+				a.advChildRows(r.ID)
+			}
+		})
+	})
+}
+
+func (a *App) advResultMeta(r store.Row) string {
+	var parts []string
+	who := a.who[r.ID]
+	if who == "" {
+		who = r.Creators
+	}
+	if who != "" {
+		parts = append(parts, who)
+	}
+	if d := displayDate(r.Date); d != "" {
+		parts = append(parts, d)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func containsStr(list []string, str string) bool {
+	for _, v := range list {
+		if v == str {
+			return true
+		}
 	}
 	return false
 }
@@ -811,7 +1108,6 @@ func (a *App) revealItem(id int64) {
 		a.selDirty = true
 	}
 	if a.win != nil {
-		a.win.Update(func() {})
 		a.win.Focus()
 	}
 }
@@ -829,9 +1125,10 @@ func (a *App) savedByNav(k string) *store.SavedSearch {
 
 func (a *App) savedSearchRows() ([]store.Row, error) {
 	a.srch.scopeMatch = nil
+	curID := a.sig().cur.Peek().id
 	var ss *store.SavedSearch
 	for i := range a.srch.saved {
-		if a.srch.saved[i].ID == a.cur.id {
+		if a.srch.saved[i].ID == curID {
 			ss = &a.srch.saved[i]
 		}
 	}
@@ -853,68 +1150,84 @@ func (a *App) savedSearchMenu(m *ui.Menu, k string) {
 	}
 	key, name := ss.Key, ss.Name
 	conds := ss.Conditions
-	if m.Item(tr("编辑搜索")).Chosen() {
-		a.openAdvanced(key)
-	}
-	if m.Item(tr("重复搜索")).Chosen() {
-		a.afterBuild(func() { a.duplicateSavedSearch(name, conds) })
-	}
-	if m.Item(tr("重命名…")).Chosen() {
+	ms := a.srch.adv.modalSig(&a.srch)
+	m.Item(tr("编辑搜索")).OnClick(func() { a.openAdvanced(key) })
+	m.Item(tr("重复搜索")).OnClick(func() { a.duplicateSavedSearch(name, conds) })
+	m.Item(tr("重命名…")).OnClick(func() {
 		a.srch.renameKey, a.srch.renameName, a.srch.renaming = key, name, true
-	}
+		ms.renameName.Set(name)
+		ms.renameOpen.Set(true)
+	})
 	m.Separator()
-	if m.Item(tr("删除搜索…")).Chosen() {
+	m.Item(tr("删除搜索…")).OnClick(func() {
 		a.srch.deleteKey, a.srch.deleting = key, true
-	}
+		ms.deleteKey.Set(key)
+		ms.deleteOpen.Set(true)
+	})
 	m.Separator()
 	ids := a.savedSearchItemIDs(ss)
-	if m.Item(tr("导出…")).Disabled(len(ids) == 0).Chosen() {
-		a.afterBuild(func() { a.exportIDs(ids, name) })
-	}
-	if m.Item(tr("创建参考文献表…")).Disabled(len(ids) == 0).Chosen() {
-		a.afterBuild(func() { a.openCreateBib(ids) })
-	}
-	if m.Item(tr("生成报告…")).Disabled(len(ids) == 0).Chosen() {
-		a.afterBuild(func() { a.generateItemReport(ids) })
-	}
+	m.Item(tr("导出…")).Disabled(len(ids) == 0).OnClick(func() { a.exportIDs(ids, name) })
+	m.Item(tr("创建参考文献表…")).Disabled(len(ids) == 0).OnClick(func() { a.openCreateBib(ids) })
+	m.Item(tr("生成报告…")).Disabled(len(ids) == 0).OnClick(func() { a.generateItemReport(ids) })
 }
 
-func (a *App) searchModals(c *ui.Context) {
-	a.tagselDialogs(c)
-	marginModal(c, &a.srch.renaming, func() {
-		ui.Column(c).Width(300).Gap(10).Children(func() {
-			ui.Text(c, tr("重命名搜索")).Bold()
-			ok := ui.TextInput(c.Key("srch.rename.input"), &a.srch.renameName).AutoFocus().Label(tr("搜索名称")).Submitted()
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("srch.rename.cancel"), tr("取消")).Clicked() {
-					a.srch.renaming = false
-				}
-				if ui.PrimaryButton(c.Key("srch.rename.ok"), tr("确定")).Clicked() {
-					ok = true
-				}
-			})
-			if ok && strings.TrimSpace(a.srch.renameName) != "" {
-				a.srch.renaming = false
-				a.renameSaved(a.srch.renameKey, strings.TrimSpace(a.srch.renameName))
+func (a *App) searchModals() {
+	a.tagselDialogs()
+	ms := a.srch.adv.modalSig(&a.srch)
+	ui.Watch(ms.renameOpen.Get, func(on, _ bool) { a.srch.renaming = on })
+	ui.Watch(ms.deleteOpen.Get, func(on, _ bool) { a.srch.deleting = on })
+
+	marginModal(ms.renameOpen, func() {
+		confirmRename := func() {
+			name := strings.TrimSpace(ms.renameName.Peek())
+			if cur := strings.TrimSpace(a.srch.renameName); cur != "" && cur != name {
+				name = cur
 			}
+			if name == "" {
+				return
+			}
+			a.srch.renaming = false
+			ms.renameOpen.Set(false)
+			a.renameSaved(a.srch.renameKey, name)
+		}
+		ui.Column().Style(s.Width(300), s.Gap(10)).Children(func() {
+			ui.Text(tr("重命名搜索")).Style(s.FontWeight(s.Bold))
+			ui.TextInput(ms.renameName).
+				OnChange(func() { a.srch.renameName = ms.renameName.Peek() }).
+				OnSubmit(confirmRename).
+				Key("srch.rename.input").AutoFocus().Label(tr("搜索名称"))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button(tr("取消")).Key("srch.rename.cancel").OnClick(func() {
+					a.srch.renaming = false
+					ms.renameOpen.Set(false)
+				})
+				ui.PrimaryButton(tr("确定")).Key("srch.rename.ok").OnClick(confirmRename)
+			})
 		})
 	})
-	marginModal(c, &a.srch.deleting, func() {
-		ui.Column(c).Width(320).Gap(10).Children(func() {
-			ui.Text(c, tr("删除搜索")).Bold()
-			name := ""
-			if ss, err := a.st.SavedSearchByKey(a.srch.deleteKey); err == nil && ss != nil {
-				name = ss.Name
-			}
-			ui.Text(c, trf("您确定要删除搜索“%s”吗？", name))
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("srch.delete.cancel"), tr("取消")).Clicked() {
-					a.srch.deleting = false
+
+	marginModal(ms.deleteOpen, func() {
+		ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
+			ui.Text(tr("删除搜索")).Style(s.FontWeight(s.Bold))
+			ui.Text(func() string {
+				name := ""
+				if key := ms.deleteKey.Get(); key != "" {
+					if ss, err := a.st.SavedSearchByKey(key); err == nil && ss != nil {
+						name = ss.Name
+					}
 				}
-				if ui.PrimaryButton(c.Key("srch.delete.ok"), tr("删除")).Clicked() {
+				return trf("您确定要删除搜索“%s”吗？", name)
+			})
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button(tr("取消")).Key("srch.delete.cancel").OnClick(func() {
 					a.srch.deleting = false
+					ms.deleteOpen.Set(false)
+				})
+				ui.PrimaryButton(tr("删除")).Key("srch.delete.ok").OnClick(func() {
+					a.srch.deleting = false
+					ms.deleteOpen.Set(false)
 					a.deleteSaved(a.srch.deleteKey)
-				}
+				})
 			})
 		})
 	})
@@ -926,9 +1239,10 @@ func (a *App) renameSaved(key, name string) {
 		return
 	}
 	a.loadSaved()
-	if a.cur.kind == "search" {
-		if ss := a.savedByNav(a.nav); ss != nil {
-			a.cur.name = ss.Name
+	cur := a.sig().cur.Peek()
+	if cur.kind == "search" {
+		if ss := a.savedByNav(a.sig().nav.Peek()); ss != nil {
+			a.selectScope(cur.kind, cur.id, ss.Name)
 		}
 	}
 }
@@ -940,7 +1254,8 @@ func (a *App) deleteSaved(key string) {
 		return
 	}
 	a.loadSaved()
-	if ss != nil && a.cur.kind == "search" && a.cur.id == ss.ID {
+	cur := a.sig().cur.Peek()
+	if ss != nil && cur.kind == "search" && cur.id == ss.ID {
 		a.navRow = 0
 		a.goNav("lib")
 	}

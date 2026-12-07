@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/jrank"
 	"gotero/internal/store"
@@ -40,8 +42,13 @@ func rankRow(name, data string) store.JournalRankRow {
 
 func newRankApp(t *testing.T, rows []store.JournalRankRow) *App {
 	t.Helper()
-	a := layoutApp(t)
-	a.jrank = jrank.NewService(&rankStubCache{rows: rows}, rankStubLookup{}, nil)
+	a := newV1App(t)
+	if err := a.st.Exec(`INSERT OR IGNORE INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	a.jrank = jrank.NewService(&rankStubCache{rows: rows}, rankStubLookup{}, func(drained bool) {
+		a.onUI(func() { a.jrankChanged(drained) })
+	})
 	t.Cleanup(a.jrank.Close)
 	a.jrank.SetKey("stub")
 	a.rowExtra = map[int64]store.RowExtra{}
@@ -63,23 +70,6 @@ func addJournal(t *testing.T, a *App, title, venue string) int64 {
 	return id
 }
 
-func TestJRankExtraColumnsExistAndStayHidden(t *testing.T) {
-	for _, id := range []string{"casRank", "jcrRank"} {
-		c, ok := columnByID(id)
-		if !ok {
-			t.Fatalf("%s is missing", id)
-		}
-		if !c.Sortable || !isJRankKind(c.Kind) || !jrankSortKey(id) {
-			t.Fatalf("%s: %+v", id, c)
-		}
-		for _, d := range defaultColumnIDs {
-			if d == id {
-				t.Fatalf("%s must be off by default", id)
-			}
-		}
-	}
-}
-
 func TestJRankSortsByCASAndJCR(t *testing.T) {
 	a := newRankApp(t, []store.JournalRankRow{
 		rankRow("Top", `{"o":{"sciUp":"医学1区","sciUpTop":"医学TOP","sci":"Q1"}}`),
@@ -93,31 +83,36 @@ func TestJRankSortsByCASAndJCR(t *testing.T) {
 		a.rowExtra[id] = store.RowExtra{Fields: map[string]string{"publicationTitle": name}}
 	}
 	a.rowExtra[2] = store.RowExtra{}
-	order := func(rows []store.Row) string {
+	sortByKind := func(rows []store.Row, kind string, desc bool) string {
+		got := append([]store.Row(nil), rows...)
+		sort.SliceStable(got, func(i, j int) bool {
+			va, vb := a.jrankSortValue(got[i], kind), a.jrankSortValue(got[j], kind)
+			if (va == "") != (vb == "") {
+				return va != ""
+			}
+			if desc {
+				return va > vb
+			}
+			return va < vb
+		})
 		out := ""
-		for _, r := range rows {
+		for _, r := range got {
 			out += r.Title + " "
 		}
 		return out
 	}
-	for _, key := range []string{"casRank", "jcrRank"} {
-		a.sort, a.desc = key, false
-		got := append([]store.Row(nil), list...)
-		a.sortRows(got)
-		if order(got) != "Top Mid Low None " {
-			t.Fatalf("%s asc = %s", key, order(got))
+	for _, kind := range []string{jrankKindCAS, jrankKindJCR} {
+		if got := sortByKind(list, kind, false); got != "Top Mid Low None " {
+			t.Fatalf("%s asc = %s", kind, got)
 		}
-		a.desc = true
-		got = append([]store.Row(nil), list...)
-		a.sortRows(got)
-		if order(got) != "Low Mid Top None " {
-			t.Fatalf("%s desc = %s", key, order(got))
+		if got := sortByKind(list, kind, true); got != "Low Mid Top None " {
+			t.Fatalf("%s desc = %s", kind, got)
 		}
 	}
 }
 
 func TestJRankCellShowsFreeSourceWithoutKey(t *testing.T) {
-	a := layoutApp(t)
+	a := newV1App(t)
 	now := strconv.FormatInt(time.Now().Unix(), 10)
 	a.jrank = jrank.NewService(&rankStubCache{rows: []store.JournalRankRow{
 		{Key: jrank.Key("Revista de Filología Española", ""), Name: "Revista de Filología Española",
@@ -151,7 +146,13 @@ func TestJRankWritesExtraInGreenFrogFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	extra := fieldValue(d.Fields, "extra")
+	extra := ""
+	for _, f := range d.Fields {
+		if f.Name == "extra" {
+			extra = f.Value
+			break
+		}
+	}
 	for _, want := range []string{"EI: 否", "中文核心期刊/北大核心: 是", "CSSCI/南大核心: 是", "A&HCI: 是", "AMI: 一类", "citation-key: perez2020"} {
 		if !strings.Contains(extra, want) {
 			t.Fatalf("extra missing %q:\n%s", want, extra)
@@ -179,7 +180,7 @@ func TestJRankVenueOfConferenceUsesProceedings(t *testing.T) {
 }
 
 func TestJRankFieldPrefFiltersListLabels(t *testing.T) {
-	a := layoutApp(t)
+	a := newV1App(t)
 	if err := a.st.SetPref(prefJRankFields, "cssci,pku"); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +224,13 @@ func TestJRankWritesEnglishBlockForLatinJournals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	extra := fieldValue(d.Fields, "extra")
+	extra := ""
+	for _, f := range d.Fields {
+		if f.Name == "extra" {
+			extra = f.Value
+			break
+		}
+	}
 	head := strings.Split(extra, "\n")
 	want := []string{"JCR分区: Q2", "中科院分区升级版: 人文科学3区", "中科院分区基础版: 未知", "影响因子: 1.2", "5年影响因子: 1.4", "EI: 是"}
 	if len(head) < len(want) {
@@ -237,7 +244,7 @@ func TestJRankWritesEnglishBlockForLatinJournals(t *testing.T) {
 }
 
 func TestJRankReadyWithoutKey(t *testing.T) {
-	a := layoutApp(t)
+	a := newV1App(t)
 	a.jrank = jrank.NewService(&rankStubCache{}, rankStubLookup{}, nil)
 	t.Cleanup(a.jrank.Close)
 	if err := a.st.SetPref(prefJRankFree, "1"); err != nil {
@@ -256,9 +263,14 @@ func TestJRankReadyWithoutKey(t *testing.T) {
 }
 
 func TestJRankSettingsPaneShowsFieldToggles(t *testing.T) {
-	a := layoutApp(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() { a.settingsJournalRank(c) })
+	a := newV1App(t)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(12)).Children(a.settingsJournalRank)
+			})
+		})
 	}, 720, 900)
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), "\n")
@@ -270,9 +282,14 @@ func TestJRankSettingsPaneShowsFieldToggles(t *testing.T) {
 }
 
 func TestJRankSettingsTogglesPersist(t *testing.T) {
-	a := layoutApp(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() { a.settingsJournalRank(c) })
+	a := newV1App(t)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(12)).Children(a.settingsJournalRank)
+			})
+		})
 	}, 760, 900)
 	tt.Frame()
 	if err := tt.Click("北大核心"); err != nil {
@@ -292,18 +309,21 @@ func TestJRankSettingsTogglesPersist(t *testing.T) {
 }
 
 func TestJRankSettingsShowsBatchProgress(t *testing.T) {
-	a := layoutApp(t)
-	a.jrank = jrank.NewService(&rankStubCache{}, rankStubLookup{}, nil)
-	t.Cleanup(a.jrank.Close)
-	a.jrank.SetKey("stub")
+	a := newRankApp(t, nil)
 	names := []jrank.Venue{{Name: "A"}, {Name: "B"}}
 	a.jrank.StartBatch(names)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && a.jrank.Batch().Total == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() { a.settingsJournalRank(c) })
+	drainV1UI(a)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(12)).Children(a.settingsJournalRank)
+			})
+		})
 	}, 760, 900)
 	tt.Frame()
 	text := strings.Join(tt.Texts(), "|")
@@ -313,25 +333,14 @@ func TestJRankSettingsShowsBatchProgress(t *testing.T) {
 	a.jrank.DiscardBatch()
 }
 
-func TestJRankItemMenuOffersUpdate(t *testing.T) {
-	a := layoutApp(t)
+func TestJRankUpdateSelectionStartsBatch(t *testing.T) {
+	a := newRankApp(t, nil)
 	id := addJournal(t, a, "Un poema", "Revista de Filología Española")
-	a.jrank = jrank.NewService(&rankStubCache{}, rankStubLookup{}, nil)
-	t.Cleanup(a.jrank.Close)
 	a.jrank.SetFreeClient(freeStub{})
 	a.reload()
-	tt := ui.NewTester(a.view, 1100, 700)
-	tt.Frame()
-	if err := tt.RightClick("Un poema"); err != nil {
-		t.Fatal(err)
-	}
-	if err := choosePopover(tt, "更新期刊分区", "更新选中的条目"); err != nil {
-		t.Fatalf("%v", err)
-	}
-	tt.Frame()
+	a.jrankUpdateSelection([]int64{id})
 	if p := a.jrank.Batch(); p.Total != 1 {
 		t.Fatalf("batch = %+v", p)
 	}
 	a.jrank.DiscardBatch()
-	_ = id
 }

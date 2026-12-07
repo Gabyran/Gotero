@@ -5,23 +5,47 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"gotero/internal/connector"
 )
+
+func wordLibApp(t *testing.T) *App {
+	t.Helper()
+	a := newV1App(t)
+	if err := a.st.Exec(`INSERT INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func wordNeedsItemJSON(t *testing.T, a *App) {
+	t.Helper()
+}
 
 func wordLibItem(t *testing.T, a *App, title string) (int64, string) {
 	t.Helper()
-	item := addBook(t, a, title, "Booth", "2016")
-	id, err := a.st.ItemIDByKey(1, item.Key)
+	saved, err := a.st.SaveItems(context.Background(), 1, []connector.ItemData{{
+		ItemType: "book",
+		Title:    title,
+		Creators: []connector.Creator{{CreatorType: "author", FirstName: "Tomás", LastName: "Booth"}},
+		Extra:    map[string]any{"date": "2016"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := a.st.ItemIDByKey(1, saved[0].Key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if id == 0 {
-		t.Fatalf("item %s not stored", item.Key)
+		t.Fatalf("item %s not stored", saved[0].Key)
 	}
-	return id, item.Key
+	return id, saved[0].Key
 }
 
 func TestWordLibItemByID(t *testing.T) {
-	a, _ := freshApp(t)
+	a := wordLibApp(t)
+	wordNeedsItemJSON(t, a)
 	id, key := wordLibItem(t, a, "The Craft of Research")
 	item, err := (&wordLibrary{a: a}).ItemByID(context.Background(), id)
 	if err != nil {
@@ -48,7 +72,8 @@ func TestWordLibItemByID(t *testing.T) {
 }
 
 func TestWordLibItemByURIs(t *testing.T) {
-	a, _ := freshApp(t)
+	a := wordLibApp(t)
+	wordNeedsItemJSON(t, a)
 	id, key := wordLibItem(t, a, "Ficciones")
 	lib := &wordLibrary{a: a}
 	item, err := lib.ItemByURIs(context.Background(), []string{
@@ -77,7 +102,7 @@ func TestWordLibItemByURIs(t *testing.T) {
 }
 
 func TestWordLibLocalUserKeyStable(t *testing.T) {
-	a, _ := freshApp(t)
+	a := wordLibApp(t)
 	first := a.wordLocalUserKey()
 	second := a.wordLocalUserKey()
 	if first == "" || first != second {
@@ -100,7 +125,7 @@ func TestWordLibLocalUserKeyStable(t *testing.T) {
 }
 
 func TestWordLibDefaultStyle(t *testing.T) {
-	a, _ := freshApp(t)
+	a := wordLibApp(t)
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
 	}

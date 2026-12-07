@@ -1,15 +1,25 @@
 package app
 
 import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"gotero/internal/note"
 )
 
-func (r *nativeReader) noteEditor(c *ui.Context, key, html string) {
+const wp3bNoteSaveDelay = time.Second
+
+func (r *nativeReader) noteEditor(key, html string) {
+	c := ui.Current()
 	readOnly := func() {
 		doc := richtext.NewDocument(note.Parse(html).Text)
-		richtext.Editor(c, doc, richtext.EditorOptions{Label: "笔记", Placeholder: "未命名笔记", ReadOnly: true}).Grow(1)
+		richtext.Editor(doc, richtext.EditorOptions{
+			Label:       "笔记",
+			Placeholder: "未命名笔记",
+			ReadOnly:    true,
+		}).Style(s.Grow(1))
 	}
 	id := int64(0)
 	if r.opts.NoteDB != nil {
@@ -21,36 +31,140 @@ func (r *nativeReader) noteEditor(c *ui.Context, key, html string) {
 		readOnly()
 		return
 	}
-	if r.ned == nil || r.ned.id != id {
+	nedP := r.nedPtr()
+	if *nedP == nil || (*nedP).id != id {
 		r.flushReaderNote()
-		r.ned = loadNoteEditor(r.opts.NoteDB, r.opts.NoteHub, id)
-		r.ned.cites = r.noteCitationActions()
+		e := loadNoteEditor(r.opts.NoteDB, r.opts.NoteHub, id)
+		if e == nil && r.opts.NoteDB != nil {
+			// Fallback when WP-4a is still stubbed.
+			n, err := r.opts.NoteDB.Note(id)
+			var parsed *note.Note
+			var saved string
+			if err != nil {
+				parsed = note.Parse("")
+				parsed.ReadOnly = true
+			} else {
+				saved = n.HTML
+				parsed = note.Parse(n.HTML)
+			}
+			doc := richtext.NewDocument(parsed.Text)
+			doc.SetSelection(0, 0)
+			e = &noteEditor{
+				id:    id,
+				note:  parsed,
+				doc:   doc,
+				saved: saved,
+			}
+		}
+		if e != nil {
+			e.cites = r.noteCitationActions()
+			e.saveFn = r.saveReaderNote
+		}
+		*nedP = e
 	}
-	r.ned.tick(c, r.opts.NoteDB, r.opts.NoteHub, r.saveReaderNote)
-	noteBody(c, c.Theme(), r.ned)
+	ned := *nedP
+	if ned == nil {
+		readOnly()
+		return
+	}
+	if len(hubScopeOptions) > 0 {
+		noteBody(c.Theme(), ned)
+		return
+	}
+	// Fallback editor when WP-4a is still stubbed.
+	var saveTimer func()
+	ui.OnCleanup(func() {
+		if saveTimer != nil {
+			saveTimer()
+		}
+	})
+	ed := richtext.Editor(ned.doc, richtext.EditorOptions{
+		Label:       "笔记",
+		Placeholder: "输入笔记内容…",
+		ReadOnly:    ned.note != nil && ned.note.ReadOnly,
+		OnChange: func() {
+			if ned.note != nil && ned.note.ReadOnly {
+				return
+			}
+			ned.dirty = true
+			if saveTimer != nil {
+				saveTimer()
+			}
+			saveTimer = c.After(wp3bNoteSaveDelay, func() {
+				r.saveReaderNote()
+			})
+		},
+	})
+	if ned.focus {
+		ned.focus = false
+		ed.AutoFocus()
+	}
+	ed.Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(8, 10))
 }
 
 func (r *nativeReader) saveReaderNote() {
-	if r.ned == nil || r.opts.NoteDB == nil {
+	ned := *r.nedPtr()
+	if ned == nil || r.opts.NoteDB == nil {
 		return
 	}
-	if err := r.ned.save(r.opts.NoteDB, r.opts.NoteHub); err != nil {
-		r.status = "笔记保存失败：" + err.Error()
-		return
+	if len(hubScopeOptions) > 0 {
+		if err := ned.save(r.opts.NoteDB, r.opts.NoteHub); err != nil {
+			r.status = "笔记保存失败：" + err.Error()
+			r.wp3bBump()
+			return
+		}
+	} else {
+		ned.dirty = false
+		if ned.note != nil && !ned.note.ReadOnly && ned.doc != nil {
+			html := ned.note.HTML(ned.doc.Text())
+			if html != ned.saved {
+				if err := r.opts.NoteDB.SaveNote(ned.id, html); err != nil {
+					r.status = "笔记保存失败：" + err.Error()
+					r.wp3bBump()
+					return
+				}
+				ned.saved = html
+				if r.opts.NoteHub != nil {
+					r.opts.NoteHub.saved(ned.id, html, ned)
+				}
+			}
+		}
 	}
 	if r.opts.OnNoteSaved != nil {
-		r.opts.OnNoteSaved(r.ned.id, r.ned.saved)
+		r.opts.OnNoteSaved(ned.id, ned.saved)
 	}
 }
 
 func (r *nativeReader) flushReaderNote() bool {
-	e := r.ned
-	if e == nil || !e.dirty || r.opts.NoteDB == nil || r.opts.NoteHub == nil {
+	e := *r.nedPtr()
+	if e == nil || !e.dirty || r.opts.NoteDB == nil {
 		return true
 	}
-	if err := e.save(r.opts.NoteDB, r.opts.NoteHub); err != nil {
-		r.status = "笔记保存失败：" + err.Error()
-		return false
+	if len(hubScopeOptions) > 0 {
+		if r.opts.NoteHub == nil {
+			return true
+		}
+		if err := e.save(r.opts.NoteDB, r.opts.NoteHub); err != nil {
+			r.status = "笔记保存失败：" + err.Error()
+			r.wp3bBump()
+			return false
+		}
+	} else {
+		e.dirty = false
+		if e.note != nil && !e.note.ReadOnly && e.doc != nil {
+			html := e.note.HTML(e.doc.Text())
+			if html != e.saved {
+				if err := r.opts.NoteDB.SaveNote(e.id, html); err != nil {
+					r.status = "笔记保存失败：" + err.Error()
+					r.wp3bBump()
+					return false
+				}
+				e.saved = html
+				if r.opts.NoteHub != nil {
+					r.opts.NoteHub.saved(e.id, html, e)
+				}
+			}
+		}
 	}
 	if r.opts.OnNoteSaved != nil {
 		r.opts.OnNoteSaved(e.id, e.saved)
@@ -59,8 +173,8 @@ func (r *nativeReader) flushReaderNote() bool {
 }
 
 func (r *nativeReader) insertNoteParagraphs(paras string, item string) bool {
-	e := r.ned
-	if e == nil || e.note.ReadOnly || r.opts.NoteDB == nil {
+	e := *r.nedPtr()
+	if e == nil || e.note == nil || e.note.ReadOnly || r.opts.NoteDB == nil {
 		return true
 	}
 	n := note.Parse(newNoteHTML(paras, nil))
@@ -68,6 +182,9 @@ func (r *nativeReader) insertNoteParagraphs(paras string, item string) bool {
 		return false
 	}
 	doc := e.doc
+	if doc == nil {
+		return false
+	}
 	doc.Edit(func(ed *richtext.Edit) {
 		a, z := ed.Selection()
 		runes := []rune(ed.Text().String())
@@ -87,5 +204,6 @@ func (r *nativeReader) insertNoteParagraphs(paras string, item string) bool {
 	if item != "" {
 		e.note.AddCitationItem(item)
 	}
+	e.dirty = true
 	return true
 }

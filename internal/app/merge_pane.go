@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/model"
@@ -20,11 +21,26 @@ type mergeState struct {
 	openName string
 }
 
-func (a *App) mergePane(c *ui.Context) bool {
-	group := a.mergeGroupOf(a.selID)
+var (
+	mergeHeadLook  = s.Of(s.NoShrink(true), s.Padding(16, 16, 12, 16), s.Gap(8), s.BorderColor(marginStyle.Separator), s.BorderWidth(0, 0, 1, 0))
+	mergeCountLook = s.Of(s.Padding(2, 8), s.Radius(999), s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(marginStyle.Separator))
+	mergeRowLook   = s.Of(s.Width(s.Fill), s.Padding(8, 10), s.Radius(8), s.Gap(8), s.Align(s.Center), s.BorderWidth(1))
+	mergeRowOn     = s.Of(s.Background(marginStyle.AccentSoft), s.BorderColor(s.Palette.Accent.Alpha(0.45)))
+	mergeRowOff    = s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	mergeRadioLook = s.Of(s.Width(14), s.Height(14), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Background(s.Palette.Surface), s.BorderWidth(1.5))
+	mergeFootLook  = s.Of(s.NoShrink(true), s.Padding(10, 16), s.Gap(8), s.Align(s.Center), s.Background(marginStyle.Margin), s.BorderColor(marginStyle.Separator), s.BorderWidth(1, 0, 0, 0))
+	mergeEmptyLook = s.Of(s.Width(44), s.Height(44), s.Radius(22), s.Align(s.Center), s.Justify(s.Center), s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(marginStyle.Separator))
+	mergePickLook  = s.Of(s.Height(22), s.Padding(0, 6), s.Radius(5), s.Gap(3), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	mergePickOn    = s.Of(s.Background(marginStyle.AccentSoft), s.BorderColor(s.Palette.Accent.Alpha(0.35)))
+	mergePickOff   = s.Of(s.Background(marginStyle.Fill), s.BorderColor(marginStyle.Separator))
+	mergeOptLook   = s.Of(s.Padding(4, 10), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover)))
+)
+
+func (a *App) mergePane() bool {
+	group := a.mergeGroupOf(a.sig().selID.Peek())
 	if len(group) < 2 {
-		if a.isDuplicates() && len(a.items) == 0 {
-			a.mergeEmptyState(c)
+		if a.isDuplicates() && len(a.sig().items.Peek()) == 0 {
+			a.mergeEmptyState()
 			return true
 		}
 		return false
@@ -33,98 +49,97 @@ func (a *App) mergePane(c *ui.Context) bool {
 		a.loadMerge(group)
 	}
 	m := &a.merge
-	t := c.Theme()
-	mt := margin(t)
+	rev := ui.NewSignal(0)
 
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Column(c).Shrink(0).Padding(16, 16, 12, 16).Gap(8).
-			BorderWidth(0, 0, 1, 0).BorderColor(mt.Separator).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Children(func() {
-				ui.Text(c, tr("合并重复")).Font(settingsTitleFont).FontSize(17).FontWeight(600).LineHeight(1.25).TextColor(t.Text)
-				ui.Spacer(c)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		ui.Column().Style(mergeHeadLook).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Baseline)).Children(func() {
+				ui.Text(tr("合并重复")).Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600), s.LineHeight(1.25), s.TextColor(s.Palette.Text))
+				ui.Spacer()
 				heading := trf("%d 个重复条目", len(group))
 				if len(a.dupAdhoc) > 1 {
 					heading = trf("%d 个条目", len(group))
 				}
-				ui.Box(c).Padding(2, 8).Radius(999).Background(mt.Fill).Border(1, mt.Separator).Children(func() {
-					ui.Text(c, heading).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Box().Style(mergeCountLook).Children(func() {
+					ui.Text(heading).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				})
 			})
-			ui.Text(c, tr("主条目")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Margin(2, 0, 0, 0)
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
+			ui.Text(tr("主条目")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0))
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 				for _, id := range group {
-					on := id == m.master
+					on := func() bool {
+						rev.Get()
+						return id == m.master
+					}
 					title := m.titles[id]
 					if title == "" {
 						title = tr("(无标题)")
 					}
-					b := ui.ButtonBase(c.Key(fmt.Sprintf("merge%d", id))).
-						FillWidth().Padding(8, 10).Radius(8).Gap(8).AlignItems(ui.Center).Label(title)
-					if on {
-						b.Background(mt.AccentSoft).Border(1, t.Accent.Alpha(0.45))
-					} else {
-						b.Background(t.Surface).Border(1, t.Border)
-						if b.Hovered() {
-							b.Background(t.SurfaceHover)
+					b := ui.ButtonBase().Key(fmt.Sprintf("merge%d", id)).Label(title).Style(mergeRowLook, s.Dynamic(func() s.Attr {
+						if on() {
+							return mergeRowOn
 						}
-					}
+						return mergeRowOff
+					}))
 					b.Children(func() {
-						radio := ui.Row(c).Size(14, 14).Radius(7).Center().Shrink(0).Background(t.Surface)
-						if on {
-							radio.Border(1.5, t.Accent).Children(func() {
-								ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent)
-							})
-						} else {
-							radio.Border(1.5, mt.SeparatorStrong)
-						}
-						ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-							weight := 400
-							if on {
-								weight = 600
+						ui.Row().Style(mergeRadioLook, s.BorderColor(func() s.Color {
+							if on() {
+								return s.Palette.Accent
 							}
-							ui.Text(c, title).FontSize(12.5).FontWeight(weight).TextColor(t.Text).SingleLine()
-							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, mergeDate(m.added[id])).FontSize(11).TextColor(t.TextMuted).SingleLine()
-								if on {
-									ui.Text(c, tr("保留")).FontSize(10.5).FontWeight(600).TextColor(t.Accent).SingleLine()
+							return marginStyle.SeparatorStrong
+						})).Children(func() {
+							ui.Show(on, func() {
+								ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.Palette.Accent))
+							})
+						})
+						ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+							ui.Text(title).Style(s.FontSize(12.5), s.TextColor(s.Palette.Text), s.SingleLine(true), s.FontWeight(func() s.Weight {
+								if on() {
+									return 600
 								}
+								return 400
+							}))
+							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+								ui.Text(mergeDate(m.added[id])).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+								ui.Show(on, func() {
+									ui.Text(tr("保留")).Style(s.FontSize(10.5), s.FontWeight(600), s.TextColor(s.Palette.Accent), s.SingleLine(true))
+								})
 							})
 						})
 					})
-					if b.Clicked() && !on {
+					b.OnClick(func() {
+						if id == m.master {
+							return
+						}
 						m.master = id
 						m.pick = map[string]string{}
-					}
+						bumpRev(rev)
+					})
 				}
 			})
 		})
 
-		ui.Scroll(c).Grow(1).Padding(12, 16, 16, 16).Children(func() {
-			ui.Text(c, tr("字段")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Margin(0, 0, 8, 0)
-			a.mergeFields(c, t)
+		ui.ScrollView().Style(s.Grow(1), s.Padding(12, 16, 16, 16)).Children(func() {
+			ui.Text(tr("字段")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 8, 0))
+			ui.DynamicOn(rev.Get, func(int) { a.mergeFields(func() { bumpRev(rev) }) })
 		})
 
-		ui.Row(c).Shrink(0).Padding(10, 16).Gap(8).AlignItems(ui.Center).
-			Background(mt.Margin).BorderWidth(1, 0, 0, 0).BorderColor(mt.Separator).Children(func() {
-			ui.Text(c, tr("非主条目将移入回收站")).FontSize(11).TextColor(t.TextMuted).Grow(1).Shrink(1).SingleLine()
-			if ui.PrimaryButton(c.Key("merge-commit"), trf("合并 %d 个条目", len(group))).Clicked() {
-				a.doMerge()
-			}
+		ui.Row().Style(mergeFootLook).Children(func() {
+			ui.Text(tr("非主条目将移入回收站")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.SingleLine(true))
+			ui.PrimaryButton(trf("合并 %d 个条目", len(group))).Key("merge-commit").OnClick(a.doMerge)
 		})
 	})
 	return true
 }
 
-func (a *App) mergeEmptyState(c *ui.Context) {
-	t := c.Theme()
-	mt := margin(t)
-	ui.Column(c).Fill().Center().Background(t.Background).Padding(24).Gap(10).Children(func() {
-		ui.Row(c).Size(44, 44).Radius(22).Center().Background(mt.Fill).Border(1, mt.Separator).Children(func() {
-			ui.Icon(c, icons.Get("check")).FontSize(20).TextColor(mt.OK)
+func (a *App) mergeEmptyState() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Background), s.Padding(24), s.Gap(10)).Children(func() {
+		ui.Row().Style(mergeEmptyLook).Children(func() {
+			ui.Icon(icons.Get("check")).Style(s.FontSize(20), s.TextColor(marginStyle.OK))
 		})
-		ui.Text(c, tr("没有重复条目")).Font(settingsTitleFont).FontSize(16).FontWeight(600).TextColor(t.Text)
-		ui.Text(c, tr("当前文库中没有检测到重复条目。")).
-			FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(240)
+		ui.Text(tr("没有重复条目")).Style(s.Font(settingsTitleFont), s.FontSize(16), s.FontWeight(600), s.TextColor(s.Palette.Text))
+		ui.Text(tr("当前文库中没有检测到重复条目。")).
+			Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(240))
 	})
 }
 
@@ -160,9 +175,8 @@ func (a *App) loadMerge(group []int64) {
 	}
 }
 
-func (a *App) mergeFields(c *ui.Context, t *ui.Theme) {
+func (a *App) mergeFields(changed func()) {
 	m := &a.merge
-	mt := margin(t)
 	var names []string
 	seen := map[string]bool{}
 	for _, id := range append([]int64{m.master}, m.group...) {
@@ -199,10 +213,10 @@ func (a *App) mergeFields(c *ui.Context, t *ui.Theme) {
 	if len(names) == 0 {
 		return
 	}
-	a.settingsCard(c, func() {
+	a.settingsCard(func() {
 		for idx, name := range names {
 			if idx > 0 {
-				a.settingsRowSep(c)
+				a.settingsRowSep()
 			}
 			label := fieldName(name)
 			val := mergeValue(m.fields[m.master], name)
@@ -214,68 +228,43 @@ func (a *App) mergeFields(c *ui.Context, t *ui.Theme) {
 				shown = "—"
 			}
 			opts := values[name]
-			ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, label).Width(68).Shrink(0).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-				ui.Text(c, shown).Grow(1).Shrink(1).MinWidth(0).FontSize(12.5).LineHeight(1.38).TextColor(t.Text).Selectable().MaxLines(3)
+			ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Start)).Children(func() {
+				ui.Text(label).Style(s.Width(68), s.NoShrink(true), s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Text(shown).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(12.5), s.LineHeight(1.38), s.TextColor(s.Palette.Text), s.MaxLines(3)).Selectable()
 				if len(opts) < 2 {
 					return
 				}
-				open := m.openName == name
-				_, overridden := m.pick[name]
-				b := ui.ButtonBase(c.Key("mrg"+name)).Height(22).Padding(0, 6).Radius(5).Gap(3).
-					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
-					Label("选择" + label).Tooltip(tr("选择其他版本的值"))
-				col := t.TextMuted
-				if overridden {
-					col = t.Accent
-					b.Background(mt.AccentSoft).Border(1, t.Accent.Alpha(0.35))
-				} else {
-					b.Background(mt.Fill).Border(1, mt.Separator)
+				open := ui.NewSignal(false)
+				look, col := mergePickOff, s.Palette.TextMuted
+				if _, overridden := m.pick[name]; overridden {
+					look, col = mergePickOn, s.Palette.Accent
 				}
-				if b.Hovered() {
-					b.Background(t.SurfaceHover)
-				}
+				b := ui.ButtonBase().Key("mrg"+name).Style(mergePickLook, look).Label("选择" + label).Tooltip(tr("选择其他版本的值"))
 				b.Children(func() {
-					ui.Text(c, trf("%d 项", len(opts))).FontSize(10.5).TextColor(col).SingleLine()
-					ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(col)
+					ui.Text(trf("%d 项", len(opts))).Style(s.FontSize(10.5), s.TextColor(col), s.SingleLine(true))
+					ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(11), s.TextColor(col))
 				})
-				if b.Clicked() {
-					open = !open
-					if open {
-						m.openName = name
-					} else {
-						m.openName = ""
-					}
-				}
-				marginPopover(c, b, &open, func() {
+				b.OnClick(func() { open.Set(!open.Peek()) })
+				marginPopover(b, open, func() {
 					for _, o := range opts {
-						it := ui.ButtonBase(c.Key("mrgv"+name+o.shown)).Padding(4, 10).Radius(5).Label("使用 " + o.shown)
-						hovered := it.Hovered()
-						if hovered {
-							it.Background(t.SurfaceHover)
-						}
-						hoverFade(it, hovered)
+						it := ui.ButtonBase().Key("mrgv" + name + o.shown).Style(mergeOptLook).Label("使用 " + o.shown)
 						it.Children(func() {
-							ui.Text(c, o.shown).FontSize(12).SingleLine().Tooltip(o.shown)
+							ui.Text(o.shown).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(o.shown)
 						})
-						if it.Clicked() {
+						it.OnClick(func() {
 							m.pick[name] = o.raw
-							open = false
-						}
+							open.Set(false)
+							changed()
+						})
 					}
 				})
-				if open {
-					m.openName = name
-				} else if m.openName == name {
-					m.openName = ""
-				}
 			})
 		}
 	})
 }
 
 func (a *App) doMerge() {
-	group := a.mergeGroupOf(a.selID)
+	group := a.mergeGroupOf(a.sig().selID.Peek())
 	if len(group) < 2 {
 		return
 	}

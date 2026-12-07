@@ -33,6 +33,7 @@ func TestActiveUnderlineDrawsUnderlineNotBox(t *testing.T) {
 	r.loadAnnotations()
 	r.invalidatePage(0)
 	r.active = key
+	r.wp3bBump()
 	settle(tt, 12)
 
 	box := r.layout.Pages[0]
@@ -64,16 +65,19 @@ func TestActiveUnderlineDrawsUnderlineNotBox(t *testing.T) {
 
 	// Deselecting must also keep the underline visible with no box edges.
 	r.active = ""
+	r.wp3bBump()
 	settle(tt, 8)
 	checkRegions("inactive-light", tt.Image())
 
 	// Verify dark page theme as well (active + inactive).
 	r.setPageTheme("dark", true)
 	r.active = key
+	r.wp3bBump()
 	settle(tt, 12)
 	checkRegions("active-dark", tt.Image())
 
 	r.active = ""
+	r.wp3bBump()
 	settle(tt, 8)
 	checkRegions("inactive-dark", tt.Image())
 }
@@ -101,6 +105,7 @@ func TestActiveUnderlineRotated90(t *testing.T) {
 	r.rotate = 90
 	r.invalidatePage(0)
 	r.active = key
+	r.wp3bBump()
 	settle(tt, 12)
 
 	box := r.layout.Pages[0]
@@ -161,6 +166,7 @@ func TestClickUnderlineOrBoxSelectsAnnotationAndAllowsDrag(t *testing.T) {
 	r.loadAnnotations()
 	r.active = ""
 	r.tool = toolSelect
+	r.wp3bBump()
 	settle(tt, 8)
 
 	box := r.layout.Pages[0]
@@ -168,8 +174,8 @@ func TestClickUnderlineOrBoxSelectsAnnotationAndAllowsDrag(t *testing.T) {
 	dr := r.uiRect(box, dst, rect)
 
 	clickAt := func(x, y float32) {
-		tt.Press(x, y)
-		tt.Release(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.Release(ui.Point{X: x, Y: y})
 		settle(tt, 4)
 	}
 
@@ -195,9 +201,9 @@ func TestClickUnderlineOrBoxSelectsAnnotationAndAllowsDrag(t *testing.T) {
 	}
 
 	// 4. Dragging across the underlined line still selects text instead of locking to annotation click.
-	tt.Press(dr.X+4, dr.Y+dr.H/2)
-	tt.Move(dr.X+min(dr.W-4, 60), dr.Y+dr.H/2)
-	tt.Release(dr.X+min(dr.W-4, 60), dr.Y+dr.H/2)
+	tt.Press(ui.Point{X: dr.X + 4, Y: dr.Y + dr.H/2}, 0)
+	tt.MoveTo(ui.Point{X: dr.X + min(dr.W-4, 60), Y: dr.Y + dr.H/2})
+	tt.Release(ui.Point{X: dr.X + min(dr.W-4, 60), Y: dr.Y + dr.H/2})
 	settle(tt, 4)
 	if r.sel.Empty() {
 		t.Fatalf("dragging over underlined text did not produce a text selection")
@@ -208,7 +214,7 @@ func TestClickUnderlineOrBoxSelectsAnnotationAndAllowsDrag(t *testing.T) {
 	if r.active != key {
 		t.Fatalf("re-select click: active = %q, want %q", r.active, key)
 	}
-	if !r.handleKey(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyBackspace}) {
+	if !r.handleKey(ui.KeyEvent{Key: ui.KeyBackspace}) {
 		t.Fatalf("Backspace did not handle active underline deletion")
 	}
 	if len(r.annots) != 0 || r.active != "" {
@@ -262,5 +268,3 @@ func TestActiveNoteDrawsTightRingAroundBadgeNotOversizedRect(t *testing.T) {
 		t.Fatalf("note badge missing at center (%d,%d): got %d red px", cx, cy, centerRed)
 	}
 }
-
-

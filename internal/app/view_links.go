@@ -4,6 +4,7 @@ import (
 	neturl "net/url"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -24,21 +25,17 @@ func openableFieldLink(name, value string) string {
 	return ""
 }
 
-func fieldLinkButton(c *ui.Context, t *ui.Theme, key, label, link string, open func(string)) {
+var fieldLinkLook = s.Of(s.Width(18), s.Height(18), s.NoShrink(true), s.Radius(4), s.Justify(s.Center), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover)))
+
+func fieldLinkButton(_ *ui.Theme, key, label, link string, open func(string)) {
 	if link == "" || open == nil {
 		return
 	}
-	b := ui.ButtonBase(c.Key(key)).Size(18, 18).Shrink(0).Radius(4).Justify(ui.Center).AlignItems(ui.Center).
-		Label("在线查看 " + label).Tooltip("在线查看")
-	hovered := b.Hovered()
-	hoverFade(b, hovered)
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
+	b := ui.ButtonBase().Key(key).Style(fieldLinkLook).Label("在线查看 " + label).Tooltip("在线查看")
 	b.Children(func() {
-		ui.Icon(c, icons.Get("link")).FontSize(11).TextColor(t.TextMuted)
+		ui.Icon(icons.Get("link")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		open(link)
-	}
+	})
 }
