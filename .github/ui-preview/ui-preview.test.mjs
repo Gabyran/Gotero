@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { selectScopesFromFiles, ALL_SCOPES } from "./select-scopes.mjs";
 import {
@@ -120,16 +122,51 @@ test("director composes bilingual, datadir, and settingsPanes storyboards withou
 });
 
 test("extractGoCodeContext finds 2-hop Go callers around diff in internal/app", () => {
-  const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
-  const fakeDiff = [
-    "diff --git a/internal/app/settings_datadir.go b/internal/app/settings_datadir.go",
-    "@@ -10,6 +10,8 @@ func displayDataDirPath(dir, home string) string {",
-    "+func displayDataDirPath(dir, home string) string {",
-    "+  return autobibShortPath(dir, home)",
-  ].join("\n");
-  const ctx = extractGoCodeContext(fakeDiff, repoRoot);
-  assert.ok(ctx.includes("displayDataDirPath"), "should include symbol definition/callers");
-  assert.ok(ctx.includes("--- internal/app/"), "should annotate file and line number");
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "gotero-ctx-test-"));
+  try {
+    const appDir = path.join(tmpRepo, "internal", "app");
+    fs.mkdirSync(appDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(appDir, "leaf.go"),
+      [
+        "package app",
+        "",
+        "func displayDataDirPath(dir, home string) string {",
+        "  return dir",
+        "}",
+        "",
+        "func renderStorageRow() {",
+        "  _ = displayDataDirPath(\"~/Gotero\", \"/home/u\")",
+        "}",
+      ].join("\n"),
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(appDir, "caller.go"),
+      [
+        "package app",
+        "",
+        "func settingsGeneralPane() {",
+        "  renderStorageRow()",
+        "}",
+      ].join("\n"),
+      "utf8"
+    );
+
+    const fakeDiff = [
+      "diff --git a/internal/app/leaf.go b/internal/app/leaf.go",
+      "@@ -3,3 +3,3 @@ func displayDataDirPath(dir, home string) string {",
+      "+func displayDataDirPath(dir, home string) string {",
+      "+  return dir",
+    ].join("\n");
+    const ctx = extractGoCodeContext(fakeDiff, tmpRepo);
+    assert.ok(ctx.includes("displayDataDirPath"), "should include symbol definition");
+    assert.ok(ctx.includes("renderStorageRow"), "should include 1-hop caller");
+    assert.ok(ctx.includes("settingsGeneralPane"), "should include 2-hop caller");
+    assert.ok(ctx.includes("--- internal/app/caller.go:"), "should annotate file and line number");
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
 });
 
 test("resolveLLMConfig, buildDirectorMessages & buildRepairMessages", () => {

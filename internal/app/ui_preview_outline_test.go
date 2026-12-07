@@ -441,6 +441,8 @@ func newPreviewSandbox(t *testing.T, caption *string) *previewSandbox {
 	previewHome := t.TempDir()
 	t.Setenv("HOME", previewHome)
 	t.Setenv("USERPROFILE", previewHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(previewHome, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(previewHome, ".local", "share"))
 	t.Setenv("GOTERO_DATA", "")
 
 	dataDir := filepath.Join(previewHome, "Gotero")
