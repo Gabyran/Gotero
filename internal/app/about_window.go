@@ -90,6 +90,8 @@ func (a *App) aboutView() {
 							ui.Text(tr("开发版")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(marginStyle.Warn), s.SingleLine(true))
 						})
 					})
+					ui.Spacer()
+					ghostUpdateAction(tr("更新日志")).OnClick(a.openWhatsNewManual)
 				})
 				if a.st != nil {
 					if st := a.statsLine(); st != "" {

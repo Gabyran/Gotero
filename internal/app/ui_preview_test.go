@@ -212,10 +212,13 @@ func (r *uiPreviewRecorder) captureCleanShot(tt *ui.Tester, name, caption string
 	return shot, raw
 }
 
+func stepPreviewFrame(tt *ui.Tester) {
+	tt.Advance(uiPreviewFrameStep - 16*time.Millisecond)
+}
+
 func (r *uiPreviewRecorder) encodeFrame(tt *ui.Tester) []byte {
 	r.t.Helper()
-	tt.Advance(uiPreviewFrameStep)
-	tt.Frame()
+	stepPreviewFrame(tt)
 	img := tt.Image()
 	if img == nil {
 		r.t.Fatal("ui.Tester returned nil frame image")
@@ -251,7 +254,7 @@ func (r *uiPreviewRecorder) hold(tt *ui.Tester, frames int) []byte {
 		if r.cursor.rippleStep > 0 || i == 0 || tt.Animating() || tt.FrameRequested() {
 			last = r.captureFrame(tt)
 		} else {
-			tt.Advance(uiPreviewFrameStep)
+			stepPreviewFrame(tt)
 			r.writeFrameBytes(last)
 		}
 	}

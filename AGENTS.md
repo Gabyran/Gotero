@@ -36,7 +36,7 @@ Gotero 是 Zotero 7 的纯 Go + `mygo` 原生桌面重写（AGPL-3.0）。所有
 go test -count=1 ./internal/doccheck
 
 # 2. 静态检查与核心测试（排除 third_party）
-go tool mygo vet ./internal/aiicons ./internal/note ./internal/app
+for d in ./internal/aiicons ./internal/note ./internal/app; do go tool mygo vet "$d" || exit 1; done
 go list ./... | grep -v third_party | xargs go vet
 go test -count=1 ./internal/app ./internal/xpi ./internal/store
 ```
