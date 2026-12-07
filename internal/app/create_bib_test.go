@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
 )
 
@@ -42,7 +39,8 @@ func TestCreateBibSavesHTML(t *testing.T) {
 		saved = o
 		return path, nil
 	}
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
 	if err := tt.RightClick("Cuaderno de pruebas"); err != nil {
 		t.Fatal(err)
 	}

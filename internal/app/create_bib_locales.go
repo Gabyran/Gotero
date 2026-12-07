@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 var createBibLocales = []struct{ id, label string }{

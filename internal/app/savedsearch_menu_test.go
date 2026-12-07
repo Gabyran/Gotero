@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 )
 
@@ -26,7 +23,7 @@ func TestSavedSearchMenuReportsResults(t *testing.T) {
 	want := savedSearchResultIDs(t, a, ss)
 	var opened []string
 	a.openPath = func(p string) error { opened = append(opened, p); return nil }
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.Frame()
 	if err := tt.RightClick("Novelas"); err != nil {
 		t.Fatal(err)
@@ -74,7 +71,7 @@ func TestSavedSearchMenuActionsDisabledWhenEmpty(t *testing.T) {
 	}
 	var opened []string
 	a.openPath = func(p string) error { opened = append(opened, p); return nil }
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.Frame()
 	if err := tt.RightClick("Vacía"); err != nil {
 		t.Fatal(err)
@@ -89,7 +86,7 @@ func TestSavedSearchMenuActionsDisabledWhenEmpty(t *testing.T) {
 		}
 		tt.Frame()
 		if a.imp.exp != nil || a.bib.open || len(opened) != 0 {
-			t.Fatalf("%q is disabled for an empty search: exp %+v bib %+v opened %v", label, a.imp.exp, a.bib, opened)
+			t.Fatalf("%q is disabled for an empty search: exp %+v bib %+v opened %v", label, a.imp.exp, &a.bib, opened)
 		}
 	}
 }

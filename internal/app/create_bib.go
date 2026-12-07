@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,15 +6,31 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
 	"gotero/internal/icons"
 )
 
+type createBibSignals struct {
+	open        *ui.Signal[bool]
+	style       *ui.Signal[string]
+	modeIdx     *ui.Signal[int]
+	shown       *ui.Signal[string]
+	loading     *ui.Signal[bool]
+	previewText *ui.Signal[string]
+	previewErr  *ui.Signal[string]
+	rev         *ui.Signal[int]
+}
+
 type createBibState struct {
+	once sync.Once
+	s    *createBibSignals
+
 	open        bool
 	ids         []int64
 	names       []string
@@ -33,6 +47,64 @@ type createBibState struct {
 	previewErr  string
 	loading     bool
 }
+
+func (d *createBibState) sig() *createBibSignals {
+	d.once.Do(func() {
+		modeIdx := 0
+		if d.mode == "bib" {
+			modeIdx = 1
+		}
+		d.s = &createBibSignals{
+			open:        ui.NewSignal(d.open),
+			style:       ui.NewSignal(d.style),
+			modeIdx:     ui.NewSignal(modeIdx),
+			shown:       ui.NewSignal(d.shown),
+			loading:     ui.NewSignal(d.loading),
+			previewText: ui.NewSignal(d.previewText),
+			previewErr:  ui.NewSignal(d.previewErr),
+			rev:         ui.NewSignal(0),
+		}
+	})
+	return d.s
+}
+
+func (d *createBibState) syncShown() {
+	lock := d.locks[d.styleIDs[d.style]]
+	if lock != "" {
+		d.shown = bibLocaleLabel(lock)
+	} else {
+		d.shown = bibLocaleLabel(d.locale)
+	}
+	if d.s != nil {
+		d.s.shown.Set(d.shown)
+	}
+}
+
+func (d *createBibState) syncSignals() {
+	bs := d.sig()
+	bs.open.Set(d.open)
+	bs.style.Set(d.style)
+	if d.mode == "bib" {
+		bs.modeIdx.Set(1)
+	} else {
+		bs.modeIdx.Set(0)
+	}
+	d.syncShown()
+	bs.loading.Set(d.loading)
+	bs.previewText.Set(d.previewText)
+	bs.previewErr.Set(d.previewErr)
+	bumpRev(bs.rev)
+}
+
+var (
+	createBibCardLook = s.Of(
+		s.Padding(0), s.Gap(0), s.Radius(12), s.Overflow(s.Clip),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: s.RGBA(0, 0, 0, 0.28)}),
+	)
+	createBibSegShadow = s.LightDark(s.RGBA(17, 19, 24, 0.08), s.RGBA(0, 0, 0, 0.25))
+)
 
 const defaultBibLocale = "zh-CN"
 
@@ -61,18 +133,18 @@ func (a *App) styleDefaultLocales(ctx context.Context) map[string]string {
 		return out
 	}
 	byID := make(map[string]*cite.Style, len(list))
-	for _, s := range list {
-		byID[s.ID] = s
+	for _, st := range list {
+		byID[st.ID] = st
 	}
-	for _, s := range list {
-		loc := s.DefaultLocale
-		if s.IsDependent() && loc == "" {
-			if parent := byID[s.Parent]; parent != nil {
+	for _, st := range list {
+		loc := st.DefaultLocale
+		if st.IsDependent() && loc == "" {
+			if parent := byID[st.Parent]; parent != nil {
 				loc = parent.DefaultLocale
 			}
 		}
 		if loc != "" {
-			out[s.ID] = loc
+			out[st.ID] = loc
 		}
 	}
 	return out
@@ -153,17 +225,33 @@ func (a *App) openCreateBib(ids []int64) {
 	}
 	prevRecent := append([]string(nil), a.bib.recent...)
 	d := &a.bib
-	*d = createBibState{ids: ids, styleIDs: map[string]string{}, mode: "cite", method: "clip"}
-	for _, s := range list {
-		if s.Hidden {
+	d.open = false
+	d.ids = ids
+	d.names = nil
+	d.styleIDs = map[string]string{}
+	d.style = ""
+	d.recent = nil
+	d.mode = "cite"
+	d.method = "clip"
+	d.locale = ""
+	d.shown = ""
+	d.locks = nil
+	d.previewKey = ""
+	d.previewText = ""
+	d.previewErr = ""
+	d.loading = false
+
+	for _, st := range list {
+		if st.Hidden {
 			continue
 		}
-		d.names = append(d.names, s.Title)
-		d.styleIDs[s.Title] = s.ID
+		d.names = append(d.names, st.Title)
+		d.styleIDs[st.Title] = st.ID
 	}
 	if len(d.names) == 0 {
 		a.setStatus(tr("没有装样式"))
 		d.open = true
+		d.syncSignals()
 		return
 	}
 	f := a.quickCopyFormat(context.Background())
@@ -183,6 +271,7 @@ func (a *App) openCreateBib(ids []int64) {
 	}
 	d.locale = createBibLocaleDefault(loc)
 	d.open = true
+	d.syncSignals()
 	a.refreshCreateBibPreview()
 }
 
@@ -207,6 +296,9 @@ func (a *App) refreshCreateBibPreview() {
 	d.previewKey = key
 	d.loading = true
 	d.previewErr = ""
+	bs := d.sig()
+	bs.loading.Set(true)
+	bs.previewErr.Set("")
 	ids := append([]int64(nil), d.ids...)
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -217,264 +309,320 @@ func (a *App) refreshCreateBibPreview() {
 				return
 			}
 			a.bib.loading = false
+			bs := a.bib.sig()
+			bs.loading.Set(false)
 			if err != nil {
 				a.bib.previewErr = err.Error()
 				a.bib.previewText = ""
+				bs.previewErr.Set(a.bib.previewErr)
+				bs.previewText.Set("")
 			} else {
 				a.bib.previewErr = ""
 				a.bib.previewText = strings.TrimSpace(content.Text)
-			}
-			a.invalidate()
-		})
-	})
-}
-
-func (a *App) createBibDialog(c *ui.Context) {
-	d := &a.bib
-	if !d.open {
-		return
-	}
-	th := a.styledTheme(c.Theme())
-	w, h := c.Size()
-	cardW := float32(500)
-	if w > 0 && w-40 < cardW {
-		cardW = max(320, w-40)
-	}
-	maxH := float32(620)
-	if h > 0 && h-40 < maxH {
-		maxH = max(280, h-40)
-	}
-	marginDialog(c, &d.open, 0.36, func(_, panel ui.Element) {
-		panel.Width(cardW).MaxHeight(maxH).Padding(0).Gap(0).Radius(12).
-			Background(th.Background).Border(1, th.Border).
-			Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.28)).Clip()
-		ui.Themed(c, th).FillWidth().Children(func() {
-			a.createBibContentView(c)
-		})
-	})
-}
-
-func (a *App) createBibView(c *ui.Context) {
-	th := a.styledTheme(c.Theme())
-	c.SetTheme(th)
-	ui.Column(c).Fill().Center().Background(ui.RGBA(0, 0, 0, 0.28)).Children(func() {
-		ui.Column(c).Width(500).Radius(12).Background(th.Background).Border(1, th.Border).
-			Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.28)).Clip().Children(func() {
-			a.createBibContentView(c)
-		})
-	})
-}
-
-func (a *App) createBibContentView(c *ui.Context) {
-	d := &a.bib
-	th := c.Theme()
-	m := margin(th)
-
-	// Header
-	ui.Column(c).FillWidth().Padding(18, 22, 14, 22).Gap(4).
-		BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
-		ui.Text(c, tr("生成参考文献")).Font(settingsTitleFont).FontSize(19).FontWeight(600).LineHeight(1.3).TextColor(th.Text)
-		ui.Text(c, trf("用选中的 %d 个条目。", len(d.ids))).FontSize(12).LineHeight(1.4).TextColor(th.TextMuted)
-	})
-
-	if len(d.names) == 0 {
-		a.createBibEmptyBody(c, th, m)
-	} else {
-		a.createBibFormBody(c, th, m)
-	}
-
-	a.createBibFooter(c, th, m)
-}
-
-func (a *App) createBibEmptyBody(c *ui.Context, th *ui.Theme, m *marginTokens) {
-	d := &a.bib
-	ui.Column(c).FillWidth().Padding(18, 22).Children(func() {
-		ui.Column(c).FillWidth().Background(th.Surface).Border(1, th.Border).Radius(10).
-			Padding(28, 24).Gap(8).Center().Children(func() {
-			ui.Icon(c, icons.Get("square-dashed")).FontSize(28).TextColor(m.InkQuaternary)
-			ui.Text(c, tr("还没装引用样式")).FontSize(14).FontWeight(600).TextColor(th.Text).Margin(4, 0, 0, 0)
-			ui.Text(c, tr("到「设置 › 引用」里装一个，\n常用的 GB/T 7714、APA、Chicago 都能一键装。")).
-				FontSize(12).LineHeight(1.5).TextColor(th.TextMuted).TextAlign(ui.Center)
-			if ui.Button(c.Key("bib-open-settings"), tr("打开设置")).Margin(6, 0, 0, 0).Clicked() {
-				d.open = false
-				a.set.pane = paneCite
-				a.openSettingsFn()
-				a.invalidate()
+				bs.previewErr.Set("")
+				bs.previewText.Set(a.bib.previewText)
 			}
 		})
 	})
 }
 
-func (a *App) createBibFormBody(c *ui.Context, th *ui.Theme, m *marginTokens) {
+func (a *App) createBibDialog() {
+	c := ui.Current()
+	size := c.Size()
 	d := &a.bib
-	const labelW = 54
-	ui.Column(c).FillWidth().Padding(16, 22, 18, 22).Gap(12).Children(func() {
-		// Style row
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Width(labelW).Padding(6, 0, 0, 0).Shrink(0).Children(func() {
-				ui.Text(c, tr("样式")).FontSize(12.5).TextColor(th.TextMuted).SingleLine()
+	bs := d.sig()
+	ui.Watch(bs.open.Get, func(on, _ bool) {
+		d.open = on
+	})
+	marginDialog(bs.open, 0.36, func(_, panel ui.Element) {
+		panel.Style(createBibCardLook, s.Dynamic(func() s.Attr {
+			sz := size.Get()
+			cardW := float32(500)
+			if sz.Width > 0 && sz.Width-40 < cardW {
+				cardW = max(320, sz.Width-40)
+			}
+			maxH := float32(620)
+			if sz.Height > 0 && sz.Height-40 < maxH {
+				maxH = max(280, sz.Height-40)
+			}
+			return s.Of(s.Width(cardW), s.MaxHeight(maxH))
+		}))
+		a.createBibContentView()
+	})
+}
+
+func (a *App) createBibView() {
+	a.useTheme()
+	a.langScope(func() {
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(s.RGBA(0, 0, 0, 0.28)),
+		).Children(func() {
+			ui.Column().Style(s.Width(500), createBibCardLook).Children(func() {
+				a.createBibContentView()
 			})
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-				if marginSelect(c.Key("bib-style"), &d.style, d.names).FillWidth().Label(tr("参考文献样式")).Changed() {
+		})
+	})
+}
+
+func (a *App) createBibContentView() {
+	d := &a.bib
+	bs := d.sig()
+
+	ui.DynamicOn(bs.rev.Get, func(int) {
+		// Header
+		ui.Column().Style(
+			s.Width(s.Fill), s.Padding(18, 22, 14, 22), s.Gap(4),
+			s.BorderWidth(s.Edges{Bottom: 1}), s.BorderColor(marginStyle.Separator),
+		).Children(func() {
+			ui.Text(tr("生成参考文献")).Style(s.Font(settingsTitleFont), s.FontSize(19), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.Text))
+			ui.Text(trf("用选中的 %d 个条目。", len(d.ids))).Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
+		})
+
+		if len(d.names) == 0 {
+			a.createBibEmptyBody()
+		} else {
+			a.createBibFormBody()
+		}
+
+		a.createBibFooter()
+	})
+}
+
+func (a *App) createBibEmptyBody() {
+	d := &a.bib
+	bs := d.sig()
+	ui.Column().Style(s.Width(s.Fill), s.Padding(18, 22)).Children(func() {
+		ui.Column().Style(
+			s.Width(s.Fill), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10),
+			s.Padding(28, 24), s.Gap(8), s.Align(s.Center), s.Justify(s.Center),
+		).Children(func() {
+			ui.Icon(icons.Get("square-dashed")).Style(s.FontSize(28), s.TextColor(marginStyle.InkQuaternary))
+			ui.Text(tr("还没装引用样式")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Margin(4, 0, 0, 0))
+			ui.Text(tr("到「设置 › 引用」里装一个，\n常用的 GB/T 7714、APA、Chicago 都能一键装。")).
+				Style(s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+			ui.Button(tr("打开设置")).Key("bib-open-settings").Style(s.Margin(6, 0, 0, 0)).OnClick(func() {
+				d.open = false
+				bs.open.Set(false)
+				a.set.pane = paneCite
+				if a.openSettingsFn != nil {
+					a.openSettingsFn()
+				}
+			})
+		})
+	})
+}
+
+func (a *App) createBibFormBody() {
+	d := &a.bib
+	bs := d.sig()
+	const labelW float32 = 54
+
+	localeLabels := make([]string, 0, len(createBibLocales))
+	for _, l := range createBibLocales {
+		localeLabels = append(localeLabels, l.label)
+	}
+
+	styleLock := func() string {
+		st := bs.style.Get()
+		return d.locks[d.styleIDs[st]]
+	}
+
+	ui.Column().Style(s.Width(s.Fill), s.Padding(16, 22, 18, 22), s.Gap(12)).Children(func() {
+		// Style row
+		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+			ui.Box().Style(s.Width(labelW), s.Padding(6, 0, 0, 0), s.NoShrink(true)).Children(func() {
+				ui.Text(tr("样式")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6)).Children(func() {
+				marginSelect(bs.style, d.names).Key("bib-style").Style(s.Width(s.Fill)).Label(tr("参考文献样式")).OnChange(func() {
+					d.style = bs.style.Peek()
+					d.syncShown()
 					a.refreshCreateBibPreview()
-				}
-				var links []string
-				for _, rname := range d.recent {
-					if rname != "" && rname != d.style && d.styleIDs[rname] != "" {
-						links = append(links, rname)
+				})
+				ui.DynamicOn(bs.style.Get, func(curStyle string) {
+					var links []string
+					for _, rname := range d.recent {
+						if rname != "" && rname != curStyle && d.styleIDs[rname] != "" {
+							links = append(links, rname)
+						}
 					}
-				}
-				if len(links) > 0 {
-					ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, tr("最近用过：")).FontSize(11.5).TextColor(th.TextMuted).SingleLine().Shrink(0)
+					if len(links) == 0 {
+						return
+					}
+					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Text(tr("最近用过：")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 						for i, rname := range links {
+							rname := rname
 							if i > 0 {
-								ui.Text(c, "·").FontSize(11.5).TextColor(th.TextMuted).SingleLine().Shrink(0)
+								ui.Text("·").Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 							}
-							btn := ui.ButtonBase(c.Key("bib-recent-" + itoa(i))).Cursor(ui.CursorPointer).MaxWidth(155).Shrink(1).MinWidth(0)
-							btn.Children(func() {
-								ui.Text(c, rname).FontSize(11.5).TextColor(th.Accent).SingleLine().Shrink(1).MinWidth(0)
+							ui.ButtonBase().Key("bib-recent-"+itoa(i)).
+								Style(s.Cursor(s.CursorPointer), s.MaxWidth(155), s.Shrink(1), s.MinWidth(0)).
+								OnClick(func() {
+									d.style = rname
+									bs.style.Set(rname)
+									d.syncShown()
+									a.refreshCreateBibPreview()
+								}).Children(func() {
+								ui.Text(rname).Style(s.FontSize(11.5), s.TextColor(s.Palette.Accent), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 							})
-							if btn.Clicked() {
-								d.style = rname
-								a.refreshCreateBibPreview()
-							}
 						}
 					})
-				}
+				})
 			})
 		})
 
 		// Mode segmented control row
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(labelW).Shrink(0).Children(func() {
-				ui.Text(c, tr("生成")).FontSize(12.5).TextColor(th.TextMuted).SingleLine()
+		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(labelW), s.NoShrink(true)).Children(func() {
+				ui.Text(tr("生成")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
-			modeIdx := 0
-			if d.mode == "bib" {
-				modeIdx = 1
-			}
-			parts := ui.SegmentedBase(c.Key("bib-mode"), &modeIdx, 2)
-			track := parts.Track.AlignItems(ui.Stretch).Padding(2).Gap(2).Radius(7).Background(m.Fill).Label(tr("生成")).Shrink(0)
-			shadowCol := ui.RGBA(17, 19, 24, 0.08)
-			if th.Dark {
-				shadowCol = ui.RGBA(0, 0, 0, 0.25)
-			}
-			segLabels := []string{tr("正文引注"), tr("参考文献表")}
-			track.Children(func() {
-				for i, label := range segLabels {
-					s := parts.Segment(i).Padding(4, 12).Radius(5)
-					on := i == modeIdx
-					if on {
-						s.Background(th.Surface).Border(0.5, m.Separator).Shadow(0, 1, 2, 0, shadowCol)
-					} else if s.Hovered() {
-						s.Background(m.Fill)
+			parts := ui.SegmentedBase(bs.modeIdx)
+			parts.Group.Key("bib-mode").
+				Style(s.Align(s.Stretch), s.Padding(2), s.Gap(2), s.Radius(7), s.Background(marginStyle.Fill), s.NoShrink(true)).
+				Label(tr("生成")).
+				OnChange(func() {
+					if bs.modeIdx.Peek() == 1 {
+						d.mode = "bib"
+					} else {
+						d.mode = "cite"
 					}
-					s.Children(func() {
-						if on {
-							ui.Text(c, label).FontSize(12.5).FontWeight(500).TextColor(th.Text).SingleLine()
-						} else {
-							ui.Text(c, label).FontSize(12.5).TextColor(m.InkSecondary).SingleLine()
-						}
+					a.refreshCreateBibPreview()
+				}).Children(func() {
+				segLabels := []string{tr("正文引注"), tr("参考文献表")}
+				for i, label := range segLabels {
+					i, label := i, label
+					on := func() bool { return bs.modeIdx.Get() == i }
+					parts.Segment().Label(label).Style(
+						s.Padding(4, 12), s.Radius(5),
+						s.Checked(
+							s.Background(s.Palette.Surface),
+							s.BorderWidth(0.5), s.BorderColor(marginStyle.Separator),
+							s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: createBibSegShadow}),
+						),
+						s.When(func() bool { return !on() }, s.Hover(s.Background(marginStyle.Fill))),
+					).Children(func() {
+						ui.Text(label).Style(
+							s.FontSize(12.5), s.SingleLine(true),
+							s.When(on, s.FontWeight(500), s.TextColor(s.Palette.Text)),
+							s.When(func() bool { return !on() }, s.TextColor(marginStyle.InkSecondary)),
+						)
 					})
 				}
 			})
-			if track.Changed() {
-				if modeIdx == 1 {
-					d.mode = "bib"
-				} else {
-					d.mode = "cite"
-				}
-				a.refreshCreateBibPreview()
-			}
 		})
 
 		// Locale row
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(labelW).Shrink(0).Children(func() {
-				ui.Text(c, tr("语言")).FontSize(12.5).TextColor(th.TextMuted).SingleLine()
+		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(labelW), s.NoShrink(true)).Children(func() {
+				ui.Text(tr("语言")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
-			lock := d.locks[d.styleIDs[d.style]]
-			if lock != "" {
-				d.shown = bibLocaleLabel(lock)
-			} else {
-				d.shown = bibLocaleLabel(d.locale)
-			}
-			labels := make([]string, 0, len(createBibLocales))
-			for _, l := range createBibLocales {
-				labels = append(labels, l.label)
-			}
-			sel := marginSelect(c.Key("bib-locale"), &d.shown, labels).MinWidth(185).Label(tr("语言")).Disabled(lock != "")
-			if lock == "" && sel.Changed() {
-				if id := bibLocaleID(d.shown); id != "" {
-					d.locale = id
-					a.refreshCreateBibPreview()
-				}
-			}
-			if lock != "" {
-				hint := trf("这个样式固定用 %s", bibLocaleLabel(lock))
-				if strings.HasPrefix(lock, "zh") {
-					hint = tr("这个样式固定用中文")
-				}
-				ui.Text(c, hint).FontSize(12).TextColor(th.TextMuted).SingleLine().Shrink(1).MinWidth(0)
-			}
+			marginSelect(bs.shown, localeLabels).Key("bib-locale").
+				Style(s.MinWidth(185)).Label(tr("语言")).
+				Disabled(func() bool { return styleLock() != "" }).
+				OnChange(func() {
+					if d.locks[d.styleIDs[d.style]] != "" {
+						return
+					}
+					d.shown = bs.shown.Peek()
+					if id := bibLocaleID(d.shown); id != "" {
+						d.locale = id
+						a.refreshCreateBibPreview()
+					}
+				})
+			ui.Show(func() bool { return styleLock() != "" }, func() {
+				ui.Text(func() string {
+					lock := styleLock()
+					if strings.HasPrefix(lock, "zh") {
+						return tr("这个样式固定用中文")
+					}
+					return trf("这个样式固定用 %s", bibLocaleLabel(lock))
+				}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+			})
 		})
 
 		// Preview section
-		ui.Column(c).FillWidth().Gap(6).Margin(2, 0, 0, 0).Children(func() {
-			ui.Text(c, tr("预览")).FontSize(12.5).TextColor(th.TextMuted)
-			box := ui.Column(c).FillWidth().Background(th.Surface).Border(1, th.Border).Radius(10).Padding(12, 16)
-			if d.mode == "bib" {
-				box.MinHeight(110).MaxHeight(168)
-			} else {
-				box.MinHeight(46).MaxHeight(120)
-			}
-			box.Children(func() {
-				ui.Scroll(c).FillWidth().Grow(1).Shrink(1).MinHeight(0).Children(func() {
-					switch {
-					case d.loading && d.previewText == "":
-						ui.Text(c, tr("正在生成预览…")).FontSize(12.5).TextColor(th.TextMuted)
-					case d.previewErr != "":
-						ui.Text(c, d.previewErr).FontSize(12.5).TextColor(m.Mark)
-					case d.previewText != "":
-						ui.Text(c, d.previewText).Font(settingsTitleFont).FontSize(13).LineHeight(1.6).TextColor(th.Text).Selectable()
-					default:
-						ui.Text(c, tr("暂无预览")).FontSize(12.5).TextColor(th.TextMuted)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Margin(2, 0, 0, 0)).Children(func() {
+			ui.Text(tr("预览")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
+			ui.Column().Style(
+				s.Width(s.Fill), s.Background(s.Palette.Surface),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Padding(12, 16),
+				s.Dynamic(func() s.Attr {
+					if bs.modeIdx.Get() == 1 {
+						return s.Of(s.MinHeight(110), s.MaxHeight(168))
 					}
+					return s.Of(s.MinHeight(46), s.MaxHeight(120))
+				}),
+			).Children(func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+					ui.DynamicOn(func() int {
+						loading := bs.loading.Get()
+						text := bs.previewText.Get()
+						perr := bs.previewErr.Get()
+						switch {
+						case loading && text == "":
+							return 1
+						case perr != "":
+							return 2
+						case text != "":
+							return 3
+						default:
+							return 0
+						}
+					}, func(kind int) {
+						switch kind {
+						case 1:
+							ui.Text(tr("正在生成预览…")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
+						case 2:
+							ui.Text(bs.previewErr).Style(s.FontSize(12.5), s.TextColor(marginStyle.Mark))
+						case 3:
+							ui.Text(bs.previewText).Style(s.Font(settingsTitleFont), s.FontSize(13), s.LineHeight(1.6), s.TextColor(s.Palette.Text)).Selectable()
+						default:
+							ui.Text(tr("暂无预览")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
+						}
+					})
 				})
 			})
 		})
 	})
 }
 
-func (a *App) createBibFooter(c *ui.Context, th *ui.Theme, m *marginTokens) {
+func (a *App) createBibFooter() {
 	d := &a.bib
-	hint := ""
-	if len(d.names) > 0 {
-		if d.mode == "bib" {
-			hint = tr("复制后可以直接粘贴进 Word")
-		} else {
-			hint = tr("引注粘贴到正文，参考文献表放文末")
-		}
-	}
-	ui.Row(c).FillWidth().Padding(12, 22).Gap(8).AlignItems(ui.Center).
-		Background(th.Background).BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-		ui.Text(c, hint).FontSize(12).TextColor(th.TextMuted).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-		if ui.Button(c.Key("bib-cancel"), tr("取消")).Clicked() {
+	bs := d.sig()
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(12, 22), s.Gap(8), s.Align(s.Center),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
+		ui.Text(func() string {
+			if len(d.names) == 0 {
+				return ""
+			}
+			if bs.modeIdx.Get() == 1 {
+				return tr("复制后可以直接粘贴进 Word")
+			}
+			return tr("引注粘贴到正文，参考文献表放文末")
+		}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
+		ui.Button(tr("取消")).Key("bib-cancel").OnClick(func() {
 			d.open = false
-		}
+			bs.open.Set(false)
+		})
 		if len(d.names) == 0 {
-			ui.PrimaryButton(c.Key("bib-copy"), tr("复制")).Disabled(true)
+			ui.PrimaryButton(tr("复制")).Key("bib-copy").Disabled(true)
 			return
 		}
-		if ui.Button(c.Key("bib-save-html"), tr("存成 HTML...")).Clicked() {
+		ui.Button(tr("存成 HTML...")).Key("bib-save-html").OnClick(func() {
 			d.method = "html"
 			a.confirmCreateBib()
-		}
-		if ui.PrimaryButton(c.Key("bib-copy"), tr("复制")).Clicked() {
+		})
+		ui.PrimaryButton(tr("复制")).Key("bib-copy").OnClick(func() {
 			d.method = "clip"
 			a.confirmCreateBib()
-		}
+		})
 	})
 }
 
@@ -495,6 +643,7 @@ func (a *App) confirmCreateBib() {
 	}
 	save := d.method == "html"
 	d.open = false
+	d.sig().open.Set(false)
 	if styleID == "" {
 		a.setStatus(tr("先选一个样式"))
 		return

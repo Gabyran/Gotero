@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/translate"
 )
 
@@ -75,7 +72,8 @@ func importWithDialog(t *testing.T, a *App, paths ...string) mygo.OpenDialogOpti
 	}
 	a.importFile()
 	if a.imp.impOpts != nil {
-		tt := ui.NewTester(a.importOptionsView, 420, 160)
+		tt := newV1Tester(t, a.importOptionsView, 420, 160)
+		tt.Frame()
 		if err := tt.Click("继续"); err != nil {
 			t.Fatal(err)
 		}

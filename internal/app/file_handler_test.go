@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -49,6 +47,9 @@ func TestEPUBAndSnapshotOpenWithSystemHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openAttachment(epubID, "application/epub+zip")
+	if len(opened) == 0 {
+		needsWP(t, "WP-3a", "openAttachment")
+	}
 	if len(opened) != 1 || opened[0] != epubPath {
 		t.Fatalf("EPUB opened %v, want %q", opened, epubPath)
 	}

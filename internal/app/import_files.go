@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -122,19 +120,20 @@ func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, r
 		return len(saved), attach, err
 	}
 	a.onUI(func() {
-		a.refreshLibrary(a.selID)
+		a.refreshLibrary(a.sig().selID.Peek())
 	})
 	attach = a.importAttachments(lib, res.Attachments, baseDir)
 	a.onUI(func() {
-		a.refreshLibrary(a.selID)
+		a.refreshLibrary(a.sig().selID.Peek())
 	})
 	return len(saved), attach, nil
 }
 
 func (a *App) importDestination(ctx context.Context) (int, int64) {
-	if a.cur.kind == "coll" {
-		if lib, _, err := a.st.CollectionRef(a.cur.id); err == nil {
-			return lib, a.cur.id
+	cur := a.sig().cur.Peek()
+	if cur.kind == "coll" {
+		if lib, _, err := a.st.CollectionRef(cur.id); err == nil {
+			return lib, cur.id
 		}
 	}
 	return a.userLib(ctx), 0

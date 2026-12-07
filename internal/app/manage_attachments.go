@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -79,7 +77,7 @@ func (a *App) confirmConvertLinkedFiles() {
 	a.bg(func() {
 		converted, skipped := a.convertLinkedFiles(ids, res.CheckboxChecked)
 		a.onUI(func() {
-			a.refreshLibrary(a.selID)
+			a.refreshLibrary(a.sig().selID.Peek())
 		})
 		a.setStatus(fmt.Sprintf("已转换 %d 个附件，跳过 %d 个", converted, skipped))
 	})

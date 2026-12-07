@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
 	"gotero/internal/connector"
@@ -23,7 +22,23 @@ import (
 	"gotero/internal/translate"
 )
 
+type importSignals struct {
+	addID      *ui.Signal[string]
+	addMsg     *ui.Signal[string]
+	addBusy    *ui.Signal[bool]
+	impOptsRev *ui.Signal[int]
+	expRev     *ui.Signal[int]
+	uriRev     *ui.Signal[int]
+	rowOver    *ui.Signal[int64]
+	navOver    *ui.Signal[string]
+	zoneOver   *ui.Signal[bool]
+	force      *ui.Signal[string]
+}
+
 type importState struct {
+	sigOnce sync.Once
+	s       *importSignals
+
 	translator func(ctx context.Context) (translate.Translator, func(), error)
 	quote      func(ctx context.Context, items []map[string]any, citation bool) (*cite.Content, error)
 	bibQuote   func(ctx context.Context, items []map[string]any, styleID string, citation bool) (*cite.Content, error)
@@ -51,6 +66,29 @@ type importState struct {
 
 	impOpts    *importOptionsDialog
 	impOptsWin *mygo.Window
+}
+
+func (st *importState) sig(a *App) *importSignals {
+	st.sigOnce.Do(func() {
+		var addID, addMsg string
+		var addBusy bool
+		if a != nil {
+			addID, addMsg, addBusy = a.addID, a.addMsg, a.addBusy
+		}
+		st.s = &importSignals{
+			addID:      ui.NewSignal(addID),
+			addMsg:     ui.NewSignal(addMsg),
+			addBusy:    ui.NewSignal(addBusy),
+			impOptsRev: ui.NewSignal(0),
+			expRev:     ui.NewSignal(0),
+			uriRev:     ui.NewSignal(0),
+			rowOver:    ui.NewSignal(st.rowCur),
+			navOver:    ui.NewSignal(st.navCur),
+			zoneOver:   ui.NewSignal(st.zone),
+			force:      ui.NewSignal(st.force),
+		}
+	})
+	return st.s
 }
 
 type dropTarget struct {
@@ -151,15 +189,16 @@ func (a *App) userLib(ctx context.Context) int {
 }
 
 func (a *App) scopeTarget() dropTarget {
-	if a.cur.kind == "coll" {
-		if lib, key, err := a.st.CollectionRef(a.cur.id); err == nil {
-			return dropTarget{lib: lib, coll: key, collID: a.cur.id, name: a.cur.name}
+	cur := a.sig().cur.Peek()
+	if cur.kind == "coll" {
+		if lib, key, err := a.st.CollectionRef(cur.id); err == nil {
+			return dropTarget{lib: lib, coll: key, collID: cur.id, name: cur.name}
 		}
 	}
 	return dropTarget{lib: a.userLib(context.Background()), name: libName}
 }
 
-func (a *App) navTarget(k string) (dropTarget, bool) {
+func (a *App) navDropTarget(k string) (dropTarget, bool) {
 	switch {
 	case k == "lib" || k == "unfiled":
 		return dropTarget{lib: a.userLib(context.Background()), name: libName}, true
@@ -177,11 +216,12 @@ func (a *App) regular(id int64) (rowInfo, bool) {
 	if _, kid := a.kid[id]; kid {
 		return rowInfo{}, false
 	}
+	items := a.sig().items.Peek()
 	i, found := a.index[id]
-	if !found || a.items[i].Type == "attachment" || a.items[i].Type == "note" {
+	if !found || i >= len(items) || items[i].Type == "attachment" || items[i].Type == "note" {
 		return rowInfo{}, false
 	}
-	return rowInfo{id: id, title: a.items[i].Title}, true
+	return rowInfo{id: id, title: items[i].Title}, true
 }
 
 type rowInfo struct {
@@ -246,6 +286,9 @@ func (a *App) attachFile(ctx context.Context, t dropTarget, path string, linked 
 	}
 	if info.IsDir() {
 		return connector.Item{}, fmt.Errorf("不能添加文件夹：%s", filepath.Base(path))
+	}
+	if t.lib == 0 {
+		t.lib = a.userLib(ctx)
 	}
 	abs, _ := filepath.Abs(path)
 	ct := contentTypeOf(path)
@@ -370,6 +413,62 @@ func (a *App) addFiles(id int64, linked bool) {
 	if linked {
 		title += "链接"
 	}
+	if a.win == nil && a.imp.openDlg != nil {
+		paths, err := a.openDialog(mygo.OpenDialogOptions{Title: title, Multiple: true})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		if !linked {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			defer cancel()
+			var last int64
+			var added []connector.Item
+			var msgs []string
+			for _, p := range paths {
+				item, err := a.attachFile(ctx, t, p, false)
+				if err != nil {
+					msgs = append(msgs, err.Error())
+					continue
+				}
+				added = append(added, item)
+				if iid, _ := a.st.ItemIDByKey(t.lib, item.Key); iid != 0 {
+					last = iid
+				}
+			}
+			if len(added) > 0 {
+				msgs = append(msgs, "添加了 "+itoa(len(added))+" 个附件")
+			}
+			a.setStatus(strings.Join(msgs, " · "))
+			for _, item := range added {
+				switch {
+				case t.parent != "":
+					if a.shouldAutoRename(item.Data) {
+						a.renameAttachment(ctx, t.lib, item.Key)
+					}
+				case a.autoRecognize() && recognizable(item.Data.ContentType):
+					a.recognize(ctx, t.lib, item.Key)
+				}
+			}
+			a.onUI(func() { a.refreshLibrary(last) })
+			return
+		}
+		ctx := context.Background()
+		var last int64
+		for _, p := range paths {
+			item, err := a.attachFile(ctx, t, p, true)
+			if err != nil {
+				a.setStatus(err.Error())
+				continue
+			}
+			last, _ = a.st.ItemIDByKey(t.lib, item.Key)
+			if t.parent != "" && a.shouldAutoRename(item.Data) {
+				a.renameAttachment(ctx, t.lib, item.Key)
+			}
+		}
+		a.setStatus("已添加 " + itoa(len(paths)) + " 个链接附件")
+		a.onUI(func() { a.refreshLibrary(last) })
+		return
+	}
 	a.bg(func() {
 		paths, err := a.openDialog(mygo.OpenDialogOptions{Title: title, Multiple: true})
 		if err != nil || len(paths) == 0 {
@@ -429,6 +528,7 @@ type uriDialog struct {
 
 func (a *App) openLinkURI(id int64) {
 	a.imp.uri = &uriDialog{target: a.itemTarget(id)}
+	bumpRev(a.imp.sig(a).uriRev)
 	if a.win == nil {
 		return
 	}
@@ -449,39 +549,55 @@ func (a *App) openLinkURI(id int64) {
 	a.imp.uriWin.Focus()
 }
 
-func (a *App) uriView(c *ui.Context) {
-	d := a.imp.uri
-	if d == nil {
-		return
-	}
-	t := c.Theme()
-	ui.Column(c).Fill().Padding(18).Gap(10).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "链接:").Width(40)
-			ui.TextInput(c, &d.url).Grow(1).Placeholder("https://…").Label("链接")
-		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "标题:").Width(40)
-			ui.TextInput(c, &d.title).Grow(1).Label("标题")
-		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, d.msg).FontSize(11).TextColor(t.TextMuted).Grow(1)
-			if ui.Button(c, "取消").Clicked() {
-				a.closeURI()
+func (a *App) uriView() {
+	a.useTheme()
+	a.langScope(func() {
+		ui.DynamicOn(a.imp.sig(a).uriRev.Get, func(int) {
+			d := a.imp.uri
+			if d == nil {
+				return
 			}
-			if ui.PrimaryButton(c, "确定").Clicked() {
-				if err := a.linkURI(d.target, d.url, d.title); err != nil {
+			urlSig := ui.NewSignal(d.url)
+			titleSig := ui.NewSignal(d.title)
+			msgSig := ui.NewSignal(d.msg)
+
+			submit := func() {
+				if err := a.linkURI(d.target, urlSig.Peek(), titleSig.Peek()); err != nil {
 					d.msg = err.Error()
+					msgSig.Set(d.msg)
 					return
 				}
 				a.closeURI()
 			}
+
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text("链接:").Style(s.Width(40))
+					ui.TextInput(urlSig).Placeholder("https://…").
+						OnChange(func() { d.url = urlSig.Peek() }).
+						OnSubmit(submit).
+						Label("链接").Style(s.Grow(1))
+				})
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text("标题:").Style(s.Width(40))
+					ui.TextInput(titleSig).
+						OnChange(func() { d.title = titleSig.Peek() }).
+						OnSubmit(submit).
+						Label("标题").Style(s.Grow(1))
+				})
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(msgSig).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+					ui.Button("取消").OnClick(a.closeURI)
+					ui.PrimaryButton("确定").OnClick(submit)
+				})
+			})
 		})
 	})
 }
 
 func (a *App) closeURI() {
 	a.imp.uri = nil
+	bumpRev(a.imp.sig(a).uriRev)
 	if w := a.imp.uriWin; w != nil {
 		a.imp.uriWin = nil
 		w.Close()
@@ -522,96 +638,133 @@ func (a *App) selectedID() int64 {
 	if a.focusKid != 0 {
 		return a.focusKid
 	}
-	return a.selID
+	return a.sig().selID.Peek()
 }
 
 func (a *App) dragKey(kind string, id any) string { return fmt.Sprint(kind, ":", id) }
 
-func (a *App) rowDrop(c *ui.Context, id int64) {
-	o := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0)
-	if files := o.DroppedFiles(); len(files) > 0 {
+func (a *App) rowDrop(id int64) {
+	is := a.imp.sig(a)
+	forceKey := a.dragKey("row", id)
+	o := ui.Box().Style(
+		s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Right(0), s.ZIndex(1),
+		s.Background(func() s.Color {
+			if is.rowOver.Get() == id || is.force.Get() == forceKey {
+				return s.Palette.Accent.Alpha(0.18)
+			}
+			return s.Transparent
+		}),
+	)
+	o.OnFileDrop(func(files []string) {
+		a.imp.rowCur, a.imp.rowPrev = 0, 0
+		is.rowOver.Set(0)
 		a.dropFiles(a.itemTarget(id), files)
-	}
-	if o.FileDragOver() {
-		a.imp.rowCur = id
-	}
-	if id == a.imp.rowPrev || id == a.imp.rowCur || a.imp.force == a.dragKey("row", id) {
-		o.Background(c.Theme().Accent.Alpha(0.18))
-	}
+	})
+	o.OnFileDragOver(func(over bool) {
+		if over {
+			a.imp.rowCur = id
+			is.rowOver.Set(id)
+		} else if is.rowOver.Peek() == id {
+			a.imp.rowCur = 0
+			is.rowOver.Set(0)
+		}
+	})
 }
 
 func (a *App) cellDrop(e ui.Element, id int64) {
-	if files := e.DroppedFiles(); len(files) > 0 {
+	is := a.imp.sig(a)
+	e.OnFileDrop(func(files []string) {
+		a.imp.rowCur, a.imp.rowPrev = 0, 0
+		is.rowOver.Set(0)
 		a.dropFiles(a.itemTarget(id), files)
-	}
-	if e.FileDragOver() {
-		a.imp.rowCur = id
-	}
+	})
+	e.OnFileDragOver(func(over bool) {
+		if over {
+			a.imp.rowCur = id
+			is.rowOver.Set(id)
+		} else if is.rowOver.Peek() == id {
+			a.imp.rowCur = 0
+			is.rowOver.Set(0)
+		}
+	})
 }
 
-func (a *App) tableDrop(c *ui.Context, e ui.Element) ui.Element {
-	if a.imp.rowCur != a.imp.rowPrev {
-		c.Invalidate()
-	}
-	a.imp.rowPrev, a.imp.rowCur = a.imp.rowCur, 0
-	if files := e.DroppedFiles(); len(files) > 0 {
+func (a *App) tableDrop(e ui.Element) ui.Element {
+	is := a.imp.sig(a)
+	e.OnFileDrop(func(files []string) {
+		a.imp.zone = false
+		is.zoneOver.Set(false)
 		a.dropFiles(a.scopeTarget(), files)
-	}
-	a.imp.zone = e.FileDragOver()
+	})
+	e.OnFileDragOver(func(over bool) {
+		a.imp.zone = over
+		is.zoneOver.Set(over)
+	})
 	return e
 }
 
-func (a *App) dropHint(c *ui.Context) {
-	t := c.Theme()
-	msg := ""
-	row := a.imp.rowPrev
-	if row == 0 {
-		row = a.imp.rowCur
-	}
-	if strings.HasPrefix(a.imp.force, "row:") {
-		fmt.Sscanf(a.imp.force, "row:%d", &row)
-	}
-	switch {
-	case row != 0:
-		if r, ok := a.regular(row); ok {
-			msg = "添加为“" + truncate(r.title, 40) + "”的附件"
-		} else {
-			msg = "导入到“" + a.scopeTarget().name + "”"
+func (a *App) dropHint() {
+	is := a.imp.sig(a)
+	msg := ui.NewMemo(func() string {
+		a.sig().cur.Get()
+		row := is.rowOver.Get()
+		force := is.force.Get()
+		if strings.HasPrefix(force, "row:") {
+			fmt.Sscanf(force, "row:%d", &row)
 		}
-	case a.imp.zone || a.imp.force == "zone":
-		msg = "导入到“" + a.scopeTarget().name + "”"
-	}
-	if msg == "" {
-		return
-	}
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(16).Justify(ui.Center).PassThrough().Children(func() {
-		ui.Row(c).Gap(6).Padding(7, 14).AlignItems(ui.Center).Radius(16).Background(t.Accent).
-			Shadow(0, 2, 10, 0, t.Text.Alpha(0.18)).Children(func() {
-			ui.Icon(c, icons.Get("paperclip")).FontSize(13).TextColor(t.AccentText)
-			ui.Text(c, msg).FontSize(12).TextColor(t.AccentText).SingleLine()
+		switch {
+		case row != 0:
+			if r, ok := a.regular(row); ok {
+				return "添加为“" + truncate(r.title, 40) + "”的附件"
+			}
+			return "导入到“" + a.scopeTarget().name + "”"
+		case is.zoneOver.Get() || force == "zone":
+			return "导入到“" + a.scopeTarget().name + "”"
+		}
+		return ""
+	})
+	ui.Show(func() bool { return msg.Get() != "" }, func() {
+		ui.Row().Style(
+			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), s.Justify(s.Center),
+		).PassThrough(true).Children(func() {
+			ui.Row().Style(
+				s.Gap(6), s.Padding(7, 14), s.Align(s.Center), s.Radius(16),
+				s.Background(s.Palette.Accent),
+				s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.Palette.Text.Alpha(0.18)}),
+			).Children(func() {
+				ui.Icon(icons.Get("paperclip")).Style(s.FontSize(13), s.TextColor(s.Palette.AccentText))
+				ui.Text(msg).Style(s.FontSize(12), s.TextColor(s.Palette.AccentText), s.SingleLine(true))
+			})
 		})
 	})
 }
 
-func (a *App) navDrop(c *ui.Context, k string, o ui.Element) {
-	if k == "lib" {
-		if a.imp.navCur != a.imp.navPrev {
-			c.Invalidate()
-		}
-		a.imp.navPrev, a.imp.navCur = a.imp.navCur, ""
-	}
+func (a *App) navDrop(k string, o ui.Element) {
 	if k == "trash" {
 		return
 	}
-	if files := o.DroppedFiles(); len(files) > 0 {
-		if t, ok := a.navTarget(k); ok {
+	is := a.imp.sig(a)
+	forceKey := a.dragKey("nav", k)
+	o.OnFileDrop(func(files []string) {
+		a.imp.navCur, a.imp.navPrev = "", ""
+		is.navOver.Set("")
+		if t, ok := a.navDropTarget(k); ok {
 			a.dropFiles(t, files)
 		}
-	}
-	if o.FileDragOver() {
-		a.imp.navCur = k
-	}
-	if k == a.imp.navPrev || k == a.imp.navCur || a.imp.force == a.dragKey("nav", k) {
-		o.Background(c.Theme().Accent.Alpha(0.18)).Radius(5)
-	}
+	})
+	o.OnFileDragOver(func(over bool) {
+		if over {
+			a.imp.navCur = k
+			is.navOver.Set(k)
+		} else if is.navOver.Peek() == k {
+			a.imp.navCur = ""
+			is.navOver.Set("")
+		}
+	})
+	o.Style(s.Dynamic(func() s.Attr {
+		if is.navOver.Get() == k || is.force.Get() == forceKey {
+			return s.Of(s.Background(s.Palette.Accent.Alpha(0.18)), s.Radius(5))
+		}
+		return s.Attr{}
+	}))
 }

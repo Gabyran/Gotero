@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,18 +6,50 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 )
 
+type createParentSignals struct {
+	open *ui.Signal[bool]
+	text *ui.Signal[string]
+	msg  *ui.Signal[string]
+	busy *ui.Signal[bool]
+}
+
 type createParentState struct {
+	once sync.Once
+	s    *createParentSignals
+
 	open bool
 	id   int64
 	text string
 	msg  string
 	busy bool
+}
+
+func (d *createParentState) sig() *createParentSignals {
+	d.once.Do(func() {
+		d.s = &createParentSignals{
+			open: ui.NewSignal(d.open),
+			text: ui.NewSignal(d.text),
+			msg:  ui.NewSignal(d.msg),
+			busy: ui.NewSignal(d.busy),
+		}
+	})
+	return d.s
+}
+
+func (d *createParentState) syncSignals() {
+	ps := d.sig()
+	ps.open.Set(d.open)
+	ps.text.Set(d.text)
+	ps.msg.Set(d.msg)
+	ps.busy.Set(d.busy)
 }
 
 func (a *App) createParentTarget(id int64) (connector.Item, bool) {
@@ -44,12 +74,13 @@ func (a *App) canCreateParent(ids []int64) bool {
 	if len(ids) == 0 {
 		return false
 	}
+	items := a.sig().items.Peek()
 	for _, id := range ids {
 		if _, kid := a.kid[id]; kid {
 			return false
 		}
 		i, ok := a.index[id]
-		if !ok || a.items[i].Type != "attachment" {
+		if !ok || i >= len(items) || items[i].Type != "attachment" {
 			return false
 		}
 	}
@@ -67,9 +98,7 @@ func (a *App) createParentItems(ids []int64) {
 	}
 	d := &a.parent
 	d.open, d.id, d.text, d.msg, d.busy = true, ids[0], "", "", false
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.syncUI(func() { d.syncSignals() })
 }
 
 func (a *App) createManualParents(ids []int64) {
@@ -95,34 +124,42 @@ func (a *App) createManualParents(ids []int64) {
 	}
 }
 
-func (a *App) createParentDialog(c *ui.Context) {
+func (a *App) createParentDialog() {
 	d := &a.parent
-	marginModal(c, &d.open, func() {
-		ui.Column(c).Width(460).Gap(10).Children(func() {
-			ui.Text(c, "创建上级条目").Bold()
-			ui.Text(c, "输入一个 DOI, ISBN, PMID, arXiv ID, 或 ADS Bibcode 来识别这个文件：").
-				FontSize(12).TextColor(c.Theme().TextMuted)
-			submit := ui.TextInput(c, &d.text).Grow(1).AutoFocus().Label("标识符").
-				Disabled(d.busy).Submitted()
-			msg := d.msg
-			if msg == "" {
-				msg = " "
-			}
-			ui.Text(c, msg).FontSize(11).TextColor(c.Theme().TextMuted)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "手动录入").Disabled(d.busy).Clicked() {
-					a.createParentManual()
+	ps := d.sig()
+	ui.Watch(ps.open.Get, func(on, _ bool) {
+		d.open = on
+	})
+	marginModal(ps.open, func() {
+		ui.Column().Style(s.Width(460), s.Gap(10)).Children(func() {
+			ui.Text("创建上级条目").Style(s.FontWeight(s.Bold))
+			ui.Text("输入一个 DOI, ISBN, PMID, arXiv ID, 或 ADS Bibcode 来识别这个文件：").
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.TextInput(ps.text).
+				OnChange(func() { d.text = ps.text.Peek() }).
+				OnSubmit(func() {
+					if !ps.busy.Peek() {
+						a.createParentByID(ps.text.Peek())
+					}
+				}).
+				AutoFocus().Label("标识符").Disabled(ps.busy).Style(s.Grow(1))
+			ui.Text(func() string {
+				msg := ps.msg.Get()
+				if msg == "" {
+					return " "
 				}
-				if ui.Button(c, "取消").Clicked() {
+				return msg
+			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("手动录入").Disabled(ps.busy).OnClick(a.createParentManual)
+				ui.Button("取消").OnClick(func() {
 					d.open = false
-				}
-				if ui.PrimaryButton(c, "创建上级条目").Label("确定").Disabled(d.busy || strings.TrimSpace(d.text) == "").Clicked() {
-					a.createParentByID(d.text)
-				}
+					ps.open.Set(false)
+				})
+				ui.PrimaryButton("创建上级条目").Label("确定").
+					Disabled(func() bool { return ps.busy.Get() || strings.TrimSpace(ps.text.Get()) == "" }).
+					OnClick(func() { a.createParentByID(ps.text.Peek()) })
 			})
-			if submit && !d.busy {
-				a.createParentByID(d.text)
-			}
 		})
 	})
 }
@@ -135,10 +172,12 @@ func (a *App) createParentByID(text string) {
 	ident := strings.TrimSpace(text)
 	if ident == "" {
 		d.msg = "先填一个标识符"
+		d.sig().msg.Set(d.msg)
 		return
 	}
 	id := d.id
 	d.busy, d.msg = true, "查询中…"
+	d.syncSignals()
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -146,11 +185,13 @@ func (a *App) createParentByID(text string) {
 		if err != nil {
 			a.onUI(func() {
 				d.busy, d.msg = false, err.Error()
+				d.syncSignals()
 			})
 			return
 		}
 		a.onUI(func() {
 			d.open, d.busy = false, false
+			d.syncSignals()
 			a.refreshLibrary(pid)
 		})
 	})
@@ -163,6 +204,7 @@ func (a *App) createParentManual() {
 	}
 	id := d.id
 	d.busy, d.msg = true, "创建中…"
+	d.syncSignals()
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -170,6 +212,7 @@ func (a *App) createParentManual() {
 		if !ok {
 			a.onUI(func() {
 				d.busy, d.msg = false, "只能给顶层附件创建上级条目"
+				d.syncSignals()
 			})
 			return
 		}
@@ -177,12 +220,14 @@ func (a *App) createParentManual() {
 		if err != nil {
 			a.onUI(func() {
 				d.busy, d.msg = false, err.Error()
+				d.syncSignals()
 			})
 			return
 		}
 		title := parent.Data.Title
 		a.onUI(func() {
 			d.open, d.busy = false, false
+			d.syncSignals()
 			a.refreshLibrary(pid)
 			a.syncEdit()
 			a.beginEdit("head", title)
