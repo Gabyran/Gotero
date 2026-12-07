@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -28,7 +26,7 @@ func saveP7WP1Shot(t *testing.T, tt *ui.Tester, name string) {
 
 func p7WP1RealReader(t *testing.T) (*App, *nativeReader, *ui.Tester) {
 	t.Helper()
-	a, ids := tabsApp(t, 1)
+	a, ids := rdTabsApp(t, 1)
 	st := a.st
 	var opened *nativeReader
 	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
@@ -57,7 +55,7 @@ func p7WP1RealReader(t *testing.T) (*App, *nativeReader, *ui.Tester) {
 		opened = r
 		return r, nil
 	}
-	tt := ui.NewTester(a.rootView, 1280, 800)
+	tt := newV1Tester(t, a.rootView, 1280, 800)
 	a.openTab(ids[0])
 	settle(tt, 12)
 	if opened == nil {

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -154,7 +152,7 @@ func enOnly(t *testing.T) {
 	defer done()
 	r := newNativeReader(doc, nativeOptions{Key: "REALEN", Title: filepath.Base(en), Budget: nativeBudgetFromEnv()})
 	defer r.close()
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
@@ -193,7 +191,7 @@ func TestReaderRealMemory(t *testing.T) {
 	defer done()
 	r := newNativeReader(doc, nativeOptions{Key: "REALMEM", Title: filepath.Base(big), Budget: nativeBudgetFromEnv()})
 	defer r.close()
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
@@ -259,7 +257,7 @@ func TestReaderRealMemory(t *testing.T) {
 	defer done2()
 	r2 := newNativeReader(doc2, nativeOptions{Key: "REALEN2", Title: filepath.Base(en), Budget: nativeBudgetFromEnv()})
 	defer r2.close()
-	tt2 := ui.NewTester(r2.view, 1400, 900)
+	tt2 := newV1Tester(t, r2.view, 1400, 900)
 	for i := 0; i < 10; i++ {
 		tt2.Frame()
 	}
@@ -300,7 +298,7 @@ func TestNativeReaderZoomKeepsAnchor(t *testing.T) {
 	defer done()
 	r := newNativeReader(doc, nativeOptions{Key: "ANCHOR", Title: "big.pdf"})
 	defer r.close()
-	tt := ui.NewTester(r.view, 1000, 800)
+	tt := newV1Tester(t, r.view, 1000, 800)
 	tt.Frame()
 	r.jumpTo(40)
 	tt.Frame()
@@ -315,7 +313,7 @@ func TestNativeReaderZoomKeepsAnchor(t *testing.T) {
 	if r.layout.Width <= r.viewW {
 		t.Fatalf("zoomed layout %.0f not wider than view %.0f", r.layout.Width, r.viewW)
 	}
-	r.handleInput(ui.InputEvent{Kind: ui.InputScroll, DX: 300})
+	r.wheel(ui.ScrollEvent{DX: 300, Precise: true})
 	if r.scrollX <= 0 {
 		t.Fatal("no horizontal scroll")
 	}
@@ -326,7 +324,7 @@ func TestNativeReaderTilesLargePages(t *testing.T) {
 	defer done()
 	r := newNativeReader(doc, nativeOptions{Key: "TILES", Title: "en.pdf"})
 	defer r.close()
-	tt := ui.NewTester(r.view, 1000, 800)
+	tt := newV1Tester(t, r.view, 1000, 800)
 	tt.SetScale(2)
 	tt.Frame()
 	r.zoomBy(6/r.zoom, r.viewW/2, r.viewH/2)

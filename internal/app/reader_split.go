@@ -1,10 +1,9 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"encoding/json"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
@@ -47,6 +46,7 @@ type readerPane struct {
 	scrollMode int
 	openPage   int
 	hist       readerHistory
+	want       []nreader.Request
 }
 
 func newReaderPane() *readerPane {
@@ -143,21 +143,27 @@ func (r *nativeReader) pendingViewFromView() *pendingView {
 	return p
 }
 
-func (r *nativeReader) splitArea(c *ui.Context) {
-	if r.splitType == splitNone {
-		r.canvas(c, r.panes[0])
-		return
-	}
-	first := 100 - r.splitSize
-	firstPane := func() { r.canvas(c, r.panes[0]) }
-	secondPane := func() { r.canvas(c, r.panes[1]) }
-	switch r.splitType {
-	case splitVertical:
-		ui.SplitPercent(c, &first, firstPane, secondPane).Grow(1).Fill()
-	default:
-		ui.SplitVerticalPercent(c, &first, firstPane, secondPane).Grow(1).Fill()
-	}
-	r.setSplitSize(100 - first)
+func (r *nativeReader) splitArea() {
+	sg := r.sig()
+	firstPane := func() { r.canvas(r.panes[0]) }
+	secondPane := func() { r.canvas(r.panes[1]) }
+	fill := style.Of(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
+	ui.Watch(sg.splitSize.Get, func(first, _ float32) {
+		if second := clampF(100-first, minSplitSize, maxSplitSize); second != r.splitSize {
+			r.splitSize = second
+			r.moved()
+		}
+	})
+	ui.DynamicOn(sg.split.Get, func(kind int) {
+		switch kind {
+		case splitVertical:
+			ui.SplitPercent(sg.splitSize, firstPane, secondPane).Style(fill)
+		case splitHorizontal:
+			ui.SplitVerticalPercent(sg.splitSize, firstPane, secondPane).Style(fill)
+		default:
+			firstPane()
+		}
+	})
 }
 
 func (r *nativeReader) setSplitSize(second float32) {
@@ -176,9 +182,10 @@ func (r *nativeReader) splitMenu(m *ui.Menu) {
 		{splitVertical, "竖向拆分"},
 		{splitHorizontal, "横向拆分"},
 	} {
-		if m.Item(it.label).Radio(r.splitType == it.kind).Chosen() {
+		m.Item(it.label).Radio(r.splitType == it.kind).OnClick(func() {
 			r.setSplitType(it.kind)
-		}
+			r.changed()
+		})
 	}
 }
 

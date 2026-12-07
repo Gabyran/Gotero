@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"gotero/internal/nreader"
 )
 
@@ -66,7 +64,7 @@ func TestReaderPaperCustomColor(t *testing.T) {
 	if !r.paper.editing {
 		t.Fatal("paper color dialog did not open")
 	}
-	r.paper.color = ui.Hex("#123456")
+	r.paper.color = s.Hex("#123456")
 	settle(tt, 2)
 	if err := tt.Click("应用"); err != nil {
 		t.Fatal(err)
@@ -84,19 +82,19 @@ func TestReaderPaperCustomColor(t *testing.T) {
 }
 
 func TestReaderPaperPerDocument(t *testing.T) {
-	st := fixtureStore(t, filepath.Join(t.TempDir(), "gotero.db"), 1)
+	st := rdFixtureStore(t, filepath.Join(t.TempDir(), "gotero.db"), 1)
 	t.Cleanup(func() { st.Close() })
 	raw := json.RawMessage(`{"pageIndex":1,"scale":"page-width","paper":"gray"}`)
 	if err := st.SaveViewState(context.Background(), "ATT00001", raw); err != nil {
 		t.Fatal(err)
 	}
-	r := demoReaderFor(t, st, "ATT00001", 6, nil)
+	r := rdDemoReaderFor(t, st, "ATT00001", 6, nil)
 	t.Cleanup(r.close)
 	if r.paperDoc != "gray" {
 		t.Fatalf("document paper = %q", r.paperDoc)
 	}
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 8)
 	if r.pageTheme == nil || r.pageTheme.Background != [3]uint8{0xE2, 0xE2, 0xE2} {
 		t.Fatalf("document theme = %+v", r.pageTheme)

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -21,6 +19,7 @@ import (
 
 func pageEditReader(t *testing.T, name string) (*App, *nativeReader, *ui.Tester, string) {
 	t.Helper()
+	needsAnnotCore(t)
 	data, err := os.ReadFile(filepath.Join("..", "reader", "testdata", name))
 	if err != nil {
 		t.Skipf("missing test pdf: %v", err)
@@ -29,14 +28,14 @@ func pageEditReader(t *testing.T, name string) (*App, *nativeReader, *ui.Tester,
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro de pruebas", "Autora", "2003")
-	att := addRelativeAttachment(t, a, book, "application/pdf", path)
+	a := emptyApp(t)
+	book := putBook(t, a, "Libro de pruebas", "Autora", "2003")
+	att := rdLinkedAttachment(t, a, book, "application/pdf", path)
 	t.Cleanup(a.closeAllTabs)
-	tt := ui.NewTester(a.rootView, 1240, 900)
+	tt := newV1Tester(t, a.rootView, 1240, 900)
 	tt.Frame()
 	a.openTab(att)
-	if !waitActivePage(tt, a, 20*time.Second) {
+	if !rdWaitActivePage(tt, a, 20*time.Second) {
 		t.Fatalf("first page never rendered, status = %q", a.status)
 	}
 	r := a.activeReader()

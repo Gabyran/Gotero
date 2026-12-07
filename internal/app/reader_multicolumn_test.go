@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -45,6 +43,7 @@ func pdfDocWithText(t *testing.T, pageW, pageH int, content string) pdfapi.Docum
 }
 
 func TestReaderMultiColumnPDFDragSelection(t *testing.T) {
+	needsAnnotCore(t)
 	leftLines := []string{
 		"argued that evaluative audience",
 		"root of the human concern for",
@@ -106,7 +105,7 @@ func TestReaderMultiColumnPDFDragSelection(t *testing.T) {
 				HideSidebar: true,
 			})
 			defer r.close()
-			tt := ui.NewTester(r.view, 900, 900)
+			tt := newV1Tester(t, r.view, 900, 900)
 			for i := 0; i < 6; i++ {
 				tt.Frame()
 			}
@@ -121,13 +120,13 @@ func TestReaderMultiColumnPDFDragSelection(t *testing.T) {
 			// PDF y=700..644 maps to top-down page y=92..148.
 			sx0, sy0 := toScreen(54, 88)
 			sx1, sy1 := toScreen(220, 146)
-			tt.Press(sx0, sy0)
+			tt.Press(ui.Point{X: sx0, Y: sy0}, 0)
 			tt.Frame()
 			for _, f := range []float32{0.25, 0.5, 0.75, 1.0} {
-				tt.Move(sx0+(sx1-sx0)*f, sy0+(sy1-sy0)*f)
+				tt.MoveTo(ui.Point{X: sx0 + (sx1-sx0)*f, Y: sy0 + (sy1-sy0)*f})
 			}
 			tt.Frame()
-			tt.Release(sx1, sy1)
+			tt.Release(ui.Point{X: sx1, Y: sy1})
 			tt.Frame()
 
 			if r.sel.Empty() {

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,12 +8,12 @@ import (
 )
 
 func handDrag(tt *ui.Tester, fromX, fromY, toX, toY float32) {
-	tt.Press(fromX, fromY)
+	tt.Press(ui.Point{X: fromX, Y: fromY}, 0)
 	for i := 1; i <= 5; i++ {
 		f := float32(i) / 5
-		tt.Move(fromX+(toX-fromX)*f, fromY+(toY-fromY)*f)
+		tt.MoveTo(ui.Point{X: fromX + (toX-fromX)*f, Y: fromY + (toY-fromY)*f})
 	}
-	tt.Release(toX, toY)
+	tt.Release(ui.Point{X: toX, Y: toY})
 }
 
 func TestHandToolPansVertically(t *testing.T) {

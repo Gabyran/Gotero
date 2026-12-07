@@ -1,18 +1,234 @@
-//go:build mygo_v0_pending
-
 package app
+
+// 原生阅读器的界面状态约定（PRD-0011 WP-3a；WP-3b / WP-3d 照这里接）。
+//
+// nativeReader 的字段照旧是普通值，逻辑代码直接读写。界面靠 r.sig() 里的信号跟上：
+//
+//	rev                 任何字段变了都加一；绑定里先读 sg.rev.Get()，再读普通字段
+//	page zoom tool …    常用字段的镜像，值没变不通知，绑定优先读它们
+//
+// 改完字段后通知界面：
+//
+//	r.changed()     镜像同步 + rev 加一 + 重画画布；事件回调末尾调一次
+//	r.moved()       只同步镜像 + 重画画布；滚动、拖动这类高频路径用
+//	r.setStatus(s)  写状态栏
+//	r.opts.Wake()   任何线程可调，排到界面线程后等于 r.changed()
+//
+// 控件要信号的地方（弹层开关、输入框、勾选框）用 bind(r, &r.field)：
+// 信号跟着字段走，控件改了信号会写回字段并 r.changed()。只给 r 自己身上的字段用。
+// OnChange / OnSubmit 回调里要马上用新值，就先自己把 sig.Peek() 赋回字段。
+//
+// changed / moved / setStatus 只能在界面线程调，不能在视图函数、绑定和 Draw 里调。
+// 画布与缩略图的 Draw 只读普通字段，不读信号；要重画调 r.repaint()。
+// 根节点挂了 ObserveInput：阅读器里任何按键、点击之后都会补一次 r.changed()，
+// 子视图回调里漏调也会在下一帧前跟上。
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 	"gotero/internal/store"
 )
+
+type readerSignals struct {
+	rev *ui.Signal[int]
+
+	page      *ui.Signal[int]
+	zoom      *ui.Signal[float32]
+	scale     *ui.Signal[string]
+	sideOpen  *ui.Signal[bool]
+	sideTab   *ui.Signal[int]
+	ctxOpen   *ui.Signal[bool]
+	ctxTab    *ui.Signal[string]
+	split     *ui.Signal[int]
+	splitSize *ui.Signal[float32]
+	tool      *ui.Signal[int]
+	hand      *ui.Signal[bool]
+	status    *ui.Signal[string]
+	cursor    *ui.Signal[s.CursorShape]
+	active    *ui.Signal[string]
+
+	query     *ui.Signal[string]
+	annotQ    *ui.Signal[string]
+	outlineQ  *ui.Signal[string]
+	pageDraft *ui.Signal[string]
+
+	bound map[any]any
+	pulls []func()
+}
+
+func mirrorOf[T comparable](r *nativeReader, field *T) *ui.Signal[T] {
+	sg := r.sig()
+	if v, ok := sg.bound[field]; ok {
+		return v.(*ui.Signal[T])
+	}
+	v := ui.NewSignal(*field)
+	sg.bound[field] = v
+	sg.pulls = append(sg.pulls, func() { v.Set(*field) })
+	return v
+}
+
+func bind[T comparable](r *nativeReader, field *T) *ui.Signal[T] {
+	v := mirrorOf(r, field)
+	first := true
+	ui.Watch(v.Get, func(cur, _ T) {
+		if first {
+			first = false
+			return
+		}
+		if *field != cur {
+			*field = cur
+			r.changed()
+		}
+	})
+	return v
+}
+
+func (r *nativeReader) sig() *readerSignals {
+	r.sigOnce.Do(func() {
+		r.sigs = &readerSignals{
+			rev:       ui.NewSignal(0),
+			page:      ui.NewSignal(r.currentPage()),
+			zoom:      ui.NewSignal(r.zoom),
+			scale:     ui.NewSignal(r.scaleMode()),
+			sideOpen:  ui.NewSignal(r.sideOpen),
+			sideTab:   ui.NewSignal(r.sideTab),
+			ctxOpen:   ui.NewSignal(r.notes.open),
+			ctxTab:    ui.NewSignal(r.contextTab()),
+			split:     ui.NewSignal(r.splitType),
+			splitSize: ui.NewSignal(100 - r.splitSize),
+			tool:      ui.NewSignal(r.tool),
+			hand:      ui.NewSignal(r.hand),
+			status:    ui.NewSignal(r.status),
+			cursor:    ui.NewSignal(r.canvasCursor()),
+			active:    ui.NewSignal(r.active),
+			query:     ui.NewSignal(r.query),
+			annotQ:    ui.NewSignal(r.annotQ),
+			outlineQ:  ui.NewSignal(r.outlineQ),
+			pageDraft: ui.NewSignal(r.pageDraft),
+			bound:     map[any]any{},
+		}
+	})
+	return r.sigs
+}
+
+func (r *nativeReader) sync() {
+	sg := r.sig()
+	if !r.pageEditing {
+		r.pageDraft = r.pageLabel(r.currentPage())
+	}
+	sg.page.Set(r.currentPage())
+	sg.zoom.Set(r.zoom)
+	sg.scale.Set(r.scaleMode())
+	sg.sideOpen.Set(r.sideOpen)
+	sg.sideTab.Set(r.sideTab)
+	sg.ctxOpen.Set(r.notes.open)
+	sg.ctxTab.Set(r.contextTab())
+	sg.split.Set(r.splitType)
+	sg.splitSize.Set(100 - r.splitSize)
+	sg.tool.Set(r.tool)
+	sg.hand.Set(r.hand)
+	sg.status.Set(r.status)
+	sg.cursor.Set(r.canvasCursor())
+	sg.active.Set(r.active)
+	sg.query.Set(r.query)
+	sg.annotQ.Set(r.annotQ)
+	sg.outlineQ.Set(r.outlineQ)
+	sg.pageDraft.Set(r.pageDraft)
+	for _, pull := range sg.pulls {
+		pull()
+	}
+}
+
+func (r *nativeReader) changed() {
+	if r.flushing {
+		return
+	}
+	r.flushing = true
+	r.applyAnnotMenu()
+	r.flushing = false
+	if id := r.switchTo; id != 0 {
+		r.switchTo = 0
+		if r.opts.OnSwitchAttachment != nil {
+			r.opts.OnSwitchAttachment(id)
+		}
+		return
+	}
+	r.settleComment()
+	r.sync()
+	bumpRev(r.sig().rev)
+	r.applyFocus()
+	r.repaint()
+	r.autosave()
+}
+
+func (r *nativeReader) moved() {
+	r.sync()
+	r.repaint()
+	r.autosave()
+}
+
+func (r *nativeReader) setStatus(msg string) {
+	r.status = msg
+	r.sig().status.Set(msg)
+}
+
+func (r *nativeReader) repaint() {
+	for _, el := range r.canvasEls {
+		el.Repaint()
+	}
+	for _, el := range r.thumbEls {
+		el.Repaint()
+	}
+}
+
+func (r *nativeReader) mount(c *ui.Context) {
+	r.uiMu.Lock()
+	r.uiCtx = c
+	r.uiMu.Unlock()
+	ui.OnCleanup(func() {
+		r.uiMu.Lock()
+		if r.uiCtx == c {
+			r.uiCtx = nil
+		}
+		r.uiMu.Unlock()
+	})
+}
+
+func (r *nativeReader) postUI(queued *atomic.Bool, fn func()) {
+	r.uiMu.Lock()
+	c := r.uiCtx
+	r.uiMu.Unlock()
+	if c == nil || !queued.CompareAndSwap(false, true) {
+		return
+	}
+	c.Post(func() {
+		queued.Store(false)
+		if !r.closed {
+			fn()
+		}
+	})
+}
+
+func (r *nativeReader) poke() {
+	r.postUI(&r.pokeQueued, r.changed)
+}
+
+func (r *nativeReader) tilesReady() {
+	r.postUI(&r.tilesQueued, func() {
+		r.pump()
+		r.sig().status.Set(r.status)
+		r.repaint()
+	})
+}
 
 const (
 	scalePageWidth = "page-width"

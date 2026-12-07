@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -35,7 +33,7 @@ func undoReader(t *testing.T) (*nativeReader, *reader.MemoryAnnotations, *ui.Tes
 		r.close()
 		done()
 	})
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 12)
 	r.relayout(r.viewW)
 	return r, st, tt, path
@@ -84,6 +82,7 @@ func wantSignature(t *testing.T, got []string, want ...string) {
 }
 
 func TestNativeReaderUndoDelete(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt, _ := undoReader(t)
 	seed := seedUndoAnnotation(t, r, st, tt, nreader.TypeHighlight, "#ff6666", "评论")
 	if !r.deleteAnnotation(seed.Key) {

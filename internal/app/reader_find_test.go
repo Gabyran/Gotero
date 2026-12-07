@@ -1,13 +1,9 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
 	"image"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func searchOverlayPixels(img *image.RGBA) int {
@@ -29,7 +25,7 @@ func searchOverlayPixels(img *image.RGBA) int {
 
 func TestReaderFindOptionsChangeHits(t *testing.T) {
 	r, _ := demoNative(t, 4)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	if err := tt.Click("页内查找"); err != nil {
 		t.Fatal(err)
@@ -42,6 +38,7 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	}
 	r.query = "the"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 	plain := len(r.hits)
 	if plain == 0 {
@@ -61,6 +58,7 @@ func TestReaderFindOptionsChangeHits(t *testing.T) {
 	whole := len(r.hits)
 	r.query = "THE"
 	r.runSearch()
+	r.changed()
 	settle(tt, 2)
 	if len(r.hits) == 0 {
 		t.Fatal("a case insensitive search found nothing")

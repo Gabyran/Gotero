@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -27,7 +25,7 @@ func splitReader(t *testing.T, pages int, st *reader.MemoryAnnotations) (*native
 		LibraryType: "user",
 	})
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	return r, tt
 }
@@ -88,7 +86,7 @@ func TestReaderSplitViewsScrollIndependently(t *testing.T) {
 	chooseSplit(t, tt, "竖向拆分")
 	first, second := r.panes[0], r.panes[1]
 	secondStart, firstStart := panePage(second), panePage(first)
-	tt.Wheel(second.canvasX+second.viewW/2, second.canvasY+second.viewH/2, 0, 2400)
+	tt.Wheel(ui.Point{X: second.canvasX + second.viewW/2, Y: second.canvasY + second.viewH/2}, 0, 2400, false, 0)
 	settle(tt, 6)
 	if panePage(second) <= secondStart {
 		t.Fatalf("the second view did not scroll: page %d of %d", panePage(second), secondStart)
@@ -108,13 +106,13 @@ func dividerPoint(r *nativeReader) (float32, float32) {
 
 func dragDivider(tt *ui.Tester, r *nativeReader, dx float32) {
 	x, y := dividerPoint(r)
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	settle(tt, 1)
 	for _, step := range []float32{0.4, 0.7, 1} {
-		tt.Move(x+dx*step, y)
+		tt.MoveTo(ui.Point{X: x + dx*step, Y: y})
 		settle(tt, 1)
 	}
-	tt.Release(x+dx, y)
+	tt.Release(ui.Point{X: x + dx, Y: y})
 	settle(tt, 4)
 }
 
@@ -141,6 +139,7 @@ func TestReaderSplitDividerDrags(t *testing.T) {
 }
 
 func TestReaderSplitSharesAnnotationsAndSidebar(t *testing.T) {
+	needsAnnotCore(t)
 	st := reader.NewMemoryAnnotations()
 	r, tt := splitReader(t, 12, st)
 	chooseSplit(t, tt, "竖向拆分")
@@ -148,9 +147,9 @@ func TestReaderSplitSharesAnnotationsAndSidebar(t *testing.T) {
 	box := second.layout.Pages[0]
 	x0 := second.canvasX + box.X - second.scrollX + 74
 	y0 := second.canvasY + box.Y - second.scroll + box.Points.H*0.09
-	tt.Press(x0, y0)
-	tt.Move(x0+320, y0+40)
-	tt.Release(x0+320, y0+40)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x0 + 320, Y: y0 + 40})
+	tt.Release(ui.Point{X: x0 + 320, Y: y0 + 40})
 	settle(tt, 4)
 	if r.sel.Empty() {
 		t.Fatalf("nothing selected in the second view")
@@ -188,9 +187,9 @@ func TestReaderSplitStateSavedAndRestored(t *testing.T) {
 	r, tt := splitReader(t, 40, st)
 	chooseSplit(t, tt, "横向拆分")
 	second := r.panes[1]
-	tt.ClickAt(second.canvasX+second.viewW/2, second.canvasY+second.viewH/2)
+	tt.ClickAt(ui.Point{X: second.canvasX + second.viewW/2, Y: second.canvasY + second.viewH/2})
 	settle(tt, 3)
-	tt.Wheel(second.canvasX+second.viewW/2, second.canvasY+second.viewH/2, 0, 2400)
+	tt.Wheel(ui.Point{X: second.canvasX + second.viewW/2, Y: second.canvasY + second.viewH/2}, 0, 2400, false, 0)
 	settle(tt, 6)
 	r.setSplitSize(35)
 	settle(tt, 3)

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/reader"
 )
 
@@ -31,10 +28,10 @@ func copyReaderPDF(t *testing.T, dir, name string) string {
 
 func waitFirstPage(t *testing.T, a *App, att int64) {
 	t.Helper()
-	tt := ui.NewTester(a.rootView, 1240, 900)
+	tt := newV1Tester(t, a.rootView, 1240, 900)
 	tt.Frame()
 	a.openTab(att)
-	if !waitActivePage(tt, a, 20*time.Second) {
+	if !rdWaitActivePage(tt, a, 20*time.Second) {
 		t.Fatalf("first page never rendered, status = %q", a.status)
 	}
 	r := a.activeReader()
@@ -47,10 +44,11 @@ func waitFirstPage(t *testing.T, a *App, att int64) {
 }
 
 func TestReaderOpensLinkedAbsolutePDF(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro enlazado", "Autora", "2003")
+	needsAnnotCore(t)
+	a := emptyApp(t)
+	book := putBook(t, a, "Libro enlazado", "Autora", "2003")
 	src := copyReaderPDF(t, t.TempDir(), "enlazado.pdf")
-	att := addRelativeAttachment(t, a, book, "application/pdf", src)
+	att := rdLinkedAttachment(t, a, book, "application/pdf", src)
 	t.Cleanup(a.closeAllTabs)
 	waitFirstPage(t, a, att)
 	if raw, _, err := a.st.AttachmentPath(att); err != nil || raw != src {
@@ -59,14 +57,15 @@ func TestReaderOpensLinkedAbsolutePDF(t *testing.T) {
 }
 
 func TestReaderOpensLinkedBaseDirPDF(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro relativo", "Autora", "2005")
+	needsAnnotCore(t)
+	a := emptyApp(t)
+	book := putBook(t, a, "Libro relativo", "Autora", "2005")
 	base := t.TempDir()
 	file := copyReaderPDF(t, base, "papeles/relativo.pdf")
 	if err := a.st.SetPref(prefBaseDir, base); err != nil {
 		t.Fatal(err)
 	}
-	att := addRelativeAttachment(t, a, book, "application/pdf", "attachments:papeles/relativo.pdf")
+	att := rdLinkedAttachment(t, a, book, "application/pdf", "attachments:papeles/relativo.pdf")
 	t.Cleanup(a.closeAllTabs)
 	waitFirstPage(t, a, att)
 	if got, err := a.st.AttachmentLocalPath(att); err != nil || got != file {
@@ -100,10 +99,11 @@ func saveLinkedHighlight(t *testing.T, a *App, key string) string {
 }
 
 func TestReaderLinkedHighlightSurvivesReopen(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro con resalte", "Autora", "2007")
+	needsAnnotCore(t)
+	a := emptyApp(t)
+	book := putBook(t, a, "Libro con resalte", "Autora", "2007")
 	src := copyReaderPDF(t, t.TempDir(), "resaltado.pdf")
-	att := addRelativeAttachment(t, a, book, "application/pdf", src)
+	att := rdLinkedAttachment(t, a, book, "application/pdf", src)
 	t.Cleanup(a.closeAllTabs)
 	key, err := a.st.ItemKey(att)
 	if err != nil {

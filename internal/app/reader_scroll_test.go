@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -26,7 +24,7 @@ func scrollReader(t *testing.T) (*nativeReader, *ui.Tester, annotStore) {
 	})
 	r.dispose = done
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1200, 900)
+	tt := newV1Tester(t, r.view, 1200, 900)
 	settle(tt, 10)
 	return r, tt, st
 }
@@ -98,7 +96,7 @@ func TestReaderHorizontalPagingAndWheel(t *testing.T) {
 		t.Fatalf("second page %d", got)
 	}
 	before := r.scrollX
-	tt.Wheel(600, 400, 0, 120)
+	tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 120, false, 0)
 	settle(tt, 3)
 	if r.scrollX == before {
 		t.Fatalf("wheel did not scroll sideways: %v", r.scrollX)
@@ -120,7 +118,7 @@ func TestReaderScrollModeRestores(t *testing.T) {
 	opts := nativeOptions{Key: "ATT00001", Title: "en.pdf", Store: st, ViewState: st, LibraryID: 1, LibraryType: "user"}
 	r := newNativeReader(doc, opts)
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1200, 900)
+	tt := newV1Tester(t, r.view, 1200, 900)
 	settle(tt, 10)
 	r.setScroll(nreader.ScrollHorizontal)
 	r.jumpTo(5)
@@ -134,7 +132,7 @@ func TestReaderScrollModeRestores(t *testing.T) {
 	defer done2()
 	r2 := newNativeReader(doc2, opts)
 	t.Cleanup(r2.close)
-	tt2 := ui.NewTester(r2.view, 1200, 900)
+	tt2 := newV1Tester(t, r2.view, 1200, 900)
 	settle(tt2, 10)
 	if r2.scrollMode != nreader.ScrollHorizontal {
 		t.Fatalf("scroll mode restored as %d", r2.scrollMode)

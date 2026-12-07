@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,8 +8,8 @@ import (
 
 func historyTab(t *testing.T, n int) (*App, []*nativeReader, *ui.Tester) {
 	t.Helper()
-	a, ids := tabsApp(t, n)
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	a, ids := rdTabsApp(t, n)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	tt.Frame()
 	var rs []*nativeReader
 	for _, id := range ids {

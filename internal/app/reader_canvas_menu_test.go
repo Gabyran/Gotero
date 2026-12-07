@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,12 +10,12 @@ import (
 )
 
 func canvasOnlyTester(r *nativeReader) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) { r.canvas(c, r.panes[0]) }, 1000, 900)
+	return ui.NewTester(func() { r.canvas(r.panes[0]) }, 1000, 900)
 }
 
 func openCanvasMenu(t *testing.T, tt *ui.Tester, x, y float32) {
 	t.Helper()
-	tt.RightClickAt(x, y)
+	tt.RightClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 }
 
@@ -90,7 +88,7 @@ func TestCanvasMenuTurnsPage(t *testing.T) {
 
 func TestCanvasMenuEditsPageNumber(t *testing.T) {
 	r, _ := demoNative(t, 6)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 12)
 	x, y := r.canvasX+r.viewW/2, r.canvasY+r.viewH-60
 	openCanvasMenu(t, tt, x, y)
@@ -111,10 +109,11 @@ func TestCanvasMenuEditsPageNumber(t *testing.T) {
 }
 
 func TestCanvasMenuOnSelection(t *testing.T) {
+	needsAnnotCore(t)
 	r, st := demoNative(t, 6)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 12)
-	selectDemoText(t, r, tt)
+	rdSelectDemoText(t, r, tt)
 	text := r.sel.Text
 	if text == "" {
 		t.Fatal("empty selection text")
@@ -153,7 +152,7 @@ func TestCanvasMenuOnSelection(t *testing.T) {
 	if len(list) != 1 || list[0].Data.AnnotationType != nreader.TypeHighlight {
 		t.Fatalf("highlight from the menu: %+v", list)
 	}
-	selectDemoText(t, r, tt)
+	rdSelectDemoText(t, r, tt)
 	openCanvasMenu(t, tt, x, y)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
@@ -174,11 +173,11 @@ func TestCanvasMenuOnSelection(t *testing.T) {
 }
 
 func TestCanvasMenuAddsSelectionToNote(t *testing.T) {
-	_, r, _ := readerNoteApp(t)
-	tt := ui.NewTester(r.view, 1400, 900)
+	_, r, _ := rdNoteApp(t)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 5)
-	openFreshNote(t, r, tt)
-	selectDemoText(t, r, tt)
+	rdOpenFreshNote(t, r, tt)
+	rdSelectDemoText(t, r, tt)
 	text := r.sel.Text
 	x, y := r.canvasX+r.viewW/2, r.canvasY+r.viewH-60
 	openCanvasMenu(t, tt, x, y)

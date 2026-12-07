@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/pdfapi"
 )
@@ -28,7 +27,7 @@ type paperState struct {
 	editing bool
 	dark    bool
 	doc     bool
-	color   ui.Color
+	color   style.Color
 }
 
 func paperThemeDef(id string) (readerThemeDef, bool) {
@@ -120,39 +119,43 @@ func (r *nativeReader) togglePaperDoc(on bool, dark bool) {
 	r.syncPageTheme(dark)
 }
 
-func (r *nativeReader) paperRow(c *ui.Context, dark bool) {
-	t := c.Theme()
-	cur := r.paperID()
-	ui.Text(c, "纸张颜色").FontSize(11).TextColor(t.TextMuted)
-	ui.Row(c).Width(260).Wrap().Gap(6).Children(func() {
-		for _, def := range paperPresets {
-			b := ui.ButtonBase(c).Key("paper-"+def.id).Size(48, 30).Radius(6).Focusable().
-				Label(def.label).Tooltip(def.label).Background(ui.RGB(def.bg[0], def.bg[1], def.bg[2]))
-			if cur == def.id {
-				b.Border(2, t.Accent)
-			} else {
-				b.Border(1, t.Border)
-			}
-			b.Children(func() {
-				ui.Text(c, def.label).FontSize(11).TextColor(ui.RGB(def.fg[0], def.fg[1], def.fg[2]))
-			})
-			id := def.id
-			if b.Clicked() {
-				r.setPaper(id, r.paperDocOn(), dark)
-			}
-		}
-		custom := ui.Button(c.Key("paper-custom"), "自定义…").Label("自定义背景色").Tooltip("自定义背景色")
-		if strings.HasPrefix(cur, paperCustomPrefix) {
-			custom = ui.PrimaryButton(c.Key("paper-custom"), "自定义…").Label("自定义背景色").Tooltip("自定义背景色")
-		}
-		if custom.Clicked() {
-			r.openPaperEditor(dark, cur)
-		}
-	})
-	on := r.paperDocOn()
-	if ui.Checkbox(c, &on, "这篇文档单独设置").FontSize(11).Label("这篇文档单独设置纸张颜色").Changed() {
-		r.togglePaperDoc(on, dark)
+var (
+	paperSwatchLook   = style.Of(style.Width(48), style.Height(30), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+	paperSwatchOnLook = style.Of(style.BorderWidth(2), style.BorderColor(style.Palette.Accent))
+)
+
+func (r *nativeReader) paperRow(dark bool) {
+	sg := r.sig()
+	cur := func() string {
+		sg.rev.Get()
+		return r.paperID()
 	}
+	ui.Text("纸张颜色").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+	ui.Row().Style(style.Width(260), style.Wrap(true), style.Gap(6)).Children(func() {
+		for _, def := range paperPresets {
+			on := func() bool { return cur() == def.id }
+			ui.ButtonBase().Key("paper-"+def.id).
+				Style(paperSwatchLook, style.Background(style.RGB(def.bg[0], def.bg[1], def.bg[2])), style.When(on, paperSwatchOnLook)).
+				Focusable().Label(def.label).Tooltip(def.label).
+				Children(func() {
+					ui.Text(def.label).Style(style.FontSize(11), style.TextColor(style.RGB(def.fg[0], def.fg[1], def.fg[2])))
+				}).
+				OnClick(r.do(func() { r.setPaper(def.id, r.paperDocOn(), dark) }))
+		}
+		edit := r.do(func() { r.openPaperEditor(dark, r.paperID()) })
+		ui.Show(func() bool { return strings.HasPrefix(cur(), paperCustomPrefix) }, func() {
+			ui.PrimaryButton("自定义…").Key("paper-custom").Label("自定义背景色").Tooltip("自定义背景色").OnClick(edit)
+		}, func() {
+			ui.Button("自定义…").Key("paper-custom").Label("自定义背景色").Tooltip("自定义背景色").OnClick(edit)
+		})
+	})
+	doc := ui.NewSignal(r.paperDocOn())
+	ui.Watch(func() bool {
+		sg.rev.Get()
+		return r.paperDocOn()
+	}, func(on, _ bool) { doc.Set(on) })
+	ui.Checkbox(doc, "这篇文档单独设置").Style(style.FontSize(11)).Label("这篇文档单独设置纸张颜色").
+		OnChange(r.do(func() { r.togglePaperDoc(doc.Peek(), dark) }))
 }
 
 func (r *nativeReader) openPaperEditor(dark bool, cur string) {
@@ -160,41 +163,38 @@ func (r *nativeReader) openPaperEditor(dark bool, cur string) {
 	r.themes.open = false
 	s.dark = dark
 	s.doc = r.paperDocOn()
-	s.color = ui.RGB(255, 255, 255)
+	s.color = style.RGB(255, 255, 255)
 	if def, ok := paperThemeDef(cur); ok {
-		s.color = ui.RGB(def.bg[0], def.bg[1], def.bg[2])
+		s.color = style.RGB(def.bg[0], def.bg[1], def.bg[2])
 	}
 	s.editing = true
 }
 
-func (r *nativeReader) paperColorDialog(c *ui.Context) {
-	s := &r.paper
-	if !s.editing {
-		return
-	}
-	marginModal(c, &s.editing, func() {
-		ui.Column(c).Width(280).Gap(10).Children(func() {
-			ui.Text(c, "挑一个纸张底色").FontSize(12)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "背景色：")
-				ui.ColorWell(c, &s.color).Label("纸张背景色")
+func (r *nativeReader) paperColorDialog() {
+	p := &r.paper
+	editing := bind(r, &p.editing)
+	color := bind(r, &p.color)
+	marginModal(editing, func() {
+		ui.Column().Style(style.Width(280), style.Gap(10)).Children(func() {
+			ui.Text("挑一个纸张底色").Style(style.FontSize(12))
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text("背景色：")
+				ui.ColorWell(color).Label("纸张背景色")
 			})
-			ui.Text(c, "文字颜色会按底色自动配成深色或浅色。").FontSize(11).TextColor(c.Theme().TextMuted)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					s.editing = false
-				}
-				if ui.PrimaryButton(c, "应用").Clicked() {
-					id := paperCustomPrefix + themeHex(themeRGBOf(s.color))
-					s.editing = false
-					r.setPaper(id, s.doc, s.dark)
-				}
+			ui.Text("文字颜色会按底色自动配成深色或浅色。").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+				ui.Button("取消").OnClick(r.do(func() { p.editing = false }))
+				ui.PrimaryButton("应用").OnClick(r.do(func() {
+					id := paperCustomPrefix + themeHex(themeRGBOf(p.color))
+					p.editing = false
+					r.setPaper(id, p.doc, p.dark)
+				}))
 			})
 		})
 	})
 }
 
-func (r *nativeReader) annotationContrast(c ui.Color) ui.Color {
+func (r *nativeReader) annotationContrast(c style.Color) style.Color {
 	bg := pageBG(r)
 	if contrastRatio(c, bg) >= 1.4 {
 		return c
@@ -210,7 +210,7 @@ func (r *nativeReader) annotationContrast(c ui.Color) ui.Color {
 	return c
 }
 
-func scaleRGB(c ui.Color, f float32) ui.Color {
+func scaleRGB(c style.Color, f float32) style.Color {
 	clamp := func(v float32) uint8 {
 		if v < 0 {
 			return 0
@@ -220,10 +220,10 @@ func scaleRGB(c ui.Color, f float32) ui.Color {
 		}
 		return uint8(v + 0.5)
 	}
-	return ui.RGB(clamp(float32(c.R)*f), clamp(float32(c.G)*f), clamp(float32(c.B)*f))
+	return style.RGB(clamp(float32(c.R)*f), clamp(float32(c.G)*f), clamp(float32(c.B)*f))
 }
 
-func contrastRatio(a, b ui.Color) float32 {
+func contrastRatio(a, b style.Color) float32 {
 	la, lb := relLuminance(a), relLuminance(b)
 	if la < lb {
 		la, lb = lb, la
@@ -231,7 +231,7 @@ func contrastRatio(a, b ui.Color) float32 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
-func relLuminance(c ui.Color) float32 {
+func relLuminance(c style.Color) float32 {
 	lin := func(v uint8) float32 {
 		x := float32(v) / 255
 		if x <= 0.03928 {
