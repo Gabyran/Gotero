@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -14,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
 	"gotero/internal/bilingual"
@@ -256,7 +255,7 @@ func biErrShort(err error, host string) string {
 	if bilingual.IsEmpty(err) {
 		return tr("模型没有返回译文")
 	}
-	return clipText(err.Error(), 40)
+	return flowClipText(oneLine(err.Error()), 40)
 }
 
 func biAIErr(ae *aichat.Error) string {
@@ -328,10 +327,11 @@ type biDoc struct {
 	wasBusy  bool
 	finished time.Time
 
-	hoverKey string
-	editKey  string
-	editText string
-	copied   string
+	gen      int
+	hover    *ui.Signal[string]
+	editKey  *ui.Signal[string]
+	editText *ui.Signal[string]
+	copied   *ui.Signal[string]
 }
 
 func (a *App) biDocFor(tab *readerTab) *biDoc {
@@ -346,6 +346,11 @@ func (a *App) biDocFor(tab *readerTab) *biDoc {
 			vpFirst: -1,
 			vpLast:  -1,
 			cropSem: make(chan struct{}, biCropWorkers),
+
+			hover:    ui.NewSignal(""),
+			editKey:  ui.NewSignal(""),
+			editText: ui.NewSignal(""),
+			copied:   ui.NewSignal(""),
 		}
 		if tab.r != nil {
 			d.doc = tab.r.doc
@@ -357,8 +362,27 @@ func (a *App) biDocFor(tab *readerTab) *biDoc {
 
 func (d *biDoc) wake() {
 	if d.a != nil {
-		d.a.invalidate()
+		d.a.onUI(d.sync)
 	}
+}
+
+func (d *biDoc) sync() {
+	if d.ctx.Err() == nil && d.flow != nil {
+		d.applyFullUpgrade()
+		if d.mode == biModeDual {
+			d.ensureJob()
+			if d.job != nil {
+				p := d.job.Progress()
+				busy := p.Waiting+p.Running > 0
+				if d.wasBusy && !busy && p.Failed == 0 && p.Missing == 0 {
+					d.finished = time.Now()
+					time.AfterFunc(4*time.Second, d.wake)
+				}
+				d.wasBusy = busy
+			}
+		}
+	}
+	bumpRev(d.a.biRev())
 }
 
 func (d *biDoc) close() {
@@ -380,7 +404,9 @@ func (d *biDoc) close() {
 			}
 		}
 	}
-	d.cancel()
+	if d.cancel != nil {
+		d.cancel()
+	}
 	if d.job != nil {
 		d.job.Close()
 	}
@@ -397,11 +423,12 @@ func (d *biDoc) setMode(m biMode) {
 	}
 	prev := d.mode
 	if prev == biModePDF && d.tab.r != nil {
-		if d.tab.r.layout != nil {
+		switch {
+		case d.tab.r.layout != nil:
 			d.syncPage = d.tab.r.currentPage()
-		} else if d.tab.r.pending != nil {
+		case d.tab.r.pending != nil:
 			d.syncPage = d.tab.r.pending.page
-		} else if d.tab.page > 0 {
+		case d.tab.page > 0:
 			d.syncPage = d.tab.page
 		}
 		if d.flow != nil {
@@ -411,13 +438,14 @@ func (d *biDoc) setMode(m biMode) {
 	if m == biModePDF && d.flow != nil && d.tab.r != nil {
 		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
 			d.tab.r.jumpTo(d.blockPage[i])
+			d.tab.r.moved()
 		}
 	}
 	if prev == biModeDual && d.job != nil {
 		d.job.Stop()
 	}
 	d.mode = m
-	d.editKey = ""
+	d.editKey.Set("")
 	if m != biModePDF {
 		d.build()
 	}
@@ -425,7 +453,7 @@ func (d *biDoc) setMode(m biMode) {
 		d.flow.relayout()
 	}
 	d.saveState()
-	d.wake()
+	d.sync()
 }
 
 func docLayoutRegionKind(c pdf2zh.DocLayoutClass) pdfreflow.RegionKind {
@@ -750,7 +778,8 @@ func (d *biDoc) applyFullUpgrade() {
 			}
 		}
 		d.flow.replaceReflowDoc(fullDoc, 0)
-		d.flow.scroll.MaxY = 0
+		d.flow.scroll = nil
+		d.gen++
 		d.mapBlocks()
 		targetBlock := 0
 		if haveAnchor || anchorPage > 0 {
@@ -829,9 +858,9 @@ func (d *biDoc) ensureFlow() bool {
 		App:       a,
 		Translate: a.trTranslateCards,
 		Extras: &flowExtras{
-			Toolbar:    func(c *ui.Context) { a.biSegment(c, d.tab) },
+			Toolbar:    func() { a.biSegment(d.tab) },
 			Strip:      d.strip,
-			Has:        d.has,
+			Has:        func(int) bool { return true },
 			After:      d.after,
 			OnViewport: d.onViewport,
 		},
@@ -995,10 +1024,14 @@ func (d *biDoc) buildUnits(whole bool) {
 	}
 }
 
-func (d *biDoc) onViewport(first, last int) {
+func (d *biDoc) autoSave() {
 	if d.flow != nil && time.Since(d.savedAt) >= 2*time.Second {
 		d.saveState()
 	}
+}
+
+func (d *biDoc) onViewport(first, last int) {
+	d.autoSave()
 	if d.job == nil || d.mode != biModeDual {
 		return
 	}
@@ -1191,57 +1224,108 @@ func (d *biDoc) has(i int) bool {
 	return len(d.anchors[i]) > 0 || i == d.refHead
 }
 
-func (d *biDoc) after(c *ui.Context, i int) {
+func (d *biDoc) rowSig(i int) string {
+	d.a.biRev().Get()
+	d.a.sig().prefsRev.Get()
+	edit := d.editKey.Get()
+	f := d.flow
+	if f == nil {
+		return ""
+	}
+	sg := f.sig()
+	sg.themeID.Get()
+	sg.themeDark.Get()
+	sg.layoutRev.Get()
+	if !d.has(i) {
+		return ""
+	}
+	var b strings.Builder
+	add := func(parts ...string) {
+		for _, p := range parts {
+			b.WriteString(p)
+			b.WriteByte(0)
+		}
+	}
+	add(strconv.Itoa(int(d.mode)), strconv.Itoa(int(f.fontSize)), strconv.FormatBool(f.themeDark), sg.themeID.Peek(), strconv.Itoa(int(f.columnWidth())))
+	if p, ok := d.tableLbl[i]; ok {
+		add("t", d.pageLabel(p))
+	}
+	if p, ok := d.markers[i]; ok {
+		add("m", d.pageLabel(p))
+	}
+	if d.mode != biModeDual || d.job == nil {
+		return b.String()
+	}
+	add(d.a.biStyle(), d.a.biInk().key, strconv.Itoa(int(d.a.biFontSize())), strconv.Itoa(d.a.biLineMode()), strconv.FormatBool(d.a.biSerif()), d.host)
+	for _, n := range d.anchors[i] {
+		key := d.units[n].unit.Key
+		e, st, err := d.job.Get(key)
+		add(key, strconv.FormatBool(e.Off), strconv.Itoa(int(st)), e.Text, strconv.FormatBool(edit == key))
+		if err != nil {
+			add(err.Error())
+		}
+		if st == bilingual.StateRunning {
+			add(d.job.Partial(key))
+		}
+	}
+	if i == d.refHead {
+		add("r", strconv.Itoa(d.job.Progress().Refs))
+	}
+	return b.String()
+}
+
+func (d *biDoc) after(i int) {
+	ui.DynamicOn(func() string { return d.rowSig(i) }, func(string) { d.rowExtra(i) })
+}
+
+func (d *biDoc) rowExtra(i int) {
 	f := d.flow
 	if f == nil {
 		return
 	}
 	if p, ok := d.tableLbl[i]; ok {
-		ui.Text(c, trf("PDF 原表 · 第 %s 页", d.pageLabel(p))).FontSize(11).TextColor(f.muted(0.5)).Margin(0, 0, f.fontSize*0.8, 0)
+		ui.Text(trf("PDF 原表 · 第 %s 页", d.pageLabel(p))).Style(s.FontSize(11), s.TextColor(f.muted(0.5)), s.MarginBottom(f.fontSize*0.8))
 	}
 	if d.mode == biModeDual && d.job != nil {
-		for _, ui := range d.anchors[i] {
-			d.card(c, d.units[ui])
+		for _, n := range d.anchors[i] {
+			d.card(d.units[n])
 		}
 		if i == d.refHead {
-			d.refsNotice(c)
+			d.refsNotice()
 		}
 	}
 	if p, ok := d.markers[i]; ok {
-		d.pageMarker(c, p)
+		d.pageMarker(p)
 	}
 }
 
-func (d *biDoc) pageMarker(c *ui.Context, p int) {
+func (d *biDoc) pageMarker(p int) {
 	f := d.flow
-	col := f.muted(0.4)
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Margin(4, 0, f.fontSize, 0).Label(trf("第 %s 页", d.pageLabel(p))).Children(func() {
-		ui.Box(c).Height(1).Grow(1).Background(f.shade(0.1))
-		ui.Text(c, trf("第 %s 页", d.pageLabel(p))).FontSize(11).TextColor(col).SingleLine()
-		ui.Box(c).Height(1).Grow(1).Background(f.shade(0.1))
+	label := trf("第 %s 页", d.pageLabel(p))
+	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Margin(s.Pad(4, 0, f.fontSize, 0))).Label(label).Children(func() {
+		line := func() { ui.Box().Style(s.Height(1), s.Grow(1), s.Background(f.shade(0.1))) }
+		line()
+		ui.Text(label).Style(s.FontSize(11), s.TextColor(f.muted(0.4)), s.SingleLine(true))
+		line()
 	})
 }
 
-func (d *biDoc) refsNotice(c *ui.Context) {
+func (d *biDoc) refsNotice() {
 	p := d.job.Progress()
 	if p.Refs == 0 {
 		return
 	}
 	f := d.flow
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Margin(0, 0, f.fontSize*0.9, 0).Children(func() {
-		ui.Text(c, trf("参考文献 %d 条没翻，省额度", p.Refs)).FontSize(12).TextColor(f.muted(0.5))
-		ui.Text(c, "·").FontSize(12).TextColor(f.muted(0.4))
-		b := ui.ButtonBase(c.Key("bi-refs-go")).Padding(1, 4).Radius(4).Label(tr("这篇翻一下"))
-		if b.Hovered() {
-			b.Background(f.shade(0.06))
-		}
-		b.Children(func() {
-			ui.Text(c, tr("这篇翻一下")).FontSize(12).TextColor(f.accent)
-		})
-		if b.Clicked() {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MarginBottom(f.fontSize*0.9)).Children(func() {
+		ui.Text(trf("参考文献 %d 条没翻，省额度", p.Refs)).Style(s.FontSize(12), s.TextColor(f.muted(0.5)))
+		ui.Text("·").Style(s.FontSize(12), s.TextColor(f.muted(0.4)))
+		ui.ButtonBase().Label(tr("这篇翻一下")).OnClick(func() {
 			d.ensureTranslator()
 			d.job.TranslateRefs()
-		}
+			d.sync()
+		}).Style(s.Padding(1, 4), s.Radius(4), hoverFade(s.Background(f.shade(0.06)))).Children(func() {
+			ui.Text(tr("这篇翻一下")).Style(s.FontSize(12), s.TextColor(f.accent))
+		})
 	})
 }
 
@@ -1257,39 +1341,38 @@ func (d *biDoc) ensureTranslator() bool {
 	return ok
 }
 
-func (d *biDoc) inkColor() ui.Color {
+func (d *biDoc) retranslate(key string) {
+	d.ensureTranslator()
+	d.job.Retranslate(key)
+	d.sync()
+}
+
+func (d *biDoc) inkColor() s.Color {
 	f := d.flow
-	col := ui.Hex(d.a.biInk().hex)
+	col := s.Hex(d.a.biInk().hex)
 	if f != nil && f.themeDark {
-		col = col.Mix(ui.RGB(255, 255, 255), 0.62)
+		col = col.Mix(s.RGB(255, 255, 255), 0.62)
 	}
 	return col
 }
 
-func biApplyStyle(el ui.Element, style string, ink ui.Color, heading, title bool) ui.Element {
+func biApplyStyle(el ui.Element, style string, ink s.Color, heading, title bool) ui.Element {
 	switch {
 	case title:
-		el.Padding(2, 0)
+		el.Style(s.Padding(2, 0))
 	case style == "tint":
-		el.Background(ink.Alpha(0.055)).Radius(8)
+		el.Style(s.Background(ink.Alpha(0.055)), s.Radius(8))
 		if heading {
-			el.Padding(5, 12).AlignSelf(ui.Start)
+			el.Style(s.Padding(5, 12), s.AlignSelf(s.Start))
 		} else {
-			el.Padding(9, 14)
+			el.Style(s.Padding(9, 14))
 		}
 	case style == "line":
-		el.BorderWidth(0, 0, 0, 2).BorderColor(ink.Alpha(0.42)).Padding(2, 0, 2, 14)
+		el.Style(s.BorderWidth(s.Pad(0, 0, 0, 2)), s.BorderColor(ink.Alpha(0.42)), s.Padding(2, 0, 2, 14))
 		if heading {
-			el.AlignSelf(ui.Start)
+			el.Style(s.AlignSelf(s.Start))
 		}
 	}
-	return el
-}
-
-func (d *biDoc) cardFrame(c *ui.Context, key string, heading, title bool) ui.Element {
-	el := ui.Column(c.Key("bi-card-" + key)).Gap(6)
-	biApplyStyle(el, d.a.biStyle(), d.inkColor(), heading, title)
-	el.Margin(0, 0, d.flow.fontSize*1.1, 0)
 	return el
 }
 
@@ -1297,68 +1380,71 @@ func (d *biDoc) textStyle(el ui.Element, heading bool) ui.Element {
 	size := d.a.biFontSize()
 	if heading {
 		size += 2
-		el.FontWeight(600)
+		el.Style(s.FontWeight(600))
 	}
-	el.FontSize(max(size, 10)).LineHeight(biLineHeights[d.a.biLineMode()]).TextColor(d.inkColor())
+	el.Style(s.FontSize(max(size, 10)), s.LineHeight(biLineHeights[d.a.biLineMode()]), s.TextColor(d.inkColor()))
 	if d.a.biSerif() {
-		el.Font(flowSerif)
+		el.Style(s.Font(flowSerif))
 	}
 	return el
 }
 
-func (d *biDoc) card(c *ui.Context, bu biUnit) {
+func (d *biDoc) bodyText(text string, heading, title bool) {
+	t := d.textStyle(ui.Text(text), heading)
+	if title {
+		t.Style(s.TextAlign(s.Center), s.Width(s.Fill))
+	}
+}
+
+func (d *biDoc) card(bu biUnit) {
 	key := bu.unit.Key
 	e, st, err := d.job.Get(key)
 	if e.Off {
 		return
 	}
+	editing := d.editKey.Peek() == key
 	heading := bu.kind == pdfreflow.Heading
 	switch st {
 	case bilingual.StateSkipped, bilingual.StateNone:
-		if d.editKey != key {
+		if !editing {
 			return
 		}
 	}
-	if bu.unit.Ref && st != bilingual.StateDone && st != bilingual.StateWaiting && st != bilingual.StateRunning && d.editKey != key {
+	if bu.unit.Ref && st != bilingual.StateDone && st != bilingual.StateWaiting && st != bilingual.StateRunning && !editing {
 		return
 	}
 	f := d.flow
 	if st == bilingual.StateFailed {
-		danger := c.Theme().Danger
-		box := ui.Column(c.Key("bi-fail-"+key)).Gap(4).Padding(9, 14).Radius(8).Background(danger.Alpha(0.06)).Margin(0, 0, f.fontSize*1.1, 0)
-		box.Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("这段没翻成：")+biErrText(err, d.host)).FontSize(13).LineHeight(1.5).TextColor(danger).Grow(1).Shrink(1)
-				if ui.Button(c.Key("bi-retry-"+key), tr("重试")).Clicked() {
-					d.ensureTranslator()
-					d.job.Retranslate(key)
-				}
+		ui.Column().Style(s.Gap(4), s.Padding(9, 14), s.Radius(8), s.Background(s.Palette.Danger.Alpha(0.06)),
+			s.MarginBottom(f.fontSize*1.1)).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("这段没翻成：")+biErrText(err, d.host)).Style(s.FontSize(13), s.LineHeight(1.5), s.TextColor(s.Palette.Danger), s.Grow(1), s.Shrink(1))
+				ui.Button(tr("重试")).OnClick(func() { d.retranslate(key) })
 			})
 			if biIs429(err) {
-				ui.Text(c, tr("过一会儿点「重试」；常这样就到设置里把并发调低。")).FontSize(11.5).TextColor(f.muted(0.5))
+				ui.Text(tr("过一会儿点「重试」；常这样就到设置里把并发调低。")).Style(s.FontSize(11.5), s.TextColor(f.muted(0.5)))
 			}
 		})
 		return
 	}
-	el := d.cardFrame(c, key, heading, bu.title)
-	hov := el.Hovered()
-	if hov {
-		d.hoverKey = key
-	} else if d.hoverKey == key {
-		d.hoverKey = ""
-	}
+	el := ui.Column().Style(s.Gap(6), s.MarginBottom(f.fontSize*1.1))
+	biApplyStyle(el, d.a.biStyle(), d.inkColor(), heading, bu.title)
+	el.OnHover(func(in bool) {
+		if in {
+			d.hover.Set(key)
+		} else if d.hover.Peek() == key {
+			d.hover.Set("")
+		}
+	})
 	el.Children(func() {
-		if d.editKey == key {
-			d.editor(c, key)
+		if editing {
+			d.editor(key)
 			return
 		}
 		if st == bilingual.StateWaiting || st == bilingual.StateRunning {
 			if st == bilingual.StateRunning {
 				if live := d.job.Partial(key); live != "" {
-					t := d.textStyle(ui.Text(c, live), heading)
-					if bu.title {
-						t.TextAlign(ui.Center).FillWidth()
-					}
+					d.bodyText(live, heading, bu.title)
 					return
 				}
 			}
@@ -1368,104 +1454,102 @@ func (d *biDoc) card(c *ui.Context, bu biUnit) {
 				lines = []float32{0.4}
 			}
 			for _, w := range lines {
-				ui.Box(c).Height(f.fontSize*0.62).Width(f.columnWidth()*0.86*w).Radius(4).Background(ink.Alpha(0.09)).Margin(3, 0)
+				ui.Box().Style(s.Height(f.fontSize*0.62), s.Width(f.columnWidth()*0.86*w), s.Radius(4), s.Background(ink.Alpha(0.09)), s.Margin(3, 0))
 			}
 			return
 		}
 		switch bu.kind {
 		case pdfreflow.Table:
-			d.tableCard(c, e.Text)
+			d.tableCard(e.Text)
 		case pdfreflow.TOC:
-			d.tocCard(c, bu, e.Text)
+			d.tocCard(bu, e.Text)
 		default:
-			t := d.textStyle(ui.Text(c, e.Text), heading)
-			if bu.title {
-				t.TextAlign(ui.Center).FillWidth()
-			}
+			d.bodyText(e.Text, heading, bu.title)
 		}
-		if hov && st == bilingual.StateDone {
-			d.actions(c, key, e)
+		if st == bilingual.StateDone {
+			ui.Show(func() bool { return d.hover.Get() == key }, func() { d.actions(key, e) })
 		}
 	})
 }
 
-func (d *biDoc) actions(c *ui.Context, key string, e bilingual.Entry) {
-	t := c.Theme()
-	ui.Row(c).Absolute().Top(-13).Right(6).Gap(2).Padding(2).Radius(7).Background(t.Surface).Border(1, t.Border).
-		Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.12)).ZIndex(5).Children(func() {
-		btn := func(id, icon, label string) bool {
-			b := ui.ButtonBase(c.Key("bi-act-"+id+"-"+key)).Size(26, 22).Radius(5).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
-			if b.Hovered() {
-				b.Background(t.SurfaceHover)
+var biActionShadow = s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.12)}
+
+func (d *biDoc) actions(key string, e bilingual.Entry) {
+	c := ui.Current()
+	ui.Row().Style(s.Position(s.Absolute), s.Top(-13), s.Right(6), s.Gap(2), s.Padding(2), s.Radius(7),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Shadow(biActionShadow), s.ZIndex(5)).Children(func() {
+		btn := func(icon, label string, click func()) {
+			ui.ButtonBase().Label(label).Tooltip(label).OnClick(click).Style(s.Width(26), s.Height(22), s.Radius(5),
+				s.Align(s.Center), s.Justify(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).Children(func() {
+				ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			})
+		}
+		ui.DynamicOn(func() bool { return d.copied.Get() == key }, func(done bool) {
+			icon := "copy"
+			if done {
+				icon = "check"
 			}
-			b.Children(func() { ui.Icon(c, icons.Get(icon)).FontSize(13).TextColor(t.TextMuted) })
-			return b.Clicked()
-		}
-		copyIcon := "copy"
-		if d.copied == key {
-			copyIcon = "check"
-		}
-		if btn("copy", copyIcon, tr("复制")) {
-			c.WriteClipboard(e.Text)
-			d.copied = key
-		}
-		if btn("edit", "pencil", tr("编辑")) {
-			d.editKey, d.editText = key, e.Text
-		}
-		if btn("redo", "refresh-cw", tr("重新翻译")) {
-			d.ensureTranslator()
-			d.job.Retranslate(key)
-		}
-		if btn("del", "trash-2", tr("删除")) {
+			btn(icon, tr("复制"), func() {
+				c.Clipboard().SetText(e.Text)
+				d.copied.Set(key)
+			})
+		})
+		btn("pencil", tr("编辑"), func() {
+			d.editText.Set(e.Text)
+			d.editKey.Set(key)
+		})
+		btn("refresh-cw", tr("重新翻译"), func() { d.retranslate(key) })
+		btn("trash-2", tr("删除"), func() {
 			d.job.Delete(key)
-		}
+			d.sync()
+		})
 	})
 }
 
-func (d *biDoc) editor(c *ui.Context, key string) {
-	t := c.Theme()
-	ui.TextArea(c.Key("bi-edit-"+key), &d.editText).Lines(3, 12).FontSize(14).Label(tr("编辑译文")).AutoFocus()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tr("改过的段落不会被重翻覆盖")).FontSize(11.5).TextColor(t.TextMuted).Grow(1).Shrink(1)
-		if ui.Button(c.Key("bi-edit-cancel"), tr("取消")).Clicked() {
-			d.editKey = ""
-		}
-		if ui.Button(c.Key("bi-edit-save"), tr("保存")).Clicked() {
-			d.job.Edit(key, d.editText)
-			d.editKey = ""
-		}
+func (d *biDoc) editor(key string) {
+	ui.TextArea(d.editText).Lines(3, 12).Label(tr("编辑译文")).AutoFocus().Style(s.FontSize(14))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(tr("改过的段落不会被重翻覆盖")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
+		ui.Button(tr("取消")).OnClick(func() { d.editKey.Set("") })
+		ui.Button(tr("保存")).OnClick(func() {
+			d.job.Edit(key, d.editText.Peek())
+			d.editKey.Set("")
+			d.sync()
+		})
 	})
 }
 
-func (d *biDoc) cardHeader(c *ui.Context, title, note string) {
+func (d *biDoc) cardHeader(title, note string) {
 	f := d.flow
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(d.inkColor())
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(title).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(d.inkColor()))
 		if note != "" {
-			ui.Text(c, note).FontSize(11).TextColor(f.muted(0.5)).Shrink(1)
+			ui.Text(note).Style(s.FontSize(11), s.TextColor(f.muted(0.5)), s.Shrink(1))
 		}
 	})
 }
 
-func (d *biDoc) tableCard(c *ui.Context, text string) {
-	d.cardHeader(c, tr("整张表一起翻"), tr("行列由模型还原，复杂表格请对照原表"))
+func (d *biDoc) tableCard(text string) {
+	d.cardHeader(tr("整张表一起翻"), tr("行列由模型还原，复杂表格请对照原表"))
 	rows := pdfreflow.ParseRows(text)
 	cols := 0
 	for _, r := range rows {
 		cols = max(cols, len(r))
 	}
 	size := max(d.a.biFontSize()-1.5, 10)
-	ui.Column(c).FillWidth().Children(func() {
+	ink := d.inkColor()
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		for ri, row := range rows {
-			ui.Row(c).FillWidth().Gap(10).Padding(4, 0).BorderWidth(0, 0, 1, 0).BorderColor(d.inkColor().Alpha(0.1)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 0), s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(ink.Alpha(0.1))).Children(func() {
 				for ci := 0; ci < cols; ci++ {
 					cell := ""
 					if ci < len(row) {
 						cell = row[ci]
 					}
-					t := ui.Text(c, cell).FontSize(size).LineHeight(1.4).TextColor(d.inkColor()).Basis(0).Grow(1).Shrink(1).MinWidth(0)
+					t := ui.Text(cell).Style(s.FontSize(size), s.LineHeight(1.4), s.TextColor(ink), s.Basis(0), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 					if ri == 0 {
-						t.FontWeight(600)
+						t.Style(s.FontWeight(600))
 					}
 				}
 			})
@@ -1473,7 +1557,7 @@ func (d *biDoc) tableCard(c *ui.Context, text string) {
 	})
 }
 
-func (d *biDoc) tocCard(c *ui.Context, bu biUnit, text string) {
+func (d *biDoc) tocCard(bu biUnit, text string) {
 	f := d.flow
 	k := -1
 	if bu.block >= 0 && bu.block < len(d.blockRB) {
@@ -1489,241 +1573,325 @@ func (d *biDoc) tocCard(c *ui.Context, bu biUnit, text string) {
 			note = trf("第 %s 页", d.pageLabel(from))
 		}
 	}
-	d.cardHeader(c, tr("目录整页合成一张"), note)
+	d.cardHeader(tr("目录整页合成一张"), note)
 	size := max(d.a.biFontSize()-1, 10)
-	ui.Column(c).FillWidth().Gap(3).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 		for _, row := range pdfreflow.ParseRows(text) {
-			ui.Row(c).FillWidth().Gap(12).Children(func() {
-				ui.Text(c, row[0]).FontSize(size).LineHeight(1.45).TextColor(d.inkColor()).Grow(1).Shrink(1).MinWidth(0)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+				ui.Text(row[0]).Style(s.FontSize(size), s.LineHeight(1.45), s.TextColor(d.inkColor()), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 				if len(row) > 1 {
-					ui.Text(c, row[len(row)-1]).FontSize(size - 1).TextColor(f.muted(0.5)).Shrink(0)
+					ui.Text(row[len(row)-1]).Style(s.FontSize(size-1), s.TextColor(f.muted(0.5)), s.Shrink(0))
 				}
 			})
 		}
 	})
 }
 
-func (d *biDoc) strip(c *ui.Context) {
-	if d.a != nil && d.tab != nil {
-		d.a.pdf2zhStripForKey(c, d.tab.key)
-	}
-	if d.mode != biModeDual || d.job == nil {
-		return
-	}
-	t := c.Theme()
-	p := d.job.Progress()
-	busy := p.Waiting+p.Running > 0
-	if d.wasBusy && !busy && p.Failed == 0 && p.Missing == 0 {
-		d.finished = time.Now()
-		time.AfterFunc(4*time.Second, d.wake)
-	}
-	d.wasBusy = busy
-	row := func(body func(), frac float32) {
-		ui.Column(c).FillWidth().Height(32).Background(t.Surface).Children(func() {
-			ui.Row(c).FillWidth().Grow(1).Padding(0, 14).Gap(8).AlignItems(ui.Center).Children(body)
-			bar := ui.Row(c).FillWidth().Height(2)
-			if frac >= 0 {
-				bar.Children(func() {
-					ui.Box(c).Height(2).Grow(frac).Basis(0).Background(t.Accent)
-					ui.Box(c).Height(2).Grow(1 - frac).Basis(0).Background(t.Border)
-				})
-			} else {
-				bar.Background(t.Border)
-			}
-		})
-	}
-	sep := func() { ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted) }
-	link := func(key, label string) bool {
-		b := ui.ButtonBase(c.Key(key)).Padding(2, 6).Radius(5).Label(label)
-		if b.Hovered() {
-			b.Background(t.SurfaceHover)
-		}
-		b.Children(func() { ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(t.Accent) })
-		return b.Clicked()
-	}
-	muted := func(s string) { ui.Text(c, s).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1) }
-	switch {
-	case d.noModel && p.Done < p.Total:
-		row(func() {
-			ui.Text(c, tr("还没配好模型。双语对照用「AI 问答」里的模型服务。")).FontSize(12).SingleLine().Shrink(1)
-			if link("bi-strip-settings", tr("去设置")) {
-				d.a.openAISettings()
-			}
-		}, -1)
-	case busy:
-		frac := float32(0)
-		if p.Total > 0 {
-			frac = float32(p.Done) / float32(p.Total)
-		}
-		row(func() {
-			ui.Text(c, trf("正在翻译 %d / %d 段", p.Done, p.Total)).FontSize(12).SingleLine()
-			if d.model != "" {
-				sep()
-				muted(d.model)
-			}
-			if p.Refs > 0 {
-				sep()
-				muted(trf("参考文献 %d 段跳过", p.Refs))
-			}
-			sep()
-			if link("bi-strip-stop", tr("停止")) {
-				d.job.Stop()
-			}
-		}, frac)
-	case p.Failed > 0:
-		row(func() {
-			ui.Text(c, trf("译完 %d / %d 段", p.Done, p.Total)).FontSize(12).SingleLine()
-			sep()
-			ui.Text(c, trf("%d 段没翻成：", p.Failed)+biErrShort(p.LastErr, d.host)).FontSize(12).TextColor(t.Danger).SingleLine().Shrink(1)
-			sep()
-			if link("bi-strip-retry", trf("重试 %d 段", p.Failed)) {
-				d.ensureTranslator()
-				d.job.Retry()
-			}
-		}, -1)
-	case p.Missing > 0:
-		row(func() {
-			if p.Done == 0 {
-				ui.Text(c, trf("这篇还没翻，共 %d 段", p.Total)).FontSize(12).SingleLine()
-			} else {
-				ui.Text(c, trf("已翻 %d / %d 段", p.Done, p.Total)).FontSize(12).SingleLine()
-			}
-			sep()
-			label := tr("开始翻译")
-			if p.Done > 0 {
-				label = tr("接着翻")
-			}
-			if link("bi-strip-start", label) {
-				d.startAll()
-			}
-		}, -1)
-	case !d.finished.IsZero() && time.Since(d.finished) < 4*time.Second:
-		row(func() {
-			ui.Text(c, trf("这本书已经译完，%d 段", p.Done)).FontSize(12).SingleLine()
-		}, 1)
-	default:
-		return
-	}
-	ui.Divider(c)
+type biStripState struct {
+	kind    string
+	done    int
+	total   int
+	refs    int
+	failed  int
+	err     string
+	model   string
+	noSaved bool
 }
 
-func (a *App) biSegment(c *ui.Context, tab *readerTab) {
+func (d *biDoc) stripState() biStripState {
+	d.a.biRev().Get()
+	if d.mode != biModeDual || d.job == nil {
+		return biStripState{}
+	}
+	p := d.job.Progress()
+	st := biStripState{done: p.Done, total: p.Total, refs: p.Refs, failed: p.Failed, model: d.model}
+	switch {
+	case d.noModel && p.Done < p.Total:
+		st.kind = "nomodel"
+	case p.Waiting+p.Running > 0:
+		st.kind = "busy"
+	case p.Failed > 0:
+		st.kind = "failed"
+		st.err = biErrShort(p.LastErr, d.host)
+	case p.Missing > 0:
+		st.kind = "missing"
+	case !d.finished.IsZero() && time.Since(d.finished) < 4*time.Second:
+		st.kind = "finished"
+	default:
+		return biStripState{}
+	}
+	return st
+}
+
+func (d *biDoc) strip() {
+	if d.a != nil && d.tab != nil {
+		d.a.pdf2zhStripForKey(d.tab.key)
+	}
+	ui.DynamicOn(d.stripState, d.stripBar)
+}
+
+func (d *biDoc) stripBar(st biStripState) {
+	if st.kind == "" {
+		return
+	}
+	frac := float32(-1)
+	switch st.kind {
+	case "busy":
+		frac = 0
+		if st.total > 0 {
+			frac = float32(st.done) / float32(st.total)
+		}
+	case "finished":
+		frac = 1
+	}
+	text := func(v string) ui.Element {
+		return ui.Text(v).Style(s.FontSize(12), s.SingleLine(true))
+	}
+	sep := func() { ui.Text("·").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)) }
+	muted := func(v string) { text(v).Style(s.TextColor(s.Palette.TextMuted), s.Shrink(1)) }
+	link := func(label string, click func()) {
+		ui.ButtonBase().Label(label).OnClick(click).Style(s.Padding(2, 6), s.Radius(5),
+			hoverFade(s.Background(s.Palette.SurfaceHover))).Children(func() {
+			ui.Text(label).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Accent))
+		})
+	}
+	body := func() {
+		switch st.kind {
+		case "nomodel":
+			text(tr("还没配好模型。双语对照用「AI 问答」里的模型服务。")).Style(s.Shrink(1))
+			link(tr("去设置"), d.a.openAISettings)
+		case "busy":
+			text(trf("正在翻译 %d / %d 段", st.done, st.total))
+			if st.model != "" {
+				sep()
+				muted(st.model)
+			}
+			if st.refs > 0 {
+				sep()
+				muted(trf("参考文献 %d 段跳过", st.refs))
+			}
+			sep()
+			link(tr("停止"), func() {
+				d.job.Stop()
+				d.sync()
+			})
+		case "failed":
+			text(trf("译完 %d / %d 段", st.done, st.total))
+			sep()
+			text(trf("%d 段没翻成：", st.failed)+st.err).Style(s.TextColor(s.Palette.Danger), s.Shrink(1))
+			sep()
+			link(trf("重试 %d 段", st.failed), func() {
+				d.ensureTranslator()
+				d.job.Retry()
+				d.sync()
+			})
+		case "missing":
+			label := tr("开始翻译")
+			if st.done == 0 {
+				text(trf("这篇还没翻，共 %d 段", st.total))
+			} else {
+				text(trf("已翻 %d / %d 段", st.done, st.total))
+				label = tr("接着翻")
+			}
+			sep()
+			link(label, func() {
+				d.startAll()
+				d.sync()
+			})
+		case "finished":
+			text(trf("这本书已经译完，%d 段", st.done))
+		}
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true), s.Background(s.Palette.Surface)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 14), s.Gap(8), s.Align(s.Center)).Children(body)
+		bar := ui.Row().Style(s.Width(s.Fill), s.Height(2))
+		if frac < 0 {
+			bar.Style(s.Background(s.Palette.Border))
+			return
+		}
+		bar.Children(func() {
+			ui.Box().Style(s.Height(2), s.Grow(frac), s.Basis(0), s.Background(s.Palette.Accent))
+			ui.Box().Style(s.Height(2), s.Grow(1-frac), s.Basis(0), s.Background(s.Palette.Border))
+		})
+	})
+	ui.Divider()
+}
+
+type biSegState struct {
+	mode   biMode
+	on     bool
+	export bool
+	busy   bool
+	drop   bool
+}
+
+func (a *App) biSegState(tab *readerTab) biSegState {
+	a.biRev().Get()
+	a.sig().prefsRev.Get()
+	a.pdf2zhRevSig().Get()
+	st := biSegState{on: a.biEnabled(), mode: biModePDF}
+	if tab.bi != nil {
+		st.mode = tab.bi.mode
+		if !st.on && st.mode == biModeDual {
+			st.mode, st.drop = biModeRead, true
+		}
+	}
+	st.export = st.on && tab.att != 0 && tab.r != nil
+	if j := a.pdf2zhJobs[tab.key]; j != nil && j.state == pdf2zhRunning {
+		st.busy = true
+	}
+	return st
+}
+
+func (a *App) biSegment(tab *readerTab) {
 	if tab == nil {
 		return
 	}
-	t := c.Theme()
-	on := a.biEnabled()
-	mode := biModePDF
-	if tab.bi != nil {
-		mode = tab.bi.mode
-		if !on && mode == biModeDual {
-			tab.bi.setMode(biModeRead)
-			mode = biModeRead
-		}
-	}
-	type seg struct {
-		m     biMode
-		key   string
-		label string
-	}
-	segs := []seg{{biModePDF, "pdf", tr("原版")}, {biModeRead, "read", tr("阅读")}}
-	if on {
-		segs = append(segs, seg{biModeDual, "dual", tr("双语")})
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Margin(0, 6, 0, 0).Children(func() {
-		ui.Row(c).Padding(3).Gap(2).Radius(8).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Label(tr("阅读方式")).Children(func() {
-			for _, s := range segs {
-				active := s.m == mode
-				b := ui.ButtonBase(c.Key("bi-seg-"+s.key)).Height(24).Padding(0, 9).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Label(s.label).Tooltip(s.label)
-				col := t.TextMuted
-				switch {
-				case active:
-					b.Background(t.Accent.Alpha(0.13))
-					col = t.Accent
-				case b.Hovered():
-					b.Background(t.SurfaceHover)
+	c := ui.Current()
+	ui.DynamicOn(func() biSegState { return a.biSegState(tab) }, func(st biSegState) {
+		if st.drop {
+			c.Post(func() {
+				if tab.bi != nil && !a.biEnabled() && tab.bi.mode == biModeDual {
+					tab.bi.setMode(biModeRead)
 				}
-				b.Children(func() {
-					ui.Text(c, s.label).FontSize(12).FontWeight(500).TextColor(col).SingleLine()
-				})
-				if b.Clicked() && !active {
-					a.biDocFor(tab).setMode(s.m)
-				}
-			}
-		})
-		if on && tab.att != 0 && tab.r != nil {
-			busy := false
-			if a.pdf2zhJobs != nil {
-				if j := a.pdf2zhJobs[tab.key]; j != nil && j.state == pdf2zhRunning {
-					busy = true
-				}
-			}
-			exp := ui.ButtonBase(c.Key("bi-export-pdf")).Height(32).Padding(0, 9).Gap(5).Radius(8).
-				Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Justify(ui.Center).
-				Label(tr("导出双语 PDF")).Tooltip(tr("PDF 全文翻译（保留排版导出双语或纯译文 PDF）")).Disabled(busy)
-			col := t.TextMuted
-			if busy {
-				col = t.Accent
-			} else if exp.Hovered() {
-				exp.Background(t.SurfaceHover)
-				col = t.Text
-			}
-			exp.Children(func() {
-				ui.Icon(c, icons.Get("download")).FontSize(13).TextColor(col)
-				lbl := tr("导出 PDF")
-				if busy {
-					lbl = tr("翻译中…")
-				}
-				ui.Text(c, lbl).FontSize(12).FontWeight(500).TextColor(col).SingleLine()
 			})
-			if exp.Clicked() && !busy {
-				a.openPDF2ZHDialog([]int64{tab.att})
-			}
 		}
+		a.biSegmentBar(tab, st)
 	})
 }
 
-func (d *biDoc) view(c *ui.Context) {
-	if d.ensureFlow() {
+func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
+	type seg struct {
+		m     biMode
+		label string
+	}
+	segs := []seg{{biModePDF, tr("原版")}, {biModeRead, tr("阅读")}}
+	if st.on {
+		segs = append(segs, seg{biModeDual, tr("双语")})
+	}
+	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Margin(s.Pad(0, 6, 0, 0))).Children(func() {
+		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("阅读方式")).Children(func() {
+			for _, sg := range segs {
+				active := sg.m == st.mode
+				col := s.Palette.TextMuted
+				b := ui.ButtonBase().Label(sg.label).Tooltip(sg.label).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
+					s.Align(s.Center), s.Justify(s.Center))
+				if active {
+					b.Style(s.Background(s.Palette.Accent.Alpha(0.13)))
+					col = s.Palette.Accent
+				} else {
+					b.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
+					b.OnClick(func() { a.biDocFor(tab).setMode(sg.m) })
+				}
+				b.Children(func() {
+					ui.Text(sg.label).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true))
+				})
+			}
+		})
+		if !st.export {
+			return
+		}
+		col := s.Palette.TextMuted
+		label := tr("导出 PDF")
+		exp := ui.ButtonBase().Label(tr("导出双语 PDF")).Tooltip(tr("PDF 全文翻译（保留排版导出双语或纯译文 PDF）")).Disabled(st.busy).
+			Style(s.Height(32), s.Padding(0, 9), s.Gap(5), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+				s.BorderColor(s.Palette.Border), s.Align(s.Center), s.Justify(s.Center))
+		if st.busy {
+			col = s.Palette.Accent
+			label = tr("翻译中…")
+		} else {
+			exp.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
+			exp.OnClick(func() { a.openPDF2ZHDialog([]int64{tab.att}) })
+		}
+		exp.Children(func() {
+			ui.Icon(icons.Get("download")).Style(s.FontSize(13), s.TextColor(col))
+			ui.Text(label).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true))
+		})
+	})
+}
+
+type biPhase struct {
+	flow   bool
+	failed string
+	gen    int
+}
+
+func (d *biDoc) phase() biPhase {
+	d.a.biRev().Get()
+	if d.flow != nil {
+		return biPhase{flow: true, gen: d.gen}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ready {
+		return biPhase{flow: true, gen: d.gen}
+	}
+	return biPhase{failed: d.failed}
+}
+
+func (d *biDoc) view() {
+	c := ui.Current()
+	ui.Watch(d.a.sig().prefsRev.Get, func(_, _ int) { c.Post(d.sync) })
+	ui.DynamicOn(d.phase, func(p biPhase) {
+		if !p.flow {
+			d.message(p.failed)
+			return
+		}
+		if d.flow == nil && !d.ensureFlow() {
+			c.Post(d.sync)
+			return
+		}
 		if d.mode == biModeDual {
 			d.ensureJob()
 		}
-		d.flow.view(c)
-		if d.a != nil {
-			d.a.pdf2zhDialog(c)
-		}
-		return
-	}
-	t := c.Theme()
-	d.mu.Lock()
-	failed := d.failed
-	d.mu.Unlock()
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		bar := ui.TitleBar{}
-		ui.Toolbar(c, func() {
-			ui.Text(c, d.tab.title).FontSize(12).SingleLine().Shrink(1)
-			ui.Spacer(c)
-			d.a.biSegment(c, d.tab)
-		}).Height(max(bar.Height, 44)).Padding(0, bar.Right+10, 0, bar.Left+10).DragWindow().Label(tr("阅读器工具栏"))
-		ui.Divider(c)
-		ui.Column(c).Grow(1).FillWidth().Center().Gap(10).Children(func() {
+		f := d.flow
+		ui.Watch(f.scrollState().Y, func(y, prev float32) {
+			if y != prev {
+				c.Post(d.autoSave)
+			}
+		})
+		f.view()
+		c.Post(func() {
+			f.uiMu.Lock()
+			f.uiCtx = c
+			f.uiMu.Unlock()
+		})
+		d.a.pdf2zhDialog()
+	})
+}
+
+func (d *biDoc) message(failed string) {
+	c := ui.Current()
+	bar := c.TitleBar()
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		ui.Toolbar(func() {
+			ui.Text(d.tab.title).Style(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
+			ui.Spacer()
+			d.a.biSegment(d.tab)
+		}).DragWindow().Label(tr("阅读器工具栏")).Style(s.Dynamic(func() s.Attr {
+			b := bar.Get()
+			return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
+		}))
+		ui.Divider()
+		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+			back := func() {
+				ui.Button(tr("回到原版")).OnClick(func() { d.setMode(biModePDF) })
+			}
 			switch failed {
 			case "":
-				ui.Text(c, tr("正在把 PDF 重排成阅读模式…")).FontSize(13).TextColor(t.TextMuted)
+				ui.Text(tr("正在把 PDF 重排成阅读模式…")).Style(s.FontSize(13), muted)
 			case "notext":
-				ui.Icon(c, icons.Get("text-select")).FontSize(26).TextColor(t.TextMuted)
-				ui.Text(c, tr("这个 PDF 没有可重排的文字")).FontSize(14)
-				ui.Text(c, tr("可能是扫描版。先做文字识别，再回来用阅读模式。")).FontSize(12).TextColor(t.TextMuted)
-				if ui.Button(c.Key("bi-back-pdf"), tr("回到原版")).Clicked() {
-					d.setMode(biModePDF)
-				}
+				ui.Icon(icons.Get("text-select")).Style(s.FontSize(26), muted)
+				ui.Text(tr("这个 PDF 没有可重排的文字")).Style(s.FontSize(14))
+				ui.Text(tr("可能是扫描版。先做文字识别，再回来用阅读模式。")).Style(s.FontSize(12), muted)
+				back()
 			default:
-				ui.Icon(c, icons.Get("circle-alert")).FontSize(26).TextColor(t.TextMuted)
-				ui.Text(c, tr("重排没成功")).FontSize(14)
-				ui.Text(c, failed).FontSize(12).TextColor(t.TextMuted).MaxLines(3)
-				if ui.Button(c.Key("bi-back-pdf"), tr("回到原版")).Clicked() {
-					d.setMode(biModePDF)
-				}
+				ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(26), muted)
+				ui.Text(tr("重排没成功")).Style(s.FontSize(14))
+				ui.Text(failed).Style(s.FontSize(12), muted, s.MaxLines(3))
+				back()
 			}
 		})
 	})

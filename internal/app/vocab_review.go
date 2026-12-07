@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,95 +5,98 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 	"gotero/internal/vocab"
 )
 
 func (a *App) vocabStartReview() {
+	g := a.vocabSig()
 	list, err := a.st.VocabList(store.VocabFilter{Mastery: -1, DueOnly: true, Now: time.Now()})
 	if err != nil {
-		a.vocab.msg = err.Error()
+		g.msg.Set(err.Error())
 		return
 	}
 	a.vocab.review = list
-	a.vocab.reviewI = 0
-	a.vocab.back = false
-	a.vocab.done = 0
-	a.vocab.msg = ""
+	g.reviewI.Set(0)
+	g.back.Set(false)
+	g.done.Set(0)
+	g.msg.Set("")
+	bumpRev(g.reviewRound)
 }
 
 func (a *App) vocabReviewCurrent() (vocab.Entry, bool) {
-	i := a.vocab.reviewI
+	i := a.vocabSig().reviewI.Peek()
 	if i < 0 || i >= len(a.vocab.review) {
 		return vocab.Entry{}, false
 	}
 	return a.vocab.review[i], true
 }
 
-func (a *App) vocabReviewPane(c *ui.Context) {
-	t := c.Theme()
-	if a.vocab.review == nil && a.vocab.done == 0 && a.vocab.reviewI == 0 {
-		a.vocabStartReview()
-	}
+type vocabReviewKey struct{ round, i int }
+
+func (a *App) vocabReviewPane() {
+	g := a.vocabSig()
+	ui.DynamicOn(func() vocabReviewKey {
+		return vocabReviewKey{g.reviewRound.Get(), g.reviewI.Get()}
+	}, func(vocabReviewKey) { a.vocabReviewCard() })
+}
+
+func (a *App) vocabReviewCard() {
+	g := a.vocabSig()
+	muted := s.TextColor(s.Palette.TextMuted)
 	e, ok := a.vocabReviewCurrent()
 	if !ok {
-		ui.Column(c).Gap(8).Padding(12).Children(func() {
-			if a.vocab.done > 0 {
-				ui.Text(c, fmt.Sprintf("这一轮复习完了，共看了 %d 条。", a.vocab.done)).FontSize(14).Bold()
-			} else {
-				ui.Text(c, "今天没有要复习的生词。").FontSize(14).Bold()
+		ui.Column().Style(s.Gap(8), s.Padding(12)).Children(func() {
+			title := "今天没有要复习的生词。"
+			if n := g.done.Peek(); n > 0 {
+				title = fmt.Sprintf("这一轮复习完了，共看了 %d 条。", n)
 			}
-			ui.Text(c, "间隔是 1、3、7、14、30 天：认识就往后走一格，不认识就回到一天后再来。").FontSize(11).TextColor(t.TextMuted)
-			if ui.Button(c, "重新开始这一轮").Clicked() {
-				a.vocabStartReview()
-			}
+			ui.Text(title).Style(s.FontSize(14), s.FontWeight(s.Bold))
+			ui.Text("间隔是 1、3、7、14、30 天：认识就往后走一格，不认识就回到一天后再来。").Style(s.FontSize(11), muted)
+			ui.Button("重新开始这一轮").OnClick(a.vocabStartReview)
 		})
 		return
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprintf("还剩 %d 条", len(a.vocab.review)-a.vocab.reviewI)).FontSize(11).TextColor(t.TextMuted)
-		ui.Spacer(c)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(fmt.Sprintf("还剩 %d 条", len(a.vocab.review)-g.reviewI.Peek())).Style(s.FontSize(11), muted)
+		ui.Spacer()
 	})
-	ui.Row(c).Justify(ui.Center).Children(func() {
-		card := ui.Column(c).Width(640).Gap(10).Padding(18).Radius(10).Background(t.Surface).Border(1, t.Border)
-		card.Children(func() {
-			ui.Text(c, "这个词或短语").FontSize(10.5).TextColor(t.TextMuted)
-			ui.Text(c, e.Term).FontSize(22).Bold()
+	ui.Row().Style(s.Justify(s.Center)).Children(func() {
+		ui.Column().Style(s.Width(640), s.Gap(10), s.Padding(18), s.Radius(10), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+			ui.Text("这个词或短语").Style(s.FontSize(10.5), muted)
+			ui.Text(e.Term).Style(s.FontSize(22), s.FontWeight(s.Bold))
 			if e.Context != "" {
-				ui.Text(c, e.Context).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4)
+				ui.Text(e.Context).Style(s.FontSize(12), muted, s.LineHeight(1.4))
 			}
-			line := vocabSourceLine(e)
-			if line != "" {
-				ui.Text(c, line).FontSize(10.5).TextColor(t.TextMuted)
+			if line := vocabSourceLine(e); line != "" {
+				ui.Text(line).Style(s.FontSize(10.5), muted)
 			}
-			if !a.vocab.back {
-				if ui.PrimaryButton(c, "显示答案").Clicked() {
-					a.vocab.back = true
-				}
-				return
-			}
-			ui.Box(c).Height(1).Background(t.Border)
-			answer := strings.TrimSpace(e.Translation)
-			if answer == "" {
-				answer = "（还没有填译文）"
-			}
-			ui.Text(c, answer).FontSize(15)
-			if e.Lemma != "" {
-				ui.Text(c, "原形："+e.Lemma).FontSize(11).TextColor(t.TextMuted)
-			}
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, "不认识").Clicked() {
-					a.vocabReviewAnswer(false)
-				}
-				if ui.PrimaryButton(c, "认识").Clicked() {
-					a.vocabReviewAnswer(true)
-				}
+			ui.Show(g.back.Get, func() { a.vocabReviewBack(e) }, func() {
+				ui.PrimaryButton("显示答案").OnClick(func() { g.back.Set(true) })
 			})
-			step := e.Step
-			ui.Text(c, "选了认识：下次 "+vocab.NextIntervalLabel(step, true)+"；不认识：明天再来。").FontSize(10.5).TextColor(t.TextMuted)
 		})
 	})
+}
+
+func (a *App) vocabReviewBack(e vocab.Entry) {
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
+	answer := strings.TrimSpace(e.Translation)
+	if answer == "" {
+		answer = "（还没有填译文）"
+	}
+	ui.Text(answer).Style(s.FontSize(15))
+	if e.Lemma != "" {
+		ui.Text("原形："+e.Lemma).Style(s.FontSize(11), muted)
+	}
+	ui.Row().Style(s.Gap(8)).Children(func() {
+		ui.Button("不认识").OnClick(func() { a.vocabReviewAnswer(false) })
+		ui.PrimaryButton("认识").OnClick(func() { a.vocabReviewAnswer(true) })
+	})
+	ui.Text("选了认识：下次 "+vocab.NextIntervalLabel(e.Step, true)+"；不认识：明天再来。").Style(s.FontSize(10.5), muted)
 }
 
 func (a *App) vocabReviewAnswer(known bool) {
@@ -103,14 +104,13 @@ func (a *App) vocabReviewAnswer(known bool) {
 	if !ok {
 		return
 	}
-	now := time.Now()
-	if _, err := a.st.VocabReview(e.ID, known, now); err != nil {
-		a.vocab.msg = err.Error()
+	g := a.vocabSig()
+	if _, err := a.st.VocabReview(e.ID, known, time.Now()); err != nil {
+		g.msg.Set(err.Error())
 		return
 	}
-	a.vocab.done++
-	a.vocab.reviewI++
-	a.vocab.back = false
-	a.vocab.msg = fmt.Sprintf("「%s」下次复习：%s", e.Term, vocab.NextIntervalLabel(e.Step, known))
-	a.vocabInvalidate()
+	g.msg.Set(fmt.Sprintf("「%s」下次复习：%s", e.Term, vocab.NextIntervalLabel(e.Step, known)))
+	g.done.Set(g.done.Peek() + 1)
+	g.back.Set(false)
+	g.reviewI.Set(g.reviewI.Peek() + 1)
 }

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -36,7 +34,7 @@ func vocabTestApp(t *testing.T) (*App, int64) {
 
 func TestVocabPaneListsAndSearches(t *testing.T) {
 	a, _ := vocabTestApp(t)
-	tt := ui.NewTester(a.vocabView, 980, 680)
+	tt := newV1Tester(t, a.vocabView, 980, 680)
 	tt.Frame()
 	for _, want := range []string{"生词本", "hablábamos", "realismo mágico", "我们当时在说海", "魔幻现实主义", "第 3 页"} {
 		if !tt.HasText(want) {
@@ -51,20 +49,20 @@ func TestVocabPaneListsAndSearches(t *testing.T) {
 	if !tt.HasText("realismo mágico") || tt.HasText("hablábamos") {
 		t.Fatalf("搜索没生效：%v", tt.Texts())
 	}
-	if a.vocab.query != "realismo" {
-		t.Fatalf("搜索词 %q", a.vocab.query)
+	if a.vocabSig().query.Peek() != "realismo" {
+		t.Fatalf("搜索词 %q", a.vocabSig().query.Peek())
 	}
 }
 
 func TestVocabEditTranslation(t *testing.T) {
 	a, _ := vocabTestApp(t)
-	tt := ui.NewTester(a.vocabView, 980, 680)
+	tt := newV1Tester(t, a.vocabView, 980, 680)
 	tt.Frame()
 	if err := tt.Click("编辑「hablábamos」的译文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.vocab.editing {
+	if !a.vocabSig().editing.Peek() {
 		t.Fatal("编辑框没打开")
 	}
 	if err := tt.Click("译文"); err != nil {
@@ -77,7 +75,7 @@ func TestVocabEditTranslation(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.vocab.editing {
+	if a.vocabSig().editing.Peek() {
 		t.Fatal("编辑框没关")
 	}
 	list, err := a.st.VocabList(store.VocabFilter{Mastery: -1, Query: "hablábamos"})
@@ -94,7 +92,7 @@ func TestVocabEditTranslation(t *testing.T) {
 
 func TestVocabBatchMasteryAndDelete(t *testing.T) {
 	a, _ := vocabTestApp(t)
-	tt := ui.NewTester(a.vocabView, 980, 680)
+	tt := newV1Tester(t, a.vocabView, 980, 680)
 	tt.Frame()
 	if err := tt.Click("选「hablábamos」"); err != nil {
 		t.Fatal(err)
@@ -122,7 +120,7 @@ func TestVocabBatchMasteryAndDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.vocab.delAsk {
+	if !a.vocabSig().delAsk.Peek() {
 		t.Fatal("删除确认没弹出来")
 	}
 	if err := tt.Click("删掉"); err != nil {
@@ -145,21 +143,22 @@ func TestVocabFilterByItemAndMastery(t *testing.T) {
 	if len(names) < 2 {
 		t.Fatalf("条目下拉 %v", names)
 	}
-	a.vocab.itemChoice = ""
+	g := a.vocabSig()
+	g.itemChoice.Set("")
 	for i, name := range names {
 		if i < len(a.vocab.itemIDs) && a.vocab.itemIDs[i] == item {
-			a.vocab.itemChoice = name
+			g.itemChoice.Set(name)
 			break
 		}
 	}
-	if a.vocab.itemChoice == "" {
+	if g.itemChoice.Peek() == "" {
 		t.Fatalf("条目下拉里没有这本书 %v", names)
 	}
 	a.vocabReload()
 	if len(a.vocab.entries) != 2 {
 		t.Fatalf("按条目筛出来 %d 条", len(a.vocab.entries))
 	}
-	a.vocab.masteryChoice = "学习中"
+	g.masteryChoice.Set("学习中")
 	a.vocabReload()
 	if len(a.vocab.entries) != 1 || a.vocab.entries[0].Term != "realismo mágico" {
 		t.Fatalf("按掌握程度筛出来 %+v", a.vocab.entries)
@@ -168,12 +167,12 @@ func TestVocabFilterByItemAndMastery(t *testing.T) {
 
 func TestVocabReviewFlow(t *testing.T) {
 	a, _ := vocabTestApp(t)
-	a.vocab.tab = 1
+	a.vocabSig().tab.Set(1)
 	a.vocabStartReview()
 	if len(a.vocab.review) != 2 {
 		t.Fatalf("复习队列 %d 条", len(a.vocab.review))
 	}
-	tt := ui.NewTester(a.vocabView, 980, 680)
+	tt := newV1Tester(t, a.vocabView, 980, 680)
 	tt.Frame()
 	first := a.vocab.review[0]
 	if !tt.HasText(first.Term) {
@@ -203,8 +202,8 @@ func TestVocabReviewFlow(t *testing.T) {
 	if vocab.Due(e, time.Now()) {
 		t.Fatalf("认识以后不该还是今天到期：%s", e.Due)
 	}
-	if a.vocab.reviewI != 1 {
-		t.Fatalf("复习进度 %d", a.vocab.reviewI)
+	if a.vocabSig().reviewI.Peek() != 1 {
+		t.Fatalf("复习进度 %d", a.vocabSig().reviewI.Peek())
 	}
 	if err := tt.Click("显示答案"); err != nil {
 		t.Fatal(err)

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -11,11 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/pdf/pdfengine"
 	"gotero/internal/pdfapi"
 	"gotero/internal/pdfreflow"
-	"gotero/internal/reader"
 )
 
 func buildMultiPageBiPDF(t *testing.T, pages [][]string) []byte {
@@ -73,29 +69,17 @@ func buildMultiPageBiPDF(t *testing.T, pages [][]string) []byte {
 	return buf.Bytes()
 }
 
-func biOpenMultiTab(t *testing.T, a *App, key string, pages [][]string, vs viewStateStore) (*readerTab, viewStateStore) {
+func biOpenMultiTab(t *testing.T, key string, pages [][]string) *readerTab {
 	t.Helper()
 	data := buildMultiPageBiPDF(t, pages)
 	doc, err := pdfengine.Engine{}.Open(context.Background(), bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mem := reader.NewMemoryAnnotations()
-	if vs == nil {
-		vs = mem
-	}
+	t.Cleanup(func() { _ = doc.Close() })
 	tab := &readerTab{key: key, title: key + ".pdf"}
-	r := newNativeReader(doc, nativeOptions{
-		Key:          tab.key,
-		Title:        tab.title,
-		Store:        mem,
-		ViewState:    vs,
-		LibraryID:    1,
-		LibraryType:  "user",
-		ToolbarExtra: func(c *ui.Context) { a.biSegment(c, tab) },
-	})
-	tab.r = r
-	return tab, vs
+	tab.r = &nativeReader{doc: doc, readerPane: newReaderPane()}
+	return tab
 }
 
 func TestBilingualStateRoundTrip(t *testing.T) {
@@ -112,11 +96,11 @@ func TestBilingualStateRoundTrip(t *testing.T) {
 		t.Fatal("expected invalid mode to return false")
 	}
 
-	tab, _ := biOpenMultiTab(t, a, "BISTATE01", [][]string{
+	tab := biOpenMultiTab(t, "BISTATE01", [][]string{
 		{"Page Zero Title", "", "First paragraph on page zero.", "", "Second paragraph on page zero."},
 		{"Page One Title", "", "First paragraph on page one.", "", "Second paragraph on page one."},
-	}, nil)
-	defer tab.closeReader()
+	})
+	defer a.biDocFor(tab).close()
 
 	d := a.biDocFor(tab)
 	d.setMode(biModeRead)
@@ -159,19 +143,13 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 		pages = append(pages, lines)
 	}
 
-	tab1, vs := biOpenMultiTab(t, a, "BIRESTORE1", pages, nil)
+	tab1 := biOpenMultiTab(t, "BIRESTORE1", pages)
 	d1 := a.biDocFor(tab1)
-	tt1 := ui.NewTester(func(c *ui.Context) {
-		if d1.mode == biModePDF {
-			tab1.r.view(c)
-			return
-		}
-		d1.view(c)
-	}, 900, 420)
+	tt1 := newV1Tester(t, biModeView(a, tab1), 900, 420)
 	tt1.Frame()
 
 	d1.setMode(biModeRead)
-	biWait(t, tt1, "flow ready", func() bool { return d1.flow != nil && d1.flow.layoutReady() })
+	biWait(t, a, tt1, "flow ready", func() bool { return d1.flow != nil && d1.flow.layoutReady() })
 	flowSettle(tt1, 4)
 
 	blocks := d1.flow.blocks()
@@ -180,7 +158,7 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 	}
 	wantBlock := len(blocks) / 2
 	wantOff := 12
-	d1.flow.scroll.Y = d1.flow.blockTop(wantBlock) + float32(wantOff)
+	d1.flow.scrollState().ScrollTo(0, d1.flow.blockTop(wantBlock)+float32(wantOff))
 	flowSettle(tt1, 3)
 
 	gotBlock, gotOff, ok := d1.flow.topBlockOffset()
@@ -190,7 +168,7 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 	wantPage := d1.blockPage[gotBlock]
 
 	// Close reader: must persist reading state AND sync underlying PDF reader page.
-	tab1.closeReader()
+	d1.close()
 
 	saved, ok := a.biLoadSaved("BIRESTORE1")
 	if !ok {
@@ -200,29 +178,21 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 		t.Fatalf("saved = %+v, want mode=read block=%d off=%d", saved, gotBlock, gotOff)
 	}
 
-	// Verify PDF view_state synced to the reflow top block's page.
-	vsRaw, err := vs.ViewState(context.Background(), "BIRESTORE1")
-	if err != nil || len(vsRaw) == 0 {
-		t.Fatalf("expected PDF view_state saved on close: err=%v raw=%q", err, vsRaw)
-	}
-	var sv savedView
-	if err := json.Unmarshal(vsRaw, &sv); err != nil {
-		t.Fatal(err)
-	}
-	if sv.PageIndex != wantPage {
-		t.Fatalf("PDF view_state page = %d, want %d", sv.PageIndex, wantPage)
+	// Verify the PDF reader is told to open on the reflow top block's page.
+	if tab1.r.openPage != wantPage {
+		t.Fatalf("PDF open page = %d, want %d", tab1.r.openPage, wantPage)
 	}
 
 	// Reopen in a fresh tab and invoke biRestore.
-	tab2, _ := biOpenMultiTab(t, a, "BIRESTORE1", pages, vs)
-	defer tab2.closeReader()
+	tab2 := biOpenMultiTab(t, "BIRESTORE1", pages)
+	defer a.biDocFor(tab2).close()
 	a.biRestore(tab2)
 	if tab2.bi == nil || tab2.bi.mode != biModeRead {
 		t.Fatalf("biRestore did not restore read mode: bi=%v", tab2.bi)
 	}
 
-	tt2 := ui.NewTester(func(c *ui.Context) { tab2.bi.view(c) }, 900, 420)
-	biWait(t, tt2, "restored flow", func() bool {
+	tt2 := newV1Tester(t, tab2.bi.view, 900, 420)
+	biWait(t, a, tt2, "restored flow", func() bool {
 		return tab2.bi.flow != nil && tab2.bi.flow.layoutReady() && tab2.bi.flow.jump == nil
 	})
 	flowSettle(tt2, 3)
@@ -231,33 +201,35 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 	if !ok || restoredBlock != gotBlock {
 		t.Fatalf("restored topBlockOffset = (%d, %d, %v), want block=%d off=%d (scrollY=%v maxY=%v topsGot=%v topsRest=%v len=%d)",
 			restoredBlock, restoredOff, ok, gotBlock, gotOff,
-			tab2.bi.flow.scroll.Y, tab2.bi.flow.scroll.MaxY,
+			tab2.bi.flow.scrollState().Y(), tab2.bi.flow.scrollState().MaxY(),
 			tab2.bi.flow.layout.tops[gotBlock], tab2.bi.flow.layout.tops[restoredBlock], len(tab2.bi.flow.blocks()))
 	}
 
 	// When saved mode is dual and bilingual is disabled, biRestore degrades to read.
 	_ = a.st.SetPref(prefBiOn, "0")
 	_ = a.st.SetPref(biStatePrefix+"BIRESTORE2", `{"mode":"dual","block":4,"off":6}`)
-	tab3, _ := biOpenMultiTab(t, a, "BIRESTORE2", pages, nil)
-	defer tab3.closeReader()
+	tab3 := biOpenMultiTab(t, "BIRESTORE2", pages)
+	defer a.biDocFor(tab3).close()
 	a.biRestore(tab3)
 	if tab3.bi == nil || tab3.bi.mode != biModeRead {
 		t.Fatalf("expected dual to degrade to read when biEnabled=false, got %v", tab3.bi)
 	}
 }
 
-func TestBilingualLoadTabTriggersRestoreAndViewportThrottle(t *testing.T) {
-	a, ids := tabsApp(t, 1)
-	tab := &readerTab{att: ids[0], key: "ATT00001", title: "Libro 1"}
+func TestBilingualLoadTabTriggersRestore(t *testing.T) {
+	needsWP(t, "WP-3b", "loadTab")
+}
+
+func TestBilingualPendingRestoreAndViewportThrottle(t *testing.T) {
+	a := prefsTestApp(t)
+	tab := biOpenMultiTab(t, "ATT00001", [][]string{{"Libro", "", "Uno dos tres."}})
 	if err := a.st.SetPref(biStatePrefix+tab.key, `{"mode":"read","block":3,"off":8}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.loadTab(tab); err != nil {
-		t.Fatal(err)
-	}
-	defer tab.closeReader()
+	a.biRestore(tab)
+	defer a.biDocFor(tab).close()
 	if tab.bi == nil || tab.bi.mode != biModeRead {
-		t.Fatalf("loadTab did not trigger biRestore: bi=%v", tab.bi)
+		t.Fatalf("biRestore did not restore read mode: bi=%v", tab.bi)
 	}
 	// saveState during setMode must not clobber the pending restore Block/Off before flow exists.
 	got, ok := a.biLoadSaved(tab.key)
@@ -266,42 +238,43 @@ func TestBilingualLoadTabTriggersRestoreAndViewportThrottle(t *testing.T) {
 	}
 
 	// Check onViewport 2-second throttle on a fresh tab with completed reflow.
-	tabVP, _ := biOpenMultiTab(t, a, "BIVP01", [][]string{
+	tabVP := biOpenMultiTab(t, "BIVP01", [][]string{
 		{"One", "", "Two alpha beta.", "", "Three gamma delta.", "", "Four epsilon zeta.", "", "Five eta theta."},
 		{"Six", "", "Seven iota kappa.", "", "Eight lambda mu.", "", "Nine nu xi.", "", "Ten omicron pi."},
-	}, nil)
-	defer tabVP.closeReader()
+	})
+	defer a.biDocFor(tabVP).close()
 	d := a.biDocFor(tabVP)
 	d.setMode(biModeRead)
 
-	tt := ui.NewTester(func(c *ui.Context) { d.view(c) }, 900, 180)
-	biWait(t, tt, "flow ready", func() bool { return d.flow != nil && d.flow.layoutReady() })
+	tt := newV1Tester(t, d.view, 900, 180)
+	biWait(t, a, tt, "flow ready", func() bool { return d.flow != nil && d.flow.layoutReady() })
 	flowSettle(tt, 2)
 
 	// Scroll to block 1 right after savedAt=now -> should NOT write yet within 2s.
 	d.savedAt = time.Now()
-	d.flow.scroll.Y = d.flow.blockTop(1) + 4
+	d.flow.scrollState().ScrollTo(0, d.flow.blockTop(1)+4)
 	tt.Frame()
 	if s, _ := a.biLoadSaved(tabVP.key); s.Block == 1 && s.Off == 4 {
 		t.Fatalf("onViewport saved before 2s throttle elapsed: %+v", s)
 	}
 
-	// Simulate >= 2s elapsed -> next viewport frame should save.
+	// Simulate >= 2s elapsed -> next scroll should save.
 	d.savedAt = time.Now().Add(-3 * time.Second)
-	tt.Frame()
+	d.flow.scrollState().ScrollTo(0, d.flow.blockTop(1)+6)
+	flowSettle(tt, 2)
 	if s, ok := a.biLoadSaved(tabVP.key); !ok || s.Block != 1 {
 		t.Fatalf("onViewport did not save after 2s: %+v ok=%v (scrollY=%v maxY=%v blockTop1=%v blocks=%d)",
-			s, ok, d.flow.scroll.Y, d.flow.scroll.MaxY, d.flow.blockTop(1), len(d.flow.blocks()))
+			s, ok, d.flow.scrollState().Y(), d.flow.scrollState().MaxY(), d.flow.blockTop(1), len(d.flow.blocks()))
 	}
 }
 
 func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	a := prefsTestApp(t)
-	tab, _ := biOpenMultiTab(t, a, "BIUPG01", [][]string{
+	tab := biOpenMultiTab(t, "BIUPG01", [][]string{
 		{"Page 0", "", "Alpha zero.", "", "Beta zero."},
 		{"Page 1", "", "Alpha one.", "", "Beta one.", "", "Gamma one."},
-	}, nil)
-	defer tab.closeReader()
+	})
+	defer a.biDocFor(tab).close()
 
 	makePage := func(p int, paras ...string) pdfreflow.Page {
 		var lines []pdfreflow.Line
@@ -345,8 +318,8 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	d.labels = []string{"1", "2", "3", "4"}
 	d.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { d.view(c) }, 900, 180)
-	biWait(t, tt, "stage1 flow", func() bool { return d.flow != nil && d.flow.layoutReady() })
+	tt := newV1Tester(t, d.view, 900, 180)
+	biWait(t, a, tt, "stage1 flow", func() bool { return d.flow != nil && d.flow.layoutReady() })
 	flowSettle(tt, 3)
 
 	// Scroll to the 3rd block on page 1 (ordinal 2 on page 1) with an offset.
@@ -364,7 +337,7 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	if targetIdx <= 0 {
 		t.Fatalf("failed to find 3rd block on page 1: blockPage=%v", d.blockPage)
 	}
-	d.flow.scroll.Y = d.flow.blockTop(targetIdx) + 8
+	d.flow.scrollState().ScrollTo(0, d.flow.blockTop(targetIdx)+8)
 	flowSettle(tt, 2)
 
 	beforeIdx, beforeOff, ok := d.flow.topBlockOffset()
@@ -379,6 +352,7 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	d.fullDoc = fullDoc
 	d.fullLabels = []string{"1", "2", "3", "4"}
 	d.mu.Unlock()
+	d.sync()
 
 	tt.Frame()
 	flowSettle(tt, 3)
@@ -417,13 +391,14 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	d.fullDoc = shorterRes.FlowDoc()
 	d.fullLabels = []string{"1", "2", "3"}
 	d.mu.Unlock()
+	d.sync()
 
 	tt.Frame()
 	flowSettle(tt, 2)
 	clampedIdx, clampedOff, ok := d.flow.topBlockOffset()
 	if !ok || d.blockPage[clampedIdx] != 1 {
 		t.Fatalf("clamped upgrade page = %d (block=%d off=%d ok=%v), want 1 (afterOff=%d blockPage=%v heights=%v scrollY=%v)",
-			d.blockPage[clampedIdx], clampedIdx, clampedOff, ok, afterOff, d.blockPage, d.flow.layout.heights, d.flow.scroll.Y)
+			d.blockPage[clampedIdx], clampedIdx, clampedOff, ok, afterOff, d.blockPage, d.flow.layout.heights, d.flow.scrollState().Y())
 	}
 
 	// Edge case: if upgraded page P has no blocks (empty page 1), pick first block with page >= P.
@@ -439,6 +414,7 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	d.fullDoc = emptyP1Res.FlowDoc()
 	d.fullLabels = []string{"1", "2", "3"}
 	d.mu.Unlock()
+	d.sync()
 
 	tt.Frame()
 	flowSettle(tt, 2)
@@ -450,10 +426,10 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 
 func TestBilingualFlowPDFFontSizeKeepsPosition(t *testing.T) {
 	a := prefsTestApp(t)
-	tab, _ := biOpenMultiTab(t, a, "BIFONT01", [][]string{
+	tab := biOpenMultiTab(t, "BIFONT01", [][]string{
 		{"Heading", "", "Short intro."},
-	}, nil)
-	defer tab.closeReader()
+	})
+	defer a.biDocFor(tab).close()
 
 	var paraLines []pdfreflow.Line
 	y := float32(720)
@@ -496,8 +472,8 @@ func TestBilingualFlowPDFFontSizeKeepsPosition(t *testing.T) {
 	d.labels = []string{"1", "2"}
 	d.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { d.view(c) }, 760, 240)
-	biWait(t, tt, "flowPDF ready", func() bool { return d.flow != nil && d.flow.layoutReady() })
+	tt := newV1Tester(t, d.view, 760, 240)
+	biWait(t, a, tt, "flowPDF ready", func() bool { return d.flow != nil && d.flow.layoutReady() })
 	flowSettle(tt, 3)
 
 	longBlock := -1
@@ -510,7 +486,7 @@ func TestBilingualFlowPDFFontSizeKeepsPosition(t *testing.T) {
 	if longBlock < 0 || totalRunes < 500 {
 		t.Fatalf("expected long block >= 500 runes, got block=%d runes=%d", longBlock, totalRunes)
 	}
-	d.flow.scroll.Y = d.flow.blockTop(longBlock) + d.flow.blockHeight(longBlock)/2
+	d.flow.scrollState().ScrollTo(0, d.flow.blockTop(longBlock)+d.flow.blockHeight(longBlock)/2)
 	flowSettle(tt, 3)
 
 	beforeBlock, beforeOff, ok := d.flow.topBlockOffset()
@@ -533,55 +509,5 @@ func TestBilingualFlowPDFFontSizeKeepsPosition(t *testing.T) {
 }
 
 func TestAIKeepLoadedPreventsUnloadIdle(t *testing.T) {
-	a, ids := tabsApp(t, 4)
-	if err := a.st.SetPref("reader.loadedTabs", "2"); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range ids {
-		a.openTab(id)
-	}
-	ts := a.tabs()
-	if len(ts.list) != 4 {
-		t.Fatalf("tabs = %d, want 4", len(ts.list))
-	}
-
-	// Mark tab 0 as actively streaming AI and tab 1 as having an AI draft.
-	tab0, tab1, tab2, tab3 := ts.list[0], ts.list[1], ts.list[2], ts.list[3]
-	a.selectTab(tab0)
-	tab0.r.aiState().run = &aiRun{done: false, cancel: func() {}}
-	if !tab0.r.aiKeepLoaded() {
-		t.Fatal("expected streaming AI tab to report aiKeepLoaded=true")
-	}
-
-	a.selectTab(tab1)
-	tab1.r.aiState().input = "  未发送的提问草稿  "
-	if !tab1.r.aiKeepLoaded() {
-		t.Fatal("expected draft AI tab to report aiKeepLoaded=true")
-	}
-
-	// Select tab 2 then tab 3 -> keep=2 (tab3 current + 1 idle slot for tab2).
-	// tab0 and tab1 must stay loaded AND not consume tab2's keep slot.
-	a.selectTab(tab2)
-	a.selectTab(tab3)
-
-	if !tab0.loaded() {
-		t.Fatal("streaming AI tab was unloaded by unloadIdle")
-	}
-	if !tab1.loaded() {
-		t.Fatal("draft AI tab was unloaded by unloadIdle")
-	}
-	if !tab2.loaded() {
-		t.Fatal("recent idle tab2 lost its keep slot to aiKeepLoaded tabs")
-	}
-
-	// Once AI finishes and input is cleared, tab0 becomes eligible for unloading.
-	tab0.r.ai.run.done = true
-	if tab0.r.aiKeepLoaded() {
-		t.Fatal("finished AI with empty input should report aiKeepLoaded=false")
-	}
-	a.selectTab(tab2)
-	a.selectTab(tab3)
-	if tab0.loaded() {
-		t.Fatal("finished AI tab should be unloaded when keep slots are full")
-	}
+	needsWP(t, "WP-3b", "unloadIdle 与 aiKeepLoaded")
 }

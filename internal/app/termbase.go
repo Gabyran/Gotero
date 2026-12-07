@@ -1,15 +1,15 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/termbase"
@@ -19,21 +19,53 @@ const prefTermIgnoreAccent = "termbase.ignoreAccent"
 
 type termbaseState struct {
 	loaded     bool
-	dirty      bool
 	list       []termbase.Term
-	query      string
-	msg        string
-	msgErr     bool
-	addSrc     string
-	addDst     string
-	addPair    string
+	loadErr    string
 	addPairSet bool
-	creating   bool
-	editID     int64
 	focusCol   string
 	pairPopID  int64
-	pairPop    bool
-	newPairPop bool
+
+	once sync.Once
+	view *termSignals
+}
+
+type termSignals struct {
+	rev        *ui.Signal[int]
+	query      *ui.Signal[string]
+	msg        *ui.Signal[string]
+	msgErr     *ui.Signal[bool]
+	addSrc     *ui.Signal[string]
+	addDst     *ui.Signal[string]
+	addPair    *ui.Signal[string]
+	creating   *ui.Signal[bool]
+	editID     *ui.Signal[int64]
+	pairPop    *ui.Signal[bool]
+	newPairPop *ui.Signal[bool]
+}
+
+func (a *App) termSig() *termSignals {
+	a.terms.once.Do(func() {
+		a.terms.view = &termSignals{
+			rev:        ui.NewSignal(0),
+			query:      ui.NewSignal(""),
+			msg:        ui.NewSignal(""),
+			msgErr:     ui.NewSignal(false),
+			addSrc:     ui.NewSignal(""),
+			addDst:     ui.NewSignal(""),
+			addPair:    ui.NewSignal(""),
+			creating:   ui.NewSignal(false),
+			editID:     ui.NewSignal[int64](0),
+			pairPop:    ui.NewSignal(false),
+			newPairPop: ui.NewSignal(false),
+		}
+	})
+	return a.terms.view
+}
+
+func (a *App) termSetMsg(msg string, bad bool) {
+	g := a.termSig()
+	g.msg.Set(msg)
+	g.msgErr.Set(bad)
 }
 
 type termCardMatch struct {
@@ -54,21 +86,32 @@ func (a *App) termsLoad() []termbase.Term {
 	if a.terms.loaded {
 		return a.terms.list
 	}
-	a.reloadTerms()
+	a.loadTerms()
 	return a.terms.list
 }
 
-func (a *App) reloadTerms() {
+func (a *App) loadTerms() {
 	if a.st == nil {
 		return
 	}
 	list, err := a.st.Terms()
 	if err != nil {
-		a.terms.msg = err.Error()
+		a.terms.loadErr = err.Error()
 		return
 	}
 	a.terms.list = list
+	a.terms.loadErr = ""
 	a.terms.loaded = true
+}
+
+func (a *App) reloadTerms() {
+	a.loadTerms()
+	a.syncUI(func() {
+		bumpRev(a.termSig().rev)
+		if a.terms.loadErr != "" {
+			a.termSetMsg(a.terms.loadErr, true)
+		}
+	})
 }
 
 func (a *App) termHits(text, from, to string) []termbase.Hit {
@@ -144,9 +187,9 @@ func (a *App) cardTerms(src, dst, from, to string) []termCardMatch {
 	return out
 }
 
-func termHighlightSpans(text string, matches []termCardMatch, bg, fg ui.Color, size float32) []ui.Span {
+func termHighlightSpans(text string, matches []termCardMatch, bg, fg s.Color, size float32) []ui.Span {
 	if len(matches) == 0 {
-		return []ui.Span{{Text: text, Size: size}}
+		return []ui.Span{{Text: text, Style: s.Of(s.FontSize(size))}}
 	}
 	rs := []rune(text)
 	in := func(i int) bool {
@@ -166,11 +209,9 @@ func termHighlightSpans(text string, matches []termCardMatch, bg, fg ui.Color, s
 		if end <= start {
 			return
 		}
-		sp := ui.Span{Text: string(rs[start:end]), Size: size}
+		sp := ui.Span{Text: string(rs[start:end]), Style: s.Of(s.FontSize(size))}
 		if hi {
-			sp.Background = bg
-			sp.Color = fg
-			sp.Radius = 3
+			sp.Style = s.Of(s.FontSize(size), s.Background(bg), s.TextColor(fg), s.Radius(3))
 		}
 		spans = append(spans, sp)
 	}
@@ -210,7 +251,7 @@ var termCommonPairs = []string{"es→zh", "en→zh", "fr→zh", "de→zh", "ja�
 
 func (a *App) termEffectiveNewPair(list []termbase.Term) string {
 	if a.terms.addPairSet {
-		return strings.TrimSpace(a.terms.addPair)
+		return strings.TrimSpace(a.termSig().addPair.Get())
 	}
 	if len(list) > 0 {
 		return strings.TrimSpace(list[len(list)-1].Pair)
@@ -226,442 +267,417 @@ func (a *App) termPairLabel(pair string) string {
 	return p
 }
 
-func (a *App) termPairPillView(c *ui.Context, label string) {
-	t := c.Theme()
-	ui.Box(c).Background(t.SurfacePressed).Radius(5).Padding(2, 6).Children(func() {
-		ui.Text(c, label).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+func (a *App) termPairPillView(label string) {
+	ui.Box().Style(s.Background(s.Palette.SurfacePressed), s.Radius(5), s.Padding(2, 6)).Children(func() {
+		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
 }
 
-func (a *App) termPairButton(c *ui.Context, key, accessLabel, pair string) ui.Element {
-	t := c.Theme()
-	shown := a.termPairLabel(pair)
-	b := ui.ButtonBase(c.Key(key)).Background(t.SurfacePressed).Radius(5).Padding(2, 6).Label(accessLabel)
-	hovered := b.Hovered()
-	hoverFade(b, hovered)
-	if hovered {
-		b.Background(colorMix(t.SurfacePressed, t.Text, 0.08))
-	}
-	b.Children(func() {
-		ui.Text(c, shown).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+func (a *App) termPairButton(accessLabel string, pair func() string) ui.Element {
+	return ui.ButtonBase().Style(s.Background(s.Palette.SurfacePressed), s.Radius(5), s.Padding(2, 6),
+		hoverFade(s.Background(s.Palette.Border))).Label(accessLabel).Children(func() {
+		ui.Text(func() string { return a.termPairLabel(pair()) }).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
-	return b
 }
 
-func (a *App) termPairPopoverContent(c *ui.Context, keyPrefix string, pair *string, open *bool, onChanged func()) {
-	t := c.Theme()
-	ui.Column(c).Width(196).Gap(8).Padding(10).Children(func() {
-		ui.Text(c, tr("语言对")).FontSize(12).FontWeight(600).TextColor(t.TextMuted)
-		inp := ui.TextInput(c.Key(keyPrefix+".input"), pair).Width(176).Label(tr("语言对输入")).Placeholder("es→zh")
-		inp.AutoFocus(ui.FocusOptions{PreventScroll: true})
-		if inp.Changed() {
-			onChanged()
+func termPairChip(label string, on func() bool, pick func()) {
+	ui.DynamicOn(on, func(active bool) {
+		c := ui.Current()
+		look := []s.Attr{s.Padding(3, 8), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Background(s.Palette.Surface), hoverFade(s.Background(s.Palette.SurfaceHover))}
+		fg := s.TextColor(s.Palette.Text)
+		if active {
+			tint := func() s.Color {
+				t := c.Theme()
+				return colorMix(t.Resolve(t.Surface), t.Resolve(t.Accent), 0.12)
+			}
+			look = []s.Attr{s.Padding(3, 8), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Background(tint)}
+			fg = s.TextColor(s.Palette.Accent)
 		}
-		if inp.Submitted() {
-			*open = false
-		}
-		ui.Row(c).Gap(6).Wrap().Children(func() {
-			for _, p := range termCommonPairs {
-				cp := p
-				on := strings.EqualFold(strings.TrimSpace(*pair), cp)
-				chip := ui.ButtonBase(c.Key(keyPrefix+".chip."+cp)).Padding(3, 8).Radius(6).Border(1, t.Border).Label(cp)
-				if on {
-					chip.Background(colorMix(t.Surface, t.Accent, 0.12)).BorderColor(t.Accent)
-				} else if chip.Hovered() {
-					chip.Background(t.SurfaceHover)
-				} else {
-					chip.Background(t.Surface)
-				}
-				fg := t.Text
-				if on {
-					fg = t.Accent
-				}
-				chip.Children(func() {
-					ui.Text(c, cp).FontSize(12).TextColor(fg)
-				})
-				if chip.Clicked() {
-					*pair = cp
-					onChanged()
-					*open = false
-				}
-			}
-			anyOn := strings.TrimSpace(*pair) == ""
-			anyChip := ui.ButtonBase(c.Key(keyPrefix+".chip.any")).Padding(3, 8).Radius(6).Border(1, t.Border).Label(tr("不限"))
-			if anyOn {
-				anyChip.Background(colorMix(t.Surface, t.Accent, 0.12)).BorderColor(t.Accent)
-			} else if anyChip.Hovered() {
-				anyChip.Background(t.SurfaceHover)
-			} else {
-				anyChip.Background(t.Surface)
-			}
-			anyFG := t.Text
-			if anyOn {
-				anyFG = t.Accent
-			}
-			anyChip.Children(func() {
-				ui.Text(c, tr("不限")).FontSize(12).TextColor(anyFG)
-			})
-			if anyChip.Clicked() {
-				*pair = ""
-				onChanged()
-				*open = false
-			}
+		ui.ButtonBase().Style(look...).Label(label).OnClick(pick).Children(func() {
+			ui.Text(label).Style(s.FontSize(12), fg)
 		})
 	})
 }
 
-func (a *App) settingsTermsMatchingSection(c *ui.Context) {
-	a.settingsCap(c, tr("匹配选项"), nil)
-	a.settingsCard(c, func() {
-		ignore := a.termIgnoreAccent()
-		if a.settingsSwitchRow(c, "terms.ignoreAccent", tr("匹配时忽略重音符号"), tr("比如 hablabamos 也算命中 hablábamos"), &ignore) {
-			a.setBoolPref(prefTermIgnoreAccent, ignore)
-			a.reloadTerms()
+func (a *App) termPairPopoverContent(pair *ui.Signal[string], open *ui.Signal[bool], onChanged func()) {
+	ui.Column().Style(s.Width(196), s.Gap(8), s.Padding(10)).Children(func() {
+		ui.Text(tr("语言对")).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
+		ui.TextInput(pair).Placeholder("es→zh").OnSubmit(func() { open.Set(false) }).OnChange(onChanged).
+			AutoFocus(ui.FocusOptions{PreventScroll: true}).Label(tr("语言对输入")).Style(s.Width(176))
+		pick := func(v string) {
+			pair.Set(v)
+			onChanged()
+			open.Set(false)
 		}
+		ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+			for _, cp := range termCommonPairs {
+				termPairChip(cp, func() bool { return strings.EqualFold(strings.TrimSpace(pair.Get()), cp) }, func() { pick(cp) })
+			}
+			termPairChip(tr("不限"), func() bool { return strings.TrimSpace(pair.Get()) == "" }, func() { pick("") })
+		})
 	})
 }
 
-func (a *App) settingsTerms(c *ui.Context) {
-	t := c.Theme()
-	if a.terms.dirty {
-		a.terms.dirty = false
-		a.terms.loaded = false
-		a.reloadTerms()
+func (a *App) settingsTermsMatchingSection() {
+	a.settingsCap(tr("匹配选项"), nil)
+	a.settingsCard(func() {
+		ignore := ui.NewSignal(a.termIgnoreAccent())
+		a.settingsSwitchRow(tr("匹配时忽略重音符号"), tr("比如 hablabamos 也算命中 hablábamos"), ignore, func(on bool) {
+			a.setBoolPref(prefTermIgnoreAccent, on)
+			a.reloadTerms()
+		})
+	})
+}
+
+func (a *App) termList() []termbase.Term {
+	a.termSig().rev.Get()
+	return a.termsLoad()
+}
+
+func (a *App) termMsgLine() {
+	g := a.termSig()
+	c := ui.Current()
+	text := func() string {
+		if m := g.msg.Get(); m != "" {
+			return m
+		}
+		g.rev.Get()
+		return a.terms.loadErr
 	}
+	ui.Show(func() bool { return text() != "" }, func() {
+		color := func() s.Color {
+			t := c.Theme()
+			g.rev.Get()
+			if g.msgErr.Get() || a.terms.loadErr != "" {
+				return t.Resolve(t.Danger)
+			}
+			return t.Resolve(t.TextMuted)
+		}
+		ui.Text(text).Style(s.FontSize(12), s.TextColor(color), s.Padding(0, 2))
+	})
+}
+
+func (a *App) settingsTerms() {
 	if !a.termsOn() {
 		return
 	}
+	g := a.termSig()
+	a.loadTerms()
+	empty := ui.NewMemo(func() bool { return len(a.termList()) == 0 && !g.creating.Get() })
+	ui.DynamicOn(empty.Get, func(isEmpty bool) {
+		if isEmpty {
+			a.termsEmpty()
+		} else {
+			a.termsTable()
+		}
+		a.settingsTermsMatchingSection()
+	})
+}
 
-	list := a.termsLoad()
-
-	if len(list) == 0 && !a.terms.creating {
-		a.settingsCard(c, func() {
-			ui.Column(c).AlignItems(ui.Center).Padding(34, 24, 28, 24).Children(func() {
-				ui.Text(c, tr("还没有术语")).FontSize(15).FontWeight(500)
-				ui.Box(c).Height(6)
-				ui.Text(c, tr("记下一个词的固定译法，以后翻到它就不会译成别的说法。")).FontSize(12.5).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(400)
-				ui.Box(c).Height(16)
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(8, 14).Radius(8).Border(1, t.Border).BorderStyle(ui.BorderDashed).Children(func() {
-					ui.Text(c, "realismo mágico").FontSize(13)
-					ui.Text(c, "→").FontSize(13).TextColor(t.TextMuted)
-					ui.Text(c, tr("魔幻现实主义")).FontSize(13)
-					a.termPairPillView(c, tr("es→zh"))
+func (a *App) termsEmpty() {
+	g := a.termSig()
+	muted := s.TextColor(s.Palette.TextMuted)
+	a.settingsCard(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(34, 24, 28, 24)).Children(func() {
+			ui.Text(tr("还没有术语")).Style(s.FontSize(15), s.FontWeight(500))
+			ui.Box().Style(s.Height(6))
+			ui.Text(tr("记下一个词的固定译法，以后翻到它就不会译成别的说法。")).Style(s.FontSize(12.5), muted, s.TextAlign(s.Center), s.MaxWidth(400))
+			ui.Box().Style(s.Height(16))
+			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(8, 14), s.Radius(8), s.BorderWidth(1),
+				s.BorderColor(s.Palette.Border), s.BorderStyle(s.Dashed)).Children(func() {
+				ui.Text("realismo mágico").Style(s.FontSize(13))
+				ui.Text("→").Style(s.FontSize(13), muted)
+				ui.Text(tr("魔幻现实主义")).Style(s.FontSize(13))
+				a.termPairPillView(tr("es→zh"))
+			})
+			ui.Box().Style(s.Height(18))
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.PrimaryButton(tr("添加第一条")).OnClick(func() {
+					a.terms.focusCol = "new-src"
+					g.creating.Set(true)
 				})
-				ui.Box(c).Height(18)
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if ui.PrimaryButton(c.Key("terms.empty.add"), tr("添加第一条")).Clicked() {
-						a.terms.creating = true
-						a.terms.focusCol = "new-src"
-					}
-					if ui.Button(c.Key("terms.empty.import"), tr("从 CSV 导入…")).Clicked() {
-						a.termImportCSV()
-					}
-				})
+				ui.Button(tr("从 CSV 导入…")).OnClick(a.termImportCSV)
 			})
 		})
-		ui.Text(c, tr("CSV 两列就够：原文、译法；第三列语言、第四列备注可以不填。")).FontSize(12).TextColor(t.TextMuted).Padding(0, 2)
-		if a.terms.msg != "" {
-			msgColor := t.TextMuted
-			if a.terms.msgErr {
-				msgColor = t.Danger
+	})
+	ui.Text(tr("CSV 两列就够：原文、译法；第三列语言、第四列备注可以不填。")).Style(s.FontSize(12), muted, s.Padding(0, 2))
+	a.termMsgLine()
+}
+
+type termRowKey struct {
+	ID int64
+	N  int
+}
+
+func (a *App) termRows() []termRowKey {
+	list := a.termList()
+	q := strings.ToLower(strings.TrimSpace(a.termSig().query.Get()))
+	out := make([]termRowKey, 0, len(list))
+	for i, term := range list {
+		if q != "" {
+			hay := strings.ToLower(term.Src + " " + term.Dst + " " + term.Note + " " + term.Pair)
+			if !strings.Contains(hay, q) {
+				continue
 			}
-			ui.Text(c, a.terms.msg).FontSize(12).TextColor(msgColor).Padding(0, 2)
 		}
-		a.settingsTermsMatchingSection(c)
+		out = append(out, termRowKey{ID: term.ID, N: i + 1})
+	}
+	return out
+}
+
+func (a *App) termsTable() {
+	g := a.termSig()
+	c := ui.Current()
+	muted := s.TextColor(s.Palette.TextMuted)
+	count := func() int { return len(a.termList()) }
+
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.SearchField(g.query).Placeholder(tr("搜原文、译法或备注")).Label(tr("搜索术语")).Style(s.Grow(1), s.MinWidth(0))
+		ui.Button(tr("导入 CSV…")).OnClick(a.termImportCSV)
+		ui.Button(tr("导出 CSV…")).Disabled(func() bool { return count() == 0 }).OnClick(a.termExportCSV)
+	})
+
+	a.settingsCap(tr("术语列表"), func() {
+		ui.Text(func() string { return trf("共 %d 条", count()) }).Style(s.FontSize(12), muted)
+	})
+
+	rows := ui.NewMemoFunc(a.termRows, slices.Equal[[]termRowKey])
+	a.settingsCard(func() {
+		head := func() s.Color { return marginColor(c.Theme()) }
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(0, 14), s.MinHeight(30),
+			s.Background(head), s.Radius(9, 9, 0, 0)).Children(func() {
+			title := func(text string, size ...s.Attr) {
+				ui.Box().Style(size...).Children(func() {
+					ui.Text(text).Style(s.FontSize(12), s.FontWeight(500), muted)
+				})
+			}
+			title(tr("原文"), s.Grow(1.25), s.Basis(0), s.MinWidth(0))
+			ui.Box().Style(s.Width(12), s.NoShrink(true))
+			title(tr("译法"), s.Grow(1), s.Basis(0), s.MinWidth(0))
+			title(tr("语言"), s.Width(64), s.NoShrink(true))
+			title(tr("备注"), s.Width(100), s.NoShrink(true))
+			ui.Box().Style(s.Width(36), s.NoShrink(true))
+		})
+		a.settingsRowSep()
+
+		ui.For(rows, func(k termRowKey) termRowKey { return k }, a.termRow)
+
+		ui.Show(func() bool { return count() > 0 && len(rows.Get()) == 0 }, func() {
+			ui.Row().Style(s.Align(s.Center), s.Padding(10, 14)).Children(func() {
+				ui.Text(tr("没有匹配的术语")).Style(s.FontSize(12.5), muted)
+			})
+			a.settingsRowSep()
+		})
+
+		a.termNewRow()
+	})
+
+	ui.Text(func() string {
+		n, shown := count(), len(rows.Get())
+		if n == 0 {
+			return tr("填好原文和固定译法，点「添加」或按回车保存。")
+		}
+		if shown != n && strings.TrimSpace(g.query.Get()) != "" {
+			return trf("匹配 %d / %d 条 · 点任意一格直接改，改完就存。语言跟着上一条走，可以点开换。", shown, n)
+		}
+		return trf("共 %d 条 · 点任意一格直接改，改完就存。语言跟着上一条走，可以点开换。", n)
+	}).Style(s.FontSize(12), muted, s.Padding(0, 2))
+	a.termMsgLine()
+}
+
+func (a *App) termIndex(id int64) int {
+	for i, t := range a.terms.list {
+		if t.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (a *App) termByID(id int64) termbase.Term {
+	if i := a.termIndex(id); i >= 0 {
+		return a.terms.list[i]
+	}
+	return termbase.Term{}
+}
+
+func (a *App) termStartEdit(id int64, col string) {
+	g := a.termSig()
+	a.terms.focusCol = col
+	g.pairPop.Set(false)
+	g.newPairPop.Set(false)
+	g.editID.Set(id)
+}
+
+func (a *App) termDelete(id int64) {
+	g := a.termSig()
+	if err := a.st.DeleteTerm(id); err != nil {
+		a.termSetMsg(err.Error(), true)
 		return
 	}
+	a.termSetMsg(tr("已删除这条术语"), false)
+	if g.editID.Peek() == id {
+		g.editID.Set(0)
+	}
+	a.reloadTerms()
+}
 
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.SearchField(c.Key("terms.query"), &a.terms.query).Grow(1).MinWidth(0).Label(tr("搜索术语")).Placeholder(tr("搜原文、译法或备注")).Changed() {
-			a.reloadTerms()
+func (a *App) termRow(k termRowKey) {
+	g := a.termSig()
+	c := ui.Current()
+	editing := ui.NewMemo(func() bool { return g.editID.Get() == k.ID })
+	hovered := ui.NewSignal(false)
+	bg := func() s.Color {
+		t := c.Theme()
+		if editing.Get() {
+			return colorMix(t.Resolve(t.Surface), t.Resolve(t.Accent), 0.05)
 		}
-		if ui.Button(c.Key("terms.import"), tr("导入 CSV…")).Clicked() {
-			a.termImportCSV()
-		}
-		if ui.Button(c.Key("terms.export"), tr("导出 CSV…")).Disabled(len(list) == 0).Clicked() {
-			a.termExportCSV()
-		}
-	})
-
-	a.settingsCap(c, tr("术语列表"), func() {
-		ui.Text(c, trf("共 %d 条", len(list))).FontSize(12).TextColor(t.TextMuted)
-	})
-
-	q := strings.ToLower(strings.TrimSpace(a.terms.query))
-	shown := 0
-	a.settingsCard(c, func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(0, 14).MinHeight(30).Background(marginColor(t)).Radius(9, 9, 0, 0).Children(func() {
-			ui.Box(c).Grow(1.25).MinWidth(0).Children(func() {
-				ui.Text(c, tr("原文")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
+		return s.Transparent
+	}
+	row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(4, 14), s.MinHeight(38), s.Background(bg))
+	row.OnHover(func(in bool) { hovered.Set(in) })
+	row.Children(func() {
+		ui.Show(editing.Get, func() { a.termRowEditor(k) }, func() { a.termRowView(k) })
+		ui.Row().Style(s.Width(36), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+			ui.Show(func() bool { return editing.Get() || hovered.Get() }, func() {
+				ui.ButtonBase().Style(s.Width(26), s.Height(26), s.Radius(6), s.Justify(s.Center), s.Align(s.Center),
+					hoverFade(s.Background(s.Palette.SurfaceHover))).
+					Label(trf("删掉第 %d 条术语", k.N)).Tooltip(tr("删掉这条")).
+					OnClick(func() { a.termDelete(k.ID) }).
+					Children(func() {
+						ui.Icon(icons.Get("trash-2")).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
+					})
 			})
-			ui.Box(c).Width(12).Shrink(0)
-			ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, tr("译法")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-			})
-			ui.Box(c).Width(64).Shrink(0).Children(func() {
-				ui.Text(c, tr("语言")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-			})
-			ui.Box(c).Width(100).Shrink(0).Children(func() {
-				ui.Text(c, tr("备注")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-			})
-			ui.Box(c).Width(36).Shrink(0)
 		})
-		a.settingsRowSep(c)
+	})
+	a.settingsRowSep()
+}
 
-		for i := range list {
-			term := list[i]
-			if q != "" {
-				hay := strings.ToLower(term.Src + " " + term.Dst + " " + term.Note + " " + term.Pair)
-				if !strings.Contains(hay, q) {
-					continue
-				}
+func (a *App) termArrow() {
+	ui.Text("→").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(12), s.NoShrink(true))
+}
+
+func (a *App) termRowView(k termRowKey) {
+	g := a.termSig()
+	term := a.termByID(k.ID)
+	cell := func(label, col, text string, look []s.Attr, textLook ...s.Attr) {
+		attrs := append([]s.Attr{s.Padding(4, 0), s.Justify(s.Start), s.MinHeight(24)}, look...)
+		ui.ButtonBase().Style(attrs...).Label(label).OnClick(func() { a.termStartEdit(k.ID, col) }).Children(func() {
+			if text != "" {
+				ui.Text(text).Style(append(textLook, s.SingleLine(true))...)
 			}
-			shown++
-			idx := i
-			editing := a.terms.editID == term.ID
+		})
+	}
+	cell(trf("第 %d 条术语的原文", k.N), "src", term.Src, []s.Attr{s.Grow(1.25), s.Basis(0), s.MinWidth(0)}, s.FontSize(13))
+	a.termArrow()
+	cell(trf("第 %d 条术语的译文", k.N), "dst", term.Dst, []s.Attr{s.Grow(1), s.Basis(0), s.MinWidth(0)}, s.FontSize(13))
+	ui.Box().Style(s.Width(64), s.NoShrink(true), s.Align(s.Start)).Children(func() {
+		a.termPairButton(trf("第 %d 条术语的语言对", k.N), func() string { return term.Pair }).OnClick(func() {
+			a.termStartEdit(k.ID, "")
+			a.terms.pairPopID = k.ID
+			g.pairPop.Set(true)
+		})
+	})
+	cell(trf("第 %d 条术语的备注", k.N), "note", term.Note, []s.Attr{s.Width(100), s.NoShrink(true)}, s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+}
 
-			row := ui.Row(c.Key(fmt.Sprintf("term-row:%d", term.ID))).AlignItems(ui.Center).Gap(10).Padding(4, 14).MinHeight(38)
-			if editing {
-				row.Background(colorMix(t.Surface, t.Accent, 0.05))
-			}
-			rowHovered := row.Hovered()
-			row.Children(func() {
-				tp := a.termAt(idx)
-				if tp == nil {
-					return
+func (a *App) termRowEditor(k termRowKey) {
+	g := a.termSig()
+	term := a.termByID(k.ID)
+	src, dst := ui.NewSignal(term.Src), ui.NewSignal(term.Dst)
+	pair, note := ui.NewSignal(term.Pair), ui.NewSignal(term.Note)
+	save := func() {
+		i := a.termIndex(k.ID)
+		if i < 0 {
+			return
+		}
+		t := &a.terms.list[i]
+		t.Src, t.Dst, t.Pair, t.Note = src.Peek(), dst.Peek(), pair.Peek(), note.Peek()
+		a.termSaveRow(i)
+	}
+	done := func() { g.editID.Set(0) }
+	focus := a.terms.focusCol
+	a.terms.focusCol = ""
+	field := func(v *ui.Signal[string], col, label, hint string, look ...s.Attr) {
+		in := ui.TextInput(v).Placeholder(hint).OnSubmit(done).OnChange(save)
+		if focus == col {
+			in.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		}
+		in.Label(label).Style(look...)
+	}
+	field(src, "src", trf("第 %d 条术语的原文", k.N), "", s.Grow(1.25), s.Basis(0), s.MinWidth(0))
+	a.termArrow()
+	field(dst, "dst", trf("第 %d 条术语的译文", k.N), "", s.Grow(1), s.Basis(0), s.MinWidth(0))
+	ui.Box().Style(s.Width(64), s.NoShrink(true), s.Align(s.Start)).Children(func() {
+		pb := a.termPairButton(trf("第 %d 条术语的语言对", k.N), pair.Get)
+		pb.OnClick(func() {
+			a.terms.pairPopID = k.ID
+			g.pairPop.Set(!g.pairPop.Peek())
+		})
+		marginPopover(pb, g.pairPop, func() { a.termPairPopoverContent(pair, g.pairPop, save) })
+	})
+	field(note, "note", trf("第 %d 条术语的备注", k.N), tr("备注"), s.Width(100), s.NoShrink(true))
+}
+
+func (a *App) termNewRow() {
+	g := a.termSig()
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(5, 14), s.MinHeight(38)).Children(func() {
+		in := ui.TextInput(g.addSrc).Placeholder(tr("新原文")).OnSubmit(a.termAdd)
+		if a.terms.focusCol == "new-src" {
+			a.terms.focusCol = ""
+			in.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		}
+		in.Label(tr("新术语原文")).Style(s.Grow(1.25), s.Basis(0), s.MinWidth(0))
+		a.termArrow()
+		ui.TextInput(g.addDst).Placeholder(tr("固定译法")).OnSubmit(a.termAdd).Label(tr("新术语译文")).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+
+		newPair := func() string { return a.termEffectiveNewPair(a.termList()) }
+		ui.Box().Style(s.Width(64), s.NoShrink(true), s.Align(s.Start)).Children(func() {
+			pb := a.termPairButton(tr("新术语语言对"), newPair)
+			pb.OnClick(func() {
+				if !a.terms.addPairSet {
+					g.addPair.Set(strings.TrimSpace(newPair()))
 				}
-				if editing {
-					srcIn := ui.TextInput(c.Key(fmt.Sprintf("term-src:%d", tp.ID)), &tp.Src).Grow(1.25).MinWidth(0).Label(trf("第 %d 条术语的原文", idx+1))
-					if a.terms.focusCol == "src" {
-						srcIn.AutoFocus(ui.FocusOptions{PreventScroll: true})
-						a.terms.focusCol = ""
-					}
-					if srcIn.Changed() {
-						a.termSaveRow(idx)
-					}
-					if srcIn.Submitted() {
-						a.terms.editID = 0
-					}
-
-					ui.Text(c, "→").FontSize(12).TextColor(t.TextMuted).Width(12).Shrink(0)
-
-					dstIn := ui.TextInput(c.Key(fmt.Sprintf("term-dst:%d", tp.ID)), &tp.Dst).Grow(1).MinWidth(0).Label(trf("第 %d 条术语的译文", idx+1))
-					if a.terms.focusCol == "dst" {
-						dstIn.AutoFocus(ui.FocusOptions{PreventScroll: true})
-						a.terms.focusCol = ""
-					}
-					if dstIn.Changed() {
-						a.termSaveRow(idx)
-					}
-					if dstIn.Submitted() {
-						a.terms.editID = 0
-					}
-
-					ui.Box(c).Width(64).Shrink(0).AlignItems(ui.Start).Children(func() {
-						pb := a.termPairButton(c, fmt.Sprintf("term-pair:%d", tp.ID), trf("第 %d 条术语的语言对", idx+1), tp.Pair)
-						if pb.Clicked() {
-							if a.terms.pairPop && a.terms.pairPopID == tp.ID {
-								a.terms.pairPop = false
-							} else {
-								a.terms.pairPopID = tp.ID
-								a.terms.pairPop = true
-							}
-						}
-						if a.terms.pairPop && a.terms.pairPopID == tp.ID {
-							marginPopover(c, pb, &a.terms.pairPop, func() {
-								a.termPairPopoverContent(c, fmt.Sprintf("term-pair-pop:%d", tp.ID), &tp.Pair, &a.terms.pairPop, func() {
-									a.termSaveRow(idx)
-								})
-							})
-						}
-					})
-
-					noteIn := ui.TextInput(c.Key(fmt.Sprintf("term-note:%d", tp.ID)), &tp.Note).Width(100).Shrink(0).Label(trf("第 %d 条术语的备注", idx+1)).Placeholder(tr("备注"))
-					if a.terms.focusCol == "note" {
-						noteIn.AutoFocus(ui.FocusOptions{PreventScroll: true})
-						a.terms.focusCol = ""
-					}
-					if noteIn.Changed() {
-						a.termSaveRow(idx)
-					}
-					if noteIn.Submitted() {
-						a.terms.editID = 0
-					}
-				} else {
-					srcBtn := ui.ButtonBase(c.Key(fmt.Sprintf("term-view-src:%d", tp.ID))).Grow(1.25).MinWidth(0).Padding(4, 0).Justify(ui.Start).Label(trf("第 %d 条术语的原文", idx+1))
-					srcBtn.Children(func() {
-						ui.Text(c, tp.Src).FontSize(13).SingleLine()
-					})
-					if srcBtn.Clicked() {
-						a.terms.editID = tp.ID
-						a.terms.focusCol = "src"
-						a.terms.pairPop = false
-						a.terms.newPairPop = false
-					}
-
-					ui.Text(c, "→").FontSize(12).TextColor(t.TextMuted).Width(12).Shrink(0)
-
-					dstBtn := ui.ButtonBase(c.Key(fmt.Sprintf("term-view-dst:%d", tp.ID))).Grow(1).MinWidth(0).Padding(4, 0).Justify(ui.Start).Label(trf("第 %d 条术语的译文", idx+1))
-					dstBtn.Children(func() {
-						ui.Text(c, tp.Dst).FontSize(13).SingleLine()
-					})
-					if dstBtn.Clicked() {
-						a.terms.editID = tp.ID
-						a.terms.focusCol = "dst"
-						a.terms.pairPop = false
-						a.terms.newPairPop = false
-					}
-
-					ui.Box(c).Width(64).Shrink(0).AlignItems(ui.Start).Children(func() {
-						pb := a.termPairButton(c, fmt.Sprintf("term-pair:%d", tp.ID), trf("第 %d 条术语的语言对", idx+1), tp.Pair)
-						if pb.Clicked() {
-							a.terms.editID = tp.ID
-							a.terms.pairPopID = tp.ID
-							a.terms.pairPop = true
-							a.terms.newPairPop = false
-							a.terms.focusCol = ""
-						}
-					})
-
-					noteBtn := ui.ButtonBase(c.Key(fmt.Sprintf("term-view-note:%d", tp.ID))).Width(100).Shrink(0).MinHeight(24).Padding(4, 0).Justify(ui.Start).Label(trf("第 %d 条术语的备注", idx+1))
-					noteBtn.Children(func() {
-						if tp.Note != "" {
-							ui.Text(c, tp.Note).FontSize(12).TextColor(t.TextMuted).SingleLine()
-						}
-					})
-					if noteBtn.Clicked() {
-						a.terms.editID = tp.ID
-						a.terms.focusCol = "note"
-						a.terms.pairPop = false
-						a.terms.newPairPop = false
-					}
-				}
-
-				ui.Row(c).Width(36).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-					if editing || rowHovered {
-						del := ui.ButtonBase(c.Key(fmt.Sprintf("term-del:%d", tp.ID))).Size(26, 26).Radius(6).Justify(ui.Center).AlignItems(ui.Center).Label(trf("删掉第 %d 条术语", idx+1)).Tooltip(tr("删掉这条"))
-						hovered := del.Hovered()
-						hoverFade(del, hovered)
-						if hovered {
-							del.Background(t.SurfaceHover)
-						}
-						del.Children(func() {
-							ui.Icon(c, icons.Get("trash-2")).FontSize(14).TextColor(t.Danger)
-						})
-						if del.Clicked() {
-							if err := a.st.DeleteTerm(tp.ID); err != nil {
-								a.terms.msg = err.Error()
-								a.terms.msgErr = true
-							} else {
-								a.terms.msg = tr("已删除这条术语")
-								a.terms.msgErr = false
-								a.terms.dirty = true
-								if a.terms.editID == tp.ID {
-									a.terms.editID = 0
-								}
-							}
-							a.termInvalidateSettings()
-						}
-					}
+				g.newPairPop.Set(!g.newPairPop.Peek())
+			})
+			marginPopover(pb, g.newPairPop, func() {
+				a.termPairPopoverContent(g.addPair, g.newPairPop, func() {
+					a.terms.addPairSet = true
+					bumpRev(g.rev)
 				})
 			})
-			a.settingsRowSep(c)
-		}
+		})
 
-		if len(list) > 0 && shown == 0 {
-			ui.Row(c).AlignItems(ui.Center).Padding(10, 14).Children(func() {
-				ui.Text(c, tr("没有匹配的术语")).FontSize(12.5).TextColor(t.TextMuted)
-			})
-			a.settingsRowSep(c)
-		}
+		ui.Box().Style(s.Width(100), s.NoShrink(true))
 
-		newPair := a.termEffectiveNewPair(list)
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(5, 14).MinHeight(38).Children(func() {
-			newSrcIn := ui.TextInput(c.Key("terms.new.src"), &a.terms.addSrc).Grow(1.25).MinWidth(0).Label(tr("新术语原文")).Placeholder(tr("新原文"))
-			if a.terms.focusCol == "new-src" {
-				newSrcIn.AutoFocus(ui.FocusOptions{PreventScroll: true})
-				a.terms.focusCol = ""
-			}
-			ui.Text(c, "→").FontSize(12).TextColor(t.TextMuted).Width(12).Shrink(0)
-			newDstIn := ui.TextInput(c.Key("terms.new.dst"), &a.terms.addDst).Grow(1).MinWidth(0).Label(tr("新术语译文")).Placeholder(tr("固定译法"))
-			if (newSrcIn.Submitted() || newDstIn.Submitted()) && strings.TrimSpace(a.terms.addSrc) != "" && strings.TrimSpace(a.terms.addDst) != "" {
-				a.termAdd()
-			}
-
-			ui.Box(c).Width(64).Shrink(0).AlignItems(ui.Start).Children(func() {
-				pb := a.termPairButton(c, "terms.new.pair", tr("新术语语言对"), newPair)
-				if pb.Clicked() {
-					if !a.terms.addPairSet {
-						a.terms.addPair = newPair
-					}
-					a.terms.newPairPop = !a.terms.newPairPop
-				}
-				if a.terms.newPairPop {
-					marginPopover(c, pb, &a.terms.newPairPop, func() {
-						a.termPairPopoverContent(c, "terms.new.pair.pop", &a.terms.addPair, &a.terms.newPairPop, func() {
-							a.terms.addPairSet = true
-						})
-					})
-				}
-			})
-
-			ui.Box(c).Width(100).Shrink(0)
-
-			ui.Row(c).Width(36).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				canAdd := strings.TrimSpace(a.terms.addSrc) != "" && strings.TrimSpace(a.terms.addDst) != ""
-				if ui.Button(c.Key("terms.new.add"), tr("添加")).Disabled(!canAdd).Clicked() {
-					a.termAdd()
-				}
-			})
+		ui.Row().Style(s.Width(36), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+			ui.Button(tr("添加")).Disabled(func() bool {
+				return strings.TrimSpace(g.addSrc.Get()) == "" || strings.TrimSpace(g.addDst.Get()) == ""
+			}).OnClick(a.termAdd)
 		})
 	})
-
-	if len(list) > 0 {
-		hint := trf("共 %d 条 · 点任意一格直接改，改完就存。语言跟着上一条走，可以点开换。", len(list))
-		if q != "" && shown != len(list) {
-			hint = trf("匹配 %d / %d 条 · 点任意一格直接改，改完就存。语言跟着上一条走，可以点开换。", shown, len(list))
-		}
-		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).Padding(0, 2)
-	} else {
-		ui.Text(c, tr("填好原文和固定译法，点「添加」或按回车保存。")).FontSize(12).TextColor(t.TextMuted).Padding(0, 2)
-	}
-	if a.terms.msg != "" {
-		msgColor := t.TextMuted
-		if a.terms.msgErr {
-			msgColor = t.Danger
-		}
-		ui.Text(c, a.terms.msg).FontSize(12).TextColor(msgColor).Padding(0, 2)
-	}
-
-	a.settingsTermsMatchingSection(c)
 }
 
 func (a *App) termAdd() {
-	src := strings.TrimSpace(a.terms.addSrc)
-	dst := strings.TrimSpace(a.terms.addDst)
+	g := a.termSig()
+	src := strings.TrimSpace(g.addSrc.Peek())
+	dst := strings.TrimSpace(g.addDst.Peek())
 	if src == "" || dst == "" {
 		return
 	}
 	pair := strings.TrimSpace(a.termEffectiveNewPair(a.terms.list))
 	if _, err := a.st.AddTerm(termbase.Term{Src: src, Dst: dst, Pair: pair}); err != nil {
-		a.terms.msg = err.Error()
-		a.terms.msgErr = true
+		a.termSetMsg(err.Error(), true)
 		return
 	}
-	a.terms.addSrc, a.terms.addDst, a.terms.addPair = "", "", ""
+	g.addSrc.Set("")
+	g.addDst.Set("")
+	g.addPair.Set("")
 	a.terms.addPairSet = false
-	a.terms.creating = false
-	a.terms.msg = trf("已添加「%s」", src)
-	a.terms.msgErr = false
+	a.termSetMsg(trf("已添加「%s」", src), false)
 	a.reloadTerms()
-	a.termInvalidateSettings()
-}
-
-func (a *App) termAt(i int) *termbase.Term {
-	if i < 0 || i >= len(a.terms.list) {
-		return nil
-	}
-	return &a.terms.list[i]
+	g.creating.Set(false)
 }
 
 func (a *App) termSaveRow(i int) {
@@ -670,23 +686,14 @@ func (a *App) termSaveRow(i int) {
 		return
 	}
 	if strings.TrimSpace(list[i].Src) == "" || strings.TrimSpace(list[i].Dst) == "" {
-		a.terms.msg = tr("原文和译文都不能空着，这条先不保存")
-		a.terms.msgErr = true
+		a.termSetMsg(tr("原文和译文都不能空着，这条先不保存"), true)
 		return
 	}
 	if err := a.st.UpdateTerm(list[i]); err != nil {
-		a.terms.msg = err.Error()
-		a.terms.msgErr = true
+		a.termSetMsg(err.Error(), true)
 		return
 	}
-	a.terms.msg = ""
-	a.terms.msgErr = false
-}
-
-func (a *App) termInvalidateSettings() {
-	if a.settingsWin != nil {
-		a.settingsWin.Update(func() {})
-	}
+	a.termSetMsg("", false)
 }
 
 func (a *App) termImportCSV() {
@@ -698,27 +705,26 @@ func (a *App) termImportCSV() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
+		fail := func(err error) { a.onUI(func() { a.termSetMsg(err.Error(), true) }) }
 		data, err := os.ReadFile(paths[0])
 		if err != nil {
-			a.onUI(func() { a.terms.msg = err.Error(); a.terms.msgErr = true })
+			fail(err)
 			return
 		}
 		list, err := termbase.ParseCSV(data)
 		if err != nil {
-			a.onUI(func() { a.terms.msg = err.Error(); a.terms.msgErr = true })
+			fail(err)
 			return
 		}
 		n, err := a.st.ImportTerms(list)
 		if err != nil {
-			a.onUI(func() { a.terms.msg = err.Error(); a.terms.msgErr = true })
+			fail(err)
 			return
 		}
 		a.onUI(func() {
-			a.terms.msg = trf("已导入 %d 条术语", n)
-			a.terms.msgErr = false
-			a.terms.creating = false
+			a.termSetMsg(trf("已导入 %d 条术语", n), false)
 			a.reloadTerms()
-			a.termInvalidateSettings()
+			a.termSig().creating.Set(false)
 		})
 	})
 }
@@ -738,9 +744,9 @@ func (a *App) termExportCSV() {
 			return
 		}
 		if err := os.WriteFile(path, termbase.CSV(list), 0o644); err != nil {
-			a.onUI(func() { a.terms.msg = err.Error(); a.terms.msgErr = true })
+			a.onUI(func() { a.termSetMsg(err.Error(), true) })
 			return
 		}
-		a.onUI(func() { a.terms.msg = trf("已导出到 %s", filepath.Base(path)); a.terms.msgErr = false })
+		a.onUI(func() { a.termSetMsg(trf("已导出到 %s", filepath.Base(path)), false) })
 	})
 }
