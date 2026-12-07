@@ -1,12 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"path/filepath"
-	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/extbundle"
@@ -42,7 +40,7 @@ func (a *App) openCaptureInstallWizard() {
 	if existing != nil {
 		existing.Show()
 		existing.Focus()
-		existing.Invalidate()
+		bumpRev(a.captureRev())
 		return
 	}
 	if a.win == nil {
@@ -55,7 +53,7 @@ func (a *App) openCaptureInstallWizard() {
 		Height:    540,
 		MinWidth:  520,
 		MinHeight: 460,
-		Content:   ui.View(a.captureInstallWizardView),
+		Content:   ui.View(a.wordDlgRoot(a.captureInstallWizardView)),
 	}
 	if a.settingsWin != nil {
 		opts.Parent = a.settingsWin
@@ -134,92 +132,110 @@ func (a *App) setCaptureInstallErr(msg string) {
 	st.mu.Lock()
 	st.installErr = msg
 	st.mu.Unlock()
+	a.captureChanged()
 }
 
-func (a *App) captureInstallWizardView(c *ui.Context) {
-	t := c.Theme()
+func (a *App) captureInstallWizardView() {
+	c := ui.Current()
 	st := a.captureState()
+	rev := a.captureRev()
 	st.mu.Lock()
-	browser := st.installBrowser
-	errMsg := st.installErr
-	baseClients := st.installBaseClients
+	initial := st.installBrowser
 	st.mu.Unlock()
-	if browser < installBrowserChrome || browser > installBrowserFirefox {
-		browser = installBrowserChrome
+	if initial < installBrowserChrome || initial > installBrowserFirefox {
+		initial = installBrowserChrome
 	}
+	browser := ui.NewSignal(initial)
 
-	snap := a.captureStatus()
-	pending := a.pendingCapturePairings()
-	clients := a.listCaptureClients()
-	newlyPaired := len(clients) > baseClients
-	firefoxSigned := a.hasSignedFirefoxXPI()
-
-	subLabel := tr("含 Arc / Brave 等 Chromium 浏览器")
-	switch browser {
-	case installBrowserEdge:
-		subLabel = tr("Microsoft Edge 浏览器")
-	case installBrowserFirefox:
-		if firefoxSigned {
-			subLabel = tr("Firefox 109+（官方签名 .xpi，拖入即可永久安装）")
-		} else {
-			subLabel = tr("Firefox 109+（未签名临时载入，建议优先用 Chrome / Edge）")
+	newlyPaired := func() bool {
+		st.mu.Lock()
+		base := st.installBaseClients
+		st.mu.Unlock()
+		return len(a.listCaptureClients()) > base
+	}
+	subLabel := func() string {
+		rev.Get()
+		switch browser.Get() {
+		case installBrowserEdge:
+			return tr("Microsoft Edge 浏览器")
+		case installBrowserFirefox:
+			if a.hasSignedFirefoxXPI() {
+				return tr("Firefox 109+（官方签名 .xpi，拖入即可永久安装）")
+			}
+			return tr("Firefox 109+（未签名临时载入，建议优先用 Chrome / Edge）")
 		}
+		return tr("含 Arc / Brave 等 Chromium 浏览器")
 	}
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Scroll(c).Fill().Padding(18, 20).Gap(12).Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Gap(2).Grow(1).Children(func() {
-					ui.Text(c, tr("选择你常用的浏览器")).FontSize(13).Bold()
-					a.settingsHint(c, subLabel)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(18, 20), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+					ui.Text(tr("选择你常用的浏览器")).Style(s.FontSize(13), s.FontWeight(s.Bold))
+					ui.Text(subLabel).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				})
-				if ui.Segmented(c.Key("capture-install-browser"), &browser, "Chrome", "Edge", "Firefox").FontSize(11.5).Changed() {
+				ui.Segmented(browser, "Chrome", "Edge", "Firefox").OnChange(func() {
 					st.mu.Lock()
-					st.installBrowser = browser
+					st.installBrowser = browser.Peek()
 					st.installErr = ""
 					st.mu.Unlock()
-				}
+				}).Style(s.FontSize(11.5))
 			})
 
-			switch browser {
-			case installBrowserFirefox:
-				a.captureInstallFirefoxSteps(c, firefoxSigned, snap, pending, newlyPaired)
-			default:
-				a.captureInstallChromiumSteps(c, browser == installBrowserEdge, snap, pending, newlyPaired)
-			}
-
-			if errMsg != "" {
-				ui.Text(c, errMsg).FontSize(11.5).TextColor(t.Danger)
-			}
+			type stepsKey struct{ rev, browser int }
+			ui.DynamicOn(func() stepsKey { return stepsKey{rev.Get(), browser.Get()} }, func(k stepsKey) {
+				st.mu.Lock()
+				errMsg := st.installErr
+				st.mu.Unlock()
+				live := captureLive{snap: a.captureStatus(), pending: a.pendingCapturePairings(), newlyPaired: newlyPaired()}
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+					if k.browser == installBrowserFirefox {
+						a.captureInstallFirefoxSteps(c, a.hasSignedFirefoxXPI(), live)
+					} else {
+						a.captureInstallChromiumSteps(c, k.browser == installBrowserEdge, live)
+					}
+					if errMsg != "" {
+						ui.Text(errMsg).Style(s.FontSize(11.5), s.TextColor(s.Palette.Danger))
+					}
+				})
+			})
 		})
 
-		ui.Row(c).Padding(11, 20).Gap(10).AlignItems(ui.Center).Background(t.Surface).Border(1, t.Border).Children(func() {
-			a.settingsHint(c, tr("可随时从「工具 → 安装浏览器扩展…」再次打开"))
-			ui.Spacer(c)
-			closeLabel := tr("稍后再说")
-			if newlyPaired {
-				closeLabel = tr("完成")
-			}
-			if ui.Button(c.Key("capture-install-close"), closeLabel).Clicked() {
-				a.closeCaptureInstallWizard()
-			}
+		ui.Row().Style(s.Padding(11, 20), s.Gap(10), s.Align(s.Center), s.NoShrink(true), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+			a.settingsHint(tr("可随时从「工具 → 安装浏览器扩展…」再次打开"))
+			ui.Spacer()
+			ui.Button(func() string {
+				rev.Get()
+				if newlyPaired() {
+					return tr("完成")
+				}
+				return tr("稍后再说")
+			}).OnClick(a.closeCaptureInstallWizard)
 		})
 	})
 }
 
-func (a *App) captureInstallStepCard(c *ui.Context, key, num, title, hint string, highlight bool, body func()) {
-	t := c.Theme()
-	borderColor := t.Border
+type captureLive struct {
+	snap        captureStatusSnapshot
+	pending     []connector.PairingChallenge
+	newlyPaired bool
+}
+
+var captureFieldStyle = s.Of(s.Gap(8), s.Radius(6), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center))
+
+func (a *App) captureInstallStepCard(num, title, hint string, highlight bool, body func()) {
+	borderColor := s.Palette.Border
 	if highlight {
-		borderColor = t.Accent
+		borderColor = s.Palette.Accent
 	}
-	ui.Column(c.Key(key)).Padding(11, 13).Gap(7).Radius(8).Background(t.Surface).Border(1, borderColor).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Badge(c, num).FontSize(10.5)
-			ui.Text(c, title).FontSize(settingsTextSize).Bold().Grow(1)
+	ui.Column().Style(s.Padding(11, 13), s.Gap(7), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(borderColor)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Badge(num).Style(s.FontSize(10.5))
+			ui.Text(title).Style(s.FontSize(settingsTextSize), s.FontWeight(s.Bold), s.Grow(1), s.Shrink(1))
 		})
 		if hint != "" {
-			a.settingsHint(c, hint)
+			a.settingsHint(hint)
 		}
 		if body != nil {
 			body()
@@ -227,8 +243,47 @@ func (a *App) captureInstallStepCard(c *ui.Context, key, num, title, hint string
 	})
 }
 
-func (a *App) captureInstallChromiumSteps(c *ui.Context, isEdge bool, snap captureStatusSnapshot, pending []connector.PairingChallenge, newlyPaired bool) {
-	t := c.Theme()
+func captureURLRow(c *ui.Context, url, toast string) {
+	ui.Row().Style(captureFieldStyle, s.Padding(6, 10)).Children(func() {
+		ui.Text(url).Style(s.FontSize(12), s.Font("monospace"), s.Grow(1), s.SingleLine(true)).Selectable()
+		ui.Button(tr("复制地址")).OnClick(func() {
+			c.WriteClipboard(url)
+			c.Toast(toast)
+		})
+	})
+}
+
+func (a *App) captureTargetRow(name, hint string, actions func()) {
+	ui.Row().Style(captureFieldStyle, s.Padding(8, 10)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+			ui.Text(name).Style(s.FontSize(12), s.FontWeight(s.Bold), s.Font("monospace"))
+			a.settingsHint(hint)
+		})
+		actions()
+	})
+}
+
+func (a *App) captureWithChromeDir(fn func(dir string)) {
+	dir, err := a.ensureCaptureChromeDir()
+	if err != nil {
+		a.setCaptureInstallErr(err.Error())
+		return
+	}
+	fn(dir)
+	a.setCaptureInstallErr("")
+}
+
+func (a *App) captureWithFirefoxTarget(fn func(path string)) {
+	tgt, err := a.ensureCaptureFirefoxTarget()
+	if err != nil {
+		a.setCaptureInstallErr(err.Error())
+		return
+	}
+	fn(tgt.Path)
+	a.setCaptureInstallErr("")
+}
+
+func (a *App) captureInstallChromiumSteps(c *ui.Context, isEdge bool, live captureLive) {
 	extURL := "chrome://extensions"
 	step1Title := tr("打开扩展管理页，开启右上角「开发者模式」")
 	step1Hint := tr("复制下方地址粘贴到浏览器地址栏并回车，再打开右上角开关。")
@@ -244,174 +299,129 @@ func (a *App) captureInstallChromiumSteps(c *ui.Context, isEdge bool, snap captu
 		step3Title = tr("点击工具栏「Gotero 抓取」图标完成配对")
 	}
 
-	a.captureInstallStepCard(c, "capture-step-1", tr("第 1 步"), step1Title, step1Hint, false, func() {
-		ui.Row(c).Padding(6, 10).Gap(8).Radius(6).Background(t.Background).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, extURL).FontSize(12).Font("monospace").Grow(1).SingleLine().Selectable()
-			if ui.Button(c.Key("capture-copy-url"), tr("复制地址")).Clicked() {
-				c.WriteClipboard(extURL)
-				c.Toast(tr("已复制地址，请粘贴到浏览器地址栏回车"))
-			}
-		})
+	a.captureInstallStepCard(tr("第 1 步"), step1Title, step1Hint, false, func() {
+		captureURLRow(c, extURL, tr("已复制地址，请粘贴到浏览器地址栏回车"))
 	})
 
-	a.captureInstallStepCard(c, "capture-step-2", tr("第 2 步"), step2Title, step2Hint, false, func() {
-		ui.Row(c).Padding(8, 10).Gap(8).Radius(6).Background(t.Background).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Gap(2).Grow(1).Children(func() {
-				ui.Text(c, "chrome/").FontSize(12).Bold().Font("monospace")
-				a.settingsHint(c, tr("内置 715 条规则 · 随 Gotero 自动更新"))
-			})
-			if ui.PrimaryButton(c.Key("capture-reveal-ext"), revealLabel()).Clicked() {
-				dir, err := a.ensureCaptureChromeDir()
-				if err != nil {
-					a.setCaptureInstallErr(err.Error())
-				} else {
-					a.setCaptureInstallErr("")
+	a.captureInstallStepCard(tr("第 2 步"), step2Title, step2Hint, false, func() {
+		a.captureTargetRow("chrome/", tr("内置 715 条规则 · 随 Gotero 自动更新"), func() {
+			ui.PrimaryButton(revealLabel()).OnClick(func() {
+				a.captureWithChromeDir(func(dir string) {
 					a.revealPathInFinder(dir)
 					c.Toast(tr("已打开扩展文件夹，直接拖进浏览器即可"))
-				}
-			}
-			if ui.Button(c.Key("capture-copy-path"), tr("复制路径")).Clicked() {
-				dir, err := a.ensureCaptureChromeDir()
-				if err != nil {
-					a.setCaptureInstallErr(err.Error())
-				} else {
-					a.setCaptureInstallErr("")
+				})
+			})
+			ui.Button(tr("复制路径")).OnClick(func() {
+				a.captureWithChromeDir(func(dir string) {
 					c.WriteClipboard(dir)
 					c.Toast(tr("已复制扩展文件夹路径"))
-				}
-			}
+				})
+			})
 		})
 	})
 
-	a.captureInstallStepCard(c, "capture-step-3", tr("第 3 步"), step3Title, "", len(pending) > 0, func() {
-		a.captureInstallLiveStatus(c, snap, pending, newlyPaired)
+	a.captureInstallStepCard(tr("第 3 步"), step3Title, "", len(live.pending) > 0, func() {
+		a.captureInstallLiveStatus(live)
 	})
 }
 
-func (a *App) captureInstallFirefoxSteps(c *ui.Context, signedXPI bool, snap captureStatusSnapshot, pending []connector.PairingChallenge, newlyPaired bool) {
-	t := c.Theme()
+func (a *App) captureInstallFirefoxSteps(c *ui.Context, signedXPI bool, live captureLive) {
 	if signedXPI {
-		a.captureInstallStepCard(c, "capture-ff-step-1", tr("第 1 步"), tr("将已签名的扩展包直接拖进任意 Firefox 窗口"), tr("在弹窗中点击「添加」即可永久安装，重启 Firefox 不会失效。"), false, func() {
-			ui.Row(c).Padding(8, 10).Gap(8).Radius(6).Background(t.Background).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Gap(2).Grow(1).Children(func() {
-					ui.Text(c, "gotero-capture.xpi").FontSize(12).Bold().Font("monospace")
-					a.settingsHint(c, tr("AMO 非公开渠道签名 · 无需上架商店"))
-				})
-				if ui.PrimaryButton(c.Key("capture-ff-reveal-xpi"), revealLabel()).Clicked() {
-					tgt, err := a.ensureCaptureFirefoxTarget()
-					if err != nil {
-						a.setCaptureInstallErr(err.Error())
-					} else {
-						a.setCaptureInstallErr("")
-						a.revealPathInFinder(tgt.Path)
+		a.captureInstallStepCard(tr("第 1 步"), tr("将已签名的扩展包直接拖进任意 Firefox 窗口"), tr("在弹窗中点击「添加」即可永久安装，重启 Firefox 不会失效。"), false, func() {
+			a.captureTargetRow("gotero-capture.xpi", tr("AMO 非公开渠道签名 · 无需上架商店"), func() {
+				ui.PrimaryButton(revealLabel()).OnClick(func() {
+					a.captureWithFirefoxTarget(func(path string) {
+						a.revealPathInFinder(path)
 						c.Toast(tr("已选中扩展包，拖进 Firefox 窗口即可安装"))
-					}
-				}
+					})
+				})
 			})
 		})
 
-		a.captureInstallStepCard(c, "capture-ff-step-2", tr("第 2 步"), tr("点击工具栏「Gotero 抓取」图标完成配对"), "", len(pending) > 0, func() {
-			a.captureInstallLiveStatus(c, snap, pending, newlyPaired)
+		a.captureInstallStepCard(tr("第 2 步"), tr("点击工具栏「Gotero 抓取」图标完成配对"), "", len(live.pending) > 0, func() {
+			a.captureInstallLiveStatus(live)
 		})
 		return
 	}
 
 	const debugURL = "about:debugging#/runtime/this-firefox"
-	a.captureInstallStepCard(c, "capture-ff-step-1", tr("第 1 步"), tr("在 Firefox 打开附加组件调试页"), tr("复制下方地址粘贴到 Firefox 地址栏并回车。"), false, func() {
-		ui.Row(c).Padding(6, 10).Gap(8).Radius(6).Background(t.Background).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, debugURL).FontSize(12).Font("monospace").Grow(1).SingleLine().Selectable()
-			if ui.Button(c.Key("capture-ff-copy-url"), tr("复制地址")).Clicked() {
-				c.WriteClipboard(debugURL)
-				c.Toast(tr("已复制地址，请粘贴到 Firefox 地址栏回车"))
-			}
-		})
+	a.captureInstallStepCard(tr("第 1 步"), tr("在 Firefox 打开附加组件调试页"), tr("复制下方地址粘贴到 Firefox 地址栏并回车。"), false, func() {
+		captureURLRow(c, debugURL, tr("已复制地址，请粘贴到 Firefox 地址栏回车"))
 	})
 
-	a.captureInstallStepCard(c, "capture-ff-step-2", tr("第 2 步"), tr("点击「临时载入附加组件…」并选择 manifest.json"), tr("当前为未签名扩展，重启 Firefox 后会失效；日常使用建议优先选择 Edge 或 Chrome。"), false, func() {
-		ui.Row(c).Padding(8, 10).Gap(8).Radius(6).Background(t.Background).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Gap(2).Grow(1).Children(func() {
-				ui.Text(c, "firefox/manifest.json").FontSize(12).Bold().Font("monospace")
-				a.settingsHint(c, tr("内置 715 条规则 · 临时载入"))
+	a.captureInstallStepCard(tr("第 2 步"), tr("点击「临时载入附加组件…」并选择 manifest.json"), tr("当前为未签名扩展，重启 Firefox 后会失效；日常使用建议优先选择 Edge 或 Chrome。"), false, func() {
+		a.captureTargetRow("firefox/manifest.json", tr("内置 715 条规则 · 临时载入"), func() {
+			ui.PrimaryButton(revealLabel()).OnClick(func() {
+				a.captureWithFirefoxTarget(func(path string) {
+					a.revealPathInFinder(path)
+					c.Toast(trf("已选中 %s", filepath.Base(path)))
+				})
 			})
-			if ui.PrimaryButton(c.Key("capture-ff-reveal-manifest"), revealLabel()).Clicked() {
-				tgt, err := a.ensureCaptureFirefoxTarget()
-				if err != nil {
-					a.setCaptureInstallErr(err.Error())
-				} else {
-					a.setCaptureInstallErr("")
-					a.revealPathInFinder(tgt.Path)
-					c.Toast(trf("已选中 %s", filepath.Base(tgt.Path)))
-				}
-			}
-			if ui.Button(c.Key("capture-ff-copy-path"), tr("复制路径")).Clicked() {
-				tgt, err := a.ensureCaptureFirefoxTarget()
-				if err != nil {
-					a.setCaptureInstallErr(err.Error())
-				} else {
-					a.setCaptureInstallErr("")
-					c.WriteClipboard(tgt.Path)
+			ui.Button(tr("复制路径")).OnClick(func() {
+				a.captureWithFirefoxTarget(func(path string) {
+					c.WriteClipboard(path)
 					c.Toast(tr("已复制 manifest.json 路径"))
-				}
-			}
+				})
+			})
 		})
 	})
 
-	a.captureInstallStepCard(c, "capture-ff-step-3", tr("第 3 步"), tr("点击工具栏「Gotero 抓取」图标完成配对"), "", len(pending) > 0, func() {
-		a.captureInstallLiveStatus(c, snap, pending, newlyPaired)
+	a.captureInstallStepCard(tr("第 3 步"), tr("点击工具栏「Gotero 抓取」图标完成配对"), "", len(live.pending) > 0, func() {
+		a.captureInstallLiveStatus(live)
 	})
 }
 
-func (a *App) captureInstallLiveStatus(c *ui.Context, snap captureStatusSnapshot, pending []connector.PairingChallenge, newlyPaired bool) {
-	t := c.Theme()
-	if len(pending) > 0 {
-		p := pending[0]
-		rem := int(time.Until(p.ExpiresAt).Seconds())
-		expired := rem <= 0
-		if !expired {
-			c.After(time.Second)
-		}
+func (a *App) captureInstallLiveStatus(live captureLive) {
+	if len(live.pending) > 0 {
+		p := live.pending[0]
+		rem := captureCountdown(p.ExpiresAt)
+		expired := func() bool { return rem.Get() <= 0 }
 		clientDesc := p.Name
 		if p.Browser != "" {
 			clientDesc = trf("%s（%s）", p.Name, p.Browser)
 		}
-		a.settingsHint(c, tr("收到连接请求，请核对扩展弹窗中的 4 位确认码一致后允许连接："))
-		ui.Row(c.Key("capture-wizard-pair-"+p.PairID)).Padding(8, 10).Gap(10).Radius(6).Background(t.Background).Border(1, t.Accent).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Padding(4, 10).Radius(6).Background(t.Surface).Border(1, t.Border).Children(func() {
-				ui.Text(c, p.Code).FontSize(20).Bold().Font("monospace")
+		a.settingsHint(tr("收到连接请求，请核对扩展弹窗中的 4 位确认码一致后允许连接："))
+		ui.Row().Style(captureFieldStyle, s.Padding(8, 10), s.Gap(10), s.BorderColor(s.Palette.Accent)).Children(func() {
+			ui.Box().Style(s.Padding(4, 10), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+				ui.Text(p.Code).Style(s.FontSize(20), s.FontWeight(s.Bold), s.Font("monospace"))
 			})
-			ui.Column(c).Gap(2).Grow(1).Children(func() {
-				ui.Text(c, clientDesc).FontSize(12).Bold()
-				if expired {
-					ui.Text(c, tr("该配对请求已过期")).FontSize(11).TextColor(t.Danger)
-				} else {
-					a.settingsHint(c, captureRemainingText(rem))
-				}
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+				ui.Text(clientDesc).Style(s.FontSize(12), s.FontWeight(s.Bold))
+				ui.Text(func() string {
+					if expired() {
+						return tr("该配对请求已过期")
+					}
+					return captureRemainingText(rem.Get())
+				}).Style(s.FontSize(11), s.Dynamic(func() s.Attr {
+					if expired() {
+						return s.TextColor(s.Palette.Danger)
+					}
+					return s.TextColor(s.Palette.TextMuted)
+				}))
 			})
-			if ui.Button(c.Key("capture-wizard-reject-"+p.PairID), tr("拒绝")).Clicked() {
-				a.rejectCapturePairing(p.PairID)
-			}
-			if ui.PrimaryButton(c.Key("capture-wizard-approve-"+p.PairID), tr("允许连接")).Disabled(expired).Clicked() {
-				a.approveCapturePairing(p.PairID)
-			}
+			ui.Button(tr("拒绝")).OnClick(func() { a.rejectCapturePairing(p.PairID) })
+			ui.PrimaryButton(tr("允许连接")).Disabled(expired).OnClick(func() { a.approveCapturePairing(p.PairID) })
 		})
 		return
 	}
 
-	if newlyPaired {
-		ui.Row(c).Padding(8, 10).Gap(8).Radius(6).Background(t.Background).Border(1, t.Success).AlignItems(ui.Center).Children(func() {
-			ui.Badge(c, tr("已连接")).FontSize(10.5)
-			ui.Text(c, tr("浏览器扩展已配对成功，现在可以去网页保存文献了。")).FontSize(12).Grow(1)
+	if live.newlyPaired {
+		c := ui.Current()
+		ui.Row().Style(captureFieldStyle, s.Padding(8, 10),
+			s.BorderColor(func() s.Color { return margin(c.Theme()).OK })).Children(func() {
+			ui.Badge(tr("已连接")).Style(s.FontSize(10.5))
+			ui.Text(tr("浏览器扩展已配对成功，现在可以去网页保存文献了。")).Style(s.FontSize(12), s.Grow(1), s.Shrink(1))
 		})
 		return
 	}
 
-	if !snap.running {
-		ui.Text(c, tr("本地抓取服务未运行：")+snap.statusMsg).FontSize(11.5).TextColor(t.Danger)
+	if !live.snap.running {
+		ui.Text(tr("本地抓取服务未运行：")+live.snap.statusMsg).Style(s.FontSize(11.5), s.TextColor(s.Palette.Danger))
 		return
 	}
 
-	ui.Row(c).Padding(7, 10).Gap(8).Radius(6).Background(t.Background).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
-		ui.Badge(c, tr("等待连接")).FontSize(10.5)
-		a.settingsHint(c, trf("正在 %s 等待扩展发起连接，点击扩展图标后自动弹出 4 位确认码", snap.addr))
+	ui.Row().Style(captureFieldStyle, s.Padding(7, 10)).Children(func() {
+		ui.Badge(tr("等待连接")).Style(s.FontSize(10.5))
+		ui.Text(trf("正在 %s 等待扩展发起连接，点击扩展图标后自动弹出 4 位确认码", live.snap.addr)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
 	})
 }

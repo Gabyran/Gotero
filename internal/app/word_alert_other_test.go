@@ -1,4 +1,4 @@
-//go:build !darwin && mygo_v0_pending
+//go:build !darwin
 
 package app
 
