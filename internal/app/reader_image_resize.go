@@ -189,7 +189,6 @@ func (r *nativeReader) imageResizeCommit() {
 		}
 		sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 		r.rebuildGroups()
-		r.invalidatePage(a.Page)
 		r.status = "图片区域已调整"
 		r.annotRecord(prev)
 		r.wp3bBump()

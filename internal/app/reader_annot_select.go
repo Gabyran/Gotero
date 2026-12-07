@@ -187,6 +187,51 @@ func (r *nativeReader) setAnnotColorMany(keys []string, color string) {
 	r.wp3bBump()
 }
 
+func (r *nativeReader) selectSingleAnnot(key string) {
+	r.active = key
+	if key == "" {
+		r.annotSel = annotSelection{}
+		return
+	}
+	r.annotSel = annotSelection{keys: []string{key}, anchor: key}
+}
+
+func (r *nativeReader) clearAnnotSelection() {
+	r.active = ""
+	r.annotSel = annotSelection{}
+}
+
+func (r *nativeReader) deleteSelectedAnnotations() bool {
+	if r.opts.ReadOnly || r.opts.Store == nil || r.annotMenu.delAsk {
+		return false
+	}
+	selected := r.annotSel.keys
+	if len(selected) == 0 && r.active != "" {
+		selected = []string{r.active}
+	}
+	if len(selected) == 0 {
+		return false
+	}
+	targets := make([]nreader.Annotation, 0, len(selected))
+	seen := map[string]bool{}
+	for _, k := range r.expandCardKeys(selected) {
+		if a, ok := r.annotationByKey(k); ok && !seen[k] {
+			seen[k] = true
+			targets = append(targets, a)
+		}
+	}
+	writable := r.annotWritable(targets)
+	if len(writable) == 0 {
+		return false
+	}
+	keys := annotKeys(writable)
+	if len(selected) > 1 && len(keys) > 1 {
+		r.annotMenu.delKeys, r.annotMenu.delAsk = keys, true
+		return true
+	}
+	return r.deleteAnnots(keys) > 0
+}
+
 func (r *nativeReader) annotDeleteConfirm() {
 	sg := r.wp3bSigs()
 	ui.Watch(sg.rev.Get, func(_, _ int) {
@@ -224,11 +269,27 @@ func (r *nativeReader) annotDeleteConfirm() {
 }
 
 func (r *nativeReader) deleteAnnots(keys []string) int {
+	if len(keys) == 0 {
+		return 0
+	}
+	if len(keys) == 1 {
+		if r.deleteAnnotation(keys[0]) {
+			return 1
+		}
+		return 0
+	}
+	prev := r.annotBefore(keys...)
+	wasOff := r.annotHist.off
+	r.annotHist.off = true
 	n := 0
 	for _, key := range keys {
 		if r.deleteAnnotation(key) {
 			n++
 		}
+	}
+	r.annotHist.off = wasOff
+	if n > 0 {
+		r.annotRecord(prev)
 	}
 	if n > 1 {
 		r.status = trf("已删除 %d 个批注", n)

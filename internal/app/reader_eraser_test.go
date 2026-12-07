@@ -68,6 +68,17 @@ func TestNativeReaderEraserSplitsInk(t *testing.T) {
 	if r.tool != toolEraser {
 		t.Fatalf("tool = %d", r.tool)
 	}
+	if err := tt.Click("橡皮擦选项"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 2)
+	if err := tt.Click("局部擦除墨迹"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 2)
+	if r.eraserMode != eraserModeStroke {
+		t.Fatalf("eraserMode = %d, want stroke", r.eraserMode)
+	}
 	r.tool = toolEraser
 
 	cx := x0 + 60
@@ -139,7 +150,7 @@ func TestNativeReaderEraserRemovesInkAnnotation(t *testing.T) {
 	}
 }
 
-func TestNativeReaderEraserKeepsHighlight(t *testing.T) {
+func TestNativeReaderEraserElementDeletesHighlightAndSelectiveKeepsIt(t *testing.T) {
 	r, st, tt := eraserReader(t)
 	rects := []pdfapi.Rect{{X0: 72, Y0: 200, X1: 400, Y1: 212}}
 	a := nreader.Annotation{Key: "HIGH0001", Type: nreader.TypeHighlight, Page: 0, PageLabel: "1", Rects: rects, Color: "#ffd400"}
@@ -152,16 +163,66 @@ func TestNativeReaderEraserKeepsHighlight(t *testing.T) {
 	box := pane.layout.Pages[0]
 	originX := pane.canvasX + box.X - pane.scrollX
 	originY := pane.canvasY + box.Y - pane.scroll
+
+	if err := tt.Click("橡皮擦选项"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 2)
+	if err := tt.Click("擦除高亮"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 2)
+	if r.eraserAllows(nreader.TypeHighlight) {
+		t.Fatal("highlight target still enabled after toggle")
+	}
 	r.tool = toolEraser
 	tt.Press(ui.Point{X: originX + 72, Y: originY + 206}, 0)
 	tt.MoveTo(ui.Point{X: originX + 300, Y: originY + 206})
 	tt.Release(ui.Point{X: originX + 300, Y: originY + 206})
 	wp3bSettle(tt, 3)
 	if len(r.annots) != 1 {
-		t.Fatalf("annotations = %+v", r.annots)
+		t.Fatalf("highlight should be kept when filtered out: %+v", r.annots)
 	}
 	if list, _ := st.Annotations(context.Background(), "ATT00001"); len(list) != 1 {
 		t.Fatalf("stored = %d", len(list))
+	}
+
+	if err := tt.Click("橡皮擦选项"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 2)
+	if err := tt.Click("擦除高亮"); err != nil {
+		t.Fatal(err)
+	}
+	wp3bSettle(tt, 2)
+	tt.Press(ui.Point{X: originX + 120, Y: originY + 206}, 0)
+	tt.Release(ui.Point{X: originX + 120, Y: originY + 206})
+	wp3bSettle(tt, 3)
+	if len(r.annots) != 0 {
+		t.Fatalf("highlight survived element erase: %+v", r.annots)
+	}
+	if list, _ := st.Annotations(context.Background(), "ATT00001"); len(list) != 0 {
+		t.Fatalf("stored = %d, want 0", len(list))
+	}
+}
+
+func TestNativeReaderEraserElementDeletesWholeInkOnClick(t *testing.T) {
+	r, st, tt := eraserReader(t)
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	originX := pane.canvasX + box.X - pane.scrollX
+	originY := pane.canvasY + box.Y - pane.scroll
+	x0, y0 := originX+120, originY+300
+	drawTestInk(t, r, tt, x0, y0)
+	r.tool = toolEraser
+	tt.Press(ui.Point{X: x0 + 60, Y: y0}, 0)
+	tt.Release(ui.Point{X: x0 + 60, Y: y0})
+	wp3bSettle(tt, 3)
+	if len(r.annots) != 0 {
+		t.Fatalf("ink survived element click erase: %+v", r.annots)
+	}
+	if list, _ := st.Annotations(context.Background(), "ATT00001"); len(list) != 0 {
+		t.Fatalf("stored = %d, want 0", len(list))
 	}
 }
 
@@ -178,6 +239,7 @@ func TestEraserLogicAndCancelUnit(t *testing.T) {
 		labels: []string{"1"},
 	}
 	r.loadToolSizes()
+	r.eraserMode = eraserModeStroke
 	r.saveInk(0, [][]nreader.Point{{{X: 100, Y: 200}, {X: 120, Y: 200}, {X: 140, Y: 200}, {X: 160, Y: 200}, {X: 180, Y: 200}, {X: 200, Y: 200}, {X: 220, Y: 200}}})
 	if len(r.annots) != 1 {
 		t.Fatalf("saveInk failed: %+v", r.annots)

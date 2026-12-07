@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/importer"
+	"gotero/internal/nreader"
 	"gotero/internal/plugin"
 	"gotero/internal/store"
 	"gotero/internal/sync"
@@ -336,6 +337,8 @@ func extractTesterOutline(tt *ui.Tester, viewName, paneName, locale string) prev
 		}
 		if info.Offscreen {
 			parts = append(parts, "(offscreen)")
+		} else if info.Bounds.W > 0 && info.Bounds.H > 0 {
+			parts = append(parts, fmt.Sprintf("@%.0f,%.0f", info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2))
 		}
 		lines = append(lines, strings.Join(parts, " "))
 	}
@@ -414,23 +417,23 @@ func checkPreviewScreenSanity(tt *ui.Tester, sandboxHome string, secrets []strin
 }
 
 type previewSandbox struct {
-	home           string
-	dataDir        string
-	zoteroDir      string
-	docsGoteroDir  string
-	archiveLibDir  string
-	onlineDir      string
-	downloadsDir   string
-	app            *App
-	attID          int64
-	stopCapture    func()
-	secrets     []string
-	mainOverlay *ui.Signal[string]
-	showWizard  *ui.Signal[bool]
-	darkMode    bool
-	darkApplied bool
-	mainTT      *ui.Tester
-	settingsTT  *ui.Tester
+	home          string
+	dataDir       string
+	zoteroDir     string
+	docsGoteroDir string
+	archiveLibDir string
+	onlineDir     string
+	downloadsDir  string
+	app           *App
+	attID         int64
+	stopCapture   func()
+	secrets       []string
+	mainOverlay   *ui.Signal[string]
+	showWizard    *ui.Signal[bool]
+	darkMode      bool
+	darkApplied   bool
+	mainTT        *ui.Tester
+	settingsTT    *ui.Tester
 }
 
 // newPreviewSandbox creates a unified, clean, reproducible sandbox HOME
@@ -875,6 +878,35 @@ func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 	captureView("migrate:online", "migrate", "online", sb.mainTT)
 	sb.mainOverlay.Set("")
 
+	// PDF reader: the bare page, a text selection with its popup, an annotation picked
+	if r, err := previewOpenReader(t, sb.app, sb.mainTT, sb.attID); err != nil {
+		t.Fatalf("outline dump reader: %v", err)
+	} else {
+		captureReader := func(key, state string) {
+			captureView(key, "reader", state, sb.mainTT)
+			bundle.Views[key] = previewAppendReaderOutline(bundle.Views[key], r)
+		}
+		captureReader("reader", "")
+
+		rec := newUIPreviewRecorder(t, t.TempDir(), nil)
+		const sample = "Attention Is All You Need"
+		if _, err := rec.readerSelectText(sb.mainTT, r, sample); err == nil {
+			captureReader("reader:selection", "selection")
+		}
+		r.sel = nreader.Selection{}
+		if err := previewSeedAnnotation(r, nreader.TypeHighlight, sample, "", ""); err == nil {
+			wasOpen, wasTab := r.sideOpen, r.sideTab
+			r.sideOpen, r.sideTab = true, 2
+			captureReader("reader:annotation", "annotation")
+			r.sideOpen, r.sideTab = wasOpen, wasTab
+			for _, an := range append([]nreader.Annotation(nil), r.annots...) {
+				r.deleteAnnotation(an.Key)
+			}
+		}
+		sb.app.closeAllTabs()
+		settlePreviewAnimations(sb.mainTT)
+	}
+
 	// All settings panes
 	for _, pane := range paneKeys {
 		sb.showWizard.Set(false)
@@ -920,6 +952,21 @@ func TestUIPreviewSandboxSanityAndOutlines(t *testing.T) {
 	}
 	if len(bundle.Views["settings:general"].Access) == 0 {
 		t.Fatal("settings:general outline has no AccessAll nodes")
+	}
+	for _, key := range []string{"reader", "reader:selection", "reader:annotation"} {
+		if _, ok := bundle.Views[key]; !ok {
+			t.Fatalf("missing %s outline", key)
+		}
+	}
+	readerText := bundle.Views["reader"].OutlineText
+	if !strings.Contains(readerText, "PDF canvas: page 1 of") || !strings.Contains(readerText, `"Attention Is All You Need"`) {
+		t.Fatalf("reader outline lacks the page text map:\n%s", readerText)
+	}
+	if !strings.Contains(bundle.Views["reader:selection"].OutlineText, `selection="Attention Is All You Need"`) {
+		t.Fatalf("reader:selection outline lacks the selection:\n%s", bundle.Views["reader:selection"].OutlineText)
+	}
+	if !strings.Contains(bundle.Views["reader:annotation"].OutlineText, `highlight #`) {
+		t.Fatalf("reader:annotation outline lacks the seeded annotation:\n%s", bundle.Views["reader:annotation"].OutlineText)
 	}
 	if _, err := os.Stat(outPath); err != nil {
 		t.Fatalf("outlines.json not written: %v", err)

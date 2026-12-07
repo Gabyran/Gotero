@@ -8,12 +8,18 @@ import {
   analyzeDiffSignals,
   buildDirectorMessages,
   buildRepairMessages,
+  composeLocatePlan,
   composeStoryboard,
+  directPlanWithMessages,
+  stripPreviewBlock,
   extractGoCodeContext,
+  formatOutlinesForPrompt,
+  relevantOutlineKeys,
   resolveLLMConfig,
   validatePlan,
   validateSteps,
 } from "./director.mjs";
+import { goTestEnv, posterFilter, shortFailure } from "./record.mjs";
 import {
   collectGalleryShots,
   renderFailureOrSkipBlock,
@@ -192,7 +198,10 @@ test("resolveLLMConfig, buildDirectorMessages & buildRepairMessages", () => {
     codeContext: "--- internal/app/settings_datadir.go:1\nfunc pickDataDirPath() {}",
   });
   assert.equal(dirMsgs.length, 2);
-  assert.match(dirMsgs[0].content, /Trust ONLY the PR diff/);
+  assert.match(dirMsgs[0].content, /Trust only the diff/);
+  assert.match(dirMsgs[0].content, /Show exactly what this PR changes and nothing else/);
+  assert.doesNotMatch(dirMsgs[0].content, /5-Category/);
+  assert.doesNotMatch(dirMsgs[1].content, /Baseline Plan/);
   assert.match(dirMsgs[1].content, /Live Accessibility Outlines/);
   assert.match(dirMsgs[1].content, /2-Hop Go UI Call Chain/);
 
@@ -238,6 +247,124 @@ test("validatePlan & validateSteps accept new ops and ui_change:false while reje
     ]).ok,
     true
   );
+
+  assert.equal(
+    validatePlan({
+      scenes: [
+        {
+          id: "delete-annot",
+          name: "选中批注按 Backspace",
+          view: "reader",
+          steps: [
+            { op: "reader_annotate", kind: "underline", text: "Attention Is All You Need" },
+            { op: "reader_select", text: "The dominant sequence" },
+            { op: "click", target: "高亮", within: "选区工具" },
+            { op: "reader_click_text", text: "Attention", button: "right" },
+            { op: "menu", path: ["删除"] },
+            { op: "drag", x: 300, y: 200, to_x: 420, to_y: 260 },
+            { op: "press", key: "Mod+Z" },
+            { op: "click", x: 640, y: 52 },
+            { op: "shot", name: "after", caption: "撤销之后" },
+          ],
+        },
+      ],
+    }).ok,
+    true
+  );
+  for (const bad of [
+    { op: "click" },
+    { op: "drag", x: 10, y: 10 },
+    { op: "reader_select" },
+    { op: "reader_annotate", text: "x", kind: "ink" },
+    { op: "menu" },
+    { op: "press" },
+  ]) {
+    const res = validateSteps([bad]);
+    assert.equal(res.ok, false, JSON.stringify(bad));
+    assert.match(res.error, /step 1/);
+  }
+  assert.equal(validatePlan({ ui_change: false, summary: "只改了测试" }).ok, true);
+});
+
+test("outlines for the screens a diff touches come first and survive the length cut", () => {
+  const views = { main: { outline_text: "m".repeat(300) } };
+  for (const p of ["general", "sync", "cite"]) views[`settings:${p}`] = { outline_text: p.repeat(100) };
+  views.reader = { outline_text: "PDF canvas: page 1 of 15" };
+  views["reader:selection"] = { outline_text: 'group "选区工具"' };
+  const outlines = { views };
+
+  const sig = analyzeDiffSignals({ files: ["internal/app/reader_popup.go"] });
+  const keys = relevantOutlineKeys(sig, outlines);
+  assert.deepEqual(keys, ["reader", "reader:selection"]);
+
+  const text = formatOutlinesForPrompt(outlines, { maxChars: 520, prefer: keys });
+  assert.ok(text.indexOf("=== outline: reader ===") < text.indexOf("=== outline: main ==="));
+  assert.match(text, /选区工具/);
+  assert.match(text, /left out for length: .*settings:general/);
+
+  assert.deepEqual(
+    relevantOutlineKeys(analyzeDiffSignals({ files: ["internal/app/webdav_ui.go"] }), outlines),
+    ["settings:sync"]
+  );
+});
+
+test("without a director the plan only locates the changed screens and says why", async () => {
+  const outlines = { views: { main: {}, reader: {}, "reader:selection": {}, "settings:reader": {} } };
+  const plan = composeLocatePlan({
+    files: ["internal/app/reader_native.go", "internal/app/settings_reader.go"],
+    outlines,
+    reason: "仓库没配编导用的模型密钥（UI_PREVIEW_LLM_API_KEY）",
+  });
+  assert.equal(validatePlan(plan).ok, true);
+  assert.equal(plan.director, "locate");
+  assert.match(plan.director_error, /UI_PREVIEW_LLM_API_KEY/);
+  assert.deepEqual(plan.scenes.map((s) => s.view), ["reader", "settings"]);
+  assert.equal(plan.scenes[1].pane, "reader");
+  for (const sc of plan.scenes) {
+    assert.deepEqual(sc.steps.map((st) => st.op), ["shot"]);
+    assert.match(sc.name, /现状/);
+  }
+
+  assert.equal(
+    stripPreviewBlock(`修了下划线\n\n${MARKER_START}\n### 🎬 界面预览\n旧的录屏\n${MARKER_END}\n`),
+    "修了下划线"
+  );
+
+  const none = composeLocatePlan({ files: ["docs/adr/0001.md"] });
+  assert.equal(none.ui_change, false);
+
+  const saved = {};
+  for (const k of ["UI_PREVIEW_LLM_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY"]) {
+    saved[k] = process.env[k];
+    delete process.env[k];
+  }
+  try {
+    const res = await directPlanWithMessages({ files: ["internal/app/reader_native.go"], outlines });
+    assert.equal(res.plan.director, "locate");
+    assert.match(res.plan.director_error, /没配/);
+    assert.deepEqual(res.messages, []);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v !== undefined) process.env[k] = v;
+  }
+});
+
+test("the Go test never receives the model key or GitHub token; poster filter escapes the font path", () => {
+  const env = goTestEnv(
+    { PATH: "/usr/bin", UI_PREVIEW_LLM_API_KEY: "k1", DEEPSEEK_API_KEY: "k2", OPENAI_API_KEY: "k3", GITHUB_TOKEN: "t", GH_TOKEN: "t" },
+    { GOTERO_PREVIEW_DIR: "/out" }
+  );
+  assert.deepEqual(env, { PATH: "/usr/bin", GOTERO_PREVIEW_DIR: "/out" });
+
+  assert.equal(
+    shortFailure("scene a (step 3 click): nothing on screen changed after this step: it had no effect"),
+    "scene a (step 3 click): 这一步做完画面没有变化"
+  );
+  assert.equal(shortFailure('click target "批注" not found'), 'click target "批注" not found');
+
+  const vf = posterFilter({ seconds: 16, fontFile: "C:/Fonts/Noto Sans CJK.ttc" });
+  assert.match(vf, /播放录屏 · 16 秒/);
+  assert.match(vf, /fontfile='C\\:\/Fonts/);
+  assert.match(vf, /^drawbox=.*color=black@0\.28:t=fill/);
 });
 
 test("renderPlayerHTML, renderPrBodyBlock (summary/mismatch/unseen/shots/errors) & mergePrBody", () => {
@@ -311,20 +438,53 @@ test("renderPlayerHTML, renderPrBodyBlock (summary/mismatch/unseen/shots/errors)
   assert.match(block1, /\*\*改动\*\*（按代码）/);
   assert.match(block1, /\[!WARNING\]/);
   assert.match(block1, /\[!NOTE\]/);
+  assert.match(block1, /### 🎬 界面预览/);
   assert.match(block1, /⚠️ 有 1 步没能照计划执行/);
   assert.match(block1, /https:\/\/gabyran\.github\.io\/gotero\/pr-27\/abc1234\/poster\.png/);
   assert.match(block1, /llm-director \(deepseek-chat\)/);
+  assert.match(block1, /\[运行记录\]\(https:\/\/github\.com\/Gabyran\/gotero\/actions\/runs\/1\)/);
+  assert.match(block1, /▶️ 点图打开录屏/);
+  assert.match(block1, / 8 秒 /);
+  assert.match(block1, /^#### 浏览器扩展安装向导$/m);
+  assert.match(block1, /<img src="https:\/\/gabyran\.github\.io\/gotero\/pr-27\/abc1234\/stills\/02-after\.png" width="760"/);
+  assert.ok(!/\| # \| 场景/.test(block1));
+  const detailsBodies = [...block1.matchAll(/<details>[\s\S]*?<\/details>/g)].map((m) => m[0]);
+  assert.equal(detailsBodies.length, 1);
+  assert.ok(detailsBodies.every((d) => !d.includes("<img")));
+
+  const noVideo = renderPrBodyBlock({
+    manifest: { ...manifest, video: null, director_error: "模型超时" },
+    shortSha: "abc1234",
+    pagesBaseUrl: "https://gabyran.github.io/gotero/pr-27/abc1234",
+    videoBytes: 0,
+  });
+  assert.ok(!noVideo.includes("播放录屏"));
+  assert.ok(!noVideo.includes("▶️"));
+  assert.match(noVideo, /<img src=/);
+  assert.match(noVideo, /> \*\*这次没按改动编排\*\*：模型超时。下面只是改动所在页面现在的样子，不代表改动本身。/);
+
+  const noVideoHtml = renderPlayerHTML({
+    manifest: { ...manifest, video: false },
+    prNumber: "27",
+    shortSha: "abc1234",
+    repo: "Gabyran/gotero",
+    prUrl: "",
+    videoBytes: 0,
+  });
+  assert.ok(!noVideoHtml.includes("<video"));
+  assert.match(noVideoHtml, /stills\/02-after\.png/);
+  assert.match(html, /红线是鼠标走过的轨迹/);
   assert.match(block1, new RegExp(MARKER_START));
   assert.match(block1, new RegExp(MARKER_END));
 
   const pending = renderPendingBlock({ shortSha: "abc1234", runUrl: "https://example.com/run/1" });
-  assert.match(pending, /⏳ 正在导出实时控件树并录制/);
+  assert.match(pending, /⏳ 正在录制这次提交的界面改动/);
 
   const leakBlock = renderFailureOrSkipBlock({
     manifest: { leak: true, errors: ["detected secret"] },
     shortSha: "abc1234",
   });
-  assert.match(leakBlock, /检测到敏感信息或临时路径，已全部丢弃/);
+  assert.match(leakBlock, /出现了密钥或临时路径，已全部丢弃/);
 
   const authorBody = "## 改动说明\n\n新增浏览器扩展安装向导。";
   const merged1 = mergePrBody(authorBody, block1);

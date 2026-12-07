@@ -218,6 +218,16 @@ func MergeLineRects(rects []pdfapi.Rect) []pdfapi.Rect {
 	return out
 }
 
+// UnderlineThickness returns the underline stroke thickness in pixels (or DIPs
+// when scale is logical zoom) for text line rect r.
+func UnderlineThickness(r pdfapi.Rect, scale float32) float32 {
+	if scale <= 0 {
+		scale = 1
+	}
+	pt := max(float32(1.5), min(r.H()*0.1, float32(2.6)))
+	return max(float32(1.5), pt*scale)
+}
+
 func MultiplyMarkup(dst *image.RGBA, page int, points pdfapi.Size, rotate int, scale float32, annots []Annotation, theme *pdfapi.PageTheme) int {
 	if dst == nil || scale <= 0 {
 		return 0
@@ -240,7 +250,7 @@ func MultiplyMarkup(dst *image.RGBA, page int, points pdfapi.Size, rotate int, s
 			if a.Type == TypeUnderline {
 				ax, ay := f.mapPoint(r.X0, r.Y1)
 				bx, by := f.mapPoint(r.X1, r.Y1)
-				segment(dst, ax, ay, bx, by, cr, cg, cb, dark)
+				fillUnderline(dst, ax, ay, bx, by, UnderlineThickness(r, scale), cr, cg, cb, dark)
 				painted++
 				continue
 			}
@@ -263,35 +273,38 @@ func MultiplyMarkup(dst *image.RGBA, page int, points pdfapi.Size, rotate int, s
 	return painted
 }
 
-func segment(dst *image.RGBA, x0, y0, x1, y1 float32, r, g, b uint8, dark bool) {
-	const thick = 1.6
-	dx, dy := x1-x0, y1-y0
-	steps := int(max(absF(dx), absF(dy)))
-	if steps <= 0 {
-		steps = 1
+func fillUnderline(dst *image.RGBA, x0, y0, x1, y1, thick float32, r, g, b uint8, dark bool) {
+	half := thick / 2
+	left, right := min(x0, x1), max(x0, x1)
+	top, bottom := min(y0, y1), max(y0, y1)
+	if right-left >= bottom-top {
+		top -= half
+		bottom += half
+	} else {
+		left -= half
+		right += half
 	}
-	seen := map[[2]int]bool{}
-	var pts [][2]int
-	for i := 0; i <= steps; i++ {
-		f := float32(i) / float32(steps)
-		x := x0 + dx*f
-		y := y0 + dy*f
-		for oy := float32(-thick / 2); oy <= thick/2; oy += 0.5 {
-			for ox := float32(-thick / 2); ox <= thick/2; ox += 0.5 {
-				p := [2]int{int(x + ox + 0.5), int(y + oy + 0.5)}
-				if seen[p] {
-					continue
-				}
-				seen[p] = true
-				pts = append(pts, p)
+	ux0 := int(math.Floor(float64(left) + 0.5))
+	ux1 := int(math.Floor(float64(right) + 0.5))
+	uy0 := int(math.Floor(float64(top) + 0.5))
+	uy1 := int(math.Floor(float64(bottom) + 0.5))
+	if ux1 <= ux0 {
+		ux1 = ux0 + 1
+	}
+	if uy1 <= uy0 {
+		uy1 = uy0 + 1
+	}
+	ix0 := max(ux0, dst.Rect.Min.X)
+	ix1 := min(ux1, dst.Rect.Max.X)
+	iy0 := max(uy0, dst.Rect.Min.Y)
+	iy1 := min(uy1, dst.Rect.Max.Y)
+	for y := iy0; y < iy1; y++ {
+		for x := ix0; x < ix1; x++ {
+			if dark {
+				overPixel(dst, x, y, r, g, b, 0.9)
+			} else {
+				multiplyPixel(dst, x, y, r, g, b, 1)
 			}
-		}
-	}
-	for _, p := range pts {
-		if dark {
-			overPixel(dst, p[0], p[1], r, g, b, 0.9)
-		} else {
-			multiplyPixel(dst, p[0], p[1], r, g, b, 1)
 		}
 	}
 }

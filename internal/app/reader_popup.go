@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
@@ -8,8 +10,10 @@ import (
 )
 
 const (
-	popupDefaultW = 416
-	popupDefaultH = 74
+	popupDefaultW      = 416
+	popupDefaultH      = 74
+	annotPopupDefaultW = 280
+	annotPopupDefaultH = 74
 )
 
 var iconCommentPlus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg>`))
@@ -335,7 +339,216 @@ func (r *nativeReader) addSelectionToNote() {
 }
 
 func (r *nativeReader) annotateSelection(kind string) {
-	r.addAnnotation(kind)
+	if r.addAnnotationComment(kind, "") {
+		r.focusCanvas = true
+	}
 	r.sel = nreader.Selection{}
 	r.wp3bBump()
+}
+
+func (r *nativeReader) annotPopupBounds() (float32, float32) {
+	st := sidebarUI(r)
+	w, h := st.annotPopupW, st.annotPopupH
+	if w <= 0 {
+		w = annotPopupDefaultW
+	}
+	if h <= 0 {
+		h = annotPopupDefaultH
+	}
+	return w, h
+}
+
+func (r *nativeReader) annotPopupTarget() (nreader.Annotation, ui.Rect, bool) {
+	if r.annotPopupKey == "" || r.annotPopupKey != r.active || !r.sel.Empty() || r.drag ||
+		r.textEditKey != "" || r.textDrag.active || r.noteDrag.active || r.imgResize.active || r.layout == nil {
+		return nreader.Annotation{}, ui.Rect{}, false
+	}
+	a, ok := r.annotationByKey(r.annotPopupKey)
+	if !ok || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) {
+		return nreader.Annotation{}, ui.Rect{}, false
+	}
+	if a.Page < 0 || a.Page >= len(r.layout.Pages) || len(a.Rects) == 0 {
+		return nreader.Annotation{}, ui.Rect{}, false
+	}
+	box := r.layout.Pages[a.Page]
+	dst := ui.Rect{X: box.X - r.scrollX, Y: box.Y - r.scroll, W: box.W, H: box.H}
+	var out ui.Rect
+	for i, rr := range nreader.MergeLineRects(a.Rects) {
+		dr := r.uiRect(box, dst, rr)
+		if i == 0 {
+			out = dr
+			continue
+		}
+		x0, y0 := min(out.X, dr.X), min(out.Y, dr.Y)
+		x1, y1 := max(out.X+out.W, dr.X+dr.W), max(out.Y+out.H, dr.Y+dr.H)
+		out = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+	}
+	if out.Y+out.H < 0 || out.Y > r.viewH {
+		return nreader.Annotation{}, ui.Rect{}, false
+	}
+	return a, out, true
+}
+
+func (r *nativeReader) annotPopupRect() (ui.Rect, bool) {
+	_, at, ok := r.annotPopupTarget()
+	if !ok {
+		return ui.Rect{}, false
+	}
+	pw, ph := r.annotPopupBounds()
+	x := clampF(at.X+at.W/2-pw/2, 6, max(6, r.viewW-pw-6))
+	y := at.Y + at.H + 8
+	if y+ph > r.viewH-6 {
+		y = max(6, at.Y-ph-8)
+	}
+	return ui.Rect{X: x, Y: y, W: pw, H: ph}, true
+}
+
+func (r *nativeReader) overAnnotPopup(x, y float32) bool {
+	p, ok := r.annotPopupRect()
+	return ok && x >= p.X && x < p.X+p.W && y >= p.Y && y < p.Y+p.H
+}
+
+func (r *nativeReader) annotPopup() {
+	sg := r.wp3bSigs()
+	type popKey struct {
+		key     string
+		kind    string
+		curHex  string
+		palette string
+		canEdit bool
+		hasText bool
+	}
+	ui.DynamicOn(func() popKey {
+		sg.rev.Get()
+		a, _, ok := r.annotPopupTarget()
+		if !ok {
+			return popKey{}
+		}
+		palette := r.annotColors()
+		return popKey{
+			key:     a.Key,
+			kind:    a.Type,
+			curHex:  annotColorHexOf(palette, a.Color),
+			palette: fmt.Sprint(palette),
+			canEdit: r.editable(a),
+			hasText: a.Text != "",
+		}
+	}, func(pk popKey) {
+		if pk.key == "" {
+			return
+		}
+		key := pk.key
+		pop := ui.Column().Label(tr("批注快捷操作")).Style(
+			s.Position(s.Absolute),
+			s.Dynamic(func() s.Attr {
+				sg.rev.Get()
+				rect, ok := r.annotPopupRect()
+				if !ok {
+					return s.Attr{}
+				}
+				return s.Of(s.Left(rect.X), s.Top(rect.Y))
+			}),
+			s.Radius(10), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: popupShadowCol}),
+		)
+		pop.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+			st := sidebarUI(r)
+			st.annotPopupW, st.annotPopupH = bounds.W, bounds.H
+		})
+		pop.Children(func() {
+			ui.Row().Style(s.Padding(5, 6), s.Gap(2), s.Align(s.Center)).Children(func() {
+				if pk.kind == nreader.TypeHighlight {
+					popupTextBtn("apop-to-underline", tr("转为下划线"), false, !pk.canEdit, func(ic s.Color) {
+						ui.Icon(icons.Get("underline")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() {
+						r.convertAnnotation(key, nreader.TypeUnderline)
+						r.wp3bBump()
+					})
+				} else {
+					popupTextBtn("apop-to-highlight", tr("转为高亮"), false, !pk.canEdit, func(ic s.Color) {
+						ui.Icon(icons.Get("highlighter")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() {
+						r.convertAnnotation(key, nreader.TypeHighlight)
+						r.wp3bBump()
+					})
+				}
+				popupTextBtn("apop-comment", tr("评论"), false, !pk.canEdit, func(ic s.Color) {
+					ui.Icon(iconCommentPlus).Style(s.FontSize(13), s.TextColor(ic))
+				}, func() {
+					r.sideOpen = true
+					r.sideTab = 2
+					sidebarUI(r).commentFocusKey = key
+					r.annotPopupKey = ""
+					r.wp3bBump()
+				})
+				if pk.hasText {
+					popupTextBtn("apop-copy", tr("复制"), false, false, func(ic s.Color) {
+						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() {
+						if a, ok := r.annotationByKey(key); ok {
+							r.clipboard(a.Text)
+							r.status = trf("已复制 %d 字", len([]rune(a.Text)))
+						}
+						r.annotPopupKey = ""
+						r.wp3bBump()
+					})
+				}
+				ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+				fg := s.Palette.Danger
+				var look s.Attr
+				if pk.canEdit {
+					look = hoverFade(s.Background(s.Palette.Danger.Alpha(0.12)))
+				} else {
+					fg = s.Palette.TextMuted.Alpha(0.55)
+				}
+				del := ui.ButtonBase().Key("apop-delete").Label(tr("删除批注")).Tooltip(tr("删除批注")).Disabled(!pk.canEdit).
+					Style(s.Padding(5, 8), s.Gap(5), s.Radius(6), s.Align(s.Center), look)
+				if pk.canEdit {
+					del.OnClick(func() {
+						r.annotPopupKey = ""
+						r.deleteAnnotation(key)
+						r.wp3bBump()
+					})
+				}
+				del.Children(func() {
+					ui.Icon(icons.Get("trash-2")).Style(s.FontSize(13), s.TextColor(fg))
+					ui.Text(tr("删除")).Style(s.FontSize(12), s.TextColor(fg), s.SingleLine(true))
+				})
+			})
+			ui.Divider()
+			ui.Row().Style(s.Padding(6, 10), s.Gap(7), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("颜色")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				for _, col := range r.annotColors() {
+					selected := pk.curHex == col.Value
+					var bd s.Attr
+					if selected {
+						bd = s.Of(s.BorderWidth(1.5), s.BorderColor(s.Palette.Text))
+					}
+					dot := ui.ButtonBase().Key("apop-color-"+col.Value).
+						Label(tr("批注颜色")+" "+col.Value).
+						Tooltip(annotColorShown(col.Name)).
+						Disabled(!pk.canEdit).
+						Style(s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), bd)
+					if pk.canEdit {
+						dot.OnClick(func() {
+							r.setColor(key, col.Value)
+							r.pickPen(col.Value)
+							r.wp3bBump()
+						})
+					}
+					dot.Children(func() {
+						sz := float32(16)
+						var innerBd s.Attr
+						if selected {
+							sz = 13
+						} else {
+							innerBd = s.Of(s.BorderWidth(1), s.BorderColor(s.Palette.Text.Alpha(0.16)))
+						}
+						ui.Box().Style(s.Width(sz), s.Height(sz), s.Radius(sz/2), s.Background(s.Hex(col.Value)), innerBd)
+					})
+				}
+			})
+		})
+	})
 }

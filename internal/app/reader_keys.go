@@ -116,11 +116,12 @@ func (r *nativeReader) setSpread(mode int) {
 }
 
 func (r *nativeReader) cancelAction() bool {
-	busy := !r.sel.Empty() || r.tool != toolSelect || r.active != "" || r.dragInk || r.imgSel || r.drag ||
-		r.erase.active || r.textDrag.active || r.noteDrag.active || r.imgResize.active
+	busy := !r.sel.Empty() || r.tool != toolSelect || r.active != "" || r.annotPopupKey != "" || r.dragInk || r.imgSel || r.drag ||
+		r.erase.active || r.textCreate.active || r.textDrag.active || r.noteDrag.active || r.imgResize.active
 	r.tool = toolSelect
 	r.active = ""
-	r.eraser = eraserCursor{}
+	r.annotPopupKey = ""
+	r.clearHoverCursors()
 	r.cancelGesture()
 	return busy
 }
@@ -256,9 +257,15 @@ func (r *nativeReader) applyFocus() {
 		r.focusSearch = false
 		r.searchEl.Focus()
 	}
-	if r.focusCanvas && r.canvasEls[0].Valid() {
-		r.focusCanvas = false
-		r.canvasEls[0].Focus()
+	if r.focusCanvas {
+		idx := r.activeIndex()
+		if !r.canvasEls[idx].Valid() {
+			idx = 0
+		}
+		if r.canvasEls[idx].Valid() {
+			r.focusCanvas = false
+			r.canvasEls[idx].Focus()
+		}
 	}
 }
 

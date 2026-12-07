@@ -446,3 +446,102 @@ func TestFlowDoubleAndTripleClickSelect(t *testing.T) {
 		t.Fatalf("triple click selected %q", line)
 	}
 }
+
+func TestFlowAnnotBackspaceDelete(t *testing.T) {
+	store := newFlowTestStore()
+	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
+	tt := newV1Tester(t, r.view, 1000, 700)
+	flowSettle(tt, 10)
+
+	// Create highlight from selection bar and immediately press Backspace.
+	dragAcross(tt, r.rowRects[2], r.rowRects[2], 0.05, 0.4, 0.45, 0.5)
+	flowSettle(tt, 3)
+	if err := tt.Click("标记颜色 #ffd400"); err != nil {
+		t.Fatal(err)
+	}
+	flowSettle(tt, 4)
+	if len(r.annots) != 1 {
+		t.Fatalf("annots = %d, want 1", len(r.annots))
+	}
+	key1 := r.annots[0].Key
+	tt.Key(0, ui.KeyBackspace)
+	flowSettle(tt, 3)
+	if len(r.annots) != 0 {
+		t.Fatalf("immediate backspace left %+v", r.annots)
+	}
+
+	// Undo restores it; typing in comment field must NOT delete it on Backspace.
+	tt.Key(ui.Cmd, ui.KeyZ)
+	flowSettle(tt, 3)
+	if len(r.annots) != 1 || r.annots[0].Key != key1 {
+		t.Fatalf("undo failed: %+v", r.annots)
+	}
+	if err := tt.Click("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	flowSettle(tt, 2)
+	tt.Type("xy")
+	tt.Key(0, ui.KeyBackspace)
+	flowSettle(tt, 2)
+	if len(r.annots) != 1 {
+		t.Fatalf("backspace inside comment field deleted annot")
+	}
+
+	// Clicking card header in sidebar and pressing Backspace deletes it.
+	cardBox, ok := tt.Find("批注 " + key1)
+	if !ok {
+		t.Fatalf("missing card %s", key1)
+	}
+	tt.ClickAt(ui.Point{X: cardBox.X + 10, Y: cardBox.Y + 10})
+	flowSettle(tt, 2)
+	tt.Key(0, ui.KeyBackspace)
+	flowSettle(tt, 3)
+	if len(r.annots) != 0 {
+		t.Fatalf("sidebar card backspace left %+v", r.annots)
+	}
+
+	// Restore, create a second annotation, multi-select both, Backspace asks confirmation.
+	tt.Key(ui.Cmd, ui.KeyZ)
+	flowSettle(tt, 3)
+	dragAcross(tt, r.rowRects[3], r.rowRects[3], 0.05, 0.4, 0.45, 0.5)
+	flowSettle(tt, 3)
+	if err := tt.Click("标记颜色 #5fb236"); err != nil {
+		t.Fatal(err)
+	}
+	flowSettle(tt, 4)
+	if len(r.annots) != 2 {
+		t.Fatalf("annots = %d, want 2", len(r.annots))
+	}
+	kA, kB := r.annots[0].Key, r.annots[1].Key
+	boxA, ok := tt.Find("批注 " + kA)
+	if !ok {
+		t.Fatalf("missing card %s", kA)
+	}
+	tt.Press(ui.Point{X: boxA.X + 10, Y: boxA.Y + 10}, ui.Cmd)
+	tt.Release(ui.Point{X: boxA.X + 10, Y: boxA.Y + 10})
+	flowSettle(tt, 2)
+	boxB, ok := tt.Find("批注 " + kB)
+	if !ok {
+		t.Fatalf("missing card %s", kB)
+	}
+	tt.Press(ui.Point{X: boxB.X + 10, Y: boxB.Y + 10}, ui.Cmd)
+	tt.Release(ui.Point{X: boxB.X + 10, Y: boxB.Y + 10})
+	flowSettle(tt, 2)
+	tt.Key(0, ui.KeyBackspace)
+	flowSettle(tt, 2)
+	if !tt.HasText("确定要删除选中的批注吗？") {
+		t.Fatalf("expected confirm dialog on multi-select backspace, texts=%v", tt.Texts())
+	}
+	if err := tt.Click("删除"); err != nil {
+		t.Fatal(err)
+	}
+	flowSettle(tt, 3)
+	if len(r.annots) != 0 {
+		t.Fatalf("confirm multi-delete left %+v", r.annots)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	flowSettle(tt, 3)
+	if len(r.annots) != 2 {
+		t.Fatalf("single Cmd+Z did not restore both annots: len=%d", len(r.annots))
+	}
+}

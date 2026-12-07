@@ -305,8 +305,14 @@ func (r *flowReader) sidebar() {
 		ui.Show(func() bool { return sg.sideTab.Get() == 1 }, func() {
 			r.flowAnnotFilterBar()
 		})
-		ui.ScrollView().Style(s.Grow(1), s.Padding(8), s.Gap(6)).Children(func() {
+		ui.ScrollView().Focusable().TabStop(false).FocusRing(false).Ref(&r.sideEl).Style(s.Grow(1), s.Padding(8), s.Gap(6)).Children(func() {
 			ui.Show(func() bool { return sg.sideTab.Get() == 1 }, r.annotList, r.tocList)
+		}).OnKey(func(k ui.KeyEvent) bool {
+			if r.sideTab != 1 || !flowDeleteKey(k) {
+				return false
+			}
+			r.deleteSelectedAnnots()
+			return true
 		})
 	})
 }
@@ -499,8 +505,19 @@ func (r *flowReader) body(root ui.Element) {
 		}
 
 		el := ui.ScrollView().Style(s.Grow(1), s.SelectionColor(s.Transparent)).
-			TrackScroll(r.scrollState()).Selectable().Label("正文")
+			TrackScroll(r.scrollState()).Focusable().FocusRing(false).Selectable().Label("正文")
 		r.listEl = el
+		if r.focusBody {
+			r.focusBody = false
+			el.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		}
+		el.OnKey(func(k ui.KeyEvent) bool {
+			if !flowDeleteKey(k) {
+				return false
+			}
+			r.deleteSelectedAnnots()
+			return true
+		})
 		r.attachBodySelection(root, el)
 
 		all := r.layout == nil

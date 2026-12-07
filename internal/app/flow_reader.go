@@ -302,6 +302,7 @@ type flowReader struct {
 
 	scroll         *ui.ScrollState
 	listEl         ui.Element
+	sideEl         ui.Element
 	listRect       ui.Rect
 	rowRects       map[int]ui.Rect
 	rowEls         map[int]ui.Element
@@ -344,6 +345,7 @@ type flowReader struct {
 	matchCase    bool
 	wholeWords   bool
 	focusSearch  bool
+	focusBody    bool
 	searchEl     *ui.TextInputElement
 	searchCache  map[flowSearchKey]map[int][]flowHit
 	findFirst    bool

@@ -592,17 +592,27 @@ func (r *flowReader) blockPieces(ch *flowChapter, i int, b flowdoc.Block, fg s.C
 				if sp.Text == "" {
 					continue
 				}
-				meta := r.spanSpec(ch, b, sp, fg)
-				out := meta.toSpan(sp.Text)
-				pieces = append(pieces, flowPiece{
-					spans:  []ui.Span{out},
-					metas:  []flowSpanMeta{meta},
-					text:   out.Text,
-					size:   meta.size,
-					italic: meta.italic,
-					color:  meta.color,
-				})
-				runes += len([]rune(out.Text))
+				base := r.spanSpec(ch, b, sp, fg)
+				segs := splitMarked(sp.Text, sp.Start, sp.Start+utf16LenString(sp.Text), marks, selFrom, selTo, hasSel)
+				for _, seg := range segs {
+					meta := r.decorateMeta(base, marks, seg.start, seg.end)
+					if hasSel && seg.end > selFrom && seg.start < selTo {
+						meta.bg = r.selectionColor
+						meta.hasBG = true
+						meta.radius = 2
+					}
+					out := meta.toSpan(seg.text)
+					pieces = append(pieces, flowPiece{
+						spans:  []ui.Span{out},
+						metas:  []flowSpanMeta{meta},
+						text:   out.Text,
+						size:   meta.size,
+						italic: meta.italic,
+						color:  meta.color,
+						href:   sp.Href,
+					})
+					runes += len([]rune(out.Text))
+				}
 			}
 		}
 	}
@@ -803,17 +813,23 @@ func (r *flowReader) textElementRTL(align s.Alignment, lineHeight float32, rtl b
 			for _, p := range pieces {
 				if p.href != "" {
 					p := p
-					attrs := []s.Attr{
-						s.FontSize(p.size),
-						s.Font(flowSerif),
-						s.TextColor(p.color),
-						s.Underline(true),
-						s.Cursor(s.CursorPointer),
+					var link ui.Element
+					if len(p.spans) > 0 {
+						link = ui.Spans(p.spans).Style(s.Cursor(s.CursorPointer))
+					} else {
+						attrs := []s.Attr{
+							s.FontSize(p.size),
+							s.Font(flowSerif),
+							s.TextColor(p.color),
+							s.Underline(true),
+							s.Cursor(s.CursorPointer),
+						}
+						if p.italic {
+							attrs = append(attrs, s.Italic(true))
+						}
+						link = ui.Text(p.text).Style(attrs...)
 					}
-					if p.italic {
-						attrs = append(attrs, s.Italic(true))
-					}
-					link := ui.Text(p.text).Style(attrs...).Tooltip(p.href).OnClick(func() {
+					link.Tooltip(p.href).OnClick(func() {
 						r.followLink(p.href)
 					})
 					if p.footnote {

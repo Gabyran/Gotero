@@ -148,3 +148,55 @@ func TestMultiplyMarkupCoversWordGapsForHighlightAndUnderline(t *testing.T) {
 		}
 	}
 }
+
+func TestMultiplyMarkupUnderlineScalesWithZoomAndClipsToTile(t *testing.T) {
+	annot := []Annotation{{
+		Type:  TypeUnderline,
+		Color: "#ff6666",
+		Page:  0,
+		Rects: []pdfapi.Rect{{X0: 20, Y0: 20, X1: 100, Y1: 36}},
+	}}
+	countPaintedRows := func(scale float32) int {
+		w, h := int(160*scale), int(60*scale)
+		img := filledPage(w, h, color.RGBA{255, 255, 255, 255}, color.RGBA{255, 255, 255, 255})
+		MultiplyMarkup(img, 0, pdfapi.Size{W: 160, H: 60}, 0, scale, annot, nil)
+		// Top and mid rows of the text rect must stay white (underline only at bottom).
+		for _, py := range []float32{20, 28} {
+			if c := img.RGBAAt(int(60*scale), int(py*scale)); c.R != 255 || c.G != 255 || c.B != 255 {
+				t.Fatalf("scale=%v painted non-bottom row y=%v: %+v", scale, py, c)
+			}
+		}
+		rows := 0
+		x := int(60 * scale)
+		for y := 0; y < h; y++ {
+			if c := img.RGBAAt(x, y); c.R != 255 || c.G != 255 || c.B != 255 {
+				rows++
+			}
+		}
+		return rows
+	}
+
+	rows1 := countPaintedRows(1)
+	rows2 := countPaintedRows(2)
+	rows4 := countPaintedRows(4)
+	if rows1 < 1 || rows2 <= rows1 || rows4 <= rows2 {
+		t.Fatalf("underline thickness did not scale with zoom: scale1=%dpx scale2=%dpx scale4=%dpx", rows1, rows2, rows4)
+	}
+
+	// Off-tile underline must not paint spurious edge pixels into a disjoint tile.
+	tile := image.NewRGBA(image.Rect(200, 0, 300, 120))
+	for y := tile.Rect.Min.Y; y < tile.Rect.Max.Y; y++ {
+		for x := tile.Rect.Min.X; x < tile.Rect.Max.X; x++ {
+			tile.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+		}
+	}
+	MultiplyMarkup(tile, 0, pdfapi.Size{W: 160, H: 60}, 0, 1, annot, nil)
+	for y := tile.Rect.Min.Y; y < tile.Rect.Max.Y; y++ {
+		for x := tile.Rect.Min.X; x < tile.Rect.Max.X; x++ {
+			if c := tile.RGBAAt(x, y); c.R != 255 || c.G != 255 || c.B != 255 {
+				t.Fatalf("disjoint tile painted at (%d,%d): %+v", x, y, c)
+			}
+		}
+	}
+}
+
