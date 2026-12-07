@@ -392,7 +392,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 
 func (a *App) wp2bOpenInBrowser(u string) {
 	a.openInBrowser(u)
-	if len(sectionIcons) == 0 {
+	if len(condDefs()) == 0 {
 		a.openExternalURL(u)
 	}
 }

@@ -303,7 +303,7 @@ func (a *App) wp2bOpenNativeDocument(key string) (pdfapi.Document, func(), error
 
 func (a *App) wp2bOpenAttachment(attID int64, ct string) {
 	a.openAttachment(attID, ct)
-	if len(sectionIcons) > 0 {
+	if len(readerThemeDefs) > 0 {
 		return
 	}
 	if (ct == "application/pdf" || ct == "application/caj") && a.openNative != nil {

@@ -95,7 +95,7 @@ func (a *App) relatedRow(r store.Row) {
 				Label(title).
 				OnClick(func() {
 					a.revealItem(r.ID)
-					if len(sectionIcons) == 0 {
+					if len(condDefs()) == 0 {
 						a.showInLibraryResolved(r.ID)
 					}
 				}).

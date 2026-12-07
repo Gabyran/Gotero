@@ -203,6 +203,7 @@ func wp2bShownTitles(a *App) []string {
 	for i, r := range rows {
 		out[i] = r.Title
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -265,7 +266,7 @@ func wp2bSearchApp(t *testing.T) (*App, string) {
 }
 
 func wp2bHarnessItemMenu(a *App, m *ui.Menu, id int64) {
-	if len(sectionIcons) > 0 {
+	if len(sectionIcons) > 0 && len(condDefs()) > 0 {
 		a.itemMenu(m, id)
 		return
 	}
@@ -543,6 +544,7 @@ func wp2bHarnessView(a *App) {
 				ui.Box().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill)).Children(a.detailPane)
 			})
 		})
+		a.libDialogs()
 		a.changeParentDialog()
 		a.tagselDialogs()
 		a.exportMDToast()

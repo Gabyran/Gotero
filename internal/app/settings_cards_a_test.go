@@ -35,12 +35,12 @@ func TestWP12GeneralPaneCardsAndSwitch(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleSwitch, "基于关键词和主题词自动为条目添加标签"); !ok {
 		t.Fatal("expected RoleSwitch for automaticTags")
 	}
-	before := a.st.PrefBool(prefAutomaticTags, false)
+	before := a.automaticTags()
 	if err := tt.Click("基于关键词和主题词自动为条目添加标签"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.st.PrefBool(prefAutomaticTags, false) == before {
+	if a.automaticTags() == before {
 		t.Fatalf("automaticTags did not toggle from %v", before)
 	}
 }

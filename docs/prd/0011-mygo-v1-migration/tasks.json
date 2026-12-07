@@ -49,7 +49,7 @@
       "id": "WP-2a",
       "title": "主窗口核心：view_main、文库表格/列渲染、左栏导航树、工具栏、搜索栏、主菜单栏与合并视图",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-1"
@@ -146,7 +146,7 @@
       "id": "WP-2b",
       "title": "右侧详情栏与条目操作：view_detail、字段编辑/补全、附件/标签/反链/预览面板与快捷菜单",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -256,7 +256,7 @@
       "id": "WP-2c",
       "title": "核心设置窗与通用页：settings 窗口、数据目录/快捷键/MCP/阅读器/样式/内置插件页",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -334,7 +334,7 @@
       "id": "WP-2d",
       "title": "扩展设置与后台任务面板：AI/OCR/PDF2ZH/期刊分区/引文/热力图/批注色板/AutoBib/WebDAV",
       "wave": 2,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -409,7 +409,7 @@
       "id": "WP-3a",
       "title": "原生 PDF 阅读器核心：画布/瓦片/分页/缩放/深色/主题/分屏/查找/历史/快捷键/大纲/侧栏",
       "wave": 3,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-2a",
@@ -503,7 +503,7 @@
       "id": "WP-3b",
       "title": "原生 PDF 批注生态、阅读标签页组与 AI 侧栏：批注/墨迹/橡皮擦/便签/标签管理/reader_ai",
       "wave": 3,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-2a",
@@ -595,7 +595,7 @@
       "id": "WP-3c",
       "title": "重排阅读器（Flow Reader）：全套排版/选区/批注/查找与手工修复 flow_view.go:667",
       "wave": 3,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a"
@@ -652,7 +652,7 @@
       "id": "WP-3d",
       "title": "双语阅读器、划词翻译、生词本与术语库：bilingual / langtr / vocab / termbase",
       "wave": 3,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a",
@@ -709,7 +709,7 @@
       "id": "WP-4a",
       "title": "笔记编辑器、笔记中心、知识图谱、矩阵对比与 XPI 插件视图渲染",
       "wave": 4,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-2a",
@@ -792,7 +792,7 @@
       "id": "WP-4b",
       "title": "全套功能弹窗与工具窗口：导入/导出/附件/迁移/高搜/书目/打印/RTF/关于/调试窗",
       "wave": 4,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a",
@@ -904,7 +904,7 @@
       "id": "WP-4c",
       "title": "Word 集成弹窗集群与浏览器抓取扩展弹窗/服务",
       "wave": 4,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a",
