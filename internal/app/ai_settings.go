@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,9 +6,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
 	"gotero/internal/aiicons"
@@ -25,26 +26,37 @@ type aiSvcTest struct {
 }
 
 type aiSvcForm struct {
-	id, name, base, models, key string
-	proto                       int
-	hasKey                      bool
-	autoName                    string
-	icon                        string
-	iconBusy                    bool
-	iconMsg                     string
+	id       string
+	autoName string
+	name     *ui.Signal[string]
+	base     *ui.Signal[string]
+	models   *ui.Signal[string]
+	key      *ui.Signal[string]
+	proto    *ui.Signal[int]
+	hasKey   *ui.Signal[bool]
+	icon     *ui.Signal[string]
+	iconBusy *ui.Signal[bool]
+	iconMsg  *ui.Signal[string]
 }
 
 type aiSettingsState struct {
-	open   string
+	once   sync.Once
+	open   *ui.Signal[string]
+	adding *ui.Signal[bool]
+	model  *ui.Signal[string]
+	rev    *ui.Signal[int]
+	ids    *ui.Signal[[]string]
 	form   aiSvcForm
-	adding bool
 	tests  map[string]*aiSvcTest
-	model  string
 
 	imp aiImportState
 }
 
 type aiImportState struct {
+	once      sync.Once
+	openSig   *ui.Signal[bool]
+	loadSig   *ui.Signal[bool]
+	rev       *ui.Signal[int]
 	open      bool
 	loading   bool
 	srcs      []importer.ExternalAISource
@@ -52,6 +64,57 @@ type aiImportState struct {
 	msg       string
 	onDone    func(n int)
 	detectSeq int
+}
+
+func (im *aiImportState) init() {
+	im.once.Do(func() {
+		im.openSig = ui.NewSignal(im.open)
+		im.loadSig = ui.NewSignal(im.loading)
+		im.rev = ui.NewSignal(0)
+		if im.picked == nil {
+			im.picked = map[string]bool{}
+		}
+	})
+}
+
+func (im *aiImportState) setOpen(v bool) {
+	im.init()
+	im.open = v
+	im.openSig.Set(v)
+}
+
+func (im *aiImportState) setLoading(v bool) {
+	im.init()
+	im.loading = v
+	im.loadSig.Set(v)
+}
+
+func (st *aiSettingsState) init() {
+	st.once.Do(func() {
+		st.open = ui.NewSignal("")
+		st.adding = ui.NewSignal(false)
+		st.model = ui.NewSignal("")
+		st.rev = ui.NewSignal(0)
+		st.ids = ui.NewSignalFunc([]string(nil), slices.Equal)
+		st.tests = map[string]*aiSvcTest{}
+		st.form = aiSvcForm{
+			name:     ui.NewSignal(""),
+			base:     ui.NewSignal(""),
+			models:   ui.NewSignal(""),
+			key:      ui.NewSignal(""),
+			proto:    ui.NewSignal(0),
+			hasKey:   ui.NewSignal(false),
+			icon:     ui.NewSignal(""),
+			iconBusy: ui.NewSignal(false),
+			iconMsg:  ui.NewSignal(""),
+		}
+	})
+	st.imp.init()
+}
+
+func (a *App) aiState() *aiSettingsState {
+	a.aiSet.init()
+	return &a.aiSet
 }
 
 var aiProtoLabels = []string{"对话接口", "Responses 接口", "Claude 格式"}
@@ -71,7 +134,6 @@ func aiProtoName(p aichat.Protocol) string { return tr(aiProtoLabels[aiProtoInde
 func (a *App) openAISettings() {
 	a.set.pane = paneAI
 	a.openSettingsFn()
-	a.invalidate()
 }
 
 func (a *App) aiProviders() []aichat.Provider {
@@ -79,6 +141,15 @@ func (a *App) aiProviders() []aichat.Provider {
 		return nil
 	}
 	return aichat.ParseProviders(a.st.Pref(aichat.PrefProviders, ""))
+}
+
+func (a *App) aiProviderByID(id string) (aichat.Provider, bool) {
+	for _, p := range a.aiProviders() {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return aichat.Provider{}, false
 }
 
 func (a *App) aiSaveProviders(ps []aichat.Provider) {
@@ -94,6 +165,7 @@ func (a *App) aiSaveProviders(ps []aichat.Provider) {
 	if _, _, ok := aichat.Resolve(ps, a.st.Pref(aichat.PrefDefault, "")); !ok {
 		a.st.SetPref(aichat.PrefDefault, "")
 	}
+	bumpRev(a.aiState().rev)
 }
 
 func aiSvcHost(base string) string {
@@ -145,11 +217,40 @@ func aiNameFromBase(base string) string {
 }
 
 func (f *aiSvcForm) syncName() {
-	auto := aiNameFromBase(f.base)
-	if strings.TrimSpace(f.name) == "" || f.name == f.autoName {
-		f.name = auto
+	auto := aiNameFromBase(f.base.Peek())
+	curName := f.name.Peek()
+	if strings.TrimSpace(curName) == "" || curName == f.autoName {
+		f.name.Set(auto)
 	}
 	f.autoName = auto
+}
+
+func (f *aiSvcForm) reset(p *aichat.Provider) {
+	if p == nil {
+		f.id = ""
+		f.autoName = ""
+		f.name.Set("")
+		f.base.Set("")
+		f.models.Set("")
+		f.key.Set("")
+		f.proto.Set(0)
+		f.hasKey.Set(false)
+		f.icon.Set("")
+		f.iconBusy.Set(false)
+		f.iconMsg.Set("")
+		return
+	}
+	f.id = p.ID
+	f.autoName = aiNameFromBase(p.BaseURL)
+	f.name.Set(aiSvcTitle(*p))
+	f.base.Set(p.BaseURL)
+	f.models.Set(strings.Join(p.Models, ", "))
+	f.key.Set("")
+	f.proto.Set(aiProtoIndex(p.Protocol))
+	f.hasKey.Set(strings.TrimSpace(p.Key) != "")
+	f.icon.Set(p.Icon)
+	f.iconBusy.Set(false)
+	f.iconMsg.Set("")
 }
 
 func aiIsLocal(base string) bool {
@@ -161,84 +262,99 @@ func aiIsLocal(base string) bool {
 	return h == "127.0.0.1" || h == "localhost" || h == "::1"
 }
 
-func aiProviderIcon(c *ui.Context, p aichat.Provider, size float32) {
-	if !aiicons.Show(c, aiGroupIcon(p), size) {
-		ui.Box(c).Size(size, size).Shrink(0)
+func aiProviderIcon(p aichat.Provider, size float32) {
+	if !aiicons.Show(aiGroupIcon(p), size) {
+		ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true))
 	}
 }
 
-func (a *App) settingsAI(c *ui.Context) {
-	t := c.Theme()
-	s := &a.aiSet
-	if s.tests == nil {
-		s.tests = map[string]*aiSvcTest{}
-	}
-	ps := a.aiProviders()
-	if !a.aiOn() {
-		return
-	}
+func (a *App) settingsAI() {
+	st := a.aiState()
+	sg := a.sig()
 
-	if len(ps) > 0 {
-		a.settingsCap(c, tr("默认模型"), nil)
-		a.settingsCard(c, func() {
-			a.settingsRow(c, tr("新对话用哪个模型"), tr("在问答栏里随时可以换"), func() {
-				a.aiDefaultSelect(c, ps)
-			})
-		})
-	}
-
-	a.settingsCap(c, tr("模型服务"), func() {
-		if len(ps) > 0 {
-			ui.Text(c, fmt.Sprintf(tr("%d 个"), len(ps))).FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
-		}
-		if ui.Button(c.Key("ai.import"), tr("从其他工具导入…")).Clicked() {
-			a.aiOpenImport(nil)
-		}
-	})
-	a.settingsCard(c, func() {
-		def, _, _ := aichat.Resolve(ps, a.st.Pref(aichat.PrefDefault, ""))
+	ui.Watch(func() int { return sg.prefsRev.Get() + st.rev.Get() }, func(int, int) {
+		ps := a.aiProviders()
+		ids := make([]string, len(ps))
 		for i, p := range ps {
-			if i > 0 {
-				a.settingsRowSep(c)
-			}
-			a.aiSvcRow(c, p, p.ID == def.ID)
-			if s.open == p.ID && !s.adding {
-				a.aiSvcEditor(c, false)
-			}
+			ids[i] = p.ID
 		}
-		if len(ps) > 0 {
-			a.settingsRowSep(c)
-		}
-		if s.adding {
-			a.aiSvcEditor(c, true)
-		} else {
-			ui.Row(c).FillWidth().Padding(6, 8).Children(func() {
-				b := ui.ButtonBase(c.Key("ai.add")).Height(28).Padding(0, 8).Radius(6).Gap(5).AlignItems(ui.Center).Label(tr("添加服务"))
-				hovered := b.Hovered()
-				if hovered {
-					b.Background(t.SurfaceHover)
-				}
-				hoverFade(b, hovered)
-				b.Children(func() {
-					ui.Icon(c, icons.Get("plus")).FontSize(14).TextColor(t.TextMuted)
-					ui.Text(c, tr("添加服务")).FontSize(12.5)
-				})
-				if b.Clicked() {
-					s.adding = true
-					s.open = ""
-					s.form = aiSvcForm{}
-				}
-			})
-		}
+		st.ids.Set(ids)
+		_, _, curModel := a.aiDefaultOptions(ps)
+		st.model.Set(curModel)
 	})
-	ui.Text(c, tr("从 LLM for Zotero 和 Awesome GPT 搬来的配置都在这里。密钥不会显示出来。")).FontSize(12).LineHeight(1.42).TextColor(t.TextMuted).Padding(10, 2)
-	a.aiImportDialog(c)
+
+	ui.Show(func() bool {
+		sg.prefsRev.Get()
+		st.rev.Get()
+		return a.st == nil || a.st.PrefBool(prefAIOn, true)
+	}, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Show(func() bool { return len(st.ids.Get()) > 0 }, func() {
+				a.settingsCap(tr("默认模型"), nil)
+				a.settingsCard(func() {
+					a.settingsRow(tr("新对话用哪个模型"), tr("在问答栏里随时可以换"), func() {
+						a.aiDefaultSelect()
+					})
+				})
+			})
+
+			a.settingsCap(tr("模型服务"), func() {
+				ui.Show(func() bool { return len(st.ids.Get()) > 0 }, func() {
+					ui.Text(func() string {
+						return fmt.Sprintf(tr("%d 个"), len(st.ids.Get()))
+					}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"))
+				})
+				ui.Button(tr("从其他工具导入…")).OnClick(func() {
+					a.aiOpenImport(nil)
+				})
+			})
+
+			a.settingsCard(func() {
+				ui.For(st.ids, func(id string) string { return id }, func(id string) {
+					ui.Show(func() bool {
+						ids := st.ids.Get()
+						return len(ids) > 0 && ids[0] != id
+					}, func() {
+						a.settingsRowSep()
+					})
+					a.aiSvcRow(id)
+					ui.Show(func() bool { return st.open.Get() == id && !st.adding.Get() }, func() {
+						a.aiSvcEditor(false)
+					})
+				})
+				ui.Show(func() bool { return len(st.ids.Get()) > 0 }, func() {
+					a.settingsRowSep()
+				})
+				ui.Show(st.adding, func() {
+					a.aiSvcEditor(true)
+				}, func() {
+					ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8)).Children(func() {
+						ui.ButtonBase().Style(
+							s.Height(28), s.Padding(0, 8), s.Radius(6), s.Gap(5), s.Align(s.Center),
+							hoverFade(s.Background(s.Palette.SurfaceHover)),
+						).Label(tr("添加服务")).OnClick(func() {
+							st.adding.Set(true)
+							st.open.Set("")
+							st.form.reset(nil)
+						}).Children(func() {
+							ui.Icon(icons.Get("plus")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+							ui.Text(tr("添加服务")).Style(s.FontSize(12.5))
+						})
+					})
+				})
+			})
+
+			ui.Text(tr("从 LLM for Zotero 和 Awesome GPT 搬来的配置都在这里。密钥不会显示出来。")).
+				Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Padding(10, 2))
+			a.aiImportDialog()
+		})
+	})
 }
 
-func (a *App) aiDefaultSelect(c *ui.Context, ps []aichat.Provider) {
-	var labels []string
-	var sels []string
-	cur := ""
+func (a *App) aiDefaultOptions(ps []aichat.Provider) (labels, sels []string, cur string) {
+	if a.st == nil {
+		return nil, nil, ""
+	}
 	p0, m0, _ := aichat.Resolve(ps, a.st.Pref(aichat.PrefDefault, ""))
 	for _, p := range ps {
 		if !p.Usable() {
@@ -253,109 +369,187 @@ func (a *App) aiDefaultSelect(c *ui.Context, ps []aichat.Provider) {
 			}
 		}
 	}
-	if len(labels) == 0 {
-		ui.Text(c, tr("还没有能用的服务")).FontSize(12).TextColor(c.Theme().TextMuted)
-		return
-	}
-	a.aiSet.model = cur
-	if marginSelect(c.Key("ai.default"), &a.aiSet.model, labels).Label(tr("新对话用哪个模型")).MinWidth(236).Changed() {
-		for i, l := range labels {
-			if l == a.aiSet.model {
-				a.st.SetPref(aichat.PrefDefault, sels[i])
+	return labels, sels, cur
+}
+
+func (a *App) aiDefaultSelect() {
+	st := a.aiState()
+	hasUsable := func() bool {
+		st.rev.Get()
+		a.sig().prefsRev.Get()
+		for _, p := range a.aiProviders() {
+			if p.Usable() {
+				return true
 			}
 		}
+		return false
 	}
-}
-
-func (a *App) aiSvcStatus(c *ui.Context, p aichat.Provider) {
-	t := c.Theme()
-	dot, text := t.TextMuted.Alpha(0.5), tr("未测试")
-	if tst := a.aiSet.tests[p.ID]; tst != nil && !tst.busy {
-		if tst.ok {
-			dot, text = t.Success, tr("可用")
-		} else {
-			dot, text = t.Danger, tr("连不上")
-		}
-	} else if strings.TrimSpace(p.Key) == "" && !aiIsLocal(p.BaseURL) {
-		dot, text = t.Warning, tr("缺密钥")
-	} else if !p.Usable() {
-		dot, text = t.Warning, tr("缺模型名")
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(7, 7).Radius(4).Background(dot)
-		ui.Text(c, text).FontSize(12).TextColor(t.TextMuted)
-	})
-}
-
-func (a *App) aiSvcRow(c *ui.Context, p aichat.Provider, isDefault bool) {
-	t := c.Theme()
-	s := &a.aiSet
-	open := s.open == p.ID && !s.adding
-	row := ui.ButtonBase(c.Key("ai.svc."+p.ID)).FillWidth().Padding(9, 14).MinHeight(48).Gap(10).AlignItems(ui.Center).Label(aiSvcTitle(p))
-	if row.Hovered() && !open {
-		row.Background(t.SurfaceHover)
-	}
-	row.Children(func() {
-		aiProviderIcon(c, p, 18)
-		ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, aiSvcTitle(p)).FontSize(settingsRowLabel).SingleLine().Shrink(1)
-				if isDefault {
-					ui.Text(c, tr("默认")).FontSize(10.5).TextColor(t.Accent).Background(t.Accent.Alpha(0.1)).Padding(0, 5).Radius(4)
+	ui.Show(hasUsable, func() {
+		marginSelect(st.model, func() []string {
+			labels, _, _ := a.aiDefaultOptions(a.aiProviders())
+			return labels
+		}).Style(s.MinWidth(236)).Label(tr("新对话用哪个模型")).OnChange(func() {
+			labels, sels, _ := a.aiDefaultOptions(a.aiProviders())
+			chosen := st.model.Peek()
+			for i, l := range labels {
+				if l == chosen {
+					a.st.SetPref(aichat.PrefDefault, sels[i])
+					break
 				}
-			})
-			ui.Text(c, aiSvcHost(p.BaseURL)+" · "+aiProtoName(p.Protocol)+" · "+fmt.Sprintf(tr("%d 个模型"), len(p.Models))).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
+			}
 		})
-		a.aiSvcStatus(c, p)
-		chev := "chevron-right"
-		if open {
-			chev = "chevron-down"
-		}
-		ui.Icon(c, icons.Get(chev)).FontSize(16).TextColor(t.TextMuted)
+	}, func() {
+		ui.Text(tr("还没有能用的服务")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
-	if row.Clicked() {
-		if open {
-			s.open = ""
+}
+
+func (a *App) aiSvcStatus(id string) {
+	st := a.aiState()
+	statusInfo := func() (s.Color, string) {
+		st.rev.Get()
+		p, ok := a.aiProviderByID(id)
+		if !ok {
+			return s.Palette.TextMuted.Alpha(0.5), ""
+		}
+		if tst := st.tests[p.ID]; tst != nil && !tst.busy {
+			if tst.ok {
+				return s.Palette.Success, tr("可用")
+			}
+			return s.Palette.Danger, tr("连不上")
+		}
+		if strings.TrimSpace(p.Key) == "" && !aiIsLocal(p.BaseURL) {
+			return s.Palette.Warning, tr("缺密钥")
+		}
+		if !p.Usable() {
+			return s.Palette.Warning, tr("缺模型名")
+		}
+		return s.Palette.TextMuted.Alpha(0.5), tr("未测试")
+	}
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4),
+			s.Background(func() s.Color { c, _ := statusInfo(); return c }))
+		ui.Text(func() string { _, text := statusInfo(); return text }).
+			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
+func (a *App) aiSvcRow(id string) {
+	st := a.aiState()
+	sg := a.sig()
+	open := func() bool { return st.open.Get() == id && !st.adding.Get() }
+	isDefault := func() bool {
+		st.rev.Get()
+		sg.prefsRev.Get()
+		ps := a.aiProviders()
+		def, _, _ := aichat.Resolve(ps, a.st.Pref(aichat.PrefDefault, ""))
+		return def.ID == id
+	}
+	getP := func() (aichat.Provider, bool) {
+		st.rev.Get()
+		return a.aiProviderByID(id)
+	}
+
+	ui.ButtonBase().Style(
+		s.Width(s.Fill), s.Padding(9, 14), s.MinHeight(48), s.Gap(10), s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			if !open() {
+				return s.Hover(s.Background(s.Palette.SurfaceHover))
+			}
+			return s.Attr{}
+		}),
+	).Label(func() string {
+		if p, ok := getP(); ok {
+			return aiSvcTitle(p)
+		}
+		return id
+	}).OnClick(func() {
+		if st.open.Peek() == id && !st.adding.Peek() {
+			st.open.Set("")
 			return
 		}
-		s.adding = false
-		s.open = p.ID
-		s.form = aiSvcForm{id: p.ID, name: aiSvcTitle(p), base: p.BaseURL, models: strings.Join(p.Models, ", "), proto: aiProtoIndex(p.Protocol), hasKey: strings.TrimSpace(p.Key) != "", autoName: aiNameFromBase(p.BaseURL), icon: p.Icon}
-	}
-}
-
-func aiFormField(c *ui.Context, label string, body func(), hint string) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
-		ui.Text(c, label).FontSize(12.5).TextColor(t.TextMuted).Width(64).Margin(6, 0, 0, 0).Shrink(0)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			body()
-			if hint != "" {
-				ui.Text(c, hint).FontSize(11.5).LineHeight(1.4).TextColor(t.TextMuted)
+		p, ok := a.aiProviderByID(id)
+		if !ok {
+			return
+		}
+		st.adding.Set(false)
+		st.open.Set(p.ID)
+		st.form.reset(&p)
+	}).Children(func() {
+		ui.Dynamic(func() {
+			if p, ok := getP(); ok {
+				aiProviderIcon(p, 18)
 			}
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(func() string {
+					if p, ok := getP(); ok {
+						return aiSvcTitle(p)
+					}
+					return ""
+				}).Style(s.FontSize(settingsRowLabel), s.SingleLine(true), s.Shrink(1))
+				ui.Show(isDefault, func() {
+					ui.Text(tr("默认")).Style(
+						s.FontSize(10.5), s.TextColor(s.Palette.Accent),
+						s.Background(s.Palette.Accent.Alpha(0.1)), s.Padding(0, 5), s.Radius(4),
+					)
+				})
+			})
+			ui.Text(func() string {
+				if p, ok := getP(); ok {
+					return aiSvcHost(p.BaseURL) + " · " + aiProtoName(p.Protocol) + " · " + fmt.Sprintf(tr("%d 个模型"), len(p.Models))
+				}
+				return ""
+			}).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		})
+		a.aiSvcStatus(id)
+		ui.Dynamic(func() {
+			chev := "chevron-right"
+			if open() {
+				chev = "chevron-down"
+			}
+			ui.Icon(icons.Get(chev)).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
 
-func (f aiSvcForm) provider(old aichat.Provider) aichat.Provider {
+func aiFormField[H ui.StringValue](label string, body func(), hint H) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
+		ui.Text(label).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Width(64), s.Margin(6, 0, 0, 0), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			body()
+			ui.Text(hint).Style(s.FontSize(11.5), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
+		})
+	})
+}
+
+func (f aiSvcForm) buildProvider(old aichat.Provider, name, base, models, key, icon string, proto int) aichat.Provider {
 	p := old
-	p.Name = strings.TrimSpace(f.name)
+	p.Name = strings.TrimSpace(name)
 	if p.Name == "" {
-		p.Name = aiNameFromBase(f.base)
+		p.Name = aiNameFromBase(base)
 	}
-	p.BaseURL = strings.TrimRight(strings.TrimSpace(f.base), "/")
-	p.Protocol = aiProtos[f.proto]
+	p.BaseURL = strings.TrimRight(strings.TrimSpace(base), "/")
+	p.Protocol = aiProtos[proto]
 	p.Models = nil
-	for _, m := range strings.FieldsFunc(f.models, func(r rune) bool { return r == ',' || r == '，' || r == '\n' || r == ' ' }) {
+	for _, m := range strings.FieldsFunc(models, func(r rune) bool { return r == ',' || r == '，' || r == '\n' || r == ' ' }) {
 		if m = strings.TrimSpace(m); m != "" {
 			p.Models = append(p.Models, m)
 		}
 	}
-	if k := strings.TrimSpace(f.key); k != "" {
+	if k := strings.TrimSpace(key); k != "" {
 		p.Key = k
 	}
-	p.Icon = f.icon
+	p.Icon = icon
 	return p
+}
+
+func (f aiSvcForm) provider(old aichat.Provider) aichat.Provider {
+	return f.buildProvider(old, f.name.Peek(), f.base.Peek(), f.models.Peek(), f.key.Peek(), f.icon.Peek(), f.proto.Peek())
+}
+
+func (f aiSvcForm) providerRead(old aichat.Provider) aichat.Provider {
+	return f.buildProvider(old, f.name.Get(), f.base.Get(), f.models.Get(), f.key.Peek(), f.icon.Get(), f.proto.Get())
 }
 
 func aiNewProviderID(ps []aichat.Provider, base string) string {
@@ -374,110 +568,131 @@ func aiNewProviderID(ps []aichat.Provider, base string) string {
 	return out
 }
 
-func (a *App) aiSvcEditor(c *ui.Context, adding bool) {
-	t := c.Theme()
-	s := &a.aiSet
-	f := &s.form
-	k := "ai.edit."
-	if adding {
-		k = "ai.new."
-	}
-	ui.Column(c).FillWidth().Gap(10).Padding(4, 14, 14, 42).Children(func() {
-		if adding {
-			ui.Text(c, tr("添加服务")).FontSize(13).FontWeight(500).Margin(6, 0, 0, 0)
+func (a *App) aiSvcEditor(adding bool) {
+	st := a.aiState()
+	f := &st.form
+	saveIfEdit := func() {
+		if !adding {
+			a.aiSaveFormIfChanged()
 		}
-		aiFormField(c, tr("名字"), func() {
-			ui.TextInput(c.Key(k+"name"), &f.name).FillWidth().Placeholder(aiNameFromBase(f.base)).Label(tr("名字"))
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 14, 14, 42)).Children(func() {
+		if adding {
+			ui.Text(tr("添加服务")).Style(s.FontSize(13), s.FontWeight(500), s.Margin(6, 0, 0, 0))
+		}
+		aiFormField(tr("名字"), func() {
+			ui.TextInput(f.name).Placeholder(func() string { return aiNameFromBase(f.base.Get()) }).
+				OnChange(saveIfEdit).Style(s.Width(s.Fill)).Label(tr("名字"))
 		}, tr("按接口地址自动填的，可以改"))
-		aiFormField(c, tr("接口地址"), func() {
-			in := ui.TextInput(c.Key(k+"base"), &f.base).FillWidth().Placeholder("https://api.example.com/v1").Label(tr("接口地址"))
+		aiFormField(tr("接口地址"), func() {
+			in := ui.TextInput(f.base).Placeholder("https://api.example.com/v1").OnChange(func() {
+				f.syncName()
+				saveIfEdit()
+			})
 			if adding {
 				in.AutoFocus()
 			}
-			if in.Changed() {
-				f.syncName()
-			}
+			in.Style(s.Width(s.Fill)).Label(tr("接口地址"))
 		}, map[bool]string{true: tr("一般以 /v1 结尾，服务商的文档里有"), false: ""}[adding])
-		a.aiIconField(c, k, f, adding)
-		aiFormField(c, tr("协议"), func() {
-			ui.Segmented(c.Key(k+"proto"), &f.proto, tr(aiProtoLabels[0]), tr(aiProtoLabels[1]), tr(aiProtoLabels[2])).Label(tr("协议"))
+		a.aiIconField(f, adding)
+		aiFormField(tr("协议"), func() {
+			ui.Segmented(f.proto, tr(aiProtoLabels[0]), tr(aiProtoLabels[1]), tr(aiProtoLabels[2])).
+				Label(tr("协议")).OnChange(saveIfEdit)
 		}, map[bool]string{true: tr("不确定就选「对话接口」，大多数服务都支持"), false: ""}[adding])
-		aiFormField(c, tr("模型"), func() {
-			ui.TextInput(c.Key(k+"models"), &f.models).FillWidth().Placeholder(tr("比如 gpt-5.4")).Label(tr("模型"))
+		aiFormField(tr("模型"), func() {
+			ui.TextInput(f.models).Placeholder(tr("比如 gpt-5.4")).
+				OnChange(saveIfEdit).Style(s.Width(s.Fill)).Label(tr("模型"))
 		}, tr("几个都行，用逗号隔开"))
-		aiFormField(c, tr("密钥"), func() {
-			if f.hasKey && !adding {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tr("已设置")).FontSize(12.5)
-					if ui.Button(c.Key(k+"rekey"), tr("换一个…")).Clicked() {
-						f.hasKey = false
-					}
+		aiFormField(tr("密钥"), func() {
+			ui.Show(func() bool { return f.hasKey.Get() && !adding }, func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("已设置")).Style(s.FontSize(12.5))
+					ui.Button(tr("换一个…")).OnClick(func() {
+						f.hasKey.Set(false)
+					})
 				})
-				return
-			}
-			ui.TextInput(c.Key(k+"key"), &f.key).FillWidth().Password().Placeholder(tr("粘贴密钥")).Label(tr("密钥"))
+			}, func() {
+				ui.TextInput(f.key).Password(true).Placeholder(tr("粘贴密钥")).
+					OnChange(saveIfEdit).Style(s.Width(s.Fill)).Label(tr("密钥"))
+			})
 		}, "")
-		var tst *aiSvcTest
-		if !adding {
-			tst = s.tests[f.id]
-		} else {
-			tst = s.tests[""]
-		}
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(4, 0, 0, 76).Children(func() {
+
+		getTest := func() *aiSvcTest {
+			st.rev.Get()
 			if adding {
-				if ui.PrimaryButton(c.Key(k+"save"), tr("测试并保存")).Disabled(strings.TrimSpace(f.base) == "" || strings.TrimSpace(f.models) == "" || (tst != nil && tst.busy)).Clicked() {
+				return st.tests[""]
+			}
+			return st.tests[f.id]
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(4, 0, 0, 76)).Children(func() {
+			if adding {
+				ui.PrimaryButton(tr("测试并保存")).Disabled(func() bool {
+					tst := getTest()
+					return strings.TrimSpace(f.base.Get()) == "" || strings.TrimSpace(f.models.Get()) == "" || (tst != nil && tst.busy)
+				}).OnClick(func() {
 					a.aiTestForm(true)
-				}
-				if ui.Button(c.Key(k+"cancel"), tr("取消")).Clicked() {
-					s.adding = false
-					delete(s.tests, "")
-				}
+				})
+				ui.Button(tr("取消")).OnClick(func() {
+					st.adding.Set(false)
+					delete(st.tests, "")
+					bumpRev(st.rev)
+				})
 			} else {
-				if ui.Button(c.Key(k+"test"), tr("测试连接")).Disabled(tst != nil && tst.busy).Clicked() {
+				ui.Button(tr("测试连接")).Disabled(func() bool {
+					tst := getTest()
+					return tst != nil && tst.busy
+				}).OnClick(func() {
 					a.aiSaveForm()
 					a.aiTestForm(false)
-				}
+				})
 			}
-			if tst != nil {
-				col := t.TextMuted
-				msg := tst.msg
-				switch {
-				case tst.busy:
-					msg = tr("正在连接…")
-				case tst.ok:
-					col = t.Success
-				default:
-					col = t.Danger
+
+			ui.Show(func() bool { return getTest() != nil }, func() {
+				testColor := func() s.Color {
+					tst := getTest()
+					if tst == nil || tst.busy {
+						return s.Palette.TextMuted
+					}
+					if tst.ok {
+						return s.Palette.Success
+					}
+					return s.Palette.Danger
 				}
-				ui.Text(c, msg).FontSize(12).TextColor(col).Shrink(1).MaxLines(2)
-			}
-			ui.Spacer(c)
+				testMsg := func() string {
+					tst := getTest()
+					if tst == nil {
+						return ""
+					}
+					if tst.busy {
+						return tr("正在连接…")
+					}
+					return tst.msg
+				}
+				ui.Text(testMsg).Style(s.FontSize(12), s.TextColor(testColor), s.Shrink(1), s.MaxLines(2))
+			})
+			ui.Spacer()
 			if !adding {
-				del := ui.ButtonBase(c.Key(k+"del")).Height(28).Padding(0, 10).Radius(6).Label(tr("删除"))
-				hovered := del.Hovered()
-				if hovered {
-					del.Background(t.Danger.Alpha(0.08))
-				}
-				hoverFade(del, hovered)
-				del.Children(func() { ui.Text(c, tr("删除")).FontSize(12.5).TextColor(t.Danger) })
-				if del.Clicked() {
+				ui.ButtonBase().Style(
+					s.Height(28), s.Padding(0, 10), s.Radius(6),
+					hoverFade(s.Background(s.Palette.Danger.Alpha(0.08))),
+				).Label(tr("删除")).OnClick(func() {
 					a.aiDeleteProvider(f.id)
-				}
+				}).Children(func() {
+					ui.Text(tr("删除")).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
+				})
 			}
 		})
 	})
-	if !adding && (f.name != "" || f.base != "") {
-		a.aiSaveFormIfChanged()
-	}
 }
 
 func (a *App) aiSaveFormIfChanged() {
+	st := a.aiState()
 	ps := a.aiProviders()
 	for i, p := range ps {
-		if p.ID != a.aiSet.form.id {
+		if p.ID != st.form.id {
 			continue
 		}
-		np := a.aiSet.form.provider(p)
+		np := st.form.provider(p)
 		if np.Name == p.Name && np.BaseURL == p.BaseURL && np.Protocol == p.Protocol && strings.Join(np.Models, ",") == strings.Join(p.Models, ",") && np.Key == p.Key && np.Icon == p.Icon {
 			return
 		}
@@ -485,12 +700,12 @@ func (a *App) aiSaveFormIfChanged() {
 			return
 		}
 		ps[i] = np
-		a.aiSaveProviders(ps)
 		if np.Key != p.Key {
-			a.aiSet.form.key = ""
-			a.aiSet.form.hasKey = true
+			st.form.key.Set("")
+			st.form.hasKey.Set(true)
 		}
-		delete(a.aiSet.tests, np.ID)
+		delete(st.tests, np.ID)
+		a.aiSaveProviders(ps)
 		return
 	}
 }
@@ -498,6 +713,7 @@ func (a *App) aiSaveFormIfChanged() {
 func (a *App) aiSaveForm() { a.aiSaveFormIfChanged() }
 
 func (a *App) aiDeleteProvider(id string) {
+	st := a.aiState()
 	ps := a.aiProviders()
 	out := ps[:0]
 	for _, p := range ps {
@@ -505,33 +721,35 @@ func (a *App) aiDeleteProvider(id string) {
 			out = append(out, p)
 		}
 	}
+	st.open.Set("")
+	delete(st.tests, id)
 	a.aiSaveProviders(out)
-	a.aiSet.open = ""
-	delete(a.aiSet.tests, id)
 }
 
 var aiTestClient = &http.Client{Timeout: 30 * time.Second}
 
 func (a *App) aiTestForm(adding bool) {
-	s := &a.aiSet
+	st := a.aiState()
 	var p aichat.Provider
 	key := ""
 	if adding {
-		p = s.form.provider(aichat.Provider{})
+		p = st.form.provider(aichat.Provider{})
 	} else {
 		for _, x := range a.aiProviders() {
-			if x.ID == s.form.id {
+			if x.ID == st.form.id {
 				p = x
 				key = x.ID
 			}
 		}
 	}
 	if !p.Usable() {
-		s.tests[key] = &aiSvcTest{msg: tr("接口地址和模型都要填")}
+		st.tests[key] = &aiSvcTest{msg: tr("接口地址和模型都要填")}
+		bumpRev(st.rev)
 		return
 	}
 	tst := &aiSvcTest{busy: true}
-	s.tests[key] = tst
+	st.tests[key] = tst
+	bumpRev(st.rev)
 	model := p.Models[0]
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -551,15 +769,16 @@ func (a *App) aiTestForm(adding bool) {
 				ps := a.aiProviders()
 				p.ID = aiNewProviderID(ps, p.BaseURL)
 				ps = append(ps, p)
-				a.aiSaveProviders(ps)
 				if strings.TrimSpace(a.st.Pref(aichat.PrefDefault, "")) == "" {
 					a.st.SetPref(aichat.PrefDefault, aichat.Selection(p.ID, model))
 				}
-				s.adding = false
-				s.tests[p.ID] = tst
-				delete(s.tests, "")
+				st.adding.Set(false)
+				st.tests[p.ID] = tst
+				delete(st.tests, "")
+				a.aiSaveProviders(ps)
+				return
 			}
-			a.invalidate()
+			bumpRev(st.rev)
 		})
 	}()
 }
@@ -572,14 +791,16 @@ func aiErrLine(err error, host string) string {
 }
 
 func (a *App) aiOpenImport(onDone func(int)) {
-	im := &a.aiSet.imp
-	im.open = true
-	im.loading = true
+	im := &a.aiState().imp
+	im.init()
+	im.setOpen(true)
+	im.setLoading(true)
 	im.msg = ""
 	im.picked = map[string]bool{}
 	im.onDone = onDone
 	im.detectSeq++
 	seq := im.detectSeq
+	bumpRev(im.rev)
 	go func() {
 		srcs := detectExternalAI()
 		a.onUI(func() {
@@ -587,11 +808,8 @@ func (a *App) aiOpenImport(onDone func(int)) {
 				return
 			}
 			im.srcs = srcs
-			im.loading = false
-			a.invalidate()
-			if a.settingsWin != nil {
-				a.settingsWin.Invalidate()
-			}
+			im.setLoading(false)
+			bumpRev(im.rev)
 		})
 	}()
 }
@@ -625,42 +843,51 @@ func (im *aiImportState) chosen() []importer.ExternalAISource {
 	return out
 }
 
-func (a *App) aiImportDialog(c *ui.Context) {
-	im := &a.aiSet.imp
-	if !im.open {
-		return
-	}
-	t := c.Theme()
-	marginDialog(c, &im.open, 0.28, func(_, panel ui.Element) {
-		panel.Width(520).MaxHeight(600).Padding(20).Radius(12).Background(t.Background).Border(1, t.Border).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.18)).Label(tr("从其他工具导入"))
+func (a *App) aiImportDialog() {
+	im := &a.aiState().imp
+	im.init()
+	marginDialog(im.openSig, 0.28, func(_, panel ui.Element) {
+		panel.Style(
+			s.Width(520), s.MaxHeight(600), s.Padding(20), s.Radius(12),
+			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: s.RGBA(0, 0, 0, 0.18)}),
+		).Label(tr("从其他工具导入"))
 		panel.Children(func() {
-			ui.Column(c).FillWidth().Gap(14).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Gap(4).Children(func() {
-					ui.Text(c, tr("从其他工具导入")).Font(settingsTitleFont).FontSize(17).FontWeight(600)
-					ui.Text(c, tr("这台电脑上找到这些模型服务。勾了哪条才加哪条，已有的服务和默认模型不会动。")).FontSize(12.5).LineHeight(1.45).TextColor(t.TextMuted)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Text(tr("从其他工具导入")).Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600))
+					ui.Text(tr("这台电脑上找到这些模型服务。勾了哪条才加哪条，已有的服务和默认模型不会动。")).
+						Style(s.FontSize(12.5), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
 				})
-				ui.Scroll(c.Key("ai.imp.scroll")).FillWidth().Grow(1).Shrink(1).MinHeight(0).Children(func() {
-					a.aiImportList(c, im)
+				ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+					a.aiImportList(im)
 				})
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					hint := tr("一条都没勾")
-					if im.msg != "" {
-						hint = im.msg
-					} else if im.count() > 0 {
-						hint = tr("跟已有服务重复的不会再加一遍")
-					}
-					ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).Grow(1).Shrink(1)
-					if ui.Button(c.Key("ai.imp.cancel"), tr("取消")).Clicked() {
-						im.open = false
-					}
-					n := im.count()
-					label := tr("导入")
-					if n > 0 {
-						label = fmt.Sprintf(tr("导入 %d 条"), n)
-					}
-					if ui.PrimaryButton(c.Key("ai.imp.go"), label).Disabled(n == 0).Clicked() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(func() string {
+						im.rev.Get()
+						if im.msg != "" {
+							return im.msg
+						}
+						if im.count() > 0 {
+							return tr("跟已有服务重复的不会再加一遍")
+						}
+						return tr("一条都没勾")
+					}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
+					ui.Button(tr("取消")).OnClick(func() {
+						im.setOpen(false)
+					})
+					ui.PrimaryButton(func() string {
+						im.rev.Get()
+						if n := im.count(); n > 0 {
+							return fmt.Sprintf(tr("导入 %d 条"), n)
+						}
+						return tr("导入")
+					}).Disabled(func() bool {
+						im.rev.Get()
+						return im.count() == 0
+					}).OnClick(func() {
 						a.aiApplyImport()
-					}
+					})
 				})
 			})
 		})
@@ -668,140 +895,169 @@ func (a *App) aiImportDialog(c *ui.Context) {
 }
 
 func (a *App) aiApplyImport() {
-	im := &a.aiSet.imp
+	im := &a.aiState().imp
 	added, err := importer.ApplyExternalAI(a.st, im.chosen())
 	if err != nil {
 		im.msg = err.Error()
+		bumpRev(im.rev)
 		return
 	}
-	im.open = false
+	im.setOpen(false)
 	if im.onDone != nil {
 		im.onDone(added)
 	}
-	a.invalidate()
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
+	bumpRev(a.aiState().rev)
 }
 
-func aiCheck(c *ui.Context, key string, state int, label string) bool {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(16, 16).Radius(4).AlignItems(ui.Center).Justify(ui.Center).Label(label).Role(ui.RoleCheckBox).Checked(state == 2).Shrink(0)
-	if state == 0 {
-		b.Border(1.2, t.Border).Background(t.Surface)
-	} else {
-		b.Background(t.Accent)
-	}
-	b.Children(func() {
-		switch state {
-		case 2:
-			ui.Icon(c, icons.Get("check")).FontSize(11).TextColor(t.AccentText)
-		case 1:
-			ui.Box(c).Size(7, 1.6).Radius(1).Background(t.AccentText)
-		}
-	})
-	return b.Clicked()
-}
-
-func (a *App) aiImportList(c *ui.Context, im *aiImportState) {
-	t := c.Theme()
-	if im.loading {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(16, 2).Children(func() {
-			ui.Spinner(c).Size(14, 14)
-			ui.Text(c, tr("正在找这台电脑上的模型配置…")).FontSize(12.5).TextColor(t.TextMuted)
-		})
-		return
-	}
-	if len(im.srcs) == 0 {
-		ui.Text(c, tr("这台电脑上没找到 CC Switch 或 magpie 的模型配置。")).FontSize(12.5).TextColor(t.TextMuted).Padding(16, 2)
-		return
-	}
-	ui.Column(c).FillWidth().Gap(14).Children(func() {
-		for _, src := range im.srcs {
-			src := src
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				picked := 0
-				for _, p := range src.Providers {
-					if im.picked[aiPickKey(src.ID, p.ID)] {
-						picked++
-					}
-				}
-				state := 0
-				if picked > 0 {
-					state = 1
-					if picked == len(src.Providers) {
-						state = 2
-					}
-				}
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 2).Children(func() {
-					if len(src.Providers) > 0 && aiCheck(c, "ai.imp.all."+src.ID, state, src.Name) {
-						on := state != 2
-						for _, p := range src.Providers {
-							im.picked[aiPickKey(src.ID, p.ID)] = on
-						}
-					}
-					ui.Text(c, src.Name).FontSize(13).FontWeight(600)
-					total := len(src.Providers) + src.SkippedCount()
-					cnt := fmt.Sprintf(tr("%d 条"), total)
-					if src.SkippedCount() > 0 {
-						cnt = fmt.Sprintf(tr("%d 条，能导 %d 条"), total, len(src.Providers))
-					}
-					ui.Text(c, cnt).FontSize(12).TextColor(t.TextMuted)
-					ui.Spacer(c)
-					if picked > 0 {
-						ui.Text(c, fmt.Sprintf(tr("勾了 %d 条"), picked)).FontSize(12).TextColor(t.TextMuted)
-					}
-				})
-				ui.Column(c).FillWidth().Background(t.Surface).Border(1, t.Border).Radius(10).Clip().Children(func() {
-					for i, p := range src.Providers {
-						if i > 0 {
-							a.settingsRowSep(c)
-						}
-						a.aiImportRow(c, im, src, p)
-					}
-					if len(src.Skipped) > 0 {
-						if len(src.Providers) > 0 {
-							a.settingsRowSep(c)
-						}
-						ui.Column(c).FillWidth().Gap(2).Padding(8, 12, 9, 38).Background(colorMix(t.Surface, t.Text, 0.025)).Children(func() {
-							ui.Text(c, fmt.Sprintf(tr("导不了的 · %d 条"), src.SkippedCount())).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Margin(0, 0, 2, 0)
-							for _, sk := range src.Skipped {
-								ui.RichText(c,
-									ui.Span{Text: strings.Join(sk.Names, "、"), Color: colorMix(t.Surface, t.Text, 0.42)},
-									ui.Span{Text: "：" + tr(sk.Reason), Color: t.TextMuted},
-								).FontSize(12).LineHeight(1.5)
-							}
-						})
-					}
-				})
-			})
-		}
-	})
-}
-
-func (a *App) aiImportRow(c *ui.Context, im *aiImportState, src importer.ExternalAISource, p aichat.Provider) {
-	t := c.Theme()
-	k := aiPickKey(src.ID, p.ID)
-	on := im.picked[k]
-	state := 0
-	if on {
-		state = 2
-	}
-	row := ui.ButtonBase(c.Key("ai.imp.row."+src.ID+"."+p.ID)).FillWidth().Padding(8, 12).Gap(10).AlignItems(ui.Start).Label(aiSvcTitle(p))
-	hovered := row.Hovered()
-	if hovered {
-		row.Background(t.SurfaceHover)
-	}
-	hoverFade(row, hovered)
-	row.Children(func() {
-		ui.Box(c).Margin(1, 0, 0, 0).Children(func() {
-			if aiCheck(c, "ai.imp.ck."+src.ID+"."+p.ID, state, aiSvcTitle(p)) {
-				im.picked[k] = !on
+func aiCheck(state func() int, label string, onClick func()) {
+	ui.ButtonBase().Style(
+		s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Dynamic(func() s.Attr {
+			if state() == 0 {
+				return s.Of(s.BorderWidth(1.2), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface))
+			}
+			return s.Background(s.Palette.Accent)
+		}),
+	).Label(label).Role(ui.RoleCheckBox).Checked(func() bool { return state() == 2 }).OnClick(onClick).Children(func() {
+		ui.Dynamic(func() {
+			switch state() {
+			case 2:
+				ui.Icon(icons.Get("check")).Style(s.FontSize(11), s.TextColor(s.Palette.AccentText))
+			case 1:
+				ui.Box().Style(s.Width(7), s.Height(1.6), s.Radius(1), s.Background(s.Palette.AccentText))
 			}
 		})
-		aiProviderIcon(c, p, 16)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, aiSvcTitle(p)).FontSize(13).LineHeight(1.38)
+	})
+}
+
+func (a *App) aiImportList(im *aiImportState) {
+	im.init()
+	c := ui.Current()
+	ui.Show(im.loadSig, func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(16, 2)).Children(func() {
+			ui.Spinner().Style(s.Width(14), s.Height(14))
+			ui.Text(tr("正在找这台电脑上的模型配置…")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
+		})
+	}, func() {
+		ui.DynamicOn(im.rev.Get, func(int) {
+			if len(im.srcs) == 0 {
+				ui.Text(tr("这台电脑上没找到 CC Switch 或 magpie 的模型配置。")).
+					Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Padding(16, 2))
+				return
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+				for _, src := range im.srcs {
+					src := src
+					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+						pickedCount := func() int {
+							im.rev.Get()
+							n := 0
+							for _, p := range src.Providers {
+								if im.picked[aiPickKey(src.ID, p.ID)] {
+									n++
+								}
+							}
+							return n
+						}
+						groupState := func() int {
+							n := pickedCount()
+							if n == 0 {
+								return 0
+							}
+							if n == len(src.Providers) {
+								return 2
+							}
+							return 1
+						}
+						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+							if len(src.Providers) > 0 {
+								aiCheck(groupState, src.Name, func() {
+									on := groupState() != 2
+									for _, p := range src.Providers {
+										im.picked[aiPickKey(src.ID, p.ID)] = on
+									}
+									bumpRev(im.rev)
+								})
+							}
+							ui.Text(src.Name).Style(s.FontSize(13), s.FontWeight(600))
+							total := len(src.Providers) + src.SkippedCount()
+							cnt := fmt.Sprintf(tr("%d 条"), total)
+							if src.SkippedCount() > 0 {
+								cnt = fmt.Sprintf(tr("%d 条，能导 %d 条"), total, len(src.Providers))
+							}
+							ui.Text(cnt).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							ui.Spacer()
+							ui.Show(func() bool { return pickedCount() > 0 }, func() {
+								ui.Text(func() string {
+									return fmt.Sprintf(tr("勾了 %d 条"), pickedCount())
+								}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							})
+						})
+						ui.Column().Style(
+							s.Width(s.Fill), s.Background(s.Palette.Surface),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip),
+						).Children(func() {
+							for i, p := range src.Providers {
+								if i > 0 {
+									a.settingsRowSep()
+								}
+								a.aiImportRow(im, src, p)
+							}
+							if len(src.Skipped) > 0 {
+								if len(src.Providers) > 0 {
+									a.settingsRowSep()
+								}
+								ui.Column().Style(
+									s.Width(s.Fill), s.Gap(2), s.Padding(8, 12, 9, 38),
+									s.Background(func() s.Color {
+										t := c.Theme()
+										return colorMix(t.Resolve(t.Surface), t.Resolve(t.Text), 0.025)
+									}),
+								).Children(func() {
+									ui.Text(fmt.Sprintf(tr("导不了的 · %d 条"), src.SkippedCount())).
+										Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 2, 0))
+									for _, sk := range src.Skipped {
+										ui.RichText(func() {
+											ui.Text(strings.Join(sk.Names, "、")).Style(s.TextColor(func() s.Color {
+												t := c.Theme()
+												return colorMix(t.Resolve(t.Surface), t.Resolve(t.Text), 0.42)
+											}))
+											ui.Text("：" + tr(sk.Reason)).Style(s.TextColor(s.Palette.TextMuted))
+										}).Style(s.FontSize(12), s.LineHeight(1.5))
+									}
+								})
+							}
+						})
+					})
+				}
+			})
+		})
+	})
+}
+
+func (a *App) aiImportRow(im *aiImportState, src importer.ExternalAISource, p aichat.Provider) {
+	k := aiPickKey(src.ID, p.ID)
+	rowState := func() int {
+		im.rev.Get()
+		if im.picked[k] {
+			return 2
+		}
+		return 0
+	}
+	toggle := func() {
+		im.picked[k] = !im.picked[k]
+		bumpRev(im.rev)
+	}
+	ui.ButtonBase().Style(
+		s.Width(s.Fill), s.Padding(8, 12), s.Gap(10), s.Align(s.Start),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(aiSvcTitle(p)).OnClick(toggle).Children(func() {
+		ui.Box().Style(s.Margin(1, 0, 0, 0)).Children(func() {
+			aiCheck(rowState, aiSvcTitle(p), toggle)
+		})
+		aiProviderIcon(p, 16)
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			ui.Text(aiSvcTitle(p)).Style(s.FontSize(13), s.LineHeight(1.38))
 			host := aiSvcHost(p.BaseURL)
 			if aiIsLocal(p.BaseURL) {
 				host = tr("本机") + " " + host
@@ -810,25 +1066,22 @@ func (a *App) aiImportRow(c *ui.Context, im *aiImportState, src importer.Externa
 			if strings.TrimSpace(p.Key) == "" {
 				key = tr("没有密钥")
 			}
-			ui.RichText(c,
-				ui.Span{Text: aiProtoName(p.Protocol), Color: t.Text},
-				ui.Span{Text: fmt.Sprintf(" · %s · "+tr("%d 个模型")+" · %s", host, len(p.Models), key), Color: t.TextMuted},
-			).FontSize(12).LineHeight(1.42).SingleLine()
+			ui.RichText(func() {
+				ui.Text(aiProtoName(p.Protocol)).Style(s.TextColor(s.Palette.Text))
+				ui.Text(fmt.Sprintf(" · %s · "+tr("%d 个模型")+" · %s", host, len(p.Models), key)).Style(s.TextColor(s.Palette.TextMuted))
+			}).Style(s.FontSize(12), s.LineHeight(1.42), s.SingleLine(true))
 			if src.ID == "magpie" {
-				ui.Row(c).Gap(5).AlignItems(ui.Center).Margin(2, 0, 0, 0).Children(func() {
-					icon, col, msg := "info", t.TextMuted, tr("magpie 要开着才连得上")
-					if src.Offline {
-						icon, col, msg = "circle-alert", t.Warning, tr("magpie 现在没开，账号登录的模型没列进来")
-					}
-					ui.Icon(c, icons.Get(icon)).FontSize(12).TextColor(col)
-					ui.Text(c, msg).FontSize(12).TextColor(col)
+				icon, col, msg := "info", s.Palette.TextMuted, tr("magpie 要开着才连得上")
+				if src.Offline {
+					icon, col, msg = "circle-alert", s.Palette.Warning, tr("magpie 现在没开，账号登录的模型没列进来")
+				}
+				ui.Row().Style(s.Gap(5), s.Align(s.Center), s.Margin(2, 0, 0, 0)).Children(func() {
+					ui.Icon(icons.Get(icon)).Style(s.FontSize(12), s.TextColor(col))
+					ui.Text(msg).Style(s.FontSize(12), s.TextColor(col))
 				})
 			}
 		})
 	})
-	if row.Clicked() {
-		im.picked[k] = !on
-	}
 }
 
 var detectExternalAI = importer.DetectExternalAI

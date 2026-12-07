@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -18,6 +16,7 @@ import (
 	gosync "sync"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 	"gotero/internal/sync"
 )
@@ -67,7 +66,6 @@ const (
 
 var webdavURLUserInfoRe = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/@:\s]+):([^/@\s]+)@`)
 
-// WebDAVSyncOptions configures testable overrides for WebDAV full-library sync.
 type WebDAVSyncOptions struct {
 	HTTPClient *http.Client
 	MockURL    string
@@ -100,9 +98,6 @@ func (r storeConflictRecorder) RecordConflict(ctx context.Context, c sync.Confli
 	})
 }
 
-// NewStoreWebDAVSyncer adapts sync.WebDAVFullSyncer to *store.Store, wiring
-// conflict recording, local attachment FileStorage, and DBPath for automatic
-// first-sync database backups.
 func NewStoreWebDAVSyncer(st *store.Store, dbPath string, client *sync.WebDAVClient, opts ...WebDAVSyncOptions) *sync.WebDAVFullSyncer {
 	var opt WebDAVSyncOptions
 	if len(opts) > 0 {
@@ -122,8 +117,6 @@ func NewStoreWebDAVSyncer(st *store.Store, dbPath string, client *sync.WebDAVCli
 	}
 }
 
-// NewStoreRemoteSyncer adapts sync.WebDAVFullSyncer to *store.Store over any
-// sync.RemoteStorage backend (WebDAV or S3-compatible object storage).
 func NewStoreRemoteSyncer(st *store.Store, dbPath string, remote sync.RemoteStorage, opts ...WebDAVSyncOptions) *sync.WebDAVFullSyncer {
 	var opt WebDAVSyncOptions
 	if len(opts) > 0 {
@@ -144,6 +137,11 @@ func NewStoreRemoteSyncer(st *store.Store, dbPath string, remote sync.RemoteStor
 }
 
 type webdavSyncState struct {
+	once            gosync.Once
+	rev             *ui.Signal[int]
+	askResetSig     *ui.Signal[bool]
+	askOverwriteSig *ui.Signal[bool]
+
 	mu   gosync.Mutex
 	opts WebDAVSyncOptions
 
@@ -195,8 +193,19 @@ type webdavSyncState struct {
 	wg          gosync.WaitGroup
 }
 
-// ConfigureWebDAVSync injects mock WebDAV endpoints, HTTP transports, clock, or
-// file storage for unit tests and ui.NewTester end-to-end tests.
+func (s *webdavSyncState) sig() *ui.Signal[int] {
+	s.once.Do(func() {
+		s.rev = ui.NewSignal(0)
+		s.askResetSig = ui.NewSignal(s.askResetRemote)
+		s.askOverwriteSig = ui.NewSignal(s.askOverwriteRemote)
+	})
+	return s.rev
+}
+
+func (s *webdavSyncState) init() {
+	s.sig()
+}
+
 func (a *App) ConfigureWebDAVSync(opts WebDAVSyncOptions) {
 	a.webdavSync.mu.Lock()
 	a.webdavSync.opts = opts
@@ -580,7 +589,7 @@ func (a *App) webdavSaveCredentials() {
 	_ = a.st.SetPref(prefS3Region, s3Region)
 	_ = a.st.SetPref(prefS3AccessKeyID, s3AK)
 	_ = a.st.SetPref(prefS3SecretAccessKey, s3SK)
-	_ = a.st.SetPref(prefS3PathStyle, boolPref(s3PS))
+	_ = a.st.SetPref(prefS3PathStyle, strconv.FormatBool(s3PS))
 }
 
 func (a *App) webdavBuildClient() (*sync.WebDAVClient, string, error) {
@@ -612,10 +621,7 @@ func (a *App) webdavBuildClient() (*sync.WebDAVClient, string, error) {
 	client := sync.NewWebDAVClient(normURL, user, pass)
 	if !client.DisableDepthInfinity && savedProv != "" {
 		if prov, ok := sync.WebDAVProviderByID(sync.WebDAVProviderID(savedProv)); ok && prov.DisableDepthInfinity {
-			// Only inherit saved provider's finite-depth hint when URL wasn't already
-			// classified as a different provider (e.g. self-hosted Nextcloud/Synology/AList).
 			if sync.DetectWebDAVProvider(normURL).ID == sync.WebDAVProviderCustom && prov.ID != sync.WebDAVProviderCustom {
-				// Avoid changing behavior for loopback test servers unless explicitly selected.
 				if parsed, perr := url.Parse(normURL); perr == nil && !isLoopbackHost(parsed.Hostname()) {
 					client.DisableDepthInfinity = true
 				}
@@ -912,13 +918,11 @@ func (a *App) webdavBeginAsyncWithTimeout(timeout time.Duration) (context.Contex
 }
 
 func (a *App) webdavInvalidateUI() {
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
+	a.syncUI(func() {
+		bumpRev(a.webdavSync.sig())
+	})
 }
 
-// webdavVerifyConnection checks WebDAV/S3 connectivity and permissions and
-// checks whether first-connection wizard is needed.
 func (a *App) webdavVerifyConnection() {
 	a.webdavSaveCredentials()
 	remote, targetKey, logDesc, err := a.webdavBuildRemote()
@@ -999,7 +1003,6 @@ func (a *App) webdavVerifyConnection() {
 	})
 }
 
-// webdavSyncNow triggers a manual synchronization round if enabled.
 func (a *App) webdavSyncNow() {
 	if !a.webdavEnabled() {
 		return
@@ -1069,7 +1072,6 @@ func (a *App) webdavSyncNow() {
 	})
 }
 
-// webdavConfirmFirstSync executes the option selected in the First Connection Wizard.
 func (a *App) webdavConfirmFirstSync() {
 	if !a.webdavEnabled() {
 		return
@@ -1276,8 +1278,8 @@ func (a *App) webdavExecuteMode(ctx context.Context, remote sync.RemoteStorage, 
 		a.webdavSync.conflictsLoaded = true
 		a.webdavSync.mu.Unlock()
 
-		if a.cur.kind != "" {
-			a.refreshLibrary(a.selID)
+		if a.sig().cur.Peek().kind != "" {
+			a.refreshLibrary(a.sig().selID.Peek())
 		} else {
 			a.stats = ""
 		}
@@ -1319,7 +1321,6 @@ func (a *App) webdavResolveConflict(id int64) {
 	a.webdavInvalidateUI()
 }
 
-// startWebDAVSync starts the background periodic WebDAV sync scheduler.
 func (a *App) startWebDAVSync() {
 	if a.st == nil {
 		return
@@ -1403,8 +1404,6 @@ func (a *App) webdavAutoTick(stopCh <-chan struct{}) {
 	a.webdavExecuteMode(ctx, remote, targetKey, logDesc, webdavWizardMerge, false)
 }
 
-// stopWebDAVSync stops the periodic WebDAV sync scheduler and waits for any
-// in-flight sync operation to complete before database shutdown.
 func (a *App) stopWebDAVSync() {
 	s := &a.webdavSync
 	s.schedMu.Lock()

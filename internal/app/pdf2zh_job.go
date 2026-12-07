@@ -1,16 +1,14 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/bilingual"
 	"gotero/internal/icons"
@@ -23,8 +21,23 @@ const (
 	pdf2zhFailed
 )
 
-// pdf2zhTranslateHook allows unit tests to run pdf2zh UI flows deterministically offline.
 var pdf2zhTranslateHook pdf2zh.Translator
+
+var (
+	pdf2zhRevMu  sync.Mutex
+	pdf2zhRevMap = map[*App]*ui.Signal[int]{}
+)
+
+func (a *App) pdf2zhRevSig() *ui.Signal[int] {
+	pdf2zhRevMu.Lock()
+	defer pdf2zhRevMu.Unlock()
+	sig := pdf2zhRevMap[a]
+	if sig == nil {
+		sig = ui.NewSignal(0)
+		pdf2zhRevMap[a] = sig
+	}
+	return sig
+}
 
 type pdf2zhJob struct {
 	attID       int64
@@ -52,6 +65,14 @@ type pdf2zhOutcome struct {
 }
 
 type pdf2zhDialogState struct {
+	once         sync.Once
+	openSig      *ui.Signal[bool]
+	rev          *ui.Signal[int]
+	selSig       *ui.Signal[int]
+	allSig       *ui.Signal[bool]
+	rangeSig     *ui.Signal[string]
+	modeSig      *ui.Signal[string]
+	layoutSig    *ui.Signal[string]
 	open         bool
 	files        []ocrFile
 	parentID     int64
@@ -63,8 +84,21 @@ type pdf2zhDialogState struct {
 	layoutChoice string
 }
 
+func (d *pdf2zhDialogState) init() {
+	d.once.Do(func() {
+		d.openSig = ui.NewSignal(d.open)
+		d.rev = ui.NewSignal(0)
+		d.selSig = ui.NewSignal(d.sel)
+		d.allSig = ui.NewSignal(d.all)
+		d.rangeSig = ui.NewSignal(d.rangeText)
+		d.modeSig = ui.NewSignal(d.modeChoice)
+		d.layoutSig = ui.NewSignal(d.layoutChoice)
+	})
+}
+
 func (a *App) canPDF2ZH(ids []int64) bool {
-	return a.pdf2zhOn() && len(ids) == 1 && len(a.ocrFiles(ids)) > 0
+	on := a.st == nil || a.st.PrefBool(prefBiOn, true)
+	return on && len(ids) == 1 && len(a.ocrFiles(ids)) > 0
 }
 
 func (a *App) resolveParentItemID(id int64) int64 {
@@ -112,81 +146,121 @@ func (a *App) openPDF2ZHDialog(ids []int64) {
 	}
 
 	d := &a.pdf2zhDlg
-	*d = pdf2zhDialogState{
-		open:         true,
-		files:        files,
-		parentID:     parentID,
-		all:          true,
-		pages:        a.ocrPageCount(files[0].key),
-		modeChoice:   modeChoice,
-		layoutChoice: layoutChoice,
-	}
-	a.invalidate()
+	d.init()
+	d.open = true
+	d.files = files
+	d.parentID = parentID
+	d.sel = 0
+	d.all = true
+	d.rangeText = ""
+	d.pages = a.ocrPageCount(files[0].key)
+	d.modeChoice = modeChoice
+	d.layoutChoice = layoutChoice
+	d.selSig.Set(0)
+	d.allSig.Set(true)
+	d.rangeSig.Set("")
+	d.modeSig.Set(modeChoice)
+	d.layoutSig.Set(layoutChoice)
+	d.openSig.Set(true)
+	bumpRev(d.rev)
 }
 
-func (a *App) pdf2zhDialog(c *ui.Context) {
+func (a *App) pdf2zhDialog() {
+	c := ui.Current()
 	d := &a.pdf2zhDlg
-	marginModal(c, &d.open, func() {
+	d.init()
+	marginModal(d.openSig, func() {
 		t := c.Theme()
-		ui.Column(c).Width(480 - 2*t.Space(5)).Gap(10).Children(func() {
-			ui.Text(c, tr("PDF 全文翻译")).Bold()
-			ui.Text(c, tr("保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).FontSize(12).TextColor(t.TextMuted)
+		ui.Column().Style(s.Width(480-2*t.Space(5)), s.Gap(10)).Children(func() {
+			ui.Text(tr("PDF 全文翻译")).Style(s.FontWeight(s.Bold))
+			ui.Text(tr("保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 
-			// Prompt to download DocLayout-YOLO ONNX model on first open if not yet downloaded.
-			a.pdf2zhModelPromptCard(c, "p2z-dlg")
+			a.pdf2zhModelPromptCard()
 
-			if len(d.files) > 1 {
-				ui.Column(c).Gap(4).Children(func() {
-					for i, f := range d.files {
-						if ui.Radio(c.Key(fmt.Sprintf("p2z-file-%d", i)), &d.sel, i, f.title).Changed() {
-							d.pages = a.ocrPageCount(f.key)
-						}
-					}
-				})
-			}
+			ui.Dynamic(func() {
+				d.rev.Get()
+				if len(d.files) > 1 {
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.RadioGroup(func() {
+							for i, f := range d.files {
+								idx := i
+								key := f.key
+								ui.Radio(d.selSig, idx, f.title).OnChange(func() {
+									d.sel = d.selSig.Peek()
+									d.pages = a.ocrPageCount(key)
+									bumpRev(d.rev)
+								})
+							}
+						})
+					})
+				}
+			})
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("输出")).FontSize(12).Width(64)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("输出")).Style(s.FontSize(12), s.Width(64))
 				modeOpts := []string{tr("双语对照"), tr("纯译文"), tr("双语 + 纯译文")}
-				marginSelect(c.Key("p2z-dlg-mode"), &d.modeChoice, modeOpts).FontSize(12).Width(140).Label(tr("输出"))
-				if d.modeChoice != tr("纯译文") {
+				marginSelect(d.modeSig, modeOpts).Style(s.FontSize(12), s.Width(140)).Label(tr("输出")).OnChange(func() {
+					d.modeChoice = d.modeSig.Peek()
+				})
+				ui.Show(func() bool { return d.modeSig.Get() != tr("纯译文") }, func() {
 					layoutOpts := []string{tr("左右并排"), tr("逐页交替")}
-					marginSelect(c.Key("p2z-dlg-layout"), &d.layoutChoice, layoutOpts).FontSize(12).Width(116).Label(tr("双语版式"))
-				}
-			})
-
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Radio(c.Key("p2z-pages-all"), &d.all, true, trf("全部页面（%d 页）", d.pages)).FontSize(12)
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Radio(c.Key("p2z-pages-range"), &d.all, false, tr("页面范围")).FontSize(12)
-					ui.TextInput(c.Key("p2z-pages-input"), &d.rangeText).Width(120).Disabled(d.all).Placeholder(tr("比如 1-5,8")).Label(tr("页面范围"))
+					marginSelect(d.layoutSig, layoutOpts).Style(s.FontSize(12), s.Width(116)).Label(tr("双语版式")).OnChange(func() {
+						d.layoutChoice = d.layoutSig.Peek()
+					})
 				})
 			})
 
-			rangeOK := true
-			if !d.all && d.pages > 0 {
-				if _, err := pdf2zh.ParsePageSpec(d.rangeText, d.pages); err != nil {
-					rangeOK = false
-				}
-			}
-			if !rangeOK {
-				ui.Text(c, trf("页码范围不对（共 %d 页）", d.pages)).FontSize(12).TextColor(t.Danger)
-			}
+			ui.Column().Style(s.Gap(6)).Children(func() {
+				ui.RadioGroup(func() {
+					ui.DynamicOn(d.rev.Get, func(int) {
+						ui.Radio(d.allSig, true, trf("全部页面（%d 页）", d.pages)).Style(s.FontSize(12)).OnChange(func() {
+							d.all = d.allSig.Peek()
+						})
+					})
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Radio(d.allSig, false, tr("页面范围")).Style(s.FontSize(12)).OnChange(func() {
+							d.all = d.allSig.Peek()
+						})
+						ui.TextInput(d.rangeSig).Placeholder(tr("比如 1-5,8")).
+							OnChange(func() { d.rangeText = d.rangeSig.Peek() }).
+							Disabled(d.allSig).Style(s.Width(120)).Label(tr("页面范围"))
+					})
+				})
+			})
 
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("p2z-dlg-cancel"), tr("取消")).Clicked() {
+			rangeOK := func() bool {
+				d.rev.Get()
+				if d.allSig.Get() || d.pages <= 0 {
+					return true
+				}
+				_, err := pdf2zh.ParsePageSpec(d.rangeSig.Get(), d.pages)
+				return err == nil
+			}
+			ui.Show(func() bool { return !rangeOK() }, func() {
+				ui.Text(func() string {
+					d.rev.Get()
+					return trf("页码范围不对（共 %d 页）", d.pages)
+				}).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+			})
+
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button(tr("取消")).OnClick(func() {
 					d.open = false
-				}
-				if ui.PrimaryButton(c.Key("p2z-dlg-start"), tr("开始翻译")).Disabled(!rangeOK).Clicked() {
-					a.confirmPDF2ZH()
-				}
+					d.openSig.Set(false)
+				})
+				ui.PrimaryButton(tr("开始翻译")).Disabled(func() bool { return !rangeOK() }).OnClick(a.confirmPDF2ZH)
 			})
 		})
+	})
+	ui.Watch(d.openSig.Get, func(open, _ bool) {
+		d.open = open
 	})
 }
 
 func (a *App) confirmPDF2ZH() {
 	d := &a.pdf2zhDlg
+	d.init()
 	if d.sel < 0 || d.sel >= len(d.files) {
 		return
 	}
@@ -209,6 +283,7 @@ func (a *App) confirmPDF2ZH() {
 	}
 	parentID := d.parentID
 	d.open = false
+	d.openSig.Set(false)
 	a.startPDF2ZH(f.id, parentID, f.key, f.path, eng, mode, layout, pageSpec)
 }
 
@@ -232,6 +307,7 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 		serviceName: svcName,
 	}
 	a.pdf2zhJobs[key] = job
+	bumpRev(a.pdf2zhRevSig())
 	a.setStatus(trf("正在翻译 PDF（%s）…", svcName))
 
 	autoAttach := a.pdf2zhAutoAttach()
@@ -242,7 +318,13 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 	trTables := a.pdf2zhTranslateTables()
 	dataDir := a.dir
 	biStore := a.biStore()
+	if biStore.Dir == "" && a.dir != "" {
+		biStore = bilingual.Store{Dir: filepath.Join(a.dir, "bilingual")}
+	}
 	biEntries, _ := biStore.Load(key, toLang)
+	if biEntries == nil {
+		biEntries = map[string]bilingual.Entry{}
+	}
 	var biMu sync.Mutex
 	biDirty := false
 
@@ -305,7 +387,7 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 					if p.Total > 0 {
 						a.setStatus(trf("PDF 翻译 %d/%d · %s", p.Done, p.Total, p.Message))
 					}
-					a.invalidate()
+					bumpRev(a.pdf2zhRevSig())
 				})
 			},
 		}, pdf2zh.BabelDOCOptions{
@@ -350,7 +432,7 @@ func (a *App) startPDF2ZH(attID, parentID int64, key, path string, eng pdf2zh.En
 					_ = os.RemoveAll(outDir)
 				}
 				if firstAttached != 0 {
-					a.refreshLibrary(a.selID)
+					a.refreshLibrary(a.sig().selID.Peek())
 				}
 			}
 			a.pdf2zhDone(job, out)
@@ -376,53 +458,65 @@ func (a *App) pdf2zhDone(job *pdf2zhJob, out pdf2zhOutcome) {
 		job.msg = trf("PDF 翻译完成（%s）", string(out.res.Engine))
 		a.setStatus(job.msg)
 	}
-	a.invalidate()
+	bumpRev(a.pdf2zhRevSig())
 }
 
-func (r *nativeReader) pdf2zhStrip(c *ui.Context) {
+func (r *nativeReader) pdf2zhStrip() {
 	if r == nil || r.opts.App == nil {
 		return
 	}
-	r.opts.App.pdf2zhStripForKey(c, r.opts.Key)
+	r.opts.App.pdf2zhStripForKey(r.opts.Key)
 }
 
-func (a *App) pdf2zhStripForKey(c *ui.Context, key string) {
-	if a == nil || a.pdf2zhJobs == nil || key == "" {
+func (a *App) pdf2zhStripForKey(key string) {
+	if a == nil || key == "" {
 		return
 	}
-	job, ok := a.pdf2zhJobs[key]
-	if !ok || job == nil {
-		return
-	}
-	t := c.Theme()
-	ui.Row(c).FillWidth().Padding(6, 12).Gap(8).AlignItems(ui.Center).Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		ui.Icon(c, icons.Get("scroll")).FontSize(14).TextColor(t.Accent)
-		text := job.msg
-		if job.state == pdf2zhRunning {
-			if job.total > 0 {
-				text = trf("正在翻译 PDF（%d/%d）%s", job.done, job.total, job.msg)
+	rev := a.pdf2zhRevSig()
+	ui.Dynamic(func() {
+		rev.Get()
+		if a.pdf2zhJobs == nil {
+			return
+		}
+		job, ok := a.pdf2zhJobs[key]
+		if !ok || job == nil {
+			return
+		}
+		ui.Row().Style(
+			s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center),
+			s.Background(s.Palette.Surface),
+			s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(s.Palette.Border),
+		).Children(func() {
+			ui.Icon(icons.Get("scroll")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			text := job.msg
+			if job.state == pdf2zhRunning {
+				if job.total > 0 {
+					text = trf("正在翻译 PDF（%d/%d）%s", job.done, job.total, job.msg)
+				} else {
+					text = tr("正在翻译 PDF…")
+				}
+			}
+			ui.Text(text).Style(s.FontSize(12), s.Grow(1))
+			if job.state == pdf2zhRunning {
+				ui.Button(tr("取消")).OnClick(func() {
+					if job.cancel != nil {
+						job.cancel()
+					}
+				})
 			} else {
-				text = tr("正在翻译 PDF…")
-			}
-		}
-		ui.Text(c, text).FontSize(12).Grow(1)
-		if job.state == pdf2zhRunning {
-			if ui.Button(c.Key("p2z-strip-cancel-"+job.key), tr("取消")).Clicked() {
-				if job.cancel != nil {
-					job.cancel()
+				if job.state == pdf2zhFinished && job.attachedID != 0 {
+					ui.PrimaryButton(tr("打开译文")).OnClick(func() {
+						id := job.attachedID
+						delete(a.pdf2zhJobs, job.key)
+						bumpRev(rev)
+						a.openNativeReader(id)
+					})
 				}
-			}
-		} else {
-			if job.state == pdf2zhFinished && job.attachedID != 0 {
-				if ui.PrimaryButton(c.Key("p2z-strip-open-"+job.key), tr("打开译文")).Clicked() {
-					id := job.attachedID
+				ui.Button(tr("关闭")).OnClick(func() {
 					delete(a.pdf2zhJobs, job.key)
-					a.openNativeReader(id)
-				}
+					bumpRev(rev)
+				})
 			}
-			if ui.Button(c.Key("p2z-strip-close-"+job.key), tr("关闭")).Clicked() {
-				delete(a.pdf2zhJobs, job.key)
-			}
-		}
+		})
 	})
 }

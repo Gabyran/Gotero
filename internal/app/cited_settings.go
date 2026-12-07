@@ -1,64 +1,73 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
+	"strconv"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/citations"
 )
 
-func (a *App) settingsCited(c *ui.Context) {
+func (a *App) settingsCited() {
 	if a.st == nil {
 		return
 	}
-	a.settingsCap(c, tr("怎么查"), nil)
-	a.settingsCard(c, func() {
-		cross := a.citedCrossrefOn()
-		if a.settingsSwitchRow(c, "cited-crossref",
-			tr("同时看 Crossref"),
-			tr("两个来源取大的"),
-			&cross) {
-			a.setBoolPref(prefCitedCrossref, cross)
-			if a.cited != nil {
-				a.cited.SetCrossref(cross)
-			}
-		}
+	cross := ui.NewSignal(a.citedCrossrefOn())
+	ui.Watch(func() int { return a.sig().prefsRev.Get() }, func(int, int) {
+		cross.Set(a.citedCrossrefOn())
 	})
 
-	a.settingsCap(c, tr("全部更新"), nil)
-	a.settingsCitedBatch(c)
+	a.settingsCap(tr("怎么查"), nil)
+	a.settingsCard(func() {
+		a.settingsSwitchRow(
+			tr("同时看 Crossref"),
+			tr("两个来源取大的"),
+			cross,
+			func(on bool) {
+				if a.st != nil {
+					_ = a.st.SetPref(prefCitedCrossref, strconv.FormatBool(on))
+				}
+				if a.cited != nil {
+					a.cited.SetCrossref(on)
+				}
+			},
+		)
+	})
+
+	a.settingsCap(tr("全部更新"), nil)
+	a.settingsCitedBatch()
 }
 
-func (a *App) settingsCitedBatch(c *ui.Context) {
-	t := c.Theme()
-	var p citations.Progress
-	if a.cited != nil {
-		p = a.cited.Batch()
-	}
-	a.settingsCard(c, func() {
-		if p.Total == 0 {
-			a.settingsRow(c,
-				tr("更新整个文库"),
-				tr("选中条目右键也能更新，这里可以一次把整个文库都过一遍。"),
-				func() {
-					if ui.Button(c.Key("cited-update-all"), tr("立即更新全部")).Clicked() {
-						a.citedUpdateAll()
-					}
-				},
-			)
-		} else {
-			a.settingsCitedBatchRow(c, p)
-		}
-		a.settingsRowSep(c)
-		ui.Row(c).AlignItems(ui.Center).Padding(10, 14).MinHeight(40).Children(func() {
-			ui.Text(c, tr("查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「—」")).
-				FontSize(settingsRowDesc).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+func (a *App) settingsCitedBatch() {
+	rev := a.citedRevSig()
+	a.settingsCard(func() {
+		ui.Dynamic(func() {
+			rev.Get()
+			var p citations.Progress
+			if a.cited != nil {
+				p = a.cited.Batch()
+			}
+			if p.Total == 0 {
+				a.settingsRow(
+					tr("更新整个文库"),
+					tr("选中条目右键也能更新，这里可以一次把整个文库都过一遍。"),
+					func() {
+						ui.Button(tr("立即更新全部")).OnClick(a.citedUpdateAll)
+					},
+				)
+			} else {
+				a.settingsCitedBatchRow(p)
+			}
+		})
+		a.settingsRowSep()
+		ui.Row().Style(s.Align(s.Center), s.Padding(10, 14), s.MinHeight(40)).Children(func() {
+			ui.Text(tr("查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「—」")).
+				Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
 		})
 	})
 }
 
-func (a *App) settingsCitedBatchRow(c *ui.Context, p citations.Progress) {
-	t := c.Theme()
+func (a *App) settingsCitedBatchRow(p citations.Progress) {
 	title := trf("正在更新：%s / %s", formatIntCommas(p.Done), formatIntCommas(p.Total))
 	switch {
 	case !p.Running && p.Remaining > 0:
@@ -71,27 +80,26 @@ func (a *App) settingsCitedBatchRow(c *ui.Context, p citations.Progress) {
 		detail += trf(" · 正在查 %s", p.Current)
 	}
 
-	ui.Column(c).Gap(8).Padding(12, 14, 14, 14).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, title).FontSize(14).FontWeight(500)
-				ui.Text(c, detail).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
+	ui.Column().Style(s.Gap(8), s.Padding(12, 14, 14, 14)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(title).Style(s.FontSize(14), s.FontWeight(500))
+				ui.Text(detail).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 			if p.Running {
-				if ui.Button(c.Key("cited-stop-batch"), tr("停下来")).Clicked() {
+				ui.Button(tr("停下来")).OnClick(func() {
 					if a.cited != nil {
 						a.cited.CancelBatch()
 					}
 					a.setStatus(tr("已停下，可以随时再点更新"))
-				}
+					bumpRev(a.citedRevSig())
+				})
 			} else {
-				if ui.Button(c.Key("cited-update-again"), tr("再更新一遍")).Clicked() {
-					a.citedUpdateAll()
-				}
+				ui.Button(tr("再更新一遍")).OnClick(a.citedUpdateAll)
 			}
 		})
-		ui.Progress(c, float64(p.Done)/float64(max(1, p.Total))).
-			FillWidth().Height(4).Background(t.SurfacePressed)
+		ui.ProgressBar(float64(p.Done)/float64(max(1, p.Total))).
+			Style(s.Width(s.Fill), s.Height(4), s.Background(s.Palette.SurfacePressed))
 	})
 }
 
@@ -119,6 +127,7 @@ func (a *App) citedUpdateAll() {
 		return
 	}
 	a.cited.StartBatch(qs)
+	bumpRev(a.citedRevSig())
 	a.setStatus(trf("开始更新 %d 个条目的被引次数", n))
 }
 

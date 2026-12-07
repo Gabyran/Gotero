@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/autobib"
 	"gotero/internal/store"
 )
@@ -179,5 +179,49 @@ func TestAutobibNewID(t *testing.T) {
 	}
 	if a == b {
 		t.Fatal("ids repeat")
+	}
+}
+
+func TestAutobibSettingsCardUI(t *testing.T) {
+	a := newV1App(t)
+	autobibState.mu.Lock()
+	oldTargets := append([]autobib.Target(nil), autobibState.targets...)
+	oldStates := autobibState.states
+	oldLoaded := autobibState.loaded
+	autobibState.targets = []autobib.Target{{
+		ID:        "ui-1",
+		Path:      "/tmp/papers.bib",
+		Format:    autobib.FormatBibTeX,
+		ScopeName: "我的文库",
+	}}
+	autobibState.states = map[string]autobibTargetState{
+		"ui-1": {done: true, count: 12, at: autobibuiTime(9, 30)},
+	}
+	autobibState.loaded = true
+	autobibState.mu.Unlock()
+	t.Cleanup(func() {
+		autobibState.mu.Lock()
+		autobibState.targets = oldTargets
+		autobibState.states = oldStates
+		autobibState.loaded = oldLoaded
+		autobibState.mu.Unlock()
+	})
+
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(20)).Children(a.autobibSettings)
+		})
+	}, 760, 420)
+	tt.Frame()
+	if !tt.HasText("/tmp/papers.bib") || !tt.HasText("我的文库 · BibTeX · 09:30 更新，12 条") {
+		t.Fatalf("missing target row: %v", tt.Texts())
+	}
+	if err := tt.Click("删除"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("还没有自动导出任务") {
+		t.Fatalf("target not removed: %v", tt.Texts())
 	}
 }

@@ -1,10 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/reader"
 )
@@ -12,9 +12,16 @@ import (
 func TestAnnotColorNamesFollowUILanguage(t *testing.T) {
 	defer i18n.SetLocale(i18n.DefaultLocale)
 	i18n.SetLocale(i18n.EnUS)
-	a, tt := settingsTester(t)
-	a.set.pane = paneReader
-	settle(tt, 3)
+	a := newV1App(t)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20)).Children(a.settingsAnnotColors)
+			})
+		})
+	}, 760, 900)
+	tt.Frame()
 	if !tt.HasText("Yellow") || !tt.HasText("Magenta") {
 		t.Fatalf("default color names not translated: %v", tt.Texts())
 	}

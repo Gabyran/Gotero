@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,8 +6,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/jrank"
@@ -41,12 +41,28 @@ const (
 )
 
 type jrankSettings struct {
+	once       sync.Once
+	rev        *ui.Signal[int]
+	inputSig   *ui.Signal[string]
 	loaded     bool
 	input      string
 	busy       bool
 	msg        string
 	kind       jrankMsgKind
 	extraQueue []int64
+}
+
+func (st *jrankSettings) sig() *ui.Signal[int] {
+	st.once.Do(func() {
+		st.rev = ui.NewSignal(0)
+		st.inputSig = ui.NewSignal(st.input)
+	})
+	return st.rev
+}
+
+func (st *jrankSettings) ensureInput() *ui.Signal[string] {
+	st.sig()
+	return st.inputSig
 }
 
 func (a *App) startJournalRank() {
@@ -70,12 +86,7 @@ func (a *App) stopJournalRank() {
 }
 
 func (a *App) jrankChanged(drained bool) {
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(a.set.jrank.sig())
 	if a.jrank != nil {
 		if p := a.jrank.Batch(); p.Running && p.Total > 0 && !drained {
 			a.setStatus(trf("正在更新期刊分区 %d/%d", p.Done, p.Total))
@@ -88,10 +99,10 @@ func (a *App) jrankChanged(drained bool) {
 		return
 	}
 	a.jrankSortWait = false
-	if a.query != "" || a.lib.chosen.Len() > 1 || !jrankSortKey(a.sortKeyFor(a.sort)) {
+	if a.sig().query.Peek() != "" || len(a.chosenIDs()) > 1 || !jrankSortKey(a.sortKeyFor(a.sort)) {
 		return
 	}
-	keep := a.selID
+	keep := a.sig().selID.Peek()
 	a.reload()
 	if i, ok := a.index[keep]; ok {
 		a.selectItem(i)
@@ -193,11 +204,11 @@ var jrankEnReplacer = strings.NewReplacer(
 	"预警", "Warning",
 )
 
-func jrankLocalizeText(s string) string {
-	if s == "" || i18n.Current() != i18n.EnUS {
-		return s
+func jrankLocalizeText(str string) string {
+	if str == "" || i18n.Current() != i18n.EnUS {
+		return str
 	}
-	return jrankEnReplacer.Replace(s)
+	return jrankEnReplacer.Replace(str)
 }
 
 type jrankPillTier int
@@ -210,22 +221,24 @@ const (
 )
 
 func classifyJRankPill(first string) jrankPillTier {
-	s := strings.TrimSpace(first)
-	upper := strings.ToUpper(s)
+	str := strings.TrimSpace(first)
+	upper := strings.ToUpper(str)
 	switch {
-	case s == "预警" || strings.EqualFold(s, "Warning"):
+	case str == "预警" || strings.EqualFold(str, "Warning"):
 		return jrankPillWarn
-	case upper == "Q1" || upper == "CCF A" || strings.Contains(s, "1区") || strings.Contains(upper, "TIER 1"):
+	case upper == "Q1" || upper == "CCF A" || strings.Contains(str, "1区") || strings.Contains(upper, "TIER 1"):
 		return jrankPillTier1
-	case upper == "Q2" || upper == "CCF B" || strings.Contains(s, "2区") || strings.Contains(upper, "TIER 2"):
+	case upper == "Q2" || upper == "CCF B" || strings.Contains(str, "2区") || strings.Contains(upper, "TIER 2"):
 		return jrankPillTier2
 	default:
 		return jrankPillOutline
 	}
 }
 
-func jrankWarnIcon(c *ui.Context, col ui.Color) {
-	ui.Box(c).Size(11, 11).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+func jrankWarnIcon() {
+	c := ui.Current()
+	ui.Box().Style(s.Width(11), s.Height(11), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+		col := c.Theme().Resolve(c.Theme().Danger)
 		tri := (&ui.Path{}).
 			MoveTo(r.X+r.W*0.5, r.Y+1.2).
 			LineTo(r.X+r.W-1.0, r.Y+r.H-1.2).
@@ -238,30 +251,30 @@ func jrankWarnIcon(c *ui.Context, col ui.Color) {
 	})
 }
 
-func jrankPill(c *ui.Context, t *ui.Theme, text string, tier jrankPillTier) {
-	pill := ui.Row(c).Height(18).Padding(0, 6).Radius(5).AlignItems(ui.Center).Shrink(0)
+func jrankPill(text string, tier jrankPillTier) {
+	pill := ui.Row().Style(s.Height(18), s.Padding(0, 6), s.Radius(5), s.Align(s.Center), s.NoShrink(true))
 	switch tier {
 	case jrankPillWarn:
-		pill.Gap(3).Border(1, t.Danger).Children(func() {
-			jrankWarnIcon(c, t.Danger)
-			ui.Text(c, text).FontSize(11).FontWeight(500).TextColor(t.Danger).SingleLine()
+		pill.Style(s.Gap(3), s.BorderWidth(1), s.BorderColor(s.Palette.Danger)).Children(func() {
+			jrankWarnIcon()
+			ui.Text(text).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 		})
 	case jrankPillTier1:
-		pill.Background(t.Text).Children(func() {
-			ui.Text(c, text).FontSize(11).FontWeight(600).TextColor(t.Background).SingleLine()
+		pill.Style(s.Background(s.Palette.Text)).Children(func() {
+			ui.Text(text).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.Background), s.SingleLine(true))
 		})
 	case jrankPillTier2:
-		pill.Background(t.Text.Alpha(0.14)).Children(func() {
-			ui.Text(c, text).FontSize(11).FontWeight(600).TextColor(t.Text).SingleLine()
+		pill.Style(s.Background(s.Palette.Text.Alpha(0.14))).Children(func() {
+			ui.Text(text).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true))
 		})
 	default:
-		pill.Border(1, t.Text.Alpha(0.22)).Children(func() {
-			ui.Text(c, text).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+		pill.Style(s.BorderWidth(1), s.BorderColor(s.Palette.Text.Alpha(0.22))).Children(func() {
+			ui.Text(text).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	}
 }
 
-func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, muted ui.Color, _ bool) {
+func (a *App) jrankCell(t *ui.Theme, r store.Row, kind string, muted s.Color, _ bool) {
 	if a.jrank == nil {
 		return
 	}
@@ -269,59 +282,63 @@ func (a *App) jrankCell(c *ui.Context, t *ui.Theme, r store.Row, kind string, mu
 	if v.Name == "" {
 		return
 	}
-	e := a.jrankGet(v, false)
-	switch kind {
-	case jrankKindIF:
-		if e.Status == jrank.Found {
-			ui.Text(c, e.Rank.Official["sciif"]).TextColor(muted).FontFeatures("tnum").SingleLine()
-		}
-		return
-	case jrankKindCAS:
-		a.jrankQuartileCell(c, e, muted, true)
-		return
-	case jrankKindJCR:
-		a.jrankQuartileCell(c, e, muted, false)
-		return
-	}
-	if e.Status == jrank.Pending && e.FreeStatus == jrank.Pending {
-		ui.Box(c).Size(44, 6).Radius(3).Background(t.SurfacePressed)
-		return
-	}
-	text := jrankLocalizeText(jrank.ShortSel(e.Rank, a.jrankSelection()))
-	if free := jrankLocalizeText(jrank.FreeListShort(e.Free)); free != "" {
-		if text == "" {
-			text = free
-		} else {
-			text += " · " + free
-		}
-	}
-	if text == "" {
-		if e.Rank.Warned() {
-			jrankPill(c, t, tr("预警"), jrankPillWarn)
+	rev := a.set.jrank.sig()
+	ui.Dynamic(func() {
+		rev.Get()
+		e := a.jrankGet(v, false)
+		switch kind {
+		case jrankKindIF:
+			if e.Status == jrank.Found {
+				ui.Text(e.Rank.Official["sciif"]).Style(s.TextColor(muted), s.FontFeatures("tnum"), s.SingleLine(true))
+			}
+			return
+		case jrankKindCAS:
+			a.jrankQuartileCell(e, muted, true)
+			return
+		case jrankKindJCR:
+			a.jrankQuartileCell(e, muted, false)
 			return
 		}
-		if (e.Status == jrank.Missing || e.Status == jrank.Failed) &&
-			(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.None || e.FreeStatus == jrank.Failed) ||
-			(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.Failed) &&
-				(e.Status == jrank.Missing || e.Status == jrank.None || e.Status == jrank.Failed) {
-			ui.Text(c, "—").TextColor(t.TextMuted).SingleLine()
+		if e.Status == jrank.Pending && e.FreeStatus == jrank.Pending {
+			ui.Box().Style(s.Width(44), s.Height(6), s.Radius(3), s.Background(s.Palette.SurfacePressed))
+			return
 		}
-		return
-	}
-	first, rest, _ := strings.Cut(text, " · ")
-	tier := classifyJRankPill(first)
-	if e.Rank.Warned() && tier != jrankPillWarn {
-		first, rest, tier = tr("预警"), text, jrankPillWarn
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-		jrankPill(c, t, first, tier)
-		if rest != "" {
-			ui.Text(c, rest).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+		text := jrankLocalizeText(jrank.ShortSel(e.Rank, a.jrankSelection()))
+		if free := jrankLocalizeText(jrank.FreeListShort(e.Free)); free != "" {
+			if text == "" {
+				text = free
+			} else {
+				text += " · " + free
+			}
 		}
+		if text == "" {
+			if e.Rank.Warned() {
+				jrankPill(tr("预警"), jrankPillWarn)
+				return
+			}
+			if (e.Status == jrank.Missing || e.Status == jrank.Failed) &&
+				(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.None || e.FreeStatus == jrank.Failed) ||
+				(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.Failed) &&
+					(e.Status == jrank.Missing || e.Status == jrank.None || e.Status == jrank.Failed) {
+				ui.Text("—").Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			}
+			return
+		}
+		first, rest, _ := strings.Cut(text, " · ")
+		tier := classifyJRankPill(first)
+		if e.Rank.Warned() && tier != jrankPillWarn {
+			first, rest, tier = tr("预警"), text, jrankPillWarn
+		}
+		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			jrankPill(first, tier)
+			if rest != "" {
+				ui.Text(rest).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+			}
+		})
 	})
 }
 
-func (a *App) jrankQuartileCell(c *ui.Context, e jrank.Entry, muted ui.Color, cas bool) {
+func (a *App) jrankQuartileCell(e jrank.Entry, muted s.Color, cas bool) {
 	if e.Status != jrank.Found {
 		return
 	}
@@ -334,14 +351,14 @@ func (a *App) jrankQuartileCell(c *ui.Context, e jrank.Entry, muted ui.Color, ca
 		if jrank.IsTopCAS(e.Rank) {
 			text += " Top"
 		}
-		ui.Text(c, text).TextColor(muted).SingleLine()
+		ui.Text(text).Style(s.TextColor(muted), s.SingleLine(true))
 		return
 	}
 	n, ok := jrank.JCRQuartile(e.Rank)
 	if !ok {
 		return
 	}
-	ui.Text(c, "Q"+strconv.Itoa(n)).TextColor(muted).SingleLine()
+	ui.Text("Q"+strconv.Itoa(n)).Style(s.TextColor(muted), s.SingleLine(true))
 }
 
 func (a *App) jrankSortValue(r store.Row, kind string) string {
@@ -357,14 +374,14 @@ func (a *App) jrankSortValue(r store.Row, kind string) string {
 		if e.Status != jrank.Found && e.FreeStatus != jrank.Found {
 			return ""
 		}
-		s := jrank.Score(e.Rank)
-		if s == 0 && e.FreeStatus != jrank.Found {
+		sc := jrank.Score(e.Rank)
+		if sc == 0 && e.FreeStatus != jrank.Found {
 			return ""
 		}
-		if s == 0 {
-			s = 9
+		if sc == 0 {
+			sc = 9
 		}
-		return fmt.Sprintf("%02d", s)
+		return fmt.Sprintf("%02d", sc)
 	}
 	if e.Status != jrank.Found {
 		return ""
@@ -414,80 +431,83 @@ func (a *App) jrankPrepareSort(rows []store.Row, key string) {
 	a.setStatus(trf("还有 %d 本期刊在查分区，查完自动重排", n))
 }
 
-func (a *App) journalRankRow(c *ui.Context, t *ui.Theme, field string, edit bool) {
-	if a.jrank == nil || !a.jrankOn() || a.detail == nil || a.detail.ID == 0 {
-		return
-	}
-	d := a.detail
-	get := func(n string) string { return fieldValue(d.Fields, n) }
-	if jrankVenueField(d.Type, get) != field || field == "" {
-		return
-	}
-	e := a.jrankGet(jrank.Venue{Name: strings.TrimSpace(get(field)), ISSN: strings.TrimSpace(get("ISSN"))}, true)
-	msg := ""
-	switch e.Status {
-	case jrank.None:
-		if e.FreeStatus == jrank.None {
+func (a *App) journalRankRow(t *ui.Theme, field string, edit bool) {
+	rev := a.set.jrank.sig()
+	sg := a.sig()
+	ui.Dynamic(func() {
+		rev.Get()
+		sg.prefsRev.Get()
+		d := sg.detail.Get()
+		if a.jrank == nil || (a.st != nil && !a.st.PrefBool("jrank.on", true)) || d == nil || d.ID == 0 {
 			return
 		}
-	case jrank.Pending:
-		msg = tr("查询中…")
-	case jrank.Missing:
-		if e.FreeStatus == jrank.Missing {
-			msg = tr("easyScholar 没收录这本刊")
+		get := func(n string) string { return fieldValue(d.Fields, n) }
+		if jrankVenueField(d.Type, get) != field || field == "" {
+			return
 		}
-	case jrank.Failed:
-		msg = tr("暂时连不上 easyScholar")
-	case jrank.BadKey:
-		msg = tr("密钥失效了，去设置里换一个")
-	}
-	if e.Status == jrank.Found && e.FreeStatus == jrank.Pending {
-		msg = ""
-	}
-	label := ui.Text(c, tr("期刊分区")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
-	var padY, padX float32
-	if edit {
-		label.Margin(4, 0, 0, 0)
-		padY, padX = 3, 6
-	}
-	badges := jrank.BadgesSel(e.Rank, a.jrankSelection())
-	if len(badges) == 0 && e.FreeStatus != jrank.Found {
-		ui.Text(c, msg).FontSize(12).TextColor(t.TextMuted).Padding(padY, padX)
-		return
-	}
-	ui.Row(c).MinWidth(0).Wrap().Gap(4).AlignItems(ui.Center).Padding(padY, padX).Children(func() {
-		for _, b := range badges {
-			b.Text = jrankLocalizeText(b.Text)
-			jrankChip(c, t, b)
-		}
-		if e.FreeStatus == jrank.Found {
-			ui.Text(c, jrank.FreeSourceName).FontSize(10.5).TextColor(t.TextMuted).Margin(0, 2, 0, 0)
-			for _, b := range jrank.FreeBadges(e.Free) {
-				b.Text = jrankLocalizeText(b.Text)
-				jrankChip(c, t, b)
+		e := a.jrankGet(jrank.Venue{Name: strings.TrimSpace(get(field)), ISSN: strings.TrimSpace(get("ISSN"))}, true)
+		msg := ""
+		switch e.Status {
+		case jrank.None:
+			if e.FreeStatus == jrank.None {
+				return
 			}
+		case jrank.Pending:
+			msg = tr("查询中…")
+		case jrank.Missing:
+			if e.FreeStatus == jrank.Missing {
+				msg = tr("easyScholar 没收录这本刊")
+			}
+		case jrank.Failed:
+			msg = tr("暂时连不上 easyScholar")
+		case jrank.BadKey:
+			msg = tr("密钥失效了，去设置里换一个")
 		}
+		if e.Status == jrank.Found && e.FreeStatus == jrank.Pending {
+			msg = ""
+		}
+		label := ui.Text(tr("期刊分区")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
+		var padY, padX float32
+		if edit {
+			label.Style(s.Margin(4, 0, 0, 0))
+			padY, padX = 3, 6
+		}
+		badges := jrank.BadgesSel(e.Rank, a.jrankSelection())
+		if len(badges) == 0 && e.FreeStatus != jrank.Found {
+			ui.Text(msg).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(padY, padX))
+			return
+		}
+		ui.Row().Style(s.MinWidth(0), s.Wrap(true), s.Gap(4), s.Align(s.Center), s.Padding(padY, padX)).Children(func() {
+			for _, b := range badges {
+				b.Text = jrankLocalizeText(b.Text)
+				jrankChip(b)
+			}
+			if e.FreeStatus == jrank.Found {
+				ui.Text(jrank.FreeSourceName).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.Margin(0, 2, 0, 0))
+				for _, b := range jrank.FreeBadges(e.Free) {
+					b.Text = jrankLocalizeText(b.Text)
+					jrankChip(b)
+				}
+			}
+		})
 	})
 }
 
-func jrankChip(c *ui.Context, t *ui.Theme, b jrank.Badge) {
-	bg, fg := t.Surface, t.Text
+func jrankChip(b jrank.Badge) {
+	bg, fg := s.Palette.Surface, s.Palette.Text
 	switch b.Tone {
 	case jrank.ToneTop:
-		bg, fg = t.Selection, t.Accent
+		bg, fg = s.Palette.Selection, s.Palette.Accent
 	case jrank.ToneWarn:
-		bg, fg = t.Danger.Alpha(0.12), t.Danger
+		bg, fg = s.Palette.Danger.Alpha(0.12), s.Palette.Danger
 	}
-	ui.Row(c).Padding(2, 7).Radius(4).Background(bg).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, b.Text).FontSize(11).TextColor(fg).SingleLine()
+	ui.Row().Style(s.Padding(2, 7), s.Radius(4), s.Background(bg), s.Align(s.Center)).Children(func() {
+		ui.Text(b.Text).Style(s.FontSize(11), s.TextColor(fg), s.SingleLine(true))
 	})
 }
 
 func (a *App) openJournalRankSettings() {
 	a.set.pane = paneRank
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
 	a.openSettings()
 }
 
@@ -509,17 +529,7 @@ func (a *App) setJRankFields(key string, on bool) {
 }
 
 func (a *App) refreshCells() {
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
-}
-
-type jrankPaneUIState struct {
-	editingKey bool
-	wasBusy    bool
+	bumpRev(a.set.jrank.sig())
 }
 
 type jrankChipSpec struct {
@@ -593,293 +603,344 @@ func jrankGroupedSpecs() []jrankChipGroup {
 	return out
 }
 
-func (a *App) jrankFieldChip(c *ui.Context, t *ui.Theme, key, label string, on bool) {
-	b := ui.ButtonBase(c.Key("jrank.field."+key)).
-		Padding(3, 10).Radius(6).Gap(5).
-		AlignItems(ui.Center).
-		Cursor(ui.CursorPointer).
-		Role(ui.RoleCheckBox).Checked(on).Label(label)
-	fg := t.Text
-	if on {
-		bg := colorMix(t.Surface, t.Accent, 0.09)
-		bd := colorMix(t.Border, t.Accent, 0.35)
-		if b.Hovered() {
-			bg = colorMix(t.Surface, t.Accent, 0.14)
-		}
-		b.Background(bg).Border(1, bd)
-		fg = t.Accent
-	} else {
-		bg := t.Surface
-		if b.Hovered() {
-			bg = t.SurfaceHover
-		}
-		b.Background(bg).Border(1, t.Border)
+func (a *App) jrankFieldChip(key, label string) {
+	c := ui.Current()
+	rev := a.set.jrank.sig()
+	isOn := func() bool {
+		rev.Get()
+		return a.jrankSelection()[key]
 	}
-	b.Children(func() {
-		if on {
-			ui.Box(c).Size(9, 9).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.ButtonBase().Style(
+		s.Padding(3, 10), s.Radius(6), s.Gap(5), s.Align(s.Center), s.Cursor(s.CursorPointer),
+		s.Dynamic(func() s.Attr {
+			t := c.Theme()
+			surf := t.Resolve(t.Surface)
+			acc := t.Resolve(t.Accent)
+			bd := t.Resolve(t.Border)
+			if isOn() {
+				return s.Of(
+					s.Background(colorMix(surf, acc, 0.09)),
+					s.BorderWidth(1), s.BorderColor(colorMix(bd, acc, 0.35)),
+					s.Hover(s.Background(colorMix(surf, acc, 0.14))),
+				)
+			}
+			return s.Of(
+				s.Background(s.Palette.Surface),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+			)
+		}),
+	).Role(ui.RoleCheckBox).Checked(isOn).Label(label).OnClick(func() {
+		a.setJRankFields(key, !a.jrankSelection()[key])
+	}).Children(func() {
+		ui.Show(isOn, func() {
+			ui.Box().Style(s.Width(9), s.Height(9), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+				fg := c.Theme().Resolve(c.Theme().Accent)
 				chk := (&ui.Path{}).
 					MoveTo(r.X+1.5, r.Y+4.7).
 					LineTo(r.X+3.7, r.Y+7.0).
 					LineTo(r.X+7.7, r.Y+2.2)
 				p.StrokePath(chk.Cap(ui.RoundCap).Join(ui.RoundJoin), 1.5, fg)
 			})
-		}
-		ui.Text(c, label).FontSize(12.5).LineHeight(1.44).TextColor(fg).SingleLine()
+		})
+		ui.Text(label).Style(s.FontSize(12.5), s.LineHeight(1.44), s.SingleLine(true), s.TextColor(func() s.Color {
+			if isOn() {
+				return s.Palette.Accent
+			}
+			return s.Palette.Text
+		}))
 	})
-	if b.Clicked() {
-		a.setJRankFields(key, !on)
-	}
 }
 
-func (a *App) settingsJournalRank(c *ui.Context) {
-	t := c.Theme()
-	s := &a.set.jrank
-	if !s.loaded {
-		s.loaded = true
+func (a *App) settingsJournalRank() {
+	st := &a.set.jrank
+	rev := st.sig()
+	inputSig := st.ensureInput()
+	if !st.loaded {
+		st.loaded = true
 		if a.st != nil {
-			s.input = a.st.Pref(prefJRankKey, "")
+			st.input = a.st.Pref(prefJRankKey, "")
+			st.inputSig = ui.NewSignal(st.input)
+			inputSig = st.inputSig
 		}
 	}
 
-	root := ui.Column(c.Key("jrank-pane-root")).FillWidth().Gap(6)
-	uiState := ui.Local(root, "jrank-pane-ui", func() jrankPaneUIState {
-		return jrankPaneUIState{}
+	editingKey := ui.NewSignal(false)
+	free := ui.NewSignal(a.jrankFreeOn())
+	auto := ui.NewSignal(a.jrankAuto())
+	extra := ui.NewSignal(a.jrankExtraOn())
+	wasBusy := false
+
+	ui.Watch(func() int { return rev.Get() + a.sig().prefsRev.Get() }, func(int, int) {
+		free.Set(a.jrankFreeOn())
+		auto.Set(a.jrankAuto())
+		extra.Set(a.jrankExtraOn())
+		if wasBusy && !st.busy && st.kind == jrankMsgOK {
+			editingKey.Set(false)
+		}
+		wasBusy = st.busy
 	})
-	if uiState.wasBusy && !s.busy && s.kind == jrankMsgOK {
-		uiState.editingKey = false
-	}
-	uiState.wasBusy = s.busy
 
-	savedKey := ""
-	if a.st != nil {
-		savedKey = strings.TrimSpace(a.st.Pref(prefJRankKey, ""))
-	}
-	hasKey := savedKey != "" || (a.jrank != nil && a.jrank.HasKey())
-	rejected := a.jrank != nil && a.jrank.KeyRejected()
-	showKeyEditor := uiState.editingKey || !hasKey || rejected || s.busy || s.kind == jrankMsgBad
-
-	root.Children(func() {
-		if !a.jrankOn() {
-			return
-		}
-
-		a.settingsCap(c, tr("数据从哪来"), nil)
-		a.settingsCard(c, func() {
-			free := a.jrankFreeOn()
-			if a.settingsSwitchRow(c, "jrank.free", tr("OpenAlex"), tr("免费，不用密钥。给近两年篇均被引和 h 指数，不是影响因子"), &free) {
-				a.setBoolPref(prefJRankFree, free)
-				if a.jrank != nil {
-					if free {
-						a.jrank.SetFreeClient(jrank.NewFreeClient())
-					} else {
-						a.jrank.SetFreeClient(nil)
+	ui.Show(func() bool {
+		a.sig().prefsRev.Get()
+		return a.st == nil || a.st.PrefBool("jrank.on", true)
+	}, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			a.settingsCap(tr("数据从哪来"), nil)
+			a.settingsCard(func() {
+				a.settingsSwitchRow(tr("OpenAlex"), tr("免费，不用密钥。给近两年篇均被引和 h 指数，不是影响因子"), free, func(on bool) {
+					if a.st != nil {
+						_ = a.st.SetPref(prefJRankFree, strconv.FormatBool(on))
 					}
-				}
-				a.refreshCells()
-			}
-			a.settingsRowSep(c)
+					if a.jrank != nil {
+						if on {
+							a.jrank.SetFreeClient(jrank.NewFreeClient())
+						} else {
+							a.jrank.SetFreeClient(nil)
+						}
+					}
+					a.refreshCells()
+				})
+				a.settingsRowSep()
 
-			if !showKeyEditor {
-				dotColor := t.Success
-				statusText := tr("已连上")
-				statusColor := t.Success
-				if s.kind == jrankMsgWarn && s.msg != "" {
-					dotColor = t.Warning
-					statusText = tr("已保存（离线）")
-					statusColor = t.Warning
+				showKeyEditor := func() bool {
+					rev.Get()
+					savedKey := ""
+					if a.st != nil {
+						savedKey = strings.TrimSpace(a.st.Pref(prefJRankKey, ""))
+					}
+					hasKey := savedKey != "" || (a.jrank != nil && a.jrank.HasKey())
+					rejected := a.jrank != nil && a.jrank.KeyRejected()
+					return editingKey.Get() || !hasKey || rejected || st.busy || st.kind == jrankMsgBad
 				}
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
-					ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-						ui.Text(c, tr("easyScholar")).FontSize(settingsRowLabel).LineHeight(1.23)
-						ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
-							ui.Box(c).Size(7, 7).Radius(4).Background(dotColor).Shrink(0)
-							ui.Text(c, statusText).FontSize(settingsRowDesc).LineHeight(1.42).TextColor(statusColor).Shrink(0)
-							ui.Text(c, "· "+tr("有了它才有中科院分区、JCR、CSSCI、北大核心")).FontSize(settingsRowDesc).LineHeight(1.42).TextColor(t.TextMuted).Grow(1).Shrink(1).MinWidth(0)
+
+				ui.Show(showKeyEditor, func() {
+					a.settingsStackRow(tr("easyScholar 密钥"), tr("登录 easyScholar，在个人中心的开放接口里复制 SecretKey。密钥只存在这台电脑上。"), func() {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+							ui.TextInput(inputSig).Password(true).Placeholder(tr("粘贴 SecretKey")).
+								OnSubmit(a.jrankSaveKey).
+								OnChange(func() {
+									st.input = inputSig.Peek()
+									st.msg = ""
+									bumpRev(rev)
+								}).Style(s.Grow(1)).Label(tr("easyScholar 密钥"))
+							ui.Button(tr("保存")).Disabled(func() bool { rev.Get(); return st.busy }).OnClick(a.jrankSaveKey)
+							ui.Button(tr("去拿密钥")).OnClick(func() { a.openInBrowser(jrankHome) })
+							ui.Show(func() bool {
+								rev.Get()
+								savedKey := ""
+								if a.st != nil {
+									savedKey = strings.TrimSpace(a.st.Pref(prefJRankKey, ""))
+								}
+								hasKey := savedKey != "" || (a.jrank != nil && a.jrank.HasKey())
+								return editingKey.Get() && hasKey && !st.busy
+							}, func() {
+								ui.Button(tr("取消")).OnClick(func() {
+									editingKey.Set(false)
+									if a.st != nil {
+										st.input = a.st.Pref(prefJRankKey, "")
+										inputSig.Set(st.input)
+									}
+									st.msg = ""
+									bumpRev(rev)
+								})
+							})
+						})
+						a.jrankKeyMessage()
+					})
+				}, func() {
+					ui.Dynamic(func() {
+						rev.Get()
+						dotColor := s.Palette.Success
+						statusText := tr("已连上")
+						statusColor := s.Palette.Success
+						if st.kind == jrankMsgWarn && st.msg != "" {
+							dotColor = s.Palette.Warning
+							statusText = tr("已保存（离线）")
+							statusColor = s.Palette.Warning
+						}
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+							ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+								ui.Text(tr("easyScholar")).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
+								ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Align(s.Center)).Children(func() {
+									ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(dotColor), s.NoShrink(true))
+									ui.Text(statusText).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.42), s.TextColor(statusColor), s.NoShrink(true))
+									ui.Text("· "+tr("有了它才有中科院分区、JCR、CSSCI、北大核心")).
+										Style(s.FontSize(settingsRowDesc), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+								})
+							})
+							ui.Button(tr("换密钥…")).OnClick(func() {
+								editingKey.Set(true)
+							})
 						})
 					})
-					if ui.Button(c.Key("jrank.editkey"), tr("换密钥…")).Clicked() {
-						uiState.editingKey = true
+				})
+			})
+
+			a.settingsCap(tr("列表里显示哪些"), func() {
+				ui.Button(tr("全选")).OnClick(func() {
+					all := jrank.Selection{}
+					for _, sp := range jrank.Specs() {
+						all[sp.Key] = true
 					}
+					if a.st != nil {
+						_ = a.st.SetPref(prefJRankFields, all.String())
+					}
+					a.jrankSel = all
+					a.refreshCells()
+				})
+				ui.Button(tr("恢复默认")).OnClick(func() {
+					if a.st != nil {
+						_ = a.st.SetPref(prefJRankFields, jrank.DefaultFields())
+					}
+					a.jrankSel = jrank.ParseSelection("")
+					a.refreshCells()
+				})
+				ui.Text(func() string {
+					rev.Get()
+					sel := a.jrankSelection()
+					selectedCount := 0
+					for _, sp := range jrank.Specs() {
+						if sel[sp.Key] {
+							selectedCount++
+						}
+					}
+					return trf("已选 %d 个", selectedCount)
+				}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+			a.settingsCard(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(12, 14, 14, 14), s.Gap(12)).Children(func() {
+					for _, grp := range jrankGroupedSpecs() {
+						grp := grp
+						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+							ui.Text(tr(grp.title)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+								for _, item := range grp.items {
+									a.jrankFieldChip(item.key, tr(item.label))
+								}
+							})
+						})
+					}
+				})
+			})
+
+			a.settingsCap(tr("自动"), nil)
+			a.settingsCard(func() {
+				a.settingsSwitchRow(tr("新条目进库时自动查一次"), "", auto, func(on bool) {
+					if a.st != nil {
+						_ = a.st.SetPref(prefJRankAuto, strconv.FormatBool(on))
+					}
+					if on {
+						a.jrankAutoLookup(a.all)
+					}
+				})
+				a.settingsRowSep()
+				a.settingsSwitchRow(tr("把结果写进「其他」字段"), tr("格式和绿青蛙插件一样，同步回 Zotero 后那边也能看到"), extra, func(on bool) {
+					if a.st != nil {
+						_ = a.st.SetPref(prefJRankExtra, strconv.FormatBool(on))
+					}
+				})
+			})
+
+			a.settingsCap(tr("批量更新"), nil)
+			a.settingsRankBatchCard()
+		})
+	})
+}
+
+func (a *App) settingsRankBatchCard() {
+	rev := a.set.jrank.sig()
+	a.settingsCard(func() {
+		ui.Dynamic(func() {
+			rev.Get()
+			var p jrank.BatchProgress
+			if a.jrank != nil {
+				p = a.jrank.Batch()
+			}
+			if p.Total == 0 {
+				a.settingsRow(trf("更新「%s」全部条目", a.jrankScopeLabel()), tr("选中条目右键可以更新一本或几本，这里可以整批更新当前分类或整个文库。"), func() {
+					ui.Button(tr("立即更新")).Disabled(a.jrank == nil).OnClick(a.jrankUpdateScope)
 				})
 			} else {
-				a.settingsStackRow(c, tr("easyScholar 密钥"), tr("登录 easyScholar，在个人中心的开放接口里复制 SecretKey。密钥只存在这台电脑上。"), func() {
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						in := ui.TextInput(c.Key("jrank.key"), &s.input).Grow(1).Password().Placeholder(tr("粘贴 SecretKey")).Label(tr("easyScholar 密钥"))
-						if in.Submitted() {
-							a.jrankSaveKey()
-						} else if in.Changed() {
-							s.msg = ""
-						}
-						if ui.Button(c.Key("jrank.save"), tr("保存")).Disabled(s.busy).Clicked() {
-							a.jrankSaveKey()
-						}
-						if ui.Button(c.Key("jrank.getkey"), tr("去拿密钥")).Clicked() {
-							a.openInBrowser(jrankHome)
-						}
-						if uiState.editingKey && hasKey && !s.busy {
-							if ui.Button(c.Key("jrank.cancelkey"), tr("取消")).Clicked() {
-								uiState.editingKey = false
-								if a.st != nil {
-									s.input = a.st.Pref(prefJRankKey, "")
-								}
-								s.msg = ""
-							}
+				title := trf("正在更新：%d/%d", p.Done, p.Total)
+				switch {
+				case !p.Running && p.Remaining > 0:
+					title = trf("暂停了：%d/%d，还剩 %d 本", p.Done, p.Total, p.Remaining)
+				case !p.Running:
+					title = trf("上次更新完了：%d 本", p.Total)
+				}
+				detail := trf("查到 %d 本 · 没收录 %d 本 · 出错 %d 本", p.Found, p.Missing, p.Failed)
+				if p.Current != "" && p.Running {
+					detail += trf(" · 正在查 %s", p.Current)
+				}
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12, 14, 14, 14)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+						ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+							ui.Text(title).Style(s.FontSize(14), s.FontWeight(500))
+							ui.Text(detail).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						})
+						if p.Running {
+							ui.Button(tr("停下来")).OnClick(func() {
+								a.jrank.CancelBatch()
+								a.setStatus(tr("已暂停，可以随时继续"))
+								bumpRev(rev)
+							})
+						} else if p.Remaining > 0 {
+							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+								ui.Button(tr("不要了")).OnClick(func() {
+									a.jrank.DiscardBatch()
+									a.setStatus(tr("这批不查了"))
+									bumpRev(rev)
+								})
+								ui.PrimaryButton(tr("继续")).OnClick(func() {
+									a.jrank.ResumeBatch()
+									bumpRev(rev)
+								})
+							})
+						} else {
+							ui.Button(tr("再查一遍")).OnClick(a.jrankUpdateScope)
 						}
 					})
-					a.jrankKeyMessage(c, t)
+					ui.ProgressBar(float64(p.Done)/float64(max(1, p.Total))).
+						Style(s.Width(s.Fill), s.Height(4), s.Background(s.Palette.SurfacePressed))
 				})
 			}
 		})
-
-		sel := a.jrankSelection()
-		selectedCount := 0
-		for _, sp := range jrank.Specs() {
-			if sel[sp.Key] {
-				selectedCount++
-			}
-		}
-
-		a.settingsCap(c, tr("列表里显示哪些"), func() {
-			if ui.Button(c.Key("jrank.selectall"), tr("全选")).Clicked() {
-				all := jrank.Selection{}
-				for _, sp := range jrank.Specs() {
-					all[sp.Key] = true
-				}
-				if a.st != nil {
-					_ = a.st.SetPref(prefJRankFields, all.String())
-				}
-				a.jrankSel = all
-				a.refreshCells()
-			}
-			if ui.Button(c.Key("jrank.resetfields"), tr("恢复默认")).Clicked() {
-				if a.st != nil {
-					_ = a.st.SetPref(prefJRankFields, jrank.DefaultFields())
-				}
-				a.jrankSel = jrank.ParseSelection("")
-				a.refreshCells()
-			}
-			ui.Text(c, trf("已选 %d 个", selectedCount)).FontSize(12).TextColor(t.TextMuted).SingleLine()
-		})
-		a.settingsCard(c, func() {
-			ui.Column(c).FillWidth().Padding(12, 14, 14, 14).Gap(12).Children(func() {
-				for _, grp := range jrankGroupedSpecs() {
-					grp := grp
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, tr(grp.title)).FontSize(12).TextColor(t.TextMuted)
-						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-							for _, item := range grp.items {
-								a.jrankFieldChip(c, t, item.key, tr(item.label), sel[item.key])
-							}
-						})
-					})
-				}
-			})
-		})
-
-		a.settingsCap(c, tr("自动"), nil)
-		a.settingsCard(c, func() {
-			auto := a.jrankAuto()
-			if a.settingsSwitchRow(c, "jrank.auto", tr("新条目进库时自动查一次"), "", &auto) {
-				a.setBoolPref(prefJRankAuto, auto)
-				if auto {
-					a.jrankAutoLookup(a.all)
-				}
-			}
-			a.settingsRowSep(c)
-			extra := a.jrankExtraOn()
-			if a.settingsSwitchRow(c, "jrank.extra", tr("把结果写进「其他」字段"), tr("格式和绿青蛙插件一样，同步回 Zotero 后那边也能看到"), &extra) {
-				a.setBoolPref(prefJRankExtra, extra)
-			}
-		})
-
-		a.settingsCap(c, tr("批量更新"), nil)
-		a.settingsRankBatchCard(c, t)
-	})
-}
-
-func (a *App) settingsRankBatchCard(c *ui.Context, t *ui.Theme) {
-	var p jrank.BatchProgress
-	if a.jrank != nil {
-		p = a.jrank.Batch()
-	}
-	a.settingsCard(c, func() {
-		if p.Total == 0 {
-			a.settingsRow(c, trf("更新「%s」全部条目", a.jrankScopeLabel()), tr("选中条目右键可以更新一本或几本，这里可以整批更新当前分类或整个文库。"), func() {
-				if ui.Button(c.Key("jrank.batch.start"), tr("立即更新")).Disabled(a.jrank == nil).Clicked() {
-					a.jrankUpdateScope()
-				}
-			})
-		} else {
-			title := trf("正在更新：%d/%d", p.Done, p.Total)
-			switch {
-			case !p.Running && p.Remaining > 0:
-				title = trf("暂停了：%d/%d，还剩 %d 本", p.Done, p.Total, p.Remaining)
-			case !p.Running:
-				title = trf("上次更新完了：%d 本", p.Total)
-			}
-			detail := trf("查到 %d 本 · 没收录 %d 本 · 出错 %d 本", p.Found, p.Missing, p.Failed)
-			if p.Current != "" && p.Running {
-				detail += trf(" · 正在查 %s", p.Current)
-			}
-			ui.Column(c).FillWidth().Gap(8).Padding(12, 14, 14, 14).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, title).FontSize(14).FontWeight(500)
-						ui.Text(c, detail).FontSize(settingsRowDesc).TextColor(t.TextMuted).SingleLine()
-					})
-					if p.Running {
-						if ui.Button(c.Key("jrank.batch.stop"), tr("停下来")).Clicked() {
-							a.jrank.CancelBatch()
-							a.setStatus(tr("已暂停，可以随时继续"))
-						}
-					} else if p.Remaining > 0 {
-						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							if ui.Button(c.Key("jrank.batch.discard"), tr("不要了")).Clicked() {
-								a.jrank.DiscardBatch()
-								a.setStatus(tr("这批不查了"))
-							}
-							if ui.PrimaryButton(c.Key("jrank.batch.resume"), tr("继续")).Clicked() {
-								a.jrank.ResumeBatch()
-							}
-						})
-					} else {
-						if ui.Button(c.Key("jrank.batch.again"), tr("再查一遍")).Clicked() {
-							a.jrankUpdateScope()
-						}
-					}
-				})
-				ui.Progress(c.Key("jrank.batch.prog"), float64(p.Done)/float64(max(1, p.Total))).
-					FillWidth().Height(4).Background(t.SurfacePressed)
-			})
-		}
-		a.settingsRowSep(c)
-		ui.Row(c).AlignItems(ui.Center).Padding(10, 14).MinHeight(40).Children(func() {
-			ui.Text(c, tr("查过的期刊会记住 180 天，查不到的记 30 天，同一本刊不会反复请求。")).
-				FontSize(settingsRowDesc).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+		a.settingsRowSep()
+		ui.Row().Style(s.Align(s.Center), s.Padding(10, 14), s.MinHeight(40)).Children(func() {
+			ui.Text(tr("查过的期刊会记住 180 天，查不到的记 30 天，同一本刊不会反复请求。")).
+				Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
 		})
 	})
 }
 
-func (a *App) jrankKeyMessage(c *ui.Context, t *ui.Theme) {
-	s := &a.set.jrank
-	msg, kind := s.msg, s.kind
-	if msg == "" && a.jrank != nil && a.jrank.KeyRejected() {
-		msg, kind = tr("密钥失效了，去 easyScholar 重新复制一下"), jrankMsgBad
+func (a *App) jrankKeyMessage() {
+	st := &a.set.jrank
+	rev := st.sig()
+	msgInfo := func() (string, s.Color) {
+		rev.Get()
+		msg, kind := st.msg, st.kind
+		if msg == "" && a.jrank != nil && a.jrank.KeyRejected() {
+			msg, kind = tr("密钥失效了，去 easyScholar 重新复制一下"), jrankMsgBad
+		}
+		if msg == "" {
+			return "", s.Palette.TextMuted
+		}
+		col := s.Palette.TextMuted
+		switch kind {
+		case jrankMsgOK:
+			col = s.Palette.Success
+		case jrankMsgBad:
+			col = s.Palette.Danger
+		case jrankMsgWarn:
+			col = s.Palette.Warning
+		}
+		return tr(msg), col
 	}
-	if msg == "" {
-		return
-	}
-	color := t.TextMuted
-	switch kind {
-	case jrankMsgOK:
-		color = t.Success
-	case jrankMsgBad:
-		color = t.Danger
-	case jrankMsgWarn:
-		color = t.Warning
-	}
-	ui.Text(c, tr(msg)).FontSize(settingsRowDesc).TextColor(color)
+	ui.Show(func() bool { msg, _ := msgInfo(); return msg != "" }, func() {
+		ui.Text(func() string { msg, _ := msgInfo(); return msg }).
+			Style(s.FontSize(settingsRowDesc), s.TextColor(func() s.Color { _, col := msgInfo(); return col }))
+	})
 }
 
 func (a *App) jrankPersistKey(key string) {
@@ -891,41 +952,41 @@ func (a *App) jrankPersistKey(key string) {
 }
 
 func (a *App) jrankSaveKey() {
-	s := &a.set.jrank
-	if s.busy || a.jrank == nil {
+	st := &a.set.jrank
+	if st.busy || a.jrank == nil {
 		return
 	}
-	key := strings.TrimSpace(s.input)
+	key := strings.TrimSpace(st.input)
 	if key == "" {
 		a.jrankPersistKey("")
-		s.msg = ""
+		st.msg = ""
+		bumpRev(st.sig())
 		return
 	}
-	s.busy, s.msg, s.kind = true, tr("正在验证…"), jrankMsgMuted
+	st.busy, st.msg, st.kind = true, tr("正在验证…"), jrankMsgMuted
+	bumpRev(st.sig())
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), jrankVerifyLimit)
 		defer cancel()
 		err := a.jrank.Verify(ctx, key)
 		a.onUI(func() {
 			a.jrankKeyVerified(key, err)
-			if a.settingsWin != nil {
-				a.settingsWin.Invalidate()
-			}
+			bumpRev(st.sig())
 		})
 	})
 }
 
 func (a *App) jrankKeyVerified(key string, err error) {
-	s := &a.set.jrank
-	s.busy = false
+	st := &a.set.jrank
+	st.busy = false
 	switch {
 	case errors.Is(err, jrank.ErrBadKey):
-		s.msg, s.kind = tr("密钥不对，去 easyScholar 重新复制一下"), jrankMsgBad
+		st.msg, st.kind = tr("密钥不对，去 easyScholar 重新复制一下"), jrankMsgBad
 	case err != nil:
 		a.jrankPersistKey(key)
-		s.msg, s.kind = tr("连不上 easyScholar，密钥先存下了，联网后会自动查"), jrankMsgWarn
+		st.msg, st.kind = tr("连不上 easyScholar，密钥先存下了，联网后会自动查"), jrankMsgWarn
 	default:
 		a.jrankPersistKey(key)
-		s.msg, s.kind = tr("能用，试着查了 Nature，没问题"), jrankMsgOK
+		st.msg, st.kind = tr("能用，试着查了 Nature，没问题"), jrankMsgOK
 	}
 }

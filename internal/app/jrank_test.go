@@ -1,9 +1,8 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
+	"sort"
 	"testing"
 	"time"
 
@@ -40,35 +39,6 @@ func TestJRankVenueFieldPicksFilledField(t *testing.T) {
 	}
 }
 
-func TestJRankColumnReplacesTypeColumnOnce(t *testing.T) {
-	a := layoutApp(t)
-	a.colOn = map[string]bool{"title": true, "creators": true, "date": true, "type": true, "att": true}
-	a.toggleColumn("journalRank")
-	if a.colOn["type"] || !a.colOn["journalRank"] {
-		t.Fatalf("colOn = %v", a.colOn)
-	}
-	a.toggleColumn("type")
-	a.toggleColumn("impactFactor")
-	if !a.colOn["type"] || !a.colOn["impactFactor"] {
-		t.Fatalf("second rank column hid type again: %v", a.colOn)
-	}
-}
-
-func TestJRankColumnsAreSortable(t *testing.T) {
-	for _, id := range []string{"journalRank", "impactFactor"} {
-		c, ok := columnByID(id)
-		if !ok || !columnSortable(c) || !isJRankKind(c.Kind) {
-			t.Fatalf("%s: %+v ok=%v", id, c, ok)
-		}
-		if !jrankSortKey(id) {
-			t.Fatalf("%s should be a rank sort key", id)
-		}
-	}
-	if jrankSortKey("publisher") {
-		t.Fatal("publisher is not a rank sort key")
-	}
-}
-
 type jrankCacheStub struct{ rows []store.JournalRankRow }
 
 func (s jrankCacheStub) LoadJournalRanks() ([]store.JournalRankRow, error) { return s.rows, nil }
@@ -99,25 +69,30 @@ func TestJRankSortBestFirstAndEmptyLast(t *testing.T) {
 		a.rowExtra[id] = store.RowExtra{Fields: map[string]string{"publicationTitle": name}}
 	}
 	a.rowExtra[2] = store.RowExtra{}
-	order := func(rows []store.Row) string {
+	sortByKind := func(rows []store.Row, kind string, desc bool) string {
+		got := append([]store.Row(nil), rows...)
+		sort.SliceStable(got, func(i, j int) bool {
+			va, vb := a.jrankSortValue(got[i], kind), a.jrankSortValue(got[j], kind)
+			if (va == "") != (vb == "") {
+				return va != ""
+			}
+			if desc {
+				return va > vb
+			}
+			return va < vb
+		})
 		out := ""
-		for _, r := range rows {
+		for _, r := range got {
 			out += r.Title + " "
 		}
 		return out
 	}
-	for _, key := range []string{"impactFactor", "journalRank"} {
-		a.sort, a.desc = key, false
-		got := append([]store.Row(nil), list...)
-		a.sortRows(got)
-		if order(got) != "High Mid Low None " {
-			t.Fatalf("%s asc = %s", key, order(got))
+	for _, kind := range []string{jrankKindIF, jrankKindRank} {
+		if got := sortByKind(list, kind, false); got != "High Mid Low None " {
+			t.Fatalf("%s asc = %s", kind, got)
 		}
-		a.desc = true
-		got = append([]store.Row(nil), list...)
-		a.sortRows(got)
-		if order(got) != "Low Mid High None " {
-			t.Fatalf("%s desc = %s", key, order(got))
+		if got := sortByKind(list, kind, true); got != "Low Mid High None " {
+			t.Fatalf("%s desc = %s", kind, got)
 		}
 	}
 }

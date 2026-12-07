@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -21,10 +19,8 @@ func TestWP6SyncSettingsCardsAndSwitchLabelToggle(t *testing.T) {
 	_ = a.st.SetPref(prefWebDAVURL, nutstoreURL)
 	_ = a.st.SetPref(prefWebDAVUsername, "researcher@example.com")
 	a.webdavMarkFirstSyncDone(nutstoreURL)
-	a.set.pane = paneSync
 
-	tt := ui.NewTester(a.settingsView, 760, 560)
-	tt.Frame()
+	tt := webdavSettingsTester(t, a, 760, 560)
 
 	for _, want := range []string{
 		"同步",
@@ -91,9 +87,7 @@ func TestWP6SyncServerSummaryCollapseEditAndStatusCard(t *testing.T) {
 	_ = a.st.SetPref(prefWebDAVLastSyncAt, "2026-12-04 09:20")
 	_ = a.st.SetPref(prefWebDAVLastSummary, "上传 18 · 下载 6 · 跳过 142 · 附件 12 个")
 
-	a.set.pane = paneSync
-	tt := ui.NewTester(a.settingsView, 760, 560)
-	tt.Frame()
+	tt := webdavSettingsTester(t, a, 760, 560)
 
 	for _, want := range []string{"已同步", "坚果云", "researcher@example.com", "修改…"} {
 		if !tt.HasText(want) {
@@ -119,22 +113,22 @@ func TestWP6SyncServerSummaryCollapseEditAndStatusCard(t *testing.T) {
 		t.Fatalf("expected collapsed server summary after 完成: %v", tt.Texts())
 	}
 
-	// Verify danger connection status renders in top status card.
 	a.webdavSync.mu.Lock()
 	a.webdavSync.verifyKind = webdavMsgErr
 	a.webdavSync.verifyMsg = "连接失败：认证失败（HTTP 401）"
 	a.webdavSync.mu.Unlock()
+	bumpRev(a.webdavSync.sig())
 	tt.Frame()
 	if !tt.HasText("连接失败") || !tt.HasText("连接失败：认证失败（HTTP 401）") {
 		t.Fatalf("expected connection error in top status card: %v", tt.Texts())
 	}
 
-	// Verify success connection status renders in top status card before first sync.
 	_ = a.st.SetPref(prefWebDAVLastSyncAt, "")
 	a.webdavSync.mu.Lock()
 	a.webdavSync.verifyKind = webdavMsgOK
 	a.webdavSync.verifyMsg = "连接成功，网盘可正常读写"
 	a.webdavSync.mu.Unlock()
+	bumpRev(a.webdavSync.sig())
 	tt.Frame()
 	if !tt.HasText("连接成功") || !tt.HasText("连接成功，网盘可正常读写") {
 		t.Fatalf("expected connection ok in top status card: %v", tt.Texts())
@@ -174,8 +168,7 @@ func TestWP6SyncScreenshots(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		a.set.pane = paneSync
-		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt := webdavSettingsTester(t, a, 760, 560)
 		tt.SetScale(2)
 		tt.SetDark(dark)
 		tt.Frame()
@@ -199,17 +192,13 @@ func TestWP6SyncScreenshots(t *testing.T) {
 
 func TestWebDAVProviderSelectionPresetsAndAutoDetect(t *testing.T) {
 	a := newWebDAVSyncTestApp(t, nil)
-	a.set.pane = paneSync
-
-	tt := ui.NewTester(a.settingsView, 760, 820)
-	tt.Frame()
+	tt := webdavSettingsTester(t, a, 760, 820)
 
 	if !tt.HasText("网盘服务") {
 		t.Fatalf("missing provider selector label 网盘服务: %v", tt.Texts())
 	}
 
-	// Switch to InfiniCLOUD via dropdown.
-	if err := clickPopUp(tt, "网盘服务"); err != nil {
+	if err := tt.Click("网盘服务"); err != nil {
 		t.Fatalf("open provider dropdown: %v", err)
 	}
 	if err := tt.Click("InfiniCLOUD"); err != nil {
@@ -224,8 +213,7 @@ func TestWebDAVProviderSelectionPresetsAndAutoDetect(t *testing.T) {
 		t.Fatalf("missing InfiniCLOUD password hint: %v", tt.Texts())
 	}
 
-	// Switch to Koofr -> auto-fills default Koofr WebDAV URL.
-	if err := clickPopUp(tt, "网盘服务"); err != nil {
+	if err := tt.Click("网盘服务"); err != nil {
 		t.Fatalf("open provider dropdown for Koofr: %v", err)
 	}
 	if err := tt.Click("Koofr"); err != nil {
@@ -240,8 +228,7 @@ func TestWebDAVProviderSelectionPresetsAndAutoDetect(t *testing.T) {
 		t.Fatalf("missing Koofr password hint: %v", tt.Texts())
 	}
 
-	// Switch back to InfiniCLOUD -> clears previous Koofr default preset URL.
-	if err := clickPopUp(tt, "网盘服务"); err != nil {
+	if err := tt.Click("网盘服务"); err != nil {
 		t.Fatalf("open provider dropdown back to InfiniCLOUD: %v", err)
 	}
 	if err := tt.Click("InfiniCLOUD"); err != nil {
@@ -252,8 +239,7 @@ func TestWebDAVProviderSelectionPresetsAndAutoDetect(t *testing.T) {
 		t.Fatalf("expected Koofr preset URL cleared when switching to InfiniCLOUD, got %q", got)
 	}
 
-	// Switch to Custom, then type an InfiniCLOUD URL directly -> provider auto-detects InfiniCLOUD.
-	if err := clickPopUp(tt, "网盘服务"); err != nil {
+	if err := tt.Click("网盘服务"); err != nil {
 		t.Fatalf("open provider dropdown for custom: %v", err)
 	}
 	if err := tt.Click("自定义 WebDAV"); err != nil {
@@ -271,7 +257,6 @@ func TestWebDAVProviderSelectionPresetsAndAutoDetect(t *testing.T) {
 		t.Fatalf("expected auto-detected provider %q, got %q", sync.WebDAVProviderInfiniCloud, got)
 	}
 
-	// Verify collapsed summary renders recognized names for mainstream providers.
 	providerCases := []struct {
 		url  string
 		id   sync.WebDAVProviderID
@@ -296,12 +281,8 @@ func TestWebDAVProviderSelectionPresetsAndAutoDetect(t *testing.T) {
 
 func TestWebDAVInfiniCloudValidationAndErrorMessages(t *testing.T) {
 	a := newWebDAVSyncTestApp(t, nil)
-	a.set.pane = paneSync
+	tt := webdavSettingsTester(t, a, 760, 820)
 
-	tt := ui.NewTester(a.settingsView, 760, 820)
-	tt.Frame()
-
-	// Pasting InfiniCLOUD web portal URL shows specific actionable guidance.
 	if err := tt.Click("输入网盘地址"); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +296,6 @@ func TestWebDAVInfiniCloudValidationAndErrorMessages(t *testing.T) {
 		t.Fatalf("expected InfiniCLOUD portal error, got: %v", tt.Texts())
 	}
 
-	// Placeholder URL shows placeholder replacement guidance.
 	if err := tt.Click("输入网盘地址"); err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +310,6 @@ func TestWebDAVInfiniCloudValidationAndErrorMessages(t *testing.T) {
 		t.Fatalf("expected placeholder error, got: %v", tt.Texts())
 	}
 
-	// Check new HTTP status & stall error formatting.
 	for status, wantSub := range map[int]string{
 		403: "访问被拒绝",
 		405: "WebDAV 专用地址",
@@ -354,10 +333,9 @@ func TestWebDAVProviderSelectEnglishLocale(t *testing.T) {
 	defer i18n.SetLocale(i18n.DefaultLocale)
 	i18n.SetLocale(i18n.EnUS)
 
-	// Verify every Chinese label/hint in sync.WebDAVProviders() is translated in en-US.
 	cat := i18n.CatalogFor(i18n.EnUS)
-	hasHan := func(s string) bool {
-		for _, r := range s {
+	hasHan := func(str string) bool {
+		for _, r := range str {
 			if r >= 0x4E00 && r <= 0x9FFF {
 				return true
 			}
@@ -381,10 +359,7 @@ func TestWebDAVProviderSelectEnglishLocale(t *testing.T) {
 
 	a := newWebDAVSyncTestApp(t, nil)
 	_ = a.st.SetPref(prefWebDAVProvider, string(sync.WebDAVProviderInfiniCloud))
-	a.set.pane = paneSync
-
-	tt := ui.NewTester(a.settingsView, 640, 820)
-	tt.Frame()
+	tt := webdavSettingsTester(t, a, 640, 820)
 
 	for _, want := range []string{
 		"Provider",
@@ -400,15 +375,10 @@ func TestWebDAVProviderSelectEnglishLocale(t *testing.T) {
 
 func TestS3BackendSwitchPresetsAndSecretRedaction(t *testing.T) {
 	a := newWebDAVSyncTestApp(t, nil)
-	// Pre-populate WebDAV URL so we also verify switching to S3 preserves WebDAV prefs.
 	_ = a.st.SetPref(prefWebDAVURL, "https://momo.teracloud.jp/dav/Gotero/")
-	a.set.pane = paneSync
+	tt := webdavSettingsTester(t, a, 760, 1100)
 
-	tt := ui.NewTester(a.settingsView, 760, 1100)
-	tt.Frame()
-
-	// Switch backend from WebDAV to S3 Object Storage.
-	if err := clickPopUp(tt, "同步方式"); err != nil {
+	if err := tt.Click("同步方式"); err != nil {
 		t.Fatalf("open backend selector: %v", err)
 	}
 	if err := tt.Click("S3 对象存储"); err != nil {
@@ -434,8 +404,7 @@ func TestS3BackendSwitchPresetsAndSecretRedaction(t *testing.T) {
 		}
 	}
 
-	// Switch S3 preset to MinIO / 自建 S3 -> PathStyle defaults true, Region us-east-1.
-	if err := clickPopUp(tt, "S3 服务"); err != nil {
+	if err := tt.Click("S3 服务"); err != nil {
 		t.Fatalf("open S3 provider dropdown: %v", err)
 	}
 	if err := tt.Click("MinIO / 自建 S3"); err != nil {
@@ -449,15 +418,13 @@ func TestS3BackendSwitchPresetsAndSecretRedaction(t *testing.T) {
 		t.Fatal("expected MinIO preset to enable PathStyle by default")
 	}
 
-	// Verify Secret Access Key is redacted from errors and logs.
-	const secret = "s3-super-secret-key-9988!"
+	const secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
 	_ = a.st.SetPref(prefS3AccessKeyID, "AKIAEXAMPLE")
 	_ = a.st.SetPref(prefS3SecretAccessKey, secret)
 	if redacted := a.webdavRedact("signature failed for " + secret); bytes.Contains([]byte(redacted), []byte(secret)) {
 		t.Fatalf("S3 secret leaked in webdavRedact: %q", redacted)
 	}
 
-	// Verify S3Error formatting.
 	for code, wantSub := range map[string]string{
 		"NoSuchBucket":          "存储桶（Bucket）不存在",
 		"SignatureDoesNotMatch": "Access Key ID 与 Secret Access Key",
@@ -471,8 +438,7 @@ func TestS3BackendSwitchPresetsAndSecretRedaction(t *testing.T) {
 		}
 	}
 
-	// Switching back to WebDAV restores previously saved WebDAV URL untouched.
-	if err := clickPopUp(tt, "同步方式"); err != nil {
+	if err := tt.Click("同步方式"); err != nil {
 		t.Fatalf("reopen backend selector: %v", err)
 	}
 	if err := tt.Click("WebDAV"); err != nil {

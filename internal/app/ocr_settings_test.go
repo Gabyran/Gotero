@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -14,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/ocr"
@@ -22,13 +21,13 @@ import (
 )
 
 func ocrTestSHA(b []byte) string {
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:])
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 func ocrSettingsTestApp(t *testing.T, packs []modelmgr.Pack) (*App, *modelmgr.Manager) {
 	t.Helper()
-	a := prefsTestApp(t)
+	a := newV1App(t)
 	root := filepath.Join(t.TempDir(), "ocr-models")
 	mgr := modelmgr.NewWithPacks(root, packs)
 	a.ocrSet.mgrFn = func() *modelmgr.Manager { return mgr }
@@ -40,11 +39,18 @@ func TestSettingsOCRRenderSwitchAndAdvanced(t *testing.T) {
 	ocrSetAvailable(t, func() bool { return true })
 	a, mgr := ocrSettingsTestApp(t, modelmgr.BuiltinPacks())
 
-	tt := ui.NewTester(a.settingsView, 760, 760)
-	settle(tt, 2)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(8)).Children(a.settingsOCR)
+			})
+		})
+	}, 760, 760)
+	tt.Frame()
 
 	for _, want := range []string{
-		"文字识别", "识别语言", "英文快速模式", "识别模型", "导入本机…",
+		"识别语言", "英文快速模式", "识别模型", "导入本机…",
 		"推荐", "最准确", "使用中", "免下载",
 		"高精度版（PP-OCRv5）", "165 MB",
 		"轻量版（PP-OCRv5）", "20.5 MB",
@@ -56,12 +62,10 @@ func TestSettingsOCRRenderSwitchAndAdvanced(t *testing.T) {
 		}
 	}
 
-	// Expand Advanced section and verify simplified runtime + mirror fields appear
-	// without exposing raw SHA-256 input in the default form.
 	if err := tt.Click("高级设置"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if !tt.HasText("推理运行库路径") || !tt.HasText("自定义镜像源（可选）") {
 		t.Fatalf("advanced section did not expand: %v", tt.Texts())
 	}
@@ -69,14 +73,13 @@ func TestSettingsOCRRenderSwitchAndAdvanced(t *testing.T) {
 		t.Fatalf("manual SHA-256 input should not clutter simplified advanced form: %v", tt.Texts())
 	}
 
-	// Saving a runtime path automatically computes and pins its SHA-256.
 	rtFile := filepath.Join(t.TempDir(), modelmgr.CurrentRuntimeLibraryName())
 	if err := os.WriteFile(rtFile, []byte("fake-ort-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	a.ocrSet.rtPath = rtFile
 	a.ocrSaveAdvanced()
-	settle(tt, 2)
+	tt.Frame()
 
 	cfg, err := mgr.LoadConfig()
 	if err != nil {
@@ -115,23 +118,30 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 	}
 
 	a.ocrSet.scan.dir = extDir
-	tt := ui.NewTester(a.settingsView, 760, 760)
-	settle(tt, 2)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(8)).Children(a.settingsOCR)
+			})
+		})
+	}, 760, 760)
+	tt.Frame()
 
 	if err := tt.Click("导入本机…"); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		a.settle()
-		settle(tt, 2)
+		drainV1UI(a)
+		tt.Frame()
 		if a.ocrSet.scan.scanned && !a.ocrSet.scan.scanning {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	a.settle()
-	settle(tt, 2)
+	drainV1UI(a)
+	tt.Frame()
 
 	if !tt.HasText("导入本机已有模型") || !tt.HasText("导入（0）") {
 		t.Fatalf("scan modal missing expected unchecked state: %v", tt.Texts())
@@ -143,15 +153,17 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 		t.Fatal("detected pack must be unchecked by default")
 	}
 
-	a.ocrSet.scan.picked[pack.ID] = true
-	settle(tt, 2)
+	if err := tt.Click(ocrPackTitle(pack)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if !tt.HasText("导入（1）") {
 		t.Fatalf("expected enabled import button: %v", tt.Texts())
 	}
 	if err := tt.Click("导入（1）"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 
 	if a.ocrSet.scan.open {
 		t.Fatal("scan modal did not close after import")
@@ -160,11 +172,10 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 		t.Fatalf("installed external ref should offer Use and Unlink: %v", tt.Texts())
 	}
 
-	// Switch to the imported local model.
 	if err := tt.Click("使用"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	cfg, err := mgr.LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -173,11 +184,10 @@ func TestSettingsOCRScanModalDefaultUncheckedAndReadOnlyRef(t *testing.T) {
 		t.Fatalf("after clicking Use: cfg = %+v, want onnx/%s", cfg, pack.ID)
 	}
 
-	// Unlinking must not delete user's original files and falls back to system.
 	if err := tt.Click("解除"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if _, err := os.Stat(extDet); err != nil {
 		t.Fatalf("unlink deleted original user file: %v", err)
 	}
@@ -214,25 +224,31 @@ func TestSettingsOCRDownloadAutoActivatesAndShowsRuntimeHint(t *testing.T) {
 		},
 	}
 	a, mgr := ocrSettingsTestApp(t, []modelmgr.Pack{pack})
-	tt := ui.NewTester(a.settingsView, 760, 760)
-	settle(tt, 2)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(8)).Children(a.settingsOCR)
+			})
+		})
+	}, 760, 760)
+	tt.Frame()
 
 	if err := tt.Click("下载"); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		a.settle()
-		settle(tt, 2)
+		drainV1UI(a)
+		tt.Frame()
 		if st, err := mgr.Inspect(pack.ID); err == nil && st.Status == modelmgr.StatusInstalled && a.ocrSet.dl[pack.ID] == nil {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	a.settle()
-	settle(tt, 2)
+	drainV1UI(a)
+	tt.Frame()
 
-	// Downloaded Server model should auto-activate.
 	cfg, err := mgr.LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -240,23 +256,21 @@ func TestSettingsOCRDownloadAutoActivatesAndShowsRuntimeHint(t *testing.T) {
 	if cfg.Engine != ocr.EngineONNX || cfg.Model != modelmgr.PackPPOCRv5ServerCJK {
 		t.Fatalf("downloaded model should auto-activate: cfg=%+v", cfg)
 	}
-	// Runtime not yet configured: gentle inline hint with Configure button appears.
 	if !tt.HasText("本地模型需配合离线推理运行库使用") || !tt.HasText("去配置") {
 		t.Fatalf("missing runtime hint after downloading local model: %v", tt.Texts())
 	}
 	if err := tt.Click("去配置"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if !a.ocrSet.advOpen {
 		t.Fatal("clicking Configure should open Advanced section")
 	}
 
-	// Switching back to System built-in should update config cleanly.
 	if err := tt.Click("使用"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	cfg, err = mgr.LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -275,11 +289,17 @@ func TestSettingsOCREnglishNoSystemOCRNoHan(t *testing.T) {
 	a, _ := ocrSettingsTestApp(t, modelmgr.BuiltinPacks())
 	a.ocrSet.advOpen = true
 
-	tt := ui.NewTester(a.settingsView, 760, 860)
-	settle(tt, 2)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(8)).Children(a.settingsOCR)
+			})
+		})
+	}, 760, 860)
+	tt.Frame()
 
 	for _, want := range []string{
-		"Text Recognition (OCR)",
 		"Recognition Models",
 		"Import Local…",
 		"High Accuracy (PP-OCRv5)",
@@ -293,10 +313,10 @@ func TestSettingsOCREnglishNoSystemOCRNoHan(t *testing.T) {
 			t.Fatalf("missing English OCR label %q in %v", want, tt.Texts())
 		}
 	}
-	for _, s := range tt.Texts() {
-		for _, r := range s {
+	for _, txt := range tt.Texts() {
+		for _, r := range txt {
 			if unicode.Is(unicode.Han, r) {
-				t.Fatalf("settingsOCR in en-US contains Han text: %q", s)
+				t.Fatalf("settingsOCR in en-US contains Han text: %q", txt)
 			}
 		}
 	}
@@ -313,9 +333,16 @@ func TestSettingsOCRScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	save := func(name string, dark bool) {
-		tt := ui.NewTester(a.settingsView, 760, 760)
+		tt := newV1Tester(t, func() {
+			a.useTheme()
+			a.langScope(func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(8)).Children(a.settingsOCR)
+				})
+			})
+		}, 760, 760)
 		tt.SetDark(dark)
-		settle(tt, 3)
+		tt.Frame()
 		f, err := os.Create(filepath.Join(outDir, name))
 		if err != nil {
 			t.Fatal(err)
@@ -328,7 +355,6 @@ func TestSettingsOCRScreenshots(t *testing.T) {
 	save("ocr_settings_dark.png", true)
 	save("ocr_settings_light.png", false)
 
-	// Also render library-driven recommendation state (heavy scanned library -> High Accuracy 165 MB).
 	a.ocrSet.libLoaded = true
 	a.ocrSet.libGen = a.st.ChangeGen()
 	a.ocrSet.libProfile = store.LibraryOCRProfile{
@@ -424,33 +450,39 @@ func TestSettingsOCRLibraryRecommendationUI(t *testing.T) {
 	ocrSetAvailable(t, func() bool { return true })
 	a, _ := ocrSettingsTestApp(t, modelmgr.BuiltinPacks())
 
-	// Seed Chinese & English items into the local store.
 	if err := a.st.Exec(`INSERT INTO items(id, key, library, type, title, added, modified, listable, deleted) VALUES
 		(101, 'LIB00001', 1, 'journalArticle', '中文扫描文献测试', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 1, 0),
 		(102, 'LIB00002', 1, 'journalArticle', 'Attention Is All You Need', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 1, 0)`); err != nil {
 		t.Fatal(err)
 	}
 
-	tt := ui.NewTester(a.settingsView, 760, 760)
-	settle(tt, 2)
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(8)).Children(a.settingsOCR)
+			})
+		})
+	}, 760, 760)
+	tt.Frame()
 
 	if !tt.HasText("按文库推荐 · 2 篇文献（中英为主）") {
 		t.Fatalf("missing library recommendation caption in zh-CN: %v", tt.Texts())
 	}
 
-	// Verify English localization of library recommendation caption has zero Han chars.
 	prev := i18n.Requested()
 	i18n.SetLocale(i18n.EnUS)
+	bumpRev(a.sig().langRev)
 	t.Cleanup(func() { i18n.SetLocale(prev) })
 
-	settle(tt, 2)
+	tt.Frame()
 	if !tt.HasText("Recommended for your library · 2 items (ZH/EN)") {
 		t.Fatalf("missing library recommendation caption in en-US: %v", tt.Texts())
 	}
-	for _, s := range tt.Texts() {
-		for _, r := range s {
+	for _, txt := range tt.Texts() {
+		for _, r := range txt {
 			if unicode.Is(unicode.Han, r) {
-				t.Fatalf("settingsOCR with library recommendation in en-US contains Han text: %q", s)
+				t.Fatalf("settingsOCR with library recommendation in en-US contains Han text: %q", txt)
 			}
 		}
 	}

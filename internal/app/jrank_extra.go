@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -63,9 +61,7 @@ func (a *App) jrankWriteExtraNow(ids []int64) {
 			}
 			a.loadRowExtras(a.all)
 			a.setStatus("已写进 " + strconv.Itoa(n) + " 个条目的「其他」字段")
-			if a.win != nil {
-				a.win.Update(func() {})
-			}
+			bumpRev(a.set.jrank.sig())
 		})
 	})
 }
@@ -88,9 +84,7 @@ func (a *App) jrankFlushExtra() {
 		a.onUI(func() {
 			a.loadRowExtras(a.all)
 			a.setStatus("分区已经写进 " + strconv.Itoa(n) + " 个条目的「其他」字段")
-			if a.win != nil {
-				a.win.Update(func() {})
-			}
+			bumpRev(a.set.jrank.sig())
 		})
 	})
 }

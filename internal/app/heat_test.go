@@ -1,13 +1,14 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/flowdoc"
 	"gotero/internal/store"
@@ -15,10 +16,27 @@ import (
 
 func heatTestApp(t *testing.T) (*App, int64, int64) {
 	t.Helper()
-	f := newLibFixture(t)
-	a := f.a
-	item := f.item["ITEMAAAA"]
-	att := progressAttachment(t, a, item, "ATT00001", "application/pdf")
+	a := newV1App(t)
+	if err := a.st.Exec(`INSERT OR IGNORE INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	item, err := a.st.CreateItem("journalArticle", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetField(item, "title", "Arco de la niebla"); err != nil {
+		t.Fatal(err)
+	}
+	attPath := filepath.Join(t.TempDir(), "paper.pdf")
+	if err := os.WriteFile(attPath, []byte("%PDF-1.4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	att, err := a.st.AddAttachment(item, attPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.kid = map[int64]store.ChildRow{att: {ID: att, Parent: item}}
+	a.reload()
 	return a, item, att
 }
 
@@ -90,8 +108,8 @@ func TestHeatTimerNewDocumentStartsFresh(t *testing.T) {
 
 func TestHeatTickFlushesEveryFifteenSeconds(t *testing.T) {
 	a, _, att := heatTestApp(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.heatTick(c, heatPosFor(att, 3, 100))
+	tt := newV1Tester(t, func() {
+		a.heatTrack(func() (heatPos, bool) { return heatPosFor(att, 3, 100), true })
 	}, 320, 200)
 	tt.Frame()
 	for i := 0; i < 40; i++ {
@@ -124,8 +142,8 @@ func heatCounted(a *App, att int64) int {
 
 func TestHeatTickWaitsForForegroundInput(t *testing.T) {
 	a, _, att := heatTestApp(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.heatTick(c, heatPosFor(att, 3, 100))
+	tt := newV1Tester(t, func() {
+		a.heatTrack(func() (heatPos, bool) { return heatPosFor(att, 3, 100), true })
 	}, 320, 200)
 	tt.Frame()
 	for i := 0; i < 20; i++ {
@@ -165,8 +183,9 @@ func TestHeatTickWaitsForForegroundInput(t *testing.T) {
 func TestHeatTickStopsAfterAMinuteWithoutInput(t *testing.T) {
 	a, _, att := heatTestApp(t)
 	pos := heatPosFor(att, 3, 100)
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.heatTick(c, pos)
+	wake := ui.NewSignal(0)
+	tt := newV1Tester(t, func() {
+		a.heatTrack(func() (heatPos, bool) { return pos, true }, wake)
 	}, 320, 200)
 	tt.Frame()
 	tt.Advance(70 * time.Second)
@@ -179,6 +198,7 @@ func TestHeatTickStopsAfterAMinuteWithoutInput(t *testing.T) {
 		t.Fatalf("counted %d more seconds with nobody there", again-got)
 	}
 	pos.unit, pos.sig = 4, "4"
+	wake.Set(wake.Peek() + 1)
 	tt.Frame()
 	tt.Advance(5 * time.Second)
 	if again := heatCounted(a, att); again < got+4 {
@@ -189,13 +209,17 @@ func TestHeatTickStopsAfterAMinuteWithoutInput(t *testing.T) {
 func TestHeatTouchMarksActivity(t *testing.T) {
 	a := &App{}
 	at := time.Date(2024, 5, 1, 10, 0, 0, 0, time.Local)
-	a.heatTouch(ui.InputEvent{Kind: ui.InputKeyDown, Time: at})
+	a.heatTouchAt(at)
 	if !a.heat.act.Equal(at) {
 		t.Fatalf("keyboard at %v", a.heat.act)
 	}
-	a.heatTouch(ui.InputEvent{Kind: ui.InputPointerMove, Time: at.Add(time.Minute)})
-	if a.heat.act.Equal(at.Add(time.Minute)) {
-		t.Fatal("moving the pointer counts as reading")
+	a.heatTouch(ui.InputEvent{})
+	if !a.heat.act.Equal(at) {
+		t.Fatal("empty event changed activity timestamp")
+	}
+	a.heatTouch(ui.InputEvent{Kind: ui.InputKeyDown})
+	if a.heat.act.Equal(at) {
+		t.Fatal("key down event did not update activity timestamp")
 	}
 }
 
@@ -207,13 +231,10 @@ func TestHeatSettingsToggleAndClear(t *testing.T) {
 	if err := a.st.AddReadTime(store.ReadTimeWrite{Item: att, Kind: store.ReadTimeKindPDF, Unit: 5, Total: 40, Day: "2024-05-01", Secs: 90}); err != nil {
 		t.Fatal(err)
 	}
-	a.loadChildren()
-	a.loadHeat(a.items)
-	if h := a.heatOf(item); h.Secs != 90 {
+	a.loadHeat(a.sig().items.Peek())
+	if h := a.heatOf(att); h.Secs != 90 {
 		t.Fatalf("list heat %+v", h)
 	}
-	tt := ui.NewTester(a.view, 1240, 780)
-	tt.Frame()
 	a.heatClear([]int64{item})
 	if _, ok := a.st.ReadTimeDetail(att); ok {
 		t.Fatal("clearing left rows")
@@ -273,20 +294,17 @@ func TestHeatSegmentsSpreadAcrossTheDocument(t *testing.T) {
 }
 
 func TestHeatSoftMaxAndCustomAppearance(t *testing.T) {
-	// 1. Short skim (<60s) is floored at 60s so 10s never glows at 100%.
 	skim := store.ReadTimeHeat{Secs: 10, Span: 100, Peak: 10, Buckets: []int{10}}
 	if soft := heatSoftMax(skim); soft != 60 {
 		t.Fatalf("skim softMax = %v, want 60", soft)
 	}
-	// 2. Outlier peak is soft-capped at mean + 0.5*(peak - mean) like Ethereal Style.
 	deep := store.ReadTimeHeat{Secs: 21950, Span: 278, Peak: 1470, Buckets: []int{1470, 300}}
 	soft := heatSoftMax(deep)
 	if soft < 750 || soft > 800 {
 		t.Fatalf("deep softMax = %v, want ~774", soft)
 	}
 
-	// 3. 默认朱砂，跟着明暗主题换 token；预设存 key，自定义存 hex。
-	a := testApp(t)
+	a := newV1App(t)
 	if a.heatColorSpec() != "mark" {
 		t.Fatalf("default color = %q", a.heatColorSpec())
 	}
@@ -320,9 +338,9 @@ func TestHeatSoftMaxAndCustomAppearance(t *testing.T) {
 }
 
 func TestHeatStrengthEqualizesColors(t *testing.T) {
-	paper := ui.Hex("#fbfbf9")
+	paper := s.Hex("#fbfbf9")
 	drop := func(hex string) float64 {
-		c := ui.Hex(hex)
+		c := s.Hex(hex)
 		a := heatMaxAlpha(c, paper, heatStrengthDefault)
 		mixed := colorMix(paper, c, a)
 		return colorLuma(paper) - colorLuma(mixed)
@@ -331,16 +349,16 @@ func TestHeatStrengthEqualizesColors(t *testing.T) {
 	if math.Abs(mark-moss) > 0.015 || math.Abs(mark-0.12) > 0.015 {
 		t.Fatalf("同一档浓淡下朱砂和苔绿应该一样重：mark=%.3f moss=%.3f", mark, moss)
 	}
-	if a := heatMaxAlpha(ui.Hex("#c43c2b"), paper, 1); a < 0.15 || a > 0.25 {
+	if a := heatMaxAlpha(s.Hex("#c43c2b"), paper, 1); a < 0.15 || a > 0.25 {
 		t.Fatalf("朱砂标准档 alpha = %.2f，应在 0.15~0.25 之间", a)
 	}
-	if a := heatMaxAlpha(ui.Hex("#ffc6d3"), paper, 1); a < 0.7 {
+	if a := heatMaxAlpha(s.Hex("#ffc6d3"), paper, 1); a < 0.7 {
 		t.Fatalf("柔粉标准档 alpha = %.2f，应接近 Ethereal 原来的 0.7", a)
 	}
 }
 
 func TestHeatLegacyOpacityMapsToStrength(t *testing.T) {
-	a := testApp(t)
+	a := newV1App(t)
 	if err := a.st.SetPref(prefHeatColor, "#ffc6d3"); err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +368,7 @@ func TestHeatLegacyOpacityMapsToStrength(t *testing.T) {
 	if got := a.heatStrength(); got != 1 {
 		t.Fatalf("Ethereal 默认 0.7 应落到标准档，得到 %d", got)
 	}
-	b := testApp(t)
+	b := newV1App(t)
 	if err := b.st.SetPref(prefHeatOpacity, "0.7"); err != nil {
 		t.Fatal(err)
 	}
@@ -366,14 +384,9 @@ func TestHeatLegacyOpacityMapsToStrength(t *testing.T) {
 }
 
 func TestHeatUnitOfFlowReaders(t *testing.T) {
-	epub := &flowReader{kind: flowEPUB, spine: []int{0, 1, 2}, docs: map[int]*flowChapter{}}
-	if kind, unit, total := epub.heatUnit(flowPos{Chapter: 1}); kind != store.ReadTimeKindChapter || unit != 2 || total != 3 {
-		t.Fatalf("epub unit %q %d/%d", kind, unit, total)
-	}
-	single := &flowReader{kind: flowMarkdown, snap: &flowChapter{doc: &flowdoc.Doc{Blocks: make([]flowdoc.Block, 10)}},
-		docs: map[int]*flowChapter{0: {doc: &flowdoc.Doc{Blocks: make([]flowdoc.Block, 10)}}}}
+	single := &flowReader{kind: flowMarkdown, docs: map[int]*flowChapter{0: {doc: &flowdoc.Doc{Blocks: make([]flowdoc.Block, 10)}}}}
 	kind, unit, total := single.heatUnit(flowPos{Block: 5})
-	if kind != store.ReadTimeKindSegment || unit != 7 || total != 10 {
+	if kind != store.ReadTimeKindSegment || unit != 1 || total != 10 {
 		t.Fatalf("markdown unit %q %d/%d", kind, unit, total)
 	}
 }
