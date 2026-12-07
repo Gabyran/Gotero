@@ -88,8 +88,11 @@ test("director composes bilingual & English storyboard for i18n PRs and skips do
     prTitle: "feat(datadir): storage location selection",
   });
   assert.deepEqual(datadirPlan.scopes, ["datadir"]);
-  assert.ok(datadirPlan.scenes.some((s) => s.id === "settings-storage-location-general"));
-  assert.ok(datadirPlan.scenes.some((s) => s.id === "migrate-zotero-target-dir"));
+  assert.ok(datadirPlan.scenes.some((s) => s.id === "settings-storage-empty-migrate"));
+  assert.ok(datadirPlan.scenes.some((s) => s.id === "settings-storage-root-and-guards"));
+  assert.ok(datadirPlan.scenes.some((s) => s.id === "migrate-zotero-local-target"));
+  assert.ok(datadirPlan.scenes.some((s) => s.id === "migrate-zotero-target-confirm"));
+  assert.ok(datadirPlan.scenes.some((s) => s.id === "migrate-zotero-online-target"));
   assert.equal(validatePlan(datadirPlan).ok, true);
 });
 

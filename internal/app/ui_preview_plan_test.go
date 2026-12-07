@@ -421,19 +421,96 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					settingsTT.Frame()
 					lastRaw = rec.captureFrame(settingsTT)
 				case "prepare_datadir_pick":
-					picked := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
-					if err := os.MkdirAll(picked, 0o755); err != nil {
-						t.Fatal(err)
-					}
-					a.set.pickDataDir = func() (string, error) { return picked, nil }
 					a.set.saveDataDir = func(string) error { return nil }
 					a.set.markDataDir = func(string) error { return nil }
 					a.set.cancelDataDir = func() error { return nil }
 					a.set.relaunchApp = func() {}
-					a.set.dataDirPending = ""
-					a.set.dataDirMsg = ""
+					switch strings.ToLower(strings.TrimSpace(st.Target)) {
+					case "nested":
+						nested := filepath.Join(a.dir, "nested-sub")
+						a.set.pickDataDir = func() (string, error) { return nested, nil }
+					case "root":
+						root := string(filepath.Separator)
+						a.set.pickDataDir = func() (string, error) { return root, nil }
+					case "nonempty":
+						nonempty := filepath.Join(t.TempDir(), "MyDocuments")
+						if err := os.MkdirAll(nonempty, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(nonempty, "notes.txt"), []byte("user file"), 0o644); err != nil {
+							t.Fatal(err)
+						}
+						a.set.pickDataDir = func() (string, error) { return nonempty, nil }
+					case "existing_library":
+						libDir := filepath.Join(t.TempDir(), "D-Drive", "ExistingGotero")
+						if err := os.MkdirAll(libDir, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(libDir, "gotero.db"), []byte("SQLite format 3\x00"), 0o644); err != nil {
+							t.Fatal(err)
+						}
+						a.set.pickDataDir = func() (string, error) { return libDir, nil }
+					case "env_fixed":
+						a.dirFixed = true
+						a.set.dataDirPending = ""
+						a.set.dataDirMsg = ""
+					case "env_clear":
+						a.dirFixed = false
+					default:
+						a.dirFixed = false
+						picked := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
+						if err := os.MkdirAll(picked, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						a.set.pickDataDir = func() (string, error) { return picked, nil }
+						a.set.dataDirPending = ""
+						a.set.dataDirMsg = ""
+					}
 					settingsTT.Frame()
 					lastRaw = rec.captureFrame(settingsTT)
+				case "prepare_migrate_target":
+					switch strings.ToLower(strings.TrimSpace(st.Target)) {
+					case "nonempty":
+						nonempty := filepath.Join(t.TempDir(), "MyDocuments")
+						if err := os.MkdirAll(nonempty, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(nonempty, "report.pdf"), []byte("pdf"), 0o644); err != nil {
+							t.Fatal(err)
+						}
+						a.mig.pickTargetDir = func() (string, error) { return nonempty, nil }
+					case "existing_library":
+						libDir := filepath.Join(t.TempDir(), "D-Drive", "ExistingGotero")
+						if err := os.MkdirAll(libDir, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(libDir, "gotero.db"), []byte("SQLite format 3\x00"), 0o644); err != nil {
+							t.Fatal(err)
+						}
+						a.mig.pickTargetDir = func() (string, error) { return libDir, nil }
+					case "online":
+						a.mig.step = migStepSource
+						a.mig.online = true
+						a.mig.withFiles = true
+						a.mig.apiKey = ""
+						a.mig.onlineErr = ""
+						a.mig.targetDir = ""
+						a.mig.targetNote = ""
+						a.mig.targetErr = ""
+						onlineDir := filepath.Join(t.TempDir(), "D-Drive", "Gotero-Online")
+						if err := os.MkdirAll(onlineDir, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						a.mig.pickTargetDir = func() (string, error) { return onlineDir, nil }
+					default:
+						emptyDir := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
+						if err := os.MkdirAll(emptyDir, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						a.mig.pickTargetDir = func() (string, error) { return emptyDir, nil }
+					}
+					mainTT.Frame()
+					lastRaw = rec.captureFrame(mainTT)
 				default:
 					t.Fatalf("scene %s: unsupported preview op %q", sc.ID, st.Op)
 				}
