@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -210,7 +208,9 @@ func (r *flowReader) reloadFile() {
 	r.layout = nil
 	r.measuring = nil
 	r.rowRects = map[int]ui.Rect{}
+	r.rowEls = map[int]ui.Element{}
 	r.paraIDs = map[uint64]int{}
+	r.paraKeyByID = map[uint64]flowParaKey{}
 	r.paraMaps = map[int][]int{}
 	r.paraRects = map[int]ui.Rect{}
 	r.selRanges = map[flowParaKey][2]int{}
@@ -237,6 +237,10 @@ func (r *flowReader) reloadFile() {
 	}
 	r.jump = &pos
 	r.status = "文件在外部有改动，已经重新载入"
+	r.postUI(func() {
+		r.setStatus("文件在外部有改动，已经重新载入")
+		bumpRev(r.sig().docRev)
+	})
 	if r.opts.Wake != nil {
 		r.opts.Wake()
 	}

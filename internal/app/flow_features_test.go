@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,14 +10,14 @@ import (
 	"image/png"
 	"strings"
 	"testing"
-
-	"gotero/internal/reader"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"gotero/internal/epub"
 	"gotero/internal/flowdoc"
+	"gotero/internal/reader"
 )
 
 func TestFlowSnapshotGBK(t *testing.T) {
@@ -32,7 +30,7 @@ func TestFlowSnapshotGBK(t *testing.T) {
 	if !strings.Contains(r.snap.doc.Text(), "中文编码的网页内容") {
 		t.Fatalf("text = %q", r.snap.doc.Text())
 	}
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 6)
 	if !tt.HasText("中文编码的网页内容。") {
 		t.Fatalf("gbk text not rendered: %v", tt.Texts())
@@ -58,7 +56,7 @@ func TestFlowSnapshotOutsideContent(t *testing.T) {
 		t.Fatalf("nav annotation not outside: %+v", r.annots[0])
 	}
 	r.sideTab = 1
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 6)
 	if !tt.HasText("在正文以外的区域") {
 		t.Fatalf("missing outside label: %v", tt.Texts())
@@ -141,7 +139,7 @@ func TestFlowProgressByTextLength(t *testing.T) {
 		{title: "Dos", body: "<p>" + strings.Repeat("palabra ", 200) + "</p>"},
 	})
 	r := flowReaderOpts(t, data, "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		flowSettle(tt, 2)
@@ -170,7 +168,7 @@ func TestFlowEncryptedShowsMetadata(t *testing.T) {
 	if r.book.Metadata().Title != "Prueba" {
 		t.Fatalf("title = %q", r.book.Metadata().Title)
 	}
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 5)
 	for _, want := range []string{"Prueba", "这本书有版权保护，打不开"} {
 		if !tt.HasText(want) {
@@ -199,7 +197,7 @@ func TestFlowTableHeaderAndAlign(t *testing.T) {
 	if rows[1].CellAlign[1] != "right" {
 		t.Fatalf("cell align = %q", rows[1].CellAlign[1])
 	}
-	tt := ui.NewTester(r.view, 1000, 800)
+	tt := newV1Tester(t, r.view, 1000, 800)
 	flowSettle(tt, 8)
 	for _, label := range []string{"Nombre", "Precio", "Uno", "1,00", "Dos"} {
 		if !tt.HasText(label) {
@@ -211,13 +209,13 @@ func TestFlowTableHeaderAndAlign(t *testing.T) {
 func TestFlowFootnoteHover(t *testing.T) {
 	body := `<p>Texto con nota.<a epub:type="noteref" href="#fn1"><sup>1</sup></a></p><p id="fn1">Nota al pie uno con su explicación.</p>`
 	r := flowReaderOpts(t, buildFlowEPUB(t, []flowTestChapter{{title: "Notas", body: body}}), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 8)
 	rect, ok := tt.Find("脚注 #fn1")
 	if !ok {
 		t.Fatalf("footnote link missing: %v", tt.Texts())
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.MoveTo(rect.Center())
 	flowSettle(tt, 2)
 	tt.Advance(400 * time.Millisecond)
 	flowSettle(tt, 4)
@@ -239,10 +237,10 @@ func TestFlowRTLAlignment(t *testing.T) {
 	if !blocks[0].RTL || blocks[1].RTL {
 		t.Fatalf("rtl flags = %v %v", blocks[0].RTL, blocks[1].RTL)
 	}
-	if got := r.blockAlign(blocks[0]); got != ui.End {
+	if got := r.blockAlign(blocks[0]); got != s.End {
 		t.Fatalf("rtl align = %v", got)
 	}
-	if got := r.blockAlign(blocks[1]); got != ui.Start {
+	if got := r.blockAlign(blocks[1]); got != s.Start {
 		t.Fatalf("ltr align = %v", got)
 	}
 }
@@ -275,7 +273,7 @@ func TestFlowImagesInlineAndBlock(t *testing.T) {
 func TestFlowScrollbarAtRightAndColumnCentered(t *testing.T) {
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", nil, nil)
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 8)
 	if r.listRect.W < 990 {
 		t.Fatalf("scroll area width = %v, want the reading area", r.listRect.W)
@@ -291,16 +289,6 @@ func TestFlowSnapshotAnnotationTextKeepsBR(t *testing.T) {
 	src := `<html><body><article><p>uno<br>dos</p><p>tres</p></article></body></html>`
 	r := flowReaderOpts(t, []byte(src), "text/html", nil, nil)
 	doc := r.snap.doc
-	text := doc.Text()
-	start := 0
-	end := utf16LenString(text)
-	parts := []flowSelPart{{Block: 0, Start: 0, End: 0, DocStart: start, DocEnd: end}}
-	_ = parts
-	blocks := doc.Blocks
-	_ = blocks
-	rng := flowdoc.Range{Start: 0, End: end}
-	blocksAt := doc.BlockAt(0)
-	_ = blocksAt
 	p0 := flowdoc.Range{Start: doc.Blocks[0].Start, End: doc.Blocks[0].End}
 	p1 := flowdoc.Range{Start: doc.Blocks[1].Start, End: doc.Blocks[1].End}
 	got := r.annotatedText([]flowSelPart{
@@ -310,14 +298,13 @@ func TestFlowSnapshotAnnotationTextKeepsBR(t *testing.T) {
 	if got != "uno\ndos\ntres" {
 		t.Fatalf("annotation text = %q", got)
 	}
-	_ = rng
 }
 
 func TestFlowDarkAnnotationContrast(t *testing.T) {
 	store := newFlowTestStore()
 	store.prefs[prefReaderDarkTheme] = "dark"
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	tt.SetDark(true)
 	flowSettle(tt, 6)
 	if !r.themeDark {
@@ -463,15 +450,15 @@ func TestFlowRTLListMarkerOnRight(t *testing.T) {
 
 func TestFlowSelectionContextMenu(t *testing.T) {
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 8)
 	row := r.rowRects[2]
-	tt.Press(row.X+20, row.Y+8)
-	tt.Move(row.X+200, row.Y+12)
-	tt.Release(row.X+200, row.Y+12)
-	tt.Move(row.X+200, row.Y+12)
+	tt.Press(ui.Point{X: row.X + 20, Y: row.Y + 8}, 0)
+	tt.MoveTo(ui.Point{X: row.X + 200, Y: row.Y + 12})
+	tt.Release(ui.Point{X: row.X + 200, Y: row.Y + 12})
+	tt.MoveTo(ui.Point{X: row.X + 200, Y: row.Y + 12})
 	flowSettle(tt, 3)
-	tt.RightClickAt(row.X+200, row.Y+12)
+	tt.RightClickAt(ui.Point{X: row.X + 200, Y: row.Y + 12})
 	flowSettle(tt, 2)
 	menu := tt.Menu()
 	want := []string{"复制", "高亮", "下划线", "加笔记"}
@@ -493,11 +480,11 @@ func TestFlowSpanBackgroundRenders(t *testing.T) {
 	r := flowReaderOpts(t, []byte(`<html><body><p style="background-color:#ffee88">hola mundo</p></body></html>`), "text/html", nil, nil)
 	b := r.blocks()[0]
 	pieces, _, _ := r.blockPieces(r.snap, 0, b, r.pageForeground())
-	want := ui.RGB(255, 238, 136)
+	want := s.RGB(255, 238, 136)
 	found := false
 	for _, p := range pieces {
-		for _, sp := range p.spans {
-			if sp.Background == want {
+		for _, m := range p.metas {
+			if m.hasBG && m.bg == want {
 				found = true
 			}
 		}
@@ -519,7 +506,7 @@ func TestFlowTableRowspanRenders(t *testing.T) {
 	if len(rows) != 2 || len(rows[1].CellRowspan) < 1 || rows[1].CellRowspan[0] != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 6)
 	for _, want := range []string{"Alto", "B", "C"} {
 		if !tt.HasText(want) {
