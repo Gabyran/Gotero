@@ -266,19 +266,6 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	return true
 }
 
-func markupAt(annots []nreader.Annotation, page int, pt nreader.Point) (nreader.Annotation, bool) {
-	for i := len(annots) - 1; i >= 0; i-- {
-		a := annots[i]
-		if a.Page != page || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) || len(a.Rects) == 0 {
-			continue
-		}
-		if textRectHit(nreader.MergeLineRects(a.Rects), pt) {
-			return a, true
-		}
-	}
-	return nreader.Annotation{}, false
-}
-
 func (r *nativeReader) deleteActiveAnnotation() bool {
 	if r.active == "" || r.opts.ReadOnly || r.opts.Store == nil || r.annotMenu.delAsk {
 		return false

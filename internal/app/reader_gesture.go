@@ -48,6 +48,7 @@ func (r *nativeReader) cancelGesture() {
 	r.ink = nil
 	r.imgSel = false
 	r.drag = false
+	r.dragMoved = false
 	r.sel = nreader.Selection{}
 	r.cancelTextDrag()
 	r.cancelNoteDrag()

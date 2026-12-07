@@ -130,6 +130,8 @@ func (r *flowReader) justifySig(pieces []flowPiece, width float32) uint64 {
 				put(uint64(m.baselineShift*100 + 1<<20))
 				put(uint64(m.color.R)<<24 | uint64(m.color.G)<<16 | uint64(m.color.B)<<8 | uint64(m.color.A))
 				put(uint64(m.bg.R)<<24 | uint64(m.bg.G)<<16 | uint64(m.bg.B)<<8 | uint64(m.bg.A))
+				put(uint64(m.decoColor.R)<<24 | uint64(m.decoColor.G)<<16 | uint64(m.decoColor.B)<<8 | uint64(m.decoColor.A))
+				put(uint64(int64(uint32(m.decoThick * 100))))
 			}
 		}
 	}
