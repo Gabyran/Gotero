@@ -84,16 +84,22 @@ func TestSettingsCardsAppearanceLayoutAndControls(t *testing.T) {
 	}
 	tt.Frame()
 
-	t.Run("density pref", func(t *testing.T) {
-		t.Skip("WP-2a: setUIDensity 还没迁")
-		if got := a.st.Pref(prefUIDensity, ""); got != densityRoomy {
-			t.Fatalf("density pref = %q, want %q", got, densityRoomy)
-		}
-	})
+	if got := a.st.Pref(prefUIDensity, ""); got != densityRoomy {
+		t.Fatalf("density pref = %q, want %q", got, densityRoomy)
+	}
 
-	t.Run("quick actions", func(t *testing.T) {
-		t.Skip("WP-2b: 条目右栏快捷按钮的勾选框还没迁")
-	})
+	tt.Scroll(ui.Point{X: 420, Y: 420}, 0, 400)
+	st2cSettle(tt, 2)
+	if _, ok := tt.AccessByRole(ui.RoleCheckBox, "复制引用"); !ok {
+		t.Fatalf("expected RoleCheckBox for 复制引用")
+	}
+	if err := tt.Click("复制引用"); err != nil {
+		t.Fatalf("click quick action 复制引用: %v", err)
+	}
+	tt.Frame()
+	if a.quickActionOn("cite") {
+		t.Fatal("quick action cite should be turned off after clicking label")
+	}
 }
 
 func TestSettingsCardsAppearanceEnUSNoHan(t *testing.T) {

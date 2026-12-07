@@ -41,9 +41,6 @@ func TestCaptureExtPaneShowsInstallWizardButtonAndToolsMenuEntry(t *testing.T) {
 	}
 
 	items := a.toolsMenuItems()
-	if items == nil {
-		t.Skip("WP-4b: toolsMenuItems 还是占位")
-	}
 	if !slices.ContainsFunc(items, func(it *mygo.MenuItem) bool { return it.Label == "安装浏览器扩展…" }) {
 		t.Fatal("toolsMenuItems missing 安装浏览器扩展…")
 	}

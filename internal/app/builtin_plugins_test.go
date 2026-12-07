@@ -56,7 +56,7 @@ func st2cXPIApp(t *testing.T) *App {
 	a.startXPI()
 	t.Cleanup(a.stopXPI)
 	if a.xpi == nil {
-		t.Skip("WP-4a: XPI 管理器还没迁")
+		t.Fatal("a.xpi is nil")
 	}
 	return a
 }
@@ -173,12 +173,74 @@ func TestBuiltinFeatureTogglesHideEntriesAndPreserveData(t *testing.T) {
 	}
 
 	t.Run("entries", func(t *testing.T) {
-		t.Skip("WP-2a/2d/3d: 命令、列、工具栏按钮和术语匹配还没迁")
+		a.setVocabOn(false)
+		ttMain := newV1Tester(t, a.mainTestView, 1240, 800)
+		st2cSettle(ttMain, 2)
+		if _, ok := ttMain.Find("生词本"); ok {
+			t.Fatalf("vocab toolbar button should be hidden when disabled")
+		}
+		a.reloadTerms()
+		if hits := a.termHits("The Transformer model", "en", "zh"); len(hits) == 0 {
+			t.Fatalf("expected glossary hit when enabled")
+		}
+		a.setTermsOn(false)
+		if hits := a.termHits("The Transformer model", "en", "zh"); len(hits) != 0 {
+			t.Fatalf("expected no glossary hits when disabled, got %d", len(hits))
+		}
+		a.setTermsOn(true)
+		if hits := a.termHits("The Transformer model", "en", "zh"); len(hits) == 0 {
+			t.Fatalf("expected glossary data preserved after re-enabling")
+		}
+		a.setJRankOn(false)
+		if a.jrankReady() {
+			t.Fatalf("jrankReady() should be false when disabled")
+		}
+		if a.columnVisible("journalRank") {
+			t.Fatalf("journalRank column should be hidden when disabled")
+		}
+		a.setJRankOn(true)
+		if !a.columnVisible("journalRank") {
+			t.Fatalf("journalRank column should reappear when re-enabled")
+		}
+		a.setTranslateOn(false)
+		if a.trMenuVisible([]int64{1}) {
+			t.Fatalf("trMenuVisible should be false when translate is disabled")
+		}
+		a.setOCROn(false)
+		if a.canOCR([]int64{1}) {
+			t.Fatalf("canOCR should be false when OCR is disabled")
+		}
 	})
 }
 
 func TestReaderFeatureTogglesAIAndTranslate(t *testing.T) {
-	t.Skip("WP-3a/3b/3d: 阅读器还没迁")
+	a, _ := freshApp(t)
+	r := &nativeReader{
+		opts: nativeOptions{
+			App: a,
+			Pref: func(key, def string) string {
+				return a.st.Pref(key, def)
+			},
+			Translate: func(ctx context.Context, text string, next bool) (trResult, error) {
+				return trResult{Text: "译文"}, nil
+			},
+		},
+		ctxTab: paneAIChat,
+	}
+	if !r.trEnabled() || !r.aiEnabled() || r.contextTab() != paneAIChat {
+		t.Fatalf("expected reader translate and AI enabled by default")
+	}
+	a.setTranslateOn(false)
+	if r.trEnabled() {
+		t.Fatalf("reader trEnabled() should immediately reflect translate.on=false")
+	}
+	a.setAIOn(false)
+	if r.aiEnabled() {
+		t.Fatalf("reader aiEnabled() should immediately reflect ai.on=false")
+	}
+	if got := r.contextTab(); got != paneInfo {
+		t.Fatalf("contextTab() = %q when AI disabled, want %q", got, paneInfo)
+	}
 }
 
 func TestSettingsPanesHaveMasterFeatureToggles(t *testing.T) {

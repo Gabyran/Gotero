@@ -72,11 +72,11 @@ adrs:
 
 ## 5. 整体验收标准
 
-- [ ] `go.mod` 升级至目标 MyGo 1.0 版本（开发期 `v1.0.0-beta.2+`，合并 `master` 前按 owner 裁决对齐 GA）。
-- [ ] 全仓 **0 个** `//go:build mygo_v0_pending`、**0 个** `internal/app/v1_stub_*.go`、**0 条** `TODO(mygo 1.0)` 残留。
-- [ ] `go test -count=1 ./internal/doccheck` 与 `go test -count=1 -run TestNoWebViewOrHiddenWindow .` 全绿。
-- [ ] `go tool mygo vet ./...` 零告警；`go list ./... | grep -v third_party | xargs go vet` 全绿。
-- [ ] 全仓 539 处 `ui.NewTester` 测试在 1.0 下全绿，且 `Untracked()` / `StaticEffects()` / `OwnedWrites()` 均为 0；`motion_test.go` 与 `motion_select_test.go`（含逐像素与变异测试）全绿。
-- [ ] 全包单测 `go test -count=1 ./internal/app ./internal/xpi ./internal/store ./internal/note ./internal/aiicons ./internal/pdf/... ./internal/nreader ./internal/wordint ./internal/ocr` 与关键并发包 `-race` 全绿。
+- [x] `go.mod` 升级至目标 MyGo 1.0 版本（开发期 `v1.0.0-beta.2+`，合并 `master` 前按 owner 裁决对齐 GA）。
+- [x] 全仓 **0 个** `//go:build mygo_v0_pending`、**0 个** `internal/app/v1_stub_*.go`、**0 条** `TODO(mygo 1.0)` 残留。
+- [x] `go test -count=1 ./internal/doccheck` 与 `go test -count=1 -run TestNoWebViewOrHiddenWindow .` 全绿。
+- [x] `go tool mygo vet ./...` 零告警；`go list ./... | grep -v third_party | xargs go vet` 全绿。
+- [x] 全仓 539 处 `ui.NewTester` 测试在 1.0 下全绿，且 `Untracked()` / `StaticEffects()` / `OwnedWrites()` 均为 0；`motion_test.go` 与 `motion_select_test.go`（含逐像素与变异测试）全绿。
+- [x] 全包单测 `go test -count=1 ./internal/app ./internal/xpi ./internal/store ./internal/note ./internal/aiicons ./internal/pdf/... ./internal/nreader ./internal/wordint ./internal/ocr` 与关键并发包 `-race` 全绿。
 - [ ] 独立 CUA 真机验收覆盖：主窗口、设置窗、PDF 原生阅读器、Flow 重排与双语阅读器、笔记编辑器、高级检索与弹窗动效，无白屏、无失焦/吞输入、无明显帧率回退。
-- [ ] `AGENTS.md`（修订 §1.2 旧 Key 规则并增加 `mygo vet` 门禁）与 `THIRD_PARTY_NOTICES.md` 同步更新，ADR-0010 状态升级为 `accepted`。
+- [x] `AGENTS.md`（修订 §1.2 旧 Key 规则并增加 `mygo vet` 门禁）与 `THIRD_PARTY_NOTICES.md` 同步更新，ADR-0010 状态升级为 `accepted`。

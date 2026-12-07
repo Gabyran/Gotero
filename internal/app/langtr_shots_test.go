@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -9,7 +10,116 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
+	"gotero/internal/pdf/pdfengine"
+	"gotero/internal/pdfapi"
+	"gotero/internal/reader"
 )
+
+var trShotLines = []string{
+	"Capítulo primero",
+	"La traducción es un arte difícil: hay que escuchar el",
+	"ritmo de la frase original y volver a decirlo sin",
+	"perder el aliento. No basta con conocer dos lenguas;",
+	"hace falta oído, memoria y una cierta terquedad.",
+	"",
+	"El Quijote, de Cervantes, es una novela que sigue",
+	"hablando de nosotros. Sus personajes dudan, se",
+	"equivocan y vuelven a empezar, como el traductor",
+	"frente a una página en blanco.",
+	"",
+	"Hay traducciones que envejecen y otras que",
+	"envejecen a sus lectores. La buena traducción no",
+	"pide permiso: entra en la lengua de llegada y la",
+	"obliga a moverse un poco.",
+	"",
+	"Por eso conviene leer en voz alta lo que uno",
+	"escribe. El oído detecta lo que el ojo disimula.",
+}
+
+func trShotPDFReader(t *testing.T) *nativeReader {
+	t.Helper()
+	data := buildSpanishPDF(t, trShotLines)
+	doc, err := pdfengine.Engine{}.Open(context.Background(), bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := reader.NewMemoryAnnotations()
+	r := newNativeReader(doc, nativeOptions{
+		Key:         "ATTTRPDF1",
+		Title:       "El arte de la traducción.pdf",
+		Store:       st,
+		ViewState:   st,
+		LibraryID:   1,
+		LibraryType: "user",
+		Author:      "Gabi",
+	})
+	t.Cleanup(r.close)
+	r.opts.Translate = func(ctx context.Context, text string, next bool) (trResult, error) {
+		time.Sleep(15 * time.Millisecond)
+		return trResult{Text: "翻译是一门艰难的艺术：要听清原文的节奏，再把它说出来而不失气势。", Detected: "es", Service: "微软翻译"}, nil
+	}
+	return r
+}
+
+func trShotSelectPDF(t *testing.T, tt *ui.Tester, r *nativeReader) {
+	t.Helper()
+	page, err := r.tl.Page(context.Background(), 0)
+	if err != nil || len(page.Chars) == 0 {
+		t.Fatalf("no text: %v", err)
+	}
+	line := page.Chars[0].Line
+	for i := 1; i < len(page.Chars); i++ {
+		if page.Chars[i].Line > line {
+			break
+		}
+	}
+	var rect pdfapi.Rect
+	var secondLine = -1
+	for _, ch := range page.Chars {
+		if ch.Line == line {
+			rect = rect.Union(ch.Rect)
+		} else if secondLine < 0 {
+			secondLine = ch.Line
+		}
+	}
+	for _, ch := range page.Chars {
+		if ch.Line == secondLine {
+			rect = rect.Union(ch.Rect)
+		}
+	}
+	pane := r.panes[0]
+	box := pane.layout.Pages[0]
+	dr := pane.layout.DisplayRect(box, rect)
+	y0 := pane.canvasY + box.Y - pane.scroll + dr.Y0 + 4
+	y1 := pane.canvasY + box.Y - pane.scroll + dr.Y1 - 4
+	x0 := pane.canvasX + box.X - pane.scrollX + dr.X0 + 2
+	x1 := x0 + dr.W() - 6
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	settle(tt, 1)
+	for _, f := range []float32{0.4, 0.7, 1} {
+		tt.MoveTo(ui.Point{X: x0 + (x1-x0)*f, Y: y0 + (y1-y0)*f})
+	}
+	settle(tt, 2)
+	tt.Release(ui.Point{X: x1, Y: y1})
+	settle(tt, 3)
+}
+
+func trShotCard(t *testing.T, tt *ui.Tester, r *nativeReader) {
+	t.Helper()
+	if err := tt.Click("翻译"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if st, ok := r.tr.snap(); ok && !st.Loading && st.Dst != "" {
+			tt.Frame()
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the card never finished loading")
+}
 
 func trWriteShot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
@@ -230,5 +340,24 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 }
 
 func TestTranslatePDFCardScreenshots(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器翻译卡片截图")
+	if os.Getenv("GOTERO_TR_SHOTS") == "" {
+		t.Skip("set GOTERO_TR_SHOTS=1 to write screenshots")
+	}
+	r := trShotPDFReader(t)
+	tt := newV1Tester(t, r.view, 1180, 820)
+	settle(tt, 10)
+	trShotSelectPDF(t, tt, r)
+	trShotCard(t, tt, r)
+	card := "翻译是一门艰难的艺术：要听清原文的节奏，再把它说出来而不失气势。"
+	if !tt.HasText(card) {
+		t.Fatalf("pdf card missing: %v", tt.Texts())
+	}
+	if rect, ok := tt.Find(card); !ok || rect.H < 10 {
+		t.Fatalf("pdf card text at %+v", rect)
+	}
+	trWriteShot(t, tt, "tr-popup-pdf.png")
+
+	tt.SetDark(true)
+	tt.Frame()
+	trWriteShot(t, tt, "tr-popup-pdf-dark.png")
 }

@@ -32,8 +32,6 @@ func (st2cRankFree) Lookup(context.Context, string, string) (jrank.Free, bool, e
 	return jrank.Free{}, false, nil
 }
 
-const st2cRankSkip = "WP-2d: 期刊分区页还没迁"
-
 func rankSettingsApp(t *testing.T, withKey bool) *App {
 	t.Helper()
 	a := st2cApp(t)
@@ -55,7 +53,6 @@ func rankSettingsApp(t *testing.T, withKey bool) *App {
 }
 
 func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
-	t.Skip(st2cRankSkip)
 	a := rankSettingsApp(t, true)
 	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
@@ -125,7 +122,7 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 	}
 
 	// Scroll down inside the 760x560 window to test lower switches ("自动").
-	tt.Scroll(ui.Point{X: 460, Y: 300}, 0, 260)
+	tt.Scroll(ui.Point{X: 460, Y: 300}, 0, 500)
 	tt.Frame()
 
 	// Click auto-write Extra label to toggle switch and persist pref.
@@ -142,7 +139,6 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 }
 
 func TestSettingsCardsRankKeyEditor(t *testing.T) {
-	t.Skip(st2cRankSkip)
 	a := rankSettingsApp(t, true)
 	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
@@ -178,7 +174,6 @@ func TestSettingsCardsRankKeyEditor(t *testing.T) {
 }
 
 func TestSettingsCardsRankFieldChipsAndActions(t *testing.T) {
-	t.Skip(st2cRankSkip)
 	a := rankSettingsApp(t, true)
 	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
@@ -229,7 +224,6 @@ func TestSettingsCardsRankFieldChipsAndActions(t *testing.T) {
 }
 
 func TestSettingsCardsRankEnUS(t *testing.T) {
-	t.Skip(st2cRankSkip)
 	defer i18n.SetLocale(i18n.DefaultLocale)
 	i18n.SetLocale(i18n.EnUS)
 
@@ -267,7 +261,6 @@ func (l rankBlockingLookup) Lookup(ctx context.Context, _, _ string) (jrank.Rank
 func (rankBlockingLookup) Verify(context.Context, string) error { return nil }
 
 func TestSettingsCardsRankBatchStates(t *testing.T) {
-	t.Skip(st2cRankSkip)
 	gate := make(chan struct{})
 	t.Cleanup(func() { close(gate) })
 
@@ -301,7 +294,6 @@ func TestWP13Screenshots(t *testing.T) {
 	if os.Getenv("GOTERO_WP13_SHOTS") == "" {
 		t.Skip("set GOTERO_WP13_SHOTS=1 to write WP-13 verification screenshots")
 	}
-	t.Skip(st2cRankSkip)
 	outDir := filepath.Join("..", "..", "screenshots")
 
 	a := rankSettingsApp(t, true)

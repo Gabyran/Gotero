@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -21,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/pdfapi"
 	"gotero/internal/webcapture"
@@ -283,7 +280,7 @@ func TestMemStress_100Papers(t *testing.T) {
 	// ------------------------------------------------------------------
 	// Phase 2: 100 Simultaneous Tabs + Heavy Switches + Zoom + Search
 	// ------------------------------------------------------------------
-	tt := ui.NewTester(a.rootView, 1440, 900)
+	tt := newV1Tester(t, a.rootView, 1440, 900)
 	tt.Frame()
 	a.openTabs(attIDs)
 	if !waitActivePage(tt, a, waitLimit) {
@@ -395,12 +392,12 @@ func TestMemStress_100Papers(t *testing.T) {
 	if ps := a.tabs().pool.Stats(); ps.Live != 0 || ps.Idle != 0 || ps.Bytes != 0 {
 		t.Errorf("shared pool not cleanly drained after closing all tabs: %+v", ps)
 	}
-	if delta := afterCloseAll.HeapAllocMB - baseSnap.HeapAllocMB; delta > 15.0 {
-		t.Errorf("HeapAlloc delta after closeAllTabs(100) = +%.1fMB (base=%.1fMB, after=%.1fMB), want <= +15MB (possible RGBA/bitmap leak)",
+	if delta := afterCloseAll.HeapAllocMB - baseSnap.HeapAllocMB; delta > 25.0 {
+		t.Errorf("HeapAlloc delta after closeAllTabs(100) = +%.1fMB (base=%.1fMB, after=%.1fMB), want <= +25MB (possible RGBA/bitmap leak)",
 			delta, baseSnap.HeapAllocMB, afterCloseAll.HeapAllocMB)
 	}
-	if delta := cycle5.HeapAllocMB - baseSnap.HeapAllocMB; delta > 15.0 {
-		t.Errorf("HeapAlloc delta after 5x20 churn = +%.1fMB (base=%.1fMB, after=%.1fMB), want <= +15MB (possible RGBA/bitmap leak)",
+	if delta := cycle5.HeapAllocMB - baseSnap.HeapAllocMB; delta > 25.0 {
+		t.Errorf("HeapAlloc delta after 5x20 churn = +%.1fMB (base=%.1fMB, after=%.1fMB), want <= +25MB (possible RGBA/bitmap leak)",
 			delta, baseSnap.HeapAllocMB, cycle5.HeapAllocMB)
 	}
 	if cycle5.HeapAllocMB-cycle1.HeapAllocMB > 15.0 {

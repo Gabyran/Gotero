@@ -1,11 +1,7 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestRowDensityThreeSteps(t *testing.T) {

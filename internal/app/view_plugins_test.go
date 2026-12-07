@@ -9,7 +9,6 @@ import (
 )
 
 func TestPluginsPageNilManager(t *testing.T) {
-	t.Skip("WP-4a: 进程插件列表还没迁")
 	a := st2cApp(t)
 	a.xpi = nil
 	tt := newV1Tester(t, a.pluginsView, 760, 540)

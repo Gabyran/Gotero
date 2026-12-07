@@ -66,7 +66,6 @@ func dragSelectFirstLine(t *testing.T, tt *ui.Tester, r *nativeReader) {
 }
 
 func TestPDFSelectionTranslateShowsCard(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器划词翻译卡片")
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	r.opts.Translate = trFake()
 	dragSelectFirstLine(t, tt, r)
@@ -91,7 +90,6 @@ func TestPDFSelectionTranslateShowsCard(t *testing.T) {
 }
 
 func TestPDFCardCopyAndAnnotate(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器复制译文与存批注")
 	st := reader.NewMemoryAnnotations()
 	r, tt := splitReader(t, 8, st)
 	r.opts.Translate = trFake()
@@ -127,7 +125,6 @@ func TestPDFCardCopyAndAnnotate(t *testing.T) {
 }
 
 func TestPDFTranslateRetriesWithAnotherService(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器换服务重译")
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	r.opts.Translate = trFake()
 	dragSelectFirstLine(t, tt, r)
@@ -168,7 +165,6 @@ func TestPDFAutoTranslateAfterSelection(t *testing.T) {
 }
 
 func TestPDFTranslateErrorShownInPlainWords(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器翻译出错提示")
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	r.opts.Translate = func(ctx context.Context, s string, next bool) (trResult, error) {
 		return trResult{}, &trFriendlyError{"密钥不对或已失效，去设置里重新填一下"}
@@ -181,7 +177,6 @@ func TestPDFTranslateErrorShownInPlainWords(t *testing.T) {
 }
 
 func TestPDFManualTranslateDoesNotTriggerAutoAgain(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器手动翻译不重复触发")
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	calls := 0
 	r.opts.Translate = func(ctx context.Context, s string, next bool) (trResult, error) {
@@ -209,7 +204,6 @@ func TestPDFManualTranslateDoesNotTriggerAutoAgain(t *testing.T) {
 }
 
 func TestPDFTranslationCardDragsAndScrolls(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器翻译卡片拖动")
 	long := ""
 	for i := 0; i < 300; i++ {
 		long += "译文很长。"
@@ -237,9 +231,7 @@ func TestPDFTranslationCardDragsAndScrolls(t *testing.T) {
 	if card.H > 360 {
 		t.Fatalf("card height = %v, long text was not scrolled", card.H)
 	}
-	tt.Press(ui.Point{X: card.X + 30, Y: card.Y + 10}, 0)
-	tt.MoveTo(ui.Point{X: card.X + 30, Y: card.Y + 70})
-	tt.Release(ui.Point{X: card.X + 30, Y: card.Y + 70})
+	tt.Drag(ui.Point{X: card.X + 30, Y: card.Y + 10}, ui.Point{X: card.X + 30, Y: card.Y + 70})
 	tt.Frame()
 	if r.tr.offset.Peek().Y < 40 {
 		t.Fatalf("card did not move: %+v", r.tr.offset.Peek())

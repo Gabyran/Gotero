@@ -226,9 +226,14 @@ func (a *App) sidebar() {
 			Expanded(lv.navOpen).Select(lv.navSel).Indent(14).Prefix(navPrefix)
 		tree.SelectionColor(s.Palette.Accent.Alpha(0.13))
 		tree.SelectionTextColor(s.Palette.Accent)
-		tree.Style(s.Grow(1), s.Padding(0, 8)).Label(tr("分类"))
+		tree.Style(s.Grow(1), s.Padding(0, 8)).Label(tr("分类")).Ref(&a.set.libraryPane)
 		lv.nav = tree.Element
-		ui.OnCleanup(func() { lv.nav = ui.Element{} })
+		ui.OnCleanup(func() {
+			lv.nav = ui.Element{}
+			if a.set.libraryPane == tree.Element {
+				a.set.libraryPane = ui.Element{}
+			}
+		})
 		ui.Watch(func() string {
 			if sg.cur.Get().kind == "tag" {
 				return ""

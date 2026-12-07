@@ -11,7 +11,6 @@ func TestMenuBarMacLayout(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS 菜单栏")
 	}
-	needsWP(t, "WP-4b", "helpMenuItems")
 	a := newV1App(t)
 	bar := a.menuBarItems()
 	app, file, edit, help := bar[0], bar[1], bar[2], bar[7]
@@ -35,7 +34,6 @@ func TestMenuBarMacLayout(t *testing.T) {
 }
 
 func TestReaderOnlyMenusFollowActiveReader(t *testing.T) {
-	needsWP(t, "WP-4b", "helpMenuItems")
 	a := newV1App(t)
 	a.nativeOnlyMenu = nil
 	a.menuBarItems()

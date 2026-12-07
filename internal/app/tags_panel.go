@@ -169,7 +169,9 @@ func (a *App) tagPanelRefresh() {
 		return order(x.path, y.path)
 	})
 	a.srch.shown = shown
-	bumpRev(p.sig().rev)
+	if p.sigs != nil {
+		bumpRev(p.sigs.rev)
+	}
 }
 
 const tagPanelHeight float32 = 220

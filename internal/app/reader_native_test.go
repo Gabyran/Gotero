@@ -588,9 +588,6 @@ const rdUserURI = "http://zotero.org/users/7654321"
 
 func needsAnnotCore(t *testing.T) {
 	t.Helper()
-	if kindName(nreader.TypeHighlight) == "" {
-		needsWP(t, "WP-3b", "批注、笔记栏和标签页")
-	}
 }
 
 func rdFixtureStore(t *testing.T, path string, n int) *store.Store {

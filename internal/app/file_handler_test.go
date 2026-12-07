@@ -47,9 +47,6 @@ func TestEPUBAndSnapshotOpenWithSystemHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openAttachment(epubID, "application/epub+zip")
-	if len(opened) == 0 {
-		needsWP(t, "WP-3a", "openAttachment")
-	}
 	if len(opened) != 1 || opened[0] != epubPath {
 		t.Fatalf("EPUB opened %v, want %q", opened, epubPath)
 	}
@@ -59,9 +56,6 @@ func TestEPUBAndSnapshotOpenWithSystemHandler(t *testing.T) {
 		t.Fatalf("snapshot opened externally without the pref: %v", opened)
 	}
 	if tab := a.tabs().cur; tab == nil || tab.flow == nil {
-		if parseAIMarkdown("x") == nil {
-			needsWP(t, "WP-3b", "openTab")
-		}
 		t.Fatalf("snapshot did not open in a flow tab: status %q", a.status)
 	}
 	a.closeAllTabs()

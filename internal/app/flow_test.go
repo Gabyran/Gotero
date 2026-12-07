@@ -525,9 +525,6 @@ func TestFlowMenuCommandsDoNotCrash(t *testing.T) {
 	a.tabs().cur = tab
 	tt := newV1Tester(t, a.rootView, 1200, 800)
 	flowSettle(tt, 6)
-	if len(tt.Texts()) == 0 {
-		needsWP(t, "WP-3b", "rootView / closeActiveTab")
-	}
 	if !tt.HasText("Nuestra América") {
 		t.Fatalf("chapter title missing: %v", tt.Texts())
 	}
@@ -710,7 +707,7 @@ func TestFlowOpenAttachmentRoutesToTab(t *testing.T) {
 	a.openAttachment(flowSavedItemID(t, a, saved[0].Key), "application/epub+zip")
 	tab := a.tabs().cur
 	if tab == nil {
-		needsWP(t, "WP-3a", "openAttachment")
+		t.Fatalf("tab is nil: %q", a.status)
 	}
 	if tab.flow == nil {
 		t.Fatalf("EPUB did not open a flow tab: %q", a.status)

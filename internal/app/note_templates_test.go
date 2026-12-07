@@ -77,9 +77,6 @@ func TestImportMarkdownFileCreatesEditableNote(t *testing.T) {
 	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) {
 		return []string{mdPath}, nil
 	}
-	if p, err := a.openDialog(mygo.OpenDialogOptions{}); len(p) == 0 && err == nil {
-		t.Skip("WP-4b: openDialog 还是占位")
-	}
 
 	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	frames(tt, 2)
@@ -160,9 +157,6 @@ func TestNoteTemplatesManagerViewCRUDAndZoteroImport(t *testing.T) {
 	}
 	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) {
 		return []string{ymlPath}, nil
-	}
-	if p, err := a.openDialog(mygo.OpenDialogOptions{}); len(p) == 0 && err == nil {
-		t.Skip("WP-4b: openDialog 还是占位")
 	}
 	if err := tt.Click("导入 YAML / MD 文件…"); err != nil {
 		t.Fatal(err)

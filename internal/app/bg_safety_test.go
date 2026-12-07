@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
@@ -74,7 +71,7 @@ func TestThumbReleaseWhileLoadingNoRace(t *testing.T) {
 		}
 		done()
 	})
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 6)
 	r.relayout(r.viewW)
 
@@ -151,7 +148,7 @@ func TestThumbCloseWhileLoadingNoRace(t *testing.T) {
 		r.close()
 		done()
 	})
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 6)
 	r.relayout(r.viewW)
 
@@ -273,7 +270,7 @@ func TestAnnotColorAndTagSaveErrorRollback(t *testing.T) {
 func TestOCRDoneRunsIOInBackgroundAndUpdatesUI(t *testing.T) {
 	a, path, att, key := ocrTestApp(t, "scanned.pdf")
 	r := ocrTestReader(t, a, att, key, path)
-	tt := ui.NewTester(r.view, 1200, 900)
+	tt := newV1Tester(t, r.view, 1200, 900)
 	settle(tt, 2)
 
 	orig, err := os.ReadFile(path)

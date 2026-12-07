@@ -209,10 +209,8 @@ func (r *flowReader) gotoHit(idx int) {
 	r.hitsVer++
 	r.searchMu.Unlock()
 	if h.Chapter != r.cur {
-		r.cur = h.Chapter
 		r.marks = nil
 		r.marksChapter = -1
-		r.sig().cur.Set(r.cur)
 	}
 	r.marksDirty = true
 	r.ensureMarks()

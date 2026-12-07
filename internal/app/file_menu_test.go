@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -44,8 +45,6 @@ func TestFileMenuAttachItemsRunTheirAction(t *testing.T) {
 			t.Fatalf("选中一个普通条目时“%s”应可点", label)
 		}
 	}
-	needsWP(t, "WP-4b", "addFiles / openLinkURI")
-
 	url := fileMenuSubItem(t, items, "添加附件", "添加网页链接…")
 	url.Click(url, nil)
 	if a.imp.uri == nil || a.imp.uri.target.parent != book.Key {
@@ -107,7 +106,7 @@ func TestFileMenuShowInFinderRevealsSelection(t *testing.T) {
 	if err := os.WriteFile(pdf, []byte("%PDF-1.4"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	attID, err := a.st.AddAttachment(bookID, pdf, false)
+	_, err = a.st.AddAttachment(bookID, pdf, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,23 +120,104 @@ func TestFileMenuShowInFinderRevealsSelection(t *testing.T) {
 	if !it.IsEnabled() {
 		t.Fatal("在有文件的条目上「显示所在位置」应启用")
 	}
-	if p, _ := a.filePathOf(attID); p == "" {
-		needsWP(t, "WP-4b", "filePathOf")
-	}
 	it.Click(it, nil)
 	if len(shown) != 1 || filepath.Base(shown[0]) != "revelado.pdf" {
 		t.Fatalf("revealed %v", shown)
 	}
 }
 
+func readerFileMenuFixture(t *testing.T) (*App, int64, string, string) {
+	t.Helper()
+	a, att, src := importPDFFixture(t)
+	key, err := a.st.ItemKey(att)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := &readerTab{att: att, key: key, title: "annots.pdf"}
+	a.tabs().list = []*readerTab{tab}
+	a.tabs().cur = tab
+	t.Cleanup(func() {
+		a.tabs().list = nil
+		a.tabs().cur = nil
+	})
+	return a, att, key, src
+}
+
 func TestFileMenuSaveAsWritesCopy(t *testing.T) {
-	needsWP(t, "WP-3a", "阅读器标签页与 importPDFFixture 夹具")
+	a, _, _, src := readerFileMenuFixture(t)
+	items := a.fileMenuItems()
+	it := fileMenuItem(t, items, "另存为…")
+	if !it.IsVisible() || !it.IsEnabled() {
+		t.Fatal("PDF 标签页里另存为应可点")
+	}
+	dst := filepath.Join(t.TempDir(), "copia.pdf")
+	a.imp.saveDlg = func(mygo.SaveDialogOptions) (string, error) { return dst, nil }
+	it.Click(it, nil)
+	a.settle()
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatalf("没有写出副本：%v", err)
+	}
+	want, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatal("副本内容与原文件不一致")
+	}
 }
 
 func TestFileMenuImportAnnotations(t *testing.T) {
-	needsWP(t, "WP-3a", "阅读器标签页与 importPDFFixture 夹具")
+	a, _, key, _ := readerFileMenuFixture(t)
+	items := a.fileMenuItems()
+	it := fileMenuItem(t, items, "导入批注…")
+	if !it.IsVisible() {
+		t.Fatal("阅读器标签页里导入批注不应隐藏")
+	}
+	if it.IsEnabled() {
+		t.Fatal("还没有文件里的批注时导入批注应禁用")
+	}
+	it.Click(it, nil)
+	a.settle()
+	list, err := a.st.Annotations(context.Background(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) == 0 {
+		t.Fatal("导入批注没有导入任何批注")
+	}
+	if !fileMenuItem(t, a.fileMenuItems(), "导入批注…").IsEnabled() {
+		t.Fatal("导入后导入批注应启用")
+	}
 }
 
 func TestFileMenuShowInLibrarySelectsParent(t *testing.T) {
-	needsWP(t, "WP-3a", "阅读器标签页与 importPDFFixture 夹具")
+	a, att, _, _ := readerFileMenuFixture(t)
+	lib, attKey, err := a.st.ItemLibrary(att)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := a.st.Item(context.Background(), lib, attKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentID, err := a.st.ItemIDByKey(lib, item.Data.ParentItem)
+	if err != nil || parentID == 0 {
+		t.Fatalf("parent %d %v", parentID, err)
+	}
+	items := a.fileMenuItems()
+	it := fileMenuItem(t, items, "在文库中显示")
+	if !it.IsVisible() || !it.IsEnabled() {
+		t.Fatal("阅读器标签页里在文库中显示应可点")
+	}
+	it.Click(it, nil)
+	if a.tabs().cur != nil {
+		t.Fatal("没有回到文库标签页")
+	}
+	if a.sig().selID.Peek() != parentID {
+		t.Fatalf("选中的是 %d，应为上级条目 %d", a.sig().selID.Peek(), parentID)
+	}
+	if fileMenuItem(t, a.fileMenuItems(), "在文库中显示").IsVisible() {
+		t.Fatal("回到文库后该项应隐藏")
+	}
 }

@@ -21,9 +21,6 @@ type noteCase struct {
 
 func newNoteReader(t *testing.T, st *reader.MemoryAnnotations) (*nativeReader, *ui.Tester, string) {
 	t.Helper()
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "nativeReader 画布输入与渲染")
-	}
 	path := filepath.Join("..", "reader", "testdata", "en.pdf")
 	if _, err := os.Stat(path); err != nil {
 		t.Skip("missing test pdf")

@@ -73,9 +73,6 @@ func TestMatrixCustomColumnStoresAndExports(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "矩阵.csv")
 	a.imp.saveDlg = func(o mygo.SaveDialogOptions) (string, error) { return path, nil }
-	if p, err := a.saveDialog(mygo.SaveDialogOptions{}); p == "" && err == nil {
-		t.Skip("WP-4b: saveDialog 还是占位")
-	}
 	a.matrixExport("csv")
 	data, err := os.ReadFile(path)
 	if err != nil {

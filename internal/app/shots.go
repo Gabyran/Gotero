@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -56,7 +54,7 @@ func (a *App) partsShots(dir string) {
 	a.paintShot(filepath.Join(dir, "import.png"))
 
 	a.win.Update(func() {
-		if len(a.items) > 0 {
+		if len(a.sig().items.Peek()) > 0 {
 			a.selectItem(0)
 		}
 	})

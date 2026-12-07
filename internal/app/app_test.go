@@ -27,21 +27,6 @@ func (a *App) mainTestView() {
 	})
 }
 
-func needsWP(t *testing.T, wp, what string) {
-	t.Helper()
-	t.Skipf("等 %s 合入后再开：%s 目前还是空桩", wp, what)
-}
-
-func needsEssWrites(t *testing.T, a *App, id int64) {
-	t.Helper()
-	if len(a.regularIDs([]int64{id})) == 0 {
-		needsWP(t, "WP-4b", "regularIDs")
-	}
-	if setExtraValue("", "k", "v") == "" {
-		needsWP(t, "WP-3d", "setExtraValue / extraValue")
-	}
-}
-
 func settleApp(a *App) {
 	for {
 		a.imp.wg.Wait()
@@ -315,7 +300,6 @@ func TestQuickSearchFindsChineseTitle(t *testing.T) {
 }
 
 func TestOpeningPDFRowUsesNativeReader(t *testing.T) {
-	needsWP(t, "WP-3a", "openAttachment")
 	a := testApp(t)
 	idx, want := -1, int64(0)
 	for i, r := range a.sig().items.Peek() {
@@ -367,7 +351,6 @@ func TestOpeningPDFRowUsesNativeReader(t *testing.T) {
 }
 
 func TestExpandedRowOpensChildAttachment(t *testing.T) {
-	needsWP(t, "WP-4b", "attachmentDisplayName")
 	a := testApp(t)
 	idx, att := -1, int64(0)
 	for i, r := range a.sig().items.Peek() {

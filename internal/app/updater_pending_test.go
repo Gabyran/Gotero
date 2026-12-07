@@ -1,19 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
-	"errors"
-	"io"
-	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
@@ -41,7 +32,7 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 	}
 	a.setUpdaterBackend(backend)
 
-	tt := ui.NewTester(a.aboutView, 480, 410)
+	tt := newV1Tester(t, a.aboutView, 480, 410)
 	tt.Frame()
 
 	for _, want := range []string{"gotero", "版本 " + appVersion(), "软件更新", "尚未检查更新", "检查更新…", "自动检查更新", "接收测试版（Beta）", "AGPL-3.0"} {
@@ -76,6 +67,7 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 	waitUntil(t, 2*time.Second, func() bool {
 		return a.updater().snapshot().Status == updateChecking
 	})
+	drainV1UI(a)
 	tt.Frame()
 	if !tt.HasText("正在检查更新…") {
 		t.Fatalf("expected checking status text, got %v", tt.Texts())
@@ -85,6 +77,7 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 	waitUntil(t, 2*time.Second, func() bool {
 		return a.updater().snapshot().Status == updateAvailable
 	})
+	drainV1UI(a)
 	tt.Frame()
 	if !tt.HasText("发现新版本 v0.1.1") || !tt.HasText("下载并安装") {
 		t.Fatalf("expected available version & install button, got %v", tt.Texts())
@@ -98,6 +91,7 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 		snap := a.updater().snapshot()
 		return snap.Status == updateDownloading && snap.Progress == 45
 	})
+	drainV1UI(a)
 	tt.Frame()
 	if !tt.HasText("正在下载 45%") {
 		t.Fatalf("expected downloading 45%% text, got %v", tt.Texts())
@@ -108,6 +102,7 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 	waitUntil(t, 2*time.Second, func() bool {
 		return a.updater().snapshot().Status == updateReadyToRelaunch
 	})
+	drainV1UI(a)
 	tt.Frame()
 	if !tt.HasText("立即重启以应用更新") {
 		t.Fatalf("expected relaunch button, got %v", tt.Texts())
@@ -129,7 +124,8 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 func TestAboutWindowUpdaterUnconfiguredAndUpToDate(t *testing.T) {
 	a := testApp(t)
 	a.setUpdaterBackend(&mockUpdateBackend{enabled: false})
-	tt := ui.NewTester(a.aboutView, 480, 410)
+	tt := newV1Tester(t, a.aboutView, 480, 410)
+	drainV1UI(a)
 	tt.Frame()
 	if !tt.HasText("当前构建未启用自动更新") {
 		t.Fatalf("expected unconfigured status text, got %v", tt.Texts())
@@ -139,6 +135,7 @@ func TestAboutWindowUpdaterUnconfiguredAndUpToDate(t *testing.T) {
 		enabled: true,
 		checkFn: func(context.Context, bool) (*updateCandidate, error) { return nil, nil },
 	})
+	drainV1UI(a)
 	tt.Frame()
 	if err := tt.Click("检查更新…"); err != nil {
 		t.Fatalf("click check: %v", err)
@@ -146,6 +143,7 @@ func TestAboutWindowUpdaterUnconfiguredAndUpToDate(t *testing.T) {
 	waitUntil(t, 2*time.Second, func() bool {
 		return a.updater().snapshot().Status == updateUpToDate
 	})
+	drainV1UI(a)
 	tt.Frame()
 	if !tt.HasText("当前已是最新版本") {
 		t.Fatalf("expected up-to-date status text, got %v", tt.Texts())
@@ -180,7 +178,7 @@ func TestUpdaterAutoDownloadFlowAndAboutToggle(t *testing.T) {
 	if !u.AutoDownload() {
 		t.Fatal("updates.autoDownload should default to true")
 	}
-	tt := ui.NewTester(a.aboutView, 480, 450)
+	tt := newV1Tester(t, a.aboutView, 480, 450)
 	tt.Frame()
 	if !tt.HasText("自动下载更新") {
 		t.Fatalf("aboutView missing 自动下载更新; texts=%v", tt.Texts())

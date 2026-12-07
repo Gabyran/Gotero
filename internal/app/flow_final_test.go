@@ -319,9 +319,6 @@ func TestFlowViewMenuDisabledForFlow(t *testing.T) {
 	a.tabs().list = append(a.tabs().list, tab)
 	a.tabs().cur = tab
 	items := a.viewMenu()
-	if len(items) == 0 {
-		needsWP(t, "WP-3b", "viewMenu")
-	}
 	disabled := map[string]bool{}
 	for _, it := range items {
 		if it.Label == "放大" || it.Label == "缩小" || it.Label == "拆分视图" || it.Label == "滚动" || it.Label == "手形工具" {
@@ -358,7 +355,7 @@ func TestFlowTabTitleAndSession(t *testing.T) {
 	a.openAttachment(id, "application/epub+zip")
 	tab := a.tabs().cur
 	if tab == nil {
-		needsWP(t, "WP-3a", "openAttachment")
+		t.Fatalf("tab is nil: %q", a.status)
 	}
 	if tab.flow == nil {
 		t.Fatalf("flow tab missing: %q", a.status)
@@ -518,7 +515,7 @@ func TestFlowUndoCloseKeepsPosition(t *testing.T) {
 	a.openAttachment(id, "application/epub+zip")
 	tab := a.tabs().cur
 	if tab == nil {
-		needsWP(t, "WP-3a", "openAttachment")
+		t.Fatalf("tab is nil: %q", a.status)
 	}
 	if tab.flow == nil {
 		t.Fatalf("flow tab missing: %q", a.status)

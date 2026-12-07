@@ -181,9 +181,6 @@ func TestAISettingsNamesServiceFromBaseURL(t *testing.T) {
 }
 
 func TestAIContextTag(t *testing.T) {
-	if aiContextTag(1000000) == "" {
-		t.Skip("aiContextTag is stubbed in v1_stub_wp3b.go until WP-3b merges")
-	}
 	for n, want := range map[int]string{128000: "", 922000: "", 1000000: "1M", 1048576: "1M", 2000000: "2M", 1500000: "1.5M"} {
 		if got := aiContextTag(n); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)

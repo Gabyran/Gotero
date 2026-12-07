@@ -61,7 +61,7 @@ func TestNavCollectionBibUsesTopLevelItems(t *testing.T) {
 		t.Fatal(err, tt.Texts())
 	}
 	if !a.bib.open {
-		needsWP(t, "WP-4b", "openCreateBib")
+		t.Fatal("bib dialog did not open")
 	}
 	got := slices.Clone(a.bib.ids)
 	slices.Sort(got)

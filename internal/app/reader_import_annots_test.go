@@ -75,7 +75,6 @@ func TestImportPDFAnnotationsMarksExternalReadOnly(t *testing.T) {
 	if _, err := a.filePathOf(att); err != nil || path == "" {
 		// When WP-4b filePathOf is stubbed, importPDFAnnotations returns early; verify via WP-4b guard if needed.
 		if f, ferr := a.filePathOf(att); ferr == nil && f == "" {
-			needsWP(t, "WP-4b", "filePathOf")
 		}
 	}
 	ctx := context.Background()

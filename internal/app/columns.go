@@ -92,21 +92,7 @@ func (a *App) loadColumns() {
 }
 
 func (a *App) columnDefs() []libColumn {
-	if defs := a.allColumnDefs(); len(defs) > 0 {
-		return defs
-	}
-	out := make([]libColumn, len(libColumnDefs))
-	for i, c := range libColumnDefs {
-		if c.Title != "" {
-			c.Title = trCtx("col", c.Title)
-		}
-		if c.Label != "" {
-			c.Label = tr(c.Label)
-		}
-		c.Width = localizedColumnWidth(c.ID, c.Width)
-		out[i] = c
-	}
-	return out
+	return a.allColumnDefs()
 }
 
 func (a *App) columnVisible(id string) bool {

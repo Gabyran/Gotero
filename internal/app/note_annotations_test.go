@@ -48,9 +48,6 @@ func annotationsFixture(t *testing.T) (*App, []int64) {
 }
 
 func TestAnnotationsNoteHTML(t *testing.T) {
-	if newNoteHTML("<p>x</p>", nil) == "" {
-		t.Skip("WP-3b: reader_notehtml/reader_annot_merge 还没迁")
-	}
 	a, ids := annotationsFixture(t)
 	attKey, err := a.st.ItemKey(ids[1])
 	if err != nil {

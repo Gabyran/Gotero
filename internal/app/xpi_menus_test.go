@@ -329,9 +329,6 @@ func TestXmenusItemMenuClickInvokesSelection(t *testing.T) {
 }
 
 func TestXmenusBarRebuildsOnlyOnChange(t *testing.T) {
-	if len(testApp(t).helpMenuItems()) < 2 {
-		needsWP(t, "WP-4b", "helpMenuItems")
-	}
 	engine := &xmenusEngine{menus: map[string][]xpi.PluginMenu{"file": xmenusPlugMenus(xmenusItem("插件文件", "f1"))}}
 	a := xmenusApp(t, engine)
 	a.refreshPluginBar()

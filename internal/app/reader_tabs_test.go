@@ -235,9 +235,6 @@ func wp3bPaneBool(r *nativeReader, name string) bool {
 
 func wp3bDemoNative(t *testing.T, pages int) (*nativeReader, *reader.MemoryAnnotations) {
 	t.Helper()
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "nativeReader")
-	}
 	doc, err := pdfapi.Demo{Pages: pages, Title: "Native PDF rendering"}.Open(context.Background(), bytes.NewReader(nil), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -258,9 +255,6 @@ func wp3bDemoNative(t *testing.T, pages int) (*nativeReader, *reader.MemoryAnnot
 
 func wp3bReaderInfoTabsApp(t *testing.T) (*App, []int64) {
 	t.Helper()
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "nativeReader")
-	}
 	a, ids := tabsApp(t, 2)
 	st := a.st
 	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
@@ -501,9 +495,6 @@ func TestReaderTabsDragReorder(t *testing.T) {
 }
 
 func TestReaderRestoresPosition(t *testing.T) {
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "nativeReader")
-	}
 	path := filepath.Join(t.TempDir(), "gotero.db")
 	st := fixtureStore(t, path, 1)
 	r := demoReaderFor(t, st, "ATT00001", 30, nil)

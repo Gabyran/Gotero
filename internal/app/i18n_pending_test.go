@@ -1,14 +1,7 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,15 +11,13 @@ import (
 	"gotero/internal/connector"
 	"gotero/internal/i18n"
 	"gotero/internal/importer"
-	"gotero/internal/jrank"
-	"gotero/internal/langtr"
 	"gotero/internal/plugin"
 	"gotero/internal/store"
 )
 
 func clickPopUp(tt *ui.Tester, label string) error {
 	if info, ok := tt.AccessByRole(ui.RolePopUpButton, label); ok {
-		tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 		return nil
 	}
 	return tt.Click(label)
@@ -100,7 +91,7 @@ func TestLanguageLiveRefreshMenuColumnsSchema(t *testing.T) {
 	i18n.SetLocale(i18n.ZhCN)
 
 	a := prefsTestApp(t)
-	a.cur = scope{kind: "lib", id: store.CollAll, name: tr(libName)}
+	a.sig().cur.Set(scope{kind: "lib", id: store.CollAll, name: tr(libName)})
 	a.colOn = map[string]bool{"title": true, "creators": true, "type": true}
 	a.tblCols = a.visibleColumns()
 
@@ -124,8 +115,8 @@ func TestLanguageLiveRefreshMenuColumnsSchema(t *testing.T) {
 	}
 
 	// Scope name & stats cache refreshed.
-	if a.cur.name != "My Library" {
-		t.Fatalf("cur.name = %q, want My Library", a.cur.name)
+	if a.sig().cur.Peek().name != "My Library" {
+		t.Fatalf("cur.name = %q, want My Library", a.sig().cur.Peek().name)
 	}
 	if !strings.Contains(a.statsLine(), "items") {
 		t.Fatalf("en statsLine = %q", a.statsLine())
@@ -185,13 +176,13 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 	i18n.SetLocale(i18n.EnUS)
 
 	// 1. Settings General at MinWidth (640): single-line trash auto-empty & file handling checkbox, zero horizontal overflow.
-	{
+	t.Run("settings_general", func(t *testing.T) {
 		a := prefsTestApp(t)
 		_ = a.installBundledStyles()
 		a.loadStyles()
 		_ = a.st.SetPref(prefUILanguage, i18n.EnUS)
 		a.set.pane = paneGeneral
-		tt := ui.NewTester(a.settingsView, 640, 1250)
+		tt := newV1Tester(t, a.settingsView, 640, 1250)
 		tt.Frame()
 		for _, singleLine := range []string{
 			"Automatically attach associated PDFs and files when saving",
@@ -212,26 +203,26 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 				t.Errorf("settings general %q overflowed w=640: rect=%+v", singleLine, r)
 			}
 		}
-	}
+	})
 
 	// 2. Settings Tags at MinWidth (640): Separator and Sort dropdowns must show default values, not blank.
-	{
+	t.Run("settings_tags", func(t *testing.T) {
 		a := prefsTestApp(t)
 		a.set.pane = paneTags
-		tt := ui.NewTester(a.settingsView, 640, 600)
+		tt := newV1Tester(t, a.settingsView, 640, 600)
 		tt.Frame()
 		for _, want := range []string{"Slash /", "By Name"} {
 			if !tt.HasText(want) {
 				t.Errorf("settings tags missing default select text %q; texts=%v", want, tt.Texts())
 			}
 		}
-	}
+	})
 
 	// 3. Settings Advanced at MinWidth (640): the base directory row title must not be crushed.
-	{
+	t.Run("settings_advanced", func(t *testing.T) {
 		a := prefsTestApp(t)
 		a.set.pane = paneAdvanced
-		tt := ui.NewTester(a.settingsView, 640, 900)
+		tt := newV1Tester(t, a.settingsView, 640, 900)
 		tt.Frame()
 		r, ok := tt.Find("Linked Attachment Base Directory")
 		if !ok {
@@ -240,18 +231,18 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		if r.W < 120 || r.X+r.W > 640.5 {
 			t.Errorf("settings advanced base directory title truncated or overflowing: rect=%+v", r)
 		}
-	}
+	})
 
 	// 4. Main window at MinWidth (820): header toolbar and detail pane must stay within 820px with no title/tabs overlap.
-	{
+	t.Run("main_window", func(t *testing.T) {
 		a := prefsTestApp(t)
 		a.plugins, _ = plugin.NewHost(filepath.Join(t.TempDir(), "plugins.toml"), t.TempDir())
 		a.load()
 		id, _ := a.st.CreateItem("journalArticle", 0)
 		_ = a.st.SetField(id, "title", "A Comprehensive Study of Native Desktop Reference Management Systems")
 		a.refreshLibrary(id)
-		a.cur = scope{kind: "lib", id: store.CollAll, name: tr(libName)}
-		tt := ui.NewTester(a.view, 820, 720)
+		a.sig().cur.Set(scope{kind: "lib", id: store.CollAll, name: tr(libName)})
+		tt := newV1Tester(t, a.view, 820, 720)
 		tt.Frame()
 		for _, label := range []string{"Notes Hub", "Quick Search", "Info", "Preview"} {
 			r, ok := tt.Find(label)
@@ -268,7 +259,7 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		if ok1 && ok2 && tabsRect.Y+tabsRect.H > titleRect.Y+1 {
 			t.Errorf("detail pane tabs (%+v) overlap title (%+v) at w=820", tabsRect, titleRect)
 		}
-	}
+	})
 }
 
 func TestAppTrTablesCoveredInEnUSCatalog(t *testing.T) {
@@ -364,7 +355,7 @@ func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
 		{"settingsAdvanced", paneAdvanced},
 	} {
 		a.set.pane = p.pane
-		tt := ui.NewTester(a.settingsView, 920, 760)
+		tt := newV1Tester(t, a.settingsView, 920, 760)
 		tt.Frame()
 		assertNoHan(p.name, tt.Texts())
 	}
@@ -380,7 +371,7 @@ func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
 		ExpiresAt: time.Now().Add(2 * time.Minute),
 	}
 	capSt.mu.Unlock()
-	pairTT := ui.NewTester(a.capturePairDialogView, 480, 340)
+	pairTT := newV1Tester(t, a.capturePairDialogView, 480, 340)
 	pairTT.Frame()
 	assertNoHan("capturePairDialog", pairTT.Texts())
 
@@ -400,18 +391,18 @@ func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
 	})
 	migApp.mig.totalItems = 10
 	migApp.mig.step = migStepConfirm
-	migTT := ui.NewTester(migApp.migrateView, 680, 560)
+	migTT := newV1Tester(t, migApp.migrateView, 680, 560)
 	migTT.Frame()
 	assertNoHan("migrateConfirm", migTT.Texts())
 
 	// Plugins window.
 	xpiApp := xpiTestApp(t)
-	plugTT := ui.NewTester(xpiApp.pluginsView, 820, 560)
+	plugTT := newV1Tester(t, xpiApp.pluginsView, 820, 560)
 	plugTT.Frame()
 	assertNoHan("pluginsView", plugTT.Texts())
 
 	// About & Updater.
-	aboutTT := ui.NewTester(a.aboutView, 520, 440)
+	aboutTT := newV1Tester(t, a.aboutView, 520, 440)
 	aboutTT.Frame()
 	assertNoHan("aboutView", aboutTT.Texts())
 }

@@ -22,9 +22,6 @@ func TestMenuAttachmentPlatformIsolation(t *testing.T) {
 	} {
 		t.Run(tc.os, func(t *testing.T) {
 			a := emptyApp(t)
-			if tc.os == platform.Darwin && len(a.helpMenuItems()) == 0 {
-				needsWP(t, "WP-4b", "helpMenuItems")
-			}
 			a.menuOS = tc.os
 			var appMenu, winMenu *mygo.Menu
 			a.setAppMenuFn = func(m *mygo.Menu) { appMenu = m }
@@ -72,9 +69,6 @@ func TestMenuBarDesktopLayoutWindowsAndLinux(t *testing.T) {
 			}
 			if !hasQuit {
 				t.Fatalf("%s: RoleQuit missing from 文件 menu", goos)
-			}
-			if len(a.helpMenuItems()) == 0 {
-				needsWP(t, "WP-4b", "helpMenuItems")
 			}
 			help := bar[len(bar)-1].Submenu
 			if menuByLabel(help, "关于 gotero") == nil {
@@ -162,9 +156,6 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 			t.Fatalf("after choosing 设置… from 文件 menu, settingsOpened = %d, want 2", settingsOpened)
 		}
 
-		if len(a.toolsMenuItems()) == 0 {
-			needsWP(t, "WP-4b", "toolsMenuItems")
-		}
 		if err := tt.Click("工具"); err != nil {
 			t.Fatalf("click 工具: %v", err)
 		}
@@ -193,9 +184,6 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 	})
 
 	t.Run("darwin", func(t *testing.T) {
-		if len(testApp(t).helpMenuItems()) == 0 {
-			needsWP(t, "WP-4b", "helpMenuItems")
-		}
 		a := testApp(t)
 		a.menuOS = platform.Darwin
 		settingsOpened := 0
@@ -217,17 +205,80 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 }
 
 func TestReaderViewKeepsMenuAndSettingsButtons(t *testing.T) {
-	needsWP(t, "WP-3b", "标签栏外框与 tabsApp 夹具")
+	a, atts := tabsApp(t, 1)
+	a.menuOS = platform.Windows
+	settingsOpened := 0
+	a.openSettingsFn = func() { settingsOpened++ }
+
+	a.openTab(atts[0])
+	if a.activeReader() == nil {
+		t.Fatal("expected active PDF reader")
+	}
+
+	tt := newV1Tester(t, a.rootView, 1400, 800)
+	stepFrames(tt, 4)
+
+	if _, ok := tt.Find("主菜单栏"); !ok {
+		t.Fatal("PDF reader view should keep 主菜单栏 on Windows")
+	}
+	if _, ok := tt.Find("文件"); !ok {
+		t.Fatal("PDF reader view should keep 文件 trigger on Windows")
+	}
+	if _, ok := tt.Find("设置"); !ok {
+		t.Fatal("PDF reader view should keep 设置 button")
+	}
+	if err := tt.Click("设置"); err != nil {
+		t.Fatalf("click 设置 in reader view: %v", err)
+	}
+	stepFrames(tt, 2)
+	if settingsOpened != 1 {
+		t.Fatalf("settingsOpened = %d, want 1", settingsOpened)
+	}
+
+	if err := tt.Click("视图"); err != nil {
+		t.Fatalf("click 视图 in reader view: %v", err)
+	}
+	stepFrames(tt, 3)
+	if !tt.HasText("放大") || !tt.HasText("手形工具") {
+		t.Fatalf("视图 dropdown in reader view missing reader items; texts=%v", tt.Texts())
+	}
 }
 
 func TestVerticalTabsMenuAndSettingsButtons(t *testing.T) {
-	needsWP(t, "WP-3b", "竖排标签栏外框")
+	a, _, _ := uxFixtureApp(t)
+	a.menuOS = platform.Windows
+	settingsOpened := 0
+	a.openSettingsFn = func() { settingsOpened++ }
+
+	if err := a.st.SetPref(prefTabsPlacement, "left"); err != nil {
+		t.Fatal(err)
+	}
+	a.setBoolPref(prefTabsCollapsed, false)
+	tt := newV1Tester(t, a.rootView, 1400, 800)
+	stepFrames(tt, 3)
+	if _, ok := tt.Find("主菜单栏"); !ok {
+		t.Fatal("vertical tabs mode should keep 主菜单栏 on Windows")
+	}
+	if _, ok := tt.Find("文件"); !ok {
+		t.Fatal("vertical tabs mode should expose 文件 menu")
+	}
+	if _, ok := tt.Find("设置"); !ok {
+		t.Fatal("vertical tabs mode should expose 设置 button")
+	}
+
+	// Vertical tabs collapsed also retains Row 1 menubar and settings.
+	a.setBoolPref(prefTabsCollapsed, true)
+	stepFrames(tt, 3)
+	if err := tt.Click("设置"); err != nil {
+		t.Fatalf("click 设置 in collapsed vertical rail mode: %v", err)
+	}
+	stepFrames(tt, 2)
+	if settingsOpened != 1 {
+		t.Fatalf("settingsOpened = %d, want 1", settingsOpened)
+	}
 }
 
 func TestParseMenuAccelerator(t *testing.T) {
-	if len(keyLetters) == 0 {
-		needsWP(t, "WP-2c", "keyLetters")
-	}
 	cases := []struct {
 		in   string
 		mods ui.Modifiers

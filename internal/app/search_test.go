@@ -209,7 +209,111 @@ func TestQuickSearchStaysInScope(t *testing.T) {
 }
 
 func TestAdvancedSearchCombinesAndSaves(t *testing.T) {
-	needsWP(t, "WP-4b", "advView / initAdvanced / runAdvanced 与 advCond 的 num、unit 字段")
+	a, path := searchApp(t)
+	a.initAdvanced("")
+	tt := newV1Tester(t, a.advView, 720, 560)
+	for _, want := range []string{"匹配", "全部", "任一", "添加条件", "更多选项", "清空", "存为搜索...", "结果会出现在这里"} {
+		if !tt.HasText(want) {
+			t.Fatalf("advanced search missing %q: %v", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("添加条件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.srch.adv.conds) != 2 {
+		t.Fatalf("conditions %d", len(a.srch.adv.conds))
+	}
+	a.srch.adv.conds[0] = advCond{cond: "tag", op: "is", val: "novela", unit: "days"}
+	a.srch.adv.conds[1] = advCond{cond: "creator", op: "contains", val: "ondarre", unit: "days"}
+	a.srch.adv.syncAll()
+	a.runAdvanced()
+	a.syncAdvanced()
+	tt.Frame()
+	if len(a.srch.adv.results) != 1 || a.srch.adv.results[0].Title != "La sombra del relojero" || !tt.HasText("La sombra del relojero") {
+		t.Fatalf("match all: %+v", a.srch.adv.results)
+	}
+	a.srch.adv.any = true
+	a.srch.adv.syncAll()
+	a.runAdvanced()
+	a.syncAdvanced()
+	tt.Frame()
+	if len(a.srch.adv.results) != 2 {
+		t.Fatalf("match any: %+v", a.srch.adv.results)
+	}
+	a.srch.adv.any = false
+	a.srch.adv.conds[1] = advCond{cond: "creator", op: "doesNotContain", val: "ondarre", unit: "days"}
+	a.srch.adv.noKids = true
+	a.srch.adv.syncAll()
+	a.runAdvanced()
+	a.syncAdvanced()
+	tt.Frame()
+	if len(a.srch.adv.results) != 1 || a.srch.adv.results[0].Title != "La casa de los espejos" {
+		t.Fatalf("doesNotContain: %+v", a.srch.adv.results)
+	}
+	if err := tt.Click("存为搜索..."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.srch.adv.naming || !tt.HasText("存成") {
+		t.Fatal("name prompt not shown")
+	}
+	a.srch.adv.draft = "Novelas sin Ondarre"
+	a.srch.adv.syncAll()
+	tt.Frame()
+	if err := tt.Click("存到侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	key := a.srch.adv.key
+	if key == "" || a.sig().cur.Peek().kind != "search" || a.sig().cur.Peek().name != "Novelas sin Ondarre" {
+		t.Fatalf("saved search not opened: key %q scope %v", key, a.sig().cur.Peek())
+	}
+	if got := shownTitles(a); !slices.Equal(got, []string{"La casa de los espejos"}) {
+		t.Errorf("saved search rows %v", got)
+	}
+	st2, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+	ss, err := st2.SavedSearchByKey(key)
+	if err != nil || ss == nil {
+		t.Fatalf("saved search not stored: %v", err)
+	}
+	want := []store.Condition{
+		{Condition: "tag", Operator: "is", Value: "novela"},
+		{Condition: "creator", Operator: "doesNotContain", Value: "ondarre"},
+		{Condition: "recursive", Operator: "false"},
+		{Condition: "noChildren", Operator: "true"},
+		{Condition: "includeParentsAndChildren", Operator: "false"},
+	}
+	if !slices.Equal(ss.Conditions, want) {
+		t.Fatalf("stored conditions %+v", ss.Conditions)
+	}
+	unsynced, _ := st2.UnsyncedKeys(context.Background(), fixtureLib, sync.TypeSearch)
+	if !slices.Contains(unsynced, key) {
+		t.Fatalf("saved search not pending sync: %v", unsynced)
+	}
+	a.initAdvanced(key)
+	tt.Frame()
+	if a.srch.adv.name != "Novelas sin Ondarre" || len(a.srch.adv.conds) != 2 || !a.srch.adv.noKids || a.srch.adv.any {
+		t.Fatalf("edit state name=%q conds=%d noKids=%v any=%v", a.srch.adv.name, len(a.srch.adv.conds), a.srch.adv.noKids, a.srch.adv.any)
+	}
+	a.srch.adv.conds[1].op = "contains"
+	a.srch.adv.name = "Novelas de Ondarre"
+	a.srch.adv.syncAll()
+	tt.Frame()
+	if !tt.HasText("名称:") {
+		t.Fatal("edit mode has no name field")
+	}
+	if err := tt.Click("保存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := shownTitles(a); !slices.Equal(got, []string{"La sombra del relojero"}) || a.sig().cur.Peek().name != "Novelas de Ondarre" {
+		t.Errorf("edited search shows %v as %q", got, a.sig().cur.Peek().name)
+	}
 }
 
 func TestSavedSearchesInTree(t *testing.T) {
@@ -218,9 +322,6 @@ func TestSavedSearchesInTree(t *testing.T) {
 	kids := a.navKids("lib")
 	if i := slices.Index(kids, "duplicates"); i < 1 || kids[i-1] != fmt.Sprintf("search:%d", a.srch.saved[0].ID) {
 		t.Fatalf("saved search should sit between collections and duplicates: %v", kids)
-	}
-	if a.savedByNav(kids[slices.Index(kids, "duplicates")-1]) == nil {
-		needsWP(t, "WP-4b", "savedByNav / savedSearchRows / savedSearchMenu")
 	}
 	if !tt.HasText("Novelas") {
 		t.Fatalf("saved search not in tree: %v", tt.Texts())
@@ -300,9 +401,6 @@ func TestSavedSearchesInTree(t *testing.T) {
 func TestTagSelectorIntersectionAndColors(t *testing.T) {
 	a, path := searchApp(t)
 	tt := newV1Tester(t, a.mainTestView, 1240, 780)
-	if len(a.srch.shown) == 0 {
-		needsWP(t, "WP-2b", "tagSelector")
-	}
 	var names []string
 	for _, s := range a.srch.shown {
 		names = append(names, s.name)

@@ -40,9 +40,6 @@ func p7WriteShot(t *testing.T, tt *ui.Tester, name string) {
 
 func p7NoteRichFixture(t *testing.T) (*App, int64, int64) {
 	t.Helper()
-	if newNoteHTML("<p>x</p>", nil) == "" {
-		t.Skip("WP-3b: reader_notehtml/reader_annot_merge 还没迁")
-	}
 	a := emptyApp(t)
 	book := putBook(t, a, "Attention Is All You Need", "Vaswani", "2017")
 	parentID := savedItemID(t, a, book.Key)

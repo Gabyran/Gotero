@@ -162,9 +162,28 @@ func TestSettingsGoogleBooksKey(t *testing.T) {
 		t.Fatalf("pref = %q", got)
 	}
 	t.Run("search source", func(t *testing.T) {
-		t.Skip("WP-2a: 检索密钥注入还没迁")
 		if gbooksisbn.APIKey == nil || gbooksisbn.APIKey() != "clave-123" {
 			t.Fatal("google books key not applied")
 		}
 	})
+}
+
+func TestSettingsSidebarSelectedContrast(t *testing.T) {
+	_, tt := settingsTester(t)
+	info, ok := tt.AccessByRole(ui.RoleTreeItem, "常规")
+	if !ok {
+		t.Fatal("missing sidebar item 常规")
+	}
+	px := tt.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H/2))
+	if px.R != marginLight.Card.R || px.G != marginLight.Card.G || px.B != marginLight.Card.B {
+		t.Fatalf("light selected sidebar bg = #%02x%02x%02x, want Surface #%02x%02x%02x",
+			px.R, px.G, px.B, marginLight.Card.R, marginLight.Card.G, marginLight.Card.B)
+	}
+	tt.SetDark(true)
+	tt.Frame()
+	dpx := tt.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H/2))
+	if dpx.R != marginDark.Card.R || dpx.G != marginDark.Card.G || dpx.B != marginDark.Card.B {
+		t.Fatalf("dark selected sidebar bg = #%02x%02x%02x, want Surface #%02x%02x%02x",
+			dpx.R, dpx.G, dpx.B, marginDark.Card.R, marginDark.Card.G, marginDark.Card.B)
+	}
 }

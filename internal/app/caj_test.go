@@ -10,10 +10,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"gotero/internal/importer"
 	"gotero/internal/pdf/pdfengine"
+	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
 )
 
@@ -70,7 +72,49 @@ func TestCAJAttachContentType(t *testing.T) {
 }
 
 func TestCAJOpenInNativeReaderAndProtectOriginal(t *testing.T) {
-	needsWP(t, "WP-3a", "openAttachment / activeReader / rewritePageFile")
+	a, _ := freshApp(t)
+	t.Cleanup(a.closeAllTabs)
+
+	cajBytes := buildTestCAJBytes(t, []string{"CNKI Reader Page 1", "CNKI Reader Page 2"}, []string{"第一章 引言", "第二章 实验"})
+	book := addBook(t, a, "知网论文测试", "张三", "2024")
+	attID, origPath := writeAttachment(t, a, book, "cnki_paper.caj", cajBytes, "application/caj")
+
+	tt := newV1Tester(t, a.rootView, 1240, 900)
+	tt.Frame()
+
+	// Double-click / open CAJ directly in Gotero's native reader.
+	a.openAttachment(attID, "application/caj")
+	if !waitActivePage(tt, a, 20*time.Second) {
+		t.Fatalf("CAJ page never rendered in native reader, status = %q", a.status)
+	}
+
+	r := a.activeReader()
+	if r == nil {
+		t.Fatalf("expected active nativeReader for CAJ attachment")
+	}
+	if r.pages != 2 {
+		t.Fatalf("nativeReader pages = %d, want 2", r.pages)
+	}
+	if len(r.outline) != 2 || r.outline[0].Title != "第一章 引言" || r.outline[1].Title != "第二章 实验" {
+		t.Fatalf("unexpected CAJ outlines in reader: %+v", r.outline)
+	}
+
+	// Verify in-place PDF mutation refuses to overwrite the original .caj file.
+	err := r.rewritePageFile(func(ctx context.Context, ed pdfapi.Editor) ([]byte, error) {
+		return []byte("%PDF-1.4 mutated"), nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "转换为 PDF") {
+		t.Fatalf("rewritePageFile on CAJ err = %v, want safe refusal mentioning 转换为 PDF", err)
+	}
+
+	// Verify original .caj bytes on disk are completely untouched.
+	diskBytes, err := os.ReadFile(origPath)
+	if err != nil {
+		t.Fatalf("read original caj: %v", err)
+	}
+	if !bytes.Equal(diskBytes, cajBytes) {
+		t.Fatalf("original .caj file was modified")
+	}
 }
 
 func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
@@ -133,7 +177,7 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 		t.Fatalf("openNativeDocument(converted PDF) failed: %v", err)
 	}
 	if doc == nil {
-		needsWP(t, "WP-3a", "openNativeDocument")
+		t.Fatal("openNativeDocument returned nil")
 	}
 	defer func() {
 		doc.Close()
@@ -187,8 +231,8 @@ func TestCAJConcurrentOpenNativeDocument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ItemKey: %v", err)
 	}
-	if probe, dispose, perr := a.openNativeDocument(key); probe == nil && perr == nil {
-		needsWP(t, "WP-3a", "openNativeDocument(CAJ)")
+	if probe, dispose, perr := a.openNativeDocument(key); perr != nil {
+		t.Fatalf("openNativeDocument(CAJ): %v", perr)
 	} else if probe != nil {
 		probe.Close()
 		if dispose != nil {

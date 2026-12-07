@@ -86,7 +86,6 @@ func TestEsStatusUsesColoredSlashTags(t *testing.T) {
 	if got := a.statusTagOf(second); got != "" {
 		t.Fatalf("没设状态的条目取到 %q", got)
 	}
-	needsEssWrites(t, a, first)
 	a.setItemStatus([]int64{first}, "/已读")
 	if got := a.statusTagOf(first); got != "/已读" {
 		t.Fatalf("切换后状态是 %q", got)
@@ -124,7 +123,6 @@ func TestEsStatusLinkedWithProgress(t *testing.T) {
 	}
 	a.srch.colors, _ = a.st.TagColors()
 	item := f.item["ITEMAAAA"]
-	needsEssWrites(t, a, item)
 	a.progressRecord("ATTAAAAA", store.ReadKindPDF, 100, 100)
 	if got := a.statusTagOf(item); got != "/已读" {
 		t.Fatalf("读完没有自动标已读，状态是 %q", got)
@@ -147,7 +145,6 @@ func TestEsRatingRoundTripAndLegacy(t *testing.T) {
 	a := f.a
 	item := f.item["ITEMAAAA"]
 	a.loadRowExtras(a.sig().items.Peek())
-	needsEssWrites(t, a, item)
 	a.setItemRating([]int64{item}, 4)
 	data, err := a.st.ItemData(item)
 	if err != nil {
@@ -191,7 +188,6 @@ func TestEsRatingSortAndFilter(t *testing.T) {
 	a := f.a
 	low := f.item["ITEMBBBB"]
 	high := f.item["ITEMCCCC"]
-	needsEssWrites(t, a, low)
 	a.setItemRating([]int64{low}, 2)
 	a.setItemRating([]int64{high}, 5)
 	a.sort, a.desc = essRatingKind, true
@@ -225,7 +221,6 @@ func TestEsRemarkInExtra(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.loadRowExtras(a.sig().items.Peek())
-	needsEssWrites(t, a, item)
 	if err := a.setRemark(item, "方法可复现，适合作为实验基线"); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +253,6 @@ func TestEsRemarkDoubleClickEdit(t *testing.T) {
 	a := f.a
 	a.layout.item = false
 	item := f.item["ITEMAAAA"]
-	needsEssWrites(t, a, item)
 	if err := a.setRemark(item, "先记一句"); err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +361,6 @@ func TestEsStatusCellClickOpensPicker(t *testing.T) {
 	if !a.ess.statusOpen {
 		t.Fatal("点状态格没弹出选择")
 	}
-	needsEssWrites(t, a, item)
 	f.click("已读")
 	f.tt.Frame()
 	if got := a.statusTagOf(item); got != "/已读" {
@@ -383,7 +376,6 @@ func TestEsRatingCellClickSetsStars(t *testing.T) {
 	a := f.a
 	a.layout.item = false
 	item := f.item["ITEMAAAA"]
-	needsEssWrites(t, a, item)
 	a.setItemRating([]int64{item}, 3)
 	essShow(t, f, essRatingKind)
 	a.reload()

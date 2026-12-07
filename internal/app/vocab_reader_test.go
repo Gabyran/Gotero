@@ -13,7 +13,6 @@ import (
 )
 
 func TestPDFAddWordFromSelectionBar(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器划词加生词")
 	a := testApp(t)
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	r.opts.App = a
@@ -50,7 +49,6 @@ func TestPDFAddWordFromSelectionBar(t *testing.T) {
 }
 
 func TestPDFCardAddWordKeepsTranslation(t *testing.T) {
-	needsWP(t, "WP-3b", "原版阅读器翻译卡片加生词")
 	a := testApp(t)
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	r.opts.App = a

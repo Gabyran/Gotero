@@ -463,9 +463,17 @@ func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
 	if isErr {
 		t.Fatalf("create_item failed after enabling mcp.writeEnabled: %s", okText)
 	}
-	t.Run("hot reload", func(t *testing.T) {
-		t.Skip("WP-2a: 文库列表刷新还没迁")
-	})
+	settleApp(a)
+	found := false
+	for _, row := range a.sig().items.Peek() {
+		if row.Title == "MCP 写权限热重载新书" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("GUI items did not hot-reload after /mcp create_item: %+v", a.sig().items.Peek())
+	}
 }
 
 func TestSettingsMCPMountsWhenLibrariesEmpty(t *testing.T) {

@@ -217,7 +217,22 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 }
 
 func TestBilingualLoadTabTriggersRestore(t *testing.T) {
-	needsWP(t, "WP-3b", "loadTab")
+	a, ids := tabsApp(t, 1)
+	tab := &readerTab{att: ids[0], key: "ATT00001", title: "Libro 1"}
+	if err := a.st.SetPref(biStatePrefix+tab.key, `{"mode":"read","block":3,"off":8}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.loadTab(tab); err != nil {
+		t.Fatal(err)
+	}
+	defer tab.closeReader()
+	if tab.bi == nil || tab.bi.mode != biModeRead {
+		t.Fatalf("loadTab did not trigger biRestore: bi=%v", tab.bi)
+	}
+	got, ok := a.biLoadSaved(tab.key)
+	if !ok || got.Block != 3 || got.Off != 8 {
+		t.Fatalf("pending restore clobbered: %+v ok=%v", got, ok)
+	}
 }
 
 func TestBilingualPendingRestoreAndViewportThrottle(t *testing.T) {
@@ -509,5 +524,51 @@ func TestBilingualFlowPDFFontSizeKeepsPosition(t *testing.T) {
 }
 
 func TestAIKeepLoadedPreventsUnloadIdle(t *testing.T) {
-	needsWP(t, "WP-3b", "unloadIdle 与 aiKeepLoaded")
+	a, ids := tabsApp(t, 4)
+	if err := a.st.SetPref("reader.loadedTabs", "2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		a.openTab(id)
+	}
+	ts := a.tabs()
+	if len(ts.list) != 4 {
+		t.Fatalf("tabs = %d, want 4", len(ts.list))
+	}
+
+	tab0, tab1, tab2, tab3 := ts.list[0], ts.list[1], ts.list[2], ts.list[3]
+	a.selectTab(tab0)
+	tab0.r.aiState().run = &aiRun{done: false, cancel: func() {}}
+	if !tab0.r.aiKeepLoaded() {
+		t.Fatal("expected streaming AI tab to report aiKeepLoaded=true")
+	}
+
+	a.selectTab(tab1)
+	tab1.r.aiState().input = "  未发送的提问草稿  "
+	if !tab1.r.aiKeepLoaded() {
+		t.Fatal("expected draft AI tab to report aiKeepLoaded=true")
+	}
+
+	a.selectTab(tab2)
+	a.selectTab(tab3)
+
+	if !tab0.loaded() {
+		t.Fatal("streaming AI tab was unloaded by unloadIdle")
+	}
+	if !tab1.loaded() {
+		t.Fatal("draft AI tab was unloaded by unloadIdle")
+	}
+	if !tab2.loaded() {
+		t.Fatal("recent idle tab2 lost its keep slot to aiKeepLoaded tabs")
+	}
+
+	tab0.r.ai.run.done = true
+	if tab0.r.aiKeepLoaded() {
+		t.Fatal("finished AI with empty input should report aiKeepLoaded=false")
+	}
+	a.selectTab(tab2)
+	a.selectTab(tab3)
+	if tab0.loaded() {
+		t.Fatal("finished AI tab should be unloaded when keep slots are full")
+	}
 }

@@ -88,9 +88,6 @@ func sizeTestReader(t *testing.T, prefs wp3bThemePrefs) (*nativeReader, *ui.Test
 }
 
 func TestInkWidthChangesDrawnStroke(t *testing.T) {
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "nativeReader 画布输入与墨迹绘制")
-	}
 	prefs := wp3bThemePrefs{prefInkSize: "1"}
 	r, tt, _ := sizeTestReader(t, prefs)
 	r.pen = "#ff6666"

@@ -89,7 +89,7 @@ func TestRefreshKeepViewAndTabsOnImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n == 0 {
-		needsWP(t, "WP-4b", "saveTranslatedImport")
+		t.Fatal("saveTranslatedImport saved 0 items")
 	}
 	settleApp(a)
 
@@ -115,7 +115,42 @@ func TestRefreshKeepViewAndTabsOnImport(t *testing.T) {
 }
 
 func TestCloseAllTabReadersOnLoad(t *testing.T) {
-	needsWP(t, "WP-3b", "标签页与 demoReaderFor 夹具")
+	a, _ := freshApp(t)
+	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
+		return demoReaderFor(t, a.st, tab.key, 4, nil), nil
+	}
+	bookID := addRefreshTestBook(t, a, "Reader Book", 0)
+	_, bookKey, err := a.st.ItemLibrary(bookID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attID := addRefreshTestPDFAttachment(t, a, bookKey, "ATTCLOS1", "reader.pdf")
+
+	a.openTab(attID)
+	ts := a.tabs()
+	if len(ts.list) != 1 || ts.list[0].r == nil {
+		t.Fatalf("expected 1 loaded tab, got len=%d", len(ts.list))
+	}
+	r1 := ts.list[0].r
+	a.closeAllTabReaders()
+	if len(ts.list) != 1 {
+		t.Fatalf("closeAllTabReaders mutated list len=%d, want 1", len(ts.list))
+	}
+	if !r1.closed {
+		t.Fatal("closeAllTabReaders did not close tab reader")
+	}
+
+	// Re-open cleanly, then verify load() closes the old reader before restoreTabSession().
+	a.closeAllTabs()
+	a.openTab(attID)
+	if len(ts.list) != 1 || ts.list[0].r == nil {
+		t.Fatalf("expected reopened loaded tab, got len=%d", len(ts.list))
+	}
+	r2 := ts.list[0].r
+	a.load()
+	if !r2.closed {
+		t.Fatal("load() did not close previous tab reader before restoreTabSession")
+	}
 }
 
 func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {

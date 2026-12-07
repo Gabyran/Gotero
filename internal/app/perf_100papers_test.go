@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -19,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/bibtex"
 	"gotero/internal/cite"
 	"gotero/internal/citekey"
@@ -1258,7 +1255,7 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 		time.Since(tConc).Round(time.Millisecond), float64(time.Since(tConc).Milliseconds())/100.0)
 
 	// 3. Open 100 tabs simultaneously in App with real pdfengine
-	tt := ui.NewTester(a.rootView, 1440, 900)
+	tt := newV1Tester(t, a.rootView, 1440, 900)
 	tt.Frame()
 	baseGoroutines := runtime.NumGoroutine()
 	tOpenAll := time.Now()

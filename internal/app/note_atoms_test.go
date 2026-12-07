@@ -89,9 +89,6 @@ func citationAttachments(t *testing.T, e *noteEditor) []*richtext.Attachment {
 }
 
 func TestCitationAtomRoundTripsThroughSaving(t *testing.T) {
-	if newNoteHTML("<p>x</p>", nil) == "" {
-		t.Skip("WP-3b: reader_notehtml/reader_annot_merge 还没迁")
-	}
 	a, id, html := notesWithCitations(t)
 	tt := openNoteForTest(t, a, a.kid[id].Parent, id)
 	text := a.ned.doc.Text()

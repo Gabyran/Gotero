@@ -5,9 +5,12 @@ import (
 	"image/color"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/citations"
+	"gotero/internal/jrank"
 	"gotero/internal/store"
 )
 
@@ -74,6 +77,20 @@ func newCellsV2Fixture(t *testing.T) (*libFixture, *ui.Theme) {
 	a := f.a
 	a.layout.item = false
 
+	now := time.Now()
+	a.jrank = jrank.NewService(&rankStubCache{rows: []store.JournalRankRow{
+		rankRow("TopJournal", `{"o":{"sciUp":"1区","sciUpTop":"Top","sci":"Q1"}}`),
+		rankRow("WarnJournal", `{"o":{"sciwarn":"预警","sci":"Q3"}}`),
+	}}, rankStubLookup{}, nil)
+	t.Cleanup(a.jrank.Close)
+	a.jrank.SetKey("stub")
+	a.jrankSel = jrank.ParseSelection("")
+
+	a.cited = citations.NewService(&citedCache{rows: []store.CitedCountRow{
+		citedCacheRow("doi:10.1000/top", 12345, now),
+	}}, &citedStub{}, nil)
+	t.Cleanup(a.cited.Close)
+
 	for i, c := range []struct{ name, color string }{
 		{"/精读", "#8b6fd6"},
 		{"/已读", "#2f7a4b"},
@@ -86,12 +103,26 @@ func newCellsV2Fixture(t *testing.T) (*libFixture, *ui.Theme) {
 	first := f.item["ITEMAAAA"]
 	second := f.item["ITEMBBBB"]
 	third := f.item["ITEMCCCC"]
+	if err := a.st.EditItem(first, func(d map[string]any) error {
+		d["itemType"] = "journalArticle"
+		d["publicationTitle"] = "TopJournal"
+		d["DOI"] = "10.1000/top"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.EditItem(second, func(d map[string]any) error {
+		d["itemType"] = "journalArticle"
+		d["publicationTitle"] = "WarnJournal"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := a.st.SetField(third, "date", ""); err != nil {
 		t.Fatal(err)
 	}
 
 	essSetTags(t, a, first, "/精读")
-	needsEssWrites(t, a, first)
 	a.setItemRating([]int64{first}, 3)
 
 	progressAttachment(t, a, second, "ATT10000", "application/pdf")
@@ -104,6 +135,8 @@ func newCellsV2Fixture(t *testing.T) (*libFixture, *ui.Theme) {
 		progressKind:  true,
 		essStatusKind: true,
 		essRatingKind: true,
+		"journalRank": true,
+		"citedCount":  true,
 		"att":         true,
 	}
 	a.saveColumns()
@@ -157,7 +190,6 @@ func TestCellsV2SelectionColorsAndNoAccentText(t *testing.T) {
 }
 
 func TestCellsV2CitedAndWarnedRank(t *testing.T) {
-	needsWP(t, "WP-2d", "被引与期刊分区单元格及 rankStubCache / citedCache 夹具")
 	f, th := newCellsV2Fixture(t)
 	img := f.tt.Image()
 

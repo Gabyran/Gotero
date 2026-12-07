@@ -173,9 +173,6 @@ func TestManualMergeRejectsDifferentColors(t *testing.T) {
 }
 
 func TestMergedAnnotationsExportAsOneParagraph(t *testing.T) {
-	if len(hubScopeOptions) == 0 {
-		needsWP(t, "WP-4a", "buildAnnotationsNoteHTML")
-	}
 	r, st := mergedFixtures(t, 0, 1, "#ffd400")
 	r.loadAnnotations()
 	citOf := func(string) (*noteCitation, error) { return nil, nil }

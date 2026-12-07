@@ -98,9 +98,6 @@ func readerLink(t *testing.T, r *nativeReader, x, y float32) pdfapi.Link {
 
 func TestReaderLinkCursorAndURIOpen(t *testing.T) {
 	r, opened := linksReader(t)
-	if r.opts.App.openInBrowser("https://example.org/probe"); len(*opened) == 0 {
-		needsWP(t, "WP-4b", "openInBrowser")
-	}
 	*opened = nil
 	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)
@@ -175,9 +172,6 @@ func TestReaderLinkNamedDestination(t *testing.T) {
 
 func TestReaderLinkDragDoesNotOpen(t *testing.T) {
 	r, opened := linksReader(t)
-	if r.opts.App.openInBrowser("https://example.org/probe"); len(*opened) == 0 {
-		needsWP(t, "WP-4b", "openInBrowser")
-	}
 	*opened = nil
 	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 20)

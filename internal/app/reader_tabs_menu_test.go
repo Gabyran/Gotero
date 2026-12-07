@@ -84,9 +84,6 @@ func sessionApp(t *testing.T, dir string, n int) (*App, []int64) {
 }
 
 func TestTabSessionSavesAndRestores(t *testing.T) {
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "nativeReader")
-	}
 	dir := t.TempDir()
 	a, ids := sessionApp(t, dir, 3)
 	ts := a.tabs()

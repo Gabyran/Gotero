@@ -121,9 +121,6 @@ func TestNotesHubExportsMarkdownFile(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "笔记导出.md")
 	a.imp.saveDlg = func(o mygo.SaveDialogOptions) (string, error) { return path, nil }
-	if p, err := a.saveDialog(mygo.SaveDialogOptions{}); p == "" && err == nil {
-		t.Skip("WP-4b: saveDialog 还是占位")
-	}
 	a.hubExportMarkdown()
 	data, err := os.ReadFile(path)
 	if err != nil {

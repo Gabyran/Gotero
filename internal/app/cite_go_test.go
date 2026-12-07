@@ -238,11 +238,10 @@ func wordCiteRequest(styleID string, items []citeGoItem) wordint.RenderRequest {
 }
 
 func TestWordRenderGoEngine(t *testing.T) {
-	needsWP(t, "WP-4c", "wordRenderer")
 	a, library := citeGoApp(t)
 	ctx := context.Background()
 	apa := bundledStyleID(t, a, "/apa")
-	result, err := (&wordRenderer{}).Render(ctx, wordCiteRequest(apa, library))
+	result, err := (&wordRenderer{a: a}).Render(ctx, wordCiteRequest(apa, library))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +279,7 @@ func TestWordRenderGoEngine(t *testing.T) {
 	}
 
 	notes := bundledStyleID(t, a, "/chicago-notes-bibliography")
-	noteResult, err := (&wordRenderer{}).Render(ctx, wordCiteRequest(notes, library))
+	noteResult, err := (&wordRenderer{a: a}).Render(ctx, wordCiteRequest(notes, library))
 	if err != nil {
 		t.Fatal(err)
 	}

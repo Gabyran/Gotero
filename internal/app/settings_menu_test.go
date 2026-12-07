@@ -27,7 +27,6 @@ func TestSettingsMenusPaneCardRows(t *testing.T) {
 		}
 	}
 
-	t.Skip("WP-2b: 右键菜单配置还没迁")
 	reveal := revealKey()
 	if err := tt.Click(reveal); err != nil {
 		t.Fatalf("click label: %v", err)
@@ -58,7 +57,6 @@ func TestSettingsMenusPaneCardRows(t *testing.T) {
 }
 
 func TestSettingsMenusDragHandleInsideRow(t *testing.T) {
-	t.Skip("WP-2b: 右键菜单配置还没迁")
 	a := st2cApp(t)
 	a.set.pane = paneMenus
 	tt := newV1Tester(t, a.settingsView, 760, 560)
@@ -143,7 +141,6 @@ func TestSettingsMenusScreenshots(t *testing.T) {
 }
 
 func TestSettingsMenusPreviewUsesRealSubmenus(t *testing.T) {
-	t.Skip("WP-2b: 右键菜单配置还没迁")
 	a := st2cApp(t)
 	a.set.pane = paneMenus
 	tt := newV1Tester(t, a.settingsView, 980, 640)

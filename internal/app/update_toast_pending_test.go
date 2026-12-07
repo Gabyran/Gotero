@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -50,9 +48,9 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 	if err := a.updater().Check(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.aboutView, 480, 460)
+	tt := newV1Tester(t, a.aboutView, 480, 460)
 	tt.SetScale(2)
-	tt.Frame()
+	updateSettle(a, tt)
 
 	for _, want := range []string{"gotero", "版本 " + appVersion(), "软件更新", "发现新版本 v0.2.0", "下载并安装", "自动检查更新", "接收测试版（Beta）", "阅读器与界面"} {
 		if !tt.HasText(want) {
@@ -87,7 +85,7 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 		},
 	})
 	_ = a.updater().Check(context.Background())
-	tt.Frame()
+	updateSettle(a, tt)
 	for _, want := range []string{"更新未能完成：", "重试"} {
 		if !tt.HasText(want) {
 			t.Fatalf("about error missing %q; texts=%v", want, tt.Texts())
@@ -97,7 +95,7 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 
 	// 3. Dev / unconfigured state.
 	a.setUpdaterBackend(&mockUpdateBackend{enabled: false})
-	tt.Frame()
+	updateSettle(a, tt)
 	for _, want := range []string{"开发版", "当前构建未启用自动更新", "开发或本地构建未配置签名更新源。"} {
 		if !tt.HasText(want) {
 			t.Fatalf("about dev missing %q; texts=%v", want, tt.Texts())
@@ -110,7 +108,7 @@ func TestWP5MergePanePopulatedAndEmpty(t *testing.T) {
 	// Populated merge pane (light + dark).
 	a, _ := mergeApp(t)
 	a.goNav("duplicates")
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.view, 1240, 780)
 	tt.SetScale(2)
 	tt.Frame()
 
@@ -173,9 +171,9 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tt := ui.NewTester(a.rootView, 1400, 800)
+	tt := newV1Tester(t, a.rootView, 1400, 800)
 	tt.SetScale(2)
-	settle(tt, 3)
+	updateSettle(a, tt)
 
 	// 1. Pill renders in the top-right tab strip (Y < 34, X > 1200) with no bottom-right floating toast.
 	pillInfo, ok := tt.Find("更新")
@@ -200,8 +198,7 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	if err := tt.Click("更新"); err != nil {
 		t.Fatalf("click 更新 pill: %v", err)
 	}
-	tt.Advance(350 * time.Millisecond)
-	settle(tt, 3)
+	updateSettle(a, tt)
 
 	// Verify backdrop dim actually darkened the top-left corner pixel (proving modal enter transition completed to opacity=1).
 	modalImg := tt.Image()
@@ -244,8 +241,7 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	waitUntil(t, 2*time.Second, func() bool {
 		return a.updater().snapshot().Status == updateDownloading && a.updater().snapshot().Progress > 0
 	})
-	tt.Advance(350 * time.Millisecond)
-	settle(tt, 3)
+	updateSettle(a, tt)
 
 	if !tt.HasText("正在下载 v0.1.0-beta.4") || !tt.HasText("正在下载更新包… 43%") || !tt.HasText("后台继续下载") {
 		t.Fatalf("downloading modal state missing expected text; texts=%v", tt.Texts())
@@ -258,8 +254,7 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	if err := tt.Click("后台继续下载"); err != nil {
 		t.Fatalf("click 后台继续下载: %v", err)
 	}
-	tt.Advance(350 * time.Millisecond)
-	settle(tt, 3)
+	updateSettle(a, tt)
 	if a.updater().ChangelogModalOpen() {
 		t.Fatal("expected changelog modal closed after 后台继续下载")
 	}
@@ -272,8 +267,7 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	waitUntil(t, 2*time.Second, func() bool {
 		return a.updater().snapshot().Status == updateReadyToRelaunch
 	})
-	tt.Advance(350 * time.Millisecond)
-	settle(tt, 3)
+	updateSettle(a, tt)
 
 	if !tt.HasText("重启更新") {
 		t.Fatalf("top-bar pill should show '重启更新'; texts=%v", tt.Texts())
@@ -281,8 +275,7 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	if err := tt.Click("重启更新"); err != nil {
 		t.Fatalf("click 重启更新 pill: %v", err)
 	}
-	tt.Advance(350 * time.Millisecond)
-	settle(tt, 3)
+	updateSettle(a, tt)
 	for _, want := range []string{"v0.1.0-beta.4 已就绪", "重启后生效", "立即重启以应用更新"} {
 		if !tt.HasText(want) {
 			t.Fatalf("ready modal missing %q; texts=%v", want, tt.Texts())
@@ -312,10 +305,11 @@ func TestUpdatePillAndModalInReaderTab(t *testing.T) {
 	if err := a.updater().Check(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	tt.Frame()
 	a.openTab(ids[0])
 	settle(tt, 20)
+	updateSettle(a, tt)
 	if a.tabs().cur == nil || a.tabs().cur.r == nil {
 		t.Fatal("reader tab not active")
 	}
@@ -329,14 +323,14 @@ func TestUpdatePillAndModalInReaderTab(t *testing.T) {
 	if err := tt.Click("更新"); err != nil {
 		t.Fatalf("click 更新 in reader tab: %v", err)
 	}
-	settle(tt, 3)
+	updateSettle(a, tt)
 	if !tt.HasText("更新至 v0.2.0") || !tt.HasText("修了几处阅读器问题") {
 		t.Fatalf("changelog modal missing in reader tab: %v", tt.Texts())
 	}
 	if err := tt.Click("稍后"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	updateSettle(a, tt)
 	if tt.HasText("更新至 v0.2.0") {
 		t.Fatal("modal stayed open after clicking 稍后")
 	}

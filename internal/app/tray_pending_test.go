@@ -1,10 +1,6 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
-	"bytes"
-	"image/png"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -21,7 +17,7 @@ func TestShowMenuBarIconPrefAndSettingsUI(t *testing.T) {
 	}
 
 	a.set.pane = paneGeneral
-	tt := ui.NewTester(a.settingsView, 640, 1400)
+	tt := newV1Tester(t, a.settingsView, 640, 1400)
 	tt.Frame()
 	if !tt.HasText("显示状态栏图标") {
 		t.Fatalf("settings general missing menu bar icon toggle; texts=%v", tt.Texts())
@@ -31,7 +27,7 @@ func TestShowMenuBarIconPrefAndSettingsUI(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing switch for 显示状态栏图标")
 	}
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Frame()
 	if a.showMenuBarIcon() {
 		t.Fatal("expected showMenuBarIcon to be false after toggling off")
@@ -40,7 +36,7 @@ func TestShowMenuBarIconPrefAndSettingsUI(t *testing.T) {
 		t.Fatalf("pref %s = %q, want %q", prefShowMenuBarIcon, got, "false")
 	}
 
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Frame()
 	if !a.showMenuBarIcon() {
 		t.Fatal("expected showMenuBarIcon to be true after toggling back on")

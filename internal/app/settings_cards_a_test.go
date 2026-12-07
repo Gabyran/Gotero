@@ -57,9 +57,15 @@ func TestWP12ExportPaneCardsAndSwitch(t *testing.T) {
 	if tt.HasText("带格式复制") {
 		t.Fatalf("export pane still has the quick copy switch: %v", tt.Texts())
 	}
-	t.Run("autobib", func(t *testing.T) {
-		t.Skip("WP-2d: 自动导出卡片还没迁")
-	})
+	for _, want := range []string{
+		"文库一有变化就重写这些 .bib 文件，LaTeX 里直接引用。",
+		"自动导出 .bib",
+		"添加自动导出…",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("export pane missing %q: %v", want, tt.Texts())
+		}
+	}
 }
 
 func TestWP12CitePaneCardsAndBadge(t *testing.T) {

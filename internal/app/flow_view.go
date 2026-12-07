@@ -44,7 +44,7 @@ func (r *flowReader) view() {
 	r.selectionColor = initTheme.Selection
 	r.syncTheme(initTheme.Dark)
 	r.clipboard = c.Clipboard().SetText
-	r.applyPendingFind()
+	c.Post(r.applyPendingFind)
 	r.ensureMarks()
 	r.shortcuts()
 
@@ -610,7 +610,6 @@ func (r *flowReader) body(root ui.Element) {
 					r.layout = newFlowLayout(key, heights, colW)
 					r.measuring = nil
 					r.postUI(func() {
-						r.applyJump()
 						bumpRev(sg.layoutRev)
 					})
 					return

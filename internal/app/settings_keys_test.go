@@ -15,7 +15,10 @@ import (
 func st2cKeysView(a *App) func() {
 	return func() {
 		a.bindKeyShortcuts()
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			a.quickSearchBar()
+			a.sidebar()
+		})
 	}
 }
 
@@ -24,20 +27,31 @@ func TestKeyPrefTakesEffectInLibrary(t *testing.T) {
 	tt := newV1Tester(t, st2cKeysView(a), 600, 400)
 	st2cSettle(tt, 2)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
-	if !a.srch.focus {
+	tt.Frame()
+	if a.sv().input == nil || !a.sv().input.Focused() {
 		t.Fatal("默认的 ⌘⇧K 没有触发快速搜索")
 	}
-	a.srch.focus = false
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
+	tt.Frame()
+	if !a.set.libraryPane.Focused() {
+		t.Fatal("默认的 ⌘⇧L 没有聚焦文库窗格")
+	}
+	if a.sv().input.Focused() {
+		t.Fatal("切到文库窗格后快速搜索框仍保持焦点")
+	}
 	a.setKeyPref("quicksearch", "G")
 	st2cSettle(tt, 2)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyG)
-	if !a.srch.focus {
+	tt.Frame()
+	if !a.sv().input.Focused() {
 		t.Fatal("改成 G 后 ⌘⇧G 没有触发快速搜索")
 	}
-	a.srch.focus = false
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
+	tt.Frame()
 	st2cSettle(tt, 2)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
-	if a.srch.focus {
+	tt.Frame()
+	if a.sv().input.Focused() {
 		t.Fatal("旧的 ⌘⇧K 仍然生效")
 	}
 }
@@ -53,7 +67,7 @@ func TestKeyConflictDoesNotFireShadowedCommand(t *testing.T) {
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
 	st2cSettle(tt, 2)
-	if !a.srch.focus {
+	if a.sv().input == nil || !a.sv().input.Focused() {
 		t.Fatal("冲突的 ⌘⇧K 没有触发快速搜索")
 	}
 	after, err := a.st.Items(context.Background(), 1)

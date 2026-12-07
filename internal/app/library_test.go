@@ -305,7 +305,6 @@ func TestLibraryDragItemsAndCollections(t *testing.T) {
 	if f.a.lib.chosen.Len() != 2 || !f.a.libMultiOn() {
 		t.Fatalf("multi select %d %v", f.a.lib.chosen.Len(), f.tt.Texts())
 	}
-	needsWP(t, "WP-4b", "navDrop / rowDrop / tableDrop")
 	f.drag("Bajo la niebla", "Novela")
 	if got := f.collItems("NOVELA01"); !slices.Equal(got, []string{"ITEMAAAA", "ITEMBBBB"}) {
 		t.Fatalf("dropped into Novela %v", got)
@@ -434,7 +433,6 @@ func TestLibraryTrashView(t *testing.T) {
 
 func TestLibraryNewItem(t *testing.T) {
 	f := newLibFixture(t)
-	needsWP(t, "WP-2b", "typeName")
 	f.click("Poesía")
 	f.click("新建条目")
 	for _, want := range []string{"图书", "期刊文章", "更多"} {
@@ -471,7 +469,6 @@ func TestLibraryAttachAndReveal(t *testing.T) {
 	f.a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return []string{src}, nil }
 	var shown string
 	f.a.imp.reveal = func(p string) { shown = p }
-	needsWP(t, "WP-2b", "menuCfg")
 	f.click("Bajo la niebla")
 	f.rightClick("Bajo la niebla")
 	f.click("添加附件")

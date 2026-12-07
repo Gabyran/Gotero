@@ -11,9 +11,6 @@ import (
 )
 
 func TestThumbRotateReopensTabsSharingTheFile(t *testing.T) {
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "pageEditReader 与页面旋转菜单")
-	}
 	a := newV1App(t)
 	if err := a.st.Exec(`INSERT OR IGNORE INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
 		t.Fatal(err)

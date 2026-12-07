@@ -23,7 +23,6 @@ func reopenSettingsApp(t *testing.T, a *App) *App {
 }
 
 func TestSaveTranslatedHonorsDownloadAssociatedFiles(t *testing.T) {
-	t.Skip("WP-4b: saveTranslatedInto 还是占位")
 	a := prefsTestApp(t)
 	ctx := context.Background()
 	item := translate.Item{"itemType": "book", "title": "Un libro"}

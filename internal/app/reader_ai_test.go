@@ -461,9 +461,6 @@ func TestReaderAIRevealsBurstGradually(t *testing.T) {
 }
 
 func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "reopenDocument 与 r.view")
-	}
 	ocrSetAvailable(t, func() bool { return true })
 	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
 		return []ocr.Line{{
@@ -573,9 +570,6 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 }
 
 func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "reopenDocument 与 r.view")
-	}
 	ocrSetAvailable(t, func() bool { return true })
 	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
 		return []ocr.Line{{

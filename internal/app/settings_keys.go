@@ -21,7 +21,7 @@ var zoteroKeyBindings = []keyBinding{
 	{cmd: "newItem", label: "新建条目", def: "N"},
 	{cmd: "newNote", label: "新建笔记", def: "O", run: func(a *App) { a.newNote() }},
 	{cmd: "library", label: "聚焦文库窗格", def: "L", run: func(a *App) { a.set.libraryPane.Focus() }},
-	{cmd: "quicksearch", label: "快速搜索", def: "K", run: func(a *App) { a.srch.focus = true }},
+	{cmd: "quicksearch", label: "快速搜索", def: "K", run: func(a *App) { a.focusSearch() }},
 	{cmd: "addTag", label: "给选中的条目打标签", def: "B", run: func(a *App) { a.quickTagOpen() }},
 	{cmd: "copySelectedItemCitationsToClipboard", label: "复制选定条目的引注到剪贴板", def: "A", run: func(a *App) { a.quickCopy(true) }},
 	{cmd: "copySelectedItemsToClipboard", label: "复制选定的条目到剪贴板", def: "C", run: func(a *App) { a.quickCopy(false) }},

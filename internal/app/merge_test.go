@@ -33,9 +33,6 @@ func mergeApp(t *testing.T) (*App, map[string]int64) {
 
 func TestMergePane(t *testing.T) {
 	a, ids := mergeApp(t)
-	if len(a.mergeGroupOf(ids["ITEMDUP01"])) == 0 {
-		needsWP(t, "WP-2b", "mergeGroupOf / detailPane")
-	}
 	a.goNav("duplicates")
 	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.SetScale(2)
@@ -112,9 +109,6 @@ func dateApp(t *testing.T) (*App, map[string]int64) {
 
 func TestMergeDateDisplay(t *testing.T) {
 	a, ids := dateApp(t)
-	if len(a.mergeGroupOf(ids["ITEMDATE1"])) == 0 {
-		needsWP(t, "WP-2b", "mergeGroupOf / detailPane")
-	}
 	a.goNav("duplicates")
 	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.SetScale(2)

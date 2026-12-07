@@ -78,8 +78,6 @@ func TestNoteEditorUsesFontSizePref(t *testing.T) {
 	}
 
 	if !hasViewMenu {
-		t.Run("viewMenu", func(t *testing.T) {
-			needsWP(t, "WP-3b", "viewMenu / 笔记字体大小")
-		})
+		t.Fatal("viewMenu missing 笔记字体大小")
 	}
 }

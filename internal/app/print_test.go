@@ -43,9 +43,6 @@ func TestPrintMenuItemAndShortcut(t *testing.T) {
 	a.openPath = func(p string) error { opened = append(opened, p); return nil }
 	tt := newV1Tester(t, a.rootView, 1240, 800)
 	tt.Frame()
-	if len(tt.Texts()) == 0 {
-		needsWP(t, "WP-3b", "rootView / tabShortcuts")
-	}
 	tt.Key(ui.Cmd, ui.KeyP)
 	a.settle()
 	if len(opened) != 1 {

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -11,6 +9,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/extbundle"
 	"gotero/internal/i18n"
@@ -156,56 +155,93 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	stopCapture := setupPreviewSettingsFixtures(t, a)
 	t.Cleanup(stopCapture)
 
-	mainOverlay := "" // "", "about", "commands", "panel"
-	showWizard := false
+	mainOverlay := ui.NewSignal("") // "", "about", "commands", "panel"
+	showWizard := ui.NewSignal(false)
 	lastPairCode := ""
 	darkMode := false
 
-	// Single unified tester for main window + modal overlays (avoids sharing ListState across testers).
-	mainView := withPreviewCaption(func(c *ui.Context) {
-		a.rootView(c)
-		switch mainOverlay {
-		case "about":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-about-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.30)).Children(func() {
-					ui.Column(c.Key("preview-about-card")).Size(480, 410).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.aboutView(c)
+	mainView := withPreviewCaption(func() {
+		a.rootView()
+		ui.DynamicOn(mainOverlay.Get, func(ov string) {
+			switch ov {
+			case "about":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-about-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.30)),
+					).Children(func() {
+						ui.Column().Key("preview-about-card").Style(
+							s.Width(480), s.Height(410), s.Radius(10),
+							s.Background(s.Palette.Background),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: s.RGBA(0, 0, 0, 0.25)}),
+						).Children(func() {
+							a.aboutView()
+						})
 					})
 				})
-			})
-		case "commands":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-cmd-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
-					ui.Column(c.Key("preview-cmd-card")).Size(560, 380).Radius(10).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.cmdView(c)
+			case "commands":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-cmd-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.28)),
+					).Children(func() {
+						ui.Column().Key("preview-cmd-card").Style(
+							s.Width(560), s.Height(380), s.Radius(10),
+							s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.25)}),
+						).Children(func() {
+							a.cmdView()
+						})
 					})
 				})
-			})
-		case "panel":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-panel-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
-					ui.Column(c.Key("preview-panel-card")).Size(560, 440).Radius(10).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.panelView(c)
+			case "panel":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-panel-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.28)),
+					).Children(func() {
+						ui.Column().Key("preview-panel-card").Style(
+							s.Width(560), s.Height(440), s.Radius(10),
+							s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.25)}),
+						).Children(func() {
+							a.panelView()
+						})
 					})
 				})
-			})
-		}
-	}, &rec.caption)
-	mainTT := ui.NewTester(mainView, uiPreviewWidth, uiPreviewHeight)
+			}
+		})
+	}, rec.caption)
+	mainTT := newV1Tester(t, mainView, uiPreviewWidth, uiPreviewHeight)
 
-	settingsView := withPreviewCaption(func(c *ui.Context) {
-		a.settingsView(c)
-		if showWizard {
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-wizard-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.34)).Children(func() {
-					ui.Column(c.Key("preview-wizard-card")).Size(560, 540).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 14, 38, 0, ui.RGBA(0, 0, 0, 0.26)).Children(func() {
-						a.captureInstallWizardView(c)
+	settingsView := withPreviewCaption(func() {
+		a.settingsView()
+		ui.Show(showWizard.Get, func() {
+			ui.Overlay(func() {
+				ui.Column().Key("preview-wizard-backdrop").Style(
+					s.Position(s.Absolute), s.Left(0), s.Top(0),
+					s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+					s.Justify(s.Center), s.Align(s.Center),
+					s.Background(s.RGBA(15, 23, 42, 0.34)),
+				).Children(func() {
+					ui.Column().Key("preview-wizard-card").Style(
+						s.Width(560), s.Height(540), s.Radius(10),
+						s.Background(s.Palette.Background),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+						s.Shadow(s.BoxShadow{Y: 14, Blur: 38, Color: s.RGBA(0, 0, 0, 0.26)}),
+					).Children(func() {
+						a.captureInstallWizardView()
 					})
 				})
 			})
-		}
-	}, &rec.caption)
-	settingsTT := ui.NewTester(settingsView, uiPreviewWidth, uiPreviewHeight)
+		})
+	}, rec.caption)
+	settingsTT := newV1Tester(t, settingsView, uiPreviewWidth, uiPreviewHeight)
 
 	setAllDark := func(d bool) {
 		darkMode = d
@@ -218,7 +254,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 		if sc.View == "reader_translate" {
 			rec.scene(sc.Scope, sc.ID, sc.Name, sc.Description, sc.Still, func() []byte {
 				trReader := trShotPDFReader(t)
-				trTT := ui.NewTester(withPreviewCaption(trReader.view, &rec.caption), uiPreviewWidth, uiPreviewHeight)
+				trTT := newV1Tester(t, withPreviewCaption(trReader.view, rec.caption), uiPreviewWidth, uiPreviewHeight)
 				settle(trTT, 10)
 				if err := trReader.opts.Store.SaveAnnotation(context.Background(), trReader.toReader(nreader.Annotation{
 					Key:          "PRVANNOT1",
@@ -261,27 +297,28 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				if sc.Pane != "" {
 					a.set.pane = previewPaneIndex(sc.Pane)
 				}
-				showWizard = false
+				showWizard.Set(false)
 			case "about":
 				tt = mainTT
-				mainOverlay = "about"
+				mainOverlay.Set("about")
 			case "commands":
 				tt = mainTT
-				mainOverlay = "commands"
-				a.cmdQuery = ""
+				mainOverlay.Set("commands")
+				a.sig().cmdQuery.Set("")
 				a.cmdSel = 0
 				a.inputFocused = false
-				a.cmdList.Selected = nil
+				a.sv().cmdKey.Set("")
 			case "panel":
 				tt = mainTT
-				mainOverlay = "panel"
-				a.query = ""
+				mainOverlay.Set("panel")
+				a.sig().query.Set("")
 				a.hits = nil
+				a.sv().hits.Set(nil)
 				a.hitSel = -1
 				a.inputFocused = false
 			default:
 				tt = mainTT
-				mainOverlay = ""
+				mainOverlay.Set("")
 			}
 
 			tt.SetDark(darkMode)
@@ -336,7 +373,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						t.Fatalf("scene %s: assert_text %q failed; texts=%v", sc.ID, st.Text, tt.Texts())
 					}
 				case "open_reader":
-					mainOverlay = ""
+					mainOverlay.Set("")
 					a.openTab(attID)
 					if !waitActivePage(mainTT, a, 20*time.Second) {
 						t.Fatalf("scene %s: reader page did not render, status=%q", sc.ID, a.status)
@@ -349,7 +386,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					if r := a.activeReader(); r != nil {
 						dark := st.Theme == "dark"
 						setAllDark(dark)
-						r.chooseTheme(st.Theme, dark)
+						r.do(func() { r.chooseTheme(st.Theme, dark) })()
 						waitPreviewReaderPage(t, r, mainTT, r.currentPage())
 						lastRaw = rec.captureFrame(mainTT)
 					}
@@ -365,7 +402,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					mainTT.Frame()
 					lastRaw = rec.captureFrame(mainTT)
 				case "open_capture_wizard":
-					showWizard = true
+					showWizard.Set(true)
 					settingsTT.Frame()
 					lastRaw = rec.captureFrame(settingsTT)
 				case "trigger_capture_pairing":
@@ -385,7 +422,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					lastRaw = rec.captureFrame(settingsTT)
 				case "close_capture_wizard":
-					showWizard = false
+					showWizard.Set(false)
 					settingsTT.Frame()
 					lastRaw = rec.captureFrame(settingsTT)
 				default:

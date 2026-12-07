@@ -201,7 +201,4 @@ func TestViewMenuRecursiveCollections(t *testing.T) {
 	if len(a.sig().items.Peek()) != 1 || a.sig().items.Peek()[0].Title != "旧城的雨" {
 		t.Fatalf("items %v, want only the collection's own again", rowTitles(a))
 	}
-	if prefStubbed {
-		needsWP(t, "WP-4b", "boolPref")
-	}
 }

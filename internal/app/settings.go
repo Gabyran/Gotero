@@ -276,7 +276,7 @@ func (a *App) settingsNavRow(nav ui.Element, e settingsNavEntry) {
 	row := ui.Row().
 		Role(ui.RoleTreeItem).
 		Label(e.label).
-		Selected(chosen.Get).
+		AccessSelected(chosen.Get).
 		OnClick(func() {
 			a.selectSettingsEntry(e)
 			nav.Focus()

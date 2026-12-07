@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -17,6 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/extbundle"
 	"gotero/internal/nreader"
@@ -62,7 +61,7 @@ type uiPreviewRecorder struct {
 	scopes    []string
 	scenes    []uiPreviewScene
 	cursor    previewCursorState
-	caption   string
+	caption   *ui.Signal[string]
 }
 
 func newUIPreviewRecorder(t *testing.T, dir string, scopeMap map[string]bool) *uiPreviewRecorder {
@@ -83,11 +82,12 @@ func newUIPreviewRecorder(t *testing.T, dir string, scopeMap map[string]bool) *u
 		dir:       dir,
 		stillsDir: stillsDir,
 		scopes:    scopes,
+		caption:   ui.NewSignal(""),
 	}
 }
 
 func (r *uiPreviewRecorder) setCaption(text string) {
-	r.caption = text
+	r.caption.Set(text)
 }
 
 func (r *uiPreviewRecorder) encodeFrame(tt *ui.Tester) []byte {
@@ -367,7 +367,7 @@ func TestUIPreviewRecording(t *testing.T) {
 	a, attID := previewFixtureApp(t)
 
 	if scopes["library"] || scopes["reader"] {
-		mainTT := ui.NewTester(withPreviewCaption(a.rootView, &rec.caption), uiPreviewWidth, uiPreviewHeight)
+		mainTT := newV1Tester(t, withPreviewCaption(a.rootView, rec.caption), uiPreviewWidth, uiPreviewHeight)
 		mainTT.Frame()
 
 		if scopes["library"] {
@@ -437,7 +437,7 @@ func TestUIPreviewRecording(t *testing.T) {
 				"在阅读器内切换至棕褐护眼纸张配色并重绘页面",
 				"04-reader-pdf-sepia.png",
 				func() []byte {
-					r.chooseTheme("sepia", false)
+					r.do(func() { r.chooseTheme("sepia", false) })()
 					waitPreviewReaderPage(t, r, mainTT, 0)
 					return rec.hold(mainTT, 24)
 				},
@@ -451,7 +451,7 @@ func TestUIPreviewRecording(t *testing.T) {
 				"05-reader-pdf-dark.png",
 				func() []byte {
 					mainTT.SetDark(true)
-					r.chooseTheme("dark", true)
+					r.do(func() { r.chooseTheme("dark", true) })()
 					waitPreviewReaderPage(t, r, mainTT, 0)
 					rec.hold(mainTT, 18)
 					r.jumpTo(1)
@@ -516,26 +516,36 @@ func TestUIPreviewRecording(t *testing.T) {
 		st.mu.Unlock()
 		a.set.revealPath = func(string) {}
 
-		showWizard := false
-		settingsWithWizard := withPreviewCaption(func(c *ui.Context) {
-			a.settingsView(c)
-			if showWizard {
-				ui.Overlay(c, func() {
-					ui.Column(c.Key("preview-wizard-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.34)).Children(func() {
-						ui.Column(c.Key("preview-wizard-card")).Size(560, 540).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 14, 38, 0, ui.RGBA(0, 0, 0, 0.26)).Children(func() {
-							a.captureInstallWizardView(c)
+		showWizard := ui.NewSignal(false)
+		settingsWithWizard := withPreviewCaption(func() {
+			a.settingsView()
+			ui.Show(showWizard.Get, func() {
+				ui.Overlay(func() {
+					ui.Column().Key("preview-wizard-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.34)),
+					).Children(func() {
+						ui.Column().Key("preview-wizard-card").Style(
+							s.Width(560), s.Height(540), s.Radius(10),
+							s.Background(s.Palette.Background),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Shadow(s.BoxShadow{Y: 14, Blur: 38, Color: s.RGBA(0, 0, 0, 0.26)}),
+						).Children(func() {
+							a.captureInstallWizardView()
 						})
 					})
 				})
-			}
-		}, &rec.caption)
+			})
+		}, rec.caption)
 
 		if scopes["sync"] {
 			a.set.pane = paneSync
 		} else {
 			a.set.pane = paneCapture
 		}
-		settingsTT := ui.NewTester(settingsWithWizard, uiPreviewWidth, uiPreviewHeight)
+		settingsTT := newV1Tester(t, settingsWithWizard, uiPreviewWidth, uiPreviewHeight)
 		settingsTT.Frame()
 
 		if scopes["sync"] {
@@ -586,7 +596,7 @@ func TestUIPreviewRecording(t *testing.T) {
 						installBtn = "连接另一个浏览器…"
 					}
 					rec.glideAndClick(settingsTT, installBtn, 14)
-					showWizard = true
+					showWizard.Set(true)
 					settingsTT.Frame()
 					rec.hold(settingsTT, 18)
 
@@ -628,26 +638,34 @@ func TestUIPreviewRecording(t *testing.T) {
 					return rec.hold(settingsTT, 26)
 				},
 			)
-			showWizard = false
+			showWizard.Set(false)
 		}
 	}
 
 	if scopes["command"] {
-		a.cmdQuery = ""
+		a.sig().cmdQuery.Set("")
 		a.cmdSel = 0
 		a.inputFocused = false
-		a.cmdList.Selected = nil
-		cmdOverlay := withPreviewCaption(func(c *ui.Context) {
-			a.rootView(c)
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-cmd-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
-					ui.Column(c.Key("preview-cmd-card")).Size(560, 380).Radius(10).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.cmdView(c)
+		a.sv().cmdKey.Set("")
+		cmdOverlay := withPreviewCaption(func() {
+			a.rootView()
+			ui.Overlay(func() {
+				ui.Column().Key("preview-cmd-backdrop").Style(
+					s.Position(s.Absolute), s.Left(0), s.Top(0),
+					s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+					s.Justify(s.Center), s.Align(s.Center),
+					s.Background(s.RGBA(15, 23, 42, 0.28)),
+				).Children(func() {
+					ui.Column().Key("preview-cmd-card").Style(
+						s.Width(560), s.Height(380), s.Radius(10),
+						s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.25)}),
+					).Children(func() {
+						a.cmdView()
 					})
 				})
 			})
-		}, &rec.caption)
-		cmdTT := ui.NewTester(cmdOverlay, uiPreviewWidth, uiPreviewHeight)
+		}, rec.caption)
+		cmdTT := newV1Tester(t, cmdOverlay, uiPreviewWidth, uiPreviewHeight)
 		cmdTT.Frame()
 
 		rec.scene(
@@ -670,7 +688,7 @@ func TestUIPreviewRecording(t *testing.T) {
 
 	if scopes["reader"] {
 		trReader := trShotPDFReader(t)
-		trTT := ui.NewTester(withPreviewCaption(trReader.view, &rec.caption), uiPreviewWidth, uiPreviewHeight)
+		trTT := newV1Tester(t, withPreviewCaption(trReader.view, rec.caption), uiPreviewWidth, uiPreviewHeight)
 		settle(trTT, 10)
 		if err := trReader.opts.Store.SaveAnnotation(context.Background(), trReader.toReader(nreader.Annotation{
 			Key:          "PRVANNOT1",

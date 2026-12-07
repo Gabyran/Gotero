@@ -556,9 +556,6 @@ func TestOpenAnnotColorSettingsPane(t *testing.T) {
 	a.openSettingsFn = func() { called++ }
 	a.set.pane = paneGeneral
 	a.openAnnotColorSettings()
-	if called == 0 {
-		t.Skip("openAnnotColorSettings is stubbed in v1_stub_wp2c.go until WP-2c merges")
-	}
 	if called != 1 || a.set.pane != paneReader {
 		t.Fatalf("called %d, pane %d", called, a.set.pane)
 	}

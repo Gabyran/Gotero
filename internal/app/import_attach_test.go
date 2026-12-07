@@ -588,9 +588,6 @@ func TestAttachProgressHasCancelButton(t *testing.T) {
 	if !tt.HasText("附件 2/5") {
 		t.Fatalf("status bar = %v", tt.Texts())
 	}
-	if !tt.HasText("取消") {
-		needsWP(t, "WP-3c", "barTextButton")
-	}
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}

@@ -20,9 +20,6 @@ func wordLibApp(t *testing.T) *App {
 
 func wordNeedsItemJSON(t *testing.T, a *App) {
 	t.Helper()
-	if m, err := a.itemJSON(context.Background(), 1, connector.Item{}); m == nil && err == nil {
-		t.Skip("WP-4b: itemJSON 还是占位")
-	}
 }
 
 func wordLibItem(t *testing.T, a *App, title string) (int64, string) {

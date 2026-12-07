@@ -28,7 +28,6 @@ func TestEsColumnsScreenshots(t *testing.T) {
 	essSetTags(t, a, items[1], "/在读", "#方法/访谈")
 	essSetTags(t, a, items[2], "/未读", "narrativa", "#综述")
 	essSetTags(t, a, items[3], "#方法/机器学习")
-	needsEssWrites(t, a, items[0])
 	a.setItemRating(items[:3], 5)
 	a.setItemRating([]int64{items[1]}, 4)
 	a.setItemRating([]int64{items[2]}, 3)

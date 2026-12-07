@@ -25,7 +25,6 @@ func TestWP14ReaderRelatedPluginRowOpensHeatPage(t *testing.T) {
 }
 
 func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
-	t.Skip("WP-2d: 批注颜色和阅读热度设置还没迁")
 	a := st2cApp(t)
 	a.set.colors.loaded = false
 	a.set.pane = paneReader
@@ -96,7 +95,6 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 }
 
 func TestWP14ReaderLibraryUsageAndClearAll(t *testing.T) {
-	t.Skip("WP-2d: 批注颜色和阅读热度设置还没迁")
 	a := st2cApp(t)
 	ctx := context.Background()
 	st := a.st
@@ -125,11 +123,14 @@ func TestWP14ReaderLibraryUsageAndClearAll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seed("WP14U001", "ATT00001", "#ffd400", false)
-	seed("WP14U002", "ATT00001", "#ffd400", false)
-	seed("WP14E001", "ATT00001", "#ff6666", true)
-
 	att := st2cAttach(t, a, st2cAddBook(t, a, "Heat", "Heat", "2024"), "application/pdf", "heat.pdf")
+	attKey, err := st.ItemKey(att)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed("WP14U001", attKey, "#ffd400", false)
+	seed("WP14U002", attKey, "#ffd400", false)
+	seed("WP14E001", attKey, "#ff6666", true)
 	if err := st.AddReadTime(store.ReadTimeWrite{Item: att, Kind: store.ReadTimeKindPDF, Unit: 1, Total: 10, Day: "2026-12-01", Secs: 3600}); err != nil {
 		t.Fatal(err)
 	}
@@ -206,12 +207,9 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 	if tt.HasText("默认格式") {
 		t.Fatalf("export pane still has 默认格式: %v", tt.Texts())
 	}
-	t.Run("autobib card", func(t *testing.T) {
-		t.Skip("WP-2d: 自动导出卡片还没迁")
-		if !tt.HasText("自动导出 .bib") {
-			t.Fatalf("export pane missing 自动导出 .bib: %v", tt.Texts())
-		}
-	})
+	if !tt.HasText("自动导出 .bib") {
+		t.Fatalf("export pane missing 自动导出 .bib: %v", tt.Texts())
+	}
 
 	// Advanced pane.
 	st2cGoto(tt, a, paneAdvanced, "")

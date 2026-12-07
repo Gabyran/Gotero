@@ -15,9 +15,6 @@ import (
 
 func eraserReader(t *testing.T) (*nativeReader, *reader.MemoryAnnotations, *ui.Tester) {
 	t.Helper()
-	if !wp3aActive() {
-		needsWP(t, "WP-3a", "nativeReader 画布输入与渲染")
-	}
 	path := filepath.Join("..", "reader", "testdata", "en.pdf")
 	if _, err := os.Stat(path); err != nil {
 		t.Skip("missing test pdf")

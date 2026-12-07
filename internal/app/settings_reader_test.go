@@ -10,14 +10,96 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
+	"gotero/internal/nreader"
+	"gotero/internal/pdfapi"
+	"gotero/internal/reader"
 )
 
+func readerPrefsNative(t *testing.T, a *App) (*nativeReader, *reader.MemoryAnnotations, *ui.Tester) {
+	t.Helper()
+	doc, err := pdfapi.Demo{Pages: 6, Title: "Native PDF rendering"}.Open(context.Background(), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := reader.NewMemoryAnnotations()
+	r := newNativeReader(doc, nativeOptions{
+		Key:         "ATT00001",
+		Title:       "demo.pdf",
+		Author:      "Gabi",
+		Store:       st,
+		LibraryID:   1,
+		LibraryType: "user",
+		Pref:        a.st.Pref,
+		PrefSet:     a.st.SetPref,
+	})
+	t.Cleanup(r.close)
+	tt := newV1Tester(t, r.view, 1240, 900)
+	st2cSettle(tt, 10)
+	return r, st, tt
+}
+
 func TestReaderTabTitlePreference(t *testing.T) {
-	t.Skip("WP-3b: 阅读器标签页还没迁")
+	a, _ := freshApp(t)
+	id, _ := linkedAttachment(t, a, "libro.pdf", "application/pdf")
+	key, err := a.st.ItemKey(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.tabTitle(id, key); got != "Cuaderno de formatos - Ensayo - 2001" {
+		t.Fatalf("tab title = %q", got)
+	}
+	if err := a.st.SetPref(prefReaderTabTitle, "creatorYearTitle"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.tabTitle(id, key); got != "Ensayo - 2001 - Cuaderno de formatos" {
+		t.Fatalf("tab title = %q", got)
+	}
+	if err := a.st.SetPref(prefReaderTabTitle, "filename"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.tabTitle(id, key); got != "libro.pdf" {
+		t.Fatalf("tab title = %q", got)
+	}
+
+	a.tabs().list = []*readerTab{{att: id, key: key, title: "viejo"}}
+	_ = a.st.SetPref(prefReaderTabTitle, "titleCreatorYear")
+	a.refreshReaderTabTitles()
+	if got := a.tabs().list[0].title; got != "Cuaderno de formatos - Ensayo - 2001" {
+		t.Fatalf("open tab title = %q", got)
+	}
 }
 
 func TestTextSelectionAnnotationModeChangesAnnotationType(t *testing.T) {
-	t.Skip("WP-3a: 原生阅读器还没迁")
+	a := prefsTestApp(t)
+	r, st, tt := readerPrefsNative(t, a)
+	if err := a.st.SetPref(prefReaderTextAnnotMode, "underline"); err != nil {
+		t.Fatal(err)
+	}
+	selectDemoText(t, r, tt)
+	if err := tt.Click("选区颜色 #ff6666"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := st.Annotations(context.Background(), "ATT00001")
+	if err != nil || len(list) != 1 {
+		t.Fatalf("annotations %d %v", len(list), err)
+	}
+	if list[0].Data.AnnotationType != nreader.TypeUnderline {
+		t.Fatalf("annotation type = %q", list[0].Data.AnnotationType)
+	}
+	if err := a.st.SetPref(prefReaderTextAnnotMode, "highlight"); err != nil {
+		t.Fatal(err)
+	}
+	selectDemoText(t, r, tt)
+	if err := tt.Click("选区颜色 #ff6666"); err != nil {
+		t.Fatal(err)
+	}
+	list, err = st.Annotations(context.Background(), "ATT00001")
+	if err != nil || len(list) != 2 {
+		t.Fatalf("annotations %d %v", len(list), err)
+	}
+	if list[0].Data.AnnotationType == list[1].Data.AnnotationType {
+		t.Fatalf("annotation types = %q, %q", list[0].Data.AnnotationType, list[1].Data.AnnotationType)
+	}
 }
 
 func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
@@ -61,12 +143,9 @@ func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 	if got := a.st.Pref(prefTabsPlacement, ""); got != "left" {
 		t.Fatalf("tabs position = %q after clicking 左侧竖排", got)
 	}
-	t.Run("vertical collapse toggle", func(t *testing.T) {
-		t.Skip("WP-3b: tabsVertical 还没迁")
-		if !tt.HasText("左侧竖排时收成一列图标") {
-			t.Fatalf("missing vertical collapse toggle: %v", tt.Texts())
-		}
-	})
+	if !tt.HasText("左侧竖排时收成一列图标") {
+		t.Fatalf("missing vertical collapse toggle: %v", tt.Texts())
+	}
 
 	if err := tt.Click("别的文件用什么打开"); err != nil {
 		t.Fatal(err)
@@ -80,7 +159,22 @@ func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 }
 
 func TestSettingsReaderPaneAnnotationRows(t *testing.T) {
-	t.Skip("WP-2d: 批注颜色区块还没迁，选中文字和工具松开两行由它带出")
+	a := st2cApp(t)
+	a.set.pane = paneReader
+	tt := newV1Tester(t, a.settingsView, 760, 1400)
+	tt.Frame()
+	for _, want := range []string{"选中文字时", "便签、文本、图片工具用一次就松开"} {
+		if !tt.HasText(want) {
+			t.Fatalf("reader pane missing %q: %v", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("便签、文本、图片工具用一次就松开"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.autoDisableNoteTool() || a.autoDisableTextTool() || a.autoDisableImageTool() {
+		t.Fatalf("autoDisableTools not toggled off")
+	}
 }
 
 func makeLetterPDF(t *testing.T) []byte {
@@ -134,7 +228,6 @@ func TestReaderDefaultOpensFitPage(t *testing.T) {
 		t.Fatalf("readerDefaultZoom = %q, want %q", got, scalePageFit)
 	}
 
-	t.Skip("WP-3a/3b: 阅读器和标签页还没迁")
 	pdfBytes := makeLetterPDF(t)
 	att1 := addRealPDFAttachment(t, a, "Paper Fit Page", "paper1.pdf", pdfBytes)
 	tt := newV1Tester(t, a.rootView, 1240, 800)

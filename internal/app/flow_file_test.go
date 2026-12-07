@@ -100,7 +100,7 @@ func openFlowAttachment(t *testing.T, a *App, id int64, ct string) *flowReader {
 	}
 	rows, err := a.st.Query(`SELECT key, title FROM items WHERE id=?`, id)
 	if err != nil || !rows.Next() {
-		needsWP(t, "WP-3a", "openAttachment")
+		t.Fatalf("missing attachment row: %v", err)
 	}
 	tab = &readerTab{att: id, key: rows.Str("key"), title: rows.Str("title")}
 	f, err := a.loadFlowTab(tab)
@@ -352,9 +352,6 @@ func TestFlowDocxAndMarkdownSystemHandlerPrefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openAttachment(docxID, docxContentType)
-	if a.tabs().cur == nil && len(opened) == 0 {
-		needsWP(t, "WP-3a", "openAttachment")
-	}
 	a.openAttachment(mdID, "text/markdown")
 	if len(opened) != 2 || opened[0] != docxPath || opened[1] != mdPath {
 		t.Fatalf("opened %v, want %q and %q", opened, docxPath, mdPath)
@@ -479,9 +476,6 @@ func TestFlowDocxAndMarkdownFallbackTitles(t *testing.T) {
 	})
 	id, _ := writeAttachment(t, a, book, "sin-titulo.docx", docxData, docxContentType)
 	a.openAttachment(id, docxContentType)
-	if a.tabs().cur == nil {
-		needsWP(t, "WP-3a", "openAttachment")
-	}
 	if tab := a.tabs().cur; tab == nil || !strings.Contains(tab.title, "sin-titulo") {
 		t.Fatalf("docx tab title = %q", tab.title)
 	}
