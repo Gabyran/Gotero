@@ -64,6 +64,40 @@ type uiPreviewPlanStep struct {
 	Optional bool    `json:"optional,omitempty"`
 }
 
+// UnmarshalJSON reads the step the director wrote: it sometimes nests an
+// actions array under a step, or quotes a number, and one such field used
+// to abort the whole recording before a single frame was taken.
+func (st *uiPreviewPlanStep) UnmarshalJSON(b []byte) error {
+	type stepAlias uiPreviewPlanStep
+	var aux struct {
+		stepAlias
+		Steps  json.RawMessage `json:"steps,omitempty"`
+		Frames json.RawMessage `json:"frames,omitempty"`
+		MS     json.RawMessage `json:"ms,omitempty"`
+		Page   json.RawMessage `json:"page,omitempty"`
+	}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	*st = uiPreviewPlanStep(aux.stepAlias)
+	st.Steps = previewStepInt(aux.Steps)
+	st.Frames = previewStepInt(aux.Frames)
+	st.MS = previewStepInt(aux.MS)
+	st.Page = previewStepInt(aux.Page)
+	return nil
+}
+
+func previewStepInt(raw json.RawMessage) int {
+	if len(raw) == 0 {
+		return 0
+	}
+	var v int
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return 0
+	}
+	return v
+}
+
 func previewPaneIndex(name string) int {
 	n := strings.ToLower(strings.TrimSpace(name))
 	for i, k := range paneKeys {
@@ -736,5 +770,36 @@ func TestPreviewSandboxAppearanceSchemeClickKeepsRecording(t *testing.T) {
 	sb.syncDark()
 	if sb.darkApplied {
 		t.Fatal("light scheme not applied to the testers")
+	}
+}
+
+func TestUIPreviewPlanToleratesDirectorStepShape(t *testing.T) {
+	raw := `{
+	  "scenes": [{
+	    "id": "appearance-dark-scheme-switch",
+	    "name": "外观切深色",
+	    "view": "settings",
+	    "pane": "appearance",
+	    "steps": [
+	      {"op": "set_pane", "pane": "appearance"},
+	      {"op": "click", "target": "深色", "steps": [{"op": "settle"}]},
+	      {"op": "hold", "frames": "18"},
+	      {"op": "shot", "name": "appearance-dark-applied"}
+	    ]
+	  }]
+	}`
+	var plan uiPreviewPlan
+	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+		t.Fatalf("parse director plan: %v", err)
+	}
+	if len(plan.Scenes) != 1 || len(plan.Scenes[0].Steps) != 4 {
+		t.Fatalf("scenes/steps = %d/%d", len(plan.Scenes), len(plan.Scenes[0].Steps))
+	}
+	steps := plan.Scenes[0].Steps
+	if steps[1].Op != "click" || steps[1].Target != "深色" || steps[1].Steps != 0 {
+		t.Fatalf("click step = %+v", steps[1])
+	}
+	if steps[2].Op != "hold" || steps[2].Frames != 0 {
+		t.Fatalf("hold step = %+v", steps[2])
 	}
 }
