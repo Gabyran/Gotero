@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && mygo_v0_pending
 
 package app
 

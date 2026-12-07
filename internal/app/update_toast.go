@@ -4,8 +4,8 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"golang.org/x/net/html"
 	"gotero/internal/appicon"
 	"gotero/internal/icons"
 )
@@ -22,422 +22,384 @@ func goteroAppIconBitmap() *ui.Bitmap {
 	return goteroIconBmp
 }
 
-type updateMarkdownCache struct {
-	src  string
-	body *html.Node
-}
+var updateOnAccent = s.LightDark(s.Hex("#ffffff"), s.Hex("#111318"))
 
-// renderUpdateChangelog 用原生 aiMarkdown 渲染结构化更新日志，按原文内容缓存 AST 避免每帧重复解析。
-func renderUpdateChangelog(c *ui.Context, key, notes string, maxH float32) {
-	t := c.Theme()
-	m := margin(t)
-	trimmed := strings.TrimSpace(notes)
-
-	sc := ui.Scroll(c.Key(key + "-scroll")).FillWidth().MaxHeight(maxH)
-	cache := ui.Local(sc, "cl-ast", func() updateMarkdownCache { return updateMarkdownCache{} })
-	if trimmed != "" && cache.src != trimmed {
-		cache.src = trimmed
-		cache.body = parseAIMarkdown(trimmed)
-	}
-
-	sc.Children(func() {
-		ui.Box(c).FillWidth().Padding(13, 15).Radius(9).Background(m.Card).Border(1, m.Separator).Children(func() {
-			if trimmed == "" || cache.body == nil {
-				ui.Text(c, tr("此版本未提供更新日志。")).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted)
-				return
-			}
-			md := &aiMarkdown{
-				key:  key + "-md",
-				size: 12.5,
-				line: 19,
-				gap:  7,
-			}
-			md.render(c, cache.body)
+// renderUpdateChangelog 用原生 aiMarkdown 渲染结构化更新日志，原文不变就不重新解析。
+func renderUpdateChangelog(notes func() string, maxH func() float32) {
+	ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxH)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Padding(13, 15), s.Radius(9),
+			s.Background(marginStyle.Card), s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
+			ui.DynamicOn(func() string { return strings.TrimSpace(notes()) }, func(src string) {
+				if body := parseAIMarkdown(src); src != "" && body != nil {
+					md := &aiMarkdown{size: 12.5, line: 19, gap: 7}
+					md.render(body)
+					return
+				}
+				ui.Text(tr("此版本未提供更新日志。")).Style(s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 	})
 }
 
-// updatePill 在顶栏最右侧渲染常驻更新胶囊（参考 Magpie 轻透极简风格：↑ 更新 / 下载中 % / 重启更新 / 更新失败）。
-// 点击胶囊展开居中的 Changelog 预告弹层；悬停右上角外侧浮出 × 或右键可暂缓 3 天提醒。
-func (a *App) updatePill(c *ui.Context) {
-	u := a.updater()
-	snap := u.snapshot()
-	if !snap.PillVisible {
-		return
-	}
+type updatePillLook struct {
+	icon    string
+	label   string
+	tooltip string
+	tone    s.Color
+	onTone  s.Color
+	tint    [2]float32
+	edge    [2]float32
+	static  bool
+}
 
-	t := c.Theme()
-	m := margin(t)
+func updatePillLookOf(snap updateSnapshot) updatePillLook {
 	ver := formatUpdateVersion(snap.AvailableVersion)
-
-	iconName := "arrow-up"
-	label := tr("更新")
-	tooltip := tr("点击查看更新日志")
-	bg := t.Accent.Alpha(0.08)
-	borderCol := t.Accent.Alpha(0.24)
-	fg := t.Accent
-	hoverBg := t.Accent
-	hoverFg := ui.Hex("#ffffff")
-	if t.Dark {
-		bg = t.Accent.Alpha(0.13)
-		borderCol = t.Accent.Alpha(0.28)
-		hoverFg = ui.Hex("#111318")
+	look := updatePillLook{
+		icon:    "arrow-up",
+		label:   tr("更新"),
+		tooltip: tr("点击查看更新日志"),
+		tone:    s.Palette.Accent,
+		onTone:  updateOnAccent,
+		tint:    [2]float32{0.08, 0.13},
+		edge:    [2]float32{0.24, 0.28},
 	}
-
 	switch snap.Status {
 	case updateAvailable:
 		if ver != "" {
-			tooltip = trf("发现新版本 %s · 点击查看更新日志", ver)
+			look.tooltip = trf("发现新版本 %s · 点击查看更新日志", ver)
 		}
 	case updateDownloading:
-		iconName = "download"
+		look.icon = "download"
+		look.static = true
 		if snap.TotalBytes > 0 {
-			label = trf("下载中 %d%%", snap.Progress)
+			look.label = trf("下载中 %d%%", snap.Progress)
 		} else {
-			label = tr("下载中…")
+			look.label = tr("下载中…")
 		}
 		if ver != "" {
-			tooltip = trf("正在下载 %s · 点击查看进度与更新日志", ver)
+			look.tooltip = trf("正在下载 %s · 点击查看进度与更新日志", ver)
 		}
 	case updateReadyToRelaunch:
-		iconName = "rotate-cw"
-		label = tr("重启更新")
-		bg = m.OK.Alpha(0.12)
-		borderCol = m.OK.Alpha(0.30)
-		fg = m.OK
-		hoverBg = m.OK
-		hoverFg = ui.Hex("#ffffff")
-		if t.Dark {
-			bg = m.OK.Alpha(0.15)
-			borderCol = m.OK.Alpha(0.34)
-		}
+		look.icon = "rotate-cw"
+		look.label = tr("重启更新")
+		look.tone, look.onTone = marginStyle.OK, s.Hex("#ffffff")
+		look.tint, look.edge = [2]float32{0.12, 0.15}, [2]float32{0.30, 0.34}
 		if ver != "" {
-			tooltip = trf("新版本 %s 已安装 · 点击查看更新日志或立即重启", ver)
+			look.tooltip = trf("新版本 %s 已安装 · 点击查看更新日志或立即重启", ver)
 		}
 	case updateError:
-		iconName = "circle-alert"
-		label = tr("更新失败")
-		bg = t.Danger.Alpha(0.12)
-		borderCol = t.Danger.Alpha(0.30)
-		fg = t.Danger
-		hoverBg = t.Danger
-		hoverFg = ui.Hex("#ffffff")
-		if t.Dark {
-			bg = t.Danger.Alpha(0.16)
-			borderCol = t.Danger.Alpha(0.34)
-		}
+		look.icon = "circle-alert"
+		look.label = tr("更新失败")
+		look.tone, look.onTone = s.Palette.Danger, s.Hex("#ffffff")
+		look.tint, look.edge = [2]float32{0.12, 0.16}, [2]float32{0.30, 0.34}
 		if snap.ErrorMessage != "" {
-			tooltip = tr("更新未能完成：") + snap.ErrorMessage
+			look.tooltip = tr("更新未能完成：") + snap.ErrorMessage
 		}
 	}
+	return look
+}
 
-	canSnooze := snap.Status == updateAvailable || snap.Status == updateError
+func (l updatePillLook) style(dark bool) s.Attr {
+	i := 0
+	if dark {
+		i = 1
+	}
+	base := s.Of(s.Background(l.tone.Alpha(l.tint[i])), s.BorderColor(l.tone.Alpha(l.edge[i])), s.TextColor(l.tone))
+	if l.static {
+		return base
+	}
+	return s.Of(base, hoverFade(s.Background(l.tone), s.BorderColor(s.Transparent), s.TextColor(l.onTone)))
+}
 
-	wrap := ui.Row(c.Key("update-pill-wrap")).AlignItems(ui.Center).Shrink(0)
-	wrapHovered := wrap.Hovered()
-	hideClicked := false
+// updatePill 在顶栏最右侧渲染常驻更新胶囊（参考 Magpie 轻透极简风格：↑ 更新 / 下载中 % / 重启更新 / 更新失败）。
+// 点击胶囊展开居中的 Changelog 预告弹层；悬停右上角外侧浮出 × 或右键可暂缓 3 天提醒。
+func (a *App) updatePill() {
+	c := ui.Current()
+	u := a.updater()
+	snap := ui.NewMemo(a.updateSnap)
+	look := func() updatePillLook { return updatePillLookOf(snap.Get()) }
+	canSnooze := func() bool {
+		st := snap.Get().Status
+		return st == updateAvailable || st == updateError
+	}
 
-	wrap.Children(func() {
-		pill := ui.ButtonBase(c.Key("update-pill")).
-			Height(22).Padding(0, 9, 0, 7).Gap(4).Radius(999).
-			AlignItems(ui.Center).Justify(ui.Center).
-			Label(label).Tooltip(tooltip)
+	ui.Show(func() bool { return snap.Get().PillVisible }, func() {
+		ui.Row().Group().Style(s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.ButtonBase().
+				Style(s.Height(22), s.Padding(0, 9, 0, 7), s.Gap(4), s.Radius(999), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1),
+					s.Dynamic(func() s.Attr { return look().style(c.Theme().Dark) })).
+				Label(func() string { return look().label }).
+				Tooltip(func() string { return look().tooltip }).
+				OnClick(u.OpenChangelogModal).
+				PopoverMenu(func(menu *ui.Menu) {
+					menu.Item(tr("查看更新日志")).OnClick(u.OpenChangelogModal)
+					if canSnooze() {
+						menu.Item(tr("3 天内不再提示")).OnClick(func() { _ = u.SnoozePill() })
+					}
+					if snap.Get().Status == updateAvailable {
+						menu.Item(tr("跳过此版本")).OnClick(func() { _ = u.SkipAvailableVersion() })
+					}
+					menu.Separator()
+					menu.Item(tr("关于 gotero…")).OnClick(u.openAbout)
+				}).
+				Children(func() {
+					ui.Icon(func() *ui.SVG { return icons.Get(look().icon) }).Style(s.FontSize(11), s.NoShrink(true))
+					ui.Text(func() string { return look().label }).Style(s.FontSize(11.5), s.FontWeight(500), s.SingleLine(true))
+				})
 
-		pillHovered := pill.Hovered() && snap.Status != updateDownloading
-		curBg, curFg, curBorder := bg, fg, borderCol
-		if pillHovered {
-			curBg = hoverBg
-			curFg = hoverFg
-			curBorder = ui.Transparent
-		}
-		pill.Background(curBg).Border(1, curBorder)
-		hoverFade(pill, pillHovered)
-
-		pill.Children(func() {
-			ui.Icon(c, icons.Get(iconName)).FontSize(11).TextColor(curFg).Shrink(0)
-			ui.Text(c, label).FontSize(11.5).FontWeight(500).TextColor(curFg).SingleLine()
-		})
-
-		pill.PopoverMenu(func(menu *ui.Menu) {
-			if menu.Item(tr("查看更新日志")).Chosen() {
-				u.OpenChangelogModal()
-			}
-			if canSnooze && menu.Item(tr("3 天内不再提示")).Chosen() {
-				_ = u.SnoozePill()
-			}
-			if snap.Status == updateAvailable && menu.Item(tr("跳过此版本")).Chosen() {
-				_ = u.SkipAvailableVersion()
-			}
-			menu.Separator()
-			if menu.Item(tr("关于 gotero…")).Chosen() {
-				u.openAbout()
-			}
-		})
-
-		if canSnooze && wrapHovered {
-			hide := ui.ButtonBase(c.Key("update-pill-hide")).
-				Absolute().Top(-5).Right(-5).Size(14, 14).Radius(7).
-				AlignItems(ui.Center).Justify(ui.Center).
-				Background(m.Card).Border(1, m.SeparatorStrong).
-				Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.14)).
-				Label(tr("3 天内不再提示")).Tooltip(tr("3 天内不再提示"))
-			hideCol := t.TextMuted
-			if hide.Hovered() {
-				hideCol = t.Text
-			}
-			hide.Children(func() {
-				ui.Icon(c, icons.Get("x")).FontSize(8.5).TextColor(hideCol)
+			ui.Show(canSnooze, func() {
+				ui.ButtonBase().TabStop(false).
+					Style(s.Position(s.Absolute), s.Top(-5), s.Right(-5), s.Width(14), s.Height(14), s.Radius(7),
+						s.Align(s.Center), s.Justify(s.Center),
+						s.Background(marginStyle.Card), s.BorderWidth(1), s.BorderColor(marginStyle.SeparatorStrong),
+						s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.14)}),
+						s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
+						s.Opacity(0), s.GroupHover(s.Opacity(1))).
+					Label(tr("3 天内不再提示")).Tooltip(tr("3 天内不再提示")).
+					OnClick(func() { _ = u.SnoozePill() }).
+					Children(func() {
+						ui.Icon(icons.Get("x")).Style(s.FontSize(8.5))
+					})
 			})
-			if hide.Clicked() {
-				hideClicked = true
-				_ = u.SnoozePill()
-			}
-		}
-
-		if !hideClicked && pill.Clicked() {
-			u.OpenChangelogModal()
-		}
+		})
 	})
 }
 
 // updateToast 挂载主窗口与阅读器标签页共用的更新预告（Changelog）居中弹层。
 // 原右下角浮动 Toast 已替换为顶栏常驻更新胶囊（updatePill）+ 本预告弹层。
-func (a *App) updateToast(c *ui.Context) {
-	a.updateChangelogModal(c)
+func (a *App) updateToast() {
+	a.updateChangelogModal()
 }
 
-func (a *App) updateChangelogModal(c *ui.Context) {
-	u := a.updater()
-	snap := u.snapshot()
-	validStatus := snap.Status == updateAvailable || snap.Status == updateDownloading || snap.Status == updateReadyToRelaunch || snap.Status == updateError
-	wantOpen := snap.ModalOpen && validStatus
-	if snap.ModalOpen && !validStatus {
-		u.CloseChangelogModal()
-	}
-	u.uiModalOpen = wantOpen
+func updateModalShows(st updateStatus) bool {
+	return st == updateAvailable || st == updateDownloading || st == updateReadyToRelaunch || st == updateError
+}
 
-	t := c.Theme()
-	m := margin(t)
-	w, h := c.Size()
-	modalW := min(float32(560), max(float32(360), w-48))
-	modalH := min(float32(600), max(float32(320), h-56))
-	notesMaxH := max(float32(140), modalH-260)
-
-	shadowCol := ui.RGBA(17, 19, 24, 0.24)
-	if t.Dark {
-		shadowCol = ui.RGBA(0, 0, 0, 0.55)
-	}
-
-	curVer := formatUpdateVersion(appVersion())
-	targetVer := formatUpdateVersion(snap.AvailableVersion)
-
-	title := tr("发现新版本")
+func updateModalTitle(snap updateSnapshot) string {
+	ver := formatUpdateVersion(snap.AvailableVersion)
 	switch snap.Status {
 	case updateAvailable:
-		if targetVer != "" {
-			title = trf("更新至 %s", targetVer)
+		if ver != "" {
+			return trf("更新至 %s", ver)
 		}
 	case updateDownloading:
-		if targetVer != "" {
-			title = trf("正在下载 %s", targetVer)
-		} else {
-			title = tr("正在下载更新…")
+		if ver != "" {
+			return trf("正在下载 %s", ver)
 		}
+		return tr("正在下载更新…")
 	case updateReadyToRelaunch:
-		if targetVer != "" {
-			title = trf("%s 已就绪", targetVer)
-		} else {
-			title = tr("新版本已就绪")
+		if ver != "" {
+			return trf("%s 已就绪", ver)
 		}
+		return tr("新版本已就绪")
 	case updateError:
-		title = tr("更新未能完成")
+		return tr("更新未能完成")
 	}
+	return tr("发现新版本")
+}
 
-	marginDialog(c, &u.uiModalOpen, motionDimAlpha, func(_, panel ui.Element) {
-		panel.Width(modalW).MaxHeight(modalH).Padding(0).Gap(0).Radius(12).
-			Background(t.Background).Border(1, m.SeparatorStrong).
-			Shadow(0, 12, 32, 0, shadowCol).Label(title)
+var (
+	updateModalLook = s.Of(
+		s.Padding(0), s.Gap(0), s.Radius(12),
+		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(marginStyle.SeparatorStrong),
+		s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: s.LightDark(s.RGBA(17, 19, 24, 0.24), s.RGBA(0, 0, 0, 0.55))}),
+	)
+	updateMetaText  = s.Of(s.FontSize(12), s.SingleLine(true))
+	updateBadgeText = s.Of(s.FontSize(10.5), s.SingleLine(true))
+	updateFootNote  = s.Of(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+)
 
-		ui.Column(c).FillWidth().Children(func() {
+func (a *App) updateChangelogModal() {
+	c := ui.Current()
+	u := a.updater()
+	snap := ui.NewMemo(a.updateSnap)
+	open := ui.NewSignal(false)
+	ui.Watch(func() bool {
+		sn := snap.Get()
+		return sn.ModalOpen && updateModalShows(sn.Status)
+	}, func(want, _ bool) {
+		open.Set(want)
+		if !want {
+			u.CloseChangelogModal()
+		}
+	})
+	ui.Watch(open.Get, func(now, was bool) {
+		if was && !now {
+			u.CloseChangelogModal()
+		}
+	})
+	closeModal := func() { open.Set(false) }
+	status := func() updateStatus { return snap.Get().Status }
+	title := func() string { return updateModalTitle(snap.Get()) }
+	size := c.Size()
+	modalH := func() float32 { return min(600, max(320, size.Get().Height-56)) }
+
+	marginDialog(open, motionDimAlpha, func(_, panel ui.Element) {
+		panel.Style(updateModalLook,
+			s.Width(func() float32 { return min(560, max(360, size.Get().Width-48)) }),
+			s.MaxHeight(modalH)).Label(title)
+
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			// 1. Header：官方 Gotero 图标 + 标题 + 版本跃迁行 + 关闭按钮
-			ui.Row(c).FillWidth().Padding(18, 20, 14, 20).Gap(12).AlignItems(ui.Start).
-				BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
-				ui.Image(c, goteroAppIconBitmap()).Size(44, 44).Radius(10).Fit(ui.Contain).Shrink(0).Label("gotero")
+			ui.Row().Style(s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12), s.Align(s.Start),
+				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
+				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("gotero")
 
-				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, title).FontSize(16).FontWeight(600).LineHeight(1.25).TextColor(t.Text).SingleLine()
-						if snap.Status == updateReadyToRelaunch {
-							ui.Box(c).Padding(2, 7).Radius(999).Background(m.OK.Alpha(0.12)).Border(1, m.OK.Alpha(0.30)).Children(func() {
-								ui.Text(c, tr("重启后生效")).FontSize(10.5).FontWeight(500).TextColor(m.OK).SingleLine()
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(title).Style(s.FontSize(16), s.FontWeight(600), s.LineHeight(1.25), s.SingleLine(true))
+						ui.Show(func() bool { return status() == updateReadyToRelaunch }, func() {
+							ui.Box().Style(s.Padding(2, 7), s.Radius(999), s.Background(marginStyle.OK.Alpha(0.12)),
+								s.BorderWidth(1), s.BorderColor(marginStyle.OK.Alpha(0.30))).Children(func() {
+								ui.Text(tr("重启后生效")).Style(updateBadgeText, s.FontWeight(500), s.TextColor(marginStyle.OK))
 							})
-						} else if isPrereleaseVersion(snap.AvailableVersion) {
-							ui.Box(c).Padding(2, 7).Radius(999).Background(m.Fill).Border(1, m.Separator).Children(func() {
-								ui.Text(c, tr("测试版")).FontSize(10.5).TextColor(m.InkSecondary).SingleLine()
+						}, func() {
+							ui.Show(func() bool { return isPrereleaseVersion(snap.Get().AvailableVersion) }, func() {
+								ui.Box().Style(s.Padding(2, 7), s.Radius(999), s.Background(marginStyle.Fill),
+									s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
+									ui.Text(tr("测试版")).Style(updateBadgeText, s.TextColor(marginStyle.InkSecondary))
+								})
 							})
-						}
+						})
 					})
 
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-						if curVer != "" && targetVer != "" {
-							ui.Text(c, curVer).FontSize(12).TextColor(m.InkTertiary).Strikethrough().SingleLine()
-							ui.Text(c, "→").FontSize(12).TextColor(m.InkTertiary).SingleLine()
-							toCol := t.Accent
-							if snap.Status == updateReadyToRelaunch {
-								toCol = m.OK
-							}
-							ui.Text(c, targetVer).FontSize(12).FontWeight(600).TextColor(toCol).SingleLine()
-						}
-						if !snap.ReleaseDate.IsZero() {
-							ui.Text(c, "·").FontSize(12).TextColor(m.InkTertiary).SingleLine()
-							ui.Text(c, trf("%s 发布", snap.ReleaseDate.Local().Format("2006-01-02"))).FontSize(12).TextColor(t.TextMuted).SingleLine()
-						}
-						if snap.TotalBytes > 0 {
-							ui.Text(c, "·").FontSize(12).TextColor(m.InkTertiary).SingleLine()
-							ui.Text(c, formatUpdateBytes(snap.TotalBytes)).FontSize(12).TextColor(t.TextMuted).SingleLine()
-						}
+					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+						curVer := formatUpdateVersion(appVersion())
+						targetVer := func() string { return formatUpdateVersion(snap.Get().AvailableVersion) }
+						dim := s.Of(updateMetaText, s.TextColor(marginStyle.InkTertiary))
+						muted := s.Of(updateMetaText, s.TextColor(s.Palette.TextMuted))
+						ui.Show(func() bool { return curVer != "" && targetVer() != "" }, func() {
+							ui.Text(curVer).Style(dim, s.Strikethrough(true))
+							ui.Text("→").Style(dim)
+							ui.Text(targetVer).Style(updateMetaText, s.FontWeight(600), s.TextColor(func() s.Color {
+								if status() == updateReadyToRelaunch {
+									return marginStyle.OK
+								}
+								return s.Palette.Accent
+							}))
+						})
+						ui.Show(func() bool { return !snap.Get().ReleaseDate.IsZero() }, func() {
+							ui.Text("·").Style(dim)
+							ui.Text(func() string {
+								return trf("%s 发布", snap.Get().ReleaseDate.Local().Format("2006-01-02"))
+							}).Style(muted)
+						})
+						ui.Show(func() bool { return snap.Get().TotalBytes > 0 }, func() {
+							ui.Text("·").Style(dim)
+							ui.Text(func() string { return formatUpdateBytes(snap.Get().TotalBytes) }).Style(muted)
+						})
 					})
 				})
 
-				closeBtn := ui.ButtonBase(c.Key("update-modal-close")).Padding(4).Radius(6).Label(tr("关闭")).Tooltip(tr("关闭"))
-				if closeBtn.Hovered() {
-					closeBtn.Background(t.SurfaceHover)
-				}
-				closeBtn.Children(func() {
-					ui.Icon(c, icons.Get("x")).FontSize(14).TextColor(t.TextMuted)
+				ui.ButtonBase().Style(s.Padding(4), s.Radius(6), s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.SurfaceHover))).
+					Label(tr("关闭")).Tooltip(tr("关闭")).OnClick(closeModal).Children(func() {
+					ui.Icon(icons.Get("x")).Style(s.FontSize(14))
 				})
-				if closeBtn.Clicked() {
-					u.uiModalOpen = false
-				}
 			})
 
 			// 2. Body：进度条/错误提示 + 可滚动结构化 Changelog
-			ui.Column(c).FillWidth().Padding(14, 20, 16, 20).Gap(12).Children(func() {
-				if snap.Status == updateDownloading {
-					updateProgressBox(c, snap)
-				}
-				if snap.Status == updateError {
-					errText := snap.ErrorMessage
-					if errText == "" {
-						errText = tr("更新未能完成，请稍后重试")
-					}
-					ui.Row(c).FillWidth().Padding(10, 12).Gap(8).Radius(8).AlignItems(ui.Center).
-						Background(t.Danger.Alpha(0.10)).Border(1, t.Danger.Alpha(0.32)).Children(func() {
-						ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(t.Danger).Shrink(0)
-						ui.Text(c, errText).FontSize(12).LineHeight(1.45).TextColor(t.Danger).Grow(1).Shrink(1).MinWidth(0)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 16, 20), s.Gap(12)).Children(func() {
+				ui.Show(func() bool { return status() == updateDownloading }, func() {
+					updateProgressBox(snap.Get)
+				})
+				ui.Show(func() bool { return status() == updateError }, func() {
+					ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(8), s.Radius(8), s.Align(s.Center),
+						s.TextColor(s.Palette.Danger), s.Background(s.Palette.Danger.Alpha(0.10)),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.32))).Children(func() {
+						ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(14), s.NoShrink(true))
+						ui.Text(func() string {
+							if msg := snap.Get().ErrorMessage; msg != "" {
+								return msg
+							}
+							return tr("更新未能完成，请稍后重试")
+						}).Style(s.FontSize(12), s.LineHeight(1.45), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 					})
-				}
-				renderUpdateChangelog(c, "update-modal-cl", snap.ReleaseNotes, notesMaxH)
+				})
+				renderUpdateChangelog(func() string { return snap.Get().ReleaseNotes },
+					func() float32 { return max(140, modalH()-260) })
 			})
 
 			// 3. Footer：按当前状态提供明确操作
-			ui.Row(c).FillWidth().Padding(12, 20, 14, 20).Gap(8).AlignItems(ui.Center).
-				Background(m.Margin).BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-				switch snap.Status {
-				case updateAvailable:
-					if ghostUpdateAction(c, "update-modal-skip", tr("跳过此版本")).Clicked() {
-						_ = u.SkipAvailableVersion()
-						u.uiModalOpen = false
+			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20, 14, 20), s.Gap(8), s.Align(s.Center),
+				s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
+				ui.DynamicOn(status, func(st updateStatus) {
+					switch st {
+					case updateAvailable:
+						ghostUpdateAction(tr("跳过此版本")).OnClick(func() {
+							_ = u.SkipAvailableVersion()
+							closeModal()
+						})
+						ghostUpdateAction(tr("3 天后再提醒")).OnClick(func() {
+							_ = u.SnoozePill()
+							closeModal()
+						})
+						ui.Spacer()
+						ui.Button(tr("稍后")).OnClick(closeModal)
+						ui.PrimaryButton(tr("下载并安装")).OnClick(u.InstallAsync)
+					case updateDownloading:
+						ui.Text(tr("关闭窗口后将在后台继续下载，顶栏可随时查看进度")).Style(updateFootNote)
+						ui.Button(tr("后台继续下载")).OnClick(closeModal)
+					case updateReadyToRelaunch:
+						ui.Text(tr("已打开的标签页与阅读进度将自动恢复")).Style(updateFootNote)
+						ui.Button(tr("稍后重启")).OnClick(closeModal)
+						ui.PrimaryButton(tr("立即重启以应用更新")).OnClick(func() { u.Relaunch() })
+					case updateError:
+						ghostUpdateAction(tr("3 天后再提醒")).OnClick(func() {
+							_ = u.SnoozePill()
+							closeModal()
+						})
+						ui.Spacer()
+						ui.Button(tr("关闭")).OnClick(closeModal)
+						ui.PrimaryButton(tr("重试")).OnClick(func() {
+							if u.snapshot().HasCandidate {
+								u.InstallAsync()
+							} else {
+								u.CheckAsync()
+							}
+						})
 					}
-					if ghostUpdateAction(c, "update-modal-snooze", tr("3 天后再提醒")).Clicked() {
-						_ = u.SnoozePill()
-						u.uiModalOpen = false
-					}
-					ui.Spacer(c)
-					if ui.Button(c.Key("update-modal-later"), tr("稍后")).Clicked() {
-						u.uiModalOpen = false
-					}
-					if ui.PrimaryButton(c.Key("update-modal-install"), tr("下载并安装")).Clicked() {
-						u.InstallAsync()
-					}
-				case updateDownloading:
-					ui.Text(c, tr("关闭窗口后将在后台继续下载，顶栏可随时查看进度")).FontSize(11.5).TextColor(t.TextMuted).Grow(1).Shrink(1).MinWidth(0)
-					if ui.Button(c.Key("update-modal-bg"), tr("后台继续下载")).Clicked() {
-						u.uiModalOpen = false
-					}
-				case updateReadyToRelaunch:
-					ui.Text(c, tr("已打开的标签页与阅读进度将自动恢复")).FontSize(11.5).TextColor(t.TextMuted).Grow(1).Shrink(1).MinWidth(0)
-					if ui.Button(c.Key("update-modal-later-restart"), tr("稍后重启")).Clicked() {
-						u.uiModalOpen = false
-					}
-					if ui.PrimaryButton(c.Key("update-modal-relaunch"), tr("立即重启以应用更新")).Clicked() {
-						u.Relaunch()
-					}
-				case updateError:
-					if ghostUpdateAction(c, "update-modal-err-snooze", tr("3 天后再提醒")).Clicked() {
-						_ = u.SnoozePill()
-						u.uiModalOpen = false
-					}
-					ui.Spacer(c)
-					if ui.Button(c.Key("update-modal-err-close"), tr("关闭")).Clicked() {
-						u.uiModalOpen = false
-					}
-					if ui.PrimaryButton(c.Key("update-modal-retry"), tr("重试")).Clicked() {
-						if snap.HasCandidate {
-							u.InstallAsync()
-						} else {
-							u.CheckAsync()
-						}
-					}
-				}
+				})
 			})
 		})
 	})
-
-	if wantOpen && !u.uiModalOpen {
-		u.CloseChangelogModal()
-	}
 }
 
-func updateProgressBox(c *ui.Context, snap updateSnapshot) {
-	t := c.Theme()
-	m := margin(t)
-	pct := snap.Progress
-	if pct < 0 {
-		pct = 0
-	} else if pct > 100 {
-		pct = 100
-	}
-	statusLine := tr("正在下载更新包…")
-	if snap.TotalBytes > 0 {
-		statusLine = trf("正在下载更新包… %d%%", pct)
-	}
-	bytesLine := ""
-	if snap.TotalBytes > 0 {
-		bytesLine = formatUpdateBytes(snap.DownloadedBytes) + " / " + formatUpdateBytes(snap.TotalBytes)
-	} else if snap.DownloadedBytes > 0 {
-		bytesLine = formatUpdateBytes(snap.DownloadedBytes)
-	}
-
-	ui.Column(c).FillWidth().Padding(10, 14).Gap(7).Radius(9).
-		Background(m.Card).Border(1, m.Separator).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, statusLine).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine()
-			ui.Spacer(c)
-			if bytesLine != "" {
-				ui.Text(c, bytesLine).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-			}
+func updateProgressBox(snap func() updateSnapshot) {
+	pct := func() int { return min(100, max(0, snap().Progress)) }
+	ui.Column().Style(s.Width(s.Fill), s.Padding(10, 14), s.Gap(7), s.Radius(9),
+		s.Background(marginStyle.Card), s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+			ui.Text(func() string {
+				if snap().TotalBytes > 0 {
+					return trf("正在下载更新包… %d%%", pct())
+				}
+				return tr("正在下载更新包…")
+			}).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true))
+			ui.Spacer()
+			ui.Text(func() string {
+				sn := snap()
+				switch {
+				case sn.TotalBytes > 0:
+					return formatUpdateBytes(sn.DownloadedBytes) + " / " + formatUpdateBytes(sn.TotalBytes)
+				case sn.DownloadedBytes > 0:
+					return formatUpdateBytes(sn.DownloadedBytes)
+				}
+				return ""
+			}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
-		ui.Box(c).FillWidth().Height(5).Radius(3).Background(m.FillStrong).Children(func() {
-			if pct > 0 {
-				ui.Box(c).Absolute().Left(0).Top(0).Height(5).Radius(3).WidthPercent(float32(pct)).Background(t.Accent)
-			}
+		ui.Box().Style(s.Width(s.Fill), s.Height(5), s.Radius(3), s.Background(marginStyle.FillStrong)).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Height(5), s.Radius(3), s.Background(s.Palette.Accent),
+				s.Width(func() s.Length { return s.Percent(float32(pct())) }))
 		})
 	})
 }
 
-func ghostUpdateAction(c *ui.Context, key, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Height(26).Padding(0, 8).Radius(6).
-		AlignItems(ui.Center).Justify(ui.Center).Label(label)
-	fg := t.TextMuted
-	if b.Hovered() {
-		b.Background(t.SurfaceHover)
-		fg = t.Text
-	}
-	hoverFade(b, b.Hovered())
-	b.Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
+func ghostUpdateAction(label string) ui.Element {
+	return ui.ButtonBase().
+		Style(s.Height(26), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+			s.TextColor(s.Palette.TextMuted),
+			hoverFade(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))).
+		Label(label).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true))
 	})
-	return b
 }

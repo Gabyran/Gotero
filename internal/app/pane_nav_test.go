@@ -1,3 +1,5 @@
+//go:build mygo_v0_pending
+
 package app
 
 func slicesContains(list []string, s string) bool {

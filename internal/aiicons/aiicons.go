@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -146,12 +147,12 @@ func For(providerID, baseURL, model string) string {
 	return ForModel(model)
 }
 
-func Show(c *ui.Context, name string, size float32) bool {
-	s := Source(name)
-	if s == nil {
+func Show(name string, size float32) bool {
+	src := Source(name)
+	if src == nil {
 		return false
 	}
-	ui.Image(c, s).Size(size, size).Shrink(0)
+	ui.Image(func() ui.ImageSource { return src }).Style(s.Width(size), s.Height(size), s.NoShrink(true))
 	return true
 }
 

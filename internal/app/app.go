@@ -48,54 +48,45 @@ type App struct {
 	cited         *citations.Service
 	citedSortWait bool
 
-	win         *mygo.Window
-	panel       *mygo.Window
-	tray        *mygo.Tray
-	trayDetach  func()
-	traySyncing bool
+	win          *mygo.Window
+	panel        *mygo.Window
+	tray         *mygo.Tray
+	trayDetach   func()
+	traySyncing  bool
 	menuBar      *mygo.Menu
 	menuOS       string
 	setAppMenuFn func(*mygo.Menu)
 	setWinMenuFn func(*mygo.Menu)
 	winMenuOpen  []bool
-	xpiBridge xpiBridgeState
-	xpiMenu   xpiMenuState
-	xpiCols   xpiColumnState
-	xpiInfo   xpiInfoState
-	xpiViews  xpiViewsState
+	xpiBridge    xpiBridgeState
+	xpiMenu      xpiMenuState
+	xpiCols      xpiColumnState
+	xpiInfo      xpiInfoState
+	xpiViews     xpiViewsState
 
-	colls                  []store.Collection
-	tags                   []string
-	all                    []store.Row
-	items                  []store.Row
-	colOn                  map[string]bool
-	sortPrefSeen           string
-	tblCols                []libColumn
-	tblLayoutSeen          string
-	rowExtra               map[int64]store.RowExtra
-	prog                   progressState
-	heat                   heatState
-	ess                    essState
-	cAll, cTrash, cUnfiled int
-	cDup                   int
-	dupSeq                 uint64
-	dupFindFn              func(int) ([][]int64, error)
-	dupOf                  map[int64][]int64
-	dupAdhoc               []int64
-	merge                  mergeState
-	dupNoSelect            bool
-	cur                    scope
-	sort                   string
-	desc                   bool
-	subSort                string
+	all           []store.Row
+	colOn         map[string]bool
+	sortPrefSeen  string
+	tblCols       []libColumn
+	tblLayoutSeen string
+	rowExtra      map[int64]store.RowExtra
+	prog          progressState
+	heat          heatState
+	ess           essState
+	dupSeq        uint64
+	dupFindFn     func(int) ([][]int64, error)
+	dupOf         map[int64][]int64
+	dupAdhoc      []int64
+	merge         mergeState
+	dupNoSelect   bool
+	sort          string
+	desc          bool
+	subSort       string
 
-	rows       ui.OutlineState[int64]
 	row        int
 	sel        int
-	selID      int64
 	selDirty   bool
 	focusKid   int64
-	detail     *store.Detail
 	ned        *noteEditor
 	tabPainted bool
 	nhub       *noteHub
@@ -120,8 +111,6 @@ type App struct {
 	hub        notesHubState
 	mx         matrixState
 
-	navTree    ui.OutlineState[string]
-	navFocus   ui.Handle
 	navRow     int
 	navLib     []string
 	navSubs    map[string][]string
@@ -130,21 +119,12 @@ type App struct {
 	fileMen    *fileMenuRefs
 	editMen    *editMenuRefs
 
-	nav     string
-	sideW   float32
-	detailW float32
-	layout  layoutState
-	vopts   viewOptions
+	layout layoutState
+	vopts  viewOptions
 
-	query   string
-	input   ui.Handle
-	hits    []store.Hit
-	hitSel  int
-	hitList ui.ListState
-
-	cmdQuery string
-	cmdSel   int
-	cmdList  ui.ListState
+	hits   []store.Hit
+	hitSel int
+	cmdSel int
 
 	plugins   *plugin.Host
 	xpi       *xpi.Manager
@@ -166,6 +146,8 @@ type App struct {
 	inputFocused bool
 	mu           sync.Mutex
 	status       string
+	sigOnce      sync.Once
+	sigs         *appSignals
 
 	partsStarted    bool
 	repoMu          sync.Mutex
@@ -185,7 +167,6 @@ type App struct {
 	opsReg          *ops.Registry
 	ctrl            *control.Server
 	word            wordHost
-	connMsg         string
 	settingsWin     *mygo.Window
 	setStyle        string
 	styles          []string
@@ -233,7 +214,7 @@ func Run(dir string) {
 	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(50)
 	}
-	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", nav: "lib", sel: -1, row: -1, hitSel: -1, cmdSel: -1, sideW: sidebarDefaultW, detailW: 380, ocrJobs: map[string]*ocrJob{}, pdf2zhJobs: map[string]*pdf2zhJob{}}
+	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, ocrJobs: map[string]*ocrJob{}, pdf2zhJobs: map[string]*pdf2zhJob{}}
 	a.openSettingsFn = a.openSettings
 	if !a.acquireSingleInstance() {
 		return
@@ -484,9 +465,13 @@ func (a *App) load() {
 		a.setStatus(err.Error())
 		return
 	}
-	a.colls = colls
-	a.tags, _ = a.st.ListTags()
-	a.cAll, a.cTrash, a.cUnfiled, _ = a.st.Counts()
+	sg := a.sig()
+	sg.colls.Set(colls)
+	tags, _ := a.st.ListTags()
+	sg.tags.Set(tags)
+	counts := sg.counts.Peek()
+	counts.all, counts.trash, counts.unfiled, _ = a.st.Counts()
+	sg.counts.Set(counts)
 	a.refreshDupCount()
 	a.loadColumns()
 	a.backfillProgress()
@@ -500,7 +485,6 @@ func (a *App) load() {
 	a.loadPaneSections()
 	a.loadSort()
 	a.loadChildren()
-	a.navTree.Open.Add("lib")
 	a.loadSearch()
 	a.reloadTerms()
 	a.selectScope("lib", store.CollAll, tr(libName))
@@ -509,7 +493,7 @@ func (a *App) load() {
 }
 
 func (a *App) selectScope(kind string, id int64, name string) {
-	a.cur = scope{kind: kind, id: id, name: name}
+	a.sig().cur.Set(scope{kind: kind, id: id, name: name})
 	a.clearFilter()
 	a.reload()
 }
@@ -519,14 +503,15 @@ func (a *App) reload() {
 	var rows []store.Row
 	var err error
 	a.srch.scopeMatch = nil
-	if a.cur.kind == "tag" {
-		rows, err = a.st.ItemsByTag(a.cur.name, 0)
-	} else if a.cur.kind == "search" {
+	cur := a.sig().cur.Peek()
+	if cur.kind == "tag" {
+		rows, err = a.st.ItemsByTag(cur.name, 0)
+	} else if cur.kind == "search" {
 		rows, err = a.savedSearchRows()
-	} else if a.cur.kind == "coll" && a.vopts.recursive {
-		rows, err = a.st.ListItemsRecursive(a.cur.id, a.sort, a.desc, 0)
+	} else if cur.kind == "coll" && a.vopts.recursive {
+		rows, err = a.st.ListItemsRecursive(cur.id, a.sort, a.desc, 0)
 	} else {
-		rows, err = a.st.ListItems(a.cur.id, a.sort, a.desc, 0)
+		rows, err = a.st.ListItems(cur.id, a.sort, a.desc, 0)
 	}
 	if err != nil {
 		a.setStatus(err.Error())
@@ -547,7 +532,7 @@ func (a *App) reload() {
 		a.sortRows(rows)
 	}
 	a.setItems(rows)
-	a.query = ""
+	a.sig().query.Set("")
 	a.clearSelection()
 	if a.isDuplicates() {
 		a.merge = mergeState{}
@@ -559,33 +544,34 @@ func (a *App) reload() {
 	a.runFilter()
 }
 
-func (a *App) setStatus(s string) {
+func (a *App) setStatus(msg string) {
 	a.mu.Lock()
-	a.status = s
+	a.status = msg
 	a.mu.Unlock()
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.syncUI(func() { a.sig().status.Set(msg) })
 }
 
 func (a *App) selectItem(idx int) {
-	if idx < 0 || idx >= len(a.items) {
+	sg := a.sig()
+	items := sg.items.Peek()
+	if idx < 0 || idx >= len(items) {
 		return
 	}
+	id := items[idx].ID
 	a.sel = idx
-	a.selID = a.items[idx].ID
+	sg.selID.Set(id)
 	a.selDirty = true
-	a.previewWant(a.selID)
+	a.previewWant(id)
 	a.focusKid = 0
-	if a.detail != nil && a.detail.ID == a.selID {
+	if d := sg.detail.Peek(); d != nil && d.ID == id {
 		return
 	}
-	d, err := a.st.Detail(a.selID)
+	d, err := a.st.Detail(id)
 	if err != nil {
 		a.setStatus(err.Error())
 		return
 	}
-	a.detail = d
+	sg.detail.Set(d)
 	a.loadBacklinks(d.ID)
 	if a.plugins != nil {
 		a.plugins.Emit("itemSelected", map[string]any{"id": d.ID, "key": d.Key, "title": d.Title})
@@ -657,7 +643,7 @@ func (a *App) shots(dir string) {
 	time.Sleep(2500 * time.Millisecond)
 	a.paintShot(filepath.Join(dir, "main.png"))
 	a.win.Update(func() {
-		if len(a.items) > 1 {
+		if len(a.sig().items.Peek()) > 1 {
 			a.selectItem(1)
 		}
 	})
@@ -665,7 +651,7 @@ func (a *App) shots(dir string) {
 	a.paintShot(filepath.Join(dir, "detail.png"))
 	a.win.Update(func() {
 		a.togglePanel()
-		a.query = "a"
+		a.sig().query.Set("a")
 		a.runSearch()
 	})
 	time.Sleep(1500 * time.Millisecond)

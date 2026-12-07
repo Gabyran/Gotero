@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/store"
 )
@@ -122,89 +121,51 @@ func (a *App) applyLanguage() {
 	a.refreshTrayMenu()
 	if a.settingsWin != nil {
 		a.settingsWin.SetTitle(tr("gotero 设置"))
-		a.settingsWin.Invalidate()
 	}
 	if a.aboutWin != nil {
 		a.aboutWin.SetTitle(tr("关于 gotero"))
-		a.aboutWin.Invalidate()
 	}
 	if a.plugWin != nil {
 		a.plugWin.SetTitle(tr("插件"))
-		a.plugWin.Invalidate()
 	}
 	if a.addWin != nil {
 		a.addWin.SetTitle(tr("通过标识符添加"))
-		a.addWin.Invalidate()
 	}
 	if w := a.debugWindow(); w != nil {
 		w.SetTitle(tr("调试输出"))
-		w.Invalidate()
 	}
 	if a.srch.advWin != nil {
 		a.srch.advWin.SetTitle(tr("高级搜索"))
-		a.srch.advWin.Invalidate()
 	}
 	if a.hub.win != nil {
 		a.hub.win.SetTitle(tr("笔记与批注"))
-		a.hub.win.Invalidate()
 	}
 	if a.vocab.win != nil {
 		a.vocab.win.SetTitle(tr("生词本"))
-		a.vocab.win.Invalidate()
 	}
 	if a.mx.win != nil {
 		a.mx.win.SetTitle(tr("文献矩阵"))
-		a.mx.win.Invalidate()
 	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(a.sig().langRev)
 }
 
 func (a *App) refreshBuiltinScopeName() {
-	if a.cur.kind != "lib" {
+	sg := a.sig()
+	cur := sg.cur.Peek()
+	if cur.kind != "lib" {
 		return
 	}
-	switch a.cur.id {
+	switch cur.id {
 	case store.CollAll:
-		a.cur.name = tr(libName)
+		cur.name = tr(libName)
 	case store.CollDuplicates:
-		a.cur.name = tr(dupName)
+		cur.name = tr(dupName)
 	case store.CollUnfiled:
-		a.cur.name = tr(unfiledName)
+		cur.name = tr(unfiledName)
 	case store.CollTrash:
-		a.cur.name = tr(trashName)
+		cur.name = tr(trashName)
+	default:
+		return
 	}
-}
-
-func (a *App) settingsLanguage(c *ui.Context) {
-	opts := uiLanguageOptions()
-	cur := a.uiLanguagePref()
-	labels := make([]string, 0, len(opts))
-	shown := ""
-	for _, opt := range opts {
-		labels = append(labels, opt.label)
-		if opt.code == cur {
-			shown = opt.label
-		}
-	}
-	if shown == "" && len(labels) > 0 {
-		shown = labels[0]
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.settingsLabel(c, tr("语言："))
-		if marginSelect(c.Key("settings.language"), &shown, labels).FontSize(settingsTextSize).Width(180).Label(tr("界面语言")).Changed() {
-			for _, opt := range opts {
-				if opt.label == shown {
-					if err := a.setUILanguage(opt.code); err != nil {
-						a.setStatus(err.Error())
-					}
-					break
-				}
-			}
-		}
-		if cur == i18n.Auto {
-			a.settingsHint(c, trf("当前：%s", uiLocaleDisplayName(i18n.Current())))
-		}
-	})
+	sg.cur.Set(cur)
 }

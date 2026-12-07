@@ -1,3 +1,5 @@
+//go:build mygo_v0_pending
+
 package app
 
 func (a *App) exportMenuItem(ids []int64) (string, bool, bool) {

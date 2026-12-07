@@ -143,16 +143,16 @@ func (a *App) startConnector() {
 	}
 	a.conn = srv
 	if err := srv.Start(); err != nil {
+		msg := "未启动：" + err.Error()
 		if connector.IsPortInUse(err) {
-			a.connMsg = fmt.Sprintf("未启动：端口 %d 已被占用（可能已打开 Zotero），浏览器扩展请求会发给该进程", connector.DefaultPort)
-		} else {
-			a.connMsg = "未启动：" + err.Error()
+			msg = fmt.Sprintf("未启动：端口 %d 已被占用（可能已打开 Zotero），浏览器扩展请求会发给该进程", connector.DefaultPort)
 		}
-		log.Print(a.connMsg)
-		a.setStatus(a.connMsg)
+		log.Print(msg)
+		a.setConnMsg(msg)
+		a.setStatus(msg)
 		return
 	}
-	a.connMsg = "已监听 http://" + srv.Addr()
+	a.setConnMsg("已监听 http://" + srv.Addr())
 }
 
 func (a *App) stopParts() {
@@ -242,3 +242,7 @@ var _ = store.CollAll
 var _ = sync.DefaultBaseURL
 
 func (a *App) ctx() context.Context { return context.Background() }
+
+func (a *App) setConnMsg(msg string) {
+	a.syncUI(func() { a.sig().connMsg.Set(msg) })
+}

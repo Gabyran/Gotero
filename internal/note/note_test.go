@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
 
@@ -86,7 +85,7 @@ func TestRichTablesColorsHRTasksEditable(t *testing.T) {
 		},
 		{
 			name: "body-only Zotero table with border and collapse style",
-			in: `<div data-schema-version="9"><table border="1" style="border-collapse: collapse; width: 100%;"><tbody><tr><td style="width: 30%;">项目</td><td style="width: 70%;">值</td></tr></tbody></table></div>`,
+			in:   `<div data-schema-version="9"><table border="1" style="border-collapse: collapse; width: 100%;"><tbody><tr><td style="width: 30%;">项目</td><td style="width: 70%;">值</td></tr></tbody></table></div>`,
 			want: []string{"<table>", "<tbody>", "<td>项目</td>", "<td>值</td>"},
 		},
 		{
@@ -150,7 +149,7 @@ func TestNewAndEmptyNotes(t *testing.T) {
 	}
 	got := n.HTML(richtext.TextOf(
 		richtext.Paragraph{Style: richtext.ParagraphStyle{Heading: 2}, Runs: []richtext.Run{{Text: "读书笔记"}}},
-		richtext.Paragraph{Style: richtext.ParagraphStyle{Align: ui.End}, Runs: []richtext.Run{{Text: "e\u0301"}}},
+		richtext.Paragraph{Style: richtext.ParagraphStyle{Align: richtext.AlignEnd}, Runs: []richtext.Run{{Text: "e\u0301"}}},
 	))
 	want := `<div data-schema-version="9"><h2>读书笔记</h2>` + "\n" + `<p style="text-align: right">é</p>` + "\n</div>"
 	if got != want {

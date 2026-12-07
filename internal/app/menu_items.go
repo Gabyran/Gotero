@@ -1,3 +1,5 @@
+//go:build mygo_v0_pending
+
 package app
 
 import "github.com/egoist/mygo"
