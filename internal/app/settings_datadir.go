@@ -146,7 +146,8 @@ func (a *App) switchDataDir(dir string, migrate bool) {
 
 func (a *App) dataDirRestartText() string {
 	if a.set.dataDirMigrate {
-		return trf("gotero 必须重启才能使变更生效。重启时会把数据目录复制到 %s。", a.set.dataDirPending)
+		home, _ := os.UserHomeDir()
+		return trf("gotero 必须重启才能使变更生效。重启时会把数据目录复制到 %s。", displayDataDirPath(a.set.dataDirPending, home))
 	}
 	return tr("gotero 必须重启才能使变更生效。")
 }
@@ -161,7 +162,7 @@ func (a *App) settingsDataDirRow(c *ui.Context, keyPrefix string, showHint bool)
 		dataDesc += " · " + tr("存放文库数据库、PDF 附件与本地模型")
 	}
 	if a.set.dataDirPending != "" {
-		dataDesc += "\n" + trf("重启 gotero 后会把数据目录复制到 %s", a.set.dataDirPending)
+		dataDesc += "\n" + trf("重启 gotero 后会把数据目录复制到 %s", displayDataDirPath(a.set.dataDirPending, home))
 	}
 	a.settingsRow(c, tr("数据目录"), dataDesc, func() {
 		if ui.Button(c.Key(keyPrefix+".revealDataDir"), revealLabel()).Clicked() {
@@ -189,7 +190,7 @@ func (a *App) settingsDataDirRow(c *ui.Context, keyPrefix string, showHint bool)
 
 func (a *App) settingsDataDirDialogs(c *ui.Context) {
 	if marginAlert(c, &a.set.dataDirRootAsk, tr("不能使用磁盘根目录"),
-		trf("不能直接将数据存放在磁盘根目录 %s，是否改用子文件夹 %s？", a.set.dataDirRootRaw, a.set.dataDirRootSuggested),
+		trf("不能直接存放在磁盘根目录 %s，是否改用 %s？", a.set.dataDirRootRaw, a.set.dataDirRootSuggested),
 		tr("取消"), trf("使用 %s", datadir.DefaultName)) == 1 {
 		a.applyPickedDataDir(a.set.dataDirRootSuggested)
 	}

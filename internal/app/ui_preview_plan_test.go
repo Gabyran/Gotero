@@ -152,7 +152,17 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	rec.director = plan.Director
 	rec.planTitle = plan.Title
 
+	previewHome := t.TempDir()
+	t.Setenv("HOME", previewHome)
 	a, attID := previewFixtureApp(t)
+	previewDataDir := filepath.Join(previewHome, "Gotero")
+	if err := os.MkdirAll(previewDataDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(a.dir, "storage")); err == nil {
+		_ = os.Rename(filepath.Join(a.dir, "storage"), filepath.Join(previewDataDir, "storage"))
+	}
+	a.dir = previewDataDir
 	stopCapture := setupPreviewSettingsFixtures(t, a)
 	t.Cleanup(stopCapture)
 
@@ -292,7 +302,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				mainOverlay = "migrate"
 				a.mig.step = migStepPreview
 				a.mig.online = false
-				a.mig.sel = filepath.Join(t.TempDir(), "Zotero")
+				a.mig.sel = filepath.Join(previewHome, "Zotero")
 				a.mig.probing = false
 				a.mig.probeErr = ""
 				a.mig.probe = importer.Summary{
@@ -306,7 +316,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				a.mig.targetDir = ""
 				a.mig.targetNote = ""
 				a.mig.targetErr = ""
-				customMigDir := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
+				customMigDir := filepath.Join(previewHome, "Documents", "Gotero")
 				if err := os.MkdirAll(customMigDir, 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -433,7 +443,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						root := string(filepath.Separator)
 						a.set.pickDataDir = func() (string, error) { return root, nil }
 					case "nonempty":
-						nonempty := filepath.Join(t.TempDir(), "MyDocuments")
+						nonempty := filepath.Join(previewHome, "Downloads")
 						if err := os.MkdirAll(nonempty, 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -442,7 +452,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						}
 						a.set.pickDataDir = func() (string, error) { return nonempty, nil }
 					case "existing_library":
-						libDir := filepath.Join(t.TempDir(), "D-Drive", "ExistingGotero")
+						libDir := filepath.Join(previewHome, "Documents", "Gotero-Archive")
 						if err := os.MkdirAll(libDir, 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -458,7 +468,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						a.dirFixed = false
 					default:
 						a.dirFixed = false
-						picked := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
+						picked := filepath.Join(previewHome, "Documents", "Gotero")
 						if err := os.MkdirAll(picked, 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -471,7 +481,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				case "prepare_migrate_target":
 					switch strings.ToLower(strings.TrimSpace(st.Target)) {
 					case "nonempty":
-						nonempty := filepath.Join(t.TempDir(), "MyDocuments")
+						nonempty := filepath.Join(previewHome, "Downloads")
 						if err := os.MkdirAll(nonempty, 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -480,7 +490,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						}
 						a.mig.pickTargetDir = func() (string, error) { return nonempty, nil }
 					case "existing_library":
-						libDir := filepath.Join(t.TempDir(), "D-Drive", "ExistingGotero")
+						libDir := filepath.Join(previewHome, "Documents", "Gotero-Archive")
 						if err := os.MkdirAll(libDir, 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -497,13 +507,13 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						a.mig.targetDir = ""
 						a.mig.targetNote = ""
 						a.mig.targetErr = ""
-						onlineDir := filepath.Join(t.TempDir(), "D-Drive", "Gotero-Online")
+						onlineDir := filepath.Join(previewHome, "Documents", "Gotero-Online")
 						if err := os.MkdirAll(onlineDir, 0o755); err != nil {
 							t.Fatal(err)
 						}
 						a.mig.pickTargetDir = func() (string, error) { return onlineDir, nil }
 					default:
-						emptyDir := filepath.Join(t.TempDir(), "D-Drive", "Gotero")
+						emptyDir := filepath.Join(previewHome, "Documents", "Gotero")
 						if err := os.MkdirAll(emptyDir, 0o755); err != nil {
 							t.Fatal(err)
 						}

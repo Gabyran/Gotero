@@ -700,8 +700,9 @@ func (a *App) migrateSourceView(c *ui.Context) {
 
 func (a *App) migratePreviewView(c *ui.Context) {
 	t := c.Theme()
+	home, _ := os.UserHomeDir()
 	ui.Text(c, tr("找到你的 Zotero 文库")).FontSize(13).Bold()
-	ui.Text(c, a.mig.sel).FontSize(11).TextColor(t.TextMuted).SingleLine()
+	ui.Text(c, displayDataDirPath(a.mig.sel, home)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 	switch {
 	case a.mig.probing:
 		ui.Progress(c, -1).Label(tr("正在读取"))
@@ -784,6 +785,7 @@ func (a *App) migrateTargetRow(c *ui.Context, scope string) {
 
 func (a *App) migrateConfirmView(c *ui.Context) {
 	t := c.Theme()
+	home, _ := os.UserHomeDir()
 	target := a.migTargetDir()
 	switching := a.migUsingCustomTarget()
 	ui.Text(c, tr("确认迁移")).FontSize(13).Bold()
@@ -797,7 +799,7 @@ func (a *App) migrateConfirmView(c *ui.Context) {
 				ui.Text(c, tr("若当前文库已有设置与插件，迁移时会自动保留（旧文库也会留一份备份）。")).FontSize(12)
 			}
 			ui.Text(c, trf("旧数据保留在 %s.before-migration-<时间>（在所在文件夹里）。", filepath.Base(target))).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, filepath.Dir(target)).FontSize(11).TextColor(t.TextMuted).SingleLine().Selectable()
+			ui.Text(c, displayDataDirPath(filepath.Dir(target), home)).FontSize(11).TextColor(t.TextMuted).SingleLine().Selectable()
 			if !a.mig.online && a.mig.profile.HasRelayData() {
 				a.migrateProfileRelaySection(c, "confirm")
 			}
