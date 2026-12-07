@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -7,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 )
 
@@ -35,12 +32,12 @@ func collItem(t *testing.T, a *App, title string, coll int64) int64 {
 }
 
 func TestNavCollectionBibUsesTopLevelItems(t *testing.T) {
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
 	}
-	cid := addColl(t, a, "COLLBIB01", "Poesía")
-	other := addColl(t, a, "COLLBIB02", "Otra")
+	cid := putColl(t, a, "COLLBIB01", "Poesía")
+	other := putColl(t, a, "COLLBIB02", "Otra")
 	first := collItem(t, a, "Primera obra", cid)
 	second := collItem(t, a, "Segunda obra", other)
 	sub, err := a.st.CreateCollection("Subcolección", cid)
@@ -53,15 +50,18 @@ func TestNavCollectionBibUsesTopLevelItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refreshLibrary(0)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	if err := tt.Click("Otra"); err != nil {
 		t.Fatal(err, tt.Texts())
 	}
 	if err := tt.RightClick("Poesía"); err != nil {
 		t.Fatal(err, tt.Texts())
 	}
-	if err := choosePopover(tt, "创建参考文献表…"); err != nil {
+	if err := pickMenu(tt, "创建参考文献表…"); err != nil {
 		t.Fatal(err, tt.Texts())
+	}
+	if !a.bib.open {
+		needsWP(t, "WP-4b", "openCreateBib")
 	}
 	got := slices.Clone(a.bib.ids)
 	slices.Sort(got)

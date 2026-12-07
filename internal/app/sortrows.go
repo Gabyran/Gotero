@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -169,8 +167,7 @@ func (a *App) loadSort() {
 		}
 	}
 	a.sort, a.desc = col, desc
-	a.sortBy = ui.SortOrder{Column: col, Descending: desc}
-	a.sortSeen = a.sortBy
+	a.setSortOrder(ui.SortOrder{Column: col, Descending: desc})
 	if col == "title" && !desc && raw == "" {
 		a.sortPrefSeen = ""
 	} else {

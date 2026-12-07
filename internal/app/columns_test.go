@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,8 +8,8 @@ import (
 )
 
 func rowTitles(a *App) []string {
-	out := make([]string, len(a.items))
-	for i, r := range a.items {
+	out := make([]string, len(a.sig().items.Peek()))
+	for i, r := range a.sig().items.Peek() {
 		out[i] = r.Title
 	}
 	return out

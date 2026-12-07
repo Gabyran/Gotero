@@ -1,14 +1,11 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
-	"fmt"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) progressCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
+func (a *App) progressCell(t *ui.Theme, id int64, _ bool) {
 	e := a.progressOf(id)
 	if e.Pct <= 0 {
 		return
@@ -18,30 +15,31 @@ func (a *App) progressCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 		fill = t.Success
 	}
 	hint := progressHint(e)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Tooltip(hint).Label(tr("阅读进度 ") + hint).Children(func() {
-		bar := ui.Box(c).Width(progressBarWidth).Height(progressBarHeight).
-			Radius(progressBarHeight / 2).Background(track).Shrink(0)
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Tooltip(hint).Label(tr("阅读进度 ") + hint).Children(func() {
+		bar := ui.Box().Style(s.Width(progressBarWidth), s.Height(progressBarHeight), s.Radius(progressBarHeight/2), s.Background(track), s.NoShrink(true))
 		bar.Children(func() {
-			ui.Box(c).Absolute().Left(0).Top(0).Height(progressBarHeight).
-				Radius(progressBarHeight / 2).WidthPercent(float32(e.Pct)).Background(fill)
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Height(progressBarHeight), s.Radius(progressBarHeight/2),
+				s.Width(s.Percent(float32(e.Pct))), s.Background(fill))
 		})
-		ui.Text(c, fmt.Sprintf("%d%%", e.Pct)).FontSize(10).FontFeatures("tnum").TextColor(num).Shrink(0).SingleLine()
+		ui.Textf("%d%%", e.Pct).Style(s.FontSize(10), s.FontFeatures("tnum"), s.TextColor(num), s.NoShrink(true), s.SingleLine(true))
 	})
 }
 
-func (a *App) progressStrip(c *ui.Context, pct int, color, track ui.Color) {
-	strip := ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(progressTitleHeight)
-	if track != ui.Transparent {
-		strip.Background(track)
+func (a *App) progressStrip(pct int, color, track s.Color) {
+	strip := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(progressTitleHeight))
+	if track != s.Transparent {
+		strip.Style(s.Background(track))
 	}
-	width := strip.Bounds().W * float32(clampInt(pct, 0, 100)) / 100
-	if width <= 0 {
+	pct = clampInt(pct, 0, 100)
+	if pct <= 0 {
 		return
 	}
-	ui.Box(c).Absolute().Left(0).Bottom(0).Height(progressTitleHeight).Width(width).Background(color)
+	strip.Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Height(progressTitleHeight), s.Width(s.Percent(float32(pct))), s.Background(color))
+	})
 }
 
-func (a *App) titleText(c *ui.Context, t *ui.Theme, id int64, title string, color ui.Color, _ bool) {
+func (a *App) titleText(t *ui.Theme, id int64, title string, color s.Color, _ bool) {
 	e := a.progressOf(id)
 	hint := ""
 	if heat := a.heatOf(id); heat.Secs > 0 {
@@ -50,7 +48,7 @@ func (a *App) titleText(c *ui.Context, t *ui.Theme, id int64, title string, colo
 		}
 	}
 	if !a.progressTitleEnabled() || e.Pct <= 0 {
-		txt := ui.Text(c, title).TextColor(color).SingleLine()
+		txt := ui.Text(title).Style(s.TextColor(color), s.SingleLine(true))
 		if hint != "" {
 			txt.Tooltip(hint)
 		}
@@ -60,17 +58,17 @@ func (a *App) titleText(c *ui.Context, t *ui.Theme, id int64, title string, colo
 	if e.Pct >= 100 {
 		fill = t.Success
 	}
-	ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Justify(ui.Center).Tooltip(hint).Children(func() {
-		txt := ui.Text(c, title).TextColor(color).SingleLine()
-		width := txt.Bounds().W * float32(e.Pct) / 100
-		if width <= 0 {
-			return
-		}
-		ui.Box(c).Height(progressTitleHeight).Width(width).Background(fill)
+	col := ui.Column().Style(s.Shrink(1), s.MinWidth(0), s.Justify(s.Center))
+	if hint != "" {
+		col.Tooltip(hint)
+	}
+	col.Children(func() {
+		ui.Text(title).Style(s.TextColor(color), s.SingleLine(true))
+		ui.Box().Style(s.Height(progressTitleHeight), s.Width(s.Percent(float32(clampInt(e.Pct, 0, 100)))), s.Background(fill))
 	})
 }
 
-func (a *App) tabProgressLine(c *ui.Context, t *ui.Theme, id int64) {
+func (a *App) tabProgressLine(t *ui.Theme, id int64) {
 	e, ok := a.tabProgress(id)
 	if !ok {
 		return
@@ -79,5 +77,5 @@ func (a *App) tabProgressLine(c *ui.Context, t *ui.Theme, id int64) {
 	if e.Pct >= 100 {
 		color = t.Success
 	}
-	a.progressStrip(c, e.Pct, color, ui.Transparent)
+	a.progressStrip(e.Pct, color, s.Transparent)
 }

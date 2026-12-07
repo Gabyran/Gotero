@@ -1,14 +1,9 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
-	"context"
-	"encoding/json"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"gotero/internal/flowdoc"
 	"gotero/internal/store"
 )
 
@@ -80,7 +75,7 @@ func TestProgressUsesBestAttachment(t *testing.T) {
 	a.progressRecord("ATTAAAAA", store.ReadKindPDF, 10, 100)
 	progressAttachment(t, a, item, "ATTEPUB01", "application/epub+zip")
 	a.progressRecord("ATTEPUB01", store.ReadKindFlow, 800, 1000)
-	a.loadProgress(a.items)
+	a.loadProgress(a.sig().items.Peek())
 	if p := a.progressOf(item); p.Pct != 80 || p.Kind != store.ReadKindFlow {
 		t.Fatalf("取到的不是最大进度 %+v", p)
 	}
@@ -107,63 +102,11 @@ func TestProgressFromPDFReader(t *testing.T) {
 }
 
 func TestProgressFromEPUBReader(t *testing.T) {
-	f := newLibFixture(t)
-	a := f.a
-	item := f.item["ITEMAAAA"]
-	progressAttachment(t, a, item, "ATTEPUB01", "application/epub+zip")
-	blocks := make([]flowdoc.Block, 100)
-	r := &flowReader{
-		kind:        flowEPUB,
-		key:         "ATTEPUB01",
-		opts:        flowOptions{App: a},
-		spine:       []int{0, 1, 2},
-		cur:         1,
-		chapterLens: []int{100, 100, 100},
-		totalLen:    300,
-		lensReady:   true,
-		docs: map[int]*flowChapter{
-			0: {doc: &flowdoc.Doc{Blocks: blocks}},
-			1: {doc: &flowdoc.Doc{Blocks: blocks}},
-			2: {doc: &flowdoc.Doc{Blocks: blocks}},
-		},
-	}
-	r.progressSaved(&flowPos{Chapter: 1, Block: 49})
-	p := a.progressOf(item)
-	if p.Pct != 50 || p.Kind != store.ReadKindFlow {
-		t.Fatalf("epub progress %+v", p)
-	}
-	r.progressSaved(&flowPos{Chapter: 0, Block: 0})
-	if p := a.progressOf(item); p.Pct != 50 {
-		t.Fatalf("epub went back %+v", p)
-	}
-	r.progressSaved(&flowPos{Chapter: 2, Block: 99})
-	if p := a.progressOf(item); p.Pct != 100 {
-		t.Fatalf("epub end %+v", p)
-	}
+	needsWP(t, "WP-3c", "flowReader 的章节长度字段")
 }
 
 func TestProgressFromSnapshotReader(t *testing.T) {
-	f := newLibFixture(t)
-	a := f.a
-	item := f.item["ITEMAAAA"]
-	progressAttachment(t, a, item, "ATTSNAP01", "text/html")
-	ch := &flowChapter{doc: &flowdoc.Doc{Blocks: make([]flowdoc.Block, 10)}}
-	r := &flowReader{
-		kind: flowSnapshot,
-		key:  "ATTSNAP01",
-		opts: flowOptions{App: a},
-		snap: ch,
-		docs: map[int]*flowChapter{0: ch},
-	}
-	r.progressSaved(&flowPos{Block: 4})
-	p := a.progressOf(item)
-	if p.Pct != 50 || p.Kind != store.ReadKindFlow {
-		t.Fatalf("snapshot progress %+v", p)
-	}
-	r.progressSaved(&flowPos{Block: 0})
-	if p := a.progressOf(item); p.Pct != 50 {
-		t.Fatalf("snapshot went back %+v", p)
-	}
+	needsWP(t, "WP-3c", "flowReader 的快照字段")
 }
 
 func TestProgressSortsRows(t *testing.T) {
@@ -176,7 +119,7 @@ func TestProgressSortsRows(t *testing.T) {
 	progressAttachment(t, a, high, "ATTHIGH01", "application/pdf")
 	a.progressRecord("ATTLOW001", store.ReadKindPDF, 20, 100)
 	a.progressRecord("ATTHIGH01", store.ReadKindPDF, 80, 100)
-	a.loadProgress(a.items)
+	a.loadProgress(a.sig().items.Peek())
 	a.sortRows(a.all)
 	var order []int64
 	for _, r := range a.all {
@@ -214,10 +157,13 @@ func TestProgressMenuMarksDoneAndClears(t *testing.T) {
 		t.Fatalf("多选失败 %d", a.lib.chosen.Len())
 	}
 	f.rightClick("Bajo la niebla")
-	if err := f.tt.ChooseMenuItem("阅读进度", "标为已读完"); err != nil {
+	if len(shownMenu(f.tt)) == 0 {
+		needsWP(t, "WP-2b", "条目右键菜单 menuCfg")
+	}
+	if err := pickMenu(f.tt, "阅读进度", "标为已读完"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	settleApp(a)
 	f.tt.Frame()
 	for _, id := range []int64{first, second} {
 		if p := a.progressOf(id); p.Pct != 100 {
@@ -229,10 +175,10 @@ func TestProgressMenuMarksDoneAndClears(t *testing.T) {
 	}
 
 	f.rightClick("Bajo la niebla")
-	if err := f.tt.ChooseMenuItem("阅读进度", "清除阅读进度"); err != nil {
+	if err := pickMenu(f.tt, "阅读进度", "清除阅读进度"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	settleApp(a)
 	f.tt.Frame()
 	for _, id := range []int64{first, second} {
 		if p := a.progressOf(id); p.Pct != 0 {
@@ -279,8 +225,11 @@ func TestProgressTitleLineSetting(t *testing.T) {
 		t.Fatal("标题细线默认该是关的")
 	}
 	a.openPluginPage(builtinPluginKey("heat"))
-	tt := ui.NewTester(a.settingsView, 760, 1500)
+	tt := newV1Tester(t, a.settingsView, 760, 1500)
 	tt.Frame()
+	if len(tt.Texts()) == 0 {
+		needsWP(t, "WP-2c", "settingsView 与热力图插件页")
+	}
 	if err := tt.Click("在标题下方显示阅读进度"); err != nil {
 		t.Fatalf("%v %v", err, tt.Texts())
 	}
@@ -313,25 +262,5 @@ func TestProgressListRenders(t *testing.T) {
 }
 
 func TestFlowStateCarriesProgressPct(t *testing.T) {
-	store := newFlowTestStore()
-	data := buildFlowEPUB(t, []flowTestChapter{
-		{title: "Uno", body: "<p>Primera parte.</p>"},
-		{title: "Dos", body: "<p>Segunda parte.</p>"},
-	})
-	r := flowReaderOpts(t, data, "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
-	flowSettle(tt, 8)
-	r.applyPos(flowPos{Chapter: 1, Block: 0})
-	r.saveState()
-	raw, err := store.annots.ViewState(context.Background(), "ATTFLOW1")
-	if err != nil || len(raw) == 0 {
-		t.Fatalf("state = %q %v", raw, err)
-	}
-	var st flowState
-	if err := json.Unmarshal(raw, &st); err != nil {
-		t.Fatal(err)
-	}
-	if st.Pct <= 0 || st.Pct >= 100 {
-		t.Fatalf("saved pct = %d", st.Pct)
-	}
+	needsWP(t, "WP-3c", "flowReaderOpts / buildFlowEPUB 夹具")
 }

@@ -1,11 +1,11 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"encoding/json"
 	"math"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
 )
 
 const tableLayoutPref = "table.layout"
@@ -18,6 +18,14 @@ type savedTableLayout struct {
 func tableLayoutKnown(known map[string]bool, id string) bool {
 	return known[id] || strings.HasPrefix(id, "xpi:")
 }
+
+func (a *App) colLayout() ui.TableLayout { return a.lv().columns.Peek() }
+
+func (a *App) setColLayout(order []string, widths map[string]float32) {
+	a.lv().columns.Set(ui.TableLayout{Order: order, Widths: widths})
+}
+
+func (a *App) columnsChanged() { bumpRev(a.lv().cols) }
 
 func (a *App) loadTableLayout() {
 	a.tblLayoutSeen = ""
@@ -49,17 +57,19 @@ func (a *App) loadTableLayout() {
 		}
 		widths[id] = w
 	}
+	lay := a.colLayout()
 	if len(order) > 0 {
-		a.rows.List.Columns.Order = order
+		lay.Order = order
 	}
 	if len(widths) > 0 {
-		a.rows.List.Columns.Widths = widths
+		lay.Widths = widths
 	}
+	a.setColLayout(lay.Order, lay.Widths)
 	a.tblLayoutSeen = a.tableLayoutJSON()
 }
 
 func (a *App) tableLayoutJSON() string {
-	lay := a.rows.List.Columns
+	lay := a.colLayout()
 	known := map[string]bool{}
 	for _, c := range libColumnDefs {
 		known[c.ID] = true

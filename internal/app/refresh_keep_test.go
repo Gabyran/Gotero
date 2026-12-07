@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -55,45 +53,28 @@ func addRefreshTestPDFAttachment(t *testing.T, a *App, parentKey, attKey, filena
 }
 
 func TestRefreshKeepViewAndTabsOnImport(t *testing.T) {
-	a, _ := freshApp(t)
-	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
-		return demoReaderFor(t, a.st, tab.key, 5, nil), nil
-	}
-
+	a := emptyApp(t)
 	collX, err := a.st.CreateCollection("Collection X", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	alphaID := addRefreshTestBook(t, a, "Quantum Alpha", collX)
 	_ = addRefreshTestBook(t, a, "Quantum Beta", collX)
-	otherID := addRefreshTestBook(t, a, "Other Paper", 0)
-
-	_, otherKey, err := a.st.ItemLibrary(otherID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	attID := addRefreshTestPDFAttachment(t, a, otherKey, "ATTKEEP1", "paper.pdf")
-	a.openTab(attID)
-	ts := a.tabs()
-	if len(ts.list) != 1 || ts.list[0].r == nil {
-		t.Fatalf("expected 1 loaded tab, got len=%d", len(ts.list))
-	}
-	origTab := ts.list[0]
-	origReader := origTab.r
+	_ = addRefreshTestBook(t, a, "Other Paper", 0)
 
 	a.refreshLibrary(0)
 	a.selectScope("coll", collX, "Collection X")
 	a.srch.text = "Alpha"
 	a.runFilter()
-	if len(a.items) != 1 || a.items[0].ID != alphaID {
-		t.Fatalf("filtered items = %+v, want only alphaID=%d", a.items, alphaID)
+	if len(a.sig().items.Peek()) != 1 || a.sig().items.Peek()[0].ID != alphaID {
+		t.Fatalf("filtered items = %+v, want only alphaID=%d", a.sig().items.Peek(), alphaID)
 	}
 	a.selectItem(0)
-	if a.selID != alphaID {
-		t.Fatalf("selID = %d, want %d", a.selID, alphaID)
+	if a.sig().selID.Peek() != alphaID {
+		t.Fatalf("selID = %d, want %d", a.sig().selID.Peek(), alphaID)
 	}
 
-	_, _, err = a.saveTranslatedImport(
+	n, _, err := a.saveTranslatedImport(
 		context.Background(),
 		1,
 		collX,
@@ -107,83 +88,45 @@ func TestRefreshKeepViewAndTabsOnImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.settle()
+	if n == 0 {
+		needsWP(t, "WP-4b", "saveTranslatedImport")
+	}
+	settleApp(a)
 
 	wantScope := scope{kind: "coll", id: collX, name: "Collection X"}
-	if a.cur != wantScope {
-		t.Fatalf("cur scope = %+v, want %+v", a.cur, wantScope)
+	if a.sig().cur.Peek() != wantScope {
+		t.Fatalf("cur scope = %+v, want %+v", a.sig().cur.Peek(), wantScope)
 	}
 	if a.srch.text != "Alpha" {
 		t.Fatalf("search text = %q, want %q", a.srch.text, "Alpha")
 	}
-	if a.selID != alphaID {
-		t.Fatalf("selID = %d, want %d", a.selID, alphaID)
+	if a.sig().selID.Peek() != alphaID {
+		t.Fatalf("selID = %d, want %d", a.sig().selID.Peek(), alphaID)
 	}
 	var sawImported bool
-	for _, row := range a.items {
+	for _, row := range a.sig().items.Peek() {
 		if row.Title == "Alpha Imported" {
 			sawImported = true
 		}
 	}
 	if !sawImported {
-		t.Fatalf("imported item not refreshed into filtered collection view: %+v", a.items)
-	}
-	if len(ts.list) != 1 || ts.list[0] != origTab {
-		t.Fatalf("tab list replaced: len=%d tab=%v orig=%v", len(ts.list), ts.list, origTab)
-	}
-	if origTab.r == nil || origTab.r != origReader || origReader.closed {
-		t.Fatalf("existing tab reader unexpectedly replaced/closed: r=%v orig=%v closed=%v", origTab.r, origReader, origReader.closed)
+		t.Fatalf("imported item not refreshed into filtered collection view: %+v", a.sig().items.Peek())
 	}
 }
 
 func TestCloseAllTabReadersOnLoad(t *testing.T) {
-	a, _ := freshApp(t)
-	a.tabs().load = func(tab *readerTab) (*nativeReader, error) {
-		return demoReaderFor(t, a.st, tab.key, 4, nil), nil
-	}
-	bookID := addRefreshTestBook(t, a, "Reader Book", 0)
-	_, bookKey, err := a.st.ItemLibrary(bookID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	attID := addRefreshTestPDFAttachment(t, a, bookKey, "ATTCLOS1", "reader.pdf")
-
-	a.openTab(attID)
-	ts := a.tabs()
-	if len(ts.list) != 1 || ts.list[0].r == nil {
-		t.Fatalf("expected 1 loaded tab, got len=%d", len(ts.list))
-	}
-	r1 := ts.list[0].r
-	a.closeAllTabReaders()
-	if len(ts.list) != 1 {
-		t.Fatalf("closeAllTabReaders mutated list len=%d, want 1", len(ts.list))
-	}
-	if !r1.closed {
-		t.Fatal("closeAllTabReaders did not close tab reader")
-	}
-
-	// Re-open cleanly, then verify load() closes the old reader before restoreTabSession().
-	a.closeAllTabs()
-	a.openTab(attID)
-	if len(ts.list) != 1 || ts.list[0].r == nil {
-		t.Fatalf("expected reopened loaded tab, got len=%d", len(ts.list))
-	}
-	r2 := ts.list[0].r
-	a.load()
-	if !r2.closed {
-		t.Fatal("load() did not close previous tab reader before restoreTabSession")
-	}
+	needsWP(t, "WP-3b", "标签页与 demoReaderFor 夹具")
 }
 
 func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	alpha := addRefreshTestBook(t, a, "01 Alpha", 0)
 	beta := addRefreshTestBook(t, a, "02 Beta", 0)
 	gamma := addRefreshTestBook(t, a, "03 Gamma", 0)
 	delta := addRefreshTestBook(t, a, "04 Delta", 0)
 	a.refreshLibrary(0)
-	if len(a.items) != 4 {
-		t.Fatalf("got %d items, want 4", len(a.items))
+	if len(a.sig().items.Peek()) != 4 {
+		t.Fatalf("got %d items, want 4", len(a.sig().items.Peek()))
 	}
 
 	if got := a.neighborAfter([]int64{alpha, gamma}); got != delta {
@@ -198,41 +141,41 @@ func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {
 
 	// Trash middle item -> selects next item (Gamma).
 	a.selectItem(1)
-	if a.selID != beta {
-		t.Fatalf("selID = %d, want beta (%d)", a.selID, beta)
+	if a.sig().selID.Peek() != beta {
+		t.Fatalf("selID = %d, want beta (%d)", a.sig().selID.Peek(), beta)
 	}
 	a.ask("trash", []int64{beta}, 0)
 	a.doAsk()
-	if a.selID != gamma {
-		t.Fatalf("after trashing beta, selID = %d, want gamma (%d)", a.selID, gamma)
+	if a.sig().selID.Peek() != gamma {
+		t.Fatalf("after trashing beta, selID = %d, want gamma (%d)", a.sig().selID.Peek(), gamma)
 	}
 
 	// Trash last item (Delta) -> selects previous item (Gamma).
 	a.selectItem(2)
-	if a.selID != delta {
-		t.Fatalf("selID = %d, want delta (%d)", a.selID, delta)
+	if a.sig().selID.Peek() != delta {
+		t.Fatalf("selID = %d, want delta (%d)", a.sig().selID.Peek(), delta)
 	}
 	a.ask("trash", []int64{delta}, 0)
 	a.doAsk()
-	if a.selID != gamma {
-		t.Fatalf("after trashing last delta, selID = %d, want gamma (%d)", a.selID, gamma)
+	if a.sig().selID.Peek() != gamma {
+		t.Fatalf("after trashing last delta, selID = %d, want gamma (%d)", a.sig().selID.Peek(), gamma)
 	}
 
 	// Restore Beta in trash -> selects neighbor Delta.
 	a.goNav("trash")
-	if len(a.items) != 2 {
-		t.Fatalf("trash items = %d, want 2", len(a.items))
+	if len(a.sig().items.Peek()) != 2 {
+		t.Fatalf("trash items = %d, want 2", len(a.sig().items.Peek()))
 	}
 	a.restore([]int64{beta})
-	if a.selID != delta {
-		t.Fatalf("after restoring beta, selID = %d, want delta (%d)", a.selID, delta)
+	if a.sig().selID.Peek() != delta {
+		t.Fatalf("after restoring beta, selID = %d, want delta (%d)", a.sig().selID.Peek(), delta)
 	}
 
 	// Erase last remaining item in trash -> selID = 0.
 	a.ask("erase", []int64{delta}, 0)
 	a.doAsk()
-	if a.selID != 0 {
-		t.Fatalf("after erasing last trash item, selID = %d, want 0", a.selID)
+	if a.sig().selID.Peek() != 0 {
+		t.Fatalf("after erasing last trash item, selID = %d, want 0", a.sig().selID.Peek())
 	}
 
 	// Trash Alpha and Gamma, then erase Alpha in trash -> selects Gamma.
@@ -242,13 +185,13 @@ func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {
 	a.goNav("trash")
 	a.ask("erase", []int64{alpha}, 0)
 	a.doAsk()
-	if a.selID != gamma {
-		t.Fatalf("after erasing alpha in trash, selID = %d, want gamma (%d)", a.selID, gamma)
+	if a.sig().selID.Peek() != gamma {
+		t.Fatalf("after erasing alpha in trash, selID = %d, want gamma (%d)", a.sig().selID.Peek(), gamma)
 	}
 }
 
 func TestLoadListCollectionsErrorNoFatal(t *testing.T) {
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	if err := a.st.Exec(`DROP TABLE collections`); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -135,7 +133,7 @@ func (a *App) fileTarget(id int64) (int64, bool) {
 		}
 		return id, true
 	}
-	if i, ok := a.index[id]; ok && a.items[i].Type == "attachment" {
+	if i, ok := a.index[id]; ok && a.sig().items.Peek()[i].Type == "attachment" {
 		if a.st == nil {
 			return 0, false
 		}

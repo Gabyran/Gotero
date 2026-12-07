@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -13,16 +11,17 @@ func TestMenuBarMacLayout(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS 菜单栏")
 	}
-	a := colorsTestApp(t)
+	needsWP(t, "WP-4b", "helpMenuItems")
+	a := newV1App(t)
 	bar := a.menuBarItems()
 	app, file, edit, help := bar[0], bar[1], bar[2], bar[7]
-	if menuItemByLabel(app.Submenu, "设置…") == nil {
+	if menuByLabel(app.Submenu, "设置…") == nil {
 		t.Fatal("设置… 应在应用菜单里")
 	}
-	if menuItemByLabel(file.Submenu, "设置…") != nil {
+	if menuByLabel(file.Submenu, "设置…") != nil {
 		t.Fatal("设置… 不该留在文件菜单")
 	}
-	if menuItemByLabel(app.Submenu, "关于 gotero") == nil || menuItemByLabel(help.Submenu, "关于 gotero") != nil {
+	if menuByLabel(app.Submenu, "关于 gotero") == nil || menuByLabel(help.Submenu, "关于 gotero") != nil {
 		t.Fatal("关于 gotero 只该出现在应用菜单")
 	}
 	prev := false
@@ -36,7 +35,8 @@ func TestMenuBarMacLayout(t *testing.T) {
 }
 
 func TestReaderOnlyMenusFollowActiveReader(t *testing.T) {
-	a := colorsTestApp(t)
+	needsWP(t, "WP-4b", "helpMenuItems")
+	a := newV1App(t)
 	a.nativeOnlyMenu = nil
 	a.menuBarItems()
 	if len(a.nativeOnlyMenu) == 0 {

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -37,7 +35,7 @@ func TestDuplicatesView(t *testing.T) {
 	if di < 0 || di+1 != ui_ {
 		t.Fatalf("duplicates should sit before unfiled: %v", kids)
 	}
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.Frame()
 	if !tt.HasText(dupName) {
 		t.Fatalf("sidebar missing %q: %v", dupName, tt.Texts())
@@ -51,17 +49,17 @@ func TestDuplicatesView(t *testing.T) {
 		want = append(want, g...)
 	}
 	var got []int64
-	for _, r := range a.items {
+	for _, r := range a.sig().items.Peek() {
 		got = append(got, r.ID)
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("rows %v want %v", got, want)
 	}
-	if a.lib.chosen.Len() != len(groups[0]) || a.selID != groups[0][0] {
-		t.Fatalf("first group not auto selected: chosen %d sel %d group %v", a.lib.chosen.Len(), a.selID, groups[0])
+	if a.lib.chosen.Len() != len(groups[0]) || a.sig().selID.Peek() != groups[0][0] {
+		t.Fatalf("first group not auto selected: chosen %d sel %d group %v", a.lib.chosen.Len(), a.sig().selID.Peek(), groups[0])
 	}
 	pos := map[int64]int{}
-	for i, r := range a.items {
+	for i, r := range a.sig().items.Peek() {
 		pos[r.ID] = i
 	}
 	for _, g := range groups {
@@ -72,15 +70,15 @@ func TestDuplicatesView(t *testing.T) {
 		}
 	}
 	titleCount := map[string]int{}
-	for _, r := range a.items {
+	for _, r := range a.sig().items.Peek() {
 		titleCount[r.Title]++
 	}
 	var clickID int64
 	var clickTitle string
 	for _, g := range groups {
 		for _, id := range g {
-			if i, ok := a.index[id]; ok && a.items[i].Title != "" && titleCount[a.items[i].Title] == 1 {
-				clickID, clickTitle = id, a.items[i].Title
+			if i, ok := a.index[id]; ok && a.sig().items.Peek()[i].Title != "" && titleCount[a.sig().items.Peek()[i].Title] == 1 {
+				clickID, clickTitle = id, a.sig().items.Peek()[i].Title
 				break
 			}
 		}
@@ -108,8 +106,8 @@ func TestDuplicatesView(t *testing.T) {
 		}
 	}
 	sort.Slice(chosen, func(i, j int) bool { return chosen[i] < chosen[j] })
-	if !slices.Equal(chosen, group) || a.lib.chosen.Len() != len(group) || a.selID != clickID {
-		t.Fatalf("chosen %v want %v sel %d", chosen, group, a.selID)
+	if !slices.Equal(chosen, group) || a.lib.chosen.Len() != len(group) || a.sig().selID.Peek() != clickID {
+		t.Fatalf("chosen %v want %v sel %d", chosen, group, a.sig().selID.Peek())
 	}
 	if !tt.HasText(fmt.Sprintf("%d 个重复条目", len(group))) {
 		t.Fatalf("merge pane missing for group: %v", tt.Texts())
@@ -129,15 +127,15 @@ func TestDuplicatesViewDropsTrashedGroup(t *testing.T) {
 	put("ITEMDUP02", map[string]any{"itemType": "book", "title": "obra duplicada"})
 	a.refreshLibrary(0)
 	a.goNav("duplicates")
-	if len(a.items) != 2 {
-		t.Fatalf("duplicate rows %d", len(a.items))
+	if len(a.sig().items.Peek()) != 2 {
+		t.Fatalf("duplicate rows %d", len(a.sig().items.Peek()))
 	}
 	if err := a.st.TrashItems([]int64{itemID(t, a.st, "ITEMDUP02")}); err != nil {
 		t.Fatal(err)
 	}
 	a.refreshLibrary(0)
-	if a.nav != "duplicates" || len(a.items) != 0 {
-		t.Fatalf("trashed group still shown: nav %q rows %d", a.nav, len(a.items))
+	if a.sig().nav.Peek() != "duplicates" || len(a.sig().items.Peek()) != 0 {
+		t.Fatalf("trashed group still shown: nav %q rows %d", a.sig().nav.Peek(), len(a.sig().items.Peek()))
 	}
 	if a.dupCount() != 0 {
 		t.Fatalf("duplicate count %d", a.dupCount())

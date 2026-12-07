@@ -1,11 +1,8 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
-	"runtime"
-
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,13 +39,13 @@ func (a *App) commands() []command {
 		cmds = append(cmds, command{ID: "notes-hub", Title: tr("笔记与批注"), Run: a.openNotesHub})
 	}
 	if a.matrixOn() {
-		cmds = append(cmds, command{ID: "matrix", Title: tr("文献矩阵…"), Run: func() { a.openMatrix(a.targetIDs(a.selID)) }})
+		cmds = append(cmds, command{ID: "matrix", Title: tr("文献矩阵…"), Run: func() { a.openMatrix(a.targetIDs(a.sig().selID.Peek())) }})
 	}
 	cmds = append(cmds, a.importCommands()...)
 	for _, pc := range a.plugins.Commands() {
 		pc := pc
 		cmds = append(cmds, command{ID: "plugin:" + pc.ID, Title: pc.Title, Hint: pc.Plugin, Run: func() {
-			if a.detail == nil {
+			if a.sig().detail.Peek() == nil {
 				a.setStatus(tr("先选一条条目"))
 				return
 			}
@@ -75,10 +72,10 @@ func truncate(s string, n int) string {
 }
 
 func (a *App) currentItem() map[string]any {
-	if a.detail == nil {
+	if a.sig().detail.Peek() == nil {
 		return nil
 	}
-	d := a.detail
+	d := a.sig().detail.Peek()
 	fields := map[string]string{}
 	for _, f := range d.Fields {
 		fields[f.Name] = f.Value
@@ -105,102 +102,104 @@ func (a *App) openCommands() {
 	if !ok {
 		return
 	}
-	a.cmdQuery = ""
+	a.sig().cmdQuery.Set("")
 	a.cmdSel = 0
-	a.inputFocused = false
-	a.cmdList.Selected = nil
+	a.sv().cmdKey.Set("")
 	a.panel = mygo.NewFlyout(opts)
 	a.panel.OnClosed(func() { a.panel = nil })
 }
 
 func (a *App) filteredCommands() []command {
 	all := a.commands()
-	if a.cmdQuery == "" {
+	q := a.sig().cmdQuery.Peek()
+	if q == "" {
 		return all
 	}
 	var out []command
 	for _, c := range all {
-		if containsFold(c.Title, a.cmdQuery) || containsFold(c.ID, a.cmdQuery) {
+		if containsFold(c.Title, q) || containsFold(c.ID, q) {
 			out = append(out, c)
 		}
 	}
 	return out
 }
 
-func (a *App) cmdView(c *ui.Context) {
-	t := c.Theme()
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent)
-	}
-	box := ui.Column(c).Fill()
-	switch {
-	case c.Vibrancy():
-	case runtime.GOOS == "windows":
-		box.Background(t.Surface)
-	default:
-		box.Background(t.Surface).Radius(10).Border(1, t.Border)
-	}
-	box.Children(func() {
-		ui.Row(c).Padding(12, 14).Children(func() {
-			field := ui.SearchField(c, &a.cmdQuery).Grow(1).FontSize(15).Placeholder(tr("输入命令")).Label(tr("命令面板"))
-			field.Bind(&a.input)
-			if !a.inputFocused {
-				a.inputFocused = true
-				a.input.Focus(c)
+func (a *App) cmdView() {
+	c := ui.Current()
+	a.useTheme()
+	sv := a.sv()
+	query := a.sig().cmdQuery
+	a.langScope(func() {
+		cmds := ui.NewMemoFunc(func() []command {
+			query.Get()
+			return a.filteredCommands()
+		}, nil)
+		pick := func(i int) {
+			list := cmds.Peek()
+			if i >= len(list) {
+				i = len(list) - 1
 			}
-			if field.Changed() {
-				a.cmdList.Selected = nil
-				a.cmdSel = 0
+			if i < 0 {
+				i = 0
 			}
-		})
-		ui.Divider(c)
-		cmds := a.filteredCommands()
-		if a.cmdSel >= len(cmds) {
-			a.cmdSel = len(cmds) - 1
+			a.cmdSel = i
+			if i < len(list) {
+				sv.cmdKey.Set(list[i].ID)
+			} else {
+				sv.cmdKey.Set("")
+			}
 		}
-		if a.cmdSel < 0 {
-			a.cmdSel = 0
-		}
-		a.cmdList.Selected = &a.cmdSel
-		a.cmdList.Key = func(i int) any { return cmds[i].ID }
-		list := ui.List(c, &a.cmdList, len(cmds), func(i int) {
-			cm := cmds[i]
-			sel := i == a.cmdSel
-			bg := ui.Transparent
-			text := t.Text
-			if sel {
-				bg = t.Selection
+		run := func(i int) {
+			list := cmds.Peek()
+			if i < 0 || i >= len(list) {
+				return
 			}
-			ui.Row(c).Padding(8, 12).Radius(6).Background(bg).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, cm.Title).FontSize(13).TextColor(text).Grow(1)
-				if cm.Hint != "" {
-					ui.Text(c, cm.Hint).FontSize(11).TextColor(t.TextMuted)
+			cmd := list[i]
+			a.closePanel()
+			cmd.Run()
+		}
+		flyoutBox(c).Children(func() {
+			ui.Row().Style(style.Padding(12, 14)).Children(func() {
+				ui.SearchField(query).Placeholder(tr("输入命令")).AutoFocus().Style(style.Grow(1), style.FontSize(15)).Label(tr("命令面板"))
+			})
+			ui.Divider()
+			list := ui.List(cmds, func(cm command) string { return cm.ID }, func(cm command, _ ui.ListRow) {
+				row := ui.Row().Style(style.Padding(8, 12), style.Gap(10), style.Align(style.Center))
+				row.Children(func() {
+					ui.Text(cm.Title).Style(style.FontSize(13), style.TextColor(style.Palette.Text), style.Grow(1))
+					if cm.Hint != "" {
+						ui.Text(cm.Hint).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+					}
+				})
+				row.OnClick(func() {
+					for i, c := range cmds.Peek() {
+						if c.ID == cm.ID {
+							run(i)
+							return
+						}
+					}
+				})
+			}).Select(sv.cmdKey).SelectionColor(style.Palette.Selection).RowStyle(flyoutRowLook).Style(style.Grow(1), style.Padding(6))
+			ui.WatchFunc(cmds.Get, func(_, _ []command) { pick(0) }, nil)
+			kept := false
+			ui.Watch(sv.cmdKey.Get, func(id, _ string) {
+				if !kept {
+					kept = true
+					list.KeepFocus()
+				}
+				for i, c := range cmds.Peek() {
+					if c.ID == id {
+						a.cmdSel = i
+						list.ScrollTo(i, 0)
+						return
+					}
 				}
 			})
-		}).Grow(1).Padding(6)
-		if list.Changed() && a.cmdSel >= 0 && a.cmdSel < len(cmds) {
-			cmds[a.cmdSel].Run()
-			a.closePanel()
-			return
-		}
-		if c.Shortcut(0, ui.KeyEscape) {
-			a.closePanel()
-		}
-		if c.Shortcut(0, ui.KeyDown) {
-			a.cmdSel++
-			a.cmdList.Selected = &a.cmdSel
-		}
-		if c.Shortcut(0, ui.KeyUp) {
-			a.cmdSel--
-			a.cmdList.Selected = &a.cmdSel
-		}
-		if c.Shortcut(0, ui.KeyEnter) {
-			if a.cmdSel >= 0 && a.cmdSel < len(cmds) {
-				cmd := cmds[a.cmdSel]
-				a.closePanel()
-				cmd.Run()
-			}
-		}
+			ui.Shortcut(0, ui.KeyEscape, a.closePanel)
+			ui.Shortcut(0, ui.KeyDown, func() { pick(a.cmdSel + 1) })
+			ui.Shortcut(0, ui.KeyUp, func() { pick(a.cmdSel - 1) })
+			ui.Shortcut(0, ui.KeyEnter, func() { run(a.cmdSel) })
+		})
 	})
 }
 
