@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -21,7 +19,7 @@ func detailPaneTestApp(t *testing.T) *App {
 		i18n.SetLocale(prev)
 	})
 
-	a, _ := freshApp(t)
+	a, _ := wp2bFreshApp(t)
 	ctx := context.Background()
 	lib := sync.Library{Type: sync.UserLibrary, ID: 1}
 	if err := a.st.PutObject(ctx, lib, sync.TypeItem, &sync.Object{
@@ -52,8 +50,8 @@ func detailPaneTestApp(t *testing.T) *App {
 	a.layout.collections = true
 	a.layout.tags = true
 	a.layout.item = true
-	a.load()
-	a.sideW = 195
+	wp2bInitApp(a)
+	a.sig().sideW.Set(195)
 	prevSplit := splitPct
 	splitPct = 72
 	t.Cleanup(func() {
@@ -64,13 +62,13 @@ func detailPaneTestApp(t *testing.T) *App {
 
 func TestDetailPaneMarginaliaLayoutAndEdit(t *testing.T) {
 	a := detailPaneTestApp(t)
-	tt := ui.NewTester(a.rootView, 1400, 800)
-	settle(tt, 4)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1400, 800)
+	tt.Frame()
 
 	if err := tt.Click("Attention Is All You Need"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	tt.Frame()
 
 	allText := strings.Join(tt.Texts(), "\n")
 	for _, want := range []string{
@@ -93,59 +91,61 @@ func TestDetailPaneMarginaliaLayoutAndEdit(t *testing.T) {
 	if err := tt.Click("编辑日期"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	for _, part := range []string{"y", "m", "d"} {
 		if _, ok := tt.Find(part); !ok {
 			t.Fatalf("date hint %q missing while editing date; texts=%v", part, tt.Texts())
 		}
 	}
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 2)
+	tt.Frame()
 
 	// Clicking a section on the right vertical rail scrolls the detail pane to it.
 	if err := tt.Click("跳到标签"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
-	scrolledY := a.pane.scroll.Y
+	tt.Frame()
+	scrolledY := a.wp2bPaneScroll().Y()
 	if scrolledY <= 0 {
 		t.Fatalf("expected vertical rail click to scroll down, got scroll.Y=%v", scrolledY)
 	}
 	if err := tt.Click("跳到信息"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
-	if a.pane.scroll.Y >= scrolledY || a.pane.scroll.Y > 8 {
-		t.Fatalf("expected jump back to info near top, got scroll.Y=%v (was %v)", a.pane.scroll.Y, scrolledY)
+	tt.Frame()
+	if a.wp2bPaneScroll().Y() >= scrolledY || a.wp2bPaneScroll().Y() > 8 {
+		t.Fatalf("expected jump back to info near top, got scroll.Y=%v (was %v)", a.wp2bPaneScroll().Y(), scrolledY)
 	}
 
 	// Title remains editable via click.
 	if err := tt.Click("编辑条目标题"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	if !tt.Focused("条目标题") || a.ed.key != "head" {
 		t.Fatalf("title did not enter edit mode (key=%q)", a.ed.key)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Attention Is All You Need (Revised)")
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, 3)
-	if got := fieldText(a.detail, "title"); got != "Attention Is All You Need (Revised)" {
+	tt.Frame()
+	if got := fieldText(a.sig().detail.Peek(), "title"); got != "Attention Is All You Need (Revised)" {
 		t.Fatalf("edited title = %q, want %q", got, "Attention Is All You Need (Revised)")
 	}
 }
 
 func TestDetailPaneReadOnlyMode(t *testing.T) {
 	a := detailPaneTestApp(t)
-	tt := ui.NewTester(a.rootView, 1400, 800)
-	settle(tt, 4)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1400, 800)
+	tt.Frame()
 
 	if err := tt.Click("Attention Is All You Need"); err != nil {
 		t.Fatal(err)
 	}
-	a.cur.id = store.CollTrash
-	settle(tt, 3)
+	cur := a.sig().cur.Peek()
+	cur.id = store.CollTrash
+	a.sig().cur.Set(cur)
+	tt.Frame()
 
 	if _, ok := tt.Find("编辑条目标题"); ok {
 		t.Fatal("read-only detail pane should not expose editable title button")

@@ -1,15 +1,14 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"runtime"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func tagSeparatorName(s string) string {
-	switch s {
+func tagSeparatorName(sep string) string {
+	switch sep {
 	case "::":
 		return tr("双冒号 ::")
 	case ">":
@@ -33,151 +32,185 @@ func tagShortcutCaps(key string) []string {
 	return caps
 }
 
-func (a *App) settingsTags(c *ui.Context) {
-	t := c.Theme()
+func (a *App) settingsTags() {
+	a.ensureTagPanelLoaded()
 	p := &a.srch.tp
-	a.settingsHead(c, tr("标签"), tr("只改标签栏怎么显示，不动标签本身，也不影响和 Zotero 同步。"))
+	tps := p.sig()
+	sg := a.sig()
 
-	a.settingsCard(c, func() {
-		nest := p.nest
-		if a.settingsSwitchRow(c, "tags-nested", tr("把带分隔符的标签显示成可折叠的树"), tr("比如「模型/Transformer」会收在「模型」下面"), &nest) {
-			a.setTagNested(nest)
-		}
-		a.settingsRowSep(c)
+	seps := make([]string, 0, len(tagSeparators))
+	for _, sep := range tagSeparators {
+		seps = append(seps, tagSeparatorName(sep))
+	}
+	sortLabels := []string{tr("按名称"), tr("按条目数"), tr("按最近使用")}
 
-		sepLabel := ""
-		var seps []string
-		for _, s := range tagSeparators {
-			if s == p.sep {
-				sepLabel = tagSeparatorName(s)
-			}
-			seps = append(seps, tagSeparatorName(s))
+	nestSig := ui.NewSignal(p.nest)
+	sepLabelSig := ui.NewSignal(tagSeparatorName(p.sep))
+	sortLabelSig := ui.NewSignal(sortLabels[0])
+	onlyListSig := ui.NewSignal(!a.srch.allTags)
+	autoSig := ui.NewSignal(a.srch.showAuto)
+
+	syncFromState := func() {
+		nestSig.Set(p.nest)
+		sepLabelSig.Set(tagSeparatorName(p.sep))
+		curSort := map[string]string{
+			tagSortName:   sortLabels[0],
+			tagSortCount:  sortLabels[1],
+			tagSortRecent: sortLabels[2],
+		}[p.order]
+		if curSort == "" {
+			curSort = sortLabels[0]
 		}
-		if sepLabel == "" && len(seps) > 0 {
-			sepLabel = seps[0]
-		}
-		a.settingsRow(c, tr("分隔符"), "", func() {
-			sel := marginSelect(c.Key("tags-sep"), &sepLabel, seps).FontSize(settingsRowLabel).MinWidth(140).Label(tr("嵌套分隔符")).Disabled(!p.nest)
-			if sel.Changed() {
-				for _, s := range tagSeparators {
-					if tagSeparatorName(s) == sepLabel {
-						a.setTagSeparator(s)
-					}
+		sortLabelSig.Set(curSort)
+		onlyListSig.Set(!a.srch.allTags)
+		autoSig.Set(a.srch.showAuto)
+	}
+	ui.Watch(func() int { return sg.prefsRev.Get() + tps.rev.Get() }, func(int, int) {
+		syncFromState()
+	})
+	ui.Watch(sepLabelSig.Get, func(lbl, _ string) {
+		for _, sep := range tagSeparators {
+			if tagSeparatorName(sep) == lbl {
+				if p.sep != sep {
+					a.setTagSeparator(sep)
 				}
+				return
 			}
-		})
-		a.settingsRowSep(c)
-
-		a.settingsRow(c, tr("排序"), "", func() {
-			labels := []string{tr("按名称"), tr("按条目数"), tr("按最近使用")}
-			cur := map[string]string{tagSortName: labels[0], tagSortCount: labels[1], tagSortRecent: labels[2]}[p.order]
-			if cur == "" {
-				cur = labels[0]
-			}
-			if marginSelect(c.Key("tags-sort"), &cur, labels).FontSize(settingsRowLabel).MinWidth(140).Label(tr("标签栏排序")).Changed() {
-				switch cur {
-				case labels[1]:
-					a.setTagOrder(tagSortCount)
-				case labels[2]:
-					a.setTagOrder(tagSortRecent)
-				default:
-					a.setTagOrder(tagSortName)
-				}
-			}
-		})
-		a.settingsRowSep(c)
-
-		onlyList := !a.srch.allTags
-		if a.settingsSwitchRow(c, "tags-only-list", tr("只显示当前列表里有的标签"), "", &onlyList) {
-			a.setTagPref("tagSelector.displayAllTags", &a.srch.allTags, !onlyList)
 		}
-		a.settingsRowSep(c)
-
-		auto := a.srch.showAuto
-		if a.settingsSwitchRow(c, "tags-show-auto", tr("显示自动标签"), tr("抓取和导入时自动加上的标签"), &auto) {
-			a.setTagPref("tagSelector.showAutomatic", &a.srch.showAuto, auto)
+	})
+	ui.Watch(sortLabelSig.Get, func(lbl, _ string) {
+		want := tagSortName
+		switch lbl {
+		case sortLabels[1]:
+			want = tagSortCount
+		case sortLabels[2]:
+			want = tagSortRecent
+		}
+		if p.order != want {
+			a.setTagOrder(want)
 		}
 	})
 
-	a.settingsCap(c, tr("置顶的标签"), func() {
-		if len(p.pinned) > 1 {
-			unpinAll := ui.ButtonBase(c.Key("tags-unpin-all")).Padding(3, 8).Radius(6).Cursor(ui.CursorPointer).Label(tr("全部取消置顶"))
-			unpinCol := t.TextMuted
-			hovered := unpinAll.Hovered()
-			hoverFade(unpinAll, hovered)
-			if hovered {
-				unpinAll.Background(t.SurfaceHover)
-				unpinCol = t.Text
-			}
-			unpinAll.Children(func() {
-				ui.Text(c, tr("全部取消置顶")).FontSize(12).TextColor(unpinCol)
-			})
-			if unpinAll.Clicked() {
-				p.pinned = []string{}
-				a.savePinned()
-				a.tagPanelRefresh()
-				a.setStatus(tr("已取消全部置顶"))
-			}
-		}
-		ui.Text(c, tr("在标签栏里右键 →「置顶」")).FontSize(12).TextColor(t.TextMuted)
+	a.settingsHead(tr("标签"), tr("只改标签栏怎么显示，不动标签本身，也不影响和 Zotero 同步。"))
+
+	a.settingsCard(func() {
+		a.settingsSwitchRow(tr("把带分隔符的标签显示成可折叠的树"), tr("比如「模型/Transformer」会收在「模型」下面"), nestSig, func(on bool) {
+			a.setTagNested(on)
+		})
+		a.settingsRowSep()
+
+		a.settingsRow(tr("分隔符"), "", func() {
+			marginSelect(sepLabelSig, seps).Key("tags-sep").
+				Style(s.FontSize(settingsRowLabel), s.MinWidth(140)).
+				Label(tr("嵌套分隔符")).
+				Disabled(func() bool { return !nestSig.Get() })
+		})
+		a.settingsRowSep()
+
+		a.settingsRow(tr("排序"), "", func() {
+			marginSelect(sortLabelSig, sortLabels).Key("tags-sort").
+				Style(s.FontSize(settingsRowLabel), s.MinWidth(140)).
+				Label(tr("标签栏排序"))
+		})
+		a.settingsRowSep()
+
+		a.settingsSwitchRow(tr("只显示当前列表里有的标签"), "", onlyListSig, func(on bool) {
+			a.wp2bSetTagPref("tagSelector.displayAllTags", &a.srch.allTags, !on)
+		})
+		a.settingsRowSep()
+
+		a.settingsSwitchRow(tr("显示自动标签"), tr("抓取和导入时自动加上的标签"), autoSig, func(on bool) {
+			a.wp2bSetTagPref("tagSelector.showAutomatic", &a.srch.showAuto, on)
+		})
 	})
-	a.settingsCard(c, func() {
-		if len(p.pinned) == 0 {
-			ui.Row(c).AlignItems(ui.Center).Padding(9, 14).MinHeight(40).Children(func() {
-				ui.Text(c, tr("在标签栏里右键标签，选“置顶”，常用的标签就会排到最前面。")).FontSize(settingsRowDesc).TextColor(t.TextMuted)
-			})
-			return
-		}
-		ui.Row(c).Wrap().Gap(6).Padding(9, 14).MinHeight(40).AlignItems(ui.Center).Children(func() {
-			for _, name := range p.pinned {
-				name := name
-				ui.Row(c.Key("pinned-chip-"+name)).Padding(3, 8, 3, 10).Radius(6).Background(t.Surface).Border(1, t.Border).Gap(5).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, name).FontSize(12.5).SingleLine()
-					xBtn := ui.ButtonBase(c.Key("unpin-"+name)).Padding(0, 2).Radius(4).Cursor(ui.CursorPointer).Label(trf("取消置顶 %s", name)).Tooltip(tr("取消置顶"))
-					hovered := xBtn.Hovered()
-					hoverFade(xBtn, hovered)
-					if hovered {
-						xBtn.Background(t.SurfaceHover)
-					}
-					xBtn.Children(func() {
-						ui.Text(c, "×").FontSize(12.5).TextColor(t.TextMuted)
-					})
-					if xBtn.Clicked() {
-						a.toggleTagPin(name)
-					}
+
+	a.settingsCap(tr("置顶的标签"), func() {
+		ui.Show(func() bool { tps.rev.Get(); return len(p.pinned) > 1 }, func() {
+			ui.ButtonBase().Key("tags-unpin-all").
+				Style(
+					s.Padding(3, 8), s.Radius(6), s.Cursor(s.CursorPointer),
+					s.TextColor(s.Palette.TextMuted),
+					hoverFade(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+				).
+				Label(tr("全部取消置顶")).
+				OnClick(func() {
+					p.pinned = []string{}
+					_ = a.savePinned()
+					a.tagPanelRefresh()
+					a.prefsChanged()
+					a.setStatus(tr("已取消全部置顶"))
+				}).
+				Children(func() {
+					ui.Text(tr("全部取消置顶")).Style(s.FontSize(12))
 				})
+		})
+		ui.Text(tr("在标签栏里右键 →「置顶」")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	})
+
+	a.settingsCard(func() {
+		ui.Dynamic(func() {
+			tps.rev.Get()
+			if len(p.pinned) == 0 {
+				ui.Row().Style(s.Align(s.Center), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+					ui.Text(tr("在标签栏里右键标签，选“置顶”，常用的标签就会排到最前面。")).
+						Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted))
+				})
+				return
 			}
+			ui.Row().Style(s.Wrap(true), s.Gap(6), s.Padding(9, 14), s.MinHeight(40), s.Align(s.Center)).Children(func() {
+				for _, name := range p.pinned {
+					name := name
+					ui.Row().Key("pinned-chip-"+name).
+						Style(
+							s.Padding(3, 8, 3, 10), s.Radius(6),
+							s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Gap(5), s.Align(s.Center),
+						).
+						Children(func() {
+							ui.Text(name).Style(s.FontSize(12.5), s.SingleLine(true))
+							ui.ButtonBase().Key("unpin-"+name).
+								Style(s.Padding(0, 2), s.Radius(4), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover))).
+								Label(trf("取消置顶 %s", name)).Tooltip(tr("取消置顶")).
+								OnClick(func() { a.toggleTagPin(name) }).
+								Children(func() {
+									ui.Text("×").Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
+								})
+						})
+				}
+			})
 		})
 	})
 
-	a.settingsCap(c, tr("快捷打标签"), nil)
-	a.settingsCard(c, func() {
+	a.settingsCap(tr("快捷打标签"), nil)
+	a.settingsCard(func() {
 		key := a.keyLetter("addTag")
-		a.settingsRow(c, tr("选中条目后按这组键"), tr("输入时可以用拼音首字母找中文标签，回车加上"), func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if key == "" && len(sectionIcons) == 0 {
+			key = "B"
+		}
+		a.settingsRow(tr("选中条目后按这组键"), tr("输入时可以用拼音首字母找中文标签，回车加上"), func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				if key != "" {
-					ui.Row(c).Gap(3).AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(s.Gap(3), s.Align(s.Center)).Children(func() {
 						for _, capText := range tagShortcutCaps(key) {
-							ui.Box(c).MinWidth(22).Height(22).Padding(0, 6).Radius(5).Background(t.Surface).BorderWidth(1, 1, 2, 1).BorderColor(t.Border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-								ui.Text(c, capText).FontSize(12).FontWeight(500).SingleLine()
+							ui.Box().Style(
+								s.MinWidth(22), s.Height(22), s.Padding(0, 6), s.Radius(5),
+								s.Background(s.Palette.Surface), s.BorderWidth(1, 1, 2, 1), s.BorderColor(s.Palette.Border),
+								s.Align(s.Center), s.Justify(s.Center),
+							).Children(func() {
+								ui.Text(capText).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true))
 							})
 						}
 					})
 				} else {
-					ui.Text(c, tr("未设置")).FontSize(12).TextColor(t.TextMuted)
+					ui.Text(tr("未设置")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				}
-				editBtn := ui.ButtonBase(c.Key("tags-edit-shortcut")).Padding(5, 9).Radius(6).Cursor(ui.CursorPointer).Label(tr("改…"))
-				hovered := editBtn.Hovered()
-				hoverFade(editBtn, hovered)
-				if hovered {
-					editBtn.Background(t.SurfaceHover)
-				}
-				editBtn.Children(func() {
-					ui.Text(c, tr("改…")).FontSize(settingsRowLabel).TextColor(t.Text)
-				})
-				if editBtn.Clicked() {
-					a.set.pane = paneShortcuts
-				}
+				ui.ButtonBase().Key("tags-edit-shortcut").
+					Style(s.Padding(5, 9), s.Radius(6), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover))).
+					Label(tr("改…")).
+					OnClick(func() { a.set.pane = paneShortcuts }).
+					Children(func() {
+						ui.Text(tr("改…")).Style(s.FontSize(settingsRowLabel), s.TextColor(s.Palette.Text))
+					})
 			})
 		})
 	})

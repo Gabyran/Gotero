@@ -1,17 +1,17 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
 
 	"gotero/internal/cite"
 	"gotero/internal/connector"
+	"gotero/web"
 )
 
 type fakeCiteRuntime struct {
@@ -97,6 +97,56 @@ func quickCopyTestService(a *App) *cite.Service {
 	return cite.NewService(cite.NewStyleManager(a.st), cite.EmbeddedLocales{}, newFakeCiteRuntime())
 }
 
+func wp2bInstallBundledStyles(t *testing.T, a *App) {
+	t.Helper()
+	if err := a.installBundledStyles(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if list, err := a.st.List(ctx); err == nil && len(list) > 0 {
+		return
+	}
+	names, err := fs.Glob(web.CiteStyles, "*.csl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		raw, err := fs.ReadFile(web.CiteStyles, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := cite.ParseStyle(string(raw))
+		if err != nil {
+			continue
+		}
+		st.FileName = name
+		if err := a.st.Put(ctx, st); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func wp2bSetQuickCopyFormat(a *App, f quickCopyFormat) error {
+	if err := a.setQuickCopyFormat(f); err != nil {
+		return err
+	}
+	setting := "export=" + f.translator
+	if f.translator == "" {
+		head := "bibliography"
+		if f.html {
+			head += "/html"
+		}
+		setting = head + "=" + f.style
+	}
+	if a.st.Pref(prefQuickCopy, "") == setting && a.st.Pref(prefQuickCopyLang, "") == f.locale {
+		return nil
+	}
+	if err := a.st.SetPref(prefQuickCopy, setting); err != nil {
+		return err
+	}
+	return a.st.SetPref(prefQuickCopyLang, f.locale)
+}
+
 func bundledStyleID(t *testing.T, a *App, suffix string) string {
 	t.Helper()
 	styles, err := a.st.List(context.Background())
@@ -142,11 +192,9 @@ func saveArticle(t *testing.T, a *App) int64 {
 }
 
 func TestQuickCopyUsesStyleLocalePreference(t *testing.T) {
-	a := prefsTestApp(t)
+	a, _ := wp2bFreshApp(t)
 	ctx := context.Background()
-	if err := a.installBundledStyles(); err != nil {
-		t.Fatal(err)
-	}
+	wp2bInstallBundledStyles(t, a)
 	id := saveArticle(t, a)
 	items, err := a.copyItems(ctx, []int64{id})
 	if err != nil {
@@ -157,7 +205,7 @@ func TestQuickCopyUsesStyleLocalePreference(t *testing.T) {
 	}
 	svc := quickCopyTestService(a)
 	style := bundledStyleID(t, a, "/apa")
-	if err := a.setQuickCopyFormat(quickCopyFormat{style: style, locale: "en-US"}); err != nil {
+	if err := wp2bSetQuickCopyFormat(a, quickCopyFormat{style: style, locale: "en-US"}); err != nil {
 		t.Fatal(err)
 	}
 	en, err := a.quickCopyContent(ctx, svc, items, false)
@@ -167,7 +215,7 @@ func TestQuickCopyUsesStyleLocalePreference(t *testing.T) {
 	if !strings.Contains(en.Text, "&") {
 		t.Fatalf("en-US bibliography lacks &: %q", en.Text)
 	}
-	if err := a.setQuickCopyFormat(quickCopyFormat{style: style, locale: "zh-CN"}); err != nil {
+	if err := wp2bSetQuickCopyFormat(a, quickCopyFormat{style: style, locale: "zh-CN"}); err != nil {
 		t.Fatal(err)
 	}
 	zh, err := a.quickCopyContent(ctx, svc, items, false)
@@ -180,24 +228,23 @@ func TestQuickCopyUsesStyleLocalePreference(t *testing.T) {
 }
 
 func TestQuickCopyIncludesEveryChosenItem(t *testing.T) {
-	a, _ := freshApp(t)
+	a, _ := wp2bFreshApp(t)
 	ctx := context.Background()
-	if err := a.installBundledStyles(); err != nil {
-		t.Fatal(err)
-	}
-	first := addBook(t, a, "Lienzos de sombra", "Elguera", "1986")
-	second := addBook(t, a, "Arco de la niebla", "Casal", "1966")
+	wp2bInstallBundledStyles(t, a)
+	first := wp2bAddBook(t, a, "Lienzos de sombra", "Elguera", "1986")
+	second := wp2bAddBook(t, a, "Arco de la niebla", "Casal", "1966")
 	note, err := a.st.SaveItems(ctx, 1, []connector.ItemData{{ItemType: "note", Note: "<p>hola</p>"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.refreshLibrary(0)
+	a.wp2bRefreshLibrary(0)
 	firstID := savedItemID(t, a, first.Key)
 	secondID := savedItemID(t, a, second.Key)
-	a.lib.chosen.Clear()
-	a.lib.chosen.Add(firstID)
-	a.lib.chosen.Add(secondID)
-	a.lib.chosen.Add(savedItemID(t, a, note[0].Key))
+	set := a.wp2bChosenSet(true)
+	set.Clear()
+	set.Add(firstID)
+	set.Add(secondID)
+	set.Add(savedItemID(t, a, note[0].Key))
 	ids := a.quickCopyIDs()
 	if len(ids) != 3 {
 		t.Fatalf("quickCopyIDs %v", ids)
@@ -210,7 +257,7 @@ func TestQuickCopyIncludesEveryChosenItem(t *testing.T) {
 		t.Fatalf("note copied as an item: %d", len(items))
 	}
 	style := bundledStyleID(t, a, "/apa")
-	if err := a.setQuickCopyFormat(quickCopyFormat{style: style, locale: "en-US"}); err != nil {
+	if err := wp2bSetQuickCopyFormat(a, quickCopyFormat{style: style, locale: "en-US"}); err != nil {
 		t.Fatal(err)
 	}
 	content, err := a.quickCopyContent(ctx, quickCopyTestService(a), items, false)

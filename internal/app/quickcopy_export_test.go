@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -13,7 +11,7 @@ import (
 )
 
 type exportFake struct {
-	fakeTranslator
+	wp2bFakeTranslator
 	text  string
 	opts  []translate.ExportOptions
 	items []translate.Item
@@ -25,9 +23,9 @@ func (f *exportFake) Export(ctx context.Context, items []translate.Item, opts tr
 	return &translate.ExportResult{Data: []byte(f.text)}, nil
 }
 
-func builtinExportID(t *testing.T, label string) string {
+func builtinExportID(t *testing.T, a *App, label string) string {
 	t.Helper()
-	for _, f := range builtinFormats {
+	for _, f := range a.wp2bExportFormats() {
 		if f.label == label {
 			return f.id
 		}
@@ -38,11 +36,9 @@ func builtinExportID(t *testing.T, label string) string {
 
 func quickCopyExportFixture(t *testing.T) (*App, *exportFake, int64, *[]cite.Content) {
 	t.Helper()
-	a, _ := freshApp(t)
-	if err := a.installBundledStyles(); err != nil {
-		t.Fatal(err)
-	}
-	book := addBook(t, a, "Bajo la niebla", "Berrío", "1966")
+	a, _ := wp2bFreshApp(t)
+	wp2bInstallBundledStyles(t, a)
+	book := wp2bAddBook(t, a, "Bajo la niebla", "Berrío", "1966")
 	fake := &exportFake{text: "@book{berrio1966,\n\ttitle = {Bajo la niebla}\n}\n"}
 	a.imp.translator = func(context.Context) (translate.Translator, func(), error) {
 		return fake, func() {}, nil
@@ -52,21 +48,22 @@ func quickCopyExportFixture(t *testing.T) (*App, *exportFake, int64, *[]cite.Con
 		*clip = append(*clip, c)
 		return nil
 	}
-	a.detail = &store.Detail{ID: savedItemID(t, a, book.Key)}
-	return a, fake, a.detail.ID, clip
+	id := savedItemID(t, a, book.Key)
+	a.sig().detail.Set(&store.Detail{Row: store.Row{ID: id}})
+	return a, fake, id, clip
 }
 
 func TestQuickCopyCopiesExportFormatText(t *testing.T) {
 	a, fake, _, clip := quickCopyExportFixture(t)
-	bibtex := builtinExportID(t, "BibTeX")
-	if err := a.setQuickCopyFormat(quickCopyFormat{translator: bibtex, locale: "zh-CN"}); err != nil {
+	bibtex := builtinExportID(t, a, "BibTeX")
+	if err := wp2bSetQuickCopyFormat(a, quickCopyFormat{translator: bibtex, locale: "zh-CN"}); err != nil {
 		t.Fatal(err)
 	}
-	if f := a.quickCopyFormat(context.Background()); f.translator != bibtex {
+	if f := a.wp2bQuickCopyFormat(context.Background()); f.translator != bibtex {
 		t.Fatalf("quick copy format %+v", f)
 	}
 	a.quickCopy(false)
-	a.settle()
+	wp2bWaitBG(a)
 	if len(*clip) != 1 {
 		t.Fatalf("clipboard %v status %q", *clip, a.status)
 	}
@@ -92,5 +89,27 @@ func TestQuickCopyCopiesExportFormatText(t *testing.T) {
 	}
 	if !strings.HasPrefix(a.status, "已复制导出文本：") {
 		t.Fatalf("status %q", a.status)
+	}
+}
+
+func TestQuickCopyWritesTesterClipboardViaContext(t *testing.T) {
+	a, _ := wp2bFreshApp(t)
+	wp2bInstallBundledStyles(t, a)
+	book := wp2bAddBook(t, a, "Orillas de papel", "Casal", "1972")
+	id := savedItemID(t, a, book.Key)
+	a.sig().detail.Set(&store.Detail{Row: store.Row{ID: id}})
+	a.imp.clip = nil
+	a.imp.quote = func(ctx context.Context, items []map[string]any, citation bool) (*cite.Content, error) {
+		return &cite.Content{Text: "Casal (1972)", HTML: "<i>Casal (1972)</i>"}, nil
+	}
+	tt := newV1Tester(t, func() {
+		a.useTheme()
+		a.rememberClipContext()
+	}, 320, 200)
+	tt.Frame()
+	a.quickCopy(true)
+	wp2bSettle(a, tt, 2)
+	if got := tt.Clipboard(); got != "Casal (1972)" {
+		t.Fatalf("tester clipboard text = %q, want %q", got, "Casal (1972)")
 	}
 }

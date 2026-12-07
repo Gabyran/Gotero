@@ -1,11 +1,11 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -18,7 +18,13 @@ const (
 
 var tagSeparators = []string{"/", "::", ">", "|"}
 
+type tagPanelSignals struct {
+	rev   *ui.Signal[int]
+	query *ui.Signal[string]
+}
+
 type tagPanelState struct {
+	loaded  bool
 	nest    bool
 	sep     string
 	order   string
@@ -31,10 +37,36 @@ type tagPanelState struct {
 	pathSep string
 	qt      quickTagState
 	merge   tagMergeState
+	sigs    *tagPanelSignals
+}
+
+func (p *tagPanelState) sig() *tagPanelSignals {
+	if p.sigs == nil {
+		p.sigs = &tagPanelSignals{
+			rev:   ui.NewSignal(0),
+			query: ui.NewSignal(""),
+		}
+	}
+	return p.sigs
+}
+
+func (a *App) ensureTagPanelLoaded() {
+	p := &a.srch.tp
+	if p.loaded || a.st == nil {
+		return
+	}
+	a.loadTagPanel()
+	if a.srch.itemTags == nil {
+		a.srch.showAuto = a.st.Pref("tagSelector.showAutomatic", "true") == "true"
+		a.srch.allTags = a.st.Pref("tagSelector.displayAllTags", "false") == "true"
+		a.wp2bLoadItemTags()
+	}
+	a.tagPanelRefresh()
 }
 
 func (a *App) loadTagPanel() {
 	p := &a.srch.tp
+	p.loaded = true
 	p.nest = a.st.Pref(prefTagNested, "true") == "true"
 	p.sep = tagSeparatorOf(a.st.Pref(prefTagSeparator, "/"))
 	p.order = tagOrderOf(a.st.Pref(prefTagSort, tagSortName))
@@ -77,21 +109,40 @@ func tagOrderOf(v string) string {
 }
 
 func (a *App) setTagNested(on bool) {
+	a.ensureTagPanelLoaded()
 	a.srch.tp.nest = on
-	a.st.SetPref(prefTagNested, boolPref(on))
+	_ = a.st.SetPref(prefTagNested, boolPrefValue(on))
 	a.tagPanelRefresh()
+	a.prefsChanged()
 }
 
 func (a *App) setTagSeparator(sep string) {
+	a.ensureTagPanelLoaded()
 	a.srch.tp.sep = tagSeparatorOf(sep)
-	a.st.SetPref(prefTagSeparator, a.srch.tp.sep)
+	_ = a.st.SetPref(prefTagSeparator, a.srch.tp.sep)
 	a.tagPanelRefresh()
+	a.prefsChanged()
 }
 
 func (a *App) setTagOrder(order string) {
+	a.ensureTagPanelLoaded()
 	a.srch.tp.order = tagOrderOf(order)
-	a.st.SetPref(prefTagSort, a.srch.tp.order)
+	_ = a.st.SetPref(prefTagSort, a.srch.tp.order)
 	a.tagPanelRefresh()
+	a.prefsChanged()
+}
+
+func (a *App) wp2bSetTagPref(key string, on *bool, v bool) {
+	a.setTagPref(key, on, v)
+	if *on != v {
+		*on = v
+		if a.st != nil {
+			_ = a.st.SetPref(key, boolPrefValue(v))
+		}
+		a.refreshTags()
+		a.tagPanelRefresh()
+	}
+	a.prefsChanged()
 }
 
 func (a *App) savePinned() error {
@@ -112,6 +163,7 @@ func (a *App) tagPinned(name string) bool {
 }
 
 func (a *App) toggleTagPin(name string) {
+	a.ensureTagPanelLoaded()
 	p := &a.srch.tp
 	if name == "" {
 		return
@@ -133,6 +185,7 @@ func (a *App) toggleTagPin(name string) {
 		a.setStatus(err.Error())
 	}
 	a.tagPanelRefresh()
+	a.prefsChanged()
 }
 
 func (a *App) tagPinRename(old, name string) {
@@ -228,12 +281,12 @@ func (a *App) noteTagUse(names ...string) {
 		}
 		delete(p.recent, key)
 	}
-	if raw, err := json.Marshal(p.recent); err == nil {
-		a.st.SetPref(prefTagRecent, string(raw))
+	if raw, err := json.Marshal(p.recent); err == nil && a.st != nil {
+		_ = a.st.SetPref(prefTagRecent, string(raw))
 	}
 }
 
-func (a *App) tagPanelInfo(names []string, counts map[string]int, manual map[string]bool, colorOf map[string]string) map[string]tagInfo {
+func (a *App) tagPanelInfo(names []string, counts map[string]int, manual map[string]bool, colorMap map[string]string) map[string]tagInfo {
 	p := &a.srch.tp
 	info := map[string]tagInfo{}
 	for _, name := range names {
@@ -246,7 +299,7 @@ func (a *App) tagPanelInfo(names []string, counts map[string]int, manual map[str
 		if manual[name] {
 			inf.auto = false
 		}
-		if c := colorOf[name]; c != "" && inf.color == "" {
+		if c := colorMap[name]; c != "" && inf.color == "" {
 			inf.color = c
 		}
 		if r := p.recent[name]; r > inf.recent {

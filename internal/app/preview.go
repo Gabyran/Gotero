@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -12,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/docx"
 	"gotero/internal/epub"
@@ -28,6 +27,13 @@ const (
 	previewMaxBlock = 14
 	previewMaxChars = 1800
 )
+
+var paneModeShadowCol = s.LightDark(s.RGBA(17, 19, 24, 0.08), s.RGBA(0, 0, 0, 0.25))
+
+type previewSignals struct {
+	mode *ui.Signal[int]
+	rev  *ui.Signal[int]
+}
 
 type previewState struct {
 	mode   int
@@ -49,11 +55,30 @@ type previewState struct {
 	title string
 	sub   string
 
-	scroll ui.ScrollState
+	scroll *ui.ScrollState
+	sigs   *previewSignals
+}
+
+func (p *previewState) sig() *previewSignals {
+	if p.sigs == nil {
+		p.sigs = &previewSignals{
+			mode: ui.NewSignal(p.mode),
+			rev:  ui.NewSignal(0),
+		}
+	}
+	return p.sigs
+}
+
+func (p *previewState) scrollState() *ui.ScrollState {
+	if p.scroll == nil {
+		p.scroll = ui.NewScrollState()
+	}
+	return p.scroll
 }
 
 func (a *App) previewWant(id int64) {
 	p := &a.pv
+	ps := p.sig()
 	if p.want == id {
 		return
 	}
@@ -68,26 +93,34 @@ func (a *App) previewWant(id int64) {
 	p.text = nil
 	p.att = 0
 	p.pages, p.page = 0, 0
+	bumpRev(ps.rev)
 	token := p.token
 	time.AfterFunc(previewDelay, func() {
 		a.onUI(func() {
 			if a.pv.token == token {
-				a.invalidate()
+				a.previewTick()
 			}
 		})
 	})
 }
 
 func (a *App) setPreviewMode(mode int) {
-	if mode < 0 || mode > 1 || a.pv.mode == mode {
+	if mode < 0 || mode > 1 {
+		return
+	}
+	ps := a.pv.sig()
+	if a.pv.mode == mode && ps.mode.Peek() == mode {
 		return
 	}
 	a.pv.mode = mode
-	if mode == 1 && a.detail != nil {
-		id := a.detail.ID
-		if a.pv.want != id {
-			a.pv.want = 0
-			a.previewWant(id)
+	ps.mode.Set(mode)
+	if mode == 1 {
+		if d := a.sig().detail.Peek(); d != nil {
+			id := d.ID
+			if a.pv.want != id {
+				a.pv.want = 0
+				a.previewWant(id)
+			}
 		}
 	}
 	if mode == 0 {
@@ -98,7 +131,7 @@ func (a *App) setPreviewMode(mode int) {
 		a.pv.bmp = nil
 		a.pv.text = nil
 	}
-	a.invalidate()
+	bumpRev(ps.rev)
 }
 
 func (a *App) previewTarget(d *store.Detail) (int64, string) {
@@ -167,21 +200,23 @@ func previewKind(ct string) string {
 
 func (a *App) previewTick() {
 	p := &a.pv
-	if p.mode != 1 || a.detail == nil {
+	d := a.sig().detail.Peek()
+	if p.mode != 1 || d == nil {
 		return
 	}
-	if p.want != a.detail.ID {
+	if p.want != d.ID {
 		p.want = 0
-		a.previewWant(a.detail.ID)
+		a.previewWant(d.ID)
 	}
 	if p.busy || p.loaded == p.want || time.Now().Before(p.due) {
 		return
 	}
-	a.previewStart(a.detail)
+	a.previewStart(d)
 }
 
 func (a *App) previewStart(d *store.Detail) {
 	p := &a.pv
+	ps := p.sig()
 	att, ct := a.previewTarget(d)
 	p.token++
 	token := p.token
@@ -199,6 +234,7 @@ func (a *App) previewStart(d *store.Detail) {
 		p.busy = false
 		p.loaded = d.ID
 		p.err = "这条条目没有可以预览的附件"
+		bumpRev(ps.rev)
 		return
 	}
 	p.page = 0
@@ -214,8 +250,10 @@ func (a *App) previewStart(d *store.Detail) {
 		p.busy = false
 		p.loaded = id
 		p.err = "找不到附件"
+		bumpRev(ps.rev)
 		return
 	}
+	bumpRev(ps.rev)
 	a.bg(func() {
 		img, pages, text, err := a.previewRender(key, p.kind, page)
 		a.onUI(func() {
@@ -227,15 +265,17 @@ func (a *App) previewStart(d *store.Detail) {
 			p.loaded = id
 			if err != nil {
 				p.err = err.Error()
+				bumpRev(ps.rev)
 				return
 			}
 			p.pages = pages
 			p.img = img
+			p.bmp = nil
 			p.text = text
 			if pages > 0 {
 				p.page = min(max(page, 0), pages-1)
 			}
-			a.invalidate()
+			bumpRev(ps.rev)
 		})
 	})
 }
@@ -257,9 +297,12 @@ func (a *App) previewRender(key, kind string, page int) (*image.RGBA, int, []str
 }
 
 func (a *App) previewRenderPDF(key string, page int) (*image.RGBA, int, []string, error) {
-	doc, closeFn, err := a.openNativeDocument(key)
+	doc, closeFn, err := a.wp2bOpenNativeDocument(key)
 	if err != nil {
 		return nil, 0, nil, err
+	}
+	if doc == nil {
+		return nil, 0, nil, errors.New("无法打开 PDF 文档")
 	}
 	if closeFn != nil {
 		defer closeFn()
@@ -441,127 +484,193 @@ func previewBlocks(doc *flowdoc.Doc) []string {
 	return out
 }
 
-func (a *App) paneModeTabs(c *ui.Context) {
-	t := c.Theme()
-	m := margin(t)
-	mode := a.pv.mode
-	parts := ui.SegmentedBase(c.Key("pane-mode"), &mode, 2)
-	track := parts.Track.AlignItems(ui.Stretch).Padding(2).Gap(2).Radius(7).Background(m.Fill).Label(tr("右侧栏")).Shrink(0)
-	shadowCol := ui.RGBA(17, 19, 24, 0.08)
-	if t.Dark {
-		shadowCol = ui.RGBA(0, 0, 0, 0.25)
-	}
-	labels := []string{tr("信息"), tr("预览")}
-	track.Children(func() {
-		for i, label := range labels {
-			s := parts.Segment(i).Padding(3, 11).Radius(5)
-			on := i == mode
-			if on {
-				s.Background(t.Surface).Border(0.5, m.Separator).Shadow(0, 1, 2, 0, shadowCol)
-			} else if s.Hovered() {
-				s.Background(m.Fill)
-			}
-			s.Children(func() {
-				if on {
-					ui.Text(c, label).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(t.Text).SingleLine()
-				} else {
-					ui.Text(c, label).FontSize(12).LineHeight(1.4).TextColor(m.InkSecondary).SingleLine()
-				}
-			})
+func (a *App) paneModeTabs() {
+	ps := a.pv.sig()
+	ui.Watch(ps.mode.Get, func(m, _ int) {
+		if a.pv.mode != m {
+			a.setPreviewMode(m)
 		}
 	})
-	if track.Changed() {
-		a.setPreviewMode(mode)
-	}
+	parts := ui.SegmentedBase(ps.mode)
+	parts.Group.Key("pane-mode").
+		Style(s.Align(s.Stretch), s.Padding(2), s.Gap(2), s.Radius(7), s.Background(marginStyle.Fill), s.NoShrink(true)).
+		Label(tr("右侧栏")).
+		Children(func() {
+			labels := []string{tr("信息"), tr("预览")}
+			for i, label := range labels {
+				i, label := i, label
+				on := func() bool { return ps.mode.Get() == i }
+				seg := parts.Segment().Label(label).Style(
+					s.Padding(3, 11), s.Radius(5),
+					s.Checked(
+						s.Background(s.Palette.Surface),
+						s.BorderWidth(0.5), s.BorderColor(marginStyle.Separator),
+						s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: paneModeShadowCol}),
+					),
+					s.When(func() bool { return !on() }, s.Hover(s.Background(marginStyle.Fill))),
+				)
+				seg.Children(func() {
+					ui.Text(label).Style(
+						s.FontSize(12), s.LineHeight(1.4), s.SingleLine(true),
+						s.When(on, s.FontWeight(500), s.TextColor(s.Palette.Text)),
+						s.When(func() bool { return !on() }, s.TextColor(marginStyle.InkSecondary)),
+					)
+				})
+			}
+		})
 }
 
-func (a *App) previewPane(c *ui.Context) {
-	t := c.Theme()
-	a.previewTick()
+func (a *App) previewPane() {
 	p := &a.pv
-	d := a.detail
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Column(c).Shrink(0).Padding(12, 14, 8, 18).Gap(3).Children(func() {
-			titleRow := ui.Row(c).Gap(8).AlignItems(ui.Center)
-			titleRow.Children(func() {
-				a.paneModeTabs(c)
-			})
-			title := strings.TrimSpace(p.title)
-			if title == "" && d != nil {
-				title = d.Title
-			}
-			if title == "" {
-				title = "(无标题)"
-			}
-			ui.Text(c, title).FontSize(13.5).Bold().MaxLines(2)
-			sub := p.sub
-			if p.kind == "pdf" && p.pages > 0 {
-				sub = fmt.Sprintf("PDF · 共 %d 页", p.pages)
-			} else if p.kind != "" {
-				sub = previewKindName(p.kind)
-			}
-			if sub != "" {
-				ui.Text(c, sub).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-			}
-		})
-		ui.Row(c).Shrink(0).Padding(0, 14, 8, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-			if p.kind == "pdf" && p.pages > 0 {
-				prev := ui.Button(c.Key("pv-prev"), "上一页").Disabled(p.page <= 0 || p.busy)
-				if prev.Clicked() {
-					a.previewPage(-1)
-				}
-				next := ui.Button(c.Key("pv-next"), "下一页").Disabled(p.page >= p.pages-1 || p.busy)
-				if next.Clicked() {
-					a.previewPage(1)
-				}
-				ui.Text(c, fmt.Sprintf("第 %d / %d 页", p.page+1, p.pages)).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-			}
-			ui.Spacer(c)
-			if ui.PrimaryButton(c.Key("pv-open"), "在标签页打开").Disabled(p.att == 0).Clicked() {
-				a.openTab(p.att)
-				a.setPreviewMode(0)
-			}
-		})
-		ui.Divider(c)
-		switch {
-		case p.busy:
-			ui.Column(c).Grow(1).Center().Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, "正在打开预览…").FontSize(12).TextColor(t.TextMuted)
-			})
-		case p.err != "":
-			ui.Column(c).Grow(1).Center().Padding(16, 16).Gap(6).Children(func() {
-				ui.Icon(c, icons.Get("info")).FontSize(20).TextColor(t.TextMuted)
-				ui.Text(c, p.err).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.Center)
-			})
-		case p.kind == "pdf" && p.img != nil:
-			if p.bmp == nil {
-				p.bmp = ui.NewBitmap(p.img)
-			}
-			bmp := p.bmp
-			ratio := float32(1)
-			if bw, bh := bmp.Size(); bw > 0 && bh > 0 {
-				ratio = float32(bw) / float32(bh)
-			}
-			ui.Scroll(c).TrackScroll(&p.scroll).Grow(1).Padding(6, 12, 12, 12).Children(func() {
-				ui.Column(c).Gap(6).Children(func() {
-					ui.Image(c, bmp).AspectRatio(ratio).Fit(ui.Contain).Label("预览页")
-					ui.Text(c, "只读预览，点上面的按钮才在标签页里打开").FontSize(10.5).TextColor(t.TextMuted).TextAlign(ui.Center)
-				})
-			})
-		case len(p.text) > 0:
-			ui.Scroll(c).TrackScroll(&p.scroll).Grow(1).Padding(6, 14, 14, 18).Children(func() {
-				ui.Column(c).Gap(8).Children(func() {
-					for _, para := range p.text {
-						ui.Text(c, para).FontSize(12.5).LineHeight(1.5).Selectable()
-					}
-				})
-			})
-		default:
-			ui.Column(c).Grow(1).Center().Children(func() {
-				ui.Text(c, "没有可以预览的内容").FontSize(12).TextColor(t.TextMuted)
-			})
+	ps := p.sig()
+
+	ui.Watch(func() int64 {
+		if d := a.sig().detail.Get(); d != nil {
+			return d.ID
 		}
+		return 0
+	}, func(id, _ int64) {
+		if id != 0 {
+			a.previewTick()
+		}
+	})
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		ui.Column().Style(s.NoShrink(true), s.Padding(12, 14, 8, 18), s.Gap(3)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				a.paneModeTabs()
+			})
+			ui.Text(func() string {
+				ps.rev.Get()
+				d := a.sig().detail.Get()
+				title := strings.TrimSpace(p.title)
+				if title == "" && d != nil {
+					title = d.Title
+				}
+				if title == "" {
+					title = "(无标题)"
+				}
+				return title
+			}).Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.MaxLines(2))
+
+			subFn := func() string {
+				ps.rev.Get()
+				if p.kind == "pdf" && p.pages > 0 {
+					return fmt.Sprintf("PDF · 共 %d 页", p.pages)
+				}
+				if p.kind != "" {
+					return previewKindName(p.kind)
+				}
+				return p.sub
+			}
+			ui.Show(func() bool { return subFn() != "" }, func() {
+				ui.Text(subFn).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+		})
+
+		ui.Row().Style(s.NoShrink(true), s.Padding(0, 14, 8, 14), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Show(func() bool { ps.rev.Get(); return p.kind == "pdf" && p.pages > 0 }, func() {
+				ui.Button("上一页").Key("pv-prev").
+					Disabled(func() bool { ps.rev.Get(); return p.page <= 0 || p.busy }).
+					OnClick(func() { a.previewPage(-1) })
+				ui.Button("下一页").Key("pv-next").
+					Disabled(func() bool { ps.rev.Get(); return p.page >= p.pages-1 || p.busy }).
+					OnClick(func() { a.previewPage(1) })
+				ui.Text(func() string {
+					ps.rev.Get()
+					return fmt.Sprintf("第 %d / %d 页", p.page+1, p.pages)
+				}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+			ui.Spacer()
+			ui.PrimaryButton("在标签页打开").Key("pv-open").
+				Disabled(func() bool { ps.rev.Get(); return p.att == 0 }).
+				OnClick(func() {
+					a.openTab(p.att)
+					a.setPreviewMode(0)
+				})
+		})
+
+		ui.Divider()
+
+		bodyState := func() string {
+			ps.rev.Get()
+			switch {
+			case p.busy:
+				return "busy"
+			case p.err != "":
+				return "err"
+			case p.kind == "pdf" && (p.img != nil || p.bmp != nil):
+				return "pdf"
+			case len(p.text) > 0:
+				return "text"
+			default:
+				return "empty"
+			}
+		}
+
+		ui.DynamicOn(bodyState, func(st string) {
+			switch st {
+			case "busy":
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+					ui.Spinner().Label("正在打开预览…")
+					ui.Text("正在打开预览…").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				})
+			case "err":
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(16), s.Gap(6)).Children(func() {
+					ui.Icon(icons.Get("info")).Style(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
+					ui.Text(func() string { ps.rev.Get(); return p.err }).
+						Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+				})
+			case "pdf":
+				ui.ScrollView().TrackScroll(p.scrollState()).Style(s.Grow(1), s.Padding(6, 12, 12, 12)).Children(func() {
+					ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
+						imgSrc := func() ui.ImageSource {
+							ps.rev.Get()
+							if p.bmp == nil && p.img != nil {
+								p.bmp = ui.NewBitmap(p.img)
+							}
+							if p.bmp == nil {
+								return nil
+							}
+							return p.bmp
+						}
+						ratioFn := func() float32 {
+							ps.rev.Get()
+							if p.bmp == nil && p.img != nil {
+								p.bmp = ui.NewBitmap(p.img)
+							}
+							if p.bmp != nil {
+								if bw, bh := p.bmp.Size(); bw > 0 && bh > 0 {
+									return float32(bw) / float32(bh)
+								}
+							}
+							return 1
+						}
+						ui.Image(imgSrc).Fit(ui.Contain).Style(s.Width(s.Fill), s.AspectRatio(ratioFn)).Label("预览页")
+						ui.Text("只读预览，点上面的按钮才在标签页里打开").
+							Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.Width(s.Fill))
+					})
+				})
+			case "text":
+				parasFn := func() []string {
+					ps.rev.Get()
+					return p.text
+				}
+				ui.ScrollView().TrackScroll(p.scrollState()).Style(s.Grow(1), s.Padding(6, 14, 14, 18)).Children(func() {
+					ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
+						ui.Dynamic(func() {
+							for _, para := range parasFn() {
+								ui.Text(para).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.5))
+							}
+						})
+					})
+				})
+			default:
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text("没有可以预览的内容").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				})
+			}
+		})
 	})
 }
 
@@ -583,6 +692,7 @@ func previewKindName(kind string) string {
 
 func (a *App) previewPage(delta int) {
 	p := &a.pv
+	ps := p.sig()
 	page := p.page + delta
 	if p.pages > 0 {
 		page = min(max(page, 0), p.pages-1)
@@ -591,15 +701,18 @@ func (a *App) previewPage(delta int) {
 		return
 	}
 	p.page = page
-	p.scroll = ui.ScrollState{}
+	p.scrollState().ScrollTo(0, 0)
+	p.token++
 	token := p.token
 	p.busy = true
 	p.img = nil
 	p.bmp = nil
 	p.err = ""
+	bumpRev(ps.rev)
 	key, err := a.st.ItemKey(p.att)
 	if err != nil || key == "" {
 		p.busy = false
+		bumpRev(ps.rev)
 		return
 	}
 	id := p.loaded
@@ -614,9 +727,10 @@ func (a *App) previewPage(delta int) {
 				a.pv.err = err.Error()
 			} else {
 				a.pv.img = img
+				a.pv.bmp = nil
 				a.pv.pages = pages
 			}
-			a.invalidate()
+			bumpRev(ps.rev)
 		})
 	})
 }

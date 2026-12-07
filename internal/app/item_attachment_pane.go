@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -11,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/pdfapi"
@@ -27,11 +26,20 @@ const (
 )
 
 type attState struct {
-	mu    sync.Mutex
-	items map[int64]*attThumb
-	busy  map[int64]bool
-	order []int64
-	drawn int64
+	mu      sync.Mutex
+	items   map[int64]*attThumb
+	busy    map[int64]bool
+	order   []int64
+	drawn   int64
+	sigOnce sync.Once
+	revSig  *ui.Signal[int]
+}
+
+func (st *attState) rev() *ui.Signal[int] {
+	st.sigOnce.Do(func() {
+		st.revSig = ui.NewSignal(0)
+	})
+	return st.revSig
 }
 
 type attThumb struct {
@@ -43,111 +51,149 @@ type attThumb struct {
 	bmp   *ui.Bitmap
 }
 
-func (a *App) attachmentPane(c *ui.Context) {
-	d := a.detail
+func attInfoLabelColWidth() float32 {
+	return detailLabelColWidth()
+}
+
+func (a *App) attachmentPane() {
+	c := ui.Current()
 	t := c.Theme()
-	raw, ct, _ := a.st.AttachmentPath(d.ID)
-	name := attachmentBaseName(raw)
-	file, ferr := a.filePathOf(d.ID)
-	st, serr := os.Stat(file)
-	have := ferr == nil && serr == nil
-	hint := ""
-	if strings.HasPrefix(raw, "attachments:") {
-		hint = "请检查链接附件基础目录设置"
+	d0 := a.sig().detail.Peek()
+	if d0 == nil {
+		return
 	}
-	var size, mod string
-	if have {
-		size = byteSize(st.Size())
-		mod = st.ModTime().Format("2006/1/2 15:04:05")
+	attID := d0.ID
+	curD := func() *store.Detail {
+		if d := a.sig().detail.Get(); d != nil && d.ID == attID {
+			return d
+		}
+		return d0
 	}
-	pages := 0
-	if have && (ct == "application/pdf" || ct == "application/caj") {
-		pages = a.attPages(d.ID, st.ModTime().UnixNano())
+	editable := a.canEdit()
+
+	type attFileSnap struct {
+		raw, ct, name, size, mod, hint string
+		have                           bool
+		mtime                          int64
 	}
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			a.paneSectionsReset()
-			scroll := ui.Scroll(c).TrackScroll(&a.pane.scroll).Grow(1).Padding(2, 16, 16, 16).Gap(10)
+	fileInfo := func() attFileSnap {
+		a.sig().detail.Get()
+		raw, ct, _ := a.st.AttachmentPath(attID)
+		name := attachmentBaseName(raw)
+		file, ferr := a.wp2bFilePathOf(attID)
+		st, serr := os.Stat(file)
+		have := ferr == nil && serr == nil
+		hint := ""
+		if strings.HasPrefix(raw, "attachments:") {
+			hint = "请检查链接附件基础目录设置"
+		}
+		var size, mod string
+		var mtime int64
+		if have {
+			size = byteSize(st.Size())
+			mod = st.ModTime().Format("2006/1/2 15:04:05")
+			mtime = st.ModTime().UnixNano()
+		}
+		return attFileSnap{raw: raw, ct: ct, name: name, size: size, mod: mod, hint: hint, have: have, mtime: mtime}
+	}
+
+	snap0 := ui.Untrack(fileInfo)
+	ct0, name0, hint0, have0 := snap0.ct, snap0.name, snap0.hint, snap0.have
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Align(s.Stretch)).Children(func() {
+			a.resetPaneNav()
+			scroll := ui.ScrollView().TrackScroll(a.wp2bPaneScroll()).Style(s.Grow(1), s.Padding(2, 16, 16, 16), s.Gap(10))
 			scroll.Children(func() {
-				top := ui.Column(c).Gap(10)
+				top := ui.Column().Style(s.Gap(10))
 				top.Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { a.paneModeTabs(c) })
-					a.attachmentPreview(c, t, d.ID, ct, have, attPreviewH, attThumbW, hint)
-					ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).GapY(5).Children(func() {
-						label := func(s string, pad bool) {
-							tx := ui.Text(c, s).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() { a.paneModeTabs() })
+					a.attachmentPreview(attID, ct0, have0, attPreviewH, attThumbW, hint0)
+					ui.Box().Style(s.Columns(s.Tracks(s.Fixed(attInfoLabelColWidth()), s.Fr(1))), s.GapX(10), s.GapY(5)).Children(func() {
+						label := func(lbl string, pad bool) {
+							tx := ui.Text(lbl).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
 							if pad {
-								tx.Margin(4, 0, 0, 0)
+								tx.Style(s.Margin(4, 0, 0, 0))
 							}
 						}
-						label("标题", a.canEdit())
-						if a.canEdit() {
-							a.editableValue(c, t, "head", d.Title, valueOpts{label: "条目标题", placeholder: "(无标题)"})
+						label("标题", editable)
+						if editable {
+							a.editableValue(t, "head", d0.Title, valueOpts{label: "条目标题", placeholder: "(无标题)"})
 						} else {
-							ui.Text(c, d.Title).FontSize(12.5).Selectable().Padding(0, 5)
+							ui.Text(func() string { return curD().Title }).Selectable().Style(s.FontSize(12.5), s.Padding(0, 5))
 						}
-						label("文件名", a.canEdit() && have)
-						if !have {
-							ui.Text(c, name).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Padding(2, 5)
+						label("文件名", editable && have0)
+						if !have0 {
+							ui.Text(name0).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Padding(2, 5))
 						} else {
-							a.editableValue(c, t, "fn", name, valueOpts{label: "文件名"})
+							a.editableValue(t, "fn", name0, valueOpts{label: "文件名"})
 						}
 						label("访问时间", false)
-						attValue(c, t, attachmentDate(d))
+						attValue(func() string { return attachmentDate(curD()) })
 						label("页数", false)
-						switch {
-						case ct != "application/pdf" && ct != "application/caj":
-							attValue(c, t, "—")
-						case pages <= 0:
-							attValue(c, t, "…")
-						default:
-							attValue(c, t, fmt.Sprint(pages))
-						}
+						attValue(func() string {
+							a.att.rev().Get()
+							fi := fileInfo()
+							if fi.ct != "application/pdf" && fi.ct != "application/caj" {
+								return "—"
+							}
+							if !fi.have {
+								return "—"
+							}
+							pages := a.attPages(attID, fi.mtime)
+							if pages <= 0 {
+								return "…"
+							}
+							return fmt.Sprint(pages)
+						})
 						label("修改时间", false)
-						attValue(c, t, orDash(mod))
+						attValue(func() string {
+							return orDash(fileInfo().mod)
+						})
 						label("文件大小", false)
-						attValue(c, t, orDash(size))
+						attValue(func() string {
+							return orDash(fileInfo().size)
+						})
 					})
 				})
-				a.paneSection(top, sectionIcons[secInfo], "信息")
-				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c, "打开").Disabled(!have).Clicked() {
-						a.openAttachment(d.ID, ct)
-					}
-					if ui.Button(c, revealLabel()).Disabled(!have).Clicked() {
-						a.revealFile(d.ID)
-					}
+				a.recordPaneSection(top, secInfo, "信息")
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Button("打开").Disabled(!have0).OnClick(func() {
+						a.wp2bOpenAttachment(attID, ct0)
+					})
+					ui.Button(revealLabel()).Disabled(!have0).OnClick(func() {
+						a.revealFile(attID)
+					})
 				})
-				a.section(c, secNotes, "笔记", 0, func() {
-					a.editableValue(c, t, "an", a.attachmentNoteText(d), valueOpts{label: "附件笔记", placeholder: "添加笔记…", area: true, newline: true})
+				a.section(secNotes, "笔记", 0, func() {
+					a.editableValue(t, "an", a.attachmentNoteText(d0), valueOpts{label: "附件笔记", placeholder: "添加笔记…", area: true, newline: true})
 				})
-				if a.canEdit() {
-					a.tagSection(c, t)
-				} else if len(d.Tags) > 0 {
-					a.section(c, secTags, "标签", len(d.Tags), func() {
-						a.tagChips(c, t, d.Tags)
+				if editable {
+					a.tagSection(t)
+				} else {
+					ui.Show(func() bool { return len(curD().Tags) > 0 }, func() {
+						a.sectionWithCount(secTags, "标签", func() int { return len(curD().Tags) }, func() {
+							ui.Dynamic(func() { a.tagChips(t, curD().Tags) })
+						})
 					})
 				}
-				a.relatedSection(c, t)
-				a.paneTail(c, scroll)
+				a.relatedSection(t)
+				a.renderPaneTail(scroll)
 			})
-			a.sectionNav(c, t, scroll)
+			a.renderSectionNav(t, scroll)
 		})
 	})
-	a.typeDialog(c)
-	a.tagClearDialog(c)
-	a.relatedDialog(c)
 }
 
-func attValue(c *ui.Context, t *ui.Theme, v string) {
-	ui.Text(c, v).FontSize(12.5).TextColor(t.TextMuted).Selectable().Padding(0, 5)
+func attValue(v func() string) {
+	ui.Text(v).Selectable().Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Padding(0, 5))
 }
 
-func orDash(s string) string {
-	if s == "" {
+func orDash(str string) string {
+	if str == "" {
 		return "—"
 	}
-	return s
+	return str
 }
 
 func attachmentBaseName(path string) string {
@@ -179,6 +225,9 @@ func byteSize(n int64) string {
 }
 
 func (a *App) attachmentNoteText(d *store.Detail) string {
+	if d == nil || a.st == nil {
+		return ""
+	}
 	data, err := a.st.ItemData(d.ID)
 	if err != nil {
 		return ""
@@ -212,36 +261,42 @@ func noteHTML(text string) string {
 	return b.String()
 }
 
-func (a *App) attachmentPreview(c *ui.Context, t *ui.Theme, id int64, ct string, have bool, h float32, renderW int, hint string) ui.Element {
-	box := ui.Box(c).Height(h).Clip().Radius(6).Background(ui.RGBA(0, 0, 0, 0.05))
+func (a *App) attachmentPreview(id int64, ct string, have bool, h float32, renderW int, hint string) ui.Element {
+	box := ui.Box().Style(s.Height(h), s.Overflow(s.Clip), s.Radius(6), s.Background(s.RGBA(0, 0, 0, 0.05)))
 	if !have {
-		box.Height(110)
-		box.Children(func() {
-			ui.Column(c).Fill().Center().Children(func() {
-				ui.Text(c, "找不到文件").FontSize(12.5).TextColor(t.TextMuted)
+		box.Style(s.Height(110)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text("找不到文件").Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 				if hint != "" {
-					ui.Text(c, hint).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 		})
 		return box
 	}
 	if ct != "application/pdf" && ct != "application/caj" {
-		box.Height(attIconH).Children(func() {
-			ui.Column(c).Fill().Center().Children(func() {
-				ui.Icon(c, icons.Attachment(ct)).FontSize(56).TextColor(t.TextMuted).Label(attKind(ct))
+		box.Style(s.Height(attIconH)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Icon(icons.Attachment(ct)).Style(s.FontSize(56), s.TextColor(s.Palette.TextMuted)).Label(attKind(ct))
 			})
 		})
 		return box
 	}
-	bmp, err := a.attPicture(id, renderW)
+	_, _ = a.attPicture(id, renderW)
+	rev := a.att.rev()
+	ui.Effect(func() {
+		rev.Get()
+		box.Repaint()
+	})
 	box.Draw(func(p *ui.Painter, rect ui.Rect) {
 		a.att.mu.Lock()
 		a.att.drawn = id
 		a.att.mu.Unlock()
+		bmp, msg := a.attPicture(id, renderW)
 		if bmp == nil {
-			if err != "" {
-				p.Text(rect.X+12, rect.Y+12, err, 11, t.TextMuted)
+			if msg != "" {
+				l := p.ShapeText(msg, s.FontSize(11), max(rect.W-24, 0))
+				p.Text(l, rect.X+12, rect.Y+12, s.Palette.TextMuted)
 			}
 			return
 		}
@@ -249,12 +304,12 @@ func (a *App) attachmentPreview(c *ui.Context, t *ui.Theme, id int64, ct string,
 		if bw, bh := bmp.Size(); bw > 0 && bh > 0 {
 			inset := ui.Rect{X: rect.X + 10, Y: rect.Y + 10, W: rect.W - 20, H: rect.H - 20}
 			sc := min(inset.W/float32(bw), inset.H/float32(bh))
-			w, h := float32(bw)*sc, float32(bh)*sc
-			page = ui.Rect{X: inset.X + (inset.W-w)/2, Y: inset.Y + (inset.H-h)/2, W: w, H: h}
+			w, hh := float32(bw)*sc, float32(bh)*sc
+			page = ui.Rect{X: inset.X + (inset.W-w)/2, Y: inset.Y + (inset.H-hh)/2, W: w, H: hh}
 		}
-		p.Fill(page, ui.RGBA(255, 255, 255, 1), 0)
+		p.Fill(page, s.RGBA(255, 255, 255, 1), 0)
 		p.Image(bmp, page, ui.Contain)
-		p.Stroke(page, ui.RGBA(0, 0, 0, 0.15), 0, 1)
+		p.Border(page, s.RGBA(0, 0, 0, 0.15), 1, 0)
 	})
 	return box
 }
@@ -262,6 +317,9 @@ func (a *App) attachmentPreview(c *ui.Context, t *ui.Theme, id int64, ct string,
 const attSectionPreviewH = 220
 
 func (a *App) bestAttachment(d *store.Detail) (int64, string) {
+	if d == nil {
+		return 0, ""
+	}
 	best, kind, ct := int64(0), 0, ""
 	for _, att := range d.Attachments {
 		k := 0
@@ -276,7 +334,7 @@ func (a *App) bestAttachment(d *store.Detail) (int64, string) {
 		if k == 0 || k <= kind {
 			continue
 		}
-		if _, err := a.filePathOf(att.ID); err != nil {
+		if _, err := a.wp2bFilePathOf(att.ID); err != nil {
 			continue
 		}
 		best, kind, ct = att.ID, k, att.Subtype
@@ -284,23 +342,39 @@ func (a *App) bestAttachment(d *store.Detail) (int64, string) {
 	return best, ct
 }
 
-func (a *App) attachmentSectionPreview(c *ui.Context, t *ui.Theme) {
-	d := a.detail
-	att, ct := a.bestAttachment(d)
-	if att == 0 {
-		return
+type bestAttPair struct {
+	id int64
+	ct string
+}
+
+func (a *App) attachmentSectionPreview(t *ui.Theme) {
+	_ = t
+	pairFn := func() bestAttPair {
+		d := a.sig().detail.Get()
+		att, ct := a.bestAttachment(d)
+		return bestAttPair{id: att, ct: ct}
 	}
-	b := ui.ButtonBase(c.Key("attpreview")).Padding(0).Grow(1).Label("附件预览")
-	b.Children(func() {
-		a.attachmentPreview(c, t, att, ct, true, attSectionPreviewH, attSectionW, "").Grow(1)
+	ui.DynamicOn(pairFn, func(pair bestAttPair) {
+		if pair.id == 0 {
+			return
+		}
+		b := ui.ButtonBase().Key("attpreview").
+			Style(s.Padding(0), s.Grow(1), s.Width(s.Fill)).
+			Label("附件预览").
+			OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+					a.wp2bOpenAttachment(pair.id, pair.ct)
+				}
+			})
+		b.Children(func() {
+			a.attachmentPreview(pair.id, pair.ct, true, attSectionPreviewH, attSectionW, "").
+				PassThrough(true).Style(s.Grow(1), s.Width(s.Fill))
+		})
 	})
-	if b.DoubleClicked() {
-		a.openAttachment(att, ct)
-	}
 }
 
 func (a *App) attPicture(id int64, width int) (*ui.Bitmap, string) {
-	file, err := a.filePathOf(id)
+	file, err := a.wp2bFilePathOf(id)
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -349,10 +423,11 @@ func (a *App) startAttThumb(id int64, key string, mtime int64, width int) {
 	}
 	a.att.busy[id] = true
 	a.att.mu.Unlock()
+	rev := a.att.rev()
 	a.bg(func() {
 		th := &attThumb{mtime: mtime, width: width}
-		doc, closeFn, err := a.openNativeDocument(key)
-		if err == nil {
+		doc, closeFn, err := a.wp2bOpenNativeDocument(key)
+		if err == nil && doc != nil {
 			if closeFn != nil {
 				defer closeFn()
 			}
@@ -366,7 +441,9 @@ func (a *App) startAttThumb(id int64, key string, mtime int64, width int) {
 			th.err = err.Error()
 		}
 		a.putAttThumb(id, th)
-		a.onUI(func() {})
+		a.onUI(func() {
+			bumpRev(rev)
+		})
 	})
 }
 

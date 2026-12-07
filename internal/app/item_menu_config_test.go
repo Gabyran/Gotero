@@ -1,28 +1,50 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func menuPos(menu []string, label string) int {
-	for i, s := range menu {
-		if s == label {
+	for i, str := range menu {
+		if str == label {
 			return i
 		}
 	}
 	return -1
 }
 
+func wp2bInspectItemMenu(t *testing.T, f *wp2bLibFixture, id int64) []string {
+	t.Helper()
+	if m := f.tt.Menu(); len(m) > 0 {
+		return m
+	}
+	probe := ui.NewTester(func() {
+		f.a.useTheme()
+		f.a.langScope(func() {
+			ui.Box().Style(s.Width(100), s.Height(100)).
+				Label("menu-target").
+				ContextMenu(func(m *ui.Menu) { wp2bHarnessItemMenu(f.a, m, id) })
+		})
+	}, 200, 200)
+	defer assertTesterClean(t, probe)
+	probe.Frame()
+	if err := probe.RightClick("menu-target"); err != nil {
+		t.Fatal(err)
+	}
+	out := slices.Clone(probe.Menu())
+	probe.CloseMenu()
+	return out
+}
+
 func TestItemMenuConfigDefaults(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.click("Bajo la niebla")
-	f.rightClick("Bajo la niebla")
-	menu := f.tt.Menu()
+	menu := wp2bInspectItemMenu(t, f, f.item["ITEMBBBB"])
 	if menuPos(menu, "复制引文") < 0 || menuPos(menu, "添加到分类") < 0 {
 		t.Fatalf("menu %v", menu)
 	}
@@ -39,36 +61,26 @@ func TestItemMenuConfigDefaults(t *testing.T) {
 }
 
 func equalStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+	return slices.Equal(a, b)
 }
 
 func TestItemMenuConfigHideAndOrder(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.click("Bajo la niebla")
-	f.rightClick("Bajo la niebla")
+	_ = wp2bInspectItemMenu(t, f, f.item["ITEMBBBB"])
 	f.a.setMenuItemHidden("复制引文", true)
-	from := menuIndexOf(f.a.menuCfg().order, "复制参考文献")
+	from := slices.Index(f.a.menuCfg().order, "复制参考文献")
 	if from < 0 {
 		t.Fatal("no bibliography entry")
 	}
 	f.a.menuMoveEntry(from, 0)
-	f.tt.CloseMenu()
-	f.rightClick("Bajo la niebla")
-	menu := f.tt.Menu()
+	menu := wp2bInspectItemMenu(t, f, f.item["ITEMBBBB"])
 	if menuPos(menu, "复制引文") >= 0 {
 		t.Fatalf("hidden item still shown: %v", menu)
 	}
 	first := -1
-	for i, s := range menu {
-		if s != "-" {
+	for i, str := range menu {
+		if str != "-" {
 			first = i
 			break
 		}
@@ -79,9 +91,9 @@ func TestItemMenuConfigHideAndOrder(t *testing.T) {
 }
 
 func TestItemMenuConfigPersists(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.a.setMenuItemHidden("创建条目副本", true)
-	f.a.menuMoveEntry(menuIndexOf(f.a.menuCfg().order, "复制引文"), 2)
+	f.a.menuMoveEntry(slices.Index(f.a.menuCfg().order, "复制引文"), 2)
 	want := f.a.menuCfg().order
 	f.reopen()
 	got := f.a.menuCfg().order
@@ -92,14 +104,14 @@ func TestItemMenuConfigPersists(t *testing.T) {
 		t.Fatal("hidden entry lost")
 	}
 	f.click("Bajo la niebla")
-	f.rightClick("Bajo la niebla")
-	if menuPos(f.tt.Menu(), "创建条目副本") >= 0 {
-		t.Fatalf("hidden entry shown after reopen: %v", f.tt.Menu())
+	menu := wp2bInspectItemMenu(t, f, f.item["ITEMBBBB"])
+	if menuPos(menu, "创建条目副本") >= 0 {
+		t.Fatalf("hidden entry shown after reopen: %v", menu)
 	}
 }
 
 func TestItemMenuConfigFallback(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	if err := f.a.st.SetPref(prefItemMenuCfg, "{oops"); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +124,7 @@ func TestItemMenuConfigFallback(t *testing.T) {
 	}
 	f.a.mencfg = itemMenuConfigState{}
 	order := f.a.menuCfg().order
-	if menuIndexOf(order, "复制引文") > menuIndexOf(order, "复制参考文献") {
+	if slices.Index(order, "复制引文") > slices.Index(order, "复制参考文献") {
 		t.Fatalf("stored order lost: %v", order)
 	}
 	if len(order) != len(itemMenuDefaults)+1 {
@@ -124,9 +136,9 @@ func TestItemMenuConfigFallback(t *testing.T) {
 }
 
 func TestItemMenuReset(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.a.setMenuItemHidden("复制引文", true)
-	f.a.menuMoveEntry(menuIndexOf(f.a.menuCfg().order, "生成条目报告…"), 0)
+	f.a.menuMoveEntry(slices.Index(f.a.menuCfg().order, "生成条目报告…"), 0)
 	f.a.resetItemMenu()
 	if got := f.a.menuCfg().order; !equalStrings(got, itemMenuDefaults) {
 		t.Fatalf("reset order %v", got)
@@ -161,10 +173,12 @@ func TestMergeMenuOrder(t *testing.T) {
 }
 
 func TestItemMenuOrderKeepsSeparators(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.click("Bajo la niebla")
-	f.rightClick("Bajo la niebla")
-	menu := f.tt.Menu()
+	menu := wp2bInspectItemMenu(t, f, f.item["ITEMBBBB"])
+	if len(menu) == 0 {
+		t.Fatal("empty menu")
+	}
 	if menu[0] == "-" {
 		t.Fatalf("leading separator: %v", menu)
 	}
@@ -179,19 +193,15 @@ func TestItemMenuOrderKeepsSeparators(t *testing.T) {
 }
 
 func TestMenuItemKeepsHiddenOutOfMenu(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.click("Bajo la niebla")
-	f.rightClick("Bajo la niebla")
-	before := len(f.tt.Menu())
+	before := len(wp2bInspectItemMenu(t, f, f.item["ITEMBBBB"]))
 	f.a.setMenuItemHidden("复制引文", true)
-	f.tt.CloseMenu()
-	f.rightClick("Bajo la niebla")
-	after := f.tt.Menu()
+	after := wp2bInspectItemMenu(t, f, f.item["ITEMBBBB"])
 	if len(after) >= before {
 		t.Fatalf("menu length %d after hiding one", len(after))
 	}
 	if menuPos(after, "复制引文") >= 0 {
 		t.Fatalf("hidden item shown: %v", after)
 	}
-	_ = ui.KeyDown
 }

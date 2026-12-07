@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -24,9 +22,29 @@ type exportMDPending struct {
 
 type exportMDState struct {
 	pending *exportMDPending
+	revSig  *ui.Signal[int]
+	clipCtx *ui.Context
+}
+
+func (a *App) rememberClipContext() {
+	c := ui.Current()
+	a.expMD.clipCtx = c
+	ui.OnCleanup(func() {
+		if a.expMD.clipCtx == c {
+			a.expMD.clipCtx = nil
+		}
+	})
+}
+
+func (s *exportMDState) rev() *ui.Signal[int] {
+	if s.revSig == nil {
+		s.revSig = ui.NewSignal(0)
+	}
+	return s.revSig
 }
 
 func (a *App) exportMDVisible(ids []int64) bool {
+	items := a.sig().items.Peek()
 	for _, id := range ids {
 		if k, ok := a.kid[id]; ok {
 			if exportMDPdfChild(k) {
@@ -34,7 +52,7 @@ func (a *App) exportMDVisible(ids []int64) bool {
 			}
 			continue
 		}
-		if i, ok := a.index[id]; ok && a.items[i].Type == "attachment" {
+		if i, ok := a.index[id]; ok && i >= 0 && i < len(items) && items[i].Type == "attachment" {
 			if a.st != nil {
 				if _, ct, err := a.st.AttachmentPath(id); err == nil && ct == "application/pdf" {
 					return true
@@ -82,7 +100,7 @@ func (a *App) exportMDAnnotations(ids []int64) {
 		a.setStatus("所选条目没有批注")
 		return
 	}
-	dirs, err := a.openDialog(mygo.OpenDialogOptions{Title: "选择导出文件夹", Directory: true})
+	dirs, err := a.wp2bOpenDialog(mygo.OpenDialogOptions{Title: "选择导出文件夹", Directory: true})
 	if err != nil || len(dirs) == 0 || strings.TrimSpace(dirs[0]) == "" {
 		return
 	}
@@ -112,6 +130,7 @@ func (a *App) exportMDAnnotations(ids []int64) {
 		}
 		a.onUI(func() {
 			a.expMD.pending = &exportMDPending{annotations: total, dir: dir, path: first}
+			bumpRev(a.expMD.rev())
 		})
 	})
 }
@@ -172,14 +191,23 @@ func (a *App) exportMDItem(ctx context.Context, id int64, dir string, used map[s
 	return len(anns), path, nil
 }
 
-func (a *App) exportMDToast(c *ui.Context) {
-	p := a.expMD.pending
-	if p == nil {
-		return
-	}
-	a.expMD.pending = nil
-	c.ToastAction(fmt.Sprintf("已导出 %d 条批注到 %s", p.annotations, exportMDDirName(p.dir)), revealLabel(), func() {
-		a.revealPathInFinder(p.path)
+func (a *App) exportMDToast() {
+	c := ui.Current()
+	rev := a.expMD.rev()
+	ui.Watch(rev.Get, func(int, int) {
+		if a.expMD.pending == nil {
+			return
+		}
+		c.After(0, func() {
+			p := a.expMD.pending
+			if p == nil {
+				return
+			}
+			a.expMD.pending = nil
+			c.ToastAction(fmt.Sprintf("已导出 %d 条批注到 %s", p.annotations, exportMDDirName(p.dir)), revealLabel(), func() {
+				a.revealPathInFinder(p.path)
+			})
+		})
 	})
 }
 

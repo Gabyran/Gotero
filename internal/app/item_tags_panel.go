@@ -1,11 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"slices"
 	"sort"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
@@ -60,53 +59,97 @@ func itemTagTypeTip(typ int) string {
 	return "用户添加的标签"
 }
 
-func (a *App) itemTagRow(c *ui.Context, t *ui.Theme, d *store.Detail, tag string, edit bool) {
-	row := ui.Row(c.Key("tg:" + tag)).Gap(4).AlignItems(ui.Center)
-	show := row.Hovered()
-	color := a.itemTagColor(tag)
-	tip := itemTagTypeTip(a.itemTagType(d.ID, tag))
-	row.Children(func() {
-		if color != "" {
-			ui.Box(c).Size(8, 8).Radius(4).Background(ui.Hex(color)).Margin(0, 0, 0, 4).Shrink(0).Tooltip(tip)
-		} else {
-			ui.Icon(c, icons.Get("tag")).FontSize(12).TextColor(t.TextMuted).Margin(0, 0, 0, 4).Shrink(0).Tooltip(tip)
+func (a *App) itemTagRow(t *ui.Theme, tag string) {
+	hovered := ui.NewSignal(false)
+	colorFn := func() string {
+		a.srch.tp.sig().rev.Get()
+		return a.itemTagColor(tag)
+	}
+	tipFn := func() string {
+		a.srch.tp.sig().rev.Get()
+		d := a.editTargetReactive()
+		if d == nil {
+			return itemTagTypeTip(0)
 		}
-		a.editableValue(c, t, "t:"+tag, tag, valueOpts{label: "标签 " + tag, bold: color != "", suggest: a.tagSuggestions(d.Tags, tag)})
-		if edit && a.tinyButton(c, t, "tgx:"+tag, "minus", "移除标签 "+tag, "移除", show).Clicked() {
-			a.removeTag(tag)
-		}
-	})
+		return itemTagTypeTip(a.itemTagType(d.ID, tag))
+	}
+
+	ui.Row().Key("tg:"+tag).
+		Style(s.Gap(4), s.Align(s.Center)).
+		OnHover(hovered.Set).
+		Children(func() {
+			ui.DynamicOn(colorFn, func(col string) {
+				if col != "" {
+					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex(col)), s.Margin(0, 0, 0, 4), s.NoShrink(true)).
+						Tooltip(tipFn)
+				} else {
+					ui.Icon(icons.Get("tag")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 0, 4), s.NoShrink(true)).
+						Tooltip(tipFn)
+				}
+			})
+			col0 := ui.Untrack(colorFn)
+			a.editableValue(t, "t:"+tag, tag, valueOpts{
+				label: "标签 " + tag,
+				bold:  col0 != "",
+				suggestFn: func() []string {
+					var have []string
+					if d := a.editTarget(); d != nil {
+						have = d.Tags
+					}
+					return a.tagSuggestions(have, tag)
+				},
+				valFn: func() string { return tag },
+			})
+			ui.Show(a.canEditTargetReactive, func() {
+				a.tinyButtonWhen("tgx:"+tag, "minus", "移除标签 "+tag, "移除", hovered.Get).
+					OnClick(func() { a.removeTag(tag) })
+			})
+		})
 }
 
 func (a *App) itemTagMenu(m *ui.Menu, d *store.Detail, edit bool) {
-	if m.Item("移除所有标签…").Disabled(!edit || len(d.Tags) == 0).Chosen() {
+	m.Item("移除所有标签…").Disabled(!edit || len(d.Tags) == 0).OnClick(func() {
 		a.ed.tagsAsk, a.ed.tagsClear = true, d.ID
-	}
+		a.ed.sig().tagsAsk.Set(true)
+	})
 }
 
-func (a *App) tagClearDialog(c *ui.Context) {
-	if marginAlert(c, &a.ed.tagsAsk, "移除所有标签", "从此条目移除所有标签吗？", "取消", "确定") == 1 {
-		a.clearItemTags(a.ed.tagsClear)
-	}
+func (a *App) tagClearDialog() {
+	es := a.ed.sig()
+	ui.Watch(es.tagsAsk.Get, func(on, _ bool) {
+		a.ed.tagsAsk = on
+	})
+	marginAlert(es.tagsAsk, "移除所有标签", "从此条目移除所有标签吗？",
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "确定", OnClick: func() {
+			a.clearItemTags(a.ed.tagsClear)
+		}},
+	)
 }
 
 func (a *App) clearItemTags(id int64) {
 	a.saveTags(id, nil)
-	a.loadItemTags()
+	a.wp2bLoadItemTags()
 	a.refreshTags()
+	a.tagPanelRefresh()
 }
 
-func (a *App) tagChips(c *ui.Context, t *ui.Theme, tags []string) {
-	ui.Row(c).Wrap().Gap(4).Children(func() {
+func (a *App) tagChips(t *ui.Theme, tags []string) {
+	_ = t
+	ui.Row().Style(s.Wrap(true), s.Gap(4)).Children(func() {
 		for _, tag := range a.itemTagOrder(tags) {
 			color := a.itemTagColor(tag)
-			ui.Row(c).Padding(1, 7).Radius(9).Background(t.Surface).Border(1, t.Border).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(
+				s.Padding(1, 7), s.Radius(9),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Gap(4), s.Align(s.Center),
+			).Children(func() {
 				if color != "" {
-					ui.Box(c).Size(8, 8).Radius(4).Background(ui.Hex(color)).Shrink(0)
+					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex(color)), s.NoShrink(true))
 				}
-				text := ui.Text(c, tag).FontSize(11.5).SingleLine()
+				tx := ui.Text(tag).Style(s.FontSize(11.5), s.SingleLine(true))
 				if color != "" {
-					text.Bold()
+					tx.Style(s.FontWeight(s.Bold))
 				}
 			})
 		}

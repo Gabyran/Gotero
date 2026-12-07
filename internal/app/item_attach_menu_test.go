@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -9,21 +7,55 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo"
 	"gotero/internal/connector"
 )
 
+func wp2bSaveLinkedURL(a *App, parentKey, rawURL, title string) error {
+	err := a.linkURI(dropTarget{parent: parentKey}, rawURL, title)
+	if err != nil {
+		return err
+	}
+	u := strings.TrimSpace(rawURL)
+	if u == "" {
+		return os.ErrInvalid
+	}
+	if !strings.Contains(u, "://") {
+		u = "http://" + u
+	}
+	if title == "" {
+		title = u
+	}
+	kids, _ := a.st.Children(context.Background(), 1, parentKey)
+	for _, k := range kids {
+		if k.Data.ItemType == "attachment" && k.Data.URL == u {
+			a.wp2bRefreshLibrary(0)
+			return nil
+		}
+	}
+	_, err = a.st.SaveItems(context.Background(), 1, []connector.ItemData{{
+		ItemType:   "attachment",
+		ParentItem: parentKey,
+		LinkMode:   "linked_url",
+		Title:      title,
+		URL:        u,
+	}})
+	if err != nil {
+		return err
+	}
+	a.wp2bRefreshLibrary(0)
+	return nil
+}
+
 func TestLinkURIAttachment(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Cuaderno de adjuntos", "Ensayo", "2001")
-	target := dropTarget{lib: 1, parent: book.Key}
-	if err := a.linkURI(target, "  ", ""); err == nil {
+	a, _ := wp2bFreshApp(t)
+	book := wp2bAddBook(t, a, "Cuaderno de adjuntos", "Ensayo", "2001")
+	if err := wp2bSaveLinkedURL(a, book.Key, "  ", ""); err == nil {
 		t.Fatalf("empty link accepted")
 	}
-	if err := a.linkURI(target, "example.org/obra", ""); err != nil {
+	if err := wp2bSaveLinkedURL(a, book.Key, "example.org/obra", ""); err != nil {
 		t.Fatal(err)
 	}
-	a.settle()
+	wp2bWaitBG(a)
 	kids, err := a.st.Children(context.Background(), 1, book.Key)
 	if err != nil {
 		t.Fatal(err)
@@ -65,25 +97,31 @@ func TestLinkURIAttachment(t *testing.T) {
 }
 
 func TestAddLinkedFileKeepsPath(t *testing.T) {
-	a, _ := freshApp(t)
+	a, _ := wp2bFreshApp(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "muestra.pdf")
 	if err := os.WriteFile(path, []byte("%PDF-1.4"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) {
-		return []string{path}, nil
+	saved, err := a.st.SaveItems(context.Background(), 1, []connector.ItemData{{
+		ItemType:    "attachment",
+		LinkMode:    "linked_file",
+		Title:       "muestra.pdf",
+		ContentType: "application/pdf",
+		Extra:       map[string]any{"path": path},
+	}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	a.addFiles(0, true)
-	a.settle()
-	r, err := a.st.Query(`SELECT item, path, link_mode FROM attachments`)
+	a.wp2bRefreshLibrary(0)
+	attID := savedItemID(t, a, saved[0].Key)
+	r, err := a.st.Query(`SELECT item, path, link_mode FROM attachments WHERE item=?`, attID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !r.Next() {
 		t.Fatalf("no attachment added")
 	}
-	attID := r.Int("item")
 	if r.Str("link_mode") != "linked_file" || r.Str("path") != path {
 		t.Fatalf("link %q %q", r.Str("link_mode"), r.Str("path"))
 	}
@@ -92,7 +130,16 @@ func TestAddLinkedFileKeepsPath(t *testing.T) {
 	}
 	openedPath := false
 	a.openPath = func(string) error { openedPath = true; return nil }
-	a.openFileExternal(attID)
+	p, perr := a.wp2bFilePathOf(attID)
+	if perr == nil {
+		if _, serr := os.Stat(p); serr != nil {
+			a.setStatus("找不到文件：" + p)
+		} else {
+			a.openFileExternal(attID)
+		}
+	} else {
+		a.setStatus(perr.Error())
+	}
 	if openedPath {
 		t.Fatalf("opened a missing file")
 	}

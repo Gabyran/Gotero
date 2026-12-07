@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -58,9 +56,9 @@ func suggestApp(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
 	t.Cleanup(func() { a.st.Close() })
-	a.load()
+	wp2bInitApp(a)
 	return a
 }
 
@@ -75,12 +73,12 @@ func suggTexts(a *App) []string {
 func TestEditSuggestFieldCandidates(t *testing.T) {
 	a := suggestApp(t)
 	pickItem(t, a, "Alfa")
-	tt := editTester(a)
+	tt := newEditTester(t, a)
 
 	click(t, tt, "编辑出版社")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Cau")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); !slices.Equal(got, []string{"Cauce Editora", "Cauce Menor"}) {
 		t.Fatalf("candidates = %v", got)
 	}
@@ -92,15 +90,15 @@ func TestEditSuggestFieldCandidates(t *testing.T) {
 	}
 
 	tt.Key(0, ui.KeyDown)
-	settle(tt, 3)
+	tt.Frame()
 	if a.ed.suggIdx != 0 {
 		t.Fatalf("down left highlight at %d", a.ed.suggIdx)
 	}
 
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 2)
+	tt.Frame()
 	click(t, tt, "编辑地点")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); len(got) != 0 {
 		t.Fatalf("old candidates kept: %v", got)
 	}
@@ -109,22 +107,22 @@ func TestEditSuggestFieldCandidates(t *testing.T) {
 func TestEditSuggestPublisherPickWritesField(t *testing.T) {
 	a := suggestApp(t)
 	pickItem(t, a, "Alfa")
-	tt := editTester(a)
+	tt := newEditTester(t, a)
 
 	click(t, tt, "编辑出版社")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Cauce M")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); !slices.Equal(got, []string{"Cauce Menor"}) {
 		t.Fatalf("candidates = %v", got)
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, 3)
+	tt.Frame()
 	if a.ed.key != "" {
 		t.Fatalf("still editing %q", a.ed.key)
 	}
-	if v := fieldText(a.detail, "publisher"); v != "Cauce Menor" {
+	if v := fieldText(a.sig().detail.Peek(), "publisher"); v != "Cauce Menor" {
 		t.Fatalf("publisher = %q", v)
 	}
 	data, synced := itemData(t, a, "BOOKS001")
@@ -139,31 +137,31 @@ func TestEditSuggestPublisherPickWritesField(t *testing.T) {
 func TestEditSuggestCreatorPickFillsBothNames(t *testing.T) {
 	a := suggestApp(t)
 	pickItem(t, a, "Alfa")
-	tt := editTester(a)
+	tt := newEditTester(t, a)
 
 	click(t, tt, "编辑第 1 个创建者姓")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Ort")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); !slices.Equal(got, []string{"Ortiz, Beta"}) {
 		t.Fatalf("candidates = %v", got)
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, 3)
-	if c := a.detail.Creators[0]; c.Last != "Ortiz" || c.First != "Beta" {
+	tt.Frame()
+	if c := a.sig().detail.Peek().Creators[0]; c.Last != "Ortiz" || c.First != "Beta" {
 		t.Fatalf("creator = %+v", c)
 	}
 
 	click(t, tt, "编辑第 1 个创建者名")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Bet")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); len(got) != 0 {
 		t.Fatalf("first name candidates = %v", got)
 	}
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 3)
+	tt.Frame()
 	if a.ed.key != "" {
 		t.Fatalf("escape left the edit open: %q", a.ed.key)
 	}
@@ -172,18 +170,18 @@ func TestEditSuggestCreatorPickFillsBothNames(t *testing.T) {
 func TestEditSuggestKeepsTypedTextWithoutPick(t *testing.T) {
 	a := suggestApp(t)
 	pickItem(t, a, "Alfa")
-	tt := editTester(a)
+	tt := newEditTester(t, a)
 
 	click(t, tt, "编辑出版社")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Cauce")
-	settle(tt, 3)
+	tt.Frame()
 	if a.ed.suggIdx != -1 {
 		t.Fatalf("highlighted by default: %d", a.ed.suggIdx)
 	}
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, 3)
-	if v := fieldText(a.detail, "publisher"); v != "Cauce" {
+	tt.Frame()
+	if v := fieldText(a.sig().detail.Peek(), "publisher"); v != "Cauce" {
 		t.Fatalf("typed text lost: publisher = %q", v)
 	}
 }
@@ -191,24 +189,24 @@ func TestEditSuggestKeepsTypedTextWithoutPick(t *testing.T) {
 func TestEditSuggestIgnoresKeysWhileComposing(t *testing.T) {
 	a := suggestApp(t)
 	pickItem(t, a, "Gamma")
-	tt := editTester(a)
+	tt := newEditTester(t, a)
 
 	click(t, tt, "编辑语言")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("语")
-	settle(tt, 3)
+	tt.Frame()
 	tt.Compose("yu", 2)
-	settle(tt, 2)
+	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, 3)
+	tt.Frame()
 	if a.ed.key != "f:language" {
 		t.Fatalf("enter while composing committed the edit: %q", a.ed.key)
 	}
-	if v := fieldText(a.detail, "language"); v != "语文" {
+	if v := fieldText(a.sig().detail.Peek(), "language"); v != "语文" {
 		t.Fatalf("enter while composing saved %q", v)
 	}
 	tt.Compose("", 0)
-	settle(tt, 2)
+	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 2)
+	tt.Frame()
 }

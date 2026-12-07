@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -58,7 +56,7 @@ func exportMDFiles(t *testing.T, dir, ext string) []string {
 }
 
 func TestExportMDMenuItemOrder(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.rightClick("Arco de la niebla")
 	openSubmenu(f.tt, "导出")
 	texts := f.tt.Texts()
@@ -66,7 +64,7 @@ func TestExportMDMenuItemOrder(t *testing.T) {
 }
 
 func TestExportMDMenuItemHiddenWithoutPDF(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.rightClick("Bajo la niebla")
 	openSubmenu(f.tt, "导出")
 	texts := f.tt.Texts()
@@ -79,17 +77,17 @@ func TestExportMDMenuItemHiddenWithoutPDF(t *testing.T) {
 }
 
 func TestExportMDWritesMarkdownWithAnnotations(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	a := f.a
 	addExportMDAnnotation(t, a, "ANNOTAAA", "ATTAAAAA", "highlight", "Texto marcado", "Comentario uno", "00000|000000|00100")
 	addExportMDAnnotation(t, a, "ANNOTBBB", "ATTAAAAA", "note", "", "Comentario dos", "00000|000000|00200")
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
 	f.rightClick("Arco de la niebla")
-	if err := choosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
+	if err := wp2bChoosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	wp2bWaitBG(a)
 
 	files := exportMDFiles(t, dir, ".md")
 	if len(files) != 1 {
@@ -118,7 +116,7 @@ func TestExportMDWritesMarkdownWithAnnotations(t *testing.T) {
 }
 
 func TestExportMDWritesImageAnnotation(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	a := f.a
 	addExportMDAnnotation(t, a, "ANNOTIMG", "ATTAAAAA", "image", "", "Figura escaneada", "00000|000000|00100")
 	png := []byte("\x89PNG\r\n\x1a\nimagen")
@@ -128,10 +126,10 @@ func TestExportMDWritesImageAnnotation(t *testing.T) {
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
 	f.rightClick("Arco de la niebla")
-	if err := choosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
+	if err := wp2bChoosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	wp2bWaitBG(a)
 
 	img := filepath.Join(dir, "images", "ANNOTIMG.png")
 	data, err := os.ReadFile(img)
@@ -155,15 +153,15 @@ func TestExportMDWritesImageAnnotation(t *testing.T) {
 }
 
 func TestExportMDWithoutAnnotationsWritesNothing(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	a := f.a
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
 	f.rightClick("Arco de la niebla")
-	if err := choosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
+	if err := wp2bChoosePopover(f.tt, "导出", "导出批注为 Markdown…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	wp2bWaitBG(a)
 
 	if files := exportMDFiles(t, dir, ".md"); len(files) != 0 {
 		t.Fatalf("markdown files = %v", files)
@@ -205,15 +203,16 @@ func addExportMDPdf(t *testing.T, a *App, parentKey, title, filename string) str
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.refreshLibrary(0)
+	a.wp2bRefreshLibrary(0)
 	return saved[0].Key
 }
 
 func TestExportMDStandalonePDF(t *testing.T) {
-	a, _ := freshApp(t)
+	a, _ := wp2bFreshApp(t)
 	key := addExportMDPdf(t, a, "", "Suelto.pdf", "suelto.pdf")
 	addExportMDAnnotation(t, a, "ANNOTSOLO", key, "highlight", "Cita suelta", "", "00000|000000|00100")
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
+	tt.Frame()
 	if err := tt.RightClick("Suelto.pdf"); err != nil {
 		t.Fatal(err)
 	}
@@ -224,10 +223,10 @@ func TestExportMDStandalonePDF(t *testing.T) {
 	}
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
-	if err := choosePopover(tt, "导出批注为 Markdown…"); err != nil {
+	if err := wp2bChoosePopover(tt, "导出批注为 Markdown…"); err != nil {
 		t.Fatalf("%v %v", err, tt.Texts())
 	}
-	a.settle()
+	wp2bWaitBG(a)
 
 	files := exportMDFiles(t, dir, ".md")
 	if len(files) != 1 {
@@ -240,9 +239,9 @@ func TestExportMDStandalonePDF(t *testing.T) {
 }
 
 func TestExportMDSameTitleKeepsBoth(t *testing.T) {
-	a, _ := freshApp(t)
-	first := addBook(t, a, "Misma obra", "Autora", "2001")
-	second := addBook(t, a, "Misma obra", "Autora", "2001")
+	a, _ := wp2bFreshApp(t)
+	first := wp2bAddBook(t, a, "Misma obra", "Autora", "2001")
+	second := wp2bAddBook(t, a, "Misma obra", "Autora", "2001")
 	firstAtt := addExportMDPdf(t, a, first.Key, "uno.pdf", "uno.pdf")
 	secondAtt := addExportMDPdf(t, a, second.Key, "dos.pdf", "dos.pdf")
 	addExportMDAnnotation(t, a, "ANNOTUNO", firstAtt, "highlight", "Primera cita", "", "00000|000000|00100")
@@ -252,7 +251,7 @@ func TestExportMDSameTitleKeepsBoth(t *testing.T) {
 	dir := t.TempDir()
 	exportMDStubDir(a, dir)
 	a.exportMDAnnotations(ids)
-	a.settle()
+	wp2bWaitBG(a)
 
 	var names []string
 	for _, f := range exportMDFiles(t, dir, ".md") {
@@ -273,7 +272,7 @@ func TestExportMDSameTitleKeepsBoth(t *testing.T) {
 func openSubmenu(tt *ui.Tester, label string) {
 	tt.Frame()
 	if slices.Contains(tt.Texts(), label) {
-		tt.Click(label)
+		_ = tt.Click(label)
 		tt.Frame()
 	}
 }

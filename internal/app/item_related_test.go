@@ -1,14 +1,14 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestDetailRelatedSection(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	a, b, c := f.item["ITEMAAAA"], f.item["ITEMBBBB"], f.item["ITEMDDDD"]
 	if a == 0 || b == 0 || c == 0 {
 		t.Fatalf("fixture items %v", f.item)
@@ -19,7 +19,7 @@ func TestDetailRelatedSection(t *testing.T) {
 	if err := f.a.st.AddRelated(a, b); err != nil {
 		t.Fatal(err)
 	}
-	f.a.refreshLibrary(0)
+	f.a.wp2bRefreshLibrary(0)
 	f.tt.Frame()
 	f.click("Novela")
 	f.tt.Frame()
@@ -38,8 +38,8 @@ func TestDetailRelatedSection(t *testing.T) {
 
 	f.click("Bajo la niebla")
 	f.tt.Frame()
-	if f.a.selID != b {
-		t.Fatalf("selected %d, want %d", f.a.selID, b)
+	if f.a.sig().selID.Peek() != b {
+		t.Fatalf("selected %d, want %d", f.a.sig().selID.Peek(), b)
 	}
 
 	f.click("Novela")
@@ -47,7 +47,7 @@ func TestDetailRelatedSection(t *testing.T) {
 	f.click("Arco de la niebla")
 	f.tt.Frame()
 	row := f.panelRow(t, "Bajo la niebla")
-	f.tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	f.tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	f.tt.Frame()
 	if err := f.tt.Click("移除相关条目"); err != nil {
 		t.Fatalf("click remove: %v; texts %v", err, f.tt.Texts())

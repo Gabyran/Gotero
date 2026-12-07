@@ -1,48 +1,41 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 	"gotero/internal/sync"
 )
 
-func itemTagRect(t *testing.T, tt *ui.Tester, label string) ui.Rect {
-	t.Helper()
-	r, ok := tt.Find(label)
-	if !ok {
-		t.Fatalf("no %q in %v", label, tt.Texts())
-	}
-	return r
-}
-
 func TestItemPaneRemoveAllTags(t *testing.T) {
-	a, path := searchApp(t)
+	a, path := wp2bSearchApp(t)
 	a.toggleTagSelector()
-	tt := ui.NewTester(a.view, 1240, 2000)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 2000)
 	pickItem(t, a, "Geografía de la niebla")
 	tt.Frame()
 
-	tagselRight(t, tt, "/done")
+	tagselRight(t, tt, "编辑标签 /done")
 	if !tt.HasText("移除所有标签…") {
 		t.Fatalf("tags menu missing: %v", tt.Texts())
 	}
 	tagselClick(t, tt, "移除所有标签…")
+	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("从此条目移除所有标签吗？") {
 		t.Fatalf("confirm missing: %v", tt.Texts())
 	}
 	tagselClick(t, tt, "确定")
-	if len(a.detail.Tags) != 0 || len(a.srch.itemTags[a.detail.ID]) != 0 {
-		t.Fatalf("tags left %v / %v", a.detail.Tags, a.srch.itemTags[a.detail.ID])
+	tt.Advance(time.Second)
+	d := a.sig().detail.Peek()
+	if len(d.Tags) != 0 || len(a.srch.itemTags[d.ID]) != 0 {
+		t.Fatalf("tags left %v / %v", d.Tags, a.srch.itemTags[d.ID])
 	}
-	for _, tg := range a.tags {
+	for _, tg := range a.sig().tags.Peek() {
 		if tg == "/done" {
-			t.Fatalf("library tags %v", a.tags)
+			t.Fatalf("library tags %v", a.sig().tags.Peek())
 		}
 	}
 
@@ -52,22 +45,23 @@ func TestItemPaneRemoveAllTags(t *testing.T) {
 	}
 	defer st2.Close()
 	ctx := context.Background()
-	obj, _, err := st2.GetObject(ctx, fixtureLib, sync.TypeItem, "ITEMAAAA")
+	obj, _, err := st2.GetObject(ctx, wp2bTestLib, sync.TypeItem, "ITEMAAAA")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tags, _ := obj.Data["tags"].([]any); len(tags) != 0 {
 		t.Fatalf("stored tags %v", obj.Data["tags"])
 	}
-	unsynced, _ := st2.UnsyncedKeys(ctx, fixtureLib, sync.TypeItem)
+	unsynced, _ := st2.UnsyncedKeys(ctx, wp2bTestLib, sync.TypeItem)
 	if !slices.Contains(unsynced, "ITEMAAAA") {
 		t.Fatalf("not pending: %v", unsynced)
 	}
 }
 
 func TestTagSelectorSplitTag(t *testing.T) {
-	a, path := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	a, path := wp2bSearchApp(t)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
+	tt.Frame()
 	tagselRight(t, tt, "novela")
 	if !tt.HasText("分割") {
 		t.Fatalf("split item missing: %v", tt.Texts())
@@ -79,15 +73,17 @@ func TestTagSelectorSplitTag(t *testing.T) {
 	tt.Type("e")
 	tt.Frame()
 	tagselClick(t, tt, "保存标签")
-	bb, cc := itemID(t, a.st, "ITEMBBBB"), itemID(t, a.st, "ITEMCCCC")
+	tt.Advance(time.Second)
+	bb, cc := wp2bItemID(t, a.st, "ITEMBBBB"), wp2bItemID(t, a.st, "ITEMCCCC")
 	for _, id := range []int64{bb, cc} {
 		names := tagNames(a.srch.itemTags[id])
 		if !slices.Contains(names, "la") || !slices.Contains(names, "nov") || slices.Contains(names, "novela") {
 			t.Fatalf("item tags %v", names)
 		}
 	}
-	if slices.Contains(a.tags, "novela") || !slices.Contains(a.tags, "la") || !slices.Contains(a.tags, "nov") {
-		t.Fatalf("library tags %v", a.tags)
+	libTags := a.sig().tags.Peek()
+	if slices.Contains(libTags, "novela") || !slices.Contains(libTags, "la") || !slices.Contains(libTags, "nov") {
+		t.Fatalf("library tags %v", libTags)
 	}
 
 	tagselRight(t, tt, "importado")
@@ -96,6 +92,7 @@ func TestTagSelectorSplitTag(t *testing.T) {
 	tt.Type("t")
 	tt.Frame()
 	tagselClick(t, tt, "保存标签")
+	tt.Advance(time.Second)
 	types := map[string]int{}
 	for _, tg := range a.srch.itemTags[cc] {
 		types[tg.Name] = tg.Type
@@ -112,7 +109,7 @@ func TestTagSelectorSplitTag(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st2.Close()
-	unsynced, _ := st2.UnsyncedKeys(context.Background(), fixtureLib, sync.TypeItem)
+	unsynced, _ := st2.UnsyncedKeys(context.Background(), wp2bTestLib, sync.TypeItem)
 	for _, k := range []string{"ITEMBBBB", "ITEMCCCC"} {
 		if !slices.Contains(unsynced, k) {
 			t.Fatalf("%s not pending: %v", k, unsynced)

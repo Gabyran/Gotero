@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -70,7 +68,7 @@ func openURLDateISO(s string) string {
 			out += fmt.Sprintf("-%02d", atoiOr(m[2], 0))
 		}
 		if m[3] != "" {
-			out += fmt.Sprintf("-%02d", atoiOr(m[3], 0))
+			out += fmt.Sprintf("%s-%02d", out, atoiOr(m[3], 0))[len(out):]
 		}
 		return out
 	}
@@ -140,7 +138,7 @@ func openURLContextEntries(d *store.Detail) []openURLField {
 	add("url_ver", "Z39.88-2004")
 	add("ctx_ver", "Z39.88-2004")
 	add("rfr_id", "info:sid/zotero.org:2")
-	if doi := cleanDOI(fieldValue(d.Fields, "DOI")); doi != "" {
+	if doi := wp2bCleanDOI(fieldValue(d.Fields, "DOI")); doi != "" {
 		add("rft_id", "info:doi/"+doi)
 	}
 	if isbn := fieldValue(d.Fields, "ISBN"); isbn != "" {
@@ -201,7 +199,7 @@ func openURLContextEntries(d *store.Detail) []openURLField {
 		add("rft.rights", fieldValue(d.Fields, "rights"))
 		add("rft.publisher", fieldValue(d.Fields, "publisher"))
 		add("rft.description", fieldValue(d.Fields, "abstractNote"))
-		if doi := cleanDOI(fieldValue(d.Fields, "DOI")); doi != "" {
+		if doi := wp2bCleanDOI(fieldValue(d.Fields, "DOI")); doi != "" {
 			add("rft.identifier", "urn:doi:"+doi)
 		} else {
 			add("rft.identifier", fieldValue(d.Fields, "url"))

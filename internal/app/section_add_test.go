@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/store"
 )
 
 func childNotes(t *testing.T, a *App, item int64) int {
@@ -38,12 +37,13 @@ func countText(texts []string, s string) int {
 }
 
 func TestNoteSectionAddCreatesChildNote(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	item := f.item["ITEMAAAA"]
 	if got := childNotes(t, f.a, item); got != 1 {
 		t.Fatalf("notes before %d", got)
 	}
-	f.a.setPaneOpen(secNotes, false)
+	f.a.wp2bSetPaneOpen(secNotes, false)
+	f.a.paneOpenSig(secNotes).Set(false)
 	f.click("Arco de la niebla")
 	f.tt.Frame()
 	if !f.a.shut[secNotes] {
@@ -61,7 +61,7 @@ func TestNoteSectionAddCreatesChildNote(t *testing.T) {
 }
 
 func TestLibCollSectionAddMenu(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	item := f.item["ITEMAAAA"]
 	coll := f.coll["NOVELA01"]
 	f.click("Arco de la niebla")
@@ -102,19 +102,21 @@ func TestLibCollSectionAddMenu(t *testing.T) {
 }
 
 func TestSectionAddHiddenInTrash(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	item := f.item["ITEMAAAA"]
 	if err := f.a.st.TrashItems([]int64{item}); err != nil {
 		t.Fatal(err)
 	}
-	f.a.refreshLibrary(0)
+	f.a.wp2bRefreshLibrary(0)
 	f.tt.Frame()
-	f.click("回收站")
+	f.click(trashName)
 	f.tt.Frame()
 	f.click("Arco de la niebla")
 	f.tt.Frame()
-	if f.a.detail == nil || f.a.detail.ID != item || !f.a.inTrash() {
-		t.Fatalf("detail %+v in trash %v", f.a.detail, f.a.inTrash())
+	d := f.a.sig().detail.Peek()
+	inTrash := f.a.sig().cur.Peek().id == store.CollTrash
+	if d == nil || d.ID != item || !inTrash {
+		t.Fatalf("detail %+v in trash %v", d, inTrash)
 	}
 	for _, label := range []string{"为条目添加附件", "新建条目笔记", "将条目添加到分类"} {
 		if f.tt.HasText(label) {
@@ -127,7 +129,7 @@ func TestSectionAddHiddenInTrash(t *testing.T) {
 }
 
 func TestAttachmentSectionAddStoresChild(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	item := f.item["ITEMBBBB"]
 	src := filepath.Join(t.TempDir(), "anexo.pdf")
 	if err := os.WriteFile(src, []byte("%PDF-1.4"), 0o644); err != nil {
@@ -144,15 +146,15 @@ func TestAttachmentSectionAddStoresChild(t *testing.T) {
 	if err := f.tt.Click("附加文件…"); err != nil {
 		t.Fatal(err, f.tt.Texts())
 	}
-	f.a.settle()
-	f.tt.Frame()
+	wp2bSettle(f.a, f.tt, 2)
 	got := f.query(`SELECT a.content_type AS v FROM attachments a JOIN items p ON p.id=a.parent WHERE p.key='ITEMBBBB'`)
 	if !slices.Equal(got, []string{"application/pdf"}) {
 		t.Fatalf("attachments %v", got)
 	}
-	f.a.refreshLibrary(item)
+	f.a.wp2bRefreshLibrary(item)
 	f.tt.Frame()
-	if f.a.detail == nil || f.a.detail.ID != item || len(f.a.detail.Attachments) != 1 {
-		t.Fatalf("detail %+v", f.a.detail)
+	d := f.a.sig().detail.Peek()
+	if d == nil || d.ID != item || len(d.Attachments) != 1 {
+		t.Fatalf("detail %+v", d)
 	}
 }

@@ -1,11 +1,10 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
@@ -19,7 +18,7 @@ func tagsPickItem(t *testing.T, a *App, title string) int64 {
 			return r.ID
 		}
 	}
-	t.Fatalf("item %q not in the list: %v", title, shownTitles(a))
+	t.Fatalf("item %q not in the list: %v", title, wp2bShownTitles(a))
 	return 0
 }
 
@@ -34,7 +33,7 @@ func tagsPickHas(a *App, id int64, name string) bool {
 
 func TestQuickTagShortcutAndSuggestions(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	norte := tagsPickItem(t, a, "百年孤独")
 	if err := tt.Click("百年孤独"); err != nil {
@@ -79,7 +78,7 @@ func TestQuickTagShortcutAndSuggestions(t *testing.T) {
 
 func TestQuickTagTypesANewTag(t *testing.T) {
 	a, path := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	id := tagsPickItem(t, a, "诗选")
 	if err := tt.Click("诗选"); err != nil {
@@ -105,7 +104,7 @@ func TestQuickTagTypesANewTag(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st2.Close()
-	pending, _ := st2.UnsyncedKeys(context.Background(), fixtureLib, sync.TypeItem)
+	pending, _ := st2.UnsyncedKeys(context.Background(), wp2bTestLib, sync.TypeItem)
 	if len(pending) != 1 {
 		t.Fatalf("pending keys %v", pending)
 	}
@@ -113,13 +112,15 @@ func TestQuickTagTypesANewTag(t *testing.T) {
 
 func TestQuickTagBatchOverSelection(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	uno, dos := tagsPickItem(t, a, "活着"), tagsPickItem(t, a, "诗选")
-	a.lib.chosen.Add(uno)
-	a.lib.chosen.Add(dos)
-	if len(a.chosenIDs()) != 2 {
-		t.Fatalf("chosen %v", a.chosenIDs())
+	set := a.wp2bChosenSet(true)
+	set.Clear()
+	set.Add(uno)
+	set.Add(dos)
+	if len(a.wp2bChosenIDs()) != 2 {
+		t.Fatalf("chosen %v", a.wp2bChosenIDs())
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
 	tt.Frame()
@@ -130,6 +131,8 @@ func TestQuickTagBatchOverSelection(t *testing.T) {
 	if !tagsPickHas(a, uno, "待读") || !tagsPickHas(a, dos, "待读") {
 		t.Fatalf("batch tag: %v / %v", a.srch.itemTags[uno], a.srch.itemTags[dos])
 	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
 	tt.Frame()
 	tt.Type("待读")
@@ -143,10 +146,13 @@ func TestQuickTagBatchOverSelection(t *testing.T) {
 
 func TestQuickTagNeedsSelection(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	a.clearSelection()
-	a.selID = 0
+	if set := a.wp2bChosenSet(false); set != nil {
+		set.Clear()
+	}
+	a.sig().selID.Set(0)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
 	tt.Frame()
 	if a.srch.tp.qt.open {
@@ -159,11 +165,13 @@ func TestQuickTagNeedsSelection(t *testing.T) {
 
 func TestTagMergeThroughMenu(t *testing.T) {
 	a, path := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	china := tagsPickItem(t, a, "活着")
-	if err := tt.RightClick("中国"); err != nil {
-		t.Fatal(err)
+	if err := tt.RightClick("小说/中国"); err != nil {
+		if err2 := tt.RightClick("中国"); err2 != nil {
+			t.Fatal(err)
+		}
 	}
 	tt.Frame()
 	if err := tt.Click("合并到另一个标签…"); err != nil {
@@ -195,15 +203,15 @@ func TestTagMergeThroughMenu(t *testing.T) {
 	if !tagsPickHas(a, china, "小说/拉美") || tagsPickHas(a, china, "小说/中国") {
 		t.Fatalf("merged tags: %v", a.srch.itemTags[china])
 	}
-	if slices.Contains(a.tags, "小说/中国") {
-		t.Fatalf("old tag still listed: %v", a.tags)
+	if slices.Contains(a.sig().tags.Peek(), "小说/中国") {
+		t.Fatalf("old tag still listed: %v", a.sig().tags.Peek())
 	}
 	st2, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st2.Close()
-	pending, _ := st2.UnsyncedKeys(context.Background(), fixtureLib, sync.TypeItem)
+	pending, _ := st2.UnsyncedKeys(context.Background(), wp2bTestLib, sync.TypeItem)
 	if !slices.Contains(pending, "ITEMBBBB") {
 		t.Fatalf("merge not queued for sync: %v", pending)
 	}
@@ -215,7 +223,7 @@ func TestTagMergeThroughMenu(t *testing.T) {
 
 func TestTagRenameThroughMenuQueuesSync(t *testing.T) {
 	a, path := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	if err := tt.RightClick("诗歌"); err != nil {
 		t.Fatal(err)
@@ -230,15 +238,16 @@ func TestTagRenameThroughMenuQueuesSync(t *testing.T) {
 		t.Fatalf("confirm: %v", err)
 	}
 	tt.Frame()
-	if slices.Contains(a.tags, "诗歌") || !slices.Contains(a.tags, "诗集") {
-		t.Fatalf("renamed tags %v", a.tags)
+	libTags := a.sig().tags.Peek()
+	if slices.Contains(libTags, "诗歌") || !slices.Contains(libTags, "诗集") {
+		t.Fatalf("renamed tags %v", libTags)
 	}
 	st2, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st2.Close()
-	pending, _ := st2.UnsyncedKeys(context.Background(), fixtureLib, sync.TypeItem)
+	pending, _ := st2.UnsyncedKeys(context.Background(), wp2bTestLib, sync.TypeItem)
 	if !slices.Contains(pending, "ITEMCCCC") {
 		t.Fatalf("rename not queued for sync: %v", pending)
 	}
@@ -246,7 +255,7 @@ func TestTagRenameThroughMenuQueuesSync(t *testing.T) {
 
 func TestQuickTagResolvesPinyinInitialsOnEnter(t *testing.T) {
 	a, _ := tagsFixtureApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	id := tagsPickItem(t, a, "活着")
 	if err := tt.Click("活着"); err != nil {

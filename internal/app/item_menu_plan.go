@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -149,7 +147,7 @@ func (a *App) saveMenuCfg() {
 	if err := a.st.SetPref(prefItemMenuCfg, string(raw)); err != nil {
 		a.setStatus(err.Error())
 	}
-	a.invalidate()
+	a.prefsChanged()
 }
 
 func (a *App) menuEntryHidden(label string) bool {
@@ -196,7 +194,7 @@ func (a *App) resetItemMenu() {
 	if err := a.st.SetPref(prefItemMenuCfg, ""); err != nil {
 		a.setStatus(err.Error())
 	}
-	a.invalidate()
+	a.prefsChanged()
 }
 
 func (a *App) menuRankedLabels() []string {
