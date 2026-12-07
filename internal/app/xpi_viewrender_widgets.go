@@ -1,45 +1,40 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/xpi"
 )
 
 func (r *xrenderer) checkbox(n *xpi.ViewNode) {
-	on := n.Checked
+	on := ui.NewSignal(n.Checked)
 	id := n.ID
-	el := ui.Checkbox(r.c.Key(xrenderNodeKey(id)), &on, xrenderControlLabel(n)).FontSize(12)
-	if n.Disabled {
-		el = el.Disabled(true)
-	}
-	el.OnChange(func() { r.h.setValue(id, "", on) })
+	ui.Checkbox(on, xrenderControlLabel(n)).Key(xrenderNodeKey(id)).
+		Disabled(n.Disabled).Style(s.FontSize(12)).
+		OnChange(func() { r.h.setValue(id, "", on.Peek()) })
 }
 
 func (r *xrenderer) radioSet(group *xpi.ViewNode, radios []*xpi.ViewNode) {
 	if len(radios) == 0 {
 		return
 	}
-	sel := xrenderRadioSelected(group, radios)
+	sel := ui.NewSignal(xrenderRadioSelected(group, radios))
 	key := xrenderNodeKeyPart(group, "")
 	if group == nil {
 		key = xrenderNodeKeyPart(radios[0], "-g")
 	}
-	ui.RadioGroup(r.c.Key(key), func() {
+	ui.RadioGroup(func() {
 		for _, rd := range radios {
 			if rd == nil || rd.Hidden {
 				continue
 			}
 			id := rd.ID
 			value := rd.Value
-			el := ui.Radio(r.c.Key(xrenderNodeKey(id)), &sel, value, xrenderControlLabel(rd)).FontSize(12)
-			if rd.Disabled {
-				el = el.Disabled(true)
-			}
-			el.OnChange(func() { r.h.setValue(id, value, true) })
+			ui.Radio(sel, value, xrenderControlLabel(rd)).Key(xrenderNodeKey(id)).
+				Disabled(rd.Disabled).Style(s.FontSize(12)).
+				OnChange(func() { r.h.setValue(id, value, true) })
 		}
-	})
+	}).Key(key)
 }
 
 func (r *xrenderer) selectNode(n *xpi.ViewNode) {
@@ -47,51 +42,51 @@ func (r *xrenderer) selectNode(n *xpi.ViewNode) {
 	if len(opts.labels) == 0 {
 		return
 	}
-	sel := opts.labels[opts.sel]
+	sel := ui.NewSignal(opts.labels[opts.sel])
 	id := n.ID
-	el := marginSelect(r.c.Key(xrenderNodeKey(id)), &sel, opts.labels).Height(28).Radius(6).FontSize(12)
-	if n.Disabled {
-		el = el.Disabled(true)
-	}
-	el.OnChange(func() {
-		i := xrenderIndexOf(opts.labels, sel)
-		if i >= 0 && i < len(opts.values) {
-			r.h.setValue(id, opts.values[i], false)
-		}
-	})
+	marginSelect(sel, opts.labels).Key(xrenderNodeKey(id)).
+		Disabled(n.Disabled).Style(s.Height(28), s.Radius(6), s.FontSize(12)).
+		OnChange(func() {
+			i := xrenderIndexOf(opts.labels, sel.Peek())
+			if i >= 0 && i < len(opts.values) {
+				r.h.setValue(id, opts.values[i], false)
+			}
+		})
 }
 
 func (r *xrenderer) textInput(n *xpi.ViewNode) {
-	v := xrenderFieldValue(r.ed, n)
+	v := ui.NewSignal(xrenderFieldValue(r.ed, n))
 	id := n.ID
-	el := ui.TextInputBase(r.c.Key(xrenderNodeKey(id)), &v).Height(28).PaddingX(8).
-		Radius(6).Border(1, r.t.Border).Background(r.t.Surface).FontSize(12)
-	if n.Attrs["type"] == "password" || xrenderIsTrue(n.Attrs["password"]) {
-		el = el.Password()
-	}
-	if n.Disabled {
-		el = el.Disabled(true)
-	}
-	el.OnChange(func() {
-		if r.ed != nil {
-			r.ed.set(id, v)
-		}
-	})
+	isPass := n.Attrs["type"] == "password" || xrenderIsTrue(n.Attrs["password"])
+	ui.TextInputBase(v).Password(isPass).Key(xrenderNodeKey(id)).
+		Disabled(n.Disabled).
+		Style(
+			s.Height(28), s.Padding(0, 8), s.Radius(6),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Background(s.Palette.Surface), s.FontSize(12),
+		).
+		OnChange(func() {
+			if r.ed != nil {
+				r.ed.set(id, v.Peek())
+			}
+		})
 }
 
 func (r *xrenderer) area(n *xpi.ViewNode) {
-	v := xrenderFieldValue(r.ed, n)
+	v := ui.NewSignal(xrenderFieldValue(r.ed, n))
 	id := n.ID
-	el := ui.TextArea(r.c.Key(xrenderNodeKey(id)), &v).MinHeight(72).Radius(6).
-		Border(1, r.t.Border).Background(r.t.Surface).FontSize(12)
-	if n.Disabled {
-		el = el.Disabled(true)
-	}
-	el.OnChange(func() {
-		if r.ed != nil {
-			r.ed.set(id, v)
-		}
-	})
+	ui.TextArea(v).Key(xrenderNodeKey(id)).
+		Disabled(n.Disabled).
+		Style(
+			s.MinHeight(72), s.Radius(6),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Background(s.Palette.Surface), s.FontSize(12),
+		).
+		OnChange(func() {
+			if r.ed != nil {
+				r.ed.set(id, v.Peek())
+			}
+		})
 }
 
 func (r *xrenderer) button(n *xpi.ViewNode) {
@@ -100,17 +95,15 @@ func (r *xrenderer) button(n *xpi.ViewNode) {
 		return
 	}
 	id := n.ID
-	el := ui.Button(r.c.Key(xrenderNodeKey(id)), text).Height(28).FontSize(12)
-	if n.Disabled {
-		el = el.Disabled(true)
-	}
-	el.OnClick(func() { r.h.command(id) })
+	ui.Button(text).Key(xrenderNodeKey(id)).
+		Disabled(n.Disabled).Style(s.Height(28), s.FontSize(12)).
+		OnClick(func() { r.h.command(id) })
 }
 
 func (r *xrenderer) table(n *xpi.ViewNode) {
-	ui.Grid(r.c).Columns(xrenderTableColumns(n)).Gap(6).Key(xrenderNodeKey(n.ID)).Children(func() {
-		r.cells(n)
-	})
+	ui.Box().Key(xrenderNodeKey(n.ID)).
+		Style(s.Columns(s.Repeat(xrenderTableColumns(n), s.Fr(1))), s.Gap(6)).
+		Children(func() { r.cells(n) })
 }
 
 func (r *xrenderer) cells(n *xpi.ViewNode) {
@@ -136,7 +129,7 @@ func (r *xrenderer) cells(n *xpi.ViewNode) {
 func (r *xrenderer) cell(cell *xpi.ViewNode) {
 	if cell.Tag == "th" {
 		if txt := xrenderLabelText(cell); txt != "" {
-			ui.Text(r.c, txt).FontSize(12).Bold().Key(xrenderNodeKey(cell.ID))
+			ui.Text(txt).Key(xrenderNodeKey(cell.ID)).Style(s.FontSize(12), s.FontWeight(s.Bold))
 			return
 		}
 	}
@@ -144,7 +137,7 @@ func (r *xrenderer) cell(cell *xpi.ViewNode) {
 }
 
 func (r *xrenderer) list(n *xpi.ViewNode) {
-	ui.Column(r.c).Gap(2).Key(xrenderNodeKey(n.ID)).Children(func() {
+	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(2)).Children(func() {
 		for i := range n.Children {
 			k := &n.Children[i]
 			if k.Hidden {
@@ -157,11 +150,13 @@ func (r *xrenderer) list(n *xpi.ViewNode) {
 
 func (r *xrenderer) listRow(k *xpi.ViewNode) {
 	id := k.ID
-	ui.Row(r.c).Gap(8).AlignItems(ui.Center).FontSize(12).PaddingY(3).PaddingX(4).
-		Radius(6).Key(xrenderNodeKey(id)).OnClick(func() { r.h.command(id) }).Children(func() {
-		if txt := xrenderLabelText(k); txt != "" {
-			ui.Text(r.c, txt)
-		}
-		r.childList(xrenderVisibleKids(k))
-	})
+	ui.Row().Key(xrenderNodeKey(id)).
+		Style(s.Gap(8), s.Align(s.Center), s.FontSize(12), s.Padding(3, 4), s.Radius(6)).
+		OnClick(func() { r.h.command(id) }).
+		Children(func() {
+			if txt := xrenderLabelText(k); txt != "" {
+				ui.Text(txt)
+			}
+			r.childList(xrenderVisibleKids(k))
+		})
 }

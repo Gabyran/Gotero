@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -63,9 +61,7 @@ func (a *App) startXPI() {
 	}
 	a.xpi = m
 	m.OnChange(func() {
-		if a.win != nil {
-			a.win.Update(a.pluginsChanged)
-		}
+		a.onUI(a.pluginsChanged)
 		a.invalidatePluginsUI()
 	})
 	a.startXPIBridge()
@@ -119,10 +115,8 @@ func (a *App) refreshPluginViews() {
 		a.commitEdit(false)
 	}
 	a.flushNote()
-	a.refreshLibrary(a.selID)
-	if a.plugWin != nil {
-		a.plugWin.Update(func() {})
-	}
+	a.refreshLibrary(a.sig().selID.Peek())
+	a.xsetRepaint()
 }
 
 func (a *App) xpiPlugins() []xpi.PluginInfo {
@@ -177,6 +171,7 @@ func (a *App) installXPIPlugin() {
 	})
 	if err != nil {
 		a.plugXPI.flash = err.Error()
+		a.invalidatePluginsUI()
 		return
 	}
 	if len(paths) == 0 {

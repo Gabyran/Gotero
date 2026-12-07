@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 const demoNoteHTML = `<div data-schema-version="9"><h1>La casa de los espejos 读书笔记</h1>

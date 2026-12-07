@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -8,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/sync"
 )
 
@@ -29,7 +26,7 @@ func addSyncedNote(t *testing.T, a *App, key, parent, html string) int64 {
 func TestSelectedNoteShowsInItemPane(t *testing.T) {
 	a, _ := noteTestApp(t)
 	id := addSyncedNote(t, a, "NOTE0003", "", `<div data-schema-version="9"><p>独立草稿</p></div>`)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	frames(tt, 2)
 	if err := tt.Click("独立草稿"); err != nil {
 		t.Fatal(err)
@@ -43,7 +40,7 @@ func TestSelectedNoteShowsInItemPane(t *testing.T) {
 			t.Errorf("note pane lacks %q: %v", want, tt.Texts())
 		}
 	}
-	a.ned.focus = true
+	a.ned.focusEditor()
 	frames(tt, 2)
 	editorDocEnd(t, tt)
 	tt.Type("改")
@@ -65,14 +62,14 @@ func TestSwitchingBetweenChildNotesKeepsInput(t *testing.T) {
 	a, _ := noteTestApp(t)
 	first := itemIDByKey(t, a, "NOTE0001")
 	second := addSyncedNote(t, a, "NOTE0003", "BOOK0001", `<div data-schema-version="9"><p>第二条笔记</p></div>`)
-	tt := ui.NewTester(a.view, 1600, 900)
-	a.rows.Open.Add(itemIDByKey(t, a, "BOOK0001"))
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
+	a.expandItem(itemIDByKey(t, a, "BOOK0001"))
 	frames(tt, 2)
 	if err := tt.Click("第一条笔记"); err != nil {
 		t.Fatal(err)
 	}
 	frames(tt, 3)
-	a.ned.focus = true
+	a.ned.focusEditor()
 	frames(tt, 2)
 	editorDocEnd(t, tt)
 	tt.Type("甲")
@@ -90,7 +87,7 @@ func TestSwitchingBetweenChildNotesKeepsInput(t *testing.T) {
 	if !tt.HasText("第二条笔记") || !tt.HasText("加粗") {
 		t.Errorf("second note not editable in the pane: %v", tt.Texts())
 	}
-	a.ned.focus = true
+	a.ned.focusEditor()
 	frames(tt, 2)
 	editorDocEnd(t, tt)
 	tt.Type("乙")
@@ -122,7 +119,7 @@ func TestNoteInTrashIsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.goNav("trash")
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	frames(tt, 2)
 	if err := tt.Click("回收站笔记"); err != nil {
 		t.Fatal(err)
@@ -134,7 +131,7 @@ func TestNoteInTrashIsReadOnly(t *testing.T) {
 	if tt.HasText("加粗") || tt.HasText("暂不能编辑") || !tt.HasText("只读") || !tt.HasText("回收站笔记") {
 		t.Errorf("trash note pane texts %v", tt.Texts())
 	}
-	a.ned.focus = true
+	a.ned.focusEditor()
 	frames(tt, 2)
 	tt.Type("改动")
 	tt.Advance(1100 * time.Millisecond)

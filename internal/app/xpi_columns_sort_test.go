@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -128,14 +126,14 @@ func TestXPISortRowsStaleDropped(t *testing.T) {
 	if a.xpiasyncApplySort(stale, 3, vals, false) {
 		t.Fatal("stale sort applied")
 	}
-	if !xpiasyncEqual(a.items, 1, 2, 3) {
-		t.Fatalf("items changed: %v", xpiasyncIDs(a.items))
+	if !xpiasyncEqual(a.sig().items.Peek(), 1, 2, 3) {
+		t.Fatalf("items changed: %v", xpiasyncIDs(a.sig().items.Peek()))
 	}
 	if !a.xpiasyncApplySort(xpiasyncSortLive.Load(), 3, vals, false) {
 		t.Fatal("current sort dropped")
 	}
-	if !xpiasyncEqual(a.items, 2, 3, 1) {
-		t.Fatalf("items = %v", xpiasyncIDs(a.items))
+	if !xpiasyncEqual(a.sig().items.Peek(), 2, 3, 1) {
+		t.Fatalf("items = %v", xpiasyncIDs(a.sig().items.Peek()))
 	}
 }
 
@@ -150,9 +148,9 @@ func TestXPISortRowsByPluginAsync(t *testing.T) {
 	if !a.sortRowsByPlugin(a.all) {
 		t.Fatal("plugin column not sorted")
 	}
-	a.settle()
-	if !xpiasyncEqual(a.items, 2, 1, 3) {
-		t.Fatalf("items = %v", xpiasyncIDs(a.items))
+	wp4aSettle(a)
+	if !xpiasyncEqual(a.sig().items.Peek(), 2, 1, 3) {
+		t.Fatalf("items = %v", xpiasyncIDs(a.sig().items.Peek()))
 	}
 }
 
@@ -180,7 +178,7 @@ func TestXPISortRowsByPluginLimit(t *testing.T) {
 	if !a.sortRowsByPlugin(a.all) {
 		t.Fatal("plugin column not sorted")
 	}
-	a.settle()
+	wp4aSettle(a)
 	ids := fet.batch(0)
 	if len(ids) != xpiasyncSortLimit {
 		t.Fatalf("fetched %d ids, want %d", len(ids), xpiasyncSortLimit)
@@ -199,9 +197,9 @@ func TestXPISortRowsByPluginError(t *testing.T) {
 	fet := &xpiasyncFetcher{err: context.DeadlineExceeded}
 	a.xpiCols.fetch = fet.get
 	a.sortRowsByPlugin(a.all)
-	a.settle()
-	if !xpiasyncEqual(a.items, 1, 2, 3) {
-		t.Fatalf("items changed on error: %v", xpiasyncIDs(a.items))
+	wp4aSettle(a)
+	if !xpiasyncEqual(a.sig().items.Peek(), 1, 2, 3) {
+		t.Fatalf("items changed on error: %v", xpiasyncIDs(a.sig().items.Peek()))
 	}
 }
 
@@ -218,9 +216,9 @@ func TestXPISortRowsByPluginKeepsScope(t *testing.T) {
 	}
 	a.sort = "title"
 	xpiasyncNextSort()
-	a.settle()
-	if !xpiasyncEqual(a.items, 1, 2, 3) {
-		t.Fatalf("stale result applied: %v", xpiasyncIDs(a.items))
+	wp4aSettle(a)
+	if !xpiasyncEqual(a.sig().items.Peek(), 1, 2, 3) {
+		t.Fatalf("stale result applied: %v", xpiasyncIDs(a.sig().items.Peek()))
 	}
 }
 
@@ -233,8 +231,8 @@ func TestXPISortRowsPluginValues(t *testing.T) {
 	fet := &xpiasyncFetcher{vals: map[int64]string{1: "", 2: "1"}}
 	a.xpiCols.fetch = fet.get
 	a.sortRowsByPlugin(a.all)
-	a.settle()
-	if !xpiasyncEqual(a.items, 2, 1) {
-		t.Fatalf("items = %v", xpiasyncIDs(a.items))
+	wp4aSettle(a)
+	if !xpiasyncEqual(a.sig().items.Peek(), 2, 1) {
+		t.Fatalf("items = %v", xpiasyncIDs(a.sig().items.Peek()))
 	}
 }

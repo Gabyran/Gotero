@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -11,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 	"gotero/internal/xpi"
@@ -58,6 +57,13 @@ func (r *xpiUIRequest) release(res xpiUIResult) {
 	}
 }
 
+type xpiBridgeSignals struct {
+	rev    *ui.Signal[int]
+	curReq *ui.Signal[*xpiUIRequest]
+	open   *ui.Signal[bool]
+	draft  *ui.Signal[string]
+}
+
 type xpiBridgeState struct {
 	mu      sync.Mutex
 	queue   []*xpiUIRequest
@@ -77,6 +83,19 @@ type xpiBridgeState struct {
 	hasBase bool
 	items   map[int64]store.ItemStamp
 	colls   map[int64]string
+	sigs    *xpiBridgeSignals
+}
+
+func (b *xpiBridgeState) sig() *xpiBridgeSignals {
+	if b.sigs == nil {
+		b.sigs = &xpiBridgeSignals{
+			rev:    ui.NewSignal(0),
+			curReq: ui.NewSignal[*xpiUIRequest](nil),
+			open:   ui.NewSignal(false),
+			draft:  ui.NewSignal(""),
+		}
+	}
+	return b.sigs
 }
 
 type xpiBridgeUI struct{ a *App }
@@ -94,7 +113,9 @@ func (u *xpiBridgeUI) push(req *xpiUIRequest) bool {
 	}
 	b.queue = append(b.queue, req)
 	b.mu.Unlock()
-	a.onUI(func() {})
+	a.onUI(func() {
+		bumpRev(b.sig().rev)
+	})
 	return true
 }
 
@@ -219,18 +240,28 @@ func (a *App) pluginsChanged() {
 	a.invalidatePluginInfo(nil)
 }
 
-func (a *App) xpiFrame(c *ui.Context) {
-	if a == nil || c == nil || a.xpi == nil {
+func (a *App) xpiFrame() {
+	if a == nil || a.xpi == nil {
 		return
 	}
+	c := ui.Current()
 	b := &a.xpiBridge
+	bs := b.sig()
 	if !b.painted {
 		b.painted = true
-		a.pluginsChanged()
+		c.Post(a.pluginsChanged)
 	}
-	a.xpiSyncSelection()
-	a.xpiDrainToasts(c)
-	a.xpiDialogFrame(c)
+	ui.Effect(func() {
+		a.sig().cur.Get()
+		a.sig().selID.Get()
+		a.lv().chosen.Len()
+		a.xpiSyncSelection()
+	})
+	ui.Watch(bs.rev.Get, func(int, int) {
+		a.xpiDrainToasts(c)
+		a.xpiAdvanceQueue()
+	})
+	a.xpiDialogFrame()
 }
 
 func (a *App) xpiDrainToasts(c *ui.Context) {
@@ -252,8 +283,9 @@ func (a *App) xpiDrainToasts(c *ui.Context) {
 	}
 }
 
-func (a *App) xpiDialogFrame(c *ui.Context) {
+func (a *App) xpiAdvanceQueue() {
 	b := &a.xpiBridge
+	bs := b.sig()
 	b.mu.Lock()
 	if b.cur == nil && len(b.queue) > 0 {
 		req := b.queue[0]
@@ -267,55 +299,72 @@ func (a *App) xpiDialogFrame(c *ui.Context) {
 	if req == nil {
 		return
 	}
-	switch req.kind {
-	case xpiUIAlert:
-		if ret := marginAlert(c, &req.open, xpiDialogTitle(req), req.text, "好"); ret != -1 {
-			a.xpiFinish(req, xpiUIResult{ok: true})
-			c.Invalidate()
-		}
-	case xpiUIConfirm:
-		if ret := marginAlert(c, &req.open, xpiDialogTitle(req), req.text, "取消", "确定"); ret != -1 {
-			a.xpiFinish(req, xpiUIResult{ok: ret == 1})
-			c.Invalidate()
-		}
-	case xpiUIPrompt:
-		a.xpiPromptFrame(c, req)
+	if bs.curReq.Peek() != req {
+		bs.draft.Set(req.draft)
+		bs.curReq.Set(req)
+		bs.open.Set(true)
 	}
 }
 
-func (a *App) xpiPromptFrame(c *ui.Context, req *xpiUIRequest) {
-	t := c.Theme()
-	done := false
-	marginModal(c, &req.open, func() {
-		ui.Column(c).Width(320).Gap(10).Children(func() {
-			ui.Text(c, xpiDialogTitle(req)).Bold()
-			if req.text != "" {
-				ui.Text(c, req.text).TextColor(t.TextMuted)
+func (a *App) xpiDialogFrame() {
+	b := &a.xpiBridge
+	bs := b.sig()
+	ui.DynamicOn(bs.curReq.Get, func(req *xpiUIRequest) {
+		if req == nil {
+			return
+		}
+		switch req.kind {
+		case xpiUIAlert:
+			marginAlert(bs.open, xpiDialogTitle(req), req.text,
+				ui.AlertButton{Label: "好", OnClick: func() { a.xpiFinish(req, xpiUIResult{ok: true}) }})
+		case xpiUIConfirm:
+			marginAlert(bs.open, xpiDialogTitle(req), req.text,
+				ui.AlertButton{Label: "取消", OnClick: func() { a.xpiFinish(req, xpiUIResult{ok: false}) }},
+				ui.AlertButton{Label: "确定", OnClick: func() { a.xpiFinish(req, xpiUIResult{ok: true}) }})
+		case xpiUIPrompt:
+			a.xpiPromptFrame(req)
+		}
+	})
+	ui.Watch(bs.open.Get, func(open, _ bool) {
+		if !open {
+			b.mu.Lock()
+			req := b.cur
+			b.mu.Unlock()
+			if req != nil {
+				ok := req.kind == xpiUIAlert
+				a.xpiFinish(req, xpiUIResult{ok: ok})
 			}
-			submit := ui.TextInputBase(c, &req.draft).AutoFocus().Label("输入").Submitted()
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					req.ok = false
-					done = true
-				}
-				if ui.PrimaryButton(c, "确定").Clicked() {
-					submit = true
-				}
-				if submit {
-					req.ok = true
-					req.value = req.draft
-					done = true
-				}
+		}
+	})
+}
+
+func (a *App) xpiPromptFrame(req *xpiUIRequest) {
+	bs := a.xpiBridge.sig()
+	submit := func() {
+		v := bs.draft.Peek()
+		req.ok = true
+		req.value = v
+		bs.open.Set(false)
+		a.xpiFinish(req, xpiUIResult{ok: true, value: v})
+	}
+	cancel := func() {
+		req.ok = false
+		bs.open.Set(false)
+		a.xpiFinish(req, xpiUIResult{ok: false})
+	}
+	marginModal(bs.open, func() {
+		ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
+			ui.Text(xpiDialogTitle(req)).Style(s.FontWeight(s.Bold))
+			if req.text != "" {
+				ui.Text(req.text).Style(s.TextColor(s.Palette.TextMuted))
+			}
+			ui.TextInputBase(bs.draft).OnSubmit(submit).AutoFocus().Label("输入")
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("取消").OnClick(cancel)
+				ui.PrimaryButton("确定").OnClick(submit)
 			})
 		})
 	})
-	if done {
-		req.open = false
-	}
-	if done || !req.open {
-		a.xpiFinish(req, xpiUIResult{ok: req.ok, value: req.value})
-		c.Invalidate()
-	}
 }
 
 func xpiDialogTitle(req *xpiUIRequest) string {
@@ -330,26 +379,34 @@ func xpiDialogTitle(req *xpiUIRequest) string {
 
 func (a *App) xpiFinish(req *xpiUIRequest, res xpiUIResult) {
 	b := &a.xpiBridge
+	bs := b.sig()
 	b.mu.Lock()
 	if b.cur == req {
 		b.cur = nil
 	}
 	b.mu.Unlock()
 	req.release(res)
+	if bs.curReq.Peek() == req {
+		bs.open.Set(false)
+		bs.curReq.Set(nil)
+	}
+	a.xpiAdvanceQueue()
 }
 
 func (a *App) xpiSelectionSig() string {
-	chosen := a.lib.chosen.Len()
+	cur := a.sig().cur.Peek()
+	selID := a.sig().selID.Peek()
+	chosen := a.lv().chosen.PeekLen()
 	att := int64(0)
 	if tab := a.tabs().cur; tab != nil {
 		att = tab.att
 	}
 	var sig strings.Builder
-	sig.WriteString(a.cur.kind)
+	sig.WriteString(cur.kind)
 	sig.WriteByte('|')
-	sig.WriteString(strconv.FormatInt(a.cur.id, 10))
+	sig.WriteString(strconv.FormatInt(cur.id, 10))
 	sig.WriteByte('|')
-	sig.WriteString(strconv.FormatInt(a.selID, 10))
+	sig.WriteString(strconv.FormatInt(selID, 10))
 	sig.WriteByte('|')
 	sig.WriteString(strconv.Itoa(chosen))
 	sig.WriteByte('|')
@@ -389,9 +446,10 @@ func (a *App) xpiSendSelection() {
 	if ids == nil {
 		ids = []int64{}
 	}
+	cur := a.sig().cur.Peek()
 	sel := xpi.Selection{ItemIDs: ids, LibraryID: 1}
-	if a.cur.kind == "coll" {
-		sel.CollectionID = a.cur.id
+	if cur.kind == "coll" {
+		sel.CollectionID = cur.id
 	}
 	if tab := a.tabs().cur; tab != nil {
 		sel.ReaderItemID = tab.att

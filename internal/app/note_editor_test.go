@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -56,7 +54,9 @@ func noteTestApp(t *testing.T) (*App, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a.sig().nav.Set("lib")
+	a.sig().sideW.Set(220)
 	t.Cleanup(a.closeAllTabs)
 	a.load()
 	return a, path
@@ -97,7 +97,7 @@ func frames(tt *ui.Tester, n int) {
 
 func TestItemPaneNoteRowOpensEditor(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 1400)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 1400)
 	if err := tt.Click("La casa de los espejos"); err != nil {
 		t.Fatal(err)
 	}
@@ -127,12 +127,12 @@ func TestItemPaneNoteRowOpensEditor(t *testing.T) {
 
 func TestTypingSavesAfterASecond(t *testing.T) {
 	a, path := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	book, child := itemIDByKey(t, a, "BOOK0001"), itemIDByKey(t, a, "NOTE0001")
-	a.rows.Open.Add(book)
+	a.expandItem(book)
 	a.openChildNote(child)
 	frames(tt, 2)
-	a.ned.focus = true
+	a.ned.focusEditor()
 	frames(tt, 2)
 	tt.Key(ui.Cmd, ui.KeyUp)
 	tt.Type("新的")
@@ -212,12 +212,15 @@ func editorSelectToEnd(t *testing.T, tt *ui.Tester) {
 
 func TestToolbarFormatsSelection(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	child := itemIDByKey(t, a, "NOTE0001")
-	a.rows.Open.Add(itemIDByKey(t, a, "BOOK0001"))
+	a.expandItem(itemIDByKey(t, a, "BOOK0001"))
 	a.openChildNote(child)
 	frames(tt, 2)
-	a.ned.focus = true
+	if a.ned == nil {
+		t.Fatal("editor did not open")
+	}
+	a.ned.focusEditor()
 	frames(tt, 2)
 	editorDocEnd(t, tt)
 	tt.Type("x2")
@@ -252,9 +255,9 @@ func TestToolbarFormatsSelection(t *testing.T) {
 
 func TestNewStandaloneNote(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	frames(tt, 2)
-	before := len(a.items)
+	before := len(a.sig().items.Peek())
 	if err := tt.Click("新建笔记"); err != nil {
 		t.Fatal(err)
 	}
@@ -263,8 +266,10 @@ func TestNewStandaloneNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	frames(tt, 3)
-	if len(a.items) != before+1 || a.ned == nil || a.detail == nil || a.detail.Type != "note" || a.ned.id != a.selID {
-		t.Fatalf("rows %d (was %d), editor %+v", len(a.items), before, a.ned)
+	items := a.sig().items.Peek()
+	d := a.sig().detail.Peek()
+	if len(items) != before+1 || a.ned == nil || d == nil || d.Type != "note" || a.ned.id != a.sig().selID.Peek() {
+		t.Fatalf("rows %d (was %d), editor %+v", len(items), before, a.ned)
 	}
 	id := a.ned.id
 	tt.Type("灵感")
@@ -273,18 +278,20 @@ func TestNewStandaloneNote(t *testing.T) {
 	if got := storedNote(t, a, id); got != `<div data-schema-version="9"><p>灵感</p>`+"\n</div>" {
 		t.Fatalf("saved %q", got)
 	}
-	if !tt.HasText("灵感") || a.items[a.index[id]].Title != "灵感" {
-		t.Errorf("list row title %q", a.items[a.index[id]].Title)
+	items = a.sig().items.Peek()
+	if !tt.HasText("灵感") || items[a.index[id]].Title != "灵感" {
+		t.Errorf("list row title %q", items[a.index[id]].Title)
 	}
 	a.reload()
-	if i, ok := a.index[id]; !ok || a.items[i].Title != "灵感" || a.items[i].Type != "note" {
+	items = a.sig().items.Peek()
+	if i, ok := a.index[id]; !ok || items[i].Title != "灵感" || items[i].Type != "note" {
 		t.Error("standalone note missing from the reloaded list")
 	}
 }
 
 func TestNewStandaloneNoteInCollection(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	frames(tt, 2)
 	if err := tt.Click("拉美小说"); err != nil {
 		t.Fatal(err)
@@ -304,7 +311,7 @@ func TestNewStandaloneNoteInCollection(t *testing.T) {
 
 func TestShortcutAddsChildNote(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	book := itemIDByKey(t, a, "BOOK0002")
 	if err := tt.Click("Ficciones"); err != nil {
 		t.Fatal(err)
@@ -332,20 +339,22 @@ func TestShortcutAddsChildNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	frames(tt, 2)
-	if a.detail == nil || len(a.detail.Notes) != 1 || a.detail.Notes[0].Title != "关于博尔赫斯" {
-		t.Fatalf("parent notes %+v", a.detail)
+	d := a.sig().detail.Peek()
+	if d == nil || len(d.Notes) != 1 || d.Notes[0].Title != "关于博尔赫斯" {
+		t.Fatalf("parent notes %+v", d)
 	}
-	rows := len(a.items)
-	a.selID, a.detail = 0, nil
+	rows := len(a.sig().items.Peek())
+	a.sig().selID.Set(0)
+	a.sig().detail.Set(nil)
 	a.addNote(true)
-	if len(a.items) != rows || len(a.kids[book]) != 1 || !strings.Contains(a.status, "先选择") {
+	if len(a.sig().items.Peek()) != rows || len(a.kids[book]) != 1 || !strings.Contains(a.status, "先选择") {
 		t.Error("child note created without a parent")
 	}
 }
 
 func TestUnsupportedNoteStaysUntouched(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	frames(tt, 2)
 	if err := tt.Click("表格笔记"); err != nil {
 		t.Fatal(err)
@@ -354,7 +363,7 @@ func TestUnsupportedNoteStaysUntouched(t *testing.T) {
 	if a.ned == nil || !a.ned.note.ReadOnly || !tt.HasText("只读") || tt.HasText("加粗") {
 		t.Fatalf("editor %+v texts %v", a.ned, tt.Texts())
 	}
-	a.ned.focus = true
+	a.ned.focusEditor()
 	frames(tt, 2)
 	tt.Type("改动")
 	tt.Advance(1100 * time.Millisecond)
@@ -372,7 +381,7 @@ func TestUnsupportedNoteStaysUntouched(t *testing.T) {
 
 func TestReadOnlyNoteCanUnlockToEdit(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	frames(tt, 2)
 	if err := tt.Click("表格笔记"); err != nil {
 		t.Fatal(err)
@@ -388,13 +397,11 @@ func TestReadOnlyNoteCanUnlockToEdit(t *testing.T) {
 	if a.ned.note.ReadOnly || !tt.HasText("加粗") {
 		t.Fatalf("note should now be editable; readOnly=%v texts=%v", a.ned.note.ReadOnly, tt.Texts())
 	}
-	// Simply unlocking without typing should NOT dirty/overwrite the DB.
 	tt.Advance(1100 * time.Millisecond)
 	tt.Frame()
 	if got := storedNote(t, a, itemIDByKey(t, a, "NOTE0002")); got != tableHTML {
 		t.Fatalf("unlocking without editing should not write: %s", got)
 	}
-	// Editing after unlock saves cleanly.
 	editorDocEnd(t, tt)
 	tt.Type("已改")
 	tt.Advance(1100 * time.Millisecond)
@@ -406,12 +413,15 @@ func TestReadOnlyNoteCanUnlockToEdit(t *testing.T) {
 
 func TestLinkCommandInEditor(t *testing.T) {
 	a, _ := noteTestApp(t)
-	tt := ui.NewTester(a.view, 1600, 900)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1600, 900)
 	child := itemIDByKey(t, a, "NOTE0001")
-	a.rows.Open.Add(itemIDByKey(t, a, "BOOK0001"))
+	a.expandItem(itemIDByKey(t, a, "BOOK0001"))
 	a.openChildNote(child)
 	frames(tt, 2)
-	a.ned.focus = true
+	if a.ned == nil {
+		t.Fatal("editor did not open")
+	}
+	a.ned.focusEditor()
 	frames(tt, 2)
 	tt.Key(ui.Cmd, ui.KeyDown)
 	tt.Key(ui.Shift|ui.Alt, ui.KeyLeft)
@@ -420,7 +430,8 @@ func TestLinkCommandInEditor(t *testing.T) {
 	if !a.ned.linkOpen || a.panel != nil {
 		t.Fatalf("⌘K in the editor: link %v, palette %v", a.ned.linkOpen, a.panel != nil)
 	}
-	a.ned.linkOpen, a.ned.focus = false, true
+	a.ned.closeLinkPopover()
+	a.ned.focusEditor()
 	frames(tt, 3)
 	a.openCommands()
 	frames(tt, 2)

@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -80,25 +78,26 @@ func xinfoApp(t *testing.T) *App {
 
 func xinfoDetail(t *testing.T, a *App, idx int) *store.Detail {
 	t.Helper()
-	if idx >= len(a.items) {
-		t.Fatalf("need %d items, have %d", idx+1, len(a.items))
+	items := a.sig().items.Peek()
+	if idx >= len(items) {
+		t.Fatalf("need %d items, have %d", idx+1, len(items))
 	}
-	d, err := a.st.Detail(a.items[idx].ID)
+	d, err := a.st.Detail(items[idx].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d
 }
 
-func xinfoView(a *App) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		a.pluginInfoRows(c, c.Theme())
+func xinfoView(a *App) func() {
+	return func() {
+		a.pluginInfoRows(ui.Current().Theme())
 	}
 }
 
 func xinfoRender(tt *ui.Tester, a *App) {
 	tt.Frame()
-	a.settle()
+	wp4aSettle(a)
 	tt.Frame()
 }
 
@@ -118,8 +117,8 @@ func xinfoIndex(texts []string, want string) int {
 func TestXInfoRowsRenderSortedAndFetchedOnce(t *testing.T) {
 	a := xinfoApp(t)
 	d := xinfoDetail(t, a, 0)
-	a.detail = d
-	tt := ui.NewTester(xinfoView(a), 480, 320)
+	a.sig().detail.Set(d)
+	tt := newV1Tester(t, xinfoView(a), 480, 320)
 	xinfoRender(tt, a)
 	texts := tt.Texts()
 	if !tt.HasText("JCR 分区") || !tt.HasText("JCR"+xinfoID(d.ID)+"#1") {
@@ -138,7 +137,7 @@ func TestXInfoRowsRenderSortedAndFetchedOnce(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	a.settle()
+	wp4aSettle(a)
 	tt.Frame()
 	if !tt.HasText("JCR"+xinfoID(d.ID)+"#1") || tt.HasText("JCR"+xinfoID(d.ID)+"#2") {
 		t.Fatalf("同一条目被重复拉取：%v", tt.Texts())
@@ -151,18 +150,18 @@ func TestXInfoRowsRenderSortedAndFetchedOnce(t *testing.T) {
 func TestXInfoRowsSwitchItemDoesNotLeak(t *testing.T) {
 	a := xinfoApp(t)
 	d1, d2 := xinfoDetail(t, a, 0), xinfoDetail(t, a, 1)
-	a.detail = d1
-	tt := ui.NewTester(xinfoView(a), 480, 320)
+	a.sig().detail.Set(d1)
+	tt := newV1Tester(t, xinfoView(a), 480, 320)
 	xinfoRender(tt, a)
 	if !tt.HasText("JCR" + xinfoID(d1.ID) + "#1") {
 		t.Fatalf("第一个条目没有行：%v", tt.Texts())
 	}
-	a.detail = d2
+	a.sig().detail.Set(d2)
 	tt.Frame()
 	if tt.HasText("JCR" + xinfoID(d1.ID)) {
 		t.Fatalf("旧条目的行还在：%v", tt.Texts())
 	}
-	a.settle()
+	wp4aSettle(a)
 	tt.Frame()
 	if !tt.HasText("JCR" + xinfoID(d2.ID) + "#2") {
 		t.Fatalf("新条目没有行：%v", tt.Texts())
@@ -175,8 +174,8 @@ func TestXInfoRowsSwitchItemDoesNotLeak(t *testing.T) {
 func TestXInfoRowsInvalidateRefetches(t *testing.T) {
 	a := xinfoApp(t)
 	d := xinfoDetail(t, a, 0)
-	a.detail = d
-	tt := ui.NewTester(xinfoView(a), 480, 320)
+	a.sig().detail.Set(d)
+	tt := newV1Tester(t, xinfoView(a), 480, 320)
 	xinfoRender(tt, a)
 	if !tt.HasText("JCR" + xinfoID(d.ID) + "#1") {
 		t.Fatalf("第一次没有拉取：%v", tt.Texts())
@@ -194,15 +193,15 @@ func TestXInfoRowsInvalidateRefetches(t *testing.T) {
 func TestXInfoRowsUnchangedCommitSkipsSave(t *testing.T) {
 	a := xinfoApp(t)
 	d := xinfoDetail(t, a, 0)
-	a.detail = d
-	tt := ui.NewTester(xinfoView(a), 480, 320)
+	a.sig().detail.Set(d)
+	tt := newV1Tester(t, xinfoView(a), 480, 320)
 	xinfoRender(tt, a)
 	key := xpiInfoKey(xinfoPluginID, "res", d.ID)
 	if a.xpiInfo.edits[key] == nil {
 		t.Fatal("可编辑行没有本地值")
 	}
 	a.pluginInfoCommit(key)
-	a.settle()
+	wp4aSettle(a)
 	if a.status != "" {
 		t.Fatalf("值没变却调了 SetInfoRow：%q", a.status)
 	}
@@ -211,19 +210,19 @@ func TestXInfoRowsUnchangedCommitSkipsSave(t *testing.T) {
 func TestXInfoRowsCommitSavesAndRefetches(t *testing.T) {
 	a := xinfoApp(t)
 	d := xinfoDetail(t, a, 0)
-	a.detail = d
-	tt := ui.NewTester(xinfoView(a), 480, 320)
+	a.sig().detail.Set(d)
+	tt := newV1Tester(t, xinfoView(a), 480, 320)
 	xinfoRender(tt, a)
 	key := xpiInfoKey(xinfoPluginID, "res", d.ID)
-	*a.xpiInfo.edits[key] = "已读"
+	a.xpiInfo.edits[key].Set("已读")
 	a.pluginInfoCommit(key)
-	a.settle()
+	wp4aSettle(a)
 	if a.status != "" {
 		t.Fatalf("保存成功却报了状态：%q", a.status)
 	}
 	xinfoRender(tt, a)
 	got, ok := a.xpiInfo.edits[key]
-	if !ok || got == nil || *got != "已读" {
+	if !ok || got == nil || got.Peek() != "已读" {
 		t.Fatalf("保存后没有重拉，本地值 = %v", got)
 	}
 }
@@ -231,25 +230,25 @@ func TestXInfoRowsCommitSavesAndRefetches(t *testing.T) {
 func TestXInfoRowsSaveFailureRestoresValue(t *testing.T) {
 	a := xinfoApp(t)
 	d := xinfoDetail(t, a, 0)
-	a.detail = d
-	tt := ui.NewTester(xinfoView(a), 480, 320)
+	a.sig().detail.Set(d)
+	tt := newV1Tester(t, xinfoView(a), 480, 320)
 	xinfoRender(tt, a)
 	key := xpiInfoKey(xinfoPluginID, "boom", d.ID)
 	if a.xpiInfo.edits[key] == nil {
 		t.Fatal("可编辑行没有本地值")
 	}
-	*a.xpiInfo.edits[key] = "改坏"
+	a.xpiInfo.edits[key].Set("改坏")
 	a.pluginInfoCommit(key)
-	a.settle()
+	wp4aSettle(a)
 	if !strings.Contains(a.status, "插件保存失败：") {
 		t.Fatalf("没有失败状态：%q", a.status)
 	}
-	if got := *a.xpiInfo.edits[key]; got != "原值" {
+	if got := a.xpiInfo.edits[key].Peek(); got != "原值" {
 		t.Fatalf("失败后本地值 = %q", got)
 	}
 	a.status = ""
 	xinfoRender(tt, a)
-	if got := *a.xpiInfo.edits[key]; got != "原值" {
+	if got := a.xpiInfo.edits[key].Peek(); got != "原值" {
 		t.Fatalf("重绘后本地值 = %q", got)
 	}
 	if !tt.HasText("会失败") {

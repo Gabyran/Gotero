@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -10,7 +8,7 @@ import (
 )
 
 func TestStartXPIDiscardsBuiltinPlugins(t *testing.T) {
-	a, _ := freshApp(t)
+	a := emptyApp(t)
 	ext := filepath.Join(a.dir, "extensions")
 	if err := os.MkdirAll(filepath.Join(ext, "prefs"), 0o755); err != nil {
 		t.Fatal(err)
