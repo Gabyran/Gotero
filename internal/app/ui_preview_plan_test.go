@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,15 +15,18 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/extbundle"
 	"gotero/internal/i18n"
-	"gotero/internal/importer"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 	"gotero/internal/webcapture"
 )
 
 type uiPreviewPlan struct {
+	UIChange *bool                `json:"ui_change,omitempty"`
 	Title    string               `json:"title,omitempty"`
 	Director string               `json:"director,omitempty"`
+	Summary  string               `json:"summary,omitempty"`
+	Mismatch string               `json:"mismatch,omitempty"`
+	Unseen   string               `json:"unseen,omitempty"`
 	Scopes   []string             `json:"scopes,omitempty"`
 	Scenes   []uiPreviewPlanScene `json:"scenes"`
 }
@@ -40,17 +45,23 @@ type uiPreviewPlanScene struct {
 }
 
 type uiPreviewPlanStep struct {
-	Op       string `json:"op"`
-	Target   string `json:"target,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Frames   int    `json:"frames,omitempty"`
-	Steps    int    `json:"steps,omitempty"`
-	Dark     bool   `json:"dark,omitempty"`
-	Locale   string `json:"locale,omitempty"`
-	Pane     string `json:"pane,omitempty"`
-	Theme    string `json:"theme,omitempty"`
-	Page     int    `json:"page,omitempty"`
-	Optional bool   `json:"optional,omitempty"`
+	Op       string  `json:"op"`
+	Target   string  `json:"target,omitempty"`
+	Text     string  `json:"text,omitempty"`
+	Name     string  `json:"name,omitempty"`
+	Caption  string  `json:"caption,omitempty"`
+	Key      string  `json:"key,omitempty"`
+	Frames   int     `json:"frames,omitempty"`
+	MS       int     `json:"ms,omitempty"`
+	Steps    int     `json:"steps,omitempty"`
+	DX       float32 `json:"dx,omitempty"`
+	DY       float32 `json:"dy,omitempty"`
+	Dark     bool    `json:"dark,omitempty"`
+	Locale   string  `json:"locale,omitempty"`
+	Pane     string  `json:"pane,omitempty"`
+	Theme    string  `json:"theme,omitempty"`
+	Page     int     `json:"page,omitempty"`
+	Optional bool    `json:"optional,omitempty"`
 }
 
 func previewPaneIndex(name string) int {
@@ -61,6 +72,41 @@ func previewPaneIndex(name string) int {
 		}
 	}
 	return paneGeneral
+}
+
+func previewKeyFromName(name string) (ui.Key, bool) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "escape", "esc":
+		return ui.KeyEscape, true
+	case "enter", "return":
+		return ui.KeyEnter, true
+	case "tab":
+		return ui.KeyTab, true
+	case "space", " ":
+		return ui.KeySpace, true
+	case "backspace":
+		return ui.KeyBackspace, true
+	case "delete", "del":
+		return ui.KeyDelete, true
+	case "up", "arrowup":
+		return ui.KeyUp, true
+	case "down", "arrowdown":
+		return ui.KeyDown, true
+	case "left", "arrowleft":
+		return ui.KeyLeft, true
+	case "right", "arrowright":
+		return ui.KeyRight, true
+	case "pageup":
+		return ui.KeyPageUp, true
+	case "pagedown":
+		return ui.KeyPageDown, true
+	case "home":
+		return ui.KeyHome, true
+	case "end":
+		return ui.KeyEnd, true
+	default:
+		return ui.KeyUnknown, false
+	}
 }
 
 func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
@@ -120,9 +166,43 @@ func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
 	return a.stopCaptureServer
 }
 
+func findPreviewTargetCenter(tt *ui.Tester, target string) (float32, float32, bool) {
+	tt.Frame()
+	if info, ok := tt.AccessByRole(ui.RolePopUpButton, target); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
+		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
+	}
+	if rect, ok := tt.Find(target); ok && rect.W > 0 && rect.H > 0 {
+		return rect.X + rect.W/2, rect.Y + rect.H/2, true
+	}
+	if info, ok := tt.Access(target); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
+		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
+	}
+	return 0, 0, false
+}
+
+func writePreviewFailureReport(path string, rep previewFailureReport) error {
+	if strings.TrimSpace(path) == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(rep, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(raw, '\n'), 0o644)
+}
+
 func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	t.Helper()
 	defer i18n.SetLocale(i18n.DefaultLocale)
+
+	failReportPath := strings.TrimSpace(os.Getenv("GOTERO_PREVIEW_FAIL_REPORT"))
+	allowPartial := strings.TrimSpace(os.Getenv("GOTERO_PREVIEW_ALLOW_PARTIAL")) == "1"
+	if failReportPath != "" {
+		_ = os.Remove(failReportPath)
+	}
 
 	raw, err := os.ReadFile(planPath)
 	if err != nil {
@@ -131,9 +211,6 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	var plan uiPreviewPlan
 	if err := json.Unmarshal(raw, &plan); err != nil {
 		t.Fatalf("parse preview plan %s: %v", planPath, err)
-	}
-	if len(plan.Scenes) == 0 {
-		t.Fatalf("preview plan %s contains no scenes", planPath)
 	}
 
 	scopeMap := map[string]bool{}
@@ -151,87 +228,26 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	rec := newUIPreviewRecorder(t, outDir, scopeMap)
 	rec.director = plan.Director
 	rec.planTitle = plan.Title
+	rec.summary = plan.Summary
+	rec.mismatch = plan.Mismatch
+	rec.unseen = plan.Unseen
 
-	previewHome := t.TempDir()
-	t.Setenv("HOME", previewHome)
-	a, attID := previewFixtureApp(t)
-	previewDataDir := filepath.Join(previewHome, "Gotero")
-	if err := os.MkdirAll(previewDataDir, 0o755); err != nil {
-		t.Fatal(err)
+	if (plan.UIChange != nil && !*plan.UIChange) || len(plan.Scenes) == 0 {
+		rec.skipped = "no visible UI change found in the diff"
+		rec.writeManifest()
+		return
 	}
-	if _, err := os.Stat(filepath.Join(a.dir, "storage")); err == nil {
-		_ = os.Rename(filepath.Join(a.dir, "storage"), filepath.Join(previewDataDir, "storage"))
-	}
-	a.dir = previewDataDir
-	stopCapture := setupPreviewSettingsFixtures(t, a)
-	t.Cleanup(stopCapture)
 
-	mainOverlay := "" // "", "about", "commands", "panel"
-	showWizard := false
+	sb := newPreviewSandbox(t, &rec.caption)
+	rec.sandboxHome = sb.home
+	a := sb.app
+	attID := sb.attID
+	mainTT := sb.mainTT
+	settingsTT := sb.settingsTT
 	lastPairCode := ""
-	darkMode := false
+	currentLocale := "zh-CN"
 
-	// Single unified tester for main window + modal overlays (avoids sharing ListState across testers).
-	mainView := withPreviewCaption(func(c *ui.Context) {
-		a.rootView(c)
-		switch mainOverlay {
-		case "about":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-about-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.30)).Children(func() {
-					ui.Column(c.Key("preview-about-card")).Size(480, 410).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.aboutView(c)
-					})
-				})
-			})
-		case "commands":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-cmd-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
-					ui.Column(c.Key("preview-cmd-card")).Size(560, 380).Radius(10).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.cmdView(c)
-					})
-				})
-			})
-		case "panel":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-panel-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.28)).Children(func() {
-					ui.Column(c.Key("preview-panel-card")).Size(560, 440).Radius(10).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-						a.panelView(c)
-					})
-				})
-			})
-		case "migrate":
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-migrate-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.30)).Children(func() {
-					ui.Column(c.Key("preview-migrate-card")).Size(600, 480).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 14, 38, 0, ui.RGBA(0, 0, 0, 0.26)).Children(func() {
-						a.migrateView(c)
-					})
-				})
-			})
-		}
-	}, &rec.caption)
-	mainTT := ui.NewTester(mainView, uiPreviewWidth, uiPreviewHeight)
-
-	settingsView := withPreviewCaption(func(c *ui.Context) {
-		a.settingsView(c)
-		if showWizard {
-			ui.Overlay(c, func() {
-				ui.Column(c.Key("preview-wizard-backdrop")).Absolute().Left(0).Top(0).Size(uiPreviewWidth, uiPreviewHeight).Center().Background(ui.RGBA(15, 23, 42, 0.34)).Children(func() {
-					ui.Column(c.Key("preview-wizard-card")).Size(560, 540).Radius(10).Background(c.Theme().Background).Border(1, c.Theme().Border).Shadow(0, 14, 38, 0, ui.RGBA(0, 0, 0, 0.26)).Children(func() {
-						a.captureInstallWizardView(c)
-					})
-				})
-			})
-		}
-	}, &rec.caption)
-	settingsTT := ui.NewTester(settingsView, uiPreviewWidth, uiPreviewHeight)
-
-	setAllDark := func(d bool) {
-		darkMode = d
-		mainTT.SetDark(d)
-		settingsTT.SetDark(d)
-	}
-
-	for _, sc := range plan.Scenes {
+	for sceneIdx, sc := range plan.Scenes {
 		sc := sc
 		if sc.View == "reader_translate" {
 			rec.scene(sc.Scope, sc.ID, sc.Name, sc.Description, sc.Still, func() []byte {
@@ -257,7 +273,10 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				trShotSelectPDF(t, trTT, trReader)
 				rec.hold(trTT, 12)
 				trShotCard(t, trTT, trReader)
-				return rec.hold(trTT, 28)
+				rec.hold(trTT, 16)
+				_, clean := rec.captureCleanShot(trTT, sc.ID, sc.Description)
+				rec.hold(trTT, 12)
+				return clean
 			})
 			continue
 		}
@@ -267,70 +286,81 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				if err := a.setUILanguage(sc.Locale); err != nil {
 					t.Fatalf("scene %s set locale %q: %v", sc.ID, sc.Locale, err)
 				}
+				currentLocale = sc.Locale
 			}
 			if sc.Dark != nil {
-				setAllDark(*sc.Dark)
+				sb.setDark(*sc.Dark)
 			}
 
 			var tt *ui.Tester
-			switch strings.ToLower(strings.TrimSpace(sc.View)) {
+			viewName := strings.ToLower(strings.TrimSpace(sc.View))
+			paneName := strings.ToLower(strings.TrimSpace(sc.Pane))
+			switch viewName {
 			case "settings":
 				tt = settingsTT
-				if sc.Pane != "" {
-					a.set.pane = previewPaneIndex(sc.Pane)
+				if paneName != "" {
+					sb.selectSettingsPane(paneName)
 				}
-				showWizard = false
+				sb.showWizard = false
 			case "about":
 				tt = mainTT
-				mainOverlay = "about"
+				sb.mainOverlay = "about"
 			case "commands":
 				tt = mainTT
-				mainOverlay = "commands"
+				sb.mainOverlay = "commands"
 				a.cmdQuery = ""
 				a.cmdSel = 0
 				a.inputFocused = false
 				a.cmdList.Selected = nil
 			case "panel":
 				tt = mainTT
-				mainOverlay = "panel"
+				sb.mainOverlay = "panel"
 				a.query = ""
 				a.hits = nil
 				a.hitSel = -1
 				a.inputFocused = false
 			case "migrate":
 				tt = mainTT
-				mainOverlay = "migrate"
-				a.mig.step = migStepPreview
-				a.mig.online = false
-				a.mig.sel = filepath.Join(previewHome, "Zotero")
-				a.mig.probing = false
-				a.mig.probeErr = ""
-				a.mig.probe = importer.Summary{
-					Items:       128,
-					Attachments: 64,
-					Notes:       23,
-					Annotations: 89,
-					Collections: 12,
-					StorageSize: 2576980377,
-				}
-				a.mig.targetDir = ""
-				a.mig.targetNote = ""
-				a.mig.targetErr = ""
-				customMigDir := filepath.Join(previewHome, "Documents", "Gotero")
-				if err := os.MkdirAll(customMigDir, 0o755); err != nil {
-					t.Fatal(err)
-				}
-				a.mig.pickTargetDir = func() (string, error) { return customMigDir, nil }
+				sb.mainOverlay = "migrate"
+				sb.resetMigratePreview(false)
 			default:
 				tt = mainTT
-				mainOverlay = ""
+				sb.mainOverlay = ""
+				viewName = "main"
 			}
 
-			tt.SetDark(darkMode)
-			tt.Frame()
+			tt.SetDark(sb.darkMode)
+			settlePreviewAnimations(tt)
+			rec.assertSanity(tt, fmt.Sprintf("scene:%s:start", sc.ID))
+
+			handleStepError := func(stepIdx int, st uiPreviewPlanStep, msg string) bool {
+				live := extractTesterOutline(tt, viewName, paneName, currentLocale)
+				fullErr := fmt.Sprintf("scene %s (step %d %s): %s", sc.ID, stepIdx+1, st.Op, msg)
+				if allowPartial {
+					rec.errors = append(rec.errors, fullErr)
+					return true
+				}
+				if failReportPath != "" {
+					_ = writePreviewFailureReport(failReportPath, previewFailureReport{
+						SceneIndex:      sceneIdx,
+						SceneID:         sc.ID,
+						SceneTitle:      sc.Name,
+						StepIndex:       stepIdx,
+						Step:            st,
+						Error:           msg,
+						LiveOutline:     live,
+						CompletedScenes: len(rec.scenes),
+					})
+				}
+				t.Fatalf("%s", fullErr)
+				return false
+			}
 
 			var lastRaw []byte
-			for _, st := range sc.Steps {
+			for stepIdx, st := range sc.Steps {
+				if st.Caption != "" && st.Op != "shot" && st.Op != "caption" {
+					rec.setCaption(st.Caption)
+				}
 				switch st.Op {
 				case "hold":
 					n := st.Frames
@@ -338,50 +368,156 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						n = 14
 					}
 					lastRaw = rec.hold(tt, n)
+				case "wait":
+					n := st.Frames
+					if n <= 0 {
+						ms := st.MS
+						if ms <= 0 {
+							ms = 500
+						}
+						n = max(4, int(math.Round(float64(ms)*float64(uiPreviewFPS)/1000.0)))
+					}
+					if n > 90 {
+						n = 90
+					}
+					lastRaw = rec.hold(tt, n)
+				case "settle":
+					settlePreviewAnimations(tt)
+					lastRaw = rec.captureFrame(tt)
 				case "caption":
 					rec.setCaption(st.Text)
 					lastRaw = rec.captureFrame(tt)
+				case "shot":
+					shotName := st.Name
+					if strings.TrimSpace(shotName) == "" {
+						shotName = fmt.Sprintf("%s-%d", sc.ID, stepIdx+1)
+					}
+					shotCaption := st.Caption
+					if strings.TrimSpace(shotCaption) == "" {
+						shotCaption = st.Text
+					}
+					if strings.TrimSpace(shotCaption) == "" {
+						shotCaption = sc.Name
+					}
+					_, clean := rec.captureCleanShot(tt, shotName, shotCaption)
+					lastRaw = clean
+				case "hover":
+					steps := st.Steps
+					if steps <= 0 {
+						steps = 12
+					}
+					cx, cy, ok := findPreviewTargetCenter(tt, st.Target)
+					if !ok {
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, fmt.Sprintf("hover target %q not found", st.Target)) {
+							break
+						}
+					}
+					rec.glideTo(tt, cx, cy, steps)
+					settlePreviewAnimations(tt)
+					lastRaw = rec.hold(tt, 8)
 				case "click":
 					steps := st.Steps
 					if steps <= 0 {
 						steps = 12
 					}
-					if _, ok := tt.Find(st.Target); !ok {
+					cx, cy, ok := findPreviewTargetCenter(tt, st.Target)
+					if !ok {
 						if st.Optional {
 							continue
 						}
-						t.Fatalf("scene %s: click target %q not found in texts=%v", sc.ID, st.Target, tt.Texts())
+						if handleStepError(stepIdx, st, fmt.Sprintf("click target %q not found", st.Target)) {
+							break
+						}
 					}
-					rec.glideAndClick(tt, st.Target, steps)
+					if _, found := tt.Find(st.Target); found {
+						rec.glideAndClick(tt, st.Target, steps)
+					} else {
+						rec.glideAndClickAt(tt, cx, cy, steps)
+					}
+					settlePreviewAnimations(tt)
+					rec.assertSanity(tt, fmt.Sprintf("scene:%s:click:%s", sc.ID, st.Target))
 					lastRaw = rec.captureFrame(tt)
 				case "type":
+					if st.Target != "" {
+						if cx, cy, ok := findPreviewTargetCenter(tt, st.Target); ok {
+							rec.glideAndClickAt(tt, cx, cy, 10)
+						}
+					}
 					tt.Type(st.Text)
-					settle(tt, 2)
+					settlePreviewAnimations(tt)
+					rec.assertSanity(tt, fmt.Sprintf("scene:%s:type", sc.ID))
 					lastRaw = rec.captureFrame(tt)
+				case "press":
+					k, ok := previewKeyFromName(st.Key)
+					if !ok {
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, fmt.Sprintf("unsupported key %q", st.Key)) {
+							break
+						}
+					}
+					tt.Key(0, k)
+					settlePreviewAnimations(tt)
+					lastRaw = rec.captureFrame(tt)
+				case "scroll":
+					cx, cy := float32(uiPreviewWidth)/2, float32(uiPreviewHeight)/2
+					if st.Target != "" {
+						if tx, ty, ok := findPreviewTargetCenter(tt, st.Target); ok {
+							cx, cy = tx, ty
+							rec.glideTo(tt, cx, cy, 8)
+						}
+					}
+					dy := st.DY
+					if dy == 0 && st.DX == 0 {
+						dy = 240
+					}
+					const scrollSlices = 6
+					for i := 0; i < scrollSlices; i++ {
+						tt.Wheel(cx, cy, st.DX/scrollSlices, dy/scrollSlices)
+						lastRaw = rec.captureFrame(tt)
+					}
+					settlePreviewAnimations(tt)
 				case "set_dark":
-					setAllDark(st.Dark)
-					tt.Frame()
+					sb.setDark(st.Dark)
+					settlePreviewAnimations(tt)
 					lastRaw = rec.captureFrame(tt)
 				case "set_locale":
 					if err := a.setUILanguage(st.Locale); err != nil {
-						t.Fatalf("scene %s: set_locale %q: %v", sc.ID, st.Locale, err)
+						if handleStepError(stepIdx, st, fmt.Sprintf("set_locale %q: %v", st.Locale, err)) {
+							break
+						}
 					}
-					tt.Frame()
+					currentLocale = st.Locale
+					settlePreviewAnimations(tt)
+					rec.assertSanity(tt, fmt.Sprintf("scene:%s:locale:%s", sc.ID, st.Locale))
 					lastRaw = rec.captureFrame(tt)
 				case "set_pane":
-					a.set.pane = previewPaneIndex(st.Pane)
-					tt.Frame()
+					paneName = strings.ToLower(strings.TrimSpace(st.Pane))
+					sb.selectSettingsPane(paneName)
+					settlePreviewAnimations(tt)
+					rec.assertSanity(tt, fmt.Sprintf("scene:%s:pane:%s", sc.ID, paneName))
 					lastRaw = rec.captureFrame(tt)
 				case "assert_text":
-					tt.Frame()
+					settlePreviewAnimations(tt)
 					if !tt.HasText(st.Text) {
-						t.Fatalf("scene %s: assert_text %q failed; texts=%v", sc.ID, st.Text, tt.Texts())
+						if st.Optional {
+							continue
+						}
+						if handleStepError(stepIdx, st, fmt.Sprintf("assert_text %q failed", st.Text)) {
+							break
+						}
 					}
 				case "open_reader":
-					mainOverlay = ""
+					sb.mainOverlay = ""
 					a.openTab(attID)
 					if !waitActivePage(mainTT, a, 20*time.Second) {
-						t.Fatalf("scene %s: reader page did not render, status=%q", sc.ID, a.status)
+						if handleStepError(stepIdx, st, fmt.Sprintf("reader page did not render, status=%q", a.status)) {
+							break
+						}
 					}
 					if r := a.activeReader(); r != nil {
 						waitPreviewReaderPage(t, r, mainTT, 0)
@@ -390,7 +526,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 				case "reader_theme":
 					if r := a.activeReader(); r != nil {
 						dark := st.Theme == "dark"
-						setAllDark(dark)
+						sb.setDark(dark)
 						r.chooseTheme(st.Theme, dark)
 						waitPreviewReaderPage(t, r, mainTT, r.currentPage())
 						lastRaw = rec.captureFrame(mainTT)
@@ -403,20 +539,22 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 				case "close_reader":
 					a.closeAllTabs()
-					setAllDark(false)
-					mainTT.Frame()
+					sb.setDark(false)
+					settlePreviewAnimations(mainTT)
 					lastRaw = rec.captureFrame(mainTT)
 				case "open_capture_wizard":
-					showWizard = true
-					settingsTT.Frame()
+					sb.showWizard = true
+					settlePreviewAnimations(settingsTT)
 					lastRaw = rec.captureFrame(settingsTT)
 				case "trigger_capture_pairing":
 					baseURL := "http://" + a.captureServer().Addr()
 					_, lastPairCode = startPairingHTTP(t, baseURL, "Gotero 抓取", "Chrome")
 					drainAppUIQueue(a)
-					settingsTT.Frame()
+					settlePreviewAnimations(settingsTT)
 					if !settingsTT.HasText(lastPairCode) {
-						t.Fatalf("scene %s: pairing code %q missing", sc.ID, lastPairCode)
+						if handleStepError(stepIdx, st, fmt.Sprintf("pairing code %q missing", lastPairCode)) {
+							break
+						}
 					}
 					lastRaw = rec.captureFrame(settingsTT)
 				case "approve_capture_pairing":
@@ -425,10 +563,11 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					} else {
 						rec.glideAndClick(settingsTT, "允许连接", 14)
 					}
+					settlePreviewAnimations(settingsTT)
 					lastRaw = rec.captureFrame(settingsTT)
 				case "close_capture_wizard":
-					showWizard = false
-					settingsTT.Frame()
+					sb.showWizard = false
+					settlePreviewAnimations(settingsTT)
 					lastRaw = rec.captureFrame(settingsTT)
 				case "prepare_datadir_pick":
 					a.set.saveDataDir = func(string) error { return nil }
@@ -443,23 +582,9 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						root := string(filepath.Separator)
 						a.set.pickDataDir = func() (string, error) { return root, nil }
 					case "nonempty":
-						nonempty := filepath.Join(previewHome, "Downloads")
-						if err := os.MkdirAll(nonempty, 0o755); err != nil {
-							t.Fatal(err)
-						}
-						if err := os.WriteFile(filepath.Join(nonempty, "notes.txt"), []byte("user file"), 0o644); err != nil {
-							t.Fatal(err)
-						}
-						a.set.pickDataDir = func() (string, error) { return nonempty, nil }
+						a.set.pickDataDir = func() (string, error) { return sb.downloadsDir, nil }
 					case "existing_library":
-						libDir := filepath.Join(previewHome, "Documents", "Gotero-Archive")
-						if err := os.MkdirAll(libDir, 0o755); err != nil {
-							t.Fatal(err)
-						}
-						if err := os.WriteFile(filepath.Join(libDir, "gotero.db"), []byte("SQLite format 3\x00"), 0o644); err != nil {
-							t.Fatal(err)
-						}
-						a.set.pickDataDir = func() (string, error) { return libDir, nil }
+						a.set.pickDataDir = func() (string, error) { return sb.archiveLibDir, nil }
 					case "env_fixed":
 						a.dirFixed = true
 						a.set.dataDirPending = ""
@@ -468,69 +593,111 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 						a.dirFixed = false
 					default:
 						a.dirFixed = false
-						picked := filepath.Join(previewHome, "Documents", "Gotero")
-						if err := os.MkdirAll(picked, 0o755); err != nil {
-							t.Fatal(err)
-						}
-						a.set.pickDataDir = func() (string, error) { return picked, nil }
+						a.set.pickDataDir = func() (string, error) { return sb.docsGoteroDir, nil }
 						a.set.dataDirPending = ""
 						a.set.dataDirMsg = ""
 					}
-					settingsTT.Frame()
+					settlePreviewAnimations(settingsTT)
+					rec.assertSanity(settingsTT, fmt.Sprintf("scene:%s:datadir:%s", sc.ID, st.Target))
 					lastRaw = rec.captureFrame(settingsTT)
 				case "prepare_migrate_target":
 					switch strings.ToLower(strings.TrimSpace(st.Target)) {
 					case "nonempty":
-						nonempty := filepath.Join(previewHome, "Downloads")
-						if err := os.MkdirAll(nonempty, 0o755); err != nil {
-							t.Fatal(err)
-						}
-						if err := os.WriteFile(filepath.Join(nonempty, "report.pdf"), []byte("pdf"), 0o644); err != nil {
-							t.Fatal(err)
-						}
-						a.mig.pickTargetDir = func() (string, error) { return nonempty, nil }
+						a.mig.pickTargetDir = func() (string, error) { return sb.downloadsDir, nil }
 					case "existing_library":
-						libDir := filepath.Join(previewHome, "Documents", "Gotero-Archive")
-						if err := os.MkdirAll(libDir, 0o755); err != nil {
-							t.Fatal(err)
-						}
-						if err := os.WriteFile(filepath.Join(libDir, "gotero.db"), []byte("SQLite format 3\x00"), 0o644); err != nil {
-							t.Fatal(err)
-						}
-						a.mig.pickTargetDir = func() (string, error) { return libDir, nil }
+						a.mig.pickTargetDir = func() (string, error) { return sb.archiveLibDir, nil }
 					case "online":
-						a.mig.step = migStepSource
-						a.mig.online = true
-						a.mig.withFiles = true
-						a.mig.apiKey = ""
-						a.mig.onlineErr = ""
-						a.mig.targetDir = ""
-						a.mig.targetNote = ""
-						a.mig.targetErr = ""
-						onlineDir := filepath.Join(previewHome, "Documents", "Gotero-Online")
-						if err := os.MkdirAll(onlineDir, 0o755); err != nil {
-							t.Fatal(err)
-						}
-						a.mig.pickTargetDir = func() (string, error) { return onlineDir, nil }
+						sb.resetMigratePreview(true)
 					default:
-						emptyDir := filepath.Join(previewHome, "Documents", "Gotero")
-						if err := os.MkdirAll(emptyDir, 0o755); err != nil {
-							t.Fatal(err)
-						}
-						a.mig.pickTargetDir = func() (string, error) { return emptyDir, nil }
+						a.mig.pickTargetDir = func() (string, error) { return sb.docsGoteroDir, nil }
 					}
-					mainTT.Frame()
+					settlePreviewAnimations(mainTT)
+					rec.assertSanity(mainTT, fmt.Sprintf("scene:%s:migrate:%s", sc.ID, st.Target))
 					lastRaw = rec.captureFrame(mainTT)
 				default:
-					t.Fatalf("scene %s: unsupported preview op %q", sc.ID, st.Op)
+					if handleStepError(stepIdx, st, fmt.Sprintf("unsupported preview op %q", st.Op)) {
+						break
+					}
 				}
 			}
+
 			if len(lastRaw) == 0 {
-				lastRaw = rec.hold(tt, 18)
+				lastRaw = rec.hold(tt, 14)
+			}
+			rec.assertSanity(tt, fmt.Sprintf("scene:%s:end", sc.ID))
+			// Always ensure a crisp cursor/caption-free still when no explicit shot step ran.
+			if len(rec.activeShots) == 0 {
+				lastRaw = rec.encodeCleanImage(tt)
 			}
 			return lastRaw
 		})
 	}
 
 	rec.writeManifest()
+}
+
+func TestUIPreviewPlanShotAndPartialError(t *testing.T) {
+	outDir := t.TempDir()
+	planPath := filepath.Join(outDir, "plan.json")
+	plan := uiPreviewPlan{
+		Title:    "Shot & Partial Test",
+		Director: "test-director",
+		Summary:  "验证独立 clean shot 截图与部分容错报告",
+		Mismatch: "",
+		Unseen:   "真实磁盘 I/O 未执行",
+		Scopes:   []string{"library"},
+		Scenes: []uiPreviewPlanScene{
+			{
+				ID:          "library-clean-shot",
+				Scope:       "library",
+				Name:        "主文库干净截图",
+				Description: "点击文献条目并抓取隐藏指针与字幕条的干净截图",
+				Still:       "01-library-clean-shot.png",
+				View:        "main",
+				Locale:      "zh-CN",
+				Steps: []uiPreviewPlanStep{
+					{Op: "hold", Frames: 4},
+					{Op: "click", Target: "Attention Is All You Need", Steps: 4},
+					{Op: "assert_text", Text: "Vaswani"},
+					{Op: "shot", Name: "library-selected", Caption: "选中 Attention 论文后的详情页"},
+					{Op: "assert_text", Text: "THIS_TEXT_DOES_NOT_EXIST_FOR_PARTIAL_TEST"},
+				},
+			},
+		},
+	}
+	raw, err := json.MarshalIndent(plan, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(planPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GOTERO_PREVIEW_ALLOW_PARTIAL", "1")
+	runUIPreviewPlan(t, outDir, planPath)
+
+	mRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m uiPreviewManifest
+	if err := json.Unmarshal(mRaw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Summary != plan.Summary || m.Unseen != plan.Unseen {
+		t.Fatalf("manifest transparency fields mismatch: %+v", m)
+	}
+	if len(m.Scenes) != 1 || len(m.Scenes[0].Shots) != 1 {
+		t.Fatalf("expected 1 scene with 1 clean shot, got %+v", m.Scenes)
+	}
+	if m.Scenes[0].Shots[0].Caption != "选中 Attention 论文后的详情页" {
+		t.Fatalf("unexpected shot caption: %+v", m.Scenes[0].Shots[0])
+	}
+	shotPath := filepath.Join(outDir, filepath.FromSlash(m.Scenes[0].Shots[0].File))
+	if _, err := os.Stat(shotPath); err != nil {
+		t.Fatalf("clean shot file missing: %v", err)
+	}
+	if len(m.Errors) != 1 || !strings.Contains(m.Errors[0], "THIS_TEXT_DOES_NOT_EXIST_FOR_PARTIAL_TEST") {
+		t.Fatalf("expected partial error recorded in manifest.errors, got %v", m.Errors)
+	}
 }
