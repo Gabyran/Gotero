@@ -904,7 +904,7 @@
       "id": "WP-4c",
       "title": "Word 集成弹窗集群与浏览器抓取扩展弹窗/服务",
       "wave": 4,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-2a",

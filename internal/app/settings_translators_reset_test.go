@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func writeCustomTranslator(t *testing.T, dir, name string) string {
@@ -58,6 +60,8 @@ func TestResetTranslatorsRestoresBundledCopy(t *testing.T) {
 func TestSettingsResetTranslatorsAsksFirst(t *testing.T) {
 	a, tt := settingsTester(t)
 	st2cGoto(tt, a, paneAdvanced, "")
+	tt.Scroll(ui.Point{X: 470, Y: 400}, 0, 400)
+	st2cSettle(tt, 2)
 	mine := writeCustomTranslator(t, filepath.Join(a.dir, "translators"), "Mine.js")
 
 	if err := tt.Click("重置识别规则…"); err != nil {

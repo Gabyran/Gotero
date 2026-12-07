@@ -132,7 +132,6 @@ func TestSettingsInstallDeleteStyle(t *testing.T) {
 }
 
 func TestSettingsCaptureExtTabSwitch(t *testing.T) {
-	t.Skip("WP-4c: 浏览器扩展页还没迁")
 	_, tt := settingsTester(t)
 	if err := tt.Click("浏览器扩展"); err != nil {
 		t.Fatal(err)
