@@ -7,19 +7,29 @@ import (
 const dupName = "重复条目"
 
 func (a *App) isDuplicates() bool {
-	return a.cur.kind == "lib" && a.cur.id == store.CollDuplicates
+	return a.sig().cur.Peek().kind == "lib" && a.sig().cur.Peek().id == store.CollDuplicates
 }
 
 func (a *App) setDupCount(n int) {
 	a.mu.Lock()
-	a.cDup = n
+	a.lib.dupN = n
 	a.mu.Unlock()
+	a.syncDupCount()
+}
+
+func (a *App) syncDupCount() {
+	sg := a.sig()
+	c := sg.counts.Peek()
+	if n := a.dupCount(); c.dup != n {
+		c.dup = n
+		sg.counts.Set(c)
+	}
 }
 
 func (a *App) dupCount() int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.cDup
+	return a.lib.dupN
 }
 
 func (a *App) loadDupGroups() {
@@ -38,8 +48,9 @@ func (a *App) loadDupGroups() {
 	}
 	a.mu.Lock()
 	a.dupSeq++
-	a.cDup = n
+	a.lib.dupN = n
 	a.mu.Unlock()
+	a.syncDupCount()
 }
 
 func (a *App) refreshDupCount() <-chan struct{} {
@@ -71,15 +82,13 @@ func (a *App) refreshDupCount() <-chan struct{} {
 		a.mu.Lock()
 		latest := seq == a.dupSeq
 		if latest {
-			a.cDup = n
+			a.lib.dupN = n
 		}
 		a.mu.Unlock()
 		if !latest {
 			return
 		}
-		if win := a.win; win != nil {
-			win.Update(func() {})
-		}
+		a.onUI(a.syncDupCount)
 	}()
 	return done
 }

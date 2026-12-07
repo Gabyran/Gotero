@@ -22,7 +22,7 @@ func pageReader(t *testing.T) (*nativeReader, *ui.Tester) {
 	})
 	r.dispose = done
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1200, 900)
+	tt := newV1Tester(t, r.view, 1200, 900)
 	settle(tt, 10)
 	return r, tt
 }

@@ -26,21 +26,15 @@ const (
 type essState struct {
 	statusOpen     bool
 	statusFor      int64
-	starRects      map[int64][]essStar
 	cellDownID     int64
-	cellDownCol    int
 	cellDownX      float32
 	cellDownY      float32
 	cellDownClicks int
 	filter         int
 	remID          int64
 	remDraft       string
-	remSeen        bool
-	skipOpen       bool
 	vgs            []columnView
 	vgCur          string
-	vgEdit         bool
-	vgName         string
 	vgMode         string
 	vgTarget       string
 }
@@ -197,9 +191,7 @@ func (a *App) statusCreateDefaults() {
 		return
 	}
 	a.setStatus("已建好未读、在读、已读三个状态标签，点状态格就能选")
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.refreshRows()
 }
 
 var essDoneLabels = map[string]bool{
@@ -323,9 +315,9 @@ func (a *App) setItemRating(ids []int64, n int) {
 		}
 		changed++
 	}
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	if a.sort == essRatingKind {
-		keep := a.selID
+		keep := a.sig().selID.Peek()
 		a.reload()
 		if i, ok := a.index[keep]; ok {
 			a.selectItem(i)
@@ -333,7 +325,7 @@ func (a *App) setItemRating(ids []int64, n int) {
 	} else if a.ess.filter != 0 {
 		a.runFilter()
 	}
-	a.invalidate()
+	a.refreshRows()
 	if n == 0 {
 		a.setStatus(fmt.Sprintf("已清除 %d 个条目的评级", changed))
 		return
@@ -364,9 +356,9 @@ func (a *App) ratingMatch(id int64) bool {
 
 func (a *App) setRatingFilter(n int) {
 	a.ess.filter = n
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	a.runFilter()
-	a.invalidate()
+	a.refreshRows()
 	a.viewMenuChanged()
 }
 
@@ -374,20 +366,12 @@ func (a *App) ratingFilterMenu(m *ui.Menu) {
 	for i := essRatingMax; i >= 1; i-- {
 		n := i
 		label := fmt.Sprintf("只显示 %d 星", n)
-		if m.Item(label).Radio(a.ess.filter == n).Chosen() {
-			a.afterBuild(func() { a.setRatingFilter(n) })
-		}
+		m.Item(label).Radio(a.ess.filter == n).OnClick(func() { a.setRatingFilter(n) })
 	}
 	m.Separator()
-	if m.Item("只看已评级").Radio(a.ess.filter == -1).Chosen() {
-		a.afterBuild(func() { a.setRatingFilter(-1) })
-	}
-	if m.Item("只看未评级").Radio(a.ess.filter == -2).Chosen() {
-		a.afterBuild(func() { a.setRatingFilter(-2) })
-	}
-	if m.Item("不按评级筛选").Disabled(a.ess.filter == 0).Chosen() {
-		a.afterBuild(func() { a.setRatingFilter(0) })
-	}
+	m.Item("只看已评级").Radio(a.ess.filter == -1).OnClick(func() { a.setRatingFilter(-1) })
+	m.Item("只看未评级").Radio(a.ess.filter == -2).OnClick(func() { a.setRatingFilter(-2) })
+	m.Item("不按评级筛选").Disabled(a.ess.filter == 0).OnClick(func() { a.setRatingFilter(0) })
 }
 
 func (a *App) remarkOf(id int64) string {
@@ -420,31 +404,31 @@ func (a *App) setRemark(id int64, text string) error {
 
 func (a *App) commitRemark(id int64) {
 	text := a.ess.remDraft
-	a.ess.remID, a.ess.remSeen = 0, false
+	a.ess.remID = 0
 	if err := a.setRemark(id, text); err != nil {
 		a.setStatus(err.Error())
+		a.refreshRows()
 		return
 	}
-	a.ess.skipOpen = true
 	a.setStatus("简记已保存")
-	a.invalidate()
+	a.refreshRows()
 }
 
 func (a *App) essRefresh(ids []int64) {
 	a.loadItemTags()
 	a.refreshTags()
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	for _, id := range ids {
-		if a.detail != nil && a.detail.ID == id {
+		if a.sig().detail.Peek() != nil && a.sig().detail.Peek().ID == id {
 			if d, err := a.st.Detail(id); err == nil {
-				a.detail = d
+				a.sig().detail.Set(d)
 			}
 		}
 	}
 	if len(a.srch.tags) > 0 {
 		a.runFilter()
 	}
-	a.invalidate()
+	a.refreshRows()
 }
 
 func (a *App) essMenuItems(b *itemMenuBuild, top []int64) {
@@ -472,9 +456,7 @@ func (a *App) statusMenu(m *ui.Menu, ids []int64) {
 	opts := a.statusOptions()
 	if len(opts) == 0 {
 		m.Item("还没有状态标签").Disabled(true)
-		if m.Item("建好常用的三个状态").Chosen() {
-			a.afterBuild(func() { a.statusCreateDefaults() })
-		}
+		m.Item("建好常用的三个状态").OnClick(func() { a.statusCreateDefaults() })
 		return
 	}
 	cur := ""
@@ -483,14 +465,10 @@ func (a *App) statusMenu(m *ui.Menu, ids []int64) {
 	}
 	for _, o := range opts {
 		tag := o.Name
-		if m.Item(essStatusLabel(tag)).Radio(tag == cur).Chosen() {
-			a.afterBuild(func() { a.setItemStatus(ids, tag) })
-		}
+		m.Item(essStatusLabel(tag)).Radio(tag == cur).OnClick(func() { a.setItemStatus(ids, tag) })
 	}
 	m.Separator()
-	if m.Item("清除状态").Chosen() {
-		a.afterBuild(func() { a.setItemStatus(ids, "") })
-	}
+	m.Item("清除状态").OnClick(func() { a.setItemStatus(ids, "") })
 }
 
 func (a *App) ratingMenu(m *ui.Menu, ids []int64) {
@@ -505,12 +483,8 @@ func (a *App) ratingMenu(m *ui.Menu, ids []int64) {
 	}
 	for i := essRatingMax; i >= 1; i-- {
 		n := i
-		if m.Item(fmt.Sprintf("%d 星", n)).Radio(cur == n).Chosen() {
-			a.afterBuild(func() { a.setItemRating(ids, n) })
-		}
+		m.Item(fmt.Sprintf("%d 星", n)).Radio(cur == n).OnClick(func() { a.setItemRating(ids, n) })
 	}
 	m.Separator()
-	if m.Item("清除评级").Disabled(cur == 0 && len(ids) == 1).Chosen() {
-		a.afterBuild(func() { a.setItemRating(ids, 0) })
-	}
+	m.Item("清除评级").Disabled(cur == 0 && len(ids) == 1).OnClick(func() { a.setItemRating(ids, 0) })
 }

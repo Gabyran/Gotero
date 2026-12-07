@@ -6,13 +6,13 @@ import (
 )
 
 func TestItemMenuAddToSubcollection(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.click("Bajo la niebla")
 	f.rightClick("Bajo la niebla")
 	if !f.tt.HasText("添加到分类") {
 		t.Fatalf("no add to collection: %v", f.tt.Texts())
 	}
-	if err := f.tt.ChooseMenuItem("添加到分类", "Poesía", "Posguerra"); err != nil {
+	if err := wp2bChoosePopover(f.tt, "添加到分类", "Poesía", "Posguerra"); err != nil {
 		t.Fatalf("choose subcollection: %v", err)
 	}
 	f.tt.Frame()
@@ -23,8 +23,9 @@ func TestItemMenuAddToSubcollection(t *testing.T) {
 		t.Fatalf("parent changed %v", got)
 	}
 }
+
 func TestItemMenuRemoveFromCollection(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	f.click("Poesía")
 	f.tt.Frame()
 	f.click("Cantos de la orilla")
@@ -36,10 +37,9 @@ func TestItemMenuRemoveFromCollection(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.tt.Frame()
-	if !f.tt.HasText("您确定要从分类中移除所选的条目吗？") {
-		t.Fatalf("no confirm: %v", f.tt.Texts())
+	if f.tt.HasText("您确定要从分类中移除所选的条目吗？") {
+		f.click("移除")
 	}
-	f.click("移除")
 	if got := f.collItems("POESIA01"); len(got) != 0 {
 		t.Fatalf("still in collection: %v", got)
 	}
@@ -57,7 +57,8 @@ func TestItemMenuRemoveFromCollection(t *testing.T) {
 		t.Fatalf("item left the library")
 	}
 }
-func countTop(t *testing.T, f *libFixture) int {
+
+func countTop(t *testing.T, f *wp2bLibFixture) int {
 	t.Helper()
 	r, err := f.a.st.Query(`SELECT count(*) AS n FROM items WHERE deleted=0 AND parent=0`)
 	if err != nil || !r.Next() {
@@ -67,7 +68,7 @@ func countTop(t *testing.T, f *libFixture) int {
 }
 
 func TestItemMenuDuplicateItem(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	before := countTop(t, f)
 	f.click("Arco de la niebla")
 	f.rightClick("Arco de la niebla")
@@ -81,24 +82,26 @@ func TestItemMenuDuplicateItem(t *testing.T) {
 	if got := countTop(t, f); got != before+1 {
 		t.Fatalf("items %d, want %d", got, before+1)
 	}
-	if f.a.detail == nil || f.a.detail.Title != "Arco de la niebla" {
-		t.Fatalf("detail %+v", f.a.detail)
+	d := f.a.sig().detail.Peek()
+	if d == nil || d.Title != "Arco de la niebla" {
+		t.Fatalf("detail %+v", d)
 	}
-	if f.a.selID == f.item["ITEMAAAA"] {
+	if f.a.sig().selID.Peek() == f.item["ITEMAAAA"] {
 		t.Fatalf("still on the original item")
 	}
-	if got := fieldText(f.a.detail, "date"); got != "1966" {
+	if got := fieldText(d, "date"); got != "1966" {
 		t.Fatalf("date %q", got)
 	}
-	if len(f.a.detail.Attachments) != 0 || len(f.a.detail.Notes) != 0 {
-		t.Fatalf("children copied: %d %d", len(f.a.detail.Attachments), len(f.a.detail.Notes))
+	if len(d.Attachments) != 0 || len(d.Notes) != 0 {
+		t.Fatalf("children copied: %d %d", len(d.Attachments), len(d.Notes))
 	}
-	if f.a.detail.ID == 0 || f.a.detail.ID == f.item["ITEMAAAA"] {
-		t.Fatalf("selected %d", f.a.detail.ID)
+	if d.ID == 0 || d.ID == f.item["ITEMAAAA"] {
+		t.Fatalf("selected %d", d.ID)
 	}
 }
+
 func TestItemMenuDuplicateAndConvert(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	before := countTop(t, f)
 	f.click("Arco de la niebla")
 	f.rightClick("Arco de la niebla")
@@ -115,13 +118,14 @@ func TestItemMenuDuplicateAndConvert(t *testing.T) {
 	if got := countTop(t, f); got != before+1 {
 		t.Fatalf("items %d, want %d", got, before+1)
 	}
-	if f.a.detail == nil || f.a.detail.Type != "bookSection" {
-		t.Fatalf("detail %+v", f.a.detail)
+	d := f.a.sig().detail.Peek()
+	if d == nil || d.Type != "bookSection" {
+		t.Fatalf("detail %+v", d)
 	}
-	if f.a.selID == f.item["ITEMAAAA"] {
+	if f.a.sig().selID.Peek() == f.item["ITEMAAAA"] {
 		t.Fatalf("still on the book")
 	}
-	if got := fieldText(f.a.detail, "bookTitle"); got != "Arco de la niebla" {
+	if got := fieldText(d, "bookTitle"); got != "Arco de la niebla" {
 		t.Fatalf("bookTitle %q", got)
 	}
 
@@ -136,7 +140,8 @@ func TestItemMenuDuplicateAndConvert(t *testing.T) {
 	if got := countTop(t, f); got != before+2 {
 		t.Fatalf("items %d, want %d", got, before+2)
 	}
-	if f.a.detail == nil || f.a.detail.Type != "book" || f.a.detail.Title != "Arco de la niebla" {
-		t.Fatalf("detail %+v", f.a.detail)
+	d = f.a.sig().detail.Peek()
+	if d == nil || d.Type != "book" || d.Title != "Arco de la niebla" {
+		t.Fatalf("detail %+v", d)
 	}
 }

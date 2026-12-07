@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/plugin"
 	"gotero/internal/store"
@@ -35,7 +36,7 @@ func tagsShotsApp(t *testing.T) *App {
 		data := map[string]any{"itemType": "book", "title": title, "date": date, "key": key,
 			"creators": []any{map[string]any{"creatorType": "author", "lastName": "加西亚·马尔克斯", "firstName": "加夫列尔"}},
 			"tags":     list, "dateAdded": now, "dateModified": now}
-		if err := st.PutObject(ctx, fixtureLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
+		if err := st.PutObject(ctx, wp2bTestLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -54,8 +55,8 @@ func tagsShotsApp(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
-	a.load()
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	wp2bInitApp(a)
 	return a
 }
 
@@ -66,7 +67,7 @@ func tagsShot(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	writeShot(t, tt, filepath.Join(dir, name))
+	wp2bWriteShot(t, tt, filepath.Join(dir, name))
 }
 
 func TestTagPanelScreenshots(t *testing.T) {
@@ -74,40 +75,46 @@ func TestTagPanelScreenshots(t *testing.T) {
 		t.Skip("set GOTERO_TAG_SHOTS=1 to write screenshots")
 	}
 	a := tagsShotsApp(t)
-	tt := ui.NewTester(a.view, 1240, 800)
-	settle(tt, 6)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 800)
+	tt.Frame()
 	tagsShot(t, tt, "tags-tree.png")
 
 	a.setTagOrder(tagSortCount)
 	a.toggleTagPin("已读")
 	a.tagFoldToggle("诗歌/法国")
-	settle(tt, 2)
+	tt.Frame()
 	tagsShot(t, tt, "tags-pinned.png")
 
 	a.toggleTagPin("已读")
 	a.setTagOrder(tagSortName)
 	a.setTagNested(false)
-	settle(tt, 2)
+	tt.Frame()
 	tagsShot(t, tt, "tags-flat.png")
 
 	a.setTagNested(true)
 	if err := tt.Click("百年孤独"); err != nil {
 		t.Fatalf("select item: %v", err)
 	}
-	settle(tt, 2)
+	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
-	settle(tt, 2)
+	tt.Frame()
 	tt.Type("xs")
-	settle(tt, 2)
+	tt.Frame()
 	tagsShot(t, tt, "tags-quickdialog.png")
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 2)
+	tt.Frame()
+	assertTesterClean(t, tt)
 
 	a.set.pane = paneTags
 	a.toggleTagPin("精读")
 	a.toggleTagPin("方法/基线")
 	a.toggleTagPin("待引用")
-	st := ui.NewTester(a.settingsView, 760, 560)
+	st := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(a.settingsTags)
+		})
+	}, 760, 560)
 	st.SetScale(2)
 	st.Frame()
 	tagsShot(t, st, "tags-settings.png")
@@ -125,7 +132,12 @@ func TestTagSettingsScreenshots(t *testing.T) {
 	a.toggleTagPin("精读")
 	a.toggleTagPin("方法/基线")
 	a.toggleTagPin("待引用")
-	st := ui.NewTester(a.settingsView, 760, 560)
+	st := newV1Tester(t, func() {
+		a.useTheme()
+		a.langScope(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(a.settingsTags)
+		})
+	}, 760, 560)
 	st.SetScale(2)
 	st.Frame()
 	tagsShot(t, st, "tags-settings.png")

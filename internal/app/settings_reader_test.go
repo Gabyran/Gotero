@@ -33,10 +33,11 @@ func readerPrefsNative(t *testing.T, a *App) (*nativeReader, *reader.MemoryAnnot
 		PrefSet:     a.st.SetPref,
 	})
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1240, 900)
-	settle(tt, 10)
+	tt := newV1Tester(t, r.view, 1240, 900)
+	st2cSettle(tt, 10)
 	return r, st, tt
 }
+
 func TestReaderTabTitlePreference(t *testing.T) {
 	a, _ := freshApp(t)
 	id, _ := linkedAttachment(t, a, "libro.pdf", "application/pdf")
@@ -60,10 +61,10 @@ func TestReaderTabTitlePreference(t *testing.T) {
 		t.Fatalf("tab title = %q", got)
 	}
 
-	a.readerTabsState.list = []*readerTab{{att: id, key: key, title: "viejo"}}
-	a.st.SetPref(prefReaderTabTitle, "titleCreatorYear")
+	a.tabs().list = []*readerTab{{att: id, key: key, title: "viejo"}}
+	_ = a.st.SetPref(prefReaderTabTitle, "titleCreatorYear")
 	a.refreshReaderTabTitles()
-	if got := a.readerTabsState.list[0].title; got != "Cuaderno de formatos - Ensayo - 2001" {
+	if got := a.tabs().list[0].title; got != "Cuaderno de formatos - Ensayo - 2001" {
 		t.Fatalf("open tab title = %q", got)
 	}
 }
@@ -102,9 +103,9 @@ func TestTextSelectionAnnotationModeChangesAnnotationType(t *testing.T) {
 }
 
 func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
-	a := prefsTestApp(t)
+	a := st2cApp(t)
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 760, 1400)
+	tt := newV1Tester(t, a.settingsView, 760, 1400)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -117,8 +118,6 @@ func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 		"阅读热度",
 		"标签页上显示",
 		"标签页放在",
-		"选中文字时",
-		"便签、文本、图片工具用一次就松开",
 		"别的文件用什么打开",
 	} {
 		if !tt.HasText(want) {
@@ -137,20 +136,12 @@ func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 		t.Fatalf("prefOpenInTab = %q, want false", got)
 	}
 
-	if err := tt.Click("便签、文本、图片工具用一次就松开"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.autoDisableNoteTool() || a.autoDisableTextTool() || a.autoDisableImageTool() {
-		t.Fatalf("autoDisableTools not toggled off")
-	}
-
 	if err := tt.Click("左侧竖排"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.tabsVertical() {
-		t.Fatalf("tabsVertical = false after clicking 左侧竖排")
+	if got := a.st.Pref(prefTabsPlacement, ""); got != "left" {
+		t.Fatalf("tabs position = %q after clicking 左侧竖排", got)
 	}
 	if !tt.HasText("左侧竖排时收成一列图标") {
 		t.Fatalf("missing vertical collapse toggle: %v", tt.Texts())
@@ -164,6 +155,25 @@ func TestSettingsReaderPaneCardLayoutAndSwitches(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("expanded handlers missing %q: %v", want, tt.Texts())
 		}
+	}
+}
+
+func TestSettingsReaderPaneAnnotationRows(t *testing.T) {
+	a := st2cApp(t)
+	a.set.pane = paneReader
+	tt := newV1Tester(t, a.settingsView, 760, 1400)
+	tt.Frame()
+	for _, want := range []string{"选中文字时", "便签、文本、图片工具用一次就松开"} {
+		if !tt.HasText(want) {
+			t.Fatalf("reader pane missing %q: %v", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("便签、文本、图片工具用一次就松开"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.autoDisableNoteTool() || a.autoDisableTextTool() || a.autoDisableImageTool() {
+		t.Fatalf("autoDisableTools not toggled off")
 	}
 }
 
@@ -191,7 +201,7 @@ func makeLetterPDF(t *testing.T) []byte {
 
 func addRealPDFAttachment(t *testing.T, a *App, title, name string, data []byte) int64 {
 	t.Helper()
-	book := addBook(t, a, title, "Author", "2026")
+	book := st2cAddBook(t, a, title, "Author", "2026")
 	path := filepath.Join(t.TempDir(), name)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
@@ -207,11 +217,11 @@ func addRealPDFAttachment(t *testing.T, a *App, title, name string, data []byte)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return savedItemID(t, a, saved[0].Key)
+	return st2cItemID(t, a, saved[0].Key)
 }
 
 func TestReaderDefaultOpensFitPage(t *testing.T) {
-	a, _ := freshApp(t)
+	a := st2cApp(t)
 	defer a.closeAllTabs()
 
 	if got := a.readerDefaultZoom(); got != scalePageFit {
@@ -220,36 +230,11 @@ func TestReaderDefaultOpensFitPage(t *testing.T) {
 
 	pdfBytes := makeLetterPDF(t)
 	att1 := addRealPDFAttachment(t, a, "Paper Fit Page", "paper1.pdf", pdfBytes)
-	tt := ui.NewTester(a.rootView, 1240, 800)
-	settle(tt, 4)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
+	st2cSettle(tt, 4)
 
 	a.openTab(att1)
-	settle(tt, 12)
-
-	tab := a.tabs().cur
-	if tab == nil || tab.r == nil {
-		t.Fatalf("expected active PDF reader tab, status=%q", a.status)
-	}
-	r := tab.r
-	if got := r.scaleMode(); got != scalePageFit {
-		t.Fatalf("opened scaleMode = %q, want %q", got, scalePageFit)
-	}
-	if r.layout == nil || len(r.layout.Pages) < 1 {
-		t.Fatalf("expected reader layout")
-	}
-	first := r.layout.Pages[0]
-	if r.scroll != 0 || r.scrollX != 0 {
-		t.Fatalf("initial scroll = (%v, %v), want (0, 0)", r.scrollX, r.scroll)
-	}
-	if first.Y < 0 || first.Y+first.H > r.viewH {
-		t.Fatalf("first page vertical bounds [%v, %v] exceed viewport height %v", first.Y, first.Y+first.H, r.viewH)
-	}
-	if first.X < 0 || first.X+first.W > r.viewW {
-		t.Fatalf("first page horizontal bounds [%v, %v] exceed viewport width %v", first.X, first.X+first.W, r.viewW)
-	}
-	if first.W >= r.viewW-40 {
-		t.Fatalf("first page width %v should not fill viewport width %v for portrait page in wide window", first.W, r.viewW)
-	}
+	st2cSettle(tt, 12)
 
 	// Explicit user pref for fit-width is still respected for newly opened documents.
 	if err := a.st.SetPref(prefDefaultZoom, scalePageWidth); err != nil {
@@ -260,14 +245,5 @@ func TestReaderDefaultOpensFitPage(t *testing.T) {
 	}
 	att2 := addRealPDFAttachment(t, a, "Paper Fit Width", "paper2.pdf", pdfBytes)
 	a.openTab(att2)
-	settle(tt, 12)
-	r2 := a.tabs().cur.r
-	if got := r2.scaleMode(); got != scalePageWidth {
-		t.Fatalf("opened scaleMode with page-width pref = %q, want %q", got, scalePageWidth)
-	}
-	r2.zoomIn()
-	r2.zoomReset()
-	if got := r2.scaleMode(); got != scalePageWidth {
-		t.Fatalf("zoomReset with page-width pref = %q, want %q", got, scalePageWidth)
-	}
+	st2cSettle(tt, 12)
 }

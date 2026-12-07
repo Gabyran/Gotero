@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/wordint"
 )
@@ -23,9 +24,18 @@ type wordInstallCache struct {
 	checking bool
 	err      string
 	toast    string
+	once     sync.Once
+	rev      *ui.Signal[int]
 }
 
 var wordInstall wordInstallCache
+
+func (w *wordInstallCache) sig() *ui.Signal[int] {
+	w.once.Do(func() {
+		w.rev = ui.NewSignal(0)
+	})
+	return w.rev
+}
 
 func (w *wordInstallCache) snapshot() wordInstallView {
 	w.mu.Lock()
@@ -56,7 +66,7 @@ func (w *wordInstallCache) startCheck(a *App) {
 		w.known = true
 		w.checking = false
 		w.mu.Unlock()
-		a.onUI(func() {})
+		a.onUI(func() { bumpRev(w.sig()) })
 	})
 }
 
@@ -88,7 +98,7 @@ func (w *wordInstallCache) startInstall(a *App) {
 			w.toast = tr("装好了，重新打开 Word 就能用")
 		}
 		w.mu.Unlock()
-		a.onUI(func() {})
+		a.onUI(func() { bumpRev(w.sig()) })
 	})
 }
 
@@ -129,65 +139,79 @@ func wordInstallRowText(v wordInstallView) (string, bool, string) {
 	return wordInstallStatus(v.state), false, label
 }
 
-func (a *App) settingsWordPluginRow(c *ui.Context, btnKey string) {
-	t := c.Theme()
-	if msg := wordInstall.takeToast(); msg != "" {
-		c.Toast(msg)
-	}
-	v := wordInstall.snapshot()
-	if !v.known && !v.busy {
+func (a *App) wordInstallWatch() func() wordInstallView {
+	c := ui.Current()
+	rev := wordInstall.sig()
+	view := ui.NewMemo(func() wordInstallView {
+		rev.Get()
+		return wordInstall.snapshot()
+	})
+	ui.Watch(rev.Get, func(int, int) {
+		if msg := wordInstall.takeToast(); msg != "" {
+			c.Toast(msg)
+		}
+	})
+	if v := wordInstall.snapshot(); !v.known && !v.busy {
 		wordInstall.startCheck(a)
 	}
-	wordText, wordDanger, wordBtn := wordInstallRowText(v)
-	if wordDanger {
-		a.settingsRow(c, tr("Microsoft Word 插件"), "", func() {
-			if wordBtn != "" {
-				if ui.Button(c.Key(btnKey), wordBtn).Disabled(v.busy).Clicked() {
-					wordInstall.startInstall(a)
-				}
-			}
-		})
-		ui.Text(c, wordText).Padding(0, 14, 8, 14).FontSize(11).TextColor(t.Danger)
-		return
+	return view.Get
+}
+
+func (a *App) wordInstallControl(view func() wordInstallView) {
+	label := func() string {
+		_, _, label := wordInstallRowText(view())
+		return label
 	}
-	a.settingsRow(c, tr("Microsoft Word 插件"), wordText, func() {
-		if wordBtn != "" {
-			if ui.Button(c.Key(btnKey), wordBtn).Disabled(v.busy).Clicked() {
+	ui.Show(func() bool { return label() != "" }, func() {
+		ui.Button(label).
+			Disabled(func() bool { return view().busy }).
+			OnClick(func() {
 				wordInstall.startInstall(a)
-			}
-		}
+				bumpRev(wordInstall.sig())
+			})
 	})
 }
 
-func (a *App) wordSettingsRow(c *ui.Context) {
+func (a *App) settingsWordPluginRow(_ string) {
+	view := a.wordInstallWatch()
+	desc := func() string {
+		text, danger, _ := wordInstallRowText(view())
+		if danger {
+			return ""
+		}
+		return text
+	}
+	a.settingsLiveRow(tr("Microsoft Word 插件"), desc, nil, func() {
+		a.wordInstallControl(view)
+	})
+	settingsRowError(func() string {
+		text, danger, _ := wordInstallRowText(view())
+		if !danger {
+			return ""
+		}
+		return text
+	})
+}
+
+func (a *App) wordSettingsRow() {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		return
 	}
-	t := c.Theme()
-	if msg := wordInstall.takeToast(); msg != "" {
-		c.Toast(msg)
-	}
-	v := wordInstall.snapshot()
-	if !v.known && !v.busy {
-		wordInstall.startCheck(a)
-	}
-	text, danger, label := wordInstallRowText(v)
-	a.settingsSection(c, "Word")
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(3).Grow(1).Children(func() {
-			ui.Text(c, tr("Microsoft Word 插件")).FontSize(12)
-			line := ui.Text(c, text).FontSize(11)
-			if danger {
-				line.TextColor(t.Danger)
-			} else {
-				line.TextColor(t.TextMuted)
-			}
+	view := a.wordInstallWatch()
+	a.settingsSection("Word")
+	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
+			ui.Text(tr("Microsoft Word 插件")).Style(s.FontSize(12))
+			ui.Text(func() string {
+				text, _, _ := wordInstallRowText(view())
+				return text
+			}).Style(s.FontSize(11), s.Dynamic(func() s.Attr {
+				if _, danger, _ := wordInstallRowText(view()); danger {
+					return s.TextColor(s.Palette.Danger)
+				}
+				return s.TextColor(s.Palette.TextMuted)
+			}))
 		})
-		if label == "" {
-			return
-		}
-		if ui.Button(c, label).Disabled(v.busy).Clicked() {
-			wordInstall.startInstall(a)
-		}
+		a.wordInstallControl(view)
 	})
 }

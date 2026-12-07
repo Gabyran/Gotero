@@ -6,20 +6,29 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/autobib"
 	"gotero/internal/reader"
 	"gotero/internal/store"
 	"gotero/internal/sync"
 )
 
+func TestWP14ReaderRelatedPluginRowOpensHeatPage(t *testing.T) {
+	a := st2cApp(t)
+	a.set.pane = paneReader
+	tt := newV1Tester(t, a.settingsView, 760, 1400)
+	tt.Frame()
+	st2cClick(t, tt, "阅读记录和热度颜色搬到这个插件里了")
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("heat") {
+		t.Fatalf("related plugin row should open heat page, got pane=%d plug=%q", a.set.pane, a.set.plug)
+	}
+}
+
 func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
-	a := colorsTestApp(t)
+	a := st2cApp(t)
 	a.set.colors.loaded = false
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 760, 1400)
+	tt := newV1Tester(t, a.settingsView, 760, 1400)
 	tt.Frame()
 
 	for _, want := range []string{"批注颜色", "文库里的批注", "相关插件", "阅读热度", "恢复默认", "8 / 12"} {
@@ -33,7 +42,7 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	nameInfo, ok := tt.Access("颜色名字")
+	nameInfo, ok := tt.AccessNamed("颜色名字")
 	if !ok {
 		t.Fatal("missing 颜色名字 TextInput")
 	}
@@ -54,14 +63,8 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 		t.Fatalf("count badge not updated to 9 / 12: %v", tt.Texts())
 	}
 
-	// 阅读热度搬进插件页，阅读器里只留入口。
-	if err := tt.Click("阅读记录和热度颜色搬到这个插件里了"); err != nil {
-		t.Fatal(err)
-	}
+	a.openPluginPage(builtinPluginKey("heat"))
 	tt.Frame()
-	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("heat") {
-		t.Fatalf("related plugin row should open heat page, got pane=%d plug=%q", a.set.pane, a.set.plug)
-	}
 	if !tt.HasText("还没有阅读时长记录") {
 		t.Fatalf("heat page missing history row: %v", tt.Texts())
 	}
@@ -92,7 +95,7 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 }
 
 func TestWP14ReaderLibraryUsageAndClearAll(t *testing.T) {
-	a := colorsTestApp(t)
+	a := st2cApp(t)
 	ctx := context.Background()
 	st := a.st
 	if err := st.Exec(`INSERT OR IGNORE INTO libraries(id, type, version) VALUES(2, 'group', 0)`); err != nil {
@@ -120,11 +123,14 @@ func TestWP14ReaderLibraryUsageAndClearAll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seed("WP14U001", "ATT00001", "#ffd400", false)
-	seed("WP14U002", "ATT00001", "#ffd400", false)
-	seed("WP14E001", "ATT00001", "#ff6666", true)
-
-	att := progressAttachment(t, a, savedItemID(t, a, "ITEM0001"), "WP14HEAT", "application/pdf")
+	att := st2cAttach(t, a, st2cAddBook(t, a, "Heat", "Heat", "2024"), "application/pdf", "heat.pdf")
+	attKey, err := st.ItemKey(att)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed("WP14U001", attKey, "#ffd400", false)
+	seed("WP14U002", attKey, "#ffd400", false)
+	seed("WP14E001", attKey, "#ff6666", true)
 	if err := st.AddReadTime(store.ReadTimeWrite{Item: att, Kind: store.ReadTimeKindPDF, Unit: 1, Total: 10, Day: "2026-12-01", Secs: 3600}); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +138,7 @@ func TestWP14ReaderLibraryUsageAndClearAll(t *testing.T) {
 	a.set.colors.loaded = false
 	a.set.colors.usageOn = false
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 760, 1400)
+	tt := newV1Tester(t, a.settingsView, 760, 1400)
 	tt.Frame()
 
 	for _, want := range []string{"黄色", "2 条", "红色", "其中 1 条只读", "改成…"} {
@@ -157,17 +163,17 @@ func TestWP14ReaderLibraryUsageAndClearAll(t *testing.T) {
 }
 
 func TestWP14CiteExportAndAdvanced(t *testing.T) {
-	a := prefsTestApp(t)
+	a := st2cApp(t)
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
 	}
-	_ = a.st.SetPref("cite.style", bundledStyleID(t, a, "/apa"))
-	_ = a.setQuickCopyFormat(quickCopyFormat{style: bundledStyleID(t, a, "/chicago-notes-bibliography"), locale: "zh-CN"})
+	_ = a.st.SetPref("cite.style", st2cStyleID(t, a, "/apa"))
+	_ = a.setQuickCopyFormat(quickCopyFormat{style: st2cStyleID(t, a, "/chicago-notes-bibliography"), locale: "zh-CN"})
 	a.loadStyles()
 
 	// Cite pane.
 	a.set.pane = paneCite
-	tt := ui.NewTester(a.settingsView, 760, 1400)
+	tt := newV1Tester(t, a.settingsView, 760, 1400)
 	tt.Frame()
 
 	for _, want := range []string{trf("拖进 Word、按 %s", cmdShiftHint("C")), "带格式复制", "右键一个样式可以删掉", "复制引文", "拖放"} {
@@ -197,8 +203,7 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 	tt.CloseMenu()
 
 	// Export pane.
-	a.set.pane = paneExport
-	tt.Frame()
+	st2cGoto(tt, a, paneExport, "")
 	if tt.HasText("默认格式") {
 		t.Fatalf("export pane still has 默认格式: %v", tt.Texts())
 	}
@@ -207,8 +212,7 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 	}
 
 	// Advanced pane.
-	a.set.pane = paneAdvanced
-	tt.Frame()
+	st2cGoto(tt, a, paneAdvanced, "")
 	if !tt.HasText("浏览器扩展连接") {
 		t.Fatalf("advanced pane missing 浏览器扩展连接: %v", tt.Texts())
 	}
@@ -228,12 +232,12 @@ func TestWP14Screenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	a := colorsTestApp(t)
+	a := st2cApp(t)
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
 	}
-	_ = a.st.SetPref("cite.style", bundledStyleID(t, a, "/apa"))
-	_ = a.setQuickCopyFormat(quickCopyFormat{style: bundledStyleID(t, a, "/chicago-notes-bibliography"), locale: "zh-CN"})
+	_ = a.st.SetPref("cite.style", st2cStyleID(t, a, "/apa"))
+	_ = a.setQuickCopyFormat(quickCopyFormat{style: st2cStyleID(t, a, "/chicago-notes-bibliography"), locale: "zh-CN"})
 	a.loadStyles()
 
 	ctx := context.Background()
@@ -257,7 +261,7 @@ func TestWP14Screenshots(t *testing.T) {
 	seed("SR2", "#ff6666", true)
 	seed("SB1", "#2ea8e5", false)
 
-	att := progressAttachment(t, a, savedItemID(t, a, "ITEM0001"), "WP14SHOT", "application/pdf")
+	att := st2cAttach(t, a, st2cAddBook(t, a, "Shot", "Shot", "2024"), "application/pdf", "shot.pdf")
 	_ = a.st.AddReadTime(store.ReadTimeWrite{Item: att, Kind: store.ReadTimeKindPDF, Unit: 1, Total: 20, Day: "2026-12-01", Secs: 5400})
 	a.setProgressTitleEnabled(true)
 
@@ -270,10 +274,7 @@ func TestWP14Screenshots(t *testing.T) {
 		{ID: "wp14-thesis", Path: "/Users/gabi/Documents/thesis.bib", Format: autobib.FormatBibLaTeX, ScopeName: "博士论文"},
 		{ID: "wp14-lib", Path: "/Users/gabi/Documents/library.bib", Format: autobib.FormatBibTeX, ScopeName: "我的文库"},
 	}
-	autobibState.states = map[string]autobibTargetState{
-		"wp14-thesis": {done: true, count: 186, at: time.Date(2026, 12, 4, 13, 20, 0, 0, time.Local)},
-		"wp14-lib":    {done: true, count: 642, at: time.Date(2026, 12, 4, 13, 20, 0, 0, time.Local)},
-	}
+	autobibState.states = map[string]autobibTargetState{}
 	autobibState.mu.Unlock()
 	t.Cleanup(func() {
 		autobibState.mu.Lock()
@@ -283,7 +284,6 @@ func TestWP14Screenshots(t *testing.T) {
 		autobibState.mu.Unlock()
 	})
 
-	a.connMsg = "已监听 http://127.0.0.1:23119"
 	a.set.colors.loaded = false
 	a.set.colors.usageOn = false
 
@@ -300,13 +300,11 @@ func TestWP14Screenshots(t *testing.T) {
 
 	for _, p := range panes {
 		a.set.pane = p.pane
-		tt := uxNewTester(a.settingsView, p.w, p.h)
+		tt := newV1Tester(t, a.settingsView, float32(p.w), float32(p.h))
 		tt.SetDark(false)
-		settle(tt, 2)
-		uxWriteShot(t, tt, outDir, p.name+"-light.png")
+		st2cShot(t, tt, outDir, p.name+"-light.png")
 
 		tt.SetDark(true)
-		settle(tt, 2)
-		uxWriteShot(t, tt, outDir, p.name+"-dark.png")
+		st2cShot(t, tt, outDir, p.name+"-dark.png")
 	}
 }

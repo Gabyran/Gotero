@@ -2,12 +2,15 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
@@ -34,27 +37,55 @@ type vocabState struct {
 	items   []store.VocabItem
 	itemIDs []int64
 
-	query         string
-	itemChoice    string
-	masteryChoice string
+	review []vocab.Entry
+	editID int64
+	delIDs []int64
 
-	picked  map[int64]bool
-	msg     string
-	tab     int
-	review  []vocab.Entry
-	reviewI int
-	back    bool
-	done    int
+	once sync.Once
+	view *vocabSignals
+}
 
-	editing  bool
-	editID   int64
-	editText string
-	delAsk   bool
-	delIDs   []int64
+type vocabSignals struct {
+	rev           *ui.Signal[int]
+	query         *ui.Signal[string]
+	itemChoice    *ui.Signal[string]
+	masteryChoice *ui.Signal[string]
+	picked        *ui.Signal[map[int64]bool]
+	msg           *ui.Signal[string]
+	tab           *ui.Signal[int]
+	reviewRound   *ui.Signal[int]
+	reviewI       *ui.Signal[int]
+	done          *ui.Signal[int]
+	back          *ui.Signal[bool]
+	editing       *ui.Signal[bool]
+	editText      *ui.Signal[string]
+	delAsk        *ui.Signal[bool]
+}
+
+func (a *App) vocabSig() *vocabSignals {
+	a.vocab.once.Do(func() {
+		a.vocab.view = &vocabSignals{
+			rev:           ui.NewSignal(0),
+			query:         ui.NewSignal(""),
+			itemChoice:    ui.NewSignal(""),
+			masteryChoice: ui.NewSignal("全部"),
+			picked:        ui.NewSignalFunc[map[int64]bool](map[int64]bool{}, nil),
+			msg:           ui.NewSignal(""),
+			tab:           ui.NewSignal(0),
+			reviewRound:   ui.NewSignal(0),
+			reviewI:       ui.NewSignal(0),
+			done:          ui.NewSignal(0),
+			back:          ui.NewSignal(false),
+			editing:       ui.NewSignal(false),
+			editText:      ui.NewSignal(""),
+			delAsk:        ui.NewSignal(false),
+		}
+	})
+	return a.vocab.view
 }
 
 func (a *App) vocabMasteryChoiceIndex() int {
-	switch a.vocab.masteryChoice {
+	switch a.vocabSig().masteryChoice.Peek() {
 	case "新词":
 		return vocab.MasteryNew
 	case "学习中":
@@ -67,7 +98,7 @@ func (a *App) vocabMasteryChoiceIndex() int {
 
 func (a *App) vocabItemChoiceID() int64 {
 	for i, name := range a.vocabItemNames() {
-		if name == a.vocab.itemChoice {
+		if name == a.vocabSig().itemChoice.Peek() {
 			if i < len(a.vocab.itemIDs) {
 				return a.vocab.itemIDs[i]
 			}
@@ -92,18 +123,19 @@ func (a *App) vocabReload() {
 	if a.st == nil {
 		return
 	}
+	g := a.vocabSig()
 	list, err := a.st.VocabList(store.VocabFilter{
-		Query:   a.vocab.query,
+		Query:   g.query.Peek(),
 		Item:    a.vocabItemChoiceID(),
 		Mastery: a.vocabMasteryChoiceIndex(),
 	})
 	if err != nil {
-		a.vocab.msg = err.Error()
+		g.msg.Set(err.Error())
 		return
 	}
 	items, err := a.st.VocabItems()
 	if err != nil {
-		a.vocab.msg = err.Error()
+		g.msg.Set(err.Error())
 		return
 	}
 	a.vocab.entries = list
@@ -114,31 +146,39 @@ func (a *App) vocabReload() {
 		a.vocab.itemIDs = append(a.vocab.itemIDs, it.ID)
 	}
 	a.vocab.loaded = true
-	if a.vocab.picked == nil {
-		a.vocab.picked = map[int64]bool{}
-	}
 	live := map[int64]bool{}
 	for _, e := range list {
-		live[e.ID] = true
-	}
-	for id := range a.vocab.picked {
-		if !live[id] {
-			delete(a.vocab.picked, id)
+		if g.picked.Peek()[e.ID] {
+			live[e.ID] = true
 		}
 	}
-	if a.vocab.itemChoice == "" {
-		a.vocab.itemChoice = "全部条目"
+	g.picked.Set(live)
+	if g.itemChoice.Peek() == "" {
+		g.itemChoice.Set("全部条目")
 	}
+	bumpRev(g.rev)
 }
 
 func (a *App) vocabPickedIDs() []int64 {
-	out := make([]int64, 0, len(a.vocab.picked))
+	picked := a.vocabSig().picked.Peek()
+	out := make([]int64, 0, len(picked))
 	for _, e := range a.vocab.entries {
-		if a.vocab.picked[e.ID] {
+		if picked[e.ID] {
 			out = append(out, e.ID)
 		}
 	}
 	return out
+}
+
+func (a *App) vocabPick(id int64, on bool) {
+	g := a.vocabSig()
+	next := maps.Clone(g.picked.Peek())
+	if on {
+		next[id] = true
+	} else {
+		delete(next, id)
+	}
+	g.picked.Set(next)
 }
 
 func (a *App) openVocab() {
@@ -158,12 +198,6 @@ func (a *App) openVocab() {
 	a.vocab.win.OnClosed(func() { a.vocab.win = nil })
 	a.vocab.win.Show()
 	a.vocab.win.Focus()
-}
-
-func (a *App) vocabInvalidate() {
-	if w := a.vocab.win; w != nil {
-		w.Update(func() {})
-	}
 }
 
 func (a *App) vocabAddFromReader(v vocabAdd) error {
@@ -201,7 +235,6 @@ func (a *App) vocabAddFromReader(v vocabAdd) error {
 	}
 	if a.vocab.win != nil {
 		a.vocabReload()
-		a.vocabInvalidate()
 	}
 	return nil
 }
@@ -250,185 +283,166 @@ func vocabSourceLine(e vocab.Entry) string {
 	return strings.Join(parts, " · ")
 }
 
-func (a *App) vocabView(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Padding(16).Gap(10).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "生词本").FontSize(18).Bold()
-			ui.Text(c, fmt.Sprintf("共 %d 条", len(a.vocab.entries))).FontSize(11).TextColor(t.TextMuted)
-			ui.Spacer(c)
-			if ui.Button(c, "导出 CSV").Disabled(len(a.vocab.entries) == 0).Clicked() {
-				a.vocabExport(true)
-			}
-			if ui.Button(c, "导出 Anki TSV").Disabled(len(a.vocab.entries) == 0).Clicked() {
-				a.vocabExport(false)
-			}
+func (a *App) vocabCount() int {
+	a.vocabSig().rev.Get()
+	return len(a.vocab.entries)
+}
+
+func (a *App) vocabView() {
+	a.useTheme()
+	a.langScope(func() {
+		g := a.vocabSig()
+		muted := s.TextColor(s.Palette.TextMuted)
+		none := func() bool { return a.vocabCount() == 0 }
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Text("生词本").Style(s.FontSize(18), s.FontWeight(s.Bold))
+				ui.Text(func() string { return fmt.Sprintf("共 %d 条", a.vocabCount()) }).Style(s.FontSize(11), muted)
+				ui.Spacer()
+				ui.Button("导出 CSV").Disabled(none).OnClick(func() { a.vocabExport(true) })
+				ui.Button("导出 Anki TSV").Disabled(none).OnClick(func() { a.vocabExport(false) })
+			})
+			ui.Segmented(g.tab, "生词列表", "复习").OnChange(func() {
+				if g.tab.Peek() == 1 {
+					a.vocabStartReview()
+				}
+			}).Style(s.FontSize(12))
+			ui.Show(func() bool { return g.tab.Get() == 1 }, a.vocabReviewPane, a.vocabListPane)
+			ui.Show(func() bool { return g.msg.Get() != "" }, func() {
+				ui.Text(g.msg).Style(s.FontSize(11), muted)
+			})
 		})
-		if ui.Segmented(c, &a.vocab.tab, "生词列表", "复习").FontSize(12).Changed() {
-			if a.vocab.tab == 1 {
-				a.vocabStartReview()
-			}
-		}
-		if a.vocab.tab == 1 {
-			a.vocabReviewPane(c)
-		} else {
-			a.vocabListPane(c)
-		}
-		if a.vocab.msg != "" {
-			ui.Text(c, a.vocab.msg).FontSize(11).TextColor(t.TextMuted)
-		}
+		a.vocabDialogs()
 	})
-	a.vocabDialogs(c)
 }
 
-func (a *App) vocabListPane(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-		if ui.TextInput(c, &a.vocab.query).Width(200).Label("搜索生词").Placeholder("搜词、上下文或译文").Changed() {
-			a.vocabReload()
-		}
-		if marginSelect(c, &a.vocab.itemChoice, a.vocabItemNames()).Width(200).Label("按条目筛选").Changed() {
-			a.vocabReload()
-		}
-		if marginSelect(c, &a.vocab.masteryChoice, []string{"全部", "新词", "学习中", "已掌握"}).Width(110).Label("按掌握程度筛选").Changed() {
-			a.vocabReload()
-		}
-		if ui.Button(c, "全选").Clicked() {
+func (a *App) vocabListPane() {
+	g := a.vocabSig()
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.TextInput(g.query).Placeholder("搜词、上下文或译文").OnChange(a.vocabReload).Label("搜索生词").Style(s.Width(200))
+		marginSelect(g.itemChoice, func() []string {
+			g.rev.Get()
+			return a.vocabItemNames()
+		}).OnChange(a.vocabReload).Label("按条目筛选").Style(s.Width(200))
+		marginSelect(g.masteryChoice, []string{"全部", "新词", "学习中", "已掌握"}).OnChange(a.vocabReload).Label("按掌握程度筛选").Style(s.Width(110))
+		ui.Button("全选").OnClick(func() {
+			all := map[int64]bool{}
 			for _, e := range a.vocab.entries {
-				a.vocab.picked[e.ID] = true
+				all[e.ID] = true
 			}
-		}
-		if ui.Button(c, "清除选择").Clicked() {
-			a.vocab.picked = map[int64]bool{}
-		}
+			g.picked.Set(all)
+		})
+		ui.Button("清除选择").OnClick(func() { g.picked.Set(map[int64]bool{}) })
 	})
-	ids := a.vocabPickedIDs()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprintf("选中 %d 条，批量设为：", len(ids))).FontSize(11).TextColor(t.TextMuted)
-		for i, name := range vocab.MasteryNames() {
-			if ui.Button(c, "设为"+name).Disabled(len(ids) == 0).Clicked() {
-				a.vocabSetMastery(ids, i)
-			}
-		}
-	})
-	if len(a.vocab.entries) == 0 {
-		ui.Text(c, "还没有生词。在阅读器里选中文字，点「加入生词本」。").FontSize(12).TextColor(t.TextMuted)
-		return
+	picked := func() int {
+		g.rev.Get()
+		g.picked.Get()
+		return len(a.vocabPickedIDs())
 	}
-	ui.Scroll(c).Grow(1).Gap(2).Children(func() {
-		for _, e := range a.vocab.entries {
-			a.vocabRow(c, e)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(func() string { return fmt.Sprintf("选中 %d 条，批量设为：", picked()) }).Style(s.FontSize(11), muted)
+		for i, name := range vocab.MasteryNames() {
+			ui.Button("设为" + name).Disabled(func() bool { return picked() == 0 }).
+				OnClick(func() { a.vocabSetMastery(a.vocabPickedIDs(), i) })
 		}
+	})
+	ui.Show(func() bool { return a.vocabCount() == 0 }, func() {
+		ui.Text("还没有生词。在阅读器里选中文字，点「加入生词本」。").Style(s.FontSize(12), muted)
+	}, func() {
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(2)).Children(func() {
+			ui.For(func() []vocab.Entry {
+				g.rev.Get()
+				return a.vocab.entries
+			}, func(e vocab.Entry) int64 { return e.ID }, a.vocabRow)
+		})
 	})
 }
 
-func (a *App) vocabRow(c *ui.Context, e vocab.Entry) {
-	t := c.Theme()
+func (a *App) vocabRow(e vocab.Entry) {
+	g := a.vocabSig()
 	id := e.ID
-	row := ui.Row(c).Gap(8).Padding(6, 8).AlignItems(ui.Center).Radius(6)
-	hovered := row.Hovered()
-	hoverFade(row, hovered)
-	if hovered {
-		row.Background(t.SurfaceHover)
-	}
-	row.Children(func() {
-		picked := a.vocab.picked[id]
-		if ui.Checkbox(c, &picked, "").Label("选「" + e.Term + "」").Changed() {
-			if picked {
-				a.vocab.picked[id] = true
-			} else {
-				delete(a.vocab.picked, id)
-			}
-		}
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, e.Term).FontSize(13).Bold().SingleLine()
-				ui.Badge(c, vocab.MasteryName(e.Mastery)).FontSize(10)
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.Row().Style(s.Gap(8), s.Padding(6, 8), s.Align(s.Center), s.Radius(6), s.NoShrink(true),
+		hoverFade(s.Background(s.Palette.SurfaceHover))).Children(func() {
+		checked := ui.NewSignal(g.picked.Peek()[id])
+		ui.Watch(func() bool { return g.picked.Get()[id] }, func(on, _ bool) { checked.Set(on) })
+		ui.Checkbox(checked, "").Label("选「" + e.Term + "」").OnChange(func() { a.vocabPick(id, checked.Peek()) })
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(e.Term).Style(s.FontSize(13), s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Badge(vocab.MasteryName(e.Mastery)).Style(s.FontSize(10))
 				if e.Lemma != "" {
-					ui.Text(c, "原形 "+e.Lemma).FontSize(10).TextColor(t.TextMuted)
+					ui.Text("原形 "+e.Lemma).Style(s.FontSize(10), muted)
 				}
 				if e.Translation != "" {
-					ui.Text(c, e.Translation).FontSize(11.5).SingleLine()
+					ui.Text(e.Translation).Style(s.FontSize(11.5), s.SingleLine(true))
 				}
 			})
-			line := vocabSourceLine(e)
-			if line != "" {
-				ui.Text(c, line).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+			if line := vocabSourceLine(e); line != "" {
+				ui.Text(line).Style(s.FontSize(10.5), muted, s.SingleLine(true))
 			}
 			if e.Context != "" {
-				ui.Text(c, e.Context).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+				ui.Text(e.Context).Style(s.FontSize(10.5), muted, s.SingleLine(true))
 			}
 		})
 		if e.AttachmentKey != "" {
-			btn := ui.Button(c.Key(fmt.Sprintf("vocab-jump:%d", id)), "").Label("跳到「" + e.Term + "」的原文")
-			btn.Children(func() { ui.Text(c, "跳到原文").FontSize(11) })
-			if btn.Clicked() {
-				a.vocabJump(e)
-			}
+			ui.Button("跳到原文").OnClick(func() { a.vocabJump(e) }).Label("跳到「" + e.Term + "」的原文").Style(s.FontSize(11))
 		}
-		eb := ui.Button(c.Key(fmt.Sprintf("vocab-edit:%d", id)), "").Label("编辑「" + e.Term + "」的译文")
-		eb.Children(func() { ui.Text(c, "编辑").FontSize(11) })
-		if eb.Clicked() {
-			a.vocab.editing = true
+		ui.Button("编辑").OnClick(func() {
 			a.vocab.editID = id
-			a.vocab.editText = e.Translation
-		}
-		db := ui.Button(c.Key(fmt.Sprintf("vocab-del:%d", id)), "").Label("删除「" + e.Term + "」")
-		db.Children(func() { ui.Text(c, "删除").FontSize(11) })
-		if db.Clicked() {
+			g.editText.Set(e.Translation)
+			g.editing.Set(true)
+		}).Label("编辑「" + e.Term + "」的译文").Style(s.FontSize(11))
+		ui.Button("删除").OnClick(func() {
 			a.vocab.delIDs = []int64{id}
-			a.vocab.delAsk = true
-		}
+			g.delAsk.Set(true)
+		}).Label("删除「" + e.Term + "」").Style(s.FontSize(11))
 	})
-	ui.Box(c).Height(1).Background(t.Border)
+	ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(s.Palette.Border))
 }
 
 func (a *App) vocabSetMastery(ids []int64, mastery int) {
 	if len(ids) == 0 {
 		return
 	}
+	g := a.vocabSig()
 	if err := a.st.VocabSetMastery(ids, mastery, time.Now()); err != nil {
-		a.vocab.msg = err.Error()
+		g.msg.Set(err.Error())
 		return
 	}
-	a.vocab.msg = fmt.Sprintf("已把 %d 条改成%s", len(ids), vocab.MasteryName(mastery))
-	a.vocab.picked = map[int64]bool{}
+	g.msg.Set(fmt.Sprintf("已把 %d 条改成%s", len(ids), vocab.MasteryName(mastery)))
+	g.picked.Set(map[int64]bool{})
 	a.vocabReload()
-	a.vocabInvalidate()
 }
 
 func (a *App) vocabDelete(ids []int64) {
+	g := a.vocabSig()
 	if err := a.st.VocabDelete(ids); err != nil {
-		a.vocab.msg = err.Error()
+		g.msg.Set(err.Error())
 		return
 	}
-	a.vocab.msg = fmt.Sprintf("已删除 %d 条", len(ids))
+	g.msg.Set(fmt.Sprintf("已删除 %d 条", len(ids)))
 	a.vocabReload()
-	a.vocabInvalidate()
 }
 
-func (a *App) vocabDialogs(c *ui.Context) {
-	t := c.Theme()
-	marginModal(c, &a.vocab.editing, func() {
-		ui.Column(c).Width(420).Gap(10).Children(func() {
-			ui.Text(c, "编辑译文").FontSize(14).Bold()
-			ui.Text(c, a.vocabEditTerm()).FontSize(12).TextColor(t.TextMuted).SingleLine()
-			if ui.TextInput(c, &a.vocab.editText).Label("译文").AutoFocus().Submitted() {
-				a.vocabSaveEdit()
-			}
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					a.vocab.editing = false
-				}
-				if ui.PrimaryButton(c, "保存译文").Clicked() {
-					a.vocabSaveEdit()
-				}
+func (a *App) vocabDialogs() {
+	g := a.vocabSig()
+	marginModal(g.editing, func() {
+		ui.Column().Style(s.Width(420), s.Gap(10)).Children(func() {
+			ui.Text("编辑译文").Style(s.FontSize(14), s.FontWeight(s.Bold))
+			ui.Text(a.vocabEditTerm()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.TextInput(g.editText).OnSubmit(a.vocabSaveEdit).AutoFocus().Label("译文")
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("取消").OnClick(func() { g.editing.Set(false) })
+				ui.PrimaryButton("保存译文").OnClick(a.vocabSaveEdit)
 			})
 		})
 	})
-	if marginAlert(c, &a.vocab.delAsk, "删除生词", fmt.Sprintf("确定要删除选中的 %d 条生词吗？", len(a.vocab.delIDs)), "取消", "删掉") == 1 {
-		a.vocabDelete(a.vocab.delIDs)
-	}
+	marginAlertWith(g.delAsk, func() string { return "删除生词" },
+		func() string { return fmt.Sprintf("确定要删除选中的 %d 条生词吗？", len(a.vocab.delIDs)) },
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "删掉", Destructive: true, OnClick: func() { a.vocabDelete(a.vocab.delIDs) }})
 }
 
 func (a *App) vocabEditTerm() string {
@@ -441,14 +455,14 @@ func (a *App) vocabEditTerm() string {
 }
 
 func (a *App) vocabSaveEdit() {
-	if err := a.st.VocabSetTranslation(a.vocab.editID, a.vocab.editText); err != nil {
-		a.vocab.msg = err.Error()
+	g := a.vocabSig()
+	if err := a.st.VocabSetTranslation(a.vocab.editID, g.editText.Peek()); err != nil {
+		g.msg.Set(err.Error())
 		return
 	}
-	a.vocab.editing = false
-	a.vocab.msg = "译文已保存"
+	g.editing.Set(false)
+	g.msg.Set("译文已保存")
 	a.vocabReload()
-	a.vocabInvalidate()
 }
 
 func (a *App) vocabExport(csvFormat bool) {
@@ -476,10 +490,10 @@ func (a *App) vocabExport(csvFormat bool) {
 			data = vocab.TSV(list)
 		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
-			a.onUI(func() { a.vocab.msg = "导出失败：" + err.Error() })
+			a.onUI(func() { a.vocabSig().msg.Set("导出失败：" + err.Error()) })
 			return
 		}
-		a.onUI(func() { a.vocab.msg = "已导出到 " + filepath.Base(path) })
+		a.onUI(func() { a.vocabSig().msg.Set("已导出到 " + filepath.Base(path)) })
 	})
 }
 
@@ -505,7 +519,7 @@ func (a *App) vocabJump(e vocab.Entry) {
 	}
 	att := a.vocabAttachmentID(e)
 	if att == 0 {
-		a.vocab.msg = "找不到原文附件，可能已经被删掉了"
+		a.vocabSig().msg.Set("找不到原文附件，可能已经被删掉了")
 		return
 	}
 	a.openTab(att)
@@ -525,8 +539,7 @@ func (a *App) vocabJump(e vocab.Entry) {
 	if a.win != nil {
 		a.win.Focus()
 	}
-	a.vocab.msg = "已跳到「" + e.Term + "」的位置"
-	a.vocabInvalidate()
+	a.vocabSig().msg.Set("已跳到「" + e.Term + "」的位置")
 }
 
 func (a *App) vocabAttachmentID(e vocab.Entry) int64 {
@@ -546,20 +559,14 @@ func (a *App) vocabAttachmentID(e vocab.Entry) int64 {
 	return 0
 }
 
-func (a *App) vocabToolbarButton(c *ui.Context, t *ui.Theme) {
-	if !a.vocabOn() {
-		return
-	}
-	b := ui.ButtonBase(c.Key("lib:生词本")).Padding(3, 5).Radius(5).Label(tr("生词本")).Tooltip(tr("生词本"))
-	hovered := b.Hovered()
-	hoverFade(b, hovered)
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	b.Children(func() {
-		ui.Icon(c, icons.Get("book")).FontSize(16).TextColor(t.TextMuted)
+func (a *App) vocabToolbarButton(_ *ui.Theme) {
+	ui.Show(func() bool {
+		a.sig().prefsRev.Get()
+		return a.vocabOn()
+	}, func() {
+		ui.ButtonBase().Style(s.Padding(3, 5), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
+			Label(tr("生词本")).Tooltip(tr("生词本")).OnClick(a.openVocab).Children(func() {
+			ui.Icon(icons.Get("book")).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+		})
 	})
-	if b.Clicked() {
-		a.openVocab()
-	}
 }

@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/citations"
 	"gotero/internal/i18n"
 	"gotero/internal/store"
+	"gotero/model"
 )
 
 const (
@@ -17,6 +20,22 @@ const (
 	citedKind         = "cited"
 	citedField        = "DOI"
 )
+
+var (
+	citedRevMu  sync.Mutex
+	citedRevMap = map[*App]*ui.Signal[int]{}
+)
+
+func (a *App) citedRevSig() *ui.Signal[int] {
+	citedRevMu.Lock()
+	defer citedRevMu.Unlock()
+	sig := citedRevMap[a]
+	if sig == nil {
+		sig = ui.NewSignal(0)
+		citedRevMap[a] = sig
+	}
+	return sig
+}
 
 func (a *App) startCitationCounts() {
 	if a.st == nil {
@@ -47,12 +66,7 @@ func (a *App) citedReady() bool {
 }
 
 func (a *App) citedChanged(drained bool) {
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(a.citedRevSig())
 	if a.cited != nil {
 		if p := a.cited.Batch(); p.Running && p.Total > 0 {
 			a.setStatus(fmt.Sprintf("正在更新被引次数 %d/%d", p.Done, p.Total))
@@ -62,10 +76,10 @@ func (a *App) citedChanged(drained bool) {
 		return
 	}
 	a.citedSortWait = false
-	if a.query != "" || a.lib.chosen.Len() > 1 || a.sortKeyFor(a.sort) != citedKind {
+	if a.sig().query.Peek() != "" || len(a.chosenIDs()) > 1 || a.sortKeyFor(a.sort) != citedKind {
 		return
 	}
-	keep := a.selID
+	keep := a.sig().selID.Peek()
 	a.reload()
 	if i, ok := a.index[keep]; ok {
 		a.selectItem(i)
@@ -78,20 +92,52 @@ func citedIsColumn(id string) bool {
 	return ok && c.Kind == citedKind
 }
 
+func citedYear(date string) string {
+	if y := rowYear(date); y != "" {
+		return y
+	}
+	for i := 0; i+4 <= len(date); i++ {
+		sub := date[i : i+4]
+		ok := true
+		for j := 0; j < 4; j++ {
+			if sub[j] < '0' || sub[j] > '9' {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return sub
+		}
+	}
+	return ""
+}
+
+func citedFieldVal(fields []model.Field, name string) string {
+	if v := fieldValue(fields, name); v != "" {
+		return v
+	}
+	for _, f := range fields {
+		if f.Name == name {
+			return f.Value
+		}
+	}
+	return ""
+}
+
 func (a *App) citedQuery(r store.Row) citations.Query {
 	return citations.Query{
 		DOI:    strings.TrimSpace(a.rowExtra[r.ID].Fields[citedField]),
 		Title:  r.Title,
 		Author: citations.AuthorFamily(r.Creators),
-		Year:   rowYear(r.Date),
+		Year:   citedYear(r.Date),
 	}
 }
 
 func (a *App) citedDetailQuery(d *store.Detail) citations.Query {
 	q := citations.Query{
-		DOI:   strings.TrimSpace(fieldValue(d.Fields, citedField)),
+		DOI:   strings.TrimSpace(citedFieldVal(d.Fields, citedField)),
 		Title: d.Title,
-		Year:  rowYear(d.Date),
+		Year:  citedYear(d.Date),
 	}
 	for _, cr := range d.Creators {
 		if cr.Role != "" && cr.Role != "author" {
@@ -128,7 +174,7 @@ func (a *App) citedSetColumn(on bool) {
 	}
 	a.saveColumns()
 	a.tblCols = a.visibleColumns()
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	a.dropHiddenSubSort()
 }
 
@@ -157,16 +203,21 @@ func (a *App) citedPrepareSort(rows []store.Row, key string) {
 	}
 }
 
-func (a *App) citedCell(c *ui.Context, t *ui.Theme, r store.Row, muted ui.Color) {
+func (a *App) citedCell(t *ui.Theme, r store.Row, muted s.Color) {
 	if a.cited == nil {
 		return
 	}
-	e := a.citedEntry(a.citedQuery(r), false)
-	color := t.Text
+	rev := a.citedRevSig()
+	color := s.Palette.Text
 	if a.dimmed(r.ID) {
 		color = muted
 	}
-	a.citedText(c, e, color, false)
+	q := a.citedQuery(r)
+	ui.Dynamic(func() {
+		rev.Get()
+		e := a.citedEntry(q, false)
+		a.citedText(e, color, false)
+	})
 }
 
 func formatIntCommas(n int) string {
@@ -174,23 +225,23 @@ func formatIntCommas(n int) string {
 	if neg {
 		n = -n
 	}
-	s := strconv.Itoa(n)
-	if len(s) <= 3 {
+	str := strconv.Itoa(n)
+	if len(str) <= 3 {
 		if neg {
-			return "-" + s
+			return "-" + str
 		}
-		return s
+		return str
 	}
 	var out []byte
-	rem := len(s) % 3
+	rem := len(str) % 3
 	if rem > 0 {
-		out = append(out, s[:rem]...)
+		out = append(out, str[:rem]...)
 	}
-	for i := rem; i < len(s); i += 3 {
+	for i := rem; i < len(str); i += 3 {
 		if len(out) > 0 {
 			out = append(out, ',')
 		}
-		out = append(out, s[i:i+3]...)
+		out = append(out, str[i:i+3]...)
 	}
 	if neg {
 		return "-" + string(out)
@@ -205,28 +256,27 @@ func formatCitedCount(n int) string {
 	return strconv.Itoa(n) + " 次"
 }
 
-func (a *App) citedText(c *ui.Context, e citations.Entry, muted ui.Color, detail bool) {
+func (a *App) citedText(e citations.Entry, muted s.Color, detail bool) {
 	if !detail {
-		t := c.Theme()
-		ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 			switch e.Status {
 			case citations.Pending:
-				ui.Box(c).Size(24, 6).Radius(3).Background(t.SurfacePressed)
+				ui.Box().Style(s.Width(24), s.Height(6), s.Radius(3), s.Background(s.Palette.SurfacePressed))
 			case citations.Found:
-				ui.Text(c, formatIntCommas(e.Count)).TextColor(muted).FontFeatures("tnum").TextAlign(ui.End).SingleLine()
+				ui.Text(formatIntCommas(e.Count)).Style(s.TextColor(muted), s.FontFeatures("tnum"), s.TextAlign(s.End), s.SingleLine(true))
 			case citations.Missing, citations.Failed, citations.None:
-				ui.Text(c, "—").TextColor(t.TextMuted).TextAlign(ui.End).SingleLine()
+				ui.Text("—").Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.SingleLine(true))
 			}
 		})
 		return
 	}
 	switch e.Status {
 	case citations.Pending:
-		ui.Text(c, tr("查询中…")).TextColor(muted).SingleLine()
+		ui.Text(tr("查询中…")).Style(s.TextColor(muted), s.SingleLine(true))
 	case citations.Found:
-		ui.Text(c, formatCitedCount(e.Count)).TextColor(muted).SingleLine()
+		ui.Text(formatCitedCount(e.Count)).Style(s.TextColor(muted), s.SingleLine(true))
 	case citations.Missing, citations.Failed, citations.None:
-		ui.Text(c, tr("暂无")).TextColor(muted).SingleLine()
+		ui.Text(tr("暂无")).Style(s.TextColor(muted), s.SingleLine(true))
 	}
 }
 
@@ -252,44 +302,46 @@ func (a *App) citedStamp(e citations.Entry) string {
 	return e.Source + " · " + tr("更新于 ") + at
 }
 
-func (a *App) citedInfoRow(c *ui.Context, t *ui.Theme) {
-	if a.cited == nil || !a.citedOn() || a.detail == nil || a.detail.ID == 0 {
-		return
-	}
-	q := a.citedDetailQuery(a.detail)
-	if q.Key() == "" {
-		return
-	}
-	e := a.citedEntry(q, true)
-	ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).Children(func() {
-		ui.Text(c, tr("被引次数")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
-		ui.Column(c).MinWidth(0).Gap(1).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				a.citedText(c, e, t.Text, true)
-				a.citedRefreshButton(c, t, a.detail.ID, q)
+func (a *App) citedInfoRow(t *ui.Theme) {
+	rev := a.citedRevSig()
+	sg := a.sig()
+	ui.Dynamic(func() {
+		rev.Get()
+		sg.prefsRev.Get()
+		d := sg.detail.Get()
+		if a.cited == nil || !a.citedOn() || d == nil || d.ID == 0 {
+			return
+		}
+		q := a.citedDetailQuery(d)
+		if q.Key() == "" {
+			return
+		}
+		e := a.citedEntry(q, true)
+		ui.Box().Style(s.Columns(s.Tracks(s.Fixed(infoLabelColWidth()), s.Fr(1))), s.GapX(10)).Children(func() {
+			ui.Text(tr("被引次数")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
+			ui.Column().Style(s.MinWidth(0), s.Gap(1)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					a.citedText(e, s.Palette.Text, true)
+					a.citedRefreshButton(q)
+				})
+				if stamp := a.citedStamp(e); stamp != "" {
+					ui.Text(stamp).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				}
 			})
-			if stamp := a.citedStamp(e); stamp != "" {
-				ui.Text(c, stamp).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-			}
 		})
 	})
 }
 
-func (a *App) citedRefreshButton(c *ui.Context, t *ui.Theme, id int64, q citations.Query) {
-	b := ui.ButtonBase(c.Key(fmt.Sprintf("cited-refresh-%d", id))).Padding(2, 6).Radius(4).
-		AlignItems(ui.Center).Label(tr("刷新被引次数"))
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Text(c, tr("刷新")).FontSize(11).TextColor(t.TextMuted).SingleLine()
-	})
-	if b.Clicked() {
+func (a *App) citedRefreshButton(q citations.Query) {
+	ui.ButtonBase().Style(
+		s.Padding(2, 6), s.Radius(4), s.Align(s.Center),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(tr("刷新被引次数")).OnClick(func() {
 		a.cited.Refresh([]citations.Query{q})
 		a.setStatus(tr("开始重新查这个条目的被引次数"))
-	}
+	}).Children(func() {
+		ui.Text(tr("刷新")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	})
 }
 
 func (a *App) citedQueriesFor(ids []int64) []citations.Query {
@@ -333,6 +385,7 @@ func (a *App) citedUpdate(ids []int64) {
 		return
 	}
 	a.cited.StartBatch(qs)
+	bumpRev(a.citedRevSig())
 	a.setStatus(fmt.Sprintf("开始更新 %d 个条目的被引次数，右边状态栏能看进度", n))
 }
 
@@ -353,16 +406,10 @@ func (a *App) citedItemMenu(b *itemMenuBuild, ids []int64) {
 		if len(ids) > 1 {
 			label = fmt.Sprintf("更新选中的 %d 个条目", len(ids))
 		}
-		if m.Item(label).Chosen() {
-			a.afterBuild(func() { a.citedUpdate(ids) })
-		}
-		if m.Item("更新当前列表里全部条目").Chosen() {
-			a.afterBuild(func() { a.citedUpdateScope() })
-		}
+		m.Item(label).OnClick(func() { a.citedUpdate(ids) })
+		m.Item("更新当前列表里全部条目").OnClick(func() { a.citedUpdateScope() })
 		m.Separator()
-		if m.Item("重新查一遍（忽略缓存）").Chosen() {
-			a.afterBuild(func() { a.citedRefreshNow(ids) })
-		}
+		m.Item("重新查一遍（忽略缓存）").OnClick(func() { a.citedRefreshNow(ids) })
 	})
 }
 

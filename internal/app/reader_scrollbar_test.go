@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 )
@@ -21,7 +22,7 @@ func rgbaDiff(a, b color.RGBA) int {
 func TestReaderVerticalScrollbarRendersAndTracksScroll(t *testing.T) {
 	r, _ := demoNative(t, 20)
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1100, 800)
+	tt := newV1Tester(t, r.view, 1100, 800)
 	settle(tt, 8)
 
 	v, _, hasV, hasH := r.scrollbars(ui.Rect{X: r.canvasX, Y: r.canvasY, W: r.viewW, H: r.viewH}, readerScrollbarLayoutStyle())
@@ -52,6 +53,7 @@ func TestReaderVerticalScrollbarRendersAndTracksScroll(t *testing.T) {
 
 	// Scroll to the very bottom: thumb should move from top to bottom.
 	r.scroll = r.layout.MaxScroll(r.viewH)
+	r.moved()
 	settle(tt, 3)
 
 	img2 := tt.Image()
@@ -69,7 +71,7 @@ func TestReaderScrollbarHiddenWhenDocumentFits(t *testing.T) {
 	r, _ := demoNative(t, 1)
 	r.sideOpen = false
 	r.zoom = 0.5
-	tt := ui.NewTester(r.view, 1100, 900)
+	tt := newV1Tester(t, r.view, 1100, 900)
 	settle(tt, 6)
 
 	_, _, hasV, hasH := r.scrollbars(ui.Rect{W: r.viewW, H: r.viewH}, readerScrollbarLayoutStyle())
@@ -89,7 +91,7 @@ func TestReaderScrollbarHiddenWhenDocumentFits(t *testing.T) {
 func TestReaderVerticalScrollbarThumbDragAndTrackClick(t *testing.T) {
 	r, _ := demoNative(t, 30)
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1100, 800)
+	tt := newV1Tester(t, r.view, 1100, 800)
 	settle(tt, 8)
 
 	v, _, hasV, _ := r.scrollbars(ui.Rect{W: r.viewW, H: r.viewH}, readerScrollbarLayoutStyle())
@@ -101,7 +103,7 @@ func TestReaderVerticalScrollbarThumbDragAndTrackClick(t *testing.T) {
 	grabY := r.canvasY + start + length/2
 
 	// Pressing on the thumb starts drag without jumping scroll.
-	tt.Press(trackX, grabY)
+	tt.Press(ui.Point{X: trackX, Y: grabY}, 0)
 	settle(tt, 2)
 	if r.barDrag != barAxisV {
 		t.Fatalf("barDrag = %d, want barAxisV", r.barDrag)
@@ -112,7 +114,7 @@ func TestReaderVerticalScrollbarThumbDragAndTrackClick(t *testing.T) {
 
 	// Dragging halfway down scrolls proportionally and advances pages.
 	midY := r.canvasY + r.viewH/2
-	tt.Move(trackX, midY)
+	tt.MoveTo(ui.Point{X: trackX, Y: midY})
 	settle(tt, 2)
 	maxScroll := r.layout.MaxScroll(r.viewH)
 	if r.scroll < maxScroll*0.3 || r.scroll > maxScroll*0.75 {
@@ -123,26 +125,26 @@ func TestReaderVerticalScrollbarThumbDragAndTrackClick(t *testing.T) {
 	}
 
 	// Dragging past the bottom clamps to MaxScroll.
-	tt.Move(trackX, r.canvasY+r.viewH+100)
+	tt.MoveTo(ui.Point{X: trackX, Y: r.canvasY+r.viewH+100})
 	settle(tt, 2)
 	if r.scroll != maxScroll {
 		t.Fatalf("drag past bottom scroll = %v, want %v", r.scroll, maxScroll)
 	}
 
 	// Dragging above the top clamps to 0.
-	tt.Move(trackX, r.canvasY-80)
+	tt.MoveTo(ui.Point{X: trackX, Y: r.canvasY-80})
 	settle(tt, 2)
 	if r.scroll != 0 {
 		t.Fatalf("drag above top scroll = %v, want 0", r.scroll)
 	}
 
 	// Releasing ends drag; later moves must not scroll.
-	tt.Release(trackX, r.canvasY-80)
+	tt.Release(ui.Point{X: trackX, Y: r.canvasY-80})
 	settle(tt, 2)
 	if r.barDrag != barAxisNone {
 		t.Fatalf("barDrag = %d after release, want barAxisNone", r.barDrag)
 	}
-	tt.Move(trackX, midY)
+	tt.MoveTo(ui.Point{X: trackX, Y: midY})
 	settle(tt, 2)
 	if r.scroll != 0 {
 		t.Fatalf("scroll changed after release: %v", r.scroll)
@@ -150,7 +152,7 @@ func TestReaderVerticalScrollbarThumbDragAndTrackClick(t *testing.T) {
 
 	// Clicking directly on the track below the thumb jumps immediately and lets user continue dragging.
 	clickY := r.canvasY + r.viewH*0.75
-	tt.Press(trackX, clickY)
+	tt.Press(ui.Point{X: trackX, Y: clickY}, 0)
 	settle(tt, 2)
 	if r.barDrag != barAxisV {
 		t.Fatalf("track click did not begin scrub drag: %d", r.barDrag)
@@ -159,19 +161,19 @@ func TestReaderVerticalScrollbarThumbDragAndTrackClick(t *testing.T) {
 		t.Fatalf("track click at 75%% scroll = %v, want >= 60%% of %v", r.scroll, maxScroll)
 	}
 	jumped := r.scroll
-	tt.Move(trackX, clickY+60)
+	tt.MoveTo(ui.Point{X: trackX, Y: clickY+60})
 	settle(tt, 2)
 	if r.scroll <= jumped {
 		t.Fatalf("continuing drag after track click did not scroll further: before=%v after=%v", jumped, r.scroll)
 	}
-	tt.Release(trackX, clickY+60)
+	tt.Release(ui.Point{X: trackX, Y: clickY+60})
 	settle(tt, 2)
 }
 
 func TestReaderScrollbarTakesPriorityOverHandAndInkTools(t *testing.T) {
 	r, _ := demoNative(t, 15)
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1100, 800)
+	tt := newV1Tester(t, r.view, 1100, 800)
 	settle(tt, 8)
 
 	trackX := r.canvasX + r.viewW - readerScrollbarTrackWidth/2
@@ -179,16 +181,17 @@ func TestReaderScrollbarTakesPriorityOverHandAndInkTools(t *testing.T) {
 
 	// Hand tool active: clicking scrollbar scrolls instead of hand-panning.
 	r.hand = true
+	r.changed()
 	settle(tt, 2)
-	tt.Move(trackX, clickY)
+	tt.MoveTo(ui.Point{X: trackX, Y: clickY})
 	settle(tt, 2)
 	if r.barHover != barAxisV {
 		t.Fatalf("barHover = %d, want barAxisV", r.barHover)
 	}
-	if got := tt.Cursor(); got != ui.CursorDefault {
+	if got := tt.Cursor(); got != style.CursorDefault {
 		t.Fatalf("cursor over scrollbar with hand tool = %v, want CursorDefault", got)
 	}
-	tt.Press(trackX, clickY)
+	tt.Press(ui.Point{X: trackX, Y: clickY}, 0)
 	settle(tt, 2)
 	if r.handDrag {
 		t.Fatal("handDrag started on scrollbar press")
@@ -196,16 +199,16 @@ func TestReaderScrollbarTakesPriorityOverHandAndInkTools(t *testing.T) {
 	if r.barDrag != barAxisV || r.scroll <= 0 {
 		t.Fatalf("scrollbar press with hand tool failed: barDrag=%d scroll=%v", r.barDrag, r.scroll)
 	}
-	tt.Release(trackX, clickY)
+	tt.Release(ui.Point{X: trackX, Y: clickY})
 	settle(tt, 2)
 
 	// Moving off scrollbar back to canvas restores hand cursor and clears hover.
-	tt.Move(r.canvasX+200, clickY)
+	tt.MoveTo(ui.Point{X: r.canvasX+200, Y: clickY})
 	settle(tt, 2)
 	if r.barHover != barAxisNone {
 		t.Fatalf("barHover = %d after leaving track, want barAxisNone", r.barHover)
 	}
-	if got := tt.Cursor(); got != ui.CursorGrab {
+	if got := tt.Cursor(); got != style.CursorGrab {
 		t.Fatalf("cursor on canvas with hand tool = %v, want CursorGrab", got)
 	}
 
@@ -213,8 +216,9 @@ func TestReaderScrollbarTakesPriorityOverHandAndInkTools(t *testing.T) {
 	r.hand = false
 	r.tool = toolInk
 	r.scroll = 0
+	r.changed()
 	settle(tt, 2)
-	tt.Press(trackX, clickY)
+	tt.Press(ui.Point{X: trackX, Y: clickY}, 0)
 	settle(tt, 2)
 	if r.dragInk {
 		t.Fatal("dragInk started on scrollbar press")
@@ -222,16 +226,16 @@ func TestReaderScrollbarTakesPriorityOverHandAndInkTools(t *testing.T) {
 	if r.barDrag != barAxisV || r.scroll <= 0 {
 		t.Fatalf("scrollbar press with ink tool failed: barDrag=%d scroll=%v", r.barDrag, r.scroll)
 	}
-	tt.Release(trackX, clickY)
+	tt.Release(ui.Point{X: trackX, Y: clickY})
 	settle(tt, 2)
 
 	// Moving pointer onto toolbar clears barHover when leaving canvas box.
-	tt.Move(trackX, clickY)
+	tt.MoveTo(ui.Point{X: trackX, Y: clickY})
 	settle(tt, 2)
 	if r.barHover != barAxisV {
 		t.Fatalf("expected barHover before leaving box, got %d", r.barHover)
 	}
-	tt.Move(100, 12)
+	tt.MoveTo(ui.Point{X: 100, Y: 12})
 	settle(tt, 2)
 	if r.barHover != barAxisNone {
 		t.Fatalf("barHover = %d after leaving canvas box, want barAxisNone", r.barHover)
@@ -252,11 +256,12 @@ func TestReaderScrollbarContrastFollowsPDFPageTheme(t *testing.T) {
 		return nil
 	}
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1100, 800)
+	tt := newV1Tester(t, r.view, 1100, 800)
 	settle(tt, 8)
 
 	// Light app theme + black PDF theme: scrollbar thumb must be light so it is visible on black canvas.
 	r.chooseTheme("black", false)
+	r.changed()
 	settle(tt, 4)
 
 	v, _, hasV, _ := r.scrollbars(ui.Rect{X: r.canvasX, Y: r.canvasY, W: r.viewW, H: r.viewH}, readerScrollbarLayoutStyle())
@@ -281,6 +286,7 @@ func TestReaderScrollbarContrastFollowsPDFPageTheme(t *testing.T) {
 	// Dark app theme + sepia PDF theme: canvas is light, thumb must be darker than sepia background.
 	tt.SetDark(true)
 	r.chooseTheme("sepia", true)
+	r.changed()
 	settle(tt, 4)
 
 	img2 := tt.Image()
@@ -297,12 +303,13 @@ func TestReaderScrollbarContrastFollowsPDFPageTheme(t *testing.T) {
 func TestReaderHorizontalScrollbarAndCornerClearance(t *testing.T) {
 	r, _ := demoNative(t, 12)
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1100, 800)
+	tt := newV1Tester(t, r.view, 1100, 800)
 	settle(tt, 8)
 
 	// Zoom in so both vertical and horizontal scrollbars are active.
 	r.zoom = 2.5
 	r.relayout(r.viewW)
+	r.changed()
 	settle(tt, 4)
 
 	v, h, hasV, hasH := r.scrollbars(ui.Rect{W: r.viewW, H: r.viewH}, readerScrollbarLayoutStyle())
@@ -321,16 +328,17 @@ func TestReaderHorizontalScrollbarAndCornerClearance(t *testing.T) {
 	r.zoom = 1
 	r.relayout(r.viewW)
 	r.scrollX = 0
+	r.changed()
 	settle(tt, 4)
 
 	trackY := r.canvasY + r.viewH - readerScrollbarTrackWidth/2
 	clickX := r.canvasX + r.viewW*0.6
-	tt.Press(clickX, trackY)
+	tt.Press(ui.Point{X: clickX, Y: trackY}, 0)
 	settle(tt, 2)
 	if r.barDrag != barAxisH || r.scrollX <= 0 {
 		t.Fatalf("horizontal track click failed: barDrag=%d scrollX=%v", r.barDrag, r.scrollX)
 	}
-	tt.Release(clickX, trackY)
+	tt.Release(ui.Point{X: clickX, Y: trackY})
 	settle(tt, 2)
 }
 
@@ -338,19 +346,20 @@ func TestReaderScrollbarSplitPanesIndependent(t *testing.T) {
 	r, _ := demoNative(t, 20)
 	r.sideOpen = false
 	r.setSplitType(splitVertical)
-	tt := ui.NewTester(r.view, 1200, 800)
+	tt := newV1Tester(t, r.view, 1200, 800)
 	settle(tt, 8)
 
 	p0, p1 := r.panes[0], r.panes[1]
 	p0.scroll, p1.scroll = 0, 0
+	r.moved()
 	settle(tt, 3)
 
 	// Drag secondary pane's vertical scrollbar.
 	trackX := p1.canvasX + p1.viewW - readerScrollbarTrackWidth/2
 	clickY := p1.canvasY + p1.viewH*0.5
-	tt.Press(trackX, clickY)
+	tt.Press(ui.Point{X: trackX, Y: clickY}, 0)
 	settle(tt, 2)
-	tt.Release(trackX, clickY)
+	tt.Release(ui.Point{X: trackX, Y: clickY})
 	settle(tt, 2)
 
 	if r.activeView != 1 {
@@ -367,7 +376,7 @@ func TestReaderScrollbarSplitPanesIndependent(t *testing.T) {
 func TestReaderScrollbarHoverActiveVisualAndCancel(t *testing.T) {
 	r, _ := demoNative(t, 20)
 	r.sideOpen = false
-	tt := ui.NewTester(r.view, 1100, 800)
+	tt := newV1Tester(t, r.view, 1100, 800)
 	settle(tt, 8)
 
 	v, _, hasV, _ := r.scrollbars(ui.Rect{X: r.canvasX, Y: r.canvasY, W: r.viewW, H: r.viewH}, readerScrollbarLayoutStyle())
@@ -381,7 +390,7 @@ func TestReaderScrollbarHoverActiveVisualAndCancel(t *testing.T) {
 	restPix := tt.Image().RGBAAt(thumbX, thumbY)
 
 	// Hovering over the thumb darkens it (on light canvas) and shows subtle track.
-	tt.Move(float32(thumbX), float32(thumbY))
+	tt.MoveTo(ui.Point{X: float32(thumbX), Y: float32(thumbY)})
 	settle(tt, 2)
 	hoverPix := tt.Image().RGBAAt(thumbX, thumbY)
 	if hoverPix.R >= restPix.R-10 {
@@ -389,7 +398,7 @@ func TestReaderScrollbarHoverActiveVisualAndCancel(t *testing.T) {
 	}
 
 	// Pressing the thumb darkens it further into active state.
-	tt.Press(float32(thumbX), float32(thumbY))
+	tt.Press(ui.Point{X: float32(thumbX), Y: float32(thumbY)}, 0)
 	settle(tt, 2)
 	activePix := tt.Image().RGBAAt(thumbX, thumbY)
 	if activePix.R >= hoverPix.R-5 {

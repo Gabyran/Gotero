@@ -11,7 +11,7 @@ import (
 )
 
 func TestItemMenuMultiCopyCitationAndExport(t *testing.T) {
-	f := newLibFixture(t)
+	f := newWP2BLibFixture(t)
 	a := f.a
 	var mu sync.Mutex
 	var copied []string
@@ -42,14 +42,14 @@ func TestItemMenuMultiCopyCitationAndExport(t *testing.T) {
 	f.tt.Frame()
 	f.click("Arco de la niebla")
 	f.clickWith(ui.Shift, "Cantos de la orilla")
-	if a.lib.chosen.Len() != 3 {
-		t.Fatalf("shift select %d", a.lib.chosen.Len())
+	if a.wp2bChosenLen() != 3 {
+		t.Fatalf("shift select %d", a.wp2bChosenLen())
 	}
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "复制引文"); err != nil {
+	if err := wp2bChoosePopover(f.tt, "复制引文"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	wp2bWaitBG(a)
 	mu.Lock()
 	first := append([]string(nil), copied...)
 	mu.Unlock()
@@ -58,10 +58,10 @@ func TestItemMenuMultiCopyCitationAndExport(t *testing.T) {
 		t.Fatalf("copied %v", first)
 	}
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "复制参考文献"); err != nil {
+	if err := wp2bChoosePopover(f.tt, "复制参考文献"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	wp2bWaitBG(a)
 	mu.Lock()
 	second := append([]string(nil), copied...)
 	flags := append([]bool(nil), asked...)
@@ -86,7 +86,7 @@ func TestItemMenuMultiCopyCitationAndExport(t *testing.T) {
 		}
 	}
 	f.rightClick("Bajo la niebla")
-	if err := choosePopover(f.tt, "导出", "导出条目…"); err != nil {
+	if err := wp2bChoosePopover(f.tt, "导出", "导出条目…"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
 	d := a.imp.exp

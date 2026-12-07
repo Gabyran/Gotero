@@ -100,7 +100,7 @@ func (a *App) findAvailableFiles(ids []int64) {
 		}
 		if n > 0 {
 			a.setStatus(fmt.Sprintf("已添加 %d 个文件", n))
-			a.onUI(func() { a.refreshLibrary(a.selID) })
+			a.onUI(func() { a.refreshLibrary(a.sig().selID.Peek()) })
 			return
 		}
 		a.setStatus("未找到文件")

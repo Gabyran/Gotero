@@ -161,9 +161,10 @@ func xmenusWaitTargetCalls(t *testing.T, engine *xmenusEngine, target string, wa
 func TestXmenusItemMenuRequestsOncePerKey(t *testing.T) {
 	engine := &xmenusEngine{menus: map[string][]xpi.PluginMenu{"item": xmenusPlugMenus(xmenusItem("插件甲", "n1"))}}
 	a := xmenusApp(t, engine)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
-	if err := tt.RightClick(a.items[0].Title); err != nil {
+	row := a.sig().items.Peek()[0]
+	if err := tt.RightClick(row.Title); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -178,7 +179,12 @@ func TestXmenusItemMenuRequestsOncePerKey(t *testing.T) {
 			t.Fatalf("同一个键请求了 %d 次，想要 1 次：%s", n, key)
 		}
 	}
-	a.settle()
+	wp4aSettle(a)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.RightClick(row.Title); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if !tt.HasText("插件甲") {
 		t.Fatalf("菜单里没有插件项：%v", tt.Texts())
@@ -195,7 +201,7 @@ func TestXmenusItemMenuRequestsOncePerKey(t *testing.T) {
 func TestXmenusStaleResultStaysUntilRefresh(t *testing.T) {
 	engine := &xmenusEngine{menus: map[string][]xpi.PluginMenu{"item": xmenusPlugMenus(xmenusItem("新插件项", "n2"))}}
 	a := xmenusApp(t, engine)
-	row := a.items[0]
+	row := a.sig().items.Peek()[0]
 	sel := xpi.Selection{ItemIDs: a.targetIDs(row.ID), LibraryID: 1}
 	a.xpiMenu.mu.Lock()
 	a.xpiMenu.entries = map[string]*xpiMenuEntry{xpiMenuKey("item", sel): {
@@ -204,7 +210,7 @@ func TestXmenusStaleResultStaysUntilRefresh(t *testing.T) {
 	}}
 	a.xpiMenu.mu.Unlock()
 	engine.setBlock(make(chan struct{}))
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
 	if err := tt.RightClick(row.Title); err != nil {
 		t.Fatal(err)
@@ -223,12 +229,18 @@ func TestXmenusStaleResultStaysUntilRefresh(t *testing.T) {
 		t.Fatalf("过期后重复请求了 %d 次", got)
 	}
 	close(engine.block)
-	a.settle()
+	wp4aSettle(a)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.RightClick(row.Title); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if !tt.HasText("新插件项") {
 		t.Fatalf("新结果没有替换旧结果：%v", tt.Texts())
 	}
 }
+
 func xmenusLabels(items []*mygo.MenuItem) []string {
 	out := make([]string, 0, len(items))
 	for _, it := range items {
@@ -263,7 +275,7 @@ func TestXmenusBarNodesCleanUp(t *testing.T) {
 	a := xmenusApp(t, engine)
 	a.refreshPluginBar()
 	xmenusWaitCalls(t, engine, len(xpiBarTargets))
-	a.settle()
+	wp4aSettle(a)
 	items := a.pluginBarItems("file")
 	if got, want := xmenusLabels(items), []string{"-", "甲", "-", "乙", "更多"}; !slices.Equal(got, want) {
 		t.Fatalf("菜单栏项 %v，想要 %v", got, want)
@@ -282,13 +294,18 @@ func TestXmenusBarNodesCleanUp(t *testing.T) {
 func TestXmenusItemMenuClickInvokesSelection(t *testing.T) {
 	engine := &xmenusEngine{menus: map[string][]xpi.PluginMenu{"item": xmenusPlugMenus(xmenusItem("插件甲", "n1"))}}
 	a := xmenusApp(t, engine)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
-	row := a.items[0]
+	row := a.sig().items.Peek()[0]
 	if err := tt.RightClick(row.Title); err != nil {
 		t.Fatal(err)
 	}
-	a.settle()
+	wp4aSettle(a)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.RightClick(row.Title); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if !tt.HasText("插件甲") {
 		t.Fatalf("菜单里没有插件项：%v", tt.Texts())
@@ -297,7 +314,7 @@ func TestXmenusItemMenuClickInvokesSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.settle()
+	wp4aSettle(a)
 	tt.Frame()
 	got := engine.invocations()
 	if len(got) != 1 {
@@ -317,7 +334,7 @@ func TestXmenusBarRebuildsOnlyOnChange(t *testing.T) {
 	a.refreshPluginBar()
 	a.refreshPluginBar()
 	xmenusWaitCalls(t, engine, len(xpiBarTargets))
-	a.settle()
+	wp4aSettle(a)
 	first := a.menuBar
 	if first == nil {
 		t.Fatal("菜单栏没有重建")
@@ -336,14 +353,14 @@ func TestXmenusBarRebuildsOnlyOnChange(t *testing.T) {
 	}
 	a.refreshPluginBar()
 	xmenusWaitCalls(t, engine, 2*len(xpiBarTargets))
-	a.settle()
+	wp4aSettle(a)
 	if a.menuBar != first {
 		t.Fatal("没有变化却重建了菜单栏")
 	}
 	engine.setMenus(map[string][]xpi.PluginMenu{"file": xmenusPlugMenus(xmenusItem("另一个", "f2"))})
 	a.refreshPluginBar()
 	xmenusWaitCalls(t, engine, 3*len(xpiBarTargets))
-	a.settle()
+	wp4aSettle(a)
 	if a.menuBar == first {
 		t.Fatal("插件菜单变了却没有重建菜单栏")
 	}
@@ -351,9 +368,9 @@ func TestXmenusBarRebuildsOnlyOnChange(t *testing.T) {
 
 func TestXmenusNilManagerSkips(t *testing.T) {
 	a := testApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
-	if err := tt.RightClick(a.items[0].Title); err != nil {
+	if err := tt.RightClick(a.sig().items.Peek()[0].Title); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -390,13 +407,18 @@ func TestXmenusItemMenuFromPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitPluginState(t, a, xpiStateRunning)
-	addBook(t, a, "插件菜单的书", "艾柯", "1999")
-	tt := ui.NewTester(a.view, 1240, 780)
+	putBook(t, a, "插件菜单的书", "艾柯", "1999")
+	tt := newV1Tester(t, func() { a.bindKeyShortcuts(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
 	if err := tt.RightClick("插件菜单的书"); err != nil {
 		t.Fatal(err)
 	}
-	a.settle()
+	wp4aSettle(a)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.RightClick("插件菜单的书"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if !tt.HasText("插件记一") {
 		t.Fatalf("菜单里没有插件项：%v", tt.Texts())

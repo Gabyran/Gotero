@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/xpi"
 )
@@ -24,34 +25,38 @@ type xpiInfoState struct {
 	rows    map[int64][]xpi.InfoRow
 	loading map[int64]bool
 	gen     map[int64]int
-	edits   map[string]*string
+	edits   map[string]*ui.Signal[string]
 	base    map[string]string
 	refs    map[string]xpiInfoRef
 	saving  map[string]bool
 	focus   string
+	rev     *ui.Signal[int]
 }
 
-func (s *xpiInfoState) ready() {
-	if s.rows == nil {
-		s.rows = map[int64][]xpi.InfoRow{}
+func (st *xpiInfoState) ready() {
+	if st.rows == nil {
+		st.rows = map[int64][]xpi.InfoRow{}
 	}
-	if s.loading == nil {
-		s.loading = map[int64]bool{}
+	if st.loading == nil {
+		st.loading = map[int64]bool{}
 	}
-	if s.gen == nil {
-		s.gen = map[int64]int{}
+	if st.gen == nil {
+		st.gen = map[int64]int{}
 	}
-	if s.edits == nil {
-		s.edits = map[string]*string{}
+	if st.edits == nil {
+		st.edits = map[string]*ui.Signal[string]{}
 	}
-	if s.base == nil {
-		s.base = map[string]string{}
+	if st.base == nil {
+		st.base = map[string]string{}
 	}
-	if s.refs == nil {
-		s.refs = map[string]xpiInfoRef{}
+	if st.refs == nil {
+		st.refs = map[string]xpiInfoRef{}
 	}
-	if s.saving == nil {
-		s.saving = map[string]bool{}
+	if st.saving == nil {
+		st.saving = map[string]bool{}
+	}
+	if st.rev == nil {
+		st.rev = ui.NewSignal(0)
 	}
 }
 
@@ -71,89 +76,90 @@ type xpiInfoView struct {
 	edit bool
 }
 
-func (a *App) pluginInfoRows(c *ui.Context, t *ui.Theme) {
-	if a.xpi == nil || a.detail == nil || a.detail.ID == 0 {
+func (a *App) pluginInfoRows(_ *ui.Theme) {
+	if a.xpi == nil {
 		return
 	}
 	a.xpiInfo.ready()
-	itemID := a.detail.ID
-	rows, ok := a.xpiInfo.rows[itemID]
-	if !ok {
-		a.fetchPluginInfo(itemID)
-		a.flushPluginInfoFocus(nil)
-		return
-	}
-	rows = xpiInfoSorted(rows)
-	editable := a.canEdit()
-	var list []xpiInfoView
-	for _, r := range rows {
-		edit := r.Editable && editable
-		if !edit && r.Value == "" {
-			continue
+	st := &a.xpiInfo
+	ui.Dynamic(func() {
+		st.rev.Get()
+		d := a.sig().detail.Get()
+		if d == nil || d.ID == 0 {
+			return
 		}
-		list = append(list, xpiInfoView{row: r, key: xpiInfoKey(r.PluginID, r.RowID, itemID), edit: edit})
-	}
-	a.syncPluginInfoDrafts(itemID, rows)
-	seen := make(map[string]bool, len(list))
-	if len(list) > 0 {
-		ui.Grid(c).ColumnTracks(ui.Fixed(infoLabelColWidth()), ui.Fr(1)).GapX(10).GapY(5).Margin(5, 0, 0, 0).Children(func() {
+		itemID := d.ID
+		rows, ok := st.rows[itemID]
+		if !ok {
+			a.fetchPluginInfo(itemID)
+			return
+		}
+		rows = xpiInfoSorted(rows)
+		editable := a.canEdit()
+		var list []xpiInfoView
+		for _, r := range rows {
+			edit := r.Editable && editable
+			if !edit && r.Value == "" {
+				continue
+			}
+			list = append(list, xpiInfoView{row: r, key: xpiInfoKey(r.PluginID, r.RowID, itemID), edit: edit})
+		}
+		if len(list) == 0 {
+			return
+		}
+		ui.Box().Style(
+			s.Columns(s.Tracks(s.Fixed(infoLabelColWidth()), s.Fr(1))),
+			s.GapX(10), s.GapY(5), s.Margin(5, 0, 0, 0),
+		).Children(func() {
 			for _, v := range list {
 				label := v.row.Label
 				if label == "" {
 					label = v.row.RowID
 				}
-				ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.End).JustifySelf(ui.End)
+				ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
 				if !v.edit {
-					tx := ui.Text(c, v.row.Value).FontSize(12.5).Selectable()
+					tx := ui.Text(v.row.Value).Selectable().Style(s.FontSize(12.5))
 					if !v.row.Multiline {
-						tx.SingleLine()
+						tx.Style(s.SingleLine(true))
 					}
 					continue
 				}
-				a.pluginInfoInput(c, t, v.key, v.row, label, seen)
+				a.pluginInfoInput(v.key, v.row, label)
 			}
 		})
-	}
-	a.flushPluginInfoFocus(seen)
+	})
 }
 
-func (a *App) flushPluginInfoFocus(seen map[string]bool) {
+func (a *App) pluginInfoInput(key string, row xpi.InfoRow, label string) {
 	st := &a.xpiInfo
-	if st.focus == "" || seen[st.focus] {
-		return
-	}
-	a.pluginInfoCommit(st.focus)
-}
-
-func (a *App) pluginInfoInput(c *ui.Context, t *ui.Theme, key string, row xpi.InfoRow, label string, seen map[string]bool) {
-	st := &a.xpiInfo
-	p := st.edits[key]
-	if p == nil {
-		v := row.Value
-		p = &v
-		st.edits[key] = p
+	sig := st.edits[key]
+	if sig == nil {
+		sig = ui.NewSignal(row.Value)
+		st.edits[key] = sig
 		st.base[key] = row.Value
 	}
+	st.refs[key] = xpiInfoRef{itemID: st.refs[key].itemID, row: row}
 	var in ui.Element
 	if row.Multiline {
-		in = ui.TextAreaBase(c.Key("xpirow:"+key), p).Lines(1, 14)
+		in = ui.TextAreaBase(sig).Lines(1, 14).Element
 	} else {
-		in = ui.TextInputBase(c.Key("xpirow:"+key), p)
+		in = ui.TextInputBase(sig).OnSubmit(func() {
+			a.pluginInfoCommit(key)
+		}).Element
 	}
-	in.Grow(1).Shrink(1).MinWidth(0).Padding(2, 5).Radius(4).Background(t.Background).Border(1, t.Accent).
-		FontSize(12.5).Label(label)
-	if in.Focused() {
-		st.focus = key
-		seen[key] = true
-		return
-	}
-	if in.Submitted() {
-		a.pluginInfoCommit(key)
-		return
-	}
-	if st.focus == key && !st.saving[key] {
-		a.pluginInfoCommit(key)
-	}
+	in.Style(
+		s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(2, 5), s.Radius(4),
+		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
+		s.FontSize(12.5),
+	).Label(label).OnFocus(func(focused bool) {
+		if focused {
+			st.focus = key
+			return
+		}
+		if st.focus == key && !st.saving[key] {
+			a.pluginInfoCommit(key)
+		}
+	})
 }
 
 func (a *App) syncPluginInfoDrafts(itemID int64, rows []xpi.InfoRow) {
@@ -164,12 +170,18 @@ func (a *App) syncPluginInfoDrafts(itemID int64, rows []xpi.InfoRow) {
 		}
 		key := xpiInfoKey(r.PluginID, r.RowID, itemID)
 		st.refs[key] = xpiInfoRef{itemID: itemID, row: r}
-		p := st.edits[key]
-		if p == nil || st.focus == key || st.saving[key] {
+		sig := st.edits[key]
+		if sig == nil {
+			sig = ui.NewSignal(r.Value)
+			st.edits[key] = sig
+			st.base[key] = r.Value
 			continue
 		}
-		if *p == st.base[key] && *p != r.Value {
-			*p = r.Value
+		if st.focus == key || st.saving[key] {
+			continue
+		}
+		if sig.Peek() == st.base[key] && sig.Peek() != r.Value {
+			sig.Set(r.Value)
 			st.base[key] = r.Value
 		}
 	}
@@ -181,14 +193,14 @@ func (a *App) pluginInfoCommit(key string) {
 		return
 	}
 	ref, ok := st.refs[key]
-	p := st.edits[key]
-	if !ok || p == nil {
+	sig := st.edits[key]
+	if !ok || sig == nil {
 		return
 	}
 	if st.focus == key {
 		st.focus = ""
 	}
-	val := *p
+	val := sig.Peek()
 	base := st.base[key]
 	if val == base {
 		return
@@ -207,7 +219,7 @@ func (a *App) pluginInfoCommit(key string) {
 			delete(st.saving, key)
 			if err != nil {
 				if cur := st.edits[key]; cur != nil {
-					*cur = base
+					cur.Set(base)
 				}
 				st.base[key] = base
 				a.setStatus("插件保存失败：" + err.Error())
@@ -241,6 +253,7 @@ func (a *App) fetchPluginInfo(itemID int64) {
 			}
 			delete(st.loading, itemID)
 			st.rows[itemID] = rows
+			a.syncPluginInfoDrafts(itemID, rows)
 			a.repaintPluginInfo()
 		})
 	})
@@ -287,7 +300,6 @@ func (a *App) dropPluginInfoEdits(itemID int64, all bool) {
 }
 
 func (a *App) repaintPluginInfo() {
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.xpiInfo.ready()
+	bumpRev(a.xpiInfo.rev)
 }

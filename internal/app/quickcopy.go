@@ -5,10 +5,59 @@ import (
 	"errors"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
 )
+
+func tryCurrentUI() (c *ui.Context) {
+	defer func() {
+		if recover() != nil {
+			c = nil
+		}
+	}()
+	return ui.Current()
+}
+
+func (a *App) currentClipContext() *ui.Context {
+	if c := tryCurrentUI(); c != nil {
+		return c
+	}
+	return a.expMD.clipCtx
+}
+
+func (a *App) wp2bQuickCopyFormat(ctx context.Context) quickCopyFormat {
+	f := a.quickCopyFormat(ctx)
+	if f.locale != "" || f.style != "" || f.translator != "" {
+		return f
+	}
+	if a.st == nil {
+		return f
+	}
+	f.locale = a.st.Pref(prefQuickCopyLang, "zh-CN")
+	if raw := a.st.Pref(prefQuickCopy, ""); raw != "" {
+		if p, err := cite.ParseQuickCopyFormat(raw); err == nil {
+			switch p.Mode {
+			case "bibliography":
+				f.style, f.html = p.ID, p.ContentType == "html"
+			case "export":
+				f.translator = p.ID
+			}
+		}
+	}
+	if f.translator != "" {
+		return f
+	}
+	if f.style == "" {
+		f.style = a.st.Pref("cite.style", "")
+	}
+	if f.style == "" {
+		if styles, err := cite.NewStyleManager(a.st).List(ctx); err == nil && len(styles) > 0 {
+			f.style = styles[0].ID
+		}
+	}
+	return f
+}
 
 func (a *App) quickCopy(citation bool) {
 	ids := a.quickCopyIDs()
@@ -16,11 +65,12 @@ func (a *App) quickCopy(citation bool) {
 		a.setStatus("先选一条条目")
 		return
 	}
-	f := a.quickCopyFormat(context.Background())
+	f := a.wp2bQuickCopyFormat(context.Background())
 	if f.translator != "" && citation {
 		a.setStatus("当前格式是导出格式，不能复制引注")
 		return
 	}
+	uiCtx := a.currentClipContext()
 	a.setStatus("正在复制…")
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -36,7 +86,10 @@ func (a *App) quickCopy(citation bool) {
 			a.setStatus("引文出错：" + err.Error())
 			return
 		}
-		if err := a.writeClipboard(*content); err != nil {
+		if a.imp.clip == nil && uiCtx != nil {
+			data := clipboardTransferData(*content)
+			uiCtx.Post(func() { uiCtx.Clipboard().SetData(data) })
+		} else if err := a.writeClipboard(*content); err != nil {
 			a.setStatus("剪贴板出错：" + err.Error())
 			return
 		}
@@ -46,24 +99,24 @@ func (a *App) quickCopy(citation bool) {
 		} else if f.translator != "" {
 			label = "已复制导出文本："
 		}
-		a.setStatus(label + truncate(content.Text, 80))
+		a.setStatus(label + wp2bTruncate(content.Text, 80))
 	})
 }
 
 func (a *App) quickCopyIDs() []int64 {
-	if a.lib.chosen.Len() > 0 {
-		if ids := a.topIDs(a.chosenIDs()); len(ids) > 0 {
+	if a.wp2bChosenLen() > 0 {
+		if ids := a.wp2bTopIDs(a.wp2bChosenIDs()); len(ids) > 0 {
 			return ids
 		}
 	}
-	if a.detail != nil && a.detail.ID != 0 {
-		return []int64{a.detail.ID}
+	if d := a.sig().detail.Peek(); d != nil && d.ID != 0 {
+		return []int64{d.ID}
 	}
 	return nil
 }
 
 func (a *App) copyContent(ctx context.Context, ids []int64, citation bool) (*cite.Content, error) {
-	if f := a.quickCopyFormat(ctx); f.translator != "" {
+	if f := a.wp2bQuickCopyFormat(ctx); f.translator != "" {
 		if citation {
 			return nil, errors.New("当前格式是导出格式，不能复制引注")
 		}
@@ -97,7 +150,7 @@ func (a *App) copyItems(ctx context.Context, ids []int64) ([]map[string]any, err
 		case "note", "attachment":
 			continue
 		}
-		data, err := a.itemJSON(ctx, item.Library.ID, item)
+		data, err := a.wp2bItemJSON(ctx, item.Library.ID, item)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +160,7 @@ func (a *App) copyItems(ctx context.Context, ids []int64) ([]map[string]any, err
 }
 
 func (a *App) quickCopyContent(ctx context.Context, svc *cite.Service, items []map[string]any, citation bool) (*cite.Content, error) {
-	f := a.quickCopyFormat(ctx)
+	f := a.wp2bQuickCopyFormat(ctx)
 	styleID := f.style
 	if styleID == "" {
 		var err error
@@ -136,13 +189,31 @@ func (a *App) quickCopyContent(ctx context.Context, svc *cite.Service, items []m
 	return content, nil
 }
 
-func (a *App) writeClipboard(c cite.Content) error {
-	if a.imp.clip != nil {
-		return a.imp.clip(c)
-	}
+func clipboardTransferData(c cite.Content) transfer.Data {
 	reps := []transfer.Representation{transfer.Bytes(transfer.Text, []byte(c.Text))}
 	if c.HTML != "" {
 		reps = append(reps, transfer.Bytes(transfer.HTML, []byte(c.HTML)))
 	}
-	return mygo.Clipboard.Write(transfer.New(transfer.NewItem(reps...)))
+	return transfer.New(transfer.NewItem(reps...))
+}
+
+func (a *App) writeClipboard(c cite.Content) error {
+	if a.imp.clip != nil {
+		return a.imp.clip(c)
+	}
+	data := clipboardTransferData(c)
+	if ctx := tryCurrentUI(); ctx != nil {
+		ctx.Clipboard().SetData(data)
+		return nil
+	}
+	if u := a.expMD.clipCtx; u != nil {
+		u.Post(func() { u.Clipboard().SetData(data) })
+		return nil
+	}
+	a.onUI(func() {
+		if ctx := tryCurrentUI(); ctx != nil {
+			ctx.Clipboard().SetData(data)
+		}
+	})
+	return nil
 }

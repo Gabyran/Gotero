@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -22,7 +23,7 @@ func TestSettingsCardsAppearanceLayoutAndControls(t *testing.T) {
 	}
 	a.set.pane = paneAppearance
 
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -82,13 +83,13 @@ func TestSettingsCardsAppearanceLayoutAndControls(t *testing.T) {
 		t.Fatalf("click density 宽松: %v", err)
 	}
 	tt.Frame()
+
 	if got := a.st.Pref(prefUIDensity, ""); got != densityRoomy {
 		t.Fatalf("density pref = %q, want %q", got, densityRoomy)
 	}
 
-	// Scroll down to interact with quick-action checkboxes.
-	tt.Scroll(420, 420, 0, 400)
-	settle(tt, 2)
+	tt.Scroll(ui.Point{X: 420, Y: 420}, 0, 400)
+	st2cSettle(tt, 2)
 	if _, ok := tt.AccessByRole(ui.RoleCheckBox, "复制引用"); !ok {
 		t.Fatalf("expected RoleCheckBox for 复制引用")
 	}
@@ -109,7 +110,7 @@ func TestSettingsCardsAppearanceEnUSNoHan(t *testing.T) {
 	_ = a.st.SetPref(prefUILanguage, i18n.EnUS)
 	a.set.pane = paneAppearance
 
-	tt := ui.NewTester(a.settingsView, 760, 760)
+	tt := newV1Tester(t, a.settingsView, 760, 760)
 	tt.Frame()
 	for _, s := range tt.Texts() {
 		for _, r := range s {
@@ -124,7 +125,7 @@ func TestWP11Screenshots(t *testing.T) {
 	if os.Getenv("GOTERO_WP11_SHOTS") == "" {
 		t.Skip("set GOTERO_WP11_SHOTS=1 to write WP-11 verification screenshots")
 	}
-	outDir := uxShotsOutDir(t)
+	outDir := filepath.Join("..", "..", "screenshots")
 
 	a := prefsTestApp(t)
 	if err := a.installBundledStyles(); err != nil {
@@ -133,20 +134,18 @@ func TestWP11Screenshots(t *testing.T) {
 	a.loadStyles()
 	a.set.pane = paneAppearance
 
-	tt := uxNewTester(a.settingsView, 760, 560)
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp11-appearance-light.png")
+	tt := newV1Tester(t, a.settingsView, 760, 560)
+	tt.SetScale(2)
+	st2cShot(t, tt, outDir, "wp11-appearance-light.png")
 
-	tt.Scroll(420, 420, 0, 260)
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp11-appearance-light-low.png")
+	low := ui.Point{X: 420, Y: 420}
+	tt.Scroll(low, 0, 260)
+	st2cShot(t, tt, outDir, "wp11-appearance-light-low.png")
 
-	tt.Scroll(420, 420, 0, -260)
+	tt.Scroll(low, 0, -260)
 	tt.SetDark(true)
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp11-appearance-dark.png")
+	st2cShot(t, tt, outDir, "wp11-appearance-dark.png")
 
-	tt.Scroll(420, 420, 0, 260)
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp11-appearance-dark-low.png")
+	tt.Scroll(low, 0, 260)
+	st2cShot(t, tt, outDir, "wp11-appearance-dark-low.png")
 }

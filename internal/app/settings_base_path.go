@@ -9,8 +9,9 @@ import (
 )
 
 func (a *App) askBasePathChange(dir string) {
+	sg := a.setSig()
 	if basePathWithinDataDir(dir, a.dir) {
-		a.set.baseDirErr = true
+		sg.baseDirErr.Set(true)
 		return
 	}
 	plan, err := a.st.PlanBaseAttachmentPathChange(dir)
@@ -22,7 +23,8 @@ func (a *App) askBasePathChange(dir string) {
 	a.set.baseClear = false
 	a.set.baseToRel = len(plan.ToRelative)
 	a.set.baseToAbs = len(plan.ToAbsolute)
-	a.set.baseAsk = true
+	bumpRev(sg.base)
+	sg.baseAsk.Set(true)
 }
 
 func (a *App) askClearBasePath() {
@@ -31,11 +33,13 @@ func (a *App) askClearBasePath() {
 		a.setStatus(err.Error())
 		return
 	}
+	sg := a.setSig()
 	a.set.baseNew = ""
 	a.set.baseClear = true
 	a.set.baseToRel = 0
 	a.set.baseToAbs = len(plan.ToAbsolute)
-	a.set.baseAsk = true
+	bumpRev(sg.base)
+	sg.baseAsk.Set(true)
 }
 
 func (a *App) applyBasePathChange() {
@@ -49,25 +53,23 @@ func (a *App) applyBasePathChange() {
 		a.setStatus(err.Error())
 	}
 	a.set.baseCount = -1
+	bumpRev(a.setSig().base)
 }
 
-func (a *App) settingsBasePathDialogs(c *ui.Context) {
-	if a.set.baseDirErr {
-		marginAlert(c, &a.set.baseDirErr, "错误", basePathWithinDataDirPrompt, "确定")
+func (a *App) settingsBasePathDialogs() {
+	sg := a.setSig()
+	marginAlert(sg.baseDirErr, "错误", basePathWithinDataDirPrompt, ui.AlertButton{Label: "确定"})
+	prompt := func() (string, string, string) {
+		return basePathPrompt(a.set.baseClear, a.set.baseToRel, a.set.baseToAbs)
 	}
-	if !a.set.baseAsk {
-		return
-	}
-	title, msg, button := basePathPrompt(a.set.baseClear, a.set.baseToRel, a.set.baseToAbs)
-	if marginAlert(c, &a.set.baseAsk, title, msg, "取消", button) == 1 {
-		a.applyBasePathChange()
-	}
-	if !a.set.baseAsk {
-		a.set.baseNew = ""
-		a.set.baseClear = false
-		a.set.baseToRel = 0
-		a.set.baseToAbs = 0
-	}
+	ui.DynamicOn(func() bool { sg.base.Get(); return a.set.baseClear }, func(clear bool) {
+		_, _, button := basePathPrompt(clear, 0, 0)
+		marginAlertWith(sg.baseAsk,
+			func() string { title, _, _ := prompt(); return title },
+			func() string { _, msg, _ := prompt(); return msg },
+			ui.AlertButton{Label: "取消"},
+			ui.AlertButton{Label: button, OnClick: a.applyBasePathChange})
+	})
 }
 
 const basePathWithinDataDirPrompt = "不能将链接附件基础目录设在 gotero 数据目录内。"

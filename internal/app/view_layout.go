@@ -4,8 +4,10 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -37,12 +39,10 @@ type layoutState struct {
 	item         bool
 	tags         bool
 	stacked      bool
-	splitSeen    float32
 	splitWritten float32
-	stackSeen    float32
 	stackWritten float32
-	sideSeen     float32
 	sideWritten  float32
+	saving       map[string]*time.Timer
 }
 
 func (a *App) loadLayout() {
@@ -52,13 +52,18 @@ func (a *App) loadLayout() {
 	a.layout.stacked = strings.TrimSpace(a.st.Pref(prefLayoutMode, layoutStandard)) == layoutStacked
 	splitPct = a.splitPrefPct(prefSplitPct, splitPct)
 	splitStackedPct = a.splitPrefPct(prefSplitStackedPct, splitStackedPct)
-	if a.sideW <= 0 {
-		a.sideW = sidebarDefaultW
+	lv, side := a.lv(), a.sig().sideW
+	lv.split.Set(splitPct)
+	lv.splitStacked.Set(splitStackedPct)
+	w := side.Peek()
+	if w <= 0 {
+		w = sidebarDefaultW
 	}
-	a.sideW = a.sidebarPrefWidth(a.sideW)
-	a.layout.splitSeen, a.layout.splitWritten = splitPct, splitPct
-	a.layout.stackSeen, a.layout.stackWritten = splitStackedPct, splitStackedPct
-	a.layout.sideSeen, a.layout.sideWritten = a.sideW, a.sideW
+	w = a.sidebarPrefWidth(w)
+	side.Set(w)
+	a.layout.splitWritten = splitPct
+	a.layout.stackWritten = splitStackedPct
+	a.layout.sideWritten = w
 }
 
 func (a *App) sidebarPrefWidth(fallback float32) float32 {
@@ -89,27 +94,49 @@ func splitPrefValue(v float32) string {
 	return strconv.FormatFloat(math.Round(float64(v)*10)/10, 'f', -1, 32)
 }
 
+const splitPrefDelay = 400 * time.Millisecond
+
 func (a *App) trackSplitPrefs() {
-	a.trackSplitPref(prefSplitPct, &splitPct, &a.layout.splitSeen, &a.layout.splitWritten)
-	a.trackSplitPref(prefSplitStackedPct, &splitStackedPct, &a.layout.stackSeen, &a.layout.stackWritten)
-	a.trackSplitPref(prefSidebarWidth, &a.sideW, &a.layout.sideSeen, &a.layout.sideWritten)
+	lv := a.lv()
+	a.trackSplitPref(prefSplitPct, lv.split, &a.layout.splitWritten)
+	a.trackSplitPref(prefSplitStackedPct, lv.splitStacked, &a.layout.stackWritten)
+	a.trackSplitPref(prefSidebarWidth, a.sig().sideW, &a.layout.sideWritten)
 }
 
-func (a *App) trackSplitPref(key string, v, seen, written *float32) {
-	cur := *v
-	if cur <= 0 {
-		return
-	}
-	if *seen == 0 || *written == 0 {
-		*seen, *written = cur, cur
-		return
-	}
-	if cur == *written {
-		*seen = cur
-		return
-	}
-	if cur != *seen {
-		*seen = cur
+func (a *App) trackSplitPref(key string, v *ui.Signal[float32], written *float32) {
+	ui.Watch(v.Get, func(cur, _ float32) {
+		switch key {
+		case prefSplitPct:
+			splitPct = cur
+		case prefSplitStackedPct:
+			splitStackedPct = cur
+		}
+		if cur <= 0 || cur == *written {
+			return
+		}
+		if *written == 0 {
+			*written = cur
+			return
+		}
+		if a.win == nil {
+			a.saveSplitPref(key, v, written)
+			return
+		}
+		if a.layout.saving == nil {
+			a.layout.saving = map[string]*time.Timer{}
+		}
+		if t := a.layout.saving[key]; t != nil {
+			t.Stop()
+		}
+		a.layout.saving[key] = time.AfterFunc(splitPrefDelay, func() {
+			a.onUI(func() { a.saveSplitPref(key, v, written) })
+		})
+	})
+}
+
+func (a *App) saveSplitPref(key string, v *ui.Signal[float32], written *float32) {
+	cur := v.Peek()
+	if cur <= 0 || cur == *written {
 		return
 	}
 	*written = cur
@@ -140,13 +167,13 @@ func (a *App) setLayoutStacked(on bool) {
 	if err := a.st.SetPref(prefLayoutMode, mode); err != nil {
 		a.logf("layout pref: %v", err)
 	}
-	a.invalidate()
+	a.refreshMain()
 }
 
 func (a *App) toggleCollectionsPane() {
 	a.layout.collections = !a.layout.collections
 	a.saveLayoutPref(prefLayoutCollections, a.layout.collections)
-	a.invalidate()
+	a.refreshMain()
 	a.viewMenuChanged()
 }
 
@@ -156,14 +183,14 @@ func (a *App) toggleItemPane() {
 		a.flushNote()
 	}
 	a.saveLayoutPref(prefLayoutItem, a.layout.item)
-	a.invalidate()
+	a.refreshMain()
 	a.viewMenuChanged()
 }
 
 func (a *App) toggleTagSelector() {
 	a.layout.tags = !a.layout.tags
 	a.saveLayoutPref(prefLayoutTags, a.layout.tags)
-	a.invalidate()
+	a.refreshMain()
 	a.viewMenuChanged()
 }
 

@@ -18,8 +18,8 @@ func menuAccelerator(items []*mygo.MenuItem, label string) string {
 
 func TestFindKeyInLibrary(t *testing.T) {
 	a, _ := searchApp(t)
-	tt := ui.NewTester(a.view, 1240, 800)
-	a.srch.text = "Geografía"
+	tt := newV1Tester(t, a.mainTestView, 1240, 800)
+	a.setQuickText("Geografía")
 	tt.Frame()
 	if tt.Focused("快速搜索") {
 		t.Fatal("⌘F 之前快速搜索框已有焦点")
@@ -41,7 +41,7 @@ func TestFindKeyInLibrary(t *testing.T) {
 func TestAdvancedSearchKeyInLibrary(t *testing.T) {
 	a, _ := searchApp(t)
 	a.srch.adv.conds = []advCond{{cond: "creator", op: "is", val: "x"}, {cond: "tag", op: "is", val: "y"}}
-	tt := ui.NewTester(a.view, 1240, 800)
+	tt := newV1Tester(t, a.view, 1240, 800)
 	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	tt.Frame()
@@ -58,7 +58,7 @@ func TestAdvancedSearchKeyInLibrary(t *testing.T) {
 
 func TestFindKeyInReaderTab(t *testing.T) {
 	a, ids := tabsApp(t, 1)
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	tt.Frame()
 	a.openTab(ids[0])
 	settle(tt, 10)

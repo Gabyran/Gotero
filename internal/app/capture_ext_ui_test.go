@@ -1,15 +1,12 @@
 package app
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"image/png"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 	"unicode"
@@ -32,7 +29,7 @@ func TestCaptureExtUIPaneCardRowsAndSwitch(t *testing.T) {
 	t.Cleanup(a.stopCaptureServer)
 
 	a.set.pane = paneCapture
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -73,6 +70,7 @@ func TestCaptureExtUIPaneCardRowsAndSwitch(t *testing.T) {
 	// Trigger live pairing request -> inline 4-digit code box inside Step 3, approve transitions to connected state.
 	baseURL := "http://" + a.captureServer().Addr()
 	pairID, code := startPairingHTTP(t, baseURL, "Chrome 抓取助手", "Chrome")
+	drainAppUIQueue(a)
 	tt.Frame()
 
 	if !tt.HasText("Chrome 抓取助手 想连接") {
@@ -143,8 +141,9 @@ func TestCaptureExtUIPortConflictAndEnUS(t *testing.T) {
 	})
 	t.Cleanup(a.stopCaptureServer)
 
+	drainAppUIQueue(a)
 	a.set.pane = paneCapture
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 	if !tt.HasText(fmt.Sprintf("端口 %d 冲突", connector.CaptureDefaultPort)) {
 		t.Fatalf("missing port conflict text: %v", tt.Texts())
@@ -159,7 +158,8 @@ func TestCaptureExtUIPortConflictAndEnUS(t *testing.T) {
 	})
 	t.Cleanup(aEn.stopCaptureServer)
 	aEn.set.pane = paneCapture
-	ttEn := ui.NewTester(aEn.settingsView, 760, 560)
+	drainAppUIQueue(aEn)
+	ttEn := newV1Tester(t, aEn.settingsView, 760, 560)
 	ttEn.Frame()
 	for _, s := range ttEn.Texts() {
 		for _, r := range s {
@@ -181,6 +181,7 @@ func TestCaptureExtUIPortConflictAndEnUS(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = aEn.st.SetPref(prefCapturePairedClients, string(pairedRaw))
+	aEn.captureChanged()
 	ttEn.Frame()
 	for _, s := range ttEn.Texts() {
 		for _, r := range s {
@@ -202,25 +203,10 @@ func TestCaptureExtUIScreenshots(t *testing.T) {
 	i18n.SetLocale(i18n.ZhCN)
 
 	outDir := filepath.Join("..", "..", "screenshots")
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
 
 	writePNG := func(tt *ui.Tester, dark bool, name string) {
 		tt.SetDark(dark)
-		tt.Frame()
-		tt.Frame()
-		img := tt.Image()
-		if img == nil {
-			t.Fatalf("nil image for %s", name)
-		}
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, img); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(outDir, name), buf.Bytes(), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		st2cShot(t, tt, outDir, name)
 	}
 
 	// Connected state screenshots (light & dark).
@@ -254,7 +240,7 @@ func TestCaptureExtUIScreenshots(t *testing.T) {
 	_ = a.st.SetPref(prefCapturePairedClients, string(pairedRaw))
 	a.set.pane = paneCapture
 
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.SetScale(2)
 	writePNG(tt, false, "wp7-capture-light.png")
 	writePNG(tt, true, "wp7-capture-dark.png")
@@ -280,11 +266,9 @@ func TestCaptureExtUIScreenshots(t *testing.T) {
 	_, _ = startPairingHTTP(t, "http://"+aSetup.captureServer().Addr(), "Chrome", "Chrome")
 	aSetup.set.pane = paneCapture
 
-	ttSetup := ui.NewTester(aSetup.settingsView, 760, 560)
+	drainAppUIQueue(aSetup)
+	ttSetup := newV1Tester(t, aSetup.settingsView, 760, 560)
 	ttSetup.SetScale(2)
 	writePNG(ttSetup, false, "wp7-capture-setup-light.png")
 	writePNG(ttSetup, true, "wp7-capture-setup-dark.png")
 }
-
-// Unused helper check to ensure strings import stays valid across builds.
-var _ = strings.TrimSpace

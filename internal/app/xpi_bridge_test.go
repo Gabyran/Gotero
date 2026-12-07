@@ -2,16 +2,37 @@ package app
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 )
 
-func xbridgeWaitText(t *testing.T, tt *ui.Tester, want string) bool {
+func wp4aSettle(a *App) {
+	for {
+		if wg := reflect.ValueOf(&a.imp.wg).Elem().FieldByName("WaitGroup"); wg.IsValid() {
+			wg.Addr().MethodByName("Wait").Call(nil)
+		} else {
+			a.imp.wg.Wait()
+		}
+		a.imp.mu.Lock()
+		q := a.imp.queue
+		a.imp.queue = nil
+		a.imp.mu.Unlock()
+		if len(q) == 0 {
+			return
+		}
+		for _, fn := range q {
+			fn()
+		}
+	}
+}
+
+func xbridgeWaitText(t *testing.T, a *App, tt interface{ Frame(); HasText(string) bool }, want string) bool {
 	t.Helper()
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 20; i++ {
+		drainV1UI(a)
 		tt.Frame()
 		if tt.HasText(want) {
 			return true
@@ -41,7 +62,7 @@ func xbridgeWaitSelection(t *testing.T, a *App) bool {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		a.settle()
+		wp4aSettle(a)
 		if a.xpiBridge.selTries > 0 {
 			return true
 		}
@@ -56,11 +77,11 @@ func TestXBridgeConfirmBlocksUntilAnswered(t *testing.T) {
 	if hook == nil {
 		t.Fatal("xpi bridge ui 没接上")
 	}
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.xpiFrame(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
 	got := make(chan bool, 1)
 	go func() { got <- hook.Confirm("测试插件", "删除条目", "确定要删除这个条目吗") }()
-	if !xbridgeWaitText(t, tt, "确定要删除这个条目吗") {
+	if !xbridgeWaitText(t, a, tt, "确定要删除这个条目吗") {
 		t.Fatalf("对话框没出现：%v", tt.Texts())
 	}
 	select {
@@ -110,7 +131,7 @@ func TestXBridgeStopReleasesWaiters(t *testing.T) {
 func TestXBridgePromptReturnsValue(t *testing.T) {
 	a := xpiTestApp(t)
 	hook := a.xpiBridge.ui
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.xpiFrame(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
 	type answer struct {
 		value string
@@ -121,7 +142,7 @@ func TestXBridgePromptReturnsValue(t *testing.T) {
 		value, ok := hook.Prompt("测试插件", "", "标题留空用插件名", "初值")
 		got <- answer{value, ok}
 	}()
-	if !xbridgeWaitText(t, tt, "标题留空用插件名") {
+	if !xbridgeWaitText(t, a, tt, "标题留空用插件名") {
 		t.Fatalf("Prompt 没出现：%v", tt.Texts())
 	}
 	if !tt.HasText("测试插件") {
@@ -143,7 +164,7 @@ func TestXBridgePromptReturnsValue(t *testing.T) {
 
 func TestXBridgeSelectionSkippedWhenSignatureStable(t *testing.T) {
 	a := xpiTestApp(t)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.xpiFrame(); a.mainTestView() }, 1240, 780)
 	tt.Frame()
 	if !xbridgeWaitSelection(t, a) {
 		t.Fatal("选中项没同步过去")
@@ -158,9 +179,9 @@ func TestXBridgeSelectionSkippedWhenSignatureStable(t *testing.T) {
 	sent := a.xpiBridge.selTries
 	tt.Frame()
 	time.Sleep(200 * time.Millisecond)
-	a.settle()
+	wp4aSettle(a)
 	tt.Frame()
-	a.settle()
+	wp4aSettle(a)
 	if a.xpiBridge.selTries != sent {
 		t.Fatalf("签名没变却又发了一次：%d -> %d", sent, a.xpiBridge.selTries)
 	}
@@ -170,9 +191,10 @@ func TestXBridgeSelectionFollowsChosenItems(t *testing.T) {
 	a := xpiTestApp(t)
 	first := xbridgeAddBook(t, a, "第一位")
 	second := xbridgeAddBook(t, a, "第二位")
-	a.lib.chosen.Add(first)
-	a.lib.chosen.Add(second)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, func() { a.xpiFrame(); a.mainTestView() }, 1240, 780)
+	tt.Frame()
+	a.lv().chosen.Add(first)
+	a.lv().chosen.Add(second)
 	tt.Frame()
 	if !xbridgeWaitSelection(t, a) {
 		t.Fatal("多选没同步过去")
@@ -237,7 +259,7 @@ func TestXBridgeCollectionEventsClassify(t *testing.T) {
 
 func xbridgeAddBook(t *testing.T, a *App, title string) int64 {
 	t.Helper()
-	item := addBook(t, a, title, "Autor", "2001")
+	item := putBook(t, a, title, "Autor", "2001")
 	id, err := a.st.ItemIDByKey(1, item.Key)
 	if err != nil {
 		t.Fatal(err)

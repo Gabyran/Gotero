@@ -1,9 +1,9 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
@@ -15,8 +15,11 @@ type backlinksState struct {
 }
 
 func (a *App) loadBacklinks(id int64) {
+	es := a.ed.sig()
 	if a.st == nil || id == 0 {
-		a.bl = backlinksState{}
+		a.bl.id = 0
+		a.bl.refs = nil
+		bumpRev(es.blRev)
 		return
 	}
 	if a.bl.id == id {
@@ -24,52 +27,60 @@ func (a *App) loadBacklinks(id int64) {
 	}
 	refs, err := a.st.Backlinks(id)
 	if err != nil {
-		a.bl = backlinksState{id: id}
+		a.bl.id = id
+		a.bl.refs = nil
+		bumpRev(es.blRev)
 		return
 	}
-	a.bl = backlinksState{id: id, refs: refs}
+	a.bl.id = id
+	a.bl.refs = refs
+	bumpRev(es.blRev)
 }
 
-func (a *App) backlinksSection(c *ui.Context, t *ui.Theme) {
-	if a.detail == nil {
-		return
+func (a *App) backlinksSection(t *ui.Theme) {
+	es := a.ed.sig()
+	refsFn := func() []store.NoteRef {
+		es.blRev.Get()
+		d := a.sig().detail.Get()
+		if d == nil || a.bl.id != d.ID {
+			return nil
+		}
+		return a.bl.refs
 	}
-	refs := a.bl.refs
-	if a.bl.id != a.detail.ID || len(refs) == 0 {
-		return
-	}
-	a.section(c, secBacklinks, tr("被谁引用"), len(refs), func() {
-		for _, r := range refs {
-			title := strings.TrimSpace(r.Title)
-			if title == "" {
-				title = tr("笔记")
+	ui.Show(func() bool { return len(refsFn()) > 0 }, func() {
+		ui.DynamicOn(func() int { return len(refsFn()) }, func(n int) {
+			if n == 0 {
+				return
 			}
-			row := ui.ButtonBase(c.Key("backlink"+fmt.Sprint(r.ID))).Padding(4, 6).Radius(5).Gap(7).AlignItems(ui.Start).Label(title)
-			hovered := row.Hovered()
-			if hovered {
-				row.Background(t.SurfaceHover)
-			}
-			hoverFade(row, hovered)
-			row.Children(func() {
-				ui.Icon(c, icons.Get("link")).FontSize(13).TextColor(t.TextMuted).Margin(1, 0, 0, 0)
-				ui.Column(c).Grow(1).Shrink(1).Gap(1).Children(func() {
-					ui.Text(c, title).FontSize(12.5).SingleLine()
-					if r.ParentTitle != "" {
-						ui.Text(c, "来自 "+r.ParentTitle).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+			a.section(secBacklinks, tr("被谁引用"), n, func() {
+				ui.For(refsFn, func(r store.NoteRef) int64 { return r.ID }, func(r store.NoteRef) {
+					title := strings.TrimSpace(r.Title)
+					if title == "" {
+						title = tr("笔记")
 					}
+					ui.ButtonBase().
+						Style(s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Start), hoverFade(s.Background(s.Palette.SurfaceHover))).
+						Label(title).
+						OnClick(func() { a.openBacklink(r.ID) }).
+						Children(func() {
+							ui.Icon(icons.Get("link")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Margin(1, 0, 0, 0))
+							ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+								ui.Text(title).Style(s.FontSize(12.5), s.SingleLine(true))
+								if r.ParentTitle != "" {
+									ui.Text("来自 "+r.ParentTitle).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+								}
+							})
+						})
 				})
 			})
-			if row.Clicked() {
-				a.openBacklink(r.ID)
-			}
-		}
+		})
 	})
 }
 
 func (a *App) openBacklink(id int64) {
 	a.flushNote()
 	if k, ok := a.kid[id]; ok && k.Parent != 0 {
-		a.rows.Open.Add(k.Parent)
+		a.focusKid = id
 		a.openChildNote(id)
 		return
 	}

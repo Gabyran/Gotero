@@ -1,0 +1,143 @@
+package app
+
+import (
+	"testing"
+)
+
+func TestRowDensityThreeSteps(t *testing.T) {
+	f := newLibFixture(t)
+	if got := f.a.rowDensity(); got != densityComfortable {
+		t.Fatalf("default density %q", got)
+	}
+	if f.a.viewSpacing() != viewSpacingWide {
+		t.Fatalf("standard spacing %v", f.a.viewSpacing())
+	}
+	f.a.setRowDensity(densityCompact)
+	if f.a.viewSpacing() != viewSpacingCompact {
+		t.Fatalf("compact spacing %v", f.a.viewSpacing())
+	}
+	f.a.setRowDensity(densityRoomy)
+	if f.a.viewSpacing() != viewSpacingRoomy {
+		t.Fatalf("roomy spacing %v", f.a.viewSpacing())
+	}
+	if got := f.a.st.Pref(prefUIDensity, ""); got != densityRoomy {
+		t.Fatalf("pref %q", got)
+	}
+	f.reopen()
+	if got := f.a.rowDensity(); got != densityRoomy {
+		t.Fatalf("density after reopen %q", got)
+	}
+	f.a.setRowDensity("enorme")
+	if got := f.a.rowDensity(); got != densityRoomy {
+		t.Fatalf("bogus density accepted: %q", got)
+	}
+}
+
+func TestFontSizePrefPersists(t *testing.T) {
+	f := newLibFixture(t)
+	f.a.setFontSize("1.23")
+	if got := f.a.vopts.fontSize; got != "1.23" {
+		t.Fatalf("font size %q", got)
+	}
+	f.reopen()
+	if got := f.a.vopts.fontSize; got != "1.23" {
+		t.Fatalf("font size after reopen %q", got)
+	}
+	f.a.setFontSize("9")
+	if got := f.a.vopts.fontSize; got != "1.23" {
+		t.Fatalf("bogus font size accepted: %q", got)
+	}
+}
+
+func TestQuickActionsDefaults(t *testing.T) {
+	f := newLibFixture(t)
+	keys := f.a.quickActionEnabled()
+	if len(keys) != len(quickActionDefs) {
+		t.Fatalf("default quick actions %v", keys)
+	}
+	for _, d := range quickActionDefs {
+		if !f.a.quickActionOn(d.Key) {
+			t.Fatalf("%q off by default", d.Key)
+		}
+	}
+}
+
+func TestQuickActionsToggleAndPersist(t *testing.T) {
+	f := newLibFixture(t)
+	f.a.setQuickAction("cite", false)
+	if f.a.quickActionOn("cite") {
+		t.Fatal("cite still on")
+	}
+	if !f.a.quickActionOn("graph") {
+		t.Fatal("graph turned off")
+	}
+	if got := f.a.st.Pref(prefQuickActions, ""); got != "open,reveal,tag,collection,graph,online" {
+		t.Fatalf("pref %q", got)
+	}
+	f.reopen()
+	if f.a.quickActionOn("cite") {
+		t.Fatal("cite on after reopen")
+	}
+	for _, d := range quickActionDefs {
+		f.a.setQuickAction(d.Key, false)
+	}
+	if got := f.a.quickActionEnabled(); len(got) != 0 {
+		t.Fatalf("all off gave %v", got)
+	}
+	if got := f.a.st.Pref(prefQuickActions, ""); got != quickActionsNone {
+		t.Fatalf("all off pref %q", got)
+	}
+	f.reopen()
+	if got := f.a.quickActionEnabled(); len(got) != 0 {
+		t.Fatalf("all off after reopen gave %v", got)
+	}
+	f.a.setQuickAction("bogus", true)
+	if got := f.a.st.Pref(prefQuickActions, ""); got != quickActionsNone {
+		t.Fatalf("bogus key written: %q", got)
+	}
+}
+
+func TestQuickActionsBadPrefFallsBack(t *testing.T) {
+	f := newLibFixture(t)
+	if err := f.a.st.SetPref(prefQuickActions, "nada,otro"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.a.quickActionEnabled(); len(got) != len(quickActionDefs) {
+		t.Fatalf("bad pref gave %v", got)
+	}
+}
+
+func TestQuickActionRowShown(t *testing.T) {
+	f := newLibFixture(t)
+	f.click("Arco de la niebla")
+	f.tt.Frame()
+	for _, d := range quickActionDefs {
+		if d.Key == "online" {
+			if f.tt.HasText(d.Label) {
+				t.Fatalf("online shown without a link: %v", f.tt.Texts())
+			}
+			continue
+		}
+		if !f.tt.HasText(d.Label) {
+			t.Fatalf("missing %q: %v", d.Label, f.tt.Texts())
+		}
+	}
+	f.a.setQuickAction("cite", false)
+	f.tt.Frame()
+	if f.tt.HasText("复制引用") {
+		t.Fatalf("hidden quick action still shown: %v", f.tt.Texts())
+	}
+}
+
+func TestQuickActionRowRunsGraph(t *testing.T) {
+	f := newLibFixture(t)
+	f.click("Arco de la niebla")
+	f.tt.Frame()
+	if err := f.tt.Click("查看关系图谱"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Frame()
+	if !f.a.graph.open || f.a.graph.root != f.item["ITEMAAAA"] {
+		t.Fatalf("graph from the quick action: %+v", f.a.graph)
+	}
+}

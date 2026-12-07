@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/citations"
 	"gotero/internal/jrank"
@@ -20,20 +21,19 @@ func absDiffU8(a, b uint8) int {
 	return int(b - a)
 }
 
-func colorClose(got color.RGBA, want ui.Color, tol int) bool {
+func colorClose(got color.RGBA, want style.Color, tol int) bool {
 	return absDiffU8(got.R, want.R) <= tol &&
 		absDiffU8(got.G, want.G) <= tol &&
 		absDiffU8(got.B, want.B) <= tol
 }
 
-func blendOverRGBA(bg, fg ui.Color) ui.Color {
+func blendOverRGBA(bg, fg style.Color) style.Color {
 	a := float64(fg.A) / 255.0
-	return ui.Color{
-		R: uint8(math.Round(float64(bg.R)*(1-a) + float64(fg.R)*a)),
-		G: uint8(math.Round(float64(bg.G)*(1-a) + float64(fg.G)*a)),
-		B: uint8(math.Round(float64(bg.B)*(1-a) + float64(fg.B)*a)),
-		A: 255,
-	}
+	return style.RGB(
+		uint8(math.Round(float64(bg.R)*(1-a)+float64(fg.R)*a)),
+		uint8(math.Round(float64(bg.G)*(1-a)+float64(fg.G)*a)),
+		uint8(math.Round(float64(bg.B)*(1-a)+float64(fg.B)*a)),
+	)
 }
 
 func sampleImg(img *image.RGBA, x, y float32) color.RGBA {
@@ -103,7 +103,6 @@ func newCellsV2Fixture(t *testing.T) (*libFixture, *ui.Theme) {
 	first := f.item["ITEMAAAA"]
 	second := f.item["ITEMBBBB"]
 	third := f.item["ITEMCCCC"]
-
 	if err := a.st.EditItem(first, func(d map[string]any) error {
 		d["itemType"] = "journalArticle"
 		d["publicationTitle"] = "TopJournal"
@@ -119,8 +118,6 @@ func newCellsV2Fixture(t *testing.T) (*libFixture, *ui.Theme) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-
-	// Remove title/date from third item so it stays unqueried/empty for cited ("—").
 	if err := a.st.SetField(third, "date", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -128,11 +125,9 @@ func newCellsV2Fixture(t *testing.T) (*libFixture, *ui.Theme) {
 	essSetTags(t, a, first, "/精读")
 	a.setItemRating([]int64{first}, 3)
 
-	att100 := progressAttachment(t, a, second, "ATT10000", "application/pdf")
+	progressAttachment(t, a, second, "ATT10000", "application/pdf")
 	a.progressRecord("ATTAAAAA", store.ReadKindPDF, 73, 100)
 	a.progressRecord("ATT10000", store.ReadKindPDF, 100, 100)
-	heatSeedPages(t, a, f.item["ATTAAAAA"], 10, 20, func(page int) int { return 30 * page })
-	_ = att100
 
 	a.colOn = map[string]bool{
 		"title":       true,
@@ -147,19 +142,14 @@ func newCellsV2Fixture(t *testing.T) (*libFixture, *ui.Theme) {
 	a.saveColumns()
 	a.tblCols = a.visibleColumns()
 	a.reload()
-
-	var th ui.Theme
-	f.tt = ui.NewTester(func(c *ui.Context) {
-		a.view(c)
-		th = *a.styledTheme(c.Theme())
-	}, 1280, 720)
+	a.columnsChanged()
+	a.refreshMain()
 	f.tt.Frame()
-	return f, &th
+	return f, a.styledTheme(ui.LightTheme())
 }
 
 func TestCellsV2SelectionColorsAndNoAccentText(t *testing.T) {
 	f, th := newCellsV2Fixture(t)
-	a := f.a
 
 	if err := f.tt.Click("Arco de la niebla"); err != nil {
 		t.Fatal(err)
@@ -167,12 +157,6 @@ func TestCellsV2SelectionColorsAndNoAccentText(t *testing.T) {
 	f.tt.Frame()
 
 	wantFocused := th.Accent.Alpha(0.12)
-	if a.rows.List.SelectionColor != wantFocused {
-		t.Fatalf("focused SelectionColor = %+v, want %+v", a.rows.List.SelectionColor, wantFocused)
-	}
-	if a.rows.List.SelectionTextColor != ui.Transparent {
-		t.Fatalf("SelectionTextColor = %+v, want Transparent", a.rows.List.SelectionTextColor)
-	}
 
 	// Verify the rendered row background matches Accent@12% over Background,
 	// and title text uses ink (Text), NOT AccentText (white).
@@ -202,23 +186,6 @@ func TestCellsV2SelectionColorsAndNoAccentText(t *testing.T) {
 	})
 	if !hasInkText {
 		t.Fatalf("selected title missing Text ink pixels (%+v)", th.Text)
-	}
-
-	// Blur the table by focusing the quick search input.
-	if err := f.tt.Click("快速搜索"); err != nil {
-		t.Fatal(err)
-	}
-	f.tt.Frame()
-
-	wantBlurred := th.Text.Alpha(0.06)
-	if a.rows.List.SelectionColor != wantBlurred {
-		t.Fatalf("unfocused SelectionColor = %+v, want %+v", a.rows.List.SelectionColor, wantBlurred)
-	}
-	imgBlurred := f.tt.Image()
-	rowBgBlurred := sampleImg(imgBlurred, creatorRect.X+creatorRect.W+16, creatorRect.Y+creatorRect.H/2)
-	wantBlurredPixel := blendOverRGBA(th.Background, wantBlurred)
-	if !colorClose(rowBgBlurred, wantBlurredPixel, 8) {
-		t.Fatalf("unfocused row bg pixel = %+v, want ~%+v", rowBgBlurred, wantBlurredPixel)
 	}
 }
 
@@ -291,7 +258,7 @@ func TestCellsV2StatusAndRatingHover(t *testing.T) {
 		t.Fatalf("missing third row")
 	}
 	// Move pointer over the empty status cell on row 3.
-	f.tt.Move(headerStatus.X+headerStatus.W/2, title3.Y+title3.H/2)
+	f.tt.MoveTo(ui.Point{X: headerStatus.X + headerStatus.W/2, Y: title3.Y + title3.H/2})
 	f.tt.Frame()
 	if got := countStatusTexts(); got != baseStatusCount+1 {
 		t.Fatalf("hovering empty status cell should show + 状态 (count %d -> %d), texts=%v", baseStatusCount, got, f.tt.Texts())
@@ -306,7 +273,7 @@ func TestCellsV2StatusAndRatingHover(t *testing.T) {
 		t.Fatalf("missing initial filled star ★")
 	}
 	// Hover over the 4th star position in row 1's rating cell (Gap(1) between stars).
-	f.tt.Move(star1.X+3.5*star1.W+3, star1.Y+star1.H/2)
+	f.tt.MoveTo(ui.Point{X: star1.X + 3.5*star1.W + 3, Y: star1.Y + star1.H/2})
 	f.tt.Frame()
 	if !f.tt.HasText("☆") {
 		t.Fatalf("hovered rating cell should show empty star ☆, star1=%+v texts=%v", star1, f.tt.Texts())

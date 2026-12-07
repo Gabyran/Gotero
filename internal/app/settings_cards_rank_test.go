@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode"
@@ -10,14 +11,33 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/jrank"
+	"gotero/internal/store"
 )
+
+type st2cRankCache struct{}
+
+func (st2cRankCache) LoadJournalRanks() ([]store.JournalRankRow, error) { return nil, nil }
+func (st2cRankCache) SaveJournalRank(store.JournalRankRow) error        { return nil }
+
+type st2cRankLookup struct{}
+
+func (st2cRankLookup) Lookup(context.Context, string, string) (jrank.Rank, bool, error) {
+	return jrank.Rank{}, false, nil
+}
+func (st2cRankLookup) Verify(context.Context, string) error { return nil }
+
+type st2cRankFree struct{}
+
+func (st2cRankFree) Lookup(context.Context, string, string) (jrank.Free, bool, error) {
+	return jrank.Free{}, false, nil
+}
 
 func rankSettingsApp(t *testing.T, withKey bool) *App {
 	t.Helper()
-	a := layoutApp(t)
-	a.jrank = jrank.NewService(&rankStubCache{}, rankStubLookup{}, nil)
+	a := st2cApp(t)
+	a.jrank = jrank.NewService(st2cRankCache{}, st2cRankLookup{}, nil)
 	t.Cleanup(a.jrank.Close)
-	a.jrank.SetFreeClient(freeStub{})
+	a.jrank.SetFreeClient(st2cRankFree{})
 	if withKey {
 		if err := a.st.SetPref(prefJRankKey, "es_secret_test_token"); err != nil {
 			t.Fatal(err)
@@ -34,7 +54,7 @@ func rankSettingsApp(t *testing.T, withKey bool) *App {
 
 func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 	a := rankSettingsApp(t, true)
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -102,7 +122,7 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 	}
 
 	// Scroll down inside the 760x560 window to test lower switches ("自动").
-	tt.Scroll(460, 300, 0, 260)
+	tt.Scroll(ui.Point{X: 460, Y: 300}, 0, 500)
 	tt.Frame()
 
 	// Click auto-write Extra label to toggle switch and persist pref.
@@ -120,7 +140,7 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 
 func TestSettingsCardsRankKeyEditor(t *testing.T) {
 	a := rankSettingsApp(t, true)
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
 	// Secret key must never be printed in visible text.
@@ -155,7 +175,7 @@ func TestSettingsCardsRankKeyEditor(t *testing.T) {
 
 func TestSettingsCardsRankFieldChipsAndActions(t *testing.T) {
 	a := rankSettingsApp(t, true)
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
 	defaultSel := a.jrankSelection()
@@ -208,7 +228,7 @@ func TestSettingsCardsRankEnUS(t *testing.T) {
 	i18n.SetLocale(i18n.EnUS)
 
 	a := rankSettingsApp(t, true)
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
 	for _, want := range []string{"Journal Rank", "Data Sources", "Displayed Metrics", "Domestic", "International", "Business", "Custom", "Batch Update"} {
@@ -244,15 +264,15 @@ func TestSettingsCardsRankBatchStates(t *testing.T) {
 	gate := make(chan struct{})
 	t.Cleanup(func() { close(gate) })
 
-	a := layoutApp(t)
-	a.jrank = jrank.NewService(&rankStubCache{}, rankBlockingLookup{gate: gate}, nil)
+	a := st2cApp(t)
+	a.jrank = jrank.NewService(st2cRankCache{}, rankBlockingLookup{gate: gate}, nil)
 	t.Cleanup(a.jrank.Close)
 	a.jrank.SetKey("stub")
 	a.jrank.StartBatch([]jrank.Venue{{Name: "Alpha"}, {Name: "Beta"}})
 	defer a.jrank.DiscardBatch()
 
 	a.set.pane = paneRank
-	tt := ui.NewTester(a.settingsView, 760, 1200)
+	tt := newV1Tester(t, a.settingsView, 760, 1200)
 	tt.Frame()
 
 	for _, want := range []string{"正在更新：", "停下来", "查过的期刊会记住 180 天"} {
@@ -274,14 +294,13 @@ func TestWP13Screenshots(t *testing.T) {
 	if os.Getenv("GOTERO_WP13_SHOTS") == "" {
 		t.Skip("set GOTERO_WP13_SHOTS=1 to write WP-13 verification screenshots")
 	}
-	outDir := uxShotsOutDir(t)
+	outDir := filepath.Join("..", "..", "screenshots")
 
 	a := rankSettingsApp(t, true)
-	tt := uxNewTester(a.settingsView, 760, 560)
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp13-rank-light.png")
+	tt := newV1Tester(t, a.settingsView, 760, 560)
+	tt.SetScale(2)
+	st2cShot(t, tt, outDir, "wp13-rank-light.png")
 
 	tt.SetDark(true)
-	settle(tt, 2)
-	uxWriteShot(t, tt, outDir, "wp13-rank-dark.png")
+	st2cShot(t, tt, outDir, "wp13-rank-dark.png")
 }

@@ -42,7 +42,7 @@ func newDataDirTest(t *testing.T) *dataDirTest {
 		return nil
 	}
 	d.app.set.relaunchApp = func() { d.relaunch++ }
-	d.tt = ui.NewTester(d.app.settingsView, 760, 560)
+	d.tt = newV1Tester(t, d.app.settingsView, 760, 560)
 	d.tt.Frame()
 	return d
 }
@@ -98,8 +98,8 @@ func TestSettingsDataDirEmptyAsksToMigrate(t *testing.T) {
 	if d.relaunch != 0 {
 		t.Fatalf("relaunch called %d times after 稍后重启", d.relaunch)
 	}
-	if d.app.set.dataDirPending != empty {
-		t.Fatalf("pending data directory %q, want %q", d.app.set.dataDirPending, empty)
+	if got := d.app.setSig().dataDirPending.Peek(); got != empty {
+		t.Fatalf("pending data directory %q, want %q", got, empty)
 	}
 	if !d.tt.HasText("重启 gotero 后会把数据目录复制到 " + empty) {
 		t.Fatalf("pending migration not shown: %v", d.tt.Texts())
@@ -128,7 +128,7 @@ func TestSettingsDataDirNonEmptyWarns(t *testing.T) {
 
 func TestSettingsGeneralShowsStorageLocationAndCanCancelPending(t *testing.T) {
 	d := newDataDirTest(t)
-	d.app.set.pane = paneGeneral
+	d.app.selectSettingsEntry(settingsNavEntry{pane: paneGeneral})
 	d.tt.Frame()
 
 	if !d.tt.HasText("存储位置") || !d.tt.HasText("数据目录") {

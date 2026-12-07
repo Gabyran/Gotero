@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -189,12 +190,10 @@ func (a *App) xpiMenuNodes(m *ui.Menu, nodes []xpi.MenuNode, pluginID string, se
 				a.xpiMenuNodes(s, kids, pluginID, sel, run)
 			})
 		default:
-			it := m.Item(n.Label).Disabled(n.Disabled).Checked(n.Checked)
-			if !it.Chosen() {
-				continue
-			}
 			pid, nid := pluginID, n.ID
-			run(func() { a.xpiMenuInvoke(pid, nid, sel) })
+			m.Item(n.Label).Disabled(n.Disabled).Checked(n.Checked).OnClick(func() {
+				run(func() { a.xpiMenuInvoke(pid, nid, sel) })
+			})
 		}
 	}
 }
@@ -239,6 +238,7 @@ func (a *App) xpiReaderAtt(r *nativeReader) int64 {
 	}
 	return 0
 }
+
 func (a *App) pluginBarItems(target string) []*mygo.MenuItem {
 	if a.xpi == nil {
 		return nil
@@ -344,11 +344,16 @@ func (a *App) xpiBarApply(got map[string][]xpi.PluginMenu, sel xpi.Selection) {
 	}
 	st.mu.Unlock()
 	if changed {
-		a.menu()
+		if runtime.GOOS != "darwin" || a.menuOS != "" || len(a.helpMenuItems()) >= 2 {
+			a.menu()
+		}
 	}
 }
 
 func xpiSameMenus(x, y []xpi.PluginMenu) bool {
+	if len(x) == 0 && len(y) == 0 {
+		return true
+	}
 	one, err := json.Marshal(x)
 	if err != nil {
 		return false
@@ -365,8 +370,9 @@ func (a *App) xpiBarSelection() xpi.Selection {
 	if ids := a.chosenIDs(); len(ids) > 0 {
 		sel.ItemIDs = ids
 	}
-	if a.cur.kind == "coll" {
-		sel.CollectionID = a.cur.id
+	cur := a.sig().cur.Peek()
+	if cur.kind == "coll" {
+		sel.CollectionID = cur.id
 	}
 	if tab := a.tabs().cur; tab != nil {
 		sel.ReaderItemID = tab.att

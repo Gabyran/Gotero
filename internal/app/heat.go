@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -45,6 +46,16 @@ type heatWrite struct {
 }
 
 type heatState struct {
+	once          sync.Once
+	rev           *ui.Signal[int]
+	openIDSig     *ui.Signal[int64]
+	enabledSig    *ui.Signal[bool]
+	colorDraftSig *ui.Signal[string]
+	colorErrSig   *ui.Signal[string]
+	strengthSig   *ui.Signal[int]
+	migrateMsgSig *ui.Signal[string]
+	wakeFn        func()
+
 	loaded bool
 	on     bool
 
@@ -80,8 +91,21 @@ type heatState struct {
 	openID  int64
 }
 
+func (h *heatState) init() {
+	h.once.Do(func() {
+		h.rev = ui.NewSignal(0)
+		h.openIDSig = ui.NewSignal(h.openID)
+		h.enabledSig = ui.NewSignal(true)
+		h.colorDraftSig = ui.NewSignal(h.colorDraft)
+		h.colorErrSig = ui.NewSignal(h.colorErr)
+		h.strengthSig = ui.NewSignal(heatStrengthDefault)
+		h.migrateMsgSig = ui.NewSignal(h.migrateMsg)
+	})
+}
+
 func (a *App) heatUse() *heatState {
 	h := &a.heat
+	h.init()
 	if h.byRow == nil {
 		h.byRow = map[int64]store.ReadTimeHeat{}
 	}
@@ -107,7 +131,7 @@ func (a *App) heatEnabled() bool {
 	if a.st == nil {
 		return false
 	}
-	h := &a.heat
+	h := a.heatUse()
 	if !h.loaded {
 		h.loaded = true
 		h.on = a.st.PrefBool(prefHeatOn, true)
@@ -119,12 +143,13 @@ func (a *App) setHeatEnabled(on bool) {
 	if a.st == nil {
 		return
 	}
-	a.heat.loaded, a.heat.on = true, on
-	a.setBoolPref(prefHeatOn, on)
+	h := a.heatUse()
+	h.loaded, h.on = true, on
+	_ = a.st.SetPref(prefHeatOn, strconv.FormatBool(on))
 	if !on {
 		a.heatLeave()
 	}
-	a.invalidate()
+	bumpRev(h.rev)
 }
 
 func heatSoftMax(h store.ReadTimeHeat) float64 {
@@ -184,6 +209,7 @@ func (a *App) loadHeat(rows []store.Row) {
 	byAtt := make(map[int64]store.ReadTimeHeat, len(ids))
 	if len(ids) == 0 {
 		h.byRow, h.byAtt = byRow, byAtt
+		bumpRev(h.rev)
 		return
 	}
 	recs, err := a.st.ReadTimeBatch(ids, heatBuckets)
@@ -203,6 +229,7 @@ func (a *App) loadHeat(rows []store.Row) {
 		byRow[owner] = r
 	}
 	h.byRow, h.byAtt = byRow, byAtt
+	bumpRev(h.rev)
 }
 
 func heatFromDetail(id int64, d store.ReadTimeDetail, buckets int) store.ReadTimeHeat {
@@ -409,15 +436,22 @@ func (a *App) heatKeyID(libID int, key string) int64 {
 	return id
 }
 
-func (a *App) heatTouch(ev ui.InputEvent) {
-	if ev.Kind == ui.InputPointerMove {
-		return
-	}
-	at := ev.Time
+func (a *App) heatTouchAt(at time.Time) {
 	if at.IsZero() {
 		at = time.Now()
 	}
-	a.heatUse().act = at
+	h := a.heatUse()
+	h.act = at
+	if h.wakeFn != nil {
+		h.wakeFn()
+	}
+}
+
+func (a *App) heatTouch(ev ui.InputEvent) {
+	if ev.Kind == 0 {
+		return
+	}
+	a.heatTouchAt(time.Now())
 }
 
 func (a *App) heatEnter(now time.Time, p heatPos) {
@@ -466,23 +500,72 @@ func (a *App) heatAdvance(now time.Time, counting bool) {
 	h.pend += secs
 }
 
-func (a *App) heatTick(c *ui.Context, p heatPos) {
-	if a.st == nil || p.key == "" || p.item == 0 {
-		return
+func (a *App) heatTrack(posFn func() (heatPos, bool), wake ...*ui.Signal[int]) {
+	c := ui.Current()
+	h := a.heatUse()
+	active := c.WindowActive()
+	hidden := c.WindowHidden()
+	var cancel func()
+	var schedule func()
+	var run func(allowCount bool)
+	run = func(allowCount bool) {
+		if a.st == nil {
+			return
+		}
+		p, ok := posFn()
+		if !ok || p.key == "" || p.item == 0 {
+			return
+		}
+		now := c.Now()
+		a.heatEnter(now, p)
+		eligible := a.heatEnabled() && active.Peek() && !hidden.Peek() &&
+			now.Sub(h.act) < heatIdleWindow && h.stay < heatStayLimit
+		a.heatAdvance(now, allowCount && eligible)
+		if h.pend >= heatSaveSeconds {
+			a.heatFlush()
+		}
+		if eligible {
+			schedule()
+		} else if cancel != nil {
+			cancel()
+			cancel = nil
+		}
 	}
-	now := c.Now()
-	a.heatEnter(now, p)
-	h := &a.heat
-	counting := a.heatEnabled() && c.WindowActive() && !c.WindowHidden() &&
-		now.Sub(h.act) < heatIdleWindow && h.stay < heatStayLimit
-	a.heatAdvance(now, counting)
-	if h.pend >= heatSaveSeconds {
-		a.heatFlush()
+	schedule = func() {
+		if cancel != nil {
+			cancel()
+		}
+		cancel = c.After(heatTickEvery, func() { run(true) })
 	}
-	if !counting {
-		return
-	}
-	c.After(heatTickEvery)
+	h.wakeFn = func() { run(false) }
+
+	ui.Watch(func() int {
+		v := 0
+		if a.heatEnabled() && active.Get() && !hidden.Get() {
+			v = 1
+		}
+		for _, w := range wake {
+			v += w.Get() * 2
+		}
+		return v
+	}, func(v, prev int) {
+		if v&1 == 1 {
+			if prev&1 == 0 {
+				run(false)
+			} else {
+				run(true)
+			}
+		} else {
+			run(false)
+		}
+	})
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		h.wakeFn = nil
+	})
 }
 
 func (a *App) heatFlush() {
@@ -516,13 +599,13 @@ func (a *App) heatFlush() {
 		a.heatRefresh(id)
 	}
 	if len(touched) > 0 {
-		a.invalidate()
+		bumpRev(h.rev)
 	}
 }
 
 func (a *App) heatLeave() {
 	a.heatFlush()
-	h := &a.heat
+	h := a.heatUse()
 	h.key, h.item, h.kind, h.unit, h.total, h.sig = "", 0, "", 0, 0, ""
 	h.last, h.act, h.stay = time.Time{}, time.Time{}, 0
 }
@@ -547,6 +630,7 @@ func (a *App) heatClear(ids []int64) {
 	h.byAtt = map[int64]store.ReadTimeHeat{}
 	h.byRow = map[int64]store.ReadTimeHeat{}
 	h.openID = 0
+	h.openIDSig.Set(0)
 	if h.item != 0 {
 		a.heatLeave()
 	}
@@ -574,6 +658,7 @@ func (a *App) heatClearAll() {
 	h.byAtt = map[int64]store.ReadTimeHeat{}
 	h.byRow = map[int64]store.ReadTimeHeat{}
 	h.openID = 0
+	h.openIDSig.Set(0)
 	a.heatLeave()
 	a.setStatus(fmt.Sprintf("已清除 %d 个条目的阅读时长", n))
 	a.heatReload()
@@ -583,42 +668,44 @@ func (a *App) heatImportLegacy() {
 	if a.st == nil {
 		return
 	}
+	h := a.heatUse()
 	rep, err := importer.ImportEtherealReadingData(a.st, "", "")
 	if err != nil {
-		a.heat.migrateMsg = err.Error()
-		a.invalidate()
+		h.migrateMsg = err.Error()
+		h.migrateMsgSig.Set(h.migrateMsg)
+		bumpRev(h.rev)
 		return
 	}
-	h := a.heatUse()
 	h.detail = map[int64]store.ReadTimeDetail{}
 	h.missing = map[int64]bool{}
 	h.book = map[int64]store.ReadTimeDetail{}
 	h.byAtt = map[int64]store.ReadTimeHeat{}
 	h.byRow = map[int64]store.ReadTimeHeat{}
 	a.backfillProgress()
-	a.refreshLibrary(a.selID)
+	a.refreshLibrary(a.sig().selID.Peek())
 	if rep.ReadTimeItems == 0 && rep.ProgressItems == 0 {
 		h.migrateMsg = "没有新的 Ethereal Style 阅读记录需要导入。"
 	} else {
 		h.migrateMsg = fmt.Sprintf("已导入 %d 条阅读热力图、%d 条阅读进度。", rep.ReadTimeItems, rep.ProgressItems)
 	}
-	a.invalidate()
+	h.migrateMsgSig.Set(h.migrateMsg)
+	bumpRev(h.rev)
 }
 
 func (a *App) heatReload() {
+	h := a.heatUse()
 	if a.st == nil || !a.heatEnabled() {
-		a.invalidate()
+		bumpRev(h.rev)
 		return
 	}
-	a.loadHeat(a.items)
-	a.invalidate()
+	a.loadHeat(a.sig().items.Peek())
 }
 
 func (a *App) heatMenuItems(b *itemMenuBuild, ids []int64) {
 	if len(ids) == 0 {
 		return
 	}
-	if b.Item("清除阅读时长").Chosen() {
-		a.afterBuild(func() { a.heatClear(ids) })
-	}
+	b.Item("清除阅读时长").OnClick(func() {
+		a.heatClear(ids)
+	})
 }

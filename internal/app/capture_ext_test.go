@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/webcapture"
@@ -28,6 +29,12 @@ func drainAppUIQueue(a *App) {
 			fn()
 		}
 	}
+}
+
+func captureTestPane(a *App) func() {
+	return a.wordDlgRoot(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12)).Children(a.captureExtPane)
+	})
 }
 
 func doCaptureJSON(t *testing.T, method, url, token string, body any) (int, []byte) {
@@ -103,7 +110,8 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	pairID, code := startPairingHTTP(t, baseURL, "Chrome 抓取助手", "Chrome")
 
 	// 2. Render native 4-digit pairing confirmation dialog and click "允许连接".
-	dlg := ui.NewTester(a.capturePairDialogView, 440, 320)
+	drainAppUIQueue(a)
+	dlg := newV1Tester(t, a.wordDlgRoot(a.capturePairDialogView), 440, 320)
 	dlg.Frame()
 	if !dlg.HasText(code) {
 		t.Fatalf("pairing dialog missing 4-digit code %q: %v", code, dlg.Texts())
@@ -167,14 +175,14 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	}
 	drainAppUIQueue(a)
 	foundCapture := false
-	for _, row := range a.items {
+	for _, row := range a.sig().items.Peek() {
 		if row.Title == "原生桌面网页抓取测试论文" {
 			foundCapture = true
 			break
 		}
 	}
 	if !foundCapture {
-		t.Fatalf("captured item not refreshed into App.items: %+v", a.items)
+		t.Fatalf("captured item not refreshed into App.items: %+v", a.sig().items.Peek())
 	}
 	if !strings.Contains(a.status, "原生桌面网页抓取测试论文") {
 		t.Fatalf("status bar not updated after capture: %q", a.status)
@@ -196,22 +204,18 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	}
 	drainAppUIQueue(a)
 	foundImport := false
-	for _, row := range a.items {
+	for _, row := range a.sig().items.Peek() {
 		if row.Title == "Pure Go Reference Management" {
 			foundImport = true
 			break
 		}
 	}
 	if !foundImport {
-		t.Fatalf("imported item not refreshed into App.items: %+v", a.items)
+		t.Fatalf("imported item not refreshed into App.items: %+v", a.sig().items.Peek())
 	}
 
 	// 7. Render captureExtPane, verify paired client & online status, then revoke via UI button.
-	pane := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() {
-			a.captureExtPane(c)
-		})
-	}, 720, 760)
+	pane := newV1Tester(t, captureTestPane(a), 720, 760)
 	pane.Frame()
 	if !pane.HasText(srv.Addr()) {
 		t.Fatalf("captureExtPane missing listen address %q: %v", srv.Addr(), pane.Texts())
@@ -255,7 +259,7 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	a.stopCaptureServer()
 
 	// Simulate reopening the app against the same SQLite store.
-	a2 := &App{dir: a.dir, st: a.st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1}
+	a2 := &App{dir: a.dir, st: a.st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1}
 	a2.startCaptureServerWith(captureServerOptions{
 		ephemeral: true,
 		capturer:  webcapture.New(nil),
@@ -278,7 +282,7 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 		t.Fatalf("persisted token2 after restart = %d, want 200", status)
 	}
 
-	pane2 := ui.NewTester(a2.captureExtPane, 720, 760)
+	pane2 := newV1Tester(t, captureTestPane(a2), 720, 760)
 	pane2.Frame()
 	if !pane2.HasText("Firefox 学术扩展") || !pane2.HasText("Firefox") {
 		t.Fatalf("reopened captureExtPane missing persisted client: %v", pane2.Texts())
@@ -296,7 +300,8 @@ func TestCaptureExtDialogReject(t *testing.T) {
 	baseURL := "http://" + a.captureServer().Addr()
 	pairID, code := startPairingHTTP(t, baseURL, "Edge 扩展", "Edge")
 
-	dlg := ui.NewTester(a.capturePairDialogView, 440, 320)
+	drainAppUIQueue(a)
+	dlg := newV1Tester(t, a.wordDlgRoot(a.capturePairDialogView), 440, 320)
 	dlg.Frame()
 	if !dlg.HasText(code) {
 		t.Fatalf("dialog missing code %q", code)
@@ -330,11 +335,8 @@ func TestCaptureExtPanePendingQuickActionsAndZoteroCompat(t *testing.T) {
 	baseURL := "http://" + a.captureServer().Addr()
 	pairID, code := startPairingHTTP(t, baseURL, "Safari 扩展", "Safari")
 
-	pane := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Padding(20).Gap(12).Children(func() {
-			a.captureExtPane(c)
-		})
-	}, 720, 760)
+	drainAppUIQueue(a)
+	pane := newV1Tester(t, captureTestPane(a), 720, 760)
 	pane.Frame()
 
 	if !pane.HasText("Safari 扩展 想连接") {
@@ -408,7 +410,8 @@ func TestCaptureExtPortConflict(t *testing.T) {
 	if snap.running || !snap.portConflict {
 		t.Fatalf("expected portConflict=true and running=false, got %+v", snap)
 	}
-	pane := ui.NewTester(a.captureExtPane, 720, 500)
+	drainAppUIQueue(a)
+	pane := newV1Tester(t, captureTestPane(a), 720, 500)
 	pane.Frame()
 	if !pane.HasText(fmt.Sprintf("端口 %d 冲突", connector.CaptureDefaultPort)) {
 		t.Fatalf("pane missing conflict message: %v", pane.Texts())

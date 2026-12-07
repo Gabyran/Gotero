@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/extbundle"
 	"gotero/internal/webcapture"
@@ -62,7 +63,23 @@ type captureStatusSnapshot struct {
 var (
 	captureExtMapMu sync.Mutex
 	captureExtMap   = map[*App]*captureExtState{}
+	captureRevMap   = map[*App]*ui.Signal[int]{}
 )
+
+func (a *App) captureRev() *ui.Signal[int] {
+	captureExtMapMu.Lock()
+	defer captureExtMapMu.Unlock()
+	rev := captureRevMap[a]
+	if rev == nil {
+		rev = ui.NewSignal(0)
+		captureRevMap[a] = rev
+	}
+	return rev
+}
+
+func (a *App) captureChanged() {
+	a.syncUI(func() { bumpRev(a.captureRev()) })
+}
 
 func (a *App) captureState() *captureExtState {
 	captureExtMapMu.Lock()
@@ -333,6 +350,7 @@ func (a *App) scheduleCaptureRefreshLocked(st *captureExtState) {
 			keep = a.itemIDByKey(key)
 		}
 		a.refreshLibrary(keep)
+		bumpRev(a.captureRev())
 		if count > 0 {
 			if count == 1 && title != "" {
 				a.setStatus(trf("已从浏览器扩展保存：%s", title))
@@ -414,16 +432,12 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 					cb(ch)
 				}
 				a.onUI(func() {
-					installWin := a.currentCaptureInstallWindow()
-					if installWin != nil {
-						installWin.Invalidate()
+					if installWin := a.currentCaptureInstallWindow(); installWin != nil {
 						installWin.Focus()
 					} else {
 						a.openCapturePairDialog(ch)
 					}
-					if a.settingsWin != nil {
-						a.settingsWin.Invalidate()
-					}
+					bumpRev(a.captureRev())
 				})
 			},
 			OnPairingEnd: func(pairID string, _ connector.PairingStatus) {
@@ -431,16 +445,8 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 				if st.activePair != nil && st.activePair.PairID == pairID {
 					st.activePair = nil
 				}
-				installWin := st.installWin
 				st.mu.Unlock()
-				a.onUI(func() {
-					if installWin != nil {
-						installWin.Invalidate()
-					}
-					if a.settingsWin != nil {
-						a.settingsWin.Invalidate()
-					}
-				})
+				a.onUI(func() { bumpRev(a.captureRev()) })
 			},
 		},
 	})
@@ -452,6 +458,7 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 		st.mu.Unlock()
 		log.Print(msg)
 		a.setStatus(msg)
+		a.onUI(func() { bumpRev(a.captureRev()) })
 		return
 	}
 
@@ -470,6 +477,7 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 		st.mu.Unlock()
 		log.Print(msg)
 		a.setStatus(msg)
+		a.onUI(func() { bumpRev(a.captureRev()) })
 		return
 	}
 
@@ -479,6 +487,7 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 	st.listenErr = ""
 	st.statusMsg = trf("已监听 http://%s", srv.Addr())
 	st.mu.Unlock()
+	a.onUI(func() { bumpRev(a.captureRev()) })
 }
 
 func (a *App) stopCaptureServer() {
@@ -540,6 +549,7 @@ func (a *App) approveCapturePairing(pairID string) {
 		st.mu.Lock()
 		st.pairErr = tr("确认配对失败：") + err.Error()
 		st.mu.Unlock()
+		a.captureChanged()
 		return
 	}
 	st.mu.Lock()
@@ -549,16 +559,10 @@ func (a *App) approveCapturePairing(pairID string) {
 	st.pairErr = ""
 	st.extMsg = trf("已配对：%s", client.Name)
 	win := st.pairWin
-	installWin := st.installWin
 	st.mu.Unlock()
 
 	a.setStatus(trf("已允许浏览器扩展连接：%s", client.Name))
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
-	if installWin != nil {
-		installWin.Invalidate()
-	}
+	a.captureChanged()
 	if win != nil {
 		win.Close()
 	}
@@ -575,6 +579,7 @@ func (a *App) rejectCapturePairing(pairID string) {
 	if err != nil && !errors.Is(err, connector.ErrPairingResolved) && !errors.Is(err, connector.ErrPairingNotFound) {
 		st.pairErr = tr("拒绝配对失败：") + err.Error()
 		st.mu.Unlock()
+		a.captureChanged()
 		return
 	}
 	if st.activePair != nil && st.activePair.PairID == pairID {
@@ -582,15 +587,9 @@ func (a *App) rejectCapturePairing(pairID string) {
 	}
 	st.pairErr = ""
 	win := st.pairWin
-	installWin := st.installWin
 	st.mu.Unlock()
 
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
-	if installWin != nil {
-		installWin.Invalidate()
-	}
+	a.captureChanged()
 	if win != nil {
 		win.Close()
 	}
@@ -611,7 +610,5 @@ func (a *App) revokeCaptureClient(clientID string) {
 		st.extMsg = tr("已断开该浏览器扩展连接")
 	}
 	st.mu.Unlock()
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
-	}
+	a.captureChanged()
 }

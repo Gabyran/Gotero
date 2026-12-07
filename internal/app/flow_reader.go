@@ -17,13 +17,90 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/net/html"
 	"gotero/internal/connector"
 	"gotero/internal/epub"
 	"gotero/internal/flowdoc"
+	"gotero/internal/icons"
 	"gotero/internal/reader"
 )
+
+type flowThemeDef struct {
+	id     string
+	label  string
+	bg, fg [3]uint8
+	dark   bool
+}
+
+var flowBuiltinThemes = []flowThemeDef{
+	{id: "", label: "原始", bg: [3]uint8{255, 255, 255}, fg: [3]uint8{0, 0, 0}},
+	{id: "snow", label: "雪色", bg: [3]uint8{0xEC, 0xEF, 0xF4}, fg: [3]uint8{0x3B, 0x42, 0x52}},
+	{id: "sepia", label: "棕褐", bg: [3]uint8{0xF4, 0xEC, 0xD8}, fg: [3]uint8{0x5B, 0x46, 0x36}},
+	{id: "dark", label: "深色", bg: [3]uint8{0x24, 0x27, 0x2D}, fg: [3]uint8{0xD9, 0xD7, 0xD1}, dark: true},
+	{id: "black", label: "黑色", bg: [3]uint8{0, 0, 0}, fg: [3]uint8{255, 255, 255}, dark: true},
+}
+
+func flowThemeLookup(id string) (flowThemeDef, bool) {
+	if len(readerThemeDefs) > 0 {
+		if def, ok := readerThemeLookup(id); ok {
+			bg := def.background()
+			return flowThemeDef{id: id, label: def.label, bg: [3]uint8{bg.R, bg.G, bg.B}, fg: def.fg}, true
+		}
+	}
+	for _, t := range flowBuiltinThemes {
+		if t.id == id {
+			return t, true
+		}
+	}
+	return flowThemeDef{}, false
+}
+
+func (t flowThemeDef) background() s.Color {
+	return s.RGB(t.bg[0], t.bg[1], t.bg[2])
+}
+
+func flowClampF(v, lo, hi float32) float32 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func flowClipText(str string, maxRunes int) string {
+	r := []rune(str)
+	if len(r) <= maxRunes || maxRunes <= 0 {
+		return str
+	}
+	return string(r[:maxRunes]) + "…"
+}
+
+func flowIsoNow() string {
+	return time.Now().UTC().Format(time.RFC3339)
+}
+
+func flowLumaColor(c s.Color) float32 {
+	return 0.299*float32(c.R) + 0.587*float32(c.G) + 0.114*float32(c.B)
+}
+
+func flowIconButton(icon, label string) ui.Element {
+	return ui.Button("").Label(label).Tooltip(label).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(16))
+	})
+}
+
+func flowFlatIcon(icon, label string) ui.Element {
+	return ui.ButtonBase().Style(
+		s.Padding(4), s.Radius(5),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(label).Tooltip(label).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+	})
+}
 
 type flowKind int
 
@@ -139,10 +216,10 @@ type flowReflow struct {
 }
 
 type flowExtras struct {
-	Toolbar    func(c *ui.Context)
-	Strip      func(c *ui.Context)
+	Toolbar    func()
+	Strip      func()
 	Has        func(block int) bool
-	After      func(c *ui.Context, block int)
+	After      func(block int)
 	OnViewport func(first, last int)
 }
 
@@ -220,13 +297,17 @@ type flowReader struct {
 	pageMode  int
 	themeID   string
 	themeDark bool
-	themeDef  readerThemeDef
+	themeDef  flowThemeDef
 	custom    []reader.CustomTheme
 
-	scroll         ui.ScrollState
+	scroll         *ui.ScrollState
+	listEl         ui.Element
 	listRect       ui.Rect
 	rowRects       map[int]ui.Rect
+	rowEls         map[int]ui.Element
+	extraEls       map[int]ui.Element
 	paraIDs        map[uint64]int
+	paraKeyByID    map[uint64]flowParaKey
 	paraMaps       map[int][]int
 	paraRects      map[int]ui.Rect
 	layout         *flowLayout
@@ -236,13 +317,13 @@ type flowReader struct {
 	selRanges      map[flowParaKey][2]int
 	frameSel       map[flowParaKey][2]int
 	frameCaret     map[flowParaKey]int
-	selectionColor ui.Color
+	selectionColor s.Color
 	dbgSel         map[int][2]int
 	frameParas     map[flowParaKey]ui.Element
 	frameParaRects map[flowParaKey]ui.Rect
 	paraText       map[int]string
 	justifyCache   map[int]flowJustifyEntry
-	accent         ui.Color
+	accent         s.Color
 	sideOpen       bool
 	sideTab        int
 	tocQ           string
@@ -263,6 +344,7 @@ type flowReader struct {
 	matchCase    bool
 	wholeWords   bool
 	focusSearch  bool
+	searchEl     *ui.TextInputElement
 	searchCache  map[flowSearchKey]map[int][]flowHit
 	findFirst    bool
 	findJump     bool
@@ -275,6 +357,7 @@ type flowReader struct {
 	pointerY      float32
 	pointerIn     bool
 	selSuppress   bool
+	pressCanceled bool
 	lastSelSig    string
 	releaseSeen   bool
 	pendingPress  int
@@ -329,6 +412,184 @@ type flowReader struct {
 	closed  bool
 	selBarW float32
 	tr      trCard
+
+	sigOnce sync.Once
+	sigs    *flowSignals
+	uiMu    sync.Mutex
+	uiCtx   *ui.Context
+}
+
+type flowSignals struct {
+	cur          *ui.Signal[int]
+	sideOpen     *ui.Signal[bool]
+	sideTab      *ui.Signal[int]
+	tocQ         *ui.Signal[string]
+	annotQ       *ui.Signal[string]
+	tool         *ui.Signal[int]
+	pen          *ui.Signal[string]
+	appearance   *ui.Signal[bool]
+	query        *ui.Signal[string]
+	focusSearch  *ui.Signal[bool]
+	status       *ui.Signal[string]
+	zoomSrc      *ui.Signal[string]
+	zoomOpen     *ui.Signal[bool]
+	delAsk       *ui.Signal[bool]
+	active       *ui.Signal[string]
+	annotSel     *ui.Signal[string]
+	commentKey   *ui.Signal[string]
+	commentDraft *ui.Signal[string]
+
+	fontSize  *ui.Signal[float64]
+	lineMode  *ui.Signal[int]
+	widthMode *ui.Signal[int]
+	pageMode  *ui.Signal[int]
+	justify   *ui.Signal[bool]
+	themeID   *ui.Signal[string]
+	themeDark *ui.Signal[bool]
+
+	docRev    *ui.Signal[int]
+	layoutRev *ui.Signal[int]
+	annotsRev *ui.Signal[int]
+	hitsRev   *ui.Signal[int]
+	lensRev   *ui.Signal[int]
+	navRev    *ui.Signal[int]
+	imgRev    *ui.Signal[int]
+	selRev    *ui.Signal[int]
+}
+
+func (r *flowReader) sig() *flowSignals {
+	r.sigOnce.Do(func() {
+		fs := float64(r.fontSize)
+		if fs <= 0 {
+			fs = flowFontDef
+		}
+		r.sigs = &flowSignals{
+			cur:          ui.NewSignal(r.cur),
+			sideOpen:     ui.NewSignal(r.sideOpen),
+			sideTab:      ui.NewSignal(r.sideTab),
+			tocQ:         ui.NewSignal(r.tocQ),
+			annotQ:       ui.NewSignal(r.annotQ),
+			tool:         ui.NewSignal(r.tool),
+			pen:          ui.NewSignal(r.pen),
+			appearance:   ui.NewSignal(r.appearance),
+			query:        ui.NewSignal(r.query),
+			focusSearch:  ui.NewSignal(r.focusSearch),
+			status:       ui.NewSignal(r.status),
+			zoomSrc:      ui.NewSignal(r.zoomSrc),
+			zoomOpen:     ui.NewSignal(r.zoomSrc != ""),
+			delAsk:       ui.NewSignal(r.delAsk),
+			active:       ui.NewSignal(r.active),
+			annotSel:     ui.NewSignal(r.annotSel),
+			commentKey:   ui.NewSignal(r.commentKey),
+			commentDraft: ui.NewSignal(r.commentDraft),
+			fontSize:     ui.NewSignal(fs),
+			lineMode:     ui.NewSignal(r.lineMode),
+			widthMode:    ui.NewSignal(r.widthMode),
+			pageMode:     ui.NewSignal(r.pageMode),
+			justify:      ui.NewSignal(r.justify),
+			themeID:      ui.NewSignal(r.themeID),
+			themeDark:    ui.NewSignal(r.themeDark),
+			docRev:       ui.NewSignal(0),
+			layoutRev:    ui.NewSignal(0),
+			annotsRev:    ui.NewSignal(0),
+			hitsRev:      ui.NewSignal(0),
+			lensRev:      ui.NewSignal(0),
+			navRev:       ui.NewSignal(0),
+			imgRev:       ui.NewSignal(0),
+			selRev:       ui.NewSignal(0),
+		}
+	})
+	return r.sigs
+}
+
+func (r *flowReader) scrollState() *ui.ScrollState {
+	if r.scroll == nil {
+		r.scroll = ui.NewScrollState()
+	}
+	return r.scroll
+}
+
+func (r *flowReader) scrollY() float32 {
+	return ui.Untrack(func() float32 { return r.scrollState().Y() })
+}
+
+func (r *flowReader) scrollMaxY() float32 {
+	return ui.Untrack(func() float32 { return r.scrollState().MaxY() })
+}
+
+func (r *flowReader) postUI(fn func()) {
+	r.uiMu.Lock()
+	c := r.uiCtx
+	closed := r.closed
+	r.uiMu.Unlock()
+	if c != nil && !closed {
+		c.Post(fn)
+	}
+}
+
+func (r *flowReader) setStatus(msg string) {
+	r.status = msg
+	r.sig().status.Set(msg)
+}
+
+func (r *flowReader) setActive(key string) {
+	if r.commentKey != "" && r.commentKey != key && r.commentFocus {
+		r.commitComment()
+	}
+	r.active = key
+	r.annotSel = key
+	sg := r.sig()
+	sg.active.Set(key)
+	sg.annotSel.Set(key)
+	if key != "" {
+		if a, ok := r.annotByKey(key); ok {
+			r.commentKey = key
+			r.commentDraft = a.Comment
+			sg.commentKey.Set(key)
+			sg.commentDraft.Set(a.Comment)
+		}
+	} else {
+		r.commentKey = ""
+		r.commentDraft = ""
+		sg.commentKey.Set("")
+		sg.commentDraft.Set("")
+	}
+}
+
+func (r *flowReader) setSideOpen(on bool) {
+	r.sideOpen = on
+	r.sig().sideOpen.Set(on)
+}
+
+func (r *flowReader) setSideTab(tab int) {
+	r.sideTab = tab
+	r.sig().sideTab.Set(tab)
+}
+
+func (r *flowReader) setTool(id int) {
+	r.tool = id
+	r.sig().tool.Set(id)
+}
+
+func (r *flowReader) notifyAnnotsChanged() {
+	sg := r.sig()
+	bumpRev(sg.annotsRev)
+	bumpRev(sg.docRev)
+}
+
+func (r *flowReader) openImageZoom(src string) {
+	r.zoomSrc = src
+	r.zoomChapter = r.cur
+	sg := r.sig()
+	sg.zoomSrc.Set(src)
+	sg.zoomOpen.Set(src != "")
+}
+
+func (r *flowReader) closeImageZoom() {
+	r.zoomSrc = ""
+	sg := r.sig()
+	sg.zoomSrc.Set("")
+	sg.zoomOpen.Set(false)
 }
 
 func newFlowReader(opts flowOptions) (*flowReader, error) {
@@ -342,8 +603,12 @@ func newFlowReader(opts flowOptions) (*flowReader, error) {
 		spineOf:      map[int]int{},
 		marksChapter: -1,
 		marksDirty:   true,
+		scroll:       ui.NewScrollState(),
 		rowRects:     map[int]ui.Rect{},
+		rowEls:       map[int]ui.Element{},
+		extraEls:     map[int]ui.Element{},
 		paraIDs:      map[uint64]int{},
+		paraKeyByID:  map[uint64]flowParaKey{},
 		paraMaps:     map[int][]int{},
 		paraRects:    map[int]ui.Rect{},
 		selRanges:    map[flowParaKey][2]int{},
@@ -400,7 +665,7 @@ func (r *flowReader) setPref(key, val string) {
 }
 
 func (r *flowReader) loadPrefs() {
-	r.fontSize = clampF(float32(prefInt(r.pref(prefFlowFont, ""), flowFontDef)), flowFontMin, flowFontMax)
+	r.fontSize = flowClampF(float32(prefInt(r.pref(prefFlowFont, ""), flowFontDef)), flowFontMin, flowFontMax)
 	r.lineMode = clampInt(prefInt(r.pref(prefFlowLine, ""), flowLineDef), 0, len(flowLineHeights)-1)
 	r.widthMode = clampInt(prefInt(r.pref(prefFlowWidth, ""), flowWidthDef), 0, len(flowColumnWidths)-1)
 	r.pageMode = clampInt(prefInt(r.pref(prefFlowMode, ""), flowModeDef), 0, 1)
@@ -610,11 +875,18 @@ func (r *flowReader) replaceReflowDoc(doc *flowdoc.Doc, jumpBlock int) {
 	r.measuring = nil
 	r.extraRects = nil
 	r.rowRects = map[int]ui.Rect{}
+	r.rowEls = map[int]ui.Element{}
+	r.extraEls = map[int]ui.Element{}
+	r.paraKeyByID = map[uint64]flowParaKey{}
 	r.justifyCache = nil
 	r.marksDirty = true
 	r.buildSnapshotTOC(doc)
 	if jumpBlock >= 0 && jumpBlock < len(doc.Blocks) {
 		r.jump = &flowPos{Chapter: 0, Block: jumpBlock}
+	}
+	if r.sigs != nil {
+		r.sigs.cur.Set(0)
+		bumpRev(r.sigs.docRev)
 	}
 }
 
@@ -876,10 +1148,14 @@ func blockText(b flowdoc.Block) string {
 }
 
 func (r *flowReader) close() {
+	r.uiMu.Lock()
 	if r.closed {
+		r.uiMu.Unlock()
 		return
 	}
 	r.closed = true
+	r.uiCtx = nil
+	r.uiMu.Unlock()
 	r.saveState()
 	if r.closer != nil {
 		r.closer.Close()
@@ -900,10 +1176,19 @@ func (r *flowReader) wake() {
 	if r.opts.Wake != nil {
 		r.opts.Wake()
 	}
+	r.postUI(func() {
+		sg := r.sig()
+		bumpRev(sg.imgRev)
+		bumpRev(sg.hitsRev)
+		bumpRev(sg.lensRev)
+		bumpRev(sg.docRev)
+		r.applyPendingFind()
+	})
 }
 
 func (r *flowReader) syncTheme(dark bool) {
-	if r.themeDark != dark {
+	changed := r.themeDark != dark
+	if changed {
 		r.marksDirty = true
 	}
 	r.themeDark = dark
@@ -914,18 +1199,33 @@ func (r *flowReader) syncTheme(dark bool) {
 		def = "dark"
 	}
 	want := r.pref(id, def)
-	td, ok := readerThemeLookup(want)
+	td, ok := flowThemeLookup(want)
 	if !ok {
 		if ct, found := r.customTheme(want); found {
-			td, ok = customThemeDef(ct), true
+			td, ok = flowCustomThemeDef(ct), true
 		}
 	}
 	if !ok {
-		td = readerThemeDefs[0]
+		td = flowBuiltinThemes[0]
 		want = ""
+	}
+	if r.themeID != want {
+		changed = true
 	}
 	r.themeID = want
 	r.themeDef = td
+}
+
+func (r *flowReader) applyThemeSignals(dark bool) {
+	prevDark, prevID := r.themeDark, r.themeID
+	r.syncTheme(dark)
+	if r.sigs != nil {
+		r.sigs.themeDark.Set(r.themeDark)
+		r.sigs.themeID.Set(r.themeID)
+		if prevDark != r.themeDark || prevID != r.themeID {
+			bumpRev(r.sigs.docRev)
+		}
+	}
 }
 
 func (r *flowReader) customTheme(id string) (reader.CustomTheme, bool) {
@@ -945,15 +1245,46 @@ func (r *flowReader) chooseTheme(id string) {
 	r.setPref(key, id)
 	r.themeID = ""
 	r.syncTheme(r.themeDark)
+	if r.sigs != nil {
+		r.sigs.themeID.Set(r.themeID)
+		bumpRev(r.sigs.docRev)
+	}
 }
 
-func (r *flowReader) pageBackground() ui.Color {
+func flowCustomThemeDef(ct reader.CustomTheme) flowThemeDef {
+	if len(readerThemeDefs) > 0 {
+		def := customThemeDef(ct)
+		bg := def.background()
+		return flowThemeDef{id: ct.ID, label: def.label, bg: [3]uint8{bg.R, bg.G, bg.B}, fg: def.fg}
+	}
+	bg, err1 := s.ParseHex(ct.Background)
+	if err1 != nil {
+		bg = s.RGB(255, 255, 255)
+	}
+	fg, err2 := s.ParseHex(ct.Foreground)
+	if err2 != nil {
+		fg = s.RGB(0, 0, 0)
+	}
+	label := ct.Label
+	if label == "" {
+		label = ct.ID
+	}
+	return flowThemeDef{
+		id:    ct.ID,
+		label: label,
+		bg:    [3]uint8{bg.R, bg.G, bg.B},
+		fg:    [3]uint8{fg.R, fg.G, fg.B},
+		dark:  flowLumaColor(bg) < 128,
+	}
+}
+
+func (r *flowReader) pageBackground() s.Color {
 	return r.themeDef.background()
 }
 
-func (r *flowReader) pageForeground() ui.Color {
+func (r *flowReader) pageForeground() s.Color {
 	b := r.themeDef.fg
-	return ui.RGB(b[0], b[1], b[2])
+	return s.RGB(b[0], b[1], b[2])
 }
 
 func (r *flowReader) columnWidth() float32 {
@@ -1036,7 +1367,7 @@ func (r *flowReader) currentPos() flowPos {
 			if intra > 0 {
 				total := r.blockRunes(block)
 				if total > 0 {
-					frac := clampF(float32(intra/float64(rect.H)), 0, 1)
+					frac := flowClampF(float32(intra/float64(rect.H)), 0, 1)
 					p.Offset = int(frac*float32(total) + 0.5)
 				}
 			}
@@ -1052,13 +1383,26 @@ func (r *flowReader) applyPos(p flowPos) {
 	if p.Chapter != r.cur {
 		r.cur = p.Chapter
 		r.marksDirty = true
+		r.ensureMarks()
 		r.rowRects = map[int]ui.Rect{}
+		r.rowEls = map[int]ui.Element{}
+		r.extraEls = map[int]ui.Element{}
+		r.paraKeyByID = map[uint64]flowParaKey{}
 		r.layout = nil
 		r.measuring = nil
 		r.selRanges = map[flowParaKey][2]int{}
-		r.active = ""
+		r.setActive("")
+		if r.sigs != nil {
+			r.sigs.cur.Set(r.cur)
+			bumpRev(r.sigs.docRev)
+			bumpRev(r.sigs.selRev)
+		}
 	}
 	r.jump = &p
+	if r.sigs != nil {
+		r.applyJump()
+		bumpRev(r.sigs.layoutRev)
+	}
 }
 
 func (r *flowReader) recordPos() {
@@ -1071,6 +1415,9 @@ func (r *flowReader) recordPos() {
 		r.back = r.back[len(r.back)-50:]
 	}
 	r.fwd = nil
+	if r.sigs != nil {
+		bumpRev(r.sigs.navRev)
+	}
 }
 
 func (r *flowReader) canBack() bool { return len(r.back) > 0 }
@@ -1086,6 +1433,9 @@ func (r *flowReader) goBack() {
 	r.back = r.back[:len(r.back)-1]
 	r.fwd = append(r.fwd, cur)
 	r.applyPos(p)
+	if r.sigs != nil {
+		bumpRev(r.sigs.navRev)
+	}
 }
 
 func (r *flowReader) goForward() {
@@ -1097,6 +1447,9 @@ func (r *flowReader) goForward() {
 	r.fwd = r.fwd[:len(r.fwd)-1]
 	r.back = append(r.back, cur)
 	r.applyPos(p)
+	if r.sigs != nil {
+		bumpRev(r.sigs.navRev)
+	}
 }
 
 func (r *flowReader) setChapter(i int, anchor string) {
@@ -1114,11 +1467,20 @@ func (r *flowReader) setChapter(i int, anchor string) {
 	}
 	r.cur = i
 	r.marksDirty = true
+	r.ensureMarks()
 	r.rowRects = map[int]ui.Rect{}
+	r.rowEls = map[int]ui.Element{}
+	r.extraEls = map[int]ui.Element{}
+	r.paraKeyByID = map[uint64]flowParaKey{}
 	r.layout = nil
 	r.measuring = nil
 	r.selRanges = map[flowParaKey][2]int{}
 	r.jump = &flowPos{Chapter: i, Block: block}
+	if r.sigs != nil {
+		r.sigs.cur.Set(i)
+		bumpRev(r.sigs.docRev)
+		bumpRev(r.sigs.selRev)
+	}
 	r.saveState()
 }
 
@@ -1136,7 +1498,7 @@ func (r *flowReader) progressText() string {
 		top = block
 	}
 	blocks := max(1, len(r.blocks()))
-	frac := clampF(float32(top)/float32(blocks), 0, 1)
+	frac := flowClampF(float32(top)/float32(blocks), 0, 1)
 	if r.kind.singlePage() {
 		pct := int((frac*0.98 + 0.01) * 100)
 		return fmt.Sprintf("%d%%", clampInt(pct, 0, 100))
@@ -1365,15 +1727,13 @@ func (a *App) loadFlowTab(tab *readerTab) (*flowReader, error) {
 		App: a,
 		SearchLibrary: func(q string) {
 			a.afterBuild(func() {
-				a.query = q
+				a.sig().query.Set(q)
 				a.runSearch()
 				a.selectTab(nil)
 			})
 		},
 		Wake: func() {
-			if a.win != nil {
-				a.win.Invalidate()
-			}
+			a.onUI(func() {})
 		},
 		CustomThemes: func() []reader.CustomTheme {
 			list, _ := a.st.ReaderCustomThemes()

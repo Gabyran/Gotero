@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -8,12 +9,12 @@ import (
 type paneSection struct {
 	icon  string
 	title string
-	y     float32
+	el    ui.Element
 }
 
 type paneState struct {
 	sections []paneSection
-	scroll   ui.ScrollState
+	scroll   *ui.ScrollState
 	active   int
 }
 
@@ -29,53 +30,78 @@ var sectionIcons = map[int]string{
 	secAnnotations: "highlighter",
 }
 
+func (a *App) paneScroll() *ui.ScrollState {
+	if a.pane.scroll == nil {
+		a.pane.scroll = ui.NewScrollState()
+	}
+	return a.pane.scroll
+}
+
 func (a *App) paneSectionsReset() {
 	a.pane.sections = a.pane.sections[:0]
 }
 
 func (a *App) paneSection(e ui.Element, icon, title string) {
-	a.pane.sections = append(a.pane.sections, paneSection{icon: icon, title: title, y: e.Bounds().Y})
+	a.pane.sections = append(a.pane.sections, paneSection{icon: icon, title: title, el: e})
 }
 
-func (a *App) paneTail(c *ui.Context, scroll ui.Element) {
-	if h := scroll.Bounds().H; h > 0 {
-		ui.Box(c).Height(h).Shrink(0)
+func (a *App) paneTail(scroll ui.Element) {
+	size := scroll.Size()
+	ui.Box().Style(style.NoShrink(true), style.Height(func() float32 { return size.Get().Height }))
+}
+
+var (
+	sectionNavLook = style.Of(style.Width(34), style.NoShrink(true), style.Background(marginStyle.Margin), style.BorderColor(marginStyle.Separator), style.BorderWidth(0, 0, 0, 1))
+	sectionBtnLook = style.Of(style.Width(26), style.Height(26), style.NoShrink(true), style.Radius(6), style.Justify(style.Center), style.Align(style.Center),
+		style.TextColor(style.Palette.TextMuted), style.Hover(style.Background(marginStyle.Fill), style.TextColor(style.Palette.Text)))
+	sectionBtnOn = style.Of(style.Background(style.Palette.Accent.Alpha(0.13)), style.TextColor(style.Palette.Accent))
+)
+
+func paneSectionY(s paneSection) float32 {
+	if !s.el.Valid() {
+		return 0
 	}
+	return s.el.Bounds().Y
 }
 
-func (a *App) sectionNav(c *ui.Context, t *ui.Theme, scroll ui.Element) {
-	m := margin(t)
-	if len(a.pane.sections) == 0 {
-		ui.Box(c).Width(34).Shrink(0).Background(m.Margin).BorderWidth(0, 0, 0, 1).BorderColor(m.Separator)
+func (a *App) sectionNav(_ *ui.Theme, scroll ui.Element) {
+	sections := append([]paneSection(nil), a.pane.sections...)
+	if len(sections) == 0 {
+		ui.Box().Style(sectionNavLook)
 		return
 	}
-	view := scroll.Bounds().Y
-	active := 0
-	for i, s := range a.pane.sections {
-		if s.y-view <= 24 {
-			active = i
+	st := a.paneScroll()
+	top := func() float32 {
+		if !scroll.Valid() {
+			return 0
 		}
+		return scroll.Bounds().Y
 	}
-	a.pane.active = active
-	ui.Column(c).Width(34).Shrink(0).Padding(12, 0, 8, 0).Gap(2).AlignItems(ui.Center).
-		Background(m.Margin).BorderWidth(0, 0, 0, 1).BorderColor(m.Separator).Children(func() {
-		for i, s := range a.pane.sections {
-			active := i == a.pane.active
-			b := ui.ButtonBase(c.Key("nav:"+s.title)).Size(26, 26).Shrink(0).Radius(6).Justify(ui.Center).AlignItems(ui.Center).
-				Label("跳到" + s.title).Tooltip(s.title)
-			col := t.TextMuted
-			switch {
-			case active:
-				b.Background(t.Accent.Alpha(0.13))
-				col = t.Accent
-			case b.Hovered():
-				b.Background(m.Fill)
-				col = t.Text
+	active := ui.NewMemo(func() int {
+		st.Y()
+		view, at := top(), 0
+		for i, s := range sections {
+			if paneSectionY(s)-view <= 24 {
+				at = i
 			}
-			b.Children(func() { ui.Icon(c, icons.Get(s.icon)).FontSize(14).TextColor(col) })
-			if b.Clicked() {
-				a.scrollToPaneSection(i, view)
-			}
+		}
+		return at
+	})
+	ui.Watch(active.Get, func(i, _ int) { a.pane.active = i })
+	ui.Column().Style(sectionNavLook, style.Padding(12, 0, 8, 0), style.Gap(2), style.Align(style.Center)).Children(func() {
+		for i, s := range sections {
+			b := ui.ButtonBase().Key("nav:"+s.title).Label("跳到"+s.title).Tooltip(s.title).Style(sectionBtnLook, style.Dynamic(func() style.Attr {
+				if active.Get() == i {
+					return sectionBtnOn
+				}
+				return style.Attr{}
+			}))
+			b.Children(func() {
+				ui.Icon(icons.Get(s.icon)).Style(style.FontSize(14))
+			})
+			b.OnClick(func() {
+				st.ScrollTo(st.X(), max(0, st.Y()+paneSectionY(s)-top()))
+			})
 		}
 	})
 }
@@ -84,6 +110,6 @@ func (a *App) scrollToPaneSection(i int, view float32) {
 	if i < 0 || i >= len(a.pane.sections) {
 		return
 	}
-	s := a.pane.sections[i]
-	a.pane.scroll.Y = max(0, a.pane.scroll.Y+s.y-view)
+	st := a.paneScroll()
+	st.ScrollTo(st.X(), max(0, st.Y()+paneSectionY(a.pane.sections[i])-view))
 }

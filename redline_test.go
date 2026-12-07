@@ -139,10 +139,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func f(w *m.Window, c *ui.Context) {
+func f(w *m.Window) {
 	w.NewWebView(m.WebViewOptions{})
 	m.NewWindow(m.WindowOptions{Title: "ok", Hidden: true, URL: "/"})
-	ui.WebView(c, nil)
+	ui.WebView(nil)
 	w.Page().LoadURL("https://example.com")
 }
 `

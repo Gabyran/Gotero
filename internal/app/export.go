@@ -8,9 +8,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/icons"
@@ -46,7 +48,25 @@ var exportPrimaryFormats = []struct {
 	{"Zotero RDF", "连笔记和附件一起，换电脑备份用"},
 }
 
+type exportSignals struct {
+	choice       *ui.Signal[string]
+	fmtMode      *ui.Signal[string]
+	otherShown   *ui.Signal[string]
+	moreOpen     *ui.Signal[bool]
+	enc          *ui.Signal[string]
+	includeColls *ui.Signal[bool]
+	annot        *ui.Signal[bool]
+	exporting    *ui.Signal[bool]
+	errTitle     *ui.Signal[string]
+	errMsg       *ui.Signal[string]
+	lastPath     *ui.Signal[string]
+	optRev       *ui.Signal[int]
+}
+
 type exportDialog struct {
+	once sync.Once
+	s    *exportSignals
+
 	ids          []int64
 	coll         int64
 	colls        bool
@@ -69,6 +89,43 @@ type exportDialog struct {
 	shown        string
 	height       int
 	msg          string
+}
+
+func (d *exportDialog) sig() *exportSignals {
+	d.once.Do(func() {
+		_, others := d.partitionFormats()
+		fmtMode := d.choice
+		if !isPrimaryExportFormat(d.choice) && len(others) > 0 {
+			fmtMode = "other"
+		}
+		otherShown := tr("CSV、MODS...")
+		if fmtMode == "other" && d.otherChoice != "" {
+			otherShown = d.otherChoice
+		}
+		d.s = &exportSignals{
+			choice:       ui.NewSignal(d.choice),
+			fmtMode:      ui.NewSignal(fmtMode),
+			otherShown:   ui.NewSignal(otherShown),
+			moreOpen:     ui.NewSignal(d.moreOpen),
+			enc:          ui.NewSignal(d.enc),
+			includeColls: ui.NewSignal(d.includeColls),
+			annot:        ui.NewSignal(d.annot),
+			exporting:    ui.NewSignal(d.exporting),
+			errTitle:     ui.NewSignal(d.errTitle),
+			errMsg:       ui.NewSignal(d.errMsg),
+			lastPath:     ui.NewSignal(d.lastPath),
+			optRev:       ui.NewSignal(0),
+		}
+	})
+	return d.s
+}
+
+func (d *exportDialog) syncErrAndBusy() {
+	es := d.sig()
+	es.exporting.Set(d.exporting)
+	es.errTitle.Set(d.errTitle)
+	es.errMsg.Set(d.errMsg)
+	es.lastPath.Set(d.lastPath)
 }
 
 func (a *App) exportFormats() []exportFormat {
@@ -172,13 +229,15 @@ func (a *App) exportScope(ids []int64, name string, coll int64, withColls bool) 
 	if !isPrimaryExportFormat(d.choice) {
 		d.otherChoice = d.choice
 	}
-	d.height = exportDialogHeight(d.format())
+	f := d.format()
+	d.height = exportDialogHeight(f)
+	a.syncExportFormat(d, f)
 	a.imp.exp = d
+	bumpRev(a.imp.sig(a).expRev)
 	if a.win == nil {
 		return
 	}
 	if a.imp.expWin != nil {
-		a.imp.expWin.Invalidate()
 		a.imp.expWin.Focus()
 		return
 	}
@@ -208,29 +267,49 @@ func (a *App) exportColl(id int64, name string) {
 	a.exportScope(ids, name, id, true)
 }
 
-func (a *App) exportView(c *ui.Context) {
-	d := a.imp.exp
-	if d == nil {
-		return
-	}
-	th := a.styledTheme(c.Theme())
-	c.SetTheme(th)
-	m := margin(th)
+func (a *App) exportSelectFormat(d *exportDialog, label string) {
+	d.choice = label
 	f := d.format()
 	a.syncExportFormat(d, f)
+	es := d.sig()
+	es.choice.Set(label)
+	if isPrimaryExportFormat(label) {
+		es.fmtMode.Set(label)
+		es.otherShown.Set(tr("CSV、MODS..."))
+	} else {
+		d.otherChoice = label
+		es.fmtMode.Set("other")
+		es.otherShown.Set(label)
+	}
+	es.enc.Set(d.enc)
+	es.annot.Set(d.annot)
+	bumpRev(es.optRev)
+}
 
-	ui.Column(c).Fill().Background(th.Background).Children(func() {
-		a.exportHeaderView(c, th, m, d)
-		if len(d.ids) == 0 {
-			a.exportEmptyView(c, th, m)
-		} else {
-			a.exportBodyView(c, th, m, d, f)
-		}
-		a.exportFooterView(c, th, m, d, f)
+func (a *App) exportView() {
+	a.useTheme()
+	a.langScope(func() {
+		ui.DynamicOn(a.imp.sig(a).expRev.Get, func(int) {
+			d := a.imp.exp
+			if d == nil {
+				return
+			}
+			f := d.format()
+			a.syncExportFormat(d, f)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+				a.exportHeaderView(d)
+				if len(d.ids) == 0 {
+					a.exportEmptyView()
+				} else {
+					a.exportBodyView(d)
+				}
+				a.exportFooterView(d)
+			})
+		})
 	})
 }
 
-func (a *App) exportHeaderView(c *ui.Context, th *ui.Theme, m *marginTokens, d *exportDialog) {
+func (a *App) exportHeaderView(d *exportDialog) {
 	title := tr("导出")
 	subtitle := tr("导出选中的条目。")
 	if len(d.ids) > 0 {
@@ -239,58 +318,66 @@ func (a *App) exportHeaderView(c *ui.Context, th *ui.Theme, m *marginTokens, d *
 			subtitle = trf("来自「%s」。", d.name)
 		}
 	}
-	ui.Column(c).FillWidth().Shrink(0).Padding(16, 20, 14, 20).Gap(4).
-		BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
-		ui.Text(c, title).Font(settingsTitleFont).FontSize(19).FontWeight(600).LineHeight(1.3).TextColor(th.Text)
-		ui.Text(c, subtitle).FontSize(12).LineHeight(1.4).TextColor(th.TextMuted)
+	ui.Column().Style(
+		s.Width(s.Fill), s.NoShrink(true), s.Padding(16, 20, 14, 20), s.Gap(4),
+		s.BorderWidth(s.Edges{Bottom: 1}), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
+		ui.Text(title).Style(s.Font(settingsTitleFont), s.FontSize(19), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.Text))
+		ui.Text(subtitle).Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
-func (a *App) exportEmptyView(c *ui.Context, th *ui.Theme, m *marginTokens) {
-	ui.Column(c).Grow(1).Shrink(1).MinHeight(0).FillWidth().Center().Padding(24).Gap(8).Children(func() {
-		ui.Icon(c, icons.Get("inbox")).FontSize(34).TextColor(m.InkQuaternary)
-		ui.Text(c, tr("现在没有选中条目")).FontSize(14).FontWeight(600).TextColor(th.Text).Margin(4, 0, 0, 0)
-		ui.Text(c, tr("先在列表里选几条再导出；\n想导出整个分类，在左边右键它，选「导出分类…」。")).
-			FontSize(12).LineHeight(1.55).TextColor(th.TextMuted).TextAlign(ui.Center)
+func (a *App) exportEmptyView() {
+	ui.Column().Style(
+		s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill),
+		s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(8),
+	).Children(func() {
+		ui.Icon(icons.Get("inbox")).Style(s.FontSize(34), s.TextColor(marginStyle.InkQuaternary))
+		ui.Text(tr("现在没有选中条目")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Margin(4, 0, 0, 0))
+		ui.Text(tr("先在列表里选几条再导出；\n想导出整个分类，在左边右键它，选「导出分类…」。")).
+			Style(s.FontSize(12), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 	})
 }
 
-func (a *App) exportBodyView(c *ui.Context, th *ui.Theme, m *marginTokens, d *exportDialog, f exportFormat) {
-	ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).FillWidth().Padding(14, 20, 18, 20).Gap(10).Children(func() {
-		if d.errTitle != "" || d.errMsg != "" {
-			a.exportErrorBanner(c, th, m, d)
-		}
-		a.exportFormatSection(c, th, m, d)
-		a.exportOptionsSection(c, th, m, d, f)
-		a.exportMoreOptionsSection(c, th, m, d, f)
+func (a *App) exportBodyView(d *exportDialog) {
+	es := d.sig()
+	ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(14, 20, 18, 20), s.Gap(10)).Children(func() {
+		ui.Show(func() bool { return es.errTitle.Get() != "" || es.errMsg.Get() != "" }, func() {
+			a.exportErrorBanner(d)
+		})
+		a.exportFormatSection(d)
+		a.exportOptionsSection(d)
+		a.exportMoreOptionsSection(d)
 	})
 }
 
-func (a *App) exportErrorBanner(c *ui.Context, th *ui.Theme, m *marginTokens, d *exportDialog) {
-	ui.Row(c).FillWidth().Padding(12, 14).Gap(10).Radius(10).
-		Background(m.MarkSoft).Border(1, m.Mark.Alpha(0.35)).AlignItems(ui.Start).Children(func() {
-		ui.Icon(c, icons.Get("circle-alert")).FontSize(16).TextColor(m.Mark).Margin(2, 0, 0, 0).Shrink(0)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			if d.errTitle != "" {
-				ui.Text(c, d.errTitle).FontSize(13).FontWeight(600).LineHeight(1.3).TextColor(m.Mark)
-			}
-			if d.errMsg != "" {
-				ui.Text(c, d.errMsg).FontSize(12).LineHeight(1.45).TextColor(th.Text)
-			}
+func (a *App) exportErrorBanner(d *exportDialog) {
+	es := d.sig()
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(12, 14), s.Gap(10), s.Radius(10),
+		s.Background(marginStyle.MarkSoft),
+		s.BorderWidth(1), s.BorderColor(marginStyle.Mark.Alpha(0.35)),
+		s.Align(s.Start),
+	).Children(func() {
+		ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(16), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			ui.Show(func() bool { return es.errTitle.Get() != "" }, func() {
+				ui.Text(es.errTitle).Style(s.FontSize(13), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(marginStyle.Mark))
+			})
+			ui.Show(func() bool { return es.errMsg.Get() != "" }, func() {
+				ui.Text(es.errMsg).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.Text))
+			})
 		})
 	})
 }
 
-func (a *App) exportFormatSection(c *ui.Context, th *ui.Theme, m *marginTokens, d *exportDialog) {
-	ui.Text(c, tr("格式")).FontSize(12).FontWeight(600).LineHeight(1.33).TextColor(th.TextMuted).Padding(2, 2, 0, 2)
+func (a *App) exportFormatSection(d *exportDialog) {
+	es := d.sig()
+	ui.Text(tr("格式")).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.Padding(2, 2, 0, 2))
 	primary, others := d.partitionFormats()
 	otherLabels := make([]string, 0, len(others))
 	for _, o := range others {
 		otherLabels = append(otherLabels, o.label)
-	}
-	fmtMode := d.choice
-	if !isPrimaryExportFormat(d.choice) && len(otherLabels) > 0 {
-		fmtMode = "other"
 	}
 
 	descByLabel := make(map[string]string, len(exportPrimaryFormats))
@@ -298,203 +385,248 @@ func (a *App) exportFormatSection(c *ui.Context, th *ui.Theme, m *marginTokens, 
 		descByLabel[p.label] = p.desc
 	}
 
-	ui.Column(c).FillWidth().Background(th.Surface).Border(1, th.Border).Radius(10).Clip().Children(func() {
+	ui.Column().Style(
+		s.Width(s.Fill), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip),
+	).Children(func() {
 		for i, pf := range primary {
+			pf := pf
 			if i > 0 {
-				a.settingsRowSep(c)
+				a.settingsRowSep()
 			}
-			on := fmtMode == pf.label
-			rb := ui.RadioBase(c.Key("exp-fmt-"+pf.id), &fmtMode, pf.label).
-				FillWidth().Padding(11, 14).Gap(10).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-			if on {
-				rb.Background(m.Fill)
-			} else if rb.Hovered() {
-				rb.Background(th.SurfaceHover)
-			}
-			rb.Children(func() {
-				exportRadioDot(c, th, m, on)
-				ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, pf.label).FontSize(13).FontWeight(500).TextColor(th.Text).SingleLine().Shrink(0)
-					if desc := descByLabel[pf.label]; desc != "" {
-						ui.Text(c, tr(desc)).FontSize(12).TextColor(th.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-					}
+			on := func() bool { return es.fmtMode.Get() == pf.label }
+			ui.RadioBase(es.fmtMode, pf.label).Key("exp-fmt-"+pf.id).
+				Style(
+					s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(11, 14), s.Gap(10),
+					s.Align(s.Center), s.Cursor(s.CursorPointer),
+					s.When(on, s.Background(marginStyle.Fill)),
+					s.When(func() bool { return !on() }, s.Hover(s.Background(s.Palette.SurfaceHover))),
+				).
+				OnChange(func() {
+					a.exportSelectFormat(d, pf.label)
+				}).
+				Children(func() {
+					exportRadioDot(on)
+					ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(pf.label).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true), s.NoShrink(true))
+						if desc := descByLabel[pf.label]; desc != "" {
+							ui.Text(tr(desc)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+						}
+					})
 				})
-			})
-			if rb.Changed() {
-				d.choice = pf.label
-			}
 		}
 
 		if len(otherLabels) > 0 {
 			if len(primary) > 0 {
-				a.settingsRowSep(c)
+				a.settingsRowSep()
 			}
-			onOther := fmtMode == "other"
-			row := ui.Row(c).FillWidth().Padding(8, 14).Gap(10).AlignItems(ui.Center)
-			if onOther {
-				row.Background(m.Fill)
-			}
-			row.Children(func() {
-				rb := ui.RadioBase(c.Key("exp-fmt-other"), &fmtMode, "other").
-					Grow(1).Shrink(1).MinWidth(0).Gap(10).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-				rb.Children(func() {
-					exportRadioDot(c, th, m, onOther)
-					lblCol := th.TextMuted
-					if onOther {
-						lblCol = th.Text
-					}
-					ui.Text(c, tr("其他格式")).FontSize(13).TextColor(lblCol).SingleLine()
-				})
-				if rb.Changed() {
-					if d.otherChoice == "" {
-						d.otherChoice = defaultOtherFormat(otherLabels)
-					}
-					if d.otherChoice != "" {
-						d.choice = d.otherChoice
-					}
-				}
-				shown := tr("CSV、MODS...")
-				if onOther && d.otherChoice != "" {
-					shown = d.otherChoice
-				}
-				sel := marginSelect(c.Key("exp-fmt-other-sel"), &shown, otherLabels).MinWidth(164).FontSize(12.5).Label(tr("其他格式"))
-				if sel.Changed() {
-					d.otherChoice = shown
-					d.choice = shown
-				}
+			onOther := func() bool { return es.fmtMode.Get() == "other" }
+			ui.Row().Style(
+				s.Width(s.Fill), s.Padding(8, 14), s.Gap(10), s.Align(s.Center),
+				s.When(onOther, s.Background(marginStyle.Fill)),
+			).Children(func() {
+				ui.RadioBase(es.fmtMode, "other").Key("exp-fmt-other").
+					Style(s.Direction(s.Horizontal), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.Cursor(s.CursorPointer)).
+					OnChange(func() {
+						if d.otherChoice == "" {
+							d.otherChoice = defaultOtherFormat(otherLabels)
+						}
+						if d.otherChoice != "" {
+							a.exportSelectFormat(d, d.otherChoice)
+						}
+					}).
+					Children(func() {
+						exportRadioDot(onOther)
+						ui.Text(tr("其他格式")).Style(
+							s.FontSize(13), s.SingleLine(true),
+							s.TextColor(func() s.Color {
+								if onOther() {
+									return s.Palette.Text
+								}
+								return s.Palette.TextMuted
+							}),
+						)
+					})
+				marginSelect(es.otherShown, otherLabels).Key("exp-fmt-other-sel").
+					Style(s.MinWidth(164), s.FontSize(12.5)).Label(tr("其他格式")).
+					OnChange(func() {
+						chosen := es.otherShown.Peek()
+						if chosen != "" {
+							a.exportSelectFormat(d, chosen)
+						}
+					})
 			})
 		}
 	})
 }
 
-func exportRadioDot(c *ui.Context, th *ui.Theme, m *marginTokens, on bool) {
-	dot := ui.Box(c).Size(16, 16).Radius(8).Shrink(0).Center()
-	if on {
-		dot.Background(th.Accent)
-		dot.Children(func() {
-			ui.Box(c).Size(6, 6).Radius(3).Background(th.AccentText)
+func exportRadioDot(on func() bool) {
+	ui.Box().Style(
+		s.Width(16), s.Height(16), s.Radius(8), s.NoShrink(true),
+		s.Align(s.Center), s.Justify(s.Center),
+		s.When(on, s.Background(s.Palette.Accent)),
+		s.When(func() bool { return !on() }, s.Background(s.Palette.Background), s.BorderWidth(1.5), s.BorderColor(marginStyle.SeparatorStrong)),
+	).Children(func() {
+		ui.Show(on, func() {
+			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.Palette.AccentText))
 		})
-	} else {
-		dot.Background(th.Background).Border(1.5, m.SeparatorStrong)
-	}
+	})
 }
 
-func (a *App) exportOptionsSection(c *ui.Context, th *ui.Theme, m *marginTokens, d *exportDialog, f exportFormat) {
-	ui.Text(c, trf("%s 选项", f.label)).FontSize(12).FontWeight(600).LineHeight(1.33).TextColor(th.TextMuted).Padding(6, 2, 0, 2)
+func (a *App) exportOptionsSection(d *exportDialog) {
+	es := d.sig()
+	ui.DynamicOn(es.optRev.Get, func(int) {
+		f := d.format()
+		ui.Text(trf("%s 选项", f.label)).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.Padding(6, 2, 0, 2))
 
-	names := exportOptionOrder(f)
-	var boolOpts []string
-	for _, name := range names {
-		if name == optExportCharset || name == optIncludeAnnotations {
-			continue
+		names := exportOptionOrder(f)
+		var boolOpts []string
+		for _, name := range names {
+			if name == optExportCharset || name == optIncludeAnnotations {
+				continue
+			}
+			if _, ok := d.checks[name]; ok {
+				boolOpts = append(boolOpts, name)
+			}
 		}
-		if _, ok := d.checks[name]; ok {
-			boolOpts = append(boolOpts, name)
-		}
-	}
-	showColls := d.colls && formatExportsCollections(f)
+		showColls := d.colls && formatExportsCollections(f)
 
-	a.settingsCard(c, func() {
-		if len(boolOpts) == 0 && !showColls {
-			ui.Row(c).FillWidth().Padding(12, 14).Children(func() {
-				ui.Text(c, tr("这个格式没有选项")).FontSize(12).TextColor(th.TextMuted)
+		a.settingsCard(func() {
+			if len(boolOpts) == 0 && !showColls {
+				ui.Row().Style(s.Width(s.Fill), s.Padding(12, 14)).Children(func() {
+					ui.Text(tr("这个格式没有选项")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			wrote := false
+			for _, name := range boolOpts {
+				name := name
+				check := d.checks[name]
+				sig := ui.NewSignal(*check)
+				if wrote {
+					a.settingsRowSep()
+				}
+				wrote = true
+				a.settingsSwitchRow(exportOptionLabel(name), exportOptionDesc(name, f), sig, func(on bool) {
+					*check = on
+				}).Key("exp-opt-" + name)
+				if name == optExportFileData {
+					ui.Show(sig, func() {
+						a.settingsRowSep()
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14, 9, 34), s.MinHeight(40)).Children(func() {
+							a.settingsRowText(exportOptionLabel(optIncludeAnnotations), "").
+								Style(s.Cursor(s.CursorPointer)).
+								OnClick(func() {
+									next := !es.annot.Peek()
+									d.annot = next
+									es.annot.Set(next)
+								})
+							ui.Switch(es.annot, "").Key("exp-opt-"+optIncludeAnnotations).
+								Label(exportOptionLabel(optIncludeAnnotations)).
+								OnChange(func() { d.annot = es.annot.Peek() })
+						})
+					})
+				}
+			}
+			if showColls {
+				if wrote {
+					a.settingsRowSep()
+				}
+				a.settingsSwitchRow(tr("带上所在分类"), "", es.includeColls, func(on bool) {
+					d.includeColls = on
+				}).Key("exp-opt-colls")
+			}
+		})
+	})
+}
+
+func (a *App) exportMoreOptionsSection(d *exportDialog) {
+	es := d.sig()
+	ui.Row().Key("exp-more-toggle").
+		Style(s.Width(s.Fill), s.Padding(4, 2), s.Gap(6), s.Align(s.Center), s.Cursor(s.CursorPointer)).
+		OnClick(func() {
+			next := !es.moreOpen.Peek()
+			d.moreOpen = next
+			es.moreOpen.Set(next)
+		}).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if es.moreOpen.Get() {
+				return icons.Get("chevron-down")
+			}
+			return icons.Get("chevron-right")
+		}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		ui.Text(tr("更多选项")).Style(s.FontSize(12.5), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true))
+		ui.Text("·").Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Text(func() string {
+			es.choice.Get()
+			f := d.format()
+			if _, hasCharset := f.options[optExportCharset]; hasCharset {
+				return trf("字符编码 %s", exportCharsetShortLabel(exportCharsetValue(es.enc.Get())))
+			}
+			return trf("字符编码 %s", "UTF-8")
+		}).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	})
+	ui.Show(es.moreOpen, func() {
+		ui.DynamicOn(es.optRev.Get, func(int) {
+			f := d.format()
+			_, hasCharset := f.options[optExportCharset]
+			a.settingsCard(func() {
+				if hasCharset {
+					a.settingsRow(tr("字符编码"), "", func() {
+						marginSelect(es.enc, exportCharsetLabels()).Key("exp-charset").
+							Style(s.MinWidth(210), s.FontSize(12.5)).Label(tr("字符编码")).
+							OnChange(func() { d.enc = es.enc.Peek() })
+					})
+				} else {
+					fixed := ui.NewSignal(exportCharsetLabels()[0])
+					a.settingsRow(tr("字符编码"), tr("此格式固定使用 UTF-8"), func() {
+						marginSelect(fixed, []string{exportCharsetLabels()[0]}).Key("exp-charset-fixed").
+							Style(s.MinWidth(210), s.FontSize(12.5)).Disabled(true).Label(tr("字符编码"))
+					})
+				}
 			})
-			return
-		}
-		wrote := false
-		for _, name := range boolOpts {
-			check := d.checks[name]
-			if wrote {
-				a.settingsRowSep(c)
-			}
-			wrote = true
-			a.settingsSwitchRow(c, "exp-opt-"+name, exportOptionLabel(name), exportOptionDesc(name, f), check)
-			if name == optExportFileData && *check {
-				a.settingsRowSep(c)
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14, 9, 34).MinHeight(40).Children(func() {
-					if a.settingsRowText(c, exportOptionLabel(optIncludeAnnotations), "").Cursor(ui.CursorPointer).Clicked() {
-						d.annot = !d.annot
-					}
-					ui.Switch(c.Key("exp-opt-"+optIncludeAnnotations), &d.annot).Label(exportOptionLabel(optIncludeAnnotations))
-				})
-			}
-		}
-		if showColls {
-			if wrote {
-				a.settingsRowSep(c)
-			}
-			a.settingsSwitchRow(c, "exp-opt-colls", tr("带上所在分类"), "", &d.includeColls)
-		}
-	})
-}
-
-func (a *App) exportMoreOptionsSection(c *ui.Context, th *ui.Theme, m *marginTokens, d *exportDialog, f exportFormat) {
-	_, hasCharset := f.options[optExportCharset]
-	shortCharset := "UTF-8"
-	if hasCharset {
-		shortCharset = exportCharsetShortLabel(exportCharsetValue(d.enc))
-	}
-	chevronIcon := "chevron-right"
-	if d.moreOpen {
-		chevronIcon = "chevron-down"
-	}
-	toggle := ui.Row(c.Key("exp-more-toggle")).FillWidth().Padding(4, 2).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-	toggle.Children(func() {
-		ui.Icon(c, icons.Get(chevronIcon)).FontSize(12).TextColor(th.TextMuted).Shrink(0)
-		ui.Text(c, tr("更多选项")).FontSize(12.5).FontWeight(500).TextColor(th.Text).SingleLine()
-		ui.Text(c, "·").FontSize(12.5).TextColor(th.TextMuted).SingleLine()
-		ui.Text(c, trf("字符编码 %s", shortCharset)).FontSize(12.5).TextColor(th.TextMuted).SingleLine()
-	})
-	if toggle.Clicked() {
-		d.moreOpen = !d.moreOpen
-	}
-	if d.moreOpen {
-		a.settingsCard(c, func() {
-			if hasCharset {
-				a.settingsRow(c, tr("字符编码"), "", func() {
-					marginSelect(c.Key("exp-charset"), &d.enc, exportCharsetLabels()).MinWidth(210).FontSize(12.5).Label(tr("字符编码"))
-				})
-			} else {
-				fixed := exportCharsetLabels()[0]
-				a.settingsRow(c, tr("字符编码"), tr("此格式固定使用 UTF-8"), func() {
-					marginSelect(c.Key("exp-charset-fixed"), &fixed, []string{fixed}).MinWidth(210).FontSize(12.5).Disabled(true).Label(tr("字符编码"))
-				})
-			}
 		})
-	}
+	})
 }
 
-func (a *App) exportFooterView(c *ui.Context, th *ui.Theme, m *marginTokens, d *exportDialog, f exportFormat) {
-	hint := d.msg
-	if len(d.ids) > 0 {
-		if d.errTitle != "" || d.errMsg != "" {
-			fileName := d.name + "." + f.target
-			if d.lastPath != "" {
-				fileName = filepath.Base(d.lastPath)
+func (a *App) exportFooterView(d *exportDialog) {
+	es := d.sig()
+	ui.Row().Style(
+		s.Width(s.Fill), s.NoShrink(true), s.Padding(12, 20), s.Gap(8), s.Align(s.Center),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
+		ui.Text(func() string {
+			es.choice.Get()
+			f := d.format()
+			hint := d.msg
+			if len(d.ids) > 0 {
+				if es.errTitle.Get() != "" || es.errMsg.Get() != "" {
+					fileName := d.name + "." + f.target
+					if lp := es.lastPath.Get(); lp != "" {
+						fileName = filepath.Base(lp)
+					}
+					hint = trf("文件名：%s", fileName)
+				} else if d.lastLabel != "" {
+					if f.label == d.lastLabel {
+						hint = trf("上次用的也是 %s", d.lastLabel)
+					} else {
+						hint = trf("上次用的是 %s", d.lastLabel)
+					}
+				}
 			}
-			hint = trf("文件名：%s", fileName)
-		} else if d.lastLabel != "" {
-			if f.label == d.lastLabel {
-				hint = trf("上次用的也是 %s", d.lastLabel)
-			} else {
-				hint = trf("上次用的是 %s", d.lastLabel)
-			}
-		}
-	}
-	ui.Row(c).FillWidth().Shrink(0).Padding(12, 20).Gap(8).AlignItems(ui.Center).
-		Background(th.Background).BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-		ui.Text(c, hint).FontSize(12).TextColor(th.TextMuted).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-		if ui.Button(c.Key("exp-cancel"), tr("取消")).Clicked() {
-			a.closeExport()
-		}
-		if ui.PrimaryButton(c.Key("exp-confirm"), tr("导出...")).Disabled(len(d.ids) == 0 || d.exporting).Clicked() {
-			a.confirmExport()
-		}
+			return hint
+		}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
+		ui.Button(tr("取消")).Key("exp-cancel").OnClick(a.closeExport)
+		ui.PrimaryButton(tr("导出...")).Key("exp-confirm").
+			Disabled(func() bool { return len(d.ids) == 0 || es.exporting.Get() }).
+			OnClick(a.confirmExport)
 	})
 }
 
 func (a *App) closeExport() {
 	a.imp.exp = nil
+	bumpRev(a.imp.sig(a).expRev)
 	if w := a.imp.expWin; w != nil {
 		a.imp.expWin = nil
 		w.Close()
@@ -526,6 +658,7 @@ func (a *App) confirmExport() {
 	d.errTitle = ""
 	d.errMsg = ""
 	d.exporting = true
+	d.syncErrAndBusy()
 	ids := d.ids
 	coll := d.coll
 	withColls := d.colls && d.includeColls
@@ -545,9 +678,7 @@ func (a *App) confirmExport() {
 					d.exporting = false
 					d.errTitle = tr("没写进去")
 					d.errMsg = err.Error()
-					if a.imp.expWin != nil {
-						a.imp.expWin.Invalidate()
-					}
+					d.syncErrAndBusy()
 				}
 			})
 			return
@@ -556,9 +687,7 @@ func (a *App) confirmExport() {
 			a.onUI(func() {
 				if cur := a.imp.exp; cur == d {
 					d.exporting = false
-					if a.imp.expWin != nil {
-						a.imp.expWin.Invalidate()
-					}
+					d.syncErrAndBusy()
 				}
 			})
 			return
@@ -578,9 +707,7 @@ func (a *App) confirmExport() {
 						d.lastPath = path
 						d.errTitle = tr("没写进去")
 						d.errMsg = exportErrMessage(err, path)
-						if a.imp.expWin != nil {
-							a.imp.expWin.Invalidate()
-						}
+						d.syncErrAndBusy()
 					}
 				})
 				return
@@ -596,9 +723,7 @@ func (a *App) confirmExport() {
 					d.lastPath = path
 					d.errTitle = tr("没写进去")
 					d.errMsg = exportErrMessage(err, path)
-					if a.imp.expWin != nil {
-						a.imp.expWin.Invalidate()
-					}
+					d.syncErrAndBusy()
 				}
 			})
 			return
@@ -610,6 +735,7 @@ func (a *App) confirmExport() {
 			a.onUI(func() {
 				if cur := a.imp.exp; cur == d {
 					d.exporting = false
+					d.syncErrAndBusy()
 				}
 			})
 		}

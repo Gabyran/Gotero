@@ -41,7 +41,7 @@ func TestPrintMenuItemAndShortcut(t *testing.T) {
 	a, _ = printFixture(t)
 	var opened []string
 	a.openPath = func(p string) error { opened = append(opened, p); return nil }
-	tt := ui.NewTester(a.rootView, 1240, 800)
+	tt := newV1Tester(t, a.rootView, 1240, 800)
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyP)
 	a.settle()

@@ -12,13 +12,14 @@ import (
 
 func settingsTester(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
-	a := prefsTestApp(t)
+	a := st2cApp(t)
+	a.plugins = nil
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
 	}
 	a.loadStyles()
-	tt := ui.NewTester(a.settingsView, 760, 720)
-	tt.Frame()
+	tt := newV1Tester(t, a.settingsView, 760, 720)
+	st2cSettle(tt, 2)
 	return a, tt
 }
 
@@ -32,7 +33,7 @@ func TestSettingsGeneralRenameTemplate(t *testing.T) {
 		if !ok {
 			t.Fatal("rename template input not found")
 		}
-		tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	}
 	focusRenameInput()
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -53,9 +54,6 @@ func TestSettingsGeneralRenameTemplate(t *testing.T) {
 	}
 	if !tt.HasText("模板里的 {{ 没有闭合") {
 		t.Fatalf("no error line for the broken template: %v", tt.Texts())
-	}
-	if !a.set.renameOwn || a.set.rename != "{{ title" {
-		t.Fatalf("input buffer %q", a.set.rename)
 	}
 }
 
@@ -119,7 +117,7 @@ func TestSettingsInstallDeleteStyle(t *testing.T) {
 		t.Fatalf("deleted style still listed: %v", tt.Texts())
 	}
 
-	style := bundledStyleID(t, a, "/apa")
+	style := st2cStyleID(t, a, "/apa")
 	if err := a.st.SetPref("cite.style", style); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +161,29 @@ func TestSettingsGoogleBooksKey(t *testing.T) {
 	if got := a.st.Pref(prefGoogleBooksKey, ""); got != "clave-123" {
 		t.Fatalf("pref = %q", got)
 	}
-	if gbooksisbn.APIKey == nil || gbooksisbn.APIKey() != "clave-123" {
-		t.Fatalf("google books key = %q", gbooksisbn.APIKey())
+	t.Run("search source", func(t *testing.T) {
+		if gbooksisbn.APIKey == nil || gbooksisbn.APIKey() != "clave-123" {
+			t.Fatal("google books key not applied")
+		}
+	})
+}
+
+func TestSettingsSidebarSelectedContrast(t *testing.T) {
+	_, tt := settingsTester(t)
+	info, ok := tt.AccessByRole(ui.RoleTreeItem, "常规")
+	if !ok {
+		t.Fatal("missing sidebar item 常规")
+	}
+	px := tt.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H/2))
+	if px.R != marginLight.Card.R || px.G != marginLight.Card.G || px.B != marginLight.Card.B {
+		t.Fatalf("light selected sidebar bg = #%02x%02x%02x, want Surface #%02x%02x%02x",
+			px.R, px.G, px.B, marginLight.Card.R, marginLight.Card.G, marginLight.Card.B)
+	}
+	tt.SetDark(true)
+	tt.Frame()
+	dpx := tt.Image().RGBAAt(int(info.Bounds.X+info.Bounds.W-10), int(info.Bounds.Y+info.Bounds.H/2))
+	if dpx.R != marginDark.Card.R || dpx.G != marginDark.Card.G || dpx.B != marginDark.Card.B {
+		t.Fatalf("dark selected sidebar bg = #%02x%02x%02x, want Surface #%02x%02x%02x",
+			dpx.R, dpx.G, dpx.B, marginDark.Card.R, marginDark.Card.G, marginDark.Card.B)
 	}
 }

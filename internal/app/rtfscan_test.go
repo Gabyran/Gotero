@@ -30,7 +30,9 @@ func openRTFScanTest(t *testing.T, a *App, in, out string) *ui.Tester {
 		t.Fatal(err)
 	}
 	a.openRTFScan()
-	return ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
+	return tt
 }
 
 func recordRTFDoc(a *App, got *[]string) {
