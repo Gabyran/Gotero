@@ -228,6 +228,7 @@ func (xcolsLibrary) SaveItem(*xpi.ItemData) error     { return nil }
 func xcolsXPIDeadline() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 20*time.Second)
 }
+
 func TestXPIPendingFetchOnlyQueued(t *testing.T) {
 	f := newLibFixture(t)
 	a := f.a
@@ -240,7 +241,7 @@ func TestXPIPendingFetchOnlyQueued(t *testing.T) {
 	a.xcolsQueue(col, 4)
 	a.xcolsQueue(col, 4)
 	a.xcolsQueue(col, 7)
-	a.settle()
+	wp4aSettle(a)
 	if fet.count() != 1 {
 		t.Fatalf("fetches = %d, want 1", fet.count())
 	}
@@ -268,7 +269,7 @@ func TestXPIFetchBatchLimit(t *testing.T) {
 	for i := 1; i <= 205; i++ {
 		a.xcolsQueue(col, int64(i))
 	}
-	a.settle()
+	wp4aSettle(a)
 	if fet.count() != 2 {
 		t.Fatalf("fetches = %d, want 2", fet.count())
 	}
@@ -295,24 +296,25 @@ func TestXPIPluginCellCaches(t *testing.T) {
 	a.tblCols = a.visibleColumns()
 	fet := &xcolsFetcher{}
 	a.xpiCols.fetch = fet.get
+	a.columnsChanged()
 	f.tt.Frame()
-	a.settle()
+	wp4aSettle(a)
 	f.tt.Frame()
-	id := a.items[0].ID
+	id := a.sig().items.Peek()[0].ID
 	want := fet.value(id)
 	if !f.tt.HasText(want) {
 		t.Fatalf("plugin value %q not drawn: %v", want, f.tt.Texts())
 	}
 	n := fet.count()
 	f.tt.Frame()
-	a.settle()
+	wp4aSettle(a)
 	f.tt.Frame()
 	if fet.count() != n {
 		t.Fatalf("cached cell fetched again: %d -> %d", n, fet.count())
 	}
 	a.invalidatePluginValues([]int64{id})
 	f.tt.Frame()
-	a.settle()
+	wp4aSettle(a)
 	f.tt.Frame()
 	if fet.count() <= n {
 		t.Fatalf("invalidate did not refetch: %d", fet.count())
@@ -349,6 +351,8 @@ func TestXPIHeaderMenuDuplicateLabel(t *testing.T) {
 	if !slices.Contains(menu, "独家") {
 		t.Fatalf("plugin column missing: %v", menu)
 	}
+	f.tt.CloseMenu()
+	f.tt.Frame()
 	a.xpiCols.defs = nil
 	f.tt.Frame()
 	if err := f.tt.RightClick("日期"); err != nil {
@@ -401,7 +405,7 @@ function startup() {
 	}
 	a := &App{xpi: m}
 	a.refreshPluginColumns()
-	a.settle()
+	wp4aSettle(a)
 	if len(a.xpiCols.defs) != 1 {
 		t.Fatalf("defs = %+v", a.xpiCols.defs)
 	}
@@ -416,7 +420,7 @@ function startup() {
 		t.Fatalf("uninstall: %v", err)
 	}
 	a.refreshPluginColumns()
-	a.settle()
+	wp4aSettle(a)
 	if len(a.xpiCols.defs) != 0 {
 		t.Fatalf("defs after uninstall = %+v", a.xpiCols.defs)
 	}
@@ -424,16 +428,15 @@ function startup() {
 
 func TestXcolsTableLayoutKeepsPluginColumns(t *testing.T) {
 	a := testApp(t)
-	a.rows.List.Columns.Order = []string{"title", "xpi:p@x:k"}
-	a.rows.List.Columns.Widths = map[string]float32{"xpi:p@x:k": 88}
+	a.setColLayout([]string{"title", "xpi:p@x:k"}, map[string]float32{"xpi:p@x:k": 88})
 	a.saveTableLayout()
-	a.rows.List.Columns.Order = nil
-	a.rows.List.Columns.Widths = nil
+	a.setColLayout(nil, nil)
 	a.loadTableLayout()
-	if got := a.rows.List.Columns.Widths["xpi:p@x:k"]; got != 88 {
+	lay := a.colLayout()
+	if got := lay.Widths["xpi:p@x:k"]; got != 88 {
 		t.Fatalf("width = %v", got)
 	}
-	if got := a.rows.List.Columns.Order; len(got) != 2 || got[1] != "xpi:p@x:k" {
+	if got := lay.Order; len(got) != 2 || got[1] != "xpi:p@x:k" {
 		t.Fatalf("order = %v", got)
 	}
 }

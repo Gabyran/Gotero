@@ -14,8 +14,10 @@ import (
 )
 
 func (r *nativeReader) pageH(page int) float32 {
-	if sz, err := r.doc.Size(page); err == nil {
-		return sz.H
+	if r.doc != nil {
+		if sz, err := r.doc.Size(page); err == nil {
+			return sz.H
+		}
 	}
 	return 792
 }
@@ -27,10 +29,11 @@ func (r *nativeReader) loadAnnotations() {
 	list, err := r.opts.Store.Annotations(context.Background(), r.opts.Key)
 	if err != nil {
 		r.status = "读取批注失败：" + err.Error()
+		r.wp3bBump()
 		return
 	}
 	r.annots = r.annots[:0]
-	r.annotHist = annotHistory{}
+	r.resetAnnotHist()
 	for _, a := range list {
 		r.annots = append(r.annots, r.fromReader(a))
 	}
@@ -41,6 +44,7 @@ func (r *nativeReader) loadAnnotations() {
 		return r.annots[i].Key < r.annots[j].Key
 	})
 	r.rebuildGroups()
+	r.wp3bBump()
 }
 
 func (r *nativeReader) fillTexts() {
@@ -54,15 +58,17 @@ func (r *nativeReader) fillTexts() {
 			jobs = append(jobs, a)
 		}
 	}
-	if len(jobs) == 0 {
+	if len(jobs) == 0 || r.tl == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.fillStop = cancel
 	notify := r.onResult
+	app := r.opts.App
 	r.fillWG.Add(1)
 	go func() {
 		defer r.fillWG.Done()
+		changed := false
 		for _, a := range jobs {
 			if ctx.Err() != nil {
 				return
@@ -81,9 +87,15 @@ func (r *nativeReader) fillTexts() {
 			}
 			r.filled[a.Key] = s
 			r.fillMu.Unlock()
+			changed = true
 		}
-		if notify != nil {
-			notify()
+		if changed {
+			if app != nil {
+				app.onUI(func() { r.wp3bBump() })
+			}
+			if notify != nil {
+				notify()
+			}
 		}
 	}()
 }
@@ -196,6 +208,13 @@ func (r *nativeReader) addAnnotation(kind string) {
 	r.addAnnotationComment(kind, "")
 }
 
+func (r *nativeReader) pageLabelSafe(page int) string {
+	if page >= 0 && page < len(r.labels) && r.labels[page] != "" {
+		return r.labels[page]
+	}
+	return fmt.Sprint(page + 1)
+}
+
 func isMarkupType(kind string) bool {
 	return kind == nreader.TypeHighlight || kind == nreader.TypeUnderline
 }
@@ -203,17 +222,21 @@ func isMarkupType(kind string) bool {
 func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	if r.opts.ReadOnly {
 		r.status = "文档只读"
+		r.wp3bBump()
 		return false
 	}
 	if r.opts.Store == nil || r.opts.Key == "" {
 		r.status = "没有可写的数据库"
+		r.wp3bBump()
 		return false
 	}
 	page, rects, text, offset := r.selectionTarget()
 	if page < 0 {
 		r.status = "先在页面上拖选文字"
+		r.wp3bBump()
 		return false
 	}
+	now := wp3bIsoNow()
 	a := nreader.Annotation{
 		Key:          reader.GenerateKey(),
 		Type:         kind,
@@ -222,14 +245,15 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 		Color:        r.pen,
 		AuthorName:   r.opts.Author,
 		Page:         page,
-		PageLabel:    r.labels[page],
+		PageLabel:    r.pageLabelSafe(page),
 		Rects:        rects,
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    now,
+		DateModified: now,
 	}
 	a.SortIndex = nreader.SortIndex(page, offset, rects)
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
 		r.status = "保存批注失败: " + err.Error()
+		r.wp3bBump()
 		return false
 	}
 	r.annots = append(r.annots, a)
@@ -237,7 +261,7 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
 	r.active = a.Key
-	if (kind == nreader.TypeHighlight || kind == nreader.TypeUnderline) && r.autoDisableToolFor(prefAutoDisableTextTool) {
+	if (kind == nreader.TypeHighlight || kind == nreader.TypeUnderline) && r.wp3bAutoDisableTool(prefAutoDisableTextTool) {
 		r.tool = toolSelect
 	}
 	if isMarkupType(kind) {
@@ -245,6 +269,7 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 		r.invalidatePage(page)
 	}
 	r.status = fmt.Sprintf("%s 已写入第 %s 页", kindName(kind), a.PageLabel)
+	r.wp3bBump()
 	return true
 }
 
@@ -276,6 +301,7 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	if r.opts.Store != nil {
 		if err := r.opts.Store.DeleteAnnotation(context.Background(), key); err != nil {
 			r.status = "删除失败: " + err.Error()
+			r.wp3bBump()
 			return false
 		}
 	}
@@ -296,11 +322,13 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	delete(r.pendingMarkup, key)
 	if r.textEditKey == key {
 		r.textEditKey, r.textEditDraft = "", ""
-		r.textEditFocus, r.textEditShown, r.textEditCommit = false, false, false
+		r.textEditFocus, r.textEditShown = false, false
+		r.wp3bSigs().textEditDraft.Set("")
 	}
 	if r.annotMenu.textKey == key {
 		r.annotMenu.textKey, r.annotMenu.textDraft = "", ""
 		r.annotMenu.textFocus, r.annotMenu.textShown = false, false
+		r.wp3bSigs().annotTextDraft.Set("")
 	}
 	r.annotSel.remove(key)
 	r.rebuildGroups()
@@ -309,6 +337,7 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	}
 	r.status = "批注已删除"
 	r.annotRecord(prev)
+	r.wp3bBump()
 	return true
 }
 
@@ -321,16 +350,18 @@ func (r *nativeReader) setComment(key, comment string) {
 			prev := r.annotBefore(key)
 			old := r.annots[i]
 			r.annots[i].Comment = comment
-			r.annots[i].DateModified = isoNow()
+			r.annots[i].DateModified = wp3bIsoNow()
 			if r.opts.Store != nil {
 				if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
 					r.annots[i] = old
 					r.status = "保存失败: " + err.Error()
+					r.wp3bBump()
 					return
 				}
 			}
 			r.status = "批注已更新"
 			r.annotRecord(prev)
+			r.wp3bBump()
 			return
 		}
 	}
@@ -352,16 +383,18 @@ func (r *nativeReader) setTags(key string, tags []string) {
 		if r.annots[i].Key == key {
 			old := r.annots[i]
 			r.annots[i].Tags = clean
-			r.annots[i].DateModified = isoNow()
+			r.annots[i].DateModified = wp3bIsoNow()
 			if r.opts.Store != nil {
 				if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
 					r.annots[i] = old
 					r.status = "保存失败: " + err.Error()
+					r.wp3bBump()
 					return
 				}
 			}
 			r.status = "标签已更新"
 			r.annotRecord(prev)
+			r.wp3bBump()
 			return
 		}
 	}
@@ -371,6 +404,7 @@ func (r *nativeReader) setColor(key, color string) {
 	for _, k := range r.cardMemberKeys(key) {
 		r.setColorOne(k, color)
 	}
+	r.wp3bBump()
 }
 
 func (r *nativeReader) setColorOne(key, color string) {
@@ -382,7 +416,7 @@ func (r *nativeReader) setColorOne(key, color string) {
 			}
 			old := r.annots[i]
 			r.annots[i].Color = color
-			r.annots[i].DateModified = isoNow()
+			r.annots[i].DateModified = wp3bIsoNow()
 			if r.opts.Store != nil {
 				if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
 					r.annots[i] = old
@@ -433,86 +467,101 @@ type imageStore interface {
 func (r *nativeReader) saveInk(page int, paths [][]nreader.Point) {
 	if r.opts.Store == nil || r.opts.Key == "" || r.opts.ReadOnly {
 		r.status = "没有可写的数据库"
+		r.wp3bBump()
 		return
 	}
+	now := wp3bIsoNow()
 	a := nreader.Annotation{
 		Key:          reader.GenerateKey(),
 		Type:         nreader.TypeInk,
 		Color:        r.pen,
 		AuthorName:   r.opts.Author,
 		Page:         page,
-		PageLabel:    r.labels[page],
+		PageLabel:    r.pageLabelSafe(page),
 		Paths:        paths,
 		Position:     string(inkPositionWidth(nreader.Annotation{Page: page, Paths: paths}, r.pageH(page), r.inkWidthDefault())),
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    now,
+		DateModified: now,
 	}
 	bounds := a.InkBounds()
 	a.SortIndex = nreader.SortIndex(page, 0, []pdfapi.Rect{bounds})
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
 		r.status = "保存墨迹失败: " + err.Error()
+		r.wp3bBump()
 		return
 	}
 	r.annots = append(r.annots, a)
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
+	r.rebuildGroups()
 	r.active = a.Key
 	r.status = "墨迹已保存"
+	r.wp3bBump()
 }
 
 func (r *nativeReader) saveImageRegion(page int, rect pdfapi.Rect) {
 	if r.opts.Store == nil || r.opts.Key == "" || r.opts.ReadOnly {
 		r.status = "没有可写的数据库"
+		r.wp3bBump()
 		return
 	}
 	img, err := pdfapi.RenderTo(context.Background(), r.doc, pdfapi.RenderRequest{Page: page, Scale: 2, Area: rect})
 	if err != nil {
 		r.status = "截取失败: " + err.Error()
+		r.wp3bBump()
 		return
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		r.status = "编码失败: " + err.Error()
+		r.wp3bBump()
 		return
 	}
 	key := reader.GenerateKey()
 	if is, ok := r.opts.Store.(imageStore); ok {
 		if err := is.SaveAnnotationImage(context.Background(), key, buf.Bytes()); err != nil {
 			r.status = "图片保存失败: " + err.Error()
+			r.wp3bBump()
 			return
 		}
 	}
+	now := wp3bIsoNow()
 	a := nreader.Annotation{
 		Key:          key,
 		Type:         nreader.TypeImage,
 		Color:        r.pen,
 		AuthorName:   r.opts.Author,
 		Page:         page,
-		PageLabel:    r.labels[page],
+		PageLabel:    r.pageLabelSafe(page),
 		Rects:        []pdfapi.Rect{rect},
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    now,
+		DateModified: now,
 	}
 	a.SortIndex = nreader.SortIndex(page, 0, a.Rects)
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
 		r.status = "保存图片批注失败: " + err.Error()
+		r.wp3bBump()
 		return
 	}
 	r.annots = append(r.annots, a)
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
+	r.rebuildGroups()
 	r.active = a.Key
-	if r.autoDisableToolFor(prefAutoDisableImageTool) {
+	if r.wp3bAutoDisableTool(prefAutoDisableImageTool) {
 		r.tool = toolSelect
 	}
 	r.status = fmt.Sprintf("已截取 %.0f×%.0f 的区域", rect.W(), rect.H())
+	r.wp3bBump()
 }
 
 func (r *nativeReader) addNoteAt(page int, pt nreader.Point) {
 	if r.opts.Store == nil || r.opts.Key == "" || r.opts.ReadOnly {
 		r.status = "没有可写的数据库"
+		r.wp3bBump()
 		return
 	}
+	now := wp3bIsoNow()
 	rect := pdfapi.Rect{X0: pt.X - 11, Y0: pt.Y - 11, X1: pt.X + 11, Y1: pt.Y + 11}
 	a := nreader.Annotation{
 		Key:          reader.GenerateKey(),
@@ -520,23 +569,26 @@ func (r *nativeReader) addNoteAt(page int, pt nreader.Point) {
 		Color:        r.pen,
 		AuthorName:   r.opts.Author,
 		Page:         page,
-		PageLabel:    r.labels[page],
+		PageLabel:    r.pageLabelSafe(page),
 		Rects:        []pdfapi.Rect{rect},
-		DateAdded:    isoNow(),
-		DateModified: isoNow(),
+		DateAdded:    now,
+		DateModified: now,
 	}
 	a.SortIndex = nreader.SortIndex(page, 0, a.Rects)
 	if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
 		r.status = "保存便签失败: " + err.Error()
+		r.wp3bBump()
 		return
 	}
 	r.annots = append(r.annots, a)
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
+	r.rebuildGroups()
 	r.active = a.Key
 	r.sideOpen, r.sideTab = true, 2
-	if r.autoDisableToolFor(prefAutoDisableNoteTool) {
+	if r.wp3bAutoDisableTool(prefAutoDisableNoteTool) {
 		r.tool = toolSelect
 	}
 	r.status = "便签已加在第 " + a.PageLabel + " 页"
+	r.wp3bBump()
 }

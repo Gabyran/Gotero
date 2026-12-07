@@ -3,14 +3,10 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
-
-type essStar struct {
-	N    int
-	X, W float32
-}
 
 func essTagTexts(tags []string) []string {
 	var out []string
@@ -26,73 +22,43 @@ func essTagTexts(tags []string) []string {
 	return out
 }
 
-func (a *App) essStarsLocal(id int64, box ui.Element) {
-	origin := box.Bounds().X
-	for i := range a.ess.starRects[id] {
-		a.ess.starRects[id][i].X -= origin
-	}
-}
-
-func (a *App) essCellInput(col int, id int64, ev ui.InputEvent) {
-	if ev.Button != 0 || col < 0 || col >= len(a.tblCols) {
-		return
-	}
-	kind := a.tblCols[col].Kind
-	switch ev.Kind {
-	case ui.InputPointerDown:
-		switch kind {
-		case essRemarkKind:
-			if ev.Clicks == 2 && a.ess.remID == 0 {
-				a.startRemark(id)
-			}
-		case essStatusKind, essRatingKind:
+func (a *App) essTap(el ui.Element, id int64, down func(ev ui.InputEvent), tap func(x float32, clicks int)) {
+	el.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
 			a.ess.cellDownID = id
-			a.ess.cellDownCol = col
 			a.ess.cellDownX = ev.X
 			a.ess.cellDownY = ev.Y
 			a.ess.cellDownClicks = ev.Clicks
-		}
-	case ui.InputPointerUp:
-		downID := a.ess.cellDownID
-		downCol := a.ess.cellDownCol
-		downX := a.ess.cellDownX
-		downY := a.ess.cellDownY
-		downClicks := a.ess.cellDownClicks
-		a.ess.cellDownID = 0
-		if ev.Canceled || downID != id || downCol != col {
-			return
-		}
-		dx, dy := ev.X-downX, ev.Y-downY
-		if dx*dx+dy*dy > gestureSlopPx*gestureSlopPx {
-			return
-		}
-		switch kind {
-		case essStatusKind:
-			a.ess.statusFor, a.ess.statusOpen = id, true
-			a.invalidate()
-		case essRatingKind:
-			if downClicks > 1 {
+			if down != nil {
+				down(ev)
+			}
+		case ui.InputPointerUp:
+			downID := a.ess.cellDownID
+			a.ess.cellDownID = 0
+			if ev.Canceled || downID != id || tap == nil {
 				return
 			}
-			x := ev.X
-			for _, r := range a.ess.starRects[id] {
-				if x >= r.X && x <= r.X+r.W {
-					a.clickRating(id, r.N)
-					return
-				}
+			dx, dy := ev.X-a.ess.cellDownX, ev.Y-a.ess.cellDownY
+			if dx*dx+dy*dy > gestureSlopPx*gestureSlopPx {
+				return
 			}
+			tap(ev.X, a.ess.cellDownClicks)
 		}
-	}
+	})
 }
 
 func (a *App) startRemark(id int64) {
 	a.ess.remID = id
 	a.ess.remDraft = a.remarkOf(id)
-	a.ess.remSeen = false
-	a.invalidate()
+	a.lv().remDraft.Set(a.ess.remDraft)
+	a.refreshRows()
 }
 
-func (a *App) tagsCell(c *ui.Context, _ *ui.Theme, id int64, muted ui.Color, _ bool) {
+func (a *App) tagsCell(_ *ui.Theme, id int64, muted s.Color, _ bool) {
 	tags := a.columnExtra(id).Tags
 	if len(tags) == 0 {
 		return
@@ -120,27 +86,32 @@ func (a *App) tagsCell(c *ui.Context, _ *ui.Theme, id int64, muted ui.Color, _ b
 	}
 	shown := append(append([]string{}, dots...), plain...)
 	hint := tr("标签：") + strings.Join(shown, tr("、"))
-	row := ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(1).MinWidth(0).Tooltip(hint).Label(hint)
+	row := ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Shrink(1), s.MinWidth(0)).Tooltip(hint).Label(hint)
 	row.Children(func() {
 		for _, name := range dots {
-			ui.Box(c).Size(8, 8).Radius(4).Background(ui.Hex(a.tagColor(name))).Shrink(0).Tooltip(name)
+			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex(a.tagColor(name))), s.NoShrink(true)).Tooltip(name)
 		}
 		if len(plain) > 0 {
-			ui.Text(c, strings.Join(plain, ", ")).TextColor(muted).SingleLine()
+			ui.Text(strings.Join(plain, ", ")).Style(s.TextColor(muted), s.SingleLine(true))
 		}
 	})
 }
 
-func (a *App) tagTextCell(c *ui.Context, _ *ui.Theme, id int64, muted ui.Color, _ bool) {
+func (a *App) tagTextCell(_ *ui.Theme, id int64, muted s.Color, _ bool) {
 	texts := essTagTexts(a.columnExtra(id).Tags)
 	if len(texts) == 0 {
 		return
 	}
 	hint := tr("#标签：") + strings.Join(texts, tr("、"))
-	ui.Text(c, strings.Join(texts, "  ")).TextColor(muted).SingleLine().Tooltip(hint).Label(hint)
+	ui.Text(strings.Join(texts, "  ")).Style(s.TextColor(muted), s.SingleLine(true)).Tooltip(hint).Label(hint)
 }
 
-func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
+var (
+	essMenuLook  = s.Of(s.Grow(1), s.Padding(3, 6), s.Radius(4), hoverFade(s.Background(s.Palette.SurfaceHover)))
+	essPanelLook = s.Of(s.Width(150), s.Padding(4), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+)
+
+func (a *App) statusCell(t *ui.Theme, id int64, _ bool) {
 	tag := a.statusTagOf(id)
 	label, color := "", ""
 	if tag != "" {
@@ -152,156 +123,196 @@ func (a *App) statusCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
 	if label != "" {
 		hint = trf("状态：%s，点一下可以改", label)
 	}
-	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Height(20).AlignItems(ui.Center).Tooltip(hint).Label(hint).ZIndex(1)
+	open := ui.NewSignal(false)
+	hover := ui.NewSignal(false)
+	row := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(20), s.Align(s.Center), s.ZIndex(1)).Tooltip(hint).Label(hint)
 	a.cellDrop(row, id)
-	hovered := row.Hovered()
+	row.OnHover(hover.Set)
+	a.essTap(row, id, nil, func(float32, int) {
+		a.ess.statusFor = id
+		open.Set(true)
+	})
 	row.Children(func() {
 		switch {
 		case color != "":
-			col := ui.Hex(color)
+			col := s.Hex(color)
 			fg := col
 			if t.Dark {
 				fg = colorMix(col, t.Text, 0.55)
 			}
-			ui.Row(c).Height(18).Padding(0, 6).Radius(5).Background(col.Alpha(0.14)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
+			ui.Row().Style(s.Height(18), s.Padding(0, 6), s.Radius(5), s.Background(col.Alpha(0.14)), s.Align(s.Center)).Children(func() {
+				ui.Text(label).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(fg), s.SingleLine(true))
 			})
 		case label != "":
-			ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		case hovered:
-			ui.Row(c).Height(18).Padding(0, 4).Gap(3).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icons.Get("plus")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-				ui.Text(c, tr("状态")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(label).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
+		default:
+			ui.Show(hover, func() {
+				ui.Row().Style(s.Height(18), s.Padding(0, 4), s.Gap(3), s.Align(s.Center)).Children(func() {
+					ui.Icon(icons.Get("plus")).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.NoShrink(true))
+					ui.Text(tr("状态")).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
+				})
 			})
 		}
 	})
-	if !a.ess.statusOpen || a.ess.statusFor != id {
-		return
+	ui.Watch(open.Get, func(on, _ bool) { a.ess.statusOpen = on })
+	set := func(tag string) func() {
+		return func() {
+			open.Set(false)
+			a.setItemStatus([]int64{id}, tag)
+		}
 	}
-	marginPopoverBase(c, row, &a.ess.statusOpen, func(panel ui.Element) {
-		panel.Width(150).Padding(4).Radius(6).Background(t.Surface).Border(1, t.Border)
+	marginPopoverBase(row, open, func(panel ui.Element) {
+		panel.Style(essPanelLook)
 		panel.Children(func() {
-			ui.Column(c).Gap(1).Children(func() {
+			ui.Column().Style(s.Gap(1)).Children(func() {
 				opts := a.statusOptions()
 				if len(opts) == 0 {
-					ui.Text(c, tr("还没有状态标签")).FontSize(11.5).TextColor(t.TextMuted).Padding(3, 6)
-					if menuButton(c, t, tr("建好未读、在读、已读")).Clicked() {
-						a.ess.statusOpen = false
-						a.afterBuild(func() { a.statusCreateDefaults() })
-					}
+					ui.Text(tr("还没有状态标签")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(3, 6))
+					menuButton(t, tr("建好未读、在读、已读")).OnClick(func() {
+						open.Set(false)
+						a.statusCreateDefaults()
+					})
 					return
 				}
 				for _, o := range opts {
-					tag := o.Name
-					b := menuButton(c, t, essStatusLabel(tag))
-					if tag == a.statusTagOf(id) {
-						b.Background(t.SurfaceHover)
+					b := menuButton(t, essStatusLabel(o.Name))
+					if o.Name == tag {
+						b.Style(s.Background(s.Palette.SurfaceHover))
 					}
-					if b.Clicked() {
-						a.ess.statusOpen = false
-						a.afterBuild(func() { a.setItemStatus([]int64{id}, tag) })
-					}
+					b.OnClick(set(o.Name))
 				}
-				ui.Box(c).Height(1).Background(t.Border).Margin(2, 0)
-				if menuButton(c, t, tr("清除状态")).Clicked() {
-					a.ess.statusOpen = false
-					a.afterBuild(func() { a.setItemStatus([]int64{id}, "") })
-				}
+				ui.Box().Style(s.Height(1), s.Background(s.Palette.Border), s.Margin(2, 0))
+				menuButton(t, tr("清除状态")).OnClick(set(""))
 			})
 		})
 	})
 }
 
-func menuButton(c *ui.Context, t *ui.Theme, label string) ui.Element {
-	b := ui.ButtonBase(c).Grow(1).Padding(3, 6).Radius(4).Label(label)
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Text(c, label).FontSize(11.5).TextColor(t.Text).SingleLine()
+func menuButton(_ *ui.Theme, label string) ui.Element {
+	return ui.ButtonBase().Style(essMenuLook).Label(label).Children(func() {
+		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(s.Palette.Text), s.SingleLine(true))
 	})
-	return b
 }
 
-func (a *App) ratingCell(c *ui.Context, t *ui.Theme, id int64, _ bool) {
+func (a *App) ratingCell(t *ui.Theme, id int64, _ bool) {
 	n := a.ratingOf(id)
 	hint := tr("评级：还没评，点星星就能评")
 	if n > 0 {
 		hint = trf("评级：%s，再点同一颗可以清除", strings.Repeat("★", n))
 	}
-	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Height(20).Gap(1).AlignItems(ui.Center).Tooltip(hint).Label(hint).ZIndex(1)
+	hover := ui.NewSignal(false)
+	preview := ui.NewSignal(0)
+	stars := make([]ui.Element, 0, essRatingMax)
+	row := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(20), s.Gap(1), s.Align(s.Center), s.ZIndex(1)).Tooltip(hint).Label(hint)
 	a.cellDrop(row, id)
-	if a.ess.starRects == nil {
-		a.ess.starRects = map[int64][]essStar{}
-	}
-	a.ess.starRects[id] = nil
-	hovered := row.Hovered()
-	hoverStar := ui.Local(row, "hoverStar", func() int { return 0 })
-	if !hovered {
-		*hoverStar = 0
-	}
-	preview := *hoverStar
-	nextHover := 0
-	row.Children(func() {
-		for i := 1; i <= essRatingMax; i++ {
-			filled := i <= n
-			if !filled && !hovered {
-				continue
-			}
-			text, color := "☆", t.TextMuted
-			switch {
-			case hovered && preview > 0 && ((preview > n && i > n && i <= preview) || (preview <= n && i <= preview)):
-				text, color = "★", t.Warning
-			case filled:
-				text, color = "★", t.Text
-			}
-			star := ui.Text(c, text).FontSize(11).TextColor(color)
-			if hovered && star.Hovered() {
-				nextHover = i
-			}
-			r := star.Bounds()
-			if r.W > 0 {
-				a.ess.starRects[id] = append(a.ess.starRects[id], essStar{N: i, X: r.X, W: r.W})
+	row.OnHover(func(in bool) {
+		hover.Set(in)
+		if !in {
+			preview.Set(0)
+		}
+	})
+	a.essTap(row, id, nil, func(x float32, clicks int) {
+		if clicks > 1 {
+			return
+		}
+		x += row.Bounds().X
+		for i, star := range stars {
+			if r := star.Bounds(); r.W > 0 && x >= r.X && x <= r.X+r.W {
+				a.clickRating(id, i+1)
+				return
 			}
 		}
 	})
-	if hovered && nextHover != *hoverStar {
-		*hoverStar = nextHover
-		c.Invalidate()
-	}
+	row.Children(func() {
+		for i := 1; i <= essRatingMax; i++ {
+			filled := i <= n
+			lit := func() bool {
+				p := preview.Get()
+				return p > 0 && ((p > n && i > n && i <= p) || (p <= n && i <= p))
+			}
+			star := ui.Text(func() string {
+				if filled || lit() {
+					return "★"
+				}
+				return "☆"
+			}).Style(s.FontSize(11), s.TextColor(func() s.Color {
+				switch {
+				case lit():
+					return t.Warning
+				case filled:
+					return t.Text
+				}
+				return t.TextMuted
+			}))
+			if !filled {
+				star.Hidden(func() bool { return !hover.Get() })
+			}
+			star.OnHover(func(in bool) {
+				if in {
+					preview.Set(i)
+				} else if preview.Peek() == i {
+					preview.Set(0)
+				}
+			})
+			stars = append(stars, star)
+		}
+	})
 }
 
-func (a *App) remarkCell(c *ui.Context, t *ui.Theme, id int64, on bool) {
+func (a *App) remarkCell(t *ui.Theme, id int64, on bool) {
 	text := a.remarkOf(id)
 	if a.ess.remID == id {
-		in := ui.TextInputBase(c, &a.ess.remDraft).Grow(1).FontSize(11.5).AutoFocus().Label(tr("简记"))
-		if in.Focused() {
-			a.ess.remSeen = true
+		draft := a.lv().remDraft
+		done := false
+		finish := func(save bool) {
+			if done {
+				return
+			}
+			done = true
+			a.ess.remDraft = draft.Peek()
+			if save {
+				a.commitRemark(id)
+				return
+			}
+			a.ess.remID = 0
+			a.refreshRows()
 		}
-		switch {
-		case in.Submitted():
-			a.commitRemark(id)
-		case in.Shortcut(0, ui.KeyEscape):
-			a.ess.remID, a.ess.remSeen = 0, false
-			a.invalidate()
-		case a.ess.remSeen && !in.Focused():
-			a.commitRemark(id)
-		}
+		in := ui.TextInputBase(draft).OnTextKey(func(k ui.TextKey) bool {
+			switch {
+			case k.Mods != 0:
+				return false
+			case k.Key == ui.KeyEnter:
+				finish(true)
+			case k.Key == ui.KeyEscape:
+				finish(false)
+			default:
+				return false
+			}
+			return true
+		})
+		in.AutoFocus().Label(tr("简记")).Style(s.Grow(1), s.FontSize(11.5)).OnFocus(func(focused bool) {
+			if !focused && a.ess.remID == id {
+				finish(true)
+			}
+		})
 		return
 	}
 	hint := tr("简记：双击可以写一句")
 	if text != "" {
 		hint = trf("简记：%s，双击可以改", text)
 	}
-	row := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Center).Tooltip(hint).Label(hint)
+	row := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.ZIndex(1)).Tooltip(hint).Label(hint)
+	a.essTap(row, id, func(ev ui.InputEvent) {
+		if ev.Clicks == 2 && a.ess.remID == 0 {
+			a.startRemark(id)
+		}
+	}, nil)
 	row.Children(func() {
 		switch {
 		case text != "":
-			ui.Text(c, text).TextColor(t.TextMuted).SingleLine()
+			ui.Text(text).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
 		case on:
-			ui.Text(c, tr("双击写一句")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(tr("双击写一句")).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
 		}
 	})
 }

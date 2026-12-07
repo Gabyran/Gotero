@@ -6,36 +6,39 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+type selectBuild func(selected *ui.Signal[string], options []string) ui.Element
+
 type selectProbe struct {
-	build    func(c *ui.Context, selected *string, options []string) ui.Element
-	choice   string
+	build    selectBuild
+	choice   *ui.Signal[string]
 	options  []string
 	disabled bool
 	toolbar  bool
 }
 
-func (s *selectProbe) view(c *ui.Context) {
-	ui.Column(c).Fill().Padding(8).Gap(8).Background(ui.Hex("#ffffff")).Children(func() {
-		if s.toolbar {
-			ui.Toolbar(c, func() {
-				s.build(c.Key("sel"), &s.choice, s.options).Label("Size").Disabled(s.disabled)
+func (p *selectProbe) view() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(8), s.Background(s.Hex("#ffffff"))).Children(func() {
+		if p.toolbar {
+			ui.Toolbar(func() {
+				p.build(p.choice, p.options).Label("Size").Disabled(p.disabled)
 			})
 			return
 		}
-		s.build(c.Key("sel"), &s.choice, s.options).Label("Size").Disabled(s.disabled)
+		p.build(p.choice, p.options).Label("Size").Disabled(p.disabled)
 	})
 }
 
-func selectTester(build func(*ui.Context, *string, []string) ui.Element, n int, disabled, toolbar bool) (*selectProbe, *ui.Tester) {
+func selectTester(t *testing.T, build selectBuild, n int, disabled, toolbar bool) (*selectProbe, *ui.Tester) {
 	opts := make([]string, n)
 	for i := range opts {
 		opts[i] = fmt.Sprintf("Option %d", i+1)
 	}
-	s := &selectProbe{build: build, choice: opts[0], options: opts, disabled: disabled, toolbar: toolbar}
-	return s, ui.NewTester(s.view, 320, 300)
+	p := &selectProbe{build: build, choice: ui.NewSignal(opts[0]), options: opts, disabled: disabled, toolbar: toolbar}
+	return p, newV1Tester(t, p.view, 320, 300)
 }
 
 func samePixels(a, b *image.RGBA) (int, image.Point) {
@@ -60,8 +63,16 @@ func samePixelsBelow(a, b *image.RGBA, top int) (int, image.Point) {
 
 func far(a, b uint8) bool { return max(a, b)-min(a, b) > 8 }
 
-func uiSelect(c *ui.Context, selected *string, options []string) ui.Element {
-	return ui.Select(c, selected, options)
+func uiSelect(selected *ui.Signal[string], options []string) ui.Element {
+	return ui.Select(selected, options)
+}
+
+func ourSelect(selected *ui.Signal[string], options []string) ui.Element {
+	return marginSelect(selected, options)
+}
+
+func ourToolbarSelect(selected *ui.Signal[string], options []string) ui.Element {
+	return marginToolbarSelect(selected, options)
 }
 
 func TestMarginSelectLooksLikeUISelect(t *testing.T) {
@@ -70,31 +81,31 @@ func TestMarginSelectLooksLikeUISelect(t *testing.T) {
 		n                 int
 		disabled, toolbar bool
 		hover, open       bool
-		ours              func(*ui.Context, *string, []string) ui.Element
+		ours              selectBuild
 	}{
-		{name: "rest", n: 4, ours: marginSelect},
-		{name: "hover", n: 4, hover: true, ours: marginSelect},
-		{name: "disabled hover", n: 4, disabled: true, hover: true, ours: marginSelect},
-		{name: "open", n: 4, open: true, ours: marginSelect},
-		{name: "open long", n: 40, open: true, ours: marginSelect},
-		{name: "toolbar", n: 4, toolbar: true, ours: marginToolbarSelect},
-		{name: "toolbar hover", n: 4, toolbar: true, hover: true, ours: marginToolbarSelect},
+		{name: "rest", n: 4, ours: ourSelect},
+		{name: "hover", n: 4, hover: true, ours: ourSelect},
+		{name: "disabled hover", n: 4, disabled: true, hover: true, ours: ourSelect},
+		{name: "open", n: 4, open: true, ours: ourSelect},
+		{name: "open long", n: 40, open: true, ours: ourSelect},
+		{name: "toolbar", n: 4, toolbar: true, ours: ourToolbarSelect},
+		{name: "toolbar hover", n: 4, toolbar: true, hover: true, ours: ourToolbarSelect},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var imgs [2]*image.RGBA
-			for i, build := range []func(*ui.Context, *string, []string) ui.Element{uiSelect, tc.ours} {
-				_, tt := selectTester(build, tc.n, tc.disabled, tc.toolbar)
+			for i, build := range []selectBuild{uiSelect, tc.ours} {
+				_, tt := selectTester(t, build, tc.n, tc.disabled, tc.toolbar)
 				r, ok := tt.Find("Size")
 				if !ok {
 					t.Fatal("trigger not found")
 				}
 				if tc.hover {
-					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				}
 				if tc.open {
-					tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-					tt.Move(310, 290)
+					tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+					tt.MoveTo(ui.Point{X: 310, Y: 290})
 				}
 				tt.Advance(time.Second)
 				imgs[i] = tt.Image()
@@ -107,13 +118,13 @@ func TestMarginSelectLooksLikeUISelect(t *testing.T) {
 }
 
 func TestMarginSelectPopupEntersAndExits(t *testing.T) {
-	_, tt := selectTester(marginSelect, 4, false, false)
-	_, ref := selectTester(uiSelect, 4, false, false)
+	_, tt := selectTester(t, ourSelect, 4, false, false)
+	_, ref := selectTester(t, uiSelect, 4, false, false)
 	r, _ := tt.Find("Size")
 	below := int(r.Y + r.H + 2)
 	for _, x := range []*ui.Tester{tt, ref} {
-		x.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-		x.Move(310, 290)
+		x.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		x.MoveTo(ui.Point{X: 310, Y: 290})
 	}
 	tt.Advance(16 * time.Millisecond)
 	ref.Advance(16 * time.Millisecond)
@@ -125,7 +136,7 @@ func TestMarginSelectPopupEntersAndExits(t *testing.T) {
 	if n, _ := samePixels(tt.Image(), ref.Image()); n != 0 {
 		t.Fatalf("settled popup differs from ui.Select by %d pixels", n)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("popup keeps asking for frames after it settled")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -140,51 +151,53 @@ func TestMarginSelectPopupEntersAndExits(t *testing.T) {
 	if n, _ := samePixels(tt.Image(), ref.Image()); n != 0 {
 		t.Fatalf("closed select differs from ui.Select by %d pixels", n)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("frames still pending after the exit")
 	}
 }
 
 func TestMarginSelectKeyboardAndClick(t *testing.T) {
-	s, tt := selectTester(marginSelect, 40, false, false)
+	p, tt := selectTester(t, ourSelect, 40, false, false)
 	r, _ := tt.Find("Size")
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(time.Second)
-	if info, ok := tt.AccessByRole(ui.RoleListBox, ""); !ok {
+	if info, ok := tt.AccessByRole(ui.RoleList, ""); !ok {
 		t.Fatalf("popup is not a list box: %+v", info)
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if s.choice != "Option 3" {
-		t.Fatalf("Down Down Enter chose %q, want Option 3", s.choice)
+	if p.choice.Peek() != "Option 3" {
+		t.Fatalf("Down Down Enter chose %q, want Option 3", p.choice.Peek())
 	}
 	tt.Advance(time.Second)
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyEnter)
-	if s.choice != "Option 40" {
-		t.Fatalf("End Enter chose %q, want Option 40: the long list must scroll to its end", s.choice)
+	if p.choice.Peek() != "Option 40" {
+		t.Fatalf("End Enter chose %q, want Option 40: the long list must scroll to its end", p.choice.Peek())
 	}
 	tt.Advance(time.Second)
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	tt.Key(0, ui.KeyEnd)
 	tt.Advance(time.Second)
 	if err := tt.Click("Option 39"); err != nil {
 		t.Fatal(err)
 	}
-	if s.choice != "Option 39" {
-		t.Fatalf("click chose %q, want Option 39", s.choice)
+	if p.choice.Peek() != "Option 39" {
+		t.Fatalf("click chose %q, want Option 39", p.choice.Peek())
 	}
 }
 
 func TestMarginSelectReduceMotionDoesNotScale(t *testing.T) {
-	s := &selectProbe{build: marginSelect, choice: "A", options: []string{"A", "B", "C"}}
-	tt := ui.NewTesterWith(s.view, 320, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	ref := ui.NewTesterWith((&selectProbe{build: uiSelect, choice: "A", options: s.options}).view, 320, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	_, tt := selectTester(t, ourSelect, 3, false, false)
+	_, ref := selectTester(t, uiSelect, 3, false, false)
+	tt.SetReduceMotion(true)
+	ref.SetReduceMotion(true)
 	r, _ := tt.Find("Size")
 	for _, x := range []*ui.Tester{tt, ref} {
-		x.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-		x.Move(310, 290)
+		x.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		x.MoveTo(ui.Point{X: 310, Y: 290})
 		x.Advance(time.Second)
 	}
 	if n, _ := samePixels(tt.Image(), ref.Image()); n != 0 {

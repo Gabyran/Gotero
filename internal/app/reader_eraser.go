@@ -125,7 +125,7 @@ func inkPointTouched(pt, from, to nreader.Point, radius float32) bool {
 		return math.Hypot(float64(pt.X-from.X), float64(pt.Y-from.Y)) <= float64(radius)
 	}
 	t := ((pt.X-from.X)*dx + (pt.Y-from.Y)*dy) / (dx*dx + dy*dy)
-	t = clampF(t, 0, 1)
+	t = wp3bClampF(t, 0, 1)
 	x, y := from.X+t*dx, from.Y+t*dy
 	return math.Hypot(float64(pt.X-x), float64(pt.Y-y)) <= float64(radius)
 }
@@ -247,21 +247,23 @@ func eraserRingFor(box nreader.PageBox, pt nreader.Point, zoom, radius float32) 
 
 func (r *nativeReader) trackEraser(x, y float32) bool {
 	prev := r.eraser
-	if r.layout == nil || r.tool != toolEraser {
-		r.eraser = eraserCursor{}
+	r.eraser = eraserCursor{}
+	pane := r.mainPane()
+	if pane == nil || pane.layout == nil || r.tool != toolEraser {
 		return prev != r.eraser
 	}
-	cx, cy := x+r.scrollX, y+r.scroll
-	page := r.layout.PageAtPoint(cx, cy)
-	box := r.layout.Pages[page]
+	cx, cy := x+pane.scrollX, y+pane.scroll
+	page := pane.layout.PageAtPoint(cx, cy)
+	if page < 0 || page >= len(pane.layout.Pages) {
+		return prev != r.eraser
+	}
+	box := pane.layout.Pages[page]
 	if cx < box.X || cx > box.X+box.W || cy < box.Y || cy > box.Y+box.H {
-		r.eraser = eraserCursor{}
 		return prev != r.eraser
 	}
-	px, py := r.layout.PagePoint(box, cx-box.X, cy-box.Y)
+	px, py := pane.layout.PagePoint(box, cx-box.X, cy-box.Y)
 	pt := nreader.Point{X: px, Y: py}
-	if _, ok := eraserRingFor(box, pt, r.layout.Zoom, r.eraserRadius()); !ok {
-		r.eraser = eraserCursor{}
+	if _, ok := eraserRingFor(box, pt, pane.layout.Zoom, r.eraserRadius()); !ok {
 		return prev != r.eraser
 	}
 	r.eraser = eraserCursor{on: true, page: page, pt: pt}
@@ -271,6 +273,7 @@ func (r *nativeReader) trackEraser(x, y float32) bool {
 func (r *nativeReader) eraserStart(page int, pt nreader.Point) {
 	if r.opts.ReadOnly {
 		r.status = "文档只读"
+		r.wp3bBump()
 		return
 	}
 	r.erase = inkEraser{
@@ -358,6 +361,7 @@ func (r *nativeReader) eraserCancel() {
 			a.Paths = paths
 		}
 	}
+	r.wp3bBump()
 }
 
 func (r *nativeReader) eraserCommit() {
@@ -369,6 +373,7 @@ func (r *nativeReader) eraserCommit() {
 	}
 	if r.opts.Store == nil {
 		r.status = "没有可写的数据库"
+		r.wp3bBump()
 		return
 	}
 	var del []string
@@ -394,12 +399,13 @@ func (r *nativeReader) eraserCommit() {
 			continue
 		}
 		a.Position = string(inkPositionAfterErase(*a, r.pageH(a.Page)))
-		a.DateModified = isoNow()
+		a.DateModified = wp3bIsoNow()
 		upd = append(upd, i)
 	}
 	for _, i := range upd {
 		if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
 			r.status = "保存墨迹失败: " + err.Error()
+			r.wp3bBump()
 			return
 		}
 	}
@@ -417,6 +423,7 @@ func (r *nativeReader) eraserCommit() {
 	default:
 		r.status = "墨迹已擦除"
 	}
+	r.wp3bBump()
 }
 
 func inkPositionAfterErase(a nreader.Annotation, pageH float32) []byte {

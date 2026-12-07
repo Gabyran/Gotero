@@ -78,7 +78,7 @@ func TestProgressUsesBestAttachment(t *testing.T) {
 	a.progressRecord("ATTAAAAA", store.ReadKindPDF, 10, 100)
 	progressAttachment(t, a, item, "ATTEPUB01", "application/epub+zip")
 	a.progressRecord("ATTEPUB01", store.ReadKindFlow, 800, 1000)
-	a.loadProgress(a.items)
+	a.loadProgress(a.sig().items.Peek())
 	if p := a.progressOf(item); p.Pct != 80 || p.Kind != store.ReadKindFlow {
 		t.Fatalf("取到的不是最大进度 %+v", p)
 	}
@@ -174,7 +174,7 @@ func TestProgressSortsRows(t *testing.T) {
 	progressAttachment(t, a, high, "ATTHIGH01", "application/pdf")
 	a.progressRecord("ATTLOW001", store.ReadKindPDF, 20, 100)
 	a.progressRecord("ATTHIGH01", store.ReadKindPDF, 80, 100)
-	a.loadProgress(a.items)
+	a.loadProgress(a.sig().items.Peek())
 	a.sortRows(a.all)
 	var order []int64
 	for _, r := range a.all {
@@ -212,10 +212,10 @@ func TestProgressMenuMarksDoneAndClears(t *testing.T) {
 		t.Fatalf("多选失败 %d", a.lib.chosen.Len())
 	}
 	f.rightClick("Bajo la niebla")
-	if err := f.tt.ChooseMenuItem("阅读进度", "标为已读完"); err != nil {
+	if err := pickMenu(f.tt, "阅读进度", "标为已读完"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	settleApp(a)
 	f.tt.Frame()
 	for _, id := range []int64{first, second} {
 		if p := a.progressOf(id); p.Pct != 100 {
@@ -227,10 +227,10 @@ func TestProgressMenuMarksDoneAndClears(t *testing.T) {
 	}
 
 	f.rightClick("Bajo la niebla")
-	if err := f.tt.ChooseMenuItem("阅读进度", "清除阅读进度"); err != nil {
+	if err := pickMenu(f.tt, "阅读进度", "清除阅读进度"); err != nil {
 		t.Fatalf("%v %v", err, f.tt.Texts())
 	}
-	a.settle()
+	settleApp(a)
 	f.tt.Frame()
 	for _, id := range []int64{first, second} {
 		if p := a.progressOf(id); p.Pct != 0 {
@@ -277,7 +277,7 @@ func TestProgressTitleLineSetting(t *testing.T) {
 		t.Fatal("标题细线默认该是关的")
 	}
 	a.openPluginPage(builtinPluginKey("heat"))
-	tt := ui.NewTester(a.settingsView, 760, 1500)
+	tt := newV1Tester(t, a.settingsView, 760, 1500)
 	tt.Frame()
 	if err := tt.Click("在标题下方显示阅读进度"); err != nil {
 		t.Fatalf("%v %v", err, tt.Texts())
@@ -317,7 +317,7 @@ func TestFlowStateCarriesProgressPct(t *testing.T) {
 		{title: "Dos", body: "<p>Segunda parte.</p>"},
 	})
 	r := flowReaderOpts(t, data, "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 8)
 	r.applyPos(flowPos{Chapter: 1, Block: 0})
 	r.saveState()

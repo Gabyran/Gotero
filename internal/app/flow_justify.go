@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/flowdoc"
 )
@@ -34,7 +35,7 @@ func (r *flowReader) blockOnScreen(block int) bool {
 	if r.layout == nil || r.listRect.H <= 0 || block < 0 || block >= len(r.layout.heights) {
 		return false
 	}
-	top := r.blockTop(block) - r.scroll.Y
+	top := r.blockTop(block) - r.scrollY()
 	bottom := top + r.blockHeight(block)
 	margin := r.fontSize * r.lineHeight() * 2
 	return bottom >= -margin && top <= r.listRect.H+margin
@@ -65,8 +66,8 @@ func (r *flowReader) textWidth(b flowdoc.Block) float32 {
 	return w
 }
 
-func (r *flowReader) justifyPieces(c *ui.Context, block int, b flowdoc.Block, pieces []flowPiece, lineHeight float32) []flowPiece {
-	if c == nil || !r.justifyBlock(b) || r.selDrag || !r.blockOnScreen(block) || !r.blockWraps(block) {
+func (r *flowReader) justifyPieces(block int, b flowdoc.Block, pieces []flowPiece, lineHeight float32) []flowPiece {
+	if !r.justifyBlock(b) || r.selDrag || !r.blockOnScreen(block) || !r.blockWraps(block) {
 		return pieces
 	}
 	width := r.textWidth(b)
@@ -79,7 +80,7 @@ func (r *flowReader) justifyPieces(c *ui.Context, block int, b flowdoc.Block, pi
 			return e.pieces
 		}
 	}
-	out, ok := r.justifyBuild(c, b, pieces, width, lineHeight)
+	out, ok := r.justifyBuild(b, pieces, width, lineHeight)
 	if r.justifyCache == nil || len(r.justifyCache) > 400 {
 		r.justifyCache = map[int]flowJustifyEntry{}
 	}
@@ -106,24 +107,30 @@ func (r *flowReader) justifySig(pieces []flowPiece, width float32) uint64 {
 	for _, p := range pieces {
 		h.Write([]byte(p.href))
 		put(uint64(int64(uint32(p.size * 100))))
-		for _, sp := range p.spans {
+		for i, sp := range p.spans {
 			h.Write([]byte(sp.Text))
-			put(uint64(int64(uint32(sp.Size * 100))))
-			put(uint64(sp.Weight))
-			var flags uint64
-			if sp.Italic {
-				flags |= 1
+			if i < len(p.metas) {
+				m := p.metas[i]
+				put(uint64(int64(uint32(m.size * 100))))
+				put(uint64(m.weight))
+				var flags uint64
+				if m.italic {
+					flags |= 1
+				}
+				if m.underline {
+					flags |= 2
+				}
+				if m.strike {
+					flags |= 4
+				}
+				if m.hasBG {
+					flags |= 8
+				}
+				put(flags)
+				put(uint64(m.baselineShift*100 + 1<<20))
+				put(uint64(m.color.R)<<24 | uint64(m.color.G)<<16 | uint64(m.color.B)<<8 | uint64(m.color.A))
+				put(uint64(m.bg.R)<<24 | uint64(m.bg.G)<<16 | uint64(m.bg.B)<<8 | uint64(m.bg.A))
 			}
-			if sp.Underline {
-				flags |= 2
-			}
-			if sp.Strikethrough {
-				flags |= 4
-			}
-			put(flags)
-			put(uint64(sp.BaselineShift*100 + 1<<20))
-			put(uint64(sp.Color.R)<<24 | uint64(sp.Color.G)<<16 | uint64(sp.Color.B)<<8 | uint64(sp.Color.A))
-			put(uint64(sp.Background.R)<<24 | uint64(sp.Background.G)<<16 | uint64(sp.Background.B)<<8 | uint64(sp.Background.A))
 		}
 	}
 	return h.Sum64()
@@ -134,12 +141,16 @@ type flowJustifyChar struct {
 	link bool
 }
 
-func (r *flowReader) justifyBuild(c *ui.Context, b flowdoc.Block, pieces []flowPiece, width, lineHeight float32) ([]flowPiece, bool) {
+func (r *flowReader) justifyBuild(b flowdoc.Block, pieces []flowPiece, width, lineHeight float32) ([]flowPiece, bool) {
 	var all []ui.Span
 	var chars []flowJustifyChar
 	for _, p := range pieces {
 		if p.href != "" {
-			base := ui.Span{Text: p.text, Font: flowSerif, Size: p.size, Color: p.color, Italic: p.italic, Underline: true}
+			st := s.Of(s.Font(flowSerif), s.FontSize(p.size), s.TextColor(p.color), s.Underline(true))
+			if p.italic {
+				st = s.Of(st, s.Italic(true))
+			}
+			base := ui.Span{Text: p.text, Style: st}
 			all = append(all, base)
 			for _, ch := range p.text {
 				chars = append(chars, flowJustifyChar{r: ch, link: true})
@@ -162,13 +173,13 @@ func (r *flowReader) justifyBuild(c *ui.Context, b flowdoc.Block, pieces []flowP
 	if len(chars) < 2 {
 		return nil, false
 	}
-	t := c.Theme()
-	base := ui.Font{Family: t.Font, Size: t.FontSize, LineHeight: lineHeight}
+	t := ui.Untrack(func() *ui.Theme { return ui.Current().Theme() })
+	base := s.Of(s.Font(t.Font), s.FontSize(t.FontSize), s.LineHeight(lineHeight))
 	lay := ui.ShapeRichTextWith(all, base, ui.TextShape{Width: width})
 	if lay == nil {
 		return nil, false
 	}
-	lines := lay.Lines()
+	lines := lay.Lines
 	if len(lines) < 2 {
 		return nil, false
 	}
@@ -186,7 +197,7 @@ func (r *flowReader) justifyBuild(c *ui.Context, b flowdoc.Block, pieces []flowP
 		if end < len(chars) && chars[end].r == '\n' {
 			continue
 		}
-		slack := target - ln.Rect.W
+		slack := target - ln.Width
 		if slack <= 0.2 {
 			continue
 		}
@@ -230,8 +241,17 @@ func (r *flowReader) justifyBuild(c *ui.Context, b flowdoc.Block, pieces []flowP
 		}
 		np := p
 		np.spans = nil
-		for _, sp := range p.spans {
-			np.spans = append(np.spans, flowSpacedSpans(sp, spacing, at)...)
+		np.metas = nil
+		for i, sp := range p.spans {
+			var meta flowSpanMeta
+			if i < len(p.metas) {
+				meta = p.metas[i]
+			}
+			spaced := flowSpacedSpans(sp, spacing, at)
+			for _, nsp := range spaced {
+				np.spans = append(np.spans, nsp)
+				np.metas = append(np.metas, meta)
+			}
 			at += len([]rune(sp.Text))
 		}
 		out = append(out, np)
@@ -243,7 +263,11 @@ func (r *flowReader) justifyBuild(c *ui.Context, b flowdoc.Block, pieces []flowP
 	verify := make([]ui.Span, 0, len(all))
 	for _, p := range out {
 		if p.href != "" {
-			verify = append(verify, ui.Span{Text: p.text, Font: flowSerif, Size: p.size, Italic: p.italic, Underline: true})
+			st := s.Of(s.Font(flowSerif), s.FontSize(p.size), s.Underline(true))
+			if p.italic {
+				st = s.Of(st, s.Italic(true))
+			}
+			verify = append(verify, ui.Span{Text: p.text, Style: st})
 			continue
 		}
 		verify = append(verify, p.spans...)
@@ -256,7 +280,7 @@ func (r *flowReader) justifyBuild(c *ui.Context, b flowdoc.Block, pieces []flowP
 	if lay2 == nil {
 		return nil, false
 	}
-	l2 := lay2.Lines()
+	l2 := lay2.Lines
 	if len(l2) != len(lines) {
 		return nil, false
 	}
@@ -281,8 +305,7 @@ func flowSpacedSpans(sp ui.Span, spacing []float32, at int) []ui.Span {
 		}
 		n := sp
 		n.Text = sb.String()
-		n.LetterSpacing = cur
-		n.NoLetterSpacing = cur == 0
+		n.Style = s.Of(sp.Style, s.LetterSpacing(cur))
 		out = append(out, n)
 		sb.Reset()
 	}

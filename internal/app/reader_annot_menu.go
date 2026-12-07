@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
@@ -43,15 +44,18 @@ func (r *nativeReader) annotCardColorMenu(m *ui.Menu, a nreader.Annotation, targ
 		list := r.annotColors()
 		cur := annotColorHexOf(list, a.Color)
 		for _, col := range list {
-			if annotColorMenuItem(sm, list, col.Value, col.Name).Radio(single && cur == col.Value).Chosen() {
+			col := col
+			annotColorMenuItem(sm, list, col.Value, col.Name).Radio(single && cur == col.Value).OnClick(func() {
 				r.recolorAnnots(keys, col.Value)
-			}
+				r.wp3bBump()
+			})
 		}
 		annotColorEditItem(sm, true, r.opts.EditColors)
 	})
 }
 
 func (r *nativeReader) annotCardMenu(m *ui.Menu, a nreader.Annotation) {
+	c := ui.Current()
 	targets := r.annotMenuTargets(a.Key)
 	writable := r.annotWritable(targets)
 	locked := len(writable) == 0
@@ -62,65 +66,81 @@ func (r *nativeReader) annotCardMenu(m *ui.Menu, a nreader.Annotation) {
 			addable = append(addable, t)
 		}
 	}
-	if single && m.Item("复制").Shortcut(ui.Cmd, ui.KeyC).Disabled(annotCopyText(a) == "").Chosen() {
-		r.annotMenu.clipText = annotCopyText(a)
+	if single {
+		cp := annotCopyText(a)
+		m.Item("复制").Shortcut(ui.Cmd, ui.KeyC).Disabled(cp == "").OnClick(func() {
+			c.Clipboard().SetText(cp)
+			r.status = fmt.Sprintf("已复制 %d 字", len([]rune(cp)))
+			r.wp3bBump()
+		})
 	}
 	if r.opts.Notes != nil && len(addable) > 0 {
-		if m.Item("添加至笔记").Chosen() {
-			r.addToNote(annotKeys(addable)...)
-		}
+		keys := annotKeys(addable)
+		m.Item("添加至笔记").OnClick(func() {
+			r.addToNote(keys...)
+			r.wp3bBump()
+		})
 	}
 	m.Separator()
 	r.annotCardColorMenu(m, a, targets)
 	if single {
 		switch a.Type {
 		case nreader.TypeUnderline:
-			if m.Item("转换为高亮").Disabled(locked).Chosen() {
+			m.Item("转换为高亮").Disabled(locked).OnClick(func() {
 				r.convertAnnotation(a.Key, nreader.TypeHighlight)
-			}
+			})
 		case nreader.TypeHighlight:
-			if m.Item("转换为下划线").Disabled(locked).Chosen() {
+			m.Item("转换为下划线").Disabled(locked).OnClick(func() {
 				r.convertAnnotation(a.Key, nreader.TypeUnderline)
-			}
+			})
 		}
 	}
 	if single && (a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline) {
-		if m.Item("编辑批注文本").Disabled(locked).Chosen() {
+		m.Item("编辑批注文本").Disabled(locked).OnClick(func() {
 			r.beginAnnotTextEdit(a.Key)
-		}
+		})
 	}
-	if m.Item("编辑页码…").Disabled(locked).Chosen() {
+	m.Item("编辑页码…").Disabled(locked).OnClick(func() {
 		r.beginPageLabelEdit(a.Key)
-	}
+		r.wp3bBump()
+	})
 	if single && a.Type == nreader.TypeImage {
-		if m.Item("复制图片").Chosen() {
-			r.annotMenu.copyImage = a.Key
-		}
-		if m.Item("图片另存为…").Chosen() {
-			r.annotMenu.saveImage = a.Key
-		}
+		m.Item("复制图片").OnClick(func() {
+			r.copyAnnotImage(c, a.Key)
+			r.wp3bBump()
+		})
+		m.Item("图片另存为…").OnClick(func() {
+			r.saveAnnotImage(a.Key)
+		})
 	}
 	canMerge := r.canMergeKeys(r.annotSel.keys)
 	g, hasGroup := r.groupFor(a.Key)
 	canSplit := hasGroup && g.merged
 	if canMerge || canSplit {
 		m.Separator()
-		if canMerge && m.Item("合并选中的批注").Chosen() {
-			r.mergeSelected()
+		if canMerge {
+			m.Item("合并选中的批注").OnClick(func() {
+				r.mergeSelected()
+			})
 		}
-		if canSplit && m.Item("拆开这条合并的批注").Disabled(r.opts.ReadOnly).Chosen() {
-			r.splitGroup(a.Key)
+		if canSplit {
+			m.Item("拆开这条合并的批注").Disabled(r.opts.ReadOnly).OnClick(func() {
+				r.splitGroup(a.Key)
+			})
 		}
 	}
 	m.Separator()
-	if m.Item("删除").Disabled(locked).Danger().Chosen() {
+	m.Item("删除").Disabled(locked).Danger().OnClick(func() {
 		keys := annotKeys(writable)
 		if len(keys) > 1 {
-			r.annotMenu.delKeys, r.annotMenu.delAsk = keys, true
+			r.annotMenu.delKeys = keys
+			r.annotMenu.delAsk = true
+			r.wp3bSigs().delAsk.Set(true)
+			r.wp3bBump()
 			return
 		}
 		r.deleteAnnots(keys)
-	}
+	})
 }
 
 func (r *nativeReader) beginAnnotTextEdit(key string) bool {
@@ -136,6 +156,9 @@ func (r *nativeReader) beginAnnotTextEdit(key string) bool {
 	r.annotMenu.textDraft = a.Text
 	r.annotMenu.textFocus = true
 	r.annotMenu.textShown = false
+	sg := r.wp3bSigs()
+	sg.annotTextDraft.Set(a.Text)
+	r.wp3bBump()
 	return true
 }
 
@@ -144,37 +167,56 @@ func (r *nativeReader) finishAnnotTextEdit() {
 	if key == "" {
 		return
 	}
+	sg := r.wp3bSigs()
 	draft := r.annotMenu.textDraft
+	if sgDraft := sg.annotTextDraft.Peek(); sgDraft != draft && draft == "" {
+		draft = sgDraft
+	}
 	r.annotMenu.textKey, r.annotMenu.textDraft = "", ""
 	r.annotMenu.textFocus, r.annotMenu.textShown = false, false
+	sg.annotTextDraft.Set("")
 	if strings.TrimSpace(draft) == "" {
+		r.wp3bBump()
 		return
 	}
 	r.setAnnotText(key, draft)
+	r.wp3bBump()
 }
 
-func (r *nativeReader) annotTextEditor(c *ui.Context) {
-	t := c.Theme()
-	field := ui.TextAreaBase(c.Key("annot-text-edit"), &r.annotMenu.textDraft).
-		Lines(2, 8).Padding(2, 4).Radius(3).Background(t.Background).Border(1, t.Accent).
-		FontSize(12).Label("批注文本编辑").Placeholder("批注文本")
+func (r *nativeReader) annotTextEditor() {
+	draftSig := ui.NewSignal(r.annotMenu.textDraft)
+	field := ui.TextAreaBase(draftSig).
+		Lines(2, 8).
+		Placeholder("批注文本").
+		OnChange(func() {
+			r.annotMenu.textDraft = draftSig.Peek()
+		}).
+		OnTextKey(func(k ui.TextKey) bool {
+			if k.Key == ui.KeyEscape {
+				r.finishAnnotTextEdit()
+				return true
+			}
+			return false
+		})
 	if r.annotMenu.textFocus {
 		r.annotMenu.textFocus = false
-		field.Focus()
+		field.AutoFocus()
 	}
-	if field.Focused() {
-		r.annotMenu.textShown = true
-	} else if r.annotMenu.textShown {
-		r.finishAnnotTextEdit()
-		return
-	}
-	field.OnTextKey(func(k ui.TextKey) bool {
-		if k.Key == ui.KeyEscape {
-			r.finishAnnotTextEdit()
-			return true
-		}
-		return false
-	})
+	field.Key("annot-text-edit").
+		Label("批注文本编辑").
+		OnFocus(func(in bool) {
+			if in {
+				r.annotMenu.textShown = true
+			} else if r.annotMenu.textShown {
+				r.finishAnnotTextEdit()
+			}
+		}).
+		Style(
+			s.Padding(2, 4), s.Radius(3),
+			s.Background(s.Palette.Background),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
+			s.FontSize(12),
+		)
 }
 
 func (r *nativeReader) setAnnotText(key, text string) {
@@ -186,14 +228,16 @@ func (r *nativeReader) setAnnotText(key, text string) {
 			return
 		}
 		r.annots[i].Text = text
-		r.annots[i].DateModified = isoNow()
+		r.annots[i].DateModified = wp3bIsoNow()
 		if r.opts.Store != nil {
 			if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
 				r.status = "保存失败: " + err.Error()
+				r.wp3bBump()
 				return
 			}
 		}
 		r.status = "批注文本已更新"
+		r.wp3bBump()
 		return
 	}
 }
@@ -210,15 +254,17 @@ func (r *nativeReader) convertAnnotation(key, kind string) {
 			return
 		}
 		r.annots[i].Type = kind
-		r.annots[i].DateModified = isoNow()
+		r.annots[i].DateModified = wp3bIsoNow()
 		if r.opts.Store != nil {
 			if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(r.annots[i])); err != nil {
 				r.status = "保存失败: " + err.Error()
+				r.wp3bBump()
 				return
 			}
 		}
 		r.invalidatePage(r.annots[i].Page)
 		r.status = "已转换为" + kindName(kind)
+		r.wp3bBump()
 		return
 	}
 }
@@ -242,7 +288,7 @@ func (r *nativeReader) copyAnnotImage(c *ui.Context, key string) {
 	if !ok {
 		return
 	}
-	c.Services().WriteClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, data))))
+	c.Clipboard().SetData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, data))))
 	r.status = fmt.Sprintf("已复制图片 %d KB", len(data)/1024)
 }
 
@@ -263,29 +309,44 @@ func (r *nativeReader) saveAnnotImage(key string) {
 			Filters:     []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}},
 		})
 		if err != nil {
-			app.onUI(func() { r.status = err.Error() })
+			app.onUI(func() {
+				r.status = err.Error()
+				r.wp3bBump()
+			})
 			return
 		}
 		if path == "" {
 			return
 		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
-			app.onUI(func() { r.status = "保存出错：" + err.Error() })
+			app.onUI(func() {
+				r.status = "保存出错：" + err.Error()
+				r.wp3bBump()
+			})
 			return
 		}
-		app.onUI(func() { r.status = "已保存图片到 " + filepath.Base(path) })
+		app.onUI(func() {
+			r.status = "已保存图片到 " + filepath.Base(path)
+			r.wp3bBump()
+		})
 	})
 }
 
-func (r *nativeReader) applyAnnotMenu(c *ui.Context) {
+func (r *nativeReader) applyAnnotMenu() {
+	if r.annotMenu.clipText == "" && r.annotMenu.copyImage == "" && r.annotMenu.saveImage == "" {
+		return
+	}
+	c := ui.Current()
 	if text := r.annotMenu.clipText; text != "" {
 		r.annotMenu.clipText = ""
-		c.WriteClipboard(text)
+		c.Clipboard().SetText(text)
 		r.status = fmt.Sprintf("已复制 %d 字", len([]rune(text)))
+		r.wp3bBump()
 	}
 	if key := r.annotMenu.copyImage; key != "" {
 		r.annotMenu.copyImage = ""
 		r.copyAnnotImage(c, key)
+		r.wp3bBump()
 	}
 	if key := r.annotMenu.saveImage; key != "" {
 		r.annotMenu.saveImage = ""

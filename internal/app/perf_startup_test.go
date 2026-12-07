@@ -50,7 +50,7 @@ func perfApp(t *testing.T, lap *perfLap) *App {
 	}
 	t.Cleanup(host.Close)
 	lap.mark("plugin.NewHost")
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, detailW: 380, sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
 	return a
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 	"gotero/internal/nreader"
@@ -25,7 +26,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `)
 
-func (r *nativeReader) drawHighlightFill(p *ui.Painter, dr ui.Rect, col ui.Color, radius float32) {
+func (r *nativeReader) drawHighlightFill(p *ui.Painter, dr ui.Rect, col style.Color, radius float32) {
 	if dr.W <= 0 || dr.H <= 0 {
 		return
 	}
@@ -131,16 +132,18 @@ func (r *nativeReader) updateMarkupHover() {
 	_, r.markupHover = r.markupAt(page, pt)
 }
 
-func (r *nativeReader) canvasCursor(pane *readerPane) ui.Cursor {
+func (r *nativeReader) canvasCursor() style.CursorShape {
+	r.updateLinkHover()
+	r.updateMarkupHover()
 	switch {
-	case pane.barDrag != barAxisNone || pane.barHover != barAxisNone:
-		return ui.CursorDefault
+	case r.barDrag != barAxisNone || r.barHover != barAxisNone:
+		return style.CursorDefault
 	case r.hand && r.handDrag:
-		return ui.CursorGrabbing
+		return style.CursorGrabbing
 	case r.hand:
-		return ui.CursorGrab
+		return style.CursorGrab
 	case r.linkHover:
-		return ui.CursorPointer
+		return style.CursorPointer
 	}
 	if cur, ok := r.textCursor(); ok {
 		return cur
@@ -148,44 +151,31 @@ func (r *nativeReader) canvasCursor(pane *readerPane) ui.Cursor {
 	switch r.tool {
 	case toolHighlight, toolUnderline:
 		if r.toolCur.on && r.toolCur.overText {
-			return ui.CursorText
+			return style.CursorText
 		}
-		return ui.CursorDefault
-	case toolInk:
+	case toolInk, toolNote, toolImage:
 		if r.toolCur.on {
-			return ui.CursorCrosshair
+			return style.CursorCrosshair
 		}
-		return ui.CursorDefault
-	case toolEraser:
-		return ui.CursorDefault
 	case toolText:
 		if r.toolCur.on {
-			return ui.CursorText
+			return style.CursorText
 		}
-		return ui.CursorDefault
-	case toolNote, toolImage:
-		if r.toolCur.on {
-			return ui.CursorCrosshair
-		}
-		return ui.CursorDefault
 	case toolSelect:
 		if r.markupHover {
-			return ui.CursorPointer
+			return style.CursorPointer
 		}
 		if r.toolCur.on && r.toolCur.overText {
-			return ui.CursorText
+			return style.CursorText
 		}
-		return ui.CursorDefault
 	}
-	return ui.CursorDefault
+	return style.CursorDefault
 }
 
 func (r *nativeReader) updateHoverOnMove(x, y float32) bool {
 	barChanged := r.updateScrollbarHover(x, y)
 	overlayChanged := r.trackToolCursor(x, y)
-	r.updateLinkHover()
-	r.updateMarkupHover()
-	cur := r.canvasCursor(r.readerPane)
+	cur := r.canvasCursor()
 	curChanged := cur != r.lastCursor
 	r.lastCursor = cur
 	return barChanged || overlayChanged || curChanged
@@ -198,7 +188,7 @@ func (r *nativeReader) drawToolCursor(p *ui.Painter, page int, dst ui.Rect, box 
 	if r.tool == toolEraser {
 		if r.eraser.on && r.eraser.page == page {
 			if ring, ok := eraserRingFor(box, r.eraser.pt, r.layout.Zoom, r.eraserRadius()); ok {
-				p.Stroke(ui.Rect{X: dst.X + ring.X, Y: dst.Y + ring.Y, W: ring.W, H: ring.H}, ui.RGBA(80, 80, 80, 0.85), ring.W/2, 1.5)
+				p.Border(ui.Rect{X: dst.X + ring.X, Y: dst.Y + ring.Y, W: ring.W, H: ring.H}, style.RGBA(80, 80, 80, 0.85), 1.5, ring.W/2)
 			}
 		}
 		return
@@ -214,7 +204,7 @@ func (r *nativeReader) drawToolCursor(p *ui.Painter, page int, dst ui.Rect, box 
 		rad := max(float32(3), r.inkWidthDefault()*r.layout.Zoom/2)
 		ring := ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}
 		p.Fill(ring, col.Alpha(0.32), rad)
-		p.Stroke(ring, col.Alpha(0.9), rad, 1.2)
+		p.Border(ring, col.Alpha(0.9), 1.2, rad)
 	case toolHighlight:
 		if r.toolCur.overText || r.drag {
 			return
@@ -222,7 +212,7 @@ func (r *nativeReader) drawToolCursor(p *ui.Painter, page int, dst ui.Rect, box 
 		const rad = float32(6.5)
 		ring := ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}
 		r.drawHighlightFill(p, ring, col, rad)
-		p.Stroke(ring, col.Alpha(0.38), rad, 0.8)
+		p.Border(ring, col.Alpha(0.38), 0.8, rad)
 	case toolUnderline:
 		if r.toolCur.overText || r.drag {
 			return

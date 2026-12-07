@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -33,7 +34,7 @@ func (a *App) loadViewGroups() {
 		return
 	}
 	known := map[string]bool{}
-	for _, c := range a.allColumnDefs() {
+	for _, c := range a.columnDefs() {
 		known[c.ID] = true
 	}
 	views := make([]columnView, 0, len(saved.Views))
@@ -83,15 +84,15 @@ func (a *App) viewGroupByName(name string) *columnView {
 
 func (a *App) captureViewGroup(name string) columnView {
 	v := columnView{Name: name}
-	for _, c := range a.allColumnDefs() {
+	for _, c := range a.columnDefs() {
 		if a.columnVisible(c.ID) {
 			v.Columns = append(v.Columns, c.ID)
 		}
 	}
 	v.Order = append([]string(nil), a.effectiveColumnOrder()...)
-	if len(a.rows.List.Columns.Widths) > 0 {
-		v.Widths = make(map[string]float32, len(a.rows.List.Columns.Widths))
-		for id, w := range a.rows.List.Columns.Widths {
+	if cur := a.colLayout().Widths; len(cur) > 0 {
+		v.Widths = make(map[string]float32, len(cur))
+		for id, w := range cur {
 			v.Widths[id] = w
 		}
 	}
@@ -109,22 +110,20 @@ func (a *App) applyViewGroup(name string) {
 	}
 	cols["title"] = true
 	a.colOn = cols
-	a.rows.List.Columns.Order = append([]string(nil), v.Order...)
 	widths := map[string]float32{}
 	for id, w := range v.Widths {
 		widths[id] = w
 	}
-	a.rows.List.Columns.Widths = widths
+	a.setColLayout(append([]string(nil), v.Order...), widths)
 	a.saveColumns()
 	a.saveTableLayout()
 	a.dropHiddenSubSort()
 	a.tblCols = a.visibleColumns()
-	a.loadRowExtras(a.items)
+	a.loadRowExtras(a.sig().items.Peek())
 	a.ess.vgCur = name
 	a.saveViewGroups()
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.columnsChanged()
+	bumpRev(a.lv().vgRev)
 	a.viewMenuChanged()
 	a.setStatus("已切换到视图组“" + name + "”")
 }
@@ -148,33 +147,30 @@ func (a *App) deleteViewGroup(name string) {
 	}
 	a.saveViewGroups()
 	a.setStatus("已删除视图组“" + name + "”")
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(a.lv().vgRev)
 	a.viewMenuChanged()
 }
 
 func (a *App) openViewGroupDialog(mode, target string) {
-	a.ess.vgEdit = true
+	lv := a.lv()
 	a.ess.vgMode = mode
 	a.ess.vgTarget = target
 	if mode == "rename" {
-		a.ess.vgName = target
+		lv.vgName.Set(target)
 	} else {
-		a.ess.vgName = "新视图"
+		lv.vgName.Set("新视图")
 	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	lv.vgEdit.Set(true)
 }
 
 func (a *App) commitViewGroupDialog() {
-	name := strings.TrimSpace(a.ess.vgName)
+	lv := a.lv()
+	name := strings.TrimSpace(lv.vgName.Peek())
 	if name == "" {
 		return
 	}
 	mode, target := a.ess.vgMode, a.ess.vgTarget
-	a.ess.vgEdit = false
+	lv.vgEdit.Set(false)
 	if mode == "rename" {
 		v := a.viewGroupByName(target)
 		if v == nil {
@@ -209,9 +205,7 @@ func (a *App) commitViewGroupDialog() {
 		a.saveViewGroups()
 		a.setStatus("已保存视图组“" + name + "”")
 	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(lv.vgRev)
 	a.viewMenuChanged()
 }
 
@@ -221,71 +215,64 @@ func (a *App) viewGroupMenu(m *ui.Menu) {
 	}
 	for _, v := range a.ess.vgs {
 		name := v.Name
-		if m.Item(name).Radio(a.ess.vgCur == name).Chosen() {
-			a.applyViewGroup(name)
-		}
+		m.Item(name).Radio(a.ess.vgCur == name).OnClick(func() { a.applyViewGroup(name) })
 	}
 	m.Separator()
-	if m.Item("保存当前列布局为视图…").Chosen() {
-		a.afterBuild(func() { a.openViewGroupDialog("save", "") })
-	}
-	if m.Item("重命名当前视图…").Disabled(a.ess.vgCur == "").Chosen() {
-		cur := a.ess.vgCur
-		a.afterBuild(func() { a.openViewGroupDialog("rename", cur) })
-	}
+	m.Item("保存当前列布局为视图…").OnClick(func() { a.openViewGroupDialog("save", "") })
+	cur := a.ess.vgCur
+	m.Item("重命名当前视图…").Disabled(cur == "").OnClick(func() { a.openViewGroupDialog("rename", cur) })
 	if len(a.ess.vgs) > 0 {
 		m.Submenu("删除视图", func(s *ui.Menu) {
 			for _, v := range a.ess.vgs {
 				name := v.Name
-				if s.Item(name).Chosen() {
-					a.afterBuild(func() { a.deleteViewGroup(name) })
-				}
+				s.Item(name).OnClick(func() { a.deleteViewGroup(name) })
 			}
 		})
 	}
 }
 
-func (a *App) viewGroupDialog(c *ui.Context) {
-	marginModal(c, &a.ess.vgEdit, func() {
-		title := "保存视图组"
-		if a.ess.vgMode == "rename" {
-			title = "重命名视图组"
-		}
-		ui.Column(c).Width(320).Gap(10).Children(func() {
-			ui.Text(c, title).Bold()
-			ok := ui.TextInput(c, &a.ess.vgName).AutoFocus().Label("视图组名称").Submitted()
-			ui.Text(c, "视图组会记住显示哪些列，以及列的顺序和宽度。").FontSize(11).TextColor(c.Theme().TextMuted)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					a.ess.vgEdit = false
+func (a *App) viewGroupDialog() {
+	lv := a.lv()
+	blank := func() bool { return strings.TrimSpace(lv.vgName.Get()) == "" }
+	marginModal(lv.vgEdit, func() {
+		ui.Column().Style(style.Width(320), style.Gap(10)).Children(func() {
+			ui.Text(func() string {
+				lv.vgEdit.Get()
+				if a.ess.vgMode == "rename" {
+					return "重命名视图组"
 				}
-				if ui.PrimaryButton(c, "确定").Disabled(strings.TrimSpace(a.ess.vgName) == "").Clicked() {
-					ok = true
-				}
+				return "保存视图组"
+			}).Style(style.FontWeight(style.Bold))
+			ui.TextInput(lv.vgName).OnSubmit(a.commitViewGroupDialog).AutoFocus().Label("视图组名称")
+			ui.Text("视图组会记住显示哪些列，以及列的顺序和宽度。").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+				ui.Button("取消").OnClick(func() { lv.vgEdit.Set(false) })
+				ui.PrimaryButton("确定").Disabled(blank).OnClick(a.commitViewGroupDialog)
 			})
-			if ok && strings.TrimSpace(a.ess.vgName) != "" {
-				a.commitViewGroupDialog()
-			}
 		})
 	})
 }
 
-func (a *App) viewGroupButton(c *ui.Context, t *ui.Theme) {
-	label := tr("视图组")
-	if a.ess.vgCur != "" {
-		label = tr("视图组：") + a.ess.vgCur
+var viewGroupLook = style.Of(style.Padding(3, 5), style.Radius(5), style.Gap(4), style.Align(style.Center), hoverFade(style.Background(style.Palette.SurfaceHover)))
+
+func (a *App) viewGroupButton() {
+	lv := a.lv()
+	cur := func() string {
+		lv.vgRev.Get()
+		return a.ess.vgCur
 	}
-	b := ui.ButtonBase(c.Key("lib:viewgroups")).Padding(3, 5).Radius(5).Gap(4).AlignItems(ui.Center).Label(label).Tooltip(tr("切换、保存、重命名或删除视图组"))
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Icon(c, icons.Get("layout-grid")).FontSize(16).TextColor(t.TextMuted)
-		if a.ess.vgCur != "" {
-			ui.Text(c, a.ess.vgCur).FontSize(11).TextColor(t.TextMuted).SingleLine()
+	label := func() string {
+		if name := cur(); name != "" {
+			return tr("视图组：") + name
 		}
+		return tr("视图组")
+	}
+	b := ui.ButtonBase().Key("lib:viewgroups").Style(viewGroupLook).Label(label).Tooltip(tr("切换、保存、重命名或删除视图组"))
+	b.Children(func() {
+		ui.Icon(icons.Get("layout-grid")).Style(style.FontSize(16), style.TextColor(style.Palette.TextMuted))
+		ui.Show(func() bool { return cur() != "" }, func() {
+			ui.Text(cur).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		})
 	})
-	b.PopoverMenuButton(func(m *ui.Menu) { a.viewGroupMenu(m) })
+	b.PopoverMenuButton(a.viewGroupMenu)
 }

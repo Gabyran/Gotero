@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 )
 
@@ -21,14 +20,15 @@ func addTextAttachment(t *testing.T, a *App, title string) (connector.Item, int6
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.refreshLibrary(0)
+	a.wp2bRefreshLibrary(0)
 	return saved[0], savedItemID(t, a, saved[0].Key)
 }
 
 func TestItemMenuAddNoteCreatesChildNote(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Cuaderno de notas", "Ensayo", "2001")
-	tt := ui.NewTester(a.view, 1240, 780)
+	a, _ := wp2bFreshApp(t)
+	book := wp2bAddBook(t, a, "Cuaderno de notas", "Ensayo", "2001")
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
+	tt.Frame()
 	if err := tt.Click("Cuaderno de notas"); err != nil {
 		t.Fatal(err)
 	}

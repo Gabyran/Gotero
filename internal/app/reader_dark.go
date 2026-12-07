@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
 )
@@ -45,8 +45,8 @@ func (t readerThemeDef) pageTheme() *pdfapi.PageTheme {
 	return &pdfapi.PageTheme{Background: t.bg, Foreground: t.fg, InvertImages: t.invert}
 }
 
-func (t readerThemeDef) background() ui.Color {
-	return ui.RGB(t.bg[0], t.bg[1], t.bg[2])
+func (t readerThemeDef) background() s.Color {
+	return s.RGB(t.bg[0], t.bg[1], t.bg[2])
 }
 
 func (r *nativeReader) themePref(key, def string) string {
@@ -111,12 +111,12 @@ func (r *nativeReader) setPageDef(def readerThemeDef, dark bool) {
 	r.wants = nil
 }
 
-func (r *nativeReader) themeBackground() ui.Color {
+func (r *nativeReader) themeBackground() s.Color {
 	if r.pageTheme == nil {
-		return ui.RGBA(0, 0, 0, 0.05)
+		return s.RGBA(0, 0, 0, 0.05)
 	}
 	b := r.pageTheme.Background
-	return ui.RGB(b[0], b[1], b[2])
+	return s.RGB(b[0], b[1], b[2])
 }
 
 func (r *nativeReader) darkPage() bool {
@@ -126,24 +126,24 @@ func (r *nativeReader) darkPage() bool {
 	return luma(r.pageTheme.Background) < luma(r.pageTheme.Foreground)
 }
 
-func pageBG(r *nativeReader) ui.Color {
+func pageBG(r *nativeReader) s.Color {
 	if r.pageTheme == nil {
-		return ui.RGBA(255, 255, 255, 1)
+		return s.RGBA(255, 255, 255, 1)
 	}
 	b := r.pageTheme.Background
-	return ui.RGB(b[0], b[1], b[2])
+	return s.RGB(b[0], b[1], b[2])
 }
 
 func luma(c [3]uint8) float32 {
 	return 0.2126*float32(c[0]) + 0.7152*float32(c[1]) + 0.0722*float32(c[2])
 }
 
-func lumaColor(c ui.Color) float32 {
+func lumaColor(c s.Color) float32 {
 	return 0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B)
 }
 
-func (r *nativeReader) annotationColor(col string) ui.Color {
-	c := ui.Hex(nreader.ColorHex(col))
+func (r *nativeReader) annotationColor(col string) s.Color {
+	c := s.Hex(nreader.ColorHex(col))
 	if r.darkPage() {
 		if l := lumaColor(c) / 255; l < 0.55 {
 			t := (0.85 - l) / (0.85 - 0)
@@ -153,7 +153,7 @@ func (r *nativeReader) annotationColor(col string) ui.Color {
 			mix := func(v uint8) uint8 {
 				return uint8(float32(v) + t*(255-float32(v))*0.8)
 			}
-			c = ui.RGB(mix(c.R), mix(c.G), mix(c.B))
+			c = s.RGB(mix(c.R), mix(c.G), mix(c.B))
 		}
 	}
 	return r.annotationContrast(c)

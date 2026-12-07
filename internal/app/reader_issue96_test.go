@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
@@ -21,9 +22,9 @@ func TestIssue96TextAnnotClickOutsideSavesContentAndDragCreatesBox(t *testing.T)
 	// Drag to create a custom-sized text box.
 	x0, y0 := ox+80*z, oy+160*z
 	x1, y1 := ox+340*z, oy+260*z
-	tt.Press(x0, y0)
-	tt.Move(x1, y1)
-	tt.Release(x1, y1)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x1, Y: y1})
+	tt.Release(ui.Point{X: x1, Y: y1})
 	settle(tt, 3)
 
 	if len(r.annots) != 1 || r.annots[0].Type != nreader.TypeText {
@@ -39,8 +40,8 @@ func TestIssue96TextAnnotClickOutsideSavesContentAndDragCreatesBox(t *testing.T)
 
 	// Type text and immediately click outside the text box (no extra settle before click).
 	tt.Type("点击外部保存不丢失")
-	tt.Press(ox+20*z, oy+20*z)
-	tt.Release(ox+20*z, oy+20*z)
+	tt.Press(ui.Point{X: ox + 20*z, Y: oy + 20*z}, 0)
+	tt.Release(ui.Point{X: ox + 20*z, Y: oy + 20*z})
 	settle(tt, 3)
 
 	if r.textEditKey != "" {
@@ -63,8 +64,8 @@ func TestIssue96TextResizeHandleOuterCornerWorks(t *testing.T) {
 	// First click selects the text annotation.
 	cx := ox + (rect.X0+rect.X1)/2*z
 	cy := oy + (rect.Y0+rect.Y1)/2*z
-	tt.Press(cx, cy)
-	tt.Release(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	settle(tt, 2)
 	if r.active != "TXTDRAG1" {
 		t.Fatalf("active = %q", r.active)
@@ -73,18 +74,18 @@ func TestIssue96TextResizeHandleOuterCornerWorks(t *testing.T) {
 	// Click 4px OUTSIDE the bottom-right corner (inside the outer quadrant of the corner handle).
 	hx := ox + rect.X1*z + 4
 	hy := oy + rect.Y1*z + 4
-	tt.Move(hx, hy)
+	tt.MoveTo(ui.Point{X: hx, Y: hy})
 	settle(tt, 2)
-	if tt.Cursor() != ui.CursorResizeNWSE {
+	if tt.Cursor() != style.CursorResizeNWSE {
 		t.Fatalf("cursor over outer corner handle = %v, want ResizeNWSE", tt.Cursor())
 	}
-	tt.Press(hx, hy)
-	tt.Move(hx+40, hy+24)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
+	tt.MoveTo(ui.Point{X: hx + 40, Y: hy + 24})
 	settle(tt, 1)
 	if !r.textDrag.active || r.textDrag.mode != textDragResizing || r.textDrag.corner != 2 {
 		t.Fatalf("outer corner handle did not start resize: %+v", r.textDrag)
 	}
-	tt.Release(hx+40, hy+24)
+	tt.Release(ui.Point{X: hx + 40, Y: hy + 24})
 	settle(tt, 2)
 	got := textAnnotRect(t, r)
 	if got.W() <= rect.W()+25/z || got.H() <= rect.H()+15/z {
@@ -174,28 +175,28 @@ func TestIssue96ToolCursorsAndEraserHoverRedraw(t *testing.T) {
 
 	// Highlight tool: blank -> default (+ colored dot overlay), over text -> I-beam (CursorText).
 	r.tool = toolHighlight
-	tt.Move(blankX, blankY)
+	tt.MoveTo(ui.Point{X: blankX, Y: blankY})
 	settle(tt, 2)
 	if !r.toolCur.on || r.toolCur.overText {
 		t.Fatalf("blank hover state = %+v", r.toolCur)
 	}
-	if tt.Cursor() != ui.CursorDefault {
+	if tt.Cursor() != style.CursorDefault {
 		t.Fatalf("highlight over blank cursor = %v, want Default", tt.Cursor())
 	}
-	tt.Move(textX, textY)
+	tt.MoveTo(ui.Point{X: textX, Y: textY})
 	settle(tt, 2)
 	if !r.toolCur.on || !r.toolCur.overText {
 		t.Fatalf("text hover state = %+v", r.toolCur)
 	}
-	if tt.Cursor() != ui.CursorText {
+	if tt.Cursor() != style.CursorText {
 		t.Fatalf("highlight over text cursor = %v, want CursorText", tt.Cursor())
 	}
 
 	// Ink tool: crosshair cursor + overlay tracking.
 	r.tool = toolInk
-	tt.Move(blankX+20, blankY+20)
+	tt.MoveTo(ui.Point{X: blankX + 20, Y: blankY + 20})
 	settle(tt, 2)
-	if tt.Cursor() != ui.CursorCrosshair {
+	if tt.Cursor() != style.CursorCrosshair {
 		t.Fatalf("ink cursor = %v, want Crosshair", tt.Cursor())
 	}
 
@@ -204,14 +205,14 @@ func TestIssue96ToolCursorsAndEraserHoverRedraw(t *testing.T) {
 	box := r.layout.Pages[0]
 	pageLocalX := box.X - r.scrollX + 80*z
 	pageLocalY := box.Y - r.scroll + 120*z
-	if !r.handleInput(ui.InputEvent{Kind: ui.InputPointerMove, X: pageLocalX, Y: pageLocalY}) {
+	if !r.pointerMove(pageLocalX, pageLocalY) {
 		t.Fatal("eraser hover InputPointerMove returned false (would freeze/stutter cursor ring)")
 	}
 	if !r.eraser.on {
 		t.Fatal("eraser cursor not active on page hover")
 	}
 	prevPt := r.eraser.pt
-	if !r.handleInput(ui.InputEvent{Kind: ui.InputPointerMove, X: pageLocalX + 40, Y: pageLocalY + 20}) {
+	if !r.pointerMove(pageLocalX+40, pageLocalY+20) {
 		t.Fatal("second eraser hover InputPointerMove returned false")
 	}
 	if r.eraser.pt == prevPt {
@@ -245,8 +246,8 @@ func TestIssue96ClickExistingHighlightOpensActionPopup(t *testing.T) {
 	cy := oy + 228*z
 
 	// Single click on existing highlight selects it and opens action popup.
-	tt.Press(cx, cy)
-	tt.Release(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	settle(tt, 2)
 	if r.active != "HI96POP1" || r.annotPopupKey != "HI96POP1" {
 		t.Fatalf("active=%q popup=%q", r.active, r.annotPopupKey)
@@ -330,9 +331,9 @@ func TestIssue96DragAcrossHighlightSelectsTextAndLivePreviewWorks(t *testing.T) 
 
 	// Dragging in toolSelect over the existing highlight still selects text rather than opening annotPopup.
 	r.tool = toolSelect
-	tt.Press(x0, y0)
-	tt.Move(x1, y1)
-	tt.Release(x1, y1)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x1, Y: y1})
+	tt.Release(ui.Point{X: x1, Y: y1})
 	settle(tt, 2)
 	if r.sel.Empty() {
 		t.Fatal("dragging across existing highlight should still select text")
@@ -345,13 +346,13 @@ func TestIssue96DragAcrossHighlightSelectsTextAndLivePreviewWorks(t *testing.T) 
 	r.sel = nreader.Selection{}
 	r.tool = toolHighlight
 	r.pen = "#5fb236"
-	tt.Press(x0, y0)
-	tt.Move(x1, y1)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x1, Y: y1})
 	settle(tt, 2)
 	if !r.drag || r.sel.Empty() || len(r.sel.Rects[0]) == 0 {
 		t.Fatalf("expected live highlight selection mid-drag: drag=%v sel=%+v", r.drag, r.sel)
 	}
-	tt.Release(x1, y1)
+	tt.Release(ui.Point{X: x1, Y: y1})
 	settle(tt, 2)
 	if len(r.annots) != 2 || r.annots[1].Type != nreader.TypeHighlight {
 		t.Fatalf("annots after highlight drag = %+v", r.annots)
@@ -359,13 +360,13 @@ func TestIssue96DragAcrossHighlightSelectsTextAndLivePreviewWorks(t *testing.T) 
 
 	// Underline tool also previews mid-drag and saves underline on release.
 	r.tool = toolUnderline
-	tt.Press(x0, y0)
-	tt.Move(x1, y1)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
+	tt.MoveTo(ui.Point{X: x1, Y: y1})
 	settle(tt, 2)
 	if !r.drag || r.sel.Empty() {
 		t.Fatalf("expected live underline selection mid-drag")
 	}
-	tt.Release(x1, y1)
+	tt.Release(ui.Point{X: x1, Y: y1})
 	settle(tt, 2)
 	foundUnderline := false
 	for _, an := range r.annots {
@@ -396,9 +397,9 @@ func TestIssue96EraserElementDeletesTextAndNoteAndRespectsFilter(t *testing.T) {
 	// Disable text erasing -> text stays, note gets erased.
 	r.toggleEraserTarget(eraseTargetText)
 	r.tool = toolEraser
-	tt.Press(ox+150*z, oy+285*z)
-	tt.Move(ox+130*z, oy+370*z)
-	tt.Release(ox+130*z, oy+370*z)
+	tt.Press(ui.Point{X: ox + 150*z, Y: oy + 285*z}, 0)
+	tt.MoveTo(ui.Point{X: ox + 130*z, Y: oy + 370*z})
+	tt.Release(ui.Point{X: ox + 130*z, Y: oy + 370*z})
 	settle(tt, 2)
 	if len(r.annots) != 1 || r.annots[0].Key != "TX96ERA1" {
 		t.Fatalf("expected only text annotation to remain, got %+v", r.annots)
@@ -406,8 +407,8 @@ func TestIssue96EraserElementDeletesTextAndNoteAndRespectsFilter(t *testing.T) {
 
 	// Re-enable text erasing -> text gets erased on click.
 	r.toggleEraserTarget(eraseTargetText)
-	tt.Press(ox+150*z, oy+285*z)
-	tt.Release(ox+150*z, oy+285*z)
+	tt.Press(ui.Point{X: ox + 150*z, Y: oy + 285*z}, 0)
+	tt.Release(ui.Point{X: ox + 150*z, Y: oy + 285*z})
 	settle(tt, 2)
 	if len(r.annots) != 0 {
 		t.Fatalf("expected text annotation to be erased, got %+v", r.annots)

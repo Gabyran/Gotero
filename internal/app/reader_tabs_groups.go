@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -51,13 +52,13 @@ func (a *App) tabGroupByID(id string) *tabGroup {
 }
 
 func (a *App) nextTabGroupID() string {
-	max := 0
+	maxID := 0
 	for _, g := range a.tabs().groups {
-		if n, err := strconv.Atoi(strings.TrimPrefix(g.ID, "g")); err == nil && n > max {
-			max = n
+		if n, err := strconv.Atoi(strings.TrimPrefix(g.ID, "g")); err == nil && n > maxID {
+			maxID = n
 		}
 	}
-	return "g" + strconv.Itoa(max+1)
+	return "g" + strconv.Itoa(maxID+1)
 }
 
 func (a *App) newTabGroup(name string) *tabGroup {
@@ -88,6 +89,7 @@ func (a *App) addTabToNewGroup(tab *readerTab) *tabGroup {
 	tab.group = g.ID
 	a.normalizeTabGroups()
 	a.saveTabSession()
+	a.bumpTabs()
 	return g
 }
 
@@ -102,6 +104,7 @@ func (a *App) addTabsToNewGroup(tabs []*readerTab) *tabGroup {
 	}
 	a.normalizeTabGroups()
 	a.saveTabSession()
+	a.bumpTabs()
 	return g
 }
 
@@ -122,6 +125,7 @@ func (a *App) addTabsToGroup(tabs []*readerTab, id string) {
 	}
 	a.normalizeTabGroups()
 	a.saveTabSession()
+	a.bumpTabs()
 }
 
 func (a *App) removeTabFromGroup(tab *readerTab) {
@@ -131,6 +135,7 @@ func (a *App) removeTabFromGroup(tab *readerTab) {
 	tab.group = ""
 	a.normalizeTabGroups()
 	a.saveTabSession()
+	a.bumpTabs()
 }
 
 func (a *App) removeTabsFromGroups(tabs []*readerTab) {
@@ -146,6 +151,7 @@ func (a *App) removeTabsFromGroups(tabs []*readerTab) {
 	}
 	a.normalizeTabGroups()
 	a.saveTabSession()
+	a.bumpTabs()
 }
 
 func (a *App) renameTabGroup(id, name string) {
@@ -156,12 +162,14 @@ func (a *App) renameTabGroup(id, name string) {
 	}
 	g.Name = name
 	a.saveTabSession()
+	a.bumpTabs()
 }
 
 func (a *App) toggleTabGroup(id string) {
 	if g := a.tabGroupByID(id); g != nil {
 		g.Collapsed = !g.Collapsed
 		a.saveTabSession()
+		a.bumpTabs()
 	}
 }
 
@@ -170,6 +178,7 @@ func (a *App) closeTabGroup(id string) {
 	members := a.tabGroupMembers(id)
 	if len(members) == 0 {
 		a.pruneTabGroups()
+		a.bumpTabs()
 		return
 	}
 	batch := closedBatch{cur: a.currentTabAtt()}
@@ -203,6 +212,7 @@ func (a *App) closeTabGroup(id string) {
 	a.normalizeTabGroups()
 	a.saveTabSession()
 	a.releaseLimit()
+	a.bumpTabs()
 }
 
 func (a *App) liveTabs(tabs []*readerTab) []*readerTab {
@@ -260,23 +270,23 @@ func (a *App) pruneTabGroups() {
 	ts.groups = keep
 }
 
-func (a *App) tabGroupColor(g *tabGroup) ui.Color {
+func (a *App) tabGroupColor(g *tabGroup) s.Color {
 	if g == nil {
-		return ui.Transparent
+		return s.Transparent
 	}
 	if parsedHexColor(g.Color) {
-		return ui.Hex(g.Color)
+		return s.Hex(g.Color)
 	}
-	return ui.Hex(tabGroupColors[0])
+	return s.Hex(tabGroupColors[0])
 }
 
-func parsedHexColor(s string) bool {
-	s = strings.TrimSpace(s)
-	if len(s) != 7 || s[0] != '#' {
+func parsedHexColor(hex string) bool {
+	hex = strings.TrimSpace(hex)
+	if len(hex) != 7 || hex[0] != '#' {
 		return false
 	}
-	for i := 1; i < len(s); i++ {
-		c := s[i]
+	for i := 1; i < len(hex); i++ {
+		c := hex[i]
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
 			return false
 		}
@@ -284,266 +294,479 @@ func parsedHexColor(s string) bool {
 	return true
 }
 
-func (a *App) tabChrome(c *ui.Context, body func()) {
-	if !a.tabsVertical() {
-		ui.Column(c).Fill().Children(func() {
+func (a *App) tabChrome(body func()) {
+	ts := a.tabs()
+	ts.initSigs()
+	c := ui.Current()
+	bar := c.TitleBar()
+
+	ui.Show(func() bool {
+		ts.revSig.Get()
+		a.sig().prefsRev.Get()
+		return !a.tabsVertical()
+	}, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			if a.showWindowMenuBar() {
-				a.windowTitleMenuBar(c)
+				a.windowTitleMenuBar()
 			}
-			a.marginaliaTabStrip(c)
+			a.marginaliaTabStrip()
 			body()
 		})
-		return
-	}
-	t := c.Theme()
-	m := margin(t)
-	bar := c.TitleBar()
-	ui.Column(c).Fill().Children(func() {
-		if a.showWindowMenuBar() {
-			a.windowTitleMenuBar(c)
-		} else if bar.Height > 0 {
-			ui.Row(c).Height(bar.Height).Padding(0, bar.Right+10, 0, bar.Left+10).Gap(4).AlignItems(ui.Center).
-				Background(m.Margin).DragWindow().Children(func() {
-				ui.Spacer(c)
-				a.updatePill(c)
-				a.windowSettingsButton(c)
-			})
-		}
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			a.tabRail(c)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(body)
-		})
-	})
-}
-
-func (a *App) marginaliaTabStrip(c *ui.Context) {
-	ts := a.tabs()
-	t := c.Theme()
-	m := margin(t)
-	if a.showWindowMenuBar() {
-		ui.Row(c).Height(32).Padding(0, 10, 0, 10).Gap(2).AlignItems(ui.End).
-			Background(m.Margin).DragWindow().Label(tr("标签栏")).Children(func() {
-			a.marginaliaTabButton(c, nil, -1)
-			for i, tab := range ts.list {
-				a.marginaliaTabButton(c, tab, i)
+	}, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			if a.showWindowMenuBar() {
+				a.windowTitleMenuBar()
+			} else {
+				ui.Show(func() bool { return bar.Get().Height > 0 }, func() {
+					ui.Row().DragWindow().Style(
+						s.Gap(4), s.Align(s.Center), s.Background(marginStyle.Margin),
+						s.Dynamic(func() s.Attr {
+							b := bar.Get()
+							return s.Of(s.Height(b.Height), s.Padding(0, b.Right+10, 0, b.Left+10))
+						}),
+					).Children(func() {
+						ui.Spacer()
+						a.updatePill()
+						a.windowSettingsButton()
+					})
+				})
 			}
-			ui.Spacer(c)
-		})
-		return
-	}
-	bar := c.TitleBar()
-	h := max(bar.Height, 34)
-	ui.Row(c).Height(h).Padding(0, bar.Right+10, 0, bar.Left+10).Gap(2).AlignItems(ui.End).
-		Background(m.Margin).DragWindow().Label(tr("标签栏")).Children(func() {
-		a.marginaliaTabButton(c, nil, -1)
-		for i, tab := range ts.list {
-			a.marginaliaTabButton(c, tab, i)
-		}
-		ui.Spacer(c)
-		ui.Row(c).Height(h).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
-			a.updatePill(c)
-			a.windowSettingsButton(c)
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
+				a.tabRail()
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(body)
+			})
 		})
 	})
 }
 
-func (a *App) marginaliaTabButton(c *ui.Context, tab *readerTab, idx int) {
-	t := c.Theme()
-	m := margin(t)
+func (a *App) marginaliaTabStrip() {
+	ts := a.tabs()
+	ts.initSigs()
+	c := ui.Current()
+	tabsMemo := ui.NewMemoFunc(func() []*readerTab {
+		ts.revSig.Get()
+		return append([]*readerTab(nil), ts.list...)
+	}, nil)
+	if a.showWindowMenuBar() {
+		ui.Row().DragWindow().Label(tr("标签栏")).Style(
+			s.Height(32), s.Padding(0, 10, 0, 10), s.Gap(2), s.Align(s.End),
+			s.Background(marginStyle.Margin),
+		).Children(func() {
+			a.marginaliaTabButton(nil)
+			ui.For(tabsMemo, func(tab *readerTab) string { return tab.key }, func(tab *readerTab) {
+				a.marginaliaTabButton(tab)
+			})
+			ui.Spacer()
+		})
+		return
+	}
+	bar := c.TitleBar()
+	ui.Row().DragWindow().Label(tr("标签栏")).Style(
+		s.Gap(2), s.Align(s.End), s.Background(marginStyle.Margin),
+		s.Dynamic(func() s.Attr {
+			b := bar.Get()
+			h := max(b.Height, 34)
+			return s.Of(s.Height(h), s.Padding(0, b.Right+10, 0, b.Left+10))
+		}),
+	).Children(func() {
+		a.marginaliaTabButton(nil)
+		ui.For(tabsMemo, func(tab *readerTab) string { return tab.key }, func(tab *readerTab) {
+			a.marginaliaTabButton(tab)
+		})
+		ui.Spacer()
+		ui.Row().Style(
+			s.Align(s.Center), s.Gap(4), s.NoShrink(true),
+			s.Dynamic(func() s.Attr { return s.Height(max(bar.Get().Height, 34)) }),
+		).Children(func() {
+			a.updatePill()
+			a.windowSettingsButton()
+		})
+	})
+}
+
+func (a *App) marginaliaTabButton(tab *readerTab) {
+	ts := a.tabs()
+	c := ui.Current()
 	icon, title := "library-big", tr(libName)
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
-	active := a.tabs().cur == tab
-	el := ui.Row(c).Height(28).Gap(6).AlignItems(ui.Center).Focusable().Label(title).Tooltip(title)
-	if tab != nil {
-		el.Key(tab.key).Padding(0, 8, 0, 12).Width(210).Shrink(1)
-		el.Drag(tabDrag{tab: tab})
-	} else {
-		el.Padding(0, 12)
-	}
-	iconCol := m.InkTertiary
-	textCol := m.InkTertiary
-	switch {
-	case active:
-		el.Background(m.Paper).BorderWidth(1, 1, 0, 1).BorderColor(m.Separator).Radius(7, 7, 0, 0)
-		iconCol = m.Ink
-		textCol = m.Ink
-	case el.Hovered():
-		el.Background(m.Fill).Radius(7, 7, 0, 0)
-	default:
-		el.Radius(7, 7, 0, 0)
-	}
-	if _, over := ui.DragOver[tabDrag](el); over {
-		el.Border(2, t.Accent)
-	}
-	if d, ok := ui.Drop[tabDrag](el); ok {
-		a.moveTab(d.tab, max(0, idx))
-	}
+	dragOver := ui.NewSignal(false)
 	closed := false
-	el.Children(func() {
-		ui.Icon(c, icons.Get(icon)).FontSize(14).TextColor(iconCol)
-		ui.Text(c, title).FontSize(12).TextColor(textCol).SingleLine().Grow(1).Shrink(1)
-		if tab != nil && flatIcon(c, "x", tr("关闭标签页")).Clicked() {
-			closed = true
-			a.closeTab(tab)
-		}
+	midDown := false
+	hovered := false
+
+	el := ui.Row().Focusable().Label(title).Tooltip(title)
+	if tab != nil {
+		el.Key(tab.key).Drag(tabDrag{tab: tab})
+	}
+	el.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
+	el.OnDrop(func(d tabDrag, _ ui.Point) {
+		dragOver.Set(false)
+		idx := 0
 		if tab != nil {
-			a.tabProgressLine(c, t, tab.att)
+			idx = max(0, a.tabIndex(tab))
 		}
+		a.moveTab(d.tab, idx)
 	})
-	el.PopoverMenu(func(menu *ui.Menu) { a.tabMenu(menu, tab, idx) })
-	if !closed && el.Clicked() {
-		a.selectTab(tab)
-	}
-}
-
-func (a *App) tabRail(c *ui.Context) {
-	t := c.Theme()
-	m := margin(t)
-	collapsed := a.tabsCollapsed()
-	width := float32(196)
-	if collapsed {
-		width = 46
-	}
-	ui.Column(c).Width(width).Basis(width).Shrink(0).Background(m.Margin).
-		BorderWidth(0, 0, 0, 1).BorderColor(m.Separator).Label("标签列").Children(func() {
-		a.tabRailHeader(c, collapsed)
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).Padding(4, 5).Gap(3).Children(func() {
-				a.tabRailItem(c, nil, -1, collapsed)
-				ts := a.tabs()
-				list := append([]*readerTab(nil), ts.list...)
-				for i := 0; i < len(list); {
-					tab := list[i]
-					g := a.tabGroupByID(tab.group)
-					if g == nil {
-						a.tabRailItem(c, tab, i, collapsed)
-						i++
-						continue
-					}
-					n := a.tabGroupRun(list, i, g.ID)
-					a.tabRailGroupHeader(c, g, n, collapsed)
-					if !g.Collapsed {
-						for k := 0; k < n; k++ {
-							a.tabRailItem(c, list[i+k], i+k, collapsed)
-						}
-					}
-					i += n
-				}
-			})
-		})
-		if !collapsed {
-			ui.Row(c).Padding(2, 6, 6, 6).Gap(6).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c, "标签页管理器").FontSize(11).Grow(1).Clicked() {
-					a.openTabManager()
-				}
-			})
-		} else if !a.showWindowMenuBar() && c.TitleBar().Height == 0 {
-			ui.Column(c).Padding(4, 0, 6, 0).Gap(4).AlignItems(ui.Center).Children(func() {
-				a.windowSettingsButton(c)
-			})
-		}
-	})
-}
-
-func (a *App) tabRailHeader(c *ui.Context, collapsed bool) {
-	t := c.Theme()
-	bar := c.TitleBar()
-	ui.Row(c).Height(34).Padding(0, 8).Gap(4).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).DragWindow().Children(func() {
-		if collapsed {
-			if flatIcon(c, "panel-left", "展开标签列").Clicked() {
-				a.setBoolPref(prefTabsCollapsed, false)
-				a.invalidate()
+	if tab != nil {
+		el.OnHover(func(in bool) { hovered = in })
+		el.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 2 {
+				return
 			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				midDown = true
+				ts.midPressed = tab
+			case ui.PointerCancel:
+				midDown = false
+				if ts.midPressed == tab {
+					ts.midPressed = nil
+				}
+			case ui.PointerRelease:
+				wasDown := midDown || ts.midPressed == tab
+				midDown = false
+				if ts.midPressed == tab {
+					ts.midPressed = nil
+				}
+				inside := hovered
+				if b := el.Bounds(); b.W > 0 && b.H > 0 {
+					inside = ev.X >= 0 && ev.Y >= 0 && ev.X <= b.W && ev.Y <= b.H
+				}
+				if wasDown && inside {
+					closed = true
+					a.closeTab(tab)
+				}
+			}
+		})
+	}
+	el.OnClick(func() {
+		if closed {
+			closed = false
 			return
 		}
-		ui.Text(c, "标签页").FontSize(11).TextColor(t.TextMuted).Grow(1).SingleLine()
-		if !a.showWindowMenuBar() && bar.Height == 0 {
-			a.windowSettingsButton(c)
+		a.selectTab(tab)
+	})
+	el.PopoverMenu(func(menu *ui.Menu) {
+		idx := -1
+		if tab != nil {
+			idx = a.tabIndex(tab)
 		}
-		if flatIcon(c, "list-tree", "标签页管理器").Clicked() {
-			a.openTabManager()
-		}
-		if flatIcon(c, "panel-left", "收起标签列").Clicked() {
-			a.setBoolPref(prefTabsCollapsed, true)
-			a.invalidate()
+		a.tabMenu(menu, tab, idx)
+	})
+
+	padAttr := s.Padding(0, 12)
+	var sizeAttr s.Attr
+	if tab != nil {
+		padAttr = s.Padding(0, 8, 0, 12)
+		sizeAttr = s.Of(s.Width(210), s.Shrink(1))
+	}
+	el.Style(
+		s.Height(28), s.Gap(6), s.Align(s.Center), padAttr, sizeAttr, s.Radius(7, 7, 0, 0),
+		s.Dynamic(func() s.Attr {
+			ts.revSig.Get()
+			if dragOver.Get() {
+				return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+			}
+			if ts.cur == tab {
+				return s.Of(
+					s.Background(marginStyle.Paper),
+					s.BorderWidth(1, 1, 0, 1), s.BorderColor(marginStyle.Separator),
+				)
+			}
+			return s.Hover(s.Background(marginStyle.Fill))
+		}),
+	)
+	el.Children(func() {
+		ui.Icon(icons.Get(icon)).Style(
+			s.FontSize(14),
+			s.TextColor(func() s.Color {
+				ts.revSig.Get()
+				if ts.cur == tab {
+					return marginStyle.Ink
+				}
+				return marginStyle.InkTertiary
+			}),
+		)
+		ui.Text(func() string {
+			ts.revSig.Get()
+			if tab != nil {
+				return tab.title
+			}
+			return title
+		}).Style(
+			s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1),
+			s.TextColor(func() s.Color {
+				ts.revSig.Get()
+				if ts.cur == tab {
+					return marginStyle.Ink
+				}
+				return marginStyle.InkTertiary
+			}),
+		)
+		if tab != nil {
+			wp3bFlatIcon("x", tr("关闭标签页")).OnClick(func() {
+				closed = true
+				a.closeTab(tab)
+			})
+			ui.Dynamic(func() {
+				ts.revSig.Get()
+				a.tabProgressLine(c.Theme(), tab.att)
+			})
 		}
 	})
 }
 
-func (a *App) tabRailItem(c *ui.Context, tab *readerTab, idx int, collapsed bool) {
-	t := c.Theme()
+type railItem struct {
+	key        string
+	isGroup    bool
+	group      *tabGroup
+	groupCount int
+	tab        *readerTab
+}
+
+func (a *App) tabRail() {
+	ts := a.tabs()
+	ts.initSigs()
+	c := ui.Current()
+	bar := c.TitleBar()
+	collapsedMemo := ui.NewMemo(func() bool {
+		ts.revSig.Get()
+		a.sig().prefsRev.Get()
+		return a.tabsCollapsed()
+	})
+
+	ui.Column().Label("标签列").Style(
+		s.NoShrink(true), s.Background(marginStyle.Margin),
+		s.BorderWidth(0, 1, 0, 0), s.BorderColor(marginStyle.Separator),
+		s.Dynamic(func() s.Attr {
+			w := float32(196)
+			if collapsedMemo.Get() {
+				w = 46
+			}
+			return s.Of(s.Width(w), s.Basis(w))
+		}),
+	).Children(func() {
+		a.tabRailHeader(collapsedMemo)
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			ui.Column().Style(s.Padding(4, 5), s.Gap(3)).Children(func() {
+				a.tabRailItem(nil, collapsedMemo)
+				itemsMemo := ui.NewMemoFunc(func() []railItem {
+					ts.revSig.Get()
+					list := append([]*readerTab(nil), ts.list...)
+					var out []railItem
+					for i := 0; i < len(list); {
+						tab := list[i]
+						g := a.tabGroupByID(tab.group)
+						if g == nil {
+							out = append(out, railItem{key: "t:" + tab.key, tab: tab})
+							i++
+							continue
+						}
+						n := a.tabGroupRun(list, i, g.ID)
+						out = append(out, railItem{
+							key:        "g:" + g.ID,
+							isGroup:    true,
+							group:      g,
+							groupCount: n,
+						})
+						if !g.Collapsed {
+							for k := 0; k < n; k++ {
+								t := list[i+k]
+								out = append(out, railItem{key: "t:" + t.key, tab: t})
+							}
+						}
+						i += n
+					}
+					return out
+				}, nil)
+				ui.For(itemsMemo, func(it railItem) string { return it.key }, func(it railItem) {
+					if it.isGroup {
+						a.tabRailGroupHeader(it.group, collapsedMemo)
+						return
+					}
+					a.tabRailItem(it.tab, collapsedMemo)
+				})
+			})
+		})
+		ui.Show(func() bool { return !collapsedMemo.Get() }, func() {
+			ui.Row().Style(s.Padding(2, 6, 6, 6), s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Button("标签页管理器").OnClick(a.openTabManager).Style(s.FontSize(11), s.Grow(1))
+			})
+		}, func() {
+			ui.Show(func() bool { return !a.showWindowMenuBar() && bar.Get().Height == 0 }, func() {
+				ui.Column().Style(s.Padding(4, 0, 6, 0), s.Gap(4), s.Align(s.Center)).Children(func() {
+					a.windowSettingsButton()
+				})
+			})
+		})
+	})
+}
+
+func (a *App) tabRailHeader(collapsedMemo *ui.Memo[bool]) {
+	c := ui.Current()
+	bar := c.TitleBar()
+	ui.Row().DragWindow().Style(
+		s.Height(34), s.Padding(0, 8), s.Gap(4), s.Align(s.Center),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+	).Children(func() {
+		ui.Show(collapsedMemo.Get, func() {
+			wp3bFlatIcon("panel-left", "展开标签列").OnClick(func() {
+				a.setBoolPref(prefTabsCollapsed, false)
+				a.prefsChanged()
+				a.invalidate()
+			})
+		}, func() {
+			ui.Text("标签页").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true))
+			ui.Show(func() bool { return !a.showWindowMenuBar() && bar.Get().Height == 0 }, func() {
+				a.windowSettingsButton()
+			})
+			wp3bFlatIcon("list-tree", "标签页管理器").OnClick(a.openTabManager)
+			wp3bFlatIcon("panel-left", "收起标签列").OnClick(func() {
+				a.setBoolPref(prefTabsCollapsed, true)
+				a.prefsChanged()
+				a.invalidate()
+			})
+		})
+	})
+}
+
+func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
+	ts := a.tabs()
+	c := ui.Current()
 	icon, title := "library-big", libName
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
-	height := float32(34)
-	if tab != nil && !collapsed {
-		height = 44
-	}
-	el := ui.Row(c).Height(height).Padding(0, 4).Gap(6).Radius(5).AlignItems(ui.Center).
-		Focusable().Label(title).Tooltip(title)
+	dragOver := ui.NewSignal(false)
+	closed := false
+	midDown := false
+	hovered := false
+
+	el := ui.Row().Focusable().Label(title).Tooltip(title)
 	if tab != nil {
 		el.Key(tab.key).Drag(tabDrag{tab: tab})
-	}
-	switch {
-	case a.tabs().cur == tab:
-		el.Background(t.Background).Border(1, t.Border)
-	case el.Hovered():
-		el.Background(t.SurfaceHover)
-	}
-	if tab != nil {
-		if _, over := ui.DragOver[tabDrag](el); over {
-			el.Border(2, t.Accent)
-		}
-		if d, ok := ui.Drop[tabDrag](el); ok {
-			a.moveTab(d.tab, max(0, idx))
+		el.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
+		el.OnDrop(func(d tabDrag, _ ui.Point) {
+			dragOver.Set(false)
+			a.moveTab(d.tab, max(0, a.tabIndex(tab)))
 			a.invalidate()
-		}
+		})
+		el.OnHover(func(in bool) { hovered = in })
+		el.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 2 {
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				midDown = true
+				ts.midPressed = tab
+			case ui.PointerCancel:
+				midDown = false
+				if ts.midPressed == tab {
+					ts.midPressed = nil
+				}
+			case ui.PointerRelease:
+				wasDown := midDown || ts.midPressed == tab
+				midDown = false
+				if ts.midPressed == tab {
+					ts.midPressed = nil
+				}
+				inside := hovered
+				if b := el.Bounds(); b.W > 0 && b.H > 0 {
+					inside = ev.X >= 0 && ev.Y >= 0 && ev.X <= b.W && ev.Y <= b.H
+				}
+				if wasDown && inside {
+					closed = true
+					a.closeTab(tab)
+				}
+			}
+		})
 	}
-	closed := false
-	ts := a.tabs()
-	if tab != nil {
-		if b, down := el.PressedButton(); down && b == 2 {
-			ts.midPressed = tab
-		} else if ts.midPressed == tab {
-			ts.midPressed = nil
-			if !el.PressCanceled() && el.Hovered() {
-				closed = true
-				a.closeTab(tab)
-			}
-		}
-	}
-	el.Children(func() {
-		if tab != nil {
-			if g := a.tabGroupByID(tab.group); g != nil {
-				ui.Box(c).Width(3).Height(height - 16).Radius(2).Background(a.tabGroupColor(g)).Shrink(0)
-			}
-		}
-		ui.Icon(c, icons.Get(icon)).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-		if collapsed {
-			if tab != nil {
-				a.tabProgressLine(c, t, tab.att)
-			}
+	el.OnClick(func() {
+		if closed {
+			closed = false
 			return
 		}
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Justify(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(11.5).MaxLines(2).Ellipsis("…")
-		})
-		if tab != nil && flatIcon(c, "x", "关闭标签页").Clicked() {
-			closed = true
-			a.closeTab(tab)
-		}
-		if tab != nil {
-			a.tabProgressLine(c, t, tab.att)
-		}
-	})
-	el.PopoverMenu(func(m *ui.Menu) { a.tabMenu(m, tab, idx) })
-	if !closed && el.Clicked() {
 		a.selectTab(tab)
-	}
+	})
+	el.ContextMenu(func(m *ui.Menu) {
+		idx := -1
+		if tab != nil {
+			idx = a.tabIndex(tab)
+		}
+		a.tabMenu(m, tab, idx)
+	})
+
+	el.Style(
+		s.Padding(0, 4), s.Gap(6), s.Radius(5), s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			ts.revSig.Get()
+			h := float32(34)
+			if tab != nil && !collapsedMemo.Get() {
+				h = 44
+			}
+			if dragOver.Get() {
+				return s.Of(s.Height(h), s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+			}
+			if ts.cur == tab {
+				return s.Of(
+					s.Height(h),
+					s.Background(s.Palette.Background),
+					s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				)
+			}
+			return s.Of(s.Height(h), s.Hover(s.Background(s.Palette.SurfaceHover)))
+		}),
+	)
+
+	el.Children(func() {
+		if tab != nil {
+			ui.Dynamic(func() {
+				ts.revSig.Get()
+				if g := a.tabGroupByID(tab.group); g != nil {
+					h := float32(34)
+					if !collapsedMemo.Get() {
+						h = 44
+					}
+					ui.Box().Style(
+						s.Width(3), s.Height(h-16), s.Radius(2),
+						s.Background(a.tabGroupColor(g)), s.NoShrink(true),
+					)
+				}
+			})
+		}
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		ui.Show(collapsedMemo.Get, func() {
+			if tab != nil {
+				ui.Dynamic(func() {
+					ts.revSig.Get()
+					a.tabProgressLine(c.Theme(), tab.att)
+				})
+			}
+		}, func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Justify(s.Center)).Children(func() {
+				ui.Text(func() string {
+					ts.revSig.Get()
+					if tab != nil {
+						return tab.title
+					}
+					return title
+				}).Style(s.FontSize(11.5), s.MaxLines(2), s.Ellipsis("…"))
+			})
+			if tab != nil {
+				wp3bFlatIcon("x", "关闭标签页").OnClick(func() {
+					closed = true
+					a.closeTab(tab)
+				})
+				ui.Dynamic(func() {
+					ts.revSig.Get()
+					a.tabProgressLine(c.Theme(), tab.att)
+				})
+			}
+		})
+	})
 }
 
 func (a *App) tabGroupRun(list []*readerTab, start int, id string) int {
@@ -554,95 +777,154 @@ func (a *App) tabGroupRun(list []*readerTab, start int, id string) int {
 	return n
 }
 
-func (a *App) tabRailGroupHeader(c *ui.Context, g *tabGroup, n int, collapsed bool) {
-	t := c.Theme()
-	color := a.tabGroupColor(g)
-	if collapsed {
-		bar := ui.Row(c).Height(10).Margin(4, 2, 4, 2).Radius(3).Background(color).
-			Focusable().Label("标签组 " + g.Name).Tooltip(g.Name)
-		if bar.Clicked() {
-			a.toggleTabGroup(g.ID)
-			a.invalidate()
-		}
+func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
+	ts := a.tabs()
+	c := ui.Current()
+	ui.Show(collapsedMemo.Get, func() {
+		bar := ui.Row().Focusable().
+			Label(func() string {
+				ts.revSig.Get()
+				return "标签组 " + g.Name
+			}).
+			Tooltip(func() string {
+				ts.revSig.Get()
+				return g.Name
+			}).
+			OnClick(func() {
+				a.toggleTabGroup(g.ID)
+				a.invalidate()
+			}).
+			Style(
+				s.Height(10), s.Margin(4, 2, 4, 2), s.Radius(3),
+				s.Dynamic(func() s.Attr {
+					ts.revSig.Get()
+					return s.Background(a.tabGroupColor(g))
+				}),
+			)
 		bar.PopoverMenu(func(m *ui.Menu) { a.tabGroupMenu(m, g) })
-		return
-	}
-	if a.tabs().groupEditing == g.ID {
-		a.tabGroupRenameRow(c, g)
-		return
-	}
-	row := ui.Row(c).Height(24).Padding(0, 5).Gap(5).Radius(4).AlignItems(ui.Center).
-		Background(color.Alpha(0.14)).Label("标签组 " + g.Name).Tooltip(g.Name)
-	if g.Collapsed {
-		row.Opacity(0.9)
-	}
-	if _, over := ui.DragOver[tabDrag](row); over {
-		row.Border(1, color)
-	}
-	if d, ok := ui.Drop[tabDrag](row); ok {
-		a.addTabToGroup(d.tab, g.ID)
-		a.invalidate()
-	}
-	row.Children(func() {
-		chevron := "chevron-down"
-		chevronLabel := "收起标签组"
-		if g.Collapsed {
-			chevron = "chevron-right"
-			chevronLabel = "展开标签组"
-		}
-		if flatIcon(c, chevron, chevronLabel).Clicked() {
-			a.toggleTabGroup(g.ID)
-			a.invalidate()
-		}
-		ui.Box(c).Width(8).Height(8).Radius(2).Background(color).Shrink(0)
-		ui.Text(c, g.Name).FontSize(11).TextColor(color.Mix(t.Text, 0.55)).SingleLine().Grow(1).Shrink(1)
-		ui.Text(c, strconv.Itoa(n)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
-		if flatIcon(c, "x", "关闭整组").Clicked() {
-			a.closeTabGroup(g.ID)
-			a.invalidate()
-		}
+	}, func() {
+		ui.Show(func() bool {
+			ts.revSig.Get()
+			return ts.groupEditing == g.ID
+		}, func() {
+			a.tabGroupRenameRow(g)
+		}, func() {
+			dragOver := ui.NewSignal(false)
+			row := ui.Row().
+				Label(func() string {
+					ts.revSig.Get()
+					return "标签组 " + g.Name
+				}).
+				Tooltip(func() string {
+					ts.revSig.Get()
+					return g.Name
+				})
+			row.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
+			row.OnDrop(func(d tabDrag, _ ui.Point) {
+				dragOver.Set(false)
+				a.addTabToGroup(d.tab, g.ID)
+				a.invalidate()
+			})
+			row.Style(
+				s.Height(24), s.Padding(0, 5), s.Gap(5), s.Radius(4), s.Align(s.Center),
+				s.Dynamic(func() s.Attr {
+					ts.revSig.Get()
+					col := a.tabGroupColor(g)
+					var extra s.Attr
+					if g.Collapsed {
+						extra = s.Opacity(0.9)
+					}
+					if dragOver.Get() {
+						extra = s.Of(extra, s.BorderWidth(1), s.BorderColor(col))
+					}
+					return s.Of(s.Background(col.Alpha(0.14)), extra)
+				}),
+			)
+			row.Children(func() {
+				ui.Dynamic(func() {
+					ts.revSig.Get()
+					t := c.Theme()
+					col := a.tabGroupColor(g)
+					chevron := "chevron-down"
+					chevronLabel := "收起标签组"
+					if g.Collapsed {
+						chevron = "chevron-right"
+						chevronLabel = "展开标签组"
+					}
+					wp3bFlatIcon(chevron, chevronLabel).OnClick(func() {
+						a.toggleTabGroup(g.ID)
+						a.invalidate()
+					})
+					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(col), s.NoShrink(true))
+					ui.Text(g.Name).Style(
+						s.FontSize(11), s.TextColor(col.Mix(t.Text, 0.55)),
+						s.SingleLine(true), s.Grow(1), s.Shrink(1),
+					)
+					ui.Text(strconv.Itoa(len(a.tabGroupMembers(g.ID)))).Style(
+						s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true),
+					)
+					wp3bFlatIcon("x", "关闭整组").OnClick(func() {
+						a.closeTabGroup(g.ID)
+						a.invalidate()
+					})
+				})
+			})
+			row.ContextMenu(func(m *ui.Menu) { a.tabGroupMenu(m, g) })
+		})
 	})
-	row.PopoverMenu(func(m *ui.Menu) { a.tabGroupMenu(m, g) })
 }
 
 func (a *App) tabGroupMenu(m *ui.Menu, g *tabGroup) {
 	if g == nil {
 		return
 	}
-	if m.Item("收起").Disabled(g.Collapsed).Chosen() {
+	m.Item("收起").Disabled(g.Collapsed).OnClick(func() {
 		a.toggleTabGroup(g.ID)
 		a.invalidate()
-	}
-	if m.Item("展开").Disabled(!g.Collapsed).Chosen() {
+	})
+	m.Item("展开").Disabled(!g.Collapsed).OnClick(func() {
 		a.toggleTabGroup(g.ID)
 		a.invalidate()
-	}
+	})
 	m.Separator()
-	if m.Item("重命名…").Chosen() {
+	m.Item("重命名…").OnClick(func() {
 		ts := a.tabs()
+		ts.initSigs()
 		ts.groupEditing = g.ID
 		ts.groupDraft = g.Name
+		ts.groupDraftSig.Set(g.Name)
+		a.bumpTabs()
 		a.invalidate()
-	}
-	if m.Item("整组关闭").Chosen() {
+	})
+	m.Item("整组关闭").OnClick(func() {
 		a.closeTabGroup(g.ID)
 		a.invalidate()
-	}
+	})
 }
 
-func (a *App) tabGroupRenameRow(c *ui.Context, g *tabGroup) {
+func (a *App) tabGroupRenameRow(g *tabGroup) {
 	ts := a.tabs()
-	ui.Row(c).Height(26).Padding(0, 4).Gap(4).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(8).Height(8).Radius(2).Background(a.tabGroupColor(g)).Shrink(0)
-		in := ui.TextInput(c, &ts.groupDraft).FontSize(11).Grow(1).AutoFocus().Label("标签组名称")
-		switch {
-		case in.Submitted():
-			a.renameTabGroup(g.ID, ts.groupDraft)
-			ts.groupEditing = ""
-			a.invalidate()
-		case c.Shortcut(0, ui.KeyEscape):
-			ts.groupEditing = ""
-			a.invalidate()
-		}
+	ts.initSigs()
+	ui.Watch(ts.groupDraftSig.Get, func(v string, _ string) {
+		ts.groupDraft = v
+	})
+	row := ui.Row().Style(s.Height(26), s.Padding(0, 4), s.Gap(4), s.Align(s.Center))
+	row.OnShortcut(0, ui.KeyEscape, func() {
+		ts.groupEditing = ""
+		a.bumpTabs()
+		a.invalidate()
+	})
+	row.Children(func() {
+		ui.Box().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(a.tabGroupColor(g)), s.NoShrink(true))
+		ui.TextInput(ts.groupDraftSig).
+			OnSubmit(func() {
+				a.renameTabGroup(g.ID, ts.groupDraftSig.Peek())
+				ts.groupEditing = ""
+				a.bumpTabs()
+				a.invalidate()
+			}).
+			AutoFocus().
+			Label("标签组名称").
+			Style(s.FontSize(11), s.Grow(1))
 	})
 }

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 var cssNamedColors = map[string]string{
@@ -97,55 +97,55 @@ var cssNamedColors = map[string]string{
 
 const defaultMarkColorHex = "#fff3a3"
 
-func parseCSSColor(s string) (ui.Color, bool) {
-	s = strings.TrimSpace(strings.ToLower(s))
-	if s == "" || s == "transparent" || s == "inherit" || s == "initial" || s == "unset" || s == "currentcolor" {
-		return ui.Color{}, false
+func parseCSSColor(css string) (s.Color, bool) {
+	css = strings.TrimSpace(strings.ToLower(css))
+	if css == "" || css == "transparent" || css == "inherit" || css == "initial" || css == "unset" || css == "currentcolor" {
+		return s.Color{}, false
 	}
-	if hex, ok := cssNamedColors[s]; ok {
-		s = hex
+	if hex, ok := cssNamedColors[css]; ok {
+		css = hex
 	}
-	if strings.HasPrefix(s, "#") {
-		h := s[1:]
+	if strings.HasPrefix(css, "#") {
+		h := css[1:]
 		if len(h) == 3 {
 			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 		} else if len(h) == 4 {
 			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2], h[3], h[3]})
 		}
 		if len(h) != 6 && len(h) != 8 {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
 		v, err := strconv.ParseUint(h, 16, 32)
 		if err != nil {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
 		if len(h) == 8 {
 			a := uint8(v)
 			if a == 0 {
-				return ui.Color{}, false
+				return s.Color{}, false
 			}
-			return ui.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: a}, true
+			return s.RGBA(uint8(v>>24), uint8(v>>16), uint8(v>>8), float32(a)/255), true
 		}
-		return ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
+		return s.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
 	}
-	if inner, ok := strings.CutPrefix(s, "rgba("); ok {
-		s = "rgb(" + inner
+	if inner, ok := strings.CutPrefix(css, "rgba("); ok {
+		css = "rgb(" + inner
 	}
-	if inner, ok := strings.CutPrefix(s, "rgb("); ok {
+	if inner, ok := strings.CutPrefix(css, "rgb("); ok {
 		if !strings.HasSuffix(inner, ")") {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
 		inner = strings.TrimSuffix(inner, ")")
 		parts := strings.FieldsFunc(inner, func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
 		if len(parts) < 3 || len(parts) > 4 {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
 		var c [4]float64
 		c[3] = 1
 		for i, p := range parts {
 			f, err := strconv.ParseFloat(strings.TrimSuffix(p, "%"), 64)
 			if err != nil {
-				return ui.Color{}, false
+				return s.Color{}, false
 			}
 			if strings.HasSuffix(p, "%") {
 				if i == 3 {
@@ -157,7 +157,7 @@ func parseCSSColor(s string) (ui.Color, bool) {
 			c[i] = f
 		}
 		if c[3] <= 0 {
-			return ui.Color{}, false
+			return s.Color{}, false
 		}
 		clamp := func(v float64) uint8 {
 			if v < 0 {
@@ -171,12 +171,12 @@ func parseCSSColor(s string) (ui.Color, bool) {
 		if c[3] > 1 {
 			c[3] = 1
 		}
-		return ui.RGBA(clamp(c[0]), clamp(c[1]), clamp(c[2]), float32(c[3])), true
+		return s.RGBA(clamp(c[0]), clamp(c[1]), clamp(c[2]), float32(c[3])), true
 	}
-	return ui.Color{}, false
+	return s.Color{}, false
 }
 
-func formatCSSColor(c ui.Color) string {
+func formatCSSColor(c s.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}

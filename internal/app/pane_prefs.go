@@ -19,6 +19,7 @@ func panePrefKey(section int) string {
 }
 
 func (a *App) loadPaneSections() {
+	a.paneScroll()
 	for i, name := range paneSectionNames {
 		a.shut[i] = a.st.Pref("panes."+name+".open", "true") == "false"
 	}

@@ -6,18 +6,35 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 )
+
+type tagselSignals struct {
+	coloring   *ui.Signal[bool]
+	color      *ui.Signal[string]
+	pos        *ui.Signal[string]
+	renaming   *ui.Signal[bool]
+	newName    *ui.Signal[string]
+	splitting  *ui.Signal[bool]
+	splitDelim *ui.Signal[string]
+	deleting   *ui.Signal[bool]
+	autoAsk    *ui.Signal[bool]
+	maxWarning *ui.Signal[bool]
+	rev        *ui.Signal[int]
+}
 
 type tagselState struct {
 	tag        string
 	coloring   bool
 	color      string
 	pos        string
+	lastPos    string
 	hadColor   bool
 	renaming   bool
 	newName    string
+	lastName   string
 	splitting  bool
 	splitName  string
 	splitDelim string
@@ -27,46 +44,59 @@ type tagselState struct {
 	autoAsk    bool
 	autoCount  int
 	maxWarning bool
+	sigs       *tagselSignals
+}
+
+func (op *tagselState) sig() *tagselSignals {
+	if op.sigs == nil {
+		op.sigs = &tagselSignals{
+			coloring:   ui.NewSignal(op.coloring),
+			color:      ui.NewSignal(op.color),
+			pos:        ui.NewSignal(op.pos),
+			renaming:   ui.NewSignal(op.renaming),
+			newName:    ui.NewSignal(op.newName),
+			splitting:  ui.NewSignal(op.splitting),
+			splitDelim: ui.NewSignal(op.splitDelim),
+			deleting:   ui.NewSignal(op.deleting),
+			autoAsk:    ui.NewSignal(op.autoAsk),
+			maxWarning: ui.NewSignal(op.maxWarning),
+			rev:        ui.NewSignal(0),
+		}
+	}
+	return op.sigs
 }
 
 func (a *App) tagselMenu(m *ui.Menu, name string) {
-	real := slices.Contains(a.tags, name)
-	if m.Item("分配颜色…").Disabled(!real).Chosen() {
-		a.afterBuild(func() { a.tagselOpenColor(name) })
-	}
+	real := slices.Contains(a.sig().tags.Peek(), name)
+	m.Item("分配颜色…").Disabled(!real).OnClick(func() { a.tagselOpenColor(name) })
 	pin := "置顶"
 	if a.tagPinned(name) {
 		pin = "取消置顶"
 	}
-	if m.Item(pin).Chosen() {
-		a.afterBuild(func() { a.toggleTagPin(name) })
-	}
+	m.Item(pin).OnClick(func() { a.toggleTagPin(name) })
 	m.Separator()
-	if m.Item("重命名标签…").Disabled(!real).Chosen() {
-		a.afterBuild(func() {
-			op := &a.srch.tagOp
-			op.tag, op.newName, op.renaming = name, name, true
-		})
-	}
-	if m.Item("合并到另一个标签…").Disabled(!real).Chosen() {
-		a.afterBuild(func() { a.tagMergeOpen(name) })
-	}
-	if m.Item("分割").Disabled(!real).Chosen() {
-		a.afterBuild(func() { a.tagselOpenSplit(name) })
-	}
-	if m.Item("删除标签…").Disabled(!real).Chosen() {
-		a.afterBuild(func() {
-			op := &a.srch.tagOp
-			op.tag, op.deleting = name, true
-		})
-	}
+	m.Item("重命名标签…").Disabled(!real).OnClick(func() {
+		op := &a.srch.tagOp
+		ops := op.sig()
+		op.tag, op.newName, op.lastName, op.renaming = name, name, name, true
+		ops.newName.Set(name)
+		bumpRev(ops.rev)
+		ops.renaming.Set(true)
+	})
+	m.Item("合并到另一个标签…").Disabled(!real).OnClick(func() { a.tagMergeOpen(name) })
+	m.Item("分割").Disabled(!real).OnClick(func() { a.tagselOpenSplit(name) })
+	m.Item("删除标签…").Disabled(!real).OnClick(func() {
+		op := &a.srch.tagOp
+		ops := op.sig()
+		op.tag, op.deleting = name, true
+		bumpRev(ops.rev)
+		ops.deleting.Set(true)
+	})
 }
 
 func (a *App) tagselMenuExtra(m *ui.Menu) {
 	m.Separator()
-	if m.Item("删除此文库中的自动标签…").Chosen() {
-		a.afterBuild(a.tagselAskAutomatic)
-	}
+	m.Item("删除此文库中的自动标签…").OnClick(a.tagselAskAutomatic)
 }
 
 func (a *App) tagselAskAutomatic() {
@@ -80,7 +110,10 @@ func (a *App) tagselAskAutomatic() {
 		return
 	}
 	op := &a.srch.tagOp
+	ops := op.sig()
 	op.autoCount, op.autoAsk = len(names), true
+	bumpRev(ops.rev)
+	ops.autoAsk.Set(true)
 }
 
 func (a *App) tagselColorOf(name string) (string, int) {
@@ -94,11 +127,13 @@ func (a *App) tagselColorOf(name string) (string, int) {
 
 func (a *App) tagselOpenColor(name string) {
 	op := &a.srch.tagOp
+	ops := op.sig()
 	op.tag = name
 	color, idx := a.tagselColorOf(name)
 	op.hadColor = idx >= 0
 	if !op.hadColor && len(a.srch.colors) >= store.MaxColoredTags {
 		op.maxWarning = true
+		ops.maxWarning.Set(true)
 		return
 	}
 	if color == "" {
@@ -117,7 +152,12 @@ func (a *App) tagselOpenColor(name string) {
 	}
 	op.color = color
 	op.pos = strconv.Itoa(idx + 1)
+	op.lastPos = op.pos
 	op.coloring = true
+	ops.color.Set(op.color)
+	ops.pos.Set(op.pos)
+	bumpRev(ops.rev)
+	ops.coloring.Set(true)
 }
 
 func (a *App) tagselPositions() []string {
@@ -135,20 +175,23 @@ func (a *App) tagselPositions() []string {
 
 func (a *App) tagselAfterWrite() {
 	a.srch.colors, _ = a.st.TagColors()
-	a.tags, _ = a.st.ListTags()
+	tags, _ := a.st.ListTags()
+	a.sig().tags.Set(tags)
 	a.tagsSorted = nil
-	a.loadItemTags()
-	if a.detail != nil {
-		if d, err := a.st.Detail(a.detail.ID); err == nil {
-			a.detail = d
+	a.wp2bLoadItemTags()
+	if curD := a.sig().detail.Peek(); curD != nil {
+		if d, err := a.st.Detail(curD.ID); err == nil {
+			a.sig().detail.Set(d)
 		}
 	}
-	if a.cur.kind == "tag" {
+	if a.sig().cur.Peek().kind == "tag" {
 		a.reload()
+		a.tagPanelRefresh()
 		return
 	}
-	a.runFilter()
+	a.wp2bRunFilter()
 	a.refreshTags()
+	a.tagPanelRefresh()
 }
 
 func (a *App) tagselDropFilter(name string) {
@@ -157,79 +200,136 @@ func (a *App) tagselDropFilter(name string) {
 	}
 }
 
-func (a *App) tagselDialogs(c *ui.Context) {
+func (a *App) tagselDialogs() {
 	op := &a.srch.tagOp
-	t := c.Theme()
-	marginModal(c, &op.coloring, func() {
-		ui.Column(c).Width(340).Gap(12).Children(func() {
-			ui.Text(c, "选择标签颜色及位置").Bold()
-			ui.Text(c, op.tag).TextColor(t.TextMuted).SingleLine()
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "颜色:").Width(44)
-				ui.Row(c).Gap(4).Wrap().Children(func() {
+	ops := op.sig()
+
+	ui.Watch(ops.coloring.Get, func(on, _ bool) { op.coloring = on })
+	ui.Watch(ops.pos.Get, func(p, _ string) {
+		op.pos = p
+		op.lastPos = p
+	})
+	ui.Watch(ops.renaming.Get, func(on, _ bool) { op.renaming = on })
+	ui.Watch(ops.deleting.Get, func(on, _ bool) { op.deleting = on })
+	ui.Watch(ops.autoAsk.Get, func(on, _ bool) { op.autoAsk = on })
+	ui.Watch(ops.maxWarning.Get, func(on, _ bool) { op.maxWarning = on })
+
+	marginModal(ops.coloring, func() {
+		ui.Column().Style(s.Width(340), s.Gap(12)).Children(func() {
+			ui.Text("选择标签颜色及位置").Style(s.FontWeight(s.Bold))
+			ui.Text(func() string { ops.rev.Get(); return op.tag }).
+				Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text("颜色:").Style(s.Width(44))
+				ui.Row().Style(s.Gap(4), s.Wrap(true)).Children(func() {
 					for _, p := range store.TagColorPalette {
-						on := strings.EqualFold(op.color, p)
-						b := ui.ButtonBase(c.Key("swatch:"+p)).Size(22, 22).Radius(5).Background(ui.Hex(p)).Label(p)
-						if on {
-							b.Border(2, t.Text)
-						}
-						if b.Clicked() {
-							op.color = p
-						}
+						p := p
+						on := func() bool { return strings.EqualFold(ops.color.Get(), p) }
+						ui.ButtonBase().Key("swatch:"+p).
+							Style(
+								s.Width(22), s.Height(22), s.Radius(5), s.Background(s.Hex(p)),
+								s.When(on, s.BorderWidth(2), s.BorderColor(s.Palette.Text)),
+							).
+							Label(p).
+							OnClick(func() {
+								op.color = p
+								ops.color.Set(p)
+							})
 					}
 				})
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "位置:").Width(44)
-				marginSelect(c, &op.pos, a.tagselPositions()).Width(70).Label("位置")
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text("位置:").Style(s.Width(44))
+				marginSelect(ops.pos, a.tagselPositions).Style(s.Width(70), s.MinWidth(70)).Label("位置")
 			})
-			ui.Text(c, strings.ReplaceAll("你可以通过按下$NUMBER 为选定的条目添加标签", "$NUMBER", op.pos)).FontSize(11.5).TextColor(t.TextMuted)
-			ui.Row(c).Gap(8).Children(func() {
-				if op.hadColor && ui.Button(c, "移除颜色").Clicked() {
+			ui.Text(func() string {
+				return strings.ReplaceAll("你可以通过按下$NUMBER 为选定的条目添加标签", "$NUMBER", ops.pos.Get())
+			}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Show(func() bool { ops.rev.Get(); return op.hadColor }, func() {
+					ui.Button("移除颜色").OnClick(func() {
+						op.coloring = false
+						ops.coloring.Set(false)
+						a.tagselRemoveColor(op.tag)
+					})
+				})
+				ui.Spacer()
+				ui.Button("取消").OnClick(func() {
 					op.coloring = false
-					a.tagselRemoveColor(op.tag)
-				}
-				ui.Spacer(c)
-				if ui.Button(c, "取消").Clicked() {
+					ops.coloring.Set(false)
+				})
+				ui.PrimaryButton("设置颜色").OnClick(func() {
+					posStr := ops.pos.Peek()
+					if op.pos != op.lastPos && op.pos != "" {
+						posStr = op.pos
+					}
 					op.coloring = false
-				}
-				if ui.PrimaryButton(c, "设置颜色").Clicked() {
-					op.coloring = false
-					pos, _ := strconv.Atoi(op.pos)
-					a.tagselSetColor(op.tag, op.color, pos-1)
-				}
+					ops.coloring.Set(false)
+					pos, _ := strconv.Atoi(posStr)
+					a.tagselSetColor(op.tag, ops.color.Peek(), pos-1)
+				})
 			})
 		})
 	})
-	marginModal(c, &op.renaming, func() {
-		ui.Column(c).Width(320).Gap(10).Children(func() {
-			ui.Text(c, "重命名标签").Bold()
-			ui.Text(c, "请为此标签输入一个新的名字。\n所有相关条目里的该标签都将改变。")
-			ok := ui.TextInput(c, &op.newName).AutoFocus().Label("标签名称").Submitted()
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
+
+	submitRename := func() {
+		name := ops.newName.Peek()
+		if op.newName != op.lastName {
+			name = op.newName
+		}
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return
+		}
+		op.renaming = false
+		ops.renaming.Set(false)
+		a.tagselRename(op.tag, name)
+	}
+
+	marginModal(ops.renaming, func() {
+		ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
+			ui.Text("重命名标签").Style(s.FontWeight(s.Bold))
+			ui.Text("请为此标签输入一个新的名字。\n所有相关条目里的该标签都将改变。")
+			ui.TextInput(ops.newName).
+				OnChange(func() {
+					op.newName = ops.newName.Peek()
+					op.lastName = op.newName
+				}).
+				OnSubmit(submitRename).
+				AutoFocus().Label("标签名称")
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("取消").OnClick(func() {
 					op.renaming = false
-				}
-				if ui.PrimaryButton(c, "确定").Clicked() {
-					ok = true
-				}
+					ops.renaming.Set(false)
+				})
+				ui.PrimaryButton("确定").OnClick(submitRename)
 			})
-			if ok && strings.TrimSpace(op.newName) != "" {
-				op.renaming = false
-				a.tagselRename(op.tag, strings.TrimSpace(op.newName))
-			}
 		})
 	})
-	if marginAlert(c, &op.deleting, "删除标签", "您确定删除此标签吗？\n\n此标签将从所有条目中移除。", "取消", "确定") == 1 {
-		a.tagselDelete(op.tag)
-	}
-	if marginAlert(c, &op.autoAsk, "删除自动标签", fmt.Sprintf("您确定要删除此文库中的 %d 个自动标签吗？", op.autoCount), "取消", "确定") == 1 {
-		a.tagselDeleteAutomatic()
-	}
-	marginAlert(c, &op.maxWarning, "选择标签颜色及位置", fmt.Sprintf("每个库只允许为%d个标签标记颜色", store.MaxColoredTags), "确定")
-	a.tagselSplitDialog(c)
-	a.quickTagDialog(c)
-	a.tagMergeDialog(c)
+
+	marginAlert(ops.deleting, "删除标签", "您确定删除此标签吗？\n\n此标签将从所有条目中移除。",
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "确定", OnClick: func() {
+			a.tagselDelete(op.tag)
+		}},
+	)
+
+	marginAlertWith(ops.autoAsk,
+		func() string { return "删除自动标签" },
+		func() string {
+			return fmt.Sprintf("您确定要删除此文库中的 %d 个自动标签吗？", op.autoCount)
+		},
+		ui.AlertButton{Label: "取消"},
+		ui.AlertButton{Label: "确定", OnClick: a.tagselDeleteAutomatic},
+	)
+
+	marginAlert(ops.maxWarning, "选择标签颜色及位置", fmt.Sprintf("每个库只允许为%d个标签标记颜色", store.MaxColoredTags),
+		ui.AlertButton{Label: "确定"},
+	)
+
+	a.tagselSplitDialog()
+	a.quickTagDialog()
+	a.tagMergeDialog()
 }
 
 func (a *App) tagselSetColor(name, color string, pos int) {
@@ -258,8 +358,10 @@ func (a *App) tagselRename(old, name string) {
 		a.tagselDropFilter(old)
 		a.srch.tags[name] = true
 	}
-	if a.cur.kind == "tag" && a.cur.name == old {
-		a.cur.name = name
+	cur := a.sig().cur.Peek()
+	if cur.kind == "tag" && cur.name == old {
+		cur.name = name
+		a.sig().cur.Set(cur)
 	}
 	a.tagselAfterWrite()
 }

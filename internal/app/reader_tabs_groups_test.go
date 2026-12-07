@@ -165,8 +165,8 @@ func TestVerticalTabRailLayoutAndCollapse(t *testing.T) {
 	a.openTab(ids[1])
 	g := a.addTabToNewGroup(a.tabs().list[0])
 	a.renameTabGroup(g.ID, "古诗")
-	tt := ui.NewTester(a.rootView, 1100, 800)
-	settle(tt, 6)
+	tt := newV1Tester(t, a.rootView, 1100, 800)
+	wp3bSettle(tt, 6)
 	if _, ok := tt.Find("标签列"); !ok {
 		t.Fatalf("vertical rail missing: %v", tt.Texts())
 	}
@@ -178,7 +178,7 @@ func TestVerticalTabRailLayoutAndCollapse(t *testing.T) {
 	if err := tt.Click("收起标签列"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if !a.st.PrefBool(prefTabsCollapsed, false) {
 		t.Fatal("collapse preference not saved")
 	}
@@ -191,7 +191,7 @@ func TestVerticalTabRailLayoutAndCollapse(t *testing.T) {
 	if err := tt.Click("展开标签列"); err != nil {
 		t.Fatal(err)
 	}
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if !tt.HasText(tabName(1)) {
 		t.Fatal("expand did not bring tab titles back")
 	}
@@ -206,8 +206,8 @@ func TestVerticalTabRailClickAndDrag(t *testing.T) {
 	for _, id := range ids {
 		a.openTab(id)
 	}
-	tt := ui.NewTester(a.rootView, 1100, 800)
-	settle(tt, 6)
+	tt := newV1Tester(t, a.rootView, 1100, 800)
+	wp3bSettle(tt, 6)
 	if err := tt.Click(tabName(1)); err != nil {
 		t.Fatal(err)
 	}
@@ -225,13 +225,13 @@ func TestVerticalTabRailClickAndDrag(t *testing.T) {
 	}
 	x0, y0 := from.X+from.W/2, from.Y+from.H/2
 	x1, y1 := to.X+to.W/2, to.Y+to.H/2
-	tt.Press(x0, y0)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.Move(x0+(x1-x0)*f, y0+(y1-y0)*f)
+		tt.MoveTo(ui.Point{X: x0 + (x1-x0)*f, Y: y0 + (y1-y0)*f})
 	}
-	tt.Release(x1, y1)
-	settle(tt, 3)
+	tt.Release(ui.Point{X: x1, Y: y1})
+	wp3bSettle(tt, 3)
 	if got := tabAtts(ts); got[0] != ids[2] {
 		t.Fatalf("rail drag did not reorder: %v", got)
 	}
@@ -251,13 +251,13 @@ func TestVerticalTabRailGroupCollapseHidesMembers(t *testing.T) {
 	}
 	g := a.addTabsToNewGroup([]*readerTab{ts.list[0], ts.list[1]})
 	a.renameTabGroup(g.ID, "甲组")
-	tt := ui.NewTester(a.rootView, 1100, 800)
-	settle(tt, 4)
+	tt := newV1Tester(t, a.rootView, 1100, 800)
+	wp3bSettle(tt, 4)
 	if !tt.HasText("甲组") {
 		t.Fatalf("group header missing: %v", tt.Texts())
 	}
 	a.toggleTabGroup(g.ID)
-	settle(tt, 4)
+	wp3bSettle(tt, 4)
 	if tt.HasText(tabName(1)) || tt.HasText(tabName(2)) {
 		t.Fatal("collapsed group still shows its tabs")
 	}
@@ -281,7 +281,7 @@ func TestTabPlacementPreferenceAndSettingsRow(t *testing.T) {
 		t.Fatal("left placement preference not read")
 	}
 	a.set.pane = paneReader
-	tt := ui.NewTester(a.settingsView, 760, 900)
+	tt := newV1Tester(t, a.settingsView, 760, 900)
 	tt.Frame()
 	if !tt.HasText("标签页放在") {
 		t.Fatalf("settings has no tab placement row: %v", tt.Texts())
@@ -300,16 +300,43 @@ func TestVerticalTabRailMiddleClickCloses(t *testing.T) {
 	for _, id := range ids {
 		a.openTab(id)
 	}
-	tt := ui.NewTester(a.rootView, 1100, 800)
-	settle(tt, 4)
+	tt := newV1Tester(t, a.rootView, 1100, 800)
+	wp3bSettle(tt, 4)
 	r, ok := tt.Find(tabName(1))
 	if !ok {
 		t.Fatal("no first tab in the rail")
 	}
-	tt.PressButton(2, r.X+r.W/2, r.Y+r.H/2)
+	pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	tt.PressButton(pt, 2, 1)
 	tt.Frame()
-	tt.ReleaseButton(2, r.X+r.W/2, r.Y+r.H/2)
-	settle(tt, 4)
+	tt.CancelPress()
+	tt.Frame()
+	if len(ts.list) != 2 {
+		t.Fatalf("canceled middle-click closed tab: %v", tabAtts(ts))
+	}
+
+	// Press middle, move outside, release -> must NOT close tab.
+	tt.PressButton(pt, 2, 1)
+	tt.Frame()
+	out := ui.Point{X: pt.X + 300, Y: pt.Y + 200}
+	tt.MoveTo(out)
+	tt.Frame()
+	tt.ReleaseButton(out, 2)
+	tt.Frame()
+	if len(ts.list) != 2 {
+		t.Fatalf("middle-click released outside closed tab: %v", tabAtts(ts))
+	}
+
+	// Normal middle click inside tab -> closes tab.
+	r, ok = tt.Find(tabName(1))
+	if !ok {
+		t.Fatal("tab 1 vanished")
+	}
+	pt = ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	tt.PressButton(pt, 2, 1)
+	tt.Frame()
+	tt.ReleaseButton(pt, 2)
+	wp3bSettle(tt, 4)
 	if len(ts.list) != 1 || ts.list[0].att != ids[1] {
 		t.Fatalf("middle click closed the wrong tab: %v", tabAtts(ts))
 	}

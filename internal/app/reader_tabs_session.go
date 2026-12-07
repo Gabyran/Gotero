@@ -356,10 +356,12 @@ func (a *App) restoreTabSession() {
 		}
 	}
 	a.normalizeTabGroups()
+	a.bumpTabs()
 	if cur == nil {
 		return
 	}
 	ts.cur = cur
 	ts.seq++
 	cur.used = ts.seq
+	a.bumpTabs()
 }

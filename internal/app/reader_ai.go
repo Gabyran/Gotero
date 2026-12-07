@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -36,7 +37,6 @@ type aiPane struct {
 	pickOpen bool
 	pickQ    string
 	pickRail string
-	list     ui.ListState
 	rev      *aiReveal
 
 	run     *aiRun
@@ -49,6 +49,50 @@ type aiPane struct {
 
 	mdSrc  map[string]*html.Node
 	status string
+
+	sigOnce     sync.Once
+	revSig      *ui.Signal[int]
+	streamSig   *ui.Signal[int]
+	inputSig    *ui.Signal[string]
+	pickOpenSig *ui.Signal[bool]
+	pickQSig    *ui.Signal[string]
+	pickRailSig *ui.Signal[string]
+	pickRevSig  *ui.Signal[int]
+}
+
+func (k *aiPane) initSigs() {
+	k.sigOnce.Do(func() {
+		k.revSig = ui.NewSignal(0)
+		k.streamSig = ui.NewSignal(0)
+		k.inputSig = ui.NewSignal(k.input)
+		k.pickOpenSig = ui.NewSignal(k.pickOpen)
+		k.pickQSig = ui.NewSignal(k.pickQ)
+		rail := k.pickRail
+		if rail == "" {
+			rail = "all"
+		}
+		k.pickRailSig = ui.NewSignal(rail)
+		k.pickRevSig = ui.NewSignal(0)
+	})
+}
+
+func (k *aiPane) bump() {
+	if k.revSig != nil {
+		bumpRev(k.revSig)
+	}
+}
+
+func (k *aiPane) bumpStream() {
+	if k.streamSig != nil {
+		bumpRev(k.streamSig)
+	}
+}
+
+func (k *aiPane) setInput(v string) {
+	k.input = v
+	if k.inputSig != nil {
+		k.inputSig.Set(v)
+	}
 }
 
 type aiReveal struct {
@@ -58,9 +102,8 @@ type aiReveal struct {
 	last  time.Time
 }
 
-func (rv *aiReveal) step(c *ui.Context, src string) (string, bool) {
-	now := c.Now()
-	if rv.shown > len(src) || c.Preferences().ReduceMotion {
+func (rv *aiReveal) stepAt(now time.Time, reduceMotion bool, src string) (string, bool) {
+	if rv.shown > len(src) || reduceMotion {
 		rv.shown = len(src)
 	}
 	if rv.shown >= len(src) {
@@ -84,6 +127,13 @@ func (rv *aiReveal) step(c *ui.Context, src string) (string, bool) {
 	return src[:rv.shown], rv.shown < len(src)
 }
 
+func (rv *aiReveal) peek(src string) (string, bool) {
+	if rv.shown >= len(src) {
+		return src, false
+	}
+	return src[:rv.shown], true
+}
+
 type aiPhase int
 
 const (
@@ -103,28 +153,37 @@ type aiRun struct {
 }
 
 func (r *nativeReader) aiInvalidatePages() {
-	if r.ai == nil {
+	ap := *r.aiPtr()
+	if ap == nil {
 		return
 	}
-	r.ai.pagesGen++
-	r.ai.pages = nil
+	ap.pagesGen++
+	ap.pages = nil
 }
 
 func (r *nativeReader) aiState() *aiPane {
-	if r.ai == nil {
-		r.ai = &aiPane{list: ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth}, took: map[int64]time.Duration{}, mdSrc: map[string]*html.Node{}}
+	p := r.aiPtr()
+	if *p == nil {
+		*p = &aiPane{took: map[int64]time.Duration{}, mdSrc: map[string]*html.Node{}}
 	}
-	return r.ai
+	return *p
 }
 
 func (r *nativeReader) aiKeepLoaded() bool {
-	if r == nil || r.ai == nil {
+	if r == nil {
 		return false
 	}
-	if r.ai.run != nil && !r.ai.run.done {
+	ap := *r.aiPtr()
+	if ap == nil {
+		return false
+	}
+	if ap.run != nil && !ap.run.done {
 		return true
 	}
-	return strings.TrimSpace(r.ai.input) != ""
+	if ap.inputSig != nil && strings.TrimSpace(ap.inputSig.Peek()) != "" {
+		return true
+	}
+	return strings.TrimSpace(ap.input) != ""
 }
 
 func (k *aiPane) markdown(src string) *html.Node {
@@ -156,12 +215,16 @@ func (r *nativeReader) aiResolve() (aichat.Provider, string, bool) {
 }
 
 func (r *nativeReader) aiLoad() {
+	r.aiLoadInit()
+}
+
+func (r *nativeReader) aiLoadInit() {
 	k := r.aiState()
 	if k.loaded || r.opts.NoteDB == nil {
 		return
 	}
 	k.loaded = true
-	id, err := r.detailItem()
+	id, err := r.wp3bDetailItem()
 	if err != nil {
 		k.status = err.Error()
 		return
@@ -169,7 +232,8 @@ func (r *nativeReader) aiLoad() {
 	k.item = id
 	k.convs, _ = r.opts.NoteDB.AIConversations(id)
 	if len(k.convs) > 0 && k.conv == 0 {
-		r.aiOpenConv(k.convs[0].ID)
+		k.conv = k.convs[0].ID
+		k.msgs, _ = r.opts.NoteDB.AIMessages(k.conv)
 	}
 }
 
@@ -190,13 +254,15 @@ func (r *nativeReader) aiOpenConv(id int64) {
 		k.msgs, _ = r.opts.NoteDB.AIMessages(id)
 	}
 	k.rev = nil
-	k.list.ScrollToEnd()
+	k.bump()
 }
 
 func (r *nativeReader) aiNewConv() {
 	r.aiOpenConv(0)
 	k := r.aiState()
-	k.input, k.noSel = "", ""
+	k.noSel = ""
+	k.setInput("")
+	k.bump()
 }
 
 func (k *aiPane) title() string {
@@ -263,7 +329,7 @@ func (r *nativeReader) aiAnnotations() []aichat.Annotation {
 
 func (r *nativeReader) aiPaper() aichat.Paper {
 	var p aichat.Paper
-	if d, err := r.itemDetail(); err == nil && d != nil {
+	if d, err := r.wp3bItemDetail(); err == nil && d != nil {
 		p.Title = d.Title
 		p.Authors = creatorSummary(d.Creators)
 		if y := displayDate(d.Date); len(y) >= 4 {
@@ -308,6 +374,7 @@ func (r *nativeReader) aiAsk(question string) {
 	k.err = nil
 	if _, _, ok := r.aiResolve(); !ok {
 		k.err = &aichat.Error{Kind: aichat.ErrConfig}
+		k.bump()
 		return
 	}
 	db := r.opts.NoteDB
@@ -319,18 +386,21 @@ func (r *nativeReader) aiAsk(question string) {
 		id, err := db.NewAIConversation(k.item, aiConvTitle(question))
 		if err != nil {
 			k.status = err.Error()
+			k.bump()
 			return
 		}
 		k.conv = id
 	}
 	if _, err := db.AddAIMessage(store.AIMessage{Conv: k.conv, Role: "user", Text: question, Quote: quote}); err != nil {
 		k.status = err.Error()
+		k.bump()
 		return
 	}
-	k.input = ""
+	k.setInput("")
 	k.msgs, _ = db.AIMessages(k.conv)
 	r.aiReloadConvs()
 	r.aiGenerate(len(k.msgs)-1, 0)
+	k.bump()
 }
 
 func (r *nativeReader) aiRetry() {
@@ -349,6 +419,7 @@ func (r *nativeReader) aiRetry() {
 		return
 	}
 	r.aiGenerate(last, replace)
+	k.bump()
 }
 
 func (r *nativeReader) aiGenerate(upTo int, replace int64) {
@@ -356,6 +427,7 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	prov, model, ok := r.aiResolve()
 	if !ok {
 		k.err = &aichat.Error{Kind: aichat.ErrConfig}
+		k.bump()
 		return
 	}
 	paper := r.aiPaper()
@@ -374,7 +446,8 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	k.run = run
 	k.rev = &aiReveal{}
 	k.errHost = aiHost(prov.BaseURL)
-	k.list.ScrollToEnd()
+	k.bump()
+	k.bumpStream()
 	go func() {
 		cachePages := false
 		if pages == nil && tl != nil {
@@ -386,6 +459,7 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 			}
 			if !run.done {
 				run.phase = aiWriting
+				k.bumpStream()
 			}
 		})
 		paper.Pages = pages
@@ -394,6 +468,7 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 			app.onUI(func() {
 				if !run.done {
 					run.partial.WriteString(d)
+					k.bumpStream()
 				}
 			})
 		})
@@ -446,6 +521,8 @@ func (r *nativeReader) aiFinish(run *aiRun, text string, err error) {
 	k.rev = nil
 	if err != nil && !errors.Is(err, context.Canceled) {
 		k.err = err
+		k.bump()
+		k.bumpStream()
 		return
 	}
 	stopped := err != nil
@@ -454,6 +531,8 @@ func (r *nativeReader) aiFinish(run *aiRun, text string, err error) {
 	}
 	db := r.opts.NoteDB
 	if db == nil || strings.TrimSpace(text) == "" {
+		k.bump()
+		k.bumpStream()
 		return
 	}
 	if run.replace != 0 {
@@ -462,6 +541,8 @@ func (r *nativeReader) aiFinish(run *aiRun, text string, err error) {
 	id, err := db.AddAIMessage(store.AIMessage{Conv: run.conv, Role: "assistant", Text: text, Model: run.model})
 	if err != nil {
 		k.status = err.Error()
+		k.bump()
+		k.bumpStream()
 		return
 	}
 	if !stopped {
@@ -474,14 +555,19 @@ func (r *nativeReader) aiFinish(run *aiRun, text string, err error) {
 		k.msgs, _ = db.AIMessages(k.conv)
 	}
 	r.aiReloadConvs()
+	k.bump()
+	k.bumpStream()
 }
 
 func (r *nativeReader) aiStop() {
-	if r.ai == nil || r.ai.run == nil {
+	ap := *r.aiPtr()
+	if ap == nil || ap.run == nil {
 		return
 	}
-	run := r.ai.run
-	run.cancel()
+	run := ap.run
+	if run.cancel != nil {
+		run.cancel()
+	}
 	r.aiFinish(run, "", context.Canceled)
 }
 
@@ -500,6 +586,7 @@ func (r *nativeReader) aiPageIndex(label string) (int, bool) {
 func (r *nativeReader) aiJump(label string) {
 	if i, ok := r.aiPageIndex(label); ok {
 		r.jumpToRecorded(i)
+		r.wp3bBump()
 	}
 }
 
@@ -523,6 +610,7 @@ func (r *nativeReader) aiSaveAnnotation(m store.AIMessage, quote string) {
 				r.sel = prev
 				if ok {
 					k.status = fmt.Sprintf(tr("已存成第 %s 页的批注"), label)
+					k.bump()
 				}
 				return
 			}
@@ -531,6 +619,7 @@ func (r *nativeReader) aiSaveAnnotation(m store.AIMessage, quote string) {
 	if !r.sel.Empty() {
 		if r.addAnnotationComment(nreader.TypeHighlight, body) {
 			k.status = tr("已存成选中原文的批注")
+			k.bump()
 		}
 		return
 	}
@@ -538,7 +627,12 @@ func (r *nativeReader) aiSaveAnnotation(m store.AIMessage, quote string) {
 	r.addNoteAt(page, nreader.Point{X: 24, Y: 24})
 	if r.active != "" {
 		r.setComment(r.active, body)
-		k.status = fmt.Sprintf(tr("已存成第 %s 页的便签"), r.labels[page])
+		pageLabel := strconv.Itoa(page + 1)
+		if page >= 0 && page < len(r.labels) && r.labels[page] != "" {
+			pageLabel = r.labels[page]
+		}
+		k.status = fmt.Sprintf(tr("已存成第 %s 页的便签"), pageLabel)
+		k.bump()
 	}
 }
 

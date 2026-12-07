@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"gotero/internal/icons"
@@ -21,6 +23,17 @@ import (
 const noteSaveDelay = time.Second
 
 const noteFontSize = 13.5
+
+type noteEditorSignals struct {
+	rev      *ui.Signal[int]
+	dirty    *ui.Signal[bool]
+	readOnly *ui.Signal[bool]
+	failed   *ui.Signal[string]
+	spansVer *ui.Signal[int]
+	linkOpen *ui.Signal[bool]
+	linkURL  *ui.Signal[string]
+	citeOpen *ui.Signal[bool]
+}
 
 type noteEditor struct {
 	id       int64
@@ -43,9 +56,9 @@ type noteEditor struct {
 
 	lib          int
 	fontSize     float32
-	atomColor    ui.Color
-	citeColor    ui.Color
-	markColor    ui.Color
+	atomColor    s.Color
+	citeColor    s.Color
+	markColor    s.Color
 	editorW      float32
 	spansVer     int
 	cites        *noteCitationActions
@@ -56,6 +69,68 @@ type noteEditor struct {
 	modified     string
 	parentAnnots int
 	parentAtts   int
+
+	el       ui.Element
+	saveFn   func()
+	cancelAt func()
+	sigs     *noteEditorSignals
+}
+
+func (e *noteEditor) sig() *noteEditorSignals {
+	if e.sigs == nil {
+		ro := false
+		if e.note != nil {
+			ro = e.note.ReadOnly
+		}
+		e.sigs = &noteEditorSignals{
+			rev:      ui.NewSignal(0),
+			dirty:    ui.NewSignal(e.dirty),
+			readOnly: ui.NewSignal(ro),
+			failed:   ui.NewSignal(e.failed),
+			spansVer: ui.NewSignal(e.spansVer),
+			linkOpen: ui.NewSignal(e.linkOpen),
+			linkURL:  ui.NewSignal(e.linkURL),
+			citeOpen: ui.NewSignal(e.citeOpen),
+		}
+	}
+	return e.sigs
+}
+
+func (e *noteEditor) syncSignals() {
+	if e == nil || e.sigs == nil {
+		return
+	}
+	e.sigs.dirty.Set(e.dirty)
+	if e.note != nil {
+		e.sigs.readOnly.Set(e.note.ReadOnly)
+	}
+	e.sigs.failed.Set(e.failed)
+	e.sigs.spansVer.Set(e.spansVer)
+	e.sigs.linkOpen.Set(e.linkOpen)
+	e.sigs.linkURL.Set(e.linkURL)
+	e.sigs.citeOpen.Set(e.citeOpen)
+	bumpRev(e.sigs.rev)
+}
+
+func (e *noteEditor) focusEditor() {
+	if e == nil {
+		return
+	}
+	if e.el.Valid() {
+		e.el.Focus()
+		return
+	}
+	e.focus = true
+}
+
+func (e *noteEditor) closeLinkPopover() {
+	if e == nil {
+		return
+	}
+	e.linkOpen = false
+	if e.sigs != nil {
+		e.sigs.linkOpen.Set(false)
+	}
 }
 
 func noteStyleOptions() []string {
@@ -66,25 +141,25 @@ func (a *App) noteID() int64 {
 	if k, ok := a.kid[a.focusKid]; ok && k.Note {
 		return k.ID
 	}
-	if a.detail != nil && a.detail.Type == "note" && a.detail.ID == a.selID {
-		return a.detail.ID
+	if d := a.sig().detail.Peek(); d != nil && d.Type == "note" && d.ID == a.sig().selID.Peek() {
+		return d.ID
 	}
 	return 0
 }
 
-func (a *App) showNote(c *ui.Context) bool {
+func (a *App) showNote() bool {
 	id := a.noteID()
 	if id == 0 {
 		if a.ned != nil {
-			a.flushNote()
+			a.flushNotePost(ui.Current())
 			a.ned = nil
 		}
 		return false
 	}
 	if a.ned == nil || a.ned.id != id {
-		a.openNote(id)
+		a.openNotePost(id, ui.Current())
 	}
-	a.notePane(c)
+	a.notePane()
 	return true
 }
 
@@ -93,16 +168,59 @@ func (a *App) openNote(id int64) {
 	e := loadNoteEditor(a.st, a.noteHub(), id)
 	e.cites = a.noteCitationActions(e.lib)
 	e.viewOnly = !a.canEdit()
+	e.saveFn = a.saveNote
+	a.ned = e
+}
+
+func (a *App) openNotePost(id int64, c *ui.Context) {
+	a.flushNotePost(c)
+	e := loadNoteEditor(a.st, a.noteHub(), id)
+	e.cites = a.noteCitationActions(e.lib)
+	e.viewOnly = !a.canEdit()
+	e.saveFn = a.saveNote
 	a.ned = e
 }
 
 func (a *App) flushNote() {
 	if e := a.ned; e != nil && e.dirty {
+		if e.cancelAt != nil {
+			e.cancelAt()
+			e.cancelAt = nil
+		}
 		a.saveNote()
 	}
 }
 
+func (a *App) flushNotePost(c *ui.Context) {
+	e := a.ned
+	if e == nil || !e.dirty {
+		return
+	}
+	if e.cancelAt != nil {
+		e.cancelAt()
+		e.cancelAt = nil
+	}
+	if err := e.saveQuiet(a.st, a.noteHub()); err != nil {
+		if c != nil {
+			msg := "笔记保存失败：" + err.Error()
+			c.Post(func() {
+				e.syncSignals()
+				a.setStatus(msg)
+			})
+		}
+		return
+	}
+	id, html := e.id, e.saved
+	a.noteSavedModel(id, html)
+	if c != nil {
+		c.Post(func() { a.noteSavedNotify(id) })
+	}
+}
+
 func (a *App) saveNote() {
+	if a.ned == nil {
+		return
+	}
 	if err := a.ned.save(a.st, a.noteHub()); err != nil {
 		a.setStatus("笔记保存失败：" + err.Error())
 		return
@@ -110,26 +228,23 @@ func (a *App) saveNote() {
 	a.noteSaved(a.ned.id, a.ned.saved)
 }
 
-func (a *App) noteSaved(id int64, html string) {
+func (a *App) noteSavedModel(id int64, html string) {
 	title := store.NoteTitle(html)
 	if k, ok := a.kid[id]; ok {
 		k.Title = title
 		a.kid[id] = k
 	}
-	for _, rows := range [][]store.Row{a.all, a.items} {
+	items := a.sig().items.Peek()
+	for _, rows := range [][]store.Row{a.all, items} {
 		for i := range rows {
 			if rows[i].ID == id {
 				rows[i].Title = title
 			}
 		}
 	}
-	if d := a.detail; d != nil {
+	if d := a.sig().detail.Peek(); d != nil {
 		if d.ID == id {
 			d.Title = title
-		}
-		if a.bl.id == d.ID {
-			a.bl.id = 0
-			a.loadBacklinks(d.ID)
 		}
 		for i := range d.Notes {
 			if d.Notes[i].ID == id {
@@ -139,22 +254,49 @@ func (a *App) noteSaved(id int64, html string) {
 	}
 }
 
-func (a *App) notePane(c *ui.Context) {
-	t := a.styledTheme(c.Theme())
-	c.SetTheme(t)
-	e := a.ned
-	e.fontSize = a.noteEditorFontSize()
-	if e.parent != 0 && a.detail != nil && a.detail.ID == e.parent {
-		if a.detail.Title != "" {
-			e.parentTitle = a.detail.Title
+func (a *App) noteSavedNotify(id int64) {
+	items := a.sig().items.Peek()
+	a.sig().items.Set(slices.Clone(items))
+	if d := a.sig().detail.Peek(); d != nil {
+		if a.bl.id == d.ID {
+			a.bl.id = 0
+			a.loadBacklinks(d.ID)
 		}
-		e.parentAnnots = len(a.detail.Annotations)
-		e.parentAtts = len(a.detail.Attachments)
+		a.sig().detail.Set(d)
 	}
-	e.tick(c, a.st, a.noteHub(), a.saveNote)
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		a.noteHeader(c, t)
-		noteBody(c, t, e)
+	_ = id
+}
+
+func (a *App) noteSaved(id int64, html string) {
+	a.noteSavedModel(id, html)
+	a.noteSavedNotify(id)
+}
+
+func (a *App) notePane() {
+	c := ui.Current()
+	e := a.ned
+	if e == nil {
+		return
+	}
+	e.saveFn = a.saveNote
+	if e.parent != 0 {
+		if d := a.sig().detail.Peek(); d != nil && d.ID == e.parent {
+			if d.Title != "" {
+				e.parentTitle = d.Title
+			}
+			e.parentAnnots = len(d.Annotations)
+			e.parentAtts = len(d.Attachments)
+		}
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		a.noteHeader()
+		ui.DynamicOn(func() float32 {
+			a.sig().lookRev.Get()
+			return a.noteEditorFontSize()
+		}, func(sz float32) {
+			e.fontSize = sz
+			noteBody(c.Theme(), e)
+		})
 	})
 }
 
@@ -165,82 +307,144 @@ func (e *noteEditor) textSize() float32 {
 	return noteFontSize
 }
 
-func noteRichTextTheme(t *ui.Theme, m *marginTokens) *richtext.Theme {
-	return &richtext.Theme{
-		Text:             t.Text,
-		Muted:            t.TextMuted,
-		Link:             t.Accent,
-		Caret:            t.Accent,
-		Selection:        t.Selection,
-		QuoteBar:         m.Mark.Alpha(0.75),
-		QuoteText:        m.InkSecondary,
-		QuoteBarWidth:    3,
-		ParagraphSpacing: 0.55,
-		Headings: [6]richtext.HeadingStyle{
-			{Size: 1.48, Weight: 600, Color: t.Text, Top: 0.1, Bottom: 0.25, LineHeight: 1.3},
-			{Size: 1.15, Weight: 600, Color: t.Text, Top: 0.65, Bottom: 0.25, LineHeight: 1.35},
-			{Size: 1.05, Weight: 600, Color: t.Text, Top: 0.5, Bottom: 0.2, LineHeight: 1.35},
-			{Size: 1.0, Weight: 600, Color: t.Text, Top: 0.4, Bottom: 0.15, LineHeight: 1.35},
-			{Size: 0.95, Weight: 600, Color: t.Text, Top: 0.35, Bottom: 0.15, LineHeight: 1.35},
-			{Size: 0.9, Weight: 600, Color: t.Text, Top: 0.3, Bottom: 0.15, LineHeight: 1.35},
-		},
+func noteRichTextTheme() *richtext.Theme {
+	th := richtext.DefaultTheme()
+	th.Text = s.Palette.Text
+	th.Muted = s.Palette.TextMuted
+	th.Link = s.Palette.Accent
+	th.Caret = s.Palette.Accent
+	th.Selection = s.Palette.Selection
+	th.QuoteBar = marginStyle.Mark.Alpha(0.75)
+	th.QuoteText = marginStyle.InkSecondary
+	th.QuoteBarWidth = 3
+	th.ParagraphSpacing = 0.55
+	th.Headings = [6]richtext.HeadingStyle{
+		{Size: 1.48, Weight: 600, Color: s.Palette.Text, Top: 0.1, Bottom: 0.25, LineHeight: 1.3},
+		{Size: 1.15, Weight: 600, Color: s.Palette.Text, Top: 0.65, Bottom: 0.25, LineHeight: 1.35},
+		{Size: 1.05, Weight: 600, Color: s.Palette.Text, Top: 0.5, Bottom: 0.2, LineHeight: 1.35},
+		{Size: 1.0, Weight: 600, Color: s.Palette.Text, Top: 0.4, Bottom: 0.15, LineHeight: 1.35},
+		{Size: 0.95, Weight: 600, Color: s.Palette.Text, Top: 0.35, Bottom: 0.15, LineHeight: 1.35},
+		{Size: 0.9, Weight: 600, Color: s.Palette.Text, Top: 0.3, Bottom: 0.15, LineHeight: 1.35},
 	}
+	return th
 }
 
-func noteBody(c *ui.Context, t *ui.Theme, e *noteEditor) {
-	m := margin(t)
+func (e *noteEditor) onEditorChange(c *ui.Context) {
+	es := e.sig()
+	e.seen = e.doc.Version()
+	if !e.note.ReadOnly && !e.viewOnly {
+		e.dirty = true
+		es.dirty.Set(true)
+		e.due = c.Now().Add(noteSaveDelay)
+		if e.cancelAt != nil {
+			e.cancelAt()
+		}
+		e.cancelAt = c.After(noteSaveDelay, func() {
+			e.cancelAt = nil
+			if e.dirty && e.saveFn != nil {
+				e.saveFn()
+			}
+		})
+	}
+	bumpRev(es.rev)
+}
+
+func noteBody(t *ui.Theme, e *noteEditor) {
+	if e == nil {
+		return
+	}
+	c := ui.Current()
+	es := e.sig()
 	size := e.textSize()
-	e.atomColor = m.InkSecondary
-	e.citeColor = t.Accent
-	e.markColor = m.Mark
-	annotCards := noteAnnotCardParagraphs(e)
-	metaText := noteMetaString(e)
-	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-		if e.note.ReadOnly {
-			msg := tr("此笔记含有 gotero 暂不能完全保留的排版样式（如合并单元格或自定义边框等），默认以只读方式显示，不会改动原文。")
-			if e.note.Newer {
-				msg = tr("此笔记是由更新版本的 gotero 编辑的。请更新 gotero 以进行修改。")
+	e.atomColor = marginStyle.InkSecondary
+	e.citeColor = s.Palette.Accent
+	e.markColor = marginStyle.Mark
+
+	ui.OnCleanup(func() {
+		if e.cancelAt != nil {
+			e.cancelAt()
+			e.cancelAt = nil
+		}
+	})
+
+	scroll := ui.NewScrollState()
+	initialMetaTop := size*1.48*1.3 + 4
+	if e.doc != nil {
+		if boxes := e.doc.VisibleParagraphs(); len(boxes) > 0 && boxes[0].Index == 0 {
+			initialMetaTop = boxes[0].Top + boxes[0].Height + 4
+		}
+	}
+	metaTop := ui.NewSignal[float32](initialMetaTop)
+
+	ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+		ui.Show(es.readOnly.Get, func() {
+			msgFn := func() string {
+				es.rev.Get()
+				if e.note.Newer {
+					return tr("此笔记是由更新版本的 gotero 编辑的。请更新 gotero 以进行修改。")
+				}
+				if f := es.failed.Get(); f != "" {
+					return tr("无法打开笔记：") + f
+				}
+				return tr("此笔记含有 gotero 暂不能完全保留的排版样式（如合并单元格或自定义边框等），默认以只读方式显示，不会改动原文。")
 			}
-			if e.failed != "" {
-				msg = tr("无法打开笔记：") + e.failed
-			}
-			ui.Row(c).Shrink(0).Padding(8, 14).Gap(8).AlignItems(ui.Center).Background(m.Margin).
-				BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
-				ui.Icon(c, icons.Get("lock")).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-				ui.Text(c, msg).FontSize(12).TextColor(t.TextMuted).Grow(1).Shrink(1)
+			ui.Row().Style(
+				s.NoShrink(true), s.Padding(8, 14), s.Gap(8), s.Align(s.Center),
+				s.Background(marginStyle.Margin), s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
+			).Children(func() {
+				ui.Icon(icons.Get("lock")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+				ui.Text(msgFn).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
 				if !e.note.Newer && e.failed == "" && !e.viewOnly {
-					unlock := ui.ButtonBase(c.Key(fmt.Sprint("note-unlock-", e.id))).Height(24).Padding(0, 10).Radius(5).
-						AlignItems(ui.Center).Background(t.Surface).Border(1, m.Separator).Shrink(0).
-						Label(tr("转为可编辑")).Tooltip(tr("解锁此笔记以进行编辑（保留文本、标题、表格、颜色、列表与批注，仅简化不支持的样式）"))
-					hovered := unlock.Hovered()
-					if hovered {
-						unlock.Background(m.Fill)
-					}
-					hoverFade(unlock, hovered)
-					unlock.Children(func() {
-						ui.Text(c, tr("转为可编辑")).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine()
-					})
-					if unlock.Clicked() {
-						e.note.ReadOnly = false
-						e.focus = true
-					}
+					ui.ButtonBase().Key(fmt.Sprint("note-unlock-", e.id)).
+						Style(
+							s.Height(24), s.Padding(0, 10), s.Radius(5), s.Align(s.Center),
+							s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator), s.NoShrink(true),
+							hoverFade(s.Background(marginStyle.Fill)),
+						).
+						Label(tr("转为可编辑")).
+						Tooltip(tr("解锁此笔记以进行编辑（保留文本、标题、表格、颜色、列表与批注，仅简化不支持的样式）")).
+						OnClick(func() {
+							e.note.ReadOnly = false
+							e.focus = true
+							es.readOnly.Set(false)
+							bumpRev(es.rev)
+						}).
+						Children(func() {
+							ui.Text(tr("转为可编辑")).Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true))
+						})
 				}
 			})
-		} else if !e.viewOnly {
-			noteToolbar(c, t, e)
-		}
-		boxes := e.doc.VisibleParagraphs()
-		ui.Column(c).Grow(1).MinWidth(0).Padding(14, 20, 14, 20).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				svc := c.Services()
-				cardsLayer := ui.Box(c).Absolute().Fill().IgnoreInput(true)
-				cardsLayer.Draw(func(p *ui.Painter, r ui.Rect) {
+		})
+		ui.Show(func() bool { return !es.readOnly.Get() && !e.viewOnly }, func() {
+			noteToolbar(t, e)
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(14, 20, 14, 20)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				var cardsLayer ui.Element
+				cardsLayer = ui.Box().Ref(&cardsLayer).Style(
+					s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
+				).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
 					if r.W > 40 && math.Abs(float64(r.W-e.editorW)) > 1.5 {
 						e.editorW = r.W
 						e.syncAnnotAtomWidths()
-						e.spansVer++
-						svc.Invalidate()
+						c.Post(func() {
+							e.spansVer++
+							es.spansVer.Set(e.spansVer)
+						})
 					}
+					if e.doc == nil {
+						return
+					}
+					boxes := e.doc.VisibleParagraphs()
+					if len(boxes) > 0 && boxes[0].Index == 0 {
+						wantY := boxes[0].Top + boxes[0].Height + 4
+						if math.Abs(float64(wantY-metaTop.Peek())) > 0.5 {
+							c.Post(func() { metaTop.Set(wantY) })
+						}
+					}
+					annotCards := noteAnnotCardParagraphs(e)
+					th := c.Theme()
+					fillCol := margin(th).Fill
 					for _, bx := range boxes {
 						if bx.Index < 0 || bx.Index >= len(annotCards) || !annotCards[bx.Index] {
 							continue
@@ -251,51 +455,67 @@ func noteBody(c *ui.Context, t *ui.Theme, e *noteEditor) {
 							W: r.W + 24,
 							H: bx.Height + 20,
 						}
-						p.Fill(card, m.Fill, 8)
+						p.Fill(card, fillCol, 8)
 					}
 				})
-				if metaText != "" && !(e.failed != "" && e.note.ReadOnly) {
-					metaY := float32(-1)
-					for _, bx := range boxes {
-						if bx.Index == 0 {
-							metaY = bx.Top + bx.Height + 4
-							break
-						}
+				ui.Effect(func() {
+					scroll.Y()
+					es.rev.Get()
+					if cardsLayer.Valid() {
+						cardsLayer.Repaint()
 					}
-					if len(boxes) == 0 {
-						metaY = size*1.48*1.3 + 4
+				})
+				showMeta := func() bool {
+					es.rev.Get()
+					return noteMetaString(e) != "" && !(es.failed.Get() != "" && es.readOnly.Get()) && metaTop.Get() >= 0
+				}
+				ui.Show(showMeta, func() {
+					ui.Row().Style(
+						s.Position(s.Absolute), s.Left(0), s.Right(0),
+						s.Top(metaTop.Get),
+					).PassThrough(true).Children(func() {
+						ui.Text(func() string {
+							es.rev.Get()
+							return noteMetaString(e)
+						}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					})
+				})
+				ui.DynamicOn(func() bool {
+					return es.readOnly.Get() || e.viewOnly
+				}, func(ro bool) {
+					dark := c.Theme().Dark
+					ed := richtext.EditorBase(e.doc, richtext.EditorOptions{
+						Label:         tr("笔记"),
+						FontSize:      size,
+						ReadOnly:      ro,
+						OnChange:      func() { e.onEditorChange(c) },
+						OnLinkCommand: e.openLink,
+						TagStyle:      func(tag string) s.Attr { return noteTagStyle(tag, size, dark) },
+						Spans: func(p int, pstyle richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
+							return noteEditorSpans(e, size, p, pstyle, spans)
+						},
+						SpansVersion: es.spansVer.Get,
+						Space: func(p int) float32 {
+							meta := noteMetaString(e) != ""
+							return noteEditorSpace(meta, noteAnnotCardParagraphs(e), p)
+						},
+						Theme: noteRichTextTheme(),
+					}).TrackScroll(scroll).Ref(&e.el).Style(s.Grow(1))
+					ed.OnFocus(func(in bool) {
+						e.typing = in && !ro
+					})
+					if !ro {
+						ed.OnShortcut(ui.Cmd, ui.KeyK, e.openLink)
 					}
-					if metaY >= 0 {
-						ui.Row(c).Absolute().Top(metaY).Left(0).Right(0).IgnoreInput(true).Children(func() {
-							ui.Text(c, metaText).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-						})
+					e.citationMenu(ed)
+					if e.focus {
+						e.focus = false
+						ed.AutoFocus()
 					}
-				}
-				ed := richtext.EditorBase(c.Key(fmt.Sprint("note-editor-", e.id)), e.doc, richtext.EditorOptions{
-					Label:         tr("笔记"),
-					Font:          ui.Font{Size: size},
-					ReadOnly:      e.note.ReadOnly || e.viewOnly,
-					OnLinkCommand: e.openLink,
-					TagStyle:      func(tag string, s *ui.Span) { noteTagStyle(tag, s, size, t) },
-					Spans: func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
-						return noteEditorSpans(e, m, size, p, style, spans)
-					},
-					SpansVersion: e.spansVer,
-					Space:        func(p int) float32 { return noteEditorSpace(metaText != "", annotCards, p) },
-					Theme:        noteRichTextTheme(t, m),
-				}).Grow(1)
-				e.typing = !e.note.ReadOnly && !e.viewOnly && ed.Focused()
-				if !e.note.ReadOnly && !e.viewOnly {
-					ed.OnShortcut(ui.Cmd, ui.KeyK, e.openLink)
-				}
-				e.citationMenu(c, ed)
-				if e.focus {
-					e.focus = false
-					ed.Focus()
-				}
+				})
 			})
 		})
-		noteStatusBar(c, t, m, e)
+		noteStatusBar(e)
 	})
 }
 
@@ -322,7 +542,7 @@ func noteAnnotCardParagraphs(e *noteEditor) []bool {
 		return nil
 	}
 	var out []bool
-	for _, para := range e.doc.Text().Paragraphs() {
+	for _, para := range ui.Untrack(e.doc.Text).Paragraphs() {
 		hasAnnot, hasCite := false, false
 		for _, r := range para.Runs {
 			if _, _, ok := note.ParseAnnotationTag(r.Attributes.Tag); ok {
@@ -351,17 +571,24 @@ func noteEditorSpace(hasMeta bool, annotCards []bool, p int) float32 {
 	return extra
 }
 
-func noteStatusBar(c *ui.Context, t *ui.Theme, m *marginTokens, e *noteEditor) {
-	annots, atts, words := noteEditorCounts(e)
-	ui.Row(c).Shrink(0).Padding(7, 14).Gap(6).AlignItems(ui.Center).
-		BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-		ui.Icon(c, icons.Get("highlighter")).FontSize(12).TextColor(t.TextMuted)
-		ui.Text(c, trf("%d 条批注", annots)).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-		ui.Text(c, "·").FontSize(11.5).TextColor(t.TextMuted)
-		ui.Icon(c, icons.Get("paperclip")).FontSize(12).TextColor(t.TextMuted)
-		ui.Text(c, trf("%d 个附件", atts)).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-		ui.Spacer(c)
-		ui.Text(c, trf("%d 字", words)).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+func noteStatusBar(e *noteEditor) {
+	es := e.sig()
+	counts := ui.NewMemo(func() [3]int {
+		es.rev.Get()
+		a, at, w := noteEditorCounts(e)
+		return [3]int{a, at, w}
+	})
+	ui.Row().Style(
+		s.NoShrink(true), s.Padding(7, 14), s.Gap(6), s.Align(s.Center),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
+		ui.Icon(icons.Get("highlighter")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(func() string { return trf("%d 条批注", counts.Get()[0]) }).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Text("·").Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(icons.Get("paperclip")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(func() string { return trf("%d 个附件", counts.Get()[1]) }).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Spacer()
+		ui.Text(func() string { return trf("%d 字", counts.Get()[2]) }).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
 }
 
@@ -369,7 +596,7 @@ func noteEditorCounts(e *noteEditor) (annots, atts, words int) {
 	if e == nil || e.doc == nil {
 		return 0, 0, 0
 	}
-	txt := e.doc.Text()
+	txt := ui.Untrack(e.doc.Text)
 	for _, r := range txt.String() {
 		if r != richtext.ObjectReplacement && !unicode.IsSpace(r) {
 			words++
@@ -396,30 +623,23 @@ func noteEditorCounts(e *noteEditor) (annots, atts, words int) {
 	return annots, atts, words
 }
 
-func noteEditorSpans(e *noteEditor, m *marginTokens, base float32, p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
-	isTitle := (p == 0 && style.Row == richtext.NoRow && !style.CodeBlock && !style.Quote && style.List == richtext.NoList) || style.Heading > 0
+func noteEditorSpans(e *noteEditor, base float32, p int, pstyle richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
+	isTitle := (p == 0 && pstyle.Row == richtext.NoRow && !pstyle.CodeBlock && !pstyle.Quote && pstyle.List == richtext.NoList) || pstyle.Heading > 0
 	annotCommentAt := noteAnnotCommentRuneOffset(e, p)
 	runeOff := 0
 	firstComment := true
 	for i := range spans {
 		nRunes := utf8.RuneCountInString(spans[i].Text)
 		if isTitle {
-			spans[i].Font = settingsTitleFont
-			if p == 0 && style.Heading == 0 {
-				if spans[i].Weight == 0 {
-					spans[i].Weight = 600
-				}
-				if spans[i].Size == 0 {
-					spans[i].Size = base * 1.48
-				}
+			spans[i].Style = s.Of(spans[i].Style, s.Font(settingsTitleFont))
+			if p == 0 && pstyle.Heading == 0 {
+				spans[i].Style = s.Of(spans[i].Style, s.FontWeight(600), s.FontSize(base*1.48))
 			}
 		}
 		if annotCommentAt >= 0 && runeOff >= annotCommentAt && strings.TrimSpace(spans[i].Text) != "" {
-			if spans[i].Color.A == 0 {
-				spans[i].Color = m.Mark
-			}
+			spans[i].Style = s.Of(spans[i].Style, s.TextColor(marginStyle.Mark))
 			if firstComment {
-				spans[i].PaddingStart = 18
+				spans[i].Style = s.Of(spans[i].Style, s.Padding(0, 0, 0, 18))
 				firstComment = false
 			}
 		}
@@ -434,7 +654,7 @@ func noteAnnotCommentRuneOffset(e *noteEditor, p int) int {
 	}
 	var target *richtext.Paragraph
 	idx := 0
-	for _, para := range e.doc.Text().Paragraphs() {
+	for _, para := range ui.Untrack(e.doc.Text).Paragraphs() {
 		if idx == p {
 			cp := para
 			target = &cp
@@ -479,147 +699,195 @@ func noteAnnotationColor(data string) string {
 	return strings.TrimSpace(meta.Color)
 }
 
-func noteHighlightColor(hex string, t *ui.Theme) ui.Color {
-	col := ui.Hex("#ffd400")
+func noteHighlightColor(hex string, dark bool) s.Color {
+	col := s.Hex("#ffd400")
 	if strings.HasPrefix(hex, "#") && len(hex) == 7 {
-		col = ui.Hex(hex)
+		col = s.Hex(hex)
 	}
-	if t != nil && t.Dark {
+	if dark {
 		return col.Alpha(0.26)
 	}
 	return col.Alpha(0.32)
 }
 
-func noteTagStyle(tag string, s *ui.Span, base float32, t *ui.Theme) {
-	size := s.Size
-	if size == 0 {
-		size = base
-	}
+func noteTagStyle(tag string, base float32, dark bool) s.Attr {
 	switch tag {
 	case note.TagSup:
-		s.Size, s.BaselineShift = size*0.75, size*0.35
-		return
+		return s.Of(s.FontSize(base*0.75), s.BaselineShift(base*0.35))
 	case note.TagSub:
-		s.Size, s.BaselineShift = size*0.75, -size*0.2
-		return
+		return s.Of(s.FontSize(base*0.75), s.BaselineShift(-base*0.2))
 	}
 	if class, data, ok := note.ParseAnnotationTag(tag); ok {
 		switch class {
 		case "highlight":
-			s.Background = noteHighlightColor(noteAnnotationColor(data), t)
-			s.Radius = 2
+			return s.Of(s.Background(noteHighlightColor(noteAnnotationColor(data), dark)), s.Radius(2))
 		case "underline":
-			s.Underline = true
+			return s.Underline(true)
 		}
 	}
+	return s.Attr{}
 }
 
-func (a *App) noteHeader(c *ui.Context, t *ui.Theme) {
-	m := margin(t)
+func (a *App) noteHeader() {
+	c := ui.Current()
 	e := a.ned
-	ui.Row(c).Shrink(0).Padding(8, 14).Gap(8).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).BorderColor(m.Separator).Children(func() {
+	es := e.sig()
+	ui.Row().Style(
+		s.NoShrink(true), s.Padding(8, 14), s.Gap(8), s.Align(s.Center),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
 		if e.parent != 0 {
 			label := e.parentTitle
-			if label == "" && a.detail != nil && a.detail.ID == e.parent {
-				label = a.detail.Title
+			if label == "" {
+				if d := a.sig().detail.Peek(); d != nil && d.ID == e.parent {
+					label = d.Title
+				}
 			}
 			if strings.TrimSpace(label) == "" {
 				label = tr("上级条目")
 			}
-			b := ui.ButtonBase(c.Key("note-parent")).Padding(2, 6).Radius(4).Gap(4).AlignItems(ui.Center).
-				Label(tr("上级条目")).Tooltip(tr("返回上级条目")).Shrink(1).MinWidth(0)
-			txtCol := m.InkSecondary
-			hovered := b.Hovered()
-			if hovered {
-				b.Background(m.Fill)
-				txtCol = t.Text
-			}
-			hoverFade(b, hovered)
-			b.Children(func() {
-				ui.Icon(c, icons.Get("chevron-left")).FontSize(13).TextColor(m.InkTertiary).Shrink(0)
-				ui.Text(c, label).FontSize(12).TextColor(txtCol).SingleLine().Shrink(1)
-			})
-			if b.Clicked() {
-				a.choose(e.parent)
-				a.selDirty = true
-			}
+			ui.ButtonBase().Key("note-parent").
+				Style(
+					s.Padding(2, 6), s.Radius(4), s.Gap(4), s.Align(s.Center),
+					s.Shrink(1), s.MinWidth(0),
+					hoverFade(s.Background(marginStyle.Fill)),
+				).
+				Label(tr("上级条目")).Tooltip(tr("返回上级条目")).
+				OnClick(func() {
+					a.choose(e.parent)
+					a.selDirty = true
+				}).
+				Children(func() {
+					ui.Icon(icons.Get("chevron-left")).Style(s.FontSize(13), s.TextColor(marginStyle.InkTertiary), s.NoShrink(true))
+					ui.Text(label).Style(
+						s.FontSize(12), s.TextColor(marginStyle.InkSecondary),
+						s.Hover(s.TextColor(s.Palette.Text)),
+						s.SingleLine(true), s.Shrink(1),
+					)
+				})
 		} else {
-			ui.Icon(c, icons.Get("notebook-pen")).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-			ui.Text(c, tr("独立笔记")).FontSize(12).TextColor(m.InkSecondary).SingleLine().Shrink(1)
+			ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+			ui.Text(tr("独立笔记")).Style(s.FontSize(12), s.TextColor(marginStyle.InkSecondary), s.SingleLine(true), s.Shrink(1))
 		}
-		ui.Spacer(c)
-		status := tr("已保存")
-		dot := m.OK
-		switch {
-		case e.note.ReadOnly, e.viewOnly:
-			status, dot = tr("只读"), m.Idle
-		case e.failed != "":
-			status, dot = tr("保存失败"), m.Mark
-		case e.dirty:
-			status, dot = tr("正在编辑"), m.Warn
+		ui.Spacer()
+		statusInfo := func() (string, s.Color) {
+			if es.readOnly.Get() || e.viewOnly {
+				return tr("只读"), marginStyle.Idle
+			}
+			if es.failed.Get() != "" {
+				return tr("保存失败"), marginStyle.Mark
+			}
+			if es.dirty.Get() {
+				return tr("正在编辑"), marginStyle.Warn
+			}
+			return tr("已保存"), marginStyle.OK
 		}
-		ui.Row(c).Gap(5).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Box(c).Size(6, 6).Radius(999).Background(dot)
-			ui.Text(c, status).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(999), s.Background(func() s.Color {
+				_, dot := statusInfo()
+				return dot
+			}))
+			ui.Text(func() string {
+				st, _ := statusInfo()
+				return st
+			}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
-		more := ui.ButtonBase(c.Key("note-more")).Size(22, 22).Radius(4).Justify(ui.Center).AlignItems(ui.Center).
-			Label(tr("更多操作")).Tooltip(tr("更多操作"))
-		hovered := more.Hovered()
-		if hovered {
-			more.Background(m.Fill)
-		}
-		hoverFade(more, hovered)
-		more.Children(func() {
-			ui.Icon(c, icons.Get("ellipsis")).FontSize(13).TextColor(t.TextMuted)
-		})
-		more.PopoverMenuButton(func(menu *ui.Menu) {
-			if menu.Item(tr("复制文本")).Chosen() {
-				if e.doc != nil {
-					mygo.Clipboard.WriteText(e.doc.Text().String())
-					a.setStatus(tr("已复制笔记内容"))
-				}
-			}
-			if menu.Item(tr("笔记与批注")).Chosen() {
-				a.openNotesHub()
-			}
-			if menu.Item(tr("管理笔记模板…")).Chosen() {
-				a.openNoteTemplates()
-			}
-		})
+		ui.ButtonBase().Key("note-more").
+			Style(
+				s.Width(22), s.Height(22), s.Radius(4), s.Justify(s.Center), s.Align(s.Center),
+				hoverFade(s.Background(marginStyle.Fill)),
+			).
+			Label(tr("更多操作")).Tooltip(tr("更多操作")).
+			PopoverMenuButton(func(menu *ui.Menu) {
+				menu.Item(tr("复制文本")).OnClick(func() {
+					if e.doc != nil {
+						c.Clipboard().SetText(e.doc.Text().String())
+						a.setStatus(tr("已复制笔记内容"))
+					}
+				})
+				menu.Item(tr("笔记与批注")).OnClick(a.openNotesHub)
+				menu.Item(tr("管理笔记模板…")).OnClick(a.openNoteTemplates)
+			}).
+			Children(func() {
+				ui.Icon(icons.Get("ellipsis")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			})
 	})
 }
 
-func noteToolbar(c *ui.Context, t *ui.Theme, e *noteEditor) {
-	m := margin(t)
+func noteToolbar(_ *ui.Theme, e *noteEditor) {
+	es := e.sig()
 	doc := e.doc
-	f := doc.Formatting()
 	styles := noteStyleOptions()
-	sep := func() {
-		ui.Box(c).Width(1).Height(14).Margin(0, 2).Background(m.Separator).Shrink(0)
+
+	f0 := ui.Untrack(doc.Formatting)
+	initStyle := styles[0]
+	if h := f0.Paragraph.Heading; h >= 1 && h <= 3 {
+		initStyle = styles[h]
+	} else if h > 3 {
+		initStyle = ""
 	}
-	toggle := func(key, tip, icon string, on bool, run func()) ui.Element {
-		v := on
-		tg := ui.Toggle(c.Key("note-"+key), &v, "").KeepFocus().Size(22, 22).Padding(0).Radius(5).
-			Label(tip).Tooltip(tip)
-		iconCol := t.TextMuted
-		if on {
-			tg.Background(m.AccentSoft)
-			iconCol = t.Accent
-		} else if tg.Hovered() {
-			tg.Background(m.Fill)
-			iconCol = t.Text
+	if f0.ParagraphsMixed {
+		initStyle = ""
+	}
+
+	styleLabel := ui.NewSignal(initStyle)
+	boldOn := ui.NewSignal(f0.Bold == richtext.FormatOn)
+	italicOn := ui.NewSignal(f0.Italic == richtext.FormatOn)
+	underlineOn := ui.NewSignal(f0.Underline == richtext.FormatOn)
+	ulOn := ui.NewSignal(f0.Paragraph.List == richtext.Bullets || f0.Paragraph.List == richtext.Tasks)
+	olOn := ui.NewSignal(f0.Paragraph.List == richtext.Numbers)
+	quoteOn := ui.NewSignal(f0.Paragraph.Quote)
+	linkOn := ui.NewSignal(f0.Link != "")
+	strikeOn := ui.NewSignal(f0.Strikethrough == richtext.FormatOn)
+	supOn := ui.NewSignal(f0.Attributes.Tag == note.TagSup)
+	subOn := ui.NewSignal(f0.Attributes.Tag == note.TagSub)
+
+	syncFormatting := func(f richtext.Formatting) {
+		st := styles[0]
+		if h := f.Paragraph.Heading; h >= 1 && h <= 3 {
+			st = styles[h]
+		} else if h > 3 {
+			st = ""
 		}
-		tg.Children(func() {
-			ui.Icon(c, icons.Get(icon)).FontSize(13).TextColor(iconCol)
-		})
-		if tg.Changed() {
-			run()
+		if f.ParagraphsMixed {
+			st = ""
 		}
-		return tg
+		styleLabel.Set(st)
+		boldOn.Set(f.Bold == richtext.FormatOn)
+		italicOn.Set(f.Italic == richtext.FormatOn)
+		underlineOn.Set(f.Underline == richtext.FormatOn)
+		ulOn.Set(f.Paragraph.List == richtext.Bullets || f.Paragraph.List == richtext.Tasks)
+		olOn.Set(f.Paragraph.List == richtext.Numbers)
+		quoteOn.Set(f.Paragraph.Quote)
+		linkOn.Set(f.Link != "")
+		strikeOn.Set(f.Strikethrough == richtext.FormatOn)
+		supOn.Set(f.Attributes.Tag == note.TagSup)
+		subOn.Set(f.Attributes.Tag == note.TagSub)
+	}
+	ui.Watch(doc.Formatting, func(f, _ richtext.Formatting) {
+		syncFormatting(f)
+	})
+
+	sep := func() {
+		ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, 2), s.Background(marginStyle.Separator), s.NoShrink(true))
+	}
+	toggle := func(key, tip, icon string, on *ui.Signal[bool], run func()) ui.Element {
+		return ui.Toggle(on, "").Key("note-"+key).KeepFocus().
+			Style(
+				s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.Justify(s.Center), s.Align(s.Center),
+				s.TextColor(s.Palette.TextMuted),
+				s.Hover(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+				s.Checked(s.Background(marginStyle.AccentSoft), s.TextColor(s.Palette.Accent)),
+			).
+			Label(tip).Tooltip(tip).
+			OnChange(run).
+			Children(func() {
+				ui.Icon(icons.Get(icon)).Style(s.FontSize(13))
+			})
 	}
 	tag := func(name string) {
-		on := f.Attributes.Tag == name
+		on := doc.Formatting().Attributes.Tag == name
 		doc.Format(func(at *richtext.Attributes) {
 			if on {
 				at.Tag = ""
@@ -628,65 +896,71 @@ func noteToolbar(c *ui.Context, t *ui.Theme, e *noteEditor) {
 			}
 		})
 	}
-	ui.Toolbar(c, func() {
-		style := styles[0]
-		if h := f.Paragraph.Heading; h >= 1 && h <= 3 {
-			style = styles[h]
-		} else if h > 3 {
-			style = ""
-		}
-		if f.ParagraphsMixed {
-			style = ""
-		}
-		if marginToolbarSelect(c.Key("note-style"), &style, styles).KeepFocus().Width(66).Label(tr("格式化文本")).Changed() {
-			for i, s := range styles {
-				if s == style {
-					doc.SetHeading(i)
-				}
-			}
-		}
-		sep()
-		toggle("bold", tr("加粗"), "bold", f.Bold == richtext.FormatOn, doc.ToggleBold)
-		toggle("italic", tr("斜体"), "italic", f.Italic == richtext.FormatOn, doc.ToggleItalic)
-		toggle("underline", tr("下划线"), "underline", f.Underline == richtext.FormatOn, doc.ToggleUnderline)
-		sep()
-		toggle("ul", tr("无序列表"), "list", f.Paragraph.List == richtext.Bullets || f.Paragraph.List == richtext.Tasks, func() { doc.ToggleList(richtext.Bullets) })
-		toggle("ol", tr("有序列表"), "list-ordered", f.Paragraph.List == richtext.Numbers, func() { doc.ToggleList(richtext.Numbers) })
-		sep()
-		toggle("quote", tr("引用"), "quote", f.Paragraph.Quote, doc.ToggleQuote)
-		link := toggle("link", tr("添加链接"), "link", f.Link != "", e.openLink)
-		marginPopover(c, link, &e.linkOpen, func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				input := ui.TextInput(c.Key("note-link-url"), &e.linkURL).Placeholder(tr("输入链接")).Width(240).AutoFocus().Label(tr("输入链接"))
-				if input.Submitted() || ui.PrimaryButton(c.Key("note-link-ok"), tr("确定")).Clicked() {
-					doc.SetLink(strings.TrimSpace(e.linkURL))
-					e.linkOpen = false
-				}
-				if f.Link != "" && ui.Button(c.Key("note-link-unlink"), tr("断开链接")).Clicked() {
-					doc.SetLink("")
-					e.linkOpen = false
+	ui.Toolbar(func() {
+		marginToolbarSelect(styleLabel, styles).Key("note-style").KeepFocus().
+			Style(s.Width(66)).Label(tr("格式化文本")).
+			OnChange(func() {
+				chosen := styleLabel.Peek()
+				for i, lbl := range styles {
+					if lbl == chosen {
+						doc.SetHeading(i)
+					}
 				}
 			})
+		sep()
+		toggle("bold", tr("加粗"), "bold", boldOn, doc.ToggleBold)
+		toggle("italic", tr("斜体"), "italic", italicOn, doc.ToggleItalic)
+		toggle("underline", tr("下划线"), "underline", underlineOn, doc.ToggleUnderline)
+		sep()
+		toggle("ul", tr("无序列表"), "list", ulOn, func() { doc.ToggleList(richtext.Bullets) })
+		toggle("ol", tr("有序列表"), "list-ordered", olOn, func() { doc.ToggleList(richtext.Numbers) })
+		sep()
+		toggle("quote", tr("引用"), "quote", quoteOn, doc.ToggleQuote)
+		link := toggle("link", tr("添加链接"), "link", linkOn, func() {
+			linkOn.Set(doc.Formatting().Link != "")
+			e.openLink()
 		})
-		toggle("strike", tr("删除线"), "strikethrough", f.Strikethrough == richtext.FormatOn, doc.ToggleStrikethrough)
-		toggle("sup", tr("上标"), "superscript", f.Attributes.Tag == note.TagSup, func() { tag(note.TagSup) })
-		toggle("sub", tr("下标"), "subscript", f.Attributes.Tag == note.TagSub, func() { tag(note.TagSub) })
-		clr := ui.Button(c.Key("note-clear"), "").KeepFocus().Size(22, 22).Padding(0).Radius(5).
-			Label(tr("清除格式")).Tooltip(tr("清除格式"))
-		clrCol := t.TextMuted
-		hovered := clr.Hovered()
-		if hovered {
-			clr.Background(m.Fill)
-			clrCol = t.Text
-		}
-		hoverFade(clr, hovered)
-		clr.Children(func() {
-			ui.Icon(c, icons.Get("remove-formatting")).FontSize(13).TextColor(clrCol)
+		marginPopover(link, es.linkOpen, func() {
+			commitLink := func() {
+				u := strings.TrimSpace(es.linkURL.Peek())
+				e.linkURL = u
+				doc.SetLink(u)
+				e.onEditorChange(ui.Current())
+				e.closeLinkPopover()
+			}
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.TextInput(es.linkURL).Placeholder(tr("输入链接")).OnSubmit(commitLink).
+					AutoFocus().Style(s.Width(240)).Label(tr("输入链接")).
+					OnChange(func() { e.linkURL = es.linkURL.Peek() })
+				ui.PrimaryButton(tr("确定")).Key("note-link-ok").OnClick(commitLink)
+				ui.Show(func() bool { return linkOn.Get() }, func() {
+					ui.Button(tr("断开链接")).Key("note-link-unlink").OnClick(func() {
+						doc.SetLink("")
+						e.onEditorChange(ui.Current())
+						e.closeLinkPopover()
+					})
+				})
+			})
 		})
-		if clr.Clicked() {
-			clearNoteFormatting(doc)
-		}
-	}).Label(tr("格式")).Shrink(0).Padding(3, 8).Gap(1).BorderWidth(0, 0, 1, 0).BorderColor(m.Separator)
+		toggle("strike", tr("删除线"), "strikethrough", strikeOn, doc.ToggleStrikethrough)
+		toggle("sup", tr("上标"), "superscript", supOn, func() { tag(note.TagSup) })
+		toggle("sub", tr("下标"), "subscript", subOn, func() { tag(note.TagSub) })
+		ui.Button("").Key("note-clear").KeepFocus().
+			Style(
+				s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.Justify(s.Center), s.Align(s.Center),
+				s.TextColor(s.Palette.TextMuted),
+				hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+			).
+			Label(tr("清除格式")).Tooltip(tr("清除格式")).
+			OnClick(func() { clearNoteFormatting(doc) }).
+			Children(func() {
+				ui.Icon(icons.Get("remove-formatting")).Style(s.FontSize(13))
+			})
+	}).Label(tr("格式")).Style(
+		s.NoShrink(true), s.Padding(3, 8), s.Gap(1),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
+	)
 }
 
 func clearNoteFormatting(doc *richtext.Document) {
@@ -694,14 +968,18 @@ func clearNoteFormatting(doc *richtext.Document) {
 		*at = richtext.Attributes{Link: at.Link, Attachment: at.Attachment, Tag: annotationTagOnly(at.Tag)}
 	})
 	doc.FormatParagraphs(func(p *richtext.ParagraphStyle) {
-		p.Heading, p.CodeBlock, p.Align = 0, false, ui.Start
+		p.Heading, p.CodeBlock, p.Align = 0, false, richtext.AlignStart
 	})
 }
 
 func (a *App) noteLinkKey() bool {
 	e := a.ned
-	if r := a.activeReader(); r != nil && r.ned != nil {
-		e = r.ned
+	if r := a.activeReader(); r != nil {
+		if f := reflect.ValueOf(r).Elem().FieldByName("ned"); f.IsValid() && !f.IsNil() {
+			if ned, ok := f.Interface().(*noteEditor); ok && ned != nil {
+				e = ned
+			}
+		}
 	}
 	if e != nil && e.typing {
 		e.openLink()
@@ -711,15 +989,21 @@ func (a *App) noteLinkKey() bool {
 }
 
 func (e *noteEditor) openLink() {
-	e.linkURL = e.doc.Formatting().Link
+	u := e.doc.Formatting().Link
+	e.linkURL = u
 	e.linkOpen = true
+	if e.sigs != nil {
+		e.sigs.linkURL.Set(u)
+		e.sigs.linkOpen.Set(true)
+	}
 }
 
 func (a *App) noteTarget() int64 {
-	if k, ok := a.kid[a.selID]; ok {
+	selID := a.sig().selID.Peek()
+	if k, ok := a.kid[selID]; ok {
 		return k.Parent
 	}
-	if d := a.detail; d != nil && d.ID == a.selID {
+	if d := a.sig().detail.Peek(); d != nil && d.ID == selID {
 		switch d.Type {
 		case "note", "attachment", "annotation":
 		default:
@@ -740,13 +1024,14 @@ func (a *App) addNote(child bool) {
 func (a *App) addNoteWithHTML(child bool, html string) {
 	a.flushNote()
 	var parent, coll int64
+	cur := a.sig().cur.Peek()
 	if child {
 		if parent = a.noteTarget(); parent == 0 {
 			a.setStatus(tr("先选择一个条目再添加条目笔记"))
 			return
 		}
-	} else if a.cur.kind == "coll" {
-		coll = a.cur.id
+	} else if cur.kind == "coll" {
+		coll = cur.id
 	}
 	id, err := a.st.NewNoteWithHTML(parent, coll, html)
 	if err != nil {
@@ -756,18 +1041,21 @@ func (a *App) addNoteWithHTML(child bool, html string) {
 	a.stats = ""
 	if child {
 		a.loadChildren()
-		a.detail = nil
-		a.rows.Open.Add(parent)
+		a.sig().detail.Set(nil)
+		a.expandItem(parent)
 		a.choose(id)
-		if a.detail == nil {
-			a.detail, _ = a.st.Detail(parent)
+		if a.sig().detail.Peek() == nil {
+			if d, err := a.st.Detail(parent); err == nil {
+				a.sig().detail.Set(d)
+			}
 		}
 	} else {
 		a.reload()
 		if i, ok := a.index[id]; ok {
 			a.selectItem(i)
 		} else if d, err := a.st.Detail(id); err == nil {
-			a.selID, a.detail = id, d
+			a.sig().selID.Set(id)
+			a.sig().detail.Set(d)
 		}
 	}
 	a.selDirty = true
@@ -778,76 +1066,72 @@ func (a *App) addNoteWithHTML(child bool, html string) {
 func (a *App) openChildNote(id int64) {
 	a.flushNote()
 	if k, ok := a.kid[id]; ok {
-		a.rows.Open.Add(k.Parent)
+		a.expandItem(k.Parent)
 	}
 	a.choose(id)
 	a.selDirty = true
 }
 
 func (a *App) noteMenu(m *ui.Menu) {
-	if m.Item(tr("新建独立笔记")).Chosen() {
+	m.Item(tr("新建独立笔记")).OnClick(func() {
 		a.addNote(false)
-	}
-	if m.Item(tr("添加条目笔记")).Disabled(a.noteTarget() == 0).Chosen() {
+	})
+	m.Item(tr("添加条目笔记")).Disabled(a.noteTarget() == 0).OnClick(func() {
 		a.addNote(true)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("从 Markdown 文件导入…")).Chosen() {
+	m.Item(tr("从 Markdown 文件导入…")).OnClick(func() {
 		a.afterBuild(func() { a.importMarkdownNote(false) })
-	}
+	})
 	itemTpls := a.noteTemplatesFor(true)
 	m.Submenu(tr("从模板新建条目笔记"), func(sub *ui.Menu) {
 		for _, tpl := range itemTpls {
 			tpl := tpl
-			if sub.Item(tpl.Name).Chosen() {
+			sub.Item(tpl.Name).OnClick(func() {
 				a.afterBuild(func() { a.addNoteFromTemplate(true, tpl) })
-			}
+			})
 		}
 		if len(itemTpls) == 0 {
 			sub.Item(tr("暂无条目模板")).Disabled(true)
 		}
 		sub.Separator()
-		if sub.Item(tr("管理笔记模板…")).Chosen() {
+		sub.Item(tr("管理笔记模板…")).OnClick(func() {
 			a.afterBuild(a.openNoteTemplates)
-		}
+		})
 	}).Disabled(a.noteTarget() == 0)
 	standaloneTpls := a.noteTemplatesFor(false)
 	m.Submenu(tr("从模板新建独立笔记"), func(sub *ui.Menu) {
 		for _, tpl := range standaloneTpls {
 			tpl := tpl
-			if sub.Item(tpl.Name).Chosen() {
+			sub.Item(tpl.Name).OnClick(func() {
 				a.afterBuild(func() { a.addNoteFromTemplate(false, tpl) })
-			}
+			})
 		}
 		if len(standaloneTpls) == 0 {
 			sub.Item(tr("暂无独立模板")).Disabled(true)
 		}
 		sub.Separator()
-		if sub.Item(tr("管理笔记模板…")).Chosen() {
+		sub.Item(tr("管理笔记模板…")).OnClick(func() {
 			a.afterBuild(a.openNoteTemplates)
-		}
+		})
 	})
 	m.Separator()
-	if m.Item(tr("管理笔记模板…")).Chosen() {
+	m.Item(tr("管理笔记模板…")).OnClick(func() {
 		a.afterBuild(a.openNoteTemplates)
-	}
+	})
 }
 
-func (a *App) noteButton(c *ui.Context) {
-	t := c.Theme()
-	m := margin(t)
-	b := ui.ButtonBase(c.Key("new-note")).Height(28).Padding(0, 4, 0, 7).Gap(1).Radius(6).AlignItems(ui.Center).
-		Label(tr("新建笔记")).Tooltip(trf("新建笔记 (%s)", cmdShiftHint("O")))
-	iconColor := t.TextMuted
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(m.Fill)
-		iconColor = t.Text
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Icon(c, icons.Get("notebook-pen")).FontSize(16).TextColor(iconColor)
-		ui.Icon(c, icons.Get("chevron-down")).FontSize(11).TextColor(iconColor)
-	})
-	b.PopoverMenuButton(a.noteMenu)
+func (a *App) noteButton() {
+	ui.ButtonBase().Key("new-note").
+		Style(
+			s.Height(28), s.Padding(0, 4, 0, 7), s.Gap(1), s.Radius(6), s.Align(s.Center),
+			s.TextColor(s.Palette.TextMuted),
+			hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+		).
+		Label(tr("新建笔记")).Tooltip(trf("新建笔记 (%s)", cmdShiftHint("O"))).
+		PopoverMenuButton(a.noteMenu).
+		Children(func() {
+			ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(16))
+			ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(11))
+		})
 }

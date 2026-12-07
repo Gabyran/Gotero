@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
@@ -46,13 +47,6 @@ func addTextAnnotation(t *testing.T, r *nativeReader, st *reader.MemoryAnnotatio
 	return pos
 }
 
-func absF(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -68,24 +62,25 @@ func textAnnotReader(t *testing.T, readOnly bool) (*nativeReader, *reader.Memory
 	if _, err := os.Stat(path); err != nil {
 		t.Skip("missing test pdf")
 	}
-	doc, done := openReal(t, path)
+	doc, done := wp3bOpenReal(t, path)
 	st := reader.NewMemoryAnnotations()
-	r := newNativeReader(doc, nativeOptions{
+	opts := nativeOptions{
 		Key:         "ATT00001",
-		Title:       "en.pdf",
 		Author:      "Gabi",
 		Store:       st,
 		LibraryID:   1,
 		LibraryType: "user",
 		ReadOnly:    readOnly,
-	})
+	}
+	setOptField(&opts, "Title", "en.pdf")
+	r := newNativeReader(doc, opts)
 	t.Cleanup(func() {
 		r.close()
 		done()
 	})
-	tt := ui.NewTester(r.view, 1240, 900)
-	settle(tt, 12)
-	r.relayout(r.viewW)
+	tt := newV1Tester(t, r.view, 1240, 900)
+	wp3bSettle(tt, 12)
+	r.relayout(r.mainPane().viewW)
 	return r, st, tt
 }
 
@@ -97,14 +92,16 @@ func TestTextToolCreatesAndEditsAnnotation(t *testing.T) {
 	if r.tool != toolText {
 		t.Fatalf("tool = %v", r.tool)
 	}
-	box := r.layout.Pages[0]
-	ox := r.canvasX + box.X - r.scrollX
-	oy := r.canvasY + box.Y - r.scroll
-	x := ox + 120*r.layout.Zoom
-	y := oy + 300*r.layout.Zoom
-	tt.Press(x, y)
-	tt.Release(x, y)
-	settle(tt, 3)
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	ox := pane.canvasX + box.X - pane.scrollX
+	oy := pane.canvasY + box.Y - pane.scroll
+	x := ox + 120*pane.layout.Zoom
+	y := oy + 300*pane.layout.Zoom
+	pt := ui.Point{X: x, Y: y}
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	wp3bSettle(tt, 3)
 	if len(r.annots) != 1 || r.annots[0].Type != nreader.TypeText {
 		t.Fatalf("annots = %+v", r.annots)
 	}
@@ -148,22 +145,22 @@ func TestTextToolCreatesAndEditsAnnotation(t *testing.T) {
 	if !ok || !found {
 		t.Fatalf("editor missing: %v %v", ok, found)
 	}
-	if absF(got.X-(dr.X+r.canvasX)) > 2 || absF(got.Y-(dr.Y+r.canvasY)) > 2 || absF(got.W-dr.W) > 2 {
+	if absF(got.X-(dr.X+pane.canvasX)) > 2 || absF(got.Y-(dr.Y+pane.canvasY)) > 2 || absF(got.W-dr.W) > 2 {
 		t.Fatalf("editor at %+v want %+v", got, dr)
 	}
 	if !tt.Focused("文本批注编辑") {
 		t.Fatal("editor not focused")
 	}
 	tt.Type("工具建的文本注释")
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if out := os.Getenv("GOTERO_UI_SHOTS"); out != "" {
 		if err := os.MkdirAll(out, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		writeShot(t, tt, filepath.Join(out, "rx2-edit.png"))
+		wp3bWriteShot(t, tt, filepath.Join(out, "rx2-edit.png"))
 	}
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if r.textEditKey != "" {
 		t.Fatalf("still editing %q", r.textEditKey)
 	}
@@ -179,20 +176,20 @@ func TestTextToolCreatesAndEditsAnnotation(t *testing.T) {
 	}
 	r.annots = nil
 	r.loadAnnotations()
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	if len(r.annots) != 1 || r.annots[0].Comment != "工具建的文本注释" || r.annots[0].FontSize != 14 {
 		t.Fatalf("reloaded = %+v", r.annots)
 	}
 	r.active = ""
-	tt.Press(x, y)
-	tt.Release(x, y)
-	settle(tt, 2)
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	wp3bSettle(tt, 2)
 	if r.active != key || r.textEditKey != "" {
 		t.Fatalf("first click active=%q editing=%q", r.active, r.textEditKey)
 	}
-	tt.Press(x, y)
-	tt.Release(x, y)
-	settle(tt, 2)
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	wp3bSettle(tt, 2)
 	if r.textEditKey != key || r.textEditDraft != "工具建的文本注释" {
 		t.Fatalf("second click editing=%q draft=%q", r.textEditKey, r.textEditDraft)
 	}
@@ -203,17 +200,19 @@ func TestTextToolEmptyEditDeletes(t *testing.T) {
 	if err := tt.Click("新增文字"); err != nil {
 		t.Fatal(err)
 	}
-	box := r.layout.Pages[0]
-	ox := r.canvasX + box.X - r.scrollX
-	oy := r.canvasY + box.Y - r.scroll
-	tt.Press(ox+120*r.layout.Zoom, oy+300*r.layout.Zoom)
-	tt.Release(ox+120*r.layout.Zoom, oy+300*r.layout.Zoom)
-	settle(tt, 3)
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	ox := pane.canvasX + box.X - pane.scrollX
+	oy := pane.canvasY + box.Y - pane.scroll
+	pt := ui.Point{X: ox + 120*pane.layout.Zoom, Y: oy + 300*pane.layout.Zoom}
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	wp3bSettle(tt, 3)
 	if len(r.annots) != 1 {
 		t.Fatalf("annots = %+v", r.annots)
 	}
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 2)
+	wp3bSettle(tt, 2)
 	list, err := st.Annotations(context.Background(), "ATT00001")
 	if err != nil {
 		t.Fatal(err)
@@ -231,12 +230,14 @@ func TestTextToolReadOnlyDoesNotCreate(t *testing.T) {
 	if err := tt.Click("新增文字"); err != nil {
 		t.Fatal(err)
 	}
-	box := r.layout.Pages[0]
-	ox := r.canvasX + box.X - r.scrollX
-	oy := r.canvasY + box.Y - r.scroll
-	tt.Press(ox+120*r.layout.Zoom, oy+300*r.layout.Zoom)
-	tt.Release(ox+120*r.layout.Zoom, oy+300*r.layout.Zoom)
-	settle(tt, 2)
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	ox := pane.canvasX + box.X - pane.scrollX
+	oy := pane.canvasY + box.Y - pane.scroll
+	pt := ui.Point{X: ox + 120*pane.layout.Zoom, Y: oy + 300*pane.layout.Zoom}
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	wp3bSettle(tt, 2)
 	list, err := st.Annotations(context.Background(), "ATT00001")
 	if err != nil {
 		t.Fatal(err)
@@ -275,16 +276,16 @@ func TestTextExternalAnnotationNotEditable(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.loadAnnotations()
-	settle(tt, 2)
-	box := r.layout.Pages[0]
-	ox := r.canvasX + box.X - r.scrollX
-	oy := r.canvasY + box.Y - r.scroll
-	x := ox + 150*r.layout.Zoom
-	y := oy + 160*r.layout.Zoom
+	wp3bSettle(tt, 2)
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	ox := pane.canvasX + box.X - pane.scrollX
+	oy := pane.canvasY + box.Y - pane.scroll
+	pt := ui.Point{X: ox + 150*pane.layout.Zoom, Y: oy + 160*pane.layout.Zoom}
 	for i := 0; i < 2; i++ {
-		tt.Press(x, y)
-		tt.Release(x, y)
-		settle(tt, 2)
+		tt.Press(pt, 0)
+		tt.Release(pt)
+		wp3bSettle(tt, 2)
 	}
 	if r.active != "TXTEXT01" || r.textEditKey != "" {
 		t.Fatalf("active=%q editing=%q", r.active, r.textEditKey)
@@ -299,13 +300,14 @@ func textDragReader(t *testing.T) (*nativeReader, *reader.MemoryAnnotations, *ui
 	r, st, tt := eraserReader(t)
 	rect := pdfapi.Rect{X0: 72, Y0: 120, X1: 272, Y1: 184}
 	addTextAnnotation(t, r, st, "TXTDRAG1", 0, []pdfapi.Rect{rect}, "拖动的文本注释")
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	return r, st, tt, rect
 }
 
 func textPageOrigin(r *nativeReader) (float32, float32) {
-	box := r.layout.Pages[0]
-	return r.canvasX + box.X - r.scrollX, r.canvasY + box.Y - r.scroll
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	return pane.canvasX + box.X - pane.scrollX, pane.canvasY + box.Y - pane.scroll
 }
 
 func textAnnotRect(t *testing.T, r *nativeReader) pdfapi.Rect {
@@ -354,37 +356,37 @@ func nearCoord(a, b float32) bool {
 func TestTextAnnotationDragMoves(t *testing.T) {
 	r, st, tt, rect := textDragReader(t)
 	ox, oy := textPageOrigin(r)
-	z := r.layout.Zoom
+	z := r.mainPane().layout.Zoom
 	cx := ox + (rect.X0+rect.X1)/2*z
 	cy := oy + (rect.Y0+rect.Y1)/2*z
-	tt.Press(cx, cy)
-	tt.Release(cx, cy)
-	settle(tt, 2)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.Release(ui.Point{X: cx, Y: cy})
+	wp3bSettle(tt, 2)
 	if r.active != "TXTDRAG1" || r.textEditKey != "" {
 		t.Fatalf("active=%q editing=%q", r.active, r.textEditKey)
 	}
-	tt.Move(cx, cy)
-	settle(tt, 2)
-	if tt.Cursor() != ui.CursorGrab {
+	tt.MoveTo(ui.Point{X: cx, Y: cy})
+	wp3bSettle(tt, 2)
+	if tt.Cursor() != s.CursorGrab {
 		t.Fatalf("cursor over annotation = %v", tt.Cursor())
 	}
-	tt.Move(ox+rect.X1*z, oy+rect.Y1*z)
-	settle(tt, 2)
-	if tt.Cursor() != ui.CursorResizeNWSE {
+	tt.MoveTo(ui.Point{X: ox + rect.X1*z, Y: oy + rect.Y1*z})
+	wp3bSettle(tt, 2)
+	if tt.Cursor() != s.CursorResizeNWSE {
 		t.Fatalf("cursor over handle = %v", tt.Cursor())
 	}
 	before := textStoredRect(t, r, st)
-	tt.Press(cx, cy)
-	tt.Move(cx+40, cy+30)
-	settle(tt, 1)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.MoveTo(ui.Point{X: cx + 40, Y: cy + 30})
+	wp3bSettle(tt, 1)
 	if !r.textDrag.active || !r.textDrag.moved {
 		t.Fatalf("drag = %+v", r.textDrag)
 	}
 	if got := textStoredRect(t, r, st); got != before {
 		t.Fatalf("saved during drag: %+v", got)
 	}
-	tt.Release(cx+40, cy+30)
-	settle(tt, 2)
+	tt.Release(ui.Point{X: cx + 40, Y: cy + 30})
+	wp3bSettle(tt, 2)
 	if r.textDrag.active {
 		t.Fatal("drag not cleared")
 	}
@@ -404,22 +406,22 @@ func TestTextAnnotationDragMoves(t *testing.T) {
 func TestTextAnnotationDragResizes(t *testing.T) {
 	r, st, tt, rect := textDragReader(t)
 	ox, oy := textPageOrigin(r)
-	z := r.layout.Zoom
+	z := r.mainPane().layout.Zoom
 	cx := ox + (rect.X0+rect.X1)/2*z
 	cy := oy + (rect.Y0+rect.Y1)/2*z
-	tt.Press(cx, cy)
-	tt.Release(cx, cy)
-	settle(tt, 2)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.Release(ui.Point{X: cx, Y: cy})
+	wp3bSettle(tt, 2)
 	hx := ox + rect.X1*z
 	hy := oy + rect.Y1*z
-	tt.Press(hx, hy)
-	tt.Move(hx+50, hy+30)
-	settle(tt, 1)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
+	tt.MoveTo(ui.Point{X: hx + 50, Y: hy + 30})
+	wp3bSettle(tt, 1)
 	if r.textDrag.mode != textDragResizing || r.textDrag.corner != 2 {
 		t.Fatalf("drag = %+v", r.textDrag)
 	}
-	tt.Release(hx+50, hy+30)
-	settle(tt, 2)
+	tt.Release(ui.Point{X: hx + 50, Y: hy + 30})
+	wp3bSettle(tt, 2)
 	got := textAnnotRect(t, r)
 	if !nearCoord(got.W(), rect.W()+50/z) || !nearCoord(got.H(), rect.H()+30/z) {
 		t.Fatalf("rect = %+v", got)
@@ -435,7 +437,7 @@ func TestTextAnnotationDragResizes(t *testing.T) {
 		if err := os.MkdirAll(out, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		writeShot(t, tt, filepath.Join(out, "rx3-resize.png"))
+		wp3bWriteShot(t, tt, filepath.Join(out, "rx3-resize.png"))
 	}
 }
 
@@ -472,19 +474,19 @@ func TestTextRotatedDragAndResize(t *testing.T) {
 	r, st, tt := eraserReader(t)
 	rect := pdfapi.Rect{X0: 200, Y0: 200, X1: 400, Y1: 264}
 	addRotatedTextAnnotation(t, r, st, "ROTATED1", 0, rect, 90, "旋转的文本注释")
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	if len(r.annots) != 1 || r.annots[0].Rotation != 90 {
 		t.Fatalf("annots = %+v", r.annots)
 	}
 	ox, oy := textPageOrigin(r)
-	z := r.layout.Zoom
+	z := r.mainPane().layout.Zoom
 	if _, hit := r.textAt(0, nreader.Point{X: 300, Y: 150}); !hit {
 		t.Fatal("rotated annotation not hit")
 	}
-	tt.Press(ox+300*z, oy+150*z)
-	tt.Move(ox+330*z, oy+190*z)
-	tt.Release(ox+330*z, oy+190*z)
-	settle(tt, 2)
+	tt.Press(ui.Point{X: ox + 300*z, Y: oy + 150*z}, 0)
+	tt.MoveTo(ui.Point{X: ox + 330*z, Y: oy + 190*z})
+	tt.Release(ui.Point{X: ox + 330*z, Y: oy + 190*z})
+	wp3bSettle(tt, 2)
 	got := textAnnotRect(t, r)
 	if !nearCoord(got.X0, rect.X0+30) || !nearCoord(got.Y0, rect.Y0+40) || !nearCoord(got.W(), rect.W()) {
 		t.Fatalf("moved rect = %+v", got)
@@ -494,10 +496,10 @@ func TestTextRotatedDragAndResize(t *testing.T) {
 	}
 	moved := got
 	corner := textRotatePoint(nreader.Point{X: moved.X1, Y: moved.Y1}, textRectCenter(moved), 90)
-	tt.Press(ox+corner.X*z, oy+corner.Y*z)
-	tt.Move(ox+corner.X*z, oy+(corner.Y+40)*z)
-	tt.Release(ox+corner.X*z, oy+(corner.Y+40)*z)
-	settle(tt, 2)
+	tt.Press(ui.Point{X: ox + corner.X*z, Y: oy + corner.Y*z}, 0)
+	tt.MoveTo(ui.Point{X: ox + corner.X*z, Y: oy + (corner.Y+40)*z})
+	tt.Release(ui.Point{X: ox + corner.X*z, Y: oy + (corner.Y+40)*z})
+	wp3bSettle(tt, 2)
 	got = textAnnotRect(t, r)
 	if !nearCoord(got.W(), moved.W()+40) || !nearCoord(got.H(), moved.H()) {
 		t.Fatalf("resized rect = %+v", got)
@@ -523,7 +525,7 @@ func TestTextRotatedDragAndResize(t *testing.T) {
 		if err := os.MkdirAll(out, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		writeShot(t, tt, filepath.Join(out, "rx4-rotate.png"))
+		wp3bWriteShot(t, tt, filepath.Join(out, "rx4-rotate.png"))
 	}
 }
 
@@ -532,6 +534,48 @@ func textRotateReader(t *testing.T) (*nativeReader, *reader.MemoryAnnotations, *
 	r, st, tt := eraserReader(t)
 	rect := pdfapi.Rect{X0: 200, Y0: 200, X1: 400, Y1: 264}
 	addTextAnnotation(t, r, st, "ROTHAND1", 0, []pdfapi.Rect{rect}, "带旋转手柄的注释")
-	settle(tt, 3)
+	wp3bSettle(tt, 3)
 	return r, st, tt, rect
+}
+
+func TestTextAnnotationEditorAndGeometryUnit(t *testing.T) {
+	path := filepath.Join("..", "reader", "testdata", "en.pdf")
+	if _, err := os.Stat(path); err != nil {
+		t.Skip("missing test pdf")
+	}
+	doc, done := wp3bOpenReal(t, path)
+	defer done()
+	st := reader.NewMemoryAnnotations()
+	r := wp3bNewReader(t, doc, nativeOptions{Key: "ATT00001", Store: st, LibraryID: 1, LibraryType: "user"})
+	r.pen = "#2ea8e5"
+	sz, _ := doc.Size(0)
+	r.mainPane().layout = &nreader.Layout{
+		Zoom:  1,
+		Pages: []nreader.PageBox{{Index: 0, Points: sz, W: sz.W, H: sz.H}},
+	}
+	if !r.addTextAt(0, nreader.Point{X: 120, Y: 300}) {
+		t.Fatalf("addTextAt failed: %s", r.status)
+	}
+	tt := newV1Tester(t, func() {
+		ui.Box().Style(s.Width(612), s.Height(792)).Children(func() {
+			r.textAnnotEditor()
+		})
+	}, 700, 820)
+	wp3bSettle(tt, 2)
+	if !tt.Focused("文本批注编辑") {
+		t.Fatal("editor not focused")
+	}
+	tt.Type("单元测试文本批注")
+	wp3bSettle(tt, 1)
+	tt.Key(0, ui.KeyEscape)
+	wp3bSettle(tt, 2)
+	if r.annots[0].Comment != "单元测试文本批注" {
+		t.Fatalf("comment = %q", r.annots[0].Comment)
+	}
+	if got := textFontSizeStep(14, 1); got != 18 {
+		t.Fatalf("step up from 14 = %v", got)
+	}
+	if got := textFontSizeStep(14, -1); got != 12 {
+		t.Fatalf("step down from 14 = %v", got)
+	}
 }

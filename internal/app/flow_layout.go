@@ -114,6 +114,7 @@ func (r *flowReader) patchMeasuredHeights(first, last int) {
 	if last >= n {
 		last = n - 1
 	}
+	scrollY := r.scrollY()
 	minChanged := n
 	var scrollDelta float32
 	for i := first; i <= last; i++ {
@@ -130,7 +131,7 @@ func (r *flowReader) patchMeasuredHeights(first, last int) {
 		if d > -0.5 && d < 0.5 {
 			continue
 		}
-		if r.scroll.Y > 0 && r.blockTop(i)+old <= r.scroll.Y {
+		if scrollY > 0 && r.blockTop(i)+old <= scrollY {
 			scrollDelta += d
 		}
 		r.layout.heights[i] = h
@@ -144,9 +145,9 @@ func (r *flowReader) patchMeasuredHeights(first, last int) {
 		}
 		r.layout.total = r.layout.tops[n]
 		if scrollDelta != 0 {
-			r.scroll.Y = max(0, r.scroll.Y+scrollDelta)
+			r.scrollState().ScrollTo(0, max(0, scrollY+scrollDelta))
 		}
-		r.wake()
+		r.postUI(func() { bumpRev(r.sig().layoutRev) })
 	}
 }
 
@@ -198,7 +199,7 @@ func (r *flowReader) blockRect(i int) ui.Rect {
 	colW := r.columnWidth()
 	return ui.Rect{
 		X: r.columnX(),
-		Y: r.listRect.Y + r.blockTop(i) - r.scroll.Y,
+		Y: r.listRect.Y + r.blockTop(i) - r.scrollY(),
 		W: colW,
 		H: r.blockHeight(i),
 	}
@@ -241,7 +242,7 @@ func (r *flowReader) topBlock() (int, ui.Rect, bool) {
 	if n == 0 {
 		return 0, ui.Rect{}, false
 	}
-	y := r.scroll.Y - flowTopInset
+	y := r.scrollY() - flowTopInset
 	i := sort.Search(n, func(i int) bool {
 		return r.layout.tops[i]+r.layout.heights[i] > y
 	})
@@ -287,7 +288,7 @@ func (r *flowReader) topBlockOffset() (block, off int, ok bool) {
 	if r.listRect.H > 0 && rect.H > 0 {
 		if intra := float64(r.listRect.Y - rect.Y); intra > 0 {
 			if total := r.blockRunes(block); total > 0 {
-				frac := clampF(float32(intra/float64(rect.H)), 0, 1)
+				frac := flowClampF(float32(intra/float64(rect.H)), 0, 1)
 				off = int(frac*float32(total) + 0.5)
 			}
 		}
@@ -301,7 +302,7 @@ func (r *flowReader) jumpTarget(p *flowPos) (float32, bool) {
 	}
 	inner := float32(0)
 	if total := r.blockRunes(p.Block); total > 0 && p.Offset > 0 {
-		inner = clampF(float32(p.Offset)/float32(total), 0, 1) * r.blockHeight(p.Block)
+		inner = flowClampF(float32(p.Offset)/float32(total), 0, 1) * r.blockHeight(p.Block)
 	}
 	return r.blockTop(p.Block) + inner, true
 }

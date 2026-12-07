@@ -57,28 +57,28 @@ func scopeSuggestApp(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	a := &App{dir: dir, st: st, sort: "title", nav: "lib", sideW: 220, sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: host}
 	t.Cleanup(func() { a.st.Close() })
-	a.load()
+	wp2bInitApp(a)
 	return a
 }
 
 func TestEditSuggestLibraryScope(t *testing.T) {
 	a := scopeSuggestApp(t)
 	pickItem(t, a, "Órbita Azul")
-	tt := editTester(a)
+	tt := newEditTester(t, a)
 
 	click(t, tt, "编辑出版社")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("ed")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); !slices.Equal(got, []string{"Éditions Azur", "Éditions Boréal"}) {
 		t.Fatalf("candidates = %v", got)
 	}
 
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("é")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); !slices.Equal(got, []string{"Éditions Azur", "Éditions Boréal"}) {
 		t.Fatalf("accent candidates = %v", got)
 	}
@@ -86,28 +86,28 @@ func TestEditSuggestLibraryScope(t *testing.T) {
 	click(t, tt, "编辑第 1 个创建者名")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Bet")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); !slices.Equal(got, []string{"Beta"}) {
 		t.Fatalf("first name candidates = %v", got)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Al")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); len(got) != 0 {
 		t.Fatalf("own first name suggested = %v", got)
 	}
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 3)
+	tt.Frame()
 
 	click(t, tt, "编辑第 1 个创建者姓")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Ond")
-	settle(tt, 3)
+	tt.Frame()
 	if got := suggTexts(a); !slices.Equal(got, []string{"Ondarre, Beta"}) {
 		t.Fatalf("creator candidates = %v", got)
 	}
 	tt.Key(0, ui.KeyEscape)
-	settle(tt, 3)
+	tt.Frame()
 	if a.ed.key != "c:0:last" {
 		t.Fatalf("escape closed the edit: %q", a.ed.key)
 	}

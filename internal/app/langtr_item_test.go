@@ -194,7 +194,7 @@ func TestTrColumnShowsTitleTranslationOnlyWhenEnabled(t *testing.T) {
 	if got := columnTitleTranslation(a.columnExtra(id).Fields["extra"]); got != "拱门在雾中" {
 		t.Fatalf("cell value = %q", got)
 	}
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	if !tt.HasText("拱门在雾中") {
 		t.Fatal("table did not show the title translation")
 	}
@@ -209,7 +209,7 @@ func TestDetailPaneTranslatesTitleAndAbstract(t *testing.T) {
 	a.trSetFunc(func(ctx context.Context, text string, next bool) (trResult, error) {
 		return trResult{Text: "译文：" + text, Detected: "es", Service: "假服务"}, nil
 	})
-	tt := ui.NewTester(a.view, 1240, 1400)
+	tt := newV1Tester(t, a.mainTestView, 1240, 1400)
 	tt.Frame()
 	if err := tt.Click(row.Title); err != nil {
 		t.Fatal(err)
@@ -250,7 +250,10 @@ func TestDetailPaneEditsAndClearsTranslation(t *testing.T) {
 	if err := a.saveItemExtra(row.ID, extraTitleTr, "旧标题译文"); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.view, 1240, 1200)
+	tt := newV1Tester(t, func() {
+		a.mainTestView()
+		a.trEditDialog()
+	}, 1240, 1200)
 	tt.Frame()
 	if err := tt.Click(row.Title); err != nil {
 		t.Fatal(err)

@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func loadRepoChangelog(t *testing.T) string {
@@ -193,9 +191,9 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 		t.Fatal("expected whatsNew to open on upgrade")
 	}
 
-	tt := ui.NewTester(a.view, 960, 680)
+	tt := newV1Tester(t, a.rootView, 960, 680)
 	tt.SetScale(2)
-	tt.Frame()
+	settle(tt, 6)
 
 	for _, want := range []string{
 		"已更新至 v0.1.3",
@@ -261,14 +259,14 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 	if err := tt.Click("开始使用"); err != nil {
 		t.Fatalf("click start: %v", err)
 	}
-	tt.Frame()
+	settle(tt, 6)
 	if a.whatsNew.open {
 		t.Fatal("whatsNew modal should close after clicking 开始使用")
 	}
 
 	// Manual reopen from About / Help shows release notes cleanly.
 	a.openWhatsNewManual()
-	tt.Frame()
+	settle(tt, 6)
 	if !a.whatsNew.open || !a.whatsNew.manual {
 		t.Fatalf("manual whatsNew state unexpected: %+v", a.whatsNew)
 	}
@@ -286,5 +284,28 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 	}
 	if !foundHelp {
 		t.Fatal("helpMenuItems missing 更新日志")
+	}
+}
+
+func TestAboutWindowChangelogButtonOpensWhatsNew(t *testing.T) {
+	prevMD := embeddedChangelogMarkdown()
+	defer SetEmbeddedChangelog(prevMD)
+	SetEmbeddedChangelog(loadRepoChangelog(t))
+
+	a := testApp(t)
+	a.versionFn = func() string { return "0.1.3" }
+
+	tt := newV1Tester(t, a.aboutView, 520, 440)
+	settle(tt, 2)
+	if err := tt.Click("更新日志"); err != nil {
+		t.Fatalf("about window has no 更新日志 entry: %v; texts=%v", err, tt.Texts())
+	}
+	settle(tt, 2)
+	drainV1UI(a)
+	if !a.whatsNew.open || !a.whatsNew.manual || a.whatsNew.version != "0.1.3" {
+		t.Fatalf("about 更新日志 did not open the manual changelog: %+v", a.whatsNew)
+	}
+	if !a.whatsNewSig().open.Peek() {
+		t.Fatal("whatsNew open signal not set after clicking 更新日志 in about window")
 	}
 }

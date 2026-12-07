@@ -1,11 +1,11 @@
 package app
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/platform"
@@ -24,94 +24,100 @@ func (a *App) ensureMenuBar() *mygo.Menu {
 	return a.menuBar
 }
 
+var (
+	winMenuLook   = s.Of(s.Height(24), s.Padding(0, 9), s.Radius(5), s.Justify(s.Center), s.Align(s.Center), s.NoShrink(true), hoverFade(s.Background(marginStyle.Fill)))
+	winMenuOpened = s.Background(marginStyle.FillStrong)
+)
+
 // windowTitleMenuBar renders the Zotero 7-style integrated title + horizontal
 // menu bar row on Windows and Linux (Row 1 above the dedicated tab strip).
-func (a *App) windowTitleMenuBar(c *ui.Context) {
+func (a *App) windowTitleMenuBar() {
+	c := ui.Current()
 	if !a.showWindowMenuBar() {
 		return
 	}
-	t := c.Theme()
-	m := margin(t)
 	bar := c.TitleBar()
-	h := max(bar.Height, 30)
+	height := s.Height(func() float32 { return max(bar.Get().Height, 30) })
 	topItems := a.ensureMenuBar().Items()
-	if len(a.winMenuOpen) < len(topItems) {
-		grown := make([]bool, len(topItems))
-		copy(grown, a.winMenuOpen)
-		a.winMenuOpen = grown
+	open := make([]*ui.Signal[bool], len(topItems))
+	for i := range open {
+		open[i] = ui.NewSignal(false)
 	}
-	anyOpen := slices.Contains(a.winMenuOpen[:len(topItems)], true)
+	a.winMenuOpen = make([]bool, len(topItems))
 
-	ui.Row(c).Height(h).Padding(0, bar.Right+10, 0, bar.Left+8).Gap(4).AlignItems(ui.Center).
-		Background(m.Margin).DragWindow().Label(tr("主菜单栏")).Children(func() {
-		ui.Row(c).Height(h).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-			for i, top := range topItems {
+	ui.Row().Style(height, s.Gap(4), s.Align(s.Center), s.Background(marginStyle.Margin), s.Dynamic(func() s.Attr {
+		b := bar.Get()
+		return s.Padding(0, b.Right+10, 0, b.Left+8)
+	})).DragWindow().Label(tr("主菜单栏")).Children(func() {
+		ui.Row().Style(height, s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			for idx, top := range topItems {
 				if top == nil || !top.IsVisible() || len(top.Submenu) == 0 {
 					continue
 				}
-				idx := i
-				subItems := top.Submenu
 				label := a.popoverMenuLabel(top)
-				b := ui.ButtonBase(c.Key("win-menu-"+strconv.Itoa(idx))).Height(24).Padding(0, 9).Radius(5).
-					Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Label(label)
-				hovered := b.Hovered()
-				if anyOpen && !a.winMenuOpen[idx] && hovered {
-					a.winMenuOpen[idx] = true
-				}
-				opened := a.winMenuOpen[idx]
-				textCol := m.InkSecondary
-				switch {
-				case opened:
-					b.Background(m.FillStrong)
-					textCol = m.Ink
-				case hovered:
-					b.Background(m.Fill)
-					textCol = m.Ink
-				}
-				hoverFade(b, opened || hovered)
+				hover := ui.NewSignal(false)
+				b := ui.ButtonBase().Key("win-menu-"+strconv.Itoa(idx)).Label(label).Style(winMenuLook, s.Dynamic(func() s.Attr {
+					if open[idx].Get() {
+						return winMenuOpened
+					}
+					return s.Attr{}
+				}))
+				b.OnHover(func(in bool) {
+					hover.Set(in)
+					if !in || open[idx].Peek() {
+						return
+					}
+					for i, o := range open {
+						if i != idx && o.Peek() {
+							o.Set(false)
+							open[idx].Set(true)
+							return
+						}
+					}
+				})
 				b.Children(func() {
-					ui.Text(c, label).FontSize(12).TextColor(textCol).SingleLine()
+					ui.Text(label).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(func() s.Color {
+						if open[idx].Get() || hover.Get() {
+							return marginStyle.Ink
+						}
+						return marginStyle.InkSecondary
+					}))
 				})
 				b.PopoverMenuButton(func(menu *ui.Menu) {
-					a.populatePopoverMenuItems(menu, subItems)
-				}, ui.PopoverMenuButtonOptions{
-					Open: &a.winMenuOpen[idx],
+					if items := a.ensureMenuBar().Items(); idx < len(items) && items[idx] != nil {
+						a.populatePopoverMenuItems(menu, items[idx].Submenu)
+					}
+				}, ui.PopoverMenuButtonOptions{Open: open[idx]})
+				ui.Watch(open[idx].Get, func(on, _ bool) {
+					if idx < len(a.winMenuOpen) {
+						a.winMenuOpen[idx] = on
+					}
 				})
 			}
 		})
-		ui.Spacer(c)
-		ui.Row(c).Height(h).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
-			a.updatePill(c)
-			a.windowSettingsButton(c)
+		ui.Spacer()
+		ui.Row().Style(height, s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+			a.updatePill()
+			a.windowSettingsButton()
 		})
 	})
 }
 
-func (a *App) windowSettingsButton(c *ui.Context) {
-	t := c.Theme()
-	m := margin(t)
+var winSettingsLook = s.Of(s.Width(28), s.Radius(6), s.Justify(s.Center), s.Align(s.Center), s.NoShrink(true), s.TextColor(s.Palette.TextMuted),
+	hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)))
+
+func (a *App) windowSettingsButton() {
 	label := tr("设置")
 	tip := label + " (" + platform.Shortcut(a.menuTargetOS(), platform.ModCmd, ",") + ")"
 	btnH := float32(26)
 	if a.showWindowMenuBar() {
 		btnH = 24
 	}
-	b := ui.ButtonBase(c.Key("window-settings-btn")).Size(28, btnH).Radius(6).
-		Justify(ui.Center).AlignItems(ui.Center).Shrink(0).
-		Label(label).Tooltip(tip)
-	hovered := b.Hovered()
-	iconCol := t.TextMuted
-	if hovered {
-		b.Background(m.Fill)
-		iconCol = t.Text
-	}
-	hoverFade(b, hovered)
+	b := ui.ButtonBase().Key("window-settings-btn").Style(winSettingsLook, s.Height(btnH)).Label(label).Tooltip(tip)
 	b.Children(func() {
-		ui.Icon(c, icons.Get("settings")).FontSize(15).TextColor(iconCol)
+		ui.Icon(icons.Get("settings")).Style(s.FontSize(15))
 	})
-	if b.Clicked() {
-		a.triggerSettings()
-	}
+	b.OnClick(a.triggerSettings)
 }
 
 func (a *App) populatePopoverMenuItems(m *ui.Menu, items []*mygo.MenuItem) {
@@ -210,7 +216,7 @@ func (a *App) addPopoverMenuItem(m *ui.Menu, it *mygo.MenuItem) {
 	if mods, key, ok := parseMenuAccelerator(it.Accelerator); ok {
 		item.Shortcut(mods, key)
 	}
-	if item.Chosen() {
+	item.OnClick(func() {
 		switch it.Type {
 		case mygo.MenuItemCheckbox:
 			it.SetChecked(!it.IsChecked())
@@ -218,7 +224,7 @@ func (a *App) addPopoverMenuItem(m *ui.Menu, it *mygo.MenuItem) {
 			it.SetChecked(true)
 		}
 		a.invokePopoverMenuItem(it)
-	}
+	})
 }
 
 func (a *App) invokePopoverMenuItem(it *mygo.MenuItem) {

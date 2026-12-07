@@ -60,7 +60,7 @@ func p5OpenNative(t *testing.T, path string) (*nativeReader, *ui.Tester, func())
 		Engine:      "native",
 		SharedLimit: true,
 	})
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	return r, tt, func() {
 		r.close()
 		f.Close()

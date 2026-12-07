@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"gotero/internal/reader"
 	"os"
 	"strconv"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	"gotero/internal/aichat"
 	"gotero/internal/bilingual"
 	"gotero/internal/pdf/pdfengine"
-	"gotero/internal/reader"
 )
 
 var biTestLines = []string{
@@ -42,18 +42,34 @@ func biTestTab(t *testing.T, a *App) *readerTab {
 	}
 	st := reader.NewMemoryAnnotations()
 	tab := &readerTab{key: "BITEST01", title: "Attention.pdf"}
-	r := newNativeReader(doc, nativeOptions{
+	tab.r = newNativeReader(doc, nativeOptions{
 		Key:          tab.key,
 		Title:        tab.title,
 		Store:        st,
 		ViewState:    st,
 		LibraryID:    1,
 		LibraryType:  "user",
-		ToolbarExtra: func(c *ui.Context) { a.biSegment(c, tab) },
+		ToolbarExtra: func() { a.biSegment(tab) },
 	})
-	tab.r = r
-	t.Cleanup(tab.closeReader)
+	t.Cleanup(tab.r.close)
+	d := a.biDocFor(tab)
+	t.Cleanup(d.close)
 	return tab
+}
+
+func biModeView(a *App, tab *readerTab) func() {
+	return func() {
+		ui.DynamicOn(func() biMode {
+			a.biRev().Get()
+			return tab.bi.mode
+		}, func(m biMode) {
+			if m == biModePDF {
+				a.biSegment(tab)
+				return
+			}
+			tab.bi.view()
+		})
+	}
 }
 
 func biFakeTranslator(t *testing.T) {
@@ -64,10 +80,11 @@ func biFakeTranslator(t *testing.T) {
 	t.Cleanup(func() { biTranslateHook = nil })
 }
 
-func biWait(t *testing.T, tt *ui.Tester, what string, ok func() bool) {
+func biWait(t *testing.T, a *App, tt *ui.Tester, what string, ok func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
+		drainV1UI(a)
 		tt.Frame()
 		if ok() {
 			return
@@ -80,7 +97,7 @@ func biWait(t *testing.T, tt *ui.Tester, what string, ok func() bool) {
 func TestBilingualSegmentHidesDualWhenOff(t *testing.T) {
 	a := prefsTestApp(t)
 	tab := &readerTab{key: "SEG", title: "x.pdf"}
-	tt := ui.NewTester(func(c *ui.Context) { a.biSegment(c, tab) }, 400, 60)
+	tt := newV1Tester(t, func() { a.biSegment(tab) }, 400, 60)
 	tt.Frame()
 	for _, s := range []string{"原版", "阅读", "双语"} {
 		if !tt.HasText(s) {
@@ -88,6 +105,7 @@ func TestBilingualSegmentHidesDualWhenOff(t *testing.T) {
 		}
 	}
 	_ = a.st.SetPref(prefBiOn, "0")
+	a.prefsChanged()
 	tt.Frame()
 	if tt.HasText("双语") || !tt.HasText("原版") || !tt.HasText("阅读") {
 		t.Fatalf("with bilingual off the segment should only show 原版/阅读: %q", tt.Texts())
@@ -97,11 +115,11 @@ func TestBilingualSegmentHidesDualWhenOff(t *testing.T) {
 func TestBilingualNativeToolbarShowsSegment(t *testing.T) {
 	a := prefsTestApp(t)
 	tab := biTestTab(t, a)
-	tt := ui.NewTester(tab.r.view, 1100, 760)
-	tt.Frame()
+	tt := newV1Tester(t, tab.r.view, 1100, 760)
+	settle(tt, 3)
 	for _, s := range []string{"原版", "阅读", "双语"} {
 		if !tt.HasText(s) {
-			t.Fatalf("native toolbar missing %q", s)
+			t.Fatalf("native toolbar missing %q: %v", s, tt.Texts())
 		}
 	}
 }
@@ -112,18 +130,12 @@ func TestBilingualReadingModeAndCards(t *testing.T) {
 	tab := biTestTab(t, a)
 	d := a.biDocFor(tab)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		if tab.bi.mode == biModePDF {
-			tab.r.view(c)
-			return
-		}
-		tab.bi.view(c)
-	}, 1000, 900)
+	tt := newV1Tester(t, biModeView(a, tab), 1000, 900)
 
 	if err := tt.Click("阅读"); err != nil {
 		t.Fatal(err)
 	}
-	biWait(t, tt, "reflowed text", func() bool { return tt.HasText("Attention and Translation") })
+	biWait(t, a, tt, "reflowed text", func() bool { return tt.HasText("Attention and Translation") })
 	if d.mode != biModeRead {
 		t.Fatalf("mode = %v", d.mode)
 	}
@@ -134,7 +146,7 @@ func TestBilingualReadingModeAndCards(t *testing.T) {
 	if err := tt.Click("双语"); err != nil {
 		t.Fatal(err)
 	}
-	biWait(t, tt, "translated cards", func() bool {
+	biWait(t, a, tt, "translated cards", func() bool {
 		return tt.HasText("译文：The") && tt.HasText("译文：We") && tt.HasText("译文：Experiments")
 	})
 	if !tt.HasText("Attention and Translation") {
@@ -144,7 +156,7 @@ func TestBilingualReadingModeAndCards(t *testing.T) {
 	if p.Done == 0 || p.Done != p.Total {
 		t.Fatalf("progress = %+v", p)
 	}
-	biWait(t, tt, "finished strip", func() bool { return tt.HasText("这本书已经译完，" + strconv.Itoa(p.Done) + " 段") })
+	biWait(t, a, tt, "finished strip", func() bool { return tt.HasText("这本书已经译完，" + strconv.Itoa(p.Done) + " 段") })
 
 	var key string
 	for _, u := range d.units {
@@ -156,6 +168,7 @@ func TestBilingualReadingModeAndCards(t *testing.T) {
 		t.Fatalf("no unit for second paragraph: %+v", d.units)
 	}
 	d.job.Edit(key, "我改过的译文")
+	d.sync()
 	tt.Frame()
 	if !tt.HasText("我改过的译文") {
 		t.Fatal("edited translation not shown")
@@ -199,9 +212,9 @@ func TestBilingualFailedCardsAndRetry(t *testing.T) {
 	t.Cleanup(func() { biTranslateHook = nil })
 	tab := biTestTab(t, a)
 	d := a.biDocFor(tab)
-	tt := ui.NewTester(func(c *ui.Context) { tab.bi.view(c) }, 1000, 900)
+	tt := newV1Tester(t, tab.bi.view, 1000, 900)
 	d.setMode(biModeDual)
-	biWait(t, tt, "failed strip", func() bool {
+	biWait(t, a, tt, "failed strip", func() bool {
 		return d.job != nil && d.job.Progress().Failed > 0 && tt.HasText("重试 "+strconv.Itoa(d.job.Progress().Failed)+" 段")
 	})
 	if !tt.HasText("这段没翻成：Test 返回 429，请求发得太快了。") {
@@ -211,13 +224,13 @@ func TestBilingualFailedCardsAndRetry(t *testing.T) {
 	if err := tt.Click("重试 " + strconv.Itoa(d.job.Progress().Failed) + " 段"); err != nil {
 		t.Fatal(err)
 	}
-	biWait(t, tt, "retried cards", func() bool { p := d.job.Progress(); return p.Failed == 0 && p.Done == p.Total && tt.HasText("好了") })
+	biWait(t, a, tt, "retried cards", func() bool { p := d.job.Progress(); return p.Failed == 0 && p.Done == p.Total && tt.HasText("好了") })
 }
 
 func TestBilingualSettingsPaneOnOff(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneBilingual
-	tt := ui.NewTester(a.settingsView, 920, 1400)
+	tt := newV1Tester(t, a.settingsView, 920, 1400)
 	tt.Frame()
 	for _, s := range []string{"启用 双语对照", "怎么翻", "同时发几段", "跳过参考文献", "表格和目录整块翻", "进入阅读模式就开始翻", "怎么和原文区分", "朱砂留给你自己的批注，这里不提供", "翻译提示词", "已存的译文"} {
 		if !tt.HasText(s) {
@@ -235,6 +248,7 @@ func TestBilingualSettingsPaneOnOff(t *testing.T) {
 	}
 
 	_ = a.st.SetPref(prefBiOn, "0")
+	a.prefsChanged()
 	tt.Frame()
 	if tt.HasText("怎么翻") || tt.HasText("译文样子") {
 		t.Fatal("pane should hide the other cards when off")
@@ -267,32 +281,21 @@ func TestBilingualProgressiveLargePDFAndFrame1Virtualization(t *testing.T) {
 	defer doc.Close()
 
 	a := prefsTestApp(t)
-	ms := reader.NewMemoryAnnotations()
 	tab := &readerTab{key: "BIG100", title: "Big.pdf"}
-	r := newNativeReader(doc, nativeOptions{
-		Key:          tab.key,
-		Title:        tab.title,
-		Store:        ms,
-		ViewState:    ms,
-		LibraryID:    1,
-		LibraryType:  "user",
-		ToolbarExtra: func(c *ui.Context) { a.biSegment(c, tab) },
-	})
-	tab.r = r
-	t.Cleanup(tab.closeReader)
-
 	d := a.biDocFor(tab)
+	d.doc = doc
 	d.syncPage = 50
-	tt := ui.NewTester(func(c *ui.Context) { d.view(c) }, 1100, 800)
+	defer d.close()
+	tt := newV1Tester(t, d.view, 1100, 800)
 
 	start := time.Now()
 	d.setMode(biModeRead)
-	biWait(t, tt, "stage1 ready", func() bool {
+	biWait(t, a, tt, "stage1 ready", func() bool {
 		return d.flow != nil && len(d.flow.blocks()) > 0
 	})
 	firstScreen := time.Since(start)
 	firstBuilt := d.flow.builtBlocks
-	biWait(t, tt, "stage2 full doc", func() bool {
+	biWait(t, a, tt, "stage2 full doc", func() bool {
 		return d.flow != nil && len(d.blockPage) > 0 && d.blockPage[len(d.blockPage)-1] >= 90
 	})
 	fullBlocks := len(d.flow.blocks())
@@ -301,4 +304,3 @@ func TestBilingualProgressiveLargePDFAndFrame1Virtualization(t *testing.T) {
 	}
 	t.Logf("big.pdf (100p): first-screen=%v, frame1-built=%d, full-blocks=%d, full-built=%d", firstScreen, firstBuilt, fullBlocks, d.flow.builtBlocks)
 }
-

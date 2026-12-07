@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
 	"gotero/internal/langtr"
 )
@@ -108,19 +109,37 @@ type langtrState struct {
 	itemBusy map[string]bool
 	batch    trBatch
 
-	loaded    bool
-	svcChoice string
-	toChoice  string
-	inputs    map[string]*string
-	auto      bool
-	msg       string
-	msgFor    string
-	msgKind   int
-	busy      bool
-	edit      trEditState
-	pickOpen  bool
-	pickQ     string
-	pickRail  string
+	viewOnce sync.Once
+	view     *trSignals
+
+	loaded  bool
+	inputs  map[string]*ui.Signal[string]
+	msg     string
+	msgFor  string
+	msgKind int
+	busy    bool
+	edit    trEditState
+}
+
+type trSignals struct {
+	busyRev  *ui.Signal[int]
+	editOpen *ui.Signal[bool]
+	editText *ui.Signal[string]
+	editMsg  *ui.Signal[string]
+	testRev  *ui.Signal[int]
+}
+
+func (a *App) trSig() *trSignals {
+	a.langtr.viewOnce.Do(func() {
+		a.langtr.view = &trSignals{
+			busyRev:  ui.NewSignal(0),
+			editOpen: ui.NewSignal(false),
+			editText: ui.NewSignal(""),
+			editMsg:  ui.NewSignal(""),
+			testRev:  ui.NewSignal(0),
+		}
+	})
+	return a.langtr.view
 }
 
 const (
@@ -169,11 +188,7 @@ func (a *App) trKind() string {
 }
 
 func (a *App) openTranslateSettings() {
-	a.set.pane = paneTranslate
-	if a.openSettingsFn != nil {
-		a.openSettingsFn()
-	}
-	a.invalidate()
+	a.openPluginPage(builtinPluginKey("translate"))
 }
 
 func (a *App) trAIModelSel() string {
@@ -474,6 +489,7 @@ func (a *App) trMarkItemBusy(key string, busy bool) {
 		delete(a.langtr.itemBusy, key)
 	}
 	a.langtr.mu.Unlock()
+	bumpRev(a.trSig().busyRev)
 }
 
 func (a *App) trItemBusy(key string) bool {
@@ -646,7 +662,7 @@ func (a *App) trBatchStep(ctx context.Context, job trJob, done, total int, b *tr
 		return
 	}
 	a.onUI(func() {
-		if a.detail != nil && a.detail.ID == job.id {
+		if d := a.sig().detail.Peek(); d != nil && d.ID == job.id {
 			a.refreshItem(job.id)
 		}
 	})

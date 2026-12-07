@@ -36,9 +36,9 @@ func noteDragRect(orig pdfapi.Rect, from, to nreader.Point, pageW, pageH float32
 	dx, dy := to.X-from.X, to.Y-from.Y
 	w, h := orig.W(), orig.H()
 	r := pdfapi.Rect{X0: orig.X0 + dx, Y0: orig.Y0 + dy, X1: orig.X1 + dx, Y1: orig.Y1 + dy}
-	r.X0 = clampF(r.X0, 0, max(0, pageW-w))
+	r.X0 = wp3bClampF(r.X0, 0, max(0, pageW-w))
 	r.X1 = r.X0 + w
-	r.Y0 = clampF(r.Y0, 0, max(0, pageH-h))
+	r.Y0 = wp3bClampF(r.Y0, 0, max(0, pageH-h))
 	r.Y1 = r.Y0 + h
 	return r
 }
@@ -72,16 +72,17 @@ func (r *nativeReader) noteDragStart(a nreader.Annotation, pt nreader.Point) {
 
 func (r *nativeReader) noteDragMove(pt nreader.Point) {
 	d := &r.noteDrag
-	if !d.active || r.layout == nil {
+	pane := r.mainPane()
+	if !d.active || pane == nil || pane.layout == nil || d.page < 0 || d.page >= len(pane.layout.Pages) {
 		return
 	}
 	if !d.moved {
-		if math.Hypot(float64(pt.X-d.start.X), float64(pt.Y-d.start.Y)) <= float64(r.gestureSlopPt()) {
+		if math.Hypot(float64(pt.X-d.start.X), float64(pt.Y-d.start.Y)) <= float64(r.wp3bGestureSlopPt()) {
 			return
 		}
 		d.moved = true
 	}
-	box := r.layout.Pages[d.page]
+	box := pane.layout.Pages[d.page]
 	d.rect = noteDragRect(d.orig, d.start, pt, box.Points.W, box.Points.H)
 }
 
@@ -104,14 +105,17 @@ func (r *nativeReader) noteDragCommit() {
 		a.Rects = []pdfapi.Rect{d.rect}
 		a.Position = notePositionJSON(a.Position, a.Page, a.Rects, r.pageH(a.Page))
 		a.SortIndex = nreader.SortIndex(a.Page, 0, a.Rects)
-		a.DateModified = isoNow()
+		a.DateModified = wp3bIsoNow()
 		if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(*a)); err != nil {
 			r.status = "保存便签失败: " + err.Error()
+			r.wp3bBump()
 			return
 		}
 		sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
+		r.rebuildGroups()
 		r.status = "便签已移动"
 		r.annotRecord(prev)
+		r.wp3bBump()
 		return
 	}
 }

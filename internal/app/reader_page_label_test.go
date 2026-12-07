@@ -15,9 +15,9 @@ import (
 func pageLabelFixture(t *testing.T) (*nativeReader, *store.Store, *ui.Tester, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "gotero.db")
-	st := fixtureStore(t, path, 1)
+	st := rdFixtureStore(t, path, 1)
 	t.Cleanup(func() { st.Close() })
-	r := demoReaderFor(t, st, "ATT00001", 4, st)
+	r := rdDemoReaderFor(t, st, "ATT00001", 4, st)
 	t.Cleanup(r.close)
 	for i := 0; i < 4; i++ {
 		rects := []pdfapi.Rect{{X0: 72, Y0: 100, X1: 300, Y1: 112}}
@@ -39,7 +39,7 @@ func pageLabelFixture(t *testing.T) (*nativeReader, *store.Store, *ui.Tester, st
 	}
 	r.loadAnnotations()
 	r.sideOpen, r.sideTab = true, 2
-	tt := ui.NewTester(r.view, 1400, 900)
+	tt := newV1Tester(t, r.view, 1400, 900)
 	settle(tt, 6)
 	return r, st, tt, path
 }
@@ -105,6 +105,7 @@ func annotSynced(t *testing.T, st *store.Store, key string) int {
 }
 
 func TestAnnotPageLabelSingle(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt, path := pageLabelFixture(t)
 	openPageLabelPopup(t, tt, "批注 PLBL0002")
 	if r.pageLabelEdit.scope != pageLabelFrom {
@@ -137,6 +138,7 @@ func TestAnnotPageLabelSingle(t *testing.T) {
 }
 
 func TestAnnotPageLabelFromPage(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt, _ := pageLabelFixture(t)
 	openPageLabelPopup(t, tt, "批注 PLBL0002")
 	r.pageLabelEdit.label = "20"
@@ -156,9 +158,11 @@ func TestAnnotPageLabelFromPage(t *testing.T) {
 }
 
 func TestAnnotPageLabelNonNumeric(t *testing.T) {
+	needsAnnotCore(t)
 	r, st, tt, _ := pageLabelFixture(t)
 	openPageLabelPopup(t, tt, "批注 PLBL0002")
 	r.pageLabelEdit.label = "iv"
+	r.changed()
 	settle(tt, 3)
 	if r.pageLabelEdit.scope != pageLabelSingle {
 		t.Fatalf("non-numeric scope = %q", r.pageLabelEdit.scope)

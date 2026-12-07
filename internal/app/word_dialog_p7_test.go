@@ -3,28 +3,25 @@ package app
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
 	"gotero/internal/wordint"
 )
 
 func testWordCiteSample(a *App) *wordCiteDialog {
-	return &wordCiteDialog{
-		a: a,
-		items: []wordint.CitationDialogItem{
-			{ItemID: 1, Creators: "Vaswani 等", Year: "2017", Locator: "3", Label: "page", Title: "Attention Is All You Need"},
-		},
-		active: 0,
-		rows: []wordCiteRow{
-			{id: 1, title: "Attention Is All You Need", creators: "Vaswani 等", year: "2017", container: "NeurIPS"},
-			{id: 2, title: "Large Language Models are Zero-Shot Reasoners", creators: "Kojima 等", year: "2022", container: "NeurIPS"},
-			{id: 3, title: "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", creators: "Lewis 等", year: "2020", container: "NeurIPS"},
-		},
-		sel:  0,
-		done: make(chan wordCiteResult, 1),
-	}
+	d := newWordCiteDialog(a, []wordint.CitationDialogItem{
+		{ItemID: 1, Creators: "Vaswani 等", Year: "2017", Locator: "3", Label: "page", Title: "Attention Is All You Need"},
+	})
+	d.setRows([]wordCiteRow{
+		{id: 1, title: "Attention Is All You Need", creators: "Vaswani 等", year: "2017", container: "NeurIPS"},
+		{id: 2, title: "Large Language Models are Zero-Shot Reasoners", creators: "Kojima 等", year: "2022", container: "NeurIPS"},
+		{id: 3, title: "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", creators: "Lewis 等", year: "2020", container: "NeurIPS"},
+	})
+	return d
 }
 
 func testWordPrefsSample(t *testing.T, a *App) *wordPrefsDialog {
@@ -34,32 +31,25 @@ func testWordPrefsSample(t *testing.T, a *App) *wordPrefsDialog {
 	}
 	a.loadStyles()
 	styles := a.wordPrefsStyles(context.Background())
-	sel := 0
-	for i, s := range styles {
-		if s.class == "note" {
-			sel = i
+	id := ""
+	for _, st := range styles {
+		if st.class == "note" {
+			id = st.id
 			break
 		}
 	}
-	return &wordPrefsDialog{
-		a:           a,
-		prefs:       wordint.DocPrefs{FieldType: wordint.FieldTypeField},
-		styles:      styles,
-		sel:         sel,
-		locale:      "zh-CN",
-		localeShown: bibLocaleLabel("zh-CN"),
-		noteType:    wordint.NoteFootnote,
-		auto:        true,
-		done:        make(chan wordPrefsResult, 1),
+	if id == "" {
+		t.Fatal("no note style bundled")
 	}
+	return newWordPrefsDialog(a, wordint.DocPrefs{FieldType: wordint.FieldTypeField, NoteType: wordint.NoteFootnote}, styles, id, "zh-CN", false)
 }
 
 func testWordBibSample(a *App) *wordBibDialog {
-	entries := []wordint.BibEditEntry{
+	return newWordBibDialog(a, []wordint.BibEditEntry{
 		{
 			ID:     "1",
 			Text:   "Vaswani A, Shazeer N, 等. Attention is all you need[C]. 2017.",
-			Custom: "Vaswani A, Shazeer N, 等. Attention is all you need[C]. 2017.",
+			Custom: "Vaswani A, Shazeer N, 等. Attention is all you need[C]. 2017 (edited).",
 		},
 		{
 			ID:   "2",
@@ -74,23 +64,15 @@ func testWordBibSample(a *App) *wordBibDialog {
 			ID:   "4",
 			Text: "刘. 数字人文视野下的古籍整理[J]. 2021.",
 		},
-	}
-	plain := make([]string, len(entries))
-	for i, e := range entries {
-		plain[i] = WordDlgStripRTF(e.Text)
-	}
-	// Make entry 0 distinct custom text so custom(0) is true and matches screenshot.
-	entries[0].Custom = "Vaswani A, Shazeer N, 等. Attention is all you need[C]. 2017 (edited)."
-	d := &wordBibDialog{
-		a:       a,
-		entries: entries,
-		plain:   plain,
-		sel:     0,
-		loaded:  0,
-		done:    make(chan wordBibResult, 1),
-	}
-	d.text = d.display(0)
-	return d
+	})
+}
+
+func wordDlgThemeView(a *App, view func(), seen **ui.Theme) func() {
+	return a.wordDlgRoot(func() {
+		c := ui.Current()
+		ui.Watch(func() bool { return c.Theme().Dark }, func(bool, bool) { *seen = c.Theme() })
+		view()
+	})
 }
 
 func TestWordCiteDialogP7UI(t *testing.T) {
@@ -98,13 +80,10 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 	d := testWordCiteSample(a)
 
 	var seenTheme *ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) {
-		d.view(c)
-		seenTheme = c.Theme()
-	}, 640, 400)
+	tt := newV1Tester(t, wordDlgThemeView(a, d.view, &seenTheme), 640, 400)
 	tt.Frame()
 
-	if seenTheme == nil || seenTheme.Accent != ui.Hex("#1d3557") {
+	if seenTheme == nil || seenTheme.Accent != s.Hex("#1d3557") {
 		t.Fatalf("expected styledTheme accent #1d3557, got %+v", seenTheme)
 	}
 	for _, want := range []string{
@@ -122,6 +101,20 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 		}
 	}
 
+	// Clicking a result row keeps the keyboard focus on the search field.
+	if err := tt.Click("Large Language Models are Zero-Shot Reasoners"); err != nil {
+		t.Fatalf("click row: %v", err)
+	}
+	tt.Frame()
+	if d.sel.Peek() != 2 {
+		t.Fatalf("sel = %d, want 2", d.sel.Peek())
+	}
+	tt.Type("zz")
+	tt.Frame()
+	if d.input.Peek() != "zz" {
+		t.Fatalf("input = %q, focus left the search field", d.input.Peek())
+	}
+
 	// Clicking citation bubble opens locator popover.
 	if err := tt.Click("Vaswani 等, 2017, p. 3"); err != nil {
 		t.Fatalf("click bubble: %v", err)
@@ -132,12 +125,12 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 			t.Fatalf("missing bubble popover text %q: %v", want, tt.Texts())
 		}
 	}
-	d.editing = false
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 
 	// No-results empty state.
-	d.rows = nil
-	d.sel = -1
-	d.input = "diffusion 2030"
+	d.input.Set("diffusion 2030")
+	d.setRows(nil)
 	tt.Frame()
 	for _, want := range []string{"文库里没有「diffusion 2030」", "换个词试试。"} {
 		if !tt.HasText(want) {
@@ -146,10 +139,9 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 	}
 
 	// Dark mode theme check.
-	d = testWordCiteSample(a)
 	tt.SetDark(true)
 	tt.Frame()
-	if seenTheme == nil || !seenTheme.Dark || seenTheme.Accent != ui.Hex("#9db8dc") {
+	if seenTheme == nil || !seenTheme.Dark || seenTheme.Accent != s.Hex("#9db8dc") {
 		t.Fatalf("expected dark styledTheme accent #9db8dc, got %+v", seenTheme)
 	}
 }
@@ -159,13 +151,10 @@ func TestWordPrefsDialogP7UI(t *testing.T) {
 	d := testWordPrefsSample(t, a)
 
 	var seenTheme *ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) {
-		d.view(c)
-		seenTheme = c.Theme()
-	}, 520, 520)
+	tt := newV1Tester(t, wordDlgThemeView(a, d.view, &seenTheme), 520, 520)
 	tt.Frame()
 
-	if seenTheme == nil || seenTheme.Accent != ui.Hex("#1d3557") {
+	if seenTheme == nil || seenTheme.Accent != s.Hex("#1d3557") {
 		t.Fatalf("expected styledTheme accent #1d3557, got %+v", seenTheme)
 	}
 	for _, want := range []string{
@@ -225,13 +214,10 @@ func TestWordBibDialogP7UI(t *testing.T) {
 	d := testWordBibSample(a)
 
 	var seenTheme *ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) {
-		d.view(c)
-		seenTheme = c.Theme()
-	}, 680, 460)
+	tt := newV1Tester(t, wordDlgThemeView(a, d.view, &seenTheme), 680, 460)
 	tt.Frame()
 
-	if seenTheme == nil || seenTheme.Accent != ui.Hex("#1d3557") {
+	if seenTheme == nil || seenTheme.Accent != s.Hex("#1d3557") {
 		t.Fatalf("expected styledTheme accent #1d3557, got %+v", seenTheme)
 	}
 	for _, want := range []string{
@@ -289,61 +275,37 @@ func TestWordDialogsP7EnUSNoHan(t *testing.T) {
 	}
 
 	// Cite dialog (use English sample data).
-	cite := &wordCiteDialog{
-		a: a,
-		items: []wordint.CitationDialogItem{
-			{ItemID: 1, Creators: "Vaswani et al.", Year: "2017", Locator: "3", Label: "page", Title: "Attention Is All You Need"},
-		},
-		active: 0,
-		rows: []wordCiteRow{
-			{id: 1, title: "Attention Is All You Need", creators: "Vaswani et al.", year: "2017", container: "NeurIPS"},
-		},
-		sel:  0,
-		done: make(chan wordCiteResult, 1),
-	}
-	ttCite := ui.NewTester(cite.view, 640, 400)
+	cite := newWordCiteDialog(a, []wordint.CitationDialogItem{
+		{ItemID: 1, Creators: "Vaswani et al.", Year: "2017", Locator: "3", Label: "page", Title: "Attention Is All You Need"},
+	})
+	cite.setRows([]wordCiteRow{
+		{id: 1, title: "Attention Is All You Need", creators: "Vaswani et al.", year: "2017", container: "NeurIPS"},
+	})
+	ttCite := newV1Tester(t, a.wordDlgRoot(cite.view), 640, 400)
 	ttCite.Frame()
 	assertNoHan("cite", ttCite.Texts())
 
 	// Cite no-results state.
-	cite.rows = nil
-	cite.input = "diffusion 2030"
+	cite.input.Set("diffusion 2030")
+	cite.setRows(nil)
 	ttCite.Frame()
 	assertNoHan("cite-empty", ttCite.Texts())
 
 	// Prefs dialog (use English sample styles & en-US locale to test UI chrome).
-	prefs := &wordPrefsDialog{
-		a:     a,
-		prefs: wordint.DocPrefs{FieldType: wordint.FieldTypeField},
-		styles: []wordPrefsStyle{
-			{id: "apa", title: "American Psychological Association 7th edition", class: "in-text"},
-			{id: "chicago-notes", title: "Chicago Manual of Style 18th edition (notes and bibliography)", class: "note"},
-		},
-		sel:         1,
-		locale:      "en-US",
-		localeShown: bibLocaleLabel("en-US"),
-		noteType:    wordint.NoteFootnote,
-		auto:        true,
-		done:        make(chan wordPrefsResult, 1),
-	}
-	ttPrefs := ui.NewTester(prefs.view, 520, 520)
+	prefs := newWordPrefsDialog(a, wordint.DocPrefs{FieldType: wordint.FieldTypeField, NoteType: wordint.NoteFootnote}, []wordPrefsStyle{
+		{id: "apa", title: "American Psychological Association 7th edition", class: "in-text"},
+		{id: "chicago-notes", title: "Chicago Manual of Style 18th edition (notes and bibliography)", class: "note"},
+	}, "chicago-notes", "en-US", false)
+	ttPrefs := newV1Tester(t, a.wordDlgRoot(prefs.view), 520, 520)
 	ttPrefs.Frame()
 	assertNoHan("prefs", ttPrefs.Texts())
 
 	// Bib dialog (use English sample data).
-	bib := &wordBibDialog{
-		a: a,
-		entries: []wordint.BibEditEntry{
-			{ID: "1", Text: "Vaswani A. Attention is all you need. 2017.", Custom: "Vaswani A. Edited. 2017."},
-			{ID: "2", Text: "Lewis P. Retrieval-augmented generation. 2020.", Omitted: true},
-		},
-		plain:  []string{"Vaswani A. Attention is all you need. 2017.", "Lewis P. Retrieval-augmented generation. 2020."},
-		sel:    0,
-		loaded: 0,
-		done:   make(chan wordBibResult, 1),
-	}
-	bib.text = bib.display(0)
-	ttBib := ui.NewTester(bib.view, 680, 460)
+	bib := newWordBibDialog(a, []wordint.BibEditEntry{
+		{ID: "1", Text: "Vaswani A. Attention is all you need. 2017.", Custom: "Vaswani A. Edited. 2017."},
+		{ID: "2", Text: "Lewis P. Retrieval-augmented generation. 2020.", Omitted: true},
+	})
+	ttBib := newV1Tester(t, a.wordDlgRoot(bib.view), 680, 460)
 	ttBib.Frame()
 	assertNoHan("bib", ttBib.Texts())
 }
@@ -351,7 +313,7 @@ func TestWordDialogsP7EnUSNoHan(t *testing.T) {
 func TestWordPluginVisibleInCiteSettings(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneCite
-	tt := ui.NewTester(a.settingsView, 920, 760)
+	tt := newV1Tester(t, a.settingsView, 920, 760)
 	tt.Frame()
 	for _, want := range []string{"文字处理软件", "Microsoft Word 插件"} {
 		if !tt.HasText(want) {
@@ -364,43 +326,27 @@ func TestP7WP6Screenshots(t *testing.T) {
 	if os.Getenv("GOTERO_P7_WP6_SHOTS") == "" {
 		t.Skip("set GOTERO_P7_WP6_SHOTS=1 to write PRD-0007 WP-6 verification screenshots")
 	}
-	outDir := uxShotsOutDir(t)
+	outDir := filepath.Join("..", "..", "screenshots")
 	a := prefsTestApp(t)
+	open := func(view func(), w, h float32) *ui.Tester {
+		tt := newV1Tester(t, a.wordDlgRoot(view), w, h)
+		tt.SetScale(2)
+		return tt
+	}
+	shots := func(tt *ui.Tester, name string) {
+		st2cShot(t, tt, outDir, name+"-light.png")
+		tt.SetDark(true)
+		st2cShot(t, tt, outDir, name+"-dark.png")
+		tt.SetDark(false)
+	}
 
-	// 1. Insert Citation (light, empty, dark)
 	cite := testWordCiteSample(a)
-	ttCite := uxNewTester(cite.view, 640, 400)
-	settle(ttCite, 2)
-	uxWriteShot(t, ttCite, outDir, "wp6-cite-light.png")
+	ttCite := open(cite.view, 640, 400)
+	shots(ttCite, "wp6-cite")
+	cite.input.Set("diffusion 2030")
+	cite.setRows(nil)
+	st2cShot(t, ttCite, outDir, "wp6-cite-empty-light.png")
 
-	ttCite.SetDark(true)
-	settle(ttCite, 2)
-	uxWriteShot(t, ttCite, outDir, "wp6-cite-dark.png")
-
-	ttCite.SetDark(false)
-	cite.rows = nil
-	cite.sel = -1
-	cite.input = "diffusion 2030"
-	settle(ttCite, 2)
-	uxWriteShot(t, ttCite, outDir, "wp6-cite-empty-light.png")
-
-	// 2. Document Preferences (light, dark)
-	prefs := testWordPrefsSample(t, a)
-	ttPrefs := uxNewTester(prefs.view, 520, 520)
-	settle(ttPrefs, 2)
-	uxWriteShot(t, ttPrefs, outDir, "wp6-wprefs-light.png")
-
-	ttPrefs.SetDark(true)
-	settle(ttPrefs, 2)
-	uxWriteShot(t, ttPrefs, outDir, "wp6-wprefs-dark.png")
-
-	// 3. Edit Bibliography (light, dark)
-	bib := testWordBibSample(a)
-	ttBib := uxNewTester(bib.view, 680, 460)
-	settle(ttBib, 2)
-	uxWriteShot(t, ttBib, outDir, "wp6-wbib-light.png")
-
-	ttBib.SetDark(true)
-	settle(ttBib, 2)
-	uxWriteShot(t, ttBib, outDir, "wp6-wbib-dark.png")
+	shots(open(testWordPrefsSample(t, a).view, 520, 520), "wp6-wprefs")
+	shots(open(testWordBibSample(a).view, 680, 460), "wp6-wbib")
 }

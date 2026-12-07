@@ -5,11 +5,12 @@ import (
 	"bytes"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo"
 	"gotero/internal/extbundle"
 	"gotero/internal/platform"
 )
@@ -33,13 +34,14 @@ func testExtZip(t *testing.T, manifest string) []byte {
 
 func TestCaptureExtPaneShowsInstallWizardButtonAndToolsMenuEntry(t *testing.T) {
 	a := testApp(t)
-	pane := ui.NewTester(a.captureExtPane, 720, 520)
+	pane := newV1Tester(t, captureTestPane(a), 720, 520)
 	pane.Frame()
 	if !strings.Contains(strings.Join(pane.Texts(), " "), "安装到浏览器…") {
 		t.Fatalf("captureExtPane missing install wizard button: %v", pane.Texts())
 	}
 
-	if menuItemByLabel(a.toolsMenuItems(), "安装浏览器扩展…") == nil {
+	items := a.toolsMenuItems()
+	if !slices.ContainsFunc(items, func(it *mygo.MenuItem) bool { return it.Label == "安装浏览器扩展…" }) {
 		t.Fatal("toolsMenuItems missing 安装浏览器扩展…")
 	}
 }
@@ -62,7 +64,7 @@ func TestCaptureInstallWizardChromiumRevealAndLivePairing(t *testing.T) {
 	var revealed []string
 	a.set.revealPath = func(p string) { revealed = append(revealed, p) }
 
-	wiz := ui.NewTester(a.captureInstallWizardView, 560, 540)
+	wiz := newV1Tester(t, a.wordDlgRoot(a.captureInstallWizardView), 560, 540)
 	wiz.Frame()
 	joined := strings.Join(wiz.Texts(), " ")
 	for _, want := range []string{
@@ -87,10 +89,16 @@ func TestCaptureInstallWizardChromiumRevealAndLivePairing(t *testing.T) {
 	}
 
 	// Switch to Edge -> edge://extensions & 开发人员模式.
-	st.mu.Lock()
-	st.installBrowser = installBrowserEdge
-	st.mu.Unlock()
+	if err := wiz.Click("Edge"); err != nil {
+		t.Fatal(err)
+	}
 	wiz.Frame()
+	st.mu.Lock()
+	picked := st.installBrowser
+	st.mu.Unlock()
+	if picked != installBrowserEdge {
+		t.Fatalf("installBrowser = %d, want Edge", picked)
+	}
 	edgeText := strings.Join(wiz.Texts(), " ")
 	if !strings.Contains(edgeText, "edge://extensions") || !strings.Contains(edgeText, "开发人员模式") {
 		t.Fatalf("Edge wizard missing expected text: %v", wiz.Texts())
@@ -132,7 +140,7 @@ func TestCaptureInstallWizardFirefoxUnsignedAndSignedXPI(t *testing.T) {
 	var revealed []string
 	a.set.revealPath = func(p string) { revealed = append(revealed, p) }
 
-	wiz := ui.NewTester(a.captureInstallWizardView, 560, 560)
+	wiz := newV1Tester(t, a.wordDlgRoot(a.captureInstallWizardView), 560, 560)
 	wiz.Frame()
 	unsignedText := strings.Join(wiz.Texts(), " ")
 	if !strings.Contains(unsignedText, "about:debugging#/runtime/this-firefox") || !strings.Contains(unsignedText, "firefox/manifest.json") {
@@ -157,6 +165,7 @@ func TestCaptureInstallWizardFirefoxUnsignedAndSignedXPI(t *testing.T) {
 	}
 	st.mu.Unlock()
 	revealed = nil
+	a.captureChanged()
 	wiz.Frame()
 	signedText := strings.Join(wiz.Texts(), " ")
 	if !strings.Contains(signedText, "gotero-capture.xpi") || strings.Contains(signedText, "about:debugging") {

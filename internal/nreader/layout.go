@@ -303,14 +303,14 @@ func (l *Layout) rowBottom(row rowSpan) float32 {
 }
 
 func (l *Layout) PageAt(y float32) int {
-	if len(l.Pages) == 0 {
+	if len(l.Pages) == 0 || len(l.rows) == 0 {
 		return 0
 	}
 	return l.rows[l.rowAt(y)].first
 }
 
 func (l *Layout) PageAtPoint(x, y float32) int {
-	if len(l.Pages) == 0 {
+	if len(l.Pages) == 0 || len(l.rows) == 0 {
 		return 0
 	}
 	row := l.rows[l.rowAt(y)]

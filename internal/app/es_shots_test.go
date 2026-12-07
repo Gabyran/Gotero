@@ -51,7 +51,7 @@ func TestESScreenshots(t *testing.T) {
 		t.Skip("set GOTERO_ES_SHOTS=1 to write screenshots")
 	}
 	f, root, _, _, d := graphFixture(t)
-	f.a.st.SetTags(d, []string{"historia", "memoria"})
+	_ = f.a.st.SetTags(d, []string{"historia", "memoria"})
 	f.click("Arco de la niebla")
 	f.tt.Frame()
 	esShot(t, f.tt, "es-quick-actions.png")
@@ -70,7 +70,7 @@ func TestESScreenshots(t *testing.T) {
 	f.a.set.pane = paneAppearance
 	f.a.set.accent = "#0d9488"
 	f.a.set.accentOwn = true
-	st := ui.NewTester(f.a.settingsView, 760, 560)
+	st := newV1Tester(t, f.a.settingsView, 760, 560)
 	esShot(t, st, "es-settings-appearance.png")
 
 	f.a.set.pane = paneMenus

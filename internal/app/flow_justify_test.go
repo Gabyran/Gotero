@@ -64,7 +64,7 @@ func flowJustifyReader(t *testing.T, body string, on bool) (*flowReader, *ui.Tes
 		store.prefs[prefFlowJustify] = "0"
 	}
 	r := flowReaderOpts(t, buildFlowEPUB(t, []flowTestChapter{{title: "Uno", body: body}}), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	return r, tt
 }
@@ -138,7 +138,7 @@ func TestFlowJustifyKeepsSelection(t *testing.T) {
 			store.prefs[prefFlowJustify] = "0"
 		}
 		r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-		tt := ui.NewTester(r.view, 1000, 700)
+		tt := newV1Tester(t, r.view, 1000, 700)
 		flowSettle(tt, 10)
 		dragAcross(tt, r.rowRects[2], r.rowRects[3], 0.01, 0.3, 0.35, 0.5)
 		flowSettle(tt, 3)
@@ -170,6 +170,10 @@ func TestFlowJustifyAppearanceToggle(t *testing.T) {
 	if got := r.pref(prefFlowJustify, ""); got != "0" {
 		t.Fatalf("pref = %q", got)
 	}
+	if err := tt.Click("外观"); err != nil {
+		t.Fatal(err)
+	}
+	flowSettle(tt, 4)
 	row = r.rowRects[2]
 	after := flowBands(tt, row)
 	if len(after) < 2 || len(before) < 2 {
@@ -188,6 +192,10 @@ func TestFlowJustifyAppearanceToggle(t *testing.T) {
 	if !narrowed {
 		t.Fatalf("no wrapped line narrowed after disabling justify: after=%+v before=%+v", after, before)
 	}
+	if err := tt.Click("外观"); err != nil {
+		t.Fatal(err)
+	}
+	flowSettle(tt, 3)
 	if err := tt.Click("两端对齐"); err != nil {
 		t.Fatal(err)
 	}
@@ -200,17 +208,17 @@ func TestFlowJustifyAppearanceToggle(t *testing.T) {
 func TestFlowToolCommitsOnRelease(t *testing.T) {
 	store := newFlowTestStore()
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", store, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	if err := tt.Click("下划线"); err != nil {
 		t.Fatal(err)
 	}
 	flowSettle(tt, 2)
 	row := r.rowRects[2]
-	tt.Press(row.X+row.W*0.05, row.Y+row.H*0.4)
-	tt.Move(row.X+row.W*0.6, row.Y+row.H*0.5)
+	tt.Press(ui.Point{X: row.X + row.W*0.05, Y: row.Y + row.H*0.4}, 0)
+	tt.MoveTo(ui.Point{X: row.X + row.W*0.6, Y: row.Y + row.H*0.5})
 	flowSettle(tt, 2)
-	tt.Release(row.X+row.W*0.6, row.Y+row.H*0.5)
+	tt.Release(ui.Point{X: row.X + row.W*0.6, Y: row.Y + row.H*0.5})
 	flowSettle(tt, 3)
 	list, _ := store.annots.Annotations(context.Background(), "ATTFLOW1")
 	if len(list) != 1 || list[0].Data.AnnotationType != "underline" {
@@ -223,16 +231,16 @@ func TestFlowToolCommitsOnRelease(t *testing.T) {
 
 func TestFlowSelectionBarShowsAfterRelease(t *testing.T) {
 	r := flowReaderOpts(t, twoParagraphEPUB(t), "application/epub+zip", nil, nil)
-	tt := ui.NewTester(r.view, 1000, 700)
+	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 	row := r.rowRects[2]
-	tt.Press(row.X+row.W*0.05, row.Y+row.H*0.4)
-	tt.Move(row.X+row.W*0.5, row.Y+row.H*0.5)
+	tt.Press(ui.Point{X: row.X + row.W*0.05, Y: row.Y + row.H*0.4}, 0)
+	tt.MoveTo(ui.Point{X: row.X + row.W*0.5, Y: row.Y + row.H*0.5})
 	flowSettle(tt, 3)
 	if tt.HasText("加笔记") {
 		t.Fatal("selection bar showed while dragging")
 	}
-	tt.Release(row.X+row.W*0.5, row.Y+row.H*0.5)
+	tt.Release(ui.Point{X: row.X + row.W*0.5, Y: row.Y + row.H*0.5})
 	flowSettle(tt, 3)
 	if !r.hasSelection() {
 		t.Fatal("no selection after release")
@@ -248,13 +256,13 @@ func TestFlowTableLinkClicks(t *testing.T) {
 	r := flowReaderOpts(t, data, "application/epub+zip", nil, func(o *flowOptions) {
 		o.OpenURL = func(u string) { opened = append(opened, u) }
 	})
-	tt := ui.NewTester(r.view, 1000, 800)
+	tt := newV1Tester(t, r.view, 1000, 800)
 	flowSettle(tt, 10)
 	row := r.rowRects[2]
 	if row.W <= 0 {
 		t.Fatalf("no table row: %+v", r.rowRects)
 	}
-	tt.ClickAt(row.X+30, row.Y+row.H/2)
+	tt.ClickAt(ui.Point{X: row.X + 30, Y: row.Y + row.H/2})
 	flowSettle(tt, 3)
 	if len(opened) != 1 || opened[0] != "https://example.com/x" {
 		t.Fatalf("links opened = %v", opened)

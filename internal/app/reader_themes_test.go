@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/reader"
 )
@@ -37,7 +38,7 @@ func customThemeReader(t *testing.T, st *customThemeState) (*nativeReader, *ui.T
 	})
 	r.dispose = done
 	t.Cleanup(r.close)
-	tt := ui.NewTester(r.view, 1240, 900)
+	tt := newV1Tester(t, r.view, 1240, 900)
 	settle(tt, 10)
 	return r, tt
 }
@@ -69,8 +70,9 @@ func TestReaderCustomThemeAdd(t *testing.T) {
 		t.Fatalf("theme editor fields missing: %v", tt.Texts())
 	}
 	tt.Type("夜间蓝")
-	r.themes.bg = ui.Hex("#101820")
-	r.themes.fg = ui.Hex("#E0E8F0")
+	r.themes.bg = s.Hex("#101820")
+	r.themes.fg = s.Hex("#E0E8F0")
+	r.changed()
 	settle(tt, 2)
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -136,7 +138,8 @@ func TestReaderCustomThemeEditAndDelete(t *testing.T) {
 	if r.themes.id != "custom1" || r.themes.label != "我的主题" {
 		t.Fatalf("editor = %q %q", r.themes.id, r.themes.label)
 	}
-	r.themes.fg = ui.Hex("#FFFFFF")
+	r.themes.fg = s.Hex("#FFFFFF")
+	r.changed()
 	settle(tt, 2)
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)

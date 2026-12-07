@@ -130,7 +130,7 @@ func TestTranslateCardsWithoutTerms(t *testing.T) {
 func TestSettingsTermsPane(t *testing.T) {
 	a := testApp(t)
 	a.set.pane = paneTerms
-	tt := ui.NewTester(a.settingsView, 900, 900)
+	tt := newV1Tester(t, a.settingsView, 900, 900)
 	tt.Frame()
 	if !tt.HasText("术语库") || !tt.HasText("还没有术语") || !tt.HasText("从 CSV 导入…") {
 		t.Fatalf("术语库页面不对：%v", tt.Texts())
@@ -188,7 +188,7 @@ func TestSettingsTermsPane(t *testing.T) {
 func TestSettingsTermsIgnoreAccentAndDelete(t *testing.T) {
 	a := termTestApp(t)
 	a.set.pane = paneTerms
-	tt := ui.NewTester(a.settingsView, 900, 900)
+	tt := newV1Tester(t, a.settingsView, 900, 900)
 	tt.Frame()
 	if err := tt.Click("匹配时忽略重音符号"); err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestSettingsTermsMarginaliaLayout(t *testing.T) {
 	{
 		a := testApp(t)
 		a.set.pane = paneTerms
-		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt := newV1Tester(t, a.settingsView, 760, 560)
 		tt.Frame()
 		for _, want := range []string{"术语库", "还没有术语", "添加第一条", "从 CSV 导入…", "匹配选项", "匹配时忽略重音符号"} {
 			if !tt.HasText(want) {
@@ -239,7 +239,7 @@ func TestSettingsTermsMarginaliaLayout(t *testing.T) {
 	{
 		a := termTestApp(t)
 		a.set.pane = paneTerms
-		tt := ui.NewTester(a.settingsView, 760, 900)
+		tt := newV1Tester(t, a.settingsView, 760, 900)
 		tt.Frame()
 		for _, want := range []string{"术语库", "术语列表", "原文", "译法", "语言", "备注", "匹配选项", "匹配时忽略重音符号"} {
 			if !tt.HasText(want) {
@@ -260,7 +260,7 @@ func TestSettingsTermsMarginaliaLayout(t *testing.T) {
 		i18n.SetLocale(i18n.EnUS)
 		a := termTestApp(t)
 		a.set.pane = paneTerms
-		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt := newV1Tester(t, a.settingsView, 760, 560)
 		tt.Frame()
 		for _, want := range []string{"Glossary", "Terms", "Original", "Translation", "Language", "Note", "Matching", "Ignore diacritics when matching"} {
 			if !tt.HasText(want) {
@@ -283,9 +283,9 @@ func TestTermsWP9Screenshots(t *testing.T) {
 	{
 		a := testApp(t)
 		a.set.pane = paneTerms
-		tt := ui.NewTester(a.settingsView, 760, 560)
+		tt := newV1Tester(t, a.settingsView, 760, 560)
 		tt.Frame()
-		writeShot(t, tt, filepath.Join(dir, "wp9-terms-empty-light.png"))
+		wp2bWriteShot(t, tt, filepath.Join(dir, "wp9-terms-empty-light.png"))
 	}
 
 	// Populated state (light + dark), matching board examples.
@@ -311,21 +311,21 @@ func TestTermsWP9Screenshots(t *testing.T) {
 			}
 		}
 		a.reloadTerms()
-		a.terms.editID = thirdID
+		a.termSig().editID.Set(thirdID)
 		a.set.pane = paneTerms
 		return a
 	}
 
 	aLight := seed(t)
-	ttLight := ui.NewTester(aLight.settingsView, 760, 560)
+	ttLight := newV1Tester(t, aLight.settingsView, 760, 560)
 	ttLight.Frame()
-	writeShot(t, ttLight, filepath.Join(dir, "wp9-terms-light.png"))
+	wp2bWriteShot(t, ttLight, filepath.Join(dir, "wp9-terms-light.png"))
 
 	aDark := seed(t)
-	ttDark := ui.NewTester(aDark.settingsView, 760, 560)
+	ttDark := newV1Tester(t, aDark.settingsView, 760, 560)
 	ttDark.SetDark(true)
 	ttDark.Frame()
-	writeShot(t, ttDark, filepath.Join(dir, "wp9-terms-dark.png"))
+	wp2bWriteShot(t, ttDark, filepath.Join(dir, "wp9-terms-dark.png"))
 }
 
 func TestTermsImportExport(t *testing.T) {
@@ -337,9 +337,9 @@ func TestTermsImportExport(t *testing.T) {
 	a.imp.openDlg = func(o mygo.OpenDialogOptions) ([]string, error) { return []string{src}, nil }
 	a.termImportCSV()
 	a.imp.wg.Wait()
-	trFlushUI(a)
-	if a.terms.msg != "已导入 1 条术语" {
-		t.Fatalf("导入提示 %q", a.terms.msg)
+	drainV1UI(a)
+	if a.termSig().msg.Peek() != "已导入 1 条术语" {
+		t.Fatalf("导入提示 %q", a.termSig().msg.Peek())
 	}
 	terms, _ := a.st.Terms()
 	if len(terms) != 1 || terms[0].Src != "coronel" {
