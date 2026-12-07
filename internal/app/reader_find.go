@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
+	"gotero/internal/nreader"
+	"gotero/internal/pdfapi"
 )
 
 type readerFindState struct {
@@ -75,6 +77,52 @@ func (r *nativeReader) pageHits(page int) []int {
 		out = append(out, i)
 	}
 	return out
+}
+
+func hitBounds(rects []pdfapi.Rect) (pdfapi.Rect, bool) {
+	if len(rects) == 0 {
+		return pdfapi.Rect{}, false
+	}
+	b := rects[0]
+	for _, rr := range rects[1:] {
+		b = b.Union(rr)
+	}
+	return b, true
+}
+
+func (r *nativeReader) scrollToHit(h nreader.Hit) {
+	if r.layout == nil || h.Page < 0 || h.Page >= len(r.layout.Pages) {
+		return
+	}
+	rr, ok := hitBounds(h.Rects)
+	if !ok {
+		r.jumpTo(h.Page)
+		r.clampScroll()
+		return
+	}
+	box := r.layout.Pages[h.Page]
+	dr := r.layout.DisplayRect(box, rr)
+	first := r.layout.DisplayRect(box, h.Rects[0])
+	cx := box.X + dr.X0 + dr.W()/2
+	cy := box.Y + dr.Y0 + dr.H()/2
+	if r.viewW > 0 && dr.W() > r.viewW {
+		cx = box.X + first.X0 + first.W()/2
+	}
+	if r.viewH > 0 && dr.H() > r.viewH {
+		cy = box.Y + first.Y0 + first.H()/2
+	}
+	r.scroll = cy - r.viewH/2
+	r.scrollX = cx - r.viewW/2
+	r.clampScroll()
+}
+
+func (r *nativeReader) jumpToHit(h nreader.Hit) {
+	if r.layout == nil || r.pages == 0 || h.Page < 0 || h.Page >= r.pages || h.Page >= len(r.layout.Pages) {
+		return
+	}
+	r.recordPosition()
+	r.scrollToHit(h)
+	r.recordPosition()
 }
 
 func (r *nativeReader) findBar(c *ui.Context) {
