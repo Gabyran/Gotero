@@ -1,7 +1,7 @@
 ---
 id: PRD-0011
 title: MyGo 1.0（保留式 Signal UI 引擎）全仓分波次迁移
-status: ready
+status: in_progress
 date: 2026-12-07
 adrs:
   - ADR-0001

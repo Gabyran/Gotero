@@ -5,7 +5,7 @@
       "id": "WP-1",
       "title": "切库建基线：go.mod 升 MyGo 1.0、非 app 包与 app 核心底座迁移、分模块 mygo_v0_pending 隔离与独立存根",
       "wave": 1,
-      "status": "in_progress",
+      "status": "done",
       "owner_role": "Opus5.5",
       "allowed_paths": [
         "go.mod",
@@ -49,12 +49,13 @@
       "id": "WP-2a",
       "title": "主窗口核心：view_main、文库表格/列渲染、左栏导航树、工具栏、搜索栏、主菜单栏与合并视图",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Opus5.5",
       "depends_on": [
         "WP-1"
       ],
       "allowed_paths": [
+        "internal/app/app_test.go",
         "internal/app/cells_v2_test.go",
         "internal/app/columns.go",
         "internal/app/columns_es.go",
@@ -106,6 +107,7 @@
         "internal/app/subsort.go",
         "internal/app/subsort_test.go",
         "internal/app/trash_auto.go",
+        "internal/app/v1_stub_wp2a.go",
         "internal/app/view_layout.go",
         "internal/app/view_layout_test.go",
         "internal/app/view_links.go",
@@ -115,8 +117,7 @@
         "internal/app/view_online.go",
         "internal/app/view_split_prefs_test.go",
         "internal/app/window_menu.go",
-        "internal/app/window_menu_test.go",
-        "internal/app/v1_stub_wp2a.go"
+        "internal/app/window_menu_test.go"
       ],
       "existing_refs": [
         "internal/app/view_main.go",
@@ -145,7 +146,7 @@
       "id": "WP-2b",
       "title": "右侧详情栏与条目操作：view_detail、字段编辑/补全、附件/标签/反链/预览面板与快捷菜单",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -255,7 +256,7 @@
       "id": "WP-2c",
       "title": "核心设置窗与通用页：settings 窗口、数据目录/快捷键/MCP/阅读器/样式/内置插件页",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -263,6 +264,8 @@
       "allowed_paths": [
         "internal/app/builtin_plugins.go",
         "internal/app/builtin_plugins_test.go",
+        "internal/app/firstrun_test.go",
+        "internal/app/motion_hover_test.go",
         "internal/app/plugin_pages.go",
         "internal/app/settings.go",
         "internal/app/settings_attachments_test.go",
@@ -277,6 +280,7 @@
         "internal/app/settings_es_test.go",
         "internal/app/settings_keys.go",
         "internal/app/settings_keys_test.go",
+        "internal/app/settings_kit_pending_test.go",
         "internal/app/settings_mcp.go",
         "internal/app/settings_mcp_test.go",
         "internal/app/settings_menu.go",
@@ -300,9 +304,9 @@
         "internal/app/style_manager_page_test.go",
         "internal/app/translators_install.go",
         "internal/app/translators_install_test.go",
+        "internal/app/v1_stub_wp2c.go",
         "internal/app/view_plugins.go",
-        "internal/app/view_plugins_test.go",
-        "internal/app/v1_stub_wp2c.go"
+        "internal/app/view_plugins_test.go"
       ],
       "existing_refs": [
         "internal/app/settings.go",
@@ -330,7 +334,7 @@
       "id": "WP-2d",
       "title": "扩展设置与后台任务面板：AI/OCR/PDF2ZH/期刊分区/引文/热力图/批注色板/AutoBib/WebDAV",
       "wave": 2,
-      "status": "pending",
+      "status": "in_progress",
       "owner_role": "Hydrogen",
       "depends_on": [
         "WP-1"
@@ -412,6 +416,7 @@
         "WP-2b"
       ],
       "allowed_paths": [
+        "internal/app/p5_native_test.go",
         "internal/app/reader.go",
         "internal/app/reader_attach_switch.go",
         "internal/app/reader_attach_switch_test.go",
@@ -977,20 +982,29 @@
         "WP-4c"
       ],
       "allowed_paths": [
-        "internal/app/explore_shots_test.go",
-        "internal/app/mem_stress_test.go",
-        "internal/app/perf_100papers_test.go",
-        "internal/app/shots.go",
-        "internal/app/ui_preview_cursor_test.go",
-        "internal/app/ui_preview_plan_test.go",
-        "internal/app/ui_preview_test.go",
-        "internal/app/ux_shots_test.go",
-        "internal/app/v1_stub_wp5.go",
         "AGENTS.md",
         "THIRD_PARTY_NOTICES.md",
         "docs/adr/0010-mygo-v1-retained-signal-ui-architecture.md",
         "docs/prd/0011-mygo-v1-migration/README.md",
-        "docs/prd/0011-mygo-v1-migration/tasks.json"
+        "docs/prd/0011-mygo-v1-migration/tasks.json",
+        "internal/app/appearance_pending_test.go",
+        "internal/app/bg_safety_test.go",
+        "internal/app/control_ipc_test.go",
+        "internal/app/explore_shots_test.go",
+        "internal/app/i18n_pending_test.go",
+        "internal/app/input_guard_test.go",
+        "internal/app/mem_stress_test.go",
+        "internal/app/perf_100papers_test.go",
+        "internal/app/shots.go",
+        "internal/app/tray_pending_test.go",
+        "internal/app/ui_preview_cursor_test.go",
+        "internal/app/ui_preview_plan_test.go",
+        "internal/app/ui_preview_test.go",
+        "internal/app/update_toast_pending_test.go",
+        "internal/app/updater_pending_test.go",
+        "internal/app/ux_shots_test.go",
+        "internal/app/v1_stub_wp5.go",
+        "internal/app/wording_test.go"
       ],
       "existing_refs": [
         "internal/app/shots.go",
