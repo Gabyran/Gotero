@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -26,7 +24,7 @@ func vocabShotsDir(t *testing.T) string {
 func vocabShotWrite(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	tt.Frame()
-	writeShot(t, tt, filepath.Join(vocabShotsDir(t), name))
+	wp2bWriteShot(t, tt, filepath.Join(vocabShotsDir(t), name))
 }
 
 func TestVocabScreenshots(t *testing.T) {
@@ -49,7 +47,7 @@ func TestVocabScreenshots(t *testing.T) {
 		}
 	}
 	a.vocabReload()
-	tt := ui.NewTester(a.vocabView, 1040, 720)
+	tt := newV1Tester(t, a.vocabView, 1040, 720)
 	tt.Frame()
 	for _, want := range []string{"生词本", "realismo mágico", "魔幻现实主义", "hablábamos", "El Dorado", "第 13 页"} {
 		if !tt.HasText(want) {
@@ -58,13 +56,13 @@ func TestVocabScreenshots(t *testing.T) {
 	}
 	vocabShotWrite(t, tt, "vocab-list.png")
 
-	a.vocab.tab = 1
+	a.vocabSig().tab.Set(1)
 	a.vocabStartReview()
 	tt.Frame()
 	if _, ok := tt.Find("显示答案"); !ok {
 		t.Fatalf("复习卡片没有按钮：%v", tt.Texts())
 	}
-	a.vocab.back = true
+	a.vocabSig().back.Set(true)
 	vocabShotWrite(t, tt, "vocab-review.png")
 
 	a2 := termTestApp(t)
@@ -76,7 +74,7 @@ func TestVocabScreenshots(t *testing.T) {
 	}
 	a2.reloadTerms()
 	a2.set.pane = paneTerms
-	st := ui.NewTester(a2.settingsView, 940, 780)
+	st := newV1Tester(t, a2.settingsView, 940, 780)
 	st.Frame()
 	vocabShotWrite(t, st, "vocab-termbase.png")
 
@@ -87,7 +85,7 @@ func TestVocabScreenshots(t *testing.T) {
 			return trResult{Text: "我们在课上讲魔幻现实主义。", Detected: "es", Service: "微软翻译"}, nil
 		}
 	})
-	ft := ui.NewTester(fr.view, 1000, 760)
+	ft := newV1Tester(t, fr.view, 1000, 760)
 	flowSettle(ft, 10)
 	selectAllOfRow(ft, fr, 2)
 	flowSettle(ft, 3)

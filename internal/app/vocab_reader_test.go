@@ -1,20 +1,19 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
 	"context"
+	"gotero/internal/reader"
+	"gotero/internal/vocab"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"gotero/internal/reader"
 	"gotero/internal/store"
-	"gotero/internal/vocab"
 )
 
 func TestPDFAddWordFromSelectionBar(t *testing.T) {
+	needsWP(t, "WP-3b", "原版阅读器划词加生词")
 	a := testApp(t)
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	r.opts.App = a
@@ -51,6 +50,7 @@ func TestPDFAddWordFromSelectionBar(t *testing.T) {
 }
 
 func TestPDFCardAddWordKeepsTranslation(t *testing.T) {
+	needsWP(t, "WP-3b", "原版阅读器翻译卡片加生词")
 	a := testApp(t)
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	r.opts.App = a
@@ -93,7 +93,7 @@ func flowVocabReader(t *testing.T, body string, a *App) (*flowReader, *ui.Tester
 			return trResult{Text: "我们在课上讲魔幻现实主义。", Detected: "es", Service: "假服务"}, nil
 		}
 	})
-	ft := ui.NewTester(fr.view, 1000, 760)
+	ft := newV1Tester(t, fr.view, 1000, 760)
 	flowSettle(ft, 10)
 	return fr, ft
 }

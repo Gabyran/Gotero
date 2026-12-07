@@ -1,5 +1,3 @@
-//go:build mygo_v0_pending
-
 package app
 
 import (
@@ -30,7 +28,7 @@ func trSettingsApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	a := testApp(t)
 	a.set.pane = paneTranslate
-	tt := ui.NewTester(a.settingsView, 760, 900)
+	tt := newV1Tester(t, a.settingsView, 760, 900)
 	tt.Frame()
 	return a, tt
 }
@@ -58,6 +56,7 @@ func TestTranslateSettingsPaneRendersAllServices(t *testing.T) {
 		if err := a.st.SetPref(prefTrSvc, svc.Kind); err != nil {
 			t.Fatal(err)
 		}
+		a.prefsChanged()
 		tt.Frame()
 		if len(svc.Fields) == 0 {
 			if !tt.HasText(svc.Note) {
@@ -183,7 +182,7 @@ func TestTranslateSettingsTestButtonUsesFakeService(t *testing.T) {
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		trFlushUI(a)
+		drainV1UI(a)
 		tt.Frame()
 		if tt.HasText("连上了，译文：你好吗？") {
 			return
@@ -191,16 +190,6 @@ func TestTranslateSettingsTestButtonUsesFakeService(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("test message never shown: %v", tt.Texts())
-}
-
-func trFlushUI(a *App) {
-	a.imp.mu.Lock()
-	q := a.imp.queue
-	a.imp.queue = nil
-	a.imp.mu.Unlock()
-	for _, f := range q {
-		f()
-	}
 }
 
 func TestTranslateSettingsImportsMagpieAndTranslates(t *testing.T) {
@@ -212,6 +201,7 @@ func TestTranslateSettingsImportsMagpieAndTranslates(t *testing.T) {
 	if err := a.st.SetPref(prefTrSvc, "ai"); err != nil {
 		t.Fatal(err)
 	}
+	a.prefsChanged()
 	tt.Frame()
 
 	if err := tt.Click("从 magpie / CC Switch 导入…"); err != nil {
@@ -316,5 +306,3 @@ func TestTranslateAIProtocolsForCCSwitch(t *testing.T) {
 		})
 	}
 }
-
-
