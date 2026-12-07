@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -78,16 +79,26 @@ func parsePreviewScopes(raw string) map[string]bool {
 }
 
 // withPreviewCaption wraps a mygo view with a floating bottom caption bar.
-func withPreviewCaption(inner func(*ui.Context), caption *string) func(*ui.Context) {
-	return func(c *ui.Context) {
-		inner(c)
-		if caption == nil || strings.TrimSpace(*caption) == "" {
+func withPreviewCaption(inner func(), caption *ui.Signal[string]) func() {
+	return func() {
+		inner()
+		if caption == nil {
 			return
 		}
-		ui.Overlay(c, func() {
-			ui.Row(c.Key("preview-caption-wrap")).Absolute().Left(0).Top(uiPreviewHeight-54).Size(uiPreviewWidth, 40).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Box(c.Key("preview-caption-pill")).Padding(7, 16).Radius(999).Background(ui.RGBA(15, 23, 42, 0.86)).Border(1, ui.RGBA(255, 255, 255, 0.16)).Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 0.30)).Children(func() {
-					ui.Text(c, *caption).FontSize(13).TextColor(ui.Hex("#f8fafc"))
+		ui.Show(func() bool { return strings.TrimSpace(caption.Get()) != "" }, func() {
+			ui.Overlay(func() {
+				ui.Row().Key("preview-caption-wrap").Style(
+					s.Position(s.Absolute), s.Left(0), s.Top(uiPreviewHeight-54),
+					s.Width(uiPreviewWidth), s.Height(40), s.Justify(s.Center), s.Align(s.Center),
+				).Children(func() {
+					ui.Box().Key("preview-caption-pill").Style(
+						s.Padding(7, 16), s.Radius(999),
+						s.Background(s.RGBA(15, 23, 42, 0.86)),
+						s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.16)),
+						s.Shadow(s.BoxShadow{Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.30)}),
+					).Children(func() {
+						ui.Text(caption.Get).Style(s.FontSize(13), s.TextColor(s.Hex("#f8fafc")))
+					})
 				})
 			})
 		})
@@ -328,7 +339,7 @@ func (r *uiPreviewRecorder) showCursor() {
 func (r *uiPreviewRecorder) moveCursor(tt *ui.Tester, x, y float32) {
 	r.cursor.x, r.cursor.y = x, y
 	r.cursor.trail = append(r.cursor.trail, previewTrailPoint{x: x, y: y, frame: r.cursor.tick})
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 }
 
 func previewGlideFrames(dist float64) int {
@@ -342,7 +353,7 @@ func (r *uiPreviewRecorder) glideTo(tt *ui.Tester, x, y float32, minFrames int) 
 	x0, y0 := r.cursor.x, r.cursor.y
 	dist := math.Hypot(float64(x-x0), float64(y-y0))
 	if dist < 1 {
-		tt.Move(x, y)
+		tt.MoveTo(ui.Point{X: x, Y: y})
 		return
 	}
 	frames := max(previewGlideFrames(dist), minFrames)
@@ -372,7 +383,7 @@ func (r *uiPreviewRecorder) pressHere(tt *ui.Tester, act func()) []byte {
 func (r *uiPreviewRecorder) glideAndClickAt(tt *ui.Tester, cx, cy float32, moveFrames int) []byte {
 	r.t.Helper()
 	r.glideTo(tt, cx, cy, moveFrames)
-	return r.pressHere(tt, func() { tt.ClickAt(cx, cy) })
+	return r.pressHere(tt, func() { tt.ClickAt(ui.Point{X: cx, Y: cy}) })
 }
 
 func (r *uiPreviewRecorder) glideAndPressAt(tt *ui.Tester, cx, cy float32, button string, double bool) []byte {
@@ -381,12 +392,11 @@ func (r *uiPreviewRecorder) glideAndPressAt(tt *ui.Tester, cx, cy float32, butto
 	return r.pressHere(tt, func() {
 		switch {
 		case button == "right":
-			tt.RightClickAt(cx, cy)
+			tt.RightClickAt(ui.Point{X: cx, Y: cy})
 		case double:
-			tt.ClickAt(cx, cy)
-			tt.ClickAt(cx, cy)
+			tt.ClickCount(ui.Point{X: cx, Y: cy}, 2)
 		default:
-			tt.ClickAt(cx, cy)
+			tt.ClickAt(ui.Point{X: cx, Y: cy})
 		}
 	})
 }
@@ -419,7 +429,7 @@ func (r *uiPreviewRecorder) dragBetween(tt *ui.Tester, x0, y0, x1, y1 float32) [
 	r.hold(tt, previewAimFrames)
 	r.cursor.down = true
 	r.cursor.rings = append(r.cursor.rings, previewClickRing{x: x0, y: y0, frame: r.cursor.tick})
-	tt.Press(x0, y0)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
 	r.hold(tt, previewPressFrames)
 	frames := max(12, previewGlideFrames(math.Hypot(float64(x1-x0), float64(y1-y0)))+6)
 	for i := 1; i <= frames; i++ {
@@ -428,7 +438,7 @@ func (r *uiPreviewRecorder) dragBetween(tt *ui.Tester, x0, y0, x1, y1 float32) [
 		r.captureFrame(tt)
 	}
 	r.hold(tt, previewAimFrames)
-	tt.Release(x1, y1)
+	tt.Release(ui.Point{X: x1, Y: y1})
 	r.cursor.down = false
 	return r.hold(tt, previewAfterClickFrames)
 }
@@ -440,7 +450,7 @@ func (r *uiPreviewRecorder) wheelBy(tt *ui.Tester, cx, cy, dx, dy float32) []byt
 	for math.Abs(float64(dx)) >= 1 || math.Abs(float64(dy)) >= 1 {
 		nx := float32(math.Copysign(math.Min(math.Abs(float64(dx)), previewWheelNotch), float64(dx)))
 		ny := float32(math.Copysign(math.Min(math.Abs(float64(dy)), previewWheelNotch), float64(dy)))
-		tt.Wheel(cx, cy, nx, ny)
+		tt.Wheel(ui.Point{X: cx, Y: cy}, nx, ny, false, 0)
 		dx -= nx
 		dy -= ny
 		last = r.captureFrame(tt)

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/store"
@@ -30,14 +31,20 @@ func tagPathPrefixes(path, sep string) []string {
 
 func (a *App) tagPanelRefresh() {
 	p := &a.srch.tp
+	if !p.loaded && a.st != nil {
+		a.loadTagPanel()
+	}
+	if a.srch.itemTags == nil && a.st != nil {
+		a.wp2bLoadItemTags()
+	}
 	opts := tagTreeOpts{order: p.order, pinned: p.pinned, folded: p.folded}
 	if p.nest {
 		opts.sep = p.sep
 	}
-	colorOf := map[string]string{}
+	colorMap := map[string]string{}
 	colorPos := map[string]int{}
 	for i, tc := range a.srch.colors {
-		colorOf[tc.Name] = tc.Color
+		colorMap[tc.Name] = tc.Color
 		colorPos[tc.Name] = i
 	}
 	counts := map[string]int{}
@@ -59,7 +66,7 @@ func (a *App) tagPanelRefresh() {
 			}
 		}
 	}
-	for _, row := range a.items {
+	for _, row := range a.sig().items.Peek() {
 		add(row.ID)
 		for _, k := range a.kids[row.ID] {
 			add(k)
@@ -109,7 +116,7 @@ func (a *App) tagPanelRefresh() {
 			foldOf[path] = store.Fold(path)
 		}
 	}
-	p.info = a.tagPanelInfo(names, counts, manual, colorOf)
+	p.info = a.tagPanelInfo(names, counts, manual, colorMap)
 	for path, n := range counts {
 		inf := p.info[path]
 		inf.count = n
@@ -130,8 +137,7 @@ func (a *App) tagPanelRefresh() {
 		path := a.tagPathCached(name, opts.sep)
 		shown = append(shown, scopeTag{
 			name:  name,
-			auto:  !manual[name],
-			color: colorOf[name],
+			color: colorMap[name],
 			in:    in[name],
 			count: counts[path],
 			pin:   a.tagPinned(name),
@@ -163,52 +169,93 @@ func (a *App) tagPanelRefresh() {
 		return order(x.path, y.path)
 	})
 	a.srch.shown = shown
-}
-
-func (a *App) tagSelector(c *ui.Context) {
-	t := c.Theme()
-	m := margin(t)
-	q := store.Fold(strings.TrimSpace(a.tagQuery))
-	ui.Column(c).Height(tagPanelHeight).Shrink(0).BorderWidth(1, 0, 0, 0).BorderColor(m.Separator).Children(func() {
-		ui.Row(c).Padding(12, 16, 6, 16).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, tr("标签")).FontSize(11).FontWeight(600).LineHeight(1.3).TextColor(t.TextMuted)
-			if n := len(a.srch.tags); n > 0 {
-				ui.Text(c, trf("已选 %d", n)).FontSize(11).TextColor(t.TextMuted)
-			}
-			ui.Spacer(c)
-			a.tagPanelAdd(c, t)
-			more := ui.ButtonBase(c.Key("tagpanel-more")).Padding(2).Radius(4).Label(tr("标签选择器操作"))
-			moreCol := t.TextMuted
-			hovered := more.Hovered()
-			hoverFade(more, hovered)
-			if hovered {
-				more.Background(m.Fill)
-				moreCol = t.Text
-			}
-			more.Children(func() { ui.Icon(c, icons.Get("ellipsis")).FontSize(13).TextColor(moreCol) })
-			more.PopoverMenuButton(func(menu *ui.Menu) { a.tagPanelMenu(menu) })
-		})
-		ui.Scroll(c).Grow(1).Padding(0, 0).Children(func() {
-			if a.srch.tp.nest {
-				a.tagTreeBody(c, t, q)
-			} else {
-				a.tagFlatChips(c, t, q)
-			}
-		})
-		ui.Row(c).Padding(8, 10, 10, 10).Children(func() {
-			ui.SearchField(c.Key("tag-filter"), &a.tagQuery).Grow(1).Height(28).Padding(0, 8).
-				Background(t.Surface).Border(1, m.Separator).Radius(6).Placeholder(tr("筛选标签")).Label(tr("筛选标签"))
-		})
-	})
+	if p.sigs != nil {
+		bumpRev(p.sigs.rev)
+	}
 }
 
 const tagPanelHeight float32 = 220
 
-func (a *App) tagPanelMenu(m *ui.Menu) {
-	if m.Item(tr("取消全选")).Disabled(len(a.srch.tags) == 0).Chosen() {
-		a.srch.tags = nil
-		a.runFilter()
+func (a *App) tagSelector() {
+	a.rememberClipContext()
+	a.ensureTagPanelLoaded()
+	p := &a.srch.tp
+	tps := p.sig()
+	itemsSeq := 0
+	ui.Watch(func() int {
+		a.sig().items.Get()
+		itemsSeq++
+		return itemsSeq
+	}, func(int, int) {
+		if tps.query.Peek() != a.tagQuery && a.tagQuery != "" {
+			tps.query.Set(a.tagQuery)
+		}
+		a.tagPanelRefresh()
+	})
+
+	selectedCount := func() int {
+		tps.rev.Get()
+		return len(a.srch.tags)
 	}
+
+	ui.Column().Style(
+		s.Height(tagPanelHeight), s.NoShrink(true),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
+	).Children(func() {
+		ui.Row().Style(s.Padding(12, 16, 6, 16), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(tr("标签")).Style(s.FontSize(11), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.TextMuted))
+			ui.Show(func() bool { return selectedCount() > 0 }, func() {
+				ui.Text(func() string { return trf("已选 %d", selectedCount()) }).
+					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
+			ui.Spacer()
+			a.tagPanelAdd()
+			more := ui.ButtonBase().Key("tagpanel-more").
+				Style(
+					s.Padding(2), s.Radius(4),
+					s.TextColor(s.Palette.TextMuted),
+					hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+				).
+				Label(tr("标签选择器操作"))
+			more.Children(func() { ui.Icon(icons.Get("ellipsis")).Style(s.FontSize(13)) })
+			more.PopoverMenuButton(func(menu *ui.Menu) { a.tagPanelMenu(menu) })
+		})
+
+		ui.ScrollView().Style(s.Grow(1), s.Padding(0)).Children(func() {
+			ui.Dynamic(func() {
+				tps.rev.Get()
+				q := store.Fold(strings.TrimSpace(tps.query.Get()))
+				if p.nest {
+					a.tagTreeBody(q)
+				} else {
+					a.tagFlatChips(q)
+				}
+			})
+		})
+
+		ui.Row().Style(s.Padding(8, 10, 10, 10)).Children(func() {
+			ui.SearchField(tps.query).
+				Placeholder(tr("筛选标签")).
+				OnChange(func() { a.tagQuery = tps.query.Peek() }).
+				Key("tag-filter").
+				Style(
+					s.Grow(1), s.Height(28), s.Padding(0, 8),
+					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator), s.Radius(6),
+				).
+				Label(tr("筛选标签"))
+		})
+	})
+	if len(sectionIcons) > 0 && len(condDefs()) == 0 {
+		a.tagselDialogs()
+	}
+}
+
+func (a *App) tagPanelMenu(m *ui.Menu) {
+	m.Item(tr("取消全选")).Disabled(len(a.srch.tags) == 0).OnClick(func() {
+		a.srch.tags = nil
+		a.wp2bRunFilter()
+		bumpRev(a.srch.tp.sig().rev)
+	})
 	m.Separator()
 	order := []struct{ id, label string }{
 		{tagSortName, "按名称排序"},
@@ -217,150 +264,141 @@ func (a *App) tagPanelMenu(m *ui.Menu) {
 	}
 	for _, o := range order {
 		o := o
-		if m.Item(tr(o.label)).Checked(a.srch.tp.order == o.id).Chosen() {
-			a.afterBuild(func() { a.setTagOrder(o.id) })
-		}
+		m.Item(tr(o.label)).Checked(a.srch.tp.order == o.id).OnClick(func() {
+			a.setTagOrder(o.id)
+		})
 	}
 	m.Separator()
-	if m.Item(tr("使用嵌套标签")).Checked(a.srch.tp.nest).Chosen() {
-		a.afterBuild(func() { a.setTagNested(!a.srch.tp.nest) })
-	}
+	m.Item(tr("使用嵌套标签")).Checked(a.srch.tp.nest).OnClick(func() {
+		a.setTagNested(!a.srch.tp.nest)
+	})
 	if a.srch.tp.nest {
 		m.Submenu(tr("嵌套分隔符"), func(sub *ui.Menu) {
-			for _, s := range tagSeparators {
-				s := s
-				if sub.Item(s).Checked(a.srch.tp.sep == s).Chosen() {
-					a.afterBuild(func() { a.setTagSeparator(s) })
-				}
+			for _, sep := range tagSeparators {
+				sep := sep
+				sub.Item(sep).Checked(a.srch.tp.sep == sep).OnClick(func() {
+					a.setTagSeparator(sep)
+				})
 			}
 		})
 	}
 	m.Separator()
-	if m.Item(tr("显示自动标签")).Checked(a.srch.showAuto).Chosen() {
-		a.setTagPref("tagSelector.showAutomatic", &a.srch.showAuto, !a.srch.showAuto)
-	}
-	if m.Item(tr("显示文库中的所有标签")).Checked(a.srch.allTags).Chosen() {
-		a.setTagPref("tagSelector.displayAllTags", &a.srch.allTags, !a.srch.allTags)
-	}
-	if m.Item(tr("取消全部置顶")).Disabled(len(a.srch.tp.pinned) == 0).Chosen() {
-		a.afterBuild(func() {
-			a.srch.tp.pinned = nil
-			a.savePinned()
-			a.setStatus(tr("已取消全部置顶"))
-			a.tagPanelRefresh()
-		})
-	}
+	m.Item(tr("显示自动标签")).Checked(a.srch.showAuto).OnClick(func() {
+		a.wp2bSetTagPref("tagSelector.showAutomatic", &a.srch.showAuto, !a.srch.showAuto)
+	})
+	m.Item(tr("显示文库中的所有标签")).Checked(a.srch.allTags).OnClick(func() {
+		a.wp2bSetTagPref("tagSelector.displayAllTags", &a.srch.allTags, !a.srch.allTags)
+	})
+	m.Item(tr("取消全部置顶")).Disabled(len(a.srch.tp.pinned) == 0).OnClick(func() {
+		a.srch.tp.pinned = nil
+		_ = a.savePinned()
+		a.setStatus(tr("已取消全部置顶"))
+		a.tagPanelRefresh()
+		a.prefsChanged()
+	})
 	a.tagselMenuExtra(m)
 }
 
-func (a *App) tagPanelAdd(c *ui.Context, t *ui.Theme) {
-	m := margin(t)
-	b := ui.ButtonBase(c.Key("tagpanel-add")).Padding(2).Radius(4).Label(tr("给选中的条目打标签")).Tooltip(tr("给选中的条目打标签"))
-	iconCol := t.TextMuted
-	hovered := b.Hovered()
-	hoverFade(b, hovered)
-	if hovered {
-		b.Background(m.Fill)
-		iconCol = t.Text
-	}
-	b.Children(func() { ui.Icon(c, icons.Get("plus")).FontSize(13).TextColor(iconCol) })
-	if b.Clicked() {
-		a.afterBuild(a.quickTagOpen)
-	}
+func (a *App) tagPanelAdd() {
+	ui.ButtonBase().Key("tagpanel-add").
+		Style(
+			s.Padding(2), s.Radius(4),
+			s.TextColor(s.Palette.TextMuted),
+			hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+		).
+		Label(tr("给选中的条目打标签")).Tooltip(tr("给选中的条目打标签")).
+		OnClick(a.quickTagOpen).
+		Children(func() {
+			ui.Icon(icons.Get("plus")).Style(s.FontSize(13))
+		})
 }
 
-func (a *App) tagTreeBody(c *ui.Context, t *ui.Theme, q string) {
+func (a *App) tagTreeBody(q string) {
 	shown := 0
-	ui.Column(c).Gap(0).Children(func() {
+	ui.Column().Style(s.Gap(0)).Children(func() {
 		for _, row := range a.srch.tp.tree {
 			if q != "" && !strings.Contains(store.Fold(row.path), q) {
 				continue
 			}
 			shown++
-			a.tagTreeRow(c, t, row)
+			a.tagTreeRow(row)
 		}
 	})
 	if shown == 0 {
-		ui.Text(c, tr("无标签可显示")).FontSize(11.5).TextColor(t.TextMuted).Margin(4, 16)
+		ui.Text(tr("无标签可显示")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Margin(4, 16))
 	}
 }
 
-func (a *App) tagTreeRow(c *ui.Context, t *ui.Theme, row tagRow) {
-	m := margin(t)
+func (a *App) tagTreeRow(row tagRow) {
 	padL := float32(12)
 	if row.depth > 0 {
 		padL = 30 + float32(row.depth-1)*14
 	}
-	ui.Row(c).Height(24).Padding(0, 12, 0, padL).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Height(24), s.Padding(0, 12, 0, padL), s.Align(s.Center)).Children(func() {
 		if row.kids {
 			label := "展开 " + row.path
 			if row.open {
 				label = "折叠 " + row.path
 			}
-			b := ui.ButtonBase(c.Key("tagfold:"+row.path)).Size(14, 20).Radius(4).Label(label)
-			hovered := b.Hovered()
-			hoverFade(b, hovered)
-			if hovered {
-				b.Background(m.Fill)
+			icon := "chevron-right"
+			if row.open {
+				icon = "chevron-down"
 			}
-			b.Children(func() {
-				ui.Row(c).Fill().Center().Children(func() {
-					icon := "chevron-right"
-					if row.open {
-						icon = "chevron-down"
-					}
-					ui.Icon(c, icons.Get(icon)).FontSize(11).TextColor(t.TextMuted)
+			path := row.path
+			ui.ButtonBase().Key("tagfold:"+path).
+				Style(s.Width(14), s.Height(20), s.Radius(4), hoverFade(s.Background(marginStyle.Fill))).
+				Label(label).
+				OnClick(func() { a.tagFoldToggle(path) }).
+				Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Icon(icons.Get(icon)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					})
 				})
-			})
-			if b.Clicked() {
-				a.tagFoldToggle(row.path)
-			}
 		}
-		a.tagTreeLabel(c, t, row)
+		a.tagTreeLabel(row)
 	})
 }
 
-func (a *App) tagTreeLabel(c *ui.Context, t *ui.Theme, row tagRow) {
-	m := margin(t)
+func (a *App) tagTreeLabel(row tagRow) {
 	on := a.srch.tags[row.path]
-	b := ui.ButtonBase(c.Key("tagrow:"+row.path)).Height(24).Grow(1).Shrink(1).MinWidth(0).
-		Padding(0, 4).Radius(6).Gap(6).AlignItems(ui.Center).Label(row.path)
-	switch {
-	case on:
-		b.Background(t.Accent.Alpha(0.13))
-	case b.Hovered() && (row.isTag || row.count > 0):
-		b.Background(m.Fill)
-	}
+	canHover := !on && (row.isTag || row.count > 0)
+	b := ui.ButtonBase().Key("tagrow:"+row.path).
+		Style(
+			s.Height(24), s.Grow(1), s.Shrink(1), s.MinWidth(0),
+			s.Padding(0, 4), s.Radius(6), s.Gap(6), s.Align(s.Center),
+			s.When(on, s.Background(s.Palette.Accent.Alpha(0.13))),
+			s.When(canHover, s.Hover(s.Background(marginStyle.Fill))),
+		).
+		Label(row.path).
+		OnClick(func() { a.tagRowToggle(row) })
 	b.Children(func() {
-		col := t.TextMuted
-		weight := 400
+		col := s.Palette.TextMuted
+		weight := s.Weight(400)
 		switch {
 		case on:
-			col = t.Accent
+			col = s.Palette.Accent
 			weight = 600
 		case row.color != "":
-			col = t.Text
+			col = s.Palette.Text
 			weight = 600
 		}
 		if row.color != "" {
-			ui.Box(c).Size(7, 7).Radius(3.5).Background(ui.Hex(row.color)).Shrink(0)
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(s.Hex(row.color)), s.NoShrink(true))
 		}
-		ui.Text(c, row.label).FontSize(12).FontWeight(weight).TextColor(col).SingleLine().Grow(1).Shrink(1)
+		ui.Text(row.label).Style(s.FontSize(12), s.FontWeight(weight), s.TextColor(col), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 		if row.count > 0 {
-			cntCol := m.InkQuaternary
+			cntCol := marginStyle.InkQuaternary
 			if on {
-				cntCol = t.Accent
+				cntCol = s.Palette.Accent
 			}
-			ui.Text(c, strconv.Itoa(row.count)).FontSize(12).TextColor(cntCol).Shrink(0)
+			ui.Text(strconv.Itoa(row.count)).Style(s.FontSize(12), s.TextColor(cntCol), s.NoShrink(true))
 		}
 		if row.pinned {
-			ui.Text(c, "置顶").FontSize(9.5).TextColor(t.TextMuted).Shrink(0)
+			ui.Text("置顶").Style(s.FontSize(9.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 	})
-	if b.Clicked() {
-		a.tagRowToggle(row)
-	}
-	b.PopoverMenu(func(menu *ui.Menu) { a.tagselMenu(menu, row.path) })
+	path := row.path
+	b.PopoverMenu(func(menu *ui.Menu) { a.tagselMenu(menu, path) })
 }
 
 func (a *App) tagRowToggle(row tagRow) {
@@ -375,65 +413,67 @@ func (a *App) tagRowToggle(row tagRow) {
 		a.noteTagUse(row.path)
 	}
 	a.tagPanelReveal(row.path)
-	a.runFilter()
+	a.wp2bRunFilter()
+	bumpRev(a.srch.tp.sig().rev)
 }
 
-func (a *App) tagFlatChips(c *ui.Context, t *ui.Theme, q string) {
+func (a *App) tagFlatChips(q string) {
 	shown := 0
-	ui.Row(c).Wrap().Padding(0, 12).Gap(2).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Padding(0, 12), s.Gap(2)).Children(func() {
 		for _, tag := range a.srch.shown {
 			if q != "" && !strings.Contains(store.Fold(tag.name), q) {
 				continue
 			}
 			shown++
-			a.tagChip(c, t, tag)
+			a.tagChip(tag)
 		}
 	})
 	if shown == 0 {
-		ui.Text(c, tr("无标签可显示")).FontSize(11.5).TextColor(t.TextMuted).Margin(4, 16)
+		ui.Text(tr("无标签可显示")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Margin(4, 16))
 	}
 }
 
-func (a *App) tagChip(c *ui.Context, t *ui.Theme, tag scopeTag) {
-	m := margin(t)
+func (a *App) tagChip(tag scopeTag) {
 	on := a.srch.tags[tagNameKey(a, tag.name)]
-	b := ui.ButtonBase(c.Key("tag:"+tag.name)).Height(24).Padding(0, 6).Radius(6).Gap(6).AlignItems(ui.Center).Label(tag.name)
-	switch {
-	case on:
-		b.Background(t.Accent.Alpha(0.13))
-	case b.Hovered() && tag.in:
-		b.Background(m.Fill)
+	b := ui.ButtonBase().Key("tag:"+tag.name).
+		Style(
+			s.Height(24), s.Padding(0, 6), s.Radius(6), s.Gap(6), s.Align(s.Center),
+			s.When(on, s.Background(s.Palette.Accent.Alpha(0.13))),
+			s.When(!on && tag.in, s.Hover(s.Background(marginStyle.Fill))),
+		).
+		Label(tag.name)
+	if tag.in || on {
+		name := tag.name
+		b.OnClick(func() { a.tagRowToggleName(name) })
 	}
 	b.Children(func() {
-		col := t.TextMuted
-		weight := 400
+		col := s.Palette.TextMuted
+		weight := s.Weight(400)
 		switch {
 		case on:
-			col = t.Accent
+			col = s.Palette.Accent
 			weight = 600
 		case tag.color != "":
-			col = t.Text
+			col = s.Palette.Text
 			weight = 600
 		}
 		if tag.color != "" {
-			ui.Box(c).Size(7, 7).Radius(3.5).Background(ui.Hex(tag.color))
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(s.Hex(tag.color)))
 		}
-		ui.Text(c, tag.name).FontSize(12).FontWeight(weight).TextColor(col).SingleLine()
+		ui.Text(tag.name).Style(s.FontSize(12), s.FontWeight(weight), s.TextColor(col), s.SingleLine(true))
 		if tag.count > 0 {
-			cntCol := m.InkQuaternary
+			cntCol := marginStyle.InkQuaternary
 			if on {
-				cntCol = t.Accent
+				cntCol = s.Palette.Accent
 			}
-			ui.Text(c, strconv.Itoa(tag.count)).FontSize(12).TextColor(cntCol)
+			ui.Text(strconv.Itoa(tag.count)).Style(s.FontSize(12), s.TextColor(cntCol))
 		}
 		if tag.pin {
-			ui.Text(c, "置顶").FontSize(9).TextColor(t.TextMuted)
+			ui.Text("置顶").Style(s.FontSize(9), s.TextColor(s.Palette.TextMuted))
 		}
 	})
-	if b.Clicked() && (tag.in || on) {
-		a.tagRowToggleName(tag.name)
-	}
-	b.PopoverMenu(func(menu *ui.Menu) { a.tagselMenu(menu, tag.name) })
+	name := tag.name
+	b.PopoverMenu(func(menu *ui.Menu) { a.tagselMenu(menu, name) })
 }
 
 func tagNameKey(a *App, name string) string {

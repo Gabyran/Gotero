@@ -3,11 +3,11 @@ package app
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/reader"
 	"gotero/internal/store"
@@ -23,8 +23,8 @@ func addBookHidden(t *testing.T, a *App, title string) connector.Item {
 }
 
 func TestChangeParentMovesAttachmentAndKeepsFileAndAnnotations(t *testing.T) {
-	a, _ := freshApp(t)
-	oldBook := addBook(t, a, "Libro viejo", "Pizarnik", "1954")
+	a, _ := wp2bFreshApp(t)
+	oldBook := wp2bAddBook(t, a, "Libro viejo", "Pizarnik", "1954")
 	pdf := attachTestPDF(t, a, oldBook.Key, "mapa.pdf")
 	_, pdfKey, err := a.st.ItemLibrary(pdf)
 	if err != nil {
@@ -43,18 +43,18 @@ func TestChangeParentMovesAttachmentAndKeepsFileAndAnnotations(t *testing.T) {
 	}
 	path := a.st.StoragePath(pdfKey, "mapa.pdf")
 	oldID := savedItemID(t, a, oldBook.Key)
-	a.rows.Open.Add(oldID)
-	tt := ui.NewTester(a.view, 1240, 780)
+	wp2bExpandParent(a, oldID)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
-	tt.Frame()
-	if err := tt.RightClick("PDF"); err != nil {
-		t.Fatal(err)
+	if err := tt.RightClick("mapa.pdf"); err != nil {
+		if err2 := tt.RightClick("PDF"); err2 != nil {
+			t.Fatal(err)
+		}
 	}
 	tt.Frame()
 	if err := tt.Click("改变上级条目…"); err != nil {
 		t.Fatalf("click menu: %v; texts %v", err, tt.Texts())
 	}
-	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("选择条目") || !tt.HasText("转为独立附件") {
 		t.Fatalf("no picker: %v", tt.Texts())
@@ -89,7 +89,13 @@ func TestChangeParentMovesAttachmentAndKeepsFileAndAnnotations(t *testing.T) {
 	if a.cpar.open {
 		t.Fatal("dialog left open")
 	}
-	re := reopen(t, a)
+	assertTesterClean(t, tt)
+	a.st.Close()
+	re, err := store.Open(filepath.Join(a.dir, "gotero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.st = re
 	if kids, err := re.Children(ctx, 1, newBook.Key); err != nil || len(kids) != 1 || kids[0].Key != pdfKey {
 		t.Fatalf("after reopen new parent children %+v %v", kids, err)
 	}
@@ -105,8 +111,8 @@ func TestChangeParentMovesAttachmentAndKeepsFileAndAnnotations(t *testing.T) {
 }
 
 func TestChangeParentConvertsNoteToStandalone(t *testing.T) {
-	a, _ := freshApp(t)
-	book := addBook(t, a, "Libro con notas", "Pizarnik", "1954")
+	a, _ := wp2bFreshApp(t)
+	book := wp2bAddBook(t, a, "Libro con notas", "Pizarnik", "1954")
 	coll, err := a.st.CreateCollection("Cuadernos", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -125,11 +131,10 @@ func TestChangeParentConvertsNoteToStandalone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.refreshLibrary(0)
+	a.wp2bRefreshLibrary(0)
 	noteID := savedItemID(t, a, saved[0].Key)
-	a.rows.Open.Add(bookID)
-	tt := ui.NewTester(a.view, 1240, 780)
-	tt.Frame()
+	wp2bExpandParent(a, bookID)
+	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 	if err := tt.RightClick("Marginalia"); err != nil {
 		t.Fatal(err)
@@ -138,7 +143,6 @@ func TestChangeParentConvertsNoteToStandalone(t *testing.T) {
 	if err := tt.Click("改变上级条目…"); err != nil {
 		t.Fatalf("click menu: %v; texts %v", err, tt.Texts())
 	}
-	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("转为独立笔记") {
 		t.Fatalf("no standalone button: %v", tt.Texts())

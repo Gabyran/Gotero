@@ -36,8 +36,9 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 	a, _ := searchApp(t)
 	a.initAdvanced("")
 
-	tt := ui.NewTester(a.advView, 720, 560)
+	tt := newV1Tester(t, a.advView, 720, 560)
 	tt.SetScale(2)
+	tt.Frame()
 
 	// 1. Fresh state
 	for _, want := range []string{"高级搜索", "条件一改，右边马上跟着变。", "匹配", "全部", "任一", "添加条件", "更多选项", "清空", "存为搜索...", "结果会出现在这里", "双击在文库中打开"} {
@@ -88,6 +89,7 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 	}
 	a.srch.adv.conds[0] = advCond{cond: "title", op: "contains", val: "espejos", unit: "days"}
 	a.srch.adv.conds[1] = advCond{cond: "title", op: "contains", val: "relojero", unit: "days"}
+	a.srch.adv.syncAll()
 	a.syncAdvanced()
 	tt.Frame()
 	if !tt.HasText("0 个条目") || !tt.HasText("没有条目同时满足这 2 个条件") || !tt.HasText("改成任一") {
@@ -136,18 +138,21 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 		t.Fatalf("save bar button order wrong: cancel %v save %v", cancelRect, saveBarRect)
 	}
 	a.srch.adv.draft = "Espejos o Relojero"
+	a.srch.adv.sig().draft.Set(a.srch.adv.draft)
 	tt.Frame()
 	if err := tt.Click("存到侧栏"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.srch.adv.naming || a.srch.adv.key == "" || a.cur.kind != "search" || a.cur.name != "Espejos o Relojero" {
-		t.Fatalf("inline save did not store/open search: adv=%+v cur=%+v", a.srch.adv, a.cur)
+	cur := a.sig().cur.Peek()
+	if a.srch.adv.naming || a.srch.adv.key == "" || cur.kind != "search" || cur.name != "Espejos o Relojero" {
+		t.Fatalf("inline save did not store/open search: adv=%+v cur=%+v", &a.srch.adv, cur)
 	}
 
 	// 6. Clear resets back to fresh state when not editing
 	a.initAdvanced("")
 	a.srch.adv.conds[0].val = "espejos"
+	a.srch.adv.syncAll()
 	a.syncAdvanced()
 	tt.Frame()
 	if !tt.HasText("1 个条目") {
@@ -162,8 +167,12 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 	}
 
 	// 7. English locale check
-	defer i18n.SetLocale(i18n.DefaultLocale)
+	defer func() {
+		i18n.SetLocale(i18n.DefaultLocale)
+		bumpRev(a.sig().langRev)
+	}()
 	i18n.SetLocale(i18n.EnUS)
+	bumpRev(a.sig().langRev)
 	tt.Frame()
 	for _, wantEn := range []string{"Advanced Search", "Results update live as you edit conditions.", "Match", "Add Condition", "Clear", "Save Search...", "Results will appear here"} {
 		if !tt.HasText(wantEn) {

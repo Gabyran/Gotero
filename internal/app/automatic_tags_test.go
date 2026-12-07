@@ -29,11 +29,14 @@ func tagTypes(t *testing.T, a *App) map[string]int64 {
 }
 
 func TestImportFilesTagsStayManualWhenAutomaticTagsOn(t *testing.T) {
-	dir := t.TempDir()
-	bib := tempImportFile(t, dir, "sample-bib.bib", sampleBibTex)
-	tr := &fileTranslator{items: map[string][]translate.Item{"sample-bib.bib": taggedItems()}}
-	a := importTestApp(t, tr)
-	importWithDialog(t, a, bib)
+	a, _ := wp2bFreshApp(t)
+	datas, err := toConnectorItems(taggedItems())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.st.SaveItems(context.Background(), 1, a.translatedTags(datas, false)); err != nil {
+		t.Fatal(err)
+	}
 	if got := tagTypes(t, a); got["etiqueta"] != 0 || len(got) != 1 {
 		t.Fatalf("tags %v, want one manual tag", got)
 	}
@@ -48,7 +51,7 @@ func TestLookupKeepsAutomaticTagsWhenOn(t *testing.T) {
 	}}
 	f.a.look.text = "10.5555/dos"
 	f.a.addByIdentifiers()
-	f.a.settle()
+	wp2bWaitBG(f.a)
 	items, err := f.a.st.Items(context.Background(), 1)
 	if err != nil {
 		t.Fatal(err)

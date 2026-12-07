@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/store"
 	"gotero/internal/translate"
@@ -50,8 +51,8 @@ func TestLookupGuardSingleFlight(t *testing.T) {
 		return tr, func() {}, nil
 	}
 
-	tt := ui.NewTester(a.addView, 460, 180)
 	a.addID = "10.1038/guard-test"
+	tt := newV1Tester(t, a.addView, 460, 180)
 	tt.Frame()
 
 	if info, ok := tt.AccessByRole(ui.RoleButton, "添加"); !ok || info.Disabled {
@@ -142,8 +143,8 @@ func TestSearchDebounceCoalescesRapidInput(t *testing.T) {
 		return a.st.Find(conds, opts)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { a.quickSearchBar(c) })
+	tt := newV1Tester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(a.quickSearchBar)
 	}, 420, 60)
 	tt.Frame()
 	if err := tt.Click("快速搜索"); err != nil {
@@ -180,8 +181,8 @@ func TestSearchDebounceCoalescesRapidInput(t *testing.T) {
 	if a.srch.text != "abcdefghij" {
 		t.Fatalf("search text = %q, want %q", a.srch.text, "abcdefghij")
 	}
-	if len(a.items) != 1 || a.items[0].Title != "Target abcdefghij Book" {
-		t.Fatalf("filtered items = %+v, want only Target abcdefghij Book", a.items)
+	if items := a.sig().items.Peek(); len(items) != 1 || items[0].Title != "Target abcdefghij Book" {
+		t.Fatalf("filtered items = %+v, want only Target abcdefghij Book", items)
 	}
 }
 
@@ -218,8 +219,8 @@ func TestSearchDebounceClearAndModeImmediate(t *testing.T) {
 		mu.Unlock()
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { a.quickSearchBar(c) })
+	tt := newV1Tester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(a.quickSearchBar)
 	}, 420, 60)
 	tt.Frame()
 	if err := tt.Click("快速搜索"); err != nil {
@@ -240,8 +241,8 @@ func TestSearchDebounceClearAndModeImmediate(t *testing.T) {
 	// Fire the latest debounce callback; settles immediately to filter to Alpha Paper.
 	pendingCb()
 	a.settle()
-	if len(a.items) != 1 || a.items[0].Title != "Alpha Paper" {
-		t.Fatalf("after debounced search items = %+v, want Alpha Paper", a.items)
+	if items := a.sig().items.Peek(); len(items) != 1 || items[0].Title != "Alpha Paper" {
+		t.Fatalf("after debounced search items = %+v, want Alpha Paper", items)
 	}
 
 	// Switching search mode runs immediately without scheduling debounce.
@@ -266,8 +267,8 @@ func TestSearchDebounceClearAndModeImmediate(t *testing.T) {
 	if a.srch.text != "" {
 		t.Fatalf("after clear text = %q, want empty", a.srch.text)
 	}
-	if len(a.items) != 2 {
-		t.Fatalf("after immediate clear items len = %d, want 2", len(a.items))
+	if len(a.sig().items.Peek()) != 2 {
+		t.Fatalf("after immediate clear items len = %d, want 2", len(a.sig().items.Peek()))
 	}
 
 	seqAfterClear := a.srch.seq

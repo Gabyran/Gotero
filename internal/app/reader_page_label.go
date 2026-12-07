@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 )
@@ -136,52 +137,71 @@ func (r *nativeReader) pageLabelScope(d pageLabelData) string {
 	return scope
 }
 
-func (r *nativeReader) pageLabelDialog(c *ui.Context) {
-	if !r.pageLabelEdit.open {
-		return
+type pageLabelWatch struct {
+	open  bool
+	label string
+	scope string
+}
+
+func (r *nativeReader) pageLabelDialog() {
+	e := &r.pageLabelEdit
+	open := bind(r, &e.open)
+	label := mirrorOf(r, &e.label)
+	scope := mirrorOf(r, &e.scope)
+	ui.Watch(func() pageLabelWatch {
+		return pageLabelWatch{open.Get(), label.Get(), scope.Get()}
+	}, func(cur, _ pageLabelWatch) {
+		if !cur.open {
+			return
+		}
+		d, ok := r.pageLabelData()
+		if !ok || r.opts.Store == nil {
+			e.open = false
+			open.Set(false)
+			return
+		}
+		if sc := r.pageLabelScope(d); e.scope != sc {
+			e.scope = sc
+			scope.Set(sc)
+		}
+	})
+	empty := func() bool { return strings.TrimSpace(label.Get()) == "" }
+	notNumber := func() bool {
+		_, numeric := pageLabelNumber(label.Get())
+		return empty() || !numeric
 	}
-	d, ok := r.pageLabelData()
-	if !ok || r.opts.Store == nil {
-		r.pageLabelEdit.open = false
-		return
-	}
-	if scope := r.pageLabelScope(d); r.pageLabelEdit.scope != scope {
-		r.pageLabelEdit.scope = scope
-	}
-	_, numeric := pageLabelNumber(r.pageLabelEdit.label)
-	empty := strings.TrimSpace(r.pageLabelEdit.label) == ""
-	marginModal(c, &r.pageLabelEdit.open, func() {
-		ui.Column(c).Width(300).Gap(10).Children(func() {
-			ui.Text(c, "编辑页码").Bold()
-			field := ui.TextInput(c, &r.pageLabelEdit.label).AutoFocus().Label("页码")
-			submitted := field.Submitted()
-			ui.RadioGroup(c, func() {
-				if d.single {
-					ui.Radio(c, &r.pageLabelEdit.scope, pageLabelSingle, "此批注").Disabled(empty)
-				}
-				if d.selected {
-					ui.Radio(c, &r.pageLabelEdit.scope, pageLabelSelected, "已选批注").Disabled(empty)
-				}
-				if d.page {
-					ui.Radio(c, &r.pageLabelEdit.scope, pageLabelPage, "该页").Disabled(empty)
-				}
-				if d.from {
-					ui.Radio(c, &r.pageLabelEdit.scope, pageLabelFrom, "该页面和之后的页面。").Disabled(empty || !numeric)
-				}
-				if d.all {
-					ui.Radio(c, &r.pageLabelEdit.scope, pageLabelAll, "所有页面").Disabled(empty || !numeric)
-				}
-			}).Label("页码应用范围")
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					r.pageLabelEdit.open = false
-				}
-				update := ui.PrimaryButton(c, "更新").Disabled(strings.TrimSpace(r.pageLabelEdit.label) == "")
-				if update.Clicked() || submitted {
-					if r.applyPageLabel() {
-						r.pageLabelEdit.open = false
+	marginModal(open, func() {
+		d, ok := r.pageLabelData()
+		if !ok || r.opts.Store == nil {
+			return
+		}
+		submit := r.do(func() {
+			if r.applyPageLabel() {
+				e.open = false
+			}
+		})
+		ui.Column().Style(style.Width(300), style.Gap(10)).Children(func() {
+			ui.Text("编辑页码").Style(style.FontWeight(style.Bold))
+			field := ui.TextInput(label)
+			field.OnChange(r.do(func() { e.label = label.Peek() }))
+			field.OnSubmit(submit)
+			field.AutoFocus().Label("页码")
+			ui.RadioGroup(func() {
+				radio := func(show bool, value, text string, off func() bool) {
+					if !show {
+						return
 					}
+					ui.Radio(scope, value, text).Disabled(off).OnChange(r.do(func() { e.scope = scope.Peek() }))
 				}
+				radio(d.single, pageLabelSingle, "此批注", empty)
+				radio(d.selected, pageLabelSelected, "已选批注", empty)
+				radio(d.page, pageLabelPage, "该页", empty)
+				radio(d.from, pageLabelFrom, "该页面和之后的页面。", notNumber)
+				radio(d.all, pageLabelAll, "所有页面", notNumber)
+			}).Label("页码应用范围")
+			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+				ui.Button("取消").OnClick(r.do(func() { e.open = false }))
+				ui.PrimaryButton("更新").Disabled(empty).OnClick(submit)
 			})
 		})
 	})

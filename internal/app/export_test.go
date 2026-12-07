@@ -94,9 +94,10 @@ func TestDropBibWithTranslators(t *testing.T) {
 	a, _, _, cid := exportFixture(t)
 	bib := filepath.Join(t.TempDir(), "refs.bib")
 	os.WriteFile(bib, []byte("@book{elguera1977, title={Discurso de la lluvia}, author={Elguera, Tomás}, year={1977}, publisher={Tomás Machado}, note={Primera edición}}\n"), 0o644)
-	tt := ui.NewTester(a.view, 1240, 780)
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
 	x, y := center(t, tt, "Poesía")
-	if !tt.DropFiles(x, y, bib) {
+	if !tt.DropFiles(ui.Point{X: x, Y: y}, bib) {
 		t.Fatal("drop not taken")
 	}
 	a.settle()

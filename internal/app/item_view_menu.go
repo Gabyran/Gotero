@@ -32,9 +32,10 @@ func (a *App) viewableAttachments(id int64) []viewAttachment {
 	if len(out) > 0 {
 		return out
 	}
-	if i, ok := a.index[id]; ok && a.items[i].Type == "attachment" {
+	items := a.sig().items.Peek()
+	if i, ok := a.index[id]; ok && i >= 0 && i < len(items) && items[i].Type == "attachment" {
 		if _, ct, err := a.st.AttachmentPath(id); err == nil {
-			return []viewAttachment{{id: id, ct: ct, title: a.items[i].Title}}
+			return []viewAttachment{{id: id, ct: ct, title: items[i].Title}}
 		}
 	}
 	return nil
@@ -58,7 +59,7 @@ func attachmentViewLabel(ct string) string {
 
 func (a *App) viewAttachmentMenu(b *itemMenuBuild, id int64, single bool) {
 	if !single {
-		ids := a.targetIDs(id)
+		ids := a.wp2bTargetIDs(id)
 		var pdfs []int64
 		seen := make(map[int64]bool, len(ids))
 		for _, itemID := range ids {
@@ -74,30 +75,29 @@ func (a *App) viewAttachmentMenu(b *itemMenuBuild, id int64, single bool) {
 		}
 		if len(pdfs) > 0 {
 			label := trf("在标签页中打开 %d 篇 PDF", len(pdfs))
-			if b.Item(label).Chosen() {
-				a.afterBuild(func() { a.openTabs(pdfs) })
-			}
+			b.Item(label).OnClick(func() { a.openTabs(pdfs) })
 		}
 		return
 	}
 	atts := a.viewableAttachments(id)
 	if len(atts) == 1 {
-		if b.Item(attachmentViewLabel(atts[0].ct)).Chosen() {
-			att := atts[0]
-			a.afterBuild(func() { a.openAttachment(att.id, att.ct) })
-		}
+		att := atts[0]
+		b.Item(attachmentViewLabel(att.ct)).OnClick(func() {
+			a.wp2bOpenAttachment(att.id, att.ct)
+		})
 		return
 	}
 	if len(atts) > 1 {
 		b.Submenu("查看附件", func(m *ui.Menu) {
 			for _, att := range atts {
+				att := att
 				title := att.title
 				if title == "" {
 					title = attKind(att.ct)
 				}
-				if m.Item(title).Chosen() {
-					a.afterBuild(func() { a.openAttachment(att.id, att.ct) })
-				}
+				m.Item(title).OnClick(func() {
+					a.wp2bOpenAttachment(att.id, att.ct)
+				})
 			}
 		})
 	}
@@ -116,8 +116,14 @@ func (a *App) showInLibraryResolved(id int64) {
 		}
 	}
 	a.showItemInLibrary(id)
+	if len(sectionIcons) == 0 {
+		a.sig().nav.Set("lib")
+		a.selectScope("lib", store.CollAll, tr(libName))
+		a.wp2bChoose(id)
+	}
 }
 
 func (a *App) inMyLibrary() bool {
-	return a.cur.kind == "lib" && a.cur.id == store.CollAll
+	cur := a.sig().cur.Peek()
+	return cur.kind == "lib" && cur.id == store.CollAll
 }

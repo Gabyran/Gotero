@@ -156,7 +156,6 @@ type updaterManager struct {
 	snoozeUntil               time.Time
 	snoozedVersion            string
 	modalOpen                 bool
-	uiModalOpen               bool // UI 线程独占的稳定指针，供 marginDialog 驱动进出场动效
 	bgChecking                bool
 	checkGen                  uint64
 	autoDownloadFailedVersion string
@@ -197,12 +196,12 @@ func (a *App) notifyAboutUpdate() {
 	if a == nil {
 		return
 	}
-	if a.aboutWin != nil {
-		a.aboutWin.Update(func() {})
-	}
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	a.onUI(func() { bumpRev(a.sig().updateRev) })
+}
+
+func (a *App) updateSnap() updateSnapshot {
+	a.sig().updateRev.Get()
+	return a.updater().snapshot()
 }
 
 func (u *updaterManager) ensureOpenAbout(fn func()) {

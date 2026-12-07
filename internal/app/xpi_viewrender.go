@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/xpi"
 )
@@ -50,9 +51,9 @@ func (h *pluginViewHost) bg(f func()) {
 	h.a.bg(f)
 }
 
-func (h *pluginViewHost) status(s string) {
+func (h *pluginViewHost) status(str string) {
 	if h.a != nil {
-		h.a.setStatus(s)
+		h.a.setStatus(str)
 	}
 }
 
@@ -214,16 +215,16 @@ func (h *pluginViewHost) command(id int) {
 	})
 }
 
-func (a *App) renderPluginView(c *ui.Context, t *ui.Theme, h *pluginViewHost) {
-	if c == nil || t == nil || h == nil {
+func (a *App) renderPluginView(_ *ui.Theme, h *pluginViewHost) {
+	if h == nil {
 		return
 	}
 	root := h.Root()
 	if root == nil {
 		return
 	}
-	r := &xrenderer{c: c, t: t, h: h, ed: h.edits}
-	ui.Column(c).Gap(8).Children(func() {
+	r := &xrenderer{h: h, ed: h.edits}
+	ui.Column().Style(s.Gap(8)).Children(func() {
 		r.node(root)
 	})
 }

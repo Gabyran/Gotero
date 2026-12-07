@@ -7,13 +7,12 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func hubFixture(t *testing.T) *App {
 	t.Helper()
-	a, _ := freshApp(t)
-	book := addBook(t, a, "被引用的书", "Autora", "2001")
+	a := emptyApp(t)
+	book := putBook(t, a, "被引用的书", "Autora", "2001")
 	att := attachTestFile(t, a, book.Key, "paper.pdf", testPDFBytes(t))
 	attKey, err := a.st.ItemKey(att)
 	if err != nil {
@@ -66,7 +65,7 @@ func TestNotesHubFilters(t *testing.T) {
 
 func TestNotesHubViewShowsGroupsAndRows(t *testing.T) {
 	a := hubFixture(t)
-	tt := ui.NewTester(a.notesHubView, 920, 700)
+	tt := newV1Tester(t, a.notesHubView, 920, 700)
 	for range 3 {
 		tt.Frame()
 	}
@@ -156,7 +155,7 @@ func TestNotesHubOpenJumpsToSource(t *testing.T) {
 func TestNotesHubCurrentItemScope(t *testing.T) {
 	a := hubFixture(t)
 	group := a.hub.rows[0].GroupID
-	a.selID = group
+	a.sig().selID.Set(group)
 	a.hub.scope = hubScopeOptions[1]
 	a.hubReload()
 	if len(a.hub.rows) == 0 {

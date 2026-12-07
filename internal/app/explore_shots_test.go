@@ -77,7 +77,7 @@ func TestExploreScreenshots(t *testing.T) {
 	}
 
 	h := hubFixture(t)
-	ht := ui.NewTester(h.notesHubView, 920, 700)
+	ht := newV1Tester(t, h.notesHubView, 920, 700)
 	for range 3 {
 		ht.Frame()
 	}
@@ -90,7 +90,7 @@ func TestExploreScreenshots(t *testing.T) {
 		t.Fatal("matrix did not load")
 	}
 	b.matrixAddCustom("我的笔记")
-	bt := ui.NewTester(b.matrixView, 1080, 680)
+	bt := newV1Tester(t, b.matrixView, 1080, 680)
 	for range 3 {
 		bt.Frame()
 	}
@@ -103,7 +103,7 @@ func TestExploreScreenshots(t *testing.T) {
 	src := addBook(t, ba, "笔记所在的书", "Otro", "2002")
 	saveChildNote(t, ba, savedItemID(t, ba, src.Key), `<div data-schema-version="9"><h1>引用笔记</h1><p>见 <a href="gotero://item/`+book.Key+`">这本书</a></p></div>`)
 	selectItemID(ba, savedItemID(t, ba, book.Key))
-	bat := ui.NewTester(ba.view, 1240, 1600)
+	bat := newV1Tester(t, ba.view, 1240, 1600)
 	for range 3 {
 		bat.Frame()
 	}

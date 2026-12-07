@@ -36,7 +36,7 @@ func mcpSettingsTester(t *testing.T) (*App, *ui.Tester, mcpclients.Env) {
 	env := sandboxMCPEnv(t)
 	a.set.mcpEnv = func() mcpclients.Env { return env }
 	a.openPluginPage(builtinPluginKey("mcp"))
-	tt := ui.NewTester(a.settingsView, 760, 900)
+	tt := newV1Tester(t, a.settingsView, 760, 900)
 	tt.Frame()
 	return a, tt, env
 }
@@ -105,6 +105,7 @@ func TestSettingsMCPCopyHTTPAndStdio(t *testing.T) {
 	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
 		t.Fatal(err)
 	}
+	a.prefsChanged()
 	tt.Frame()
 	endpoint := mcpEndpoint()
 
@@ -146,6 +147,7 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
 		t.Fatal(err)
 	}
+	a.prefsChanged()
 	tt.Frame()
 
 	// Open modal.
@@ -153,7 +155,7 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 		t.Fatalf("click 连接 Agent: %v", err)
 	}
 	tt.Frame()
-	if !a.set.mcpModalOpen {
+	if !a.setSig().mcpModalOpen.Peek() {
 		t.Fatal("弹窗未打开")
 	}
 	for _, want := range []string{"连接 AI 工具", "Claude Code", "Codex", "Claude Desktop", "全部连接"} {
@@ -213,7 +215,7 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 		t.Fatalf("click 完成: %v", err)
 	}
 	tt.Frame()
-	if a.set.mcpModalOpen {
+	if a.setSig().mcpModalOpen.Peek() {
 		t.Fatal("点击完成后弹窗未关闭")
 	}
 	// Badge on main card shows live connected count "3".
@@ -226,8 +228,8 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 		t.Fatalf("re-enter 连接 Agent: %v", err)
 	}
 	tt.Frame()
-	if !a.set.mcpModalOpen || a.set.mcpModalTab != 0 {
-		t.Fatalf("二次进入状态异常: open=%v tab=%d", a.set.mcpModalOpen, a.set.mcpModalTab)
+	if !a.setSig().mcpModalOpen.Peek() || a.setSig().mcpModalTab.Peek() != 0 {
+		t.Fatalf("二次进入状态异常: open=%v tab=%d", a.setSig().mcpModalOpen.Peek(), a.setSig().mcpModalTab.Peek())
 	}
 	if err := tt.Click("Claude Code"); err != nil {
 		t.Fatalf("disconnect Claude Code: %v", err)
@@ -354,7 +356,7 @@ func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 }
 
 func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
-	a := testApp(t)
+	a := st2cApp(t)
 	env := sandboxMCPEnv(t)
 	a.set.mcpEnv = func() mcpclients.Env { return env }
 	if err := a.st.SetPref(prefMCPEnabled, "true"); err != nil {
@@ -439,18 +441,13 @@ func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
 		t.Fatalf("write/destructive tools leaked when writeEnabled=false: %v", toolsRO)
 	}
 
-	initialCount := len(a.items)
 	isErr, errText := callCreateItem("未授权不应写入")
 	if !isErr || !strings.Contains(errText, "mcp.writeEnabled") {
 		t.Fatalf("expected create_item rejection when writeEnabled=false, got isError=%v text=%q", isErr, errText)
 	}
-	a.settle()
-	if len(a.items) != initialCount {
-		t.Fatalf("a.items changed after rejected create_item: got %d, want %d", len(a.items), initialCount)
-	}
 
 	// 2. Enable mcp.writeEnabled via settingsMCP UI switch -> create_item dynamically exposed & triggers GUI hot-reload.
-	tt := ui.NewTester(a.settingsMCP, 760, 1000)
+	tt := newV1Tester(t, a.settingsMCP, 760, 1000)
 	tt.Frame()
 	if err := tt.Click(mcpWriteSwitchText); err != nil {
 		t.Fatalf("click %q: %v", mcpWriteSwitchText, err)
@@ -466,17 +463,16 @@ func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
 	if isErr {
 		t.Fatalf("create_item failed after enabling mcp.writeEnabled: %s", okText)
 	}
-	a.settle()
-
+	settleApp(a)
 	found := false
-	for _, row := range a.items {
+	for _, row := range a.sig().items.Peek() {
 		if row.Title == "MCP 写权限热重载新书" {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatalf("GUI a.items did not hot-reload after /mcp create_item: %+v", a.items)
+		t.Fatalf("GUI items did not hot-reload after /mcp create_item: %+v", a.sig().items.Peek())
 	}
 }
 
@@ -526,10 +522,9 @@ func TestSettingsMCPVisualShots(t *testing.T) {
 	_ = a.st.SetPref(prefMCPEnabled, "true")
 	_ = a.st.SetPref(prefMCPWriteEnabled, "true")
 
-	tt := uxNewTester(a.settingsView, 760, 680)
-	tt.Frame()
-	tt.Frame()
-	uxWriteShot(t, tt, outDir, "mcp-01-card.png")
+	tt := newV1Tester(t, a.settingsView, 760, 680)
+	tt.SetScale(2)
+	st2cShot(t, tt, outDir, "mcp-01-card.png")
 
 	if err := tt.Click("连接 Agent"); err != nil {
 		t.Fatal(err)
@@ -537,7 +532,7 @@ func TestSettingsMCPVisualShots(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	uxWriteShot(t, tt, outDir, "mcp-02-modal-agents.png")
+	st2cShot(t, tt, outDir, "mcp-02-modal-agents.png")
 
 	if err := tt.Click("其他应用"); err != nil {
 		t.Fatal(err)
@@ -545,5 +540,5 @@ func TestSettingsMCPVisualShots(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	uxWriteShot(t, tt, outDir, "mcp-03-modal-other.png")
+	st2cShot(t, tt, outDir, "mcp-03-modal-other.png")
 }

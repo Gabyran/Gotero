@@ -14,7 +14,7 @@ func columnLabel(c libColumn) string {
 }
 
 func (a *App) movableColumnIDs() []string {
-	defs := a.allColumnDefs()
+	defs := a.columnDefs()
 	ids := make([]string, 0, len(defs))
 	for _, c := range defs {
 		if !c.Fixed {
@@ -28,7 +28,7 @@ func (a *App) effectiveColumnOrder() []string {
 	ids := a.movableColumnIDs()
 	out := make([]string, 0, len(ids))
 	seen := make(map[string]bool, len(ids))
-	for _, id := range a.rows.List.Columns.Order {
+	for _, id := range a.colLayout().Order {
 		if slices.Contains(ids, id) && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
@@ -63,28 +63,21 @@ func (a *App) moveColumnLeft(id string) {
 	next = append(next, id)
 	next = append(next, order[prev:at]...)
 	next = append(next, order[at+1:]...)
-	a.rows.List.Columns.Order = next
+	a.setColLayout(next, a.colLayout().Widths)
 	a.saveTableLayout()
-	a.tblCols = a.visibleColumns()
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
 }
 
 func (a *App) restoreColumnOrder() {
-	if len(a.rows.List.Columns.Order) == 0 {
+	lay := a.colLayout()
+	if len(lay.Order) == 0 {
 		return
 	}
-	a.rows.List.Columns.Order = nil
+	a.setColLayout(nil, lay.Widths)
 	a.saveTableLayout()
-	a.tblCols = a.visibleColumns()
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
 }
 
 func (a *App) moveColumnMenu(m *ui.Menu) {
-	defs := a.allColumnDefs()
+	defs := a.columnDefs()
 	vis := make([]libColumn, 0, len(defs))
 	for _, c := range a.visibleColumns() {
 		if !c.Fixed {
@@ -96,9 +89,7 @@ func (a *App) moveColumnMenu(m *ui.Menu) {
 			if i == 0 {
 				continue
 			}
-			if s.Item(columnLabel(c)).Chosen() {
-				a.moveColumnLeft(c.ID)
-			}
+			s.Item(columnLabel(c)).OnClick(func() { a.moveColumnLeft(c.ID) })
 		}
 	})
 }

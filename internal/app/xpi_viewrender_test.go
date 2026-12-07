@@ -319,7 +319,6 @@ func TestXrenderEditStaleTimerIgnored(t *testing.T) {
 	ed.mu.Unlock()
 
 	ed.set(3, "abc")
-	// Simulate the earlier timer firing just after ed.set(3, "abc") replaced it.
 	ed.flushGen(3, staleGen)
 
 	mu.Lock()
@@ -557,8 +556,8 @@ func TestXrenderRendersEveryWidgetInTester(t *testing.T) {
 		t.Fatal("snapshot not loaded")
 	}
 	a := &App{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.renderPluginView(c, c.Theme(), h)
+	tt := newV1Tester(t, func() {
+		a.renderPluginView(ui.Current().Theme(), h)
 	}, 640, 900)
 	tt.Frame()
 	tt.Frame()

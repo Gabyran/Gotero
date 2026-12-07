@@ -45,8 +45,8 @@ func annotFilterReader(t *testing.T) (*nativeReader, *ui.Tester) {
 	r.loadAnnotations()
 	r.sideOpen = true
 	r.sideTab = 2
-	tt := ui.NewTester(r.view, 1400, 900)
-	settle(tt, 6)
+	tt := newV1Tester(t, wp3bSidebarHarness(r), 1400, 900)
+	wp3bSettle(tt, 6)
 	return r, tt
 }
 
@@ -58,4 +58,19 @@ func shownCards(tt *ui.Tester, keys ...string) []string {
 		}
 	}
 	return out
+}
+
+func TestAnnotationFilterTextSearch(t *testing.T) {
+	r, tt := annotFilterReader(t)
+	r.annotQ = "comentario"
+	r.wp3bBump()
+	wp3bSettle(tt, 2)
+	if got := shownCards(tt, "HLT00001", "HLT00002", "HLT00003", "HLT00004"); len(got) != 1 || got[0] != "HLT00002" {
+		t.Fatalf("comment search shows %v", got)
+	}
+	r.clearAnnotFilters()
+	wp3bSettle(tt, 2)
+	if got := shownCards(tt, "HLT00001", "HLT00002", "HLT00003", "HLT00004"); len(got) != 4 {
+		t.Fatalf("after clear shows %v", got)
+	}
 }

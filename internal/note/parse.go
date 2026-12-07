@@ -3,7 +3,6 @@ package note
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -510,9 +509,9 @@ func (p *htmlParser) parseTable(tbl *xhtml.Node, base richtext.Attributes) {
 				continue
 			}
 			switch cellAlign(cell) {
-			case ui.Center:
+			case richtext.AlignCenter:
 				aligns[ci] = 'c'
-			case ui.End:
+			case richtext.AlignEnd:
 				aligns[ci] = 'r'
 			}
 		}
@@ -567,24 +566,24 @@ func (p *htmlParser) parseTable(tbl *xhtml.Node, base richtext.Attributes) {
 	p.space = true
 }
 
-func cellAlign(n *xhtml.Node) ui.Align {
+func cellAlign(n *xhtml.Node) richtext.Alignment {
 	if st, ok := attrOf(n, "style"); ok {
 		for _, d := range strings.Split(normStyle(st), "; ") {
 			switch d {
 			case "text-align: center":
-				return ui.Center
+				return richtext.AlignCenter
 			case "text-align: right", "text-align: end":
-				return ui.End
+				return richtext.AlignEnd
 			}
 		}
 	}
 	switch strings.ToLower(strings.TrimSpace(attrVal(n, "align"))) {
 	case "center":
-		return ui.Center
+		return richtext.AlignCenter
 	case "right":
-		return ui.End
+		return richtext.AlignEnd
 	}
-	return ui.Start
+	return richtext.AlignStart
 }
 
 func attrVal(n *xhtml.Node, key string) string {
@@ -626,9 +625,9 @@ func applyBlockStyle(n *xhtml.Node, st richtext.ParagraphStyle, a richtext.Attri
 		for _, d := range strings.Split(normStyle(raw), "; ") {
 			switch {
 			case d == "text-align: center":
-				st.Align = ui.Center
+				st.Align = richtext.AlignCenter
 			case d == "text-align: right", d == "text-align: end":
-				st.Align = ui.End
+				st.Align = richtext.AlignEnd
 			case strings.HasPrefix(d, "color: "):
 				if col, ok := parseCSSColor(strings.TrimPrefix(d, "color: ")); ok {
 					a.Color = col
@@ -646,9 +645,9 @@ func applyBlockStyle(n *xhtml.Node, st richtext.ParagraphStyle, a richtext.Attri
 	}
 	switch strings.ToLower(strings.TrimSpace(attrVal(n, "align"))) {
 	case "center":
-		st.Align = ui.Center
+		st.Align = richtext.AlignCenter
 	case "right":
-		st.Align = ui.End
+		st.Align = richtext.AlignEnd
 	}
 	return st, a
 }

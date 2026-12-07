@@ -4,13 +4,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestWordingQuickSearchPanel(t *testing.T) {
 	a, _ := freshApp(t)
-	tt := ui.NewTester(a.panelView, 560, 440)
+	tt := newV1Tester(t, a.panelView, 560, 440)
 	tt.Frame()
 	texts := tt.Texts()
 	for _, want := range []string{"快速搜索", "0 条结果"} {
@@ -30,7 +28,7 @@ func TestWordingQuickSearchPanel(t *testing.T) {
 
 func TestWordingAddViewNoPackageLeak(t *testing.T) {
 	a, _ := freshApp(t)
-	tt := ui.NewTester(a.addView, 460, 180)
+	tt := newV1Tester(t, a.addView, 460, 180)
 	tt.Frame()
 	joined := strings.Join(tt.Texts(), "\n")
 	if strings.Contains(joined, "translate") {
@@ -61,14 +59,14 @@ func TestWordingSettledTerms(t *testing.T) {
 	a, _ := freshApp(t)
 	a.srch.tagOp.autoAsk = true
 	a.srch.tagOp.autoCount = 2
-	tt := ui.NewTester(a.tagselDialogs, 480, 320)
+	tt := newV1Tester(t, a.tagselDialogs, 480, 320)
 	tt.Frame()
 	if !tt.HasText("删除自动标签") || tt.HasText("自动删除标签") {
 		t.Fatalf("delete automatic tags dialog texts = %v", tt.Texts())
 	}
 
 	exportOptionDialog(a, "Zotero RDF").ids = []int64{1}
-	et := ui.NewTester(a.exportView, 480, 600)
+	et := newV1Tester(t, a.exportView, 480, 600)
 	et.Frame()
 	if !et.HasText("Zotero RDF 选项") || !et.HasText("带上笔记") || et.HasText("注释") {
 		t.Fatalf("export dialog texts = %v", et.Texts())

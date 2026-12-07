@@ -2,20 +2,18 @@ package app
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestReaderInfoPaneFieldLinkOpensInBrowser(t *testing.T) {
 	a, ids := readerInfoTabsApp(t)
-	parent := itemIDByKey(t, a, "ITEM0001")
+	parent := itemID(t, a.st, "ITEM0001")
 	if err := a.st.SetField(parent, "url", "https://example.org/obra"); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.st.TrashItems([]int64{parent}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.rootView, 1400, 900)
+	tt := newV1Tester(t, a.rootView, 1400, 900)
 	a.openTab(ids[0])
 	settle(tt, 6)
 	if err := tt.Click("开/合内容窗格"); err != nil {

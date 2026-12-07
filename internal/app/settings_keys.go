@@ -4,8 +4,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/platform"
 )
@@ -20,8 +20,8 @@ type keyBinding struct {
 var zoteroKeyBindings = []keyBinding{
 	{cmd: "newItem", label: "新建条目", def: "N"},
 	{cmd: "newNote", label: "新建笔记", def: "O", run: func(a *App) { a.newNote() }},
-	{cmd: "library", label: "聚焦文库窗格", def: "L", run: func(a *App) { a.navFocus.Focus() }},
-	{cmd: "quicksearch", label: "快速搜索", def: "K", run: func(a *App) { a.srch.focus = true }},
+	{cmd: "library", label: "聚焦文库窗格", def: "L", run: func(a *App) { a.set.libraryPane.Focus() }},
+	{cmd: "quicksearch", label: "快速搜索", def: "K", run: func(a *App) { a.focusSearch() }},
 	{cmd: "addTag", label: "给选中的条目打标签", def: "B", run: func(a *App) { a.quickTagOpen() }},
 	{cmd: "copySelectedItemCitationsToClipboard", label: "复制选定条目的引注到剪贴板", def: "A", run: func(a *App) { a.quickCopy(true) }},
 	{cmd: "copySelectedItemsToClipboard", label: "复制选定的条目到剪贴板", def: "C", run: func(a *App) { a.quickCopy(false) }},
@@ -108,7 +108,9 @@ func (a *App) setKeyPref(cmd, v string) {
 	}
 	if err := a.st.SetPref("keys."+cmd, keyChar(v)); err != nil {
 		a.setStatus(err.Error())
+		return
 	}
+	bumpRev(a.setSig().keys)
 }
 
 func (a *App) keyAccelerator(cmd string) string {
@@ -119,48 +121,54 @@ func (a *App) keyAccelerator(cmd string) string {
 	return "CmdOrCtrl+Shift+" + k
 }
 
-func (a *App) bindKeyShortcuts(c *ui.Context) {
-	byCmd := map[string]string{}
-	for letter, cmd := range a.keyOwners() {
-		byCmd[cmd] = letter
-	}
-	for _, kb := range zoteroKeyBindings {
-		if kb.run == nil {
-			continue
+type keyBindRev struct{ keys, prefs int }
+
+func (a *App) bindKeyShortcuts() {
+	keys, prefs := a.setSig().keys, a.sig().prefsRev
+	ui.DynamicOn(func() keyBindRev { return keyBindRev{keys.Get(), prefs.Get()} }, func(keyBindRev) {
+		byCmd := map[string]string{}
+		for letter, cmd := range a.keyOwners() {
+			byCmd[cmd] = letter
 		}
-		key, ok := keyLetters[byCmd[kb.cmd]]
-		if !ok {
-			continue
+		for _, kb := range zoteroKeyBindings {
+			if kb.run == nil {
+				continue
+			}
+			key, ok := keyLetters[byCmd[kb.cmd]]
+			if !ok {
+				continue
+			}
+			run := kb.run
+			ui.Shortcut(ui.Cmd|ui.Shift, key, func() { run(a) })
 		}
-		run := kb.run
-		c.OnShortcut(ui.Cmd|ui.Shift, key, func() { run(a) })
-	}
+	})
+}
+
+type keyConflict struct {
+	cmd   string
+	key   string
+	other string
 }
 
 type keyRecordState struct {
-	recCmd         string
-	needFocus      bool
-	wasFocused     bool
-	conflictCmd    string
-	conflictKey    string
-	conflictOther  string
+	recCmd         *ui.Signal[string]
+	conflict       *ui.Signal[keyConflict]
 	ignoreNextText string
 }
 
-var (
-	keyRecMu sync.Mutex
-	keyRecs  = map[*App]*keyRecordState{}
-)
-
 func (a *App) keyRecState() *keyRecordState {
-	keyRecMu.Lock()
-	defer keyRecMu.Unlock()
-	st := keyRecs[a]
-	if st == nil {
-		st = &keyRecordState{}
-		keyRecs[a] = st
-	}
-	return st
+	return &a.setSig().rec
+}
+
+func (rs *keyRecordState) start(cmd string) {
+	rs.ignoreNextText = ""
+	rs.conflict.Set(keyConflict{})
+	rs.recCmd.Set(cmd)
+}
+
+func (rs *keyRecordState) stop() {
+	rs.conflict.Set(keyConflict{})
+	rs.recCmd.Set("")
 }
 
 func activeKeyBindings() []keyBinding {
@@ -202,198 +210,165 @@ func (a *App) applyRecordedKey(cmd, letter string, rs *keyRecordState) {
 			continue
 		}
 		if a.keyLetter(other.cmd) == letter {
-			rs.conflictCmd = cmd
-			rs.conflictKey = letter
-			rs.conflictOther = other.label
+			rs.conflict.Set(keyConflict{cmd: cmd, key: letter, other: other.label})
 			return
 		}
 	}
 	a.setKeyPref(cmd, letter)
-	rs.recCmd = ""
-	rs.conflictCmd = ""
-	rs.conflictKey = ""
-	rs.conflictOther = ""
-	rs.wasFocused = false
+	rs.stop()
 }
 
 func (a *App) resetKeyShortcuts(rs *keyRecordState) {
 	for _, kb := range zoteroKeyBindings {
 		a.setKeyPref(kb.cmd, kb.def)
 	}
-	rs.recCmd = ""
-	rs.conflictCmd = ""
-	rs.conflictKey = ""
-	rs.conflictOther = ""
-	rs.wasFocused = false
 	rs.ignoreNextText = ""
+	rs.stop()
 }
 
-func (a *App) settingsKeyCap(c *ui.Context, text string, borderCol ui.Color) {
-	t := c.Theme()
+func (a *App) settingsKeyCap(text func() string, border func() s.Color) {
 	mono := platform.FontFamily(runtime.GOOS, platform.FontMono)
-	ui.Box(c).
-		MinWidth(22).
-		Height(22).
-		Padding(0, 6).
-		Center().
-		Background(t.Surface).
-		BorderWidth(1, 1, 2, 1).
-		BorderColor(borderCol).
-		Radius(5).
-		Children(func() {
-			label := ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(t.Text)
-			if len([]rune(text)) == 1 && text[0] < 0x80 {
-				label.Font(mono)
+	ui.Box().Style(s.MinWidth(22), s.Height(22), s.Padding(0, 6), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(s.Palette.Surface), s.BorderWidth(1, 1, 2, 1), s.BorderColor(border), s.Radius(5)).Children(func() {
+		label := ui.Text(text).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Text))
+		label.Style(s.Dynamic(func() s.Attr {
+			if v := text(); len([]rune(v)) == 1 && v[0] < 0x80 {
+				return s.Font(mono)
 			}
-		})
+			return s.Of()
+		}))
+	})
 }
 
-func (a *App) settingsKeyControl(c *ui.Context, kb keyBinding, letter string, hasConflict bool, rs *keyRecordState) {
-	t := c.Theme()
-	mods := keyModCaps(runtime.GOOS)
-	if rs.recCmd == kb.cmd {
-		rec := ui.Row(c.Key("keyrec."+kb.cmd)).
-			Padding(2).
-			Gap(3).
-			AlignItems(ui.Center).
-			Radius(7).
-			Background(t.Surface).
-			BorderWidth(1).
-			BorderColor(t.Accent).
-			Shadow(0, 0, 0, 3, t.Focus).
-			Focusable().
-			FocusRing(false).
-			Label(trf("正在录制「%s」快捷键", tr(kb.label)))
-		if rs.needFocus {
-			rec.Focus()
-			rs.needFocus = false
-			rs.wasFocused = false
-		} else if rec.Focused() {
-			rs.wasFocused = true
-		} else if rs.wasFocused {
-			rs.recCmd = ""
-			rs.conflictCmd = ""
-			rs.conflictKey = ""
-			rs.conflictOther = ""
-			rs.wasFocused = false
-			c.Invalidate()
+func (a *App) settingsKeyRecorder(kb keyBinding, rs *keyRecordState) {
+	c := ui.Current()
+	rec := ui.Row().Style(s.Padding(2), s.Gap(3), s.Align(s.Center), s.Radius(7), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Dynamic(func() s.Attr {
+			return s.Shadow(s.BoxShadow{Spread: 3, Color: c.Theme().Resolve(s.Palette.Focus)})
+		})).
+		Focusable().
+		FocusRing(false).
+		AutoFocus().
+		Label(trf("正在录制「%s」快捷键", tr(kb.label)))
+	rec.OnFocus(func(on bool) {
+		if !on && rs.recCmd.Peek() == kb.cmd {
+			rs.stop()
+		}
+	})
+	rec.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeyEscape {
+			rs.ignoreNextText = ""
+			rs.stop()
+			return true
+		}
+		if ev.Mods&^(ui.Shift) != 0 {
+			return false
+		}
+		if pressed, ok := keyByUIKey[ev.Key]; ok {
+			rs.ignoreNextText = pressed
+			a.applyRecordedKey(kb.cmd, pressed, rs)
+			return true
+		}
+		return false
+	})
+	rec.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputText {
 			return
 		}
-		rec.HandleInput(func(ev ui.InputEvent) bool {
-			switch ev.Kind {
-			case ui.InputKeyDown:
-				if ev.Key == ui.KeyEscape {
-					rs.recCmd = ""
-					rs.conflictCmd = ""
-					rs.conflictKey = ""
-					rs.conflictOther = ""
-					rs.wasFocused = false
-					rs.ignoreNextText = ""
-					return true
-				}
-				if ev.Mods&^(ui.Shift) != 0 {
-					return false
-				}
-				if pressed, ok := keyByUIKey[ev.Key]; ok {
-					rs.ignoreNextText = pressed
-					a.applyRecordedKey(kb.cmd, pressed, rs)
-					return true
-				}
-			case ui.InputText:
-				if rs.ignoreNextText != "" {
-					prev := rs.ignoreNextText
-					rs.ignoreNextText = ""
-					if strings.ToUpper(strings.TrimSpace(ev.Text)) == prev {
-						return true
-					}
-				}
-				ch := keyChar(ev.Text)
-				if _, ok := keyLetters[ch]; ok {
-					a.applyRecordedKey(kb.cmd, ch, rs)
-					return true
-				}
+		if rs.ignoreNextText != "" {
+			prev := rs.ignoreNextText
+			rs.ignoreNextText = ""
+			if strings.ToUpper(strings.TrimSpace(ev.Text)) == prev {
+				return
 			}
-			return false
-		})
-		rec.Children(func() {
-			for _, m := range mods {
-				a.settingsKeyCap(c, m, t.Border)
-			}
-			ui.Text(c, tr("按一个字母…")).FontSize(12).TextColor(t.TextMuted).Padding(0, 6, 0, 4)
-		})
-		return
-	}
-
-	borderCol := t.Border
-	if hasConflict {
-		borderCol = t.Warning
-	}
-	btn := ui.ButtonBase(c.Key("keycap." + kb.cmd)).
-		Padding(2).
-		Gap(3).
-		Radius(7).
-		Cursor(ui.CursorPointer).
-		Label(trf("修改「%s」快捷键", tr(kb.label)))
-	btn.Children(func() {
-		for _, m := range mods {
-			a.settingsKeyCap(c, m, borderCol)
 		}
-		disp := letter
-		if disp == "" {
-			disp = "—"
+		ch := keyChar(ev.Text)
+		if _, ok := keyLetters[ch]; ok {
+			a.applyRecordedKey(kb.cmd, ch, rs)
 		}
-		a.settingsKeyCap(c, disp, borderCol)
 	})
-	if btn.Clicked() {
-		rs.recCmd = kb.cmd
-		rs.needFocus = true
-		rs.wasFocused = false
-		rs.conflictCmd = ""
-		rs.conflictKey = ""
-		rs.conflictOther = ""
-		rs.ignoreNextText = ""
-		c.Invalidate()
-	}
+	rec.Children(func() {
+		for _, m := range keyModCaps(runtime.GOOS) {
+			a.settingsKeyCap(func() string { return m }, func() s.Color { return s.Palette.Border })
+		}
+		ui.Text(tr("按一个字母…")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(0, 6, 0, 4))
+	})
 }
 
-func (a *App) settingsKeys(c *ui.Context) {
-	t := c.Theme()
-	rs := a.keyRecState()
+func (a *App) activeKeyLetters() map[string]string {
+	a.setSig().keys.Get()
+	a.sig().prefsRev.Get()
 	active := activeKeyBindings()
 	letters := make(map[string]string, len(active))
 	for _, kb := range active {
 		letters[kb.cmd] = a.keyLetter(kb.cmd)
 	}
+	return letters
+}
 
-	a.settingsHead(c, tr("快捷键"), tr("点右边的按键，再按一个字母就换好了。"))
-	a.settingsCard(c, func() {
+func (a *App) settingsKeyControl(kb keyBinding, rs *keyRecordState) {
+	ui.DynamicOn(func() bool { return rs.recCmd.Get() == kb.cmd }, func(recording bool) {
+		if recording {
+			a.settingsKeyRecorder(kb, rs)
+			return
+		}
+		border := func() s.Color {
+			if _, ok := a.keyConflictFor(activeKeyBindings(), a.activeKeyLetters(), kb.cmd); ok {
+				return s.Palette.Warning
+			}
+			return s.Palette.Border
+		}
+		ui.ButtonBase().
+			Label(trf("修改「%s」快捷键", tr(kb.label))).
+			OnClick(func() { rs.start(kb.cmd) }).
+			Style(s.Padding(2), s.Gap(3), s.Radius(7), s.Cursor(s.CursorPointer)).
+			Children(func() {
+				for _, m := range keyModCaps(runtime.GOOS) {
+					a.settingsKeyCap(func() string { return m }, border)
+				}
+				a.settingsKeyCap(func() string {
+					if v := a.activeKeyLetters()[kb.cmd]; v != "" {
+						return v
+					}
+					return "—"
+				}, border)
+			})
+	})
+}
+
+func (a *App) settingsKeys() {
+	rs := a.keyRecState()
+	active := activeKeyBindings()
+
+	a.settingsHead(tr("快捷键"), tr("点右边的按键，再按一个字母就换好了。"))
+	a.settingsCard(func() {
 		for i, kb := range active {
 			if i > 0 {
-				a.settingsRowSep(c)
+				a.settingsRowSep()
 			}
-			kb := kb
-			letter := letters[kb.cmd]
-			conflictOther, hasConflict := a.keyConflictFor(active, letters, kb.cmd)
-			warnMsg := ""
-			if rs.recCmd == kb.cmd && rs.conflictCmd == kb.cmd && rs.conflictKey != "" {
-				warnMsg = trf("刚按的 %s 已经给「%s」用了，换一个字母", rs.conflictKey, tr(rs.conflictOther))
-			} else if hasConflict {
-				warnMsg = trf("与「%s」冲突", tr(conflictOther))
-			}
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(9, 14).MinHeight(40).Children(func() {
-				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, tr(kb.label)).FontSize(settingsRowLabel)
-					if warnMsg != "" {
-						ui.Text(c, warnMsg).FontSize(settingsRowDesc).TextColor(t.Warning)
-					}
+			warn := ui.NewMemo(func() string {
+				letters := a.activeKeyLetters()
+				cf := rs.conflict.Get()
+				if rs.recCmd.Get() == kb.cmd && cf.cmd == kb.cmd && cf.key != "" {
+					return trf("刚按的 %s 已经给「%s」用了，换一个字母", cf.key, tr(cf.other))
+				}
+				if other, ok := a.keyConflictFor(active, letters, kb.cmd); ok {
+					return trf("与「%s」冲突", tr(other))
+				}
+				return ""
+			})
+			ui.Row().Style(settingsRowStyle).Children(func() {
+				ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+					ui.Text(tr(kb.label)).Style(s.FontSize(settingsRowLabel))
+					ui.Show(func() bool { return warn.Get() != "" }, func() {
+						ui.Text(warn.Get).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.Warning))
+					})
 				})
-				a.settingsKeyControl(c, kb, letter, hasConflict, rs)
+				a.settingsKeyControl(kb, rs)
 			})
 		}
 	})
-	ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-		if ui.Button(c.Key("keys.reset"), tr("恢复默认")).Clicked() {
-			a.resetKeyShortcuts(rs)
-		}
+	ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+		ui.Button(tr("恢复默认")).OnClick(func() { a.resetKeyShortcuts(rs) })
 	})
 }

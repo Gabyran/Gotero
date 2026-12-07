@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 	"gotero/internal/cite"
@@ -22,6 +23,33 @@ const (
 	editCommit
 	editCancel
 )
+
+type wp2bNavSec struct {
+	sec   int
+	icon  string
+	title string
+	el    ui.Element
+}
+
+type itemEditSignals struct {
+	key          *ui.Signal[string]
+	draft        *ui.Signal[string]
+	creators     *ui.Signal[[]model.Creator]
+	typeSel      *ui.Signal[string]
+	typeAsk      *ui.Signal[bool]
+	typeLost     *ui.Signal[string]
+	tagsAsk      *ui.Signal[bool]
+	suggIdx      *ui.Signal[int]
+	suggClosed   *ui.Signal[bool]
+	suggItems    *ui.Signal[[]suggItem]
+	valW         *ui.Signal[float32]
+	hoverCreator *ui.Signal[int]
+	menuCreator  *ui.Signal[int]
+	blRev        *ui.Signal[int]
+	paneOpen     [9]*ui.Signal[bool]
+	navSecs      []wp2bNavSec
+	navRev       *ui.Signal[int]
+}
 
 type itemEdit struct {
 	item       int64
@@ -46,31 +74,90 @@ type itemEdit struct {
 	suggFor    string
 	suggList   []suggItem
 	fresh      bool
+	sigs       *itemEditSignals
+}
+
+func (e *itemEdit) sig() *itemEditSignals {
+	if e.sigs == nil {
+		s := &itemEditSignals{
+			key:          ui.NewSignal(e.key),
+			draft:        ui.NewSignal(e.draft),
+			creators:     ui.NewSignalFunc[[]model.Creator](slices.Clone(e.creators), nil),
+			typeSel:      ui.NewSignal(e.typeSel),
+			typeAsk:      ui.NewSignal(e.typeAsk),
+			typeLost:     ui.NewSignal(e.typeLost),
+			tagsAsk:      ui.NewSignal(e.tagsAsk),
+			suggIdx:      ui.NewSignal(-1),
+			suggClosed:   ui.NewSignal(false),
+			suggItems:    ui.NewSignalFunc[[]suggItem](nil, nil),
+			valW:         ui.NewSignal[float32](240),
+			hoverCreator: ui.NewSignal(-1),
+			menuCreator:  ui.NewSignal(0),
+			blRev:        ui.NewSignal(0),
+			navRev:       ui.NewSignal(0),
+		}
+		for i := range s.paneOpen {
+			s.paneOpen[i] = ui.NewSignal(true)
+		}
+		e.sigs = s
+	}
+	return e.sigs
+}
+
+func (a *App) paneOpenSig(section int) *ui.Signal[bool] {
+	es := a.ed.sig()
+	if section < 0 || section >= len(es.paneOpen) {
+		return ui.NewSignal(true)
+	}
+	return es.paneOpen[section]
 }
 
 func (a *App) canEdit() bool {
-	return a.canEditItem(a.detail)
+	return a.canEditItem(a.sig().detail.Peek())
+}
+
+func (a *App) canEditReactive() bool {
+	d := a.sig().detail.Get()
+	if d == nil || a.st == nil || d.Deleted {
+		return false
+	}
+	return a.sig().cur.Get().id != store.CollTrash
 }
 
 func (a *App) canEditItem(d *store.Detail) bool {
 	if d == nil || a.st == nil || d.Deleted {
 		return false
 	}
-	return d != a.detail || a.cur.id != store.CollTrash
+	return d != a.sig().detail.Peek() || a.sig().cur.Peek().id != store.CollTrash
 }
 
 func (a *App) editTarget() *store.Detail {
 	if a.ed.target != nil {
 		return a.ed.target
 	}
-	return a.detail
+	return a.sig().detail.Peek()
+}
+
+func (a *App) editTargetReactive() *store.Detail {
+	if a.ed.target != nil {
+		return a.ed.target
+	}
+	return a.sig().detail.Get()
 }
 
 func (a *App) canEditTarget() bool {
 	return a.canEditItem(a.editTarget())
 }
 
+func (a *App) canEditTargetReactive() bool {
+	if a.ed.target != nil {
+		return a.canEditItem(a.ed.target)
+	}
+	return a.canEditReactive()
+}
+
 func (a *App) syncEdit() {
+	es := a.ed.sig()
 	switch a.ed.pending {
 	case editCommit:
 		a.ed.pending = editNone
@@ -90,9 +177,27 @@ func (a *App) syncEdit() {
 		if a.ed.key != "" {
 			a.commitEdit(false)
 		}
-		target := a.ed.target
-		a.ed = itemEdit{item: d.ID, creators: draftCreators(d), typeSel: d.Type, target: target}
+		cs := draftCreators(d)
+		a.ed.item = d.ID
+		a.ed.creators = cs
+		a.ed.typeSel = d.Type
+		a.ed.typeAsk = false
+		a.ed.typeNext = ""
+		a.ed.typeLost = ""
+		a.ed.suggQ = ""
 		a.ed.suggIdx = -1
+		a.ed.suggClosed = false
+		a.ed.suggFor = ""
+		a.ed.suggList = nil
+		a.ed.fresh = false
+		es.creators.Set(slices.Clone(cs))
+		es.typeSel.Set(d.Type)
+		es.typeAsk.Set(false)
+		es.suggIdx.Set(-1)
+		es.suggClosed.Set(false)
+		es.suggItems.Set(nil)
+		es.hoverCreator.Set(-1)
+		es.menuCreator.Set(0)
 	}
 }
 
@@ -109,22 +214,43 @@ func draftCreators(d *store.Detail) []model.Creator {
 }
 
 func (a *App) beginEdit(key, value string) {
+	if a.ed.item == 0 {
+		a.syncEdit()
+	}
 	if a.ed.key != "" && a.ed.key != key {
 		a.commitEdit(false)
 	}
+	es := a.ed.sig()
 	a.ed.key, a.ed.draft, a.ed.focused = key, value, false
 	a.ed.suggQ, a.ed.suggIdx, a.ed.suggClosed = "", -1, false
 	a.ed.suggFor, a.ed.suggList = "", nil
 	a.ed.fresh = true
+	es.draft.Set(value)
+	es.suggIdx.Set(-1)
+	es.suggClosed.Set(false)
+	es.suggItems.Set(nil)
+	es.key.Set(key)
 }
 
 func (a *App) cancelEdit() {
+	es := a.ed.sig()
 	a.ed.key, a.ed.draft, a.ed.focused = "", "", false
+	a.ed.suggQ, a.ed.suggIdx, a.ed.suggClosed = "", -1, false
+	a.ed.suggFor, a.ed.suggList = "", nil
 	a.ed.fresh = false
+	es.key.Set("")
+	es.draft.Set("")
+	es.suggIdx.Set(-1)
+	es.suggClosed.Set(false)
+	es.suggItems.Set(nil)
 }
 
 func (a *App) commitEdit(enter bool) {
-	key, draft, id := a.ed.key, a.ed.draft, a.ed.item
+	es := a.ed.sig()
+	key, draft, id := a.ed.key, es.draft.Peek(), a.ed.item
+	if draft == "" && a.ed.draft != "" {
+		draft = a.ed.draft
+	}
 	a.cancelEdit()
 	if key == "" || id == 0 {
 		return
@@ -146,6 +272,7 @@ func (a *App) commitEdit(enter bool) {
 		} else {
 			a.ed.creators[i].Last = v
 		}
+		es.creators.Set(slices.Clone(a.ed.creators))
 		a.saveCreators()
 	case key == "fn":
 		a.renameAttachmentFile(id, draft)
@@ -166,8 +293,11 @@ func (a *App) commitEdit(enter bool) {
 }
 
 func (a *App) typeOf(id int64) string {
-	if a.detail != nil && a.detail.ID == id {
-		return a.detail.Type
+	if d := a.sig().detail.Peek(); d != nil && d.ID == id {
+		return d.Type
+	}
+	if a.st == nil {
+		return ""
 	}
 	if r, err := a.st.ItemRow(id); err == nil {
 		return r.Type
@@ -190,6 +320,9 @@ func isDateField(typ, field string) bool {
 }
 
 func fieldText(d *store.Detail, name string) string {
+	if d == nil {
+		return ""
+	}
 	for _, f := range d.Fields {
 		if f.Name == name {
 			if isDateField(d.Type, name) {
@@ -202,8 +335,11 @@ func fieldText(d *store.Detail, name string) string {
 }
 
 func (a *App) currentDetail(id int64) *store.Detail {
-	if a.detail != nil && a.detail.ID == id {
-		return a.detail
+	if d := a.sig().detail.Peek(); d != nil && d.ID == id {
+		return d
+	}
+	if a.st == nil {
+		return nil
 	}
 	d, err := a.st.Detail(id)
 	if err != nil {
@@ -261,7 +397,8 @@ func (a *App) creatorOp(i int, op string) {
 	if a.ed.key != "" {
 		a.commitEdit(false)
 	}
-	cs := a.ed.creators
+	es := a.ed.sig()
+	cs := slices.Clone(a.ed.creators)
 	if i < 0 || i >= len(cs) {
 		return
 	}
@@ -292,6 +429,7 @@ func (a *App) creatorOp(i int, op string) {
 	case "add":
 		cs = slices.Insert(cs, i+1, model.Creator{Role: cs[i].Role, Mode: cs[i].Mode})
 		a.ed.creators = cs
+		es.creators.Set(slices.Clone(cs))
 		a.beginEdit(fmt.Sprintf("c:%d:last", i+1), "")
 		return
 	case "up":
@@ -311,10 +449,12 @@ func (a *App) creatorOp(i int, op string) {
 		}
 	}
 	a.ed.creators = cs
+	es.creators.Set(slices.Clone(cs))
 	a.saveCreators()
 }
 
 func (a *App) requestType(typ string) {
+	es := a.ed.sig()
 	id := a.ed.item
 	d := a.currentDetail(id)
 	if d == nil || typ == d.Type {
@@ -324,6 +464,7 @@ func (a *App) requestType(typ string) {
 	if err != nil {
 		a.setStatus(err.Error())
 		a.ed.typeSel = d.Type
+		es.typeSel.Set(d.Type)
 		return
 	}
 	if len(lost) == 0 {
@@ -335,9 +476,12 @@ func (a *App) requestType(typ string) {
 		names[i] = fieldName(f)
 	}
 	a.ed.typeAsk, a.ed.typeNext, a.ed.typeLost = true, typ, strings.Join(names, "\n")
+	es.typeLost.Set(a.ed.typeLost)
+	es.typeAsk.Set(true)
 }
 
 func (a *App) applyType(typ string) {
+	es := a.ed.sig()
 	id := a.ed.item
 	if a.ed.key != "" {
 		a.commitEdit(false)
@@ -350,6 +494,8 @@ func (a *App) applyType(typ string) {
 	if d := a.currentDetail(id); d != nil {
 		a.ed.creators = draftCreators(d)
 		a.ed.typeSel = d.Type
+		es.creators.Set(slices.Clone(a.ed.creators))
+		es.typeSel.Set(d.Type)
 	}
 }
 
@@ -365,7 +511,10 @@ func (a *App) saveTags(id int64, tags []string) {
 		a.setStatus("保存失败：" + err.Error())
 		return
 	}
+	a.wp2bLoadItemTags()
 	a.refreshItem(id)
+	a.refreshTags()
+	a.tagPanelRefresh()
 }
 
 func (a *App) addTag(tag string) {
@@ -409,20 +558,30 @@ func (a *App) renameTag(old, name string) {
 }
 
 func (a *App) refreshItem(id int64) {
+	sg := a.sig()
 	row, err := a.st.ItemRow(id)
 	if err != nil {
 		a.setStatus(err.Error())
 		return
 	}
 	if d, err := a.st.Detail(id); err == nil {
-		if a.detail != nil && a.detail.ID == id {
-			a.detail = d
+		if curD := sg.detail.Peek(); curD != nil && curD.ID == id {
+			sg.detail.Set(d)
+		}
+		if a.ed.target != nil && a.ed.target.ID == id {
+			a.ed.target = d
 		}
 		if a.who != nil {
-			a.who[id] = creatorSummary(d.Creators)
+			a.who[id] = wp2bCreatorSummary(d.Creators)
+		}
+		if a.ed.item == id {
+			cs := draftCreators(d)
+			a.ed.creators = cs
+			a.ed.sig().creators.Set(slices.Clone(cs))
 		}
 	}
-	a.tags, _ = a.st.ListTags()
+	tags, _ := a.st.ListTags()
+	sg.tags.Set(tags)
 	a.tagsSorted = nil
 	if i := slices.IndexFunc(a.all, func(r store.Row) bool { return r.ID == id }); i >= 0 {
 		if a.rowExtra != nil {
@@ -431,7 +590,11 @@ func (a *App) refreshItem(id int64) {
 		a.all = slices.Delete(a.all, i, i+1)
 		pos := i
 		if a.sortKeyFor(a.sort) != "notes" {
-			pos = a.positionRowInList(row)
+			if len(sectionIcons) > 0 {
+				pos = a.positionRowInList(row)
+			} else {
+				pos = a.wp2bPositionRow(row)
+			}
 		}
 		a.all = slices.Insert(a.all, pos, row)
 	}
@@ -439,36 +602,62 @@ func (a *App) refreshItem(id int64) {
 	a.itemChanged(id)
 }
 
-func (a *App) itemChanged(id int64) {
-	changed := false
-	for _, t := range a.tabs().list {
-		if t.r != nil && t.r.info != nil && t.r.infoFor == id {
-			t.r.info = nil
-			changed = true
+func (a *App) wp2bPositionRow(row store.Row) int {
+	keyOf := func(r store.Row) string {
+		switch a.sort {
+		case "date":
+			return r.Date
+		case "creators":
+			return r.Creators
+		default:
+			return strings.ToLower(r.Title)
 		}
 	}
-	if changed {
-		a.onUI(a.invalidate)
+	target := keyOf(row)
+	for i, r := range a.all {
+		cur := keyOf(r)
+		if a.desc {
+			if target > cur {
+				return i
+			}
+		} else {
+			if target < cur {
+				return i
+			}
+		}
 	}
+	return len(a.all)
+}
+
+func (a *App) itemChanged(id int64) {
+	_ = id
+	// Reader tabs observe detail / store updates on their own in 1.0.
 }
 
 func (a *App) refilter() {
-	q := strings.ToLower(strings.TrimSpace(a.query))
+	sg := a.sig()
+	q := strings.ToLower(strings.TrimSpace(sg.query.Peek()))
+	var out []store.Row
 	if q == "" {
-		a.setItems(a.all)
+		out = a.all
 	} else {
-		out := make([]store.Row, 0, len(a.all))
+		out = make([]store.Row, 0, len(a.all))
 		for _, r := range a.all {
 			if strings.Contains(strings.ToLower(r.Title), q) || strings.Contains(strings.ToLower(r.Creators), q) {
 				out = append(out, r)
 			}
 		}
-		a.setItems(out)
 	}
-	if i, ok := a.index[a.selID]; ok {
+	a.index = make(map[int64]int, len(out))
+	for i, r := range out {
+		a.index[r.ID] = i
+	}
+	a.setItems(out)
+	selID := sg.selID.Peek()
+	if i, ok := a.index[selID]; ok {
 		a.sel = i
 		a.selDirty = true
-	} else if _, ok := a.kid[a.selID]; !ok {
+	} else if _, ok := a.kid[selID]; !ok {
 		a.sel = -1
 	}
 }

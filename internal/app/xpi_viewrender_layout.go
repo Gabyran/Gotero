@@ -1,13 +1,12 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/xpi"
 )
 
 type xrenderer struct {
-	c  *ui.Context
-	t  *ui.Theme
 	h  *pluginViewHost
 	ed *xrenderEdits
 }
@@ -48,9 +47,9 @@ func (r *xrenderer) node(n *xpi.ViewNode) {
 	case xrenderList:
 		r.list(n)
 	case xrenderSeparator:
-		ui.Divider(r.c).Key(xrenderNodeKey(n.ID))
+		ui.Divider().Key(xrenderNodeKey(n.ID))
 	case xrenderSpacer:
-		ui.Spacer(r.c).Key(xrenderNodeKey(n.ID))
+		ui.Spacer().Key(xrenderNodeKey(n.ID))
 	}
 }
 
@@ -62,7 +61,7 @@ func (r *xrenderer) container(n *xpi.ViewNode) {
 		}
 		return
 	}
-	ui.Column(r.c).Gap(8).Key(xrenderNodeKey(n.ID)).Children(func() {
+	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(8)).Children(func() {
 		if n.Text != "" {
 			r.textLine(n, n.Text, false, "-t")
 		}
@@ -78,7 +77,7 @@ func (r *xrenderer) row(n *xpi.ViewNode) {
 		}
 		return
 	}
-	ui.Row(r.c).Gap(8).AlignItems(ui.Center).Key(xrenderNodeKey(n.ID)).Children(func() {
+	ui.Row().Key(xrenderNodeKey(n.ID)).Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		if n.Text != "" {
 			r.textLine(n, n.Text, false, "-t")
 		}
@@ -88,7 +87,7 @@ func (r *xrenderer) row(n *xpi.ViewNode) {
 
 func (r *xrenderer) groupbox(n *xpi.ViewNode) {
 	kids := xrenderVisibleKids(n)
-	ui.Column(r.c).Gap(10).Key(xrenderNodeKey(n.ID)).Children(func() {
+	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(10)).Children(func() {
 		if len(kids) > 0 && xrenderIsTitleTag(kids[0].Tag) {
 			r.caption(kids[0])
 			kids = kids[1:]
@@ -122,7 +121,7 @@ func (r *xrenderer) childList(kids []*xpi.ViewNode) {
 		}
 		isGroup := xrenderKindOf(k) == xrenderGroupbox
 		if prevGroup && isGroup {
-			ui.Divider(r.c).MarginY(6)
+			ui.Divider().Style(s.Margin(6, 0))
 		}
 		prevGroup = isGroup
 		r.node(k)
@@ -134,18 +133,17 @@ func (r *xrenderer) caption(n *xpi.ViewNode) {
 	if text == "" {
 		return
 	}
-	ui.Text(r.c, text).FontSize(13).Bold().Key(xrenderNodeKey(n.ID))
+	ui.Text(text).Key(xrenderNodeKey(n.ID)).Style(s.FontSize(13), s.FontWeight(s.Bold))
 }
 
 func (r *xrenderer) textLine(n *xpi.ViewNode, text string, muted bool, part string) {
-	el := ui.Text(r.c, text).FontSize(12).Key(xrenderNodeKeyPart(n, part))
+	el := ui.Text(text).Key(xrenderNodeKeyPart(n, part)).Style(s.FontSize(12))
 	if muted {
-		el = el.TextColor(r.t.TextMuted)
+		el = el.Style(s.TextColor(s.Palette.TextMuted))
 	}
 	if n != nil && xrenderHasClass(n, "text-link") {
-		el = el.TextColor(r.t.Accent)
 		id := n.ID
-		el.OnClick(func() { r.h.command(id) })
+		el.Style(s.TextColor(s.Palette.Accent)).OnClick(func() { r.h.command(id) })
 	}
 }
 
@@ -155,10 +153,6 @@ func (r *xrenderer) labelText(n *xpi.ViewNode) {
 		return
 	}
 	muted := n.Tag == "description" || n.Tag == "small"
-	if xrenderHasClass(n, "text-link") {
-		r.textLine(n, text, muted, "")
-		return
-	}
 	r.textLine(n, text, muted, "")
 }
 
@@ -171,7 +165,7 @@ func (r *xrenderer) link(n *xpi.ViewNode) {
 		return
 	}
 	id := n.ID
-	ui.Text(r.c, text).FontSize(12).TextColor(r.t.Accent).Key(xrenderNodeKey(n.ID)).OnClick(func() {
+	ui.Text(text).Key(xrenderNodeKey(n.ID)).Style(s.FontSize(12), s.TextColor(s.Palette.Accent)).OnClick(func() {
 		r.h.command(id)
 	})
 }

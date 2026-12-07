@@ -4,10 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/reader"
 )
 
 func TestReaderSplitSelectionPopupStaysInItsView(t *testing.T) {
+	needsAnnotCore(t)
 	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
 	chooseSplit(t, tt, "竖向拆分")
 	first, second := r.panes[0], r.panes[1]
@@ -32,13 +34,13 @@ func TestReaderSplitSelectionPopupStaysInItsView(t *testing.T) {
 	y := first.canvasY + box.Y - first.scroll + dr.Y0 + dr.H()/2
 	x0 := first.canvasX + box.X - first.scrollX + dr.X0 + 2
 	x1 := x0 + dr.W() - 4
-	tt.Press(x0, y)
+	tt.Press(ui.Point{X: x0, Y: y}, 0)
 	settle(tt, 1)
 	for _, f := range []float32{0.3, 0.6, 1} {
-		tt.Move(x0+(x1-x0)*f, y)
+		tt.MoveTo(ui.Point{X: x0 + (x1-x0)*f, Y: y})
 	}
 	settle(tt, 2)
-	tt.Release(x1, y)
+	tt.Release(ui.Point{X: x1, Y: y})
 	settle(tt, 3)
 	if r.sel.Empty() {
 		t.Fatalf("the drag did not select text at %v,%v", x0, y)

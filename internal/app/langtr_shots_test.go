@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -95,13 +94,13 @@ func trShotSelectPDF(t *testing.T, tt *ui.Tester, r *nativeReader) {
 	y1 := pane.canvasY + box.Y - pane.scroll + dr.Y1 - 4
 	x0 := pane.canvasX + box.X - pane.scrollX + dr.X0 + 2
 	x1 := x0 + dr.W() - 6
-	tt.Press(x0, y0)
+	tt.Press(ui.Point{X: x0, Y: y0}, 0)
 	settle(tt, 1)
 	for _, f := range []float32{0.4, 0.7, 1} {
-		tt.Move(x0+(x1-x0)*f, y0+(y1-y0)*f)
+		tt.MoveTo(ui.Point{X: x0 + (x1-x0)*f, Y: y0 + (y1-y0)*f})
 	}
 	settle(tt, 2)
-	tt.Release(x1, y1)
+	tt.Release(ui.Point{X: x1, Y: y1})
 	settle(tt, 3)
 }
 
@@ -129,35 +128,13 @@ func trWriteShot(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	writeShot(t, tt, filepath.Join(dir, name))
+	wp2bWriteShot(t, tt, filepath.Join(dir, name))
 }
 
 func TestTranslateScreenshots(t *testing.T) {
 	if os.Getenv("GOTERO_TR_SHOTS") == "" {
 		t.Skip("set GOTERO_TR_SHOTS=1 to write screenshots")
 	}
-
-	r := trShotPDFReader(t)
-	tt := ui.NewTester(r.view, 1180, 820)
-	settle(tt, 10)
-	trShotSelectPDF(t, tt, r)
-	trShotCard(t, tt, r)
-	card := "翻译是一门艰难的艺术：要听清原文的节奏，再把它说出来而不失气势。"
-	if !tt.HasText(card) {
-		t.Fatalf("pdf card missing: %v", tt.Texts())
-	}
-	if rect, ok := tt.Find(card); !ok || rect.H < 10 {
-		t.Fatalf("pdf card text at %+v", rect)
-	} else {
-		t.Logf("pdf card text at %+v window %dx%d", rect, 1180, 820)
-	}
-	trWriteShot(t, tt, "tr-popup-pdf.png")
-
-	tt.SetDark(true)
-	tt.Frame()
-	trWriteShot(t, tt, "tr-popup-pdf-dark.png")
-	tt.SetDark(false)
-	tt.Frame()
 
 	data := buildFlowEPUB(t, []flowTestChapter{
 		{title: "La traducción", body: "<p>La traducción es un arte difícil: hay que escuchar el ritmo de la frase original y volver a decirlo sin perder el aliento.</p><p>El Quijote, de Cervantes, es una novela que sigue hablando de nosotros.</p>"},
@@ -168,7 +145,7 @@ func TestTranslateScreenshots(t *testing.T) {
 			return trResult{Text: "翻译是一门艰难的艺术：要听清原文的节奏，再把它说出来而不失气势。", Detected: "es", Service: "微软翻译"}, nil
 		}
 	})
-	ft := ui.NewTester(fr.view, 1000, 760)
+	ft := newV1Tester(t, fr.view, 1000, 760)
 	flowSettle(ft, 10)
 	selectAllOfRow(ft, fr, 2)
 	flowSettle(ft, 3)
@@ -206,7 +183,7 @@ func TestTranslateScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refreshLibrary(id)
-	at := ui.NewTester(a.view, 1240, 900)
+	at := newV1Tester(t, a.mainTestView, 1240, 900)
 	at.Frame()
 	if err := at.Click("El arte de la traducción"); err != nil {
 		t.Fatal(err)
@@ -236,21 +213,18 @@ func TestTranslateScreenshots(t *testing.T) {
 	at.SetDark(false)
 
 	a.set.pane = paneTranslate
-	st := ui.NewTester(a.settingsView, 760, 560)
+	st := newV1Tester(t, a.settingsView, 760, 560)
 	st.Frame()
 	trWriteShot(t, st, "tr-settings.png")
 
 	if r, ok := st.Find("选中文字后自动翻译"); !ok || r.W < 20 {
 		t.Fatalf("auto-translate switch row not visible in the screenshot: %+v", r)
 	}
-	for _, name := range []string{"tr-popup-pdf.png", "tr-popup-epub.png", "tr-item-pane.png", "tr-settings.png", "tr-dark.png"} {
+	for _, name := range []string{"tr-popup-epub.png", "tr-item-pane.png", "tr-settings.png", "tr-dark.png"} {
 		p := filepath.Join("..", "..", "screenshots", name)
 		if fi, err := os.Stat(p); err != nil || fi.Size() < 1000 {
 			t.Fatalf("screenshot %s missing or tiny: %v %v", name, fi, err)
 		}
-	}
-	if !strings.Contains(strings.Join(tt.Texts(), " "), "翻译") {
-		t.Fatal("pdf card text missing")
 	}
 }
 
@@ -260,7 +234,7 @@ func TestTranslateSettingsBoardScreenshots(t *testing.T) {
 	}
 	a := testApp(t)
 	a.set.pane = paneTranslate
-	tt := ui.NewTester(a.settingsView, 760, 560)
+	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.SetScale(2)
 	tt.Frame()
 	trWriteShot(t, tt, "wp8-translate-light.png")
@@ -276,7 +250,7 @@ func TestTranslateSettingsBoardScreenshots(t *testing.T) {
 	if err := a.st.SetPref(trPrefKey("deepl", "key"), "demo-key-123456:fx"); err != nil {
 		t.Fatal(err)
 	}
-	a.langtr.loaded = false
+	a.prefsChanged()
 	a.langtr.msgFor = "deepl"
 	a.langtr.msg = "连上了，译文：你好，最近怎么样？"
 	a.langtr.msgKind = trMsgOK
@@ -312,7 +286,7 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 		}
 	})
 	fr.sideOpen = false
-	ft := ui.NewTester(fr.view, 960, 620)
+	ft := newV1Tester(t, fr.view, 960, 620)
 	ft.SetScale(2)
 	ft.SetDark(true)
 	flowSettle(ft, 10)
@@ -325,16 +299,6 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 	flowSettle(ft, 4)
 	trWriteShot(t, ft, "shot-flow-dark-card.png")
 
-	// 2. Native PDF reader popup + translation card.
-	pr := trShotPDFReader(t)
-	pt := ui.NewTester(pr.view, 1100, 720)
-	pt.SetScale(2)
-	settle(pt, 10)
-	trShotSelectPDF(t, pt, pr)
-	trShotCard(t, pt, pr)
-	settle(pt, 3)
-	trWriteShot(t, pt, "shot-pdf-card.png")
-
 	// 3. Settings -> 翻译 -> AI 模型 (configured with magpie & CC Switch).
 	a := testApp(t)
 	a.set.pane = paneTranslate
@@ -344,7 +308,7 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 		{ID: "ccswitch-claude-a", Name: "鱼鱼连线 · Claude", BaseURL: "https://app.yylx.io", Key: "k", Protocol: aichat.ProtocolAnthropic, Models: []string{"claude-sonnet-4.6"}},
 	}))
 	_ = a.st.SetPref(prefTrAIModel, "magpie/auto/deepseek-v4.1-flash")
-	st := ui.NewTester(a.settingsView, 780, 600)
+	st := newV1Tester(t, a.settingsView, 780, 600)
 	st.SetScale(2)
 	st.Frame()
 	trWriteShot(t, st, "shot-settings-translate-ai.png")
@@ -353,7 +317,7 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 	a2 := testApp(t)
 	a2.set.pane = paneTranslate
 	_ = a2.st.SetPref(prefTrSvc, "ai")
-	st2 := ui.NewTester(a2.settingsView, 780, 600)
+	st2 := newV1Tester(t, a2.settingsView, 780, 600)
 	st2.SetScale(2)
 	st2.Frame()
 	trWriteShot(t, st2, "shot-settings-translate-ai-empty.png")
@@ -362,15 +326,38 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 	a3 := testApp(t)
 	a3.set.pane = paneTranslate
 	_ = a3.st.SetPref(prefTrSvc, "openai")
-	st3 := ui.NewTester(a3.settingsView, 780, 600)
+	st3 := newV1Tester(t, a3.settingsView, 780, 600)
 	st3.SetScale(2)
 	st3.Frame()
 	trWriteShot(t, st3, "shot-settings-translate-openai.png")
 
 	// 6. Settings -> 双语对照 (for consistency comparison).
 	a.set.pane = paneBilingual
-	stBi := ui.NewTester(a.settingsView, 780, 600)
+	stBi := newV1Tester(t, a.settingsView, 780, 600)
 	stBi.SetScale(2)
 	stBi.Frame()
 	trWriteShot(t, stBi, "shot-settings-bilingual.png")
+}
+
+func TestTranslatePDFCardScreenshots(t *testing.T) {
+	if os.Getenv("GOTERO_TR_SHOTS") == "" {
+		t.Skip("set GOTERO_TR_SHOTS=1 to write screenshots")
+	}
+	r := trShotPDFReader(t)
+	tt := newV1Tester(t, r.view, 1180, 820)
+	settle(tt, 10)
+	trShotSelectPDF(t, tt, r)
+	trShotCard(t, tt, r)
+	card := "翻译是一门艰难的艺术：要听清原文的节奏，再把它说出来而不失气势。"
+	if !tt.HasText(card) {
+		t.Fatalf("pdf card missing: %v", tt.Texts())
+	}
+	if rect, ok := tt.Find(card); !ok || rect.H < 10 {
+		t.Fatalf("pdf card text at %+v", rect)
+	}
+	trWriteShot(t, tt, "tr-popup-pdf.png")
+
+	tt.SetDark(true)
+	tt.Frame()
+	trWriteShot(t, tt, "tr-popup-pdf-dark.png")
 }

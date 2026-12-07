@@ -25,19 +25,19 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 
 	// Select ITEMAAAA so we can verify detail cache invalidation + reload.
 	var itemAIdx = -1
-	for i, row := range a.items {
+	for i, row := range a.sig().items.Peek() {
 		if row.Title == "雾中的拱门" {
 			itemAIdx = i
 			break
 		}
 	}
 	if itemAIdx < 0 {
-		t.Fatalf("ITEMAAAA not found in initial items: %+v", a.items)
+		t.Fatalf("ITEMAAAA not found in initial items: %+v", a.sig().items.Peek())
 	}
 	a.selectItem(itemAIdx)
-	selectedID := a.selID
-	if a.detail == nil || a.detail.Title != "雾中的拱门" {
-		t.Fatalf("unexpected initial detail: %+v", a.detail)
+	selectedID := a.sig().selID.Peek()
+	if d := a.sig().detail.Peek(); d == nil || d.Title != "雾中的拱门" {
+		t.Fatalf("unexpected initial detail: %+v", d)
 	}
 
 	ctx := context.Background()
@@ -46,7 +46,7 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 		t.Fatalf("control.Discover(%q) failed", a.dir)
 	}
 
-	// 1. item.create -> hot-reloads a.items while preserving current selection.
+	// 1. item.create -> hot-reloads a.sig().items while preserving current selection.
 	createRes, err := cli.Exec(ctx, "item.create", json.RawMessage(`{
 		"itemType": "journalArticle",
 		"title": "热重载新建论文",
@@ -64,37 +64,37 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 	a.settle()
 
 	foundNewItem := false
-	for _, row := range a.items {
+	for _, row := range a.sig().items.Peek() {
 		if row.Title == "热重载新建论文" {
 			foundNewItem = true
 			break
 		}
 	}
 	if !foundNewItem {
-		t.Fatalf("a.items did not hot-reload after item.create: %+v", a.items)
+		t.Fatalf("a.items did not hot-reload after item.create: %+v", a.sig().items.Peek())
 	}
-	if a.selID != selectedID {
-		t.Fatalf("selection lost after item.create: got %d, want %d", a.selID, selectedID)
+	if a.sig().selID.Peek() != selectedID {
+		t.Fatalf("selection lost after item.create: got %d, want %d", a.sig().selID.Peek(), selectedID)
 	}
 
-	// 2. collection.create -> hot-reloads a.colls.
+	// 2. collection.create -> hot-reloads a.sig().colls.
 	if _, err := cli.Exec(ctx, "collection.create", json.RawMessage(`{"name": "热重载新分类"}`), 0); err != nil {
 		t.Fatalf("collection.create via control IPC: %v", err)
 	}
 	a.settle()
 
 	foundColl := false
-	for _, c := range a.colls {
+	for _, c := range a.sig().colls.Peek() {
 		if c.Name == "热重载新分类" {
 			foundColl = true
 			break
 		}
 	}
 	if !foundColl {
-		t.Fatalf("a.colls did not hot-reload after collection.create: %+v", a.colls)
+		t.Fatalf("a.colls did not hot-reload after collection.create: %+v", a.sig().colls.Peek())
 	}
 
-	// 3. tag.add -> hot-reloads a.tags AND forces fresh a.detail for selected item.
+	// 3. tag.add -> hot-reloads a.sig().tags AND forces fresh a.sig().detail for selected item.
 	if _, err := cli.Exec(ctx, "tag.add", json.RawMessage(`{
 		"itemKeys": ["ITEMAAAA"],
 		"tags": ["热重载标签"]
@@ -103,14 +103,14 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 	}
 	a.settle()
 
-	if !slices.Contains(a.tags, "热重载标签") {
-		t.Fatalf("a.tags did not hot-reload after tag.add: %v", a.tags)
+	if !slices.Contains(a.sig().tags.Peek(), "热重载标签") {
+		t.Fatalf("a.tags did not hot-reload after tag.add: %v", a.sig().tags.Peek())
 	}
-	if a.detail == nil || !slices.Contains(a.detail.Tags, "热重载标签") {
-		t.Fatalf("a.detail.Tags did not hot-reload after tag.add: %+v", a.detail)
+	if d := a.sig().detail.Peek(); d == nil || !slices.Contains(d.Tags, "热重载标签") {
+		t.Fatalf("a.detail.Tags did not hot-reload after tag.add: %+v", d)
 	}
 
-	// 4. item.update -> hot-reloads both a.items and a.detail.Title.
+	// 4. item.update -> hot-reloads both a.sig().items and a.sig().detail.Title.
 	if _, err := cli.Exec(ctx, "item.update", json.RawMessage(`{
 		"key": "ITEMAAAA",
 		"fields": {"title": "雾中的拱门（热重载修订版）"}
@@ -120,17 +120,17 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 	a.settle()
 
 	foundUpdatedTitle := false
-	for _, row := range a.items {
+	for _, row := range a.sig().items.Peek() {
 		if row.ID == selectedID && row.Title == "雾中的拱门（热重载修订版）" {
 			foundUpdatedTitle = true
 			break
 		}
 	}
 	if !foundUpdatedTitle {
-		t.Fatalf("a.items did not hot-reload updated title: %+v", a.items)
+		t.Fatalf("a.items did not hot-reload updated title: %+v", a.sig().items.Peek())
 	}
-	if a.detail == nil || a.detail.Title != "雾中的拱门（热重载修订版）" {
-		t.Fatalf("a.detail did not hot-reload updated title: %+v", a.detail)
+	if d := a.sig().detail.Peek(); d == nil || d.Title != "雾中的拱门（热重载修订版）" {
+		t.Fatalf("a.detail did not hot-reload updated title: %+v", d)
 	}
 
 	// 5. stopControlServer -> Discover returns false and control.json is cleaned up.

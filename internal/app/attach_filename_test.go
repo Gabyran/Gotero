@@ -7,8 +7,8 @@ import (
 )
 
 func testerHasExact(tt *ui.Tester, want string) bool {
-	for _, s := range tt.Texts() {
-		if s == want {
+	for _, str := range tt.Texts() {
+		if str == want {
 			return true
 		}
 	}
@@ -24,12 +24,12 @@ func TestAttachmentFilenamesPrefDisplay(t *testing.T) {
 		t.Fatalf("pref written before any change: %q", got)
 	}
 	book, att := f.item["ITEMAAAA"], f.item["ATTAAAAA"]
-	f.a.rows.Open.Add(book)
+	f.a.lv().open.Add(book)
 	f.tt.Frame()
 	f.click("Arco de la niebla")
 	f.tt.Frame()
-	if f.a.detail == nil || f.a.detail.ID != book {
-		t.Fatalf("book not selected: %+v", f.a.detail)
+	if det := f.a.sig().detail.Peek(); det == nil || det.ID != book {
+		t.Fatalf("book not selected: %+v", det)
 	}
 	if !testerHasExact(f.tt, "Arco de la niebla.pdf") || testerHasExact(f.tt, "arde.pdf") {
 		t.Fatalf("attachment title not shown by default: %v", f.tt.Texts())
@@ -48,7 +48,7 @@ func TestAttachmentFilenamesPrefDisplay(t *testing.T) {
 		t.Fatalf("detail attachment lacks its file path: %+v", d.Attachments)
 	}
 
-	set := ui.NewTester(f.a.settingsView, 760, 900)
+	set := newV1Tester(t, f.a.settingsView, 760, 900)
 	set.Frame()
 	if err := set.Click("在条目列表中显示附件文件名"); err != nil {
 		t.Fatal(err)
@@ -60,19 +60,20 @@ func TestAttachmentFilenamesPrefDisplay(t *testing.T) {
 	if !f.a.showAttachmentFilenames() {
 		t.Fatal("helper does not see the new pref")
 	}
+	f.a.refreshLibrary(f.a.sig().selID.Peek())
 	f.tt.Frame()
 	if !testerHasExact(f.tt, "arde.pdf") || testerHasExact(f.tt, "Arco de la niebla.pdf") {
 		t.Fatalf("filename not shown after enabling: %v", f.tt.Texts())
 	}
 
 	f.reopen()
-	f.a.rows.Open.Add(book)
+	f.a.lv().open.Add(book)
 	f.tt.Frame()
 	if !testerHasExact(f.tt, "arde.pdf") || testerHasExact(f.tt, "Arco de la niebla.pdf") {
 		t.Fatalf("filename not restored after reopen: %v", f.tt.Texts())
 	}
 
-	set = ui.NewTester(f.a.settingsView, 760, 900)
+	set = newV1Tester(t, f.a.settingsView, 760, 900)
 	set.Frame()
 	if err := set.Click("在条目列表中显示附件文件名"); err != nil {
 		t.Fatal(err)
@@ -81,7 +82,8 @@ func TestAttachmentFilenamesPrefDisplay(t *testing.T) {
 	if got := f.a.st.Pref(prefShowAttachmentFilenames, ""); got != "false" {
 		t.Fatalf("pref after unchecking = %q", got)
 	}
-	f.a.rows.Open.Add(book)
+	f.a.lv().open.Add(book)
+	f.a.refreshLibrary(f.a.sig().selID.Peek())
 	f.tt.Frame()
 	f.click("Arco de la niebla")
 	f.tt.Frame()

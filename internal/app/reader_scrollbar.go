@@ -1,6 +1,9 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 const (
 	barAxisNone = iota
@@ -31,23 +34,23 @@ func (r *nativeReader) canvasDark(t *ui.Theme) bool {
 }
 
 func (r *nativeReader) scrollbarStyle(t *ui.Theme, showTrack bool) ui.ScrollbarStyle {
-	s := readerScrollbarLayoutStyle()
+	st := readerScrollbarLayoutStyle()
 	if r.canvasDark(t) {
-		s.Thumb = ui.RGBA(255, 255, 255, 0.30)
-		s.Hover = ui.RGBA(255, 255, 255, 0.50)
-		s.Active = ui.RGBA(255, 255, 255, 0.65)
+		st.Thumb = s.RGBA(255, 255, 255, 0.30)
+		st.Hover = s.RGBA(255, 255, 255, 0.50)
+		st.Active = s.RGBA(255, 255, 255, 0.65)
 		if showTrack {
-			s.Track = ui.RGBA(255, 255, 255, 0.06)
+			st.Track = s.RGBA(255, 255, 255, 0.06)
 		}
-		return s
+		return st
 	}
-	s.Thumb = ui.RGBA(0, 0, 0, 0.28)
-	s.Hover = ui.RGBA(0, 0, 0, 0.48)
-	s.Active = ui.RGBA(0, 0, 0, 0.62)
+	st.Thumb = s.RGBA(0, 0, 0, 0.28)
+	st.Hover = s.RGBA(0, 0, 0, 0.48)
+	st.Active = s.RGBA(0, 0, 0, 0.62)
 	if showTrack {
-		s.Track = ui.RGBA(0, 0, 0, 0.04)
+		st.Track = s.RGBA(0, 0, 0, 0.04)
 	}
-	return s
+	return st
 }
 
 func (r *nativeReader) scrollbars(box ui.Rect, style ui.ScrollbarStyle) (v, h ui.Scrollbar, hasV, hasH bool) {
@@ -89,10 +92,11 @@ func scrollbarTrackRect(bar ui.Scrollbar) ui.Rect {
 func (r *nativeReader) scrollbarAxisAt(x, y float32) (int, ui.Scrollbar) {
 	style := readerScrollbarLayoutStyle()
 	v, h, hasV, hasH := r.scrollbars(ui.Rect{W: r.viewW, H: r.viewH}, style)
-	if hasV && scrollbarTrackRect(v).Contains(x, y) {
+	pt := ui.Point{X: x, Y: y}
+	if hasV && scrollbarTrackRect(v).Contains(pt) {
 		return barAxisV, v
 	}
-	if hasH && scrollbarTrackRect(h).Contains(x, y) {
+	if hasH && scrollbarTrackRect(h).Contains(pt) {
 		return barAxisH, h
 	}
 	return barAxisNone, ui.Scrollbar{}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/nreader"
@@ -32,7 +33,7 @@ func (r *nativeReader) trAutoPref() bool {
 func (r *nativeReader) translateSelection() {
 	text := strings.TrimSpace(r.sel.Text)
 	if text == "" {
-		r.status = tr("先在页面上拖选文字")
+		r.setStatus(tr("先在页面上拖选文字"))
 		return
 	}
 	r.tr.start(text, false, r.opts.Translate, r.opts.Wake)
@@ -71,51 +72,60 @@ func (r *nativeReader) trCardRect() (ui.Rect, bool) {
 	return ui.Rect{X: x, Y: y, W: trCardW}, true
 }
 
-func (r *nativeReader) translationCard(c *ui.Context) {
+func (r *nativeReader) trCardAt() (ui.Point, bool) {
 	if !r.trEnabled() {
-		return
-	}
-	st, ok := r.tr.snap()
-	if !ok {
-		return
+		return ui.Point{}, false
 	}
 	pane := r.selectionPane()
 	rect, ok := r.trCardRect()
 	if !ok || pane == nil {
-		return
+		return ui.Point{}, false
 	}
-	src := st.Src
-	app := r.opts.App
-	o := trCardOpts{
-		Target:   r.trTargetPref(),
-		CanAnnot: !r.opts.ReadOnly,
-		Toggle:   r.tr.toggle,
-		Close:    r.tr.close,
-		Offset:   &r.tr.offset,
-		CardH:    &r.tr.cardH,
-		Vocab:    r.addToVocab,
-		Copy: func(text string) {
-			c.WriteClipboard(text)
-			r.status = tr("已复制译文")
-		},
-		Redo: func() { r.tr.start(src, false, r.opts.Translate, r.opts.Wake) },
-		Next: func() { r.tr.start(src, true, r.opts.Translate, r.opts.Wake) },
-		Annot: func() {
-			if r.saveTranslatedComment(r.tr.text()) {
-				r.tr.close()
-			}
-		},
+	return ui.Point{X: rect.X + pane.canvasX, Y: rect.Y + pane.canvasY}, true
+}
+
+func (r *nativeReader) translationCard() {
+	c := ui.Current()
+	at := func() (ui.Point, bool) {
+		r.sig().rev.Get()
+		return r.trCardAt()
 	}
-	if app != nil {
-		o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
-		o.Settings = app.openTranslateSettings
-	}
-	if app == nil || !r.vocabEnabled() {
-		o.Vocab = nil
-	}
-	ui.Overlay(c, func() {
-		trCardDraw(c, st, rect.X+pane.canvasX, rect.Y+pane.canvasY, rect.W, o)
+	trCardMount(&r.tr, at, func(st trSnapshot) trCardOpts {
+		src := st.Src
+		app := r.opts.App
+		o := trCardOpts{
+			Target:   r.trTargetPref(),
+			CanAnnot: !r.opts.ReadOnly,
+			Toggle:   r.tr.toggle,
+			Close:    r.tr.close,
+			Offset:   r.tr.offset,
+			Height:   r.tr.setHeight,
+			Vocab:    r.addToVocab,
+			Copy: func(text string) {
+				c.Clipboard().SetText(text)
+				r.setStatus(tr("已复制译文"))
+			},
+			Redo: func() { r.tr.start(src, false, r.opts.Translate, r.opts.Wake) },
+			Next: func() { r.tr.start(src, true, r.opts.Translate, r.opts.Wake) },
+			Annot: func() {
+				if r.saveTranslatedComment(r.tr.text()) {
+					r.tr.close()
+				}
+			},
+		}
+		if app != nil {
+			o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
+			o.Settings = app.openTranslateSettings
+		}
+		if app == nil || !r.vocabEnabled() {
+			o.Vocab = nil
+		}
+		return o
 	})
+	ui.Watch(func() string {
+		r.sig().rev.Get()
+		return r.sel.Text
+	}, func(string, string) { r.trAutoTick() })
 }
 
 func (r *nativeReader) trTargetPref() string {
@@ -134,28 +144,31 @@ func (r *nativeReader) saveTranslatedComment(comment string) bool {
 		return false
 	}
 	if r.opts.ReadOnly {
-		r.status = tr("文档只读，存不了批注")
+		r.setStatus(tr("文档只读，存不了批注"))
 		return false
 	}
 	page, _, text, _ := r.selectionTarget()
 	if page < 0 || strings.TrimSpace(text) == "" {
-		r.status = tr("选区已经没了，重新选一次再存")
+		r.setStatus(tr("选区已经没了，重新选一次再存"))
 		return false
 	}
 	if !r.addAnnotationComment(nreader.TypeHighlight, comment) {
 		return false
 	}
-	r.status = tr("已存为批注评论")
+	r.setStatus(tr("已存为批注评论"))
 	return true
 }
 
-func (r *nativeReader) trAutoTick(c *ui.Context) {
+func (r *nativeReader) trAutoTick() {
 	if !r.trEnabled() {
 		return
 	}
+	c := r.tr.context()
 	if strings.TrimSpace(r.sel.Text) == "" {
-		r.tr.close()
 		r.tr.forget()
+		if _, open := r.tr.snap(); open && c != nil {
+			c.Post(r.tr.close)
+		}
 		return
 	}
 	r.tr.auto(c, r.sel.Text, r.trAutoPref(), r.opts.Translate, r.opts.Wake)
@@ -184,23 +197,25 @@ func (r *flowReader) trTargetPref() string {
 func (r *flowReader) translateSelection() {
 	text := strings.TrimSpace(r.selectionPlainText())
 	if text == "" {
-		r.status = tr("先选中一段文字")
+		r.setStatus(tr("先选中一段文字"))
 		return
 	}
-	r.tr.start(text, false, r.opts.Translate, r.wake)
+	r.tr.start(text, false, r.opts.Translate, r.opts.Wake)
 }
 
-func (r *flowReader) trAutoTick(c *ui.Context) {
+func (r *flowReader) trAutoTick() {
 	if !r.trEnabled() || r.tool != 0 {
 		return
 	}
 	text := r.selectionPlainText()
 	if strings.TrimSpace(text) == "" {
-		r.tr.close()
 		r.tr.forget()
+		if _, open := r.tr.snap(); open {
+			r.postUI(r.tr.close)
+		}
 		return
 	}
-	r.tr.auto(c, text, r.trAutoPref(), r.opts.Translate, r.wake)
+	r.tr.auto(r.uiCtx, text, r.trAutoPref(), r.opts.Translate, r.opts.Wake)
 }
 
 func (r *flowReader) trCardRect() (ui.Rect, bool) {
@@ -212,7 +227,7 @@ func (r *flowReader) trCardRect() (ui.Rect, bool) {
 	ch := r.tr.height()
 	x := rect.X + rect.W/2 - w/2
 	if r.listRect.W > 0 {
-		x = clampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-w))
+		x = flowClampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-w))
 	}
 	bar, hasBar := r.selectionBarRect()
 	belowY := rect.Y + rect.H + 8
@@ -239,48 +254,49 @@ func (r *flowReader) trCardRect() (ui.Rect, bool) {
 	return ui.Rect{X: x, Y: y, W: w}, true
 }
 
-func (r *flowReader) translationCard(c *ui.Context) {
+func (r *flowReader) translationCard() {
 	if !r.trEnabled() {
 		return
 	}
-	st, ok := r.tr.snap()
-	if !ok {
-		return
+	sg := r.sig()
+	at := func() (ui.Point, bool) {
+		sg.selRev.Get()
+		sg.active.Get()
+		sg.layoutRev.Get()
+		sg.docRev.Get()
+		rect, ok := r.trCardRect()
+		return ui.Point{X: rect.X, Y: rect.Y}, ok
 	}
-	rect, ok := r.trCardRect()
-	if !ok {
-		return
-	}
-	src := st.Src
-	app := r.opts.App
-	o := trCardOpts{
-		Target:   r.trTargetPref(),
-		CanAnnot: r.canWrite(),
-		Toggle:   r.tr.toggle,
-		Close:    r.tr.close,
-		Offset:   &r.tr.offset,
-		CardH:    &r.tr.cardH,
-		Copy: func(text string) {
-			if r.clipboard != nil {
-				r.clipboard(text)
-			}
-			r.status = tr("已复制译文")
-		},
-		Redo: func() { r.tr.start(src, false, r.opts.Translate, r.wake) },
-		Next: func() { r.tr.start(src, true, r.opts.Translate, r.wake) },
-		Annot: func() {
-			if r.saveTranslatedComment(r.tr.text()) {
-				r.tr.close()
-			}
-		},
-	}
-	if app != nil {
-		o.Vocab = r.addToVocab
-		o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
-		o.Settings = app.openTranslateSettings
-	}
-	ui.Overlay(c, func() {
-		trCardDraw(c, st, rect.X, rect.Y, rect.W, o)
+	trCardMount(&r.tr, at, func(st trSnapshot) trCardOpts {
+		src := st.Src
+		app := r.opts.App
+		o := trCardOpts{
+			Target:   r.trTargetPref(),
+			CanAnnot: r.canWrite(),
+			Toggle:   r.tr.toggle,
+			Close:    r.tr.close,
+			Offset:   r.tr.offset,
+			Height:   r.tr.setHeight,
+			Copy: func(text string) {
+				if r.clipboard != nil {
+					r.clipboard(text)
+				}
+				r.setStatus(tr("已复制译文"))
+			},
+			Redo: func() { r.tr.start(src, false, r.opts.Translate, r.opts.Wake) },
+			Next: func() { r.tr.start(src, true, r.opts.Translate, r.opts.Wake) },
+			Annot: func() {
+				if r.saveTranslatedComment(r.tr.text()) {
+					r.tr.close()
+				}
+			},
+		}
+		if app != nil {
+			o.Vocab = r.addToVocab
+			o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
+			o.Settings = app.openTranslateSettings
+		}
+		return o
 	})
 }
 
@@ -290,12 +306,12 @@ func (r *flowReader) saveTranslatedComment(comment string) bool {
 		return false
 	}
 	if !r.canWrite() {
-		r.status = tr("这里只能看，不能改批注")
+		r.setStatus(tr("这里只能看，不能改批注"))
 		return false
 	}
 	parts := r.selectionParts()
 	if len(parts) == 0 {
-		r.status = tr("选区已经没了，重新选一次再存")
+		r.setStatus(tr("选区已经没了，重新选一次再存"))
 		return false
 	}
 	key, ok := r.createAnnotationLive("highlight", r.pen, parts)
@@ -305,22 +321,17 @@ func (r *flowReader) saveTranslatedComment(comment string) bool {
 	if !r.setAnnotComment(key, comment) {
 		return false
 	}
-	r.status = tr("已存为批注评论")
+	r.setStatus(tr("已存为批注评论"))
 	return true
 }
 
-func trButton(c *ui.Context) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Padding(4).Radius(5).Label(tr("翻译")).Tooltip(tr("翻译"))
-	hovered := b.Hovered()
-	if hovered {
-		b.Background(t.SurfaceHover)
-	}
-	hoverFade(b, hovered)
-	b.Children(func() {
-		ui.Icon(c, icons.Get("globe")).FontSize(13).TextColor(t.TextMuted)
+func trButton() ui.Element {
+	return ui.ButtonBase().Style(
+		s.Padding(4), s.Radius(5),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(tr("翻译")).Tooltip(tr("翻译")).Children(func() {
+		ui.Icon(icons.Get("globe")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
-	return b
 }
 
 func (r *nativeReader) vocabEntry() (vocabAdd, bool) {
@@ -356,21 +367,21 @@ func (r *nativeReader) vocabEntry() (vocabAdd, bool) {
 func (r *nativeReader) addToVocab() {
 	v, ok := r.vocabEntry()
 	if !ok {
-		r.status = tr("先在页面上拖选文字")
+		r.setStatus(tr("先在页面上拖选文字"))
 		return
 	}
 	if st, open := r.tr.snap(); open && strings.TrimSpace(st.Src) == v.Term {
 		v.Translation = st.Dst
 	}
 	if r.opts.App == nil {
-		r.status = tr("生词本打不开")
+		r.setStatus(tr("生词本打不开"))
 		return
 	}
 	if err := r.opts.App.vocabAddFromReader(v); err != nil {
-		r.status = err.Error()
+		r.setStatus(err.Error())
 		return
 	}
-	r.status = tr("已加入生词本")
+	r.setStatus(tr("已加入生词本"))
 }
 
 func (r *flowReader) vocabEntry() (vocabAdd, bool) {
@@ -403,19 +414,19 @@ func (r *flowReader) vocabEntry() (vocabAdd, bool) {
 func (r *flowReader) addToVocab() {
 	v, ok := r.vocabEntry()
 	if !ok {
-		r.status = tr("先选中一段文字")
+		r.setStatus(tr("先选中一段文字"))
 		return
 	}
 	if st, open := r.tr.snap(); open && strings.TrimSpace(st.Src) == v.Term {
 		v.Translation = st.Dst
 	}
 	if r.opts.App == nil {
-		r.status = tr("生词本打不开")
+		r.setStatus(tr("生词本打不开"))
 		return
 	}
 	if err := r.opts.App.vocabAddFromReader(v); err != nil {
-		r.status = err.Error()
+		r.setStatus(err.Error())
 		return
 	}
-	r.status = tr("已加入生词本")
+	r.setStatus(tr("已加入生词本"))
 }

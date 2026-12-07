@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/xpi"
@@ -50,41 +51,50 @@ type xpiViewsState struct {
 	openPaneFn    func(ctx context.Context, pluginID, paneID string) (*xpi.View, error)
 	openSectionFn func(ctx context.Context, pluginID, paneID string, itemID int64) (*xpi.View, error)
 	setItemFn     func(ctx context.Context, v *xpi.View, itemID int64) error
+
+	rev *ui.Signal[int]
 }
 
-func (s *xpiViewsState) paneMap() map[string]*xpiPaneView {
-	if s.pviews == nil {
-		s.pviews = map[string]*xpiPaneView{}
+func (st *xpiViewsState) sig() *ui.Signal[int] {
+	if st.rev == nil {
+		st.rev = ui.NewSignal(0)
 	}
-	return s.pviews
+	return st.rev
 }
 
-func (s *xpiViewsState) sectionMap() map[string]*xpiSectionView {
-	if s.svies == nil {
-		s.svies = map[string]*xpiSectionView{}
+func (st *xpiViewsState) paneMap() map[string]*xpiPaneView {
+	if st.pviews == nil {
+		st.pviews = map[string]*xpiPaneView{}
 	}
-	return s.svies
+	return st.pviews
 }
 
-func (s *xpiViewsState) winMap() map[string]*mygo.Window {
-	if s.wins == nil {
-		s.wins = map[string]*mygo.Window{}
+func (st *xpiViewsState) sectionMap() map[string]*xpiSectionView {
+	if st.svies == nil {
+		st.svies = map[string]*xpiSectionView{}
 	}
-	return s.wins
+	return st.svies
 }
 
-func (s *xpiViewsState) tabMap() map[string]int {
-	if s.paneTab == nil {
-		s.paneTab = map[string]int{}
+func (st *xpiViewsState) winMap() map[string]*mygo.Window {
+	if st.wins == nil {
+		st.wins = map[string]*mygo.Window{}
 	}
-	return s.paneTab
+	return st.wins
 }
 
-func (s *xpiViewsState) expandMap() map[string]bool {
-	if s.expanded == nil {
-		s.expanded = map[string]bool{}
+func (st *xpiViewsState) tabMap() map[string]int {
+	if st.paneTab == nil {
+		st.paneTab = map[string]int{}
 	}
-	return s.expanded
+	return st.paneTab
+}
+
+func (st *xpiViewsState) expandMap() map[string]bool {
+	if st.expanded == nil {
+		st.expanded = map[string]bool{}
+	}
+	return st.expanded
 }
 
 func xsetSectionKey(sec xpi.SectionInfo) string {
@@ -122,9 +132,7 @@ func (a *App) xsetSetItem(ctx context.Context, v *xpi.View, itemID int64) error 
 }
 
 func (a *App) xsetRepaint() {
-	if a.win != nil {
-		a.win.Update(func() {})
-	}
+	bumpRev(a.xpiViews.sig())
 	if a.settingsWin != nil {
 		a.settingsWin.Update(func() {})
 	}
@@ -207,17 +215,19 @@ func (a *App) xsetApply(secs []xpi.SectionInfo, panes map[string][]xpi.PrefPaneI
 	a.xsetRepaint()
 }
 
-func (a *App) pluginSettingsButton(c *ui.Context, p xpi.PluginInfo) {
-	if len(a.xpiViews.panes[p.ID]) == 0 {
-		return
-	}
-	b := ui.Button(c, tr("插件设置…"))
-	if p.State != xpiStateRunning {
-		b.Disabled(true).Tooltip(tr("插件没在运行"))
-	}
-	if b.Clicked() {
-		a.openPluginSettings(p)
-	}
+func (a *App) pluginSettingsButton(p xpi.PluginInfo) {
+	rev := a.xpiViews.sig()
+	ui.Show(func() bool {
+		rev.Get()
+		return len(a.xpiViews.panes[p.ID]) > 0
+	}, func() {
+		b := ui.Button(tr("插件设置…")).Disabled(p.State != xpiStateRunning).OnClick(func() {
+			a.openPluginSettings(p)
+		})
+		if p.State != xpiStateRunning {
+			b.Tooltip(tr("插件没在运行"))
+		}
+	})
 }
 
 func (a *App) openPluginSettings(p xpi.PluginInfo) {
@@ -239,7 +249,7 @@ func (a *App) openPluginSettings(p xpi.PluginInfo) {
 		Height:    540,
 		MinWidth:  480,
 		MinHeight: 360,
-		Content:   ui.View(func(c *ui.Context) { a.xpiSettingsView(c, id) }),
+		Content:   ui.View(func() { a.xpiSettingsView(id) }),
 	})
 	wins[id] = w
 	w.OnClosed(func() {
@@ -256,25 +266,32 @@ func (a *App) openPluginSettings(p xpi.PluginInfo) {
 	w.Focus()
 }
 
-func (a *App) xpiSettingsView(c *ui.Context, pluginID string) {
-	t := c.Theme()
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Fill().Padding(16, 20).Gap(16).Children(func() {
-			a.xsetPaneTabs(c, pluginID)
-			pv := a.xsetPaneHost(pluginID)
-			if pv != nil && pv.host != nil {
-				if n := pv.host.Unsupported(); n > 0 {
-					a.xsetUnsupportedBanner(c, t, n)
-				}
-			}
-			a.xsetPaneBody(c, t, pv)
-			ui.Spacer(c)
-			ui.Text(c, tr("改了马上生效，不用保存")).FontSize(11).TextColor(t.TextMuted)
+func (a *App) xpiSettingsView(pluginID string) {
+	a.useTheme()
+	a.langScope(func() {
+		c := ui.Current()
+		rev := a.xpiViews.sig()
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20), s.Gap(16)).Children(func() {
+				a.xsetPaneTabs(pluginID)
+				ui.Dynamic(func() {
+					rev.Get()
+					pv := a.xsetPaneHost(pluginID)
+					if pv != nil && pv.host != nil {
+						if n := pv.host.Unsupported(); n > 0 {
+							a.xsetUnsupportedBanner(c.Theme(), n)
+						}
+					}
+					a.xsetPaneBodyContent(c.Theme(), pv)
+				})
+				ui.Spacer()
+				ui.Text(tr("改了马上生效，不用保存")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 	})
 }
 
-func (a *App) xsetPaneTabs(c *ui.Context, pluginID string) {
+func (a *App) xsetPaneTabs(pluginID string) {
 	list := a.xpiViews.panes[pluginID]
 	if len(list) < 2 {
 		return
@@ -288,20 +305,21 @@ func (a *App) xsetPaneTabs(c *ui.Context, pluginID string) {
 	for i, pane := range list {
 		labels[i] = pane.Label
 	}
-	if !ui.Segmented(c.Key("xpi-pane-tabs-"+pluginID), &tab, labels...).Changed() {
-		return
-	}
-	tabs[pluginID] = tab
-	if pv := a.xpiViews.pviews[pluginID]; pv != nil {
-		a.xsetClosePane(pv)
-		delete(a.xpiViews.pviews, pluginID)
-	}
+	tabSig := ui.NewSignal(tab)
+	ui.Segmented(tabSig, labels...).Key("xpi-pane-tabs-" + pluginID).OnChange(func() {
+		tabs[pluginID] = tabSig.Peek()
+		if pv := a.xpiViews.pviews[pluginID]; pv != nil {
+			a.xsetClosePane(pv)
+			delete(a.xpiViews.pviews, pluginID)
+		}
+		a.xsetRepaint()
+	})
 }
 
-func (a *App) xsetUnsupportedBanner(c *ui.Context, t *ui.Theme, n int) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(8, 10).Radius(6).Background(t.Surface).Children(func() {
-		ui.Icon(c, icons.Get("circle-alert")).FontSize(14).TextColor(t.Warning)
-		ui.Text(c, trf("这一页有 %d 处内容 Gotero 显示不了，其他设置都能正常改", n)).FontSize(12).Grow(1)
+func (a *App) xsetUnsupportedBanner(_ *ui.Theme, n int) {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Surface)).Children(func() {
+		ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(14), s.TextColor(s.Palette.Warning))
+		ui.Text(trf("这一页有 %d 处内容 Gotero 显示不了，其他设置都能正常改", n)).Style(s.FontSize(12), s.Grow(1))
 	})
 }
 
@@ -339,29 +357,47 @@ func (a *App) xsetPaneHost(pluginID string) *xpiPaneView {
 			pv.loading = false
 			if err != nil {
 				pv.err = err
+				a.xsetRepaint()
 				return
 			}
 			pv.host.Attach(v)
+			a.xsetRepaint()
 		})
 	})
 	return pv
 }
 
-func (a *App) xsetPaneBody(c *ui.Context, t *ui.Theme, pv *xpiPaneView) {
+func (a *App) xsetPaneBody(t *ui.Theme, pv *xpiPaneView) {
+	rev := a.xpiViews.sig()
+	pluginID := ""
+	if pv != nil {
+		pluginID = pv.pluginID
+	}
+	ui.Dynamic(func() {
+		rev.Get()
+		cur := pv
+		if pluginID != "" {
+			cur = a.xsetPaneHost(pluginID)
+		}
+		a.xsetPaneBodyContent(t, cur)
+	})
+}
+
+func (a *App) xsetPaneBodyContent(t *ui.Theme, pv *xpiPaneView) {
 	switch {
 	case pv == nil:
-		ui.Text(c, tr("这个插件的设置页是空的")).FontSize(12.5).TextColor(t.TextMuted)
+		ui.Text(tr("这个插件的设置页是空的")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 	case pv.loading:
-		ui.Text(c, tr("正在打开…")).FontSize(12.5).TextColor(t.TextMuted)
+		ui.Text(tr("正在打开…")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 	case pv.err != nil:
-		ui.Column(c).Gap(4).Children(func() {
-			ui.Text(c, tr("这页打不开：")).FontSize(12.5).TextColor(t.Danger)
-			ui.Text(c, pv.err.Error()).FontSize(11.5).TextColor(t.Danger).Selectable()
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Text(tr("这页打不开：")).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
+			ui.Text(pv.err.Error()).Selectable().Style(s.FontSize(11.5), s.TextColor(s.Palette.Danger))
 		})
 	case pv.host == nil || pv.host.Root() == nil:
-		ui.Text(c, tr("这个插件的设置页是空的")).FontSize(12.5).TextColor(t.TextMuted)
+		ui.Text(tr("这个插件的设置页是空的")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 	default:
-		a.renderPluginView(c, t, pv.host)
+		a.renderPluginView(t, pv.host)
 	}
 }
 
@@ -459,8 +495,8 @@ func (a *App) xsetSectionHost(sec xpi.SectionInfo) *xpiSectionView {
 	key := xsetSectionKey(sec)
 	svies := a.xpiViews.sectionMap()
 	itemID := int64(0)
-	if a.detail != nil {
-		itemID = a.detail.ID
+	if d := a.sig().detail.Peek(); d != nil {
+		itemID = d.ID
 	}
 	if sv := svies[key]; sv != nil {
 		a.xsetPushItem(sv, itemID)
@@ -482,6 +518,7 @@ func (a *App) xsetSectionHost(sec xpi.SectionInfo) *xpiSectionView {
 			sv.loading = false
 			if err != nil {
 				sv.err = err
+				a.xsetRepaint()
 				return
 			}
 			sv.host.Attach(v)
@@ -490,6 +527,7 @@ func (a *App) xsetSectionHost(sec xpi.SectionInfo) *xpiSectionView {
 			sv.opened = true
 			sv.mu.Unlock()
 			a.xsetKick(sv)
+			a.xsetRepaint()
 		})
 	})
 	return sv

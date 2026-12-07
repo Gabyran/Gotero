@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	xhtml "golang.org/x/net/html"
@@ -123,7 +124,8 @@ func citationTextSize(label string) (w, h float32) {
 	if strings.TrimSpace(label) == "" {
 		return 1, 1
 	}
-	return ui.ShapeText(label, ui.Font{Size: CitationFontSize}, 0).Size()
+	l := ui.ShapeText(label, s.FontSize(CitationFontSize), 0)
+	return l.Width, l.Height
 }
 
 func side(s string) float32 {

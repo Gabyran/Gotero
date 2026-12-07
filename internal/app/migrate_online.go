@@ -8,40 +8,39 @@ import (
 	"strings"
 	"syscall"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/importer"
 	"gotero/internal/sync"
 )
 
-func (a *App) migrateOnlineSource(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Gap(6).Children(func() {
-		in := ui.TextInput(c.Key("mig-online-apikey"), &a.mig.apiKey).Grow(1).AutoFocus().Password().
-			Placeholder(tr("粘贴 zotero.org 的 API 密钥")).Label(tr("API 密钥"))
-		switch {
-		case in.Submitted():
-			a.migBegin()
-		case in.Changed():
-			a.mig.onlineErr = ""
-			a.migInvalidate()
-		}
-		ui.Text(c, tr("密钥只用于这次读取，不会保存，也不会写进日志。")).FontSize(11).TextColor(t.TextMuted)
-		ui.Checkbox(c.Key("mig-online-files"), &a.mig.withFiles, tr("同时下载附件文件"))
-		ui.Text(c, tr("没有本地 Zotero 数据时可以用这个方式；群组文库不会导入。")).FontSize(11).TextColor(t.TextMuted)
-		a.migrateTargetRow(c, "online")
+func (a *App) migrateOnlineSource() {
+	ms := a.mig.sig()
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		ui.TextInput(ms.apiKey).Password(true).Placeholder(tr("粘贴 zotero.org 的 API 密钥")).
+			OnChange(func() {
+				a.mig.apiKey = ms.apiKey.Peek()
+				a.mig.onlineErr = ""
+				ms.onlineErr.Set("")
+			}).
+			OnSubmit(a.migBegin).
+			Key("mig-online-apikey").AutoFocus().Label(tr("API 密钥")).Style(s.Grow(1))
+		ui.Text(tr("密钥只用于这次读取，不会保存，也不会写进日志。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Checkbox(ms.withFiles, tr("同时下载附件文件")).Key("mig-online-files").OnChange(func() {
+			a.mig.withFiles = ms.withFiles.Peek()
+		})
+		ui.Text(tr("没有本地 Zotero 数据时可以用这个方式；群组文库不会导入。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		a.migrateTargetRow("online")
 	})
-	if a.mig.onlineErr != "" {
-		ui.Text(c, a.mig.onlineErr).FontSize(12).TextColor(t.Danger)
-	}
-	ui.Spacer(c)
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c.Key("mig-online-cancel"), tr("取消")).Clicked() {
-			a.closeMigration()
-		}
-		ready := strings.TrimSpace(a.mig.apiKey) != ""
-		if ui.PrimaryButton(c.Key("mig-online-start"), tr("开始迁移")).Disabled(!ready).Clicked() {
-			a.migBegin()
-		}
+	ui.Show(func() bool { return ms.onlineErr.Get() != "" }, func() {
+		ui.Text(ms.onlineErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+	})
+	ui.Spacer()
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.Button(tr("取消")).Key("mig-online-cancel").OnClick(a.closeMigration)
+		ui.PrimaryButton(tr("开始迁移")).Key("mig-online-start").
+			Disabled(func() bool { return strings.TrimSpace(ms.apiKey.Get()) == "" }).
+			OnClick(a.migBegin)
 	})
 }
 

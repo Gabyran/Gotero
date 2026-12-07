@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/langtr"
 )
@@ -50,12 +51,41 @@ type trCard struct {
 	service  string
 	errText  string
 	seq      int
-	offset   ui.Point
 	cardH    float32
 	cancel   context.CancelFunc
 	autoDone string
 	selSeen  string
-	selAt    time.Time
+	stopAuto func()
+
+	once   sync.Once
+	rev    *ui.Signal[int]
+	offset *ui.Signal[ui.Point]
+	ctx    *ui.Context
+}
+
+func (k *trCard) signals() {
+	k.once.Do(func() {
+		k.rev = ui.NewSignal(0)
+		k.offset = ui.NewSignal(ui.Point{})
+	})
+}
+
+func (k *trCard) bind(c *ui.Context) {
+	k.signals()
+	k.mu.Lock()
+	k.ctx = c
+	k.mu.Unlock()
+}
+
+func (k *trCard) context() *ui.Context {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.ctx
+}
+
+func (k *trCard) bump() {
+	k.signals()
+	bumpRev(k.rev)
 }
 
 func (k *trCard) height() float32 {
@@ -63,6 +93,16 @@ func (k *trCard) height() float32 {
 		return k.cardH
 	}
 	return 120
+}
+
+func (k *trCard) setHeight(h float32) {
+	if absF(h-k.cardH) <= 0.5 {
+		return
+	}
+	k.cardH = h
+	if c := k.context(); c != nil {
+		c.Post(k.bump)
+	}
 }
 
 func (k *trCard) snap() (trSnapshot, bool) {
@@ -93,6 +133,7 @@ func (k *trCard) start(text string, next bool, fn trFunc, wake func()) {
 	if fn == nil || strings.TrimSpace(text) == "" {
 		return
 	}
+	k.signals()
 	ctx, cancel := context.WithCancel(context.Background())
 	k.mu.Lock()
 	if k.cancel != nil {
@@ -103,9 +144,10 @@ func (k *trCard) start(text string, next bool, fn trFunc, wake func()) {
 	k.cancel = cancel
 	k.autoDone = text
 	k.open, k.loading, k.expanded = true, true, false
-	k.offset = ui.Point{}
 	k.src, k.dst, k.detected, k.service, k.errText = text, "", "", "", ""
 	k.mu.Unlock()
+	k.offset.Set(ui.Point{})
+	k.bump()
 	go func() {
 		res, err := fn(ctx, text, next)
 		k.mu.Lock()
@@ -117,7 +159,11 @@ func (k *trCard) start(text string, next bool, fn trFunc, wake func()) {
 				k.dst, k.detected, k.service = res.Text, res.Detected, res.Service
 			}
 		}
+		c := k.ctx
 		k.mu.Unlock()
+		if c != nil {
+			c.Post(k.bump)
+		}
 		if wake != nil {
 			wake()
 		}
@@ -133,18 +179,24 @@ func (k *trCard) close() {
 	k.seq++
 	k.open, k.loading = false, false
 	k.mu.Unlock()
+	k.bump()
 }
 
 func (k *trCard) toggle() {
 	k.mu.Lock()
 	k.expanded = !k.expanded
 	k.mu.Unlock()
+	k.bump()
 }
 
 func (k *trCard) forget() {
 	k.mu.Lock()
+	defer k.mu.Unlock()
 	k.autoDone, k.selSeen = "", ""
-	k.mu.Unlock()
+	if k.stopAuto != nil {
+		k.stopAuto()
+		k.stopAuto = nil
+	}
 }
 
 func (k *trCard) auto(c *ui.Context, text string, enabled bool, fn trFunc, wake func()) {
@@ -153,29 +205,26 @@ func (k *trCard) auto(c *ui.Context, text string, enabled bool, fn trFunc, wake 
 		k.forget()
 		return
 	}
-	if !enabled {
+	if !enabled || c == nil {
 		return
 	}
 	k.mu.Lock()
-	if k.autoDone == text || k.loading {
-		k.mu.Unlock()
+	defer k.mu.Unlock()
+	if k.autoDone == text || k.selSeen == text {
 		return
 	}
-	if k.selSeen != text {
-		k.selSeen = text
-		k.selAt = c.Now()
-		k.mu.Unlock()
-		c.After(trAutoDelay)
-		return
+	k.selSeen = text
+	if k.stopAuto != nil {
+		k.stopAuto()
 	}
-	if c.Now().Sub(k.selAt) < trAutoDelay {
+	k.stopAuto = c.After(trAutoDelay, func() {
+		k.mu.Lock()
+		due := k.selSeen == text && k.autoDone != text
 		k.mu.Unlock()
-		c.After(100 * time.Millisecond)
-		return
-	}
-	k.autoDone = text
-	k.mu.Unlock()
-	k.start(text, false, fn, wake)
+		if due {
+			k.start(text, false, fn, wake)
+		}
+	})
 }
 
 type trCardOpts struct {
@@ -188,135 +237,144 @@ type trCardOpts struct {
 	Close    func()
 	Toggle   func()
 	Settings func()
-	Offset   *ui.Point
-	CardH    *float32
+	Offset   *ui.Signal[ui.Point]
+	Height   func(h float32)
 	Vocab    func()
 	Terms    []termCardMatch
 }
 
-func trCardDraw(c *ui.Context, st trSnapshot, x, y, w float32, o trCardOpts) {
-	t := c.Theme()
-	card := ui.Column(c).Absolute().Left(x).Top(y).Width(w).Padding(10, 10).Gap(6).
-		Radius(10).Background(t.Surface).Border(1, t.Border).
-		Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.18)).Label(tr("翻译卡片"))
-	if o.Offset != nil {
-		var dragOpts ui.DraggableOptions
-		winW, winH := c.Size()
-		if winW > 0 && winH > 0 {
-			h := float32(120)
-			if o.CardH != nil && *o.CardH > 0 {
-				h = *o.CardH
-			}
-			minX := -x
-			minY := -y
-			maxX := max(minX, winW-w-x)
-			maxY := max(minY, winH-h-y)
-			dragOpts.Bounds = &ui.Rect{
-				X: minX,
-				Y: minY,
-				W: maxX - minX,
-				H: maxY - minY,
-			}
-			dragOpts.Rigid = true
+func trCardMount(k *trCard, at func() (ui.Point, bool), opts func(trSnapshot) trCardOpts) {
+	k.bind(ui.Current())
+	pos := func() ui.Point {
+		k.rev.Get()
+		p, _ := at()
+		return p
+	}
+	ui.Show(func() bool {
+		k.rev.Get()
+		_, ok := at()
+		_, open := k.snap()
+		return open && ok
+	}, func() {
+		ui.Overlay(func() {
+			ui.DynamicOn(func() trSnapshot {
+				k.rev.Get()
+				st, _ := k.snap()
+				return st
+			}, func(st trSnapshot) {
+				trCardDraw(st, pos, trCardW, opts(st))
+			})
+		})
+	})
+}
+
+func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
+	c := ui.Current()
+	t := ui.Untrack(func() *ui.Theme { return c.Theme() })
+	muted := s.TextColor(s.Palette.TextMuted)
+	wrap := ui.Column().Style(
+		s.Position(s.Absolute),
+		s.Left(func() s.Length { return s.Px(at().X) }),
+		s.Top(func() s.Length { return s.Px(at().Y) }),
+		s.Width(w),
+	)
+	wrap.Children(func() {
+		card := ui.Column().Style(
+			s.Padding(10), s.Gap(6), s.Radius(10), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Shadow(s.BoxShadow{Y: 8, Blur: 22, Color: s.RGBA(0, 0, 0, 0.18)}),
+		).Label(tr("翻译卡片"))
+		limit := &ui.Rect{X: -1e5, Y: -1e5, W: 2e5, H: 2e5}
+		if o.Offset != nil {
+			card.Draggable(o.Offset, ui.DraggableOptions{Bounds: limit, Rigid: true})
 		}
-		card.Draggable(o.Offset, dragOpts)
-	}
-	if o.CardH != nil {
-		card.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
-			*o.CardH = bounds.H
+		card.DrawOver(func(_ *ui.Painter, b ui.Rect) {
+			base, win := wrap.Bounds(), c.Root().Bounds()
+			if win.W > 0 && win.H > 0 {
+				*limit = ui.Rect{X: -base.X, Y: -base.Y, W: max(0, win.W-w), H: max(0, win.H-b.H)}
+			}
+			if o.Height != nil {
+				o.Height(b.H)
+			}
 		})
-	}
-	card.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			head := tr("翻译")
-			if st.Service != "" {
-				head = tr(st.Service)
-			}
-			ui.Text(c, head).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			if st.Detected != "" {
-				ui.Text(c, tr(langtr.LangName(st.Detected))+" → "+tr(langtr.LangName(o.Target))).
-					FontSize(11).TextColor(t.TextMuted).SingleLine()
-			}
-			ui.Box(c).Grow(1)
-			if o.Close != nil {
-				if flatIcon(c, "x", tr("收起译文")).Clicked() {
-					o.Close()
+		card.Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				head := tr("翻译")
+				if st.Service != "" {
+					head = tr(st.Service)
 				}
-			}
-		})
-		switch {
-		case st.Loading:
-			ui.Text(c, tr("正在翻译…")).FontSize(12.5).TextColor(t.TextMuted)
-		case st.ErrText != "":
-			ui.Text(c, st.ErrText).FontSize(12.5).TextColor(t.Danger).LineHeight(1.4)
-			if o.Redo != nil || o.Settings != nil {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					if o.Redo != nil {
-						if barTextButton(c, tr("重试")).Clicked() {
-							o.Redo()
+				ui.Text(head).Style(s.FontSize(11), muted, s.MaxLines(1))
+				if st.Detected != "" {
+					ui.Text(tr(langtr.LangName(st.Detected))+" → "+tr(langtr.LangName(o.Target))).
+						Style(s.FontSize(11), muted, s.MaxLines(1))
+				}
+				ui.Spacer()
+				if o.Close != nil {
+					flowFlatIcon("x", tr("收起译文")).OnClick(o.Close)
+				}
+			})
+			switch {
+			case st.Loading:
+				ui.Text(tr("正在翻译…")).Style(s.FontSize(12.5), muted)
+			case st.ErrText != "":
+				ui.Text(st.ErrText).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger), s.LineHeight(1.4))
+				if o.Redo != nil || o.Settings != nil {
+					ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+						if o.Redo != nil {
+							barTextButton(tr("重试")).OnClick(o.Redo)
 						}
-					}
-					if o.Settings != nil {
-						if barTextButton(c, tr("去设置")).Clicked() {
-							o.Settings()
-						}
-					}
-				})
-			}
-		default:
-			ui.Scroll(c).MaxHeight(220).Children(func() {
-				if len(o.Terms) > 0 {
-					spans := termHighlightSpans(st.Dst, o.Terms, t.Accent.Alpha(0.18), t.Text, 12.5)
-					ui.RichText(c, spans...).LineHeight(1.5).Selectable().Label(tr("译文"))
-					ui.Row(c).Wrap().Gap(4).Children(func() {
-						for _, m := range o.Terms {
-							ui.RichText(c,
-								ui.Span{Text: tr("术语 "), Size: 10, Color: t.TextMuted},
-								ui.Span{Text: m.Src + " → " + m.Dst, Size: 10.5, Background: t.Accent.Alpha(0.16), Radius: 3},
-							)
+						if o.Settings != nil {
+							barTextButton(tr("去设置")).OnClick(o.Settings)
 						}
 					})
-				} else {
-					ui.Text(c, st.Dst).FontSize(12.5).LineHeight(1.5).Selectable()
 				}
-			})
-		}
-		if !st.Loading && st.ErrText == "" {
-			ui.Row(c).Wrap().Gap(2).AlignItems(ui.Center).Children(func() {
-				if o.Vocab != nil {
-					if barTextButton(c, tr("加入生词本")).Clicked() {
-						o.Vocab()
+			default:
+				ui.ScrollView().Style(s.MaxHeight(220)).Children(func() {
+					if len(o.Terms) == 0 {
+						ui.Text(st.Dst).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.5))
+						return
 					}
-				}
-				if o.Copy != nil {
-					if barTextButton(c, tr("复制译文")).Clicked() {
-						o.Copy(st.Dst)
+					ui.Spans(termHighlightSpans(st.Dst, o.Terms, t.Accent.Alpha(0.18), t.Text, 12.5)).
+						Selectable().Label(tr("译文")).Style(s.LineHeight(1.5))
+					ui.Row().Style(s.Wrap(true), s.Gap(4)).Children(func() {
+						for _, m := range o.Terms {
+							ui.RichText(func() {
+								ui.Text(tr("术语 ")).Style(s.FontSize(10), muted)
+								ui.Text(m.Src+" → "+m.Dst).Style(s.FontSize(10.5), s.Background(t.Accent.Alpha(0.16)), s.Radius(3))
+							})
+						}
+					})
+				})
+			}
+			if !st.Loading && st.ErrText == "" {
+				ui.Row().Style(s.Wrap(true), s.Gap(2), s.Align(s.Center)).Children(func() {
+					if o.Vocab != nil {
+						barTextButton(tr("加入生词本")).OnClick(o.Vocab)
 					}
-				}
-				if o.Annot != nil && o.CanAnnot {
-					if barTextButton(c, tr("存为批注评论")).Clicked() {
-						o.Annot()
+					if o.Copy != nil {
+						barTextButton(tr("复制译文")).OnClick(func() { o.Copy(st.Dst) })
 					}
-				}
-				if o.Next != nil {
-					if barTextButton(c, tr("换一个服务重译")).Clicked() {
-						o.Next()
+					if o.Annot != nil && o.CanAnnot {
+						barTextButton(tr("存为批注评论")).OnClick(o.Annot)
 					}
-				}
-				ui.Box(c).Grow(1)
-				label := tr("原文")
-				if st.Expanded {
-					label = tr("收起原文")
-				}
-				if barTextButton(c, label).Clicked() {
-					if o.Toggle != nil {
-						o.Toggle()
+					if o.Next != nil {
+						barTextButton(tr("换一个服务重译")).OnClick(o.Next)
 					}
-				}
-			})
-		}
-		if st.Expanded {
-			ui.Text(c, st.Src).FontSize(11.5).TextColor(t.TextMuted).LineHeight(1.45).MaxLines(10)
-		}
+					ui.Spacer()
+					label := tr("原文")
+					if st.Expanded {
+						label = tr("收起原文")
+					}
+					barTextButton(label).OnClick(func() {
+						if o.Toggle != nil {
+							o.Toggle()
+						}
+					})
+				})
+			}
+			if st.Expanded {
+				ui.Text(st.Src).Style(s.FontSize(11.5), muted, s.LineHeight(1.45), s.MaxLines(10))
+			}
+		})
 	})
 }

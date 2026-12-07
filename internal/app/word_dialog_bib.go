@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/wordint"
@@ -17,20 +18,48 @@ type wordBibResult struct {
 	ok      bool
 }
 
+type wordBibRow struct {
+	index   int
+	text    string
+	custom  bool
+	omitted bool
+	last    bool
+}
+
 type wordBibDialog struct {
 	a   *App
 	win *mygo.Window
 
 	entries []wordint.BibEditEntry
 	plain   []string
-	sel     int
+	sel     *ui.Signal[int]
 	loaded  int
-	text    string
-	list    ui.ListState
-	keyed   bool
+	text    *ui.Signal[string]
+	rev     *ui.Signal[int]
 
 	done chan wordBibResult
 	once sync.Once
+}
+
+func newWordBibDialog(a *App, entries []wordint.BibEditEntry) *wordBibDialog {
+	d := &wordBibDialog{
+		a:       a,
+		entries: append([]wordint.BibEditEntry(nil), entries...),
+		plain:   make([]string, len(entries)),
+		sel:     ui.NewSignal(0),
+		text:    ui.NewSignal(""),
+		rev:     ui.NewSignal(0),
+		done:    make(chan wordBibResult, 1),
+	}
+	for i, e := range d.entries {
+		d.plain[i] = WordDlgStripRTF(e.Text)
+	}
+	d.text.Set(d.display(0))
+	if len(d.entries) == 0 {
+		d.sel.Set(-1)
+		d.loaded = -1
+	}
+	return d
 }
 
 func (d *wordBibDialog) display(i int) string {
@@ -48,11 +77,11 @@ func (d *wordBibDialog) flush() {
 		return
 	}
 	e := &d.entries[d.loaded]
-	if d.text == d.plain[d.loaded] {
-		e.Custom = ""
+	if text := d.text.Peek(); text != d.plain[d.loaded] {
+		e.Custom = text
 		return
 	}
-	e.Custom = d.text
+	e.Custom = ""
 }
 
 func (d *wordBibDialog) pick(i int) {
@@ -61,7 +90,8 @@ func (d *wordBibDialog) pick(i int) {
 	}
 	d.flush()
 	d.loaded = i
-	d.text = d.display(i)
+	d.text.Set(d.display(i))
+	bumpRev(d.rev)
 }
 
 func (d *wordBibDialog) custom(i int) bool {
@@ -73,7 +103,30 @@ func (d *wordBibDialog) restore() {
 		return
 	}
 	d.entries[d.loaded].Custom = ""
-	d.text = d.plain[d.loaded]
+	d.text.Set(d.plain[d.loaded])
+	bumpRev(d.rev)
+}
+
+func (d *wordBibDialog) toggleOmit() {
+	if d.loaded < 0 || d.loaded >= len(d.entries) {
+		return
+	}
+	d.entries[d.loaded].Omitted = !d.entries[d.loaded].Omitted
+	bumpRev(d.rev)
+}
+
+func (d *wordBibDialog) omitted() bool {
+	d.rev.Get()
+	return d.loaded >= 0 && d.loaded < len(d.entries) && d.entries[d.loaded].Omitted
+}
+
+func (d *wordBibDialog) rows() []wordBibRow {
+	d.rev.Get()
+	rows := make([]wordBibRow, len(d.entries))
+	for i, e := range d.entries {
+		rows[i] = wordBibRow{index: i, text: d.plain[i], custom: d.custom(i), omitted: e.Omitted, last: i == len(d.entries)-1}
+	}
+	return rows
 }
 
 func (d *wordBibDialog) summaryCounts() (modified, omitted int) {
@@ -86,6 +139,22 @@ func (d *wordBibDialog) summaryCounts() (modified, omitted int) {
 		}
 	}
 	return modified, omitted
+}
+
+func (d *wordBibDialog) summary() string {
+	d.rev.Get()
+	mod, omit := d.summaryCounts()
+	switch {
+	case mod > 0 && omit > 0:
+		return trf("改了 %d 条 · 移除了 %d 条", mod, omit)
+	case mod > 0:
+		return trf("改了 %d 条", mod)
+	case omit > 0:
+		return trf("移除了 %d 条", omit)
+	case len(d.entries) > 0:
+		return trf("共 %d 条参考文献", len(d.entries))
+	}
+	return ""
 }
 
 func (d *wordBibDialog) settle(r wordBibResult, closeWin bool) {
@@ -112,22 +181,7 @@ func (a *App) wordBibRun(ctx context.Context, entries []wordint.BibEditEntry) ([
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
-	d := &wordBibDialog{
-		a:       a,
-		entries: append([]wordint.BibEditEntry(nil), entries...),
-		sel:     0,
-		loaded:  0,
-		done:    make(chan wordBibResult, 1),
-	}
-	d.plain = make([]string, len(d.entries))
-	for i, e := range d.entries {
-		d.plain[i] = WordDlgStripRTF(e.Text)
-	}
-	d.text = d.display(0)
-	if len(d.entries) == 0 {
-		d.sel = -1
-		d.loaded = -1
-	}
+	d := newWordBibDialog(a, entries)
 	d.win = a.wordDlgWindow(tr("编辑参考文献"), 680, 460, d.view)
 	d.win.OnClosed(func() { d.settle(wordBibResult{entries: entries}, false) })
 	a.wordDlgShow(d.win)
@@ -140,143 +194,113 @@ func (a *App) wordBibRun(ctx context.Context, entries []wordint.BibEditEntry) ([
 	}
 }
 
-func (d *wordBibDialog) view(c *ui.Context) {
-	t := wordDlgApplyTheme(c, d.a)
-	root := ui.Column(c).Fill().Background(t.Background).Focusable()
-	root.Children(func() {
-		wordDlgPageHeader(c, tr("编辑参考文献"), tr("改这里只影响 Word 里的文末列表，不改文库里的条目。"))
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Clip().Children(func() {
-			d.viewList(c, t)
-			ui.Box(c).Width(1).FillHeight().Background(settingsRuleColor(t))
-			d.viewEdit(c, t)
+func (d *wordBibDialog) view() {
+	c := ui.Current()
+	ui.Watch(d.sel.Get, func(i, _ int) { d.pick(i) })
+	ui.Shortcut(0, ui.KeyEscape, d.cancel)
+	ui.Column().Focusable().FocusRing(false).AutoFocus().
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		wordDlgPageHeader(tr("编辑参考文献"), tr("改这里只影响 Word 里的文末列表，不改文库里的条目。"))
+		ui.Row().Style(s.Grow(1), s.Align(s.Stretch), s.Overflow(s.Clip)).Children(func() {
+			d.viewList()
+			ui.Box().Style(s.Width(1), s.NoShrink(true), s.Background(func() s.Color { return settingsRuleColor(c.Theme()) }))
+			d.viewEdit()
 		})
-		ui.Box(c).FillWidth().Height(1).Background(settingsRuleColor(t))
-		d.viewFoot(c, t)
+		wordDlgRule()
+		d.viewFoot()
 	})
-	if !d.keyed {
-		d.keyed = true
-		root.Focus()
-	}
-	if root.Shortcut(0, ui.KeyEscape) {
-		d.cancel()
-	}
 }
 
-func (d *wordBibDialog) viewList(c *ui.Context, t *ui.Theme) {
-	m := margin(t)
-	ui.Column(c).Width(272).Shrink(0).Background(t.Background).Clip().Children(func() {
+func (d *wordBibDialog) viewList() {
+	c := ui.Current()
+	ui.Column().Style(s.Width(272), s.NoShrink(true), s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
 		if len(d.entries) == 0 {
 			return
 		}
-		d.list.Selected = &d.sel
-		d.list.Key = func(i int) any { return d.entries[i].ID }
-		d.list.SelectionColor = wordDlgRowSelBg(t)
-		d.list.SelectionTextColor = t.Text
-		d.list.KeepAccent = true
-		list := ui.List(c, &d.list, len(d.entries), func(i int) {
-			e := d.entries[i]
-			ui.Column(c).Children(func() {
-				ui.Row(c).Padding(10, 14).Gap(8).AlignItems(ui.Start).Children(func() {
-					txt := ui.Text(c, d.plain[i]).FontSize(12.5).LineHeight(1.38).MaxLines(3).Grow(1).MinWidth(0)
-					if e.Omitted {
-						txt.TextColor(t.TextMuted).Strikethrough()
-					} else {
-						txt.TextColor(t.Text)
+		ui.List(d.rows, func(r wordBibRow) int { return r.index }, func(r wordBibRow, _ ui.ListRow) {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				ui.Row().Style(s.Padding(10, 14), s.Gap(8), s.Align(s.Start)).Children(func() {
+					txt := ui.Text(r.text).Style(s.FontSize(12.5), s.LineHeight(1.38), s.MaxLines(3), s.Grow(1), s.MinWidth(0))
+					if r.omitted {
+						txt.Style(s.TextColor(s.Palette.TextMuted), s.Strikethrough(true))
 					}
 					switch {
-					case e.Omitted:
-						wordDlgPill(c, tr("移除了"), m.FillStrong, t.TextMuted)
-					case d.custom(i):
-						wordDlgPill(c, tr("改过"), t.Warning.Alpha(0.14), t.Warning)
+					case r.omitted:
+						wordDlgPill(tr("移除了"),
+							s.Background(func() s.Color { return margin(c.Theme()).FillStrong }),
+							s.TextColor(s.Palette.TextMuted))
+					case r.custom:
+						wordDlgPill(tr("改过"), s.Background(s.Palette.Warning.Alpha(0.14)), s.TextColor(s.Palette.Warning))
 					}
 				})
-				if i < len(d.entries)-1 {
-					ui.Box(c).FillWidth().Height(1).Background(settingsRuleColor(t))
+				if !r.last {
+					wordDlgRule()
 				}
 			})
-		}).Grow(1)
-		if list.Changed() {
-			d.pick(d.sel)
-		}
+		}).Select(d.sel).SelectionColor(wordDlgRowSel).SelectionTextColor(s.Palette.Text).
+			RowStyle(s.Radius(0)).RowLabel(func(r wordBibRow) string { return r.text }).Style(s.Grow(1))
 	})
 }
 
-func (d *wordBibDialog) viewEdit(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Grow(1).Background(t.Surface).Padding(16, 20).Gap(10).Children(func() {
-		if d.loaded < 0 || d.loaded >= len(d.entries) {
-			ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("没有可编辑的参考文献")).FontSize(13).TextColor(t.TextMuted)
+func (d *wordBibDialog) viewEdit() {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Background(s.Palette.Surface), s.Padding(16, 20), s.Gap(10)).Children(func() {
+		if d.loaded < 0 {
+			ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("没有可编辑的参考文献")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 			})
 			return
 		}
-		e := &d.entries[d.loaded]
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Text(c, tr("这条在 Word 里显示成")).FontSize(12).TextColor(t.TextMuted)
-			ui.Spacer(c)
-			omitLabel := tr("从列表移除")
-			omitColor := t.Text
-			if e.Omitted {
-				omitLabel = tr("放回列表")
-				omitColor = t.Accent
-			}
-			btn := ui.ButtonBase(c.Key("word-bib-toggle-omit")).Cursor(ui.CursorPointer).
-				Padding(2, 6).Radius(4).Label(omitLabel)
-			btn.Children(func() {
-				ui.Text(c, omitLabel).FontSize(12).FontWeight(500).TextColor(omitColor).SingleLine()
-			})
-			if btn.Clicked() {
-				e.Omitted = !e.Omitted
-			}
-		})
-		area := ui.TextAreaBase(c.Key("word-bib-text"), &d.text).
-			Font(settingsTitleFont).FontSize(13.5).LineHeight(1.5).Grow(1).Padding(12, 14).
-			Background(t.Surface).TextColor(t.Text).Border(1.5, t.Accent).Radius(8).
-			Label(tr("参考文献内容"))
-		if area.Changed() {
-			d.flush()
-		}
-		if d.custom(d.loaded) {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
-				ui.Icon(c, icons.Get("pencil")).FontSize(12).TextColor(t.Warning).Shrink(0)
-				ui.Text(c, tr("改过的这条不再跟着样式自动更新")).FontSize(12).TextColor(t.Warning).SingleLine()
-				ui.Spacer(c)
-				restore := ui.ButtonBase(c.Key("word-bib-restore")).Cursor(ui.CursorPointer).
-					Padding(2, 6).Radius(4).Label(tr("还原"))
-				restore.Children(func() {
-					ui.Text(c, tr("还原")).FontSize(12).FontWeight(500).TextColor(t.Accent).SingleLine()
-				})
-				if restore.Clicked() {
-					d.restore()
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Text(tr("这条在 Word 里显示成")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Spacer()
+			label := func() string {
+				if d.omitted() {
+					return tr("放回列表")
 				}
+				return tr("从列表移除")
+			}
+			ui.ButtonBase().Label(label).OnClick(d.toggleOmit).
+				Style(s.Cursor(s.CursorPointer), s.Padding(2, 6), s.Radius(4)).Children(func() {
+				ui.Text(label).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true), s.Dynamic(func() s.Attr {
+					if d.omitted() {
+						return s.TextColor(s.Palette.Accent)
+					}
+					return s.TextColor(s.Palette.Text)
+				}))
 			})
-		}
+		})
+		ui.TextAreaBase(d.text).
+			OnChange(func() {
+				d.flush()
+				bumpRev(d.rev)
+			}).
+			Label(tr("参考文献内容")).
+			Style(s.Font(settingsTitleFont), s.FontSize(13.5), s.LineHeight(1.5), s.Grow(1), s.Padding(12, 14),
+				s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text),
+				s.BorderWidth(1.5), s.BorderColor(s.Palette.Accent), s.Radius(8))
+		ui.Show(func() bool {
+			d.rev.Get()
+			return d.custom(d.loaded)
+		}, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+				ui.Icon(icons.Get("pencil")).Style(s.FontSize(12), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+				ui.Text(tr("改过的这条不再跟着样式自动更新")).Style(s.FontSize(12), s.TextColor(s.Palette.Warning), s.SingleLine(true))
+				ui.Spacer()
+				ui.ButtonBase().Label(tr("还原")).OnClick(d.restore).
+					Style(s.Cursor(s.CursorPointer), s.Padding(2, 6), s.Radius(4)).Children(func() {
+					ui.Text(tr("还原")).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Accent), s.SingleLine(true))
+				})
+			})
+		})
 	})
 }
 
-func (d *wordBibDialog) viewFoot(c *ui.Context, t *ui.Theme) {
-	mod, omit := d.summaryCounts()
-	summary := ""
-	switch {
-	case mod > 0 && omit > 0:
-		summary = trf("改了 %d 条 · 移除了 %d 条", mod, omit)
-	case mod > 0:
-		summary = trf("改了 %d 条", mod)
-	case omit > 0:
-		summary = trf("移除了 %d 条", omit)
-	case len(d.entries) > 0:
-		summary = trf("共 %d 条参考文献", len(d.entries))
-	}
-	ui.Row(c).Height(52).Shrink(0).AlignItems(ui.Center).Padding(0, 22).Gap(8).Background(t.Background).Children(func() {
-		if summary != "" {
-			ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).SingleLine()
-		}
-		ui.Spacer(c)
-		if ui.Button(c.Key("word-dlg-cancel"), tr("取消")).Clicked() {
-			d.cancel()
-		}
-		if ui.PrimaryButton(c.Key("word-dlg-ok"), tr("更新到 Word")).Clicked() {
-			d.ok()
-		}
+func (d *wordBibDialog) viewFoot() {
+	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 22), s.Gap(8), s.Background(s.Palette.Background)).Children(func() {
+		ui.Text(d.summary).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Spacer()
+		ui.Button(tr("取消")).OnClick(d.cancel)
+		ui.PrimaryButton(tr("更新到 Word")).OnClick(d.ok)
 	})
 }
 
