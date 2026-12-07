@@ -45,3 +45,12 @@ go test -count=1 ./internal/app ./internal/xpi ./internal/store
 ```bash
 go test -count=1 ./internal/pdf/... ./internal/nreader ./internal/wordint ./internal/ocr
 ```
+
+如涉及 PR UI 自动录屏流水线（`.github/ui-preview/`、`ui_preview*_test.go`），额外跑：
+
+```bash
+node --test .github/ui-preview/ui-preview.test.mjs
+go test -count=1 ./internal/app -run '^TestUIPreview(SandboxSanityAndOutlines|PlanShotAndPartialError)$'
+```
+internal/pdf/... ./internal/nreader ./internal/wordint ./internal/ocr
+```

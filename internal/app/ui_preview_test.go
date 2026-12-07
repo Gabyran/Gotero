@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -19,7 +20,6 @@ import (
 	"gotero/internal/extbundle"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
-	"gotero/internal/sync"
 	"gotero/internal/webcapture"
 )
 
@@ -30,38 +30,66 @@ const (
 	uiPreviewFrameStep = time.Second / uiPreviewFPS
 )
 
+var previewSlugRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+
+type uiPreviewShot struct {
+	File    string `json:"file"`
+	Name    string `json:"name,omitempty"`
+	Caption string `json:"caption,omitempty"`
+	Frame   int    `json:"frame"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+}
+
 type uiPreviewManifest struct {
 	Title       string           `json:"title,omitempty"`
 	Director    string           `json:"director,omitempty"`
+	Summary     string           `json:"summary,omitempty"`
+	Mismatch    string           `json:"mismatch,omitempty"`
+	Unseen      string           `json:"unseen,omitempty"`
 	Width       int              `json:"width"`
 	Height      int              `json:"height"`
 	FPS         int              `json:"fps"`
 	TotalFrames int              `json:"total_frames"`
 	Scopes      []string         `json:"scopes,omitempty"`
 	Scenes      []uiPreviewScene `json:"scenes"`
+	Errors      []string         `json:"errors,omitempty"`
+	Leak        bool             `json:"leak,omitempty"`
+	Skipped     string           `json:"skipped,omitempty"`
 }
 
 type uiPreviewScene struct {
-	ID          string `json:"id"`
-	Scope       string `json:"scope,omitempty"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	StartFrame  int    `json:"start_frame"`
-	EndFrame    int    `json:"end_frame"`
-	Still       string `json:"still"`
+	ID          string          `json:"id"`
+	Scope       string          `json:"scope,omitempty"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	StartFrame  int             `json:"start_frame"`
+	EndFrame    int             `json:"end_frame"`
+	Still       string          `json:"still"`
+	Shots       []uiPreviewShot `json:"shots,omitempty"`
 }
 
 type uiPreviewRecorder struct {
-	t         *testing.T
-	dir       string
-	stillsDir string
-	frameIdx  int
-	planTitle string
-	director  string
-	scopes    []string
-	scenes    []uiPreviewScene
-	cursor    previewCursorState
-	caption   string
+	t           *testing.T
+	dir         string
+	stillsDir   string
+	frameIdx    int
+	shotIdx     int
+	planTitle   string
+	director    string
+	summary     string
+	mismatch    string
+	unseen      string
+	skipped     string
+	leak        bool
+	sandboxHome string
+	secrets     []string
+	scopes      []string
+	scenes      []uiPreviewScene
+	activeShots []uiPreviewShot
+	errors      []string
+	cursor      previewCursorState
+	caption     string
 }
 
 func newUIPreviewRecorder(t *testing.T, dir string, scopeMap map[string]bool) *uiPreviewRecorder {
@@ -82,11 +110,104 @@ func newUIPreviewRecorder(t *testing.T, dir string, scopeMap map[string]bool) *u
 		dir:       dir,
 		stillsDir: stillsDir,
 		scopes:    scopes,
+		secrets:   parsePreviewSecretsEnv(),
 	}
 }
 
 func (r *uiPreviewRecorder) setCaption(text string) {
 	r.caption = text
+}
+
+func (r *uiPreviewRecorder) assertSanity(tt *ui.Tester, where string) {
+	r.t.Helper()
+	if leak, reason := checkPreviewScreenSanity(tt, r.sandboxHome, r.secrets); leak {
+		r.wipeOnLeak(fmt.Sprintf("%s: %s", where, reason))
+	}
+}
+
+// wipeOnLeak destroys every generated frame/still on a secret or temp-path leak
+// so nothing sensitive can ever be uploaded or published.
+func (r *uiPreviewRecorder) wipeOnLeak(reason string) {
+	r.t.Helper()
+	r.leak = true
+	r.errors = append(r.errors, reason)
+	entries, _ := os.ReadDir(r.dir)
+	for _, e := range entries {
+		name := e.Name()
+		if name == "outlines.json" || name == "plan.json" {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(r.dir, name))
+	}
+	r.scenes = nil
+	r.frameIdx = 0
+	r.writeManifest()
+	r.t.Fatalf("UI preview screen-sanity leak guard triggered: %s", reason)
+}
+
+func (r *uiPreviewRecorder) encodeCleanImage(tt *ui.Tester) []byte {
+	r.t.Helper()
+	prevVisible := r.cursor.visible
+	prevRipple := r.cursor.rippleStep
+	prevCaption := r.caption
+	r.cursor.visible = false
+	r.cursor.rippleStep = 0
+	r.caption = ""
+	defer func() {
+		r.cursor.visible = prevVisible
+		r.cursor.rippleStep = prevRipple
+		r.caption = prevCaption
+		tt.Frame()
+	}()
+
+	tt.Frame()
+	img := tt.Image()
+	if img == nil {
+		r.t.Fatal("ui.Tester returned nil clean image")
+	}
+	b := img.Bounds()
+	if b.Dx() != uiPreviewWidth || b.Dy() != uiPreviewHeight {
+		r.t.Fatalf("unexpected clean shot size %dx%d, want %dx%d", b.Dx(), b.Dy(), uiPreviewWidth, uiPreviewHeight)
+	}
+	if previewColorCount(img) < 12 {
+		r.t.Fatalf("clean shot looks blank (only %d sampled colors)", previewColorCount(img))
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		r.t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// captureCleanShot settles animations, enforces runtime screen-sanity assertions,
+// hides the drawn pointer & caption bar for one clean screenshot, and records it.
+func (r *uiPreviewRecorder) captureCleanShot(tt *ui.Tester, name, caption string) (uiPreviewShot, []byte) {
+	r.t.Helper()
+	settlePreviewAnimations(tt)
+	r.assertSanity(tt, "shot:"+name)
+
+	raw := r.encodeCleanImage(tt)
+	r.shotIdx++
+	slug := strings.Trim(previewSlugRe.ReplaceAllString(strings.ToLower(strings.TrimSpace(name)), "-"), "-")
+	if slug == "" {
+		slug = "shot"
+	}
+	if len(slug) > 48 {
+		slug = slug[:48]
+	}
+	filename := fmt.Sprintf("%02d-%s.png", r.shotIdx, slug)
+	r.saveStillBytes(filename, raw)
+
+	shot := uiPreviewShot{
+		File:    filepath.ToSlash(filepath.Join("stills", filename)),
+		Name:    name,
+		Caption: caption,
+		Frame:   max(1, r.frameIdx),
+		Width:   uiPreviewWidth,
+		Height:  uiPreviewHeight,
+	}
+	r.activeShots = append(r.activeShots, shot)
+	return shot, raw
 }
 
 func (r *uiPreviewRecorder) encodeFrame(tt *ui.Tester) []byte {
@@ -146,11 +267,17 @@ func (r *uiPreviewRecorder) saveStillBytes(name string, raw []byte) {
 func (r *uiPreviewRecorder) scene(scope, id, name, desc, still string, fn func() []byte) {
 	r.t.Helper()
 	start := r.frameIdx + 1
+	r.activeShots = nil
 	r.setCaption(name)
 	lastRaw := fn()
 	end := r.frameIdx
-	if still != "" && len(lastRaw) > 0 {
+
+	stillRel := ""
+	if len(r.activeShots) > 0 {
+		stillRel = r.activeShots[len(r.activeShots)-1].File
+	} else if still != "" && len(lastRaw) > 0 {
 		r.saveStillBytes(still, lastRaw)
+		stillRel = filepath.ToSlash(filepath.Join("stills", still))
 	}
 	r.scenes = append(r.scenes, uiPreviewScene{
 		ID:          id,
@@ -159,7 +286,8 @@ func (r *uiPreviewRecorder) scene(scope, id, name, desc, still string, fn func()
 		Description: desc,
 		StartFrame:  start,
 		EndFrame:    end,
-		Still:       filepath.ToSlash(filepath.Join("stills", still)),
+		Still:       stillRel,
+		Shots:       append([]uiPreviewShot(nil), r.activeShots...),
 	})
 }
 
@@ -168,12 +296,18 @@ func (r *uiPreviewRecorder) writeManifest() {
 	manifest := uiPreviewManifest{
 		Title:       r.planTitle,
 		Director:    r.director,
+		Summary:     r.summary,
+		Mismatch:    r.mismatch,
+		Unseen:      r.unseen,
 		Width:       uiPreviewWidth,
 		Height:      uiPreviewHeight,
 		FPS:         uiPreviewFPS,
 		TotalFrames: r.frameIdx,
 		Scopes:      r.scopes,
 		Scenes:      r.scenes,
+		Errors:      r.errors,
+		Leak:        r.leak,
+		Skipped:     r.skipped,
 	}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -216,145 +350,25 @@ func waitPreviewReaderPage(t *testing.T, r *nativeReader, tt *ui.Tester, page in
 func previewFixtureApp(t *testing.T) (*App, int64) {
 	t.Helper()
 	a, _ := freshApp(t)
-	ctx := context.Background()
-	lib := sync.Library{Type: sync.UserLibrary, ID: 1}
-	put := func(typ sync.ObjectType, key string, data map[string]any) {
-		t.Helper()
-		if err := a.st.PutObject(ctx, lib, typ, &sync.Object{
-			Key:     key,
-			Version: 3,
-			Synced:  true,
-			Data:    data,
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	put(sync.TypeCollection, "COLLNLP1", map[string]any{"name": "自然语言处理", "parentCollection": false})
-	put(sync.TypeCollection, "COLLML01", map[string]any{"name": "机器学习", "parentCollection": false})
-	put(sync.TypeCollection, "COLLCV01", map[string]any{"name": "计算机视觉", "parentCollection": false})
-	put(sync.TypeCollection, "COLLREV1", map[string]any{"name": "综述与方法论", "parentCollection": false})
-
-	items := []struct {
-		key, itemType, title, pub, date, doi, abs string
-		creators                                  []any
-		collections                               []any
-		tags                                      []any
-	}{
-		{
-			key:         "PRVITEM1",
-			itemType:    "conferencePaper",
-			title:       "Attention Is All You Need",
-			pub:         "Advances in Neural Information Processing Systems (NeurIPS)",
-			date:        "2017",
-			doi:         "10.5555/3295222.3295349",
-			abs:         "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms.",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "Vaswani", "firstName": "Ashish"}, map[string]any{"creatorType": "author", "lastName": "Shazeer", "firstName": "Noam"}},
-			collections: []any{"COLLNLP1", "COLLML01"},
-			tags:        []any{map[string]any{"tag": "Transformer"}, map[string]any{"tag": "NLP"}, map[string]any{"tag": "核心文献"}},
-		},
-		{
-			key:         "PRVITEM2",
-			itemType:    "journalArticle",
-			title:       "医学影像残差网络综述",
-			pub:         "计算机学报",
-			date:        "2024",
-			doi:         "10.11897/SP.J.1016.2024.00128",
-			abs:         "系统梳理了面向 CT 与 MRI 医学影像的多尺度残差编码器结构、小样本分割泛化策略与临床辅助诊断落地实践。",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "张", "firstName": "明"}, map[string]any{"creatorType": "author", "lastName": "李", "firstName": "华"}},
-			collections: []any{"COLLCV01", "COLLREV1"},
-			tags:        []any{map[string]any{"tag": "医学影像"}, map[string]any{"tag": "综述"}},
-		},
-		{
-			key:         "PRVITEM3",
-			itemType:    "conferencePaper",
-			title:       "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
-			pub:         "Advances in Neural Information Processing Systems (NeurIPS)",
-			date:        "2020",
-			doi:         "10.5555/3495724.3496517",
-			abs:         "We explore a general-purpose fine-tuning recipe for retrieval-augmented generation (RAG) combining pre-trained parametric and non-parametric memory for language generation.",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "Lewis", "firstName": "Patrick"}},
-			collections: []any{"COLLNLP1", "COLLML01"},
-			tags:        []any{map[string]any{"tag": "RAG"}, map[string]any{"tag": "知识检索"}},
-		},
-		{
-			key:         "PRVITEM4",
-			itemType:    "conferencePaper",
-			title:       "Large Language Models as Zero-Shot Reasoners",
-			pub:         "Advances in Neural Information Processing Systems (NeurIPS)",
-			date:        "2022",
-			doi:         "10.5555/3600270.3601883",
-			abs:         "We show that large language models are decent zero-shot reasoners by simply adding 'Let's think step by step' before each answer.",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "Kojima", "firstName": "Takeshi"}},
-			collections: []any{"COLLML01"},
-			tags:        []any{map[string]any{"tag": "LLM"}, map[string]any{"tag": "推理"}},
-		},
-		{
-			key:         "PRVITEM5",
-			itemType:    "journalArticle",
-			title:       "中文学术文献自动翻译与术语对齐综述",
-			pub:         "中文信息学报",
-			date:        "2025",
-			doi:         "10.3969/j.issn.1003-0077.2025.02.001",
-			abs:         "探讨双语学术文献阅读器中的实时划词翻译、领域术语库约束与跨页句法上下文保持方法。",
-			creators:    []any{map[string]any{"creatorType": "author", "lastName": "陈", "firstName": "雪"}, map[string]any{"creatorType": "author", "lastName": "王", "firstName": "强"}},
-			collections: []any{"COLLNLP1", "COLLREV1"},
-			tags:        []any{map[string]any{"tag": "机器翻译"}, map[string]any{"tag": "术语库"}},
-		},
-	}
-
-	for _, it := range items {
-		put(sync.TypeItem, it.key, map[string]any{
-			"itemType":         it.itemType,
-			"title":            it.title,
-			"publicationTitle": it.pub,
-			"date":             it.date,
-			"DOI":              it.doi,
-			"abstractNote":     it.abs,
-			"creators":         it.creators,
-			"collections":      it.collections,
-			"tags":             it.tags,
-			"dateAdded":        "2026-01-15 10:00:00",
-			"dateModified":     "2026-01-20 14:30:00",
-		})
-	}
-
-	put(sync.TypeItem, "PRVNOTE1", map[string]any{
-		"itemType":   "note",
-		"parentItem": "PRVITEM1",
-		"note":       "<p>阅读要点：Multi-Head Self-Attention 替代 RNN/CNN，显著提升长程依赖建模与训练并行度。</p>",
-	})
-
-	pdfBytes, err := os.ReadFile(filepath.Join("..", "reader", "testdata", "en.pdf"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	attKey := "PRVATT01"
-	attDir := filepath.Join(a.dir, "storage", attKey)
-	if err := os.MkdirAll(attDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(attDir, "paper.pdf"), pdfBytes, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	put(sync.TypeItem, attKey, map[string]any{
-		"itemType":    "attachment",
-		"parentItem":  "PRVITEM1",
-		"linkMode":    "imported_file",
-		"title":       "Attention Is All You Need.pdf",
-		"contentType": "application/pdf",
-		"filename":    "paper.pdf",
-	})
-
-	a.layout.collections = true
-	a.layout.tags = true
-	a.layout.item = true
-	a.load()
-	return a, savedItemID(t, a, attKey)
+	attID := seedPreviewLibrary(t, a)
+	return a, attID
 }
 
 func TestUIPreviewRecording(t *testing.T) {
 	outDir := strings.TrimSpace(os.Getenv("GOTERO_PREVIEW_DIR"))
+	if strings.TrimSpace(os.Getenv("GOTERO_PREVIEW_DUMP_OUTLINES")) == "1" {
+		outPath := strings.TrimSpace(os.Getenv("GOTERO_PREVIEW_OUTLINES_OUT"))
+		if outPath == "" {
+			if outDir == "" {
+				t.Fatal("set GOTERO_PREVIEW_DIR or GOTERO_PREVIEW_OUTLINES_OUT when GOTERO_PREVIEW_DUMP_OUTLINES=1")
+			}
+			outPath = filepath.Join(outDir, "outlines.json")
+		}
+		bundle := dumpUIPreviewOutlines(t, outPath)
+		t.Logf("dumped %d live UI outlines to %s", len(bundle.Views), outPath)
+		return
+	}
+
 	if outDir == "" {
 		t.Skip("set GOTERO_PREVIEW_DIR to record UI preview frames")
 	}
@@ -618,7 +632,6 @@ func TestUIPreviewRecording(t *testing.T) {
 
 					rec.setCaption("点击「允许连接」完成浏览器扩展配对")
 					if codeRect, ok := settingsTT.Find(code); ok {
-						// Click the primary 「允许连接」 button on the right side of the modal Step 3 row.
 						rec.glideAndClickAt(settingsTT, 360+560-86, codeRect.Y+codeRect.H/2, 14)
 					} else {
 						rec.glideAndClick(settingsTT, "允许连接", 14)
