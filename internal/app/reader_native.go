@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"runtime"
 	"runtime/debug"
 	"sort"
@@ -117,12 +118,15 @@ type nativeReader struct {
 
 	outline []pdfapi.OutlineItem
 	annots  []nreader.Annotation
-	sel     nreader.Selection
-	selView int
-	drag    bool
-	from    nreader.Locator
-	pen     string
-	active  string
+	sel       nreader.Selection
+	selView   int
+	drag      bool
+	dragDownX float32
+	dragDownY float32
+	dragMoved bool
+	from      nreader.Locator
+	pen       string
+	active    string
 
 	links     linkCache
 	linkHover bool
@@ -599,6 +603,16 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 					p.Transform(ui.Rotation(a.Rotation), dr.X+dr.W/2, dr.Y+dr.H/2, draw)
 				} else {
 					draw()
+				}
+				continue
+			}
+			if a.Type == nreader.TypeUnderline {
+				if a.Key == r.active {
+					ax, ay := r.layout.DisplayPoint(box, rr.X0, rr.Y1)
+					bx, by := r.layout.DisplayPoint(box, rr.X1, rr.Y1)
+					w := nreader.UnderlineThickness(rr, r.layout.Zoom)
+					p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w+3, col.Alpha(0.32))
+					p.Line(dst.X+ax, dst.Y+ay, dst.X+bx, dst.Y+by, w, col)
 				}
 				continue
 			}
@@ -1123,6 +1137,8 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		if loc, ok := r.hitTest(ev.X, ev.Y); ok {
 			r.drag = true
+			r.dragDownX, r.dragDownY = ev.X, ev.Y
+			r.dragMoved = false
 			r.selView = r.activeIndex()
 			r.from = loc
 			r.sel = nreader.Selection{}
@@ -1133,6 +1149,12 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 				}
 			}
 			return true
+		}
+		if page, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
+			if a, hit := markupAt(r.annots, page, pt, r.underlineHitPadPt()); hit {
+				r.selectMarkup(a)
+				return true
+			}
 		}
 		return false
 	case ui.InputPointerMove:
@@ -1189,6 +1211,9 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		if !r.drag || r.layout == nil {
 			return r.updateScrollbarHover(ev.X, ev.Y)
+		}
+		if !r.dragMoved && math.Hypot(float64(ev.X-r.dragDownX), float64(ev.Y-r.dragDownY)) > gestureSlopPx {
+			r.dragMoved = true
 		}
 		if loc, ok := r.hitTest(ev.X, ev.Y); ok && r.tl != nil {
 			if sel, err := r.tl.Select(context.Background(), r.from, loc); err == nil {
@@ -1257,6 +1282,16 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		}
 		if r.drag {
 			r.drag = false
+			moved := r.dragMoved || math.Hypot(float64(ev.X-r.dragDownX), float64(ev.Y-r.dragDownY)) > gestureSlopPx
+			r.dragMoved = false
+			if !moved {
+				if page, pt, ok := r.pagePoint(ev.X, ev.Y); ok {
+					if a, hit := markupAt(r.annots, page, pt, r.underlineHitPadPt()); hit {
+						r.selectMarkup(a)
+						return true
+					}
+				}
+			}
 			if !r.sel.Empty() && (r.tool == toolHighlight || r.tool == toolUnderline) {
 				kind := nreader.TypeHighlight
 				if r.tool == toolUnderline {
@@ -1272,6 +1307,63 @@ func (r *nativeReader) handleInput(ev ui.InputEvent) bool {
 		return r.handleKey(ev)
 	}
 	return false
+}
+
+func (r *nativeReader) underlineHitPadPt() float32 {
+	const padPx = 6
+	if r.layout == nil || r.layout.Zoom <= 0 {
+		return padPx
+	}
+	return max(float32(4), padPx/r.layout.Zoom)
+}
+
+func (r *nativeReader) selectMarkup(a nreader.Annotation) {
+	r.active = a.Key
+	r.annotSel.keys = []string{a.Key}
+	r.annotSel.anchor = a.Key
+	r.sel = nreader.Selection{}
+}
+
+func markupAt(annots []nreader.Annotation, page int, pt nreader.Point, underlinePad float32) (nreader.Annotation, bool) {
+	// Pass 1: exact hit inside the merged line bounding box (works for both
+	// highlight and underline, including inter-word spaces).
+	for i := len(annots) - 1; i >= 0; i-- {
+		a := annots[i]
+		if a.Page != page || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) || len(a.Rects) == 0 {
+			continue
+		}
+		for _, rr := range nreader.MergeLineRects(a.Rects) {
+			if pt.X >= rr.X0 && pt.X <= rr.X1 && pt.Y >= rr.Y0 && pt.Y <= rr.Y1 {
+				return a, true
+			}
+		}
+	}
+	// Pass 2: comfortable click padding around underline strokes when the click
+	// landed just outside the text bounding box.
+	if underlinePad <= 0 {
+		return nreader.Annotation{}, false
+	}
+	var best nreader.Annotation
+	bestDist := underlinePad + 1
+	found := false
+	for i := len(annots) - 1; i >= 0; i-- {
+		a := annots[i]
+		if a.Page != page || a.Type != nreader.TypeUnderline || len(a.Rects) == 0 {
+			continue
+		}
+		for _, rr := range nreader.MergeLineRects(a.Rects) {
+			if pt.X < rr.X0-underlinePad || pt.X > rr.X1+underlinePad {
+				continue
+			}
+			dy := float32(math.Abs(float64(pt.Y - rr.Y1)))
+			if dy <= underlinePad && dy < bestDist {
+				best = a
+				bestDist = dy
+				found = true
+			}
+		}
+	}
+	return best, found
 }
 
 func (r *nativeReader) pagePoint(x, y float32) (int, nreader.Point, bool) {
