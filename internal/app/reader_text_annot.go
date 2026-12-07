@@ -217,7 +217,7 @@ func (r *nativeReader) addTextRect(page int, rect pdfapi.Rect, pageH float32) bo
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.selectSingleAnnot(a.Key)
+	r.selectCreated(a.Key)
 	r.tool = toolSelect
 	r.sel = nreader.Selection{}
 	r.beginTextEdit(a.Key)

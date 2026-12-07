@@ -260,7 +260,7 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.selectSingleAnnot(a.Key)
+	r.selectCreated(a.Key)
 	if (kind == nreader.TypeHighlight || kind == nreader.TypeUnderline) && r.wp3bAutoDisableTool(prefAutoDisableTextTool) {
 		r.tool = toolSelect
 	}
@@ -486,7 +486,7 @@ func (r *nativeReader) saveInk(page int, paths [][]nreader.Point) {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.selectSingleAnnot(a.Key)
+	r.selectCreated(a.Key)
 	r.status = "墨迹已保存"
 	r.wp3bBump()
 }
@@ -539,7 +539,7 @@ func (r *nativeReader) saveImageRegion(page int, rect pdfapi.Rect) {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.selectSingleAnnot(a.Key)
+	r.selectCreated(a.Key)
 	if r.wp3bAutoDisableTool(prefAutoDisableImageTool) {
 		r.tool = toolSelect
 	}
@@ -576,8 +576,8 @@ func (r *nativeReader) addNoteAt(page int, pt nreader.Point) {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.selectSingleAnnot(a.Key)
-	r.sideOpen, r.sideTab = true, 2
+	r.selectCreated(a.Key)
+	r.revealAnnotCard(a.Key, true)
 	if r.wp3bAutoDisableTool(prefAutoDisableNoteTool) {
 		r.tool = toolSelect
 	}

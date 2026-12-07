@@ -27,6 +27,8 @@ type readerSidebarUIState struct {
 	commentEl       ui.Element
 	tagEl           ui.Element
 	annotScroll     ui.Element
+	revealKey       string
+	cards           map[string]ui.Element
 }
 
 var (
@@ -330,6 +332,19 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 	card := ui.Column().Key("annot-card-"+key).Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.When(row.selected, annotCardOn)).
 		Focusable().Label(tr("批注 ") + key)
 	card.PopoverMenu(func(m *ui.Menu) { r.annotCardMenu(m, cur()) })
+	if st.cards == nil {
+		st.cards = map[string]ui.Element{}
+	}
+	st.cards[key] = card
+	ui.OnCleanup(func() {
+		if st.cards[key] == card {
+			delete(st.cards, key)
+		}
+	})
+	if st.revealKey == key {
+		st.revealKey = ""
+		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 	card.Children(func() {
 		ui.Row().Style(s.Padding(8, 12, 4, 12), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get(annotIcon(row.kind))).Style(s.FontSize(13), s.TextColor(col))

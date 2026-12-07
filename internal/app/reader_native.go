@@ -196,6 +196,7 @@ type nativeReader struct {
 	ptrX          float32
 	ptrY          float32
 	ptrSet        bool
+	ptrMods       ui.Modifiers
 
 	tool        int
 	sizes       readerToolSizes
@@ -554,7 +555,9 @@ func (r *nativeReader) canvas(pane *readerPane) {
 			case ui.PointerPress:
 				r.activatePane(pane)
 				r.usePane(pane)
+				r.ptrMods = ev.Mods
 				r.pointerDown(ev.X, ev.Y, ev.Button)
+				r.ptrMods = 0
 				r.changed()
 			case ui.PointerMove:
 				r.pointerMove(ev.X, ev.Y)
@@ -1324,6 +1327,10 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 		r.finishTextEdit()
 		return true
 	}
+	if button == 1 && !r.overPopup(x, y) && !r.overAnnotPopup(x, y) && !r.overSizeOverlay(x, y) {
+		_, hit := r.menuAnnot()
+		return hit
+	}
 	if button != 0 || r.layout == nil || r.overPopup(x, y) || r.overAnnotPopup(x, y) || r.overSizeOverlay(x, y) {
 		return false
 	}
@@ -1384,6 +1391,16 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 		}
 		return false
 	}
+	if annotToggleMod(r.ptrMods) {
+		if page, pt, ok := r.pagePoint(x, y); ok {
+			if a, hit := r.annotAt(page, pt); hit {
+				r.toggleAnnot(a.Key)
+				r.sel = nreader.Selection{}
+				r.revealAnnotCard(a.Key, true)
+				return true
+			}
+		}
+	}
 	if a, h, ok := r.imageHandleHit(x, y); ok {
 		if page, pt, ok := r.pagePoint(x, y); ok {
 			r.imageResizeStart(a, h, page, pt)
@@ -1407,28 +1424,26 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 				r.selectSingleAnnot(a.Key)
 				r.sel = nreader.Selection{}
 			}
+			r.revealAnnotCard(a.Key, true)
 			return true
 		}
 	}
 	if page, pt, ok := r.pagePoint(x, y); ok {
 		if a, hit := r.inkAt(page, pt); hit {
-			r.selectSingleAnnot(a.Key)
-			r.sel = nreader.Selection{}
+			r.selectOnCanvas(a.Key)
 			return true
 		}
 	}
 	if page, pt, ok := r.pagePoint(x, y); ok {
 		if a, hit := noteAt(r.annots, page, pt); hit {
-			r.selectSingleAnnot(a.Key)
-			r.sel = nreader.Selection{}
+			r.selectOnCanvas(a.Key)
 			r.noteDragStart(a, pt)
 			return true
 		}
 	}
 	if page, pt, ok := r.pagePoint(x, y); ok {
 		if a, hit := imageAt(r.annots, page, pt); hit {
-			r.selectSingleAnnot(a.Key)
-			r.sel = nreader.Selection{}
+			r.selectOnCanvas(a.Key)
 			return true
 		}
 	}
@@ -1600,8 +1615,7 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 		if math.Hypot(float64(x-r.downAnnotX), float64(y-r.downAnnotY)) <= gestureSlopPx {
 			r.drag = false
 			r.dragMoved = false
-			r.sel = nreader.Selection{}
-			r.selectSingleAnnot(key)
+			r.selectOnCanvas(key)
 			r.annotPopupKey = key
 			return true
 		}
@@ -1648,8 +1662,7 @@ func (r *nativeReader) underlineHitPadPt() float32 {
 }
 
 func (r *nativeReader) selectMarkup(a nreader.Annotation) {
-	r.selectSingleAnnot(a.Key)
-	r.sel = nreader.Selection{}
+	r.selectOnCanvas(a.Key)
 }
 
 func markupAt(annots []nreader.Annotation, page int, pt nreader.Point, underlinePad float32) (nreader.Annotation, bool) {

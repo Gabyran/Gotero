@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -104,6 +105,88 @@ func (r *nativeReader) toggleAnnot(key string) {
 	default:
 		r.active = ""
 	}
+}
+
+func annotToggleMod(mods ui.Modifiers) bool {
+	if runtime.GOOS == "darwin" {
+		return mods&ui.Cmd != 0
+	}
+	return mods&(ui.Cmd|ui.Ctrl) != 0
+}
+
+func (r *nativeReader) annotAt(page int, pt nreader.Point) (nreader.Annotation, bool) {
+	if a, ok := r.textAt(page, pt); ok {
+		return a, true
+	}
+	if a, ok := r.inkAt(page, pt); ok {
+		return a, true
+	}
+	if a, ok := noteAt(r.annots, page, pt); ok {
+		return a, true
+	}
+	if a, ok := imageAt(r.annots, page, pt); ok {
+		return a, true
+	}
+	return markupAt(r.annots, page, pt, r.underlineHitPadPt())
+}
+
+func (r *nativeReader) revealAnnotCard(key string, switchTab bool) {
+	key = r.cardKey(key)
+	if key == "" || !r.sideOpen {
+		return
+	}
+	if r.sideTab != 2 {
+		if !switchTab {
+			return
+		}
+		r.sideTab = 2
+	}
+	if g, ok := r.groupFor(key); ok && !r.groupMatches(g) {
+		r.status = tr("这条批注被侧栏的筛选条件挡住了")
+		return
+	}
+	st := sidebarUI(r)
+	st.revealKey = key
+	if el, ok := st.cards[key]; ok && el.Valid() {
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+}
+
+func (r *nativeReader) selectOnCanvas(key string) {
+	r.selectSingleAnnot(key)
+	r.sel = nreader.Selection{}
+	r.revealAnnotCard(key, true)
+}
+
+func (r *nativeReader) selectCreated(key string) {
+	r.selectSingleAnnot(key)
+	r.revealAnnotCard(key, false)
+}
+
+func (r *nativeReader) menuAnnot() (nreader.Annotation, bool) {
+	if !r.ptrSet || r.layout == nil || r.textEditKey != "" {
+		return nreader.Annotation{}, false
+	}
+	page, pt, ok := r.pagePoint(r.ptrX, r.ptrY)
+	if !ok {
+		return nreader.Annotation{}, false
+	}
+	for _, rr := range r.sel.Rects[page] {
+		if pt.X >= rr.X0 && pt.X <= rr.X1 && pt.Y >= rr.Y0 && pt.Y <= rr.Y1 {
+			return nreader.Annotation{}, false
+		}
+	}
+	hit, ok := r.annotAt(page, pt)
+	if !ok {
+		return nreader.Annotation{}, false
+	}
+	if !r.annotSelected(hit.Key) {
+		r.selectSingleAnnot(hit.Key)
+		r.revealAnnotCard(hit.Key, false)
+	}
+	r.sel = nreader.Selection{}
+	r.annotPopupKey = ""
+	return r.annotationByKey(r.cardKey(hit.Key))
 }
 
 func (r *nativeReader) dropAnnotSelection(key string) {

@@ -13,12 +13,18 @@ func (r *nativeReader) rotateBy(deg int) {
 }
 
 func (r *nativeReader) canvasMenu(m *ui.Menu) {
-	if !r.sel.Empty() {
+	if a, ok := r.menuAnnot(); ok {
+		r.annotCanvasMenu(m, a)
+	} else if !r.sel.Empty() {
 		r.selectionMenu(m)
 	} else {
 		r.viewMenu(m)
 	}
 	r.pluginReaderMenu(m)
+}
+
+func (r *nativeReader) annotCanvasMenu(m *ui.Menu, a nreader.Annotation) {
+	r.annotCardMenu(m, a)
 }
 
 func (r *nativeReader) selectionMenu(m *ui.Menu) {
