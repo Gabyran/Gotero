@@ -215,6 +215,10 @@ func (r *nativeReader) pageLabelSafe(page int) string {
 	return fmt.Sprint(page + 1)
 }
 
+func isMarkupType(kind string) bool {
+	return kind == nreader.TypeHighlight || kind == nreader.TypeUnderline
+}
+
 func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	if r.opts.ReadOnly {
 		r.status = "文档只读"
@@ -256,26 +260,36 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	r.annotRecordCreated(a.Key)
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 	if (kind == nreader.TypeHighlight || kind == nreader.TypeUnderline) && r.wp3bAutoDisableTool(prefAutoDisableTextTool) {
 		r.tool = toolSelect
 	}
-	r.invalidatePage(page)
+	if isMarkupType(kind) {
+		r.markPendingMarkup(a.Key, page)
+		r.invalidatePage(page)
+	}
 	r.status = fmt.Sprintf("%s 已写入第 %s 页", kindName(kind), a.PageLabel)
 	r.wp3bBump()
 	return true
 }
 
 func (r *nativeReader) deleteActiveAnnotation() bool {
-	if r.active == "" || r.opts.ReadOnly || r.opts.Store == nil {
+	if r.active == "" || r.opts.ReadOnly || r.opts.Store == nil || r.annotMenu.delAsk {
 		return false
 	}
-	a, ok := r.annotationByKey(r.active)
-	if !ok || a.External {
+	targets := make([]nreader.Annotation, 0, 1)
+	seen := map[string]bool{}
+	for _, k := range r.expandCardKeys([]string{r.active}) {
+		if a, ok := r.annotationByKey(k); ok && !seen[k] {
+			seen[k] = true
+			targets = append(targets, a)
+		}
+	}
+	writable := r.annotWritable(targets)
+	if len(writable) == 0 {
 		return false
 	}
-	r.deleteAnnotation(a.Key)
-	return true
+	return r.deleteAnnots(annotKeys(writable)) > 0
 }
 
 func (r *nativeReader) deleteAnnotation(key string) bool {
@@ -284,9 +298,11 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	}
 	prev := r.annotBefore(key)
 	page := -1
+	needRedraw := false
 	for _, a := range r.annots {
 		if a.Key == key {
 			page = a.Page
+			needRedraw = isMarkupType(a.Type)
 		}
 	}
 	if r.opts.Store != nil {
@@ -307,6 +323,13 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	if r.active == key {
 		r.active = ""
 	}
+	if r.annotPopupKey == key {
+		r.annotPopupKey = ""
+	}
+	delete(r.pendingMarkup, key)
+	if r.commentKey == key {
+		r.commentKey, r.commentDraft, r.commentFocus = "", "", false
+	}
 	if r.textEditKey == key {
 		r.textEditKey, r.textEditDraft = "", ""
 		r.textEditFocus, r.textEditShown = false, false
@@ -319,7 +342,9 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 	}
 	r.annotSel.remove(key)
 	r.rebuildGroups()
-	r.invalidatePage(page)
+	if needRedraw {
+		r.invalidatePage(page)
+	}
 	r.status = "批注已删除"
 	r.annotRecord(prev)
 	r.wp3bBump()
@@ -344,7 +369,6 @@ func (r *nativeReader) setComment(key, comment string) {
 					return
 				}
 			}
-			r.invalidatePage(r.annots[i].Page)
 			r.status = "批注已更新"
 			r.annotRecord(prev)
 			r.wp3bBump()
@@ -378,7 +402,6 @@ func (r *nativeReader) setTags(key string, tags []string) {
 					return
 				}
 			}
-			r.invalidatePage(r.annots[i].Page)
 			r.status = "标签已更新"
 			r.annotRecord(prev)
 			r.wp3bBump()
@@ -411,7 +434,9 @@ func (r *nativeReader) setColorOne(key, color string) {
 					return
 				}
 			}
-			r.invalidatePage(r.annots[i].Page)
+			if isMarkupType(r.annots[i].Type) {
+				r.invalidatePage(r.annots[i].Page)
+			}
 			r.annotRecord(prev)
 			return
 		}
@@ -480,7 +505,6 @@ func (r *nativeReader) saveInk(page int, paths [][]nreader.Point) {
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
 	r.active = a.Key
-	r.invalidatePage(page)
 	r.status = "墨迹已保存"
 	r.wp3bBump()
 }

@@ -179,9 +179,28 @@ func (r *flowReader) annotList() {
 				card.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 			editable := r.editable(a)
+			pick := func() {
+				if r.sideEl.Valid() {
+					r.sideEl.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+				if mods := ui.Current().Modifiers(); mods&(ui.Cmd|ui.Ctrl) != 0 {
+					r.toggleFlowAnnotSel(a.Key)
+					bumpRev(rev)
+					bumpRev(sg.annotsRev)
+				} else {
+					r.clearFlowAnnotSel()
+					if r.annotSel != a.Key {
+						r.annotJump(a)
+					}
+					if r.active != a.Key {
+						r.setActive(a.Key)
+					}
+				}
+			}
+			card.OnClick(pick)
 			card.ContextMenu(func(m *ui.Menu) { r.annotCardMenu(m, a) })
 			card.Children(func() {
-				ui.Row().Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Row().KeepFocus().OnClick(pick).Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Get(flowAnnotIcon(a.Type))).Style(s.FontSize(14), s.TextColor(col))
 					ui.Text(annotKindName(a.Type)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					ui.Spacer()
@@ -193,7 +212,7 @@ func (r *flowReader) annotList() {
 				ui.Divider()
 				ui.Column().Style(s.Padding(8, 10), s.Gap(6)).Children(func() {
 					if a.Text != "" {
-						ui.Row().Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
+						ui.Row().KeepFocus().OnClick(pick).Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
 							ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(col))
 							ui.Text(flowClipText(collapseSpace(a.Text), 320)).Style(s.FontSize(12), s.Grow(1))
 						})
@@ -243,15 +262,6 @@ func (r *flowReader) annotList() {
 					}
 					r.tagRow(a, editable)
 				})
-			})
-			card.OnClick(func() {
-				if mods := ui.Current().Modifiers(); mods&(ui.Cmd|ui.Ctrl) != 0 {
-					r.toggleFlowAnnotSel(a.Key)
-					bumpRev(rev)
-					bumpRev(sg.annotsRev)
-				} else if r.annotSel != a.Key {
-					r.annotJump(a)
-				}
 			})
 		}
 		r.annotScrollTo = ""

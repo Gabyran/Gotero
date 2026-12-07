@@ -277,7 +277,6 @@ func (r *nativeReader) applyPageLabelWrites(updates map[string]string) int {
 			r.status = "保存失败: " + err.Error()
 			return changed
 		}
-		r.invalidatePage(a.Page)
 		changed++
 	}
 	if changed > 0 {

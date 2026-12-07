@@ -24,14 +24,15 @@ var readerTools = []struct {
 	id   int
 	icon string
 	name string
+	tip  string
 }{
-	{toolHighlight, "highlighter", "高亮"},
-	{toolUnderline, "underline", "下划线"},
-	{toolNote, "sticky-note", "便签"},
-	{toolText, "type", "新增文字"},
-	{toolImage, "square-dashed", "图片区域"},
-	{toolInk, "pen-line", "墨迹"},
-	{toolEraser, "eraser", "橡皮擦"},
+	{toolHighlight, "highlighter", "高亮", "高亮：拖选文字添加高亮"},
+	{toolUnderline, "underline", "下划线", "下划线：拖选文字添加下划线"},
+	{toolNote, "sticky-note", "便签", "便签：点击页面添加便签"},
+	{toolText, "type", "新增文字", "新增文字：点击或拖拽在页面上添加文字批注"},
+	{toolImage, "square-dashed", "图片区域", "图片区域：拖拽框选 PDF 中的图表或公式，保存为图片批注"},
+	{toolInk, "pen-line", "墨迹", "墨迹：在页面上自由手绘"},
+	{toolEraser, "eraser", "橡皮擦", "橡皮擦：点击或拖拽擦除批注"},
 }
 
 func readerStyledTheme(a *App, base *ui.Theme) *ui.Theme {
@@ -165,11 +166,14 @@ func (r *nativeReader) toolbar() {
 				name := tr(tool.name)
 				ui.ButtonBase().Key("reader-tool-"+tool.icon).
 					Style(s.Width(28), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), readerHoverBg, s.When(on, readerActiveBg)).
-					Label(name).Tooltip(name).
+					Label(name).Tooltip(tr(tool.tip)).
 					Children(func() {
 						ui.Icon(icons.Get(tool.icon)).Style(s.FontSize(15), activeTint(on))
 					}).
 					OnClick(r.do(func() { r.pickTool(tool.id, r.tool != tool.id) }))
+				if tool.id == toolEraser {
+					r.eraserMenuButton(on)
+				}
 			}
 		})
 		ui.Row().Style(s.Padding(0, 0, 0, 6), s.Align(s.Center)).Children(func() {
@@ -322,22 +326,60 @@ func (r *nativeReader) displayMenu() ui.Element {
 	return btn
 }
 
+func (r *nativeReader) eraserMenuButton(on func() bool) {
+	ui.ButtonBase().Key("reader-eraser-menu").
+		Style(s.Width(16), s.Height(24), s.Radius(5), s.Align(s.Center), s.Justify(s.Center), readerHoverBg).
+		Label(tr("橡皮擦选项")).Tooltip(tr("橡皮擦选项")).
+		Children(func() {
+			ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(10), activeTint(on))
+		}).
+		PopoverMenuButton(func(m *ui.Menu) {
+			pick := func(mode int) func() {
+				return r.do(func() {
+					r.eraserMode = mode
+					r.pickTool(toolEraser, true)
+				})
+			}
+			m.Item(tr("按元素删除")).Radio(r.eraserMode == eraserModeElement).OnClick(pick(eraserModeElement))
+			m.Item(tr("局部擦除墨迹")).Radio(r.eraserMode == eraserModeStroke).OnClick(pick(eraserModeStroke))
+			m.Separator()
+			mask := r.eraserTargetMask()
+			elemMode := r.eraserMode == eraserModeElement
+			for _, item := range []struct {
+				bit   uint8
+				label string
+			}{
+				{eraseTargetHighlight, "擦除高亮"},
+				{eraseTargetUnderline, "擦除下划线"},
+				{eraseTargetInk, "擦除墨迹"},
+				{eraseTargetText, "擦除文本批注"},
+				{eraseTargetNote, "擦除便签"},
+				{eraseTargetImage, "擦除图片区域"},
+			} {
+				m.Item(tr(item.label)).Checked(mask&item.bit != 0).Disabled(!elemMode).OnClick(r.do(func() {
+					r.toggleEraserTarget(item.bit)
+					r.pickTool(toolEraser, true)
+				}))
+			}
+		})
+}
+
 func (r *nativeReader) pickTool(id int, on bool) {
 	r.status = ""
+	r.annotPopupKey = ""
 	if !on {
 		r.tool = toolSelect
+		r.clearHoverCursors()
 		return
 	}
 	r.setHand(false)
 	if !r.sel.Empty() {
 		switch id {
 		case toolHighlight:
-			r.addAnnotation(nreader.TypeHighlight)
-			r.sel = nreader.Selection{}
+			r.annotateSelection(nreader.TypeHighlight)
 			return
 		case toolUnderline:
-			r.addAnnotation(nreader.TypeUnderline)
-			r.sel = nreader.Selection{}
+			r.annotateSelection(nreader.TypeUnderline)
 			return
 		}
 	}

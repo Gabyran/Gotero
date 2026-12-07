@@ -130,7 +130,7 @@ func (r *nativeReader) annotCardMenu(m *ui.Menu, a nreader.Annotation) {
 		}
 	}
 	m.Separator()
-	m.Item("删除").Disabled(locked).Danger().OnClick(func() {
+	m.Item("删除").Shortcut(0, ui.KeyBackspace).Disabled(locked).Danger().OnClick(func() {
 		keys := annotKeys(writable)
 		if len(keys) > 1 {
 			r.annotMenu.delKeys = keys
@@ -236,7 +236,6 @@ func (r *nativeReader) setAnnotText(key, text string) {
 				return
 			}
 		}
-		r.invalidatePage(r.annots[i].Page)
 		r.status = "批注文本已更新"
 		r.wp3bBump()
 		return
