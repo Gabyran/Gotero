@@ -73,6 +73,11 @@ func (a *App) settingsGeneral(c *ui.Context) {
 		a.settingsGeneralLanguage(c)
 	})
 
+	a.settingsCap(c, tr("存储位置"), nil)
+	a.settingsCard(c, func() {
+		a.settingsDataDirRow(c, "general", true)
+	})
+
 	a.settingsCap(c, tr("文件处理"), nil)
 	a.settingsCard(c, func() {
 		associated := a.downloadAssociatedFiles()
@@ -560,25 +565,7 @@ func (a *App) settingsAdvanced(c *ui.Context) {
 
 	a.settingsCap(c, tr("文件放在哪"), nil)
 	a.settingsCard(c, func() {
-		dataDesc := autobibShortPath(a.dir, home)
-		if a.dirFixed {
-			dataDesc += " · " + tr("已由 GOTERO_DATA 环境变量指定")
-		}
-		if a.set.dataDirPending != "" {
-			dataDesc += "\n" + trf("重启 gotero 后会把数据目录复制到 %s", a.set.dataDirPending)
-		}
-		a.settingsRow(c, tr("数据目录"), dataDesc, func() {
-			if ui.Button(c.Key("adv.revealDataDir"), revealLabel()).Clicked() {
-				a.revealPathInFinder(a.dir)
-			}
-			if ui.Button(c.Key("adv.changeDataDir"), tr("更改…")).Disabled(a.dirFixed).Clicked() {
-				a.changeDataDir()
-			}
-		})
-		if a.set.dataDirMsg != "" {
-			ui.Text(c, a.set.dataDirMsg).Padding(0, 14, 8, 14).FontSize(11).TextColor(t.Danger)
-		}
-		a.settingsDataDirDialogs(c)
+		a.settingsDataDirRow(c, "adv", false)
 
 		a.settingsRowSep(c)
 

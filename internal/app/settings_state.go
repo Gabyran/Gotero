@@ -36,17 +36,21 @@ type settingsState struct {
 	baseToAbs  int
 	baseDirErr bool
 
-	pickDataDir     func() (string, error)
-	saveDataDir     func(string) error
-	markDataDir     func(string) error
-	relaunchApp     func()
-	dataDirTarget   string
-	dataDirMsg      string
-	dataDirPending  string
-	dataDirMigAsk   bool
-	dataDirOtherAsk bool
-	dataDirRestart  bool
-	dataDirMigrate  bool
+	pickDataDir          func() (string, error)
+	saveDataDir          func(string) error
+	markDataDir          func(string) error
+	cancelDataDir        func() error
+	relaunchApp          func()
+	dataDirTarget        string
+	dataDirMsg           string
+	dataDirPending       string
+	dataDirRootRaw       string
+	dataDirRootSuggested string
+	dataDirRootAsk       bool
+	dataDirMigAsk        bool
+	dataDirOtherAsk      bool
+	dataDirRestart       bool
+	dataDirMigrate       bool
 
 	ftLoaded    bool
 	ftBusy      bool

@@ -24,9 +24,10 @@ import (
 )
 
 const (
-	uiPreviewWidth  = 1280
-	uiPreviewHeight = 800
-	uiPreviewFPS    = 30
+	uiPreviewWidth     = 1280
+	uiPreviewHeight    = 800
+	uiPreviewFPS       = 30
+	uiPreviewFrameStep = time.Second / uiPreviewFPS
 )
 
 type uiPreviewManifest struct {
@@ -90,6 +91,7 @@ func (r *uiPreviewRecorder) setCaption(text string) {
 
 func (r *uiPreviewRecorder) encodeFrame(tt *ui.Tester) []byte {
 	r.t.Helper()
+	tt.Advance(uiPreviewFrameStep)
 	tt.Frame()
 	img := tt.Image()
 	if img == nil {
@@ -123,9 +125,10 @@ func (r *uiPreviewRecorder) hold(tt *ui.Tester, frames int) []byte {
 	r.t.Helper()
 	var last []byte
 	for i := 0; i < frames; i++ {
-		if r.cursor.rippleStep > 0 || i == 0 {
+		if r.cursor.rippleStep > 0 || i == 0 || tt.FramePending() {
 			last = r.captureFrame(tt)
 		} else {
+			tt.Advance(uiPreviewFrameStep)
 			r.writeFrameBytes(last)
 		}
 	}

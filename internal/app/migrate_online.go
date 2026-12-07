@@ -28,6 +28,7 @@ func (a *App) migrateOnlineSource(c *ui.Context) {
 		ui.Text(c, tr("密钥只用于这次读取，不会保存，也不会写进日志。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Checkbox(c.Key("mig-online-files"), &a.mig.withFiles, tr("同时下载附件文件"))
 		ui.Text(c, tr("没有本地 Zotero 数据时可以用这个方式；群组文库不会导入。")).FontSize(11).TextColor(t.TextMuted)
+		a.migrateTargetRow(c, "online")
 	})
 	if a.mig.onlineErr != "" {
 		ui.Text(c, a.mig.onlineErr).FontSize(12).TextColor(t.Danger)

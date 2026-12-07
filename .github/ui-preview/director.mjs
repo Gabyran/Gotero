@@ -13,6 +13,7 @@ export const VALID_VIEWS = new Set([
   "about",
   "commands",
   "panel",
+  "migrate",
   "reader_translate",
 ]);
 
@@ -51,6 +52,8 @@ export const VALID_OPS = new Set([
   "trigger_capture_pairing",
   "approve_capture_pairing",
   "close_capture_wizard",
+  "prepare_datadir_pick",
+  "prepare_migrate_target",
 ]);
 
 const PANE_FILE_RULES = [
@@ -79,10 +82,21 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
       /^\.github\/workflows\/ui-preview\.yml$/.test(f)
   );
 
-  const i18nTouched =
+  const i18nCodeTouched =
     nonTestFiles.some(
-      (f) => /^internal\/i18n\//.test(f) || f === "internal/app/i18n.go"
+      (f) => /^internal\/i18n\/[^/]+\.go$/.test(f) || f === "internal/app/i18n.go"
     ) || /prefUILanguage|intl\.locale\.requested|settingsLanguage/i.test(diffText);
+
+  const i18nLocaleOnlyTouched = nonTestFiles.some((f) =>
+    /^internal\/i18n\/locales\//.test(f)
+  );
+
+  const datadirTouched = nonTestFiles.some(
+    (f) =>
+      /^internal\/datadir\//.test(f) ||
+      /^internal\/app\/settings_datadir\.go$/.test(f) ||
+      /^internal\/app\/migrate_(view|online)\.go$/.test(f)
+  );
 
   const captureTouched = nonTestFiles.some(
     (f) =>
@@ -124,6 +138,17 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
     /^internal\/app\/(settings\.go|settings_panes\.go|settings_prefs\.go)$/.test(f)
   );
 
+  const hasOtherFeature =
+    datadirTouched ||
+    captureTouched ||
+    syncTouched ||
+    readerTouched ||
+    commandTouched ||
+    aboutTouched ||
+    libraryTouched;
+
+  const i18nTouched = i18nCodeTouched || (i18nLocaleOnlyTouched && !hasOtherFeature && !settingsGeneralTouched);
+
   const settingsPanes = [];
   for (const { pane, re } of PANE_FILE_RULES) {
     if (nonTestFiles.some((f) => re.test(f))) {
@@ -134,6 +159,7 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
   const anyAppUI = nonTestFiles.some(
     (f) =>
       /^internal\/app\//.test(f) ||
+      /^internal\/datadir\//.test(f) ||
       /^internal\/i18n\//.test(f) ||
       /^internal\/icons\//.test(f) ||
       /^internal\/(nreader|pdf|pdfapi|reader|langtr|ocr|sync|extbundle)\//.test(f) ||
@@ -146,6 +172,7 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
     uiChanged: anyAppUI || uiPreviewTouched,
     uiPreviewTouched,
     i18n: i18nTouched,
+    datadir: datadirTouched,
     capture: captureTouched,
     sync: syncTouched,
     reader: readerTouched,
@@ -435,6 +462,183 @@ function buildCaptureScenes() {
   ];
 }
 
+function buildDataDirScenes() {
+  return [
+    {
+      id: "settings-storage-empty-migrate",
+      scope: "datadir",
+      name: "设置 → 常规 · 选择空目录并发起迁移",
+      description: "在「常规 → 存储位置」中点击「更改…」选择空目录，依次展示「目录为空」迁移确认、「需要重新启动」提示及待迁移操作栏",
+      still: "settings-storage-empty-migrate.png",
+      view: "settings",
+      pane: "general",
+      locale: "zh-CN",
+      dark: false,
+      steps: [
+        { op: "prepare_datadir_pick", target: "empty" },
+        { op: "assert_text", text: "存储位置" },
+        { op: "assert_text", text: "数据目录" },
+        { op: "caption", text: "设置 → 常规：新增「存储位置」卡片，可直接更改数据目录" },
+        { op: "hold", frames: 18 },
+        { op: "click", target: "更改…", steps: 14 },
+        { op: "assert_text", text: "目录为空" },
+        { op: "caption", text: "选中空目录后提示复制 gotero.db 与 storage（原目录保留不删）" },
+        { op: "hold", frames: 24 },
+        { op: "click", target: "迁移", steps: 12 },
+        { op: "assert_text", text: "需要重新启动" },
+        { op: "caption", text: "确认迁移后提示重启生效，可选择「立即重启」或「稍后重启」" },
+        { op: "hold", frames: 22 },
+        { op: "click", target: "稍后重启", steps: 12 },
+        { op: "assert_text", text: "取消迁移" },
+        { op: "caption", text: "待迁移状态持续展示，支持随时「取消迁移」或「立即重启」" },
+        { op: "hold", frames: 26 },
+      ],
+    },
+    {
+      id: "settings-storage-root-and-guards",
+      scope: "datadir",
+      name: "设置 → 常规 · 目录校验（防嵌套 / 非空警告 / 根目录引导）",
+      description: "演示误选当前目录子目录时的即时拦截、误选非空普通文件夹时的警告弹窗，以及直接选磁盘根目录时的子目录引导弹窗",
+      still: "settings-storage-root-and-guards.png",
+      view: "settings",
+      pane: "general",
+      dark: false,
+      steps: [
+        { op: "prepare_datadir_pick", target: "nested" },
+        { op: "caption", text: "误选当前目录的子文件夹：立即拦截并提示不能互相包含" },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "assert_text", text: "新数据目录不能与当前数据目录互相包含。" },
+        { op: "hold", frames: 22 },
+        { op: "prepare_datadir_pick", target: "nonempty" },
+        { op: "caption", text: "选中非空且非 Gotero 文库的目录：弹出「目录非空」确认警告" },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "assert_text", text: "目录非空" },
+        { op: "hold", frames: 22 },
+        { op: "click", target: "取消", steps: 10 },
+        { op: "prepare_datadir_pick", target: "root" },
+        { op: "caption", text: "直接选中磁盘根目录：弹窗引导改用 Gotero 子文件夹" },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "assert_text", text: "不能使用磁盘根目录" },
+        { op: "hold", frames: 28 },
+      ],
+    },
+    {
+      id: "settings-storage-advanced-cancel",
+      scope: "datadir",
+      name: "设置 → 高级 · 取消待迁移并演示切换已有文库",
+      description: "关闭弹窗后切到「高级 → 文件放在哪」，取消待迁移任务，并演示选中已有 Gotero 文库时直接提示重启生效",
+      still: "settings-storage-advanced-cancel.png",
+      view: "settings",
+      pane: "general",
+      dark: false,
+      steps: [
+        { op: "click", target: "取消", steps: 10, optional: true },
+        { op: "caption", text: "切到「高级 → 文件放在哪」，待迁移状态与常规页保持同步" },
+        { op: "click", target: "高级", steps: 12 },
+        { op: "assert_text", text: "文件放在哪" },
+        { op: "assert_text", text: "取消迁移" },
+        { op: "hold", frames: 20 },
+        { op: "click", target: "取消迁移", steps: 12 },
+        { op: "caption", text: "已取消待迁移任务；再演示选中已有 Gotero 文库目录" },
+        { op: "hold", frames: 16 },
+        { op: "prepare_datadir_pick", target: "existing_library" },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "assert_text", text: "需要重新启动" },
+        { op: "caption", text: "识别到已有 Gotero 文库，无需复制文件，重启即可直接切换" },
+        { op: "hold", frames: 22 },
+        { op: "click", target: "稍后重启", steps: 10 },
+        { op: "hold", frames: 18 },
+      ],
+    },
+    {
+      id: "migrate-zotero-local-target",
+      scope: "datadir",
+      name: "从 Zotero 迁移（本地预览）· 直选存储位置与防误选",
+      description: "在本地 Zotero 迁移预览页中演示拒绝非空普通文件夹，随后选择空目录作为新存储位置并支持一键「恢复当前」",
+      still: "migrate-zotero-local-target.png",
+      view: "migrate",
+      locale: "zh-CN",
+      dark: false,
+      steps: [
+        { op: "assert_text", text: "Gotero 存储位置" },
+        { op: "caption", text: "从 Zotero 迁移预览页：可先查看附件体积并直接更改存储位置" },
+        { op: "hold", frames: 18 },
+        { op: "prepare_migrate_target", target: "nonempty" },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "assert_text", text: "所选文件夹非空且不是 Gotero 数据目录，请选择空文件夹或新建子文件夹。" },
+        { op: "caption", text: "拒绝非空且非 Gotero 文库的普通目录，防止误动用户文件" },
+        { op: "hold", frames: 24 },
+        { op: "prepare_migrate_target", target: "empty" },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "assert_text", text: "恢复当前" },
+        { op: "caption", text: "选定目标目录后，迁移将直接写入该位置并热切换（不经 C 盘中转）" },
+        { op: "hold", frames: 26 },
+      ],
+    },
+    {
+      id: "migrate-zotero-target-confirm",
+      scope: "datadir",
+      name: "从 Zotero 迁移 · 目标目录已有文库时的备份确认页",
+      description: "当所选存储位置已包含 Gotero 文库时，点击「开始迁移」进入确认页，明确说明替换与自动备份位置",
+      still: "migrate-zotero-target-confirm.png",
+      view: "migrate",
+      dark: false,
+      steps: [
+        { op: "prepare_migrate_target", target: "existing_library" },
+        { op: "caption", text: "若所选目标目录已有 Gotero 文库，点击「开始迁移」会先确认" },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "hold", frames: 14 },
+        { op: "click", target: "开始迁移", steps: 12 },
+        { op: "assert_text", text: "确认迁移" },
+        { op: "assert_text", text: "所选存储位置已有 Gotero 文库，会被整体替换，并自动切换到该位置。" },
+        { op: "caption", text: "确认页清晰提示目标文库将被保留为 .before-migration 备份" },
+        { op: "hold", frames: 28 },
+      ],
+    },
+    {
+      id: "migrate-zotero-online-target",
+      scope: "datadir",
+      name: "从 Zotero 迁移（在线拉取）· 同步支持直选存储位置",
+      description: "切换到「从 zotero.org 读取」模式，验证在线拉取页面同样可直接更改 Gotero 存储位置",
+      still: "migrate-zotero-online-target.png",
+      view: "migrate",
+      dark: false,
+      steps: [
+        { op: "prepare_migrate_target", target: "online" },
+        { op: "assert_text", text: "同时下载附件文件" },
+        { op: "assert_text", text: "Gotero 存储位置" },
+        { op: "caption", text: "在线拉取 zotero.org 附件前，同样可直接指定目标磁盘目录" },
+        { op: "hold", frames: 18 },
+        { op: "click", target: "更改…", steps: 12 },
+        { op: "assert_text", text: "恢复当前" },
+        { op: "hold", frames: 26 },
+      ],
+    },
+    {
+      id: "settings-storage-env-dark-en",
+      scope: "datadir",
+      name: "环境变量锁定、深色模式与英文界面验证",
+      description: "展示 GOTERO_DATA 环境变量锁定态（禁用更改按钮并提示来源），以及深色 + 英文模式下的存储位置卡片排版",
+      still: "settings-storage-env-dark-en.png",
+      view: "settings",
+      pane: "general",
+      dark: true,
+      steps: [
+        { op: "prepare_datadir_pick", target: "env_fixed" },
+        { op: "assert_text", text: "已由 GOTERO_DATA 环境变量指定" },
+        { op: "caption", text: "深色模式 · GOTERO_DATA 指定时自动锁定「更改…」并标明来源" },
+        { op: "hold", frames: 24 },
+        { op: "prepare_datadir_pick", target: "env_clear" },
+        { op: "set_locale", locale: "en-US" },
+        { op: "assert_text", text: "Storage Location" },
+        { op: "assert_text", text: "Data Directory" },
+        { op: "caption", text: "Dark + English · Storage Location & Data Directory" },
+        { op: "hold", frames: 28 },
+      ],
+    },
+  ];
+}
+
 function buildCommandScenes() {
   return [
     {
@@ -467,6 +671,7 @@ export function composeStoryboard({
     const all = set.has("all");
     const scenes = [];
     if (all || set.has("i18n")) scenes.push(...buildI18nScenes());
+    if (all || set.has("datadir")) scenes.push(...buildDataDirScenes());
     if ((all || set.has("library")) && !set.has("i18n") && !all) scenes.push(...buildLibraryScenes());
     if (all || set.has("reader")) scenes.push(...buildReaderScenes());
     if (all || set.has("sync")) scenes.push(...buildSyncScenes());
@@ -491,11 +696,12 @@ export function composeStoryboard({
     // PR touches i18n / language settings -> compose dedicated bilingual & English showcase!
     scenes.push(...buildI18nScenes());
   } else {
+    if (sig.datadir) scenes.push(...buildDataDirScenes());
     if (sig.capture) scenes.push(...buildCaptureScenes());
     if (sig.sync) scenes.push(...buildSyncScenes());
     if (sig.reader) scenes.push(...buildReaderScenes());
     if (sig.command) scenes.push(...buildCommandScenes());
-    if (sig.library || sig.settingsGeneral || scenes.length === 0) {
+    if (sig.library || (sig.settingsGeneral && scenes.length === 0) || scenes.length === 0) {
       scenes.push(...buildLibraryScenes());
     }
     if (sig.about) {
