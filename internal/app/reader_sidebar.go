@@ -145,7 +145,9 @@ func (r *nativeReader) sidebar() {
 			case 2:
 				ui.ScrollView().Key("annot-scroll").Focusable().TabStop(false).FocusRing(false).Ref(&sidebarUI(r).annotScroll).
 					Style(s.Grow(1), s.Background(s.Palette.Surface)).Children(r.annotList).
-					OnShortcut(ui.Cmd, ui.KeyA, r.do(r.selectAllAnnots))
+					OnShortcut(ui.Cmd, ui.KeyA, r.do(r.selectAllAnnots)).
+					OnShortcut(0, ui.KeyBackspace, r.do(func() { r.deleteSelectedAnnotations() })).
+					OnShortcut(0, ui.KeyDelete, r.do(func() { r.deleteSelectedAnnotations() }))
 			default:
 				ui.ScrollView().Key("outline-scroll").Style(s.Grow(1), s.Padding(6), s.Gap(1)).Children(r.outlineList)
 			}
