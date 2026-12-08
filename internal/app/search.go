@@ -203,7 +203,7 @@ func (a *App) quickSearchBar() {
 			}
 		})
 		ui.Show(func() bool { return sv.text.Get() != "" }, func() {
-			x := ui.ButtonBase().Key("quick-search-clear").Style(style.Padding(2), style.Radius(8)).Label(tr("清除搜索"))
+			x := ui.ButtonBase().Key("quick-search-clear").Style(style.Padding(2), style.Radius(8)).Label(tr("清除搜索")).Tooltip(tr("清除搜索"))
 			x.Children(func() { ui.Icon(icons.Get("x")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted)) })
 			x.OnClick(func() {
 				a.setQuickText("")
@@ -494,7 +494,7 @@ func (a *App) colorDots(id int64) {
 	for _, tc := range a.srch.colors {
 		for _, t := range tags {
 			if t.Name == tc.Name {
-				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(style.Hex(tc.Color)), style.Margin(0, 0, 0, 4), style.NoShrink(true))
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(style.Hex(tc.Color)), style.Margin(0, 0, 0, 4), style.NoShrink(true)).Label(tc.Name).Tooltip(tc.Name)
 				break
 			}
 		}

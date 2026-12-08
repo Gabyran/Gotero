@@ -1060,7 +1060,7 @@ func (a *App) libToolbar() {
 	a.lookupButton(libTool)
 	libSplitTool("paperclip", "添加附件").PopoverMenuButton(a.attachMenu)
 	sep()
-	libSplitTool("map", "定位").PopoverMenuButton(a.locateMenu)
+	libSplitTool("map-pin", "在线定位").PopoverMenuButton(a.locateMenu)
 	a.viewGroupButton()
 	libTool("tag", "给选中的条目打标签", style.Palette.TextMuted).OnClick(a.quickTagOpen)
 	a.vocabToolbarButton(c.Theme())

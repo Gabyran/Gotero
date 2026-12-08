@@ -125,7 +125,7 @@ func (a *App) applyViewGroup(name string) {
 	a.columnsChanged()
 	bumpRev(a.lv().vgRev)
 	a.viewMenuChanged()
-	a.setStatus("已切换到视图组“" + name + "”")
+	a.setStatus(trf("已切换到视图组“%s”", name))
 }
 
 func (a *App) deleteViewGroup(name string) {
@@ -146,7 +146,7 @@ func (a *App) deleteViewGroup(name string) {
 		a.ess.vgCur = ""
 	}
 	a.saveViewGroups()
-	a.setStatus("已删除视图组“" + name + "”")
+	a.setStatus(trf("已删除视图组“%s”", name))
 	bumpRev(a.lv().vgRev)
 	a.viewMenuChanged()
 }
@@ -158,7 +158,7 @@ func (a *App) openViewGroupDialog(mode, target string) {
 	if mode == "rename" {
 		lv.vgName.Set(target)
 	} else {
-		lv.vgName.Set("新视图")
+		lv.vgName.Set(tr("新视图"))
 	}
 	lv.vgEdit.Set(true)
 }
@@ -178,7 +178,7 @@ func (a *App) commitViewGroupDialog() {
 		}
 		if name != target {
 			if other := a.viewGroupByName(name); other != nil {
-				a.setStatus("已经有叫“" + name + "”的视图组了")
+				a.setStatus(trf("已经有叫“%s”的视图组了", name))
 				return
 			}
 			v.Name = name
@@ -187,7 +187,7 @@ func (a *App) commitViewGroupDialog() {
 			}
 		}
 		a.saveViewGroups()
-		a.setStatus("视图组已改名为“" + name + "”")
+		a.setStatus(trf("视图组已改名为“%s”", name))
 	} else {
 		v := a.captureViewGroup(name)
 		replaced := false
@@ -203,7 +203,7 @@ func (a *App) commitViewGroupDialog() {
 		}
 		a.ess.vgCur = name
 		a.saveViewGroups()
-		a.setStatus("已保存视图组“" + name + "”")
+		a.setStatus(trf("已保存视图组“%s”", name))
 	}
 	bumpRev(lv.vgRev)
 	a.viewMenuChanged()
@@ -211,18 +211,18 @@ func (a *App) commitViewGroupDialog() {
 
 func (a *App) viewGroupMenu(m *ui.Menu) {
 	if len(a.ess.vgs) == 0 {
-		m.Item("还没有保存过视图组").Disabled(true)
+		m.Item(tr("还没有保存过视图组")).Disabled(true)
 	}
 	for _, v := range a.ess.vgs {
 		name := v.Name
 		m.Item(name).Radio(a.ess.vgCur == name).OnClick(func() { a.applyViewGroup(name) })
 	}
 	m.Separator()
-	m.Item("保存当前列布局为视图…").OnClick(func() { a.openViewGroupDialog("save", "") })
+	m.Item(tr("保存当前列布局为视图…")).OnClick(func() { a.openViewGroupDialog("save", "") })
 	cur := a.ess.vgCur
-	m.Item("重命名当前视图…").Disabled(cur == "").OnClick(func() { a.openViewGroupDialog("rename", cur) })
+	m.Item(tr("重命名当前视图…")).Disabled(cur == "").OnClick(func() { a.openViewGroupDialog("rename", cur) })
 	if len(a.ess.vgs) > 0 {
-		m.Submenu("删除视图", func(s *ui.Menu) {
+		m.Submenu(tr("删除视图"), func(s *ui.Menu) {
 			for _, v := range a.ess.vgs {
 				name := v.Name
 				s.Item(name).OnClick(func() { a.deleteViewGroup(name) })
@@ -239,15 +239,15 @@ func (a *App) viewGroupDialog() {
 			ui.Text(func() string {
 				lv.vgEdit.Get()
 				if a.ess.vgMode == "rename" {
-					return "重命名视图组"
+					return tr("重命名视图组")
 				}
-				return "保存视图组"
+				return tr("保存视图组")
 			}).Style(style.FontWeight(style.Bold))
-			ui.TextInput(lv.vgName).OnSubmit(a.commitViewGroupDialog).AutoFocus().Label("视图组名称")
-			ui.Text("视图组会记住显示哪些列，以及列的顺序和宽度。").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			ui.TextInput(lv.vgName).OnSubmit(a.commitViewGroupDialog).AutoFocus().Label(tr("视图组名称"))
+			ui.Text(tr("视图组会记住显示哪些列，以及列的顺序和宽度。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-				ui.Button("取消").OnClick(func() { lv.vgEdit.Set(false) })
-				ui.PrimaryButton("确定").Disabled(blank).OnClick(a.commitViewGroupDialog)
+				ui.Button(tr("取消")).OnClick(func() { lv.vgEdit.Set(false) })
+				ui.PrimaryButton(tr("确定")).Disabled(blank).OnClick(a.commitViewGroupDialog)
 			})
 		})
 	})
@@ -267,7 +267,7 @@ func (a *App) viewGroupButton() {
 		}
 		return tr("视图组")
 	}
-	b := ui.ButtonBase().Key("lib:viewgroups").Style(viewGroupLook).Label(label).Tooltip(tr("切换、保存、重命名或删除视图组"))
+	b := ui.ButtonBase().Key("lib:viewgroups").Style(viewGroupLook).Label(label).Tooltip(tr("表格列布局预设：切换、保存、重命名或删除"))
 	b.Children(func() {
 		ui.Icon(icons.Get("layout-grid")).Style(style.FontSize(16), style.TextColor(style.Palette.TextMuted))
 		ui.Show(func() bool { return cur() != "" }, func() {

@@ -113,7 +113,7 @@ func (a *App) locateDetail() *store.Detail {
 
 func (a *App) locateLibraryLookup(d *store.Detail) {
 	if a.openURLResolver() == "" {
-		a.setStatus("请先在设置的「常规 > 图书馆定位」中填写 OpenURL 解析器网址。")
+		a.setStatus(tr("请先在设置的「高级 › 联网查询 › 图书馆定位」中填写 OpenURL 解析器网址。"))
 		return
 	}
 	a.openExternalURL(openURLResolve(a.openURLResolver(), d))
@@ -122,7 +122,7 @@ func (a *App) locateLibraryLookup(d *store.Detail) {
 func (a *App) locateMenu(m *ui.Menu) {
 	d := a.locateDetail()
 	if d == nil || !a.wp2bIsRegular(d.ID) {
-		m.Item("未选择条目").Disabled(true)
+		m.Item(tr("未选择条目")).Disabled(true)
 		return
 	}
 	for _, eng := range zoteroLocateEngines {
@@ -133,5 +133,5 @@ func (a *App) locateMenu(m *ui.Menu) {
 		m.Item(eng.Name).OnClick(func() { a.openExternalURL(u) })
 	}
 	m.Separator()
-	m.Item("图书馆定位").OnClick(func() { a.locateLibraryLookup(d) })
+	m.Item(tr("图书馆定位")).OnClick(func() { a.locateLibraryLookup(d) })
 }

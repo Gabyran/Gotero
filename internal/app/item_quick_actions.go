@@ -26,7 +26,7 @@ var quickActionDefs = []quickAction{
 	{Key: "reveal", Label: "在文件夹中显示", Icon: "folder-open", Tip: "在文件夹中显示"},
 	{Key: "cite", Label: "复制引用", Icon: "quote", Tip: "复制引文"},
 	{Key: "tag", Label: "加标签", Icon: "tag", Tip: "添加标签"},
-	{Key: "collection", Label: "加到集合", Icon: "folder-plus", Tip: "添加到分类"},
+	{Key: "collection", Label: "添加到分类", Icon: "folder-plus", Tip: "添加到分类"},
 	{Key: "graph", Label: "查看关系图谱", Icon: "map", Tip: "查看关系图谱"},
 	{Key: "online", Label: "在线查找", Icon: "globe", Tip: "在线查看 DOI 页面"},
 }

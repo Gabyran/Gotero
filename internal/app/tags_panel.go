@@ -216,7 +216,8 @@ func (a *App) tagSelector() {
 					s.TextColor(s.Palette.TextMuted),
 					hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
 				).
-				Label(tr("标签选择器操作"))
+				Label(tr("标签选择器操作")).
+				Tooltip(tr("标签排序与显示选项"))
 			more.Children(func() { ui.Icon(icons.Get("ellipsis")).Style(s.FontSize(13)) })
 			more.PopoverMenuButton(func(menu *ui.Menu) { a.tagPanelMenu(menu) })
 		})

@@ -360,8 +360,8 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 
 	// File menu
 	file := a.fileMenuItems()
-	if slices.Contains(menuLabels(file), "快速搜索…") || slices.Contains(menuLabels(file), "命令面板…") {
-		t.Fatalf("文件 menu should not contain 快速搜索… or 命令面板…: %v", menuLabels(file))
+	if slices.Contains(menuLabels(file), "全局速搜面板…") || slices.Contains(menuLabels(file), "命令面板…") {
+		t.Fatalf("文件 menu should not contain 全局速搜面板… or 命令面板…: %v", menuLabels(file))
 	}
 	newNote := menuByLabel(file, "新建笔记")
 	if newNote == nil || !slices.Equal(menuLabels(newNote.Submenu), []string{"条目笔记", "独立笔记", "-", "从 Markdown 文件导入…", "管理笔记模板…"}) {
@@ -385,13 +385,13 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		t.Fatalf("编辑 menu roles 3..7 unexpected: %+v", edit)
 	}
 	editLabels := menuLabels(edit)
-	inOrder(editLabels, []string{"复制引文", "复制参考文献", "快速搜索…", "高级搜索…", "命令面板…"})
+	inOrder(editLabels, []string{"复制引文", "复制参考文献", "全局速搜面板…", "高级搜索…", "命令面板…"})
 	for label, wantAcc := range map[string]string{
-		"复制引文":   a.keyAccelerator("copySelectedItemCitationsToClipboard"),
-		"复制参考文献": "CmdOrCtrl+Shift+C",
-		"快速搜索…":  "CmdOrCtrl+Alt+F",
-		"高级搜索…":  "CmdOrCtrl+Shift+F",
-		"命令面板…":  "CmdOrCtrl+K",
+		"复制引文":    a.keyAccelerator("copySelectedItemCitationsToClipboard"),
+		"复制参考文献":  "CmdOrCtrl+Shift+C",
+		"全局速搜面板…": "CmdOrCtrl+Alt+F",
+		"高级搜索…":   "CmdOrCtrl+Shift+F",
+		"命令面板…":   "CmdOrCtrl+K",
 	} {
 		it := menuByLabel(edit, label)
 		if it == nil || it.Accelerator != wantAcc {

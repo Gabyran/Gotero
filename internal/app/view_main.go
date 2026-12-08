@@ -600,7 +600,7 @@ func (a *App) table() {
 				HeaderMenu(func(m *ui.Menu, col int) { a.headerMenu(m, col) }).
 				HeaderCell(func(_ ui.Element, col int) {
 					if col >= 0 && col < len(tblCols) && tblCols[col].Kind == "att" {
-						ui.Icon(icons.Get("paperclip")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+						ui.Icon(icons.Get("paperclip")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Tooltip(tr("附件"))
 					}
 				}).
 				DragRows(func(idx []int) any {
@@ -835,7 +835,7 @@ func (a *App) cell(t *ui.Theme, id int64, col int) {
 }
 
 func (a *App) attIcon(_ *ui.Theme, ct string, _ bool) {
-	ui.Icon(icons.Attachment(ct)).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted)).Label(trf("附件 %s", attKind(ct)))
+	ui.Icon(icons.Attachment(ct)).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted)).Label(trf("附件 %s", attKind(ct))).Tooltip(trf("附件：%s", attKind(ct)))
 }
 
 func (a *App) choose(id int64) {
@@ -1002,7 +1002,7 @@ func (a *App) statusbar() {
 			})
 			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 				ui.Text(cmdShiftHint("F")).Style(statusKey)
-				ui.Text(tr("快速搜索")).Style(statusText)
+				ui.Text(tr("高级搜索")).Style(statusText)
 			})
 		})
 	})
