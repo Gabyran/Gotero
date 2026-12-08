@@ -156,6 +156,9 @@ func (r *nativeReader) beginAnnotTextEdit(key string) bool {
 	r.annotMenu.textDraft = a.Text
 	r.annotMenu.textFocus = true
 	r.annotMenu.textShown = false
+	if !r.cardShown(a.Key) {
+		r.openAnnotPopup(a.Key)
+	}
 	sg := r.wp3bSigs()
 	sg.annotTextDraft.Set(a.Text)
 	r.wp3bBump()

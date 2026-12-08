@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/nreader"
+	"gotero/internal/pdfapi"
 )
 
 const (
@@ -211,11 +212,7 @@ func (r *nativeReader) selectionPopup() {
 					}, func() {
 						if r.addAnnotationComment(mode, "") {
 							r.sel = nreader.Selection{}
-							r.sideOpen = true
-							r.sideTab = 2
-							if st := sidebarUI(r); st != nil {
-								st.commentFocusKey = r.active
-							}
+							r.beginComment(r.active)
 							r.wp3bBump()
 						}
 					})
@@ -364,16 +361,20 @@ func (r *nativeReader) annotPopupTarget() (nreader.Annotation, ui.Rect, bool) {
 		return nreader.Annotation{}, ui.Rect{}, false
 	}
 	a, ok := r.annotationByKey(r.annotPopupKey)
-	if !ok || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) {
+	if !ok {
 		return nreader.Annotation{}, ui.Rect{}, false
 	}
-	if a.Page < 0 || a.Page >= len(r.layout.Pages) || len(a.Rects) == 0 {
+	rects := nreader.MergeLineRects(a.Rects)
+	if a.Type == nreader.TypeInk && len(a.Paths) > 0 {
+		rects = []pdfapi.Rect{a.InkBounds()}
+	}
+	if a.Page < 0 || a.Page >= len(r.layout.Pages) || len(rects) == 0 {
 		return nreader.Annotation{}, ui.Rect{}, false
 	}
 	box := r.layout.Pages[a.Page]
 	dst := ui.Rect{X: box.X - r.scrollX, Y: box.Y - r.scroll, W: box.W, H: box.H}
 	var out ui.Rect
-	for i, rr := range nreader.MergeLineRects(a.Rects) {
+	for i, rr := range rects {
 		dr := r.uiRect(box, dst, rr)
 		if i == 0 {
 			out = dr
@@ -408,36 +409,98 @@ func (r *nativeReader) overAnnotPopup(x, y float32) bool {
 	return ok && x >= p.X && x < p.X+p.W && y >= p.Y && y < p.Y+p.H
 }
 
+func (r *nativeReader) cardShown(key string) bool {
+	if !r.sideOpen || r.sideTab != 2 {
+		return false
+	}
+	g, ok := r.groupFor(r.cardKey(key))
+	return ok && r.groupMatches(g)
+}
+
+func (r *nativeReader) popupTyping() bool {
+	if r.commentFocus && sidebarUI(r).popCommentEl.Valid() {
+		return true
+	}
+	return r.annotMenu.textKey != "" && r.annotMenu.textShown && !r.cardShown(r.annotMenu.textKey)
+}
+
+func (r *nativeReader) openAnnotPopup(key string) {
+	if r.menuHitKey != "" && r.cardKey(r.menuHitKey) == r.cardKey(key) {
+		key = r.menuHitKey
+	}
+	r.annotPopupKey = key
+}
+
+func (r *nativeReader) beginComment(key string) {
+	key = r.cardKey(key)
+	if key == "" {
+		return
+	}
+	if !r.annotSelected(key) || len(r.selectedKeys()) != 1 {
+		r.selectSingleAnnot(key)
+	}
+	sidebarUI(r).commentFocusKey = key
+	r.revealAnnotCard(key, true)
+	if r.cardShown(key) {
+		r.annotPopupKey = ""
+		return
+	}
+	r.openAnnotPopup(key)
+}
+
 func (r *nativeReader) annotPopup() {
 	sg := r.wp3bSigs()
 	type popKey struct {
-		key     string
-		kind    string
-		curHex  string
-		palette string
-		canEdit bool
-		hasText bool
+		key      string
+		hit      string
+		kind     string
+		curHex   string
+		palette  string
+		canEdit  bool
+		hasText  bool
+		inline   bool
+		textEdit bool
+		readNote string
 	}
 	ui.DynamicOn(func() popKey {
 		sg.rev.Get()
-		a, _, ok := r.annotPopupTarget()
+		hit, _, ok := r.annotPopupTarget()
+		if !ok {
+			return popKey{}
+		}
+		a, ok := r.annotationByKey(r.cardKey(hit.Key))
 		if !ok {
 			return popKey{}
 		}
 		palette := r.annotColors()
-		return popKey{
+		pk := popKey{
 			key:     a.Key,
-			kind:    a.Type,
+			hit:     hit.Key,
+			kind:    hit.Type,
 			curHex:  annotColorHexOf(palette, a.Color),
 			palette: fmt.Sprint(palette),
 			canEdit: r.editable(a),
-			hasText: a.Text != "",
+			hasText: hit.Text != "",
+			inline:  !r.cardShown(a.Key),
 		}
+		if pk.inline {
+			pk.textEdit = r.annotMenu.textKey == a.Key
+			if !pk.canEdit {
+				pk.readNote = a.Comment
+			}
+		}
+		return pk
 	}, func(pk popKey) {
 		if pk.key == "" {
 			return
 		}
 		key := pk.key
+		st := sidebarUI(r)
+		markup := pk.kind == nreader.TypeHighlight || pk.kind == nreader.TypeUnderline
+		var minW s.Attr
+		if pk.inline {
+			minW = s.MinWidth(248)
+		}
 		pop := ui.Column().Label(tr("批注快捷操作")).Style(
 			s.Position(s.Absolute),
 			s.Dynamic(func() s.Attr {
@@ -451,42 +514,43 @@ func (r *nativeReader) annotPopup() {
 			s.Radius(10), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: popupShadowCol}),
+			minW,
 		)
 		pop.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
-			st := sidebarUI(r)
 			st.annotPopupW, st.annotPopupH = bounds.W, bounds.H
 		})
 		pop.Children(func() {
 			ui.Row().Style(s.Padding(5, 6), s.Gap(2), s.Align(s.Center)).Children(func() {
-				if pk.kind == nreader.TypeHighlight {
+				convert := func(kind string) {
+					for _, k := range r.cardMemberKeys(key) {
+						r.convertAnnotation(k, kind)
+					}
+					r.wp3bBump()
+				}
+				switch {
+				case !markup:
+				case pk.kind == nreader.TypeHighlight:
 					popupTextBtn("apop-to-underline", tr("转为下划线"), false, !pk.canEdit, func(ic s.Color) {
 						ui.Icon(icons.Get("underline")).Style(s.FontSize(13), s.TextColor(ic))
-					}, func() {
-						r.convertAnnotation(key, nreader.TypeUnderline)
-						r.wp3bBump()
-					})
-				} else {
+					}, func() { convert(nreader.TypeUnderline) })
+				default:
 					popupTextBtn("apop-to-highlight", tr("转为高亮"), false, !pk.canEdit, func(ic s.Color) {
 						ui.Icon(icons.Get("highlighter")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() { convert(nreader.TypeHighlight) })
+				}
+				if !pk.inline {
+					popupTextBtn("apop-comment", tr("评论"), false, !pk.canEdit, func(ic s.Color) {
+						ui.Icon(iconCommentPlus).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
-						r.convertAnnotation(key, nreader.TypeHighlight)
+						r.beginComment(key)
 						r.wp3bBump()
 					})
 				}
-				popupTextBtn("apop-comment", tr("评论"), false, !pk.canEdit, func(ic s.Color) {
-					ui.Icon(iconCommentPlus).Style(s.FontSize(13), s.TextColor(ic))
-				}, func() {
-					r.sideOpen = true
-					r.sideTab = 2
-					sidebarUI(r).commentFocusKey = key
-					r.annotPopupKey = ""
-					r.wp3bBump()
-				})
 				if pk.hasText {
 					popupTextBtn("apop-copy", tr("复制"), false, false, func(ic s.Color) {
 						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
-						if a, ok := r.annotationByKey(key); ok {
+						if a, ok := r.annotationByKey(pk.hit); ok {
 							r.clipboard(a.Text)
 							r.status = trf("已复制 %d 字", len([]rune(a.Text)))
 						}
@@ -494,7 +558,9 @@ func (r *nativeReader) annotPopup() {
 						r.wp3bBump()
 					})
 				}
-				ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+				if markup || !pk.inline || pk.hasText {
+					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+				}
 				fg := s.Palette.Danger
 				var look s.Attr
 				if pk.canEdit {
@@ -507,7 +573,7 @@ func (r *nativeReader) annotPopup() {
 				if pk.canEdit {
 					del.OnClick(func() {
 						r.annotPopupKey = ""
-						r.deleteAnnotation(key)
+						r.deleteSelectedAnnotations()
 						r.wp3bBump()
 					})
 				}
@@ -549,6 +615,37 @@ func (r *nativeReader) annotPopup() {
 					})
 				}
 			})
+			if !pk.inline {
+				return
+			}
+			switch {
+			case pk.textEdit:
+				ui.Divider()
+				ui.Column().Style(s.Padding(6, 8), s.MaxWidth(300)).Children(func() { r.annotTextEditor() })
+			case pk.canEdit:
+				ui.Divider()
+				ui.Row().Style(s.Padding(6, 8), s.Align(s.Center)).Children(func() {
+					a, _ := r.annotationByKey(key)
+					field, el := r.commentField(key, a.Comment, &st.popCommentEl)
+					field.OnTextKey(func(k ui.TextKey) bool {
+						if k.Key != ui.KeyEscape {
+							return false
+						}
+						r.commentDraft = k.Text()
+						r.commitComment()
+						r.focusCanvas = true
+						r.changed()
+						return true
+					})
+					el.Key("apop-comment-field").Style(s.Grow(1)).Label(tr("批注评论"))
+				})
+			case pk.readNote != "":
+				ui.Divider()
+				ui.Row().Style(s.Padding(6, 10), s.Gap(5), s.Align(s.Start), s.MaxWidth(300)).Children(func() {
+					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+					ui.Text(clipText(pk.readNote, 320)).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(marginStyle.Mark), s.Grow(1))
+				})
+			}
 		})
 	})
 }

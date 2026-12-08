@@ -24,6 +24,14 @@ func (r *nativeReader) canvasMenu(m *ui.Menu) {
 }
 
 func (r *nativeReader) annotCanvasMenu(m *ui.Menu, a nreader.Annotation) {
+	if len(r.annotMenuTargets(a.Key)) == 1 {
+		label := "添加评论…"
+		if a.Comment != "" {
+			label = "编辑评论…"
+		}
+		m.Item(label).Disabled(len(r.annotWritable([]nreader.Annotation{a})) == 0).OnClick(r.do(func() { r.beginComment(a.Key) }))
+		m.Separator()
+	}
 	r.annotCardMenu(m, a)
 }
 

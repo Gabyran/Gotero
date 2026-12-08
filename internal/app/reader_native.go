@@ -189,6 +189,7 @@ type nativeReader struct {
 	downAnnotX    float32
 	downAnnotY    float32
 	annotPopupKey string
+	menuHitKey    string
 	pendingMarkup map[string]int
 	eraserMode    int
 	eraserMask    uint8
@@ -1437,6 +1438,7 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	if page, pt, ok := r.pagePoint(x, y); ok {
 		if a, hit := noteAt(r.annots, page, pt); hit {
 			r.selectOnCanvas(a.Key)
+			r.annotPopupKey = a.Key
 			r.noteDragStart(a, pt)
 			return true
 		}

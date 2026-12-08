@@ -577,7 +577,7 @@ func (r *nativeReader) addNoteAt(page int, pt nreader.Point) {
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
 	r.selectCreated(a.Key)
-	r.revealAnnotCard(a.Key, true)
+	r.beginComment(a.Key)
 	if r.wp3bAutoDisableTool(prefAutoDisableNoteTool) {
 		r.tool = toolSelect
 	}

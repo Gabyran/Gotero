@@ -127,7 +127,7 @@ func (r *nativeReader) cancelAction() bool {
 }
 
 func (r *nativeReader) handleKey(ev ui.KeyEvent) bool {
-	if r.layout == nil {
+	if r.layout == nil || r.popupTyping() {
 		return false
 	}
 	page := r.viewH * 0.9
@@ -241,9 +241,14 @@ func (r *nativeReader) pageBox() {
 
 func (r *nativeReader) applyFocus() {
 	st := sidebarUI(r)
-	if st.commentFocusKey != "" && st.commentFocusKey == r.commentKey && st.commentEl.Valid() {
-		st.commentFocusKey = ""
-		st.commentEl.Focus()
+	if st.commentFocusKey != "" && st.commentFocusKey == r.commentKey {
+		if el := st.commentEl; el.Valid() {
+			st.commentFocusKey = ""
+			el.Focus()
+		} else if el := st.popCommentEl; el.Valid() {
+			st.commentFocusKey = ""
+			el.Focus()
+		}
 	}
 	if st.tagFocusKey != "" && st.tagFocusKey == r.tagKey && st.tagEl.Valid() {
 		st.tagFocusKey = ""

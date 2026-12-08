@@ -25,6 +25,7 @@ type readerSidebarUIState struct {
 	annotPopupW     float32
 	annotPopupH     float32
 	commentEl       ui.Element
+	popCommentEl    ui.Element
 	tagEl           ui.Element
 	annotScroll     ui.Element
 	revealKey       string
@@ -376,37 +377,8 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 			}
 			switch {
 			case row.editable:
-				if r.commentKey != key {
-					r.commentKey, r.commentDraft = key, cur().Comment
-				}
-				draft := mirrorOf(r, &r.commentDraft)
-				field := ui.TextInput(draft).Placeholder(tr("添加评论…"))
-				field.OnChange(func() { r.commentDraft = draft.Peek() })
-				field.OnSubmit(func() {
-					r.commentDraft = draft.Peek()
-					r.commitComment()
-					r.changed()
-				})
-				el := field.Key("annot-comment-" + key).Style(s.Grow(1)).Label(tr("批注评论"))
-				el.OnFocus(func(on bool) {
-					r.commentFocus = on
-					if !on && r.commentKey == key {
-						r.commentDraft = draft.Peek()
-						r.commitComment()
-						r.changed()
-					}
-				})
-				if st.commentFocusKey == key {
-					st.commentFocusKey = ""
-					el.AutoFocus()
-					c.Post(func() {
-						if el.Valid() {
-							el.Focus()
-						}
-					})
-				}
-				st.commentEl = el
-				ui.OnCleanup(func() { st.commentEl = ui.Element{} })
+				_, el := r.commentField(key, cur().Comment, &st.commentEl)
+				el.Key("annot-comment-" + key).Style(s.Grow(1)).Label(tr("批注评论"))
 			case row.comment != "":
 				ui.Row().Style(s.Gap(5), s.Align(s.Start)).Children(func() {
 					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
@@ -613,6 +585,43 @@ func (r *nativeReader) addTag(key, tag string) {
 
 func (r *nativeReader) editable(a nreader.Annotation) bool {
 	return a.Key == r.active && !a.External && !r.opts.ReadOnly && r.opts.Store != nil
+}
+
+func (r *nativeReader) commentField(key, comment string, slot *ui.Element) (*ui.TextInputElement, ui.Element) {
+	c := ui.Current()
+	st := sidebarUI(r)
+	draft := mirrorOf(r, &r.commentDraft)
+	if r.commentKey != key {
+		r.commentKey, r.commentDraft = key, comment
+	}
+	field := ui.TextInput(draft).Placeholder(tr("添加评论…"))
+	field.OnChange(func() { r.commentDraft = draft.Peek() })
+	field.OnSubmit(func() {
+		r.commentDraft = draft.Peek()
+		r.commitComment()
+		r.changed()
+	})
+	el := field.Element
+	el.OnFocus(func(on bool) {
+		r.commentFocus = on
+		if !on && r.commentKey == key {
+			r.commentDraft = draft.Peek()
+			r.commitComment()
+			r.changed()
+		}
+	})
+	if st.commentFocusKey == key {
+		st.commentFocusKey = ""
+		el.AutoFocus()
+		c.Post(func() {
+			if el.Valid() {
+				el.Focus()
+			}
+		})
+	}
+	*slot = el
+	ui.OnCleanup(func() { *slot = ui.Element{} })
+	return field, el
 }
 
 func (r *nativeReader) commitComment() {

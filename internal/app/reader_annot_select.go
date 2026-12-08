@@ -186,6 +186,7 @@ func (r *nativeReader) menuAnnot() (nreader.Annotation, bool) {
 	}
 	r.sel = nreader.Selection{}
 	r.annotPopupKey = ""
+	r.menuHitKey = hit.Key
 	return r.annotationByKey(r.cardKey(hit.Key))
 }
 
