@@ -681,7 +681,23 @@ func (r *nativeReader) annotPopup() {
 						r.wp3bBump()
 					})
 				}
-				if markup || pk.hasText {
+				isImage := pk.kind == nreader.TypeImage
+				if isImage {
+					c := ui.Current()
+					popupTextBtn("apop-copy-image", tr("复制图片"), tr("复制图片"), false, false, func(ic s.Color) {
+						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() {
+						r.copyAnnotImage(c, key)
+						r.wp3bBump()
+					})
+					popupTextBtn("apop-save-image", tr("另存为…"), tr("图片另存为…"), false, false, func(ic s.Color) {
+						ui.Icon(icons.Get("download")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() {
+						r.saveAnnotImage(key)
+						r.wp3bBump()
+					})
+				}
+				if markup || pk.hasText || isImage {
 					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
 				}
 				fg := s.Palette.Danger
@@ -762,12 +778,14 @@ func (r *nativeReader) annotPopup() {
 				}
 				note.Children(func() {
 					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
-					ui.Text(func() string {
+					ui.DynamicOn(func() string {
 						if d := draft.Get(); r.commentFocus && r.commentKey == key {
-							return clipText(d, 320)
+							return d
 						}
-						return clipText(pk.note, 320)
-					}).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(marginStyle.Mark), s.Grow(1))
+						return pk.note
+					}, func(src string) {
+						renderCommentMarkdown(src, marginStyle.Mark)
+					})
 				})
 			}
 		})

@@ -1238,12 +1238,23 @@ func (r *nativeReader) relayout(width float32) {
 		r.anchored = false
 	}
 	page := -1
-	var fx, fy float32
+	var fx, fy, gapY float32
+	var gapKind int
 	if l := r.layout; l != nil && len(l.Pages) > 0 && (anchored || r.scroll > 0 || r.scrollX > 0) {
 		page = l.PageAtPoint(r.scrollX+ax, r.scroll+ay)
 		b := l.Pages[page]
-		fx = (r.scrollX + ax - b.X) / b.W
-		fy = (r.scroll + ay - b.Y) / b.H
+		if b.W > 0 {
+			fx = (r.scrollX + ax - b.X) / b.W
+		}
+		anchorY := r.scroll + ay
+		switch {
+		case anchorY < b.Y:
+			gapKind, gapY = -1, anchorY-b.Y
+		case anchorY > b.Y+b.H:
+			gapKind, gapY = 1, anchorY-(b.Y+b.H)
+		case b.H > 0:
+			fy = (anchorY - b.Y) / b.H
+		}
 	}
 	opts := nreader.LayoutOptions{Zoom: r.zoom, Width: width, Rotate: r.rotate, Gap: 14, Margin: 14, Spread: r.spread, Scroll: r.scrollMode}
 	l, err := nreader.BuildLayout(r.doc, opts)
@@ -1263,7 +1274,14 @@ func (r *nativeReader) relayout(width float32) {
 	r.appScroll = r.scrollMode
 	if page >= 0 && page < len(l.Pages) {
 		b := l.Pages[page]
-		r.scroll = b.Y + fy*b.H - ay
+		switch gapKind {
+		case -1:
+			r.scroll = b.Y + gapY - ay
+		case 1:
+			r.scroll = b.Y + b.H + gapY - ay
+		default:
+			r.scroll = b.Y + fy*b.H - ay
+		}
 		r.scrollX = b.X + fx*b.W - ax
 	}
 	r.clampScroll()
@@ -1316,6 +1334,9 @@ func (r *nativeReader) zoomBy(f, x, y float32) {
 }
 
 func clampF(v, lo, hi float32) float32 {
+	if math.IsNaN(float64(v)) {
+		return lo
+	}
 	if v < lo {
 		return lo
 	}
@@ -1328,6 +1349,15 @@ func clampF(v, lo, hi float32) float32 {
 func (r *nativeReader) wheel(ev ui.ScrollEvent) bool {
 	r.ptrX, r.ptrY, r.ptrSet = ev.X, ev.Y, true
 	dx, dy := ev.Distance()
+	if math.IsNaN(float64(dx)) || math.IsInf(float64(dx), 0) {
+		dx = 0
+	}
+	if math.IsNaN(float64(dy)) || math.IsInf(float64(dy), 0) {
+		dy = 0
+	}
+	if dx == 0 && dy == 0 {
+		return true
+	}
 	if ev.Mods&ui.Cmd != 0 {
 		if dy < 0 {
 			r.zoomBy(1.1, ev.X, ev.Y)

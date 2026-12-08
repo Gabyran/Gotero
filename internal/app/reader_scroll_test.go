@@ -1,12 +1,16 @@
 package app
 
 import (
+	"bytes"
+	"context"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
+	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
 )
 
@@ -139,5 +143,129 @@ func TestReaderScrollModeRestores(t *testing.T) {
 	}
 	if got := r2.currentPage(); got != 5 {
 		t.Fatalf("page restored as %d", got)
+	}
+}
+
+type mixedSizeDoc struct {
+	pdfapi.Document
+	sizes []pdfapi.Size
+}
+
+func (d *mixedSizeDoc) PageCount() int { return len(d.sizes) }
+
+func (d *mixedSizeDoc) Size(page int) (pdfapi.Size, error) {
+	if page < 0 || page >= len(d.sizes) {
+		return pdfapi.Size{}, pdfapi.ErrPageRange
+	}
+	return d.sizes[page], nil
+}
+
+func TestIssue113WheelScrollMixedPageSizesDoesNotJumpOrThrash(t *testing.T) {
+	sizes := make([]pdfapi.Size, 30)
+	for i := range sizes {
+		switch {
+		case i >= 16 && i <= 19:
+			sizes[i] = pdfapi.Size{W: 842, H: 420} // landscape figure/table pages
+		case i >= 20 && i <= 23:
+			sizes[i] = pdfapi.Size{W: 612, H: 1400} // tall foldout pages
+		default:
+			sizes[i] = pdfapi.Size{W: 612, H: 792}
+		}
+	}
+	baseDoc, err := pdfapi.Demo{Pages: len(sizes), Title: "mixed"}.Open(context.Background(), bytes.NewReader(nil), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &mixedSizeDoc{Document: baseDoc, sizes: sizes}
+	for _, mode := range []string{scalePageFit, scaleAuto} {
+		t.Run(mode, func(t *testing.T) {
+			r := newNativeReader(doc, nativeOptions{
+				Key:   "MIX113",
+				Title: "mixed.pdf",
+				Scale: mode,
+			})
+			t.Cleanup(r.close)
+			tt := newV1Tester(t, r.view, 1200, 900)
+			settle(tt, 6)
+
+			initZoom := r.zoom
+			if initZoom <= nreader.MinZoom {
+				t.Fatalf("unexpected initial zoom %v", initZoom)
+			}
+
+			// Scroll down continuously with Windows-sized notches (99 DIPs).
+			prevPage := r.currentPage()
+			seen := map[int]bool{prevPage: true}
+			pt := ui.Point{X: r.canvasX + r.viewW/2, Y: r.canvasY + r.viewH/2}
+			for step := 0; step < 400 && prevPage < len(sizes)-1; step++ {
+				tt.Wheel(pt, 0, 99, false, 0)
+				tt.Frame()
+				if math.Abs(float64(r.zoom-initZoom)) > 1e-4 {
+					t.Fatalf("step %d (page %d): zoom drifted mid-scroll from %v to %v", step, r.currentPage(), initZoom, r.zoom)
+				}
+				cur := r.currentPage()
+				if cur < prevPage || cur-prevPage > 1 {
+					t.Fatalf("step %d: page jumped from %d to %d (scroll=%.1f)", step, prevPage, cur, r.scroll)
+				}
+				seen[cur] = true
+				prevPage = cur
+			}
+			for p := 0; p < len(sizes); p++ {
+				if !seen[p] {
+					t.Fatalf("page %d was skipped during continuous downward wheel scroll", p+1)
+				}
+			}
+
+			// Scroll back up continuously: never skip pages or drift zoom.
+			for step := 0; step < 400 && prevPage > 0; step++ {
+				tt.Wheel(pt, 0, -99, false, 0)
+				tt.Frame()
+				if math.Abs(float64(r.zoom-initZoom)) > 1e-4 {
+					t.Fatalf("up step %d (page %d): zoom drifted mid-scroll from %v to %v", step, r.currentPage(), initZoom, r.zoom)
+				}
+				cur := r.currentPage()
+				if cur > prevPage || prevPage-cur > 1 {
+					t.Fatalf("up step %d: page jumped backward from %d to %d (scroll=%.1f)", step, prevPage, cur, r.scroll)
+				}
+				prevPage = cur
+			}
+			if prevPage != 0 {
+				t.Fatalf("did not return to page 0, stopped at %d", prevPage)
+			}
+		})
+	}
+}
+
+func TestIssue113WheelNonFiniteAndGapRelayoutSafety(t *testing.T) {
+	r, _ := demoNative(t, 30)
+	tt := newV1Tester(t, r.view, 1200, 900)
+	settle(tt, 6)
+	r.jumpTo(15)
+	settle(tt, 2)
+	before := r.scroll
+
+	// Non-finite wheel deltas must not corrupt scroll to NaN/Inf or jump to page 0.
+	r.wheel(ui.ScrollEvent{X: 300, Y: 300, DY: float32(math.NaN())})
+	r.wheel(ui.ScrollEvent{X: 300, Y: 300, DY: float32(math.Inf(1))})
+	r.wheel(ui.ScrollEvent{X: 300, Y: 300, DX: float32(math.NaN())})
+	if math.IsNaN(float64(r.scroll)) || math.IsInf(float64(r.scroll), 0) || r.scroll != before {
+		t.Fatalf("non-finite wheel corrupted scroll: got %v, want %v", r.scroll, before)
+	}
+
+	// Transient tiny viewH must not collapse fitZoom to MinZoom.
+	r.fit, r.fitMode = true, scalePageFit
+	r.viewH = 10
+	if z, ok := r.fitZoom(r.viewW); ok && z <= nreader.MinZoom+0.01 {
+		t.Fatalf("tiny viewH collapsed fitZoom to %v", z)
+	}
+	r.viewH = 800
+
+	// Relayout when viewport center sits in the gap after page 15 must not jump into page 16+.
+	b15 := r.layout.Pages[15]
+	r.scroll = b15.Y + b15.H + 10 - r.viewH/2
+	r.clampScroll()
+	r.zoomBy(3.0, r.viewW/2, r.viewH/2)
+	if got := r.currentPage(); got != 15 {
+		t.Fatalf("relayout from inter-page gap jumped to page %d, want 15", got)
 	}
 }

@@ -391,7 +391,7 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 			case row.comment != "":
 				ui.Row().Style(s.Gap(5), s.Align(s.Start)).Children(func() {
 					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
-					ui.Text(clipText(row.comment, 320)).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(marginStyle.Mark), s.Grow(1))
+					renderCommentMarkdown(row.comment, marginStyle.Mark)
 				})
 			}
 			r.tagRow(key, row.editable)

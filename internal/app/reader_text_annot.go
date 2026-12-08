@@ -218,7 +218,9 @@ func (r *nativeReader) addTextRect(page int, rect pdfapi.Rect, pageH float32) bo
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
 	r.selectCreated(a.Key)
-	r.tool = toolSelect
+	if r.opts.Pref == nil || r.wp3bAutoDisableTool(prefAutoDisableTextTool) {
+		r.tool = toolSelect
+	}
 	r.sel = nreader.Selection{}
 	r.beginTextEdit(a.Key)
 	r.status = "文本批注已创建"

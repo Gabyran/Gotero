@@ -307,27 +307,34 @@ func (r *nativeReader) fitZoom(width float32) (float32, bool) {
 	if mode == scalePageWidth || r.pages == 0 {
 		return zw, true
 	}
-	page := 0
-	switch {
-	case r.pending != nil:
-		page = r.pending.page
-	case r.layout != nil:
-		page = r.currentPage()
-	}
-	size, err := r.doc.Size(clampInt(page, 0, r.pages-1))
-	if err != nil {
+	availH := r.viewH - 28
+	if availH < 32 {
 		return zw, true
 	}
-	cs := pdfapi.ContentSize(size, r.rotate)
-	if cs.W <= 0 || cs.H <= 0 {
+	n := min(r.pages, 64)
+	var widest, tallest float32
+	for i := 0; i < n; i++ {
+		size, err := r.doc.Size(i)
+		if err != nil {
+			continue
+		}
+		cs := pdfapi.ContentSize(size, r.rotate)
+		if cs.W > widest {
+			widest = cs.W
+		}
+		if cs.H > tallest {
+			tallest = cs.H
+		}
+	}
+	if widest <= 0 || tallest <= 0 {
 		return zw, true
 	}
-	zh := (r.viewH - 28) / cs.H
+	zh := availH / tallest
 	switch mode {
 	case scalePageFit:
 		return clampF(min(zw, zh), nreader.MinZoom, nreader.MaxZoom), true
 	case scaleAuto:
-		if cs.W > cs.H {
+		if widest > tallest {
 			return clampF(min(zw, zh), nreader.MinZoom, nreader.MaxZoom), true
 		}
 		return clampF(min(zw, 1.25), nreader.MinZoom, nreader.MaxZoom), true
