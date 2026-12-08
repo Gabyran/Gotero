@@ -152,6 +152,9 @@ func (r *nativeReader) applyAnnotationState(key string, want *nreader.Annotation
 		}
 	}
 	r.putAnnotation(a)
+	if r.commentKey == a.Key {
+		r.commentDraft = a.Comment
+	}
 	if a.Type == nreader.TypeImage && len(a.Rects) > 0 {
 		if err := r.saveAnnotationImage(a.Key, a.Page, a.Rects[0]); err != nil {
 			r.status = "图片更新失败: " + err.Error()
