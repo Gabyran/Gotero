@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -30,6 +31,169 @@ func (s *annotSelection) remove(key string) {
 	}
 	if s.anchor == key {
 		s.anchor = ""
+	}
+}
+
+func (r *nativeReader) cardKey(key string) string {
+	if key == "" {
+		return ""
+	}
+	r.ensureGroups()
+	if g, ok := r.groupFor(key); ok {
+		return g.key
+	}
+	return key
+}
+
+func (r *nativeReader) selectedKeys() []string {
+	if r.active == "" || r.annotSel.has(r.active) {
+		return r.annotSel.keys
+	}
+	return append(slices.Clone(r.annotSel.keys), r.active)
+}
+
+func (r *nativeReader) annotSelected(key string) bool {
+	if key == "" {
+		return false
+	}
+	card := r.cardKey(key)
+	for _, k := range r.selectedKeys() {
+		if k == key || r.cardKey(k) == card {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *nativeReader) selectedMembers() map[string]bool {
+	keys := r.selectedKeys()
+	if len(keys) == 0 {
+		return nil
+	}
+	r.ensureGroups()
+	out := make(map[string]bool, len(keys))
+	for _, k := range r.expandCardKeys(keys) {
+		out[k] = true
+	}
+	return out
+}
+
+func (r *nativeReader) focusAnnot(key string) {
+	key = r.cardKey(key)
+	if key == "" || !r.annotSel.has(key) {
+		r.selectSingleAnnot(key)
+		return
+	}
+	r.active = key
+}
+
+func (r *nativeReader) toggleAnnot(key string) {
+	key = r.cardKey(key)
+	if key == "" {
+		return
+	}
+	if r.active != "" && !r.annotSel.has(r.active) {
+		r.annotSel.keys = append(r.annotSel.keys, r.active)
+	}
+	r.annotSel.toggle(key)
+	r.annotSel.anchor = key
+	switch {
+	case r.annotSel.has(key):
+		r.active = key
+	case len(r.annotSel.keys) > 0:
+		r.active = r.annotSel.keys[len(r.annotSel.keys)-1]
+	default:
+		r.active = ""
+	}
+}
+
+func annotToggleMod(mods ui.Modifiers) bool {
+	if runtime.GOOS == "darwin" {
+		return mods&ui.Cmd != 0
+	}
+	return mods&(ui.Cmd|ui.Ctrl) != 0
+}
+
+func (r *nativeReader) annotAt(page int, pt nreader.Point) (nreader.Annotation, bool) {
+	if a, ok := r.textAt(page, pt); ok {
+		return a, true
+	}
+	if a, ok := r.inkAt(page, pt); ok {
+		return a, true
+	}
+	if a, ok := noteAt(r.annots, page, pt); ok {
+		return a, true
+	}
+	if a, ok := imageAt(r.annots, page, pt); ok {
+		return a, true
+	}
+	return markupAt(r.annots, page, pt, r.underlineHitPadPt())
+}
+
+func (r *nativeReader) revealAnnotCard(key string, switchTab bool) {
+	key = r.cardKey(key)
+	if key == "" || !r.sideOpen {
+		return
+	}
+	if r.sideTab != 2 {
+		if !switchTab {
+			return
+		}
+		r.sideTab = 2
+	}
+	if g, ok := r.groupFor(key); ok && !r.groupMatches(g) {
+		r.status = tr("这条批注被侧栏的筛选条件挡住了")
+		return
+	}
+	st := sidebarUI(r)
+	st.revealKey = key
+	if el, ok := st.cards[key]; ok && el.Valid() {
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+}
+
+func (r *nativeReader) selectOnCanvas(key string) {
+	r.selectSingleAnnot(key)
+	r.sel = nreader.Selection{}
+	r.revealAnnotCard(key, true)
+}
+
+func (r *nativeReader) selectCreated(key string) {
+	r.selectSingleAnnot(key)
+	r.revealAnnotCard(key, false)
+}
+
+func (r *nativeReader) menuAnnot() (nreader.Annotation, bool) {
+	if !r.ptrSet || r.layout == nil || r.textEditKey != "" {
+		return nreader.Annotation{}, false
+	}
+	page, pt, ok := r.pagePoint(r.ptrX, r.ptrY)
+	if !ok {
+		return nreader.Annotation{}, false
+	}
+	for _, rr := range r.sel.Rects[page] {
+		if pt.X >= rr.X0 && pt.X <= rr.X1 && pt.Y >= rr.Y0 && pt.Y <= rr.Y1 {
+			return nreader.Annotation{}, false
+		}
+	}
+	hit, ok := r.annotAt(page, pt)
+	if !ok {
+		return nreader.Annotation{}, false
+	}
+	if !r.annotSelected(hit.Key) {
+		r.selectSingleAnnot(hit.Key)
+		r.revealAnnotCard(hit.Key, false)
+	}
+	r.sel = nreader.Selection{}
+	r.annotPopupKey = ""
+	r.menuHitKey = hit.Key
+	return r.annotationByKey(r.cardKey(hit.Key))
+}
+
+func (r *nativeReader) dropAnnotSelection(key string) {
+	r.annotSel.remove(key)
+	if r.active == key {
+		r.active = ""
 	}
 }
 
@@ -68,11 +232,7 @@ func (r *nativeReader) selectAnnotCard(a nreader.Annotation, mods ui.Modifiers) 
 		r.extendAnnotSel(a.Key)
 		r.active = a.Key
 	case mods&(ui.Cmd|ui.Ctrl) != 0:
-		r.annotSel.toggle(a.Key)
-		r.annotSel.anchor = a.Key
-		if r.annotSel.has(a.Key) {
-			r.active = a.Key
-		}
+		r.toggleAnnot(a.Key)
 	default:
 		r.recordPosition()
 		r.annotSel.keys = []string{a.Key}
@@ -142,8 +302,8 @@ func (r *nativeReader) selectAllAnnots() {
 
 func (r *nativeReader) annotMenuTargets(key string) []nreader.Annotation {
 	keys := []string{key}
-	if len(r.annotSel.keys) > 1 && r.annotSel.has(key) {
-		keys = r.annotSel.keys
+	if sel := r.selectedKeys(); len(sel) > 1 && slices.Contains(sel, r.cardKey(key)) {
+		keys = sel
 	}
 	out := make([]nreader.Annotation, 0, len(keys))
 	seen := map[string]bool{}
@@ -188,6 +348,7 @@ func (r *nativeReader) setAnnotColorMany(keys []string, color string) {
 }
 
 func (r *nativeReader) selectSingleAnnot(key string) {
+	key = r.cardKey(key)
 	r.active = key
 	if key == "" {
 		r.annotSel = annotSelection{}
@@ -205,10 +366,7 @@ func (r *nativeReader) deleteSelectedAnnotations() bool {
 	if r.opts.ReadOnly || r.opts.Store == nil || r.annotMenu.delAsk {
 		return false
 	}
-	selected := r.annotSel.keys
-	if len(selected) == 0 && r.active != "" {
-		selected = []string{r.active}
-	}
+	selected := r.selectedKeys()
 	if len(selected) == 0 {
 		return false
 	}

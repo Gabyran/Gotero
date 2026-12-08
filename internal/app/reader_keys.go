@@ -116,10 +116,10 @@ func (r *nativeReader) setSpread(mode int) {
 }
 
 func (r *nativeReader) cancelAction() bool {
-	busy := !r.sel.Empty() || r.tool != toolSelect || r.active != "" || r.annotPopupKey != "" || r.dragInk || r.imgSel || r.drag ||
+	busy := !r.sel.Empty() || r.tool != toolSelect || len(r.selectedKeys()) > 0 || r.annotPopupKey != "" || r.dragInk || r.imgSel || r.drag ||
 		r.erase.active || r.textCreate.active || r.textDrag.active || r.noteDrag.active || r.imgResize.active
 	r.tool = toolSelect
-	r.active = ""
+	r.clearAnnotSelection()
 	r.annotPopupKey = ""
 	r.clearHoverCursors()
 	r.cancelGesture()
@@ -127,7 +127,7 @@ func (r *nativeReader) cancelAction() bool {
 }
 
 func (r *nativeReader) handleKey(ev ui.KeyEvent) bool {
-	if r.layout == nil {
+	if r.layout == nil || r.popupTyping() {
 		return false
 	}
 	page := r.viewH * 0.9
@@ -241,9 +241,9 @@ func (r *nativeReader) pageBox() {
 
 func (r *nativeReader) applyFocus() {
 	st := sidebarUI(r)
-	if st.commentFocusKey != "" && st.commentFocusKey == r.commentKey && st.commentEl.Valid() {
-		st.commentFocusKey = ""
-		st.commentEl.Focus()
+	if st.popFocusKey != "" && st.popCommentEl.Valid() {
+		st.popFocusKey = ""
+		st.popCommentEl.Focus()
 	}
 	if st.tagFocusKey != "" && st.tagFocusKey == r.tagKey && st.tagEl.Valid() {
 		st.tagFocusKey = ""

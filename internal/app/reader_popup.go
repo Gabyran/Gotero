@@ -2,18 +2,28 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 	"gotero/internal/nreader"
+	"gotero/internal/pdfapi"
 )
 
 const (
 	popupDefaultW      = 416
 	popupDefaultH      = 74
-	annotPopupDefaultW = 280
+	annotPopupDefaultW = 300
 	annotPopupDefaultH = 74
+	annotPopupRoomH    = 216
+	commentSaveDelay   = 600 * time.Millisecond
+)
+
+const (
+	popCommentNone = iota
+	popCommentEdit
+	popCommentShow
 )
 
 var iconCommentPlus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg>`))
@@ -211,11 +221,7 @@ func (r *nativeReader) selectionPopup() {
 					}, func() {
 						if r.addAnnotationComment(mode, "") {
 							r.sel = nreader.Selection{}
-							r.sideOpen = true
-							r.sideTab = 2
-							if st := sidebarUI(r); st != nil {
-								st.commentFocusKey = r.active
-							}
+							r.beginComment(r.active)
 							r.wp3bBump()
 						}
 					})
@@ -359,21 +365,25 @@ func (r *nativeReader) annotPopupBounds() (float32, float32) {
 }
 
 func (r *nativeReader) annotPopupTarget() (nreader.Annotation, ui.Rect, bool) {
-	if r.annotPopupKey == "" || r.annotPopupKey != r.active || !r.sel.Empty() || r.drag ||
+	if r.annotPopupKey == "" || !r.annotSelected(r.annotPopupKey) || len(r.selectedKeys()) != 1 || !r.sel.Empty() || r.drag ||
 		r.textEditKey != "" || r.textDrag.active || r.noteDrag.active || r.imgResize.active || r.layout == nil {
 		return nreader.Annotation{}, ui.Rect{}, false
 	}
 	a, ok := r.annotationByKey(r.annotPopupKey)
-	if !ok || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) {
+	if !ok {
 		return nreader.Annotation{}, ui.Rect{}, false
 	}
-	if a.Page < 0 || a.Page >= len(r.layout.Pages) || len(a.Rects) == 0 {
+	rects := nreader.MergeLineRects(a.Rects)
+	if a.Type == nreader.TypeInk && len(a.Paths) > 0 {
+		rects = []pdfapi.Rect{a.InkBounds()}
+	}
+	if a.Page < 0 || a.Page >= len(r.layout.Pages) || len(rects) == 0 {
 		return nreader.Annotation{}, ui.Rect{}, false
 	}
 	box := r.layout.Pages[a.Page]
 	dst := ui.Rect{X: box.X - r.scrollX, Y: box.Y - r.scroll, W: box.W, H: box.H}
 	var out ui.Rect
-	for i, rr := range nreader.MergeLineRects(a.Rects) {
+	for i, rr := range rects {
 		dr := r.uiRect(box, dst, rr)
 		if i == 0 {
 			out = dr
@@ -389,18 +399,27 @@ func (r *nativeReader) annotPopupTarget() (nreader.Annotation, ui.Rect, bool) {
 	return a, out, true
 }
 
-func (r *nativeReader) annotPopupRect() (ui.Rect, bool) {
-	_, at, ok := r.annotPopupTarget()
+func (r *nativeReader) annotPopupPlace() (rect ui.Rect, above, ok bool) {
+	hit, at, ok := r.annotPopupTarget()
 	if !ok {
-		return ui.Rect{}, false
+		return ui.Rect{}, false, false
 	}
 	pw, ph := r.annotPopupBounds()
+	room := ph
+	if a, ok := r.annotationByKey(r.cardKey(hit.Key)); ok && r.editable(a) {
+		room = max(ph, annotPopupRoomH)
+	}
 	x := clampF(at.X+at.W/2-pw/2, 6, max(6, r.viewW-pw-6))
 	y := at.Y + at.H + 8
-	if y+ph > r.viewH-6 {
-		y = max(6, at.Y-ph-8)
+	if y+room > r.viewH-6 && at.Y-14 > r.viewH-6-y {
+		return ui.Rect{X: x, Y: max(6, at.Y-ph-8), W: pw, H: ph}, at.Y-ph-8 >= 6, true
 	}
-	return ui.Rect{X: x, Y: y, W: pw, H: ph}, true
+	return ui.Rect{X: x, Y: y, W: pw, H: ph}, false, true
+}
+
+func (r *nativeReader) annotPopupRect() (ui.Rect, bool) {
+	rect, _, ok := r.annotPopupPlace()
+	return rect, ok
 }
 
 func (r *nativeReader) overAnnotPopup(x, y float32) bool {
@@ -408,85 +427,220 @@ func (r *nativeReader) overAnnotPopup(x, y float32) bool {
 	return ok && x >= p.X && x < p.X+p.W && y >= p.Y && y < p.Y+p.H
 }
 
+func (r *nativeReader) cardShown(key string) bool {
+	if !r.sideOpen || r.sideTab != 2 {
+		return false
+	}
+	g, ok := r.groupFor(r.cardKey(key))
+	return ok && r.groupMatches(g)
+}
+
+func (r *nativeReader) popupTyping() bool {
+	if r.commentFocus && sidebarUI(r).popCommentEl.Valid() {
+		return true
+	}
+	return r.annotMenu.textKey != "" && r.annotMenu.textShown && !r.cardShown(r.annotMenu.textKey)
+}
+
+func (r *nativeReader) openAnnotPopup(key string) {
+	if r.menuHitKey != "" && r.cardKey(r.menuHitKey) == r.cardKey(key) {
+		key = r.menuHitKey
+	}
+	r.annotPopupKey = key
+}
+
+func (r *nativeReader) beginComment(key string) {
+	key = r.cardKey(key)
+	if key == "" {
+		return
+	}
+	if !r.annotSelected(key) || len(r.selectedKeys()) != 1 {
+		r.selectSingleAnnot(key)
+	}
+	st := sidebarUI(r)
+	st.popEditKey, st.popFocusKey = key, key
+	r.revealAnnotCard(key, true)
+	r.openAnnotPopup(key)
+}
+
+func (r *nativeReader) popupCommentArea(key, comment string) {
+	c := ui.Current()
+	st := sidebarUI(r)
+	draft := mirrorOf(r, &r.commentDraft)
+	if r.commentKey != key {
+		r.commentKey, r.commentDraft = key, comment
+	}
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	commit := func(text string) {
+		stop()
+		if r.commentKey != key {
+			return
+		}
+		r.commentDraft = text
+		r.commitComment()
+	}
+	area := ui.TextArea(draft).Lines(1, 6).Placeholder(tr("添加评论…"))
+	var autosave func()
+	autosave = func() {
+		if area.Composing() {
+			cancel = c.After(commentSaveDelay, autosave)
+			return
+		}
+		commit(draft.Peek())
+		r.changed()
+	}
+	area.OnChange(func() {
+		r.commentDraft = draft.Peek()
+		stop()
+		cancel = c.After(commentSaveDelay, autosave)
+	})
+	area.OnSubmit(func() {
+		commit(draft.Peek())
+		r.changed()
+	})
+	area.OnTextKey(func(k ui.TextKey) bool {
+		if k.Key != ui.KeyEscape {
+			return false
+		}
+		commit(k.Text())
+		st.popEditKey = ""
+		r.focusCanvas = true
+		r.wp3bBump()
+		return true
+	})
+	el := area.Element
+	el.OnFocus(func(on bool) {
+		r.commentFocus = on
+		if on {
+			st.popEditKey = key
+			return
+		}
+		commit(draft.Peek())
+		if st.popEditKey == key {
+			st.popEditKey = ""
+		}
+		r.wp3bBump()
+	})
+	if st.popFocusKey == key {
+		st.popFocusKey = ""
+		end := len([]rune(r.commentDraft))
+		el.AutoFocus()
+		c.Post(func() {
+			if el.Valid() {
+				el.Focus()
+				area.SetTextSelection(end, end)
+			}
+		})
+	}
+	st.popCommentEl = el
+	ui.OnCleanup(func() {
+		stop()
+		st.popCommentEl = ui.Element{}
+	})
+	el.Key("apop-comment-field").Style(s.Width(s.Fill), s.MinHeight(0), s.FontSize(13), s.LineHeight(1.46)).Label(tr("批注评论"))
+}
+
 func (r *nativeReader) annotPopup() {
 	sg := r.wp3bSigs()
 	type popKey struct {
-		key     string
-		kind    string
-		curHex  string
-		palette string
-		canEdit bool
-		hasText bool
+		key      string
+		hit      string
+		kind     string
+		curHex   string
+		palette  string
+		canEdit  bool
+		hasText  bool
+		textEdit bool
+		comment  int
+		note     string
 	}
 	ui.DynamicOn(func() popKey {
 		sg.rev.Get()
-		a, _, ok := r.annotPopupTarget()
+		hit, _, ok := r.annotPopupTarget()
+		if !ok {
+			return popKey{}
+		}
+		a, ok := r.annotationByKey(r.cardKey(hit.Key))
 		if !ok {
 			return popKey{}
 		}
 		palette := r.annotColors()
-		return popKey{
+		pk := popKey{
 			key:     a.Key,
-			kind:    a.Type,
+			hit:     hit.Key,
+			kind:    hit.Type,
 			curHex:  annotColorHexOf(palette, a.Color),
 			palette: fmt.Sprint(palette),
 			canEdit: r.editable(a),
-			hasText: a.Text != "",
+			hasText: hit.Text != "",
 		}
+		switch {
+		case r.annotMenu.textKey == a.Key && !r.cardShown(a.Key):
+			pk.textEdit = true
+		case pk.canEdit && (a.Comment == "" || sidebarUI(r).popEditKey == a.Key):
+			pk.comment = popCommentEdit
+		case a.Comment != "":
+			pk.comment, pk.note = popCommentShow, a.Comment
+		}
+		return pk
 	}, func(pk popKey) {
 		if pk.key == "" {
 			return
 		}
 		key := pk.key
+		st := sidebarUI(r)
+		markup := pk.kind == nreader.TypeHighlight || pk.kind == nreader.TypeUnderline
 		pop := ui.Column().Label(tr("批注快捷操作")).Style(
 			s.Position(s.Absolute),
 			s.Dynamic(func() s.Attr {
 				sg.rev.Get()
-				rect, ok := r.annotPopupRect()
+				rect, above, ok := r.annotPopupPlace()
 				if !ok {
 					return s.Attr{}
+				}
+				if above {
+					return s.Of(s.Left(rect.X), s.Bottom(r.viewH-rect.Y-rect.H))
 				}
 				return s.Of(s.Left(rect.X), s.Top(rect.Y))
 			}),
 			s.Radius(10), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: popupShadowCol}),
+			s.MinWidth(annotPopupDefaultW),
 		)
 		pop.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
-			st := sidebarUI(r)
 			st.annotPopupW, st.annotPopupH = bounds.W, bounds.H
 		})
 		pop.Children(func() {
 			ui.Row().Style(s.Padding(5, 6), s.Gap(2), s.Align(s.Center)).Children(func() {
-				if pk.kind == nreader.TypeHighlight {
+				convert := func(kind string) {
+					for _, k := range r.cardMemberKeys(key) {
+						r.convertAnnotation(k, kind)
+					}
+					r.wp3bBump()
+				}
+				switch {
+				case !markup:
+				case pk.kind == nreader.TypeHighlight:
 					popupTextBtn("apop-to-underline", tr("转为下划线"), false, !pk.canEdit, func(ic s.Color) {
 						ui.Icon(icons.Get("underline")).Style(s.FontSize(13), s.TextColor(ic))
-					}, func() {
-						r.convertAnnotation(key, nreader.TypeUnderline)
-						r.wp3bBump()
-					})
-				} else {
+					}, func() { convert(nreader.TypeUnderline) })
+				default:
 					popupTextBtn("apop-to-highlight", tr("转为高亮"), false, !pk.canEdit, func(ic s.Color) {
 						ui.Icon(icons.Get("highlighter")).Style(s.FontSize(13), s.TextColor(ic))
-					}, func() {
-						r.convertAnnotation(key, nreader.TypeHighlight)
-						r.wp3bBump()
-					})
+					}, func() { convert(nreader.TypeHighlight) })
 				}
-				popupTextBtn("apop-comment", tr("评论"), false, !pk.canEdit, func(ic s.Color) {
-					ui.Icon(iconCommentPlus).Style(s.FontSize(13), s.TextColor(ic))
-				}, func() {
-					r.sideOpen = true
-					r.sideTab = 2
-					sidebarUI(r).commentFocusKey = key
-					r.annotPopupKey = ""
-					r.wp3bBump()
-				})
 				if pk.hasText {
 					popupTextBtn("apop-copy", tr("复制"), false, false, func(ic s.Color) {
 						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
-						if a, ok := r.annotationByKey(key); ok {
+						if a, ok := r.annotationByKey(pk.hit); ok {
 							r.clipboard(a.Text)
 							r.status = trf("已复制 %d 字", len([]rune(a.Text)))
 						}
@@ -494,7 +648,9 @@ func (r *nativeReader) annotPopup() {
 						r.wp3bBump()
 					})
 				}
-				ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+				if markup || pk.hasText {
+					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+				}
 				fg := s.Palette.Danger
 				var look s.Attr
 				if pk.canEdit {
@@ -507,7 +663,7 @@ func (r *nativeReader) annotPopup() {
 				if pk.canEdit {
 					del.OnClick(func() {
 						r.annotPopupKey = ""
-						r.deleteAnnotation(key)
+						r.deleteSelectedAnnotations()
 						r.wp3bBump()
 					})
 				}
@@ -549,6 +705,38 @@ func (r *nativeReader) annotPopup() {
 					})
 				}
 			})
+			switch {
+			case pk.textEdit:
+				ui.Divider()
+				ui.Column().Style(s.Padding(6, 8), s.Width(annotPopupDefaultW)).Children(func() { r.annotTextEditor() })
+			case pk.comment == popCommentEdit:
+				ui.Divider()
+				ui.Row().Style(s.Padding(6, 8), s.Width(annotPopupDefaultW)).Children(func() {
+					a, _ := r.annotationByKey(key)
+					r.popupCommentArea(key, a.Comment)
+				})
+			case pk.comment == popCommentShow:
+				ui.Divider()
+				draft := mirrorOf(r, &r.commentDraft)
+				note := ui.ButtonBase().Key("apop-comment-note").Label(tr("批注评论")).Disabled(!pk.canEdit).
+					Style(s.Margin(4), s.Padding(4, 6), s.Gap(5), s.Radius(6), s.Align(s.Start), s.Width(annotPopupDefaultW-8))
+				if pk.canEdit {
+					note.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
+					note.OnClick(func() {
+						st.popEditKey, st.popFocusKey = key, key
+						r.wp3bBump()
+					})
+				}
+				note.Children(func() {
+					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+					ui.Text(func() string {
+						if d := draft.Get(); r.commentFocus && r.commentKey == key {
+							return clipText(d, 320)
+						}
+						return clipText(pk.note, 320)
+					}).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(marginStyle.Mark), s.Grow(1))
+				})
+			}
 		})
 	})
 }

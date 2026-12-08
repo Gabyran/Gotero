@@ -2533,5 +2533,7 @@
   "擦除图片区域": "Erase Image Areas",
   "批注快捷操作": "Annotation Quick Actions",
   "转为下划线": "Convert to Underline",
-  "转为高亮": "Convert to Highlight"
+  "转为高亮": "Convert to Highlight",
+  "这条批注被侧栏的筛选条件挡住了": "The sidebar filter is hiding this annotation",
+  "编辑评论…": "Edit comment…"
 }

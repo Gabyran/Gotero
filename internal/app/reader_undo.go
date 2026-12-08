@@ -175,5 +175,5 @@ func (r *nativeReader) putAnnotation(a nreader.Annotation) {
 		return
 	}
 	r.annots = append(r.annots, a)
-	r.active = a.Key
+	r.selectSingleAnnot(a.Key)
 }

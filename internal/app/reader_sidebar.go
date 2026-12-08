@@ -17,16 +17,20 @@ import (
 var iconListFilter = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>`))
 
 type readerSidebarUIState struct {
-	filterOpen      bool
-	commentFocusKey string
-	tagFocusKey     string
-	popupW          float32
-	popupH          float32
-	annotPopupW     float32
-	annotPopupH     float32
-	commentEl       ui.Element
-	tagEl           ui.Element
-	annotScroll     ui.Element
+	filterOpen   bool
+	popEditKey   string
+	popFocusKey  string
+	tagFocusKey  string
+	popupW       float32
+	popupH       float32
+	annotPopupW  float32
+	annotPopupH  float32
+	commentEl    ui.Element
+	popCommentEl ui.Element
+	tagEl        ui.Element
+	annotScroll  ui.Element
+	revealKey    string
+	cards        map[string]ui.Element
 }
 
 var (
@@ -256,6 +260,7 @@ func (r *nativeReader) annotRows() []annotCardRow {
 	r.ensureGroups()
 	r.pruneAnnotSel()
 	palette := r.annotColors()
+	selected := r.selectedMembers()
 	rows := make([]annotCardRow, 0, len(r.groups))
 	var images []nreader.Annotation
 	for _, g := range r.groups {
@@ -266,7 +271,7 @@ func (r *nativeReader) annotRows() []annotCardRow {
 		row := annotCardRow{
 			key: a.Key, kind: a.Type, color: annotColorHexOf(palette, a.Color),
 			text: r.groupText(g), page: r.groupPageText(g), group: strings.Join(g.keys, "\x00"),
-			selected: r.annotSel.has(a.Key) || a.Key == r.active,
+			selected: selected[a.Key],
 			textEdit: r.annotMenu.textKey == a.Key, hasTags: len(a.Tags) > 0, external: a.External,
 		}
 		row.editable = row.selected && r.editable(a)
@@ -293,6 +298,9 @@ func (r *nativeReader) groupByKey(key string) annotGroup {
 }
 
 func (r *nativeReader) settleComment() {
+	if st := sidebarUI(r); st.popEditKey != "" && st.popEditKey != r.active {
+		st.popEditKey, st.popFocusKey = "", ""
+	}
 	if r.commentKey != "" && r.commentKey != r.active {
 		r.commentFocus = false
 		r.commitComment()
@@ -334,6 +342,19 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 	card := ui.Column().Key("annot-card-"+key).Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.When(row.selected, annotCardOn)).
 		Focusable().Label(tr("批注 ") + key)
 	card.PopoverMenu(func(m *ui.Menu) { r.annotCardMenu(m, cur()) })
+	if st.cards == nil {
+		st.cards = map[string]ui.Element{}
+	}
+	st.cards[key] = card
+	ui.OnCleanup(func() {
+		if st.cards[key] == card {
+			delete(st.cards, key)
+		}
+	})
+	if st.revealKey == key {
+		st.revealKey = ""
+		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 	card.Children(func() {
 		ui.Row().Style(s.Padding(8, 12, 4, 12), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get(annotIcon(row.kind))).Style(s.FontSize(13), s.TextColor(col))
@@ -365,37 +386,8 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 			}
 			switch {
 			case row.editable:
-				if r.commentKey != key {
-					r.commentKey, r.commentDraft = key, cur().Comment
-				}
-				draft := mirrorOf(r, &r.commentDraft)
-				field := ui.TextInput(draft).Placeholder(tr("添加评论…"))
-				field.OnChange(func() { r.commentDraft = draft.Peek() })
-				field.OnSubmit(func() {
-					r.commentDraft = draft.Peek()
-					r.commitComment()
-					r.changed()
-				})
-				el := field.Key("annot-comment-" + key).Style(s.Grow(1)).Label(tr("批注评论"))
-				el.OnFocus(func(on bool) {
-					r.commentFocus = on
-					if !on && r.commentKey == key {
-						r.commentDraft = draft.Peek()
-						r.commitComment()
-						r.changed()
-					}
-				})
-				if st.commentFocusKey == key {
-					st.commentFocusKey = ""
-					el.AutoFocus()
-					c.Post(func() {
-						if el.Valid() {
-							el.Focus()
-						}
-					})
-				}
-				st.commentEl = el
-				ui.OnCleanup(func() { st.commentEl = ui.Element{} })
+				el := r.commentField(key, cur().Comment, &st.commentEl)
+				el.Key("annot-comment-" + key).Style(s.Grow(1)).Label(tr("批注评论"))
 			case row.comment != "":
 				ui.Row().Style(s.Gap(5), s.Align(s.Start)).Children(func() {
 					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
@@ -602,6 +594,32 @@ func (r *nativeReader) addTag(key, tag string) {
 
 func (r *nativeReader) editable(a nreader.Annotation) bool {
 	return a.Key == r.active && !a.External && !r.opts.ReadOnly && r.opts.Store != nil
+}
+
+func (r *nativeReader) commentField(key, comment string, slot *ui.Element) ui.Element {
+	draft := mirrorOf(r, &r.commentDraft)
+	if r.commentKey != key {
+		r.commentKey, r.commentDraft = key, comment
+	}
+	field := ui.TextInput(draft).Placeholder(tr("添加评论…"))
+	field.OnChange(func() { r.commentDraft = draft.Peek() })
+	field.OnSubmit(func() {
+		r.commentDraft = draft.Peek()
+		r.commitComment()
+		r.changed()
+	})
+	el := field.Element
+	el.OnFocus(func(on bool) {
+		r.commentFocus = on
+		if !on && r.commentKey == key {
+			r.commentDraft = draft.Peek()
+			r.commitComment()
+			r.changed()
+		}
+	})
+	*slot = el
+	ui.OnCleanup(func() { *slot = ui.Element{} })
+	return el
 }
 
 func (r *nativeReader) commitComment() {
