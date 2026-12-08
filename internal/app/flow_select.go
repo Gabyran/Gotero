@@ -1,12 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/flowdoc"
+	"gotero/internal/icons"
 )
 
 type flowSelPart struct {
@@ -289,34 +291,78 @@ const (
 	flowBarH = 34
 )
 
-func (r *flowReader) selectionBarRect() (ui.Rect, bool) {
+type flowBarKey struct {
+	hasSel     bool
+	selSig     string
+	targetKey  string
+	targetType string
+	curHex     string
+	palette    string
+	editable   bool
+	trEnabled  bool
+	hasApp     bool
+	comment    int
+	note       string
+}
+
+func (r *flowReader) selectionBarPlace(winH float32) (bar ui.Rect, anchorY float32, above, ok bool) {
 	if r.encrypted || r.tool != 0 || r.selDrag {
-		return ui.Rect{}, false
+		return ui.Rect{}, 0, false, false
 	}
 	parts := r.selectionParts()
 	if len(parts) == 0 && r.active == "" {
-		return ui.Rect{}, false
+		return ui.Rect{}, 0, false, false
 	}
 	rect, ok := r.selectionAnchor()
 	if !ok {
-		return ui.Rect{}, false
+		return ui.Rect{}, 0, false, false
 	}
 	bw := r.selBarW
 	if bw <= 0 {
 		bw = flowBarW
+	}
+	bh := r.selBarH
+	if bh <= 0 || len(parts) > 0 {
+		bh = flowBarH
+	}
+	room := bh
+	if len(parts) == 0 && r.active != "" {
+		if a, ok := r.annotByKey(r.active); ok && r.editable(a) {
+			room = max(bh, annotPopupRoomH)
+		}
 	}
 	x := rect.X + rect.W/2 - bw/2
 	if r.listRect.W > 0 {
 		x = flowClampF(x, r.listRect.X+8, max(r.listRect.X+8, r.listRect.X+r.listRect.W-8-bw))
 	}
 	y := rect.Y + rect.H + 8
-	if r.listRect.H > 0 && y+flowBarH > r.listRect.Y+r.listRect.H-6 {
-		y = max(r.listRect.Y+4, rect.Y-flowBarH-8)
+	viewTop := float32(4)
+	viewBot := winH - 6
+	if r.listRect.H > 0 {
+		viewTop = r.listRect.Y + 4
+		viewBot = r.listRect.Y + r.listRect.H - 6
 	}
-	return ui.Rect{X: x, Y: y, W: bw, H: flowBarH}, true
+	if len(parts) > 0 {
+		if r.listRect.H > 0 && y+flowBarH > viewBot {
+			y = max(viewTop, rect.Y-flowBarH-8)
+		}
+		return ui.Rect{X: x, Y: y, W: bw, H: flowBarH}, rect.Y, false, true
+	}
+	if viewBot > viewTop && y+room > viewBot && rect.Y-viewTop-8 > viewBot-y {
+		top := max(viewTop, rect.Y-bh-8)
+		return ui.Rect{X: x, Y: top, W: bw, H: bh}, rect.Y, rect.Y-bh-8 >= viewTop, true
+	}
+	return ui.Rect{X: x, Y: y, W: bw, H: bh}, rect.Y, false, true
+}
+
+func (r *flowReader) selectionBarRect() (ui.Rect, bool) {
+	b, _, _, ok := r.selectionBarPlace(0)
+	return b, ok
 }
 
 func (r *flowReader) selectionBar() {
+	c := ui.Current()
+	winSize := c.Size()
 	sg := r.sig()
 	ui.Show(func() bool {
 		sg.selRev.Get()
@@ -325,48 +371,130 @@ func (r *flowReader) selectionBar() {
 		sg.layoutRev.Get()
 		sg.docRev.Get()
 		sg.annotsRev.Get()
+		r.scrollState().Y()
 		r.trAutoTick()
-		_, ok := r.selectionBarRect()
+		_, _, _, ok := r.selectionBarPlace(winSize.Get().Height)
 		return ok
 	}, func() {
 		ui.Overlay(func() {
-			panel := ui.Row().Style(
+			panel := ui.Column().Style(
 				s.Position(s.Absolute),
-				s.Left(func() s.Length {
+				s.Dynamic(func() s.Attr {
 					sg.selRev.Get()
 					sg.active.Get()
 					sg.layoutRev.Get()
 					sg.docRev.Get()
-					b, _ := r.selectionBarRect()
-					return s.Px(b.X)
+					r.scrollState().Y()
+					winH := winSize.Get().Height
+					b, anchorY, above, ok := r.selectionBarPlace(winH)
+					if !ok {
+						return s.Attr{}
+					}
+					if above {
+						return s.Of(s.Left(b.X), s.Bottom(winH-(anchorY-8)))
+					}
+					return s.Of(s.Left(b.X), s.Top(b.Y))
 				}),
-				s.Top(func() s.Length {
-					sg.selRev.Get()
-					sg.active.Get()
-					sg.layoutRev.Get()
-					sg.docRev.Get()
-					b, _ := r.selectionBarRect()
-					return s.Px(b.Y)
-				}),
-				s.Height(flowBarH), s.Padding(0, 6), s.Gap(4), s.Align(s.Center),
 				s.Radius(8), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.16)}),
 			)
 			panel.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
-				if bounds.W > 0 && absF(bounds.W-r.selBarW) > 0.5 {
+				if (bounds.W > 0 && absF(bounds.W-r.selBarW) > 0.5) || (bounds.H > 0 && absF(bounds.H-r.selBarH) > 0.5) {
 					r.selBarW = bounds.W
+					r.selBarH = bounds.H
 					r.postUI(func() { bumpRev(sg.selRev) })
 				}
 			})
 			panel.Children(func() {
-				ui.Dynamic(func() {
+				keyFn := func() flowBarKey {
 					sg.selRev.Get()
 					sg.active.Get()
 					sg.pen.Get()
 					sg.annotsRev.Get()
 					parts := r.selectionParts()
-					r.overlayActions(parts)
+					palette := r.annotColors()
+					if len(parts) > 0 {
+						return flowBarKey{
+							hasSel:    true,
+							selSig:    r.selectionSignature(),
+							curHex:    annotColorHexOf(palette, r.pen),
+							palette:   fmt.Sprint(palette),
+							trEnabled: r.trEnabled(),
+							hasApp:    r.opts.App != nil,
+						}
+					}
+					if r.active == "" {
+						return flowBarKey{}
+					}
+					a, ok := r.annotByKey(r.active)
+					if !ok {
+						return flowBarKey{}
+					}
+					pk := flowBarKey{
+						targetKey:  a.Key,
+						targetType: a.Type,
+						curHex:     annotColorHexOf(palette, a.Color),
+						palette:    fmt.Sprint(palette),
+						editable:   r.editable(a),
+					}
+					switch {
+					case pk.editable && (a.Comment == "" || r.popEditKey == a.Key):
+						pk.comment = popCommentEdit
+					case a.Comment != "":
+						pk.comment = popCommentShow
+						pk.note = a.Comment
+					}
+					return pk
+				}
+				ui.DynamicOn(keyFn, func(pk flowBarKey) {
+					if pk.hasSel {
+						ui.Row().Style(s.Height(flowBarH-2), s.Padding(0, 6), s.Gap(4), s.Align(s.Center)).Children(func() {
+							r.overlaySelectionActions(r.selectionParts())
+						})
+						return
+					}
+					if pk.targetKey == "" {
+						return
+					}
+					var colStyle s.Attr
+					if pk.comment != popCommentNone {
+						colStyle = s.MinWidth(flowBarW)
+					}
+					ui.Column().Style(colStyle).Children(func() {
+						ui.Row().Style(s.Height(flowBarH-2), s.Padding(0, 6), s.Gap(4), s.Align(s.Center)).Children(func() {
+							r.overlayAnnotActions(pk)
+						})
+						switch pk.comment {
+						case popCommentEdit:
+							ui.Divider()
+							ui.Row().Style(s.Padding(6, 8), s.Width(flowBarW)).Children(func() {
+								a, _ := r.annotByKey(pk.targetKey)
+								r.popupCommentArea(pk.targetKey, a.Comment)
+							})
+						case popCommentShow:
+							ui.Divider()
+							draft := sg.commentDraft
+							note := ui.ButtonBase().Key("flow-apop-comment-note").Label(tr("批注评论")).Disabled(!pk.editable).
+								Style(s.Margin(4), s.Padding(4, 6), s.Gap(5), s.Radius(6), s.Align(s.Start), s.Width(flowBarW-8))
+							if pk.editable {
+								note.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
+								note.OnClick(func() {
+									r.popEditKey, r.popFocusKey = pk.targetKey, pk.targetKey
+									bumpRev(sg.selRev)
+								})
+							}
+							note.Children(func() {
+								ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+								ui.Text(func() string {
+									if d := draft.Get(); r.commentFocus && r.commentKey == pk.targetKey {
+										return flowClipText(d, 320)
+									}
+									return flowClipText(pk.note, 320)
+								}).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(marginStyle.Mark), s.Grow(1))
+							})
+						}
+					})
 				})
 			})
 		})
@@ -380,48 +508,133 @@ func absF(v float32) float32 {
 	return v
 }
 
-func (r *flowReader) overlayActions(parts []flowSelPart) {
-	var target *flowAnnot
-	if len(parts) == 0 && r.active != "" {
-		target, _ = r.annotByKey(r.active)
+func (r *flowReader) popupCommentArea(key, comment string) {
+	c := ui.Current()
+	sg := r.sig()
+	draft := sg.commentDraft
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
 	}
-	cur := r.pen
-	if target != nil {
-		cur = target.Color
+	commit := func(text string) {
+		stop()
+		if r.commentKey != key {
+			return
+		}
+		r.commentDraft = text
+		r.commitComment()
 	}
-	annotColorDots(r.annotColors(), cur, 16, tr("标记颜色"), true, r.opts.EditColors, func(hex string) {
-		r.applyColor(hex, parts, target)
+	area := ui.TextArea(draft).Lines(1, 6).Placeholder(tr("添加评论…"))
+	var autosave func()
+	autosave = func() {
+		if r.closed {
+			return
+		}
+		if area.Composing() {
+			cancel = c.After(commentSaveDelay, autosave)
+			return
+		}
+		commit(draft.Peek())
+	}
+	area.OnChange(func() {
+		r.commentDraft = draft.Peek()
+		stop()
+		cancel = c.After(commentSaveDelay, autosave)
+	})
+	area.OnSubmit(func() {
+		commit(draft.Peek())
+	})
+	area.OnTextKey(func(k ui.TextKey) bool {
+		if k.Key != ui.KeyEscape {
+			return false
+		}
+		commit(k.Text())
+		r.popEditKey = ""
+		r.wantBodyFocus()
+		bumpRev(sg.selRev)
+		return true
+	})
+	el := area.Element
+	el.OnFocus(func(on bool) {
+		r.popCommentFocus = on
+		r.commentFocus = r.popCommentFocus || r.cardCommentFocus
+		if on {
+			r.popEditKey = key
+			return
+		}
+		commit(draft.Peek())
+		if r.popEditKey == key {
+			r.popEditKey = ""
+		}
+		bumpRev(sg.selRev)
+	})
+	if r.popFocusKey == key {
+		r.popFocusKey = ""
+		end := len([]rune(draft.Peek()))
+		el.AutoFocus()
+		c.Post(func() {
+			if el.Valid() {
+				el.Focus()
+				area.SetTextSelection(end, end)
+			}
+		})
+	}
+	r.popCommentEl = el
+	ui.OnCleanup(func() {
+		stop()
+		if r.popCommentEl == el {
+			r.popCommentEl = ui.Element{}
+		}
+	})
+	el.Key("flow-apop-comment-field").Style(s.Width(s.Fill), s.MinHeight(0), s.FontSize(13), s.LineHeight(1.46)).Label(tr("批注评论"))
+}
+
+func (r *flowReader) overlaySelectionActions(parts []flowSelPart) {
+	annotColorDots(r.annotColors(), r.pen, 16, tr("标记颜色"), true, r.opts.EditColors, func(hex string) {
+		r.applyColor(hex, parts, nil)
 	})
 	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 3))
-	if len(parts) > 0 {
-		flowIconButton("underline", tr("下划线")).OnClick(func() {
-			r.createAnnotation("underline", r.pen, parts, false)
-		})
-		barTextButton(tr("加笔记")).OnClick(func() {
-			r.createAnnotation("highlight", r.pen, parts, true)
-		})
-		barTextButton(tr("复制")).OnClick(func() {
-			r.copySelection()
-		})
-		if r.trEnabled() {
-			trButton().OnClick(r.translateSelection)
-		}
-		if r.opts.App != nil {
-			barTextButton(tr("加入生词本")).OnClick(r.addToVocab)
-		}
+	flowIconButton("underline", tr("下划线")).OnClick(func() {
+		r.createAnnotation("underline", r.pen, parts, false)
+	})
+	barTextButton(tr("加笔记")).OnClick(func() {
+		r.createAnnotation("highlight", r.pen, parts, true)
+	})
+	barTextButton(tr("复制")).OnClick(func() {
+		r.copySelection()
+	})
+	if r.trEnabled() {
+		trButton().OnClick(r.translateSelection)
+	}
+	if r.opts.App != nil {
+		barTextButton(tr("加入生词本")).OnClick(r.addToVocab)
+	}
+}
+
+func (r *flowReader) overlayAnnotActions(pk flowBarKey) {
+	target, ok := r.annotByKey(pk.targetKey)
+	if !ok {
 		return
 	}
-	if target == nil {
-		return
+	edit := r.opts.EditColors
+	if !pk.editable {
+		edit = nil
 	}
-	flowIconButton("notebook-pen", tr("评论")).OnClick(func() {
-		r.beginComment(target.Key)
-		r.setSideOpen(true)
-		r.setSideTab(1)
+	annotColorDots(r.annotColors(), target.Color, 16, tr("标记颜色"), true, edit, func(hex string) {
+		if pk.editable {
+			r.applyColor(hex, nil, target)
+		}
 	})
-	barTextButton(tr("删除")).OnClick(func() {
-		r.askDelete(target.Key)
-	})
+	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 3))
+	del := barTextButton(tr("删除")).Disabled(!pk.editable)
+	if pk.editable {
+		del.OnClick(func() {
+			r.askDelete(target.Key)
+		})
+	}
 }
 
 func (r *flowReader) applyColor(col string, parts []flowSelPart, target *flowAnnot) {
@@ -610,8 +823,6 @@ func (r *flowReader) bodyContextMenu(m *ui.Menu) {
 		r.annotColorMenu(m, []*flowAnnot{a})
 		m.Item(tr("加/改评论")).OnClick(func() {
 			r.beginComment(a.Key)
-			r.setSideOpen(true)
-			r.setSideTab(1)
 		})
 		m.Item(tr("删除批注")).OnClick(func() {
 			r.askDelete(a.Key)
@@ -827,11 +1038,9 @@ func (r *flowReader) onBodyPressDone(winX, winY float32) {
 	if key, ok := r.paraAtWindow(winX, winY); ok {
 		if caret, ok2 := r.caretAtWindow(key, winX, winY); ok2 {
 			if a := r.annotAtCaret(key.Block, caret); a != nil {
-				r.annotScrollTo = a.Key
+				r.revealAnnotCard(a.Key)
 				r.setActive(a.Key)
 				r.clearFlowAnnotSel()
-				r.setSideOpen(true)
-				r.setSideTab(1)
 				r.wantBodyFocus()
 			}
 		}

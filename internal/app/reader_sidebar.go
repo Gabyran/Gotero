@@ -387,7 +387,7 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 			switch {
 			case row.editable:
 				el := r.commentField(key, cur().Comment, &st.commentEl)
-				el.Key("annot-comment-" + key).Style(s.Grow(1)).Label(tr("批注评论"))
+				el.Key("annot-comment-"+key).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Label(tr("批注评论"))
 			case row.comment != "":
 				ui.Row().Style(s.Gap(5), s.Align(s.Start)).Children(func() {
 					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
@@ -597,29 +597,8 @@ func (r *nativeReader) editable(a nreader.Annotation) bool {
 }
 
 func (r *nativeReader) commentField(key, comment string, slot *ui.Element) ui.Element {
-	draft := mirrorOf(r, &r.commentDraft)
-	if r.commentKey != key {
-		r.commentKey, r.commentDraft = key, comment
-	}
-	field := ui.TextInput(draft).Placeholder(tr("添加评论…"))
-	field.OnChange(func() { r.commentDraft = draft.Peek() })
-	field.OnSubmit(func() {
-		r.commentDraft = draft.Peek()
-		r.commitComment()
-		r.changed()
-	})
-	el := field.Element
-	el.OnFocus(func(on bool) {
-		r.commentFocus = on
-		if !on && r.commentKey == key {
-			r.commentDraft = draft.Peek()
-			r.commitComment()
-			r.changed()
-		}
-	})
-	*slot = el
-	ui.OnCleanup(func() { *slot = ui.Element{} })
-	return el
+	area, _ := r.commentArea(key, comment, slot, nil)
+	return area.Element
 }
 
 func (r *nativeReader) commitComment() {

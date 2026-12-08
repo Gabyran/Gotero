@@ -467,8 +467,7 @@ func (r *flowReader) createAnnotation(kind, color string, parts []flowSelPart, w
 	r.marksDirty = true
 	r.ensureMarks()
 	r.annotRecord(prev)
-	r.setSideOpen(true)
-	r.setSideTab(1)
+	r.revealAnnotCard(a.Key)
 	if withComment {
 		r.beginComment(a.Key)
 	} else {
@@ -666,8 +665,18 @@ func (r *flowReader) deleteAnnots(keys []string) int {
 		}
 		if r.commentKey == key {
 			r.commentKey = ""
+			r.commentDraft = ""
 			r.commentFocus = false
+			r.popCommentFocus = false
+			r.cardCommentFocus = false
 			r.sig().commentKey.Set("")
+			r.sig().commentDraft.Set("")
+		}
+		if r.popEditKey == key {
+			r.popEditKey = ""
+		}
+		if r.popFocusKey == key {
+			r.popFocusKey = ""
 		}
 		r.marksDirty = true
 		r.ensureMarks()
@@ -831,9 +840,26 @@ func (r *flowReader) applyAnnotState(key string, want *flowAnnot) bool {
 	} else {
 		r.annots = append(r.annots, *a)
 	}
+	if r.commentKey == key {
+		r.commentDraft = a.Comment
+		if r.sigs != nil {
+			r.sigs.commentDraft.Set(a.Comment)
+		}
+	}
 	r.setActive(a.Key)
 	r.marksDirty = true
 	return true
+}
+
+func (r *flowReader) revealAnnotCard(key string) {
+	if !r.sideOpen || key == "" {
+		return
+	}
+	r.annotScrollTo = key
+	r.setSideTab(1)
+	if el, ok := r.cardEls[key]; ok && el.Valid() {
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 }
 
 func (r *flowReader) beginComment(key string) {
@@ -841,13 +867,36 @@ func (r *flowReader) beginComment(key string) {
 	if !ok {
 		return
 	}
+	if r.active != key {
+		r.setActive(key)
+	}
+	r.resolveAnnot(a)
+	sg := r.sig()
 	r.commentKey = key
 	r.commentDraft = a.Comment
-	r.commentWant = true
-	sg := r.sig()
 	sg.commentKey.Set(key)
 	sg.commentDraft.Set(a.Comment)
-	bumpRev(sg.annotsRev)
+	r.revealAnnotCard(key)
+	if a.ok && a.chapter == r.cur {
+		r.popEditKey, r.popFocusKey = key, key
+		if r.popCommentEl.Valid() {
+			r.popFocusKey = ""
+			r.popCommentEl.Focus()
+			r.postUI(func() {
+				if r.popCommentEl.Valid() && r.active == key {
+					r.popCommentEl.Focus()
+				}
+			})
+		}
+		bumpRev(sg.selRev)
+	} else {
+		r.commentWant = true
+		if r.cardCommentEl.Valid() {
+			r.commentWant = false
+			r.cardCommentEl.Focus()
+		}
+		bumpRev(sg.annotsRev)
+	}
 }
 
 func (r *flowReader) commitComment() {
@@ -855,15 +904,15 @@ func (r *flowReader) commitComment() {
 	if key == "" {
 		return
 	}
-	r.commentFocus = false
 	draft := r.commentDraft
-	if sg := r.sig(); sg.commentDraft.Peek() != "" || r.commentDraft == "" {
-		draft = sg.commentDraft.Peek()
+	if r.sigs != nil && r.sigs.commentKey.Peek() == key {
+		draft = r.sigs.commentDraft.Peek()
 	}
 	r.setAnnotComment(key, draft)
-	r.commentKey = ""
-	r.commentDraft = ""
-	sg := r.sig()
-	sg.commentKey.Set("")
-	sg.commentDraft.Set("")
+	if a, ok := r.annotByKey(key); ok {
+		r.commentDraft = a.Comment
+		if r.sigs != nil && r.sigs.commentKey.Peek() == key {
+			r.sigs.commentDraft.Set(a.Comment)
+		}
+	}
 }

@@ -974,6 +974,9 @@ func (r *flowReader) blockRowInner(ch *flowChapter, i int) {
 	})
 	r.renderBlock(row, ch, i, b)
 	if el, ok := r.frameParas[flowParaKey{Block: i}]; ok {
+		el.OnMenuPress(func(at ui.Point) {
+			r.pointerX, r.pointerY, r.pointerIn = at.X-r.listRect.X, at.Y-r.listRect.Y, true
+		})
 		el.ContextMenu(func(m *ui.Menu) { r.bodyContextMenu(m) })
 	}
 }
@@ -1362,6 +1365,9 @@ func (r *flowReader) tableRow(row ui.Element, ch *flowChapter, i int, b flowdoc.
 					}
 					el := r.textElementRTL(align, r.lineHeight(), false, func() ([]flowPiece, []flowObject) {
 						return r.tableCellPieces(i, j, b, r.pageForeground(), scale), nil
+					})
+					el.OnMenuPress(func(at ui.Point) {
+						r.pointerX, r.pointerY, r.pointerIn = at.X-r.listRect.X, at.Y-r.listRect.Y, true
 					})
 					el.ContextMenu(func(m *ui.Menu) { r.bodyContextMenu(m) })
 					id := el.ID()

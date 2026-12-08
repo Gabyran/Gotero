@@ -479,7 +479,7 @@ func TestNativeReaderEditsCommentAndTagsInCard(t *testing.T) {
 	settle(tt, 2)
 	tt.Type(" 补一句")
 	settle(tt, 2)
-	tt.Key(0, ui.KeyEnter)
+	tt.Key(ui.Cmd, ui.KeyEnter)
 	settle(tt, 3)
 	list, err := st.Annotations(context.Background(), "ATT00001")
 	if err != nil {

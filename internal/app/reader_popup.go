@@ -479,9 +479,8 @@ func (r *nativeReader) beginComment(key string) {
 	r.openAnnotPopup(key)
 }
 
-func (r *nativeReader) popupCommentArea(key, comment string) {
+func (r *nativeReader) commentArea(key, comment string, slot *ui.Element, onFocus func(on bool, commit func(string))) (*ui.TextAreaElement, func(string)) {
 	c := ui.Current()
-	st := sidebarUI(r)
 	draft := mirrorOf(r, &r.commentDraft)
 	if r.commentKey != key {
 		r.commentKey, r.commentDraft = key, comment
@@ -520,6 +519,41 @@ func (r *nativeReader) popupCommentArea(key, comment string) {
 		commit(draft.Peek())
 		r.changed()
 	})
+	el := area.Element
+	el.OnFocus(func(on bool) {
+		r.commentFocus = on
+		if onFocus != nil {
+			onFocus(on, commit)
+			return
+		}
+		if !on && r.commentKey == key {
+			commit(draft.Peek())
+			r.changed()
+		}
+	})
+	*slot = el
+	ui.OnCleanup(func() {
+		stop()
+		*slot = ui.Element{}
+	})
+	return area, commit
+}
+
+func (r *nativeReader) popupCommentArea(key, comment string) {
+	c := ui.Current()
+	st := sidebarUI(r)
+	draft := mirrorOf(r, &r.commentDraft)
+	area, commit := r.commentArea(key, comment, &st.popCommentEl, func(on bool, commit func(string)) {
+		if on {
+			st.popEditKey = key
+			return
+		}
+		commit(draft.Peek())
+		if st.popEditKey == key {
+			st.popEditKey = ""
+		}
+		r.wp3bBump()
+	})
 	area.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEscape {
 			return false
@@ -531,18 +565,6 @@ func (r *nativeReader) popupCommentArea(key, comment string) {
 		return true
 	})
 	el := area.Element
-	el.OnFocus(func(on bool) {
-		r.commentFocus = on
-		if on {
-			st.popEditKey = key
-			return
-		}
-		commit(draft.Peek())
-		if st.popEditKey == key {
-			st.popEditKey = ""
-		}
-		r.wp3bBump()
-	})
 	if st.popFocusKey == key {
 		st.popFocusKey = ""
 		end := len([]rune(r.commentDraft))
@@ -554,11 +576,6 @@ func (r *nativeReader) popupCommentArea(key, comment string) {
 			}
 		})
 	}
-	st.popCommentEl = el
-	ui.OnCleanup(func() {
-		stop()
-		st.popCommentEl = ui.Element{}
-	})
 	el.Key("apop-comment-field").Style(s.Width(s.Fill), s.MinHeight(0), s.FontSize(13), s.LineHeight(1.46)).Label(tr("批注评论"))
 }
 
