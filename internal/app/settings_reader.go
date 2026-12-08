@@ -158,7 +158,7 @@ func (a *App) settingsReaderHandlerRows() {
 }
 
 func (a *App) settingsFileHandlerRow(label, pref string) {
-	labels := []string{tr("gotero 阅读器"), tr("系统默认")}
+	labels := []string{tr("Gotero 阅读器"), tr("系统默认")}
 	handler := 0
 	if a.fileHandlerIsSystem(pref) {
 		handler = 1

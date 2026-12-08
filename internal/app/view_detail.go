@@ -36,7 +36,7 @@ var wp2bSectionIcons = map[int]string{
 	secNotes:       "notebook-pen",
 	secLibColl:     "library-big",
 	secRelated:     "link",
-	secBacklinks:   "link",
+	secBacklinks:   "corner-down-right",
 	secTags:        "tag",
 	secAnnotations: "highlighter",
 }
@@ -184,8 +184,9 @@ func (a *App) detailPane() {
 		}
 		switch mk.kind {
 		case "empty":
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Background)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Background(s.Palette.Background)).Children(func() {
 				ui.Text(tr("未选择条目")).Style(s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("单击条目查看详情，双击打开阅读")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 		case "preview":
 			a.previewPane()

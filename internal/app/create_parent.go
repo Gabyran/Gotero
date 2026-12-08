@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -132,8 +131,8 @@ func (a *App) createParentDialog() {
 	})
 	marginModal(ps.open, func() {
 		ui.Column().Style(s.Width(460), s.Gap(10)).Children(func() {
-			ui.Text("创建上级条目").Style(s.FontWeight(s.Bold))
-			ui.Text("输入一个 DOI, ISBN, PMID, arXiv ID, 或 ADS Bibcode 来识别这个文件：").
+			ui.Text(tr("创建上级条目")).Style(s.FontWeight(s.Bold))
+			ui.Text(tr("输入一个 DOI, ISBN, PMID, arXiv ID, 或 ADS Bibcode 来识别这个文件：")).
 				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			ui.TextInput(ps.text).
 				OnChange(func() { d.text = ps.text.Peek() }).
@@ -142,7 +141,7 @@ func (a *App) createParentDialog() {
 						a.createParentByID(ps.text.Peek())
 					}
 				}).
-				AutoFocus().Label("标识符").Disabled(ps.busy).Style(s.Grow(1))
+				AutoFocus().Label(tr("标识符")).Disabled(ps.busy).Style(s.Grow(1))
 			ui.Text(func() string {
 				msg := ps.msg.Get()
 				if msg == "" {
@@ -151,12 +150,12 @@ func (a *App) createParentDialog() {
 				return msg
 			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				ui.Button("手动录入").Disabled(ps.busy).OnClick(a.createParentManual)
-				ui.Button("取消").OnClick(func() {
+				ui.Button(tr("手动录入")).Disabled(ps.busy).OnClick(a.createParentManual)
+				ui.Button(tr("取消")).OnClick(func() {
 					d.open = false
 					ps.open.Set(false)
 				})
-				ui.PrimaryButton("创建上级条目").Label("确定").
+				ui.PrimaryButton(tr("创建上级条目")).Label(tr("确定")).
 					Disabled(func() bool { return ps.busy.Get() || strings.TrimSpace(ps.text.Get()) == "" }).
 					OnClick(func() { a.createParentByID(ps.text.Peek()) })
 			})
@@ -171,12 +170,12 @@ func (a *App) createParentByID(text string) {
 	}
 	ident := strings.TrimSpace(text)
 	if ident == "" {
-		d.msg = "先填一个标识符"
+		d.msg = tr("先填一个标识符")
 		d.sig().msg.Set(d.msg)
 		return
 	}
 	id := d.id
-	d.busy, d.msg = true, "查询中…"
+	d.busy, d.msg = true, tr("查询中…")
 	d.syncSignals()
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -203,7 +202,7 @@ func (a *App) createParentManual() {
 		return
 	}
 	id := d.id
-	d.busy, d.msg = true, "创建中…"
+	d.busy, d.msg = true, tr("创建中…")
 	d.syncSignals()
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -211,7 +210,7 @@ func (a *App) createParentManual() {
 		it, ok := a.createParentTarget(id)
 		if !ok {
 			a.onUI(func() {
-				d.busy, d.msg = false, "只能给顶层附件创建上级条目"
+				d.busy, d.msg = false, tr("只能给顶层附件创建上级条目")
 				d.syncSignals()
 			})
 			return
@@ -238,18 +237,18 @@ func (a *App) createParentManual() {
 func (a *App) lookupParentItem(ctx context.Context, id int64, ident string) (connector.Item, int64, error) {
 	it, ok := a.createParentTarget(id)
 	if !ok {
-		return connector.Item{}, 0, errors.New("只能给顶层附件创建上级条目")
+		return connector.Item{}, 0, errors.New(tr("只能给顶层附件创建上级条目"))
 	}
 	lib, _, err := a.st.ItemLibrary(id)
 	if err != nil {
 		return connector.Item{}, 0, err
 	}
-	tr, release, err := a.translator(ctx)
+	trSvc, release, err := a.translator(ctx)
 	if err != nil {
 		return connector.Item{}, 0, err
 	}
 	defer release()
-	res, err := tr.Lookup(ctx, ident)
+	res, err := trSvc.Lookup(ctx, ident)
 	if err != nil {
 		return connector.Item{}, 0, err
 	}
@@ -265,7 +264,7 @@ func (a *App) lookupParentItem(ctx context.Context, id int64, ident string) (con
 		}
 	}
 	if meta == nil {
-		return connector.Item{}, 0, errors.New("未找到匹配的参考文献")
+		return connector.Item{}, 0, errors.New(tr("未找到匹配的参考文献"))
 	}
 	for _, k := range []string{"attachments", "notes", "seeAlso"} {
 		delete(meta.Extra, k)
@@ -277,7 +276,7 @@ func (a *App) lookupParentItem(ctx context.Context, id int64, ident string) (con
 		return connector.Item{}, 0, err
 	}
 	if len(saved) == 0 {
-		return connector.Item{}, 0, errors.New("未找到匹配的参考文献")
+		return connector.Item{}, 0, errors.New(tr("未找到匹配的参考文献"))
 	}
 	if err := a.reparentItem(ctx, lib, it, saved[0].Key); err != nil {
 		return connector.Item{}, 0, err
@@ -303,7 +302,7 @@ func (a *App) newParentItem(ctx context.Context, it connector.Item) (connector.I
 		title = strings.TrimSuffix(title, filepath.Ext(title))
 	}
 	if title == "" {
-		title = "未命名"
+		title = tr("未命名")
 	}
 	if err := a.st.SetField(pid, "title", title); err != nil {
 		return connector.Item{}, 0, err
@@ -344,14 +343,14 @@ func (a *App) newParentItem(ctx context.Context, it connector.Item) (connector.I
 
 func (a *App) reparentItem(ctx context.Context, lib int, it connector.Item, parentKey string) error {
 	if parentKey == "" {
-		return errors.New("新条目没有 key")
+		return errors.New(tr("新条目没有 key"))
 	}
 	data := it.Data.Clone()
 	data.ParentItem = parentKey
 	data.Collections = nil
 	_, err := a.st.UpdateItem(ctx, lib, data)
 	if err != nil {
-		return fmt.Errorf("挪动条目失败：%w", err)
+		return errors.New(trf("挪动条目失败：%s", err.Error()))
 	}
 	return nil
 }

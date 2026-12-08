@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -181,11 +180,11 @@ func (r *nativeReader) pageLabelDialog() {
 			}
 		})
 		ui.Column().Style(style.Width(300), style.Gap(10)).Children(func() {
-			ui.Text("编辑页码").Style(style.FontWeight(style.Bold))
+			ui.Text(tr("编辑页码")).Style(style.FontWeight(style.Bold))
 			field := ui.TextInput(label)
 			field.OnChange(r.do(func() { e.label = label.Peek() }))
 			field.OnSubmit(submit)
-			field.AutoFocus().Label("页码")
+			field.AutoFocus().Label(trCtx("pageLabel", "页码"))
 			ui.RadioGroup(func() {
 				radio := func(show bool, value, text string, off func() bool) {
 					if !show {
@@ -193,15 +192,15 @@ func (r *nativeReader) pageLabelDialog() {
 					}
 					ui.Radio(scope, value, text).Disabled(off).OnChange(r.do(func() { e.scope = scope.Peek() }))
 				}
-				radio(d.single, pageLabelSingle, "此批注", empty)
-				radio(d.selected, pageLabelSelected, "已选批注", empty)
-				radio(d.page, pageLabelPage, "该页", empty)
-				radio(d.from, pageLabelFrom, "该页面和之后的页面。", notNumber)
-				radio(d.all, pageLabelAll, "所有页面", notNumber)
-			}).Label("页码应用范围")
+				radio(d.single, pageLabelSingle, tr("此批注"), empty)
+				radio(d.selected, pageLabelSelected, tr("已选批注"), empty)
+				radio(d.page, pageLabelPage, tr("该页"), empty)
+				radio(d.from, pageLabelFrom, tr("该页面和之后的页面。"), notNumber)
+				radio(d.all, pageLabelAll, tr("所有页面"), notNumber)
+			}).Label(tr("页码应用范围"))
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-				ui.Button("取消").OnClick(r.do(func() { e.open = false }))
-				ui.PrimaryButton("更新").Disabled(empty).OnClick(submit)
+				ui.Button(tr("取消")).OnClick(r.do(func() { e.open = false }))
+				ui.PrimaryButton(tr("更新")).Disabled(empty).OnClick(submit)
 			})
 		})
 	})
@@ -274,14 +273,14 @@ func (r *nativeReader) applyPageLabelWrites(updates map[string]string) int {
 		a.PageLabel = label
 		a.DateModified = isoNow()
 		if err := r.opts.Store.SaveAnnotation(context.Background(), r.toReader(*a)); err != nil {
-			r.status = "保存失败: " + err.Error()
+			r.status = trf("保存失败: %s", err.Error())
 			return changed
 		}
 		changed++
 	}
 	if changed > 0 {
 		r.rebuildGroups()
-		r.status = fmt.Sprintf("已更新 %d 个批注的页码", changed)
+		r.status = trf("已更新 %d 个批注的页码", changed)
 	}
 	return changed
 }

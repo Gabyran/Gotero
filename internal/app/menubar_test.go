@@ -20,8 +20,8 @@ func TestMenuBarMacLayout(t *testing.T) {
 	if menuByLabel(file.Submenu, "设置…") != nil {
 		t.Fatal("设置… 不该留在文件菜单")
 	}
-	if menuByLabel(app.Submenu, "关于 gotero") == nil || menuByLabel(help.Submenu, "关于 gotero") != nil {
-		t.Fatal("关于 gotero 只该出现在应用菜单")
+	if menuByLabel(app.Submenu, "关于 Gotero") == nil || menuByLabel(help.Submenu, "关于 Gotero") != nil {
+		t.Fatal("关于 Gotero 只该出现在应用菜单")
 	}
 	prev := false
 	for _, it := range edit.Submenu {

@@ -228,21 +228,21 @@ func (r *flowReader) hitLabel() string {
 	searching, n, idx := r.searching, len(r.hits), r.hitIdx
 	r.searchMu.Unlock()
 	if searching && n == 0 {
-		return "搜索中…"
+		return tr("搜索中…")
 	}
 	if n == 0 {
-		return "没有找到"
+		return tr("没有找到")
 	}
 	return fmt.Sprintf("%d / %d", idx+1, n)
 }
 
 func (r *flowReader) findBar() {
 	sg := r.sig()
-	search := ui.SearchField(sg.query).Placeholder("在全书里查找").OnChange(func() {
+	search := ui.SearchField(sg.query).Placeholder(tr("在全书里查找")).OnChange(func() {
 		r.query = sg.query.Peek()
 		r.runSearch()
 	})
-	search.Style(s.Width(150)).Label("在全书里查找")
+	search.Style(s.Width(150)).Label(tr("在全书里查找"))
 	r.searchEl = search
 	ui.Watch(sg.focusSearch.Get, func(want, _ bool) {
 		if want {
@@ -267,8 +267,8 @@ func (r *flowReader) findBar() {
 		total, _ := r.hitCount()
 		return total > 0
 	}, func() {
-		flowIconButton("chevron-up", "上一个").OnClick(func() { r.stepHit(-1) })
-		flowIconButton("chevron-down", "下一个").OnClick(func() { r.stepHit(1) })
+		flowIconButton("chevron-up", tr("上一个")).OnClick(func() { r.stepHit(-1) })
+		flowIconButton("chevron-down", tr("下一个")).OnClick(func() { r.stepHit(1) })
 	})
 }
 
@@ -277,20 +277,20 @@ func (r *flowReader) findOptions() {
 	ui.ButtonBase().Style(
 		s.Padding(2, 4), s.Radius(4),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
-	).Label("查找选项").Tooltip("查找选项").Children(func() {
+	).Label(tr("查找选项")).Tooltip(tr("查找选项")).Children(func() {
 		ui.Icon(icons.Get("search")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	}).PopoverMenuButton(func(m *ui.Menu) {
-		m.Item("高亮所有").Checked(r.highlightAll).OnClick(func() {
+		m.Item(tr("高亮所有")).Checked(r.highlightAll).OnClick(func() {
 			r.highlightAll = !r.highlightAll
 			r.marksDirty = true
 			r.ensureMarks()
 			bumpRev(sg.docRev)
 		})
-		m.Item("区分大小写").Checked(r.matchCase).OnClick(func() {
+		m.Item(tr("区分大小写")).Checked(r.matchCase).OnClick(func() {
 			r.matchCase = !r.matchCase
 			r.runSearch()
 		})
-		m.Item("整词").Checked(r.wholeWords).OnClick(func() {
+		m.Item(tr("整词")).Checked(r.wholeWords).OnClick(func() {
 			r.wholeWords = !r.wholeWords
 			r.runSearch()
 		})

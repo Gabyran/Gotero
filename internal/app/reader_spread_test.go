@@ -39,7 +39,7 @@ func TestReaderSpreadMenuSwitchesLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
-	if err := tt.Click("奇数页起始（无封面）"); err != nil {
+	if err := tt.Click("双页视图（无封面）"); err != nil {
 		t.Fatalf("menu: %v", err)
 	}
 	settle(tt, 4)

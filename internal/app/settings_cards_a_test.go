@@ -11,7 +11,7 @@ import (
 func TestWP12GeneralPaneCardsAndSwitch(t *testing.T) {
 	a := prefsTestApp(t)
 	a.set.pane = paneGeneral
-	tt := newV1Tester(t, a.settingsView, 760, 900)
+	tt := newV1Tester(t, a.settingsView, 760, 1050)
 	tt.Frame()
 
 	for _, want := range []string{

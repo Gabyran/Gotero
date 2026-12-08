@@ -54,6 +54,13 @@ func (a *App) titleText(t *ui.Theme, id int64, title string, color s.Color, _ bo
 		}
 		return
 	}
+	if pHint := progressHint(e); pHint != "" {
+		if hint != "" {
+			hint = pHint + " · " + hint
+		} else {
+			hint = pHint
+		}
+	}
 	fill := t.Accent
 	if e.Pct >= 100 {
 		fill = t.Success
@@ -63,7 +70,10 @@ func (a *App) titleText(t *ui.Theme, id int64, title string, color s.Color, _ bo
 		col.Tooltip(hint)
 	}
 	col.Children(func() {
-		ui.Text(title).Style(s.TextColor(color), s.SingleLine(true))
+		txt := ui.Text(title).Style(s.TextColor(color), s.SingleLine(true))
+		if hint != "" {
+			txt.Tooltip(hint)
+		}
 		ui.Box().Style(s.Height(progressTitleHeight), s.Width(s.Percent(float32(clampInt(e.Pct, 0, 100)))), s.Background(fill))
 	})
 }

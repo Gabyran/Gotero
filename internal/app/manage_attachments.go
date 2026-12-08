@@ -65,7 +65,7 @@ func (a *App) confirmConvertLinkedFiles() {
 		Type:          mygo.MessageQuestion,
 		Title:         "转为文库内附件",
 		Message:       fmt.Sprintf("%d 个链接附件将转换为文库内附件。", len(ids)),
-		Detail:        "文件会复制到 gotero 的数据目录，原文件默认保留。",
+		Detail:        "文件会复制到 Gotero 的数据目录，原文件默认保留。",
 		Buttons:       []string{"取消", "转换"},
 		DefaultButton: 1,
 		CancelButton:  0,

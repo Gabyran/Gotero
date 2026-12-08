@@ -130,23 +130,24 @@ func (r *nativeReader) paperRow(dark bool) {
 		sg.rev.Get()
 		return r.paperID()
 	}
-	ui.Text("纸张颜色").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+	ui.Text(tr("纸张颜色")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	ui.Row().Style(style.Width(260), style.Wrap(true), style.Gap(6)).Children(func() {
 		for _, def := range paperPresets {
 			on := func() bool { return cur() == def.id }
+			label := tr(def.label)
 			ui.ButtonBase().Key("paper-"+def.id).
 				Style(paperSwatchLook, style.Background(style.RGB(def.bg[0], def.bg[1], def.bg[2])), style.When(on, paperSwatchOnLook)).
-				Focusable().Label(def.label).Tooltip(def.label).
+				Focusable().Label(label).Tooltip(label).
 				Children(func() {
-					ui.Text(def.label).Style(style.FontSize(11), style.TextColor(style.RGB(def.fg[0], def.fg[1], def.fg[2])))
+					ui.Text(label).Style(style.FontSize(11), style.TextColor(style.RGB(def.fg[0], def.fg[1], def.fg[2])))
 				}).
 				OnClick(r.do(func() { r.setPaper(def.id, r.paperDocOn(), dark) }))
 		}
 		edit := r.do(func() { r.openPaperEditor(dark, r.paperID()) })
 		ui.Show(func() bool { return strings.HasPrefix(cur(), paperCustomPrefix) }, func() {
-			ui.PrimaryButton("自定义…").Key("paper-custom").Label("自定义背景色").Tooltip("自定义背景色").OnClick(edit)
+			ui.PrimaryButton(tr("自定义…")).Key("paper-custom").Label(tr("自定义背景色")).Tooltip(tr("自定义背景色")).OnClick(edit)
 		}, func() {
-			ui.Button("自定义…").Key("paper-custom").Label("自定义背景色").Tooltip("自定义背景色").OnClick(edit)
+			ui.Button(tr("自定义…")).Key("paper-custom").Label(tr("自定义背景色")).Tooltip(tr("自定义背景色")).OnClick(edit)
 		})
 	})
 	doc := ui.NewSignal(r.paperDocOn())
@@ -154,7 +155,7 @@ func (r *nativeReader) paperRow(dark bool) {
 		sg.rev.Get()
 		return r.paperDocOn()
 	}, func(on, _ bool) { doc.Set(on) })
-	ui.Checkbox(doc, "这篇文档单独设置").Style(style.FontSize(11)).Label("这篇文档单独设置纸张颜色").
+	ui.Checkbox(doc, tr("这篇文档单独设置")).Style(style.FontSize(11)).Label(tr("这篇文档单独设置纸张颜色")).
 		OnChange(r.do(func() { r.togglePaperDoc(doc.Peek(), dark) }))
 }
 
@@ -176,15 +177,15 @@ func (r *nativeReader) paperColorDialog() {
 	color := bind(r, &p.color)
 	marginModal(editing, func() {
 		ui.Column().Style(style.Width(280), style.Gap(10)).Children(func() {
-			ui.Text("挑一个纸张底色").Style(style.FontSize(12))
+			ui.Text(tr("挑一个纸张底色")).Style(style.FontSize(12))
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text("背景色：")
-				ui.ColorWell(color).Label("纸张背景色")
+				ui.Text(tr("背景色："))
+				ui.ColorWell(color).Label(tr("纸张背景色"))
 			})
-			ui.Text("文字颜色会按底色自动配成深色或浅色。").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			ui.Text(tr("文字颜色会按底色自动配成深色或浅色。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-				ui.Button("取消").OnClick(r.do(func() { p.editing = false }))
-				ui.PrimaryButton("应用").OnClick(r.do(func() {
+				ui.Button(tr("取消")).OnClick(r.do(func() { p.editing = false }))
+				ui.PrimaryButton(tr("应用")).OnClick(r.do(func() {
 					id := paperCustomPrefix + themeHex(themeRGBOf(p.color))
 					p.editing = false
 					r.setPaper(id, p.doc, p.dark)

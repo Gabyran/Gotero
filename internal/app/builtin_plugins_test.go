@@ -104,7 +104,7 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("ai") {
 		t.Fatalf("paneAI should route to AI plugin page, got pane=%d plug=%q", a.set.pane, a.set.plug)
 	}
-	for _, want := range []string{"全部插件", "出现在：阅读器顶栏「问答」· 选中文字后「问问」"} {
+	for _, want := range []string{"全部插件", "出现在：阅读器顶栏「AI 问答」· 选中文字后「AI 问答」"} {
 		if !tt.HasText(want) {
 			t.Fatalf("AI plugin page missing %q: %v", want, tt.Texts())
 		}

@@ -95,6 +95,6 @@ func (a *App) helpMenuItems() []*mygo.MenuItem {
 		mygo.Separator(),
 		{Label: tr("调试日志"), Submenu: a.debugMenuItems()},
 		mygo.Separator(),
-		{Label: tr("关于 gotero"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openAbout() }},
+		{Label: tr("关于 Gotero"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openAbout() }},
 	}
 }

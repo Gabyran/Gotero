@@ -110,14 +110,14 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 	for _, want := range []string{
 		"适应宽度", "适应整页", "自动调整大小",
 		"竖向滚动", "横向滚动", "多页滚动",
-		"不平铺", "奇数页起始（无封面）", "偶数页起始（有封面）",
+		"单页视图", "双页视图（无封面）", "双页视图（有封面）",
 		"阅读主题", "拆分视图", "打印",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("display menu missing %q in %v", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("奇数页起始（无封面）"); err != nil {
+	if err := tt.Click("双页视图（无封面）"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 4)
@@ -128,13 +128,13 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tt, 2)
-	if err := tt.Click("不平铺"); err != nil {
+	if err := tt.Click("单页视图"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 4)
 
-	// 3. Verify "问答" button opens right pane on AI Q&A tab.
-	if err := tt.Click("问答"); err != nil {
+	// 3. Verify "AI 问答" button opens right pane on AI Q&A tab.
+	if err := tt.Click("AI 问答"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 4)

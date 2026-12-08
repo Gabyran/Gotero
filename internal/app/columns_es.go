@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -162,10 +161,10 @@ func (a *App) setItemStatus(ids []int64, tag string) {
 	}
 	a.essRefresh(ids)
 	if tag == "" {
-		a.setStatus(fmt.Sprintf("已清除 %d 个条目的状态", n))
+		a.setStatus(trf("已清除 %d 个条目的状态", n))
 		return
 	}
-	a.setStatus(fmt.Sprintf("已把 %d 个条目设为“%s”", n, essStatusLabel(tag)))
+	a.setStatus(trf("已把 %d 个条目设为“%s”", n, tr(essStatusLabel(tag))))
 }
 
 func (a *App) statusCreateDefaults() {
@@ -187,10 +186,10 @@ func (a *App) statusCreateDefaults() {
 		added++
 	}
 	if added == 0 {
-		a.setStatus("常用状态标签都已经有了")
+		a.setStatus(tr("常用状态标签都已经有了"))
 		return
 	}
-	a.setStatus("已建好未读、在读、已读三个状态标签，点状态格就能选")
+	a.setStatus(tr("已建好未读、在读、已读三个状态标签，点状态格就能选"))
 	a.refreshRows()
 }
 
@@ -327,10 +326,10 @@ func (a *App) setItemRating(ids []int64, n int) {
 	}
 	a.refreshRows()
 	if n == 0 {
-		a.setStatus(fmt.Sprintf("已清除 %d 个条目的评级", changed))
+		a.setStatus(trf("已清除 %d 个条目的评级", changed))
 		return
 	}
-	a.setStatus(fmt.Sprintf("已把 %d 个条目评为 %d 星", changed, n))
+	a.setStatus(trf("已把 %d 个条目评为 %d 星", changed, n))
 }
 
 func (a *App) clickRating(id int64, n int) {
@@ -365,13 +364,13 @@ func (a *App) setRatingFilter(n int) {
 func (a *App) ratingFilterMenu(m *ui.Menu) {
 	for i := essRatingMax; i >= 1; i-- {
 		n := i
-		label := fmt.Sprintf("只显示 %d 星", n)
+		label := trf("只显示 %d 星", n)
 		m.Item(label).Radio(a.ess.filter == n).OnClick(func() { a.setRatingFilter(n) })
 	}
 	m.Separator()
-	m.Item("只看已评级").Radio(a.ess.filter == -1).OnClick(func() { a.setRatingFilter(-1) })
-	m.Item("只看未评级").Radio(a.ess.filter == -2).OnClick(func() { a.setRatingFilter(-2) })
-	m.Item("不按评级筛选").Disabled(a.ess.filter == 0).OnClick(func() { a.setRatingFilter(0) })
+	m.Item(tr("只看已评级")).Radio(a.ess.filter == -1).OnClick(func() { a.setRatingFilter(-1) })
+	m.Item(tr("只看未评级")).Radio(a.ess.filter == -2).OnClick(func() { a.setRatingFilter(-2) })
+	m.Item(tr("不按评级筛选")).Disabled(a.ess.filter == 0).OnClick(func() { a.setRatingFilter(0) })
 }
 
 func (a *App) remarkOf(id int64) string {
@@ -410,7 +409,7 @@ func (a *App) commitRemark(id int64) {
 		a.refreshRows()
 		return
 	}
-	a.setStatus("简记已保存")
+	a.setStatus(tr("简记已保存"))
 	a.refreshRows()
 }
 
@@ -435,14 +434,14 @@ func (a *App) essMenuItems(b *itemMenuBuild, top []int64) {
 	if len(top) == 0 {
 		return
 	}
-	label := "状态"
+	label := tr("状态")
 	if len(top) > 1 {
-		label = "状态（批量）"
+		label = tr("状态（批量）")
 	}
 	b.Submenu(label, func(m *ui.Menu) { a.statusMenu(m, top) })
-	label = "评级"
+	label = tr("评级")
 	if len(top) > 1 {
-		label = "评级（批量）"
+		label = tr("评级（批量）")
 	}
 	b.Submenu(label, func(m *ui.Menu) { a.ratingMenu(m, top) })
 }
@@ -450,13 +449,13 @@ func (a *App) essMenuItems(b *itemMenuBuild, top []int64) {
 func (a *App) statusMenu(m *ui.Menu, ids []int64) {
 	ids = a.regularIDs(ids)
 	if len(ids) == 0 {
-		m.Item("这些条目不能设状态").Disabled(true)
+		m.Item(tr("这些条目不能设状态")).Disabled(true)
 		return
 	}
 	opts := a.statusOptions()
 	if len(opts) == 0 {
-		m.Item("还没有状态标签").Disabled(true)
-		m.Item("建好常用的三个状态").OnClick(func() { a.statusCreateDefaults() })
+		m.Item(tr("还没有状态标签")).Disabled(true)
+		m.Item(tr("建好常用的三个状态")).OnClick(func() { a.statusCreateDefaults() })
 		return
 	}
 	cur := ""
@@ -465,16 +464,16 @@ func (a *App) statusMenu(m *ui.Menu, ids []int64) {
 	}
 	for _, o := range opts {
 		tag := o.Name
-		m.Item(essStatusLabel(tag)).Radio(tag == cur).OnClick(func() { a.setItemStatus(ids, tag) })
+		m.Item(tr(essStatusLabel(tag))).Radio(tag == cur).OnClick(func() { a.setItemStatus(ids, tag) })
 	}
 	m.Separator()
-	m.Item("清除状态").OnClick(func() { a.setItemStatus(ids, "") })
+	m.Item(tr("清除状态")).OnClick(func() { a.setItemStatus(ids, "") })
 }
 
 func (a *App) ratingMenu(m *ui.Menu, ids []int64) {
 	ids = a.regularIDs(ids)
 	if len(ids) == 0 {
-		m.Item("这些条目不能评级").Disabled(true)
+		m.Item(tr("这些条目不能评级")).Disabled(true)
 		return
 	}
 	cur := 0
@@ -483,8 +482,8 @@ func (a *App) ratingMenu(m *ui.Menu, ids []int64) {
 	}
 	for i := essRatingMax; i >= 1; i-- {
 		n := i
-		m.Item(fmt.Sprintf("%d 星", n)).Radio(cur == n).OnClick(func() { a.setItemRating(ids, n) })
+		m.Item(trf("%d 星", n)).Radio(cur == n).OnClick(func() { a.setItemRating(ids, n) })
 	}
 	m.Separator()
-	m.Item("清除评级").Disabled(cur == 0 && len(ids) == 1).OnClick(func() { a.setItemRating(ids, 0) })
+	m.Item(tr("清除评级")).Disabled(cur == 0 && len(ids) == 1).OnClick(func() { a.setItemRating(ids, 0) })
 }

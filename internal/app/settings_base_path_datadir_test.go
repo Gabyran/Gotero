@@ -32,7 +32,7 @@ func TestSettingsBaseAttachmentPathRejectsDataDir(t *testing.T) {
 		if a.setSig().baseAsk.Peek() {
 			t.Fatalf("%s: asked to confirm a directory inside the data directory", dir)
 		}
-		if !tt.HasText("不能将链接附件基础目录设在 gotero 数据目录内。") {
+		if !tt.HasText("不能将链接附件基础目录设在 Gotero 数据目录内。") {
 			t.Fatalf("%s: no rejection prompt: %v", dir, tt.Texts())
 		}
 		if got := a.st.Pref(prefBaseDir, ""); got != "" {
@@ -48,7 +48,7 @@ func TestSettingsBaseAttachmentPathRejectsDataDir(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if tt.HasText("不能将链接附件基础目录设在 gotero 数据目录内。") {
+		if tt.HasText("不能将链接附件基础目录设在 Gotero 数据目录内。") {
 			t.Fatalf("%s: rejection prompt left open", dir)
 		}
 	}

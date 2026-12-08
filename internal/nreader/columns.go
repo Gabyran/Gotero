@@ -711,3 +711,127 @@ func segmentColumns(lines []fragLine, depth int) ([]regionGroup, bool) {
 	}
 	return out, true
 }
+
+// DetectPageColumns returns the bounding rectangles (in unrotated page points,
+// sorted left-to-right by X0) of multi-column regions on a page, or nil if the
+// page is single-column. Full-width titles, abstracts, captions, and footers
+// that span across the column gutter are ignored, and vertically separated
+// segments belonging to the same X column band are merged into one rect.
+func DetectPageColumns(quads []pdfapi.Quad) []pdfapi.Rect {
+	horiz, _ := extractFrags(quads)
+	lines := groupFragLines(horiz)
+	if len(lines) < 4 {
+		return nil
+	}
+	groups, didSplit := segmentColumns(lines, 0)
+	if !didSplit || len(groups) < 2 {
+		return nil
+	}
+	hs := make([]float32, 0, len(lines))
+	for _, l := range lines {
+		if l.lineH > 0 {
+			hs = append(hs, l.lineH)
+		}
+	}
+	medH := max(medianF32(hs), float32(4))
+	minGutter := max(medH*0.9, float32(6))
+	minColW := max(medH*5.0, float32(45))
+	minColH := max(medH*2.0, float32(18))
+
+	type candGroup struct {
+		rect  pdfapi.Rect
+		lines int
+	}
+	var cands []candGroup
+	for _, g := range groups {
+		if len(g.lines) < 2 || countDistinctRows(g.lines) < 2 {
+			continue
+		}
+		rs := make([]pdfapi.Rect, 0, len(g.lines))
+		for _, l := range g.lines {
+			rs = append(rs, l.bounds)
+		}
+		rect, ok := unionRects(rs)
+		if !ok || rect.W() < minColW || rect.H() < minColH {
+			continue
+		}
+		cands = append(cands, candGroup{rect: rect, lines: len(g.lines)})
+	}
+	if len(cands) < 2 {
+		return nil
+	}
+
+	// Keep only regions that sit side-by-side with at least one other region
+	// (disjoint horizontal X range separated by at least minGutter, with
+	// meaningful vertical overlap). This filters out full-width titles/abstracts.
+	hasPartner := make([]bool, len(cands))
+	for i := 0; i < len(cands); i++ {
+		for j := i + 1; j < len(cands); j++ {
+			a, b := cands[i].rect, cands[j].rect
+			gutter := max(a.X0, b.X0) - min(a.X1, b.X1)
+			if gutter < minGutter {
+				continue
+			}
+			yOv := min(a.Y1, b.Y1) - max(a.Y0, b.Y0)
+			if yOv >= medH {
+				hasPartner[i] = true
+				hasPartner[j] = true
+			}
+		}
+	}
+
+	var sideBySide []candGroup
+	for i, c := range cands {
+		if hasPartner[i] {
+			sideBySide = append(sideBySide, c)
+		}
+	}
+	if len(sideBySide) < 2 {
+		return nil
+	}
+
+	sort.Slice(sideBySide, func(i, j int) bool {
+		if sideBySide[i].rect.X0 != sideBySide[j].rect.X0 {
+			return sideBySide[i].rect.X0 < sideBySide[j].rect.X0
+		}
+		return sideBySide[i].rect.Y0 < sideBySide[j].rect.Y0
+	})
+
+	var bands []candGroup
+	for _, cg := range sideBySide {
+		merged := false
+		for i := range bands {
+			b := &bands[i]
+			ovX := min(b.rect.X1, cg.rect.X1) - max(b.rect.X0, cg.rect.X0)
+			minW := min(b.rect.W(), cg.rect.W())
+			if ovX > 0 && ovX >= minW*0.4 {
+				b.rect = b.rect.Union(cg.rect)
+				b.lines += cg.lines
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			bands = append(bands, cg)
+		}
+	}
+	if len(bands) < 2 {
+		return nil
+	}
+
+	sort.Slice(bands, func(i, j int) bool {
+		return bands[i].rect.X0 < bands[j].rect.X0
+	})
+	for i := 0; i+1 < len(bands); i++ {
+		if bands[i].rect.X1 > bands[i+1].rect.X0 {
+			return nil
+		}
+	}
+
+	out := make([]pdfapi.Rect, len(bands))
+	for i, b := range bands {
+		out[i] = b.rect
+	}
+	return out
+}
+

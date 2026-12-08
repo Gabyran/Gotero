@@ -236,7 +236,7 @@ func (a *App) rtfScanDialog() {
 func (a *App) rtfIntroPage() {
 	d := &a.rtf
 	rs := d.sig()
-	ui.Text("gotero 可以自动提取、重新格式化引注，并将参考文献表插入 RTF 文件中。目前它支持以下格式的引注：").Style(s.FontSize(12))
+	ui.Text("Gotero 可以自动提取、重新格式化引注，并将参考文献表插入 RTF 文件中。目前它支持以下格式的引注：").Style(s.FontSize(12))
 	for _, ex := range []string{"{Smith, 2009}", "Smith {2009}", "{Smith et al., 2009}", "{John Smith, 2009}", "{Smith, 2009, 10-14}", `{Smith, "Title," 2009}`, "{Jones, 2005; Smith, 2009}"} {
 		ui.Text(ex).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
@@ -478,7 +478,7 @@ func (a *App) rtfCitationsPage() {
 	d := &a.rtf
 	rs := d.sig()
 	ui.Text("校验已引用的条目").Style(s.FontWeight(s.Bold))
-	ui.Text("请核查下面的已识别引文列表，以确保 gotero 正确选择了相应的条目。在继续下一步之前，必须解决任何未映射或不明确的引用。").
+	ui.Text("请核查下面的已识别引文列表，以确保 Gotero 正确选择了相应的条目。在继续下一步之前，必须解决任何未映射或不明确的引用。").
 		Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	ui.Row().Style(s.Gap(8)).Children(func() {
 		ui.Text("引注").Style(s.FontSize(12), s.FontWeight(s.Bold), s.Grow(1))

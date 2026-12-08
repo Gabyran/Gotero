@@ -35,7 +35,7 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 	tt := newV1Tester(t, a.aboutView, 480, 410)
 	tt.Frame()
 
-	for _, want := range []string{"gotero", "版本 " + appVersion(), "软件更新", "尚未检查更新", "检查更新…", "自动检查更新", "接收测试版（Beta）", "AGPL-3.0"} {
+	for _, want := range []string{"Gotero", "版本 " + appVersion(), "软件更新", "尚未检查更新", "检查更新…", "自动检查更新", "接收测试版（Beta）", "AGPL-3.0"} {
 		if !tt.HasText(want) {
 			t.Fatalf("aboutView missing %q; texts=%v", want, tt.Texts())
 		}

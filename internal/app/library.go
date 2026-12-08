@@ -1060,7 +1060,7 @@ func (a *App) libToolbar() {
 	a.lookupButton(libTool)
 	libSplitTool("paperclip", "添加附件").PopoverMenuButton(a.attachMenu)
 	sep()
-	libSplitTool("map", "定位").PopoverMenuButton(a.locateMenu)
+	libSplitTool("map-pin", "在线定位").PopoverMenuButton(a.locateMenu)
 	a.viewGroupButton()
 	libTool("tag", "给选中的条目打标签", style.Palette.TextMuted).OnClick(a.quickTagOpen)
 	a.vocabToolbarButton(c.Theme())
@@ -1174,8 +1174,6 @@ func (a *App) libMulti() bool {
 	if chosen.PeekLen() < 2 {
 		return false
 	}
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		ui.Text(func() string { return trf("已选择 %d 个条目", chosen.Len()) }).Style(style.FontSize(15), style.TextColor(style.Palette.TextMuted))
-	})
+	a.renderLibMulti()
 	return true
 }

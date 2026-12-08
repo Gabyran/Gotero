@@ -91,7 +91,7 @@ func TestLocateMenuItems(t *testing.T) {
 	var opened []string
 	f.a.openURL = func(u string) error { opened = append(opened, u); return nil }
 	f.click("Estudio de prueba")
-	f.click("定位")
+	f.click("在线定位")
 	f.tt.Frame()
 	texts := f.tt.Texts()
 	for _, want := range []string{"Google Scholar", "图书馆定位"} {
@@ -111,7 +111,7 @@ func TestLocateMenuItems(t *testing.T) {
 		t.Fatalf("opened\n%s\nwant\n%s", opened[0], want)
 	}
 	opened = nil
-	f.click("定位")
+	f.click("在线定位")
 	f.tt.Frame()
 	if err := f.tt.Click("Google Scholar"); err != nil {
 		t.Fatal(err)

@@ -111,7 +111,7 @@ func aiWhen(ms int64) string {
 func (r *nativeReader) aiHeader() {
 	k := r.aiState()
 	ui.Row().Style(s.Width(s.Fill), s.Padding(10, 14, 10, 20), s.Gap(4), s.Align(s.Center)).Children(func() {
-		conv := ui.ButtonBase().Key("ai-conv").Label(tr("切换对话")).Style(
+		conv := ui.ButtonBase().Key("ai-conv").Label(tr("切换对话")).Tooltip(tr("切换历史对话")).Style(
 			s.Padding(4, 8), s.Margin(0, 0, 0, -8), s.Radius(6), s.Gap(5), s.Align(s.Center), s.Shrink(1),
 			hoverFade(s.Background(s.Palette.SurfaceHover)),
 		)
@@ -590,7 +590,7 @@ func (r *nativeReader) aiChip(key, icon, label, tip string, onClose func()) {
 		if onClose == nil {
 			return
 		}
-		ui.ButtonBase().Key(key).Label(tr("去掉")).OnClick(onClose).Style(
+		ui.ButtonBase().Key(key).Label(tr("去掉")).Tooltip(tr("移除此上下文")).OnClick(onClose).Style(
 			s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
 			s.TextColor(s.Palette.TextMuted),
 			s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),

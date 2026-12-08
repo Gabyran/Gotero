@@ -8,16 +8,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/icons"
 	"gotero/internal/recognize"
 	"gotero/internal/translate"
-)
-
-const (
-	lookupDescription    = "输入 ISBN、DOI、PMID、arXiv ID 或 ADS 条码来添加条目到您的文库："
-	lookupFailureTitle   = "检索失败"
-	lookupNoIdentifier   = "gotero 无法在您的输入中找到任何标识符，请验证您的输入，然后重试。"
-	lookupNotFound       = "gotero 无法找到指定标识符的记录。请检查标识符，然后再试。"
-	lookupSearchingLabel = "正在检索…"
 )
 
 type lookupSignals struct {
@@ -50,14 +43,40 @@ func (d *lookupState) sig() *lookupSignals {
 	return d.sigs
 }
 
-func (a *App) lookupButton(tool func(string, string, s.Color) ui.Element) {
-	c := ui.Current()
+func (a *App) lookupButton(_ func(string, string, s.Color) ui.Element) {
 	d := &a.look
 	ls := d.sig()
 	ui.Watch(ls.open.Get, func(on, _ bool) {
 		d.open = on
 	})
-	b := tool("search", "通过标识符添加条目", c.Theme().TextMuted)
+	b := ui.ButtonBase().Key("toolbar-lookup").
+		Style(
+			s.Height(28), s.Padding(0, 9), s.Gap(5), s.Radius(6),
+			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				if ls.open.Get() {
+					return s.Of(s.Background(marginStyle.AccentSoft), s.TextColor(s.Palette.Accent))
+				}
+				return s.Of(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text),
+					hoverFade(s.Background(marginStyle.FillStrong)))
+			}),
+		).
+		Label(tr("通过标识符添加条目")).
+		Tooltip(tr("输入 DOI、ISBN、arXiv ID 或 PMID 快速添加条目"))
+	b.Children(func() {
+		ui.Icon(icons.Get("scan-barcode")).Style(s.FontSize(14), s.Dynamic(func() s.Attr {
+			if ls.open.Get() {
+				return s.TextColor(s.Palette.Accent)
+			}
+			return s.TextColor(s.Palette.TextMuted)
+		}))
+		ui.Text(tr("DOI / 标识符")).Style(s.FontSize(12), s.SingleLine(true), s.Dynamic(func() s.Attr {
+			if ls.open.Get() {
+				return s.TextColor(s.Palette.Accent)
+			}
+			return s.TextColor(s.Palette.Text)
+		}))
+	})
 	b.OnClick(func() {
 		next := !ls.open.Peek()
 		if next {
@@ -74,9 +93,15 @@ func (a *App) lookupButton(tool func(string, string, s.Color) ui.Element) {
 func (a *App) lookupPanel() {
 	d := &a.look
 	ls := d.sig()
-	ui.Column().Style(s.Width(420), s.Gap(8)).Children(func() {
-		ui.Text(lookupDescription).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.TextArea(ls.text).Lines(1, 5).
+	ui.Column().Style(s.Width(420), s.Padding(8), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Icon(icons.Get("scan-barcode")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			ui.Text(tr("通过标识符添加条目")).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.SingleLine(true))
+			ui.Spacer()
+			ui.Text(tr("支持批量换行粘贴")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+		})
+		ui.TextArea(ls.text).Lines(2, 5).
+			Placeholder(tr("例如：10.1038/s41586-024-07415-y 或 2303.08774")).
 			OnChange(func() { d.text = ls.text.Peek() }).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
@@ -85,15 +110,17 @@ func (a *App) lookupPanel() {
 				}
 				return false
 			}).
-			AutoFocus().Label("标识符").Disabled(ls.busy)
-		ui.Show(func() bool { return ls.busy.Get() || strings.Contains(ls.text.Get(), "\n") }, func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Show(ls.busy, func() {
-					ui.ProgressBar(-1).Style(s.Grow(1)).Label(lookupSearchingLabel)
-				}, func() {
-					ui.Button("搜索").OnClick(a.addByIdentifiers)
-				})
+			AutoFocus().Label(tr("标识符")).Disabled(ls.busy)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Show(ls.busy, func() {
+				ui.ProgressBar(-1).Style(s.Grow(1)).Label(tr("正在检索…"))
+			}, func() {
+				ui.Text(tr("支持 DOI · ISBN · arXiv ID · PMID · ADS")).
+					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.SingleLine(true))
 			})
+			ui.PrimaryButton(tr("查找并添加")).
+				Disabled(func() bool { return ls.busy.Get() || strings.TrimSpace(ls.text.Get()) == "" }).
+				OnClick(a.addByIdentifiers)
 		})
 		ui.Show(func() bool { return ls.msg.Get() != "" }, func() {
 			ui.Column().Style(s.Gap(2)).Children(func() {
@@ -118,7 +145,8 @@ func (a *App) addByIdentifiers() {
 	d.text = ls.text.Peek()
 	ids := lookupIdentifiers(d.text)
 	if len(ids) == 0 {
-		d.msgTitle, d.msg = lookupFailureTitle, lookupNoIdentifier
+		d.msgTitle = tr("检索失败")
+		d.msg = tr("Gotero 无法在您的输入中找到任何标识符，请验证您的输入，然后重试。")
 		ls.msgTitle.Set(d.msgTitle)
 		ls.msg.Set(d.msg)
 		return
@@ -134,7 +162,9 @@ func (a *App) addByIdentifiers() {
 		items := a.lookupIdentifierItems(ctx, ids)
 		if len(items) == 0 {
 			a.onUI(func() {
-				d.busy, d.msgTitle, d.msg = false, lookupFailureTitle, lookupNotFound
+				d.busy = false
+				d.msgTitle = tr("检索失败")
+				d.msg = tr("Gotero 无法找到指定标识符的记录。请检查标识符，然后再试。")
 				ls.busy.Set(false)
 				ls.msgTitle.Set(d.msgTitle)
 				ls.msg.Set(d.msg)
@@ -143,7 +173,9 @@ func (a *App) addByIdentifiers() {
 		}
 		if _, err := a.wp2bSaveTranslatedTreeIn(ctx, lib, target, items, true); err != nil {
 			a.onUI(func() {
-				d.busy, d.msgTitle, d.msg = false, lookupFailureTitle, err.Error()
+				d.busy = false
+				d.msgTitle = tr("检索失败")
+				d.msg = err.Error()
 				ls.busy.Set(false)
 				ls.msgTitle.Set(d.msgTitle)
 				ls.msg.Set(d.msg)

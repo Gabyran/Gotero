@@ -251,7 +251,7 @@ func jrankWarnIcon() {
 	})
 }
 
-func jrankPill(text string, tier jrankPillTier) {
+func jrankPill(text string, tier jrankPillTier) ui.Element {
 	pill := ui.Row().Style(s.Height(18), s.Padding(0, 6), s.Radius(5), s.Align(s.Center), s.NoShrink(true))
 	switch tier {
 	case jrankPillWarn:
@@ -272,6 +272,54 @@ func jrankPill(text string, tier jrankPillTier) {
 			ui.Text(text).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	}
+	return pill
+}
+
+func (a *App) jrankFullTooltip(venue string, e jrank.Entry) string {
+	var parts []string
+	for _, b := range jrank.BadgesSel(e.Rank, a.jrankSelection()) {
+		if t := jrankLocalizeText(b.Text); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	if e.FreeStatus == jrank.Found {
+		for _, b := range jrank.FreeBadges(e.Free) {
+			if t := jrankLocalizeText(b.Text); t != "" {
+				parts = append(parts, t)
+			}
+		}
+	}
+	joined := strings.Join(parts, " · ")
+	if venue != "" && joined != "" {
+		return venue + " · " + joined
+	}
+	if joined != "" {
+		return joined
+	}
+	return venue
+}
+
+func (a *App) jrankWarnTooltip(venue string, e jrank.Entry) string {
+	w := strings.TrimSpace(e.Rank.Official["sciwarn"])
+	msg := tr("该期刊列入预警名单，点击右栏详情查看级别与年份")
+	if w != "" && w != "是" {
+		msg = trf("该期刊列入预警名单（%s），点击右栏详情查看级别与年份", w)
+	}
+	if venue != "" {
+		return venue + " · " + msg
+	}
+	return msg
+}
+
+func (a *App) jrankMissingTooltip(venue string, e jrank.Entry) string {
+	msg := tr("未查到该期刊分区记录")
+	if e.Status == jrank.Failed || e.FreeStatus == jrank.Failed {
+		msg = tr("分区查询失败，右键可重新更新")
+	}
+	if venue != "" {
+		return venue + " · " + msg
+	}
+	return msg
 }
 
 func (a *App) jrankCell(t *ui.Theme, r store.Row, kind string, muted s.Color, _ bool) {
@@ -289,18 +337,20 @@ func (a *App) jrankCell(t *ui.Theme, r store.Row, kind string, muted s.Color, _ 
 		switch kind {
 		case jrankKindIF:
 			if e.Status == jrank.Found {
-				ui.Text(e.Rank.Official["sciif"]).Style(s.TextColor(muted), s.FontFeatures("tnum"), s.SingleLine(true))
+				if val := e.Rank.Official["sciif"]; val != "" {
+					ui.Text(val).Style(s.TextColor(muted), s.FontFeatures("tnum"), s.SingleLine(true)).Tooltip(a.jrankFullTooltip(v.Name, e))
+				}
 			}
 			return
 		case jrankKindCAS:
-			a.jrankQuartileCell(e, muted, true)
+			a.jrankQuartileCell(v.Name, e, muted, true)
 			return
 		case jrankKindJCR:
-			a.jrankQuartileCell(e, muted, false)
+			a.jrankQuartileCell(v.Name, e, muted, false)
 			return
 		}
 		if e.Status == jrank.Pending && e.FreeStatus == jrank.Pending {
-			ui.Box().Style(s.Width(44), s.Height(6), s.Radius(3), s.Background(s.Palette.SurfacePressed))
+			ui.Box().Style(s.Width(44), s.Height(6), s.Radius(3), s.Background(s.Palette.SurfacePressed)).Tooltip(tr("正在查询期刊分区…"))
 			return
 		}
 		text := jrankLocalizeText(jrank.ShortSel(e.Rank, a.jrankSelection()))
@@ -313,14 +363,14 @@ func (a *App) jrankCell(t *ui.Theme, r store.Row, kind string, muted s.Color, _ 
 		}
 		if text == "" {
 			if e.Rank.Warned() {
-				jrankPill(tr("预警"), jrankPillWarn)
+				jrankPill(tr("预警"), jrankPillWarn).Tooltip(a.jrankWarnTooltip(v.Name, e))
 				return
 			}
 			if (e.Status == jrank.Missing || e.Status == jrank.Failed) &&
 				(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.None || e.FreeStatus == jrank.Failed) ||
 				(e.FreeStatus == jrank.Missing || e.FreeStatus == jrank.Failed) &&
 					(e.Status == jrank.Missing || e.Status == jrank.None || e.Status == jrank.Failed) {
-				ui.Text("—").Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Text("—").Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(a.jrankMissingTooltip(v.Name, e))
 			}
 			return
 		}
@@ -329,8 +379,12 @@ func (a *App) jrankCell(t *ui.Theme, r store.Row, kind string, muted s.Color, _ 
 		if e.Rank.Warned() && tier != jrankPillWarn {
 			first, rest, tier = tr("预警"), text, jrankPillWarn
 		}
-		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
-			jrankPill(first, tier)
+		row := ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Tooltip(a.jrankFullTooltip(v.Name, e))
+		row.Children(func() {
+			p := jrankPill(first, tier)
+			if tier == jrankPillWarn {
+				p.Tooltip(a.jrankWarnTooltip(v.Name, e))
+			}
 			if rest != "" {
 				ui.Text(rest).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 			}
@@ -338,7 +392,7 @@ func (a *App) jrankCell(t *ui.Theme, r store.Row, kind string, muted s.Color, _ 
 	})
 }
 
-func (a *App) jrankQuartileCell(e jrank.Entry, muted s.Color, cas bool) {
+func (a *App) jrankQuartileCell(venue string, e jrank.Entry, muted s.Color, cas bool) {
 	if e.Status != jrank.Found {
 		return
 	}
@@ -351,14 +405,14 @@ func (a *App) jrankQuartileCell(e jrank.Entry, muted s.Color, cas bool) {
 		if jrank.IsTopCAS(e.Rank) {
 			text += " Top"
 		}
-		ui.Text(text).Style(s.TextColor(muted), s.SingleLine(true))
+		ui.Text(text).Style(s.TextColor(muted), s.SingleLine(true)).Tooltip(a.jrankFullTooltip(venue, e))
 		return
 	}
 	n, ok := jrank.JCRQuartile(e.Rank)
 	if !ok {
 		return
 	}
-	ui.Text("Q"+strconv.Itoa(n)).Style(s.TextColor(muted), s.SingleLine(true))
+	ui.Text("Q"+strconv.Itoa(n)).Style(s.TextColor(muted), s.SingleLine(true)).Tooltip(a.jrankFullTooltip(venue, e))
 }
 
 func (a *App) jrankSortValue(r store.Row, kind string) string {

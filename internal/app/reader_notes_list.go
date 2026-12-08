@@ -31,7 +31,7 @@ func (r *nativeReader) noteEntry(key string) (string, string, bool) {
 	if n, ok := r.noteByKey(key); ok {
 		title := noteHeading(n.Data.Note)
 		if title == "" {
-			title = "未命名笔记"
+			title = tr("未命名笔记")
 		}
 		return title, n.Data.Note, true
 	}
@@ -39,7 +39,7 @@ func (r *nativeReader) noteEntry(key string) (string, string, bool) {
 		if row.Key == key {
 			title := row.Title
 			if title == "" {
-				title = "未命名笔记"
+				title = tr("未命名笔记")
 			}
 			return title, "", true
 		}
@@ -68,15 +68,15 @@ func noteAge(modified string) string {
 	d := time.Since(when)
 	switch {
 	case d < time.Minute:
-		return "刚刚"
+		return tr("刚刚")
 	case d < time.Hour:
-		return fmt.Sprintf("%d 分钟前", int(d.Minutes()))
+		return trf("%d 分钟前", int(d.Minutes()))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d 小时前", int(d.Hours()))
+		return trf("%d 小时前", int(d.Hours()))
 	case d < 48*time.Hour:
-		return "昨天"
+		return tr("昨天")
 	case d < 7*24*time.Hour:
-		return fmt.Sprintf("%d 天前", int(d.Hours()/24))
+		return trf("%d 天前", int(d.Hours()/24))
 	}
 	return shortDate(str)
 }
@@ -109,8 +109,8 @@ func (r *nativeReader) notesList() {
 
 	ui.Row().Style(s.Padding(8, 10), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.SearchField(querySig).
-			Placeholder("搜索笔记").
-			Label("搜索笔记").
+			Placeholder(tr("搜索笔记")).
+			Label(tr("搜索笔记")).
 			Style(s.Grow(1))
 		r.newNoteButton()
 	})
@@ -136,7 +136,7 @@ func (r *nativeReader) newNoteButton() {
 	if r.opts.ReadOnly || r.opts.Notes == nil {
 		return
 	}
-	b := ui.Button("").Key("reader-new-note").Label("新建笔记").Tooltip("新建笔记").Style(
+	b := ui.Button("").Key("reader-new-note").Label(tr("新建笔记")).Tooltip(tr("新建笔记")).Style(
 		s.Padding(2, 4), s.Radius(4),
 	)
 	b.Children(func() {
@@ -144,13 +144,13 @@ func (r *nativeReader) newNoteButton() {
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		np := r.notesPtr()
-		m.Item("添加条目笔记").Disabled(np.parent == "").OnClick(func() {
+		m.Item(tr("添加条目笔记")).Disabled(np.parent == "").OnClick(func() {
 			r.newNote()
 		})
-		m.Item("添加独立笔记").OnClick(func() {
+		m.Item(tr("添加独立笔记")).OnClick(func() {
 			r.newStandaloneNote()
 		})
-		m.Item("从批注添加笔记").Disabled(!r.wp3bHasAnnotations()).OnClick(func() {
+		m.Item(tr("从批注添加笔记")).Disabled(!r.wp3bHasAnnotations()).OnClick(func() {
 			r.addNoteFromAnnotations()
 			r.wp3bBumpNotes()
 		})
@@ -166,19 +166,19 @@ func (r *nativeReader) wp3bHasAnnotations() bool {
 
 func (r *nativeReader) newStandaloneNote() {
 	if r.opts.NoteDB == nil || r.opts.ReadOnly {
-		r.status = "文档只读"
+		r.status = tr("文档只读")
 		r.wp3bBump()
 		return
 	}
 	id, err := r.opts.NoteDB.NewNote(0, 0)
 	if err != nil {
-		r.status = "新建笔记失败：" + err.Error()
+		r.status = trf("新建笔记失败：%s", err.Error())
 		r.wp3bBump()
 		return
 	}
 	n, err := r.opts.NoteDB.Note(id)
 	if err != nil {
-		r.status = "新建笔记失败：" + err.Error()
+		r.status = trf("新建笔记失败：%s", err.Error())
 		r.wp3bBump()
 		return
 	}
@@ -187,7 +187,7 @@ func (r *nativeReader) newStandaloneNote() {
 	r.setContextTab(paneNotes)
 	np.current = n.Key
 	r.loadNotes()
-	r.status = "已新建独立笔记"
+	r.status = tr("已新建独立笔记")
 	r.wp3bBumpNotes()
 	r.wp3bBump()
 }
@@ -219,9 +219,9 @@ func (r *nativeReader) noteSectionHeader(key, label string, count int) bool {
 
 func (r *nativeReader) noteRow(key, title, modified, parent string) {
 	if title == "" {
-		title = "未命名笔记"
+		title = tr("未命名笔记")
 	}
-	row := ui.Column().Focusable().Label("笔记 " + title).OnClick(func() {
+	row := ui.Column().Focusable().Label(trf("笔记 %s", title)).OnClick(func() {
 		r.notesPtr().current = key
 		r.wp3bBumpNotes()
 	}).Style(
@@ -254,14 +254,14 @@ func (r *nativeReader) itemNotesSection() {
 			notes = append(notes, n)
 		}
 	}
-	if r.noteSectionHeader("items", "条目笔记", len(notes)) {
+	if r.noteSectionHeader("items", tr("条目笔记"), len(notes)) {
 		return
 	}
 	switch {
 	case np.parent == "":
-		ui.Text("没有上级条目").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr("没有上级条目")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	case len(notes) == 0:
-		ui.Text("拖一条批注到这里，或点 + 新建笔记").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr("拖一条批注到这里，或点 + 新建笔记")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	default:
 		for _, n := range notes {
 			r.noteRow(n.Key, noteHeading(n.Data.Note), n.Data.DateModified, "")
@@ -272,7 +272,7 @@ func (r *nativeReader) itemNotesSection() {
 func (r *nativeReader) allNotesSection() {
 	np := r.notesPtr()
 	all := np.all
-	if r.noteSectionHeader("all", "所有笔记", len(all)) {
+	if r.noteSectionHeader("all", tr("所有笔记"), len(all)) {
 		return
 	}
 	shown := np.shown
@@ -285,11 +285,11 @@ func (r *nativeReader) allNotesSection() {
 	}
 	if shown < len(all) {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Button("显示更多").Key("notes-more").OnClick(func() {
+			ui.Button(tr("显示更多")).Key("notes-more").OnClick(func() {
 				np.shown = shown + notesPageSize
 				r.wp3bBumpNotes()
 			})
-			ui.Text(fmt.Sprintf("还有 %d 条", len(all)-shown)).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+			ui.Text(trf("还有 %d 条", len(all)-shown)).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 		})
 	}
 }
@@ -297,7 +297,7 @@ func (r *nativeReader) allNotesSection() {
 func (r *nativeReader) openNoteView(key, title, html string) {
 	np := r.notesPtr()
 	ui.Row().Style(s.Padding(6, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
-		ui.Button("返回").Label("返回笔记列表").Tooltip("返回笔记列表").OnClick(func() {
+		ui.Button(tr("返回")).Label(tr("返回笔记列表")).Tooltip(tr("返回笔记列表")).OnClick(func() {
 			r.flushReaderNote()
 			*r.nedPtr() = nil
 			np.current = ""
@@ -306,7 +306,7 @@ func (r *nativeReader) openNoteView(key, title, html string) {
 		})
 		shownTitle := title
 		if shownTitle == "" {
-			shownTitle = "未命名笔记"
+			shownTitle = tr("未命名笔记")
 		}
 		ui.Text(shownTitle).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.TextColor(s.Palette.TextMuted))
 	})
