@@ -1078,7 +1078,14 @@ func (r *nativeReader) evict() {
 			if keep[k] {
 				continue
 			}
-			if k.Theme != r.themeID || k.Rotate != r.rotate || (wantScale > 0 && k.Scale != wantScale) {
+			if k.Theme != r.themeID || k.Rotate != r.rotate {
+				r.dropBitmap(k)
+				continue
+			}
+			if r.isThumbKey(k) {
+				continue
+			}
+			if wantScale > 0 && k.Scale != wantScale {
 				r.dropBitmap(k)
 				continue
 			}
@@ -1180,9 +1187,14 @@ func (r *nativeReader) pageRequest(page int) nreader.Request {
 
 func (r *nativeReader) thumbRequest(page int) nreader.Request {
 	box := r.layout.Pages[page]
+	size := pdfapi.ContentSize(box.Points, box.Rotate)
 	w := int(110 * r.ratio)
-	h := int(110 * box.H / box.W * r.ratio)
-	return nreader.Request{Page: page, Scale: r.zoom * float32(w) / box.W, Rotate: r.rotate, SkipMarkup: true, W: max(1, w), H: max(1, h), Theme: r.themeID, ThemeDef: r.pageTheme}
+	h := int(110 * size.H / size.W * r.ratio)
+	return nreader.Request{Page: page, Scale: float32(w) / size.W, Rotate: r.rotate, SkipMarkup: true, W: max(1, w), H: max(1, h), Theme: r.themeID, ThemeDef: r.pageTheme}
+}
+
+func (r *nativeReader) isThumbKey(k nreader.TileKey) bool {
+	return r.layout != nil && k.Page >= 0 && k.Page < len(r.layout.Pages) && k == r.thumbRequest(k.Page).Key()
 }
 
 func (r *nativeReader) relayout(width float32) {

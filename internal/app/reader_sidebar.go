@@ -257,6 +257,7 @@ func (r *nativeReader) annotRows() []annotCardRow {
 	r.pruneAnnotSel()
 	palette := r.annotColors()
 	rows := make([]annotCardRow, 0, len(r.groups))
+	var images []nreader.Annotation
 	for _, g := range r.groups {
 		a, ok := r.annotationByKey(g.key)
 		if !ok || !r.groupMatches(g) {
@@ -273,7 +274,11 @@ func (r *nativeReader) annotRows() []annotCardRow {
 			row.comment = a.Comment
 		}
 		rows = append(rows, row)
+		if a.Type == nreader.TypeImage {
+			images = append(images, a)
+		}
 	}
+	r.imgThumbs.order = images
 	return rows
 }
 
