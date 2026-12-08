@@ -204,7 +204,7 @@ func (r *flowReader) copySelection() {
 	if r.clipboard != nil {
 		r.clipboard(text)
 	}
-	r.setStatus("已复制")
+	r.setStatus(tr("已复制"))
 }
 
 func (r *flowReader) clearSelection() {
@@ -389,37 +389,37 @@ func (r *flowReader) overlayActions(parts []flowSelPart) {
 	if target != nil {
 		cur = target.Color
 	}
-	annotColorDots(r.annotColors(), cur, 16, "标记颜色", true, r.opts.EditColors, func(hex string) {
+	annotColorDots(r.annotColors(), cur, 16, tr("标记颜色"), true, r.opts.EditColors, func(hex string) {
 		r.applyColor(hex, parts, target)
 	})
 	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 3))
 	if len(parts) > 0 {
-		flowIconButton("underline", "下划线").OnClick(func() {
+		flowIconButton("underline", tr("下划线")).OnClick(func() {
 			r.createAnnotation("underline", r.pen, parts, false)
 		})
-		barTextButton("加笔记").OnClick(func() {
+		barTextButton(tr("加笔记")).OnClick(func() {
 			r.createAnnotation("highlight", r.pen, parts, true)
 		})
-		barTextButton("复制").OnClick(func() {
+		barTextButton(tr("复制")).OnClick(func() {
 			r.copySelection()
 		})
 		if r.trEnabled() {
 			trButton().OnClick(r.translateSelection)
 		}
 		if r.opts.App != nil {
-			barTextButton("加入生词本").OnClick(r.addToVocab)
+			barTextButton(tr("加入生词本")).OnClick(r.addToVocab)
 		}
 		return
 	}
 	if target == nil {
 		return
 	}
-	flowIconButton("notebook-pen", "评论").OnClick(func() {
+	flowIconButton("notebook-pen", tr("评论")).OnClick(func() {
 		r.beginComment(target.Key)
 		r.setSideOpen(true)
 		r.setSideTab(1)
 	})
-	barTextButton("删除").OnClick(func() {
+	barTextButton(tr("删除")).OnClick(func() {
 		r.askDelete(target.Key)
 	})
 }
@@ -588,13 +588,13 @@ func (r *flowReader) annotAtCaret(block, caret int) *flowAnnot {
 
 func (r *flowReader) bodyContextMenu(m *ui.Menu) {
 	if parts := r.selectionParts(); len(parts) > 0 {
-		m.Item("复制").OnClick(func() { r.copySelection() })
-		m.Item("高亮").OnClick(func() { r.createAnnotation("highlight", r.pen, parts, false) })
-		m.Item("下划线").OnClick(func() { r.createAnnotation("underline", r.pen, parts, false) })
-		m.Item("加笔记").OnClick(func() { r.createAnnotation("highlight", r.pen, parts, true) })
+		m.Item(tr("复制")).OnClick(func() { r.copySelection() })
+		m.Item(tr("高亮")).OnClick(func() { r.createAnnotation("highlight", r.pen, parts, false) })
+		m.Item(tr("下划线")).OnClick(func() { r.createAnnotation("underline", r.pen, parts, false) })
+		m.Item(tr("加笔记")).OnClick(func() { r.createAnnotation("highlight", r.pen, parts, true) })
 		if r.opts.SearchLibrary != nil {
 			if text := strings.TrimSpace(r.selectionPlainText()); text != "" {
-				m.Item("在文库中搜索「" + flowClipText(text, 24) + "」").OnClick(func() {
+				m.Item(trf("在文库中搜索「%s」", flowClipText(text, 24))).OnClick(func() {
 					r.opts.SearchLibrary(text)
 				})
 			}
@@ -608,20 +608,20 @@ func (r *flowReader) bodyContextMenu(m *ui.Menu) {
 	r.setActive(a.Key)
 	if r.canWrite() && !a.External {
 		r.annotColorMenu(m, []*flowAnnot{a})
-		m.Item("加/改评论").OnClick(func() {
+		m.Item(tr("加/改评论")).OnClick(func() {
 			r.beginComment(a.Key)
 			r.setSideOpen(true)
 			r.setSideTab(1)
 		})
-		m.Item("删除批注").OnClick(func() {
+		m.Item(tr("删除批注")).OnClick(func() {
 			r.askDelete(a.Key)
 		})
 	}
-	m.Item("复制摘录").OnClick(func() {
+	m.Item(tr("复制摘录")).OnClick(func() {
 		if r.clipboard != nil {
 			r.clipboard(a.Text)
 		}
-		r.setStatus("已复制")
+		r.setStatus(tr("已复制"))
 	})
 }
 
@@ -643,7 +643,7 @@ func (r *flowReader) pickTool(id int, on bool) {
 	}
 	r.setTool(id)
 	if id == toolNote {
-		r.setStatus("点一下正文，在那里放一条便签")
+		r.setStatus(tr("点一下正文，在那里放一条便签"))
 	}
 }
 

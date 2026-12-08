@@ -65,7 +65,7 @@ func (a *App) newTabGroup(name string) *tabGroup {
 	ts := a.tabs()
 	g := &tabGroup{ID: a.nextTabGroupID(), Name: name, Color: tabGroupColors[len(ts.groups)%len(tabGroupColors)]}
 	if strings.TrimSpace(name) == "" {
-		g.Name = "新标签组"
+		g.Name = tr("新标签组")
 	}
 	ts.groups = append(ts.groups, g)
 	return g
@@ -543,7 +543,7 @@ func (a *App) tabRail() {
 		return a.tabsCollapsed()
 	})
 
-	ui.Column().Label("标签列").Style(
+	ui.Column().Label(tr("标签列")).Style(
 		s.NoShrink(true), s.Background(marginStyle.Margin),
 		s.BorderWidth(0, 1, 0, 0), s.BorderColor(marginStyle.Separator),
 		s.Dynamic(func() s.Attr {
@@ -598,7 +598,7 @@ func (a *App) tabRail() {
 		})
 		ui.Show(func() bool { return !collapsedMemo.Get() }, func() {
 			ui.Row().Style(s.Padding(2, 6, 6, 6), s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Button("标签页管理器").OnClick(a.openTabManager).Style(s.FontSize(11), s.Grow(1))
+				ui.Button(tr("标签页管理器")).OnClick(a.openTabManager).Style(s.FontSize(11), s.Grow(1))
 			})
 		}, func() {
 			ui.Show(func() bool { return !a.showWindowMenuBar() && bar.Get().Height == 0 }, func() {
@@ -618,18 +618,18 @@ func (a *App) tabRailHeader(collapsedMemo *ui.Memo[bool]) {
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Show(collapsedMemo.Get, func() {
-			wp3bFlatIcon("panel-left", "展开标签列").OnClick(func() {
+			wp3bFlatIcon("panel-left", tr("展开标签列")).OnClick(func() {
 				a.setBoolPref(prefTabsCollapsed, false)
 				a.prefsChanged()
 				a.invalidate()
 			})
 		}, func() {
-			ui.Text("标签页").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true))
+			ui.Text(tr("标签页")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true))
 			ui.Show(func() bool { return !a.showWindowMenuBar() && bar.Get().Height == 0 }, func() {
 				a.windowSettingsButton()
 			})
-			wp3bFlatIcon("list-tree", "标签页管理器").OnClick(a.openTabManager)
-			wp3bFlatIcon("panel-left", "收起标签列").OnClick(func() {
+			wp3bFlatIcon("list-tree", tr("标签页管理器")).OnClick(a.openTabManager)
+			wp3bFlatIcon("panel-left", tr("收起标签列")).OnClick(func() {
 				a.setBoolPref(prefTabsCollapsed, true)
 				a.prefsChanged()
 				a.invalidate()
@@ -641,7 +641,7 @@ func (a *App) tabRailHeader(collapsedMemo *ui.Memo[bool]) {
 func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 	ts := a.tabs()
 	c := ui.Current()
-	icon, title := "library-big", libName
+	icon, title := "library-big", tr(libName)
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
@@ -770,7 +770,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 				ui.Text(titleMemo.Get).Style(s.FontSize(11.5), s.MaxLines(2), s.Ellipsis("…"))
 			})
 			if tab != nil {
-				wp3bFlatIcon("x", "关闭标签页").OnClick(func() {
+				wp3bFlatIcon("x", tr("关闭标签页")).OnClick(func() {
 					closed = true
 					a.closeTab(tab)
 				})
@@ -802,7 +802,7 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 		bar := ui.Row().Focusable().
 			Label(func() string {
 				ts.revSig.Get()
-				return "标签组 " + g.Name
+				return trf("标签组 %s", g.Name)
 			}).
 			Tooltip(func() string {
 				ts.revSig.Get()
@@ -831,7 +831,7 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 			row := ui.Row().
 				Label(func() string {
 					ts.revSig.Get()
-					return "标签组 " + g.Name
+					return trf("标签组 %s", g.Name)
 				}).
 				Tooltip(func() string {
 					ts.revSig.Get()
@@ -864,10 +864,10 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 					t := c.Theme()
 					col := a.tabGroupColor(g)
 					chevron := "chevron-down"
-					chevronLabel := "收起标签组"
+					chevronLabel := tr("收起标签组")
 					if g.Collapsed {
 						chevron = "chevron-right"
-						chevronLabel = "展开标签组"
+						chevronLabel = tr("展开标签组")
 					}
 					wp3bFlatIcon(chevron, chevronLabel).OnClick(func() {
 						a.toggleTabGroup(g.ID)
@@ -881,7 +881,7 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 					ui.Text(strconv.Itoa(len(a.tabGroupMembers(g.ID)))).Style(
 						s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true),
 					)
-					wp3bFlatIcon("x", "关闭整组").OnClick(func() {
+					wp3bFlatIcon("x", tr("关闭整组")).OnClick(func() {
 						a.closeTabGroup(g.ID)
 						a.invalidate()
 					})
@@ -896,16 +896,16 @@ func (a *App) tabGroupMenu(m *ui.Menu, g *tabGroup) {
 	if g == nil {
 		return
 	}
-	m.Item("收起").Disabled(g.Collapsed).OnClick(func() {
+	m.Item(tr("收起")).Disabled(g.Collapsed).OnClick(func() {
 		a.toggleTabGroup(g.ID)
 		a.invalidate()
 	})
-	m.Item("展开").Disabled(!g.Collapsed).OnClick(func() {
+	m.Item(tr("展开")).Disabled(!g.Collapsed).OnClick(func() {
 		a.toggleTabGroup(g.ID)
 		a.invalidate()
 	})
 	m.Separator()
-	m.Item("重命名…").OnClick(func() {
+	m.Item(tr("重命名…")).OnClick(func() {
 		ts := a.tabs()
 		ts.initSigs()
 		ts.groupEditing = g.ID
@@ -914,7 +914,7 @@ func (a *App) tabGroupMenu(m *ui.Menu, g *tabGroup) {
 		a.bumpTabs()
 		a.invalidate()
 	})
-	m.Item("整组关闭").OnClick(func() {
+	m.Item(tr("整组关闭")).OnClick(func() {
 		a.closeTabGroup(g.ID)
 		a.invalidate()
 	})
@@ -942,7 +942,7 @@ func (a *App) tabGroupRenameRow(g *tabGroup) {
 				a.invalidate()
 			}).
 			AutoFocus().
-			Label("标签组名称").
+			Label(tr("标签组名称")).
 			Style(s.FontSize(11), s.Grow(1))
 	})
 }

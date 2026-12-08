@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 )
@@ -25,9 +23,9 @@ func (r *nativeReader) canvasMenu(m *ui.Menu) {
 
 func (r *nativeReader) annotCanvasMenu(m *ui.Menu, a nreader.Annotation) {
 	if len(r.annotMenuTargets(a.Key)) == 1 {
-		label := "添加评论…"
+		label := tr("添加评论…")
 		if a.Comment != "" {
-			label = "编辑评论…"
+			label = tr("编辑评论…")
 		}
 		m.Item(label).Disabled(len(r.annotWritable([]nreader.Annotation{a})) == 0).OnClick(r.do(func() { r.beginComment(a.Key) }))
 		m.Separator()
@@ -36,27 +34,27 @@ func (r *nativeReader) annotCanvasMenu(m *ui.Menu, a nreader.Annotation) {
 }
 
 func (r *nativeReader) selectionMenu(m *ui.Menu) {
-	m.Item("复制").Shortcut(ui.Cmd, ui.KeyC).OnClick(func() {
+	m.Item(tr("复制")).Shortcut(ui.Cmd, ui.KeyC).OnClick(func() {
 		if r.clipboard != nil {
 			r.clipboard(r.sel.Text)
 		}
-		r.setStatus(fmt.Sprintf("已复制 %d 字", len([]rune(r.sel.Text))))
+		r.setStatus(trf("已复制 %d 字", len([]rune(r.sel.Text))))
 	})
-	m.Item("高亮文本").OnClick(r.do(func() { r.annotateSelection(nreader.TypeHighlight) }))
-	m.Item("下划线文本").OnClick(r.do(func() { r.annotateSelection(nreader.TypeUnderline) }))
+	m.Item(tr("高亮文本")).OnClick(r.do(func() { r.annotateSelection(nreader.TypeHighlight) }))
+	m.Item(tr("下划线文本")).OnClick(r.do(func() { r.annotateSelection(nreader.TypeUnderline) }))
 	canNote := r.ned != nil && !r.ned.note.ReadOnly
-	m.Item("添加至笔记").Disabled(!canNote).OnClick(r.do(r.addSelectionToNote))
+	m.Item(tr("添加至笔记")).Disabled(!canNote).OnClick(r.do(r.addSelectionToNote))
 }
 
 func (r *nativeReader) viewMenu(m *ui.Menu) {
-	m.Item("放大").Shortcut(ui.Cmd, ui.KeyEqual).Disabled(r.zoom >= nreader.MaxZoom).OnClick(r.do(r.zoomIn))
-	m.Item("缩小").Shortcut(ui.Cmd, ui.KeyMinus).Disabled(r.zoom <= nreader.MinZoom).OnClick(r.do(r.zoomOut))
+	m.Item(tr("放大")).Shortcut(ui.Cmd, ui.KeyEqual).Disabled(r.zoom >= nreader.MaxZoom).OnClick(r.do(r.zoomIn))
+	m.Item(tr("缩小")).Shortcut(ui.Cmd, ui.KeyMinus).Disabled(r.zoom <= nreader.MinZoom).OnClick(r.do(r.zoomOut))
 	m.Separator()
-	r.scaleMenuItems(m, [3]string{"适应页面宽度", "适应页面高度", "自动调整大小"})
+	r.scaleMenuItems(m, [3]string{tr("适应页面宽度"), tr("适应页面高度"), tr("自动调整大小")})
 	m.Separator()
 	page := r.currentPage()
-	m.Item("上一页").Disabled(page <= 0).OnClick(r.do(func() { r.turnPage(-1) }))
-	m.Item("下一页").Disabled(page >= r.pages-1).OnClick(r.do(func() { r.turnPage(1) }))
+	m.Item(tr("上一页")).Disabled(page <= 0).OnClick(r.do(func() { r.turnPage(-1) }))
+	m.Item(tr("下一页")).Disabled(page >= r.pages-1).OnClick(r.do(func() { r.turnPage(1) }))
 	m.Separator()
-	m.Item("编辑页码…").OnClick(r.do(r.focusPageBox))
+	m.Item(tr("编辑页码…")).OnClick(r.do(r.focusPageBox))
 }

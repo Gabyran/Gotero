@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -49,24 +48,24 @@ func (a *App) vocabReviewCard() {
 	e, ok := a.vocabReviewCurrent()
 	if !ok {
 		ui.Column().Style(s.Gap(8), s.Padding(12)).Children(func() {
-			title := "今天没有要复习的生词。"
+			title := tr("今天没有要复习的生词。")
 			if n := g.done.Peek(); n > 0 {
-				title = fmt.Sprintf("这一轮复习完了，共看了 %d 条。", n)
+				title = trf("这一轮复习完了，共看了 %d 条。", n)
 			}
 			ui.Text(title).Style(s.FontSize(14), s.FontWeight(s.Bold))
-			ui.Text("间隔是 1、3、7、14、30 天：认识就往后走一格，不认识就回到一天后再来。").Style(s.FontSize(11), muted)
-			ui.Button("重新开始这一轮").OnClick(a.vocabStartReview)
+			ui.Text(tr("间隔是 1、3、7、14、30 天：认识就往后走一格，不认识就回到一天后再来。")).Style(s.FontSize(11), muted)
+			ui.Button(tr("重新开始这一轮")).OnClick(a.vocabStartReview)
 		})
 		return
 	}
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Text(fmt.Sprintf("还剩 %d 条", len(a.vocab.review)-g.reviewI.Peek())).Style(s.FontSize(11), muted)
+		ui.Text(trf("还剩 %d 条", len(a.vocab.review)-g.reviewI.Peek())).Style(s.FontSize(11), muted)
 		ui.Spacer()
 	})
 	ui.Row().Style(s.Justify(s.Center)).Children(func() {
 		ui.Column().Style(s.Width(640), s.Gap(10), s.Padding(18), s.Radius(10), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
-			ui.Text("这个词或短语").Style(s.FontSize(10.5), muted)
+			ui.Text(tr("这个词或短语")).Style(s.FontSize(10.5), muted)
 			ui.Text(e.Term).Style(s.FontSize(22), s.FontWeight(s.Bold))
 			if e.Context != "" {
 				ui.Text(e.Context).Style(s.FontSize(12), muted, s.LineHeight(1.4))
@@ -75,7 +74,7 @@ func (a *App) vocabReviewCard() {
 				ui.Text(line).Style(s.FontSize(10.5), muted)
 			}
 			ui.Show(g.back.Get, func() { a.vocabReviewBack(e) }, func() {
-				ui.PrimaryButton("显示答案").OnClick(func() { g.back.Set(true) })
+				ui.PrimaryButton(tr("显示答案")).OnClick(func() { g.back.Set(true) })
 			})
 		})
 	})
@@ -86,17 +85,17 @@ func (a *App) vocabReviewBack(e vocab.Entry) {
 	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
 	answer := strings.TrimSpace(e.Translation)
 	if answer == "" {
-		answer = "（还没有填译文）"
+		answer = tr("（还没有填译文）")
 	}
 	ui.Text(answer).Style(s.FontSize(15))
 	if e.Lemma != "" {
-		ui.Text("原形："+e.Lemma).Style(s.FontSize(11), muted)
+		ui.Text(trf("原形：%s", e.Lemma)).Style(s.FontSize(11), muted)
 	}
 	ui.Row().Style(s.Gap(8)).Children(func() {
-		ui.Button("不认识").OnClick(func() { a.vocabReviewAnswer(false) })
-		ui.PrimaryButton("认识").OnClick(func() { a.vocabReviewAnswer(true) })
+		ui.Button(tr("不认识")).OnClick(func() { a.vocabReviewAnswer(false) })
+		ui.PrimaryButton(tr("认识")).OnClick(func() { a.vocabReviewAnswer(true) })
 	})
-	ui.Text("选了认识：下次 "+vocab.NextIntervalLabel(e.Step, true)+"；不认识：明天再来。").Style(s.FontSize(10.5), muted)
+	ui.Text(trf("选了认识：下次 %s；不认识：明天再来。", vocabIntervalText(e.Step, true))).Style(s.FontSize(10.5), muted)
 }
 
 func (a *App) vocabReviewAnswer(known bool) {
@@ -109,8 +108,27 @@ func (a *App) vocabReviewAnswer(known bool) {
 		g.msg.Set(err.Error())
 		return
 	}
-	g.msg.Set(fmt.Sprintf("「%s」下次复习：%s", e.Term, vocab.NextIntervalLabel(e.Step, known)))
+	g.msg.Set(trf("「%s」下次复习：%s", e.Term, vocabIntervalText(e.Step, known)))
 	g.done.Set(g.done.Peek() + 1)
 	g.back.Set(false)
 	g.reviewI.Set(g.reviewI.Peek() + 1)
+}
+
+func vocabIntervalText(step int, known bool) string {
+	intervals := vocab.Intervals()
+	if len(intervals) == 0 {
+		return vocab.NextIntervalLabel(step, known)
+	}
+	days := intervals[0]
+	if known {
+		next := step + 1
+		if next >= len(intervals) {
+			next = len(intervals) - 1
+		}
+		days = intervals[next]
+	}
+	if days == 1 {
+		return tr("1 天后")
+	}
+	return trf("%d 天后", days)
 }

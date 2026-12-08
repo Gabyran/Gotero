@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/i18n"
 	"gotero/internal/icons"
 	"gotero/internal/store"
 	"gotero/internal/vocab"
@@ -68,7 +70,7 @@ func (a *App) vocabSig() *vocabSignals {
 			rev:           ui.NewSignal(0),
 			query:         ui.NewSignal(""),
 			itemChoice:    ui.NewSignal(""),
-			masteryChoice: ui.NewSignal("全部"),
+			masteryChoice: ui.NewSignal(tr("全部")),
 			picked:        ui.NewSignalFunc[map[int64]bool](map[int64]bool{}, nil),
 			msg:           ui.NewSignal(""),
 			tab:           ui.NewSignal(0),
@@ -108,13 +110,13 @@ func (a *App) vocabItemChoiceID() int64 {
 }
 
 func (a *App) vocabItemNames() []string {
-	out := []string{"全部条目"}
+	out := []string{tr("全部条目")}
 	for _, it := range a.vocab.items {
 		name := strings.TrimSpace(it.Title)
 		if name == "" {
-			name = "没有标题的条目"
+			name = tr("没有标题的条目")
 		}
-		out = append(out, fmt.Sprintf("%s（%d）", name, it.Count))
+		out = append(out, trf("%s（%d）", name, it.Count))
 	}
 	return out
 }
@@ -153,8 +155,8 @@ func (a *App) vocabReload() {
 		}
 	}
 	g.picked.Set(live)
-	if g.itemChoice.Peek() == "" {
-		g.itemChoice.Set("全部条目")
+	if cur := g.itemChoice.Peek(); cur == "" || cur == "全部条目" || cur == tr("全部条目") {
+		g.itemChoice.Set(tr("全部条目"))
 	}
 	bumpRev(g.rev)
 }
@@ -203,17 +205,17 @@ func (a *App) openVocab() {
 func (a *App) vocabAddFromReader(v vocabAdd) error {
 	term := strings.TrimSpace(v.Term)
 	if term == "" {
-		return fmt.Errorf("没有选中的文字")
+		return errors.New(tr("没有选中的文字"))
 	}
 	if a.st == nil {
-		return fmt.Errorf("没有文库，存不了生词")
+		return errors.New(tr("没有文库，存不了生词"))
 	}
 	existing, err := a.st.VocabHas(term, v.Key)
 	if err != nil {
 		return err
 	}
 	if existing {
-		return fmt.Errorf("「%s」已经在生词本里了", term)
+		return errors.New(trf("「%s」已经在生词本里了", term))
 	}
 	now := time.Now()
 	e := vocab.Entry{
@@ -266,7 +268,7 @@ func (a *App) vocabAddStatus(err error) string {
 	if err != nil {
 		return err.Error()
 	}
-	return "已加入生词本"
+	return tr("已加入生词本")
 }
 
 func vocabSourceLine(e vocab.Entry) string {
@@ -278,7 +280,7 @@ func vocabSourceLine(e vocab.Entry) string {
 		parts = append(parts, e.PosLabel)
 	}
 	if len(e.Added) >= 10 {
-		parts = append(parts, "加入于 "+e.Added[:10])
+		parts = append(parts, trf("加入于 %s", e.Added[:10]))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -296,13 +298,13 @@ func (a *App) vocabView() {
 		none := func() bool { return a.vocabCount() == 0 }
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Text("生词本").Style(s.FontSize(18), s.FontWeight(s.Bold))
-				ui.Text(func() string { return fmt.Sprintf("共 %d 条", a.vocabCount()) }).Style(s.FontSize(11), muted)
+				ui.Text(tr("生词本")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+				ui.Text(func() string { return trf("共 %d 条", a.vocabCount()) }).Style(s.FontSize(11), muted)
 				ui.Spacer()
-				ui.Button("导出 CSV").Disabled(none).OnClick(func() { a.vocabExport(true) })
-				ui.Button("导出 Anki TSV").Disabled(none).OnClick(func() { a.vocabExport(false) })
+				ui.Button(tr("导出 CSV")).Disabled(none).OnClick(func() { a.vocabExport(true) })
+				ui.Button(tr("导出 Anki TSV")).Disabled(none).OnClick(func() { a.vocabExport(false) })
 			})
-			ui.Segmented(g.tab, "生词列表", "复习").OnChange(func() {
+			ui.Segmented(g.tab, tr("生词列表"), tr("复习")).OnChange(func() {
 				if g.tab.Peek() == 1 {
 					a.vocabStartReview()
 				}
@@ -318,22 +320,45 @@ func (a *App) vocabView() {
 
 func (a *App) vocabListPane() {
 	g := a.vocabSig()
+	if cur := g.itemChoice.Peek(); cur == "全部条目" || cur == i18n.CatalogFor(i18n.EnUS).T("全部条目") {
+		if want := tr("全部条目"); cur != want {
+			g.itemChoice.Set(want)
+		}
+	}
+	switch g.masteryChoice.Peek() {
+	case "全部", i18n.CatalogFor(i18n.EnUS).T("全部"):
+		if want := tr("全部"); g.masteryChoice.Peek() != want {
+			g.masteryChoice.Set(want)
+		}
+	case "新词", i18n.CatalogFor(i18n.EnUS).T("新词"):
+		if want := tr("新词"); g.masteryChoice.Peek() != want {
+			g.masteryChoice.Set(want)
+		}
+	case "学习中", i18n.CatalogFor(i18n.EnUS).T("学习中"):
+		if want := tr("学习中"); g.masteryChoice.Peek() != want {
+			g.masteryChoice.Set(want)
+		}
+	case "已掌握", i18n.CatalogFor(i18n.EnUS).T("已掌握"):
+		if want := tr("已掌握"); g.masteryChoice.Peek() != want {
+			g.masteryChoice.Set(want)
+		}
+	}
 	muted := s.TextColor(s.Palette.TextMuted)
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.TextInput(g.query).Placeholder("搜词、上下文或译文").OnChange(a.vocabReload).Label("搜索生词").Style(s.Width(200))
+		ui.TextInput(g.query).Placeholder(tr("搜词、上下文或译文")).OnChange(a.vocabReload).Label(tr("搜索生词")).Style(s.Width(200))
 		marginSelect(g.itemChoice, func() []string {
 			g.rev.Get()
 			return a.vocabItemNames()
-		}).OnChange(a.vocabReload).Label("按条目筛选").Style(s.Width(200))
-		marginSelect(g.masteryChoice, []string{"全部", "新词", "学习中", "已掌握"}).OnChange(a.vocabReload).Label("按掌握程度筛选").Style(s.Width(110))
-		ui.Button("全选").OnClick(func() {
+		}).OnChange(a.vocabReload).Label(tr("按条目筛选")).Style(s.Width(200))
+		marginSelect(g.masteryChoice, []string{tr("全部"), tr("新词"), tr("学习中"), tr("已掌握")}).OnChange(a.vocabReload).Label(tr("按掌握程度筛选")).Style(s.Width(110))
+		ui.Button(tr("全选")).OnClick(func() {
 			all := map[int64]bool{}
 			for _, e := range a.vocab.entries {
 				all[e.ID] = true
 			}
 			g.picked.Set(all)
 		})
-		ui.Button("清除选择").OnClick(func() { g.picked.Set(map[int64]bool{}) })
+		ui.Button(tr("清除选择")).OnClick(func() { g.picked.Set(map[int64]bool{}) })
 	})
 	picked := func() int {
 		g.rev.Get()
@@ -341,14 +366,14 @@ func (a *App) vocabListPane() {
 		return len(a.vocabPickedIDs())
 	}
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Text(func() string { return fmt.Sprintf("选中 %d 条，批量设为：", picked()) }).Style(s.FontSize(11), muted)
+		ui.Text(func() string { return trf("选中 %d 条，批量设为：", picked()) }).Style(s.FontSize(11), muted)
 		for i, name := range vocab.MasteryNames() {
-			ui.Button("设为" + name).Disabled(func() bool { return picked() == 0 }).
+			ui.Button(trf("设为%s", tr(name))).Disabled(func() bool { return picked() == 0 }).
 				OnClick(func() { a.vocabSetMastery(a.vocabPickedIDs(), i) })
 		}
 	})
 	ui.Show(func() bool { return a.vocabCount() == 0 }, func() {
-		ui.Text("还没有生词。在阅读器里选中文字，点「加入生词本」。").Style(s.FontSize(12), muted)
+		ui.Text(tr("还没有生词。在阅读器里选中文字，点「加入生词本」。")).Style(s.FontSize(12), muted)
 	}, func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(2)).Children(func() {
 			ui.For(func() []vocab.Entry {
@@ -367,13 +392,13 @@ func (a *App) vocabRow(e vocab.Entry) {
 		hoverFade(s.Background(s.Palette.SurfaceHover))).Children(func() {
 		checked := ui.NewSignal(g.picked.Peek()[id])
 		ui.Watch(func() bool { return g.picked.Get()[id] }, func(on, _ bool) { checked.Set(on) })
-		ui.Checkbox(checked, "").Label("选「" + e.Term + "」").OnChange(func() { a.vocabPick(id, checked.Peek()) })
+		ui.Checkbox(checked, "").Label(trf("选「%s」", e.Term)).OnChange(func() { a.vocabPick(id, checked.Peek()) })
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(e.Term).Style(s.FontSize(13), s.FontWeight(s.Bold), s.SingleLine(true))
-				ui.Badge(vocab.MasteryName(e.Mastery)).Style(s.FontSize(10))
+				ui.Badge(tr(vocab.MasteryName(e.Mastery))).Style(s.FontSize(10))
 				if e.Lemma != "" {
-					ui.Text("原形 "+e.Lemma).Style(s.FontSize(10), muted)
+					ui.Text(trf("原形 %s", e.Lemma)).Style(s.FontSize(10), muted)
 				}
 				if e.Translation != "" {
 					ui.Text(e.Translation).Style(s.FontSize(11.5), s.SingleLine(true))
@@ -387,17 +412,17 @@ func (a *App) vocabRow(e vocab.Entry) {
 			}
 		})
 		if e.AttachmentKey != "" {
-			ui.Button("跳到原文").OnClick(func() { a.vocabJump(e) }).Label("跳到「" + e.Term + "」的原文").Style(s.FontSize(11))
+			ui.Button(tr("跳到原文")).OnClick(func() { a.vocabJump(e) }).Label(trf("跳到「%s」的原文", e.Term)).Style(s.FontSize(11))
 		}
-		ui.Button("编辑").OnClick(func() {
+		ui.Button(tr("编辑")).OnClick(func() {
 			a.vocab.editID = id
 			g.editText.Set(e.Translation)
 			g.editing.Set(true)
-		}).Label("编辑「" + e.Term + "」的译文").Style(s.FontSize(11))
-		ui.Button("删除").OnClick(func() {
+		}).Label(trf("编辑「%s」的译文", e.Term)).Style(s.FontSize(11))
+		ui.Button(tr("删除")).OnClick(func() {
 			a.vocab.delIDs = []int64{id}
 			g.delAsk.Set(true)
-		}).Label("删除「" + e.Term + "」").Style(s.FontSize(11))
+		}).Label(trf("删除「%s」", e.Term)).Style(s.FontSize(11))
 	})
 	ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(s.Palette.Border))
 }
@@ -411,7 +436,7 @@ func (a *App) vocabSetMastery(ids []int64, mastery int) {
 		g.msg.Set(err.Error())
 		return
 	}
-	g.msg.Set(fmt.Sprintf("已把 %d 条改成%s", len(ids), vocab.MasteryName(mastery)))
+	g.msg.Set(trf("已把 %d 条改成%s", len(ids), tr(vocab.MasteryName(mastery))))
 	g.picked.Set(map[int64]bool{})
 	a.vocabReload()
 }
@@ -422,7 +447,7 @@ func (a *App) vocabDelete(ids []int64) {
 		g.msg.Set(err.Error())
 		return
 	}
-	g.msg.Set(fmt.Sprintf("已删除 %d 条", len(ids)))
+	g.msg.Set(trf("已删除 %d 条", len(ids)))
 	a.vocabReload()
 }
 
@@ -430,19 +455,19 @@ func (a *App) vocabDialogs() {
 	g := a.vocabSig()
 	marginModal(g.editing, func() {
 		ui.Column().Style(s.Width(420), s.Gap(10)).Children(func() {
-			ui.Text("编辑译文").Style(s.FontSize(14), s.FontWeight(s.Bold))
+			ui.Text(tr("编辑译文")).Style(s.FontSize(14), s.FontWeight(s.Bold))
 			ui.Text(a.vocabEditTerm()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			ui.TextInput(g.editText).OnSubmit(a.vocabSaveEdit).AutoFocus().Label("译文")
+			ui.TextInput(g.editText).OnSubmit(a.vocabSaveEdit).AutoFocus().Label(tr("译文"))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				ui.Button("取消").OnClick(func() { g.editing.Set(false) })
-				ui.PrimaryButton("保存译文").OnClick(a.vocabSaveEdit)
+				ui.Button(tr("取消")).OnClick(func() { g.editing.Set(false) })
+				ui.PrimaryButton(tr("保存译文")).OnClick(a.vocabSaveEdit)
 			})
 		})
 	})
-	marginAlertWith(g.delAsk, func() string { return "删除生词" },
-		func() string { return fmt.Sprintf("确定要删除选中的 %d 条生词吗？", len(a.vocab.delIDs)) },
-		ui.AlertButton{Label: "取消"},
-		ui.AlertButton{Label: "删掉", Destructive: true, OnClick: func() { a.vocabDelete(a.vocab.delIDs) }})
+	marginAlertWith(g.delAsk, func() string { return tr("删除生词") },
+		func() string { return trf("确定要删除选中的 %d 条生词吗？", len(a.vocab.delIDs)) },
+		ui.AlertButton{Label: tr("取消")},
+		ui.AlertButton{Label: tr("删掉"), Destructive: true, OnClick: func() { a.vocabDelete(a.vocab.delIDs) }})
 }
 
 func (a *App) vocabEditTerm() string {
@@ -461,7 +486,7 @@ func (a *App) vocabSaveEdit() {
 		return
 	}
 	g.editing.Set(false)
-	g.msg.Set("译文已保存")
+	g.msg.Set(tr("译文已保存"))
 	a.vocabReload()
 }
 
@@ -470,13 +495,13 @@ func (a *App) vocabExport(csvFormat bool) {
 	if len(list) == 0 {
 		return
 	}
-	name, filter, label := "生词本.csv", "CSV", "CSV 文件（*.csv）"
+	name, filter, title := tr("生词本.csv"), "CSV", tr("导出 CSV 文件（*.csv）")
 	if !csvFormat {
-		name, filter, label = "生词本-anki.tsv", "TSV", "Anki 用的 TSV 文件（*.tsv）"
+		name, filter, title = tr("生词本-anki.tsv"), "TSV", tr("导出 Anki 用的 TSV 文件（*.tsv）")
 	}
 	a.bg(func() {
 		path, err := a.saveDialog(mygo.SaveDialogOptions{
-			Title:       "导出" + label,
+			Title:       title,
 			DefaultPath: name,
 			Filters:     []mygo.FileFilter{{Name: filter, Extensions: []string{strings.ToLower(filter)}}},
 		})
@@ -490,10 +515,10 @@ func (a *App) vocabExport(csvFormat bool) {
 			data = vocab.TSV(list)
 		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
-			a.onUI(func() { a.vocabSig().msg.Set("导出失败：" + err.Error()) })
+			a.onUI(func() { a.vocabSig().msg.Set(trf("导出失败：%s", err.Error())) })
 			return
 		}
-		a.onUI(func() { a.vocabSig().msg.Set("已导出到 " + filepath.Base(path)) })
+		a.onUI(func() { a.vocabSig().msg.Set(trf("已导出到 %s", filepath.Base(path))) })
 	})
 }
 
@@ -519,7 +544,7 @@ func (a *App) vocabJump(e vocab.Entry) {
 	}
 	att := a.vocabAttachmentID(e)
 	if att == 0 {
-		a.vocabSig().msg.Set("找不到原文附件，可能已经被删掉了")
+		a.vocabSig().msg.Set(tr("找不到原文附件，可能已经被删掉了"))
 		return
 	}
 	a.openTab(att)
@@ -539,7 +564,7 @@ func (a *App) vocabJump(e vocab.Entry) {
 	if a.win != nil {
 		a.win.Focus()
 	}
-	a.vocabSig().msg.Set("已跳到「" + e.Term + "」的位置")
+	a.vocabSig().msg.Set(trf("已跳到「%s」的位置", e.Term))
 }
 
 func (a *App) vocabAttachmentID(e vocab.Entry) int64 {

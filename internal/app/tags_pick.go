@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -67,7 +66,7 @@ func (m *tagMergeState) sig() *tagMergeSignals {
 
 func (a *App) quickTagOpen() {
 	if len(a.wp2bChosenIDs()) == 0 {
-		a.setStatus("先在列表里选中条目，再打标签")
+		a.setStatus(tr("先在列表里选中条目，再打标签"))
 		return
 	}
 	qt := &a.srch.tp.qt
@@ -174,15 +173,15 @@ func (a *App) quickTagDialog() {
 			}
 		}
 		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
-			ui.Text("给选中的条目打标签").Style(s.FontWeight(s.Bold))
+			ui.Text(tr("给选中的条目打标签")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				qs.rev.Get()
 				ids, _ := a.chosenTagState()
-				return fmt.Sprintf("已选中 %d 个条目。输入文字筛选已有标签，拼音首字母也认，回车会把匹配到的标签加上；已有该标签时再回车就取消。", len(ids))
+				return trf("已选中 %d 个条目。输入文字筛选已有标签，拼音首字母也认，回车会把匹配到的标签加上；已有该标签时再回车就取消。", len(ids))
 			}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 
 			ui.SearchField(qs.text).
-				Placeholder("输入标签，或从下面挑一个").
+				Placeholder(tr("输入标签，或从下面挑一个")).
 				OnChange(func() {
 					qt.sel = -1
 					a.refreshQuickTagItems()
@@ -203,7 +202,7 @@ func (a *App) quickTagDialog() {
 					}
 					return false
 				}).
-				Style(s.Grow(1)).AutoFocus().Label("标签名称")
+				Style(s.Grow(1)).AutoFocus().Label(tr("标签名称"))
 
 			ui.Column().Style(s.Gap(1)).Children(func() {
 				ui.Dynamic(func() {
@@ -222,8 +221,8 @@ func (a *App) quickTagDialog() {
 			})
 
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Text("上下键选择，回车确认").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-				ui.Button("关闭").OnClick(func() {
+				ui.Text(tr("上下键选择，回车确认")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+				ui.Button(tr("关闭")).OnClick(func() {
 					qt.open = false
 					qs.open.Set(false)
 				})
@@ -245,7 +244,7 @@ func (a *App) tagPickRow(sel bool, name string, has bool, pick func()) {
 			s.When(sel, s.Background(s.Palette.Selection)),
 			s.When(!sel, s.Hover(s.Background(s.Palette.SurfaceHover))),
 		).
-		Label("选 " + name).
+		Label(trf("选 %s", name)).
 		OnClick(pick).
 		Children(func() {
 			color := a.itemTagColor(name)
@@ -256,7 +255,7 @@ func (a *App) tagPickRow(sel bool, name string, has bool, pick func()) {
 			}
 			ui.Text(name).Style(s.FontSize(12), s.Grow(1), s.SingleLine(true))
 			if has {
-				ui.Text("已加").Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+				ui.Text(tr("已加")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			}
 		})
 }
@@ -292,7 +291,7 @@ func (a *App) quickTagApply() {
 	}
 	ids := a.wp2bChosenIDs()
 	if len(ids) == 0 {
-		a.setStatus("先在列表里选中条目，再打标签")
+		a.setStatus(tr("先在列表里选中条目，再打标签"))
 		return
 	}
 	added, err := a.st.ToggleTag(ids, name)
@@ -313,9 +312,9 @@ func (a *App) quickTagApply() {
 		}
 	}
 	if added {
-		a.setStatus(fmt.Sprintf("已给 %d 个条目加上标签“%s”", len(ids), name))
+		a.setStatus(trf("已给 %d 个条目加上标签“%s”", len(ids), name))
 	} else {
-		a.setStatus(fmt.Sprintf("已从 %d 个条目取消标签“%s”", len(ids), name))
+		a.setStatus(trf("已从 %d 个条目取消标签“%s”", len(ids), name))
 	}
 	qt.text, qt.sel = "", -1
 	qs.text.Set("")
@@ -387,14 +386,14 @@ func (a *App) tagMergeDialog() {
 		}
 
 		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
-			ui.Text("合并标签").Style(s.FontWeight(s.Bold))
+			ui.Text(tr("合并标签")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				ms.rev.Get()
-				return "把所有条目里的“" + m.from + "”都换成你填的标签，原来的标签之后就不存在了。"
+				return trf("把所有条目里的“%s”都换成你填的标签，原来的标签之后就不存在了。", m.from)
 			}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 
 			ui.SearchField(ms.text).
-				Placeholder("输入目标标签").
+				Placeholder(tr("输入目标标签")).
 				OnChange(func() {
 					m.sel = -1
 					a.refreshTagMergeItems()
@@ -415,7 +414,7 @@ func (a *App) tagMergeDialog() {
 					}
 					return false
 				}).
-				Style(s.Grow(1)).AutoFocus().Label("目标标签")
+				Style(s.Grow(1)).AutoFocus().Label(tr("目标标签"))
 
 			ui.Column().Style(s.Gap(1)).Children(func() {
 				ui.Dynamic(func() {
@@ -433,12 +432,12 @@ func (a *App) tagMergeDialog() {
 			})
 
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Button("取消").OnClick(func() {
+				ui.Button(tr("取消")).OnClick(func() {
 					m.open = false
 					ms.open.Set(false)
 				})
 				ui.Spacer()
-				ui.PrimaryButton("合并").
+				ui.PrimaryButton(tr("合并")).
 					Disabled(func() bool { return strings.TrimSpace(ms.text.Get()) == "" }).
 					OnClick(a.tagMergeApply)
 			})
@@ -504,5 +503,5 @@ func (a *App) tagMergeApply() {
 	if len(a.srch.tags) > 0 || cur.kind == "tag" {
 		a.wp2bRunFilter()
 	}
-	a.setStatus(fmt.Sprintf("已把 %d 个条目的标签“%s”合并到“%s”", n, old, intoName))
+	a.setStatus(trf("已把 %d 个条目的标签“%s”合并到“%s”", n, old, intoName))
 }

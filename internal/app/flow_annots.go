@@ -129,7 +129,7 @@ func (r *flowReader) resolveSnapshotAnnot(a *flowAnnot, raw string) {
 func (r *flowReader) annotJump(a *flowAnnot) {
 	r.resolveAnnot(a)
 	if !a.ok {
-		r.setStatus("这条批注找不到原位置")
+		r.setStatus(tr("这条批注找不到原位置"))
 		return
 	}
 	r.recordPos()
@@ -149,8 +149,8 @@ func (r *flowReader) annotList() {
 		rev.Get()
 		q := strings.ToLower(strings.TrimSpace(sg.annotQ.Get()))
 		if len(r.annots) == 0 {
-			ui.Text("还没有批注").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.Text("拖选文字，或者用工具栏上的批注工具").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("还没有批注")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("拖选文字，或者用工具栏上的批注工具")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		dark := sg.themeDark.Peek()
@@ -171,7 +171,7 @@ func (r *flowReader) annotList() {
 			card := ui.Column().Style(
 				s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Background(s.Palette.Background),
-			).Focusable().Label("批注 " + a.Key)
+			).Focusable().Label(trf("批注 %s", a.Key))
 			if r.annotSel == a.Key || r.active == a.Key || r.flowAnnotSelected(a.Key) {
 				card.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 			}
@@ -204,9 +204,9 @@ func (r *flowReader) annotList() {
 					ui.Icon(icons.Get(flowAnnotIcon(a.Type))).Style(s.FontSize(14), s.TextColor(col))
 					ui.Text(annotKindName(a.Type)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					ui.Spacer()
-					barTextButton("定位").OnClick(func() { r.annotJump(a) })
+					barTextButton(tr("定位")).OnClick(func() { r.annotJump(a) })
 					if editable {
-						flowFlatIcon("x", "删除批注").OnClick(func() { r.askDelete(a.Key) })
+						flowFlatIcon("x", tr("删除批注")).OnClick(func() { r.askDelete(a.Key) })
 					}
 				})
 				ui.Divider()
@@ -218,23 +218,23 @@ func (r *flowReader) annotList() {
 						})
 					}
 					if a.Type == "note" {
-						ui.Text("便签").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+						ui.Text(tr("便签")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 					}
 					if a.outside {
-						ui.Text("在正文以外的区域").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						ui.Text(tr("在正文以外的区域")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					} else if !a.ok {
-						ui.Text("找不到原位置").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						ui.Text(tr("找不到原位置")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					}
 					if editable {
 						key := a.Key
-						field := ui.TextInput(sg.commentDraft).Placeholder("添加评论…").OnSubmit(func() {
+						field := ui.TextInput(sg.commentDraft).Placeholder(tr("添加评论…")).OnSubmit(func() {
 							r.commentFocus = false
 							r.setAnnotComment(key, sg.commentDraft.Peek())
 							r.commentKey = ""
 							r.commentDraft = ""
 							sg.commentKey.Set("")
 						})
-						field.Style(s.Grow(1)).Label("批注评论")
+						field.Style(s.Grow(1)).Label(tr("批注评论"))
 						if r.commentWant {
 							r.commentWant = false
 							field.AutoFocus()
@@ -250,7 +250,7 @@ func (r *flowReader) annotList() {
 					}
 					if editable || (r.canWrite() && !a.External && r.flowAnnotSelected(a.Key)) {
 						ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {
-							annotColorDots(palette, a.Color, 14, "批注颜色", false, nil, func(hex string) {
+							annotColorDots(palette, a.Color, 14, tr("批注颜色"), false, nil, func(hex string) {
 								keys := []string{a.Key}
 								if r.flowAnnotSelected(a.Key) && len(r.annotSelKeys) > 1 {
 									keys = append([]string(nil), r.annotSelKeys...)
@@ -266,7 +266,7 @@ func (r *flowReader) annotList() {
 		}
 		r.annotScrollTo = ""
 		if shown == 0 {
-			ui.Text("没有符合条件的批注").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("没有符合条件的批注")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }
@@ -284,11 +284,11 @@ func flowAnnotIcon(kind string) string {
 func annotKindName(kind string) string {
 	switch kind {
 	case "highlight":
-		return "高亮"
+		return tr("高亮")
 	case "underline":
-		return "下划线"
+		return tr("下划线")
 	case "note":
-		return "便签"
+		return tr("便签")
 	}
 	return kind
 }
@@ -307,7 +307,7 @@ func (r *flowReader) tagRow(a *flowAnnot, editable bool) {
 					ui.ButtonBase().Style(
 						s.Padding(0), s.Width(12), s.Height(12), s.Radius(6),
 						hoverFade(s.Background(s.Palette.SurfacePressed)),
-					).Label("移除标签 " + tag).Tooltip("移除标签 " + tag).OnClick(func() {
+					).Label(trf("移除标签 %s", tag)).Tooltip(trf("移除标签 %s", tag)).OnClick(func() {
 						out := make([]string, 0, len(a.Tags))
 						for _, cur := range a.Tags {
 							if cur != tag {
@@ -327,14 +327,14 @@ func (r *flowReader) tagRow(a *flowAnnot, editable bool) {
 	}
 	tagDraft := ui.NewSignal("")
 	ui.Row().Children(func() {
-		field := ui.TextInput(tagDraft).Placeholder("添加标签").OnSubmit(func() {
+		field := ui.TextInput(tagDraft).Placeholder(tr("添加标签")).OnSubmit(func() {
 			tag := strings.TrimSpace(tagDraft.Peek())
 			tagDraft.Set("")
 			if tag != "" {
 				r.setAnnotTags(a.Key, append(append([]string{}, a.Tags...), tag))
 			}
 		})
-		field.Style(s.Grow(1), s.FontSize(11)).Label("添加标签")
+		field.Style(s.Grow(1), s.FontSize(11)).Label(tr("添加标签"))
 	})
 }
 
@@ -343,18 +343,18 @@ func (r *flowReader) annotCardMenu(m *ui.Menu, a *flowAnnot) {
 	targets := r.annotTargets(a.Key)
 	if r.canWrite() && !a.External && len(targets) > 0 {
 		r.annotColorMenu(m, targets)
-		m.Item("加/改评论").OnClick(func() {
+		m.Item(tr("加/改评论")).OnClick(func() {
 			r.beginComment(a.Key)
 		})
-		m.Item("删除批注").OnClick(func() {
+		m.Item(tr("删除批注")).OnClick(func() {
 			r.askDelete(a.Key)
 		})
 	}
-	m.Item("复制摘录").OnClick(func() {
+	m.Item(tr("复制摘录")).OnClick(func() {
 		if r.clipboard != nil {
 			r.clipboard(a.Text)
 		}
-		r.setStatus("已复制")
+		r.setStatus(tr("已复制"))
 	})
 }
 
@@ -366,7 +366,7 @@ func (r *flowReader) tocList() {
 		r.scrollState().Y()
 		q := strings.ToLower(strings.TrimSpace(sg.tocQ.Get()))
 		if len(r.toc) == 0 {
-			ui.Text("这本书没有目录").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("这本书没有目录")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		active := r.activeTOC()
@@ -378,7 +378,7 @@ func (r *flowReader) tocList() {
 			row := ui.Box().Style(
 				s.Padding(4, 6, 4, 6+float32(e.Level)*10),
 				s.Radius(5),
-			).Focusable().Label("目录 " + e.Title).OnClick(func() {
+			).Focusable().Label(trf("目录 %s", e.Title)).OnClick(func() {
 				r.tocJump(i)
 			})
 			if i == active {
