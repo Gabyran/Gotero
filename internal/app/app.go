@@ -282,7 +282,7 @@ func (a *App) ready() {
 	tracef("app ready")
 	a.cleanPrintDir()
 	a.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:         "gotero",
+		Title:         "Gotero",
 		Width:         1240,
 		Height:        780,
 		MinWidth:      820,
@@ -390,7 +390,7 @@ func (a *App) syncNativeMenus() {
 }
 
 func (a *App) menuBarItems() []*mygo.MenuItem {
-	about := &mygo.MenuItem{Label: tr("关于 gotero"), Click: func(*mygo.MenuItem, *mygo.Window) {
+	about := &mygo.MenuItem{Label: tr("关于 Gotero"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.openAbout()
 	}}
 	window := []*mygo.MenuItem{{Role: mygo.RoleMinimize}, {Role: mygo.RoleZoom}}
@@ -434,7 +434,7 @@ func (a *App) menuBarItems() []*mygo.MenuItem {
 		&mygo.MenuItem{Role: mygo.RoleQuit},
 	)
 	return []*mygo.MenuItem{
-		{Label: "gotero", Submenu: app},
+		{Label: "Gotero", Submenu: app},
 		{Label: tr("文件"), Submenu: file},
 		{Label: tr("编辑"), Submenu: edit},
 		{Label: tr("视图"), Submenu: view},

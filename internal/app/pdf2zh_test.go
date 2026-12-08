@@ -61,7 +61,7 @@ func TestSettingsPDF2ZHRenderAndBilingualI18n(t *testing.T) {
 
 	for _, want := range []string{
 		"版面与公式识别",
-		"DocLayout-YOLO ONNX",
+		"高精度版面与公式识别",
 		"下载模型（71.8 MB）",
 		"导出原版排版 PDF", "默认输出", "双语版式", "自动挂回条目附件", "导出时翻译表格文字",
 	} {
@@ -69,7 +69,7 @@ func TestSettingsPDF2ZHRenderAndBilingualI18n(t *testing.T) {
 			t.Errorf("unified bilingual settings missing text %q in %v", want, tt.Texts())
 		}
 	}
-	if tt.HasText("建议下载 DocLayout-YOLO 版面与公式识别模型（71.8 MB）") {
+	if tt.HasText("建议下载高精度公式与版面识别包（71.8 MB）") {
 		t.Errorf("unified bilingual settings should not render duplicate model prompt banner; got %v", tt.Texts())
 	}
 	dlButtons := 0

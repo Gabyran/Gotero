@@ -381,12 +381,12 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 			msgFn := func() string {
 				es.rev.Get()
 				if e.note.Newer {
-					return tr("此笔记是由更新版本的 gotero 编辑的。请更新 gotero 以进行修改。")
+					return tr("此笔记是由更新版本的 Gotero 编辑的。请更新 Gotero 以进行修改。")
 				}
 				if f := es.failed.Get(); f != "" {
 					return tr("无法打开笔记：") + f
 				}
-				return tr("此笔记含有 gotero 暂不能完全保留的排版样式（如合并单元格或自定义边框等），默认以只读方式显示，不会改动原文。")
+				return tr("此笔记含有 Gotero 暂不能完全保留的排版样式（如合并单元格或自定义边框等），默认以只读方式显示，不会改动原文。")
 			}
 			ui.Row().Style(
 				s.NoShrink(true), s.Padding(8, 14), s.Gap(8), s.Align(s.Center),

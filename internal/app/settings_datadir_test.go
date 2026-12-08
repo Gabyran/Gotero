@@ -101,7 +101,7 @@ func TestSettingsDataDirEmptyAsksToMigrate(t *testing.T) {
 	if got := d.app.setSig().dataDirPending.Peek(); got != empty {
 		t.Fatalf("pending data directory %q, want %q", got, empty)
 	}
-	if !d.tt.HasText("重启 gotero 后会把数据目录复制到 " + empty) {
+	if !d.tt.HasText("重启 Gotero 后会把数据目录复制到 " + empty) {
 		t.Fatalf("pending migration not shown: %v", d.tt.Texts())
 	}
 }
@@ -114,7 +114,7 @@ func TestSettingsDataDirNonEmptyWarns(t *testing.T) {
 	}
 	d.pick(other)
 	d.click(t, "更改…")
-	if !d.tt.HasText("您所选的目录非空，且它并非 gotero 数据目录。无论如何要在此目录里创建 gotero 文件吗？") {
+	if !d.tt.HasText("您所选的目录非空，且它并非 Gotero 数据目录。无论如何要在此目录里创建 Gotero 文件吗？") {
 		t.Fatalf("no non-empty warning: %v", d.tt.Texts())
 	}
 	if len(d.saved) != 0 {

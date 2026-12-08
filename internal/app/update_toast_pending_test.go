@@ -52,7 +52,7 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 	tt.SetScale(2)
 	updateSettle(a, tt)
 
-	for _, want := range []string{"gotero", "版本 " + appVersion(), "软件更新", "发现新版本 v0.2.0", "下载并安装", "自动检查更新", "接收测试版（Beta）", "阅读器与界面"} {
+	for _, want := range []string{"Gotero", "版本 " + appVersion(), "软件更新", "发现新版本 v0.2.0", "下载并安装", "自动检查更新", "接收测试版（Beta）", "阅读器与界面"} {
 		if !tt.HasText(want) {
 			t.Fatalf("about available missing %q; texts=%v", want, tt.Texts())
 		}

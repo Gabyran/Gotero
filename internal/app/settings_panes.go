@@ -120,12 +120,12 @@ func (a *App) settingsGeneral() {
 	a.settingsCap(tr("文件重命名"), nil)
 	a.settingsCard(func() {
 		rename := ui.NewSignal(a.autoRename())
-		renameDesc := tr("gotero 可以根据上级条目的元数据（如标题、作者等）自动重命名文件，并在你进行更改时保持文件名同步。下载的文件始终会根据上级条目进行初始命名。")
+		renameDesc := tr("Gotero 可以根据上级条目的元数据（如标题、作者等）自动重命名文件，并在你进行更改时保持文件名同步。下载的文件始终会根据上级条目进行初始命名。")
 		a.settingsSwitchRow(tr("根据上级条目元数据自动重命名附件文件"), renameDesc, rename,
 			func(on bool) { a.setBoolPref("autoRenameFiles", on) })
 		a.settingsRowSep()
 		linked := ui.NewSignal(a.autoRenameLinked())
-		a.settingsRow(tr("重命名链接附件"), "", func() {
+		a.settingsRow(tr("重命名链接附件"), tr("开启上方自动重命名后可用；也会同步重命名指向外部文件夹的链接附件"), func() {
 			ui.Switch(linked, "").Label(tr("重命名链接附件")).
 				Disabled(func() bool { return !rename.Get() }).
 				OnChange(func() { a.setBoolPref(prefRenameLinked, linked.Peek()) })
@@ -136,7 +136,7 @@ func (a *App) settingsGeneral() {
 
 	a.settingsCap(tr("附件标题"), nil)
 	a.settingsCard(func() {
-		showDesc := tr("附件标题与文件名不同。为了支持某些工作流，gotero 可以在条目列表中显示文件名而不是附件标题。")
+		showDesc := tr("附件标题与文件名不同。为了支持某些工作流，Gotero 可以在条目列表中显示文件名而不是附件标题。")
 		a.settingsPrefSwitch(tr("在条目列表中显示附件文件名"), showDesc, a.showAttachmentFilenames(), a.setShowAttachmentFilenames)
 	})
 
@@ -187,7 +187,7 @@ func (a *App) settingsGeneralLanguage() {
 
 func (a *App) settingsTrashAutoEmpty() {
 	days := ui.NewSignal(strconv.Itoa(a.trashAutoEmptyDays()))
-	a.settingsRow(tr("自动删除回收站内时间超过"), "", func() {
+	a.settingsRow(tr("自动删除回收站内时间超过"), tr("填 0 表示永不自动清空回收站"), func() {
 		ui.TextInput(days).OnChange(func() {
 			n, err := strconv.Atoi(strings.TrimSpace(days.Peek()))
 			if err != nil || n < 0 {
@@ -223,14 +223,24 @@ func (a *App) settingsRenameTemplate() {
 		}
 		return preview{text, false}
 	})
-	a.settingsStackRow(tr("文件名格式"), "", func() {
-		ui.TextInput(tmpl).OnChange(func() {
-			if _, err := attachname.Parse(tmpl.Peek()); err == nil {
-				if err := a.st.SetPref(prefRenameTemplate, tmpl.Peek()); err != nil {
-					a.setStatus(err.Error())
+	a.settingsStackRow(tr("文件名格式"), tr("可用变量：{{ firstCreator }} 作者、{{ year }} 年份、{{ title }} 标题"), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.TextInput(tmpl).OnChange(func() {
+				if _, err := attachname.Parse(tmpl.Peek()); err == nil {
+					if err := a.st.SetPref(prefRenameTemplate, tmpl.Peek()); err != nil {
+						a.setStatus(err.Error())
+					}
 				}
-			}
-		}).Label(tr("文件名格式")).Style(s.Width(s.Fill), s.FontSize(settingsTextSize), s.FontFeatures("tnum"))
+			}).Label(tr("文件名格式")).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(settingsTextSize), s.FontFeatures("tnum"))
+			ui.Button(tr("恢复默认")).
+				Disabled(func() bool { return tmpl.Get() == attachname.DefaultTemplate }).
+				OnClick(func() {
+					tmpl.Set(attachname.DefaultTemplate)
+					if err := a.st.SetPref(prefRenameTemplate, attachname.DefaultTemplate); err != nil {
+						a.setStatus(err.Error())
+					}
+				})
+		})
 		ui.Text(func() string { return shown.Get().text }).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(func() s.Color {
 			if shown.Get().bad {
 				return s.Palette.Danger
@@ -394,7 +404,12 @@ func (a *App) settingsCiteBody() {
 
 		a.settingsRowSep()
 
-		a.settingsRow(tr("带格式复制"), tr("粘进 Word 时保留斜体和上标"), func() {
+		a.settingsLiveRow(tr("带格式复制"), func() string {
+			if !plain.Get() {
+				return tr("当前拖放格式为导出器（如 BibTeX），仅引用样式支持带格式复制")
+			}
+			return tr("粘进 Word 时保留斜体和上标")
+		}, nil, func() {
 			ui.Switch(html, "").Label(tr("带格式复制")).
 				Disabled(func() bool { return !plain.Get() }).
 				OnChange(func() {
@@ -533,7 +548,7 @@ func (a *App) settingsReader() {
 		a.settingsCard(func() {
 			c := ui.Current()
 			zoom := a.readerDefaultZoom()
-			zoomLabels := []string{tr("适合页宽"), tr("适合页面"), "100%"}
+			zoomLabels := []string{tr("适应宽度"), tr("适应整页"), "100%"}
 			zoomValues := []string{scalePageWidth, scalePageFit, zoom100}
 			zoomIdx := ui.NewSignal(0)
 			for i, v := range zoomValues {

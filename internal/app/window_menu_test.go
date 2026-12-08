@@ -71,8 +71,8 @@ func TestMenuBarDesktopLayoutWindowsAndLinux(t *testing.T) {
 				t.Fatalf("%s: RoleQuit missing from 文件 menu", goos)
 			}
 			help := bar[len(bar)-1].Submenu
-			if menuByLabel(help, "关于 gotero") == nil {
-				t.Fatalf("%s: 关于 gotero missing from 帮助 menu", goos)
+			if menuByLabel(help, "关于 Gotero") == nil {
+				t.Fatalf("%s: 关于 Gotero missing from 帮助 menu", goos)
 			}
 		})
 	}

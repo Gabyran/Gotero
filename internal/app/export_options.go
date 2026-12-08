@@ -26,7 +26,7 @@ var exportOptionLabels = map[string]string{
 	optExportNotes:           "带上笔记",
 	optExportFileData:        "带上附件文件",
 	optIncludeAnnotations:    "附件里的批注也写进 PDF",
-	"includeAppLinks":        "包括 gotero 链接",
+	"includeAppLinks":        "包括 Gotero 链接",
 	"useJournalAbbreviation": "期刊名用缩写",
 	"Export Tags":            "导出标签",
 	"Generate XML IDs":       "生成 XML ID",

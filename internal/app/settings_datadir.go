@@ -37,7 +37,7 @@ func (a *App) pickDataDirPath() (string, error) {
 	if a.set.pickDataDir != nil {
 		return a.set.pickDataDir()
 	}
-	paths, err := a.openDialog(mygo.OpenDialogOptions{Title: tr("选择新的 gotero 数据目录"), Directory: true})
+	paths, err := a.openDialog(mygo.OpenDialogOptions{Title: tr("选择新的 Gotero 数据目录"), Directory: true})
 	if err != nil {
 		return "", err
 	}
@@ -178,9 +178,9 @@ func (a *App) switchDataDir(dir string, migrate bool) {
 func (a *App) dataDirRestartText() string {
 	if a.set.dataDirMigrate {
 		home, _ := os.UserHomeDir()
-		return trf("gotero 必须重启才能使变更生效。重启时会把数据目录复制到 %s。", displayDataDirPath(a.setSig().dataDirPending.Peek(), home))
+		return trf("Gotero 必须重启才能使变更生效。重启时会把数据目录复制到 %s。", displayDataDirPath(a.setSig().dataDirPending.Peek(), home))
 	}
-	return tr("gotero 必须重启才能使变更生效。")
+	return tr("Gotero 必须重启才能使变更生效。")
 }
 
 func (a *App) settingsDataDirRow(keyPrefix string, showHint bool) {
@@ -195,7 +195,7 @@ func (a *App) settingsDataDirRow(keyPrefix string, showHint bool) {
 			desc += " · " + tr("存放文库数据库、PDF 附件与本地模型")
 		}
 		if to := pending.Get(); to != "" {
-			desc += "\n" + trf("重启 gotero 后会把数据目录复制到 %s", displayDataDirPath(to, home))
+			desc += "\n" + trf("重启 Gotero 后会把数据目录复制到 %s", displayDataDirPath(to, home))
 		}
 		return desc
 	}, nil, func() {
@@ -232,7 +232,7 @@ func (a *App) settingsDataDirDialogs() {
 		ui.AlertButton{Label: tr("使用新文件夹"), OnClick: func() { a.switchDataDir(a.set.dataDirTarget, false) }},
 		ui.AlertButton{Label: tr("迁移"), OnClick: func() { a.switchDataDir(a.set.dataDirTarget, true) }})
 	marginAlert(sg.dataDirOtherAsk, tr("目录非空"),
-		tr("您所选的目录非空，且它并非 gotero 数据目录。无论如何要在此目录里创建 gotero 文件吗？"),
+		tr("您所选的目录非空，且它并非 Gotero 数据目录。无论如何要在此目录里创建 Gotero 文件吗？"),
 		ui.AlertButton{Label: tr("取消")},
 		ui.AlertButton{Label: tr("创建"), OnClick: func() { a.switchDataDir(a.set.dataDirTarget, false) }})
 	marginAlertWith(sg.dataDirRestart,

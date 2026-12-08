@@ -20,7 +20,7 @@ func (a *App) openSettings() {
 	a.styleIDs = map[string]string{}
 	a.loadStyles()
 	a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     tr("gotero 设置"),
+		Title:     tr("Gotero 设置"),
 		Width:     760,
 		Height:    560,
 		MinWidth:  640,
