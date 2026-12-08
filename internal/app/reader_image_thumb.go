@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"image/png"
+	"slices"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
@@ -17,6 +18,7 @@ const (
 	imageThumbMaxH   = 200
 	imageThumbWidth  = 222
 	imageThumbMax    = 24
+	imageThumbAhead  = 4
 	imageThumbWorker = 4
 )
 
@@ -37,6 +39,8 @@ type thumbEntry struct {
 type imageThumbs struct {
 	mu      sync.Mutex
 	entries map[thumbKey]*thumbEntry
+	sizes   map[thumbKey][2]int
+	order   []nreader.Annotation
 	pending map[thumbKey]bool
 	failed  map[thumbKey]bool
 	widths  map[string]float32
@@ -75,15 +79,18 @@ func (t *imageThumbs) get(k thumbKey) (*ui.Bitmap, bool) {
 	if e == nil {
 		return nil, false
 	}
-	t.seq++
-	e.used = t.seq
 	return e.bmp, true
 }
 
 func (t *imageThumbs) begin(k thumbKey) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.closed || t.entries[k] != nil || t.pending[k] || t.failed[k] {
+	if e := t.entries[k]; e != nil {
+		t.seq++
+		e.used = t.seq
+		return false
+	}
+	if t.closed || t.pending[k] || t.failed[k] {
 		return false
 	}
 	if t.pending == nil {
@@ -148,6 +155,11 @@ func (t *imageThumbs) put(k thumbKey, bmp *ui.Bitmap) {
 	}
 	delete(t.pending, k)
 	delete(t.failed, k)
+	if t.sizes == nil {
+		t.sizes = map[thumbKey][2]int{}
+	}
+	w, h := bmp.Size()
+	t.sizes[k] = [2]int{w, h}
 	t.seq++
 	t.entries[k] = &thumbEntry{bmp: bmp, used: t.seq}
 	for len(t.entries) > imageThumbMax {
@@ -171,6 +183,12 @@ func (t *imageThumbs) fail(k thumbKey) {
 		t.failed = map[thumbKey]bool{}
 	}
 	t.failed[k] = true
+}
+
+func (t *imageThumbs) size(k thumbKey) (int, int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.sizes[k][0], t.sizes[k][1]
 }
 
 func (t *imageThumbs) len() int {
@@ -216,6 +234,22 @@ func (r *nativeReader) thumbVisible(a nreader.Annotation) {
 		page, rect := a.Page, a.Rects[0]
 		r.imgThumbs.wg.Add(1)
 		go r.loadThumb(k, page, rect)
+	}
+}
+
+func (r *nativeReader) thumbPreload(key string) {
+	list := r.imgThumbs.order
+	i := slices.IndexFunc(list, func(a nreader.Annotation) bool { return a.Key == key })
+	if i < 0 {
+		return
+	}
+	for d := 1; d <= imageThumbAhead; d++ {
+		if i+d < len(list) {
+			r.thumbVisible(list[i+d])
+		}
+		if i-d >= 0 {
+			r.thumbVisible(list[i-d])
+		}
 	}
 }
 
@@ -282,9 +316,18 @@ func (r *nativeReader) imageThumbCard(a nreader.Annotation) {
 		})
 	})
 	wrap := ui.Box().Label("图片批注缩略图区")
+	shown := wrap.InView(ui.InViewOptions{})
 	wrap.DrawOver(func(_ *ui.Painter, rect ui.Rect) {
 		r.imgThumbs.setWidth(a.Key, rect.W)
-		r.thumbVisible(a)
+		if shown.Peek() {
+			r.thumbVisible(a)
+		}
+	})
+	ui.Effect(func() {
+		if shown.Get() {
+			r.thumbVisible(a)
+			r.thumbPreload(a.Key)
+		}
 	})
 	wrap.Children(func() {
 		ui.Dynamic(func() {
@@ -298,8 +341,13 @@ func (r *nativeReader) imageThumbCard(a nreader.Annotation) {
 					return
 				}
 			}
+			height := float32(80)
+			bw, bh := r.imgThumbs.size(thumbKey{key: a.Key, sig: thumbSig(a.Rects)})
+			if _, h := fitThumbSize(float32(bw), float32(bh), r.imgThumbs.width(a.Key), imageThumbMaxH); h > 0 {
+				height = h
+			}
 			ui.Box().Label("图片生成中").Style(
-				s.Height(80), s.Radius(4), s.Background(s.Palette.SurfaceHover),
+				s.Height(height), s.Radius(4), s.Background(s.Palette.SurfaceHover),
 			).Children(func() {
 				ui.Text("正在生成图片…").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
