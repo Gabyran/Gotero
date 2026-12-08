@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	"io"
 	"strings"
@@ -233,7 +232,7 @@ func (a *App) previewStart(d *store.Detail) {
 	if att == 0 {
 		p.busy = false
 		p.loaded = d.ID
-		p.err = "这条条目没有可以预览的附件"
+		p.err = tr("这条条目没有可以预览的附件")
 		bumpRev(ps.rev)
 		return
 	}
@@ -249,7 +248,7 @@ func (a *App) previewStart(d *store.Detail) {
 	if err != nil || key == "" {
 		p.busy = false
 		p.loaded = id
-		p.err = "找不到附件"
+		p.err = tr("找不到附件")
 		bumpRev(ps.rev)
 		return
 	}
@@ -293,7 +292,7 @@ func (a *App) previewRender(key, kind string, page int) (*image.RGBA, int, []str
 	case "markdown":
 		return nil, 0, a.previewMarkdown(key), nil
 	}
-	return nil, 0, nil, errors.New("这种附件暂时没有预览")
+	return nil, 0, nil, errors.New(tr("这种附件暂时没有预览"))
 }
 
 func (a *App) previewRenderPDF(key string, page int) (*image.RGBA, int, []string, error) {
@@ -302,7 +301,7 @@ func (a *App) previewRenderPDF(key string, page int) (*image.RGBA, int, []string
 		return nil, 0, nil, err
 	}
 	if doc == nil {
-		return nil, 0, nil, errors.New("无法打开 PDF 文档")
+		return nil, 0, nil, errors.New(tr("无法打开 PDF 文档"))
 	}
 	if closeFn != nil {
 		defer closeFn()
@@ -310,7 +309,7 @@ func (a *App) previewRenderPDF(key string, page int) (*image.RGBA, int, []string
 	defer doc.Close()
 	pages := doc.PageCount()
 	if pages <= 0 {
-		return nil, 0, nil, errors.New("这份 PDF 没有页面")
+		return nil, 0, nil, errors.New(tr("这份 PDF 没有页面"))
 	}
 	page = min(max(page, 0), pages-1)
 	sz, err := doc.Size(page)
@@ -318,7 +317,7 @@ func (a *App) previewRenderPDF(key string, page int) (*image.RGBA, int, []string
 		return nil, 0, nil, err
 	}
 	if sz.W <= 0 {
-		return nil, 0, nil, errors.New("页面尺寸为空")
+		return nil, 0, nil, errors.New(tr("页面尺寸为空"))
 	}
 	scale := float32(previewRenderW) / sz.W
 	if scale > 3 {
@@ -548,7 +547,7 @@ func (a *App) previewPane() {
 					title = d.Title
 				}
 				if title == "" {
-					title = "(无标题)"
+					title = tr("(无标题)")
 				}
 				return title
 			}).Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.MaxLines(2))
@@ -556,7 +555,7 @@ func (a *App) previewPane() {
 			subFn := func() string {
 				ps.rev.Get()
 				if p.kind == "pdf" && p.pages > 0 {
-					return fmt.Sprintf("PDF · 共 %d 页", p.pages)
+					return trf("PDF · 共 %d 页", p.pages)
 				}
 				if p.kind != "" {
 					return previewKindName(p.kind)
@@ -570,19 +569,19 @@ func (a *App) previewPane() {
 
 		ui.Row().Style(s.NoShrink(true), s.Padding(0, 14, 8, 14), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Show(func() bool { ps.rev.Get(); return p.kind == "pdf" && p.pages > 0 }, func() {
-				ui.Button("上一页").Key("pv-prev").
+				ui.Button(tr("上一页")).Key("pv-prev").
 					Disabled(func() bool { ps.rev.Get(); return p.page <= 0 || p.busy }).
 					OnClick(func() { a.previewPage(-1) })
-				ui.Button("下一页").Key("pv-next").
+				ui.Button(tr("下一页")).Key("pv-next").
 					Disabled(func() bool { ps.rev.Get(); return p.page >= p.pages-1 || p.busy }).
 					OnClick(func() { a.previewPage(1) })
 				ui.Text(func() string {
 					ps.rev.Get()
-					return fmt.Sprintf("第 %d / %d 页", p.page+1, p.pages)
+					return trf("第 %d / %d 页", p.page+1, p.pages)
 				}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 			ui.Spacer()
-			ui.PrimaryButton("在标签页打开").Key("pv-open").
+			ui.PrimaryButton(tr("在标签页打开")).Key("pv-open").
 				Disabled(func() bool { ps.rev.Get(); return p.att == 0 }).
 				OnClick(func() {
 					a.openTab(p.att)
@@ -612,8 +611,8 @@ func (a *App) previewPane() {
 			switch st {
 			case "busy":
 				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
-					ui.Spinner().Label("正在打开预览…")
-					ui.Text("正在打开预览…").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Spinner().Label(tr("正在打开预览…"))
+					ui.Text(tr("正在打开预览…")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 			case "err":
 				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(16), s.Gap(6)).Children(func() {
@@ -646,8 +645,8 @@ func (a *App) previewPane() {
 							}
 							return 1
 						}
-						ui.Image(imgSrc).Fit(ui.Contain).Style(s.Width(s.Fill), s.AspectRatio(ratioFn)).Label("预览页")
-						ui.Text("只读预览，点上面的按钮才在标签页里打开").
+						ui.Image(imgSrc).Fit(ui.Contain).Style(s.Width(s.Fill), s.AspectRatio(ratioFn)).Label(tr("预览页"))
+						ui.Text(tr("只读预览，点上面的按钮才在标签页里打开")).
 							Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.Width(s.Fill))
 					})
 				})
@@ -667,7 +666,7 @@ func (a *App) previewPane() {
 				})
 			default:
 				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Text("没有可以预览的内容").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("没有可以预览的内容")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 			}
 		})
@@ -681,13 +680,13 @@ func previewKindName(kind string) string {
 	case "epub":
 		return "EPUB"
 	case "snapshot":
-		return "网页快照"
+		return tr("网页快照")
 	case "docx":
-		return "Word 文档"
+		return tr("Word 文档")
 	case "markdown":
 		return "Markdown"
 	}
-	return "附件"
+	return tr("附件")
 }
 
 func (a *App) previewPage(delta int) {

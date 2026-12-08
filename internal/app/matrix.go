@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"os"
 	"slices"
 	"sort"
@@ -111,7 +110,7 @@ func (a *App) openMatrix(ids []int64) {
 		return
 	}
 	if !a.matrixLoad(ids) {
-		a.setStatus("先选几条条目，再打开文献矩阵")
+		a.setStatus(tr("先选几条条目，再打开文献矩阵"))
 		return
 	}
 	m.win = mygo.NewWindow(mygo.WindowOptions{
@@ -151,7 +150,7 @@ func (a *App) matrixLoad(ids []int64) bool {
 	}
 	cols, err := a.st.MatrixColumns()
 	if err != nil {
-		a.setStatus("读取自定义列失败：" + err.Error())
+		a.setStatus(trf("读取自定义列失败：%s", err.Error()))
 		return false
 	}
 	m.cols = cols
@@ -159,7 +158,7 @@ func (a *App) matrixLoad(ids []int64) bool {
 	m.cells, _ = a.st.MatrixCells(picked, matrixColIDs(cols))
 	m.selCol = -1
 	m.editing, m.renaming = false, false
-	m.msg = fmt.Sprintf("共 %d 条条目", len(picked))
+	m.msg = trf("共 %d 条条目", len(picked))
 	m.syncSignals()
 	return true
 }
@@ -241,7 +240,7 @@ func (m *matrixState) column(ref string) (store.MatrixColumn, bool) {
 func (a *App) matrixColLabel(ref string) string {
 	for _, f := range matrixFields {
 		if f.Key == ref {
-			return f.Label
+			return tr(f.Label)
 		}
 	}
 	if c, ok := a.mx.column(ref); ok {
@@ -300,7 +299,7 @@ func (a *App) matrixCellText(item int64, ref string) string {
 func (a *App) matrixEdit(ref string, item int64) {
 	m := &a.mx
 	if !strings.HasPrefix(ref, "c:") {
-		m.msg = "内置列是自动带出来的，只能改自定义列"
+		m.msg = tr("内置列是自动带出来的，只能改自定义列")
 		m.syncSignals()
 		return
 	}
@@ -320,7 +319,7 @@ func (a *App) matrixCommit() {
 		return
 	}
 	if err := a.st.SetMatrixCell(m.editRow, c.ID, m.editText); err != nil {
-		m.msg = "保存失败：" + err.Error()
+		m.msg = trf("保存失败：%s", err.Error())
 		m.syncSignals()
 		return
 	}
@@ -333,14 +332,14 @@ func (a *App) matrixCommit() {
 		m.cells[m.editRow][c.ID] = m.editText
 	}
 	m.editing = false
-	m.msg = "已保存"
+	m.msg = tr("已保存")
 	m.syncSignals()
 }
 
 func (a *App) matrixAddField(ref string) {
 	m := &a.mx
 	if refsContain(m.refs, ref) {
-		m.msg = "这一列已经有了"
+		m.msg = tr("这一列已经有了")
 		m.syncSignals()
 		return
 	}
@@ -356,13 +355,13 @@ func (a *App) matrixAddCustom(name string) {
 	}
 	id, err := a.st.AddMatrixColumn(name)
 	if err != nil {
-		a.mx.msg = "新建列失败：" + err.Error()
+		a.mx.msg = trf("新建列失败：%s", err.Error())
 		a.mx.syncSignals()
 		return
 	}
 	cols, err := a.st.MatrixColumns()
 	if err != nil {
-		a.mx.msg = "新建列失败：" + err.Error()
+		a.mx.msg = trf("新建列失败：%s", err.Error())
 		a.mx.syncSignals()
 		return
 	}
@@ -371,7 +370,7 @@ func (a *App) matrixAddCustom(name string) {
 	a.saveMatrixRefs()
 	a.mx.newName = ""
 	a.mx.renaming = false
-	a.mx.msg = "已添加自定义列 “" + name + "”"
+	a.mx.msg = trf("已添加自定义列 “%s”", name)
 	a.mx.syncSignals()
 }
 
@@ -385,7 +384,7 @@ func (a *App) matrixRemoveColumn(index int) {
 	m.refs = append(refs[:index], refs[index+1:]...)
 	if c, ok := m.column(ref); ok {
 		if err := a.st.DeleteMatrixColumn(c.ID); err != nil {
-			m.msg = "删除失败：" + err.Error()
+			m.msg = trf("删除失败：%s", err.Error())
 			m.syncSignals()
 			return
 		}
@@ -394,9 +393,9 @@ func (a *App) matrixRemoveColumn(index int) {
 		for id := range m.cells {
 			delete(m.cells[id], c.ID)
 		}
-		m.msg = "已删除列 “" + c.Name + "”"
+		m.msg = trf("已删除列 “%s”", c.Name)
 	} else {
-		m.msg = "已从这张表里去掉这一列"
+		m.msg = tr("已从这张表里去掉这一列")
 	}
 	m.selCol = -1
 	a.saveMatrixRefs()
@@ -409,14 +408,14 @@ func (a *App) matrixRename(ref, name string) {
 		return
 	}
 	if err := a.st.RenameMatrixColumn(c.ID, name); err != nil {
-		a.mx.msg = "改名失败：" + err.Error()
+		a.mx.msg = trf("改名失败：%s", err.Error())
 		a.mx.syncSignals()
 		return
 	}
 	cols, _ := a.st.MatrixColumns()
 	a.mx.cols = cols
 	a.mx.renaming = false
-	a.mx.msg = "已改名为 “" + strings.TrimSpace(name) + "”"
+	a.mx.msg = trf("已改名为 “%s”", strings.TrimSpace(name))
 	a.mx.syncSignals()
 }
 
@@ -441,7 +440,7 @@ func (a *App) matrixMoveColumn(ref string, to int) {
 	if strings.HasPrefix(ref, "c:") {
 		if c, ok := m.column(ref); ok {
 			if err := a.st.MoveMatrixColumn(c.ID, to); err != nil {
-				m.msg = "移动失败：" + err.Error()
+				m.msg = trf("移动失败：%s", err.Error())
 			}
 		}
 	}
@@ -456,7 +455,7 @@ func (a *App) matrixView() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 			ui.Row().Style(s.NoShrink(true), s.Padding(12, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Icon(icons.Get("layout-grid")).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
-				ui.Text("文献矩阵").Style(s.FontSize(15), s.FontWeight(s.Bold))
+				ui.Text(tr("文献矩阵")).Style(s.FontSize(15), s.FontWeight(s.Bold))
 				ui.Text(ms.msg).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
 			})
 			a.matrixToolbar()
@@ -483,13 +482,13 @@ func (a *App) matrixToolbar() {
 		return ""
 	}
 	ui.Row().Style(s.NoShrink(true), s.Padding(4, 16, 8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Button("添加列").PopoverMenuButton(func(menu *ui.Menu) {
+		ui.Button(tr("添加列")).PopoverMenuButton(func(menu *ui.Menu) {
 			for _, f := range matrixFields {
 				if refsContain(m.refs, f.Key) {
 					continue
 				}
 				ref := f.Key
-				menu.Item(f.Label).OnClick(func() { a.matrixAddField(ref) })
+				menu.Item(tr(f.Label)).OnClick(func() { a.matrixAddField(ref) })
 			}
 			for _, col := range m.cols {
 				ref := "c:" + strconv.FormatInt(col.ID, 10)
@@ -500,7 +499,7 @@ func (a *App) matrixToolbar() {
 				menu.Item(col.Name).OnClick(func() { a.matrixAddField("c:" + strconv.FormatInt(id, 10)) })
 			}
 			menu.Separator()
-			menu.Item("新建自定义列…").OnClick(func() {
+			menu.Item(tr("新建自定义列…")).OnClick(func() {
 				m.newName = ""
 				m.renaming = false
 				m.editingC = true
@@ -514,13 +513,13 @@ func (a *App) matrixToolbar() {
 				m.editingC = false
 				m.syncSignals()
 			}
-			ui.TextInput(ms.newName).Placeholder("新列名称").OnSubmit(commitNew).
-				Style(s.Width(160)).Label("新列名称").OnChange(func() {
+			ui.TextInput(ms.newName).Placeholder(tr("新列名称")).OnSubmit(commitNew).
+				Style(s.Width(160)).Label(tr("新列名称")).OnChange(func() {
 				m.newName = ms.newName.Peek()
 			})
-			ui.Button("新建").OnClick(commitNew)
+			ui.Button(tr("新建")).OnClick(commitNew)
 		})
-		ui.Button("重命名列").Disabled(func() bool {
+		ui.Button(tr("重命名列")).Disabled(func() bool {
 			sel := selectedRef()
 			return sel == "" || !strings.HasPrefix(sel, "c:")
 		}).OnClick(func() {
@@ -530,7 +529,7 @@ func (a *App) matrixToolbar() {
 				m.syncSignals()
 			}
 		})
-		ui.Button("删除列").Disabled(func() bool {
+		ui.Button(tr("删除列")).Disabled(func() bool {
 			return selectedRef() == ""
 		}).OnClick(func() {
 			a.matrixRemoveColumn(ms.selCol.Peek())
@@ -539,13 +538,13 @@ func (a *App) matrixToolbar() {
 			sel := selectedRef()
 			return sel != "" && strings.HasPrefix(sel, "c:")
 		}, func() {
-			ui.Button("左移").OnClick(func() {
+			ui.Button(tr("左移")).OnClick(func() {
 				sc := ms.selCol.Peek()
 				if sc >= 0 && sc < len(m.refs) {
 					a.matrixMoveColumn(m.refs[sc], sc-1)
 				}
 			})
-			ui.Button("右移").OnClick(func() {
+			ui.Button(tr("右移")).OnClick(func() {
 				sc := ms.selCol.Peek()
 				if sc >= 0 && sc < len(m.refs) {
 					a.matrixMoveColumn(m.refs[sc], sc+1)
@@ -553,7 +552,7 @@ func (a *App) matrixToolbar() {
 			})
 		})
 		ui.Spacer()
-		ui.Text("拖动列标题也能换位置，点自定义列的格子改内容").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr("拖动列标题也能换位置，点自定义列的格子改内容")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
@@ -571,7 +570,7 @@ func (a *App) matrixTable() {
 	ui.Column().Style(s.Padding(8, 12), s.Gap(0)).Children(func() {
 		ui.Row().Style(s.Gap(1)).Children(func() {
 			ui.Row().Style(s.Width(matrixItemW), s.NoShrink(true), s.Padding(6, 8), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
-				ui.Text("条目").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("条目")).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
 			})
 			ui.Box().Style(s.Width(matrixItemW), s.Height(1))
 			ui.For(refsFn, func(ref string) string { return ref }, func(ref string) {
@@ -628,7 +627,7 @@ func (a *App) matrixTable() {
 				title = d.Title
 			}
 			if title == "" {
-				title = "(无标题)"
+				title = tr("(无标题)")
 			}
 			ui.Row().Style(s.Gap(1), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 				ui.ButtonBase().Key("mx-item-"+strconv.FormatInt(id, 10)).
@@ -704,11 +703,11 @@ func (a *App) matrixEditBar() {
 			}
 			return ""
 		}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		ui.TextInput(ms.editText).OnSubmit(commit).Style(s.Grow(1)).Label("单元格内容").OnChange(func() {
+		ui.TextInput(ms.editText).OnSubmit(commit).Style(s.Grow(1)).Label(tr("单元格内容")).OnChange(func() {
 			m.editText = ms.editText.Peek()
 		})
-		ui.PrimaryButton("保存").OnClick(commit)
-		ui.Button("取消").OnClick(func() {
+		ui.PrimaryButton(tr("保存")).OnClick(commit)
+		ui.Button(tr("取消")).OnClick(func() {
 			m.editing = false
 			m.syncSignals()
 		})
@@ -729,12 +728,12 @@ func (a *App) matrixRenameBar() {
 		s.NoShrink(true), s.Padding(8, 16), s.Gap(8), s.Align(s.Center),
 		s.Background(s.Palette.Surface), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 	).Children(func() {
-		ui.Text("新名字").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.TextInput(ms.newName).OnSubmit(commit).Style(s.Width(260)).Label("列名").OnChange(func() {
+		ui.Text(tr("新名字")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.TextInput(ms.newName).OnSubmit(commit).Style(s.Width(260)).Label(tr("列名")).OnChange(func() {
 			m.newName = ms.newName.Peek()
 		})
-		ui.PrimaryButton("确定").OnClick(commit)
-		ui.Button("取消").OnClick(func() {
+		ui.PrimaryButton(tr("确定")).OnClick(commit)
+		ui.Button(tr("取消")).OnClick(func() {
 			m.renaming = false
 			m.syncSignals()
 		})
@@ -750,11 +749,11 @@ func (a *App) matrixFooter() {
 	).Children(func() {
 		ui.Text(func() string {
 			ms.rev.Get()
-			return fmt.Sprintf("%d 条 × %d 列", len(m.ids), len(m.refs))
+			return trf("%d 条 × %d 列", len(m.ids), len(m.refs))
 		}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 		ui.Spacer()
-		ui.Button("导出 CSV…").OnClick(func() { a.matrixExport("csv") })
-		ui.PrimaryButton("导出 Markdown…").OnClick(func() { a.matrixExport("md") })
+		ui.Button(tr("导出 CSV…")).OnClick(func() { a.matrixExport("csv") })
+		ui.PrimaryButton(tr("导出 Markdown…")).OnClick(func() { a.matrixExport("md") })
 	})
 }
 
@@ -764,9 +763,9 @@ func (a *App) matrixExport(kind string) {
 	var data, name, label string
 	switch kind {
 	case "csv":
-		data, name = matrixCSV(table), "文献矩阵.csv"
+		data, name = matrixCSV(table), tr("文献矩阵.csv")
 	default:
-		data, name = matrixMarkdownTable(table), "文献矩阵.md"
+		data, name = matrixMarkdownTable(table), tr("文献矩阵.md")
 		label = "Markdown"
 	}
 	if kind == "csv" {
@@ -777,7 +776,7 @@ func (a *App) matrixExport(kind string) {
 		ext = "md"
 	}
 	path, err := a.saveDialog(mygo.SaveDialogOptions{
-		Title:       "导出文献矩阵",
+		Title:       tr("导出文献矩阵"),
 		DefaultPath: name,
 		Filters:     []mygo.FileFilter{{Name: label, Extensions: []string{ext}}},
 	})
@@ -785,17 +784,17 @@ func (a *App) matrixExport(kind string) {
 		return
 	}
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
-		m.msg = "导出失败：" + err.Error()
+		m.msg = trf("导出失败：%s", err.Error())
 		m.syncSignals()
 		return
 	}
-	m.msg = "已导出到 " + path
+	m.msg = trf("已导出到 %s", path)
 	m.syncSignals()
 }
 
 func (a *App) matrixTableData() [][]string {
 	m := &a.mx
-	header := []string{"条目"}
+	header := []string{tr("条目")}
 	for _, ref := range m.refs {
 		header = append(header, a.matrixColLabel(ref))
 	}
@@ -817,7 +816,7 @@ func (a *App) matrixTableData() [][]string {
 			title = d.Title
 		}
 		if title == "" {
-			title = "(无标题)"
+			title = tr("(无标题)")
 		}
 		row := []string{title}
 		for _, ref := range m.refs {

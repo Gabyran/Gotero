@@ -41,7 +41,7 @@ func (d outlineDraft) hasPage() bool { return d.URL == "" && !d.NoDest }
 func (d outlineDraft) pageText() string {
 	switch {
 	case d.URL != "":
-		return "网址"
+		return tr("网址")
 	case d.NoDest:
 		return "-"
 	}
@@ -232,11 +232,11 @@ func outlineDraftIssue(ds []outlineDraft, pages int) (int, string) {
 		if d.hasPage() {
 			n, ok := outlineDraftPage(d)
 			if !ok || n < 1 || n > pages {
-				return i + 1, fmt.Sprintf("第 %d 条页码超出范围（共 %d 页）", i+1, pages)
+				return i + 1, trf("第 %d 条页码超出范围（共 %d 页）", i+1, pages)
 			}
 		}
 		if strings.TrimSpace(d.Title) == "" {
-			return i + 1, fmt.Sprintf("第 %d 条标题是空的", i+1)
+			return i + 1, trf("第 %d 条标题是空的", i+1)
 		}
 	}
 	return 0, ""
@@ -249,7 +249,7 @@ func outlineDraftsFromItems(items []pdfapi.OutlineItem) []outlineDraft {
 		switch {
 		case it.URL != "":
 			d.URL = it.URL
-			d.Page = "网址"
+			d.Page = tr("网址")
 		case it.Page < 0:
 			d.NoDest = true
 			d.Page = "-"
@@ -440,7 +440,7 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 	over := ui.NewSignal(false)
 	row := ui.Row().Key(fmt.Sprintf("outline-row-%d", i)).Style(outlineRowLook, style.When(over, outlineRowOverLook)).Focusable().Label(func() string {
 		sg.rev.Get()
-		return fmt.Sprintf("目录第 %d 条 %s", i+1, draft().Title)
+		return trf("目录第 %d 条 %s", i+1, draft().Title)
 	})
 	if it.selected {
 		row.Style(outlineRowSelLook)
@@ -473,7 +473,7 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 				normalizeOutlineDrafts(s.drafts)
 			}
 			r.changed()
-		}).Style(style.Grow(1), style.Shrink(1), outlineFieldLook).Label("标题")
+		}).Style(style.Grow(1), style.Shrink(1), outlineFieldLook).Label(tr("标题"))
 		if s.focus {
 			s.focus = false
 			in.AutoFocus()
@@ -481,7 +481,7 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 		in.OnShortcut(0, ui.KeyTab, indent).OnShortcut(ui.Shift, ui.KeyTab, outdent)
 		page := outlineFollow(r, func() string { return draft().Page })
 		if !it.hasPage {
-			ui.TextInput(page).ReadOnly(true).Style(style.Width(52), outlineFieldLook).Label("PDF 页码")
+			ui.TextInput(page).ReadOnly(true).Style(style.Width(52), outlineFieldLook).Label(tr("PDF 页码"))
 			return
 		}
 		ui.TextInput(page).OnChange(func() {
@@ -490,7 +490,7 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 				normalizeOutlineDrafts(s.drafts)
 			}
 			r.changed()
-		}).Style(style.Width(52), outlineFieldLook).Label("PDF 页码").
+		}).Style(style.Width(52), outlineFieldLook).Label(tr("PDF 页码")).
 			OnShortcut(0, ui.KeyTab, indent).OnShortcut(ui.Shift, ui.KeyTab, outdent)
 	})
 	row.OnClick(r.do(func() { s.sel = i }))
@@ -508,19 +508,19 @@ func (r *nativeReader) outlineManualBody() {
 	sg := r.sig()
 	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), outlineFrameLook).Children(func() {
 		ui.Row().Style(style.Height(36), style.Padding(0, 6), style.Gap(2), style.Align(style.Center), style.Background(style.Palette.Surface), outlineHeadLook).Children(func() {
-			outlineToolButton("plus", "新增").OnClick(r.do(r.addOutlineRow))
-			outlineToolButton("indent-increase", "降一级").OnClick(r.do(r.indentOutlineRow))
-			outlineToolButton("indent-decrease", "升一级").OnClick(r.do(r.outdentOutlineRow))
-			outlineToolButton("trash-2", "删除").OnClick(r.do(r.deleteOutlineRow))
+			outlineToolButton("plus", tr("新增")).OnClick(r.do(r.addOutlineRow))
+			outlineToolButton("indent-increase", tr("降一级")).OnClick(r.do(r.indentOutlineRow))
+			outlineToolButton("indent-decrease", tr("升一级")).OnClick(r.do(r.outdentOutlineRow))
+			outlineToolButton("trash-2", tr("删除")).OnClick(r.do(r.deleteOutlineRow))
 			ui.Spacer()
 			ui.Text(func() string {
 				sg.rev.Get()
-				return fmt.Sprintf("共 %d 条", len(s.drafts))
+				return strings.Replace(trCtx("outline", "共 %d 条"), "%d", strconv.Itoa(len(s.drafts)), 1)
 			}).Style(outlineMutedLook, style.Padding(0, 6))
 		})
 		ui.Row().Style(style.Padding(6, 12, 6, 28)).Children(func() {
-			ui.Text("标题").Style(outlineMutedLook, style.Grow(1))
-			ui.Text("PDF 页").Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
+			ui.Text(tr("标题")).Style(outlineMutedLook, style.Grow(1))
+			ui.Text(tr("PDF 页")).Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
 		})
 		ui.ScrollView().Style(style.Grow(1), style.Padding(4)).Children(func() {
 			ui.Column().Children(func() {
@@ -542,7 +542,7 @@ func (r *nativeReader) outlineManualHint() (string, bool) {
 	case issue != "":
 		return issue, true
 	}
-	return "Tab 降一级，Shift+Tab 升一级，拖动换位置。保存会替换原 PDF，批注不受影响。", false
+	return tr("Tab 降一级，Shift+Tab 升一级，拖动换位置。保存会替换原 PDF，批注不受影响。"), false
 }
 
 func (r *nativeReader) outlineManualFooter() {
@@ -558,8 +558,8 @@ func (r *nativeReader) outlineManualFooter() {
 			_, danger := r.outlineManualHint()
 			return danger
 		}))
-		ui.Button("取消").OnClick(r.do(func() { s.open = false }))
-		ui.PrimaryButton("保存目录").Disabled(func() bool {
+		ui.Button(tr("取消")).OnClick(r.do(func() { s.open = false }))
+		ui.PrimaryButton(tr("保存目录")).Disabled(func() bool {
 			sg.rev.Get()
 			_, issue := outlineDraftIssue(s.drafts, r.pages)
 			return issue != "" || r.opts.ReadOnly
@@ -571,15 +571,15 @@ func (r *nativeReader) outlineDetectHint() (string, bool) {
 	s := &r.outlineEdit
 	switch {
 	case s.detecting:
-		return "正在检测…", false
+		return tr("正在检测…"), false
 	case s.detectErr != "":
 		return s.detectErr, true
 	case len(s.found) == 0:
 		if s.detected {
-			return "没找到像标题的文字。这份 PDF 可能是扫描件，先识别文字再试", false
+			return tr("没找到像标题的文字。这份 PDF 可能是扫描件，先识别文字再试"), false
 		}
 	case s.detected:
-		return fmt.Sprintf("按字号找到 %d 条标题。这是草稿，可能认错，把不是标题的取消勾选", len(s.found)), false
+		return trf("按字号找到 %d 条标题。这是草稿，可能认错，把不是标题的取消勾选", len(s.found)), false
 	}
 	return "", false
 }
@@ -641,7 +641,7 @@ func (r *nativeReader) outlineFontBody() {
 				_, danger := r.outlineDetectHint()
 				return danger
 			}))
-			ui.Button("重新检测").Style(style.Height(24)).Disabled(func() bool {
+			ui.Button(tr("重新检测")).Style(style.Height(24)).Disabled(func() bool {
 				sg.rev.Get()
 				return s.detecting
 			}).OnClick(r.do(r.startOutlineDetect))
@@ -649,8 +649,8 @@ func (r *nativeReader) outlineFontBody() {
 		ui.Column().Style(style.Grow(1), outlineFrameLook).Children(func() {
 			ui.Row().Style(style.Padding(6, 12), style.Gap(8), style.Align(style.Center), outlineHeadLook).Children(func() {
 				ui.Box().Style(style.Width(16))
-				ui.Text("标题").Style(outlineMutedLook, style.Grow(1))
-				ui.Text("PDF 页").Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
+				ui.Text(tr("标题")).Style(outlineMutedLook, style.Grow(1))
+				ui.Text(tr("PDF 页")).Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
 			})
 			ui.ScrollView().Style(style.Grow(1), style.Padding(2, 4)).Children(func() {
 				ui.Column().Children(func() {
@@ -673,9 +673,9 @@ func (r *nativeReader) outlinePickHint() (string, bool, int) {
 	} else {
 		n = len(s.tocResult)
 	}
-	hint := fmt.Sprintf("已选 %d 条，会替换当前的目录", n)
+	hint := trf("已选 %d 条，会替换当前的目录", n)
 	if s.tab == 2 {
-		hint = fmt.Sprintf("共 %d 条，会替换当前的目录", n)
+		hint = trf("共 %d 条，会替换当前的目录", n)
 	}
 	if s.err != "" {
 		return s.err, true, n
@@ -696,8 +696,8 @@ func (r *nativeReader) outlinePickFooter() {
 			_, danger, _ := r.outlinePickHint()
 			return danger
 		}))
-		ui.Button("取消").OnClick(r.do(func() { s.open = false }))
-		ui.PrimaryButton("用这份，继续改").Disabled(func() bool {
+		ui.Button(tr("取消")).OnClick(r.do(func() { s.open = false }))
+		ui.PrimaryButton(tr("用这份，继续改")).Disabled(func() bool {
 			sg.rev.Get()
 			_, _, n := r.outlinePickHint()
 			return n == 0
@@ -739,25 +739,25 @@ func (r *nativeReader) outlineTOCBody() {
 	sg := r.sig()
 	ui.Column().Style(style.Width(340), style.Basis(340), style.Gap(10)).Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-			ui.Text("目录在第")
-			ui.TextInput(bind(r, &s.from)).Style(style.Width(44), outlineFieldLook).Label("起始页")
-			ui.Text("到")
-			ui.TextInput(bind(r, &s.to)).Style(style.Width(44), outlineFieldLook).Label("结束页")
-			ui.Text("页")
+			ui.Text(tr("目录在第"))
+			ui.TextInput(bind(r, &s.from)).Style(style.Width(44), outlineFieldLook).Label(tr("起始页"))
+			ui.Text(tr("到"))
+			ui.TextInput(bind(r, &s.to)).Style(style.Width(44), outlineFieldLook).Label(tr("结束页"))
+			ui.Text(tr("页"))
 			ui.Spacer()
-			ui.Button("读取").Style(style.Height(24)).OnClick(r.do(r.readOutlineTOC))
+			ui.Button(tr("读取")).Style(style.Height(24)).OnClick(r.do(r.readOutlineTOC))
 		})
 		ui.Column().Style(style.Gap(4), style.Grow(1)).Children(func() {
-			ui.Text("读出来的文字，可以直接改，也可以自己粘贴").Style(outlineMutedLook)
+			ui.Text(tr("读出来的文字，可以直接改，也可以自己粘贴")).Style(outlineMutedLook)
 			text := bind(r, &s.tocText)
 			ui.TextArea(text).OnChange(func() {
 				s.tocText = text.Peek()
 				r.scheduleOutlineTOC()
 				r.changed()
-			}).Style(style.FontSize(12), style.Grow(1)).Label("印刷目录文字")
+			}).Style(style.FontSize(12), style.Grow(1)).Label(tr("印刷目录文字"))
 		})
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-			ui.Text("页码偏移")
+			ui.Text(tr("页码偏移"))
 			offset := bind(r, &s.offset)
 			ui.TextInput(offset).OnChange(func() {
 				s.offset = offset.Peek()
@@ -765,7 +765,7 @@ func (r *nativeReader) outlineTOCBody() {
 				s.tocAuto = ""
 				r.scheduleOutlineTOC()
 				r.changed()
-			}).Style(style.Width(52), outlineFieldLook).Label("页码偏移")
+			}).Style(style.Width(52), outlineFieldLook).Label(tr("页码偏移"))
 			ui.Text(func() string {
 				sg.rev.Get()
 				if s.tocNote != "" {
@@ -777,9 +777,9 @@ func (r *nativeReader) outlineTOCBody() {
 	})
 	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), outlineFrameLook).Children(func() {
 		ui.Row().Style(style.Padding(6, 12), outlineHeadLook).Children(func() {
-			ui.Text("生成结果").Style(outlineMutedLook, style.Grow(1))
-			ui.Text("印刷页").Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
-			ui.Text("PDF 页").Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
+			ui.Text(tr("生成结果")).Style(outlineMutedLook, style.Grow(1))
+			ui.Text(tr("印刷页")).Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
+			ui.Text(tr("PDF 页")).Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
 		})
 		ui.ScrollView().Style(style.Grow(1), style.Padding(4)).Children(func() {
 			ui.Column().Children(func() {
@@ -813,8 +813,8 @@ func (r *nativeReader) outlinePreviewPane() {
 				return r.outlinePreviewLabel()
 			}).Style(outlineMutedLook)
 			ui.Row().Style(style.Gap(2)).Children(func() {
-				step("chevron-left", "上一页", -1)
-				step("chevron-right", "下一页", 1)
+				step("chevron-left", tr("上一页"), -1)
+				step("chevron-right", tr("下一页"), 1)
 			})
 		})
 		ui.Box().Style(style.Grow(1), style.Overflow(style.Clip), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Background)).Children(func() {
@@ -827,11 +827,11 @@ func (r *nativeReader) outlinePreviewPane() {
 				return s.previewBmp
 			}, func(bmp *ui.Bitmap) {
 				if bmp != nil {
-					ui.Image(bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)).Label("目录预览")
+					ui.Image(bmp).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)).Label(tr("目录预览"))
 				}
 			})
 		})
-		ui.Button("设为这条目录的页码").Style(style.Height(26)).Disabled(func() bool {
+		ui.Button(tr("设为这条目录的页码")).Style(style.Height(26)).Disabled(func() bool {
 			sg.rev.Get()
 			r.outlinePreviewSync()
 			return !r.outlinePreviewValid()
@@ -860,15 +860,15 @@ func (r *nativeReader) outlinePreviewLabel() string {
 	if d, ok := r.outlineSelectedDraft(); ok {
 		switch {
 		case d.URL != "":
-			return "这条是网址，没有对应页面"
+			return tr("这条是网址，没有对应页面")
 		case d.NoDest:
-			return "这条没有跳转位置"
+			return tr("这条没有跳转位置")
 		}
 	}
 	if s.preview < 0 || s.preview >= r.pages {
-		return "页码无效"
+		return tr("页码无效")
 	}
-	return fmt.Sprintf("第 %d 页 · 印刷页码 %s", s.preview+1, r.pageLabelAt(s.preview))
+	return trf("第 %d 页 · 印刷页码 %s", s.preview+1, r.pageLabelAt(s.preview))
 }
 
 func (r *nativeReader) outlinePreviewSync() {
@@ -985,7 +985,7 @@ func (r *nativeReader) setOutlinePreviewPage() {
 
 func (r *nativeReader) addOutlineRow() {
 	s := &r.outlineEdit
-	d := outlineDraft{Title: "新条目", Page: strconv.Itoa(r.currentPage() + 1)}
+	d := outlineDraft{Title: tr("新条目"), Page: strconv.Itoa(r.currentPage() + 1)}
 	s.drafts, s.sel = outlineDraftInsert(s.drafts, s.sel, d)
 	s.focus = true
 }
@@ -1021,7 +1021,7 @@ func (r *nativeReader) startOutlineDetect() {
 	}
 	app := r.opts.App
 	if app == nil {
-		s.detected, s.detectErr = true, "阅读器不可用"
+		s.detected, s.detectErr = true, tr("阅读器不可用")
 		return
 	}
 	s.detecting, s.detectErr = true, ""
@@ -1101,12 +1101,12 @@ func (r *nativeReader) readOutlineTOC() {
 	s := &r.outlineEdit
 	from, err := strconv.Atoi(strings.TrimSpace(s.from))
 	if err != nil || from < 1 {
-		s.tocNote = "起始页不对"
+		s.tocNote = tr("起始页不对")
 		return
 	}
 	to, err := strconv.Atoi(strings.TrimSpace(s.to))
 	if err != nil || to < from {
-		s.tocNote = "结束页不对"
+		s.tocNote = tr("结束页不对")
 		return
 	}
 	if to > r.pages {
@@ -1127,7 +1127,7 @@ func (r *nativeReader) readOutlineTOC() {
 	s.tocEntries = nil
 	s.offsetTouched = false
 	if strings.TrimSpace(s.tocText) == "" {
-		s.tocNote = "这几页没有文字，可能是扫描件。先识别文字，或者自己把目录粘贴进来"
+		s.tocNote = tr("这几页没有文字，可能是扫描件。先识别文字，或者自己把目录粘贴进来")
 		return
 	}
 	r.runOutlineTOC()
@@ -1177,7 +1177,7 @@ func (r *nativeReader) runOutlineTOC() {
 	s := &r.outlineEdit
 	ed, ok := r.doc.(pdfapi.OutlineEditor)
 	if !ok {
-		s.tocNote = "这个文档不支持从印刷目录生成"
+		s.tocNote = tr("这个文档不支持从印刷目录生成")
 		return
 	}
 	lines := strings.Split(s.tocText, "\n")
@@ -1197,13 +1197,13 @@ func (r *nativeReader) runOutlineTOC() {
 	s.tocEntries = zotero.ParseTOC(lines)
 	if !s.offsetTouched {
 		s.offset = fmt.Sprintf("%+d", off)
-		s.tocAuto = fmt.Sprintf("已自动算出：印刷第 1 页是 PDF 第 %d 页", off+1)
+		s.tocAuto = trf("已自动算出：印刷第 1 页是 PDF 第 %d 页", off+1)
 	}
 }
 
 func (r *nativeReader) requestOutlineSave() {
 	if r.opts.ReadOnly {
-		r.status = "文档只读"
+		r.status = tr("文档只读")
 		return
 	}
 	s := &r.outlineEdit
@@ -1225,16 +1225,16 @@ func (r *nativeReader) writeOutline() {
 		return oe.WriteOutline(ctx, items)
 	})
 	if err != nil {
-		s.err = "保存失败：" + err.Error()
+		s.err = trf("保存失败：%s", err.Error())
 		return
 	}
 	if err := r.reopenDocument(); err != nil {
-		s.err = "保存后重新打开失败：" + err.Error()
+		s.err = trf("保存后重新打开失败：%s", err.Error())
 		return
 	}
 	r.reopenAttachmentTabs()
 	r.openPage = page
-	r.status = fmt.Sprintf("已保存目录，共 %d 条", len(items))
+	r.status = trf("已保存目录，共 %d 条", len(items))
 	s.err = ""
 	s.open = false
 	r.stopOutlinePreview()
@@ -1264,8 +1264,8 @@ func (r *nativeReader) outlineEditDialog() {
 		tab := bind(r, &s.tab)
 		ui.Column().Style(style.Width(outlineEditWidth), style.MaxWidth(style.Percent(100)), style.Height(outlineEditHeight), style.MaxHeight(style.Percent(100)), style.Gap(12)).Children(func() {
 			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-				ui.Text("编辑目录").Style(style.FontWeight(style.Bold))
-				ui.Segmented(tab, "手动", "按字号生成", "从印刷目录").Label("编辑方式")
+				ui.Text(tr("编辑目录")).Style(style.FontWeight(style.Bold))
+				ui.Segmented(tab, tr("手动"), tr("按字号生成"), tr("从印刷目录")).Label(tr("编辑方式"))
 			})
 			ui.Row().Style(style.Grow(1), style.Gap(12), style.Align(style.Stretch)).Children(func() {
 				ui.DynamicOn(tab.Get, func(tab int) {

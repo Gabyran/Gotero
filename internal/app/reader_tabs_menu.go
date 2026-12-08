@@ -100,7 +100,7 @@ func (a *App) reopenClosedTab(c closedTab) *readerTab {
 			name := c.groupName
 			color := c.groupColor
 			if name == "" {
-				name = "旧标签组"
+				name = tr("旧标签组")
 			}
 			if !parsedHexColor(color) {
 				color = tabGroupColors[len(ts.groups)%len(tabGroupColors)]
@@ -192,25 +192,25 @@ func (a *App) showTabInLibrary(tab *readerTab) {
 func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 	ts := a.tabs()
 	if tab != nil {
-		m.Item("在文库中显示").OnClick(func() {
+		m.Item(tr("在文库中显示")).OnClick(func() {
 			a.showTabInLibrary(tab)
 		})
 		m.Separator()
-		m.Submenu("移动标签", func(sm *ui.Menu) {
-			sm.Item("移动到头部").Disabled(idx <= 0).OnClick(func() {
+		m.Submenu(tr("移动标签"), func(sm *ui.Menu) {
+			sm.Item(tr("移动到头部")).Disabled(idx <= 0).OnClick(func() {
 				a.moveTab(tab, 0)
 			})
-			sm.Item("移到末尾").Disabled(idx < 0 || idx >= len(ts.list)-1).OnClick(func() {
+			sm.Item(tr("移到末尾")).Disabled(idx < 0 || idx >= len(ts.list)-1).OnClick(func() {
 				a.moveTab(tab, len(ts.list)-1)
 			})
 		})
 		g := a.tabGroupByID(tab.group)
-		m.Submenu("标签组", func(sm *ui.Menu) {
-			sm.Item("加入新组").OnClick(func() {
+		m.Submenu(tr("标签组"), func(sm *ui.Menu) {
+			sm.Item(tr("加入新组")).OnClick(func() {
 				a.addTabToNewGroup(tab)
 				a.invalidate()
 			})
-			sm.Item("移出组").Disabled(g == nil).OnClick(func() {
+			sm.Item(tr("移出组")).Disabled(g == nil).OnClick(func() {
 				a.removeTabFromGroup(tab)
 				a.invalidate()
 			})
@@ -222,14 +222,14 @@ func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 					continue
 				}
 				id := other.ID
-				sm.Item("加入「" + other.Name + "」").OnClick(func() {
+				sm.Item(trf("加入「%s」", other.Name)).OnClick(func() {
 					a.addTabToGroup(tab, id)
 					a.invalidate()
 				})
 			}
 		})
 		m.Separator()
-		m.Item("关闭").Shortcut(ui.Cmd, ui.KeyW).OnClick(func() {
+		m.Item(tr("关闭")).Shortcut(ui.Cmd, ui.KeyW).OnClick(func() {
 			a.closeTab(tab)
 		})
 	}
@@ -237,9 +237,9 @@ func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 	if tab != nil {
 		others--
 	}
-	m.Item("关闭其他标签页").Disabled(others <= 0).OnClick(func() {
+	m.Item(tr("关闭其他标签页")).Disabled(others <= 0).OnClick(func() {
 		a.closeOtherTabs(tab)
 	})
 	m.Separator()
-	m.Item("重新打开已关闭的标签页").Disabled(len(ts.closed) == 0).OnClick(a.undoCloseTab)
+	m.Item(tr("重新打开已关闭的标签页")).Disabled(len(ts.closed) == 0).OnClick(a.undoCloseTab)
 }

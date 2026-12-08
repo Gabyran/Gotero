@@ -182,25 +182,25 @@ func autobibFormatLabel(format string) string {
 
 func autobibStatusText(st autobibTargetState) (string, bool) {
 	if !st.done {
-		return "等待第一次导出", false
+		return tr("等待第一次导出"), false
 	}
 	if st.err != "" {
 		return st.err, true
 	}
-	return st.at.Format("15:04") + " 更新，" + autobibThousands(st.count) + " 条", false
+	return trf("%s 更新，%s 条", st.at.Format("15:04"), autobibThousands(st.count)), false
 }
 
 func autobibTargetLine(tg autobib.Target, st autobibTargetState) (string, bool) {
 	status, danger := autobibStatusText(st)
 	scope := tg.ScopeName
 	if scope == "" {
-		scope = "我的文库"
+		scope = tr("我的文库")
 	}
 	return scope + " · " + autobibFormatLabel(tg.Format) + " · " + status, danger
 }
 
 func autobibScopes(colls []store.Collection) []autobibScope {
-	out := []autobibScope{{name: "我的文库", label: "我的文库"}}
+	out := []autobibScope{{name: tr("我的文库"), label: tr("我的文库")}}
 	var walk func(parent int64, depth int, seen map[int64]bool)
 	walk = func(parent int64, depth int, seen map[int64]bool) {
 		for _, c := range colls {
@@ -217,7 +217,7 @@ func autobibScopes(colls []store.Collection) []autobibScope {
 	for i := range out {
 		seen[out[i].label]++
 		if n := seen[out[i].label]; n > 1 {
-			out[i].label = fmt.Sprintf("%s（%d）", out[i].label, n)
+			out[i].label = trf("%s（%d）", out[i].label, n)
 		}
 	}
 	return out
@@ -366,22 +366,22 @@ func (a *App) citekeyMenuItem(b *itemMenuBuild, ids []int64) {
 	if a.st == nil {
 		return
 	}
-	b.Item("复制引用键").Disabled(len(a.regularIDs(ids)) == 0).OnClick(func() {
+	b.Item(tr("复制引用键")).Disabled(len(a.regularIDs(ids)) == 0).OnClick(func() {
 		keys := a.autobibKeys(ids)
 		if len(keys) == 0 {
-			a.setStatus("引用键还没生成好，过几秒再试")
+			a.setStatus(tr("引用键还没生成好，过几秒再试"))
 			return
 		}
 		if err := a.writeClipboard(cite.Content{Text: strings.Join(keys, ",")}); err != nil {
-			a.setStatus("剪贴板出错：" + err.Error())
+			a.setStatus(trf("剪贴板出错：%s", err.Error()))
 			return
 		}
-		a.setStatus(fmt.Sprintf("已复制 %d 个引用键", len(keys)))
+		a.setStatus(trf("已复制 %d 个引用键", len(keys)))
 	})
 }
 
 func (a *App) autobibCollMenuItem(m *ui.Menu, id int64) {
-	m.Item("自动导出为 .bib…").OnClick(func() {
+	m.Item(tr("自动导出为 .bib…")).OnClick(func() {
 		a.openAutobibDialog(id)
 	})
 }
@@ -435,7 +435,7 @@ func (a *App) openAutobibDialog(coll int64) {
 		path:   ui.NewSignal(""),
 		dup:    ui.NewSignal(false),
 	}
-	d.win = a.wordDlgWindow("自动导出 .bib", 440, 264, d.view)
+	d.win = a.wordDlgWindow(tr("自动导出 .bib"), 440, 264, d.view)
 	d.win.OnClosed(func() {
 		if autobibDlg == d {
 			autobibDlg = nil
@@ -487,7 +487,7 @@ func (d *autobibDialog) pick() {
 	name := d.scopes[d.scopeIndex()].name + ".bib"
 	a.bg(func() {
 		path, err := a.saveDialog(mygo.SaveDialogOptions{
-			Title:       "自动导出 .bib",
+			Title:       tr("自动导出 .bib"),
 			DefaultPath: name,
 			Filters:     []mygo.FileFilter{{Name: "BibTeX", Extensions: []string{"bib"}}},
 		})
@@ -534,21 +534,21 @@ func (d *autobibDialog) add() {
 
 func (d *autobibDialog) view() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
-		wordDlgHeader("自动导出 .bib")
+		wordDlgHeader(tr("自动导出 .bib"))
 		ui.Column().Style(s.Grow(1), s.Padding(16, 20), s.Gap(12)).Children(func() {
 			d.viewScope()
 			d.viewFormat()
 			d.viewFile()
-			ui.Text("子分类里的文献也会导出").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("子分类里的文献也会导出")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Show(d.dup, func() {
-				ui.Text("这个文件已经在自动导出了").Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+				ui.Text(tr("这个文件已经在自动导出了")).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 			})
 		})
 		ui.Divider()
 		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 20), s.Gap(8)).Children(func() {
 			ui.Spacer()
-			ui.Button("取消").OnClick(d.close)
-			ui.PrimaryButton("添加").Disabled(func() bool {
+			ui.Button(tr("取消")).OnClick(d.close)
+			ui.PrimaryButton(tr("添加")).Disabled(func() bool {
 				return strings.TrimSpace(d.path.Get()) == ""
 			}).OnClick(d.add)
 		})
@@ -557,8 +557,8 @@ func (d *autobibDialog) view() {
 
 func (d *autobibDialog) viewScope() {
 	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Text("范围").Style(s.FontSize(12), s.Width(44))
-		marginSelect(d.shown, d.labels).Style(s.FontSize(12), s.Grow(1)).Label("范围").OnChange(func() {
+		ui.Text(tr("范围")).Style(s.FontSize(12), s.Width(44))
+		marginSelect(d.shown, d.labels).Style(s.FontSize(12), s.Grow(1)).Label(tr("范围")).OnChange(func() {
 			d.scope = autobibScopeIndex(d.scopes, d.shown.Peek())
 		})
 	})
@@ -566,18 +566,18 @@ func (d *autobibDialog) viewScope() {
 
 func (d *autobibDialog) viewFormat() {
 	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Text("格式").Style(s.FontSize(12), s.Width(44))
-		ui.Segmented(d.format, "BibTeX", "BibLaTeX").Style(s.FontSize(12)).Label("格式")
+		ui.Text(tr("格式")).Style(s.FontSize(12), s.Width(44))
+		ui.Segmented(d.format, "BibTeX", "BibLaTeX").Style(s.FontSize(12)).Label(tr("格式"))
 	})
 }
 
 func (d *autobibDialog) viewFile() {
 	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Text("文件").Style(s.FontSize(12), s.Width(44))
+		ui.Text(tr("文件")).Style(s.FontSize(12), s.Width(44))
 		ui.TextInput(d.path).OnChange(func() {
 			p := d.path.Peek()
 			d.dup.Set(strings.TrimSpace(p) != "" && autobibState.pathTaken(p))
-		}).Style(s.FontSize(12), s.Grow(1)).Label("文件")
-		ui.Button("选择…").OnClick(d.pick)
+		}).Style(s.FontSize(12), s.Grow(1)).Label(tr("文件"))
+		ui.Button(tr("选择…")).OnClick(d.pick)
 	})
 }

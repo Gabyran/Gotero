@@ -80,22 +80,22 @@ func (a *App) tagselSplitDialog() {
 	})
 	marginModal(ops.splitting, func() {
 		ui.Column().Style(s.Width(360), s.Gap(10)).Children(func() {
-			ui.Text("拆分标签").Style(s.FontWeight(s.Bold))
+			ui.Text(tr("拆分标签")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string { ops.rev.Get(); return op.splitName }).
 				Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Text("分割在").Style(s.NoShrink(true))
+				ui.Text(tr("分割在")).Style(s.NoShrink(true))
 				ui.TextInput(ops.splitDelim).
 					OnChange(func() {
 						op.splitDelim = ops.splitDelim.Peek()
 						a.tagselSplitRefresh()
 					}).
-					Style(s.Grow(1)).AutoFocus().Label("分割在")
+					Style(s.Grow(1)).AutoFocus().Label(tr("分割在"))
 				ui.Text(func() string {
 					if len(ops.splitDelim.Get()) > 1 {
-						return "字符串"
+						return tr("字符串")
 					}
-					return "字符"
+					return tr("字符")
 				}).Style(s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			})
 			ui.Column().Style(s.Gap(2)).Children(func() {
@@ -114,8 +114,8 @@ func (a *App) tagselSplitDialog() {
 				})
 			})
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Text("未勾选的标签不会被保存.").Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
-				ui.Button("取消全选").OnClick(func() {
+				ui.Text(tr("未勾选的标签不会被保存.")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
+				ui.Button(tr("取消全选")).OnClick(func() {
 					for i := range op.splitItems {
 						op.splitItems[i].on = false
 						if op.splitItems[i].onSig != nil {
@@ -123,7 +123,7 @@ func (a *App) tagselSplitDialog() {
 						}
 					}
 				})
-				ui.Button("全选").OnClick(func() {
+				ui.Button(tr("全选")).OnClick(func() {
 					for i := range op.splitItems {
 						op.splitItems[i].on = true
 						if op.splitItems[i].onSig != nil {
@@ -133,12 +133,12 @@ func (a *App) tagselSplitDialog() {
 				})
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Button("取消").OnClick(func() {
+				ui.Button(tr("取消")).OnClick(func() {
 					op.splitting = false
 					ops.splitting.Set(false)
 				})
 				ui.Spacer()
-				ui.PrimaryButton("保存标签").
+				ui.PrimaryButton(tr("保存标签")).
 					Disabled(func() bool {
 						ops.rev.Get()
 						return len(op.splitItems) < 2
