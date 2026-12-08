@@ -635,11 +635,7 @@ func (a *App) table() {
 			a.colorKeys(tbl.Element)
 			a.libTable(tbl.Element)
 		})
-		ui.Show(func() bool { return len(sg.items.Get()) == 0 && a.mig.totalItems == 0 }, func() {
-			ui.Column().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.PrimaryButton(tr("从 Zotero 迁移…")).OnClick(a.openMigration)
-			})
-		})
+		a.tableEmptyState()
 		a.dropHint()
 	})
 	ui.Watch(lv.order.Get, func(o, _ ui.SortOrder) {
