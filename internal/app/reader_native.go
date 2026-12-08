@@ -239,6 +239,7 @@ type nativeReader struct {
 	dispose   func()
 	prevLimit int64
 	tr        trCard
+	colFocus  colFocusState
 
 	sigOnce     sync.Once
 	sigs        *readerSignals
@@ -319,6 +320,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 		attachments:  opts.Attachments,
 		thumbShown:   map[int]int{},
 		thumbEls:     map[int]ui.Element{},
+		colFocus:     colFocusState{hoverPage: -1, hoverIdx: -1},
 	}
 	r.rawWake = opts.Wake
 	if wake := opts.Wake; wake != nil {
@@ -572,6 +574,7 @@ func (r *nativeReader) canvas(pane *readerPane) {
 				r.pointerUp(ev.X, ev.Y)
 				r.changed()
 			case ui.PointerCancel:
+				r.colFocus.down = false
 				r.cancelGesture()
 				r.changed()
 			}
@@ -592,6 +595,7 @@ func (r *nativeReader) canvas(pane *readerPane) {
 		}
 		if r.paneActive(pane) && !r.erase.active && !r.dragInk {
 			r.clearHoverCursors()
+			r.clearColFocusHover()
 		}
 		r.onPane(pane, r.moved)
 	})
@@ -768,6 +772,7 @@ func noteBadgeRect(dr ui.Rect) ui.Rect {
 }
 
 func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {
+	r.drawColFocusOverlay(p, page, dst, box)
 	eraseCol := style.RGBA(220, 38, 38, 0.85)
 	selected := r.selectedMembers()
 	for _, a := range r.annots {
@@ -1341,6 +1346,8 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	r.ptrX, r.ptrY, r.ptrSet = x, y, true
 	r.hasDown = false
 	r.downAnnotKey = ""
+	r.colFocus.down = false
+	hadFocusBlock := r.annotPopupKey != "" || !r.sel.Empty() || len(r.selectedKeys()) > 0
 	if button == 0 && r.textEditKey != "" && !r.overTextEditor(x, y) {
 		r.finishTextEdit()
 		return true
@@ -1474,6 +1481,10 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 			}
 		}
 	}
+	if r.tool == toolSelect && !r.hand && !hadFocusBlock && r.downAnnotKey == "" {
+		r.colFocus.down = true
+		r.colFocus.downX, r.colFocus.downY = x, y
+	}
 	if loc, ok := r.hitTest(x, y); ok {
 		r.drag = true
 		r.dragDownX, r.dragDownY = x, y
@@ -1555,7 +1566,11 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		return true
 	}
 	if !r.drag || r.layout == nil {
-		return r.updateHoverOnMove(x, y)
+		hovered := r.updateHoverOnMove(x, y)
+		if r.updateColFocusHover(x, y) {
+			hovered = true
+		}
+		return hovered
 	}
 	if !r.dragMoved && math.Hypot(float64(x-r.dragDownX), float64(y-r.dragDownY)) > gestureSlopPx {
 		r.dragMoved = true
@@ -1569,6 +1584,8 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 }
 
 func (r *nativeReader) pointerUp(x, y float32) bool {
+	colClick := r.colFocus.down && math.Hypot(float64(x-r.colFocus.downX), float64(y-r.colFocus.downY)) <= gestureSlopPx
+	r.colFocus.down = false
 	if r.barDrag != barAxisNone {
 		r.barDrag = barAxisNone
 		r.barHover, _ = r.scrollbarAxisAt(x, y)
@@ -1650,6 +1667,9 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 					return true
 				}
 			}
+			if colClick && r.sel.Empty() && r.handleColFocusClick(x, y) {
+				return true
+			}
 		}
 		if !r.sel.Empty() {
 			if r.tool == toolHighlight || r.tool == toolUnderline {
@@ -1667,6 +1687,9 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 				}
 			}
 		}
+		return true
+	}
+	if colClick && r.colFocus.active && r.sel.Empty() && r.handleColFocusClick(x, y) {
 		return true
 	}
 	return false

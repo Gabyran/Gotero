@@ -99,7 +99,7 @@ func TestBilingualSegmentHidesDualWhenOff(t *testing.T) {
 	tab := &readerTab{key: "SEG", title: "x.pdf"}
 	tt := newV1Tester(t, func() { a.biSegment(tab) }, 400, 60)
 	tt.Frame()
-	for _, s := range []string{"原版", "阅读", "双语"} {
+	for _, s := range []string{"原版 PDF", "重排阅读", "双语对照"} {
 		if !tt.HasText(s) {
 			t.Fatalf("segment missing %q: %q", s, tt.Texts())
 		}
@@ -107,8 +107,8 @@ func TestBilingualSegmentHidesDualWhenOff(t *testing.T) {
 	_ = a.st.SetPref(prefBiOn, "0")
 	a.prefsChanged()
 	tt.Frame()
-	if tt.HasText("双语") || !tt.HasText("原版") || !tt.HasText("阅读") {
-		t.Fatalf("with bilingual off the segment should only show 原版/阅读: %q", tt.Texts())
+	if tt.HasText("双语对照") || !tt.HasText("原版 PDF") || !tt.HasText("重排阅读") {
+		t.Fatalf("with bilingual off the segment should only show 原版 PDF/重排阅读: %q", tt.Texts())
 	}
 }
 
@@ -117,7 +117,7 @@ func TestBilingualNativeToolbarShowsSegment(t *testing.T) {
 	tab := biTestTab(t, a)
 	tt := newV1Tester(t, tab.r.view, 1100, 760)
 	settle(tt, 3)
-	for _, s := range []string{"原版", "阅读", "双语"} {
+	for _, s := range []string{"原版 PDF", "重排阅读", "双语对照"} {
 		if !tt.HasText(s) {
 			t.Fatalf("native toolbar missing %q: %v", s, tt.Texts())
 		}
@@ -132,18 +132,18 @@ func TestBilingualReadingModeAndCards(t *testing.T) {
 
 	tt := newV1Tester(t, biModeView(a, tab), 1000, 900)
 
-	if err := tt.Click("阅读"); err != nil {
+	if err := tt.Click("重排阅读"); err != nil {
 		t.Fatal(err)
 	}
 	biWait(t, a, tt, "reflowed text", func() bool { return tt.HasText("Attention and Translation") })
 	if d.mode != biModeRead {
 		t.Fatalf("mode = %v", d.mode)
 	}
-	if !tt.HasText("双语") || tt.HasText("译文：The") {
+	if !tt.HasText("双语对照") || tt.HasText("译文：The") {
 		t.Fatalf("reading mode should show the segment and no translations: %q", tt.Texts())
 	}
 
-	if err := tt.Click("双语"); err != nil {
+	if err := tt.Click("双语对照"); err != nil {
 		t.Fatal(err)
 	}
 	biWait(t, a, tt, "translated cards", func() bool {
@@ -174,7 +174,7 @@ func TestBilingualReadingModeAndCards(t *testing.T) {
 		t.Fatal("edited translation not shown")
 	}
 
-	if err := tt.Click("阅读"); err != nil {
+	if err := tt.Click("重排阅读"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -191,7 +191,7 @@ func TestBilingualReadingModeAndCards(t *testing.T) {
 		t.Fatalf("stats = %+v", stats)
 	}
 
-	if err := tt.Click("原版"); err != nil {
+	if err := tt.Click("原版 PDF"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

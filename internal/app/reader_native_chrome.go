@@ -154,6 +154,7 @@ func (r *nativeReader) toolbar() {
 		toolbarIconBtn("reader-zoom-in", "zoom-in", tr("放大"), nil, func() bool {
 			return sg.zoom.Get() >= nreader.MaxZoom
 		}).OnClick(r.do(func() { r.zoomBy(1.25, r.viewW/2, r.viewH/2) }))
+		r.colFocusChip()
 
 		r.themeOverlays(r.displayMenu())
 		r.attachMenu()
@@ -161,6 +162,8 @@ func (r *nativeReader) toolbar() {
 		ui.Spacer()
 
 		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("批注工具")).Children(func() {
+			r.selectToolButton()
+			ui.Box().Style(s.Width(1), s.Height(14), s.Background(s.Palette.Border), s.Margin(0, 2))
 			for _, tool := range readerTools {
 				on := func() bool { return sg.tool.Get() == tool.id }
 				name := tr(tool.name)
