@@ -1,7 +1,8 @@
 ---
 id: ADR-0010
 title: Magpie-for-Gotero：Diff 与实时控件树驱动的 PR UI 自动录屏与验收规范
-status: accepted
+status: superseded
+superseded_by: ADR-0012
 date: 2026-12-07
 owners:
   - gabyran

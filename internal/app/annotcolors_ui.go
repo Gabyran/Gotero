@@ -61,6 +61,12 @@ func nativeColorPickFor(r *nativeReader) *annotColorPick {
 	return p
 }
 
+func nativeColorPickForget(r *nativeReader) {
+	nativeColorPickMu.Lock()
+	delete(nativeColorPicks, r)
+	nativeColorPickMu.Unlock()
+}
+
 func annotColorDots(list []reader.AnnotColor, current string, size float32, label string, fold bool, edit func(), pick func(hex string)) {
 	head, rest := list, []reader.AnnotColor(nil)
 	if fold {

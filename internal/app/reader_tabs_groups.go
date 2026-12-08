@@ -391,6 +391,17 @@ func (a *App) marginaliaTabButton(tab *readerTab) {
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
+	isCur := ui.NewMemo(func() bool {
+		ts.revSig.Get()
+		return ts.cur == tab
+	})
+	titleMemo := ui.NewMemo(func() string {
+		ts.revSig.Get()
+		if tab != nil {
+			return tab.title
+		}
+		return title
+	})
 	dragOver := ui.NewSignal(false)
 	closed := false
 	midDown := false
@@ -465,11 +476,10 @@ func (a *App) marginaliaTabButton(tab *readerTab) {
 	el.Style(
 		s.Height(28), s.Gap(6), s.Align(s.Center), padAttr, sizeAttr, s.Radius(7, 7, 0, 0),
 		s.Dynamic(func() s.Attr {
-			ts.revSig.Get()
 			if dragOver.Get() {
 				return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 			}
-			if ts.cur == tab {
+			if isCur.Get() {
 				return s.Of(
 					s.Background(marginStyle.Paper),
 					s.BorderWidth(1, 1, 0, 1), s.BorderColor(marginStyle.Separator),
@@ -482,24 +492,16 @@ func (a *App) marginaliaTabButton(tab *readerTab) {
 		ui.Icon(icons.Get(icon)).Style(
 			s.FontSize(14),
 			s.TextColor(func() s.Color {
-				ts.revSig.Get()
-				if ts.cur == tab {
+				if isCur.Get() {
 					return marginStyle.Ink
 				}
 				return marginStyle.InkTertiary
 			}),
 		)
-		ui.Text(func() string {
-			ts.revSig.Get()
-			if tab != nil {
-				return tab.title
-			}
-			return title
-		}).Style(
+		ui.Text(titleMemo.Get).Style(
 			s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1),
 			s.TextColor(func() s.Color {
-				ts.revSig.Get()
-				if ts.cur == tab {
+				if isCur.Get() {
 					return marginStyle.Ink
 				}
 				return marginStyle.InkTertiary
@@ -510,8 +512,12 @@ func (a *App) marginaliaTabButton(tab *readerTab) {
 				closed = true
 				a.closeTab(tab)
 			})
-			ui.Dynamic(func() {
+			ui.DynamicOn(func() tabProgressKey {
 				ts.revSig.Get()
+				t := c.Theme()
+				e, ok := a.tabProgress(tab.att)
+				return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
+			}, func(tabProgressKey) {
 				a.tabProgressLine(c.Theme(), tab.att)
 			})
 		}
@@ -639,6 +645,17 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
+	isCur := ui.NewMemo(func() bool {
+		ts.revSig.Get()
+		return ts.cur == tab
+	})
+	titleMemo := ui.NewMemo(func() string {
+		ts.revSig.Get()
+		if tab != nil {
+			return tab.title
+		}
+		return title
+	})
 	dragOver := ui.NewSignal(false)
 	closed := false
 	midDown := false
@@ -702,7 +719,6 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 	el.Style(
 		s.Padding(0, 4), s.Gap(6), s.Radius(5), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
-			ts.revSig.Get()
 			h := float32(34)
 			if tab != nil && !collapsedMemo.Get() {
 				h = 44
@@ -710,7 +726,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 			if dragOver.Get() {
 				return s.Of(s.Height(h), s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 			}
-			if ts.cur == tab {
+			if isCur.Get() {
 				return s.Of(
 					s.Height(h),
 					s.Background(s.Palette.Background),
@@ -740,28 +756,30 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		ui.Show(collapsedMemo.Get, func() {
 			if tab != nil {
-				ui.Dynamic(func() {
+				ui.DynamicOn(func() tabProgressKey {
 					ts.revSig.Get()
+					t := c.Theme()
+					e, ok := a.tabProgress(tab.att)
+					return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
+				}, func(tabProgressKey) {
 					a.tabProgressLine(c.Theme(), tab.att)
 				})
 			}
 		}, func() {
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Justify(s.Center)).Children(func() {
-				ui.Text(func() string {
-					ts.revSig.Get()
-					if tab != nil {
-						return tab.title
-					}
-					return title
-				}).Style(s.FontSize(11.5), s.MaxLines(2), s.Ellipsis("…"))
+				ui.Text(titleMemo.Get).Style(s.FontSize(11.5), s.MaxLines(2), s.Ellipsis("…"))
 			})
 			if tab != nil {
 				wp3bFlatIcon("x", "关闭标签页").OnClick(func() {
 					closed = true
 					a.closeTab(tab)
 				})
-				ui.Dynamic(func() {
+				ui.DynamicOn(func() tabProgressKey {
 					ts.revSig.Get()
+					t := c.Theme()
+					e, ok := a.tabProgress(tab.att)
+					return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
+				}, func(tabProgressKey) {
 					a.tabProgressLine(c.Theme(), tab.att)
 				})
 			}
