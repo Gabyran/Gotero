@@ -25,7 +25,7 @@ var sectionIcons = map[int]string{
 	secNotes:       "notebook-pen",
 	secLibColl:     "library-big",
 	secRelated:     "link",
-	secBacklinks:   "link",
+	secBacklinks:   "corner-down-right",
 	secTags:        "tag",
 	secAnnotations: "highlighter",
 }
