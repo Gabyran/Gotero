@@ -537,10 +537,11 @@ func (r *nativeReader) saveImageRegion(page int, rect pdfapi.Rect) {
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
 	r.selectCreated(a.Key)
+	r.openAnnotPopup(a.Key)
 	if r.wp3bAutoDisableTool(prefAutoDisableImageTool) {
 		r.tool = toolSelect
 	}
-	r.status = fmt.Sprintf("已截取 %.0f×%.0f 的区域", rect.W(), rect.H())
+	r.status = fmt.Sprintf("已截取 %.0f×%.0f 图片批注，可在浮层复制图片或另存为", rect.W(), rect.H())
 	r.wp3bBump()
 }
 

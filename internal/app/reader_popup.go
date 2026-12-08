@@ -681,7 +681,23 @@ func (r *nativeReader) annotPopup() {
 						r.wp3bBump()
 					})
 				}
-				if markup || pk.hasText {
+				isImage := pk.kind == nreader.TypeImage
+				if isImage {
+					c := ui.Current()
+					popupTextBtn("apop-copy-image", tr("复制图片"), tr("复制图片"), false, false, func(ic s.Color) {
+						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() {
+						r.copyAnnotImage(c, key)
+						r.wp3bBump()
+					})
+					popupTextBtn("apop-save-image", tr("另存为…"), tr("图片另存为…"), false, false, func(ic s.Color) {
+						ui.Icon(icons.Get("download")).Style(s.FontSize(13), s.TextColor(ic))
+					}, func() {
+						r.saveAnnotImage(key)
+						r.wp3bBump()
+					})
+				}
+				if markup || pk.hasText || isImage {
 					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
 				}
 				fg := s.Palette.Danger

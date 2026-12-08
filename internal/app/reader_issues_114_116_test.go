@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -245,5 +246,51 @@ func TestIssue115SidebarCardCommentMarkdownAndMultiline(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("sidebar card missing rendered text %q: %q", want, tt.Texts())
 		}
+	}
+}
+
+func TestIssue116ImageAreaShowsImmediateActionPopupWithCopyAndSave(t *testing.T) {
+	r, _, tt := issueReaderWithPrefs(t, nil)
+	closeSidebar(r, tt)
+
+	if err := tt.Click("图片区域"); err != nil {
+		t.Fatalf("click image area tool: %v", err)
+	}
+	settle(tt, 2)
+	if r.tool != toolImage {
+		t.Fatalf("tool = %d, want toolImage (%d)", r.tool, toolImage)
+	}
+
+	pane := r.mainPane()
+	box := pane.layout.Pages[0]
+	ox := pane.canvasX + box.X - pane.scrollX
+	oy := pane.canvasY + box.Y - pane.scroll
+	z := pane.layout.Zoom
+	p0 := ui.Point{X: ox + 80*z, Y: oy + 120*z}
+	p1 := ui.Point{X: ox + 260*z, Y: oy + 260*z}
+	tt.Press(p0, 0)
+	tt.MoveTo(p1)
+	tt.Release(p1)
+	settle(tt, 4)
+
+	if len(r.annots) != 1 || r.annots[0].Type != nreader.TypeImage {
+		t.Fatalf("expected 1 image annotation, got %+v", r.annots)
+	}
+	key := r.annots[0].Key
+	if r.annotPopupKey != key {
+		t.Fatalf("image area selection should immediately open action popup: annotPopupKey=%q, want %q", r.annotPopupKey, key)
+	}
+	for _, want := range []string{"复制图片", "另存为…", "删除"} {
+		if !tt.HasText(want) {
+			t.Fatalf("image action popup missing %q in texts: %q", want, tt.Texts())
+		}
+	}
+
+	if err := tt.Click("复制图片"); err != nil {
+		t.Fatalf("click copy image button: %v", err)
+	}
+	settle(tt, 2)
+	if !strings.Contains(r.status, "已复制图片") {
+		t.Fatalf("copy image status = %q, want to contain 已复制图片", r.status)
 	}
 }
