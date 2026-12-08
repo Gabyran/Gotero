@@ -414,6 +414,13 @@ func (a *App) tabStrip() {
 	})
 }
 
+type tabProgressKey struct {
+	ok      bool
+	pct     int
+	accent  s.Color
+	success s.Color
+}
+
 func (a *App) tabButton(tab *readerTab) {
 	ts := a.tabs()
 	c := ui.Current()
@@ -421,6 +428,17 @@ func (a *App) tabButton(tab *readerTab) {
 	if tab != nil {
 		icon, title = "file-text", tab.title
 	}
+	isCur := ui.NewMemo(func() bool {
+		ts.revSig.Get()
+		return ts.cur == tab
+	})
+	titleMemo := ui.NewMemo(func() string {
+		ts.revSig.Get()
+		if tab != nil {
+			return tab.title
+		}
+		return title
+	})
 	dragOver := ui.NewSignal(false)
 	closed := false
 	midDown := false
@@ -495,11 +513,10 @@ func (a *App) tabButton(tab *readerTab) {
 	el.Style(
 		s.Height(28), padAttr, sizeAttr, s.Gap(6), s.Radius(6), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
-			ts.revSig.Get()
 			if dragOver.Get() {
 				return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 			}
-			if ts.cur == tab {
+			if isCur.Get() {
 				return s.Of(s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 			}
 			return s.Hover(s.Background(s.Palette.SurfaceHover))
@@ -507,20 +524,18 @@ func (a *App) tabButton(tab *readerTab) {
 	)
 	el.Children(func() {
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-		ui.Text(func() string {
-			ts.revSig.Get()
-			if tab != nil {
-				return tab.title
-			}
-			return title
-		}).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
+		ui.Text(titleMemo.Get).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 		if tab != nil {
 			wp3bFlatIcon("x", tr("关闭标签页")).OnClick(func() {
 				closed = true
 				a.closeTab(tab)
 			})
-			ui.Dynamic(func() {
+			ui.DynamicOn(func() tabProgressKey {
 				ts.revSig.Get()
+				t := c.Theme()
+				e, ok := a.tabProgress(tab.att)
+				return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
+			}, func(tabProgressKey) {
 				a.tabProgressLine(c.Theme(), tab.att)
 			})
 		}
