@@ -311,15 +311,25 @@ func TestCanvasPopupAndCardShareOneComment(t *testing.T) {
 	if got := mirrorOf(r, &r.commentDraft).Peek(); got != "from the card" {
 		t.Fatalf("the popup area holds %q while the card holds the typed text", got)
 	}
+	popHBefore := st.annotPopupH
 	tt.Key(0, ui.KeyEnter)
+	tt.Type("line two")
+	settle(tt, 2)
+	if got := mirrorOf(r, &r.commentDraft).Peek(); got != "from the card\nline two" {
+		t.Fatalf("the synced draft holds %q", got)
+	}
+	if st.annotPopupH <= popHBefore {
+		t.Fatalf("popup height did not grow with synced multiline draft: before=%.0f after=%.0f", popHBefore, st.annotPopupH)
+	}
+	tt.Key(ui.Cmd, ui.KeyEnter)
 	settle(tt, 3)
-	if got := storedComment(t, store, key); got != "from the card" {
+	if got := storedComment(t, store, key); got != "from the card\nline two" {
 		t.Fatalf("stored comment = %q", got)
 	}
 	if st.popCommentEl.Valid() {
 		t.Fatal("a comment written in the card should rest as a note in the popup")
 	}
-	if err := tt.Click("from the card"); err != nil {
+	if err := tt.Click("from the card line two"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 4)
@@ -328,10 +338,10 @@ func TestCanvasPopupAndCardShareOneComment(t *testing.T) {
 	}
 	tt.Type(" and the popup")
 	pauseTyping(tt)
-	if got := storedComment(t, store, key); got != "from the card and the popup" {
+	if got := storedComment(t, store, key); got != "from the card\nline two and the popup" {
 		t.Fatalf("stored comment = %q", got)
 	}
-	if got := mirrorOf(r, &r.commentDraft).Peek(); got != "from the card and the popup" {
+	if got := mirrorOf(r, &r.commentDraft).Peek(); got != "from the card\nline two and the popup" {
 		t.Fatalf("the card field holds %q", got)
 	}
 	if !r.sideOpen || r.active != key {
@@ -507,5 +517,175 @@ func TestCanvasPopupActsOnWholeMergedCard(t *testing.T) {
 	settle(tt, 3)
 	if len(r.annots) != 1 || r.annots[0].Key != "MAN00003" {
 		t.Fatalf("popup delete should remove the whole merged card, left %d", len(r.annots))
+	}
+}
+
+func selectCardOnly(t *testing.T, r *nativeReader, tt *ui.Tester, key string) {
+	t.Helper()
+	if err := tt.Click("批注 " + key); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 3)
+	if r.annotPopupKey != "" || sidebarUI(r).popCommentEl.Valid() {
+		t.Fatalf("expected sidebar-only selection, got annotPopupKey=%q", r.annotPopupKey)
+	}
+}
+
+func TestCardCommentEnterNewlineAndAutosaves(t *testing.T) {
+	r, st, tt := canvasSelectReader(t, 3)
+	const key = "CSEL0001"
+	selectCardOnly(t, r, tt, key)
+	if err := tt.Focus("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	tt.Type("first")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("second")
+	settle(tt, 2)
+	if got := storedComment(t, st, key); got != "" {
+		t.Fatalf("Enter or typing before pause saved comment early: %q", got)
+	}
+	if got := mirrorOf(r, &r.commentDraft).Peek(); got != "first\nsecond" {
+		t.Fatalf("draft = %q, want %q", got, "first\nsecond")
+	}
+	pauseTyping(tt)
+	if got := storedComment(t, st, key); got != "first\nsecond" {
+		t.Fatalf("stored comment = %q, want %q", got, "first\nsecond")
+	}
+	if !tt.Focused("批注评论") {
+		t.Fatal("autosave took focus out of card comment area")
+	}
+	tt.Type(" more")
+	pauseTyping(tt)
+	if got := storedComment(t, st, key); got != "first\nsecond more" {
+		t.Fatalf("stored comment after typing on = %q", got)
+	}
+}
+
+func TestCardCommentSavesOnSubmitChord(t *testing.T) {
+	r, st, tt := canvasSelectReader(t, 3)
+	const key = "CSEL0002"
+	selectCardOnly(t, r, tt, key)
+	if err := tt.Focus("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	tt.Type("line one")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("line two")
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	settle(tt, 2)
+	if got := storedComment(t, st, key); got != "line one\nline two" {
+		t.Fatalf("stored comment = %q, want %q", got, "line one\nline two")
+	}
+}
+
+func TestCardCommentCommitsOnBlur(t *testing.T) {
+	r, st, tt := canvasSelectReader(t, 3)
+	const key = "CSEL0001"
+	selectCardOnly(t, r, tt, key)
+	if err := tt.Focus("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	tt.Type("blur")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("save")
+	settle(tt, 2)
+	if got := storedComment(t, st, key); got != "" {
+		t.Fatalf("comment saved before blur: %q", got)
+	}
+	if err := tt.Click("批注 CSEL0002"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 4)
+	if got := storedComment(t, st, key); got != "blur\nsave" {
+		t.Fatalf("stored comment after blur = %q, want %q", got, "blur\nsave")
+	}
+}
+
+func TestCardCommentGrowsToSixLines(t *testing.T) {
+	r, _, tt := canvasSelectReader(t, 3)
+	const key = "CSEL0001"
+	selectCardOnly(t, r, tt, key)
+	if err := tt.Focus("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	one, ok := tt.Find("批注评论")
+	if !ok {
+		t.Fatal("card comment field not found")
+	}
+	if one.H >= 50 {
+		t.Fatalf("single-line card comment height = %.0f, expected < 50 (MinHeight(0))", one.H)
+	}
+	for i := 0; i < 3; i++ {
+		tt.Type("line")
+		tt.Key(0, ui.KeyEnter)
+	}
+	settle(tt, 2)
+	four, _ := tt.Find("批注评论")
+	line := (four.H - one.H) / 3
+	if line < 12 {
+		t.Fatalf("four lines are %.0f tall, one line is %.0f", four.H, one.H)
+	}
+	for i := 0; i < 8; i++ {
+		tt.Type("line")
+		tt.Key(0, ui.KeyEnter)
+	}
+	settle(tt, 2)
+	many, _ := tt.Find("批注评论")
+	if want := one.H + 5*line; many.H > want+2 || many.H < want-2 {
+		t.Fatalf("twelve lines are %.0f tall, want six lines = %.0f", many.H, want)
+	}
+
+	seedComment(t, r, tt, "CSEL0002", "alpha\nbeta\ngamma")
+	selectCardOnly(t, r, tt, "CSEL0002")
+	three, ok := tt.Find("批注评论")
+	if !ok {
+		t.Fatal("seeded multiline card comment field not found")
+	}
+	if want := one.H + 2*line; three.H > want+2 || three.H < want-2 {
+		t.Fatalf("seeded three-line comment height = %.0f, want %.0f", three.H, want)
+	}
+}
+
+func TestCardCommentWaitsForComposition(t *testing.T) {
+	r, st, tt := canvasSelectReader(t, 3)
+	const key = "CSEL0002"
+	selectCardOnly(t, r, tt, key)
+	if err := tt.Focus("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	tt.Type("a")
+	tt.Compose("zhu", 3)
+	pauseTyping(tt)
+	if got := storedComment(t, st, key); strings.Contains(got, "zhu") {
+		t.Fatalf("half composed text was saved: %q", got)
+	}
+	tt.Type("注")
+	pauseTyping(tt)
+	if got := storedComment(t, st, key); got != "a注" {
+		t.Fatalf("stored comment = %q, want %q", got, "a注")
+	}
+}
+
+func TestCardCommentCancelsAutosaveOnCleanup(t *testing.T) {
+	r, st, tt := canvasSelectReader(t, 3)
+	const key = "CSEL0001"
+	selectCardOnly(t, r, tt, key)
+	if err := tt.Focus("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt, 2)
+	tt.Type("pending")
+	r.sideTab = 0
+	r.changed()
+	settle(tt, 2)
+	pauseTyping(tt)
+	if got := storedComment(t, st, key); got != "" {
+		t.Fatalf("unmounted timer still saved comment: %q", got)
 	}
 }
