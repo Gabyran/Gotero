@@ -365,6 +365,10 @@ func (r *nativeReader) close() {
 	r.closed = true
 	nativeColorPickForget(r)
 	r.aiStop()
+	flushing := r.flushing
+	r.flushing = true
+	r.commitComment()
+	r.flushing = flushing
 	r.flushReaderNote()
 	r.saveState()
 	if r.fillStop != nil {

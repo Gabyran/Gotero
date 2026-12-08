@@ -17,19 +17,20 @@ import (
 var iconListFilter = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>`))
 
 type readerSidebarUIState struct {
-	filterOpen      bool
-	commentFocusKey string
-	tagFocusKey     string
-	popupW          float32
-	popupH          float32
-	annotPopupW     float32
-	annotPopupH     float32
-	commentEl       ui.Element
-	popCommentEl    ui.Element
-	tagEl           ui.Element
-	annotScroll     ui.Element
-	revealKey       string
-	cards           map[string]ui.Element
+	filterOpen   bool
+	popEditKey   string
+	popFocusKey  string
+	tagFocusKey  string
+	popupW       float32
+	popupH       float32
+	annotPopupW  float32
+	annotPopupH  float32
+	commentEl    ui.Element
+	popCommentEl ui.Element
+	tagEl        ui.Element
+	annotScroll  ui.Element
+	revealKey    string
+	cards        map[string]ui.Element
 }
 
 var (
@@ -297,6 +298,9 @@ func (r *nativeReader) groupByKey(key string) annotGroup {
 }
 
 func (r *nativeReader) settleComment() {
+	if st := sidebarUI(r); st.popEditKey != "" && st.popEditKey != r.active {
+		st.popEditKey, st.popFocusKey = "", ""
+	}
 	if r.commentKey != "" && r.commentKey != r.active {
 		r.commentFocus = false
 		r.commitComment()
@@ -382,7 +386,7 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 			}
 			switch {
 			case row.editable:
-				_, el := r.commentField(key, cur().Comment, &st.commentEl)
+				el := r.commentField(key, cur().Comment, &st.commentEl)
 				el.Key("annot-comment-" + key).Style(s.Grow(1)).Label(tr("批注评论"))
 			case row.comment != "":
 				ui.Row().Style(s.Gap(5), s.Align(s.Start)).Children(func() {
@@ -592,9 +596,7 @@ func (r *nativeReader) editable(a nreader.Annotation) bool {
 	return a.Key == r.active && !a.External && !r.opts.ReadOnly && r.opts.Store != nil
 }
 
-func (r *nativeReader) commentField(key, comment string, slot *ui.Element) (*ui.TextInputElement, ui.Element) {
-	c := ui.Current()
-	st := sidebarUI(r)
+func (r *nativeReader) commentField(key, comment string, slot *ui.Element) ui.Element {
 	draft := mirrorOf(r, &r.commentDraft)
 	if r.commentKey != key {
 		r.commentKey, r.commentDraft = key, comment
@@ -615,18 +617,9 @@ func (r *nativeReader) commentField(key, comment string, slot *ui.Element) (*ui.
 			r.changed()
 		}
 	})
-	if st.commentFocusKey == key {
-		st.commentFocusKey = ""
-		el.AutoFocus()
-		c.Post(func() {
-			if el.Valid() {
-				el.Focus()
-			}
-		})
-	}
 	*slot = el
 	ui.OnCleanup(func() { *slot = ui.Element{} })
-	return field, el
+	return el
 }
 
 func (r *nativeReader) commitComment() {

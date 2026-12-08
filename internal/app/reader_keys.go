@@ -241,14 +241,9 @@ func (r *nativeReader) pageBox() {
 
 func (r *nativeReader) applyFocus() {
 	st := sidebarUI(r)
-	if st.commentFocusKey != "" && st.commentFocusKey == r.commentKey {
-		if el := st.commentEl; el.Valid() {
-			st.commentFocusKey = ""
-			el.Focus()
-		} else if el := st.popCommentEl; el.Valid() {
-			st.commentFocusKey = ""
-			el.Focus()
-		}
+	if st.popFocusKey != "" && st.popCommentEl.Valid() {
+		st.popFocusKey = ""
+		st.popCommentEl.Focus()
 	}
 	if st.tagFocusKey != "" && st.tagFocusKey == r.tagKey && st.tagEl.Valid() {
 		st.tagFocusKey = ""
