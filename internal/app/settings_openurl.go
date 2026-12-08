@@ -11,12 +11,12 @@ func (a *App) settingsLocate() {
 	a.settingsLiveRow(tr("图书馆定位（OpenURL）"), func() string {
 		n := name.Get()
 		if n == "" {
-			n = tr("自定义")
+			return tr("填入高校或机构图书馆的文献查询地址，即可在工具栏一键查找全文")
 		}
-		return tr("OpenURL 解析器") + " · " + n
+		return n + " · " + tr("用于在工具栏一键查找机构全文")
 	}, nil, func() {
 		ui.Button(tr("查看解析器列表")).OnClick(func() { a.openExternalURL(openURLResolversURL) })
-		ui.TextInput(url).Placeholder(tr("基准网址")).OnChange(func() {
+		ui.TextInput(url).Placeholder(tr("例如 https://library.example.edu/openurl")).OnChange(func() {
 			v := url.Peek()
 			if err := a.st.SetPref(prefOpenURLResolver, v); err != nil {
 				a.setStatus(err.Error())

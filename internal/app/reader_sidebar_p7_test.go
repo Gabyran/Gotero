@@ -96,7 +96,7 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 	}
 
 	// Assert all 7 popup actions + color row are visible.
-	for _, want := range []string{"高亮", "下划线", "评论", "复制", "翻译", "问问", "更多操作", "颜色"} {
+	for _, want := range []string{"高亮", "下划线", "评论", "复制", "翻译", "AI 问答", "更多操作", "颜色"} {
 		if _, ok := tt.Find(want); !ok {
 			t.Fatalf("popup missing %q: %v", want, tt.Texts())
 		}
@@ -118,13 +118,13 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 	tt.CloseMenu()
 	settle(tt, 2)
 
-	// Clicking 问问 opens right pane AI Q&A tab with selected text carried in.
-	if err := tt.Click("问问"); err != nil {
+	// Clicking AI 问答 opens right pane AI Q&A tab with selected text carried in.
+	if err := tt.Click("AI 问答"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 4)
 	if !r.notes.open || r.contextTab() != paneAIChat {
-		t.Fatalf("问问 did not open AI tab: open=%v tab=%q", r.notes.open, r.contextTab())
+		t.Fatalf("AI 问答 did not open AI tab: open=%v tab=%q", r.notes.open, r.contextTab())
 	}
 	gotSel, _ := r.aiSelection()
 	if gotSel != selectedText {

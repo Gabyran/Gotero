@@ -99,7 +99,7 @@ func (r *flowReader) toolbar() {
 	sg := r.sig()
 	bar := c.TitleBar()
 	tb := ui.Toolbar(func() {
-		ui.Toggle(sg.sideOpen, "").Label("侧栏").Tooltip("侧栏").OnChange(func() {
+		ui.Toggle(sg.sideOpen, "").Label(tr("侧栏")).Tooltip(tr("侧栏")).OnChange(func() {
 			r.sideOpen = sg.sideOpen.Peek()
 		}).Children(func() {
 			ui.Icon(icons.Get("panel-left")).Style(s.FontSize(16))
@@ -109,20 +109,20 @@ func (r *flowReader) toolbar() {
 			sg.docRev.Get()
 			return r.kind == flowEPUB && !r.encrypted
 		}, func() {
-			flowIconButton("chevron-left", "上一章").OnClick(r.prevChapter)
-			flowIconButton("chevron-right", "下一章").OnClick(r.nextChapter)
+			flowIconButton("chevron-left", tr("上一章")).OnClick(r.prevChapter)
+			flowIconButton("chevron-right", tr("下一章")).OnClick(r.nextChapter)
 		})
 		ui.Show(func() bool {
 			sg.navRev.Get()
 			return r.canBack()
 		}, func() {
-			flatTextButton("后退").OnClick(r.goBack)
+			flatTextButton(tr("后退")).OnClick(r.goBack)
 		})
 		ui.Show(func() bool {
 			sg.navRev.Get()
 			return r.canForward()
 		}, func() {
-			flatTextButton("前进").OnClick(r.goForward)
+			flatTextButton(tr("前进")).OnClick(r.goForward)
 		})
 		ui.Show(func() bool {
 			sg.cur.Get()
@@ -159,7 +159,7 @@ func (r *flowReader) toolbar() {
 			x.Toolbar()
 		}
 		var aa ui.Element
-		ui.Button("").Label("外观").Tooltip("外观").Style(
+		ui.Button("").Label(tr("外观")).Tooltip(tr("外观")).Style(
 			s.Padding(2, 8), s.Gap(1),
 			s.Dynamic(func() s.Attr {
 				if sg.appearance.Get() {
@@ -190,7 +190,7 @@ func (r *flowReader) toolbar() {
 	tb.Style(s.Dynamic(func() s.Attr {
 		b := bar.Get()
 		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
-	})).DragWindow().Label("阅读器工具栏")
+	})).DragWindow().Label(tr("阅读器工具栏"))
 }
 
 func (r *flowReader) annotTools() {
@@ -206,22 +206,23 @@ func (r *flowReader) annotTools() {
 			{toolNote, "sticky-note", "便签"},
 		} {
 			tool := tool
+			name := tr(tool.name)
 			on := ui.NewSignal(r.tool == tool.id)
 			ui.Watch(sg.tool.Get, func(cur, _ int) {
 				on.Set(cur == tool.id)
 			})
-			ui.Toggle(on, "").Label(tool.name).Tooltip(tool.name).OnChange(func() {
+			ui.Toggle(on, "").Label(name).Tooltip(name).OnChange(func() {
 				r.pickTool(tool.id, on.Peek())
 				on.Set(r.tool == tool.id)
 			}).Children(func() {
 				ui.Icon(icons.Get(tool.icon)).Style(s.FontSize(16))
 			})
 		}
-	}).Label("批注工具")
+	}).Label(tr("批注工具"))
 	ui.Row().Style(s.Gap(5), s.Padding(0, 8), s.Align(s.Center)).Children(func() {
 		ui.Dynamic(func() {
 			pen := sg.pen.Get()
-			annotColorDots(r.annotColors(), pen, 14, "颜色", true, r.opts.EditColors, func(hex string) {
+			annotColorDots(r.annotColors(), pen, 14, tr("颜色"), true, r.opts.EditColors, func(hex string) {
 				r.pickPen(hex)
 				sg.pen.Set(r.pen)
 				if a, ok := r.annotByKey(r.active); ok {
@@ -279,22 +280,23 @@ func (r *flowReader) sidebar() {
 			ui.ToggleGroup(func() {
 				for i, tab := range []struct{ icon, name string }{{"list-tree", "目录"}, {"highlighter", "批注"}} {
 					i, tab := i, tab
+					name := tr(tab.name)
 					on := ui.NewSignal(r.sideTab == i)
 					ui.Watch(sg.sideTab.Get, func(cur, _ int) {
 						on.Set(cur == i)
 					})
-					ui.Toggle(on, "").Label(tab.name).Tooltip(tab.name).OnChange(func() {
+					ui.Toggle(on, "").Label(name).Tooltip(name).OnChange(func() {
 						r.setSideTab(i)
 						on.Set(true)
 					}).Children(func() {
 						ui.Icon(icons.Get(tab.icon)).Style(s.FontSize(15))
 					})
 				}
-			}).Label("侧栏视图")
+			}).Label(tr("侧栏视图"))
 			ui.Show(func() bool { return sg.sideTab.Get() == 1 }, func() {
-				ui.SearchField(sg.annotQ).Placeholder("搜索批注").Style(s.Grow(1)).Label("搜索批注")
+				ui.SearchField(sg.annotQ).Placeholder(tr("搜索批注")).Style(s.Grow(1)).Label(tr("搜索批注"))
 			}, func() {
-				ui.SearchField(sg.tocQ).Placeholder("搜索目录").Style(s.Grow(1)).Label("搜索目录")
+				ui.SearchField(sg.tocQ).Placeholder(tr("搜索目录")).Style(s.Grow(1)).Label(tr("搜索目录"))
 			})
 		})
 		ui.Divider()
@@ -351,16 +353,16 @@ func (r *flowReader) snapshotBanner() {
 	).Children(func() {
 		ui.Icon(icons.Get("globe")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		ui.Row().Style(s.Grow(1), s.Gap(6), s.Align(s.Center)).Children(func() {
-			message := "这里只留了正文，排版和原网页不一样"
+			message := tr("这里只留了正文，排版和原网页不一样")
 			if r.fallbackAll {
-				message = "没找到正文，显示的是全部内容"
+				message = tr("没找到正文，显示的是全部内容")
 			}
 			ui.Text(message).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(s.Palette.Text))
 			if meta := r.sourceMeta(); meta != "" {
 				ui.Text(meta).Style(s.FontSize(11), s.SingleLine(true), s.Shrink(1), s.TextColor(s.Palette.TextMuted))
 			}
 		})
-		ui.Button("用浏览器看原样").OnClick(func() {
+		ui.Button(tr("用浏览器看原样")).OnClick(func() {
 			if r.opts.External != nil {
 				r.opts.External()
 			}
@@ -383,7 +385,7 @@ func (r *flowReader) failureNotice() {
 				ui.Text(f.Detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(3), s.Ellipsis("…"))
 			}
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Button("用系统默认应用打开").OnClick(func() {
+				ui.Button(tr("用系统默认应用打开")).OnClick(func() {
 					if r.opts.External != nil {
 						r.opts.External()
 					}
@@ -408,9 +410,9 @@ func (r *flowReader) encryptedNotice() {
 		if author != "" {
 			ui.Text(author).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		}
-		ui.Text("这本书有版权保护，打不开").Style(s.FontSize(13))
-		ui.Text("可以试试用系统里的阅读应用打开").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		ui.Button("用系统默认应用打开").OnClick(func() {
+		ui.Text(tr("这本书有版权保护，打不开")).Style(s.FontSize(13))
+		ui.Text(tr("可以试试用系统里的阅读应用打开")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Button(tr("用系统默认应用打开")).OnClick(func() {
 			if r.opts.External != nil {
 				r.opts.External()
 			}
@@ -447,7 +449,7 @@ func (r *flowReader) body(root ui.Element) {
 
 	ui.DynamicOn(bodyKey.Get, func(bk flowBodyKey) {
 		if bk.missing {
-			ui.Text("这一章打不开").Style(s.FontSize(12), s.Dynamic(func() s.Attr {
+			ui.Text(tr("这一章打不开")).Style(s.FontSize(12), s.Dynamic(func() s.Attr {
 				sg.themeID.Get()
 				sg.themeDark.Get()
 				return s.TextColor(r.pageForeground())
@@ -456,7 +458,7 @@ func (r *flowReader) body(root ui.Element) {
 		}
 		if bk.failed != "" {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text("这一章读不出来").Style(s.FontSize(13))
+				ui.Text(tr("这一章读不出来")).Style(s.FontSize(13))
 				ui.Text(bk.failed).Style(s.FontSize(11), s.Dynamic(func() s.Attr {
 					sg.themeID.Get()
 					sg.themeDark.Get()
@@ -467,7 +469,7 @@ func (r *flowReader) body(root ui.Element) {
 		}
 		if bk.empty {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text("这一章没有正文").Style(s.FontSize(12), s.Dynamic(func() s.Attr {
+				ui.Text(tr("这一章没有正文")).Style(s.FontSize(12), s.Dynamic(func() s.Attr {
 					sg.themeID.Get()
 					sg.themeDark.Get()
 					return s.TextColor(r.pageForeground())
@@ -505,7 +507,7 @@ func (r *flowReader) body(root ui.Element) {
 		}
 
 		el := ui.ScrollView().Style(s.Grow(1), s.SelectionColor(s.Transparent)).
-			TrackScroll(r.scrollState()).Focusable().FocusRing(false).Selectable().Label("正文")
+			TrackScroll(r.scrollState()).Focusable().FocusRing(false).Selectable().Label(tr("正文"))
 		r.listEl = el
 		if r.focusBody {
 			r.focusBody = false
@@ -798,38 +800,38 @@ func (r *flowReader) flipPage(dir int) {
 func (r *flowReader) appearancePanel() {
 	sg := r.sig()
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Text("字号").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(44))
-		ui.Button("A").Style(s.Width(34), s.Height(26), s.FontSize(12), s.Font(flowSerif)).OnClick(func() {
+		ui.Text(tr("字号")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(44))
+		ui.Button("A-").Label(tr("缩小字号")).Tooltip(tr("缩小字号")).Style(s.Width(34), s.Height(26), s.FontSize(12), s.Font(flowSerif)).OnClick(func() {
 			r.setFontSize(r.fontSize - 1)
 		})
 		ui.Slider(sg.fontSize, flowFontMin, flowFontMax).Style(s.Grow(1)).OnChange(func() {
 			r.setFontSize(float32(sg.fontSize.Peek()))
 		})
-		ui.Button("A").Style(s.Width(34), s.Height(26), s.FontSize(17), s.Font(flowSerif)).OnClick(func() {
+		ui.Button("A+").Label(tr("增大字号")).Tooltip(tr("增大字号")).Style(s.Width(34), s.Height(26), s.FontSize(17), s.Font(flowSerif)).OnClick(func() {
 			r.setFontSize(r.fontSize + 1)
 		})
 	})
-	r.segment("行距", []string{"紧凑", "适中", "宽松"}, sg.lineMode, func(i int) {
+	r.segment(tr("行距"), []string{tr("紧凑"), tr("适中"), tr("宽松")}, sg.lineMode, func(i int) {
 		r.changeAppearance(func() {
 			r.lineMode = i
 			r.setPref(prefFlowLine, strconv.Itoa(i))
 		})
 	})
-	r.segment("页宽", []string{"窄", "适中", "宽"}, sg.widthMode, func(i int) {
+	r.segment(tr("页宽"), []string{tr("窄"), tr("适中"), tr("宽")}, sg.widthMode, func(i int) {
 		r.changeAppearance(func() {
 			r.widthMode = i
 			r.setPref(prefFlowWidth, strconv.Itoa(i))
 		})
 	})
-	r.segment("翻页", []string{"上下滚动", "一屏一翻"}, sg.pageMode, func(i int) {
+	r.segment(tr("翻页"), []string{tr("上下滚动"), tr("一屏一翻")}, sg.pageMode, func(i int) {
 		r.changeAppearance(func() {
 			r.pageMode = i
 			r.setPref(prefFlowMode, strconv.Itoa(i))
 		})
 	})
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Text("对齐").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(44))
-		ui.Toggle(sg.justify, "").Label("两端对齐").Tooltip("两端对齐").OnChange(func() {
+		ui.Text(tr("对齐")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(44))
+		ui.Toggle(sg.justify, "").Label(tr("两端对齐")).Tooltip(tr("两端对齐")).OnChange(func() {
 			on := sg.justify.Peek()
 			r.changeAppearance(func() {
 				r.justify = on
@@ -840,11 +842,11 @@ func (r *flowReader) appearancePanel() {
 				r.setPref(prefFlowJustify, val)
 			})
 		}).Children(func() {
-			ui.Text("两端对齐").Style(s.FontSize(12))
+			ui.Text(tr("两端对齐")).Style(s.FontSize(12))
 		})
 	})
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Text("主题").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(44))
+		ui.Text(tr("主题")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(44))
 		for _, id := range r.themeChoices() {
 			id := id
 			def, ok := r.themeDefFor(id)
@@ -853,6 +855,7 @@ func (r *flowReader) appearancePanel() {
 			}
 			b := def.fg
 			fg := s.RGB(b[0], b[1], b[2])
+			themeLabel := tr(def.label)
 			ui.Box().Style(
 				s.Width(34), s.Height(26), s.Radius(6),
 				s.Background(def.background()),
@@ -863,7 +866,7 @@ func (r *flowReader) appearancePanel() {
 					}
 					return s.Of(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 				}),
-			).Focusable().Label("主题 " + def.label).Tooltip(def.label).OnClick(func() {
+			).Focusable().Label(tr("主题") + " " + themeLabel).Tooltip(themeLabel).OnClick(func() {
 				if !strings.EqualFold(r.themeID, id) {
 					r.chooseTheme(id)
 					r.marksDirty = true

@@ -120,10 +120,10 @@ func (a *App) applyLanguage() {
 	}
 	a.refreshTrayMenu()
 	if a.settingsWin != nil {
-		a.settingsWin.SetTitle(tr("gotero 设置"))
+		a.settingsWin.SetTitle(tr("Gotero 设置"))
 	}
 	if a.aboutWin != nil {
-		a.aboutWin.SetTitle(tr("关于 gotero"))
+		a.aboutWin.SetTitle(tr("关于 Gotero"))
 	}
 	if a.plugWin != nil {
 		a.plugWin.SetTitle(tr("插件"))

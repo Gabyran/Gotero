@@ -186,7 +186,7 @@ func (a *App) startPDF2ZHModelDownload() {
 					st.errMsg = err.Error()
 				}
 			} else {
-				st.msg = tr("DocLayout-YOLO 版面模型已就绪")
+				st.msg = tr("高精度版面识别模型已就绪")
 			}
 			bumpRev(st.rev)
 		})
@@ -209,7 +209,7 @@ func (a *App) removePDF2ZHModel() {
 		st.errMsg = err.Error()
 	} else {
 		st.errMsg = ""
-		st.msg = tr("已删除 DocLayout-YOLO 版面模型")
+		st.msg = tr("已删除高精度版面识别模型")
 		a.pdf2zhRefreshStatus()
 	}
 	bumpRev(st.rev)
@@ -311,21 +311,21 @@ func (a *App) pdf2zhModelPromptCard() {
 		).Children(func() {
 			ui.Icon(icons.Get("download")).Style(s.FontSize(16), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(tr("建议下载 DocLayout-YOLO 版面与公式识别模型（71.8 MB）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
+				ui.Text(tr("建议下载高精度公式与版面识别包（71.8 MB）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
 				ui.Text(func() string {
 					st.rev.Get()
 					st.dlRev.Get()
 					if !st.downloading {
-						return tr("BabelDOC 同款纯 ONNX 模型与运行库，免 Python / 免 uv，一键下齐即可精准识别公式、图表与段落。不下载也可直接用内置规则版引擎。")
+						return tr("一键下载离线版面组件，更准确保留双栏、图表与数学公式；不下载也可直接使用内置快速排版。")
 					}
-					stageName := tr("版面模型")
+					stageName := tr("版面识别模型")
 					if st.dlStage == "runtime" {
-						stageName = "ONNX Runtime"
+						stageName = tr("离线运行组件")
 					}
 					if st.dlTotalBytes > 0 {
-						return trf("正在下载 %s 并校验 SHA-256：%s / %s", stageName, pdf2zhSizeLabel(st.dlDoneBytes), pdf2zhSizeLabel(st.dlTotalBytes))
+						return trf("正在下载%s：%s / %s", stageName, pdf2zhSizeLabel(st.dlDoneBytes), pdf2zhSizeLabel(st.dlTotalBytes))
 					}
-					return trf("正在连接镜像源下载 %s…", stageName)
+					return trf("正在连接镜像源下载%s…", stageName)
 				}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
 			ui.Row().Style(s.NoShrink(true)).Children(func() {
@@ -352,27 +352,27 @@ func (a *App) settingsPDF2ZHLayoutCard() {
 			st.rev.Get()
 			st.dlRev.Get()
 			if st.downloading {
-				stageName := tr("版面模型")
+				stageName := tr("版面识别模型")
 				if st.dlStage == "runtime" {
-					stageName = "ONNX Runtime"
+					stageName = tr("离线运行组件")
 				}
 				if st.dlTotalBytes > 0 {
-					return trf("正在下载 %s 并校验 SHA-256：%s / %s", stageName, pdf2zhSizeLabel(st.dlDoneBytes), pdf2zhSizeLabel(st.dlTotalBytes))
+					return trf("正在下载%s：%s / %s", stageName, pdf2zhSizeLabel(st.dlDoneBytes), pdf2zhSizeLabel(st.dlTotalBytes))
 				}
-				return trf("正在连接镜像源下载 %s…", stageName)
+				return trf("正在连接镜像源下载%s…", stageName)
 			}
 			if st.status.LayoutModelReady {
 				if st.status.RuntimeReady {
-					return tr("已就绪 · 自动用于沉浸双语与双语 PDF 导出，精准识别多栏版面、图表与独立公式")
+					return tr("已就绪，导出双语 PDF 与沉浸双语阅读时将自动识别公式、表格与多栏")
 				}
-				return tr("模型已下载，还缺 ONNX 运行库；补齐后即可在沉浸双语与 PDF 导出中启用精准版面识别")
+				return tr("模型已下载，还缺离线运行组件；补齐后即可在沉浸双语与 PDF 导出中启用精准版面识别")
 			}
-			return tr("未下载（约 71.8 MB）· 免 Python 一键下齐模型与 ONNX 运行库，同时增强沉浸双语与双语 PDF 导出（精准识别多栏、图表与独立公式）；不下载也可用内置规则引擎")
+			return tr("未下载（约 71.8 MB）· 一键下载后可更准确识别公式、图表与多栏，不下载也能用内置快速排版")
 		}
 
 		ui.Row().Style(settingsRowStyle).Children(func() {
 			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
-				ui.Text("DocLayout-YOLO ONNX").Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
+				ui.Text(tr("高精度版面与公式识别")).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
 				ui.Text(modelSub).Style(settingsDescStyle)
 			})
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
@@ -484,7 +484,7 @@ func (a *App) settingsPDF2ZHExportCard() {
 		if st.status.BabelDOCReady {
 			a.settingsRowSep()
 			engOpts := []string{
-				tr("纯 Go 内置引擎（自动结合 DocLayout-YOLO ONNX）"),
+				tr("内置引擎（推荐，自动结合高精度版面识别）"),
 				tr("本机外部 BabelDOC（已检测到）"),
 			}
 			engVals := []string{"auto", "babeldoc"}

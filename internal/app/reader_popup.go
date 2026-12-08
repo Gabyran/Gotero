@@ -111,7 +111,7 @@ func (r *nativeReader) overPopup(x, y float32) bool {
 	return ok && x >= p.X && x < p.X+p.W && y >= p.Y && y < p.Y+p.H
 }
 
-func popupTextBtn(key, label string, active, disabled bool, icon func(s.Color), onClick func()) {
+func popupTextBtn(key, label, tip string, active, disabled bool, icon func(s.Color), onClick func()) {
 	var look s.Attr
 	fg := s.Palette.Text
 	ic := s.Palette.TextMuted
@@ -125,6 +125,9 @@ func popupTextBtn(key, label string, active, disabled bool, icon func(s.Color), 
 		look = hoverFade(s.Background(s.Palette.SurfaceHover))
 	}
 	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled)
+	if tip != "" {
+		b.Tooltip(tip)
+	}
 	if !disabled && onClick != nil {
 		b.OnClick(onClick)
 	}
@@ -199,7 +202,7 @@ func (r *nativeReader) selectionPopup() {
 				curHex := pk.curHex
 				mode := pk.mode
 				ui.Row().Style(s.Padding(5, 6), s.Gap(2), s.Align(s.Center)).Children(func() {
-					popupTextBtn("pop-highlight", tr("高亮"), mode == nreader.TypeHighlight, false, func(_ s.Color) {
+					popupTextBtn("pop-highlight", tr("高亮"), tr("高亮选中文字"), mode == nreader.TypeHighlight, false, func(_ s.Color) {
 						ui.Box().Style(
 							s.Width(12), s.Height(12), s.Radius(6),
 							s.Background(s.Hex(curHex)),
@@ -209,14 +212,18 @@ func (r *nativeReader) selectionPopup() {
 						r.setTextSelectionAnnotationType(nreader.TypeHighlight)
 						r.annotateSelection(nreader.TypeHighlight)
 					})
-					popupTextBtn("pop-underline", tr("下划线"), mode == nreader.TypeUnderline, false, func(ic s.Color) {
+					popupTextBtn("pop-underline", tr("下划线"), tr("为选中文字加下划线"), mode == nreader.TypeUnderline, false, func(ic s.Color) {
 						ui.Icon(icons.Get("underline")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
 						r.setTextSelectionAnnotationType(nreader.TypeUnderline)
 						r.annotateSelection(nreader.TypeUnderline)
 					})
 					commentDisabled := r.opts.ReadOnly || r.opts.Store == nil
-					popupTextBtn("pop-comment", tr("评论"), false, commentDisabled, func(ic s.Color) {
+					commentTip := tr("高亮并添加评论")
+					if commentDisabled {
+						commentTip = tr("当前文档为只读，无法添加评论")
+					}
+					popupTextBtn("pop-comment", tr("评论"), commentTip, false, commentDisabled, func(ic s.Color) {
 						ui.Icon(iconCommentPlus).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
 						if r.addAnnotationComment(mode, "") {
@@ -226,7 +233,7 @@ func (r *nativeReader) selectionPopup() {
 						}
 					})
 					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
-					popupTextBtn("pop-copy", tr("复制"), false, false, func(ic s.Color) {
+					popupTextBtn("pop-copy", tr("复制"), tr("复制选中文字"), false, false, func(ic s.Color) {
 						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
 						c.Clipboard().SetText(r.sel.Text)
@@ -235,7 +242,11 @@ func (r *nativeReader) selectionPopup() {
 						r.wp3bBump()
 					})
 					if prefFuncFeatureOn(r.opts.Pref, prefTranslateOn, true) {
-						popupTextBtn("pop-translate", tr("翻译"), false, !r.trEnabled(), func(ic s.Color) {
+						trTip := tr("翻译选中文字")
+						if !r.trEnabled() {
+							trTip = tr("请先在「设置 › 插件 › 翻译」配置翻译服务")
+						}
+						popupTextBtn("pop-translate", tr("翻译"), trTip, false, !r.trEnabled(), func(ic s.Color) {
 							ui.Icon(icons.Get("languages")).Style(s.FontSize(13), s.TextColor(ic))
 						}, func() {
 							r.translateSelection()
@@ -243,7 +254,7 @@ func (r *nativeReader) selectionPopup() {
 						})
 					}
 					if r.aiEnabled() {
-						popupTextBtn("pop-ask", tr("问问"), false, false, func(ic s.Color) {
+						popupTextBtn("pop-ask", tr("AI 问答"), tr("把选中文字发给 AI 问答"), false, false, func(ic s.Color) {
 							ui.Icon(icons.Get("message-square-text")).Style(s.FontSize(13), s.TextColor(ic))
 						}, func() {
 							r.notesPtr().open = true
@@ -269,7 +280,12 @@ func (r *nativeReader) selectionPopup() {
 							})
 						}
 						ned := *r.nedPtr()
-						m.Item(tr("添加至笔记")).Disabled(ned == nil || ned.note.ReadOnly).OnClick(func() {
+						noteDisabled := ned == nil || ned.note.ReadOnly
+						addNote := m.Item(tr("添加至笔记")).Disabled(noteDisabled)
+						if noteDisabled {
+							addNote.Subtitle(tr("请先在右侧窗格打开一条可编辑笔记"))
+						}
+						addNote.OnClick(func() {
 							r.addSelectionToNote()
 						})
 					})
@@ -628,16 +644,16 @@ func (r *nativeReader) annotPopup() {
 				switch {
 				case !markup:
 				case pk.kind == nreader.TypeHighlight:
-					popupTextBtn("apop-to-underline", tr("转为下划线"), false, !pk.canEdit, func(ic s.Color) {
+					popupTextBtn("apop-to-underline", tr("转为下划线"), "", false, !pk.canEdit, func(ic s.Color) {
 						ui.Icon(icons.Get("underline")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() { convert(nreader.TypeUnderline) })
 				default:
-					popupTextBtn("apop-to-highlight", tr("转为高亮"), false, !pk.canEdit, func(ic s.Color) {
+					popupTextBtn("apop-to-highlight", tr("转为高亮"), "", false, !pk.canEdit, func(ic s.Color) {
 						ui.Icon(icons.Get("highlighter")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() { convert(nreader.TypeHighlight) })
 				}
 				if pk.hasText {
-					popupTextBtn("apop-copy", tr("复制"), false, false, func(ic s.Color) {
+					popupTextBtn("apop-copy", tr("复制"), "", false, false, func(ic s.Color) {
 						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
 						if a, ok := r.annotationByKey(pk.hit); ok {

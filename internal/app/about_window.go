@@ -10,7 +10,7 @@ import (
 
 const appVersionFallback = "0.1.0"
 
-const appLicenseLine = "gotero 是自由软件，依照 GNU Affero 通用公共许可证第 3 版（AGPL-3.0）发布。"
+const appLicenseLine = "Gotero 是自由软件，依照 GNU Affero 通用公共许可证第 3 版（AGPL-3.0）发布。"
 
 var (
 	aboutVersionBadge = s.Of(
@@ -45,7 +45,7 @@ func (a *App) openAbout() {
 		return
 	}
 	a.aboutWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     tr("关于 gotero"),
+		Title:     tr("关于 Gotero"),
 		Width:     480,
 		Height:    450,
 		MinWidth:  400,
@@ -81,7 +81,7 @@ func (a *App) aboutView() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(22, 24), s.Gap(12)).Children(func() {
 			ui.Column().Style(s.Gap(6)).Children(func() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text("gotero").Style(s.Font(settingsTitleFont), s.FontSize(24), s.FontWeight(600), s.LineHeight(1.2), s.TextColor(s.Palette.Text))
+					ui.Text("Gotero").Style(s.Font(settingsTitleFont), s.FontSize(24), s.FontWeight(600), s.LineHeight(1.2), s.TextColor(s.Palette.Text))
 					ui.Box().Style(aboutVersionBadge).Children(func() {
 						ui.Text(trf("版本 %s", ver)).Style(s.FontSize(11.5), s.TextColor(marginStyle.InkSecondary), s.SingleLine(true))
 					})

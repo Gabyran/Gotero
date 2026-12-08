@@ -72,7 +72,7 @@ func (a *App) settingsBasePathDialogs() {
 	})
 }
 
-const basePathWithinDataDirPrompt = "不能将链接附件基础目录设在 gotero 数据目录内。"
+const basePathWithinDataDirPrompt = "不能将链接附件基础目录设在 Gotero 数据目录内。"
 
 func basePathWithinDataDir(dir, dataDir string) bool {
 	if dir == "" || dataDir == "" {

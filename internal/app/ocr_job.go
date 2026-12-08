@@ -326,7 +326,7 @@ func ocrBar() ui.Element {
 }
 
 func ocrCloseButton(onClick func()) {
-	ui.ButtonBase().Style(s.Width(22), s.Height(22)).Label(tr("关闭")).OnClick(onClick).Children(func() {
+	ui.ButtonBase().Style(s.Width(22), s.Height(22)).Label(tr("关闭")).Tooltip(tr("关闭提示")).OnClick(onClick).Children(func() {
 		ui.Icon(icons.Get("x")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
 }

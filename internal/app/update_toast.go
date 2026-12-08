@@ -144,7 +144,7 @@ func (a *App) updatePill() {
 						menu.Item(tr("跳过此版本")).OnClick(func() { _ = u.SkipAvailableVersion() })
 					}
 					menu.Separator()
-					menu.Item(tr("关于 gotero…")).OnClick(u.openAbout)
+					menu.Item(tr("关于 Gotero…")).OnClick(u.openAbout)
 				}).
 				Children(func() {
 					ui.Icon(func() *ui.SVG { return icons.Get(look().icon) }).Style(s.FontSize(11), s.NoShrink(true))
@@ -248,7 +248,7 @@ func (a *App) updateChangelogModal() {
 			// 1. Header：官方 Gotero 图标 + 标题 + 版本跃迁行 + 关闭按钮
 			ui.Row().Style(s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12), s.Align(s.Start),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
-				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("gotero")
+				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("Gotero")
 
 				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
