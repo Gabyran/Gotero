@@ -207,6 +207,23 @@ func (a *App) tagSelector() {
 			ui.Show(func() bool { return selectedCount() > 0 }, func() {
 				ui.Text(func() string { return trf("已选 %d", selectedCount()) }).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				ui.ButtonBase().Key("tagpanel-clear").
+					Style(
+						s.Height(20), s.Padding(0, 6), s.Radius(4), s.Gap(3), s.Align(s.Center),
+						s.Background(marginStyle.Card), s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
+						s.TextColor(s.Palette.TextMuted),
+						hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+					).
+					Label(tr("清除标签筛选")).Tooltip(tr("清除已选标签筛选")).
+					OnClick(func() {
+						a.srch.tags = nil
+						a.wp2bRunFilter()
+						bumpRev(a.srch.tp.sig().rev)
+					}).
+					Children(func() {
+						ui.Icon(icons.Get("x")).Style(s.FontSize(10))
+						ui.Text(tr("清除")).Style(s.FontSize(11), s.SingleLine(true))
+					})
 			})
 			ui.Spacer()
 			a.tagPanelAdd()
