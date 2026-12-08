@@ -1764,10 +1764,14 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 	type seg struct {
 		m     biMode
 		label string
+		tip   string
 	}
-	segs := []seg{{biModePDF, tr("原版")}, {biModeRead, tr("阅读")}}
+	segs := []seg{
+		{biModePDF, tr("原版 PDF"), tr("保留 PDF 原始固定排版")},
+		{biModeRead, tr("重排阅读"), tr("提取为单栏流式排版，便于连续阅读")},
+	}
 	if st.on {
-		segs = append(segs, seg{biModeDual, tr("双语")})
+		segs = append(segs, seg{biModeDual, tr("双语对照"), tr("原文与译文逐段对照阅读")})
 	}
 	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Margin(s.Pad(0, 6, 0, 0))).Children(func() {
 		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
@@ -1775,7 +1779,7 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 			for _, sg := range segs {
 				active := sg.m == st.mode
 				col := s.Palette.TextMuted
-				b := ui.ButtonBase().Label(sg.label).Tooltip(sg.label).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
+				b := ui.ButtonBase().Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
 					s.Align(s.Center), s.Justify(s.Center))
 				if active {
 					b.Style(s.Background(s.Palette.Accent.Alpha(0.13)))
@@ -1793,7 +1797,7 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 			return
 		}
 		col := s.Palette.TextMuted
-		label := tr("导出 PDF")
+		label := tr("导出双语 PDF")
 		exp := ui.ButtonBase().Label(tr("导出双语 PDF")).Tooltip(tr("PDF 全文翻译（保留排版导出双语或纯译文 PDF）")).Disabled(st.busy).
 			Style(s.Height(32), s.Padding(0, 9), s.Gap(5), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
 				s.BorderColor(s.Palette.Border), s.Align(s.Center), s.Justify(s.Center))

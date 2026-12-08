@@ -37,6 +37,7 @@ func (r *nativeReader) zoomIn()  { r.zoomBy(1.1, r.viewW/2, r.viewH/2) }
 func (r *nativeReader) zoomOut() { r.zoomBy(1/1.1, r.viewW/2, r.viewH/2) }
 
 func (r *nativeReader) zoomReset() {
+	r.clearColFocus()
 	switch r.opts.DefaultZoom {
 	case scalePageWidth:
 		r.setScale(scalePageWidth)
@@ -162,6 +163,10 @@ func (r *nativeReader) handleKey(ev ui.KeyEvent) bool {
 		if ev.Key == ui.KeyLeft {
 			dir = -1
 		}
+		if r.colFocus.active && r.textEditKey == "" && !r.pageEditing {
+			r.stepColFocus(dir)
+			return true
+		}
 		if r.layout.Width > r.viewW+1 && r.scaleMode() != scalePageFit {
 			r.scrollX = clampF(r.scrollX+float32(dir)*40, 0, max(0, r.layout.Width-r.viewW))
 			return true
@@ -181,6 +186,10 @@ func (r *nativeReader) handleKey(ev ui.KeyEvent) bool {
 		}
 		if r.imgResize.active {
 			r.cancelImageResize()
+			return true
+		}
+		if r.colFocus.active {
+			r.exitColFocus()
 			return true
 		}
 		return r.cancelAction()
