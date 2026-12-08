@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/i18n"
@@ -430,6 +431,7 @@ type previewSandbox struct {
 	mainOverlay   *ui.Signal[string]
 	showWizard    *ui.Signal[bool]
 	darkMode      bool
+	darkApplied   bool
 	mainTT        *ui.Tester
 	settingsTT    *ui.Tester
 }
@@ -518,6 +520,17 @@ func newPreviewSandbox(t *testing.T, caption *ui.Signal[string]) *previewSandbox
 		secrets:       parsePreviewSecretsEnv(),
 		mainOverlay:   ui.NewSignal(""),
 		showWizard:    ui.NewSignal(false),
+	}
+
+	// The appearance pane applies the scheme through mygo.Theme, which waits
+	// for an event loop the tester does not run; record it for syncDark.
+	a.set.applyTheme = func(src mygo.ThemeSource) {
+		switch src {
+		case mygo.ThemeDark:
+			sb.darkMode = true
+		case mygo.ThemeLight:
+			sb.darkMode = false
+		}
 	}
 
 	mainView := withPreviewCaption(func() {
@@ -626,8 +639,17 @@ func newPreviewSandbox(t *testing.T, caption *ui.Signal[string]) *previewSandbox
 
 func (sb *previewSandbox) setDark(d bool) {
 	sb.darkMode = d
+	sb.darkApplied = d
 	sb.mainTT.SetDark(d)
 	sb.settingsTT.SetDark(d)
+}
+
+// syncDark applies an appearance picked through the UI, which cannot run
+// while the click handler is on the stack, before the next recorded step.
+func (sb *previewSandbox) syncDark() {
+	if sb.darkMode != sb.darkApplied {
+		sb.setDark(sb.darkMode)
+	}
 }
 
 func (sb *previewSandbox) selectSettingsPane(pane string) {

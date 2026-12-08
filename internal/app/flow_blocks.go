@@ -186,6 +186,14 @@ func flowColor(str string) (s.Color, bool) {
 	return s.Color{}, false
 }
 
+func flowColorContrasts(c, bg s.Color) bool {
+	d := flowLumaColor(c) - flowLumaColor(bg)
+	if d < 0 {
+		d = -d
+	}
+	return d >= 30
+}
+
 func (r *flowReader) shade(a float32) s.Color {
 	if r.themeDark {
 		return s.RGBA(255, 255, 255, a)
@@ -408,7 +416,7 @@ func (r *flowReader) spanSpec(ch *flowChapter, b flowdoc.Block, sp flowdoc.Span,
 		out.radius = 2
 	}
 	if c, ok := flowColor(sp.Color); ok {
-		if !r.themeDark || flowLumaColor(c) < 200 {
+		if !r.themeDark || (flowLumaColor(c) < 200 && flowColorContrasts(c, r.pageBackground())) {
 			out.color = c
 		}
 	}
