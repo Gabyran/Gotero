@@ -309,7 +309,7 @@ func (r *flowReader) flowAnnotCard(row flowAnnotCardRow) {
 				}
 				r.cardCommentArea(key, comment)
 			} else if row.comment != "" {
-				ui.Text(flowClipText(row.comment, 320)).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
+				renderCommentMarkdown(row.comment, s.Palette.Text)
 			}
 			if row.editable || row.multiSel {
 				ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {

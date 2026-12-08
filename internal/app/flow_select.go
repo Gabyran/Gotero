@@ -486,12 +486,14 @@ func (r *flowReader) selectionBar() {
 							}
 							note.Children(func() {
 								ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
-								ui.Text(func() string {
+								ui.DynamicOn(func() string {
 									if d := draft.Get(); r.commentFocus && r.commentKey == pk.targetKey {
-										return flowClipText(d, 320)
+										return d
 									}
-									return flowClipText(pk.note, 320)
-								}).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(marginStyle.Mark), s.Grow(1))
+									return pk.note
+								}, func(src string) {
+									renderCommentMarkdown(src, marginStyle.Mark)
+								})
 							})
 						}
 					})

@@ -329,7 +329,7 @@ func TestCanvasPopupAndCardShareOneComment(t *testing.T) {
 	if st.popCommentEl.Valid() {
 		t.Fatal("a comment written in the card should rest as a note in the popup")
 	}
-	if err := tt.Click("from the card line two"); err != nil {
+	if err := tt.Click("from the card\nline two"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt, 4)

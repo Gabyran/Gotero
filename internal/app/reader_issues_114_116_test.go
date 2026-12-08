@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
+	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
 )
 
@@ -140,5 +141,109 @@ func TestIssue114TextBoxToolRespectsAutoDisablePref(t *testing.T) {
 	settle(tt, 3)
 	if r.tool != toolText {
 		t.Fatalf("toolText should stay active when prefAutoDisableTextTool=false, got tool=%d", r.tool)
+	}
+}
+
+func TestIssue115StickyNoteMarkdownPreviewAndEditToggle(t *testing.T) {
+	r, st, tt := canvasSelectReader(t, 0)
+	closeSidebar(r, tt)
+	md := "# 一级标题\n## 二级标题\n第一行\n第二行\n**加粗文字** 与 `内联代码`\n- 列表项一\n- 列表项二"
+	a := nreader.Annotation{
+		Key:       "NOTE115A",
+		Type:      nreader.TypeNote,
+		Comment:   md,
+		Color:     "#ffd400",
+		Page:      0,
+		PageLabel: "1",
+		Rects:     []pdfapi.Rect{{X0: 140, Y0: 200, X1: 162, Y1: 222}},
+	}
+	a.SortIndex = nreader.SortIndex(0, 0, a.Rects)
+	if err := st.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
+		t.Fatal(err)
+	}
+	r.loadAnnotations()
+	r.wp3bBump()
+	settle(tt, 3)
+
+	// Clicking an existing sticky note opens it in Markdown preview mode (not raw editor).
+	clickCanvasAnnot(r, tt, "NOTE115A")
+	if sidebarUI(r).popCommentEl.Valid() {
+		t.Fatal("existing sticky note should open in preview mode, not edit mode")
+	}
+	texts := tt.Texts()
+	for _, raw := range []string{"# 一级标题", "## 二级标题", "**加粗文字**"} {
+		if tt.HasText(raw) {
+			t.Fatalf("sticky note preview still shows raw markdown %q in texts: %q", raw, texts)
+		}
+	}
+	for _, want := range []string{"一级标题", "二级标题", "加粗文字", "内联代码", "列表项一", "列表项二"} {
+		if !tt.HasText(want) {
+			t.Fatalf("sticky note preview missing rendered text %q in texts: %q", want, texts)
+		}
+	}
+	if tt.HasText("第一行 第二行") {
+		t.Fatalf("multiline sticky note lines were collapsed onto one line: %q", texts)
+	}
+	h1Rect, ok1 := tt.Find("一级标题")
+	h2Rect, ok2 := tt.Find("二级标题")
+	if !ok1 || !ok2 || h2Rect.Y <= h1Rect.Y {
+		t.Fatalf("headings should stack vertically: h1=%v(%v) h2=%v(%v)", h1Rect, ok1, h2Rect, ok2)
+	}
+
+	// Clicking the rendered Markdown preview switches to edit mode with raw Markdown source.
+	if err := tt.Click("批注评论"); err != nil {
+		t.Fatalf("click sticky note preview: %v", err)
+	}
+	settle(tt, 4)
+	if !sidebarUI(r).popCommentEl.Valid() || !tt.Focused("批注评论") {
+		t.Fatal("clicking rendered sticky note preview did not enter edit mode")
+	}
+	if r.commentDraft != md {
+		t.Fatalf("edit draft = %q, want original markdown %q", r.commentDraft, md)
+	}
+
+	// Pressing Esc commits and returns to Markdown preview mode.
+	tt.Key(0, ui.KeyEscape)
+	settle(tt, 4)
+	if sidebarUI(r).popCommentEl.Valid() {
+		t.Fatal("Esc did not return sticky note to preview mode")
+	}
+	if !tt.HasText("一级标题") || tt.HasText("# 一级标题") {
+		t.Fatalf("after Esc, expected rendered markdown preview, got texts: %q", tt.Texts())
+	}
+}
+
+func TestIssue115SidebarCardCommentMarkdownAndMultiline(t *testing.T) {
+	r, st, tt := canvasSelectReader(t, 0)
+	r.sideOpen = true
+	r.sideTab = 2
+	md := "# 侧栏标题\n第一行\n第二行\n**重点**"
+	a := nreader.Annotation{
+		Key:       "NOTE115B",
+		Type:      nreader.TypeNote,
+		Comment:   md,
+		Color:     "#ffd400",
+		Page:      0,
+		PageLabel: "1",
+		Rects:     []pdfapi.Rect{{X0: 140, Y0: 260, X1: 162, Y1: 282}},
+	}
+	a.SortIndex = nreader.SortIndex(0, 0, a.Rects)
+	if err := st.SaveAnnotation(context.Background(), r.toReader(a)); err != nil {
+		t.Fatal(err)
+	}
+	r.loadAnnotations()
+	r.wp3bBump()
+	settle(tt, 4)
+
+	if tt.HasText("# 侧栏标题") || tt.HasText("**重点**") {
+		t.Fatalf("sidebar card still shows raw markdown syntax: %q", tt.Texts())
+	}
+	if tt.HasText("第一行 第二行") {
+		t.Fatalf("sidebar card collapsed multiline comment onto one line: %q", tt.Texts())
+	}
+	for _, want := range []string{"侧栏标题", "重点"} {
+		if !tt.HasText(want) {
+			t.Fatalf("sidebar card missing rendered text %q: %q", want, tt.Texts())
+		}
 	}
 }
