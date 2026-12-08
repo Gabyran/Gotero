@@ -228,7 +228,7 @@ func TestUXWP2BuiltinPluginsCopyAndIcons(t *testing.T) {
 	if strings.Contains(bi.Where, "gotero pdf2zh") || strings.Contains(bi.Where, "命令行") {
 		t.Fatalf("bilingual.Where should not mention CLI: %q", bi.Where)
 	}
-	if bi.Where != "阅读器工具栏「原版 / 阅读 / 双语」· 条目右键「文字与翻译」" {
+	if bi.Where != "阅读器工具栏「原版 PDF / 重排阅读 / 双语对照」· 条目右键「文字与翻译」" {
 		t.Fatalf("bilingual.Where = %q", bi.Where)
 	}
 

@@ -250,7 +250,7 @@ func builtinPlugins() []builtinPlugin {
 			Name:    "双语对照",
 			Icon:    "align-left",
 			Summary: "阅读模式里逐段对照读，也可导出保留双栏、图表与公式的双语或纯译文 PDF。",
-			Where:   "阅读器工具栏「原版 / 阅读 / 双语」· 条目右键「文字与翻译」",
+			Where:   "阅读器工具栏「原版 PDF / 重排阅读 / 双语对照」· 条目右键「文字与翻译」",
 			Group:   plugGroupRead,
 			Pane:    paneBilingual,
 			OffNote: "开启后，阅读器工具栏会多出「双语」与导出双语 PDF 入口，右键菜单里也会出现「PDF 全文翻译」。已存的译文都还在。",
