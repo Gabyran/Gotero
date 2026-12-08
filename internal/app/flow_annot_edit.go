@@ -840,6 +840,12 @@ func (r *flowReader) applyAnnotState(key string, want *flowAnnot) bool {
 	} else {
 		r.annots = append(r.annots, *a)
 	}
+	if r.commentKey == key {
+		r.commentDraft = a.Comment
+		if r.sigs != nil {
+			r.sigs.commentDraft.Set(a.Comment)
+		}
+	}
 	r.setActive(a.Key)
 	r.marksDirty = true
 	return true

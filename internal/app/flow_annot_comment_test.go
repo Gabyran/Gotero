@@ -540,3 +540,49 @@ func TestFlowInlineBarGrowsUpwardNearViewBottom(t *testing.T) {
 		t.Fatalf("grown comment area outside viewport: after=%+v list=%+v", after, r.listRect)
 	}
 }
+
+func TestFlowUndoneCommentStaysUndoneAfterLeaving(t *testing.T) {
+	r, store, tt, key := flowSetupAnnotReader(t)
+	r.setSideOpen(false)
+	flowSettle(tt, 3)
+
+	flowClickAnnotInBody(r, tt, 2)
+	if err := tt.Focus("批注评论"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("draft")
+	flowPauseTyping(tt)
+	if got := flowStoredComment(t, store, key); got != "draft" {
+		t.Fatalf("stored comment before undo = %q", got)
+	}
+	tt.Key(0, ui.KeyEscape)
+	flowSettle(tt, 3)
+
+	r.undoAnnot()
+	flowSettle(tt, 3)
+	if got := flowStoredComment(t, store, key); got != "" {
+		t.Fatalf("stored comment after undo = %q, want empty", got)
+	}
+	if got := r.sig().commentDraft.Peek(); got != "" {
+		t.Fatalf("comment draft signal after undo = %q, want empty", got)
+	}
+	r.setActive("")
+	flowSettle(tt, 3)
+	if got := flowStoredComment(t, store, key); got != "" {
+		t.Fatalf("stored comment after leaving undone annot = %q, want empty", got)
+	}
+
+	r.redoAnnot()
+	flowSettle(tt, 3)
+	if got := flowStoredComment(t, store, key); got != "draft" {
+		t.Fatalf("stored comment after redo = %q, want %q", got, "draft")
+	}
+	if got := r.sig().commentDraft.Peek(); got != "draft" {
+		t.Fatalf("comment draft signal after redo = %q, want %q", got, "draft")
+	}
+	r.setActive("")
+	flowSettle(tt, 3)
+	if got := flowStoredComment(t, store, key); got != "draft" {
+		t.Fatalf("stored comment after leaving redone annot = %q, want %q", got, "draft")
+	}
+}
