@@ -622,6 +622,13 @@ func (r *nativeReader) canvas(pane *readerPane) {
 	box.PopoverMenu(func(m *ui.Menu) {
 		r.onPane(pane, func() { r.canvasMenu(m) })
 	})
+	box.OnMenuPress(func(at ui.Point) {
+		x, y, ok := box.WindowToLocal(at.X, at.Y)
+		if !ok {
+			return
+		}
+		r.onPane(pane, func() { r.ptrX, r.ptrY, r.ptrSet = x, y, true })
+	})
 	if idx == 0 {
 		if r.focusCanvas {
 			r.focusCanvas = false
