@@ -261,9 +261,6 @@ func (r *nativeReader) addAnnotationComment(kind, comment string) bool {
 	sort.SliceStable(r.annots, func(i, j int) bool { return r.annots[i].SortIndex < r.annots[j].SortIndex })
 	r.rebuildGroups()
 	r.selectCreated(a.Key)
-	if (kind == nreader.TypeHighlight || kind == nreader.TypeUnderline) && r.wp3bAutoDisableTool(prefAutoDisableTextTool) {
-		r.tool = toolSelect
-	}
 	if isMarkupType(kind) {
 		r.markPendingMarkup(a.Key, page)
 		r.invalidatePage(page)
