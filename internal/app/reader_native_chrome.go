@@ -26,13 +26,13 @@ var readerTools = []struct {
 	name string
 	tip  string
 }{
-	{toolHighlight, "highlighter", "高亮", "高亮：拖选文字添加高亮"},
-	{toolUnderline, "underline", "下划线", "下划线：拖选文字添加下划线"},
-	{toolNote, "sticky-note", "便签", "便签：点击页面添加便签"},
-	{toolText, "type", "新增文字", "新增文字：点击或拖拽在页面上添加文字批注"},
-	{toolImage, "square-dashed", "图片区域", "图片区域：拖拽框选 PDF 中的图表或公式，保存为图片批注"},
-	{toolInk, "pen-line", "墨迹", "墨迹：在页面上自由手绘"},
-	{toolEraser, "eraser", "橡皮擦", "橡皮擦：点击或拖拽擦除批注"},
+	{toolHighlight, "highlighter", "高亮", "高亮：拖选文字添加高亮（再次点击或按 Esc 回到选择模式）"},
+	{toolUnderline, "underline", "下划线", "下划线：拖选文字添加下划线（再次点击或按 Esc 回到选择模式）"},
+	{toolNote, "sticky-note", "便签", "便签：点击页面添加便签（再次点击或按 Esc 回到选择模式）"},
+	{toolText, "type", "新增文字", "新增文字：点击或拖拽在页面上添加文字批注（再次点击或按 Esc 回到选择模式）"},
+	{toolImage, "square-dashed", "图片区域", "图片区域：拖拽框选 PDF 中的图表或公式，保存为图片批注（再次点击或按 Esc 回到选择模式）"},
+	{toolInk, "pen-line", "墨迹", "墨迹：在页面上自由手绘（再次点击或按 Esc 回到选择模式）"},
+	{toolEraser, "eraser", "橡皮擦", "橡皮擦：点击或拖拽擦除批注（再次点击或按 Esc 回到选择模式）"},
 }
 
 func readerStyledTheme(a *App, base *ui.Theme) *ui.Theme {
@@ -208,10 +208,10 @@ func (r *nativeReader) toolbar() {
 			aiOn := func() bool { return sg.ctxOpen.Get() && sg.ctxTab.Get() == paneAIChat }
 			ui.ButtonBase().Key("reader-ai-btn").
 				Style(s.Padding(4, 8), s.Gap(5), toolbarMenuLook, s.When(aiOn, readerActiveBg)).
-				Label(tr("问答")).Tooltip(tr("问答")).
+				Label(tr("AI 问答")).Tooltip(tr("打开 AI 问答窗格，围绕当前文献提问")).
 				Children(func() {
 					ui.Icon(icons.Get("message-square-text")).Style(s.FontSize(14), activeTint(aiOn))
-					ui.Text(tr("问答")).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(func() s.Color {
+					ui.Text(tr("AI 问答")).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(func() s.Color {
 						if aiOn() {
 							return s.Palette.Accent
 						}
@@ -306,11 +306,15 @@ func (r *nativeReader) displayMenu() ui.Element {
 			mode  int
 			label string
 		}{
-			{nreader.SpreadNone, "不平铺"},
-			{nreader.SpreadOdd, "奇数页起始（无封面）"},
-			{nreader.SpreadEven, "偶数页起始（有封面）"},
+			{nreader.SpreadNone, "单页视图"},
+			{nreader.SpreadOdd, "双页视图（无封面）"},
+			{nreader.SpreadEven, "双页视图（有封面）"},
 		} {
-			m.Item(tr(it.label)).Radio(r.spread == it.mode).Disabled(wrapped).OnClick(r.do(func() { r.setSpread(it.mode) }))
+			mi := m.Item(tr(it.label)).Radio(r.spread == it.mode).Disabled(wrapped)
+			if wrapped {
+				mi.Subtitle(tr("多页滚动模式下不可用"))
+			}
+			mi.OnClick(r.do(func() { r.setSpread(it.mode) }))
 		}
 		m.Separator()
 		m.Item(tr("阅读主题")).Trailing(r.currentThemeDisplayName()).OnClick(r.do(func() {

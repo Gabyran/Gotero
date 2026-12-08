@@ -381,7 +381,7 @@ func (m *aiMarkdown) code(n *html.Node) {
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		).Children(func() {
 			ui.Text(lang).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-			ui.ButtonBase().Key(key).Label(tr("复制代码")).OnClick(func() {
+			ui.ButtonBase().Key(key).Label(tr("复制代码")).Tooltip(tr("复制代码")).OnClick(func() {
 				if onCopy != nil {
 					onCopy(src)
 				}
