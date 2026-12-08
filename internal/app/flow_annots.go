@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -138,10 +139,25 @@ func (r *flowReader) annotJump(a *flowAnnot) {
 	r.applyPos(flowPos{Chapter: a.chapter, Block: a.block})
 }
 
+type flowAnnotCardRow struct {
+	key      string
+	kind     string
+	color    string
+	text     string
+	outside  bool
+	ok       bool
+	selected bool
+	editable bool
+	multiSel bool
+	comment  string
+	tagsKey  string
+	dark     bool
+}
+
 func (r *flowReader) annotList() {
 	sg := r.sig()
 	rev := flowAnnotRevFor(r)
-	ui.Dynamic(func() {
+	rows := ui.NewMemoFunc(func() []flowAnnotCardRow {
 		sg.annotsRev.Get()
 		sg.themeDark.Get()
 		sg.active.Get()
@@ -149,14 +165,12 @@ func (r *flowReader) annotList() {
 		rev.Get()
 		q := strings.ToLower(strings.TrimSpace(sg.annotQ.Get()))
 		if len(r.annots) == 0 {
-			ui.Text("还没有批注").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.Text("拖选文字，或者用工具栏上的批注工具").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			return
+			return nil
 		}
 		dark := sg.themeDark.Peek()
 		palette := r.annotColors()
 		r.pruneFlowAnnotSel()
-		shown := 0
+		var out []flowAnnotCardRow
 		for i := range r.annots {
 			a := &r.annots[i]
 			if q != "" && !strings.Contains(strings.ToLower(a.Text+" "+a.Comment), q) {
@@ -165,108 +179,214 @@ func (r *flowReader) annotList() {
 			if !annotColorMatches(r.annotSelColors, palette, a.Color) {
 				continue
 			}
-			shown++
 			r.resolveAnnot(a)
-			col := flowAnnotColor(a.Color, dark)
-			card := ui.Column().Style(
-				s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				s.Background(s.Palette.Background),
-			).Focusable().Label("批注 " + a.Key)
-			if r.annotSel == a.Key || r.active == a.Key || r.flowAnnotSelected(a.Key) {
-				card.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
-			}
-			if r.annotScrollTo == a.Key {
-				card.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			}
 			editable := r.editable(a)
-			pick := func() {
-				if r.sideEl.Valid() {
-					r.sideEl.Focus(ui.FocusOptions{PreventScroll: true})
+			row := flowAnnotCardRow{
+				key:      a.Key,
+				kind:     a.Type,
+				color:    a.Color,
+				text:     a.Text,
+				outside:  a.outside,
+				ok:       a.ok,
+				selected: r.annotSel == a.Key || r.active == a.Key || r.flowAnnotSelected(a.Key),
+				editable: editable,
+				multiSel: r.canWrite() && !a.External && r.flowAnnotSelected(a.Key) && len(r.annotSelKeys) > 1,
+				tagsKey:  strings.Join(a.Tags, "\x00"),
+				dark:     dark,
+			}
+			if !editable {
+				row.comment = a.Comment
+			}
+			out = append(out, row)
+		}
+		return out
+	}, slices.Equal)
+
+	ui.Show(func() bool {
+		sg.annotsRev.Get()
+		return len(r.annots) == 0
+	}, func() {
+		ui.Text("还没有批注").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text("拖选文字，或者用工具栏上的批注工具").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	}, func() {
+		ui.For(rows.Get, func(row flowAnnotCardRow) string { return row.key }, r.flowAnnotCard)
+		ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
+			ui.Text("没有符合条件的批注").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+	})
+}
+
+func (r *flowReader) flowAnnotCard(row flowAnnotCardRow) {
+	sg := r.sig()
+	rev := flowAnnotRevFor(r)
+	key := row.key
+	cur := func() *flowAnnot {
+		a, _ := r.annotByKey(key)
+		return a
+	}
+	palette := r.annotColors()
+	col := flowAnnotColor(row.color, row.dark)
+	card := ui.Column().Key("flow-annot-card-"+key).Style(
+		s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Background(s.Palette.Background),
+	).Focusable().Label("批注 " + key)
+	if row.selected {
+		card.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+	}
+	if r.cardEls == nil {
+		r.cardEls = map[string]ui.Element{}
+	}
+	r.cardEls[key] = card
+	ui.OnCleanup(func() {
+		if r.cardEls[key] == card {
+			delete(r.cardEls, key)
+		}
+	})
+	if r.annotScrollTo == key {
+		r.annotScrollTo = ""
+		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+	pick := func() {
+		if r.sideEl.Valid() {
+			r.sideEl.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+		if mods := ui.Current().Modifiers(); mods&(ui.Cmd|ui.Ctrl) != 0 {
+			r.toggleFlowAnnotSel(key)
+			bumpRev(rev)
+			bumpRev(sg.annotsRev)
+		} else {
+			r.clearFlowAnnotSel()
+			if a := cur(); a != nil {
+				if r.annotSel != a.Key {
+					r.annotJump(a)
 				}
-				if mods := ui.Current().Modifiers(); mods&(ui.Cmd|ui.Ctrl) != 0 {
-					r.toggleFlowAnnotSel(a.Key)
-					bumpRev(rev)
-					bumpRev(sg.annotsRev)
-				} else {
-					r.clearFlowAnnotSel()
-					if r.annotSel != a.Key {
-						r.annotJump(a)
-					}
-					if r.active != a.Key {
-						r.setActive(a.Key)
-					}
+				if r.active != a.Key {
+					r.setActive(a.Key)
 				}
 			}
-			card.OnClick(pick)
-			card.ContextMenu(func(m *ui.Menu) { r.annotCardMenu(m, a) })
-			card.Children(func() {
-				ui.Row().KeepFocus().OnClick(pick).Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Icon(icons.Get(flowAnnotIcon(a.Type))).Style(s.FontSize(14), s.TextColor(col))
-					ui.Text(annotKindName(a.Type)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-					ui.Spacer()
-					barTextButton("定位").OnClick(func() { r.annotJump(a) })
-					if editable {
-						flowFlatIcon("x", "删除批注").OnClick(func() { r.askDelete(a.Key) })
-					}
-				})
-				ui.Divider()
-				ui.Column().Style(s.Padding(8, 10), s.Gap(6)).Children(func() {
-					if a.Text != "" {
-						ui.Row().KeepFocus().OnClick(pick).Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
-							ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(col))
-							ui.Text(flowClipText(collapseSpace(a.Text), 320)).Style(s.FontSize(12), s.Grow(1))
-						})
-					}
-					if a.Type == "note" {
-						ui.Text("便签").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-					}
-					if a.outside {
-						ui.Text("在正文以外的区域").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-					} else if !a.ok {
-						ui.Text("找不到原位置").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-					}
-					if editable {
-						key := a.Key
-						field := ui.TextInput(sg.commentDraft).Placeholder("添加评论…").OnSubmit(func() {
-							r.commentFocus = false
-							r.setAnnotComment(key, sg.commentDraft.Peek())
-							r.commentKey = ""
-							r.commentDraft = ""
-							sg.commentKey.Set("")
-						})
-						field.Style(s.Grow(1)).Label("批注评论")
-						if r.commentWant {
-							r.commentWant = false
-							field.AutoFocus()
-						}
-						field.OnFocus(func(focused bool) {
-							r.commentFocus = focused
-							if !focused && r.commentKey == key {
-								r.commitComment()
-							}
-						})
-					} else if a.Comment != "" {
-						ui.Text(flowClipText(a.Comment, 320)).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
-					}
-					if editable || (r.canWrite() && !a.External && r.flowAnnotSelected(a.Key)) {
-						ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {
-							annotColorDots(palette, a.Color, 14, "批注颜色", false, nil, func(hex string) {
-								keys := []string{a.Key}
-								if r.flowAnnotSelected(a.Key) && len(r.annotSelKeys) > 1 {
-									keys = append([]string(nil), r.annotSelKeys...)
-								}
-								r.recolorAnnots(keys, hex)
-								r.pickPen(hex)
-							})
-						})
-					}
-					r.tagRow(a, editable)
-				})
-			})
 		}
-		r.annotScrollTo = ""
-		if shown == 0 {
-			ui.Text("没有符合条件的批注").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	}
+	card.OnClick(pick)
+	card.ContextMenu(func(m *ui.Menu) {
+		if a := cur(); a != nil {
+			r.annotCardMenu(m, a)
+		}
+	})
+	card.Children(func() {
+		ui.Row().KeepFocus().OnClick(pick).Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Icon(icons.Get(flowAnnotIcon(row.kind))).Style(s.FontSize(14), s.TextColor(col))
+			ui.Text(annotKindName(row.kind)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Spacer()
+			barTextButton("定位").OnClick(func() {
+				if a := cur(); a != nil {
+					r.annotJump(a)
+				}
+			})
+			if row.editable {
+				flowFlatIcon("x", "删除批注").OnClick(func() { r.askDelete(key) })
+			}
+		})
+		ui.Divider()
+		ui.Column().Style(s.Padding(8, 10), s.Gap(6)).Children(func() {
+			if row.text != "" {
+				ui.Row().KeepFocus().OnClick(pick).Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
+					ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(col))
+					ui.Text(flowClipText(collapseSpace(row.text), 320)).Style(s.FontSize(12), s.Grow(1))
+				})
+			}
+			if row.kind == "note" {
+				ui.Text("便签").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			}
+			if row.outside {
+				ui.Text("在正文以外的区域").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			} else if !row.ok {
+				ui.Text("找不到原位置").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			}
+			if row.editable {
+				comment := ""
+				if a := cur(); a != nil {
+					comment = a.Comment
+				}
+				r.cardCommentArea(key, comment)
+			} else if row.comment != "" {
+				ui.Text(flowClipText(row.comment, 320)).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
+			}
+			if row.editable || row.multiSel {
+				ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {
+					annotColorDots(palette, row.color, 14, "批注颜色", false, nil, func(hex string) {
+						keys := []string{key}
+						if r.flowAnnotSelected(key) && len(r.annotSelKeys) > 1 {
+							keys = append([]string(nil), r.annotSelKeys...)
+						}
+						r.recolorAnnots(keys, hex)
+						r.pickPen(hex)
+					})
+				})
+			}
+			if a := cur(); a != nil {
+				r.tagRow(a, row.editable)
+			}
+		})
+	})
+}
+
+func (r *flowReader) cardCommentArea(key, comment string) {
+	c := ui.Current()
+	sg := r.sig()
+	draft := sg.commentDraft
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	commit := func(text string) {
+		stop()
+		if r.commentKey != key {
+			return
+		}
+		r.commentDraft = text
+		r.commitComment()
+	}
+	area := ui.TextArea(draft).Lines(1, 6).Placeholder("添加评论…")
+	var autosave func()
+	autosave = func() {
+		if r.closed {
+			return
+		}
+		if area.Composing() {
+			cancel = c.After(commentSaveDelay, autosave)
+			return
+		}
+		commit(draft.Peek())
+	}
+	area.OnChange(func() {
+		r.commentDraft = draft.Peek()
+		stop()
+		cancel = c.After(commentSaveDelay, autosave)
+	})
+	area.OnSubmit(func() {
+		commit(draft.Peek())
+	})
+	el := area.Element
+	el.Key("flow-card-comment-"+key).Style(s.Width(s.Fill), s.MinHeight(0)).Label("批注评论")
+	if r.commentWant {
+		r.commentWant = false
+		el.AutoFocus()
+	}
+	el.OnFocus(func(focused bool) {
+		r.cardCommentFocus = focused
+		r.commentFocus = r.popCommentFocus || r.cardCommentFocus
+		if !focused && r.commentKey == key {
+			commit(draft.Peek())
+		}
+	})
+	r.cardCommentEl = el
+	ui.OnCleanup(func() {
+		stop()
+		if r.cardCommentEl == el {
+			r.cardCommentEl = ui.Element{}
 		}
 	})
 }

@@ -378,19 +378,26 @@ type flowReader struct {
 	selDrag       bool
 	selPressed    bool
 
-	clipboard    func(string)
-	active       string
-	commentKey   string
-	commentDraft string
-	commentFocus bool
-	commentWant  bool
-	tagKey       string
-	tagDraft     string
-	delAsk       bool
-	delKeys      []string
-	hist         flowAnnotHistory
-	tool         int
-	pen          string
+	clipboard        func(string)
+	active           string
+	commentKey       string
+	commentDraft     string
+	commentFocus     bool
+	popCommentFocus  bool
+	cardCommentFocus bool
+	commentWant      bool
+	popEditKey       string
+	popFocusKey      string
+	popCommentEl     ui.Element
+	cardCommentEl    ui.Element
+	cardEls          map[string]ui.Element
+	tagKey           string
+	tagDraft         string
+	delAsk           bool
+	delKeys          []string
+	hist             flowAnnotHistory
+	tool             int
+	pen              string
 
 	back []flowPos
 	fwd  []flowPos
@@ -413,6 +420,7 @@ type flowReader struct {
 	framed  bool
 	closed  bool
 	selBarW float32
+	selBarH float32
 	tr      trCard
 
 	sigOnce sync.Once
@@ -535,8 +543,14 @@ func (r *flowReader) setStatus(msg string) {
 }
 
 func (r *flowReader) setActive(key string) {
-	if r.commentKey != "" && r.commentKey != key && r.commentFocus {
+	if r.commentKey != "" && r.commentKey != key {
 		r.commitComment()
+	}
+	if r.popEditKey != "" && r.popEditKey != key {
+		r.popEditKey = ""
+	}
+	if r.popFocusKey != "" && r.popFocusKey != key {
+		r.popFocusKey = ""
 	}
 	r.active = key
 	r.annotSel = key
@@ -544,7 +558,7 @@ func (r *flowReader) setActive(key string) {
 	sg.active.Set(key)
 	sg.annotSel.Set(key)
 	if key != "" {
-		if a, ok := r.annotByKey(key); ok {
+		if a, ok := r.annotByKey(key); ok && r.commentKey != key {
 			r.commentKey = key
 			r.commentDraft = a.Comment
 			sg.commentKey.Set(key)
@@ -1158,6 +1172,7 @@ func (r *flowReader) close() {
 	r.closed = true
 	r.uiCtx = nil
 	r.uiMu.Unlock()
+	r.commitComment()
 	r.saveState()
 	if r.closer != nil {
 		r.closer.Close()
