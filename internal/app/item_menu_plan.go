@@ -274,18 +274,46 @@ func sortPlanEntries(entries []itemMenuPlanEntry, rank map[string]float64) []ite
 }
 
 func emitPlanEntry(m *ui.Menu, e itemMenuPlanEntry) {
+	label := tr(e.label)
+	if e.label == "批量编辑字段…" {
+		label = batchEditText("批量编辑字段…", "Batch Edit Fields…")
+	}
 	switch {
 	case e.sub != nil:
-		m.Submenu(tr(e.label), e.sub)
+		m.Submenu(label, e.sub)
 	case e.block != nil:
 		e.block(&itemMenuBuild{m: m})
 	case e.item != nil:
-		e.item(m.Item(tr(e.label)))
+		e.item(m.Item(label))
 	}
 }
 
 func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
-	if len(p.entries) == 0 {
+	entries := append([]itemMenuPlanEntry(nil), p.entries...)
+	if a != nil && !a.inTrash() {
+		hasBatch := false
+		batchSec := p.section
+		for _, e := range entries {
+			if e.label == "批量编辑字段…" {
+				hasBatch = true
+			}
+			if e.label == "关联条目" || e.label == "合并条目…" {
+				batchSec = e.section
+			}
+		}
+		if !hasBatch {
+			if batchIDs := a.wp2bRegularIDs(a.wp2bTopIDs(a.wp2bChosenIDs())); len(batchIDs) > 1 {
+				entries = append(entries, itemMenuPlanEntry{
+					label:   "批量编辑字段…",
+					section: batchSec,
+					item: func(it *ui.MenuItem) {
+						it.OnClick(func() { a.openBatchEdit(batchIDs) })
+					},
+				})
+			}
+		}
+	}
+	if len(entries) == 0 {
 		return
 	}
 	rank := make(map[string]float64, len(cfg.order))
@@ -297,12 +325,14 @@ func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
 		vis   []itemMenuPlanEntry
 		key   float64
 	}
-	items := make([]resolved, 0, len(p.entries))
-	labels := make([]string, 0, len(p.entries))
+	items := make([]resolved, 0, len(entries))
+	labels := make([]string, 0, len(entries))
 	last := -1.0
-	for i, e := range p.entries {
+	for i, e := range entries {
 		if e.container == nil {
-			labels = append(labels, e.label)
+			if e.label != "批量编辑字段…" {
+				labels = append(labels, e.label)
+			}
 			if cfg.hidden[e.label] || e.show != nil && !e.show() {
 				continue
 			}
