@@ -63,8 +63,11 @@ func (s *Store) Pref(key, fallback string) string {
 }
 
 func (s *Store) SetPref(key, value string) error {
+	s.opMu.RLock()
 	s.gen.Add(1)
-	if _, err := s.db.Execute(s.ctx, `INSERT INTO prefs(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, key, value); err != nil {
+	_, err := s.db.Execute(s.ctx, `INSERT INTO prefs(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, key, value)
+	s.opMu.RUnlock()
+	if err != nil {
 		return err
 	}
 	s.prefMu.Lock()

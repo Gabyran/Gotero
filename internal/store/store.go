@@ -19,6 +19,7 @@ type Store struct {
 	db         *sqlite.DB
 	ctx        context.Context
 	dir        string
+	path       string
 	gen        atomic.Int64
 	fnd        finder
 	webdav     *webdavSyncState
@@ -26,6 +27,8 @@ type Store struct {
 	prefVals   map[string]string
 	prefLoaded bool
 	prefSeq    uint64
+	opMu       sync.RWMutex
+	backupMu   sync.Mutex
 }
 
 func Open(path string) (*Store, error) {
@@ -33,7 +36,7 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, ctx: context.Background(), dir: filepath.Dir(path)}
+	s := &Store{db: db, ctx: context.Background(), dir: filepath.Dir(path), path: path}
 	for _, stmt := range strings.Split(schemaSQL, ";") {
 		if strings.TrimSpace(stmt) == "" {
 			continue
@@ -143,6 +146,8 @@ func containsPrefsSQL(q string) bool {
 }
 
 func (s *Store) Exec(q string, args ...any) error {
+	s.opMu.RLock()
+	defer s.opMu.RUnlock()
 	s.gen.Add(1)
 	_, err := s.db.Execute(s.ctx, q, args...)
 	if err == nil && containsPrefsSQL(q) {
@@ -155,6 +160,8 @@ func (s *Store) Batch(stmts []Stmt) error {
 	if len(stmts) == 0 {
 		return nil
 	}
+	s.opMu.RLock()
+	defer s.opMu.RUnlock()
 	s.gen.Add(1)
 	touchesPrefs := false
 	out := make([]sqlite.Statement, len(stmts))
