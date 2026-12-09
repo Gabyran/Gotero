@@ -91,6 +91,7 @@ func translateItemToConnector(item translate.Item) (connector.ItemData, error) {
 type Capturer struct {
 	Lookup IdentifierLookup
 	Now    func() time.Time
+	Rules  *RuleStore
 }
 
 func New(lookup IdentifierLookup) *Capturer {
@@ -106,6 +107,14 @@ func (c *Capturer) Capture(ctx context.Context, pageURL, htmlContent string) (co
 		return connector.ItemData{}, err
 	}
 
+	var ruleItemType string
+	if c != nil && c.Rules != nil {
+		if match, ok := c.Rules.Extract(pageURL, htmlContent); ok {
+			applyRuleMatch(&data, &ids, match, &titleFromFallback)
+			ruleItemType = match.ItemType
+		}
+	}
+
 	if c != nil && c.Lookup != nil && !ids.Empty() {
 		candidates := lookupCandidates(ids)
 		for _, id := range candidates {
@@ -118,6 +127,9 @@ func (c *Capturer) Capture(ctx context.Context, pageURL, htmlContent string) (co
 		}
 	}
 
+	if ruleItemType != "" {
+		data.ItemType = ruleItemType
+	}
 	if data.ItemType == "" {
 		data.ItemType = "webpage"
 	}
@@ -128,6 +140,53 @@ func (c *Capturer) Capture(ctx context.Context, pageURL, htmlContent string) (co
 		data.URL = pageURL
 	}
 	return data, nil
+}
+
+func applyRuleMatch(dst *connector.ItemData, ids *Identifiers, match RuleMatch, titleFromFallback *bool) {
+	if match.ItemType != "" {
+		dst.ItemType = match.ItemType
+	}
+	if match.Title != "" {
+		dst.Title = match.Title
+		*titleFromFallback = false
+	}
+	if len(match.Creators) > 0 {
+		dst.Creators = append([]connector.Creator(nil), match.Creators...)
+	}
+	if len(match.Tags) > 0 {
+		names := make([]string, 0, len(match.Tags))
+		for _, tg := range match.Tags {
+			names = append(names, tg.Tag)
+		}
+		dst.Tags = appendTags(dst.Tags, names)
+	}
+	if match.URL != "" {
+		dst.URL = match.URL
+	}
+	for k, v := range match.Fields {
+		if v == "" {
+			continue
+		}
+		dst.SetField(k, v)
+		if ids != nil {
+			switch k {
+			case "DOI":
+				if d := extractDOI(v); d != "" {
+					ids.DOI = d
+				} else if ids.DOI == "" {
+					ids.DOI = v
+				}
+			case "ISBN":
+				if isbn := extractISBN(v); isbn != "" {
+					ids.ISBN = isbn
+				}
+			case "PMID":
+				if pmid := extractPMID(v, true); pmid != "" {
+					ids.PMID = pmid
+				}
+			}
+		}
+	}
 }
 
 func (c *Capturer) now() time.Time {
