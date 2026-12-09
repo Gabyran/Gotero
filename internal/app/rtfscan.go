@@ -14,10 +14,18 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
+	"gotero/internal/i18n"
 	"gotero/internal/rtfscan"
 	"gotero/internal/store"
 	"gotero/internal/zschema"
 )
+
+func odfText(zh, en string) string {
+	if i18n.Current() == i18n.EnUS {
+		return en
+	}
+	return zh
+}
 
 const (
 	rtfScanUnmapped = iota
@@ -236,11 +244,14 @@ func (a *App) rtfScanDialog() {
 func (a *App) rtfIntroPage() {
 	d := &a.rtf
 	rs := d.sig()
-	ui.Text("Gotero 可以自动提取、重新格式化引注，并将参考文献表插入 RTF 文件中。目前它支持以下格式的引注：").Style(s.FontSize(12))
+	ui.Text(odfText(
+		"Gotero 可以自动提取、重新格式化引注，并将参考文献表插入 RTF 或 LibreOffice Writer（.odt）文件中。目前它支持以下格式的引注：",
+		"Gotero can automatically extract and reformat citations and insert a bibliography into RTF or LibreOffice Writer (.odt) files. Supported citation formats:",
+	)).Style(s.FontSize(12))
 	for _, ex := range []string{"{Smith, 2009}", "Smith {2009}", "{Smith et al., 2009}", "{John Smith, 2009}", "{Smith, 2009, 10-14}", `{Smith, "Title," 2009}`, "{Jones, 2005; Smith, 2009}"} {
 		ui.Text(ex).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
-	ui.Text("如要开始，请选择 RTF 输入文件和输出文件：").Style(s.FontSize(12))
+	ui.Text(odfText("如要开始，请选择 RTF 或 ODT 输入文件和输出文件：", "Select an RTF or ODT input file and output file to begin:")).Style(s.FontSize(12))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text("输入文件：").Style(s.FontSize(12))
 		ui.Text(func() string { return a.rtfPathLabel(rs.inPath.Get()) }).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
@@ -275,8 +286,12 @@ func (a *App) rtfPathLabel(path string) string {
 func (a *App) rtfChooseInput() {
 	d := &a.rtf
 	paths, err := a.openDialog(mygo.OpenDialogOptions{
-		Title:   "选择文件进行扫描",
-		Filters: []mygo.FileFilter{{Name: "富文本格式（.rtf）", Extensions: []string{"rtf"}}},
+		Title: odfText("选择文件进行扫描", "Choose File to Scan"),
+		Filters: []mygo.FileFilter{
+			{Name: odfText("RTF / LibreOffice Writer（.rtf, .odt）", "RTF / LibreOffice Writer (.rtf, .odt)"), Extensions: []string{"rtf", "odt"}},
+			{Name: odfText("富文本格式（.rtf）", "Rich Text Format (.rtf)"), Extensions: []string{"rtf"}},
+			{Name: odfText("OpenDocument 文本文档（.odt）", "OpenDocument Text (.odt)"), Extensions: []string{"odt"}},
+		},
 	})
 	if err != nil {
 		d.err = err.Error()
@@ -295,10 +310,14 @@ func (a *App) rtfChooseInput() {
 
 func (a *App) rtfChooseOutput() {
 	d := &a.rtf
+	filters := []mygo.FileFilter{{Name: odfText("富文本格式（.rtf）", "Rich Text Format (.rtf)"), Extensions: []string{"rtf"}}}
+	if rtfscan.IsODFPath(d.inPath) {
+		filters = []mygo.FileFilter{{Name: odfText("OpenDocument 文本文档（.odt）", "OpenDocument Text (.odt)"), Extensions: []string{"odt"}}}
+	}
 	path, err := a.saveDialog(mygo.SaveDialogOptions{
-		Title:       "选择保存格式化文件的存储位置",
+		Title:       odfText("选择保存格式化文件的存储位置", "Choose Output File Location"),
 		DefaultPath: a.rtfScanSuggestion(d.inPath),
-		Filters:     []mygo.FileFilter{{Name: "富文本格式（.rtf）", Extensions: []string{"rtf"}}},
+		Filters:     filters,
 	})
 	if err != nil {
 		d.err = err.Error()
@@ -323,6 +342,9 @@ func (a *App) rtfScanSuggestion(in string) string {
 	if ext := filepath.Ext(base); ext != "" {
 		base = base[:len(base)-len(ext)]
 	}
+	if rtfscan.IsODFPath(in) {
+		return base + " (Cited).odt"
+	}
 	return base + " （已扫描）.rtf"
 }
 
@@ -331,15 +353,26 @@ func (a *App) rtfScanRun() {
 	if d.inPath == "" || d.outPath == "" {
 		return
 	}
-	raw, err := os.ReadFile(d.inPath)
-	if err != nil {
-		d.err = "读取文件出错：" + err.Error()
-		d.sig().err.Set(d.err)
-		return
-	}
 	d.err = ""
-	d.content = rtfscan.Decode(string(raw))
-	d.citations = rtfscan.ParseCitations(d.content)
+	if rtfscan.IsODFPath(d.inPath) {
+		citations, err := rtfscan.ScanODF(d.inPath)
+		if err != nil {
+			d.err = odfText("读取文件出错：", "Failed to read file: ") + err.Error()
+			d.sig().err.Set(d.err)
+			return
+		}
+		d.content = ""
+		d.citations = citations
+	} else {
+		raw, err := os.ReadFile(d.inPath)
+		if err != nil {
+			d.err = "读取文件出错：" + err.Error()
+			d.sig().err.Set(d.err)
+			return
+		}
+		d.content = rtfscan.Decode(string(raw))
+		d.citations = rtfscan.ParseCitations(d.content)
+	}
 	d.maps = nil
 	d.links = map[string]int64{}
 	d.titles = map[int64]string{}
@@ -704,7 +737,11 @@ func (a *App) rtfStylePage() {
 func (a *App) rtfDonePage() {
 	d := &a.rtf
 	rs := d.sig()
-	ui.Text("RTF 扫描完成").Style(s.FontWeight(s.Bold))
+	title := "RTF 扫描完成"
+	if rtfscan.IsODFPath(d.inPath) {
+		title = odfText("ODF 扫描完成", "ODF Scan Complete")
+	}
+	ui.Text(title).Style(s.FontWeight(s.Bold))
 	ui.Text("您的文档扫描和处理完成。请检查确保其格式正确。").Style(s.FontSize(12))
 	ui.Text(rs.outPath).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
@@ -765,18 +802,42 @@ func (a *App) rtfScanWrite() {
 			a.logf("rtfscan: %v", err)
 		}
 	}
+	inPath := d.inPath
+	isODF := rtfscan.IsODFPath(inPath)
 	out := d.outPath
 	displayAs := d.displayAs
 	content := d.content
 	citations := d.citations
 	note := d.classes[styleID] == "note"
 	d.busy = true
-	d.msg = "正在格式化 RTF 文档…"
+	if isODF {
+		d.msg = odfText("正在格式化 ODF 文档…", "Formatting ODF document…")
+	} else {
+		d.msg = "正在格式化 RTF 文档…"
+	}
 	d.err = ""
 	d.syncSignals()
 	a.bg(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
+		if isODF {
+			if err := a.rtfScanODF(ctx, styleID, locale, displayAs, ids, keys, inPath, out); err != nil {
+				a.onUI(func() {
+					d.busy = false
+					d.msg = ""
+					d.err = odfText("格式化出错：", "Formatting error: ") + err.Error()
+					d.syncSignals()
+				})
+				return
+			}
+			a.onUI(func() {
+				d.busy = false
+				d.msg = ""
+				d.step = rtfStepDone
+				d.syncSignals()
+			})
+			return
+		}
 		doc, err := a.rtfScanDocument(ctx, styleID, locale, displayAs, ids, citations, keys, note, content)
 		if err != nil {
 			a.onUI(func() {
@@ -849,11 +910,60 @@ func (a *App) rtfScanDocument(ctx context.Context, styleID, locale, displayAs st
 	return rtfscan.ReplaceCitations(content, citations, renderer, rtfscan.FormatOptions{DisplayAs: displayAs})
 }
 
+func (a *App) rtfScanODF(ctx context.Context, styleID, locale, displayAs string, ids []int64, keys map[string]string, inPath, outPath string) error {
+	if len(ids) == 0 {
+		return rtfscan.FormatODF(inPath, outPath, nil, rtfscan.FormatOptions{DisplayAs: displayAs})
+	}
+	items, err := a.copyItems(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return errors.New("没有可格式化的文献")
+	}
+	if a.styleDefaultLocales(ctx)[styleID] != "" {
+		locale = ""
+	}
+	svc, err := a.citeRuntime()
+	if err != nil {
+		return err
+	}
+	engine, err := svc.Acquire(ctx, styleID, locale, "text")
+	if err != nil {
+		return err
+	}
+	conv, err := cite.NewConverter(locale)
+	if err != nil {
+		return err
+	}
+	cslItems := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		csl, err := conv.ItemToCSL(item)
+		if err != nil {
+			return err
+		}
+		cslItems = append(cslItems, csl)
+	}
+	if err := engine.Put(ctx, cslItems...); err != nil {
+		return err
+	}
+	renderer := &rtfScanRenderer{ctx: ctx, engine: engine, keys: keys, note: engine.Class() == "note", format: "text"}
+	return rtfscan.FormatODF(inPath, outPath, renderer, rtfscan.FormatOptions{DisplayAs: displayAs})
+}
+
 type rtfScanRenderer struct {
 	ctx    context.Context
 	engine *cite.Engine
 	keys   map[string]string
 	note   bool
+	format string
+}
+
+func (r *rtfScanRenderer) outFormat() string {
+	if r.format != "" {
+		return r.format
+	}
+	return "rtf"
 }
 
 func (r *rtfScanRenderer) NoteStyle() bool { return r.note }
@@ -872,11 +982,11 @@ func (r *rtfScanRenderer) Citation(c rtfscan.Citation) (string, error) {
 		}
 		items = append(items, item)
 	}
-	return r.engine.Citation(r.ctx, items, "rtf")
+	return r.engine.Citation(r.ctx, items, r.outFormat())
 }
 
 func (r *rtfScanRenderer) Bibliography() (string, error) {
-	res, err := r.engine.Bibliography(r.ctx, nil, "rtf")
+	res, err := r.engine.Bibliography(r.ctx, nil, r.outFormat())
 	if err != nil {
 		return "", err
 	}
