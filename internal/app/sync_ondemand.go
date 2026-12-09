@@ -187,6 +187,16 @@ func (a *App) webdavCleanCacheClicked() {
 	if a.st == nil {
 		return
 	}
+	if !a.webdavEnabled() {
+		msg := syncBiText("请先开启同步后再清理已同步附件缓存", "Enable sync before cleaning synced attachment cache")
+		a.webdavSync.mu.Lock()
+		a.webdavSync.cacheEvictKind = webdavMsgWarn
+		a.webdavSync.cacheEvictMsg = msg
+		a.webdavSync.mu.Unlock()
+		a.setStatus(msg)
+		a.webdavInvalidateUI()
+		return
+	}
 	a.webdavSync.mu.Lock()
 	a.webdavSync.cacheEvictMsg = syncBiText("正在清理已同步附件缓存…", "Cleaning synced attachment cache…")
 	a.webdavSync.cacheEvictKind = webdavMsgNone
@@ -277,22 +287,21 @@ func (a *App) isOnDemandFetching(attKey string) bool {
 }
 
 func (a *App) evictAttachmentCache(maxBytes int64) (sync.EvictReport, error) {
-	if a.st == nil || strings.TrimSpace(a.dir) == "" {
+	if a.st == nil || strings.TrimSpace(a.dir) == "" || !a.webdavEnabled() {
 		return sync.EvictReport{}, nil
 	}
-	targetKey := a.webdavResolvedTargetKey()
+	rem, tk, _, err := a.webdavBuildRemote()
+	if err != nil || rem == nil {
+		return sync.EvictReport{}, nil
+	}
+	targetKey := tk
+	if targetKey == "" {
+		targetKey = a.webdavResolvedTargetKey()
+	}
 	if targetKey == "" {
 		return sync.EvictReport{}, nil
 	}
-	var fileRem sync.RemoteStorage
-	if a.webdavEnabled() {
-		if rem, tk, _, err := a.webdavBuildRemote(); err == nil && rem != nil {
-			if tk != "" {
-				targetKey = tk
-			}
-			fileRem = rem.Sub("zotero")
-		}
-	}
+	fileRem := rem.Sub("zotero")
 
 	storageDir := filepath.Join(a.dir, "storage")
 	openKeys := a.openAttachmentKeys()
@@ -354,12 +363,16 @@ func (a *App) isAttachmentSafeToEvict(ctx context.Context, lib sync.Library, tar
 		return false
 	}
 
-	if fileRem != nil {
-		_, remoteHash, rok, rerr := fileRem.Properties(ctx, attKey)
-		if rerr == nil && (!rok || remoteHash == "" || remoteHash != localMD5) {
-			_ = sync.DeleteConfirmedRemoteFileHash(ctx, a.st, lib, targetKey, attKey)
-			return false
-		}
+	if fileRem == nil {
+		return false
+	}
+	_, remoteHash, rok, rerr := fileRem.Properties(ctx, attKey)
+	if rerr != nil {
+		return false
+	}
+	if !rok || remoteHash == "" || remoteHash != localMD5 {
+		_ = sync.DeleteConfirmedRemoteFileHash(ctx, a.st, lib, targetKey, attKey)
+		return false
 	}
 	return true
 }
