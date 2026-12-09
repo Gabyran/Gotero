@@ -878,7 +878,7 @@ func (a *App) navTarget(box ui.Element, k string) {
 	box.OnDragOver(func(v any, in bool) { over.Set(in && a.canDrop(k, v)) })
 	box.OnDrop(func(v any, _ ui.Point) {
 		over.Set(false)
-		a.dropOn(k, v)
+		a.dropOnWithMove(k, v, ui.Current().Modifiers()&ui.Shift != 0)
 	})
 	a.navDrop(k, box)
 	box.PopoverMenu(func(m *ui.Menu) {
@@ -966,8 +966,12 @@ func (a *App) canDrop(k string, v any) bool {
 		case k == "trash":
 			return !a.inTrash()
 		case strings.HasPrefix(k, "coll:"):
+			to := navColl(k)
+			if to == 0 {
+				return false
+			}
 			cur := a.sig().cur.Peek()
-			return len(a.topIDs(ids)) > 0 && !(cur.kind == "coll" && cur.id == navColl(k))
+			return len(a.topIDs(ids)) > 0 && !(cur.kind == "coll" && cur.id == to)
 		}
 		return false
 	}
@@ -977,10 +981,13 @@ func (a *App) canDrop(k string, v any) bool {
 			return a.collParent(id) != 0
 		case strings.HasPrefix(k, "coll:"):
 			to := navColl(k)
-			if to == id || a.collParent(id) == to {
+			if to == 0 || to == id || a.collParent(id) == to {
 				return false
 			}
-			tree, _ := a.st.CollectionTree(id)
+			tree, err := a.st.CollectionTree(id)
+			if err != nil {
+				return false
+			}
 			return !slices.Contains(tree, to)
 		}
 	}
@@ -988,18 +995,24 @@ func (a *App) canDrop(k string, v any) bool {
 }
 
 func (a *App) dropOn(k string, v any) {
+	a.dropOnWithMove(k, v, false)
+}
+
+func (a *App) dropOnWithMove(k string, v any, move bool) {
 	if !a.canDrop(k, v) {
 		return
 	}
 	if ids, ok := a.draggedItems(v); ok {
 		if k == "trash" {
 			if err := a.st.TrashItems(ids); err != nil {
-				a.setStatus(err.Error())
+				a.setDropStatus(err.Error())
+			} else {
+				a.setDropStatus(trf("已将 %d 个条目移到回收站", len(ids)))
 			}
 			a.refreshLibrary(0)
 			return
 		}
-		a.addTo(navColl(k), a.topIDs(ids))
+		a.dropItemsOnCollection(ids, navColl(k), move)
 		return
 	}
 	if id, ok := a.draggedColl(v); ok {
