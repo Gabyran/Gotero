@@ -172,13 +172,15 @@ type Dialogs interface {
 }
 
 type Deps struct {
-	Opener       Opener
-	Library      Library
-	Renderer     Renderer
-	Dialogs      Dialogs
-	DefaultStyle func() (styleID, locale string)
-	LocalUserKey func() string
-	OnError      func(command string, err error)
+	Opener           Opener
+	Library          Library
+	Renderer         Renderer
+	Dialogs          Dialogs
+	DefaultStyle     func() (styleID, locale string)
+	LocalUserKey     func() string
+	OnError          func(command string, err error)
+	SelectNoteDialog func(ctx context.Context) (int64, bool, error)
+	NoteContent      func(ctx context.Context, noteID int64) (string, error)
 }
 
 type CitationItemData struct {

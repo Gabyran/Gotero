@@ -596,7 +596,7 @@ func TestCmdUnknownAndUnsupportedCommands(t *testing.T) {
 		t.Fatalf("弹窗文本 = %q", doc.alerts[0].text)
 	}
 
-	env.exec("addNote")
+	env.exec("addAnnotation")
 	env.waitCloses(t, 2)
 	if len(doc.alerts) != 2 {
 		t.Fatalf("弹窗数 = %d，期望 2", len(doc.alerts))

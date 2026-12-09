@@ -30,13 +30,15 @@ func (a *App) wordService() (*wordint.Service, error) {
 			return
 		}
 		a.word.svc = wordint.NewService(wordint.Deps{
-			Opener:       opener,
-			Library:      &wordLibrary{a: a},
-			Renderer:     &wordRenderer{a: a},
-			Dialogs:      &wordDialogs{a: a},
-			DefaultStyle: a.wordDefaultStyle,
-			LocalUserKey: a.wordLocalUserKey,
-			OnError:      a.wordReportError,
+			Opener:           opener,
+			Library:          &wordLibrary{a: a},
+			Renderer:         &wordRenderer{a: a},
+			Dialogs:          &wordDialogs{a: a},
+			DefaultStyle:     a.wordDefaultStyle,
+			LocalUserKey:     a.wordLocalUserKey,
+			OnError:          a.wordReportError,
+			SelectNoteDialog: a.wordSelectNote,
+			NoteContent:      a.wordNoteContent,
 		})
 	})
 	return a.word.svc, a.word.err
