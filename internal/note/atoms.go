@@ -16,6 +16,7 @@ const (
 	AtomCitation = "citation"
 	AtomImage    = "image"
 	AtomHR       = "hr"
+	AtomMath     = "math"
 
 	tagAnnotation = "annotation:"
 
@@ -29,6 +30,8 @@ type Atom struct {
 	Label      string
 	Key        string
 	Annotation string
+	Latex      string
+	Block      bool
 	Width      float32
 	Height     float32
 }
@@ -116,8 +119,48 @@ func atomOf(n *xhtml.Node) *Atom {
 		a := &Atom{Kind: AtomCitation, Label: strings.Join(strings.Fields(textOf(n)), " "), HTML: renderRaw(n)}
 		a.Width, a.Height = citationTextSize(a.Label)
 		return a
+	case n.DataAtom == atom.Span && hasClass(n, "math"):
+		latex, _ := stripMathDelims(textOf(n), false)
+		return newMathAtom(latex, false, formatMathHTML(latex, false))
+	case n.DataAtom == atom.Pre && hasClass(n, "math"):
+		latex, _ := stripMathDelims(textOf(n), true)
+		return newMathAtom(latex, true, formatMathHTML(latex, true))
 	}
 	return nil
+}
+
+func newMathAtom(latex string, block bool, rawHTML string) *Atom {
+	if rawHTML == "" {
+		rawHTML = formatMathHTML(latex, block)
+	}
+	label := RenderMathUnicode(latex)
+	if strings.TrimSpace(label) == "" {
+		label = latex
+	}
+	w, h := mathTextSize(label, block)
+	return &Atom{
+		Kind:   AtomMath,
+		HTML:   rawHTML,
+		Label:  label,
+		Latex:  latex,
+		Block:  block,
+		Width:  w,
+		Height: h,
+	}
+}
+
+func mathTextSize(label string, block bool) (w, h float32) {
+	if strings.TrimSpace(label) == "" {
+		if block {
+			return 360, 32
+		}
+		return 20, 18
+	}
+	l := ui.ShapeText(label, s.FontSize(CitationFontSize), 0)
+	if block {
+		return max(l.Width+24, 360), max(l.Height+16, 32)
+	}
+	return max(l.Width+12, 20), max(l.Height+4, 18)
 }
 
 func citationTextSize(label string) (w, h float32) {

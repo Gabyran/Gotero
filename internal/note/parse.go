@@ -10,6 +10,7 @@ import (
 
 const (
 	hrID         = "hr"
+	mathBlockID  = "math"
 	tableStartID = "tbl"
 )
 
@@ -110,6 +111,42 @@ func (p *htmlParser) addText(s string, a richtext.Attributes) {
 		return
 	}
 	txt := b.String()
+	endSpace := p.space
+	if p.pre == 0 && !a.Code {
+		tokens := SplitMathTokens(txt)
+		hasMath := false
+		for _, tok := range tokens {
+			if tok.Math {
+				hasMath = true
+				break
+			}
+		}
+		if hasMath {
+			p.note.hasDelimMath = true
+			lastPlain := false
+			for _, tok := range tokens {
+				if !tok.Math {
+					p.appendPlainText(tok.Text, a)
+					lastPlain = true
+					continue
+				}
+				lastPlain = false
+				if tok.Block && !p.inCell {
+					p.addBlockMathAtom(newMathAtom(tok.Text, true, ""))
+					continue
+				}
+				p.addAtom(newMathAtom(tok.Text, tok.Block, ""), a)
+			}
+			if lastPlain {
+				p.space = endSpace
+			}
+			return
+		}
+	}
+	p.appendPlainText(txt, a)
+}
+
+func (p *htmlParser) appendPlainText(txt string, a richtext.Attributes) {
 	if p.inCell {
 		if len(p.cellRuns) == 0 || strings.HasSuffix(p.cellRuns[len(p.cellRuns)-1].Text, string(richtext.CellLineBreak)) {
 			txt = strings.TrimLeft(txt, " ")
@@ -120,14 +157,29 @@ func (p *htmlParser) addText(s string, a richtext.Attributes) {
 		p.appendRun(richtext.Run{Text: txt, Attributes: a})
 		return
 	}
-	p.begin()
-	if len(p.cur.Runs) == 0 {
+	if !p.started || len(p.cur.Runs) == 0 {
 		txt = strings.TrimLeft(txt, " ")
 		if txt == "" {
 			return
 		}
 	}
+	p.begin()
 	p.appendRun(richtext.Run{Text: txt, Attributes: a})
+}
+
+func (p *htmlParser) addBlockMathAtom(at *Atom) {
+	if p.started && len(p.cur.Runs) == 0 {
+		p.started = false
+	} else {
+		p.flush()
+	}
+	saved := p.style
+	p.style = richtext.ParagraphStyle{ID: mathBlockID, Quote: saved.Quote, QuoteDepth: saved.QuoteDepth}
+	p.begin()
+	p.addAtom(at, richtext.Attributes{})
+	p.flush()
+	p.style = saved
+	p.space = true
 }
 
 func (p *htmlParser) addAtom(at *Atom, a richtext.Attributes) {
@@ -179,6 +231,13 @@ func (p *htmlParser) walk(n *xhtml.Node, a richtext.Attributes) {
 	}
 
 	if at := atomOf(n); at != nil {
+		if at.Kind == AtomMath && renderRaw(n) != at.HTML {
+			p.note.hasDelimMath = true
+		}
+		if at.Kind == AtomMath && at.Block && !p.inCell {
+			p.addBlockMathAtom(at)
+			return
+		}
 		p.addAtom(at, a)
 		return
 	}
