@@ -5,6 +5,13 @@ func (a *App) openAttachment(attID int64, content string) {
 }
 
 func (a *App) openAttachmentFind(attID int64, content, find string) {
+	if a.maybeFetchAttachmentOnDemand(attID, content, find) {
+		return
+	}
+	a.openAttachmentDirect(attID, content, find)
+}
+
+func (a *App) openAttachmentDirect(attID int64, content, find string) {
 	switch a.attachmentViewType(attID, content) {
 	case "caj":
 		if a.openNative != nil {

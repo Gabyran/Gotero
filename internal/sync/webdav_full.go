@@ -61,27 +61,29 @@ type ConflictRecorder interface {
 }
 
 type WebDAVSyncReport struct {
-	PushedOps     int
-	PulledOps     int
-	AppliedOps    int
-	Conflicts     int
-	Files         *FileReport
-	BackupPath    string
-	ProbeRequests int
+	PushedOps       int
+	PulledOps       int
+	AppliedOps      int
+	Conflicts       int
+	Files           *FileReport
+	SkippedOnDemand int
+	BackupPath      string
+	ProbeRequests   int
 }
 
 type WebDAVFullSyncer struct {
-	Store      WebDAVLocalStore
-	Conflicts  ConflictRecorder
-	OnConflict func(ctx context.Context, c ConflictRecord) error
-	WebDAV     *WebDAVClient
-	FileWebDAV *WebDAVClient
-	Remote     RemoteStorage
-	FileRemote RemoteStorage
-	Files      FileStorage
-	DBPath     string
-	Status     func(Status)
-	Now        func() time.Time
+	Store            WebDAVLocalStore
+	Conflicts        ConflictRecorder
+	OnConflict       func(ctx context.Context, c ConflictRecord) error
+	WebDAV           *WebDAVClient
+	FileWebDAV       *WebDAVClient
+	Remote           RemoteStorage
+	FileRemote       RemoteStorage
+	Files            FileStorage
+	DBPath           string
+	DownloadOnDemand bool
+	Status           func(Status)
+	Now              func() time.Time
 }
 
 type manifestMeta struct {
@@ -490,6 +492,11 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 			opLib := parseOpLibrary(p.Library, lib)
 			if p.Op == OpKindUpsert && len(p.Payload) > 0 {
 				_ = s.Store.SaveEntityBase(opLib, p.EntityType, p.EntityKey, p.Payload)
+				if p.EntityType == OpEntityCollection {
+					_ = s.Store.MarkSynced(ctx, opLib, TypeCollection, p.EntityKey, 0)
+				} else if isItemDomain(p.EntityType) {
+					_ = s.Store.MarkSynced(ctx, opLib, TypeItem, p.EntityKey, 0)
+				}
 			} else if p.Op == OpKindDelete {
 				_ = s.Store.SaveEntityBase(opLib, p.EntityType, p.EntityKey, nil)
 			}
@@ -505,29 +512,45 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 	}
 
 	if s.Files != nil {
-		needsFiles, err := s.needsAttachmentSync(ctx, lib, pushedAttachment || pulledAttachment)
-		if err != nil {
-			return report, err
-		}
-		if needsFiles {
-			fs := &FileSyncer{
-				Store:  s.Store,
-				Files:  s.Files,
-				Mode:   FileModeWebDAV,
-				Remote: s.fileRemote(),
-				Status: s.Status,
-				Now:    s.Now,
-			}
+		if s.DownloadOnDemand {
 			var fileRep *FileReport
+			var skippedOnDemand int
 			if err := s.Store.ApplyRemote(func() error {
 				var ferr error
-				fileRep, ferr = fs.Sync(ctx, lib)
+				fileRep, skippedOnDemand, ferr = s.syncFilesOnDemand(ctx, lib)
 				return ferr
 			}); err != nil {
 				report.Files = fileRep
+				report.SkippedOnDemand = skippedOnDemand
 				return report, err
 			}
 			report.Files = fileRep
+			report.SkippedOnDemand = skippedOnDemand
+		} else {
+			needsFiles, err := s.needsAttachmentSync(ctx, lib, pushedAttachment || pulledAttachment)
+			if err != nil {
+				return report, err
+			}
+			if needsFiles {
+				fs := &FileSyncer{
+					Store:  s.Store,
+					Files:  s.Files,
+					Mode:   FileModeWebDAV,
+					Remote: s.fileRemote(),
+					Status: s.Status,
+					Now:    s.Now,
+				}
+				var fileRep *FileReport
+				if err := s.Store.ApplyRemote(func() error {
+					var ferr error
+					fileRep, ferr = fs.Sync(ctx, lib)
+					return ferr
+				}); err != nil {
+					report.Files = fileRep
+					return report, err
+				}
+				report.Files = fileRep
+			}
 		}
 	}
 
