@@ -195,6 +195,9 @@ func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 		m.Item(tr("在文库中显示")).OnClick(func() {
 			a.showTabInLibrary(tab)
 		})
+		m.Item(popoutLocalText("在新窗口中打开", "Open in New Window")).OnClick(func() {
+			a.popoutTab(tab)
+		})
 		m.Separator()
 		m.Submenu(tr("移动标签"), func(sm *ui.Menu) {
 			sm.Item(tr("移动到头部")).Disabled(idx <= 0).OnClick(func() {

@@ -343,7 +343,7 @@ func TestReaderMenusP7AnnotCanvasTabs(t *testing.T) {
 	settle(ttApp, 4)
 	tabMenuOpen(t, ttApp, a.tabs().list[0].title)
 	tGroups := shownMenuGroups(ttApp)
-	if len(tGroups) != 4 || countMenu(tGroups) != 6 {
+	if len(tGroups) != 4 || countMenu(tGroups) != 7 {
 		t.Fatalf("tab menu groups = %v", tGroups)
 	}
 }
