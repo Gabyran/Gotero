@@ -1,9 +1,12 @@
 package app
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,11 +17,16 @@ import (
 	"gotero/model"
 )
 
+const (
+	defaultRetractionFeedURL  = "https://gitlab.com/crossref/retraction-watch-data/-/raw/main/retraction_watch.csv"
+	retractionSyncFreshWindow = 24 * time.Hour
+)
+
 type retractionAppState struct {
-	mu     sync.RWMutex
-	idx    *retraction.Index
-	loaded bool
-	rev    *ui.Signal[int]
+	mu        sync.RWMutex
+	idx       *retraction.Index
+	sourceURL string
+	rev       *ui.Signal[int]
 }
 
 var (
@@ -43,11 +51,28 @@ func (a *App) retractionRevSig() *ui.Signal[int] {
 	return retractionStateOf(a).rev
 }
 
+func (a *App) setRetractionSourceURL(rawURL string) {
+	st := retractionStateOf(a)
+	st.mu.Lock()
+	st.sourceURL = strings.TrimSpace(rawURL)
+	st.mu.Unlock()
+}
+
+func (a *App) retractionSourceURL() string {
+	st := retractionStateOf(a)
+	st.mu.RLock()
+	u := st.sourceURL
+	st.mu.RUnlock()
+	if u != "" {
+		return u
+	}
+	return defaultRetractionFeedURL
+}
+
 func (a *App) setRetractionIndex(idx *retraction.Index) {
 	st := retractionStateOf(a)
 	st.mu.Lock()
 	st.idx = idx
-	st.loaded = true
 	st.mu.Unlock()
 	bumpRev(st.rev)
 }
@@ -55,24 +80,33 @@ func (a *App) setRetractionIndex(idx *retraction.Index) {
 func (a *App) retractionIndex() *retraction.Index {
 	st := retractionStateOf(a)
 	st.mu.RLock()
-	if st.loaded {
-		idx := st.idx
-		st.mu.RUnlock()
-		return idx
-	}
+	idx := st.idx
 	st.mu.RUnlock()
+	return idx
+}
 
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if !st.loaded {
-		idx := retraction.NewIndex()
-		if a != nil && a.dir != "" {
-			_ = idx.LoadCache(filepath.Join(a.dir, "retraction-cache.json"))
-		}
-		st.idx = idx
-		st.loaded = true
+func (a *App) startRetractionSync() {
+	if a == nil || a.dir == "" {
+		return
 	}
-	return st.idx
+	url := a.retractionSourceURL()
+	cachePath := filepath.Join(a.dir, "retraction-cache.json")
+	a.bg(func() {
+		idx := retraction.NewIndex()
+		if info, err := os.Stat(cachePath); err == nil {
+			_ = idx.LoadCache(cachePath)
+			if idx.Len() > 0 && time.Since(info.ModTime()) < retractionSyncFreshWindow {
+				a.onUI(func() { a.setRetractionIndex(idx) })
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		_ = idx.Sync(ctx, url, cachePath)
+		if idx.Len() > 0 {
+			a.onUI(func() { a.setRetractionIndex(idx) })
+		}
+	})
 }
 
 func detailFieldsMap(fs []model.Field) map[string]string {
@@ -141,7 +175,6 @@ func retractionMetaLine(rec retraction.Record, en bool) string {
 func (a *App) retractionBanner(curD func() *store.Detail) {
 	rev := a.retractionRevSig()
 	langRev := a.sig().langRev
-	a.retractionIndex()
 
 	lookup := func() (retraction.Record, bool) {
 		rev.Get()

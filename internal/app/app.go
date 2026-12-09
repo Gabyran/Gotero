@@ -301,6 +301,7 @@ func (a *App) ready() {
 	a.startSingleInstanceWatch()
 	a.startParts()
 	a.startWebDAVSync()
+	a.startRetractionSync()
 	if os.Getenv("GOTERO_SHOTS") == "" && os.Getenv("GOTERO_SHOTS_PARTS") == "" {
 		a.checkWhatsNewOnLaunch()
 		a.startAutoUpdateCheck()

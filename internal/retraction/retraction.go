@@ -281,6 +281,9 @@ func (idx *Index) Sync(ctx context.Context, url, cachePath string) error {
 	if err != nil {
 		return nil
 	}
+	if len(parsed) == 0 {
+		return errors.New("retraction csv contains zero records")
+	}
 	idx.mu.Lock()
 	idx.records = parsed
 	idx.etag = strings.TrimSpace(resp.Header.Get("ETag"))
