@@ -200,7 +200,7 @@ func (a *App) flushNotePost(c *ui.Context) {
 		e.cancelAt()
 		e.cancelAt = nil
 	}
-	if err := e.saveQuiet(a.st, a.noteHub()); err != nil {
+	if err := e.saveQuietExternal(a.st, a.noteHub()); err != nil {
 		if c != nil {
 			msg := "笔记保存失败：" + err.Error()
 			c.Post(func() {
@@ -217,11 +217,49 @@ func (a *App) flushNotePost(c *ui.Context) {
 	}
 }
 
+func (e *noteEditor) saveExternal(st *store.Store, hub *noteHub) error {
+	err := e.saveQuietExternal(st, hub)
+	e.syncSignals()
+	return err
+}
+
+func (e *noteEditor) saveQuietExternal(st *store.Store, hub *noteHub) error {
+	if e.note.ReadOnly || e.viewOnly {
+		e.dirty = false
+		return nil
+	}
+	html := e.note.HTML(ui.Untrack(e.doc.Text))
+	if html == e.saved {
+		e.dirty = false
+		return nil
+	}
+	savedHTML, _, err := st.SaveNoteWithExternalImages(e.id, html)
+	if err != nil {
+		if fallbackErr := st.SaveNote(e.id, html); fallbackErr != nil {
+			e.failed = fallbackErr.Error()
+			return fallbackErr
+		}
+		savedHTML = html
+	}
+	if savedHTML != html {
+		e.note = note.Parse(savedHTML)
+		e.dressNoteAtoms(st)
+		e.doc.SetText(e.note.Text)
+		e.seen = ui.Untrack(e.doc.Version)
+	}
+	e.dirty = false
+	e.saved, e.failed = savedHTML, ""
+	e.modified = time.Now().UTC().Format("2006-01-02 15:04:05")
+	hub.saved(e.id, savedHTML, e)
+	e.rev = hub.rev
+	return nil
+}
+
 func (a *App) saveNote() {
 	if a.ned == nil {
 		return
 	}
-	if err := a.ned.save(a.st, a.noteHub()); err != nil {
+	if err := a.ned.saveExternal(a.st, a.noteHub()); err != nil {
 		a.setStatus("笔记保存失败：" + err.Error())
 		return
 	}
@@ -1033,7 +1071,19 @@ func (a *App) addNoteWithHTML(child bool, html string) {
 	} else if cur.kind == "coll" {
 		coll = cur.id
 	}
-	id, err := a.st.NewNoteWithHTML(parent, coll, html)
+	var id int64
+	var err error
+	if html == "" {
+		id, err = a.st.NewNoteWithHTML(parent, coll, "")
+	} else {
+		id, err = a.st.NewNoteWithHTML(parent, coll, "")
+		if err == nil {
+			if _, _, saveErr := a.st.SaveNoteWithExternalImages(id, html); saveErr != nil {
+				_ = a.st.EraseItems([]int64{id})
+				err = saveErr
+			}
+		}
+	}
 	if err != nil {
 		a.setStatus(tr("无法新建笔记：") + err.Error())
 		return
