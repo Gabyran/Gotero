@@ -242,3 +242,8 @@ func (a *App) resolveURIPDFAttachment(groupID, key, annotKey string) (int64, err
 func isPDFAttachment(ct, path string) bool {
 	return strings.EqualFold(ct, "application/pdf") || strings.EqualFold(filepath.Ext(path), ".pdf")
 }
+
+func (a *App) onOpenURL(raw string) {}
+
+func (a *App) flushPendingURLs() {}
+

@@ -197,3 +197,30 @@ func TestSingleInstanceDeepLinkRouting(t *testing.T) {
 		t.Fatal("expected status error message on failed deep link")
 	}
 }
+
+func TestOnOpenURLLifecycle(t *testing.T) {
+	a, _ := rdTabsApp(t, 2)
+	id1 := itemID(t, a.st, "ITEM0001")
+	id2 := itemID(t, a.st, "ITEM0002")
+
+	a.onOpenURL("gotero://select/items/ITEM0001")
+	if a.sig().selID.Peek() != 0 {
+		t.Fatalf("selID before window ready = %d, want 0 (queued)", a.sig().selID.Peek())
+	}
+
+	a.flushPendingURLs()
+	if a.sig().selID.Peek() != id1 {
+		t.Fatalf("selID after flushPendingURLs = %d, want %d", a.sig().selID.Peek(), id1)
+	}
+
+	a.onOpenURL("zotero://select/items/ITEM0002")
+	if a.sig().selID.Peek() != id2 {
+		t.Fatalf("selID after warm onOpenURL = %d, want %d", a.sig().selID.Peek(), id2)
+	}
+
+	a.onOpenURL("gotero://select/items/MISSING99")
+	if a.sig().status.Peek() == "" {
+		t.Fatal("expected status error message on invalid onOpenURL")
+	}
+}
+
