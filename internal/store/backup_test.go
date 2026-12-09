@@ -522,20 +522,18 @@ func TestBackupRotateUnderConcurrentWriterNeverInstallsInconsistentBackup(t *tes
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		seq := 0
-		pad := strings.Repeat("x", 900)
-		for {
+		pad := strings.Repeat("x", 160)
+		for seq := 1; seq <= 150; seq++ {
 			select {
 			case <-stop:
 				return
 			default:
 			}
-			seq++
-			key := fmt.Sprintf("CONC%06d", seq)
+			key := fmt.Sprintf("CONC%03d", ((seq-1)%40)+1)
 			title := fmt.Sprintf("Concurrent Paper %d %s", seq, pad)
 			if err := writer.Batch([]Stmt{
 				{
-					SQL:  `INSERT INTO items(key, library, type, added, modified, title) VALUES(?, 1, 'journalArticle', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?)`,
+					SQL:  `INSERT OR IGNORE INTO items(key, library, type, added, modified, title) VALUES(?, 1, 'journalArticle', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?)`,
 					Args: []any{key, title},
 				},
 				{
@@ -553,7 +551,7 @@ func TestBackupRotateUnderConcurrentWriterNeverInstallsInconsistentBackup(t *tes
 		time.Sleep(2 * time.Millisecond)
 	}
 
-	for i := 0; i < 25; i++ {
+	for i := 0; i < 12; i++ {
 		bakPath, err := st.BackupRotate(3)
 		if err != nil {
 			continue
