@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -398,5 +399,122 @@ func TestAppEvictProtectsZoteroMigratedSyncState(t *testing.T) {
 	got, err := os.ReadFile(localPath)
 	if err != nil || !bytes.Equal(got, migratedBytes) {
 		t.Fatalf("migrated attachment bytes mismatch: err=%v got=%q", err, got)
+	}
+}
+
+func TestAppEvictFailClosedOnRemoteError(t *testing.T) {
+	dav := newTestMockDAVServer(t, "", "")
+	a := newWebDAVSyncTestApp(t, dav)
+	_ = a.st.SetPref(prefWebDAVEnabled, "true")
+	_ = a.st.SetPref(prefWebDAVURL, dav.rootURL())
+	_ = a.st.SetPref(prefWebDAVUsername, "")
+	a.webdavMarkFirstSyncDone(dav.rootURL())
+
+	parent, err := a.st.CreateItem("journalArticle", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdfBytes := []byte("%PDF-1.7\nfail-closed-offline-test")
+	src := filepath.Join(t.TempDir(), "offline-protected.pdf")
+	if err := os.WriteFile(src, pdfBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attID, err := a.st.AddAttachment(parent, src, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attKey, _ := a.st.ItemKey(attID)
+
+	a.webdavSyncNow()
+	webdavWaitIdle(t, a, nil)
+
+	a.ConfigureWebDAVSync(WebDAVSyncOptions{
+		MockURL: dav.rootURL(),
+		NewClient: func(rawURL, username, password string) *sync.WebDAVClient {
+			c := sync.NewWebDAVClient(rawURL, username, password)
+			c.MaxRetries = -1
+			return c
+		},
+		HTTPClient: &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				return nil, errors.New("network unreachable")
+			}),
+		},
+	})
+
+	repOffline, err := a.evictAttachmentCache(0)
+	if err != nil {
+		t.Fatalf("evictAttachmentCache offline: %v", err)
+	}
+	if repOffline.EvictedCount != 0 {
+		t.Fatalf("expected 0 evicted when remote unreachable, got %+v", repOffline)
+	}
+
+	ctx := context.Background()
+	stOffline, err := a.st.Stat(ctx, attKey)
+	if err != nil || !stOffline.Exists {
+		t.Fatalf("attachment %s must NOT be evicted when remote returns network error, exists=%v err=%v", attKey, stOffline.Exists, err)
+	}
+
+	lib := a.webdavEnsureUserLibrary()
+	confirmed, ok, err := sync.GetConfirmedRemoteFileHash(ctx, a.st, lib, normalizeWebDAVURL(dav.rootURL()), attKey)
+	if err != nil || !ok || confirmed == "" {
+		t.Fatalf("confirmed hash should be preserved on transient network error, ok=%v confirmed=%q err=%v", ok, confirmed, err)
+	}
+
+	a.ConfigureWebDAVSync(WebDAVSyncOptions{
+		MockURL:    dav.rootURL(),
+		HTTPClient: dav.srv.Client(),
+	})
+	repOnline, err := a.evictAttachmentCache(0)
+	if err != nil {
+		t.Fatalf("evictAttachmentCache online recovery: %v", err)
+	}
+	if repOnline.EvictedCount != 1 {
+		t.Fatalf("expected 1 evicted after network recovery, got %+v", repOnline)
+	}
+	stOnline, err := a.st.Stat(ctx, attKey)
+	if err != nil || stOnline.Exists {
+		t.Fatalf("expected attachment %s to be evicted after network recovery, exists=%v err=%v", attKey, stOnline.Exists, err)
+	}
+}
+
+func TestAppEvictFailClosedWhenWebDAVDisabled(t *testing.T) {
+	dav := newTestMockDAVServer(t, "", "")
+	a := newWebDAVSyncTestApp(t, dav)
+	_ = a.st.SetPref(prefWebDAVEnabled, "true")
+	_ = a.st.SetPref(prefWebDAVURL, dav.rootURL())
+	_ = a.st.SetPref(prefWebDAVUsername, "")
+	a.webdavMarkFirstSyncDone(dav.rootURL())
+
+	parent, err := a.st.CreateItem("book", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdfBytes := []byte("%PDF-1.7\nfail-closed-disabled-test")
+	src := filepath.Join(t.TempDir(), "disabled-protected.pdf")
+	if err := os.WriteFile(src, pdfBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attID, err := a.st.AddAttachment(parent, src, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attKey, _ := a.st.ItemKey(attID)
+
+	a.webdavSyncNow()
+	webdavWaitIdle(t, a, nil)
+
+	_ = a.st.SetPref(prefWebDAVEnabled, "false")
+	rep, err := a.evictAttachmentCache(0)
+	if err != nil {
+		t.Fatalf("evictAttachmentCache disabled: %v", err)
+	}
+	if rep.EvictedCount != 0 {
+		t.Fatalf("expected 0 evicted when WebDAV disabled, got %+v", rep)
+	}
+	st, err := a.st.Stat(context.Background(), attKey)
+	if err != nil || !st.Exists {
+		t.Fatalf("attachment %s must NOT be evicted when WebDAV is disabled, exists=%v err=%v", attKey, st.Exists, err)
 	}
 }
