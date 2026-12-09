@@ -262,3 +262,50 @@ func TestIndexConcurrentAccess(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestIndexSyncEmptyCSVPreservesCacheAndErrors(t *testing.T) {
+	var (
+		mu   sync.Mutex
+		body = "OriginalPaperDOI,RetractionNature,Reason,RetractionDate,Title,Journal\n" +
+			"10.1000/keep-1,Retraction,+Duplication,2024-04-01,Keep Me,Journal Keep\n"
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		respBody := body
+		mu.Unlock()
+		w.Header().Set("ETag", `"v1"`)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(respBody))
+	}))
+	defer srv.Close()
+
+	cachePath := filepath.Join(t.TempDir(), "retraction-cache.json")
+	ctx := context.Background()
+
+	idx := NewIndex()
+	if err := idx.Sync(ctx, srv.URL, cachePath); err != nil {
+		t.Fatalf("initial Sync failed: %v", err)
+	}
+	if _, ok := idx.Lookup("10.1000/keep-1"); !ok {
+		t.Fatal("expected initial record to be present")
+	}
+
+	mu.Lock()
+	body = "OriginalPaperDOI,RetractionNature,Reason,RetractionDate,Title,Journal\n"
+	mu.Unlock()
+
+	if err := idx.Sync(ctx, srv.URL, cachePath); err == nil {
+		t.Fatal("expected error when server returns HTTP 200 with zero records")
+	}
+	if _, ok := idx.Lookup("10.1000/keep-1"); !ok {
+		t.Fatal("expected in-memory index to preserve old records on zero-record response")
+	}
+
+	reloaded := NewIndex()
+	if err := reloaded.LoadCache(cachePath); err != nil {
+		t.Fatalf("LoadCache failed: %v", err)
+	}
+	if _, ok := reloaded.Lookup("10.1000/keep-1"); !ok {
+		t.Fatal("expected on-disk cache to preserve old records on zero-record response")
+	}
+}
