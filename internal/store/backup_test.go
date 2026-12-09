@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -465,4 +467,161 @@ func TestRestoreFromBackup(t *testing.T) {
 			t.Fatal("expected original SEED0001 to remain intact")
 		}
 	})
+}
+
+func assertIntegrityCheckOK(t *testing.T, dbPath string) {
+	t.Helper()
+	ro, err := OpenRO(dbPath)
+	if err != nil {
+		t.Fatalf("open backup %s: %v", dbPath, err)
+	}
+	defer ro.Close()
+	r, err := ro.Query(`PRAGMA integrity_check`)
+	if err != nil {
+		t.Fatalf("integrity_check %s: %v", dbPath, err)
+	}
+	var msgs []string
+	for r.Next() {
+		msgs = append(msgs, r.Str("integrity_check"))
+	}
+	if len(msgs) != 1 || msgs[0] != "ok" {
+		t.Fatalf("backup %s failed integrity_check: %v", dbPath, msgs)
+	}
+}
+
+func TestBackupRotateUnderConcurrentWriterNeverInstallsInconsistentBackup(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "gotero.db")
+	seedBackupTestDB(t, dbPath, 10)
+
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("open main store: %v", err)
+	}
+	defer st.Close()
+	if err := st.Exec(`PRAGMA journal_mode=WAL`); err != nil {
+		t.Fatalf("enable WAL on main store: %v", err)
+	}
+
+	if _, err := st.BackupRotate(3); err != nil {
+		t.Fatalf("initial BackupRotate: %v", err)
+	}
+
+	writer, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("open concurrent writer store: %v", err)
+	}
+	defer writer.Close()
+	if err := writer.Exec(`PRAGMA wal_autocheckpoint=4`); err != nil {
+		t.Fatalf("set wal_autocheckpoint: %v", err)
+	}
+
+	stop := make(chan struct{})
+	var writes atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		seq := 0
+		pad := strings.Repeat("x", 900)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			seq++
+			key := fmt.Sprintf("CONC%06d", seq)
+			title := fmt.Sprintf("Concurrent Paper %d %s", seq, pad)
+			if err := writer.Batch([]Stmt{
+				{
+					SQL:  `INSERT INTO items(key, library, type, added, modified, title) VALUES(?, 1, 'journalArticle', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?)`,
+					Args: []any{key, title},
+				},
+				{
+					SQL:  `UPDATE items SET title=? WHERE key=?`,
+					Args: []any{fmt.Sprintf("Updated %d %s", seq, pad), key},
+				},
+			}); err == nil {
+				writes.Add(1)
+			}
+		}
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for writes.Load() < 5 && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	for i := 0; i < 25; i++ {
+		bakPath, err := st.BackupRotate(3)
+		if err != nil {
+			continue
+		}
+		assertIntegrityCheckOK(t, bakPath)
+	}
+
+	close(stop)
+	wg.Wait()
+
+	if writes.Load() == 0 {
+		t.Fatal("expected concurrent writer to complete batches")
+	}
+
+	backups, err := ListBackups(dir)
+	if err != nil {
+		t.Fatalf("ListBackups: %v", err)
+	}
+	for _, b := range backups {
+		assertIntegrityCheckOK(t, b.Path)
+	}
+}
+
+func TestBackupSnapshotIsolatedFromSubsequentLiveWrites(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "gotero.db")
+	seedBackupTestDB(t, dbPath, 1)
+
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	bakPath, err := st.BackupRotate(3)
+	if err != nil {
+		t.Fatalf("BackupRotate: %v", err)
+	}
+
+	if err := st.Exec(`UPDATE items SET title='Mutated Title' WHERE key='SEED0001'`); err != nil {
+		t.Fatalf("update live db: %v", err)
+	}
+	if err := st.Exec(
+		`INSERT INTO items(key, library, type, added, modified, title) VALUES('LIVE0002', 1, 'journalArticle', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'After Backup')`,
+	); err != nil {
+		t.Fatalf("insert live db: %v", err)
+	}
+	if err := st.SetPref("backup.isolation.test", "after"); err != nil {
+		t.Fatalf("set pref live db: %v", err)
+	}
+
+	assertIntegrityCheckOK(t, bakPath)
+
+	ro, err := OpenRO(bakPath)
+	if err != nil {
+		t.Fatalf("open backup: %v", err)
+	}
+	defer ro.Close()
+
+	r, err := ro.Query(`SELECT key, title FROM items ORDER BY key`)
+	if err != nil {
+		t.Fatalf("query backup items: %v", err)
+	}
+	var got []string
+	for r.Next() {
+		got = append(got, r.Str("key")+":"+r.Str("title"))
+	}
+	if len(got) != 1 || got[0] != "SEED0001:Paper 1" {
+		t.Fatalf("backup items = %v, want [SEED0001:Paper 1]", got)
+	}
 }
