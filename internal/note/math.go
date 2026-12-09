@@ -190,7 +190,8 @@ func SplitMathTokens(text string) []MathToken {
 				break
 			}
 			if text[j] == '$' && !isMathEscaped(text, j) {
-				if j > pos+1 && !prevIsWhitespace(text, j) {
+				followedByDigit := j+1 < len(text) && text[j+1] >= '0' && text[j+1] <= '9'
+				if j > pos+1 && !prevIsWhitespace(text, j) && !followedByDigit {
 					out = appendPlainMathToken(out, text[i:pos])
 					out = append(out, MathToken{Text: text[pos+1 : j], Math: true})
 					i = j + 1
@@ -577,18 +578,33 @@ func wrapFracTerm(s string) string {
 	return "(" + s + ")"
 }
 
+func stripMathDelims(s string, block bool) (string, bool) {
+	t := strings.TrimSpace(s)
+	if block && len(t) >= 4 && strings.HasPrefix(t, "$$") && strings.HasSuffix(t, "$$") && !isMathEscaped(t, len(t)-2) {
+		if inner := strings.TrimSpace(t[2 : len(t)-2]); inner != "" {
+			return inner, true
+		}
+	}
+	if len(t) >= 2 && t[0] == '$' && t[len(t)-1] == '$' && !strings.HasPrefix(t, "$$") && !isMathEscaped(t, len(t)-1) {
+		if inner := strings.TrimSpace(t[1 : len(t)-1]); inner != "" {
+			return inner, true
+		}
+	}
+	return s, false
+}
+
 func formatMathHTML(latex string, block bool) string {
 	var b strings.Builder
 	if block {
-		b.WriteString(`<pre class="math">`)
+		b.WriteString(`<pre class="math">$$`)
 	} else {
-		b.WriteString(`<span class="math">`)
+		b.WriteString(`<span class="math">$`)
 	}
 	escText(&b, latex)
 	if block {
-		b.WriteString(`</pre>`)
+		b.WriteString(`$$</pre>`)
 	} else {
-		b.WriteString(`</span>`)
+		b.WriteString(`$</span>`)
 	}
 	return b.String()
 }
@@ -650,6 +666,28 @@ func writeMathNormalized(b *strings.Builder, n *xhtml.Node, inRaw bool) {
 			}
 		}
 	case xhtml.ElementNode:
+		if !inRaw && (n.DataAtom == atom.Span || n.DataAtom == atom.Pre) && hasClass(n, "math") {
+			block := n.DataAtom == atom.Pre
+			latex, _ := stripMathDelims(textOf(n), block)
+			b.WriteString("<" + n.Data)
+			for _, a := range n.Attr {
+				fmt.Fprintf(b, ` %s="%s"`, a.Key, escAttr(a.Val))
+			}
+			b.WriteString(">")
+			if block {
+				b.WriteString("$$")
+			} else {
+				b.WriteString("$")
+			}
+			escText(b, latex)
+			if block {
+				b.WriteString("$$")
+			} else {
+				b.WriteString("$")
+			}
+			b.WriteString("</" + n.Data + ">")
+			return
+		}
 		if !inRaw && n.DataAtom == atom.P && hasBlockMathDescendant(n) {
 			var openTag strings.Builder
 			openTag.WriteString("<p")

@@ -194,44 +194,36 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 				mono := platform.FontStack(runtime.GOOS, platform.FontMono)
 				atomCol := &e.atomColor
 				citeCol := &e.citeColor
+				mathSize := float32(13)
+				padX := float32(10)
+				bgAlpha := float32(0.09)
+				radius := float32(4)
 				if a.Block {
-					mathSize := float32(13.5)
+					mathSize = 13.5
+					padX = 24
+					bgAlpha = 0.07
+					radius = 6
 					at.Width = e.cardCitationWidth()
-					layout := ui.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(at.Width-24, 1))
+					layout := ui.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(at.Width-padX, 1))
 					at.Height = max(layout.Height+16, 32)
-					at.Draw = func(p *ui.Painter, r ui.Rect) {
-						bg := *atomCol
-						if !bg.IsSet() {
-							bg = s.Hex("#4b5563")
-						}
-						fg := *citeCol
-						if !fg.IsSet() {
-							fg = bg
-						}
-						p.Fill(r, bg.Alpha(0.07), 6)
-						p.Border(r, bg.Alpha(0.22), 1, 6)
-						l := p.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(r.W-24, 1))
-						p.Text(l, r.X+(r.W-l.Width)/2, r.Y+(r.H-l.Height)/2, fg)
-					}
 				} else {
-					mathSize := float32(13)
 					layout := ui.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), 0)
 					at.Width = max(layout.Width+12, 20)
 					at.Height = max(layout.Height+4, 18)
-					at.Draw = func(p *ui.Painter, r ui.Rect) {
-						bg := *atomCol
-						if !bg.IsSet() {
-							bg = s.Hex("#4b5563")
-						}
-						fg := *citeCol
-						if !fg.IsSet() {
-							fg = bg
-						}
-						p.Fill(r, bg.Alpha(0.09), 4)
-						p.Border(r, bg.Alpha(0.22), 1, 4)
-						l := p.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(r.W-10, 1))
-						p.Text(l, r.X+(r.W-l.Width)/2, r.Y+(r.H-l.Height)/2, fg)
+				}
+				at.Draw = func(p *ui.Painter, r ui.Rect) {
+					bg := *atomCol
+					if !bg.IsSet() {
+						bg = s.Hex("#4b5563")
 					}
+					fg := *citeCol
+					if !fg.IsSet() {
+						fg = bg
+					}
+					p.Fill(r, bg.Alpha(bgAlpha), radius)
+					p.Border(r, bg.Alpha(0.22), 1, radius)
+					l := p.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(r.W-padX, 1))
+					p.Text(l, r.X+(r.W-l.Width)/2, r.Y+(r.H-l.Height)/2, fg)
 				}
 			case note.AtomImage:
 				if at.Image == nil && st != nil && a.Key != "" {

@@ -231,6 +231,9 @@ func (p *htmlParser) walk(n *xhtml.Node, a richtext.Attributes) {
 	}
 
 	if at := atomOf(n); at != nil {
+		if at.Kind == AtomMath && renderRaw(n) != at.HTML {
+			p.note.hasDelimMath = true
+		}
 		if at.Kind == AtomMath && at.Block && !p.inCell {
 			p.addBlockMathAtom(at)
 			return

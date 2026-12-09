@@ -120,9 +120,11 @@ func atomOf(n *xhtml.Node) *Atom {
 		a.Width, a.Height = citationTextSize(a.Label)
 		return a
 	case n.DataAtom == atom.Span && hasClass(n, "math"):
-		return newMathAtom(textOf(n), false, renderRaw(n))
+		latex, _ := stripMathDelims(textOf(n), false)
+		return newMathAtom(latex, false, formatMathHTML(latex, false))
 	case n.DataAtom == atom.Pre && hasClass(n, "math"):
-		return newMathAtom(textOf(n), true, renderRaw(n))
+		latex, _ := stripMathDelims(textOf(n), true)
+		return newMathAtom(latex, true, formatMathHTML(latex, true))
 	}
 	return nil
 }
