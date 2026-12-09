@@ -214,6 +214,10 @@ func (a *App) applyRecordedKey(cmd, letter string, rs *keyRecordState) {
 			return
 		}
 	}
+	if other, ok := readerKeyConflictFor(a.allShortcutBindingsWithCandidate(cmd, "Cmd+Shift+"+letter), cmd); ok {
+		rs.conflict.Set(keyConflict{cmd: cmd, key: letter, other: other})
+		return
+	}
 	a.setKeyPref(cmd, letter)
 	rs.stop()
 }
@@ -222,6 +226,7 @@ func (a *App) resetKeyShortcuts(rs *keyRecordState) {
 	for _, kb := range zoteroKeyBindings {
 		a.setKeyPref(kb.cmd, kb.def)
 	}
+	a.resetReaderKeyShortcuts()
 	rs.ignoreNextText = ""
 	rs.stop()
 }
@@ -316,6 +321,9 @@ func (a *App) settingsKeyControl(kb keyBinding, rs *keyRecordState) {
 			if _, ok := a.keyConflictFor(activeKeyBindings(), a.activeKeyLetters(), kb.cmd); ok {
 				return s.Palette.Warning
 			}
+			if _, ok := readerKeyConflictFor(a.allShortcutBindings(), kb.cmd); ok {
+				return s.Palette.Warning
+			}
 			return s.Palette.Border
 		}
 		ui.ButtonBase().
@@ -340,7 +348,12 @@ func (a *App) settingsKeys() {
 	rs := a.keyRecState()
 	active := activeKeyBindings()
 
-	a.settingsHead(tr("快捷键"), tr("点右边的按键，再按一个字母就换好了。"))
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			a.settingsHead(tr("快捷键"), tr("点右边的按键，再按一个字母就换好了。"))
+		})
+		ui.Button(tr("恢复默认")).OnClick(func() { a.resetKeyShortcuts(rs) })
+	})
 	a.settingsCard(func() {
 		for i, kb := range active {
 			if i > 0 {
@@ -353,6 +366,9 @@ func (a *App) settingsKeys() {
 					return trf("刚按的 %s 已经给「%s」用了，换一个字母", cf.key, tr(cf.other))
 				}
 				if other, ok := a.keyConflictFor(active, letters, kb.cmd); ok {
+					return trf("与「%s」冲突", tr(other))
+				}
+				if other, ok := readerKeyConflictFor(a.allShortcutBindings(), kb.cmd); ok {
 					return trf("与「%s」冲突", tr(other))
 				}
 				return ""
@@ -368,7 +384,5 @@ func (a *App) settingsKeys() {
 			})
 		}
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
-		ui.Button(tr("恢复默认")).OnClick(func() { a.resetKeyShortcuts(rs) })
-	})
+	a.settingsReaderKeys(rs)
 }
