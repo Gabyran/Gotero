@@ -224,18 +224,22 @@ func (e *noteEditor) saveExternal(st *store.Store, hub *noteHub) error {
 }
 
 func (e *noteEditor) saveQuietExternal(st *store.Store, hub *noteHub) error {
-	e.dirty = false
 	if e.note.ReadOnly || e.viewOnly {
+		e.dirty = false
 		return nil
 	}
 	html := e.note.HTML(ui.Untrack(e.doc.Text))
 	if html == e.saved {
+		e.dirty = false
 		return nil
 	}
 	savedHTML, _, err := st.SaveNoteWithExternalImages(e.id, html)
 	if err != nil {
-		e.failed = err.Error()
-		return err
+		if fallbackErr := st.SaveNote(e.id, html); fallbackErr != nil {
+			e.failed = fallbackErr.Error()
+			return fallbackErr
+		}
+		savedHTML = html
 	}
 	if savedHTML != html {
 		e.note = note.Parse(savedHTML)
@@ -243,6 +247,7 @@ func (e *noteEditor) saveQuietExternal(st *store.Store, hub *noteHub) error {
 		e.doc.SetText(e.note.Text)
 		e.seen = ui.Untrack(e.doc.Version)
 	}
+	e.dirty = false
 	e.saved, e.failed = savedHTML, ""
 	e.modified = time.Now().UTC().Format("2006-01-02 15:04:05")
 	hub.saved(e.id, savedHTML, e)

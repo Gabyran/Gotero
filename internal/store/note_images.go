@@ -141,7 +141,7 @@ func (s *Store) SaveNoteWithExternalImages(noteItemID int64, html string) (strin
 			"itemType":     "attachment",
 			"parentItem":   noteKey,
 			"title":        filename,
-			"linkMode":     "imported_file",
+			"linkMode":     "embedded_image",
 			"contentType":  strings.ToLower(strings.TrimSpace(mimeType)),
 			"filename":     filename,
 			"md5":          hex.EncodeToString(sum[:]),
@@ -219,7 +219,7 @@ func (s *Store) PruneUnusedNoteImages(noteItemID int64, currentHTML string) (int
 	}
 
 	used := referencedNoteAttachmentKeys(currentHTML)
-	r, err := s.Query(`SELECT i.id, i.key, a.content_type, a.path
+	r, err := s.Query(`SELECT i.id, i.key, a.content_type, a.path, a.link_mode
 		FROM attachments a JOIN items i ON i.id=a.item
 		WHERE a.parent=? AND i.type='attachment' AND i.deleted=0`, noteItemID)
 	if err != nil {
@@ -230,7 +230,8 @@ func (s *Store) PruneUnusedNoteImages(noteItemID int64, currentHTML string) (int
 	for r.Next() {
 		ct := strings.ToLower(r.Str("content_type"))
 		path := r.Str("path")
-		if !strings.HasPrefix(ct, "image/") && !strings.HasPrefix(path, "storage:image.") {
+		lm := strings.ToLower(strings.TrimSpace(r.Str("link_mode")))
+		if lm != "embedded_image" && lm != "4" && !strings.HasPrefix(ct, "image/") && !strings.HasPrefix(path, "storage:image.") {
 			continue
 		}
 		k := r.Str("key")
