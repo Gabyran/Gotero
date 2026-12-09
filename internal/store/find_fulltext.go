@@ -72,6 +72,8 @@ func (s *Store) indexFulltext(ids []int64) error {
 			sqlite.Statement{SQL: `INSERT INTO fulltext_words(rowid, uni, bi) VALUES(?,?,?)`, Args: []any{id, uni, bi}},
 			sqlite.Statement{SQL: `INSERT INTO fulltext_words_state(item, sig) VALUES(?,?)`, Args: []any{id, r.Int("total_chars")}})
 	}
+	s.opMu.RLock()
+	defer s.opMu.RUnlock()
 	_, err := s.db.Transaction(s.ctx, stmts)
 	return err
 }

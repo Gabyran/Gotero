@@ -84,11 +84,36 @@ func verifyBackupFile(path string) error {
 		return fmt.Errorf("open backup %s: %w", path, err)
 	}
 	defer db.Close()
-	if err := quickCheckDB(ctx, db); err != nil {
+	if err := integrityCheckDB(ctx, db); err != nil {
 		return err
 	}
 	if _, err := db.Query(ctx, `SELECT count(*) FROM sqlite_master`); err != nil {
 		return fmt.Errorf("read backup schema %s: %w", path, err)
+	}
+	return nil
+}
+
+func integrityCheckDB(ctx context.Context, db *sqlite.DB) error {
+	r, err := db.Query(ctx, `PRAGMA integrity_check`)
+	if err != nil {
+		return fmt.Errorf("integrity_check: %w", err)
+	}
+	if len(r.Values) == 0 {
+		return errors.New("integrity_check: empty result")
+	}
+	var problems []string
+	for _, row := range r.Values {
+		if len(row) == 0 {
+			problems = append(problems, "empty row")
+			continue
+		}
+		msg := strings.TrimSpace(toString(row[0]))
+		if !strings.EqualFold(msg, "ok") {
+			problems = append(problems, msg)
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("integrity_check failed: %s", strings.Join(problems, "; "))
 	}
 	return nil
 }
@@ -154,29 +179,124 @@ func (s *Store) backupRotateLocked(keep int) (string, error) {
 	return latest, nil
 }
 
+const snapshotMaxAttempts = 3
+
+type dbFileStamp struct {
+	exists  bool
+	size    int64
+	modTime time.Time
+}
+
+type dbSnapshotStamps struct {
+	db      dbFileStamp
+	wal     dbFileStamp
+	journal dbFileStamp
+}
+
+func readDBFileStamp(path string) (dbFileStamp, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return dbFileStamp{}, nil
+		}
+		return dbFileStamp{}, err
+	}
+	return dbFileStamp{
+		exists:  true,
+		size:    info.Size(),
+		modTime: info.ModTime(),
+	}, nil
+}
+
+func readSnapshotStamps(dbPath string) (dbSnapshotStamps, error) {
+	dbStamp, err := readDBFileStamp(dbPath)
+	if err != nil {
+		return dbSnapshotStamps{}, err
+	}
+	walStamp, err := readDBFileStamp(dbPath + "-wal")
+	if err != nil {
+		return dbSnapshotStamps{}, err
+	}
+	journalStamp, err := readDBFileStamp(dbPath + "-journal")
+	if err != nil {
+		return dbSnapshotStamps{}, err
+	}
+	return dbSnapshotStamps{db: dbStamp, wal: walStamp, journal: journalStamp}, nil
+}
+
+func (a dbFileStamp) equal(b dbFileStamp) bool {
+	return a.exists == b.exists && a.size == b.size && a.modTime.Equal(b.modTime)
+}
+
+func (a dbSnapshotStamps) equal(b dbSnapshotStamps) bool {
+	return a.db.equal(b.db) && a.wal.equal(b.wal) && a.journal.equal(b.journal)
+}
+
+func removeSnapshotFiles(dst string) {
+	_ = os.Remove(dst)
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		_ = os.Remove(dst + suffix)
+	}
+}
+
 func (s *Store) snapshotToFile(dst string) error {
 	ctx := s.ctx
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	var lastErr error
+	for attempt := 0; attempt < snapshotMaxAttempts; attempt++ {
+		if attempt > 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
+		removeSnapshotFiles(dst)
+		err := s.snapshotAttempt(ctx, dst)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		removeSnapshotFiles(dst)
+	}
+	return lastErr
+}
 
+func (s *Store) snapshotAttempt(ctx context.Context, dst string) error {
 	s.opMu.Lock()
 	_, _ = s.db.Query(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
-	copyErr := copyBackupFile(s.path, dst)
-	if copyErr == nil {
-		for _, suffix := range []string{"-wal", "-journal"} {
-			srcSide := s.path + suffix
-			if _, err := os.Stat(srcSide); err == nil {
-				if err := copyBackupFile(srcSide, dst+suffix); err != nil && !os.IsNotExist(err) {
-					copyErr = err
-					break
+	before, stampErr := readSnapshotStamps(s.path)
+	var copyErr error
+	if stampErr == nil {
+		copyErr = copyBackupFile(s.path, dst)
+		if copyErr == nil {
+			for _, suffix := range []string{"-wal", "-journal"} {
+				srcSide := s.path + suffix
+				if _, err := os.Stat(srcSide); err == nil {
+					if err := copyBackupFile(srcSide, dst+suffix); err != nil && !os.IsNotExist(err) {
+						copyErr = err
+						break
+					}
 				}
 			}
 		}
 	}
+	var after dbSnapshotStamps
+	var afterErr error
+	if stampErr == nil && copyErr == nil {
+		after, afterErr = readSnapshotStamps(s.path)
+	}
 	s.opMu.Unlock()
+
+	if stampErr != nil {
+		return fmt.Errorf("snapshot stat before: %w", stampErr)
+	}
 	if copyErr != nil {
 		return fmt.Errorf("snapshot copy: %w", copyErr)
+	}
+	if afterErr != nil {
+		return fmt.Errorf("snapshot stat after: %w", afterErr)
+	}
+	if !before.equal(after) {
+		return errors.New("snapshot source modified during copy")
 	}
 
 	tmpDB, err := sqlite.Open(ctx, dst, sqlite.OpenOptions{BusyTimeout: 5_000_000_000})
@@ -188,9 +308,9 @@ func (s *Store) snapshotToFile(dst string) error {
 		_ = tmpDB.Close()
 		return fmt.Errorf("snapshot vacuum: %w", err)
 	}
-	if err := quickCheckDB(ctx, tmpDB); err != nil {
+	if err := integrityCheckDB(ctx, tmpDB); err != nil {
 		_ = tmpDB.Close()
-		return fmt.Errorf("snapshot quick_check: %w", err)
+		return fmt.Errorf("snapshot integrity_check: %w", err)
 	}
 	if err := tmpDB.Close(); err != nil {
 		return fmt.Errorf("snapshot close: %w", err)
