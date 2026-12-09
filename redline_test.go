@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -172,4 +175,147 @@ func f() { mygo.NewWindow(mygo.WindowOptions{Title: "设置", Width: 600}) }
 	if hits := redlineScan(fset, f); len(hits) != 0 {
 		t.Errorf("false positives: %v", hits)
 	}
+}
+
+var mdLinkRe = regexp.MustCompile(`\[[^\]]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)`)
+
+func TestNoADRorPRDDocsSystem(t *testing.T) {
+	retired := []string{
+		"docs/adr",
+		"docs/prd",
+		"docs/README.md",
+		"internal/doccheck",
+	}
+	for _, p := range retired {
+		_, err := os.Stat(filepath.FromSlash(p))
+		if err == nil {
+			t.Errorf("%s 仍存在：文档系统已退役，请以测试与 PR 记录行为", p)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("stat %s: %v", p, err)
+		}
+	}
+}
+
+func TestAgentsMDConcise(t *testing.T) {
+	raw, err := os.ReadFile("AGENTS.md")
+	if err != nil {
+		t.Fatalf("读取 AGENTS.md 失败: %v", err)
+	}
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	lines := strings.Count(text, "\n")
+	if len(text) > 0 && !strings.HasSuffix(text, "\n") {
+		lines++
+	}
+	if lines == 0 || lines > 60 {
+		t.Errorf("AGENTS.md 行数为 %d，须保持 <= 60 行", lines)
+	}
+	for _, banned := range []string{"docs/adr", "docs/prd", "doccheck"} {
+		if strings.Contains(text, banned) {
+			t.Errorf("AGENTS.md 不得包含已退役文档系统字样 %q", banned)
+		}
+	}
+}
+
+func TestNoCodeCommentsPolicyStated(t *testing.T) {
+	targets := []string{
+		"AGENTS.md",
+		".github/PULL_REQUEST_TEMPLATE.md",
+	}
+	for _, path := range targets {
+		raw, err := os.ReadFile(filepath.FromSlash(path))
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", path, err)
+		}
+		text := string(raw)
+		for _, required := range []string{"禁止编写代码注释", "//go:"} {
+			if !strings.Contains(text, required) {
+				t.Errorf("%s 缺少零代码注释铁律声明 %q", path, required)
+			}
+		}
+	}
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "redline_test.go", nil, parser.ParseComments)
+	if err != nil {
+		t.Fatalf("解析 redline_test.go 失败: %v", err)
+	}
+	for _, cg := range f.Comments {
+		for _, c := range cg.List {
+			if !strings.HasPrefix(c.Text, "//go:") {
+				t.Errorf("redline_test.go 不得包含非指令代码注释: %s (%s)", fset.Position(c.Pos()), c.Text)
+			}
+		}
+	}
+}
+
+func TestRepoMarkdownPathRefsExist(t *testing.T) {
+	files := []string{
+		"AGENTS.md",
+		"README.md",
+		"README.en.md",
+		"CONTRIBUTING.md",
+	}
+	retiredPrefixes := []string{"docs/adr/", "docs/prd/"}
+	for _, mdFile := range files {
+		raw, err := os.ReadFile(mdFile)
+		if err != nil {
+			t.Errorf("读取 %s 失败: %v", mdFile, err)
+			continue
+		}
+		for _, target := range extractMarkdownLocalTargets(string(raw)) {
+			resolved := filepath.Join(filepath.Dir(mdFile), filepath.FromSlash(target))
+			slashPath := filepath.ToSlash(resolved)
+			if slashPath == "docs/README.md" || slashPath == "docs/adr" || slashPath == "docs/prd" {
+				t.Errorf("%s 仍链接到已退役文档路径 %q", mdFile, target)
+				continue
+			}
+			retiredHit := false
+			for _, prefix := range retiredPrefixes {
+				if strings.HasPrefix(slashPath, prefix) {
+					t.Errorf("%s 仍链接到已退役文档路径 %q", mdFile, target)
+					retiredHit = true
+					break
+				}
+			}
+			if retiredHit {
+				continue
+			}
+			if _, err := os.Stat(resolved); err != nil {
+				t.Errorf("%s 存在失效本地路径链接 %q（解析为 %s）: %v", mdFile, target, resolved, err)
+			}
+		}
+	}
+}
+
+func extractMarkdownLocalTargets(markdown string) []string {
+	var out []string
+	inFence := false
+	for _, line := range strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		for _, m := range mdLinkRe.FindAllStringSubmatch(line, -1) {
+			target := strings.TrimSpace(m[1])
+			target = strings.TrimSuffix(strings.TrimPrefix(target, "<"), ">")
+			if target == "" ||
+				strings.HasPrefix(target, "http://") ||
+				strings.HasPrefix(target, "https://") ||
+				strings.HasPrefix(target, "mailto:") ||
+				strings.HasPrefix(target, "#") {
+				continue
+			}
+			if i := strings.IndexAny(target, "#?"); i >= 0 {
+				target = target[:i]
+			}
+			if target == "" {
+				continue
+			}
+			out = append(out, target)
+		}
+	}
+	return out
 }

@@ -107,4 +107,4 @@ Gotero 本体依据 **GNU Affero General Public License v3.0（AGPL-3.0）** 发
 3. **浏览器扩展静态打包规则的许可延续**：
    - 扩展 `dist/*/translators/` 中的规则文件由 `web/translate/translators.zip` 静态提取编译而来，其原有的 AGPL-3.0 / GPL / MIT 文件头注释在静态生成与打包过程中应保持可追溯，扩展整体继续以 `AGPL-3.0-or-later` 分发。
 4. **独立公开分发与仓库可见性**：
-   - 若依据 [ADR-0004](docs/adr/0004-release-packaging-signing-and-updater.md) 暂时以私有主仓形式面向有限内测用户分发测试包，应注意一旦向公众广泛分发 AGPL-3.0 二进制产物，需同步开放对应版本源码仓库或提供源码下载包以满足 AGPL-3.0 条款。
+   - 若暂时以私有主仓形式面向有限内测用户分发测试包（发版与门禁约定见 [`AGENTS.md`](AGENTS.md) 与 [`docs/release-checklist.md`](docs/release-checklist.md)），应注意一旦向公众广泛分发 AGPL-3.0 二进制产物，需同步开放对应版本源码仓库或提供源码下载包以满足 AGPL-3.0 条款。

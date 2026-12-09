@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   # Fast metadata + browser extension packaging (~12s, Node only) so the 4
-  # platform builds start immediately without waiting for Go vet / doccheck.
+  # platform builds start immediately without waiting for Redline / Go vet.
   prepare:
     name: Prepare Metadata & Browser Extensions
     runs-on: ubuntu-latest
@@ -126,7 +126,7 @@ jobs:
 
   # Runs in parallel with prepare + build-release; publish requires gate green.
   gate:
-    name: Doccheck, Redline & Go Vet
+    name: Redline, TDD Guardrails & Go Vet
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -136,10 +136,7 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: ADR & PRD doccheck
-        run: go test -count=1 ./internal/doccheck
-
-      - name: Redline scan (no WebView / hidden window)
+      - name: Redline & TDD guardrails
         run: go test -count=1 .
 
       - name: Go vet (exclude third_party)

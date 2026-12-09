@@ -53,7 +53,7 @@ test("selectScopesFromFiles maps capture / sync / reader / command accurately", 
   );
 
   assert.deepEqual(
-    selectScopesFromFiles(["docs/README.md", "internal/store/items.go"]),
+    selectScopesFromFiles(["README.md", "internal/store/items.go"]),
     []
   );
 
@@ -65,7 +65,7 @@ test("selectScopesFromFiles maps capture / sync / reader / command accurately", 
 
 test("director composes bilingual, datadir, and settingsPanes storyboards without i18n false short-circuit", () => {
   const docsPlan = composeStoryboard({
-    files: ["docs/README.md", "internal/store/items.go"],
+    files: ["README.md", "internal/store/items.go"],
   });
   assert.equal(docsPlan.ui_change, false);
   assert.equal(docsPlan.scenes.length, 0);
@@ -330,7 +330,7 @@ test("without a director the plan only locates the changed screens and says why"
     "修了下划线"
   );
 
-  const none = composeLocatePlan({ files: ["docs/adr/0001.md"] });
+  const none = composeLocatePlan({ files: ["README.md"] });
   assert.equal(none.ui_change, false);
 
   const saved = {};

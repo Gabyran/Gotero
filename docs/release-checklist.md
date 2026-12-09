@@ -11,7 +11,7 @@
 
 ## 1. CI、构建与签名公证基线
 
-- [ ] **PR Gate 全绿**：`master` 最新提交的 `.github/workflows/pr-gate.yml`（`doccheck`、`redline_test`、`go vet`、`extension npm test`）全部通过。
+- [ ] **PR Gate 全绿**：`master` 最新提交的 `.github/workflows/pr-gate.yml`（`redline_test` 仓库守卫、`go vet`、`extension npm test`）全部通过。
 - [ ] **UI 录屏预览核验**：最近一次 UI 改动 PR 的 `.github/workflows/ui-preview.yml` 成功产出 `.mp4` 录屏与关键帧截图，画面无布局错位、乱码或方块字。
 - [ ] **Nightly 三平台全绿**：`.github/workflows/nightly.yml` 在 `macos-latest`、`windows-latest`、`ubuntu-latest` 三平台全量单测全绿，且产出对应安装包与 `SHA256SUMS`。
 - [ ] **Release 产物校验**（Tag 流水线合入后）：校验发布包版本号与 `mygo.json` 一致，校验 `SHA256SUMS` 与离线下载包哈希匹配。

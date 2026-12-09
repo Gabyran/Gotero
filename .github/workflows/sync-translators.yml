@@ -64,7 +64,7 @@ jobs:
       - name: Go bundle & connector tests
         if: steps.diff.outputs.changed == 'true'
         run: |
-          go test -count=1 ./web ./internal/doccheck ./internal/connector ./internal/extbundle
+          go test -count=1 ./web ./internal/connector ./internal/extbundle
           go list ./... | grep -v third_party | xargs go vet
 
       - name: Open or update pull request

@@ -75,7 +75,7 @@ It ships with full **Simplified Chinese and English** UI switching (auto-detecte
 
 ## Zotero Plugin Parity
 
-Gotero handles high-frequency research workflows natively in Go (all toggleable under **Settings → Plugins**) and runs long-tail logic plugins via its embedded `goja` `.xpi` runtime (see [ADR-0003](docs/adr/0003-zotero-plugin-dual-track-strategy.md)):
+Gotero handles high-frequency research workflows natively in Go (all toggleable under **Settings → Plugins**) and runs long-tail logic plugins via its embedded `goja` `.xpi` runtime (see [`AGENTS.md`](AGENTS.md)):
 
 | Zotero plugin | In Gotero | Notes |
 | :--- | :--- | :--- |
@@ -144,17 +144,14 @@ Questions, bug reports, and feature requests are welcome via [GitHub Issues](htt
 Before opening a pull request, run the verification gates:
 
 ```sh
-# 1. Docs & Swarm path guardrails
-go test -count=1 ./internal/doccheck
-
-# 2. Zero-WebView architecture redline check
+# 1. Zero-WebView architecture redline & repo TDD guardrails
 go test -count=1 .
 
-# 3. Vet & core test suites (excluding third_party/)
+# 2. Vet & core test suites (excluding third_party/)
 go list ./... | grep -v third_party | xargs go vet
 go test -count=1 ./internal/app ./internal/xpi ./internal/store ./internal/pdf2zh/...
 
-# 4. Browser extension tests & bundle (outputs to extension/dist/)
+# 3. Browser extension tests & bundle (outputs to extension/dist/)
 cd extension && npm test
 ```
 
@@ -168,7 +165,7 @@ Issues and pull requests are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTI
 
 ## Documentation & License
 
-- [Documentation Hub (ADRs & PRDs)](docs/README.md)
+- [Architecture Redline & TDD Guardrails (`redline_test.go`)](redline_test.go)
 - [Contributing Guide](CONTRIBUTING.md)
 - [Collaboration & Guardrails (`AGENTS.md`)](AGENTS.md)
 - [Changelog](CHANGELOG.md)
