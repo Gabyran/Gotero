@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"path/filepath"
 	"testing"
@@ -158,5 +159,69 @@ func TestAltHighlightsAllBelongingCollectionsAndClearsOnRelease(t *testing.T) {
 	tt.SetFocused(false)
 	if diff := countChangedPixelsInRect(baseImg, tt.Image(), rectEnsa, 1240, 780); diff != 0 {
 		t.Fatalf("expected highlight to clear when window loses focus, diff=%d", diff)
+	}
+}
+
+func TestSetCollectionHighlightMethodAndCodeAltEvents(t *testing.T) {
+	a, tt, colls, _ := newCollHighlightFixture(t)
+	if err := tt.Click("Antología múltiple"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	rectPoes, ok := tt.Find("Poesía")
+	if !ok {
+		t.Fatalf("missing Poesía")
+	}
+	rectNovl, ok := tt.Find("Novela")
+	if !ok {
+		t.Fatalf("missing Novela")
+	}
+	rectEnsa, ok := tt.Find("Ensayo")
+	if !ok {
+		t.Fatalf("missing Ensayo")
+	}
+	baseImg := tt.Image()
+
+	a.setCollectionHighlight(true)
+	tt.Frame()
+	keys := a.collHighlightKeys()
+	wantPoes := fmt.Sprintf("coll:%d", colls["COLLPOES"])
+	wantNovl := fmt.Sprintf("coll:%d", colls["COLLNOVL"])
+	wantEnsa := fmt.Sprintf("coll:%d", colls["COLLENSA"])
+	if len(keys) != 2 || !keys[wantPoes] || !keys[wantNovl] || keys[wantEnsa] {
+		t.Fatalf("unexpected highlight keys: %v", keys)
+	}
+	if diff := countChangedPixelsInRect(baseImg, tt.Image(), rectPoes, 1240, 780); diff == 0 {
+		t.Fatalf("expected Poesía highlight via setCollectionHighlight(true)")
+	}
+	if diff := countChangedPixelsInRect(baseImg, tt.Image(), rectNovl, 1240, 780); diff == 0 {
+		t.Fatalf("expected Novela highlight via setCollectionHighlight(true)")
+	}
+
+	a.setCollectionHighlight(false)
+	tt.Frame()
+	if keys := a.collHighlightKeys(); len(keys) != 0 {
+		t.Fatalf("expected empty highlight keys after setCollectionHighlight(false), got %v", keys)
+	}
+	if diff := countChangedPixelsInRect(baseImg, tt.Image(), rectPoes, 1240, 780); diff != 0 {
+		t.Fatalf("expected Poesía restored after setCollectionHighlight(false), diff=%d", diff)
+	}
+
+	tt.CodeDown(ui.Alt, ui.CodeAltLeft)
+	tt.Frame()
+	if keys := a.collHighlightKeys(); !keys[wantPoes] || !keys[wantNovl] {
+		t.Fatalf("expected highlight keys on CodeDown(Alt), got %v", keys)
+	}
+	if diff := countChangedPixelsInRect(baseImg, tt.Image(), rectPoes, 1240, 780); diff == 0 {
+		t.Fatalf("expected Poesía highlight on CodeDown(Alt)")
+	}
+	tt.CodeUp(0, ui.CodeAltLeft)
+	tt.Frame()
+	if keys := a.collHighlightKeys(); len(keys) != 0 {
+		t.Fatalf("expected empty highlight keys after CodeUp(Alt), got %v", keys)
+	}
+	if diff := countChangedPixelsInRect(baseImg, tt.Image(), rectEnsa, 1240, 780); diff != 0 {
+		t.Fatalf("expected Ensayo unchanged after CodeUp(Alt), diff=%d", diff)
 	}
 }
