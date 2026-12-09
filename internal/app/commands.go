@@ -31,6 +31,7 @@ func (a *App) commands() []command {
 		{ID: "plugins", Title: tr("插件…"), Run: a.openPlugins},
 		{ID: "reload", Title: tr("重新加载插件"), Run: func() { a.plugins.Reload() }},
 		{ID: "preview", Title: tr("切换右侧预览面板"), Run: a.previewToggle},
+		{ID: "batch-edit", Title: batchEditText("批量编辑字段…", "Batch Edit Fields…"), Run: func() { a.openBatchEdit(a.wp2bRegularIDs(a.wp2bTopIDs(a.wp2bChosenIDs()))) }},
 	}
 	if a.graphOn() {
 		cmds = append(cmds, command{ID: "graph", Title: tr("查看关系图谱"), Run: func() { a.openGraph(a.detailID()) }})
