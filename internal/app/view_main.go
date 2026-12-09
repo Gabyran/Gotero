@@ -78,7 +78,7 @@ func (a *App) mainBody() {
 			a.graphView()
 			return
 		}
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Stretch)).ObserveInput(a.observeCollectionHighlightInput).Children(func() {
 			content := func() {
 				if a.layout.item {
 					if a.layout.stacked {
@@ -100,6 +100,7 @@ func (a *App) mainBody() {
 			content()
 		})
 	})
+	a.bindCollectionHighlight()
 	a.trackSplitPrefs()
 	a.statusbar()
 	a.libDialogs()
@@ -171,9 +172,10 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 		lv.navRev.Get()
 		return a.navInfo(k)
 	}
+	highlighted := a.collHighlighted(k)
 	tint := func(rest s.Color) func() s.Color {
 		return func() s.Color {
-			if r.Selected() {
+			if r.Selected() || highlighted() {
 				return s.Palette.Accent
 			}
 			return rest
@@ -184,14 +186,29 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 		text = s.Palette.TextMuted
 	}
 	icon, _, _ := a.navInfo(k)
-	ui.Row().Style(s.Height(28), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(0, 8, 0, padL), s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(
+		s.Height(28), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(0, 8, 0, padL), s.Gap(8), s.Align(s.Center),
+		s.Radius(6), s.BorderWidth(1),
+		s.BorderColor(func() s.Color {
+			if highlighted() {
+				return s.Palette.Accent.Alpha(0.6)
+			}
+			return s.Transparent
+		}),
+		s.Background(func() s.Color {
+			if highlighted() {
+				return s.Palette.Accent.Alpha(0.18)
+			}
+			return s.Transparent
+		}),
+	).Children(func() {
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(15), s.TextColor(tint(s.Palette.TextMuted)), s.NoShrink(true))
 		box := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
 				_, name, _ := info()
 				return name
 			}).Style(s.FontSize(13), s.TextColor(tint(text)), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.FontWeight(func() s.Weight {
-				if r.Selected() {
+				if r.Selected() || highlighted() {
 					return 600
 				}
 				return 400
@@ -632,7 +649,7 @@ func (a *App) table() {
 					lv.table = nil
 				}
 			})
-			a.colorKeys(tbl.Element)
+			a.bindColorTagShortcuts(tbl.Element)
 			a.libTable(tbl.Element)
 		})
 		a.tableEmptyState()
