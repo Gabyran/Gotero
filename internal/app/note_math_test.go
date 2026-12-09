@@ -77,8 +77,8 @@ func TestDressNoteAtomsMathAndNativeRender(t *testing.T) {
 	}
 	saved := storedNote(t, a, id)
 	for _, want := range []string{
-		`<span class="math">E = mc^2</span>`,
-		`<pre class="math">\sum_{i=1}^n x_i</pre>`,
+		`<span class="math">$E = mc^2$</span>`,
+		`<pre class="math">$$\sum_{i=1}^n x_i$$</pre>`,
 		`$5 and $10`,
 	} {
 		if !strings.Contains(saved, want) {

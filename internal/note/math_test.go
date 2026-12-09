@@ -137,6 +137,13 @@ func TestSplitMathTokens(t *testing.T) {
 			},
 		},
 		{
+			name: "currency ranges not misparsed as math",
+			text: "Range $5-$10, From $5/$10, Tiers $5,$10, US$5–$10",
+			want: []MathToken{
+				{Text: "Range $5-$10, From $5/$10, Tiers $5,$10, US$5–$10", Math: false, Block: false},
+			},
+		},
+		{
 			name: "whitespace beside inline delimiters ignored",
 			text: "$ x$ and $x $ and $ x $",
 			want: []MathToken{
@@ -182,8 +189,8 @@ func collectMathAtoms(n *Note) []*Atom {
 }
 
 func TestParseAndRoundTripHTMLMathTags(t *testing.T) {
-	in := `<div data-schema-version="9"><p>Formula <span class="math">E = mc^2</span> and <span class="math">a &lt; b</span></p>` + "\n" +
-		`<pre class="math">\sum_{i=1}^n x_i</pre>` + "\n</div>"
+	in := `<div data-schema-version="9"><p>Formula <span class="math">$E = mc^2$</span> and <span class="math">$a &lt; b$</span></p>` + "\n" +
+		`<pre class="math">$$\sum_{i=1}^n x_i$$</pre>` + "\n</div>"
 	n := Parse(in)
 	if n.ReadOnly {
 		t.Fatalf("math HTML opened read-only:\n%s\n---\n%s", Canon(in), Canon(n.HTML(n.Text)))
@@ -203,9 +210,9 @@ func TestParseAndRoundTripHTMLMathTags(t *testing.T) {
 	}
 	out := n.HTML(n.Text)
 	for _, want := range []string{
-		`<span class="math">E = mc^2</span>`,
-		`<span class="math">a &lt; b</span>`,
-		`<pre class="math">\sum_{i=1}^n x_i</pre>`,
+		`<span class="math">$E = mc^2$</span>`,
+		`<span class="math">$a &lt; b$</span>`,
+		`<pre class="math">$$\sum_{i=1}^n x_i$$</pre>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("HTML missing %q:\n%s", want, out)
@@ -214,6 +221,62 @@ func TestParseAndRoundTripHTMLMathTags(t *testing.T) {
 	again := Parse(out)
 	if again.ReadOnly || again.HTML(again.Text) != out {
 		t.Fatalf("round trip not fixed point:\n1: %s\n2: %s", out, again.HTML(again.Text))
+	}
+}
+
+func TestZoteroNativeMathAndLegacyCompat(t *testing.T) {
+	zotero := `<div data-schema-version="9"><p>Inline <span class="math">$x^2 + y^2$</span></p>` + "\n" +
+		`<pre class="math">$$\frac{a}{b}$$</pre>` + "\n</div>"
+	n := Parse(zotero)
+	if n.ReadOnly {
+		t.Fatalf("Zotero math opened read-only")
+	}
+	atoms := collectMathAtoms(n)
+	if len(atoms) != 2 {
+		t.Fatalf("got %d atoms, want 2", len(atoms))
+	}
+	if atoms[0].Latex != "x^2 + y^2" || atoms[0].Block || RenderMathUnicode(atoms[0].Latex) != "x² + y²" {
+		t.Fatalf("inline Zotero atom = %+v", atoms[0])
+	}
+	if atoms[1].Latex != `\frac{a}{b}` || !atoms[1].Block || RenderMathUnicode(atoms[1].Latex) != "a/b" {
+		t.Fatalf("block Zotero atom = %+v", atoms[1])
+	}
+	if out := n.HTML(n.Text); out != zotero {
+		t.Fatalf("Zotero math HTML changed:\n got %s\nwant %s", out, zotero)
+	}
+
+	legacy := `<div data-schema-version="9"><p>Legacy <span class="math">x^2</span></p>` + "\n" +
+		`<pre class="math">\frac{a}{b}</pre>` + "\n</div>"
+	ln := Parse(legacy)
+	if ln.ReadOnly {
+		t.Fatalf("legacy math opened read-only")
+	}
+	latoms := collectMathAtoms(ln)
+	if len(latoms) != 2 || latoms[0].Latex != "x^2" || latoms[1].Latex != `\frac{a}{b}` {
+		t.Fatalf("legacy atoms = %+v", latoms)
+	}
+	lout := ln.HTML(ln.Text)
+	if !strings.Contains(lout, `<span class="math">$x^2$</span>`) || !strings.Contains(lout, `<pre class="math">$$\frac{a}{b}$$</pre>`) {
+		t.Fatalf("legacy math not normalized with delimiters:\n%s", lout)
+	}
+	lagain := Parse(lout)
+	if lagain.ReadOnly || lagain.HTML(lagain.Text) != lout {
+		t.Fatalf("legacy normalized round trip failed:\n1: %s\n2: %s", lout, lagain.HTML(lagain.Text))
+	}
+}
+
+func TestCurrencyRangesPreservedInHTML(t *testing.T) {
+	in := `<div data-schema-version="9"><p>Range $5-$10 per seat</p>` + "\n" +
+		`<p>From $5/$10 tiers, $5,$10, and US$5–$10</p>` + "\n</div>"
+	n := Parse(in)
+	if n.ReadOnly {
+		t.Fatalf("currency note opened read-only")
+	}
+	if atoms := collectMathAtoms(n); len(atoms) != 0 {
+		t.Fatalf("currency ranges created %d math atoms: %+v", len(atoms), atoms)
+	}
+	if out := n.HTML(n.Text); out != in {
+		t.Fatalf("currency HTML changed:\n got %s\nwant %s", out, in)
 	}
 }
 
@@ -237,8 +300,8 @@ func TestParseAndRoundTripDelimiterMath(t *testing.T) {
 	}
 	out := n.HTML(n.Text)
 	for _, want := range []string{
-		`<span class="math">E = mc^2</span>`,
-		`<pre class="math">\sum_{i=1}^n x_i</pre>`,
+		`<span class="math">$E = mc^2$</span>`,
+		`<pre class="math">$$\sum_{i=1}^n x_i$$</pre>`,
 		`与货币 $5 and $10`,
 		`<code>$b^2$</code>`,
 	} {
@@ -256,7 +319,7 @@ func TestParseAndRoundTripDelimiterMath(t *testing.T) {
 	rpos := len([]rune(txt.String()[:pos]))
 	edited := txt.ReplaceString(rpos, rpos, "导出 ", richtext.Attributes{})
 	editedOut := n.HTML(edited)
-	if !strings.Contains(editedOut, `<span class="math">E = mc^2</span>`) || !strings.Contains(editedOut, `<pre class="math">\sum_{i=1}^n x_i</pre>`) {
+	if !strings.Contains(editedOut, `<span class="math">$E = mc^2$</span>`) || !strings.Contains(editedOut, `<pre class="math">$$\sum_{i=1}^n x_i$$</pre>`) {
 		t.Fatalf("editing dropped math latex source:\n%s", editedOut)
 	}
 }
