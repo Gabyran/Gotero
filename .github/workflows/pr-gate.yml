@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   gate:
-    name: Doccheck, Redline, Vet & Extension
+    name: Redline, TDD Guardrails, Vet & Extension
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,10 +30,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: ADR & PRD doccheck
-        run: go test -count=1 ./internal/doccheck
-
-      - name: Redline scan (no WebView / hidden window)
+      - name: Redline & TDD guardrails
         run: go test -count=1 .
 
       - name: Go vet (exclude third_party)

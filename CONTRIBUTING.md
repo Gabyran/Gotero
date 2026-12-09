@@ -37,16 +37,16 @@
 
 ## 2. 提交前先看架构红线
 
-Gotero 的长期架构裁决记录在 [`docs/adr/`](docs/README.md) 与 [`AGENTS.md`](AGENTS.md)，任何贡献都不能突破以下底线：
+Gotero 的长期架构边界与协作规范由 [`AGENTS.md`](AGENTS.md)、[`redline_test.go`](redline_test.go) 及各包自动化测试守卫，任何贡献都不能突破以下底线：
 
-1. **禁止 WebView / 隐藏浏览器窗口 / 网页 DOM 界面（[ADR-0002](docs/adr/0002-no-webview-native-ui-redline.md)）**
+1. **禁止 WebView / 隐藏浏览器窗口 / 网页 DOM 界面**
    - 所有主界面、阅读器、弹窗与插件面板一律用 `mygo/ui` 原生绘制；不得引入 `NewWebView`、`ui.WebView`、`LoadURL`/`LoadHTML`/`SetFrontend` 或带 `URL`/`Hidden`/`Page` 的 `WindowOptions`。
    - 本规则由根目录 [`redline_test.go`](redline_test.go) 机械校验。
-2. **`mygo v0.11.1` 控件 Key 规则**
-   - 带状态控件（`Checkbox`、`Radio`、`Select`、`TextInput`、`TextArea`、`Button` 等）必须在构造前通过 `c.Key(...)` 传 Key，禁止构造后链式调用 `.Key(...)`。
+2. **MyGo 1.0 保留式 Signal / Key 规范**
+   - 界面采用 MyGo 1.0 保留式元素与 Signal 响应式模型，视图函数仅在挂载时执行一次；严禁整窗 `ui.Dynamic` 重挂载，动态集合与分支身份统一使用 `ui.For`、`ui.DynamicOn` 或 `.Key(k)` 表达。
 3. **不破坏用户数据与旧引用键**
    - 涉及 Zotero 迁移、附件搬运、同步或引用键生成的改动必须严格只读或可回滚，绝不删除/篡改用户原有 Zotero 目录。
-4. **插件开发遵循双轨策略（[ADR-0003](docs/adr/0003-zotero-plugin-dual-track-strategy.md)）**
+4. **插件开发遵循双轨策略（见 [`AGENTS.md`](AGENTS.md)）**
    - 涉及文件搬运、核心导入、引用键或重型网页界面的功能做纯 Go 内置；长尾逻辑插件优先补齐通用 `internal/xpi/` 接口。
 5. **代码仓卫生**
    - 不提交宣发文案/卡片、大体积截图（`screenshots/` 已忽略）或原型画板（`.ryugi/`）。
@@ -57,17 +57,14 @@ Gotero 的长期架构裁决记录在 [`docs/adr/`](docs/README.md) 与 [`AGENTS
 
 1. **先查重**：提交 Issue 或 PR 前，先搜索 Open 与 Closed 的 Issues / PRs，确认没有重复或已有进行中的方案。
 2. **大改动先开 Issue 讨论**：新功能、界面改版或涉及架构/数据格式调整的改动，请先开 Feature Request 说明问题与备选方案，达成一致后再写代码；界面改版需附带可核查的渲染测试断言或原型/截图对比。
-3. **一个 PR 只做一件事**：从最新 `master` 切出描述性分支，保持 diff 聚焦且可独立回滚。
+3. **一个 PR 只做一件事，采用 TDD 先红后绿**：从最新 `master` 切出描述性分支，保持 diff 聚焦；涉及行为变更、Bug 修复或守卫规则时，先交失败测试 commit、再交最小实现 commit，禁止在实现提交中放宽测试预期。
 4. **跑通必跑验证门禁**：
 
 ```bash
-# 1. 文档与路径防撞车门禁（改动 docs/、AGENTS.md 或根目录文档必跑）
-go test -count=1 ./internal/doccheck
-
-# 2. 零 WebView 架构红线检查
+# 1. 零 WebView 红线与仓库 TDD 守卫检查
 go test -count=1 .
 
-# 3. 静态检查与核心测试（排除 third_party/）
+# 2. 静态检查与核心测试（排除 third_party/）
 go list ./... | grep -v third_party | xargs go vet
 go test -count=1 ./internal/app ./internal/xpi ./internal/store
 ```

@@ -5,8 +5,8 @@ labels: enhancement
 ---
 
 <!--
-提交前请先搜索 Open / Closed Issues，以及 docs/adr/0003-zotero-plugin-dual-track-strategy.md
-确认该能力是否已内置或已有规划。
+提交前请先搜索 Open / Closed Issues，并阅读 README.md 与 AGENTS.md 中的插件双轨原则，
+确认该能力是否已内置或已有讨论。
 -->
 
 - [ ] 我已搜索现有 Issues 与文档，确认没有重复提议

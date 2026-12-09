@@ -75,7 +75,7 @@ Gotero 是 Zotero 7 桌面端的纯 Go + [`mygo`](https://github.com/egoist/mygo
 
 ## Zotero 常见插件去向
 
-Gotero 将高频科研能力全部做成纯 Go 原生内置插件（可在 **设置 → 插件** 中单独开关与试用），长尾逻辑插件走内置 `goja` `.xpi` 运行时（边界见 [ADR-0003](docs/adr/0003-zotero-plugin-dual-track-strategy.md)）：
+Gotero 将高频科研能力全部做成纯 Go 原生内置插件（可在 **设置 → 插件** 中单独开关与试用），长尾逻辑插件走内置 `goja` `.xpi` 运行时（双轨原则见 [`AGENTS.md`](AGENTS.md)）：
 
 | 原 Zotero 插件 | 在 Gotero 中的方式 | 说明 |
 | :--- | :--- | :--- |
@@ -142,17 +142,14 @@ gotero mcp                          # 启动 stdio MCP 服务供本机 AI 工具
 提交或提 PR 前按改动范围运行：
 
 ```sh
-# 1. 文档规范与 Swarm 路径防撞车门禁
-go test -count=1 ./internal/doccheck
-
-# 2. 架构红线检查（禁止 WebView 与隐藏浏览器窗口）
+# 1. 架构红线与仓库 TDD 守卫检查（禁止 WebView 与隐藏浏览器窗口）
 go test -count=1 .
 
-# 3. 静态检查与核心测试（排除 third_party/）
+# 2. 静态检查与核心测试（排除 third_party/）
 go list ./... | grep -v third_party | xargs go vet
 go test -count=1 ./internal/app ./internal/xpi ./internal/store ./internal/pdf2zh/...
 
-# 4. 构建并测试浏览器扩展「Gotero 抓取」（输出至 extension/dist/）
+# 3. 构建并测试浏览器扩展「Gotero 抓取」（输出至 extension/dist/）
 cd extension && npm test
 ```
 
@@ -166,7 +163,7 @@ cd extension && npm test
 
 ## 文档索引与许可证
 
-- [文档中心（ADR 架构仲裁表 & PRD 施工图）](docs/README.md)
+- [架构红线与仓库守卫测试（redline_test.go）](redline_test.go)
 - [贡献指南与 Human-in-the-loop 规范](CONTRIBUTING.md)
 - [协作与门禁约定（AGENTS.md）](AGENTS.md)
 - [变更日志（CHANGELOG.md）](CHANGELOG.md)

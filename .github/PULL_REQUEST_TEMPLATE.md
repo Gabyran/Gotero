@@ -58,8 +58,8 @@ agent-written PRs for someone else's issue will be closed.
 <!-- 粘贴你实际跑过的命令及结果摘要，不能只写「测过了 / It works」。
      涉及界面交互或布局变动时，请补充 ui.NewTester 渲染断言或截图说明。 -->
 
-- [ ] `go test -count=1 ./internal/doccheck`
-- [ ] `go test -count=1 .`（零 WebView 架构红线检查）
+- [ ] （涉及行为变更 / Bug 修复 / 守卫规则）已按 TDD 先红后绿两步提交（附 Red / Green commit SHA），未在实现提交中放宽测试预期
+- [ ] `go test -count=1 .`（零 WebView 红线与仓库 TDD 守卫检查）
 - [ ] `go list ./... | grep -v third_party | xargs go vet`
 - [ ] `go test -count=1 ./internal/app ./internal/xpi ./internal/store`
 - [ ] （如改动 PDF / 阅读器 / Word / OCR）`go test -count=1 ./internal/pdf/... ./internal/nreader ./internal/wordint ./internal/ocr`
@@ -73,8 +73,8 @@ agent-written PRs for someone else's issue will be closed.
 
 ## Redlines & Human review / 红线与人工最终确认（必填）
 
-- [ ] 遵守零 WebView 红线（ADR-0002），未引入 WebView 或隐藏浏览器窗口
-- [ ] 带状态 `mygo` 控件均在构造前通过 `c.Key(...)` 传 Key
+- [ ] 遵守零 WebView 红线（`redline_test.go`），未引入 WebView 或隐藏浏览器窗口
+- [ ] 遵守 MyGo 1.0 保留式 Signal / Key 规范（禁止整窗 `ui.Dynamic` 重挂载，动态集合与分支统一使用 `ui.For`、`ui.DynamicOn` 或 `.Key(k)`）
 - [ ] 未向代码仓提交宣发物料、大体积截图或原型画板
 - [ ] **一名真实的人类已完整通读本次提交的全部 diff，并对内容负责**
 
