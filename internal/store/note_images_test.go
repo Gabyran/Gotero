@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"image"
 	"image/color"
@@ -215,5 +216,41 @@ func TestPruneUnusedNoteImages(t *testing.T) {
 	}
 	if r.Int("n") != 1 {
 		t.Errorf("remaining child attachments = %d, want 1", r.Int("n"))
+	}
+}
+
+func TestSaveNoteWithExternalImagesUsesEmbeddedImageLinkMode(t *testing.T) {
+	st, _ := noteStore(t)
+	parent, err := st.itemID(userLib, "BOOK0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	noteID, err := st.NewNote(parent, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := `<div data-schema-version="9"><p><img src="data:image/png;base64,` +
+		base64.StdEncoding.EncodeToString(testNotePNG(t, 42)) + `"></p></div>`
+
+	_, keys, err := st.SaveNoteWithExternalImages(noteID, html)
+	if err != nil {
+		t.Fatalf("SaveNoteWithExternalImages: %v", err)
+	}
+	if len(keys) != 1 {
+		t.Fatalf("keys = %v, want 1", keys)
+	}
+	item, err := st.Item(context.Background(), 1, keys[0])
+	if err != nil {
+		t.Fatalf("Item(%q): %v", keys[0], err)
+	}
+	if item.Data.LinkMode != "embedded_image" {
+		t.Fatalf("attachment LinkMode = %q, want %q", item.Data.LinkMode, "embedded_image")
+	}
+	r, err := st.Query(`SELECT a.link_mode FROM attachments a JOIN items i ON i.id=a.item WHERE i.key=?`, keys[0])
+	if err != nil || !r.Next() {
+		t.Fatalf("query link_mode: %v", err)
+	}
+	if lm := r.Str("link_mode"); lm != "embedded_image" && lm != "4" {
+		t.Fatalf("db attachments.link_mode = %q, want embedded_image or 4", lm)
 	}
 }

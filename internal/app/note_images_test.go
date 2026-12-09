@@ -85,3 +85,35 @@ func TestNoteEditorSaveExternalizesInlineBase64Images(t *testing.T) {
 		t.Fatalf("new note missing data-attachment-key: %s", newStored)
 	}
 }
+
+func TestNoteEditorPreservesTextEditWhenBadDataImagePresent(t *testing.T) {
+	a, _ := noteTestApp(t)
+	book := itemIDByKey(t, a, "BOOK0001")
+	otherBook := itemIDByKey(t, a, "BOOK0002")
+	noteID := itemIDByKey(t, a, "NOTE0001")
+
+	badImgHTML := `<div data-schema-version="9"><p>旧正文</p>` + "\n" + `<p><img alt="broken" src="data:image/png;base64,!!!invalid-base64!!!"></p>` + "\n</div>"
+	if err := a.st.SaveNote(noteID, badImgHTML); err != nil {
+		t.Fatal(err)
+	}
+
+	tt := openNoteForTest(t, a, book, noteID)
+	a.ned.doc.SetSelection(0, 0)
+	tt.Frame()
+	tt.Type("新加正文：")
+	tt.Frame()
+
+	a.saveNote()
+	tt.Frame()
+
+	a.choose(otherBook)
+	tt.Frame()
+
+	stored := storedNote(t, a, noteID)
+	if !strings.Contains(stored, "新加正文：旧正文") {
+		t.Fatalf("edited note text was lost: %s", stored)
+	}
+	if !strings.Contains(stored, "data:image/png;base64,!!!invalid-base64!!!") {
+		t.Fatalf("broken image tag was lost or corrupted: %s", stored)
+	}
+}
