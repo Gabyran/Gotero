@@ -631,6 +631,7 @@ func (a *App) settingsAdvanced() {
 	})
 
 	a.settingsMaintenance()
+	a.settingsConfigEditorCard()
 }
 
 func (a *App) settingsBaseDirRow(home string) {
