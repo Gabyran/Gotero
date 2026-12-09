@@ -230,6 +230,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 				}
 			})
 			a.retractionBanner(curD)
+			a.preprintBanner(curD)
 			ui.Column().Style(
 				s.NoShrink(true), s.Padding(12, 18, 12, 18), s.Gap(0),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
