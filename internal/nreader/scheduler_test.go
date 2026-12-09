@@ -112,7 +112,7 @@ func (d *ignoreCancelDoc) Render(ctx context.Context, req pdfapi.RenderRequest, 
 }
 
 func TestSchedulerReturnsBufferOnCancelAndStop(t *testing.T) {
-	// Case 1: Want(nil) cancels while render completes with err==nil (non-writeback path).
+
 	doc := &ignoreCancelDoc{gatedDoc: *newGatedDoc()}
 	pool := NewPool(4, 8<<20)
 	cache := NewCache(pool, 8<<20)
@@ -128,7 +128,7 @@ func TestSchedulerReturnsBufferOnCancelAndStop(t *testing.T) {
 	if st := pool.Stats(); st.Live != 0 {
 		t.Fatalf("pool leaked %d live buffers after Want(nil)+Stop: %+v", st.Live, st)
 	}
-	// Verify no stale canceled results were queued into s.out.
+
 	for range s.Results() {
 		t.Fatalf("unexpected stale result delivered after Want(nil)")
 	}

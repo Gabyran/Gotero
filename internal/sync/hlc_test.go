@@ -77,14 +77,12 @@ func TestClockMonotonicAndBackwardDrift(t *testing.T) {
 		t.Fatalf("t1=%+v t2=%+v", t1, t2)
 	}
 
-	// Simulate physical clock jumping backwards by 10 seconds.
 	nowMS -= 10_000
 	t3 := clk.Now()
 	if !t3.After(t2) || t3.Wall != t2.Wall || t3.Logical != 2 {
 		t.Fatalf("backward clock jump broke monotonicity: t2=%+v t3=%+v", t2, t3)
 	}
 
-	// Physical clock catches up beyond watermark.
 	nowMS += 20_000
 	t4 := clk.Now()
 	if !t4.After(t3) || t4.Wall != nowMS || t4.Logical != 0 {
@@ -100,7 +98,6 @@ func TestClockObserveAndDriftProtection(t *testing.T) {
 	)
 	local := clk.Now()
 
-	// Slight forward drift (30s ahead on remote) is absorbed cleanly.
 	remoteAhead := HLC{Wall: nowMS + 30_000, Logical: 7, DeviceID: "devB"}
 	obs, err := clk.Observe(remoteAhead)
 	if err != nil {
@@ -113,7 +110,6 @@ func TestClockObserveAndDriftProtection(t *testing.T) {
 		t.Fatalf("unexpected obs=%+v", obs)
 	}
 
-	// Equal wall case picks max logical + 1.
 	remoteEqual := HLC{Wall: obs.Wall, Logical: 20, DeviceID: "devC"}
 	obs2, err := clk.Observe(remoteEqual)
 	if err != nil {
@@ -123,7 +119,6 @@ func TestClockObserveAndDriftProtection(t *testing.T) {
 		t.Fatalf("obs2=%+v", obs2)
 	}
 
-	// Extreme drift (> 5 minutes) is rejected.
 	remoteFar := HLC{Wall: nowMS + int64((10 * time.Minute).Milliseconds()), Logical: 0, DeviceID: "devBad"}
 	if _, err := clk.Observe(remoteFar); !errors.Is(err, ErrClockDrift) {
 		t.Fatalf("expected ErrClockDrift, got %v", err)

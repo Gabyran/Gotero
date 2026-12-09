@@ -22,12 +22,12 @@ type Options struct {
 	Pages     []int
 	DPI       int
 	MaxSide   int
-	MaxPixels int // Max rendered pixels per page (0 = default 12 MP) to bound peak memory
+	MaxPixels int
 	Languages []string
 	Fast      bool
 	Workers   int
-	Engine    string // "auto" (default), "system", or "onnx"
-	ModelDir  string // Optional OCR model root directory for ONNX backend
+	Engine    string
+	ModelDir  string
 	Recognize func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error)
 	Progress  func(done, total int)
 }
@@ -40,8 +40,8 @@ type Result struct {
 
 const (
 	ocrFontName        = "GoteroOCR"
-	defaultMaxPixels   = 12_000_000 // Covers 300 DPI A4 (8.7 MP) & Letter (8.4 MP) while capping huge 600 DPI scans
-	maxPooledRGBABytes = 16 << 20   // 16 MiB; do not pin giant page buffers in sync.Pool
+	defaultMaxPixels   = 12_000_000
+	maxPooledRGBABytes = 16 << 20
 )
 
 var rgbaBufPool = sync.Pool{
@@ -69,7 +69,7 @@ func releaseRGBA(bp *[]byte) {
 	if bp == nil {
 		return
 	}
-	// Avoid retaining large page buffers in sync.Pool under memory pressure.
+
 	if cap(*bp) > maxPooledRGBABytes {
 		return
 	}
@@ -132,7 +132,6 @@ func Run(ctx context.Context, doc *pdf.Document, opt Options) (Result, error) {
 		return res, nil
 	}
 
-	// Phase 1: check which pages already have a text layer in parallel.
 	slots := make([]pageSlot, total)
 	for i, idx := range list {
 		slots[i].idx = idx
@@ -164,7 +163,6 @@ func Run(ctx context.Context, doc *pdf.Document, opt Options) (Result, error) {
 		}
 	}
 
-	// Phase 2: OCR pages that need text recognition.
 	if len(todo) > 0 {
 		level := ocr.LevelAccurate
 		if opt.Fast {
@@ -385,14 +383,11 @@ func processPage(
 ) ([]zotero.OCRWord, error) {
 	scanInfo, isScan := inspectScannedPage(doc, p)
 
-	// Fast path: single upright JPEG/JP2 scan page -> pass raw compressed stream
-	// bytes directly to native OCR without Go decoding or software resampling.
 	if customRecognize == nil && pool != nil && isScan && scanInfo.directOK &&
 		scanInfo.imgW <= maxSide && scanInfo.imgH <= maxSide &&
 		int64(scanInfo.imgW)*int64(scanInfo.imgH) <= int64(maxPixels)*2 {
 		if raw, imgFilter, ok := extractDirectImageData(ctx, doc, scanInfo); ok {
-			// Guard against decompression bombs where PDF Width/Height lies about
-			// the real compressed JPEG dimensions (P1-3).
+
 			boundsOK := true
 			if imgFilter == "DCTDecode" {
 				rw, rh, herr := ocr.CheckEncodedImageBounds(raw, int64(maxPixels)*2)
@@ -409,14 +404,13 @@ func processPage(
 					return nil, fmt.Errorf("ocrpdf: page %d: %w", idx, ctx.Err())
 				}
 			}
-			// Fall back to bounded rendering if header check or direct decode fails.
+
 		}
 	}
 
 	w, h := p.Size()
 	scale := float64(dpi) / 72
-	// For single-image scanned pages when DPI wasn't explicitly forced, avoid
-	// wasting time and memory upsampling beyond the scan's native pixels.
+
 	if !explicitDPI && isScan && scanInfo.nativeScale > 0 && scanInfo.nativeScale < scale {
 		scale = math.Max(scanInfo.nativeScale, 1.0)
 	}
@@ -435,7 +429,6 @@ func processPage(
 	img, bp := borrowRGBA(iw, ih)
 	defer releaseRGBA(bp)
 
-	// p.Render with Transparent=false already fills the canvas white.
 	if err := p.Render(ctx, img, pdf.RenderOptions{Scale: scale, SkipMarkup: true}); err != nil {
 		return nil, fmt.Errorf("ocrpdf: page %d: %w", idx, err)
 	}

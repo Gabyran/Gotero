@@ -38,7 +38,7 @@ func TestDecodeCTCLine(t *testing.T) {
 	classes := len(vocab)
 	steps := 8
 	logits := make([]float32, steps*classes)
-	// Sequence: A, A (dup), blank, B, space, 中, 文, blank
+
 	seq := []int{1, 1, 0, 2, len(vocab) - 1, 3, 4, 0}
 	for step, idx := range seq {
 		logits[step*classes+idx] = 0.95

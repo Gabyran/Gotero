@@ -509,7 +509,7 @@ func TestEdgeBingWebTranslatorDirectFlow(t *testing.T) {
 	if res1.Text != "注意力就是一切" || res1.Detected != "en" {
 		t.Fatalf("res1 = %+v", res1)
 	}
-	// Second call must reuse cached Bing web token without refetching HTML.
+
 	if _, err := svc.Translate(context.Background(), Request{Text: "Hello", To: "zh-CN"}); err != nil {
 		t.Fatalf("second translate: %v", err)
 	}

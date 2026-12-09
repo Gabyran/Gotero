@@ -350,7 +350,7 @@ func TestFlowTranslationCardHugsTextAndAlignsWithBar(t *testing.T) {
 		o.Extras = &flowExtras{
 			Has: func(i int) bool { return i == 2 },
 			After: func(i int) {
-				// Simulate a tall bilingual translation card below block 2.
+
 				ui.Box().Style(s.Height(120))
 			},
 		}
@@ -358,7 +358,7 @@ func TestFlowTranslationCardHugsTextAndAlignsWithBar(t *testing.T) {
 	tt := newV1Tester(t, r.view, 1000, 760)
 	flowSettle(tt, 12)
 
-	selectAllOfRow(tt, r, 3) // block index 2 (1-based row 3)
+	selectAllOfRow(tt, r, 3)
 	flowSettle(tt, 4)
 	if err := tt.Click("翻译"); err != nil {
 		t.Fatalf("translate button: %v", err)
@@ -374,7 +374,7 @@ func TestFlowTranslationCardHugsTextAndAlignsWithBar(t *testing.T) {
 	if !ok {
 		t.Fatal("missing selectionAnchor")
 	}
-	// Anchor must hug the text bounds, NOT include the 120px extra card or bottom paragraph margin.
+
 	if anchor.Y+anchor.H > paraBounds.Y+paraBounds.H+1 {
 		t.Fatalf("anchor bottom %v exceeded text bottom %v", anchor.Y+anchor.H, paraBounds.Y+paraBounds.H)
 	}
@@ -387,15 +387,14 @@ func TestFlowTranslationCardHugsTextAndAlignsWithBar(t *testing.T) {
 	if !ok {
 		t.Fatal("missing trCardRect")
 	}
-	// Selection bar sits right below the text (not 120px+ lower below the extra card),
-	// and translation card follows directly under the selection bar (consistent with PDF reader).
+
 	if diff := bar.Y - (paraBounds.Y + paraBounds.H + 8); diff < -1 || diff > 1 {
 		t.Fatalf("bar.Y = %v, want paraBottom+8 (%v)", bar.Y, paraBounds.Y+paraBounds.H+8)
 	}
 	if diff := card.Y - (bar.Y + bar.H + 6); diff < -1 || diff > 1 {
 		t.Fatalf("card.Y = %v, want barBottom+6 (%v)", card.Y, bar.Y+bar.H+6)
 	}
-	// Selection bar (measured width) and translation card must share the same horizontal center.
+
 	barCenter := bar.X + bar.W/2
 	cardCenter := card.X + card.W/2
 	if d := barCenter - cardCenter; d < -2 || d > 2 {
@@ -405,10 +404,10 @@ func TestFlowTranslationCardHugsTextAndAlignsWithBar(t *testing.T) {
 
 func TestFlowTranslationCardDoesNotOverlapFlippedSelectionBar(t *testing.T) {
 	r, tt := flowTrReader(t, false, nil)
-	// Select row 1 (near top of viewport so selectionBar flips below the selection).
+
 	selectAllOfRow(tt, r, 1)
 	flowSettle(tt, 4)
-	// Scroll slightly so row 1 top is flush with viewport top, forcing bar to flip below.
+
 	if b, ok := r.frameParaRects[flowParaKey{Block: 0}]; ok {
 		if dy := b.Y - r.listRect.Y; dy > 2 {
 			r.scrollState().ScrollTo(0, r.scrollState().Y()+dy)

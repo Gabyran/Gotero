@@ -106,10 +106,8 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	}
 	baseURL := "http://" + srv.Addr()
 
-	// 1. Initiate pairing over HTTP.
 	pairID, code := startPairingHTTP(t, baseURL, "Chrome 抓取助手", "Chrome")
 
-	// 2. Render native 4-digit pairing confirmation dialog and click "允许连接".
 	drainAppUIQueue(a)
 	dlg := newV1Tester(t, a.wordDlgRoot(a.capturePairDialogView), 440, 320)
 	dlg.Frame()
@@ -127,7 +125,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	}
 	dlg.Frame()
 
-	// 3. Poll /gotero/v1/pair/status to retrieve bearer token.
 	status, raw := doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID, "", nil)
 	if status != http.StatusOK {
 		t.Fatalf("pair/status = %d, body = %s", status, raw)
@@ -141,7 +138,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	}
 	token1 := pollRes.Token
 
-	// Verify persisted JSON stores TokenHash only (never raw token).
 	storedPref := a.st.Pref(prefCapturePairedClients, "")
 	if storedPref == "" || strings.Contains(storedPref, token1) {
 		t.Fatalf("stored pairedClients invalid or leaks raw token: %q", storedPref)
@@ -150,7 +146,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 		t.Fatalf("stored pairedClients missing expected fields: %q", storedPref)
 	}
 
-	// 4. Authenticated /gotero/v1/ping.
 	status, raw = doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/ping", token1, nil)
 	if status != http.StatusOK {
 		t.Fatalf("ping = %d, body = %s", status, raw)
@@ -159,7 +154,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 		t.Fatalf("ping response unexpected: %s", raw)
 	}
 
-	// 5. Authenticated /gotero/v1/capture.
 	captureHTML := `<!DOCTYPE html><html><head>
 		<title>Fallback Title</title>
 		<meta name="citation_title" content="原生桌面网页抓取测试论文">
@@ -188,7 +182,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 		t.Fatalf("status bar not updated after capture: %q", a.status)
 	}
 
-	// 6. Authenticated /gotero/v1/import (BibTeX via App.Import).
 	bib := `@article{gotero2026,
   title = {Pure Go Reference Management},
   author = {Grace Hopper},
@@ -214,7 +207,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 		t.Fatalf("imported item not refreshed into App.items: %+v", a.sig().items.Peek())
 	}
 
-	// 7. Render captureExtPane, verify paired client & online status, then revoke via UI button.
 	pane := newV1Tester(t, captureTestPane(a), 720, 760)
 	pane.Frame()
 	if !pane.HasText(srv.Addr()) {
@@ -234,13 +226,11 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 		t.Fatalf("captureExtPane still lists client after revoke: %v", pane.Texts())
 	}
 
-	// Revoked token must now return 401 Unauthorized.
 	status, _ = doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/ping", token1, nil)
 	if status != http.StatusUnauthorized {
 		t.Fatalf("revoked token ping = %d, want 401", status)
 	}
 
-	// 8. Pair a second client, stop server, and verify persistence across App restart.
 	pairID2, _ := startPairingHTTP(t, baseURL, "Firefox 学术扩展", "Firefox")
 	a.approveCapturePairing(pairID2)
 	status, raw = doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID2, "", nil)
@@ -258,7 +248,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 
 	a.stopCaptureServer()
 
-	// Simulate reopening the app against the same SQLite store.
 	a2 := &App{dir: a.dir, st: a.st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1}
 	a2.startCaptureServerWith(captureServerOptions{
 		ephemeral: true,
@@ -272,7 +261,6 @@ func TestCaptureExtEndToEndPairingCaptureImportRevokeAndPersist(t *testing.T) {
 	}
 	baseURL2 := "http://" + srv2.Addr()
 
-	// Previously revoked token1 must stay rejected; token2 must stay valid.
 	status, _ = doCaptureJSON(t, http.MethodGet, baseURL2+"/gotero/v1/ping", token1, nil)
 	if status != http.StatusUnauthorized {
 		t.Fatalf("revoked token1 after restart = %d, want 401", status)
@@ -358,7 +346,6 @@ func TestCaptureExtPanePendingQuickActionsAndZoteroCompat(t *testing.T) {
 		t.Fatalf("paired list missing Safari client after approval: %v", pane.Texts())
 	}
 
-	// Verify token issued via settings pane quick-approve.
 	status, raw := doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID, "", nil)
 	if status != http.StatusOK {
 		t.Fatalf("pair/status = %d", status)
@@ -371,7 +358,6 @@ func TestCaptureExtPanePendingQuickActionsAndZoteroCompat(t *testing.T) {
 		t.Fatalf("expected approved with token, got %+v", res)
 	}
 
-	// Toggle connector.zoteroCompat switch.
 	if !a.st.PrefBool(connector.PrefZoteroCompat, true) {
 		t.Fatal("connector.zoteroCompat should default to true")
 	}

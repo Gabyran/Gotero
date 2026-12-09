@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 )
 
-// WebDAVProviderID identifies a built-in mainstream WebDAV provider preset.
 type WebDAVProviderID string
 
 const (
@@ -25,14 +24,12 @@ const (
 )
 
 var (
-	ErrWebDAVEmptyURL            = errors.New("sync: webdav url is empty")
-	ErrWebDAVInvalidURL          = errors.New("sync: invalid webdav url")
-	ErrWebDAVPlaceholderURL      = errors.New("sync: webdav url contains unreplaced placeholder")
+	ErrWebDAVEmptyURL             = errors.New("sync: webdav url is empty")
+	ErrWebDAVInvalidURL           = errors.New("sync: invalid webdav url")
+	ErrWebDAVPlaceholderURL       = errors.New("sync: webdav url contains unreplaced placeholder")
 	ErrWebDAVInfiniCloudPortalURL = errors.New("sync: infinicloud web portal url is not a webdav endpoint")
 )
 
-// WebDAVProvider describes a mainstream WebDAV provider preset, its URL/credential
-// guidance, and known protocol compatibility flags.
 type WebDAVProvider struct {
 	ID                   WebDAVProviderID
 	Name                 string
@@ -146,14 +143,12 @@ var webdavProviders = []WebDAVProvider{
 	},
 }
 
-// WebDAVProviders returns all built-in WebDAV provider presets in display order.
 func WebDAVProviders() []WebDAVProvider {
 	out := make([]WebDAVProvider, len(webdavProviders))
 	copy(out, webdavProviders)
 	return out
 }
 
-// WebDAVProviderByID looks up a built-in provider preset by ID.
 func WebDAVProviderByID(id WebDAVProviderID) (WebDAVProvider, bool) {
 	for _, p := range webdavProviders {
 		if p.ID == id {
@@ -163,7 +158,6 @@ func WebDAVProviderByID(id WebDAVProviderID) (WebDAVProvider, bool) {
 	return WebDAVProvider{}, false
 }
 
-// IsPresetDefaultWebDAVURL reports whether raw matches any provider's built-in DefaultURL.
 func IsPresetDefaultWebDAVURL(raw string) bool {
 	u := strings.TrimSpace(raw)
 	if u == "" {
@@ -180,8 +174,6 @@ func IsPresetDefaultWebDAVURL(raw string) bool {
 	return false
 }
 
-// DetectWebDAVProvider infers the provider preset from a WebDAV URL.
-// Unrecognized URLs resolve to WebDAVProviderCustom.
 func DetectWebDAVProvider(rawURL string) WebDAVProvider {
 	custom, _ := WebDAVProviderByID(WebDAVProviderCustom)
 	u := strings.TrimSpace(rawURL)
@@ -236,9 +228,6 @@ var webdavPlaceholderTokens = []string{
 	"<节点>", "<用户名>", "<node>", "<server>", "<username>", "<user>",
 }
 
-// NormalizeWebDAVURL validates and normalizes a WebDAV root URL, auto-completing
-// missing /dav/ mount roots for known mainstream providers such as InfiniCLOUD,
-// Jianguoyun, Koofr, and Box.
 func NormalizeWebDAVURL(raw string) (string, error) {
 	u := strings.TrimSpace(raw)
 	if u == "" {
@@ -290,10 +279,6 @@ func NormalizeWebDAVURL(raw string) (string, error) {
 	return parsed.String(), nil
 }
 
-// NewWebDAVClient creates a WebDAVClient pre-configured with provider-aware
-// compatibility defaults (for example, skipping PROPFIND Depth: infinity for
-// InfiniCLOUD, Nextcloud, ownCloud, Jianguoyun, Koofr, Synology, AList, Yandex,
-// pCloud, and Box).
 func NewWebDAVClient(rootURL, username, password string) *WebDAVClient {
 	prov := DetectWebDAVProvider(rootURL)
 	return &WebDAVClient{

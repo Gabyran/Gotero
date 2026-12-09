@@ -12,8 +12,6 @@ import (
 	"gotero/internal/store"
 )
 
-// JSON Schema builders shared across all domain actions.
-
 func ObjectSchema(props map[string]any, required ...string) map[string]any {
 	if props == nil {
 		props = map[string]any{}
@@ -61,7 +59,6 @@ func ArrayOfObjectsProp(description string, props map[string]any, required ...st
 	}
 }
 
-// DecodeArgs unmarshals raw JSON arguments into dst, treating empty/null as zero value.
 func DecodeArgs(raw json.RawMessage, dst any) error {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || string(trimmed) == "null" {
@@ -73,7 +70,6 @@ func DecodeArgs(raw json.RawMessage, dst any) error {
 	return nil
 }
 
-// RequireConfirm enforces explicit confirmation on destructive operations.
 func RequireConfirm(confirm bool, opDesc string) error {
 	if !confirm {
 		return fmt.Errorf("%w: %s requires confirm=true", ErrConfirmationRequired, opDesc)
@@ -81,7 +77,6 @@ func RequireConfirm(confirm bool, opDesc string) error {
 	return nil
 }
 
-// RequireStore checks that env.Store is non-nil.
 func RequireStore(env *Env) (*store.Store, int, error) {
 	if env == nil || env.Store == nil {
 		return nil, 0, fmt.Errorf("%w: store unavailable", ErrInvalidInput)
@@ -97,7 +92,6 @@ func RequireStore(env *Env) (*store.Store, int, error) {
 	return env.Store, lib, nil
 }
 
-// DefaultLibraryID returns the first user library ID (or first library ID).
 func DefaultLibraryID(ctx context.Context, st *store.Store) (int, error) {
 	if st == nil {
 		return 0, fmt.Errorf("%w: nil store", ErrInvalidInput)
@@ -117,7 +111,6 @@ func DefaultLibraryID(ctx context.Context, st *store.Store) (int, error) {
 	return libs[0].ID, nil
 }
 
-// ResolveItemID resolves an item key in library lib to its integer ID.
 func ResolveItemID(st *store.Store, lib int, key string) (int64, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -133,7 +126,6 @@ func ResolveItemID(st *store.Store, lib int, key string) (int64, error) {
 	return id, nil
 }
 
-// ResolveItemIDs resolves a non-empty list of item keys to integer IDs.
 func ResolveItemIDs(st *store.Store, lib int, keys []string) ([]int64, error) {
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("%w: missing item keys", ErrInvalidInput)
@@ -149,7 +141,6 @@ func ResolveItemIDs(st *store.Store, lib int, keys []string) ([]int64, error) {
 	return ids, nil
 }
 
-// ResolveCollectionID resolves a collection by key (exact) or name (case-insensitive unique match).
 func ResolveCollectionID(ctx context.Context, st *store.Store, lib int, keyOrName string) (int64, string, error) {
 	keyOrName = strings.TrimSpace(keyOrName)
 	if keyOrName == "" {
@@ -190,7 +181,6 @@ func ResolveCollectionID(ctx context.Context, st *store.Store, lib int, keyOrNam
 	}
 }
 
-// ResolveAttachment resolves an item or attachment key to its attachment ID, key, and local file path.
 func ResolveAttachment(ctx context.Context, st *store.Store, lib int, key string, pdfOnly bool) (int64, string, string, error) {
 	id, err := ResolveItemID(st, lib, key)
 	if err != nil {
@@ -243,7 +233,6 @@ func ResolveAttachment(ctx context.Context, st *store.Store, lib int, key string
 	return id, attKey, path, nil
 }
 
-// WriteFileAtomic atomically writes data to path, preserving file permissions if path exists.
 func WriteFileAtomic(path string, data []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".gotero-ops-*.tmp")
 	if err != nil {
@@ -272,7 +261,6 @@ func WriteFileAtomic(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// ClampLimit bounds v within [1, max], using def if v <= 0.
 func ClampLimit(v, def, max int) int {
 	if v <= 0 {
 		return def

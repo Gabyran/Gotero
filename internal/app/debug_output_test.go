@@ -50,7 +50,6 @@ func TestDebugOutputRedactsAndPersistsToLog(t *testing.T) {
 	liveBearer := "live-" + "bearer-999"
 	urlPass := "pw" + "999"
 
-	// Disabled debug UI still persists redacted runtime logs to gotero.log.
 	if a.dbg.record(3, "startup api_key="+disabledKey) {
 		t.Fatal("expected record to return false when debug output is disabled")
 	}

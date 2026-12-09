@@ -11,17 +11,6 @@ import (
 	"gotero/internal/pdf"
 )
 
-// DetectPageLayouts returns DocLayout-YOLO regions for the requested 0-based
-// page indices, reusing the persistent disk cache under <datadir>/cache/pdf2zh/cache.json.
-//
-// When all requested pages are already cached, it returns immediately without
-// spawning an ONNX worker. When uncached pages remain and DocLayout-YOLO ONNX
-// is active, it renders only the missing pages, runs the isolated worker
-// subprocess, and persists the detections for both immersive bilingual reading
-// and full-PDF export.
-//
-// If DocLayout-YOLO ONNX is not active and no cached boxes exist, it returns
-// (nil, false, nil) with zero overhead.
 func DetectPageLayouts(ctx context.Context, dataDir, pdfPath string, pageIndices []int) (map[int][]LayoutBox, bool, error) {
 	if len(pageIndices) == 0 || strings.TrimSpace(pdfPath) == "" || strings.TrimSpace(dataDir) == "" {
 		return nil, false, nil
@@ -59,7 +48,6 @@ func DetectPageLayouts(ctx context.Context, dataDir, pdfPath string, pageIndices
 		return nil, false, nil
 	}
 
-	// Overlap worker startup with PDF open + page rasterization.
 	workerCh := make(chan *WorkerLayoutDetector, 1)
 	go func() {
 		wd, err := NewWorkerLayoutDetector(st.RuntimePath, st.LayoutModelPath)

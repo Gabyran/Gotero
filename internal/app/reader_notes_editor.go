@@ -36,7 +36,7 @@ func (r *nativeReader) noteEditor(key, html string) {
 		r.flushReaderNote()
 		e := loadNoteEditor(r.opts.NoteDB, r.opts.NoteHub, id)
 		if e == nil && r.opts.NoteDB != nil {
-			// Fallback when WP-4a is still stubbed.
+
 			n, err := r.opts.NoteDB.Note(id)
 			var parsed *note.Note
 			var saved string
@@ -71,7 +71,7 @@ func (r *nativeReader) noteEditor(key, html string) {
 		noteBody(c.Theme(), ned)
 		return
 	}
-	// Fallback editor when WP-4a is still stubbed.
+
 	var saveTimer func()
 	ui.OnCleanup(func() {
 		if saveTimer != nil {

@@ -11,18 +11,18 @@ var tableBin string
 
 const (
 	extAStart = 0x3400
-	extACount = 0x4DC0 - 0x3400 // 6592
+	extACount = 0x4DC0 - 0x3400
 	bmpStart  = 0x4E00
-	bmpCount  = 0xA000 - 0x4E00 // 20992
+	bmpCount  = 0xA000 - 0x4E00
 )
 
 var (
-	initOnce   sync.Once
-	syls       []string
-	extAOff    int
-	bmpOff     int
-	extrasOff  int
-	extrasLen  int
+	initOnce  sync.Once
+	syls      []string
+	extAOff   int
+	bmpOff    int
+	extrasOff int
+	extrasLen int
 )
 
 func ensureInit() {
@@ -34,7 +34,7 @@ func ensureInit() {
 		for i := 1; i <= n; i++ {
 			l := int(tableBin[pos])
 			pos++
-			// Substring of embedded string stays in .rodata with zero heap copy.
+
 			syls[i] = tableBin[pos : pos+l]
 			pos += l
 		}
@@ -59,7 +59,6 @@ func u32At(off int) uint32 {
 		uint32(tableBin[off+3])<<24
 }
 
-// Syllable returns the primary toneless pinyin syllable for r, or "" if r is not in the table.
 func Syllable(r rune) string {
 	if r < 0x3000 {
 		return ""
@@ -93,7 +92,6 @@ func Syllable(r rune) string {
 	return syls[idx]
 }
 
-// FirstLetter returns the first ASCII letter of r's primary pinyin syllable, or 0 if absent.
 func FirstLetter(r rune) byte {
 	s := Syllable(r)
 	if len(s) == 0 {
@@ -102,7 +100,6 @@ func FirstLetter(r rune) byte {
 	return s[0]
 }
 
-// String converts all Han/pinyin-mapped runes in s to their concatenated toneless pinyin.
 func String(s string) string {
 	var buf []byte
 	for _, r := range s {

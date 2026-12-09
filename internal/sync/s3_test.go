@@ -197,7 +197,6 @@ func (m *mockS3Server) handle(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Path-style URL: /<bucket> or /<bucket>/<key>
 	trimmed := strings.TrimPrefix(r.URL.Path, "/")
 	parts := strings.SplitN(trimmed, "/", 2)
 	bucket := parts[0]
@@ -349,7 +348,6 @@ func TestS3ProviderDetectionAndNormalization(t *testing.T) {
 		}
 	}
 
-	// s3:// URI parsing in Bucket field.
 	cfg, err := sync.NormalizeS3Config(sync.S3Config{
 		Endpoint:        "https://abc.r2.cloudflarestorage.com/",
 		Bucket:          "s3://my-bucket/academic/gotero/",
@@ -366,7 +364,6 @@ func TestS3ProviderDetectionAndNormalization(t *testing.T) {
 		t.Fatalf("CanonicalKey = %q", got)
 	}
 
-	// Validation errors.
 	if _, err := sync.NormalizeS3Config(sync.S3Config{}); !errors.Is(err, sync.ErrS3EmptyBucket) {
 		t.Fatalf("empty bucket err = %v", err)
 	}
@@ -380,7 +377,7 @@ func TestS3ProviderDetectionAndNormalization(t *testing.T) {
 
 func TestS3ClientSigV4PaginationAndErrors(t *testing.T) {
 	srv := newMockS3Server(t, "gotero-bucket", "auto", "AK_TEST", "SK_SECRET")
-	srv.maxPageSize = 2 // force ListObjectsV2 pagination
+	srv.maxPageSize = 2
 
 	c := sync.NewS3Client(sync.S3Config{
 		Endpoint:        srv.srv.URL,
@@ -398,7 +395,6 @@ func TestS3ClientSigV4PaginationAndErrors(t *testing.T) {
 		t.Fatalf("EnsureRoot failed: %v", err)
 	}
 
-	// Put 5 files to exercise paginated ListObjectsV2.
 	for i := 1; i <= 5; i++ {
 		name := fmt.Sprintf("gotero-sync/dev-%d/manifest.json", i)
 		if err := c.PutBytes(ctx, name, []byte(fmt.Sprintf(`{"n":%d}`, i)), "application/json"); err != nil {
@@ -414,7 +410,6 @@ func TestS3ClientSigV4PaginationAndErrors(t *testing.T) {
 		t.Fatalf("recursive List len = %d, want 5 (%+v)", len(res), res)
 	}
 
-	// Non-recursive List uses delimiter=/ and returns CommonPrefixes.
 	dirs, err := c.List(ctx, "gotero-sync/", false)
 	if err != nil {
 		t.Fatalf("non-recursive List failed: %v", err)
@@ -423,12 +418,10 @@ func TestS3ClientSigV4PaginationAndErrors(t *testing.T) {
 		t.Fatalf("non-recursive List = %+v, want 5 dir entries", dirs)
 	}
 
-	// 404 NoSuchKey satisfies IsStatus(err, 404).
 	if _, err := c.GetBytes(ctx, "does-not-exist"); !sync.IsStatus(err, 404) {
 		t.Fatalf("missing key err = %v, want IsStatus 404", err)
 	}
 
-	// Wrong bucket returns *S3Error with Code == NoSuchBucket.
 	badBucket := sync.NewS3Client(sync.S3Config{
 		Endpoint:        srv.srv.URL,
 		Bucket:          "other-bucket",
@@ -444,7 +437,6 @@ func TestS3ClientSigV4PaginationAndErrors(t *testing.T) {
 		t.Fatalf("wrong bucket err = %v, want *S3Error NoSuchBucket", err)
 	}
 
-	// Wrong secret returns SignatureDoesNotMatch.
 	badSecret := sync.NewS3Client(sync.S3Config{
 		Endpoint:        srv.srv.URL,
 		Bucket:          "gotero-bucket",
@@ -498,7 +490,6 @@ func TestS3TwoDeviceFullSyncConvergenceAndIdleOneRequest(t *testing.T) {
 	stA, dirA, syncA := newDev("A")
 	stB, _, syncB := newDev("B")
 
-	// Device A creates an item and an imported PDF attachment.
 	if err := stA.PutObject(ctx, lib, sync.TypeItem, &sync.Object{
 		Key: "S3BOOK01",
 		Data: map[string]any{
@@ -541,12 +532,10 @@ func TestS3TwoDeviceFullSyncConvergenceAndIdleOneRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A pushes to S3.
 	if _, err := syncA.Sync(ctx, lib); err != nil {
 		t.Fatalf("syncA push: %v", err)
 	}
 
-	// B pulls from S3 and gets both metadata and attachment zip.
 	if _, err := syncB.Sync(ctx, lib); err != nil {
 		t.Fatalf("syncB pull: %v", err)
 	}
@@ -559,7 +548,6 @@ func TestS3TwoDeviceFullSyncConvergenceAndIdleOneRequest(t *testing.T) {
 		t.Fatalf("B did not download S3ATT001 attachment: stat=%+v err=%v", stat, err)
 	}
 
-	// Idle sync on B sends EXACTLY 1 S3 HTTP request (ListObjectsV2).
 	srv.mu.Lock()
 	before := srv.reqCount
 	srv.mu.Unlock()

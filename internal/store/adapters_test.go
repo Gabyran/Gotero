@@ -149,7 +149,6 @@ func TestConnectorStoreCollectionsHierarchy(t *testing.T) {
 	st := openTestStore(t)
 	ctx := context.Background()
 
-	// Mix Zotero-imported rows (parent ID set, parent_key empty) and synced rows (parent_key set, parent=0).
 	stmts := []string{
 		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(10, 'ESPLIT01', 1, '01 西班牙文学', 0, '', 1)`,
 		`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(11, 'LATLIT02', 1, '02 拉美文学', 0, '', 1)`,
@@ -193,7 +192,6 @@ func TestConnectorStoreCollectionsHierarchy(t *testing.T) {
 		}
 	}
 
-	// ResolveTarget should also resolve ParentKey when only parent ID is stored.
 	resolved, err := st.ResolveTarget(ctx, "C12")
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +200,6 @@ func TestConnectorStoreCollectionsHierarchy(t *testing.T) {
 		t.Fatalf("resolved C12 = %+v, want ParentKey=ESPLIT01", resolved.Collection)
 	}
 
-	// Cycle guard: cyclic rows should neither hang nor disappear.
 	if err := st.Exec(`INSERT INTO collections(id, key, library, name, parent, parent_key, version) VALUES(20, 'CYCA0001', 1, 'Cycle A', 21, '', 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -217,4 +214,3 @@ func TestConnectorStoreCollectionsHierarchy(t *testing.T) {
 		t.Fatalf("withCycle len = %d, want %d", len(withCycle), len(want)+2)
 	}
 }
-

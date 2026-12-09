@@ -18,7 +18,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 	st := openTestStore(t)
 	ctx := context.Background()
 
-	// 1. Collection create + rename
 	collID, err := st.CreateCollection("Reading List", 0)
 	if err != nil {
 		t.Fatalf("CreateCollection: %v", err)
@@ -27,7 +26,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		t.Fatalf("RenameCollection: %v", err)
 	}
 
-	// 2. Item create + fields + creators + tags
 	item1, err := st.CreateItem("journalArticle", collID)
 	if err != nil {
 		t.Fatalf("CreateItem item1: %v", err)
@@ -42,7 +40,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		t.Fatalf("SetTags: %v", err)
 	}
 
-	// 3. Second item + relation
 	item2, err := st.CreateItem("book", 0)
 	if err != nil {
 		t.Fatalf("CreateItem item2: %v", err)
@@ -51,7 +48,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		t.Fatalf("AddRelated: %v", err)
 	}
 
-	// 4. Note
 	noteID, err := st.NewNote(item1, 0)
 	if err != nil {
 		t.Fatalf("NewNote: %v", err)
@@ -60,7 +56,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		t.Fatalf("SaveNote: %v", err)
 	}
 
-	// 5. Attachment + Annotation
 	pdfPath := filepath.Join(t.TempDir(), "paper.pdf")
 	if err := os.WriteFile(pdfPath, []byte("%PDF-1.4\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -90,7 +85,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		t.Fatalf("SaveAnnotation: %v", err)
 	}
 
-	// 6. Trash (writes deleted table)
 	if err := st.TrashItems([]int64{item2}); err != nil {
 		t.Fatalf("TrashItems: %v", err)
 	}
@@ -130,7 +124,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		}
 	}
 
-	// Calling PendingOplog(0) again is idempotent (same OpIDs & HLCs).
 	again, err := st.PendingOplog(0)
 	if err != nil {
 		t.Fatalf("PendingOplog again: %v", err)
@@ -144,7 +137,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		}
 	}
 
-	// Mark pushed and verify afterSeq / BasePayload on next edit.
 	lastSeq := entries[len(entries)-1].Seq
 	if err := st.MarkOplogPushed(lastSeq); err != nil {
 		t.Fatalf("MarkOplogPushed: %v", err)
@@ -157,7 +149,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		t.Fatalf("expected 0 pending after push, got %d", len(rem))
 	}
 
-	// Edit item1 again: BasePayload should hold the previously pushed state.
 	if err := st.SetField(item1, "title", "Attention (Revised)"); err != nil {
 		t.Fatalf("SetField revised: %v", err)
 	}
@@ -183,7 +174,6 @@ func TestWebDAVTriggersCaptureAllEntities(t *testing.T) {
 		t.Fatalf("expected BasePayload title 'Attention Is All You Need', got %+v (err=%v)", baseMap, err)
 	}
 
-	// Erase item2 and verify delete entry is captured.
 	_, item2Key, err := st.itemLibKey(item2)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +200,6 @@ func TestWebDAVApplyRemoteSuppressesEcho(t *testing.T) {
 	st := openTestStore(t)
 	ctx := context.Background()
 
-	// Replay remote objects inside ApplyRemote: must generate ZERO oplog entries.
 	err := st.ApplyRemote(func() error {
 		if err := st.PutObject(ctx, userLib, sync.TypeCollection, &sync.Object{
 			Key:  "RCOL0001",
@@ -246,7 +235,6 @@ func TestWebDAVApplyRemoteSuppressesEcho(t *testing.T) {
 		t.Fatalf("expected 0 echo oplog entries after ApplyRemote, got %+v", pending)
 	}
 
-	// Even when ApplyRemote returns an error, suppression must be restored.
 	sentinel := errors.New("boom")
 	err = st.ApplyRemote(func() error {
 		return sentinel
@@ -258,7 +246,6 @@ func TestWebDAVApplyRemoteSuppressesEcho(t *testing.T) {
 		t.Fatal("oplog suppression leaked after error")
 	}
 
-	// Subsequent local edit DOES emit oplog.
 	if _, err := st.CreateItem("journalArticle", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +277,6 @@ func TestWebDAVFingerprintProtectionOnCopiedDB(t *testing.T) {
 		t.Fatal("expected non-empty DeviceID")
 	}
 
-	// Record a local change, push it, and save a peer remote cursor.
 	if _, err := stA.CreateItem("book", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +300,6 @@ func TestWebDAVFingerprintProtectionOnCopiedDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Reopen at same directory -> same DeviceID.
 	stA2, err := Open(dbA)
 	if err != nil {
 		t.Fatal(err)
@@ -326,7 +311,6 @@ func TestWebDAVFingerprintProtectionOnCopiedDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Simulate copying the entire database directory to another machine / directory.
 	dirB := filepath.Join(t.TempDir(), "machine-b")
 	if err := os.MkdirAll(dirB, 0o755); err != nil {
 		t.Fatal(err)
@@ -345,7 +329,6 @@ func TestWebDAVFingerprintProtectionOnCopiedDB(t *testing.T) {
 		t.Fatalf("expected new DeviceID after DB copy, got %q (same as %q)", devB, devA)
 	}
 
-	// Historical peer cursor and old device cursor must be preserved!
 	state, err := stB.SyncCursorState()
 	if err != nil {
 		t.Fatal(err)
@@ -360,7 +343,6 @@ func TestWebDAVFingerprintProtectionOnCopiedDB(t *testing.T) {
 		t.Fatalf("old device cursor not preserved: got %d want %d", got, entries[len(entries)-1].Seq)
 	}
 
-	// Also verify explicit ReconcileDeviceFingerprint with simulated host change.
 	rotated, devC, err := stB.ReconcileDeviceFingerprint("simulated-host-c-fingerprint")
 	if err != nil || !rotated || devC == devB || devC == devA {
 		t.Fatalf("ReconcileDeviceFingerprint: rotated=%v devC=%q err=%v", rotated, devC, err)
@@ -412,7 +394,6 @@ func TestWebDAVConflictsAndCrashRecovery(t *testing.T) {
 		t.Fatalf("ListConflicts: %+v %v", all, err)
 	}
 
-	// Simulate crash leaving oplog_suppress='1' before Close, then reopen.
 	if err := st.SetOplogSuppressed(true); err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +408,6 @@ func TestWebDAVConflictsAndCrashRecovery(t *testing.T) {
 		t.Fatal("expected oplog_suppress to reset to 0 on Open")
 	}
 
-	// Verify JSON marshaling of OpEntry list from PendingOplog works end-to-end.
 	if err := st2.Exec(`INSERT INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
 		t.Fatal(err)
 	}

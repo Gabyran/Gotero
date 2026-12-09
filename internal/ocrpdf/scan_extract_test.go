@@ -26,11 +26,7 @@ func buildScannedJPEGPDF(t *testing.T, imgs []*image.RGBA, pageW, pageH float64)
 	}
 
 	buf.WriteString("%PDF-1.4\n")
-	// 1: Catalog, 2: Pages
-	// Per page i (0-based):
-	//   pageObj = 3 + i*3
-	//   imgObj  = 4 + i*3
-	//   contObj = 5 + i*3
+
 	var kids []string
 	for i := range imgs {
 		kids = append(kids, fmt.Sprintf("%d 0 R", 3+i*3))
@@ -141,7 +137,6 @@ func TestDirectJPEGScannedPDFCoordinatesAndOCR(t *testing.T) {
 		t.Fatalf("synthetic JPEG scan not detected for direct fast path: ok=%v info=%+v", ok, info)
 	}
 
-	// Run full real OCR using direct JPEG fast path!
 	res, err := Run(context.Background(), scanDoc, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +157,7 @@ func TestDirectJPEGScannedPDFCoordinatesAndOCR(t *testing.T) {
 	if !strings.Contains(text, "Attention") {
 		t.Fatalf("direct JPEG OCR output missing title: %q", text[:min(len(text), 200)])
 	}
-	// Verify title appears in top half of the page in PDF coordinates!
+
 	foundTop := false
 	for _, w := range tp.Words {
 		if w.Text == "Attention" && w.Bounds.Y0 < ph/2 {

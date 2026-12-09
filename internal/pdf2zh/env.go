@@ -11,23 +11,19 @@ import (
 	"gotero/internal/ocr/modelmgr"
 )
 
-// EnvStatus describes Gotero's pure-Go pdf2zh engine, DocLayout-YOLO ONNX model,
-// ONNX Runtime availability, and optional read-only external BabelDOC detection.
 type EnvStatus struct {
-	ModelRoot        string               `json:"modelRoot"`
-	GoEngineReady    bool                 `json:"goEngineReady"`
-	LayoutModelReady bool                 `json:"layoutModelReady"`
-	LayoutModelPath  string               `json:"layoutModelPath,omitempty"`
-	LayoutModelState modelmgr.PackState   `json:"layoutModelState"`
-	RuntimeReady     bool                 `json:"runtimeReady"`
-	RuntimePath      string               `json:"runtimePath,omitempty"`
-	ONNXActive       bool                 `json:"onnxActive"`
-	BabelDOCReady    bool                 `json:"babeldocReady"`
-	BabelDOCPath     string               `json:"babeldocPath,omitempty"`
+	ModelRoot        string             `json:"modelRoot"`
+	GoEngineReady    bool               `json:"goEngineReady"`
+	LayoutModelReady bool               `json:"layoutModelReady"`
+	LayoutModelPath  string             `json:"layoutModelPath,omitempty"`
+	LayoutModelState modelmgr.PackState `json:"layoutModelState"`
+	RuntimeReady     bool               `json:"runtimeReady"`
+	RuntimePath      string             `json:"runtimePath,omitempty"`
+	ONNXActive       bool               `json:"onnxActive"`
+	BabelDOCReady    bool               `json:"babeldocReady"`
+	BabelDOCPath     string             `json:"babeldocPath,omitempty"`
 }
 
-// EnvManager manages the DocLayout-YOLO ONNX model via Gotero's modelmgr (zero uv,
-// zero Python) and performs read-only detection of any user-installed BabelDOC CLI.
 type EnvManager struct {
 	dataDir    string
 	layoutMgr  *modelmgr.Manager
@@ -36,7 +32,6 @@ type EnvManager struct {
 	customPath string
 }
 
-// NewEnvManager creates a pure-Go environment & ONNX model manager rooted under dataDir.
 func NewEnvManager(dataDir string) *EnvManager {
 	return &EnvManager{
 		dataDir:   dataDir,
@@ -46,7 +41,6 @@ func NewEnvManager(dataDir string) *EnvManager {
 	}
 }
 
-// SetCustomBabelDOCPath optionally points to a user-provided local babeldoc binary.
 func (m *EnvManager) SetCustomBabelDOCPath(p string) {
 	m.customPath = strings.TrimSpace(p)
 }
@@ -68,8 +62,6 @@ func fileExists(p string) bool {
 	return err == nil && !fi.IsDir()
 }
 
-// DetectBabelDOC performs read-only detection of an already-installed external
-// babeldoc binary (custom path or host PATH). Gotero never installs uv or Python.
 func (m *EnvManager) DetectBabelDOC() string {
 	if m.customPath != "" && fileExists(m.customPath) {
 		return m.customPath
@@ -88,8 +80,6 @@ func (m *EnvManager) DetectBabelDOC() string {
 	return ""
 }
 
-// ResolveRuntime returns the verified ONNX Runtime shared library path configured
-// either on Gotero's OCR model manager or on the pdf2zh model manager.
 func (m *EnvManager) ResolveRuntime() (string, bool) {
 	if p, _, err := m.ocrMgr.ResolveRuntime(); err == nil && p != "" {
 		return p, true
@@ -100,7 +90,6 @@ func (m *EnvManager) ResolveRuntime() (string, bool) {
 	return "", false
 }
 
-// Status reports current pure-Go, DocLayout-YOLO ONNX, ORT runtime, and external BabelDOC status.
 func (m *EnvManager) Status() EnvStatus {
 	st := EnvStatus{
 		ModelRoot:     m.layoutMgr.Root(),
@@ -125,12 +114,10 @@ func (m *EnvManager) Status() EnvStatus {
 	return st
 }
 
-// DownloadLayoutModel downloads and SHA-256 verifies DocLayout-YOLO ONNX via modelmgr.
 func (m *EnvManager) DownloadLayoutModel(ctx context.Context, opt modelmgr.DownloadOptions) (modelmgr.PackState, error) {
 	return m.layoutMgr.Download(ctx, PackDocLayoutYOLO, opt)
 }
 
-// RemoveLayoutModel removes the downloaded DocLayout-YOLO ONNX model cleanly.
 func (m *EnvManager) RemoveLayoutModel() error {
 	return m.layoutMgr.Remove(PackDocLayoutYOLO)
 }

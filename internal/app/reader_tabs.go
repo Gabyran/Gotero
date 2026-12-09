@@ -203,7 +203,7 @@ func (a *App) tabIndex(tab *readerTab) int {
 
 type rootBodyMode struct {
 	migrating bool
-	kind      string // "lib", "placeholder", "flow", "bi", "pdf"
+	kind      string
 	key       string
 	biMode    biMode
 }
@@ -555,10 +555,6 @@ func (a *App) markTabOpened(tab *readerTab) {
 	a.pluginReaderChanged(tab.att, "open")
 }
 
-// openTabs opens multiple attachments in tabs efficiently:
-// metadata for all attachments is loaded in a single batch query, non-active tabs
-// are added lazily (loaded on demand when selected), and only the final active
-// tab is eagerly opened and rendered.
 func (a *App) openTabs(atts []int64) {
 	if len(atts) == 0 {
 		return
@@ -616,7 +612,7 @@ func (a *App) openTabs(atts []int64) {
 	}
 	if !last.loaded() {
 		if err := a.loadTab(last); err != nil {
-			// Remove newly added broken tab instead of leaving a dangling entry.
+
 			if idx := a.tabIndex(last); idx >= 0 && len(addedTabs) > 0 && addedTabs[len(addedTabs)-1] == last {
 				ts.list = append(ts.list[:idx:idx], ts.list[idx+1:]...)
 				addedTabs = addedTabs[:len(addedTabs)-1]

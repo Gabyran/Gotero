@@ -27,7 +27,7 @@ func TestBatchParserChunkBoundariesAndNoFlicker(t *testing.T) {
 	})
 
 	stream := "<u id=\"1\">第一段" + "译文</u>\n<u id='2' kind=\"heading\">标题" + "二</u>\n<u id=3>最后一段"
-	// Feed 2 bytes at a time to stress every possible split boundary.
+
 	for i := 0; i < len(stream); i += 2 {
 		end := min(i+2, len(stream))
 		p.Feed(stream[i:end])
@@ -54,7 +54,7 @@ func TestJobBatchingStreamingAndFallback(t *testing.T) {
 
 	var calls int32
 	var sawPartial atomic.Bool
-	// Drop segment #2 on the first multi-unit call to prove automatic single-unit fallback.
+
 	var dropOnce atomic.Bool
 	stream := func(ctx context.Context, msgs []Message, onDelta func(string)) (string, error) {
 		atomic.AddInt32(&calls, 1)
@@ -101,11 +101,11 @@ func TestJobBatchingStreamingAndFallback(t *testing.T) {
 	if p.Done != 16 || p.Failed != 0 {
 		t.Fatalf("progress = %+v", p)
 	}
-	// 16 paragraphs packed into batches of up to 10 + 1 single fallback = ~3 calls (vs 16 before!).
+
 	if got := atomic.LoadInt32(&calls); got > 5 {
 		t.Fatalf("expected batched calls <= 5, got %d", got)
 	}
-	// Verify persistence after idle flush.
+
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		j2 := NewJob(Options{Store: Store{Dir: dir}, Doc: "batchdoc", Target: "zh-CN"}, us)
@@ -145,7 +145,7 @@ func TestJobViewportPriorityFirst(t *testing.T) {
 	}
 
 	j := NewJob(Options{Doc: "vp", Target: "zh-CN", Concurrency: 1}, us)
-	// User is viewing paragraphs 25..27!
+
 	j.Prioritize([]string{us[25].Key, us[26].Key, us[27].Key}, []string{us[28].Key, us[29].Key})
 	j.StartBatch(bt)
 	p := waitIdle(t, j)
@@ -190,9 +190,7 @@ func TestJobAutoRetries429(t *testing.T) {
 }
 
 func TestBilingualSpeedupComparison(t *testing.T) {
-	// Simulate realistic LLM network+TTFT (80ms) + per-segment generation (10ms)
-	// across 80 academic paragraphs (~90 chars each) to measure real throughput
-	// and viewport latency speedup: single-unit conc=3 vs streaming batch conc=6.
+
 	const n = 80
 	const ttft = 80 * time.Millisecond
 	const perSeg = 10 * time.Millisecond
@@ -202,7 +200,6 @@ func TestBilingualSpeedupComparison(t *testing.T) {
 		us[i] = NewUnit(UnitText, fmt.Sprintf("Paragraph %02d studies transformer self-attention and scaling behavior across benchmarks.", i+1))
 	}
 
-	// Legacy baseline: 1 unit per request, concurrency 3.
 	var oldCalls int32
 	var oldFirstVP time.Duration
 	oldStart := time.Now()
@@ -219,7 +216,6 @@ func TestBilingualSpeedupComparison(t *testing.T) {
 	waitIdle(t, jOld)
 	oldTotal := time.Since(oldStart)
 
-	// New engine: streaming multi-paragraph batching, concurrency 6, viewport-first at paragraph 60..63.
 	var newCalls int32
 	var newFirstVP atomic.Int64
 	newStart := time.Now()
@@ -269,4 +265,3 @@ func TestBilingualSpeedupComparison(t *testing.T) {
 		t.Fatalf("expected >=8x viewport speedup, got %.1fx", speedupVP)
 	}
 }
-

@@ -23,7 +23,7 @@ const (
 	stagingDirName   = ".staging"
 	partialSuffix    = ".partial"
 	metaSuffix       = ".meta"
-	maxDownloadBytes = 256 << 20 // 256 MiB hard ceiling per file
+	maxDownloadBytes = 256 << 20
 )
 
 type Status string
@@ -38,7 +38,7 @@ const (
 type ExternalRef struct {
 	PackID  string            `json:"pack_id"`
 	Version string            `json:"version"`
-	Files   map[string]string `json:"files"` // specPath -> absolute path on disk (read-only ref)
+	Files   map[string]string `json:"files"`
 }
 
 type CustomModelSpec struct {
@@ -50,15 +50,15 @@ type CustomModelSpec struct {
 }
 
 type Config struct {
-	Engine        string                     `json:"engine"`                   // "auto" | "system" | "onnx"
-	Model         string                     `json:"model,omitempty"`          // preferred pack ID or custom model ID
-	Device        string                     `json:"device"`                   // "auto" | "cpu"
-	Recents       []string                   `json:"recents,omitempty"`        // recently selected models
-	Mirrors       []string                   `json:"mirrors,omitempty"`        // optional user mirror base URLs
-	RuntimePath   string                     `json:"runtime_path,omitempty"`   // optional ONNX Runtime library path
-	RuntimeSHA256 string                     `json:"runtime_sha256,omitempty"` // expected SHA-256 of runtime library when pinned
-	ExternalRefs  map[string]ExternalRef     `json:"external_refs,omitempty"`  // packID -> external read-only ref
-	CustomModels  map[string]CustomModelSpec `json:"custom_models,omitempty"`  // customID -> unverified local paths
+	Engine        string                     `json:"engine"`
+	Model         string                     `json:"model,omitempty"`
+	Device        string                     `json:"device"`
+	Recents       []string                   `json:"recents,omitempty"`
+	Mirrors       []string                   `json:"mirrors,omitempty"`
+	RuntimePath   string                     `json:"runtime_path,omitempty"`
+	RuntimeSHA256 string                     `json:"runtime_sha256,omitempty"`
+	ExternalRefs  map[string]ExternalRef     `json:"external_refs,omitempty"`
+	CustomModels  map[string]CustomModelSpec `json:"custom_models,omitempty"`
 }
 
 type PackState struct {
@@ -73,7 +73,7 @@ type PackState struct {
 
 type ScanMatch struct {
 	Pack  Pack              `json:"pack"`
-	Files map[string]string `json:"files"` // specPath -> absolute path on disk
+	Files map[string]string `json:"files"`
 }
 
 type Progress struct {
@@ -86,7 +86,7 @@ type Progress struct {
 }
 
 type DownloadOptions struct {
-	Mirror   string // optional mirror prefix/override
+	Mirror   string
 	Client   *http.Client
 	Progress func(Progress)
 }
@@ -107,8 +107,6 @@ type Manager struct {
 	client *http.Client
 }
 
-// DefaultRoot resolves the OCR model storage directory under dataDir (or
-// GOTERO_OCR_MODEL_DIR if set).
 func DefaultRoot(dataDir string) string {
 	if env := strings.TrimSpace(os.Getenv(EnvModelDir)); env != "" {
 		return env
@@ -126,7 +124,7 @@ func NewWithPacks(root string, packs []Pack) *Manager {
 	return &Manager{
 		root:   root,
 		packs:  cp,
-		client: &http.Client{Timeout: 0}, // per-request context controls cancellation
+		client: &http.Client{Timeout: 0},
 	}
 }
 
@@ -232,9 +230,6 @@ func (m *Manager) stagingDir(p Pack) string {
 	return filepath.Join(m.root, stagingDirName, p.ID+"@"+p.Version)
 }
 
-// Inspect checks the 4-state installation status of packID (installed,
-// incomplete, corrupted, not_installed), checking external refs first, then
-// managed packs, then staging partial files.
 func (m *Manager) Inspect(packID string) (PackState, error) {
 	p, ok := m.PackByID(packID)
 	if !ok {
@@ -242,7 +237,6 @@ func (m *Manager) Inspect(packID string) (PackState, error) {
 	}
 	cfg, _ := m.LoadConfig()
 
-	// 1. Check registered external read-only reference first.
 	var brokenExt *PackState
 	if ref, ok := cfg.ExternalRefs[p.ID]; ok && len(ref.Files) > 0 {
 		st, valid := m.verifyPackFiles(p, ref.Files, false)
@@ -253,7 +247,6 @@ func (m *Manager) Inspect(packID string) (PackState, error) {
 		brokenExt = &st
 	}
 
-	// 2. Check managed directory (takes precedence over a stale external ref).
 	dir := m.managedDir(p)
 	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
 		files := make(map[string]string, len(p.Files))
@@ -270,7 +263,6 @@ func (m *Manager) Inspect(packID string) (PackState, error) {
 		return *brokenExt, nil
 	}
 
-	// 3. Check staging directory for resumable .partial downloads.
 	sdir := m.stagingDir(p)
 	if fi, err := os.Stat(sdir); err == nil && fi.IsDir() {
 		var partialBytes int64
@@ -351,9 +343,6 @@ func (m *Manager) InspectAll() []PackState {
 	return out
 }
 
-// ScanDirectory scans dir (up to depth 3) for existing files matching any
-// built-in pack solely by SHA-256 hash (never by filename). It does not copy,
-// move, or modify any files.
 func (m *Manager) ScanDirectory(ctx context.Context, dir string) ([]ScanMatch, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -370,8 +359,6 @@ func (m *Manager) ScanDirectory(ctx context.Context, dir string) ([]ScanMatch, e
 		return nil, fmt.Errorf("modelmgr: %s is not a directory", absDir)
 	}
 
-	// Build a set of target hashes (and optional size filter when every pack
-	// referencing that hash declares a non-zero byte size).
 	wantHashes := map[string]bool{}
 	wantSizes := map[int64]bool{}
 	anyUnknownSize := false
@@ -408,7 +395,7 @@ func (m *Manager) ScanDirectory(ctx context.Context, dir string) ([]ScanMatch, e
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		// Skip sidecars and partial downloads.
+
 		name := d.Name()
 		if strings.HasSuffix(name, partialSuffix) || strings.HasSuffix(name, verifiedSuffix) || strings.HasSuffix(name, metaSuffix) {
 			return nil
@@ -420,7 +407,7 @@ func (m *Manager) ScanDirectory(ctx context.Context, dir string) ([]ScanMatch, e
 		if !anyUnknownSize && !wantSizes[info.Size()] {
 			return nil
 		}
-		// Avoid hashing gigantic unrelated files (> 512 MiB).
+
 		if info.Size() > 512<<20 {
 			return nil
 		}
@@ -462,8 +449,6 @@ func (m *Manager) ScanDirectory(ctx context.Context, dir string) ([]ScanMatch, e
 	return matches, nil
 }
 
-// RegisterExternal registers a hash-verified external pack as a read-only
-// reference in config.json without copying, moving, or modifying user files.
 func (m *Manager) RegisterExternal(match ScanMatch) error {
 	p, ok := m.PackByID(match.Pack.ID)
 	if !ok {
@@ -488,8 +473,6 @@ func (m *Manager) RegisterExternal(match ScanMatch) error {
 	return m.SaveConfig(cfg)
 }
 
-// RegisterCustomModel registers a user-supplied custom det/rec/dict path set,
-// explicitly marked Unverified per ADR-0006.
 func (m *Manager) RegisterCustomModel(spec CustomModelSpec) error {
 	if strings.TrimSpace(spec.ID) == "" {
 		return errors.New("modelmgr: custom model ID is required")
@@ -517,9 +500,6 @@ func (m *Manager) RegisterCustomModel(spec CustomModelSpec) error {
 	return m.SaveConfig(cfg)
 }
 
-// Download fetches all files of packID into .staging with OS flock, Range +
-// If-Range resumption, multi-mirror failover, SHA-256 verification, and atomic
-// directory rename on completion.
 func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptions) (PackState, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -537,7 +517,6 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 	}
 	defer lock.Release()
 
-	// If already installed and verified, skip downloading.
 	if st, err := m.Inspect(packID); err == nil && st.Status == StatusInstalled {
 		return st, nil
 	}
@@ -562,7 +541,6 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 			return PackState{}, err
 		}
 
-		// Already staged and verified from an earlier interrupted pack download?
 		if ok, err := verifyStagedFile(p.Kind, finalInStage, f); err == nil && ok {
 			continue
 		}
@@ -594,8 +572,6 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 		}
 		_ = os.Remove(partialPath + metaSuffix)
 
-		// Write Hex-style fast-stat .verified.json for model weights only
-		// (executables are always full-hashed on load).
 		if p.Kind == KindModel && f.SHA256 != "" {
 			if fi, err := os.Stat(finalInStage); err == nil {
 				_ = writeVerifiedMeta(finalInStage+verifiedSuffix, VerifiedMeta{
@@ -607,7 +583,6 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 		}
 	}
 
-	// Atomic whole-pack promotion: replace any previous managed dir cleanly.
 	finalDir := m.managedDir(p)
 	if _, err := os.Stat(finalDir); err == nil {
 		backupDir := finalDir + ".old-" + fmt.Sprintf("%d", time.Now().UnixNano())
@@ -624,11 +599,9 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 			return PackState{}, err
 		}
 	}
-	// Clean up empty .staging directory if nothing else is in progress.
+
 	_ = os.Remove(filepath.Join(m.root, stagingDirName))
 
-	// Clear any stale external reference for this pack so the freshly downloaded
-	// managed pack becomes active immediately (P1-4).
 	if curCfg, err := m.LoadConfig(); err == nil && curCfg.ExternalRefs != nil {
 		if _, hadExt := curCfg.ExternalRefs[p.ID]; hadExt {
 			delete(curCfg.ExternalRefs, p.ID)
@@ -639,8 +612,6 @@ func (m *Manager) Download(ctx context.Context, packID string, opt DownloadOptio
 	return m.Inspect(packID)
 }
 
-// Remove deletes a managed pack directory or unregisters an external read-only
-// reference (never deleting external user files on disk).
 func (m *Manager) Remove(packID string) error {
 	p, ok := m.PackByID(packID)
 	if !ok {
@@ -667,15 +638,11 @@ func (m *Manager) Remove(packID string) error {
 	return nil
 }
 
-// HasRuntime reports whether a verified ONNX Runtime shared library is
-// configured (via env or pinned config) and passes SHA-256 verification.
 func (m *Manager) HasRuntime() bool {
 	_, _, err := m.ResolveRuntime()
 	return err == nil
 }
 
-// ResolveRuntime returns the verified ONNX Runtime shared library path and
-// pinned SHA-256 configured for this manager.
 func (m *Manager) ResolveRuntime() (string, string, error) {
 	cfg, err := m.LoadConfig()
 	if err != nil {
@@ -684,9 +651,6 @@ func (m *Manager) ResolveRuntime() (string, string, error) {
 	return m.resolveRuntime(cfg)
 }
 
-// HasReadyModel reports whether the ONNX Runtime library is verified (with
-// pinned SHA-256) and at least one verified local model pack (or custom model)
-// is installed — independent of document language routing.
 func (m *Manager) HasReadyModel() bool {
 	cfg, err := m.LoadConfig()
 	if err != nil {
@@ -712,8 +676,6 @@ func (m *Manager) HasReadyModel() bool {
 	return false
 }
 
-// ResolveActive resolves the ONNX runtime library path and verified model file
-// paths for the given document languages.
 func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 	cfg, err := m.LoadConfig()
 	if err != nil {
@@ -725,7 +687,6 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 		return ActiveModel{}, err
 	}
 
-	// Custom user-supplied model explicitly selected?
 	if cfg.Model != "" {
 		if cm, ok := cfg.CustomModels[cfg.Model]; ok {
 			return ActiveModel{
@@ -740,13 +701,6 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 		}
 	}
 
-	// Determine compatible candidate pack order:
-	// - When languages is empty ("auto"): prefer explicit cfg.Model first, then
-	//   CJK pack, then any installed pack (so Latin-only installations work out
-	//   of the box in auto mode).
-	// - When explicit languages are requested: strictly enforce script-family
-	//   routing (ADR-0006 §4.3) so CJK docs never silently run on a Latin-only
-	//   model and accented Latin docs (e.g. Spanish) never silently run on CJK.
 	var candidates []string
 	routed := RouteModelPack(languages)
 	if len(languages) == 0 {
@@ -760,9 +714,7 @@ func (m *Manager) ResolveActive(languages []string) (ActiveModel, error) {
 			}
 		}
 	} else {
-		// Honor user's explicitly chosen model first whenever it supports the
-		// requested languages (e.g. choosing PP-OCRv5 Server over Mobile for
-		// Chinese/English docs), while preserving script-family safety.
+
 		if cfg.Model != "" {
 			if p, ok := m.PackByID(cfg.Model); ok && packCompatibleWithLanguages(p, languages) {
 				candidates = append(candidates, cfg.Model)
@@ -828,10 +780,6 @@ func packCompatibleWithLanguages(p Pack, languages []string) bool {
 	return true
 }
 
-// PinRuntime verifies a user-supplied ONNX Runtime shared library and returns
-// its canonical SHA-256 hex digest. When expectedSHA256 is non-empty it is
-// verified strictly; when empty the file's SHA-256 is computed at registration
-// time so every subsequent worker launch enforces full SHA-256 verification.
 func PinRuntime(path, expectedSHA256 string) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -863,8 +811,7 @@ func PinRuntime(path, expectedSHA256 string) (string, error) {
 }
 
 func (m *Manager) resolveRuntime(cfg Config) (string, string, error) {
-	// Strict ADR-0006 §3.4 security invariant: executable runtime libraries MUST
-	// always have a non-empty SHA-256 and pass full streaming verification.
+
 	if env := strings.TrimSpace(os.Getenv(EnvORTLib)); env != "" {
 		sha := strings.TrimSpace(os.Getenv(EnvORTSHA256))
 		if sha == "" {
@@ -984,8 +931,7 @@ func downloadFileResumable(
 			lastErr = err
 			continue
 		}
-		// Verify size & SHA-256 inside the failover loop so a corrupt mirror
-		// cleanly fails over to the next candidate URL (P1-5).
+
 		gotHash, gotBytes, herr := HashFile(partialPath)
 		if herr != nil {
 			return "", 0, herr
@@ -1028,7 +974,7 @@ func downloadFromSingleURL(
 	if fi, err := os.Stat(partialPath); err == nil && fi.Mode().IsRegular() {
 		offset = fi.Size()
 		if offset > maxBytes {
-			// Oversized stale partial; start fresh.
+
 			_ = os.Remove(partialPath)
 			_ = os.Remove(metaPath)
 			offset = 0
@@ -1057,7 +1003,7 @@ func downloadFromSingleURL(
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && offset > 0 {
-		// Mirror changed size or already done; reset and retry once from 0.
+
 		_ = os.Remove(partialPath)
 		_ = os.Remove(metaPath)
 		return downloadFromSingleURL(ctx, client, rawURL, partialPath, spec, onProgress)
@@ -1080,8 +1026,7 @@ func downloadFromSingleURL(
 			total = spec.Bytes
 		}
 	case http.StatusOK:
-		// Server ignored Range or If-Range failed (file changed on mirror):
-		// safely truncate and restart from byte 0.
+
 		f, err = os.OpenFile(partialPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
 			return err

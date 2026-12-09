@@ -109,9 +109,6 @@ func OpenRO(path string) (*Store, error) {
 	return s, nil
 }
 
-// OpenRaw opens an existing SQLite database read-write without applying Gotero's
-// schema or migrations. Intended for isolated temporary copies of external
-// databases so SQLite can recover WAL or hot rollback journals cleanly.
 func OpenRaw(path string) (*Store, error) {
 	db, err := sqlite.Open(context.Background(), path, sqlite.OpenOptions{BusyTimeout: 5_000_000_000})
 	if err != nil {

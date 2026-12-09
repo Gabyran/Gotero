@@ -33,7 +33,7 @@ func sampleChildRSSKB(rootPID int) (int64, int) {
 		if err1 != nil || err2 != nil || ppid != rootPID {
 			continue
 		}
-		// Exclude the ps command itself.
+
 		if strings.HasSuffix(f[3], "ps") {
 			continue
 		}
@@ -78,14 +78,13 @@ func TestMemoryPressureBoundedAndReclaimed(t *testing.T) {
 	}
 
 	peakMB := float64(peakChildKB.Load()) / 1024
-	// Default memory-aware worker budget should keep child RSS strictly bounded.
+
 	const maxChildMB = 1300.0
 	if peakMB > maxChildMB {
 		t.Fatalf("peak child RSS = %.1f MB, exceeds %.0f MB safety ceiling", peakMB, maxChildMB)
 	}
 	t.Logf("12-page default pool (workers=%d): peak child RSS = %.1f MB", ocr.DefaultPoolWorkers(ocr.LevelAccurate), peakMB)
 
-	// Verify all worker subprocesses are completely reaped after Run returns.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		endKB, endCount := sampleChildRSSKB(pid)

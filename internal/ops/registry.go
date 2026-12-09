@@ -12,7 +12,6 @@ import (
 	"gotero/internal/store"
 )
 
-// Access classifies the mutation/safety level of an Action.
 type Access string
 
 const (
@@ -21,7 +20,6 @@ const (
 	AccessDestructive Access = "destructive"
 )
 
-// Sentinel errors returned by Actions and Registry.Execute.
 var (
 	ErrNotFound             = errors.New("not found")
 	ErrInvalidInput         = errors.New("invalid input")
@@ -29,7 +27,6 @@ var (
 	ErrForbidden            = errors.New("forbidden")
 )
 
-// ErrorCode returns a stable machine-readable code for err.
 func ErrorCode(err error) string {
 	switch {
 	case err == nil:
@@ -47,7 +44,6 @@ func ErrorCode(err error) string {
 	}
 }
 
-// ChangeSet describes what parts of a live GUI/app state must hot-reload after an action completes.
 type ChangeSet struct {
 	LibraryDirty     bool     `json:"libraryDirty,omitempty"`
 	ItemKeys         []string `json:"itemKeys,omitempty"`
@@ -60,7 +56,6 @@ type ChangeSet struct {
 	AutoBibDirty     bool     `json:"autoBibDirty,omitempty"`
 }
 
-// IsEmpty reports whether no reloadable state changed.
 func (c ChangeSet) IsEmpty() bool {
 	return !c.LibraryDirty &&
 		len(c.ItemKeys) == 0 &&
@@ -73,7 +68,6 @@ func (c ChangeSet) IsEmpty() bool {
 		!c.AutoBibDirty
 }
 
-// Merge combines another ChangeSet into c.
 func (c *ChangeSet) Merge(o ChangeSet) {
 	c.LibraryDirty = c.LibraryDirty || o.LibraryDirty
 	c.NotesChanged = c.NotesChanged || o.NotesChanged
@@ -105,20 +99,17 @@ func appendUnique(dst []string, vals ...string) []string {
 	return dst
 }
 
-// Result is returned by every Action execution.
 type Result struct {
 	Data    any       `json:"data"`
 	Changes ChangeSet `json:"changes,omitempty"`
 	Summary string    `json:"summary,omitempty"`
 }
 
-// Env carries the runtime dependencies needed to execute an Action.
 type Env struct {
 	Store     *store.Store
 	DataDir   string
-	LibraryID int // 0 resolves to the default user library
+	LibraryID int
 
-	// Optional hooks provided by live GUI host (nil in offline CLI/tests).
 	OnChange    func(ChangeSet)
 	SyncNow     func(ctx context.Context) (any, error)
 	ReplaceFile func(path string, data []byte) error
@@ -131,17 +122,15 @@ func (e *Env) writeFileAtomic(path string, data []byte) error {
 	return WriteFileAtomic(path, data)
 }
 
-// Action is the single source of truth shared by GUI, CLI, HTTP MCP, and stdio MCP.
 type Action struct {
-	Name        string                                                                // canonical dotted name, e.g. "item.search"
-	MCPName     string                                                                // snake_case MCP tool name, e.g. "search_items"
-	Description string                                                                // concise description shared by CLI help and MCP tools/list
-	Access      Access                                                                // read | write | destructive
-	InputSchema map[string]any                                                        // JSON Schema object describing arguments
+	Name        string
+	MCPName     string
+	Description string
+	Access      Access
+	InputSchema map[string]any
 	Run         func(ctx context.Context, env *Env, raw json.RawMessage) (Result, error)
 }
 
-// ActionSpec is the serializable descriptor of an Action (safe to send over IPC/JSON).
 type ActionSpec struct {
 	Name        string         `json:"name"`
 	MCPName     string         `json:"mcpName"`
@@ -150,7 +139,6 @@ type ActionSpec struct {
 	InputSchema map[string]any `json:"inputSchema"`
 }
 
-// Spec returns the serializable metadata of an Action.
 func (a Action) Spec() ActionSpec {
 	schema := a.InputSchema
 	if schema == nil {
@@ -165,7 +153,6 @@ func (a Action) Spec() ActionSpec {
 	}
 }
 
-// Registry holds all registered Actions.
 type Registry struct {
 	mu     sync.RWMutex
 	byName map[string]Action
@@ -177,16 +164,12 @@ var (
 	defaultRegistrars []func(*Registry)
 )
 
-// RegisterDefaults registers a domain registrar invoked by NewRegistry().
-// Domain packages/files call this from func init() so new action groups can be added
-// without modifying registry.go.
 func RegisterDefaults(fn func(*Registry)) {
 	defaultsMu.Lock()
 	defer defaultsMu.Unlock()
 	defaultRegistrars = append(defaultRegistrars, fn)
 }
 
-// NewEmptyRegistry creates a Registry with no actions registered.
 func NewEmptyRegistry() *Registry {
 	return &Registry{
 		byName: map[string]Action{},
@@ -194,7 +177,6 @@ func NewEmptyRegistry() *Registry {
 	}
 }
 
-// NewRegistry creates a Registry populated with all default domain actions.
 func NewRegistry() *Registry {
 	r := NewEmptyRegistry()
 	defaultsMu.Lock()
@@ -206,7 +188,6 @@ func NewRegistry() *Registry {
 	return r
 }
 
-// Register adds an Action to the Registry. Panics on duplicate or invalid names during init.
 func (r *Registry) Register(a Action) {
 	if strings.TrimSpace(a.Name) == "" {
 		panic("ops: empty action name")
@@ -235,7 +216,6 @@ func (r *Registry) Register(a Action) {
 	r.byMCP[a.MCPName] = a
 }
 
-// Get looks up an Action by canonical name OR MCP tool name.
 func (r *Registry) Get(name string) (Action, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -246,7 +226,6 @@ func (r *Registry) Get(name string) (Action, bool) {
 	return a, ok
 }
 
-// GetByMCP looks up an Action strictly by MCP tool name.
 func (r *Registry) GetByMCP(mcpName string) (Action, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -254,7 +233,6 @@ func (r *Registry) GetByMCP(mcpName string) (Action, bool) {
 	return a, ok
 }
 
-// List returns all registered Actions sorted by canonical Name.
 func (r *Registry) List() []Action {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -266,7 +244,6 @@ func (r *Registry) List() []Action {
 	return out
 }
 
-// Specs returns sorted ActionSpecs for all registered Actions.
 func (r *Registry) Specs() []ActionSpec {
 	actions := r.List()
 	out := make([]ActionSpec, 0, len(actions))
@@ -276,8 +253,6 @@ func (r *Registry) Specs() []ActionSpec {
 	return out
 }
 
-// Execute runs an Action by canonical name or MCP name, resolving default LibraryID
-// when needed and invoking env.OnChange if the result carries non-empty Changes.
 func (r *Registry) Execute(ctx context.Context, env *Env, name string, raw json.RawMessage) (Result, error) {
 	if env == nil {
 		return Result{}, fmt.Errorf("%w: nil env", ErrInvalidInput)

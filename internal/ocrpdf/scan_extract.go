@@ -10,18 +10,14 @@ import (
 	"gotero/internal/pdf/geom"
 )
 
-// scannedPageInfo describes a page whose visible content consists solely of a
-// single raster image XObject (the standard layout of scanned PDFs).
 type scannedPageInfo struct {
 	stream      *cos.Stream
 	imgW, imgH  int
-	ctm         geom.Matrix // maps unit image square [0,1]x[0,1] to PDF user space
-	nativeScale float64     // pixels per PDF point at native image resolution
-	directOK    bool        // safe to pass raw DCT/JPX stream bytes directly to native OCR
+	ctm         geom.Matrix
+	nativeScale float64
+	directOK    bool
 }
 
-// inspectScannedPage inspects a page's content stream to see if it is a pure
-// single-image scan. It never decodes image bytes.
 func inspectScannedPage(doc *pdf.Document, p *pdf.Page) (scannedPageInfo, bool) {
 	if doc == nil || p == nil || p.Resources == nil {
 		return scannedPageInfo{}, false
@@ -101,7 +97,7 @@ func inspectScannedPage(doc *pdf.Document, p *pdf.Page) (scannedPageInfo, bool) 
 		case "Tj", "TJ", "'", "\"",
 			"S", "s", "f", "F", "f*", "B", "B*", "b", "b*",
 			"BI", "sh":
-			// Page has text, painted vector paths, inline images, or shadings.
+
 			return scannedPageInfo{}, false
 		}
 		args = args[:0]
@@ -140,8 +136,6 @@ func inspectScannedPage(doc *pdf.Document, p *pdf.Page) (scannedPageInfo, bool) 
 		nativeScale: nativeScale,
 	}
 
-	// Determine whether raw compressed JPEG/JP2 bytes can be sent directly to
-	// native OCR without software decoding or resampling.
 	if p.Rotate == 0 &&
 		foundCTM[0] > 0 && foundCTM[3] > 0 &&
 		math.Abs(foundCTM[1]) < 1e-4 && math.Abs(foundCTM[2]) < 1e-4 &&
@@ -174,7 +168,7 @@ func isDirectEncodedFilter(d *cos.Doc, dict cos.Dict) bool {
 func isStandardDirectColorSpace(d *cos.Doc, dict cos.Dict) bool {
 	cs := d.Resolve(dict["ColorSpace"])
 	if cs == nil {
-		// JPXDecode images may omit ColorSpace and embed it in the codestream.
+
 		return true
 	}
 	if n, ok := cs.(cos.Name); ok {
@@ -238,10 +232,8 @@ func extractDirectImageData(ctx context.Context, doc *pdf.Document, info scanned
 	return data, f, true
 }
 
-// imageToPDFMatrix maps top-left pixel coordinates [0,imgW]x[0,imgH] of a
-// single-image scanned page directly into PDF user space.
 func imageToPDFMatrix(info scannedPageInfo) geom.Matrix {
-	// (px, py) -> (px/imgW, 1 - py/imgH) -> ctm
+
 	toUnit := geom.Matrix{
 		1.0 / float64(info.imgW), 0,
 		0, -1.0 / float64(info.imgH),

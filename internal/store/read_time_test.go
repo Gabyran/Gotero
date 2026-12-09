@@ -134,7 +134,7 @@ func TestReadTimeBatchUsesTotalSpanNotMaxUnit(t *testing.T) {
 	if got.Span != 324 || len(got.Buckets) != 100 {
 		t.Fatalf("span=%d buckets=%d", got.Span, len(got.Buckets))
 	}
-	// Front 24% should be populated; right 70% must remain completely empty.
+
 	for i := 30; i < len(got.Buckets); i++ {
 		if got.Buckets[i] != 0 {
 			t.Fatalf("bucket[%d] = %d, want 0 for unread tail", i, got.Buckets[i])

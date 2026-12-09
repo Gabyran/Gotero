@@ -24,7 +24,6 @@ func goteroAppIconBitmap() *ui.Bitmap {
 
 var updateOnAccent = s.LightDark(s.Hex("#ffffff"), s.Hex("#111318"))
 
-// renderUpdateChangelog 用原生 aiMarkdown 渲染结构化更新日志，原文不变就不重新解析。
 func renderUpdateChangelog(notes func() string, maxH func() float32) {
 	ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxH)).Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Padding(13, 15), s.Radius(9),
@@ -111,8 +110,6 @@ func (l updatePillLook) style(dark bool) s.Attr {
 	return s.Of(base, hoverFade(s.Background(l.tone), s.BorderColor(s.Transparent), s.TextColor(l.onTone)))
 }
 
-// updatePill 在顶栏最右侧渲染常驻更新胶囊（参考 Magpie 轻透极简风格：↑ 更新 / 下载中 % / 重启更新 / 更新失败）。
-// 点击胶囊展开居中的 Changelog 预告弹层；悬停右上角外侧浮出 × 或右键可暂缓 3 天提醒。
 func (a *App) updatePill() {
 	c := ui.Current()
 	u := a.updater()
@@ -169,8 +166,6 @@ func (a *App) updatePill() {
 	})
 }
 
-// updateToast 挂载主窗口与阅读器标签页共用的更新预告（Changelog）与更新后开屏弹层。
-// 原右下角浮动 Toast 已替换为顶栏常驻更新胶囊（updatePill）+ 本预告弹层。
 func (a *App) updateToast() {
 	a.updateChangelogModal()
 	a.whatsNewModal()
@@ -245,7 +240,7 @@ func (a *App) updateChangelogModal() {
 			s.MaxHeight(modalH)).Label(title)
 
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			// 1. Header：官方 Gotero 图标 + 标题 + 版本跃迁行 + 关闭按钮
+
 			ui.Row().Style(s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12), s.Align(s.Start),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("Gotero")
@@ -302,7 +297,6 @@ func (a *App) updateChangelogModal() {
 				})
 			})
 
-			// 2. Body：进度条/错误提示 + 可滚动结构化 Changelog
 			ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 16, 20), s.Gap(12)).Children(func() {
 				ui.Show(func() bool { return status() == updateDownloading }, func() {
 					updateProgressBox(snap.Get)
@@ -324,7 +318,6 @@ func (a *App) updateChangelogModal() {
 					func() float32 { return max(140, modalH()-260) })
 			})
 
-			// 3. Footer：按当前状态提供明确操作
 			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20, 14, 20), s.Gap(8), s.Align(s.Center),
 				s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.DynamicOn(status, func(st updateStatus) {

@@ -15,7 +15,6 @@ import (
 
 const CaptureAPIVersion = 1
 
-// WebCapturer extracts structured ItemData from an HTML web page.
 type WebCapturer interface {
 	Capture(ctx context.Context, pageURL, html string) (ItemData, error)
 }
@@ -175,8 +174,6 @@ func (s *CaptureServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Gotero-Version", s.cfg.Version)
 	h.Set("X-Gotero-Capture-API-Version", strconv.Itoa(CaptureAPIVersion))
 
-	// Allow browser extensions (Chrome/Edge MV3, Firefox with changing extension IDs)
-	// without maintaining a fixed Origin allowlist, while never whitelisting zotero.org.
 	origin := r.Header.Get("Origin")
 	if !strings.EqualFold(origin, "https://www.zotero.org") && !strings.EqualFold(origin, "http://www.zotero.org") {
 		h.Set("Access-Control-Allow-Origin", "*")
@@ -211,7 +208,6 @@ func (s *CaptureServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// All remaining /gotero/v1/* routes require a valid Bearer token.
 	token, ok := bearerToken(r.Header.Get("Authorization"))
 	if !ok {
 		writeCaptureJSON(w, http.StatusUnauthorized, map[string]string{"error": "UNAUTHORIZED"})

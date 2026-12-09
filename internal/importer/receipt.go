@@ -271,7 +271,6 @@ var betterNotesDefaultTemplates = map[string]bool{
 	"[ExportMDFileNameV2]": true, "[ExportMDFileHeaderV2]": true, "[ExportMDFileContent]": true, "[ExportLatexFileContent]": true,
 }
 
-// ExtractBetterNotesTemplates extracts non-default Better Notes custom templates from parsed prefs.js entries.
 func ExtractBetterNotesTemplates(all map[string]any) []note.Template {
 	keys := make([]string, 0)
 	for k := range all {
@@ -292,7 +291,6 @@ func ExtractBetterNotesTemplates(all map[string]any) []note.Template {
 	return out
 }
 
-// ImportBetterNotesTemplatesFromPrefsJS reads custom Better Notes templates from a Zotero prefs.js file.
 func ImportBetterNotesTemplatesFromPrefsJS(prefsPath string) ([]note.Template, error) {
 	raw, err := os.ReadFile(prefsPath)
 	if err != nil {
@@ -301,7 +299,6 @@ func ImportBetterNotesTemplatesFromPrefsJS(prefsPath string) ([]note.Template, e
 	return ExtractBetterNotesTemplates(ParsePrefsJS(string(raw))), nil
 }
 
-// DetectZoteroBetterNotesTemplates scans locally detected Zotero profiles for custom Better Notes templates.
 func DetectZoteroBetterNotesTemplates() ([]note.Template, string, error) {
 	profiles := DetectZoteroProfiles()
 	if len(profiles) == 0 {

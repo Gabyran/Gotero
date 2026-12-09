@@ -19,7 +19,6 @@ func TestIssue96TextAnnotClickOutsideSavesContentAndDragCreatesBox(t *testing.T)
 	ox, oy := textPageOrigin(r)
 	z := r.layout.Zoom
 
-	// Drag to create a custom-sized text box.
 	x0, y0 := ox+80*z, oy+160*z
 	x1, y1 := ox+340*z, oy+260*z
 	tt.Press(ui.Point{X: x0, Y: y0}, 0)
@@ -38,7 +37,6 @@ func TestIssue96TextAnnotClickOutsideSavesContentAndDragCreatesBox(t *testing.T)
 		t.Fatal("expected text editor to be open after creation")
 	}
 
-	// Type text and immediately click outside the text box (no extra settle before click).
 	tt.Type("点击外部保存不丢失")
 	tt.Press(ui.Point{X: ox + 20*z, Y: oy + 20*z}, 0)
 	tt.Release(ui.Point{X: ox + 20*z, Y: oy + 20*z})
@@ -61,7 +59,6 @@ func TestIssue96TextResizeHandleOuterCornerWorks(t *testing.T) {
 	ox, oy := textPageOrigin(r)
 	z := r.layout.Zoom
 
-	// First click selects the text annotation.
 	cx := ox + (rect.X0+rect.X1)/2*z
 	cy := oy + (rect.Y0+rect.Y1)/2*z
 	tt.Press(ui.Point{X: cx, Y: cy}, 0)
@@ -71,7 +68,6 @@ func TestIssue96TextResizeHandleOuterCornerWorks(t *testing.T) {
 		t.Fatalf("active = %q", r.active)
 	}
 
-	// Click 4px OUTSIDE the bottom-right corner (inside the outer quadrant of the corner handle).
 	hx := ox + rect.X1*z + 4
 	hy := oy + rect.Y1*z + 4
 	tt.MoveTo(ui.Point{X: hx, Y: hy})
@@ -106,14 +102,12 @@ func TestIssue96NoWhiteFlashOnAnnotations(t *testing.T) {
 		t.Fatal("expected rendered page tile")
 	}
 
-	// 1. Ink annotation does not drop or stale the page bitmap.
 	ox, oy := textPageOrigin(r)
 	drawTestInk(t, r, tt, ox+100, oy+260)
 	if e := r.bmps[key]; e != origEntry || e.stale {
 		t.Fatalf("ink invalidated bitmap: entry=%v stale=%v", e != nil, e != nil && e.stale)
 	}
 
-	// 2. Text annotation create + edit does not drop or stale the page bitmap.
 	if !r.addTextAt(0, nreader.Point{X: 120, Y: 320}) {
 		t.Fatal("addTextAt failed")
 	}
@@ -123,7 +117,6 @@ func TestIssue96NoWhiteFlashOnAnnotations(t *testing.T) {
 		t.Fatalf("text annotation invalidated bitmap: entry=%v stale=%v", e != nil, e != nil && e.stale)
 	}
 
-	// 3. Highlight marks bitmap stale in-place (never drops bitmap to nil -> zero white flash).
 	p, err := r.tl.Page(context.Background(), 0)
 	if err != nil || len(p.Chars) < 10 {
 		t.Fatalf("page text: %v len=%d", err, len(p.Chars))
@@ -142,7 +135,7 @@ func TestIssue96NoWhiteFlashOnAnnotations(t *testing.T) {
 	if len(r.pendingMarkup) == 0 {
 		t.Fatal("expected pendingMarkup for frame-0 highlight preview")
 	}
-	// After pumping scheduler, stale clears and bitmap stays valid in-place.
+
 	for i := 0; i < 40; i++ {
 		settle(tt, 1)
 		if e := r.bmps[key]; e != nil && !e.stale {
@@ -162,7 +155,6 @@ func TestIssue96ToolCursorsAndEraserHoverRedraw(t *testing.T) {
 	ox, oy := textPageOrigin(r)
 	z := r.layout.Zoom
 
-	// Find a real text character position and a blank margin position on page 0.
 	pt, err := r.tl.Page(context.Background(), 0)
 	if err != nil || len(pt.Chars) == 0 {
 		t.Fatalf("page text: %v", err)
@@ -173,7 +165,6 @@ func TestIssue96ToolCursorsAndEraserHoverRedraw(t *testing.T) {
 	blankX := ox + 8*z
 	blankY := oy + 8*z
 
-	// Highlight tool: blank -> default (+ colored dot overlay), over text -> I-beam (CursorText).
 	r.tool = toolHighlight
 	tt.MoveTo(ui.Point{X: blankX, Y: blankY})
 	settle(tt, 2)
@@ -192,7 +183,6 @@ func TestIssue96ToolCursorsAndEraserHoverRedraw(t *testing.T) {
 		t.Fatalf("highlight over text cursor = %v, want CursorText", tt.Cursor())
 	}
 
-	// Ink tool: crosshair cursor + overlay tracking.
 	r.tool = toolInk
 	tt.MoveTo(ui.Point{X: blankX + 20, Y: blankY + 20})
 	settle(tt, 2)
@@ -200,7 +190,6 @@ func TestIssue96ToolCursorsAndEraserHoverRedraw(t *testing.T) {
 		t.Fatalf("ink cursor = %v, want Crosshair", tt.Cursor())
 	}
 
-	// Eraser tool: hover InputPointerMove returns true so mygo schedules smooth vsync frames.
 	r.tool = toolEraser
 	box := r.layout.Pages[0]
 	pageLocalX := box.X - r.scrollX + 80*z
@@ -245,7 +234,6 @@ func TestIssue96ClickExistingHighlightOpensActionPopup(t *testing.T) {
 	cx := ox + 180*z
 	cy := oy + 228*z
 
-	// Single click on existing highlight selects it and opens action popup.
 	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.Release(ui.Point{X: cx, Y: cy})
 	settle(tt, 2)
@@ -256,7 +244,6 @@ func TestIssue96ClickExistingHighlightOpensActionPopup(t *testing.T) {
 		t.Fatal("annotation action popup missing after clicking highlight")
 	}
 
-	// Change color from the popup.
 	if err := tt.Click("批注颜色 #ff6666"); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +252,6 @@ func TestIssue96ClickExistingHighlightOpensActionPopup(t *testing.T) {
 		t.Fatalf("color = %q, want #ff6666", r.annots[0].Color)
 	}
 
-	// Convert highlight to underline from the popup.
 	if err := tt.Click("转为下划线"); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +260,6 @@ func TestIssue96ClickExistingHighlightOpensActionPopup(t *testing.T) {
 		t.Fatalf("type = %q, want underline", r.annots[0].Type)
 	}
 
-	// Delete annotation from the popup.
 	if err := tt.Click("删除批注"); err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +293,7 @@ func TestIssue96DragAcrossHighlightSelectsTextAndLivePreviewWorks(t *testing.T) 
 	if err != nil || len(pt.Chars) < 20 {
 		t.Fatalf("page text: %v len=%d", err, len(pt.Chars))
 	}
-	// Create an existing highlight covering the first few characters.
+
 	sel, err := r.tl.Select(context.Background(), nreader.Locator{Page: 0, Offset: 0}, nreader.Locator{Page: 0, Offset: 10})
 	if err != nil || sel.Empty() {
 		t.Fatalf("select: %v", err)
@@ -329,7 +314,6 @@ func TestIssue96DragAcrossHighlightSelectsTextAndLivePreviewWorks(t *testing.T) 
 	x0, y0 := ox+(r0.X0+r0.X1)/2*z, oy+(r0.Y0+r0.Y1)/2*z
 	x1, y1 := ox+(r1.X0+r1.X1)/2*z, oy+(r1.Y0+r1.Y1)/2*z
 
-	// Dragging in toolSelect over the existing highlight still selects text rather than opening annotPopup.
 	r.tool = toolSelect
 	tt.Press(ui.Point{X: x0, Y: y0}, 0)
 	tt.MoveTo(ui.Point{X: x1, Y: y1})
@@ -342,7 +326,6 @@ func TestIssue96DragAcrossHighlightSelectsTextAndLivePreviewWorks(t *testing.T) 
 		t.Fatalf("annotPopup should not open on drag selection: %q", r.annotPopupKey)
 	}
 
-	// Highlight tool shows live selection rects mid-drag before release.
 	r.sel = nreader.Selection{}
 	r.tool = toolHighlight
 	r.pen = "#5fb236"
@@ -358,7 +341,6 @@ func TestIssue96DragAcrossHighlightSelectsTextAndLivePreviewWorks(t *testing.T) 
 		t.Fatalf("annots after highlight drag = %+v", r.annots)
 	}
 
-	// Underline tool also previews mid-drag and saves underline on release.
 	r.tool = toolUnderline
 	tt.Press(ui.Point{X: x0, Y: y0}, 0)
 	tt.MoveTo(ui.Point{X: x1, Y: y1})
@@ -394,7 +376,6 @@ func TestIssue96EraserElementDeletesTextAndNoteAndRespectsFilter(t *testing.T) {
 	ox, oy := textPageOrigin(r)
 	z := r.layout.Zoom
 
-	// Disable text erasing -> text stays, note gets erased.
 	r.toggleEraserTarget(eraseTargetText)
 	r.tool = toolEraser
 	tt.Press(ui.Point{X: ox + 150*z, Y: oy + 285*z}, 0)
@@ -405,7 +386,6 @@ func TestIssue96EraserElementDeletesTextAndNoteAndRespectsFilter(t *testing.T) {
 		t.Fatalf("expected only text annotation to remain, got %+v", r.annots)
 	}
 
-	// Re-enable text erasing -> text gets erased on click.
 	r.toggleEraserTarget(eraseTargetText)
 	tt.Press(ui.Point{X: ox + 150*z, Y: oy + 285*z}, 0)
 	tt.Release(ui.Point{X: ox + 150*z, Y: oy + 285*z})

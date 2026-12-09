@@ -20,9 +20,6 @@ type diskCachePayload struct {
 	Layouts          map[string][]LayoutBox `json:"dl,omitempty"`
 }
 
-// diskCache provides fast persistent caching for both translated text segments
-// (exact & normalized cross-mode) and DocLayout-YOLO page detections under
-// <datadir>/cache/pdf2zh/cache.json.
 type diskCache struct {
 	mu    sync.RWMutex
 	path  string
@@ -30,14 +27,10 @@ type diskCache struct {
 	data  diskCachePayload
 }
 
-// SharedCache exposes cross-mode normalized translation caching so Gotero's
-// immersive bilingual reader and full-PDF export reuse translated paragraphs
-// without spending duplicate tokens.
 type SharedCache struct {
 	dc *diskCache
 }
 
-// OpenSharedCache opens the persistent cross-mode translation cache under dataDir.
 func OpenSharedCache(dataDir string) *SharedCache {
 	dc := openDiskCache(dataDir)
 	if dc == nil {
@@ -75,9 +68,6 @@ func (sc *SharedCache) Save() {
 	sc.dc.Save()
 }
 
-// NormalizeCacheText canonicalizes whitespace and soft hyphens so paragraph
-// translations match cleanly between pdfreflow (immersive bilingual) and
-// pdf2zh (layout-preserving PDF export).
 func NormalizeCacheText(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -194,7 +184,7 @@ func (c *diskCache) PutTranslation(key, val string) {
 	}
 	c.mu.Lock()
 	if len(c.data.Translations) > maxDiskCacheEntries {
-		// Evict oldest half roughly by resetting to keep memory/disk bounded.
+
 		c.data.Translations = map[string]string{}
 	}
 	c.data.Translations[key] = val

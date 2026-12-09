@@ -72,15 +72,15 @@ func filledPage(w, h int, bg, ink color.RGBA) *image.RGBA {
 func brightness(c color.RGBA) int { return int(c.R) + int(c.G) + int(c.B) }
 
 func TestMergeLineRects(t *testing.T) {
-	// Same-line word rects with slightly varying glyph heights + overlap + justified gap.
+
 	rects := []pdfapi.Rect{
-		{X0: 10, Y0: 20, X1: 40, Y1: 32},  // "Hello"
-		{X0: 44, Y0: 22, X1: 54, Y1: 30},  // "a" (shorter box, same line)
-		{X0: 53, Y0: 20, X1: 80, Y1: 32},  // overlapping fragment
-		{X0: 92, Y0: 20, X1: 120, Y1: 32}, // justified space (gap=12 <= 12*1.25=15)
-		// Second column on the same Y (wide gutter=30 > 15): must stay separate.
+		{X0: 10, Y0: 20, X1: 40, Y1: 32},
+		{X0: 44, Y0: 22, X1: 54, Y1: 30},
+		{X0: 53, Y0: 20, X1: 80, Y1: 32},
+		{X0: 92, Y0: 20, X1: 120, Y1: 32},
+
 		{X0: 150, Y0: 20, X1: 200, Y1: 32},
-		// Next line with slight descender/ascender overlap (Y0=31 < 32, ov=1 < 6): must stay separate.
+
 		{X0: 10, Y0: 31, X1: 80, Y1: 43},
 	}
 	got := MergeLineRects(rects)
@@ -97,7 +97,6 @@ func TestMergeLineRects(t *testing.T) {
 		t.Fatalf("line 2 = %+v", got[2])
 	}
 
-	// Vertical CJK strips must not merge horizontally across adjacent vertical columns.
 	vert := []pdfapi.Rect{
 		{X0: 100, Y0: 20, X1: 112, Y1: 220},
 		{X0: 120, Y0: 20, X1: 132, Y1: 220},
@@ -113,7 +112,7 @@ func TestMultiplyMarkupCoversWordGapsForHighlightAndUnderline(t *testing.T) {
 		{X0: 45, Y0: 20, X1: 80, Y1: 32},
 		{X0: 85, Y0: 20, X1: 120, Y1: 32},
 	}
-	// Highlight: spaces at x=42 and x=82 must be highlighted seamlessly.
+
 	img := filledPage(160, 60, color.RGBA{255, 255, 255, 255}, color.RGBA{255, 255, 255, 255})
 	n := MultiplyMarkup(img, 0, pdfapi.Size{W: 160, H: 60}, 0, 1, []Annotation{{
 		Type:  TypeHighlight,
@@ -131,7 +130,6 @@ func TestMultiplyMarkupCoversWordGapsForHighlightAndUnderline(t *testing.T) {
 		}
 	}
 
-	// Underline: spaces at x=42 and x=82 along y=32 must be underlined continuously.
 	uimg := filledPage(160, 60, color.RGBA{255, 255, 255, 255}, color.RGBA{255, 255, 255, 255})
 	un := MultiplyMarkup(uimg, 0, pdfapi.Size{W: 160, H: 60}, 0, 1, []Annotation{{
 		Type:  TypeUnderline,
@@ -160,7 +158,7 @@ func TestMultiplyMarkupUnderlineScalesWithZoomAndClipsToTile(t *testing.T) {
 		w, h := int(160*scale), int(60*scale)
 		img := filledPage(w, h, color.RGBA{255, 255, 255, 255}, color.RGBA{255, 255, 255, 255})
 		MultiplyMarkup(img, 0, pdfapi.Size{W: 160, H: 60}, 0, scale, annot, nil)
-		// Top and mid rows of the text rect must stay white (underline only at bottom).
+
 		for _, py := range []float32{20, 28} {
 			if c := img.RGBAAt(int(60*scale), int(py*scale)); c.R != 255 || c.G != 255 || c.B != 255 {
 				t.Fatalf("scale=%v painted non-bottom row y=%v: %+v", scale, py, c)
@@ -183,7 +181,6 @@ func TestMultiplyMarkupUnderlineScalesWithZoomAndClipsToTile(t *testing.T) {
 		t.Fatalf("underline thickness did not scale with zoom: scale1=%dpx scale2=%dpx scale4=%dpx", rows1, rows2, rows4)
 	}
 
-	// Off-tile underline must not paint spurious edge pixels into a disjoint tile.
 	tile := image.NewRGBA(image.Rect(200, 0, 300, 120))
 	for y := tile.Rect.Min.Y; y < tile.Rect.Max.Y; y++ {
 		for x := tile.Rect.Min.X; x < tile.Rect.Max.X; x++ {
@@ -199,4 +196,3 @@ func TestMultiplyMarkupUnderlineScalesWithZoomAndClipsToTile(t *testing.T) {
 		}
 	}
 }
-

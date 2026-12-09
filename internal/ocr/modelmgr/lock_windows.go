@@ -12,8 +12,6 @@ type fileLock struct {
 	f *os.File
 }
 
-// acquireFileLock acquires an OS-level exclusive LockFileEx lock that Windows
-// automatically releases if the process exits or crashes.
 func acquireFileLock(path string) (*fileLock, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {

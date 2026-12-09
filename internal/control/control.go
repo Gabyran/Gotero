@@ -30,7 +30,6 @@ const (
 	maxExecBodyBytes   = 64 << 20
 )
 
-// Descriptor describes a running Gotero control endpoint persisted in <dataDir>/control.json.
 type Descriptor struct {
 	PID       int    `json:"pid"`
 	Token     string `json:"token"`
@@ -40,7 +39,6 @@ type Descriptor struct {
 	Version   string `json:"version"`
 }
 
-// Config configures a local hot-reload control Server.
 type Config struct {
 	DataDir  string
 	Version  string
@@ -48,7 +46,6 @@ type Config struct {
 	Env      func() *ops.Env
 }
 
-// Server serves the local authenticated control channel for a single dataDir.
 type Server struct {
 	cfg      Config
 	dataDir  string
@@ -69,7 +66,6 @@ type Server struct {
 	closeErr  error
 }
 
-// Start starts the control server and atomically writes <dataDir>/control.json.
 func Start(cfg Config) (*Server, error) {
 	if strings.TrimSpace(cfg.DataDir) == "" {
 		return nil, errors.New("control: DataDir is required")
@@ -212,7 +208,6 @@ func writeDescriptorAtomic(path string, desc Descriptor) error {
 	return nil
 }
 
-// DescriptorPath returns the path to <dataDir>/control.json.
 func (s *Server) DescriptorPath() string {
 	if s == nil {
 		return ""
@@ -220,7 +215,6 @@ func (s *Server) DescriptorPath() string {
 	return s.descPath
 }
 
-// Close shuts down the server and removes the descriptor/socket files it created.
 func (s *Server) Close() error {
 	if s == nil {
 		return nil
@@ -455,21 +449,18 @@ func writeHTTPError(w http.ResponseWriter, status int, code, msg string) {
 	})
 }
 
-// ExecResponse holds the decoded response of a remote Action execution.
 type ExecResponse struct {
 	Data    json.RawMessage `json:"data"`
 	Changes ops.ChangeSet   `json:"changes,omitempty"`
 	Summary string          `json:"summary,omitempty"`
 }
 
-// PingInfo describes a live Gotero instance returned by /v1/ping.
 type PingInfo struct {
 	PID     int    `json:"pid"`
 	DataDir string `json:"dataDir"`
 	Version string `json:"version"`
 }
 
-// Client communicates with a running control Server for a specific dataDir.
 type Client struct {
 	token   string
 	baseURL string
@@ -519,7 +510,6 @@ func newClient(transport, addr, token string) (*Client, error) {
 	}, nil
 }
 
-// Discover checks <dataDir>/control.json and verifies liveness via /v1/ping.
 func Discover(ctx context.Context, dataDir string) (*Client, bool) {
 	if strings.TrimSpace(dataDir) == "" {
 		return nil, false
@@ -578,7 +568,6 @@ func sameDataDir(a, b string) bool {
 	return false
 }
 
-// Ping queries /v1/ping on the control server.
 func (c *Client) Ping(ctx context.Context) (PingInfo, error) {
 	if c == nil || c.httpCli == nil {
 		return PingInfo{}, errors.New("control: nil client")
@@ -622,7 +611,6 @@ func (c *Client) Ping(ctx context.Context) (PingInfo, error) {
 	}, nil
 }
 
-// Actions lists all registered ActionSpecs from /v1/actions.
 func (c *Client) Actions(ctx context.Context) ([]ops.ActionSpec, error) {
 	if c == nil || c.httpCli == nil {
 		return nil, errors.New("control: nil client")
@@ -660,7 +648,6 @@ func (c *Client) Actions(ctx context.Context) ([]ops.ActionSpec, error) {
 	return body.Actions, nil
 }
 
-// Exec invokes /v1/exec for the given action and arguments.
 func (c *Client) Exec(ctx context.Context, action string, args json.RawMessage, libraryID int) (ExecResponse, error) {
 	if c == nil || c.httpCli == nil {
 		return ExecResponse{}, errors.New("control: nil client")

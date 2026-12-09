@@ -6,8 +6,6 @@ import (
 	"gotero/internal/pdfapi"
 )
 
-// RegionKind mirrors DocLayout-YOLO DocStructBench region classes without
-// introducing a package dependency on internal/pdf2zh.
 type RegionKind int
 
 const (
@@ -23,8 +21,6 @@ const (
 	RegionFormulaCaption
 )
 
-// LayoutRegion is an optional ML-detected page region in visual PDF coordinates
-// (origin top-left, [0..Page.W] x [0..Page.H]).
 type LayoutRegion struct {
 	Kind RegionKind
 	Rect pdfapi.Rect
@@ -70,8 +66,6 @@ func rectsCloseVert(a, b pdfapi.Rect, tol float32) bool {
 	return a.Y0 <= b.Y1+tol && b.Y0 <= a.Y1+tol
 }
 
-// filterAbandonLines drops text lines inside DocLayout-YOLO RegionAbandon boxes
-// (running headers, footers, page numbers, margin watermarks).
 func filterAbandonLines(lines []Line, regions []LayoutRegion) []Line {
 	if len(regions) == 0 {
 		return lines
@@ -101,16 +95,6 @@ func filterAbandonLines(lines []Line, regions []LayoutRegion) []Line {
 	return out
 }
 
-// applyLayoutRegions uses optional DocLayout-YOLO regions to:
-//  1. Crop standalone display formulas (+ aligned equation numbers) as Formula
-//     blocks and drop their garbled raw math text lines so they are never sent
-//     to translation or broken across paragraphs.
-//  2. Crop detected figures as Figure blocks and strip internal axis/diagram
-//     labels while preserving external captions.
-//  3. Prevent caption/title regions from accidentally merging with prose.
-//
-// It also returns the figure rects already emitted so the rule-based figure
-// detector does not double-crop the same figure.
 func (b *builder) applyLayoutRegions(pi int, p Page, items []*item, cs colSplit) ([]*item, []pdfapi.Rect) {
 	if len(p.Layout) == 0 {
 		return items, nil
@@ -149,7 +133,6 @@ func (b *builder) applyLayoutRegions(pi int, p Page, items []*item, cs colSplit)
 
 	var extra []*item
 
-	// 1. Standalone display formulas (merge horizontally aligned equation numbers).
 	mergedFormulas := make([]pdfapi.Rect, 0, len(formulas))
 	for _, fr := range formulas {
 		box := fr
@@ -170,7 +153,6 @@ func (b *builder) applyLayoutRegions(pi int, p Page, items []*item, cs colSplit)
 		extra = append(extra, &item{block: blk, rect: padded, class: cs.classify(padded)})
 	}
 
-	// Drop raw text lines inside display formulas and their equation numbers.
 	for _, it := range items {
 		if it.line == nil || it.drop || it.block != nil {
 			continue
@@ -192,7 +174,6 @@ func (b *builder) applyLayoutRegions(pi int, p Page, items []*item, cs colSplit)
 		}
 	}
 
-	// 2. Detected figures: drop internal axis/diagram labels (preserve external captions).
 	inAnyCaption := func(r pdfapi.Rect) bool {
 		for _, c := range figCaps {
 			if lineInRegion(r, c) {
@@ -226,8 +207,6 @@ func (b *builder) applyLayoutRegions(pi int, p Page, items []*item, cs colSplit)
 		extra = append(extra, &item{block: blk, rect: padded, class: cs.classify(padded)})
 	}
 
-	// 3. Emit explicit FigureCaption / TableCaption regions as atomic Caption blocks
-	// so they stay cleanly separated from surrounding body paragraphs.
 	emitCaps := func(caps []pdfapi.Rect) {
 		for _, cr := range caps {
 			var capItems []*item

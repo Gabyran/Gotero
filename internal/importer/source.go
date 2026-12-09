@@ -33,11 +33,6 @@ func rowStr(r *store.Rows, name string) string {
 	return sanitizeUTF8(r.Str(name))
 }
 
-// openSQLiteCopy copies a SQLite database (plus optional -wal / -journal sidecars,
-// intentionally omitting -shm to avoid Windows byte-range lock violations and stale
-// shared-memory headers) into an isolated temp directory and opens it read-write
-// without applying Gotero's schema so SQLite can cleanly recover WAL / hot journals
-// without modifying the original files.
 func openSQLiteCopy(srcPath, tempPrefix string) (*store.Store, func(), error) {
 	if _, err := os.Stat(srcPath); err != nil {
 		return nil, nil, err

@@ -21,8 +21,6 @@ import (
 	"gotero/internal/webcapture"
 )
 
-// previewStepActs reports whether a step is a user action whose effect a
-// reviewer should be able to see.
 func remountPreviewSettingsPane(a *App, tt *ui.Tester) {
 	cur := a.set.pane
 	other := paneSync
@@ -55,9 +53,6 @@ func previewScreenSum(tt *ui.Tester) [sha256.Size]byte {
 	return sha256.Sum256(img.Pix)
 }
 
-// previewStepNoEffect names what went wrong when an action left the app as it
-// was: a recording of an action that did nothing would show the reviewer a
-// change that is not there.
 func previewStepNoEffect(tt *ui.Tester, st uiPreviewPlanStep, before [sha256.Size]byte) string {
 	if strings.EqualFold(st.Button, "right") {
 		if len(tt.Menu()) == 0 {
@@ -128,9 +123,6 @@ type uiPreviewPlanStep struct {
 	Comment  string   `json:"comment,omitempty"`
 }
 
-// UnmarshalJSON reads the step the director wrote: it sometimes nests an
-// actions array under a step, or quotes a number, and one such field used
-// to abort the whole recording before a single frame was taken.
 func (st *uiPreviewPlanStep) UnmarshalJSON(b []byte) error {
 	type stepAlias uiPreviewPlanStep
 	var aux struct {
@@ -238,8 +230,6 @@ func previewKeyFromName(name string) (ui.Key, bool) {
 	}
 }
 
-// previewChordFromName reads "Mod+Shift+Z" style chords; Mod is the
-// platform's command key, the one the app's shortcuts are bound to.
 func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
 	raw := strings.TrimSpace(name)
 	if raw == "" {
@@ -342,8 +332,6 @@ func findPreviewTargetCenter(tt *ui.Tester, target string) (float32, float32, bo
 	return 0, 0, false
 }
 
-// findPreviewTargetIn picks, among elements sharing a label, the one that
-// sits inside the group or toolbar labelled within.
 func findPreviewTargetIn(tt *ui.Tester, target, within string) (float32, float32, bool) {
 	tt.Frame()
 	all := tt.AccessAll()
@@ -956,7 +944,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 
 			lastRaw = rec.hold(tt, previewSceneTailFrames)
 			rec.assertSanity(tt, fmt.Sprintf("scene:%s:end", sc.ID))
-			// Always ensure a crisp cursor/caption-free still when no explicit shot step ran.
+
 			if len(rec.activeShots) == 0 {
 				lastRaw = rec.encodeCleanImage(tt)
 			}

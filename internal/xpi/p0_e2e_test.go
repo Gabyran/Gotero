@@ -516,7 +516,6 @@ func TestP0E2EJasminum(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// Wait briefly for un-awaited async onStartup() to settle or abort.
 	waitUntilOk(800*time.Millisecond, func() bool {
 		return len(m.PrefPanes(info.ID)) > 0 && len(m.Menus(ctx, "item", Selection{ItemIDs: []int64{itemID}, LibraryID: 1})) > 0
 	})

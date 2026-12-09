@@ -37,7 +37,6 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 		}
 	}
 
-	// Click swatch "红色" -> edit bar name input updates to "红色".
 	if err := tt.Click("红色"); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +49,6 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 		t.Fatalf("edit name after clicking 红色 = %q, want 红色", nameInfo.Value)
 	}
 
-	// Click "添加" -> one more swatch added (9 / 12).
 	beforeCount := len(a.annotColors())
 	if err := tt.Click("添加"); err != nil {
 		t.Fatal(err)
@@ -83,7 +81,6 @@ func TestWP14ReaderAnnotColorsAndHeat(t *testing.T) {
 		tt.Frame()
 	}
 
-	// Progress title bar switch in 阅读热度 card.
 	beforeProg := a.progressTitleEnabled()
 	if err := tt.Click("在标题下方显示阅读进度"); err != nil {
 		t.Fatal(err)
@@ -171,7 +168,6 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 	_ = a.setQuickCopyFormat(quickCopyFormat{style: st2cStyleID(t, a, "/chicago-notes-bibliography"), locale: "zh-CN"})
 	a.loadStyles()
 
-	// Cite pane.
 	a.set.pane = paneCite
 	tt := newV1Tester(t, a.settingsView, 760, 1400)
 	tt.Frame()
@@ -185,7 +181,6 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 		t.Fatalf("cite pane still has 删除选中的样式: %v", tt.Texts())
 	}
 
-	// Right-click a style row opens 删除样式… context menu.
 	if err := tt.RightClick("Nature"); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +197,6 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 	}
 	tt.CloseMenu()
 
-	// Export pane.
 	st2cGoto(tt, a, paneExport, "")
 	if tt.HasText("默认格式") {
 		t.Fatalf("export pane still has 默认格式: %v", tt.Texts())
@@ -211,7 +205,6 @@ func TestWP14CiteExportAndAdvanced(t *testing.T) {
 		t.Fatalf("export pane missing 自动导出 .bib: %v", tt.Texts())
 	}
 
-	// Advanced pane.
 	st2cGoto(tt, a, paneAdvanced, "")
 	if !tt.HasText("浏览器扩展连接") {
 		t.Fatalf("advanced pane missing 浏览器扩展连接: %v", tt.Texts())

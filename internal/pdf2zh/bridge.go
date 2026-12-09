@@ -14,18 +14,13 @@ import (
 	"time"
 )
 
-// ChatMessage matches OpenAI's chat message format.
 type ChatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 }
 
-// ChatFunc executes a chat completion request using Gotero's configured AI provider
-// (e.g. Anthropic/Claude, OpenAI Responses, Magpie, CC Switch).
 type ChatFunc func(ctx context.Context, messages []ChatMessage) (string, error)
 
-// openAIBridge runs an ephemeral loopback-only OpenAI-compatible HTTP server
-// scoped strictly to a single BabelDOC translation job.
 type openAIBridge struct {
 	baseURL string
 	token   string
@@ -193,8 +188,6 @@ func flattenContent(v any) string {
 	}
 }
 
-// extractTranslateSource extracts the raw source paragraph from BabelDOC's prompt
-// when routing through a non-LLM machine translator (Edge/Google/DeepL/Baidu/etc.).
 func extractTranslateSource(msgs []ChatMessage) string {
 	var user string
 	for i := len(msgs) - 1; i >= 0; i-- {
@@ -203,7 +196,7 @@ func extractTranslateSource(msgs []ChatMessage) string {
 			break
 		}
 	}
-	// BabelDOC's standard prompt wraps the source after "Source Text:" or inside <source>...</source>.
+
 	if i := strings.Index(user, "<source>"); i >= 0 {
 		rest := user[i+len("<source>"):]
 		if j := strings.Index(rest, "</source>"); j >= 0 {

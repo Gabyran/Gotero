@@ -24,12 +24,8 @@ import (
 	"gotero/internal/webcapture"
 )
 
-// buildHeavyPDF generates a valid multi-page PDF containing both dense text
-// streams AND an embedded compressed RGB XObject image (e.g. a 320x200 chart)
-// so pdf/cos, pdf/render.Cache (glyphs + images), and nreader RGBA tiles are
-// genuinely stressed under realistic academic paper workloads.
 func buildHeavyPDF(title, author string, numPages, imgW, imgH int) []byte {
-	// Create a deterministic RGB image payload compressed with FlateDecode.
+
 	rawRGB := make([]byte, imgW*imgH*3)
 	for y := 0; y < imgH; y++ {
 		for x := 0; x < imgW; x++ {
@@ -47,8 +43,7 @@ func buildHeavyPDF(title, author string, numPages, imgW, imgH int) []byte {
 
 	var buf bytes.Buffer
 	buf.WriteString("%PDF-1.4\n")
-	// 1: Catalog, 2: Pages, 3: Font, 4: Image XObject
-	// Page i: pageObj = 5 + i*2, contentObj = 6 + i*2
+
 	totalObjs := 4 + numPages*2
 	offsets := make([]int, totalObjs+1)
 
@@ -91,9 +86,9 @@ func buildHeavyPDF(title, author string, numPages, imgW, imgH int) []byte {
 			contentID))
 
 		var stream bytes.Buffer
-		// Draw embedded chart figure in upper half
+
 		fmt.Fprintf(&stream, "q\n360 0 0 220 120 480 cm\n/Im1 Do\nQ\n")
-		// Dense text lines below figure
+
 		fmt.Fprintf(&stream, "BT\n/F1 14 Tf\n54 450 Td\n(%s) Tj\n", safeTitle)
 		fmt.Fprintf(&stream, "/F1 10 Tf\n0 -18 Td\n(Authors: %s | Page %d of %d | Transformer Benchmark Memory Evaluation) Tj\n", safeAuthor, i+1, numPages)
 		for line := 0; line < 22; line++ {
@@ -156,16 +151,12 @@ func TestMemStress_100Papers(t *testing.T) {
 	a, _ := freshApp(t)
 	ctx := context.Background()
 
-	// Use 10-page PDFs with embedded 320x200 RGB chart figures (~20-35KB compressed, ~192KB decoded RGB each).
 	sampleHeavy := buildHeavyPDF("Sample Heavy Paper", "Smith", 10, 320, 200)
 	t.Logf("Heavy 10-page PDF size: %d bytes (with 320x200 RGB image XObject)", len(sampleHeavy))
 
 	baseSnap := takeMemSnap(true)
 	t.Logf("[MEM BASELINE] %s", baseSnap)
 
-	// ------------------------------------------------------------------
-	// Phase 1: Browser Extension Save Burst (100 papers + 100 heavy PDFs)
-	// ------------------------------------------------------------------
 	selection := connector.NewStaticSelection(a.st)
 	selection.Set("L1")
 	srv, err := connector.NewCaptureServer(connector.CaptureConfig{
@@ -262,7 +253,6 @@ func TestMemStress_100Papers(t *testing.T) {
 	t.Logf("[PHASE 1: Capture 100 heavy PDFs] took=%s\n  peak:    %s\n  post-GC: %s",
 		time.Since(tPhase1).Round(time.Millisecond), p1Peak, p1PostGC)
 
-	// Collect all 100 attachment IDs & keys
 	rows, err := a.st.Query(`SELECT a.item AS id, i.key AS key FROM attachments a JOIN items i ON i.id=a.item WHERE i.deleted=0 ORDER BY a.item`)
 	if err != nil {
 		t.Fatal(err)
@@ -277,9 +267,6 @@ func TestMemStress_100Papers(t *testing.T) {
 		t.Fatalf("expected %d attachments, got %d", len(papers), len(attIDs))
 	}
 
-	// ------------------------------------------------------------------
-	// Phase 2: 100 Simultaneous Tabs + Heavy Switches + Zoom + Search
-	// ------------------------------------------------------------------
 	tt := newV1Tester(t, a.rootView, 1440, 900)
 	tt.Frame()
 	a.openTabs(attIDs)
@@ -298,7 +285,7 @@ func TestMemStress_100Papers(t *testing.T) {
 			t.Fatalf("switch #%d tab %s failed to render", i+1, target.key)
 		}
 		if r := a.activeReader(); r != nil {
-			// Exercise zooming, scrolling, and text extraction/search
+
 			r.zoomBy(1.5, 400, 300)
 			tt.Frame()
 			_, _ = r.tl.Page(ctx, 0)
@@ -329,7 +316,6 @@ func TestMemStress_100Papers(t *testing.T) {
 	t.Logf("[PHASE 2 SUMMARY: %d tabs + %d heavy switches+zoom+search] took=%s peakHeap=%.1fMB peakRSS=%dMB",
 		len(attIDs), numSwitches, time.Since(tPhase2).Round(time.Millisecond), peakHeapMB, peakRSSMB)
 
-	// Check memory slope between switch 10 and final switch (should NOT leak linearly)
 	if numSwitches > 10 {
 		slopeMB := sw50.HeapAllocMB - sw10.HeapAllocMB
 		t.Logf("[PHASE 2 LEAK CHECK] HeapAlloc delta (sw10 -> sw%d) = %+.1fMB (sw10=%.1fMB, sw%d=%.1fMB)",
@@ -339,15 +325,11 @@ func TestMemStress_100Papers(t *testing.T) {
 		}
 	}
 
-	// Close all tabs and check release
 	a.closeAllTabs()
 	tt.Frame()
 	afterCloseAll := takeMemSnap(true)
 	t.Logf("[AFTER closeAllTabs(%d)] %s | pool=%+v", len(attIDs), afterCloseAll, a.tabs().pool.Stats())
 
-	// ------------------------------------------------------------------
-	// Phase 3: Repeated Open / Render / Individual closeTab Churn
-	// ------------------------------------------------------------------
 	var cycle1, cycleLast memSnap
 	batchSize := min(20, len(attIDs))
 	tPhase3 := time.Now()
@@ -358,7 +340,7 @@ func TestMemStress_100Papers(t *testing.T) {
 			batch = append(batch, attIDs[(start+j)%len(attIDs)])
 		}
 		a.openTabs(batch)
-		// Render up to 5 tabs in this batch
+
 		renderCount := min(5, len(a.tabs().list))
 		step := max(1, len(a.tabs().list)/renderCount)
 		for j := 0; j < renderCount; j++ {
@@ -367,7 +349,7 @@ func TestMemStress_100Papers(t *testing.T) {
 				t.Fatalf("cycle %d tab %d failed to render", cycle, j)
 			}
 		}
-		// Close every tab individually via closeTab (tests active closeTab release!)
+
 		for len(a.tabs().list) > 0 {
 			a.closeTab(a.tabs().list[len(a.tabs().list)-1])
 		}
@@ -408,9 +390,6 @@ func TestMemStress_100Papers(t *testing.T) {
 			cycle5.Goroutines-cycle1.Goroutines, cycle1.Goroutines, cycle5.Goroutines)
 	}
 
-	// ------------------------------------------------------------------
-	// Phase 4: Concurrent Heavy Render of 100 PDFs (8 workers, 2x scale)
-	// ------------------------------------------------------------------
 	tPhase4 := time.Now()
 	var concWG sync.WaitGroup
 	concSem := make(chan struct{}, 8)
@@ -433,7 +412,7 @@ func TestMemStress_100Papers(t *testing.T) {
 					dispose()
 				}
 			}()
-			// Render page 0 & page 1 at 1.5x scale (image XObject + dense text)
+
 			for pg := 0; pg < 2; pg++ {
 				sz, err := doc.Size(pg)
 				if err != nil {

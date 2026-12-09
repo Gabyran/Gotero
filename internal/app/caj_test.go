@@ -82,7 +82,6 @@ func TestCAJOpenInNativeReaderAndProtectOriginal(t *testing.T) {
 	tt := newV1Tester(t, a.rootView, 1240, 900)
 	tt.Frame()
 
-	// Double-click / open CAJ directly in Gotero's native reader.
 	a.openAttachment(attID, "application/caj")
 	if !waitActivePage(tt, a, 20*time.Second) {
 		t.Fatalf("CAJ page never rendered in native reader, status = %q", a.status)
@@ -99,7 +98,6 @@ func TestCAJOpenInNativeReaderAndProtectOriginal(t *testing.T) {
 		t.Fatalf("unexpected CAJ outlines in reader: %+v", r.outline)
 	}
 
-	// Verify in-place PDF mutation refuses to overwrite the original .caj file.
 	err := r.rewritePageFile(func(ctx context.Context, ed pdfapi.Editor) ([]byte, error) {
 		return []byte("%PDF-1.4 mutated"), nil
 	})
@@ -107,7 +105,6 @@ func TestCAJOpenInNativeReaderAndProtectOriginal(t *testing.T) {
 		t.Fatalf("rewritePageFile on CAJ err = %v, want safe refusal mentioning 转换为 PDF", err)
 	}
 
-	// Verify original .caj bytes on disk are completely untouched.
 	diskBytes, err := os.ReadFile(origPath)
 	if err != nil {
 		t.Fatalf("read original caj: %v", err)
@@ -136,7 +133,6 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 	tt := newV1Tester(t, a.mainTestView, 1240, 900)
 	tt.Frame()
 
-	// Verify menu visibility: shown for CAJ attachment and its parent item, hidden for non-CAJ item.
 	if !a.showConvertCAJ([]int64{attID}) {
 		t.Fatalf("showConvertCAJ(attID) = false, want true")
 	}
@@ -153,7 +149,6 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 		t.Fatalf("previewKind(caj) = %q, want pdf", got)
 	}
 
-	// Convert CAJ to sibling PDF attachment.
 	saved, err := a.convertCAJAttachment(context.Background(), attID)
 	if err != nil {
 		t.Fatalf("convertCAJAttachment failed: %v", err)
@@ -165,13 +160,11 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 		t.Fatalf("converted Filename = %q, want thesis.pdf", saved.Data.Filename)
 	}
 
-	// Original .caj must still exist and remain untouched.
 	origDisk, err := os.ReadFile(origPath)
 	if err != nil || !bytes.Equal(origDisk, cajBytes) {
 		t.Fatalf("original .caj file missing or altered (err=%v)", err)
 	}
 
-	// Converted PDF must open cleanly in nativeEngine with 2 pages and outlines.
 	doc, dispose, err := a.wp2bOpenNativeDocument(saved.Key)
 	if err != nil {
 		t.Fatalf("openNativeDocument(converted PDF) failed: %v", err)
@@ -193,7 +186,6 @@ func TestCAJConvertToPDFAndContextMenu(t *testing.T) {
 		t.Fatalf("converted PDF outlines = %+v (err=%v)", outlines, err)
 	}
 
-	// Verify UI renders the item with attachments cleanly after reload.
 	a.reload()
 	stepFrames(tt, 4)
 	if !tt.HasText("知网待转换文献") {
@@ -218,8 +210,6 @@ func TestCAJFullTextExtraction(t *testing.T) {
 	}
 }
 
-// P1-4 regression: concurrent openNativeDocument on the same uncached CAJ file
-// must not race on a shared temp file or produce corrupted cache.
 func TestCAJConcurrentOpenNativeDocument(t *testing.T) {
 	a, _ := freshApp(t)
 	t.Cleanup(a.closeAllTabs)
@@ -270,8 +260,6 @@ func TestCAJConcurrentOpenNativeDocument(t *testing.T) {
 	}
 }
 
-// P1-5 & P2-1 regression: parent item preview targets CAJ attachment, and
-// AnnotationSources includes CAJ annotations for "从批注添加笔记".
 func TestCAJParentPreviewAndAnnotationSources(t *testing.T) {
 	a, _ := freshApp(t)
 	t.Cleanup(a.closeAllTabs)
@@ -285,7 +273,6 @@ func TestCAJParentPreviewAndAnnotationSources(t *testing.T) {
 		t.Fatalf("ItemKey: %v", err)
 	}
 
-	// 1. Parent item previewTarget must pick the CAJ attachment and render page 0.
 	detail, err := a.st.Detail(bookID)
 	if err != nil {
 		t.Fatalf("Detail(bookID): %v", err)
@@ -307,7 +294,6 @@ func TestCAJParentPreviewAndAnnotationSources(t *testing.T) {
 		}
 	}
 
-	// 2. Parent item AnnotationSources must include the CAJ attachment key.
 	if err := a.st.SaveAnnotation(context.Background(), reader.Annotation{
 		Key:     "CAJANN01",
 		Library: reader.Library{Type: "user", ID: 1},
@@ -331,7 +317,6 @@ func TestCAJParentPreviewAndAnnotationSources(t *testing.T) {
 	}
 }
 
-// P2-4 regression: converting a linked_file CAJ attachment preserves its real filename.
 func TestCAJConvertLinkedFilePreservesFilename(t *testing.T) {
 	a, _ := freshApp(t)
 	t.Cleanup(a.closeAllTabs)

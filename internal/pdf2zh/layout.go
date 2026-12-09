@@ -24,7 +24,6 @@ type placeholderSpan struct {
 	Raw   string
 }
 
-// layoutLine is a visual line extracted from a PDF page with font, math & char-level stats.
 type layoutLine struct {
 	Text         string
 	MaskedText   string
@@ -39,7 +38,6 @@ type layoutLine struct {
 	LineCount    int
 }
 
-// layoutBlock is a paragraph / heading / protected region on a PDF page.
 type layoutBlock struct {
 	PageIndex    int
 	Bounds       geom.Rect
@@ -64,7 +62,6 @@ var mathFontTokens = []string{
 	"wasy", "stmary", "bbm", "dsrom", "rsfs",
 }
 
-// isMathFont reports whether a PDF font name belongs to a TeX/Unicode math face.
 func isMathFont(name string) bool {
 	if name == "" {
 		return false
@@ -73,7 +70,7 @@ func isMathFont(name string) bool {
 		name = name[i+1:]
 	}
 	low := strings.ToLower(name)
-	// NewCM text fonts (e.g. NewCM10-Regular) are prose, not math (BabelDOC #613).
+
 	if strings.Contains(low, "newcm") && !strings.Contains(low, "math") {
 		return false
 	}
@@ -86,25 +83,25 @@ func isMathFont(name string) bool {
 }
 
 func isMathRune(r rune) bool {
-	if r >= 0x2200 && r <= 0x22FF { // Mathematical Operators
+	if r >= 0x2200 && r <= 0x22FF {
 		return true
 	}
-	if r >= 0x2A00 && r <= 0x2AFF { // Supplemental Mathematical Operators
+	if r >= 0x2A00 && r <= 0x2AFF {
 		return true
 	}
-	if r >= 0x27C0 && r <= 0x27EF { // Misc Math Symbols-A
+	if r >= 0x27C0 && r <= 0x27EF {
 		return true
 	}
-	if r >= 0x2980 && r <= 0x29FF { // Misc Math Symbols-B
+	if r >= 0x2980 && r <= 0x29FF {
 		return true
 	}
-	if r >= 0x2190 && r <= 0x21FF { // Arrows
+	if r >= 0x2190 && r <= 0x21FF {
 		return true
 	}
-	if r >= 0x0391 && r <= 0x03C9 { // Greek letters
+	if r >= 0x0391 && r <= 0x03C9 {
 		return true
 	}
-	if r >= 0x1D400 && r <= 0x1D7FF { // Mathematical Alphanumeric Symbols
+	if r >= 0x1D400 && r <= 0x1D7FF {
 		return true
 	}
 	switch r {
@@ -127,20 +124,15 @@ var (
 	rePageNum    = regexp.MustCompile(`^\s*(?:[-–—]\s*)?\d{1,4}(?:\s*[-–—])?\s*$`)
 	reURLOnly    = regexp.MustCompile(`(?i)^\s*(?:https?://|doi:\s*10\.|arxiv:\s*\d|www\.)\S+\s*$`)
 	reRefHeading = regexp.MustCompile(`(?i)^\s*(?:\d+\.?\s*)?(?:references|bibliography|works\s+cited|参考文献)\s*$`)
-	// Strict word-boundary inline math regex: never slices inside multi-letter words
-	// like "accuracy > 90" or "BLEU = 27.3".
+
 	reMathInline = regexp.MustCompile(`(?:^|[\s(\[,;])((?:[A-Za-z]\s*[=<>≤≥≈≠±]\s*[-+]?\d+(?:\.\d+)?|[∑∏∫∮∂∇√∞≤≥≈≠±×÷∈∉⊂⊃∪∩∀∃→⇒⇔α-ωΑ-Ω]{2,}))(?:$|[\s)\],;.:])`)
 	reStrayToken = regexp.MustCompile(`(?i)[{｛]\s*[vｖＶ]\s*([0-9０-９]+)\s*[}｝]`)
 )
 
-// extractPageBlocks extracts column-ordered prose blocks using pure-Go rules.
 func extractPageBlocks(tp *pdf.TextPage, pageIndex int) []layoutBlock {
 	return extractPageBlocksWithLayout(tp, pageIndex, nil, false)
 }
 
-// extractPageBlocksWithLayout extracts prose blocks using DocLayout-YOLO regions
-// FIRST (before line merging!) when boxes are provided, falling back to multi-column
-// heuristic merging when boxes are absent.
 func extractPageBlocksWithLayout(tp *pdf.TextPage, pageIndex int, boxes []LayoutBox, translateTables bool) []layoutBlock {
 	if tp == nil || len(tp.Chars) == 0 || tp.Width <= 0 || tp.Height <= 0 {
 		return nil
@@ -162,7 +154,6 @@ func extractPageBlocksWithLayout(tp *pdf.TextPage, pageIndex int, boxes []Layout
 		blocks = mergeLinesToBlocks(ordered, pageIndex, tp.Width, tp.Height, bodySize)
 	}
 
-	// Classify protected blocks, detect alignment, and protect inline math.
 	for i := range blocks {
 		classifyBlock(&blocks[i], tp.Width, tp.Height, bodySize)
 		detectBlockAlignment(&blocks[i], tp.Width)
@@ -173,12 +164,8 @@ func extractPageBlocksWithLayout(tp *pdf.TextPage, pageIndex int, boxes []Layout
 	return blocks
 }
 
-// groupLinesByDocLayout partitions lines by DocLayout-YOLO boxes BEFORE merging:
-//   - Protected regions (isolate_formula, formula_caption, figure, abandon, table)
-//     immediately reject any overlapping lines so formulas/figures are never merged into prose.
-//   - Translatable regions (title, plain text, captions, footnotes) become direct paragraph containers.
 func groupLinesByDocLayout(lines []layoutLine, boxes []LayoutBox, pageIndex int, pageW, pageH, bodySize float64, translateTables bool) []layoutBlock {
-	// Sort translatable boxes in natural reading order (multi-column aware).
+
 	type boxBucket struct {
 		box   LayoutBox
 		lines []layoutLine
@@ -199,7 +186,7 @@ func groupLinesByDocLayout(lines []layoutLine, boxes []LayoutBox, pageIndex int,
 		if lArea <= 0 {
 			continue
 		}
-		// 1. Check protected boxes first (high priority veto).
+
 		rejected := false
 		for _, pb := range protBoxes {
 			inter := l.Bounds.Intersect(pb.Bounds)
@@ -211,7 +198,7 @@ func groupLinesByDocLayout(lines []layoutLine, boxes []LayoutBox, pageIndex int,
 		if rejected {
 			continue
 		}
-		// 2. Assign to best-overlapping translatable DocLayout box.
+
 		bestIdx := -1
 		bestRatio := 0.0
 		for bi := range transBuckets {
@@ -232,10 +219,9 @@ func groupLinesByDocLayout(lines []layoutLine, boxes []LayoutBox, pageIndex int,
 		}
 	}
 
-	// Build blocks per DocLayout box in reading order.
 	sort.SliceStable(transBuckets, func(i, j int) bool {
 		bi, bj := transBuckets[i].box.Bounds, transBuckets[j].box.Bounds
-		// Check two-column reading order: full-width above columns, left column before right.
+
 		mid := pageW * 0.5
 		iLeft := bi.X1 <= mid+pageW*0.05
 		jLeft := bj.X1 <= mid+pageW*0.05
@@ -261,7 +247,7 @@ func groupLinesByDocLayout(lines []layoutLine, boxes []LayoutBox, pageIndex int,
 			}
 			return bkt.lines[i].Bounds.X0 < bkt.lines[j].Bounds.X0
 		})
-		// Merge lines within this DocLayout box into one or more clean paragraphs.
+
 		sub := mergeLinesToBlocks(bkt.lines, pageIndex, pageW, pageH, bodySize)
 		for si := range sub {
 			if bkt.box.Class == ClassTitle {
@@ -284,7 +270,7 @@ func extractLayoutLines(tp *pdf.TextPage) []layoutLine {
 		if tl.Start < 0 || tl.End <= tl.Start || tl.End > len(tp.Chars) {
 			continue
 		}
-		// Collect visible horizontal characters on this line.
+
 		var chars []pdf.TextChar
 		var bounds geom.Rect
 		hasBounds := false
@@ -373,9 +359,6 @@ func extractLayoutLines(tp *pdf.TextPage) []layoutLine {
 	return out
 }
 
-// buildLineWithCharMath scans character-level FontName, Sup, Sub, and Unicode math
-// runes to wrap contiguous inline math expressions cleanly into {vN} placeholders
-// without breaking normal prose words.
 func buildLineWithCharMath(chars []pdf.TextChar) (rawText, maskedText string, spans []placeholderSpan) {
 	isCoreMath := make([]bool, len(chars))
 	charStr := make([]string, len(chars))
@@ -390,8 +373,7 @@ func buildLineWithCharMath(chars []pdf.TextChar) (rawText, maskedText string, sp
 			continue
 		}
 		if ch.Sup || ch.Sub {
-			// Skip pure footnote markers attached to punctuation/words like "word.1"
-			// by only marking sup/sub math when adjacent to math/italic/single-letter var.
+
 			if i > 0 && (isCoreMath[i-1] || chars[i-1].Italic || chars[i-1].Sup || chars[i-1].Sub) {
 				isCoreMath[i] = true
 				continue
@@ -405,7 +387,6 @@ func buildLineWithCharMath(chars []pdf.TextChar) (rawText, maskedText string, sp
 		}
 	}
 
-	// Build raw text and expand core math spans across adjacent connectors (=, +, -, digits, parens).
 	var rawSB, maskSB strings.Builder
 	for i := 0; i < len(chars); i++ {
 		rawSB.WriteString(charStr[i])
@@ -414,7 +395,6 @@ func buildLineWithCharMath(chars []pdf.TextChar) (rawText, maskedText string, sp
 		}
 	}
 
-	// If no char-level math spans found on this line, return fast.
 	hasMath := false
 	for _, m := range isCoreMath {
 		if m {
@@ -426,14 +406,13 @@ func buildLineWithCharMath(chars []pdf.TextChar) (rawText, maskedText string, sp
 		return rawSB.String(), rawSB.String(), nil
 	}
 
-	// Expand math regions to include immediate connectors & sup/sub tails.
 	inMath := make([]bool, len(chars))
 	copy(inMath, isCoreMath)
 	for i := 0; i < len(chars); i++ {
 		if !inMath[i] {
 			continue
 		}
-		// Absorb following sup/sub or short math connectors when followed by another math char.
+
 		for j := i + 1; j < len(chars); j++ {
 			if inMath[j] {
 				break
@@ -471,7 +450,7 @@ func buildLineWithCharMath(chars []pdf.TextChar) (rawText, maskedText string, sp
 			j++
 		}
 		rawSeg := strings.TrimSpace(seg.String())
-		// Only create placeholder for meaningful math spans (avoid wrapping lone punctuation).
+
 		if rawSeg != "" && len([]rune(rawSeg)) >= 2 {
 			tok := fmt.Sprintf("{v%d}", spanIdx)
 			spanIdx++
@@ -513,8 +492,6 @@ func medianFontSize(lines []layoutLine) float64 {
 	return sizes[len(sizes)/2]
 }
 
-// orderLinesMultiColumn detects 2-column zones on academic pages (with optional
-// full-width title/abstract above) and returns lines in natural reading order.
 func orderLinesMultiColumn(lines []layoutLine, pageW float64) []layoutLine {
 	if len(lines) <= 1 || pageW <= 0 {
 		return lines
@@ -580,10 +557,10 @@ func appendLineMasked(cur *layoutBlock, l layoutLine) {
 		cur.MaskedText = joinHyphenated(cur.MaskedText, l.Text)
 		return
 	}
-	// Re-index line placeholders sequentially into block-level {vK}.
+
 	offset := len(cur.Placeholders)
 	masked := l.MaskedText
-	// Replace in reverse index order to avoid colliding {v1} inside {v10}.
+
 	for k := len(l.Placeholders) - 1; k >= 0; k-- {
 		oldTok := l.Placeholders[k].Token
 		newTok := fmt.Sprintf("{v%d}", offset+k)
@@ -699,11 +676,11 @@ func isDisplayMathLine(l layoutLine, cur *layoutBlock, pageW float64) bool {
 	if mathRatio >= 0.45 && l.TotalChars <= 80 {
 		return true
 	}
-	// Never treat a left-aligned trailing line of an active prose paragraph as display math.
+
 	if cur != nil && math.Abs(l.Bounds.X0-cur.Bounds.X0) <= l.FontSize*1.2 {
 		return false
 	}
-	// Check column-relative or page-relative centering for standalone display equations.
+
 	cx := (l.Bounds.X0 + l.Bounds.X1) * 0.5
 	centeredPage := math.Abs(cx-pageW*0.5) < pageW*0.14 && l.Bounds.Width() < pageW*0.60
 	centeredLeftCol := l.Bounds.X1 < pageW*0.52 && math.Abs(cx-pageW*0.27) < pageW*0.09 && l.Bounds.Width() < pageW*0.35
@@ -834,14 +811,12 @@ func detectBlockAlignment(b *layoutBlock, pageW float64) {
 		return
 	}
 	cx := (b.Bounds.X0 + b.Bounds.X1) * 0.5
-	// Centered full-page heading/title or short caption.
+
 	if b.IsHeading && math.Abs(cx-pageW*0.5) < pageW*0.06 && b.Bounds.X0 > pageW*0.14 {
 		b.Align = alignCenter
 	}
 }
 
-// protectInlineMath supplements char-level math placeholders with strict
-// word-boundary regex matching for plain-font inline equations like "x = 0.5".
 func protectInlineMath(b *layoutBlock) {
 	src := b.MaskedText
 	if src == "" {
@@ -855,7 +830,7 @@ func protectInlineMath(b *layoutBlock) {
 	var out strings.Builder
 	last := 0
 	for _, loc := range locs {
-		// Group 1 holds the exact math expression without surrounding delimiters.
+
 		start, end := loc[2], loc[3]
 		if start < last || end <= start {
 			continue
@@ -874,9 +849,6 @@ func protectInlineMath(b *layoutBlock) {
 	b.MaskedText = out.String()
 }
 
-// restorePlaceholders restores {v0}, {v1}, ... tokens (including uppercase, spaced,
-// and fullwidth variants like "｛ｖ０｝") and strips any stray unmapped token so
-// raw "{vN}" never leaks into the translated PDF.
 func restorePlaceholders(translated string, spans []placeholderSpan) string {
 	if len(spans) == 0 {
 		return translated

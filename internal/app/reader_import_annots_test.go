@@ -73,7 +73,7 @@ func importPDFKey(t *testing.T, a *App, att int64) string {
 func TestImportPDFAnnotationsMarksExternalReadOnly(t *testing.T) {
 	a, att, path := importPDFFixture(t)
 	if _, err := a.filePathOf(att); err != nil || path == "" {
-		// When WP-4b filePathOf is stubbed, importPDFAnnotations returns early; verify via WP-4b guard if needed.
+
 		if f, ferr := a.filePathOf(att); ferr == nil && f == "" {
 		}
 	}

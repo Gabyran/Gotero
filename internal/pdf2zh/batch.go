@@ -19,9 +19,6 @@ type textBatch struct {
 
 var reBatchMarker = regexp.MustCompile(`(?m)^\s*[\[【]{3}\s*([0-9０-９]+)\s*[\]】]{3}\s*`)
 
-// packTextBatches groups multiple short/medium paragraphs into combined payloads
-// separated by unambiguous numbered markers ([[[0]]], [[[1]]], ...) to cut HTTP
-// round trips by 8x-10x while preserving per-paragraph alignment.
 func packTextBatches(texts []string, maxItems, maxChars int) []textBatch {
 	if len(texts) == 0 {
 		return nil
@@ -49,7 +46,7 @@ func packTextBatches(texts []string, maxItems, maxChars int) []textBatch {
 	}
 
 	for i, txt := range texts {
-		// Single huge paragraph goes solo without markers so we avoid delimiter risk.
+
 		if len(txt) >= maxChars || strings.Contains(txt, "[[[") {
 			flush()
 			out = append(out, textBatch{indices: []int{i}, joined: txt})
@@ -59,14 +56,13 @@ func packTextBatches(texts []string, maxItems, maxChars int) []textBatch {
 			flush()
 		}
 		if len(curIdx) == 0 {
-			// Wait to see if a second item joins before writing markers; handled below.
+
 		}
 		curIdx = append(curIdx, i)
 		fmt.Fprintf(&sb, "[[[%d]]]\n%s\n\n", len(curIdx)-1, txt)
 	}
 	flush()
 
-	// Strip unnecessary markers for single-item batches.
 	for i := range out {
 		if len(out[i].indices) == 1 {
 			out[i].joined = texts[out[i].indices[0]]
@@ -75,9 +71,6 @@ func packTextBatches(texts []string, maxItems, maxChars int) []textBatch {
 	return out
 }
 
-// parseBatchTranslation splits a batched translation response back into per-item
-// strings. Returns ok=false if the translator mangled or dropped markers so the
-// caller can cleanly fall back to single-block translation for that batch.
 func parseBatchTranslation(resp string, expected int) ([]string, bool) {
 	if expected <= 0 {
 		return nil, true

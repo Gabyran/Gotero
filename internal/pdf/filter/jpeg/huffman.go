@@ -1,7 +1,3 @@
-// Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package jpeg
 
 import (
@@ -9,45 +5,29 @@ import (
 	"io"
 )
 
-// maxCodeLength is the maximum (inclusive) number of bits in a Huffman code.
 const maxCodeLength = 16
 
-// maxNCodes is the maximum (inclusive) number of codes in a Huffman tree.
 const maxNCodes = 256
 
-// lutSize is the log-2 size of the Huffman decoder's look-up table.
-// 10 bits (2 KiB) hits >99.5% of JPEG symbols on the first lookup while fitting in L1 cache.
 const lutSize = 10
 const lutMask = (1 << lutSize) - 1
 
-// huffman is a Huffman decoder, specified in section C.
 type huffman struct {
-	// length is the number of codes in the tree.
 	nCodes int32
-	// lut is the look-up table for the next lutSize bits in the bit-stream.
-	// The high 8 bits of the uint16 are the encoded value. The low 8 bits
-	// are 1 plus the code length, or 0 if the value is too large to fit in
-	// lutSize bits.
+
 	lut [1 << lutSize]uint16
-	// vals are the decoded values, sorted by their encoding.
+
 	vals [maxNCodes]uint8
-	// minCodes[i] is the minimum code of length i, or -1 if there are no
-	// codes of that length.
+
 	minCodes [maxCodeLength]int32
-	// maxCodes[i] is the maximum code of length i, or -1 if there are no
-	// codes of that length.
+
 	maxCodes [maxCodeLength]int32
-	// valsIndices[i] is the index into vals of minCodes[i].
+
 	valsIndices [maxCodeLength]int32
 }
 
-// errShortHuffmanData means that an unexpected EOF occurred while decoding
-// Huffman data.
 var errShortHuffmanData = FormatError("short Huffman data")
 
-// ensureNBits reads bytes from the byte buffer to ensure that d.bits.n is at
-// least n. Uses a 4-byte SWAR non-0xFF fast bulk refill into the 64-bit
-// accumulator whenever safe.
 func (d *decoder) ensureNBits(n int32) error {
 	for d.bits.n < n {
 		if d.bits.n <= 32 && d.bytes.i+4 <= d.bytes.j {
@@ -74,7 +54,6 @@ func (d *decoder) ensureNBits(n int32) error {
 	return nil
 }
 
-// refill32 opportunistically tops up d.bits with 4 non-0xFF bytes when space allows.
 func (d *decoder) refill32() {
 	if d.bits.n <= 32 && d.bytes.i+4 <= d.bytes.j {
 		v := binary.BigEndian.Uint32(d.bytes.buf[d.bytes.i : d.bytes.i+4])
@@ -88,7 +67,6 @@ func (d *decoder) refill32() {
 	}
 }
 
-// skipBits advances the bit-stream by t bits without computing receiveExtend.
 func (d *decoder) skipBits(t int32) error {
 	if d.bits.n < t {
 		if err := d.ensureNBits(t); err != nil {
@@ -99,8 +77,6 @@ func (d *decoder) skipBits(t int32) error {
 	return nil
 }
 
-// receiveExtend is the composition of RECEIVE and EXTEND, specified in section
-// F.2.2.1.
 func (d *decoder) receiveExtend(t uint8) (int32, error) {
 	if d.bits.n < int32(t) {
 		if err := d.ensureNBits(int32(t)); err != nil {
@@ -115,8 +91,6 @@ func (d *decoder) receiveExtend(t uint8) (int32, error) {
 	return x, nil
 }
 
-// processDHT processes a Define Huffman Table marker, and initializes a huffman
-// struct from its contents. Specified in section B.2.4.2.
 func (d *decoder) processDHT(n int) error {
 	for n > 0 {
 		if n < 17 {
@@ -130,13 +104,12 @@ func (d *decoder) processDHT(n int) error {
 			return FormatError("bad Tc value")
 		}
 		th := d.tmp[0] & 0x0f
-		// The baseline th <= 1 restriction is specified in table B.5.
+
 		if th > maxTh || (d.baseline && th > 1) {
 			return FormatError("bad Th value")
 		}
 		h := &d.huff[tc][th]
 
-		// Read nCodes and h.vals (and derive h.nCodes).
 		h.nCodes = 0
 		var nCodes [maxCodeLength]int32
 		for i := range nCodes {
@@ -157,7 +130,6 @@ func (d *decoder) processDHT(n int) error {
 			return err
 		}
 
-		// Derive the look-up table.
 		clear(h.lut[:])
 		var x, code uint32
 		for i := uint32(0); i < lutSize; i++ {
@@ -175,7 +147,6 @@ func (d *decoder) processDHT(n int) error {
 			}
 		}
 
-		// Derive minCodes, maxCodes, and valsIndices.
 		var c, index int32
 		for i, n := range nCodes {
 			if n == 0 {
@@ -195,8 +166,6 @@ func (d *decoder) processDHT(n int) error {
 	return nil
 }
 
-// decodeHuffman returns the next Huffman-coded value from the bit-stream,
-// decoded according to h.
 func (d *decoder) decodeHuffman(h *huffman) (uint8, error) {
 	if h.nCodes == 0 {
 		return 0, FormatError("uninitialized Huffman table")

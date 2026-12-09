@@ -1,10 +1,3 @@
-// Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
-// Package jpeg implements a JPEG image decoder and encoder.
-//
-// JPEG is defined in ITU-T T.81: https://www.w3.org/Graphics/JPEG/itu-t81.pdf.
 package jpeg
 
 import (
@@ -15,26 +8,23 @@ import (
 	"io"
 )
 
-// A FormatError reports that the input is not a valid JPEG.
 type FormatError string
 
 func (e FormatError) Error() string { return "invalid JPEG format: " + string(e) }
 
-// An UnsupportedError reports that the input uses a valid but unimplemented JPEG feature.
 type UnsupportedError string
 
 func (e UnsupportedError) Error() string { return "unsupported JPEG feature: " + string(e) }
 
 var errUnsupportedSubsamplingRatio = UnsupportedError("luma/chroma subsampling ratio")
 
-// Component specification, specified in section B.2.2.
 type component struct {
-	h       int   // Horizontal sampling factor.
-	v       int   // Vertical sampling factor.
-	c       uint8 // Component identifier.
-	tq      uint8 // Quantization table destination selector.
-	expandH int   // Horizontal expansion factor for non-standard subsampling.
-	expandV int   // Vertical expansion factor for non-standard subsampling.
+	h       int
+	v       int
+	c       uint8
+	tq      uint8
+	expandH int
+	expandV int
 }
 
 const (
@@ -48,36 +38,30 @@ const (
 )
 
 const (
-	sof0Marker = 0xc0 // Start Of Frame (Baseline Sequential).
-	sof1Marker = 0xc1 // Start Of Frame (Extended Sequential).
-	sof2Marker = 0xc2 // Start Of Frame (Progressive).
-	dhtMarker  = 0xc4 // Define Huffman Table.
-	rst0Marker = 0xd0 // ReSTart (0).
-	rst7Marker = 0xd7 // ReSTart (7).
-	soiMarker  = 0xd8 // Start Of Image.
-	eoiMarker  = 0xd9 // End Of Image.
-	sosMarker  = 0xda // Start Of Scan.
-	dqtMarker  = 0xdb // Define Quantization Table.
-	driMarker  = 0xdd // Define Restart Interval.
-	comMarker  = 0xfe // COMment.
-	// "APPlication specific" markers aren't part of the JPEG spec per se,
-	// but in practice, their use is described at
-	// https://www.sno.phy.queensu.ca/~phil/exiftool/TagNames/JPEG.html
+	sof0Marker = 0xc0
+	sof1Marker = 0xc1
+	sof2Marker = 0xc2
+	dhtMarker  = 0xc4
+	rst0Marker = 0xd0
+	rst7Marker = 0xd7
+	soiMarker  = 0xd8
+	eoiMarker  = 0xd9
+	sosMarker  = 0xda
+	dqtMarker  = 0xdb
+	driMarker  = 0xdd
+	comMarker  = 0xfe
+
 	app0Marker  = 0xe0
 	app14Marker = 0xee
 	app15Marker = 0xef
 )
 
-// See https://www.sno.phy.queensu.ca/~phil/exiftool/TagNames/JPEG.html#Adobe
 const (
 	adobeTransformUnknown = 0
 	adobeTransformYCbCr   = 1
 	adobeTransformYCbCrK  = 2
 )
 
-// unzig maps from the zig-zag ordering to the natural ordering. For example,
-// unzig[3] is the column and row of the fourth element in zig-zag order. The
-// value is 16, which means first column (16%8 == 0) and third row (16/8 == 2).
 var unzig = [blockSize]int{
 	0, 1, 8, 16, 9, 2, 3, 10,
 	17, 24, 32, 25, 18, 11, 4, 5,
@@ -89,35 +73,25 @@ var unzig = [blockSize]int{
 	53, 60, 61, 54, 47, 55, 62, 63,
 }
 
-// Deprecated: Reader is not used by the [image/jpeg] package and should
-// not be used by others. It is kept for compatibility.
 type Reader interface {
 	io.ByteReader
 	io.Reader
 }
 
-// bits holds the unprocessed bits that have been taken from the byte-stream.
-// The n least significant bits of a form the unread bits, to be read in MSB to
-// LSB order.
 type bits struct {
-	a uint64 // accumulator.
-	n int32  // the number of unread bits in a.
+	a uint64
+	n int32
 }
 
 type decoder struct {
 	ctx  context.Context
 	r    io.Reader
 	bits bits
-	// bytes is a byte buffer, similar to a bufio.Reader, except that it
-	// has to be able to unread more than 1 byte, due to byte stuffing.
-	// Byte stuffing is specified in section F.1.2.3.
+
 	bytes struct {
-		// buf[i:j] are the buffered bytes read from the underlying
-		// io.Reader that haven't yet been passed further on.
 		buf  [4096]byte
 		i, j int
-		// nUnreadable is the number of bytes to back up i after
-		// overshooting. It can be 0, 1 or 2.
+
 		nUnreadable int
 	}
 	width, height int
@@ -128,48 +102,39 @@ type decoder struct {
 	blackPix    []byte
 	blackStride int
 
-	// For non-standard subsampling ratios (flex mode).
-	flex       bool // True if using non-standard subsampling that requires manual pixel expansion.
-	maxH, maxV int  // Maximum horizontal and vertical sampling factors across all components.
+	flex       bool
+	maxH, maxV int
 
-	ri    int // Restart Interval.
+	ri    int
 	nComp int
 
-	// As per section 4.5, there are four modes of operation (selected by the
-	// SOF? markers): sequential DCT, progressive DCT, lossless and
-	// hierarchical, although this implementation does not support the latter
-	// two non-DCT modes. Sequential DCT is further split into baseline and
-	// extended, as per section 4.11.
 	baseline    bool
 	progressive bool
 
 	jfif                bool
 	adobeTransformValid bool
 	adobeTransform      uint8
-	eobRun              uint16 // End-of-Band run, specified in section G.1.2.2.
+	eobRun              uint16
 
 	comp       [maxComponents]component
-	progCoeffs [maxComponents][]block // Saved state between progressive-mode scans.
+	progCoeffs [maxComponents][]block
 	huff       [maxTc + 1][maxTh + 1]huffman
-	quant      [maxTq + 1]block // Quantization tables, in zig-zag order.
-	quantNat   [maxTq + 1]block // Quantization tables, in natural 8x8 order.
+	quant      [maxTq + 1]block
+	quantNat   [maxTq + 1]block
 	tmp        [2 * blockSize]byte
 }
 
-// fill fills up the d.bytes.buf buffer from the underlying io.Reader. It
-// should only be called when there are no unread bytes in d.bytes.
 func (d *decoder) fill() error {
 	if d.bytes.i != d.bytes.j {
 		panic("jpeg: fill called when unread bytes exist")
 	}
-	// Preserve up to 16 bytes at the start of the buffer so rewindOvershot can
-	// safely back up up to 8 bit-buffer bytes (including 0xff 0x00 pairs).
+
 	const keep = 16
 	if d.bytes.j > keep {
 		copy(d.bytes.buf[:keep], d.bytes.buf[d.bytes.j-keep:d.bytes.j])
 		d.bytes.i, d.bytes.j = keep, keep
 	}
-	// Fill in the rest of the buffer.
+
 	n, err := d.r.Read(d.bytes.buf[d.bytes.j:])
 	d.bytes.j += n
 	if n > 0 {
@@ -181,8 +146,6 @@ func (d *decoder) fill() error {
 	return err
 }
 
-// rewindOvershot returns any whole unconsumed bytes held in d.bits back to
-// d.bytes.buf before reading non-entropy marker data.
 func (d *decoder) rewindOvershot() {
 	if d.bytes.nUnreadable == 0 {
 		return
@@ -200,8 +163,6 @@ func (d *decoder) rewindOvershot() {
 	d.bytes.nUnreadable = 0
 }
 
-// readByte returns the next byte, whether buffered or not buffered. It does
-// not care about byte stuffing.
 func (d *decoder) readByte() (x byte, err error) {
 	for d.bytes.i == d.bytes.j {
 		if err = d.fill(); err != nil {
@@ -214,14 +175,10 @@ func (d *decoder) readByte() (x byte, err error) {
 	return x, nil
 }
 
-// errMissingFF00 means that readByteStuffedByte encountered an 0xff byte (a
-// marker byte) that wasn't the expected byte-stuffed sequence 0xff, 0x00.
 var errMissingFF00 = FormatError("missing 0xff00 sequence")
 
-// readByteStuffedByte is like readByte but is for byte-stuffed Huffman data.
-// On errMissingFF00, d.bytes.i is left pointing directly at the 0xff marker byte.
 func (d *decoder) readByteStuffedByte() (x byte, err error) {
-	// Take the fast path if d.bytes.buf contains at least two bytes.
+
 	if d.bytes.i+2 <= d.bytes.j {
 		x = d.bytes.buf[d.bytes.i]
 		if x != 0xff {
@@ -250,7 +207,7 @@ func (d *decoder) readByteStuffedByte() (x byte, err error) {
 
 	x, err = d.readByte()
 	if err != nil {
-		// Leave d.bytes.i pointing at the 0xff byte.
+
 		if d.bytes.i > 0 {
 			d.bytes.i--
 		}
@@ -258,7 +215,7 @@ func (d *decoder) readByteStuffedByte() (x byte, err error) {
 		return 0, err
 	}
 	if x != 0x00 {
-		// Leave d.bytes.i pointing at the 0xff marker byte.
+
 		if d.bytes.i >= 2 {
 			d.bytes.i -= 2
 		}
@@ -269,10 +226,8 @@ func (d *decoder) readByteStuffedByte() (x byte, err error) {
 	return 0xff, nil
 }
 
-// readFull reads exactly len(p) bytes into p. It does not care about byte
-// stuffing.
 func (d *decoder) readFull(p []byte) error {
-	// Unread the overshot bytes, if any.
+
 	d.rewindOvershot()
 
 	for {
@@ -289,9 +244,8 @@ func (d *decoder) readFull(p []byte) error {
 	return nil
 }
 
-// ignore ignores the next n bytes.
 func (d *decoder) ignore(n int) error {
-	// Unread the overshot bytes, if any.
+
 	d.rewindOvershot()
 
 	for {
@@ -311,17 +265,16 @@ func (d *decoder) ignore(n int) error {
 	return nil
 }
 
-// Specified in section B.2.2.
 func (d *decoder) processSOF(n int) error {
 	if d.nComp != 0 {
 		return FormatError("multiple SOF markers")
 	}
 	switch n {
-	case 6 + 3*1: // Grayscale image.
+	case 6 + 3*1:
 		d.nComp = 1
-	case 6 + 3*3: // YCbCr or RGB image.
+	case 6 + 3*3:
 		d.nComp = 3
-	case 6 + 3*4: // YCbCrK or CMYK image.
+	case 6 + 3*4:
 		d.nComp = 4
 	default:
 		return UnsupportedError("number of components")
@@ -329,7 +282,7 @@ func (d *decoder) processSOF(n int) error {
 	if err := d.readFull(d.tmp[:n]); err != nil {
 		return err
 	}
-	// We only support 8-bit precision.
+
 	if d.tmp[0] != 8 {
 		return UnsupportedError("precision")
 	}
@@ -341,8 +294,7 @@ func (d *decoder) processSOF(n int) error {
 
 	for i := 0; i < d.nComp; i++ {
 		d.comp[i].c = d.tmp[6+3*i]
-		// Section B.2.2 states that "the value of C_i shall be different from
-		// the values of C_1 through C_(i-1)".
+
 		for j := 0; j < i; j++ {
 			if d.comp[i].c == d.comp[j].c {
 				return FormatError("repeated component identifier")
@@ -364,36 +316,13 @@ func (d *decoder) processSOF(n int) error {
 		}
 		switch d.nComp {
 		case 1:
-			// If a JPEG image has only one component, section A.2 says "this data
-			// is non-interleaved by definition" and section A.2.2 says "[in this
-			// case...] the order of data units within a scan shall be left-to-right
-			// and top-to-bottom... regardless of the values of H_1 and V_1". Section
-			// 4.8.2 also says "[for non-interleaved data], the MCU is defined to be
-			// one data unit". Similarly, section A.1.1 explains that it is the ratio
-			// of H_i to max_j(H_j) that matters, and similarly for V. For grayscale
-			// images, H_1 is the maximum H_j for all components j, so that ratio is
-			// always 1. The component's (h, v) is effectively always (1, 1): even if
-			// the nominal (h, v) is (2, 1), a 20x5 image is encoded in three 8x8
-			// MCUs, not two 16x8 MCUs.
+
 			h, v = 1, 1
 
 		case 3:
-			// For YCbCr images, we support both standard subsampling ratios
-			// (4:4:4, 4:4:0, 4:2:2, 4:2:0, 4:1:1, 4:1:0) and non-standard ratios
-			// where components may have different sampling factors. The only
-			// restriction is that each component's sampling factors must evenly
-			// divide the maximum factors (validated after the loop).
 
 		case 4:
-			// For 4-component images (either CMYK or YCbCrK), we only support two
-			// hv vectors: [0x11 0x11 0x11 0x11] and [0x22 0x11 0x11 0x22].
-			// Theoretically, 4-component JPEG images could mix and match hv values
-			// but in practice, those two combinations are the only ones in use,
-			// and it simplifies the applyBlack code below if we can assume that:
-			//	- for CMYK, the C and K channels have full samples, and if the M
-			//	  and Y channels subsample, they subsample both horizontally and
-			//	  vertically.
-			//	- for YCbCrK, the Y and K channels have full samples.
+
 			switch i {
 			case 0:
 				if hv != 0x11 && hv != 0x22 {
@@ -415,8 +344,6 @@ func (d *decoder) processSOF(n int) error {
 		d.comp[i].v = v
 	}
 
-	// For 3-component images, validate that maxH and maxV are evenly divisible
-	// by each component's sampling factors.
 	if d.nComp == 3 {
 		for i := 0; i < 3; i++ {
 			if d.maxH%d.comp[i].h != 0 || d.maxV%d.comp[i].v != 0 {
@@ -425,7 +352,6 @@ func (d *decoder) processSOF(n int) error {
 		}
 	}
 
-	// Compute expansion factors for each component.
 	for i := 0; i < d.nComp; i++ {
 		d.comp[i].expandH = d.maxH / d.comp[i].h
 		d.comp[i].expandV = d.maxV / d.comp[i].v
@@ -434,7 +360,6 @@ func (d *decoder) processSOF(n int) error {
 	return nil
 }
 
-// Specified in section B.2.4.1.
 func (d *decoder) processDQT(n int) error {
 loop:
 	for n > 0 {
@@ -484,7 +409,6 @@ loop:
 	return nil
 }
 
-// Specified in section B.2.4.4.
 func (d *decoder) processDRI(n int) error {
 	if n != 2 {
 		return FormatError("DRI has wrong length")
@@ -533,11 +457,9 @@ func (d *decoder) processApp14Marker(n int) error {
 	return nil
 }
 
-// decode reads a JPEG image from r and returns it as an image.Image.
 func (d *decoder) decode(r io.Reader, configOnly bool) (image.Image, error) {
 	d.r = r
 
-	// Check for the Start Of Image marker.
 	if err := d.readFull(d.tmp[:2]); err != nil {
 		return nil, err
 	}
@@ -545,33 +467,13 @@ func (d *decoder) decode(r io.Reader, configOnly bool) (image.Image, error) {
 		return nil, FormatError("missing SOI marker")
 	}
 
-	// Process the remaining segments until the End Of Image marker.
 	for {
 		err := d.readFull(d.tmp[:2])
 		if err != nil {
 			return nil, err
 		}
 		for d.tmp[0] != 0xff {
-			// Strictly speaking, this is a format error. However, libjpeg is
-			// liberal in what it accepts. As of version 9, next_marker in
-			// jdmarker.c treats this as a warning (JWRN_EXTRANEOUS_DATA) and
-			// continues to decode the stream. Even before next_marker sees
-			// extraneous data, jpeg_fill_bit_buffer in jdhuff.c reads as many
-			// bytes as it can, possibly past the end of a scan's data. It
-			// effectively puts back any markers that it overscanned (e.g. an
-			// "\xff\xd9" EOI marker), but it does not put back non-marker data,
-			// and thus it can silently ignore a small number of extraneous
-			// non-marker bytes before next_marker has a chance to see them (and
-			// print a warning).
-			//
-			// We are therefore also liberal in what we accept. Extraneous data
-			// is silently ignored.
-			//
-			// This is similar to, but not exactly the same as, the restart
-			// mechanism within a scan (the RST[0-7] markers).
-			//
-			// Note that extraneous 0xff bytes in e.g. SOS data are escaped as
-			// "\xff\x00", and so are detected a little further down below.
+
 			d.tmp[0] = d.tmp[1]
 			d.tmp[1], err = d.readByte()
 			if err != nil {
@@ -580,32 +482,24 @@ func (d *decoder) decode(r io.Reader, configOnly bool) (image.Image, error) {
 		}
 		marker := d.tmp[1]
 		if marker == 0 {
-			// Treat "\xff\x00" as extraneous data.
+
 			continue
 		}
 		for marker == 0xff {
-			// Section B.1.1.2 says, "Any marker may optionally be preceded by any
-			// number of fill bytes, which are bytes assigned code X'FF'".
+
 			marker, err = d.readByte()
 			if err != nil {
 				return nil, err
 			}
 		}
-		if marker == eoiMarker { // End Of Image.
+		if marker == eoiMarker {
 			break
 		}
 		if rst0Marker <= marker && marker <= rst7Marker {
-			// Figures B.2 and B.16 of the specification suggest that restart markers should
-			// only occur between Entropy Coded Segments and not after the final ECS.
-			// However, some encoders may generate incorrect JPEGs with a final restart
-			// marker. That restart marker will be seen here instead of inside the processSOS
-			// method, and is ignored as a harmless error. Restart markers have no extra data,
-			// so we check for this before we read the 16-bit length of the segment.
+
 			continue
 		}
 
-		// Read the 16-bit length of the segment. The value includes the 2 bytes for the
-		// length itself, so we subtract 2 to get the number of remaining bytes.
 		if err = d.readFull(d.tmp[:2]); err != nil {
 			return nil, err
 		}
@@ -652,7 +546,7 @@ func (d *decoder) decode(r io.Reader, configOnly bool) (image.Image, error) {
 		default:
 			if app0Marker <= marker && marker <= app15Marker || marker == comMarker {
 				err = d.ignore(n)
-			} else if marker < 0xc0 { // See Table B.1 "Marker code assignments".
+			} else if marker < 0xc0 {
 				err = FormatError("unknown marker")
 			} else {
 				err = UnsupportedError("unknown marker")
@@ -682,27 +576,13 @@ func (d *decoder) decode(r io.Reader, configOnly bool) (image.Image, error) {
 	return nil, FormatError("missing SOS marker")
 }
 
-// applyBlack combines d.img3 and d.blackPix into a CMYK image. The formula
-// used depends on whether the JPEG image is stored as CMYK or YCbCrK,
-// indicated by the APP14 (Adobe) metadata.
-//
-// Adobe CMYK JPEG images are inverted, where 255 means no ink instead of full
-// ink, so we apply "v = 255 - v" at various points. Note that a double
-// inversion is a no-op, so inversions might be implicit in the code below.
 func (d *decoder) applyBlack() (image.Image, error) {
 	if !d.adobeTransformValid {
 		return nil, UnsupportedError("unknown color model: 4-component JPEG doesn't have Adobe APP14 metadata")
 	}
 
-	// If the 4-component JPEG image isn't explicitly marked as "Unknown (RGB
-	// or CMYK)" as per
-	// https://www.sno.phy.queensu.ca/~phil/exiftool/TagNames/JPEG.html#Adobe
-	// we assume that it is YCbCrK. This matches libjpeg's jdapimin.c.
 	if d.adobeTransform != adobeTransformUnknown {
-		// Convert the YCbCr part of the YCbCrK to RGB, invert the RGB to get
-		// CMY, and patch in the original K. The RGB to CMY inversion cancels
-		// out the 'Adobe inversion' described in the applyBlack doc comment
-		// above, so in practice, only the fourth channel (black) is inverted.
+
 		bounds := d.img3.Bounds()
 		img := image.NewRGBA(bounds)
 		drawYCbCr(img, bounds, d.img3, bounds.Min)
@@ -718,11 +598,6 @@ func (d *decoder) applyBlack() (image.Image, error) {
 		}, nil
 	}
 
-	// The first three channels (cyan, magenta, yellow) of the CMYK
-	// were decoded into d.img3, but each channel was decoded into a separate
-	// []byte slice, and some channels may be subsampled. We interleave the
-	// separate channels into an image.CMYK's single []byte slice containing 4
-	// contiguous bytes per pixel.
 	bounds := d.img3.Bounds()
 	img := image.NewCMYK(bounds)
 
@@ -759,28 +634,14 @@ func (d *decoder) isRGB() bool {
 		return false
 	}
 	if d.adobeTransformValid && d.adobeTransform == adobeTransformUnknown {
-		// https://www.sno.phy.queensu.ca/~phil/exiftool/TagNames/JPEG.html#Adobe
-		// says that 0 means Unknown (and in practice RGB) and 1 means YCbCr.
+
 		return true
 	}
 	return d.comp[0].c == 'R' && d.comp[1].c == 'G' && d.comp[2].c == 'B'
 }
 
 func (d *decoder) convertToRGB() (image.Image, error) {
-	// Historically, we only supported 4:4:4, 4:4:0, 4:2:2, 4:2:0, 4:1:1 or
-	// 4:1:0 chroma subsampling ratios. Other configurations (including situations
-	// where Chroma-Blue and Chroma-Red have different subsampling) are very rare,
-	// but not impossible. That restriction was relaxed in Go 1.27 (2026).
-	//
-	// It's also very rare but not impossible for 3-channel JPEG images to be
-	// RGB instead of YCbCr, in which case this convertToRGB function will be
-	// called. Note that RGB-instead-of-YCbCr is a property of the JPEG file
-	// itself (in the SOF marker), not of the Go code decoding the image.
-	//
-	// convertToRGB still makes those historical assumptions and does not
-	// support the intersection of (1) atypical chroma subsampling and (2)
-	// RGB-instead-of-YCbCr. Both of those are very rare and the intersection
-	// is even more so.
+
 	h0, h1, h2 := d.comp[0].h, d.comp[1].h, d.comp[2].h
 	v0, v1, v2 := d.comp[0].v, d.comp[1].v, d.comp[2].v
 	if (h1 != h2) || (h0%h1 != 0) || (v1 != v2) || (v0%v1 != 0) {
@@ -804,7 +665,6 @@ func (d *decoder) convertToRGB() (image.Image, error) {
 	return img, nil
 }
 
-// Decode reads a JPEG image from r and returns it as an [image.Image].
 func Decode(r io.Reader) (image.Image, error) {
 	return DecodeScaledContext(nil, r, 1)
 }
@@ -821,8 +681,6 @@ func DecodeScaledContext(ctx context.Context, r io.Reader, denom int) (image.Ima
 	return d.decode(r, false)
 }
 
-// DecodeConfig returns the color model and dimensions of a JPEG image without
-// decoding the entire image.
 func DecodeConfig(r io.Reader) (image.Config, error) {
 	var d decoder
 	d.scale = 1

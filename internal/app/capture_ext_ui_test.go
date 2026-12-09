@@ -48,7 +48,6 @@ func TestCaptureExtUIPaneCardRowsAndSwitch(t *testing.T) {
 		}
 	}
 
-	// Switch row: clicking label toggles pref and writes back to store.
 	if !a.st.PrefBool(connector.PrefZoteroCompat, true) {
 		t.Fatal("connector.zoteroCompat should default to true")
 	}
@@ -67,7 +66,6 @@ func TestCaptureExtUIPaneCardRowsAndSwitch(t *testing.T) {
 		t.Fatal("connector.zoteroCompat should be true after second label click")
 	}
 
-	// Trigger live pairing request -> inline 4-digit code box inside Step 3, approve transitions to connected state.
 	baseURL := "http://" + a.captureServer().Addr()
 	pairID, code := startPairingHTTP(t, baseURL, "Chrome 抓取助手", "Chrome")
 	drainAppUIQueue(a)
@@ -113,7 +111,6 @@ func TestCaptureExtUIPaneCardRowsAndSwitch(t *testing.T) {
 		}
 	}
 
-	// Disconnect client via quiet button -> returns to setup state.
 	if err := tt.Click("断开"); err != nil {
 		t.Fatalf("click disconnect: %v", err)
 	}
@@ -149,7 +146,6 @@ func TestCaptureExtUIPortConflictAndEnUS(t *testing.T) {
 		t.Fatalf("missing port conflict text: %v", tt.Texts())
 	}
 
-	// Verify en-US rendering has no Han residue in both setup and connected states.
 	i18n.SetLocale(i18n.EnUS)
 	aEn := prefsTestApp(t)
 	aEn.startCaptureServerWith(captureServerOptions{
@@ -209,7 +205,6 @@ func TestCaptureExtUIScreenshots(t *testing.T) {
 		st2cShot(t, tt, outDir, name)
 	}
 
-	// Connected state screenshots (light & dark).
 	a := prefsTestApp(t)
 	a.startCaptureServerWith(captureServerOptions{
 		ephemeral: true,
@@ -245,7 +240,6 @@ func TestCaptureExtUIScreenshots(t *testing.T) {
 	writePNG(tt, false, "wp7-capture-light.png")
 	writePNG(tt, true, "wp7-capture-dark.png")
 
-	// Setup state with pending code screenshots (light & dark).
 	aSetup := prefsTestApp(t)
 	aSetup.startCaptureServerWith(captureServerOptions{
 		ephemeral: true,
@@ -262,7 +256,7 @@ func TestCaptureExtUIScreenshots(t *testing.T) {
 		ExpiresAt: time.Now().Add(2 * time.Minute),
 	}
 	capSt.mu.Unlock()
-	// Also inject pending challenge into server via HTTP so pendingCapturePairings returns it.
+
 	_, _ = startPairingHTTP(t, "http://"+aSetup.captureServer().Addr(), "Chrome", "Chrome")
 	aSetup.set.pane = paneCapture
 

@@ -5,27 +5,19 @@ import (
 	"unicode"
 )
 
-// LibraryOCRProfile summarizes the language script distribution and scanned-PDF
-// volume of the local Gotero library so OCR settings can recommend the best
-// recognition model automatically without reading PDF files from disk.
 type LibraryOCRProfile struct {
-	TotalItems      int // non-deleted listable items
-	PDFCount        int // non-deleted PDF attachments
-	ScannedPDFCount int // PDFs in fulltext_doc with pages > 0 and very sparse text
-	CJKItems        int // Chinese / Japanese / Korean items
-	EnglishItems    int // English / plain ASCII Latin items
-	AccentedLatin   int // non-English Latin items (es, fr, de, pt, it, ...)
+	TotalItems      int
+	PDFCount        int
+	ScannedPDFCount int
+	CJKItems        int
+	EnglishItems    int
+	AccentedLatin   int
 }
 
-// ChangeGen returns a monotonically increasing mutation counter for cache
-// invalidation in UI views.
 func (s *Store) ChangeGen() int64 {
 	return s.gen.Load()
 }
 
-// LibraryOCRProfile inspects local library metadata (item titles, language
-// fields, PDF attachments, and indexed fulltext sparsity) to build a fast
-// profile for OCR model recommendation.
 func (s *Store) LibraryOCRProfile() (LibraryOCRProfile, error) {
 	var p LibraryOCRProfile
 
@@ -40,7 +32,6 @@ func (s *Store) LibraryOCRProfile() (LibraryOCRProfile, error) {
 		return p, nil
 	}
 
-	// Sample up to 2000 most recent listable items for script classification.
 	rows, err := s.Query(`SELECT i.title AS title, COALESCE(f.val, '') AS lang
 		FROM items i
 		LEFT JOIN fields f ON f.item=i.id AND f.name='language'
@@ -61,7 +52,6 @@ func (s *Store) LibraryOCRProfile() (LibraryOCRProfile, error) {
 		}
 	}
 
-	// Count PDF attachments and likely scanned PDFs (indexed pages with < 30 chars/page).
 	pr, err := s.Query(`SELECT
 		count(*) AS pdfs,
 		COALESCE(SUM(CASE WHEN fd.total_pages > 0 AND fd.indexed_chars < fd.total_pages * 30 THEN 1 ELSE 0 END), 0) AS scanned
@@ -113,17 +103,15 @@ var englishLangNames = map[string]bool{
 }
 
 func classifyLibraryItemScript(langField, title string) itemScript {
-	// 1. Prefer explicit language metadata when recognizable.
+
 	if s := classifyLangField(langField); s != scriptUnknown {
-		// Even if language says "en", a title containing Han/Kana/Hangul indicates
-		// a CJK/bilingual item that needs CJK recognition.
+
 		if s != scriptCJK && containsCJK(title) {
 			return scriptCJK
 		}
 		return s
 	}
 
-	// 2. Fall back to title script inspection.
 	hasASCII := false
 	hasAccented := false
 	for _, r := range title {
@@ -152,7 +140,7 @@ func classifyLangField(raw string) itemScript {
 	if raw == "" {
 		return scriptUnknown
 	}
-	// Handle compound values like "zh-CN; en-US" or "en, fr".
+
 	parts := strings.FieldsFunc(raw, func(r rune) bool {
 		return r == ',' || r == ';' || r == '/' || r == '|'
 	})

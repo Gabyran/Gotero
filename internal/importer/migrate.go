@@ -635,8 +635,7 @@ func copyTree(ctx context.Context, src, dst string) error {
 			return err
 		}
 		if werr != nil {
-			// Skip unreadable entries inside optional translators/styles folders
-			// rather than aborting the entire migration.
+
 			return nil
 		}
 		rel, err := filepath.Rel(root, path)

@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// Magpie-for-Gotero UI Preview Director.
-// Phase 2 of the two-phase pipeline:
-//   - Consumes live mygo/ui.Tester accessibility outlines (outlines.json),
-//     full PR diff, and 2-hop Go UI call-chain source context.
-//   - An LLM (any OpenAI-compatible API) plans what to record from the diff.
-//     Without one, or when it fails, the plan only locates the changed screens
-//     (one clean screenshot each) and says why: a stock tour would look like a
-//     preview of the change without being one.
-//   - The rule director's stock storyboards remain for manually chosen scopes.
-//   - Also supports step-failure self-repair using live accessibility outlines.
-
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -199,8 +188,6 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
     }
   }
 
-  // Never let modifying locales/*.json alongside any real feature or settings pane
-  // short-circuit the storyboard into a generic i18n language-switch showcase.
   const hasOtherFeature =
     datadirTouched ||
     captureTouched ||
@@ -874,8 +861,6 @@ export function composeStoryboard({
     if (sig.reader) scenes.push(...buildReaderScenes());
     if (sig.command) scenes.push(...buildCommandScenes());
 
-    // Consume settingsPanes signal for any changed settings panes not already
-    // covered by dedicated builders (datadir covers general/advanced, sync/capture have their own).
     const coveredPanes = new Set();
     if (sig.sync) coveredPanes.add("sync");
     if (sig.capture) coveredPanes.add("capture");
@@ -1015,9 +1000,6 @@ const GO_COMMON_SKIP = new Set([
   "tr", "trf", "Sprintf", "Printf", "TrimSpace", "HasPrefix", "Contains",
 ]);
 
-// Extracts 2 hops of Go UI callers around the diff from internal/app/*.go,
-// modeled after yetone/magpie's codeContext(), so the LLM knows how to reach
-// dialogs, popovers, and settings cards that are initially closed in outlines.json.
 export function extractGoCodeContext(diffText, srcDir, { maxChars = 24000 } = {}) {
   if (!diffText || !srcDir) return "";
   const appDir = path.join(srcDir, "internal", "app");
@@ -1068,7 +1050,6 @@ export function extractGoCodeContext(diffText, srcDir, { maxChars = 24000 } = {}
   };
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  // Seed hits from explicit UI keys / pane / pref tokens
   if (tokens.size > 0) {
     const tokenRes = [...tokens].slice(0, 40).map((t) => new RegExp(`(^|[^\\w-])${esc(t)}([^\\w-]|$)`));
     for (const [f, lines] of Object.entries(files)) {
@@ -1082,7 +1063,6 @@ export function extractGoCodeContext(diffText, srcDir, { maxChars = 24000 } = {}
     }
   }
 
-  // 2 hops of callers across internal/app/*.go
   const seen = new Set();
   for (let hop = 0; hop < 2; hop++) {
     const next = new Set();
@@ -1134,8 +1114,6 @@ export function extractGoCodeContext(diffText, srcDir, { maxChars = 24000 } = {}
   return out;
 }
 
-// The outline keys a diff points at, most relevant first: these go into the
-// prompt whole, before the rest competes for what room is left.
 export function relevantOutlineKeys(sig, outlines) {
   const all = Object.keys(outlines?.views || {});
   const picked = [];
@@ -1298,8 +1276,6 @@ export function buildDirectorMessages({
   ];
 }
 
-// With no director to plan from the diff, record nothing made up: one clean
-// screenshot of each screen the diff points at, labelled as only that.
 export function composeLocatePlan({ files = [], diffText = "", prTitle = "", prBody = "", outlines = null, reason = "" } = {}) {
   const sig = analyzeDiffSignals({ files, diffText, prTitle, prBody });
   if (!sig.uiChanged) {
@@ -1447,8 +1423,6 @@ async function callLLMJSON(messages, cfg, { timeoutMs = 180000 } = {}) {
   throw lastErr;
 }
 
-// Returns { plan, messages } or { error, messages }: error is a short Chinese
-// reason fit for the PR description; details go to the log only.
 export async function tryLLMDirector({
   files = [],
   diffStat = "",
@@ -1509,16 +1483,12 @@ export async function repairSceneWithLLM({ directorMessages, plan, failure }) {
   return parsed.steps;
 }
 
-// The preview block a previous run wrote into the PR description is not the
-// author's words: left in, the director reads it as claims to check.
 export function stripPreviewBlock(body) {
   return String(body || "")
     .replace(/<!-- gotero-ui-preview:start -->[\s\S]*?<!-- gotero-ui-preview:end -->/g, "")
     .trim();
 }
 
-// Manually chosen scopes get the stock storyboards; a PR gets the LLM's plan
-// from its diff, or a locate plan carrying the reason there is none.
 export async function directPlan({
   files = [],
   diffStat = "",

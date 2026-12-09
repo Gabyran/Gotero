@@ -41,7 +41,6 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 		}
 	}
 
-	// Toggle checkboxes and verify pref persistence.
 	if err := tt.Click("自动检查更新"); err != nil {
 		t.Fatalf("click autocheck: %v", err)
 	}
@@ -60,7 +59,6 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 		t.Fatal("expected backend prereleases=true after checkbox click")
 	}
 
-	// 1. Click "检查更新…" -> observe checking state -> complete to available.
 	if err := tt.Click("检查更新…"); err != nil {
 		t.Fatalf("click check updates: %v", err)
 	}
@@ -83,7 +81,6 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 		t.Fatalf("expected available version & install button, got %v", tt.Texts())
 	}
 
-	// 2. Click "下载并安装" -> observe "正在下载 45%" -> complete to readyToRelaunch.
 	if err := tt.Click("下载并安装"); err != nil {
 		t.Fatalf("click install: %v", err)
 	}
@@ -111,7 +108,6 @@ func TestAboutWindowUpdaterInteractiveFlow(t *testing.T) {
 		t.Fatal("must not relaunch before clicking relaunch button")
 	}
 
-	// 3. Click "立即重启以应用更新" -> triggers Relaunch callback.
 	if err := tt.Click("立即重启以应用更新"); err != nil {
 		t.Fatalf("click relaunch: %v", err)
 	}
@@ -174,7 +170,6 @@ func TestUpdaterAutoDownloadFlowAndAboutToggle(t *testing.T) {
 	a.setUpdaterBackend(backend)
 	u := a.updater()
 
-	// Default autoDownload is true and exposed in About window.
 	if !u.AutoDownload() {
 		t.Fatal("updates.autoDownload should default to true")
 	}
@@ -184,7 +179,6 @@ func TestUpdaterAutoDownloadFlowAndAboutToggle(t *testing.T) {
 		t.Fatalf("aboutView missing 自动下载更新; texts=%v", tt.Texts())
 	}
 
-	// Toggle off -> persisted and prevents auto-download.
 	if err := tt.Click("自动下载更新"); err != nil {
 		t.Fatalf("click auto-download off: %v", err)
 	}
@@ -204,7 +198,6 @@ func TestUpdaterAutoDownloadFlowAndAboutToggle(t *testing.T) {
 		t.Fatalf("expected 0 auto-downloads while autoDownload=false, got %d", installHits.Load())
 	}
 
-	// Toggle back on -> next poll downloads in background and reaches readyToRelaunch.
 	tt.Frame()
 	if err := tt.Click("自动下载更新"); err != nil {
 		t.Fatalf("click auto-download on: %v", err)

@@ -24,7 +24,6 @@ func TestPluginLocaleFollowsI18n(t *testing.T) {
 		t.Fatalf("en-US l10n = %q, want Hello", got)
 	}
 
-	// Fresh plugin loaded under en-US sees Zotero.locale == "en-US".
 	pEn := startLoopPlugin(t)
 	if got := evalString(t, pEn, `Zotero.locale + "|" + window.navigator.language`); got != "en-US|en-US" {
 		t.Fatalf("plugin locale = %q, want en-US|en-US", got)

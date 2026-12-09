@@ -94,8 +94,6 @@ func (a *App) reindexAttachments(ids []int64) {
 	})
 }
 
-// --- WP-2b 跨波次存根兼容助手（真实模块合并后自动走真实实现） ---
-
 type wp2bIDSet interface {
 	PeekLen() int
 	PeekHas(int64) bool

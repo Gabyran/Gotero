@@ -49,7 +49,6 @@ func TestWP3PDF2ZHPlainLanguageCopy(t *testing.T) {
 		}
 	}
 
-	// Downloading progress uses plain-language stage names without SHA-256 / ONNX Runtime.
 	a.pdf2zhSet.downloading = true
 	a.pdf2zhSet.dlStage = "model"
 	a.pdf2zhSet.dlDoneBytes = 10 * 1024 * 1024
@@ -72,7 +71,6 @@ func TestWP3PDF2ZHPlainLanguageCopy(t *testing.T) {
 		}
 	}
 
-	// Ready state.
 	a.pdf2zhSet.downloading = false
 	a.pdf2zhSet.status.LayoutModelReady = true
 	a.pdf2zhSet.status.RuntimeReady = true
@@ -83,7 +81,6 @@ func TestWP3PDF2ZHPlainLanguageCopy(t *testing.T) {
 		t.Fatalf("missing ready copy in %v", tt.Texts())
 	}
 
-	// Engine selector when external BabelDOC is detected.
 	a.pdf2zhSet.status.BabelDOCReady = true
 	a.pdf2zhSet.status.BabelDOCPath = "/usr/local/bin/babeldoc"
 	tt2 := newV1Tester(t, func() {
@@ -202,7 +199,6 @@ func TestWP3CiteCopyWithFormattingDynamicDescAndReaderZoom(t *testing.T) {
 		t.Fatalf("cite pane missing plain copy description: %v", tt.Texts())
 	}
 
-	// Switch quick-copy to an exporter translator (e.g. BibTeX).
 	formats := a.exportFormats()
 	if len(formats) == 0 {
 		t.Fatal("expected at least one export format")
@@ -214,7 +210,6 @@ func TestWP3CiteCopyWithFormattingDynamicDescAndReaderZoom(t *testing.T) {
 		t.Fatalf("cite pane missing exporter copy-with-formatting hint: %v", tt2.Texts())
 	}
 
-	// Reader zoom labels match Reader toolbar.
 	a.set.pane = paneReader
 	tt3 := newV1Tester(t, a.settingsView, 760, 900)
 	tt3.Frame()
@@ -233,7 +228,6 @@ func TestWP3CiteCopyWithFormattingDynamicDescAndReaderZoom(t *testing.T) {
 func TestWP3BrandCapitalization(t *testing.T) {
 	a := prefsTestApp(t)
 
-	// About window.
 	ttAbout := newV1Tester(t, a.aboutView, 480, 450)
 	ttAbout.Frame()
 	if !ttAbout.HasText("Gotero") {
@@ -243,7 +237,6 @@ func TestWP3BrandCapitalization(t *testing.T) {
 		t.Fatalf("aboutView license line not capitalized: %v", ttAbout.Texts())
 	}
 
-	// Menus (Darwin + Windows).
 	a.menuOS = platform.Darwin
 	barMac := a.menuBarItems()
 	if barMac[0].Label != "Gotero" {
@@ -260,7 +253,6 @@ func TestWP3BrandCapitalization(t *testing.T) {
 		t.Fatalf("Windows help menu missing 关于 Gotero")
 	}
 
-	// General pane brand copy.
 	a.set.pane = paneGeneral
 	ttGen := newV1Tester(t, a.settingsView, 760, 900)
 	ttGen.Frame()
@@ -273,7 +265,6 @@ func TestWP3BrandCapitalization(t *testing.T) {
 		}
 	}
 
-	// Reader pane file handler label ("Gotero 阅读器").
 	a.set.pane = paneReader
 	ttReader := newV1Tester(t, a.settingsView, 760, 1000)
 	ttReader.Frame()
@@ -285,7 +276,6 @@ func TestWP3BrandCapitalization(t *testing.T) {
 		t.Fatalf("reader pane missing Gotero 阅读器 in %v", ttReader.Texts())
 	}
 
-	// Export option, base path prompt, data dir restart text.
 	if got := exportOptionLabels["includeAppLinks"]; got != "包括 Gotero 链接" {
 		t.Fatalf("includeAppLinks label = %q, want 包括 Gotero 链接", got)
 	}

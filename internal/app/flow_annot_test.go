@@ -453,7 +453,6 @@ func TestFlowAnnotBackspaceDelete(t *testing.T) {
 	tt := newV1Tester(t, r.view, 1000, 700)
 	flowSettle(tt, 10)
 
-	// Create highlight from selection bar and immediately press Backspace.
 	dragAcross(tt, r.rowRects[2], r.rowRects[2], 0.05, 0.4, 0.45, 0.5)
 	flowSettle(tt, 3)
 	if err := tt.Click("标记颜色 #ffd400"); err != nil {
@@ -470,7 +469,6 @@ func TestFlowAnnotBackspaceDelete(t *testing.T) {
 		t.Fatalf("immediate backspace left %+v", r.annots)
 	}
 
-	// Undo restores it; typing in comment field must NOT delete it on Backspace.
 	tt.Key(ui.Cmd, ui.KeyZ)
 	flowSettle(tt, 3)
 	if len(r.annots) != 1 || r.annots[0].Key != key1 {
@@ -487,7 +485,6 @@ func TestFlowAnnotBackspaceDelete(t *testing.T) {
 		t.Fatalf("backspace inside comment field deleted annot")
 	}
 
-	// Clicking card header in sidebar and pressing Backspace deletes it.
 	cardBox, ok := tt.Find("批注 " + key1)
 	if !ok {
 		t.Fatalf("missing card %s", key1)
@@ -500,7 +497,6 @@ func TestFlowAnnotBackspaceDelete(t *testing.T) {
 		t.Fatalf("sidebar card backspace left %+v", r.annots)
 	}
 
-	// Restore, create a second annotation, multi-select both, Backspace asks confirmation.
 	tt.Key(ui.Cmd, ui.KeyZ)
 	flowSettle(tt, 3)
 	dragAcross(tt, r.rowRects[3], r.rowRects[3], 0.05, 0.4, 0.45, 0.5)

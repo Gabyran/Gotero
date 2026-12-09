@@ -12,15 +12,12 @@ import (
 
 const verifiedSuffix = ".verified.json"
 
-// VerifiedMeta is the Hex-inspired fast-stat verification sidecar stored next
-// to model weights so startup checks do not re-hash tens of megabytes on every run.
 type VerifiedMeta struct {
 	Bytes      int64  `json:"bytes"`
 	SHA256     string `json:"sha256"`
 	ModifiedNS int64  `json:"modified_ns"`
 }
 
-// HashFile computes the streaming SHA-256 hex digest and byte size of path.
 func HashFile(path string) (string, int64, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -35,9 +32,6 @@ func HashFile(path string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
-// VerifyModelFile validates a model weight file against expectedSHA256.
-// When writeCache is true, it uses and refreshes a `<path>.verified.json`
-// fast-stat sidecar (size + mtime_ns + sha256).
 func VerifyModelFile(path, expectedSHA256 string, expectedBytes int64, writeCache bool) (bool, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -54,7 +48,6 @@ func VerifyModelFile(path, expectedSHA256 string, expectedBytes int64, writeCach
 		return true, nil
 	}
 
-	// Fast-stat check via sidecar cache.
 	if meta, err := readVerifiedMeta(path + verifiedSuffix); err == nil {
 		if meta.Bytes == fi.Size() &&
 			meta.ModifiedNS == fi.ModTime().UnixNano() &&
@@ -80,8 +73,6 @@ func VerifyModelFile(path, expectedSHA256 string, expectedBytes int64, writeCach
 	return true, nil
 }
 
-// VerifyExecutable always computes a full streaming SHA-256 over executable
-// code (.dylib/.dll/.so), never trusting mtime caches (ADR-0006 P0 security rule).
 func VerifyExecutable(path, expectedSHA256 string) (bool, error) {
 	fi, err := os.Stat(path)
 	if err != nil {

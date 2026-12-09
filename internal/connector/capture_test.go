@@ -46,7 +46,6 @@ func TestPort23119RejectsZoteroOrgCORS(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	// OPTIONS preflight from https://www.zotero.org must NOT get Access-Control-Allow-Origin.
 	req, err := http.NewRequest(http.MethodOptions, ts.URL+"/connector/ping", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -64,8 +63,6 @@ func TestPort23119RejectsZoteroOrgCORS(t *testing.T) {
 		t.Fatalf("OPTIONS Access-Control-Allow-Methods = %q, want empty", got)
 	}
 
-	// POST /connector/ping with Origin: https://www.zotero.org (even with connector header)
-	// must NOT receive CORS allow headers.
 	postReq, err := http.NewRequest(http.MethodPost, ts.URL+"/connector/ping", bytes.NewReader([]byte(`{}`)))
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +101,6 @@ func TestPort23119ZoteroCompatSwitch(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	// Legacy /connector/* endpoints must return 404 when connector.zoteroCompat is false.
 	for _, tc := range []struct {
 		method string
 		path   string
@@ -133,7 +129,6 @@ func TestPort23119ZoteroCompatSwitch(t *testing.T) {
 		}
 	}
 
-	// Word plugin (/integration/macWordCommand) must still work!
 	wordResp, err := http.Get(ts.URL + "/integration/macWordCommand?agent=Word&command=addEditCitation")
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +146,6 @@ func TestPort23119ZoteroCompatSwitch(t *testing.T) {
 		t.Fatal("word callback not invoked")
 	}
 
-	// Local API (/api/users/0/items) must still work!
 	apiResp, err := http.Get(ts.URL + "/api/users/0/items")
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +155,6 @@ func TestPort23119ZoteroCompatSwitch(t *testing.T) {
 		t.Fatalf("Local API status = %d, want 200", apiResp.StatusCode)
 	}
 
-	// MCP (/mcp) must still work!
 	mcpResp, err := http.Post(ts.URL+"/mcp", "application/json", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -339,7 +332,6 @@ func (e *captureTestEnv) pairAndGetToken(clientName, browser string) (string, st
 func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 	e := newCaptureEnv(t)
 
-	// Protected routes must reject missing/bad Bearer token.
 	for _, path := range []string{"/gotero/v1/ping", "/gotero/v1/targets"} {
 		resp, _ := e.do(http.MethodGet, path, "", nil, nil)
 		if resp.StatusCode != http.StatusUnauthorized {
@@ -353,7 +345,6 @@ func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 		}
 	}
 
-	// Start pairing.
 	resp, raw := e.do(http.MethodPost, "/gotero/v1/pair/start", "", map[string]string{
 		"clientName": "Firefox - Gotero 抓取",
 		"browser":    "firefox",
@@ -387,7 +378,6 @@ func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 		t.Fatalf("PendingPairings = %+v", pending)
 	}
 
-	// Poll while pending: no token yet.
 	resp, raw = e.do(http.MethodGet, "/gotero/v1/pair/status?id="+start.PairID, "", nil, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("pair/status pending = %d", resp.StatusCode)
@@ -398,7 +388,6 @@ func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 		t.Fatalf("pendingStatus = %+v", pendingStatus)
 	}
 
-	// Desktop approves pairing.
 	client, err := e.srv.ApprovePairing(start.PairID)
 	if err != nil {
 		t.Fatalf("ApprovePairing: %v", err)
@@ -410,7 +399,6 @@ func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 		t.Fatal("expected no pending pairings after approval")
 	}
 
-	// Poll after approval: receives bearer token.
 	resp, raw = e.do(http.MethodGet, "/gotero/v1/pair/status?id="+start.PairID, "", nil, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("pair/status approved = %d", resp.StatusCode)
@@ -424,7 +412,6 @@ func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 		t.Fatal("TokenHash must not store raw token")
 	}
 
-	// Ping succeeds with bearer token.
 	resp, raw = e.do(http.MethodGet, "/gotero/v1/ping", approvedStatus.Token, nil, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("ping status = %d: %s", resp.StatusCode, raw)
@@ -433,7 +420,6 @@ func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 		t.Fatalf("ping body = %s", raw)
 	}
 
-	// ListClients and RevokeToken.
 	clients, err := e.srv.ListClients(context.Background())
 	if err != nil || len(clients) != 1 || clients[0].ID != client.ID {
 		t.Fatalf("ListClients = %+v, err=%v", clients, err)
@@ -450,9 +436,10 @@ func TestCapturePairingApproveAuthAndRevoke(t *testing.T) {
 func TestCapturePairingRejectAndExpire(t *testing.T) {
 	e := newCaptureEnv(t)
 
-	// Reject flow.
 	_, raw := e.do(http.MethodPost, "/gotero/v1/pair/start", "", map[string]string{"clientName": "Edge"}, nil)
-	var s1 struct{ PairID string `json:"pairID"` }
+	var s1 struct {
+		PairID string `json:"pairID"`
+	}
 	_ = json.Unmarshal(raw, &s1)
 	if err := e.srv.RejectPairing(s1.PairID); err != nil {
 		t.Fatalf("RejectPairing: %v", err)
@@ -467,9 +454,10 @@ func TestCapturePairingRejectAndExpire(t *testing.T) {
 		t.Fatal("expected approving rejected pairing to fail")
 	}
 
-	// Expiration flow.
 	_, raw = e.do(http.MethodPost, "/gotero/v1/pair/start", "", map[string]string{"clientName": "Chrome"}, nil)
-	var s2 struct{ PairID string `json:"pairID"` }
+	var s2 struct {
+		PairID string `json:"pairID"`
+	}
 	_ = json.Unmarshal(raw, &s2)
 
 	e.mu.Lock()
@@ -491,7 +479,6 @@ func TestCaptureCORSAndHostChecks(t *testing.T) {
 	e := newCaptureEnv(t)
 	token, _ := e.pairAndGetToken("Chrome", "chrome")
 
-	// Chrome / Firefox extension origins work regardless of changing extension IDs.
 	for _, origin := range []string{
 		"chrome-extension://abcdefghijklmnop",
 		"moz-extension://12345678-1234-1234-1234-1234567890ab",
@@ -509,13 +496,11 @@ func TestCaptureCORSAndHostChecks(t *testing.T) {
 		}
 	}
 
-	// https://www.zotero.org must NOT be granted CORS on 23129 either.
 	resp, _ := e.do(http.MethodOptions, "/gotero/v1/ping", "", nil, map[string]string{"Origin": "https://www.zotero.org"})
 	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("zotero.org Access-Control-Allow-Origin = %q, want empty", got)
 	}
 
-	// Invalid Host header must be rejected (DNS rebinding guard).
 	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/gotero/v1/ping", nil)
 	req.Host = "evil.example.com:23129"
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -533,7 +518,6 @@ func TestCaptureTargetsAndPageCapture(t *testing.T) {
 	e := newCaptureEnv(t)
 	token, _ := e.pairAndGetToken("Chrome", "chrome")
 
-	// Targets endpoint.
 	resp, raw := e.do(http.MethodGet, "/gotero/v1/targets", token, nil, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("targets status = %d: %s", resp.StatusCode, raw)
@@ -555,7 +539,6 @@ func TestCaptureTargetsAndPageCapture(t *testing.T) {
 		t.Fatalf("unexpected targetsResp: %+v", targetsResp)
 	}
 
-	// Capture HTML page into coll1 with snapshot + tags + note.
 	html := `<!DOCTYPE html>
 <html>
 <head>
@@ -625,7 +608,6 @@ func TestCaptureImportBibTeXRISCSLJSON(t *testing.T) {
 	e := newCaptureEnv(t)
 	token, _ := e.pairAndGetToken("Chrome", "chrome")
 
-	// 1. BibTeX import (saved)
 	bibtex := `@article{knuth1984,
   author = {Donald E. Knuth},
   title = {Literate Programming},
@@ -643,7 +625,6 @@ func TestCaptureImportBibTeXRISCSLJSON(t *testing.T) {
 		t.Fatalf("import bibtex status = %d: %s", resp.StatusCode, raw)
 	}
 
-	// 2. RIS import (saved)
 	ris := "TY  - JOUR\nTI  - MapReduce: Simplified Data Processing on Large Clusters\nAU  - Dean, Jeffrey\nAU  - Ghemawat, Sanjay\nJO  - Communications of the ACM\nPY  - 2008\nER  - \n"
 	resp, raw = e.do(http.MethodPost, "/gotero/v1/import", token, map[string]any{
 		"data": ris,
@@ -652,7 +633,6 @@ func TestCaptureImportBibTeXRISCSLJSON(t *testing.T) {
 		t.Fatalf("import ris status = %d: %s", resp.StatusCode, raw)
 	}
 
-	// 3. CSL-JSON import (dryRun)
 	csl := `[{"type":"article-journal","title":"Dry Run CSL Paper","author":[{"family":"Turing","given":"Alan"}],"issued":{"date-parts":[[1950]]}}]`
 	resp, raw = e.do(http.MethodPost, "/gotero/v1/import", token, map[string]any{
 		"data":   csl,

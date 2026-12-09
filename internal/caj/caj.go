@@ -14,8 +14,6 @@ import (
 
 var kdhPassphrase = []byte("FZHMEI")
 
-// ConvertToPDF converts a CNKI CAJ/HN/C8/KDH/PDF-in-CAJ byte stream into a standard PDF.
-// The original input slice is never modified.
 func ConvertToPDF(ctx context.Context, data []byte) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -39,9 +37,6 @@ func ConvertToPDF(ctx context.Context, data []byte) ([]byte, error) {
 	}
 }
 
-// ExtractText extracts text directly from HN/C8 containers without rasterizing page images.
-// For PDF-backed containers (CAJ/KDH/PDF), it returns ErrUnsupported so callers can convert
-// to PDF and run the standard PDF text extractor.
 func ExtractText(ctx context.Context, data []byte) (string, int, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -145,7 +140,7 @@ func convertCAJ(ctx context.Context, data []byte) ([]byte, error) {
 }
 
 func locateCAJPDFStart(data []byte) (int, error) {
-	// Primary method: indirect pointer at 0x14 -> 4-byte offset to PDF start.
+
 	if len(data) >= 0x18 {
 		ptr := int(int32(binary.LittleEndian.Uint32(data[0x14:0x18])))
 		if ptr >= 0 && ptr+4 <= len(data) {
@@ -156,7 +151,6 @@ func locateCAJPDFStart(data []byte) (int, error) {
 		}
 	}
 
-	// Fallback: search right after TOC entries for %PDF- or first indirect object.
 	searchFrom := 0x114
 	if len(data) >= 0x114 {
 		tocNum := int(int32(binary.LittleEndian.Uint32(data[0x110:0x114])))
@@ -196,7 +190,7 @@ func findFirstIndirectObj(b []byte) int {
 		if p+4 < len(b) && cos.IsRegular(b[p+4]) {
 			continue
 		}
-		// Walk backward over "<num> <gen>".
+
 		q := p - 1
 		for q >= 0 && cos.IsSpace(b[q]) {
 			q--
@@ -233,11 +227,11 @@ func findFirstIndirectObj(b []byte) int {
 
 type scannedObj struct {
 	num       uint32
-	typ       string // Catalog, Pages, Page, etc.
+	typ       string
 	parentNum uint32
 	hasParent bool
 	count     int
-	pagesRef  uint32 // for Catalog /Pages
+	pagesRef  uint32
 }
 
 const maxPDFObjectNum = 1 << 22
@@ -251,8 +245,6 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 		return nil, fmt.Errorf("%w: CAJ 内嵌 PDF 无有效对象", ErrInvalid)
 	}
 
-	// Deduplicate incrementally updated objects, keeping each object's latest definition
-	// while preserving deterministic first-appearance order.
 	var objs []scannedObj
 	objIndex := make(map[uint32]int, len(scanned))
 	for _, o := range scanned {
@@ -286,7 +278,6 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 		}
 	}
 
-	// Collect all referenced /Parent object numbers in deterministic appearance order.
 	var parentOrder []uint32
 	parentSeen := map[uint32]bool{}
 	kidsByParent := map[uint32][]*scannedObj{}
@@ -315,8 +306,6 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 		}
 	}
 
-	// If a valid Catalog already points to an existing Pages object and no parent is missing,
-	// point trailer /Root directly at it without overwriting its extra entries.
 	var validCatalogNum uint32
 	for _, cat := range catalogs {
 		if cat.pagesRef != 0 {
@@ -379,7 +368,7 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 
 	switch {
 	case len(missingParents) > 1:
-		// Multiple missing intermediate /Pages nodes -> synthesize each plus a new root /Pages.
+
 		rootPagesNum = allocNum()
 		totalCount := 0
 		for _, mp := range missingParents {
@@ -398,7 +387,7 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 		writePagesObj(rootPagesNum, 0, missingParents, totalCount)
 
 	case len(missingParents) == 1:
-		// Single missing root /Pages object referenced by pages or sub-Pages nodes.
+
 		rootPagesNum = missingParents[0]
 		kids := kidsByParent[rootPagesNum]
 		nums := make([]uint32, 0, len(kids))
@@ -412,7 +401,7 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 		writePagesObj(rootPagesNum, 0, nums, c)
 
 	case len(existingParents) > 0:
-		// Root /Pages exists; pick the one without a /Parent (or first existing Pages).
+
 		for _, p := range existingParents {
 			if o := exists[p]; o != nil && !o.hasParent {
 				rootPagesNum = p
@@ -432,7 +421,7 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 		}
 
 	case len(pageObjs) > 0:
-		// No /Parent links at all; wrap loose /Type /Page objects under a synthetic /Pages root.
+
 		rootPagesNum = allocNum()
 		nums := make([]uint32, 0, len(pageObjs))
 		for _, p := range pageObjs {
@@ -444,7 +433,6 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 		return nil, ErrNoPages
 	}
 
-	// Preserve an existing Catalog if it already points to rootPagesNum (keeping /PageLabels, /Names, /Metadata).
 	var catalogNum uint32
 	for _, cat := range catalogs {
 		if cat.pagesRef == rootPagesNum {
@@ -463,7 +451,6 @@ func repairCAJPageTree(ctx context.Context, raw []byte, headerPageNum int) ([]by
 	return out.Bytes(), nil
 }
 
-// scanIndirectObjects scans top-level PDF indirect objects while skipping stream payloads.
 func scanIndirectObjects(ctx context.Context, raw []byte) ([]scannedObj, error) {
 	var objs []scannedObj
 	n := len(raw)
@@ -487,7 +474,6 @@ func scanIndirectObjects(ctx context.Context, raw []byte) ([]scannedObj, error) 
 			continue
 		}
 
-		// Verify "<num> <gen>" immediately precedes " obj".
 		q := p - 1
 		for q >= 0 && cos.IsSpace(raw[q]) {
 			q--
@@ -529,9 +515,6 @@ func scanIndirectObjects(ctx context.Context, raw []byte) ([]scannedObj, error) 
 		}
 		bodyStart := afterObj
 
-		// Find end of this object, skipping any embedded stream ... endstream section.
-		// Search for "stream" only inside the current object window [searchPos, searchPos+nextEndObj)
-		// to avoid O(N^2) scanning across large files.
 		searchPos := bodyStart
 		endObjPos := -1
 		for searchPos < n {
@@ -567,8 +550,6 @@ func scanIndirectObjects(ctx context.Context, raw []byte) ([]scannedObj, error) 
 			i = n
 		}
 
-		// cos.NewParser stops naturally at the closing ">>" of the object dictionary,
-		// so we must NOT truncate on raw "stream" substrings (which breaks names like /BitstreamVeraSans).
 		so := scannedObj{num: num}
 		if parsed, err := cos.NewParser(dictBytes).Parse(); err == nil {
 			if d, ok := parsed.(cos.Dict); ok {

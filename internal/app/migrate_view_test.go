@@ -319,7 +319,6 @@ func TestMigrateConfirmShowsPreservationAndProfileRelayUI(t *testing.T) {
 		t.Fatalf("missing builtin plugin summary: %v", tt.Texts())
 	}
 
-	// Uncheck ZotMoov plugin via tester click.
 	if err := tt.Click("ZotMoov（含 1 项插件偏好）"); err != nil {
 		t.Fatalf("failed to click ZotMoov checkbox: %v", err)
 	}
@@ -329,7 +328,6 @@ func TestMigrateConfirmShowsPreservationAndProfileRelayUI(t *testing.T) {
 		t.Fatalf("selected relay extension IDs = %v, want [zotero-reading-list@test.example]", selected)
 	}
 
-	// Toggle master relay checkbox off then back on.
 	if err := tt.Click("同时接力本机 Zotero 插件与偏好设置"); err != nil {
 		t.Fatalf("failed to toggle relay profile off: %v", err)
 	}
@@ -345,7 +343,6 @@ func TestMigrateConfirmShowsPreservationAndProfileRelayUI(t *testing.T) {
 		t.Fatal("expected relayProfile == true after re-checking")
 	}
 
-	// Confirm migration and verify MigrateOptions passed to migrateRun.
 	var gotOpts importer.MigrateOptions
 	oldRun := migrateRun
 	migrateRun = func(ctx context.Context, opts importer.MigrateOptions) (*importer.Result, error) {

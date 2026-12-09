@@ -132,7 +132,6 @@ func TestBidirectionalLinksNumericGB7714(t *testing.T) {
 		{"citationID": "c3", "citationItems": []any{map[string]any{"id": "item-1"}}},
 	}
 
-	// Unlinked mode stays completely free of bookmarks/hyperlinks.
 	plainClusters, plainEntries := renderDocForTest(t, styleXML, "zh-CN", localeXML, items, citations, []string{"item-uncited"}, false)
 	for id, text := range plainClusters {
 		if strings.Contains(text, "HYPERLINK") || strings.Contains(text, "bkmkstart") {
@@ -146,10 +145,8 @@ func TestBidirectionalLinksNumericGB7714(t *testing.T) {
 		}
 	}
 
-	// Linked mode emits bidirectional links, hidden range bookmarks, and external DOI links.
 	clusters, entries := renderDocForTest(t, styleXML, "zh-CN", localeXML, items, citations, []string{"item-uncited"}, true)
 
-	// c1: first citation of item-1 gets both GT_CITE bookmark and HYPERLINK -> GT_REF.
 	c1 := clusters["c1"]
 	if !strings.Contains(c1, `{\*\bkmkstart `+CiteBookmarkName("item-1")+`}`) {
 		t.Fatalf("c1 missing first-cite bookmark: %s", c1)
@@ -158,7 +155,6 @@ func TestBidirectionalLinksNumericGB7714(t *testing.T) {
 		t.Fatalf("c1 missing ref hyperlink: %s", c1)
 	}
 
-	// c3: second citation of item-1 gets HYPERLINK -> GT_REF, but NOT a duplicate GT_CITE bookmark.
 	c3 := clusters["c3"]
 	if strings.Contains(c3, `bkmkstart `+CiteBookmarkName("item-1")) {
 		t.Fatalf("c3 must not duplicate first-cite bookmark: %s", c3)
@@ -167,7 +163,6 @@ func TestBidirectionalLinksNumericGB7714(t *testing.T) {
 		t.Fatalf("c3 missing ref hyperlink: %s", c3)
 	}
 
-	// c2: collapsed range [2–4]: item-2 and item-4 have hyperlinks, and hidden item-3 still gets zero-width cite bookmark.
 	c2 := clusters["c2"]
 	for _, id := range []string{"item-2", "item-4"} {
 		if !strings.Contains(c2, `HYPERLINK \\l "`+RefBookmarkName(id)+`"`) {
@@ -181,7 +176,6 @@ func TestBidirectionalLinksNumericGB7714(t *testing.T) {
 		t.Fatalf("c2 missing hidden zero-width cite bookmark for collapsed item-3: %s", c2)
 	}
 
-	// Bibliography entries: cited entries have GT_REF bookmark + GT_CITE backlink; uncited entry has GT_REF only.
 	byID := map[string]string{}
 	for _, entry := range entries {
 		id, _ := entry["id"].(string)
@@ -204,7 +198,7 @@ func TestBidirectionalLinksNumericGB7714(t *testing.T) {
 	if strings.Contains(uncitedText, `HYPERLINK \\l "`+CiteBookmarkName("item-uncited")+`"`) {
 		t.Fatalf("uncited bib should not link to non-existent citation bookmark: %s", uncitedText)
 	}
-	// DOI link on item-1 or item-2.
+
 	if !strings.Contains(byID["item-1"], `HYPERLINK "https://doi.org/10.48550/arXiv.1706.03762"`) {
 		t.Fatalf("bib item-1 missing DOI external hyperlink: %s", byID["item-1"])
 	}
@@ -274,7 +268,7 @@ func TestBidirectionalLinksAuthorYearAPA(t *testing.T) {
 	if !strings.Contains(s1, `HYPERLINK "https://doi.org/10.1038/s41586-020-0001-x"`) {
 		t.Fatalf("APA bib smith-2020a missing DOI hyperlink: %s", s1)
 	}
-	// Ensure external DOI hyperlink is NOT nested inside the backlink field.
+
 	backlinkIdx := strings.Index(s1, `HYPERLINK \\l "`+CiteBookmarkName("smith-2020a")+`"`)
 	doiIdx := strings.Index(s1, `HYPERLINK "https://doi.org/10.1038/s41586-020-0001-x"`)
 	if backlinkIdx < 0 || doiIdx < 0 || doiIdx <= backlinkIdx {

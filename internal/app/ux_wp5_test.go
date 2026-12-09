@@ -64,7 +64,6 @@ func TestEmptyStateFilteredZeroResultsAndClear(t *testing.T) {
 	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 	tt.Frame()
 
-	// Combine quick search and tag selection to trigger zero results.
 	a.srch.tags = map[string]bool{"novela": true}
 	quick(a, store.ModeFields, "zzzz-no-match-zzzz")
 	tt.Frame()
@@ -99,7 +98,6 @@ func TestEmptyStateFilteredZeroResultsAndClear(t *testing.T) {
 		t.Fatalf("filtered empty state still shown after clear: %v", tt.Texts())
 	}
 
-	// Saved search with zero results should also show State B and recover on clear.
 	ssKey, err := a.st.SaveSearch("", "EmptySavedSearch", []store.Condition{{Condition: "title", Operator: "contains", Value: "nothing-here"}})
 	if err != nil {
 		t.Fatal(err)
@@ -125,12 +123,11 @@ func TestEmptyStateFilteredZeroResultsAndClear(t *testing.T) {
 
 func TestEmptyStateScopesCollectionTrashDuplicatesUnfiled(t *testing.T) {
 	a := emptyApp(t)
-	// Add one item in a second collection so totalItems > 0 while target scopes are empty.
+
 	putBook(t, a, "Sample Book", "Author", "2024")
 	collID := putColl(t, a, "COLL0001", "Empty Reading")
 	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 
-	// State C: Empty Collection
 	a.selectScope("coll", collID, "Empty Reading")
 	tt.Frame()
 	for _, want := range []string{
@@ -144,7 +141,6 @@ func TestEmptyStateScopesCollectionTrashDuplicatesUnfiled(t *testing.T) {
 		}
 	}
 
-	// State D: Empty Trash
 	a.selectScope("lib", store.CollTrash, tr(trashName))
 	tt.Frame()
 	for _, want := range []string{
@@ -156,7 +152,6 @@ func TestEmptyStateScopesCollectionTrashDuplicatesUnfiled(t *testing.T) {
 		}
 	}
 
-	// State E1: Empty Duplicates
 	a.selectScope("lib", store.CollDuplicates, tr(dupName))
 	tt.Frame()
 	for _, want := range []string{
@@ -168,7 +163,6 @@ func TestEmptyStateScopesCollectionTrashDuplicatesUnfiled(t *testing.T) {
 		}
 	}
 
-	// State E2: Empty Unfiled (assign the sample book to collID so unfiled has 0 items)
 	rows, err := a.st.ListItems(store.CollAll, "title", false, 0)
 	if err != nil || len(rows) == 0 {
 		t.Fatalf("list items: %v (%d)", err, len(rows))
@@ -193,7 +187,6 @@ func TestTagPanelQuickClearButton(t *testing.T) {
 	tt := newV1Tester(t, func() { wp2bHarnessView(a) }, 1240, 780)
 	tt.Frame()
 
-	// Initially no tag is selected, so quick-clear should be hidden.
 	if tt.HasText("清除") {
 		t.Fatalf("tag quick-clear should not be visible before selection: %v", tt.Texts())
 	}

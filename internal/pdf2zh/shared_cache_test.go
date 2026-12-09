@@ -43,7 +43,6 @@ func TestSharedCacheBidirectionalAndLayoutReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Pre-populate shared cache with slightly different whitespace (as if from immersive bilingual).
 	sc := OpenSharedCache(dataDir)
 	sc.PutTranslation("Shared  cache\navoids\u00ad duplicate token spending across reading modes.", "zh-CN", "共享缓存可避免在阅读模式间重复消耗额度。")
 	sc.Save()
@@ -72,7 +71,6 @@ func TestSharedCacheBidirectionalAndLayoutReuse(t *testing.T) {
 		t.Fatalf("expected 0 translator calls on shared cache hit, got %d", calls.Load())
 	}
 
-	// 2. Verify fresh pdf2zh translation writes back to SharedCache & ExternalCachePut.
 	inPath2 := filepath.Join(t.TempDir(), "paper2.pdf")
 	if err := os.WriteFile(inPath2, makeSingleLinePDF(t, "Fresh paragraph translated during full PDF export."), 0o644); err != nil {
 		t.Fatal(err)
@@ -103,7 +101,6 @@ func TestSharedCacheBidirectionalAndLayoutReuse(t *testing.T) {
 		t.Fatalf("SharedCache reload miss: ok=%v got=%q", ok, got)
 	}
 
-	// 3. Verify DetectPageLayouts reuses persisted layout cache even when ONNX is inactive.
 	dc := openDiskCache(dataDir)
 	ck := layoutCacheKey(inPath, 0)
 	dc.PutLayout(ck, []LayoutBox{{Bounds: geom.Rect{X0: 10, Y0: 20, X1: 200, Y1: 80}, Conf: 0.9, Class: ClassIsolateFormula}})

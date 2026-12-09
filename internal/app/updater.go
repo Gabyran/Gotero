@@ -12,7 +12,6 @@ import (
 	"gotero/internal/store"
 )
 
-// 更新模块偏好键（存放在 store.Store prefs 表中）。
 const (
 	prefUpdatesAutoCheck      = "updates.autoCheck"
 	prefUpdatesAutoDownload   = "updates.autoDownload"
@@ -23,10 +22,8 @@ const (
 	prefUpdatesSnoozedVersion = "updates.snoozedVersion"
 )
 
-// updateSnoozeDuration 参考 Magpie：点击胶囊 × 或「3 天后再提醒」暂缓提醒 3 天。
 const updateSnoozeDuration = 72 * time.Hour
 
-// 启动后首次检查延迟、常规自动轮询间隔、休眠唤醒兜底心跳与单次检查/下载超时。
 const (
 	updateAutoCheckInitialDelay = 5 * time.Second
 	updateAutoCheckInterval     = 2 * time.Hour
@@ -35,7 +32,6 @@ const (
 	updateInstallTimeout        = 10 * time.Minute
 )
 
-// updateStatus 表示自动更新状态机的当前阶段。
 type updateStatus string
 
 const (
@@ -49,7 +45,6 @@ const (
 	updateUnconfigured    updateStatus = "unconfigured"
 )
 
-// updateCandidate 描述从更新源检查到的可安装版本。
 type updateCandidate struct {
 	Version string
 	Notes   string
@@ -57,9 +52,6 @@ type updateCandidate struct {
 	Install func(ctx context.Context, progress func(downloaded, total int64)) error
 }
 
-// updateBackend 抽象底层更新检查、安装与重启能力。
-// 默认实现对接 mygo v0.8.3 的 mygo.Updater 与 mygo.App.Relaunch；
-// 单元测试可注入 mock 实现，覆盖各类状态与交互场景。
 type updateBackend interface {
 	Enabled() bool
 	Prereleases() bool
@@ -69,10 +61,6 @@ type updateBackend interface {
 	Relaunch()
 }
 
-// mygoUpdateBackend 为生产环境默认的签名自动更新后端。
-// 启用方式：通过 `go tool mygo keygen` 生成签名密钥对，将公钥填入 mygo.json 的
-// `updates.publicKey` 并配置公开下载源（`updates.url` 或公开仓库 `updates.github`），
-// 私钥仅保存在 CI Secrets（MYGO_UPDATER_PRIVATE_KEY）中。
 type mygoUpdateBackend struct{}
 
 func (mygoUpdateBackend) Enabled() bool {
@@ -111,7 +99,6 @@ func (mygoUpdateBackend) Relaunch() {
 	mygo.App.Relaunch()
 }
 
-// updateSnapshot 为线程安全的 UI 只读快照。
 type updateSnapshot struct {
 	Status           updateStatus
 	AvailableVersion string
@@ -133,7 +120,6 @@ type updateSnapshot struct {
 	PillVisible      bool
 }
 
-// updaterManager 管理更新检查、下载安装、重启触发与偏好持久化。
 type updaterManager struct {
 	mu          sync.Mutex
 	st          *store.Store
@@ -253,7 +239,6 @@ func (u *updaterManager) ChangelogModalOpen() bool {
 	return u.modalOpen
 }
 
-// SnoozePill 暂缓当前版本的顶栏更新胶囊 3 天（参考 Magpie），并关闭预告弹层。
 func (u *updaterManager) SnoozePill() error {
 	u.mu.Lock()
 	until := u.now().UTC().Add(updateSnoozeDuration)
@@ -280,7 +265,6 @@ func (u *updaterManager) SnoozePill() error {
 	return err
 }
 
-// SkipAvailableVersion 跳过当前候选版本（直到发布更新版本前不再显示顶栏胶囊），并关闭预告弹层。
 func (u *updaterManager) SkipAvailableVersion() error {
 	u.mu.Lock()
 	ver := ""
@@ -524,7 +508,6 @@ func (u *updaterManager) LastCheckedAt() string {
 	return u.lastCheckedAt
 }
 
-// CheckAsync 在后台触发一次更新检查；若正在检查或下载中则忽略重复触发。
 func (u *updaterManager) CheckAsync() {
 	u.mu.Lock()
 	if u.status == updateChecking || u.status == updateDownloading {
@@ -539,7 +522,6 @@ func (u *updaterManager) CheckAsync() {
 	}()
 }
 
-// MaybeAutoCheck 在启用自动检查且构建已配置签名公钥时，于后台温和检查更新（绝不自动静默重启）。
 func (u *updaterManager) MaybeAutoCheck() bool {
 	u.mu.Lock()
 	should := u.autoCheck && u.backend.Enabled() && u.status == updateIdle
@@ -551,8 +533,6 @@ func (u *updaterManager) MaybeAutoCheck() bool {
 	return true
 }
 
-// BackgroundCheck 执行一次静默后台检查：仅在开启自动检查且构建已启用更新时运行；
-// 不会在网络瞬断时用错误覆盖已有状态，也不会干扰下载中或待重启状态。
 func (u *updaterManager) BackgroundCheck(ctx context.Context) error {
 	u.mu.Lock()
 	if !u.autoCheck || u.bgChecking || u.status == updateChecking || u.status == updateDownloading || u.status == updateReadyToRelaunch {
@@ -637,7 +617,6 @@ func (u *updaterManager) shouldStartAutoDownload() bool {
 	return true
 }
 
-// StartAutoCheck 启动后台自动检查与定时轮询循环（幂等）。
 func (u *updaterManager) StartAutoCheck(initialDelay, interval time.Duration) {
 	u.startAutoCheckLoop(initialDelay, interval, updateAutoCheckHeartbeat)
 }
@@ -715,7 +694,6 @@ func (u *updaterManager) startAutoCheckLoop(initialDelay, interval, heartbeat ti
 	}()
 }
 
-// StopAutoCheck 停止后台自动轮询并等待退出，防止与退出时的数据库关闭竞态。
 func (u *updaterManager) StopAutoCheck() {
 	u.pollMu.Lock()
 	cancel := u.pollCancel
@@ -750,7 +728,6 @@ func (a *App) stopAutoUpdateCheck() {
 	}
 }
 
-// Check 执行同步更新检查并推进状态机。
 func (u *updaterManager) Check(ctx context.Context) error {
 	u.mu.Lock()
 	if u.status == updateChecking || u.status == updateDownloading {
@@ -814,7 +791,6 @@ func (u *updaterManager) Check(ctx context.Context) error {
 	return nil
 }
 
-// InstallAsync 在后台下载并安装已发现的新版本，完成后进入待重启状态，不强制静默重启。
 func (u *updaterManager) InstallAsync() {
 	u.mu.Lock()
 	canInstall := (u.status == updateAvailable || u.status == updateError) && u.candidate != nil && u.candidate.Install != nil
@@ -829,7 +805,6 @@ func (u *updaterManager) InstallAsync() {
 	}()
 }
 
-// Install 同步下载并安装已检查到的新版本，期间实时更新下载进度百分比。
 func (u *updaterManager) Install(ctx context.Context) error {
 	return u.install(ctx, false)
 }
@@ -919,7 +894,6 @@ func (u *updaterManager) install(ctx context.Context, silentError bool) error {
 	return nil
 }
 
-// Relaunch 仅在更新安装完成后触发应用重启。
 func (u *updaterManager) Relaunch() bool {
 	u.mu.Lock()
 	ready := u.status == updateReadyToRelaunch

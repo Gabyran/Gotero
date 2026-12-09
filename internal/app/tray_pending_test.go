@@ -45,13 +45,11 @@ func TestShowMenuBarIconPrefAndSettingsUI(t *testing.T) {
 		t.Fatalf("pref %s = %q, want %q", prefShowMenuBarIcon, got, "true")
 	}
 
-	// Simulate user Command-dragging the status item off the menu bar.
 	a.onTrayVisibilityChanged(false)
 	if a.showMenuBarIcon() {
 		t.Fatal("expected onTrayVisibilityChanged(false) to persist hidden state")
 	}
 
-	// Programmatic updates while traySyncing is true must not overwrite pref.
 	a.traySyncing = true
 	a.onTrayVisibilityChanged(true)
 	a.traySyncing = false

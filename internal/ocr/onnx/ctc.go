@@ -9,9 +9,6 @@ import (
 	"gotero/internal/ocr"
 )
 
-// loadVocab builds the CTC character table from an explicit dict file or from
-// the ONNX model's embedded "character" custom metadata. Index 0 is always the
-// CTC blank token "".
 func loadVocab(dictPath string, sess *Session) ([]string, error) {
 	var raw string
 	if dictPath != "" {
@@ -35,8 +32,7 @@ func parseVocab(raw string) []string {
 		return []string{""}
 	}
 	lines := strings.Split(raw, "\n")
-	// Index 0 = CTC blank; indices 1..len(lines) = dict entries; trailing " "
-	// is standard in PP-OCRv4/v5/v6 models when numClasses == len(lines)+2.
+
 	vocab := make([]string, 0, len(lines)+2)
 	vocab = append(vocab, "")
 	vocab = append(vocab, lines...)
@@ -50,8 +46,6 @@ type ctcChar struct {
 	t1   int
 }
 
-// decodeCTCLine performs greedy CTC decoding over one [T x C] logit/probability
-// matrix and builds an ocr.Line with word bounding boxes mapped into box.
 func decodeCTCLine(logits []float32, steps, classes int, vocab []string, box image.Rectangle, validRatio float64) (ocr.Line, bool) {
 	if steps <= 0 || classes <= 0 || len(logits) < steps*classes {
 		return ocr.Line{}, false

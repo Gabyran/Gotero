@@ -39,8 +39,7 @@ func gluedTwoColQuad(left, right string, leftX, rightX, y0, charW, h float32) pd
 }
 
 func TestTwoColumnInterleavedSelectionStaysInColumn(t *testing.T) {
-	// Reproduce the reported bug: PDF emits left-column and right-column lines
-	// interleaved row-by-row (L1, R1, L2, R2, ...).
+
 	leftLines := []string{
 		"argued that evaluative audience",
 		"root of the human concern",
@@ -64,15 +63,13 @@ func TestTwoColumnInterleavedSelectionStaysInColumn(t *testing.T) {
 	p := buildPageText(0, quads)
 	tl := &TextLayer{pages: map[int]*PageText{0: p}}
 
-	// Full page text must read left column completely before right column.
 	wantText := strings.Join(append(leftLines, rightLines...), "\n")
 	if p.Text != wantText {
 		t.Fatalf("page text order wrong:\ngot:\n%s\nwant:\n%s", p.Text, wantText)
 	}
 
-	// Drag from 'd' in left line 0 down to end of left line 4.
-	from := p.Hit(50+5*6+2, 105)          // 'd' in "argued"
-	to := p.Hit(50+27*6+2, 100+4*14+5)    // past end of "such as images of eyes or a"
+	from := p.Hit(50+5*6+2, 105)
+	to := p.Hit(50+27*6+2, 100+4*14+5)
 	sel, err := tl.Select(context.Background(), from, to)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +86,6 @@ func TestTwoColumnInterleavedSelectionStaysInColumn(t *testing.T) {
 		}
 	}
 
-	// Drag inside right column only.
 	rFrom := p.Hit(312, 105)
 	rTo := p.Hit(480, 100+3*14+5)
 	rSel, err := tl.Select(context.Background(), rFrom, rTo)
@@ -105,7 +101,6 @@ func TestTwoColumnInterleavedSelectionStaysInColumn(t *testing.T) {
 		}
 	}
 
-	// Drag across bottom of left column into top of right column selects both cleanly in reading order.
 	crossFrom := p.Hit(52, 100+3*14+5)
 	crossTo := p.Hit(380, 100+1*14+5)
 	crossSel, err := tl.Select(context.Background(), crossFrom, crossTo)
@@ -118,8 +113,7 @@ func TestTwoColumnInterleavedSelectionStaysInColumn(t *testing.T) {
 }
 
 func TestTwoColumnGluedSameBaselineQuads(t *testing.T) {
-	// PDF emitted left and right column at identical Y baseline, so pdfengine
-	// produced a single Quad per row with a wide gutter space rect in the middle.
+
 	leftLines := []string{
 		"First line of the left column",
 		"Second line of left column",
@@ -162,13 +156,13 @@ func TestTwoColumnGluedSameBaselineQuads(t *testing.T) {
 
 func TestTwoColumnWithSpanningTitleMiddleCaptionAndFooter(t *testing.T) {
 	var quads []pdfapi.Quad
-	// Full-width title + abstract (including short last line of abstract).
+
 	quads = append(quads,
 		exactLineQuad("Full Width Paper Title Spanning Across Both Columns", 50, 40, 9, 14),
 		exactLineQuad("Abstract: This paper investigates multi-column reading order in PDFs.", 50, 70, 6.5, 10),
-		exactLineQuad("Keywords: layout.", 50, 84, 6.5, 10), // short last line of abstract
+		exactLineQuad("Keywords: layout.", 50, 84, 6.5, 10),
 	)
-	// Upper two-column section (interleaved).
+
 	for i := 0; i < 4; i++ {
 		y := float32(114 + i*14)
 		quads = append(quads,
@@ -176,12 +170,12 @@ func TestTwoColumnWithSpanningTitleMiddleCaptionAndFooter(t *testing.T) {
 			exactLineQuad("Upper right column text line", 310, y, 6, 10),
 		)
 	}
-	// Short left-aligned heading immediately above a full-width figure caption.
+
 	quads = append(quads,
 		exactLineQuad("2. Results", 50, 190, 6, 10),
 		exactLineQuad("Figure 1: A wide caption spanning from left column across to right column.", 50, 204, 6.5, 10),
 	)
-	// Lower two-column section (interleaved).
+
 	for i := 0; i < 4; i++ {
 		y := float32(234 + i*14)
 		quads = append(quads,
@@ -189,7 +183,7 @@ func TestTwoColumnWithSpanningTitleMiddleCaptionAndFooter(t *testing.T) {
 			exactLineQuad("Lower right column text line", 310, y, 6, 10),
 		)
 	}
-	// Full-width footer.
+
 	quads = append(quads, exactLineQuad("Copyright 2026 Academic Press — All Rights Reserved Across Page", 50, 320, 6.5, 10))
 
 	p := buildPageText(0, quads)
@@ -257,8 +251,7 @@ func TestThreeColumnInterleavedOrder(t *testing.T) {
 }
 
 func TestTwoColumnOffCenterGutter(t *testing.T) {
-	// Asymmetric binding margin: left col [90..330], right col [355..560].
-	// Page midpoint (306) falls inside the left column; gutter must still be detected at [330..355].
+
 	var quads []pdfapi.Quad
 	for i := 0; i < 5; i++ {
 		y := float32(100 + i*14)
@@ -283,17 +276,16 @@ func TestTwoColumnOffCenterGutter(t *testing.T) {
 }
 
 func TestHitStaysInColumnAcrossShortLineAndParagraphGap(t *testing.T) {
-	// Left column has a short paragraph ending ("end.") and a paragraph gap (Y=142..166)
-	// while the right column has dense continuous lines right across those Y values.
+
 	quads := []pdfapi.Quad{
-		// Left column paragraph 1 (Y=100, 114, 128)
+
 		exactLineQuad("Left paragraph first full line here", 50, 100, 6, 10),
 		exactLineQuad("Left paragraph second full line ok", 50, 114, 6, 10),
-		exactLineQuad("end.", 50, 128, 6, 10), // short line X=[50..74]
-		// Paragraph gap Y=[138..166]
+		exactLineQuad("end.", 50, 128, 6, 10),
+
 		exactLineQuad("Left paragraph two starts right here", 50, 166, 6, 10),
 		exactLineQuad("Left paragraph two continues onward", 50, 180, 6, 10),
-		// Right column continuous (Y=100, 114, 128, 142, 156, 170)
+
 		exactLineQuad("Right column line one continuous", 300, 100, 6, 10),
 		exactLineQuad("Right column line two continuous", 300, 114, 6, 10),
 		exactLineQuad("Right column line three right here", 300, 128, 6, 10),
@@ -304,8 +296,6 @@ func TestHitStaysInColumnAcrossShortLineAndParagraphGap(t *testing.T) {
 	p := buildPageText(0, quads)
 	tl := &TextLayer{pages: map[int]*PageText{0: p}}
 
-	// Cursor at (220, 133): empty space to right of "end." (X=74), closer to Right Col (X=300, dx=80)
-	// than to "end." (dx=146), yet strictly inside Left Column X=[50..266].
 	from := p.Hit(52, 105)
 	toShort := p.Hit(220, 133)
 	sel, err := tl.Select(context.Background(), from, toShort)
@@ -319,7 +309,6 @@ func TestHitStaysInColumnAcrossShortLineAndParagraphGap(t *testing.T) {
 		t.Fatalf("selection across short line did not end at 'end.': %q", sel.Text)
 	}
 
-	// Cursor at (240, 150): inside left column's paragraph gap while Right Col has text at Y=[142..152].
 	toGap := p.Hit(240, 150)
 	selGap, err := tl.Select(context.Background(), from, toGap)
 	if err != nil {
@@ -332,7 +321,7 @@ func TestHitStaysInColumnAcrossShortLineAndParagraphGap(t *testing.T) {
 
 func TestSingleColumnNoFalsePositiveSplits(t *testing.T) {
 	t.Run("justified wide space on one line", func(t *testing.T) {
-		// One justified line has a 14pt space while surrounding lines span across it.
+
 		q0 := exactLineQuad("Normal full width line of single column prose text.", 50, 100, 6, 10)
 		q1 := gluedTwoColQuad("Justified", "single column line continues here.", 50, 118, 114, 6, 10)
 		q2 := exactLineQuad("Another full width line of single column prose text.", 50, 128, 6, 10)
@@ -395,7 +384,7 @@ func TestSingleColumnNoFalsePositiveSplits(t *testing.T) {
 }
 
 func TestTwoColumnWithVerticalMarginStamp(t *testing.T) {
-	// Sideways arXiv-style margin stamp along X=[15..27], Y=[120..360] alongside 2 columns.
+
 	stampRunes := []rune("arXiv:2612.00001v1")
 	stampRects := make([]pdfapi.Rect, len(stampRunes))
 	for i := range stampRunes {
@@ -439,7 +428,7 @@ func TestTwoColumnCJKInterleavedAndGlued(t *testing.T) {
 	}
 	var quads []pdfapi.Quad
 	for i := range left {
-		// No space rune between left and right — tests direct X-gap split too.
+
 		lr := []rune(left[i])
 		rr := []rune(right[i])
 		y := float32(100 + i*16)

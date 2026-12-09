@@ -20,8 +20,6 @@ import (
 	"gotero/internal/store"
 )
 
-// OCRRecognize lets tests replace the system OCR engine. Nil means "use the
-// platform engine"; productions callers leave it untouched.
 var OCRRecognize func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error)
 
 func init() {
@@ -120,13 +118,10 @@ type pdfTarget struct {
 	st      *store.Store
 }
 
-// changes reports the hot-reload set for a rewritten library PDF (contract:
-// PDFRewrittenKeys = the attachment that changed, ItemKeys = the requested key).
 func (t *pdfTarget) changes() ChangeSet {
 	return ChangeSet{PDFRewrittenKeys: []string{t.attKey}, ItemKeys: []string{t.key}}
 }
 
-// resolvePDFTarget resolves "{key}" or "{path}" into a concrete PDF file.
 func resolvePDFTarget(ctx context.Context, env *Env, key, path string) (*pdfTarget, error) {
 	key = strings.TrimSpace(key)
 	path = strings.TrimSpace(path)
@@ -170,7 +165,6 @@ func toOutlineJSON(items []pdfapi.OutlineItem) []outlineItemJSON {
 	return out
 }
 
-// openOutlineEditor opens a PDF file and requires the engine to support outline editing.
 func openOutlineEditor(ctx context.Context, path string) (pdfapi.Document, pdfapi.OutlineEditor, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -237,8 +231,7 @@ func resolveOCROptions(env *Env, in pdfOCRInput) (ocrpdf.Options, error) {
 	if in.Fast != nil {
 		fast = *in.Fast
 	} else if env != nil && env.Store != nil && env.Store.PrefBool("ocr.fast", true) {
-		// Mirror GUI safety guard: saved fast-mode pref only activates for pure
-		// Latin language selection so Chinese documents stay accurate.
+
 		fast = len(langs) > 0 && modelmgr.RouteModelPack(langs) == modelmgr.PackPPOCRv5Latin
 	}
 
@@ -349,7 +342,6 @@ func runPDFOCRItem(ctx context.Context, env *Env, target *pdfTarget, pages []int
 	}, nil
 }
 
-// ocrRunPages runs the OCR pipeline, accepting optional 1-based page numbers.
 func ocrRunPages(ctx context.Context, data []byte, pages []int, opt ocrpdf.Options) (ocrpdf.Result, error) {
 	var res ocrpdf.Result
 	doc, err := pdf.OpenBytes(data, pdf.Options{})

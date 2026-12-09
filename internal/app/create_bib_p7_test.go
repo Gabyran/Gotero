@@ -10,7 +10,7 @@ import (
 )
 
 func TestCreateBibDialogP7StatesAndScreenshots(t *testing.T) {
-	// 1. Empty styles state
+
 	aEmpty, _ := freshApp(t)
 	savedEmpty, err := aEmpty.st.SaveItems(context.Background(), 1, []connector.ItemData{{
 		ItemType: "book",
@@ -41,7 +41,6 @@ func TestCreateBibDialogP7StatesAndScreenshots(t *testing.T) {
 	}
 	saveTestShot(t, et, "p7-wp4-bib-empty.png")
 
-	// 2. Populated styles: bib mode + cite mode + dark mode
 	a, _ := freshApp(t)
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
@@ -86,7 +85,6 @@ func TestCreateBibDialogP7StatesAndScreenshots(t *testing.T) {
 	a.openCreateBib(ids)
 	a.settle()
 
-	// Switch to bibliography mode
 	tt := newV1Tester(t, a.createBibView, 720, 560)
 	tt.SetScale(2)
 	tt.Frame()
@@ -118,12 +116,10 @@ func TestCreateBibDialogP7StatesAndScreenshots(t *testing.T) {
 	}
 	saveTestShot(t, tt, "p7-wp4-bib-light.png")
 
-	// Dark mode (bibliography mode)
 	tt.SetDark(true)
 	tt.Frame()
 	saveTestShot(t, tt, "p7-wp4-bib-dark.png")
 
-	// Citation mode (light)
 	tt.SetDark(false)
 	if err := tt.Click("正文引注"); err != nil {
 		t.Fatalf("click 正文引注: %v", err)

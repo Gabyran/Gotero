@@ -14,7 +14,6 @@ func TestJobSharedCacheBidirectionalReuse(t *testing.T) {
 		apiCalls int
 	)
 
-	// Pre-seed u1 as if translated earlier by pdf2zh full-PDF export.
 	u1 := NewUnit(UnitText, "Attention mechanisms have become an integral part of sequence modeling.")
 	u2 := NewUnit(UnitText, "Recurrent models typically factor computation along symbol positions.")
 	shared[u1.Text+"|zh-CN"] = "注意力机制已成为序列建模的重要组成部分。"
@@ -43,13 +42,11 @@ func TestJobSharedCacheBidirectionalReuse(t *testing.T) {
 	}, []Unit{u1, u2})
 	defer j.Close()
 
-	// u1 should already be StateDone from SharedGet without any API call!
 	e1, st1, _ := j.Get(u1.Key)
 	if st1 != StateDone || e1.Text != "注意力机制已成为序列建模的重要组成部分。" {
 		t.Fatalf("u1 from SharedGet: state=%v entry=%+v", st1, e1)
 	}
 
-	// Translating remaining units should ONLY invoke API for u2.
 	doneCh := make(chan struct{}, 2)
 	j.opts.Wake = func() {
 		if j.Progress().Done == 2 {
@@ -89,7 +86,6 @@ func TestJobSharedCacheBidirectionalReuse(t *testing.T) {
 		t.Fatalf("expected SharedSave to be called")
 	}
 
-	// User edits in immersive bilingual should also propagate into SharedPut.
 	j.Edit(u2.Key, "循环神经网络通常按符号位置分解计算。")
 	mu.Lock()
 	gotEdited := shared[u2.Text+"|zh-CN"]

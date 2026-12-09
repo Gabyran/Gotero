@@ -11,14 +11,10 @@ const (
 	bibBacklinkTooltip     = "返回正文引用"
 )
 
-// RefBookmarkName returns the deterministic Word bookmark name for a
-// bibliography entry corresponding to itemID (<= 40 ASCII chars, starts with a letter).
 func RefBookmarkName(itemID string) string {
 	return "GT_REF_" + rtfBookmarkHash(itemID)
 }
 
-// CiteBookmarkName returns the deterministic Word bookmark name for the
-// first in-text citation of itemID (<= 40 ASCII chars, starts with a letter).
 func CiteBookmarkName(itemID string) string {
 	return "GT_CITE_" + rtfBookmarkHash(itemID)
 }

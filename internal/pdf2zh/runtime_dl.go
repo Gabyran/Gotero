@@ -22,14 +22,11 @@ import (
 func unsafeFloat64Ptr(f *float64) unsafe.Pointer { return unsafe.Pointer(f) }
 func unsafeUint64Ptr(u *uint64) unsafe.Pointer   { return unsafe.Pointer(u) }
 
-// ortWheelSpec pins official ONNX Runtime 1.20.1 prebuilt dynamic libraries
-// distributed inside standard zip archives (no Python needed; extracted purely
-// via Go archive/zip and verified with SHA-256).
 type ortWheelSpec struct {
 	SHA256      string
 	Bytes       int64
 	URLs        []string
-	LibFileHint string // substring matching the target shared library inside zip
+	LibFileHint string
 }
 
 func currentORTWheelSpec() (ortWheelSpec, error) {
@@ -79,9 +76,6 @@ func currentORTWheelSpec() (ortWheelSpec, error) {
 	}
 }
 
-// DownloadRuntime downloads the verified ONNX Runtime shared library for the current
-// OS/Arch purely in Go (archive/zip + SHA-256 verification), installs it into Gotero's
-// shared OCR/pdf2zh runtime directory, and pins its SHA-256 into modelmgr config.
 func (m *EnvManager) DownloadRuntime(ctx context.Context, client *http.Client, onProgress func(done, total int64)) (string, error) {
 	if p, ok := m.ResolveRuntime(); ok {
 		return p, nil
@@ -165,7 +159,6 @@ func (m *EnvManager) downloadRuntimeFromSpec(ctx context.Context, spec ortWheelS
 		return "", fmt.Errorf("pdf2zh: download ONNX Runtime failed: %w", lastErr)
 	}
 
-	// Extract the shared library from the verified zip archive purely in Go.
 	libBytes, libName, err := extractSharedLibFromZip(archive, spec.LibFileHint)
 	if err != nil {
 		return "", fmt.Errorf("pdf2zh: extract ONNX Runtime: %w", err)
@@ -185,7 +178,6 @@ func (m *EnvManager) downloadRuntimeFromSpec(ctx context.Context, spec ortWheelS
 		return "", err
 	}
 
-	// Pin the extracted shared library SHA-256 into Gotero's shared OCR/pdf2zh modelmgr config.
 	libSum := sha256.Sum256(libBytes)
 	libSHA := hex.EncodeToString(libSum[:])
 	cfg, _ := m.ocrMgr.LoadConfig()
@@ -233,8 +225,6 @@ func extractSharedLibFromZip(archive []byte, hint string) ([]byte, string, error
 	return data, filepath.Base(best.Name), nil
 }
 
-// EnsureAllReady downloads BOTH the platform ONNX Runtime shared library AND the
-// DocLayout-YOLO ONNX model in one single step (true out-of-the-box, zero Python/uv).
 func (m *EnvManager) EnsureAllReady(ctx context.Context, opt modelmgr.DownloadOptions, onStage func(stage string, done, total int64)) (EnvStatus, error) {
 	if _, ok := m.ResolveRuntime(); !ok {
 		if onStage != nil {

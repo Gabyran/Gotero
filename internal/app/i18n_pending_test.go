@@ -35,7 +35,6 @@ func TestSettingsLanguageSwitchUI(t *testing.T) {
 		t.Fatalf("expected zh-CN language label, got: %v", tt.Texts())
 	}
 
-	// Open language Select via accessibility label and choose English.
 	if err := clickPopUp(tt, "界面语言"); err != nil {
 		t.Fatalf("click language select: %v", err)
 	}
@@ -56,7 +55,6 @@ func TestSettingsLanguageSwitchUI(t *testing.T) {
 		}
 	}
 
-	// Switch back to Simplified Chinese through the now-English Select label.
 	if err := clickPopUp(tt, "Interface Language"); err != nil {
 		t.Fatalf("click English language select: %v", err)
 	}
@@ -72,7 +70,6 @@ func TestSettingsLanguageSwitchUI(t *testing.T) {
 		t.Fatalf("expected zh-CN UI restored, got: %v", tt.Texts())
 	}
 
-	// Switch to Follow System ("auto").
 	if err := clickPopUp(tt, "界面语言"); err != nil {
 		t.Fatalf("click language select for auto: %v", err)
 	}
@@ -114,7 +111,6 @@ func TestLanguageLiveRefreshMenuColumnsSchema(t *testing.T) {
 		t.Fatalf("applyLang callback got %q, want %q", applied, i18n.EnUS)
 	}
 
-	// Scope name & stats cache refreshed.
 	if a.sig().cur.Peek().name != "My Library" {
 		t.Fatalf("cur.name = %q, want My Library", a.sig().cur.Peek().name)
 	}
@@ -122,7 +118,6 @@ func TestLanguageLiveRefreshMenuColumnsSchema(t *testing.T) {
 		t.Fatalf("en statsLine = %q", a.statsLine())
 	}
 
-	// Schema labels follow active locale.
 	if got := typeName("journalArticle"); got != "Journal Article" {
 		t.Fatalf("en typeName(journalArticle) = %q", got)
 	}
@@ -133,7 +128,6 @@ func TestLanguageLiveRefreshMenuColumnsSchema(t *testing.T) {
 		t.Fatalf("en roleName(author) = %q", got)
 	}
 
-	// Visible table columns translated.
 	colTitles := map[string]string{}
 	for _, c := range a.tblCols {
 		colTitles[c.ID] = c.Title
@@ -142,7 +136,6 @@ func TestLanguageLiveRefreshMenuColumnsSchema(t *testing.T) {
 		t.Fatalf("translated tblCols = %v", colTitles)
 	}
 
-	// Menu bar translated and Settings item preserved on macOS/non-Windows.
 	bar := a.menuBarItems()
 	topLabels := make([]string, 0, len(bar))
 	foundSettings := false
@@ -164,7 +157,6 @@ func TestLanguageLiveRefreshMenuColumnsSchema(t *testing.T) {
 		t.Fatalf("Settings… menu item missing after switching to en-US")
 	}
 
-	// Item context menu config keys stay canonical zh-CN while rendering en-US labels.
 	a.setMenuItemHidden("复制引文", true)
 	if !a.menuEntryHidden("复制引文") {
 		t.Fatalf("canonical hidden key not preserved in en-US mode")
@@ -175,7 +167,6 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 	defer i18n.SetLocale(i18n.DefaultLocale)
 	i18n.SetLocale(i18n.EnUS)
 
-	// 1. Settings General at MinWidth (640): single-line trash auto-empty & file handling checkbox, zero horizontal overflow.
 	t.Run("settings_general", func(t *testing.T) {
 		a := prefsTestApp(t)
 		_ = a.installBundledStyles()
@@ -205,7 +196,6 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		}
 	})
 
-	// 2. Settings Tags at MinWidth (640): Separator and Sort dropdowns must show default values, not blank.
 	t.Run("settings_tags", func(t *testing.T) {
 		a := prefsTestApp(t)
 		a.set.pane = paneTags
@@ -218,7 +208,6 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		}
 	})
 
-	// 3. Settings Advanced at MinWidth (640): the base directory row title must not be crushed.
 	t.Run("settings_advanced", func(t *testing.T) {
 		a := prefsTestApp(t)
 		a.set.pane = paneAdvanced
@@ -233,7 +222,6 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 		}
 	})
 
-	// 4. Main window at MinWidth (820): header toolbar and detail pane must stay within 820px with no title/tabs overlap.
 	t.Run("main_window", func(t *testing.T) {
 		a := prefsTestApp(t)
 		a.plugins, _ = plugin.NewHost(filepath.Join(t.TempDir(), "plugins.toml"), t.TempDir())
@@ -253,7 +241,7 @@ func TestI18nLayoutNoOverflowOrBlankSelects(t *testing.T) {
 				t.Errorf("main window w=820 %q overflowed right edge: rect=%+v", label, r)
 			}
 		}
-		// Detail pane tabs row must sit strictly above the editable title (no overlap).
+
 		tabsRect, ok1 := tt.Find("Right Pane")
 		titleRect, ok2 := tt.Find("编辑条目标题")
 		if ok1 && ok2 && tabsRect.Y+tabsRect.H > titleRect.Y+1 {
@@ -360,7 +348,6 @@ func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
 		assertNoHan(p.name, tt.Texts())
 	}
 
-	// Capture pairing dialog.
 	capSt := a.captureState()
 	capSt.mu.Lock()
 	capSt.activePair = &connector.PairingChallenge{
@@ -375,7 +362,6 @@ func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
 	pairTT.Frame()
 	assertNoHan("capturePairDialog", pairTT.Texts())
 
-	// Migrate confirmation + profile relay section.
 	migApp := migrationApp(t)
 	migApp.mig.sel = "/tmp/Zotero"
 	migApp.mig.probe = importer.Summary{Items: 10}
@@ -395,13 +381,11 @@ func TestEnUSCorePanesHaveNoChineseResidue(t *testing.T) {
 	migTT.Frame()
 	assertNoHan("migrateConfirm", migTT.Texts())
 
-	// Plugins window.
 	xpiApp := xpiTestApp(t)
 	plugTT := newV1Tester(t, xpiApp.pluginsView, 820, 560)
 	plugTT.Frame()
 	assertNoHan("pluginsView", plugTT.Texts())
 
-	// About & Updater.
 	aboutTT := newV1Tester(t, a.aboutView, 520, 440)
 	aboutTT.Frame()
 	assertNoHan("aboutView", aboutTT.Texts())

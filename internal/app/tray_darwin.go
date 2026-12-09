@@ -14,9 +14,6 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// NSStatusItemBehaviorRemovalAllowed (AppKit/NSStatusItem.h, macOS 10.12+).
-// Allows Command-dragging the status item out of the menu bar to hide it
-// without terminating the application.
 const nsStatusItemBehaviorRemovalAllowed uintptr = 1 << 1
 
 var (

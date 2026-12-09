@@ -76,7 +76,6 @@ func TestLookupGuardSingleFlight(t *testing.T) {
 		t.Fatalf("missing busy message 查询中… in %v", tt.Texts())
 	}
 
-	// Second trigger while in-flight (both via UI click and direct lookup() call) must be ignored.
 	_ = tt.Click("添加")
 	a.lookup()
 	if got := tr.calls.Load(); got != 1 {
@@ -106,7 +105,6 @@ func TestLookupGuardSingleFlight(t *testing.T) {
 		t.Fatalf("button after lookup finished = (%+v, ok=%v), want enabled", info, ok)
 	}
 
-	// A subsequent lookup after completion must be allowed.
 	a.lookup()
 	a.settle()
 	if got := tr.calls.Load(); got != 2 {
@@ -157,7 +155,6 @@ func TestSearchDebounceCoalescesRapidInput(t *testing.T) {
 		tt.Frame()
 	}
 
-	// Immediately after 10 keystrokes within <150ms, no filter query should have executed yet.
 	a.settle()
 	mu.Lock()
 	earlyCount := len(queries)
@@ -238,22 +235,18 @@ func TestSearchDebounceClearAndModeImmediate(t *testing.T) {
 	pendingCb := callbacks[len(callbacks)-1]
 	mu.Unlock()
 
-	// Fire the latest debounce callback; settles immediately to filter to Alpha Paper.
 	pendingCb()
 	a.settle()
 	if items := a.sig().items.Peek(); len(items) != 1 || items[0].Title != "Alpha Paper" {
 		t.Fatalf("after debounced search items = %+v, want Alpha Paper", items)
 	}
 
-	// Switching search mode runs immediately without scheduling debounce.
 	beforeMode := findCalls.Load()
 	a.setQuickMode(store.ModeTitleCreatorYear)
 	if findCalls.Load() != beforeMode+1 {
 		t.Fatalf("setQuickMode find calls = %d, want %d", findCalls.Load(), beforeMode+1)
 	}
 
-	// Typing again schedules a pending debounce, then clicking clear executes immediately
-	// and suppresses the stale debounce callback even if it fires afterwards.
 	tt.Type("X")
 	tt.Frame()
 	mu.Lock()
@@ -290,9 +283,9 @@ func TestDupCountIgnoresStaleResult(t *testing.T) {
 		if n == 1 {
 			close(firstStarted)
 			<-releaseFirst
-			return [][]int64{{1, 2}, {3, 4}, {5, 6}}, nil // count = 6 (stale)
+			return [][]int64{{1, 2}, {3, 4}, {5, 6}}, nil
 		}
-		return [][]int64{{10, 11}}, nil // count = 2 (latest)
+		return [][]int64{{10, 11}}, nil
 	}
 
 	done1 := a.refreshDupCount()

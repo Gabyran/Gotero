@@ -1,5 +1,3 @@
-// 构建脚本：静态编译 752 条 Zotero 识别规则（零 eval / 方案 F）并打包 Chrome/Edge 与 Firefox 扩展产物
-
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -228,7 +226,6 @@ export function buildAll() {
     failedRules,
   };
 
-  // 从最新 resources/icon.png 派生多尺寸 PNG 图标
   const srcPng = decodePngRgba(fs.readFileSync(ICON_SRC));
   const iconSizes = [16, 32, 48, 128];
   const generatedIcons = new Map();

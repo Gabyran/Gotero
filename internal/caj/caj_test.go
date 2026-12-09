@@ -140,7 +140,7 @@ func TestConvertCAJ_SingleMissingPagesAndTOC(t *testing.T) {
 
 func TestConvertCAJ_MultipleMissingPagesSubtrees(t *testing.T) {
 	var body bytes.Buffer
-	// Pages 1 & 2 reference missing Pages obj 100; Page 3 references missing Pages obj 200.
+
 	body.Write(makeMinimalPageObjects("Subtree A Page 1", 10, 100, 11, 12))
 	body.Write(makeMinimalPageObjects("Subtree A Page 2", 20, 100, 21, 22))
 	body.Write(makeMinimalPageObjects("Subtree B Page 3", 30, 200, 31, 32))
@@ -167,7 +167,7 @@ func TestConvertCAJ_MultipleMissingPagesSubtrees(t *testing.T) {
 }
 
 func TestConvertKDH(t *testing.T) {
-	// Build a valid base PDF first via CAJ helper.
+
 	var body bytes.Buffer
 	body.Write(makeMinimalPageObjects("KDH Decrypted Text", 10, 2, 11, 12))
 	basePDF, err := ConvertToPDF(context.Background(), makeCAJBlob(t, 1, nil, body.Bytes()))
@@ -175,7 +175,6 @@ func TestConvertKDH(t *testing.T) {
 		t.Fatalf("build base PDF: %v", err)
 	}
 
-	// Wrap into KDH format: "KDH " + 250 padding bytes + XOR("FZHMEI") + trailing garbage.
 	kdh := make([]byte, 254+len(basePDF)+16)
 	copy(kdh[0:4], []byte("KDH "))
 	payload := append(append([]byte(nil), basePDF...), []byte("GARBAGE_TAIL_123")...)
@@ -324,16 +323,16 @@ func makeJBIGImageChunk(w, h int, stream []byte) []byte {
 }
 
 func makeMinimalJBIG2Stream(w, h uint32) []byte {
-	// Segment 0: Page Information (type 48), 19 bytes payload.
+
 	var pagePayload [19]byte
 	binary.BigEndian.PutUint32(pagePayload[0:4], w)
 	binary.BigEndian.PutUint32(pagePayload[4:8], h)
 	binary.BigEndian.PutUint32(pagePayload[8:12], 300)
 	binary.BigEndian.PutUint32(pagePayload[12:16], 300)
-	pagePayload[16] = 0 // default pixel = 0 (white)
+	pagePayload[16] = 0
 
 	var out bytes.Buffer
-	// Segment header: number(4), flags(1)=48, referred(1)=0, page(1)=1, length(4)=19
+
 	var sh [11]byte
 	binary.BigEndian.PutUint32(sh[0:4], 0)
 	sh[4] = 48
@@ -363,18 +362,18 @@ func TestConvertHN_JPEG_JBIG_JBIG2_AndTextExtract(t *testing.T) {
 		typ  int
 		data []byte
 	}{
-		// Page 1: 4 images = 2 redundant copies of 2 images (tests findRedundantImages + overlay!)
+
 		{
 			{typ: 1, data: jpg1},
 			{typ: 2, data: jpg2},
 			{typ: 1, data: jpg1},
 			{typ: 2, data: jpg2},
 		},
-		// Page 2: JBIG1 image
+
 		{
 			{typ: 0, data: jbig1Chunk},
 		},
-		// Page 3: JBIG2 image
+
 		{
 			{typ: 3, data: jbig2Chunk},
 		},
@@ -382,7 +381,6 @@ func TestConvertHN_JPEG_JBIG_JBIG2_AndTextExtract(t *testing.T) {
 
 	hnData := makeHNBlob(t, false, tocs, [][]byte{txt1, txt2, nil}, pageImgs)
 
-	// 1. Direct text extraction (no image decoding needed).
 	text, pages, err := ExtractText(context.Background(), hnData)
 	if err != nil {
 		t.Fatalf("ExtractText(HN) failed: %v", err)
@@ -394,7 +392,6 @@ func TestConvertHN_JPEG_JBIG_JBIG2_AndTextExtract(t *testing.T) {
 		t.Fatalf("unexpected extracted HN text: %q", text)
 	}
 
-	// 2. Full HN -> PDF conversion (JPEG + JBIG1 + JBIG2 + redundant dedup + TOC).
 	pdfBytes, err := ConvertToPDF(context.Background(), hnData)
 	if err != nil {
 		t.Fatalf("ConvertToPDF(HN) failed: %v", err)
@@ -449,33 +446,31 @@ func TestConvertErrorsAndSafety(t *testing.T) {
 	if _, err := ConvertToPDF(context.Background(), append([]byte("KDH "), make([]byte, 300)...)); !errors.Is(err, ErrEncrypted) {
 		t.Fatalf("garbage KDH err = %v, want ErrEncrypted", err)
 	}
-	// Context cancellation respected.
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := ConvertToPDF(ctx, []byte("CAJ\x00")); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled err = %v, want context.Canceled", err)
 	}
-	// JBIG invalid dimensions must error safely without panic.
+
 	if _, err := DecodeJBIG(context.Background(), nil, 0, 10, 4); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("DecodeJBIG invalid dim err = %v, want ErrInvalid", err)
 	}
 	if _, err := DecodeJBIG(context.Background(), nil, 100000, 100000, 4); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("DecodeJBIG huge dim err = %v, want ErrInvalid", err)
 	}
-	// P1-3: oversized stride must be rejected instead of allocating huge line buffers.
+
 	if _, err := DecodeJBIG(context.Background(), nil, 16000, 1, 131070000); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("DecodeJBIG oversized stride err = %v, want ErrInvalid", err)
 	}
 }
 
-// P1-1 regression: a /Page dictionary containing a "stream" substring (e.g. /BitstreamVeraSans)
-// must NOT be truncated before its closing >>.
 func TestConvertCAJ_StreamSubstringInPageDict(t *testing.T) {
 	stream := "BT /BitstreamVeraSans 12 Tf 72 720 Td (Bitstream Font Page) Tj ET"
 	var body bytes.Buffer
 	fmt.Fprintf(&body, "12 0 obj\r\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\r\nendobj\r\n")
 	fmt.Fprintf(&body, "11 0 obj\r\n<< /Length %d >>\r\nstream\r\n%s\r\nendstream\r\nendobj\r\n", len(stream), stream)
-	// Put /BitstreamVeraSans BEFORE /Type /Page /Parent to prove the whole dict survives.
+
 	fmt.Fprintf(&body, "10 0 obj\r\n<< /Resources << /Font << /BitstreamVeraSans 12 0 R >> >> /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 11 0 R >>\r\nendobj\r\n")
 
 	cajData := makeCAJBlob(t, 1, nil, body.Bytes())
@@ -497,16 +492,14 @@ func TestConvertCAJ_StreamSubstringInPageDict(t *testing.T) {
 	}
 }
 
-// P2-2 regression: incremental updates (duplicate object numbers) must not duplicate pages,
-// and an existing valid /Catalog (with extra keys like /PageLabels) must be preserved via trailer /Root.
 func TestConvertCAJ_IncrementalDedupAndCatalogPreserve(t *testing.T) {
 	var body bytes.Buffer
-	// Earlier broken catalog at low object number 1 (must NOT be picked by trailer).
+
 	body.WriteString("1 0 obj\r\n<< /Type /Catalog /Pages 999 0 R >>\r\nendobj\r\n")
-	// Page 10 appears twice (incremental update): old text then updated text.
+
 	body.Write(makeMinimalPageObjects("Stale Version Text", 10, 2, 11, 12))
 	body.Write(makeMinimalPageObjects("Latest Updated Text", 10, 2, 13, 12))
-	// Existing Catalog at object 50 points to missing root Pages 2 and carries /PageLabels.
+
 	body.WriteString("50 0 obj\r\n<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /r >>] >> >>\r\nendobj\r\n")
 
 	cajData := makeCAJBlob(t, 1, nil, body.Bytes())
@@ -533,12 +526,10 @@ func TestConvertCAJ_IncrementalDedupAndCatalogPreserve(t *testing.T) {
 	}
 }
 
-// P1-2 & P2-5 regression: 2 (mod 4)-byte unknown records must resync cleanly,
-// oldStyle (0x8001/0x8070) records must decode, and HN 0xC800 no-TOC variant must convert.
 func TestHN_Mod4Resync_OldStyle_And_NoTOC(t *testing.T) {
-	// 1. Unknown 2-byte record (0x8002) preceding 0x800A figure and 0x8001 Chinese text.
+
 	var sec bytes.Buffer
-	sec.Write([]byte{0x02, 0x80}) // 2-byte unknown record -> previously broke 0 (mod 4) alignment!
+	sec.Write([]byte{0x02, 0x80})
 	sec.Write(makeHNTextRecord(t, "对齐恢复成功", [][4]int{{0, 0, 100, 100}}, false))
 	gotText, gotFigs := parseHNPage(sec.Bytes(), false)
 	if !strings.Contains(gotText, "对齐恢复成功") {
@@ -548,7 +539,6 @@ func TestHN_Mod4Resync_OldStyle_And_NoTOC(t *testing.T) {
 		t.Fatalf("parseHNPage after 2-byte unknown record lost figures: %+v", gotFigs)
 	}
 
-	// 2. oldStyle (0x8001 + 0x8070 multi-char blocks).
 	var oldSec bytes.Buffer
 	writeOldBlock := func(code uint16, s string) {
 		var hdr [4]byte
@@ -569,7 +559,6 @@ func TestHN_Mod4Resync_OldStyle_And_NoTOC(t *testing.T) {
 		t.Fatalf("oldStyle parseHNPage = %q", oldText)
 	}
 
-	// 3. HN 0xC800 no-TOC variant (tocEndOffset = 0xD8).
 	jpg := makeTestJPEG(t, 64, 64, color.RGBA{0, 200, 0, 255})
 	dataStart := 0xD8 + 20
 	hnNoTOC := make([]byte, dataStart)
@@ -598,9 +587,8 @@ func TestHN_Mod4Resync_OldStyle_And_NoTOC(t *testing.T) {
 	doc.Close()
 }
 
-// P1-3 & P2-3 regression: malformed bpp=65535 JBIG1 and negative textSize must return ErrInvalid safely.
 func TestConvertHN_MalformedJBIGBPPAndNegativeTextSize(t *testing.T) {
-	// 1. 60-byte JBIG1 with w=16000, h=1, bpp=65535 (previously attempted ~3.27 GiB allocation).
+
 	badJBIG := make([]byte, 60)
 	binary.LittleEndian.PutUint32(badJBIG[4:8], 16000)
 	binary.LittleEndian.PutUint32(badJBIG[8:12], 1)
@@ -616,7 +604,6 @@ func TestConvertHN_MalformedJBIGBPPAndNegativeTextSize(t *testing.T) {
 		t.Fatalf("ConvertToPDF(bpp=65535) err = %v, want ErrInvalid", err)
 	}
 
-	// 2. Negative textSize in HN page info table.
 	jpg := makeTestJPEG(t, 32, 32, color.RGBA{10, 20, 30, 255})
 	hnNeg := makeHNBlob(t, false, nil, [][]byte{nil}, [][]struct {
 		typ  int
@@ -624,7 +611,7 @@ func TestConvertHN_MalformedJBIGBPPAndNegativeTextSize(t *testing.T) {
 	}{
 		{{typ: 1, data: jpg}},
 	})
-	// Overwrite page 0 textSize (at 0x15C + 4) with -16.
+
 	neg := int32(-16)
 	binary.LittleEndian.PutUint32(hnNeg[0x15C+4:0x15C+8], uint32(neg))
 	if _, err := ConvertToPDF(context.Background(), hnNeg); !errors.Is(err, ErrInvalid) {
@@ -632,16 +619,15 @@ func TestConvertHN_MalformedJBIGBPPAndNegativeTextSize(t *testing.T) {
 	}
 }
 
-// Minimal QM arithmetic encoder matching CNKI's JBigCodec for deterministic round-trip testing.
 type jbigTestEncoder struct {
-	a, c    uint32
-	ct      int
-	sc      int
-	buffer  byte
-	hasBuf  bool
-	out     []byte
-	mps     [0x1000]uint8
-	st      [0x1000]uint8
+	a, c   uint32
+	ct     int
+	sc     int
+	buffer byte
+	hasBuf bool
+	out    []byte
+	mps    [0x1000]uint8
+	st     [0x1000]uint8
 }
 
 func newJBIGTestEncoder() *jbigTestEncoder {
@@ -719,7 +705,7 @@ func (e *jbigTestEncoder) encode(cx, pix int) {
 }
 
 func (e *jbigTestEncoder) flush() []byte {
-	// Clear final bits and emit remaining bytes.
+
 	e.c <<= uint(e.ct)
 	e.byteOut()
 	e.c <<= 8
@@ -764,7 +750,7 @@ func encodeTestJBIGBitmap(w, h int, blackAt func(x, y int) bool) []byte {
 	prev1 := make([]byte, w+8)
 	cur := make([]byte, w+8)
 	for row := 0; row < h; row++ {
-		enc.encode(0x29c, 0) // non-typical explicit line
+		enc.encode(0x29c, 0)
 		clear(cur)
 		cx := getCX(row, 0)
 		scanOff := bpl * (h - 1 - row)
@@ -806,7 +792,7 @@ func makeTopBlackJBIG2Stream(w, h uint32) []byte {
 		out.Write(sh[:])
 		out.Write(payload)
 	}
-	// Segment 0: Page Info (default pixel = 0 -> white).
+
 	var pi [19]byte
 	binary.BigEndian.PutUint32(pi[0:4], w)
 	binary.BigEndian.PutUint32(pi[4:8], h)
@@ -814,19 +800,16 @@ func makeTopBlackJBIG2Stream(w, h uint32) []byte {
 	binary.BigEndian.PutUint32(pi[12:16], 300)
 	writeSeg(0, 48, pi[:])
 
-	// Segment 1: Immediate Generic Region covering top half (y=0..h/2) with op=3 (XNOR)
-	// and MMR (CCITT Group 4) all-zero rows (each 1-bit is V(0) = unchanged white row)
-	// -> XNOR(0, 0) = 1 (solid black) on every pixel of the top half!
 	var gr bytes.Buffer
 	var rinfo [17]byte
 	binary.BigEndian.PutUint32(rinfo[0:4], w)
 	binary.BigEndian.PutUint32(rinfo[4:8], h/2)
 	binary.BigEndian.PutUint32(rinfo[8:12], 0)
 	binary.BigEndian.PutUint32(rinfo[12:16], 0)
-	rinfo[16] = 3 // XNOR
+	rinfo[16] = 3
 	gr.Write(rinfo[:])
-	gr.WriteByte(1) // flags: MMR=1 (no AT bytes needed)
-	// h/2 rows of V(0) = '1' bit each, followed by EOFB (000000000001 000000000001).
+	gr.WriteByte(1)
+
 	for i := 0; i < int((h/2+7)/8); i++ {
 		gr.WriteByte(0xFF)
 	}
@@ -872,8 +855,6 @@ func renderPDFPage(t *testing.T, pdfBytes []byte, page int) *image.RGBA {
 	return dst
 }
 
-// P2-5: Non-hollow pixel-level rendering verification of JPEG (normal + upside-down),
-// multi-image overlay coordinates, JBIG1 arithmetic decoding, and JBIG2 decoding.
 func TestConvertHN_PixelRenderingVerification(t *testing.T) {
 	red := color.RGBA{230, 20, 20, 255}
 	blue := color.RGBA{20, 20, 230, 255}
@@ -881,7 +862,7 @@ func TestConvertHN_PixelRenderingVerification(t *testing.T) {
 	white := color.RGBA{250, 250, 250, 255}
 
 	normalJPG := makeSplitJPEG(t, 120, 160, red, blue)
-	upsideDownJPG := makeSplitJPEG(t, 120, 160, blue, red) // stored inverted -> renders red top, blue bottom
+	upsideDownJPG := makeSplitJPEG(t, 120, 160, blue, red)
 	bgWhiteJPG := makeTestJPEG(t, 200, 200, white)
 	overlayGreenJPG := makeTestJPEG(t, 80, 80, green)
 
@@ -891,18 +872,18 @@ func TestConvertHN_PixelRenderingVerification(t *testing.T) {
 
 	overlayText := makeHNTextRecord(t, "叠加页", [][4]int{
 		{0, 0, 200, 200},
-		{25, 25, 80, 80}, // top-left inset (~10px at 300dpi)
+		{25, 25, 80, 80},
 	}, false)
 
 	hnData := makeHNBlob(t, false, nil, [][]byte{nil, nil, overlayText, nil, nil}, [][]struct {
 		typ  int
 		data []byte
 	}{
-		{{typ: 1, data: normalJPG}},                          // Page 0: normal JPEG (top red, bottom blue)
-		{{typ: 2, data: upsideDownJPG}},                      // Page 1: upside-down JPEG -> flips to top red, bottom blue
-		{{typ: 1, data: bgWhiteJPG}, {typ: 1, data: overlayGreenJPG}}, // Page 2: overlay green on white bg
-		{{typ: 0, data: jbig1Chunk}},                         // Page 3: JBIG1 top black, bottom white
-		{{typ: 3, data: jbig2Chunk}},                         // Page 4: JBIG2 top black, bottom white
+		{{typ: 1, data: normalJPG}},
+		{{typ: 2, data: upsideDownJPG}},
+		{{typ: 1, data: bgWhiteJPG}, {typ: 1, data: overlayGreenJPG}},
+		{{typ: 0, data: jbig1Chunk}},
+		{{typ: 3, data: jbig2Chunk}},
 	})
 
 	pdfBytes, err := ConvertToPDF(context.Background(), hnData)

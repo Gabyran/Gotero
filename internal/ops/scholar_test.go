@@ -93,7 +93,6 @@ func TestMatrixColumnAndCellFlow(t *testing.T) {
 		t.Fatalf("cell not stored: %+v", cells)
 	}
 
-	// Clearing a cell deletes it.
 	clear := map[string]any{"itemKey": "BOOK0020", "columnId": colID, "value": ""}
 	b, _ = json.Marshal(clear)
 	if _, err := opsRun(t, st, "matrix.set", string(b)); err != nil {
@@ -158,7 +157,6 @@ func TestVocabAddListDelete(t *testing.T) {
 		t.Fatalf("pos should be 0-based page: %+v", entries[0]["pos"])
 	}
 
-	// Query + mastery filter.
 	if err := st.VocabSetMastery([]int64{id}, vocab.MasteryLearning, timeNow()); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +273,7 @@ func TestPrefsGetSet(t *testing.T) {
 	if _, err := opsRun(t, st, "prefs.get", `{}`); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("missing key: %v", err)
 	}
-	// A missing/empty value is a valid "clear" write.
+
 	if _, err := opsRun(t, st, "prefs.set", `{"key":"x"}`); err != nil {
 		t.Fatalf("set empty value: %v", err)
 	}
@@ -388,8 +386,6 @@ func opsItemID(t *testing.T, st *store.Store, key string) int64 {
 	return id
 }
 
-// TestWP1dRegistryContract pins the exact action names, MCP names and access
-// levels specified by PRD-0008 WP-1d.
 func TestWP1dRegistryContract(t *testing.T) {
 	want := map[string]struct {
 		mcp    string
@@ -486,7 +482,6 @@ func TestProtectedPrefsRejected(t *testing.T) {
 		}
 	}
 
-	// Non-sensitive preferences (including keyboard shortcuts under keys.*) remain accessible.
 	for _, k := range []string{"general.colorScheme", "keys.search", "cite.style"} {
 		setRaw, _ := json.Marshal(map[string]any{"key": k, "value": "val"})
 		if _, err := reg.Execute(ctx, env, "prefs.set", setRaw); err != nil {
@@ -548,7 +543,6 @@ func TestOpsWriteSerializesWithSuppressOplog(t *testing.T) {
 		createCh <- createOut{key: out.Key}
 	}()
 
-	// Give the concurrent write goroutine time to block on SuppressOplog.
 	time.Sleep(50 * time.Millisecond)
 	close(releaseSuppress)
 

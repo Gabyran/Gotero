@@ -84,16 +84,10 @@ func TestStrokedTextUsesUserSpaceLineWidth(t *testing.T) {
 				tmBoldImg = img
 			}
 
-			// Glyph "O" at (30,35) size 36pt spans roughly x=[31..57], y=[35..61] in PDF coords,
-			// which in top-down image coords at scale=2 is x=[62..114], y=[78..130].
-			// The interior counter center is around PDF (44, 48) -> image (88, 104).
 			expectPx(t, img, 88, 104, [3]int{255, 255, 255}, 5)
 
-			// Well outside the glyph (PDF (15, 50) -> image (30, 100)) must stay white
-			// (no giant miter spikes or over-scaled stroke bleed).
 			expectPx(t, img, 30, 100, [3]int{255, 255, 255}, 5)
 
-			// Glyph region should have visible ink, but far from a solid black block.
 			box := image.Rect(60, 74, 118, 134)
 			frac := darkFraction(img, box)
 			if frac < 0.03 || frac > 0.55 {
@@ -102,8 +96,6 @@ func TestStrokedTextUsesUserSpaceLineWidth(t *testing.T) {
 		})
 	}
 
-	// Tf-scaled and Tm-scaled stroked text must render identically when their glyph-to-user
-	// matrices match, because line width is in user space rather than text space.
 	if tfBoldImg != nil && tmBoldImg != nil {
 		diff := 0
 		b := tfBoldImg.Bounds()
@@ -135,9 +127,7 @@ func TestStrokedTextEdgeCases(t *testing.T) {
 	})
 
 	t.Run("subpixel_faux_bold_not_clamped_to_1px", func(t *testing.T) {
-		// At scale=0.5, a 12pt "O" is ~6px tall; 0.2pt faux-bold stroke is 0.1px wide.
-		// If MinLineWidth=1 were applied to non-zero text strokes, w would inflate 10x to
-		// 2.0pt (1px) and more than double the total glyph ink.
+
 		regular := buildPDFPage("/MediaBox [0 0 100 100]", []byte("q 0 g BT /F1 12 Tf 0 Tr 30 40 Td (O) Tj ET Q"), res)
 		bold := buildPDFPage("/MediaBox [0 0 100 100]", []byte("q 0 g 0 G 0.2 w BT /F1 12 Tf 2 Tr 30 40 Td (O) Tj ET Q"), res)
 		imgReg := renderTest(t, regular, 0.5)
@@ -185,17 +175,14 @@ func TestStrokedCJKFauxBoldNotBlackBlocks(t *testing.T) {
 		t.Skip("no system CJK font available")
 	}
 
-	// Build a Type0 CIDFont using UniGB-UTF16-H for Songti (F1) and Heiti (F2),
-	// matching how Word/WPS emit faux-bold Chinese headers and headings ("摘 要").
-	// UTF-16BE: 摘 = 6458, space = 0020, 要 = 8981.
 	extra := []tobj{
-		// 5: F1 Songti Type0
+
 		{dict: "<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UTF16-H /DescendantFonts [6 0 R] >>"},
-		// 6: F1 CIDFont
+
 		{dict: "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /DW 1000 /FontDescriptor << /Type /FontDescriptor /FontName /STSong-Light /Flags 6 /FontBBox [0 -200 1000 900] >> >>"},
-		// 7: F2 Heiti Type0
+
 		{dict: "<< /Type /Font /Subtype /Type0 /BaseFont /STHeiti /Encoding /UniGB-UTF16-H /DescendantFonts [8 0 R] >>"},
-		// 8: F2 CIDFont
+
 		{dict: "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STHeiti /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /DW 1000 /FontDescriptor << /Type /FontDescriptor /FontName /STHeiti /Flags 4 /FontBBox [0 -200 1000 900] >> >>"},
 	}
 
@@ -215,21 +202,18 @@ Q
 	data := buildPDFPage("/MediaBox [0 0 220 150]", []byte(content), res, extra...)
 	img := renderTest(t, data, 2)
 
-	// 16pt Heiti faux-bold heading "摘": PDF x=[70..86], y=[65..81] -> image x=[140..172], y=[138..170].
 	headingBox := image.Rect(140, 138, 172, 170)
 	headingFrac := darkFraction(img, headingBox)
 	if headingFrac < 0.15 || headingFrac > 0.72 {
 		t.Errorf("16pt CJK faux-bold heading dark fraction = %.3f, want in (0.15, 0.72)", headingFrac)
 	}
 
-	// 10.5pt Songti faux-bold header "摘": PDF x=[80..91], y=[120..131] -> image x=[160..182], y=[38..60].
 	headerBox := image.Rect(160, 38, 182, 60)
 	headerFrac := darkFraction(img, headerBox)
 	if headerFrac < 0.10 || headerFrac > 0.65 {
 		t.Errorf("10.5pt CJK faux-bold header dark fraction = %.3f, want in (0.10, 0.65)", headerFrac)
 	}
 
-	// Margin directly above header "摘" (PDF y=138 -> image y=24) must stay white (no miter spikes).
 	for x := 155; x <= 190; x++ {
 		if c := px(img, x, 24); !closeTo(c, [3]int{255, 255, 255}, 5) {
 			t.Errorf("unexpected ink above header at (%d,24) = %v", x, c)

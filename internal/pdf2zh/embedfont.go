@@ -15,9 +15,6 @@ import (
 	"gotero/internal/pdf/font/sfnt"
 )
 
-// embeddedTTF holds a parsed TrueType (glyf/loca) font ready for subsetting
-// and embedding into PDF as a CIDFontType2 (Identity-H) with exact glyph widths
-// and ToUnicode CMap.
 type embeddedTTF struct {
 	data   []byte
 	font   *sfnt.Font
@@ -44,13 +41,13 @@ func ttfCandidates() []string {
 	if p := strings.TrimSpace(os.Getenv("GOTERO_PDF_CJK_FONT")); p != "" {
 		out = append(out, p)
 	}
-	// macOS TrueType CJK collections (Songti & STHeiti have true glyf tables)
+
 	out = append(out,
 		"/System/Library/Fonts/Supplemental/Songti.ttc",
 		"/System/Library/Fonts/STHeiti Light.ttc",
 		"/System/Library/Fonts/STHeiti Medium.ttc",
 	)
-	// Windows TrueType CJK fonts
+
 	if win := os.Getenv("WINDIR"); win != "" {
 		fd := filepath.Join(win, "Fonts")
 		out = append(out,
@@ -59,7 +56,7 @@ func ttfCandidates() []string {
 			filepath.Join(fd, "simhei.ttf"),
 		)
 	}
-	// Linux TrueType CJK fonts
+
 	out = append(out,
 		"/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
 		"/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
@@ -91,7 +88,7 @@ func parseTrueTypeCJK(data []byte) *embeddedTTF {
 	}
 	var offsets []int
 	tag := binary.BigEndian.Uint32(data[0:4])
-	if tag == 0x74746366 { // 'ttcf'
+	if tag == 0x74746366 {
 		if len(data) < 12 {
 			return nil
 		}
@@ -155,7 +152,7 @@ func parseTrueTypeCJK(data []byte) *embeddedTTF {
 		if fallback == nil {
 			fallback = et
 		}
-		// Prefer Simplified Chinese Regular weight (avoid Black/Heavy/Bold/Light).
+
 		name := f.PostScriptName() + " " + f.FamilyName()
 		isHeavy := strings.Contains(name, "Bold") || strings.Contains(name, "Black") ||
 			strings.Contains(name, "Heavy") || strings.Contains(name, "Light") || strings.Contains(name, "Semibold")
@@ -212,7 +209,6 @@ func (e *embeddedTTF) rawSlice(tag string) []byte {
 	return e.data[t.off : t.off+t.len]
 }
 
-// lookupGlyph maps a Unicode rune to its TrueType GID and 1/1000-em advance width.
 func (e *embeddedTTF) lookupGlyph(r rune) (gid uint16, width1000 float64, ok bool) {
 	if e == nil || e.font == nil {
 		return 0, 0, false
@@ -229,9 +225,6 @@ func (e *embeddedTTF) lookupGlyph(r rune) (gid uint16, width1000 float64, ok boo
 	return uint16(g), w, true
 }
 
-// subsetBytes builds a standalone, Flate-ready TrueType font keeping original GIDs
-// while zeroing all unused glyf outlines (and recursively retaining composite
-// component GIDs). A 15 MB CJK TTC shrinks to ~50-150 KB compressed.
 func (e *embeddedTTF) subsetBytes(usedGIDs map[uint16]bool) ([]byte, error) {
 	headRaw := e.rawSlice("head")
 	locaRaw := e.rawSlice("loca")
@@ -257,7 +250,6 @@ func (e *embeddedTTF) subsetBytes(usedGIDs map[uint16]bool) ([]byte, error) {
 		return uint32(binary.BigEndian.Uint16(locaRaw[2*gid:2*gid+2])) * 2
 	}
 
-	// Keep GID 0 (.notdef) plus all used GIDs and recursive composite sub-glyphs.
 	keep := make(map[uint16]bool, len(usedGIDs)+8)
 	keep[0] = true
 	var queue []uint16
@@ -280,9 +272,9 @@ func (e *embeddedTTF) subsetBytes(usedGIDs map[uint16]bool) ([]byte, error) {
 		}
 		nContours := int16(binary.BigEndian.Uint16(gd[0:2]))
 		if nContours >= 0 {
-			continue // simple glyph
+			continue
 		}
-		// Composite glyph: parse component records to keep referenced sub-GIDs.
+
 		pos := 10
 		for pos+4 <= len(gd) {
 			flags := binary.BigEndian.Uint16(gd[pos : pos+2])
@@ -292,25 +284,24 @@ func (e *embeddedTTF) subsetBytes(usedGIDs map[uint16]bool) ([]byte, error) {
 				keep[subGID] = true
 				queue = append(queue, subGID)
 			}
-			if flags&0x0001 != 0 { // ARG_1_AND_2_ARE_WORDS
+			if flags&0x0001 != 0 {
 				pos += 4
 			} else {
 				pos += 2
 			}
-			if flags&0x0008 != 0 { // WE_HAVE_A_SCALE
+			if flags&0x0008 != 0 {
 				pos += 2
-			} else if flags&0x0040 != 0 { // WE_HAVE_AN_X_AND_Y_SCALE
+			} else if flags&0x0040 != 0 {
 				pos += 4
-			} else if flags&0x0080 != 0 { // WE_HAVE_A_TWO_BY_TWO
+			} else if flags&0x0080 != 0 {
 				pos += 8
 			}
-			if flags&0x0020 == 0 { // MORE_COMPONENTS
+			if flags&0x0020 == 0 {
 				break
 			}
 		}
 	}
 
-	// Build compacted glyf + new 32-bit loca table (always long format for safety).
 	var newGlyf bytes.Buffer
 	newLoca := make([]byte, (numGlyphs+1)*4)
 	for g := 0; g < numGlyphs; g++ {
@@ -321,7 +312,7 @@ func (e *embeddedTTF) subsetBytes(usedGIDs map[uint16]bool) ([]byte, error) {
 		s, end := locaOff(g), locaOff(g+1)
 		if end > s && int(end) <= len(glyfRaw) {
 			newGlyf.Write(glyfRaw[s:end])
-			// 4-byte align each glyph record.
+
 			for newGlyf.Len()%4 != 0 {
 				newGlyf.WriteByte(0)
 			}
@@ -332,7 +323,6 @@ func (e *embeddedTTF) subsetBytes(usedGIDs map[uint16]bool) ([]byte, error) {
 		newGlyf.Write([]byte{0, 0, 0, 0})
 	}
 
-	// Copy head table, set indexToLocFormat = 1 (long) and zero checkSumAdjustment.
 	newHead := append([]byte(nil), headRaw...)
 	binary.BigEndian.PutUint32(newHead[8:12], 0)
 	binary.BigEndian.PutUint16(newHead[50:52], 1)
@@ -423,7 +413,6 @@ func flateCompress(raw []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// buildToUnicodeCMap builds a PDF /ToUnicode CMap mapping 2-byte GIDs to Unicode codepoints.
 func buildToUnicodeCMap(gidToRune map[uint16]rune) []byte {
 	gids := make([]uint16, 0, len(gidToRune))
 	for g := range gidToRune {
@@ -461,8 +450,6 @@ func buildToUnicodeCMap(gidToRune map[uint16]rune) []byte {
 	return []byte(sb.String())
 }
 
-// embedSubsetFontObject writes the subsetted TrueType CIDFontType2 (/Identity-H)
-// + /ToUnicode CMap + exact /W widths array into the cos.Update and returns the Type0 font Ref.
 func (e *embeddedTTF) embedSubsetFontObject(u *cos.Update, gidToRune map[uint16]rune, gidWidths map[uint16]int) (cos.Ref, error) {
 	used := make(map[uint16]bool, len(gidToRune))
 	for g := range gidToRune {
@@ -498,7 +485,6 @@ func (e *embeddedTTF) embedSubsetFontObject(u *cos.Update, gidToRune map[uint16]
 		"FontFile2":   fontFileRef,
 	})
 
-	// Build exact /W widths array: [ gid [w] ... ]
 	gids := make([]uint16, 0, len(gidWidths))
 	for g := range gidWidths {
 		gids = append(gids, g)

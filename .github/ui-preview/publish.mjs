@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-// Magpie-for-Gotero UI Preview Publisher & Interactive HTML Player Builder.
-//
-// Subcommands (GitHub Actions):
-//   node publish.mjs detect   — inspect PR files (via analyzeDiffSignals + ui-preview label),
-//                               emit GITHUB_OUTPUT (ui, sha, base_sha, number), and attach
-//                               "⏳ 正在录制这次提交的界面改动…" placeholder to open PRs.
-//   node publish.mjs publish  — build player HTML, push to ui-previews via orphan single-commit
-//                               + --force-with-lease (auto-pruning closed PRs), wait for
-//                               GitHub Pages 200, and update PR description bottom with
-//                               summary / mismatch / unseen transparent report.
-//   node publish.mjs cleanup  — prune closed PR preview directories from ui-previews via
-//                               orphan single-commit + --force-with-lease.
-//
-// Legacy / local flag mode:
-//   node publish.mjs --preview-dir DIR --site-dir DIR --pages-base-url URL [...]
-
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -605,7 +589,6 @@ async function resolvePagesBase(token, repo) {
     const data = await ghApi(token, `/repos/${repo}/pages`);
     if (data?.html_url) return data.html_url.replace(/\/+$/, "");
   } catch {
-    // Fallback to standard GitHub Pages URL
   }
   const [owner, name] = String(repo || "").split("/");
   return `https://${String(owner || "").toLowerCase()}.github.io/${name || ""}`;
@@ -641,9 +624,6 @@ function copyDirRecursive(src, dst) {
   }
 }
 
-// Orphan single-commit + --force-with-lease publish to ui-previews branch
-// (modeled after yetone/magpie) so old videos never bloat git history and
-// closed PR directories are automatically pruned on every push.
 export async function pushMediaOrphan({
   token,
   repo,
@@ -667,7 +647,6 @@ export async function pushMediaOrphan({
   try {
     for (let attempt = 0; attempt < 6; attempt++) {
       let base = "";
-      // Clean working tree before re-fetching on retry
       for (const entry of fs.readdirSync(work)) {
         if (entry === ".git") continue;
         fs.rmSync(path.join(work, entry), { recursive: true, force: true });
@@ -677,10 +656,8 @@ export async function pushMediaOrphan({
         base = gitRun(["rev-parse", "FETCH_HEAD"], work);
         gitRun(["checkout", "-q", "-f", "--detach", "FETCH_HEAD"], work);
       } catch {
-        // Branch does not exist yet
       }
 
-      // Prune closed PRs and this PR's previous commits
       for (const entry of fs.readdirSync(work)) {
         const m = /^pr-(\d+)$/.exec(entry);
         if (!m) continue;
@@ -960,7 +937,6 @@ async function main() {
   if (sub === "publish") return cmdPublish();
   if (sub === "cleanup") return cmdCleanup();
 
-  // Legacy / local flag mode
   const args = process.argv.slice(2);
   const opts = {};
   for (let i = 0; i < args.length; i += 2) {

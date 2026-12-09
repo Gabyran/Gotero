@@ -68,7 +68,6 @@ func (e *LanguageError) Error() string {
 	return b.String()
 }
 
-// LangDisplayName returns a localized human-readable label for a BCP-47 language tag.
 func LangDisplayName(tag string) string {
 	return langDisplayName(tag)
 }
@@ -91,8 +90,6 @@ func langDisplayName(tag string) string {
 	return tag
 }
 
-// ParseLanguages parses a comma-separated BCP-47 language list (e.g.
-// "zh-Hans,en-US" or "es-ES"). Empty input or "auto" returns nil (auto-detect).
 func ParseLanguages(spec string) []string {
 	spec = strings.TrimSpace(spec)
 	if spec == "" || strings.EqualFold(spec, "auto") {

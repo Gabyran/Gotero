@@ -7,17 +7,16 @@ import (
 	"strings"
 )
 
-// Format identifies the underlying container format of a CNKI .caj/.nh/.kdh file.
 type Format int
 
 const (
 	FormatUnknown Format = iota
-	FormatPDF            // Standard PDF file with a .caj extension
-	FormatCAJ            // Modern CNKI CAJ container wrapping a disordered PDF + TOC
-	FormatHN             // CNKI HN scanned/mixed container (JBIG / JBIG2 / JPEG + text)
-	FormatC8             // Legacy HN variant starting with 0xC8 (no TOC)
-	FormatKDH            // CNKI KDH container (XOR-obfuscated PDF)
-	FormatTEB            // Legacy TEB format (unsupported)
+	FormatPDF
+	FormatCAJ
+	FormatHN
+	FormatC8
+	FormatKDH
+	FormatTEB
 )
 
 func (f Format) String() string {
@@ -40,19 +39,17 @@ func (f Format) String() string {
 }
 
 var (
-	// ErrUnsupported indicates a file format or variant that cannot be converted.
 	ErrUnsupported = errors.New("caj: 不支持的 CAJ 子格式")
-	// ErrEncrypted indicates a DRM-protected or password-encrypted document.
+
 	ErrEncrypted = errors.New("caj: 文件受加密或 DRM 保护，无法直接解析，请使用外部软件打开或下载知网 PDF 版")
-	// ErrInvalid indicates a truncated or structurally malformed CAJ file.
+
 	ErrInvalid = errors.New("caj: 文件结构损坏或不完整")
-	// ErrNoPages indicates no convertible pages were found in the document.
+
 	ErrNoPages = errors.New("caj: 未找到可转换的页面")
-	// ErrPureTextHN indicates an HN file containing only text records without page images.
+
 	ErrPureTextHN = errors.New("caj: 纯文本 HN 格式暂不支持渲染为图像 PDF")
 )
 
-// Detect inspects the leading bytes of data and returns its CAJ container format.
 func Detect(data []byte) Format {
 	if len(data) < 4 {
 		return FormatUnknown
@@ -83,7 +80,6 @@ func Detect(data []byte) Format {
 	return FormatUnknown
 }
 
-// IsCAJData reports whether data starts with a non-PDF CAJ container header.
 func IsCAJData(data []byte) bool {
 	switch Detect(data) {
 	case FormatCAJ, FormatHN, FormatC8, FormatKDH, FormatTEB:
@@ -93,7 +89,6 @@ func IsCAJData(data []byte) bool {
 	}
 }
 
-// IsCAJContentType reports whether ct is a known CAJ MIME type.
 func IsCAJContentType(ct string) bool {
 	ct = strings.ToLower(strings.TrimSpace(ct))
 	if i := strings.IndexByte(ct, ';'); i >= 0 {
@@ -107,7 +102,6 @@ func IsCAJContentType(ct string) bool {
 	}
 }
 
-// IsCAJExt reports whether filename has a CNKI CAJ-family extension.
 func IsCAJExt(filename string) bool {
 	switch strings.ToLower(filepath.Ext(strings.TrimSpace(filename))) {
 	case ".caj", ".nh", ".kdh":
@@ -117,7 +111,6 @@ func IsCAJExt(filename string) bool {
 	}
 }
 
-// IsCAJAttachment reports whether an attachment's MIME type or filename indicates a CAJ document.
 func IsCAJAttachment(contentType, filename string) bool {
 	return IsCAJContentType(contentType) || IsCAJExt(filename)
 }

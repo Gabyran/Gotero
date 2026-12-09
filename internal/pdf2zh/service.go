@@ -8,10 +8,6 @@ import (
 	"strings"
 )
 
-// TranslatePDF executes layout-preserving PDF translation:
-//   - EngineAuto / EngineGo: runs Gotero's pure-Go engine, automatically using
-//     the DocLayout-YOLO ONNX model via purego ONNX Runtime when downloaded.
-//   - EngineBabelDOC: invokes a user-installed external babeldoc binary if present.
 func TranslatePDF(ctx context.Context, opts Options, bopts ...BabelDOCOptions) (Result, error) {
 	if strings.TrimSpace(opts.InputPath) == "" {
 		return Result{}, errors.New("pdf2zh: input PDF path is required")

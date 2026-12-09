@@ -90,7 +90,7 @@ func TestRotatingLogSizeAndFileLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) > 4 { // gotero.log + .1, .2, .3
+	if len(entries) > 4 {
 		t.Fatalf("too many rotated log files: %d", len(entries))
 	}
 	if _, err := os.Stat(filepath.Join(logs, runtimeLogName+".4")); !os.IsNotExist(err) {

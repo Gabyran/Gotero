@@ -22,9 +22,6 @@ import (
 	"gotero/internal/pdf/zotero"
 )
 
-// makeMultiPageAcademicPDF generates an N-page two-column PDF with inherited
-// Resources & Rotate on the parent Pages tree (testing inherited attribute bugs!)
-// plus empty pages and dark callout boxes.
 func makeMultiPageAcademicPDF(t *testing.T, numPages int, inheritRotate int) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -34,7 +31,7 @@ func makeMultiPageAcademicPDF(t *testing.T, numPages int, inheritRotate int) []b
 		body string
 	}
 	var objs []objEntry
-	// 1: Catalog, 2: Pages (owns inherited Resources & Rotate!), 3: Helvetica Font
+
 	var kidRefs []string
 	nextNum := 4
 	for i := 0; i < numPages; i++ {
@@ -45,10 +42,10 @@ func makeMultiPageAcademicPDF(t *testing.T, numPages int, inheritRotate int) []b
 
 		var stream string
 		if i%10 == 9 {
-			// Intentionally empty / graphics-only page (chaos edge case).
+
 			stream = "q\n0.9 0.9 0.95 rg\n72 72 468 648 re f\nQ"
 		} else {
-			// On Rotate=90 pages, real landscape PDFs orient text with [0 1 -1 0] so it reads horizontally on screen.
+
 			tmInit := "180 740 Td"
 			if inheritRotate == 90 {
 				tmInit = "0 1 -1 0 100 180 Tm"
@@ -70,7 +67,7 @@ func makeMultiPageAcademicPDF(t *testing.T, numPages int, inheritRotate int) []b
 				"ET",
 			}, "\n"), i+1, i+1, i+1)
 		}
-		// Notice: NO /Resources and NO /Rotate on individual Page dicts—strictly inherited from Pages!
+
 		objs = append(objs,
 			objEntry{pageNum, fmt.Sprintf(`<< /Type /Page /Parent 2 0 R /Contents %d 0 R >>`, streamNum)},
 			objEntry{streamNum, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream)},
@@ -134,14 +131,14 @@ func TestContentStreamErasureAndNoHiddenEnglish(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fulltext: %v", err)
 	}
-	// Translated Chinese & termbase replacement MUST be present.
+
 	if !strings.Contains(ft.Text, "注意力就是你所需要的全部") {
 		t.Fatalf("missing translated Chinese in fulltext: %q", ft.Text)
 	}
 	if !strings.Contains(ft.Text, "注意力机制") {
 		t.Fatalf("termbase replacement did not take effect: %q", ft.Text)
 	}
-	// Erased English prose MUST NOT remain hidden behind the translated text!
+
 	if strings.Contains(ft.Text, "dominant sequence") {
 		t.Fatalf("hidden English prose leaked into mono text layer: %q", ft.Text)
 	}
@@ -157,7 +154,6 @@ func TestWordBoundaryInlineMathAndMangledPlaceholders(t *testing.T) {
 		t.Fatalf("expected exactly 2 placeholders (x = 0.5 and αβγ), got %d: %q", len(b.Placeholders), b.MaskedText)
 	}
 
-	// Simulate dumb translator mangling placeholders into fullwidth, uppercase, and bogus index.
 	mangled := "当 ｛ｖ０｝ 且 {V1} 成立时，附加 {v99}。"
 	restored := restorePlaceholders(mangled, b.Placeholders)
 	if !strings.Contains(restored, "x = 0.5") || !strings.Contains(restored, "αβγ") {
@@ -171,13 +167,11 @@ func TestWordBoundaryInlineMathAndMangledPlaceholders(t *testing.T) {
 func TestChaosInheritedAttrsFlakyTranslatorAndStress40Pages(t *testing.T) {
 	tmp := t.TempDir()
 	inPath := filepath.Join(tmp, "stress40.pdf")
-	// 40 pages with inherited Resources and inherited Rotate=90 + empty pages!
+
 	if err := os.WriteFile(inPath, makeMultiPageAcademicPDF(t, 40, 90), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	// Chaos translator: fails deterministically on every 7th block (simulating persistent 429)
-	// and fails once transiently on every 3rd call (testing retry + partial degradation!).
 	var calls atomic.Int64
 	chaosTr := func(_ context.Context, text, _, _ string) (string, error) {
 		n := calls.Add(1)
@@ -210,7 +204,6 @@ func TestChaosInheritedAttrsFlakyTranslatorAndStress40Pages(t *testing.T) {
 	}
 	t.Logf("40-page chaos stress run completed in %s (done=%d, degraded=%d)", elapsed, res.BlocksDone, res.BlocksFailed)
 
-	// Verify Mono PDF opens cleanly (inherited Resources bug would have crashed/broken page!).
 	monoDoc, err := pdf.OpenFile(res.MonoPath, pdf.Options{})
 	if err != nil {
 		t.Fatalf("open 40-page mono: %v", err)
@@ -225,7 +218,6 @@ func TestChaosInheritedAttrsFlakyTranslatorAndStress40Pages(t *testing.T) {
 		t.Fatalf("render rotated mono page 0: %v", err)
 	}
 
-	// Verify Alternating Dual PDF preserves inherited Rotate=90 and produces 80 pages!
 	altDoc, err := pdf.OpenFile(res.DualPath, pdf.Options{})
 	if err != nil {
 		t.Fatalf("open 80-page alternating dual: %v", err)
@@ -290,7 +282,6 @@ func TestRuntimeDownloadZipExtractAndSHA256Guard(t *testing.T) {
 
 	mgr := NewEnvManager(t.TempDir())
 
-	// 1. Tampered SHA-256 must be rejected.
 	badSpec := ortWheelSpec{
 		SHA256:      strings.Repeat("0", 64),
 		Bytes:       int64(len(zipBytes)),
@@ -301,7 +292,6 @@ func TestRuntimeDownloadZipExtractAndSHA256Guard(t *testing.T) {
 		t.Fatal("expected SHA-256 mismatch error")
 	}
 
-	// 2. Valid SHA-256 extracts shared library and pins its SHA-256 into modelmgr config.
 	goodSpec := ortWheelSpec{
 		SHA256:      sumHex,
 		Bytes:       int64(len(zipBytes)),
@@ -336,7 +326,6 @@ func TestBatchPackingAndDiskCache(t *testing.T) {
 		t.Fatal("expected parseBatchTranslation to reject malformed batch")
 	}
 
-	// Verify persistent disk cache eliminates repeat translator calls (100x+ warm speedup).
 	tmp := t.TempDir()
 	inPath := filepath.Join(tmp, "cached.pdf")
 	if err := os.WriteFile(inPath, makeSampleAcademicPDF(t), 0o644); err != nil {
@@ -346,7 +335,7 @@ func TestBatchPackingAndDiskCache(t *testing.T) {
 	tr := func(_ context.Context, text, _, _ string) (string, error) {
 		calls.Add(1)
 		if strings.Contains(text, "[[[0]]]") {
-			// Echo valid batched translation for each marker.
+
 			locs := reBatchMarker.FindAllStringSubmatch(text, -1)
 			var sb strings.Builder
 			for i := range locs {
@@ -357,7 +346,6 @@ func TestBatchPackingAndDiskCache(t *testing.T) {
 		return "缓存测试译文。", nil
 	}
 
-	// Run 1 (cold): populates disk cache.
 	if _, err := TranslatePDF(context.Background(), Options{
 		InputPath:  inPath,
 		OutputDir:  filepath.Join(tmp, "out1"),
@@ -374,7 +362,6 @@ func TestBatchPackingAndDiskCache(t *testing.T) {
 		t.Fatal("expected cold run to call translator")
 	}
 
-	// Run 2 (warm): 100% cache hit -> ZERO translator calls!
 	if _, err := TranslatePDF(context.Background(), Options{
 		InputPath:  inPath,
 		OutputDir:  filepath.Join(tmp, "out2"),
@@ -390,4 +377,3 @@ func TestBatchPackingAndDiskCache(t *testing.T) {
 		t.Fatalf("warm run made %d extra translator calls, want 0", calls.Load()-coldCalls)
 	}
 }
-

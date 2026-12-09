@@ -127,17 +127,13 @@ func TestNormalizeDAVHrefEdgeCases(t *testing.T) {
 }
 
 func TestWebDAVClientQuirksInfiniCloudMountRootAndFiniteDepth(t *testing.T) {
-	// Simulates InfiniCLOUD / Koofr / Nextcloud mount-root behavior:
-	// - MKCOL on /dav/ returns 403 Forbidden (mount root cannot be created)
-	// - PROPFIND Depth: infinity returns 400 Bad Request
-	// - Collection hrefs omit trailing slashes and include UTF-8 BOM
-	// - PUT/GET/PROPFIND Depth: 0 and 1 work normally
+
 	var (
-		mu             gosync.Mutex
-		dirs           = map[string]bool{"/dav/": true}
-		files          = map[string][]byte{}
-		infinityCalls  atomic.Int32
-		seenUserAgent  atomic.Value
+		mu            gosync.Mutex
+		dirs          = map[string]bool{"/dav/": true}
+		files         = map[string][]byte{}
+		infinityCalls atomic.Int32
+		seenUserAgent atomic.Value
 	)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -159,7 +155,7 @@ func TestWebDAVClientQuirksInfiniCloudMountRootAndFiniteDepth(t *testing.T) {
 				rw.WriteHeader(http.StatusForbidden)
 				return
 			}
-			// Require parent dir to exist (RFC 4918 409 Conflict).
+
 			trimmed := strings.TrimSuffix(p, "/")
 			idx := strings.LastIndex(trimmed, "/")
 			parent := trimmed[:idx+1]
@@ -200,9 +196,9 @@ func TestWebDAVClientQuirksInfiniCloudMountRootAndFiniteDepth(t *testing.T) {
 				return
 			}
 			var sb strings.Builder
-			sb.WriteString("\xef\xbb\xbf") // UTF-8 BOM
+			sb.WriteString("\xef\xbb\xbf")
 			sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">`)
-			// Omit trailing slash on collection href like InfiniCLOUD / Koofr / Yandex.
+
 			sb.WriteString(`<d:response><d:href>`)
 			_ = xml.EscapeText(&sb, []byte(strings.TrimSuffix(target, "/")))
 			sb.WriteString(`</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`)
@@ -241,7 +237,6 @@ func TestWebDAVClientQuirksInfiniCloudMountRootAndFiniteDepth(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// 1. Mount root /dav/ succeeds even though MKCOL /dav/ returns 403.
 	rootClient := NewWebDAVClient(srv.URL+"/dav/", "infini_user", "apps-pass")
 	rootClient.HTTP = srv.Client()
 	ctx := context.Background()
@@ -252,7 +247,6 @@ func TestWebDAVClientQuirksInfiniCloudMountRootAndFiniteDepth(t *testing.T) {
 		t.Fatalf("User-Agent = %q, want Gotero UA", ua)
 	}
 
-	// 2. Nested non-existent RootURL /dav/Academic/Gotero/ resolves 409 Conflict by creating parents.
 	nestedClient := NewWebDAVClient(srv.URL+"/dav/Academic/Gotero/", "infini_user", "apps-pass")
 	nestedClient.HTTP = srv.Client()
 	if err := nestedClient.EnsureRoot(ctx); err != nil {
@@ -265,7 +259,6 @@ func TestWebDAVClientQuirksInfiniCloudMountRootAndFiniteDepth(t *testing.T) {
 		t.Fatalf("PutBytes failed: %v", err)
 	}
 
-	// 3. discoverRemoteDevices falls back from Depth: infinity (400) to Depth: 1 and caches no-infinity.
 	syncer := &WebDAVFullSyncer{WebDAV: nestedClient}
 	devs, err := syncer.discoverRemoteDevices(ctx, "dev-b", false)
 	if err != nil {
@@ -277,7 +270,7 @@ func TestWebDAVClientQuirksInfiniCloudMountRootAndFiniteDepth(t *testing.T) {
 	if infinityCalls.Load() != 1 {
 		t.Fatalf("infinityCalls after first probe = %d, want 1", infinityCalls.Load())
 	}
-	// Second probe should skip Depth: infinity thanks to cached capability.
+
 	devs2, err := syncer.discoverRemoteDevices(ctx, "dev-b", false)
 	if err != nil || len(devs2) != 1 {
 		t.Fatalf("second discoverRemoteDevices = %+v, err=%v", devs2, err)
@@ -343,13 +336,11 @@ func TestWebDAVClientRetries502And504AndRedirectAuthPolicy(t *testing.T) {
 		t.Fatalf("502/504 retry got %q err=%v", got, err)
 	}
 
-	// Same-host redirect preserves Basic Auth.
 	got, err = client.GetBytes(context.Background(), "old")
 	if err != nil || string(got) != "redirected-ok" {
 		t.Fatalf("same-host redirect got %q err=%v", got, err)
 	}
 
-	// Cross-host CDN redirect strips Basic Auth (required for AList/OpenList OSS/S3 backends).
 	got, err = client.GetBytes(context.Background(), "cdn.zip")
 	if err != nil || string(got) != "cdn-payload" {
 		t.Fatalf("cross-host CDN redirect got %q err=%v", got, err)
@@ -370,7 +361,7 @@ func TestWebDAVClientDigestAuthMD5SHA256AndStaleNonce(t *testing.T) {
 				nonce      = "nonce-v1"
 				challenges int
 				rotated    bool
-				stored     = map[string][]byte{}
+				stored           = map[string][]byte{}
 				seenCL     int64 = -1
 			)
 
@@ -416,7 +407,7 @@ func TestWebDAVClientDigestAuthMD5SHA256AndStaleNonce(t *testing.T) {
 					seenCL = r.ContentLength
 					body, _ := io.ReadAll(r.Body)
 					stored[r.URL.Path] = body
-					// Rotate nonce after first PUT so next GET exercises stale=true renewal.
+
 					if !rotated {
 						rotated = true
 						nonce = "nonce-v2"
@@ -438,7 +429,6 @@ func TestWebDAVClientDigestAuthMD5SHA256AndStaleNonce(t *testing.T) {
 			client := NewWebDAVClient(srv.URL+"/dav/", user, pass)
 			client.HTTP = srv.Client()
 
-			// 1. PUT triggers initial 401 Digest challenge, authenticates, and sends explicit Content-Length.
 			if err := client.PutBytes(context.Background(), "hello.txt", []byte("digest-ok"), "text/plain"); err != nil {
 				t.Fatalf("PUT with Digest %s failed: %v", alg, err)
 			}
@@ -446,13 +436,11 @@ func TestWebDAVClientDigestAuthMD5SHA256AndStaleNonce(t *testing.T) {
 				t.Fatalf("PUT ContentLength = %d, want %d", seenCL, len("digest-ok"))
 			}
 
-			// 2. GET uses cached nonce-v1 -> server replies 401 stale=true with nonce-v2 -> client renews transparently.
 			got, err := client.GetBytes(context.Background(), "hello.txt")
 			if err != nil || string(got) != "digest-ok" {
 				t.Fatalf("GET after stale nonce got %q err=%v", got, err)
 			}
 
-			// 3. Subsequent GET uses cached nonce-v2 preemptively with zero extra 401 challenges.
 			before := challenges
 			got, err = client.GetBytes(context.Background(), "hello.txt")
 			if err != nil || string(got) != "digest-ok" {
@@ -462,7 +450,6 @@ func TestWebDAVClientDigestAuthMD5SHA256AndStaleNonce(t *testing.T) {
 				t.Fatalf("expected 0 extra 401 challenges on preemptive Digest, got %d", challenges-before)
 			}
 
-			// 4. Empty PUT still sends explicit Content-Length: 0 (not chunked).
 			if err := client.PutBytes(context.Background(), "empty.txt", nil, "text/plain"); err != nil {
 				t.Fatalf("empty PUT failed: %v", err)
 			}
@@ -479,7 +466,7 @@ func TestWebDAVStallTransportAllowsSteadyStreamAndAbortsHang(t *testing.T) {
 		switch r.URL.Path {
 		case "/dav/steady.bin":
 			rw.WriteHeader(http.StatusOK)
-			// Total duration (~150ms) exceeds stallTimeout (70ms), but each chunk arrives every 25ms.
+
 			for i := 0; i < 6; i++ {
 				_, _ = rw.Write([]byte("chunk"))
 				if flusher != nil {
@@ -509,10 +496,9 @@ func TestWebDAVStallTransportAllowsSteadyStreamAndAbortsHang(t *testing.T) {
 	client := &WebDAVClient{
 		RootURL:    srv.URL + "/dav/",
 		HTTP:       httpClient,
-		MaxRetries: -1, // no retry so we observe ErrWebDAVStalled directly
+		MaxRetries: -1,
 	}
 
-	// Steady streaming response longer than stallTimeout succeeds.
 	got, err := client.GetBytes(context.Background(), "steady.bin")
 	if err != nil {
 		t.Fatalf("steady stream unexpectedly failed: %v", err)
@@ -521,7 +507,6 @@ func TestWebDAVStallTransportAllowsSteadyStreamAndAbortsHang(t *testing.T) {
 		t.Fatalf("steady stream got %q", got)
 	}
 
-	// Hung response body aborts promptly with ErrWebDAVStalled.
 	_, err = client.GetBytes(context.Background(), "hung.bin")
 	if !errors.Is(err, ErrWebDAVStalled) {
 		t.Fatalf("hung stream err = %v, want ErrWebDAVStalled", err)

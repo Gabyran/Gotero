@@ -11,7 +11,6 @@ import (
 	"gotero/internal/store"
 )
 
-// Bool returns a pointer to v for optional boolean migration options.
 func Bool(v bool) *bool { return &v }
 
 func preserveLocalState(v *bool) bool {

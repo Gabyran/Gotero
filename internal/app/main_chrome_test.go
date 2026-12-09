@@ -51,7 +51,6 @@ func TestMainWindowChromeMarginalia(t *testing.T) {
 		t.Fatalf("missing statusbar stats (notes=%v anns=%v atts=%v) in %v", hasNotes, hasAnns, hasAtts, tt.Texts())
 	}
 
-	// Verify scope title sits in the toolbar (below the top chrome) and caption sits in the 212px sidebar.
 	topH := float32(0)
 	var foundToolbarScope bool
 	for _, info := range tt.AccessAll() {
@@ -66,7 +65,6 @@ func TestMainWindowChromeMarginalia(t *testing.T) {
 		t.Fatalf("toolbar scope '我的文库' not found in toolbar Y=[%.0f,%.0f)", topH, topH+46)
 	}
 
-	// Clicking a sidebar collection switches the item list.
 	if err := tt.Click("诗歌"); err != nil {
 		t.Fatalf("click sidebar collection: %v", err)
 	}
@@ -75,7 +73,6 @@ func TestMainWindowChromeMarginalia(t *testing.T) {
 		t.Fatalf("after clicking collection: cur=%+v items=%d", a.sig().cur.Peek(), len(a.sig().items.Peek()))
 	}
 
-	// Clicking a system item ("未分类条目") and back to "我的文库".
 	if err := tt.Click("未分类条目"); err != nil {
 		t.Fatalf("click unfiled: %v", err)
 	}
@@ -84,7 +81,6 @@ func TestMainWindowChromeMarginalia(t *testing.T) {
 		t.Fatalf("after clicking unfiled: cur=%+v items=%d", a.sig().cur.Peek(), len(a.sig().items.Peek()))
 	}
 
-	// Dark mode renders cleanly without panics.
 	tt.SetDark(true)
 	stepFrames(tt, 3)
 	if img := tt.Image(); img == nil {

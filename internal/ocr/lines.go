@@ -81,10 +81,6 @@ func textScore(lines []Line) int {
 	return n
 }
 
-// stickyQualityOK decides whether a single-engine sticky-language OCR result is
-// high-enough quality to skip trying remaining language packs. Mixed-language
-// documents (e.g. English cover + Chinese body) fail the minimum score or clean
-// letter/digit ratio and cleanly fall back to full multi-language evaluation.
 func stickyQualityOK(lines []Line, baseline int) bool {
 	total := 0
 	clean := 0
@@ -105,7 +101,6 @@ func stickyQualityOK(lines []Line, baseline int) bool {
 	if baseline > 0 && total < baseline/2 {
 		return false
 	}
-	// Reject punctuation/symbol gibberish produced when a Latin OCR engine tries
-	// to read CJK pages (require >= 70% real letters/digits).
+
 	return clean*10 >= total*7
 }

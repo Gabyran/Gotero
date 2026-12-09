@@ -83,26 +83,22 @@ func unifiedRun(t *testing.T, dataDir string, stdin string, args ...string) (boo
 func TestUnifiedGUIVsCLISeparation(t *testing.T) {
 	dir := t.TempDir()
 
-	// Empty args -> launch GUI.
 	handled, code, guiDir := RunMain(nil, dir, MainHooks{})
 	if handled || code != 0 || guiDir != dir {
 		t.Fatalf("empty args: handled=%v code=%d guiDir=%q", handled, code, guiDir)
 	}
 
-	// Explicit `gui` -> launch GUI (with --data-dir propagation).
 	customDir := t.TempDir()
 	handled, code, guiDir = RunMain([]string{"--data-dir", customDir, "gui"}, dir, MainHooks{})
 	if handled || code != 0 || guiDir != customDir {
 		t.Fatalf("explicit gui: handled=%v code=%d guiDir=%q", handled, code, guiDir)
 	}
 
-	// `gui` with unexpected args -> fail with code=2, do NOT launch GUI.
 	handled, code, _, stderr := unifiedRun(t, dir, "", "gui", "extra")
 	if !handled || code != 2 {
 		t.Fatalf("gui extra: handled=%v code=%d stderr=%q", handled, code, stderr)
 	}
 
-	// Unknown subcommand -> handled=true, code=2, never falls back to GUI.
 	handled, code, _, stderr = unifiedRun(t, dir, "", "bogus")
 	if !handled || code != 2 {
 		t.Fatalf("bogus: handled=%v code=%d", handled, code)
@@ -111,13 +107,11 @@ func TestUnifiedGUIVsCLISeparation(t *testing.T) {
 		t.Fatalf("bogus stderr = %q", stderr)
 	}
 
-	// Unknown global flag -> handled=true, code=2.
 	handled, code, _, stderr = unifiedRun(t, dir, "", "--unknown-flag")
 	if !handled || code != 2 {
 		t.Fatalf("--unknown-flag: handled=%v code=%d stderr=%q", handled, code, stderr)
 	}
 
-	// Unknown command or flag with --json -> outputs valid JSON error to stdout.
 	for _, args := range [][]string{
 		{"--json", "bogus"},
 		{"bogus", "--json"},
@@ -145,7 +139,6 @@ func TestUnifiedGUIVsCLISeparation(t *testing.T) {
 func TestUnifiedHelpAndVersionAndExportMDEmptyJSON(t *testing.T) {
 	dir, _, _ := unifiedSeedDir(t)
 
-	// Help lists migrate, backfill, fulltext, version, gui, mcp, actions, schema, exec, and resources.
 	handled, code, stdout, stderr := unifiedRun(t, dir, "", "help")
 	if !handled || code != 0 {
 		t.Fatalf("help: handled=%v code=%d stderr=%q", handled, code, stderr)
@@ -161,7 +154,6 @@ func TestUnifiedHelpAndVersionAndExportMDEmptyJSON(t *testing.T) {
 		}
 	}
 
-	// Version text and JSON.
 	handled, code, stdout, _ = unifiedRun(t, dir, "", "version")
 	if !handled || code != 0 || !strings.Contains(stdout, Version) {
 		t.Fatalf("version text: handled=%v code=%d stdout=%q", handled, code, stdout)
@@ -175,7 +167,6 @@ func TestUnifiedHelpAndVersionAndExportMDEmptyJSON(t *testing.T) {
 		t.Fatalf("version json = %q, err = %v", stdout, err)
 	}
 
-	// export-md --json with 0 annotations outputs valid JSON {"path":"","annotations":0}.
 	outDir := filepath.Join(t.TempDir(), "md")
 	handled, code, stdout, stderr = unifiedRun(t, dir, "", "export-md", "PAPER001", "--dir", outDir, "--json")
 	if !handled || code != 0 {
@@ -223,7 +214,6 @@ func TestUnifiedOnlineIPCHotReload(t *testing.T) {
 		return out
 	}
 
-	// 1. exec item.create (via IPC)
 	handled, code, stdout, stderr := unifiedRun(t, dir, "", "exec", "item.create", "--input", `{"itemType":"book","title":"IPC Book"}`, "--json")
 	if !handled || code != 0 {
 		t.Fatalf("exec item.create: code=%d stderr=%q stdout=%q", code, stderr, stdout)
@@ -237,7 +227,6 @@ func TestUnifiedOnlineIPCHotReload(t *testing.T) {
 		t.Fatalf("expected LibraryDirty & ItemKeys for item.create, got %+v", cs)
 	}
 
-	// 2. export-bib (no longer blocked by :23119, triggers AutoBibDirty)
 	bibPath := filepath.Join(t.TempDir(), "refs.bib")
 	handled, code, stdout, stderr = unifiedRun(t, dir, "", "export-bib", "--out", bibPath, "--json")
 	if !handled || code != 0 {
@@ -248,7 +237,6 @@ func TestUnifiedOnlineIPCHotReload(t *testing.T) {
 		t.Fatalf("expected AutoBibDirty for export-bib, got %+v", cs)
 	}
 
-	// 3. tag add
 	handled, code, stdout, stderr = unifiedRun(t, dir, "", "tag", "add", created.Key, "ipc-tag", "--json")
 	if !handled || code != 0 {
 		t.Fatalf("tag add: code=%d stderr=%q stdout=%q", code, stderr, stdout)
@@ -258,7 +246,6 @@ func TestUnifiedOnlineIPCHotReload(t *testing.T) {
 		t.Fatalf("expected ItemKeys=[%s] for tag add, got %+v", created.Key, cs)
 	}
 
-	// 4. note create
 	handled, code, stdout, stderr = unifiedRun(t, dir, "", "note", "create", "--parent", created.Key, "--html", "<p>IPC note</p>", "--json")
 	if !handled || code != 0 {
 		t.Fatalf("note create: code=%d stderr=%q stdout=%q", code, stderr, stdout)
@@ -268,7 +255,6 @@ func TestUnifiedOnlineIPCHotReload(t *testing.T) {
 		t.Fatalf("expected NotesChanged for note create, got %+v", cs)
 	}
 
-	// 5. outline apply
 	outlineFile := filepath.Join(t.TempDir(), "outline.json")
 	if err := os.WriteFile(outlineFile, []byte(`[{"title":"Intro","page":1,"depth":0}]`), 0o644); err != nil {
 		t.Fatal(err)
@@ -282,7 +268,6 @@ func TestUnifiedOnlineIPCHotReload(t *testing.T) {
 		t.Fatalf("expected PDFRewrittenKeys=[ATTACH01] for outline apply, got %+v", cs)
 	}
 
-	// 6. External --db bypasses control.Server for e.DataDir.
 	otherDir, otherDB, _ := unifiedSeedDir(t)
 	_ = otherDir
 	_, code, stdout, stderr = unifiedRun(t, dir, "", "--db", otherDB, "--json", "exec", "item.create", "--input", `{"itemType":"book","title":"External DB Book"}`)
@@ -297,7 +282,6 @@ func TestUnifiedOnlineIPCHotReload(t *testing.T) {
 func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 	dir, _, _ := unifiedSeedDir(t)
 
-	// 1. actions (text, --json, --access filter, invalid --access)
 	_, code, stdout, stderr := unifiedRun(t, dir, "", "actions", "--json")
 	if code != 0 {
 		t.Fatalf("actions --json: code=%d stderr=%q", code, stderr)
@@ -330,7 +314,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("invalid --access: code=%d, want 2", code)
 	}
 
-	// 2. schema by canonical name and MCP name
 	_, code, stdout, _ = unifiedRun(t, dir, "", "schema", "item.create")
 	if code != 0 {
 		t.Fatalf("schema item.create: code=%d", code)
@@ -344,7 +327,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("schema create_item mismatch: code=%d", code)
 	}
 
-	// 3. exec with MCP name and stdin `--input -`
 	_, code, stdout, stderr = unifiedRun(t, dir, `{"itemType":"journalArticle","title":"Stdin Paper"}`, "exec", "create_item", "--input", "-", "--json")
 	if code != 0 {
 		t.Fatalf("exec stdin: code=%d stderr=%q", code, stderr)
@@ -354,7 +336,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("exec stdin output = %q, err = %v", stdout, err)
 	}
 
-	// 4. Global flags before subcommand vs trailing --json
 	_, code, stdout, stderr = unifiedRun(t, dir, "", "--data-dir", dir, "--library", "1", "--json", "stats")
 	if code != 0 {
 		t.Fatalf("global --json stats: code=%d stderr=%q", code, stderr)
@@ -364,8 +345,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("stats = %q, err = %v", stdout, err)
 	}
 
-	// 5. Resource subcommands offline round-trip
-	// item update, duplicate, trash, restore, erase confirmation guard
 	_, code, stdout, stderr = unifiedRun(t, dir, "", "item", "update", item.Key, "--title", "Updated Stdin Paper", "--tag", "go", "--json")
 	if code != 0 {
 		t.Fatalf("item update: code=%d stderr=%q", code, stderr)
@@ -383,7 +362,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("item erase --confirm: code=%d stderr=%q", code, stderr)
 	}
 
-	// collection create / rename / add-items / items / remove-items / delete
 	_, code, stdout, stderr = unifiedRun(t, dir, "", "collection", "create", "Reading List", "--json")
 	if code != 0 {
 		t.Fatalf("collection create: code=%d stderr=%q", code, stderr)
@@ -399,7 +377,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("collection add-items: code=%d stderr=%q", code, stderr)
 	}
 
-	// note & annotation
 	_, code, stdout, stderr = unifiedRun(t, dir, "", "note", "create", "--parent", "PAPER001", "--html", "<p>Offline note</p>", "--json")
 	if code != 0 {
 		t.Fatalf("note create: code=%d stderr=%q", code, stderr)
@@ -426,7 +403,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("annotation delete: code=%d stderr=%q", code, stderr)
 	}
 
-	// cite styles & format
 	_, code, stdout, stderr = unifiedRun(t, dir, "", "cite", "styles", "--json")
 	if code != 0 || !strings.Contains(stdout, "styles") {
 		t.Fatalf("cite styles: code=%d stderr=%q stdout=%q", code, stderr, stdout)
@@ -436,7 +412,6 @@ func TestUnifiedOfflineActionsSchemaExecAndResources(t *testing.T) {
 		t.Fatalf("cite format: code=%d stderr=%q stdout=%q", code, stderr, stdout)
 	}
 
-	// matrix / vocab / term / prefs / sync
 	_, code, stdout, stderr = unifiedRun(t, dir, "", "matrix", "add-column", "Method", "--json")
 	if code != 0 || !strings.Contains(stdout, "Method") {
 		t.Fatalf("matrix add-column: code=%d stderr=%q stdout=%q", code, stderr, stdout)
@@ -488,7 +463,6 @@ func TestUnifiedMCPStdioOnlineAndReadMode(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	// 1. readwrite mode with live control.Server -> tools/call routes via IPC & triggers OnChange.
 	rwInput := strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
@@ -545,7 +519,6 @@ func TestUnifiedMCPStdioOnlineAndReadMode(t *testing.T) {
 		t.Fatal("expected control.Server OnChange to fire during stdio MCP create_item")
 	}
 
-	// 2. read mode -> excludes write tools and rejects write tools/call.
 	roInput := strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
@@ -594,8 +567,6 @@ func TestUnifiedMCPStdioOnlineAndReadMode(t *testing.T) {
 func TestUnifiedMCPStdioOfflineClosesStore(t *testing.T) {
 	dir, _, _ := unifiedSeedDir(t)
 
-	// Start with no control.Server, run create_item via stdio MCP, then verify
-	// SQLite is cleanly closed and can be opened immediately by another store/GUI.
 	input := strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_item","arguments":{"itemType":"book","title":"Offline MCP Book"}}}`,

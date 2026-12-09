@@ -1,28 +1,5 @@
 package app
 
-// 原生阅读器的界面状态约定（PRD-0011 WP-3a；WP-3b / WP-3d 照这里接）。
-//
-// nativeReader 的字段照旧是普通值，逻辑代码直接读写。界面靠 r.sig() 里的信号跟上：
-//
-//	rev                 任何字段变了都加一；绑定里先读 sg.rev.Get()，再读普通字段
-//	page zoom tool …    常用字段的镜像，值没变不通知，绑定优先读它们
-//
-// 改完字段后通知界面：
-//
-//	r.changed()     镜像同步 + rev 加一 + 重画画布；事件回调末尾调一次
-//	r.moved()       只同步镜像 + 重画画布；滚动、拖动这类高频路径用
-//	r.setStatus(s)  写状态栏
-//	r.opts.Wake()   任何线程可调，排到界面线程后等于 r.changed()
-//
-// 控件要信号的地方（弹层开关、输入框、勾选框）用 bind(r, &r.field)：
-// 信号跟着字段走，控件改了信号会写回字段并 r.changed()。只给 r 自己身上的字段用。
-// OnChange / OnSubmit 回调里要马上用新值，就先自己把 sig.Peek() 赋回字段。
-//
-// changed / moved / setStatus 只能在界面线程调，不能在视图函数、绑定和 Draw 里调。
-// 画布与缩略图的 Draw 只读普通字段，不读信号；要重画调 r.repaint()。
-// 根节点挂了 ObserveInput：阅读器里任何按键、点击之后都会补一次 r.changed()，
-// 子视图回调里漏调也会在下一帧前跟上。
-
 import (
 	"context"
 	"encoding/json"

@@ -329,11 +329,11 @@ func TestFlowLinkPreservesHighlightAndUnderlineDecoration(t *testing.T) {
 		}
 		return n
 	}
-	// Baseline: no reddish tint pixels in the paragraph row.
+
 	if base := tintedPixels(); base > 0 {
 		t.Fatalf("unexpected tinted pixels before highlight: %d", base)
 	}
-	// Annotate the link text with a red highlight.
+
 	blockIdx, linkStart, linkEnd := -1, 0, 0
 	for bi, b := range r.blocks() {
 		for _, sp := range b.Spans {
@@ -359,7 +359,7 @@ func TestFlowLinkPreservesHighlightAndUnderlineDecoration(t *testing.T) {
 	if after < 40 {
 		t.Fatalf("highlighted link painted too few tinted pixels: %d", after)
 	}
-	// Also test colored underline on the same link text.
+
 	if !r.createAnnotation("underline", "#ff6666", []flowSelPart{{Block: blockIdx, DocStart: linkStart, DocEnd: linkEnd}}, false) {
 		t.Fatal("createAnnotation underline failed")
 	}
@@ -367,7 +367,7 @@ func TestFlowLinkPreservesHighlightAndUnderlineDecoration(t *testing.T) {
 	if uRed := redPixels(tt.Image(), int(row.X), int(row.Y), int(row.W), int(row.H)); uRed < 30 {
 		t.Fatalf("underlined link painted too few red pixels: %d", uRed)
 	}
-	// Link must still be clickable in the body text.
+
 	r.setActive("")
 	r.setSideOpen(false)
 	flowSettle(tt, 4)

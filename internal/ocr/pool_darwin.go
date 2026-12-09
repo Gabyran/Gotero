@@ -21,11 +21,11 @@ import (
 
 const (
 	workerDeviceEnv    = "GOTERO_OCR_DEVICE"
-	initialShmSize     = 4 << 20  // 4 MiB
-	maxRetainedShmSize = 16 << 20 // 16 MiB; advise kernel to reclaim above this
-	maxAccurateProcs   = 4        // Empirical Apple Silicon sweet spot for Accurate (fastest + <1 GB RSS on 100p soak)
-	maxFastProcs       = 6        // Empirical sweet spot for Fast (~80 MB/worker, ~47 pages/s)
-	maxJobsPerWorker   = 100      // Recycle Vision workers on long books to cap CoreML/Espresso cache growth
+	initialShmSize     = 4 << 20
+	maxRetainedShmSize = 16 << 20
+	maxAccurateProcs   = 4
+	maxFastProcs       = 6
+	maxJobsPerWorker   = 100
 	accurateWorkerMem  = 260 << 20
 	fastWorkerMem      = 100 << 20
 )
@@ -36,9 +36,6 @@ var (
 	workerCmdArgs []string
 )
 
-// SetWorkerCommand configures the executable and arguments used to launch
-// headless OCR worker subprocesses. Passing an empty exe disables subprocess
-// pooling and falls back to in-process recognition.
 func SetWorkerCommand(exe string, args ...string) {
 	workerCmdMu.Lock()
 	workerCmdExe = exe
@@ -58,8 +55,6 @@ func getWorkerCommand() (string, []string) {
 	return exe, args
 }
 
-// DefaultPoolWorkers returns the recommended concurrent worker count for the
-// current machine, balancing throughput against physical memory pressure.
 func DefaultPoolWorkers(level Level) int {
 	maxProcs := maxAccurateProcs
 	perWorker := uint64(accurateWorkerMem)
@@ -72,7 +67,7 @@ func DefaultPoolWorkers(level Level) int {
 		n = maxProcs
 	}
 	if memBytes, err := unix.SysctlUint64("hw.memsize"); err == nil && memBytes > 0 {
-		// Keep worker subprocess RSS within ~8% of physical RAM.
+
 		budget := memBytes * 8 / 100
 		memCap := int(budget / perWorker)
 		if memCap < 1 {
@@ -97,24 +92,21 @@ func hybridDeviceIndex(workerIdx, totalWorkers int) int {
 		return -1
 	}
 	if totalWorkers == 2 {
-		return workerIdx // 0=ANE, 1=GPU
+		return workerIdx
 	}
 	if totalWorkers == 3 {
-		return workerIdx // 0=ANE, 1=GPU, 2=CPU
+		return workerIdx
 	}
 	switch {
 	case workerIdx < 2:
-		return 0 // ANE
+		return 0
 	case workerIdx < 4:
-		return 1 // GPU
+		return 1
 	default:
-		return 2 // CPU
+		return 2
 	}
 }
 
-// Pool runs OCR requests concurrently across persistent worker subprocesses on
-// macOS (bypassing Vision.framework's per-process serialization lock) or falls
-// back to in-process recognition when single-worker or unconfigured.
 type Pool struct {
 	level   Level
 	workers []*procWorker
@@ -253,8 +245,7 @@ func (p *Pool) Recognize(ctx context.Context, img *image.RGBA, opt Options) ([]L
 			if ctx != nil && ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			// Respawn a replacement worker instead of executing a crashing image
-			// inside the main GUI process (P1-2 / P1-3).
+
 			p.maybeReplace(w.devIdx)
 			if attempt == 0 {
 				continue
@@ -336,10 +327,7 @@ func (p *Pool) release(w *procWorker) {
 		w.close()
 		return
 	}
-	// Recycle Vision worker periodically on long multi-hundred-page books so
-	// native CoreML/Espresso caches stay bounded (ADR-0006 §1). Spawn the
-	// replacement BEFORE closing the old worker so a spawn failure preserves
-	// pool capacity instead of shrinking it.
+
 	if w.jobs >= maxJobsPerWorker {
 		exe, args := getWorkerCommand()
 		if exe != "" {
@@ -363,7 +351,7 @@ func (p *Pool) release(w *procWorker) {
 				return
 			}
 		}
-		// Replacement spawn failed: keep the healthy existing worker alive.
+
 		w.jobs = 0
 	}
 	p.free <- w
@@ -423,7 +411,7 @@ func spawnProcWorker(exe string, args []string, devIdx int) (*procWorker, error)
 	if err != nil {
 		return nil, err
 	}
-	// Unlink immediately so the backing inode disappears even on SIGKILL.
+
 	_ = os.Remove(shmFile.Name())
 	if err := shmFile.Truncate(initialShmSize); err != nil {
 		_ = shmFile.Close()
@@ -437,7 +425,7 @@ func spawnProcWorker(exe string, args []string, devIdx int) (*procWorker, error)
 
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", workerDeviceEnv, devIdx))
-	cmd.ExtraFiles = []*os.File{shmFile} // fd 3 in child
+	cmd.ExtraFiles = []*os.File{shmFile}
 	cmd.Stderr = io.Discard
 
 	inPipe, err := cmd.StdinPipe()
@@ -605,7 +593,7 @@ func (w *procWorker) roundTrip(ctx context.Context, req ipcReqHeader) ([]Line, e
 	lines, err := readIPCResp(w.out)
 	w.jobs++
 	if w.shm != nil && w.shmSize > maxRetainedShmSize {
-		// Advise kernel to reclaim oversized shared-memory pages immediately (ADR-0006 §1).
+
 		_ = unix.Madvise(w.shm, unix.MADV_FREE)
 	}
 	if err != nil {
@@ -613,8 +601,7 @@ func (w *procWorker) roundTrip(ctx context.Context, req ipcReqHeader) ([]Line, e
 			w.kill()
 			return nil, ctx.Err()
 		}
-		// Application errors returned cleanly via ipcStatusErr leave the worker
-		// stream synchronized; any other read/protocol error kills the worker.
+
 		var appErr *ipcAppError
 		if !errors.As(err, &appErr) {
 			w.kill()
@@ -624,11 +611,8 @@ func (w *procWorker) roundTrip(ctx context.Context, req ipcReqHeader) ([]Line, e
 	return lines, nil
 }
 
-// RunWorkerMain runs the headless OCR worker loop for a subprocess launched
-// with WorkerArg. It reads requests over stdin + shared memory (fd 3) and
-// writes binary results to stdout until stdin closes.
 func RunWorkerMain() {
-	// Isolate the binary IPC stdout stream from any incidental stdout writes.
+
 	outFD, err := unix.Dup(1)
 	if err != nil {
 		os.Exit(2)

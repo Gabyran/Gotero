@@ -631,7 +631,7 @@ func (a *App) wp2bPositionRow(row store.Row) int {
 
 func (a *App) itemChanged(id int64) {
 	_ = id
-	// Reader tabs observe detail / store updates on their own in 1.0.
+
 }
 
 func (a *App) refilter() {

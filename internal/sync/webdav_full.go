@@ -25,8 +25,6 @@ const (
 
 var webdavIgnoreFields = []string{"mtime", "md5", "dateAdded", "dateModified"}
 
-// WebDAVLocalStore is the local database contract required by WebDAVFullSyncer.
-// *store.Store satisfies WebDAVLocalStore directly.
 type WebDAVLocalStore interface {
 	Store
 	DeviceID() string
@@ -43,8 +41,6 @@ type WebDAVLocalStore interface {
 	ApplyRemote(fn func() error) error
 }
 
-// ConflictRecord captures a losing/conflicting value recorded silently during
-// WebDAV sync so users can inspect or recover it later without modal prompts.
 type ConflictRecord struct {
 	EntityType    OpEntityType `json:"entityType"`
 	EntityKey     string       `json:"entityKey"`
@@ -60,12 +56,10 @@ type ConflictRecord struct {
 	RemotePayload string       `json:"remotePayload,omitempty"`
 }
 
-// ConflictRecorder persists ConflictRecord entries.
 type ConflictRecorder interface {
 	RecordConflict(ctx context.Context, c ConflictRecord) (int64, error)
 }
 
-// WebDAVSyncReport summarizes one run of WebDAVFullSyncer.
 type WebDAVSyncReport struct {
 	PushedOps     int
 	PulledOps     int
@@ -76,8 +70,6 @@ type WebDAVSyncReport struct {
 	ProbeRequests int
 }
 
-// WebDAVFullSyncer implements lock-free, per-device append-only WebDAV full
-// library synchronization over gotero-sync/<device-id>/ and zotero/<KEY>.zip.
 type WebDAVFullSyncer struct {
 	Store      WebDAVLocalStore
 	Conflicts  ConflictRecorder
@@ -185,8 +177,6 @@ func normalizeLibrary(lib Library) Library {
 	return lib
 }
 
-// BackupBeforeFirstSync creates a one-time backup of dbPath before the first
-// WebDAV sync runs. Subsequent calls are no-ops once recorded in Store.
 func (s *WebDAVFullSyncer) BackupBeforeFirstSync(ctx context.Context, dbPath string) (string, error) {
 	if strings.TrimSpace(dbPath) == "" {
 		return "", nil
@@ -263,9 +253,6 @@ func copyFileAtomic(src, dst string) error {
 	return os.Rename(tmp, dst)
 }
 
-// Sync runs a full lock-free pull-then-push WebDAV synchronization round.
-// When no local changes are pending and no remote device changed, Sync sends
-// exactly 1 remote HTTP request (PROPFIND gotero-sync/).
 func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncReport, error) {
 	if s.Store == nil || s.remote() == nil {
 		return nil, errors.New("sync: store and webdav client required")
@@ -308,7 +295,6 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 		}
 	}
 
-	// 1. Pull phase (1 PROPFIND probe + changed remote manifests/batches only).
 	s.status(PhaseDownload, "checking remote changes")
 	devices, err := s.discoverRemoteDevices(ctx, myDeviceID, false)
 	report.ProbeRequests++
@@ -468,7 +454,6 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 		}
 	}
 
-	// 2. Push phase (append to gotero-sync/<my-device-id>/ only).
 	pushedAttachment := false
 	if len(pending) > 0 {
 		var toPush []OpEntry
@@ -512,8 +497,6 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 		}
 	}
 
-	// Restore exact post-merge entity bases so MarkOplogPushed never overwrites
-	// merged state with pre-merge pending payloads.
 	for pk, raw := range mergedBases {
 		opLib := parseOpLibrary(pk.lib, lib)
 		if err := s.Store.SaveEntityBase(opLib, pk.entityType, pk.entityKey, raw); err != nil {
@@ -521,7 +504,6 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 		}
 	}
 
-	// 3. Attachment file sync (zotero/<KEY>.zip). Skip HTTP calls completely on idle rounds.
 	if s.Files != nil {
 		needsFiles, err := s.needsAttachmentSync(ctx, lib, pushedAttachment || pulledAttachment)
 		if err != nil {
@@ -579,8 +561,6 @@ func (s *WebDAVFullSyncer) pushDeviceBatch(ctx context.Context, lib Library, myD
 		manifest = DeviceManifest{Version: 1, DeviceID: myDeviceID}
 	}
 
-	// Recover idempotently if an earlier attempt already uploaded this manifest
-	// before MarkOplogPushed succeeded.
 	var unsent []OpEntry
 	for _, e := range entries {
 		if e.Seq > 0 && e.Seq <= manifest.HeadSeq {
@@ -794,7 +774,7 @@ func (s *WebDAVFullSyncer) applyRemoteOp(
 				}
 				return true, isAttachmentData(localObj.Data), nil
 			}
-			// Local edit is newer than remote delete.
+
 			localJSON, _ := json.Marshal(localObj.Data)
 			_ = s.recordConflict(ctx, ConflictRecord{
 				EntityType:    entry.EntityType,
@@ -813,7 +793,6 @@ func (s *WebDAVFullSyncer) applyRemoteOp(
 			return false, false, nil
 		}
 
-		// OpKindUpsert
 		remoteData, err := entry.PayloadMap()
 		if err != nil {
 			return false, false, err
@@ -896,8 +875,6 @@ func (s *WebDAVFullSyncer) applyRemoteOp(
 			}
 		}
 
-		// Pass TypeItem to Reconcile so collection renames also surface FieldConflict
-		// instead of auto-overwriting silently without conflict logging.
 		res := Reconcile(TypeItem, baseData, localObj.Data, remoteData, webdavIgnoreFields)
 		merged := cloneMap(localObj.Data)
 		if merged == nil {
@@ -1251,9 +1228,6 @@ func (s *WebDAVFullSyncer) needsAttachmentSync(ctx context.Context, lib Library,
 	return false, nil
 }
 
-// ResetToRemote ("还原成网盘版") wipes the local library's objects and
-// replays all remote device logs from sequence 0 cleanly without emitting local
-// delete oplogs.
 func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*WebDAVSyncReport, error) {
 	if s.Store == nil || s.remote() == nil {
 		return nil, errors.New("sync: store and webdav client required")
@@ -1261,7 +1235,6 @@ func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*Web
 	lib = normalizeLibrary(lib)
 	report := &WebDAVSyncReport{}
 
-	// Discard any unpushed local oplogs so they are never pushed back.
 	if pushedSeq, err := s.Store.PushedSeq(); err == nil {
 		if pending, perr := s.Store.PendingOplog(pushedSeq); perr == nil && len(pending) > 0 {
 			if err := s.Store.MarkOplogPushed(pending[len(pending)-1].Seq); err != nil {
@@ -1427,10 +1400,6 @@ func (s *WebDAVFullSyncer) ResetToRemote(ctx context.Context, lib Library) (*Web
 	return report, nil
 }
 
-// OverwriteRemote ("上传覆盖网盘") publishes a causal snapshot from this
-// device with HLC strictly greater than all known remote operations (including
-// explicit deletes for remote-only keys), without writing to any peer device's
-// WebDAV directory.
 func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*WebDAVSyncReport, error) {
 	if s.Store == nil || s.remote() == nil {
 		return nil, errors.New("sync: store and webdav client required")
@@ -1442,8 +1411,6 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 		return report, errors.New("sync: local deviceID is empty")
 	}
 
-	// Mark any local unpushed oplog consumed because we are emitting a full
-	// authoritative snapshot for all current objects.
 	if pushedSeq, err := s.Store.PushedSeq(); err == nil {
 		if pending, perr := s.Store.PendingOplog(pushedSeq); perr == nil && len(pending) > 0 {
 			if err := s.Store.MarkOplogPushed(pending[len(pending)-1].Seq); err != nil {
@@ -1566,7 +1533,7 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 	if err != nil {
 		return report, err
 	}
-	// Put parent items before child notes/attachments/annotations.
+
 	sort.SliceStable(items, func(i, j int) bool {
 		pi := stringField(items[i].Data, "parentItem") != ""
 		pj := stringField(items[j].Data, "parentItem") != ""
@@ -1600,7 +1567,6 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 		seqCounter++
 	}
 
-	// Emit delete ops for any remote-only collections/items absent locally.
 	var delKeys []pendingKey
 	for pk := range remoteLive {
 		if !localLive[pk] {
@@ -1631,8 +1597,7 @@ func (s *WebDAVFullSyncer) OverwriteRemote(ctx context.Context, lib Library) (*W
 	}
 
 	if len(ops) > 0 {
-		// Rebase synthetic snapshot sequences above any existing local HeadSeq
-		// so they won't collide with prior batches on our own manifest.
+
 		if err := s.pushSnapshotBatch(ctx, myDeviceID, ops); err != nil {
 			return report, err
 		}

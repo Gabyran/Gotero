@@ -14,7 +14,6 @@ import (
 func TestScannedPDFEndToEndQualityAndConcurrency(t *testing.T) {
 	initScanFixtures()
 
-	// 1) Verify NoImageReduce vs reduced JPEG render has high SSIM (>= 0.99)
 	doc, err := OpenBytes(jpegScan300, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +41,6 @@ func TestScannedPDFEndToEndQualityAndConcurrency(t *testing.T) {
 		}
 	}
 
-	// 2) Verify concurrent zoomed tiles render identically and race-free
 	doc.cache.Clear()
 	const tilePx = 512
 	var wg sync.WaitGroup
@@ -66,7 +64,6 @@ func TestScannedPDFEndToEndQualityAndConcurrency(t *testing.T) {
 	}
 	wg.Wait()
 
-	// 3) Verify CCITT, JBIG2 (generic & shared globals), Flate, and MRC render non-blank content + themes
 	dark := &render.Theme{Background: [3]uint8{28, 28, 30}, Foreground: [3]uint8{220, 220, 224}, InvertImages: true}
 	for _, tc := range []struct {
 		name string
@@ -94,7 +91,7 @@ func TestScannedPDFEndToEndQualityAndConcurrency(t *testing.T) {
 			d.Close()
 			t.Fatalf("%s render: %v", tc.name, err)
 		}
-		// Ensure page isn't uniformly blank white
+
 		minL, maxL := 255, 0
 		for i := 0; i < len(dst.Pix); i += 4 {
 			l := int(dst.Pix[i])
@@ -109,7 +106,7 @@ func TestScannedPDFEndToEndQualityAndConcurrency(t *testing.T) {
 			d.Close()
 			t.Fatalf("%s rendered blank/flat image (min=%d max=%d)", tc.name, minL, maxL)
 		}
-		// Dark theme render + rotated 90° render must succeed cleanly
+
 		if err := pg.Render(context.Background(), dst, RenderOptions{Scale: 0.5, Theme: dark}); err != nil {
 			d.Close()
 			t.Fatalf("%s dark render: %v", tc.name, err)

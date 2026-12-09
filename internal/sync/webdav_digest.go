@@ -13,8 +13,6 @@ import (
 	"sync/atomic"
 )
 
-// webdavDigestChallenge represents a parsed RFC 2617 / RFC 7616 HTTP Digest
-// authentication challenge from a server's WWW-Authenticate header.
 type webdavDigestChallenge struct {
 	realm     string
 	nonce     string
@@ -24,8 +22,6 @@ type webdavDigestChallenge struct {
 	stale     bool
 }
 
-// webdavDigestState caches the latest Digest challenge and nonce count across
-// shallow copies of WebDAVClient created by Sub().
 type webdavDigestState struct {
 	mu        gosync.RWMutex
 	challenge *webdavDigestChallenge
@@ -61,12 +57,11 @@ func (s *webdavDigestState) nextNC() uint64 {
 	return s.nc.Add(1)
 }
 
-// parseDigestChallenge scans WWW-Authenticate header values for a Digest challenge.
 func parseDigestChallenge(headers []string) (*webdavDigestChallenge, bool) {
 	for _, raw := range headers {
 		trimmed := strings.TrimSpace(raw)
 		if len(trimmed) < 7 || !strings.EqualFold(trimmed[:7], "digest ") {
-			// Also handle comma-combined headers such as "Basic realm=..., Digest realm=..."
+
 			idx := findDigestScheme(trimmed)
 			if idx < 0 {
 				continue
@@ -81,7 +76,7 @@ func parseDigestChallenge(headers []string) (*webdavDigestChallenge, bool) {
 		}
 		qop := selectDigestQop(params["qop"])
 		if params["qop"] != "" && qop == "" {
-			// Server advertised only unsupported qop (e.g. auth-int only).
+
 			continue
 		}
 		alg := strings.ToUpper(strings.TrimSpace(params["algorithm"]))
@@ -121,7 +116,6 @@ func findDigestScheme(s string) int {
 	return -1
 }
 
-// parseAuthParams parses key=value / key="value" parameters from an HTTP auth header.
 func parseAuthParams(s string) map[string]string {
 	out := make(map[string]string)
 	i := 0
@@ -142,16 +136,16 @@ func parseAuthParams(s string) map[string]string {
 			i++
 		}
 		if i >= n || s[i] != '=' {
-			// Skip unexpected token (e.g. another auth scheme following).
+
 			break
 		}
-		i++ // skip '='
+		i++
 		for i < n && (s[i] == ' ' || s[i] == '\t') {
 			i++
 		}
 		var val string
 		if i < n && s[i] == '"' {
-			i++ // skip opening quote
+			i++
 			var sb strings.Builder
 			for i < n {
 				if s[i] == '\\' && i+1 < n {

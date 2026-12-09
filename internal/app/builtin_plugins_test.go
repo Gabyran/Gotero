@@ -99,7 +99,6 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 		t.Fatalf("aiOn() = false after toggling back on")
 	}
 
-	// 旧的分区编号要落到对应的插件页。
 	st2cGoto(tt, a, paneAI, "")
 	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("ai") {
 		t.Fatalf("paneAI should route to AI plugin page, got pane=%d plug=%q", a.set.pane, a.set.plug)
@@ -110,7 +109,6 @@ func TestPluginsPageListsAndTogglesBuiltinFeatures(t *testing.T) {
 		}
 	}
 
-	// 插件页的「全部插件」回到总览。
 	a.openPluginPage(builtinPluginKey("heat"))
 	st2cSettle(tt, 2)
 	if !tt.HasText("全部插件") {

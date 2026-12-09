@@ -371,7 +371,7 @@ func (a *App) createBibContentView() {
 	bs := d.sig()
 
 	ui.DynamicOn(bs.rev.Get, func(int) {
-		// Header
+
 		ui.Column().Style(
 			s.Width(s.Fill), s.Padding(18, 22, 14, 22), s.Gap(4),
 			s.BorderWidth(s.Edges{Bottom: 1}), s.BorderColor(marginStyle.Separator),
@@ -431,7 +431,7 @@ func (a *App) createBibFormBody() {
 	}
 
 	ui.Column().Style(s.Width(s.Fill), s.Padding(16, 22, 18, 22), s.Gap(12)).Children(func() {
-		// Style row
+
 		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
 			ui.Box().Style(s.Width(labelW), s.Padding(6, 0, 0, 0), s.NoShrink(true)).Children(func() {
 				ui.Text(tr("样式")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -475,7 +475,6 @@ func (a *App) createBibFormBody() {
 			})
 		})
 
-		// Mode segmented control row
 		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(labelW), s.NoShrink(true)).Children(func() {
 				ui.Text(tr("生成")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -515,7 +514,6 @@ func (a *App) createBibFormBody() {
 			})
 		})
 
-		// Locale row
 		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(labelW), s.NoShrink(true)).Children(func() {
 				ui.Text(tr("语言")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -544,7 +542,6 @@ func (a *App) createBibFormBody() {
 			})
 		})
 
-		// Preview section
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Margin(2, 0, 0, 0)).Children(func() {
 			ui.Text(tr("预览")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 			ui.Column().Style(

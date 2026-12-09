@@ -92,7 +92,6 @@ test("director composes bilingual, datadir, and settingsPanes storyboards withou
   assert.deepEqual(syncPlan.scopes, ["sync"]);
   assert.equal(validatePlan(syncPlan).ok, true);
 
-  // Feature PR that also adds English keys to locales/en-US.json must preview the feature, not i18n!
   const datadirPlan = composeStoryboard({
     files: [
       "internal/datadir/migrate.go",
@@ -111,7 +110,6 @@ test("director composes bilingual, datadir, and settingsPanes storyboards withou
   assert.ok(datadirPlan.scenes.some((s) => s.id === "migrate-zotero-online-target"));
   assert.equal(validatePlan(datadirPlan).ok, true);
 
-  // Settings pane PR + locales/en-US.json must consume settingsPanes and NOT short-circuit to i18n!
   const panePlan = composeStoryboard({
     files: [
       "internal/app/settings_mcp.go",

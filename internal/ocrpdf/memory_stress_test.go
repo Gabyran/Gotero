@@ -12,7 +12,7 @@ func TestMaxPixelsCapPreventsMemorySpike(t *testing.T) {
 	doc := openFixture(t, "scanned")
 	var gotW, gotH int
 	res, err := Run(context.Background(), doc, Options{
-		DPI:       600, // 600 DPI A4 would be ~4960x7016 = 34.8 MP (~139 MB RGBA!)
+		DPI:       600,
 		MaxSide:   8000,
 		MaxPixels: 2_000_000,
 		Recognize: func(_ context.Context, img *image.RGBA, _ []string) ([]ocr.Line, error) {
@@ -28,7 +28,7 @@ func TestMaxPixelsCapPreventsMemorySpike(t *testing.T) {
 		t.Fatalf("ocrPages = %d", res.OCRPages)
 	}
 	pixels := gotW * gotH
-	// Ceil rounding can add a couple of edge pixels per side.
+
 	if pixels > 2_050_000 {
 		t.Fatalf("rendered %dx%d = %d pixels, exceeded MaxPixels cap", gotW, gotH, pixels)
 	}

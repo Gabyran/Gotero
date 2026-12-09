@@ -19,7 +19,11 @@ import (
 	"gotero/internal/sync"
 )
 
-func closePopoverMenu(tt interface{ Key(ui.Modifiers, ui.Key); Frame(); AccessAll() []ui.AccessInfo }) {
+func closePopoverMenu(tt interface {
+	Key(ui.Modifiers, ui.Key)
+	Frame()
+	AccessAll() []ui.AccessInfo
+}) {
 	for range 4 {
 		var open bool
 		for _, n := range tt.AccessAll() {
@@ -358,7 +362,6 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		}
 	}
 
-	// File menu
 	file := a.fileMenuItems()
 	if slices.Contains(menuLabels(file), "全局速搜面板…") || slices.Contains(menuLabels(file), "命令面板…") {
 		t.Fatalf("文件 menu should not contain 全局速搜面板… or 命令面板…: %v", menuLabels(file))
@@ -379,7 +382,6 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		}
 	}
 
-	// Edit menu
 	edit := a.editMenuItems()
 	if len(edit) < 8 || edit[3].Role != mygo.RoleCut || edit[4].Role != mygo.RoleCopy || edit[5].Role != mygo.RolePaste || edit[6].Role != mygo.RoleDelete || edit[7].Role != mygo.RoleSelectAll {
 		t.Fatalf("编辑 menu roles 3..7 unexpected: %+v", edit)
@@ -399,7 +401,6 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		}
 	}
 
-	// View menu
 	view := a.rearrangeViewMenu(a.viewMenu())
 	viewLabels := menuLabels(view)
 	inOrder(viewLabels, []string{
@@ -424,7 +425,6 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		}
 	}
 
-	// Tools menu
 	tools := a.rearrangeToolsMenu(a.toolsMenuItems())
 	toolsLabels := menuLabels(tools)
 	wantTools := strings.Join([]string{"插件…", "重新加载插件", "安装浏览器扩展…", "-", "管理附件", "RTF 扫描", "重建索引"}, "|")

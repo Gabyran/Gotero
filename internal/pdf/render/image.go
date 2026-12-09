@@ -614,7 +614,7 @@ func buildImage(raw *rawImage, decode []float64, k int, mode imgKind, colorKey [
 	cv := newConverter(raw.cs, raw.ncomp, raw.bpc, decode, mode)
 	noKeyAlpha := !(mode == kindColor && len(colorKey) >= 2*raw.ncomp) && !(mode == kindColor && raw.alpha != nil)
 	if noKeyAlpha {
-		// Fast path 1: 8-bit identity (copy or fast downsample without row scratch buffers)
+
 		if raw.bpc == 8 && raw.ncomp == cv.n && cv.identity() && len(raw.data) >= raw.w*raw.h*cv.n {
 			n := raw.w * raw.h * cv.n
 			if k == 0 {
@@ -624,7 +624,7 @@ func buildImage(raw *rawImage, decode []float64, k int, mode imgKind, colorKey [
 				return build8BitDownsample(raw.data[:n], raw.w, raw.h, cv.n, k), nil
 			}
 		}
-		// Fast path 2: 1-bit monochrome / mask packed downsampler & unpacker
+
 		if raw.bpc == 1 && raw.ncomp == 1 && cv.n == 1 && len(cv.lut) >= 2 {
 			stride := (raw.w + 7) >> 3
 			if len(raw.data) >= stride*raw.h {
@@ -761,8 +761,7 @@ func (r *Renderer) cachedImage(info *imageInfo, k int, kind imgKind, load func()
 		}
 		return img, a
 	}
-	// If a higher-resolution level (j < k) is already cached, downsample in memory
-	// instead of re-reading and re-decoding the compressed stream.
+
 	if hi, j, ok := r.cache.imageHigher(info.ref, k, kind); ok && (hi.n == 1 || hi.n == 3) {
 		var hiA *pimage
 		if kind == kindColor {
@@ -879,7 +878,7 @@ func (r *Renderer) drawImage(info *imageInfo, fetch func() error) {
 				img, p.dim = r.mapper.themeImage(img, pageArea, imgArea)
 			}
 		}
-		// Fast direct axis-aligned opaque or masked blit (bypasses coverage mask, span buffer, float64 sampling)
+
 		if aligned {
 			if alpha == nil && (p.dim == 0 || p.dim >= 1) {
 				if r.c.tryBlitAlignedOpaque(rect, d, img, inv, smooth) {

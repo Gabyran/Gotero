@@ -153,8 +153,6 @@ func sameLineBand(by0, by1 float32, r pdfapi.Rect) bool {
 	return absF(bcy-rcy) <= hMax*0.5
 }
 
-// MergeLineRects merges horizontally adjacent or overlapping rectangles on the
-// same text line (including inter-word spaces) into continuous line rectangles.
 func MergeLineRects(rects []pdfapi.Rect) []pdfapi.Rect {
 	if len(rects) <= 1 {
 		out := make([]pdfapi.Rect, 0, len(rects))
@@ -218,8 +216,6 @@ func MergeLineRects(rects []pdfapi.Rect) []pdfapi.Rect {
 	return out
 }
 
-// UnderlineThickness returns the underline stroke thickness in pixels (or DIPs
-// when scale is logical zoom) for text line rect r.
 func UnderlineThickness(r pdfapi.Rect, scale float32) float32 {
 	if scale <= 0 {
 		scale = 1

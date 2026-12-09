@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// Magpie-for-Gotero Two-Phase Recorder & Self-Repair Orchestrator.
-//
-// Phase 1: Runs mygo/ui.Tester (GOTERO_PREVIEW_DUMP_OUTLINES=1) to dump live
-//          accessibility trees (AccessAll + Texts) for all views & 19 settings panes.
-// Phase 2: Feeds full PR diff + 2-hop Go UI call chain + outlines.json into
-//          director.mjs (LLM plans from the diff; without one the plan only
-//          locates the changed screens and says why).
-// Phase 3: Executes plan.json via headless mygo/ui.Tester; on step failure,
-//          feeds the live failure accessibility outline back to the LLM for
-//          self-repair (up to 3 attempts). A recording with real interaction
-//          becomes preview.mp4 + a poster cut from it; otherwise screenshots only.
-
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -51,9 +39,6 @@ function removeRawFrames(outDir) {
   }
 }
 
-// The Go test is the PR's own code. It gets neither the model key nor the
-// GitHub token: it has no use for them, and what it never holds it cannot
-// print, draw or send anywhere.
 const WITHHELD_ENV = [
   "UI_PREVIEW_LLM_API_KEY",
   "DEEPSEEK_API_KEY",
@@ -90,18 +75,14 @@ function ffmpeg(args) {
 function findCJKFont() {
   for (const family of ["Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei"]) {
     try {
-      // fc-match answers with some font for any name: keep it only when it is the family asked for
       const [file, got = ""] = execFileSync("fc-match", ["-f", "%{file}\n%{family}", family], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n");
       if (file && got.includes(family) && fs.existsSync(file)) return file;
     } catch {
-      // try the next family
     }
   }
   return "";
 }
 
-// The recorder words its failures for the director; the PR description gets
-// the short version.
 export function shortFailure(message) {
   const text = String(message || "")
     .replace(/nothing on screen changed after this step:[\s\S]*$/, "这一步做完画面没有变化")
@@ -109,15 +90,12 @@ export function shortFailure(message) {
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
-// The poster is a frame from the recording itself, dimmed, with a play pill
-// saying how long it runs: a still that looks like the video it opens.
 export function posterFilter({ seconds, fontFile }) {
   const label = `播放录屏 · ${seconds} 秒`;
   const textW = [...label].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 26 : 13), 0);
   const w = 58 + textW + 30;
   const left = `(iw-${w})/2`;
   const font = fontFile.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
-  // the play triangle is drawn, not typed: not every CJK font has the glyph
   const triangle = Array.from({ length: 9 }, (_, i) => {
     const h = 22 - Math.round((22 * i) / 9);
     return `drawbox=x=${left}+28+${2 * i}:y=(ih-${h})/2:w=2:h=${h}:color=white:t=fill`;
@@ -181,7 +159,6 @@ export async function runRecordPipeline({
   const failurePath = path.join(outDir, "failure.json");
   const manifestPath = path.join(outDir, "manifest.json");
 
-  // Phase 1: Dump live mygo/ui.Tester outlines across all main views & 19 settings panes
   if (!outlinesFile || !fs.existsSync(outlinesPath)) {
     log("Phase 1: dumping live mygo/ui.Tester accessibility outlines...");
     const dumpCode = runGoPreviewTest(srcDir, {
@@ -196,7 +173,6 @@ export async function runRecordPipeline({
   const outlines = readJSONIfExists(outlinesPath);
   log(`Phase 1 complete: loaded ${Object.keys(outlines?.views || {}).length} view outlines`);
 
-  // Phase 2: Direct storyboard from full diff + 2-hop Go call chain + live outlines
   let plan = null;
   let directorMessages = [];
 
@@ -251,7 +227,6 @@ export async function runRecordPipeline({
     return skippedManifest;
   }
 
-  // Phase 3: Record with up to MAX_REPAIRS self-repair iterations using live failure outlines
   let recordedOK = false;
   let repairs = 0;
   const repairNotes = [];
@@ -308,7 +283,6 @@ export async function runRecordPipeline({
     }
   }
 
-  // Graceful fallback: partial pass so completed scenes & transparent errors still publish
   if (!recordedOK) {
     cleanFrameArtifacts(outDir);
     log("Running final partial-tolerance recording pass...");
@@ -330,8 +304,6 @@ export async function runRecordPipeline({
   if (repairNotes.length > 0) manifest.repairs = repairNotes;
   if (plan.director_error) manifest.director_error = plan.director_error;
 
-  // Screenshots alone say everything about a page nobody touched; a video is
-  // for watching something happen.
   const hasFrames = fs.existsSync(path.join(outDir, "frame-0001.png"));
   const wantVideo = hasFrames && (Boolean(scopesArg) || manifest.interactive !== false) && !skipEncode;
   manifest.video = false;

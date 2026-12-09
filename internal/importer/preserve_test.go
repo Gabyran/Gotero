@@ -75,7 +75,7 @@ func assertPreservedGoteroState(t *testing.T, dir, backup string) {
 	if !strings.Contains(filepath.Base(backup), ".before-migration-") {
 		t.Fatalf("unexpected backup name: %s", backup)
 	}
-	// Backup must keep original gotero.db and extensions/ intact for rollback.
+
 	for _, rel := range []string{
 		"gotero.db",
 		filepath.Join("extensions", "demo.xpi"),
@@ -88,12 +88,11 @@ func assertPreservedGoteroState(t *testing.T, dir, backup string) {
 		}
 	}
 
-	// New library must preserve extensions/ completely.
 	for rel, want := range map[string]string{
-		filepath.Join("extensions", "demo.xpi"):                  "PK\x03\x04demo-xpi-bytes",
-		filepath.Join("extensions", "state.json"):                "{\"disabled\":[\"other@example\"]}\n",
+		filepath.Join("extensions", "demo.xpi"):                     "PK\x03\x04demo-xpi-bytes",
+		filepath.Join("extensions", "state.json"):                   "{\"disabled\":[\"other@example\"]}\n",
 		filepath.Join("extensions", "prefs", "demo%40example.json"): "{\"extensions.demo.flag\":true}\n",
-		filepath.Join("extensions", "data", "demo", "cache.txt"): "cached-plugin-state",
+		filepath.Join("extensions", "data", "demo", "cache.txt"):    "cached-plugin-state",
 	} {
 		got, err := os.ReadFile(filepath.Join(dir, rel))
 		if err != nil {
@@ -104,7 +103,6 @@ func assertPreservedGoteroState(t *testing.T, dir, backup string) {
 		}
 	}
 
-	// New library must preserve user prefs and exclude migration/per-library internal keys.
 	st, err := store.OpenRO(filepath.Join(dir, "gotero.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -194,7 +192,7 @@ func TestMigrateReplacePreserveOptOut(t *testing.T) {
 	if got := st.Pref("langtr.key.deepl.key", ""); got != "" {
 		t.Fatalf("pref should not be preserved when opt-out: %q", got)
 	}
-	// Backup must still exist for rollback.
+
 	if _, err := os.Stat(filepath.Join(res.Backup, "extensions", "demo.xpi")); err != nil {
 		t.Fatalf("backup missing extensions: %v", err)
 	}

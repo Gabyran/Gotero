@@ -70,7 +70,7 @@ func TestReaderMultiColumnPDFDragSelection(t *testing.T) {
 				b.WriteString("BT /F1 10 Tf\n")
 				for i := range leftLines {
 					yL := 700.0 - float64(i)*14.0
-					yR := yL - 0.3 // slight baseline difference causes separate lines in pdf/text
+					yR := yL - 0.3
 					fmt.Fprintf(&b, "1 0 0 1 50 %.1f Tm (%s) Tj\n", yL, leftLines[i])
 					fmt.Fprintf(&b, "1 0 0 1 320 %.1f Tm (%s) Tj\n", yR, rightLines[i])
 				}
@@ -116,8 +116,6 @@ func TestReaderMultiColumnPDFDragSelection(t *testing.T) {
 				return r.canvasX + box.X - r.scrollX + dx, r.canvasY + box.Y - r.scroll + dy
 			}
 
-			// Drag down the left column from line 0 to line 4.
-			// PDF y=700..644 maps to top-down page y=92..148.
 			sx0, sy0 := toScreen(54, 88)
 			sx1, sy1 := toScreen(220, 146)
 			tt.Press(ui.Point{X: sx0, Y: sy0}, 0)
@@ -144,7 +142,6 @@ func TestReaderMultiColumnPDFDragSelection(t *testing.T) {
 				}
 			}
 
-			// Save highlight and verify saved rects stay strictly in left column.
 			r.pen = "#ffd400"
 			if !r.addAnnotationComment(nreader.TypeHighlight, "") {
 				t.Fatalf("addAnnotationComment failed: %s", r.status)

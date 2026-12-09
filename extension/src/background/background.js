@@ -1,5 +1,3 @@
-// Gotero 抓取 — 后台协调脚本（Chrome/Edge MV3 Service Worker & Firefox Background）
-
 import {
   createGoteroClient,
   getStoredAuth,
@@ -105,7 +103,6 @@ async function withRefererRule(targetUrl, refererUrl, fn) {
     await dnr.updateSessionRules({ addRules: [baseRule], removeRuleIds: [ruleId] });
     installed = true;
   } catch {
-    // 兼容部分浏览器不支持 tabIds: [-1]
     try {
       const fallbackRule = {
         ...baseRule,
@@ -128,7 +125,6 @@ async function withRefererRule(targetUrl, refererUrl, fn) {
       try {
         await dnr.updateSessionRules({ removeRuleIds: [ruleId] });
       } catch {
-        // ignore cleanup error
       }
     }
   }

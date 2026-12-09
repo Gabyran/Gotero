@@ -15,7 +15,6 @@ import (
 
 const opsTestLib = 1
 
-// newOpsStore creates an isolated store with a single user library.
 func newOpsStore(t *testing.T) *store.Store {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "gotero.db"))
@@ -29,7 +28,6 @@ func newOpsStore(t *testing.T) *store.Store {
 	return st
 }
 
-// opsPutItem writes a sync-backed item so ItemData/Items/Build see it.
 func opsPutItem(t *testing.T, st *store.Store, key, itemType, title string, extra map[string]any) int64 {
 	t.Helper()
 	data := map[string]any{
@@ -59,7 +57,6 @@ func opsExec(t *testing.T, st *store.Store, q string, args ...any) {
 	}
 }
 
-// opsAddAttachment links a PDF file to parentID so ResolveAttachment/Detail work.
 func opsAddAttachment(t *testing.T, st *store.Store, key string, parentID int64, file string) int64 {
 	t.Helper()
 	id := opsPutItem(t, st, key, "attachment", filepath.Base(file), map[string]any{
@@ -85,7 +82,6 @@ func opsAddAttachment(t *testing.T, st *store.Store, key string, parentID int64,
 	return id
 }
 
-// opsAddAnnotation inserts a highlight annotation under the attachment.
 func opsAddAnnotation(t *testing.T, st *store.Store, key string, attachmentID int64, text, comment string) {
 	t.Helper()
 	id := opsPutItem(t, st, key, "annotation", "", nil)
@@ -144,7 +140,6 @@ func TestCitationKeyGetAndAssign(t *testing.T) {
 		t.Fatalf("assign must set LibraryDirty+AutoBibDirty: %+v", res.Changes)
 	}
 
-	// MCP name must resolve to the same action.
 	reg := NewRegistry()
 	if _, ok := reg.GetByMCP("get_citation_key"); !ok {
 		t.Fatal("get_citation_key not registered")
@@ -182,7 +177,6 @@ func TestBibExportWritesFile(t *testing.T) {
 		t.Fatalf("bib file missing title:\n%s", raw)
 	}
 
-	// Unknown collection surfaces as not found.
 	if _, err := opsRun(t, st, "bib.export", `{"out":`+strconvQuote(out)+`,"collection":"nope"}`); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown collection: %v", err)
 	}
@@ -224,7 +218,6 @@ func TestMDExportAnnotations(t *testing.T) {
 		t.Fatalf("markdown missing annotation:\n%s", raw)
 	}
 
-	// No annotations -> empty path, no error.
 	plain := opsPutItem(t, st, "BOOK0004", "book", "Sin notas", nil)
 	_ = plain
 	res, err = opsRun(t, st, "md.export", `{"key":"BOOK0004","dir":`+strconvQuote(dir)+`}`)
@@ -297,7 +290,6 @@ func TestCiteFormatCitationAndBibliography(t *testing.T) {
 	}
 }
 
-// strconvQuote quotes a JSON string argument.
 func strconvQuote(s string) string {
 	b, err := json.Marshal(s)
 	if err != nil {
@@ -324,7 +316,7 @@ func TestBibExportCollectionScope(t *testing.T) {
 	})
 
 	out := filepath.Join(t.TempDir(), "poesia.bib")
-	// Resolve by display name, not key.
+
 	res, err := opsRun(t, st, "bib.export", `{"out":`+strconvQuote(out)+`,"collection":"Poesía"}`)
 	if err != nil {
 		t.Fatalf("bib.export by name: %v", err)
@@ -341,7 +333,6 @@ func TestBibExportCollectionScope(t *testing.T) {
 		t.Fatalf("collection filter not applied:\n%s", raw)
 	}
 
-	// Resolve by key too.
 	res, err = opsRun(t, st, "bib.export", `{"out":`+strconvQuote(out)+`,"collection":"COLL0001","format":"biblatex"}`)
 	if err != nil {
 		t.Fatalf("bib.export by key: %v", err)

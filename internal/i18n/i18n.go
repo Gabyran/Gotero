@@ -20,11 +20,10 @@ const (
 
 const ctxSeparator = "\x04"
 
-// Locale describes a supported application UI language.
 type Locale struct {
 	Code     string
-	Name     string // Endonym shown in language selectors (e.g. "简体中文", "English").
-	Fallback string // Optional fallback locale code before DefaultLocale.
+	Name     string
+	Fallback string
 }
 
 var supportedLocales = []Locale{
@@ -35,7 +34,6 @@ var supportedLocales = []Locale{
 //go:embed locales/*.json
 var localeFS embed.FS
 
-// Catalog holds an immutable message map for a single locale.
 type Catalog struct {
 	code     string
 	messages map[string]string
@@ -49,7 +47,6 @@ func (c *Catalog) Code() string {
 	return c.code
 }
 
-// T translates msg using this catalog (falling back through fallback chain, then msg).
 func (c *Catalog) T(msg string) string {
 	if msg == "" || c == nil {
 		return msg
@@ -63,12 +60,10 @@ func (c *Catalog) T(msg string) string {
 	return msg
 }
 
-// Tf formats a translated format string.
 func (c *Catalog) Tf(format string, args ...any) string {
 	return fmt.Sprintf(c.T(format), args...)
 }
 
-// TCtx translates msg in the given disambiguation context, falling back to T(msg).
 func (c *Catalog) TCtx(ctx, msg string) string {
 	if msg == "" || c == nil {
 		return msg
@@ -87,7 +82,6 @@ func (c *Catalog) TCtx(ctx, msg string) string {
 	return c.T(msg)
 }
 
-// Has reports whether this catalog defines an explicit entry for key.
 func (c *Catalog) Has(key string) bool {
 	if c == nil {
 		return false
@@ -96,7 +90,6 @@ func (c *Catalog) Has(key string) bool {
 	return ok && v != ""
 }
 
-// Messages returns a shallow copy of the catalog's own translation map.
 func (c *Catalog) Messages() map[string]string {
 	if c == nil || len(c.messages) == 0 {
 		return map[string]string{}
@@ -191,14 +184,12 @@ func loadCatalogLocked(code string) *Catalog {
 	return c
 }
 
-// Supported returns a copy of the supported UI locales in display order.
 func Supported() []Locale {
 	out := make([]Locale, len(supportedLocales))
 	copy(out, supportedLocales)
 	return out
 }
 
-// IsSupported reports whether code is a canonical supported locale.
 func IsSupported(code string) bool {
 	for _, loc := range supportedLocales {
 		if loc.Code == code {
@@ -208,7 +199,6 @@ func IsSupported(code string) bool {
 	return false
 }
 
-// CatalogFor returns the immutable catalog for a canonical or normalized locale code.
 func CatalogFor(code string) *Catalog {
 	norm := Normalize(code)
 	if IsSupported(norm) {
@@ -217,8 +207,6 @@ func CatalogFor(code string) *Catalog {
 	return loadCatalog(DefaultLocale)
 }
 
-// Normalize maps a BCP-47 or POSIX locale string (e.g. "en_US.UTF-8", "zh-Hans-CN", "auto")
-// to a canonical supported locale code, "auto", or "" if unrecognized/empty.
 func Normalize(tag string) string {
 	s := strings.TrimSpace(tag)
 	if s == "" {
@@ -227,7 +215,7 @@ func Normalize(tag string) string {
 	if strings.EqualFold(s, Auto) || strings.EqualFold(s, "system") {
 		return Auto
 	}
-	// Strip encoding / modifier suffixes like ".UTF-8" or "@euro".
+
 	if i := strings.IndexAny(s, ".@"); i >= 0 {
 		s = s[:i]
 	}
@@ -241,7 +229,7 @@ func Normalize(tag string) string {
 			return loc.Code
 		}
 	}
-	// Primary language subtag matching.
+
 	primary := lower
 	if i := strings.IndexByte(primary, '-'); i >= 0 {
 		primary = primary[:i]
@@ -255,8 +243,6 @@ func Normalize(tag string) string {
 	return ""
 }
 
-// Resolve turns a requested preference ("", "auto", "zh-CN", "en-US", …) and a
-// detected system locale into a canonical supported locale code.
 func Resolve(requested, systemLocale string) string {
 	req := Normalize(requested)
 	switch req {
@@ -267,7 +253,7 @@ func Resolve(requested, systemLocale string) string {
 		if sys == "" {
 			return DefaultLocale
 		}
-		// Strip encoding/modifier to check POSIX C/POSIX sentinel.
+
 		base := sys
 		if i := strings.IndexAny(base, ".@"); i >= 0 {
 			base = base[:i]
@@ -278,7 +264,7 @@ func Resolve(requested, systemLocale string) string {
 		if norm := Normalize(sys); norm != "" && norm != Auto {
 			return norm
 		}
-		// Any recognized non-Chinese system locale (e.g. ja-JP, de-DE, fr-FR) falls back to English.
+
 		return EnUS
 	default:
 		if IsSupported(req) {
@@ -288,13 +274,10 @@ func Resolve(requested, systemLocale string) string {
 	}
 }
 
-// SetLocale resolves requested against the OS locale and activates it globally.
-// Returns the effective canonical locale code.
 func SetLocale(requested string) string {
 	return SetLocaleWithSystem(requested, DetectSystemLocale())
 }
 
-// SetLocaleWithSystem resolves requested against an explicit system locale and activates it.
 func SetLocaleWithSystem(requested, systemLocale string) string {
 	req := Normalize(requested)
 	if req == "" {
@@ -314,27 +297,22 @@ func SetLocaleWithSystem(requested, systemLocale string) string {
 	return eff
 }
 
-// Current returns the active effective locale code (e.g. "zh-CN" or "en-US").
 func Current() string {
 	return active.Load().effective
 }
 
-// Requested returns the active requested locale preference ("auto", "zh-CN", "en-US").
 func Requested() string {
 	return active.Load().requested
 }
 
-// T translates msg using the currently active locale.
 func T(msg string) string {
 	return active.Load().catalog.T(msg)
 }
 
-// Tf translates format using the currently active locale and applies fmt.Sprintf.
 func Tf(format string, args ...any) string {
 	return active.Load().catalog.Tf(format, args...)
 }
 
-// TCtx translates msg in the given context using the currently active locale.
 func TCtx(ctx, msg string) string {
 	return active.Load().catalog.TCtx(ctx, msg)
 }

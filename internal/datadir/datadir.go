@@ -175,14 +175,14 @@ func isRootFor(goos, dir string) bool {
 	}
 	if platform.Normalize(goos) == platform.Windows {
 		p := normalizeWinPath(dir)
-		// Drive root like "C:\" or "D:"
+
 		if len(p) == 3 && isASCIIAlpha(p[0]) && p[1] == ':' && p[2] == '\\' {
 			return true
 		}
 		if len(p) == 2 && isASCIIAlpha(p[0]) && p[1] == ':' {
 			return true
 		}
-		// UNC share root like "\\server\share"
+
 		if strings.HasPrefix(p, `\\`) {
 			rest := strings.Trim(strings.TrimPrefix(p, `\\`), `\`)
 			parts := strings.Split(rest, `\`)
@@ -257,8 +257,6 @@ func isASCIIAlpha(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
-// CheckWritable verifies that dir (or its nearest existing ancestor if dir does
-// not exist yet) allows creating files, without creating dir or leaving probes.
 func CheckWritable(dir string) error {
 	dir = filepath.Clean(strings.TrimSpace(dir))
 	if dir == "" || dir == "." {

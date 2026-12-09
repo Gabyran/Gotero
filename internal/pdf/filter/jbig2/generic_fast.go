@@ -73,9 +73,7 @@ func decodeGenericT0Nominal(mq *mqDecoder, cx []byte, b *bitmap, tpgdon bool, ch
 		for bi := 0; bi < fullBytes; bi++ {
 			w2 := rowWindow(r2, bi, stride)
 			w1 := rowWindow(r1, bi, stride)
-			// Exact 8-pixel all-zero run fast path: when all surrounding context bits
-			// are 0 and MPS of ctx 0 is 0, 8 consecutive MPS decodes without renorm
-			// are mathematically identical to subtracting 8*qe from A and C.
+
 			if w2 == 0 && w1 == 0 && cur&0x0f == 0 {
 				s := cx[0]
 				if s&1 == 0 {
@@ -169,9 +167,7 @@ func decodeGenericT1Nominal(mq *mqDecoder, cx []byte, b *bitmap, tpgdon bool, ch
 		for bi := 0; bi < fullBytes; bi++ {
 			w2 := rowWindow(r2, bi, stride)
 			w1 := rowWindow(r1, bi, stride)
-			// Exact 8-pixel all-zero run fast path: when all surrounding context bits
-			// are 0 and MPS of ctx 0 is 0, 8 consecutive MPS decodes without renorm
-			// are mathematically identical to subtracting 8*qe from A and C.
+
 			if w2 == 0 && w1 == 0 && cur&0x0f == 0 {
 				s := cx[0]
 				if s&1 == 0 {
@@ -265,9 +261,7 @@ func decodeGenericT2Nominal(mq *mqDecoder, cx []byte, b *bitmap, tpgdon bool, ch
 		for bi := 0; bi < fullBytes; bi++ {
 			w2 := rowWindow(r2, bi, stride)
 			w1 := rowWindow(r1, bi, stride)
-			// Exact 8-pixel all-zero run fast path: when all surrounding context bits
-			// are 0 and MPS of ctx 0 is 0, 8 consecutive MPS decodes without renorm
-			// are mathematically identical to subtracting 8*qe from A and C.
+
 			if w2 == 0 && w1 == 0 && cur&0x0f == 0 {
 				s := cx[0]
 				if s&1 == 0 {

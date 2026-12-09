@@ -89,7 +89,7 @@ func readLimitedCtx(ctx context.Context, r io.Reader, limit int, hint int) ([]by
 	if hint > limit {
 		hint = limit
 	}
-	// Allocate +1 byte over exact hint so we can detect EOF vs ErrLimit without growing.
+
 	initCap := hint
 	if initCap < limit {
 		initCap = min(limit+1, initCap+64)
@@ -116,7 +116,7 @@ func readLimitedCtx(ctx context.Context, r io.Reader, limit int, hint int) ([]by
 			copy(grown, out)
 			out = grown
 		}
-		// Cap each Read to copyChunk (1 MiB) so context cancellation stays responsive.
+
 		end := cap(out)
 		if end-len(out) > copyChunk {
 			end = len(out) + copyChunk

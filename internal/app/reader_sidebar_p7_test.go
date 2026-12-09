@@ -95,7 +95,6 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 		t.Fatal("empty selection")
 	}
 
-	// Assert all 7 popup actions + color row are visible.
 	for _, want := range []string{"高亮", "下划线", "评论", "复制", "翻译", "AI 问答", "更多操作", "颜色"} {
 		if _, ok := tt.Find(want); !ok {
 			t.Fatalf("popup missing %q: %v", want, tt.Texts())
@@ -107,7 +106,6 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 		}
 	}
 
-	// Clicking ⋯ reveals 加入生词本 and 添加至笔记.
 	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +116,6 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 	tt.CloseMenu()
 	settle(tt, 2)
 
-	// Clicking AI 问答 opens right pane AI Q&A tab with selected text carried in.
 	if err := tt.Click("AI 问答"); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +135,6 @@ func TestReaderPopupButtonsAndAskAI(t *testing.T) {
 		t.Fatalf("AI composer missing selected text chip %q: %v", short, tt.Texts())
 	}
 
-	// Clicking 评论 creates an annotation, switches sidebar to 批注, and focuses comment input.
 	r.notes.open = false
 	r.changed()
 	settle(tt, 2)
@@ -171,7 +167,6 @@ func TestReaderSidebarTabsCountFilterAndCardSelection(t *testing.T) {
 	r.annotSel = annotSelection{}
 	settle(tt, 6)
 
-	// Sidebar tabs show labels and annotation count.
 	for _, want := range []string{"目录", "缩略图", "批注", "3", "搜索批注", "筛选批注"} {
 		if !tt.HasText(want) {
 			if _, ok := tt.Find(want); !ok {
@@ -180,7 +175,6 @@ func TestReaderSidebarTabsCountFilterAndCardSelection(t *testing.T) {
 		}
 	}
 
-	// Filter criteria are collapsed until 筛选批注 is clicked.
 	if _, ok := tt.Find("筛选颜色 #ffd400"); ok {
 		t.Fatalf("filter bar expanded before clicking filter button")
 	}
@@ -196,7 +190,6 @@ func TestReaderSidebarTabsCountFilterAndCardSelection(t *testing.T) {
 	}
 	settle(tt, 2)
 
-	// Unselected cards hide operations and editing inputs.
 	for _, hidden := range []string{"加到笔记", "复制引用", "改颜色", "更多操作", "批注评论", "添加标签"} {
 		if _, ok := tt.Find(hidden); ok {
 			t.Fatalf("unselected card unexpectedly shows %q", hidden)
@@ -206,7 +199,6 @@ func TestReaderSidebarTabsCountFilterAndCardSelection(t *testing.T) {
 		t.Fatalf("unselected card missing text/comment: %v", tt.Texts())
 	}
 
-	// Clicking a card reveals its operations.
 	if err := tt.Click("批注 P7ANN001"); err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +209,6 @@ func TestReaderSidebarTabsCountFilterAndCardSelection(t *testing.T) {
 		}
 	}
 
-	// Delete is inside ⋯ and requires confirmation.
 	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +233,6 @@ func TestReaderSidebarTabsCountFilterAndCardSelection(t *testing.T) {
 		t.Fatalf("cancel deleted annotation, remaining=%d", len(r.annots))
 	}
 
-	// Confirm delete actually removes the annotation and updates the count.
 	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}

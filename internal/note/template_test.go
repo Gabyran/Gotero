@@ -131,7 +131,6 @@ func TestRenderBetterNotesMarkdownTemplateAndTimeoutSafety(t *testing.T) {
 		t.Fatalf("rendered markdown template note opened read-only:\n%s", out)
 	}
 
-	// Infinite loop inside JS expression must time out gracefully without hanging.
 	bad := Template{Name: "loop", Format: TemplateFormatHTML, Content: `<p>前${{ while(true){} }}$后</p>`}
 	start := time.Now()
 	got, err := RenderTemplate(bad, sampleTemplateCtx())
@@ -171,7 +170,6 @@ content: |-
 		t.Errorf("tpl[1] = %+v", tpls[1])
 	}
 
-	// Legacy []Template JSON (from migration) still merges built-ins.
 	raw, err := MarshalTemplates(tpls, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +179,6 @@ content: |-
 		t.Fatalf("loaded %d templates, want %d", len(loaded), 2+len(BuiltinTemplates()))
 	}
 
-	// Importing again with same content reports 0 changes.
 	_, changed := MergeImportedTemplates(loaded, tpls)
 	if changed != 0 {
 		t.Fatalf("re-importing identical templates reported %d changes", changed)

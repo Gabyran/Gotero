@@ -49,7 +49,6 @@ func logsDir(dir string) string {
 	return filepath.Join(dir, "logs")
 }
 
-// redactDiagnostics masks credentials, tokens, passwords, and secrets from diagnostic text.
 func redactDiagnostics(text string) string {
 	if text == "" {
 		return ""

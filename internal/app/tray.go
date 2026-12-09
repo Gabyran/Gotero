@@ -141,9 +141,6 @@ func (a *App) readyTray() {
 	}
 }
 
-// trayIcon renders the 36×36 (18pt @2x Retina) monochrome template menu bar
-// icon: a rounded dog-ear paper sheet with the Gotero geometric "Go" monogram
-// knocked out, 4× supersampled for crisp anti-aliasing.
 func trayIcon() []byte {
 	const (
 		size        = 36
@@ -179,11 +176,11 @@ func trayIcon() []byte {
 }
 
 func trayIconFilled(u, v float64) bool {
-	// Outer rounded paper body (x, y in [3.5, 32.5], r=5.0) with bottom-right dog-ear cut.
+
 	if traySDRoundRect(u, v, 18, 18, 14.5, 14.5, 5.0) > 0 || u+v > 55.5 {
 		return false
 	}
-	// Knockout 1: dog-ear fold crease (stroke-width 2.2).
+
 	dFold := math.Min(
 		trayDistSeg(u, v, 23.0, 32.5, 23.0, 25.4),
 		trayDistSeg(u, v, 25.4, 23.0, 32.5, 23.0),
@@ -194,11 +191,11 @@ func trayIconFilled(u, v float64) bool {
 	if dFold <= 1.1 {
 		return false
 	}
-	// Knockout 2: geometric "G" (center 12.4, 16.4, r=4.8, opening -40°..0°, stroke-width 2.6).
+
 	const (
 		gCX, gCY, gR = 12.4, 16.4, 4.8
-		gStartX      = 16.0770133 // gCX + gR*cos(-40°)
-		gStartY      = 13.3146204 // gCY + gR*sin(-40°)
+		gStartX      = 16.0770133
+		gStartY      = 13.3146204
 	)
 	ang := math.Atan2(v-gCY, u-gCX) * 180 / math.Pi
 	var dGArc float64
@@ -214,7 +211,7 @@ func trayIconFilled(u, v float64) bool {
 	if dG <= 1.3 {
 		return false
 	}
-	// Knockout 3: geometric lowercase "o" (center 23.6, 18.3, r=2.55, stroke-width 2.25).
+
 	if math.Abs(math.Hypot(u-23.6, v-18.3)-2.55) <= 1.125 {
 		return false
 	}

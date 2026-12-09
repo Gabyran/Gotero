@@ -27,7 +27,6 @@ var (
 	changelogDateRe    = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
 )
 
-// SetEmbeddedChangelog 供入口包（package main）注入嵌入的根目录 CHANGELOG.md。
 func SetEmbeddedChangelog(md string) {
 	embeddedChangelogMu.Lock()
 	embeddedChangelogMD = md
@@ -98,7 +97,6 @@ func (a *App) currentAppVersion() string {
 	return appVersion()
 }
 
-// parseChangelogSections 解析 Keep-a-Changelog 格式的 ## [x.y.z] - YYYY-MM-DD 小节列表。
 func parseChangelogSections(md string) []changelogRelease {
 	if strings.TrimSpace(md) == "" {
 		return nil
@@ -274,9 +272,6 @@ func isVersionUpgrade(prev, cur string) bool {
 	return ok && cmp > 0
 }
 
-// checkWhatsNewOnLaunch 在启动主窗口时检测是否刚从旧版本升级。
-// 仅在存在旧版本号记录且当前版本高于旧版本、且本地嵌入的 CHANGELOG.md 含本版内容时弹出一次。
-// 全新安装仅静默记录当前版本号，不弹出开屏。
 func (a *App) checkWhatsNewOnLaunch() bool {
 	if a == nil || a.st == nil {
 		return false
@@ -311,7 +306,6 @@ func (a *App) checkWhatsNewOnLaunch() bool {
 	return true
 }
 
-// openWhatsNewManual 供「帮助 → 更新日志」与「关于 gotero」窗口手动复看本版更新日志。
 func (a *App) openWhatsNewManual() {
 	if a == nil {
 		return
@@ -343,7 +337,6 @@ func (a *App) openWhatsNewManual() {
 	a.syncUI(a.syncWhatsNewSignals)
 }
 
-// whatsNewModal 渲染更新完成后的开屏 Changelog 弹层（方案 A：底部社区条，严格原生 mygo 控件）。
 func (a *App) whatsNewModal() {
 	c := ui.Current()
 	size := c.Size()
@@ -384,7 +377,7 @@ func (a *App) whatsNewModal() {
 		panel.Style(updateModalLook, s.Width(modalW), s.MaxHeight(modalH)).Label(title)
 
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			// 1. Header：官方 Gotero 图标 + 宋体标题 + 「已更新」徽章 + 版本跃迁行 + 关闭按钮
+
 			ui.Row().Style(s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12), s.Align(s.Start),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("gotero")
@@ -424,7 +417,6 @@ func (a *App) whatsNewModal() {
 				})
 			})
 
-			// 2. Body：结构化更新日志 + 底部社区支持条（Star / 提 Issue）
 			ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 14, 20), s.Gap(11)).Children(func() {
 				renderUpdateChangelog(ws.notes.Get, notesMaxH)
 
@@ -443,7 +435,6 @@ func (a *App) whatsNewModal() {
 				})
 			})
 
-			// 3. Footer：左侧完整更新日志外链，右侧开始使用
 			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20, 14, 20), s.Gap(8), s.Align(s.Center),
 				s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.ButtonBase().Key("whats-new-releases").

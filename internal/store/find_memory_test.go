@@ -14,7 +14,7 @@ func TestSearchCorpusLazyAndReleasable(t *testing.T) {
 	defer st.Close()
 
 	var stmts []Stmt
-	// Use sparse IDs to verify batch range scanning handles gaps cleanly.
+
 	ids := []int64{1, 2, 3, 50000, 50001}
 	for _, id := range ids {
 		stmts = append(stmts,
@@ -28,7 +28,6 @@ func TestSearchCorpusLazyAndReleasable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// WarmFind should NOT eagerly allocate the in-memory search corpus.
 	st.WarmFind()
 	st.fnd.mu.Lock()
 	hasCorpus := st.fnd.c != nil
@@ -37,7 +36,6 @@ func TestSearchCorpusLazyAndReleasable(t *testing.T) {
 		t.Fatal("WarmFind eagerly built in-memory corpus; want lazy on-demand build")
 	}
 
-	// Find builds the corpus on demand and matches across sparse IDs.
 	res, err := st.Find([]Condition{{Condition: "quicksearch-fields", Operator: "contains", Value: "Memory Study 50001"}}, FindOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +44,6 @@ func TestSearchCorpusLazyAndReleasable(t *testing.T) {
 		t.Fatalf("unexpected Find match: %+v", res.Match)
 	}
 
-	// ReleaseSearchCache frees the in-memory corpus cleanly.
 	st.ReleaseSearchCache()
 	st.fnd.mu.Lock()
 	hasCorpus = st.fnd.c != nil

@@ -1,5 +1,3 @@
-// 纯 Node.js (zlib) PNG 解码、双线性缩放与编码工具（零外部依赖）
-
 import zlib from "node:zlib";
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -153,8 +151,8 @@ export function encodePngRgba({ width, height, data }) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -163,7 +161,7 @@ export function encodePngRgba({ width, height, data }) {
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     const rowOut = y * (stride + 1);
-    raw[rowOut] = 0; // filter None
+    raw[rowOut] = 0;
     data.copy(raw, rowOut + 1, y * stride, (y + 1) * stride);
   }
   const compressed = zlib.deflateSync(raw, { level: 9 });

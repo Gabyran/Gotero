@@ -1,9 +1,3 @@
-// 目标分类（文库 -> 多级子分类）层级树整理与展示格式化
-
-/**
- * 将后端返回的 targets 整理为带层级、祖先延续标记、子节点标记与完整路径的有序扁平节点列表。
- * 同时兼容带 parentId/parentKey 的新版接口，以及仅提供 level 的旧版接口。
- */
 export function buildTargetEntries(targets, defaultLibraryName = "我的文库") {
   const rawList =
     Array.isArray(targets) && targets.length > 0
@@ -75,9 +69,6 @@ export function buildTargetEntries(targets, defaultLibraryName = "我的文库")
   return entries;
 }
 
-/**
- * 按关键词过滤层级条目，并保留匹配节点的完整祖先链以便看清归属关系。
- */
 export function filterTargetEntries(entries, query) {
   const q = String(query || "").trim().toLowerCase();
   if (!q) return entries;
@@ -192,7 +183,6 @@ function wouldCreateCycle(parent, candidateChild) {
 
 function buildForestFromLevels(rawList, defaultLibraryName) {
   const roots = [];
-  // stack[d] holds the most recently seen node at normalized depth d.
   const stack = [];
 
   for (let i = 0; i < rawList.length; i++) {
@@ -224,9 +214,6 @@ function buildForestFromLevels(rawList, defaultLibraryName) {
   return roots;
 }
 
-/**
- * 为纯文本下拉选项生成树形前缀。
- */
 export function formatTargetOptionLabel(entry) {
   const level = Math.max(0, Number(entry?.level || 0));
   const name = entry?.name || "";

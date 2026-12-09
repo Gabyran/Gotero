@@ -60,14 +60,12 @@ func TestSingleInstanceUnixDirFixedIsolation(t *testing.T) {
 		t.Fatal("primary instance failed to acquire lock")
 	}
 
-	// dirFixed isolates lock into a2.dir instead of contending on GOTERO_CONFIG/gotero.lock.
 	a2 := &App{dir: t.TempDir(), dirFixed: true}
 	t.Cleanup(a2.releaseSingleInstance)
 	if !a2.acquireSingleInstance() {
 		t.Fatal("dirFixed instance with distinct dir should not collide with primary lock")
 	}
 
-	// dirFixed with empty dir skips locking cleanly.
 	a3 := &App{dirFixed: true}
 	t.Cleanup(a3.releaseSingleInstance)
 	if !a3.acquireSingleInstance() {

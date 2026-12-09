@@ -1092,9 +1092,7 @@ func (r *nativeReader) keepPaneKeys(keep map[nreader.TileKey]bool) {
 func (r *nativeReader) evict() {
 	keep := r.keepKeys()
 	if keep != nil {
-		// Active scales across open panes so stale zoom/theme/rotation bitmaps
-		// are dropped immediately while recently-scrolled pages at the current
-		// view settings remain warm in the bounded LRU below.
+
 		wantScale := r.zoom * r.ratio
 		for k, e := range r.bmps {
 			if keep[k] {
@@ -1111,7 +1109,7 @@ func (r *nativeReader) evict() {
 				r.dropBitmap(k)
 				continue
 			}
-			// Once off-screen and uploaded to GPU, release CPU pixels back to the pool.
+
 			if e.released && e.img != nil {
 				r.retireImage(e.img)
 				e.img = nil
@@ -1745,8 +1743,7 @@ func (r *nativeReader) selectMarkup(a nreader.Annotation) {
 }
 
 func markupAt(annots []nreader.Annotation, page int, pt nreader.Point, underlinePad float32) (nreader.Annotation, bool) {
-	// Pass 1: exact hit inside the merged line bounding box (works for both
-	// highlight and underline, including inter-word spaces).
+
 	for i := len(annots) - 1; i >= 0; i-- {
 		a := annots[i]
 		if a.Page != page || (a.Type != nreader.TypeHighlight && a.Type != nreader.TypeUnderline) || len(a.Rects) == 0 {
@@ -1758,8 +1755,7 @@ func markupAt(annots []nreader.Annotation, page int, pt nreader.Point, underline
 			}
 		}
 	}
-	// Pass 2: comfortable click padding around underline strokes when the click
-	// landed just outside the text bounding box.
+
 	if underlinePad <= 0 {
 		return nreader.Annotation{}, false
 	}

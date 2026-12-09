@@ -110,7 +110,7 @@ func (s *edge) Translate(ctx context.Context, req Request) (Result, error) {
 	if err == nil {
 		return res, nil
 	}
-	// Refresh Bing web session once on auth/empty failure (expired token or cookie reset).
+
 	if ctx.Err() == nil {
 		return s.translateBingWeb(ctx, req, true)
 	}
@@ -133,7 +133,7 @@ func (s *edge) translateBingWeb(ctx context.Context, req Request, forceRefresh b
 	seq := s.webSeq.Add(1)
 	targetURL := fmt.Sprintf("https://%s/ttranslatev3?isVertical=1&IG=%s&IID=%s.%d",
 		sess.host, url.QueryEscape(sess.ig), url.QueryEscape(sess.iid), seq)
-	// Preserve http:// scheme for local httptest.Server unit tests.
+
 	if strings.HasPrefix(sess.referer, "http://") {
 		targetURL = fmt.Sprintf("http://%s/ttranslatev3?isVertical=1&IG=%s&IID=%s.%d",
 			sess.host, url.QueryEscape(sess.ig), url.QueryEscape(sess.iid), seq)

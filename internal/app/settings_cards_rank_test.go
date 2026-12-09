@@ -82,7 +82,6 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 		}
 	}
 
-	// OpenAlex switch must be visible on the first 760x560 screen and be a RoleSwitch.
 	swInfo, ok := tt.AccessByRole(ui.RoleSwitch, "OpenAlex")
 	if !ok {
 		t.Fatalf("expected RoleSwitch for OpenAlex")
@@ -99,7 +98,6 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 		}
 	}
 
-	// Click OpenAlex label to toggle switch and persist pref.
 	if !a.jrankFreeOn() {
 		t.Fatal("OpenAlex should default to on")
 	}
@@ -121,11 +119,9 @@ func TestSettingsCardsRankLayoutAndSwitches(t *testing.T) {
 		t.Fatal("OpenAlex label click did not turn switch back on")
 	}
 
-	// Scroll down inside the 760x560 window to test lower switches ("自动").
 	tt.Scroll(ui.Point{X: 460, Y: 300}, 0, 500)
 	tt.Frame()
 
-	// Click auto-write Extra label to toggle switch and persist pref.
 	if a.jrankExtraOn() {
 		t.Fatal("writeExtra should default to false")
 	}
@@ -143,7 +139,6 @@ func TestSettingsCardsRankKeyEditor(t *testing.T) {
 	tt := newV1Tester(t, a.settingsView, 760, 560)
 	tt.Frame()
 
-	// Secret key must never be printed in visible text.
 	joined := strings.Join(tt.Texts(), "\n")
 	if strings.Contains(joined, "es_secret_test_token") {
 		t.Fatalf("secret key leaked in rendered text: %s", joined)

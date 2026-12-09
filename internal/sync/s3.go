@@ -20,28 +20,26 @@ import (
 	"time"
 )
 
-// S3ProviderID identifies a built-in S3-compatible provider preset.
 type S3ProviderID string
 
 const (
-	S3ProviderR2      S3ProviderID = "r2"
-	S3ProviderAWS     S3ProviderID = "aws"
-	S3ProviderB2      S3ProviderID = "b2"
-	S3ProviderCOS     S3ProviderID = "cos"
-	S3ProviderMinIO   S3ProviderID = "minio"
-	S3ProviderCustom  S3ProviderID = "custom"
+	S3ProviderR2     S3ProviderID = "r2"
+	S3ProviderAWS    S3ProviderID = "aws"
+	S3ProviderB2     S3ProviderID = "b2"
+	S3ProviderCOS    S3ProviderID = "cos"
+	S3ProviderMinIO  S3ProviderID = "minio"
+	S3ProviderCustom S3ProviderID = "custom"
 )
 
 var (
-	ErrS3EmptyBucket       = errors.New("sync: s3 bucket is empty")
-	ErrS3InvalidBucket     = errors.New("sync: invalid s3 bucket name")
-	ErrS3InvalidEndpoint   = errors.New("sync: invalid s3 endpoint")
-	ErrS3PlaceholderValue  = errors.New("sync: s3 config contains unreplaced placeholder")
-	ErrS3MissingAccessKey  = errors.New("sync: s3 access key id is empty")
-	ErrS3MissingSecretKey  = errors.New("sync: s3 secret access key is empty")
+	ErrS3EmptyBucket      = errors.New("sync: s3 bucket is empty")
+	ErrS3InvalidBucket    = errors.New("sync: invalid s3 bucket name")
+	ErrS3InvalidEndpoint  = errors.New("sync: invalid s3 endpoint")
+	ErrS3PlaceholderValue = errors.New("sync: s3 config contains unreplaced placeholder")
+	ErrS3MissingAccessKey = errors.New("sync: s3 access key id is empty")
+	ErrS3MissingSecretKey = errors.New("sync: s3 secret access key is empty")
 )
 
-// S3Provider describes an S3-compatible provider preset and its UI guidance.
 type S3Provider struct {
 	ID                  S3ProviderID
 	Name                string
@@ -114,14 +112,12 @@ var s3Providers = []S3Provider{
 	},
 }
 
-// S3Providers returns all built-in S3-compatible provider presets in display order.
 func S3Providers() []S3Provider {
 	out := make([]S3Provider, len(s3Providers))
 	copy(out, s3Providers)
 	return out
 }
 
-// S3ProviderByID looks up an S3 provider preset by ID.
 func S3ProviderByID(id S3ProviderID) (S3Provider, bool) {
 	for _, p := range s3Providers {
 		if p.ID == id {
@@ -131,7 +127,6 @@ func S3ProviderByID(id S3ProviderID) (S3Provider, bool) {
 	return S3Provider{}, false
 }
 
-// DetectS3Provider infers an S3 provider preset from an endpoint URL.
 func DetectS3Provider(endpoint string) S3Provider {
 	custom, _ := S3ProviderByID(S3ProviderCustom)
 	ep := strings.TrimSpace(endpoint)
@@ -166,7 +161,6 @@ func DetectS3Provider(endpoint string) S3Provider {
 	return custom
 }
 
-// DefaultS3Region infers a sensible default region from the endpoint URL.
 func DefaultS3Region(endpoint string) string {
 	ep := strings.TrimSpace(endpoint)
 	if ep == "" {
@@ -180,21 +174,21 @@ func DefaultS3Region(endpoint string) string {
 	if strings.HasSuffix(host, ".r2.cloudflarestorage.com") {
 		return "auto"
 	}
-	// s3.<region>.backblazeb2.com / s3.<region>.amazonaws.com / s3.<region>.wasabisys.com
+
 	if strings.HasPrefix(host, "s3.") {
 		parts := strings.Split(host, ".")
 		if len(parts) >= 4 && parts[1] != "" && parts[1] != "dualstack" {
 			return parts[1]
 		}
 	}
-	// cos.<region>.myqcloud.com
+
 	if strings.HasPrefix(host, "cos.") && strings.HasSuffix(host, ".myqcloud.com") {
 		parts := strings.Split(host, ".")
 		if len(parts) >= 4 && parts[1] != "" {
 			return parts[1]
 		}
 	}
-	// <region>.digitaloceanspaces.com
+
 	if strings.HasSuffix(host, ".digitaloceanspaces.com") {
 		parts := strings.Split(host, ".")
 		if len(parts) >= 3 && parts[0] != "" {
@@ -204,7 +198,6 @@ func DefaultS3Region(endpoint string) string {
 	return "us-east-1"
 }
 
-// S3Config holds validated S3 connection settings.
 type S3Config struct {
 	Endpoint        string
 	Bucket          string
@@ -219,8 +212,6 @@ var s3PlaceholderTokens = []string{
 	"<account-id>", "<account>", "<region>", "<bucket>",
 }
 
-// NormalizeS3Config validates and normalizes user-supplied S3 settings.
-// Bucket may also be given in s3://bucket/prefix URI form.
 func NormalizeS3Config(cfg S3Config) (S3Config, error) {
 	out := cfg
 	out.Endpoint = strings.TrimRight(strings.TrimSpace(out.Endpoint), "/")
@@ -238,7 +229,6 @@ func NormalizeS3Config(cfg S3Config) (S3Config, error) {
 		}
 	}
 
-	// Allow s3://bucket[/prefix] pasted into Bucket.
 	if strings.HasPrefix(strings.ToLower(out.Bucket), "s3://") {
 		rest := strings.TrimPrefix(out.Bucket[5:], "/")
 		parts := strings.SplitN(rest, "/", 2)
@@ -279,8 +269,6 @@ func NormalizeS3Config(cfg S3Config) (S3Config, error) {
 	return out, nil
 }
 
-// CanonicalKey returns a stable identifier for first-sync tracking (equivalent
-// to the normalized URL for WebDAV).
 func (c S3Config) CanonicalKey() string {
 	host := "aws"
 	if ep := strings.TrimSpace(c.Endpoint); ep != "" {
@@ -295,7 +283,6 @@ func (c S3Config) CanonicalKey() string {
 	return base + "/"
 }
 
-// S3Error represents an XML error response returned by an S3-compatible server.
 type S3Error struct {
 	Status  int
 	Method  string
@@ -344,8 +331,6 @@ func parseS3Error(status int, method, reqURL string, body []byte) error {
 	return e
 }
 
-// S3Client implements RemoteStorage over any S3-compatible object store using
-// pure-Go AWS Signature Version 4.
 type S3Client struct {
 	Endpoint        string
 	Bucket          string
@@ -364,10 +349,8 @@ type S3Client struct {
 	Now             func() time.Time
 }
 
-// Compile-time check that *S3Client satisfies RemoteStorage.
 var _ RemoteStorage = (*S3Client)(nil)
 
-// NewS3Client constructs an S3Client from a validated S3Config.
 func NewS3Client(cfg S3Config) *S3Client {
 	region := strings.TrimSpace(cfg.Region)
 	if region == "" {
@@ -530,7 +513,6 @@ func (s *S3Client) buildURL(key string, query url.Values) (*url.URL, error) {
 	return u, nil
 }
 
-// Sub returns a shallow copy of S3Client scoped to subPath under Prefix.
 func (s *S3Client) Sub(subPath string) RemoteStorage {
 	cp := *s
 	cleanSub := strings.Trim(strings.TrimSpace(subPath), "/")
@@ -604,7 +586,6 @@ func (s *S3Client) doSigned(ctx context.Context, method, key string, query url.V
 	return nil, errors.New("sync: s3 retry loop exhausted")
 }
 
-// EnsureRoot verifies bucket access and credentials via ListObjectsV2 (max-keys=1).
 func (s *S3Client) EnsureRoot(ctx context.Context) error {
 	q := url.Values{}
 	q.Set("list-type", "2")
@@ -627,7 +608,6 @@ func (s *S3Client) EnsureRoot(ctx context.Context) error {
 	return nil
 }
 
-// EnsureDir is a no-op on S3 because object keys are flat.
 func (s *S3Client) EnsureDir(ctx context.Context, relPath string) error {
 	return nil
 }
@@ -699,10 +679,10 @@ func (s *S3Client) Delete(ctx context.Context, name string) error {
 }
 
 type s3ListBucketResult struct {
-	IsTruncated           bool               `xml:"IsTruncated"`
-	NextContinuationToken string             `xml:"NextContinuationToken"`
-	Contents              []s3Object         `xml:"Contents"`
-	CommonPrefixes        []s3CommonPrefix   `xml:"CommonPrefixes"`
+	IsTruncated           bool             `xml:"IsTruncated"`
+	NextContinuationToken string           `xml:"NextContinuationToken"`
+	Contents              []s3Object       `xml:"Contents"`
+	CommonPrefixes        []s3CommonPrefix `xml:"CommonPrefixes"`
 }
 
 type s3Object struct {
@@ -716,7 +696,6 @@ type s3CommonPrefix struct {
 	Prefix string `xml:"Prefix"`
 }
 
-// List enumerates objects under relPath via S3 ListObjectsV2 with full pagination.
 func (s *S3Client) List(ctx context.Context, relPath string, recursive bool) ([]DAVResource, error) {
 	cleanPrefix := strings.Trim(strings.TrimSpace(s.Prefix), "/")
 	cleanRel := strings.Trim(strings.TrimSpace(relPath), "/")
@@ -838,8 +817,6 @@ func (s *S3Client) Properties(ctx context.Context, key string) (int64, string, b
 	mtime, _ := strconv.ParseInt(strings.TrimSpace(props.MTime), 10, 64)
 	return mtime, strings.TrimSpace(props.Hash), true, nil
 }
-
-// --- AWS Signature Version 4 helpers ----------------------------------------
 
 func sha256HexBytes(b []byte) string {
 	sum := sha256.Sum256(b)

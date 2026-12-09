@@ -238,7 +238,7 @@ func TestActionsExecAndOnChange(t *testing.T) {
 }
 
 func TestZombieDescriptorAndDataDirMismatch(t *testing.T) {
-	// 1. Zombie control.json pointing to a closed TCP port and non-existent PID.
+
 	zombieDir := shortTempDir(t)
 	zombieJSON := `{"pid":99999991,"token":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","transport":"tcp","addr":"127.0.0.1:1","dataDir":` + mustJSONQuote(t, zombieDir) + `,"version":"0.1.0"}`
 	if err := os.WriteFile(filepath.Join(zombieDir, "control.json"), []byte(zombieJSON), 0o600); err != nil {
@@ -251,8 +251,6 @@ func TestZombieDescriptorAndDataDirMismatch(t *testing.T) {
 		t.Fatalf("expected zombie control.json to be cleaned up, stat err=%v", err)
 	}
 
-	// 2. Copied control.json pointing to a live server for a DIFFERENT dataDir must be rejected
-	// without harming the other live server.
 	dirA := shortTempDir(t)
 	dirB := shortTempDir(t)
 	srvA, err := Start(Config{
@@ -275,13 +273,11 @@ func TestZombieDescriptorAndDataDirMismatch(t *testing.T) {
 	if cliB, ok := Discover(context.Background(), dirB); ok || cliB != nil {
 		t.Fatalf("Discover(dirB) must reject control.json belonging to dirA")
 	}
-	// dirA's live server must remain completely intact!
+
 	if cliA, ok := Discover(context.Background(), dirA); !ok || cliA == nil {
 		t.Fatalf("dirA live server should remain healthy")
 	}
 
-	// 3. Unresponsive endpoint with live PID times out quickly (<=500ms budget) and returns false
-	// without deleting control.json.
 	hungDir := shortTempDir(t)
 	hungLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -390,7 +386,6 @@ func TestUnauthorizedAndMalformedRequests(t *testing.T) {
 		}
 	}
 
-	// Trailing garbage in /v1/exec request body must be rejected as 400 invalid_input.
 	req, err := http.NewRequest(http.MethodPost, baseURL+"/v1/exec", bytes.NewBufferString(`{"action":"demo.noop"}{"extra":true}`))
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
@@ -597,7 +592,7 @@ func TestErrorMappingAndSentinelRoundTrip(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		// 1. Verify HTTP wire status and code.
+
 		bodyBytes, _ := json.Marshal(map[string]any{
 			"action": tc.action,
 			"args":   json.RawMessage(tc.args),
@@ -625,7 +620,6 @@ func TestErrorMappingAndSentinelRoundTrip(t *testing.T) {
 			t.Fatalf("%s wire = (status=%d, body=%+v), want (status=%d, code=%q)", tc.name, resp.StatusCode, wireErr, tc.wantStatus, tc.wantCode)
 		}
 
-		// 2. Verify Client.Exec sentinel error restoration.
 		_, execErr := cli.Exec(context.Background(), tc.action, json.RawMessage(tc.args), 0)
 		if execErr == nil {
 			t.Fatalf("%s: expected Client.Exec error, got nil", tc.name)
@@ -777,7 +771,6 @@ func TestConcurrentExecAndDataDirIsolation(t *testing.T) {
 		t.Fatalf("seen counts = (%d, %d), want (%d, %d)", lenA, lenB, workers, workers)
 	}
 
-	// Closing instA must not affect instB.
 	if err := instA.srv.Close(); err != nil {
 		t.Fatalf("Close instA: %v", err)
 	}
@@ -794,7 +787,7 @@ func TestStaleSocketRecoveryAndCloseOwnership(t *testing.T) {
 	dataDir := shortTempDir(t)
 
 	if runtime.GOOS != "windows" {
-		// Create a dead leftover Unix socket file simulating a SIGKILL crash.
+
 		sockPath := filepath.Join(dataDir, "control.sock")
 		uln, err := net.Listen("unix", sockPath)
 		if err != nil {
@@ -828,7 +821,6 @@ func TestStaleSocketRecoveryAndCloseOwnership(t *testing.T) {
 		t.Fatal("Discover failed after recovering from stale socket")
 	}
 
-	// Overwrite control.json with a different token; srv.Close() must NOT remove someone else's descriptor.
 	otherJSON := `{"pid":12345,"token":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","transport":"tcp","addr":"127.0.0.1:9","dataDir":` + mustJSONQuote(t, dataDir) + `,"version":"0.5.0"}`
 	if err := os.WriteFile(srv.DescriptorPath(), []byte(otherJSON), 0o600); err != nil {
 		t.Fatalf("overwrite control.json: %v", err)

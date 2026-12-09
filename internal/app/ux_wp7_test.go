@@ -164,7 +164,6 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		t.Fatal("focus chip should be hidden before focusing")
 	}
 
-	// Click inside Left Column (PDF y=644..628 maps to top-down y≈148..164).
 	tt.ClickAt(wp7PageToWindow(r, 0, 120, 155))
 	settle(tt, 4)
 
@@ -188,7 +187,6 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		t.Fatalf("focused column center X = %.1f, want ~%.1f", colScreenCenterX, r.viewW/2)
 	}
 
-	// Arrow Right switches to Right Column.
 	tt.Key(0, ui.KeyRight)
 	settle(tt, 4)
 	if !r.colFocus.active || r.colFocus.colIdx != 1 {
@@ -204,14 +202,12 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		t.Fatalf("focused right column center X = %.1f, want ~%.1f", colRScreenCenterX, r.viewW/2)
 	}
 
-	// Arrow Left switches back to Left Column.
 	tt.Key(0, ui.KeyLeft)
 	settle(tt, 4)
 	if !r.colFocus.active || r.colFocus.colIdx != 0 {
 		t.Fatalf("KeyLeft did not switch back to col 0: %+v", r.colFocus)
 	}
 
-	// Drag-selecting text while focused works seamlessly without exiting focus.
 	p0 := wp7PageToWindow(r, 0, 62, 134)
 	p1 := wp7PageToWindow(r, 0, 210, 166)
 	tt.Press(p0, 0)
@@ -227,7 +223,6 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		t.Fatalf("drag selection unexpectedly exited column focus: %+v", r.colFocus)
 	}
 
-	// Plain click inside same focused column clears selection without exiting focus.
 	tt.ClickAt(wp7PageToWindow(r, 0, 110, 155))
 	settle(tt, 3)
 	if !r.sel.Empty() {
@@ -237,7 +232,6 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		t.Fatalf("click inside same column exited focus: %+v", r.colFocus)
 	}
 
-	// Click visible outer left page margin exits focus and restores zoom/fit.
 	tt.ClickAt(wp7PageToWindow(r, 0, 40, 155))
 	settle(tt, 4)
 	if r.colFocus.active {
@@ -250,7 +244,6 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		t.Fatal("focus chip should hide after exiting focus")
 	}
 
-	// Re-focus Right Column, then exit with Esc.
 	tt.ClickAt(wp7PageToWindow(r, 0, 380, 155))
 	settle(tt, 4)
 	if !r.colFocus.active || r.colFocus.colIdx != 1 {
@@ -265,7 +258,6 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		t.Fatalf("Esc did not restore zoom/fit: got (%v,%v,%q) want (%v,%v,%q)", r.zoom, r.fit, r.fitMode, origZoom, origFit, origFitMode)
 	}
 
-	// Re-focus Left Column, then exit via toolbar chip click.
 	tt.ClickAt(wp7PageToWindow(r, 0, 120, 155))
 	settle(tt, 4)
 	if !r.colFocus.active || r.colFocus.colIdx != 0 {

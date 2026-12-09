@@ -220,7 +220,7 @@ func (s *prefCaptureTokenStore) SaveToken(_ context.Context, client connector.Pa
 	defer s.mu.Unlock()
 	list, err := s.loadLocked()
 	if err != nil {
-		// Recover cleanly if stored pref was malformed.
+
 		list = nil
 	}
 	entry := persistedCaptureClient{

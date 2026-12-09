@@ -58,9 +58,6 @@ func parallelRows(totalRows int, minWork int, totalWork int, fn func(y0, y1 int)
 	wg.Wait()
 }
 
-// build1BitImage directly unpacks and/or downsamples a 1-bit monochrome/mask
-// image from packed bits into an 8-bit grayscale pimage without per-pixel
-// bit unpacking or LUT conversion.
 func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 	f := 1 << k
 	ow, oh := (w+f-1)/f, (h+f-1)/f
@@ -70,7 +67,6 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 		return out
 	}
 
-	// k == 0: 1:1 unpack via 256-entry 8-byte LUT
 	if k == 0 {
 		var lut [256][8]uint8
 		for b := 0; b < 256; b++ {
@@ -103,7 +99,6 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 		return out
 	}
 
-	// Trailing-bit mask for the final byte of each source row so padding bits are ignored.
 	tailMask := byte(0xff)
 	if rem := w & 7; rem != 0 {
 		tailMask = byte(0xff << uint(8-rem))
@@ -116,12 +111,12 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 	}
 
 	switch k {
-	case 1: // 2x2 blocks -> 4 output pixels per input byte
+	case 1:
 		var lut4 [5]uint8
 		for c := 0; c <= 4; c++ {
 			lut4[c] = mapCount(c, 4)
 		}
-		fullBytes := w >> 3 // each full byte yields 4 complete 2-pixel blocks
+		fullBytes := w >> 3
 		parallelRows(oh, 256*256, w*h, func(oy0, oy1 int) {
 			for oy := oy0; oy < oy1; oy++ {
 				sy0 := oy << 1
@@ -170,12 +165,12 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 		})
 		return out
 
-	case 2: // 4x4 blocks -> 2 output pixels per input byte
+	case 2:
 		var lut16 [17]uint8
 		for c := 0; c <= 16; c++ {
 			lut16[c] = mapCount(c, 16)
 		}
-		fullBytes := w >> 3 // each full byte yields 2 complete 4-pixel blocks
+		fullBytes := w >> 3
 		parallelRows(oh, 256*256, w*h, func(oy0, oy1 int) {
 			for oy := oy0; oy < oy1; oy++ {
 				sy0 := oy << 2
@@ -198,7 +193,7 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 						cx := min(4, w-sx)
 						bi := sx >> 3
 						sh := uint(4 - (sx & 7))
-						mask := byte(0x0f << uint(4-cx)) & 0x0f
+						mask := byte(0x0f<<uint(4-cx)) & 0x0f
 						ones := int(popcount8[(r0[bi]>>sh)&mask]) +
 							int(popcount8[(r1[bi]>>sh)&mask]) +
 							int(popcount8[(r2[bi]>>sh)&mask]) +
@@ -211,7 +206,7 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 						cx := min(4, w-sx)
 						bi := sx >> 3
 						sh := uint(4 - (sx & 7))
-						mask := byte(0x0f << uint(4-cx)) & 0x0f
+						mask := byte(0x0f<<uint(4-cx)) & 0x0f
 						ones := 0
 						for sy := sy0; sy < sy1; sy++ {
 							ones += int(popcount8[(data[sy*stride+bi]>>sh)&mask])
@@ -223,7 +218,7 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 		})
 		return out
 
-	case 3: // 8x8 blocks -> 1 output pixel per input byte
+	case 3:
 		var lut64 [65]uint8
 		for c := 0; c <= 64; c++ {
 			lut64[c] = mapCount(c, 64)
@@ -277,7 +272,7 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 		})
 		return out
 
-	default: // k >= 4: each block is bpb = 1<<(k-3) bytes wide
+	default:
 		bpb := 1 << (k - 3)
 		parallelRows(oh, 256*256, w*h, func(oy0, oy1 int) {
 			for oy := oy0; oy < oy1; oy++ {
@@ -293,7 +288,7 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 					for sy := sy0; sy < sy1; sy++ {
 						row := data[sy*stride:]
 						bi := bStart
-						// Fast 8-byte popcount chunks when away from last partial byte
+
 						lim := bEnd
 						if lim == stride && tailMask != 0xff {
 							lim--
@@ -316,7 +311,6 @@ func build1BitImage(data []byte, w, h, k int, v0, v1 uint8) *pimage {
 	}
 }
 
-// downsamplePImage fast-downsamples an 8-bit pimage (n=1 or n=3) by 2^k.
 func downsamplePImage(src *pimage, k int) *pimage {
 	if k <= 0 || src == nil {
 		return src
@@ -330,7 +324,6 @@ func downsamplePImage(src *pimage, k int) *pimage {
 	return build8BitDownsample(src.pix, src.w, src.h, src.n, k)
 }
 
-// build8BitDownsample downsamples packed 8-bit n-channel pixels (n=1 or n=3) by 2^k.
 func build8BitDownsample(data []byte, w, h, n, k int) *pimage {
 	f := 1 << k
 	ow, oh := (w+f-1)/f, (h+f-1)/f
@@ -413,7 +406,6 @@ func build8BitDownsample(data []byte, w, h, n, k int) *pimage {
 		return out
 	}
 
-	// General k >= 1 for n == 1 or n == 3
 	parallelRows(oh, 256*256, w*h, func(oy0, oy1 int) {
 		for oy := oy0; oy < oy1; oy++ {
 			sy0 := oy << k
@@ -461,9 +453,6 @@ func build8BitDownsample(data []byte, w, h, n, k int) *pimage {
 	return out
 }
 
-// tryBlitAlignedOpaque directly resamples and writes an axis-aligned opaque
-// image into the canvas destination RGBA image, bypassing raster coverage mask
-// allocation, span copying, and float64 per-pixel sampling.
 func (c *Canvas) tryBlitAlignedOpaque(rect image.Rectangle, d *Draw, img *pimage, inv geom.Matrix, smooth bool) bool {
 	if img == nil || (img.n != 1 && img.n != 3) {
 		return false
@@ -504,14 +493,13 @@ func (c *Canvas) tryBlitAlignedOpaque(rect image.Rectangle, d *Draw, img *pimage
 		blit(r)
 		return true
 	}
-	// Fractional rectangular CropBox/clip masks have a guaranteed-opaque interior
-	// covering ~99.8% of pixels and 1px partial-coverage edges.
+
 	inner := r.Intersect(d.Clip.OpaqueRect)
 	if inner.Empty() {
 		return false
 	}
 	blit(inner)
-	// Composite the thin edge strips (top, bottom, left, right) outside inner via FillRect.
+
 	if inner != r {
 		edgeDraw := *d
 		edgeDraw.Paint = &imagePaint{img: newSampler(img, inv, smooth)}
@@ -528,11 +516,10 @@ func (c *Canvas) tryBlitAlignedOpaque(rect image.Rectangle, d *Draw, img *pimage
 			c.FillRect(image.Rect(inner.Max.X, inner.Min.Y, r.Max.X, inner.Max.Y), &edgeDraw)
 		}
 	}
-	// 90° or 270° rotated: m[0] == 0 && m[3] == 0
+
 	return true
 }
 
-// sample1DTable precomputes 1D sampling (either bilinear or area) for axis-aligned masked blits.
 type sampleAxis struct {
 	area  bool
 	taps  []tap1D
@@ -569,7 +556,7 @@ func evalMaskRow(axX sampleAxis, ySpan areaSpan, yWts []uint16, yTap tap1D, yAre
 		}
 		return
 	}
-	// General separable area/bilinear evaluation for 1-channel mask
+
 	sampleRow := func(sy int) []uint8 {
 		return pix[sy*sw : sy*sw+sw]
 	}
@@ -635,9 +622,6 @@ func evalMaskRow(axX sampleAxis, ySpan areaSpan, yWts []uint16, yTap tap1D, yAre
 	}
 }
 
-// tryBlitAlignedMasked fast-composites an axis-aligned stencil (img == nil, solid color)
-// or masked image (img != nil, alpha != nil) directly onto dst, skipping transparent
-// mask pixels (m == 0) which dominate scanned MRC pages.
 func (c *Canvas) tryBlitAlignedMasked(rect image.Rectangle, d *Draw, img *pimage, alpha *pimage, inv geom.Matrix, smooth bool, dim float64) bool {
 	if alpha == nil || alpha.n != 1 {
 		return false
@@ -693,7 +677,6 @@ func (c *Canvas) tryBlitAlignedMasked(rect image.Rectangle, d *Draw, img *pimage
 			imgY = buildSampleAxis(sub.Min.Y, dh, img.h, img.w*img.n, mi[3], mi[5])
 		}
 
-		// Solid stencil color (pre-scaled by d.Color[3] and alphaScale)
 		colR, colG, colB := uint32(d.Color[0]), uint32(d.Color[1]), uint32(d.Color[2])
 		colA := mul255(uint32(d.Color[3]), alphaScale)
 
@@ -711,7 +694,7 @@ func (c *Canvas) tryBlitAlignedMasked(rect image.Rectangle, d *Draw, img *pimage
 				drow := L.img.Pix[L.img.PixOffset(sub.Min.X, sub.Min.Y+dy):]
 
 				if img == nil {
-					// Stencil mask with solid fill color
+
 					for x := 0; x < dw; x++ {
 						m := uint32(maskRow[x])
 						if m == 0 {
@@ -732,8 +715,6 @@ func (c *Canvas) tryBlitAlignedMasked(rect image.Rectangle, d *Draw, img *pimage
 					continue
 				}
 
-				// Masked image (e.g. MRC foreground layer + 1-bit text mask)
-				// Only sample img where maskRow[x] > 0!
 				in := img.n
 				istride := img.w * in
 				for x := 0; x < dw; x++ {
@@ -764,7 +745,7 @@ func (c *Canvas) tryBlitAlignedMasked(rect image.Rectangle, d *Draw, img *pimage
 							cb = (tb*ty.w0 + bb*ty.w1 + 32768) >> 16
 						}
 					} else {
-						// Nearest-bilinear/area fallback for single non-zero mask pixel
+
 						sy := mi[3]*(float64(sub.Min.Y+dy)+0.5) + mi[5] - 0.5
 						sx := mi[0]*(float64(sub.Min.X+x)+0.5) + mi[4] - 0.5
 						fx0, fy0 := math.Floor(sx), math.Floor(sy)
@@ -857,7 +838,7 @@ type areaSpan struct {
 func buildAreaTable(dstStart, dstLen, srcLen int, scale, offset float64) ([]areaSpan, []uint16) {
 	spans := make([]areaSpan, dstLen)
 	absScale := math.Abs(scale)
-	// Exact pixel footprint in source space is [center - half, center + half]
+
 	half := absScale * 0.5
 	if half < 0.5 {
 		half = 0.5
@@ -887,7 +868,7 @@ func buildAreaTable(dstStart, dstLen, srcLen int, scale, offset float64) ([]area
 			weights = append(weights, 256)
 			continue
 		}
-		// Accumulate clamped coverage in float64, normalize to sum == 256.
+
 		c0 := clampInt(i0, 0, srcLen-1)
 		c1 := clampInt(i1, 0, srcLen-1)
 		cnt := c1 - c0 + 1
@@ -974,7 +955,6 @@ func blitAxisAligned(dst *image.RGBA, r image.Rectangle, img *pimage, mx, ox, my
 		return
 	}
 
-	// Separable area filter when downscaling significantly (replaces 4x supersampled float bilinear)
 	if math.Abs(mx) > 1.25 || math.Abs(my) > 1.25 {
 		xSpans, xWts := buildAreaTable(r.Min.X, dw, sw, mx, ox)
 		ySpans, yWts := buildAreaTable(r.Min.Y, dh, sh, my, oy)
@@ -1007,7 +987,7 @@ func blitAxisAligned(dst *image.RGBA, r image.Rectangle, img *pimage, mx, ox, my
 			}
 		}
 		parallelRows(dh, 64*64, dw*dh, func(ry0, ry1 int) {
-			// Per-worker direct-mapped 4-slot cache of horizontally resampled source rows
+
 			hRowW := dw * n
 			const cacheSlots = 4
 			var slotY [cacheSlots]int32
@@ -1140,7 +1120,7 @@ func blitAxisAligned(dst *image.RGBA, r image.Rectangle, img *pimage, mx, ox, my
 					}
 					continue
 				}
-				// General count > 3 (e.g. NoImageReduce high downscale)
+
 				cnt := int(ys.count)
 				var rows [][]uint8
 				if cnt <= len(rowPtrs) {
@@ -1149,7 +1129,7 @@ func blitAxisAligned(dst *image.RGBA, r image.Rectangle, img *pimage, mx, ox, my
 					rows = make([][]uint8, cnt)
 				}
 				for j := 0; j < cnt; j++ {
-					// Copy out if cnt > cacheSlots so cache slots don't overwrite each other
+
 					if cnt <= cacheSlots {
 						rows[j] = horizRow(ys.start + int32(j))
 					} else {
@@ -1190,7 +1170,6 @@ func blitAxisAligned(dst *image.RGBA, r image.Rectangle, img *pimage, mx, ox, my
 		return
 	}
 
-	// Fast bilinear (dx <= 1.25 && dy <= 1.25): precompute horizontal tap table ONCE
 	xtaps := make([]tap1D, dw)
 	for i := 0; i < dw; i++ {
 		sx := mx*(float64(r.Min.X+i)+0.5) + ox - 0.5
@@ -1240,8 +1219,6 @@ func blitAxisAligned(dst *image.RGBA, r image.Rectangle, img *pimage, mx, ox, my
 	})
 }
 
-// blitRotated90 handles 90° and 270° rotated opaque images (m[0]==0 && m[3]==0).
-// sx = m2*py + ox, sy = m1*px + oy
 func blitRotated90(dst *image.RGBA, r image.Rectangle, img *pimage, m2, ox, m1, oy float64, smooth bool) {
 	dw, dh := r.Dx(), r.Dy()
 	sw, sh, n := img.w, img.h, img.n
@@ -1276,7 +1253,6 @@ func blitRotated90(dst *image.RGBA, r image.Rectangle, img *pimage, m2, ox, m1, 
 		return
 	}
 
-	// Precompute vertical-in-source taps indexed by dst x
 	ytaps := make([]tap1D, dw)
 	for i := 0; i < dw; i++ {
 		sy := m1*(float64(r.Min.X+i)+0.5) + oy - 0.5

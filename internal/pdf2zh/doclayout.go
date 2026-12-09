@@ -15,27 +15,23 @@ import (
 )
 
 const (
-	// PackDocLayoutYOLO is the compiled-in trusted model pack ID for BabelDOC's
-	// DocLayout-YOLO DocStructBench ONNX layout & formula detector.
 	PackDocLayoutYOLO = "doclayout-yolo-docstructbench"
 
 	docLayoutFileName = "doclayout_yolo_docstructbench_imgsz1024.onnx"
 	docLayoutBytes    = 75324598
 	docLayoutSHA256   = "fece9af02f618b603ff7921ccec6861d13e7e1f9830e091dfb7e8ad9311e5b21"
 
-	docLayoutImgSize   = 1024
-	docLayoutConfMin   = 0.25
-	docLayoutPadColor  = 114.0 / 255.0
+	docLayoutImgSize  = 1024
+	docLayoutConfMin  = 0.25
+	docLayoutPadColor = 114.0 / 255.0
 )
 
-// DocLayoutClass matches the 10-class DocLayout-YOLO-DocStructBench taxonomy
-// used by BabelDOC / PDFMathTranslate.
 type DocLayoutClass int
 
 const (
 	ClassTitle          DocLayoutClass = 0
 	ClassPlainText      DocLayoutClass = 1
-	ClassAbandon        DocLayoutClass = 2 // headers, footers, page numbers
+	ClassAbandon        DocLayoutClass = 2
 	ClassFigure         DocLayoutClass = 3
 	ClassFigureCaption  DocLayoutClass = 4
 	ClassTable          DocLayoutClass = 5
@@ -72,8 +68,6 @@ func (c DocLayoutClass) Name() string {
 	}
 }
 
-// Protected reports whether text inside this detected layout region must be
-// left untouched (never overwritten) during translation.
 func (c DocLayoutClass) Protected(translateTables bool) bool {
 	switch c {
 	case ClassAbandon, ClassFigure, ClassIsolateFormula, ClassFormulaCaption:
@@ -85,15 +79,12 @@ func (c DocLayoutClass) Protected(translateTables bool) bool {
 	}
 }
 
-// LayoutBox is a single detected document region in visual PDF page coordinates.
 type LayoutBox struct {
 	Bounds geom.Rect
 	Conf   float32
 	Class  DocLayoutClass
 }
 
-// DocLayoutPacks returns the compiled-in trusted manifest for DocLayout-YOLO ONNX.
-// Hashes are baked into the signed Gotero binary per ADR-0007 / ADR-0009.
 func DocLayoutPacks() []modelmgr.Pack {
 	return []modelmgr.Pack{
 		{
@@ -119,7 +110,6 @@ func DocLayoutPacks() []modelmgr.Pack {
 	}
 }
 
-// DefaultLayoutModelRoot returns <datadir>/models/pdf2zh for storing DocLayout-YOLO.
 func DefaultLayoutModelRoot(dataDir string) string {
 	if dataDir != "" {
 		return filepath.Join(filepath.Clean(dataDir), "models", "pdf2zh")
@@ -127,22 +117,17 @@ func DefaultLayoutModelRoot(dataDir string) string {
 	return filepath.Join(filepath.Dir(modelmgr.DefaultRoot("")), "pdf2zh")
 }
 
-// LayoutDetector detects academic page layout regions from a rendered page RGBA image.
 type LayoutDetector interface {
 	Detect(img *image.RGBA, pageW, pageH float64) ([]LayoutBox, error)
 	Close()
 }
 
-// DocLayoutEngine runs DocLayout-YOLO ONNX inference in pure Go via Gotero's
-// existing purego ONNX Runtime wrapper (zero CGO, zero Python).
 type DocLayoutEngine struct {
 	rt        *onnx.Runtime
 	sess      *onnx.Session
 	closeOnce sync.Once
 }
 
-// OpenDocLayoutEngine loads the verified ONNX Runtime shared library and
-// DocLayout-YOLO model into an inference session.
 func OpenDocLayoutEngine(runtimePath, modelPath string, threads int) (*DocLayoutEngine, error) {
 	if runtimePath == "" || modelPath == "" {
 		return nil, errors.New("pdf2zh: runtime and doclayout model paths are required")
@@ -182,8 +167,6 @@ func (e *DocLayoutEngine) Close() {
 	})
 }
 
-// DetectBatch runs DocLayout-YOLO across multiple page images concurrently using
-// thread-safe OrtSession.Run calls inside a single shared model instance.
 func (e *DocLayoutEngine) DetectBatch(imgs []*image.RGBA, pageWs, pageHs []float64) ([][]LayoutBox, error) {
 	n := len(imgs)
 	if n == 0 {
@@ -242,7 +225,7 @@ func (e *DocLayoutEngine) DetectBatch(imgs []*image.RGBA, pageWs, pageHs []float
 	}
 	return out, nil
 }
-// PDF page visual coordinates [0, pageW] x [0, pageH].
+
 func (e *DocLayoutEngine) Detect(img *image.RGBA, pageW, pageH float64) ([]LayoutBox, error) {
 	if e == nil || e.sess == nil || img == nil {
 		return nil, errors.New("pdf2zh: invalid doclayout engine or image")
@@ -261,9 +244,6 @@ func (e *DocLayoutEngine) Detect(img *image.RGBA, pageW, pageH float64) ([]Layou
 	return decodeDocLayoutOutput(out, outShape, origW, origH, pageW, pageH, gain, padX, padY, docLayoutConfMin), nil
 }
 
-// preprocessDocLayout performs bilinear letterbox resize + center padding with
-// RGB(114, 114, 114) into NCHW float32 [1, 3, target, target] normalized to [0, 1],
-// matching BabelDOC's OnnxModel.resize_and_pad_image exactly.
 func preprocessDocLayout(img *image.RGBA, target int) (tensor []float32, gain, padX, padY float64) {
 	b := img.Bounds()
 	origW, origH := b.Dx(), b.Dy()
@@ -351,8 +331,6 @@ func preprocessDocLayout(img *image.RGBA, target int) (tensor []float32, gain, p
 	return tensor, gain, padX, padY
 }
 
-// decodeDocLayoutOutput parses YOLOv10 output tensor [1, N, 6] (x1, y1, x2, y2, conf, class_id)
-// into visual PDF page coordinates [0, pageW] x [0, pageH].
 func decodeDocLayoutOutput(out []float32, shape []int64, origW, origH int, pageW, pageH, gain, padX, padY float64, confMin float32) []LayoutBox {
 	if len(out) < 6 || gain <= 0 || origW <= 0 || origH <= 0 {
 		return nil
@@ -393,9 +371,6 @@ func decodeDocLayoutOutput(out []float32, shape []int64, origW, origH int, pageW
 	return boxes
 }
 
-// applyDocLayoutGuidance refines extracted blocks using DocLayout-YOLO detections:
-// any block whose area significantly overlaps a protected DocLayout region
-// (isolate_formula, formula_caption, figure, abandon, or table) is marked Protected.
 func applyDocLayoutGuidance(blocks []layoutBlock, boxes []LayoutBox, translateTables bool) {
 	if len(blocks) == 0 || len(boxes) == 0 {
 		return

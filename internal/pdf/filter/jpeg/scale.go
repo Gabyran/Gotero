@@ -43,8 +43,6 @@ func (d *decoder) blockDest(x, y, compIndex int) ([]byte, int, error) {
 	return dst, stride, nil
 }
 
-// reconstructBlockDC writes a DC-only 8x8 (or scaled) block directly without
-// running IDCT or 64-element dequantization. Mathematically bit-exact.
 func (d *decoder) reconstructBlockDC(dc int32, bx, by, compIndex int) error {
 	qt0 := d.quant[d.comp[compIndex].tq][0]
 	v := clampU8(((dc*qt0 + 4) >> 3) + 128)
@@ -90,11 +88,8 @@ func (d *decoder) reconstructBlockDC(dc int32, bx, by, compIndex int) error {
 	return nil
 }
 
-// idctScale2 computes the exact 2x2 box average of an 8x8 IDCT directly from
-// un-dequantized natural-order DCT coefficients b and natural-order quant table q.
-// Row 4 and column 4 vanish identically in 2x2 box averaging.
 func idctScale2(b *block, q *block, dst []byte, stride int) {
-	// Horizontal 8->4 pass on rows {0, 1, 2, 3, 5, 6, 7} (row 4 is identically zero).
+
 	var tmp [7][4]int32
 	rows := [7]int{0, 8, 16, 24, 40, 48, 56}
 	for ri, off := range rows {
@@ -123,7 +118,7 @@ func idctScale2(b *block, q *block, dst []byte, stride int) {
 		tmp[ri][2] = (bb - d1 + 4096) >> 13
 		tmp[ri][3] = (a - d0 + 4096) >> 13
 	}
-	// Vertical 7->4 pass on the 4 columns.
+
 	for c := 0; c < 4; c++ {
 		x0 := tmp[0][c]
 		x1 := tmp[1][c]
@@ -145,9 +140,6 @@ func idctScale2(b *block, q *block, dst []byte, stride int) {
 	}
 }
 
-// idctScale4 computes the exact 4x4 box average of an 8x8 IDCT directly from
-// un-dequantized natural-order DCT coefficients b and natural-order quant table q.
-// All even AC frequencies (rows/cols 2, 4, 6) vanish identically.
 func idctScale4(b *block, q *block, dst []byte, stride int) {
 	var e [5]int32
 	var o [5]int32

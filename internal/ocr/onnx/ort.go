@@ -11,18 +11,16 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// Verified OrtApi function-pointer table indices (ONNX Runtime C API v18-v20+,
-// ABI-frozen across ORT 1.18..1.32+).
 const (
 	ortAPIVersion = 18
 
 	ortLoggingLevelWarning = 2
 	ortEnableAll           = 99
 
-	ortAllocatorDevice = 0 // OrtDeviceAllocator
-	ortMemTypeDefault  = 0 // OrtMemTypeDefault
+	ortAllocatorDevice = 0
+	ortMemTypeDefault  = 0
 
-	ortTensorDataTypeFloat = 1 // ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
+	ortTensorDataTypeFloat = 1
 
 	slotGetErrorMessage                   = 2
 	slotCreateEnv                         = 3
@@ -61,8 +59,6 @@ type ortApiBase struct {
 	GetVersionString uintptr
 }
 
-// Runtime wraps a dynamically loaded ONNX Runtime C API instance via purego
-// (zero CGO, compatible with mygo builds across macOS, Linux, and Windows).
 type Runtime struct {
 	libHandle uintptr
 	api       *[128]uintptr
@@ -157,7 +153,6 @@ func (r *Runtime) checkStatus(status uintptr) error {
 	return errors.New(msg)
 }
 
-// Session wraps a single thread-safe OrtSession loaded from in-memory model bytes.
 type Session struct {
 	rt         *Runtime
 	sess       uintptr
@@ -172,8 +167,6 @@ func (r *Runtime) NewSessionFromFile(modelPath string, intraThreads int) (*Sessi
 	return r.NewSessionFromFileOptions(modelPath, intraThreads, false)
 }
 
-// NewSessionFromFileOptions loads an ONNX model from disk and optionally tries
-// Apple CoreML Execution Provider on macOS (falling back cleanly to CPU EP).
 func (r *Runtime) NewSessionFromFileOptions(modelPath string, intraThreads int, tryCoreML bool) (*Session, error) {
 	data, err := os.ReadFile(modelPath)
 	if err != nil {
@@ -206,14 +199,12 @@ func (r *Runtime) newSessionFromBytesOptions(modelData []byte, intraThreads int,
 	_ = r.checkStatus(r.call(slotSetSessionGraphOptimizationLevel, opts, ortEnableAll))
 	_ = r.checkStatus(r.call(slotSetIntraOpNumThreads, opts, uintptr(intraThreads)))
 	_ = r.checkStatus(r.call(slotSetInterOpNumThreads, opts, 1))
-	// Disable CPU memory arena per ADR-0006 so RSS does not ratchet up to the
-	// historical maximum input size across variable-width recognition batches.
+
 	_ = r.checkStatus(r.call(slotDisableCpuMemArena, opts))
 
 	if tryCoreML && runtime.GOOS == "darwin" {
 		if sym, ok := lookupORTSymbol(r.libHandle, "OrtSessionOptionsAppendExecutionProvider_CoreML"); ok {
-			// Best-effort: CoreML EP accelerates static/compatible ops on Apple Silicon ANE/GPU.
-			// Ignore status error and keep CPU EP if model/host rejects CoreML.
+
 			if status, _, _ := purego.SyscallN(sym, opts, 0); status != 0 {
 				r.call(slotReleaseStatus, status)
 			}
@@ -271,8 +262,6 @@ func (s *Session) ioName(slot int, idx uintptr) (string, error) {
 	return cStringGo(ptr), nil
 }
 
-// CustomMetadata reads a string value from the ONNX model's custom metadata map
-// (used by RapidOCR PP-OCRv4/v5/v6 models to embed the character dictionary).
 func (s *Session) CustomMetadata(key string) (string, bool, error) {
 	var meta uintptr
 	if err := s.rt.checkStatus(s.rt.call(slotSessionGetModelMetadata, s.sess, uintptr(unsafe.Pointer(&meta)))); err != nil {
@@ -300,8 +289,6 @@ func (s *Session) CustomMetadata(key string) (string, bool, error) {
 	return cStringGo(valPtr), true, nil
 }
 
-// RunFloat32 executes a single-input, single-output float32 inference call.
-// OrtSession.Run is thread-safe and may be called concurrently from multiple goroutines.
 func (s *Session) RunFloat32(input []float32, shape []int64) ([]float32, []int64, error) {
 	if len(input) == 0 || len(shape) == 0 {
 		return nil, nil, errors.New("onnx: empty tensor")
@@ -333,7 +320,7 @@ func (s *Session) RunFloat32(input []float32, shape []int64) ([]float32, []int64
 	status = s.rt.call(
 		slotRun,
 		s.sess,
-		0, // default OrtRunOptions
+		0,
 		uintptr(unsafe.Pointer(&inNames[0])),
 		uintptr(unsafe.Pointer(&inVals[0])),
 		1,
@@ -413,7 +400,7 @@ func cStringGo(p uintptr) string {
 	if p == 0 {
 		return ""
 	}
-	const maxLen = 16 << 20 // 16 MiB safety cap (character dict metadata can be ~100 KB)
+	const maxLen = 16 << 20
 	base := (*byte)(cPtr(p))
 	slice := unsafe.Slice(base, maxLen)
 	for i := 0; i < maxLen; i++ {

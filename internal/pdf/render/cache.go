@@ -184,9 +184,6 @@ func (c *Cache) image(k imgKey) (*pimage, bool) {
 	return nil, false
 }
 
-// imageHigher finds the closest cached higher-resolution level (level < k) for
-// the same image ref and kind so zooming out or rendering thumbnails can
-// downsample from memory instead of re-decoding the compressed stream.
 func (c *Cache) imageHigher(ref cos.Ref, level int, kind imgKind) (*pimage, int, bool) {
 	if level <= 0 {
 		return nil, 0, false
@@ -213,8 +210,7 @@ func (c *Cache) putImage(k imgKey, img *pimage) {
 	if _, ok := c.images[k]; ok || sz > c.singleMax {
 		return
 	}
-	// If this single large image exceeds imgLimit (up to singleMax), evict older
-	// entries so the active zoomed scanned page stays cached for tiled panning.
+
 	for c.imgBytes+sz > c.imgLimit && c.imageLRU.Len() > 0 {
 		e := c.imageLRU.Back()
 		v := e.Value.(*imgEntry)
@@ -226,8 +222,6 @@ func (c *Cache) putImage(k imgKey, img *pimage) {
 	c.imgBytes += sz
 }
 
-// doImage deduplicates concurrent decodes of the same image key (e.g. multiple
-// tile workers rendering the same zoomed scanned page simultaneously).
 func (c *Cache) doImage(key imgKey, load func() (*pimage, *pimage)) (*pimage, *pimage) {
 	c.mu.Lock()
 	if e, ok := c.images[key]; ok {

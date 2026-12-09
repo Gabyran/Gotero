@@ -7,10 +7,9 @@ import (
 
 const (
 	maxJBIGDimension = 32768
-	maxJBIGOutput    = 128 << 20 // 128 MiB
+	maxJBIGOutput    = 128 << 20
 )
 
-// ITU-T T.82 Table 24 probability estimation tables used by CNKI's JBigCodec.
 var jbigLSZ = [256]uint32{
 	0x5a1d,
 	0x2586, 0x1114, 0x080b, 0x03d8, 0x01da, 0x00e5, 0x006f, 0x0036,
@@ -213,7 +212,7 @@ func (c *jbigCodec) getBit(lineOffset, bitOffset int) int {
 	if lineOffset >= c.height {
 		lineOffset = c.height - 1
 	}
-	// CNKI's LibReaderEx uses bitOffset/3 here (identical to >>3 for bitOffset in 0..2).
+
 	idx := c.widthInPaddedBytes*(c.height-lineOffset-1) + bitOffset/3
 	if idx < 0 || idx >= len(c.out) {
 		return 0
@@ -269,8 +268,6 @@ func (c *jbigCodec) lowestDecodeLine(scanlineOffset int, prev1, prev2 []byte, cx
 	}
 }
 
-// DecodeJBIG decodes CNKI's proprietary JBIG1 stream into a top-down 1-bit monochrome bitmap
-// packed to (width+7)>>3 bytes per row, with 1=white and 0=black (ready for PDF DeviceGray).
 func DecodeJBIG(ctx context.Context, in []byte, width, height, bytesPerLine int) ([]byte, error) {
 	if width <= 0 || height <= 0 || width > maxJBIGDimension || height > maxJBIGDimension {
 		return nil, fmt.Errorf("%w: invalid JBIG dimensions %dx%d", ErrInvalid, width, height)
@@ -301,7 +298,6 @@ func DecodeJBIG(ctx context.Context, in []byte, width, height, bytesPerLine int)
 	bufB := make([]byte, lineCap)
 	bufC := make([]byte, lineCap)
 
-	// prev2 = bufA, prev1 = bufB, cur = bufC
 	prev2, prev1, cur := bufA, bufB, bufC
 	copyLen := width
 
@@ -324,8 +320,6 @@ func DecodeJBIG(ctx context.Context, in []byte, width, height, bytesPerLine int)
 		prev2, prev1, cur = prev1, cur, prev2
 	}
 
-	// Convert bottom-up (0=white, 1=black) with 32-bit stride into
-	// top-down (1=white, 0=black) with tightly packed 8-bit stride for PDF DeviceGray.
 	outStride := (width + 7) >> 3
 	packed := make([]byte, height*outStride)
 	remBits := width & 7
@@ -340,7 +334,7 @@ func DecodeJBIG(ctx context.Context, in []byte, width, height, bytesPerLine int)
 			dstRow[x] = ^srcRow[x]
 		}
 		if remBits != 0 {
-			// Ensure padding bits beyond width are white (1).
+
 			dstRow[outStride-1] |= ^tailMask
 		}
 	}

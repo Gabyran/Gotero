@@ -42,15 +42,15 @@ type hnImage struct {
 	width      int
 	height     int
 	bpc        int
-	colorSpace string // DeviceGray, DeviceRGB, DeviceCMYK
-	filter     string // DCTDecode or FlateDecode
+	colorSpace string
+	filter     string
 	data       []byte
-	flip       bool // true if stored upside-down (JPEG type 2)
+	flip       bool
 }
 
 type hnPDFPage struct {
 	images  []hnImage
-	figures [][4]int // non-nil when len(images) > 1 and overlaid onto images[0]
+	figures [][4]int
 }
 
 func parseHNHeader(data []byte) (hnHeader, error) {
@@ -221,8 +221,7 @@ func parseHNPage(sec []byte, oldStyle bool) (string, [][4]int) {
 			}
 
 		default:
-			// Advance only the 2 bytes already consumed by the dispatch code so any
-			// 2 (mod 4)-byte unknown record resynchronizes on the next 0x8001/0x800A marker.
+
 		}
 	}
 	return cleanHNText(sb.String()), figures
@@ -399,7 +398,7 @@ func convertHN(ctx context.Context, data []byte) ([]byte, error) {
 
 func decodeHNImage(ctx context.Context, imgType int, raw []byte) (hnImage, error) {
 	switch imgType {
-	case 0: // JBIG1 (CNKI JBigCodec)
+	case 0:
 		if len(raw) <= 48 {
 			return hnImage{}, fmt.Errorf("%w: JBIG image too short", ErrInvalid)
 		}
@@ -431,7 +430,7 @@ func decodeHNImage(ctx context.Context, imgType int, raw []byte) (hnImage, error
 			flip:       false,
 		}, nil
 
-	case 1, 2: // JPEG (1 = normal, 2 = upside-down)
+	case 1, 2:
 		w, h, cs, err := parseJPEGHeader(raw)
 		if err != nil {
 			return hnImage{}, err
@@ -446,7 +445,7 @@ func decodeHNImage(ctx context.Context, imgType int, raw []byte) (hnImage, error
 			flip:       imgType == 2,
 		}, nil
 
-	case 3: // JBIG2
+	case 3:
 		if len(raw) <= 48 {
 			return hnImage{}, fmt.Errorf("%w: JBIG2 image too short", ErrInvalid)
 		}
@@ -488,7 +487,7 @@ func parseJPEGHeader(raw []byte) (width, height int, colorSpace string, err erro
 			return cfg.Width, cfg.Height, "DeviceRGB", nil
 		}
 	}
-	// Fallback: scan JPEG SOF0/SOF1/SOF2 markers directly.
+
 	for i := 0; i+9 < len(raw); i++ {
 		if raw[i] != 0xFF {
 			continue
@@ -533,8 +532,7 @@ func buildImagePDF(pages []hnPDFPage) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n")
 
-	// Object 1: Catalog, Object 2: Pages.
-	offsets := []int{0} // 1-based object offsets (offsets[0] unused)
+	offsets := []int{0}
 	allocObj := func() int {
 		id := len(offsets)
 		offsets = append(offsets, 0)
@@ -547,8 +545,8 @@ func buildImagePDF(pages []hnPDFPage) ([]byte, error) {
 		buf.WriteString("\nendobj\n")
 	}
 
-	catalogID := allocObj() // 1
-	pagesID := allocObj()   // 2
+	catalogID := allocObj()
+	pagesID := allocObj()
 	pageIDs := make([]int, 0, len(pages))
 
 	for _, pg := range pages {

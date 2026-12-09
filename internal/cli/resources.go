@@ -148,8 +148,6 @@ func hasInputFlag(inputStr, inputFile string) bool {
 	return strings.TrimSpace(inputStr) != "" || strings.TrimSpace(inputFile) != ""
 }
 
-// --- item ---
-
 func runItemCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["item"])
@@ -586,8 +584,6 @@ func runItemRelatedCmd(e *env, args []string) int {
 	}
 }
 
-// --- collection ---
-
 func runCollectionCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["collection"])
@@ -797,8 +793,6 @@ func runCollectionCmd(e *env, args []string) int {
 	}
 }
 
-// --- tag ---
-
 func runTagCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["tag"])
@@ -959,8 +953,6 @@ func runTagCmd(e *env, args []string) int {
 	}
 }
 
-// --- note ---
-
 func runNoteCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["note"])
@@ -1106,8 +1098,6 @@ func runNoteCmd(e *env, args []string) int {
 		return e.usage(commands["note"])
 	}
 }
-
-// --- annotation ---
 
 func runAnnotationCmd(e *env, args []string) int {
 	if len(args) == 0 {
@@ -1256,8 +1246,6 @@ func runAnnotationCmd(e *env, args []string) int {
 	}
 }
 
-// --- attachment ---
-
 func runAttachmentCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["attachment"])
@@ -1336,8 +1324,6 @@ func runAttachmentCmd(e *env, args []string) int {
 	}
 }
 
-// --- cite ---
-
 func runCiteCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["cite"])
@@ -1392,8 +1378,6 @@ func runCiteCmd(e *env, args []string) int {
 		return e.usage(commands["cite"])
 	}
 }
-
-// --- matrix ---
 
 func runMatrixCmd(e *env, args []string) int {
 	if len(args) == 0 {
@@ -1544,8 +1528,6 @@ func runMatrixCmd(e *env, args []string) int {
 	}
 }
 
-// --- vocab ---
-
 func runVocabCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["vocab"])
@@ -1650,8 +1632,6 @@ func runVocabCmd(e *env, args []string) int {
 	}
 }
 
-// --- term ---
-
 func runTermCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["term"])
@@ -1741,8 +1721,6 @@ func runTermCmd(e *env, args []string) int {
 	}
 }
 
-// --- prefs ---
-
 func runPrefsCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["prefs"])
@@ -1824,8 +1802,6 @@ func runPrefsCmd(e *env, args []string) int {
 	}
 }
 
-// --- sync ---
-
 func runSyncCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["sync"])
@@ -1892,8 +1868,6 @@ func runSyncCmd(e *env, args []string) int {
 	}
 }
 
-// --- trash ---
-
 func runTrashCmd(e *env, args []string) int {
 	if len(args) == 0 {
 		return e.usage(commands["trash"])
@@ -1917,8 +1891,6 @@ func runTrashCmd(e *env, args []string) int {
 	}
 	return runResourceAction(e, "trash.empty", *asJSON, *inputStr, *inputFile, overlay)
 }
-
-// --- saved-search / jrank / cited ---
 
 func runSavedSearchCmd(e *env, args []string) int {
 	if len(args) == 0 {

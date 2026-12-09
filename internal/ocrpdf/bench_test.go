@@ -63,7 +63,7 @@ func BenchmarkOCRPDFEndToEnd(b *testing.B) {
 	if !ocr.Available() {
 		b.Skip("native OCR unavailable")
 	}
-	// Run a single measured comparison table when invoked via go test -bench=BenchmarkOCRPDFEndToEnd -benchtime=1x
+
 	t := &testing.T{}
 	zhDoc := makeMultiPageScannedJPEGDoc(t, "zh", 30, 150)
 	enDoc := makeMultiPageScannedJPEGDoc(t, "en", 30, 200)

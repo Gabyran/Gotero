@@ -47,7 +47,7 @@ func TestDocumentPurgeCache(t *testing.T) {
 	if g, gb, imgs, ib := doc.cache.Stats(); g != 0 || gb != 0 || imgs != 0 || ib != 0 {
 		t.Fatalf("cache not empty after PurgeCache: glyphs=%d(%dB) images=%d(%dB)", g, gb, imgs, ib)
 	}
-	// Document must remain fully re-renderable after PurgeCache.
+
 	if err := page.Render(context.Background(), dst, RenderOptions{Scale: 1}); err != nil {
 		t.Fatalf("re-render after PurgeCache failed: %v", err)
 	}

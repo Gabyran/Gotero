@@ -101,7 +101,7 @@ func (a *App) renderLibMulti() {
 	}, nil)
 
 	actionCard := func(key, icon, label string) ui.Element {
-		b := ui.ButtonBase().Key("multi:"+key).Style(multiCardLook).Label(label)
+		b := ui.ButtonBase().Key("multi:" + key).Style(multiCardLook).Label(label)
 		b.Children(func() {
 			ui.Icon(icons.Get(icon)).Style(s.FontSize(13.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
@@ -110,7 +110,7 @@ func (a *App) renderLibMulti() {
 	}
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-		// Header
+
 		ui.Column().Style(multiHeadLook).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(func() string { return trf("已选择 %d 个条目", chosen.Len()) }).
@@ -123,7 +123,6 @@ func (a *App) renderLibMulti() {
 				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
 
-		// Quick Actions
 		ui.Column().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 18, 12, 18), s.Gap(8)).Children(func() {
 			ui.Text(tr("常用操作")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -195,7 +194,6 @@ func (a *App) renderLibMulti() {
 			})
 		})
 
-		// Selected Items Preview
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			ui.Box().Style(s.NoShrink(true), s.Padding(2, 18, 8, 18)).Children(func() {
 				ui.Text(tr("已选清单")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
@@ -223,7 +221,6 @@ func (a *App) renderLibMulti() {
 			})
 		})
 
-		// Bottom Danger Bar
 		ui.Row().Style(multiFootLook).Children(func() {
 			if a.inTrash() {
 				ui.Button(tr("还原到文库中")).OnClick(func() { a.restore(a.wp2bChosenIDs()) })

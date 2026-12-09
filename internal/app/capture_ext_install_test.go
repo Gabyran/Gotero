@@ -78,7 +78,6 @@ func TestCaptureInstallWizardChromiumRevealAndLivePairing(t *testing.T) {
 		}
 	}
 
-	// Click OS-native reveal button -> extracts chrome.zip into <a.dir>/browser-extension/chrome and reveals it.
 	if err := wiz.Click(platform.RevealLabel(runtime.GOOS)); err != nil {
 		t.Fatalf("failed to click %q: %v", platform.RevealLabel(runtime.GOOS), err)
 	}
@@ -88,7 +87,6 @@ func TestCaptureInstallWizardChromiumRevealAndLivePairing(t *testing.T) {
 		t.Fatalf("revealed = %v, want [%q]", revealed, wantDir)
 	}
 
-	// Switch to Edge -> edge://extensions & 开发人员模式.
 	if err := wiz.Click("Edge"); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +102,6 @@ func TestCaptureInstallWizardChromiumRevealAndLivePairing(t *testing.T) {
 		t.Fatalf("Edge wizard missing expected text: %v", wiz.Texts())
 	}
 
-	// Trigger live pairing request -> 4-digit code appears inside Step 3, approve transitions to 已连接 + 完成.
 	baseURL := "http://" + a.captureServer().Addr()
 	_, code := startPairingHTTP(t, baseURL, "Gotero 抓取", "Chrome")
 	drainAppUIQueue(a)
@@ -155,7 +152,6 @@ func TestCaptureInstallWizardFirefoxUnsignedAndSignedXPI(t *testing.T) {
 		t.Fatalf("revealed = %v, want [%q]", revealed, wantManifest)
 	}
 
-	// Now bundle a signed XPI -> switches to 2-step permanent install flow.
 	st.mu.Lock()
 	st.extSource = &extbundle.Source{
 		Assets: fstest.MapFS{

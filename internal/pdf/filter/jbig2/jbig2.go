@@ -126,7 +126,6 @@ func (st *state) try(f func()) (ok bool) {
 	return true
 }
 
-// checkCtx aborts the decode in progress when ctx is done.
 func (st *state) checkCtx() {
 	if st.ctx != nil && st.ctx.Err() != nil {
 		panic(canceled{})
@@ -140,14 +139,10 @@ func ctxErr(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// Globals holds pre-decoded JBIG2 global segments (shared symbol dictionaries,
-// pattern dictionaries, and custom Huffman tables) that can be safely reused
-// across multiple pages sharing the same JBIG2Globals stream.
 type Globals struct {
 	results map[uint32]any
 }
 
-// ParseGlobals decodes a JBIG2Globals stream once for reuse across pages.
 func ParseGlobals(ctx context.Context, globals []byte) (*Globals, error) {
 	if len(globals) == 0 {
 		return nil, nil
@@ -179,7 +174,6 @@ func Decode(ctx context.Context, data, globals []byte) (img []byte, width, heigh
 	return DecodeWithGlobals(ctx, data, g)
 }
 
-// DecodeWithGlobals decodes a JBIG2 page stream using pre-decoded Globals.
 func DecodeWithGlobals(ctx context.Context, data []byte, g *Globals) (img []byte, width, height int, err error) {
 	res := make(map[uint32]any, 8)
 	if g != nil && len(g.results) > 0 {
@@ -205,7 +199,7 @@ func DecodeWithGlobals(ctx context.Context, data []byte, g *Globals) (img []byte
 		return nil, 0, 0, ErrNoPage
 	}
 	p := st.page
-	// Invert in-place (st.page is freshly allocated per decode and never shared).
+
 	out := p.data
 	i := 0
 	for ; i+8 <= len(out); i += 8 {

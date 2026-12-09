@@ -5,9 +5,6 @@ import (
 	"io"
 )
 
-// RemoteStorage is the storage backend contract shared by WebDAVClient and
-// S3Client for Gotero's lock-free full-library sync (gotero-sync/<device-id>/)
-// and attachment sync (zotero/<KEY>.zip).
 type RemoteStorage interface {
 	Sub(subPath string) RemoteStorage
 	EnsureRoot(ctx context.Context) error
@@ -26,7 +23,6 @@ type webdavRemoteAdapter struct {
 	c *WebDAVClient
 }
 
-// WebDAVRemote adapts a *WebDAVClient to RemoteStorage.
 func WebDAVRemote(c *WebDAVClient) RemoteStorage {
 	if c == nil {
 		return nil

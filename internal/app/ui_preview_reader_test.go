@@ -148,9 +148,6 @@ func previewReaderToolName(tool int) string {
 	}
 }
 
-// previewReaderOutline describes what the PDF canvas shows: the accessibility
-// tree stops at the canvas, so the director needs page text and annotations
-// with their on-screen boxes to aim at them.
 func previewReaderOutline(r *nativeReader) string {
 	if r == nil || r.layout == nil {
 		return ""
@@ -263,8 +260,6 @@ func previewOpenReader(t *testing.T, a *App, tt *ui.Tester, attID int64) (*nativ
 	return r, nil
 }
 
-// readerReveal wheels the canvas, on camera, until the match sits comfortably
-// inside the viewport.
 func (rec *uiPreviewRecorder) readerReveal(tt *ui.Tester, r *nativeReader, m previewTextMatch) {
 	rec.t.Helper()
 	sr := previewReaderScreenRect(r, m.page, m.first)
@@ -312,8 +307,6 @@ func (rec *uiPreviewRecorder) readerClickText(tt *ui.Tester, r *nativeReader, te
 	return rec.glideAndPressAt(tt, sr.X+sr.W/2, sr.Y+sr.H/2, button, double), nil
 }
 
-// previewSeedAnnotation writes an annotation the way the reader itself does,
-// off camera: a starting state for scenes about existing annotations.
 func previewSeedAnnotation(r *nativeReader, kind, text, color, comment string) error {
 	m, ok := previewReaderFindText(r, text)
 	if !ok {

@@ -17,7 +17,7 @@ import (
 func buildMultiPageBiPDF(t *testing.T, pages [][]string) []byte {
 	t.Helper()
 	var kids []string
-	// Obj 1: Catalog, Obj 2: Pages, Obj 3: Font, then 2 objs per page (Page, Content)
+
 	for i := range pages {
 		kids = append(kids, fmt.Sprintf("%d 0 R", 4+i*2))
 	}
@@ -167,7 +167,6 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 	}
 	wantPage := d1.blockPage[gotBlock]
 
-	// Close reader: must persist reading state AND sync underlying PDF reader page.
 	d1.close()
 
 	saved, ok := a.biLoadSaved("BIRESTORE1")
@@ -178,12 +177,10 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 		t.Fatalf("saved = %+v, want mode=read block=%d off=%d", saved, gotBlock, gotOff)
 	}
 
-	// Verify the PDF reader is told to open on the reflow top block's page.
 	if tab1.r.openPage != wantPage {
 		t.Fatalf("PDF open page = %d, want %d", tab1.r.openPage, wantPage)
 	}
 
-	// Reopen in a fresh tab and invoke biRestore.
 	tab2 := biOpenMultiTab(t, "BIRESTORE1", pages)
 	defer a.biDocFor(tab2).close()
 	a.biRestore(tab2)
@@ -205,7 +202,6 @@ func TestBilingualStateScrollCloseAndRestore(t *testing.T) {
 			tab2.bi.flow.layout.tops[gotBlock], tab2.bi.flow.layout.tops[restoredBlock], len(tab2.bi.flow.blocks()))
 	}
 
-	// When saved mode is dual and bilingual is disabled, biRestore degrades to read.
 	_ = a.st.SetPref(prefBiOn, "0")
 	_ = a.st.SetPref(biStatePrefix+"BIRESTORE2", `{"mode":"dual","block":4,"off":6}`)
 	tab3 := biOpenMultiTab(t, "BIRESTORE2", pages)
@@ -246,13 +242,12 @@ func TestBilingualPendingRestoreAndViewportThrottle(t *testing.T) {
 	if tab.bi == nil || tab.bi.mode != biModeRead {
 		t.Fatalf("biRestore did not restore read mode: bi=%v", tab.bi)
 	}
-	// saveState during setMode must not clobber the pending restore Block/Off before flow exists.
+
 	got, ok := a.biLoadSaved(tab.key)
 	if !ok || got.Block != 3 || got.Off != 8 {
 		t.Fatalf("pending restore clobbered: %+v ok=%v", got, ok)
 	}
 
-	// Check onViewport 2-second throttle on a fresh tab with completed reflow.
 	tabVP := biOpenMultiTab(t, "BIVP01", [][]string{
 		{"One", "", "Two alpha beta.", "", "Three gamma delta.", "", "Four epsilon zeta.", "", "Five eta theta."},
 		{"Six", "", "Seven iota kappa.", "", "Eight lambda mu.", "", "Nine nu xi.", "", "Ten omicron pi."},
@@ -265,7 +260,6 @@ func TestBilingualPendingRestoreAndViewportThrottle(t *testing.T) {
 	biWait(t, a, tt, "flow ready", func() bool { return d.flow != nil && d.flow.layoutReady() })
 	flowSettle(tt, 2)
 
-	// Scroll to block 1 right after savedAt=now -> should NOT write yet within 2s.
 	d.savedAt = time.Now()
 	d.flow.scrollState().ScrollTo(0, d.flow.blockTop(1)+4)
 	tt.Frame()
@@ -273,7 +267,6 @@ func TestBilingualPendingRestoreAndViewportThrottle(t *testing.T) {
 		t.Fatalf("onViewport saved before 2s throttle elapsed: %+v", s)
 	}
 
-	// Simulate >= 2s elapsed -> next scroll should save.
 	d.savedAt = time.Now().Add(-3 * time.Second)
 	d.flow.scrollState().ScrollTo(0, d.flow.blockTop(1)+6)
 	flowSettle(tt, 2)
@@ -305,7 +298,6 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 		return pdfreflow.Page{W: 612, H: 792, Label: fmt.Sprintf("%d", p+1), Lines: lines}
 	}
 
-	// Stage 1: window pages [1, 2] (page 1 has 4 blocks, page 2 has 4 blocks).
 	winPages := []pdfreflow.Page{
 		makePage(1, "Page 1 Block 0.", "Page 1 Block 1.", "Page 1 Block 2.", "Page 1 Block 3."),
 		makePage(2, "Page 2 Block 0.", "Page 2 Block 1.", "Page 2 Block 2.", "Page 2 Block 3."),
@@ -313,7 +305,6 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	winRes := pdfreflow.BuildRange(winPages, 1, 4)
 	winDoc := winRes.FlowDoc()
 
-	// Stage 2: full pages [0, 3] (prepends page 0 with 3 blocks, shifting block indices!).
 	fullPages := []pdfreflow.Page{
 		makePage(0, "Page 0 Block 0.", "Page 0 Block 1.", "Page 0 Block 2."),
 		makePage(1, "Page 1 Block 0.", "Page 1 Block 1.", "Page 1 Block 2.", "Page 1 Block 3."),
@@ -337,7 +328,6 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	biWait(t, a, tt, "stage1 flow", func() bool { return d.flow != nil && d.flow.layoutReady() })
 	flowSettle(tt, 3)
 
-	// Scroll to the 3rd block on page 1 (ordinal 2 on page 1) with an offset.
 	targetIdx := -1
 	ord := 0
 	for i, p := range d.blockPage {
@@ -360,7 +350,6 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 		t.Fatalf("before topBlockOffset = (%d, %d, %v), want %d", beforeIdx, beforeOff, ok, targetIdx)
 	}
 
-	// Trigger full upgrade.
 	d.mu.Lock()
 	d.fullReady = true
 	d.fullRes = fullRes
@@ -379,7 +368,7 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 	if d.blockPage[afterIdx] != 1 {
 		t.Fatalf("after upgrade page = %d, want 1 (block=%d, blockPage=%v)", d.blockPage[afterIdx], afterIdx, d.blockPage)
 	}
-	// Verify it stayed on the 3rd block (ordinal 2) of page 1, NOT jumped back to ordinal 0!
+
 	afterOrd := 0
 	for j := 0; j < afterIdx; j++ {
 		if d.blockPage[j] == 1 {
@@ -390,7 +379,6 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 		t.Fatalf("after upgrade jumped to ordinal %d on page 1, want 2 (block %d, off %d)", afterOrd, afterIdx, afterOff)
 	}
 
-	// Edge case: if upgraded page P has fewer blocks than ordinal, clamp to last block of page P.
 	shorterFullPages := []pdfreflow.Page{
 		makePage(0, "Intro alpha.", "Intro beta."),
 		{W: 612, H: 792, Label: "2", Lines: []pdfreflow.Line{
@@ -416,7 +404,6 @@ func TestBilingualFullUpgradePreservesPageAndBlock(t *testing.T) {
 			d.blockPage[clampedIdx], clampedIdx, clampedOff, ok, afterOff, d.blockPage, d.flow.layout.heights, d.flow.scrollState().Y())
 	}
 
-	// Edge case: if upgraded page P has no blocks (empty page 1), pick first block with page >= P.
 	emptyP1Pages := []pdfreflow.Page{
 		makePage(0, "Page 0 Block 0.", "Page 0 Block 1."),
 		{W: 612, H: 792, Label: "2"},
@@ -509,7 +496,6 @@ func TestBilingualFlowPDFFontSizeKeepsPosition(t *testing.T) {
 		t.Fatalf("before topBlockOffset = (%d, %d, %v), want block=%d off>0", beforeBlock, beforeOff, ok, longBlock)
 	}
 
-	// Change font size via setFontSize -> changeAppearance() -> currentPos() -> jumpTarget().
 	d.flow.setFontSize(d.flow.fontSize - 3)
 	flowSettle(tt, 6)
 

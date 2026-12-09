@@ -42,7 +42,6 @@ type PairedClient struct {
 	LastUsedAt time.Time `json:"lastUsedAt,omitempty"`
 }
 
-// CaptureTokenStore persists paired browser extension clients (storing token hashes only).
 type CaptureTokenStore interface {
 	ListTokens(ctx context.Context) ([]PairedClient, error)
 	SaveToken(ctx context.Context, client PairedClient) error
@@ -332,8 +331,7 @@ func (m *PairingManager) currentTime() time.Time {
 }
 
 func (m *PairingManager) gcLocked(now time.Time) {
-	// Keep resolved/expired entries for a short grace window after ExpiresAt so polling sees final status,
-	// then delete them (along with any rawToken).
+
 	cutoff := now.Add(-m.ttl)
 	for id, e := range m.entries {
 		if e.challenge.ExpiresAt.Before(cutoff) {

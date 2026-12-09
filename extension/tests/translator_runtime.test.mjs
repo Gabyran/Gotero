@@ -18,7 +18,6 @@ function loadCompiledTranslatorIntoRegistry(translatorId) {
   vm.runInThisContext(source, { filename: filePath });
 }
 
-// 轻量 DOM + XPath 测试夹具，模拟浏览器已渲染页面
 function createMiniDom(rootSpecs, { url, title }) {
   class MiniNode {
     constructor(tagName, attrs = {}, textContent = "", children = []) {
@@ -186,7 +185,6 @@ function createMiniDom(rootSpecs, { url, title }) {
     evaluate(xpathExpr, contextNode) {
       const ctx = contextNode?.nodeType === 9 ? contextNode.documentElement : contextNode;
       let matched = [];
-      // 覆盖测试用到的常见 Zotero XPath 模式
       if (xpathExpr === '//span[@class="Z3988"]') {
         matched = ctx.querySelectorAll("span.Z3988");
       } else if (xpathExpr === '//a[@class="gsc_oci_title_link"]/@href') {
@@ -375,7 +373,6 @@ test("静态打包规则运行时：CNKI 新版 kcms2/article/abstract?v=...（�
   const articleUrl =
     "https://kns.cnki.net/kcms2/article/abstract?v=12-QoRTU8Tdy7hWmmHDwIeOzFki_nGll1HWm3AJc9ixP0et5fKdCQBgzIeq7foUSjTyd8Pg5I_ZOMOl3CV9GA91pCX2fpZCHlYTxElIyz1hxHBHxiXnJA008kr5M_Vsg_iFfpmwHkV6qi8oAoSwsjQjIKXN6de3KJGyUPiFBn18Im7U0Q7CCnRoh08VcWHrc";
 
-  // 场景 1：典型新版页面（无 #loginuserid、无 #paramdbcode，依赖 .btn-note 与 .btn-dlpdf/.btn-dlcaj）
   const docModern = createMiniDom(
     (el) =>
       el("html", {}, "", [
@@ -427,7 +424,6 @@ test("静态打包规则运行时：CNKI 新版 kcms2/article/abstract?v=...（�
   assert.equal(captured.items[0].attachments[0].fallbackUrl, "https://bar.cnki.net/bar/download/order?id=caj_001");
   assert.equal(captured.items[0].attachments[0].fallbackMimeType, "application/caj");
 
-  // 场景 2：无 .btn-dlpdf 包装，使用 a#pdfDown（且跳过无效 javascript:void(0) 链接）
   const docIdSelector = createMiniDom(
     (el) =>
       el("html", {}, "", [
@@ -455,7 +451,6 @@ test("静态打包规则运行时：CNKI 新版 kcms2/article/abstract?v=...（�
   assert.equal(cap2.items[0].attachments.length, 1);
   assert.equal(cap2.items[0].attachments[0].url, "https://bar.cnki.net/bar/download/order?id=thesis_pdf");
 
-  // 场景 3：PDF 按钮为 javascript:void(0) 时跳过并取到 CAJ 下载链接
   const docCajOnly = createMiniDom(
     (el) =>
       el("html", {}, "", [
@@ -481,7 +476,6 @@ test("静态打包规则运行时：CNKI 新版 kcms2/article/abstract?v=...（�
   assert.equal(cap3.items[0].attachments[0].mimeType, "application/caj");
   assert.equal(cap3.items[0].attachments[0].url, "https://kns.cnki.net/kcms2/article/download?id=caj_rel");
 
-  // 场景 4：知网学位论文 CAJ 与 PDF 按钮重复使用 id="pdfDown" 时优先命中真正 PDF（.btn-dlpdf > a）
   const docDupIdThesis = createMiniDom(
     (el) =>
       el("html", {}, "", [
@@ -545,7 +539,6 @@ test("静态打包规则运行时：Google Scholar 列表页多条文献检测�
     ["cid_001", "cid_002"]
   );
 
-  // 仅勾选第 2 条保存
   const fetchedUrls = [];
   const captured = await runner.executeCapture({
     translatorId: GS_ID,

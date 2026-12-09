@@ -23,7 +23,6 @@ func TestPoolTrimDropsReferences(t *testing.T) {
 		t.Fatalf("expected p.free to be empty after Trim, got %d keys", len(p.free))
 	}
 
-	// Verify Get also clears empty buckets and zeroes popped slots.
 	img3 := p.Get(800, 600)
 	p.Put(img3)
 	reused := p.Get(800, 600)
@@ -33,7 +32,7 @@ func TestPoolTrimDropsReferences(t *testing.T) {
 	if len(p.free) != 0 {
 		t.Fatalf("expected p.free to delete empty bucket after Get, got %d keys", len(p.free))
 	}
-	// Verify Get zeroes popped tail slot even when bucket remains non-empty (last > 0).
+
 	k := bufferKey{W: 640, H: 480}
 	a := p.Get(640, 480)
 	b := p.Get(640, 480)
@@ -53,7 +52,7 @@ func TestPoolTrimDropsReferences(t *testing.T) {
 	if len(p.free[k]) != 1 {
 		t.Fatalf("expected 1 remaining entry in bucket, got %d", len(p.free[k]))
 	}
-	// Verify trimLocked zeroes trimmed tail slot even when bucket remains non-empty.
+
 	p.Put(got)
 	fullBacking = p.free[k]
 	p.mu.Lock()

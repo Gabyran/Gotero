@@ -131,8 +131,6 @@ func (r *uiPreviewRecorder) assertSanity(tt *ui.Tester, where string) {
 	}
 }
 
-// wipeOnLeak destroys every generated frame/still on a secret or temp-path leak
-// so nothing sensitive can ever be uploaded or published.
 func (r *uiPreviewRecorder) wipeOnLeak(reason string) {
 	r.t.Helper()
 	r.leak = true
@@ -182,8 +180,6 @@ func (r *uiPreviewRecorder) encodeCleanImage(tt *ui.Tester) []byte {
 	return buf.Bytes()
 }
 
-// captureCleanShot settles animations, enforces runtime screen-sanity assertions,
-// hides the drawn pointer & caption bar for one clean screenshot, and records it.
 func (r *uiPreviewRecorder) captureCleanShot(tt *ui.Tester, name, caption string) (uiPreviewShot, []byte) {
 	r.t.Helper()
 	settlePreviewAnimations(tt)
@@ -526,7 +522,6 @@ func TestUIPreviewRecording(t *testing.T) {
 		})
 		t.Cleanup(a.stopCaptureServer)
 
-		// Stage lightweight in-memory bundle for preview wizard interactions.
 		st := a.captureState()
 		st.mu.Lock()
 		st.extSource = &extbundle.Source{

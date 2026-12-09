@@ -112,11 +112,6 @@ func isVerticalQuad(q pdfapi.Quad, bounds pdfapi.Rect, runes []rune) bool {
 	return false
 }
 
-// extractFrags converts raw pdfapi.Quads into horizontal and vertical textFrags.
-// Horizontal quads with exact per-rune rects are tentatively split at wide gaps
-// (>= max(lineH*0.9, 6)) so column detection can discover vertical gutters even
-// when left and right columns were emitted on the same baseline as one quad.
-// Any tentative splits that stay in the same column are re-merged during emission.
 func extractFrags(quads []pdfapi.Quad) (horiz []textFrag, vert []textFrag) {
 	for qi, q := range quads {
 		if strings.TrimSpace(q.Text) == "" || len(q.Rects) == 0 {
@@ -203,9 +198,6 @@ func extractFrags(quads []pdfapi.Quad) (horiz []textFrag, vert []textFrag) {
 	return horiz, vert
 }
 
-// groupFragLines merges horizontally adjacent word-level fragments on the same
-// Y-band into line segments, while keeping fragments separated by a column-width
-// gap (>= max(lineH*0.85, 5)) distinct for column analysis.
 func groupFragLines(frags []textFrag) []fragLine {
 	if len(frags) == 0 {
 		return nil
@@ -284,8 +276,6 @@ func groupFragLines(frags []textFrag) []fragLine {
 	return lines
 }
 
-// sortLinesTopDown groups lines into Y-bands sorted top-to-bottom, and sorts
-// lines left-to-right within each Y-band.
 func sortLinesTopDown(lines []fragLine) []fragLine {
 	if len(lines) <= 1 {
 		return append([]fragLine(nil), lines...)
@@ -378,7 +368,7 @@ type cutPlan struct {
 
 func collectCutCandidates(byY []fragLine, minGutter float32) []float32 {
 	var raw []float32
-	// 1. Unbroken 1D X-gaps across the entire region.
+
 	byX := append([]fragLine(nil), byY...)
 	sort.Slice(byX, func(i, j int) bool { return byX[i].bounds.X0 < byX[j].bounds.X0 })
 	maxX1 := byX[0].bounds.X1
@@ -390,8 +380,7 @@ func collectCutCandidates(byY []fragLine, minGutter float32) []float32 {
 			maxX1 = l.bounds.X1
 		}
 	}
-	// 2. Gaps between Y-overlapping lines (reveals column gutters when full-width
-	// titles, abstracts, captions, or footers span across the gutter).
+
 	for i := range byY {
 		a := byY[i].bounds
 		var row []pdfapi.Rect
@@ -528,8 +517,7 @@ func trimRunBoundaries(byY []fragLine, rStart, rEnd int, xCut, medH float32) (in
 		}
 		return 1
 	}
-	// Trim leading single-sided lines that sit closer to a preceding spanning line
-	// (e.g. a short last line of a full-width abstract right above two columns).
+
 	if rStart > 0 {
 		prevSpan := byY[rStart-1].bounds
 		for rStart < rEnd {
@@ -567,8 +555,7 @@ func trimRunBoundaries(byY []fragLine, rStart, rEnd int, xCut, medH float32) (in
 			}
 		}
 	}
-	// Trim trailing single-sided lines that sit closer to a following spanning line
-	// (e.g. a short left-aligned heading immediately above a full-width section).
+
 	if rEnd < len(byY) {
 		nextSpan := byY[rEnd].bounds
 		for rEnd > rStart {
@@ -640,8 +627,6 @@ func evalCut(byY []fragLine, xCut, medH, minGutter, minColW float32) cutPlan {
 	return plan
 }
 
-// segmentColumns recursively partitions horizontal line segments into reading-order
-// column regions using span-aware XY-cut. Returns (groups, didSplit).
 func segmentColumns(lines []fragLine, depth int) ([]regionGroup, bool) {
 	byY := sortLinesTopDown(lines)
 	if len(byY) < 4 || depth >= 6 {
@@ -712,11 +697,6 @@ func segmentColumns(lines []fragLine, depth int) ([]regionGroup, bool) {
 	return out, true
 }
 
-// DetectPageColumns returns the bounding rectangles (in unrotated page points,
-// sorted left-to-right by X0) of multi-column regions on a page, or nil if the
-// page is single-column. Full-width titles, abstracts, captions, and footers
-// that span across the column gutter are ignored, and vertically separated
-// segments belonging to the same X column band are merged into one rect.
 func DetectPageColumns(quads []pdfapi.Quad) []pdfapi.Rect {
 	horiz, _ := extractFrags(quads)
 	lines := groupFragLines(horiz)
@@ -761,9 +741,6 @@ func DetectPageColumns(quads []pdfapi.Quad) []pdfapi.Rect {
 		return nil
 	}
 
-	// Keep only regions that sit side-by-side with at least one other region
-	// (disjoint horizontal X range separated by at least minGutter, with
-	// meaningful vertical overlap). This filters out full-width titles/abstracts.
 	hasPartner := make([]bool, len(cands))
 	for i := 0; i < len(cands); i++ {
 		for j := i + 1; j < len(cands); j++ {
@@ -834,4 +811,3 @@ func DetectPageColumns(quads []pdfapi.Quad) []pdfapi.Rect {
 	}
 	return out
 }
-

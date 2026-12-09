@@ -165,9 +165,9 @@ func TestIssue113WheelScrollMixedPageSizesDoesNotJumpOrThrash(t *testing.T) {
 	for i := range sizes {
 		switch {
 		case i >= 16 && i <= 19:
-			sizes[i] = pdfapi.Size{W: 842, H: 420} // landscape figure/table pages
+			sizes[i] = pdfapi.Size{W: 842, H: 420}
 		case i >= 20 && i <= 23:
-			sizes[i] = pdfapi.Size{W: 612, H: 1400} // tall foldout pages
+			sizes[i] = pdfapi.Size{W: 612, H: 1400}
 		default:
 			sizes[i] = pdfapi.Size{W: 612, H: 792}
 		}
@@ -193,7 +193,6 @@ func TestIssue113WheelScrollMixedPageSizesDoesNotJumpOrThrash(t *testing.T) {
 				t.Fatalf("unexpected initial zoom %v", initZoom)
 			}
 
-			// Scroll down continuously with Windows-sized notches (99 DIPs).
 			prevPage := r.currentPage()
 			seen := map[int]bool{prevPage: true}
 			pt := ui.Point{X: r.canvasX + r.viewW/2, Y: r.canvasY + r.viewH/2}
@@ -216,7 +215,6 @@ func TestIssue113WheelScrollMixedPageSizesDoesNotJumpOrThrash(t *testing.T) {
 				}
 			}
 
-			// Scroll back up continuously: never skip pages or drift zoom.
 			for step := 0; step < 400 && prevPage > 0; step++ {
 				tt.Wheel(pt, 0, -99, false, 0)
 				tt.Frame()
@@ -244,7 +242,6 @@ func TestIssue113WheelNonFiniteAndGapRelayoutSafety(t *testing.T) {
 	settle(tt, 2)
 	before := r.scroll
 
-	// Non-finite wheel deltas must not corrupt scroll to NaN/Inf or jump to page 0.
 	r.wheel(ui.ScrollEvent{X: 300, Y: 300, DY: float32(math.NaN())})
 	r.wheel(ui.ScrollEvent{X: 300, Y: 300, DY: float32(math.Inf(1))})
 	r.wheel(ui.ScrollEvent{X: 300, Y: 300, DX: float32(math.NaN())})
@@ -252,7 +249,6 @@ func TestIssue113WheelNonFiniteAndGapRelayoutSafety(t *testing.T) {
 		t.Fatalf("non-finite wheel corrupted scroll: got %v, want %v", r.scroll, before)
 	}
 
-	// Transient tiny viewH must not collapse fitZoom to MinZoom.
 	r.fit, r.fitMode = true, scalePageFit
 	r.viewH = 10
 	if z, ok := r.fitZoom(r.viewW); ok && z <= nreader.MinZoom+0.01 {
@@ -260,7 +256,6 @@ func TestIssue113WheelNonFiniteAndGapRelayoutSafety(t *testing.T) {
 	}
 	r.viewH = 800
 
-	// Relayout when viewport center sits in the gap after page 15 must not jump into page 16+.
 	b15 := r.layout.Pages[15]
 	r.scroll = b15.Y + b15.H + 10 - r.viewH/2
 	r.clampScroll()

@@ -315,7 +315,6 @@ func TestVerticalTabRailMiddleClickCloses(t *testing.T) {
 		t.Fatalf("canceled middle-click closed tab: %v", tabAtts(ts))
 	}
 
-	// Press middle, move outside, release -> must NOT close tab.
 	tt.PressButton(pt, 2, 1)
 	tt.Frame()
 	out := ui.Point{X: pt.X + 300, Y: pt.Y + 200}
@@ -327,7 +326,6 @@ func TestVerticalTabRailMiddleClickCloses(t *testing.T) {
 		t.Fatalf("middle-click released outside closed tab: %v", tabAtts(ts))
 	}
 
-	// Normal middle click inside tab -> closes tab.
 	r, ok = tt.Find(tabName(1))
 	if !ok {
 		t.Fatal("tab 1 vanished")

@@ -176,7 +176,6 @@ func TestWP1JRankTooltips(t *testing.T) {
 		4: {Fields: map[string]string{"publicationTitle": "Failed Journal"}},
 	}
 
-	// Trigger and settle failed lookup for Failed Journal.
 	_ = a.jrank.Get("Failed Journal", true)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

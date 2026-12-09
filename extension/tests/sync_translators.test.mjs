@@ -191,7 +191,6 @@ test("sync-translators：双上游合并、translatorID 去重、零 eval 过滤
     fs.mkdirSync(zoteroDir, { recursive: true });
     fs.mkdirSync(cnDir, { recursive: true });
 
-    // zotero 基线规则
     fs.writeFileSync(
       path.join(zoteroDir, "OldName.js"),
       `{"translatorID":"11111111-1111-1111-1111-111111111111","label":"Demo","target":"^https://demo\\\\.example/","priority":100,"translatorType":4}\nfunction detectWeb() { return "journalArticle"; }\n`
@@ -205,7 +204,6 @@ test("sync-translators：双上游合并、translatorID 去重、零 eval 过滤
       `{"translatorID":"44444444-4444-4444-4444-444444444444","label":"Superlib","target":"^https://superlib\\\\.example/","priority":100,"translatorType":4}\nfunction detectWeb() { return "book"; }\n`
     );
 
-    // translators_CN 叠加规则：同 ID 改名覆盖 + 仅大小写不同同名覆盖 + CNKI.js + 含 eval 的违规规则
     fs.writeFileSync(
       path.join(cnDir, "NewName.js"),
       `{"translatorID":"11111111-1111-1111-1111-111111111111","label":"Demo CN","target":"^https://demo\\\\.example/","priority":100,"translatorType":4}\nfunction detectWeb() { return "journalArticle"; }\n`
@@ -240,7 +238,7 @@ test("sync-translators：双上游合并、translatorID 去重、零 eval 过滤
       summaryFile,
     });
 
-    assert.equal(report.total, 4); // KeepBase + NewName + SuperLib + CNKI (OldName replaced by ID, Superlib replaced case-insensitively, BadEval skipped)
+    assert.equal(report.total, 4);
     assert.equal(report.skipped.length, 1);
     assert.equal(report.skipped[0].name, "BadEval.js");
 
@@ -258,7 +256,6 @@ test("sync-translators：双上游合并、translatorID 去重、零 eval 过滤
     assert.ok(webGo.includes(`TranslatorsCommit   = "${zSha}"`));
     assert.ok(webGo.includes(`TranslatorsCNCommit = "${cnSha}"`));
 
-    // 确定性验证：同样输入再打一遍字节完全一致
     const zipBytes1 = fs.readFileSync(outZip);
     syncTranslators({ zoteroDir, cnDir, zoteroCommit: zSha, cnCommit: cnSha, outZip, outWebGo });
     const zipBytes2 = fs.readFileSync(outZip);
