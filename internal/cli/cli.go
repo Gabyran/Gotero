@@ -18,6 +18,7 @@ import (
 	"gotero/internal/control"
 	"gotero/internal/ops"
 	"gotero/internal/store"
+	"gotero/internal/uri"
 )
 
 var Version = "0.1.0"
@@ -86,6 +87,9 @@ func run(args []string, e *env) (bool, int) {
 func runMain(args []string, e *env, hooks MainHooks) (bool, int, string) {
 	e.ensureDefaults()
 	if len(args) == 0 {
+		return false, 0, e.effectiveDataDir()
+	}
+	if uri.HasScheme(args[0]) {
 		return false, 0, e.effectiveDataDir()
 	}
 

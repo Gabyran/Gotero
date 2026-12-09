@@ -3,9 +3,11 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"gotero/internal/nreader"
 	"gotero/internal/uri"
@@ -64,12 +66,12 @@ func (a *App) openURIPDF(attID int64, page int, annotKey string) error {
 		a.openNative(attID)
 	} else {
 		a.openTabFind(attID, "")
-		if a.tabs().cur == nil || a.tabs().cur.att != attID {
-			if msg := strings.TrimSpace(a.sig().status.Peek()); msg != "" {
-				return errors.New(msg)
-			}
-			return fmt.Errorf("uri: failed to open PDF attachment %d", attID)
+	}
+	if a.tabs().cur == nil || a.tabs().cur.att != attID {
+		if msg := strings.TrimSpace(a.sig().status.Peek()); msg != "" {
+			return errors.New(msg)
 		}
+		return fmt.Errorf("uri: failed to open PDF attachment %d", attID)
 	}
 
 	r := a.activeReader()
@@ -243,7 +245,90 @@ func isPDFAttachment(ct, path string) bool {
 	return strings.EqualFold(ct, "application/pdf") || strings.EqualFold(filepath.Ext(path), ".pdf")
 }
 
-func (a *App) onOpenURL(raw string) {}
+type uriQueueState struct {
+	mu      sync.Mutex
+	ready   bool
+	pending []string
+}
 
-func (a *App) flushPendingURLs() {}
+var (
+	uriQueuesMu sync.Mutex
+	uriQueues   = map[*App]*uriQueueState{}
+)
+
+func (a *App) uriQueue() *uriQueueState {
+	uriQueuesMu.Lock()
+	defer uriQueuesMu.Unlock()
+	st := uriQueues[a]
+	if st == nil {
+		st = &uriQueueState{}
+		uriQueues[a] = st
+	}
+	return st
+}
+
+func (a *App) onOpenURL(raw string) {
+	if a == nil || strings.TrimSpace(raw) == "" {
+		return
+	}
+	st := a.uriQueue()
+	st.mu.Lock()
+	ready := st.ready || a.win != nil
+	if !ready {
+		st.pending = append(st.pending, raw)
+		st.mu.Unlock()
+		return
+	}
+	st.mu.Unlock()
+	a.dispatchOpenURL(raw)
+}
+
+func (a *App) queueInitialZoteroArgs() {
+	if a == nil {
+		return
+	}
+	for _, arg := range os.Args[1:] {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "zotero://") {
+			a.onOpenURL(arg)
+		}
+	}
+}
+
+func (a *App) flushPendingURLs() {
+	if a == nil {
+		return
+	}
+	st := a.uriQueue()
+	st.mu.Lock()
+	st.ready = true
+	pending := st.pending
+	st.pending = nil
+	st.mu.Unlock()
+	for _, raw := range pending {
+		a.dispatchOpenURL(raw)
+	}
+}
+
+func (a *App) dispatchOpenURL(raw string) {
+	if a == nil {
+		return
+	}
+	run := func() {
+		if err := a.HandleURI(raw); err != nil {
+			a.setStatus(err.Error())
+			if a.win == nil {
+				a.sig().status.Set(err.Error())
+			}
+		}
+		if a.win != nil {
+			a.win.Show()
+			a.win.Focus()
+		}
+	}
+	if a.win != nil {
+		a.win.Update(run)
+		return
+	}
+	run()
+}
 
