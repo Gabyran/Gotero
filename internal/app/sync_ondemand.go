@@ -42,6 +42,40 @@ func (a *App) webdavDownloadOnDemand() bool {
 	return a.webdavDownloadMode() == downloadModeOnDemand
 }
 
+func (a *App) webdavResolvedTargetKey() string {
+	if a.syncBackend() == syncBackendS3 {
+		var bucket, ep, prefix string
+		if a.st != nil {
+			bucket = strings.TrimSpace(a.st.Pref(prefS3Bucket, ""))
+			ep = strings.TrimSpace(a.st.Pref(prefS3Endpoint, ""))
+			prefix = strings.TrimSpace(a.st.Pref(prefS3Prefix, ""))
+		}
+		if bucket == "" {
+			return a.webdavTargetKey()
+		}
+		cfg := sync.S3Config{
+			Endpoint: ep,
+			Bucket:   bucket,
+			Prefix:   prefix,
+		}
+		if norm, err := sync.NormalizeS3Config(sync.S3Config{
+			Endpoint:        cfg.Endpoint,
+			Bucket:          cfg.Bucket,
+			Prefix:          cfg.Prefix,
+			Region:          "auto",
+			AccessKeyID:     "k",
+			SecretAccessKey: "s",
+		}); err == nil {
+			return norm.CanonicalKey()
+		}
+		return cfg.CanonicalKey()
+	}
+	if u := normalizeWebDAVURL(a.webdavEffectiveURL()); u != "" {
+		return u
+	}
+	return a.webdavTargetKey()
+}
+
 func downloadModeOptionLabels() []string {
 	return []string{
 		syncBiText("同步时下载全部", "Download All at Sync"),
@@ -246,6 +280,20 @@ func (a *App) evictAttachmentCache(maxBytes int64) (sync.EvictReport, error) {
 	if a.st == nil || strings.TrimSpace(a.dir) == "" {
 		return sync.EvictReport{}, nil
 	}
+	targetKey := a.webdavResolvedTargetKey()
+	if targetKey == "" {
+		return sync.EvictReport{}, nil
+	}
+	var fileRem sync.RemoteStorage
+	if a.webdavEnabled() {
+		if rem, tk, _, err := a.webdavBuildRemote(); err == nil && rem != nil {
+			if tk != "" {
+				targetKey = tk
+			}
+			fileRem = rem.Sub("zotero")
+		}
+	}
+
 	storageDir := filepath.Join(a.dir, "storage")
 	openKeys := a.openAttachmentKeys()
 	pendingKeys := a.pendingOplogKeys()
@@ -253,12 +301,12 @@ func (a *App) evictAttachmentCache(maxBytes int64) (sync.EvictReport, error) {
 	ctx := context.Background()
 
 	return sync.EvictAttachmentCache(storageDir, maxBytes, func(attKey string) bool {
-		return a.isAttachmentSafeToEvict(ctx, lib, attKey, openKeys, pendingKeys)
+		return a.isAttachmentSafeToEvict(ctx, lib, targetKey, fileRem, attKey, openKeys, pendingKeys)
 	})
 }
 
-func (a *App) isAttachmentSafeToEvict(ctx context.Context, lib sync.Library, attKey string, openKeys, pendingKeys map[string]bool) bool {
-	if attKey == "" || openKeys[attKey] || pendingKeys[attKey] || a.isOnDemandFetching(attKey) {
+func (a *App) isAttachmentSafeToEvict(ctx context.Context, lib sync.Library, targetKey string, fileRem sync.RemoteStorage, attKey string, openKeys, pendingKeys map[string]bool) bool {
+	if attKey == "" || targetKey == "" || openKeys[attKey] || pendingKeys[attKey] || a.isOnDemandFetching(attKey) {
 		return false
 	}
 	obj, ok, err := a.st.GetObject(ctx, lib, sync.TypeItem, attKey)
@@ -268,34 +316,17 @@ func (a *App) isAttachmentSafeToEvict(ctx context.Context, lib sync.Library, att
 	if del, _ := obj.Data["deleted"].(bool); del {
 		return false
 	}
-	info, isFile := sync.GetAttachmentInfo(obj.Data)
-	if !isFile {
+	if !sync.IsFileAttachment(obj.Data) {
 		return false
 	}
 
-	r, err := a.st.Query(`SELECT i.synced, a.path, a.sync_state, a.hash
+	r, err := a.st.Query(`SELECT a.path
 		FROM items i JOIN attachments a ON a.item=i.id
 		WHERE i.library=? AND i.key=? AND i.deleted=0`, int(lib.ID), attKey)
 	if err != nil || !r.Next() {
 		return false
 	}
-	attPath := r.Str("path")
-	if !strings.HasPrefix(attPath, "storage:") {
-		return false
-	}
-	itemSynced := r.Int("synced")
-	syncState := r.Int("sync_state")
-	dbHash := r.Str("hash")
-
-	if !obj.Synced && itemSynced == 0 && syncState == 0 {
-		return false
-	}
-
-	wantMD5 := info.MD5
-	if wantMD5 == "" {
-		wantMD5 = dbHash
-	}
-	if wantMD5 == "" {
+	if !strings.HasPrefix(r.Str("path"), "storage:") {
 		return false
 	}
 
@@ -314,7 +345,23 @@ func (a *App) isAttachmentSafeToEvict(ctx context.Context, lib sync.Library, att
 		return false
 	}
 	localMD5 := hex.EncodeToString(h.Sum(nil))
-	return localMD5 == wantMD5
+	if localMD5 == "" {
+		return false
+	}
+
+	confirmedMD5, hasConfirmed, err := sync.GetConfirmedRemoteFileHash(ctx, a.st, lib, targetKey, attKey)
+	if err != nil || !hasConfirmed || confirmedMD5 == "" || confirmedMD5 != localMD5 {
+		return false
+	}
+
+	if fileRem != nil {
+		_, remoteHash, rok, rerr := fileRem.Properties(ctx, attKey)
+		if rerr == nil && (!rok || remoteHash == "" || remoteHash != localMD5) {
+			_ = sync.DeleteConfirmedRemoteFileHash(ctx, a.st, lib, targetKey, attKey)
+			return false
+		}
+	}
+	return true
 }
 
 func (a *App) maybeFetchAttachmentOnDemand(attID int64, content, find string) bool {

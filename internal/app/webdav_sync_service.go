@@ -689,6 +689,7 @@ func (a *App) webdavNewRemoteSyncer(remote sync.RemoteStorage) *sync.WebDAVFullS
 
 	syncer := NewStoreRemoteSyncer(a.st, a.webdavDBPath(), remote, opts)
 	syncer.DownloadOnDemand = a.webdavDownloadOnDemand()
+	syncer.RemoteTargetKey = a.webdavResolvedTargetKey()
 	syncer.Status = func(st sync.Status) {
 		phaseLabel := webdavPhaseChinese(st.Phase)
 		if phaseLabel == "" {

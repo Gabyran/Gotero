@@ -81,6 +81,7 @@ type WebDAVFullSyncer struct {
 	FileRemote       RemoteStorage
 	Files            FileStorage
 	DBPath           string
+	RemoteTargetKey  string
 	DownloadOnDemand bool
 	Status           func(Status)
 	Now              func() time.Time
@@ -517,7 +518,7 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 			var skippedOnDemand int
 			if err := s.Store.ApplyRemote(func() error {
 				var ferr error
-				fileRep, skippedOnDemand, ferr = s.syncFilesOnDemand(ctx, lib)
+				fileRep, skippedOnDemand, ferr = s.syncFilesTracked(ctx, lib, true)
 				return ferr
 			}); err != nil {
 				report.Files = fileRep
@@ -532,18 +533,10 @@ func (s *WebDAVFullSyncer) Sync(ctx context.Context, lib Library) (*WebDAVSyncRe
 				return report, err
 			}
 			if needsFiles {
-				fs := &FileSyncer{
-					Store:  s.Store,
-					Files:  s.Files,
-					Mode:   FileModeWebDAV,
-					Remote: s.fileRemote(),
-					Status: s.Status,
-					Now:    s.Now,
-				}
 				var fileRep *FileReport
 				if err := s.Store.ApplyRemote(func() error {
 					var ferr error
-					fileRep, ferr = fs.Sync(ctx, lib)
+					fileRep, _, ferr = s.syncFilesTracked(ctx, lib, false)
 					return ferr
 				}); err != nil {
 					report.Files = fileRep
