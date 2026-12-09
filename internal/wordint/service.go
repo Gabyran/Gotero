@@ -199,7 +199,9 @@ func (s *Service) dispatch(ctx context.Context, session *Session, job serviceJob
 		return s.cmdRemoveCodes(ctx, session)
 	case "setDocPrefs":
 		return s.cmdSetDocPrefs(ctx, session)
-	case "addNote", "addAnnotation", "exportDocument", "importDocument", "citationExplorer":
+	case "addNote":
+		return s.cmdAddNote(ctx, session)
+	case "addAnnotation", "exportDocument", "importDocument", "citationExplorer":
 		return &UserError{Text: serviceUnsupportedText}
 	}
 	return &UserError{Text: serviceUnknownText + "：" + job.command}
