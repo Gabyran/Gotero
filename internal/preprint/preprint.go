@@ -3,30 +3,36 @@ package preprint
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 )
 
 const (
 	defaultCrossrefBaseURL = "https://api.crossref.org"
+	defaultBioRxivBaseURL  = "https://api.biorxiv.org"
+	defaultArXivBaseURL    = "https://export.arxiv.org"
 	defaultUserAgent       = "gotero/0.1 (https://github.com/Gabyran/gotero)"
 	defaultHTTPTimeout     = 15 * time.Second
 	maxResponseBytes       = 4 << 20
 )
 
 var (
-	errNotFound   = errors.New("not found")
-	reModernArXiv = regexp.MustCompile(`^\d{4}\.\d{4,5}(?:v\d+)?$`)
-	reOldArXiv    = regexp.MustCompile(`^[a-z-]+(?:\.[a-z-]+)?/\d{7}(?:v\d+)?$`)
-	reVersionSfx  = regexp.MustCompile(`(?i)v\d+$`)
-	reBioDOI      = regexp.MustCompile(`(?i)(10\.1101/[^/?#\s]+)`)
+	ErrNetworkDisabled = errors.New("external network disabled in tests")
+	errNotFound        = errors.New("not found")
+	reModernArXiv      = regexp.MustCompile(`^\d{4}\.\d{4,5}(?:v\d+)?$`)
+	reOldArXiv         = regexp.MustCompile(`^[a-z-]+(?:\.[a-z-]+)?/\d{7}(?:v\d+)?$`)
+	reVersionSfx       = regexp.MustCompile(`(?i)v\d+$`)
+	reBioDOI           = regexp.MustCompile(`(?i)(10\.1101/[^/?#\s]+)`)
 )
 
 type PreprintRef struct {
@@ -71,6 +77,8 @@ type inflightCall struct {
 
 type Checker struct {
 	CrossrefBaseURL string
+	BioRxivBaseURL  string
+	ArXivBaseURL    string
 	HTTPClient      *http.Client
 
 	mu       sync.Mutex
@@ -81,6 +89,8 @@ type Checker struct {
 func NewChecker() *Checker {
 	return &Checker{
 		CrossrefBaseURL: defaultCrossrefBaseURL,
+		BioRxivBaseURL:  defaultBioRxivBaseURL,
+		ArXivBaseURL:    defaultArXivBaseURL,
 		HTTPClient:      &http.Client{Timeout: defaultHTTPTimeout},
 		cache:           map[string]cacheEntry{},
 		inflight:        map[string]*inflightCall{},
@@ -317,10 +327,26 @@ func DetectPreprint(itemType string, fields map[string]string) (PreprintRef, boo
 	return ref, true
 }
 
-func (c *Checker) baseURL() string {
+func (c *Checker) crossrefBaseURL() string {
 	b := strings.TrimRight(strings.TrimSpace(c.CrossrefBaseURL), "/")
 	if b == "" {
 		return defaultCrossrefBaseURL
+	}
+	return b
+}
+
+func (c *Checker) bioRxivBaseURL() string {
+	b := strings.TrimRight(strings.TrimSpace(c.BioRxivBaseURL), "/")
+	if b == "" {
+		return defaultBioRxivBaseURL
+	}
+	return b
+}
+
+func (c *Checker) arXivBaseURL() string {
+	b := strings.TrimRight(strings.TrimSpace(c.ArXivBaseURL), "/")
+	if b == "" {
+		return defaultArXivBaseURL
 	}
 	return b
 }
@@ -330,6 +356,34 @@ func (c *Checker) httpClient() *http.Client {
 		return c.HTTPClient
 	}
 	return &http.Client{Timeout: defaultHTTPTimeout}
+}
+
+func isLoopbackHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "localhost" || h == "127.0.0.1" || h == "::1" {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return false
+}
+
+func (c *Checker) checkTestNetworkAllowed(endpoint string) error {
+	if !testing.Testing() {
+		return nil
+	}
+	if c.HTTPClient != nil && c.HTTPClient.Transport != nil {
+		return nil
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return ErrNetworkDisabled
+	}
+	if !isLoopbackHost(u.Hostname()) {
+		return ErrNetworkDisabled
+	}
+	return nil
 }
 
 func escapeDOIPath(doi string) string {
@@ -368,29 +422,51 @@ type crossrefResponse struct {
 	Message crossrefMessage `json:"message"`
 }
 
-func (c *Checker) fetchWork(ctx context.Context, doi string) (crossrefMessage, error) {
-	endpoint := c.baseURL() + "/works/" + escapeDOIPath(doi)
+type bioRxivDetailsResponse struct {
+	Collection []struct {
+		DOI       string `json:"doi"`
+		Version   string `json:"version"`
+		Published string `json:"published"`
+	} `json:"collection"`
+}
+
+type arxivAtomFeed struct {
+	Entries []struct {
+		DOI string `xml:"http://arxiv.org/schemas/atom doi"`
+	} `xml:"entry"`
+}
+
+func (c *Checker) doGet(ctx context.Context, endpoint, accept string) ([]byte, error) {
+	if err := c.checkTestNetworkAllowed(endpoint); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return crossrefMessage{}, err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", defaultUserAgent)
-	req.Header.Set("Accept", "application/json")
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
-		return crossrefMessage{}, err
+		return nil, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return crossrefMessage{}, errNotFound
+		return nil, errNotFound
 	}
 	if resp.StatusCode != http.StatusOK {
-		return crossrefMessage{}, fmt.Errorf("crossref HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
+	return io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+func (c *Checker) fetchWork(ctx context.Context, doi string) (crossrefMessage, error) {
+	endpoint := c.crossrefBaseURL() + "/works/" + escapeDOIPath(doi)
+	body, err := c.doGet(ctx, endpoint, "application/json")
 	if err != nil {
 		return crossrefMessage{}, err
 	}
@@ -399,6 +475,77 @@ func (c *Checker) fetchWork(ctx context.Context, doi string) (crossrefMessage, e
 		return crossrefMessage{}, err
 	}
 	return payload.Message, nil
+}
+
+func (c *Checker) lookupBioRxivTarget(ctx context.Context, server, doi string) (string, error) {
+	endpoint := c.bioRxivBaseURL() + "/details/" + url.PathEscape(server) + "/" + escapeDOIPath(doi)
+	body, err := c.doGet(ctx, endpoint, "application/json")
+	if err != nil {
+		if errors.Is(err, errNotFound) {
+			return "", nil
+		}
+		return "", err
+	}
+	var payload bioRxivDetailsResponse
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return "", err
+	}
+	for i := len(payload.Collection) - 1; i >= 0; i-- {
+		raw := strings.TrimSpace(payload.Collection[i].Published)
+		if raw == "" || strings.EqualFold(raw, "NA") {
+			continue
+		}
+		cand := NormalizeDOI(raw)
+		if cand == "" || strings.EqualFold(cand, doi) || isPreprintDOI(cand) {
+			continue
+		}
+		return cand, nil
+	}
+	return "", nil
+}
+
+func (c *Checker) lookupArXivTarget(ctx context.Context, arxivID, lookupDOI string) (string, error) {
+	endpoint := c.arXivBaseURL() + "/api/query?id_list=" + url.QueryEscape(arxivID)
+	body, err := c.doGet(ctx, endpoint, "application/atom+xml")
+	if err != nil {
+		if errors.Is(err, errNotFound) {
+			return "", nil
+		}
+		return "", err
+	}
+	var feed arxivAtomFeed
+	if err := xml.Unmarshal(body, &feed); err != nil {
+		return "", err
+	}
+	for _, entry := range feed.Entries {
+		cand := NormalizeDOI(entry.DOI)
+		if cand == "" || strings.EqualFold(cand, lookupDOI) || isPreprintDOI(cand) {
+			continue
+		}
+		return cand, nil
+	}
+	return "", nil
+}
+
+func (c *Checker) lookupCrossrefTarget(ctx context.Context, lookupDOI string) (string, error) {
+	preMsg, err := c.fetchWork(ctx, lookupDOI)
+	if err != nil {
+		if errors.Is(err, errNotFound) {
+			return "", nil
+		}
+		return "", err
+	}
+	for _, rel := range preMsg.Relation["is-preprint-of"] {
+		if !strings.EqualFold(strings.TrimSpace(rel.IDType), "doi") {
+			continue
+		}
+		cand := NormalizeDOI(rel.ID)
+		if cand == "" || strings.EqualFold(cand, lookupDOI) {
+			continue
+		}
+		return cand, nil
+	}
+	return "", nil
 }
 
 func formatCrossrefDate(dates ...*crossrefDate) string {
@@ -436,7 +583,7 @@ func (c *Checker) Check(ctx context.Context, ref PreprintRef) (PublishedVersion,
 	if lookupDOI == "" {
 		return PublishedVersion{}, false, nil
 	}
-	key := strings.ToLower(lookupDOI)
+	key := strings.ToLower(ref.Kind + "|" + lookupDOI)
 
 	c.mu.Lock()
 	if c.cache == nil {
@@ -462,7 +609,7 @@ func (c *Checker) Check(ctx context.Context, ref PreprintRef) (PublishedVersion,
 	c.inflight[key] = call
 	c.mu.Unlock()
 
-	pub, ok, err := c.checkUncached(ctx, lookupDOI)
+	pub, ok, err := c.checkUncached(ctx, ref, lookupDOI)
 
 	c.mu.Lock()
 	delete(c.inflight, key)
@@ -478,26 +625,33 @@ func (c *Checker) Check(ctx context.Context, ref PreprintRef) (PublishedVersion,
 	return pub, ok, err
 }
 
-func (c *Checker) checkUncached(ctx context.Context, lookupDOI string) (PublishedVersion, bool, error) {
-	preMsg, err := c.fetchWork(ctx, lookupDOI)
-	if err != nil {
-		if errors.Is(err, errNotFound) {
+func (c *Checker) checkUncached(ctx context.Context, ref PreprintRef, lookupDOI string) (PublishedVersion, bool, error) {
+	var (
+		targetDOI string
+		err       error
+	)
+
+	switch {
+	case ref.Kind == "biorxiv" || ref.Kind == "medrxiv" || strings.HasPrefix(strings.ToLower(lookupDOI), "10.1101/"):
+		server := "biorxiv"
+		if ref.Kind == "medrxiv" {
+			server = "medrxiv"
+		}
+		targetDOI, err = c.lookupBioRxivTarget(ctx, server, lookupDOI)
+	case ref.Kind == "arxiv" || ref.ArXivID != "":
+		arxivID := stripArXivVersion(ref.ArXivID)
+		if arxivID == "" && strings.HasPrefix(strings.ToLower(lookupDOI), "10.48550/arxiv.") {
+			arxivID = extractArXivID(lookupDOI[len("10.48550/arxiv."):])
+		}
+		if arxivID == "" {
 			return PublishedVersion{}, false, nil
 		}
-		return PublishedVersion{}, false, err
+		targetDOI, err = c.lookupArXivTarget(ctx, arxivID, lookupDOI)
+	default:
+		targetDOI, err = c.lookupCrossrefTarget(ctx, lookupDOI)
 	}
-
-	targetDOI := ""
-	for _, rel := range preMsg.Relation["is-preprint-of"] {
-		if !strings.EqualFold(strings.TrimSpace(rel.IDType), "doi") {
-			continue
-		}
-		cand := NormalizeDOI(rel.ID)
-		if cand == "" || strings.EqualFold(cand, lookupDOI) {
-			continue
-		}
-		targetDOI = cand
-		break
+	if err != nil {
+		return PublishedVersion{}, false, err
 	}
 	if targetDOI == "" {
 		return PublishedVersion{}, false, nil
@@ -563,15 +717,10 @@ func BuildMergePatch(existingType string, existingFields map[string]string, ref 
 	}
 
 	extra := firstField(existingFields, "extra", "Extra")
-	var lines []string
-	if extra != "" {
-		for _, line := range strings.Split(strings.ReplaceAll(extra, "\r\n", "\n"), "\n") {
-			if strings.TrimSpace(line) != "" {
-				lines = append(lines, line)
-			}
-		}
-	}
+	normExtra := strings.ReplaceAll(extra, "\r\n", "\n")
+	existingLines := strings.Split(normExtra, "\n")
 
+	var appended []string
 	preprintDOI := NormalizeDOI(ref.DOI)
 	if preprintDOI == "" {
 		if existingDOI := NormalizeDOI(firstField(existingFields, "DOI", "doi")); isPreprintDOI(existingDOI) {
@@ -579,24 +728,24 @@ func BuildMergePatch(existingType string, existingFields map[string]string, ref 
 		}
 	}
 	if preprintDOI != "" && !strings.EqualFold(preprintDOI, NormalizeDOI(pub.DOI)) {
-		if !extraHasKeyValue(lines, "preprint doi", preprintDOI) {
-			lines = append(lines, "Preprint DOI: "+preprintDOI)
+		if !extraHasKeyValue(existingLines, "preprint doi", preprintDOI) {
+			appended = append(appended, "Preprint DOI: "+preprintDOI)
 		}
 	}
 
 	arxivID := strings.TrimSpace(ref.ArXivID)
 	if arxivID != "" {
-		if !extraHasKey(strings.Join(lines, "\n"), "arXiv") {
-			lines = append(lines, "arXiv: "+arxivID)
+		if !extraHasKey(normExtra, "arXiv") {
+			appended = append(appended, "arXiv: "+arxivID)
 		}
 	}
 
-	if len(lines) > 0 {
-		newExtra := strings.Join(lines, "\n")
-		if newExtra != extra {
-			patch["extra"] = newExtra
-		} else if extra != "" {
-			patch["extra"] = extra
+	if len(appended) > 0 {
+		trimmed := strings.TrimRight(normExtra, "\n")
+		if strings.TrimSpace(trimmed) == "" {
+			patch["extra"] = strings.Join(appended, "\n")
+		} else {
+			patch["extra"] = trimmed + "\n" + strings.Join(appended, "\n")
 		}
 	}
 

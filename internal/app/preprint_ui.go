@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -103,6 +104,10 @@ func (a *App) maybeCheckPreprint(d *store.Detail) {
 	st := preprintStateOf(a)
 
 	st.mu.Lock()
+	if testing.Testing() && st.checker == nil {
+		st.mu.Unlock()
+		return
+	}
 	if st.upgraded[itemKey] || st.inflight[cacheKey] {
 		st.mu.Unlock()
 		return
