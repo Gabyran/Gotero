@@ -56,12 +56,30 @@ func (r *nativeReader) linkAt(x, y float32) (pdfapi.Link, bool) {
 func (r *nativeReader) updateLinkHover() {
 	if !r.linkClickable() || !r.ptrSet || r.drag || r.handDrag || r.barDrag != barAxisNone || r.barHover != barAxisNone {
 		r.linkHover = false
+		r.hideHoverPreview()
 		return
 	}
-	_, r.linkHover = r.linkAt(r.ptrX, r.ptrY)
+	if r.overPopup(r.ptrX, r.ptrY) || r.overAnnotPopup(r.ptrX, r.ptrY) || r.overSizeOverlay(r.ptrX, r.ptrY) {
+		r.linkHover = false
+		r.hideHoverPreview()
+		return
+	}
+	if r.overHoverPreview(r.ptrX, r.ptrY) && r.hoverPreviewVisible() {
+		r.linkHover = false
+		return
+	}
+	link, ok := r.linkAt(r.ptrX, r.ptrY)
+	r.linkHover = ok
+	if !ok {
+		r.hoverPreview.suppressed = false
+		r.hideHoverPreview()
+		return
+	}
+	r.syncHoverPreview(link)
 }
 
 func (r *nativeReader) followLink(link pdfapi.Link) {
+	r.hideHoverPreview()
 	if link.URL != "" {
 		if r.opts.App != nil {
 			r.opts.App.openInBrowser(link.URL)

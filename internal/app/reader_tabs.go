@@ -1163,6 +1163,7 @@ func (r *nativeReader) suspend() {
 	if r.tl != nil {
 		r.tl.Forget()
 	}
+	r.hideHoverPreview()
 	r.setSuspended(true)
 }
 
