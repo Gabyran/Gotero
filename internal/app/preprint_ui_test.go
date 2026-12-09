@@ -20,21 +20,24 @@ func TestPreprintDetailBannerAndOneClickUpgrade(t *testing.T) {
 	})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/works/10.48550/arXiv.2301.12345":
-			_, _ = w.Write([]byte(`{
-				"status": "ok",
-				"message": {
-					"DOI": "10.48550/arXiv.2301.12345",
-					"relation": {
-						"is-preprint-of": [
-							{"id-type": "doi", "id": "10.1038/s41586-024-07777-1", "asserted-by": "subject"}
-						]
-					}
-				}
-			}`))
+		case "/api/query":
+			w.Header().Set("Content-Type", "application/atom+xml")
+			switch r.URL.Query().Get("id_list") {
+			case "2301.12345":
+				_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/2301.12345v1</id>
+    <arxiv:doi xmlns:arxiv="http://arxiv.org/schemas/atom">10.1038/s41586-024-07777-1</arxiv:doi>
+  </entry>
+</feed>`))
+			default:
+				_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"></feed>`))
+			}
 		case "/works/10.1038/s41586-024-07777-1":
+			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{
 				"status": "ok",
 				"message": {
@@ -138,7 +141,11 @@ func TestPreprintDetailBannerAndOneClickUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	a.setPreprintChecker(&preprint.Checker{CrossrefBaseURL: srv.URL})
+	a.setPreprintChecker(&preprint.Checker{
+		CrossrefBaseURL: srv.URL,
+		BioRxivBaseURL:  srv.URL,
+		ArXivBaseURL:    srv.URL,
+	})
 	a.layout.collections = true
 	a.layout.tags = true
 	a.layout.item = true
