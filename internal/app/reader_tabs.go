@@ -92,6 +92,8 @@ type readerTabs struct {
 	libType      string
 	freeMu       sync.Mutex
 	freeTimer    *time.Timer
+	popouts      map[int64]*popoutWindow
+	newPopoutWin func(mygo.WindowOptions) popoutWin
 
 	sigOnce       sync.Once
 	revSig        *ui.Signal[int]
@@ -575,7 +577,7 @@ func (a *App) openTabs(atts []int64) {
 			continue
 		}
 		seen[att] = true
-		if existing[att] == nil {
+		if existing[att] == nil && a.popoutWindow(att) == nil {
 			needIDs = append(needIDs, att)
 		}
 	}
@@ -584,7 +586,12 @@ func (a *App) openTabs(atts []int64) {
 
 	var addedTabs []*readerTab
 	var last *readerTab
+	var popped int64
 	for _, att := range atts {
+		if a.popoutWindow(att) != nil {
+			popped = att
+			continue
+		}
 		if t := existing[att]; t != nil {
 			last = t
 			continue
@@ -608,6 +615,9 @@ func (a *App) openTabs(atts []int64) {
 		last = tab
 	}
 	if last == nil {
+		if popped != 0 {
+			a.focusPopout(popped, "")
+		}
 		return
 	}
 	if !last.loaded() {
@@ -636,6 +646,9 @@ func (a *App) openTabs(atts []int64) {
 }
 
 func (a *App) openTabFind(att int64, find string) {
+	if a.focusPopout(att, find) {
+		return
+	}
 	ts := a.tabs()
 	for _, t := range ts.list {
 		if t.att == att {
@@ -969,6 +982,9 @@ func (a *App) releaseLimit() {
 			return
 		}
 	}
+	if a.popoutCount() > 0 {
+		return
+	}
 	if ts.pool != nil {
 		ts.pool.Trim()
 	}
@@ -1048,6 +1064,7 @@ func (a *App) closeAllTabs() {
 	ts := a.tabs()
 	a.cancelFreeOSMemory()
 	a.heatLeave()
+	a.closeAllPopouts()
 	for _, t := range ts.list {
 		t.closeReader()
 	}
