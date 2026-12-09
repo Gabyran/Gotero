@@ -3,20 +3,14 @@ package app
 import (
 	"path/filepath"
 	"strings"
-
-	"github.com/egoist/mygo"
 )
 
-const styleRepoURL = "https://www.zotero.org/styles/"
+func styleRepoEntryLabel() string {
+	return styleRepoText("在线获取更多样式…", "Get Additional Styles…")
+}
 
 func (a *App) openStylesPage() {
-	open := mygo.Shell.OpenExternal
-	if a.openURL != nil {
-		open = a.openURL
-	}
-	if err := open(styleRepoURL); err != nil {
-		a.setStatus(err.Error())
-	}
+	a.openStyleRepo()
 }
 
 func (a *App) handleOpenFile(path string) {
