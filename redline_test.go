@@ -216,6 +216,37 @@ func TestAgentsMDConcise(t *testing.T) {
 	}
 }
 
+func TestNoCodeCommentsPolicyStated(t *testing.T) {
+	targets := []string{
+		"AGENTS.md",
+		".github/PULL_REQUEST_TEMPLATE.md",
+	}
+	for _, path := range targets {
+		raw, err := os.ReadFile(filepath.FromSlash(path))
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", path, err)
+		}
+		text := string(raw)
+		for _, required := range []string{"禁止编写代码注释", "//go:"} {
+			if !strings.Contains(text, required) {
+				t.Errorf("%s 缺少零代码注释铁律声明 %q", path, required)
+			}
+		}
+	}
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "redline_test.go", nil, parser.ParseComments)
+	if err != nil {
+		t.Fatalf("解析 redline_test.go 失败: %v", err)
+	}
+	for _, cg := range f.Comments {
+		for _, c := range cg.List {
+			if !strings.HasPrefix(c.Text, "//go:") {
+				t.Errorf("redline_test.go 不得包含非指令代码注释: %s (%s)", fset.Position(c.Pos()), c.Text)
+			}
+		}
+	}
+}
+
 func TestRepoMarkdownPathRefsExist(t *testing.T) {
 	files := []string{
 		"AGENTS.md",
