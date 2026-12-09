@@ -134,6 +134,7 @@ func (a *App) webdavSettingsPane() {
 		})
 
 		a.webdavServerCard(enabledSig, editingServer)
+		a.webdavAttachmentCacheCard(enabledSig)
 		a.webdavDangerCard(enabledSig, dangerOpen)
 	})
 }

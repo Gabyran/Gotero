@@ -107,13 +107,15 @@ func NewStoreWebDAVSyncer(st *store.Store, dbPath string, client *sync.WebDAVCli
 	if opt.Files != nil {
 		files = opt.Files
 	}
+	onDemand := st != nil && strings.EqualFold(strings.TrimSpace(st.Pref(prefWebDAVDownloadMode, "")), downloadModeOnDemand)
 	return &sync.WebDAVFullSyncer{
-		Store:     st,
-		Conflicts: storeConflictRecorder{st: st},
-		WebDAV:    client,
-		Files:     files,
-		DBPath:    dbPath,
-		Now:       opt.Now,
+		Store:            st,
+		Conflicts:        storeConflictRecorder{st: st},
+		WebDAV:           client,
+		Files:            files,
+		DBPath:           dbPath,
+		DownloadOnDemand: onDemand,
+		Now:              opt.Now,
 	}
 }
 
@@ -126,13 +128,15 @@ func NewStoreRemoteSyncer(st *store.Store, dbPath string, remote sync.RemoteStor
 	if opt.Files != nil {
 		files = opt.Files
 	}
+	onDemand := st != nil && strings.EqualFold(strings.TrimSpace(st.Pref(prefWebDAVDownloadMode, "")), downloadModeOnDemand)
 	return &sync.WebDAVFullSyncer{
-		Store:     st,
-		Conflicts: storeConflictRecorder{st: st},
-		Remote:    remote,
-		Files:     files,
-		DBPath:    dbPath,
-		Now:       opt.Now,
+		Store:            st,
+		Conflicts:        storeConflictRecorder{st: st},
+		Remote:           remote,
+		Files:            files,
+		DBPath:           dbPath,
+		DownloadOnDemand: onDemand,
+		Now:              opt.Now,
 	}
 }
 
@@ -168,6 +172,10 @@ type webdavSyncState struct {
 	verifyKind int
 	syncMsg    string
 	syncKind   int
+
+	cacheEvictMsg    string
+	cacheEvictKind   int
+	onDemandFetching map[string]bool
 
 	probedURL     string
 	remoteHasData bool
@@ -680,6 +688,8 @@ func (a *App) webdavNewRemoteSyncer(remote sync.RemoteStorage) *sync.WebDAVFullS
 	a.webdavSync.mu.Unlock()
 
 	syncer := NewStoreRemoteSyncer(a.st, a.webdavDBPath(), remote, opts)
+	syncer.DownloadOnDemand = a.webdavDownloadOnDemand()
+	syncer.RemoteTargetKey = a.webdavResolvedTargetKey()
 	syncer.Status = func(st sync.Status) {
 		phaseLabel := webdavPhaseChinese(st.Phase)
 		if phaseLabel == "" {
