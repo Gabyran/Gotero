@@ -130,9 +130,10 @@ type nativeReader struct {
 	pen       string
 	active    string
 
-	links     linkCache
-	linkHover bool
-	downLink  pdfapi.Link
+	links        linkCache
+	linkHover    bool
+	hoverPreview hoverPreviewState
+	downLink     pdfapi.Link
 	downX     float32
 	downY     float32
 	hasDown   bool
@@ -392,6 +393,7 @@ func (r *nativeReader) close() {
 	r.tl.Forget()
 	r.imgThumbs.setClosed(true)
 	r.imgThumbs.wait()
+	r.closeHoverPreview()
 	if r.doc != nil {
 		_ = r.doc.Close()
 	}
@@ -421,6 +423,7 @@ func (r *nativeReader) view() {
 	c := ui.Current()
 	r.mount(c)
 	sg := r.sig()
+	r.hoverPreviewSig()
 	r.suspended = false
 	r.clipboard = c.Clipboard().SetText
 	r.syncPane()
@@ -460,6 +463,7 @@ func (r *nativeReader) view() {
 	})
 	ui.OnCleanup(func() {
 		r.suspended = true
+		r.hideHoverPreview()
 		r.canvasEls = [2]ui.Element{}
 		clear(r.thumbEls)
 		clear(r.thumbShown)
@@ -594,8 +598,10 @@ func (r *nativeReader) canvas(pane *readerPane) {
 			pane.barHover = barAxisNone
 		}
 		if r.paneActive(pane) && !r.erase.active && !r.dragInk {
+			r.ptrSet = false
 			r.clearHoverCursors()
 			r.clearColFocusHover()
+			r.hideHoverPreview()
 		}
 		r.onPane(pane, r.moved)
 	})
@@ -616,7 +622,16 @@ func (r *nativeReader) canvas(pane *readerPane) {
 	box.OnKey(func(ev ui.KeyEvent) bool {
 		took := false
 		r.onPane(pane, func() {
+			if ev.Key == ui.KeyEscape && r.DismissHoverPreview() {
+				took = true
+				r.changed()
+				return
+			}
+			prevScroll, prevScrollX := r.scroll, r.scrollX
 			took = r.handleKey(ev)
+			if r.scroll != prevScroll || r.scrollX != prevScrollX {
+				r.hideHoverPreview()
+			}
 			if took {
 				r.changed()
 			}
@@ -663,6 +678,7 @@ func (r *nativeReader) canvas(pane *readerPane) {
 			r.textAnnotEditor()
 			r.annotPopup()
 		})
+		r.hoverPreviewCard(pane)
 		ui.Show(func() bool {
 			sg.rev.Get()
 			return r.selectionPane() == pane
@@ -1317,6 +1333,7 @@ func (r *nativeReader) jumpTo(page int) {
 	if r.layout == nil || page < 0 || page >= r.pages {
 		return
 	}
+	r.hideHoverPreview()
 	if r.layout.Scroll == nreader.ScrollHorizontal {
 		r.scrollX = r.layout.ScrollXForPage(page)
 		return
@@ -1325,6 +1342,7 @@ func (r *nativeReader) jumpTo(page int) {
 }
 
 func (r *nativeReader) zoomBy(f, x, y float32) {
+	r.hideHoverPreview()
 	r.fit = false
 	r.zoom = clampF(r.zoom*f, nreader.MinZoom, nreader.MaxZoom)
 	r.anchorX, r.anchorY, r.anchored = x, y, true
@@ -1356,6 +1374,7 @@ func (r *nativeReader) wheel(ev ui.ScrollEvent) bool {
 	if dx == 0 && dy == 0 {
 		return true
 	}
+	r.hideHoverPreview()
 	if ev.Mods&ui.Cmd != 0 {
 		if dy < 0 {
 			r.zoomBy(1.1, ev.X, ev.Y)
@@ -1387,11 +1406,11 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 		r.finishTextEdit()
 		return true
 	}
-	if button == 1 && !r.overPopup(x, y) && !r.overAnnotPopup(x, y) && !r.overSizeOverlay(x, y) {
+	if button == 1 && !r.overPopup(x, y) && !r.overAnnotPopup(x, y) && !r.overSizeOverlay(x, y) && !r.overHoverPreview(x, y) {
 		_, hit := r.menuAnnot()
 		return hit
 	}
-	if button != 0 || r.layout == nil || r.overPopup(x, y) || r.overAnnotPopup(x, y) || r.overSizeOverlay(x, y) {
+	if button != 0 || r.layout == nil || r.overPopup(x, y) || r.overAnnotPopup(x, y) || r.overSizeOverlay(x, y) || r.overHoverPreview(x, y) {
 		return false
 	}
 	r.annotPopupKey = ""
@@ -1550,6 +1569,7 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 
 func (r *nativeReader) pointerMove(x, y float32) bool {
 	r.ptrX, r.ptrY, r.ptrSet = x, y, true
+	r.hoverPreview.suppressed = false
 	if r.barDrag != barAxisNone {
 		return r.scrollbarPointerMove(x, y)
 	}

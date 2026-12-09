@@ -109,6 +109,7 @@ func (r *nativeReader) setPageDef(def readerThemeDef, dark bool) {
 	}
 	r.cache.Drop(nil)
 	r.wants = nil
+	r.invalidateHoverPreviewCache()
 }
 
 func (r *nativeReader) themeBackground() s.Color {
