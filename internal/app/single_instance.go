@@ -7,6 +7,7 @@ import (
 
 	"gotero/internal/datadir"
 	"gotero/internal/instance"
+	"gotero/internal/uri"
 )
 
 func (a *App) incomingDir() string {
@@ -30,6 +31,15 @@ func (a *App) pollIncoming() {
 
 func (a *App) handleIncomingArgs(args []string) {
 	for _, arg := range args {
+		if uri.HasScheme(arg) {
+			if err := a.HandleURI(arg); err != nil {
+				a.setStatus(err.Error())
+				if a.win == nil {
+					a.sig().status.Set(err.Error())
+				}
+			}
+			continue
+		}
 		if strings.EqualFold(filepath.Ext(arg), ".csl") {
 			a.handleOpenFile(arg)
 		}

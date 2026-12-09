@@ -261,6 +261,10 @@ func Run(dir string) {
 	}
 	mygo.App.SetName("gotero")
 	mygo.App.OnOpenFile(a.handleOpenFile)
+	mygo.App.OnOpenURL(a.onOpenURL)
+	if runtime.GOOS != "darwin" {
+		_ = mygo.App.RegisterURLScheme("gotero")
+	}
 	mygo.App.WhenReady(a.ready)
 	defer tracef("run returned")
 	if err := mygo.App.Run(); err != nil {
@@ -299,6 +303,8 @@ func (a *App) ready() {
 		a.setStatus(a.set.dataDirMsg)
 	}
 	a.startSingleInstanceWatch()
+	a.queueInitialZoteroArgs()
+	a.flushPendingURLs()
 	a.startParts()
 	a.startWebDAVSync()
 	a.startRetractionSync()

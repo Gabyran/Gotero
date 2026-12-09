@@ -8,6 +8,7 @@
   "license": "AGPL-3.0",
   "icon": "resources/icon.png",
   "out": "build",
+  "urlSchemes": ["gotero"],
   "fileAssociations": [
     {
       "ext": ["csl"],
