@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"gotero/internal/i18n"
 	"gotero/internal/icons"
 	"gotero/internal/note"
+	"gotero/internal/platform"
 	"gotero/internal/store"
 )
 
@@ -94,7 +96,7 @@ func (e *noteEditor) syncAnnotAtomWidths() {
 			if !ok {
 				continue
 			}
-			if a.Kind == note.AtomHR || (hasAnnot && a.Kind == note.AtomCitation) {
+			if a.Kind == note.AtomHR || (hasAnnot && a.Kind == note.AtomCitation) || (a.Kind == note.AtomMath && a.Block) {
 				at.Width = w
 			}
 		}
@@ -181,6 +183,54 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 						}
 						l := p.ShapeText(display, s.FontSize(citeSize), max(r.W-iconS-6, 1))
 						p.Text(l, r.X+iconS+5, r.Y+(r.H-l.Height)/2, *color)
+					}
+				}
+			case note.AtomMath:
+				display := note.RenderMathUnicode(a.Latex)
+				if strings.TrimSpace(display) == "" {
+					display = a.Latex
+				}
+				at.Name = display
+				mono := platform.FontStack(runtime.GOOS, platform.FontMono)
+				atomCol := &e.atomColor
+				citeCol := &e.citeColor
+				if a.Block {
+					mathSize := float32(13.5)
+					at.Width = e.cardCitationWidth()
+					layout := ui.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(at.Width-24, 1))
+					at.Height = max(layout.Height+16, 32)
+					at.Draw = func(p *ui.Painter, r ui.Rect) {
+						bg := *atomCol
+						if !bg.IsSet() {
+							bg = s.Hex("#4b5563")
+						}
+						fg := *citeCol
+						if !fg.IsSet() {
+							fg = bg
+						}
+						p.Fill(r, bg.Alpha(0.07), 6)
+						p.Border(r, bg.Alpha(0.22), 1, 6)
+						l := p.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(r.W-24, 1))
+						p.Text(l, r.X+(r.W-l.Width)/2, r.Y+(r.H-l.Height)/2, fg)
+					}
+				} else {
+					mathSize := float32(13)
+					layout := ui.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), 0)
+					at.Width = max(layout.Width+12, 20)
+					at.Height = max(layout.Height+4, 18)
+					at.Draw = func(p *ui.Painter, r ui.Rect) {
+						bg := *atomCol
+						if !bg.IsSet() {
+							bg = s.Hex("#4b5563")
+						}
+						fg := *citeCol
+						if !fg.IsSet() {
+							fg = bg
+						}
+						p.Fill(r, bg.Alpha(0.09), 4)
+						p.Border(r, bg.Alpha(0.22), 1, 4)
+						l := p.ShapeText(display, s.Of(s.FontSize(mathSize), s.Font(mono)), max(r.W-10, 1))
+						p.Text(l, r.X+(r.W-l.Width)/2, r.Y+(r.H-l.Height)/2, fg)
 					}
 				}
 			case note.AtomImage:

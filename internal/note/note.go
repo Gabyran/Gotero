@@ -23,12 +23,13 @@ const (
 )
 
 type Note struct {
-	Text     richtext.Text
-	ReadOnly bool
-	Newer    bool
-	attrs    []xhtml.Attribute
-	version  string
-	atoms    []*Atom
+	Text         richtext.Text
+	ReadOnly     bool
+	Newer        bool
+	attrs        []xhtml.Attribute
+	version      string
+	atoms        []*Atom
+	hasDelimMath bool
 }
 
 func Parse(stored string) *Note {
@@ -39,7 +40,9 @@ func Parse(stored string) *Note {
 	}
 	n.Text = n.parseNodes(nodes)
 	if !n.ReadOnly && Canon(stored) != Canon(n.HTML(n.Text)) {
-		n.ReadOnly = true
+		if !n.hasDelimMath || Canon(normalizeMathHTML(stored)) != Canon(n.HTML(n.Text)) {
+			n.ReadOnly = true
+		}
 	}
 	return n
 }
@@ -174,6 +177,14 @@ func isHRParagraph(p richtext.Paragraph) bool {
 	return ok && a.Kind == AtomHR
 }
 
+func isBlockMathParagraph(p richtext.Paragraph) bool {
+	if len(p.Runs) != 1 {
+		return false
+	}
+	a, ok := AtomOf(p.Runs[0].Attributes.Attachment)
+	return ok && a.Kind == AtomMath && a.Block
+}
+
 func sameTableBlock(a, b richtext.ParagraphStyle) bool {
 	if a.Row == richtext.NoRow || b.Row != richtext.BodyRow {
 		return false
@@ -235,6 +246,10 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 			b.WriteString("</pre>\n")
 		case isHRParagraph(ps[i]):
 			b.WriteString("<hr>\n")
+		case isBlockMathParagraph(ps[i]):
+			a, _ := AtomOf(ps[i].Runs[0].Attributes.Attachment)
+			b.WriteString(a.HTML)
+			b.WriteByte('\n')
 		default:
 			for j < len(ps) && ps[j].Style.ID == brID && same(ps[j].Style, st) {
 				j++
