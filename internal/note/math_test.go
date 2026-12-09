@@ -323,3 +323,43 @@ func TestParseAndRoundTripDelimiterMath(t *testing.T) {
 		t.Fatalf("editing dropped math latex source:\n%s", editedOut)
 	}
 }
+
+func TestIdempotentMathDelimiterStripping(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "empty inline math span",
+			in:   `<div data-schema-version="9"><p><span class="math">$$</span></p>` + "\n</div>",
+			want: `<div data-schema-version="9"><p><span class="math">$$</span></p>` + "\n</div>",
+		},
+		{
+			name: "nested dollar inline math span",
+			in:   `<div data-schema-version="9"><p><span class="math">$$x$$</span></p>` + "\n</div>",
+			want: `<div data-schema-version="9"><p><span class="math">$$x$$</span></p>` + "\n</div>",
+		},
+		{
+			name: "empty block math pre",
+			in:   `<div data-schema-version="9"><pre class="math">$$$$</pre>` + "\n</div>",
+			want: `<div data-schema-version="9"><pre class="math">$$$$</pre>` + "\n</div>",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cur := tc.in
+			for step := 1; step <= 3; step++ {
+				n := Parse(cur)
+				if n.ReadOnly {
+					t.Fatalf("step %d opened read-only for %s", step, cur)
+				}
+				cur = n.HTML(n.Text)
+				if cur != tc.want {
+					t.Fatalf("step %d HTML = %q, want %q", step, cur, tc.want)
+				}
+			}
+		})
+	}
+}
