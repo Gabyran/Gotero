@@ -232,7 +232,7 @@ func (c *canon) table(tbl *xhtml.Node, ctx string) bool {
 	if !collectCanonTableRows(tbl, false, &rows) || len(rows) == 0 {
 		return false
 	}
-	// Check for unsupported cell attributes (colspan/rowspan > 1, nested tables, etc.).
+
 	for _, r := range rows {
 		for _, cell := range r.cells {
 			if !cellSupported(cell) {
@@ -374,7 +374,7 @@ func cellSupported(cell *xhtml.Node) bool {
 			return false
 		}
 	}
-	// Reject nested tables or lists/blockquotes inside cells.
+
 	var walk func(*xhtml.Node) bool
 	walk = func(x *xhtml.Node) bool {
 		for ch := x.FirstChild; ch != nil; ch = ch.NextSibling {

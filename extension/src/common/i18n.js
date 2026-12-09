@@ -1,5 +1,3 @@
-// ADR-0005 中文术语表与文献类型映射（无技术黑话）
-
 export const ITEM_TYPE_LABELS = {
   journalArticle: "期刊文章",
   book: "图书",

@@ -101,7 +101,6 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 		}
 	}
 
-	// Clicking a result row keeps the keyboard focus on the search field.
 	if err := tt.Click("Large Language Models are Zero-Shot Reasoners"); err != nil {
 		t.Fatalf("click row: %v", err)
 	}
@@ -115,7 +114,6 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 		t.Fatalf("input = %q, focus left the search field", d.input.Peek())
 	}
 
-	// Clicking citation bubble opens locator popover.
 	if err := tt.Click("Vaswani 等, 2017, p. 3"); err != nil {
 		t.Fatalf("click bubble: %v", err)
 	}
@@ -128,7 +126,6 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	// No-results empty state.
 	d.input.Set("diffusion 2030")
 	d.setRows(nil)
 	tt.Frame()
@@ -138,7 +135,6 @@ func TestWordCiteDialogP7UI(t *testing.T) {
 		}
 	}
 
-	// Dark mode theme check.
 	tt.SetDark(true)
 	tt.Frame()
 	if seenTheme == nil || !seenTheme.Dark || seenTheme.Accent != s.Hex("#9db8dc") {
@@ -198,7 +194,6 @@ func TestWordPrefsDialogP7UI(t *testing.T) {
 		t.Fatalf("NoteType = %d, want %d", got, wordint.NoteEndnote)
 	}
 
-	// Filter styles by query.
 	if err := tt.Click("筛选样式"); err != nil {
 		t.Fatalf("click filter: %v", err)
 	}
@@ -274,7 +269,6 @@ func TestWordDialogsP7EnUSNoHan(t *testing.T) {
 		}
 	}
 
-	// Cite dialog (use English sample data).
 	cite := newWordCiteDialog(a, []wordint.CitationDialogItem{
 		{ItemID: 1, Creators: "Vaswani et al.", Year: "2017", Locator: "3", Label: "page", Title: "Attention Is All You Need"},
 	})
@@ -285,13 +279,11 @@ func TestWordDialogsP7EnUSNoHan(t *testing.T) {
 	ttCite.Frame()
 	assertNoHan("cite", ttCite.Texts())
 
-	// Cite no-results state.
 	cite.input.Set("diffusion 2030")
 	cite.setRows(nil)
 	ttCite.Frame()
 	assertNoHan("cite-empty", ttCite.Texts())
 
-	// Prefs dialog (use English sample styles & en-US locale to test UI chrome).
 	prefs := newWordPrefsDialog(a, wordint.DocPrefs{FieldType: wordint.FieldTypeField, NoteType: wordint.NoteFootnote}, []wordPrefsStyle{
 		{id: "apa", title: "American Psychological Association 7th edition", class: "in-text"},
 		{id: "chicago-notes", title: "Chicago Manual of Style 18th edition (notes and bibliography)", class: "note"},
@@ -300,7 +292,6 @@ func TestWordDialogsP7EnUSNoHan(t *testing.T) {
 	ttPrefs.Frame()
 	assertNoHan("prefs", ttPrefs.Texts())
 
-	// Bib dialog (use English sample data).
 	bib := newWordBibDialog(a, []wordint.BibEditEntry{
 		{ID: "1", Text: "Vaswani A. Attention is all you need. 2017.", Custom: "Vaswani A. Edited. 2017."},
 		{ID: "2", Text: "Lewis P. Retrieval-augmented generation. 2020.", Omitted: true},

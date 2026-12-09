@@ -81,7 +81,7 @@ func TestSettingsMCPToggleAndAgentAgnosticCard(t *testing.T) {
 	if !tt.HasText("连接 Agent") {
 		t.Fatalf("打开后缺少连接 Agent 入口：%v", tt.Texts())
 	}
-	// Agent-specific commands/JSON blocks must no longer be hardcoded inline on the card.
+
 	for _, legacy := range []string{"claude mcp add", "Cursor（放进 mcp.json）", "复制命令"} {
 		if tt.HasText(legacy) {
 			t.Fatalf("主卡片仍残留硬编码 Agent 文案 %q：%v", legacy, tt.Texts())
@@ -134,7 +134,7 @@ func TestSettingsMCPCopyHTTPAndStdio(t *testing.T) {
 
 func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 	a, tt, env := mcpSettingsTester(t)
-	// Seed installed local agents in sandbox home: Claude Code, Codex, Claude Desktop.
+
 	if err := os.MkdirAll(filepath.Join(env.Home, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,6 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 	a.prefsChanged()
 	tt.Frame()
 
-	// Open modal.
 	if err := tt.Click("连接 Agent"); err != nil {
 		t.Fatalf("click 连接 Agent: %v", err)
 	}
@@ -164,7 +163,6 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 		}
 	}
 
-	// Toggle Claude Code on.
 	if err := tt.Click("Claude Code"); err != nil {
 		t.Fatalf("toggle Claude Code: %v", err)
 	}
@@ -177,7 +175,6 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 		t.Fatalf("~/.claude.json missing endpoint: %s", raw)
 	}
 
-	// Connect remaining via 全部连接.
 	if err := tt.Click("全部连接"); err != nil {
 		t.Fatalf("click 全部连接: %v", err)
 	}
@@ -197,7 +194,6 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 		t.Fatalf("claude desktop config missing stdio command: %s", cdRaw)
 	}
 
-	// Switch to 其他应用 tab and copy TOML snippet.
 	if err := tt.Click("其他应用"); err != nil {
 		t.Fatalf("switch to 其他应用: %v", err)
 	}
@@ -210,7 +206,6 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 		t.Fatalf("TOML snippet clipboard = %q", got)
 	}
 
-	// Close modal.
 	if err := tt.Click("完成"); err != nil {
 		t.Fatalf("click 完成: %v", err)
 	}
@@ -218,12 +213,11 @@ func TestSettingsMCPModalConnectReenterAndOtherApps(t *testing.T) {
 	if a.setSig().mcpModalOpen.Peek() {
 		t.Fatal("点击完成后弹窗未关闭")
 	}
-	// Badge on main card shows live connected count "3".
+
 	if !tt.HasText("3") {
 		t.Fatalf("主卡片未显示已连接数量 3：%v", tt.Texts())
 	}
 
-	// Re-enter modal repeatedly and disconnect Claude Code.
 	if err := tt.Click("连接 Agent"); err != nil {
 		t.Fatalf("re-enter 连接 Agent: %v", err)
 	}
@@ -307,7 +301,6 @@ func TestSettingsMCPSwitchGatesConnector(t *testing.T) {
 func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 	a, tt, _ := mcpSettingsTester(t)
 
-	// Hidden when main MCP switch is off.
 	if a.st.PrefBool(prefMCPWriteEnabled, false) {
 		t.Fatal("mcp.writeEnabled 默认不该为 true")
 	}
@@ -315,7 +308,6 @@ func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 		t.Fatalf("主开关关闭时不应显示写权限开关或 stdio 指引：%v", tt.Texts())
 	}
 
-	// Enable main switch.
 	if err := tt.Click(mcpPageSwitch); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +320,6 @@ func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 		t.Fatalf("打开主开关后未显示 gotero mcp stdio 指引：%v", tt.Texts())
 	}
 
-	// Copy stdio command.
 	if err := tt.Click("复制 stdio 命令"); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +328,6 @@ func TestSettingsMCPWriteSwitchAndStdioGuide(t *testing.T) {
 		t.Fatalf("复制 stdio 命令得到 %q, want %q", got, mcpStdioCommand())
 	}
 
-	// Toggle write permission switch on and off.
 	if err := tt.Click(mcpWriteSwitchText); err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +422,6 @@ func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
 		return resp.Result.IsError, joined.String()
 	}
 
-	// 1. Default mcp.writeEnabled == false: read-only tools exposed, create_item hidden & rejected.
 	toolsRO := listToolNames()
 	if !slices.Contains(toolsRO, "search_items") {
 		t.Fatalf("read tool search_items missing when writeEnabled=false: %v", toolsRO)
@@ -446,7 +435,6 @@ func TestSettingsMCPWriteGateAndHotReload(t *testing.T) {
 		t.Fatalf("expected create_item rejection when writeEnabled=false, got isError=%v text=%q", isErr, errText)
 	}
 
-	// 2. Enable mcp.writeEnabled via settingsMCP UI switch -> create_item dynamically exposed & triggers GUI hot-reload.
 	tt := newV1Tester(t, a.settingsMCP, 760, 1000)
 	tt.Frame()
 	if err := tt.Click(mcpWriteSwitchText); err != nil {

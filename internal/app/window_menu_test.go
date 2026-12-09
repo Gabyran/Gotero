@@ -266,7 +266,6 @@ func TestVerticalTabsMenuAndSettingsButtons(t *testing.T) {
 		t.Fatal("vertical tabs mode should expose 设置 button")
 	}
 
-	// Vertical tabs collapsed also retains Row 1 menubar and settings.
 	a.setBoolPref(prefTabsCollapsed, true)
 	stepFrames(tt, 3)
 	if err := tt.Click("设置"); err != nil {

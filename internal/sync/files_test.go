@@ -364,20 +364,19 @@ func TestWebDAVClientRateLimitRetryAndBackoff(t *testing.T) {
 	if len(sleeps) != 3 {
 		t.Fatalf("sleeps = %v, want 3 delays", sleeps)
 	}
-	// Attempt 0: Retry-After: 2 -> capped by RetryMax (50ms)
+
 	if sleeps[0] != 50*time.Millisecond {
 		t.Fatalf("sleeps[0] = %v, want 50ms (capped Retry-After)", sleeps[0])
 	}
-	// Attempt 1: exponential backoff 5ms << 1 = 10ms
+
 	if sleeps[1] != 10*time.Millisecond {
 		t.Fatalf("sleeps[1] = %v, want 10ms", sleeps[1])
 	}
-	// Attempt 2: exponential backoff 5ms << 2 = 20ms
+
 	if sleeps[2] != 20*time.Millisecond {
 		t.Fatalf("sleeps[2] = %v, want 20ms", sleeps[2])
 	}
 
-	// Exhausted retries returns *APIError with status 429.
 	srv429 := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusTooManyRequests)
 	}))
@@ -483,7 +482,6 @@ func TestFileSyncWebDAVWithoutAPIClientSkipsExisting(t *testing.T) {
 	mtime := int64(1700000050000)
 	hash := md5hex(data)
 
-	// Pre-populate Zotero-format WebDAV storage (zotero/ATT00009.zip + .prop).
 	dav := newWebDAVMock(t)
 	var putCount atomic.Int32
 	origHandler := dav.srv.Config.Handler
@@ -501,7 +499,6 @@ func TestFileSyncWebDAVWithoutAPIClientSkipsExisting(t *testing.T) {
 	dav.files["/zotero/ATT00009.zip"] = zipBuf.Bytes()
 	dav.files["/zotero/ATT00009.prop"] = []byte(`<properties version="1"><mtime>1700000050000</mtime><hash>` + hash + `</hash></properties>`)
 
-	// Local item & local file already match MD5 (even if mtime differs locally or item lacks md5/mtime).
 	files.Put("ATT00009", data, mtime-1000)
 	if err := store.PutObject(ctx, lib, TypeItem, &Object{
 		Key:  "ATT00009",
@@ -511,7 +508,7 @@ func TestFileSyncWebDAVWithoutAPIClientSkipsExisting(t *testing.T) {
 	}
 
 	fs := &FileSyncer{
-		// Client intentionally nil in pure WebDAV mode.
+
 		Store:  store,
 		Files:  files,
 		Mode:   FileModeWebDAV,
@@ -532,4 +529,3 @@ func TestFileSyncWebDAVWithoutAPIClientSkipsExisting(t *testing.T) {
 		t.Fatalf("local mtime = %d, want %d", stat.ModTime, mtime)
 	}
 }
-

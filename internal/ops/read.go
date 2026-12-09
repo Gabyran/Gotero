@@ -15,14 +15,12 @@ func init() {
 	RegisterDefaults(registerReadActions)
 }
 
-// AttachmentInfo mirrors mcpserver.AttachmentInfo for 100% JSON compatibility.
 type AttachmentInfo struct {
 	Key         string `json:"key"`
 	Title       string `json:"title"`
 	ContentType string `json:"contentType"`
 }
 
-// ItemSummary mirrors mcpserver.ItemSummary for 100% JSON compatibility.
 type ItemSummary struct {
 	Key      string   `json:"key"`
 	ItemType string   `json:"itemType"`
@@ -31,7 +29,6 @@ type ItemSummary struct {
 	Date     string   `json:"date"`
 }
 
-// ItemDetail mirrors mcpserver.ItemDetail for 100% JSON compatibility.
 type ItemDetail struct {
 	ItemSummary
 	Abstract    string            `json:"abstract"`

@@ -40,28 +40,24 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 	tt.SetScale(2)
 	tt.Frame()
 
-	// 1. Fresh state
 	for _, want := range []string{"高级搜索", "条件一改，右边马上跟着变。", "匹配", "全部", "任一", "添加条件", "更多选项", "清空", "存为搜索...", "结果会出现在这里", "双击在文库中打开"} {
 		if !tt.HasText(want) {
 			t.Fatalf("fresh state missing %q: %v", want, tt.Texts())
 		}
 	}
 
-	// Verify two-column layout: left pane ("添加条件") sits to the left of right pane ("结果会出现在这里")
 	leftRect, okL := tt.Find("添加条件")
 	rightRect, okR := tt.Find("结果会出现在这里")
 	if !okL || !okR || leftRect.X+leftRect.W >= rightRect.X {
 		t.Fatalf("expected two-column layout (left %v < right %v)", leftRect, rightRect)
 	}
 
-	// Verify footer button order: secondary ("清空") left of primary ("存为搜索...")
 	clearRect, okC := tt.Find("清空")
 	saveBtnRect, okS := tt.Find("存为搜索...")
 	if !okC || !okS || clearRect.X >= saveBtnRect.X {
 		t.Fatalf("expected secondary button left of primary button (clear %v, save %v)", clearRect, saveBtnRect)
 	}
 
-	// 2. Live throttled search on typing
 	if err := tt.Click("值"); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +75,6 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 		t.Fatalf("missing live count '1 个条目': %v", tt.Texts())
 	}
 
-	// 3. Multi-condition no-results state & switch-to-any recovery
 	if err := tt.Click("添加条件"); err != nil {
 		t.Fatal(err)
 	}
@@ -103,17 +98,14 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 		t.Fatalf("switch to any failed: any=%v results=%+v", a.srch.adv.any, a.srch.adv.results)
 	}
 
-	// Light screenshot with live results
 	writeWP3Shot(t, tt, "p7-wp3-advsearch-light.png")
 
-	// Dark screenshot with live results
 	tt.SetDark(true)
 	tt.Frame()
 	writeWP3Shot(t, tt, "p7-wp3-advsearch-dark.png")
 	tt.SetDark(false)
 	tt.Frame()
 
-	// 4. Collapsible more options
 	if err := tt.Click("更多选项"); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +116,6 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 		}
 	}
 
-	// 5. Inline save bar ("存为搜索..." -> "存成" + "取消" + "存到侧栏")
 	if err := tt.Click("存为搜索..."); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +140,6 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 		t.Fatalf("inline save did not store/open search: adv=%+v cur=%+v", &a.srch.adv, cur)
 	}
 
-	// 6. Clear resets back to fresh state when not editing
 	a.initAdvanced("")
 	a.srch.adv.conds[0].val = "espejos"
 	a.srch.adv.syncAll()
@@ -166,7 +156,6 @@ func TestAdvancedSearchP7TwoColumnLiveAndStates(t *testing.T) {
 		t.Fatalf("clear did not reset to fresh state: ran=%v texts=%v", a.srch.adv.ran, tt.Texts())
 	}
 
-	// 7. English locale check
 	defer func() {
 		i18n.SetLocale(i18n.DefaultLocale)
 		bumpRev(a.sig().langRev)

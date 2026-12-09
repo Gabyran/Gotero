@@ -23,7 +23,6 @@ const (
 	TransportStdio Transport = "stdio"
 )
 
-// Env configures host paths and Gotero endpoints for scanning and writing MCP client configs.
 type Env struct {
 	Home         string
 	AppData      string
@@ -33,13 +32,12 @@ type Env struct {
 	StdioArgs    []string
 }
 
-// DefaultEnv returns an Env populated from the current host environment.
 func DefaultEnv(endpoint string) Env {
 	home, _ := os.UserHomeDir()
 	cmd := "gotero"
 	if exe, err := os.Executable(); err == nil && exe != "" {
 		base := strings.ToLower(filepath.Base(exe))
-		// Avoid baking ephemeral go test binaries into user agent configs.
+
 		if !strings.HasSuffix(base, ".test") && !strings.HasSuffix(base, ".test.exe") {
 			cmd = exe
 		}
@@ -67,7 +65,6 @@ func (e Env) normalized() Env {
 	return e
 }
 
-// Client describes a detected local AI agent and its Gotero MCP connection state.
 type Client struct {
 	ID          string
 	Name        string
@@ -79,7 +76,6 @@ type Client struct {
 	ReadErr     string
 }
 
-// FormatSnippet is a copyable MCP config snippet for the "Other apps" tab.
 type FormatSnippet struct {
 	ID      string
 	Name    string
@@ -99,7 +95,7 @@ type clientSpec struct {
 	name      string
 	kind      configKind
 	transport Transport
-	rootKey   string // top-level map key in JSON/TOML, e.g. "mcpServers", "mcp", "context_servers", "mcp_servers"
+	rootKey   string
 	paths     func(e Env) (configPath string, detectPaths []string)
 	entry     func(e Env) map[string]any
 }
@@ -317,7 +313,6 @@ func pathExists(p string) bool {
 	return err == nil
 }
 
-// Scan detects installed local AI agents and inspects whether Gotero is connected in each.
 func Scan(env Env) []Client {
 	e := env.normalized()
 	if e.Home == "" {
@@ -363,7 +358,6 @@ func findSpec(id string) (clientSpec, bool) {
 	return clientSpec{}, false
 }
 
-// Connect writes Gotero's MCP entry into the specified client's native config file.
 func Connect(env Env, id string) error {
 	e := env.normalized()
 	sp, ok := findSpec(id)
@@ -381,7 +375,6 @@ func Connect(env Env, id string) error {
 	}
 }
 
-// Disconnect removes Gotero's MCP entry from the specified client's native config file.
 func Disconnect(env Env, id string) error {
 	e := env.normalized()
 	sp, ok := findSpec(id)
@@ -399,7 +392,6 @@ func Disconnect(env Env, id string) error {
 	}
 }
 
-// ConnectAll connects every detected, currently unconnected client that has a readable config.
 func ConnectAll(env Env) ([]string, error) {
 	clients := Scan(env)
 	var connected []string
@@ -417,7 +409,6 @@ func ConnectAll(env Env) ([]string, error) {
 	return connected, errors.Join(errs...)
 }
 
-// Snippets returns standard copyable MCP configuration snippets for the "Other apps" tab.
 func Snippets(env Env) []FormatSnippet {
 	e := env.normalized()
 	ep := e.Endpoint
@@ -601,7 +592,6 @@ func removeJSON(path, rootKey, name string) error {
 	return writeFileAtomic(path, out, info.Mode().Perm())
 }
 
-// upsertCodexTOML updates or appends [mcp_servers.<name>] while preserving all other TOML tables and comments.
 func upsertCodexTOML(path, name, endpoint string) error {
 	mode := os.FileMode(0o644)
 	var raw string
@@ -661,7 +651,6 @@ func removeCodexTOML(path, name string) error {
 	return writeFileAtomic(path, []byte(cleaned), info.Mode().Perm())
 }
 
-// stripTOMLSection removes [section] and any [section.*] subtables while keeping every other line and comment intact.
 func stripTOMLSection(src, section string) string {
 	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
 	out := make([]string, 0, len(lines))
@@ -680,7 +669,7 @@ func stripTOMLSection(src, section string) string {
 		out = append(out, line)
 	}
 	res := strings.Join(out, "\n")
-	// Collapse excessive blank lines left where the section was removed.
+
 	for strings.Contains(res, "\n\n\n") {
 		res = strings.ReplaceAll(res, "\n\n\n", "\n\n")
 	}
@@ -706,7 +695,7 @@ func parseTOMLTableHeader(line string) (string, bool) {
 	} else {
 		return "", false
 	}
-	// Normalize spaces around dots and quotes around simple keys.
+
 	parts := strings.Split(s, ".")
 	for i, p := range parts {
 		p = strings.TrimSpace(p)

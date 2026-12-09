@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	// WorkerEngineFlag selects the ONNX Runtime engine inside `gotero __ocr-worker`.
 	WorkerEngineFlag = "--engine=onnx"
 
 	envWorkerRuntime    = "GOTERO_ONNX_RUNTIME"
@@ -31,7 +30,7 @@ const (
 	envWorkerDict       = "GOTERO_ONNX_DICT"
 	envWorkerThreads    = "GOTERO_ONNX_THREADS"
 
-	onnxIPCMagic uint32 = 0x474F4E58 // "GONX"
+	onnxIPCMagic uint32 = 0x474F4E58
 	onnxFmtRGBA  uint8  = 0
 	onnxFmtEnc   uint8  = 1
 	onnxRespOK   uint8  = 0
@@ -46,8 +45,6 @@ var (
 	workerCmdArgs []string
 )
 
-// SetWorkerCommand configures the executable and base args (typically
-// `exe, "__ocr-worker"`) used to spawn the isolated ONNX worker subprocess.
 func SetWorkerCommand(exe string, args ...string) {
 	workerCmdMu.Lock()
 	workerCmdExe = exe
@@ -63,8 +60,6 @@ func getWorkerCommand() (string, []string) {
 	return exe, args
 }
 
-// Register wires the ONNX Runtime backend into internal/ocr so EngineAuto /
-// EngineONNX work seamlessly across macOS, Windows, and Linux.
 func Register() {
 	ocr.RegisterONNXBackend(
 		func(modelRoot string) bool {
@@ -87,10 +82,6 @@ func Register() {
 	)
 }
 
-// SubprocessPool runs ONNX Runtime inference inside an isolated
-// `gotero __ocr-worker --engine=onnx` child process (crash-isolated; exits
-// automatically when idle or closed to return 100% of model + runtime RAM to OS,
-// and transparently respawns if a new request arrives).
 type SubprocessPool struct {
 	mu          sync.Mutex
 	active      modelmgr.ActiveModel
@@ -111,8 +102,7 @@ type SubprocessPool struct {
 }
 
 func OpenSubprocessPool(active modelmgr.ActiveModel, opt ocr.PoolOptions) (*SubprocessPool, error) {
-	// Strict ADR-0006 §3.4 security invariant: executable runtime library MUST
-	// have a non-empty pinned SHA-256 and pass full streaming verification.
+
 	if active.RuntimeSHA256 == "" {
 		return nil, errors.New("onnx: runtime library requires a pinned sha256")
 	}
@@ -197,8 +187,7 @@ func (p *SubprocessPool) spawnLocked() error {
 	}
 
 	outReader := bufio.NewReaderSize(outPipe, 64<<10)
-	// Explicit startup handshake so runtime verification or model load errors
-	// surface immediately with exact diagnostics instead of "EOF" (P1-7).
+
 	if _, err := readONNXResp(outReader); err != nil {
 		_ = inPipe.Close()
 		_ = outPipe.Close()
@@ -390,7 +379,7 @@ func (p *SubprocessPool) roundTrip(ctx context.Context, format uint8, w, h int, 
 			p.resetIdleTimerLocked()
 			return nil, err
 		}
-		// Child crashed or exited unexpectedly: tear down and retry once with a fresh worker.
+
 		p.killChildLocked()
 		if attempt == 1 {
 			return nil, err
@@ -399,8 +388,6 @@ func (p *SubprocessPool) roundTrip(ctx context.Context, format uint8, w, h int, 
 	return nil, errors.New("onnx: worker failed")
 }
 
-// RunWorkerMain executes the headless ONNX Runtime OCR worker loop inside
-// `gotero __ocr-worker --engine=onnx`.
 func RunWorkerMain() {
 	ipcOut, cleanup := isolateIPCStdout()
 	defer cleanup()
@@ -415,7 +402,6 @@ func RunWorkerMain() {
 		_, _ = fmt.Sscanf(s, "%d", &threads)
 	}
 
-	// Strict ADR-0006 §3.4: never load an unverified runtime library.
 	if rtSHA == "" {
 		_ = writeONNXResp(ipcOut, nil, errors.New("onnx: missing pinned runtime sha256"))
 		return
@@ -443,7 +429,6 @@ func RunWorkerMain() {
 	}
 	defer eng.Close()
 
-	// Send OK startup handshake to parent.
 	if err := writeONNXResp(ipcOut, nil, nil); err != nil {
 		return
 	}

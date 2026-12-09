@@ -140,7 +140,6 @@ func TestCloseAllTabReadersOnLoad(t *testing.T) {
 		t.Fatal("closeAllTabReaders did not close tab reader")
 	}
 
-	// Re-open cleanly, then verify load() closes the old reader before restoreTabSession().
 	a.closeAllTabs()
 	a.openTab(attID)
 	if len(ts.list) != 1 || ts.list[0].r == nil {
@@ -174,7 +173,6 @@ func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {
 		t.Fatalf("neighborAfter(all) = %d, want 0", got)
 	}
 
-	// Trash middle item -> selects next item (Gamma).
 	a.selectItem(1)
 	if a.sig().selID.Peek() != beta {
 		t.Fatalf("selID = %d, want beta (%d)", a.sig().selID.Peek(), beta)
@@ -185,7 +183,6 @@ func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {
 		t.Fatalf("after trashing beta, selID = %d, want gamma (%d)", a.sig().selID.Peek(), gamma)
 	}
 
-	// Trash last item (Delta) -> selects previous item (Gamma).
 	a.selectItem(2)
 	if a.sig().selID.Peek() != delta {
 		t.Fatalf("selID = %d, want delta (%d)", a.sig().selID.Peek(), delta)
@@ -196,7 +193,6 @@ func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {
 		t.Fatalf("after trashing last delta, selID = %d, want gamma (%d)", a.sig().selID.Peek(), gamma)
 	}
 
-	// Restore Beta in trash -> selects neighbor Delta.
 	a.goNav("trash")
 	if len(a.sig().items.Peek()) != 2 {
 		t.Fatalf("trash items = %d, want 2", len(a.sig().items.Peek()))
@@ -206,14 +202,12 @@ func TestDeleteAndRestoreSelectsNeighbor(t *testing.T) {
 		t.Fatalf("after restoring beta, selID = %d, want delta (%d)", a.sig().selID.Peek(), delta)
 	}
 
-	// Erase last remaining item in trash -> selID = 0.
 	a.ask("erase", []int64{delta}, 0)
 	a.doAsk()
 	if a.sig().selID.Peek() != 0 {
 		t.Fatalf("after erasing last trash item, selID = %d, want 0", a.sig().selID.Peek())
 	}
 
-	// Trash Alpha and Gamma, then erase Alpha in trash -> selects Gamma.
 	a.selectScope("lib", store.CollAll, tr(libName))
 	a.ask("trash", []int64{alpha, gamma}, 0)
 	a.doAsk()

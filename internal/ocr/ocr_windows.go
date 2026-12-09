@@ -345,8 +345,7 @@ func recognizeWithHint(ctx context.Context, img *image.RGBA, languages []string,
 	if img == nil || img.Rect.Empty() {
 		return nil, "", errors.New("ocr: empty image")
 	}
-	// Do pixel format conversion & downscaling on the caller goroutine before
-	// occupying an MTA worker thread.
+
 	src := img.Rect
 	dw, dh := fitBitmapSize(src.Dx(), src.Dy(), int(engineMaxDim), minBitmapSide)
 	pix := bgraPixels(img, dw, dh)
@@ -380,10 +379,6 @@ func recognizeOnThread(ctx context.Context, cache *mtaWorkerCache, pix []byte, d
 	}
 	defer winrtRelease(bmp)
 
-	// Fast path: if the pool identified a dominant document language, try it
-	// first and accept ONLY if it clears the quality gate (clean letter ratio +
-	// baseline score); otherwise fall through to full multi-language evaluation
-	// while reusing the already-computed preferred result to avoid double work.
 	var best []Line
 	bestScore := -1
 	bestTag := ""

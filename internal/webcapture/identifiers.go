@@ -47,7 +47,6 @@ var (
 func extractIdentifiers(pageURL string, pm *pageMeta) Identifiers {
 	var out Identifiers
 
-	// 1. Structured metadata tags first.
 	for _, raw := range pm.all("citation_doi", "prism.doi") {
 		if d := extractDOI(raw); d != "" && out.DOI == "" {
 			out.DOI = d
@@ -69,17 +68,14 @@ func extractIdentifiers(pageURL string, pm *pageMeta) Identifiers {
 		}
 	}
 
-	// Dublin Core identifiers (often prefixed with doi:, isbn:, pmid:, arxiv:)
 	for _, raw := range pm.all("dc.identifier", "dcterms.identifier") {
 		assignPrefixedIdentifier(&out, raw)
 	}
 
-	// JSON-LD identifiers
 	for _, obj := range pm.JSONLD {
 		extractJSONLDIdentifiers(&out, obj)
 	}
 
-	// 2. Page URL & canonical URL.
 	for _, u := range []string{pm.CanonicalURL, pageURL} {
 		if u == "" {
 			continue
@@ -101,7 +97,6 @@ func extractIdentifiers(pageURL string, pm *pageMeta) Identifiers {
 		}
 	}
 
-	// 3. Fallback scan of visible page text.
 	if pm.VisibleText != "" {
 		if out.DOI == "" {
 			if m := doiInlineRe.FindStringSubmatch(pm.VisibleText); len(m) > 1 {

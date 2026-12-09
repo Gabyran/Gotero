@@ -103,7 +103,6 @@ func TestUpdaterStatesAndCallbacks(t *testing.T) {
 			t.Fatalf("status after disabled check = %q, want %q", got, updateUnconfigured)
 		}
 
-		// Enabled returns true but Check returns ErrUpdatesDisabled.
 		backend2 := &mockUpdateBackend{
 			enabled: true,
 			checkFn: func(context.Context, bool) (*updateCandidate, error) {
@@ -214,7 +213,7 @@ func TestUpdaterStatesAndCallbacks(t *testing.T) {
 		if snap.Status != updateReadyToRelaunch || snap.Progress != 100 {
 			t.Fatalf("unexpected snapshot after install: %+v", snap)
 		}
-		// Never auto-relaunches silently after Install.
+
 		if backend.relaunchHits.Load() != 0 {
 			t.Fatalf("Install should not auto-relaunch, got %d", backend.relaunchHits.Load())
 		}
@@ -287,7 +286,6 @@ func TestUpdaterPreferencesAndMaybeAutoCheck(t *testing.T) {
 		t.Fatal("MaybeAutoCheck must return false when updates.autoCheck is false")
 	}
 
-	// Simulate fresh manager reading persisted prefs from the same store.
 	var checkedWithPre atomic.Bool
 	checkDone := make(chan struct{}, 1)
 	backend2 := &mockUpdateBackend{
@@ -351,19 +349,15 @@ func TestUpdaterAutoCheckLoopAndErrorPreservation(t *testing.T) {
 	a.setUpdaterBackend(backend)
 	u := a.updater()
 
-	// Idempotent start.
 	u.StartAutoCheck(10*time.Millisecond, 25*time.Millisecond)
 	u.StartAutoCheck(10*time.Millisecond, 25*time.Millisecond)
 	defer u.StopAutoCheck()
 
-	// Poll 2 discovers 0.1.2 -> pill becomes visible.
 	waitUntil(t, 2*time.Second, func() bool {
 		snap := u.snapshot()
 		return snap.Status == updateAvailable && snap.AvailableVersion == "0.1.2" && snap.PillVisible
 	})
 
-	// Skip 0.1.2, then poll 3 hits a transient network error (must not clobber available state)
-	// and poll 4 discovers 0.1.3 which supersedes skipped 0.1.2 and shows the pill again.
 	if err := u.SkipAvailableVersion(); err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +369,6 @@ func TestUpdaterAutoCheckLoopAndErrorPreservation(t *testing.T) {
 		t.Fatal("auto poll must never trigger relaunch")
 	}
 
-	// Stopping twice is safe.
 	u.StopAutoCheck()
 	u.StopAutoCheck()
 }
@@ -405,7 +398,6 @@ func TestUpdaterAutoCheckLoopRespectsToggleAndCancelsOnStop(t *testing.T) {
 	a.setUpdaterBackend(backend)
 	u := a.updater()
 
-	// When autoCheck is disabled, polling should not invoke backend.Check.
 	if err := u.SetAutoCheck(false); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +408,6 @@ func TestUpdaterAutoCheckLoopRespectsToggleAndCancelsOnStop(t *testing.T) {
 		t.Fatalf("expected 0 backend checks when autoCheck=false, got %d", hits.Load())
 	}
 
-	// Enabling autoCheck allows subsequent tick to run; StopAutoCheck cancels in-flight check promptly.
 	if err := u.SetAutoCheck(true); err != nil {
 		u.StopAutoCheck()
 		t.Fatal(err)
@@ -477,13 +468,12 @@ func TestUpdaterAutoCheckWallClockWake(t *testing.T) {
 	waitUntil(t, 2*time.Second, func() bool {
 		return hits.Load() == 1 && u.snapshot().Status == updateUpToDate
 	})
-	// Before 2h wall clock elapses, heartbeat ticks must not trigger another check.
+
 	time.Sleep(45 * time.Millisecond)
 	if hits.Load() != 1 {
 		t.Fatalf("expected 1 check before interval elapsed, got %d", hits.Load())
 	}
 
-	// Simulate waking after 2h sleep: next heartbeat triggers check immediately.
 	advance(2*time.Hour + time.Minute)
 	waitUntil(t, 2*time.Second, func() bool {
 		return hits.Load() >= 2 && u.snapshot().Status == updateAvailable && u.snapshot().AvailableVersion == "0.1.2"
@@ -588,7 +578,6 @@ func TestUpdaterAutoDownloadRespectsSkipAndFallbackOnError(t *testing.T) {
 	a.setUpdaterBackend(backend)
 	u := a.updater()
 
-	// Pre-skip 0.1.2: auto-poll must NOT auto-download it.
 	if err := a.st.SetPref(prefUpdatesSkippedVersion, "0.1.2"); err != nil {
 		t.Fatal(err)
 	}
@@ -604,8 +593,6 @@ func TestUpdaterAutoDownloadRespectsSkipAndFallbackOnError(t *testing.T) {
 		t.Fatalf("skipped version must not auto-download, got %d hits", installHits.Load())
 	}
 
-	// Clear skip: auto-download attempts once, fails silently back to updateAvailable (not updateError),
-	// and does not endlessly retry 0.1.2 on later ticks.
 	u.mu.Lock()
 	u.skippedVersion = ""
 	u.mu.Unlock()
@@ -620,7 +607,6 @@ func TestUpdaterAutoDownloadRespectsSkipAndFallbackOnError(t *testing.T) {
 		t.Fatalf("failed auto-download should fall back silently to available, got status=%s err=%q", snap.Status, snap.ErrorMessage)
 	}
 
-	// A newer version 0.1.3 arrives -> auto-downloads and reaches readyToRelaunch.
 	version.Store("0.1.3")
 	waitUntil(t, 2*time.Second, func() bool {
 		snap := u.snapshot()

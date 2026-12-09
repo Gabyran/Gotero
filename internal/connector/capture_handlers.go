@@ -300,7 +300,7 @@ func (s *CaptureServer) handleCaptureImport(w http.ResponseWriter, r *http.Reque
 	ct := contentTypeOf(r.Header.Get("Content-Type"))
 	if ct == "" || ct == "application/json" {
 		if err := json.Unmarshal(body, &req); err != nil {
-			// Fall back to treating raw body as text only if not JSON object/array syntax.
+
 			req.Data = string(body)
 		}
 	} else {

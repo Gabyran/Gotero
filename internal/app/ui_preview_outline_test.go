@@ -240,8 +240,6 @@ func truncatePreviewStr(s string, maxRunes int) string {
 	return string(r[:maxRunes]) + "…"
 }
 
-// settlePreviewAnimations advances mygo's deterministic virtual clock until
-// pending spring/fade/modal animations settle (bounded to avoid infinite loops).
 func settlePreviewAnimations(tt *ui.Tester) {
 	quiet := 0
 	for i := 0; i < previewMaxSettleFrames; i++ {
@@ -368,8 +366,6 @@ func parsePreviewSecretsEnv() []string {
 	return out
 }
 
-// checkPreviewScreenSanity enforces runtime hard assertions preventing secrets
-// or host temp directories (/tmp/Test...) from ever appearing in recordings.
 func checkPreviewScreenSanity(tt *ui.Tester, sandboxHome string, secrets []string) (isLeak bool, reason string) {
 	candidates := append([]string(nil), tt.Texts()...)
 	for _, info := range tt.AccessAll() {
@@ -436,9 +432,6 @@ type previewSandbox struct {
 	settingsTT    *ui.Tester
 }
 
-// newPreviewSandbox creates a unified, clean, reproducible sandbox HOME
-// (~/Gotero, ~/Zotero, ~/Documents/Gotero, etc.) so all UI previews display
-// realistic user paths and never leak /tmp/Test... directories.
 func newPreviewSandbox(t *testing.T, caption *ui.Signal[string]) *previewSandbox {
 	t.Helper()
 
@@ -522,8 +515,6 @@ func newPreviewSandbox(t *testing.T, caption *ui.Signal[string]) *previewSandbox
 		showWizard:    ui.NewSignal(false),
 	}
 
-	// The appearance pane applies the scheme through mygo.Theme, which waits
-	// for an event loop the tester does not run; record it for syncDark.
 	a.set.applyTheme = func(src mygo.ThemeSource) {
 		switch src {
 		case mygo.ThemeDark:
@@ -644,8 +635,6 @@ func (sb *previewSandbox) setDark(d bool) {
 	sb.settingsTT.SetDark(d)
 }
 
-// syncDark applies an appearance picked through the UI, which cannot run
-// while the click handler is on the stack, before the next recorded step.
 func (sb *previewSandbox) syncDark() {
 	if sb.darkMode != sb.darkApplied {
 		sb.setDark(sb.darkMode)
@@ -848,7 +837,6 @@ func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 		bundle.Views[key] = extractTesterOutline(tt, viewName, paneName, "zh-CN")
 	}
 
-	// Main library + overlays + migration wizard
 	sb.mainOverlay.Set("")
 	captureView("main", "main", "", sb.mainTT)
 
@@ -878,7 +866,6 @@ func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 	captureView("migrate:online", "migrate", "online", sb.mainTT)
 	sb.mainOverlay.Set("")
 
-	// PDF reader: the bare page, a text selection with its popup, an annotation picked
 	if r, err := previewOpenReader(t, sb.app, sb.mainTT, sb.attID); err != nil {
 		t.Fatalf("outline dump reader: %v", err)
 	} else {
@@ -907,14 +894,12 @@ func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 		settlePreviewAnimations(sb.mainTT)
 	}
 
-	// All settings panes
 	for _, pane := range paneKeys {
 		sb.showWizard.Set(false)
 		sb.selectSettingsPane(pane)
 		captureView("settings:"+pane, "settings", pane, sb.settingsTT)
 	}
 
-	// Capture install wizard modal
 	sb.selectSettingsPane("capture")
 	sb.showWizard.Set(true)
 	captureView("settings:capture:wizard", "settings", "capture", sb.settingsTT)
@@ -972,7 +957,6 @@ func TestUIPreviewSandboxSanityAndOutlines(t *testing.T) {
 		t.Fatalf("outlines.json not written: %v", err)
 	}
 
-	// Verify runtime leak guard catches secrets and /tmp/Test paths.
 	fakeLeak := newV1Tester(t, func() {
 		ui.Text("Secret key: sk-1234567890abcdefghij12345")
 	}, 400, 120)

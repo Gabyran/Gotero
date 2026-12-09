@@ -47,7 +47,6 @@ func TestCLIPDF2ZHStatusAndTranslate(t *testing.T) {
 		Ctx:     context.Background(),
 	}
 
-	// 1. status --json
 	handled, code := run([]string{"pdf2zh", "status", "--json"}, e)
 	if !handled || code != 0 {
 		t.Fatalf("pdf2zh status failed: handled=%v code=%d stderr=%s", handled, code, stderr.String())
@@ -60,7 +59,6 @@ func TestCLIPDF2ZHStatusAndTranslate(t *testing.T) {
 		t.Fatalf("expected GoEngineReady=true, got %+v", st)
 	}
 
-	// 2. translate --engine=go --mode=both --json
 	inPDF := filepath.Join(dataDir, "sample.pdf")
 	if err := os.WriteFile(inPDF, makeCLITestPDF(t), 0o644); err != nil {
 		t.Fatal(err)

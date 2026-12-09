@@ -134,9 +134,9 @@ func TestBuildPageTextMergesSameLineWordQuads(t *testing.T) {
 		{Text: "Hello", Rects: []pdfapi.Rect{{X0: 10, Y0: 100, X1: 40, Y1: 112}}},
 		{Text: "world", Rects: []pdfapi.Rect{{X0: 44, Y0: 100, X1: 74, Y1: 112}}},
 		{Text: "foo", Rects: []pdfapi.Rect{{X0: 78, Y0: 100, X1: 96, Y1: 112}}},
-		// Second column on the same Y with wide gutter (> 1.25 * lineH).
+
 		{Text: "col2", Rects: []pdfapi.Rect{{X0: 320, Y0: 100, X1: 350, Y1: 112}}},
-		// Next line below.
+
 		{Text: "Next", Rects: []pdfapi.Rect{{X0: 10, Y0: 118, X1: 36, Y1: 130}}},
 		{Text: "line", Rects: []pdfapi.Rect{{X0: 40, Y0: 118, X1: 62, Y1: 130}}},
 	}
@@ -151,7 +151,7 @@ func TestBuildPageTextMergesSameLineWordQuads(t *testing.T) {
 	if rects[0].X0 != 10 || rects[0].X1 != 96 {
 		t.Fatalf("merged rect bounds = %+v, want X=[10,96]", rects[0])
 	}
-	// Multi-word search should match across the inter-word space as 1 rect.
+
 	tl := &TextLayer{pages: map[int]*PageText{0: p}}
 	hits, err := tl.Search(context.Background(), "Hello world", []int{0}, 10, SearchOptions{})
 	if err != nil {

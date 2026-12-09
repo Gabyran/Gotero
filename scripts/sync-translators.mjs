@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// 双上游识别规则同步脚本：
-// 1. 拉取 zotero/translators 作为国际站点基线
-// 2. 叠加 l0o0/translators_CN 中文站点规则（覆盖 Zotero 已移除的 CNKI.js 等中文规则）
-// 3. 对 CNKI.js 应用声明式 Gotero 增强（新版下载选择器顺序、学位论文重复 id 防护、CAJ 回退链接、旧版兜底）
-// 4. 按零 eval / 合法语法门禁校验后生成确定性 web/translate/translators.zip，并更新 web/web.go 中的上游提交钉选
-
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +15,6 @@ const DEFAULT_CN_REPO = "https://github.com/l0o0/translators_CN.git";
 const DEFAULT_OUT_ZIP = path.join(REPO_ROOT, "web/translate/translators.zip");
 const DEFAULT_OUT_WEB_GO = path.join(REPO_ROOT, "web/web.go");
 
-// 与 extension/scripts/check_no_eval.mjs 保持一致的零 eval 门禁规则
 const FORBIDDEN_CODE_CHECKS = [
   { name: "eval(", re: /\beval\s*\(/ },
   { name: "new Function", re: /\bnew\s+Function\b/ },
@@ -33,7 +26,6 @@ const FORBIDDEN_CODE_CHECKS = [
   { name: "remote dynamic import", re: /\bimport\s*\(\s*['"]https?:/i },
 ];
 
-// CRC32 查表（用于纯 Node 写入标准确定性 ZIP，不依赖外部 zip 命令）
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let i = 0; i < 256; i++) {
@@ -60,7 +52,6 @@ export function writeDeterministicZip(entries, outPath) {
   const centralParts = [];
   let offset = 0;
 
-  // 固定 DOS 时间戳 1980-01-01 00:00:00，保证跨平台产物字节级可复现
   const dosTime = 0x0000;
   const dosDate = 0x0021;
 
@@ -72,9 +63,9 @@ export function writeDeterministicZip(entries, outPath) {
 
     const localHdr = Buffer.alloc(30);
     localHdr.writeUInt32LE(0x04034b50, 0);
-    localHdr.writeUInt16LE(20, 4); // version needed
-    localHdr.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
-    localHdr.writeUInt16LE(8, 8); // deflate
+    localHdr.writeUInt16LE(20, 4);
+    localHdr.writeUInt16LE(0x0800, 6);
+    localHdr.writeUInt16LE(8, 8);
     localHdr.writeUInt16LE(dosTime, 10);
     localHdr.writeUInt16LE(dosDate, 12);
     localHdr.writeUInt32LE(checksum, 14);
@@ -87,10 +78,10 @@ export function writeDeterministicZip(entries, outPath) {
 
     const centralHdr = Buffer.alloc(46);
     centralHdr.writeUInt32LE(0x02014b50, 0);
-    centralHdr.writeUInt16LE(20, 4); // version made by
-    centralHdr.writeUInt16LE(20, 6); // version needed
-    centralHdr.writeUInt16LE(0x0800, 8); // UTF-8 flag
-    centralHdr.writeUInt16LE(8, 10); // deflate
+    centralHdr.writeUInt16LE(20, 4);
+    centralHdr.writeUInt16LE(20, 6);
+    centralHdr.writeUInt16LE(0x0800, 8);
+    centralHdr.writeUInt16LE(8, 10);
     centralHdr.writeUInt16LE(dosTime, 12);
     centralHdr.writeUInt16LE(dosDate, 14);
     centralHdr.writeUInt32LE(checksum, 16);
@@ -236,18 +227,14 @@ function replaceExact(src, oldStr, newStr, label) {
   return src.replace(oldStr, newStr);
 }
 
-// 声明式 Gotero CNKI 增强补丁：
-// 每次同步 l0o0/translators_CN 的 CNKI.js 时自动重放，若上游改动导致锚点失配则立即报错中止。
 export function patchCNKITranslator(rawSrc) {
   let src = rawSrc;
 
-  // 1. 保持 Gotero 固定 translatorID 与高优先级，同时覆盖 *.cnki.net 与高校代理域名
   src = src
     .replace(/"translatorID":\s*"[^"]+"/, '"translatorID": "5c95b67b-41c5-4f55-b71a-48d5d7183063"')
     .replace(/"target":\s*"[^"]+"/, '"target": "^https?://([^/]+\\\\.)?cnki\\\\.net|https?://.*/(kns8?s?|kcms2?|KNavi)/"')
     .replace(/"priority":\s*\d+/, '"priority": 100');
 
-  // 2. detectWeb / doc.location 空安全
   src = replaceExact(
     src,
     `function detectWeb(doc, _url) {
@@ -280,7 +267,6 @@ function detectWeb(doc, url) {
   src = replaceExact(src, `async function scrape(doc, url = doc.location.href)`, `async function scrape(doc, url = getPageURL(doc))`, "scrape default url");
   src = replaceExact(src, `Referer: doc.location.href`, `Referer: getPageURL(doc)`, "getItemFromAPI referer");
 
-  // 3. scrapeMain 支持旧版 RefWorks ShowExport 兜底
   src = replaceExact(
     src,
     `async function scrapeMain(doc, url) {
@@ -299,10 +285,8 @@ function detectWeb(doc, url) {
     "scrapeMain entry"
   );
 
-  // 4. 兼容非渲染 DOM 的 innerText 回退
   src = src.replace(/(\w+)\.innerText/g, "($1.innerText ?? $1.textContent ?? '')");
 
-  // 5. 专利国家码解析兼容无 CNKI Refer 子规则环境
   src = replaceExact(
     src,
     `const translate = Z.loadTranslator('import');
@@ -333,7 +317,6 @@ function detectWeb(doc, url) {
     "patentCountry guard"
   );
 
-  // 6. getItemFromAPI 直接使用 Gotero 原生内置的 Refer/BibIX 导入器
   src = replaceExact(
     src,
     `\t// CNKI Refer
@@ -349,7 +332,6 @@ function detectWeb(doc, url) {
     "getItemFromAPI ISSN fallback"
   );
 
-  // 7. getArticleParams + getItemType：兼容 URL 参数、dbname->dbcode 与 kcms2/article/abstract 兜底
   src = replaceExact(
     src,
     `function getArticleParams(doc) {
@@ -451,7 +433,6 @@ function getItemType(doc, dbcode, pageUrl = getPageURL(doc)) {
     "getArticleParams/getItemType"
   );
 
-  // 8. extractTitle 避免依赖全局 Node 常量及无 style 节点报错
   src = replaceExact(
     src,
     `\tfor (let node of elm.childNodes) {
@@ -503,7 +484,6 @@ function getItemType(doc, dbcode, pageUrl = getPageURL(doc)) {
     "extractTitle"
   );
 
-  // 9. addAttachments：兼容 .btn-dlpdf/.btn-dlcaj 优先 + a#pdfDown/a[name="pdfDown"] 兜底 + 学位论文重复 id 防护 + CAJ 回退
   src = replaceExact(
     src,
     `function addAttachments(item, doc) {
@@ -885,7 +865,6 @@ export function syncTranslators({
         if (existingNameForId) {
           deleteEntry(existingNameForId);
         }
-        // 大小写不敏感去重，避免 macOS / Windows 解压 translators.zip 时触发同名冲突（如 Superlib.js vs SuperLib.js）
         const existingNameForLower = nameByLower.get(item.name.toLowerCase());
         if (existingNameForLower) {
           deleteEntry(existingNameForLower);

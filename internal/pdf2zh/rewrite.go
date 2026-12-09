@@ -14,13 +14,6 @@ type gfxState struct {
 	tl  float64
 }
 
-// eraseBlocksFromContentStream rewrites a PDF page content stream to remove
-// text-showing operators (Tj, TJ, ', ") whose visual positions fall inside any
-// translated prose block (and outside protected regions), while leaving all
-// vector graphics, figures, shading, formulas, and non-translated text intact.
-//
-// Crucially, text positioning operators (Tm, Td, TD, T*, Tf, TL) are preserved
-// so remaining text/formulas never shift position.
 func eraseBlocksFromContentStream(p *pdf.Page, orig []byte, blocks []translatedBlock, protected []geom.Rect) ([]byte, []bool, int) {
 	erasedBlock := make([]bool, len(blocks))
 	if len(orig) == 0 || len(blocks) == 0 || p == nil {
@@ -33,14 +26,12 @@ func eraseBlocksFromContentStream(p *pdf.Page, orig []byte, blocks []translatedB
 	var out bytes.Buffer
 	out.Grow(len(orig))
 
-	// State tracking
 	st := gfxState{ctm: geom.Identity}
 	var stack []gfxState
 	inText := false
 	tm := geom.Identity
 	tlm := geom.Identity
 
-	// Collect current statement's raw byte span + parsed operands.
 	type operand struct {
 		kind cos.TokKind
 		num  float64
@@ -60,7 +51,7 @@ func eraseBlocksFromContentStream(p *pdf.Page, orig []byte, blocks []translatedB
 	}
 
 	checkPointInBlocks := func(pt geom.Point) int {
-		// Never erase anything inside an explicitly protected formula/figure box.
+
 		for _, pr := range protected {
 			if pt.X >= pr.X0-1 && pt.X <= pr.X1+1 && pt.Y >= pr.Y0-1 && pt.Y <= pr.Y1+1 {
 				return -1
@@ -116,10 +107,10 @@ func eraseBlocksFromContentStream(p *pdf.Page, orig []byte, blocks []translatedB
 			continue
 		case cos.TokKeyword:
 			kw := string(tok.Data)
-			// Handle inline image data (BI ... ID <binary> EI) safely without losing sync.
+
 			if kw == "BI" {
 				if !skipInlineImage(lex, orig) {
-					// Bail safely on malformed inline image: return original untouched.
+
 					return orig, make([]bool, len(blocks)), 0
 				}
 				ops = ops[:0]
@@ -197,7 +188,7 @@ func eraseBlocksFromContentStream(p *pdf.Page, orig []byte, blocks []translatedB
 						tlm = geom.Translate(0, -st.tl).Mul(tlm)
 						tm = tlm
 					}
-					// Transform current text origin into visual top-down coordinates.
+
 					pdfPt := tm.Mul(st.ctm).Apply(geom.Point{X: 0, Y: 0})
 					visPt := pageM.Apply(pdfPt)
 					if bi := checkPointInBlocks(visPt); bi >= 0 {
@@ -237,9 +228,8 @@ func skipNested(lex *cos.Lexer, openKind, closeKind cos.TokKind) {
 	}
 }
 
-// skipInlineImage advances past BI ... ID <data> EI safely.
 func skipInlineImage(lex *cos.Lexer, b []byte) bool {
-	// Advance until keyword ID.
+
 	for {
 		tok, err := lex.Next()
 		if err != nil || tok.Kind == cos.TokEOF {

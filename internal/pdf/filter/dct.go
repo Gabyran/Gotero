@@ -160,7 +160,7 @@ func ycbcrToRGB(m *image.YCbCr, w, h int) []byte {
 	runStrip := func(y0, y1 int) {
 		switch m.SubsampleRatio {
 		case image.YCbCrSubsampleRatio420:
-			// Process 2 rows x 2 cols per chroma sample (amortizes chroma multiplies 4x).
+
 			pairs := w >> 1
 			oddW := w&1 != 0
 			y := y0

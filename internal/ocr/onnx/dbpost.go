@@ -6,8 +6,6 @@ import (
 	"sort"
 )
 
-// extractTextBoxes decodes a DBNet probability map [detH x detW] into axis-aligned
-// text line bounding boxes mapped back to original image dimensions (origW x origH).
 func extractTextBoxes(prob []float32, detW, detH, origW, origH int, thresh, boxThresh, unclipRatio float32) []image.Rectangle {
 	if detW <= 0 || detH <= 0 || len(prob) < detW*detH || origW <= 0 || origH <= 0 {
 		return nil
@@ -53,7 +51,7 @@ func extractTextBoxes(prob []float32, detW, detH, origW, origH int, thresh, boxT
 				if cy > maxY {
 					maxY = cy
 				}
-				// 4-connected neighbors
+
 				if cx > 0 {
 					ni := cur - 1
 					if !visited[ni] && prob[ni] >= thresh {
@@ -93,12 +91,10 @@ func extractTextBoxes(prob []float32, detW, detH, origW, origH int, thresh, boxT
 				continue
 			}
 
-			// DBNet unclip expansion: d = area * unclipRatio / perimeter.
 			area := bw * bh
 			perim := 2 * (bw + bh)
 			d := area * float64(unclipRatio) / perim
 
-			// Slightly more horizontal pad than vertical pad to preserve leading/trailing chars.
 			dx := d * 1.1
 			dy := d * 0.9
 

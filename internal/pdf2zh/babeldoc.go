@@ -16,12 +16,11 @@ import (
 	"sync"
 )
 
-// BabelDOCOptions carries optional BabelDOC-specific execution hooks (e.g. AI chat bridge).
 type BabelDOCOptions struct {
-	Chat         ChatFunc
-	BinaryPath   string // optional override (mainly for testing)
-	MirrorMode   string
-	HFEndpoint   string
+	Chat       ChatFunc
+	BinaryPath string
+	MirrorMode string
+	HFEndpoint string
 }
 
 var (
@@ -29,9 +28,6 @@ var (
 	reProgressPct  = regexp.MustCompile(`(\d{1,3})%`)
 )
 
-// buildBabelDOCArgs constructs the exact BabelDOC v0.8.1 CLI argument vector.
-// Secrets (API key) are passed via a 0600 TOML config file (--config) rather than
-// CLI argv so process listings (`ps`) never expose credentials.
 func buildBabelDOCArgs(opts Options, outDir, baseURL, configPath, model, glossaryPath string) []string {
 	args := []string{
 		"--files", opts.InputPath,
@@ -80,8 +76,6 @@ func buildBabelDOCArgs(opts Options, outDir, baseURL, configPath, model, glossar
 	return args
 }
 
-// runBabelDOCEngine executes official BabelDOC CLI, bridging non-OpenAI Gotero
-// translators through an ephemeral loopback OpenAI server when needed.
 func runBabelDOCEngine(ctx context.Context, opts Options, bopts BabelDOCOptions) (Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -95,7 +89,6 @@ func runBabelDOCEngine(ctx context.Context, opts Options, bopts BabelDOCOptions)
 		return Result{}, errors.New("pdf2zh: 未在本机检测到外部 babeldoc 命令；请直接使用内置纯 Go 引擎（支持下载 DocLayout-YOLO ONNX 模型）或在设置里指定本机 babeldoc 路径")
 	}
 
-	// Decide direct OpenAI endpoint vs ephemeral loopback bridge.
 	baseURL := strings.TrimSpace(opts.OpenAI.BaseURL)
 	apiKey := strings.TrimSpace(opts.OpenAI.APIKey)
 	model := strings.TrimSpace(opts.OpenAI.Model)
@@ -114,11 +107,10 @@ func runBabelDOCEngine(ctx context.Context, opts Options, bopts BabelDOCOptions)
 			model = "gotero-bridge"
 		}
 	} else if apiKey == "" {
-		// BabelDOC CLI validates that --openai-api-key is non-empty even for local Ollama.
+
 		apiKey = "gotero-local"
 	}
 
-	// Prepare temporary output dir & optional glossary CSV.
 	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
 		return Result{}, fmt.Errorf("pdf2zh: create output dir: %w", err)
 	}
@@ -191,7 +183,6 @@ func runBabelDOCEngine(ctx context.Context, opts Options, bopts BabelDOCOptions)
 		return Result{}, fmt.Errorf("pdf2zh: BabelDOC failed: %w", err)
 	}
 
-	// Collect generated mono/dual PDFs from tmpOut and move atomically to opts.OutputDir.
 	monoSrc, dualSrc := findBabelDOCOutputs(tmpOut)
 	baseName := strings.TrimSuffix(filepath.Base(opts.InputPath), filepath.Ext(opts.InputPath))
 	langTag := BabelDOCLang(opts.To)
@@ -238,8 +229,6 @@ func parseBabelDOCProgress(line string) (done, total int, ok bool) {
 	return 0, 0, false
 }
 
-// findBabelDOCOutputs locates BabelDOC's generated mono and dual PDFs inside outDir.
-// BabelDOC names outputs e.g. "<stem>.<lang>.mono.pdf", "<stem>.no_watermark.<lang>.dual.pdf", etc.
 func findBabelDOCOutputs(outDir string) (monoPath, dualPath string) {
 	entries, err := os.ReadDir(outDir)
 	if err != nil {
@@ -337,7 +326,6 @@ func runStreamingCommand(ctx context.Context, name string, args []string, env []
 	return cmd.Wait()
 }
 
-// scanLinesOrCR splits on both \n and \r so tqdm / rich progress updates stream smoothly.
 func scanLinesOrCR(data []byte, atEOF bool) (advance int, token []byte, err error) {
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil

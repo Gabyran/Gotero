@@ -15,8 +15,6 @@ import (
 )
 
 const (
-	// WorkerArg is the hidden CLI entry flag for the isolated DocLayout-YOLO ONNX
-	// child process (matching ADR-0007's crash & memory isolation boundary).
 	WorkerArg = "__pdf2zh-worker"
 
 	workerOpInit        byte = 1
@@ -25,7 +23,7 @@ const (
 	workerOpDetectBatch byte = 4
 
 	workerIdleTimeout = 30 * time.Second
-	maxWorkerFrame    = 128 << 20 // 128 MiB cap for multi-page RGBA batch frames
+	maxWorkerFrame    = 128 << 20
 )
 
 var (
@@ -34,8 +32,6 @@ var (
 	workerExeArgs []string
 )
 
-// SetWorkerCommand registers the executable and args used to spawn the isolated
-// DocLayout-YOLO worker subprocess (typically os.Executable(), WorkerArg).
 func SetWorkerCommand(exe string, args ...string) {
 	workerCmdMu.Lock()
 	workerExePath = exe
@@ -97,11 +93,8 @@ func readFrame(r io.Reader) (byte, []byte, error) {
 	return op, payload, nil
 }
 
-// RunWorkerMain runs inside the isolated `gotero __pdf2zh-worker` child process.
-// It owns the native ONNX Runtime + DocLayout-YOLO session and exits cleanly
-// after workerIdleTimeout of inactivity so 100% of native memory is reclaimed.
 func RunWorkerMain() {
-	// Redirect any stray library stdout logs to stderr so our binary protocol stays clean.
+
 	protoOut := os.Stdout
 	os.Stdout = os.Stderr
 
@@ -115,7 +108,6 @@ func RunWorkerMain() {
 		}
 	}()
 
-	// Idle watchdog timer: exits cleanly if parent goes quiet.
 	idle := time.AfterFunc(workerIdleTimeout, func() {
 		os.Exit(0)
 	})
@@ -243,9 +235,6 @@ func RunWorkerMain() {
 func mathFloat64Bits(f float64) uint64     { return *(*uint64)(unsafeFloat64Ptr(&f)) }
 func mathFloat64FromBits(u uint64) float64 { return *(*float64)(unsafeUint64Ptr(&u)) }
 
-// WorkerLayoutDetector runs DocLayout-YOLO ONNX inference in an isolated child
-// process (gotero __pdf2zh-worker). If the worker crashes or exits on idle,
-// it transparently respawns on the next page without ever crashing Gotero.
 type WorkerLayoutDetector struct {
 	mu          sync.Mutex
 	runtimePath string
@@ -256,9 +245,6 @@ type WorkerLayoutDetector struct {
 	fallback    *DocLayoutEngine
 }
 
-// NewWorkerLayoutDetector creates a crash-isolated LayoutDetector backed by
-// `gotero __pdf2zh-worker` when registered, or falls back to in-process engine
-// in unit tests where SetWorkerCommand has not been called.
 func NewWorkerLayoutDetector(runtimePath, modelPath string) (*WorkerLayoutDetector, error) {
 	if runtimePath == "" || modelPath == "" {
 		return nil, errors.New("pdf2zh: runtime and model paths are required")
@@ -269,7 +255,7 @@ func NewWorkerLayoutDetector(runtimePath, modelPath string) (*WorkerLayoutDetect
 	}
 	exe, _ := getWorkerCommand()
 	if exe == "" {
-		// Fallback for unit-test binaries that don't invoke main().
+
 		eng, err := OpenDocLayoutEngine(runtimePath, modelPath, 0)
 		if err != nil {
 			return nil, err
@@ -355,8 +341,6 @@ func (d *WorkerLayoutDetector) resetProcessLocked() {
 	d.stdout = nil
 }
 
-// Detect sends one page RGBA frame to the isolated worker subprocess and returns
-// detected layout boxes. Automatically respawns once if the worker died/exited.
 func (d *WorkerLayoutDetector) Detect(img *image.RGBA, pageW, pageH float64) ([]LayoutBox, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -410,8 +394,6 @@ func (d *WorkerLayoutDetector) Detect(img *image.RGBA, pageW, pageH float64) ([]
 	return nil, fmt.Errorf("pdf2zh: worker detect failed after respawn: %w", lastErr)
 }
 
-// DetectBatch sends multiple pages in one batch frame so the isolated worker
-// runs concurrent OrtSession.Run calls across CPU/ANE cores in parallel.
 func (d *WorkerLayoutDetector) DetectBatch(imgs []*image.RGBA, pageWs, pageHs []float64) ([][]LayoutBox, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -427,7 +409,7 @@ func (d *WorkerLayoutDetector) DetectBatch(imgs []*image.RGBA, pageWs, pageHs []
 		total += 24 + b.Dx()*b.Dy()*4
 	}
 	if total > maxWorkerFrame {
-		// Chunk into smaller batches if document has dozens of pages.
+
 		var combined [][]LayoutBox
 		for i := 0; i < len(imgs); i += 4 {
 			end := i + 4
@@ -494,7 +476,6 @@ func (d *WorkerLayoutDetector) DetectBatch(imgs []*image.RGBA, pageWs, pageHs []
 	return nil, fmt.Errorf("pdf2zh: worker batch detect failed after respawn: %w", lastErr)
 }
 
-// PID returns the active worker process ID (0 if not running), useful for chaos tests.
 func (d *WorkerLayoutDetector) PID() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()

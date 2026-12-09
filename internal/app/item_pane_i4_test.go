@@ -432,7 +432,7 @@ func wp2bHarnessView(a *App) {
 			return
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			// Toolbar
+
 			ui.Row().Style(s.Height(36), s.NoShrink(true), s.Padding(0, 12), s.Gap(8), s.Align(s.Center),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				tool := func(icon, tip string, col s.Color) ui.Element {
@@ -448,9 +448,8 @@ func wp2bHarnessView(a *App) {
 				ui.Text(a.sig().status).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 
-			// 3-pane body
 			ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-				// Left sidebar: collections + tagSelector
+
 				ui.Column().Style(s.Width(210), s.NoShrink(true), s.Height(s.Fill),
 					s.BorderWidth(0, 1, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 					ui.ScrollView().Style(s.Grow(1), s.Padding(6)).Children(func() {
@@ -471,7 +470,6 @@ func wp2bHarnessView(a *App) {
 					a.tagSelector()
 				})
 
-				// Middle item list
 				ui.ScrollView().Style(s.Width(360), s.NoShrink(true), s.Height(s.Fill), s.Padding(6),
 					s.BorderWidth(0, 1, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 					ui.Column().Style(s.Gap(2)).Children(func() {
@@ -541,7 +539,6 @@ func wp2bHarnessView(a *App) {
 					})
 				})
 
-				// Right detail pane
 				ui.Box().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill)).Children(a.detailPane)
 			})
 		})
@@ -748,7 +745,7 @@ func wp2bChoosePopover(tt *ui.Tester, labels ...string) error {
 }
 
 func TestWP2BStubContractCompatibility(t *testing.T) {
-	// Compile-time check that every symbol in the deleted v1_stub_wp2b.go keeps its exact signature.
+
 	var (
 		_ string = openURLResolversURL
 		_ string = prefAutomaticTags

@@ -63,7 +63,7 @@ func sidebarDivider(t *testing.T, tt *ui.Tester) ui.Rect {
 	if len(divs) == 0 {
 		t.Fatal("no sidebar splitter in the window")
 	}
-	// Leftmost vertical divider belongs to the collections/tags sidebar.
+
 	best := divs[0]
 	for _, r := range divs[1:] {
 		if r.X < best.X {
@@ -82,7 +82,7 @@ func layoutDivider(t *testing.T, tt *ui.Tester) ui.Rect {
 	if len(divs) == 1 {
 		return divs[0]
 	}
-	// Rightmost / inner divider belongs to the items/detail split.
+
 	best := divs[0]
 	for _, r := range divs[1:] {
 		if r.X > best.X || (r.X == best.X && r.W > best.W) {
@@ -131,7 +131,6 @@ func TestSidebarWidthDragClampResetAndPersist(t *testing.T) {
 		t.Fatalf("initial sidebar divider X=%v, want around %v", before.X, sidebarDefaultW)
 	}
 
-	// Drag right to widen the sidebar.
 	dragSidebarDivider(t, tt, 80)
 	stepFrames(tt, 3)
 	wider := sidebarDivider(t, tt)
@@ -139,21 +138,18 @@ func TestSidebarWidthDragClampResetAndPersist(t *testing.T) {
 		t.Fatalf("dragging right did not widen sidebar: before=%v after=%v sideW=%v", before.X, wider.X, a.sig().sideW.Peek())
 	}
 
-	// Drag far right: should clamp to sidebarMaxW.
 	dragSidebarDivider(t, tt, 600)
 	stepFrames(tt, 3)
 	if a.sig().sideW.Peek() > sidebarMaxW+1 {
 		t.Fatalf("sidebar exceeded max width: sideW=%v max=%v", a.sig().sideW.Peek(), sidebarMaxW)
 	}
 
-	// Drag far left: should clamp to sidebarMinW.
 	dragSidebarDivider(t, tt, -600)
 	stepFrames(tt, 3)
 	if a.sig().sideW.Peek() < sidebarMinW-1 {
 		t.Fatalf("sidebar went below min width: sideW=%v min=%v", a.sig().sideW.Peek(), sidebarMinW)
 	}
 
-	// Drag to a custom width and verify persistence in prefs & reload on a fresh App.
 	dragSidebarDivider(t, tt, 120)
 	stepFrames(tt, 4)
 	savedW := a.sig().sideW.Peek()
@@ -170,7 +166,6 @@ func TestSidebarWidthDragClampResetAndPersist(t *testing.T) {
 		t.Fatalf("reloaded sideW = %v, want ~%v", reloaded.sig().sideW.Peek(), savedW)
 	}
 
-	// Double-click divider resets to sidebarDefaultW.
 	r := sidebarDivider(t, tt)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	tt.ClickCount(ui.Point{X: cx, Y: cy}, 2)
@@ -179,7 +174,6 @@ func TestSidebarWidthDragClampResetAndPersist(t *testing.T) {
 		t.Fatalf("double click did not reset sidebar width: sideW=%v want=%v", a.sig().sideW.Peek(), sidebarDefaultW)
 	}
 
-	// Works in stacked layout and with item pane hidden.
 	a.setLayoutStacked(true)
 	stepFrames(tt, 3)
 	dragSidebarDivider(t, tt, 50)

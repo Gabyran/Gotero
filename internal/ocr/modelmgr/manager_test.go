@@ -74,7 +74,6 @@ func TestDownloadAtomicVerifyAndFastStatCache(t *testing.T) {
 		t.Fatal("expected progress callbacks")
 	}
 
-	// Verify Hex-style .verified.json sidecar exists for weights.
 	for _, f := range pack.Files {
 		fp := st.Files[f.Path]
 		if _, err := os.Stat(fp + verifiedSuffix); err != nil {
@@ -82,7 +81,6 @@ func TestDownloadAtomicVerifyAndFastStatCache(t *testing.T) {
 		}
 	}
 
-	// Tamper with det.onnx -> Inspect must detect corruption!
 	if err := os.WriteFile(st.Files["det.onnx"], []byte("corrupted"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +130,6 @@ func TestDownloadResumeWithRangeAndIfRange(t *testing.T) {
 	pack := testPack(det, rec, []string{srv.URL + "/det.onnx"}, []string{srv.URL + "/rec.onnx"})
 	mgr := NewWithPacks(t.TempDir(), []Pack{pack})
 
-	// Seed a half-downloaded .partial + matching validator in .staging.
 	sdir := mgr.stagingDir(pack)
 	if err := os.MkdirAll(sdir, 0o755); err != nil {
 		t.Fatal(err)
@@ -173,7 +170,7 @@ func TestDownloadIfRangeMismatchRestartsCleanly(t *testing.T) {
 			payload, etag = rec, `"v2"`
 		}
 		w.Header().Set("ETag", etag)
-		// If-Range does not match "v2" -> RFC 9110 returns 200 OK full body.
+
 		if r.Header.Get("If-Range") != "" && r.Header.Get("If-Range") != etag {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(payload)
@@ -189,7 +186,7 @@ func TestDownloadIfRangeMismatchRestartsCleanly(t *testing.T) {
 	sdir := mgr.stagingDir(pack)
 	_ = os.MkdirAll(sdir, 0o755)
 	partial := filepath.Join(sdir, "det.onnx"+partialSuffix)
-	// Write stale old bytes with old ETag "v1".
+
 	_ = os.WriteFile(partial, bytes.Repeat([]byte("OLDDATA!"), 100), 0o644)
 	writePartialValidator(partial+metaSuffix, `"v1"`)
 
@@ -230,7 +227,6 @@ func TestDownloadMirrorFailoverAndBadHashRejected(t *testing.T) {
 		t.Fatalf("failover failed: st=%+v err=%v", st, err)
 	}
 
-	// Now test bad hash rejection: half-pack must never become visible.
 	tampered := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "det.onnx") {
 			_, _ = w.Write(det)
@@ -257,7 +253,7 @@ func TestScanDirectoryByHashExternalRefAndSafeRemove(t *testing.T) {
 	pack := testPack(det, rec, nil, nil)
 
 	extDir := t.TempDir()
-	// Deliberately use completely different filenames — scan must match strictly by SHA-256!
+
 	extDet := filepath.Join(extDir, "arbitrary_name_a.bin")
 	extRec := filepath.Join(extDir, "sub", "arbitrary_name_b.bin")
 	if err := os.MkdirAll(filepath.Dir(extRec), 0o755); err != nil {
@@ -287,7 +283,6 @@ func TestScanDirectoryByHashExternalRefAndSafeRemove(t *testing.T) {
 		t.Fatalf("external inspect = %+v, err = %v", st, err)
 	}
 
-	// Remove must unlink external ref WITHOUT deleting user's files on disk!
 	if err := mgr.Remove(pack.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +311,6 @@ func TestVerifyExecutableIgnoresMtimeCache(t *testing.T) {
 		t.Fatalf("VerifyExecutable valid = %v, %v", ok, err)
 	}
 
-	// Preserve original mtime while tampering with bytes of the same length!
 	fi, _ := os.Stat(p)
 	tampered := []byte("tampered-runtime-binary-bytes")
 	if err := os.WriteFile(p, tampered, 0o755); err != nil {
@@ -377,7 +371,6 @@ func TestResolveRuntimeRequiresPinnedSHA256(t *testing.T) {
 	pack := testPack(det, rec, nil, nil)
 	mgr := NewWithPacks(t.TempDir(), []Pack{pack})
 
-	// Saving runtime path WITHOUT SHA-256 must be rejected by ResolveActive!
 	if err := mgr.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile}); err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +378,6 @@ func TestResolveRuntimeRequiresPinnedSHA256(t *testing.T) {
 		t.Fatalf("expected pinned sha256 error, got %v", err)
 	}
 
-	// PinRuntime computes & pins SHA-256; ResolveActive enforces it.
 	pinned, err := PinRuntime(rtFile, "")
 	if err != nil {
 		t.Fatal(err)
@@ -393,7 +385,7 @@ func TestResolveRuntimeRequiresPinnedSHA256(t *testing.T) {
 	if err := mgr.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile, RuntimeSHA256: pinned}); err != nil {
 		t.Fatal(err)
 	}
-	// Tamper runtime -> ResolveActive must reject!
+
 	if err := os.WriteFile(rtFile, []byte("runtime-evil!"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +399,7 @@ func TestDownloadCorruptMirrorFailsOverAndUsesPackScopedPaths(t *testing.T) {
 	rec := []byte("good-rec-payload-456")
 
 	corruptMirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Same length as det/rec, wrong bytes -> must trigger failover to next mirror!
+
 		if strings.HasSuffix(r.URL.Path, "det.onnx") {
 			_, _ = w.Write([]byte("evil-det-payload-999"))
 		} else {
@@ -442,7 +434,6 @@ func TestDownloadCorruptMirrorFailsOverAndUsesPackScopedPaths(t *testing.T) {
 		t.Fatal("mirror URL did not include packID/version scope")
 	}
 
-	// Verify corrupt primary mirror fails over to good secondary URL.
 	mgr2 := NewWithPacks(t.TempDir(), []Pack{pack})
 	st2, err := mgr2.Download(context.Background(), pack.ID, DownloadOptions{})
 	if err != nil || st2.Status != StatusInstalled {
@@ -474,12 +465,12 @@ func TestRedownloadClearsStaleExternalRef(t *testing.T) {
 	if err := mgr.RegisterExternal(matches[0]); err != nil {
 		t.Fatal(err)
 	}
-	// User moves/deletes external file -> Inspect shows corrupted.
+
 	_ = os.Remove(extRec)
 	if st, _ := mgr.Inspect(pack.ID); st.Status != StatusCorrupted {
 		t.Fatalf("expected corrupted after deleting external file, got %+v", st)
 	}
-	// Re-download must succeed AND become installed (not shadowed by stale external ref!).
+
 	st, err := mgr.Download(context.Background(), pack.ID, DownloadOptions{})
 	if err != nil || st.Status != StatusInstalled || st.External {
 		t.Fatalf("after redownload st=%+v err=%v", st, err)
@@ -516,10 +507,6 @@ func TestResolveActiveStrictLanguageFamilyRouting(t *testing.T) {
 		},
 	}
 
-	// Only Latin installed:
-	// - HasReadyModel() MUST be true so Linux/Windows without system OCR enable the OCR UI.
-	// - ResolveActive(nil) ("auto") MUST resolve to the installed Latin pack (and respect cfg.Model).
-	// - Explicit zh-Hans MUST still error (never silently run Latin on Chinese!).
 	root1 := t.TempDir()
 	mgr1 := NewWithPacks(root1, []Pack{cjkPack, latinPack})
 	_ = mgr1.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile, RuntimeSHA256: rtSHA})
@@ -541,8 +528,6 @@ func TestResolveActiveStrictLanguageFamilyRouting(t *testing.T) {
 		t.Fatal("zh-Hans must NOT silently fall back to Latin-only pack")
 	}
 
-	// When both packs are installed and user explicitly picks Latin as cfg.Model,
-	// ResolveActive(nil) honors cfg.Model.
 	dirC1 := mgr1.managedDir(cjkPack)
 	_ = os.MkdirAll(dirC1, 0o755)
 	_ = os.WriteFile(filepath.Join(dirC1, "det.onnx"), det, 0o644)
@@ -552,7 +537,6 @@ func TestResolveActiveStrictLanguageFamilyRouting(t *testing.T) {
 		t.Fatalf("ResolveActive(nil) should honor explicit cfg.Model=%s, got %+v err=%v", PackPPOCRv5Latin, active, err)
 	}
 
-	// Only CJK installed: requesting es-ES must error (Chinese model drops Spanish accents!).
 	root2 := t.TempDir()
 	mgr2 := NewWithPacks(root2, []Pack{cjkPack, latinPack})
 	_ = mgr2.SaveConfig(Config{Engine: "onnx", RuntimePath: rtFile, RuntimeSHA256: rtSHA})
@@ -612,7 +596,6 @@ func TestResolveActivePrefersSelectedServerPackAndHasRuntime(t *testing.T) {
 		t.Fatal("HasRuntime should be false before runtime is configured")
 	}
 
-	// Install both Mobile and Server CJK packs.
 	for _, item := range []struct {
 		p   Pack
 		det []byte
@@ -637,8 +620,6 @@ func TestResolveActivePrefersSelectedServerPackAndHasRuntime(t *testing.T) {
 		t.Fatal("HasRuntime should be true after pinned runtime is saved")
 	}
 
-	// Explicit selection of Server pack must win over Mobile for both auto and
-	// explicit Chinese / Chinese+English language requests.
 	for _, langs := range [][]string{nil, {"zh-Hans"}, {"zh-Hans", "en-US"}, {"en-US"}} {
 		active, err := mgr.ResolveActive(langs)
 		if err != nil {
@@ -648,12 +629,11 @@ func TestResolveActivePrefersSelectedServerPackAndHasRuntime(t *testing.T) {
 			t.Fatalf("ResolveActive(%v) = %q, want %q", langs, active.PackID, PackPPOCRv5ServerCJK)
 		}
 	}
-	// Script safety still holds: Spanish must not run on CJK Server model.
+
 	if _, err := mgr.ResolveActive([]string{"es-ES"}); err == nil {
 		t.Fatal("es-ES must not silently fall back to CJK Server pack")
 	}
 
-	// Removing the currently selected managed pack must clear cfg.Model.
 	if err := mgr.Remove(PackPPOCRv5ServerCJK); err != nil {
 		t.Fatalf("Remove(server): %v", err)
 	}

@@ -49,7 +49,6 @@ function startMockGoteroServer() {
       return sendJson(200, { pairID, status: "approved", token: validToken, clientID: "c_01" });
     }
 
-    // 其余路由严格按 WP-3a 要求校验 Bearer token
     const auth = req.headers.authorization || "";
     if (auth !== `Bearer ${validToken}`) {
       return sendJson(401, { error: "UNAUTHORIZED" });
@@ -120,10 +119,8 @@ test("23129 协议（对齐 WP-3a）：未连接报错、4 位码配对、/targe
   try {
     const client = createGoteroClient({ endpoint: mock.endpoint });
 
-    // 未带 token 调 ping 返回 401 -> 证明 Gotero 正在运行但未配对
     await assert.rejects(() => client.ping(""), GoteroUnauthorizedError);
 
-    // 4 位配对码发起与轮询（?id=<pairID>）
     const start = await client.startPairing({ browser: "firefox" });
     assert.equal(start.code, "4829");
     assert.ok(start.pairID);
@@ -135,17 +132,14 @@ test("23129 协议（对齐 WP-3a）：未连接报错、4 位码配对、/targe
     assert.equal(status2.status, "approved");
     assert.equal(status2.token, mock.validToken);
 
-    // 携带 token 调 ping 成功
     const pingRes = await client.ping(status2.token);
     assert.equal(pingRes.ok, true);
     assert.equal(pingRes.paired, true);
 
-    // 获取分类列表（/gotero/v1/targets）
     const targetsRes = await client.getTargets(status2.token);
     assert.equal(targetsRes.selected.id, "C2");
     assert.equal(targetsRes.targets.length, 3);
 
-    // 二次格式 /gotero/v1/import (dryRun: true)
     const imported = await client.importData(status2.token, {
       data: "@inproceedings{vaswani2017, title={Attention Is All You Need}}",
       url: "https://arxiv.org/abs/1706.03762",
@@ -154,7 +148,6 @@ test("23129 协议（对齐 WP-3a）：未连接报错、4 位码配对、/targe
     assert.equal(imported.items.length, 1);
     assert.equal(imported.items[0].title, "Attention Is All You Need");
 
-    // 单条与多条结构化文献走 /gotero/v1/save
     const saveSingle = await client.saveItems(status2.token, {
       target: "C2",
       snapshot: "<!DOCTYPE html><html><body>ok</body></html>",
@@ -171,7 +164,6 @@ test("23129 协议（对齐 WP-3a）：未连接报错、4 位码配对、/targe
     });
     assert.equal(saveMulti.items.length, 2);
 
-    // 无匹配规则兜底走 /gotero/v1/capture
     const capFallback = await client.capture(status2.token, {
       url: "https://example.org/note",
       title: "Example Note",

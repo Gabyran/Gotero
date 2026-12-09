@@ -236,7 +236,6 @@ func TestReaderDefaultOpensFitPage(t *testing.T) {
 	a.openTab(att1)
 	st2cSettle(tt, 12)
 
-	// Explicit user pref for fit-width is still respected for newly opened documents.
 	if err := a.st.SetPref(prefDefaultZoom, scalePageWidth); err != nil {
 		t.Fatal(err)
 	}

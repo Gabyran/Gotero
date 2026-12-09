@@ -144,8 +144,7 @@ func TestTextLinesIncludeWordSpacesAndExactRects(t *testing.T) {
 			if sp.Empty() {
 				t.Fatalf("quad %d space rect at %d is empty: %+v", qi, i, sp)
 			}
-			// Horizontal line: space rect bridges X and line shares uniform Y.
-			// Vertical line (e.g. rotated margin stamp): space rect bridges Y and line shares uniform X.
+
 			switch {
 			case prev.X1 < next.X0:
 				if sp.X0 > prev.X1+0.5 || sp.X1 < next.X0-0.5 {
@@ -192,7 +191,6 @@ func TestTextMedianFontSizeAndOCRFlag(t *testing.T) {
 	}
 	defer rawDoc.Close()
 
-	// Write a line whose first word is short (7.5pt) while the rest of the line is 12pt.
 	out, err := zotero.WriteTextLayer(ctx, rawDoc, []zotero.OCRPage{{
 		PageIndex: 0,
 		Words: []zotero.OCRWord{

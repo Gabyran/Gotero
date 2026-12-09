@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Diff-driven UI preview scope selector for Gotero.
-// Maps changed file paths to GOTERO_PREVIEW_SCOPES so PR videos focus on what actually changed.
-
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
@@ -69,7 +66,6 @@ export function selectScopesFromFiles(files) {
 
   const picked = new Set();
   for (const f of normalized) {
-    // Skip non-UI pure unit tests unless it's ui_preview_test.go (handled above).
     if (/_test\.go$/.test(f)) {
       continue;
     }

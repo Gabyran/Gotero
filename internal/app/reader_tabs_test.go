@@ -147,7 +147,7 @@ func wp3bNewReader(t *testing.T, doc pdfapi.Document, opts nativeOptions) *nativ
 	if r != nil {
 		return r
 	}
-	// Minimal mock nativeReader when WP-3a is still stubbed, so tab & pure-logic tests run cleanly!
+
 	pages := doc.PageCount()
 	labels := make([]string, pages)
 	for i := 0; i < pages; i++ {

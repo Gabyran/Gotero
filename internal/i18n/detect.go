@@ -5,10 +5,8 @@ import (
 	"strings"
 )
 
-// systemLocaleFn can be overridden in tests.
 var systemLocaleFn = detectSystemLocale
 
-// DetectSystemLocale returns the best-effort OS locale tag (e.g. "en-US", "zh-Hans-CN").
 func DetectSystemLocale() string {
 	return systemLocaleFn()
 }
@@ -50,7 +48,6 @@ func usableEnvLocale(raw string) string {
 	return s
 }
 
-// parseAppleLanguages extracts the primary language tag from `defaults read -g AppleLanguages` output.
 func parseAppleLanguages(out string) string {
 	for _, line := range strings.Split(out, "\n") {
 		s := strings.TrimSpace(line)

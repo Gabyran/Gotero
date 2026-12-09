@@ -53,7 +53,6 @@ func findDisabledMenuItem(t *testing.T, tt *ui.Tester, label string) ui.AccessIn
 func TestUXWP2ReaderChromeTooltipsAndSpreadMenu(t *testing.T) {
 	_, r, tt := p7WP1RealReader(t)
 
-	// Tooltips on all 7 annotation tools explain how to exit back to select mode.
 	for _, tool := range readerTools {
 		if !strings.HasSuffix(tool.tip, "（再次点击或按 Esc 回到选择模式）") {
 			t.Fatalf("tool %q tip = %q, missing exit hint suffix", tool.name, tool.tip)
@@ -61,10 +60,8 @@ func TestUXWP2ReaderChromeTooltipsAndSpreadMenu(t *testing.T) {
 		assertAccessTooltip(t, tt, tool.name, tool.tip)
 	}
 
-	// Toolbar AI Q&A button has unified label and descriptive tooltip.
 	assertAccessTooltip(t, tt, "AI 问答", "打开 AI 问答窗格，围绕当前文献提问")
 
-	// Display menu uses plain-language spread labels and disables them with a subtitle under ScrollWrapped.
 	if err := tt.Click("显示"); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +114,6 @@ func TestUXWP2ReaderPopupTooltipsAndDisabledReasons(t *testing.T) {
 	}
 	assertLastAccessTooltip(t, tt, "AI 问答", "把选中文字发给 AI 问答")
 
-	// More menu explains why 添加至笔记 is disabled when no editable note is open.
 	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +128,6 @@ func TestUXWP2ReaderPopupTooltipsAndDisabledReasons(t *testing.T) {
 	tt.CloseMenu()
 	settle(tt, 2)
 
-	// Disabled reasons via tooltip for read-only comment and unconfigured translate.
 	r.opts.ReadOnly = true
 	r.opts.Translate = nil
 	r.wp3bBump()
@@ -149,7 +144,7 @@ func TestUXWP2ReaderPopupTooltipsAndDisabledReasons(t *testing.T) {
 }
 
 func TestUXWP2AIMarkdownOCRAndFlowTooltips(t *testing.T) {
-	// 1. AI header history button and selection chip close button tooltips.
+
 	needsAnnotCore(t)
 	_, r, _, tt := p7WP2Reader(t, true)
 	rdDragSelectFirstLine(t, tt, r)
@@ -160,7 +155,6 @@ func TestUXWP2AIMarkdownOCRAndFlowTooltips(t *testing.T) {
 	assertAccessTooltip(t, tt, "切换对话", "切换历史对话")
 	assertAccessTooltip(t, tt, "去掉", "移除此上下文")
 
-	// 2. aimd copy-code button tooltip.
 	body := parseAIMarkdown("```go\nfmt.Println(1)\n```")
 	if body == nil {
 		t.Fatal("parseAIMarkdown returned nil")
@@ -172,7 +166,6 @@ func TestUXWP2AIMarkdownOCRAndFlowTooltips(t *testing.T) {
 	settle(mdTT, 2)
 	assertAccessTooltip(t, mdTT, "复制代码", "复制代码")
 
-	// 3. ocrCloseButton tooltip.
 	ocrTT := newV1Tester(t, func() {
 		ui.Row().Style(s.Padding(8)).Children(func() {
 			ocrCloseButton(func() {})
@@ -181,7 +174,6 @@ func TestUXWP2AIMarkdownOCRAndFlowTooltips(t *testing.T) {
 	settle(ocrTT, 2)
 	assertAccessTooltip(t, ocrTT, "关闭", "关闭提示")
 
-	// 4. flowReader appearance A- / A+ buttons and tooltips.
 	epub := buildFlowEPUB(t, []flowTestChapter{{title: "Ch1", body: "<p>Hello world</p>"}})
 	fr := flowReaderFor(t, epub, "application/epub+zip", nil)
 	flowTT := newV1Tester(t, fr.view, 900, 700)

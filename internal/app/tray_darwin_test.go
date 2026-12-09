@@ -77,7 +77,6 @@ func runDarwinTrayLiveCheck() int {
 			return
 		}
 
-		// Simulate AppKit Command-drag removal: AppKit flips NSStatusItem.visible to NO.
 		if !setStatusItemVisible(item, false) {
 			checkErr = fmt.Errorf("setStatusItemVisible(false) failed")
 			return
@@ -91,7 +90,6 @@ func runDarwinTrayLiveCheck() int {
 			return
 		}
 
-		// Re-enabling via Settings restores visibility immediately.
 		a.setShowMenuBarIcon(true)
 		if !platformTrayVisible(a.tray) || !a.trayUsable() {
 			checkErr = fmt.Errorf("expected tray to become visible again after setShowMenuBarIcon(true)")
@@ -102,14 +100,12 @@ func runDarwinTrayLiveCheck() int {
 			return
 		}
 
-		// Disabling via Settings hides the icon cleanly without firing a recursive loop.
 		a.setShowMenuBarIcon(false)
 		if platformTrayVisible(a.tray) || a.trayUsable() {
 			checkErr = fmt.Errorf("expected tray to hide after setShowMenuBarIcon(false)")
 			return
 		}
 
-		// Destroy detaches KVO observer before releasing NSStatusItem.
 		a.destroyTray()
 		if a.tray != nil || a.trayDetach != nil {
 			checkErr = fmt.Errorf("destroyTray did not clear tray/trayDetach")

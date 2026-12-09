@@ -100,7 +100,7 @@ type pdfGlyph struct {
 	brk   bool
 	code  [4]byte
 	gid   uint16
-	width float64 // in 1/1000 em units
+	width float64
 }
 
 func primaryCJKFace(toLang, text string) fontFace {
@@ -124,11 +124,6 @@ func primaryCJKFace(toLang, text string) fontFace {
 	return faceGB1
 }
 
-// encodeGlyphs maps Unicode text into PDF glyphs. When an embeddable TrueType CJK
-// font is available (fontPool != nil && fontPool.ttf != nil), it encodes glyphs
-// directly to TrueType GIDs with exact hmtx advance widths so the embedded subset
-// renders identically on every OS and viewer. Otherwise it falls back cleanly to
-// Helvetica + Adobe CID CJK fonts.
 func encodeGlyphs(text, toLang string, pool *pdfFontPool) []pdfGlyph {
 	ansi := loadAnsiTable()
 	var ttf *embeddedTTF
@@ -167,8 +162,6 @@ func encodeGlyphs(text, toLang string, pool *pdfFontPool) []pdfGlyph {
 			continue
 		}
 
-		// Prefer embedded TrueType subset for CJK, fullwidth punctuation, curly quotes,
-		// ellipsis, Greek/math symbols, and Latin when available for uniform rendering.
 		if ttf != nil {
 			if gid, w, ok := ttf.lookupGlyph(r); ok {
 				if pool != nil {
@@ -186,7 +179,6 @@ func encodeGlyphs(text, toLang string, pool *pdfFontPool) []pdfGlyph {
 			}
 		}
 
-		// Fallback: WinAnsi Helvetica for ASCII/Latin, Adobe CID CJK for CJK.
 		if a, ok := ansi[r]; ok {
 			out = append(out, pdfGlyph{r: r, face: faceHelvetica, n: 1, code: [4]byte{a.code}, width: a.width})
 			continue
@@ -242,7 +234,6 @@ func isCJKBreakable(r rune) bool {
 	return r > 0x2E80
 }
 
-// lineWidthPt computes the rendered width in PDF points of a glyph slice at fontSize.
 func lineWidthPt(gs []pdfGlyph, fontSize float64) float64 {
 	w := 0.0
 	for i := range gs {
@@ -251,7 +242,6 @@ func lineWidthPt(gs []pdfGlyph, fontSize float64) float64 {
 	return w
 }
 
-// wrapGlyphLines wraps encoded glyphs into visual lines fitting maxWidth at fontSize.
 func wrapGlyphLines(gs []pdfGlyph, fontSize, maxWidth float64) [][2]int {
 	if len(gs) == 0 || maxWidth <= 0 || fontSize <= 0 {
 		return nil
@@ -311,9 +301,6 @@ func wrapGlyphLines(gs []pdfGlyph, fontSize, maxWidth float64) [][2]int {
 	return lines
 }
 
-// fitTextToBox picks the largest readable fontSize that fits gs cleanly within
-// (boxW, boxH) without silently dropping lines, respecting an optional page-level
-// target scale factor for visual uniformity across body paragraphs.
 func fitTextToBox(gs []pdfGlyph, origSize, pageScale, boxW, boxH float64) (float64, float64, [][2]int) {
 	if origSize <= 0 {
 		origSize = 10
@@ -363,7 +350,6 @@ func fitTextToBox(gs []pdfGlyph, origSize, pageScale, boxW, boxH float64) (float
 	return bestSize, bestLeading, bestLines
 }
 
-// pdfFontPool allocates font objects once per cos.Update and tracks embedded TTF glyphs.
 type pdfFontPool struct {
 	u         *cos.Update
 	refs      [numFontFaces]cos.Ref
@@ -392,7 +378,7 @@ func (p *pdfFontPool) recordTTFGlyph(gid uint16, r rune, width1000 int) {
 func (p *pdfFontPool) fontRef(face fontFace) cos.Ref {
 	if face == faceEmbeddedTTF {
 		if p.ttfRef.Num == 0 {
-			// Reserve an indirect Ref now; Finalize() writes the compacted subset once all pages are processed.
+
 			p.ttfRef = p.u.Alloc()
 		}
 		return p.ttfRef
@@ -448,20 +434,18 @@ func (p *pdfFontPool) fontRef(face fontFace) cos.Ref {
 	return ref
 }
 
-// Finalize writes the compacted embedded TrueType subset font into the reserved
-// indirect reference (if faceEmbeddedTTF was used on any page).
 func (p *pdfFontPool) Finalize() error {
 	if p.ttfRef.Num == 0 || p.ttf == nil || len(p.gidToRune) == 0 {
 		return nil
 	}
 	builtRef, err := p.ttf.embedSubsetFontObject(p.u, p.gidToRune, p.gidWidths)
 	if err != nil {
-		// Graceful fallback: map reserved ref to Adobe GB1 CID font if subsetting fails.
+
 		gbRef := p.fontRef(faceGB1)
 		p.u.Set(p.ttfRef, p.u.Get(gbRef))
 		return nil
 	}
-	// Copy built Type0 dict into the reserved p.ttfRef so all page Resources point to it cleanly.
+
 	p.u.Set(p.ttfRef, p.u.Get(builtRef))
 	return nil
 }

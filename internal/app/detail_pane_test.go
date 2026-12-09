@@ -84,7 +84,6 @@ func TestDetailPaneMarginaliaLayoutAndEdit(t *testing.T) {
 		}
 	}
 
-	// Date y/m/d hint is hidden at rest, and appears on focus/hover.
 	if _, ok := tt.Find("y"); ok {
 		t.Fatalf("date y hint should be hidden at rest; texts=%v", tt.Texts())
 	}
@@ -100,7 +99,6 @@ func TestDetailPaneMarginaliaLayoutAndEdit(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	// Clicking a section on the right vertical rail scrolls the detail pane to it.
 	if err := tt.Click("跳到标签"); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +115,6 @@ func TestDetailPaneMarginaliaLayoutAndEdit(t *testing.T) {
 		t.Fatalf("expected jump back to info near top, got scroll.Y=%v (was %v)", a.wp2bPaneScroll().Y(), scrolledY)
 	}
 
-	// Title remains editable via click.
 	if err := tt.Click("编辑条目标题"); err != nil {
 		t.Fatal(err)
 	}

@@ -12,8 +12,6 @@ import (
 
 const commentMarkdownMaxRunes = 600
 
-// clipCommentMarkdown trims outer whitespace and clips at maxRunes while
-// preserving line breaks so Markdown blocks and multiline notes stay intact.
 func clipCommentMarkdown(src string, maxRunes int) string {
 	src = strings.ReplaceAll(src, "\r\n", "\n")
 	src = strings.ReplaceAll(src, "\r", "\n")

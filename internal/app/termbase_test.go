@@ -222,7 +222,6 @@ func TestSettingsTermsMarginaliaLayout(t *testing.T) {
 	defer i18n.SetLocale(i18n.DefaultLocale)
 	i18n.SetLocale(i18n.ZhCN)
 
-	// Empty state at 760x560.
 	{
 		a := testApp(t)
 		a.set.pane = paneTerms
@@ -235,7 +234,6 @@ func TestSettingsTermsMarginaliaLayout(t *testing.T) {
 		}
 	}
 
-	// Populated state at 760x560 + Switch toggle via label click.
 	{
 		a := termTestApp(t)
 		a.set.pane = paneTerms
@@ -255,7 +253,6 @@ func TestSettingsTermsMarginaliaLayout(t *testing.T) {
 		}
 	}
 
-	// English localization at 760x560.
 	{
 		i18n.SetLocale(i18n.EnUS)
 		a := termTestApp(t)
@@ -279,7 +276,6 @@ func TestTermsWP9Screenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Empty state (light).
 	{
 		a := testApp(t)
 		a.set.pane = paneTerms
@@ -288,7 +284,6 @@ func TestTermsWP9Screenshots(t *testing.T) {
 		wp2bWriteShot(t, tt, filepath.Join(dir, "wp9-terms-empty-light.png"))
 	}
 
-	// Populated state (light + dark), matching board examples.
 	seed := func(t *testing.T) *App {
 		t.Helper()
 		a := testApp(t)

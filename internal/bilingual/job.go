@@ -50,7 +50,7 @@ type Options struct {
 	SkipRefs      bool
 	Wake          func()
 	ClassifyError func(err error) (retryable, rateLimited bool)
-	// Optional cross-mode normalized translation cache shared with full-PDF export.
+
 	SharedGet  func(text, target string) (string, bool)
 	SharedPut  func(text, target, translated string)
 	SharedSave func()
@@ -426,7 +426,7 @@ func (j *Job) popBatchLocked(useBatch bool) []Unit {
 	if len(j.pending) == 0 {
 		return nil
 	}
-	// Find highest priority tier available (2 = visible, 1 = nearby, 0 = background).
+
 	bestTier := uint8(0)
 	firstIdx := -1
 	for i, k := range j.pending {
@@ -466,7 +466,6 @@ func (j *Job) popBatchLocked(useBatch bool) []Unit {
 	}
 	chars := len(firstUnit.Text)
 
-	// Pack additional pending units from the same priority tier in document order.
 	kept := j.pending[:0]
 	for _, k := range j.pending {
 		if len(batch) >= maxUnits || chars >= maxChars {
@@ -651,8 +650,7 @@ func (j *Job) finishBatch(ctx context.Context, batch []Unit, res map[string]stri
 		}
 
 		if err == nil {
-			// Batch succeeded overall, but model omitted/mangled this unit's tag:
-			// fall back once to standalone translation so nothing is ever lost.
+
 			if wasMulti && !j.noBatch[u.Key] {
 				j.noBatch[u.Key] = true
 				j.state[u.Key] = StateNone

@@ -369,10 +369,7 @@ func (a *App) attachMenuBar() {
 		mygo.App.SetMenu(a.menuBar)
 		return
 	}
-	// On Windows and Linux, App.SetMenu attaches the menu bar to every child
-	// window without its own menu (Settings, About, Export, etc.). Attach it
-	// only to the main window so accelerators and Alt/F10 work there while
-	// secondary windows stay clean.
+
 	if a.setWinMenuFn != nil {
 		a.setWinMenuFn(a.menuBar)
 		return

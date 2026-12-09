@@ -29,8 +29,6 @@ var (
 	winMenuOpened = s.Background(marginStyle.FillStrong)
 )
 
-// windowTitleMenuBar renders the Zotero 7-style integrated title + horizontal
-// menu bar row on Windows and Linux (Row 1 above the dedicated tab strip).
 func (a *App) windowTitleMenuBar() {
 	c := ui.Current()
 	if !a.showWindowMenuBar() {

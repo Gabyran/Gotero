@@ -54,7 +54,7 @@ func (s *Store) Pref(key, fallback string) string {
 		}
 		s.prefMu.Unlock()
 	}
-	// Fallback direct single-key lookup under sustained concurrent writes.
+
 	r, err := s.Query(`SELECT v FROM prefs WHERE k=?`, key)
 	if err == nil && r.Next() {
 		return r.Str("v")

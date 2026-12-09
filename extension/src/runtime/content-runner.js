@@ -1,5 +1,3 @@
-// 注入当前网页的执行器：依赖 zotero-shim.js、snapshot.js 与按 URL 命中的静态识别规则文件。
-
 (function (root) {
   function extractPageFallbackTitle(doc) {
     if (!doc) return "";
@@ -61,7 +59,6 @@
             new Promise((r) => setTimeout(r, 3000)),
           ]);
         } catch {
-          // 忽略预览中断错误
         }
         const multiMap = sandbox.getMultipleItems();
         if (multiMap && Object.keys(multiMap).length > 0) {
@@ -148,7 +145,6 @@
       }
     }
 
-    // 兜底：无匹配规则或规则未解析出条目时，上传当前页面 HTML + URL 由 Gotero internal/webcapture 处理
     return {
       mode: "webcapture",
       translatorId: "",

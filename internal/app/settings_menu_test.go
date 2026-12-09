@@ -71,7 +71,7 @@ func TestSettingsMenusDragHandleInsideRow(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing first row label %q", before[0])
 	}
-	// Handle must sit inside the same row on the left, not above the row.
+
 	if src.X >= lbl.X {
 		t.Fatalf("drag handle X=%v not left of label X=%v", src.X, lbl.X)
 	}

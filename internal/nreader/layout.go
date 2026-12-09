@@ -273,7 +273,6 @@ func (l *Layout) rowOf(page int) int {
 	return lo
 }
 
-// RowRange returns the first and last page of the row holding page.
 func (l *Layout) RowRange(page int) (int, int) {
 	if len(l.rows) == 0 {
 		return page, page
@@ -283,8 +282,6 @@ func (l *Layout) RowRange(page int) (int, int) {
 	return row.first, row.last
 }
 
-// NextRowPage returns the first page of the row dir rows from the one holding
-// page, clamped to the pages there are.
 func (l *Layout) NextRowPage(page, dir int) int {
 	if len(l.rows) == 0 {
 		return page
@@ -386,7 +383,6 @@ func (l *Layout) ScrollForPage(page int, viewH float32) float32 {
 	return max(0, top-8)
 }
 
-// ScrollXForPage returns where to scroll sideways to show page.
 func (l *Layout) ScrollXForPage(page int) float32 {
 	if page < 0 || page >= len(l.Pages) {
 		return 0
@@ -449,8 +445,6 @@ func (l *Layout) Buffer(box PageBox, ratio float32) (int, int) {
 	return pw, ph
 }
 
-// VisibleX returns the pages of a row that scrollX, with viewW, shows, from
-// the first to the last, those partly in view included.
 func (l *Layout) VisibleX(scrollX, viewW, before, after float32) []int {
 	if len(l.Pages) == 0 {
 		return nil

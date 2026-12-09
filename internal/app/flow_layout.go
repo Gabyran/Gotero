@@ -75,7 +75,7 @@ func (r *flowReader) estimateHeights(blocks []flowdoc.Block, colW float32) []flo
 				size *= headingScale(b.Level)
 				lh = size * 1.27
 			}
-			// Estimate visual character width: CJK ~ 1.0em, Latin ~ 0.52em.
+
 			effChars := float32(0)
 			for _, sp := range b.Spans {
 				for _, rn := range sp.Text {

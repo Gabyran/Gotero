@@ -45,7 +45,7 @@ func TestBuild1BitImageExact(t *testing.T) {
 		var seed uint32 = 0x12345678 ^ uint32(w*31+h*17)
 		for i := range data {
 			seed = seed*1664525 + 1013904223
-			// Intentionally leave random trailing padding bits in the last byte of each row.
+
 			data[i] = byte(seed >> 24)
 		}
 		for _, k := range []int{0, 1, 2, 3, 4, 5} {
@@ -138,7 +138,7 @@ func maxMeanDiff(a, b *image.RGBA) (maxD int, meanD float64) {
 func TestBlitAlignedOpaqueMatchesReference(t *testing.T) {
 	for _, n := range []int{1, 3} {
 		src := makeTestPImage(120, 160, n)
-		// Test 0° upscale/bilinear, 0° downscale (area), 180°, 90°, 270°, nearest
+
 		cases := []struct {
 			name   string
 			dw, dh int
@@ -198,7 +198,6 @@ func TestBlitAlignedMaskedMatchesReference(t *testing.T) {
 	m := geom.Matrix{float64(dw), 0, 0, -float64(dh), 0, float64(dh)}
 	inv, _ := m.Invert()
 
-	// 1) Stencil (solid color + mask)
 	dstFast := image.NewRGBA(image.Rect(0, 0, dw, dh))
 	dstRef := image.NewRGBA(image.Rect(0, 0, dw, dh))
 	cFast := NewCanvas(dstFast, dstFast.Rect)
@@ -219,7 +218,6 @@ func TestBlitAlignedMaskedMatchesReference(t *testing.T) {
 	cFast.Release()
 	cRef.Release()
 
-	// 2) Masked MRC foreground image
 	dstFast2 := image.NewRGBA(image.Rect(0, 0, dw, dh))
 	dstRef2 := image.NewRGBA(image.Rect(0, 0, dw, dh))
 	cFast2 := NewCanvas(dstFast2, dstFast2.Rect)
@@ -273,7 +271,7 @@ func TestCacheSingleflightAndHigherLevel(t *testing.T) {
 	if !ok || lvl != 0 || hi != res[0] {
 		t.Fatalf("imageHigher = (%v, %d, %v), want (res[0], 0, true)", hi != nil, lvl, ok)
 	}
-	// Verify fractional CropBox OpaqueRect is populated
+
 	dst := image.NewRGBA(image.Rect(0, 0, 100, 100))
 	cv := NewCanvas(dst, dst.Rect)
 	defer cv.Release()

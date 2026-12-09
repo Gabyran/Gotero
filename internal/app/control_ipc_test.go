@@ -23,7 +23,6 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 	a.startControlServer()
 	t.Cleanup(a.stopControlServer)
 
-	// Select ITEMAAAA so we can verify detail cache invalidation + reload.
 	var itemAIdx = -1
 	for i, row := range a.sig().items.Peek() {
 		if row.Title == "雾中的拱门" {
@@ -46,7 +45,6 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 		t.Fatalf("control.Discover(%q) failed", a.dir)
 	}
 
-	// 1. item.create -> hot-reloads a.sig().items while preserving current selection.
 	createRes, err := cli.Exec(ctx, "item.create", json.RawMessage(`{
 		"itemType": "journalArticle",
 		"title": "热重载新建论文",
@@ -77,7 +75,6 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 		t.Fatalf("selection lost after item.create: got %d, want %d", a.sig().selID.Peek(), selectedID)
 	}
 
-	// 2. collection.create -> hot-reloads a.sig().colls.
 	if _, err := cli.Exec(ctx, "collection.create", json.RawMessage(`{"name": "热重载新分类"}`), 0); err != nil {
 		t.Fatalf("collection.create via control IPC: %v", err)
 	}
@@ -94,7 +91,6 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 		t.Fatalf("a.colls did not hot-reload after collection.create: %+v", a.sig().colls.Peek())
 	}
 
-	// 3. tag.add -> hot-reloads a.sig().tags AND forces fresh a.sig().detail for selected item.
 	if _, err := cli.Exec(ctx, "tag.add", json.RawMessage(`{
 		"itemKeys": ["ITEMAAAA"],
 		"tags": ["热重载标签"]
@@ -110,7 +106,6 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 		t.Fatalf("a.detail.Tags did not hot-reload after tag.add: %+v", d)
 	}
 
-	// 4. item.update -> hot-reloads both a.sig().items and a.sig().detail.Title.
 	if _, err := cli.Exec(ctx, "item.update", json.RawMessage(`{
 		"key": "ITEMAAAA",
 		"fields": {"title": "雾中的拱门（热重载修订版）"}
@@ -133,7 +128,6 @@ func TestControlIPCLibraryAndDetailHotReload(t *testing.T) {
 		t.Fatalf("a.detail did not hot-reload updated title: %+v", d)
 	}
 
-	// 5. stopControlServer -> Discover returns false and control.json is cleaned up.
 	a.stopControlServer()
 	if _, ok := control.Discover(ctx, a.dir); ok {
 		t.Fatal("control.Discover still returned true after stopControlServer()")
@@ -173,7 +167,6 @@ func TestControlIPCReaderAnnotationsAndPDFRewrittenHotReload(t *testing.T) {
 		t.Fatal("control.Discover failed")
 	}
 
-	// 1. annotation.create -> AnnotationsKeys triggers tab.r.loadAnnotations().
 	if _, err := cli.Exec(ctx, "annotation.create", json.RawMessage(`{
 		"attachmentKey": "ATTAAAAA",
 		"type": "highlight",
@@ -189,7 +182,6 @@ func TestControlIPCReaderAnnotationsAndPDFRewrittenHotReload(t *testing.T) {
 		t.Fatalf("open reader tab did not hot-reload annotations: %+v", tab.r.annots)
 	}
 
-	// 2. pdf.outline.apply -> PDFRewrittenKeys triggers tab.r.reopenDocument().
 	if _, err := cli.Exec(ctx, "pdf.outline.apply", json.RawMessage(`{
 		"key": "ATTAAAAA",
 		"items": [{"title": "第一章 热重载目录", "page": 1, "depth": 0}]
@@ -243,7 +235,6 @@ func TestControlIPCPrefsAndSyncGuard(t *testing.T) {
 		t.Fatalf("applyColorScheme did not hot-reload dark theme: %v", appliedThemes)
 	}
 
-	// sync.run when WebDAV is disabled returns a friendly explanation instead of crashing or silently claiming completion.
 	_, err := cli.Exec(ctx, "sync.run", json.RawMessage(`{}`), 0)
 	if err == nil || !strings.Contains(err.Error(), "WebDAV") {
 		t.Fatalf("expected friendly WebDAV explanation error, got: %v", err)
@@ -266,7 +257,6 @@ func TestControlIPCAutoBibKick(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Trigger AutoBibDirty directly via applyOpsChanges; Kick() should write bibPath promptly without waiting for the 5s quiet window.
 	a.applyOpsChanges(ops.ChangeSet{AutoBibDirty: true})
 	a.settle()
 
@@ -291,7 +281,6 @@ func TestControlIPCDetachForMigrationNoRace(t *testing.T) {
 		t.Fatal("control.Discover failed")
 	}
 
-	// Hammer control IPC while detaching for migration to verify zero data race on a.st / a.ctrl.
 	stopCh := make(chan struct{})
 	doneCh := make(chan struct{})
 	go func() {

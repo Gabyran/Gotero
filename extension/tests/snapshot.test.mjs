@@ -132,7 +132,6 @@ test("网页快照：清除 script/on* 事件、绝对化 URL、保留元信息�
   assert.ok(snap.html.includes('src="https://journal.example.edu/articles/fig1.png"'));
   assert.ok(snap.html.includes('gotero-snapshot-url'));
 
-  // 验证 single-file-core（AGPL-3.0）优先适配槽
   globalThis.singlefile = {
     async getPageData() {
       return { content: "<!DOCTYPE html><html><body>single-file-core</body></html>", title: "SF Title" };

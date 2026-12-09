@@ -17,7 +17,6 @@ import (
 	"gotero/internal/store"
 )
 
-// pdf2zhTranslatorHook allows tests to supply a deterministic offline translator.
 var pdf2zhTranslatorHook pdf2zh.Translator
 
 func init() {
@@ -237,8 +236,6 @@ func runPDF2ZHTranslate(e *env, args []string) int {
 	return 0
 }
 
-// resolveCLITranslator reuses Gotero's configured AI provider / termbase from gotero.db
-// if available, and seamlessly falls back to free zero-key Microsoft Edge translate.
 func resolveCLITranslator(e *env) (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.OpenAIConfig, []pdf2zh.TermEntry) {
 	if pdf2zhTranslatorHook != nil {
 		return pdf2zhTranslatorHook, nil, pdf2zh.OpenAIConfig{}, nil
@@ -287,9 +284,7 @@ func resolveCLITranslator(e *env) (pdf2zh.Translator, pdf2zh.ChatFunc, pdf2zh.Op
 			}
 		}
 	}
-	// Zero-key fallback with sticky failover: once Edge fails (e.g. retired auth endpoint),
-	// route directly to Google with zero wasted round trips, calling Service directly so
-	// batched requests run in parallel without single-sentence serialization.
+
 	edgeSvc, _ := langtr.New(langtr.Options{Provider: langtr.Edge})
 	googleSvc, _ := langtr.New(langtr.Options{Provider: langtr.Google})
 	var edgeDown atomic.Bool

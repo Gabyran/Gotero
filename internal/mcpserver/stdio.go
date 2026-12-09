@@ -23,7 +23,6 @@ type stdioLine struct {
 	err  error
 }
 
-// ServeStdio serves newline-delimited JSON-RPC 2.0 MCP messages from r to w until io.EOF or ctx.Done().
 func ServeStdio(ctx context.Context, r io.Reader, w io.Writer, reg *ops.Registry, exec OpsExecutor, policy AccessPolicy) error {
 	if ctx == nil {
 		ctx = context.Background()

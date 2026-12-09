@@ -343,7 +343,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 		ids[it.key] = savedItemID(t, a, it.key)
 	}
 
-	// Seed tag colors for status tags and hierarchical topic tags.
 	var tagColors []store.TagColor
 	if en {
 		tagColors = []store.TagColor{
@@ -368,7 +367,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 		t.Fatal(err)
 	}
 
-	// Seed relations and notes for Knowledge Graph & Notes Hub.
 	_ = a.st.AddRelated(ids["UXITEM01"], ids["UXITEM03"])
 	_ = a.st.AddRelated(ids["UXITEM01"], ids["UXITEM06"])
 	_ = a.st.AddRelated(ids["UXITEM03"], ids["UXITEM04"])
@@ -398,7 +396,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 		})
 	}
 
-	// Seed PDF attachment + highlights + reading progress + reading heat.
 	pdfBytes, err := os.ReadFile(filepath.Join("..", "reader", "testdata", "en.pdf"))
 	if err != nil {
 		t.Fatal(err)
@@ -421,7 +418,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	})
 	attID := savedItemID(t, a, attKey)
 
-	// Attach second PDF to UXITEM02 as well.
 	zhPDF, err := os.ReadFile(filepath.Join("..", "reader", "testdata", "zh.pdf"))
 	if err != nil {
 		t.Fatal(err)
@@ -450,7 +446,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	})
 	attID2 := savedItemID(t, a, attKey2)
 
-	// Highlights on UXATT001.
 	addAnnotationItem(t, a, attKey, "Self-attention connects all positions with a constant number of sequentially executed operations.", "#ffd400", 1, "1")
 	addAnnotationItem(t, a, attKey, "Multi-head attention allows the model to jointly attend to information from different representation subspaces.", "#2ea8e5", 1, "2")
 	if en {
@@ -459,7 +454,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 		addAnnotationItem(t, a, attKey2, "多尺度残差结构有效缓解深层网络梯度退化问题。", "#5fb236", 1, "3")
 	}
 
-	// Seed Reading Progress and Reading Heat.
 	a.st.SaveReadProgress(attKey, store.ReadKindPDF, 11, 15)
 	a.st.SaveReadProgress(attKey2, store.ReadKindPDF, 14, 14)
 	for p := 1; p <= 15; p++ {
@@ -475,7 +469,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 		_ = a.st.AddReadTime(store.ReadTimeWrite{Item: attID2, Kind: store.ReadTimeKindPDF, Unit: p, Total: 14, Day: "2026-11-29", Secs: 90})
 	}
 
-	// Seed Journal Rank cache (no network calls).
 	var rankRows []store.JournalRankRow
 	if en {
 		rankRows = []store.JournalRankRow{
@@ -501,7 +494,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	a.jrank.SetKey("demo-easyscholar-key-stored-locally")
 	a.jrankSel = jrank.ParseSelection("")
 
-	// Seed Cited Count cache (no network calls).
 	now := time.Now()
 	var citedRows []store.CitedCountRow
 	if en {
@@ -526,7 +518,6 @@ func uxFixtureApp(t *testing.T) (*App, map[string]int64, int64) {
 	a.cited = citations.NewService(&citedCache{rows: citedRows}, &citedStub{}, nil)
 	t.Cleanup(a.cited.Close)
 
-	// Enable Ethereal Style + Journal Rank + Cited + Progress columns.
 	a.colOn = map[string]bool{
 		"title":       true,
 		"creators":    true,
@@ -563,7 +554,6 @@ func TestUXScreenshots(t *testing.T) {
 		})
 	}
 
-	// Restore global test hooks after run.
 	autobibState.mu.Lock()
 	oldAutobibTargets := append([]autobib.Target(nil), autobibState.targets...)
 	oldAutobibStates := autobibState.states
@@ -578,9 +568,6 @@ func TestUXScreenshots(t *testing.T) {
 		autobibState.mu.Unlock()
 	})
 
-	// ------------------------------------------------------------------
-	// 1. 主文库浅色 / 深色 / Ethereal Style 状态选择器
-	// ------------------------------------------------------------------
 	a, ids, attID := uxFixtureApp(t)
 	mainTT := uxNewTester(t, a.rootView, 1400, 800)
 	settle(mainTT, 4)
@@ -615,9 +602,6 @@ func TestUXScreenshots(t *testing.T) {
 	mainTT.Key(0, ui.KeyEscape)
 	settle(mainTT, 2)
 
-	// ------------------------------------------------------------------
-	// 2. 挑论文：期刊分区设置页 & 被引次数设置页
-	// ------------------------------------------------------------------
 	a.set.jrank.input = "es_demo_secret_key_8f92a"
 	a.set.jrank.loaded = true
 	a.set.jrank.msg = tr("能用，试着查了 Nature，没问题")
@@ -631,9 +615,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(setTT, 2)
 	uxWriteShot(t, setTT, outDir, "05-cited-settings.png")
 
-	// ------------------------------------------------------------------
-	// 3. 读和译：原生 PDF 阅读器（浅色 / 棕褐 / 深色扫描件+OCR条 / OCR弹窗 / 划词翻译）
-	// ------------------------------------------------------------------
 	a.openTab(attID)
 	if !waitActivePage(mainTT, a, 20*time.Second) {
 		t.Fatalf("reader first page did not render, status=%q", a.status)
@@ -652,7 +633,6 @@ func TestUXScreenshots(t *testing.T) {
 	uxWriteShot(t, mainTT, outDir, "07-reader-pdf-sepia.png")
 	a.closeAllTabs()
 
-	// Scanned PDF in dark theme + OCR prompt strip + OCR modal dialog.
 	oldOCRAvail := ocrAvailableFn
 	ocrAvailableFn = func() bool { return true }
 	t.Cleanup(func() { ocrAvailableFn = oldOCRAvail })
@@ -693,7 +673,6 @@ func TestUXScreenshots(t *testing.T) {
 	a.ocrDlg.openSig.Set(false)
 	a.closeAllTabs()
 
-	// Translate popup card in PDF reader.
 	trReader := trShotPDFReader(t)
 	if en {
 		trReader.opts.Pref = func(key, def string) string {
@@ -728,7 +707,6 @@ func TestUXScreenshots(t *testing.T) {
 	}
 	uxWriteShot(t, trTT, outDir, "10-reader-translate-card.png")
 
-	// Translate settings, Termbase settings, Vocab list, Annot colors.
 	if en {
 		_ = a.st.SetPref(prefTrTo, "en")
 		a.langtr.loaded = false
@@ -790,7 +768,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(vocabTT, 2)
 	uxWriteShot(t, vocabTT, outDir, "13-vocab-list.png")
 
-	// 12-color annotation settings (seeded to 10 meaningful academic colors).
 	palette := append([]reader.AnnotColor(nil), reader.DefaultAnnotColors...)
 	if en {
 		palette = append(palette,
@@ -818,9 +795,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(annotTT, 2)
 	uxWriteShot(t, annotTT, outDir, "14-annot-colors-settings.png")
 
-	// ------------------------------------------------------------------
-	// 4. 整理与写作：自动导出 .bib / 笔记与批注中心 / 关系图谱 / 快捷标签 / 命令面板 / 标识符添加
-	// ------------------------------------------------------------------
 	autobibState.mu.Lock()
 	autobibState.loaded = true
 	scope1 := "自然语言处理"
@@ -854,7 +828,6 @@ func TestUXScreenshots(t *testing.T) {
 	a.closeGraph()
 	settle(mainTT, 2)
 
-	// Quick tag picker dialog over main library.
 	tagTT := uxNewTester(t, a.rootView, 1400, 800)
 	settle(tagTT, 2)
 	if err := tagTT.Click("Attention Is All You Need"); err != nil {
@@ -874,7 +847,6 @@ func TestUXScreenshots(t *testing.T) {
 	a.srch.tp.qt = quickTagState{}
 	settle(tagTT, 2)
 
-	// Command palette overlay.
 	a.sig().cmdQuery.Set("")
 	a.cmdSel = 0
 	a.inputFocused = false
@@ -899,7 +871,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(cmdTT, 2)
 	uxWriteShot(t, cmdTT, outDir, "19-command-palette.png")
 
-	// Add by identifier (DOI / ISBN / arXiv) popover.
 	lookTT := uxNewTester(t, a.rootView, 1400, 800)
 	ls := a.look.sig()
 	ls.open.Set(true)
@@ -915,9 +886,6 @@ func TestUXScreenshots(t *testing.T) {
 	ls.text.Set("")
 	settle(mainTT, 1)
 
-	// ------------------------------------------------------------------
-	// 5. 无痛迁移与去官方依赖（核心亮点）
-	// ------------------------------------------------------------------
 	migApp := migrationApp(t)
 	addBook(t, migApp, "现有工作文库示例", "张明", "2025")
 	migApp.mig.sel = "/Users/researcher/Zotero"
@@ -943,7 +911,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(migTT, 2)
 	uxWriteShot(t, migTT, outDir, "21-migrate-wizard.png")
 
-	// Pure WebDAV full sync settings.
 	_ = a.st.SetPref(prefWebDAVEnabled, "1")
 	_ = a.st.SetPref(prefWebDAVURL, "https://dav.jianguoyun.com/dav/Gotero/")
 	_ = a.st.SetPref(prefWebDAVUsername, "researcher@example.com")
@@ -961,7 +928,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(syncTT, 2)
 	uxWriteShot(t, syncTT, outDir, "22-webdav-sync.png")
 
-	// Browser capture extension ("Gotero 抓取") settings + 4-digit pairing dialog.
 	client1Name, client2Name, pairName := "Gotero 抓取（实验室桌面）", "Gotero 抓取（笔记本）", "Gotero 抓取扩展"
 	if en {
 		client1Name, client2Name, pairName = "Gotero Capture (Lab Desktop)", "Gotero Capture (Laptop)", "Gotero Capture Extension"
@@ -1012,9 +978,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(pairTT, 2)
 	uxWriteShot(t, pairTT, outDir, "24-capture-pair-dialog.png")
 
-	// ------------------------------------------------------------------
-	// 6. 社区插件与 AI：.xpi 插件管理 / 本机 MCP / 外观设置 / 关于与自动更新
-	// ------------------------------------------------------------------
 	xpiApp := xpiTestApp(t)
 	rlCol, rlMenu, zopLabel, atMenu := "阅读清单", "加入阅读清单", "Zoplicate 查重", "批量执行动作"
 	if en {
@@ -1047,7 +1010,6 @@ func TestUXScreenshots(t *testing.T) {
 	settle(appTT, 2)
 	uxWriteShot(t, appTT, outDir, "27-appearance-settings.png")
 
-	// About & Auto-Updater window showing available update state.
 	updApp := testApp(t)
 	releaseNotes := "• 优化扫描件深色反色清晰度与多栏批注渲染\n• 新增 WebDAV 增量同步状态摘要与冲突找回"
 	if en {

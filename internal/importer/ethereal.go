@@ -15,7 +15,6 @@ import (
 	"gotero/internal/store"
 )
 
-// EtherealImportReport summarizes what was migrated from Ethereal Style & Zotero reading records.
 type EtherealImportReport struct {
 	ReadTimeItems int
 	ProgressItems int
@@ -24,7 +23,7 @@ type EtherealImportReport struct {
 
 type etherealReadingRecord struct {
 	TotalPages int
-	Pages      map[int]int // 1-based page -> total seconds
+	Pages      map[int]int
 }
 
 var htmlTagRE = regexp.MustCompile(`<[^>]+>`)
@@ -105,8 +104,6 @@ func toNonNegInt(v any) int {
 	return 0
 }
 
-// parseEtherealNote parses both modern Addon Item notes (`<KEY>\n{"readingTime":{...}}`)
-// and legacy ZoteroStyle notes (`{"itemKey":"...","pageNum":N,"pageTime":{...}}`).
 func parseEtherealNote(rawHTML string) (string, etherealReadingRecord, bool) {
 	txt := stripHTMLKeepLines(rawHTML)
 	if txt == "" {
@@ -124,7 +121,6 @@ func parseEtherealNote(rawHTML string) (string, etherealReadingRecord, bool) {
 		return "", etherealReadingRecord{}, false
 	}
 
-	// Modern format: first line is target item key, JSON has "readingTime".
 	if rt, exists := obj["readingTime"]; exists {
 		key := firstToken(header)
 		if key == "" {
@@ -134,7 +130,6 @@ func parseEtherealNote(rawHTML string) (string, etherealReadingRecord, bool) {
 		return key, rec, ok
 	}
 
-	// Legacy format: JSON has "itemKey", "pageNum", "pageTime".
 	if pt, exists := obj["pageTime"]; exists {
 		dataMap, ok := pt.(map[string]any)
 		if !ok {
@@ -224,8 +219,6 @@ func readProfilePrefsForEthereal(profileDir string) (addonKey, storageIn, storag
 	return addonKey, storageIn, storageFile
 }
 
-// CountPendingEtherealNotes counts how many Ethereal Style readingTime notes currently sit in the store
-// under Addon Item / ZoteroStyle entries and could be imported into read_time.
 func CountPendingEtherealNotes(db *store.Store) int {
 	if db == nil {
 		return 0
@@ -273,11 +266,6 @@ func findEtherealAddonParents(db *store.Store, addonKey string) []int64 {
 	return out
 }
 
-// ImportEtherealReadingData extracts Ethereal Style per-page reading times (from Addon Item /
-// ZoteroStyle child notes and optional local JSON storage) into Gotero's read_time table, hides
-// those plugin-internal JSON notes from library list & full-text search without deleting them,
-// and backfills view_state + read_progress from Zotero's syncedSettings lastPageIndex_u_* records.
-// Safe to run idempotently on both freshly migrated and already-migrated Gotero databases.
 func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (EtherealImportReport, error) {
 	var rep EtherealImportReport
 	if db == nil {
@@ -289,7 +277,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 	var hideParentIDs []int64
 	var hideNoteIDs []int64
 
-	// 1. Scan Addon Item / ZoteroStyle notes inside gotero.db.
 	for _, pid := range findEtherealAddonParents(db, addonKey) {
 		r, err := db.Query(`SELECT n.item AS id, n.html AS html FROM notes n JOIN items i ON i.id=n.item WHERE n.parent=? AND i.deleted=0 ORDER BY n.item`, pid)
 		if err != nil {
@@ -311,7 +298,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 		}
 	}
 
-	// 2. Also load local JSON storage if Ethereal Style was configured with storage.in = "file".
 	if strings.EqualFold(storageIn, "file") && storageFile != "" {
 		candidates := []string{storageFile}
 		if zoteroDir != "" && !filepath.IsAbs(storageFile) {
@@ -330,7 +316,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 		}
 	}
 
-	// Map parent key -> parent item ID & primary PDF attachment ID (if any).
 	parentByKey := map[string]int64{}
 	if r, err := db.Query(`SELECT id, key FROM items WHERE deleted=0 AND parent=0`); err == nil {
 		for r.Next() {
@@ -360,7 +345,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 		}
 	}
 
-	// Check which items already have read_time so repeated imports remain idempotent.
 	existingRT := map[int64]bool{}
 	if r, err := db.Query(`SELECT DISTINCT item FROM read_time`); err == nil {
 		for r.Next() {
@@ -368,7 +352,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 		}
 	}
 
-	// 3. Write merged Ethereal Style per-page seconds into read_time.
 	now := time.Now()
 	day := now.Format(store.ReadTimeDayFormat)
 	nowUnix := now.Unix()
@@ -436,7 +419,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 		}
 	}
 
-	// 4. Hide plugin-internal Addon Item & JSON notes from library list & search index (keep rows for sync safety).
 	if len(hideParentIDs) > 0 || len(hideNoteIDs) > 0 {
 		var hideStmts []store.Stmt
 		hideAll := append(append([]int64(nil), hideParentIDs...), hideNoteIDs...)
@@ -453,8 +435,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 		rep.HiddenNotes = len(hideNoteIDs)
 	}
 
-	// 5. Backfill view_state & read_progress from Zotero's syncedSettings lastPageIndex_u_<attKey>
-	//    and fallback to Ethereal Style maxReadPage / TotalPages when no progress exists yet.
 	fulltextPages := map[int64]int{}
 	if r, err := db.Query(`SELECT item, total_pages FROM fulltext_doc WHERE total_pages > 0`); err == nil {
 		for r.Next() {
@@ -521,7 +501,6 @@ func ImportEtherealReadingData(db *store.Store, zoteroDir, profileDir string) (E
 		}
 	}
 
-	// Fallback progress from Ethereal Style maxReadPage/TotalPages for items without lastPageIndex.
 	for targetID, maxP := range maxReadByTarget {
 		if existingProg[targetID] || maxP <= 0 {
 			continue

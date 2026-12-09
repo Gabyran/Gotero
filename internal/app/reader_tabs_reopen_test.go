@@ -84,7 +84,6 @@ func TestThumbRotateReopensTabsSharingTheFile(t *testing.T) {
 	r.rotateThumbPages([]int{0}, 90)
 	wp3bSettle(tt, 8)
 
-	// Verify file on disk and second tab reopened.
 	docCheck, err := pdf.OpenFile(path, pdf.Options{})
 	if err == nil {
 		_ = zotero.Position{}

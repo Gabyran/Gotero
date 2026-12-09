@@ -31,7 +31,6 @@ func TestParseChangelogSection(t *testing.T) {
 		t.Fatalf("unexpected 0.1.3 notes slice: %q", rel.Notes)
 	}
 
-	// Prefix v and prerelease versions also match.
 	relV, ok := parseChangelogSection(md, "v0.1.2")
 	if !ok || relV.Version != "0.1.2" || !strings.Contains(relV.Notes, "保版式 PDF 全文翻译") {
 		t.Fatalf("v0.1.2 parse failed: ok=%v rel=%+v", ok, relV)
@@ -64,13 +63,13 @@ func TestIsVersionUpgrade(t *testing.T) {
 		{"0.1.3", "0.1.3", false},
 		{"0.1.3", "0.1.2", false},
 		{"0.1.1", "0.1.0-beta.4", false},
-		{"0.1.2", "0.1.3-dev", false}, // prerelease of 0.1.3 is > 0.1.2 in semver; dev filtered earlier by isDevAppVersion
+		{"0.1.2", "0.1.3-dev", false},
 		{"", "0.1.3", false},
 		{"invalid", "0.1.3", false},
 	}
 	for _, tc := range cases {
 		if tc.cur == "0.1.3-dev" {
-			// Verify dev guard separately.
+
 			if !isDevAppVersion(tc.cur) {
 				t.Fatalf("expected %q to be treated as dev version", tc.cur)
 			}
@@ -90,7 +89,6 @@ func TestWhatsNewTriggerLifecycle(t *testing.T) {
 	a := testApp(t)
 	a.versionFn = func() string { return "0.1.2" }
 
-	// 1. Fresh install: records version silently without opening splash.
 	if a.checkWhatsNewOnLaunch() {
 		t.Fatal("fresh install should not pop whatsNew modal")
 	}
@@ -101,12 +99,10 @@ func TestWhatsNewTriggerLifecycle(t *testing.T) {
 		t.Fatalf("lastSeenVersion = %q, want 0.1.2", got)
 	}
 
-	// 2. Same version relaunch: stays closed.
 	if a.checkWhatsNewOnLaunch() {
 		t.Fatal("same version should not pop whatsNew modal")
 	}
 
-	// 3. Upgrade 0.1.2 -> 0.1.3: opens once and immediately persists 0.1.3.
 	a.versionFn = func() string { return "0.1.3" }
 	if !a.checkWhatsNewOnLaunch() {
 		t.Fatal("upgrade 0.1.2 -> 0.1.3 should pop whatsNew modal")
@@ -121,25 +117,21 @@ func TestWhatsNewTriggerLifecycle(t *testing.T) {
 		t.Fatalf("lastSeenVersion after upgrade = %q, want 0.1.3", got)
 	}
 
-	// 4. Subsequent launch on 0.1.3: does not re-open.
 	a.whatsNew.open = false
 	if a.checkWhatsNewOnLaunch() {
 		t.Fatal("same version after seen should not pop again")
 	}
 
-	// 5. Downgrade 0.1.3 -> 0.1.2: does not pop.
 	a.versionFn = func() string { return "0.1.2" }
 	if a.checkWhatsNewOnLaunch() {
 		t.Fatal("downgrade should not pop whatsNew modal")
 	}
 
-	// 6. Dev build: does not pop.
 	a.versionFn = func() string { return "0.2.0-dev" }
 	if a.checkWhatsNewOnLaunch() {
 		t.Fatal("dev build should not pop whatsNew modal")
 	}
 
-	// 7. Missing changelog section for upgraded version: does not pop.
 	_ = a.st.SetPref(prefUpdatesLastSeenVersion, "0.1.3")
 	a.versionFn = func() string { return "0.9.9" }
 	if a.checkWhatsNewOnLaunch() {
@@ -214,14 +206,13 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 	}
 	saveWP5Shot(t, tt, "whats-new-light.png")
 
-	// Dark mode rendering verification (ensure community buttons switch to dark surface, not stale white).
 	tt.SetDark(true)
 	tt.Frame()
 	if r, ok := tt.Find("给个 Star"); !ok {
 		t.Fatal("missing 给个 Star button in dark mode")
 	} else {
 		img := tt.Image()
-		// Sample inside the left edge of the button at 2x scale.
+
 		px := img.RGBAAt(int((r.X+4)*2), int((r.Y+4)*2))
 		if px.R > 80 || px.G > 80 || px.B > 80 {
 			t.Fatalf("dark mode star button background too bright: #%02x%02x%02x", px.R, px.G, px.B)
@@ -231,7 +222,6 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 	tt.SetDark(false)
 	tt.Frame()
 
-	// Click Star, Issue, and Full Changelog links.
 	if err := tt.Click("给个 Star"); err != nil {
 		t.Fatalf("click star: %v", err)
 	}
@@ -255,7 +245,6 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 		}
 	}
 
-	// Click primary button closes the modal.
 	if err := tt.Click("开始使用"); err != nil {
 		t.Fatalf("click start: %v", err)
 	}
@@ -264,7 +253,6 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 		t.Fatal("whatsNew modal should close after clicking 开始使用")
 	}
 
-	// Manual reopen from About / Help shows release notes cleanly.
 	a.openWhatsNewManual()
 	settle(tt, 6)
 	if !a.whatsNew.open || !a.whatsNew.manual {
@@ -274,7 +262,6 @@ func TestWhatsNewModalUIAndActions(t *testing.T) {
 		t.Fatalf("manual whatsNew missing expected labels; texts=%v", tt.Texts())
 	}
 
-	// Verify Help menu exposes 更新日志 item.
 	foundHelp := false
 	for _, it := range a.helpMenuItems() {
 		if it != nil && it.Label == "更新日志" {

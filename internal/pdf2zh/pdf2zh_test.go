@@ -25,12 +25,9 @@ import (
 	"gotero/internal/pdf/zotero"
 )
 
-// makeSampleAcademicPDF creates a clean, valid PDF with prose paragraphs, a math
-// equation using Symbol font, and a page number so we can test end-to-end pure-Go
-// layout preservation, formula protection, Mono output, and Dual outputs.
 func makeSampleAcademicPDF(t *testing.T) []byte {
 	t.Helper()
-	// Build a minimal valid PDF 1.4 with two fonts (F1=Helvetica, F2=Symbol).
+
 	stream := strings.Join([]string{
 		"BT",
 		"/F1 14 Tf",
@@ -41,19 +38,19 @@ func makeSampleAcademicPDF(t *testing.T) []byte {
 		"(The dominant sequence transduction models are based on complex recurrent) Tj",
 		"0 -13 Td",
 		"(or convolutional neural networks that include an encoder and a decoder.) Tj",
-		// Display math equation (centered, Symbol font + formula syntax)
+
 		"/F2 11 Tf",
 		"150 -40 Td",
 		"(a + b = c) Tj",
-		// Equation label
+
 		"/F1 10 Tf",
 		"280 0 Td",
 		"((1)) Tj",
-		// Second paragraph below equation
+
 		"/F1 10 Tf",
 		"-430 -40 Td",
 		"(We propose a new simple network architecture based solely on attention.) Tj",
-		// Bottom page number
+
 		"/F1 9 Tf",
 		"220 -550 Td",
 		"(1) Tj",
@@ -174,13 +171,11 @@ func TestGoEngineMonoAndDualPDFRoundTrip(t *testing.T) {
 		t.Fatalf("expected >=3 translated prose blocks, got %d", res.BlocksDone)
 	}
 
-	// Verify input file was never modified.
 	afterOrig, err := os.ReadFile(inPath)
 	if err != nil || !bytes.Equal(origBytes, afterOrig) {
 		t.Fatal("original PDF was modified!")
 	}
 
-	// Verify Mono PDF opens cleanly, contains translated Chinese text, and renders cleanly.
 	monoDoc, err := pdf.OpenFile(res.MonoPath, pdf.Options{})
 	if err != nil {
 		t.Fatalf("open mono PDF: %v", err)
@@ -196,14 +191,13 @@ func TestGoEngineMonoAndDualPDFRoundTrip(t *testing.T) {
 	if !strings.Contains(ft.Text, "注意力机制") {
 		t.Fatalf("mono PDF missing translated Chinese text; got: %q", ft.Text)
 	}
-	// Render mono page to verify zero PDF content-stream errors.
+
 	mp, _ := monoDoc.Page(0)
 	mImg := image.NewRGBA(image.Rect(0, 0, 306, 396))
 	if err := mp.Render(context.Background(), mImg, pdf.RenderOptions{Scale: 0.5}); err != nil {
 		t.Fatalf("render mono PDF: %v", err)
 	}
 
-	// Verify Side-by-Side Dual PDF opens cleanly with 2x width and renders cleanly.
 	dualDoc, err := pdf.OpenFile(res.DualPath, pdf.Options{})
 	if err != nil {
 		t.Fatalf("open dual PDF: %v", err)
@@ -222,7 +216,6 @@ func TestGoEngineMonoAndDualPDFRoundTrip(t *testing.T) {
 		t.Fatalf("render side-by-side dual PDF: %v", err)
 	}
 
-	// Verify Alternating Dual PDF produces 2 pages (original + translated).
 	altDir := filepath.Join(tmp, "out-alt")
 	altRes, err := TranslatePDF(context.Background(), Options{
 		InputPath:  inPath,
@@ -255,7 +248,6 @@ func TestOpenAIBridgeAuthAndTranslation(t *testing.T) {
 	}
 	defer bridge.Close()
 
-	// Unauthorized request must be rejected.
 	reqBad, _ := http.NewRequest(http.MethodPost, bridge.baseURL+"/chat/completions", strings.NewReader(`{}`))
 	reqBad.Header.Set("Authorization", "Bearer wrong-token")
 	respBad, err := http.DefaultClient.Do(reqBad)
@@ -267,7 +259,6 @@ func TestOpenAIBridgeAuthAndTranslation(t *testing.T) {
 		t.Fatalf("unauthorized status = %d, want 401", respBad.StatusCode)
 	}
 
-	// Valid non-streaming request.
 	payload := `{"model":"test","messages":[{"role":"system","content":"translate"},{"role":"user","content":"Source Text:\nHello World"}]}`
 	req, _ := http.NewRequest(http.MethodPost, bridge.baseURL+"/chat/completions", strings.NewReader(payload))
 	req.Header.Set("Authorization", "Bearer "+bridge.token)
@@ -356,7 +347,7 @@ func (f *fakeDocLayoutDetector) Detect(_ *image.RGBA, _, _ float64) ([]LayoutBox
 func (f *fakeDocLayoutDetector) Close() {}
 
 func TestDocLayoutPreprocessDecodeAndModelMgr(t *testing.T) {
-	// 1. Verify letterbox preprocessing produces [1,3,1024,1024] with 114/255 padding.
+
 	img := image.NewRGBA(image.Rect(0, 0, 512, 1024))
 	for y := 0; y < 1024; y++ {
 		for x := 0; x < 512; x++ {
@@ -370,7 +361,7 @@ func TestDocLayoutPreprocessDecodeAndModelMgr(t *testing.T) {
 	if gain != 1.0 || padX != 256 || padY != 0 {
 		t.Fatalf("letterbox params = (gain=%.2f, padX=%.1f, padY=%.1f), want (1.0, 256, 0)", gain, padX, padY)
 	}
-	// Left padded region should equal 114/255; center pixel should equal R=1.0, G=0.0.
+
 	if diff := tensor[0] - float32(docLayoutPadColor); diff < -0.001 || diff > 0.001 {
 		t.Fatalf("pad pixel = %f, want %f", tensor[0], docLayoutPadColor)
 	}
@@ -379,11 +370,10 @@ func TestDocLayoutPreprocessDecodeAndModelMgr(t *testing.T) {
 		t.Fatalf("center RGB = (%f, %f), want (~1, ~0)", tensor[centerIdx], tensor[1024*1024+centerIdx])
 	}
 
-	// 2. Verify YOLOv10 [1,N,6] output decoding maps boxes accurately to PDF points.
 	rawOut := []float32{
-		// Detection 1: isolate_formula (class 8), conf 0.91
+
 		356, 200, 656, 300, 0.91, 8,
-		// Detection 2: low-confidence noise (filtered out)
+
 		300, 100, 400, 200, 0.12, 1,
 	}
 	boxes := decodeDocLayoutOutput(rawOut, []int64{1, 2, 6}, 512, 1024, 612, 792, gain, padX, padY, 0.25)
@@ -394,7 +384,6 @@ func TestDocLayoutPreprocessDecodeAndModelMgr(t *testing.T) {
 		t.Fatal("isolate_formula must be protected")
 	}
 
-	// 3. Verify DocLayout-YOLO guidance protects overlapping blocks during pure-Go translation.
 	tmp := t.TempDir()
 	inPath := filepath.Join(tmp, "guided.pdf")
 	if err := os.WriteFile(inPath, makeSampleAcademicPDF(t), 0o644); err != nil {
@@ -407,7 +396,7 @@ func TestDocLayoutPreprocessDecodeAndModelMgr(t *testing.T) {
 		Engine:    EngineGo,
 		Mode:      OutputMono,
 		To:        "zh-CN",
-		// Mark the top title/first paragraph region as Figure so DocLayout protects it.
+
 		LayoutDetector: &fakeDocLayoutDetector{
 			boxes: []LayoutBox{
 				{Bounds: geom.Rect{X0: 0, Y0: 0, X1: 612, Y1: 140}, Conf: 0.95, Class: ClassFigure},
@@ -430,7 +419,6 @@ func TestDocLayoutPreprocessDecodeAndModelMgr(t *testing.T) {
 		}
 	}
 
-	// 4. Verify modelmgr download + SHA-256 verification + removal works for DocLayout-YOLO pack.
 	fakeModel := []byte("fake-doclayout-yolo-onnx-model-bytes")
 	sum := sha256.Sum256(fakeModel)
 	sumHex := hex.EncodeToString(sum[:])
@@ -472,7 +460,6 @@ func TestRunBabelDOCWithFakeCLIAndBridge(t *testing.T) {
 	inPath := filepath.Join(tmp, "paper.pdf")
 	_ = os.WriteFile(inPath, makeSampleAcademicPDF(t), 0o644)
 
-	// Fake babeldoc CLI that calls the ephemeral loopback OpenAI bridge and writes a dual PDF.
 	fakeBin := filepath.Join(tmp, "babeldoc")
 	script := `#!/bin/sh
 OUT=""
@@ -568,7 +555,6 @@ func TestGoEngineFormulaProtectionAndVisualPixels(t *testing.T) {
 		}
 	}
 
-	// Render mono PDF and verify non-white ink pixels actually rendered on the page.
 	doc, err := pdf.OpenFile(res.MonoPath, pdf.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -592,4 +578,3 @@ func TestGoEngineFormulaProtectionAndVisualPixels(t *testing.T) {
 		t.Fatalf("expected rendered text ink pixels >= 500, got %d", darkPixels)
 	}
 }
-

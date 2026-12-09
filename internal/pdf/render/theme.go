@@ -210,7 +210,7 @@ func (m *colorMapper) themeImage(p *pimage, pageArea float64, imgArea float64) (
 		return p, dim
 	}
 	if p.n == 1 {
-		// Precompute a 256-entry RGB lookup table directly from grayscale values.
+
 		var lut [256][3]uint8
 		tmp := &pimage{w: 256, h: 1, n: 3, pix: make([]uint8, 256*3)}
 		for v := 0; v < 256; v++ {
@@ -281,8 +281,7 @@ func (m *colorMapper) invertImage(p *pimage) {
 				r := int32(255 - p.pix[i])
 				g := int32(255 - p.pix[i+1])
 				b := int32(255 - p.pix[i+2])
-				// brightness in [0..65280]: (r*77 + g*150 + b*29) ~= 256*(0.299r+0.587g+0.114b)
-				// factor = (brightness/65280 - 0.5)*2 in [-32640..32640] / 32640
+
 				lum := r*77 + g*150 + b*29
 				diff := lum - 32640
 				if diff > 0 {

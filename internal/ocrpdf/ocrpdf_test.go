@@ -304,7 +304,7 @@ func TestRunRecognizeError(t *testing.T) {
 }
 
 func TestLinesToOCRWordsNormalizesLineHeights(t *testing.T) {
-	// Horizontal line with per-word tight pixel heights (x-height "sino"/"a" vs tall "original")
+
 	horiz := ocr.Line{
 		Text:   "sino a original y",
 		Bounds: image.Rect(100, 200, 500, 236),
@@ -325,7 +325,6 @@ func TestLinesToOCRWordsNormalizesLineHeights(t *testing.T) {
 		}
 	}
 
-	// Skewed line where vertical center drifts by > lineH/2 across the line
 	skew := ocr.Line{
 		Text:   "left mid right",
 		Bounds: image.Rect(100, 300, 700, 380),

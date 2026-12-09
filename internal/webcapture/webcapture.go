@@ -13,21 +13,16 @@ import (
 	"gotero/internal/translate"
 )
 
-// IdentifierLookup queries bibliographic metadata by an identifier string
-// (such as DOI, arXiv ID, ISBN, or PMID).
 type IdentifierLookup interface {
 	Lookup(ctx context.Context, identifier string) ([]connector.ItemData, error)
 }
 
-// LookupFunc adapts a function to IdentifierLookup.
 type LookupFunc func(ctx context.Context, identifier string) ([]connector.ItemData, error)
 
 func (f LookupFunc) Lookup(ctx context.Context, identifier string) ([]connector.ItemData, error) {
 	return f(ctx, identifier)
 }
 
-// TranslateLookup adapts *translate.Service (e.g. native.NewService(fetcher))
-// into IdentifierLookup.
 type TranslateLookup struct {
 	Service *translate.Service
 }
@@ -93,15 +88,11 @@ func translateItemToConnector(item translate.Item) (connector.ItemData, error) {
 	return data, nil
 }
 
-// Capturer extracts bibliographic metadata from HTML web pages and optionally
-// enriches missing fields via an IdentifierLookup backend.
 type Capturer struct {
 	Lookup IdentifierLookup
 	Now    func() time.Time
 }
 
-// New creates a new pure-Go webpage Capturer. lookup may be nil for offline-only
-// HTML metadata extraction.
 func New(lookup IdentifierLookup) *Capturer {
 	return &Capturer{
 		Lookup: lookup,
@@ -109,9 +100,6 @@ func New(lookup IdentifierLookup) *Capturer {
 	}
 }
 
-// Capture parses pageURL and htmlContent, extracts embedded metadata and
-// identifiers, optionally enriches missing fields using Lookup, and returns
-// a standard connector.ItemData.
 func (c *Capturer) Capture(ctx context.Context, pageURL, htmlContent string) (connector.ItemData, error) {
 	data, ids, titleFromFallback, err := extractWithSource(pageURL, htmlContent, c.now())
 	if err != nil {
@@ -149,7 +137,6 @@ func (c *Capturer) now() time.Time {
 	return time.Now()
 }
 
-// Extract parses pageURL and htmlContent offline without identifier lookup.
 func Extract(pageURL, htmlContent string) (connector.ItemData, Identifiers, error) {
 	data, ids, _, err := extractWithSource(pageURL, htmlContent, time.Now())
 	return data, ids, err
@@ -183,8 +170,6 @@ func extractWithSource(pageURL, htmlContent string, now time.Time) (connector.It
 		AccessDate: now.UTC().Format("2006-01-02 15:04:05"),
 	}
 
-	// Determine itemType & apply structured sources in priority order:
-	// 1) JSON-LD, 2) Highwire Press (citation_*), 3) Dublin Core, 4) OpenGraph, 5) HTML fallback.
 	applyJSONLD(&data, pm.JSONLD)
 	applyHighwire(&data, pm)
 	applyDublinCore(&data, pm)
@@ -217,7 +202,6 @@ func extractWithSource(pageURL, htmlContent string, now time.Time) (connector.It
 		data.ItemType = inferItemType(pm, ids, data)
 	}
 
-	// Attach extracted identifiers if not already populated on ItemData.
 	applyIdentifiers(&data, ids)
 
 	return data, ids, titleFromFallback, nil
@@ -684,7 +668,7 @@ func applyOpenGraph(data *connector.ItemData, pm *pageMeta) {
 	}
 	if site := pm.first("og:site_name"); site != "" {
 		if data.ItemType == "book" || data.ItemType == "journalArticle" || data.ItemType == "conferencePaper" {
-			// don't overwrite scholarly publicationTitle with generic site_name
+
 		} else if data.Field("websiteTitle") == "" {
 			data.SetField("websiteTitle", site)
 		}
@@ -793,7 +777,7 @@ func parseCreatorName(raw, creatorType string) (connector.Creator, bool) {
 	if len(fields) == 1 {
 		return connector.Creator{CreatorType: creatorType, Name: fields[0]}, true
 	}
-	// If all tokens contain CJK without Latin letters, keep as single Name (e.g. "张 三" or institutional name).
+
 	if containsCJK(s) && !containsASCIIAlpha(s) {
 		return connector.Creator{CreatorType: creatorType, Name: strings.Join(fields, "")}, true
 	}
@@ -854,7 +838,7 @@ func normalizeDate(raw string) string {
 	if raw == "" {
 		return ""
 	}
-	// Convert YYYY/MM/DD to YYYY-MM-DD (common in Highwire Press citation_publication_date)
+
 	if len(raw) >= 10 && raw[4] == '/' && raw[7] == '/' {
 		return strings.ReplaceAll(raw[:10], "/", "-")
 	}

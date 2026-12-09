@@ -18,8 +18,6 @@ import (
 //go:embed assets/*
 var embeddedAssets embed.FS
 
-// ErrNotBundled is returned when the binary was built without embedded browser
-// extension archives and no local development build was found.
 var ErrNotBundled = errors.New("当前构建未内置浏览器扩展包，请先在仓库执行 cd extension && npm run build，或使用正式安装包")
 
 const (
@@ -33,25 +31,19 @@ const (
 	xpiHashFile     = ".firefox-xpi.sha256"
 )
 
-// FirefoxTarget describes the prepared Firefox extension artifact on disk.
 type FirefoxTarget struct {
-	// Path is the file to reveal in the OS file manager (either gotero-capture.xpi
-	// when SignedXPI is true, or manifest.json inside the unpacked directory).
 	Path string
-	// Dir is the containing directory.
+
 	Dir string
-	// SignedXPI reports whether Path points to a signed .xpi package that can be
-	// dragged directly into Firefox for permanent installation.
+
 	SignedXPI bool
 }
 
-// Source encapsulates where extension assets are read from (embedded FS by default,
-// replaceable in tests).
 type Source struct {
-	Assets         fs.FS
-	DevChromeDir   string
-	DevFirefoxDir  string
-	DevFirefoxXPI  string
+	Assets        fs.FS
+	DevChromeDir  string
+	DevFirefoxDir string
+	DevFirefoxXPI string
 }
 
 func defaultSource() Source {
@@ -63,12 +55,10 @@ func defaultSource() Source {
 	}
 }
 
-// HasSignedFirefoxXPI reports whether the current build carries a signed Firefox .xpi.
 func HasSignedFirefoxXPI() bool {
 	return defaultSource().HasSignedFirefoxXPI()
 }
 
-// HasSignedFirefoxXPI reports whether s carries a signed Firefox .xpi.
 func (s Source) HasSignedFirefoxXPI() bool {
 	if len(s.readAsset(firefoxXPIAsset)) > 0 {
 		return true
@@ -79,13 +69,10 @@ func (s Source) HasSignedFirefoxXPI() bool {
 	return false
 }
 
-// EnsureChromeDir ensures the unpacked Chrome/Edge extension directory exists
-// under <dataDir>/browser-extension/chrome and matches the bundled archive version.
 func EnsureChromeDir(dataDir string) (string, error) {
 	return defaultSource().EnsureChromeDir(dataDir)
 }
 
-// EnsureChromeDir prepares the Chrome/Edge extension directory from s.
 func (s Source) EnsureChromeDir(dataDir string) (string, error) {
 	if raw := s.readAsset(chromeAsset); len(raw) > 0 {
 		if strings.TrimSpace(dataDir) == "" {
@@ -104,13 +91,10 @@ func (s Source) EnsureChromeDir(dataDir string) (string, error) {
 	return "", ErrNotBundled
 }
 
-// EnsureFirefoxTarget ensures the Firefox extension artifact (signed .xpi if
-// present, otherwise unpacked manifest.json) is ready on disk.
 func EnsureFirefoxTarget(dataDir string) (FirefoxTarget, error) {
 	return defaultSource().EnsureFirefoxTarget(dataDir)
 }
 
-// EnsureFirefoxTarget prepares the Firefox extension artifact from s.
 func (s Source) EnsureFirefoxTarget(dataDir string) (FirefoxTarget, error) {
 	if raw := s.readAsset(firefoxXPIAsset); len(raw) > 0 {
 		if strings.TrimSpace(dataDir) == "" {

@@ -17,7 +17,7 @@ func init() {
 }
 
 func registerScholarActions(r *Registry) {
-	// --- journal ranks / cited counts -------------------------------------
+
 	r.Register(Action{
 		Name:        "jrank.list",
 		MCPName:     "list_journal_ranks",
@@ -80,7 +80,6 @@ func registerScholarActions(r *Registry) {
 		},
 	})
 
-	// --- comparison matrix -------------------------------------------------
 	r.Register(Action{
 		Name:        "matrix.columns",
 		MCPName:     "list_matrix_columns",
@@ -292,7 +291,6 @@ func registerScholarActions(r *Registry) {
 		},
 	})
 
-	// --- vocabulary --------------------------------------------------------
 	r.Register(Action{
 		Name:        "vocab.list",
 		MCPName:     "list_vocab",
@@ -434,7 +432,6 @@ func registerScholarActions(r *Registry) {
 		},
 	})
 
-	// --- term base ---------------------------------------------------------
 	r.Register(Action{
 		Name:        "term.list",
 		MCPName:     "list_terms",
@@ -554,7 +551,6 @@ func registerScholarActions(r *Registry) {
 		},
 	})
 
-	// --- preferences -------------------------------------------------------
 	r.Register(Action{
 		Name:        "prefs.get",
 		MCPName:     "get_pref",
@@ -626,7 +622,6 @@ func registerScholarActions(r *Registry) {
 		},
 	})
 
-	// --- sync conflicts ----------------------------------------------------
 	r.Register(Action{
 		Name:        "sync.conflicts",
 		MCPName:     "list_sync_conflicts",
@@ -791,8 +786,6 @@ func int64ArrayProp(description string) map[string]any {
 	}
 }
 
-// isProtectedPrefKey rejects credentials, API keys, paired client tokens, and
-// security-gate switches from generic prefs.get / prefs.set access.
 func isProtectedPrefKey(key string) bool {
 	k := strings.ToLower(strings.TrimSpace(key))
 	if k == "" {
@@ -809,13 +802,13 @@ func isProtectedPrefKey(key string) bool {
 		}
 	}
 	protectedExact := map[string]bool{
-		"ai.providers":          true,
-		"sync.webdav.password":  true,
-		"sync.webdav.username":  true,
-		"sync.s3.accesskeyid":   true,
+		"ai.providers":            true,
+		"sync.webdav.password":    true,
+		"sync.webdav.username":    true,
+		"sync.s3.accesskeyid":     true,
 		"sync.s3.secretaccesskey": true,
-		"jrank.easyscholarkey":  true,
-		"search.googlebookskey": true,
+		"jrank.easyscholarkey":    true,
+		"search.googlebookskey":   true,
 	}
 	if protectedExact[k] {
 		return true

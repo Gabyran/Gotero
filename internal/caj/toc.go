@@ -12,18 +12,16 @@ import (
 )
 
 const (
-	tocEntrySize = 0x134 // 308 bytes: 256 title + 24 hierarchy + 12 page + 12 text + 4 level
+	tocEntrySize  = 0x134
 	maxTOCEntries = 100_000
 )
 
-// TOCEntry represents one table-of-contents bookmark stored in a CAJ/HN header.
 type TOCEntry struct {
 	Title string
-	Page  int // 1-based page number
-	Level int // 1-based nesting depth
+	Page  int
+	Level int
 }
 
-// ParseTOC extracts the table-of-contents entries from a CAJ or HN file header.
 func ParseTOC(data []byte) ([]TOCEntry, error) {
 	fmtKind := Detect(data)
 	var numOff int
@@ -81,12 +79,11 @@ func ParseTOC(data []byte) ([]TOCEntry, error) {
 	return entries, nil
 }
 
-// BuildOutlines converts flat CAJ TOC entries into nested PDF outline items.
 func BuildOutlines(entries []TOCEntry, pageCount int) []zotero.OutlineItem {
 	if len(entries) == 0 {
 		return nil
 	}
-	// We build using pointer nodes first, then materialize into slices.
+
 	type node struct {
 		level int
 		title string
@@ -158,7 +155,7 @@ func decodeCNKIString(raw []byte) string {
 	if len(raw) == 0 {
 		return ""
 	}
-	// CNKI headers are GB18030/GBK encoded. Try GB18030 first; fall back to UTF-8 if needed.
+
 	if dec, err := simplifiedchinese.GB18030.NewDecoder().Bytes(raw); err == nil && utf8.Valid(dec) {
 		return string(dec)
 	}

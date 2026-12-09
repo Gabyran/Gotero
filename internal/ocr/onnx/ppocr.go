@@ -34,8 +34,6 @@ type EngineOptions struct {
 	MaxDetSide  int
 }
 
-// Engine runs PP-OCRv4/v5 detection + width-bucketed batched recognition in pure
-// Go on top of dynamically loaded ONNX Runtime (via purego, zero CGO).
 type Engine struct {
 	rt         *Runtime
 	det        *Session
@@ -134,8 +132,6 @@ func (e *Engine) Recognize(ctx context.Context, img *image.RGBA) ([]ocr.Line, er
 		return nil, nil
 	}
 
-	// Prepare crops and group by quantized width bucket so each batch has
-	// minimal right-padding and avoids unbounded arena growth.
 	type recItem struct {
 		origIdx int
 		box     image.Rectangle
@@ -224,8 +220,6 @@ func (e *Engine) Recognize(ctx context.Context, img *image.RGBA) ([]ocr.Line, er
 	return out, nil
 }
 
-// preprocessDet resizes img so its long side <= maxSide, rounds both sides to
-// multiples of 32, and normalizes BGR channels with ImageNet mean/std in NCHW.
 func preprocessDet(img *image.RGBA, maxSide int) ([]float32, int, int) {
 	src := img.Rect
 	sw, sh := src.Dx(), src.Dy()
@@ -298,7 +292,7 @@ func preprocessDet(img *image.RGBA, maxSide int) ([]float32, int, int) {
 			b := float32(row0[i00+2])*w00 + float32(row0[i01+2])*w01 + float32(row1[i00+2])*w10 + float32(row1[i01+2])*w11
 
 			idx := dstOff + x
-			// PP-OCR models are trained on OpenCV BGR channel ordering.
+
 			out[idx] = (b*inv255 - mean0) / std0
 			out[plane+idx] = (g*inv255 - mean1) / std1
 			out[2*plane+idx] = (r*inv255 - mean2) / std2
@@ -307,8 +301,6 @@ func preprocessDet(img *image.RGBA, maxSide int) ([]float32, int, int) {
 	return out, dw, dh
 }
 
-// fillRecCrop bilinearly resizes box from img into (actualW x dstH) inside a
-// zero-padded [3 x dstH x bucketW] BGR float32 tensor normalized to [-1, 1].
 func fillRecCrop(dst []float32, img *image.RGBA, box image.Rectangle, actualW, bucketW, dstH int) {
 	box = box.Intersect(img.Rect)
 	if box.Empty() || actualW <= 0 || dstH <= 0 {

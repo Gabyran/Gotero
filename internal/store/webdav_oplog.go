@@ -26,8 +26,6 @@ const (
 	metaDeviceHistory     = "device_history"
 )
 
-// deviceFingerprintFunc is overridden in tests to simulate moving a database to
-// a different host without modifying the directory path.
 var deviceFingerprintFunc = defaultDeviceFingerprint
 
 type webdavSyncState struct {
@@ -48,8 +46,6 @@ func (w *webdavSyncState) cond() *gosync.Cond {
 	return w.suppressCond
 }
 
-// WebDAVConflict stores a losing/conflicting value recorded during sync so
-// users can inspect or recover overwritten data without modal interruptions.
 type WebDAVConflict struct {
 	ID            int64             `json:"id"`
 	EntityType    sync.OpEntityType `json:"entityType"`
@@ -79,7 +75,7 @@ func (s *Store) initWebDAVSync() error {
 	if err := s.initWebDAVTriggers(); err != nil {
 		return err
 	}
-	// Ensure echo suppression never remains stuck enabled after an unclean exit.
+
 	if err := s.setSyncMeta(metaOplogSuppress, "0"); err != nil {
 		return err
 	}
@@ -156,9 +152,6 @@ func (s *Store) setSyncMeta(key, val string) error {
 	return s.Exec(`INSERT INTO webdav_sync_meta(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, key, val)
 }
 
-// ReconcileDeviceFingerprint verifies the stored machine+directory fingerprint
-// against fingerprint. If the database was copied to a new location or machine,
-// it assigns a fresh device_id while preserving historical remote cursors.
 func (s *Store) ReconcileDeviceFingerprint(fingerprint string) (rotated bool, deviceID string, err error) {
 	if s.webdav == nil {
 		s.webdav = &webdavSyncState{}
@@ -200,8 +193,6 @@ func (s *Store) ReconcileDeviceFingerprint(fingerprint string) (rotated bool, de
 		return false, curID, nil
 	}
 
-	// Fingerprint mismatch: database was copied or moved to a different machine/path.
-	// Reassign device_id and preserve historical cursors.
 	newID, derr := newDeviceID()
 	if derr != nil {
 		return false, "", derr
@@ -276,7 +267,6 @@ func (s *Store) preserveOldDeviceCursorLocked(oldID string) error {
 	return s.saveRemoteCursorsLocked(cursors)
 }
 
-// DeviceID returns the stable local device identifier for WebDAV oplog writes.
 func (s *Store) DeviceID() string {
 	if s.webdav == nil {
 		return ""
@@ -286,7 +276,6 @@ func (s *Store) DeviceID() string {
 	return s.webdav.deviceID
 }
 
-// DeviceFingerprint returns the active local machine+datadir fingerprint.
 func (s *Store) DeviceFingerprint() string {
 	if s.webdav == nil {
 		return ""
@@ -296,7 +285,6 @@ func (s *Store) DeviceFingerprint() string {
 	return s.webdav.fingerprint
 }
 
-// Clock returns the Store's monotonic Hybrid Logical Clock.
 func (s *Store) Clock() *sync.Clock {
 	if s.webdav == nil {
 		return nil
@@ -306,7 +294,6 @@ func (s *Store) Clock() *sync.Clock {
 	return s.webdav.clock
 }
 
-// NextHLC advances the Store's HLC and persists the watermark.
 func (s *Store) NextHLC() (sync.HLC, error) {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -317,7 +304,6 @@ func (s *Store) NextHLC() (sync.HLC, error) {
 	return h, nil
 }
 
-// ObserveHLC merges a remote HLC into the Store's clock and persists the watermark.
 func (s *Store) ObserveHLC(remote sync.HLC) (sync.HLC, error) {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -331,8 +317,6 @@ func (s *Store) ObserveHLC(remote sync.HLC) (sync.HLC, error) {
 	return h, nil
 }
 
-// PendingOplog materializes unfinalized local trigger entries and returns all
-// unpushed oplog entries with seq > afterSeq in sequence order.
 func (s *Store) PendingOplog(afterSeq int64) ([]sync.OpEntry, error) {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -422,9 +406,6 @@ func (s *Store) PendingOplog(afterSeq int64) ([]sync.OpEntry, error) {
 	return entries, nil
 }
 
-// coalesceUnfinalizedLocked deduplicates unfinalized trigger rows emitted for the
-// same (library, entity_type, entity_key) within a multi-statement local write
-// (e.g. writeItem deleting & re-inserting fields/creators/tags), retaining the latest row.
 func (s *Store) coalesceUnfinalizedLocked() error {
 	return s.Exec(`DELETE FROM webdav_oplog
 		WHERE op_id = ''
@@ -463,8 +444,6 @@ func (s *Store) materializePayloadLocked(lib sync.Library, entityType sync.OpEnt
 	return string(raw), sync.OpKindUpsert, err
 }
 
-// MarkOplogPushed marks all oplog entries up to upToSeq as pushed, advances
-// pushed_seq, and updates webdav_base_state for 3-way merge ancestors.
 func (s *Store) MarkOplogPushed(upToSeq int64) error {
 	if upToSeq <= 0 {
 		return nil
@@ -503,7 +482,6 @@ func (s *Store) MarkOplogPushed(upToSeq int64) error {
 	return nil
 }
 
-// PushedSeq returns the highest local oplog sequence marked as pushed.
 func (s *Store) PushedSeq() (int64, error) {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -541,7 +519,6 @@ func (s *Store) saveRemoteCursorsLocked(cursors map[string]sync.DeviceCursor) er
 	return s.setSyncMeta(metaRemoteCursors, string(raw))
 }
 
-// SyncCursorState returns the local push watermark and all known remote device cursors.
 func (s *Store) SyncCursorState() (sync.SyncCursorState, error) {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -556,7 +533,6 @@ func (s *Store) SyncCursorState() (sync.SyncCursorState, error) {
 	}, nil
 }
 
-// SaveRemoteCursor monotonically advances and persists a remote device's pull cursor.
 func (s *Store) SaveRemoteCursor(cursor sync.DeviceCursor) error {
 	if strings.TrimSpace(cursor.DeviceID) == "" {
 		return fmt.Errorf("store: remote cursor missing deviceId")
@@ -572,7 +548,6 @@ func (s *Store) SaveRemoteCursor(cursor sync.DeviceCursor) error {
 	return s.saveRemoteCursorsLocked(state.RemoteCursors)
 }
 
-// RemoteCursor retrieves the persisted pull cursor for a remote device.
 func (s *Store) RemoteCursor(deviceID string) (sync.DeviceCursor, bool, error) {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -584,7 +559,6 @@ func (s *Store) RemoteCursor(deviceID string) (sync.DeviceCursor, bool, error) {
 	return c, ok, nil
 }
 
-// SaveEntityBase records the last synchronized JSON state for 3-way merge diffs.
 func (s *Store) SaveEntityBase(lib sync.Library, entityType sync.OpEntityType, entityKey string, payload json.RawMessage) error {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -594,7 +568,6 @@ func (s *Store) SaveEntityBase(lib sync.Library, entityType sync.OpEntityType, e
 	return s.saveEntityBaseLocked(libKey(lib), entityType, entityKey, string(payload))
 }
 
-// EntityBase retrieves the last synchronized JSON state for an entity.
 func (s *Store) EntityBase(lib sync.Library, entityType sync.OpEntityType, entityKey string) (json.RawMessage, bool, error) {
 	s.webdav.mu.Lock()
 	defer s.webdav.mu.Unlock()
@@ -625,8 +598,6 @@ func (s *Store) entityBaseLocked(lib string, entityType sync.OpEntityType, entit
 	return json.RawMessage(r.Str("payload")), true, nil
 }
 
-// SaveConflict persists a sync conflict record (including the losing value) and
-// returns its assigned row ID.
 func (s *Store) SaveConflict(c WebDAVConflict) (int64, error) {
 	if err := s.Exec(`INSERT INTO webdav_conflicts(
 		entity_type, entity_key, field, local_device, remote_device,
@@ -648,21 +619,18 @@ func (s *Store) SaveConflict(c WebDAVConflict) (int64, error) {
 	return 0, nil
 }
 
-// ListConflicts returns all recorded WebDAV conflicts ordered newest-first.
 func (s *Store) ListConflicts() ([]WebDAVConflict, error) {
 	return s.queryConflicts(`SELECT id, entity_type, entity_key, field, local_device, remote_device,
 		local_hlc, remote_hlc, winner, local_value, remote_value, local_payload, remote_payload,
 		resolved, created_at, resolved_at FROM webdav_conflicts ORDER BY id DESC`)
 }
 
-// ListUnresolvedConflicts returns unresolved conflicts ordered newest-first.
 func (s *Store) ListUnresolvedConflicts() ([]WebDAVConflict, error) {
 	return s.queryConflicts(`SELECT id, entity_type, entity_key, field, local_device, remote_device,
 		local_hlc, remote_hlc, winner, local_value, remote_value, local_payload, remote_payload,
 		resolved, created_at, resolved_at FROM webdav_conflicts WHERE resolved=0 ORDER BY id DESC`)
 }
 
-// ResolveConflict marks a conflict record as resolved.
 func (s *Store) ResolveConflict(id int64) error {
 	return s.Exec(`UPDATE webdav_conflicts SET resolved=1, resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`, id)
 }
@@ -703,7 +671,6 @@ func (s *Store) queryConflicts(q string, args ...any) ([]WebDAVConflict, error) 
 	return out, nil
 }
 
-// SetOplogSuppressed toggles SQLite oplog trigger capture directly.
 func (s *Store) SetOplogSuppressed(suppressed bool) error {
 	val := "0"
 	if suppressed {
@@ -712,14 +679,11 @@ func (s *Store) SetOplogSuppressed(suppressed bool) error {
 	return s.setSyncMeta(metaOplogSuppress, val)
 }
 
-// IsOplogSuppressed reports whether oplog triggers are currently suppressed.
 func (s *Store) IsOplogSuppressed() bool {
 	v, ok, err := s.syncMeta(metaOplogSuppress)
 	return err == nil && ok && v == "1"
 }
 
-// SuppressOplog executes fn while local SQLite change triggers are suppressed
-// (re-entrant safe), preventing echo loops during remote replay.
 func (s *Store) SuppressOplog(fn func() error) error {
 	if s.webdav == nil {
 		return fn()
@@ -750,8 +714,6 @@ func (s *Store) SuppressOplog(fn func() error) error {
 	return fn()
 }
 
-// WithOplogActive runs a local write fn while guaranteeing oplog triggers are
-// not suppressed by a concurrent ApplyRemote / SuppressOplog replay window.
 func (s *Store) WithOplogActive(fn func() error) error {
 	if s == nil || s.webdav == nil {
 		return fn()
@@ -775,8 +737,6 @@ func (s *Store) WithOplogActive(fn func() error) error {
 	return fn()
 }
 
-// ApplyRemote executes fn with oplog triggers suppressed so replaying remote
-// changes into the local database never produces local echo oplog entries.
 func (s *Store) ApplyRemote(fn func() error) error {
 	return s.SuppressOplog(fn)
 }

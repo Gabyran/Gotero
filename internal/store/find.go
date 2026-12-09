@@ -235,8 +235,6 @@ func (s *Store) buildCorpus() (*corpus, error) {
 		}
 	}
 
-	// Stream per-item tables in bounded ID batches so SQLite native bridge buffers stay tiny
-	// and sparse item IDs never cause extra iterations.
 	type foldedField struct{ name, val string }
 	flushFields := func(it *citem, list []foldedField) {
 		if it == nil || len(list) == 0 {

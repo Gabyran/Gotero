@@ -60,25 +60,25 @@ func TestTrayIconGoPageRender(t *testing.T) {
 		_, _, _, a := img.At(x, y).RGBA()
 		return uint8(a >> 8)
 	}
-	// Outer margin and bottom-right dog-ear cut must be transparent.
+
 	for _, pt := range [][2]int{{0, 0}, {35, 0}, {0, 35}, {31, 31}, {29, 29}} {
 		if a := alphaAt(pt[0], pt[1]); a != 0 {
 			t.Errorf("corner/cut pixel (%d,%d) alpha = %d, want 0", pt[0], pt[1], a)
 		}
 	}
-	// Solid paper body and interior counters must be opaque.
+
 	for _, pt := range [][2]int{{12, 8}, {11, 18}, {23, 18}, {26, 10}, {10, 27}} {
 		if a := alphaAt(pt[0], pt[1]); a < 240 {
 			t.Errorf("solid body pixel (%d,%d) alpha = %d, want >= 240", pt[0], pt[1], a)
 		}
 	}
-	// Knocked-out G stroke, o ring, and dog-ear crease must be clear.
+
 	for _, pt := range [][2]int{{8, 16}, {15, 16}, {26, 18}, {23, 29}} {
 		if a := alphaAt(pt[0], pt[1]); a > 40 {
 			t.Errorf("knockout pixel (%d,%d) alpha = %d, want <= 40", pt[0], pt[1], a)
 		}
 	}
-	// Supersampling must produce intermediate anti-aliased edge pixels.
+
 	semi := 0
 	for y := 0; y < 36; y++ {
 		for x := 0; x < 36; x++ {

@@ -37,7 +37,6 @@ func TestFeelPolishDragFromStarDoesNotRate(t *testing.T) {
 		t.Fatalf("dragging from star changed rating to %d, want 3", got)
 	}
 
-	// CancelPress on star must also leave rating unchanged.
 	f.tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	f.tt.CancelPress()
 	f.tt.Frame()
@@ -45,7 +44,6 @@ func TestFeelPolishDragFromStarDoesNotRate(t *testing.T) {
 		t.Fatalf("canceled press on star changed rating to %d, want 3", got)
 	}
 
-	// Normal click within slop must change rating on release.
 	f.tt.Advance(600 * time.Millisecond)
 	f.tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	if got := f.a.ratingOf(item); got != 3 {
@@ -69,26 +67,26 @@ func TestFeelPolishDoubleClickStarSetsOnce(t *testing.T) {
 	f.tt.Frame()
 	f.click("Arco de la niebla")
 	f.tt.Frame()
-	// Click star 1 once (rating -> 1), wait past double-click window, then verify we can double-click star 1 from rating=0.
+
 	r, ok := f.tt.Find("★")
 	if !ok {
 		t.Fatalf("rating star not found: %v", f.tt.Texts())
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	// First click sets rating from 3 -> 1.
+
 	f.tt.ClickAt(ui.Point{X: cx, Y: cy})
 	f.tt.Frame()
 	if got := a.ratingOf(item); got != 1 {
 		t.Fatalf("first click rating = %d, want 1", got)
 	}
-	// Advance past double-click threshold, click star 1 again to clear to 0.
+
 	f.tt.Advance(600 * time.Millisecond)
 	f.tt.ClickAt(ui.Point{X: cx, Y: cy})
 	f.tt.Frame()
 	if got := a.ratingOf(item); got != 0 {
 		t.Fatalf("slow second click rating = %d, want 0", got)
 	}
-	// Hover rating cell so empty stars appear, then double-click star 1 rapidly.
+
 	f.tt.Advance(600 * time.Millisecond)
 	f.tt.MoveTo(ui.Point{X: cx, Y: cy})
 	f.tt.Frame()
@@ -117,19 +115,18 @@ func TestFeelPolishStatusCellUpAndCancel(t *testing.T) {
 	r := f.find("未读")
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 
-	// Press without release must not open popover.
 	f.tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	f.tt.Frame()
 	if a.ess.statusOpen {
 		t.Fatal("status popover opened on PointerDown")
 	}
-	// CancelPress must not open popover.
+
 	f.tt.CancelPress()
 	f.tt.Frame()
 	if a.ess.statusOpen {
 		t.Fatal("status popover opened on CancelPress")
 	}
-	// Drag past gestureSlopPx must not open popover.
+
 	f.tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	f.tt.MoveTo(ui.Point{X: cx + 16, Y: cy})
 	f.tt.Release(ui.Point{X: cx + 16, Y: cy})
@@ -137,7 +134,7 @@ func TestFeelPolishStatusCellUpAndCancel(t *testing.T) {
 	if a.ess.statusOpen {
 		t.Fatal("status popover opened after drag")
 	}
-	// Normal click opens popover.
+
 	f.tt.ClickAt(ui.Point{X: cx, Y: cy})
 	f.tt.Frame()
 	if !a.ess.statusOpen {
@@ -159,20 +156,19 @@ func TestFeelPolishRemarkDoubleClick(t *testing.T) {
 	r := f.find("旧简记")
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 
-	// Single click must not enter edit mode.
 	f.tt.ClickAt(ui.Point{X: cx, Y: cy})
 	f.tt.Frame()
 	if a.ess.remID != 0 {
 		t.Fatalf("single click opened remark editor: remID=%d", a.ess.remID)
 	}
-	// Second click after >400ms (outside double-click) must still not enter edit mode.
+
 	f.tt.Advance(600 * time.Millisecond)
 	f.tt.ClickAt(ui.Point{X: cx, Y: cy})
 	f.tt.Frame()
 	if a.ess.remID != 0 {
 		t.Fatalf("slow second click opened remark editor: remID=%d", a.ess.remID)
 	}
-	// Double click enters edit mode.
+
 	f.tt.Advance(600 * time.Millisecond)
 	f.tt.ClickAt(ui.Point{X: cx, Y: cy})
 	f.tt.ClickCount(ui.Point{X: cx, Y: cy}, 2)
@@ -199,7 +195,6 @@ func TestFeelPolishMiddleClickTabCancelAndLeave(t *testing.T) {
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 
-	// Middle press + CancelPress must not close tab.
 	tt.PressButton(ui.Point{X: cx, Y: cy}, 2, 1)
 	tt.Frame()
 	tt.CancelPress()
@@ -208,7 +203,6 @@ func TestFeelPolishMiddleClickTabCancelAndLeave(t *testing.T) {
 		t.Fatalf("canceled middle-click closed tab: len=%d, want 2", len(ts.list))
 	}
 
-	// Middle press + move outside tab + release must not close tab.
 	tt.PressButton(ui.Point{X: cx, Y: cy}, 2, 1)
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: cx + 300, Y: cy + 200})
@@ -219,7 +213,6 @@ func TestFeelPolishMiddleClickTabCancelAndLeave(t *testing.T) {
 		t.Fatalf("middle-click released outside tab closed tab: len=%d, want 2", len(ts.list))
 	}
 
-	// Middle press + release inside same tab must close tab.
 	r, ok = tt.Find(tabName(1))
 	if !ok {
 		t.Fatalf("tab 1 vanished: %v", tt.Texts())
@@ -245,7 +238,6 @@ func TestFeelPolishGraphCancelAndSlop(t *testing.T) {
 	}
 	nx, ny := f.a.graphScreen(f.a.graph.nodes[i])
 
-	// Canceled press on node b must not select b or queue open/reveal.
 	f.a.lib.later = nil
 	f.a.status = ""
 	f.tt.Press(ui.Point{X: nx, Y: ny}, 0)
@@ -258,7 +250,6 @@ func TestFeelPolishGraphCancelAndSlop(t *testing.T) {
 		t.Fatalf("canceled press queued action/status: later=%d status=%q", len(f.a.lib.later), f.a.status)
 	}
 
-	// Canceled second press of a double-click must not open node b.
 	f.tt.Advance(600 * time.Millisecond)
 	f.tt.ClickAt(ui.Point{X: nx, Y: ny})
 	f.tt.Frame()
@@ -272,7 +263,6 @@ func TestFeelPolishGraphCancelAndSlop(t *testing.T) {
 	f.a.graph.sel = a
 	f.tt.Advance(600 * time.Millisecond)
 
-	// Drag far away and release away must not select b.
 	f.tt.Press(ui.Point{X: nx, Y: ny}, 0)
 	f.tt.MoveTo(ui.Point{X: nx + 30, Y: ny})
 	f.tt.Release(ui.Point{X: nx + 30, Y: ny})
@@ -281,7 +271,6 @@ func TestFeelPolishGraphCancelAndSlop(t *testing.T) {
 		t.Fatalf("dragged press selected node %d", b)
 	}
 
-	// Move out > 4px and return within gestureSlopPx of start -> release selects b.
 	nx, ny = f.a.graphScreen(f.a.graph.nodes[i])
 	f.tt.Press(ui.Point{X: nx, Y: ny}, 0)
 	f.tt.MoveTo(ui.Point{X: nx + 10, Y: ny})
@@ -321,7 +310,6 @@ func TestFeelPolishTrCardBounds(t *testing.T) {
 	}
 	cx, cy := r.X+r.W/2, r.Y+14
 
-	// Drag far past bottom-right corner.
 	tt.Drag(ui.Point{X: cx, Y: cy}, ui.Point{X: cx + 800, Y: cy + 800})
 	tt.Frame()
 	b, ok := tt.Find("翻译卡片")
@@ -332,7 +320,6 @@ func TestFeelPolishTrCardBounds(t *testing.T) {
 		t.Fatalf("card dragged outside bottom-right window bounds: %+v in %dx%d", b, winW, winH)
 	}
 
-	// Drag far past top-left corner.
 	cx, cy = b.X+b.W/2, b.Y+14
 	tt.Drag(ui.Point{X: cx, Y: cy}, ui.Point{X: cx - 900, Y: cy - 900})
 	tt.Frame()

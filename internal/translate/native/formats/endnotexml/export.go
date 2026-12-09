@@ -511,7 +511,7 @@ func dateYear(value string) string {
 			if year != "" {
 				y, _ := strconv.Atoi(year)
 				if y > 0 && y < 100 && !longYear {
-					// two-digit years are expanded relative to the current century
+
 					y += 2000
 				}
 				monthNum := 0

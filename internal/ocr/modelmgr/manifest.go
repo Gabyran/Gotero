@@ -39,9 +39,6 @@ const (
 	PackPPOCRv5Latin     = "ppocrv5-mobile-latin"
 )
 
-// BuiltinPacks returns the compiled-in trusted manifest catalog.
-// Per ADR-0007, hashes are baked into the signed Gotero binary so mirror servers
-// cannot forge model weights or executable runtime libraries.
 func BuiltinPacks() []Pack {
 	return []Pack{
 		{
@@ -131,8 +128,6 @@ func BuiltinPacks() []Pack {
 	}
 }
 
-// RuntimeLibraryName returns the expected ONNX Runtime shared library filename
-// for the given GOOS.
 func RuntimeLibraryName(goos string) string {
 	switch goos {
 	case "darwin":
@@ -144,8 +139,6 @@ func RuntimeLibraryName(goos string) string {
 	}
 }
 
-// CurrentRuntimeLibraryName returns the ONNX Runtime shared library name for
-// the current platform.
 func CurrentRuntimeLibraryName() string {
 	return RuntimeLibraryName(runtime.GOOS)
 }
@@ -158,10 +151,6 @@ var latinOnlyLangs = map[string]bool{
 	"sl": true, "hr": true, "et": true, "lv": true, "lt": true, "is": true,
 }
 
-// RouteModelPack selects the appropriate local model pack ID for the requested
-// BCP-47 languages (ADR-0006 Section 4.3). Pure Latin-script requests route to
-// the Latin pack so accented characters (e.g. Spanish ñ/á/¿) and English spaces
-// are preserved cleanly; CJK, mixed, or auto requests route to the CJK pack.
 func RouteModelPack(languages []string) string {
 	if len(languages) == 0 {
 		return PackPPOCRv5CJK

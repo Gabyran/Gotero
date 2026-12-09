@@ -1,5 +1,3 @@
-// Gotero 抓取弹层状态机（连接检测 -> 4 位码配对 -> 单条/多条文献识别与保存）
-
 import { sendRuntimeMessage } from "../common/browser.js";
 import { formatItemType, UI_TEXT } from "../common/i18n.js";
 import { buildTargetEntries, filterTargetEntries } from "../common/targets.js";

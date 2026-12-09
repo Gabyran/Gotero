@@ -26,7 +26,6 @@ import (
 	"gotero/model"
 )
 
-// Compile-time verification that *store.Store directly satisfies sync.WebDAVLocalStore.
 var _ sync.WebDAVLocalStore = (*store.Store)(nil)
 
 type conflictAdapter struct {
@@ -284,15 +283,10 @@ func (d *testDevice) sync(t *testing.T) *sync.WebDAVSyncReport {
 	return rep
 }
 
-// canonicalSnapshot captures the full logical library state directly from
-// SQLite tables (collections, items, fields, creators, tags, relations, notes,
-// annotations, attachments) and on-disk attachment bytes for strict convergence
-// assertions across devices.
 func canonicalSnapshot(t *testing.T, d *testDevice) string {
 	t.Helper()
 	ctx := context.Background()
 
-	// Collections
 	cr, err := d.st.Query(`SELECT key, name, parent_key FROM collections ORDER BY key`)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +303,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 		normColls[cr.Str("key")] = m
 	}
 
-	// Items + child tables
 	ir, err := d.st.Query(`SELECT id, key, type, parent_key, deleted FROM items ORDER BY key`)
 	if err != nil {
 		t.Fatal(err)
@@ -346,7 +339,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			m["deleted"] = true
 		}
 
-		// Fields
 		fr, err := d.st.Query(`SELECT name, val FROM fields WHERE item=? ORDER BY name`, it.id)
 		if err != nil {
 			t.Fatal(err)
@@ -355,7 +347,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			m[fr.Str("name")] = fr.Str("val")
 		}
 
-		// Creators
 		crr, err := d.st.Query(`SELECT first, last, mode, role FROM creators WHERE item=? ORDER BY ord`, it.id)
 		if err != nil {
 			t.Fatal(err)
@@ -373,7 +364,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			m["creators"] = creators
 		}
 
-		// Tags
 		tr, err := d.st.Query(`SELECT name, type FROM tags WHERE item=? ORDER BY name`, it.id)
 		if err != nil {
 			t.Fatal(err)
@@ -386,7 +376,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			m["tags"] = tags
 		}
 
-		// Collections
 		clr, err := d.st.Query(`SELECT c.key FROM collection_items ci JOIN collections c ON c.id=ci.coll WHERE ci.item=? ORDER BY c.key`, it.id)
 		if err != nil {
 			t.Fatal(err)
@@ -399,7 +388,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			m["collections"] = cols
 		}
 
-		// Relations
 		rr, err := d.st.Query(`SELECT predicate, object FROM relations WHERE item=? ORDER BY predicate, object`, it.id)
 		if err != nil {
 			t.Fatal(err)
@@ -413,7 +401,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			m["relations"] = rels
 		}
 
-		// Note
 		if it.typ == "note" {
 			nr, err := d.st.Query(`SELECT html FROM notes WHERE item=?`, it.id)
 			if err != nil {
@@ -424,7 +411,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			}
 		}
 
-		// Attachment
 		if it.typ == "attachment" {
 			ar, err := d.st.Query(`SELECT link_mode, content_type, path, hash FROM attachments WHERE item=?`, it.id)
 			if err != nil {
@@ -447,7 +433,6 @@ func canonicalSnapshot(t *testing.T, d *testDevice) string {
 			}
 		}
 
-		// Annotation
 		if it.typ == "annotation" {
 			anr, err := d.st.Query(`SELECT type, author, text, comment, color, page, sort, position, external FROM annotations WHERE item=?`, it.id)
 			if err != nil {
@@ -502,7 +487,6 @@ func TestThreeDeviceConvergenceAllEntitiesAndIdleOneRequest(t *testing.T) {
 	devC := newTestDevice(t, "C", dav)
 	ctx := context.Background()
 
-	// Device A creates collections, items, tags, relations, note, attachment, and annotation.
 	collRoot, err := devA.st.CreateCollection("Research", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -590,7 +574,6 @@ func TestThreeDeviceConvergenceAllEntitiesAndIdleOneRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Device B & C concurrently create their own items before syncing!
 	itemB, err := devB.st.CreateItem("conferencePaper", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -610,7 +593,6 @@ func TestThreeDeviceConvergenceAllEntitiesAndIdleOneRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Track requests from A to assert lock-free own-directory-only writes.
 	startIdx := dav.reqCount()
 	var wg gosync.WaitGroup
 	for _, d := range []*testDevice{devA, devB, devC} {
@@ -622,7 +604,6 @@ func TestThreeDeviceConvergenceAllEntitiesAndIdleOneRequest(t *testing.T) {
 	}
 	wg.Wait()
 
-	// Verify A never wrote to B or C directories (or any other device's directory).
 	for _, req := range dav.requestsSince(startIdx) {
 		if req.method == http.MethodPut || req.method == "MKCOL" {
 			if strings.HasPrefix(req.path, "/dav/gotero-sync/") {
@@ -635,13 +616,11 @@ func TestThreeDeviceConvergenceAllEntitiesAndIdleOneRequest(t *testing.T) {
 		}
 	}
 
-	// Second sync round so every device pulls the other devices' concurrent Round 1 pushes.
 	devA.sync(t)
 	devB.sync(t)
 	devC.sync(t)
 	assertAllConverged(t, devA, devB, devC)
 
-	// Now delete/trash item2 on B and verify convergence on A and C.
 	bItems, err := devB.st.ListObjects(ctx, userLib, sync.TypeItem)
 	if err != nil {
 		t.Fatal(err)
@@ -669,7 +648,6 @@ func TestThreeDeviceConvergenceAllEntitiesAndIdleOneRequest(t *testing.T) {
 	devC.sync(t)
 	assertAllConverged(t, devA, devB, devC)
 
-	// Erase itemC from A and verify deletion propagates cleanly.
 	r, err = devA.st.Query(`SELECT id FROM items WHERE title=?`, "GPT Technical Report")
 	if err != nil || !r.Next() {
 		t.Fatalf("find GPT report on A: %v", err)
@@ -682,7 +660,6 @@ func TestThreeDeviceConvergenceAllEntitiesAndIdleOneRequest(t *testing.T) {
 	devC.sync(t)
 	assertAllConverged(t, devA, devB, devC)
 
-	// Idle sync round: MUST send EXACTLY 1 HTTP request per device!
 	for _, d := range []*testDevice{devA, devB, devC} {
 		before := dav.reqCount()
 		rep := d.sync(t)
@@ -703,7 +680,6 @@ func TestThreeDeviceOfflineFieldMergeNoConflict(t *testing.T) {
 	devC := newTestDevice(t, "C", dav)
 	ctx := context.Background()
 
-	// Seed shared item on A and converge A, B, C.
 	idA, err := devA.st.CreateItem("journalArticle", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -722,7 +698,6 @@ func TestThreeDeviceOfflineFieldMergeNoConflict(t *testing.T) {
 	devC.sync(t)
 	assertAllConverged(t, devA, devB, devC)
 
-	// Look up item ID on B.
 	itemsA, _ := devA.st.ListObjects(ctx, userLib, sync.TypeItem)
 	itemKey := itemsA[0].Key
 	r, err := devB.st.Query(`SELECT id FROM items WHERE key=?`, itemKey)
@@ -731,7 +706,6 @@ func TestThreeDeviceOfflineFieldMergeNoConflict(t *testing.T) {
 	}
 	idB := r.Int("id")
 
-	// Offline edits to DIFFERENT fields on A and B.
 	if err := devA.st.SetField(idA, "title", "Edited Title By A"); err != nil {
 		t.Fatal(err)
 	}
@@ -746,7 +720,6 @@ func TestThreeDeviceOfflineFieldMergeNoConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Sync A, then B, then A & C.
 	devA.sync(t)
 	devB.sync(t)
 	devA.sync(t)
@@ -799,18 +772,15 @@ func TestThreeDeviceConcurrentPushFieldMergeAndConflict(t *testing.T) {
 	rb.Next()
 	idB := rb.Int("id")
 
-	// Offline edits to different fields on A and B.
 	_ = devA.st.SetField(idA, "title", "Concurrent A Title")
 	_ = devB.st.SetField(idB, "abstractNote", "Concurrent B Abstract")
 
-	// Force both A and B to push concurrently in parallel.
 	var wg gosync.WaitGroup
 	wg.Add(2)
 	go func() { defer wg.Done(); devA.sync(t) }()
 	go func() { defer wg.Done(); devB.sync(t) }()
 	wg.Wait()
 
-	// Next round: A, B, C pull all batches.
 	devA.sync(t)
 	devB.sync(t)
 	devC.sync(t)
@@ -832,7 +802,6 @@ func TestThreeDeviceOfflineConflictHLCWinnerAndSilentRecord(t *testing.T) {
 	devC := newTestDevice(t, "C", dav)
 	ctx := context.Background()
 
-	// Seed shared item + note on A and sync to B, C.
 	idA, err := devA.st.CreateItem("book", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -852,7 +821,6 @@ func TestThreeDeviceOfflineConflictHLCWinnerAndSilentRecord(t *testing.T) {
 	devC.sync(t)
 	assertAllConverged(t, devA, devB, devC)
 
-	// Find keys & IDs on B.
 	var itemKey, noteKey string
 	itemsA, _ := devA.st.ListObjects(ctx, userLib, sync.TypeItem)
 	for _, it := range itemsA {
@@ -869,21 +837,19 @@ func TestThreeDeviceOfflineConflictHLCWinnerAndSilentRecord(t *testing.T) {
 	rnb.Next()
 	noteB := rnb.Int("id")
 
-	// Device A edits first (earlier HLC).
 	if err := devA.st.SetField(idA, "title", "A Older Title"); err != nil {
 		t.Fatal(err)
 	}
 	if err := devA.st.SaveNote(noteA, "<p>A older note</p>"); err != nil {
 		t.Fatal(err)
 	}
-	// Materialize A's pending oplog HLCs now before B's clock advances.
+
 	opsA, err := devA.st.PendingOplog(0)
 	if err != nil || len(opsA) == 0 {
 		t.Fatalf("PendingOplog A: %+v %v", opsA, err)
 	}
 	maxA := opsA[len(opsA)-1].HLC
 
-	// Ensure B's clock is strictly after A's HLC (simulating B editing later offline).
 	if _, err := devB.st.ObserveHLC(sync.HLC{Wall: maxA.Wall + 5000, Logical: 0, DeviceID: "tick"}); err != nil {
 		t.Fatal(err)
 	}
@@ -894,7 +860,6 @@ func TestThreeDeviceOfflineConflictHLCWinnerAndSilentRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A pushes first, then B syncs (pull+conflict resolution+push), then A and C pull.
 	devA.sync(t)
 	repB := devB.sync(t)
 	if repB.Conflicts < 2 {
@@ -905,7 +870,6 @@ func TestThreeDeviceOfflineConflictHLCWinnerAndSilentRecord(t *testing.T) {
 
 	assertAllConverged(t, devA, devB, devC)
 
-	// Verify B's newer values won on all 3 devices.
 	itC, ok, err := devC.st.GetObject(ctx, userLib, sync.TypeItem, itemKey)
 	if err != nil || !ok || itC.Data["title"] != "B Newer Title" {
 		t.Fatalf("item on C = %+v (err=%v)", itC, err)
@@ -915,7 +879,6 @@ func TestThreeDeviceOfflineConflictHLCWinnerAndSilentRecord(t *testing.T) {
 		t.Fatalf("note on C = %+v (err=%v)", ntC, err)
 	}
 
-	// Verify losing values from A were preserved in B's conflict log.
 	conflictsB, err := devB.st.ListConflicts()
 	if err != nil {
 		t.Fatal(err)
@@ -971,7 +934,6 @@ func TestThreeDeviceDeleteVsEditConflict(t *testing.T) {
 	rbY.Next()
 	idYB := rbY.Int("id")
 
-	// X: A edits earlier, B erases later -> Delete wins.
 	_ = devA.st.SetField(idX, "title", "X Edited Older")
 	opsA1, _ := devA.st.PendingOplog(0)
 	maxA1 := opsA1[len(opsA1)-1].HLC
@@ -979,8 +941,6 @@ func TestThreeDeviceDeleteVsEditConflict(t *testing.T) {
 	_, _ = devB.st.ObserveHLC(sync.HLC{Wall: maxA1.Wall + 5000, Logical: 0, DeviceID: "tick"})
 	_ = devB.st.EraseItems([]int64{idXB})
 
-	// Y: B erases earlier (using existing B clock before advancing), A edits later -> Edit wins.
-	// Advance A's clock well past B's erase HLC.
 	opsB1, _ := devB.st.PendingOplog(0)
 	var eraseYHLC sync.HLC
 	for _, o := range opsB1 {
@@ -1024,7 +984,6 @@ func TestThreeDeviceNetworkDrop429RecoveryIdempotentAndNoEcho(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Fail A's manifest PUT once (after batch PUT succeeded) + inject a 429 before batch PUT.
 	var seenBatch429, failedManifest bool
 	dav.setHook(func(r *http.Request) (int, map[string]string, bool) {
 		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "ops-") && !seenBatch429 {
@@ -1043,10 +1002,8 @@ func TestThreeDeviceNetworkDrop429RecoveryIdempotentAndNoEcho(t *testing.T) {
 	}
 	dav.setHook(nil)
 
-	// Retry A's sync: must recover idempotently without losing the item or duplicating ops.
 	devA.sync(t)
 
-	// 2. Inject 503 + 500 failure during B's batch GET, then retry B.
 	var seen503, failedGet bool
 	dav.setHook(func(r *http.Request) (int, map[string]string, bool) {
 		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "ops-") {
@@ -1070,7 +1027,6 @@ func TestThreeDeviceNetworkDrop429RecoveryIdempotentAndNoEcho(t *testing.T) {
 	devC.sync(t)
 	assertAllConverged(t, devA, devB, devC)
 
-	// Verify zero echo oplogs remain on all 3 devices.
 	for _, d := range []*testDevice{devA, devB, devC} {
 		pushed, err := d.st.PushedSeq()
 		if err != nil {
@@ -1092,8 +1048,6 @@ func TestBackupResetToRemoteAndOverwriteRemote(t *testing.T) {
 	devB := newTestDevice(t, "B", dav)
 	ctx := context.Background()
 
-	// Pre-populate an existing Zotero-format attachment in WebDAV zotero/<KEY>.zip + .prop
-	// to verify compatibility (no redundant re-upload).
 	existingData := []byte("PREEXISTING-WEBDAV-PDF")
 	var zipBuf bytes.Buffer
 	zw := zip.NewWriter(&zipBuf)
@@ -1122,7 +1076,6 @@ func TestBackupResetToRemoteAndOverwriteRemote(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// First sync creates automatic backup of gotero.db and downloads PREATT01 without re-uploading.
 	preSyncIdx := dav.reqCount()
 	repA := devA.sync(t)
 	for _, req := range dav.requestsSince(preSyncIdx) {
@@ -1145,7 +1098,7 @@ func TestBackupResetToRemoteAndOverwriteRemote(t *testing.T) {
 	if _, err := os.Stat(repA.BackupPath); err != nil {
 		t.Fatalf("backup file missing: %v", err)
 	}
-	// Second sync must NOT create another backup.
+
 	repA2 := devA.sync(t)
 	if repA2.BackupPath != "" {
 		t.Fatalf("unexpected second backup created: %s", repA2.BackupPath)
@@ -1154,7 +1107,6 @@ func TestBackupResetToRemoteAndOverwriteRemote(t *testing.T) {
 	devB.sync(t)
 	assertAllConverged(t, devA, devB)
 
-	// Device B makes messy local changes, then calls ResetToRemote ("还原成网盘版").
 	idLocalOnly, _ := devB.st.CreateItem("journalArticle", 0)
 	_ = devB.st.SetField(idLocalOnly, "title", "Mistaken Local Draft")
 	if _, err := devB.syncer.ResetToRemote(ctx, userLib); err != nil {
@@ -1162,7 +1114,6 @@ func TestBackupResetToRemoteAndOverwriteRemote(t *testing.T) {
 	}
 	assertAllConverged(t, devA, devB)
 
-	// Device B creates a clean new library state and calls OverwriteRemote ("上传覆盖网盘").
 	itemsB, _ := devB.st.ListObjects(ctx, userLib, sync.TypeItem)
 	for _, it := range itemsB {
 		r, _ := devB.st.Query(`SELECT id FROM items WHERE key=?`, it.Key)
@@ -1177,7 +1128,6 @@ func TestBackupResetToRemoteAndOverwriteRemote(t *testing.T) {
 		t.Fatalf("OverwriteRemote: %v", err)
 	}
 
-	// Device A syncs and must converge to B's overwritten state (old book deleted, new book present).
 	devA.sync(t)
 	assertAllConverged(t, devA, devB)
 	itemsA, _ := devA.st.ListObjects(ctx, userLib, sync.TypeItem)

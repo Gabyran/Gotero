@@ -23,8 +23,6 @@ func init() {
 	RegisterDefaults(registerCitationActions)
 }
 
-// registerCitationActions installs the citation-key, bibliography and Markdown
-// export actions (PRD-0008 WP-1d, citation domain).
 func registerCitationActions(r *Registry) {
 	r.Register(Action{
 		Name:        "citekey.get",
@@ -140,7 +138,6 @@ func runCitekeyGet(ctx context.Context, env *Env, raw json.RawMessage) (Result, 
 	return res, nil
 }
 
-// itemCitationKey reads the citationKey field of an item.
 func itemCitationKey(st *store.Store, id int64) (string, error) {
 	r, err := st.Query(`SELECT val FROM fields WHERE item=? AND name='citationKey'`, id)
 	if err != nil {
@@ -164,7 +161,7 @@ func runCitekeyAssign(ctx context.Context, env *Env, raw json.RawMessage) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	// Contract: key assignment always invalidates the auto-export snippet.
+
 	return Result{
 		Data:    map[string]any{"assigned": assigned},
 		Changes: ChangeSet{LibraryDirty: true, AutoBibDirty: true},
@@ -323,7 +320,6 @@ func fieldValue(d *store.Detail, name string) string {
 	return ""
 }
 
-// opsYear extracts a four-digit year from a stored (possibly multipart) date.
 func opsYear(date string) string {
 	s := cite.MultipartToStr(date)
 	for i := 0; i+4 <= len(s); i++ {
@@ -341,8 +337,6 @@ func opsYear(date string) string {
 	return ""
 }
 
-// citationStyleStore layers the bundled CSL styles (compiled into the binary)
-// under the styles installed in the library, so formatting works on a fresh DB.
 type citationStyleStore struct {
 	st      *store.Store
 	bundled map[string]*cite.Style

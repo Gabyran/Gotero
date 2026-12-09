@@ -19,8 +19,6 @@ func TestImportEtherealReadingDataNotesDuplicatesDirtyTotalAndSyncSettings(t *te
 	}
 	defer db.Close()
 
-	// Seed two books with PDF attachments, plus Addon Item with duplicate notes & dirty page count,
-	// plus legacy ZoteroStyle item, plus syncedSettings lastPageIndex_u_*.
 	stmts := []store.Stmt{
 		{SQL: `INSERT INTO items(id,key,library,type,parent,version,synced,deleted,added,modified,title,creators_sort,date,listable) VALUES
 			(1,'BOOK0001',1,'book',0,1,1,0,'2026-01-01','2026-01-01','Cien años de soledad','','',1),
@@ -74,25 +72,21 @@ func TestImportEtherealReadingDataNotesDuplicatesDirtyTotalAndSyncSettings(t *te
 		t.Fatalf("ProgressItems = %d, want 3", rep.ProgressItems)
 	}
 
-	// Verify duplicate notes merged (page 0 -> unit 1: 600 + 10 = 610; page 21 -> unit 22: 20; page 85 -> unit 86: 550)
 	d1, ok := db.ReadTimeDetail(2)
 	if !ok || d1.Secs != 1180 || d1.Total != 448 || d1.Top != 1 || d1.TopSecs != 610 {
 		t.Fatalf("book1 merged read_time = %+v (ok=%v)", d1, ok)
 	}
 
-	// Verify dirty page count (page: 4 but unit 77 read) fixed to total=77
 	d2, ok := db.ReadTimeDetail(4)
 	if !ok || d2.Secs != 300 || d2.Total != 77 || d2.Top != 77 {
 		t.Fatalf("book2 dirty total read_time = %+v (ok=%v)", d2, ok)
 	}
 
-	// Verify legacy ZoteroStyle note mapped to parent item when no PDF attachment exists
 	d3, ok := db.ReadTimeDetail(5)
 	if !ok || d3.Secs != 300 || d3.Total != 15 || d3.Top != 15 {
 		t.Fatalf("book3 legacy read_time = %+v (ok=%v)", d3, ok)
 	}
 
-	// Verify Addon Item hidden from listable & search
 	r, err := db.Query(`SELECT listable FROM items WHERE id=6`)
 	if err != nil || !r.Next() || r.Int("listable") != 0 {
 		t.Fatalf("Addon Item should have listable=0")
@@ -102,7 +96,6 @@ func TestImportEtherealReadingDataNotesDuplicatesDirtyTotalAndSyncSettings(t *te
 		t.Fatalf("Addon Item bodies should be cleared")
 	}
 
-	// Verify lastPageIndex_u_PDF00001 -> view_state + read_progress (442/448 = 99%)
 	p1, ok := db.ReadProgressItem(2)
 	if !ok || p1.Pos != 442 || p1.Total != 448 || p1.Pct != 99 {
 		t.Fatalf("book1 progress = %+v (ok=%v)", p1, ok)
@@ -112,7 +105,6 @@ func TestImportEtherealReadingDataNotesDuplicatesDirtyTotalAndSyncSettings(t *te
 		t.Fatalf("book1 view_state unexpected")
 	}
 
-	// Verify idempotency: running again must NOT double-count seconds!
 	rep2, err := ImportEtherealReadingData(db, "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -171,7 +163,6 @@ func TestProbeProfileRelaysEtherealStylePrefsAndPluginID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Build a minimal zoterostyle@polygon.org.xpi
 	xpiPath := filepath.Join(extDir, "zoterostyle@polygon.org.xpi")
 	zf, err := os.Create(xpiPath)
 	if err != nil {

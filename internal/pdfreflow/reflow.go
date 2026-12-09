@@ -72,8 +72,6 @@ func Extract(ctx context.Context, doc pdfapi.Document) ([]Page, error) {
 	return ExtractRange(ctx, doc, 0, doc.PageCount())
 }
 
-// ExtractRange extracts text lines for pages in [start, end) using bounded
-// concurrency across CPU cores while preserving exact page order.
 func ExtractRange(ctx context.Context, doc pdfapi.Document, start, end int) ([]Page, error) {
 	total := doc.PageCount()
 	if start < 0 {
@@ -281,8 +279,6 @@ func Build(pages []Page) Result {
 	return BuildRange(pages, 0, len(pages))
 }
 
-// BuildRange runs reflow on a contiguous page slice starting at PDF page startPage
-// within a document of totalPages pages, preserving real PDF page indices.
 func BuildRange(pages []Page, startPage, totalPages int) Result {
 	b := &builder{pages: pages, startPage: startPage}
 	b.ocr = detectOCR(pages)
@@ -1108,7 +1104,7 @@ func startsLower(s string) bool {
 	if !unicode.IsLower(first) {
 		return false
 	}
-	// Allow camel-case proper nouns like iOS or eBay.
+
 	for _, r := range strings.Fields(s)[0] {
 		if unicode.IsUpper(r) {
 			return false
@@ -1193,7 +1189,7 @@ func (b *builder) sameSize(prev, l Line) bool {
 	}
 	lo, hi := min(a, c), max(a, c)
 	if lo > 0 && hi > lo*1.38 && hi-lo > b.body*0.32 {
-		// Still allow natural continuation if prev did not end a sentence and l starts lowercase
+
 		if !endsSentence(prev.Text) && (prev.Hyphen || endsHyphen(prev.Text) || startsLower(l.Text)) && hi <= lo*1.65 {
 			return true
 		}
@@ -1662,8 +1658,6 @@ func joinLines(lines []Line) string {
 	return s
 }
 
-// FlowDoc builds a *flowdoc.Doc directly from reflowed blocks without
-// serializing to HTML and parsing back through net/html.
 func (r Result) FlowDoc() *flowdoc.Doc {
 	blocks := make([]flowdoc.Block, 0, len(r.Blocks))
 	for _, blk := range r.Blocks {

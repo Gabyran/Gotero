@@ -9,11 +9,8 @@ import (
 	"sync"
 )
 
-// SetWorkerCommand is a no-op on Windows because WinRT MTA natively runs
-// concurrent OCR calls across multiple threads within the same process.
 func SetWorkerCommand(exe string, args ...string) {}
 
-// RunWorkerMain is a no-op on Windows.
 func RunWorkerMain() {}
 
 type Pool struct {
@@ -23,7 +20,6 @@ type Pool struct {
 	scores       []int
 }
 
-// DefaultPoolWorkers returns the recommended concurrent worker count on Windows.
 func DefaultPoolWorkers(level Level) int {
 	n := mtaWorkerCount()
 	if n > 6 {

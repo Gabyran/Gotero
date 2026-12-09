@@ -93,7 +93,6 @@ func TestPDFOCRFileMode(t *testing.T) {
 		t.Fatalf("output missing: %v", err)
 	}
 
-	// Second run on the already-OCR'd file reports it as skipped.
 	res, err = opsRun(t, st, "pdf.ocr", `{"path":`+strconvQuote(out)+`,"inPlace":true}`)
 	if err != nil {
 		t.Fatalf("pdf.ocr inPlace: %v", err)
@@ -142,7 +141,7 @@ func TestPDFOCRItemModeRewritesAttachment(t *testing.T) {
 	if len(res.Changes.ItemKeys) != 1 || res.Changes.ItemKeys[0] != "ATT0009X" {
 		t.Fatalf("ItemKeys = %v", res.Changes.ItemKeys)
 	}
-	// The rewritten PDF must keep its page count and gain a text layer.
+
 	path, err := st.AttachmentLocalPath(attID)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +165,6 @@ func TestPDFOCRItemModeRewritesAttachment(t *testing.T) {
 	}
 }
 
-// pdfText extracts the raw text of the first page.
 func pdfText(t *testing.T, path string) (string, bool, error) {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -317,9 +315,6 @@ func TestPDFOutlineItemModeChanges(t *testing.T) {
 		t.Fatalf("outline not written to the item attachment: %+v", items)
 	}
 
-	// Item mode rejects explicit out/inPlace. The parent key resolves to the
-	// single PDF attachment, so PDFRewrittenKeys carries the attachment while
-	// ItemKeys echoes the requested item key.
 	if _, err := opsRun(t, st, "pdf.outline.apply", `{"key":"ATT0010X","inPlace":true,"items":[{"title":"a","page":1}]}`); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("out for item mode: %v", err)
 	}
@@ -358,7 +353,6 @@ func TestPDFOutlineApplyViaParentItemKey(t *testing.T) {
 		t.Fatalf("attachmentKey = %v", got)
 	}
 
-	// A parent without any PDF attachment is a not-found, not a silent no-op.
 	opsPutItem(t, st, "BOOK0012", "book", "Sin PDF", nil)
 	if _, err := opsRun(t, st, "pdf.outline.show", `{"key":"BOOK0012"}`); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("item without PDF: %v", err)

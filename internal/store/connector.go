@@ -159,7 +159,7 @@ func (s *Store) Collections(ctx context.Context, libraryID int) ([]connector.Col
 		}
 	}
 	walk(-1, 1)
-	// Defensive fallback for any corrupted cyclic parent pointers.
+
 	for i := range rows {
 		if visited[i] {
 			continue
@@ -234,7 +234,6 @@ func (s *Store) SaveItems(ctx context.Context, libraryID int, datas []connector.
 	lib := syncLibrary(libraryID, typ)
 	libRef := connector.LibraryRef{Type: libraryKind(typ), ID: libraryID}
 
-	// Batch-check which provided keys already exist in DB to avoid N+1 readItem calls for new keys.
 	providedKeys := make([]string, 0, len(datas))
 	for _, d := range datas {
 		if d.Key != "" {
@@ -544,7 +543,6 @@ func (s *Store) Items(ctx context.Context, libraryID int) ([]connector.Item, err
 	return out, nil
 }
 
-// ItemsByIDs bulk-loads items by their internal row IDs, preserving input order.
 func (s *Store) ItemsByIDs(ctx context.Context, ids []int64) ([]connector.Item, error) {
 	if len(ids) == 0 {
 		return nil, nil

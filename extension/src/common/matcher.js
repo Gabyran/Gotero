@@ -1,5 +1,3 @@
-// URL 路由索引匹配器（按 target 正则与 priority 排序）
-
 const compiledRegexCache = new Map();
 
 function compileTargetRegex(pattern) {
@@ -16,12 +14,6 @@ function compileTargetRegex(pattern) {
   return re;
 }
 
-/**
- * 根据当前页面 URL 从编译后的路由索引中选出匹配的 Web 识别规则（按 priority 升序，站点规则优先于通用兜底规则）。
- * @param {string} url
- * @param {Array<{id: string, label: string, target: string, priority: number, translatorType: number, isFallback?: boolean}>} index
- * @param {{ includeFallbacks?: boolean }} [options]
- */
 export function matchTranslatorsForUrl(url, index, options = {}) {
   const { includeFallbacks = true } = options;
   if (!url || !/^https?:\/\//i.test(url)) {

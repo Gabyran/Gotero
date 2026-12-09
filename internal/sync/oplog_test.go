@@ -43,7 +43,7 @@ func TestOpLogNDJSONRoundTripAndLargePayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarshalOpLog: %v", err)
 	}
-	// Inject CRLF and blank lines to ensure parser tolerates them.
+
 	withBlank := append(bytes.ReplaceAll(raw, []byte("\n"), []byte("\r\n")), []byte("\r\n\n")...)
 	got, err := UnmarshalOpLog(withBlank)
 	if err != nil {

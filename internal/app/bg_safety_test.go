@@ -98,12 +98,11 @@ func TestThumbReleaseWhileLoadingNoRace(t *testing.T) {
 	for _, a := range annots {
 		r.thumbVisible(a)
 	}
-	// Wait until at least one thumbnail goroutine is in flight, then unblock and release immediately.
+
 	<-entered
 	close(gate)
 	r.releaseDocument()
 
-	// Calling thumbVisible or loadThumb after release must not panic or touch r.doc.
 	after := nreader.Annotation{
 		Key:   "IMGAFTER",
 		Type:  nreader.TypeImage,
@@ -175,12 +174,11 @@ func TestThumbCloseWhileLoadingNoRace(t *testing.T) {
 	for _, a := range annots {
 		r.thumbVisible(a)
 	}
-	// Wait until thumbnail goroutine is in flight, then unblock and immediately close via r.close().
+
 	<-entered
 	close(gate)
 	r.close()
 
-	// Calling close() when r.doc is already nil (e.g. after releaseDocument) must not panic.
 	doc2, done2 := openReal(t, path)
 	r2 := newNativeReader(doc2, nativeOptions{
 		Key:         "ATT00002",
@@ -304,7 +302,6 @@ func TestOCRDoneRunsIOInBackgroundAndUpdatesUI(t *testing.T) {
 		t.Fatalf("ocrDone mutated job.state synchronously: got %d, want %d", job.state, ocrRunning)
 	}
 
-	// Render frames while background finish is in flight to verify no data race with ocrStrip.
 	tt.Frame()
 	a.settle()
 	tt.Frame()

@@ -32,9 +32,9 @@ func makeZipBytes(t *testing.T, files map[string]string) []byte {
 func TestEnsureChromeDirExtractIdempotentAndUpgrade(t *testing.T) {
 	dataDir := t.TempDir()
 	zipV1 := makeZipBytes(t, map[string]string{
-		"manifest.json":       `{"manifest_version":3,"version":"0.1.0"}`,
-		"popup/popup.html":    "<html>v1</html>",
-		"translators/old.js":  "// old",
+		"manifest.json":      `{"manifest_version":3,"version":"0.1.0"}`,
+		"popup/popup.html":   "<html>v1</html>",
+		"translators/old.js": "// old",
 	})
 	src := Source{
 		Assets: fstest.MapFS{
@@ -55,7 +55,6 @@ func TestEnsureChromeDirExtractIdempotentAndUpgrade(t *testing.T) {
 		t.Fatalf("popup.html = %q, err=%v", got, err)
 	}
 
-	// Marker file proves second call with identical archive skips re-extraction.
 	marker := filepath.Join(dir, ".untouched")
 	if err := os.WriteFile(marker, []byte("ok"), 0o644); err != nil {
 		t.Fatal(err)
@@ -67,7 +66,6 @@ func TestEnsureChromeDirExtractIdempotentAndUpgrade(t *testing.T) {
 		t.Fatalf("expected idempotent call to keep directory untouched: %v", err)
 	}
 
-	// Upgrading to v2 replaces directory cleanly and removes stale files.
 	zipV2 := makeZipBytes(t, map[string]string{
 		"manifest.json":    `{"manifest_version":3,"version":"0.2.0"}`,
 		"popup/popup.html": "<html>v2</html>",
@@ -117,7 +115,6 @@ func TestEnsureFirefoxTargetPriorityAndFallback(t *testing.T) {
 	})
 	signedXPI := []byte("PK-fake-signed-xpi-payload")
 
-	// 1. Signed XPI wins over unsigned zip.
 	src := Source{
 		Assets: fstest.MapFS{
 			firefoxZipAsset: &fstest.MapFile{Data: ffZip},
@@ -138,7 +135,6 @@ func TestEnsureFirefoxTargetPriorityAndFallback(t *testing.T) {
 		t.Fatalf("xpi content mismatch: %q, err=%v", raw, err)
 	}
 
-	// 2. Without signed XPI, extracts unsigned zip and returns manifest.json.
 	srcUnsigned := Source{
 		Assets: fstest.MapFS{
 			firefoxZipAsset: &fstest.MapFile{Data: ffZip},
@@ -176,7 +172,6 @@ func TestDevFallbackAndErrNotBundled(t *testing.T) {
 		t.Fatalf("dev fallback got (%q, %v), want %q", dir, err, devChrome)
 	}
 
-	// Isolate working directory so repo's extension/dist isn't accidentally picked up.
 	emptyWD := t.TempDir()
 	origWD, _ := os.Getwd()
 	if err := os.Chdir(emptyWD); err != nil {

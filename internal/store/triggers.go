@@ -64,9 +64,6 @@ func (s *Store) initWebDAVTables() error {
 	return nil
 }
 
-// initWebDAVTriggers installs idempotent SQLite change-capture triggers.
-// Triggers contain "BEGIN ... END;" and therefore MUST be executed as whole
-// statements here rather than placed in schema.sql (which store.Open splits on ';').
 func (s *Store) initWebDAVTriggers() error {
 	itemTypeCaseNew := `CASE NEW.type WHEN 'note' THEN 'note' WHEN 'annotation' THEN 'annotation' ELSE 'item' END`
 	itemTypeCaseOld := `CASE OLD.type WHEN 'note' THEN 'note' WHEN 'annotation' THEN 'annotation' ELSE 'item' END`
@@ -75,7 +72,7 @@ func (s *Store) initWebDAVTriggers() error {
 	}
 
 	triggers := []string{
-		// items
+
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_items_insert
 			AFTER INSERT ON items
 			WHEN %s
@@ -113,7 +110,6 @@ func (s *Store) initWebDAVTriggers() error {
 				VALUES(%s, OLD.key, 'delete', OLD.library, OLD.id, json_object('key', OLD.key));
 			END`, oplogNotSuppressed, itemTypeCaseOld),
 
-		// fields -> parent item upsert
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_fields_insert
 			AFTER INSERT ON fields
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -138,7 +134,6 @@ func (s *Store) initWebDAVTriggers() error {
 				VALUES(%s, (SELECT key FROM items WHERE id=OLD.item), 'upsert', (SELECT library FROM items WHERE id=OLD.item), OLD.item);
 			END`, oplogNotSuppressed, itemTypeLookup("OLD.item")),
 
-		// creators -> parent item upsert
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_creators_insert
 			AFTER INSERT ON creators
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -169,7 +164,6 @@ func (s *Store) initWebDAVTriggers() error {
 				VALUES(%s, (SELECT key FROM items WHERE id=OLD.item), 'upsert', (SELECT library FROM items WHERE id=OLD.item), OLD.item);
 			END`, oplogNotSuppressed, itemTypeLookup("OLD.item")),
 
-		// tags -> tag entity
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_tags_insert
 			AFTER INSERT ON tags
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -215,7 +209,6 @@ func (s *Store) initWebDAVTriggers() error {
 				);
 			END`, oplogNotSuppressed),
 
-		// collections
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_collections_insert
 			AFTER INSERT ON collections
 			WHEN %s
@@ -253,7 +246,6 @@ func (s *Store) initWebDAVTriggers() error {
 				);
 			END`, oplogNotSuppressed),
 
-		// collection_items -> item membership upsert
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_collection_items_insert
 			AFTER INSERT ON collection_items
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -278,7 +270,6 @@ func (s *Store) initWebDAVTriggers() error {
 				VALUES(%s, (SELECT key FROM items WHERE id=OLD.item), 'upsert', (SELECT library FROM items WHERE id=OLD.item), OLD.item);
 			END`, oplogNotSuppressed, itemTypeLookup("OLD.item")),
 
-		// notes
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_notes_insert
 			AFTER INSERT ON notes
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -307,7 +298,6 @@ func (s *Store) initWebDAVTriggers() error {
 				VALUES('note', (SELECT key FROM items WHERE id=OLD.item), 'upsert', (SELECT library FROM items WHERE id=OLD.item), OLD.item);
 			END`, oplogNotSuppressed),
 
-		// annotations
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_annotations_insert
 			AFTER INSERT ON annotations
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -343,7 +333,6 @@ func (s *Store) initWebDAVTriggers() error {
 				VALUES('annotation', (SELECT key FROM items WHERE id=OLD.item), 'upsert', (SELECT library FROM items WHERE id=OLD.item), OLD.item);
 			END`, oplogNotSuppressed),
 
-		// attachments -> parent attachment item upsert
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_attachments_insert
 			AFTER INSERT ON attachments
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -375,7 +364,6 @@ func (s *Store) initWebDAVTriggers() error {
 				VALUES('item', (SELECT key FROM items WHERE id=OLD.item), 'upsert', (SELECT library FROM items WHERE id=OLD.item), OLD.item);
 			END`, oplogNotSuppressed),
 
-		// relations
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_relations_insert
 			AFTER INSERT ON relations
 			WHEN %s AND EXISTS (SELECT 1 FROM items WHERE id=NEW.item)
@@ -421,7 +409,6 @@ func (s *Store) initWebDAVTriggers() error {
 				);
 			END`, oplogNotSuppressed),
 
-		// deleted (trash tombstones)
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_deleted_insert
 			AFTER INSERT ON deleted
 			WHEN %s

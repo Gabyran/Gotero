@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
-	"image"
-	"strings"
-	"testing"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/nreader"
 	"gotero/internal/pdfapi"
+	"image"
+	"strings"
+	"testing"
 )
 
 func searchOverlayPixels(img *image.RGBA) int {
@@ -148,7 +148,6 @@ func TestReaderFindStepHitScrollsToOffscreenMatchOnSamePage(t *testing.T) {
 	r.changed()
 	settle(tt, 4)
 
-	// Find two hits on the same page where the second hit is well below the first viewport.
 	page := r.hits[0].Page
 	firstIdx := 0
 	var lowIdx = -1
@@ -170,12 +169,10 @@ func TestReaderFindStepHitScrollsToOffscreenMatchOnSamePage(t *testing.T) {
 			page, r.viewH, pageBox.H, len(r.hits))
 	}
 
-	// Start from the top of the page.
 	r.scroll = pageTopScroll
 	r.clampScroll()
 	settle(tt, 2)
 
-	// Click "下一个" until we land on lowIdx.
 	for r.hitIdx != lowIdx {
 		if err := tt.Click("下一个"); err != nil {
 			t.Fatalf("click 下一个: %v", err)
@@ -196,12 +193,10 @@ func TestReaderFindStepHitScrollsToOffscreenMatchOnSamePage(t *testing.T) {
 		t.Fatal("active search highlight pixels not visible in rendered viewport")
 	}
 
-	// Navigating back in reader history should return toward the previous position.
 	if !r.canNavigateBack() {
 		t.Fatal("same-page search jump did not record back history")
 	}
 
-	// Click "上一个" back to the first hit; viewport should scroll back up.
 	scrollAtLow := r.scroll
 	for r.hitIdx != firstIdx {
 		if err := tt.Click("上一个"); err != nil {
@@ -231,7 +226,6 @@ func TestReaderFindCrossPageScrollsToLowerHalfMatch(t *testing.T) {
 	r.changed()
 	settle(tt, 2)
 
-	// Pick a hit on page 2 that sits below the top viewport of page 2.
 	targetIdx := -1
 	box2 := r.layout.Pages[2]
 	top2 := r.layout.ScrollForPage(2, r.viewH)
@@ -272,7 +266,6 @@ func TestReaderFindScrollsHorizontallyWhenZoomedOrHorizontalMode(t *testing.T) {
 	tt := newV1Tester(t, r.view, 700, 500)
 	settle(tt, 10)
 
-	// Zoom in so page is much wider than viewport.
 	r.fit = false
 	r.zoom = 2.4
 	r.relayout(r.viewW)
@@ -287,7 +280,6 @@ func TestReaderFindScrollsHorizontallyWhenZoomedOrHorizontalMode(t *testing.T) {
 	r.changed()
 	settle(tt, 2)
 
-	// Find a hit near the right edge of page 0 that would be horizontally off-screen at scrollX=0.
 	rightIdx := -1
 	box0 := r.layout.Pages[0]
 	for i, h := range r.hits {
@@ -314,7 +306,6 @@ func TestReaderFindScrollsHorizontallyWhenZoomedOrHorizontalMode(t *testing.T) {
 	}
 	assertHitVisible(t, r, r.hits[rightIdx])
 
-	// Also verify rotated (90°) and horizontal scroll mode.
 	r.rotate = 90
 	r.relayout(r.viewW)
 	r.changed()
@@ -351,8 +342,6 @@ func TestReaderFindRunSearchAndEdgeHits(t *testing.T) {
 	r.changed()
 	settle(tt, 4)
 
-	// Extract a unique multi-word phrase from the bottom lines of page 2 so runSearch()
-	// itself lands directly on a lower-half hit as hit[0].
 	pt, err := r.tl.Page(context.Background(), 2)
 	if err != nil {
 		t.Fatal(err)
@@ -384,14 +373,12 @@ func TestReaderFindRunSearchAndEdgeHits(t *testing.T) {
 	}
 	assertHitVisible(t, r, r.hits[0])
 
-	// Empty Rects falls back to page jump without panicking.
 	r.jumpTo(0)
 	r.jumpToHit(nreader.Hit{Page: 2})
 	if absDiff(r.scroll, r.layout.ScrollForPage(2, r.viewH)) > 0.5 {
 		t.Fatalf("empty-rects fallback scroll=%.1f, want %.1f", r.scroll, r.layout.ScrollForPage(2, r.viewH))
 	}
 
-	// Multi-line hit wider than viewport when zoomed in centers the first rect horizontally.
 	r.zoom = 2.6
 	r.relayout(r.viewW)
 	r.changed()

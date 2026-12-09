@@ -127,7 +127,6 @@ func TestSettingsKeysRecordConflictReassignAndReset(t *testing.T) {
 		t.Fatalf("expected recording prompt: %v", tt.Texts())
 	}
 
-	// Pressing B conflicts with addTag.
 	tt.Key(0, ui.KeyB)
 	tt.Frame()
 	if !tt.HasText("按一个字母…") {
@@ -140,7 +139,6 @@ func TestSettingsKeysRecordConflictReassignAndReset(t *testing.T) {
 		t.Fatalf("conflict should not overwrite pref, got %q", got)
 	}
 
-	// Pressing free letter G saves it and exits recording.
 	tt.Key(0, ui.KeyG)
 	tt.Frame()
 	if tt.HasText("按一个字母…") {
@@ -153,7 +151,6 @@ func TestSettingsKeysRecordConflictReassignAndReset(t *testing.T) {
 		t.Fatalf("expected updated keycap G in %v", tt.Texts())
 	}
 
-	// Pressing Escape cancels recording without changing pref.
 	if err := tt.Click("修改「新建笔记」快捷键"); err != nil {
 		t.Fatalf("click newNote keycap: %v", err)
 	}
@@ -170,7 +167,6 @@ func TestSettingsKeysRecordConflictReassignAndReset(t *testing.T) {
 		t.Fatalf("newNote pref changed after escape: %q", got)
 	}
 
-	// Restore defaults resets modified key.
 	if err := tt.Click("恢复默认"); err != nil {
 		t.Fatalf("click reset: %v", err)
 	}

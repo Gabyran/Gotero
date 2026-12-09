@@ -185,7 +185,7 @@ func (tc *tileComp) idwtInt() []int32 {
 		need := rw * rh
 		bi := r & 1
 		if cap(bufs[bi]) < need {
-			// Size each ping-pong buffer to the maximum resolution that will use this parity.
+
 			maxNeed := need
 			for nr := r + 2; nr < tc.keep; nr += 2 {
 				nres := &tc.res[nr]

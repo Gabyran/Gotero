@@ -158,7 +158,7 @@ func segmentIntersectsRect(from, to nreader.Point, rr pdfapi.Rect, pad float32) 
 	if max(from.X, to.X) < x0 || min(from.X, to.X) > x1 || max(from.Y, to.Y) < y0 || min(from.Y, to.Y) > y1 {
 		return false
 	}
-	// Liang-Barsky clip of segment against expanded rect.
+
 	dx, dy := to.X-from.X, to.Y-from.Y
 	t0, t1 := float32(0), float32(1)
 	clip := func(p, q float32) bool {

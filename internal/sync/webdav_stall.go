@@ -9,15 +9,10 @@ import (
 	"time"
 )
 
-// ErrWebDAVStalled is returned when a WebDAV transfer makes no forward I/O
-// progress for longer than the configured stall timeout.
 var ErrWebDAVStalled = errors.New("sync: webdav connection stalled")
 
 const defaultWebDAVStallTimeout = 45 * time.Second
 
-// webdavStallTransport wraps an http.RoundTripper so large PDF uploads and
-// downloads can run as long as bytes keep moving, while hung connections fail
-// promptly after stallTimeout of zero progress.
 type webdavStallTransport struct {
 	base         http.RoundTripper
 	stallTimeout time.Duration
@@ -90,7 +85,7 @@ type stallReadCloser struct {
 	rc    io.ReadCloser
 	ctx   context.Context
 	watch *stallWatch
-	close bool // if true, Close stops the watch (response body)
+	close bool
 }
 
 func (s *stallReadCloser) Read(p []byte) (int, error) {

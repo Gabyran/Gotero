@@ -31,7 +31,7 @@ go test -count=1 ./internal/app ./internal/xpi ./internal/store
 
 # 2. 按改动范围补跑（PDF/阅读器/Word/OCR、浏览器扩展、UI 自动录屏）
 go test -count=1 ./internal/pdf/... ./internal/nreader ./internal/wordint ./internal/ocr
-cd extension && npm test
+(cd extension && npm test)
 node --test .github/ui-preview/ui-preview.test.mjs
 go test -count=1 ./internal/app -run '^TestUIPreview(SandboxSanityAndOutlines|PlanShotAndPartialError)$'
 ```

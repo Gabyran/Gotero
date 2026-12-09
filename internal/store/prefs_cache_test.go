@@ -21,7 +21,6 @@ func TestPrefCacheConcurrencyAndCaseInsensitiveInvalidation(t *testing.T) {
 		t.Fatalf("Pref(k1) = %q, want v1", got)
 	}
 
-	// Uppercase SQL table name must still invalidate pref cache.
 	if err := st.Exec(`DELETE FROM PREFS WHERE k=?`, "k1"); err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +28,6 @@ func TestPrefCacheConcurrencyAndCaseInsensitiveInvalidation(t *testing.T) {
 		t.Fatalf("after DELETE FROM PREFS, Pref(k1) = %q, want fallback", got)
 	}
 
-	// Concurrent SetPref + Pref + raw Exec invalidations must never leave stale values.
 	var wg sync.WaitGroup
 	for g := 0; g < 4; g++ {
 		g := g

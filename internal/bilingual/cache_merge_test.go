@@ -21,13 +21,11 @@ func TestSavePreservesEditedAndDiskOnlyWhenStaleSnapshotSaved(t *testing.T) {
 		t.Fatalf("initial save: %v", err)
 	}
 
-	// A 读取快照
 	snapA, err := st.Load(doc, target)
 	if err != nil {
 		t.Fatalf("load A: %v", err)
 	}
 
-	// B 读取并写入手改条目（k1 At 更大）以及一条新条目 k3
 	snapB, err := st.Load(doc, target)
 	if err != nil {
 		t.Fatalf("load B: %v", err)
@@ -38,7 +36,6 @@ func TestSavePreservesEditedAndDiskOnlyWhenStaleSnapshotSaved(t *testing.T) {
 		t.Fatalf("save B: %v", err)
 	}
 
-	// A 更新 k2 后将旧快照整份写回（其中 k1 仍是 At=100，且不含 k3）
 	snapA["k2"] = Entry{Text: "A 更新译文2", Model: "m1", At: 250}
 	if err := st.Save(doc, target, "paper.pdf", snapA); err != nil {
 		t.Fatalf("save A: %v", err)

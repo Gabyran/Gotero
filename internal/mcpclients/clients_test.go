@@ -28,7 +28,6 @@ func TestScanDetectsInstalledOnly(t *testing.T) {
 		t.Fatalf("empty home detected %+v", got)
 	}
 
-	// Create Claude Code dir + Codex config + Claude Desktop dir.
 	if err := os.MkdirAll(filepath.Join(env.Home, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +209,6 @@ url = "https://mcp.context7.com/mcp"
 		t.Fatalf("codex gotero url = %v", g["url"])
 	}
 
-	// Re-connect should not duplicate the section.
 	if err := Connect(env, "codex"); err != nil {
 		t.Fatal(err)
 	}

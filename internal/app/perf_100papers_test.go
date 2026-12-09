@@ -34,15 +34,15 @@ import (
 type syntheticPaper struct {
 	Index      int
 	CiteKey    string
-	BibType    string // article, inproceedings, book, incollection, phdthesis, mastersthesis, techreport
-	ItemType   string // Zotero itemType
+	BibType    string
+	ItemType   string
 	Title      string
-	BibTitle   string // may have LaTeX escapes / {} protection
+	BibTitle   string
 	Authors    []connector.Creator
 	BibAuthors string
 	Editors    []connector.Creator
 	BibEditors string
-	Container  string // journal / booktitle / proceedings
+	Container  string
 	Publisher  string
 	Place      string
 	University string
@@ -129,9 +129,8 @@ func generate100Papers() []syntheticPaper {
 			Abstract: fmt.Sprintf("This paper #%03d investigates scalable citation workflows, native PDF rendering, and indexing performance across large scholarly corpora with reproducible evaluation methodology.", idx),
 		}
 
-		// Author patterns: CJK (15%), corporate (5%), accented/multi-author (80%)
 		switch {
-		case i%7 == 0: // Chinese paper
+		case i%7 == 0:
 			p.Language = "zh-CN"
 			nAuth := 1 + (i % 3)
 			var bibParts []string
@@ -144,7 +143,7 @@ func generate100Papers() []syntheticPaper {
 				bibParts = append(bibParts, fmt.Sprintf("%s, %s", ln, fn))
 			}
 			p.BibAuthors = strings.Join(bibParts, " and ")
-		case i%20 == 19: // Institutional author
+		case i%20 == 19:
 			org := fmt.Sprintf("Institute for Computational Research %d", idx)
 			p.Authors = []connector.Creator{{CreatorType: "author", Name: org}}
 			p.BibAuthors = "{" + org + "}"
@@ -165,7 +164,7 @@ func generate100Papers() []syntheticPaper {
 		p.CiteKey = fmt.Sprintf("paper%03d_%s", idx, year)
 
 		switch {
-		case i < 55: // journalArticle
+		case i < 55:
 			p.BibType = "article"
 			p.ItemType = "journalArticle"
 			if p.Language == "zh-CN" {
@@ -190,7 +189,7 @@ func generate100Papers() []syntheticPaper {
 			if i%6 == 0 {
 				p.ArXiv = fmt.Sprintf("2401.%05d", idx)
 			}
-		case i < 75: // conferencePaper
+		case i < 75:
 			p.BibType = "inproceedings"
 			p.ItemType = "conferencePaper"
 			p.Title = fmt.Sprintf("Fast Concurrent PDF Rendering Pipeline for Research Tools %d", idx)
@@ -202,7 +201,7 @@ func generate100Papers() []syntheticPaper {
 			p.Pages = fmt.Sprintf("%d–%d", startP, startP+11)
 			p.DOI = fmt.Sprintf("10.1145/3600000.%06d", idx)
 			p.URL = fmt.Sprintf("https://dl.acm.org/doi/%s", p.DOI)
-		case i < 85: // book
+		case i < 85:
 			p.BibType = "book"
 			p.ItemType = "book"
 			p.Title = fmt.Sprintf("Foundations of Knowledge Systems Volume %d", idx)
@@ -211,7 +210,7 @@ func generate100Papers() []syntheticPaper {
 			p.Place = places[i%len(places)]
 			p.ISBN = validISBN13(fmt.Sprintf("978-0-262-%05d", idx))
 			p.URL = fmt.Sprintf("https://books.example.org/item/%03d", idx)
-		case i < 90: // bookSection
+		case i < 90:
 			p.BibType = "incollection"
 			p.ItemType = "bookSection"
 			p.Title = fmt.Sprintf("Citation Graph Normalization Techniques Part %d", idx)
@@ -223,7 +222,7 @@ func generate100Papers() []syntheticPaper {
 			p.ISBN = validISBN13(fmt.Sprintf("978-3-030-%05d", idx))
 			p.Editors = []connector.Creator{{CreatorType: "editor", FirstName: "Elena", LastName: "Rossi"}}
 			p.BibEditors = "Rossi, Elena"
-		case i < 95: // thesis
+		case i < 95:
 			if i%2 == 0 {
 				p.BibType = "phdthesis"
 			} else {
@@ -234,7 +233,7 @@ func generate100Papers() []syntheticPaper {
 			p.BibTitle = p.Title
 			p.University = fmt.Sprintf("University of Science and Technology %d", (i%5)+1)
 			p.Place = places[i%len(places)]
-		default: // report
+		default:
 			p.BibType = "techreport"
 			p.ItemType = "report"
 			p.Title = fmt.Sprintf("Technical Report on Native Reference Management %d", idx)
@@ -427,18 +426,10 @@ func pdfEscapeString(s string) string {
 	return b.String()
 }
 
-// buildSyntheticPDF generates a valid multi-page PDF 1.4 document with real
-// text streams and Helvetica font so pdfengine parses, extracts text, and renders it.
 func buildSyntheticPDF(title, author string, numPages int) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("%PDF-1.4\n")
-	// Objects:
-	// 1: Catalog
-	// 2: Pages
-	// 3: Font (Helvetica)
-	// For page i (0..numPages-1):
-	//   pageObj = 4 + i*2
-	//   contentObj = 5 + i*2
+
 	totalObjs := 3 + numPages*2
 	offsets := make([]int, totalObjs+1)
 
@@ -489,7 +480,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 	bibContent := buildBibTeXFile(papers)
 	t.Logf("Generated 100-paper BibTeX corpus: %d bytes", len(bibContent))
 
-	// 1. Parse BibTeX via native translator service
 	svc := native.NewService(nil)
 	ctx := context.Background()
 	t0 := time.Now()
@@ -500,7 +490,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 	parseDur := time.Since(t0)
 	t.Logf("[PERF] BibTeX parse (100 papers): %s, items=%d", parseDur.Round(100*time.Microsecond), len(res.Items))
 
-	// 2. Save into fresh App & Store (mimicking real importOneFile -> saveTranslatedImport)
 	a, _ := freshApp(t)
 	if err := a.installBundledStyles(); err != nil {
 		t.Fatal(err)
@@ -514,7 +503,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 	t.Logf("[PERF] Save 100 papers + collection + search index: %s (saved=%d, %.2fms/item)",
 		saveDur.Round(time.Millisecond), nSaved, float64(saveDur.Milliseconds())/float64(max(1, nSaved)))
 
-	// 3. Assign citation keys
 	t2 := time.Now()
 	assigned, err := citekey.Assign(ctx, a.st)
 	if err != nil {
@@ -523,7 +511,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 	ckDur := time.Since(t2)
 	t.Logf("[PERF] citekey.Assign (100 papers): %s (assigned=%d)", ckDur.Round(100*time.Microsecond), assigned)
 
-	// 4. Verify citation data integrity for all 100 imported papers
 	allItems, err := a.st.Items(ctx, 1)
 	if err != nil {
 		t.Fatalf("st.Items failed: %v", err)
@@ -625,7 +612,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 			len(dataIssues), limit, strings.Join(dataIssues[:limit], "\n"))
 	}
 
-	// 5. CSL Conversion & Bibliography Formatting (APA + GB/T 7714) for all 100 papers
 	t3 := time.Now()
 	conv, err := cite.NewConverter("en-US")
 	if err != nil {
@@ -676,7 +662,7 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 	}
 	missingInBib := 0
 	for _, p := range papers {
-		// Check title prefix or year appears in rendered bibliography
+
 		if !strings.Contains(bibOut.Text, p.Year) {
 			missingInBib++
 		}
@@ -685,7 +671,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 		t.Errorf("%d papers' years missing in APA bibliography", missingInBib)
 	}
 
-	// Also verify GB/T 7714-2015 (zh-CN) bibliography formatting across all 100 papers
 	gbt := bundledStyleID(t, a, "/china-national-standard-gb-t-7714-2015-numeric")
 	if err := a.setQuickCopyFormat(quickCopyFormat{style: gbt, locale: "zh-CN"}); err != nil {
 		t.Fatal(err)
@@ -710,7 +695,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 		t.Errorf("APA bibliography missing institutional author")
 	}
 
-	// 6. Export to BibTeX & BibLaTeX and verify round-trip
 	t5 := time.Now()
 	bibOutBytes := bibtex.Render(regularItems, bibtex.Options{})
 	bibLaTeXBytes := bibtex.Render(regularItems, bibtex.Options{BibLaTeX: true})
@@ -733,7 +717,6 @@ func Test100Papers_BibTeXImport_Citations_And_Export(t *testing.T) {
 	t.Logf("[PERF] Export 100 papers (bibtex.Render + BibLaTeX + native BibTeX + native BibLaTeX): %s (sizes: %d, %d, %d, %d)",
 		expDur.Round(100*time.Microsecond), len(bibOutBytes), len(bibLaTeXBytes), len(nativeBibOut), len(nativeBibLaTeXOut))
 
-	// Re-import exported BibTeX and verify 100 entries survive round-trip
 	rtRes, err := svc.ImportString(ctx, string(bibOutBytes), translate.ImportOptions{Filename: "roundtrip.bib"})
 	if err != nil {
 		t.Fatalf("round-trip BibTeX re-import failed: %v", err)
@@ -765,7 +748,6 @@ func Test100Papers_BrowserExtensionSave_ConnectorAndCapture(t *testing.T) {
 		ts := httptest.NewServer(srv)
 		defer ts.Close()
 
-		// Save 100 papers via /connector/saveItems + /connector/saveAttachment (concurrently across 4 workers like multi-tab saves)
 		t0 := time.Now()
 		var wg sync.WaitGroup
 		errCh := make(chan error, 100)
@@ -828,7 +810,6 @@ func Test100Papers_BrowserExtensionSave_ConnectorAndCapture(t *testing.T) {
 					return
 				}
 
-				// Upload PDF attachment
 				meta, _ := json.Marshal(map[string]any{
 					"id":           fmt.Sprintf("att-%03d", p.Index),
 					"parentItemID": fmt.Sprintf("item-%03d", p.Index),
@@ -892,7 +873,7 @@ func Test100Papers_BrowserExtensionSave_ConnectorAndCapture(t *testing.T) {
 			Prefs:     a.st,
 			Selection: selection,
 			Importer:  a,
-			Capturer:  webcapture.New(nil), // offline HTML metadata capture
+			Capturer:  webcapture.New(nil),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -900,7 +881,6 @@ func Test100Papers_BrowserExtensionSave_ConnectorAndCapture(t *testing.T) {
 		ts := httptest.NewServer(srv)
 		defer ts.Close()
 
-		// Pair extension client
 		pairResp, err := http.Post(ts.URL+"/gotero/v1/pair/start", "application/json", strings.NewReader(`{"clientName":"Chrome Test","browser":"chrome"}`))
 		if err != nil {
 			t.Fatal(err)
@@ -992,7 +972,6 @@ func Test100Papers_BrowserExtensionSave_ConnectorAndCapture(t *testing.T) {
 			t.Errorf("Capture stored regular=%d att=%d, want 100/100", len(byTitle), attCount)
 		}
 
-		// Audit citation data fidelity of browser-captured papers
 		var issues []string
 		for _, want := range papers {
 			got, ok := byTitle[want.Title]
@@ -1070,7 +1049,6 @@ func Test100Papers_BrowserExtensionSave_ConnectorAndCapture(t *testing.T) {
 		statusResp.Body.Close()
 		token := pairStatus.Token
 
-		// 1. /gotero/v1/import with 100-paper BibTeX payload
 		bibPayload, _ := json.Marshal(map[string]any{
 			"data": buildBibTeXFile(papers),
 			"tags": []string{"ext-bibtex-import"},
@@ -1090,7 +1068,6 @@ func Test100Papers_BrowserExtensionSave_ConnectorAndCapture(t *testing.T) {
 		}
 		t.Logf("[PERF] Gotero Capture /gotero/v1/import (100 BibTeX papers): %s", time.Since(tImp).Round(time.Millisecond))
 
-		// 2. /gotero/v1/save with 100 JSON items + notes in a single batch
 		jsonItems := make([]map[string]any, 0, len(papers))
 		for _, p := range papers {
 			jsonItems = append(jsonItems, map[string]any{
@@ -1129,7 +1106,6 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	a, _ := freshApp(t)
 	ctx := context.Background()
 
-	// Populate 100 papers + 100 real multi-page PDF attachments in store
 	tSeed := time.Now()
 	itemDatas := make([]connector.ItemData, 0, 100)
 	for _, p := range papers {
@@ -1188,7 +1164,6 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	}
 	t.Logf("[PERF] Seed 100 papers + 100 real 5-page PDFs: %s", time.Since(tSeed).Round(time.Millisecond))
 
-	// 1. Library refresh & search with 100 papers
 	tRefresh := time.Now()
 	a.refreshLibrary(0)
 	t.Logf("[PERF] refreshLibrary (100 papers + 100 attachments): %s", time.Since(tRefresh).Round(100*time.Microsecond))
@@ -1206,7 +1181,6 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	}
 	t.Logf("[PERF] store.Find('Transformer') warm corpus (100 papers): %s (hits=%d)", time.Since(tFindWarm).Round(100*time.Microsecond), len(res2.Top))
 
-	// 2. Concurrent PDF open & page-0 render across 100 real PDFs (8 concurrent workers)
 	tConc := time.Now()
 	var concWG sync.WaitGroup
 	concErrs := make(chan error, 100)
@@ -1254,7 +1228,6 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	t.Logf("[PERF] Concurrent open+render page 0 of 100 real PDFs (8 workers): %s (%.2fms/pdf)",
 		time.Since(tConc).Round(time.Millisecond), float64(time.Since(tConc).Milliseconds())/100.0)
 
-	// 3. Open 100 tabs simultaneously in App with real pdfengine
 	tt := newV1Tester(t, a.rootView, 1440, 900)
 	tt.Frame()
 	baseGoroutines := runtime.NumGoroutine()
@@ -1270,7 +1243,6 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	t.Logf("[PERF] Open 100 real PDF tabs sequentially: total=%s, p50=%s, p95=%s, p99=%s",
 		totalOpen.Round(time.Millisecond), openPs[0].Round(100*time.Microsecond), openPs[1].Round(100*time.Microsecond), openPs[2].Round(100*time.Microsecond))
 
-	// Wait for active 100th tab to render first page
 	if !waitActivePage(tt, a, 5*time.Second) {
 		t.Fatalf("active tab #100 failed to render first page")
 	}
@@ -1285,7 +1257,6 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	t.Logf("[MEM/STATE] 100 tabs open: totalTabs=%d, loadedReaders=%d, goroutines=%d (delta=%+d) | %s",
 		len(a.tabs().list), loadedCount, goroutinesAfter100, goroutinesAfter100-baseGoroutines, memLine("after-100-tabs"))
 
-	// 4. Measure UI frame time with 100 open tabs (top strip & vertical rail)
 	topFrames := frameTimes(t, tt, 30)
 	topPs := percentiles(topFrames, 0.50, 0.95)
 	t.Logf("[PERF] UI Frame time with 100 tabs (top bar): p50=%s, p95=%s",
@@ -1300,7 +1271,6 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	t.Logf("[PERF] UI Frame time with 100 tabs (vertical rail): p50=%s, p95=%s",
 		railPs[0].Round(10*time.Microsecond), railPs[1].Round(10*time.Microsecond))
 
-	// 5. Measure tab switching across 20 distant tabs (hits unloaded tabs & reloads)
 	switchDurs := make([]time.Duration, 0, 20)
 	for i := 0; i < 20; i++ {
 		target := a.tabs().list[(i*5)%len(a.tabs().list)]
@@ -1315,14 +1285,12 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	t.Logf("[PERF] Switch across 20 unloaded tabs (to first rendered page): p50=%s, p95=%s",
 		swPs[0].Round(100*time.Microsecond), swPs[1].Round(100*time.Microsecond))
 
-	// 6. Measure restoreTabSession with 100 saved tabs
 	a.closeAllTabs()
 	tRestore := time.Now()
 	a.restoreTabSession()
 	restoreDur := time.Since(tRestore)
 	t.Logf("[PERF] restoreTabSession (100 tabs): %s (restored=%d)", restoreDur.Round(100*time.Microsecond), len(a.tabs().list))
 
-	// 7. Measure simultaneous batch open (a.openTabs with all 100 real PDFs at once)
 	a.closeAllTabs()
 	tBatchOpen := time.Now()
 	a.openTabs(attIDs)
@@ -1342,13 +1310,12 @@ func Test100Papers_SimultaneousOpen_Tabs_And_PDFPerf(t *testing.T) {
 	if len(a.tabs().list) != 100 || batchLoaded != 1 {
 		t.Errorf("batch openTabs state: tabs=%d eagerLoaded=%d, want 100 / 1", len(a.tabs().list), batchLoaded)
 	}
-	// Verify switching to a lazy tab (#1) loads and renders cleanly on demand
+
 	a.selectTab(a.tabs().list[0])
 	if !waitActivePage(tt, a, 3*time.Second) {
 		t.Fatalf("lazy tab #1 failed to load and render on switch")
 	}
 
-	// Keep compiler happy if pdfengine import used directly
 	var _ pdfapi.Engine = pdfengine.Engine{}
 	sort.Slice(openDurs, func(i, j int) bool { return openDurs[i] < openDurs[j] })
 }
@@ -1379,7 +1346,7 @@ func TestOpenTabsLazyOpenedOnceAndBrokenLast(t *testing.T) {
 	if err := a.st.SaveFile(ctx, savedA[1].Key, connector.File{Data: validPDF, ContentType: "application/pdf", Filename: "p2.pdf"}); err != nil {
 		t.Fatal(err)
 	}
-	// Write corrupt bytes for the 3rd PDF so openNativeDocument fails on loadTab.
+
 	if err := a.st.SaveFile(ctx, savedA[2].Key, connector.File{Data: []byte("not a valid pdf"), ContentType: "application/pdf", Filename: "p3.pdf"}); err != nil {
 		t.Fatal(err)
 	}
@@ -1408,7 +1375,7 @@ func TestOpenTabsLazyOpenedOnceAndBrokenLast(t *testing.T) {
 func TestOnCaptureItemsSavedPrimaryKeyPreserved(t *testing.T) {
 	a, _ := freshApp(t)
 	st := a.captureState()
-	// Hold refreshPending=true so both notifications coalesce before UI drains.
+
 	st.mu.Lock()
 	st.refreshPending = true
 	st.mu.Unlock()

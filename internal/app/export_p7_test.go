@@ -28,10 +28,9 @@ func saveTestShot(t *testing.T, tt *ui.Tester, name string) {
 
 func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	a, _ := freshApp(t)
-	a.st.SetPref("export.translator", "9cb70025-a888-4a29-a210-93ec52da40d4") // BibTeX
+	a.st.SetPref("export.translator", "9cb70025-a888-4a29-a210-93ec52da40d4")
 	a.exportScope([]int64{1, 2, 3}, "精读与综述", 10, true)
 
-	// 1. Light mode BibTeX
 	tt := newV1Tester(t, a.exportView, 480, 600)
 	tt.SetScale(2)
 	tt.Frame()
@@ -59,7 +58,7 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 			t.Fatalf("export light view missing %q; texts=%v", want, tt.Texts())
 		}
 	}
-	// Verify styledTheme paper background (#fbfbf9) rather than default white/blue.
+
 	img := tt.Image()
 	bg := img.RGBAAt(10, 10)
 	if bg.R != 0xfb || bg.G != 0xfb || bg.B != 0xf9 {
@@ -67,7 +66,6 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	}
 	saveTestShot(t, tt, "p7-wp4-export-light.png")
 
-	// 2. Toggle more options disclosure
 	if err := tt.Click("更多选项"); err != nil {
 		t.Fatalf("click more options: %v", err)
 	}
@@ -75,7 +73,6 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 		t.Fatalf("expected charset selector after expanding more options; texts=%v", tt.Texts())
 	}
 
-	// 3. Switch to Zotero RDF and turn on attached files
 	if err := tt.Click("Zotero RDF"); err != nil {
 		t.Fatalf("click Zotero RDF: %v", err)
 	}
@@ -92,7 +89,6 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	}
 	saveTestShot(t, tt, "p7-wp4-export-files.png")
 
-	// 4. Dark mode BibTeX
 	if err := tt.Click("BibTeX"); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +99,6 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	tt.Frame()
 	saveTestShot(t, tt, "p7-wp4-export-dark.png")
 
-	// 5. Error banner state
 	tt.SetDark(false)
 	a.imp.exp.errTitle = "没写进去"
 	a.imp.exp.errMsg = "「下载」文件夹没有写入权限（permission denied）。换个文件夹再点一次导出。"
@@ -117,7 +112,6 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	}
 	saveTestShot(t, tt, "p7-wp4-export-err.png")
 
-	// 6. Empty state (no selected items)
 	a.exportScope(nil, "导出的条目", 0, false)
 	et := newV1Tester(t, a.exportView, 480, 600)
 	et.SetScale(2)

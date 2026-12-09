@@ -112,7 +112,7 @@ func TestDetectZoteroProfilesForPlatforms(t *testing.T) {
 		if got[0] != p1 {
 			t.Fatalf("newest profile = %s, want %s", got[0], p1)
 		}
-		// MatchZoteroProfile must pick p2 when customData is selected, even though p1 is newer.
+
 		if matched := MatchZoteroProfile(customData, got); matched != p2 {
 			t.Fatalf("matched = %s, want %s", matched, p2)
 		}
@@ -215,26 +215,25 @@ user_pref("extensions.zotero.translators.better-bibtex.autoExport.%2Ftmp%2Fall%2
 		t.Fatal(err)
 	}
 
-	// Built-in plugin: Better BibTeX
 	writeTestXPI(t, filepath.Join(extDir, "better-bibtex.xpi"), map[string]string{
 		"manifest.json": `{"name":"Better BibTeX for Zotero","version":"6.7.0","applications":{"zotero":{"id":"better-bibtex@test.example"}}}`,
 	})
-	// Built-in plugin: Translate for Zotero
+
 	writeTestXPI(t, filepath.Join(extDir, "translate.xpi"), map[string]string{
 		"manifest.json": `{"name":"Translate for Zotero","version":"2.1.0","applications":{"zotero":{"id":"zoteropdftranslate@test.example"}}}`,
 	})
-	// Relayable plugin: Reading List (with localized name + prefs.js)
+
 	writeTestXPI(t, filepath.Join(extDir, "reading-list.xpi"), map[string]string{
 		"manifest.json":                `{"name":"__MSG_extName__","version":"1.5.0","applications":{"zotero":{"id":"zotero-reading-list@test.example"}}}`,
 		"_locales/zh_CN/messages.json": `{"extName":{"message":"阅读列表"}}`,
 		"prefs.js":                     `pref("extensions.zotero.zotero-reading-list.show_icon", false);`,
 	})
-	// Relayable plugin: ShortDOI
+
 	writeTestXPI(t, filepath.Join(extDir, "shortdoi.xpi"), map[string]string{
 		"manifest.json":              `{"name":"ShortDOI","version":"1.4.2","applications":{"zotero":{"id":"shortdoi@test.example"}}}`,
 		"defaults/preferences/sd.js": `pref("extensions.shortdoi.autoretrieve", "none");`,
 	})
-	// Relayable plugin: ZotMoov
+
 	writeTestXPI(t, filepath.Join(extDir, "zotmoov.xpi"), map[string]string{
 		"manifest.json": `{"name":"ZotMoov","version":"1.2.0","applications":{"zotero":{"id":"zotmoov@test.example"}}}`,
 	})
@@ -310,23 +309,23 @@ func TestProbeProfileMapsPrefsAndClassifiesXPIs(t *testing.T) {
 		}
 	}
 	wantPrefs := map[string]string{
-		"langtr.service":             "deepl",
-		"langtr.to":                  "zh-CN",
-		"langtr.autoSelect":          "true",
-		"langtr.key.deepl.key":       "zot-deepl-secret:fx",
-		"langtr.key.baidu.appid":     "bdapp",
-		"langtr.key.baidu.key":       "bdkey",
+		"langtr.service":               "deepl",
+		"langtr.to":                    "zh-CN",
+		"langtr.autoSelect":            "true",
+		"langtr.key.deepl.key":         "zot-deepl-secret:fx",
+		"langtr.key.baidu.appid":       "bdapp",
+		"langtr.key.baidu.key":         "bdkey",
 		"langtr.key.tencent.secretid":  "txid",
 		"langtr.key.tencent.secretkey": "txkey",
-		"langtr.key.caiyun.token":    "cy-tok",
-		"langtr.key.openai.key":      "sk-openai-1",
-		"langtr.key.openai.baseurl":  "https://api.example.com/v1",
-		"langtr.key.openai.model":    "gpt-4o-mini",
-		"jrank.easyscholarKey":       "es-zotero-key-777",
-		"attachmentRenameTemplate":   `{{ firstCreator suffix=" - " }}{{ year suffix=" - " }}{{ title }}`,
-		"autoRenameFiles":            "true",
-		"autoRenameFiles.linked":     "true",
-		"autoRecognizeFiles":         "false",
+		"langtr.key.caiyun.token":      "cy-tok",
+		"langtr.key.openai.key":        "sk-openai-1",
+		"langtr.key.openai.baseurl":    "https://api.example.com/v1",
+		"langtr.key.openai.model":      "gpt-4o-mini",
+		"jrank.easyscholarKey":         "es-zotero-key-777",
+		"attachmentRenameTemplate":     `{{ firstCreator suffix=" - " }}{{ year suffix=" - " }}{{ title }}`,
+		"autoRenameFiles":              "true",
+		"autoRenameFiles.linked":       "true",
+		"autoRecognizeFiles":           "false",
 	}
 	for k, want := range wantPrefs {
 		got, ok := byTarget[k]
@@ -373,7 +372,7 @@ func TestMigrateWithProfileRelayAndReadOnlyGuarantee(t *testing.T) {
 	beforeProfile := snapshotDir(t, profileDir)
 
 	dst := filepath.Join(t.TempDir(), "gotero")
-	// Pre-populate Gotero with a local DeepL key and an existing plugin pref key to verify non-clobbering precedence.
+
 	if err := os.MkdirAll(filepath.Join(dst, "extensions", "prefs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +403,6 @@ func TestMigrateWithProfileRelayAndReadOnlyGuarantee(t *testing.T) {
 		t.Fatalf("Migrate with profile relay failed: %v", err)
 	}
 
-	// Strictly read-only verification for both source directories!
 	assertSnapshotUnchanged(t, "zoteroDir", beforeZotero, snapshotDir(t, zoteroDir))
 	assertSnapshotUnchanged(t, "profileDir", beforeProfile, snapshotDir(t, profileDir))
 
@@ -415,11 +413,10 @@ func TestMigrateWithProfileRelayAndReadOnlyGuarantee(t *testing.T) {
 		t.Fatalf("RelayedPrefs = %d, want >= 10", res.RelayedPrefs)
 	}
 	if res.RelayedPluginPrefs != 2 {
-		// 1 new key for reading-list (default_status preserved from local) + 1 new key for shortdoi
+
 		t.Fatalf("RelayedPluginPrefs = %d, want 2", res.RelayedPluginPrefs)
 	}
 
-	// Verify Gotero DB prefs: local DeepL key kept, missing keys relayed from Profile.
 	newDB, err := store.OpenRO(filepath.Join(dst, "gotero.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -441,7 +438,6 @@ func TestMigrateWithProfileRelayAndReadOnlyGuarantee(t *testing.T) {
 		t.Errorf("relayed rename template = %q", got)
 	}
 
-	// Verify selected XPIs copied and unselected/built-in XPIs NOT copied.
 	for _, id := range []string{"zotero-reading-list@test.example", "shortdoi@test.example"} {
 		if _, err := os.Stat(filepath.Join(dst, "extensions", url.PathEscape(id)+".xpi")); err != nil {
 			t.Errorf("selected XPI %s missing: %v", id, err)
@@ -453,7 +449,6 @@ func TestMigrateWithProfileRelayAndReadOnlyGuarantee(t *testing.T) {
 		}
 	}
 
-	// Verify reading-list prefs merged without clobbering existing Gotero key!
 	rawRL, err := os.ReadFile(filepath.Join(dst, "extensions", "prefs", url.PathEscape("zotero-reading-list@test.example")+".json"))
 	if err != nil {
 		t.Fatalf("read reading-list prefs: %v", err)

@@ -66,7 +66,6 @@ func TestOpsHandlerReadOnlyAndNilPolicy(t *testing.T) {
 			execCalls.Store(0)
 			h := NewOpsHandler(reg, exec, tc.policy)
 
-			// Verify initialize & notifications/initialized & security checks
 			initReply := decodeReply(t, post(t, h,
 				`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`, nil))
 			var initRes struct {
@@ -103,7 +102,6 @@ func TestOpsHandlerReadOnlyAndNilPolicy(t *testing.T) {
 				t.Fatalf("GET status = %d", getRec.Code)
 			}
 
-			// Verify tools/list only exposes read tools
 			tools := listToolNames(t, h)
 			if len(tools) != wantRead {
 				t.Fatalf("tools/list count = %d, want %d", len(tools), wantRead)
@@ -122,7 +120,6 @@ func TestOpsHandlerReadOnlyAndNilPolicy(t *testing.T) {
 				}
 			}
 
-			// Read tool succeeds
 			readTool, rpcRep := callTool(t, h, "search_items", map[string]any{"query": "test"})
 			if rpcRep.Error != nil || readTool.IsError {
 				t.Fatalf("read tool failed: rpc=%+v, tool=%+v", rpcRep.Error, readTool)
@@ -131,7 +128,6 @@ func TestOpsHandlerReadOnlyAndNilPolicy(t *testing.T) {
 				t.Fatalf("execCalls = %d, want 1", execCalls.Load())
 			}
 
-			// Write tool rejected with isError: true and clear message, without calling exec
 			writeTool, rpcRep := callTool(t, h, "create_item", map[string]any{"itemType": "journalArticle", "title": "Denied"})
 			if rpcRep.Error != nil {
 				t.Fatalf("write rejection returned protocol error: %+v", rpcRep.Error)
@@ -140,7 +136,6 @@ func TestOpsHandlerReadOnlyAndNilPolicy(t *testing.T) {
 				t.Fatalf("expected isError=true with write permission explanation, got: %+v", writeTool)
 			}
 
-			// Destructive tool rejected even via canonical action name
 			eraseTool, rpcRep := callTool(t, h, "item.erase", map[string]any{"keys": []string{"K1"}, "confirm": true})
 			if rpcRep.Error != nil {
 				t.Fatalf("destructive rejection returned protocol error: %+v", rpcRep.Error)
@@ -183,7 +178,6 @@ func TestOpsHandlerDynamicPolicySwitch(t *testing.T) {
 	}
 	h := NewOpsHandler(reg, exec, dynamicPolicy)
 
-	// Initially read-only
 	if got := len(listToolNames(t, h)); got != readCount {
 		t.Fatalf("initial tools count = %d, want %d", got, readCount)
 	}
@@ -192,7 +186,6 @@ func TestOpsHandlerDynamicPolicySwitch(t *testing.T) {
 		t.Fatalf("expected create_item denied when writeEnabled=false: %+v", denied)
 	}
 
-	// Enable writes at runtime without recreating handler
 	writeEnabled.Store(true)
 	tools := listToolNames(t, h)
 	if len(tools) != allCount {
@@ -213,7 +206,6 @@ func TestOpsHandlerDynamicPolicySwitch(t *testing.T) {
 		t.Fatalf("executor received action %q, want canonical %q", lastAction, "item.create")
 	}
 
-	// Disable writes again at runtime
 	writeEnabled.Store(false)
 	if got := len(listToolNames(t, h)); got != readCount {
 		t.Fatalf("tools count after disabling write = %d, want %d", got, readCount)
@@ -245,7 +237,6 @@ func TestOpsHandlerLocalOpsExecutorRealStoreLifecycle(t *testing.T) {
 	})
 	h := NewOpsHandler(reg, exec, ReadWritePolicy())
 
-	// 1. create_item
 	createdTool, rpcRep := callTool(t, h, "create_item", map[string]any{
 		"itemType": "journalArticle",
 		"title":    "Time, Clocks, and the Ordering of Events",
@@ -266,7 +257,6 @@ func TestOpsHandlerLocalOpsExecutorRealStoreLifecycle(t *testing.T) {
 		t.Fatalf("expected OnChange callback from LocalOpsExecutor, got %+v", changes)
 	}
 
-	// 2. get_item (test both MCPName and canonical Name)
 	for _, toolName := range []string{"get_item", "item.get"} {
 		gotTool, rpcRep := callTool(t, h, toolName, map[string]any{"key": created.Key})
 		if rpcRep.Error != nil || gotTool.IsError {
@@ -284,7 +274,6 @@ func TestOpsHandlerLocalOpsExecutorRealStoreLifecycle(t *testing.T) {
 		}
 	}
 
-	// 3. erase_items without confirm -> rejected with isError: true, item remains intact
 	noConfirm, rpcRep := callTool(t, h, "erase_items", map[string]any{"keys": []string{created.Key}})
 	if rpcRep.Error != nil {
 		t.Fatalf("erase_items without confirm returned rpc error: %+v", rpcRep.Error)
@@ -297,7 +286,6 @@ func TestOpsHandlerLocalOpsExecutorRealStoreLifecycle(t *testing.T) {
 		t.Fatalf("item should still exist after unconfirmed erase: %+v", stillThere)
 	}
 
-	// 4. erase_items with confirm: true -> succeeds, item is permanently deleted
 	erased, rpcRep := callTool(t, h, "erase_items", map[string]any{
 		"keys":    []string{created.Key},
 		"confirm": true,
@@ -310,7 +298,6 @@ func TestOpsHandlerLocalOpsExecutorRealStoreLifecycle(t *testing.T) {
 		t.Fatalf("expected get_item to return isError=true after erase, got: %+v", gone)
 	}
 
-	// 5. Unknown tool returns isError: true
 	unknown, rpcRep := callTool(t, h, "totally_unknown_tool", nil)
 	if rpcRep.Error != nil || !unknown.IsError {
 		t.Fatalf("expected unknown tool isError=true, got rpc=%+v tool=%+v", rpcRep.Error, unknown)
@@ -319,7 +306,7 @@ func TestOpsHandlerLocalOpsExecutorRealStoreLifecycle(t *testing.T) {
 
 func TestServeStdioFullProtocolLargePayloadsAndEOF(t *testing.T) {
 	reg := ops.NewEmptyRegistry()
-	largeText := strings.Repeat("Gotero-Fulltext-Line-", 15000) // ~315 KB (> 64KB Scanner default)
+	largeText := strings.Repeat("Gotero-Fulltext-Line-", 15000)
 
 	reg.Register(ops.Action{
 		Name:        "doc.echo_large",
@@ -357,7 +344,7 @@ func TestServeStdioFullProtocolLargePayloadsAndEOF(t *testing.T) {
 
 	exec := LocalOpsExecutor(reg, func() *ops.Env { return &ops.Env{} })
 
-	largeInputArg := strings.Repeat("X", 200*1024) // 200 KB input line (> 64KB Scanner default)
+	largeInputArg := strings.Repeat("X", 200*1024)
 	callLargeReq, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      3,
@@ -392,13 +379,11 @@ func TestServeStdioFullProtocolLargePayloadsAndEOF(t *testing.T) {
 		t.Fatalf("expected newline-delimited output ending with \\n")
 	}
 	lines := strings.Split(strings.TrimSuffix(rawOut, "\n"), "\n")
-	// Expected 5 output lines: id=1 (init), id=2 (tools/list), id=3 (large call), id=null (parse error), batch [id=4]
-	// Notifications and blank lines must produce NO output.
+
 	if len(lines) != 5 {
 		t.Fatalf("got %d output lines, want 5:\n%s", len(lines), rawOut[:min(len(rawOut), 500)])
 	}
 
-	// Line 0: initialize
 	var initRep rpcReply
 	if err := json.Unmarshal([]byte(lines[0]), &initRep); err != nil || string(initRep.ID) != "1" || initRep.Error != nil {
 		t.Fatalf("line 0 initialize = %s, err = %v", lines[0], err)
@@ -407,7 +392,6 @@ func TestServeStdioFullProtocolLargePayloadsAndEOF(t *testing.T) {
 		t.Fatalf("initialize missing serverInfo gotero: %s", initRep.Result)
 	}
 
-	// Line 1: tools/list (read-only: only echo_large, not write_doc)
 	var listRep rpcReply
 	if err := json.Unmarshal([]byte(lines[1]), &listRep); err != nil || string(listRep.ID) != "2" || listRep.Error != nil {
 		t.Fatalf("line 1 tools/list = %s, err = %v", lines[1], err)
@@ -422,7 +406,6 @@ func TestServeStdioFullProtocolLargePayloadsAndEOF(t *testing.T) {
 		t.Fatalf("stdio tools/list = %+v", listed.Tools)
 	}
 
-	// Line 2: tools/call with >200KB request and >300KB response
 	var callRep rpcReply
 	if err := json.Unmarshal([]byte(lines[2]), &callRep); err != nil || string(callRep.ID) != "3" || callRep.Error != nil {
 		t.Fatalf("line 2 large tools/call decode err = %v", err)
@@ -443,7 +426,6 @@ func TestServeStdioFullProtocolLargePayloadsAndEOF(t *testing.T) {
 			payload.InLen, len(largeInputArg), len(payload.Fulltext), len(largeText))
 	}
 
-	// Line 3: parse error (-32700)
 	var parseRep rpcReply
 	if err := json.Unmarshal([]byte(lines[3]), &parseRep); err != nil {
 		t.Fatalf("line 3 parse error decode: %v, raw=%s", err, lines[3])
@@ -452,7 +434,6 @@ func TestServeStdioFullProtocolLargePayloadsAndEOF(t *testing.T) {
 		t.Fatalf("expected -32700 parse error, got %+v", parseRep)
 	}
 
-	// Line 4: batch response containing only id=4 (notification omitted)
 	var batchRep []rpcReply
 	if err := json.Unmarshal([]byte(lines[4]), &batchRep); err != nil || len(batchRep) != 1 || string(batchRep[0].ID) != "4" {
 		t.Fatalf("line 4 batch = %s, err = %v", lines[4], err)
@@ -499,7 +480,6 @@ func TestServeStdioExitsCleanlyOnContextCancel(t *testing.T) {
 		t.Fatalf("read ping response: n=%d, err=%v, out=%q", n, err, string(buf[:n]))
 	}
 
-	// Cancel context while ServeStdio is blocked on pr.Read (pw is still open!)
 	cancel()
 	select {
 	case err := <-errCh:
@@ -533,7 +513,7 @@ func TestServeStdioMultiMegabyteLineAndUnterminatedFinalLine(t *testing.T) {
 	})
 	exec := LocalOpsExecutor(reg, func() *ops.Env { return &ops.Env{} })
 
-	blob := strings.Repeat("M", 2<<20) // 2 MiB
+	blob := strings.Repeat("M", 2<<20)
 	reqBytes, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      "mb-1",
@@ -546,7 +526,7 @@ func TestServeStdioMultiMegabyteLineAndUnterminatedFinalLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal 2MB request: %v", err)
 	}
-	// Note: final ping line intentionally omits trailing '\n' before EOF.
+
 	stream := string(reqBytes) + "\n" + `{"jsonrpc":"2.0","id":"final","method":"ping"}`
 	var out bytes.Buffer
 	if err := ServeStdio(context.Background(), strings.NewReader(stream), &out, reg, exec, ReadOnlyPolicy()); err != nil {
@@ -585,7 +565,6 @@ func TestLocalOpsExecutorErrorPassthroughAndRawMessageEncoding(t *testing.T) {
 		t.Fatalf("expected errors.Is(err, ops.ErrInvalidInput) for nil env, got %v", err)
 	}
 
-	// Verify json.RawMessage returned by IPC-backed OpsExecutor is not double-encoded
 	ipcExec := func(ctx context.Context, action string, args json.RawMessage) (any, error) {
 		return json.RawMessage(`{"source":"ipc","count":3}`), nil
 	}

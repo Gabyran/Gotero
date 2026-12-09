@@ -99,7 +99,6 @@ func (a *App) openConvertedCAJ(ctx context.Context, raw []byte) (pdfapi.Document
 		return doc, dispose, nil
 	}
 
-	// Deduplicate concurrent conversions for the same CAJ content (e.g. thumbnail + preview + tab).
 	a.cajCache.mu.Lock()
 	if a.cajCache.flights == nil {
 		a.cajCache.flights = make(map[string]*cajFlight)

@@ -200,7 +200,6 @@ func (a *App) selectSettingsEntry(e settingsNavEntry) {
 	bumpRev(a.setSig().route)
 }
 
-// routeSettingsPane 把旧的插件分区编号转成对应的插件页。
 func (a *App) routeSettingsPane() {
 	if a.set.pane == panePlugins || a.set.pane < 0 || a.set.pane >= len(paneKeys) {
 		return

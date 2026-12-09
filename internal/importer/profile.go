@@ -20,7 +20,6 @@ import (
 	"gotero/internal/store"
 )
 
-// RelayedPref describes one Gotero native preference mapped from a Zotero Profile's prefs.js.
 type RelayedPref struct {
 	SourceKey string
 	TargetKey string
@@ -30,7 +29,6 @@ type RelayedPref struct {
 	Plugin    string
 }
 
-// ProfileExtension describes one .xpi plugin discovered in a Zotero Profile's extensions/ directory.
 type ProfileExtension struct {
 	ID            string
 	Name          string
@@ -44,7 +42,6 @@ type ProfileExtension struct {
 	Prefs         map[string]any
 }
 
-// ProfileSummary is a read-only preview of relayable settings and plugins in a Zotero Profile.
 type ProfileSummary struct {
 	ProfileDir      string
 	PrefsPath       string
@@ -55,12 +52,10 @@ type ProfileSummary struct {
 	BBTAutoExports  []BBTAutoExport
 }
 
-// HasRelayData reports whether the profile has any relayable preferences or plugins.
 func (s ProfileSummary) HasRelayData() bool {
 	return len(s.MappedPrefs) > 0 || len(s.RelayableExtensions()) > 0
 }
 
-// RelayableExtensions returns plugins that are not natively built into Gotero and can be copied as .xpi.
 func (s ProfileSummary) RelayableExtensions() []ProfileExtension {
 	var out []ProfileExtension
 	for _, ext := range s.Extensions {
@@ -71,7 +66,6 @@ func (s ProfileSummary) RelayableExtensions() []ProfileExtension {
 	return out
 }
 
-// BuiltinExtensions returns plugins whose capabilities are already natively built into Gotero.
 func (s ProfileSummary) BuiltinExtensions() []ProfileExtension {
 	var out []ProfileExtension
 	for _, ext := range s.Extensions {
@@ -82,22 +76,18 @@ func (s ProfileSummary) BuiltinExtensions() []ProfileExtension {
 	return out
 }
 
-// RelayOptions controls which parts of a ProfileSummary are applied during migration.
 type RelayOptions struct {
-	ExtensionIDs   []string // nil means all non-builtin extensions; non-nil restricts to listed IDs
+	ExtensionIDs   []string
 	SkipRelayPrefs bool
 	SkipRelayXPIs  bool
 }
 
-// RelayReport summarizes what was actually written by RelayProfileInto.
 type RelayReport struct {
 	Prefs       int
 	PluginPrefs int
 	Extensions  int
 }
 
-// DetectZoteroProfiles returns detected Zotero profile directories on the current machine,
-// ordered from most recently modified to oldest. Strictly read-only.
 func DetectZoteroProfiles() []string {
 	home, err := userHomeDir()
 	if err != nil {
@@ -111,7 +101,6 @@ func DetectZoteroProfiles() []string {
 	return DetectZoteroProfilesFor(runtime.GOOS, env)
 }
 
-// DetectZoteroProfilesFor returns detected Zotero profile directories for a given OS and environment.
 func DetectZoteroProfilesFor(goos string, env ZoteroEnv) []string {
 	seen := map[string]bool{}
 	type cand struct {
@@ -174,13 +163,10 @@ func DetectZoteroProfilesFor(goos string, env ZoteroEnv) []string {
 	return out
 }
 
-// DetectZoteroProfileForDataDir finds the best-matching Zotero profile for zoteroDataDir.
 func DetectZoteroProfileForDataDir(zoteroDataDir string) string {
 	return MatchZoteroProfile(zoteroDataDir, DetectZoteroProfiles())
 }
 
-// MatchZoteroProfile picks the profile directory matching zoteroDataDir (by prefs.js dataDir),
-// falling back to the first (newest) profile in profileDirs.
 func MatchZoteroProfile(zoteroDataDir string, profileDirs []string) string {
 	if len(profileDirs) == 0 {
 		return ""
@@ -210,7 +196,6 @@ func samePath(a, b string) bool {
 	return a == b
 }
 
-// ProbeProfile inspects a Zotero profile directory (prefs.js + extensions/*.xpi) strictly read-only.
 func ProbeProfile(profileDir string) (ProfileSummary, error) {
 	dir := strings.TrimSpace(profileDir)
 	if dir == "" {
@@ -250,8 +235,6 @@ func ProbeProfile(profileDir string) (ProfileSummary, error) {
 	return summary, nil
 }
 
-// RelayProfileInto applies selected Zotero Profile preferences and .xpi plugins into tmpDir
-// without overwriting any local Gotero prefs or already-installed .xpi files/keys.
 func RelayProfileInto(tmpDir string, summary ProfileSummary, opts RelayOptions) (RelayReport, error) {
 	var rep RelayReport
 
@@ -267,7 +250,7 @@ func RelayProfileInto(tmpDir string, summary ProfileSummary, opts RelayOptions) 
 			if strings.TrimSpace(targetKey) == "" || strings.TrimSpace(val) == "" {
 				continue
 			}
-			// Never overwrite an existing non-empty local Gotero setting.
+
 			if strings.TrimSpace(db.Pref(targetKey, "")) != "" {
 				continue
 			}
@@ -357,20 +340,19 @@ func mergePluginPrefsFile(path string, incoming map[string]any) (int, error) {
 	return added, nil
 }
 
-// ParsePrefsJS parses Mozilla/Zotero prefs.js entries of the form user_pref("key", value); or pref("key", value);.
 func ParsePrefsJS(src string) map[string]any {
 	out := map[string]any{}
 	n := len(src)
 	i := 0
 	for i < n {
-		// Skip whitespace and comments.
+
 		i = skipJSWSAndComments(src, i)
 		if i >= n {
 			break
 		}
-		// Look for identifier user_pref or pref.
+
 		if !isJSIdentStart(src[i]) {
-			// Skip strings cleanly so user_pref inside strings is not misparsed.
+
 			if src[i] == '"' || src[i] == '\'' {
 				_, next, ok := parseJSString(src, i)
 				if ok {

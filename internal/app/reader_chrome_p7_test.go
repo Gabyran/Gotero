@@ -68,7 +68,6 @@ func p7WP1RealReader(t *testing.T) (*App, *nativeReader, *ui.Tester) {
 func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 	a, r, tt := p7WP1RealReader(t)
 
-	// 1. Verify 7 annotation tools and single current color dot in toolbar.
 	for _, tool := range readerTools {
 		if _, ok := tt.Find(tool.name); !ok {
 			t.Fatalf("missing toolbar tool %q", tool.name)
@@ -84,7 +83,6 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 		t.Fatal("extra color dots should be collapsed behind 当前颜色")
 	}
 
-	// Open current color popover and verify all 8 colors appear and pick works.
 	if err := tt.Click("当前颜色"); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +100,6 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 		t.Fatalf("pen color = %q, want #ff6666", r.pen)
 	}
 
-	// 2. Verify Display menu ("显示") groups.
 	if err := tt.Click("显示"); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +130,6 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 	}
 	settle(tt, 4)
 
-	// 3. Verify "AI 问答" button opens right pane on AI Q&A tab.
 	if err := tt.Click("AI 问答"); err != nil {
 		t.Fatal(err)
 	}
@@ -142,13 +138,11 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 		t.Fatalf("QA button state: open=%v tab=%q", r.notes.open, r.contextTab())
 	}
 
-	// Light screenshot (1280x800 @2x)
 	r.pickPen("#ffd400")
 	r.tool = toolHighlight
 	settle(tt, 4)
 	saveP7WP1Shot(t, tt, "p7-wp1-reader-light.png")
 
-	// 4. Verify Find bar (⌘F) shows "第 N 处，共 M 处" and "没找到".
 	tt.Key(ui.Cmd, ui.KeyF)
 	settle(tt, 2)
 	if !r.isFindOpen() {
@@ -179,7 +173,6 @@ func TestReaderChromeP7ToolbarDisplayFindDarkAndAI(t *testing.T) {
 		t.Fatal("Done did not close find bar")
 	}
 
-	// 5. Verify Dark mode uses neutral gray page background and renders dark shot.
 	r.notes.open = false
 	tt.SetDark(true)
 	settle(tt, 8)

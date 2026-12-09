@@ -235,7 +235,6 @@ func TestCaptureFallbackMinimalMetadata(t *testing.T) {
 		t.Fatalf("AccessDate = %q", item.AccessDate)
 	}
 
-	// Completely empty HTML falls back to page URL as title.
 	emptyItem, err := cap.Capture(context.Background(), "https://empty.example.com/x", "")
 	if err != nil {
 		t.Fatalf("Capture empty failed: %v", err)

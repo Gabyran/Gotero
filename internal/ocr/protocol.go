@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	ipcMagic uint32 = 0x474F4352 // "GOCR"
+	ipcMagic uint32 = 0x474F4352
 
 	ipcFmtRGBA    uint8 = 0
 	ipcFmtEncoded uint8 = 1

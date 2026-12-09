@@ -153,7 +153,7 @@ func (d *mqDecoder) renorm(a uint32) {
 			d.byteIn()
 			c, ct = d.c, d.ct
 		}
-		// Shift multiple bits at once when ct allows.
+
 		lz := bits.LeadingZeros32(a) - 16
 		if lz > ct {
 			lz = ct

@@ -6,16 +6,10 @@ import (
 	"strings"
 )
 
-// StreamFunc invokes an LLM streaming chat call, invoking onDelta for each text chunk.
 type StreamFunc func(ctx context.Context, msgs []Message, onDelta func(string)) (string, error)
 
-// BatchTranslator translates 1 or more units in a single LLM request, reporting
-// live streaming previews via onPartial and per-unit completion via onDone.
 type BatchTranslator func(ctx context.Context, batch []Unit, onPartial func(key, text string), onDone func(key, text string)) (map[string]string, error)
 
-// NewBatchTranslator wraps a streaming LLM function into a BatchTranslator that
-// packs multiple paragraphs into one request and parses streaming <u id="N">...</u>
-// segments incrementally as tokens arrive.
 func NewBatchTranslator(prompt, from, to string, stream StreamFunc) BatchTranslator {
 	return func(ctx context.Context, batch []Unit, onPartial func(key, text string), onDone func(key, text string)) (map[string]string, error) {
 		if len(batch) == 0 {
@@ -61,8 +55,7 @@ func NewBatchTranslator(prompt, from, to string, stream StreamFunc) BatchTransla
 			}
 		})
 		if err != nil {
-			// Return whatever units were already cleanly closed before the error
-			// so completed paragraphs are never lost on mid-stream network drops.
+
 			return parser.results, err
 		}
 		parser.Finish()
@@ -77,7 +70,7 @@ type batchParser struct {
 	results   map[string]string
 
 	buf    string
-	curID  int // 1-based; 0 means outside <u ...>
+	curID  int
 	curTxt strings.Builder
 }
 
@@ -111,7 +104,7 @@ func (p *batchParser) Feed(chunk string) {
 			}
 			gt := strings.IndexByte(p.buf, '>')
 			if gt < 0 {
-				// Keep buffer if it could still be an opening <u ...> tag.
+
 				if len(p.buf) > 96 {
 					p.buf = p.buf[1:]
 					continue
@@ -127,7 +120,6 @@ func (p *batchParser) Feed(chunk string) {
 			continue
 		}
 
-		// Inside <u id="N">... : look for closing </u> (case-insensitive).
 		if idx := indexCloseUTag(p.buf); idx >= 0 {
 			p.curTxt.WriteString(p.buf[:idx])
 			p.buf = p.buf[idx+4:]
@@ -135,7 +127,6 @@ func (p *batchParser) Feed(chunk string) {
 			continue
 		}
 
-		// Check if another <u id="M"> started without closing the previous one.
 		if idx := indexOpenUTag(p.buf); idx >= 0 {
 			p.curTxt.WriteString(p.buf[:idx])
 			p.buf = p.buf[idx:]
@@ -143,7 +134,6 @@ func (p *batchParser) Feed(chunk string) {
 			continue
 		}
 
-		// Flush safe prefix while holding back any trailing partial "</u" or "<u".
 		safe := len(p.buf)
 		if hold := trailingTagPrefix(p.buf); hold > 0 {
 			safe -= hold
@@ -266,7 +256,7 @@ func indexOpenUTag(s string) int {
 }
 
 func trailingTagPrefix(s string) int {
-	// Hold back up to 3 bytes if the tail could be the start of "</u>" or "<u ".
+
 	n := len(s)
 	if n == 0 {
 		return 0

@@ -267,7 +267,6 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 		t.Skip("set GOTERO_TR_SHOTS=1 to write screenshots")
 	}
 
-	// 1. Flow reader dark mode (same layout as user's screenshot: multi-line Spanish paragraph + next paragraph).
 	data := buildFlowEPUB(t, []flowTestChapter{
 		{
 			title: "Canto XXII",
@@ -299,7 +298,6 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 	flowSettle(ft, 4)
 	trWriteShot(t, ft, "shot-flow-dark-card.png")
 
-	// 3. Settings -> 翻译 -> AI 模型 (configured with magpie & CC Switch).
 	a := testApp(t)
 	a.set.pane = paneTranslate
 	_ = a.st.SetPref(prefTrSvc, "ai")
@@ -313,7 +311,6 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 	st.Frame()
 	trWriteShot(t, st, "shot-settings-translate-ai.png")
 
-	// 4. Settings -> 翻译 -> AI 模型 (no models yet).
 	a2 := testApp(t)
 	a2.set.pane = paneTranslate
 	_ = a2.st.SetPref(prefTrSvc, "ai")
@@ -322,7 +319,6 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 	st2.Frame()
 	trWriteShot(t, st2, "shot-settings-translate-ai-empty.png")
 
-	// 5. Settings -> 翻译 -> OpenAI 兼容接口.
 	a3 := testApp(t)
 	a3.set.pane = paneTranslate
 	_ = a3.st.SetPref(prefTrSvc, "openai")
@@ -331,7 +327,6 @@ func TestTranslateMagpieAndPositionScreenshots(t *testing.T) {
 	st3.Frame()
 	trWriteShot(t, st3, "shot-settings-translate-openai.png")
 
-	// 6. Settings -> 双语对照 (for consistency comparison).
 	a.set.pane = paneBilingual
 	stBi := newV1Tester(t, a.settingsView, 780, 600)
 	stBi.SetScale(2)

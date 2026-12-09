@@ -34,7 +34,7 @@ func saveWP5Shot(t *testing.T, tt *ui.Tester, name string) {
 }
 
 func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
-	// 1. Available update state (light + dark).
+
 	a := testApp(t)
 	a.setUpdaterBackend(&mockUpdateBackend{
 		enabled: true,
@@ -57,7 +57,7 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 			t.Fatalf("about available missing %q; texts=%v", want, tt.Texts())
 		}
 	}
-	// Verify Marginalia styledTheme is applied (background pixel at (4,4) matches marginLight.Paper #fbfbf9, not pure #ffffff).
+
 	lightImg := tt.Image()
 	bgPx := lightImg.RGBAAt(4, 4)
 	if bgPx.R != marginLight.Paper.R || bgPx.G != marginLight.Paper.G || bgPx.B != marginLight.Paper.B {
@@ -76,7 +76,6 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 	}
 	saveWP5Shot(t, tt, "p7-wp5-about-dark.png")
 
-	// 2. Error state.
 	tt.SetDark(false)
 	a.setUpdaterBackend(&mockUpdateBackend{
 		enabled: true,
@@ -93,7 +92,6 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 	}
 	saveWP5Shot(t, tt, "p7-wp5-about-err.png")
 
-	// 3. Dev / unconfigured state.
 	a.setUpdaterBackend(&mockUpdateBackend{enabled: false})
 	updateSettle(a, tt)
 	for _, want := range []string{"开发版", "当前构建未启用自动更新", "开发或本地构建未配置签名更新源。"} {
@@ -105,7 +103,7 @@ func TestWP5AboutWindowStatesAndTheme(t *testing.T) {
 }
 
 func TestWP5MergePanePopulatedAndEmpty(t *testing.T) {
-	// Populated merge pane (light + dark).
+
 	a, _ := mergeApp(t)
 	a.goNav("duplicates")
 	tt := newV1Tester(t, a.view, 1240, 780)
@@ -123,7 +121,6 @@ func TestWP5MergePanePopulatedAndEmpty(t *testing.T) {
 	tt.Frame()
 	saveWP5Shot(t, tt, "p7-wp5-merge-dark.png")
 
-	// Merge items -> transitions to empty duplicates state.
 	tt.SetDark(false)
 	tt.Frame()
 	if err := tt.Click("合并 2 个条目"); err != nil {
@@ -175,7 +172,6 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	tt.SetScale(2)
 	updateSettle(a, tt)
 
-	// 1. Pill renders in the top-right tab strip (Y < 34, X > 1200) with no bottom-right floating toast.
 	pillInfo, ok := tt.Find("更新")
 	if !ok {
 		t.Fatalf("missing top-bar '更新' pill; texts=%v", tt.Texts())
@@ -194,13 +190,11 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	tt.SetDark(false)
 	settle(tt, 2)
 
-	// 2. Clicking the top-bar pill opens the centered Changelog preview modal.
 	if err := tt.Click("更新"); err != nil {
 		t.Fatalf("click 更新 pill: %v", err)
 	}
 	updateSettle(a, tt)
 
-	// Verify backdrop dim actually darkened the top-left corner pixel (proving modal enter transition completed to opacity=1).
 	modalImg := tt.Image()
 	dimPx := modalImg.RGBAAt(8, 8)
 	if dimPx.R > 200 && dimPx.G > 200 && dimPx.B > 200 {
@@ -233,7 +227,6 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 	tt.Advance(350 * time.Millisecond)
 	settle(tt, 2)
 
-	// 3. Clicking "下载并安装" shows progress in BOTH modal and top-bar pill; closing modal keeps pill progress visible.
 	if err := tt.Click("下载并安装"); err != nil {
 		t.Fatalf("click 下载并安装: %v", err)
 	}
@@ -262,7 +255,6 @@ func TestUpdatePillAndChangelogModalMainWindow(t *testing.T) {
 		t.Fatalf("top-bar pill should remain visible while downloading in background; texts=%v", tt.Texts())
 	}
 
-	// 4. Download finishes -> top-bar pill switches to "重启更新"; clicking opens ready modal -> Relaunch.
 	close(releaseInstall)
 	waitUntil(t, 2*time.Second, func() bool {
 		return a.updater().snapshot().Status == updateReadyToRelaunch
@@ -334,7 +326,7 @@ func TestUpdatePillAndModalInReaderTab(t *testing.T) {
 	if tt.HasText("更新至 v0.2.0") {
 		t.Fatal("modal stayed open after clicking 稍后")
 	}
-	// Pill stays calmly anchored in top bar even after closing modal with "稍后".
+
 	if !tt.HasText("更新") {
 		t.Fatal("top-bar pill should remain visible after closing modal with 稍后")
 	}

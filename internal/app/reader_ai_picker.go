@@ -293,7 +293,7 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 				revSig.Get()
 				qRaw := qSig.Get()
 				if env.q != nil && *env.q != qRaw {
-					// Support tests mutating pickQ directly before Syncing.
+
 					qRaw = qSig.Peek()
 					if *env.q == "" && qRaw != "" {
 						qRaw = ""
@@ -369,7 +369,7 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 }
 
 func aiPickerRail(env aiPickEnv, id, name string, body func()) {
-	b := ui.ButtonBase().Key(env.key + "-rail-" + id).Label(name).OnClick(func() {
+	b := ui.ButtonBase().Key(env.key+"-rail-"+id).Label(name).OnClick(func() {
 		if env.q != nil && *env.q == "" && env.qSig != nil && env.qSig.Peek() != "" {
 			env.qSig.Set("")
 		}
@@ -408,14 +408,14 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 	} else {
 		rowLook = hoverFade(s.Background(s.Palette.SurfaceHover))
 	}
-	row := ui.Row().Key(env.key + "-pick-" + sel).
+	row := ui.Row().Key(env.key+"-pick-"+sel).
 		OnHover(func(in bool) { hovered.Set(in) }).
 		Style(
 			s.Width(s.Fill), s.Height(34), s.Padding(0, 4, 0, 0), s.Radius(7), s.Gap(4), s.Align(s.Center),
 			rowLook,
 		)
 	row.Children(func() {
-		ui.ButtonBase().Key(env.key + "-pick-btn-" + sel).Label(m).
+		ui.ButtonBase().Key(env.key+"-pick-btn-"+sel).Label(m).
 			OnClick(func() {
 				if env.pick != nil {
 					env.pick(p.ID, m)
@@ -458,7 +458,7 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 				starCol = s.Hex(aiStarGold)
 				svg = aiStarOnSVG
 			}
-			ui.ButtonBase().Key(env.key + "-fav-" + sel).Label(starLabel).OnClick(func() {
+			ui.ButtonBase().Key(env.key+"-fav-"+sel).Label(starLabel).OnClick(func() {
 				if env.toggleFav != nil {
 					env.toggleFav(sel)
 				}

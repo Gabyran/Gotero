@@ -345,7 +345,7 @@ func TestGestureSlopThresholdsWithZoom(t *testing.T) {
 		r.relayout(r.viewW)
 		settle(tt, 2)
 		x, y := gestureScreen(r, 0, 200, 300)
-		// 3px on screen at zoom 0.5 is 6pt (> old fixed 4pt, <= 4px/0.5=8pt).
+
 		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.MoveTo(ui.Point{X: x + 3, Y: y})
 		if r.noteDrag.moved {
@@ -362,7 +362,7 @@ func TestGestureSlopThresholdsWithZoom(t *testing.T) {
 		r.relayout(r.viewW)
 		settle(tt, 2)
 		x, y := gestureScreen(r, 0, (rect.X0+rect.X1)/2, (rect.Y0+rect.Y1)/2)
-		// 3px on screen at zoom 0.5 is 6pt (> old fixed 4pt, <= 4px/0.5=8pt).
+
 		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.MoveTo(ui.Point{X: x + 3, Y: y})
 		if r.textDrag.moved {

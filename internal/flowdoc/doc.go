@@ -244,8 +244,6 @@ func isWordRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-// NewDirect constructs an indexed Doc directly from structured blocks without
-// serializing to HTML and parsing back through net/html.
 func NewDirect(title string, blocks []Block) *Doc {
 	d := &Doc{
 		Title:    title,
@@ -305,4 +303,3 @@ func NewDirect(title string, blocks []Block) *Doc {
 	d.text = buf.String()
 	return d
 }
-

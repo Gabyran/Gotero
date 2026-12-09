@@ -1,6 +1,6 @@
 # Gotero 抓取（跨浏览器文献抓取扩展）
 
-本目录实现 Gotero 自有浏览器抓取扩展「Gotero 抓取」（`PRD-0003 WP-3b`，严格遵循 `ADR-0002` 与 `ADR-0005` 方案 F）：
+本目录实现 Gotero 自有浏览器抓取扩展「Gotero 抓取」（零 `eval` 静态编译方案与统一中文术语规范）：
 
 - **跨浏览器兼容**：构建输出同时生成 Chrome / Edge（Manifest V3，`dist/chrome/`）与 Firefox（WebExtension MV3，`dist/firefox/`），图标由仓库 `resources/icon.png` 自动派生 `16 / 32 / 48 / 128` 尺寸 PNG。
 - **零 `eval` 静态编译 752 条站点识别规则**：
@@ -10,7 +10,7 @@
   - 运行时仅向当前网页按 URL 路由注入命中的静态规则文件，读取真实渲染 DOM，并用扩展后台登录态代发二次请求与附件下载。
 - **4 位配对码鉴权与三态弹层**：
   - 本地独立端口 `http://127.0.0.1:23129`，通过 4 位确认码配对发放凭据（兼容 Firefox 每次重装变化扩展 ID）；
-  - 弹层支持未运行/未配对引导态、单条文献保存态、多条文献列表态（全选/反选/勾选批量保存），全程使用 `ADR-0005` 统一中文术语。
+  - 弹层支持未运行/未配对引导态、单条文献保存态、多条文献列表态（全选/反选/勾选批量保存），全程使用统一中文术语。
 - **网页快照**：`src/runtime/snapshot.js` 预留 `single-file-core`（AGPL-3.0）优先适配槽位，未加载外部库时使用纯 DOM + 同源样式 + Canvas 静态序列化降级实现。
 
 ---
@@ -65,3 +65,4 @@ npm test
 | `/gotero/v1/import` | `POST` | 解析 BibTeX / RIS / RefWorks / MARC 等二次格式数据（`dryRun: true` 返回结构化条目） |
 | `/gotero/v1/save` | `POST` | 保存识别规则抓取的结构化条目、附件与可选网页快照 |
 | `/gotero/v1/capture` | `POST` | 无匹配规则时上传页面 HTML + URL（及可选网页快照）交由 `internal/webcapture` 识别保存 |
+|

@@ -167,7 +167,7 @@ test("downloadAttachmentWithCookies：同源优先走标签页上下文下载，
       itemTitle: "同源论文",
       async fetchInTab() {
         tabTried++;
-        return null; // 模拟 302 跨域触发 CORS 失败
+        return null;
       },
       async fetchImpl() {
         bgTried++;

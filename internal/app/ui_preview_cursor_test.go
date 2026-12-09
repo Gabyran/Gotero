@@ -45,8 +45,6 @@ const (
 	previewSceneTailFrames  = 18
 )
 
-// parsePreviewScopes parses comma-separated scopes from GOTERO_PREVIEW_SCOPES.
-// Empty or "all" enables every scope.
 func parsePreviewScopes(raw string) map[string]bool {
 	all := map[string]bool{
 		"library": true,
@@ -78,7 +76,6 @@ func parsePreviewScopes(raw string) map[string]bool {
 	return out
 }
 
-// withPreviewCaption wraps a mygo view with a floating bottom caption bar.
 func withPreviewCaption(inner func(), caption *ui.Signal[string]) func() {
 	return func() {
 		inner()
@@ -189,7 +186,6 @@ func drawClickRing(img *image.RGBA, cx, cy float32, age int) {
 	drawCursorDisc(img, cx, cy, 5, 0.9*(1-k))
 }
 
-// macOS-style vector pointer polygon (tip at 0,0)
 var pointerPoly = [][2]float64{
 	{0, 0},
 	{0, 19.5},
@@ -242,7 +238,7 @@ func distToPolyEdge(px, py float64, poly [][2]float64) float64 {
 
 func drawPointer(img *image.RGBA, x, y float32) {
 	ox, oy := int(math.Round(float64(x))), int(math.Round(float64(y)))
-	// Soft drop shadow
+
 	for py := -2; py <= 26; py++ {
 		for px := -2; px <= 18; px++ {
 			fx, fy := float64(px)-1.5, float64(py)-2.0
@@ -251,7 +247,7 @@ func drawPointer(img *image.RGBA, x, y float32) {
 			}
 		}
 	}
-	// White crisp border + dark pointer fill
+
 	for py := -2; py <= 25; py++ {
 		for px := -2; px <= 17; px++ {
 			fx, fy := float64(px), float64(py)

@@ -13,17 +13,14 @@ import (
 
 const maxOpsBodyBytes = 32 << 20
 
-// AccessPolicy decides whether an Action with the given Access level is exposed and callable.
 type AccessPolicy func(ops.Access) bool
 
-// ReadOnlyPolicy allows only ops.AccessRead actions.
 func ReadOnlyPolicy() AccessPolicy {
 	return func(access ops.Access) bool {
 		return access == ops.AccessRead
 	}
 }
 
-// ReadWritePolicy allows ops.AccessRead, ops.AccessWrite, and ops.AccessDestructive actions.
 func ReadWritePolicy() AccessPolicy {
 	return func(access ops.Access) bool {
 		switch access {
@@ -35,10 +32,8 @@ func ReadWritePolicy() AccessPolicy {
 	}
 }
 
-// OpsExecutor executes an ops Action by canonical name with raw JSON arguments.
 type OpsExecutor func(ctx context.Context, action string, args json.RawMessage) (any, error)
 
-// LocalOpsExecutor executes actions in-process against reg using the ops.Env returned by envFn.
 func LocalOpsExecutor(reg *ops.Registry, envFn func() *ops.Env) OpsExecutor {
 	if reg == nil {
 		reg = ops.NewRegistry()
@@ -56,8 +51,6 @@ func LocalOpsExecutor(reg *ops.Registry, envFn func() *ops.Env) OpsExecutor {
 	}
 }
 
-// NewOpsHandler builds an HTTP MCP handler backed by reg, exec, and dynamic policy evaluation.
-// If policy is nil, ReadOnlyPolicy() is used.
 func NewOpsHandler(reg *ops.Registry, exec OpsExecutor, policy AccessPolicy) http.Handler {
 	disp := newOpsDispatcher(reg, exec, policy)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

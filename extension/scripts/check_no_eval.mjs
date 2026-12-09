@@ -1,5 +1,3 @@
-// 机械门禁测试：扫描整个构建产物 dist/，禁止任何 eval( / new Function / Function( / 远程脚本 URL / unsafe-eval
-
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

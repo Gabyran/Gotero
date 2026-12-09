@@ -85,7 +85,6 @@ func TestWP6MultiSelectRightPaneAndActions(t *testing.T) {
 		}
 	}
 
-	// Clicking merge on same-type items enters merge pane.
 	f.click("合并条目…")
 	f.tt.Frame()
 	if !f.tt.HasText("合并重复") {
@@ -96,7 +95,6 @@ func TestWP6MultiSelectRightPaneAndActions(t *testing.T) {
 	f.a.sig().selID.Set(f.item["ITEMAAAA"])
 	f.tt.Frame()
 
-	// Mixed types disable merge button with explanatory tooltip.
 	docID, err := f.a.st.CreateItem("document", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +110,6 @@ func TestWP6MultiSelectRightPaneAndActions(t *testing.T) {
 		t.Fatalf("mixed types should not enter merge pane: %v", f.tt.Texts())
 	}
 
-	// Trash action opens confirmation dialog.
 	f.a.lv().chosen.Replace(f.item["ITEMAAAA"], f.item["ITEMBBBB"])
 	f.a.sig().selID.Set(f.item["ITEMBBBB"])
 	f.tt.Frame()
@@ -150,7 +147,6 @@ func TestWP6MultiSelectOver20AndTrash(t *testing.T) {
 		t.Fatalf("expected overflow footer for >20 items: %v", f.tt.Texts())
 	}
 
-	// Trash multi-select shows restore + permanent delete bar.
 	if err := f.a.st.TrashItems(ids[:2]); err != nil {
 		t.Fatal(err)
 	}

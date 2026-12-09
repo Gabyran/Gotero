@@ -1,5 +1,3 @@
-// 附件下载、文件头识别（PDF/CAJ/HTML 拦截）与安全文件名解析
-
 const DOCUMENT_EXT_RE = /\.(pdf|caj|nh|kdh|epub|djvu|txt|md|rtf|doc|docx|ppt|pptx|xls|xlsx|zip|png|jpe?g|webp|gif|svg|html?)$/i;
 
 const GENERIC_BINARY_MIMES = new Set([
@@ -58,7 +56,6 @@ export function parseContentDispositionFilename(header) {
   if (!header) return "";
   const raw = String(header);
 
-  // RFC 5987: filename*=UTF-8''encoded%20name.pdf
   const extMatch = raw.match(/filename\*\s*=\s*(?:UTF-8|utf-8)?'[^']*'?([^;\r\n]+)/i);
   if (extMatch && extMatch[1]) {
     const val = extMatch[1].trim().replace(/^["']|["']$/g, "");
@@ -72,7 +69,6 @@ export function parseContentDispositionFilename(header) {
     }
   }
 
-  // Standard: filename="name.pdf" or filename=name.pdf
   const stdMatch = raw.match(/filename\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\r\n]+))/i);
   const candidate = stdMatch && (stdMatch[1] || stdMatch[2] || stdMatch[3]);
   if (candidate) {
@@ -81,7 +77,6 @@ export function parseContentDispositionFilename(header) {
       try {
         val = decodeURIComponent(val);
       } catch {
-        // keep original
       }
     }
     const cleaned = sanitizeFilenamePart(val, 120);
@@ -109,18 +104,15 @@ export function detectAttachmentMimeFromBytes(bufferOrBytes) {
     start = 3;
   }
 
-  // PDF: %PDF- within first 1024 bytes
   const headStr = asciiAt(bytes, start, Math.min(1024, bytes.length - start));
   if (headStr.includes("%PDF-")) {
     return "application/pdf";
   }
 
-  // CNKI CAJ / NH / KDH / HN / C8 / TEB containers (aligned with internal/caj/format.go)
   if (bytes[0] === 0xc8) {
     return "application/caj";
   }
   if (bytes[0] === 0x48 && bytes[1] === 0x4e) {
-    // "HN"
     return "application/caj";
   }
   const tag4 = asciiAt(bytes, 0, 4);
@@ -132,7 +124,6 @@ export function detectAttachmentMimeFromBytes(bufferOrBytes) {
     return "application/caj";
   }
 
-  // HTML / login / captcha page sniff
   const trimmedHead = headStr.replace(/^\s+/, "").toLowerCase();
   if (
     trimmedHead.startsWith("<!doctype html") ||
@@ -169,7 +160,6 @@ export function extractHtmlRedirectUrl(html, baseUrl) {
       if (/\/(login|signin|passport|captcha|verify|oauth|sso)\b/i.test(resolved)) continue;
       return resolved;
     } catch {
-      // ignore invalid URL
     }
   }
   return "";
@@ -200,7 +190,6 @@ export function guessFilename({ url = "", contentDisposition = "", itemTitle = "
         if (decoded) return ensureExt(decoded);
       }
     } catch {
-      // ignore
     }
   }
 
@@ -227,13 +216,11 @@ export function buildRefererDomains(targetUrl, pageUrl) {
       const parts = host.split(".");
       if (parts.length >= 3) {
         const tail2 = parts.slice(-2).join(".");
-        // Share cookie/referer across CNKI subdomains (kns.cnki.net -> bar.cnki.net -> ch.cnki.net)
         if (tail2 === "cnki.net") {
           domains.add("cnki.net");
         }
       }
     } catch {
-      // ignore
     }
   };
   if (targetUrl) addHost(targetUrl);
@@ -255,7 +242,6 @@ function decodeSnippet(bytes) {
 }
 
 async function fetchCandidateResponse({ url, pageUrl, fetchImpl, fetchInTab, withRefererRule }) {
-  // 1. Prefer in-tab fetch when same-origin: inherits exact Referer, Sec-Fetch-Site, and SameSite cookies
   if (typeof fetchInTab === "function" && isSameOrigin(url, pageUrl)) {
     try {
       const tabRes = await fetchInTab(url);
@@ -263,11 +249,9 @@ async function fetchCandidateResponse({ url, pageUrl, fetchImpl, fetchInTab, wit
         return tabRes;
       }
     } catch {
-      // fall through to background fetch (e.g., cross-origin 302 redirect)
     }
   }
 
-  // 2. Background fetch with credentials + temporary Referer header rule
   const runFetch = async () => {
     const res = await fetchImpl(url, {
       method: "GET",

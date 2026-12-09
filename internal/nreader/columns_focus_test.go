@@ -8,13 +8,13 @@ import (
 
 func TestDetectPageColumnsTwoColumnAcademic(t *testing.T) {
 	var quads []pdfapi.Quad
-	// Full-width title and abstract spanning across both columns.
+
 	quads = append(quads,
 		exactLineQuad("Attention Is All You Need in Multi-Column PDFs", 50, 40, 8, 14),
 		exactLineQuad("Abstract: This paper investigates dual-column layout detection for", 50, 70, 6.5, 10),
 		exactLineQuad("academic papers with spanning titles, abstracts, and figure captions.", 50, 84, 6.5, 10),
 	)
-	// Upper two-column section (interleaved).
+
 	for i := 0; i < 5; i++ {
 		y := float32(114 + i*14)
 		quads = append(quads,
@@ -22,11 +22,11 @@ func TestDetectPageColumnsTwoColumnAcademic(t *testing.T) {
 			exactLineQuad("Upper right column body text", 310, y, 6, 10),
 		)
 	}
-	// Full-width figure caption in the middle.
+
 	quads = append(quads,
 		exactLineQuad("Figure 1: Spanning table or caption across both columns on the page.", 50, 198, 6.5, 10),
 	)
-	// Lower two-column section (interleaved).
+
 	for i := 0; i < 5; i++ {
 		y := float32(226 + i*14)
 		quads = append(quads,
@@ -34,7 +34,7 @@ func TestDetectPageColumnsTwoColumnAcademic(t *testing.T) {
 			exactLineQuad("Lower right column body text", 310, y, 6, 10),
 		)
 	}
-	// Full-width footer.
+
 	quads = append(quads, exactLineQuad("Proceedings of Gotero Systems 2026 - Page 1", 50, 320, 6.5, 10))
 
 	cols := DetectPageColumns(quads)
@@ -50,8 +50,7 @@ func TestDetectPageColumnsTwoColumnAcademic(t *testing.T) {
 	if cols[1].X0 != 310 {
 		t.Fatalf("right col X0 = %v, want 310", cols[1].X0)
 	}
-	// Title/abstract (Y=40..94) and footer (Y=320..330) must be excluded, while
-	// upper (Y=114) and lower (Y=226..292) segments must be merged per column.
+
 	if cols[0].Y0 < 110 || cols[0].Y1 < 280 || cols[0].Y1 > 305 {
 		t.Fatalf("left col Y bounds unexpected (expected merged 114..292): %+v", cols[0])
 	}

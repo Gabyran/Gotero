@@ -20,7 +20,6 @@ import (
 	"gotero/internal/store"
 )
 
-// Version is the CLI/app version reported by `gotero version`.
 var Version = "0.1.0"
 
 var ocrHookMu sync.Mutex
@@ -44,8 +43,6 @@ type command struct {
 	Run   func(e *env, args []string) int
 }
 
-// MainHooks lets package main plug in maintenance commands (e.g. migrate) while
-// preserving global flag handling and unified help output.
 type MainHooks struct {
 	Migrate  func(args []string, defaultDataDir string) error
 	Backfill func(args []string, defaultDB string) error
@@ -56,16 +53,11 @@ var commands = map[string]*command{}
 
 func register(c *command) { commands[c.Name] = c }
 
-// Run executes the CLI with the given arguments and default data directory.
-// It returns handled=false, code=0 only when the caller should launch the GUI
-// (empty args or explicit `gotero gui`).
 func Run(args []string, dataDir string) (bool, int) {
 	handled, code, _ := RunMain(args, dataDir, MainHooks{})
 	return handled, code
 }
 
-// RunMain executes the CLI with optional main-package hooks and returns the
-// resolved dataDir to pass to the GUI when handled=false.
 func RunMain(args []string, dataDir string, hooks MainHooks) (bool, int, string) {
 	cleanDir := ""
 	if strings.TrimSpace(dataDir) != "" {
@@ -399,9 +391,6 @@ func (e *env) printRawJSON(raw json.RawMessage) int {
 	return 0
 }
 
-// execAction dispatches an ops action either over the live GUI hot-reload control
-// channel (when active for e.effectiveDataDir() and not overridden by an external
-// --db) or directly in-process via ops.Registry against e.effectiveDB().
 func execAction(e *env, action string, args any) (json.RawMessage, ops.ChangeSet, error) {
 	e.ensureDefaults()
 	rawArgs, err := marshalActionArgs(args)
@@ -521,8 +510,6 @@ func canRunWithoutDB(actionName string, rawArgs json.RawMessage) bool {
 	return false
 }
 
-// parseFlagsPermissive reorders known flags before positional arguments so callers
-// can pass flags either before or after positional arguments (e.g. `gotero show KEY --json`).
 func parseFlagsPermissive(fs *flag.FlagSet, args []string) error {
 	type boolFlagger interface {
 		IsBoolFlag() bool

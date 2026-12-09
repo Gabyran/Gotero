@@ -492,10 +492,6 @@ func (d *biDoc) pdfFilePath() string {
 	return p
 }
 
-// enrichPagesWithDocLayout attaches cached or ONNX-detected DocLayout-YOLO
-// regions to extracted reflow pages so standalone formulas and figures stay
-// cleanly cropped and protected in immersive bilingual mode. Zero overhead
-// when DocLayout-YOLO is not downloaded and no cached boxes exist.
 func (d *biDoc) enrichPagesWithDocLayout(ctx context.Context, pages []pdfreflow.Page, startPage int) {
 	if len(pages) == 0 || d.a == nil || d.a.dir == "" {
 		return
@@ -589,9 +585,6 @@ func (d *biDoc) build() {
 			return
 		}
 
-		// Large PDF: Stage 1 extracts a fast window around the current page so the
-		// reader displays within ~15-40ms; Stage 2 extracts remaining pages in parallel
-		// without duplicating Stage 1 work and upgrades seamlessly.
 		winStart := max(0, startPage-biWindowBefore)
 		winEnd := min(total, winStart+biWindowSize)
 		if winEnd-winStart < biWindowSize && winStart > 0 {
@@ -629,7 +622,6 @@ func (d *biDoc) build() {
 			d.wake()
 		}
 
-		// Stage 2: extract remaining pages before/after the window and stitch.
 		var before, after []pdfreflow.Page
 		var errBefore, errAfter error
 		var swg sync.WaitGroup

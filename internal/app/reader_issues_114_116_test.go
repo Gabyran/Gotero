@@ -63,7 +63,6 @@ func dragChars(t *testing.T, r *nativeReader, tt *ui.Tester, fromIdx, toIdx int)
 func TestIssue114HighlightAndUnderlineContinuousMode(t *testing.T) {
 	r, _, tt := issueReaderWithPrefs(t, nil)
 
-	// Activate Highlight tool and create two consecutive highlights without re-clicking toolbar.
 	if err := tt.Click("高亮"); err != nil {
 		t.Fatalf("click highlight tool: %v", err)
 	}
@@ -83,14 +82,12 @@ func TestIssue114HighlightAndUnderlineContinuousMode(t *testing.T) {
 		t.Fatalf("expected 2 highlights, got %+v", r.annots)
 	}
 
-	// Esc exits continuous highlight mode back to select.
 	tt.Key(0, ui.KeyEscape)
 	settle(tt, 2)
 	if r.tool != toolSelect {
 		t.Fatalf("Esc did not exit highlight mode: tool=%d", r.tool)
 	}
 
-	// Activate Underline tool and create two consecutive underlines without re-clicking toolbar.
 	if err := tt.Click("下划线"); err != nil {
 		t.Fatalf("click underline tool: %v", err)
 	}
@@ -116,7 +113,6 @@ func TestIssue114HighlightAndUnderlineContinuousMode(t *testing.T) {
 		t.Fatalf("expected 2 underlines, got %d", underlines)
 	}
 
-	// Clicking the active Underline button again exits back to select.
 	if err := tt.Click("下划线"); err != nil {
 		t.Fatalf("click underline tool again: %v", err)
 	}
@@ -166,7 +162,6 @@ func TestIssue115StickyNoteMarkdownPreviewAndEditToggle(t *testing.T) {
 	r.wp3bBump()
 	settle(tt, 3)
 
-	// Clicking an existing sticky note opens it in Markdown preview mode (not raw editor).
 	clickCanvasAnnot(r, tt, "NOTE115A")
 	if sidebarUI(r).popCommentEl.Valid() {
 		t.Fatal("existing sticky note should open in preview mode, not edit mode")
@@ -191,7 +186,6 @@ func TestIssue115StickyNoteMarkdownPreviewAndEditToggle(t *testing.T) {
 		t.Fatalf("headings should stack vertically: h1=%v(%v) h2=%v(%v)", h1Rect, ok1, h2Rect, ok2)
 	}
 
-	// Clicking the rendered Markdown preview switches to edit mode with raw Markdown source.
 	if err := tt.Click("批注评论"); err != nil {
 		t.Fatalf("click sticky note preview: %v", err)
 	}
@@ -203,7 +197,6 @@ func TestIssue115StickyNoteMarkdownPreviewAndEditToggle(t *testing.T) {
 		t.Fatalf("edit draft = %q, want original markdown %q", r.commentDraft, md)
 	}
 
-	// Pressing Esc commits and returns to Markdown preview mode.
 	tt.Key(0, ui.KeyEscape)
 	settle(tt, 4)
 	if sidebarUI(r).popCommentEl.Valid() {

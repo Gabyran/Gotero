@@ -17,44 +17,42 @@ import (
 	"gotero/internal/pdf/render"
 )
 
-// makeScanPageImage builds a realistic scanned book/paper page:
-// cream paper background with horizontal text-like lines, margins, and a figure box.
 func makeScanPageImage(w, h int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
 		row := img.Pix[y*img.Stride : y*img.Stride+w*4]
 		for x := 0; x < w; x++ {
-			// Subtle paper grain
+
 			v := uint8(244 - ((x*7 + y*13) & 7))
 			o := x * 4
 			row[o], row[o+1], row[o+2], row[o+3] = v, v-2, v-8, 255
 		}
 	}
-	// Draw ~45 lines of fake text strokes
+
 	marginX := w / 10
 	marginY := h / 12
 	lineH := (h - 2*marginY) / 48
 	for line := 0; line < 45; line++ {
 		if line%9 == 8 {
-			continue // paragraph gap
+			continue
 		}
 		y0 := marginY + line*lineH
 		y1 := y0 + max(2, lineH/3)
 		for y := y0; y < y1 && y < h; y++ {
 			row := img.Pix[y*img.Stride:]
 			for x := marginX; x < w-marginX; x++ {
-				// Word gaps and stroke texture
+
 				if (x/32+line)%7 == 0 {
 					continue
 				}
-				if ((x*3+y*5+line*11)%5) < 3 {
+				if ((x*3 + y*5 + line*11) % 5) < 3 {
 					o := x * 4
 					row[o], row[o+1], row[o+2] = 28, 28, 32
 				}
 			}
 		}
 	}
-	// Draw a color diagram block
+
 	bx0, by0 := w/4, h*3/5
 	bx1, by1 := w*3/4, h*4/5
 	for y := by0; y < by1; y++ {
@@ -68,7 +66,6 @@ func makeScanPageImage(w, h int) *image.RGBA {
 	return img
 }
 
-// makeScan1Bit builds a realistic 1-bit scanned text page (BlackIs1=true: 1=black, 0=white).
 func makeScan1Bit(w, h int) []byte {
 	stride := (w + 7) >> 3
 	buf := make([]byte, stride*h)
@@ -130,7 +127,7 @@ func makeFlateRGBScanPDF(w, h int) []byte {
 
 func makeFlate1BitScanPDF(w, h int) []byte {
 	bits := makeScan1Bit(w, h)
-	// Invert so 1=white, 0=black (standard DeviceGray default decode [0 1])
+
 	for i := range bits {
 		bits[i] = ^bits[i]
 	}
@@ -142,8 +139,6 @@ func makeFlate1BitScanPDF(w, h int) []byte {
 	dict := fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode >>", w, h)
 	return buildPDFPage("/MediaBox [0 0 595 842]", content, "<< /XObject << /Im0 5 0 R >> >>", tobj{dict: dict, stream: zb.Bytes()})
 }
-
-// --- Minimal CCITT Group 4 (K=-1) encoder for realistic 600 DPI scanned fax PDFs ---
 
 type bitWriter struct {
 	buf []byte
@@ -219,7 +214,7 @@ func writeRun(bw *bitWriter, n int, black bool) {
 		term, makeTab = &ccittBlackTerm, &ccittBlackMake
 	}
 	for n >= 2560 {
-		c := makeTab[39] // 2560
+		c := makeTab[39]
 		bw.write(c.code, c.bits)
 		n -= 2560
 	}
@@ -256,7 +251,7 @@ func encodeCCITTG4(bits []byte, w, h int) []byte {
 	for y := 0; y < h; y++ {
 		cur := bits[y*stride : (y+1)*stride]
 		a0 := -1
-		color := 0 // 0=white, 1=black
+		color := 0
 		for a0 < w {
 			var a1 int
 			if a0 < 0 {
@@ -264,7 +259,7 @@ func encodeCCITTG4(bits []byte, w, h int) []byte {
 			} else {
 				a1 = nextChange(cur, a0, w, color)
 			}
-			// find b1: first changing element on ref to the right of a0 with opposite color to a0
+
 			search := a0 + 1
 			b1 := w
 			if search < w {
@@ -273,7 +268,7 @@ func encodeCCITTG4(bits []byte, w, h int) []byte {
 				} else {
 					rc := rowBit(ref, search, w)
 					if rc != color {
-						// if a0>=0 and pixel at a0 had same color on ref, search is already opposite? Check prev
+
 						if rowBit(ref, a0, w) == color {
 							b1 = search
 						} else {
@@ -290,7 +285,7 @@ func encodeCCITTG4(bits []byte, w, h int) []byte {
 				b2 = nextChange(ref, b1, w, 1-color)
 			}
 			if b2 < a1 {
-				// Pass mode: 0001
+
 				bw.write(0x1, 4)
 				a0 = b2
 				continue
@@ -317,7 +312,7 @@ func encodeCCITTG4(bits []byte, w, h int) []byte {
 				color ^= 1
 				continue
 			}
-			// Horizontal mode: 001 + M(a0a1) + M(a1a2)
+
 			bw.write(0x1, 3)
 			start := a0
 			if start < 0 {
@@ -330,7 +325,7 @@ func encodeCCITTG4(bits []byte, w, h int) []byte {
 		}
 		ref = cur
 	}
-	// EOFB: two EOLs
+
 	bw.write(0x001, 12)
 	bw.write(0x001, 12)
 	return bw.flush()
@@ -343,8 +338,6 @@ func makeCCITTG4ScanPDF(w, h int) []byte {
 	dict := fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns %d /Rows %d /BlackIs1 false >> >>", w, h, w, h)
 	return buildPDFPage("/MediaBox [0 0 595 842]", content, "<< /XObject << /Im0 5 0 R >> >>", tobj{dict: dict, stream: g4})
 }
-
-// --- Minimal JBIG2 generic arithmetic + shared globals builder ---
 
 type benchMQEnc struct {
 	a, c uint32
@@ -516,25 +509,23 @@ func encodeJBIG2GenericT0(bits []byte, w, h int) []byte {
 	arith := mq.flush()
 
 	var out bytes.Buffer
-	// Segment 0: Page Info (type 48)
+
 	var pi [19]byte
 	binary.BigEndian.PutUint32(pi[0:4], uint32(w))
 	binary.BigEndian.PutUint32(pi[4:8], uint32(h))
 	out.Write(jbSeg(0, 48, nil, 1, pi[:]))
 
-	// Segment 1: Immediate Generic Region (type 38), template 0, nominal AT
 	var gr bytes.Buffer
 	_ = binary.Write(&gr, binary.BigEndian, uint32(w))
 	_ = binary.Write(&gr, binary.BigEndian, uint32(h))
-	_ = binary.Write(&gr, binary.BigEndian, uint32(0)) // x
-	_ = binary.Write(&gr, binary.BigEndian, uint32(0)) // y
-	gr.WriteByte(0)                                    // op OR
-	gr.WriteByte(0)                                    // flags: arith, template 0, tpgdon=0
+	_ = binary.Write(&gr, binary.BigEndian, uint32(0))
+	_ = binary.Write(&gr, binary.BigEndian, uint32(0))
+	gr.WriteByte(0)
+	gr.WriteByte(0)
 	gr.Write([]byte{3, 0xff, 0xfd, 0xff, 2, 0xfe, 0xfe, 0xfe})
 	gr.Write(arith)
 	out.Write(jbSeg(1, 38, nil, 1, gr.Bytes()))
 
-	// Segment 2: End of Page (type 49)
 	out.Write(jbSeg(2, 49, nil, 1, nil))
 	return out.Bytes()
 }
@@ -614,14 +605,14 @@ func benchEncodeID(e *benchMQEnc, cx []byte, id, codeLen int) {
 }
 
 func makeJBIG2SharedGlobalsPDF(numPages, numSyms int) []byte {
-	// Build a JBIG2Globals stream containing a symbol dictionary with numSyms 24x32 glyphs.
+
 	const sw, sh = 24, 32
 	mq := newBenchMQEnc()
 	gbCx := make([]byte, 1<<16)
 	iadh := make([]byte, 512)
 	iadw := make([]byte, 512)
 	iaex := make([]byte, 512)
-	// Height class 1: height = sh
+
 	benchEncodeInt(mq, iadh, sh, false)
 	pts := [16][2]int{
 		{-2, -2}, {-1, -2}, {0, -2}, {1, -2}, {2, -2},
@@ -634,7 +625,7 @@ func makeJBIG2SharedGlobalsPDF(numPages, numSyms int) []byte {
 			dw = sw
 		}
 		benchEncodeInt(mq, iadw, dw, false)
-		// Encode glyph bitmap (distinct pattern per symbol)
+
 		var bm [sh][sw]int
 		for y := 2; y < sh-2; y++ {
 			for x := 2; x < sw-2; x++ {
@@ -658,21 +649,20 @@ func makeJBIG2SharedGlobalsPDF(numPages, numSyms int) []byte {
 			}
 		}
 	}
-	benchEncodeInt(mq, iadw, 0, true) // end height class
-	// Export all symbols: 0 non-exported, numSyms exported
+	benchEncodeInt(mq, iadw, 0, true)
+
 	benchEncodeInt(mq, iaex, 0, false)
 	benchEncodeInt(mq, iaex, numSyms, false)
 	symData := mq.flush()
 
 	var sd bytes.Buffer
-	_ = binary.Write(&sd, binary.BigEndian, uint16(0)) // flags: arith, template 0
+	_ = binary.Write(&sd, binary.BigEndian, uint16(0))
 	sd.Write([]byte{3, 0xff, 0xfd, 0xff, 2, 0xfe, 0xfe, 0xfe})
-	_ = binary.Write(&sd, binary.BigEndian, uint32(numSyms)) // numEx
-	_ = binary.Write(&sd, binary.BigEndian, uint32(numSyms)) // numNew
+	_ = binary.Write(&sd, binary.BigEndian, uint32(numSyms))
+	_ = binary.Write(&sd, binary.BigEndian, uint32(numSyms))
 	sd.Write(symData)
 	globals := jbSeg(0, 0, nil, 0, sd.Bytes())
 
-	// Build a page stream that places 400 symbol instances in a text region
 	const pw, ph = 2480, 3508
 	const numInst = 400
 	tmq := newBenchMQEnc()
@@ -684,10 +674,10 @@ func makeJBIG2SharedGlobalsPDF(numPages, numSyms int) []byte {
 		codeLen++
 	}
 	iaid := make([]byte, 1<<(codeLen+1))
-	// 20 lines x 20 symbols
+
 	for line := 0; line < 20; line++ {
 		if line == 0 {
-			benchEncodeInt(tmq, iadt, -100, false) // initial -dt => stripT = 100
+			benchEncodeInt(tmq, iadt, -100, false)
 			benchEncodeInt(tmq, iadt, 0, false)
 			benchEncodeInt(tmq, iafs, 100, false)
 		} else {
@@ -700,7 +690,7 @@ func makeJBIG2SharedGlobalsPDF(numPages, numSyms int) []byte {
 			}
 			benchEncodeID(tmq, iaid, (line*20+col)%numSyms, codeLen)
 		}
-		benchEncodeInt(tmq, iads, 0, true) // OOB end strip
+		benchEncodeInt(tmq, iads, 0, true)
 	}
 	textData := tmq.flush()
 
@@ -715,20 +705,17 @@ func makeJBIG2SharedGlobalsPDF(numPages, numSyms int) []byte {
 	_ = binary.Write(&tr, binary.BigEndian, uint32(ph))
 	_ = binary.Write(&tr, binary.BigEndian, uint32(0))
 	_ = binary.Write(&tr, binary.BigEndian, uint32(0))
-	tr.WriteByte(0)                                    // op OR
-	_ = binary.Write(&tr, binary.BigEndian, uint16(0)) // flags: arith, logStrips=0, corner=BL
+	tr.WriteByte(0)
+	_ = binary.Write(&tr, binary.BigEndian, uint16(0))
 	_ = binary.Write(&tr, binary.BigEndian, uint32(numInst))
 	tr.Write(textData)
 	pageJB.Write(jbSeg(2, 6, []uint32{0}, 1, tr.Bytes()))
 	pageJB.Write(jbSeg(3, 49, nil, 1, nil))
 
-	// Build multi-page PDF sharing globals (obj 3)
-	// Obj 1: Catalog, Obj 2: Pages, Obj 3: Globals stream
-	// Per page i: Page obj, Content obj, Image XObject
 	var objs []tobj
 	kids := bytes.NewBufferString("[")
 	objs = append(objs, tobj{dict: "<< /Type /Catalog /Pages 2 0 R >>"})
-	objs = append(objs, tobj{}) // placeholder for Pages
+	objs = append(objs, tobj{})
 	objs = append(objs, tobj{dict: "<< >>", stream: globals})
 	content := []byte("q 595 0 0 842 0 0 cm /Im0 Do Q\n")
 	for i := 0; i < numPages; i++ {
@@ -772,8 +759,7 @@ func makeJBIG2SharedGlobalsPDF(numPages, numSyms int) []byte {
 }
 
 func makeMRCScanPDF(bgW, bgH, maskW, maskH int) []byte {
-	// Realistic MRC scanned PDF (like ABBYY FineReader / Adobe ClearScan / CamScanner):
-	// 1) Low-res JPEG paper background
+
 	bgImg := image.NewRGBA(image.Rect(0, 0, bgW, bgH))
 	for y := 0; y < bgH; y++ {
 		for x := 0; x < bgW; x++ {
@@ -784,7 +770,6 @@ func makeMRCScanPDF(bgW, bgH, maskW, maskH int) []byte {
 	var bgJB bytes.Buffer
 	_ = stdjpeg.Encode(&bgJB, bgImg, &stdjpeg.Options{Quality: 75})
 
-	// 2) Low-res JPEG text color foreground
 	fgImg := image.NewRGBA(image.Rect(0, 0, bgW, bgH))
 	for y := 0; y < bgH; y++ {
 		for x := 0; x < bgW; x++ {
@@ -794,7 +779,6 @@ func makeMRCScanPDF(bgW, bgH, maskW, maskH int) []byte {
 	var fgJB bytes.Buffer
 	_ = stdjpeg.Encode(&fgJB, fgImg, &stdjpeg.Options{Quality: 75})
 
-	// 3) High-res 1-bit CCITT G4 stencil/mask for sharp text strokes
 	maskBits := makeScan1Bit(maskW, maskH)
 	g4 := encodeCCITTG4(maskBits, maskW, maskH)
 
@@ -861,7 +845,7 @@ func benchZoomTiled(b *testing.B, pdfData []byte, scale float64) {
 	p, _ := doc.Page(0)
 	const tilePx = 1024
 	dst := image.NewRGBA(image.Rect(0, 0, tilePx, tilePx))
-	// 3x4 grid of 1024x1024 tiles (simulating zoomed-in viewport)
+
 	var areas []geom.Rect
 	for ty := 0; ty < 4; ty++ {
 		for tx := 0; tx < 3; tx++ {
@@ -938,7 +922,7 @@ func BenchmarkScan_JPEG300_ZoomOutFromCached(b *testing.B) {
 	defer doc.Close()
 	p, _ := doc.Page(0)
 	w, h := p.Size()
-	// Warm level 0 (Retina / zoomed)
+
 	hi := image.NewRGBA(image.Rect(0, 0, int(w*4.0), int(h*4.0)))
 	mid := image.NewRGBA(image.Rect(0, 0, int(w*1.5), int(h*1.5)))
 	thumb := image.NewRGBA(image.Rect(0, 0, int(w*0.25), int(h*0.25)))

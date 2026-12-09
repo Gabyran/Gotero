@@ -93,8 +93,7 @@ func Migrate(src, dst string) error {
 		if !dstExisted {
 			return err
 		}
-		// Parent directory may not be writable (e.g. restricted drive root or mount point),
-		// while the empty target directory itself is writable.
+
 		stage, err = os.MkdirTemp(dst, stagePrefix+"*")
 		if err != nil {
 			return err
@@ -125,7 +124,7 @@ func Migrate(src, dst string) error {
 			committed = true
 			return nil
 		}
-		// Fast atomic path: remove empty dst and rename stage into place.
+
 		if err := clearDir(dst); err == nil {
 			if err := migrateRename(stage, dst); err == nil {
 				committed = true
@@ -135,9 +134,7 @@ func Migrate(src, dst string) error {
 			}
 		}
 	}
-	// Fallback when dst cannot be removed/replaced (e.g. open in Windows Explorer or mount point):
-	// verify dst is still empty (ignoring our own staging folder if staged inside dst), then
-	// move top-level entries from stage into dst and roll back on any failure.
+
 	if err := ensureEmptyExcept(dst, stage); err != nil {
 		return err
 	}

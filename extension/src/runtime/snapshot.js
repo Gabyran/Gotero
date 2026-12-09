@@ -1,7 +1,3 @@
-// 网页快照采集模块（AGPL-3.0）
-// 优先适配 vendored single-file-core（globalThis.singlefile?.getPageData），
-// 未加载外部库时使用内置纯 DOM + 同源样式 + Canvas 内联序列化降级实现。
-
 (function (root) {
 function resolveAbsoluteUrl(rawUrl, baseHref) {
   if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
@@ -39,7 +35,6 @@ function collectAccessibleStylesheets(doc) {
         });
       }
     } catch {
-      // 跨域样式表无法读取 cssRules，保留原绝对链接
     }
   }
   return sheets;
@@ -48,7 +43,6 @@ function collectAccessibleStylesheets(doc) {
 function sanitizeAndInlineClone(doc, baseHref) {
   const root = doc.documentElement.cloneNode(true);
 
-  // 移除脚本标签与潜在可执行内联事件处理器，确保快照为纯静态存档
   const scripts = root.querySelectorAll("script, link[rel='preload'][as='script']");
   for (const node of Array.from(scripts)) {
     node.remove();
@@ -79,7 +73,6 @@ function sanitizeAndInlineClone(doc, baseHref) {
     }
   }
 
-  // 同步表单当前值
   const origInputs = Array.from(doc.querySelectorAll("input, textarea, select"));
   const clonedInputs = Array.from(root.querySelectorAll("input, textarea, select"));
   for (let i = 0; i < Math.min(origInputs.length, clonedInputs.length); i++) {
@@ -105,7 +98,6 @@ function sanitizeAndInlineClone(doc, baseHref) {
     }
   }
 
-  // 将 Canvas 转成静态图片
   const origCanvases = Array.from(doc.querySelectorAll("canvas"));
   const clonedCanvases = Array.from(root.querySelectorAll("canvas"));
   for (let i = 0; i < Math.min(origCanvases.length, clonedCanvases.length); i++) {
@@ -121,11 +113,9 @@ function sanitizeAndInlineClone(doc, baseHref) {
         clonedCanvases[i].replaceWith(img);
       }
     } catch {
-      // 跨域污染 Canvas 跳过
     }
   }
 
-  // 内联可访问的样式表
   const head = root.querySelector("head") || root;
   const inlinedSheets = collectAccessibleStylesheets(doc);
   if (inlinedSheets.length > 0) {
@@ -137,7 +127,7 @@ function sanitizeAndInlineClone(doc, baseHref) {
       }
     }
     for (const sheet of inlinedSheets) {
-      if (!sheet.href) continue; // 原本已经是内联 <style>
+      if (!sheet.href) continue;
       const styleEl = doc.createElement("style");
       styleEl.setAttribute("data-gotero-snapshot-src", sheet.href);
       styleEl.textContent = sheet.cssText;
@@ -145,7 +135,6 @@ function sanitizeAndInlineClone(doc, baseHref) {
     }
   }
 
-  // 确保 UTF-8 声明与快照标记
   if (!root.querySelector("meta[charset]")) {
     const meta = doc.createElement("meta");
     meta.setAttribute("charset", "utf-8");
@@ -166,7 +155,6 @@ async function capturePageSnapshot(doc, options = {}) {
   const url = options.url || doc.location?.href || doc.baseURI || "";
   const title = options.title || doc.title || url;
 
-  // 若已集成 single-file-core（AGPL-3.0），优先调用 single-file-core
   if (globalThis.singlefile && typeof globalThis.singlefile.getPageData === "function") {
     const data = await globalThis.singlefile.getPageData({
       removeHiddenElements: false,

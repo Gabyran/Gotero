@@ -330,7 +330,7 @@ func TestRenderDeviceGrayScannedPageAt03x(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			img := renderPageDirect(t, doc, pageW, pageH, 0.3, tc.theme)
-			// Page size at 0.3x: 180 x 240. Text band y in [150..250]/400 * 240 = [90..150].
+
 			assertRowUniformNoStripes(t, img, 30, 10, 170, tc.wantBG, 18)
 			assertRowUniformNoStripes(t, img, 120, 10, 170, tc.wantFG, 26)
 			if tc.name == "sepia" {
@@ -351,7 +351,7 @@ func TestRenderDeviceGrayScannedPageAt03x(t *testing.T) {
 
 func TestRenderImageMaskDarkThemeColor(t *testing.T) {
 	const pageW, pageH = 200, 200
-	// 16x16 1-bit stencil mask (2 bytes per row): top 8 rows = 0x00 (painted), bottom 8 rows = 0xFF (transparent)
+
 	mask := make([]byte, 32)
 	for y := 0; y < 8; y++ {
 		mask[y*2] = 0x00

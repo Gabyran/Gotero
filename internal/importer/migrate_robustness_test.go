@@ -21,8 +21,6 @@ func TestMigrateLiveWALAndUnreadableShm(t *testing.T) {
 	src := fakeZotero(t)
 	dbPath := filepath.Join(src, "zotero.sqlite")
 
-	// Open Zotero DB in WAL mode and write a new item without closing the connection,
-	// keeping changes in zotero.sqlite-wal just like a live Zotero 7 session.
 	live, err := sqlite.Open(context.Background(), dbPath, sqlite.OpenOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +47,6 @@ func TestMigrateLiveWALAndUnreadableShm(t *testing.T) {
 		t.Fatalf("expected WAL file to exist: %v", err)
 	}
 
-	// Simulate an unreadable/locked -shm (as happens on Windows via byte-range locks).
 	shmPath := dbPath + "-shm"
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		if _, err := os.Stat(shmPath); err == nil {
@@ -90,7 +87,7 @@ func TestMigrateLiveWALAndUnreadableShm(t *testing.T) {
 
 func TestMigrateCorruptFulltextSQLiteDoesNotAbort(t *testing.T) {
 	src := fakeZotero(t)
-	// Write a corrupt fulltext.sqlite into Zotero dir.
+
 	if err := os.WriteFile(filepath.Join(src, "fulltext.sqlite"), []byte("not a sqlite database"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +117,7 @@ func TestMigrateInvalidUTF8AndNULBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Inject raw invalid UTF-8 (0xFF 0xFE) and NUL (0x00) bytes stored as TEXT in SQLite.
+
 	stmts := []string{
 		`UPDATE itemDataValues SET value = CAST(X'42616400FFFE5469746C65' AS TEXT) WHERE valueID = 1`,
 		`UPDATE tags SET name = CAST(X'746167FF0031' AS TEXT) WHERE tagID = 1`,
@@ -137,7 +134,6 @@ func TestMigrateInvalidUTF8AndNULBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Also put invalid UTF-8 + NUL bytes in .zotero-ft-cache.
 	badFT := append([]byte("hello "), 0x00, 0xff, 0xfe, ' ', 'w', 'o', 'r', 'l', 'd')
 	if err := os.WriteFile(filepath.Join(src, "storage", "ATTAAAAA", ".zotero-ft-cache"), badFT, 0o644); err != nil {
 		t.Fatal(err)
@@ -173,16 +169,16 @@ func TestMigrateDuplicateTagsFieldsCollectionsRelations(t *testing.T) {
 		t.Fatal(err)
 	}
 	stmts := []string{
-		// Duplicate tag name via second tagID (automatic tag collides with manual tag 'etiqueta').
+
 		`INSERT INTO tags(tagID, name) VALUES(2, 'etiqueta')`,
 		`INSERT INTO itemTags(itemID, tagID, type) VALUES(1, 2, 1)`,
-		// Duplicate fieldName via second fieldID.
+
 		`INSERT INTO fieldsCombined(fieldID, fieldName) VALUES(99, 'title')`,
 		`INSERT INTO itemDataValues(valueID, value) VALUES(99, 'Libro duplicado')`,
 		`INSERT INTO itemData(itemID, fieldID, valueID) VALUES(1, 99, 99)`,
-		// Duplicate collection membership.
+
 		`INSERT INTO collectionItems(collectionID, itemID) VALUES(1, 1)`,
-		// Duplicate relation.
+
 		`INSERT INTO relationPredicates(predicateID, predicate) VALUES(1, 'dc:relation')`,
 		`INSERT INTO itemRelations(itemID, predicateID, object) VALUES(1, 1, 'http://zotero.org/users/1/items/X')`,
 		`INSERT INTO itemRelations(itemID, predicateID, object) VALUES(1, 1, 'http://zotero.org/users/1/items/X')`,
@@ -207,7 +203,7 @@ func TestMigrateDuplicateTagsFieldsCollectionsRelations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	// Manual tag (type=0) must win over automatic duplicate (type=1).
+
 	r, err := st.Query(`SELECT type FROM tags WHERE item=1 AND name='etiqueta'`)
 	if err != nil || !r.Next() {
 		t.Fatalf("tag missing: %v", err)
@@ -310,7 +306,6 @@ func TestDetectZoteroDirsParentProfilesINIAndUnicodeEscape(t *testing.T) {
 	customData := filepath.Join(base, "文献库")
 	touchZoteroAt(t, customData)
 
-	// Encode "文献库" with \uXXXX escapes in prefs.js, and place profiles.ini in parent of Profiles/.
 	escaped := strings.ReplaceAll(filepath.ToSlash(customData), "文献库", `\u6587\u732e\u5e93`)
 	writeProfilePrefs(t, externalProfile, escaped)
 

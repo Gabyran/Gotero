@@ -272,7 +272,7 @@ func (d *decoder) addPixelsNeg(a1, black int) {
 }
 
 func (d *decoder) decode2D() {
-	// Swap coding and ref instead of copying every changing element each row.
+
 	d.coding, d.ref = d.ref, d.coding
 	cl, rl, cols := d.coding, d.ref, d.columns
 	end := d.codingPos

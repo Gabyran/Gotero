@@ -33,7 +33,6 @@ test("分类层级树：保留父子归属、支持深层嵌套与同名子分�
     ],
   );
 
-  // 同名子分类「20 世纪」通过完整路径清晰区分
   const esp20 = entries.find((e) => e.id === "C3");
   const lat20 = entries.find((e) => e.id === "C9");
   assert.equal(esp20.displayName, "01 西班牙文学 / 20 世纪");
@@ -41,7 +40,6 @@ test("分类层级树：保留父子归属、支持深层嵌套与同名子分�
   assert.equal(lat20.displayName, "02 拉美文学 / 20 世纪");
   assert.equal(lat20.pathText, "My Library / 02 拉美文学 / 20 世纪");
 
-  // 过滤关键词时保留命中节点的完整父级链
   const filtered = filterTargetEntries(entries, "五级");
   assert.deepEqual(
     filtered.map((e) => e.id),
@@ -209,13 +207,11 @@ test("Popup 脚本集成：渲染树形分类选择器、路径提示与折叠/�
     assert.equal(pathEl.textContent, "层级：My Library / 01 西班牙文学 / 20 世纪");
     assert.equal(pathEl.classList.contains("hidden"), false);
 
-    // 打开树形菜单并验证 3 个层级节点
     elements.get("single-target-btn").dispatch("click");
     const treeEl = elements.get("single-target-tree");
     assert.equal(treeEl.children.length, 3);
     assert.equal(treeEl.children[2].getAttribute("aria-selected"), "true");
 
-    // 选中「01 西班牙文学」后更新按钮文本与层级提示
     treeEl.children[1].dispatch("click");
     assert.equal(elements.get("single-target-btn-text").textContent, "01 西班牙文学");
     assert.equal(pathEl.textContent, "层级：My Library / 01 西班牙文学");

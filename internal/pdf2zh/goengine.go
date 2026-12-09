@@ -24,14 +24,11 @@ import (
 type translatedBlock struct {
 	Block      layoutBlock
 	Translated string
-	BgColor    [3]float64 // RGB in [0, 1]
+	BgColor    [3]float64
 	DarkBg     bool
-	Erased     bool // true when original English text operators were erased from content stream
+	Erased     bool
 }
 
-// runGoEngine executes the pure-Go layout-preserving PDF translator with optional
-// worker-isolated ONNX DocLayout-YOLO guidance, content-stream text erasure,
-// embedded TrueType CJK subsetting, resilient retries, and Mono/Dual PDF output.
 func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -56,7 +53,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		}
 	}
 
-	// Open persistent disk cache (translations + DocLayout-YOLO page boxes) unless disabled.
 	var cache *diskCache
 	if !opts.IgnoreCache && opts.DataDir != "" {
 		cache = openDiskCache(opts.DataDir)
@@ -65,7 +61,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 
 	report("parse", 0, len(pageIndices), "Extracting layout and formulas")
 
-	// Phase 1: Parallel TextPage extraction + persistent DocLayout cache + lazy ONNX worker.
 	type pagePlan struct {
 		idx       int
 		page      *pdf.Page
@@ -82,14 +77,12 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	st := NewEnvManager(opts.DataDir).Status()
 	canUseONNX := opts.LayoutDetector != nil || st.ONNXActive
 
-	// Overlap isolated ONNX worker startup with parallel TextPage + Render so
-	// model loading hides completely behind page rasterization!
 	var (
 		workerReadyCh chan *WorkerLayoutDetector
 		workerStarted bool
 	)
 	if opts.LayoutDetector == nil && st.ONNXActive {
-		// Check quickly if any page misses the layout cache before spawning.
+
 		needAny := false
 		for _, pageIdx := range pageIndices {
 			ck := layoutCacheKey(opts.InputPath, pageIdx)
@@ -116,7 +109,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		}
 	}
 
-	// Step 1a: Extract TextPage + check layout cache + render pages needing DocLayout in parallel!
 	parseWorkers := runtime.NumCPU()
 	if parseWorkers > 8 {
 		parseWorkers = 8
@@ -187,7 +179,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		return Result{}, err
 	}
 
-	// Step 1b: Collect overlapped worker (or injected detector) and run DocLayout on uncached pages.
 	var bgWorker *WorkerLayoutDetector
 	if workerStarted {
 		bgWorker = <-workerReadyCh
@@ -201,7 +192,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 			detector = bgWorker
 		}
 		if detector != nil {
-			// Run DocLayout detection; if backed by WorkerLayoutDetector, use concurrent multi-page batching!
+
 			var needIdx []int
 			for i := range plans {
 				if plans[i].needDL && plans[i].dlImg != nil {
@@ -250,7 +241,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		}
 	}
 
-	// Step 1c: Build paragraph blocks & translation queue in strict document reading order.
 	inReferences := false
 	type translateItem struct {
 		planIdx  int
@@ -273,7 +263,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	for i := range plans {
 		pl := &plans[i]
 		blocks := extractPageBlocksWithLayout(pl.tp, pl.idx, pl.boxes, opts.TranslateTables)
-		pl.tp = nil // release TextPage memory
+		pl.tp = nil
 		var protRects []geom.Rect
 		for _, bx := range pl.boxes {
 			if bx.Class.Protected(opts.TranslateTables) {
@@ -311,7 +301,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	}
 	report("parse", len(pageIndices), len(pageIndices), fmt.Sprintf("Parsed %d pages", len(pageIndices)))
 
-	// Phase 2: Disk cache lookup + Smart Multi-Paragraph Batching + Parallel Workers!
 	conc := opts.Concurrency
 	if conc <= 0 {
 		conc = 8
@@ -327,7 +316,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	if len(queue) > 0 {
 		report("translate", 0, len(queue), "Translating paragraphs")
 
-		// Deduplicate uncached unique source strings so identical headers/strings translate once.
 		type uniqueEntry struct {
 			text     string
 			cacheKey string
@@ -343,8 +331,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 				doneCnt.Add(1)
 				continue
 			}
-			// Cross-mode cache reuse (normalized cache & immersive bilingual store)
-			// for blocks without inline formula placeholders.
+
 			if !opts.IgnoreCache && len(item.spans) == 0 && len(opts.Terms) == 0 {
 				if cached, hit := cache.GetNormTranslation(item.rawText, toLang); hit && strings.TrimSpace(cached) != "" {
 					results[qi] = cached
@@ -453,7 +440,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 							report("translate", d, len(queue), fmt.Sprintf("Translated %d/%d blocks", d, len(queue)))
 							continue
 						}
-						// Execute batched request with quick retry; fall back cleanly to solo on delimiter mismatch.
+
 						var parts []string
 						batchOK := false
 						for attempt := 0; attempt < 2; attempt++ {
@@ -464,7 +451,7 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 									batchOK = true
 									break
 								}
-								// Translator did not preserve batch markers: break immediately to solo fallback.
+
 								break
 							}
 							if ctx.Err() != nil {
@@ -516,7 +503,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		report("translate", len(queue), len(queue), fmt.Sprintf("Translated %d/%d blocks", len(queue)-blocksFailed, len(queue)))
 	}
 
-	// Map successfully translated blocks back to each page.
 	pageBlocks := make(map[int][]translatedBlock, len(plans))
 	pageProtected := make(map[int][]geom.Rect, len(plans))
 	for _, pl := range plans {
@@ -539,8 +525,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		})
 	}
 
-	// Phase 3: Only sample background colors on pages that actually have blocks NOT
-	// erased at content-stream level (zero extra page renders on normal LaTeX/Word PDFs!).
 	report("write", 0, len(pageIndices), "Typesetting translated PDF")
 	for i, pl := range plans {
 		if err := ctx.Err(); err != nil {
@@ -567,7 +551,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 		report("write", i+1, len(pageIndices), fmt.Sprintf("Prepared page %d/%d", i+1, len(pageIndices)))
 	}
 
-	// Phase 4: Write requested PDF artifact(s) cleanly without modifying input file.
 	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
 		return Result{}, fmt.Errorf("pdf2zh: create output dir: %w", err)
 	}
@@ -620,9 +603,6 @@ func runGoEngine(ctx context.Context, opts Options) (Result, error) {
 	return res, nil
 }
 
-// applyTermbaseReplacements enforces exact termbase hits when a source term
-// appears verbatim inside the translated output (e.g. untranslated acronyms or
-// loanwords) and works alongside AI prompt-level term injection.
 func applyTermbaseReplacements(translated, source string, terms []TermEntry) string {
 	if len(terms) == 0 || translated == "" {
 		return translated
@@ -657,8 +637,6 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// renderPageForDocLayout renders the page directly with long-edge == docLayoutImgSize
-// so preprocessDocLayout takes its zero-resize LUT fast path.
 func renderPageForDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float64) *image.RGBA {
 	if p == nil || pageW <= 0 || pageH <= 0 {
 		return nil
@@ -683,7 +661,6 @@ func renderPageForDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float
 	return img
 }
 
-// detectPageDocLayout renders the page directly at long-edge 1024 px and runs DocLayout-YOLO detection.
 func detectPageDocLayout(ctx context.Context, p *pdf.Page, pageW, pageH float64, det LayoutDetector) ([]LayoutBox, error) {
 	if p == nil || det == nil {
 		return nil, nil
@@ -787,8 +764,6 @@ func uprightVisualToPDFMatrix(p *pdf.Page) [6]float64 {
 	return [6]float64{px.X - o.X, px.Y - o.Y, py.X - o.X, py.Y - o.Y, o.X, o.Y}
 }
 
-// computePageBodyScale calculates a unified body-paragraph font scale so adjacent
-// paragraphs on the same page share consistent visual typography.
 func computePageBodyScale(blocks []translatedBlock, toLang string, pool *pdfFontPool) float64 {
 	scale := 0.94
 	for _, tb := range blocks {
@@ -805,17 +780,13 @@ func computePageBodyScale(blocks []translatedBlock, toLang string, pool *pdfFont
 			scale = r
 		}
 	}
-	// Keep page-wide uniform baseline reasonable (individual dense boxes can still shrink further).
+
 	if scale < 0.78 {
 		scale = 0.78
 	}
 	return scale
 }
 
-// buildPageOverlayStream generates the translated typography overlay.
-// For blocks cleanly erased from the content stream (tb.Erased == true), NO
-// opaque mask rectangle is painted—preserving original page shading, borders,
-// watermarks, and keeping the PDF text layer 100% free of hidden English text!
 func buildPageOverlayStream(p *pdf.Page, blocks []translatedBlock, toLang string, pool *pdfFontPool) ([]byte, [numFontFaces]bool) {
 	var used [numFontFaces]bool
 	if len(blocks) == 0 {
@@ -847,7 +818,6 @@ func buildPageOverlayStream(p *pdf.Page, blocks []translatedBlock, toLang string
 		}
 		pdfY := h - ry1
 
-		// Only paint adaptive background mask if original text wasn't erased cleanly at content-stream level.
 		if !tb.Erased {
 			fmt.Fprintf(&sb, "q\n%s %s %s rg\n%s %s %s %s re f\nQ\n",
 				cos.FormatReal(tb.BgColor[0]), cos.FormatReal(tb.BgColor[1]), cos.FormatReal(tb.BgColor[2]),
@@ -869,7 +839,6 @@ func buildPageOverlayStream(p *pdf.Page, blocks []translatedBlock, toLang string
 			continue
 		}
 
-		// Generous vertical clip headroom prevents silent truncation of final descenders.
 		needH := float64(len(lines)) * leading
 		extraH := math.Max(4, needH-bh+4)
 		clipY := math.Max(0, pdfY-extraH)
@@ -878,7 +847,6 @@ func buildPageOverlayStream(p *pdf.Page, blocks []translatedBlock, toLang string
 			cos.FormatReal(rx0), cos.FormatReal(clipY), cos.FormatReal(bw), cos.FormatReal(clipH),
 		)
 
-		// Adaptive foreground ink (light ink on dark boxes, dark ink on light pages).
 		if tb.DarkBg {
 			sb.WriteString("0.96 0.96 0.98 rg\n0.96 0.96 0.98 RG\n")
 		} else {
@@ -886,7 +854,7 @@ func buildPageOverlayStream(p *pdf.Page, blocks []translatedBlock, toLang string
 		}
 		sb.WriteString("BT\n")
 		if tb.Block.Bold || tb.Block.IsHeading {
-			// Crisp synthetic bold via fill+stroke rendering mode (Tr 2) with thin stroke.
+
 			fmt.Fprintf(&sb, "2 Tr %s w\n", cos.FormatReal(math.Max(0.18, fontSize*0.024)))
 		}
 
@@ -967,8 +935,6 @@ func materializePageStream(p *pdf.Page, blocks []translatedBlock, protected []ge
 	return origContent, transContent, used, erasedAny
 }
 
-// writeMonoPDF writes a layout-preserving translated Mono PDF with content-stream
-// English text erasure, embedded TrueType CJK subsetting, and inherited Resource safety.
 func writeMonoPDF(ctx context.Context, doc *pdf.Document, pageBlocks map[int][]translatedBlock, pageProtected map[int][]geom.Rect, toLang string) ([]byte, error) {
 	u := doc.COS().NewUpdate()
 	fonts := newPDFFontPool(u)
@@ -1021,9 +987,6 @@ func newCompressedStream(dict cos.Dict, data []byte) *cos.Stream {
 	return cos.NewStream(dict, data)
 }
 
-// writeSideBySideDualPDF produces a double-width bilingual PDF displaying Original
-// and Translated pages side-by-side via Flate-compressed Form XObjects sharing
-// all embedded original images/fonts by indirect Ref.
 func writeSideBySideDualPDF(ctx context.Context, doc *pdf.Document, pageIndices []int, pageBlocks map[int][]translatedBlock, pageProtected map[int][]geom.Rect, toLang string, translateFirst bool) ([]byte, error) {
 	u := doc.COS().NewUpdate()
 	fonts := newPDFFontPool(u)
@@ -1066,11 +1029,10 @@ func writeSideBySideDualPDF(ctx context.Context, doc *pdf.Document, pageIndices 
 
 		var transFormRef cos.Ref
 		if len(blocks) == 0 {
-			// Untranslated page: reuse OrigPage Form directly (zero duplication!).
+
 			transFormRef = origFormRef
 		} else if !erasedAny {
-			// When fallback mask mode is active, reference OrigPage Form via /OrigRef Do
-			// instead of storing origContent twice!
+
 			overlay, ovUsed := buildPageOverlayStream(p, blocks, toLang, fonts)
 			used = ovUsed
 			refStream := append([]byte("q\n/OrigRef Do\nQ\n"), overlay...)
@@ -1163,8 +1125,6 @@ func writeSideBySideDualPDF(ctx context.Context, doc *pdf.Document, pageIndices 
 	return u.Bytes(ctx)
 }
 
-// writeAlternatingDualPDF interleaves original and translated pages while
-// explicitly preserving inherited MediaBox, CropBox, Rotate, and Resources.
 func writeAlternatingDualPDF(ctx context.Context, doc *pdf.Document, pageIndices []int, pageBlocks map[int][]translatedBlock, pageProtected map[int][]geom.Rect, toLang string, translateFirst bool) ([]byte, error) {
 	u := doc.COS().NewUpdate()
 	fonts := newPDFFontPool(u)
@@ -1191,7 +1151,7 @@ func writeAlternatingDualPDF(ctx context.Context, doc *pdf.Document, pageIndices
 		origRef := u.Alloc()
 		origDict := p.Dict.Clone()
 		origDict["Parent"] = pagesRef
-		// Always materialize inherited geometry & resources so rotated/cropped pages never break.
+
 		mb := p.MediaBox
 		cb := p.CropBox
 		origDict["MediaBox"] = cos.Array{cos.Real(mb.X0), cos.Real(mb.Y0), cos.Real(mb.X1), cos.Real(mb.Y1)}

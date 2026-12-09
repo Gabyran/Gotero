@@ -1,5 +1,3 @@
-// Gotero 本地抓取协议客户端（对齐 internal/connector/capture_*.go，默认端口 http://127.0.0.1:23129）
-
 import { storageGet, storageSet, storageRemove } from "./browser.js";
 
 export const DEFAULT_ENDPOINT = "http://127.0.0.1:23129";

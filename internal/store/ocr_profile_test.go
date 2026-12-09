@@ -31,7 +31,6 @@ func seedOCRProfileItem(t *testing.T, st *Store, key, title, language string) in
 func TestLibraryOCRProfileClassificationAndScannedPDFs(t *testing.T) {
 	st := openTestStore(t)
 
-	// Empty library produces zero profile.
 	empty, err := st.LibraryOCRProfile()
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +39,6 @@ func TestLibraryOCRProfileClassificationAndScannedPDFs(t *testing.T) {
 		t.Fatalf("empty profile = %+v, want all zeros", empty)
 	}
 
-	// Seed mixed items: CJK via title, CJK via language tag, English, and accented Latin.
 	seedOCRProfileItem(t, st, "CJK00001", "深度神经网络在古籍识别中的应用", "")
 	seedOCRProfileItem(t, st, "CJK00002", "Survey on OCR", "zh-CN")
 	seedOCRProfileItem(t, st, "ENG00001", "Attention Is All You Need", "en-US")
@@ -48,7 +46,6 @@ func TestLibraryOCRProfileClassificationAndScannedPDFs(t *testing.T) {
 	seedOCRProfileItem(t, st, "LAT00001", "Analyse de la littérature française", "")
 	seedOCRProfileItem(t, st, "LAT00002", "Einfuhrung in die Physik", "de-DE")
 
-	// Seed two PDF attachments: one scanned (10 pages, 0 indexed chars), one text-native (10 pages, 12000 chars).
 	if err := st.Exec(`INSERT INTO items(id, key, library, type, title, added, modified, listable, deleted) VALUES
 		(901, 'ATT00001', 1, 'attachment', 'scan.pdf', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, 0),
 		(902, 'ATT00002', 1, 'attachment', 'born-digital.pdf', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, 0)`); err != nil {

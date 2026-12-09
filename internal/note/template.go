@@ -29,7 +29,6 @@ const (
 	PrefTemplates = "note.templates"
 )
 
-// Template defines a reusable note template (built-in, user-defined, or imported from Zotero Better Notes).
 type Template struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -40,13 +39,11 @@ type Template struct {
 	Source  string `json:"source,omitempty"`
 }
 
-// StoredTemplates is the JSON representation stored in the note.templates preference.
 type StoredTemplates struct {
 	Templates []Template `json:"templates"`
 	Hidden    []string   `json:"hidden,omitempty"`
 }
 
-// TemplateCreator describes one creator of a library item for template rendering.
 type TemplateCreator struct {
 	FirstName   string
 	LastName    string
@@ -54,7 +51,6 @@ type TemplateCreator struct {
 	CreatorType string
 }
 
-// DisplayName returns the formatted creator name.
 func (c TemplateCreator) DisplayName() string {
 	if s := strings.TrimSpace(c.Name); s != "" {
 		return s
@@ -70,7 +66,6 @@ func (c TemplateCreator) DisplayName() string {
 	}
 }
 
-// TemplateAnnotation describes one annotation attached to an item.
 type TemplateAnnotation struct {
 	Type    string
 	Text    string
@@ -79,7 +74,6 @@ type TemplateAnnotation struct {
 	Color   string
 }
 
-// TemplateContext supplies item metadata and timestamp for rendering a Template.
 type TemplateContext struct {
 	Key         string
 	ItemType    string
@@ -93,7 +87,6 @@ type TemplateContext struct {
 	Now         time.Time
 }
 
-// MatchesScope reports whether the template applies to item (child) or standalone notes.
 func (t Template) MatchesScope(forItem bool) bool {
 	switch NormalizeTemplateScope(t.Scope) {
 	case TemplateScopeItem:
@@ -105,7 +98,6 @@ func (t Template) MatchesScope(forItem bool) bool {
 	}
 }
 
-// NormalizeTemplateScope returns a valid scope constant.
 func NormalizeTemplateScope(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case TemplateScopeItem:
@@ -117,7 +109,6 @@ func NormalizeTemplateScope(s string) string {
 	}
 }
 
-// NormalizeTemplateFormat returns a valid format constant.
 func NormalizeTemplateFormat(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case TemplateFormatMarkdown, "md":
@@ -127,7 +118,6 @@ func NormalizeTemplateFormat(s string) string {
 	}
 }
 
-// BuiltinTemplates returns Gotero's default scholarly note templates.
 func BuiltinTemplates() []Template {
 	return []Template{
 		{
@@ -209,8 +199,6 @@ func BuiltinTemplates() []Template {
 	}
 }
 
-// LoadTemplates decodes stored preference JSON (either StoredTemplates or legacy []Template)
-// and merges in any non-hidden built-in templates.
 func LoadTemplates(raw string) ([]Template, []string) {
 	builtins := BuiltinTemplates()
 	builtinByID := make(map[string]Template, len(builtins))
@@ -264,7 +252,6 @@ func LoadTemplates(raw string) ([]Template, []string) {
 	return out, stored.Hidden
 }
 
-// MarshalTemplates encodes templates and hidden built-in IDs for the note.templates preference.
 func MarshalTemplates(list []Template, hidden []string) (string, error) {
 	b, err := json.Marshal(StoredTemplates{Templates: list, Hidden: hidden})
 	if err != nil {
@@ -273,7 +260,6 @@ func MarshalTemplates(list []Template, hidden []string) (string, error) {
 	return string(b), nil
 }
 
-// TemplateID generates a stable slug-like ID from a template name.
 func TemplateID(name string) string {
 	var b strings.Builder
 	prevDash := false
@@ -293,8 +279,6 @@ func TemplateID(name string) string {
 	return s
 }
 
-// ParseBetterNotesTemplate builds a Gotero Template from a Zotero Better Notes
-// pref entry (`extensions.zotero.Knowledge4Zotero.template.<name>`).
 func ParseBetterNotesTemplate(name, content string) Template {
 	trimmed := strings.TrimSpace(name)
 	lower := strings.ToLower(trimmed)
@@ -319,7 +303,6 @@ func ParseBetterNotesTemplate(name, content string) Template {
 	}
 }
 
-// ParseTemplateFile parses an imported template file (Better Notes YAML, Markdown, or HTML).
 func ParseTemplateFile(filename, raw string) ([]Template, error) {
 	raw = strings.ReplaceAll(raw, "\r\n", "\n")
 	if tpls, ok := parseBetterNotesYAML(raw); ok {
@@ -380,7 +363,7 @@ func parseBetterNotesYAML(raw string) ([]Template, bool) {
 				}
 				continue
 			}
-			// Inside block scalar content.
+
 			if strings.TrimSpace(line) == "" {
 				contentLines = append(contentLines, "")
 				continue
@@ -416,7 +399,6 @@ func hasMarkdownDirective(s string) bool {
 	return false
 }
 
-// MarkdownToNoteHTML converts Markdown text into valid, editable Gotero/Zotero note HTML.
 func MarkdownToNoteHTML(md string) string {
 	txt := richtext.ParseMarkdown(md)
 	return (&Note{}).HTML(txt)
@@ -424,7 +406,6 @@ func MarkdownToNoteHTML(md string) string {
 
 var bnDirectiveLine = regexp.MustCompile(`(?m)^\s*//\s*@(use-markdown|use-refresh|beforeloop-begin|beforeloop-end|default-begin|default-end|afterloop-begin|afterloop-end|author|link|description|version)\b[^\n]*\n?`)
 
-// RenderTemplate renders a Template against ctx into valid, editable Zotero/Gotero note HTML.
 func RenderTemplate(tpl Template, ctx TemplateContext) (string, error) {
 	if ctx.Now.IsZero() {
 		ctx.Now = time.Now()
@@ -605,8 +586,6 @@ func renderAnnotationsVar(annots []TemplateAnnotation, asHTML bool) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// evalBetterNotesExpressions evaluates Better Notes `${{ ... }}$` script blocks and `${ ... }`
-// inline expressions in a strictly sandboxed goja runtime with a short timeout.
 func evalBetterNotesExpressions(body string, ctx TemplateContext) string {
 	rt := newBetterNotesVM(ctx)
 	timer := time.AfterFunc(250*time.Millisecond, func() {
@@ -782,8 +761,6 @@ func newBetterNotesVM(ctx TemplateContext) *goja.Runtime {
 	return rt
 }
 
-// MergeImportedTemplates appends or updates imported templates (matching by ID or Name),
-// returning the merged slice and the number of newly added/updated templates.
 func MergeImportedTemplates(existing, imported []Template) ([]Template, int) {
 	out := append([]Template(nil), existing...)
 	indexByID := make(map[string]int, len(out))
@@ -793,7 +770,7 @@ func MergeImportedTemplates(existing, imported []Template) ([]Template, int) {
 		indexByName[strings.ToLower(strings.TrimSpace(t.Name))] = i
 	}
 	changed := 0
-	// Deterministic order when importing.
+
 	sorted := append([]Template(nil), imported...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
 	for _, imp := range sorted {

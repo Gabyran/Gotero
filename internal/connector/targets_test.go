@@ -15,8 +15,6 @@ import (
 func TestCaptureTargetsAndConnectorHierarchy(t *testing.T) {
 	store := connector.NewMemoryStore()
 
-	// Intentionally create parent and child collections out of alphabetical/tree order
-	// with duplicate sub-collection names ("20 世纪") under different parents.
 	lat, err := store.AddCollection(1, "02 拉美文学", "")
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +49,6 @@ func TestCaptureTargetsAndConnectorHierarchy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Verify /gotero/v1/targets (browser capture extension API).
 	env := newCaptureEnv(t, func(cfg *connector.CaptureConfig) {
 		cfg.Store = store
 		cfg.Selection = sel
@@ -108,7 +105,6 @@ func TestCaptureTargetsAndConnectorHierarchy(t *testing.T) {
 		}
 	}
 
-	// 2. Verify /connector/getSelectedCollection (Zotero Connector compat API).
 	srv, err := connector.New(connector.Config{
 		Store:     store,
 		Selection: sel,

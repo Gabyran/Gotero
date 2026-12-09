@@ -397,22 +397,22 @@ func TestBuildOCRScannedBookSpanish(t *testing.T) {
 			}
 
 			p1 := newPage()
-			// Paragraph with wildly fluctuating OCR line sizes + slightly short wrap before "original"
+
 			mkLine(p1, 60, 488, 9.8, "sino a modelarse conforme a lo más alto y, mejor, a lo más")
 			mkLine(p1, 60, 535, 13.2, "original y auténtico. ¿Por qué en donde tantos han fracasado")
 			mkLine(p1, 60, 530, 9.6, "no ha de acertar la poesía, develando el secreto de México,")
 			mkLine(p1, 60, 410, 11.4, "mostrando la verdad de su destino y purificando ese destino?")
 			p1.gap(18)
-			// Footnote with ragged right wrap before "y mitología»,"
+
 			mkLine(p1, 60, 482, 8.6, "«Poesía y mitología. Novela y mito» se publicó, con el título «Poesía")
 			mkLine(p1, 60, 520, 9.8, "y mitología», en Letras de México, año 5, vol. 6, 15 de diciembre de")
 			mkLine(p1, 60, 180, 9.0, "1942.")
 
 			p2 := newPage()
-			// Real essay heading
+
 			mkLine(p2, 120, 460, 17.5, "Poesía de soledad y poesía de comunión")
 			p2.gap(16)
-			// Body paragraph with hyphenated wraps and OCR jitter
+
 			mkLine(p2, 80, 528, 10.2, "En el mundo moderno, la poesía nos devora y simultá-")
 			mkLine(p2, 60, 532, 13.0, "neamente nos alimenta con una realidad más viva, que todas")
 			mkLine(p2, 60, 515, 10.4, "las ideas y sistemas que pretenden conte-")
@@ -421,12 +421,10 @@ func TestBuildOCRScannedBookSpanish(t *testing.T) {
 
 			res := Build([]Page{p1.Page, p2.Page})
 
-			// Page 1 has no real cover title -> must not hijack body text as Title
 			if res.Title != "" {
 				t.Fatalf("unexpected title hijacked from OCR body: %q", res.Title)
 			}
 
-			// Paragraph 1 must be merged into a single Para (not broken, not Heading)
 			para1 := find(t, res, "sino a modelarse")
 			if para1.Kind != Para {
 				t.Fatalf("para1 kind = %v, want Para (%q)", para1.Kind, para1.Text)
@@ -437,7 +435,6 @@ func TestBuildOCRScannedBookSpanish(t *testing.T) {
 				}
 			}
 
-			// Footnote must be merged into a single Para
 			fn := find(t, res, "«Poesía y mitología.")
 			if fn.Kind != Para {
 				t.Fatalf("footnote kind = %v, want Para", fn.Kind)
@@ -446,13 +443,11 @@ func TestBuildOCRScannedBookSpanish(t *testing.T) {
 				t.Fatalf("footnote broken across lines: %q", fn.Text)
 			}
 
-			// Real essay title must be detected as Heading
 			h := find(t, res, "Poesía de soledad y poesía de comunión")
 			if h.Kind != Heading {
 				t.Fatalf("essay title kind = %v, want Heading", h.Kind)
 			}
 
-			// Hyphenated body paragraph must merge and de-hyphenate cleanly
 			p2Body := find(t, res, "En el mundo moderno")
 			if p2Body.Kind != Para {
 				t.Fatalf("p2Body kind = %v, want Para", p2Body.Kind)
@@ -463,7 +458,6 @@ func TestBuildOCRScannedBookSpanish(t *testing.T) {
 				}
 			}
 
-			// Only the real essay title should be a Heading (zero false TOC entries!)
 			var headings []string
 			for _, b := range res.Blocks {
 				if b.Kind == Heading {
@@ -478,16 +472,13 @@ func TestBuildOCRScannedBookSpanish(t *testing.T) {
 }
 
 func TestBuildOCREndToEndLegacyTextLayer(t *testing.T) {
-	// Simulate an already-OCR'd PDF on disk where each word was written with its
-	// own tight pixel bounding-box height (old GoteroOCR / external OCR tools).
+
 	doc, err := pdf.OpenFile("../reader/testdata/scanned.pdf", pdf.Options{})
 	if err != nil {
 		t.Skip(err)
 	}
 	defer doc.Close()
 
-	// Build 4 lines of Spanish prose with per-word height jitter:
-	// short x-height words ("sino", "a", "no") = 8pt; tall words ("original", "¿Por") = 14pt.
 	type wspec struct {
 		text string
 		w, h float64
@@ -554,16 +545,16 @@ func TestBuildOCRAiryLeadingAndIndentedParagraphs(t *testing.T) {
 			OCR:  true,
 			Rect: pdfapi.Rect{X0: x0, X1: x1, Y0: p.y, Y1: p.y + size},
 		})
-		p.y += 19 // airy leading ~1.9x body size
+		p.y += 19
 	}
-	// Paragraph 1 (indented first line, airy leading)
+
 	add(84, 535, 9.8, "First indented paragraph starts here and wraps cleanly onto the")
 	add(60, 530, 10.6, "second line despite airy scanned leading that exceeds 1.75 times")
 	add(60, 532, 9.5, "the tight OCR box height and ends right at the column margin.")
-	// Paragraph 2 (indented new paragraph, no blank line)
+
 	add(84, 530, 10.2, "Second paragraph begins indented right after a sentence end and")
 	add(60, 340, 10.8, "finishes cleanly on a short line.")
-	// Blank line gap -> Paragraph 3
+
 	p.gap(16)
 	add(60, 520, 10.0, "Third paragraph starts after a visible blank line gap.")
 
@@ -588,7 +579,7 @@ func TestBuildOCRJustifiedNoFalseTable(t *testing.T) {
 	p := newPage()
 	for i := 0; i < 4; i++ {
 		y := 100 + float32(i)*15
-		// Simulate an OCR line split across a slightly wide justified space (15pt = 1.5*size)
+
 		p.Lines = append(p.Lines,
 			Line{Text: "Ordinary justified prose fragment", Size: 10, OCR: true, Rect: pdfapi.Rect{X0: 60, X1: 280, Y0: y, Y1: y + 10}},
 			Line{Text: "continuing on the same line", Size: 10.4, OCR: true, Rect: pdfapi.Rect{X0: 295, X1: 530, Y0: y, Y1: y + 10.4}},
@@ -643,9 +634,7 @@ func TestBuildOCRCJKScannedBook(t *testing.T) {
 }
 
 func TestBuildOCRTwoColumnOffCenterAndContinuity(t *testing.T) {
-	// Off-center scanned two-column paper: gutter sits at x=275 (25pt left of W/2=300),
-	// with spanning title, OCR size jitter, short paragraph end, and a sentence continuing
-	// from bottom of left column -> top of right column -> top of page 2 left column!
+
 	p1 := &pg{Page: Page{W: 600, H: 800}}
 	p1.Lines = append(p1.Lines, Line{
 		Text: "Neural Reflow for Scanned Two-Column Papers",
@@ -737,17 +726,17 @@ func TestBuildOCRTwoColumnOffCenterAndContinuity(t *testing.T) {
 			t.Fatalf("two-column prose misclassified as Table: %+v", b)
 		}
 	}
-	// Check left-column -> right-column cross-column continuity & de-hyphenation!
+
 	crossCol := find(t, res, "When a paragraph runs")
 	if !strings.Contains(crossCol.Text, "continue seamlessly at the top of the right column with zero artificial breaks.") {
 		t.Fatalf("left->right column continuity broken: %q", crossCol.Text)
 	}
-	// Check page 1 right-column -> page 2 left-column cross-page continuity!
+
 	crossPage := find(t, res, "Our algorithm detects")
 	if !strings.Contains(crossPage.Text, "keeps reading across page boundaries smoothly.") {
 		t.Fatalf("p1 right -> p2 left cross-page continuity broken: %q", crossPage.Text)
 	}
-	// Check reading order: Intro < crossCol < Methods < crossPage < p2Left < p2Right
+
 	idx := func(prefix string) int {
 		for i, b := range res.Blocks {
 			if strings.HasPrefix(b.Text, prefix) {
@@ -768,10 +757,7 @@ func TestBuildOCRTwoColumnOffCenterAndContinuity(t *testing.T) {
 }
 
 func TestBuildOCRTwoColumnGutterResplitAndMultiLineCrossPage(t *testing.T) {
-	// Test that a merged line spanning across a detected two-column gutter (whose gap was
-	// slightly narrower than splitQuad's standalone threshold) gets cleanly split at the gutter,
-	// AND that a paragraph continuing from page 1 right column onto 2+ lines of page 2 left column
-	// does not break after line 1 of page 2!
+
 	mkSpanQuad := func(leftText, rightText string, y, size float32) Line {
 		full := leftText + " " + rightText
 		rs := []rune(full)
@@ -783,7 +769,7 @@ func TestBuildOCRTwoColumnGutterResplitAndMultiLineCrossPage(t *testing.T) {
 			x1 := 24 + float32(i+1)*(253/float32(leftN))
 			crs[i] = pdfapi.Rect{X0: x0, Y0: y, X1: x1, Y1: y + size}
 		}
-		// Gutter space: 16pt wide at [277..293]
+
 		crs[leftN] = pdfapi.Rect{X0: 277, Y0: y, X1: 293, Y1: y + size}
 		for j := 0; j < rightN; j++ {
 			x0 := 293 + float32(j)*(253/float32(rightN))
@@ -817,7 +803,7 @@ func TestBuildOCRTwoColumnGutterResplitAndMultiLineCrossPage(t *testing.T) {
 	for i := 0; i < len(leftTexts); i++ {
 		y := 100 + float32(i)*16
 		if i == 2 {
-			// Merged across gutter [277..293] -> must be re-split by splitLinesAtGutter!
+
 			p1.Lines = append(p1.Lines, mkSpanQuad(leftTexts[i], rightTexts[i], y, 13.5))
 			continue
 		}
@@ -830,7 +816,7 @@ func TestBuildOCRTwoColumnGutterResplitAndMultiLineCrossPage(t *testing.T) {
 			Line{Text: rightTexts[i], Size: 12.5, OCR: true, Rect: pdfapi.Rect{X0: 293, X1: 546, Y0: y, Y1: y + 12.5}},
 		)
 	}
-	// Extra left/right lines so detectColumns has >= 5 per side even before re-split
+
 	p1.Lines = append(p1.Lines,
 		Line{Text: "Final left column note on page one.", Size: 12.5, OCR: true, Rect: pdfapi.Rect{X0: 24, X1: 220, Y0: 180, Y1: 192.5}},
 		Line{Text: "before concluding smoothly on page", Size: 12.5, OCR: true, Rect: pdfapi.Rect{X0: 293, X1: 546, Y0: 180, Y1: 192.5}},

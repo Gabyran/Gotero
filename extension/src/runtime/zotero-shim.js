@@ -1,6 +1,3 @@
-// Gotero 纯 JS Zotero 站点识别规则运行时垫片（静态编译方案 F，无动态代码求值）
-// 通过 chrome.scripting.executeScript 注入真实页面隔离环境运行静态编译后的识别规则。
-
 (function (root) {
   function defaultProxyFetch(url, options = {}) {
     const api = globalThis.browser || globalThis.chrome;
@@ -223,7 +220,6 @@
       try {
         return structuredClone(obj);
       } catch {
-        // fallback
       }
     }
     return JSON.parse(JSON.stringify(obj));
@@ -393,13 +389,11 @@
     try {
       Object.defineProperty(doc, "URL", { value: baseUrl || doc.URL, configurable: true });
     } catch {
-      // ignore if non-configurable
     }
     if (baseUrl && !doc.location) {
       try {
         Object.defineProperty(doc, "location", { value: new URL(baseUrl), configurable: true });
       } catch {
-        // ignore if non-configurable or invalid URL
       }
     }
     return doc;
@@ -763,7 +757,6 @@
           },
           getTranslatorObject(cb) {
             const p = (async () => {
-              // 轻量 RDF 翻译器对象兼容（供 Embedded Metadata 等规则调用）
               if (type === "import" && targetTranslatorID === "5e3ad958-ac79-463d-812b-a86a9235c28f") {
                 const statements = [];
                 const rdfObj = {
@@ -855,7 +848,6 @@
                 return;
               }
 
-              // web 或 search 嵌套调用
               const subRegistry = globalThis.__GOTERO_TRANSLATORS__ || {};
               if (targetTranslatorID && !subRegistry[targetTranslatorID]) {
                 await ensureTranslatorImpl(targetTranslatorID);

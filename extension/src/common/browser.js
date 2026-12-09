@@ -1,5 +1,3 @@
-// Cross-browser WebExtension API adapter (Chrome/Edge MV3 + Firefox WebExtension)
-
 export function getExtApi() {
   return globalThis.browser || globalThis.chrome || null;
 }

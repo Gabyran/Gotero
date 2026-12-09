@@ -137,7 +137,7 @@ func extractFmtVerbs(s string) []string {
 		if v == "%%" {
 			continue
 		}
-		// Keep the final verb letter (e.g. 'd', 's', 'f', 'v')
+
 		out = append(out, v[len(v)-1:])
 	}
 	return out
@@ -155,7 +155,7 @@ func TestEnUSCatalogIntegrity(t *testing.T) {
 			t.Errorf("empty translation for key %q", k)
 			continue
 		}
-		// Allow intentional endonyms if ever placed as values, otherwise flag stray Han chars.
+
 		if cjkRe.MatchString(v) {
 			t.Errorf("unexpected Han character in en-US translation %q => %q", k, v)
 		}

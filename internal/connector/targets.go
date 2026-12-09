@@ -11,9 +11,6 @@ type orderedCollection struct {
 	Path     []string
 }
 
-// orderCollectionsForTargets returns collections in deterministic DFS pre-order
-// with normalized 1-based tree levels (library=0, top-level collection=1, child=2, ...),
-// parent treeViewID, and ancestor name path.
 func orderCollectionsForTargets(lib Library, colls []Collection) []orderedCollection {
 	if len(colls) == 0 {
 		return nil
@@ -81,7 +78,6 @@ func orderCollectionsForTargets(lib Library, colls []Collection) []orderedCollec
 
 	walk(-1, 1, libTreeID, nil)
 
-	// Defensive fallback for any cyclic parent pointers.
 	for i := range colls {
 		if visited[i] {
 			continue

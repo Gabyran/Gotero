@@ -13,19 +13,19 @@ func TestBuildWithDocLayoutFormulaFigureAndAbandon(t *testing.T) {
 		W: 612,
 		H: 792,
 		Lines: []Line{
-			// Watermark / running header inside RegionAbandon
+
 			{Text: "arXiv:1706.03762v7 [cs.CL]", Rect: pdfapi.Rect{X0: 40, Y0: 20, X1: 220, Y1: 32}, Size: 9},
-			// Prose before formula
+
 			{Text: "We compute the attention function on a set of queries simultaneously.", Rect: pdfapi.Rect{X0: 72, Y0: 100, X1: 540, Y1: 114}, Size: 11},
-			// Garbled math text inside RegionFormula + equation number inside RegionFormulaCaption
+
 			{Text: "Attention(Q,K,V) = softmax(QKT / sqrt(dk))V", Rect: pdfapi.Rect{X0: 150, Y0: 140, X1: 420, Y1: 165}, Size: 11},
 			{Text: "(1)", Rect: pdfapi.Rect{X0: 510, Y0: 145, X1: 535, Y1: 160}, Size: 11},
-			// Prose after formula
+
 			{Text: "The two most commonly used attention functions are additive and dot-product.", Rect: pdfapi.Rect{X0: 72, Y0: 195, X1: 540, Y1: 209}, Size: 11},
-			// Internal diagram labels inside RegionFigure
+
 			{Text: "Multi-Head Attention", Rect: pdfapi.Rect{X0: 180, Y0: 290, X1: 320, Y1: 302}, Size: 9},
 			{Text: "Add & Norm", Rect: pdfapi.Rect{X0: 200, Y0: 320, X1: 280, Y1: 332}, Size: 9},
-			// External figure caption inside RegionFigureCaption
+
 			{Text: "Figure 1: The Transformer model architecture.", Rect: pdfapi.Rect{X0: 120, Y0: 420, X1: 460, Y1: 434}, Size: 10},
 		},
 		Layout: []LayoutRegion{
@@ -49,7 +49,7 @@ func TestBuildWithDocLayoutFormulaFigureAndAbandon(t *testing.T) {
 		switch blk.Kind {
 		case Formula:
 			formulas++
-			// Formula box must include merged equation number (1) up to ~X1=540.
+
 			if blk.Rect.X1 < 535 {
 				t.Errorf("formula rect did not merge equation number: %+v", blk.Rect)
 			}
@@ -87,7 +87,6 @@ func TestBuildWithDocLayoutFormulaFigureAndAbandon(t *testing.T) {
 		}
 	}
 
-	// Verify FlowDoc renders Formula and Figure as cropped images and Units() skips them.
 	fdoc := res.FlowDoc()
 	imgBlocks := 0
 	for _, fb := range fdoc.Blocks {

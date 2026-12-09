@@ -121,7 +121,6 @@ func TestAllReadAndItemActionsRegistered(t *testing.T) {
 func TestItemsCRUDAndReadActions(t *testing.T) {
 	reg, env, st, changes := newTestEnv(t)
 
-	// Create a collection for testing collectionKey assignment.
 	collID, err := st.CreateCollection("Machine Learning", 0)
 	if err != nil {
 		t.Fatalf("create collection: %v", err)
@@ -131,7 +130,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("collection ref: %v", err)
 	}
 
-	// 1. item.create (invalid inputs & valid creation)
 	execExpectErr(t, reg, env, "item.create", map[string]any{"itemType": "notAType"}, ErrInvalidInput)
 	execExpectErr(t, reg, env, "item.create", map[string]any{"itemType": "attachment"}, ErrInvalidInput)
 	execExpectErr(t, reg, env, "item.create", map[string]any{"itemType": "book", "collectionKey": "NOPE0000"}, ErrNotFound)
@@ -173,7 +171,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("unexpected create changeset: %+v", resCreate.Changes)
 	}
 
-	// Verify 100% JSON compatibility on item.get
 	execExpectErr(t, reg, env, "item.get", map[string]any{"key": "MISSING1"}, ErrNotFound)
 	resGet := execAction(t, reg, env, "get_item", map[string]any{"key": k1})
 	gotJSON := toMap(t, resGet.Data)
@@ -183,7 +180,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		}
 	}
 
-	// 2. item.update (partial update keeps existing creators/tags, then type change & clear tags)
 	execExpectErr(t, reg, env, "item.update", map[string]any{"key": "MISSING1", "fields": map[string]string{"title": "X"}}, ErrNotFound)
 	resUpd := execAction(t, reg, env, "item.update", map[string]any{
 		"key":    k1,
@@ -207,7 +203,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("type/tag update failed: %+v", upd2)
 	}
 
-	// 3. attachment.add (imported + linked + standalone) & attachment.rename
 	tmpDir := t.TempDir()
 	srcPDF := filepath.Join(tmpDir, "paper.pdf")
 	if err := os.WriteFile(srcPDF, []byte("%PDF-1.4\nhello"), 0o644); err != nil {
@@ -229,7 +224,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("unexpected attachment.add changeset: %+v", resAtt.Changes)
 	}
 
-	// Standalone attachment
 	resStandalone := execAction(t, reg, env, "attachment.add", map[string]any{
 		"path": srcPDF,
 		"link": true,
@@ -243,7 +237,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("unexpected standalone changeset: %+v", resStandalone.Changes)
 	}
 
-	// Rename imported attachment
 	resRen := execAction(t, reg, env, "attachment.rename", map[string]any{
 		"key":  attKey,
 		"name": "vaswani2017",
@@ -256,7 +249,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("unexpected rename changeset: %+v", resRen.Changes)
 	}
 
-	// 4. Fulltext, Reindex, and Search deduplication by topItem
 	attID, err := st.ItemIDByKey(1, attKey)
 	if err != nil || attID == 0 {
 		t.Fatalf("attID lookup: %d %v", attID, err)
@@ -288,7 +280,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("search should return parent item %s, got %+v", k1, items)
 	}
 
-	// 5. item.duplicate
 	resDup := execAction(t, reg, env, "item.duplicate", map[string]any{"key": k1})
 	dup := resDup.Data.(*ItemDetail)
 	k2 := dup.Key
@@ -299,19 +290,18 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("unexpected duplicate changeset: %+v", resDup.Changes)
 	}
 
-	// 6. item.list & library.stats
 	execExpectErr(t, reg, env, "item.list", map[string]any{"scope": "invalid"}, ErrInvalidInput)
 	execExpectErr(t, reg, env, "item.list", map[string]any{"sort": "invalid"}, ErrInvalidInput)
 
 	resListAll := execAction(t, reg, env, "item.list", map[string]any{"scope": "all", "sort": "creator", "desc": true, "limit": 10})
 	listAll := toMap(t, resListAll.Data)["items"].([]any)
-	if len(listAll) != 3 { // k1, k2, and standalone attachment saKey
+	if len(listAll) != 3 {
 		t.Fatalf("expected 3 listable items in all, got %d: %+v", len(listAll), listAll)
 	}
 
 	resListUnfiled := execAction(t, reg, env, "item.list", map[string]any{"scope": "unfiled", "sort": "modified"})
 	listUnfiled := toMap(t, resListUnfiled.Data)["items"].([]any)
-	if len(listUnfiled) != 2 { // k2 and saKey (k1 is in collKey)
+	if len(listUnfiled) != 2 {
 		t.Fatalf("expected 2 unfiled items, got %d: %+v", len(listUnfiled), listUnfiled)
 	}
 
@@ -321,7 +311,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("unexpected stats: %+v", stats)
 	}
 
-	// 7. item.related.*
 	execExpectErr(t, reg, env, "item.related.add", map[string]any{"key": k1, "relatedKey": k1}, ErrInvalidInput)
 	resRelAdd := execAction(t, reg, env, "item.related.add", map[string]any{"key": k1, "relatedKey": k2})
 	if !resRelAdd.Changes.LibraryDirty || !slices.Equal(resRelAdd.Changes.ItemKeys, []string{k1, k2}) {
@@ -341,7 +330,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("related.list should be empty after remove")
 	}
 
-	// 8. item.duplicates & item.merge
 	resDups := execAction(t, reg, env, "item.duplicates", nil)
 	groups := toMap(t, resDups.Data)["groups"].([]any)
 	if len(groups) != 1 || len(groups[0].([]any)) != 2 {
@@ -361,8 +349,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("unexpected merge changeset: %+v", resMerge.Changes)
 	}
 
-	// 9. item.restore, item.trash, item.erase, trash.empty
-	// k2 was trashed by merge; restore it, then trash saKey and k2, verify confirm guards
 	resRestore := execAction(t, reg, env, "item.restore", map[string]any{"keys": []string{k2}})
 	if int(toMap(t, resRestore.Data)["restored"].(float64)) != 1 {
 		t.Fatalf("expected restored=1, got %+v", resRestore.Data)
@@ -384,11 +370,9 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 		t.Fatalf("expected 2 items in trash, got %+v", resListTrash.Data)
 	}
 
-	// Destructive confirmation required
 	execExpectErr(t, reg, env, "item.erase", map[string]any{"keys": []string{k2}, "confirm": false}, ErrConfirmationRequired)
 	execExpectErr(t, reg, env, "trash.empty", map[string]any{"confirm": false}, ErrConfirmationRequired)
 
-	// Erase k2 permanently
 	resErase := execAction(t, reg, env, "item.erase", map[string]any{"keys": []string{k2}, "confirm": true})
 	if int(toMap(t, resErase.Data)["erased"].(float64)) != 1 {
 		t.Fatalf("expected erased=1, got %+v", resErase.Data)
@@ -398,7 +382,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 	}
 	execExpectErr(t, reg, env, "item.get", map[string]any{"key": k2}, ErrNotFound)
 
-	// Empty remaining trash (saKey)
 	resEmpty := execAction(t, reg, env, "trash.empty", map[string]any{"confirm": true})
 	if int(toMap(t, resEmpty.Data)["emptied"].(float64)) != 1 {
 		t.Fatalf("expected emptied=1, got %+v", resEmpty.Data)
@@ -416,7 +399,6 @@ func TestItemsCRUDAndReadActions(t *testing.T) {
 func TestItemsEdgeCases(t *testing.T) {
 	reg, env, _, _ := newTestEnv(t)
 
-	// Empty search & empty duplicates return empty slices (not null)
 	sRes := execAction(t, reg, env, "item.search", map[string]any{"query": ""})
 	if len(toMap(t, sRes.Data)["items"].([]any)) != 0 {
 		t.Fatalf("expected empty items: %+v", sRes.Data)
@@ -426,7 +408,6 @@ func TestItemsEdgeCases(t *testing.T) {
 		t.Fatalf("expected empty groups: %+v", dRes.Data)
 	}
 
-	// Create book and journalArticle
 	b1 := execAction(t, reg, env, "item.create", map[string]any{
 		"itemType": "book",
 		"title":    "Book One",
@@ -438,10 +419,8 @@ func TestItemsEdgeCases(t *testing.T) {
 		"title":    "Article One",
 	}).Data.(*ItemDetail)
 
-	// item.fulltext without attachment -> ErrNotFound
 	execExpectErr(t, reg, env, "item.fulltext", map[string]any{"key": b1.Key}, ErrNotFound)
 
-	// item.update with explicit empty creators & tags clears them
 	b1Upd := execAction(t, reg, env, "item.update", map[string]any{
 		"key":      b1.Key,
 		"creators": []any{},
@@ -451,7 +430,6 @@ func TestItemsEdgeCases(t *testing.T) {
 		t.Fatalf("expected creators and tags cleared, got %+v", b1Upd)
 	}
 
-	// item.merge mismatched types -> ErrInvalidInput
 	execExpectErr(t, reg, env, "item.merge", map[string]any{
 		"masterKey": b1.Key,
 		"otherKeys": []string{j1.Key},

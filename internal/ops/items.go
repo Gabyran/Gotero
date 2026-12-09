@@ -20,7 +20,6 @@ func init() {
 	RegisterDefaults(registerItemActions)
 }
 
-// CreatorInput accepts both Zotero API creator objects and model.Creator or "Last, First" strings.
 type CreatorInput struct {
 	CreatorType string `json:"creatorType,omitempty"`
 	Role        string `json:"role,omitempty"`
@@ -666,7 +665,6 @@ func runAttachmentAdd(ctx context.Context, env *Env, raw json.RawMessage) (Resul
 		}, nil
 	}
 
-	// Standalone attachment when parentKey is omitted.
 	name := filepath.Base(path)
 	ct := contentTypeForPath(name)
 	data := connector.ItemData{

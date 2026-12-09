@@ -428,7 +428,7 @@ func (s *Store) AddToCollection(coll int64, items []int64) (int, error) {
 		return 0, err
 	}
 	in := joinIDs(items)
-	// Load existing memberships in one query.
+
 	existing := map[int64]bool{}
 	er, err := s.Query(`SELECT item FROM collection_items WHERE coll=? AND item IN (`+in+`)`, coll)
 	if err != nil {
@@ -437,7 +437,7 @@ func (s *Store) AddToCollection(coll int64, items []int64) (int, error) {
 	for er.Next() {
 		existing[er.Int("item")] = true
 	}
-	// Load item refs in one query.
+
 	type refInfo struct {
 		id      int64
 		key     string
@@ -490,7 +490,6 @@ func (s *Store) AddToCollection(coll int64, items []int64) (int, error) {
 		return 0, nil
 	}
 
-	// Bulk-load sync_object JSON for items to add.
 	syncData := make(map[string]map[string]any, len(toAdd))
 	const chunk = 400
 	for start := 0; start < len(toAdd); start += chunk {

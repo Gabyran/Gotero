@@ -12,8 +12,6 @@ type fileLock struct {
 	f *os.File
 }
 
-// acquireFileLock acquires an OS-level exclusive flock that the kernel
-// automatically releases if the process crashes.
 func acquireFileLock(path string) (*fileLock, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {

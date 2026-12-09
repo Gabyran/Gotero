@@ -125,8 +125,7 @@ func (f *FileSyncer) syncFile(ctx context.Context, lib Library, item *Object, in
 			remoteMD5 = hash
 			remoteMTime = mtime
 		} else if stat.Exists {
-			// Local Store.AddAttachment pre-populates local md5/mtime before the
-			// file has ever been uploaded to WebDAV; absent .prop means upload.
+
 			remoteMD5 = ""
 			remoteMTime = 0
 		}
@@ -485,7 +484,7 @@ func webdavSameOrigin(a, b *url.URL) bool {
 		}
 		return "80"
 	}
-	// Allow http(:80) -> https(:443) upgrade on the same hostname.
+
 	if strings.EqualFold(b.Scheme, "http") && strings.EqualFold(a.Scheme, "https") &&
 		defaultPort(b) == "80" && defaultPort(a) == "443" {
 		return true
@@ -498,8 +497,7 @@ func webdavCheckRedirect(req *http.Request, via []*http.Request) error {
 		return errors.New("sync: webdav stopped after 10 redirects")
 	}
 	prev := via[len(via)-1]
-	// Never downgrade credentials over HTTPS -> HTTP, and never forward Basic Auth
-	// to unrelated hosts/ports (e.g. AList/OpenList 302 redirects to pre-signed OSS/S3 CDNs).
+
 	sameOrigin := webdavSameOrigin(req.URL, prev.URL)
 	downgrade := strings.EqualFold(prev.URL.Scheme, "https") && strings.EqualFold(req.URL.Scheme, "http")
 	if sameOrigin && !downgrade {
@@ -552,7 +550,6 @@ func (w *WebDAVClient) userAgent() string {
 	return defaultWebDAVUserAgent
 }
 
-// DAVResource represents a single resource returned by WebDAV PROPFIND.
 type DAVResource struct {
 	Path         string
 	Href         string
@@ -612,7 +609,6 @@ func (w *WebDAVClient) resolveURL(relPath string) (string, error) {
 	return u.String(), nil
 }
 
-// Sub returns a shallow copy of WebDAVClient scoped to subPath under RootURL.
 func (w *WebDAVClient) Sub(subPath string) *WebDAVClient {
 	cp := *w
 	clean := strings.Trim(subPath, "/")
@@ -727,8 +723,7 @@ func (w *WebDAVClient) doWithRetry(ctx context.Context, method, uri string, body
 			return nil, err
 		}
 		if body != nil || method == http.MethodPut {
-			// Always send explicit Content-Length (never Transfer-Encoding: chunked)
-			// because InfiniCLOUD, Yandex, pCloud, Apache, and nginx reject chunked PUTs.
+
 			req.ContentLength = int64(len(body))
 		}
 		if contentType != "" {
@@ -821,9 +816,7 @@ func (w *WebDAVClient) mkcol(ctx context.Context, uri string) error {
 	case 200, 201, 204, 301, 405:
 		return nil
 	case 302, 307, 308, 403, 409:
-		// InfiniCLOUD, Jianguoyun, Nextcloud, Koofr, Yandex, and Synology often
-		// return 403/409/302 on MKCOL against an already-existing mount root
-		// (e.g. /dav/ or /). Confirm existence via PROPFIND Depth: 0 before failing.
+
 		if exists, derr := w.dirExists(ctx, uri); derr == nil && exists {
 			return nil
 		}
@@ -843,9 +836,7 @@ func (w *WebDAVClient) EnsureRoot(ctx context.Context) error {
 	if !IsStatus(err, http.StatusConflict) {
 		return err
 	}
-	// HTTP 409 on MKCOL indicates an intermediate parent directory in RootURL
-	// does not exist yet (e.g. /dav/Academic/Gotero/). Walk upward until we
-	// find an existing ancestor collection, then MKCOL each missing level.
+
 	parsed, perr := url.Parse(rootURI)
 	if perr != nil {
 		return err
@@ -896,7 +887,6 @@ func (w *WebDAVClient) EnsureRoot(ctx context.Context) error {
 	return nil
 }
 
-// EnsureDir ensures relPath (and each intermediate parent directory under RootURL) exists.
 func (w *WebDAVClient) EnsureDir(ctx context.Context, relPath string) error {
 	if err := w.EnsureRoot(ctx); err != nil {
 		return err
@@ -1023,7 +1013,6 @@ type propfindResourceType struct {
 	Collection *struct{} `xml:"collection"`
 }
 
-// Propfind queries WebDAV directory/resource metadata using Depth ("0", "1", or "infinity").
 func (w *WebDAVClient) Propfind(ctx context.Context, relPath, depth string) ([]DAVResource, error) {
 	if depth == "" {
 		depth = "1"
