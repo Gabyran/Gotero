@@ -128,6 +128,9 @@ func (r *nativeReader) cancelAction() bool {
 }
 
 func (r *nativeReader) handleKey(ev ui.KeyEvent) bool {
+	if !r.isReaderTyping() && r.handleReaderKeybinding(ev) {
+		return true
+	}
 	if r.layout == nil || r.popupTyping() {
 		return false
 	}
