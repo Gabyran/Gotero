@@ -212,6 +212,7 @@ type App struct {
 	whatsNewOnce   sync.Once
 	whatsNewSigs   *whatsNewSignals
 	versionFn      func() string
+	backupWg       sync.WaitGroup
 }
 
 func Run(dir string) {
@@ -235,6 +236,7 @@ func Run(dir string) {
 		log.Fatal("open store: ", err)
 	}
 	a.st = st
+	a.startBackupCheck()
 	a.useAIIconDir()
 	a.applyLanguage()
 	a.applySearchKeys()
@@ -328,6 +330,7 @@ func (a *App) ready() {
 		a.stopWord()
 		a.releaseSingleInstance()
 		a.flushNote()
+		a.backupOnQuit()
 		a.st.Close()
 	})
 	if dir := os.Getenv("GOTERO_SHOTS"); dir != "" {
