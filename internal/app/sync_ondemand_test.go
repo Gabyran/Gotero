@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -241,5 +243,160 @@ func TestReaderOpensMissingRemoteAttachmentOnDemand(t *testing.T) {
 	statusText := a.sig().status.Peek()
 	if strings.TrimSpace(statusText) == "" {
 		t.Fatal("expected non-empty UI status message after on-demand fetch")
+	}
+}
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestAppEvictProtects507UploadFailureAndAllowsConfirmedControl(t *testing.T) {
+	dav := newTestMockDAVServer(t, "", "")
+	a := newWebDAVSyncTestApp(t, dav)
+
+	_ = a.st.SetPref(prefWebDAVEnabled, "true")
+	_ = a.st.SetPref(prefWebDAVURL, dav.rootURL())
+	_ = a.st.SetPref(prefWebDAVUsername, "")
+	a.webdavMarkFirstSyncDone(dav.rootURL())
+
+	parent, err := a.st.CreateItem("journalArticle", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	failBytes := []byte("%PDF-1.7\nfailed-upload-unique-local-copy")
+	failSrc := filepath.Join(t.TempDir(), "fail-507.pdf")
+	if err := os.WriteFile(failSrc, failBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attFail, err := a.st.AddAttachment(parent, failSrc, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFail, _ := a.st.ItemKey(attFail)
+
+	okBytes := []byte("%PDF-1.7\nconfirmed-remote-upload-copy")
+	okSrc := filepath.Join(t.TempDir(), "ok-control.pdf")
+	if err := os.WriteFile(okSrc, okBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attOK, err := a.st.AddAttachment(parent, okSrc, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyOK, _ := a.st.ItemKey(attOK)
+
+	baseTransport := dav.srv.Client().Transport
+	if baseTransport == nil {
+		baseTransport = http.DefaultTransport
+	}
+	a.ConfigureWebDAVSync(WebDAVSyncOptions{
+		MockURL: dav.rootURL(),
+		HTTPClient: &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.Method == http.MethodPut && strings.Contains(r.URL.Path, keyFail+".zip") {
+					return &http.Response{
+						StatusCode: http.StatusInsufficientStorage,
+						Status:     "507 Insufficient Storage",
+						Body:       io.NopCloser(strings.NewReader("quota exceeded")),
+						Header:     make(http.Header),
+						Request:    r,
+					}, nil
+				}
+				return baseTransport.RoundTrip(r)
+			}),
+		},
+	})
+
+	a.webdavSyncNow()
+	webdavWaitIdle(t, a, nil)
+
+	if _, err := a.evictAttachmentCache(0); err != nil {
+		t.Fatalf("evictAttachmentCache: %v", err)
+	}
+
+	ctx := context.Background()
+	stFail, err := a.st.Stat(ctx, keyFail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stFail.Exists {
+		t.Fatalf("attachment %s whose zip PUT returned 507 was wrongly evicted", keyFail)
+	}
+	localFailPath, err := a.st.AttachmentLocalPath(attFail)
+	if err != nil {
+		t.Fatalf("AttachmentLocalPath(%s): %v", keyFail, err)
+	}
+	gotFail, err := os.ReadFile(localFailPath)
+	if err != nil || !bytes.Equal(gotFail, failBytes) {
+		t.Fatalf("failed-upload attachment content corrupted or missing: err=%v got=%q", err, gotFail)
+	}
+
+	stOK, err := a.st.Stat(ctx, keyOK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stOK.Exists {
+		t.Fatalf("confirmed control attachment %s should be evicted", keyOK)
+	}
+}
+
+func TestAppEvictProtectsZoteroMigratedSyncState(t *testing.T) {
+	dav := newTestMockDAVServer(t, "", "")
+	a := newWebDAVSyncTestApp(t, dav)
+	_ = a.st.SetPref(prefWebDAVEnabled, "true")
+	_ = a.st.SetPref(prefWebDAVURL, dav.rootURL())
+	_ = a.st.SetPref(prefWebDAVUsername, "")
+	a.webdavMarkFirstSyncDone(dav.rootURL())
+
+	parent, err := a.st.CreateItem("book", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	migratedBytes := []byte("%PDF-1.7\nzotero-migrated-local-only")
+	src := filepath.Join(t.TempDir(), "zotero-migrated.pdf")
+	if err := os.WriteFile(src, migratedBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attID, err := a.st.AddAttachment(parent, src, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attKey, _ := a.st.ItemKey(attID)
+
+	if err := a.st.Exec(`UPDATE attachments SET sync_state=1 WHERE item=?`, attID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.Exec(`UPDATE items SET synced=1 WHERE id=?`, attID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.Exec(`UPDATE sync_object SET synced=1 WHERE key=?`, attKey); err != nil {
+		t.Fatal(err)
+	}
+	if pending, perr := a.st.PendingOplog(0); perr == nil && len(pending) > 0 {
+		if merr := a.st.MarkOplogPushed(pending[len(pending)-1].Seq); merr != nil {
+			t.Fatal(merr)
+		}
+	}
+
+	if _, err := a.evictAttachmentCache(0); err != nil {
+		t.Fatalf("evictAttachmentCache: %v", err)
+	}
+
+	st, err := a.st.Stat(context.Background(), attKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Exists {
+		t.Fatalf("Zotero-migrated attachment %s with sync_state=1 was wrongly evicted when never uploaded to WebDAV", attKey)
+	}
+	localPath, err := a.st.AttachmentLocalPath(attID)
+	if err != nil {
+		t.Fatalf("AttachmentLocalPath(%s): %v", attKey, err)
+	}
+	got, err := os.ReadFile(localPath)
+	if err != nil || !bytes.Equal(got, migratedBytes) {
+		t.Fatalf("migrated attachment bytes mismatch: err=%v got=%q", err, got)
 	}
 }

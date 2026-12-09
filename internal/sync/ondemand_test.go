@@ -1,8 +1,12 @@
 package sync_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/md5"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -226,5 +230,83 @@ func TestEvictAttachmentCacheLRUAndSafetyGuards(t *testing.T) {
 		if _, err := os.Stat(keep); err != nil {
 			t.Fatalf("protected dir %s must NEVER be evicted, err=%v", keep, err)
 		}
+	}
+}
+
+func TestSyncOnDemandUpdatesExistingLocalFileWhenRemoteNewer(t *testing.T) {
+	dav := newMockDAVServer(t)
+	devA := newTestDevice(t, "A", dav)
+	devB := newTestDevice(t, "B", dav)
+	devB.syncer.DownloadOnDemand = true
+	ctx := context.Background()
+
+	itemA, err := devA.st.CreateItem("journalArticle", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1Bytes := []byte("%PDF-1.7\nversion-1-payload")
+	pdfPath := filepath.Join(t.TempDir(), "paper.pdf")
+	if err := os.WriteFile(pdfPath, v1Bytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t1 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	_ = os.Chtimes(pdfPath, t1, t1)
+	attA, err := devA.st.AddAttachment(itemA, pdfPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attKey, err := devA.st.ItemKey(attA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devA.sync(t)
+
+	devB.sync(t)
+	if err := devB.syncer.FetchAttachmentOnDemand(ctx, userLib, attKey); err != nil {
+		t.Fatalf("FetchAttachmentOnDemand v1: %v", err)
+	}
+	statB, err := devB.st.Stat(ctx, attKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v2Bytes := []byte("%PDF-1.7\nversion-2-updated-payload")
+	v2Sum := md5.Sum(v2Bytes)
+	v2MD5 := hex.EncodeToString(v2Sum[:])
+	t2 := time.UnixMilli(statB.ModTime).UTC().Add(2 * time.Hour)
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	fw, err := zw.Create("paper.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write(v2Bytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dav.mu.Lock()
+	dav.files["/dav/zotero/"+attKey+".zip"] = davEntry{data: zipBuf.Bytes(), etag: `"v2zip"`, modTime: t2}
+	dav.files["/dav/zotero/"+attKey+".prop"] = davEntry{
+		data:    []byte(fmt.Sprintf(`<properties version="1"><mtime>%d</mtime><hash>%s</hash></properties>`, t2.UnixMilli(), v2MD5)),
+		etag:    `"v2prop"`,
+		modTime: t2,
+	}
+	dav.mu.Unlock()
+
+	devB.sync(t)
+
+	r, err := devB.st.Open(ctx, attKey)
+	if err != nil {
+		t.Fatalf("open updated local attachment: %v", err)
+	}
+	got, err := io.ReadAll(r)
+	r.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, v2Bytes) {
+		t.Fatalf("existing local attachment not updated on Sync in onDemand mode: got %q, want %q", got, v2Bytes)
 	}
 }
