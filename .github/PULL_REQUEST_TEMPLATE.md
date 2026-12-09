@@ -75,6 +75,7 @@ agent-written PRs for someone else's issue will be closed.
 
 - [ ] 遵守零 WebView 红线（`redline_test.go`），未引入 WebView 或隐藏浏览器窗口
 - [ ] 遵守 MyGo 1.0 保留式 Signal / Key 规范（禁止整窗 `ui.Dynamic` 重挂载，动态集合与分支统一使用 `ui.For`、`ui.DynamicOn` 或 `.Key(k)`）
+- [ ] 禁止编写代码注释（仅保留 `//go:*` 编译器/工具指令与 `#!` shebang），以清晰命名、短函数与测试/PR 表达意图
 - [ ] 未向代码仓提交宣发物料、大体积截图或原型画板
 - [ ] **一名真实的人类已完整通读本次提交的全部 diff，并对内容负责**
 
