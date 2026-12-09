@@ -580,15 +580,17 @@ func wrapFracTerm(s string) string {
 
 func stripMathDelims(s string, block bool) (string, bool) {
 	t := strings.TrimSpace(s)
-	if block && len(t) >= 4 && strings.HasPrefix(t, "$$") && strings.HasSuffix(t, "$$") && !isMathEscaped(t, len(t)-2) {
-		if inner := strings.TrimSpace(t[2 : len(t)-2]); inner != "" {
-			return inner, true
+	if block {
+		if len(t) >= 4 && strings.HasPrefix(t, "$$") && strings.HasSuffix(t, "$$") {
+			return t[2 : len(t)-2], true
 		}
+		if len(t) >= 2 && strings.HasPrefix(t, "$") && strings.HasSuffix(t, "$") {
+			return t[1 : len(t)-1], true
+		}
+		return s, false
 	}
-	if len(t) >= 2 && t[0] == '$' && t[len(t)-1] == '$' && !strings.HasPrefix(t, "$$") && !isMathEscaped(t, len(t)-1) {
-		if inner := strings.TrimSpace(t[1 : len(t)-1]); inner != "" {
-			return inner, true
-		}
+	if len(t) >= 2 && strings.HasPrefix(t, "$") && strings.HasSuffix(t, "$") {
+		return t[1 : len(t)-1], true
 	}
 	return s, false
 }
