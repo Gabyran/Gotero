@@ -211,6 +211,7 @@ func (a *App) editableValue(t *ui.Theme, key, value string, o valueOpts) ui.Elem
 					).
 					Label("编辑" + o.label).
 					OnClick(func() { a.beginEdit(key, valPeek()) })
+				a.attachTitleCaseMenu(b, key)
 				if !o.fit {
 					b.Style(s.Grow(1))
 				}
