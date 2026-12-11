@@ -27,9 +27,8 @@ type popoutWindow struct {
 }
 
 type popoutBodyMode struct {
-	kind   string
-	key    string
-	biMode biMode
+	kind string
+	key  string
 }
 
 func popoutLocalText(zh, en string) string {
@@ -264,7 +263,7 @@ func (a *App) popoutBodyModeFor(pw *popoutWindow) popoutBodyMode {
 		return popoutBodyMode{kind: "flow", key: tab.key}
 	}
 	if tab.bi != nil && tab.bi.mode != biModePDF {
-		return popoutBodyMode{kind: "bi", key: tab.key, biMode: tab.bi.mode}
+		return popoutBodyMode{kind: "bi", key: tab.key}
 	}
 	if tab.r != nil {
 		return popoutBodyMode{kind: "pdf", key: tab.key}

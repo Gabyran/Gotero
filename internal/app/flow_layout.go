@@ -152,8 +152,33 @@ func (r *flowReader) patchMeasuredHeights(first, last int) {
 }
 
 func (r *flowReader) relayout() {
-	r.extraRects = nil
-	r.changeAppearance(func() {})
+	if r.extraRects != nil {
+		clear(r.extraRects)
+	} else {
+		r.extraRects = map[int]ui.Rect{}
+	}
+	if r.layout == nil {
+		r.changeAppearance(func() {})
+		return
+	}
+	ch := r.currentChapter()
+	if ch == nil || ch.doc == nil || len(ch.doc.Blocks) == 0 {
+		return
+	}
+	top := r.currentPos()
+	if r.jump != nil {
+		top = *r.jump
+	}
+	colW := r.columnWidth()
+	key := r.layoutKey(len(ch.doc.Blocks))
+	r.layout = newFlowLayout(key, r.estimateHeights(ch.doc.Blocks, colW), colW)
+	r.jump = &flowPos{Chapter: top.Chapter, Block: top.Block, Offset: top.Offset}
+	if target, ok := r.jumpTarget(r.jump); ok {
+		r.scrollState().ScrollTo(0, max(0, target))
+	}
+	if r.sigs != nil {
+		bumpRev(r.sigs.layoutRev)
+	}
 }
 
 func (r *flowReader) layoutKey(n int) string {

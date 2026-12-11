@@ -385,24 +385,37 @@ func (d *biDoc) sync() {
 	bumpRev(d.a.biRev())
 }
 
+func (d *biDoc) syncBackToPDF(notify bool) {
+	if d.flow == nil || d.tab == nil || d.tab.r == nil {
+		return
+	}
+	i, _, ok := d.flow.topBlock()
+	if !ok || i < 0 || i >= len(d.blockPage) {
+		return
+	}
+	page := d.blockPage[i]
+	if d.tab.r.layout != nil {
+		d.tab.r.jumpTo(page)
+		if notify {
+			d.tab.r.moved()
+		}
+		return
+	}
+	d.tab.r.openPage = page
+	if d.tab.r.pending != nil {
+		d.tab.r.pending.page = page
+		d.tab.r.pending.top = nil
+		d.tab.r.pending.left = nil
+	}
+}
+
 func (d *biDoc) close() {
 	if d == nil {
 		return
 	}
 	d.saveState()
-	if d.mode != biModePDF && d.flow != nil && d.tab != nil && d.tab.r != nil {
-		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
-			if d.tab.r.layout != nil {
-				d.tab.r.jumpTo(d.blockPage[i])
-			} else {
-				d.tab.r.openPage = d.blockPage[i]
-				if d.tab.r.pending != nil {
-					d.tab.r.pending.page = d.blockPage[i]
-					d.tab.r.pending.top = nil
-					d.tab.r.pending.left = nil
-				}
-			}
-		}
+	if d.mode != biModePDF {
+		d.syncBackToPDF(false)
 	}
 	if d.cancel != nil {
 		d.cancel()
@@ -435,11 +448,8 @@ func (d *biDoc) setMode(m biMode) {
 			d.jumpToPage(d.syncPage)
 		}
 	}
-	if m == biModePDF && d.flow != nil && d.tab.r != nil {
-		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
-			d.tab.r.jumpTo(d.blockPage[i])
-			d.tab.r.moved()
-		}
+	if m == biModePDF {
+		d.syncBackToPDF(true)
 	}
 	if prev == biModeDual && d.job != nil {
 		d.job.Stop()

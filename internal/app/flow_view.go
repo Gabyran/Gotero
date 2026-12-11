@@ -23,6 +23,7 @@ type flowBodyKey struct {
 	failed  string
 	empty   bool
 	appRev  int
+	bodyRev int
 }
 
 func (r *flowReader) view() {
@@ -434,17 +435,18 @@ func (r *flowReader) body(root ui.Element) {
 		chIdx := sg.cur.Get()
 		sg.docRev.Get()
 		ar := appRev.Get()
+		br := sg.bodyRev.Get()
 		ch := r.currentChapter()
 		if ch == nil {
-			return flowBodyKey{ch: chIdx, missing: true, appRev: ar}
+			return flowBodyKey{ch: chIdx, missing: true, appRev: ar, bodyRev: br}
 		}
 		if ch.failed != "" {
-			return flowBodyKey{ch: chIdx, failed: ch.failed, appRev: ar}
+			return flowBodyKey{ch: chIdx, failed: ch.failed, appRev: ar, bodyRev: br}
 		}
 		if ch.doc == nil || len(ch.doc.Blocks) == 0 {
-			return flowBodyKey{ch: chIdx, empty: true, appRev: ar}
+			return flowBodyKey{ch: chIdx, empty: true, appRev: ar, bodyRev: br}
 		}
-		return flowBodyKey{ch: chIdx, appRev: ar}
+		return flowBodyKey{ch: chIdx, appRev: ar, bodyRev: br}
 	})
 
 	ui.DynamicOn(bodyKey.Get, func(bk flowBodyKey) {
@@ -932,10 +934,14 @@ func (r *flowReader) setFontSize(v float32) {
 
 func (r *flowReader) changeAppearance(fn func()) {
 	top := r.currentPos()
+	if r.jump != nil {
+		top = *r.jump
+	}
 	fn()
 	r.rowRects = map[int]ui.Rect{}
 	r.rowEls = map[int]ui.Element{}
 	r.extraEls = map[int]ui.Element{}
+	r.extraRects = map[int]ui.Rect{}
 	r.layout = nil
 	r.measuring = nil
 	r.justifyCache = nil
@@ -946,6 +952,7 @@ func (r *flowReader) changeAppearance(fn func()) {
 		r.sigs.widthMode.Set(r.widthMode)
 		r.sigs.pageMode.Set(r.pageMode)
 		r.sigs.justify.Set(r.justify)
+		bumpRev(r.sigs.bodyRev)
 		bumpRev(r.sigs.docRev)
 		bumpRev(r.sigs.layoutRev)
 	}

@@ -458,6 +458,7 @@ type flowSignals struct {
 	themeDark *ui.Signal[bool]
 
 	docRev    *ui.Signal[int]
+	bodyRev   *ui.Signal[int]
 	layoutRev *ui.Signal[int]
 	annotsRev *ui.Signal[int]
 	hitsRev   *ui.Signal[int]
@@ -500,6 +501,7 @@ func (r *flowReader) sig() *flowSignals {
 			themeID:      ui.NewSignal(r.themeID),
 			themeDark:    ui.NewSignal(r.themeDark),
 			docRev:       ui.NewSignal(0),
+			bodyRev:      ui.NewSignal(0),
 			layoutRev:    ui.NewSignal(0),
 			annotsRev:    ui.NewSignal(0),
 			hitsRev:      ui.NewSignal(0),
@@ -889,7 +891,7 @@ func (r *flowReader) replaceReflowDoc(doc *flowdoc.Doc, jumpBlock int) {
 	r.cur = 0
 	r.layout = nil
 	r.measuring = nil
-	r.extraRects = nil
+	r.extraRects = map[int]ui.Rect{}
 	r.rowRects = map[int]ui.Rect{}
 	r.rowEls = map[int]ui.Element{}
 	r.extraEls = map[int]ui.Element{}
@@ -902,6 +904,7 @@ func (r *flowReader) replaceReflowDoc(doc *flowdoc.Doc, jumpBlock int) {
 	}
 	if r.sigs != nil {
 		r.sigs.cur.Set(0)
+		bumpRev(r.sigs.bodyRev)
 		bumpRev(r.sigs.docRev)
 	}
 }
@@ -1411,6 +1414,7 @@ func (r *flowReader) applyPos(p flowPos) {
 		r.setActive("")
 		if r.sigs != nil {
 			r.sigs.cur.Set(r.cur)
+			bumpRev(r.sigs.bodyRev)
 			bumpRev(r.sigs.docRev)
 			bumpRev(r.sigs.selRev)
 		}
@@ -1495,6 +1499,7 @@ func (r *flowReader) setChapter(i int, anchor string) {
 	r.jump = &flowPos{Chapter: i, Block: block}
 	if r.sigs != nil {
 		r.sigs.cur.Set(i)
+		bumpRev(r.sigs.bodyRev)
 		bumpRev(r.sigs.docRev)
 		bumpRev(r.sigs.selRev)
 	}
