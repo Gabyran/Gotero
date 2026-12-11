@@ -507,13 +507,6 @@ func (r *nativeReader) saveImageRegion(page int, rect pdfapi.Rect) {
 		return
 	}
 	key := reader.GenerateKey()
-	if is, ok := r.opts.Store.(imageStore); ok {
-		if err := is.SaveAnnotationImage(context.Background(), key, buf.Bytes()); err != nil {
-			r.status = "图片保存失败: " + err.Error()
-			r.wp3bBump()
-			return
-		}
-	}
 	now := wp3bIsoNow()
 	a := nreader.Annotation{
 		Key:          key,
@@ -531,6 +524,14 @@ func (r *nativeReader) saveImageRegion(page int, rect pdfapi.Rect) {
 		r.status = "保存图片批注失败: " + err.Error()
 		r.wp3bBump()
 		return
+	}
+	if is, ok := r.opts.Store.(imageStore); ok {
+		if err := is.SaveAnnotationImage(context.Background(), key, buf.Bytes()); err != nil {
+			_ = r.opts.Store.DeleteAnnotation(context.Background(), key)
+			r.status = "图片保存失败: " + err.Error()
+			r.wp3bBump()
+			return
+		}
 	}
 	r.annots = append(r.annots, a)
 	r.annotRecordCreated(a.Key)
