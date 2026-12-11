@@ -110,7 +110,7 @@ type InkPosition struct {
 }
 
 func InkPositionJSON(page int, paths [][]Point, pageH float32) json.RawMessage {
-	ip := InkPosition{PageIndex: page, Width: 1.5, Paths: make([][]float64, 0, len(paths))}
+	ip := InkPosition{PageIndex: page, Width: 0.5, Paths: make([][]float64, 0, len(paths))}
 	for _, path := range paths {
 		flat := make([]float64, 0, len(path)*2)
 		for _, p := range path {

@@ -908,7 +908,7 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 		}
 	}
 	if len(r.ink) > 1 && r.dragInk {
-		r.drawPath(p, box, dst, r.ink, max(1, r.inkWidthDefault()*r.layout.Zoom), r.annotationColor(r.pen))
+		r.drawPath(p, box, dst, r.ink, inkZoomStrokeWidth(r.inkWidthDefault(), r.layout.Zoom), r.annotationColor(r.pen))
 	}
 	if selRects := r.sel.Rects[page]; len(selRects) > 0 {
 		switch r.tool {

@@ -17,11 +17,14 @@ const (
 	prefEraserSize = "reader.eraser.size"
 	prefTextSize   = "reader.text.size"
 
-	defaultInkSize    = 2
+	defaultInkSize    = 0.5
+	minInkSize        = 0.1
+	maxInkSize        = 1
+	inkSizeStep       = 0.1
 	defaultEraserSize = 16
-	minInkSize        = 0.2
-	maxInkSize        = 25
-	inkSizeStep       = 0.2
+	minEraserSize     = 0.2
+	maxEraserSize     = 25
+	eraserSizeStep    = 0.2
 )
 
 type readerToolSizes struct {
@@ -68,7 +71,7 @@ func snapSize(v, lo, hi, step float32) float32 {
 func (r *nativeReader) loadToolSizes() {
 	r.sizes = readerToolSizes{
 		ink:    prefSize(r.toolPref(prefInkSize, ""), defaultInkSize, minInkSize, maxInkSize),
-		eraser: prefSize(r.toolPref(prefEraserSize, ""), defaultEraserSize, minInkSize, maxInkSize),
+		eraser: prefSize(r.toolPref(prefEraserSize, ""), defaultEraserSize, minEraserSize, maxEraserSize),
 		text:   prefSize(r.toolPref(prefTextSize, ""), textToolFontSize, textFontSizeMin, textFontSizeMax),
 	}
 }
@@ -110,7 +113,7 @@ func (r *nativeReader) setInkSize(v float32) {
 }
 
 func (r *nativeReader) setEraserSize(v float32) {
-	v = snapSize(v, minInkSize, maxInkSize, inkSizeStep)
+	v = snapSize(v, minEraserSize, maxEraserSize, eraserSizeStep)
 	if r.sizes.eraser == v {
 		return
 	}
@@ -201,7 +204,7 @@ func (r *nativeReader) toolSizeTarget() (toolSizeTarget, bool) {
 			lo: minInkSize, hi: maxInkSize, step: inkSizeStep, apply: r.setInkSize}, true
 	case toolEraser:
 		return toolSizeTarget{id: "tool:eraser", label: "橡皮大小", name: "橡皮大小", value: r.eraserWidth(),
-			lo: minInkSize, hi: maxInkSize, step: inkSizeStep, apply: r.setEraserSize}, true
+			lo: minEraserSize, hi: maxEraserSize, step: eraserSizeStep, apply: r.setEraserSize}, true
 	case toolText:
 		return toolSizeTarget{id: "tool:text", label: "字号", name: "文字批注字号", value: r.textSizeDefault(),
 			sizes: textFontSizes, apply: r.setTextSizeDefault}, true

@@ -9,7 +9,10 @@ import (
 	"gotero/internal/pdfapi"
 )
 
-const defaultInkWidth = 1.5
+const (
+	defaultInkWidth = defaultInkSize
+	minInkStrokeDIP = 0.1
+)
 
 func inkWidthPoints(a nreader.Annotation) float32 {
 	var ip nreader.InkPosition
@@ -19,8 +22,12 @@ func inkWidthPoints(a nreader.Annotation) float32 {
 	return float32(ip.Width)
 }
 
+func inkZoomStrokeWidth(widthPoints, zoom float32) float32 {
+	return max(minInkStrokeDIP, widthPoints*zoom)
+}
+
 func inkStrokeWidth(a nreader.Annotation, zoom float32) float32 {
-	return max(1, inkWidthPoints(a)*zoom)
+	return inkZoomStrokeWidth(inkWidthPoints(a), zoom)
 }
 
 func inkHitThreshold(widthPDF float32) float32 {
