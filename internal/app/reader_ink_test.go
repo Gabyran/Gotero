@@ -93,3 +93,26 @@ func TestInkHitAndStrokeWidthUnit(t *testing.T) {
 		t.Fatalf("inkStrokeWidth = %v, want 12", w)
 	}
 }
+
+func TestInkStrokeWidthAllowsSubPixelBelowOne(t *testing.T) {
+	half := nreader.Annotation{Type: nreader.TypeInk, Position: `{"pageIndex":0,"width":0.5,"paths":[[0,0,10,10]]}`}
+	if got := inkStrokeWidth(half, 1); got != 0.5 {
+		t.Fatalf("inkStrokeWidth(0.5, 1) = %v, want 0.5", got)
+	}
+	thin := nreader.Annotation{Type: nreader.TypeInk, Position: `{"pageIndex":0,"width":0.2,"paths":[[0,0,10,10]]}`}
+	if got := inkStrokeWidth(thin, 1); got != 0.2 {
+		t.Fatalf("inkStrokeWidth(0.2, 1) = %v, want 0.2", got)
+	}
+	missing := nreader.Annotation{Type: nreader.TypeInk}
+	if got := inkWidthPoints(missing); got != 0.5 {
+		t.Fatalf("inkWidthPoints(missing) = %v, want 0.5", got)
+	}
+	zero := nreader.Annotation{Type: nreader.TypeInk, Position: `{"pageIndex":0,"width":0,"paths":[[0,0,10,10]]}`}
+	if got := inkWidthPoints(zero); got != 0.5 {
+		t.Fatalf("inkWidthPoints(zero) = %v, want 0.5", got)
+	}
+	legacy := nreader.Annotation{Type: nreader.TypeInk, Position: `{"pageIndex":0,"width":6,"paths":[[0,0,10,10]]}`}
+	if got := inkStrokeWidth(legacy, 2); got != 12 {
+		t.Fatalf("inkStrokeWidth(6, 2) = %v, want 12", got)
+	}
+}
