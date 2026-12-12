@@ -262,11 +262,11 @@ func (a *App) popoutBodyModeFor(pw *popoutWindow) popoutBodyMode {
 	if tab.flow != nil {
 		return popoutBodyMode{kind: "flow", key: tab.key}
 	}
-	if tab.bi != nil && tab.bi.mode != biModePDF {
-		return popoutBodyMode{kind: "bi", key: tab.key}
-	}
 	if tab.r != nil {
 		return popoutBodyMode{kind: "pdf", key: tab.key}
+	}
+	if tab.bi != nil && tab.bi.mode != biModePDF {
+		return popoutBodyMode{kind: "bi", key: tab.key}
 	}
 	return popoutBodyMode{}
 }
@@ -341,18 +341,14 @@ func (a *App) popoutView(pw *popoutWindow) {
 						}
 					case "bi":
 						if tab.bi != nil {
-							ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biViewTransition).Children(func() {
+							ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 								tab.bi.view()
 							})
 							a.styleInstallDialog()
 						}
 					case "pdf":
 						if tab.r != nil {
-							tab.r.setSuspended(false)
-							tab.r.shortcuts()
-							ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biViewTransition).Children(func() {
-								tab.r.view()
-							})
+							a.pdfTabContent(tab, false)
 							a.styleInstallDialog()
 						}
 					}

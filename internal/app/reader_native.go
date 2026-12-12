@@ -420,6 +420,19 @@ func (r *nativeReader) tilesNotify(wake func()) func() {
 }
 
 func (r *nativeReader) view() {
+	r.viewWith(true)
+}
+
+func (r *nativeReader) toolbarOnlyView() {
+	r.sig()
+	r.toolbar()
+}
+
+func (r *nativeReader) bodyOnlyView() {
+	r.viewWith(false)
+}
+
+func (r *nativeReader) viewWith(showToolbar bool) {
 	c := ui.Current()
 	r.mount(c)
 	sg := r.sig()
@@ -440,8 +453,10 @@ func (r *nativeReader) view() {
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	root.ObserveInput(func(ui.InputEvent) { r.poke() })
 	root.Children(func() {
-		r.toolbar()
-		ui.Divider()
+		if showToolbar {
+			r.toolbar()
+			ui.Divider()
+		}
 		ui.Row().Style(style.Grow(1), style.Align(style.Stretch)).Children(func() {
 			ui.Show(sg.sideOpen.Get, func() {
 				r.sidebar()

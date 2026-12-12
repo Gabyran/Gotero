@@ -437,7 +437,11 @@ func previewWaitReaderModeReady(t *testing.T, a *App, tt *ui.Tester) {
 		return
 	}
 	if tab.r != nil {
-		waitPreviewReaderPage(t, tab.r, tt, tab.r.currentPage())
+		page := tab.r.currentPage()
+		if tab.r.layout != nil && tab.r.bmps[tab.r.pageRequest(page).Key()] != nil {
+			return
+		}
+		waitPreviewReaderPage(t, tab.r, tt, page)
 	}
 }
 

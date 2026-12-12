@@ -31,29 +31,32 @@ type biSegPillMatch struct{ key string }
 var (
 	biModeSpring    = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond}}
 	biSegPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond}}
+	biZoomAnim      = ui.Animation{Duration: 360 * time.Millisecond, Ease: ui.EaseOut}
 
-	biViewTransition = s.Of(
+	biPDFZoomTransition = s.Of(
+		s.Origin(0.5, 0.24),
 		ui.Animate(&ui.Transition{
-			Animation:    biModeSpring,
+			Animation:    biZoomAnim,
 			Opacity:      true,
 			Pose:         true,
-			ExitDuration: 160 * time.Millisecond,
+			ExitDuration: 380 * time.Millisecond,
 			ExitEase:     ui.EaseOut,
 		}),
-		s.Enter(s.Opacity(0), s.Scale(0.988), s.Y(10)),
-		s.Exit(s.Opacity(0), s.Scale(0.994)),
+		s.Enter(s.Opacity(0), s.Scale(1.26)),
+		s.Exit(s.Scale(1.26)),
 	)
 
-	biFlowEnterTransition = s.Of(
+	biReflowZoomTransition = s.Of(
+		s.Origin(0.5, 0.24),
 		ui.Animate(&ui.Transition{
-			Animation:    biModeSpring,
+			Animation:    biZoomAnim,
 			Opacity:      true,
 			Pose:         true,
-			ExitDuration: 140 * time.Millisecond,
+			ExitDuration: 380 * time.Millisecond,
 			ExitEase:     ui.EaseOut,
 		}),
-		s.Enter(s.Opacity(0), s.Y(8)),
-		s.Exit(s.Opacity(0)),
+		s.Enter(s.Opacity(0), s.Scale(0.79)),
+		s.Exit(s.Scale(0.79)),
 	)
 
 	biCardTransition = s.Of(

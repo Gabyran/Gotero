@@ -311,29 +311,49 @@ func (a *App) rootView() {
 			if tab.r != nil {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
 					a.tabChrome(func() {
-						ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
-							ui.DynamicOn(func() bool {
-								a.biRev().Get()
-								return tab.bi != nil && tab.bi.mode != biModePDF
-							}, func(biActive bool) {
-								if biActive && tab.bi != nil {
-									ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biViewTransition).Children(func() {
-										tab.bi.view()
-									})
-									return
-								}
-								tab.r.shortcuts()
-								ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biViewTransition).Children(func() {
-									tab.r.view()
-								})
-								a.heatTabTick(tab)
-							})
-						})
+						a.pdfTabContent(tab, true)
 						a.styleInstallDialog()
 					})
 					a.updateToast()
 				})
 			}
+		})
+	})
+}
+
+func (a *App) pdfTabContent(tab *readerTab, trackHeat bool) {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Background(s.Palette.Background)).Children(func() {
+		ui.DynamicOn(func() bool {
+			a.biRev().Get()
+			return tab.bi != nil && tab.bi.mode != biModePDF
+		}, func(biActive bool) {
+			if biActive && tab.bi != nil {
+				tab.bi.toolbarView()
+				return
+			}
+			tab.r.toolbarOnlyView()
+		})
+		ui.Divider()
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
+			ui.DynamicOn(func() bool {
+				a.biRev().Get()
+				return tab.bi != nil && tab.bi.mode != biModePDF
+			}, func(biActive bool) {
+				if biActive && tab.bi != nil {
+					ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biReflowZoomTransition).Children(func() {
+						tab.bi.bodyView()
+					})
+					return
+				}
+				tab.r.setSuspended(false)
+				tab.r.shortcuts()
+				ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biPDFZoomTransition).Children(func() {
+					tab.r.bodyOnlyView()
+				})
+				if trackHeat {
+					a.heatTabTick(tab)
+				}
+			})
 		})
 	})
 }

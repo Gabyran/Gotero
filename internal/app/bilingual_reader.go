@@ -1792,7 +1792,7 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 				}
 				b.Children(func() {
 					if active {
-						ui.Box().Key("pill").Style(
+						ui.Box().Key("pill").PassThrough(true).Style(
 							s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
 							s.Radius(6), s.Background(s.Palette.Accent.Alpha(0.13)),
 							ui.Animate(&ui.Transition{
@@ -1850,70 +1850,94 @@ func (d *biDoc) phase() biPhase {
 }
 
 func (d *biDoc) view() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		d.toolbarView()
+		ui.Divider()
+		d.bodyView()
+	})
+}
+
+func (d *biDoc) toolbarView() {
 	c := ui.Current()
-	ui.Watch(d.a.sig().prefsRev.Get, func(_, _ int) { c.Post(d.sync) })
 	ui.DynamicOn(d.phase, func(p biPhase) {
 		if !p.flow {
-			d.message(p.failed)
+			d.messageToolbar()
 			return
 		}
 		if d.flow == nil && !d.ensureFlow() {
 			c.Post(d.sync)
+			d.messageToolbar()
 			return
 		}
-		if d.mode == biModeDual {
-			d.ensureJob()
-		}
-		f := d.flow
-		ui.Watch(f.scrollState().Y, func(y, prev float32) {
-			if y != prev {
-				c.Post(d.autoSave)
-			}
-		})
-		ui.Column().Key("bi-flow").Style(s.Width(s.Fill), s.Height(s.Fill), biFlowEnterTransition).Children(func() {
-			f.view()
-		})
-		c.Post(func() {
-			f.uiMu.Lock()
-			f.uiCtx = c
-			f.uiMu.Unlock()
-		})
-		d.a.pdf2zhDialog()
+		d.flow.toolbarOnlyView()
 	})
 }
 
-func (d *biDoc) message(failed string) {
+func (d *biDoc) bodyView() {
+	c := ui.Current()
+	ui.Watch(d.a.sig().prefsRev.Get, func(_, _ int) { c.Post(d.sync) })
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+		ui.DynamicOn(d.phase, func(p biPhase) {
+			if !p.flow {
+				d.messageBody(p.failed)
+				return
+			}
+			if d.flow == nil && !d.ensureFlow() {
+				c.Post(d.sync)
+				return
+			}
+			if d.mode == biModeDual {
+				d.ensureJob()
+			}
+			f := d.flow
+			ui.Watch(f.scrollState().Y, func(y, prev float32) {
+				if y != prev {
+					c.Post(d.autoSave)
+				}
+			})
+			f.bodyOnlyView()
+			c.Post(func() {
+				f.uiMu.Lock()
+				f.uiCtx = c
+				f.uiMu.Unlock()
+			})
+			d.a.pdf2zhDialog()
+		})
+	})
+}
+
+func (d *biDoc) messageToolbar() {
 	c := ui.Current()
 	bar := c.TitleBar()
+	ui.Toolbar(func() {
+		ui.Text(d.tab.title).Style(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
+		ui.Spacer()
+		d.a.biSegment(d.tab)
+	}).DragWindow().Label(tr("阅读器工具栏")).Style(s.Dynamic(func() s.Attr {
+		b := bar.Get()
+		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
+	}))
+}
+
+func (d *biDoc) messageBody(failed string) {
 	muted := s.TextColor(s.Palette.TextMuted)
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-		ui.Toolbar(func() {
-			ui.Text(d.tab.title).Style(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
-			ui.Spacer()
-			d.a.biSegment(d.tab)
-		}).DragWindow().Label(tr("阅读器工具栏")).Style(s.Dynamic(func() s.Attr {
-			b := bar.Get()
-			return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
-		}))
-		ui.Divider()
-		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-			back := func() {
-				ui.Button(tr("回到原版")).OnClick(func() { d.setMode(biModePDF) })
-			}
-			switch failed {
-			case "":
-				ui.Text(tr("正在把 PDF 重排成阅读模式…")).Style(s.FontSize(13), muted)
-			case "notext":
-				ui.Icon(icons.Get("text-select")).Style(s.FontSize(26), muted)
-				ui.Text(tr("这个 PDF 没有可重排的文字")).Style(s.FontSize(14))
-				ui.Text(tr("可能是扫描版。先做文字识别，再回来用阅读模式。")).Style(s.FontSize(12), muted)
-				back()
-			default:
-				ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(26), muted)
-				ui.Text(tr("重排没成功")).Style(s.FontSize(14))
-				ui.Text(failed).Style(s.FontSize(12), muted, s.MaxLines(3))
-				back()
-			}
-		})
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+		back := func() {
+			ui.Button(tr("回到原版")).OnClick(func() { d.setMode(biModePDF) })
+		}
+		switch failed {
+		case "":
+			ui.Text(tr("正在把 PDF 重排成阅读模式…")).Style(s.FontSize(13), muted)
+		case "notext":
+			ui.Icon(icons.Get("text-select")).Style(s.FontSize(26), muted)
+			ui.Text(tr("这个 PDF 没有可重排的文字")).Style(s.FontSize(14))
+			ui.Text(tr("可能是扫描版。先做文字识别，再回来用阅读模式。")).Style(s.FontSize(12), muted)
+			back()
+		default:
+			ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(26), muted)
+			ui.Text(tr("重排没成功")).Style(s.FontSize(14))
+			ui.Text(failed).Style(s.FontSize(12), muted, s.MaxLines(3))
+			back()
+		}
 	})
 }

@@ -27,6 +27,19 @@ type flowBodyKey struct {
 }
 
 func (r *flowReader) view() {
+	r.viewWith(true)
+}
+
+func (r *flowReader) toolbarOnlyView() {
+	r.sig()
+	r.toolbar()
+}
+
+func (r *flowReader) bodyOnlyView() {
+	r.viewWith(false)
+}
+
+func (r *flowReader) viewWith(showToolbar bool) {
 	c := ui.Current()
 	r.uiMu.Lock()
 	r.uiCtx = c
@@ -67,8 +80,10 @@ func (r *flowReader) view() {
 	sg := r.sig()
 	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background))
 	root.Children(func() {
-		r.toolbar()
-		ui.Divider()
+		if showToolbar {
+			r.toolbar()
+			ui.Divider()
+		}
 		if x := r.opts.Extras; x != nil && x.Strip != nil {
 			x.Strip()
 		}
