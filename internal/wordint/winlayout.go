@@ -74,3 +74,17 @@ func winStartupDirs(startupPaths []string, appData string) []string {
 	add(winStartupFallbackDir(appData))
 	return out
 }
+
+func winRegStatusOK(rc uintptr) bool {
+	return uint32(rc) == 0
+}
+
+func winAppDataFallback(appData, userProfile string) string {
+	if dir := strings.TrimSpace(appData); dir != "" {
+		return dir
+	}
+	if up := strings.TrimSpace(userProfile); up != "" {
+		return filepath.Join(up, "AppData", "Roaming")
+	}
+	return ""
+}

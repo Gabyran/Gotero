@@ -7,6 +7,8 @@ import (
 	"os"
 )
 
+//go:generate go run ../../cmd/buildworddotm
+
 //go:embed assets/wordwin
 var winAssets embed.FS
 

@@ -1138,6 +1138,7 @@
   "已存成第 %s 页的便签": "Saved as a note on page %s",
   "已存成第 %s 页的批注": "Saved as an annotation on page %s",
   "已存成选中原文的批注": "Saved as an annotation on the selected text",
+  "已安装。重新打开 Word 后，在 Gotero 选项卡里插入引文": "Installed. Restart Word and use the Gotero tab to insert citations.",
   "已安装。重新打开 Word 后，在 Zotero 选项卡里插入引文": "Installed. Restart Word and use the Zotero tab to insert citations.",
   "已安装插件": "Installed Plugins",
   "已导入 %d 个条目，%d 个附件复制失败。": "Imported %d items (%d attachment copy failures).",

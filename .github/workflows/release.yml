@@ -204,6 +204,12 @@ jobs:
           file internal/wordint/assets/libZoteroWordIntegration.dylib
           lipo -info internal/wordint/assets/libZoteroWordIntegration.dylib
 
+      - name: Verify embedded Windows Word template
+        if: startsWith(matrix.platform, 'windows/')
+        run: |
+          test -s internal/wordint/assets/wordwin/Gotero.dotm
+          go test -count=1 ./internal/wordint -run '^TestWin(TemplateAssets|Embedded)'
+
       - name: Import macOS signing certificate & notary credentials (when configured)
         if: matrix.platform == 'darwin/universal'
         env:
