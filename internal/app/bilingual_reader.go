@@ -1417,8 +1417,8 @@ func (d *biDoc) card(bu biUnit) {
 	}
 	f := d.flow
 	if st == bilingual.StateFailed {
-		ui.Column().Style(s.Gap(4), s.Padding(9, 14), s.Radius(8), s.Background(s.Palette.Danger.Alpha(0.06)),
-			s.MarginBottom(f.fontSize*1.1)).Children(func() {
+		ui.Column().Key("card-"+key).Style(s.Gap(4), s.Padding(9, 14), s.Radius(8), s.Background(s.Palette.Danger.Alpha(0.06)),
+			s.MarginBottom(f.fontSize*1.1), biCardTransition).Children(func() {
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("这段没翻成：")+biErrText(err, d.host)).Style(s.FontSize(13), s.LineHeight(1.5), s.TextColor(s.Palette.Danger), s.Grow(1), s.Shrink(1))
 				ui.Button(tr("重试")).OnClick(func() { d.retranslate(key) })
@@ -1429,7 +1429,7 @@ func (d *biDoc) card(bu biUnit) {
 		})
 		return
 	}
-	el := ui.Column().Style(s.Gap(6), s.MarginBottom(f.fontSize*1.1))
+	el := ui.Column().Key("card-"+key).Style(s.Gap(6), s.MarginBottom(f.fontSize*1.1), biCardTransition)
 	biApplyStyle(el, d.a.biStyle(), d.inkColor(), heading, bu.title)
 	el.OnHover(func(in bool) {
 		if in {
@@ -1704,7 +1704,7 @@ func (d *biDoc) stripBar(st biStripState) {
 			text(trf("这本书已经译完，%d 段", st.done))
 		}
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true), s.Background(s.Palette.Surface)).Children(func() {
+	ui.Column().Key("bi-strip").Style(s.Width(s.Fill), s.Height(33), s.NoShrink(true), s.Overflow(s.Clip), s.Background(s.Palette.Surface), biStripTransition).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 14), s.Gap(8), s.Align(s.Center)).Children(body)
 		bar := ui.Row().Style(s.Width(s.Fill), s.Height(2))
 		if frac < 0 {
@@ -1715,8 +1715,8 @@ func (d *biDoc) stripBar(st biStripState) {
 			ui.Box().Style(s.Height(2), s.Grow(frac), s.Basis(0), s.Background(s.Palette.Accent))
 			ui.Box().Style(s.Height(2), s.Grow(1-frac), s.Basis(0), s.Background(s.Palette.Border))
 		})
+		ui.Divider()
 	})
-	ui.Divider()
 }
 
 type biSegState struct {
@@ -1779,19 +1779,32 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
 			s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("阅读方式")).Children(func() {
 			for _, sg := range segs {
+				sg := sg
 				active := sg.m == st.mode
 				col := s.Palette.TextMuted
-				b := ui.ButtonBase().Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
+				b := ui.ButtonBase().Key(sg.label).Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
 					s.Align(s.Center), s.Justify(s.Center))
 				if active {
-					b.Style(s.Background(s.Palette.Accent.Alpha(0.13)))
 					col = s.Palette.Accent
 				} else {
 					b.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
 					b.OnClick(func() { a.biDocFor(tab).setMode(sg.m) })
 				}
 				b.Children(func() {
-					ui.Text(sg.label).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true))
+					if active {
+						ui.Box().Key("pill").Style(
+							s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
+							s.Radius(6), s.Background(s.Palette.Accent.Alpha(0.13)),
+							ui.Animate(&ui.Transition{
+								Animation: biSegPillSpring,
+								Match:     biSegPillMatch{key: tab.key},
+							}),
+						)
+					}
+					ui.Text(sg.label).Style(
+						s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true), s.ZIndex(1),
+						ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}}),
+					)
 				})
 			}
 		})
@@ -1857,7 +1870,9 @@ func (d *biDoc) view() {
 				c.Post(d.autoSave)
 			}
 		})
-		f.view()
+		ui.Column().Key("bi-flow").Style(s.Width(s.Fill), s.Height(s.Fill), biFlowEnterTransition).Children(func() {
+			f.view()
+		})
 		c.Post(func() {
 			f.uiMu.Lock()
 			f.uiCtx = c

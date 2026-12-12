@@ -943,7 +943,7 @@ type flowBlockKey struct {
 
 func (r *flowReader) blockRow(ch *flowChapter, i int) {
 	if x := r.opts.Extras; x != nil && x.Has != nil && x.After != nil && x.Has(i) {
-		outer := ui.Column().Style(s.NoShrink(true))
+		outer := ui.Column().Style(s.NoShrink(true), biBlockPosTransition)
 		r.extraEls[i] = outer
 		ui.OnCleanup(func() {
 			if r.extraEls[i] == outer {

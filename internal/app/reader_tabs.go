@@ -311,21 +311,23 @@ func (a *App) rootView() {
 			if tab.r != nil {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
 					a.tabChrome(func() {
-						ui.DynamicOn(func() bool {
-							a.biRev().Get()
-							return tab.bi != nil && tab.bi.mode != biModePDF
-						}, func(biActive bool) {
-							if biActive && tab.bi != nil {
-								ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-									tab.bi.view()
+						ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
+							ui.DynamicOn(func() bool {
+								a.biRev().Get()
+								return tab.bi != nil && tab.bi.mode != biModePDF
+							}, func(biActive bool) {
+								if biActive && tab.bi != nil {
+									ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biViewTransition).Children(func() {
+										tab.bi.view()
+									})
+									return
+								}
+								tab.r.shortcuts()
+								ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), biViewTransition).Children(func() {
+									tab.r.view()
 								})
-								return
-							}
-							tab.r.shortcuts()
-							ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-								tab.r.view()
+								a.heatTabTick(tab)
 							})
-							a.heatTabTick(tab)
 						})
 						a.styleInstallDialog()
 					})

@@ -407,27 +407,32 @@ func previewWaitReaderModeReady(t *testing.T, a *App, tt *ui.Tester) {
 		d := tab.bi
 		deadline := time.Now().Add(8 * time.Second)
 		for time.Now().Before(deadline) {
-			drainV1UI(a)
-			tt.Frame()
 			d.mu.Lock()
-			failed := d.failed
+			ready := d.ready || d.failed != ""
 			d.mu.Unlock()
-			if failed != "" {
-				return
+			if ready || d.flow != nil {
+				break
 			}
-			if d.flow != nil && d.flow.layout != nil {
-				if d.mode != biModeDual {
-					return
-				}
-				if d.job != nil {
+			time.Sleep(5 * time.Millisecond)
+		}
+		drainV1UI(a)
+		if d.mode == biModeDual {
+			if d.flow == nil {
+				d.ensureFlow()
+			}
+			if d.flow != nil {
+				d.ensureJob()
+			}
+			if d.job != nil {
+				for time.Now().Before(deadline) {
 					p := d.job.Progress()
 					if p.Waiting+p.Running == 0 && p.Done > 0 {
-						tt.Frame()
-						return
+						break
 					}
+					time.Sleep(2 * time.Millisecond)
 				}
 			}
-			time.Sleep(10 * time.Millisecond)
+			drainV1UI(a)
 		}
 		return
 	}

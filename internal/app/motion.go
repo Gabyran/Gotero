@@ -26,6 +26,68 @@ var (
 	motionHoverEnter = ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: -1}})
 )
 
+type biSegPillMatch struct{ key string }
+
+var (
+	biModeSpring    = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond}}
+	biSegPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond}}
+
+	biViewTransition = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    biModeSpring,
+			Opacity:      true,
+			Pose:         true,
+			ExitDuration: 160 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Scale(0.988), s.Y(10)),
+		s.Exit(s.Opacity(0), s.Scale(0.994)),
+	)
+
+	biFlowEnterTransition = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    biModeSpring,
+			Opacity:      true,
+			Pose:         true,
+			ExitDuration: 140 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Y(8)),
+		s.Exit(s.Opacity(0)),
+	)
+
+	biCardTransition = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    biModeSpring,
+			Opacity:      true,
+			Pose:         true,
+			ClipInset:    true,
+			ExitDuration: 180 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Y(-8), s.ClipInset(s.Inset{Bottom: 100, Percent: true})),
+		s.Exit(s.Opacity(0), s.Y(-6), s.ClipInset(s.Inset{Bottom: 100, Percent: true})),
+	)
+
+	biStripTransition = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut},
+			Opacity:      true,
+			Pose:         true,
+			Height:       true,
+			ExitDuration: 150 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Height(0), s.Y(-6)),
+		s.Exit(s.Opacity(0), s.Height(0), s.Y(-6)),
+	)
+
+	biBlockPosTransition = ui.Animate(&ui.Transition{
+		Animation: biModeSpring,
+		Position:  true,
+	})
+)
+
 func hoverFade(hover ...s.Attr) s.Attr {
 	return s.Of(motionHoverLeave, s.Hover(s.Of(hover...), motionHoverEnter))
 }
