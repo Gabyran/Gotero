@@ -148,26 +148,50 @@ func TestWinTemplateAssets(t *testing.T) {
 		t.Fatal("没有内嵌 VBA 源码")
 	}
 	for _, want := range []string{
-		"Attribute VB_Name = \"Gotero\"",
+		`Attribute VB_Name = "Gotero"`,
 		`"addCitation"`,
+		`"editCitation"`,
+		`"addEditCitation"`,
 		`"addBibliography"`,
+		`"editBibliography"`,
+		`"addEditBibliography"`,
+		`"addNote"`,
 		`"refresh"`,
 		`"removeCodes"`,
 		`"setDocPrefs"`,
 		"/integration/macWordCommand",
+		"WinHttp.WinHttpRequest.5.1",
+		"request.Status",
+		"AscW(",
+		"control As IRibbonControl",
 	} {
 		if !bytes.Contains(src, []byte(want)) {
 			t.Fatalf("VBA 源码里缺少 %q", want)
 		}
 	}
-	if !bytes.Contains(src, []byte("WinHttp.WinHttpRequest.5.1")) {
-		t.Fatal("VBA 源码应当用 WinHttp 发请求")
+	if bytes.Contains(src, []byte("ADODB.Stream")) {
+		t.Fatal("VBA 源码不应依赖带 UTF-8 BOM 的 ADODB.Stream")
+	}
+	for i, b := range src {
+		if b > 0x7F {
+			t.Fatalf("VBA 源码第 %d 字节是非 ASCII（0x%02X），在 Windows CP1252 下会乱码", i, b)
+		}
 	}
 	ribbon, ok := winRibbonXML()
 	if !ok {
 		t.Fatal("没有内嵌 ribbon 配置")
 	}
-	for _, want := range []string{"customUI", "Gotero.GoteroInsertCitation", "Gotero.GoteroAddEditBibliography"} {
+	for _, want := range []string{
+		"http://schemas.microsoft.com/office/2006/01/customui",
+		"Gotero.GoteroRibbonAddEditCitation",
+		"Gotero.GoteroRibbonInsertCitation",
+		"Gotero.GoteroRibbonEditCitation",
+		"Gotero.GoteroRibbonAddNote",
+		"Gotero.GoteroRibbonAddEditBibliography",
+		"Gotero.GoteroRibbonRefresh",
+		"Gotero.GoteroRibbonRemoveCodes",
+		"Gotero.GoteroRibbonSetDocPrefs",
+	} {
 		if !bytes.Contains(ribbon, []byte(want)) {
 			t.Fatalf("ribbon 配置里缺少 %q", want)
 		}
