@@ -95,6 +95,22 @@ type uiPreviewRecorder struct {
 	cursor      previewCursorState
 	caption     *ui.Signal[string]
 	interactive bool
+	app         *App
+	afterAct    func(*ui.Tester)
+}
+
+func (r *uiPreviewRecorder) drainUI() bool {
+	if r.app == nil {
+		return false
+	}
+	r.app.imp.mu.Lock()
+	has := len(r.app.imp.queue) > 0
+	r.app.imp.mu.Unlock()
+	if !has {
+		return false
+	}
+	drainV1UI(r.app)
+	return true
 }
 
 func newUIPreviewRecorder(t *testing.T, dir string, scopeMap map[string]bool) *uiPreviewRecorder {
@@ -161,6 +177,7 @@ func (r *uiPreviewRecorder) encodeCleanImage(tt *ui.Tester) []byte {
 		tt.Frame()
 	}()
 
+	r.drainUI()
 	tt.Frame()
 	img := tt.Image()
 	if img == nil {
@@ -215,6 +232,7 @@ func stepPreviewFrame(tt *ui.Tester) {
 
 func (r *uiPreviewRecorder) encodeFrame(tt *ui.Tester) []byte {
 	r.t.Helper()
+	r.drainUI()
 	stepPreviewFrame(tt)
 	img := tt.Image()
 	if img == nil {
@@ -248,7 +266,8 @@ func (r *uiPreviewRecorder) hold(tt *ui.Tester, frames int) []byte {
 	r.t.Helper()
 	var last []byte
 	for i := 0; i < frames; i++ {
-		if i == 0 || r.cursorAnimating() || tt.Animating() || tt.FrameRequested() {
+		drained := r.drainUI()
+		if i == 0 || drained || r.cursorAnimating() || tt.Animating() || tt.FrameRequested() {
 			last = r.captureFrame(tt)
 		} else {
 			stepPreviewFrame(tt)

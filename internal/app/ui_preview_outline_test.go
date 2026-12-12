@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/bilingual"
 	"gotero/internal/i18n"
 	"gotero/internal/importer"
 	"gotero/internal/nreader"
@@ -432,8 +433,60 @@ type previewSandbox struct {
 	settingsTT    *ui.Tester
 }
 
+func previewMockBilingualText(src string) string {
+	s := strings.TrimSpace(src)
+	switch {
+	case strings.EqualFold(s, "Attention Is All You Need"):
+		return "注意力机制就是你所需要的全部"
+	case strings.EqualFold(s, "Abstract"):
+		return "摘要"
+	case strings.HasPrefix(s, "Provided proper attribution is provided"):
+		return "在注明出处的前提下，Google 授权仅出于新闻或学术目的转载本文中的表格与插图。"
+	case strings.HasPrefix(s, "The dominant sequence transduction models"):
+		return "主流序列转换模型通常基于包含编码器与解码器的复杂循环或卷积神经网络，性能最优的模型还会通过注意力机制连接编码器与解码器。本文提出一种完全基于注意力机制的简洁架构 Transformer，彻底摒弃循环与卷积结构。"
+	case strings.HasPrefix(s, "∗Equal contribution."):
+		return "* 同等贡献，作者署名顺序随机排列。各作者共同完成了 Transformer 架构设计、多头注意力推导以及 tensor2tensor 代码实现与实验验证。"
+	case strings.HasPrefix(s, "†Work performed while at Google Brain"):
+		return "† 本工作完成于 Google Brain 期间。"
+	case strings.HasPrefix(s, "‡Work performed while at Google Research"):
+		return "‡ 本工作完成于 Google Research 期间。"
+	case strings.HasPrefix(s, "31st Conference on Neural Information Processing Systems"):
+		return "第 31 届神经信息处理系统大会（NIPS 2017），美国加州长滩。"
+	case strings.HasPrefix(s, "1 Introduction"):
+		return "1 引言"
+	case strings.HasPrefix(s, "Recurrent neural networks, long short-term memory"):
+		return "循环神经网络，尤其是长短期记忆网络（LSTM）与门控循环网络，已在语言建模和机器翻译等序列建模任务中确立为领先方法。"
+	case strings.HasPrefix(s, "Recurrent models typically factor computation"):
+		return "循环模型通常沿输入与输出序列的符号位置展开计算，其固有的顺序特性限制了单个训练样本内部的并行计算，在较长序列下尤为明显。"
+	case strings.HasPrefix(s, "Attention mechanisms have become an integral part"):
+		return "注意力机制已成为序列建模与转换模型的核心组件，可在不受序列距离限制的前提下建模全局依赖关系。"
+	case strings.HasPrefix(s, "In this work we propose the Transformer"):
+		return "本文提出完全摒弃循环结构、仅依靠注意力机制刻画输入输出全局依赖的 Transformer 架构，可显著提升训练并行度并在短时间内达到新的翻译精度。"
+	case strings.HasPrefix(s, "2 Background"):
+		return "2 研究背景"
+	case strings.HasPrefix(s, "The goal of reducing sequential computation"):
+		return "减少顺序计算的目标也是 Extended Neural GPU、ByteNet 与 ConvS2S 等卷积架构的基础；在 Transformer 中，关联任意两个位置所需的操作次数被降至常数级。"
+	default:
+		words := strings.Fields(s)
+		if len(words) > 8 {
+			words = words[:8]
+		}
+		return "中文译文：" + strings.Join(words, " ")
+	}
+}
+
+func installPreviewBilingualMock(t *testing.T) {
+	t.Helper()
+	prev := biTranslateHook
+	biTranslateHook = func(_ context.Context, u bilingual.Unit) (string, error) {
+		return previewMockBilingualText(u.Text), nil
+	}
+	t.Cleanup(func() { biTranslateHook = prev })
+}
+
 func newPreviewSandbox(t *testing.T, caption *ui.Signal[string]) *previewSandbox {
 	t.Helper()
+	installPreviewBilingualMock(t)
 
 	previewHome := t.TempDir()
 	t.Setenv("HOME", previewHome)
