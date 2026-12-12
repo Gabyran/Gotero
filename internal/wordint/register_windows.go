@@ -11,7 +11,9 @@ import (
 )
 
 const (
+	hkeyClassesRoot      = 0x80000000
 	hkeyCurrentUser      = 0x80000001
+	hkeyLocalMachine     = 0x80000002
 	keyQueryValue        = 0x0001
 	keyEnumerateSubKeys  = 0x0008
 	regSZ                = 1
@@ -38,19 +40,23 @@ func regClose(key uintptr) {
 	}
 }
 
-func regOpen(sub string) (uintptr, bool) {
+func regOpenRoot(root uintptr, sub string) (uintptr, bool) {
 	p, err := syscall.UTF16PtrFromString(sub)
 	if err != nil {
 		return 0, false
 	}
 	var key uintptr
-	hr, _, _ := procRegOpenKeyExW.Call(hkeyCurrentUser, uintptr(unsafe.Pointer(p)), 0,
+	rc, _, _ := procRegOpenKeyExW.Call(root, uintptr(unsafe.Pointer(p)), 0,
 		keyQueryValue|keyEnumerateSubKeys, uintptr(unsafe.Pointer(&key)))
 	runtime.KeepAlive(p)
-	if comFailed(hr) || key == 0 {
+	if !winRegStatusOK(rc) || key == 0 {
 		return 0, false
 	}
 	return key, true
+}
+
+func regOpen(sub string) (uintptr, bool) {
+	return regOpenRoot(hkeyCurrentUser, sub)
 }
 
 func regEnvExpand(s string) string {
@@ -87,16 +93,17 @@ func regString(key uintptr, name string) (string, bool) {
 	}
 	var typ uint32
 	var size uint32
-	hr, _, _ := procRegQueryValueExW.Call(key, uintptr(unsafe.Pointer(np)), 0,
+	rc, _, _ := procRegQueryValueExW.Call(key, uintptr(unsafe.Pointer(np)), 0,
 		uintptr(unsafe.Pointer(&typ)), 0, uintptr(unsafe.Pointer(&size)))
 	runtime.KeepAlive(np)
-	if comFailed(hr) || (typ != regSZ && typ != regExpandSZ) || size == 0 {
+	if !winRegStatusOK(rc) || (typ != regSZ && typ != regExpandSZ) || size == 0 {
 		return "", false
 	}
 	buf := make([]byte, size)
-	hr, _, _ = procRegQueryValueExW.Call(key, uintptr(unsafe.Pointer(np)), 0,
+	rc, _, _ = procRegQueryValueExW.Call(key, uintptr(unsafe.Pointer(np)), 0,
 		uintptr(unsafe.Pointer(&typ)), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
-	if comFailed(hr) {
+	runtime.KeepAlive(np)
+	if !winRegStatusOK(rc) {
 		return "", false
 	}
 	u := unsafe.Slice((*uint16)(unsafe.Pointer(&buf[0])), len(buf)/2)
@@ -116,10 +123,10 @@ func regDwordValue(key uintptr, name string) (uint32, bool) {
 	var typ uint32
 	var value uint32
 	size := uint32(unsafe.Sizeof(value))
-	hr, _, _ := procRegQueryValueExW.Call(key, uintptr(unsafe.Pointer(np)), 0,
+	rc, _, _ := procRegQueryValueExW.Call(key, uintptr(unsafe.Pointer(np)), 0,
 		uintptr(unsafe.Pointer(&typ)), uintptr(unsafe.Pointer(&value)), uintptr(unsafe.Pointer(&size)))
 	runtime.KeepAlive(np)
-	if comFailed(hr) || typ != regTypeDword {
+	if !winRegStatusOK(rc) || typ != regTypeDword {
 		return 0, false
 	}
 	return value, true
@@ -130,9 +137,9 @@ func regSubKeys(key uintptr) []string {
 	buf := make([]uint16, 256)
 	for i := 0; i < 512; i++ {
 		size := uint32(len(buf))
-		hr, _, _ := procRegEnumKeyExW.Call(key, uintptr(i), uintptr(unsafe.Pointer(&buf[0])),
+		rc, _, _ := procRegEnumKeyExW.Call(key, uintptr(i), uintptr(unsafe.Pointer(&buf[0])),
 			uintptr(unsafe.Pointer(&size)), 0, 0, 0, 0)
-		if uint32(hr) == regErrorNoMoreItems || comFailed(hr) {
+		if uint32(rc) == regErrorNoMoreItems || !winRegStatusOK(rc) {
 			break
 		}
 		out = append(out, syscall.UTF16ToString(buf[:size]))
@@ -140,8 +147,8 @@ func regSubKeys(key uintptr) []string {
 	return out
 }
 
-func winOfficeVersions() []string {
-	key, ok := regOpen(winOfficeKeyRoot)
+func winOfficeVersionsIn(root uintptr) []string {
+	key, ok := regOpenRoot(root, winOfficeKeyRoot)
 	if !ok {
 		return nil
 	}
@@ -155,8 +162,24 @@ func winOfficeVersions() []string {
 	return out
 }
 
+func winOfficeVersions() []string {
+	return winOfficeVersionsIn(hkeyCurrentUser)
+}
+
 func winOfficeRegistered() bool {
-	return len(winOfficeVersions()) > 0
+	if len(winOfficeVersionsIn(hkeyCurrentUser)) > 0 {
+		return true
+	}
+	if len(winOfficeVersionsIn(hkeyLocalMachine)) > 0 {
+		return true
+	}
+	for _, progID := range winProgIDs {
+		if key, ok := regOpenRoot(hkeyClassesRoot, progID); ok {
+			regClose(key)
+			return true
+		}
+	}
+	return false
 }
 
 func winRegistryStartupPaths() []string {
@@ -167,7 +190,7 @@ func winRegistryStartupPaths() []string {
 			continue
 		}
 		if dir, ok := regString(sub, winStartupValueName()); ok {
-			out = append(out, dir)
+			out = append(out, filepath.Clean(dir))
 		}
 		regClose(sub)
 	}
@@ -175,10 +198,7 @@ func winRegistryStartupPaths() []string {
 }
 
 func winAppDataDir() string {
-	if dir := os.Getenv("APPDATA"); dir != "" {
-		return dir
-	}
-	return filepath.Dir(os.Getenv("USERPROFILE"))
+	return winAppDataFallback(os.Getenv("APPDATA"), os.Getenv("USERPROFILE"))
 }
 
 func winStartupDirList() []string {

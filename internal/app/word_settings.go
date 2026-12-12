@@ -102,14 +102,21 @@ func (w *wordInstallCache) startInstall(a *App) {
 	})
 }
 
-func wordInstallStatus(st wordint.InstallState) string {
+func wordInstallStatusForOS(goos string, st wordint.InstallState) string {
 	switch {
 	case st.Outdated:
 		return tr("有新版本")
 	case st.Installed:
+		if goos == "windows" {
+			return tr("已安装。重新打开 Word 后，在 Gotero 选项卡里插入引文")
+		}
 		return tr("已安装。重新打开 Word 后，在 Zotero 选项卡里插入引文")
 	}
 	return tr("把 Gotero 加到 Word 里，就能在 Word 里插入引文")
+}
+
+func wordInstallStatus(st wordint.InstallState) string {
+	return wordInstallStatusForOS(runtime.GOOS, st)
 }
 
 func wordInstallButton(st wordint.InstallState) string {

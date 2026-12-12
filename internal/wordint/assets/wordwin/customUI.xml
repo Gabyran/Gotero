@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui">
   <ribbon>
     <tabs>
-      <tab id="GoteroTab" label="Gotero">
+      <tab id="GoteroTab" label="Gotero" insertBeforeMso="TabAddIns">
         <group id="GoteroCitations" label="Citations">
-          <button id="GoteroAddEditCitation" label="Add/Edit Citation" size="large" imageMso="BibliographyInsert" onAction="Gotero.GoteroAddEditCitation"/>
-          <button id="GoteroInsertCitation" label="Add Citation" size="large" imageMso="BibliographyInsert" onAction="Gotero.GoteroInsertCitation"/>
-          <button id="GoteroEditCitation" label="Edit Citation" size="normal" imageMso="BibliographyUpdate" onAction="Gotero.GoteroEditCitation"/>
-          <button id="GoteroRefresh" label="Refresh" size="normal" imageMso="RecurrenceEdit" onAction="Gotero.GoteroRefresh"/>
+          <button id="GoteroAddEditCitation" label="Add/Edit Citation" size="large" image="addEditZoteroCitation" onAction="Gotero.GoteroRibbonAddEditCitation" supertip="Insert a new citation, or edit the citation at the current cursor position"/>
+          <button id="GoteroInsertCitation" label="Add Citation" size="normal" image="addEditZoteroCitation" onAction="Gotero.GoteroRibbonInsertCitation" supertip="Insert a new citation at the current cursor position"/>
+          <button id="GoteroEditCitation" label="Edit Citation" size="normal" image="addEditZoteroCitation" onAction="Gotero.GoteroRibbonEditCitation" supertip="Edit the citation at the current cursor position"/>
+          <button id="GoteroAddNote" label="Add Note" size="large" image="addZoteroNote" onAction="Gotero.GoteroRibbonAddNote" supertip="Insert a Gotero note at the current cursor position"/>
         </group>
         <group id="GoteroBibliography" label="Bibliography">
-          <button id="GoteroAddEditBibliography" label="Add/Edit Bibliography" size="large" imageMso="BibliographyManageSources" onAction="Gotero.GoteroAddEditBibliography"/>
-          <button id="GoteroRemoveCodes" label="Remove Field Codes" size="normal" imageMso="BibliographyRemoveSources" onAction="Gotero.GoteroRemoveCodes"/>
+          <button id="GoteroAddEditBibliography" label="Add/Edit Bibliography" size="large" image="addEditZoteroBibliography" onAction="Gotero.GoteroRibbonAddEditBibliography" supertip="Insert a new bibliography, or edit the existing bibliography"/>
+          <button id="GoteroRefresh" label="Refresh" size="normal" image="zoteroRefresh" onAction="Gotero.GoteroRibbonRefresh" supertip="Update all citations and bibliography"/>
+          <button id="GoteroRemoveCodes" label="Unlink Citations" size="normal" image="zoteroRemoveCodes" onAction="Gotero.GoteroRibbonRemoveCodes" supertip="Remove all Gotero field codes and unlink from library"/>
         </group>
         <group id="GoteroDocument" label="Document">
-          <button id="GoteroSetDocPrefs" label="Document Preferences" size="normal" imageMso="DocumentProperties" onAction="Gotero.GoteroSetDocPrefs"/>
+          <button id="GoteroSetDocPrefs" label="Document Preferences" size="large" image="zoteroDocPrefs" onAction="Gotero.GoteroRibbonSetDocPrefs" supertip="Change the citation style or locale"/>
         </group>
       </tab>
     </tabs>
