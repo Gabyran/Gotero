@@ -260,3 +260,117 @@ func TestBilingualModeSwitchAnimatesSmoothly(t *testing.T) {
 	checkAnimatedSwitch("dual->read", "重排阅读")
 	checkAnimatedSwitch("read->pdf", "原版 PDF")
 }
+
+func TestBilingualZoomTransitionNoFlashAndSteadyToolbar(t *testing.T) {
+	a, attID := biRootTestApp(t)
+	tt := newV1Tester(t, a.rootView, 1240, 860)
+
+	a.openTab(attID)
+	wp3bSettle(tt, 10)
+	settlePreviewAnimations(tt)
+	tab := a.tabs().cur
+	if tab == nil || tab.r == nil {
+		t.Fatal("expected active PDF tab")
+	}
+
+	regionLuma := func(x0, y0, x1, y1 int) float64 {
+		img := tt.Image()
+		if img == nil {
+			t.Fatal("nil image")
+		}
+		var sum float64
+		var cnt int
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				off := img.PixOffset(x, y)
+				r, g, b := float64(img.Pix[off]), float64(img.Pix[off+1]), float64(img.Pix[off+2])
+				sum += 0.299*r + 0.587*g + 0.114*b
+				cnt++
+			}
+		}
+		return sum / float64(max(cnt, 1))
+	}
+
+	regionHash := func(x0, y0, x1, y1 int) [sha256.Size]byte {
+		img := tt.Image()
+		if img == nil {
+			t.Fatal("nil image")
+		}
+		h := sha256.New()
+		for y := y0; y < y1; y++ {
+			start := img.PixOffset(x0, y)
+			end := img.PixOffset(x1, y)
+			_, _ = h.Write(img.Pix[start:end])
+		}
+		var out [sha256.Size]byte
+		copy(out[:], h.Sum(nil))
+		return out
+	}
+
+	checkZoomSwitch := func(label, target string) {
+		t.Helper()
+		settlePreviewAnimations(tt)
+		beforeBodyLuma := regionLuma(220, 100, 1020, 740)
+		beforeDivLuma := regionLuma(40, 79, 1200, 81)
+
+		if err := tt.Click(target); err != nil {
+			t.Fatalf("%s click %q: %v", label, target, err)
+		}
+		if tab.bi != nil && tab.bi.mode != biModePDF {
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				tab.bi.mu.Lock()
+				ready := tab.bi.ready || tab.bi.failed != ""
+				tab.bi.mu.Unlock()
+				if ready {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			drainV1UI(a)
+		}
+
+		seen := map[[sha256.Size]byte]bool{}
+		var midLumas []float64
+		var divLumas []float64
+		for step := 0; step < 12; step++ {
+			tt.Advance(30 * time.Millisecond)
+			drainV1UI(a)
+			seen[regionHash(220, 100, 1020, 740)] = true
+			midLumas = append(midLumas, regionLuma(220, 100, 1020, 740))
+			divLumas = append(divLumas, regionLuma(40, 79, 1200, 81))
+		}
+		for i := 0; i < 40 && tt.Animating(); i++ {
+			tt.Advance(25 * time.Millisecond)
+			drainV1UI(a)
+		}
+		if tt.Animating() {
+			t.Fatalf("%s: transition did not settle", label)
+		}
+		afterBodyLuma := regionLuma(220, 100, 1020, 740)
+		afterDivLuma := regionLuma(40, 79, 1200, 81)
+
+		if len(seen) < 8 {
+			t.Fatalf("%s: expected >=8 distinct body frames during smooth zoom, got %d", label, len(seen))
+		}
+		hi := max(beforeBodyLuma, afterBodyLuma) + 0.9
+		lo := min(beforeBodyLuma, afterBodyLuma) - 0.9
+		for i, l := range midLumas {
+			if l > hi || l < lo {
+				t.Fatalf("%s: frame %d body luminance %.2f flashed outside [%.2f, %.2f] (before=%.2f after=%.2f)",
+					label, i+1, l, lo, hi, beforeBodyLuma, afterBodyLuma)
+			}
+		}
+		divHi := max(beforeDivLuma, afterDivLuma) + 1.0
+		divLo := min(beforeDivLuma, afterDivLuma) - 1.0
+		for i, l := range divLumas {
+			if l > divHi || l < divLo {
+				t.Fatalf("%s: frame %d toolbar divider luminance %.2f flickered outside [%.2f, %.2f]",
+					label, i+1, l, divLo, divHi)
+			}
+		}
+	}
+
+	checkZoomSwitch("pdf->read", "重排阅读")
+	checkZoomSwitch("read->pdf", "原版 PDF")
+}
