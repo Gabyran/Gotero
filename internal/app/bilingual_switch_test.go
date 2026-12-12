@@ -3,7 +3,9 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"testing"
+	"time"
 
 	"gotero/internal/pdf/pdfengine"
 )
@@ -188,4 +190,73 @@ func TestFlowPageModeAndReplaceReflowDocKeepBodyRendered(t *testing.T) {
 	if d.flow.layout == nil || !tt.HasText("Attention and Translation") {
 		t.Fatalf("replaceReflowDoc blanked body: layout=%v texts=%q", d.flow.layout, tt.Texts())
 	}
+}
+
+func TestBilingualModeSwitchAnimatesSmoothly(t *testing.T) {
+	a, attID := biRootTestApp(t)
+	tt := newV1Tester(t, a.rootView, 1240, 860)
+
+	a.openTab(attID)
+	wp3bSettle(tt, 10)
+	settlePreviewAnimations(tt)
+	tab := a.tabs().cur
+	if tab == nil || tab.r == nil {
+		t.Fatal("expected active PDF tab")
+	}
+
+	frameHash := func() [sha256.Size]byte {
+		img := tt.Image()
+		if img == nil {
+			t.Fatal("nil tester image")
+		}
+		return sha256.Sum256(img.Pix)
+	}
+
+	checkAnimatedSwitch := func(label string, clickTarget string) {
+		t.Helper()
+		settlePreviewAnimations(tt)
+		before := frameHash()
+		if err := tt.Click(clickTarget); err != nil {
+			t.Fatalf("%s click %q: %v", label, clickTarget, err)
+		}
+		if tab.bi != nil && tab.bi.mode != biModePDF {
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				tab.bi.mu.Lock()
+				ready := tab.bi.ready || tab.bi.failed != ""
+				tab.bi.mu.Unlock()
+				if ready {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			drainV1UI(a)
+		}
+		tt.Frame()
+		if !tt.Animating() {
+			t.Fatalf("%s: expected active transition animation immediately after switching", label)
+		}
+		tt.Advance(60 * time.Millisecond)
+		drainV1UI(a)
+		mid := frameHash()
+		if mid == before {
+			t.Fatalf("%s: mid-transition frame identical to before frame", label)
+		}
+		for i := 0; i < 45 && tt.Animating(); i++ {
+			tt.Advance(25 * time.Millisecond)
+			drainV1UI(a)
+		}
+		if tt.Animating() {
+			t.Fatalf("%s: transition did not settle within 1.2s", label)
+		}
+		after := frameHash()
+		if mid == after {
+			t.Fatalf("%s: mid-transition frame identical to final settled frame (no smooth interpolation)", label)
+		}
+	}
+
+	checkAnimatedSwitch("pdf->read", "重排阅读")
+	checkAnimatedSwitch("read->dual", "双语对照")
+	checkAnimatedSwitch("dual->read", "重排阅读")
+	checkAnimatedSwitch("read->pdf", "原版 PDF")
 }
