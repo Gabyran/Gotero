@@ -393,6 +393,58 @@ func writePreviewFailureReport(path string, rep previewFailureReport) error {
 	return os.WriteFile(path, append(raw, '\n'), 0o644)
 }
 
+func previewWaitReaderModeReady(t *testing.T, a *App, tt *ui.Tester) {
+	t.Helper()
+	if a == nil {
+		return
+	}
+	drainV1UI(a)
+	tab := a.tabs().cur
+	if tab == nil {
+		return
+	}
+	if tab.bi != nil && tab.bi.mode != biModePDF {
+		d := tab.bi
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			d.mu.Lock()
+			ready := d.ready || d.failed != ""
+			d.mu.Unlock()
+			if ready || d.flow != nil {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		drainV1UI(a)
+		if d.mode == biModeDual {
+			if d.flow == nil {
+				d.ensureFlow()
+			}
+			if d.flow != nil {
+				d.ensureJob()
+			}
+			if d.job != nil {
+				for time.Now().Before(deadline) {
+					p := d.job.Progress()
+					if p.Waiting+p.Running == 0 && p.Done > 0 {
+						break
+					}
+					time.Sleep(2 * time.Millisecond)
+				}
+			}
+			drainV1UI(a)
+		}
+		return
+	}
+	if tab.r != nil {
+		page := tab.r.currentPage()
+		if tab.r.layout != nil && tab.r.bmps[tab.r.pageRequest(page).Key()] != nil {
+			return
+		}
+		waitPreviewReaderPage(t, tab.r, tt, page)
+	}
+}
+
 func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	t.Helper()
 	defer i18n.SetLocale(i18n.DefaultLocale)
@@ -440,6 +492,10 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	sb := newPreviewSandbox(t, rec.caption)
 	rec.sandboxHome = sb.home
 	a := sb.app
+	rec.app = a
+	rec.afterAct = func(tt *ui.Tester) {
+		previewWaitReaderModeReady(t, a, tt)
+	}
 	attID := sb.attID
 	mainTT := sb.mainTT
 	settingsTT := sb.settingsTT
@@ -608,6 +664,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					lastRaw = rec.hold(tt, n)
 				case "wait":
+					previewWaitReaderModeReady(t, a, tt)
 					n := st.Frames
 					if n <= 0 {
 						ms := st.MS
@@ -621,6 +678,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					lastRaw = rec.hold(tt, n)
 				case "settle":
+					previewWaitReaderModeReady(t, a, tt)
 					settlePreviewAnimations(tt)
 					lastRaw = rec.captureFrame(tt)
 				case "caption":
@@ -724,6 +782,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					rec.interactive = true
 					tt.Key(mods, k)
+					previewWaitReaderModeReady(t, a, tt)
 					lastRaw = rec.hold(tt, previewAfterKeyFrames)
 					settlePreviewAnimations(tt)
 				case "scroll":
@@ -1091,3 +1150,61 @@ func TestUIPreviewPlanToleratesDirectorStepShape(t *testing.T) {
 		t.Fatalf("hold step = %+v", steps[2])
 	}
 }
+
+func TestUIPreviewPlanBilingualModeSwitch(t *testing.T) {
+	outDir := t.TempDir()
+	planPath := filepath.Join(outDir, "plan.json")
+	plan := uiPreviewPlan{
+		Title:    "Bilingual Mode Switch",
+		Director: "test-director",
+		Summary:  "验证原版 PDF、重排阅读与双语对照来回切换",
+		Scopes:   []string{"reader"},
+		Scenes: []uiPreviewPlanScene{
+			{
+				ID:          "reader-bilingual-switch",
+				Scope:       "reader",
+				Name:        "重排阅读与双语对照切换",
+				Description: "点击重排阅读、双语对照并切回原版 PDF",
+				View:        "reader",
+				Locale:      "zh-CN",
+				Steps: []uiPreviewPlanStep{
+					{Op: "click", Target: "重排阅读", Within: "阅读方式"},
+					{Op: "assert_text", Text: "Attention Is All You Need"},
+					{Op: "shot", Name: "reflow", Caption: "重排阅读"},
+					{Op: "click", Target: "双语对照", Within: "阅读方式"},
+					{Op: "assert_text", Text: "Attention Is All You Need"},
+					{Op: "assert_text", Text: "注意力机制就是你所需要的全部"},
+					{Op: "shot", Name: "dual", Caption: "双语对照"},
+					{Op: "click", Target: "重排阅读", Within: "阅读方式"},
+					{Op: "assert_text", Text: "Attention Is All You Need"},
+					{Op: "click", Target: "原版 PDF", Within: "阅读方式"},
+					{Op: "shot", Name: "pdf-back", Caption: "切回原版 PDF"},
+				},
+			},
+		},
+	}
+	raw, err := json.MarshalIndent(plan, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(planPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runUIPreviewPlan(t, outDir, planPath)
+
+	mRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m uiPreviewManifest
+	if err := json.Unmarshal(mRaw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Errors) != 0 {
+		t.Fatalf("unexpected preview errors: %v", m.Errors)
+	}
+	if len(m.Scenes) != 1 || len(m.Scenes[0].Shots) != 3 {
+		t.Fatalf("expected 1 scene with 3 shots, got %+v", m.Scenes)
+	}
+}
+

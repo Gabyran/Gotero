@@ -385,24 +385,37 @@ func (d *biDoc) sync() {
 	bumpRev(d.a.biRev())
 }
 
+func (d *biDoc) syncBackToPDF(notify bool) {
+	if d.flow == nil || d.tab == nil || d.tab.r == nil {
+		return
+	}
+	i, _, ok := d.flow.topBlock()
+	if !ok || i < 0 || i >= len(d.blockPage) {
+		return
+	}
+	page := d.blockPage[i]
+	if d.tab.r.layout != nil {
+		d.tab.r.jumpTo(page)
+		if notify {
+			d.tab.r.moved()
+		}
+		return
+	}
+	d.tab.r.openPage = page
+	if d.tab.r.pending != nil {
+		d.tab.r.pending.page = page
+		d.tab.r.pending.top = nil
+		d.tab.r.pending.left = nil
+	}
+}
+
 func (d *biDoc) close() {
 	if d == nil {
 		return
 	}
 	d.saveState()
-	if d.mode != biModePDF && d.flow != nil && d.tab != nil && d.tab.r != nil {
-		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
-			if d.tab.r.layout != nil {
-				d.tab.r.jumpTo(d.blockPage[i])
-			} else {
-				d.tab.r.openPage = d.blockPage[i]
-				if d.tab.r.pending != nil {
-					d.tab.r.pending.page = d.blockPage[i]
-					d.tab.r.pending.top = nil
-					d.tab.r.pending.left = nil
-				}
-			}
-		}
+	if d.mode != biModePDF {
+		d.syncBackToPDF(false)
 	}
 	if d.cancel != nil {
 		d.cancel()
@@ -435,11 +448,8 @@ func (d *biDoc) setMode(m biMode) {
 			d.jumpToPage(d.syncPage)
 		}
 	}
-	if m == biModePDF && d.flow != nil && d.tab.r != nil {
-		if i, _, ok := d.flow.topBlock(); ok && i >= 0 && i < len(d.blockPage) {
-			d.tab.r.jumpTo(d.blockPage[i])
-			d.tab.r.moved()
-		}
+	if m == biModePDF {
+		d.syncBackToPDF(true)
 	}
 	if prev == biModeDual && d.job != nil {
 		d.job.Stop()
@@ -1407,8 +1417,8 @@ func (d *biDoc) card(bu biUnit) {
 	}
 	f := d.flow
 	if st == bilingual.StateFailed {
-		ui.Column().Style(s.Gap(4), s.Padding(9, 14), s.Radius(8), s.Background(s.Palette.Danger.Alpha(0.06)),
-			s.MarginBottom(f.fontSize*1.1)).Children(func() {
+		ui.Column().Key("card-"+key).Style(s.Gap(4), s.Padding(9, 14), s.Radius(8), s.Background(s.Palette.Danger.Alpha(0.06)),
+			s.MarginBottom(f.fontSize*1.1), biCardTransition).Children(func() {
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("这段没翻成：")+biErrText(err, d.host)).Style(s.FontSize(13), s.LineHeight(1.5), s.TextColor(s.Palette.Danger), s.Grow(1), s.Shrink(1))
 				ui.Button(tr("重试")).OnClick(func() { d.retranslate(key) })
@@ -1419,7 +1429,7 @@ func (d *biDoc) card(bu biUnit) {
 		})
 		return
 	}
-	el := ui.Column().Style(s.Gap(6), s.MarginBottom(f.fontSize*1.1))
+	el := ui.Column().Key("card-"+key).Style(s.Gap(6), s.MarginBottom(f.fontSize*1.1), biCardTransition)
 	biApplyStyle(el, d.a.biStyle(), d.inkColor(), heading, bu.title)
 	el.OnHover(func(in bool) {
 		if in {
@@ -1694,7 +1704,7 @@ func (d *biDoc) stripBar(st biStripState) {
 			text(trf("这本书已经译完，%d 段", st.done))
 		}
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true), s.Background(s.Palette.Surface)).Children(func() {
+	ui.Column().Key("bi-strip").Style(s.Width(s.Fill), s.Height(33), s.NoShrink(true), s.Overflow(s.Clip), s.Background(s.Palette.Surface), biStripTransition).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 14), s.Gap(8), s.Align(s.Center)).Children(body)
 		bar := ui.Row().Style(s.Width(s.Fill), s.Height(2))
 		if frac < 0 {
@@ -1705,8 +1715,8 @@ func (d *biDoc) stripBar(st biStripState) {
 			ui.Box().Style(s.Height(2), s.Grow(frac), s.Basis(0), s.Background(s.Palette.Accent))
 			ui.Box().Style(s.Height(2), s.Grow(1-frac), s.Basis(0), s.Background(s.Palette.Border))
 		})
+		ui.Divider()
 	})
-	ui.Divider()
 }
 
 type biSegState struct {
@@ -1769,19 +1779,32 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
 			s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("阅读方式")).Children(func() {
 			for _, sg := range segs {
+				sg := sg
 				active := sg.m == st.mode
 				col := s.Palette.TextMuted
-				b := ui.ButtonBase().Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
+				b := ui.ButtonBase().Key(sg.label).Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
 					s.Align(s.Center), s.Justify(s.Center))
 				if active {
-					b.Style(s.Background(s.Palette.Accent.Alpha(0.13)))
 					col = s.Palette.Accent
 				} else {
 					b.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
 					b.OnClick(func() { a.biDocFor(tab).setMode(sg.m) })
 				}
 				b.Children(func() {
-					ui.Text(sg.label).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true))
+					if active {
+						ui.Box().Key("pill").PassThrough(true).Style(
+							s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
+							s.Radius(6), s.Background(s.Palette.Accent.Alpha(0.13)),
+							ui.Animate(&ui.Transition{
+								Animation: biSegPillSpring,
+								Match:     biSegPillMatch{key: tab.key},
+							}),
+						)
+					}
+					ui.Text(sg.label).Style(
+						s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true), s.ZIndex(1),
+						ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}}),
+					)
 				})
 			}
 		})
@@ -1827,68 +1850,94 @@ func (d *biDoc) phase() biPhase {
 }
 
 func (d *biDoc) view() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		d.toolbarView()
+		ui.Divider()
+		d.bodyView()
+	})
+}
+
+func (d *biDoc) toolbarView() {
 	c := ui.Current()
-	ui.Watch(d.a.sig().prefsRev.Get, func(_, _ int) { c.Post(d.sync) })
 	ui.DynamicOn(d.phase, func(p biPhase) {
 		if !p.flow {
-			d.message(p.failed)
+			d.messageToolbar()
 			return
 		}
 		if d.flow == nil && !d.ensureFlow() {
 			c.Post(d.sync)
+			d.messageToolbar()
 			return
 		}
-		if d.mode == biModeDual {
-			d.ensureJob()
-		}
-		f := d.flow
-		ui.Watch(f.scrollState().Y, func(y, prev float32) {
-			if y != prev {
-				c.Post(d.autoSave)
-			}
-		})
-		f.view()
-		c.Post(func() {
-			f.uiMu.Lock()
-			f.uiCtx = c
-			f.uiMu.Unlock()
-		})
-		d.a.pdf2zhDialog()
+		d.flow.toolbarOnlyView()
 	})
 }
 
-func (d *biDoc) message(failed string) {
+func (d *biDoc) bodyView() {
+	c := ui.Current()
+	ui.Watch(d.a.sig().prefsRev.Get, func(_, _ int) { c.Post(d.sync) })
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+		ui.DynamicOn(d.phase, func(p biPhase) {
+			if !p.flow {
+				d.messageBody(p.failed)
+				return
+			}
+			if d.flow == nil && !d.ensureFlow() {
+				c.Post(d.sync)
+				return
+			}
+			if d.mode == biModeDual {
+				d.ensureJob()
+			}
+			f := d.flow
+			ui.Watch(f.scrollState().Y, func(y, prev float32) {
+				if y != prev {
+					c.Post(d.autoSave)
+				}
+			})
+			f.bodyOnlyView()
+			c.Post(func() {
+				f.uiMu.Lock()
+				f.uiCtx = c
+				f.uiMu.Unlock()
+			})
+			d.a.pdf2zhDialog()
+		})
+	})
+}
+
+func (d *biDoc) messageToolbar() {
 	c := ui.Current()
 	bar := c.TitleBar()
+	ui.Toolbar(func() {
+		ui.Text(d.tab.title).Style(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
+		ui.Spacer()
+		d.a.biSegment(d.tab)
+	}).DragWindow().Label(tr("阅读器工具栏")).Style(s.Dynamic(func() s.Attr {
+		b := bar.Get()
+		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
+	}))
+}
+
+func (d *biDoc) messageBody(failed string) {
 	muted := s.TextColor(s.Palette.TextMuted)
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-		ui.Toolbar(func() {
-			ui.Text(d.tab.title).Style(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
-			ui.Spacer()
-			d.a.biSegment(d.tab)
-		}).DragWindow().Label(tr("阅读器工具栏")).Style(s.Dynamic(func() s.Attr {
-			b := bar.Get()
-			return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
-		}))
-		ui.Divider()
-		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-			back := func() {
-				ui.Button(tr("回到原版")).OnClick(func() { d.setMode(biModePDF) })
-			}
-			switch failed {
-			case "":
-				ui.Text(tr("正在把 PDF 重排成阅读模式…")).Style(s.FontSize(13), muted)
-			case "notext":
-				ui.Icon(icons.Get("text-select")).Style(s.FontSize(26), muted)
-				ui.Text(tr("这个 PDF 没有可重排的文字")).Style(s.FontSize(14))
-				ui.Text(tr("可能是扫描版。先做文字识别，再回来用阅读模式。")).Style(s.FontSize(12), muted)
-				back()
-			default:
-				ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(26), muted)
-				ui.Text(tr("重排没成功")).Style(s.FontSize(14))
-				ui.Text(failed).Style(s.FontSize(12), muted, s.MaxLines(3))
-				back()
-			}
-		})
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+		back := func() {
+			ui.Button(tr("回到原版")).OnClick(func() { d.setMode(biModePDF) })
+		}
+		switch failed {
+		case "":
+			ui.Text(tr("正在把 PDF 重排成阅读模式…")).Style(s.FontSize(13), muted)
+		case "notext":
+			ui.Icon(icons.Get("text-select")).Style(s.FontSize(26), muted)
+			ui.Text(tr("这个 PDF 没有可重排的文字")).Style(s.FontSize(14))
+			ui.Text(tr("可能是扫描版。先做文字识别，再回来用阅读模式。")).Style(s.FontSize(12), muted)
+			back()
+		default:
+			ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(26), muted)
+			ui.Text(tr("重排没成功")).Style(s.FontSize(14))
+			ui.Text(failed).Style(s.FontSize(12), muted, s.MaxLines(3))
+			back()
+		}
 	})
 }

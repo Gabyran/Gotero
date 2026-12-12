@@ -372,6 +372,9 @@ func (r *uiPreviewRecorder) pressHere(tt *ui.Tester, act func()) []byte {
 	r.cursor.rings = append(r.cursor.rings, previewClickRing{x: r.cursor.x, y: r.cursor.y, frame: r.cursor.tick})
 	r.hold(tt, previewPressFrames)
 	act()
+	if r.afterAct != nil {
+		r.afterAct(tt)
+	}
 	r.cursor.down = false
 	return r.hold(tt, previewAfterClickFrames)
 }

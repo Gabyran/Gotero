@@ -1182,8 +1182,8 @@ const DIRECTOR_SYSTEM_PROMPT = `You plan a short screen recording that shows a r
 ### The sandbox
 - A clean HOME: ~/Gotero (active library), ~/Zotero (mock Zotero source: 128 items, 64 attachments, 2.4 GB), ~/Documents/Gotero (empty), ~/Documents/Gotero-Archive (an existing Gotero library), ~/Documents/Gotero-Online, ~/Downloads (non-empty).
 - The library has 5 papers ("Attention Is All You Need", "医学影像残差网络综述", "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", "Large Language Models as Zero-Shot Reasoners", "中文学术文献自动翻译与术语对齐综述"), 1 note, bundled CSL styles, a WebDAV fixture and a local browser-extension pairing server.
-- One PDF: "Attention Is All You Need", 15 pages. It has no annotations until a step makes one.
-- Not available: OS file pickers (use prepare_datadir_pick / prepare_migrate_target), the network (zotero.org, real WebDAV, real model or translation endpoints, updater downloads), relaunching the app. System context menus are not drawn in the picture either: after a right-click, pick the item with "menu" and name it in the caption. List what could not be shown in "unseen".
+- One PDF: "Attention Is All You Need", 15 pages. It has no annotations until a step makes one. An offline mock bilingual translator is pre-wired, so clicking "重排阅读", "双语对照", and "原版 PDF" inside "阅读方式" renders the reflowed paper and Chinese translation cards without network access.
+- Not available: OS file pickers (use prepare_datadir_pick / prepare_migrate_target), the network (zotero.org, real WebDAV, live external AI chat endpoints, updater downloads), relaunching the app. System context menus are not drawn in the picture either: after a right-click, pick the item with "menu" and name it in the caption. List what could not be shown in "unseen".
 
 ### Scenes
 view is one of: main, reader, settings (with "pane"), about, commands, panel, migrate.

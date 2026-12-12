@@ -239,6 +239,7 @@ func (r *flowReader) reloadFile() {
 	r.status = "文件在外部有改动，已经重新载入"
 	r.postUI(func() {
 		r.setStatus("文件在外部有改动，已经重新载入")
+		bumpRev(r.sig().bodyRev)
 		bumpRev(r.sig().docRev)
 	})
 	if r.opts.Wake != nil {

@@ -26,6 +26,71 @@ var (
 	motionHoverEnter = ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: -1}})
 )
 
+type biSegPillMatch struct{ key string }
+
+var (
+	biModeSpring    = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond}}
+	biSegPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond}}
+	biZoomAnim      = ui.Animation{Duration: 360 * time.Millisecond, Ease: ui.EaseOut}
+
+	biPDFZoomTransition = s.Of(
+		s.Origin(0.5, 0.24),
+		ui.Animate(&ui.Transition{
+			Animation:    biZoomAnim,
+			Opacity:      true,
+			Pose:         true,
+			ExitDuration: 380 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Scale(1.26)),
+		s.Exit(s.Scale(1.26)),
+	)
+
+	biReflowZoomTransition = s.Of(
+		s.Origin(0.5, 0.24),
+		ui.Animate(&ui.Transition{
+			Animation:    biZoomAnim,
+			Opacity:      true,
+			Pose:         true,
+			ExitDuration: 380 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Scale(0.79)),
+		s.Exit(s.Scale(0.79)),
+	)
+
+	biCardTransition = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    biModeSpring,
+			Opacity:      true,
+			Pose:         true,
+			ClipInset:    true,
+			ExitDuration: 180 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Y(-8), s.ClipInset(s.Inset{Bottom: 100, Percent: true})),
+		s.Exit(s.Opacity(0), s.Y(-6), s.ClipInset(s.Inset{Bottom: 100, Percent: true})),
+	)
+
+	biStripTransition = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut},
+			Opacity:      true,
+			Pose:         true,
+			Height:       true,
+			ExitDuration: 150 * time.Millisecond,
+			ExitEase:     ui.EaseOut,
+		}),
+		s.Enter(s.Opacity(0), s.Height(0), s.Y(-6)),
+		s.Exit(s.Opacity(0), s.Height(0), s.Y(-6)),
+	)
+
+	biBlockPosTransition = ui.Animate(&ui.Transition{
+		Animation: biModeSpring,
+		Position:  true,
+	})
+)
+
 func hoverFade(hover ...s.Attr) s.Attr {
 	return s.Of(motionHoverLeave, s.Hover(s.Of(hover...), motionHoverEnter))
 }

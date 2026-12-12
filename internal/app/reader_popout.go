@@ -27,9 +27,8 @@ type popoutWindow struct {
 }
 
 type popoutBodyMode struct {
-	kind   string
-	key    string
-	biMode biMode
+	kind string
+	key  string
 }
 
 func popoutLocalText(zh, en string) string {
@@ -263,11 +262,11 @@ func (a *App) popoutBodyModeFor(pw *popoutWindow) popoutBodyMode {
 	if tab.flow != nil {
 		return popoutBodyMode{kind: "flow", key: tab.key}
 	}
-	if tab.bi != nil && tab.bi.mode != biModePDF {
-		return popoutBodyMode{kind: "bi", key: tab.key, biMode: tab.bi.mode}
-	}
 	if tab.r != nil {
 		return popoutBodyMode{kind: "pdf", key: tab.key}
+	}
+	if tab.bi != nil && tab.bi.mode != biModePDF {
+		return popoutBodyMode{kind: "bi", key: tab.key}
 	}
 	return popoutBodyMode{}
 }
@@ -321,41 +320,39 @@ func (a *App) popoutView(pw *popoutWindow) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 			a.popoutHeaderBar(pw)
 			ui.Divider()
-			ui.DynamicOn(func() popoutBodyMode {
-				ts.revSig.Get()
-				a.sig().prefsRev.Get()
-				a.biRev().Get()
-				return a.popoutBodyModeFor(pw)
-			}, func(mode popoutBodyMode) {
-				tab := pw.tab
-				if tab == nil || pw.closing {
-					return
-				}
-				switch mode.kind {
-				case "flow":
-					if tab.flow != nil {
-						ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-							tab.flow.view()
-						})
-						a.styleInstallDialog()
+			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
+				ui.DynamicOn(func() popoutBodyMode {
+					ts.revSig.Get()
+					a.sig().prefsRev.Get()
+					a.biRev().Get()
+					return a.popoutBodyModeFor(pw)
+				}, func(mode popoutBodyMode) {
+					tab := pw.tab
+					if tab == nil || pw.closing {
+						return
 					}
-				case "bi":
-					if tab.bi != nil {
-						ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-							tab.bi.view()
-						})
-						a.styleInstallDialog()
+					switch mode.kind {
+					case "flow":
+						if tab.flow != nil {
+							ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+								tab.flow.view()
+							})
+							a.styleInstallDialog()
+						}
+					case "bi":
+						if tab.bi != nil {
+							ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+								tab.bi.view()
+							})
+							a.styleInstallDialog()
+						}
+					case "pdf":
+						if tab.r != nil {
+							a.pdfTabContent(tab, false)
+							a.styleInstallDialog()
+						}
 					}
-				case "pdf":
-					if tab.r != nil {
-						tab.r.setSuspended(false)
-						tab.r.shortcuts()
-						ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-							tab.r.view()
-						})
-						a.styleInstallDialog()
-					}
-				}
+				})
 			})
 		})
 	})
