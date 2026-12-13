@@ -873,7 +873,7 @@ func (d *biDoc) ensureFlow() bool {
 		},
 		Wake:      d.wake,
 		App:       a,
-		Translate: a.trTranslateCards,
+		Translate: a.trTranslateForDoc(d.tab.key),
 		Extras: &flowExtras{
 			Toolbar:        func() { a.biSegment(d.tab) },
 			Strip:          d.strip,
@@ -1183,7 +1183,7 @@ func (d *biDoc) ensureJob() {
 		if batchTr != nil {
 			classify = biClassifyErr
 		}
-		sharedCache := pdf2zh.OpenSharedCache(a.dir)
+		sharedCache := a.sharedTrCache()
 		d.job = bilingual.NewJob(bilingual.Options{
 			Store:         a.biStore(),
 			Doc:           d.tab.key,

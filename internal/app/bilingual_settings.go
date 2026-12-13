@@ -15,7 +15,6 @@ import (
 	"gotero/internal/bilingual"
 	"gotero/internal/icons"
 	"gotero/internal/langtr"
-	"gotero/internal/pdf2zh"
 )
 
 type biSettingsState struct {
@@ -319,9 +318,7 @@ func (a *App) biClearConfirm() {
 			if err := a.biStore().Clear(); err != nil {
 				a.setStatus(err.Error())
 			}
-			if sc := pdf2zh.OpenSharedCache(a.dir); sc != nil {
-				sc.ClearTranslations()
-			}
+			a.clearSharedTrCache()
 			g.statsAt = time.Time{}
 			g.clearConfirm.Set(false)
 			a.prefsChanged()

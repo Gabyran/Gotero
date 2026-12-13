@@ -22,6 +22,7 @@ type textFrag struct {
 	lineH    float32
 	origQuad int
 	vertical bool
+	hyphen   bool
 }
 
 type fragLine struct {
@@ -150,9 +151,11 @@ func extractFrags(quads []pdfapi.Quad) (horiz []textFrag, vert []textFrag) {
 				bounds:   bounds,
 				lineH:    lh,
 				origQuad: qi,
+				hyphen:   q.Hyphen,
 			})
 			continue
 		}
+		before := len(horiz)
 		splitGap := max(lh*0.9, float32(6))
 		emitSlice := func(a, b int) {
 			for a < b && unicode.IsSpace(runes[a]) {
@@ -194,6 +197,9 @@ func extractFrags(quads []pdfapi.Quad) (horiz []textFrag, vert []textFrag) {
 			}
 		}
 		emitSlice(start, len(runes))
+		if q.Hyphen && len(horiz) > before {
+			horiz[len(horiz)-1].hyphen = true
+		}
 	}
 	return horiz, vert
 }

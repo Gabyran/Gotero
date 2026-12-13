@@ -1765,7 +1765,7 @@ func (a *App) loadFlowTab(tab *readerTab) (*flowReader, error) {
 		Pref:        a.st.Pref,
 		PrefSet:     a.st.SetPref,
 		EditColors:  a.openAnnotColorSettings,
-		Translate:   a.trTranslateCards,
+		Translate:   a.trTranslateForDoc(tab.key),
 		Open: func() (io.ReadSeekCloser, error) {
 			return a.st.OpenAttachment(ctx, tab.key)
 		},
