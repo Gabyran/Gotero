@@ -45,6 +45,16 @@ func (r *flowReader) resolveAnnot(a *flowAnnot) {
 	if raw == "" {
 		return
 	}
+	if r.kind == flowPDF {
+		if r.opts.Reflow != nil && r.opts.Reflow.Resolve != nil {
+			if start, end, block, ok := r.opts.Reflow.Resolve(a); ok {
+				a.ok = true
+				a.chapter = 0
+				a.start, a.end, a.block = start, end, block
+			}
+		}
+		return
+	}
 	if r.kind == flowEPUB {
 		r.resolveEPUBAnnot(a, raw)
 		return

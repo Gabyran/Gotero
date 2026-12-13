@@ -775,18 +775,26 @@ func (r *flowReader) annotAtCaret(block, caret int) *flowAnnot {
 	if block < 0 || block >= len(blocks) {
 		return nil
 	}
-	base := blocks[block].Start
-	text := blockText(blocks[block])
+	blk := blocks[block]
+	base := blk.Start
+	text := blockText(blk)
 	var best *flowAnnot
 	bestDist := 1 << 30
 	for i := range r.annots {
 		a := &r.annots[i]
 		r.resolveAnnot(a)
-		if !a.ok || a.chapter != r.cur || a.block != block {
+		if !a.ok || a.chapter != r.cur {
 			continue
 		}
-		start := runeOffsetForUTF16(text, a.start-base)
-		end := runeOffsetForUTF16(text, a.end-base)
+		if a.start == a.end {
+			if a.block != block {
+				continue
+			}
+		} else if a.start >= blk.End || a.end <= blk.Start {
+			continue
+		}
+		start := runeOffsetForUTF16(text, max(a.start, base)-base)
+		end := runeOffsetForUTF16(text, min(a.end, blk.End)-base)
 		if caret >= start && caret <= end {
 			return a
 		}

@@ -70,6 +70,12 @@ func (r *flowReader) positionForParts(parts []flowSelPart) (position, sortIndex,
 	if to < from {
 		from, to = to, from
 	}
+	if r.kind == flowPDF {
+		if r.opts.Reflow != nil && r.opts.Reflow.Position != nil {
+			return r.opts.Reflow.Position(parts)
+		}
+		return "", "", "", false
+	}
 	if r.kind == flowEPUB {
 		if r.book == nil {
 			return "", "", "", false

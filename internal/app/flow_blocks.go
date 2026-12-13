@@ -312,16 +312,27 @@ func (r *flowReader) ensureMarks() {
 		if !a.ok || a.chapter != r.cur {
 			continue
 		}
+		if a.Type != "highlight" && a.Type != "underline" && a.Type != "note" {
+			continue
+		}
 		col := flowAnnotColor(a.Color, r.themeDark)
 		m := flowMark{start: a.start, end: a.end, line: col, underline: a.Type == "underline", note: a.Type == "note"}
 		if a.Type != "underline" && a.Type != "note" {
 			m.bg = flowHighlight(col, r.themeDark)
 		}
-		b := ch.doc.BlockAt(a.start)
-		if b < 0 {
+		b0 := ch.doc.BlockAt(a.start)
+		if b0 < 0 {
 			continue
 		}
-		r.marks[b] = append(r.marks[b], m)
+		b1 := b0
+		if a.end > a.start {
+			if last := ch.doc.BlockAt(a.end - 1); last > b1 {
+				b1 = last
+			}
+		}
+		for b := b0; b <= b1; b++ {
+			r.marks[b] = append(r.marks[b], m)
+		}
 	}
 	for i, h := range hits {
 		if h.Chapter != r.cur {

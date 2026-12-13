@@ -213,14 +213,17 @@ type flowReflow struct {
 	HTML     string
 	Res      func(src string) ([]byte, error)
 	ResImage func(src string) (image.Image, error)
+	Position func(parts []flowSelPart) (position, sortIndex, pageLabel string, ok bool)
+	Resolve  func(a *flowAnnot) (start, end, block int, ok bool)
 }
 
 type flowExtras struct {
-	Toolbar    func()
-	Strip      func()
-	Has        func(block int) bool
-	After      func(block int)
-	OnViewport func(first, last int)
+	Toolbar        func()
+	Strip          func()
+	Has            func(block int) bool
+	After          func(block int)
+	OnViewport     func(first, last int)
+	OnAnnotsChange func()
 }
 
 type flowOptions struct {
@@ -593,6 +596,39 @@ func (r *flowReader) notifyAnnotsChanged() {
 	sg := r.sig()
 	bumpRev(sg.annotsRev)
 	bumpRev(sg.docRev)
+	if x := r.opts.Extras; x != nil && x.OnAnnotsChange != nil {
+		x.OnAnnotsChange()
+	}
+}
+
+func (r *flowReader) resetResolvedAnnots() {
+	for i := range r.annots {
+		r.annots[i].resolved = false
+		r.annots[i].ok = false
+		r.annots[i].outside = false
+		r.annots[i].chapter = -1
+	}
+	r.marksDirty = true
+	r.ensureMarks()
+	if r.sigs != nil {
+		bumpRev(r.sigs.annotsRev)
+		bumpRev(r.sigs.docRev)
+	}
+}
+
+func (r *flowReader) reloadAnnotations() {
+	r.loadAnnotations()
+	if r.active != "" {
+		if _, ok := r.annotByKey(r.active); !ok {
+			r.setActive("")
+		}
+	}
+	r.marksDirty = true
+	r.ensureMarks()
+	if r.sigs != nil {
+		bumpRev(r.sigs.annotsRev)
+		bumpRev(r.sigs.docRev)
+	}
 }
 
 func (r *flowReader) openImageZoom(src string) {

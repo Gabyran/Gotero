@@ -149,7 +149,7 @@ func (r *flowReader) toolbar() {
 				sg.cur.Get()
 				sg.docRev.Get()
 				return r.chapterName()
-			}).Style(s.FontSize(12), s.SingleLine(true))
+			}).Style(s.FontSize(12), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 		})
 		ui.Show(func() bool {
 			sg.cur.Get()
@@ -167,9 +167,7 @@ func (r *flowReader) toolbar() {
 			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 		ui.Spacer()
-		if r.kind != flowPDF {
-			r.annotTools()
-		}
+		r.annotTools()
 		ui.Spacer()
 		if x := r.opts.Extras; x != nil && x.Toolbar != nil {
 			x.Toolbar()
@@ -238,13 +236,18 @@ func (r *flowReader) annotTools() {
 	ui.Row().Style(s.Gap(5), s.Padding(0, 8), s.Align(s.Center)).Children(func() {
 		ui.Dynamic(func() {
 			pen := sg.pen.Get()
-			annotColorDots(r.annotColors(), pen, 14, tr("颜色"), true, r.opts.EditColors, func(hex string) {
+			pick := func(hex string) {
 				r.pickPen(hex)
 				sg.pen.Set(r.pen)
 				if a, ok := r.annotByKey(r.active); ok {
 					r.setAnnotColor(a.Key, hex)
 				}
-			})
+			}
+			if r.kind == flowPDF {
+				annotCurrentColorButton(r.annotColors(), pen, tr("当前颜色"), r.opts.EditColors, pick)
+				return
+			}
+			annotColorDots(r.annotColors(), pen, 14, tr("颜色"), true, r.opts.EditColors, pick)
 		})
 	})
 }
