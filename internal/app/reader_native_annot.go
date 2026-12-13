@@ -307,6 +307,9 @@ func (r *nativeReader) deleteAnnotation(key string) bool {
 		r.annotPopupKey = ""
 	}
 	delete(r.pendingMarkup, key)
+	if r.markupResize.active && r.markupResize.key == key {
+		r.cancelMarkupResize()
+	}
 	if r.commentKey == key {
 		r.commentKey, r.commentDraft, r.commentFocus = "", "", false
 	}

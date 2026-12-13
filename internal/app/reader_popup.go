@@ -382,7 +382,7 @@ func (r *nativeReader) annotPopupBounds() (float32, float32) {
 
 func (r *nativeReader) annotPopupTarget() (nreader.Annotation, ui.Rect, bool) {
 	if r.annotPopupKey == "" || !r.annotSelected(r.annotPopupKey) || len(r.selectedKeys()) != 1 || !r.sel.Empty() || r.drag ||
-		r.textEditKey != "" || r.textDrag.active || r.noteDrag.active || r.imgResize.active || r.layout == nil {
+		r.textEditKey != "" || r.textDrag.active || r.noteDrag.active || r.imgResize.active || r.markupResize.active || r.layout == nil {
 		return nreader.Annotation{}, ui.Rect{}, false
 	}
 	a, ok := r.annotationByKey(r.annotPopupKey)

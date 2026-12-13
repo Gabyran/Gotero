@@ -208,9 +208,10 @@ type nativeReader struct {
 	inkPage     int
 	erase       inkEraser
 	eraser      eraserCursor
-	noteDrag    noteDrag
-	imgResize   imageResize
-	imgThumbs   imageThumbs
+	noteDrag     noteDrag
+	imgResize    imageResize
+	markupResize markupResize
+	imgThumbs    imageThumbs
 	themeID     string
 	pageTheme   *pdfapi.PageTheme
 	pageDark    bool
@@ -831,15 +832,20 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 		}
 		if a.Type == nreader.TypeHighlight || a.Type == nreader.TypeUnderline {
 			_, pending := r.pendingMarkup[a.Key]
-			if !selected[a.Key] && !erasing && !pending {
+			resizing := r.markupResize.active && r.markupResize.key == a.Key
+			if !selected[a.Key] && !erasing && !pending && !resizing {
 				continue
 			}
-			for _, rr := range nreader.MergeLineRects(a.Rects) {
+			drawRects := nreader.MergeLineRects(a.Rects)
+			if resizing && len(r.markupResize.rects) > 0 {
+				drawRects = nreader.MergeLineRects(r.markupResize.rects)
+			}
+			for _, rr := range drawRects {
 				dr := r.uiRect(box, dst, rr)
-				if pending {
+				if pending || (resizing && r.markupResize.moved) {
 					if a.Type == nreader.TypeHighlight {
 						r.drawHighlightFill(p, dr, col, 0)
-					} else {
+					} else if !selected[a.Key] {
 						uh := max(float32(1.5), 1.5*r.layout.Zoom)
 						p.Fill(ui.Rect{X: dr.X, Y: dr.Y + dr.H - uh, W: dr.W, H: uh}, col, 0)
 					}
@@ -970,6 +976,7 @@ func (r *nativeReader) drawOverlays(p *ui.Painter, page int, dst ui.Rect, box nr
 			p.Border(sq, style.RGBA(60, 130, 246, 1), 1, 1)
 		}
 	}
+	r.drawMarkupHandles(p, page, dst, box)
 	r.drawToolCursor(p, page, dst, box)
 	for _, i := range r.pageHits(page) {
 		col := style.RGBA(255, 190, 0, 0.3)
@@ -1207,9 +1214,18 @@ func (r *nativeReader) apply(res nreader.Result) {
 	}
 	if len(r.annots) > 0 {
 		if size, err := r.doc.Size(res.Req.Page); err == nil {
+			annots := r.annots
+			if r.markupResize.active && r.markupResize.moved && r.markupResize.page == res.Req.Page {
+				annots = make([]nreader.Annotation, 0, len(r.annots))
+				for _, a := range r.annots {
+					if a.Key != r.markupResize.key {
+						annots = append(annots, a)
+					}
+				}
+			}
 			shifted := *img
 			shifted.Rect = img.Rect.Add(image.Pt(res.Req.X, res.Req.Y))
-			nreader.MultiplyMarkup(&shifted, res.Req.Page, size, res.Req.Rotate, res.Req.Scale, r.annots, res.Req.ThemeDef)
+			nreader.MultiplyMarkup(&shifted, res.Req.Page, size, res.Req.Rotate, res.Req.Scale, annots, res.Req.ThemeDef)
 		}
 	}
 	if e := r.bmps[key]; e != nil {
@@ -1501,6 +1517,10 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 			return true
 		}
 	}
+	if a, edge, ok := r.markupHandleHit(x, y); ok {
+		r.markupResizeStart(a, edge, x, y)
+		return true
+	}
 	if a, hit := r.textRotateHandleHit(x, y); hit {
 		r.textDragStart(a, a.Page, r.textPagePointOn(a.Page, x, y), x, y)
 		return true
@@ -1635,6 +1655,10 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		}
 		return true
 	}
+	if r.markupResize.active {
+		r.markupResizeMove(x, y)
+		return true
+	}
 	if !r.drag || r.layout == nil {
 		hovered := r.updateHoverOnMove(x, y)
 		if r.updateColFocusHover(x, y) {
@@ -1706,6 +1730,10 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 	}
 	if r.imgResize.active {
 		r.imageResizeCommit()
+		return true
+	}
+	if r.markupResize.active {
+		r.markupResizeCommit()
 		return true
 	}
 	if r.imgSel {

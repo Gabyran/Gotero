@@ -411,7 +411,7 @@ func rectPointDist(r pdfapi.Rect, x, y float32) (dx, dy float32) {
 	return dx, dy
 }
 
-func (p *PageText) hitRangeScore(x, y float32, start, end int) (int, float32) {
+func (p *PageText) hitCharRangeScore(x, y float32, start, end int) (int, float32) {
 	best := start
 	bestScore := float32(1e18)
 	bestY0 := start
@@ -440,6 +440,11 @@ func (p *PageText) hitRangeScore(x, y float32, start, end int) (int, float32) {
 		best = bestY0
 		bestScore = bestY0Score
 	}
+	return best, bestScore
+}
+
+func (p *PageText) hitRangeScore(x, y float32, start, end int) (int, float32) {
+	best, bestScore := p.hitCharRangeScore(x, y, start, end)
 	if best >= start && best < end {
 		c := p.Chars[best]
 		lastOnLine := best+1 == len(p.Chars) || p.Chars[best+1].Line != c.Line
@@ -448,6 +453,152 @@ func (p *PageText) hitRangeScore(x, y float32, start, end int) (int, float32) {
 		}
 	}
 	return best, bestScore
+}
+
+func (p *PageText) hitCharIndex(x, y float32) int {
+	if len(p.Chars) == 0 {
+		return 0
+	}
+	if len(p.regions) <= 1 {
+		idx, _ := p.hitCharRangeScore(x, y, 0, len(p.Chars))
+		return idx
+	}
+	best := -1
+	bestScore := float32(1e18)
+	contained := false
+	for _, reg := range p.regions {
+		if reg.start >= reg.end {
+			continue
+		}
+		if x >= reg.rect.X0 && x <= reg.rect.X1 && y >= reg.rect.Y0 && y <= reg.rect.Y1 {
+			contained = true
+			idx, sc := p.hitCharRangeScore(x, y, reg.start, reg.end)
+			if sc < bestScore {
+				bestScore = sc
+				best = idx
+			}
+		}
+	}
+	if contained && best >= 0 {
+		return best
+	}
+	bestRegDist2 := float32(1e30)
+	for _, reg := range p.regions {
+		if reg.start >= reg.end {
+			continue
+		}
+		dx, dy := rectPointDist(reg.rect, x, y)
+		d2 := dx*dx + dy*dy
+		if d2 < bestRegDist2 {
+			bestRegDist2 = d2
+		}
+	}
+	for _, reg := range p.regions {
+		if reg.start >= reg.end {
+			continue
+		}
+		dx, dy := rectPointDist(reg.rect, x, y)
+		d2 := dx*dx + dy*dy
+		if d2 <= bestRegDist2+1 {
+			idx, sc := p.hitCharRangeScore(x, y, reg.start, reg.end)
+			if sc < bestScore {
+				bestScore = sc
+				best = idx
+			}
+		}
+	}
+	if best < 0 {
+		return 0
+	}
+	return best
+}
+
+func (p *PageText) HitBoundary(x, y float32) Locator {
+	if len(p.Chars) == 0 {
+		return Locator{Page: p.Page}
+	}
+	idx := p.hitCharIndex(x, y)
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(p.Chars) {
+		return Locator{Page: p.Page, Offset: len(p.Chars)}
+	}
+	c := p.Chars[idx]
+	if isVerticalStrip(c.Rect) {
+		if y >= (c.Rect.Y0+c.Rect.Y1)/2 {
+			idx++
+		}
+	} else if x >= (c.Rect.X0+c.Rect.X1)/2 {
+		idx++
+	}
+	return Locator{Page: p.Page, Offset: idx}
+}
+
+func charCoveredByRects(cr pdfapi.Rect, rects []pdfapi.Rect) bool {
+	cw, ch := cr.W(), cr.H()
+	if cw <= 0 || ch <= 0 {
+		return false
+	}
+	for _, rr := range rects {
+		rh := rr.H()
+		if rr.W() <= 0 || rh <= 0 {
+			continue
+		}
+		ox := min(cr.X1, rr.X1) - max(cr.X0, rr.X0)
+		if ox < cw*0.5 {
+			continue
+		}
+		oy := min(cr.Y1, rr.Y1) - max(cr.Y0, rr.Y0)
+		needY := ch * 0.5
+		if rh < needY {
+			needY = rh * 0.5
+		}
+		if oy >= needY {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *PageText) RangeIn(rects []pdfapi.Rect) (from, to int, ok bool) {
+	if p == nil || len(p.Chars) == 0 || len(rects) == 0 {
+		return 0, 0, false
+	}
+	first, last := -1, -1
+	for i, c := range p.Chars {
+		if c.Rect.Empty() || unicode.IsSpace(c.R) {
+			continue
+		}
+		if charCoveredByRects(c.Rect, rects) {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 {
+		return 0, 0, false
+	}
+	return first, last + 1, true
+}
+
+func (p *PageText) TrimRange(from, to int) (int, int) {
+	if p == nil || len(p.Chars) == 0 {
+		return 0, 0
+	}
+	a := clampInt(from, 0, len(p.Chars))
+	b := clampInt(to, 0, len(p.Chars))
+	if b < a {
+		a, b = b, a
+	}
+	for a < b && unicode.IsSpace(p.Chars[a].R) {
+		a++
+	}
+	for b > a && unicode.IsSpace(p.Chars[b-1].R) {
+		b--
+	}
+	return a, b
 }
 
 func (p *PageText) Hit(x, y float32) Locator {
