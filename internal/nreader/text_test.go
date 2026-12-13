@@ -186,3 +186,19 @@ func TestBuildPageTextUsesExactCharRects(t *testing.T) {
 		t.Fatalf("line rect = %+v", rects)
 	}
 }
+
+func TestSelectJoinsHyphenatedLineBreak(t *testing.T) {
+	quads := []pdfapi.Quad{
+		{Text: "convolu", Hyphen: true, Rects: []pdfapi.Rect{{X0: 10, Y0: 100, X1: 60, Y1: 112}}},
+		{Text: "tional networks", Rects: []pdfapi.Rect{{X0: 10, Y0: 118, X1: 110, Y1: 130}}},
+	}
+	p := buildPageText(0, quads)
+	tl := &TextLayer{pages: map[int]*PageText{0: p}}
+	sel, err := tl.Select(context.Background(), Locator{Page: 0, Offset: 0}, Locator{Page: 0, Offset: len(p.Chars)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sel.Text != "convolutional networks" {
+		t.Fatalf("sel.Text = %q, want %q", sel.Text, "convolutional networks")
+	}
+}

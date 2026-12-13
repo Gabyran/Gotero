@@ -111,3 +111,45 @@ func TestSharedCacheBidirectionalAndLayoutReuse(t *testing.T) {
 		t.Fatalf("DetectPageLayouts cache hit = (%+v, %v, %v)", boxesByPage, ok, err)
 	}
 }
+
+func TestSharedCacheConcurrentHandlesMergeAndReload(t *testing.T) {
+	dataDir := t.TempDir()
+	sc1 := OpenSharedCache(dataDir)
+	sc2 := OpenSharedCache(dataDir)
+
+	sc1.PutTranslation("First sentence.", "zh-CN", "第一句。")
+	sc1.Save()
+
+	if got, ok := sc2.GetTranslation("First sentence.", "zh"); !ok || got != "第一句。" {
+		t.Fatalf("sc2 reload with normalized lang: ok=%v got=%q", ok, got)
+	}
+
+	sc2.PutTranslation("Second sentence.", "zh-CN", "第二句。")
+	sc2.Save()
+
+	fresh := OpenSharedCache(dataDir)
+	if got, ok := fresh.GetTranslation("First sentence.", "zh-CN"); !ok || got != "第一句。" {
+		t.Fatalf("first entry lost after sc2 save: ok=%v got=%q", ok, got)
+	}
+	if got, ok := fresh.GetTranslation("Second sentence.", "zh-CN"); !ok || got != "第二句。" {
+		t.Fatalf("second entry missing after sc2 save: ok=%v got=%q", ok, got)
+	}
+
+	sc1.PutTranslation("First sentence.", "zh-CN", "修改后的第一句。")
+	sc1.Save()
+	sc2.PutTranslation("Third sentence.", "zh-CN", "第三句。")
+	sc2.Save()
+
+	fresh2 := OpenSharedCache(dataDir)
+	if got, ok := fresh2.GetTranslation("First sentence.", "zh-CN"); !ok || got != "修改后的第一句。" {
+		t.Fatalf("sc2 stale save clobbered sc1 edit: ok=%v got=%q", ok, got)
+	}
+	if got, ok := fresh2.GetTranslation("Third sentence.", "zh-CN"); !ok || got != "第三句。" {
+		t.Fatalf("third entry missing: ok=%v got=%q", ok, got)
+	}
+
+	sc1.ClearTranslations()
+	if got, ok := sc2.GetTranslation("First sentence.", "zh-CN"); ok {
+		t.Fatalf("sc2 still returned cleared translation %q", got)
+	}
+}

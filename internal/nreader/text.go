@@ -19,11 +19,25 @@ type Char struct {
 }
 
 type PageText struct {
-	Page    int
-	Text    string
-	Chars   []Char
-	Lines   int
-	regions []textRegion
+	Page       int
+	Text       string
+	Chars      []Char
+	Lines      int
+	regions    []textRegion
+	lineHyphen map[int]bool
+}
+
+func (p *PageText) setLineHyphen(line int, hyphen bool) {
+	if hyphen {
+		if p.lineHyphen == nil {
+			p.lineHyphen = map[int]bool{}
+		}
+		p.lineHyphen[line] = true
+		return
+	}
+	if p.lineHyphen != nil {
+		delete(p.lineHyphen, line)
+	}
 }
 
 type Locator struct {
@@ -272,6 +286,7 @@ func buildPageTextLinear(page int, quads []pdfapi.Quad) *PageText {
 			out.Lines++
 		}
 		if lr, ok := appendFragChars(out, &b, page, curLine, runes, q.Rects, exact); ok {
+			out.setLineHyphen(curLine, q.Hyphen)
 			lastRect = lr
 			haveLast = true
 		}
@@ -346,6 +361,7 @@ func buildPageTextColumns(page int, groups []regionGroup, vert []textFrag) *Page
 					appendSpaceChar(out, &b, page, curLine, lastRect, f.rects[0])
 				}
 				if lr, ok := appendFragChars(out, &b, page, curLine, f.runes, f.rects, f.exact); ok {
+					out.setLineHyphen(curLine, f.hyphen)
 					lastRect = lr
 					lastOrigQuad = f.origQuad
 					haveLast = true
@@ -614,6 +630,19 @@ func (p *PageText) span(from, to int) string {
 	var b strings.Builder
 	for i := from; i < to && i < len(p.Chars); i++ {
 		if i > from && p.Chars[i].Line != p.Chars[i-1].Line {
+			if p.lineHyphen[p.Chars[i-1].Line] {
+				prev := p.Chars[i-1].R
+				next := p.Chars[i].R
+				if unicode.IsLetter(prev) && unicode.IsLower(next) {
+					b.WriteRune(next)
+					continue
+				}
+				if unicode.IsLetter(prev) && unicode.IsLetter(next) {
+					b.WriteByte('-')
+					b.WriteRune(next)
+					continue
+				}
+			}
 			b.WriteByte('\n')
 		}
 		b.WriteRune(p.Chars[i].R)

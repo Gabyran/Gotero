@@ -141,6 +141,17 @@ func NewJob(opts Options, units []Unit) *Job {
 	for _, u := range units {
 		if e, ok := j.entries[u.Key]; ok && !e.Off && strings.TrimSpace(e.Text) != "" {
 			j.state[u.Key] = StateDone
+			if opts.SharedPut != nil && (u.Kind == UnitText || u.Kind == UnitHeading) {
+				trimmed := strings.TrimSpace(e.Text)
+				cached, hit := "", false
+				if opts.SharedGet != nil {
+					cached, hit = opts.SharedGet(u.Text, opts.Target)
+				}
+				if !hit || (e.Edited && strings.TrimSpace(cached) != trimmed) {
+					opts.SharedPut(u.Text, opts.Target, trimmed)
+					j.dirty = true
+				}
+			}
 			continue
 		}
 		if !Translatable(u.Text) || AlreadyIn(u.Text, opts.Target) {

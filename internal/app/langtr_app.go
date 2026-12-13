@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/aichat"
 	"gotero/internal/langtr"
+	"gotero/internal/pdf2zh"
 )
 
 const (
@@ -99,15 +100,17 @@ type trBatch struct {
 }
 
 type langtrState struct {
-	mu       sync.Mutex
-	engine   *langtr.Engine
-	sig      uint64
-	kind     string
-	svcLabel string
-	fn       trFunc
-	client   *http.Client
-	itemBusy map[string]bool
-	batch    trBatch
+	mu          sync.Mutex
+	engine      *langtr.Engine
+	sig         uint64
+	kind        string
+	svcLabel    string
+	fn          trFunc
+	client      *http.Client
+	sharedCache *pdf2zh.SharedCache
+	sharedDir   string
+	itemBusy    map[string]bool
+	batch       trBatch
 
 	viewOnce sync.Once
 	view     *trSignals

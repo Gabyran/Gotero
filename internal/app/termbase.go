@@ -231,6 +231,10 @@ func termHighlightSpans(text string, matches []termCardMatch, bg, fg s.Color, si
 }
 
 func (a *App) trTranslateCards(ctx context.Context, text string, next bool) (trResult, error) {
+	return a.trTranslateWithDoc(ctx, "", text, next)
+}
+
+func (a *App) trTranslateTermAware(ctx context.Context, text string, next bool) (trResult, error) {
 	hits := a.termHitsForTarget(text, a.trTarget())
 	if len(hits) == 0 {
 		return a.trTranslate(ctx, text, next)

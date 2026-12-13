@@ -60,6 +60,7 @@
   "译完 %d / %d 段": "Translated %d / %d",
   "译文字体": "Translation font",
   "译文字号": "Translation size",
+  "译文缓存": "Cached translation",
   "译文样子": "Translation style",
   "译文语言": "Target language",
   "越多越快。看到很多 429 就调低": "More is faster. Lower it if you see many 429 errors",

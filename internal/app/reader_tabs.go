@@ -851,7 +851,7 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 		Pref:        a.st.Pref,
 		PrefSet:     a.st.SetPref,
 		EditColors:  a.openAnnotColorSettings,
-		Translate:   a.trTranslateCards,
+		Translate:   a.trTranslateForDoc(tab.key),
 		Pool:        a.sharedReaderPool(poolMB),
 		Wake: func() {
 			a.onUI(func() {
