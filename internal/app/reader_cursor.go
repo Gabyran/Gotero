@@ -148,6 +148,9 @@ func (r *nativeReader) canvasCursor() style.CursorShape {
 	if cur, ok := r.textCursor(); ok {
 		return cur
 	}
+	if cur, ok := r.markupResizeCursor(); ok {
+		return cur
+	}
 	switch r.tool {
 	case toolHighlight, toolUnderline:
 		if r.toolCur.on && r.toolCur.overText {
@@ -182,7 +185,7 @@ func (r *nativeReader) updateHoverOnMove(x, y float32) bool {
 }
 
 func (r *nativeReader) drawToolCursor(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {
-	if r.layout == nil || r.hand || r.textEditKey != "" {
+	if r.layout == nil || r.hand || r.textEditKey != "" || r.markupResize.active {
 		return
 	}
 	if r.tool == toolEraser {

@@ -31,5 +31,6 @@ func (r *nativeReader) cancelGesture() {
 	r.cancelTextDrag()
 	r.cancelNoteDrag()
 	r.cancelImageResize()
+	r.cancelMarkupResize()
 	r.eraserCancel()
 }
