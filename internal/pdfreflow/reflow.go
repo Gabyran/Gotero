@@ -58,6 +58,7 @@ type Block struct {
 	Page  int
 	Pages [2]int
 	Rect  pdfapi.Rect
+	Spans []LineSpan
 	Ref   bool
 	Skip  bool
 }
@@ -297,6 +298,9 @@ func BuildRange(pages []Page, startPage, totalPages int) Result {
 			b.res.Blocks[i].Page += startPage
 			b.res.Blocks[i].Pages[0] += startPage
 			b.res.Blocks[i].Pages[1] += startPage
+			for j := range b.res.Blocks[i].Spans {
+				b.res.Blocks[i].Spans[j].Page += startPage
+			}
 		}
 	}
 	if totalPages > b.res.Pages {
@@ -322,6 +326,7 @@ type builder struct {
 
 type para struct {
 	lines []Line
+	pages []int
 	page  int
 	last  int
 	rect  pdfapi.Rect
@@ -952,9 +957,10 @@ func (b *builder) tables(pi int, p Page, items []*item, cs colSplit) []*item {
 				it.drop = true
 				used[it] = true
 			}
-			capText := joinLines(itemLines(bs[capIdx].items))
+			capLines := itemLines(bs[capIdx].items)
+			capText, capSpans := joinLinesWithSpans(capLines, repeatPage(pi, len(capLines)))
 			capRect := bs[capIdx].rect
-			cap := &item{block: &Block{Kind: Caption, Text: capText, Page: pi, Rect: capRect}, rect: capRect}
+			cap := &item{block: &Block{Kind: Caption, Text: capText, Page: pi, Rect: capRect, Spans: capSpans}, rect: capRect}
 			cap.class = cs.classify(capRect)
 			extra = append(extra, cap)
 		}
@@ -1171,6 +1177,7 @@ func (b *builder) addLine(pi int, l Line, class int, left, right, pitch float32)
 		b.cur.rect = b.cur.rect.Union(l.Rect)
 	}
 	b.cur.lines = append(b.cur.lines, l)
+	b.cur.pages = append(b.cur.pages, pi)
 	b.cur.right = right
 	b.cur.class = class
 	b.cur.last = pi
@@ -1373,12 +1380,12 @@ func (b *builder) flushPara() {
 		return
 	}
 	b.cur = nil
-	text := joinLines(c.lines)
+	text, spans := joinLinesWithSpans(c.lines, c.pages)
 	if strings.TrimSpace(text) == "" {
 		return
 	}
 	size := paraSize(c.lines)
-	blk := Block{Kind: Para, Text: text, Page: c.page, Rect: c.rect}
+	blk := Block{Kind: Para, Text: text, Page: c.page, Rect: c.rect, Spans: spans}
 	single := len(c.lines) <= 2
 	switch {
 	case reRefHead.MatchString(text) && single:
@@ -1546,7 +1553,8 @@ func (b *builder) tocPage(pi int, lines []Line) bool {
 	if b.toc == nil {
 		b.toc = &Block{Kind: TOC, Page: pi, Pages: [2]int{pi, pi}}
 		if headAt >= 0 {
-			b.emit(Block{Kind: Heading, Level: 2, Text: strings.TrimSpace(lines[headAt].Text), Page: pi, Rect: lines[headAt].Rect})
+			headText, headSpans := joinLinesWithSpans([]Line{lines[headAt]}, []int{pi})
+			b.emit(Block{Kind: Heading, Level: 2, Text: headText, Page: pi, Rect: lines[headAt].Rect, Spans: headSpans})
 		}
 	}
 	b.toc.Pages[1] = pi
@@ -1636,25 +1644,7 @@ func joinText(a, c string) string {
 }
 
 func joinLines(lines []Line) string {
-	s := ""
-	prevHyphen := false
-	for _, l := range lines {
-		t := strings.TrimSpace(l.Text)
-		if prevHyphen && s != "" && t != "" {
-			last, _ := utf8.DecodeLastRuneInString(s)
-			first, _ := utf8.DecodeRuneInString(t)
-			if unicode.IsLetter(last) && unicode.IsLower(first) {
-				s += t
-			} else if unicode.IsLetter(last) && unicode.IsLetter(first) {
-				s += "-" + t
-			} else {
-				s = joinText(s, t)
-			}
-		} else {
-			s = joinText(s, t)
-		}
-		prevHyphen = l.Hyphen
-	}
+	s, _ := joinLinesWithSpans(lines, nil)
 	return s
 }
 

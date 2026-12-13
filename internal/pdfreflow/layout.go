@@ -230,8 +230,9 @@ func (b *builder) applyLayoutRegions(pi int, p Page, items []*item, cs colSplit)
 			for _, it := range capItems {
 				it.drop = true
 			}
-			txt := joinLines(itemLines(capItems))
-			blk := &Block{Kind: Caption, Text: txt, Page: pi, Rect: box}
+			capLines := itemLines(capItems)
+			txt, spans := joinLinesWithSpans(capLines, repeatPage(pi, len(capLines)))
+			blk := &Block{Kind: Caption, Text: txt, Page: pi, Rect: box, Spans: spans}
 			extra = append(extra, &item{block: blk, rect: box, class: cs.classify(box)})
 		}
 	}

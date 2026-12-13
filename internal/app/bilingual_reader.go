@@ -327,8 +327,9 @@ type biDoc struct {
 	wasBusy  bool
 	finished time.Time
 
-	gen      int
-	hover    *ui.Signal[string]
+	gen         int
+	annotsDirty bool
+	hover       *ui.Signal[string]
 	editKey  *ui.Signal[string]
 	editText *ui.Signal[string]
 	copied   *ui.Signal[string]
@@ -414,6 +415,7 @@ func (d *biDoc) close() {
 		return
 	}
 	d.saveState()
+	d.syncAnnotsToPDF()
 	if d.mode != biModePDF {
 		d.syncBackToPDF(false)
 	}
@@ -448,7 +450,12 @@ func (d *biDoc) setMode(m biMode) {
 			d.jumpToPage(d.syncPage)
 		}
 	}
+	if prev == biModePDF && m != biModePDF && d.flow != nil {
+		d.annotsDirty = false
+		d.flow.reloadAnnotations()
+	}
 	if m == biModePDF {
+		d.syncAnnotsToPDF()
 		d.syncBackToPDF(true)
 	}
 	if prev == biModeDual && d.job != nil {
@@ -783,6 +790,7 @@ func (d *biDoc) applyFullUpgrade() {
 		d.flow.scroll = nil
 		d.gen++
 		d.mapBlocks()
+		d.flow.resetResolvedAnnots()
 		targetBlock := 0
 		if haveAnchor || anchorPage > 0 {
 			count := 0
@@ -851,24 +859,59 @@ func (d *biDoc) ensureFlow() bool {
 		title = res.Title
 	}
 	opts := flowOptions{
-		Key:       d.tab.key + "#reflow",
-		Title:     title,
-		ViewType:  "pdfreflow",
-		ReadOnly:  true,
-		Reflow:    &flowReflow{Doc: fdoc, Res: d.crop, ResImage: d.cropImage},
+		Key:        d.tab.key,
+		Title:      title,
+		ViewType:   "pdfreflow",
+		EditColors: a.openAnnotColorSettings,
+		Author:     a.readerAuthor(),
+		Reflow: &flowReflow{
+			Doc:      fdoc,
+			Res:      d.crop,
+			ResImage: d.cropImage,
+			Position: d.annotPosition,
+			Resolve:  d.resolveAnnot,
+		},
 		Wake:      d.wake,
 		App:       a,
 		Translate: a.trTranslateCards,
 		Extras: &flowExtras{
-			Toolbar:    func() { a.biSegment(d.tab) },
-			Strip:      d.strip,
-			Has:        func(int) bool { return true },
-			After:      d.after,
-			OnViewport: d.onViewport,
+			Toolbar:        func() { a.biSegment(d.tab) },
+			Strip:          d.strip,
+			Has:            func(int) bool { return true },
+			After:          d.after,
+			OnViewport:     d.onViewport,
+			OnAnnotsChange: d.onAnnotsChanged,
 		},
 	}
-	if a.st != nil {
+	if d.tab != nil && d.tab.r != nil {
+		ro := d.tab.r.opts
+		opts.Store = ro.Store
+		opts.ReadOnly = ro.ReadOnly
+		opts.LibraryID = ro.LibraryID
+		opts.LibraryType = ro.LibraryType
+		if ro.Author != "" {
+			opts.Author = ro.Author
+		}
+		if ro.EditColors != nil {
+			opts.EditColors = ro.EditColors
+		}
+		if ro.CustomThemes != nil {
+			opts.CustomThemes = ro.CustomThemes
+		}
+		if ro.Pref != nil {
+			opts.Pref = ro.Pref
+		}
+		if ro.PrefSet != nil {
+			opts.PrefSet = ro.PrefSet
+		}
+	} else if a.st != nil {
+		opts.Store = a.st
+		opts.LibraryID, opts.LibraryType = a.readerDefaultLibrary()
+	}
+	if opts.Pref == nil && a.st != nil {
 		opts.Pref = a.st.Pref
+	}
+	if opts.PrefSet == nil && a.st != nil {
 		opts.PrefSet = a.st.SetPref
 	}
 	f, err := newFlowReader(opts)
@@ -881,6 +924,7 @@ func (d *biDoc) ensureFlow() bool {
 	}
 	d.flow = f
 	d.mapBlocks()
+	d.flow.resetResolvedAnnots()
 	if d.restorePos != nil {
 		rp := *d.restorePos
 		d.restorePos = nil
