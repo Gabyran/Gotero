@@ -58,8 +58,8 @@ func (a *App) HandleURI(raw string) error {
 }
 
 func (a *App) openURIPDF(attID int64, page int, annotKey string) error {
-	if a.pdfOpensInSystem() {
-		a.openExternal(attID)
+	if h := a.fileHandler(prefPDFHandler); h != "" {
+		a.openAttachmentWithHandler(attID, h)
 		return nil
 	}
 	if a.openNative != nil {

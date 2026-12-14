@@ -72,7 +72,7 @@ func (a *App) renameTemplate() string {
 	return t
 }
 
-func (a *App) fileHandlerIsSystem(pref string) bool { return a.st.Pref(pref, "") == "system" }
+func (a *App) fileHandlerIsSystem(pref string) bool { return a.fileHandler(pref) == "system" }
 
 func (a *App) pdfOpensInSystem() bool { return a.fileHandlerIsSystem(prefPDFHandler) }
 

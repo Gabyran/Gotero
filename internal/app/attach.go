@@ -163,7 +163,9 @@ func (a *App) openDialog(o mygo.OpenDialogOptions) ([]string, error) {
 	if a.imp.openDlg != nil {
 		return a.imp.openDlg(o)
 	}
-	o.Parent = a.win
+	if o.Parent == nil {
+		o.Parent = a.win
+	}
 	return mygo.Dialog.Open(o)
 }
 

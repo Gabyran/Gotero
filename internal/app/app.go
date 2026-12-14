@@ -158,6 +158,7 @@ type App struct {
 	readerTabsState readerTabs
 	annotImport     pdfAnnotImportState
 	openPath        func(string) error
+	openWithApp     func(string, string) error
 	parent          createParentState
 	openURL         func(string) error
 	openNative      func(int64)

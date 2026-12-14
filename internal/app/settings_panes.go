@@ -547,6 +547,9 @@ func (a *App) settingsReader() {
 		a.settingsCap(tr("打开"), nil)
 		a.settingsCard(func() {
 			c := ui.Current()
+			a.settingsFileHandlerRow(tr("PDF 打开方式"), prefPDFHandler)
+			a.settingsRowSep()
+
 			zoom := a.readerDefaultZoom()
 			zoomLabels := []string{tr("适应宽度"), tr("适应整页"), "100%"}
 			zoomValues := []string{scalePageWidth, scalePageFit, zoom100}
@@ -577,10 +580,10 @@ func (a *App) settingsReader() {
 			a.settingsRowSep()
 
 			a.settingsDisclosureRow(tr("别的文件用什么打开"),
-				tr("PDF、EPUB、网页快照用 Gotero 阅读器；Word、Markdown 用系统默认"), handlers)
+				tr("EPUB、网页快照、Word 与 Markdown 的打开方式"), handlers)
 			ui.Show(handlers.Get, func() {
 				a.settingsRowSep()
-				a.settingsReaderHandlerRows()
+				a.settingsOtherFileHandlerRows()
 			})
 		})
 

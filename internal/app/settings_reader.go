@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -139,11 +142,16 @@ func (a *App) settingsReaderAnnotRows() {
 }
 
 func (a *App) settingsReaderHandlerRows() {
+	a.settingsFileHandlerRow(tr("PDF 打开方式"), prefPDFHandler)
+	a.settingsRowSep()
+	a.settingsOtherFileHandlerRows()
+}
+
+func (a *App) settingsOtherFileHandlerRows() {
 	handlers := []struct {
 		label string
 		pref  string
 	}{
-		{tr("PDF 打开方式"), prefPDFHandler},
 		{tr("EPUB 打开方式"), prefEPUBHandler},
 		{tr("网页快照打开方式"), prefSnapshotHandler},
 		{tr("Word 文档打开方式"), prefDocxHandler},
@@ -158,23 +166,89 @@ func (a *App) settingsReaderHandlerRows() {
 }
 
 func (a *App) settingsFileHandlerRow(label, pref string) {
-	labels := []string{tr("Gotero 阅读器"), tr("系统默认")}
-	handler := 0
-	if a.fileHandlerIsSystem(pref) {
-		handler = 1
+	home, _ := os.UserHomeDir()
+	builtinLabel := tr("Gotero 阅读器")
+	systemLabel := tr("系统默认")
+	chooseLabel := tr("选择应用…")
+	customLabel := func(appPath string) string {
+		name := fileHandlerAppName(appPath)
+		if name == "" || name == builtinLabel || name == systemLabel || name == chooseLabel {
+			return appPath
+		}
+		return name
 	}
-	shown := ui.NewSignal(labels[handler])
-	a.settingsRow(label, "", func() {
-		marginSelect(shown, labels).Label(label).Style(s.FontSize(settingsRowLabel), s.Width(160))
+	displayLabel := func(v string) string {
+		switch v {
+		case "":
+			return builtinLabel
+		case "system":
+			return systemLabel
+		default:
+			return customLabel(v)
+		}
+	}
+
+	curPref := ui.NewSignal(a.fileHandler(pref))
+	shown := ui.NewSignal(displayLabel(curPref.Peek()))
+	options := func() []string {
+		opts := []string{builtinLabel, systemLabel}
+		if cur := curPref.Peek(); cur != "" && cur != "system" {
+			opts = append(opts, customLabel(cur))
+		}
+		opts = append(opts, chooseLabel)
+		return opts
+	}
+
+	ui.Row().Style(settingsRowStyle).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
+			ui.Show(func() bool {
+				v := curPref.Get()
+				return v != "" && v != "system"
+			}, func() {
+				ui.Text(func() string {
+					return autobibShortPath(curPref.Get(), home)
+				}).Style(settingsDescStyle)
+			})
+		})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			marginSelect(shown, options).Label(label).Style(s.FontSize(settingsRowLabel), s.Width(180))
+		})
 	})
-	onPick(shown, func(picked string) {
-		v := ""
-		if picked == labels[1] {
-			v = "system"
+
+	ui.Watch(shown.Get, func(picked, _ string) {
+		if picked == displayLabel(curPref.Peek()) {
+			return
 		}
-		if err := a.st.SetPref(pref, v); err != nil {
+		var next string
+		switch picked {
+		case builtinLabel:
+			next = ""
+		case systemLabel:
+			next = "system"
+		case chooseLabel:
+			appPath, err := a.chooseHandlerApp()
+			if err != nil {
+				a.setStatus(err.Error())
+				shown.Set(displayLabel(curPref.Peek()))
+				return
+			}
+			appPath = strings.TrimSpace(appPath)
+			if appPath == "" {
+				shown.Set(displayLabel(curPref.Peek()))
+				return
+			}
+			next = appPath
+		default:
+			return
+		}
+		if err := a.st.SetPref(pref, next); err != nil {
 			a.setStatus(err.Error())
+			shown.Set(displayLabel(curPref.Peek()))
+			return
 		}
+		curPref.Set(next)
+		shown.Set(displayLabel(next))
 	})
 }
 
