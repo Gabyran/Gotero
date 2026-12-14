@@ -12,7 +12,8 @@ func (a *App) openAttachmentFind(attID int64, content, find string) {
 }
 
 func (a *App) openAttachmentDirect(attID int64, content, find string) {
-	switch a.attachmentViewType(attID, content) {
+	viewType := a.attachmentViewType(attID, content)
+	switch viewType {
 	case "caj":
 		if a.openNative != nil {
 			a.openNative(attID)
@@ -21,8 +22,8 @@ func (a *App) openAttachmentDirect(attID int64, content, find string) {
 		a.openNativeReaderFind(attID, find)
 		return
 	case "docx":
-		if a.docxOpensInSystem() {
-			a.openExternal(attID)
+		if h := a.fileHandler(prefDocxHandler); h != "" {
+			a.openAttachmentWithHandler(attID, h)
 			return
 		}
 		if a.st == nil {
@@ -32,8 +33,8 @@ func (a *App) openAttachmentDirect(attID int64, content, find string) {
 		a.openTabFind(attID, find)
 		return
 	case "markdown":
-		if a.markdownOpensInSystem() {
-			a.openExternal(attID)
+		if h := a.fileHandler(prefMarkdownHandler); h != "" {
+			a.openAttachmentWithHandler(attID, h)
 			return
 		}
 		if a.st == nil {
@@ -43,10 +44,13 @@ func (a *App) openAttachmentDirect(attID int64, content, find string) {
 		a.openTabFind(attID, find)
 		return
 	}
+	if content == "" && viewType == "pdf" {
+		content = "application/pdf"
+	}
 	switch content {
 	case "application/pdf":
-		if a.pdfOpensInSystem() {
-			a.openExternal(attID)
+		if h := a.fileHandler(prefPDFHandler); h != "" {
+			a.openAttachmentWithHandler(attID, h)
 			return
 		}
 		if a.openNative != nil {
@@ -56,8 +60,8 @@ func (a *App) openAttachmentDirect(attID int64, content, find string) {
 		a.openNativeReaderFind(attID, find)
 		return
 	case "application/epub+zip":
-		if a.epubOpensInSystem() {
-			a.openExternal(attID)
+		if h := a.fileHandler(prefEPUBHandler); h != "" {
+			a.openAttachmentWithHandler(attID, h)
 			return
 		}
 		if a.st == nil {
@@ -67,8 +71,8 @@ func (a *App) openAttachmentDirect(attID int64, content, find string) {
 		a.openTabFind(attID, find)
 		return
 	case "text/html", "application/xhtml+xml":
-		if a.snapshotOpensInSystem() {
-			a.openExternal(attID)
+		if h := a.fileHandler(prefSnapshotHandler); h != "" {
+			a.openAttachmentWithHandler(attID, h)
 			return
 		}
 		if a.st == nil {
