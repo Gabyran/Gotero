@@ -268,3 +268,28 @@ func TestMessagesAndClean(t *testing.T) {
 		t.Fatalf("Clean = %q", got)
 	}
 }
+
+func TestJobFlushesCacheBeforeBecomingInactive(t *testing.T) {
+	var saved atomic.Bool
+	us := units("First paragraph of the paper text.")
+	opts := Options{
+		Doc:         "FLUSH001",
+		Target:      "zh-CN",
+		Concurrency: 1,
+		SharedSave: func() {
+			time.Sleep(40 * time.Millisecond)
+			saved.Store(true)
+		},
+	}
+	j := NewJob(opts, us)
+	if n := j.Start(upper); n != 1 {
+		t.Fatalf("queued = %d", n)
+	}
+	p := waitIdle(t, j)
+	if p.Done != 1 || p.Active {
+		t.Fatalf("progress = %+v", p)
+	}
+	if !saved.Load() {
+		t.Fatal("job became inactive before flushing saved cache")
+	}
+}
