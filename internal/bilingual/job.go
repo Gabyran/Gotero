@@ -510,23 +510,27 @@ func (j *Job) popBatchLocked(useBatch bool) []Unit {
 }
 
 func (j *Job) work(ctx context.Context, tr Translator, batchTr BatchTranslator) {
+	flushed := false
 	for {
 		j.mu.Lock()
 		limit := min(max(j.effConc, 1), j.opts.Concurrency)
 		if ctx.Err() != nil || len(j.pending) == 0 || j.workers > limit {
+			if j.workers == 1 && (j.needsFlushLocked() || (!flushed && j.hasSaveTargetLocked())) {
+				flushed = true
+				j.mu.Unlock()
+				j.flushSave()
+				continue
+			}
 			j.workers--
-			lastWorker := j.workers == 0
-			if lastWorker && j.ctx == ctx {
+			if j.workers == 0 && j.ctx == ctx {
 				j.cancel()
 				j.ctx, j.cancel = nil, nil
 			}
 			j.mu.Unlock()
-			if lastWorker {
-				j.flushSave()
-			}
 			j.wake()
 			return
 		}
+		flushed = false
 		wait := time.Until(j.coolTo)
 		j.mu.Unlock()
 
@@ -737,8 +741,16 @@ func (j *Job) finishBatch(ctx context.Context, batch []Unit, res map[string]stri
 	j.wake()
 }
 
+func (j *Job) hasSaveTargetLocked() bool {
+	return j.opts.Store.Dir != "" || j.opts.SharedSave != nil
+}
+
+func (j *Job) needsFlushLocked() bool {
+	return j.dirty && j.hasSaveTargetLocked()
+}
+
 func (j *Job) scheduleSaveLocked() {
-	if !j.dirty || (j.opts.Store.Dir == "" && j.opts.SharedSave == nil) {
+	if !j.needsFlushLocked() {
 		return
 	}
 	if j.saveTimer != nil {

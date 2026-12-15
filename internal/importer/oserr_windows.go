@@ -27,6 +27,8 @@ func isRetryableFileLock(err error) bool {
 		return false
 	}
 	return os.IsPermission(err) ||
+		errors.Is(err, syscall.EBUSY) ||
+		errors.Is(err, syscall.EAGAIN) ||
 		errors.Is(err, winErrAccessDenied) ||
 		errors.Is(err, winErrSharingViolation) ||
 		errors.Is(err, winErrLockViolation)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"gotero/internal/pdf/font/cff"
 	"gotero/internal/pdf/font/sfnt"
 )
 
@@ -18,6 +19,7 @@ var (
 	sysMu    sync.Mutex
 	sysFonts = map[sysKey]*sfnt.Font{}
 	sysTried = map[sysKey]bool{}
+	sysProgs = map[*sfnt.Font]program{}
 )
 
 func systemCandidates(ordering string, serif bool) []string {
@@ -126,4 +128,31 @@ func SystemCJK(ordering string, serif bool) *sfnt.Font {
 	}
 	sysFonts[k] = fallback
 	return fallback
+}
+
+func systemProgram(sf *sfnt.Font) program {
+	if sf == nil {
+		return nil
+	}
+	sysMu.Lock()
+	if p, ok := sysProgs[sf]; ok {
+		sysMu.Unlock()
+		return p
+	}
+	sysMu.Unlock()
+
+	var p program
+	if sf.IsCFF() {
+		if cf, err := cff.Parse(sf.CFF()); err == nil {
+			p = &cffProg{f: cf}
+		}
+	}
+	if p == nil {
+		p = &sfntProg{f: sf, scale: 1 / float64(max(sf.UnitsPerEm(), 1))}
+	}
+
+	sysMu.Lock()
+	sysProgs[sf] = p
+	sysMu.Unlock()
+	return p
 }
