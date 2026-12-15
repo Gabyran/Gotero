@@ -223,21 +223,21 @@ func (s *Scheduler) work() {
 		key := req.Key()
 		s.mu.Lock()
 		it := s.inflight[key]
-		delete(s.inflight, key)
 		s.renders++
 		s.rendered += took
 		writeback := s.wanting[key] && err == nil && img != nil
+		if writeback {
+			s.cache.Put(key, img)
+		}
+		delete(s.inflight, key)
 		s.cond.Broadcast()
 		s.mu.Unlock()
 		if it != nil {
 			it.cancel()
 		}
-		if err == nil && img != nil {
-			if !writeback {
-				s.pool.Put(img)
-				continue
-			}
-			s.cache.Put(key, img)
+		if err == nil && img != nil && !writeback {
+			s.pool.Put(img)
+			continue
 		}
 		select {
 		case s.out <- Result{Req: req, Img: img, Err: err, Took: took, Cached: writeback}:
