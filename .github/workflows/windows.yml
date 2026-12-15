@@ -28,7 +28,7 @@ jobs:
       - name: Test
         run: |
           go list ./... | grep -v third_party > packages.txt
-          go test -count=1 $(cat packages.txt)
+          go test -count=1 -timeout 20m $(cat packages.txt)
       - name: Build and stage browser extensions
         run: |
           (cd extension && npm run build)

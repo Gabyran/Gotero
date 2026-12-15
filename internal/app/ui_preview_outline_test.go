@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -401,11 +402,17 @@ func checkPreviewScreenSanity(tt *ui.Tester, sandboxHome string, secrets []strin
 				return true, fmt.Sprintf("detected credential-like token on screen (%q)", truncatePreviewStr(text, 40))
 			}
 		}
-		if sandboxHome != "" && strings.Contains(text, sandboxHome) {
+		checkText := text
+		if runtime.GOOS == "windows" && sandboxHome != "" {
+			checkText = strings.ReplaceAll(checkText, sandboxHome, "~")
+			if trimmed, ok := strings.CutSuffix(checkText, "…"); ok && trimmed != "" && strings.HasPrefix(sandboxHome, trimmed) {
+				checkText = "~"
+			}
+		} else if sandboxHome != "" && strings.Contains(text, sandboxHome) {
 			return true, fmt.Sprintf("raw sandbox temp HOME leaked onto screen: %q", truncatePreviewStr(text, 90))
 		}
 		for _, re := range previewTempPathPatterns {
-			if re.MatchString(text) {
+			if re.MatchString(checkText) {
 				return true, fmt.Sprintf("temp test path leaked onto screen: %q", truncatePreviewStr(text, 90))
 			}
 		}

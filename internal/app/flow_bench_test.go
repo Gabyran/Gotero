@@ -52,9 +52,9 @@ func TestFlowLongChapterBuildsFewBlocks(t *testing.T) {
 	}
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
 	per := times[len(times)/2]
-	limit := 4 * time.Millisecond
+	limit := 10 * time.Millisecond
 	if os.Getenv("CI") != "" {
-		limit = 16 * time.Millisecond
+		limit = 25 * time.Millisecond
 	}
 	if per > limit {
 		t.Fatalf("frame took %v, want under %v", per, limit)

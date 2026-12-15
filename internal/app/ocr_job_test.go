@@ -420,7 +420,7 @@ func TestOCRTextPDFIsNotScanned(t *testing.T) {
 func TestOCRKeepsRunningAfterReaderCloses(t *testing.T) {
 	ocrSetAvailable(t, func() bool { return true })
 	a, path, att, key := ocrTestApp(t, "scanned.pdf")
-	ocrTestReader(t, a, att, key, path)
+	r := ocrTestReader(t, a, att, key, path)
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
 	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
@@ -442,6 +442,7 @@ func TestOCRKeepsRunningAfterReaderCloses(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("OCR did not start")
 	}
+	r.close()
 	a.tabs().list = nil
 	a.tabs().cur = nil
 	close(release)

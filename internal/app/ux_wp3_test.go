@@ -148,11 +148,7 @@ func TestWP3GeneralPaneHintsAndRenameReset(t *testing.T) {
 		t.Fatalf("expected 恢复默认 button disabled when template equals DefaultTemplate")
 	}
 
-	info, ok := tt.AccessByRole(ui.RoleTextField, "文件名格式")
-	if !ok {
-		t.Fatal("rename template input not found")
-	}
-	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
+	focusRenameTemplateInput(t, tt)
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("{{ title }}")
 	tt.Frame()

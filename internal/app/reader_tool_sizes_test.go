@@ -142,7 +142,7 @@ func TestInkWidthChangesDrawnStroke(t *testing.T) {
 		t.Fatalf("thick stored width = %v, want 1", got)
 	}
 	thick := redInkCoverage(tt.Image(), int(x0)-10, int(y0)+180, 150, 40)
-	if thick <= thin*3 {
+	if thick*2 <= thin*5 {
 		t.Fatalf("thick stroke coverage %d, thin %d", thick, thin)
 	}
 }

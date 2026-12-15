@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -306,9 +307,13 @@ func TestWordPluginVisibleInCiteSettings(t *testing.T) {
 	a.set.pane = paneCite
 	tt := newV1Tester(t, a.settingsView, 920, 760)
 	tt.Frame()
+	supported := runtime.GOOS == "darwin" || runtime.GOOS == "windows"
 	for _, want := range []string{"文字处理软件", "Microsoft Word 插件"} {
-		if !tt.HasText(want) {
+		if supported && !tt.HasText(want) {
 			t.Fatalf("settingsCite missing %q: %v", want, tt.Texts())
+		}
+		if !supported && tt.HasText(want) {
+			t.Fatalf("settingsCite unexpectedly showed %q on %s: %v", want, runtime.GOOS, tt.Texts())
 		}
 	}
 }

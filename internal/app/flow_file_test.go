@@ -96,6 +96,7 @@ func openFlowAttachment(t *testing.T, a *App, id int64, ct string) *flowReader {
 	a.openAttachment(id, ct)
 	tab := a.tabs().cur
 	if tab != nil && tab.flow != nil {
+		t.Cleanup(a.closeAllTabs)
 		return tab.flow
 	}
 	rows, err := a.st.Query(`SELECT key, title FROM items WHERE id=?`, id)

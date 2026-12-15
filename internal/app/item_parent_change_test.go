@@ -95,6 +95,7 @@ func TestChangeParentMovesAttachmentAndKeepsFileAndAnnotations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { re.Close() })
 	a.st = re
 	if kids, err := re.Children(ctx, 1, newBook.Key); err != nil || len(kids) != 1 || kids[0].Key != pdfKey {
 		t.Fatalf("after reopen new parent children %+v %v", kids, err)

@@ -23,19 +23,29 @@ func settingsTester(t *testing.T) (*App, *ui.Tester) {
 	return a, tt
 }
 
+func focusRenameTemplateInput(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	info, ok := tt.AccessByRole(ui.RoleTextField, "文件名格式")
+	if !ok {
+		t.Fatal("rename template input not found")
+	}
+	if info.Bounds.Y < 40 || info.Bounds.Y+info.Bounds.H > 680 {
+		tt.Scroll(ui.Point{X: 460, Y: 360}, 0, info.Bounds.Y-360)
+		tt.Frame()
+		info, ok = tt.AccessByRole(ui.RoleTextField, "文件名格式")
+		if !ok {
+			t.Fatal("rename template input not found after scroll")
+		}
+	}
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
+}
+
 func TestSettingsGeneralRenameTemplate(t *testing.T) {
 	a, tt := settingsTester(t)
 	if !tt.HasText("Elguera - 1967 - Voces del invierno") {
 		t.Fatalf("default preview missing: %v", tt.Texts())
 	}
-	focusRenameInput := func() {
-		info, ok := tt.AccessByRole(ui.RoleTextField, "文件名格式")
-		if !ok {
-			t.Fatal("rename template input not found")
-		}
-		tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
-	}
-	focusRenameInput()
+	focusRenameTemplateInput(t, tt)
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("{{ title }}")
 	tt.Frame()
@@ -45,7 +55,7 @@ func TestSettingsGeneralRenameTemplate(t *testing.T) {
 	if !tt.HasText("Voces del invierno") {
 		t.Fatalf("preview did not follow the template: %v", tt.Texts())
 	}
-	focusRenameInput()
+	focusRenameTemplateInput(t, tt)
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("{{ title")
 	tt.Frame()

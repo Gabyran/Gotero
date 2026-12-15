@@ -515,6 +515,7 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 	}
 	setOptField(&opts, "Title", filepath.Base(path))
 	r := newNativeReader(doc, opts)
+	r.dispose = done
 	t.Cleanup(r.close)
 	tab := &readerTab{att: att, key: key, title: filepath.Base(path), r: r}
 	a.tabs().list = append(a.tabs().list, tab)
@@ -633,6 +634,7 @@ func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
 	}
 	setOptField(&opts, "Title", filepath.Base(path))
 	r := newNativeReader(doc, opts)
+	r.dispose = done
 	t.Cleanup(r.close)
 	tab := &readerTab{att: att, key: key, title: filepath.Base(path), r: r}
 	a.tabs().list = append(a.tabs().list, tab)
