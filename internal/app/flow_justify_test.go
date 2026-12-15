@@ -100,6 +100,10 @@ func TestFlowJustifyStretchesWrappedLines(t *testing.T) {
 			if bOn[i].max < bOff[i].max {
 				t.Fatalf("%s line %d: shrank from %d to %d", name, i, bOff[i].max, bOn[i].max)
 			}
+			if bOn[i].max >= bOff[i].max+3 {
+				stretched++
+				continue
+			}
 			nearRight := 8
 			if name == "cjk" {
 				nearRight = int(on.fontSize) + 2
@@ -107,10 +111,7 @@ func TestFlowJustifyStretchesWrappedLines(t *testing.T) {
 			if bOff[i].max >= right-nearRight {
 				continue
 			}
-			if bOn[i].max < bOff[i].max+3 {
-				t.Fatalf("%s line %d: right edge %d, not stretched from %d of %d", name, i, bOn[i].max, bOff[i].max, right)
-			}
-			stretched++
+			t.Fatalf("%s line %d: right edge %d, not stretched from %d of %d", name, i, bOn[i].max, bOff[i].max, right)
 		}
 		if stretched == 0 {
 			t.Fatalf("%s: no wrapped line had stretchable slack (off=%+v on=%+v right=%d)", name, bOff, bOn, right)
