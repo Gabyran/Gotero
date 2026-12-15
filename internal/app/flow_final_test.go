@@ -336,6 +336,7 @@ func TestFlowTabTitleAndSession(t *testing.T) {
 	a := flowTestApp(t)
 	book := putBook(t, a, "Libro EPUB", "Ensayo", "2010")
 	dir := t.TempDir()
+	t.Cleanup(a.closeAllTabs)
 	path := dir + "/libro.epub"
 	if err := os.WriteFile(path, buildFlowEPUB(t, []flowTestChapter{{title: "Uno", body: "<p>Texto uno.</p>"}}), 0o644); err != nil {
 		t.Fatal(err)
@@ -496,6 +497,7 @@ func TestFlowUndoCloseKeepsPosition(t *testing.T) {
 	a := flowTestApp(t)
 	book := putBook(t, a, "Libro", "Ensayo", "2010")
 	dir := t.TempDir()
+	t.Cleanup(a.closeAllTabs)
 	path := dir + "/libro.epub"
 	if err := os.WriteFile(path, buildFlowEPUB(t, []flowTestChapter{{title: "Uno", body: "<h1>Uno</h1><p>" + strings.Repeat("palabra ", 400) + "</p>"}}), 0o644); err != nil {
 		t.Fatal(err)

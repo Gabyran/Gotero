@@ -759,7 +759,7 @@ func (f *Font) loadType0(d *cos.Doc, fd cos.Dict) {
 			serif := f.Flags&2 != 0 || isSerifCJK(f.BaseFont)
 			if sf := SystemCJK(ord, serif); sf != nil {
 				f.subst = sf
-				f.prog = &sfntProg{f: sf, scale: 1 / float64(max(sf.UnitsPerEm(), 1))}
+				f.prog = systemProgram(sf)
 			}
 		}
 		if f.prog == nil {

@@ -66,12 +66,16 @@ func (c *Cache) Put(k TileKey, img *image.RGBA) {
 	c.mu.Lock()
 	if el, ok := c.items[k]; ok {
 		old := el.Value.(*cacheEntry)
-		c.bytes -= imageBytes(old.img.Bounds().Dx(), old.img.Bounds().Dy())
+		prev := old.img
+		c.bytes -= imageBytes(prev.Bounds().Dx(), prev.Bounds().Dy())
 		old.img = img
 		c.bytes += size
 		c.order.MoveToFront(el)
 		c.trimLocked()
 		c.mu.Unlock()
+		if c.pool != nil && prev != nil && prev != img {
+			c.pool.Put(prev)
+		}
 		return
 	}
 	el := c.order.PushFront(&cacheEntry{key: k, img: img})

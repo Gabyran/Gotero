@@ -331,17 +331,25 @@ func TestUpdaterPreferencesAndMaybeAutoCheck(t *testing.T) {
 func TestUpdaterAutoCheckLoopAndErrorPreservation(t *testing.T) {
 	a := newV1App(t)
 	var hits atomic.Int32
+	hit3Done := make(chan struct{})
+	allowHit4 := make(chan struct{})
 	backend := &mockUpdateBackend{
 		enabled: true,
-		checkFn: func(context.Context, bool) (*updateCandidate, error) {
+		checkFn: func(ctx context.Context, _ bool) (*updateCandidate, error) {
 			switch hits.Add(1) {
 			case 1:
 				return nil, nil
 			case 2:
 				return &updateCandidate{Version: "0.1.2", Notes: "新版本"}, nil
 			case 3:
+				close(hit3Done)
 				return nil, errors.New("network unreachable")
 			default:
+				select {
+				case <-allowHit4:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
 				return &updateCandidate{Version: "0.1.3", Notes: "更新的版本"}, nil
 			}
 		},
@@ -353,6 +361,11 @@ func TestUpdaterAutoCheckLoopAndErrorPreservation(t *testing.T) {
 	u.StartAutoCheck(10*time.Millisecond, 25*time.Millisecond)
 	defer u.StopAutoCheck()
 
+	select {
+	case <-hit3Done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for third auto check")
+	}
 	waitUntil(t, 2*time.Second, func() bool {
 		snap := u.snapshot()
 		return snap.Status == updateAvailable && snap.AvailableVersion == "0.1.2" && snap.PillVisible
@@ -361,6 +374,7 @@ func TestUpdaterAutoCheckLoopAndErrorPreservation(t *testing.T) {
 	if err := u.SkipAvailableVersion(); err != nil {
 		t.Fatal(err)
 	}
+	close(allowHit4)
 	waitUntil(t, 2*time.Second, func() bool {
 		snap := u.snapshot()
 		return snap.Status == updateAvailable && snap.AvailableVersion == "0.1.3" && snap.PillVisible

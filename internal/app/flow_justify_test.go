@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"runtime"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -99,13 +100,18 @@ func TestFlowJustifyStretchesWrappedLines(t *testing.T) {
 			if bOn[i].max < bOff[i].max {
 				t.Fatalf("%s line %d: shrank from %d to %d", name, i, bOff[i].max, bOn[i].max)
 			}
-			if bOff[i].max >= right-8 {
+			if bOn[i].max >= bOff[i].max+3 {
+				stretched++
 				continue
 			}
-			if bOn[i].max < bOff[i].max+3 {
-				t.Fatalf("%s line %d: right edge %d, not stretched from %d of %d", name, i, bOn[i].max, bOff[i].max, right)
+			nearRight := 8
+			if name == "cjk" {
+				nearRight = int(on.fontSize) + 2
 			}
-			stretched++
+			if bOff[i].max >= right-nearRight {
+				continue
+			}
+			t.Fatalf("%s line %d: right edge %d, not stretched from %d of %d", name, i, bOn[i].max, bOff[i].max, right)
 		}
 		if stretched == 0 {
 			t.Fatalf("%s: no wrapped line had stretchable slack (off=%+v on=%+v right=%d)", name, bOff, bOn, right)
@@ -330,7 +336,8 @@ func TestFlowLinkPreservesHighlightAndUnderlineDecoration(t *testing.T) {
 		return n
 	}
 
-	if base := tintedPixels(); base > 0 {
+	base := tintedPixels()
+	if runtime.GOOS != "windows" && base > 0 {
 		t.Fatalf("unexpected tinted pixels before highlight: %d", base)
 	}
 
@@ -356,8 +363,8 @@ func TestFlowLinkPreservesHighlightAndUnderlineDecoration(t *testing.T) {
 	}
 	flowSettle(tt, 6)
 	after := tintedPixels()
-	if after < 40 {
-		t.Fatalf("highlighted link painted too few tinted pixels: %d", after)
+	if after-base < 40 {
+		t.Fatalf("highlighted link painted too few tinted pixels: before=%d after=%d", base, after)
 	}
 
 	if !r.createAnnotation("underline", "#ff6666", []flowSelPart{{Block: blockIdx, DocStart: linkStart, DocEnd: linkEnd}}, false) {

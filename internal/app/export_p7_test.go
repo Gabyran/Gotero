@@ -66,20 +66,31 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	}
 	saveTestShot(t, tt, "p7-wp4-export-light.png")
 
-	if err := tt.Click("更多选项"); err != nil {
+	clickExport := func(label string) error {
+		if err := tt.Click(label); err == nil {
+			return nil
+		}
+		if r, ok := tt.Find(label); ok {
+			tt.Scroll(ui.Point{X: 240, Y: 300}, 0, r.Y-300)
+			tt.Frame()
+		}
+		return tt.Click(label)
+	}
+
+	if err := clickExport("更多选项"); err != nil {
 		t.Fatalf("click more options: %v", err)
 	}
 	if !tt.HasText("Unicode (UTF-8)") {
 		t.Fatalf("expected charset selector after expanding more options; texts=%v", tt.Texts())
 	}
 
-	if err := tt.Click("Zotero RDF"); err != nil {
+	if err := clickExport("Zotero RDF"); err != nil {
 		t.Fatalf("click Zotero RDF: %v", err)
 	}
 	if !tt.HasText("Zotero RDF 选项") || !tt.HasText("带上所在分类") {
 		t.Fatalf("Zotero RDF options missing; texts=%v", tt.Texts())
 	}
-	if err := tt.Click("带上附件文件"); err != nil {
+	if err := clickExport("带上附件文件"); err != nil {
 		t.Fatalf("toggle attached files: %v", err)
 	}
 	tt.Advance(200 * time.Millisecond)
@@ -89,7 +100,7 @@ func TestExportDialogP7StatesAndScreenshots(t *testing.T) {
 	}
 	saveTestShot(t, tt, "p7-wp4-export-files.png")
 
-	if err := tt.Click("BibTeX"); err != nil {
+	if err := clickExport("BibTeX"); err != nil {
 		t.Fatal(err)
 	}
 	a.imp.exp.moreOpen = false
