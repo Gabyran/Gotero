@@ -63,3 +63,17 @@ func TestPoolTrimDropsReferences(t *testing.T) {
 	}
 	p.Trim()
 }
+
+func TestCachePutOverwriteReturnsOldImageToPool(t *testing.T) {
+	p := NewPool(4, 16<<20)
+	c := NewCache(p, 16<<20)
+	k := TileKey{Page: 0, W: 64, H: 64, Scale: 1}
+	img1 := p.Get(64, 64)
+	img2 := p.Get(64, 64)
+	c.Put(k, img1)
+	c.Put(k, img2)
+	c.Clear()
+	if st := p.Stats(); st.Live != 0 {
+		t.Fatalf("expected pool Live == 0 after overwrite + Clear, got %+v", st)
+	}
+}
