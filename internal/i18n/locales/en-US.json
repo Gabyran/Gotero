@@ -1990,6 +1990,8 @@
   "正在下载更新包… %d%%": "Downloading update… %d%%",
   "正在写…": "Writing…",
   "正在准备同步…": "Preparing sync…",
+  "正在准备识别…": "Preparing OCR…",
+  "正在准备识别，共 %d 页…": "Preparing OCR (%d pages)…",
   "正在加载预览…": "Loading preview…",
   "正在同步…": "Syncing…",
   "正在同步文库内附件…": "Syncing library attachments…",
