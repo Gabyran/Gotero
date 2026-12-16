@@ -1368,6 +1368,9 @@ func (b *builder) looksLikeSizeHeading(text string, size float32) bool {
 		if hasSentenceSplit(text) {
 			return false
 		}
+		if !b.looksLikeOCRHeadingText(text, size) {
+			return false
+		}
 		if size < b.body*1.5 && (last == '.' || last == '。') && wordCount(text) > 10 {
 			return false
 		}
@@ -1403,7 +1406,16 @@ func (b *builder) flushPara() {
 	}
 	size := paraSize(c.lines)
 	blk := Block{Kind: Para, Text: text, Page: c.page, Rect: c.rect, Spans: spans}
+	if b.ocr && len(c.lines) == 1 && b.isOCRWatermark(c.page, text, c.rect) {
+		blk.Skip = true
+		b.emit(blk)
+		return
+	}
 	single := len(c.lines) <= 2
+	sizeHeadOK := b.looksLikeSizeHeading(text, size)
+	if b.ocr && sizeHeadOK {
+		sizeHeadOK = b.looksLikeOCRHeadingBlock(c, text, size)
+	}
 	switch {
 	case reRefHead.MatchString(text) && single:
 		blk.Kind = Heading
@@ -1414,10 +1426,10 @@ func (b *builder) flushPara() {
 		return
 	case reCapStrict.MatchString(text) || ((reTableCap.MatchString(text) || reFigureCap.MatchString(text)) && utf8.RuneCountInString(text) < 160):
 		blk.Kind = Caption
-	case single && size >= b.headSize && utf8.RuneCountInString(text) < 200 && b.looksLikeSizeHeading(text, size):
+	case single && size >= b.headSize && utf8.RuneCountInString(text) < 200 && sizeHeadOK:
 		blk.Kind = Heading
 		blk.Level = b.headingLevel(size, text)
-	case single && isHeadingText(text) && !b.inRefs:
+	case single && isHeadingText(text) && !b.inRefs && (!b.ocr || b.looksLikeOCRHeadingBlock(c, text, size)):
 		blk.Kind = Heading
 		blk.Level = b.headingLevel(size, text)
 	}
@@ -1457,8 +1469,11 @@ func (b *builder) finishTitle() {
 		if blk.Kind != Heading && blk.Kind != Para {
 			continue
 		}
+		if blk.Skip {
+			continue
+		}
 		sz := b.blockSize(i)
-		if b.ocr && blk.Kind == Para && !b.looksLikeSizeHeading(blk.Text, sz) {
+		if b.ocr && (b.isOCRWatermark(blk.Page, blk.Text, blk.Rect) || !b.looksLikeSizeHeading(blk.Text, sz)) {
 			continue
 		}
 		if sz > bestSize+0.3 && utf8.RuneCountInString(blk.Text) < 300 {
@@ -1517,14 +1532,15 @@ func (b *builder) blockSize(i int) float32 {
 }
 
 func maybeTOCEnd(s string) bool {
+	s = strings.TrimRightFunc(s, unicode.IsSpace)
 	if len(s) == 0 {
 		return false
 	}
-	c := s[len(s)-1]
-	if c >= '0' && c <= '9' {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	if r >= '0' && r <= '9' {
 		return true
 	}
-	switch c {
+	switch unicode.ToLower(normalizeOCRRomanRune(r)) {
 	case 'i', 'v', 'x', 'l', 'c', 'd', 'm':
 		return true
 	}
@@ -1532,8 +1548,9 @@ func maybeTOCEnd(s string) bool {
 }
 
 func (b *builder) tocPage(pi int, lines []Line) bool {
+	merged := mergeTOCLines(lines)
 	headAt := -1
-	for i, l := range lines {
+	for i, l := range merged {
 		if l.Rect.Y0 > b.pages[pi].H*0.35 {
 			break
 		}
@@ -1544,23 +1561,37 @@ func (b *builder) tocPage(pi int, lines []Line) bool {
 	}
 	matched := 0
 	leaders := 0
+	effective := 0
 	needMatched := headAt >= 0 || b.toc != nil
-	for _, l := range lines {
+	for i, l := range merged {
+		if i == headAt {
+			continue
+		}
+		if b.ocr && b.isOCRWatermark(pi, l.Text, l.Rect) {
+			continue
+		}
+		effective++
 		if !maybeTOCEnd(l.Text) {
 			continue
 		}
-		if needMatched && reTOCLine.MatchString(l.Text) {
-			matched++
+		if needMatched {
+			if _, _, ok := matchTOCLine(l.Text); ok {
+				matched++
+			}
 		}
-		if strings.ContainsAny(l.Text, ".·•…_") && reTOCLeader.MatchString(l.Text) {
+		if strings.ContainsAny(l.Text, ".·•…_") && reTOCLeader.MatchString(normalizeTOCTrailRoman(l.Text)) {
 			leaders++
 		}
 	}
+	denom := effective
+	if denom == 0 {
+		denom = len(merged)
+	}
 	isTOC := headAt >= 0 && matched >= 3
-	if !isTOC && b.toc != nil && matched*2 >= len(lines) && matched >= 3 {
+	if !isTOC && b.toc != nil && matched*2 >= denom && matched >= 3 {
 		isTOC = true
 	}
-	if !isTOC && leaders >= 6 && leaders*2 >= len(lines) {
+	if !isTOC && leaders >= 6 && leaders*2 >= denom {
 		isTOC = true
 	}
 	if !isTOC {
@@ -1570,31 +1601,26 @@ func (b *builder) tocPage(pi int, lines []Line) bool {
 	if b.toc == nil {
 		b.toc = &Block{Kind: TOC, Page: pi, Pages: [2]int{pi, pi}}
 		if headAt >= 0 {
-			headText, headSpans := joinLinesWithSpans([]Line{lines[headAt]}, []int{pi})
-			b.emit(Block{Kind: Heading, Level: 2, Text: headText, Page: pi, Rect: lines[headAt].Rect, Spans: headSpans})
+			headText, headSpans := joinLinesWithSpans([]Line{merged[headAt]}, []int{pi})
+			b.emit(Block{Kind: Heading, Level: 2, Text: headText, Page: pi, Rect: merged[headAt].Rect, Spans: headSpans})
 		}
 	}
 	b.toc.Pages[1] = pi
-	sorted := append([]Line(nil), lines...)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		if abs32(sorted[i].Rect.Y0-sorted[j].Rect.Y0) > 2 {
-			return sorted[i].Rect.Y0 < sorted[j].Rect.Y0
-		}
-		return sorted[i].Rect.X0 < sorted[j].Rect.X0
-	})
 	var pendingTitle string
-	for i, l := range sorted {
+	for i, l := range merged {
 		if i == headAt || reTOCHead.MatchString(strings.TrimSpace(l.Text)) {
 			continue
 		}
+		if b.ocr && b.isOCRWatermark(pi, l.Text, l.Rect) {
+			continue
+		}
 		t := strings.TrimSpace(l.Text)
-		if m := reTOCLine.FindStringSubmatch(t); m != nil {
-			title := strings.TrimSpace(strings.TrimRight(m[1], ".·•… _-"))
+		if title, page, ok := matchTOCLine(t); ok {
 			if pendingTitle != "" {
 				title = joinText(pendingTitle, title)
 				pendingTitle = ""
 			}
-			b.toc.Rows = append(b.toc.Rows, []string{title, m[2]})
+			b.toc.Rows = append(b.toc.Rows, []string{title, page})
 			continue
 		}
 		pendingTitle = joinText(pendingTitle, t)

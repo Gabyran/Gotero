@@ -211,6 +211,7 @@ type flowFailure struct {
 type flowReflow struct {
 	Doc      *flowdoc.Doc
 	HTML     string
+	TOC      []flowTOC
 	Res      func(src string) ([]byte, error)
 	ResImage func(src string) (image.Image, error)
 	Position func(parts []flowSelPart) (position, sortIndex, pageLabel string, ok bool)
@@ -910,7 +911,11 @@ func (r *flowReader) loadReflow() error {
 	r.cur = 0
 	r.res = src.Res
 	r.resImg = src.ResImage
-	r.buildSnapshotTOC(doc)
+	if len(src.TOC) > 0 {
+		r.toc = append([]flowTOC(nil), src.TOC...)
+	} else {
+		r.buildSnapshotTOC(doc)
+	}
 	return nil
 }
 
@@ -934,7 +939,11 @@ func (r *flowReader) replaceReflowDoc(doc *flowdoc.Doc, jumpBlock int) {
 	r.paraKeyByID = map[uint64]flowParaKey{}
 	r.justifyCache = nil
 	r.marksDirty = true
-	r.buildSnapshotTOC(doc)
+	if r.opts.Reflow != nil && len(r.opts.Reflow.TOC) > 0 {
+		r.toc = append([]flowTOC(nil), r.opts.Reflow.TOC...)
+	} else {
+		r.buildSnapshotTOC(doc)
+	}
 	if jumpBlock >= 0 && jumpBlock < len(doc.Blocks) {
 		r.jump = &flowPos{Chapter: 0, Block: jumpBlock}
 	}

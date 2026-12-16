@@ -264,3 +264,111 @@ func TestParseTOCOCRLeaderDots(t *testing.T) {
 		t.Fatalf("entries = %+v", got)
 	}
 }
+
+func TestParseTOCRomanHomoglyphs(t *testing.T) {
+	lines := []string{
+		"Preface .................................. \u0456x",
+		"Foreword ................................. \u0406\u0425",
+		"Acknowledgments .......................... \u03bdii",
+		"Introduction ............................. 1",
+	}
+	want := []TOCEntry{
+		{Title: "Preface", Level: 1, PrintedPage: -9},
+		{Title: "Foreword", Level: 1, PrintedPage: -9},
+		{Title: "Acknowledgments", Level: 1, PrintedPage: -7},
+		{Title: "Introduction", Level: 1, PrintedPage: 1},
+	}
+	if got := ParseTOC(lines); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseTOC = %s, want %s", dumpTOC(got), dumpTOC(want))
+	}
+}
+
+func TestParseTOCWatermarksBetweenTitleAndPage(t *testing.T) {
+	lines := []string{
+		"CONTENTS",
+		"The Best Magic Site",
+		"Preface",
+		"\u0456x",
+		"Oil Strike",
+		"example.com 91",
+		"Traveling Together",
+		"The Best Magic Site",
+		"122",
+		"www.example.org",
+		"Final Routine",
+		"150",
+	}
+	want := []TOCEntry{
+		{Title: "Preface", Level: 1, PrintedPage: -9},
+		{Title: "Oil Strike", Level: 1, PrintedPage: 91},
+		{Title: "Traveling Together", Level: 1, PrintedPage: 122},
+		{Title: "Final Routine", Level: 1, PrintedPage: 150},
+	}
+	if got := ParseTOC(lines); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseTOC = %s, want %s", dumpTOC(got), dumpTOC(want))
+	}
+}
+
+func TestParseTOCAllCapsHierarchyAndIndent(t *testing.T) {
+	lines := []string{
+		"PREFACE .................................. ix",
+		"PART ONE: FUNDAMENTALS ................... 1",
+		"Basic Handling ........................... 3",
+		"  Palm Variation ......................... 7",
+		"  Double Lift ............................ 12",
+		"SECTION: ADVANCED WORK ................... 45",
+		"Oil Strike ............................... 91",
+		"  Sub Variation .......................... 95",
+	}
+	want := []TOCEntry{
+		{Title: "PREFACE", Level: 1, PrintedPage: -9},
+		{Title: "PART ONE: FUNDAMENTALS", Level: 1, PrintedPage: 1},
+		{Title: "Basic Handling", Level: 2, PrintedPage: 3},
+		{Title: "Palm Variation", Level: 3, PrintedPage: 7},
+		{Title: "Double Lift", Level: 3, PrintedPage: 12},
+		{Title: "SECTION: ADVANCED WORK", Level: 1, PrintedPage: 45},
+		{Title: "Oil Strike", Level: 2, PrintedPage: 91},
+		{Title: "Sub Variation", Level: 3, PrintedPage: 95},
+	}
+	if got := ParseTOC(lines); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseTOC = %s, want %s", dumpTOC(got), dumpTOC(want))
+	}
+}
+
+func TestParseTOCMissingPageOnSectionHeader(t *testing.T) {
+	lines := []string{
+		"PART ONE: BASICS ......................... 1",
+		"Oil Strike ............................... 91",
+		"TOQUE: ADVANCED CARD WORK",
+		"Traveling Together ....................... 122",
+		"Double Lift .............................. 130",
+		"TRAILING UNPAGED HEADING",
+	}
+	want := []TOCEntry{
+		{Title: "PART ONE: BASICS", Level: 1, PrintedPage: 1},
+		{Title: "Oil Strike", Level: 2, PrintedPage: 91},
+		{Title: "TOQUE: ADVANCED CARD WORK", Level: 1, PrintedPage: 122},
+		{Title: "Traveling Together", Level: 2, PrintedPage: 122},
+		{Title: "Double Lift", Level: 2, PrintedPage: 130},
+	}
+	if got := ParseTOC(lines); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseTOC = %s, want %s", dumpTOC(got), dumpTOC(want))
+	}
+}
+
+func TestBestPageOffsetCaseInsensitive(t *testing.T) {
+	entries := []TOCEntry{
+		{Title: "Oil Strike", Level: 2, PrintedPage: 91},
+		{Title: "Traveling Together", Level: 2, PrintedPage: 122},
+		{Title: "Final Routine", Level: 2, PrintedPage: 150},
+	}
+	text := map[int]string{
+		100: "OIL STRIKE A CLASSIC ROUTINE",
+		131: "TRAVELING TOGETHER OPENING PHASE",
+		159: "FINAL ROUTINE CLOSING SEQUENCE",
+	}
+	got := BestPageOffset(entries, 180, func(i int) string { return text[i] })
+	if got != 10 {
+		t.Fatalf("BestPageOffset = %d, want 10", got)
+	}
+}

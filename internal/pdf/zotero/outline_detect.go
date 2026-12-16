@@ -28,6 +28,9 @@ var (
 	ocNumTwo     = regexp.MustCompile(`^\d+\.\d+`)
 	ocNumOne     = regexp.MustCompile(`^\d+[.、\s]`)
 	ocDigitsOnly = regexp.MustCompile(`^\d+$`)
+	ocTOCHeader  = regexp.MustCompile(`(?i)^(table\s+of\s+)?contents$|^目\s*录$|^目\s*次$`)
+	ocTOCDomain  = regexp.MustCompile(`(?i)(?:https?://\S+|www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|edu|gov|io|co|info|biz|me|cc|tv|uk|de|fr|cn|jp|ru|xyz|site|online|club|vip|top|pdf)\b(?:/\S*)?)`)
+	ocPartHead   = regexp.MustCompile(`(?i)^(part|section|book|volume|appendix)\s+([a-z0-9]+|[ivxlc]+)\b|(?i)^(part|section|book|volume)\s*[:：\-—]|^第[一二三四五六七八九十百千零〇两0-9]+[编部篇卷]`)
 )
 
 func outlineNumberLevel(s string) (int, bool) {
@@ -509,8 +512,39 @@ func DetectOutline(ctx context.Context, doc *pdf.Document) ([]OutlineItem, error
 }
 
 func ParseTOC(lines []string) []TOCEntry {
+	return ParseTOCWithNoise(lines, nil)
+}
+
+func ParseTOCWithNoise(lines []string, noise []string) []TOCEntry {
+	cleaned := make([]string, 0, len(lines))
+	for _, raw := range lines {
+		s := stripTOCDomain(raw)
+		if strings.TrimSpace(s) == "" {
+			continue
+		}
+		cleaned = append(cleaned, s)
+	}
+	wmKeys := detectTOCWatermarks(cleaned, noise)
+	filtered := make([]string, 0, len(cleaned))
+	for _, s := range cleaned {
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" || ocTOCHeader.MatchString(trimmed) {
+			continue
+		}
+		if matchesTOCWatermark(trimmed, wmKeys) {
+			continue
+		}
+		if prefix, num, ok := splitTrailingSpaceNumber(trimmed); ok && matchesTOCWatermark(prefix, wmKeys) {
+			filtered = append(filtered, num)
+			continue
+		}
+		filtered = append(filtered, s)
+	}
+
 	entries := []TOCEntry{}
 	indents := []int{}
+	isPart := []bool{}
+	var pending []int
 	add := func(title string, printed int, indent int) {
 		level, ok := outlineNumberLevel(title)
 		if !ok {
@@ -518,26 +552,90 @@ func ParseTOC(lines []string) []TOCEntry {
 		}
 		entries = append(entries, TOCEntry{Title: title, Level: level, PrintedPage: printed})
 		indents = append(indents, indent)
+		isPart = append(isPart, isTOCPartHeading(title) || isTOCAllCapsHeading(title))
 	}
-	for i := 0; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == "" {
+	backfill := func(printed int) {
+		for _, idx := range pending {
+			entries[idx].PrintedPage = printed
+		}
+		pending = pending[:0]
+	}
+	for i := 0; i < len(filtered); i++ {
+		if strings.TrimSpace(filtered[i]) == "" {
 			continue
 		}
-		title, printed, ok := parseTOCLine(lines[i])
+		title, printed, ok := parseTOCLine(filtered[i])
 		if ok {
-			add(title, printed, tocIndent(lines[i]))
+			add(title, printed, tocIndent(filtered[i]))
+			backfill(printed)
 			continue
 		}
-		if i+1 < len(lines) {
-			if n, ok := parseTOCNumber(strings.TrimSpace(lines[i+1])); ok && n != 0 {
-				t := cleanTOCTitle(lines[i])
+		if i+1 < len(filtered) {
+			if n, ok := parseTOCNumber(strings.TrimSpace(filtered[i+1])); ok && n != 0 {
+				t := cleanTOCTitle(filtered[i])
 				if t != "" {
-					add(t, n, tocIndent(lines[i]))
+					add(t, n, tocIndent(filtered[i]))
+					backfill(n)
 					i++
+					continue
 				}
 			}
 		}
+		t := cleanTOCTitle(filtered[i])
+		if t != "" && utf8.RuneCountInString(t) <= 90 && (isTOCPartHeading(t) || isTOCAllCapsHeading(t)) {
+			pending = append(pending, len(entries))
+			add(t, 0, tocIndent(filtered[i]))
+		}
 	}
+	if len(pending) > 0 {
+		keepE := entries[:0]
+		keepI := indents[:0]
+		keepP := isPart[:0]
+		for i, e := range entries {
+			if e.PrintedPage == 0 {
+				continue
+			}
+			keepE = append(keepE, e)
+			keepI = append(keepI, indents[i])
+			keepP = append(keepP, isPart[i])
+		}
+		entries, indents, isPart = keepE, keepI, keepP
+	}
+
+	hasPart, hasNormal := false, false
+	for i := range entries {
+		if isPart[i] {
+			hasPart = true
+		} else {
+			hasNormal = true
+		}
+	}
+	if hasPart && hasNormal {
+		minNormal := math.MaxInt
+		for i := range entries {
+			if !isPart[i] && entries[i].Level == 0 && indents[i] < minNormal {
+				minNormal = indents[i]
+			}
+		}
+		if minNormal == math.MaxInt {
+			minNormal = 0
+		}
+		for i := range entries {
+			if entries[i].Level != 0 {
+				continue
+			}
+			switch {
+			case isPart[i]:
+				entries[i].Level = 1
+			case indents[i] > minNormal:
+				entries[i].Level = 3
+			default:
+				entries[i].Level = 2
+			}
+		}
+		return entries
+	}
+
 	levels := map[int]int{}
 	for _, in := range indents {
 		levels[in] = 1
@@ -567,6 +665,207 @@ func ParseTOC(lines []string) []TOCEntry {
 		}
 	}
 	return entries
+}
+
+func stripTOCDomain(line string) string {
+	if !ocTOCDomain.MatchString(line) {
+		return line
+	}
+	lead := line[:len(line)-len(strings.TrimLeftFunc(line, unicode.IsSpace))]
+	rest := line[len(lead):]
+	cleaned := ocTOCDomain.ReplaceAllString(rest, " ")
+	cleaned = strings.TrimSpace(cleaned)
+	if cleaned == "" {
+		return ""
+	}
+	if _, ok := parseTOCNumber(cleaned); ok {
+		return cleaned
+	}
+	return lead + cleaned
+}
+
+func tocNormKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Han, r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func splitTrailingSpaceNumber(s string) (string, string, bool) {
+	idx := strings.LastIndexAny(s, " \t")
+	if idx <= 0 || idx+1 >= len(s) {
+		return "", "", false
+	}
+	num := strings.TrimSpace(s[idx+1:])
+	if _, ok := parseTOCNumber(num); !ok {
+		return "", "", false
+	}
+	prefix := strings.TrimSpace(s[:idx])
+	if prefix == "" {
+		return "", "", false
+	}
+	return prefix, num, true
+}
+
+func tocEditDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	na, nb := len(ra), len(rb)
+	if na == 0 {
+		return nb
+	}
+	if nb == 0 {
+		return na
+	}
+	prev := make([]int, nb+1)
+	cur := make([]int, nb+1)
+	for j := 0; j <= nb; j++ {
+		prev[j] = j
+	}
+	for i := 1; i <= na; i++ {
+		cur[0] = i
+		for j := 1; j <= nb; j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			v := prev[j] + 1
+			if cur[j-1]+1 < v {
+				v = cur[j-1] + 1
+			}
+			if prev[j-1]+cost < v {
+				v = prev[j-1] + cost
+			}
+			cur[j] = v
+		}
+		prev, cur = cur, prev
+	}
+	return prev[nb]
+}
+
+func tocDigitsOnlyDiff(a, b string) bool {
+	strip := func(s string) string {
+		var out strings.Builder
+		for _, r := range s {
+			if !unicode.IsDigit(r) {
+				out.WriteRune(r)
+			}
+		}
+		return out.String()
+	}
+	return strip(a) == strip(b) && a != b
+}
+
+func tocFuzzyMatch(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if len(a) < 10 || len(b) < 10 {
+		return false
+	}
+	if ocAbs(len(a)-len(b)) > 2 {
+		return false
+	}
+	if tocDigitsOnlyDiff(a, b) {
+		return false
+	}
+	return tocEditDistance(a, b) <= 2
+}
+
+func detectTOCWatermarks(lines []string, noise []string) []string {
+	var keys []string
+	seen := map[string]bool{}
+	addKey := func(k string) {
+		if len(k) < 4 || seen[k] {
+			return
+		}
+		seen[k] = true
+		keys = append(keys, k)
+	}
+	for _, n := range noise {
+		addKey(tocNormKey(n))
+	}
+	type cluster struct {
+		rep   string
+		count int
+	}
+	var clusters []cluster
+	record := func(s string) {
+		t := cleanTOCTitle(s)
+		if t == "" || ocTOCHeader.MatchString(t) || isTOCPartHeading(t) {
+			return
+		}
+		if _, ok := outlineNumberLevel(t); ok {
+			return
+		}
+		k := tocNormKey(t)
+		if len(k) < 4 {
+			return
+		}
+		for i := range clusters {
+			if tocFuzzyMatch(clusters[i].rep, k) {
+				clusters[i].count++
+				return
+			}
+		}
+		clusters = append(clusters, cluster{rep: k, count: 1})
+	}
+	for _, raw := range lines {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" || ocTOCHeader.MatchString(trimmed) {
+			continue
+		}
+		if _, _, ok := parseTOCLine(raw); ok {
+			continue
+		}
+		if _, ok := parseTOCNumber(trimmed); ok {
+			continue
+		}
+		record(trimmed)
+		if prefix, _, ok := splitTrailingSpaceNumber(trimmed); ok {
+			record(prefix)
+		}
+	}
+	for _, c := range clusters {
+		if c.count >= 2 {
+			addKey(c.rep)
+		}
+	}
+	return keys
+}
+
+func matchesTOCWatermark(s string, wmKeys []string) bool {
+	if len(wmKeys) == 0 {
+		return false
+	}
+	k := tocNormKey(s)
+	if len(k) < 4 {
+		return false
+	}
+	for _, wk := range wmKeys {
+		if tocFuzzyMatch(k, wk) {
+			return true
+		}
+	}
+	return false
+}
+
+func isTOCPartHeading(title string) bool {
+	return ocPartHead.MatchString(strings.TrimSpace(title))
+}
+
+func isTOCAllCapsHeading(title string) bool {
+	upper, lower := 0, 0
+	for _, r := range title {
+		if unicode.IsUpper(r) {
+			upper++
+		} else if unicode.IsLower(r) {
+			lower++
+		}
+	}
+	return upper >= 3 && lower == 0
 }
 
 func tocIndent(line string) int {
@@ -652,8 +951,43 @@ done:
 	return title, printed, true
 }
 
-func isRomanRune(r rune) bool {
+func normalizeRomanRune(r rune) rune {
 	switch r {
+	case '\u0456', '\u0457', '\u03b9', '\u0131':
+		return 'i'
+	case '\u0406', '\u0407', '\u0399':
+		return 'I'
+	case '\u0445', '\u03c7':
+		return 'x'
+	case '\u0425', '\u03a7':
+		return 'X'
+	case '\u03bd':
+		return 'v'
+	case '\u0441':
+		return 'c'
+	case '\u0421':
+		return 'C'
+	case '\u043c':
+		return 'm'
+	case '\u041c', '\u039c':
+		return 'M'
+	case '\u2113':
+		return 'l'
+	}
+	return r
+}
+
+func normalizeRomanToken(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		b.WriteRune(normalizeRomanRune(r))
+	}
+	return b.String()
+}
+
+func isRomanRune(r rune) bool {
+	switch normalizeRomanRune(r) {
 	case 'i', 'v', 'x', 'l', 'c', 'd', 'm', 'I', 'V', 'X', 'L', 'C', 'D', 'M':
 		return true
 	}
@@ -685,8 +1019,9 @@ func parseTOCNumber(s string) (int, bool) {
 		}
 		return n, true
 	}
-	upper := strings.ToUpper(s)
-	if upper != s && strings.ToLower(s) != s {
+	norm := normalizeRomanToken(s)
+	upper := strings.ToUpper(norm)
+	if upper != norm && strings.ToLower(norm) != norm {
 		return 0, false
 	}
 	v, ok := romanValue(upper)
@@ -735,7 +1070,7 @@ func BestPageOffset(entries []TOCEntry, numPages int, pageText func(int) string)
 		if len(r) > 12 {
 			r = r[:12]
 		}
-		probes = append(probes, probe{printed: e.PrintedPage, want: string(r)})
+		probes = append(probes, probe{printed: e.PrintedPage, want: strings.ToLower(string(r))})
 	}
 	if len(probes) == 0 || numPages <= 0 || pageText == nil {
 		return 0
@@ -745,7 +1080,7 @@ func BestPageOffset(entries []TOCEntry, numPages int, pageText func(int) string)
 		if t, ok := cache[i]; ok {
 			return t
 		}
-		t := strings.Join(strings.Fields(pageText(i)), "")
+		t := strings.ToLower(strings.Join(strings.Fields(pageText(i)), ""))
 		cache[i] = t
 		return t
 	}
