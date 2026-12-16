@@ -128,49 +128,19 @@ func biDetectPrintedTOC(ctx context.Context, doc pdfapi.Document) []pdfapi.Outli
 		return nil
 	}
 	scanEnd := min(biPrintedTOCScanPages, numPages)
-	quadsByPage := make([][]pdfapi.Quad, scanEnd)
-	sizes := make([]pdfapi.Size, scanEnd)
-	scanPages := make([]pdfreflow.Page, scanEnd)
-	for i := 0; i < scanEnd; i++ {
-		if ctx.Err() != nil {
-			return nil
-		}
-		sz, err := doc.Size(i)
-		if err == nil {
-			sizes[i] = sz
-		}
-		qs, err := doc.Text(ctx, i)
-		if err != nil {
-			continue
-		}
-		quadsByPage[i] = qs
-		pg := pdfreflow.Page{W: sz.W, H: sz.H}
-		for _, q := range qs {
-			r, ok := biQuadRect(q)
-			if !ok {
-				continue
-			}
-			szVal := q.Size
-			if szVal <= 0 {
-				szVal = r.H()
-			}
-			pg.Lines = append(pg.Lines, pdfreflow.Line{
-				Text: strings.TrimSpace(q.Text),
-				Rect: r,
-				Size: szVal,
-				OCR:  q.OCR,
-			})
-		}
-		scanPages[i] = pg
+	scanPages, err := pdfreflow.ExtractRange(ctx, doc, 0, scanEnd)
+	if err != nil || len(scanPages) == 0 {
+		return nil
 	}
 	noise := pdfreflow.DetectOCRWatermarks(scanPages)
+	noiseKeys := biTOCNoiseKeys(noise)
 
 	var allTOCLines []string
 	inTOC := false
 	gap := 0
-	for i := 0; i < scanEnd; i++ {
-		qs := quadsByPage[i]
-		if len(qs) == 0 {
+	for i := 0; i < len(scanPages); i++ {
+		pg := scanPages[i]
+		if len(pg.Lines) == 0 {
 			if inTOC {
 				gap++
 				if gap >= 2 {
@@ -179,7 +149,7 @@ func biDetectPrintedTOC(ctx context.Context, doc pdfapi.Document) []pdfapi.Outli
 			}
 			continue
 		}
-		lines, hasHeader := biTOCLinesFromQuads(qs, sizes[i].W, sizes[i].H)
+		lines, hasHeader := biTOCLinesFromPage(pg, noiseKeys)
 		if len(lines) == 0 {
 			if inTOC {
 				gap++
@@ -228,15 +198,17 @@ func biDetectPrintedTOC(ctx context.Context, doc pdfapi.Document) []pdfapi.Outli
 		if ctx.Err() != nil || i < 0 || i >= numPages {
 			return ""
 		}
-		var qs []pdfapi.Quad
-		if i < scanEnd {
-			qs = quadsByPage[i]
-		} else {
-			var err error
-			qs, err = doc.Text(ctx, i)
-			if err != nil {
-				return ""
+		if i < len(scanPages) {
+			var sb strings.Builder
+			for _, ln := range scanPages[i].Lines {
+				sb.WriteString(ln.Text)
+				sb.WriteByte(' ')
 			}
+			return sb.String()
+		}
+		qs, err := doc.Text(ctx, i)
+		if err != nil {
+			return ""
 		}
 		var sb strings.Builder
 		for _, q := range qs {
@@ -249,33 +221,111 @@ func biDetectPrintedTOC(ctx context.Context, doc pdfapi.Document) []pdfapi.Outli
 	return biFlattenZoteroOutline(nested)
 }
 
-func biQuadRect(q pdfapi.Quad) (pdfapi.Rect, bool) {
-	if strings.TrimSpace(q.Text) == "" || len(q.Rects) == 0 {
-		return pdfapi.Rect{}, false
+func biTOCNormKey(s string) string {
+	var sb strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Han, r) {
+			sb.WriteRune(r)
+		}
 	}
-	r := q.Rects[0]
-	for _, rc := range q.Rects[1:] {
-		r = r.Union(rc)
-	}
-	return r, true
+	return sb.String()
 }
 
-func biTOCLinesFromQuads(quads []pdfapi.Quad, pageW, pageH float32) ([]string, bool) {
+func biTOCNoiseKeys(noise []string) []string {
+	if len(noise) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(noise))
+	out := make([]string, 0, len(noise))
+	for _, n := range noise {
+		if k := biTOCNormKey(n); len(k) >= 4 && !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func biMatchesTOCNoise(s string, noiseKeys []string) bool {
+	if len(noiseKeys) == 0 {
+		return false
+	}
+	k := biTOCNormKey(s)
+	if len(k) < 4 {
+		return false
+	}
+	for _, nk := range noiseKeys {
+		if k == nk {
+			return true
+		}
+		if len(k) >= 10 && len(nk) >= 10 {
+			diff := len(k) - len(nk)
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff <= 2 && biEditDistLE2(k, nk) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func biEditDistLE2(a, b string) bool {
+	ra, rb := []rune(a), []rune(b)
+	na, nb := len(ra), len(rb)
+	prev := make([]int, nb+1)
+	cur := make([]int, nb+1)
+	for j := 0; j <= nb; j++ {
+		prev[j] = j
+	}
+	for i := 1; i <= na; i++ {
+		cur[0] = i
+		rowMin := i
+		for j := 1; j <= nb; j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			v := prev[j] + 1
+			if cur[j-1]+1 < v {
+				v = cur[j-1] + 1
+			}
+			if prev[j-1]+cost < v {
+				v = prev[j-1] + cost
+			}
+			cur[j] = v
+			if v < rowMin {
+				rowMin = v
+			}
+		}
+		if rowMin > 2 {
+			return false
+		}
+		prev, cur = cur, prev
+	}
+	return prev[nb] <= 2
+}
+
+func biTOCLinesFromPage(pg pdfreflow.Page, noiseKeys []string) ([]string, bool) {
 	type frag struct {
 		text string
 		rect pdfapi.Rect
 		h    float32
 	}
-	frags := make([]frag, 0, len(quads))
+	frags := make([]frag, 0, len(pg.Lines))
 	maxX1 := float32(0)
 	maxY1 := float32(0)
-	for _, q := range quads {
-		t := strings.TrimSpace(q.Text)
-		r, ok := biQuadRect(q)
-		if !ok || t == "" {
+	for _, ln := range pg.Lines {
+		t := strings.TrimSpace(ln.Text)
+		if t == "" {
 			continue
 		}
-		h := max(r.H(), q.Size)
+		if biMatchesTOCNoise(t, noiseKeys) {
+			continue
+		}
+		r := ln.Rect
+		h := max(r.H(), ln.Size)
 		if h <= 0 {
 			h = 10
 		}
@@ -290,6 +340,8 @@ func biTOCLinesFromQuads(quads []pdfapi.Quad, pageW, pageH float32) ([]string, b
 	if len(frags) == 0 {
 		return nil, false
 	}
+	pageW := pg.W
+	pageH := pg.H
 	if pageW <= 0 {
 		pageW = maxX1
 	}
@@ -395,7 +447,7 @@ func biTOCLinesFromQuads(quads []pdfapi.Quad, pageW, pageH float32) ([]string, b
 		}
 		indent := 0
 		dx := r.x0 - minX
-		if minX > 0 && dx >= max(10, r.h*0.8) && (pageW <= 0 || r.x0 <= pageW*0.55) {
+		if minX > 0 && dx >= max(8, r.h*0.55) && (pageW <= 0 || r.x0 <= pageW*0.55) {
 			indent = 2
 			if dx >= max(36, r.h*3.0) {
 				indent = 4
