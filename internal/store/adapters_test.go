@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -212,5 +214,67 @@ func TestConnectorStoreCollectionsHierarchy(t *testing.T) {
 	}
 	if len(withCycle) != len(want)+2 {
 		t.Fatalf("withCycle len = %d, want %d", len(withCycle), len(want)+2)
+	}
+}
+
+func TestResolveTargetEmptyLibrariesFallback(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "gotero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	ctx := context.Background()
+
+	libs, err := st.Libraries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(libs) != 1 || libs[0].ID != 1 || libs[0].Type != connector.LibraryTypeUser || libs[0].TreeViewID() != "L1" {
+		t.Fatalf("empty libraries fallback = %+v", libs)
+	}
+
+	target, err := st.ResolveTarget(ctx, "L1")
+	if err != nil {
+		t.Fatalf("ResolveTarget(L1) on fresh store = %v, want nil", err)
+	}
+	if target.Library.ID != 1 || target.Library.Type != connector.LibraryTypeUser || target.Library.Name != "My Library" || !target.Editable || target.Collection != nil {
+		t.Fatalf("ResolveTarget(L1) = %+v", target)
+	}
+
+	collID, err := st.CreateCollection("Papers", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collTarget, err := st.ResolveTarget(ctx, fmt.Sprintf("C%d", collID))
+	if err != nil {
+		t.Fatalf("ResolveTarget(C%d) on fresh store = %v, want nil", collID, err)
+	}
+	if collTarget.Library.ID != 1 || collTarget.Collection == nil || collTarget.Collection.ID != int(collID) || collTarget.Collection.Name != "Papers" || !collTarget.Editable {
+		t.Fatalf("ResolveTarget(C%d) = %+v", collID, collTarget)
+	}
+
+	for _, id := range []string{"L2", "L0", "C999"} {
+		if _, err := st.ResolveTarget(ctx, id); !errors.Is(err, connector.ErrNotFound) {
+			t.Fatalf("ResolveTarget(%q) err = %v, want ErrNotFound", id, err)
+		}
+	}
+	for _, id := range []string{"", "X1", "L1abc", "C1abc"} {
+		if _, err := st.ResolveTarget(ctx, id); !errors.Is(err, connector.ErrBadTarget) {
+			t.Fatalf("ResolveTarget(%q) err = %v, want ErrBadTarget", id, err)
+		}
+	}
+
+	if err := st.Exec(`INSERT INTO libraries(id, type, version) VALUES(2, 'group', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	groupTarget, err := st.ResolveTarget(ctx, "L2")
+	if err != nil {
+		t.Fatalf("ResolveTarget(L2) = %v, want nil", err)
+	}
+	if groupTarget.Library.ID != 2 || groupTarget.Library.Type != connector.LibraryTypeGroup {
+		t.Fatalf("ResolveTarget(L2) = %+v", groupTarget)
+	}
+	if _, err := st.ResolveTarget(ctx, "L1"); !errors.Is(err, connector.ErrNotFound) {
+		t.Fatalf("ResolveTarget(L1) with non-empty group-only libraries = %v, want ErrNotFound", err)
 	}
 }
