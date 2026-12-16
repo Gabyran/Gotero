@@ -34,6 +34,7 @@ type Page struct {
 	Label  string
 	Lines  []Line
 	Layout []LayoutRegion
+	InkBox func(pdfapi.Rect) (pdfapi.Rect, bool)
 }
 
 type Kind int
