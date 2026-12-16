@@ -25,6 +25,14 @@ func SetWorkerCommand(exe string, args ...string) {}
 
 func RunWorkerMain() {}
 
+func Prewarm(level Level) {}
+
+func ShutdownWarmPools() {}
+
+func acquireSystemBackend(opt PoolOptions) (Backend, error) {
+	return NewPool(opt)
+}
+
 func DefaultPoolWorkers(level Level) int { return 1 }
 
 type Pool struct{}

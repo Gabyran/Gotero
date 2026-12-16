@@ -131,6 +131,13 @@ func Run(ctx context.Context, doc *pdf.Document, opt Options) (Result, error) {
 	if total == 0 {
 		return res, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+
+	if opt.Progress != nil {
+		opt.Progress(0, total)
+	}
 
 	slots := make([]pageSlot, total)
 	for i, idx := range list {
@@ -150,20 +157,47 @@ func Run(ctx context.Context, doc *pdf.Document, opt Options) (Result, error) {
 		opt.Progress(d, total)
 	}
 
-	if err := checkAlreadyDoneParallel(ctx, doc, slots, reportProgress); err != nil {
-		return res, err
-	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
-	var todo []int
-	for i := range slots {
-		if slots[i].skipped {
-			res.SkippedPages++
-		} else {
-			todo = append(todo, i)
+	var errMu sync.Mutex
+	var firstErr error
+	setErr := func(err error) {
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel()
 		}
+		errMu.Unlock()
 	}
 
-	if len(todo) > 0 {
+	todoCh := make(chan int, total)
+	firstTodo := make(chan struct{})
+	var firstOnce sync.Once
+	signalFirst := func() {
+		firstOnce.Do(func() { close(firstTodo) })
+	}
+
+	var checkWG sync.WaitGroup
+	checkWG.Add(1)
+	go func() {
+		defer checkWG.Done()
+		defer func() {
+			close(todoCh)
+			signalFirst()
+		}()
+		if err := checkAlreadyDoneStreaming(runCtx, doc, slots, reportProgress, func(slotIdx int) {
+			todoCh <- slotIdx
+			signalFirst()
+		}); err != nil {
+			setErr(err)
+		}
+	}()
+
+	<-firstTodo
+
+	firstSlot, hasTodo := <-todoCh
+	if hasTodo && runCtx.Err() == nil {
 		level := ocr.LevelAccurate
 		if opt.Fast {
 			level = ocr.LevelFast
@@ -172,20 +206,17 @@ func Run(ctx context.Context, doc *pdf.Document, opt Options) (Result, error) {
 		var pool ocr.Backend
 		workers := opt.Workers
 		if customRecognize == nil {
-			poolWorkers := workers
-			if poolWorkers <= 0 {
-				poolWorkers = ocr.DefaultPoolWorkers(level)
-			}
-			if poolWorkers > len(todo) {
-				poolWorkers = len(todo)
-			}
 			var err error
-			pool, err = ocr.OpenBackend(opt.Engine, opt.ModelDir, opt.Languages, ocr.PoolOptions{Workers: poolWorkers, Level: level})
+			pool, err = ocr.OpenBackend(opt.Engine, opt.ModelDir, opt.Languages, ocr.PoolOptions{Workers: workers, Level: level})
 			if err != nil {
-				return res, err
+				setErr(err)
+			} else {
+				defer pool.Close()
+				pw := pool.Workers()
+				if workers <= 0 || workers > pw {
+					workers = pw
+				}
 			}
-			defer pool.Close()
-			workers = pool.Workers()
 		} else {
 			if workers <= 0 {
 				workers = runtime.NumCPU()
@@ -193,73 +224,73 @@ func Run(ctx context.Context, doc *pdf.Document, opt Options) (Result, error) {
 					workers = 4
 				}
 			}
-			if workers > len(todo) {
-				workers = len(todo)
-			}
+		}
+		if workers > total {
+			workers = total
 		}
 		if workers < 1 {
 			workers = 1
 		}
 
-		ocrOpt := ocr.Options{
-			Languages: opt.Languages,
-			Level:     level,
-		}
-
-		runCtx, cancel := context.WithCancel(ctx)
-		defer cancel()
-
-		var customMu sync.Mutex
-		jobs := make(chan int, len(todo))
-		for _, slotIdx := range todo {
-			jobs <- slotIdx
-		}
-		close(jobs)
-
-		var errMu sync.Mutex
-		var firstErr error
-		setErr := func(err error) {
-			errMu.Lock()
-			if firstErr == nil {
-				firstErr = err
-				cancel()
+		if runCtx.Err() == nil {
+			ocrOpt := ocr.Options{
+				Languages: opt.Languages,
+				Level:     level,
 			}
-			errMu.Unlock()
-		}
 
-		var wg sync.WaitGroup
-		for w := 0; w < workers; w++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for slotIdx := range jobs {
-					if runCtx.Err() != nil {
-						return
-					}
-					s := &slots[slotIdx]
-					words, err := processPage(runCtx, doc, s.p, s.idx, pool, customRecognize, &customMu, ocrOpt, dpi, explicitDPI, maxSide, maxPixels)
-					if err != nil {
-						setErr(err)
-						return
-					}
-					s.words = words
-					reportProgress()
+			var customMu sync.Mutex
+			var ocrWG sync.WaitGroup
+
+			runSlot := func(slotIdx int) bool {
+				if runCtx.Err() != nil {
+					return false
 				}
-			}()
-		}
-		wg.Wait()
+				s := &slots[slotIdx]
+				words, err := processPage(runCtx, doc, s.p, s.idx, pool, customRecognize, &customMu, ocrOpt, dpi, explicitDPI, maxSide, maxPixels)
+				if err != nil {
+					setErr(err)
+					return false
+				}
+				s.words = words
+				reportProgress()
+				return true
+			}
 
-		if firstErr != nil {
-			return res, firstErr
+			for w := 0; w < workers; w++ {
+				ocrWG.Add(1)
+				startFirst := w == 0
+				go func() {
+					defer ocrWG.Done()
+					if startFirst {
+						if !runSlot(firstSlot) {
+							return
+						}
+					}
+					for slotIdx := range todoCh {
+						if !runSlot(slotIdx) {
+							return
+						}
+					}
+				}()
+			}
+			ocrWG.Wait()
 		}
-		if err := ctx.Err(); err != nil {
-			return res, err
-		}
+	}
+
+	checkWG.Wait()
+
+	if firstErr != nil {
+		return res, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return res, err
 	}
 
 	var pages []zotero.OCRPage
 	for i := range slots {
-		if !slots[i].skipped && len(slots[i].words) > 0 {
+		if slots[i].skipped {
+			res.SkippedPages++
+		} else if len(slots[i].words) > 0 {
 			pages = append(pages, zotero.OCRPage{
 				PageIndex: slots[i].idx,
 				Rotate:    slots[i].p.Rotate,
@@ -278,7 +309,7 @@ func Run(ctx context.Context, doc *pdf.Document, opt Options) (Result, error) {
 	return res, nil
 }
 
-func checkAlreadyDoneParallel(ctx context.Context, doc *pdf.Document, slots []pageSlot, onSkip func()) error {
+func checkAlreadyDoneStreaming(ctx context.Context, doc *pdf.Document, slots []pageSlot, onSkip func(), onTodo func(slotIdx int)) error {
 	n := len(slots)
 	workers := runtime.NumCPU()
 	if workers > n {
@@ -306,6 +337,8 @@ func checkAlreadyDoneParallel(ctx context.Context, doc *pdf.Document, slots []pa
 			s.skipped = skip
 			if skip {
 				onSkip()
+			} else {
+				onTodo(i)
 			}
 		}
 		return nil
@@ -356,6 +389,8 @@ func checkAlreadyDoneParallel(ctx context.Context, doc *pdf.Document, slots []pa
 				s.skipped = skip
 				if skip {
 					onSkip()
+				} else {
+					onTodo(i)
 				}
 			}
 		}()
