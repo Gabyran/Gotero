@@ -264,11 +264,14 @@ var (
 )
 
 type item struct {
-	line  *Line
-	block *Block
-	rect  pdfapi.Rect
-	class int
-	drop  bool
+	line        *Line
+	block       *Block
+	rect        pdfapi.Rect
+	class       int
+	drop        bool
+	breakBefore bool
+	colLeft     float32
+	colRight    float32
 }
 
 const (
@@ -642,7 +645,7 @@ func (b *builder) page(pi int) {
 		}
 		lines = append(lines, l)
 	}
-	if len(lines) == 0 && len(p.Layout) == 0 {
+	if len(lines) == 0 && len(p.Layout) == 0 && (!b.ocr || p.InkBox == nil) {
 		return
 	}
 	if len(lines) > 0 && b.tocPage(pi, lines) {
@@ -665,6 +668,7 @@ func (b *builder) page(pi int) {
 	}
 	items = b.tables(pi, p, items, cs)
 	items = b.figures(pi, p, items, cs.twoCol, layoutFigs)
+	items = b.detectScannedFigures(pi, p, items, cs, layoutFigs)
 	ordered := order(items)
 	pitch := pagePitch(ordered)
 	var cLeft, cRight [3]float32
@@ -672,7 +676,7 @@ func (b *builder) page(pi int) {
 		cLeft[cls] = float32(math.MaxFloat32)
 	}
 	for _, it := range ordered {
-		if it.line == nil || it.class < 0 || it.class >= 3 {
+		if it.drop || it.line == nil || it.class < 0 || it.class >= 3 {
 			continue
 		}
 		if it.rect.X0 < cLeft[it.class] {
@@ -696,9 +700,21 @@ func (b *builder) page(pi int) {
 			b.emit(*it.block)
 			continue
 		}
+		if it.breakBefore {
+			b.flushPara()
+		}
 		left, right := float32(0), float32(0)
 		if it.class >= 0 && it.class < 3 {
 			left, right = cLeft[it.class], cRight[it.class]
+		}
+		if it.colLeft > 0 {
+			left = it.colLeft
+		}
+		if it.colRight > 0 {
+			right = it.colRight
+			if b.cur != nil && b.cur.colX1 > it.colRight+b.body*4 {
+				b.cur.colX1 = it.colRight
+			}
 		}
 		b.addLine(pi, *it.line, it.class, left, right, pitch)
 	}
