@@ -6,6 +6,7 @@ import (
 	"image"
 	"math"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +22,9 @@ func TestMain(m *testing.M) {
 	if exe, err := os.Executable(); err == nil {
 		ocr.SetWorkerCommand(exe, ocr.WorkerArg)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	ocr.ShutdownWarmPools()
+	os.Exit(code)
 }
 
 func makeMultiPageScannedJPEGDoc(t *testing.T, fixture string, pages int, dpi float64) *pdf.Document {
@@ -98,6 +101,89 @@ func BenchmarkOCRPDFEndToEnd(b *testing.B) {
 					tc.name, res.OCRPages, el.Milliseconds(),
 					float64(el.Milliseconds())/float64(res.OCRPages),
 					float64(res.OCRPages)/el.Seconds())
+			}
+		})
+	}
+}
+
+func BenchmarkOCRPDFColdVsWarmTTFP(b *testing.B) {
+	if !ocr.Available() {
+		b.Skip("native OCR unavailable")
+	}
+	b.Cleanup(ocr.ShutdownWarmPools)
+
+	t := &testing.T{}
+	zhDoc := makeMultiPageScannedJPEGDoc(t, "zh", 12, 150)
+	enDoc := makeMultiPageScannedJPEGDoc(t, "en", 12, 150)
+
+	cases := []struct {
+		name  string
+		doc   *pdf.Document
+		opt   Options
+		level ocr.Level
+	}{
+		{"zh_12p_accurate", zhDoc, Options{}, ocr.LevelAccurate},
+		{"en_12p_fast", enDoc, Options{Fast: true, Languages: []string{"en-US"}}, ocr.LevelFast},
+	}
+
+	for _, tc := range cases {
+		b.Run(tc.name+"_cold", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				ocr.ShutdownWarmPools()
+				var zeroUs, firstUs atomic.Int64
+				t0 := time.Now()
+				opt := tc.opt
+				opt.Progress = func(done, total int) {
+					us := time.Since(t0).Microseconds()
+					if done == 0 {
+						zeroUs.CompareAndSwap(0, us)
+					} else if done >= 1 {
+						firstUs.CompareAndSwap(0, us)
+					}
+				}
+				res, err := Run(context.Background(), tc.doc, opt)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if res.OCRPages != tc.doc.NumPages() {
+					b.Fatalf("ocrPages = %d, want %d", res.OCRPages, tc.doc.NumPages())
+				}
+				b.ReportMetric(float64(zeroUs.Load())/1000.0, "prog0_ms")
+				b.ReportMetric(float64(firstUs.Load())/1000.0, "ttfp_ms")
+				fmt.Printf("  %-24s prog0=%6.2fms  TTFP=%6.1fms  total=%6.1fms\n",
+					tc.name+"_cold", float64(zeroUs.Load())/1000.0, float64(firstUs.Load())/1000.0, float64(time.Since(t0).Microseconds())/1000.0)
+			}
+		})
+
+		b.Run(tc.name+"_warm", func(b *testing.B) {
+			ocr.ShutdownWarmPools()
+			if _, err := Run(context.Background(), tc.doc, tc.opt); err != nil {
+				b.Fatal(err)
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				var zeroUs, firstUs atomic.Int64
+				t0 := time.Now()
+				opt := tc.opt
+				opt.Progress = func(done, total int) {
+					us := time.Since(t0).Microseconds()
+					if done == 0 {
+						zeroUs.CompareAndSwap(0, us)
+					} else if done >= 1 {
+						firstUs.CompareAndSwap(0, us)
+					}
+				}
+				res, err := Run(context.Background(), tc.doc, opt)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if res.OCRPages != tc.doc.NumPages() {
+					b.Fatalf("ocrPages = %d, want %d", res.OCRPages, tc.doc.NumPages())
+				}
+				b.ReportMetric(float64(zeroUs.Load())/1000.0, "prog0_ms")
+				b.ReportMetric(float64(firstUs.Load())/1000.0, "ttfp_ms")
+				fmt.Printf("  %-24s prog0=%6.2fms  TTFP=%6.1fms  total=%6.1fms\n",
+					tc.name+"_warm", float64(zeroUs.Load())/1000.0, float64(firstUs.Load())/1000.0, float64(time.Since(t0).Microseconds())/1000.0)
 			}
 		})
 	}
