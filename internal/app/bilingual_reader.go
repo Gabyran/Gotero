@@ -510,7 +510,11 @@ func (d *biDoc) pdfFilePath() string {
 }
 
 func (d *biDoc) enrichPagesWithDocLayout(ctx context.Context, pages []pdfreflow.Page, startPage int) {
-	if len(pages) == 0 || d.a == nil || d.a.dir == "" {
+	if len(pages) == 0 {
+		return
+	}
+	d.attachInkProbes(pages, startPage)
+	if d.a == nil || d.a.dir == "" {
 		return
 	}
 	pdfPath := d.pdfFilePath()
