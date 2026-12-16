@@ -357,3 +357,85 @@ func TestBilingualTOCSidebarRenderAndClick(t *testing.T) {
 		}
 	}
 }
+
+func makeMergedColumnQuad(parts []struct {
+	text string
+	x0   float32
+	x1   float32
+}, y0, size float32) pdfapi.Quad {
+	var text strings.Builder
+	var rects []pdfapi.Rect
+	for i, part := range parts {
+		if i > 0 {
+			text.WriteByte(' ')
+			prev := rects[len(rects)-1]
+			rects = append(rects, pdfapi.Rect{X0: prev.X1, Y0: y0, X1: part.x0, Y1: y0 + size})
+		}
+		rs := []rune(part.text)
+		step := (part.x1 - part.x0) / float32(max(len(rs), 1))
+		for j, r := range rs {
+			text.WriteRune(r)
+			rx0 := part.x0 + float32(j)*step
+			rects = append(rects, pdfapi.Rect{X0: rx0, Y0: y0, X1: rx0 + step, Y1: y0 + size})
+		}
+	}
+	return pdfapi.Quad{Text: text.String(), Rects: rects, Size: size, OCR: true}
+}
+
+func TestBilingualTOCSingleQuadWithColumnGapAndWatermark(t *testing.T) {
+	type colPart = struct {
+		text string
+		x0   float32
+		x1   float32
+	}
+	pages := make([][]pdfapi.Quad, 16)
+	for i := 0; i < 4; i++ {
+		pages[i] = []pdfapi.Quad{
+			mockQuad(240, 420, 440, 14, "The Best Site", true),
+			mockQuad(90, 460, 200, 14, "Front matter filler text for scan page.", true),
+		}
+	}
+	pages[4] = []pdfapi.Quad{
+		mockQuad(240, 340, 72, 16, "CONTENTS", true),
+		makeMergedColumnQuad([]colPart{{text: "Prologue", x0: 100, x1: 200}, {text: "vii", x0: 462, x1: 480}}, 108, 14),
+		makeMergedColumnQuad([]colPart{{text: "Dance in Slow Time", x0: 100, x1: 230}, {text: "\u0456x", x0: 466, x1: 480}}, 126, 14),
+		mockQuad(100, 340, 152, 16, "PART ONE: BASICS", true),
+		makeMergedColumnQuad([]colPart{{text: "First Routine", x0: 100, x1: 220}, {text: "1", x0: 466, x1: 480}}, 174, 14),
+		makeMergedColumnQuad([]colPart{{text: "Second Routine", x0: 112, x1: 240}, {text: "3", x0: 466, x1: 480}}, 194, 14),
+		makeMergedColumnQuad([]colPart{{text: "Traveling Together", x0: 100, x1: 215}, {text: "The Best Site", x0: 250, x1: 410}, {text: "5", x0: 466, x1: 480}}, 214, 14),
+		makeMergedColumnQuad([]colPart{{text: "Final Mystery", x0: 100, x1: 215}, {text: "7", x0: 466, x1: 480}}, 234, 14),
+	}
+	pages[6] = mockProseQuads(6, "First Routine", true)
+	pages[8] = mockProseQuads(8, "Second Routine", true)
+	pages[10] = append(mockProseQuads(10, "Traveling Together", true), mockQuad(240, 420, 440, 14, "The Best Site", true))
+	pages[12] = mockProseQuads(12, "Final Mystery", true)
+	doc := &mockTOCDoc{pages: pages}
+	_, d := setupMockBiDoc(t, doc, 0, doc.PageCount())
+	if !d.ensureFlow() {
+		t.Fatal("ensureFlow returned false")
+	}
+	toc := d.buildFlowTOC()
+	wantTitles := []string{
+		"Prologue",
+		"Dance in Slow Time",
+		"PART ONE: BASICS",
+		"First Routine",
+		"Second Routine",
+		"Traveling Together",
+		"Final Mystery",
+	}
+	if len(toc) != len(wantTitles) {
+		t.Fatalf("toc = %+v, want %d entries %v", toc, len(wantTitles), wantTitles)
+	}
+	for i, want := range wantTitles {
+		if toc[i].Title != want {
+			t.Fatalf("toc[%d].Title = %q, want %q (all=%+v)", i, toc[i].Title, want, toc)
+		}
+	}
+	if toc[5].Block < 0 || d.blockPage[toc[5].Block] != 10 {
+		t.Fatalf("Traveling Together mapped to block %d (page %d), want page 10", toc[5].Block, d.blockPage[toc[5].Block])
+	}
+	if toc[4].Level <= toc[3].Level {
+		t.Fatalf("indented sub-entry Second Routine level=%d should be deeper than First Routine level=%d", toc[4].Level, toc[3].Level)
+	}
+}
