@@ -435,7 +435,16 @@ func (b *builder) isOCRScriptMismatch(s string) bool {
 	}
 	letters := 0
 	matched := 0
+	han := 0
+	nonSpace := 0
 	for _, r := range s {
+		if unicode.IsSpace(r) {
+			continue
+		}
+		nonSpace++
+		if unicode.Is(unicode.Han, r) {
+			han++
+		}
 		sc := ocrRuneScript(r)
 		if sc == "" {
 			continue
@@ -444,6 +453,9 @@ func (b *builder) isOCRScriptMismatch(s string) bool {
 		if prof.dominantScripts[sc] {
 			matched++
 		}
+	}
+	if han >= 2 && han == nonSpace {
+		return false
 	}
 	return letters > 0 && letters <= 8 && matched == 0
 }
