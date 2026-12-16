@@ -85,6 +85,7 @@ func TestMemoryPressureBoundedAndReclaimed(t *testing.T) {
 	}
 	t.Logf("12-page default pool (workers=%d): peak child RSS = %.1f MB", ocr.DefaultPoolWorkers(ocr.LevelAccurate), peakMB)
 
+	ocr.ShutdownWarmPools()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		endKB, endCount := sampleChildRSSKB(pid)
@@ -144,6 +145,7 @@ func TestMemoryPressureLongSoak(t *testing.T) {
 	if peakMB > 1400 {
 		t.Fatalf("100-page soak peak child RSS = %.1f MB exceeds 1400 MB", peakMB)
 	}
+	ocr.ShutdownWarmPools()
 	if _, cnt := sampleChildRSSKB(pid); cnt != 0 {
 		t.Fatalf("leaked %d worker processes after soak", cnt)
 	}

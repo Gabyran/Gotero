@@ -510,7 +510,11 @@ func (d *biDoc) pdfFilePath() string {
 }
 
 func (d *biDoc) enrichPagesWithDocLayout(ctx context.Context, pages []pdfreflow.Page, startPage int) {
-	if len(pages) == 0 || d.a == nil || d.a.dir == "" {
+	if len(pages) == 0 {
+		return
+	}
+	d.attachInkProbes(pages, startPage)
+	if d.a == nil || d.a.dir == "" {
 		return
 	}
 	pdfPath := d.pdfFilePath()
@@ -790,6 +794,18 @@ func (d *biDoc) applyFullUpgrade() {
 		d.flow.scroll = nil
 		d.gen++
 		d.mapBlocks()
+		toc := d.buildFlowTOC()
+		if d.flow.opts.Reflow != nil {
+			d.flow.opts.Reflow.TOC = toc
+		}
+		if len(toc) > 0 {
+			d.flow.toc = toc
+		} else {
+			d.flow.buildSnapshotTOC(fullDoc)
+		}
+		if d.flow.sigs != nil {
+			bumpRev(d.flow.sigs.docRev)
+		}
 		d.flow.resetResolvedAnnots()
 		targetBlock := 0
 		if haveAnchor || anchorPage > 0 {
@@ -866,6 +882,7 @@ func (d *biDoc) ensureFlow() bool {
 		Author:     a.readerAuthor(),
 		Reflow: &flowReflow{
 			Doc:      fdoc,
+			TOC:      d.buildFlowTOC(),
 			Res:      d.crop,
 			ResImage: d.cropImage,
 			Position: d.annotPosition,

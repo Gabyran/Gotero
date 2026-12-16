@@ -2,8 +2,8 @@ name: Nightly
 
 on:
   schedule:
-    # 每日北京时间凌晨 03:00 (UTC 19:00)
-    - cron: "0 19 * * *"
+    # 每日北京时间凌晨 05:37 (UTC 21:37，避开整点与北美高峰期 macOS runner 排队)
+    - cron: "37 21 * * *"
   workflow_dispatch:
 
 concurrency:

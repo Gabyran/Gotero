@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/connector"
 	"gotero/internal/ocr"
+	"gotero/internal/ocr/modelmgr"
 	"gotero/internal/pdf"
 	"gotero/internal/pdf/pdfengine"
 )
@@ -29,6 +30,13 @@ func ocrSetAvailable(t *testing.T, fn func() bool) {
 	old := ocrAvailableFn
 	ocrAvailableFn = fn
 	t.Cleanup(func() { ocrAvailableFn = old })
+}
+
+func ocrSetPrewarm(t *testing.T, fn func(ocr.Level)) {
+	t.Helper()
+	old := ocrPrewarmFn
+	ocrPrewarmFn = fn
+	t.Cleanup(func() { ocrPrewarmFn = old })
 }
 
 func ocrTempPDF(t *testing.T, name string) string {
@@ -605,4 +613,152 @@ func TestOCRResetBilingualModes(t *testing.T) {
 	}
 	_ = r
 	_ = modes
+}
+
+func TestOCRStartImmediatelyPopulatesTotalAndNeverShowsZeroZero(t *testing.T) {
+	ocrSetAvailable(t, func() bool { return true })
+	ocrSetPrewarm(t, func(ocr.Level) {})
+	a, path, att, key := ocrTestApp(t, "scanned.pdf")
+	r := ocrTestReader(t, a, att, key, path)
+
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+			return ocrLines(), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+
+	tt := newV1Tester(t, r.readingColumn, 1200, 900)
+	tt.Frame()
+
+	a.startOCR(att, key, path, nil)
+	job := a.ocrJobs[key]
+	if job == nil {
+		t.Fatal("job not created")
+	}
+	if job.total != 1 {
+		close(release)
+		t.Fatalf("job.total immediately after startOCR(nil) = %d, want 1", job.total)
+	}
+
+	tt.Frame()
+	if tt.HasText("0 / 0") || tt.HasText("正在识别文字，第 0 / 0 页") {
+		close(release)
+		t.Fatalf("strip must never show 0 / 0: %v", tt.Texts())
+	}
+	if !tt.HasText("正在准备识别，共 1 页…") {
+		close(release)
+		t.Fatalf("strip = %v, want 正在准备识别，共 1 页…", tt.Texts())
+	}
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("OCR did not start")
+	}
+	close(release)
+	ocrWait(t, a, key)
+
+	a2, path2, att2, key2 := ocrTestApp(t, "scanned.pdf")
+	r2 := ocrTestReader(t, a2, att2, key2, path2)
+	release2 := make(chan struct{})
+	ocrSetRecognize(t, func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+		select {
+		case <-release2:
+			return ocrLines(), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+	tt2 := newV1Tester(t, r2.readingColumn, 1200, 900)
+	tt2.Frame()
+
+	a2.startOCR(att2, key2, path2, []int{0, 0})
+	job2 := a2.ocrJobs[key2]
+	if job2 == nil || job2.total != 2 {
+		close(release2)
+		t.Fatalf("job2 = %+v, want total=2", job2)
+	}
+	tt2.Frame()
+	if tt2.HasText("0 / 0") {
+		close(release2)
+		t.Fatalf("strip showed 0 / 0: %v", tt2.Texts())
+	}
+	if !tt2.HasText("正在准备识别，共 2 页…") {
+		close(release2)
+		t.Fatalf("strip = %v, want 正在准备识别，共 2 页…", tt2.Texts())
+	}
+	close(release2)
+	ocrWait(t, a2, key2)
+
+	a3, path3, att3, key3 := ocrTestApp(t, "scanned.pdf")
+	r3 := ocrTestReader(t, a3, att3, key3, path3)
+	a3.ocrJobs = map[string]*ocrJob{
+		key3: {attID: att3, key: key3, path: path3, state: ocrRunning, done: 0, total: 0},
+	}
+	tt3 := newV1Tester(t, r3.readingColumn, 1200, 900)
+	tt3.Frame()
+	if tt3.HasText("0 / 0") {
+		t.Fatalf("unknown total strip showed 0 / 0: %v", tt3.Texts())
+	}
+	if !tt3.HasText("正在准备识别…") {
+		t.Fatalf("unknown total strip = %v, want 正在准备识别…", tt3.Texts())
+	}
+
+	a3.ocrJobs[key3].done = 1
+	a3.ocrJobs[key3].total = 5
+	bumpRev(a3.ocrRevSig())
+	tt3.Frame()
+	if !tt3.HasText("正在识别文字，第 1 / 5 页") {
+		t.Fatalf("in-progress strip = %v, want 正在识别文字，第 1 / 5 页", tt3.Texts())
+	}
+}
+
+func TestOCRPrewarmTriggeredOnScannedDetectionAndDialog(t *testing.T) {
+	ocrSetAvailable(t, func() bool { return true })
+
+	var calls []ocr.Level
+	ocrSetPrewarm(t, func(level ocr.Level) {
+		calls = append(calls, level)
+	})
+
+	aScan, pathScan, attScan, keyScan := ocrTestApp(t, "scanned.pdf")
+	rScan := ocrTestReader(t, aScan, attScan, keyScan, pathScan)
+	ttScan := newV1Tester(t, rScan.readingColumn, 1200, 900)
+	ttScan.Frame()
+	if len(calls) != 1 || calls[0] != ocr.LevelAccurate {
+		t.Fatalf("prewarm calls after scanned PDF detection = %v, want [LevelAccurate]", calls)
+	}
+
+	calls = nil
+	aText, pathText, attText, keyText := ocrTestApp(t, "zh.pdf")
+	rText := ocrTestReader(t, aText, attText, keyText, pathText)
+	ttText := newV1Tester(t, rText.readingColumn, 1200, 900)
+	ttText.Frame()
+	if len(calls) != 0 {
+		t.Fatalf("prewarm called for text PDF: %v", calls)
+	}
+
+	aScan.openOCRDialog([]int64{attScan})
+	if len(calls) != 1 || calls[0] != ocr.LevelAccurate {
+		t.Fatalf("prewarm calls after openOCRDialog = %v, want [LevelAccurate]", calls)
+	}
+
+	calls = nil
+	if err := aScan.ocrModelManager().SaveConfig(modelmgr.Config{Engine: ocr.EngineONNX}); err != nil {
+		t.Fatal(err)
+	}
+	aScan.openOCRDialog([]int64{attScan})
+	if len(calls) != 0 {
+		t.Fatalf("prewarm should not run for ONNX engine: %v", calls)
+	}
 }

@@ -6,8 +6,11 @@ import (
 	"image"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"gotero/internal/ocr"
 	"gotero/internal/pdf"
@@ -258,8 +261,8 @@ func TestRunPagesFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(progress) != 2 || progress[0] != 1 || progress[1] != 1 {
-		t.Fatalf("progress %v", progress)
+	if len(progress) != 4 || progress[0] != 0 || progress[1] != 1 || progress[2] != 1 || progress[3] != 1 {
+		t.Fatalf("progress %v, want [0 1 1 1]", progress)
 	}
 	if res.OCRPages != 1 {
 		t.Fatalf("ocr pages %d", res.OCRPages)
@@ -350,5 +353,89 @@ func TestLinesToOCRWordsNormalizesLineHeights(t *testing.T) {
 	}
 	if !(skewWords[0].Rect[1] < skewWords[1].Rect[1] && skewWords[1].Rect[1] < skewWords[2].Rect[1]) {
 		t.Fatalf("skew word vertical positions did not track tilt: %+v", skewWords)
+	}
+}
+
+func TestRunEmitsInitialZeroProgressBeforeRecognize(t *testing.T) {
+	doc := openFixture(t, "scanned")
+	var mu sync.Mutex
+	var events [][2]int
+	zeroSeen := make(chan struct{}, 1)
+	_, err := Run(context.Background(), doc, Options{
+		Progress: func(done, total int) {
+			mu.Lock()
+			events = append(events, [2]int{done, total})
+			mu.Unlock()
+			if done == 0 && total == 1 {
+				select {
+				case zeroSeen <- struct{}{}:
+				default:
+				}
+			}
+		},
+		Recognize: func(ctx context.Context, img *image.RGBA, languages []string) ([]ocr.Line, error) {
+			select {
+			case <-zeroSeen:
+			case <-time.After(2 * time.Second):
+				return nil, errors.New("initial Progress(0, 1) was not emitted before Recognize")
+			}
+			b := wordBox(img)
+			return []ocr.Line{{Text: "Ready", Bounds: b, Words: []ocr.Word{{Text: "Ready", Bounds: b}}}}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][2]int{{0, 1}, {1, 1}}
+	if !slices.Equal(events, want) {
+		t.Fatalf("progress events = %v, want %v", events, want)
+	}
+}
+
+func TestRunEmptyPagesNeverEmitsZeroZeroProgress(t *testing.T) {
+	doc := openFixture(t, "scanned")
+	called := false
+	fake := &fakeOCR{text: "Unused", where: wordBox}
+	res, err := Run(context.Background(), doc, Options{
+		Pages:     []int{-1, 9999},
+		Recognize: fake.recognize,
+		Progress: func(done, total int) {
+			called = true
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if called {
+		t.Fatal("Progress was called for empty page list")
+	}
+	if res.OCRPages != 0 || res.SkippedPages != 0 || res.Data != nil {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+func TestRunAllSkippedEmitsInitialAndFinalProgress(t *testing.T) {
+	doc := openZoteroFixture(t, "annots")
+	var mu sync.Mutex
+	var events [][2]int
+	fake := &fakeOCR{text: "Never", where: wordBox}
+	res, err := Run(context.Background(), doc, Options{
+		Pages:     []int{0},
+		Recognize: fake.recognize,
+		Progress: func(done, total int) {
+			mu.Lock()
+			events = append(events, [2]int{done, total})
+			mu.Unlock()
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls != 0 || res.SkippedPages != 1 || res.OCRPages != 0 {
+		t.Fatalf("calls=%d skipped=%d ocr=%d", fake.calls, res.SkippedPages, res.OCRPages)
+	}
+	want := [][2]int{{0, 1}, {1, 1}}
+	if !slices.Equal(events, want) {
+		t.Fatalf("progress events = %v, want %v", events, want)
 	}
 }

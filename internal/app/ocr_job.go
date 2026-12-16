@@ -45,6 +45,8 @@ var ocrRecognizeFn func(ctx context.Context, img *image.RGBA, languages []string
 
 var ocrAvailableFn = ocr.Available
 
+var ocrPrewarmFn = ocr.Prewarm
+
 var (
 	ocrRevMu       sync.Mutex
 	ocrRevMap      = map[*App]*ui.Signal[int]{}
@@ -196,6 +198,9 @@ func (r *nativeReader) ocrDetectScanned() {
 		}
 	}
 	st.scannedVal = true
+	if r.opts.App != nil {
+		r.opts.App.triggerOCRPrewarm()
+	}
 }
 
 func (r *nativeReader) docText(page int) []string {
@@ -258,7 +263,7 @@ func (r *nativeReader) ocrStrip() {
 		switch job.state {
 		case ocrRunning:
 			ocrBar().Children(func() {
-				ui.Text(trf("正在识别文字，第 %d / %d 页", job.done, job.total)).Style(s.FontSize(12), s.SingleLine(true))
+				ui.Text(ocrRunningText(job.done, job.total)).Style(s.FontSize(12), s.SingleLine(true))
 				value := 0.0
 				if job.total > 0 {
 					value = float64(job.done) / float64(job.total)
@@ -331,6 +336,62 @@ func ocrCloseButton(onClick func()) {
 	})
 }
 
+func ocrRunningText(done, total int) string {
+	if total <= 0 {
+		return tr("正在准备识别…")
+	}
+	if done <= 0 {
+		return trf("正在准备识别，共 %d 页…", total)
+	}
+	return trf("正在识别文字，第 %d / %d 页", done, total)
+}
+
+func (a *App) ocrPrewarmLevel() (ocr.Level, bool) {
+	if a == nil || !ocrAvailableFn() || ocrPrewarmFn == nil {
+		return 0, false
+	}
+	if a.ocrSavedEngine() == ocr.EngineONNX {
+		return 0, false
+	}
+	langs := a.ocrSavedLanguages()
+	if a.ocrSavedFast() && len(langs) > 0 && modelmgr.RouteModelPack(langs) == modelmgr.PackPPOCRv5Latin {
+		return ocr.LevelFast, true
+	}
+	return ocr.LevelAccurate, true
+}
+
+func (a *App) triggerOCRPrewarm() {
+	level, ok := a.ocrPrewarmLevel()
+	if !ok {
+		return
+	}
+	ocrPrewarmFn(level)
+}
+
+func (a *App) ocrInitialTotal(key, path string, pages []int) int {
+	if len(pages) > 0 {
+		return len(pages)
+	}
+	if tab := a.ocrTab(key); tab != nil && tab.r != nil && tab.r.pages > 0 {
+		return tab.r.pages
+	}
+	if a.ocrDlg.sel >= 0 && a.ocrDlg.sel < len(a.ocrDlg.files) &&
+		a.ocrDlg.files[a.ocrDlg.sel].key == key && a.ocrDlg.pages > 0 {
+		return a.ocrDlg.pages
+	}
+	if n := a.ocrPageCount(key); n > 0 {
+		return n
+	}
+	if path != "" {
+		if pdoc, err := pdf.OpenFile(path, pdf.Options{}); err == nil {
+			n := pdoc.NumPages()
+			pdoc.Close()
+			return n
+		}
+	}
+	return 0
+}
+
 func ocrDoneText(job *ocrJob) string {
 	if job.msg != "" {
 		return job.msg
@@ -352,8 +413,12 @@ func (a *App) startOCR(attID int64, key, path string, pages []int) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	job := &ocrJob{attID: attID, key: key, path: path, state: ocrRunning, cancel: cancel, pages: pages}
+	total := a.ocrInitialTotal(key, path, pages)
+	job := &ocrJob{attID: attID, key: key, path: path, total: total, state: ocrRunning, cancel: cancel, pages: pages}
 	a.ocrJobs[key] = job
+	if a.ocrTab(key) == nil {
+		a.setStatus(ocrRunningText(0, total))
+	}
 	bumpRev(a.ocrRevSig())
 	go func() {
 		out := a.ocrRun(ctx, job)
@@ -435,7 +500,7 @@ func (a *App) ocrProgress(job *ocrJob, done, total int) {
 		}
 		job.done, job.total = done, total
 		if a.ocrTab(job.key) == nil {
-			a.setStatus(trf("正在识别文字，第 %d / %d 页", done, total))
+			a.setStatus(ocrRunningText(done, total))
 		}
 		bumpRev(a.ocrRevSig())
 	})
@@ -720,6 +785,7 @@ func (a *App) openOCRDialog(ids []int64) {
 	d.rangeSig.Set("")
 	d.openSig.Set(true)
 	bumpRev(d.rev)
+	a.triggerOCRPrewarm()
 }
 
 func (a *App) ocrPageCount(key string) int {

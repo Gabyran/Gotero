@@ -13,6 +13,14 @@ func SetWorkerCommand(exe string, args ...string) {}
 
 func RunWorkerMain() {}
 
+func Prewarm(level Level) {}
+
+func ShutdownWarmPools() {}
+
+func acquireSystemBackend(opt PoolOptions) (Backend, error) {
+	return NewPool(opt)
+}
+
 type Pool struct {
 	workers      int
 	mu           sync.RWMutex

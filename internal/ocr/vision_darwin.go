@@ -56,6 +56,10 @@ var (
 	selMu    sync.RWMutex
 	selCache = map[string]objc.SEL{}
 	clsCache = map[string]objc.ID{}
+
+	computeDevOnce  sync.Once
+	computeStageKey objc.ID
+	computeDevices  []objc.ID
 )
 
 func load() error {
@@ -316,21 +320,8 @@ func performTextRequest(ctx context.Context, handler objc.ID, w, h int, off imag
 	send(request, "setRecognitionLevel:", level)
 	send(request, "setUsesLanguageCorrection:", 0)
 
-	if devIdx >= 0 && respondsTo(request, "supportedComputeStageDevicesAndReturnError:") &&
-		respondsTo(request, "setComputeDevice:forComputeStage:") {
-		var devErr objc.ID
-		devsDict := send(request, "supportedComputeStageDevicesAndReturnError:", uintptr(unsafe.Pointer(&devErr)))
-		if devsDict != 0 {
-			stageKey := newString("VNComputeStageMain")
-			devsArr := send(devsDict, "objectForKey:", uintptr(stageKey))
-			if devsArr != 0 && devIdx < sendInt(devsArr, "count") {
-				dev := send(devsArr, "objectAtIndex:", uintptr(devIdx))
-				if dev != 0 {
-					send(request, "setComputeDevice:forComputeStage:", uintptr(dev), uintptr(stageKey))
-				}
-			}
-			send(stageKey, "release")
-		}
+	if dev, stageKey := cachedComputeDevice(request, devIdx); dev != 0 {
+		send(request, "setComputeDevice:forComputeStage:", uintptr(dev), uintptr(stageKey))
 	}
 
 	if len(opt.Languages) == 0 {
@@ -390,6 +381,48 @@ func performTextRequest(ctx context.Context, handler objc.ID, w, h int, off imag
 
 func respondsTo(obj objc.ID, name string) bool {
 	return obj != 0 && sendBool(obj, "respondsToSelector:", uintptr(selector(name)))
+}
+
+func cachedComputeDevice(request objc.ID, devIdx int) (objc.ID, objc.ID) {
+	if devIdx < 0 {
+		return 0, 0
+	}
+	computeDevOnce.Do(func() {
+		if !respondsTo(request, "supportedComputeStageDevicesAndReturnError:") ||
+			!respondsTo(request, "setComputeDevice:forComputeStage:") {
+			return
+		}
+		var devErr objc.ID
+		devsDict := send(request, "supportedComputeStageDevicesAndReturnError:", uintptr(unsafe.Pointer(&devErr)))
+		if devsDict == 0 {
+			return
+		}
+		stageKey := newString("VNComputeStageMain")
+		devsArr := send(devsDict, "objectForKey:", uintptr(stageKey))
+		if devsArr == 0 {
+			send(stageKey, "release")
+			return
+		}
+		cnt := sendInt(devsArr, "count")
+		if cnt <= 0 {
+			send(stageKey, "release")
+			return
+		}
+		devs := make([]objc.ID, 0, cnt)
+		for i := 0; i < cnt; i++ {
+			dev := send(devsArr, "objectAtIndex:", uintptr(i))
+			if dev != 0 {
+				send(dev, "retain")
+			}
+			devs = append(devs, dev)
+		}
+		computeStageKey = stageKey
+		computeDevices = devs
+	})
+	if computeStageKey == 0 || devIdx >= len(computeDevices) {
+		return 0, 0
+	}
+	return computeDevices[devIdx], computeStageKey
 }
 
 func setLanguages(request objc.ID, langs []string) {

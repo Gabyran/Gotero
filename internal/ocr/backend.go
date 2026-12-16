@@ -56,11 +56,11 @@ func OpenBackend(engine, modelRoot string, languages []string, opt PoolOptions) 
 		}
 		return factory(modelRoot, languages, opt)
 	case EngineSystem:
-		return NewPool(opt)
+		return acquireSystemBackend(opt)
 	default:
 
 		if Available() {
-			return NewPool(opt)
+			return acquireSystemBackend(opt)
 		}
 		if factory != nil && modelRoot != "" {
 			if b, err := factory(modelRoot, languages, opt); err == nil {
