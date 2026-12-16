@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +33,12 @@ func (s *Store) PrefBool(key string, fallback bool) bool {
 
 const keyChars = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ"
 
+const defaultUserLibraryID = 1
+
+func defaultUserLibrary() connector.Library {
+	return connector.Library{ID: defaultUserLibraryID, Type: connector.LibraryTypeUser, Name: "My Library", Editable: true, FilesEditable: true}
+}
+
 func (s *Store) Libraries(ctx context.Context) ([]connector.Library, error) {
 	r, err := s.Query(`SELECT id, type FROM libraries ORDER BY id`)
 	if err != nil {
@@ -48,7 +55,7 @@ func (s *Store) Libraries(ctx context.Context) ([]connector.Library, error) {
 		out = append(out, connector.Library{ID: id, Type: libraryKind(typ), Name: name, Editable: true, FilesEditable: true})
 	}
 	if len(out) == 0 {
-		out = append(out, connector.Library{ID: 1, Type: connector.LibraryTypeUser, Name: "My Library", Editable: true, FilesEditable: true})
+		out = append(out, defaultUserLibrary())
 	}
 	return out, nil
 }
@@ -84,6 +91,15 @@ func (s *Store) connectorTarget(id int) (connector.Library, error) {
 		return connector.Library{}, err
 	}
 	if !r.Next() {
+		if id == defaultUserLibraryID {
+			anyRow, err := s.Query(`SELECT 1 FROM libraries LIMIT 1`)
+			if err != nil {
+				return connector.Library{}, err
+			}
+			if !anyRow.Next() {
+				return defaultUserLibrary(), nil
+			}
+		}
 		return connector.Library{}, connector.ErrNotFound
 	}
 	typ := r.Str("type")
@@ -178,8 +194,8 @@ func (s *Store) ResolveTarget(ctx context.Context, treeViewID string) (connector
 		return connector.Target{}, connector.ErrBadTarget
 	}
 	kind := treeViewID[:1]
-	var id int
-	if _, err := fmt.Sscanf(treeViewID[1:], "%d", &id); err != nil {
+	id, err := strconv.Atoi(treeViewID[1:])
+	if err != nil {
 		return connector.Target{}, connector.ErrBadTarget
 	}
 	switch kind {
