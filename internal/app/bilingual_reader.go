@@ -790,6 +790,18 @@ func (d *biDoc) applyFullUpgrade() {
 		d.flow.scroll = nil
 		d.gen++
 		d.mapBlocks()
+		toc := d.buildFlowTOC()
+		if d.flow.opts.Reflow != nil {
+			d.flow.opts.Reflow.TOC = toc
+		}
+		if len(toc) > 0 {
+			d.flow.toc = toc
+		} else {
+			d.flow.buildSnapshotTOC(fullDoc)
+		}
+		if d.flow.sigs != nil {
+			bumpRev(d.flow.sigs.docRev)
+		}
 		d.flow.resetResolvedAnnots()
 		targetBlock := 0
 		if haveAnchor || anchorPage > 0 {
@@ -866,6 +878,7 @@ func (d *biDoc) ensureFlow() bool {
 		Author:     a.readerAuthor(),
 		Reflow: &flowReflow{
 			Doc:      fdoc,
+			TOC:      d.buildFlowTOC(),
 			Res:      d.crop,
 			ResImage: d.cropImage,
 			Position: d.annotPosition,
