@@ -557,7 +557,7 @@ func TestXrenderRendersEveryWidgetInTester(t *testing.T) {
 	}
 	a := &App{}
 	tt := newV1Tester(t, func() {
-		a.renderPluginView(ui.Current().Theme(), h)
+		a.renderPluginView(themeSnap(ui.Current()), h)
 	}, 640, 900)
 	tt.Frame()
 	tt.Frame()

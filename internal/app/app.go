@@ -217,9 +217,6 @@ type App struct {
 }
 
 func Run(dir string) {
-	if os.Getenv("GOGC") == "" {
-		debug.SetGCPercent(50)
-	}
 	a := &App{dir: dir, dirFixed: datadir.FromEnvironment(), sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, ocrJobs: map[string]*ocrJob{}, pdf2zhJobs: map[string]*pdf2zhJob{}}
 	a.openSettingsFn = a.openSettings
 	if !a.dirFixed {

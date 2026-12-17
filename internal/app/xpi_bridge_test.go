@@ -289,3 +289,16 @@ func TestXBridgeModifyExtraAnnotationColor(t *testing.T) {
 		t.Fatalf("extra = %s", raw)
 	}
 }
+
+func TestXBridgeSkipsStampScanWithoutRunningPlugins(t *testing.T) {
+	a := xpiTestApp(t)
+	_ = xbridgeAddBook(t, a, "无插件书")
+	a.xpiPollChanges()
+	a.xpiBridge.mu.Lock()
+	hasBase := a.xpiBridge.hasBase
+	a.xpiBridge.mu.Unlock()
+	if hasBase {
+		t.Fatal("xpiPollChanges scanned item/collection stamps even though no XPI plugins are running")
+	}
+}
+

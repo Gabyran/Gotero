@@ -247,7 +247,7 @@ func (r *nativeReader) infoView() {
 		if d == nil {
 			return
 		}
-		t := c.Theme()
+		t := themeSnap(c)
 		edit := k.edit
 		ui.Column().Style(s.NoShrink(true), s.Padding(10, 14, 8, 14), s.Gap(3)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Start)).Children(func() {

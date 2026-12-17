@@ -14,7 +14,7 @@ func (a *App) settingsHeatBody() {
 	colorErr := ui.NewSignal(a.heat.colorErr)
 	initial := a.heat.colorDraft
 	if initial == "" {
-		initial = colorHex(a.heatColor(c.Theme()))
+		initial = colorHex(a.heatColor(themeSnap(c)))
 	}
 	draft := ui.NewSignal(initial)
 	synced := func() {
@@ -41,7 +41,7 @@ func (a *App) settingsHeatBody() {
 				for _, preset := range heatPresets {
 					name := tr(preset.Name)
 					fill := func() s.Color { return preset.pick(margin(c.Theme())) }
-					btn := ui.ButtonBase().Label(name).Tooltip(name + " " + colorHex(fill())).OnClick(func() {
+					btn := ui.ButtonBase().Label(name).Tooltip(name + " " + colorHex(preset.pick(margin(themeSnap(c))))).OnClick(func() {
 						a.setHeatColor(preset.Key)
 						recolored()
 					})
@@ -82,7 +82,7 @@ func (a *App) settingsHeatBody() {
 			labels[i] = tr(level.Name)
 		}
 		a.settingsRow(tr("热力图浓淡"), tr("同一档浓淡下，换任何颜色最深的那页看起来都一样重"), func() {
-			ui.Segmented(strength, labels...).Label(tr("热力图浓淡")).Style(s.FontSize(settingsRowLabel), s.Background(marginColor(c.Theme())))
+			ui.Segmented(strength, labels...).Label(tr("热力图浓淡")).Style(s.FontSize(settingsRowLabel), s.Background(func() s.Color { return marginColor(c.Theme()) }))
 			onPick(strength, a.setHeatStrength)
 		})
 

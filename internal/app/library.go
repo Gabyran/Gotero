@@ -1076,7 +1076,7 @@ func (a *App) libToolbar() {
 	libSplitTool("map-pin", "在线定位").PopoverMenuButton(a.locateMenu)
 	a.viewGroupButton()
 	libTool("tag", "给选中的条目打标签", style.Palette.TextMuted).OnClick(a.quickTagOpen)
-	a.vocabToolbarButton(c.Theme())
+	a.vocabToolbarButton(themeSnap(c))
 	sep()
 	ui.Show(func() bool {
 		cur := sg.cur.Get()

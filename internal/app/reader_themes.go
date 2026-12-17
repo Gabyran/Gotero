@@ -252,8 +252,11 @@ var themeSwatchLook = style.Of(
 
 func (r *nativeReader) themePanel() {
 	sg := r.sig()
+	c := ui.Current()
 	ui.Column().Style(style.Width(260), style.Gap(8)).Children(func() {
-		r.paperRow(ui.Current().Theme().Dark)
+		ui.DynamicOn(func() bool { return c.Theme().Dark }, func(dark bool) {
+			r.paperRow(dark)
+		})
 		ui.Divider()
 		ui.Text(tr("更多主题")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Width(260), style.Wrap(true), style.Gap(6)).Children(func() {

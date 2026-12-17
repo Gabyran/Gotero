@@ -139,6 +139,15 @@ func (a *App) settingsReaderAnnotRows() {
 		tr("关掉就一直保持选中，可以连着加"),
 		a.autoDisableNoteTool() && a.autoDisableTextTool() && a.autoDisableImageTool(),
 		a.setAutoDisableTools)
+
+	if a.translateOn() {
+		a.settingsRowSep()
+		a.settingsPrefSwitch(
+			tr("选中文字后自动翻译"),
+			tr("划选文字松开后自动弹出译文卡片"),
+			a.trAuto(),
+			func(on bool) { a.setBoolPref(prefTrAuto, on) })
+	}
 }
 
 func (a *App) settingsReaderHandlerRows() {

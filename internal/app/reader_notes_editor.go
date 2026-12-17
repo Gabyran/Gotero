@@ -68,7 +68,7 @@ func (r *nativeReader) noteEditor(key, html string) {
 		return
 	}
 	if len(hubScopeOptions) > 0 {
-		noteBody(c.Theme(), ned)
+		noteBody(themeSnap(c), ned)
 		return
 	}
 

@@ -76,6 +76,7 @@ func (s *Store) SetPref(key, value string) error {
 		s.prefVals[key] = value
 	}
 	s.prefMu.Unlock()
+	s.notifyChanges()
 	return nil
 }
 

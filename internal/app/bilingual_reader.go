@@ -1319,7 +1319,7 @@ func (d *biDoc) rowSig(i int) string {
 	if d.mode != biModeDual || d.job == nil {
 		return b.String()
 	}
-	add(d.a.biStyle(), d.a.biInk().key, strconv.Itoa(int(d.a.biFontSize())), strconv.Itoa(d.a.biLineMode()), strconv.FormatBool(d.a.biSerif()), d.host)
+	add(d.a.biStyle(), d.a.biInk().key, strconv.Itoa(int(d.effectiveFontSize())), strconv.Itoa(d.a.biLineMode()), strconv.FormatBool(d.a.biSerif()), d.host)
 	for _, n := range d.anchors[i] {
 		key := d.units[n].unit.Key
 		e, st, err := d.job.Get(key)
@@ -1439,8 +1439,18 @@ func biApplyStyle(el ui.Element, style string, ink s.Color, heading, title bool)
 	return el
 }
 
+func (d *biDoc) effectiveFontSize() float32 {
+	if strings.TrimSpace(d.a.biPref(prefBiFontSize, "")) != "" {
+		return d.a.biFontSize()
+	}
+	if d.flow != nil && d.flow.fontSize > 0 {
+		return clampF(d.flow.fontSize-1, biFontSizeMin, biFontSizeMax)
+	}
+	return d.a.biFontSize()
+}
+
 func (d *biDoc) textStyle(el ui.Element, heading bool) ui.Element {
-	size := d.a.biFontSize()
+	size := d.effectiveFontSize()
 	if heading {
 		size += 2
 		el.Style(s.FontWeight(600))
@@ -1600,7 +1610,7 @@ func (d *biDoc) tableCard(text string) {
 	for _, r := range rows {
 		cols = max(cols, len(r))
 	}
-	size := max(d.a.biFontSize()-1.5, 10)
+	size := max(d.effectiveFontSize()-1.5, 10)
 	ink := d.inkColor()
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		for ri, row := range rows {
@@ -1637,7 +1647,7 @@ func (d *biDoc) tocCard(bu biUnit, text string) {
 		}
 	}
 	d.cardHeader(tr("目录整页合成一张"), note)
-	size := max(d.a.biFontSize()-1, 10)
+	size := max(d.effectiveFontSize()-1, 10)
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 		for _, row := range pdfreflow.ParseRows(text) {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {

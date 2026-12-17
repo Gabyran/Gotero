@@ -563,7 +563,7 @@ func (a *App) tryNotesHub() {
 
 func (a *App) xpiPluginPage(p xpi.PluginInfo) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeSnap(c)
 	key := xpiPluginKey(p.ID)
 	status, off, danger := xpiPluginStatus(p.State)
 	summary := p.Description

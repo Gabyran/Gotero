@@ -175,7 +175,7 @@ func (a *App) detailPane() {
 	})
 
 	ui.DynamicOn(modeFn, func(mk detailModeKey) {
-		t := c.Theme()
+		t := themeSnap(c)
 		if a.mergePane() {
 			return
 		}
@@ -481,7 +481,7 @@ func (a *App) section(i int, title string, count int, body func(), add ...func(*
 
 func (a *App) sectionWithCount(i int, title string, countFn func() int, body func(), add ...func(*ui.Theme, *bool)) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeSnap(c)
 	openSig := a.paneOpenSig(i)
 	ui.Watch(openSig.Get, func(on, _ bool) {
 		a.wp2bSetPaneOpen(i, on)

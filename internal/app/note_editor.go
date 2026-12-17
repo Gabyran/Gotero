@@ -333,7 +333,7 @@ func (a *App) notePane() {
 			return a.noteEditorFontSize()
 		}, func(sz float32) {
 			e.fontSize = sz
-			noteBody(c.Theme(), e)
+			noteBody(themeSnap(c), e)
 		})
 	})
 }
@@ -518,10 +518,14 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
 				})
-				ui.DynamicOn(func() bool {
-					return es.readOnly.Get() || e.viewOnly
-				}, func(ro bool) {
-					dark := c.Theme().Dark
+				type noteEdKey struct {
+					ro   bool
+					dark bool
+				}
+				ui.DynamicOn(func() noteEdKey {
+					return noteEdKey{ro: es.readOnly.Get() || e.viewOnly, dark: c.Theme().Dark}
+				}, func(k noteEdKey) {
+					ro, dark := k.ro, k.dark
 					ed := richtext.EditorBase(e.doc, richtext.EditorOptions{
 						Label:         tr("笔记"),
 						FontSize:      size,

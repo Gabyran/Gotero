@@ -1,5 +1,7 @@
 package store
 
+import "github.com/egoist/mygo/plugins/sqlite"
+
 type ItemStamp struct {
 	Modified string
 	Version  int64
@@ -8,14 +10,10 @@ type ItemStamp struct {
 }
 
 func (s *Store) ChangeCounter() (int64, error) {
-	r, err := s.Query(`SELECT total_changes() AS n`)
-	if err != nil {
-		return 0, err
+	if s == nil || s.db == nil || s.closed.Load() {
+		return 0, sqlite.ErrClosed
 	}
-	if r.Next() {
-		return r.Int("n"), nil
-	}
-	return 0, nil
+	return s.gen.Load(), nil
 }
 
 func (s *Store) ItemStamps() (map[int64]ItemStamp, error) {

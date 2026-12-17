@@ -710,7 +710,11 @@ func DetectPageColumns(quads []pdfapi.Quad) []pdfapi.Rect {
 		return nil
 	}
 	groups, didSplit := segmentColumns(lines, 0)
-	if !didSplit || len(groups) < 2 {
+	return detectPageColumnsFrom(lines, groups, didSplit)
+}
+
+func detectPageColumnsFrom(lines []fragLine, groups []regionGroup, didSplit bool) []pdfapi.Rect {
+	if len(lines) < 4 || !didSplit || len(groups) < 2 {
 		return nil
 	}
 	hs := make([]float32, 0, len(lines))

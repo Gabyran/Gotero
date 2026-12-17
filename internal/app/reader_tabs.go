@@ -571,7 +571,7 @@ func (a *App) tabButton(tab *readerTab) {
 				e, ok := a.tabProgress(tab.att)
 				return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
 			}, func(tabProgressKey) {
-				a.tabProgressLine(c.Theme(), tab.att)
+				a.tabProgressLine(themeSnap(c), tab.att)
 			})
 		}
 	})
@@ -786,7 +786,7 @@ func (a *App) loadTab(tab *readerTab) error {
 		}
 		if !ts.limited {
 			ts.limited = true
-			ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 64)))
+			ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 96)))
 		}
 		return nil
 	}
@@ -803,14 +803,13 @@ func (a *App) loadTab(tab *readerTab) error {
 		r.onResult = func() {
 			a.onUI(func() {
 				r.wp3bBump()
-				a.bumpTabs()
 			})
 		}
 	}
 	tab.r = r
 	if !ts.limited {
 		ts.limited = true
-		ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 64)))
+		ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 96)))
 	}
 	a.biRestore(tab)
 	return nil
@@ -858,7 +857,6 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 				if r != nil {
 					r.wp3bBump()
 				}
-				a.bumpTabs()
 			})
 		},
 	}

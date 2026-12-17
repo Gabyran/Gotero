@@ -6,13 +6,14 @@ import (
 )
 
 func (a *App) attachmentSectionAdd(t *ui.Theme, open *bool) {
+	c := ui.Current()
 	ui.Show(a.canEditReactive, func() {
 		a.tinyButton(t, "attsec+", "plus", "为条目添加附件", "添加", true).PopoverMenuButton(func(m *ui.Menu) {
 			d := a.sig().detail.Peek()
 			if d == nil {
 				return
 			}
-			a.expandPaneSection(secAttachments, open)
+			c.Post(func() { a.expandPaneSection(secAttachments, open) })
 			a.attachMenuItems(m, d.ID, true)
 		})
 	})
@@ -32,13 +33,14 @@ func (a *App) noteSectionAdd(t *ui.Theme, open *bool) {
 }
 
 func (a *App) libCollSectionAdd(t *ui.Theme, open *bool) {
+	c := ui.Current()
 	ui.Show(a.canEditReactive, func() {
 		a.tinyButton(t, "libcollsec+", "plus", "将条目添加到分类", "添加", true).PopoverMenuButton(func(m *ui.Menu) {
 			d := a.sig().detail.Peek()
 			if d == nil {
 				return
 			}
-			a.expandPaneSection(secLibColl, open)
+			c.Post(func() { a.expandPaneSection(secLibColl, open) })
 			a.addToCollMenu(m, a.wp2bTopIDs([]int64{d.ID}))
 		})
 	})

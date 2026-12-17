@@ -91,7 +91,7 @@ func xinfoDetail(t *testing.T, a *App, idx int) *store.Detail {
 
 func xinfoView(a *App) func() {
 	return func() {
-		a.pluginInfoRows(ui.Current().Theme())
+		a.pluginInfoRows(themeSnap(ui.Current()))
 	}
 }
 

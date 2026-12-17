@@ -144,8 +144,10 @@ func (r *nativeReader) selectionPopup() {
 	c := ui.Current()
 	r.trAutoTick()
 	sg := r.wp3bSigs()
+	scrollRev := r.sig().scrollRev
 	ui.Show(func() bool {
 		sg.rev.Get()
+		scrollRev.Get()
 		_, ok := r.popupRect()
 		return ok
 	}, func() {
@@ -153,6 +155,7 @@ func (r *nativeReader) selectionPopup() {
 			s.Position(s.Absolute),
 			s.Dynamic(func() s.Attr {
 				sg.rev.Get()
+				scrollRev.Get()
 				rect, ok := r.popupRect()
 				if !ok {
 					return s.Attr{}
@@ -288,6 +291,22 @@ func (r *nativeReader) selectionPopup() {
 						addNote.OnClick(func() {
 							r.addSelectionToNote()
 						})
+						if r.trEnabled() && (r.canSetTrAuto() || r.opts.App != nil) {
+							m.Separator()
+							if r.canSetTrAuto() {
+								m.Item(tr("选中文字后自动翻译")).Checked(r.trAutoPref()).OnClick(func() {
+									next := !r.trAutoPref()
+									r.setTrAutoPref(next)
+									if next {
+										r.translateSelection()
+									}
+									r.wp3bBump()
+								})
+							}
+							if r.opts.App != nil {
+								m.Item(tr("翻译设置…")).OnClick(r.opts.App.openTranslateSettings)
+							}
+						}
 					})
 				})
 				ui.Divider()
@@ -633,6 +652,7 @@ func (r *nativeReader) annotPopup() {
 			s.Position(s.Absolute),
 			s.Dynamic(func() s.Attr {
 				sg.rev.Get()
+				r.sig().scrollRev.Get()
 				rect, above, ok := r.annotPopupPlace()
 				if !ok {
 					return s.Attr{}

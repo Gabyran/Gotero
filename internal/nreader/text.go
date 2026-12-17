@@ -18,12 +18,21 @@ type Char struct {
 	Rect   pdfapi.Rect
 }
 
+type textLineSpan struct {
+	start int
+	end   int
+	rect  pdfapi.Rect
+}
+
 type PageText struct {
 	Page       int
 	Text       string
 	Chars      []Char
 	Lines      int
+	Columns    []pdfapi.Rect
+	BodyFontPt float32
 	regions    []textRegion
+	lines      []textLineSpan
 	lineHyphen map[int]bool
 }
 
@@ -233,10 +242,62 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 	horiz, vert := extractFrags(quads)
 	flines := groupFragLines(horiz)
 	groups, didSplit := segmentColumns(flines, 0)
+	var out *PageText
 	if !didSplit {
-		return buildPageTextLinear(page, quads)
+		out = buildPageTextLinear(page, quads)
+	} else {
+		out = buildPageTextColumns(page, groups, vert)
 	}
-	return buildPageTextColumns(page, groups, vert)
+	out.Columns = detectPageColumnsFrom(flines, groups, didSplit)
+	out.BodyFontPt = computeBodyFontPt(out.Chars)
+	out.buildLineSpans()
+	return out
+}
+
+func computeBodyFontPt(chars []Char) float32 {
+	if len(chars) == 0 {
+		return 0
+	}
+	step := max(1, len(chars)/256)
+	heights := make([]float32, 0, min(len(chars), 256))
+	for i := 0; i < len(chars); i += step {
+		ch := chars[i]
+		if ch.R <= 32 {
+			continue
+		}
+		if h := ch.Rect.H(); h > 2 {
+			heights = append(heights, h)
+		}
+	}
+	if len(heights) == 0 {
+		return 0
+	}
+	sort.Slice(heights, func(i, j int) bool { return heights[i] < heights[j] })
+	return heights[len(heights)/2]
+}
+
+func (p *PageText) buildLineSpans() {
+	if len(p.Chars) == 0 {
+		p.lines = nil
+		return
+	}
+	lines := make([]textLineSpan, 0, max(1, p.Lines))
+	start := 0
+	line := p.Chars[0].Line
+	rect := p.Chars[0].Rect
+	for i := 1; i < len(p.Chars); i++ {
+		ch := p.Chars[i]
+		if ch.Line == line {
+			rect = rect.Union(ch.Rect)
+			continue
+		}
+		lines = append(lines, textLineSpan{start: start, end: i, rect: rect})
+		start = i
+		line = ch.Line
+		rect = ch.Rect
+	}
+	lines = append(lines, textLineSpan{start: start, end: len(p.Chars), rect: rect})
+	p.lines = lines
 }
 
 func buildPageTextLinear(page int, quads []pdfapi.Quad) *PageText {
@@ -712,11 +773,11 @@ func (p *PageText) ContainsPoint(x, y, pad float32) bool {
 	if pad < 0 {
 		pad = 0
 	}
-	for _, reg := range p.regions {
-		if x < reg.rect.X0-pad || x > reg.rect.X1+pad || y < reg.rect.Y0-pad || y > reg.rect.Y1+pad {
+	for _, ln := range p.lines {
+		if x < ln.rect.X0-pad || x > ln.rect.X1+pad || y < ln.rect.Y0-pad || y > ln.rect.Y1+pad {
 			continue
 		}
-		for i := reg.start; i < reg.end; i++ {
+		for i := ln.start; i < ln.end; i++ {
 			r := p.Chars[i].Rect
 			if x >= r.X0-pad && x <= r.X1+pad && y >= r.Y0-pad && y <= r.Y1+pad {
 				return true
@@ -735,6 +796,17 @@ func (t *TextLayer) HasTextAt(ctx context.Context, page int, x, y, pad float32) 
 		return false
 	}
 	return p.ContainsPoint(x, y, pad)
+}
+
+func (t *TextLayer) Columns(ctx context.Context, page int) []pdfapi.Rect {
+	if t == nil {
+		return nil
+	}
+	p, err := t.Page(ctx, page)
+	if err != nil {
+		return nil
+	}
+	return p.Columns
 }
 
 func (t *TextLayer) Hit(ctx context.Context, page int, x, y float32) (Locator, error) {

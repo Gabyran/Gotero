@@ -127,6 +127,8 @@ type nativeReader struct {
 	dragDownY float32
 	dragMoved bool
 	from      nreader.Locator
+	dragTo    nreader.Locator
+	hasDragTo bool
 	pen       string
 	active    string
 
@@ -295,7 +297,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 		budget.BitmapsMB = 48
 	}
 	if budget.MemLimitMB <= 0 {
-		budget.MemLimitMB = 64
+		budget.MemLimitMB = 96
 	}
 	workers := readerRenderWorkers()
 	first := newReaderPane()
@@ -411,11 +413,8 @@ func (r *nativeReader) close() {
 	}
 }
 
-func (r *nativeReader) tilesNotify(wake func()) func() {
+func (r *nativeReader) tilesNotify(_ func()) func() {
 	return func() {
-		if wake != nil {
-			wake()
-		}
 		r.tilesReady()
 	}
 }
@@ -541,10 +540,19 @@ func (r *nativeReader) canvas(pane *readerPane) {
 		idx = 1
 		label = "阅读区（副）"
 	}
+	ui.Box().Style(
+		style.Grow(1), style.Width(style.Fill), style.Height(style.Fill),
+		style.Dynamic(func() style.Attr { return style.Cursor(sg.cursor.Get()) }),
+	).Children(func() {
+		r.canvasInner(pane, idx, label)
+	})
+}
+
+func (r *nativeReader) canvasInner(pane *readerPane, idx int, label string) {
+	sg := r.sig()
 	box := ui.Box().Style(
 		style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip),
 		style.Background(style.Palette.Background),
-		style.Dynamic(func() style.Attr { return style.Cursor(sg.cursor.Get()) }),
 	).Focusable().FocusRing(false).Label(label)
 	r.canvasEls[idx] = box
 	ui.OnCleanup(func() {
@@ -588,8 +596,8 @@ func (r *nativeReader) canvas(pane *readerPane) {
 				r.ptrMods = 0
 				r.changed()
 			case ui.PointerMove:
-				r.pointerMove(ev.X, ev.Y)
-				r.moved()
+				dirty := r.pointerMove(ev.X, ev.Y)
+				r.afterPointerMove(dirty)
 			case ui.PointerRelease:
 				r.pointerUp(ev.X, ev.Y)
 				r.changed()
@@ -602,30 +610,46 @@ func (r *nativeReader) canvas(pane *readerPane) {
 	})
 	box.OnPointerMove(func(x, y float32) {
 		r.onPane(pane, func() {
-			r.pointerMove(x, y)
-			r.moved()
+			dirty := r.pointerMove(x, y)
+			r.afterPointerMove(dirty)
 		})
 	})
 	box.OnHover(func(in bool) {
 		if in {
 			return
 		}
-		if pane.barDrag == barAxisNone {
+		visualDirty := false
+		if pane.barDrag == barAxisNone && pane.barHover != barAxisNone {
 			pane.barHover = barAxisNone
+			visualDirty = true
 		}
 		if r.paneActive(pane) && !r.erase.active && !r.dragInk {
+			if r.eraser.on || (r.hasToolOverlayCursor() && r.toolCur.on) || r.colFocus.hoverOn {
+				visualDirty = true
+			}
 			r.ptrSet = false
 			r.clearHoverCursors()
 			r.clearColFocusHover()
 			r.hideHoverPreview()
 		}
-		r.onPane(pane, r.moved)
+		r.onPane(pane, func() {
+			r.lastCursor = r.canvasCursor()
+			r.afterPointerMove(visualDirty)
+		})
 	})
 	box.OnScroll(func(ev ui.ScrollEvent) bool {
 		took := false
 		r.onPane(pane, func() {
+			prevPage := r.currentPage()
+			prevScroll, prevScrollX, prevZoom := r.scroll, r.scrollX, r.zoom
 			took = r.wheel(ev)
-			r.moved()
+			if r.scroll != prevScroll || r.scrollX != prevScrollX || r.zoom != prevZoom {
+				if r.zoom != prevZoom {
+					r.movedScroll(-1)
+				} else {
+					r.movedScroll(prevPage)
+				}
+			}
 		})
 		return took
 	})
@@ -749,8 +773,11 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 	r.viewport(rect.W, rect.H)
 	vis := r.visiblePages(rect.H)
 	r.want = r.want[:0]
-	for _, i := range vis {
-		for _, t := range r.pageTiles(i) {
+	visTiles := make([][]nreader.Request, len(vis))
+	for vi, i := range vis {
+		tiles := r.pageTiles(i)
+		visTiles[vi] = tiles
+		for _, t := range tiles {
 			if e := r.bmps[t.Key()]; e == nil || e.stale {
 				r.want = append(r.want, t)
 			}
@@ -761,13 +788,13 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 	if r.layout == nil {
 		return
 	}
-	for _, i := range vis {
+	for vi, i := range vis {
 		box := r.layout.Pages[i]
 		dst := ui.Rect{X: rect.X + box.X - r.scrollX, Y: rect.Y + box.Y - r.scroll, W: box.W, H: box.H}
 		if dst.Y > rect.Y+rect.H || dst.Y+dst.H < rect.Y {
 			continue
 		}
-		tiles := r.pageTiles(i)
+		tiles := visTiles[vi]
 		p.Fill(dst, pageBG(r), 1)
 		if r.missing(tiles) {
 			stand := r.stand(i, tiles[0].Scale)
@@ -1179,37 +1206,39 @@ func (r *nativeReader) evict() {
 	}
 }
 
-func (r *nativeReader) pump() {
+func (r *nativeReader) pump() (pageChanged, thumbChanged bool) {
 	for {
 		select {
 		case res, ok := <-r.sched.Results():
 			if !ok {
-				return
+				return pageChanged, thumbChanged
 			}
-			r.apply(res)
+			p, th := r.apply(res)
+			pageChanged = pageChanged || p
+			thumbChanged = thumbChanged || th
 		default:
-			return
+			return pageChanged, thumbChanged
 		}
 	}
 }
 
-func (r *nativeReader) apply(res nreader.Result) {
+func (r *nativeReader) apply(res nreader.Result) (pageChanged, thumbChanged bool) {
 	if res.Err != nil {
 		if errors.Is(res.Err, context.Canceled) {
-			return
+			return false, false
 		}
 		r.status = "渲染失败：" + res.Err.Error()
-		return
+		return false, false
 	}
 	if res.Img == nil {
-		return
+		return false, false
 	}
 	key := res.Req.Key()
 	img := res.Img
 	if res.Cached {
 		img = r.cache.Take(key)
 		if img == nil {
-			return
+			return false, false
 		}
 	}
 	if len(r.annots) > 0 {
@@ -1240,9 +1269,10 @@ func (r *nativeReader) apply(res nreader.Result) {
 		r.bitmapBytes += tileBytes(key)
 	}
 	r.clearPendingMarkupForPage(res.Req.Page)
-	if r.onResult != nil {
-		r.onResult()
+	if r.isThumbKey(key) {
+		return false, true
 	}
+	return true, false
 }
 
 func (r *nativeReader) pageRequest(page int) nreader.Request {
@@ -1580,6 +1610,8 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 		r.dragMoved = false
 		r.selView = r.activeIndex()
 		r.from = loc
+		r.dragTo = loc
+		r.hasDragTo = true
 		r.sel = nreader.Selection{}
 		r.clearAnnotSelection()
 		if r.tl != nil {
@@ -1670,11 +1702,17 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		r.dragMoved = true
 	}
 	if loc, ok := r.hitTest(x, y); ok && r.tl != nil {
+		if r.hasDragTo && loc == r.dragTo {
+			return false
+		}
+		r.dragTo = loc
+		r.hasDragTo = true
 		if sel, err := r.tl.Select(context.Background(), r.from, loc); err == nil {
 			r.sel = sel
 		}
+		return true
 	}
-	return true
+	return false
 }
 
 func (r *nativeReader) pointerUp(x, y float32) bool {
@@ -1756,6 +1794,7 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 	}
 	if r.drag {
 		r.drag = false
+		r.hasDragTo = false
 		moved := r.dragMoved || math.Hypot(float64(x-r.dragDownX), float64(y-r.dragDownY)) > gestureSlopPx
 		r.dragMoved = false
 		if !moved {

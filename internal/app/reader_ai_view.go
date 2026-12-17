@@ -266,14 +266,17 @@ func (r *nativeReader) aiStepReveal(c *ui.Context) bool {
 		k.bump()
 		return false
 	}
+	prevShown := rv.shown
 	_, more := rv.stepAt(c.Now(), c.Preferences().ReduceMotion, src)
-	k.bumpStream()
+	if rv.shown != prevShown {
+		k.bumpStream()
+	}
 	if !more && k.run == nil && rv.msg != 0 {
 		k.rev = nil
 		k.bump()
 		return false
 	}
-	return more || k.run != nil
+	return more
 }
 
 func (r *nativeReader) aiThread(c *ui.Context) {
@@ -284,7 +287,10 @@ func (r *nativeReader) aiThread(c *ui.Context) {
 	ui.Watch(func() int {
 		return k.revSig.Get() + k.streamSig.Get()
 	}, func(_, _ int) {
-		if k.rev != nil || k.run != nil {
+		if k.rev == nil {
+			return
+		}
+		if k.run == nil || k.rev.shown < k.run.partial.Len() {
 			loop.Start()
 		}
 	})

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -30,6 +31,78 @@ func (r *nativeReader) trAutoPref() bool {
 	return prefBool(r.opts.Pref(prefTrAuto, ""), false)
 }
 
+func (r *nativeReader) canSetTrAuto() bool {
+	return (r.opts.App != nil && r.opts.App.st != nil) || r.opts.PrefSet != nil
+}
+
+func (r *nativeReader) setTrAutoPref(on bool) {
+	if r.opts.App != nil && r.opts.App.st != nil {
+		r.opts.App.setBoolPref(prefTrAuto, on)
+	} else if r.opts.PrefSet != nil {
+		_ = r.opts.PrefSet(prefTrAuto, strconv.FormatBool(on))
+	}
+	r.tr.bump()
+	r.changed()
+}
+
+func (r *nativeReader) trFontScalePref() float32 {
+	if r.opts.Pref == nil {
+		return 1.0
+	}
+	return trFontScaleFactor(r.opts.Pref(prefTrFontScale, ""))
+}
+
+func (r *nativeReader) pageBodyFontPt(page int) float32 {
+	if r.tl == nil || page < 0 || page >= r.pages {
+		return 11.5
+	}
+	pt, err := r.tl.Page(context.Background(), page)
+	if err != nil || pt.BodyFontPt <= 0 {
+		return 11.5
+	}
+	return clampF(pt.BodyFontPt, 9.5, 16.0)
+}
+
+func (r *nativeReader) trCardFontSize() float32 {
+	pane := r.selectionPane()
+	docSize := trFontDef
+	if pane != nil && pane.layout != nil && pane.layout.Zoom > 0 {
+		page := r.currentPage()
+		for pg, rects := range r.sel.Rects {
+			if len(rects) > 0 {
+				page = pg
+				break
+			}
+		}
+		docSize = r.pageBodyFontPt(page) * pane.layout.Zoom * 1.08
+	}
+	return trScaleFontSize(docSize, r.trFontScalePref())
+}
+
+func (r *nativeReader) trCardWidth() float32 {
+	pane := r.selectionPane()
+	var availW float32
+	if pane != nil {
+		availW = pane.viewW
+	}
+	return trCardWidthFor(r.trCardFontSize(), availW)
+}
+
+func (r *nativeReader) trCardLayoutNow() trCardLayout {
+	pane := r.selectionPane()
+	var availW, availH float32
+	if pane != nil {
+		availW, availH = pane.viewW, pane.viewH
+	}
+	fs := r.trCardFontSize()
+	return trCardLayout{
+		FontSize: fs,
+		Width:    trCardWidthFor(fs, availW),
+		MaxBodyH: trCardMaxBodyHeight(fs, availH),
+		AutoOn:   r.trAutoPref(),
+	}
+}
+
 func (r *nativeReader) translateSelection() {
 	text := strings.TrimSpace(r.sel.Text)
 	if text == "" {
@@ -45,8 +118,9 @@ func (r *nativeReader) trCardRect() (ui.Rect, bool) {
 	if !ok || pane == nil {
 		return ui.Rect{}, false
 	}
+	cw := r.trCardWidth()
 	ch := r.tr.height()
-	x := clampF(at.X+at.W/2-trCardW/2, 6, max(6, pane.viewW-trCardW-6))
+	x := clampF(at.X+at.W/2-cw/2, 6, max(6, pane.viewW-cw-6))
 	p, hasPop := r.popupRect()
 	belowY := at.Y + at.H + 8
 	aboveTop := at.Y
@@ -69,7 +143,7 @@ func (r *nativeReader) trCardRect() (ui.Rect, bool) {
 	} else if y+ch > pane.viewH-6 {
 		y = max(6, aboveTop-ch-6)
 	}
-	return ui.Rect{X: x, Y: y, W: trCardW}, true
+	return ui.Rect{X: x, Y: y, W: cw}, true
 }
 
 func (r *nativeReader) trCardAt() (ui.Point, bool) {
@@ -86,16 +160,33 @@ func (r *nativeReader) trCardAt() (ui.Point, bool) {
 
 func (r *nativeReader) translationCard() {
 	c := ui.Current()
+	sg := r.sig()
 	at := func() (ui.Point, bool) {
-		r.sig().rev.Get()
+		sg.rev.Get()
+		sg.scrollRev.Get()
+		sg.zoom.Get()
+		if r.opts.App != nil {
+			r.opts.App.sig().prefsRev.Get()
+		}
 		return r.trCardAt()
 	}
-	trCardMount(&r.tr, at, func(st trSnapshot) trCardOpts {
+	layout := func() trCardLayout {
+		sg.rev.Get()
+		sg.zoom.Get()
+		if r.opts.App != nil {
+			r.opts.App.sig().prefsRev.Get()
+		}
+		return r.trCardLayoutNow()
+	}
+	trCardMount(&r.tr, at, layout, func(st trSnapshot, lay trCardLayout) trCardOpts {
 		src := st.Src
 		app := r.opts.App
 		o := trCardOpts{
 			Target:   r.trTargetPref(),
 			CanAnnot: !r.opts.ReadOnly,
+			FontSize: lay.FontSize,
+			MaxBodyH: lay.MaxBodyH,
+			AutoOn:   lay.AutoOn,
 			Toggle:   r.tr.toggle,
 			Close:    r.tr.close,
 			Offset:   r.tr.offset,
@@ -113,6 +204,9 @@ func (r *nativeReader) translationCard() {
 				}
 			},
 		}
+		if r.canSetTrAuto() {
+			o.ToggleAuto = func() { r.setTrAutoPref(!r.trAutoPref()) }
+		}
 		if app != nil {
 			o.Terms = app.cardTerms(st.Src, st.Dst, st.Detected, o.Target)
 			o.Settings = app.openTranslateSettings
@@ -122,10 +216,15 @@ func (r *nativeReader) translationCard() {
 		}
 		return o
 	})
-	ui.Watch(func() string {
-		r.sig().rev.Get()
-		return r.sel.Text
-	}, func(string, string) { r.trAutoTick() })
+	type trSelWatch struct {
+		text string
+		drag bool
+		tool int
+	}
+	ui.Watch(func() trSelWatch {
+		sg.rev.Get()
+		return trSelWatch{text: r.sel.Text, drag: r.drag, tool: r.tool}
+	}, func(trSelWatch, trSelWatch) { r.trAutoTick() })
 }
 
 func (r *nativeReader) trTargetPref() string {
@@ -164,6 +263,10 @@ func (r *nativeReader) trAutoTick() {
 		return
 	}
 	c := r.tr.context()
+	if r.tool != toolSelect || r.drag {
+		r.tr.cancelAuto()
+		return
+	}
 	if strings.TrimSpace(r.sel.Text) == "" {
 		r.tr.forget()
 		if _, open := r.tr.snap(); open && c != nil {
@@ -174,13 +277,54 @@ func (r *nativeReader) trAutoTick() {
 	r.tr.auto(c, r.sel.Text, r.trAutoPref(), r.opts.Translate, r.opts.Wake)
 }
 
-func (r *flowReader) trEnabled() bool { return r.opts.Translate != nil }
+func (r *flowReader) trEnabled() bool {
+	return r.opts.Translate != nil && prefFuncFeatureOn(r.opts.Pref, prefTranslateOn, true)
+}
 
 func (r *flowReader) trAutoPref() bool {
 	if r.opts.Pref == nil {
 		return false
 	}
 	return prefBool(r.opts.Pref(prefTrAuto, ""), false)
+}
+
+func (r *flowReader) canSetTrAuto() bool {
+	return (r.opts.App != nil && r.opts.App.st != nil) || r.opts.PrefSet != nil
+}
+
+func (r *flowReader) setTrAutoPref(on bool) {
+	if r.opts.App != nil && r.opts.App.st != nil {
+		r.opts.App.setBoolPref(prefTrAuto, on)
+	} else if r.opts.PrefSet != nil {
+		_ = r.opts.PrefSet(prefTrAuto, strconv.FormatBool(on))
+	}
+	r.tr.bump()
+	bumpRev(r.sig().selRev)
+}
+
+func (r *flowReader) trFontScalePref() float32 {
+	if r.opts.Pref == nil {
+		return 1.0
+	}
+	return trFontScaleFactor(r.opts.Pref(prefTrFontScale, ""))
+}
+
+func (r *flowReader) trCardFontSize() float32 {
+	return trScaleFontSize(r.fontSize, r.trFontScalePref())
+}
+
+func (r *flowReader) trCardWidth() float32 {
+	return trCardWidthFor(r.trCardFontSize(), r.listRect.W)
+}
+
+func (r *flowReader) trCardLayoutNow() trCardLayout {
+	fs := r.trCardFontSize()
+	return trCardLayout{
+		FontSize: fs,
+		Width:    trCardWidthFor(fs, r.listRect.W),
+		MaxBodyH: trCardMaxBodyHeight(fs, r.listRect.H),
+		AutoOn:   r.trAutoPref(),
+	}
 }
 
 func (r *flowReader) trTargetPref() string {
@@ -205,6 +349,11 @@ func (r *flowReader) translateSelection() {
 
 func (r *flowReader) trAutoTick() {
 	if !r.trEnabled() || r.tool != 0 {
+		r.tr.cancelAuto()
+		return
+	}
+	if r.selDrag {
+		r.tr.cancelAuto()
 		return
 	}
 	text := r.selectionPlainText()
@@ -223,7 +372,7 @@ func (r *flowReader) trCardRect() (ui.Rect, bool) {
 	if !ok {
 		return ui.Rect{}, false
 	}
-	w := float32(trCardW)
+	w := r.trCardWidth()
 	ch := r.tr.height()
 	x := rect.X + rect.W/2 - w/2
 	if r.listRect.W > 0 {
@@ -264,15 +413,31 @@ func (r *flowReader) translationCard() {
 		sg.active.Get()
 		sg.layoutRev.Get()
 		sg.docRev.Get()
+		sg.fontSize.Get()
+		if r.opts.App != nil {
+			r.opts.App.sig().prefsRev.Get()
+		}
 		rect, ok := r.trCardRect()
 		return ui.Point{X: rect.X, Y: rect.Y}, ok
 	}
-	trCardMount(&r.tr, at, func(st trSnapshot) trCardOpts {
+	layout := func() trCardLayout {
+		sg.selRev.Get()
+		sg.layoutRev.Get()
+		sg.fontSize.Get()
+		if r.opts.App != nil {
+			r.opts.App.sig().prefsRev.Get()
+		}
+		return r.trCardLayoutNow()
+	}
+	trCardMount(&r.tr, at, layout, func(st trSnapshot, lay trCardLayout) trCardOpts {
 		src := st.Src
 		app := r.opts.App
 		o := trCardOpts{
 			Target:   r.trTargetPref(),
 			CanAnnot: r.canWrite(),
+			FontSize: lay.FontSize,
+			MaxBodyH: lay.MaxBodyH,
+			AutoOn:   lay.AutoOn,
 			Toggle:   r.tr.toggle,
 			Close:    r.tr.close,
 			Offset:   r.tr.offset,
@@ -290,6 +455,9 @@ func (r *flowReader) translationCard() {
 					r.tr.close()
 				}
 			},
+		}
+		if r.canSetTrAuto() {
+			o.ToggleAuto = func() { r.setTrAutoPref(!r.trAutoPref()) }
 		}
 		if app != nil {
 			o.Vocab = r.addToVocab

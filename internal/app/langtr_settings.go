@@ -309,6 +309,30 @@ func (a *App) settingsTranslate() {
 		a.settingsSwitchRow(tr("选中文字后自动翻译"), "", auto, func(on bool) {
 			a.setBoolPref(prefTrAuto, on)
 		})
+
+		a.settingsRowSep()
+		a.settingsRow(tr("译文字号"), tr("默认按打开文献的缩放比例自动适配"), func() {
+			c := ui.Current()
+			curScale := strings.TrimSpace(strings.ToLower(a.st.Pref(prefTrFontScale, "auto")))
+			idx := 1
+			for i, k := range trFontScaleKeys {
+				if k == curScale {
+					idx = i
+				}
+			}
+			labels := make([]string, len(trFontScaleLabels))
+			for i, l := range trFontScaleLabels {
+				labels[i] = tr(l)
+			}
+			sel := ui.NewSignal(idx)
+			ui.Segmented(sel, labels...).Label(tr("译文字号")).OnChange(func() {
+				i := sel.Peek()
+				if i >= 0 && i < len(trFontScaleKeys) {
+					_ = a.st.SetPref(prefTrFontScale, trFontScaleKeys[i])
+					a.prefsChanged()
+				}
+			}).Style(s.FontSize(settingsRowLabel), s.Background(func() s.Color { return marginColor(c.Theme()) }))
+		})
 	})
 	a.aiImportDialog()
 }

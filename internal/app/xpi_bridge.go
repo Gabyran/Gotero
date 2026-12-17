@@ -73,6 +73,7 @@ type xpiBridgeState struct {
 	painted bool
 
 	stopCh   chan struct{}
+	wakeCh   chan struct{}
 	wg       sync.WaitGroup
 	selSig   string
 	selTimer *time.Timer
@@ -191,13 +192,15 @@ func (a *App) startXPIBridge() {
 	}
 	hook := &xpiBridgeUI{a: a}
 	stop := make(chan struct{})
+	wake := make(chan struct{}, 1)
 	b.ui = hook
 	b.stopCh = stop
+	b.wakeCh = wake
 	b.stopped = false
 	b.mu.Unlock()
 	a.xpi.SetUI(hook)
 	b.wg.Add(1)
-	go a.xpiWatchChanges(stop)
+	go a.xpiWatchChanges(stop, wake)
 }
 
 func (a *App) stopXPIBridge() {
@@ -238,6 +241,35 @@ func (a *App) pluginsChanged() {
 	a.refreshPluginColumns()
 	a.refreshPluginSections()
 	a.invalidatePluginInfo(nil)
+	a.xpiWakeWatcher()
+}
+
+func (a *App) xpiWakeWatcher() {
+	if a == nil {
+		return
+	}
+	b := &a.xpiBridge
+	b.mu.Lock()
+	wake := b.wakeCh
+	b.mu.Unlock()
+	if wake != nil {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (a *App) xpiHasRunningPlugins() bool {
+	if a == nil || a.xpi == nil {
+		return false
+	}
+	for _, p := range a.xpi.Plugins() {
+		if p.State == xpiStateRunning || p.State == xpiStateStarting {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) xpiFrame() {
@@ -470,17 +502,57 @@ func xpiBridgeContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), xpiBridgeTimeout)
 }
 
-func (a *App) xpiWatchChanges(stop <-chan struct{}) {
+func (a *App) xpiWatchChanges(stop <-chan struct{}, wake <-chan struct{}) {
 	b := &a.xpiBridge
 	defer b.wg.Done()
+	var changes <-chan struct{}
+	if a != nil && a.st != nil {
+		var unsub func()
+		changes, unsub = a.st.SubscribeChanges()
+		defer unsub()
+	}
 	a.xpiPollChanges()
-	ticker := time.NewTicker(xpiWatchInterval)
-	defer ticker.Stop()
+	var timer *time.Timer
+	var timerC <-chan time.Time
+	stopTimer := func() {
+		if timer != nil {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timerC = nil
+		}
+	}
+	defer stopTimer()
+	arm := func() {
+		if timer == nil {
+			timer = time.NewTimer(xpiBridgeDelay)
+		} else {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(xpiBridgeDelay)
+		}
+		timerC = timer.C
+	}
 	for {
 		select {
 		case <-stop:
 			return
-		case <-ticker.C:
+		case <-wake:
+			stopTimer()
+			a.xpiPollChanges()
+		case <-changes:
+			if a.xpiHasRunningPlugins() {
+				arm()
+			}
+		case <-timerC:
+			timerC = nil
 			a.xpiPollChanges()
 		}
 	}
@@ -488,6 +560,15 @@ func (a *App) xpiWatchChanges(stop <-chan struct{}) {
 
 func (a *App) xpiPollChanges() {
 	if a == nil || a.st == nil {
+		return
+	}
+	if !a.xpiHasRunningPlugins() {
+		b := &a.xpiBridge
+		b.mu.Lock()
+		b.hasBase = false
+		b.items = nil
+		b.colls = nil
+		b.mu.Unlock()
 		return
 	}
 	n, err := a.st.ChangeCounter()

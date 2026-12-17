@@ -297,10 +297,9 @@ func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
 		}
 		n := len(a.tabGroupMembers(g.ID))
 		color := a.tabGroupColor(g)
-		t := c.Theme()
 		ui.Row().Style(s.Height(26), s.Padding(0, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(color), s.NoShrink(true))
-			ui.Text(g.Name).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(color.Mix(t.Text, 0.55)))
+			ui.Text(g.Name).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(func() s.Color { return color.Mix(c.Theme().Text, 0.55) }))
 			ui.Text(trf("%d 个", n)).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 			ui.Spacer()
 			label := tr("收起组")

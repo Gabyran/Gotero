@@ -134,7 +134,7 @@ func TestWP1AttachmentTooltips(t *testing.T) {
 	tt := newV1Tester(t, func() {
 		c := ui.Current()
 		ui.Row().Children(func() {
-			a.attIcon(c.Theme(), "application/pdf", false)
+			a.attIcon(themeSnap(c), "application/pdf", false)
 		})
 	}, 200, 80)
 	tt.Frame()
@@ -198,7 +198,7 @@ func TestWP1JRankTooltips(t *testing.T) {
 		c := ui.Current()
 		ui.Column().Children(func() {
 			for _, r := range rows {
-				a.jrankCell(c.Theme(), r, jrankKindRank, s.Palette.TextMuted, false)
+				a.jrankCell(themeSnap(c), r, jrankKindRank, s.Palette.TextMuted, false)
 			}
 		})
 	}, 500, 240)
@@ -242,8 +242,8 @@ func TestWP1ProgressTitleTooltip(t *testing.T) {
 	tt := newV1Tester(t, func() {
 		c := ui.Current()
 		ui.Column().Children(func() {
-			a.titleText(c.Theme(), 1, "Only Progress", s.Palette.Text, false)
-			a.titleText(c.Theme(), 2, "Progress And Heat", s.Palette.Text, false)
+			a.titleText(themeSnap(c), 1, "Only Progress", s.Palette.Text, false)
+			a.titleText(themeSnap(c), 2, "Progress And Heat", s.Palette.Text, false)
 		})
 	}, 400, 120)
 	tt.Frame()
