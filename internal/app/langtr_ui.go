@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -12,14 +13,74 @@ import (
 )
 
 const (
-	trCardW      = 340
-	trAutoDelay  = 420 * time.Millisecond
-	prefTrAuto   = "langtr.autoSelect"
-	prefTrTo     = "langtr.to"
-	prefTrSvc    = "langtr.service"
-	trDefaultSvc = "edge"
-	trDefaultTo  = "zh-CN"
+	trCardW         = 340
+	trAutoDelay     = 420 * time.Millisecond
+	prefTrAuto      = "langtr.autoSelect"
+	prefTrTo        = "langtr.to"
+	prefTrSvc       = "langtr.service"
+	prefTrFontScale = "langtr.fontScale"
+	trDefaultSvc    = "edge"
+	trDefaultTo     = "zh-CN"
+	trFontMin       = float32(14)
+	trFontMax       = float32(26)
+	trFontDef       = float32(15)
 )
+
+var trFontScaleKeys = []string{"small", "auto", "large", "xlarge"}
+
+var trFontScaleLabels = []string{"偏小", "跟随文献", "偏大", "很大"}
+
+func trFontScaleFactor(pref string) float32 {
+	switch strings.TrimSpace(strings.ToLower(pref)) {
+	case "small":
+		return 0.88
+	case "large":
+		return 1.15
+	case "xlarge":
+		return 1.30
+	default:
+		return 1.0
+	}
+}
+
+func trScaleFontSize(docSize, scale float32) float32 {
+	if docSize <= 0 {
+		docSize = trFontDef
+	}
+	if scale <= 0 {
+		scale = 1.0
+	}
+	v := clampF(docSize*scale, trFontMin, trFontMax)
+	return float32(math.Round(float64(v*2))) / 2
+}
+
+func trCardWidthFor(fontSize, availW float32) float32 {
+	if fontSize <= 0 {
+		fontSize = trFontDef
+	}
+	w := clampF(float32(trCardW)*(fontSize/14.0), float32(trCardW), 560)
+	if availW > 0 {
+		limit := max(float32(280), availW-24)
+		if w > limit {
+			w = limit
+		}
+	}
+	return float32(math.Round(float64(w)))
+}
+
+func trCardMaxBodyHeight(fontSize, availH float32) float32 {
+	if fontSize <= 0 {
+		fontSize = trFontDef
+	}
+	h := clampF(200*(fontSize/14.0), 200, 280)
+	if availH > 0 {
+		limit := max(float32(160), availH*0.42)
+		if h > limit {
+			h = limit
+		}
+	}
+	return float32(math.Round(float64(h)))
+}
 
 type trResult struct {
 	Text     string
@@ -38,6 +99,13 @@ type trSnapshot struct {
 	Detected string
 	Service  string
 	ErrText  string
+}
+
+type trCardLayout struct {
+	FontSize float32
+	Width    float32
+	MaxBodyH float32
+	AutoOn   bool
 }
 
 type trCard struct {
@@ -189,6 +257,16 @@ func (k *trCard) toggle() {
 	k.bump()
 }
 
+func (k *trCard) cancelAuto() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.selSeen = ""
+	if k.stopAuto != nil {
+		k.stopAuto()
+		k.stopAuto = nil
+	}
+}
+
 func (k *trCard) forget() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -228,27 +306,35 @@ func (k *trCard) auto(c *ui.Context, text string, enabled bool, fn trFunc, wake 
 }
 
 type trCardOpts struct {
-	Target   string
-	CanAnnot bool
-	Copy     func(text string)
-	Annot    func()
-	Redo     func()
-	Next     func()
-	Close    func()
-	Toggle   func()
-	Settings func()
-	Offset   *ui.Signal[ui.Point]
-	Height   func(h float32)
-	Vocab    func()
-	Terms    []termCardMatch
+	Target     string
+	CanAnnot   bool
+	FontSize   float32
+	MaxBodyH   float32
+	AutoOn     bool
+	ToggleAuto func()
+	Copy       func(text string)
+	Annot      func()
+	Redo       func()
+	Next       func()
+	Close      func()
+	Toggle     func()
+	Settings   func()
+	Offset     *ui.Signal[ui.Point]
+	Height     func(h float32)
+	Vocab      func()
+	Terms      []termCardMatch
 }
 
-func trCardMount(k *trCard, at func() (ui.Point, bool), opts func(trSnapshot) trCardOpts) {
+func trCardMount(k *trCard, at func() (ui.Point, bool), layout func() trCardLayout, opts func(trSnapshot, trCardLayout) trCardOpts) {
 	k.bind(ui.Current())
 	pos := func() ui.Point {
 		k.rev.Get()
 		p, _ := at()
 		return p
+	}
+	type trMountKey struct {
+		snap trSnapshot
+		lay  trCardLayout
 	}
 	ui.Show(func() bool {
 		k.rev.Get()
@@ -257,12 +343,20 @@ func trCardMount(k *trCard, at func() (ui.Point, bool), opts func(trSnapshot) tr
 		return open && ok
 	}, func() {
 		ui.Overlay(func() {
-			ui.DynamicOn(func() trSnapshot {
+			ui.DynamicOn(func() trMountKey {
 				k.rev.Get()
 				st, _ := k.snap()
-				return st
-			}, func(st trSnapshot) {
-				trCardDraw(st, pos, trCardW, opts(st))
+				var lay trCardLayout
+				if layout != nil {
+					lay = layout()
+				}
+				return trMountKey{snap: st, lay: lay}
+			}, func(mk trMountKey) {
+				w := mk.lay.Width
+				if w <= 0 {
+					w = trCardW
+				}
+				trCardDraw(mk.snap, pos, w, opts(mk.snap, mk.lay))
 			})
 		})
 	})
@@ -272,6 +366,18 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 	c := ui.Current()
 	t := ui.Untrack(func() *ui.Theme { return c.Theme() })
 	muted := s.TextColor(s.Palette.TextMuted)
+	fontSize := o.FontSize
+	if fontSize <= 0 {
+		fontSize = trFontDef
+	}
+	maxBodyH := o.MaxBodyH
+	if maxBodyH <= 0 {
+		maxBodyH = trCardMaxBodyHeight(fontSize, 0)
+	}
+	metaSize := clampF(fontSize*0.76, 11.5, 14)
+	srcSize := clampF(fontSize-1.5, 12, 22)
+	termLabelSize := clampF(fontSize*0.72, 10.5, 13)
+	termChipSize := clampF(fontSize*0.76, 11, 14)
 	wrap := ui.Column().Style(
 		s.Position(s.Absolute),
 		s.Left(func() s.Length { return s.Px(at().X) }),
@@ -280,7 +386,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 	)
 	wrap.Children(func() {
 		card := ui.Column().Style(
-			s.Padding(10), s.Gap(6), s.Radius(10), s.Background(s.Palette.Surface),
+			s.Padding(10, 12), s.Gap(6), s.Radius(10), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 8, Blur: 22, Color: s.RGBA(0, 0, 0, 0.18)}),
 		).Label(tr("翻译卡片"))
@@ -303,21 +409,42 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 				if st.Service != "" {
 					head = tr(st.Service)
 				}
-				ui.Text(head).Style(s.FontSize(11), muted, s.MaxLines(1))
+				ui.Text(head).Style(s.FontSize(metaSize), muted, s.MaxLines(1))
 				if st.Detected != "" {
 					ui.Text(tr(langtr.LangName(st.Detected))+" → "+tr(langtr.LangName(o.Target))).
-						Style(s.FontSize(11), muted, s.MaxLines(1))
+						Style(s.FontSize(metaSize), muted, s.MaxLines(1))
 				}
 				ui.Spacer()
+				if o.ToggleAuto != nil {
+					autoFg := s.Palette.TextMuted
+					autoBg := hoverFade(s.Background(s.Palette.SurfaceHover))
+					var autoBorder s.Attr
+					if o.AutoOn {
+						autoFg = s.Palette.Accent
+						autoBg = s.Background(s.Palette.Accent.Alpha(0.14))
+						autoBorder = s.Of(s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.3)))
+					}
+					ui.ButtonBase().Key("tr-card-auto-toggle").
+						Label(tr("选中文字后自动翻译")).
+						Tooltip(tr("划选文字后自动弹出译文卡片")).
+						Style(s.Padding(2, 7), s.Radius(5), s.Align(s.Center), autoBg, autoBorder).
+						OnClick(o.ToggleAuto).
+						Children(func() {
+							ui.Text(tr("自动翻译")).Style(s.FontSize(11), s.TextColor(autoFg), s.SingleLine(true))
+						})
+				}
+				if o.Settings != nil {
+					flowFlatIcon("settings", tr("翻译设置")).OnClick(o.Settings)
+				}
 				if o.Close != nil {
 					flowFlatIcon("x", tr("收起译文")).OnClick(o.Close)
 				}
 			})
 			switch {
 			case st.Loading:
-				ui.Text(tr("正在翻译…")).Style(s.FontSize(12.5), muted)
+				ui.Text(tr("正在翻译…")).Style(s.FontSize(fontSize), muted)
 			case st.ErrText != "":
-				ui.Text(st.ErrText).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger), s.LineHeight(1.4))
+				ui.Text(st.ErrText).Style(s.FontSize(fontSize), s.TextColor(s.Palette.Danger), s.LineHeight(1.45))
 				if o.Redo != nil || o.Settings != nil {
 					ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 						if o.Redo != nil {
@@ -329,18 +456,18 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 					})
 				}
 			default:
-				ui.ScrollView().Style(s.MaxHeight(220)).Children(func() {
+				ui.ScrollView().Style(s.MaxHeight(maxBodyH)).Children(func() {
 					if len(o.Terms) == 0 {
-						ui.Text(st.Dst).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.5))
+						ui.Text(st.Dst).Selectable().Style(s.FontSize(fontSize), s.LineHeight(1.55))
 						return
 					}
-					ui.Spans(termHighlightSpans(st.Dst, o.Terms, t.Accent.Alpha(0.18), t.Text, 12.5)).
-						Selectable().Label(tr("译文")).Style(s.LineHeight(1.5))
+					ui.Spans(termHighlightSpans(st.Dst, o.Terms, t.Accent.Alpha(0.18), t.Text, fontSize)).
+						Selectable().Label(tr("译文")).Style(s.LineHeight(1.55))
 					ui.Row().Style(s.Wrap(true), s.Gap(4)).Children(func() {
 						for _, m := range o.Terms {
 							ui.RichText(func() {
-								ui.Text(tr("术语 ")).Style(s.FontSize(10), muted)
-								ui.Text(m.Src+" → "+m.Dst).Style(s.FontSize(10.5), s.Background(t.Accent.Alpha(0.16)), s.Radius(3))
+								ui.Text(tr("术语 ")).Style(s.FontSize(termLabelSize), muted)
+								ui.Text(m.Src+" → "+m.Dst).Style(s.FontSize(termChipSize), s.Background(t.Accent.Alpha(0.16)), s.Radius(3))
 							})
 						}
 					})
@@ -373,7 +500,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 				})
 			}
 			if st.Expanded {
-				ui.Text(st.Src).Style(s.FontSize(11.5), muted, s.LineHeight(1.45), s.MaxLines(10))
+				ui.Text(st.Src).Style(s.FontSize(srcSize), muted, s.LineHeight(1.45), s.MaxLines(10))
 			}
 		})
 	})

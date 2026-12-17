@@ -288,6 +288,17 @@ func (r *nativeReader) selectionPopup() {
 						addNote.OnClick(func() {
 							r.addSelectionToNote()
 						})
+						if r.trEnabled() && r.canSetTrAuto() {
+							m.Separator()
+							m.Item(tr("选中文字后自动翻译")).Checked(r.trAutoPref()).OnClick(func() {
+								next := !r.trAutoPref()
+								r.setTrAutoPref(next)
+								if next {
+									r.translateSelection()
+								}
+								r.wp3bBump()
+							})
+						}
 					})
 				})
 				ui.Divider()
