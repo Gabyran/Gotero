@@ -127,6 +127,8 @@ type nativeReader struct {
 	dragDownY float32
 	dragMoved bool
 	from      nreader.Locator
+	dragTo    nreader.Locator
+	hasDragTo bool
 	pen       string
 	active    string
 
@@ -771,8 +773,11 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 	r.viewport(rect.W, rect.H)
 	vis := r.visiblePages(rect.H)
 	r.want = r.want[:0]
-	for _, i := range vis {
-		for _, t := range r.pageTiles(i) {
+	visTiles := make([][]nreader.Request, len(vis))
+	for vi, i := range vis {
+		tiles := r.pageTiles(i)
+		visTiles[vi] = tiles
+		for _, t := range tiles {
 			if e := r.bmps[t.Key()]; e == nil || e.stale {
 				r.want = append(r.want, t)
 			}
@@ -783,13 +788,13 @@ func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
 	if r.layout == nil {
 		return
 	}
-	for _, i := range vis {
+	for vi, i := range vis {
 		box := r.layout.Pages[i]
 		dst := ui.Rect{X: rect.X + box.X - r.scrollX, Y: rect.Y + box.Y - r.scroll, W: box.W, H: box.H}
 		if dst.Y > rect.Y+rect.H || dst.Y+dst.H < rect.Y {
 			continue
 		}
-		tiles := r.pageTiles(i)
+		tiles := visTiles[vi]
 		p.Fill(dst, pageBG(r), 1)
 		if r.missing(tiles) {
 			stand := r.stand(i, tiles[0].Scale)
@@ -1605,6 +1610,8 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 		r.dragMoved = false
 		r.selView = r.activeIndex()
 		r.from = loc
+		r.dragTo = loc
+		r.hasDragTo = true
 		r.sel = nreader.Selection{}
 		r.clearAnnotSelection()
 		if r.tl != nil {
@@ -1695,11 +1702,17 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		r.dragMoved = true
 	}
 	if loc, ok := r.hitTest(x, y); ok && r.tl != nil {
+		if r.hasDragTo && loc == r.dragTo {
+			return false
+		}
+		r.dragTo = loc
+		r.hasDragTo = true
 		if sel, err := r.tl.Select(context.Background(), r.from, loc); err == nil {
 			r.sel = sel
 		}
+		return true
 	}
-	return true
+	return false
 }
 
 func (r *nativeReader) pointerUp(x, y float32) bool {
@@ -1781,6 +1794,7 @@ func (r *nativeReader) pointerUp(x, y float32) bool {
 	}
 	if r.drag {
 		r.drag = false
+		r.hasDragTo = false
 		moved := r.dragMoved || math.Hypot(float64(x-r.dragDownX), float64(y-r.dragDownY)) > gestureSlopPx
 		r.dragMoved = false
 		if !moved {

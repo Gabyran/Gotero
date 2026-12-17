@@ -89,11 +89,16 @@ func (r *nativeReader) detectPageColumns(page int) []pdfapi.Rect {
 	if cols, ok := r.colFocus.cache[page]; ok {
 		return cols
 	}
-	quads, err := r.doc.Text(context.Background(), page)
-	if err != nil {
-		return nil
+	var cols []pdfapi.Rect
+	if r.tl != nil {
+		cols = r.tl.Columns(context.Background(), page)
+	} else {
+		quads, err := r.doc.Text(context.Background(), page)
+		if err != nil {
+			return nil
+		}
+		cols = nreader.DetectPageColumns(quads)
 	}
-	cols := nreader.DetectPageColumns(quads)
 	if r.colFocus.cache == nil {
 		r.colFocus.cache = map[int][]pdfapi.Rect{}
 	} else if len(r.colFocus.cache) >= 32 {

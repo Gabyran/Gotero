@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -58,25 +57,10 @@ func (r *nativeReader) pageBodyFontPt(page int) float32 {
 		return 11.5
 	}
 	pt, err := r.tl.Page(context.Background(), page)
-	if err != nil || len(pt.Chars) == 0 {
+	if err != nil || pt.BodyFontPt <= 0 {
 		return 11.5
 	}
-	step := max(1, len(pt.Chars)/256)
-	heights := make([]float32, 0, min(len(pt.Chars), 256))
-	for i := 0; i < len(pt.Chars); i += step {
-		ch := pt.Chars[i]
-		if ch.R <= 32 {
-			continue
-		}
-		if h := ch.Rect.H(); h > 2 {
-			heights = append(heights, h)
-		}
-	}
-	if len(heights) == 0 {
-		return 11.5
-	}
-	sort.Slice(heights, func(i, j int) bool { return heights[i] < heights[j] })
-	return clampF(heights[len(heights)/2], 9.5, 13.5)
+	return clampF(pt.BodyFontPt, 9.5, 16.0)
 }
 
 func (r *nativeReader) trCardFontSize() float32 {

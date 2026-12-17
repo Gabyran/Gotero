@@ -29,6 +29,8 @@ type PageText struct {
 	Text       string
 	Chars      []Char
 	Lines      int
+	Columns    []pdfapi.Rect
+	BodyFontPt float32
 	regions    []textRegion
 	lines      []textLineSpan
 	lineHyphen map[int]bool
@@ -246,8 +248,32 @@ func buildPageText(page int, quads []pdfapi.Quad) *PageText {
 	} else {
 		out = buildPageTextColumns(page, groups, vert)
 	}
+	out.Columns = detectPageColumnsFrom(flines, groups, didSplit)
+	out.BodyFontPt = computeBodyFontPt(out.Chars)
 	out.buildLineSpans()
 	return out
+}
+
+func computeBodyFontPt(chars []Char) float32 {
+	if len(chars) == 0 {
+		return 0
+	}
+	step := max(1, len(chars)/256)
+	heights := make([]float32, 0, min(len(chars), 256))
+	for i := 0; i < len(chars); i += step {
+		ch := chars[i]
+		if ch.R <= 32 {
+			continue
+		}
+		if h := ch.Rect.H(); h > 2 {
+			heights = append(heights, h)
+		}
+	}
+	if len(heights) == 0 {
+		return 0
+	}
+	sort.Slice(heights, func(i, j int) bool { return heights[i] < heights[j] })
+	return heights[len(heights)/2]
 }
 
 func (p *PageText) buildLineSpans() {
@@ -770,6 +796,17 @@ func (t *TextLayer) HasTextAt(ctx context.Context, page int, x, y, pad float32) 
 		return false
 	}
 	return p.ContainsPoint(x, y, pad)
+}
+
+func (t *TextLayer) Columns(ctx context.Context, page int) []pdfapi.Rect {
+	if t == nil {
+		return nil
+	}
+	p, err := t.Page(ctx, page)
+	if err != nil {
+		return nil
+	}
+	return p.Columns
 }
 
 func (t *TextLayer) Hit(ctx context.Context, page int, x, y float32) (Locator, error) {
