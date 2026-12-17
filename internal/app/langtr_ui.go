@@ -9,11 +9,12 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/icons"
 	"gotero/internal/langtr"
 )
 
 const (
-	trCardW         = 340
+	trCardW         = 376
 	trAutoDelay     = 420 * time.Millisecond
 	prefTrAuto      = "langtr.autoSelect"
 	prefTrTo        = "langtr.to"
@@ -386,6 +387,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 	}
 	metaSize := clampF(fontSize*0.76, 11.5, 14)
 	pillSize := clampF(fontSize*0.74, 11, 13.5)
+	iconSize := clampF(fontSize*0.84, 13, 16)
 	actionSize := clampF(fontSize*0.78, 12, 14)
 	srcSize := clampF(fontSize-1.5, 12, 22)
 	termLabelSize := clampF(fontSize*0.72, 10.5, 13)
@@ -421,10 +423,10 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 				if st.Service != "" {
 					head = tr(st.Service)
 				}
-				ui.Text(head).Style(s.FontSize(metaSize), muted, s.MaxLines(1))
+				ui.Text(head).Style(s.FontSize(metaSize), muted, s.MaxLines(1), s.Ellipsis("…"), s.Shrink(1))
 				if st.Detected != "" {
 					ui.Text(tr(langtr.LangName(st.Detected))+" → "+tr(langtr.LangName(o.Target))).
-						Style(s.FontSize(metaSize), muted, s.MaxLines(1))
+						Style(s.FontSize(metaSize), muted, s.MaxLines(1), s.Ellipsis("…"), s.Shrink(1))
 				}
 				ui.Spacer()
 				if o.ToggleAuto != nil {
@@ -439,17 +441,17 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 					ui.ButtonBase().Key("tr-card-auto-toggle").
 						Label(tr("选中文字后自动翻译")).
 						Tooltip(tr("划选文字后自动弹出译文卡片")).
-						Style(s.Padding(2, 7), s.Radius(5), s.Align(s.Center), autoBg, autoBorder).
+						Style(s.Padding(2, 7), s.Radius(5), s.Align(s.Center), s.NoShrink(true), autoBg, autoBorder).
 						OnClick(o.ToggleAuto).
 						Children(func() {
 							ui.Text(tr("自动翻译")).Style(s.FontSize(pillSize), s.TextColor(autoFg), s.SingleLine(true))
 						})
 				}
 				if o.Settings != nil {
-					flowFlatIcon("settings", tr("翻译设置")).OnClick(o.Settings)
+					trHeaderIcon("settings", tr("翻译设置"), iconSize).Key("tr-card-settings").OnClick(o.Settings)
 				}
 				if o.Close != nil {
-					flowFlatIcon("x", tr("收起译文")).OnClick(o.Close)
+					trHeaderIcon("x", tr("收起译文"), iconSize).Key("tr-card-close").OnClick(o.Close)
 				}
 			})
 			switch {
@@ -518,9 +520,18 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 	})
 }
 
+func trHeaderIcon(icon, label string, size float32) ui.Element {
+	return ui.ButtonBase().Style(
+		s.Padding(4), s.Radius(5), s.NoShrink(true),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(label).Tooltip(label).Children(func() {
+		ui.Icon(icons.Get(icon)).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
 func trActionButton(label string, size float32) ui.Element {
 	return ui.ButtonBase().Style(
-		s.Padding(4, 8), s.Radius(6),
+		s.Padding(4, 6), s.Radius(6),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(label).Tooltip(label).Children(func() {
 		ui.Text(label).Style(s.FontSize(size), s.TextColor(s.Palette.Text))

@@ -291,16 +291,21 @@ func (r *nativeReader) selectionPopup() {
 						addNote.OnClick(func() {
 							r.addSelectionToNote()
 						})
-						if r.trEnabled() && r.canSetTrAuto() {
+						if r.trEnabled() && (r.canSetTrAuto() || r.opts.App != nil) {
 							m.Separator()
-							m.Item(tr("选中文字后自动翻译")).Checked(r.trAutoPref()).OnClick(func() {
-								next := !r.trAutoPref()
-								r.setTrAutoPref(next)
-								if next {
-									r.translateSelection()
-								}
-								r.wp3bBump()
-							})
+							if r.canSetTrAuto() {
+								m.Item(tr("选中文字后自动翻译")).Checked(r.trAutoPref()).OnClick(func() {
+									next := !r.trAutoPref()
+									r.setTrAutoPref(next)
+									if next {
+										r.translateSelection()
+									}
+									r.wp3bBump()
+								})
+							}
+							if r.opts.App != nil {
+								m.Item(tr("翻译设置…")).OnClick(r.opts.App.openTranslateSettings)
+							}
 						}
 					})
 				})
