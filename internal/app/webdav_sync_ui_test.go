@@ -13,6 +13,17 @@ import (
 	"gotero/internal/sync"
 )
 
+func webdavClick(tt *ui.Tester, label string) error {
+	if err := tt.Click(label); err == nil {
+		return nil
+	}
+	if r, ok := tt.Find(label); ok {
+		tt.Scroll(ui.Point{X: 380, Y: 280}, 0, r.Y-280)
+		tt.Frame()
+	}
+	return tt.Click(label)
+}
+
 func TestWP6SyncSettingsCardsAndSwitchLabelToggle(t *testing.T) {
 	a := newWebDAVSyncTestApp(t, nil)
 	const nutstoreURL = "https://dav.jianguoyun.com/dav/Gotero/"
@@ -39,7 +50,7 @@ func TestWP6SyncSettingsCardsAndSwitchLabelToggle(t *testing.T) {
 	if a.webdavEnabled() {
 		t.Fatal("expected webdavEnabled initially false")
 	}
-	if err := tt.Click("在这台电脑上同步"); err != nil {
+	if err := webdavClick(tt, "在这台电脑上同步"); err != nil {
 		t.Fatalf("click switch row label 在这台电脑上同步: %v", err)
 	}
 	tt.Frame()
@@ -53,7 +64,7 @@ func TestWP6SyncSettingsCardsAndSwitchLabelToggle(t *testing.T) {
 	if !a.webdavAutoEnabled() {
 		t.Fatal("expected webdavAutoEnabled default true")
 	}
-	if err := tt.Click("自动同步"); err != nil {
+	if err := webdavClick(tt, "自动同步"); err != nil {
 		t.Fatalf("click switch row label 自动同步: %v", err)
 	}
 	tt.Frame()
@@ -64,7 +75,7 @@ func TestWP6SyncSettingsCardsAndSwitchLabelToggle(t *testing.T) {
 		t.Fatalf("pref %s = %q, want \"false\"", prefWebDAVAuto, got)
 	}
 
-	if err := tt.Click("在这台电脑上同步"); err != nil {
+	if err := webdavClick(tt, "在这台电脑上同步"); err != nil {
 		t.Fatalf("click switch row label again: %v", err)
 	}
 	tt.Frame()
@@ -95,7 +106,7 @@ func TestWP6SyncServerSummaryCollapseEditAndStatusCard(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("修改…"); err != nil {
+	if err := webdavClick(tt, "修改…"); err != nil {
 		t.Fatalf("click 修改…: %v", err)
 	}
 	tt.Frame()
@@ -105,7 +116,7 @@ func TestWP6SyncServerSummaryCollapseEditAndStatusCard(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("完成"); err != nil {
+	if err := webdavClick(tt, "完成"); err != nil {
 		t.Fatalf("click 完成: %v", err)
 	}
 	tt.Frame()
