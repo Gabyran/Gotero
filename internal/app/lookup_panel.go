@@ -49,6 +49,7 @@ func (a *App) lookupButton(_ func(string, string, s.Color) ui.Element) {
 	ui.Watch(ls.open.Get, func(on, _ bool) {
 		d.open = on
 	})
+	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key("toolbar-lookup").
 		Style(
 			s.Height(28), s.Padding(0, 9), s.Gap(5), s.Radius(6),
@@ -62,14 +63,22 @@ func (a *App) lookupButton(_ func(string, string, s.Color) ui.Element) {
 			}),
 		).
 		Label(tr("通过标识符添加条目")).
-		Tooltip(tr("输入 DOI、ISBN、arXiv ID 或 PMID 快速添加条目"))
+		Tooltip(tr("输入 DOI、ISBN、arXiv ID 或 PMID 快速添加条目")).
+		OnHover(hovered.Set)
 	b.Children(func() {
-		ui.Icon(icons.Get("scan-barcode")).Style(s.FontSize(14), s.Dynamic(func() s.Attr {
-			if ls.open.Get() {
-				return s.TextColor(s.Palette.Accent)
-			}
-			return s.TextColor(s.Palette.TextMuted)
-		}))
+		icons.Animated("scan-barcode", icons.AnimOptions{
+			Size:    14,
+			Hovered: hovered.Get,
+			ColorFunc: func() s.Color {
+				if ls.open.Get() {
+					return s.Palette.Accent
+				}
+				if hovered.Get() {
+					return s.Palette.Text
+				}
+				return s.Palette.TextMuted
+			},
+		})
 		ui.Text(tr("DOI / 标识符")).Style(s.FontSize(12), s.SingleLine(true), s.Dynamic(func() s.Attr {
 			if ls.open.Get() {
 				return s.TextColor(s.Palette.Accent)

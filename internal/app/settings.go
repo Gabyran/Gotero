@@ -272,10 +272,12 @@ func (a *App) settingsNavRow(nav ui.Element, e settingsNavEntry) {
 		a.setSig().route.Get()
 		return a.settingsNavCurrent(e)
 	})
+	hovered := ui.NewSignal(false)
 	row := ui.Row().
 		Role(ui.RoleTreeItem).
 		Label(e.label).
 		AccessSelected(chosen.Get).
+		OnHover(hovered.Set).
 		OnClick(func() {
 			a.selectSettingsEntry(e)
 			nav.Focus()
@@ -295,12 +297,19 @@ func (a *App) settingsNavRow(nav ui.Element, e settingsNavEntry) {
 				s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: text.Alpha(0.06)}))
 		}))
 	row.Children(func() {
-		ui.Icon(icons.Get(e.icon)).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(func() s.Color {
-			if chosen.Get() {
-				return s.Palette.Accent
-			}
-			return s.Palette.TextMuted
-		}))
+		icons.Animated(e.icon, icons.AnimOptions{
+			Size:    15,
+			Hovered: hovered.Get,
+			ColorFunc: func() s.Color {
+				if chosen.Get() {
+					return s.Palette.Accent
+				}
+				if hovered.Get() {
+					return s.Palette.Text
+				}
+				return s.Palette.TextMuted
+			},
+		})
 		ui.Text(e.label).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.Dynamic(func() s.Attr {
 			weight, color := s.FontWeight(400), s.Palette.Text
 			if chosen.Get() {

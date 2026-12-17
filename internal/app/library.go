@@ -1035,15 +1035,35 @@ var (
 
 func libTool(icon, label string, _ style.Color) ui.Element {
 	l := tr(label)
-	return ui.ButtonBase().Style(libToolLook, style.Width(30)).Label(l).Tooltip(l).Children(func() {
-		ui.Icon(icons.Get(icon)).Style(style.FontSize(16))
+	hovered := ui.NewSignal(false)
+	return ui.ButtonBase().Style(libToolLook, style.Width(30)).Label(l).Tooltip(l).OnHover(hovered.Set).Children(func() {
+		icons.Animated(icon, icons.AnimOptions{
+			Size:    16,
+			Hovered: hovered.Get,
+			ColorFunc: func() style.Color {
+				if hovered.Get() {
+					return style.Palette.Text
+				}
+				return style.Palette.TextMuted
+			},
+		})
 	})
 }
 
 func libSplitTool(icon, label string) ui.Element {
 	l := tr(label)
-	return ui.ButtonBase().Style(libToolLook, style.Padding(0, 4, 0, 7), style.Gap(1)).Label(l).Tooltip(l).Children(func() {
-		ui.Icon(icons.Get(icon)).Style(style.FontSize(16))
+	hovered := ui.NewSignal(false)
+	return ui.ButtonBase().Style(libToolLook, style.Padding(0, 4, 0, 7), style.Gap(1)).Label(l).Tooltip(l).OnHover(hovered.Set).Children(func() {
+		icons.Animated(icon, icons.AnimOptions{
+			Size:    16,
+			Hovered: hovered.Get,
+			ColorFunc: func() style.Color {
+				if hovered.Get() {
+					return style.Palette.Text
+				}
+				return style.Palette.TextMuted
+			},
+		})
 		ui.Icon(icons.Get("chevron-down")).Style(style.FontSize(11))
 	})
 }
