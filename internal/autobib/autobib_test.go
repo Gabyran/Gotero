@@ -230,6 +230,38 @@ func TestRunnerLifecycleDebounceKickAndRecover(t *testing.T) {
 	r.Stop()
 }
 
+func TestRunnerEventDrivenSyncsWithoutPolling(t *testing.T) {
+	st := autobibOpenStore(t)
+	dir := t.TempDir()
+	bibPath := filepath.Join(dir, "event.bib")
+	target := Target{ID: "event", Path: bibPath, Format: FormatBibTeX, LibraryID: 1}
+	if err := Save(st, []Target{target}); err != nil {
+		t.Fatal(err)
+	}
+	autobibSaveItem(t, st, connector.ItemData{ItemType: "book", Title: "Init"})
+
+	var calls atomic.Int32
+	var lastCount atomic.Int32
+	r := NewRunner(st, func(assigned int, results []Result) {
+		if len(results) > 0 {
+			lastCount.Store(int32(results[0].Count))
+		}
+		calls.Add(1)
+	})
+	r.tick = 10 * time.Second
+	r.quiet = 30 * time.Millisecond
+	r.Start()
+	t.Cleanup(r.Stop)
+
+	autobibWaitFor(t, time.Second, func() bool { return calls.Load() >= 1 })
+	before := calls.Load()
+	autobibSaveItem(t, st, connector.ItemData{ItemType: "book", Title: "EventDriven"})
+	autobibWaitFor(t, 400*time.Millisecond, func() bool { return calls.Load() > before })
+	if lastCount.Load() != 2 {
+		t.Fatalf("expected count 2 after event-driven write, got %d", lastCount.Load())
+	}
+}
+
 func autobibWaitFor(t *testing.T, timeout time.Duration, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
