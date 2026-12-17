@@ -191,6 +191,12 @@ func (k *trCard) snap() (trSnapshot, bool) {
 	}, true
 }
 
+func (k *trCard) isOpen() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.open
+}
+
 func (k *trCard) text() string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -283,7 +289,11 @@ func (k *trCard) auto(c *ui.Context, text string, enabled bool, fn trFunc, wake 
 		k.forget()
 		return
 	}
-	if !enabled || c == nil {
+	if !enabled {
+		k.cancelAuto()
+		return
+	}
+	if c == nil {
 		return
 	}
 	k.mu.Lock()
@@ -375,6 +385,8 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 		maxBodyH = trCardMaxBodyHeight(fontSize, 0)
 	}
 	metaSize := clampF(fontSize*0.76, 11.5, 14)
+	pillSize := clampF(fontSize*0.74, 11, 13.5)
+	actionSize := clampF(fontSize*0.78, 12, 14)
 	srcSize := clampF(fontSize-1.5, 12, 22)
 	termLabelSize := clampF(fontSize*0.72, 10.5, 13)
 	termChipSize := clampF(fontSize*0.76, 11, 14)
@@ -430,7 +442,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 						Style(s.Padding(2, 7), s.Radius(5), s.Align(s.Center), autoBg, autoBorder).
 						OnClick(o.ToggleAuto).
 						Children(func() {
-							ui.Text(tr("自动翻译")).Style(s.FontSize(11), s.TextColor(autoFg), s.SingleLine(true))
+							ui.Text(tr("自动翻译")).Style(s.FontSize(pillSize), s.TextColor(autoFg), s.SingleLine(true))
 						})
 				}
 				if o.Settings != nil {
@@ -448,10 +460,10 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 				if o.Redo != nil || o.Settings != nil {
 					ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 						if o.Redo != nil {
-							barTextButton(tr("重试")).OnClick(o.Redo)
+							trActionButton(tr("重试"), actionSize).OnClick(o.Redo)
 						}
 						if o.Settings != nil {
-							barTextButton(tr("去设置")).OnClick(o.Settings)
+							trActionButton(tr("去设置"), actionSize).OnClick(o.Settings)
 						}
 					})
 				}
@@ -476,23 +488,23 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 			if !st.Loading && st.ErrText == "" {
 				ui.Row().Style(s.Wrap(true), s.Gap(2), s.Align(s.Center)).Children(func() {
 					if o.Vocab != nil {
-						barTextButton(tr("加入生词本")).OnClick(o.Vocab)
+						trActionButton(tr("加入生词本"), actionSize).OnClick(o.Vocab)
 					}
 					if o.Copy != nil {
-						barTextButton(tr("复制译文")).OnClick(func() { o.Copy(st.Dst) })
+						trActionButton(tr("复制译文"), actionSize).OnClick(func() { o.Copy(st.Dst) })
 					}
 					if o.Annot != nil && o.CanAnnot {
-						barTextButton(tr("存为批注评论")).OnClick(o.Annot)
+						trActionButton(tr("存为批注评论"), actionSize).OnClick(o.Annot)
 					}
 					if o.Next != nil {
-						barTextButton(tr("换一个服务重译")).OnClick(o.Next)
+						trActionButton(tr("换一个服务重译"), actionSize).OnClick(o.Next)
 					}
 					ui.Spacer()
 					label := tr("原文")
 					if st.Expanded {
 						label = tr("收起原文")
 					}
-					barTextButton(label).OnClick(func() {
+					trActionButton(label, actionSize).OnClick(func() {
 						if o.Toggle != nil {
 							o.Toggle()
 						}
@@ -503,5 +515,14 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 				ui.Text(st.Src).Style(s.FontSize(srcSize), muted, s.LineHeight(1.45), s.MaxLines(10))
 			}
 		})
+	})
+}
+
+func trActionButton(label string, size float32) ui.Element {
+	return ui.ButtonBase().Style(
+		s.Padding(4, 8), s.Radius(6),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	).Label(label).Tooltip(label).Children(func() {
+		ui.Text(label).Style(s.FontSize(size), s.TextColor(s.Palette.Text))
 	})
 }

@@ -614,6 +614,7 @@ func (r *nativeReader) textAnnotEditor() {
 				s.Position(s.Absolute),
 				s.Dynamic(func() s.Attr {
 					sg.rev.Get()
+					r.sig().scrollRev.Get()
 					curRect, ok := r.textEditorRect()
 					if !ok {
 						curRect = dr

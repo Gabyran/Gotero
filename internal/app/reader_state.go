@@ -16,7 +16,8 @@ import (
 )
 
 type readerSignals struct {
-	rev *ui.Signal[int]
+	rev       *ui.Signal[int]
+	scrollRev *ui.Signal[int]
 
 	page      *ui.Signal[int]
 	zoom      *ui.Signal[float32]
@@ -73,6 +74,7 @@ func (r *nativeReader) sig() *readerSignals {
 	r.sigOnce.Do(func() {
 		r.sigs = &readerSignals{
 			rev:       ui.NewSignal(0),
+			scrollRev: ui.NewSignal(0),
 			page:      ui.NewSignal(r.currentPage()),
 			zoom:      ui.NewSignal(r.zoom),
 			scale:     ui.NewSignal(r.scaleMode()),
@@ -178,6 +180,9 @@ func (r *nativeReader) movedScroll(prevPage int) {
 	sg.scale.Set(r.scaleMode())
 	sg.pageDraft.Set(r.pageDraft)
 	sg.status.Set(r.status)
+	if !r.sel.Empty() || r.tr.isOpen() || r.annotPopupKey != "" || r.textEditKey != "" {
+		bumpRev(sg.scrollRev)
+	}
 	r.repaintCanvases()
 	if prevPage < 0 || curPage != prevPage {
 		r.repaintThumbs()

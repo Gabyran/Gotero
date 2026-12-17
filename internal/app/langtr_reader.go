@@ -163,6 +163,7 @@ func (r *nativeReader) translationCard() {
 	sg := r.sig()
 	at := func() (ui.Point, bool) {
 		sg.rev.Get()
+		sg.scrollRev.Get()
 		sg.zoom.Get()
 		if r.opts.App != nil {
 			r.opts.App.sig().prefsRev.Get()
