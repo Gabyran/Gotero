@@ -106,7 +106,7 @@ func TestWP6SyncServerSummaryCollapseEditAndStatusCard(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("修改…"); err != nil {
+	if err := webdavClick(tt, "修改…"); err != nil {
 		t.Fatalf("click 修改…: %v", err)
 	}
 	tt.Frame()
@@ -116,7 +116,7 @@ func TestWP6SyncServerSummaryCollapseEditAndStatusCard(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("完成"); err != nil {
+	if err := webdavClick(tt, "完成"); err != nil {
 		t.Fatalf("click 完成: %v", err)
 	}
 	tt.Frame()
