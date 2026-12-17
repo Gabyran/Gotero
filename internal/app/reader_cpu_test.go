@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
 )
 
@@ -177,5 +179,103 @@ func TestAIRevealStopsFrameLoopWhileWaitingForTokens(t *testing.T) {
 	}
 	if got := k.streamSig.Peek() - stream2; got != 0 {
 		t.Fatalf("aiStepReveal bumped streamSig %d times after catching up, want 0", got)
+	}
+}
+
+type countingPDFDoc struct {
+	pdfapi.Document
+	mu    sync.Mutex
+	calls map[int]int
+}
+
+func (d *countingPDFDoc) Text(ctx context.Context, page int) ([]pdfapi.Quad, error) {
+	d.mu.Lock()
+	if d.calls == nil {
+		d.calls = map[int]int{}
+	}
+	d.calls[page]++
+	d.mu.Unlock()
+	return d.Document.Text(ctx, page)
+}
+
+func (d *countingPDFDoc) textCalls(page int) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.calls[page]
+}
+
+func TestNativeReaderHoverAndColFocusParsePageTextOnce(t *testing.T) {
+	base, err := demoDoc(6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cd := &countingPDFDoc{Document: base}
+	r := newNativeReader(cd, nativeOptions{
+		Key:         "CPUCOUNT",
+		Title:       "CPU Count",
+		Store:       reader.NewMemoryAnnotations(),
+		LibraryID:   1,
+		LibraryType: "user",
+		SkipFreeOS:  true,
+		Translate:   trFake(),
+	})
+	t.Cleanup(r.close)
+	tt := newV1Tester(t, r.view, 1200, 800)
+	settle(tt, 10)
+
+	pane := r.panes[0]
+	box := pane.layout.Pages[0]
+	px := pane.canvasX + box.X - pane.scrollX + box.W*0.35
+	py := pane.canvasY + box.Y - pane.scroll + box.H*0.25
+
+	for i := 0; i < 6; i++ {
+		tt.MoveTo(ui.Point{X: px + float32(i*4), Y: py})
+		tt.Frame()
+	}
+	_ = r.detectPageColumns(0)
+	_ = r.trCardFontSize()
+	if got := cd.textCalls(0); got != 1 {
+		t.Fatalf("doc.Text(0) called %d times across hover, col-focus, and card sizing; want 1", got)
+	}
+}
+
+func TestNativeReaderDragWithinSameCharSkipsRedundantRepaint(t *testing.T) {
+	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
+	settle(tt, 10)
+
+	page, err := r.tl.Page(context.Background(), 0)
+	if err != nil || len(page.Chars) < 6 {
+		t.Fatalf("page 0 text unavailable: %v", err)
+	}
+	pane := r.panes[0]
+	box := pane.layout.Pages[0]
+	dr0 := pane.layout.DisplayRect(box, page.Chars[0].Rect)
+	dr5 := pane.layout.DisplayRect(box, page.Chars[5].Rect)
+
+	startX := pane.canvasX + box.X - pane.scrollX + dr0.X0 + dr0.W()/2
+	startY := pane.canvasY + box.Y - pane.scroll + dr0.Y0 + dr0.H()/2
+	endX := pane.canvasX + box.X - pane.scrollX + dr5.X0 + dr5.W()/2
+	endY := pane.canvasY + box.Y - pane.scroll + dr5.Y0 + dr5.H()/2
+
+	tt.Press(ui.Point{X: startX, Y: startY}, 0)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: endX, Y: endY})
+	tt.Frame()
+	if r.sel.Empty() {
+		t.Fatal("selection empty after drag to char 5")
+	}
+
+	drawsBefore := r.frame
+	for i := 0; i < 20; i++ {
+		dx := float32((i%3)-1) * 0.2
+		dy := float32((i/3%3)-1) * 0.2
+		tt.MoveTo(ui.Point{X: endX + dx, Y: endY + dy})
+		tt.Frame()
+	}
+	sameCharDraws := r.frame - drawsBefore
+	tt.Release(ui.Point{X: endX, Y: endY})
+	tt.Frame()
+	if sameCharDraws != 0 {
+		t.Fatalf("same-char drag moves triggered %d redundant canvas draws, want 0", sameCharDraws)
 	}
 }
