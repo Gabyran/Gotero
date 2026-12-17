@@ -148,8 +148,13 @@ func (a *App) tableEmptyState() {
 }
 
 func emptyBadge(icon string, tint s.Color) {
-	ui.Row().Style(emptyBadgeLook).Children(func() {
-		ui.Icon(icons.Get(icon)).Style(s.FontSize(20), s.TextColor(tint))
+	hovered := ui.NewSignal(false)
+	ui.Row().Style(emptyBadgeLook).OnHover(hovered.Set).Children(func() {
+		icons.Hero(icon, icons.HeroOptions{
+			Size:    26,
+			Color:   tint,
+			Hovered: hovered.Get,
+		})
 	})
 }
 
@@ -161,7 +166,7 @@ func (a *App) renderEmptyState(kind emptyKind) {
 	ui.Column().Style(emptyCardLook).Children(func() {
 		switch kind {
 		case emptyFirstRun:
-			emptyBadge("library-big", marginStyle.InkSecondary)
+			emptyBadge("library-big", s.Color{})
 			ui.Text(tr("开始建立你的文献库")).Style(emptyTitleLook)
 			ui.Text(tr("从 Zotero 完整迁移，或按 DOI / ISBN 添加第一篇文献。")).Style(emptySubLook)
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
@@ -172,7 +177,7 @@ func (a *App) renderEmptyState(kind emptyKind) {
 			ui.Text(tr("也可以直接把 PDF、EPUB 或 .bib 文件拖进这里")).Style(emptyHintLook)
 
 		case emptyFiltered:
-			emptyBadge("search", marginStyle.InkSecondary)
+			emptyBadge("search", s.Color{})
 			ui.Text(tr("没有匹配的条目")).Style(emptyTitleLook)
 			ui.Text(func() string {
 				cur := sg.cur.Get()
@@ -186,7 +191,7 @@ func (a *App) renderEmptyState(kind emptyKind) {
 			})
 
 		case emptyCollection:
-			emptyBadge("folder", marginStyle.InkSecondary)
+			emptyBadge("folder", s.Color{})
 			ui.Text(tr("该分类还没有条目")).Style(emptyTitleLook)
 			ui.Text(tr("可以从「我的文库」拖拽条目到此分类，或直接拖入 PDF 文件。")).Style(emptySubLook)
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
@@ -195,22 +200,22 @@ func (a *App) renderEmptyState(kind emptyKind) {
 			})
 
 		case emptyTrash:
-			emptyBadge("trash-2", marginStyle.InkSecondary)
+			emptyBadge("trash-2", s.Color{})
 			ui.Text(tr("回收站为空")).Style(emptyTitleLook)
 			ui.Text(tr("移入回收站的条目会暂时保留在这里，可随时还原。")).Style(emptySubLook)
 
 		case emptyDuplicates:
-			emptyBadge("check", marginStyle.OK)
+			emptyBadge("check", s.LightDark(marginLight.OK, s.Hex("#3d8b5a")))
 			ui.Text(tr("没有重复条目")).Style(emptyTitleLook)
 			ui.Text(tr("当前文库中未发现重复文献。")).Style(emptySubLook)
 
 		case emptyUnfiled:
-			emptyBadge("inbox", marginStyle.InkSecondary)
+			emptyBadge("inbox", s.Color{})
 			ui.Text(tr("没有未分类条目")).Style(emptyTitleLook)
 			ui.Text(tr("所有条目都已归入分类。")).Style(emptySubLook)
 
 		default:
-			emptyBadge("library-big", marginStyle.InkSecondary)
+			emptyBadge("library-big", s.Color{})
 			ui.Text(tr("文库暂无条目")).Style(emptyTitleLook)
 			ui.Text(tr("按标识符添加或新建第一篇文献，或检查回收站中的条目。")).Style(emptySubLook)
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
