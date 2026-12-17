@@ -519,7 +519,7 @@ func (a *App) graphHoverAt(x, y float32) {
 
 func (a *App) graphView() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeSnap(c)
 	g := &a.graph
 	gs := g.sig()
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {

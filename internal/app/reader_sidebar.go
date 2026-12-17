@@ -142,7 +142,7 @@ func (r *nativeReader) sidebar() {
 		})
 		ui.Divider()
 		if r.opts.App != nil {
-			r.opts.App.readerHeatPDF(c.Theme(), r)
+			r.opts.App.readerHeatPDF(themeSnap(c), r)
 		}
 		ui.DynamicOn(sg.sideTab.Get, func(tab int) {
 			switch tab {

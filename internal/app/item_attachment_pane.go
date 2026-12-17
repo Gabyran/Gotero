@@ -57,7 +57,7 @@ func attInfoLabelColWidth() float32 {
 
 func (a *App) attachmentPane() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeSnap(c)
 	d0 := a.sig().detail.Peek()
 	if d0 == nil {
 		return

@@ -571,7 +571,7 @@ func (a *App) tabButton(tab *readerTab) {
 				e, ok := a.tabProgress(tab.att)
 				return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
 			}, func(tabProgressKey) {
-				a.tabProgressLine(c.Theme(), tab.att)
+				a.tabProgressLine(themeSnap(c), tab.att)
 			})
 		}
 	})

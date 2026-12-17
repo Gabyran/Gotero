@@ -362,7 +362,7 @@ func (a *App) biModelChip() {
 func (a *App) biPreview() {
 	c := ui.Current()
 	ink := s.Hex(a.biInk().hex)
-	if c.Theme().Dark {
+	if themeSnap(c).Dark {
 		ink = ink.Mix(s.RGB(255, 255, 255), 0.62)
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(14, 16), s.Radius(8), s.Background(s.Palette.Background),

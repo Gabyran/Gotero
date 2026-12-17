@@ -823,7 +823,7 @@ func (a *App) ocrDialog() {
 	d := &a.ocrDlg
 	d.init()
 	marginModal(d.openSig, func() {
-		t := c.Theme()
+		t := themeSnap(c)
 		ui.Column().Style(s.Width(420-2*t.Space(5)), s.Gap(10)).Children(func() {
 			ui.Text(tr("识别文字")).Style(s.FontWeight(s.Bold))
 			ui.Text(tr(ocrHelpMsg)).Style(s.FontSize(12))

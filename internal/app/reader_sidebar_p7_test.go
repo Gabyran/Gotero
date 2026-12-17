@@ -54,7 +54,7 @@ func p7WP2Reader(t *testing.T, withAI bool) (*App, *nativeReader, *reader.Memory
 	t.Cleanup(r.close)
 	themedView := func() {
 		c := ui.Current()
-		th := a.styledTheme(c.Theme())
+		th := a.styledTheme(themeSnap(c))
 		ui.Themed(th).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			r.view()
 		})

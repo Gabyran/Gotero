@@ -156,7 +156,7 @@ func marginAlertWith(open *ui.Signal[bool], title, message func() string, button
 			panel.TabStop(false).FocusRing(false).AutoFocus()
 		}
 		panel.Children(func() {
-			t := c.Theme()
+			t := themeSnap(c)
 			ui.Text(head).Style(s.FontWeight(s.Bold), s.FontSize(t.FontSize+1), s.Width(0), s.MinWidth(s.Percent(100)))
 			if body != "" {
 				ui.Text(body).Style(s.TextColor(s.Palette.TextMuted), s.Width(0), s.MinWidth(s.Percent(100)))
@@ -196,9 +196,13 @@ var marginPopupLook = s.Of(
 	s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.18)}),
 )
 
+func themeSnap(c *ui.Context) *ui.Theme {
+	return ui.Untrack(func() *ui.Theme { return c.Theme() })
+}
+
 func marginPopover(anchor ui.Element, open *ui.Signal[bool], fn func()) {
 	c := ui.Current()
-	offset := c.Theme().Space(1)
+	offset := themeSnap(c).Space(1)
 	marginPopoverBase(anchor, open, func(panel ui.Element) {
 		panel.Style(marginPopupLook, s.MinWidth(anchor.Bounds().W), s.Dynamic(func() s.Attr {
 			t := c.Theme()

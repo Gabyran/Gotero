@@ -828,14 +828,16 @@ func (r *flowReader) bodyContextMenu(m *ui.Menu) {
 	if a == nil {
 		return
 	}
-	r.setActive(a.Key)
+	key := a.Key
+	r.postUI(func() { r.setActive(key) })
 	if r.canWrite() && !a.External {
 		r.annotColorMenu(m, []*flowAnnot{a})
 		m.Item(tr("加/改评论")).OnClick(func() {
-			r.beginComment(a.Key)
+			r.setActive(key)
+			r.beginComment(key)
 		})
 		m.Item(tr("删除批注")).OnClick(func() {
-			r.askDelete(a.Key)
+			r.askDelete(key)
 		})
 	}
 	m.Item(tr("复制摘录")).OnClick(func() {

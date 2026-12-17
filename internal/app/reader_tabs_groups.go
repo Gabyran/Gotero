@@ -518,7 +518,7 @@ func (a *App) marginaliaTabButton(tab *readerTab) {
 				e, ok := a.tabProgress(tab.att)
 				return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
 			}, func(tabProgressKey) {
-				a.tabProgressLine(c.Theme(), tab.att)
+				a.tabProgressLine(themeSnap(c), tab.att)
 			})
 		}
 	})
@@ -762,7 +762,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 					e, ok := a.tabProgress(tab.att)
 					return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
 				}, func(tabProgressKey) {
-					a.tabProgressLine(c.Theme(), tab.att)
+					a.tabProgressLine(themeSnap(c), tab.att)
 				})
 			}
 		}, func() {
@@ -780,7 +780,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 					e, ok := a.tabProgress(tab.att)
 					return tabProgressKey{ok: ok, pct: e.Pct, accent: t.Accent, success: t.Success}
 				}, func(tabProgressKey) {
-					a.tabProgressLine(c.Theme(), tab.att)
+					a.tabProgressLine(themeSnap(c), tab.att)
 				})
 			}
 		})

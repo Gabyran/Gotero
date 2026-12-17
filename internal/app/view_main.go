@@ -610,7 +610,7 @@ func (a *App) table() {
 					if col == 0 {
 						a.rowArrow(r)
 					}
-					a.cell(c.Theme(), r.id, col)
+					a.cell(themeSnap(c), r.id, col)
 				})
 			})
 			tbl.Select(sg.selID).SelectMany(lv.chosen).Columns(lv.columns).

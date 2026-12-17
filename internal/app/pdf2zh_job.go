@@ -170,7 +170,7 @@ func (a *App) pdf2zhDialog() {
 	d := &a.pdf2zhDlg
 	d.init()
 	marginModal(d.openSig, func() {
-		t := c.Theme()
+		t := themeSnap(c)
 		ui.Column().Style(s.Width(480-2*t.Space(5)), s.Gap(10)).Children(func() {
 			ui.Text(tr("PDF 全文翻译")).Style(s.FontWeight(s.Bold))
 			ui.Text(tr("保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).

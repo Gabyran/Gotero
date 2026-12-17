@@ -404,7 +404,7 @@ func (a *App) heatAppearanceSettings() {
 	strengthSig := ui.NewSignal(a.heatStrength())
 	draftSig := ui.NewSignal(h.colorDraft)
 	if h.colorDraft == "" {
-		draftSig = ui.NewSignal(colorHex(a.heatColor(c.Theme())))
+		draftSig = ui.NewSignal(colorHex(a.heatColor(themeSnap(c))))
 	}
 	ui.Watch(func() int { return h.rev.Get() + a.sig().lookRev.Get() }, func(int, int) {
 		strengthSig.Set(a.heatStrength())
