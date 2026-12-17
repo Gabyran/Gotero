@@ -419,7 +419,7 @@ func tomlValue(v any) string {
 }
 
 func (h *Host) watch() {
-	t := time.NewTicker(2 * time.Second)
+	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	stop := h.stopWatch
 	for {

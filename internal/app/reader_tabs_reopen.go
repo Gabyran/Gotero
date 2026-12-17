@@ -359,7 +359,7 @@ func setOptBudget(opts *nativeOptions, st *store.Store, poolMB int) {
 	setInt("PoolMB", poolMB)
 	setInt("Bitmaps", st.PrefInt("reader.bitmapSlots", 14))
 	setInt("BitmapsMB", st.PrefInt("reader.bitmapMB", 48))
-	setInt("MemLimitMB", st.PrefInt("reader.memLimitMB", 64))
+	setInt("MemLimitMB", st.PrefInt("reader.memLimitMB", 96))
 }
 
 func (r *nativeReader) aiPtr() **aiPane {

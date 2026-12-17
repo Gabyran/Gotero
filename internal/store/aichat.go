@@ -59,6 +59,7 @@ func (s *Store) insertReturningID(q string, args ...any) (int64, error) {
 	if !r.Next() {
 		return 0, fmt.Errorf("store: insert returned no id")
 	}
+	s.notifyChanges()
 	return r.Int("id"), nil
 }
 

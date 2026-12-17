@@ -74,49 +74,75 @@ func (r *Runner) Kick() {
 }
 
 func (r *Runner) loop(ctx context.Context) {
-	tickDur := r.tick
-	if tickDur <= 0 {
-		tickDur = 2 * time.Second
-	}
 	quietDur := r.quiet
 	if quietDur < 0 {
 		quietDur = 0
 	}
 
 	var base int64
-	var dirty bool
-	var lastChange time.Time
+	var changes <-chan struct{}
+	if r.st != nil {
+		var unsub func()
+		changes, unsub = r.st.SubscribeChanges()
+		defer unsub()
+	}
 
 	r.runStep(ctx, false, &base)
 	if ctx.Err() != nil {
 		return
 	}
 
-	ticker := time.NewTicker(tickDur)
-	defer ticker.Stop()
+	var timer *time.Timer
+	var timerC <-chan time.Time
+	stopTimer := func() {
+		if timer != nil {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timerC = nil
+		}
+	}
+	defer stopTimer()
+
+	armQuiet := func() {
+		if quietDur <= 0 {
+			r.runStep(ctx, false, &base)
+			return
+		}
+		if timer == nil {
+			timer = time.NewTimer(quietDur)
+		} else {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(quietDur)
+		}
+		timerC = timer.C
+	}
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-r.kickCh:
-			dirty = false
+			stopTimer()
 			r.runStep(ctx, true, &base)
-		case now := <-ticker.C:
+		case <-changes:
 			cur, err := r.readCounter()
-			if err != nil {
+			if err != nil || cur == base {
 				continue
 			}
-			if cur != base {
-				base = cur
-				dirty = true
-				lastChange = now
-				continue
-			}
-			if dirty && now.Sub(lastChange) >= quietDur {
-				dirty = false
-				r.runStep(ctx, false, &base)
-			}
+			base = cur
+			armQuiet()
+		case <-timerC:
+			timerC = nil
+			r.runStep(ctx, false, &base)
 		}
 	}
 }

@@ -21,6 +21,10 @@ type Store struct {
 	dir        string
 	path       string
 	gen        atomic.Int64
+	closed     atomic.Bool
+	changeMu   sync.Mutex
+	changeSubs map[uint64]chan struct{}
+	changeSeq  uint64
 	fnd        finder
 	webdav     *webdavSyncState
 	prefMu     sync.RWMutex
@@ -29,6 +33,40 @@ type Store struct {
 	prefSeq    uint64
 	opMu       sync.RWMutex
 	backupMu   sync.Mutex
+}
+
+func (s *Store) SubscribeChanges() (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	if s == nil {
+		return ch, func() {}
+	}
+	s.changeMu.Lock()
+	if s.changeSubs == nil {
+		s.changeSubs = map[uint64]chan struct{}{}
+	}
+	s.changeSeq++
+	id := s.changeSeq
+	s.changeSubs[id] = ch
+	s.changeMu.Unlock()
+	var once sync.Once
+	return ch, func() {
+		once.Do(func() {
+			s.changeMu.Lock()
+			delete(s.changeSubs, id)
+			s.changeMu.Unlock()
+		})
+	}
+}
+
+func (s *Store) notifyChanges() {
+	s.changeMu.Lock()
+	for _, ch := range s.changeSubs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	s.changeMu.Unlock()
 }
 
 func Open(path string) (*Store, error) {
@@ -132,6 +170,7 @@ func (s *Store) ShrinkMemory() {
 }
 
 func (s *Store) Close() error {
+	s.closed.Store(true)
 	s.ReleaseSearchCache()
 	return s.db.Close()
 }
@@ -147,11 +186,14 @@ func containsPrefsSQL(q string) bool {
 
 func (s *Store) Exec(q string, args ...any) error {
 	s.opMu.RLock()
-	defer s.opMu.RUnlock()
 	s.gen.Add(1)
 	_, err := s.db.Execute(s.ctx, q, args...)
-	if err == nil && containsPrefsSQL(q) {
-		s.invalidatePrefs()
+	s.opMu.RUnlock()
+	if err == nil {
+		if containsPrefsSQL(q) {
+			s.invalidatePrefs()
+		}
+		s.notifyChanges()
 	}
 	return err
 }
@@ -161,7 +203,6 @@ func (s *Store) Batch(stmts []Stmt) error {
 		return nil
 	}
 	s.opMu.RLock()
-	defer s.opMu.RUnlock()
 	s.gen.Add(1)
 	touchesPrefs := false
 	out := make([]sqlite.Statement, len(stmts))
@@ -172,8 +213,12 @@ func (s *Store) Batch(stmts []Stmt) error {
 		out[i] = sqlite.Statement{SQL: st.SQL, Args: st.Args}
 	}
 	_, err := s.db.Transaction(s.ctx, out)
-	if err == nil && touchesPrefs {
-		s.invalidatePrefs()
+	s.opMu.RUnlock()
+	if err == nil {
+		if touchesPrefs {
+			s.invalidatePrefs()
+		}
+		s.notifyChanges()
 	}
 	return err
 }

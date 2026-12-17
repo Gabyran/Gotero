@@ -295,7 +295,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 		budget.BitmapsMB = 48
 	}
 	if budget.MemLimitMB <= 0 {
-		budget.MemLimitMB = 64
+		budget.MemLimitMB = 96
 	}
 	workers := readerRenderWorkers()
 	first := newReaderPane()
