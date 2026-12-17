@@ -14,8 +14,6 @@ import (
 	"gotero/internal/nreader"
 )
 
-var iconListFilter = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>`))
-
 type readerSidebarUIState struct {
 	filterOpen   bool
 	popEditKey   string
@@ -122,7 +120,7 @@ func (r *nativeReader) sidebar() {
 						Style(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), readerHoverBg, s.When(filtering, readerActiveBg)).
 						Label(tr("筛选批注")).Tooltip(tr("筛选批注")).
 						Children(func() {
-							ui.Icon(iconListFilter).Style(s.FontSize(15), activeTint(filtering))
+							ui.Icon(icons.Get("list-filter")).Style(s.FontSize(15), activeTint(filtering))
 						}).
 						OnClick(r.do(func() { st.filterOpen = !st.filterOpen }))
 					return

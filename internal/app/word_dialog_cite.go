@@ -22,8 +22,6 @@ const (
 	wordDlgScanLimit   = 400
 )
 
-var wordCiteEmptySVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`))
-
 type wordCiteRow struct {
 	id        int64
 	title     string
@@ -649,7 +647,7 @@ func (d *wordCiteDialog) viewEmpty(query bool) {
 	hint := s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(24), s.Gap(6)).Children(func() {
 		if query {
-			ui.Icon(wordCiteEmptySVG).Style(s.FontSize(24), faint)
+			ui.Icon(icons.Get("search-x")).Style(s.FontSize(24), faint)
 			ui.Text(func() string { return trf("文库里没有「%s」", strings.TrimSpace(d.input.Get())) }).Style(title)
 			ui.Text(tr("换个词试试。")).Style(hint)
 			return
