@@ -337,15 +337,17 @@ func TestXrenderEditStaleTimerIgnored(t *testing.T) {
 }
 
 type xrenderFakeView struct {
-	mu        sync.Mutex
-	root      *xpi.ViewNode
-	delay     time.Duration
-	onChange  func()
-	closed    bool
-	snaps     int
-	active    int
-	maxActive int
-	sets      int
+	mu          sync.Mutex
+	root        *xpi.ViewNode
+	delay       time.Duration
+	onChange    func()
+	closed      bool
+	snaps       int
+	active      int
+	maxActive   int
+	sets        int
+	snapEntered chan int
+	snapRelease <-chan struct{}
 }
 
 func (f *xrenderFakeView) Snapshot(ctx context.Context) (*xpi.ViewNode, error) {
@@ -355,8 +357,20 @@ func (f *xrenderFakeView) Snapshot(ctx context.Context) (*xpi.ViewNode, error) {
 		f.maxActive = f.active
 	}
 	f.snaps++
+	n := f.snaps
 	root := f.root
+	entered := f.snapEntered
+	release := f.snapRelease
 	f.mu.Unlock()
+	if entered != nil {
+		entered <- n
+	}
+	if n == 1 && release != nil {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
 	if f.delay > 0 {
 		time.Sleep(f.delay)
 	}
@@ -441,11 +455,30 @@ func TestXrenderHostCloseStopsRepaint(t *testing.T) {
 func TestXrenderHostSnapshotSerialized(t *testing.T) {
 	root := xrenderNode(1, "vbox")
 	root.Children = []xpi.ViewNode{xrenderNode(2, "label")}
-	f := &xrenderFakeView{root: &root, delay: 10 * time.Millisecond}
+	entered := make(chan int, 8)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	doRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	defer doRelease()
+
+	f := &xrenderFakeView{
+		root:        &root,
+		delay:       10 * time.Millisecond,
+		snapEntered: entered,
+		snapRelease: release,
+	}
 	var repaints atomic.Int64
 	h := newPluginViewHost(nil, func() { repaints.Add(1) })
 	defer h.Close()
 	h.attach(f)
+	select {
+	case n := <-entered:
+		if n != 1 {
+			t.Fatalf("first snapshot = %d, want 1", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("first snapshot did not start")
+	}
 	var wg sync.WaitGroup
 	for i := 0; i < 6; i++ {
 		wg.Add(1)
@@ -455,18 +488,27 @@ func TestXrenderHostSnapshotSerialized(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if !xrenderWait(t, func() bool {
-		snaps, _ := f.counts()
-		return snaps >= 2
-	}) {
+	doRelease()
+	select {
+	case n := <-entered:
+		if n != 2 {
+			t.Fatalf("second snapshot = %d, want 2", n)
+		}
+	case <-time.After(2 * time.Second):
 		t.Fatal("changes were not followed by another snapshot")
 	}
-	time.Sleep(60 * time.Millisecond)
+	if !xrenderWait(t, func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return !h.running && !h.dirty
+	}) {
+		t.Fatal("second snapshot did not settle")
+	}
 	snaps, maxActive := f.counts()
 	if maxActive != 1 {
 		t.Fatalf("snapshots overlapped: %d active", maxActive)
 	}
-	if snaps > 2 {
+	if snaps != 2 {
 		t.Fatalf("snapshots = %d, want 2", snaps)
 	}
 }

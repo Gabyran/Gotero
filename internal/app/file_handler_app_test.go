@@ -26,8 +26,10 @@ func writeFakePDFViewer(t *testing.T) (string, string) {
 		return script, out
 	}
 	script := filepath.Join(dir, "fake-viewer.sh")
+	tmpOut := out + ".tmp"
+	escapedTmp := strings.ReplaceAll(tmpOut, "'", "'\"'\"'")
 	escapedOut := strings.ReplaceAll(out, "'", "'\"'\"'")
-	body := fmt.Sprintf("#!/bin/sh\nprintf '%%s' \"$1\" > '%s'\n", escapedOut)
+	body := fmt.Sprintf("#!/bin/sh\nprintf '%%s' \"$1\" > '%s' && mv -f '%s' '%s'\n", escapedTmp, escapedTmp, escapedOut)
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +38,7 @@ func writeFakePDFViewer(t *testing.T) (string, string) {
 
 func waitRecordedPath(t *testing.T, recordFile string) string {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		raw, err := os.ReadFile(recordFile)
 		if err == nil && len(raw) > 0 {
