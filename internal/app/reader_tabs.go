@@ -803,7 +803,6 @@ func (a *App) loadTab(tab *readerTab) error {
 		r.onResult = func() {
 			a.onUI(func() {
 				r.wp3bBump()
-				a.bumpTabs()
 			})
 		}
 	}
@@ -858,7 +857,6 @@ func (a *App) loadTabReader(tab *readerTab) (*nativeReader, error) {
 				if r != nil {
 					r.wp3bBump()
 				}
-				a.bumpTabs()
 			})
 		},
 	}

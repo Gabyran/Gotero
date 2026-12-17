@@ -107,7 +107,7 @@ func (rv *aiReveal) stepAt(now time.Time, reduceMotion bool, src string) (string
 		rv.shown = len(src)
 	}
 	if rv.shown >= len(src) {
-		rv.last = now
+		rv.last = time.Time{}
 		return src, false
 	}
 	dt := now.Sub(rv.last)

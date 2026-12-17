@@ -411,11 +411,8 @@ func (r *nativeReader) close() {
 	}
 }
 
-func (r *nativeReader) tilesNotify(wake func()) func() {
+func (r *nativeReader) tilesNotify(_ func()) func() {
 	return func() {
-		if wake != nil {
-			wake()
-		}
 		r.tilesReady()
 	}
 }
@@ -541,10 +538,19 @@ func (r *nativeReader) canvas(pane *readerPane) {
 		idx = 1
 		label = "阅读区（副）"
 	}
+	ui.Box().Style(
+		style.Grow(1), style.Width(style.Fill), style.Height(style.Fill),
+		style.Dynamic(func() style.Attr { return style.Cursor(sg.cursor.Get()) }),
+	).Children(func() {
+		r.canvasInner(pane, idx, label)
+	})
+}
+
+func (r *nativeReader) canvasInner(pane *readerPane, idx int, label string) {
+	sg := r.sig()
 	box := ui.Box().Style(
 		style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip),
 		style.Background(style.Palette.Background),
-		style.Dynamic(func() style.Attr { return style.Cursor(sg.cursor.Get()) }),
 	).Focusable().FocusRing(false).Label(label)
 	r.canvasEls[idx] = box
 	ui.OnCleanup(func() {
@@ -588,8 +594,8 @@ func (r *nativeReader) canvas(pane *readerPane) {
 				r.ptrMods = 0
 				r.changed()
 			case ui.PointerMove:
-				r.pointerMove(ev.X, ev.Y)
-				r.moved()
+				dirty := r.pointerMove(ev.X, ev.Y)
+				r.afterPointerMove(dirty)
 			case ui.PointerRelease:
 				r.pointerUp(ev.X, ev.Y)
 				r.changed()
@@ -602,30 +608,46 @@ func (r *nativeReader) canvas(pane *readerPane) {
 	})
 	box.OnPointerMove(func(x, y float32) {
 		r.onPane(pane, func() {
-			r.pointerMove(x, y)
-			r.moved()
+			dirty := r.pointerMove(x, y)
+			r.afterPointerMove(dirty)
 		})
 	})
 	box.OnHover(func(in bool) {
 		if in {
 			return
 		}
-		if pane.barDrag == barAxisNone {
+		visualDirty := false
+		if pane.barDrag == barAxisNone && pane.barHover != barAxisNone {
 			pane.barHover = barAxisNone
+			visualDirty = true
 		}
 		if r.paneActive(pane) && !r.erase.active && !r.dragInk {
+			if r.eraser.on || (r.hasToolOverlayCursor() && r.toolCur.on) || r.colFocus.hoverOn {
+				visualDirty = true
+			}
 			r.ptrSet = false
 			r.clearHoverCursors()
 			r.clearColFocusHover()
 			r.hideHoverPreview()
 		}
-		r.onPane(pane, r.moved)
+		r.onPane(pane, func() {
+			r.lastCursor = r.canvasCursor()
+			r.afterPointerMove(visualDirty)
+		})
 	})
 	box.OnScroll(func(ev ui.ScrollEvent) bool {
 		took := false
 		r.onPane(pane, func() {
+			prevPage := r.currentPage()
+			prevScroll, prevScrollX, prevZoom := r.scroll, r.scrollX, r.zoom
 			took = r.wheel(ev)
-			r.moved()
+			if r.scroll != prevScroll || r.scrollX != prevScrollX || r.zoom != prevZoom {
+				if r.zoom != prevZoom {
+					r.movedScroll(-1)
+				} else {
+					r.movedScroll(prevPage)
+				}
+			}
 		})
 		return took
 	})
@@ -1179,37 +1201,39 @@ func (r *nativeReader) evict() {
 	}
 }
 
-func (r *nativeReader) pump() {
+func (r *nativeReader) pump() (pageChanged, thumbChanged bool) {
 	for {
 		select {
 		case res, ok := <-r.sched.Results():
 			if !ok {
-				return
+				return pageChanged, thumbChanged
 			}
-			r.apply(res)
+			p, th := r.apply(res)
+			pageChanged = pageChanged || p
+			thumbChanged = thumbChanged || th
 		default:
-			return
+			return pageChanged, thumbChanged
 		}
 	}
 }
 
-func (r *nativeReader) apply(res nreader.Result) {
+func (r *nativeReader) apply(res nreader.Result) (pageChanged, thumbChanged bool) {
 	if res.Err != nil {
 		if errors.Is(res.Err, context.Canceled) {
-			return
+			return false, false
 		}
 		r.status = "渲染失败：" + res.Err.Error()
-		return
+		return false, false
 	}
 	if res.Img == nil {
-		return
+		return false, false
 	}
 	key := res.Req.Key()
 	img := res.Img
 	if res.Cached {
 		img = r.cache.Take(key)
 		if img == nil {
-			return
+			return false, false
 		}
 	}
 	if len(r.annots) > 0 {
@@ -1240,9 +1264,10 @@ func (r *nativeReader) apply(res nreader.Result) {
 		r.bitmapBytes += tileBytes(key)
 	}
 	r.clearPendingMarkupForPage(res.Req.Page)
-	if r.onResult != nil {
-		r.onResult()
+	if r.isThumbKey(key) {
+		return false, true
 	}
+	return true, false
 }
 
 func (r *nativeReader) pageRequest(page int) nreader.Request {

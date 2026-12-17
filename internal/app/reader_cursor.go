@@ -110,9 +110,12 @@ func (r *nativeReader) trackToolCursor(x, y float32) bool {
 		return prevEraser != r.eraser
 	}
 	if r.hasToolOverlayCursor() {
+		if (r.tool == toolHighlight || r.tool == toolUnderline) && prevCur.overText && r.toolCur.overText {
+			return false
+		}
 		return prevCur != r.toolCur
 	}
-	return prevCur.overText != r.toolCur.overText
+	return false
 }
 
 func (r *nativeReader) updateMarkupHover() {
@@ -178,10 +181,8 @@ func (r *nativeReader) canvasCursor() style.CursorShape {
 func (r *nativeReader) updateHoverOnMove(x, y float32) bool {
 	barChanged := r.updateScrollbarHover(x, y)
 	overlayChanged := r.trackToolCursor(x, y)
-	cur := r.canvasCursor()
-	curChanged := cur != r.lastCursor
-	r.lastCursor = cur
-	return barChanged || overlayChanged || curChanged
+	r.lastCursor = r.canvasCursor()
+	return barChanged || overlayChanged
 }
 
 func (r *nativeReader) drawToolCursor(p *ui.Painter, page int, dst ui.Rect, box nreader.PageBox) {

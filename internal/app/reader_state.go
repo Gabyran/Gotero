@@ -154,18 +154,57 @@ func (r *nativeReader) moved() {
 	r.autosave()
 }
 
+func (r *nativeReader) afterPointerMove(visualDirty bool) {
+	if !visualDirty {
+		r.sig().cursor.Set(r.lastCursor)
+		return
+	}
+	if r.handDrag || r.barDrag != barAxisNone {
+		r.movedScroll(-1)
+		return
+	}
+	r.sig().cursor.Set(r.lastCursor)
+	r.repaintCanvases()
+}
+
+func (r *nativeReader) movedScroll(prevPage int) {
+	sg := r.sig()
+	curPage := r.currentPage()
+	if !r.pageEditing {
+		r.pageDraft = r.pageLabel(curPage)
+	}
+	sg.page.Set(curPage)
+	sg.zoom.Set(r.zoom)
+	sg.scale.Set(r.scaleMode())
+	sg.pageDraft.Set(r.pageDraft)
+	sg.status.Set(r.status)
+	r.repaintCanvases()
+	if prevPage < 0 || curPage != prevPage {
+		r.repaintThumbs()
+	}
+	r.autosave()
+}
+
 func (r *nativeReader) setStatus(msg string) {
 	r.status = msg
 	r.sig().status.Set(msg)
 }
 
-func (r *nativeReader) repaint() {
+func (r *nativeReader) repaintCanvases() {
 	for _, el := range r.canvasEls {
 		el.Repaint()
 	}
+}
+
+func (r *nativeReader) repaintThumbs() {
 	for _, el := range r.thumbEls {
 		el.Repaint()
 	}
+}
+
+func (r *nativeReader) repaint() {
+	r.repaintCanvases()
+	r.repaintThumbs()
 }
 
 func (r *nativeReader) mount(c *ui.Context) {
@@ -202,9 +241,14 @@ func (r *nativeReader) poke() {
 
 func (r *nativeReader) tilesReady() {
 	r.postUI(&r.tilesQueued, func() {
-		r.pump()
+		pageChanged, thumbChanged := r.pump()
 		r.sig().status.Set(r.status)
-		r.repaint()
+		if pageChanged {
+			r.repaintCanvases()
+		}
+		if thumbChanged {
+			r.repaintThumbs()
+		}
 	})
 }
 

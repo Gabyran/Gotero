@@ -149,6 +149,33 @@ func (s *Scheduler) Want(reqs []Request) {
 		list = append(list, r)
 	}
 	s.mu.Lock()
+	activeCount := len(s.want)
+	for _, it := range s.inflight {
+		if !it.canceled {
+			activeCount++
+		}
+	}
+	if activeCount == len(list) {
+		same := true
+		for k, it := range s.inflight {
+			if !it.canceled && !next[k] {
+				same = false
+				break
+			}
+		}
+		if same {
+			for _, w := range s.want {
+				if !next[w.Key()] {
+					same = false
+					break
+				}
+			}
+		}
+		if same {
+			s.mu.Unlock()
+			return
+		}
+	}
 	for k, it := range s.inflight {
 		if next[k] || it.canceled {
 			continue
