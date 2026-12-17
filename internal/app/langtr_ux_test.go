@@ -327,3 +327,86 @@ func TestAutoTranslateCancelsPendingTimerWhenDisabled(t *testing.T) {
 		t.Fatalf("auto translate fired after being disabled before delay: calls=%v", calls)
 	}
 }
+
+func TestTranslationCardAndPopupOpenTranslateSettings(t *testing.T) {
+	a := st2cApp(t)
+	opened := 0
+	a.openSettingsFn = func() { opened++ }
+
+	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
+	r.opts.App = a
+	r.opts.Translate = trFake()
+	r.opts.Pref = a.st.Pref
+	r.opts.PrefSet = a.st.SetPref
+	r.changed()
+	settle(tt, 4)
+
+	dragSelectFirstLine(t, tt, r)
+	if err := tt.Click("翻译"); err != nil {
+		t.Fatalf("click translate: %v", err)
+	}
+	trWaitText(t, tt, "译文："+strings.TrimSpace(r.sel.Text))
+	if err := tt.Click("翻译设置"); err != nil {
+		t.Fatalf("click translation card settings button: %v", err)
+	}
+	tt.Frame()
+	if opened != 1 {
+		t.Fatalf("card settings click opened count = %d, want 1", opened)
+	}
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("translate") {
+		t.Fatalf("settings route = (pane=%v, plug=%q), want translate plugin page", a.set.pane, a.set.plug)
+	}
+	stView := newV1Tester(t, a.settingsView, 760, 900)
+	stView.Frame()
+	if !stView.HasText("译文字号") || !stView.HasText("选中文字后自动翻译") {
+		t.Fatalf("settings view did not land on translate page: %v", stView.Texts())
+	}
+
+	a.set.pane = paneGeneral
+	a.set.plug = ""
+	if err := tt.Click("更多操作"); err != nil {
+		t.Fatalf("click popup more menu: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("翻译设置…"); err != nil {
+		t.Fatalf("click popup translate settings item: %v; texts=%v", err, tt.Texts())
+	}
+	tt.Frame()
+	if opened != 2 {
+		t.Fatalf("popup settings click opened count = %d, want 2", opened)
+	}
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("translate") {
+		t.Fatalf("popup settings route = (pane=%v, plug=%q), want translate plugin page", a.set.pane, a.set.plug)
+	}
+
+	a.set.pane = paneGeneral
+	a.set.plug = ""
+	data := buildFlowEPUB(t, []flowTestChapter{{
+		title: "Chapter 1",
+		body:  "<p>Attention mechanisms connect encoder and decoder directly.</p>",
+	}})
+	fr := flowReaderOpts(t, data, "application/epub+zip", nil, func(o *flowOptions) {
+		o.App = a
+		o.Translate = trFake()
+		o.Pref = a.st.Pref
+		o.PrefSet = a.st.SetPref
+	})
+	ftt := newV1Tester(t, fr.view, 900, 680)
+	flowSettle(ftt, 10)
+	selectAllOfRow(ftt, fr, 2)
+	flowSettle(ftt, 3)
+	if err := ftt.Click("翻译"); err != nil {
+		t.Fatalf("click flow translate: %v", err)
+	}
+	trWaitText(t, ftt, "译文：Attention mechanisms connect encoder and decoder directly.")
+	if err := ftt.Click("翻译设置"); err != nil {
+		t.Fatalf("click flow translation card settings button: %v", err)
+	}
+	ftt.Frame()
+	if opened != 3 {
+		t.Fatalf("flow card settings click opened count = %d, want 3", opened)
+	}
+	if a.set.pane != panePlugins || a.set.plug != builtinPluginKey("translate") {
+		t.Fatalf("flow settings route = (pane=%v, plug=%q), want translate plugin page", a.set.pane, a.set.plug)
+	}
+}
