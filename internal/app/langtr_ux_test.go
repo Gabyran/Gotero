@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/pdfapi"
 	"gotero/internal/reader"
 )
 
@@ -230,5 +231,99 @@ func TestBilingualFontSizeFollowsFlowFontSizeWhenUnset(t *testing.T) {
 	}
 	if got := d.effectiveFontSize(); got != 19 {
 		t.Fatalf("explicit bilingual fontSize = %.1f, want 19", got)
+	}
+}
+
+func TestPDFTranslationCardAndSelectionPopupFollowScroll(t *testing.T) {
+	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
+	r.opts.Translate = trFake()
+	settle(tt, 6)
+
+	page, err := r.tl.Page(context.Background(), 0)
+	if err != nil || len(page.Chars) == 0 {
+		t.Fatalf("no text on page 0: %v", err)
+	}
+	targetLine := page.Chars[len(page.Chars)/2].Line
+	var rect pdfapi.Rect
+	have := false
+	for _, ch := range page.Chars {
+		if ch.Line == targetLine {
+			if !have {
+				rect, have = ch.Rect, true
+			} else {
+				rect = rect.Union(ch.Rect)
+			}
+		}
+	}
+	pane := r.panes[0]
+	box := pane.layout.Pages[0]
+	dr := pane.layout.DisplayRect(box, rect)
+	y := pane.canvasY + box.Y - pane.scroll + dr.Y0 + dr.H()/2
+	x0 := pane.canvasX + box.X - pane.scrollX + dr.X0 + 2
+	x1 := x0 + dr.W() - 4
+
+	tt.Drag(ui.Point{X: x0, Y: y}, ui.Point{X: x1, Y: y})
+	settle(tt, 4)
+	if err := tt.Click("翻译"); err != nil {
+		t.Fatalf("translate button: %v", err)
+	}
+	trWaitText(t, tt, "译文："+strings.TrimSpace(r.sel.Text))
+
+	cardBefore, ok := tt.Find("翻译卡片")
+	if !ok {
+		t.Fatal("translation card not found before scroll")
+	}
+	popBefore, ok := tt.Find("选区工具")
+	if !ok {
+		t.Fatal("selection popup not found before scroll")
+	}
+
+	scrollPt := ui.Point{X: pane.canvasX + 20, Y: pane.canvasY + pane.viewH - 20}
+	tt.Scroll(scrollPt, 0, 80)
+	settle(tt, 3)
+
+	cardAfter, ok := tt.Find("翻译卡片")
+	if !ok {
+		t.Fatal("translation card disappeared after small scroll")
+	}
+	popAfter, ok := tt.Find("选区工具")
+	if !ok {
+		t.Fatal("selection popup disappeared after small scroll")
+	}
+	if cardAfter.Y >= cardBefore.Y-20 {
+		t.Fatalf("translation card did not follow scroll: beforeY=%.1f afterY=%.1f", cardBefore.Y, cardAfter.Y)
+	}
+	if popAfter.Y >= popBefore.Y-20 {
+		t.Fatalf("selection popup did not follow scroll: beforeY=%.1f afterY=%.1f", popBefore.Y, popAfter.Y)
+	}
+}
+
+func TestAutoTranslateCancelsPendingTimerWhenDisabled(t *testing.T) {
+	r, tt := splitReader(t, 8, reader.NewMemoryAnnotations())
+	autoOn := true
+	var calls []string
+	r.opts.Translate = func(ctx context.Context, text string, next bool) (trResult, error) {
+		calls = append(calls, text)
+		return trResult{Text: "译文：" + text, Detected: "en", Service: "假服务"}, nil
+	}
+	r.opts.Pref = func(key, def string) string {
+		if key == prefTrAuto {
+			if autoOn {
+				return "true"
+			}
+			return "false"
+		}
+		return def
+	}
+
+	dragSelectFirstLine(t, tt, r)
+	tt.Advance(trAutoDelay / 3)
+	tt.Frame()
+	autoOn = false
+	r.trAutoTick()
+	tt.Advance(trAutoDelay + 150*time.Millisecond)
+	settle(tt, 3)
+	if len(calls) != 0 {
+		t.Fatalf("auto translate fired after being disabled before delay: calls=%v", calls)
 	}
 }
