@@ -403,3 +403,120 @@ func TestCaptureExtPortConflict(t *testing.T) {
 		t.Fatalf("pane missing conflict message: %v", pane.Texts())
 	}
 }
+
+func TestCaptureExtSaveToNewLibraryTargets(t *testing.T) {
+	a := prefsTestApp(t)
+	a.startCaptureServerWith(captureServerOptions{
+		ephemeral: true,
+		capturer:  webcapture.New(nil),
+	})
+	t.Cleanup(a.stopCaptureServer)
+
+	baseURL := "http://" + a.captureServer().Addr()
+	pairID, _ := startPairingHTTP(t, baseURL, "Gotero 抓取", "edge")
+	a.approveCapturePairing(pairID)
+
+	status, raw := doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/pair/status?id="+pairID, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("pair/status = %d, body = %s", status, raw)
+	}
+	var pollRes connector.PairingStatusResult
+	if err := json.Unmarshal(raw, &pollRes); err != nil {
+		t.Fatal(err)
+	}
+	token := pollRes.Token
+	if token == "" {
+		t.Fatal("expected non-empty token")
+	}
+
+	status, raw = doCaptureJSON(t, http.MethodGet, baseURL+"/gotero/v1/targets", token, nil)
+	if status != http.StatusOK {
+		t.Fatalf("targets = %d, body = %s", status, raw)
+	}
+	var targetsRes struct {
+		Selected struct {
+			ID string `json:"id"`
+		} `json:"selected"`
+		Targets []struct {
+			ID string `json:"id"`
+		} `json:"targets"`
+	}
+	if err := json.Unmarshal(raw, &targetsRes); err != nil {
+		t.Fatal(err)
+	}
+	if targetsRes.Selected.ID != "L1" || len(targetsRes.Targets) == 0 || targetsRes.Targets[0].ID != "L1" {
+		t.Fatalf("unexpected targets on fresh library: %s", raw)
+	}
+
+	status, raw = doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/save", token, map[string]any{
+		"target": "L1",
+		"items": []map[string]any{{
+			"itemType": "journalArticle",
+			"title":    "Shear strength evaluation of RC solid piers of high-speed railway bridges in China",
+			"url":      "https://www.techno-press.org/papers/17051",
+		}},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("save to L1 on fresh library = %d, body = %s", status, raw)
+	}
+	drainAppUIQueue(a)
+	foundSaved := false
+	for _, row := range a.sig().items.Peek() {
+		if row.Title == "Shear strength evaluation of RC solid piers of high-speed railway bridges in China" {
+			foundSaved = true
+			break
+		}
+	}
+	if !foundSaved {
+		t.Fatalf("saved item missing from App.items: %+v", a.sig().items.Peek())
+	}
+
+	status, raw = doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/capture", token, map[string]any{
+		"target": "L1",
+		"url":    "https://example.edu/paper/fresh",
+		"title":  "Fresh Capture Target Paper",
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("capture to L1 on fresh library = %d, body = %s", status, raw)
+	}
+
+	bib := `@article{fresh2026,
+  title = {Fresh Import Target Paper},
+  author = {Ada Lovelace},
+  year = {2026}
+}`
+	status, raw = doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/import", token, map[string]any{
+		"target": "L1",
+		"data":   bib,
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("import to L1 on fresh library = %d, body = %s", status, raw)
+	}
+
+	collID, err := a.st.CreateCollection("Bridges", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collTarget := fmt.Sprintf("C%d", collID)
+	status, raw = doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/save", token, map[string]any{
+		"target": collTarget,
+		"items": []map[string]any{{
+			"itemType": "journalArticle",
+			"title":    "Collection Target On Fresh Library",
+		}},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("save to %s on fresh library = %d, body = %s", collTarget, status, raw)
+	}
+
+	status, raw = doCaptureJSON(t, http.MethodPost, baseURL+"/gotero/v1/save", token, map[string]any{
+		"target": "L2",
+		"items": []map[string]any{{
+			"itemType": "journalArticle",
+			"title":    "Nonexistent Library Target",
+		}},
+	})
+	if status != http.StatusBadRequest || !strings.Contains(string(raw), "INVALID_TARGET") {
+		t.Fatalf("save to nonexistent L2 = %d, body = %s, want 400 INVALID_TARGET", status, raw)
+	}
+}
