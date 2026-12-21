@@ -139,7 +139,7 @@ func (ic *Icon) markup(p paint, k frameKey) string {
 			ps = pa
 		}
 	}
-	return ic.filled(p, ps.t).render(ps.slots)
+	return expandPathLength(ic.filled(p, ps.t).render(ps.slots))
 }
 
 // A layerSVG is one layer of a pose (see layer), drawn on its own.
