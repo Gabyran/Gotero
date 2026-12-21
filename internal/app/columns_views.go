@@ -267,9 +267,19 @@ func (a *App) viewGroupButton() {
 		}
 		return tr("视图组")
 	}
-	b := ui.ButtonBase().Key("lib:viewgroups").Style(viewGroupLook).Label(label).Tooltip(tr("表格列布局预设：切换、保存、重命名或删除"))
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key("lib:viewgroups").Style(viewGroupLook).Label(label).Tooltip(tr("表格列布局预设：切换、保存、重命名或删除")).OnHover(hovered.Set)
 	b.Children(func() {
-		ui.Icon(icons.Get("layout-grid")).Style(style.FontSize(16), style.TextColor(style.Palette.TextMuted))
+		icons.Animated("layout-grid", icons.AnimOptions{
+			Size:    16,
+			Hovered: hovered.Get,
+			ColorFunc: func() style.Color {
+				if hovered.Get() {
+					return style.Palette.Text
+				}
+				return style.Palette.TextMuted
+			},
+		})
 		ui.Show(func() bool { return cur() != "" }, func() {
 			ui.Text(cur).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})

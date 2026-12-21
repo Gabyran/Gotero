@@ -275,9 +275,14 @@ func (a *App) attachmentPreview(id int64, ct string, have bool, h float32, rende
 		return box
 	}
 	if ct != "application/pdf" && ct != "application/caj" {
-		box.Style(s.Height(attIconH)).Children(func() {
+		hovered := ui.NewSignal(false)
+		box.Style(s.Height(attIconH)).OnHover(hovered.Set).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Icon(icons.Attachment(ct)).Style(s.FontSize(56), s.TextColor(s.Palette.TextMuted)).Label(attKind(ct))
+				icons.AttachmentHero(ct, icons.HeroOptions{
+					Size:    52,
+					Hovered: hovered.Get,
+					Label:   attKind(ct),
+				})
 			})
 		})
 		return box

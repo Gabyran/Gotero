@@ -589,9 +589,19 @@ func (a *App) vocabToolbarButton(_ *ui.Theme) {
 		a.sig().prefsRev.Get()
 		return a.vocabOn()
 	}, func() {
+		hovered := ui.NewSignal(false)
 		ui.ButtonBase().Style(s.Padding(3, 5), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
-			Label(tr("生词本")).Tooltip(tr("生词本")).OnClick(a.openVocab).Children(func() {
-			ui.Icon(icons.Get("book")).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+			Label(tr("生词本")).Tooltip(tr("生词本")).OnHover(hovered.Set).OnClick(a.openVocab).Children(func() {
+			icons.Animated("book", icons.AnimOptions{
+				Size:    16,
+				Hovered: hovered.Get,
+				ColorFunc: func() s.Color {
+					if hovered.Get() {
+						return s.Palette.Text
+					}
+					return s.Palette.TextMuted
+				},
+			})
 		})
 	})
 }

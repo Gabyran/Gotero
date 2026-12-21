@@ -110,15 +110,31 @@ func activeTint(active func() bool) s.Attr {
 }
 
 func toolbarIconBtn(key, icon, label string, active, disabled func() bool) ui.Element {
-	b := ui.ButtonBase().Key(key).Style(toolbarBtnLook).Label(label).Tooltip(label)
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Style(toolbarBtnLook).Label(label).Tooltip(label).OnHover(hovered.Set)
 	if active != nil {
 		b.Style(s.When(active, readerActiveBg))
 	}
 	if disabled != nil {
 		b.Disabled(disabled)
 	}
+	canHover := func() bool {
+		return hovered.Get() && (disabled == nil || !disabled())
+	}
 	return b.Children(func() {
-		ui.Icon(icons.Get(icon)).Style(s.FontSize(15), activeTint(active))
+		icons.Animated(icon, icons.AnimOptions{
+			Size:    15,
+			Hovered: canHover,
+			ColorFunc: func() s.Color {
+				if active != nil && active() {
+					return s.Palette.Accent
+				}
+				if canHover() {
+					return s.Palette.Text
+				}
+				return s.Palette.TextMuted
+			},
+		})
 	})
 }
 
@@ -165,13 +181,28 @@ func (r *nativeReader) toolbar() {
 			r.selectToolButton()
 			ui.Box().Style(s.Width(1), s.Height(14), s.Background(s.Palette.Border), s.Margin(0, 2))
 			for _, tool := range readerTools {
+				tool := tool
 				on := func() bool { return sg.tool.Get() == tool.id }
+				hovered := ui.NewSignal(false)
 				name := tr(tool.name)
 				ui.ButtonBase().Key("reader-tool-"+tool.icon).
 					Style(s.Width(28), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), readerHoverBg, s.When(on, readerActiveBg)).
 					Label(name).Tooltip(tr(tool.tip)).
+					OnHover(hovered.Set).
 					Children(func() {
-						ui.Icon(icons.Get(tool.icon)).Style(s.FontSize(15), activeTint(on))
+						icons.Animated(tool.icon, icons.AnimOptions{
+							Size:    15,
+							Hovered: hovered.Get,
+							ColorFunc: func() s.Color {
+								if on() {
+									return s.Palette.Accent
+								}
+								if hovered.Get() {
+									return s.Palette.Text
+								}
+								return s.Palette.TextMuted
+							},
+						})
 					}).
 					OnClick(r.do(func() { r.pickTool(tool.id, r.tool != tool.id) }))
 				if tool.id == toolEraser {
@@ -209,11 +240,25 @@ func (r *nativeReader) toolbar() {
 			return r.aiEnabled()
 		}, func() {
 			aiOn := func() bool { return sg.ctxOpen.Get() && sg.ctxTab.Get() == paneAIChat }
+			hovered := ui.NewSignal(false)
 			ui.ButtonBase().Key("reader-ai-btn").
 				Style(s.Padding(4, 8), s.Gap(5), toolbarMenuLook, s.When(aiOn, readerActiveBg)).
 				Label(tr("AI 问答")).Tooltip(tr("打开 AI 问答窗格，围绕当前文献提问")).
+				OnHover(hovered.Set).
 				Children(func() {
-					ui.Icon(icons.Get("message-square-text")).Style(s.FontSize(14), activeTint(aiOn))
+					icons.Animated("message-square-text", icons.AnimOptions{
+						Size:    14,
+						Hovered: hovered.Get,
+						ColorFunc: func() s.Color {
+							if aiOn() {
+								return s.Palette.Accent
+							}
+							if hovered.Get() {
+								return s.Palette.Text
+							}
+							return s.Palette.TextMuted
+						},
+					})
 					ui.Text(tr("AI 问答")).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(func() s.Color {
 						if aiOn() {
 							return s.Palette.Accent

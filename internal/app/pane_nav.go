@@ -90,14 +90,27 @@ func (a *App) sectionNav(_ *ui.Theme, scroll ui.Element) {
 	ui.Watch(active.Get, func(i, _ int) { a.pane.active = i })
 	ui.Column().Style(sectionNavLook, style.Padding(12, 0, 8, 0), style.Gap(2), style.Align(style.Center)).Children(func() {
 		for i, s := range sections {
-			b := ui.ButtonBase().Key("nav:"+s.title).Label("跳到"+s.title).Tooltip(s.title).Style(sectionBtnLook, style.Dynamic(func() style.Attr {
+			hovered := ui.NewSignal(false)
+			b := ui.ButtonBase().Key("nav:"+s.title).Label("跳到"+s.title).Tooltip(s.title).OnHover(hovered.Set).Style(sectionBtnLook, style.Dynamic(func() style.Attr {
 				if active.Get() == i {
 					return sectionBtnOn
 				}
 				return style.Attr{}
 			}))
 			b.Children(func() {
-				ui.Icon(icons.Get(s.icon)).Style(style.FontSize(14))
+				icons.Animated(s.icon, icons.AnimOptions{
+					Size:    14,
+					Hovered: hovered.Get,
+					ColorFunc: func() style.Color {
+						if active.Get() == i {
+							return style.Palette.Accent
+						}
+						if hovered.Get() {
+							return style.Palette.Text
+						}
+						return style.Palette.TextMuted
+					},
+				})
 			})
 			b.OnClick(func() {
 				st.ScrollTo(st.X(), max(0, st.Y()+paneSectionY(s)-top()))

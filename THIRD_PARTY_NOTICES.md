@@ -12,6 +12,7 @@ Gotero 本体依据 **GNU Affero General Public License v3.0（AGPL-3.0）** 发
 | :--- | :--- | :--- | :--- | :--- |
 | `github.com/egoist/mygo` | `v1.0.0-beta.2` | 原生桌面窗口与 `ui` 绘制框架 | MIT License | `go.mod` / Go 模块缓存 `LICENSE`（Copyright © 2026 MyGo contributors） |
 | `github.com/dop251/goja`（本地修改版） | `v0.0.0-20261108153707-d8dfb4d8b999` | 通过 `replace => ./third_party/goja` 引入，内置 JS 引擎并补充 `async generator` 支持 | MIT License | [`third_party/goja/LICENSE`](third_party/goja/LICENSE)（Copyright © 2016 Dmitry Panov; Copyright © 2012 Robert Krimen） |
+| `github.com/kubai087/kubai-icons/packages/mygo`（本地裁剪适配版） | `0.28.0` + MyGo v1.0 PR #255 | 通过 `replace => ./third_party/kubai-icons-mygo` 引入，仅保留 Gotero 使用的 Line / Layered 图标子集并补充 `flat.Options.ColorFunc` 与静止帧 SVG 缓存 | MIT License（含 Go Fonts 轮廓字形许可） | [`third_party/kubai-icons-mygo/LICENSE`](third_party/kubai-icons-mygo/LICENSE)（Copyright © 2026 yldm-tech & Kubai087）、`licenses/kubai-icons.txt`、`licenses/go-fonts.txt` |
 | `github.com/ebitengine/purego` | `v0.11.1` | 无 CGo 调用系统/外部动态库（macOS Word dylib 等） | Apache License 2.0 | `go.mod` / Go 模块缓存 `LICENSE` |
 | `github.com/BurntSushi/toml` | `v1.6.0` | TOML 解析库 | MIT License | `go.mod` / Go 模块缓存 `COPYING`（Copyright © 2013 TOML authors） |
 | `github.com/mozillazg/go-pinyin` | `v0.21.0` | 中文汉字转拼音词表数据（`internal/pinyin/table.bin` 来源） | MIT License | MIT（Copyright © 2016 mozillazg） |
@@ -91,7 +92,7 @@ Gotero 本体依据 **GNU Affero General Public License v3.0（AGPL-3.0）** 发
 
 | 目录 | 来源 | 许可证 / 归属说明 |
 | :--- | :--- | :--- |
-| `internal/icons/svg/` | [Lucide](https://lucide.dev)（v0.460.0） | **ISC**，Copyright (c) Lucide Contributors；部分图形源自 Feather（MIT，Cole Bemis） |
+| `internal/icons/svg/` | [Kubai Icons](https://icons.kubai.design)（`kubai-icons` v0.28.0，Line 风格 1.75 描边） | **MIT**，Copyright (c) 2026 Kubai087 and the Kubai Icons contributors |
 | `internal/aiicons/svg/`（除 `magpie.svg`、`yylx.svg`） | 模型供应商标志取自 [LobeHub Icons](https://github.com/lobehub/lobe-icons)，经 magpie 项目整理 | **MIT**，Copyright (c) LobeHub；各标志的商标权归对应厂商，仅用于标出模型来源 |
 | `internal/aiicons/svg/magpie.svg`、`yylx.svg` | magpie 项目 | 随 magpie 授权使用；`yylx.svg` 商标权归对应服务商 |
 

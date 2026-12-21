@@ -186,7 +186,8 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 		text = s.Palette.TextMuted
 	}
 	icon, _, _ := a.navInfo(k)
-	ui.Row().Style(
+	hovered := ui.NewSignal(false)
+	ui.Row().OnHover(hovered.Set).Style(
 		s.Height(28), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(0, 8, 0, padL), s.Gap(8), s.Align(s.Center),
 		s.Radius(6), s.BorderWidth(1),
 		s.BorderColor(func() s.Color {
@@ -202,7 +203,19 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 			return s.Transparent
 		}),
 	).Children(func() {
-		ui.Icon(icons.Get(icon)).Style(s.FontSize(15), s.TextColor(tint(s.Palette.TextMuted)), s.NoShrink(true))
+		icons.Animated(icon, icons.AnimOptions{
+			Size:    15,
+			Hovered: hovered.Get,
+			ColorFunc: func() s.Color {
+				if r.Selected() || highlighted() {
+					return s.Palette.Accent
+				}
+				if hovered.Get() {
+					return s.Palette.Text
+				}
+				return s.Palette.TextMuted
+			},
+		})
 		box := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
 				_, name, _ := info()

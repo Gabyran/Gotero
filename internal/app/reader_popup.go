@@ -26,8 +26,6 @@ const (
 	popCommentShow
 )
 
-var iconCommentPlus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg>`))
-
 var popupShadowCol = s.LightDark(s.RGBA(0, 0, 0, 0.12), s.RGBA(0, 0, 0, 0.36))
 
 func (r *nativeReader) popupBounds() (float32, float32) {
@@ -227,7 +225,7 @@ func (r *nativeReader) selectionPopup() {
 						commentTip = tr("当前文档为只读，无法添加评论")
 					}
 					popupTextBtn("pop-comment", tr("评论"), commentTip, false, commentDisabled, func(ic s.Color) {
-						ui.Icon(iconCommentPlus).Style(s.FontSize(13), s.TextColor(ic))
+						ui.Icon(icons.Get("message-square-plus")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
 						if r.addAnnotationComment(mode, "") {
 							r.sel = nreader.Selection{}

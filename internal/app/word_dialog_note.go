@@ -422,7 +422,7 @@ func (d *wordNoteDialog) viewEmpty(query bool) {
 	hint := s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(24), s.Gap(6)).Children(func() {
 		if query {
-			ui.Icon(wordCiteEmptySVG).Style(s.FontSize(24), faint)
+			ui.Icon(icons.Get("search-x")).Style(s.FontSize(24), faint)
 			ui.Text(func() string { return wordNoteEmptyQueryLabel(strings.TrimSpace(d.input.Get())) }).Style(title)
 			ui.Text(wordNoteText("换个关键词试试。", "Try another keyword.")).Style(hint)
 			return

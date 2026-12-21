@@ -8,6 +8,7 @@ require (
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v1.0.0-beta.13
 	github.com/klauspost/compress v1.18.6
+	github.com/kubai087/kubai-icons/packages/mygo v0.0.0
 	golang.org/x/image v0.46.0
 	golang.org/x/net v0.59.0
 	golang.org/x/sys v0.50.0
@@ -29,3 +30,5 @@ require (
 tool github.com/egoist/mygo/cmd/mygo
 
 replace github.com/dop251/goja => ./third_party/goja
+
+replace github.com/kubai087/kubai-icons/packages/mygo => ./third_party/kubai-icons-mygo

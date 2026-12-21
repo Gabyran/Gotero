@@ -14,21 +14,6 @@ import (
 
 const aiPrefFavorites = "ai.favorites"
 
-const aiStarSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="m8 2 1.8 3.7 4.1.6-3 2.9.7 4.1L8 11.4l-3.6 1.9.7-4.1-3-2.9 4.1-.6z"/></svg>`
-const aiStarOnSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="m8 2 1.8 3.7 4.1.6-3 2.9.7 4.1L8 11.4l-3.6 1.9.7-4.1-3-2.9 4.1-.6z"/></svg>`
-const aiGridSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z"/></svg>`
-
-var aiPickerIcons = map[string]*ui.SVG{}
-
-func aiPickerIcon(src string) *ui.SVG {
-	if ic, ok := aiPickerIcons[src]; ok {
-		return ic
-	}
-	ic, _ := ui.ParseSVG([]byte(src))
-	aiPickerIcons[src] = ic
-	return ic
-}
-
 const aiStarGold = "#D4A017"
 
 type aiPickEnv struct {
@@ -265,8 +250,8 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 	ui.Row().Style(s.Width(s.Fill), s.Height(324)).Children(func() {
 		ui.Column().Style(s.Width(36), s.Height(s.Fill), s.Padding(6, 0), s.Gap(3), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-			aiPickerRail(env, "all", tr("全部模型"), func() { ui.Icon(aiPickerIcon(aiGridSVG)).Style(s.FontSize(15)) })
-			aiPickerRail(env, "fav", tr("收藏"), func() { ui.Icon(aiPickerIcon(aiStarSVG)).Style(s.FontSize(15)) })
+			aiPickerRail(env, "all", tr("全部模型"), func() { ui.Icon(icons.Get("layout-grid")).Style(s.FontSize(15)) })
+			aiPickerRail(env, "fav", tr("收藏"), func() { ui.Icon(icons.Get("star")).Style(s.FontSize(15)) })
 			ui.Box().Style(s.Width(20), s.Height(1), s.Margin(2, 0), s.Background(s.Palette.Border), s.NoShrink(true))
 			ui.ScrollView().Key(env.key+"-pick-rail").Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(3), s.Align(s.Center)).Children(func() {
@@ -452,11 +437,11 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 		ui.Show(func() bool { return fav || hovered.Get() }, func() {
 			starLabel := tr("收藏")
 			starCol := s.Palette.TextMuted
-			svg := aiStarSVG
+			iconName := "star"
 			if fav {
 				starLabel = tr("取消收藏")
 				starCol = s.Hex(aiStarGold)
-				svg = aiStarOnSVG
+				iconName = "star-filled"
 			}
 			ui.ButtonBase().Key(env.key+"-fav-"+sel).Label(starLabel).OnClick(func() {
 				if env.toggleFav != nil {
@@ -470,7 +455,7 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 				s.TextColor(starCol),
 				s.Hover(s.Background(s.Palette.SurfacePressed)),
 			).Children(func() {
-				ui.Icon(aiPickerIcon(svg)).Style(s.FontSize(14))
+				ui.Icon(icons.Get(iconName)).Style(s.FontSize(14))
 			})
 		})
 		if cur {

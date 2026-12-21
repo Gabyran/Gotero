@@ -111,9 +111,19 @@ func (a *App) windowSettingsButton() {
 	if a.showWindowMenuBar() {
 		btnH = 24
 	}
-	b := ui.ButtonBase().Key("window-settings-btn").Style(winSettingsLook, s.Height(btnH)).Label(label).Tooltip(tip)
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key("window-settings-btn").Style(winSettingsLook, s.Height(btnH)).Label(label).Tooltip(tip).OnHover(hovered.Set)
 	b.Children(func() {
-		ui.Icon(icons.Get("settings")).Style(s.FontSize(15))
+		icons.Animated("settings", icons.AnimOptions{
+			Size:    15,
+			Hovered: hovered.Get,
+			ColorFunc: func() s.Color {
+				if hovered.Get() {
+					return s.Palette.Text
+				}
+				return s.Palette.TextMuted
+			},
+		})
 	})
 	b.OnClick(a.triggerSettings)
 }
