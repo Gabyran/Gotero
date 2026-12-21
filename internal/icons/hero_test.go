@@ -110,3 +110,29 @@ func TestHeroUnknownFallsBack(t *testing.T) {
 		t.Fatalf("expected unknown Hero fallback to render pixels")
 	}
 }
+
+func pixelLuma(img *image.RGBA, x, y int) float64 {
+	c := img.RGBAAt(x, y)
+	return 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
+}
+
+func TestHeroCheckmarkUpperTipNotTruncated(t *testing.T) {
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(120), s.Height(120), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Hero("check", HeroOptions{Size: 62, Color: s.Hex("#2f7a4b"), NoShadow: true})
+		})
+	}, 120, 120)
+	defer tt.Close()
+
+	tt.Frame()
+	img := tt.Image()
+	valley := pixelLuma(img, 57, 68)
+	upperTip := pixelLuma(img, 68, 56)
+	discBG := pixelLuma(img, 70, 70)
+	if discBG-valley < 40 {
+		t.Fatalf("expected dark checkmark valley vs lighter soft disc (valley=%.1f, disc=%.1f)", valley, discBG)
+	}
+	if discBG-upperTip < 40 {
+		t.Fatalf("checkmark upper-right arm appears truncated (upperTip=%.1f, valley=%.1f, disc=%.1f)", upperTip, valley, discBG)
+	}
+}
