@@ -363,3 +363,158 @@ func TestIdempotentMathDelimiterStripping(t *testing.T) {
 		})
 	}
 }
+
+func TestSplitMathTokensLatexParenAndBracket(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		want []MathToken
+	}{
+		{
+			name: "inline paren delimiter",
+			text: `公式 \(E = mc^2\) 显示`,
+			want: []MathToken{
+				{Text: "公式 ", Math: false, Block: false},
+				{Text: "E = mc^2", Math: true, Block: false},
+				{Text: " 显示", Math: false, Block: false},
+			},
+		},
+		{
+			name: "inline paren with inner spaces",
+			text: `解为 \( x + y = 1 \)`,
+			want: []MathToken{
+				{Text: "解为 ", Math: false, Block: false},
+				{Text: "x + y = 1", Math: true, Block: false},
+			},
+		},
+		{
+			name: "block bracket delimiter",
+			text: "前\n" + `\[\sum_{i=1}^n x_i\]` + "\n后",
+			want: []MathToken{
+				{Text: "前\n", Math: false, Block: false},
+				{Text: `\sum_{i=1}^n x_i`, Math: true, Block: true},
+				{Text: "\n后", Math: false, Block: false},
+			},
+		},
+		{
+			name: "mixed dollar and latex delimiters in order",
+			text: `先 $a^2$ 再 \(b^2\) 最后 \[c^2\]`,
+			want: []MathToken{
+				{Text: "先 ", Math: false, Block: false},
+				{Text: "a^2", Math: true, Block: false},
+				{Text: " 再 ", Math: false, Block: false},
+				{Text: "b^2", Math: true, Block: false},
+				{Text: " 最后 ", Math: false, Block: false},
+				{Text: "c^2", Math: true, Block: true},
+			},
+		},
+		{
+			name: "escaped backslash before paren or bracket ignored",
+			text: `原样 \\(x\\) 与 \\[y\\]`,
+			want: []MathToken{
+				{Text: `原样 \\(x\\) 与 \\[y\\]`, Math: false, Block: false},
+			},
+		},
+		{
+			name: "double backslash before closing bracket inside matrix",
+			text: `\[a \\\]`,
+			want: []MathToken{
+				{Text: `a \\`, Math: true, Block: true},
+			},
+		},
+		{
+			name: "empty paren and bracket ignored",
+			text: `空 \( \) 与 \[ \]`,
+			want: []MathToken{
+				{Text: `空 \( \) 与 \[ \]`, Math: false, Block: false},
+			},
+		},
+		{
+			name: "unclosed paren and half closed double dollar ignored",
+			text: `未闭合 \(x + y 与 $$x$`,
+			want: []MathToken{
+				{Text: `未闭合 \(x + y 与 $$x$`, Math: false, Block: false},
+			},
+		},
+		{
+			name: "left right parens inside inline paren delimiter",
+			text: `\(\left(\frac{a}{b}\right)\)`,
+			want: []MathToken{
+				{Text: `\left(\frac{a}{b}\right)`, Math: true, Block: false},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SplitMathTokens(tc.text)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("SplitMathTokens(%q) = %#v, want %#v", tc.text, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseAndRoundTripLatexParenBracketAndMultilineBlockMath(t *testing.T) {
+	in := `<div data-schema-version="9">` +
+		`<p>行内 \(E = mc^2\) 与代码 <code>\(raw\)</code></p>` + "\n" +
+		`<p>标签 <span class="math">\(x^2\)</span></p>` + "\n" +
+		`<pre class="math">\[\frac{a}{b}\]</pre>` + "\n" +
+		`<p>\[c^2\]</p>` + "\n" +
+		`<p>$$</p>` + "\n" +
+		`<p>\sum_{i=1}^n x_i</p>` + "\n" +
+		`<p>$$</p>` + "\n" +
+		`<p>\[</p>` + "\n" +
+		`<p>\frac{u}{v}</p>` + "\n" +
+		`<p>\]</p>` + "\n" +
+		`<p>$$<br>\sqrt{x}<br>$$</p>` + "\n" +
+		`<pre>\[code\]</pre>` + "\n</div>"
+
+	n := Parse(in)
+	if n.ReadOnly {
+		t.Fatalf("latex paren/bracket/multiline math note opened read-only:\nNORM:\n%s\nOUT:\n%s", Canon(normalizeMathHTML(in)), Canon(n.HTML(n.Text)))
+	}
+	atoms := collectMathAtoms(n)
+	wantAtoms := []struct {
+		latex string
+		block bool
+	}{
+		{latex: "E = mc^2", block: false},
+		{latex: "x^2", block: false},
+		{latex: `\frac{a}{b}`, block: true},
+		{latex: "c^2", block: true},
+		{latex: `\sum_{i=1}^n x_i`, block: true},
+		{latex: `\frac{u}{v}`, block: true},
+		{latex: `\sqrt{x}`, block: true},
+	}
+	if len(atoms) != len(wantAtoms) {
+		t.Fatalf("got %d math atoms, want %d: %+v", len(atoms), len(wantAtoms), atoms)
+	}
+	for i, w := range wantAtoms {
+		if atoms[i].Latex != w.latex || atoms[i].Block != w.block {
+			t.Fatalf("atom[%d] = {Latex:%q Block:%v}, want {Latex:%q Block:%v}", i, atoms[i].Latex, atoms[i].Block, w.latex, w.block)
+		}
+	}
+
+	out := n.HTML(n.Text)
+	for _, want := range []string{
+		`<span class="math">$E = mc^2$</span>`,
+		`<code>\(raw\)</code>`,
+		`<span class="math">$x^2$</span>`,
+		`<pre class="math">$$\frac{a}{b}$$</pre>`,
+		`<pre class="math">$$c^2$$</pre>`,
+		`<pre class="math">$$\sum_{i=1}^n x_i$$</pre>`,
+		`<pre class="math">$$\frac{u}{v}$$</pre>`,
+		`<pre class="math">$$\sqrt{x}$$</pre>`,
+		`<pre>\[code\]</pre>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("HTML missing %q:\n%s", want, out)
+		}
+	}
+
+	again := Parse(out)
+	if again.ReadOnly || again.HTML(again.Text) != out {
+		t.Fatalf("round trip not fixed point:\n1: %s\n2: %s", out, again.HTML(again.Text))
+	}
+}

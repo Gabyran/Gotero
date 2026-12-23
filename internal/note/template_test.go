@@ -195,3 +195,53 @@ func TestMarkdownToNoteHTMLIsEditable(t *testing.T) {
 		t.Fatalf("imported markdown note opened read-only:\n%s", html)
 	}
 }
+
+func TestMarkdownToNoteHTMLPreservesLatexMath(t *testing.T) {
+	md := strings.Join([]string{
+		"# 公式笔记",
+		"",
+		"行内 $a_i + b_j = c_k$ 与 \\(E = mc^2\\)，以及代码 `\\(raw\\)`。",
+		"",
+		"$$",
+		`\frac{a+b}{c+d}`,
+		"$$",
+		"",
+		`\[`,
+		`\sqrt{x^2 + y^2}`,
+		`\]`,
+		"",
+		"```",
+		`$not_math$`,
+		"```",
+	}, "\n")
+
+	html := MarkdownToNoteHTML(md)
+	n := Parse(html)
+	if n.ReadOnly {
+		t.Fatalf("imported math markdown opened read-only:\n%s", html)
+	}
+	atoms := collectMathAtoms(n)
+	want := []struct {
+		latex string
+		block bool
+	}{
+		{latex: "a_i + b_j = c_k", block: false},
+		{latex: "E = mc^2", block: false},
+		{latex: `\frac{a+b}{c+d}`, block: true},
+		{latex: `\sqrt{x^2 + y^2}`, block: true},
+	}
+	if len(atoms) != len(want) {
+		t.Fatalf("got %d math atoms, want %d:\nHTML:\n%s\natoms: %+v", len(atoms), len(want), html, atoms)
+	}
+	for i, w := range want {
+		if atoms[i].Latex != w.latex || atoms[i].Block != w.block {
+			t.Fatalf("atom[%d] = {Latex:%q Block:%v}, want {Latex:%q Block:%v}", i, atoms[i].Latex, atoms[i].Block, w.latex, w.block)
+		}
+	}
+	if !strings.Contains(html, `<code>\(raw\)</code>`) {
+		t.Fatalf("inline code math was not preserved:\n%s", html)
+	}
+	if !strings.Contains(html, "<pre>$not_math$</pre>") {
+		t.Fatalf("fenced code math was not preserved:\n%s", html)
+	}
+}
