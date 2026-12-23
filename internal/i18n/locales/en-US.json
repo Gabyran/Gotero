@@ -3150,5 +3150,7 @@
   "（还没有填译文）": "(No translation yet)",
   "，读了 ": ", read for ",
   "，跳过 %d 条只读批注": ", skipped %d read-only",
+  "已将 %d 个项目移动到「%s」下": "Moved %d item(s) under \"%s\"",
+  "拖放文件到此处添加附件": "Drop files here to attach",
   "：": ":"
 }

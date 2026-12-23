@@ -90,7 +90,7 @@ func (a *App) sortRows(rows []store.Row) {
 		idx[i] = i
 	}
 	desc := a.desc
-	emptyLast := jrankSortKey(key) || citedIsColumn(key)
+	emptyLast := jrankSortKey(key) || citedIsColumn(key) || key == "collections"
 	sort.SliceStable(idx, func(i, j int) bool {
 		x, y := idx[i], idx[j]
 		cmp := compareSortKeys(keys, empty, x, y, emptyFirst)

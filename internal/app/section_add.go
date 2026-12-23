@@ -70,7 +70,7 @@ func (a *App) addToCollMenu(m *ui.Menu, ids []int64) {
 	}
 	if len(sectionIcons) > 0 {
 		have := a.collsWithAll(ids)
-		a.collMenu(m, 0, func(coll int64) bool { return len(ids) == 0 || have[coll] }, func(coll int64) {
+		a.collMenuChecked(m, 0, func(coll int64) bool { return have[coll] }, func(coll int64) bool { return len(ids) == 0 || have[coll] }, func(coll int64) {
 			a.addTo(coll, ids)
 		})
 		return
@@ -83,7 +83,7 @@ func (a *App) addToCollMenu(m *ui.Menu, ids []int64) {
 			}
 		}
 	}
-	a.wp2bCollMenu(m, colls, 0, func(coll int64) bool { return len(ids) == 0 || have[coll] }, func(coll int64) {
+	a.wp2bCollMenu(m, colls, 0, func(coll int64) bool { return have[coll] }, func(coll int64) bool { return len(ids) == 0 || have[coll] }, func(coll int64) {
 		if a.st != nil {
 			if _, err := a.st.AddToCollection(coll, ids); err != nil {
 				a.setStatus(err.Error())
@@ -94,7 +94,7 @@ func (a *App) addToCollMenu(m *ui.Menu, ids []int64) {
 	})
 }
 
-func (a *App) wp2bCollMenu(m *ui.Menu, colls []store.Collection, parent int64, disabled func(int64) bool, pick func(int64)) {
+func (a *App) wp2bCollMenu(m *ui.Menu, colls []store.Collection, parent int64, checked, disabled func(int64) bool, pick func(int64)) {
 	childrenOf := func(p int64) []store.Collection {
 		var out []store.Collection
 		for _, c := range colls {
@@ -104,16 +104,40 @@ func (a *App) wp2bCollMenu(m *ui.Menu, colls []store.Collection, parent int64, d
 		}
 		return out
 	}
+	var subtreeMatch func(id int64) bool
+	subtreeMatch = func(id int64) bool {
+		if checked == nil {
+			return false
+		}
+		if checked(id) {
+			return true
+		}
+		for _, ch := range childrenOf(id) {
+			if subtreeMatch(ch.ID) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, c := range childrenOf(parent) {
 		c := c
 		if len(childrenOf(c.ID)) == 0 {
-			m.Item(c.Name).Disabled(disabled(c.ID)).OnClick(func() { pick(c.ID) })
+			it := m.Item(c.Name).Disabled(disabled(c.ID)).OnClick(func() { pick(c.ID) })
+			if checked != nil {
+				it.Checked(checked(c.ID))
+			}
 			continue
 		}
-		m.Submenu(c.Name, func(sm *ui.Menu) {
-			sm.Item(c.Name).Disabled(disabled(c.ID)).OnClick(func() { pick(c.ID) })
+		sub := m.Submenu(c.Name, func(sm *ui.Menu) {
+			it := sm.Item(c.Name).Disabled(disabled(c.ID)).OnClick(func() { pick(c.ID) })
+			if checked != nil {
+				it.Checked(checked(c.ID))
+			}
 			sm.Separator()
-			a.wp2bCollMenu(sm, colls, c.ID, disabled, pick)
+			a.wp2bCollMenu(sm, colls, c.ID, checked, disabled, pick)
 		})
+		if checked != nil && subtreeMatch(c.ID) {
+			sub.Trailing("✓")
+		}
 	}
 }

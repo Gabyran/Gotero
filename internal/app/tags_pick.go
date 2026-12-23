@@ -490,7 +490,7 @@ func (a *App) tagMergeApply() {
 	cur := a.sig().cur.Peek()
 	if cur.kind == "tag" && cur.name == old {
 		cur.name = intoName
-		a.sig().cur.Set(cur)
+		a.setCurScope(cur)
 	}
 	a.wp2bLoadItemTags()
 	a.refreshTags()

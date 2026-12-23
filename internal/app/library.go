@@ -239,7 +239,7 @@ func (a *App) refreshLibrary(keep int64) {
 	if cur.kind == "coll" {
 		cur.name = a.collName(cur.id)
 	}
-	sg.cur.Set(cur)
+	a.setCurScope(cur)
 	a.reload()
 	sg.detail.Set(nil)
 	if i, ok := a.index[keep]; ok {
@@ -275,12 +275,25 @@ func (a *App) hasColl(id int64) bool {
 }
 
 func (a *App) libCell(id int64, col int, fill func()) {
-	box := ui.Row().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Align(style.Center)).Children(fill)
+	is := a.imp.sig(a)
+	forceKey := a.dragKey("row", id)
+	box := ui.Row().Style(
+		style.Grow(1), style.Shrink(1), style.MinWidth(0),
+		style.Height(style.Fill), style.Margin(0, -10), style.Padding(0, 10),
+		style.Align(style.Center),
+		style.Background(func() style.Color {
+			if is.rowOver.Get() == id || is.force.Get() == forceKey {
+				return style.Palette.Accent.Alpha(0.18)
+			}
+			return style.Transparent
+		}),
+	).Children(fill)
 	if col >= 0 && col < len(a.tblCols) {
 		if a.tblCols[col].Kind == "att" {
 			box.Style(style.Justify(style.Center))
 		}
 	}
+	a.cellDrop(box, id)
 	box.PopoverMenu(func(m *ui.Menu) {
 		a.itemMenu(m, id)
 		a.pluginItemMenu(m, id)
@@ -731,17 +744,45 @@ func (a *App) isRegular(id int64) bool {
 }
 
 func (a *App) collMenu(m *ui.Menu, parent int64, disabled func(int64) bool, pick func(int64)) {
+	a.collMenuChecked(m, parent, nil, disabled, pick)
+}
+
+func (a *App) collSubtreeMatches(id int64, match func(int64) bool) bool {
+	if match == nil {
+		return false
+	}
+	if match(id) {
+		return true
+	}
+	for _, c := range a.childColls(id) {
+		if a.collSubtreeMatches(c.ID, match) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) collMenuChecked(m *ui.Menu, parent int64, checked, disabled func(int64) bool, pick func(int64)) {
 	for _, c := range a.childColls(parent) {
 		id := c.ID
 		if len(a.childColls(id)) == 0 {
-			m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+			it := m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+			if checked != nil {
+				it.Checked(checked(id))
+			}
 			continue
 		}
-		m.Submenu(c.Name, func(m *ui.Menu) {
-			m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+		sub := m.Submenu(c.Name, func(m *ui.Menu) {
+			it := m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+			if checked != nil {
+				it.Checked(checked(id))
+			}
 			m.Separator()
-			a.collMenu(m, id, disabled, pick)
+			a.collMenuChecked(m, id, checked, disabled, pick)
 		})
+		if checked != nil && a.collSubtreeMatches(id, checked) {
+			sub.Trailing("✓")
+		}
 	}
 }
 
@@ -1139,7 +1180,7 @@ func (a *App) newItem(typ string) {
 	case cur.kind == "tag" || a.inTrash():
 		sg.nav.Set("lib")
 		a.navRow = 0
-		sg.cur.Set(scope{kind: "lib", id: store.CollAll, name: tr(libName)})
+		a.setCurScope(scope{kind: "lib", id: store.CollAll, name: tr(libName)})
 	}
 	id, err := a.st.CreateItem(typ, coll)
 	if err != nil {

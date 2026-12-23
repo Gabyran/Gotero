@@ -33,7 +33,7 @@ func columnSortable(c libColumn) bool {
 		return false
 	}
 	switch c.Kind {
-	case "title", "creators", "field", "fielddate", "year", jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR, progressKind, heatTimeKind,
+	case "title", "creators", "field", "fielddate", "year", "collections", jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR, progressKind, heatTimeKind,
 		citedKind, essTagTextKind, essStatusKind, essRatingKind, essRemarkKind:
 		return true
 	}
@@ -53,6 +53,8 @@ func (a *App) sortValue(c libColumn, r store.Row) string {
 		return a.rowExtra[r.ID].Fields[c.Field]
 	case "year":
 		return rowYear(r.Date)
+	case "collections":
+		return strings.Join(a.columnExtra(r.ID).Collections, ", ")
 	case jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR:
 		return a.jrankSortValue(r, c.Kind)
 	case progressKind:

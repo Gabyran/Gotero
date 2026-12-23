@@ -654,6 +654,7 @@ func (a *App) table() {
 			if !k.dup {
 				tbl.Sort(lv.order)
 			}
+			tbl.RowHeight(32)
 			tbl.Rows.SelectionColor(s.Palette.Accent.Alpha(0.12))
 			tbl.Style(s.Grow(1), s.MinWidth(0)).Label(tr("条目"))
 			lv.table = tbl
@@ -747,7 +748,6 @@ func (a *App) rowSelected(id int64) func() bool {
 }
 
 func (a *App) cell(t *ui.Theme, id int64, col int) {
-	a.rowDrop(id)
 	text, muted := s.Palette.Text, s.Palette.TextMuted
 	if a.dimmed(id) {
 		text = muted
@@ -839,6 +839,8 @@ func (a *App) cell(t *ui.Theme, id int64, col int) {
 		plain(displayDate(it.Added), muted)
 	case "modified":
 		plain(displayDate(it.Modified), muted)
+	case "collections":
+		plain(strings.Join(a.columnExtra(it.ID).Collections, ", "), muted)
 	case "tags":
 		a.tagsCell(t, it.ID, muted, false)
 	case essTagTextKind:

@@ -167,5 +167,5 @@ func (a *App) refreshBuiltinScopeName() {
 	default:
 		return
 	}
-	sg.cur.Set(cur)
+	a.setCurScope(cur)
 }

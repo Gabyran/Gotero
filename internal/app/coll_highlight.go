@@ -17,13 +17,14 @@ type collHighlightData struct {
 }
 
 type collHighlightInput struct {
-	alt    bool
-	manual bool
-	selID  int64
-	chosen int
-	colls  int
-	navRev int
-	detail *store.Detail
+	alt     bool
+	manual  bool
+	selID   int64
+	chosen  int
+	colls   int
+	navRev  int
+	navOpen int
+	detail  *store.Detail
 }
 
 func (a collHighlightInput) equal(b collHighlightInput) bool {
@@ -33,6 +34,7 @@ func (a collHighlightInput) equal(b collHighlightInput) bool {
 		a.chosen == b.chosen &&
 		a.colls == b.colls &&
 		a.navRev == b.navRev &&
+		a.navOpen == b.navOpen &&
 		a.detail == b.detail
 }
 
@@ -77,10 +79,19 @@ func (a *App) collHighlighted(k string) func() bool {
 }
 
 func (a *App) observeCollectionHighlightInput(ev ui.InputEvent) {
-	if ev.Kind == ui.InputKeyUp && (ev.Code == ui.CodeAltLeft || ev.Code == ui.CodeAltRight) && ev.Mods&ui.Alt == 0 {
-		st := a.collHighlight()
-		st.modAlt.Set(false)
-		a.applyCollectionHighlight(st.manual.Peek())
+	if ev.Code != ui.CodeAltLeft && ev.Code != ui.CodeAltRight {
+		return
+	}
+	st := a.collHighlight()
+	switch ev.Kind {
+	case ui.InputKeyDown:
+		st.modAlt.Set(true)
+		a.applyCollectionHighlight(true)
+	case ui.InputKeyUp:
+		if ev.Mods&ui.Alt == 0 {
+			st.modAlt.Set(false)
+			a.applyCollectionHighlight(st.manual.Peek())
+		}
 	}
 }
 
@@ -88,14 +99,16 @@ func (a *App) bindCollectionHighlight() {
 	c := ui.Current()
 	st := a.collHighlight()
 	ui.WatchFunc(func() collHighlightInput {
+		openKeys := a.lv().navOpen.Keys()
 		return collHighlightInput{
-			alt:    c.Modifiers()&ui.Alt != 0,
-			manual: st.manual.Get(),
-			selID:  a.sig().selID.Get(),
-			chosen: a.lv().chosen.Len(),
-			colls:  len(a.sig().colls.Get()),
-			navRev: a.lv().navRev.Get(),
-			detail: a.sig().detail.Get(),
+			alt:     c.Modifiers()&ui.Alt != 0,
+			manual:  st.manual.Get(),
+			selID:   a.sig().selID.Get(),
+			chosen:  a.lv().chosen.Len(),
+			colls:   len(a.sig().colls.Get()),
+			navRev:  a.lv().navRev.Get(),
+			navOpen: len(openKeys),
+			detail:  a.sig().detail.Get(),
 		}
 	}, func(in, prev collHighlightInput) {
 		if in.alt != prev.alt {
@@ -120,6 +133,13 @@ func (a *App) applyCollectionHighlight(on bool) {
 		}
 		return
 	}
+	parentOf := map[int64]int64{}
+	for _, c := range a.sig().colls.Peek() {
+		if c.Parent != 0 {
+			parentOf[c.ID] = c.Parent
+		}
+	}
+	navOpen := a.lv().navOpen
 	next := map[string]bool{}
 	seenItem := map[int64]bool{}
 	for _, id := range ids {
@@ -137,6 +157,15 @@ func (a *App) applyCollectionHighlight(on bool) {
 		}
 		for _, cid := range colls {
 			next[fmt.Sprintf("coll:%d", cid)] = true
+			var collapsed int64
+			for p := parentOf[cid]; p != 0; p = parentOf[p] {
+				if !navOpen.PeekHas(fmt.Sprintf("coll:%d", p)) {
+					collapsed = p
+				}
+			}
+			if collapsed != 0 {
+				next[fmt.Sprintf("coll:%d", collapsed)] = true
+			}
 		}
 	}
 	if len(next) == 0 {

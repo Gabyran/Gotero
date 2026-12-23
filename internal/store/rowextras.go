@@ -5,9 +5,26 @@ import (
 )
 
 type RowExtra struct {
-	Fields map[string]string
-	Tags   []string
-	Notes  int
+	Fields      map[string]string
+	Tags        []string
+	Collections []string
+	Notes       int
+}
+
+func (s *Store) RowCollections(ids []int64) (map[int64][]string, error) {
+	out := map[int64][]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	r, err := s.Query(`SELECT ci.item AS item, c.name AS name FROM collection_items ci JOIN collections c ON c.id=ci.coll WHERE ci.item IN (` + joinIDs(ids) + `) ORDER BY ci.item, c.name COLLATE NOCASE`)
+	if err != nil {
+		return nil, err
+	}
+	for r.Next() {
+		id := r.Int("item")
+		out[id] = append(out[id], r.Str("name"))
+	}
+	return out, nil
 }
 
 func (s *Store) RowExtras(ids []int64, fields []string, wantTags, wantKids bool) (map[int64]RowExtra, error) {

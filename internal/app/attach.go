@@ -231,10 +231,17 @@ type rowInfo struct {
 	title string
 }
 
+func (a *App) regularTarget(id int64) (rowInfo, bool) {
+	if k, ok := a.kid[id]; ok && k.Parent != 0 {
+		return a.regular(k.Parent)
+	}
+	return a.regular(id)
+}
+
 func (a *App) itemTarget(id int64) dropTarget {
-	if r, ok := a.regular(id); ok {
-		if lib, key, err := a.st.ItemLibrary(id); err == nil {
-			return dropTarget{lib: lib, parent: key, parentID: id, name: r.title}
+	if r, ok := a.regularTarget(id); ok {
+		if lib, key, err := a.st.ItemLibrary(r.id); err == nil {
+			return dropTarget{lib: lib, parent: key, parentID: r.id, name: r.title}
 		}
 	}
 	return a.scopeTarget()
@@ -645,32 +652,48 @@ func (a *App) selectedID() int64 {
 
 func (a *App) dragKey(kind string, id any) string { return fmt.Sprint(kind, ":", id) }
 
-func (a *App) rowDrop(id int64) {
-	is := a.imp.sig(a)
-	forceKey := a.dragKey("row", id)
-	o := ui.Box().Style(
-		s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Right(0), s.ZIndex(1),
-		s.Background(func() s.Color {
-			if is.rowOver.Get() == id || is.force.Get() == forceKey {
-				return s.Palette.Accent.Alpha(0.18)
-			}
-			return s.Transparent
-		}),
-	)
-	o.OnFileDrop(func(files []string) {
-		a.imp.rowCur, a.imp.rowPrev = 0, 0
-		is.rowOver.Set(0)
-		a.dropFiles(a.itemTarget(id), files)
-	})
-	o.OnFileDragOver(func(over bool) {
-		if over {
-			a.imp.rowCur = id
-			is.rowOver.Set(id)
-		} else if is.rowOver.Peek() == id {
-			a.imp.rowCur = 0
-			is.rowOver.Set(0)
+func (a *App) canAttachDragTo(targetID int64, ids []int64) (int64, bool) {
+	if a.inTrash() || len(ids) == 0 {
+		return 0, false
+	}
+	parent, ok := a.regularTarget(targetID)
+	if !ok {
+		return 0, false
+	}
+	items := a.sig().items.Peek()
+	for _, id := range ids {
+		if id == parent.id {
+			return 0, false
 		}
-	})
+		if k, isKid := a.kid[id]; isKid {
+			if k.Parent == parent.id {
+				return 0, false
+			}
+			continue
+		}
+		i, found := a.index[id]
+		if !found || i >= len(items) || (items[i].Type != "attachment" && items[i].Type != "note") {
+			return 0, false
+		}
+	}
+	return parent.id, true
+}
+
+func (a *App) dropAttachItems(targetID int64, ids []int64) bool {
+	parentID, ok := a.canAttachDragTo(targetID, ids)
+	if !ok {
+		return false
+	}
+	if err := a.st.ChangeParentItem(ids, parentID); err != nil {
+		a.setStatus(err.Error())
+		return false
+	}
+	a.lv().open.Add(parentID)
+	if r, ok := a.regular(parentID); ok {
+		a.setStatus(trf("已将 %d 个项目移动到「%s」下", len(ids), r.title))
+	}
+	a.refreshLibrary(parentID)
+	return true
 }
 
 func (a *App) cellDrop(e ui.Element, id int64) {
@@ -688,6 +711,94 @@ func (a *App) cellDrop(e ui.Element, id int64) {
 			a.imp.rowCur = 0
 			is.rowOver.Set(0)
 		}
+	})
+	e.OnDragOver(func(v any, over bool) {
+		d, ok := v.(libItemsDrag)
+		if over && ok {
+			if _, can := a.canAttachDragTo(id, d.ids); can {
+				a.imp.rowCur = id
+				is.rowOver.Set(id)
+				return
+			}
+		}
+		if is.rowOver.Peek() == id {
+			a.imp.rowCur = 0
+			is.rowOver.Set(0)
+		}
+	})
+	e.OnDrop(func(v any, _ ui.Point) {
+		a.imp.rowCur, a.imp.rowPrev = 0, 0
+		is.rowOver.Set(0)
+		if d, ok := v.(libItemsDrag); ok {
+			a.dropAttachItems(id, d.ids)
+		}
+	})
+}
+
+func (a *App) detailAttachmentDrop(box ui.Element) {
+	over := ui.NewSignal(false)
+	box.Style(
+		s.Radius(6),
+		s.BorderWidth(1),
+		s.BorderColor(func() s.Color {
+			if over.Get() {
+				return s.Palette.Accent.Alpha(0.75)
+			}
+			return s.Transparent
+		}),
+		s.Background(func() s.Color {
+			if over.Get() {
+				return s.Palette.Accent.Alpha(0.10)
+			}
+			return s.Transparent
+		}),
+	)
+	targetID := func() int64 {
+		d := a.sig().detail.Peek()
+		if d == nil || d.Deleted || !a.canEdit() {
+			return 0
+		}
+		r, ok := a.regularTarget(d.ID)
+		if !ok {
+			return 0
+		}
+		return r.id
+	}
+	box.OnFileDragOver(func(in bool) {
+		over.Set(in && targetID() != 0)
+	})
+	box.OnFileDrop(func(files []string) {
+		over.Set(false)
+		id := targetID()
+		if id == 0 {
+			return
+		}
+		a.expandPaneSection(secAttachments, nil)
+		a.dropFiles(a.itemTarget(id), files)
+	})
+	box.OnDragOver(func(v any, in bool) {
+		if !in {
+			over.Set(false)
+			return
+		}
+		id := targetID()
+		d, ok := v.(libItemsDrag)
+		if id == 0 || !ok {
+			over.Set(false)
+			return
+		}
+		_, can := a.canAttachDragTo(id, d.ids)
+		over.Set(can)
+	})
+	box.OnDrop(func(v any, _ ui.Point) {
+		over.Set(false)
+		id := targetID()
+		d, ok := v.(libItemsDrag)
+		if id == 0 || !ok {
+			return
+		}
+		a.expandPaneSection(secAttachments, nil)
+		a.dropAttachItems(id, d.ids)
 	})
 }
 
@@ -716,7 +827,7 @@ func (a *App) dropHint() {
 		}
 		switch {
 		case row != 0:
-			if r, ok := a.regular(row); ok {
+			if r, ok := a.regularTarget(row); ok {
 				return "添加为“" + truncate(r.title, 40) + "”的附件"
 			}
 			return "导入到“" + a.scopeTarget().name + "”"

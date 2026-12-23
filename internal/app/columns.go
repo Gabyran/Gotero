@@ -57,6 +57,7 @@ var libColumnDefs = []libColumn{
 	{ID: "shortTitle", Title: "短标题", Label: "短标题", Width: 100, MinWidth: 60, Sortable: true, Kind: "field", Field: "shortTitle"},
 	{ID: "dateAdded", Title: "添加日期", Label: "添加日期", Width: 90, MinWidth: 50, Sortable: true, Kind: "added"},
 	{ID: "dateModified", Title: "修改日期", Label: "修改日期", Width: 90, MinWidth: 50, Sortable: true, Kind: "modified"},
+	{ID: "collections", Title: "分类", Label: "分类", Width: 130, MinWidth: 60, Sortable: true, Kind: "collections"},
 	{ID: "tags", Title: "标签", Label: "标签", Width: 120, MinWidth: 60, Kind: "tags"},
 	{ID: essTagTextKind, Title: "#标签", Label: "#标签", Width: 100, MinWidth: 50, Sortable: true, Kind: essTagTextKind},
 	{ID: essStatusKind, Title: "状态", Label: "状态", Width: 84, MinWidth: 50, Sortable: true, Kind: essStatusKind},
@@ -240,7 +241,7 @@ func (a *App) loadRowExtras(rows []store.Row) {
 	a.loadProgress(rows)
 	a.loadHeat(rows)
 	names := make([]string, 0, 5)
-	wantTags, wantKids := false, false
+	wantTags, wantKids, wantColls := false, false, false
 	names = append(names, "extra")
 	for _, c := range a.visibleColumns() {
 		switch c.Kind {
@@ -252,6 +253,8 @@ func (a *App) loadRowExtras(rows []store.Row) {
 			names = append(names, jrankVenueFields...)
 		case citedKind:
 			names = append(names, citedField)
+		case "collections":
+			wantColls = true
 		case "tags":
 			wantTags = true
 		case essTagTextKind:
@@ -272,6 +275,11 @@ func (a *App) loadRowExtras(rows []store.Row) {
 	switch a.sort {
 	case essTagTextKind, essStatusKind, essRatingKind, essRemarkKind:
 		names = append(names, "extra")
+	case "collections":
+		wantColls = true
+	}
+	if a.subSort == "collections" {
+		wantColls = true
 	}
 	if a.sort == essStatusKind || a.sort == essRatingKind {
 		wantTags = true
@@ -286,7 +294,7 @@ func (a *App) loadRowExtras(rows []store.Row) {
 	if a.citedReady() {
 		names = append(names, citedField)
 	}
-	if len(names) == 0 && !wantTags && !wantKids {
+	if len(names) == 0 && !wantTags && !wantKids && !wantColls {
 		a.rowExtra = nil
 		return
 	}
@@ -298,6 +306,18 @@ func (a *App) loadRowExtras(rows []store.Row) {
 	if err != nil {
 		a.setStatus(err.Error())
 		return
+	}
+	if wantColls {
+		colls, err := a.st.RowCollections(ids)
+		if err != nil {
+			a.setStatus(err.Error())
+			return
+		}
+		for id, list := range colls {
+			e := extras[id]
+			e.Collections = list
+			extras[id] = e
+		}
 	}
 	a.rowExtra = extras
 }
