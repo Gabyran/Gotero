@@ -52,6 +52,12 @@ func ParseNoteSegments(html string) []NoteSegment {
 					if buf.Len() > 0 && !strings.HasSuffix(buf.String(), "\n") {
 						buf.WriteByte('\n')
 					}
+				case note.AtomMath:
+					if at.Label != "" {
+						buf.WriteString(at.Label)
+					} else if at.Latex != "" {
+						buf.WriteString(at.Latex)
+					}
 				}
 				continue
 			}

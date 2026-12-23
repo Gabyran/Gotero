@@ -25,34 +25,43 @@ const noteSaveDelay = time.Second
 const noteFontSize = 13.5
 
 type noteEditorSignals struct {
-	rev      *ui.Signal[int]
-	dirty    *ui.Signal[bool]
-	readOnly *ui.Signal[bool]
-	failed   *ui.Signal[string]
-	spansVer *ui.Signal[int]
-	linkOpen *ui.Signal[bool]
-	linkURL  *ui.Signal[string]
-	citeOpen *ui.Signal[bool]
+	rev         *ui.Signal[int]
+	dirty       *ui.Signal[bool]
+	readOnly    *ui.Signal[bool]
+	failed      *ui.Signal[string]
+	spansVer    *ui.Signal[int]
+	linkOpen    *ui.Signal[bool]
+	linkURL     *ui.Signal[string]
+	citeOpen    *ui.Signal[bool]
+	mathOpen    *ui.Signal[bool]
+	mathLatex   *ui.Signal[string]
+	mathBlock   *ui.Signal[bool]
+	mathEditing *ui.Signal[bool]
 }
 
 type noteEditor struct {
-	id       int64
-	parent   int64
-	note     *note.Note
-	doc      *richtext.Document
-	saved    string
-	seen     uint64
-	dirty    bool
-	due      time.Time
-	focus    bool
-	failed   string
-	linkOpen bool
-	linkURL  string
-	typing   bool
-	viewOnly bool
-	rev      uint64
-	dressed  uint64
-	tried    map[*richtext.Attachment]bool
+	id        int64
+	parent    int64
+	note      *note.Note
+	doc       *richtext.Document
+	saved     string
+	seen      uint64
+	dirty     bool
+	due       time.Time
+	focus     bool
+	failed    string
+	linkOpen  bool
+	linkURL   string
+	mathOpen     bool
+	mathLatex    string
+	mathBlock    bool
+	mathPos      int
+	skipAutoMath bool
+	typing       bool
+	viewOnly  bool
+	rev       uint64
+	dressed   uint64
+	tried     map[*richtext.Attachment]bool
 
 	lib          int
 	fontSize     float32
@@ -83,14 +92,18 @@ func (e *noteEditor) sig() *noteEditorSignals {
 			ro = e.note.ReadOnly
 		}
 		e.sigs = &noteEditorSignals{
-			rev:      ui.NewSignal(0),
-			dirty:    ui.NewSignal(e.dirty),
-			readOnly: ui.NewSignal(ro),
-			failed:   ui.NewSignal(e.failed),
-			spansVer: ui.NewSignal(e.spansVer),
-			linkOpen: ui.NewSignal(e.linkOpen),
-			linkURL:  ui.NewSignal(e.linkURL),
-			citeOpen: ui.NewSignal(e.citeOpen),
+			rev:         ui.NewSignal(0),
+			dirty:       ui.NewSignal(e.dirty),
+			readOnly:    ui.NewSignal(ro),
+			failed:      ui.NewSignal(e.failed),
+			spansVer:    ui.NewSignal(e.spansVer),
+			linkOpen:    ui.NewSignal(e.linkOpen),
+			linkURL:     ui.NewSignal(e.linkURL),
+			citeOpen:    ui.NewSignal(e.citeOpen),
+			mathOpen:    ui.NewSignal(e.mathOpen),
+			mathLatex:   ui.NewSignal(e.mathLatex),
+			mathBlock:   ui.NewSignal(e.mathBlock),
+			mathEditing: ui.NewSignal(false),
 		}
 	}
 	return e.sigs
@@ -109,6 +122,9 @@ func (e *noteEditor) syncSignals() {
 	e.sigs.linkOpen.Set(e.linkOpen)
 	e.sigs.linkURL.Set(e.linkURL)
 	e.sigs.citeOpen.Set(e.citeOpen)
+	e.sigs.mathOpen.Set(e.mathOpen)
+	e.sigs.mathLatex.Set(e.mathLatex)
+	e.sigs.mathBlock.Set(e.mathBlock)
 	bumpRev(e.sigs.rev)
 }
 
@@ -369,6 +385,11 @@ func noteRichTextTheme() *richtext.Theme {
 
 func (e *noteEditor) onEditorChange(c *ui.Context) {
 	es := e.sig()
+	if e.skipAutoMath {
+		e.skipAutoMath = false
+	} else {
+		e.convertTypedMath()
+	}
 	e.seen = e.doc.Version()
 	if !e.note.ReadOnly && !e.viewOnly {
 		e.dirty = true
@@ -531,6 +552,21 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						FontSize:      size,
 						ReadOnly:      ro,
 						OnChange:      func() { e.onEditorChange(c) },
+						OnCommand: func(name string) bool {
+							if name == "undo" || name == "redo" {
+								e.skipAutoMath = true
+							}
+							return false
+						},
+						OnKey: func(key ui.Key, mods ui.Modifiers) bool {
+							if key == ui.KeyZ && mods&(ui.Cmd|ui.Ctrl) != 0 {
+								e.skipAutoMath = true
+							}
+							if key == ui.KeyY && mods&ui.Ctrl != 0 {
+								e.skipAutoMath = true
+							}
+							return false
+						},
 						OnLinkCommand: e.openLink,
 						TagStyle:      func(tag string) s.Attr { return noteTagStyle(tag, size, dark) },
 						Spans: func(p int, pstyle richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
@@ -550,6 +586,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						ed.OnShortcut(ui.Cmd, ui.KeyK, e.openLink)
 					}
 					e.citationMenu(ed)
+					e.mathMenu(ed, ro)
 					if e.focus {
 						e.focus = false
 						ed.AutoFocus()
@@ -911,12 +948,12 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 	})
 
 	sep := func() {
-		ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, 2), s.Background(marginStyle.Separator), s.NoShrink(true))
+		ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, 1), s.Background(marginStyle.Separator), s.NoShrink(true))
 	}
 	toggle := func(key, tip, icon string, on *ui.Signal[bool], run func()) ui.Element {
 		return ui.Toggle(on, "").Key("note-"+key).KeepFocus().
 			Style(
-				s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.MinWidth(0), s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
 				s.Justify(s.Center), s.Align(s.Center),
 				s.TextColor(s.Palette.TextMuted),
 				s.Hover(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
@@ -940,7 +977,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 	}
 	ui.Toolbar(func() {
 		marginToolbarSelect(styleLabel, styles).Key("note-style").KeepFocus().
-			Style(s.Width(66)).Label(tr("格式化文本")).
+			Style(s.MinWidth(66), s.Width(66), s.Padding(4, 8)).Label(tr("格式化文本")).
 			OnChange(func() {
 				chosen := styleLabel.Peek()
 				for i, lbl := range styles {
@@ -987,9 +1024,73 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 		toggle("strike", tr("删除线"), "strikethrough", strikeOn, doc.ToggleStrikethrough)
 		toggle("sup", tr("上标"), "superscript", supOn, func() { tag(note.TagSup) })
 		toggle("sub", tr("下标"), "subscript", subOn, func() { tag(note.TagSub) })
+		mathBtn := ui.ButtonBase().Key("note-math").KeepFocus().
+			Style(
+				s.MinWidth(0), s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.Justify(s.Center), s.Align(s.Center),
+				s.TextColor(s.Palette.TextMuted),
+				hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+			).
+			Label(tr("插入公式")).Tooltip(tr("插入公式 ($…$ / \\(…\\))")).
+			OnClick(e.openMathPopover).
+			Children(func() {
+				ui.Text("Σ").Style(s.FontSize(13), s.FontWeight(500))
+			})
+		marginPopover(mathBtn, es.mathOpen, func() {
+			commitMath := func() {
+				e.commitMathFormula(ui.Current())
+			}
+			ui.Column().Style(s.Gap(8)).Children(func() {
+				ui.TextInput(es.mathLatex).Placeholder(tr("输入 LaTeX 公式，如 \\frac{a}{b}")).OnSubmit(commitMath).
+					AutoFocus().Style(s.Width(260)).Label(tr("输入 LaTeX 公式")).
+					OnChange(func() { e.mathLatex = es.mathLatex.Peek() })
+				ui.DynamicOn(func() string {
+					return strings.TrimSpace(es.mathLatex.Get())
+				}, func(latex string) {
+					if latex == "" {
+						return
+					}
+					var previewEl ui.Element
+					previewEl = ui.Box().Ref(&previewEl).Label(latex).Style(
+						s.Width(260), s.Height(48), s.Radius(6),
+						s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
+					).Draw(func(p *ui.Painter, r ui.Rect) {
+						raw, inferred := stripUserMathInput(latex)
+						if raw == "" {
+							return
+						}
+						blk := es.mathBlock.Peek() || inferred
+						mb := prepareMathBox(raw, 14, blk)
+						fg := p.Theme().Text
+						if !fg.IsSet() {
+							fg = s.Hex("#1f2328")
+						}
+						paintMathBox(p, mb, r, 10, fg)
+					})
+					ui.Effect(func() {
+						es.mathBlock.Get()
+						if previewEl.Valid() {
+							previewEl.Repaint()
+						}
+					})
+				})
+				ui.Row().Style(s.Width(260), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Checkbox(es.mathBlock, tr("块级公式")).Key("note-math-block").OnChange(func() {
+						e.mathBlock = es.mathBlock.Peek()
+					})
+					ui.Spacer()
+					ui.Show(es.mathEditing.Get, func() {
+						ui.Button(tr("删除")).Key("note-math-del").OnClick(func() {
+							e.deleteEditingMath(ui.Current())
+						})
+					})
+					ui.PrimaryButton(tr("确定")).Key("note-math-ok").OnClick(commitMath)
+				})
+			})
+		})
 		ui.Button("").Key("note-clear").KeepFocus().
 			Style(
-				s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.MinWidth(0), s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
 				s.Justify(s.Center), s.Align(s.Center),
 				s.TextColor(s.Palette.TextMuted),
 				hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
@@ -1000,7 +1101,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 				ui.Icon(icons.Get("remove-formatting")).Style(s.FontSize(13))
 			})
 	}).Label(tr("格式")).Style(
-		s.NoShrink(true), s.Padding(3, 8), s.Gap(1),
+		s.NoShrink(true), s.Padding(3, 6), s.Gap(1),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 	)
 }

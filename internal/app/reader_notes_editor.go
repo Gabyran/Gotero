@@ -14,7 +14,9 @@ const wp3bNoteSaveDelay = time.Second
 func (r *nativeReader) noteEditor(key, html string) {
 	c := ui.Current()
 	readOnly := func() {
-		doc := richtext.NewDocument(note.Parse(html).Text)
+		parsed := note.Parse(html)
+		dressReadOnlyNoteAtoms(parsed.Text)
+		doc := richtext.NewDocument(parsed.Text)
 		richtext.Editor(doc, richtext.EditorOptions{
 			Label:       "笔记",
 			Placeholder: "未命名笔记",
@@ -86,6 +88,7 @@ func (r *nativeReader) noteEditor(key, html string) {
 			if ned.note != nil && ned.note.ReadOnly {
 				return
 			}
+			ned.convertTypedMath()
 			ned.dirty = true
 			if saveTimer != nil {
 				saveTimer()
