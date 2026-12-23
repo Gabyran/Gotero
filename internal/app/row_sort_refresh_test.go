@@ -15,7 +15,7 @@ func TestListOrderAfterDateEdit(t *testing.T) {
 	}
 
 	pickItem(t, a, "Geografía de la niebla")
-	tt := editTester(a)
+	tt := newEditTester(t, a)
 	click(t, tt, "编辑日期")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("2010")

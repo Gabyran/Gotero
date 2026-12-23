@@ -654,7 +654,10 @@ func (f *wp2bLibFixture) open() {
 		}
 	}
 	tt := ui.NewTester(func() { wp2bHarnessView(a) }, 1240, 780)
-	t.Cleanup(func() { assertTesterClean(t, tt) })
+	t.Cleanup(func() {
+		assertTesterClean(t, tt)
+		tt.Close()
+	})
 	tt.Frame()
 	f.tt = tt
 }

@@ -62,14 +62,15 @@ func (f *fakeTranslator) Lookup(ctx context.Context, id string) (*translate.Look
 func freshApp(t *testing.T) (*App, *fakeTranslator) {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(filepath.Join(dir, "gotero.db"))
+	dbPath := filepath.Join(dir, "gotero.db")
+	if err := os.WriteFile(dbPath, freshAppStoreTemplate(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	if err := st.Exec(`INSERT INTO libraries(id, type, version) VALUES(1, 'user', 0)`); err != nil {
-		t.Fatal(err)
-	}
 	cfg := t.TempDir()
 	host, err := plugin.NewHost(filepath.Join(cfg, "plugins.toml"), filepath.Join(cfg, "plugins"))
 	if err != nil {

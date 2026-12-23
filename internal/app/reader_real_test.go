@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +77,12 @@ func writeShot(t *testing.T, tt *ui.Tester, path string) {
 	img := tt.Image()
 	if img == nil {
 		t.Fatalf("no frame for %s", path)
+	}
+	if !shouldWriteTestShots() && strings.Contains(filepath.ToSlash(path), "/screenshots/") {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
 	}
 	f, err := os.Create(path)
 	if err != nil {

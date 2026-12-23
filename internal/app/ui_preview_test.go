@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	gosync "sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -73,6 +75,14 @@ type uiPreviewScene struct {
 	Shots       []uiPreviewShot `json:"shots,omitempty"`
 }
 
+type previewFrameJob struct {
+	img     *image.RGBA
+	path    string
+	srcPath string
+	srcDone chan struct{}
+	done    chan struct{}
+}
+
 type uiPreviewRecorder struct {
 	t           *testing.T
 	dir         string
@@ -97,6 +107,110 @@ type uiPreviewRecorder struct {
 	interactive bool
 	app         *App
 	afterAct    func(*ui.Tester)
+	encOnce     gosync.Once
+	encCh       chan previewFrameJob
+	encPending  gosync.WaitGroup
+	encWorkers  gosync.WaitGroup
+	encClose    gosync.Once
+	encErrMu    gosync.Mutex
+	encErr      error
+	lastPath    string
+	lastDone    chan struct{}
+}
+
+func (r *uiPreviewRecorder) startEncoder() {
+	r.encOnce.Do(func() {
+		workers := runtime.GOMAXPROCS(0)
+		if workers < 2 {
+			workers = 2
+		}
+		if workers > 8 {
+			workers = 8
+		}
+		r.encCh = make(chan previewFrameJob, workers*2)
+		for range workers {
+			r.encWorkers.Add(1)
+			go func() {
+				defer r.encWorkers.Done()
+				var buf bytes.Buffer
+				for job := range r.encCh {
+					var err error
+					if job.img != nil {
+						buf.Reset()
+						err = previewFrameEncoder.Encode(&buf, job.img)
+						if err == nil {
+							err = os.WriteFile(job.path, buf.Bytes(), 0o644)
+						}
+					} else if job.srcPath != "" {
+						if job.srcDone != nil {
+							<-job.srcDone
+						}
+						err = os.Link(job.srcPath, job.path)
+						if err != nil {
+							if raw, rerr := os.ReadFile(job.srcPath); rerr == nil {
+								err = os.WriteFile(job.path, raw, 0o644)
+							}
+						}
+					}
+					if err != nil {
+						r.encErrMu.Lock()
+						if r.encErr == nil {
+							r.encErr = err
+						}
+						r.encErrMu.Unlock()
+					}
+					if job.done != nil {
+						close(job.done)
+					}
+					r.encPending.Done()
+				}
+			}()
+		}
+		r.t.Cleanup(func() {
+			r.encPending.Wait()
+			r.encClose.Do(func() {
+				if r.encCh != nil {
+					close(r.encCh)
+				}
+			})
+			r.encWorkers.Wait()
+		})
+	})
+}
+
+func (r *uiPreviewRecorder) enqueueFrame(img *image.RGBA) {
+	r.t.Helper()
+	r.startEncoder()
+	r.frameIdx++
+	path := filepath.Join(r.dir, fmt.Sprintf("frame-%04d.png", r.frameIdx))
+	done := make(chan struct{})
+	r.lastPath = path
+	r.lastDone = done
+	r.encPending.Add(1)
+	r.encCh <- previewFrameJob{img: img, path: path, done: done}
+}
+
+func (r *uiPreviewRecorder) enqueueDuplicateFrame() {
+	r.t.Helper()
+	r.startEncoder()
+	r.frameIdx++
+	path := filepath.Join(r.dir, fmt.Sprintf("frame-%04d.png", r.frameIdx))
+	srcPath := r.lastPath
+	srcDone := r.lastDone
+	done := make(chan struct{})
+	r.encPending.Add(1)
+	r.encCh <- previewFrameJob{path: path, srcPath: srcPath, srcDone: srcDone, done: done}
+}
+
+func (r *uiPreviewRecorder) flushFrames() {
+	r.t.Helper()
+	r.encPending.Wait()
+	r.encErrMu.Lock()
+	err := r.encErr
+	r.encErrMu.Unlock()
+	if err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 func (r *uiPreviewRecorder) drainUI() bool {
@@ -149,6 +263,7 @@ func (r *uiPreviewRecorder) assertSanity(tt *ui.Tester, where string) {
 
 func (r *uiPreviewRecorder) wipeOnLeak(reason string) {
 	r.t.Helper()
+	r.encPending.Wait()
 	r.leak = true
 	r.errors = append(r.errors, reason)
 	entries, _ := os.ReadDir(r.dir)
@@ -161,6 +276,8 @@ func (r *uiPreviewRecorder) wipeOnLeak(reason string) {
 	}
 	r.scenes = nil
 	r.frameIdx = 0
+	r.lastPath = ""
+	r.lastDone = nil
 	r.writeManifest()
 	r.t.Fatalf("UI preview screen-sanity leak guard triggered: %s", reason)
 }
@@ -191,7 +308,7 @@ func (r *uiPreviewRecorder) encodeCleanImage(tt *ui.Tester) []byte {
 		r.t.Fatalf("clean shot looks blank (only %d sampled colors)", previewColorCount(img))
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := previewFrameEncoder.Encode(&buf, img); err != nil {
 		r.t.Fatal(err)
 	}
 	return buf.Bytes()
@@ -264,18 +381,17 @@ func (r *uiPreviewRecorder) writeFrameBytes(raw []byte) {
 
 func (r *uiPreviewRecorder) hold(tt *ui.Tester, frames int) []byte {
 	r.t.Helper()
-	var last []byte
 	for i := 0; i < frames; i++ {
 		drained := r.drainUI()
-		if i == 0 || drained || r.cursorAnimating() || tt.Animating() || tt.FrameRequested() {
-			last = r.captureFrame(tt)
+		if i == 0 || drained || r.cursorAnimating() || tt.Animating() || tt.FrameRequested() || r.lastPath == "" {
+			r.captureFrame(tt)
 		} else {
 			stepPreviewFrame(tt)
-			r.writeFrameBytes(last)
+			r.enqueueDuplicateFrame()
 			r.tickCursor()
 		}
 	}
-	return last
+	return nil
 }
 
 func (r *uiPreviewRecorder) saveStillBytes(name string, raw []byte) {
@@ -297,9 +413,17 @@ func (r *uiPreviewRecorder) scene(scope, id, name, desc, still string, fn func()
 	stillRel := ""
 	if len(r.activeShots) > 0 {
 		stillRel = r.activeShots[len(r.activeShots)-1].File
-	} else if still != "" && len(lastRaw) > 0 {
-		r.saveStillBytes(still, lastRaw)
-		stillRel = filepath.ToSlash(filepath.Join("stills", still))
+	} else if still != "" {
+		if len(lastRaw) == 0 && r.lastPath != "" {
+			r.flushFrames()
+			if raw, err := os.ReadFile(r.lastPath); err == nil {
+				lastRaw = raw
+			}
+		}
+		if len(lastRaw) > 0 {
+			r.saveStillBytes(still, lastRaw)
+			stillRel = filepath.ToSlash(filepath.Join("stills", still))
+		}
 	}
 	r.scenes = append(r.scenes, uiPreviewScene{
 		ID:          id,
@@ -315,6 +439,7 @@ func (r *uiPreviewRecorder) scene(scope, id, name, desc, still string, fn func()
 
 func (r *uiPreviewRecorder) writeManifest() {
 	r.t.Helper()
+	r.flushFrames()
 	manifest := uiPreviewManifest{
 		Title:       r.planTitle,
 		Director:    r.director,

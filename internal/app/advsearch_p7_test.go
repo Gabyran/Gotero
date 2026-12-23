@@ -19,6 +19,9 @@ func writeWP3Shot(t *testing.T, tt *ui.Tester, name string) {
 	if img == nil {
 		t.Fatalf("no frame rendered for %s", name)
 	}
+	if !shouldWriteTestShots() {
+		return
+	}
 	dir := filepath.Join("..", "..", "screenshots")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

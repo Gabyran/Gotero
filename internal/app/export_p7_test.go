@@ -12,6 +12,13 @@ import (
 
 func saveTestShot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
+	img := tt.Image()
+	if img == nil {
+		t.Fatalf("no frame for %s", name)
+	}
+	if !shouldWriteTestShots() {
+		return
+	}
 	dir := filepath.Join("..", "..", "screenshots")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -21,7 +28,7 @@ func saveTestShot(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := png.Encode(f, tt.Image()); err != nil {
+	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
 	}
 }

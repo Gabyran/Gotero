@@ -109,7 +109,10 @@ func newEditTester(t *testing.T, a *App) *ui.Tester {
 	t.Helper()
 	ui.TakeTurn(t)
 	tt := editTester(a)
-	t.Cleanup(func() { assertTesterClean(t, tt) })
+	t.Cleanup(func() {
+		assertTesterClean(t, tt)
+		tt.Close()
+	})
 	return tt
 }
 

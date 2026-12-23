@@ -31,7 +31,10 @@ func wp2bInspectItemMenu(t *testing.T, f *wp2bLibFixture, id int64) []string {
 				ContextMenu(func(m *ui.Menu) { wp2bHarnessItemMenu(f.a, m, id) })
 		})
 	}, 200, 200)
-	defer assertTesterClean(t, probe)
+	defer func() {
+		assertTesterClean(t, probe)
+		probe.Close()
+	}()
 	probe.Frame()
 	if err := probe.RightClick("menu-target"); err != nil {
 		t.Fatal(err)
