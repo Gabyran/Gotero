@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS items(
   library INTEGER NOT NULL,
   type TEXT NOT NULL,
   parent INTEGER NOT NULL DEFAULT 0,
+  parent_key TEXT NOT NULL DEFAULT '',
   version INTEGER NOT NULL DEFAULT 0,
   synced INTEGER NOT NULL DEFAULT 0,
   deleted INTEGER NOT NULL DEFAULT 0,
@@ -31,10 +32,13 @@ CREATE INDEX IF NOT EXISTS items_synced ON items(synced);
 CREATE INDEX IF NOT EXISTS items_deleted ON items(deleted);
 CREATE TABLE IF NOT EXISTS fields(item INTEGER NOT NULL, name TEXT NOT NULL, val TEXT NOT NULL, val_fold TEXT NOT NULL DEFAULT '', PRIMARY KEY(item, name));
 CREATE INDEX IF NOT EXISTS fields_name ON fields(name);
+CREATE INDEX IF NOT EXISTS fields_name_fold ON fields(name, val_fold);
 CREATE TABLE IF NOT EXISTS creators(item INTEGER NOT NULL, ord INTEGER NOT NULL, first TEXT, last TEXT, mode INTEGER, role TEXT, last_fold TEXT NOT NULL DEFAULT '', first_fold TEXT NOT NULL DEFAULT '', PRIMARY KEY(item, ord));
+CREATE INDEX IF NOT EXISTS creators_mode_last_fold ON creators(mode, last_fold);
+CREATE INDEX IF NOT EXISTS creators_mode_first_fold ON creators(mode, first_fold);
 CREATE TABLE IF NOT EXISTS tags(item INTEGER NOT NULL, name TEXT NOT NULL, type INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(item, name));
 CREATE INDEX IF NOT EXISTS tags_name ON tags(name);
-CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY, key TEXT, library INTEGER, name TEXT, parent INTEGER NOT NULL DEFAULT 0, version INTEGER, synced INTEGER);
+CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY, key TEXT, library INTEGER, name TEXT, parent INTEGER NOT NULL DEFAULT 0, parent_key TEXT NOT NULL DEFAULT '', version INTEGER, synced INTEGER);
 CREATE INDEX IF NOT EXISTS collections_parent ON collections(parent);
 CREATE TABLE IF NOT EXISTS collection_items(coll INTEGER NOT NULL, item INTEGER NOT NULL, ord INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(coll, item));
 CREATE INDEX IF NOT EXISTS collection_items_item ON collection_items(item);
