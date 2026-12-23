@@ -148,9 +148,26 @@ func (c *canon) block(n *xhtml.Node, ctx string) {
 			c.raw(n, ctx)
 			return
 		}
-		c.begin(ctx + "pre")
+		soleCode := soleElement(n, atom.Code)
+		lang := ""
+		useSoleCode := false
+		if soleCode != nil {
+			if len(soleCode.Attr) == 0 {
+				useSoleCode = true
+			} else if len(soleCode.Attr) == 1 && soleCode.Attr[0].Key == "class" {
+				if l := codeLanguageOf(soleCode); l != "" {
+					lang = l
+					useSoleCode = true
+				}
+			}
+		}
+		if lang != "" {
+			c.begin(ctx + "pre(" + lang + ")")
+		} else {
+			c.begin(ctx + "pre")
+		}
 		c.pre++
-		if soleCode := soleElement(n, atom.Code); soleCode != nil && len(soleCode.Attr) == 0 {
+		if useSoleCode {
 			c.inlines(soleCode, nil)
 		} else {
 			c.inlines(n, nil)
@@ -158,13 +175,21 @@ func (c *canon) block(n *xhtml.Node, ctx string) {
 		c.flush()
 		c.pre--
 	case atom.Blockquote:
-		if len(n.Attr) > 0 {
+		coKind := ""
+		if len(n.Attr) == 1 && n.Attr[0].Key == "data-callout" {
+			coKind = NormalizeCalloutKind(n.Attr[0].Val)
+		}
+		if len(n.Attr) > 0 && coKind == "" {
 			c.raw(n, ctx)
 			return
 		}
 		c.flush()
+		prefix := ctx + "bq>"
+		if coKind != "" {
+			prefix = ctx + "bq(" + coKind + ")>"
+		}
 		for k := n.FirstChild; k != nil; k = k.NextSibling {
-			c.block(k, ctx+"bq>")
+			c.block(k, prefix)
 		}
 		c.flush()
 	case atom.Div:

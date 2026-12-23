@@ -201,7 +201,8 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 		j := i + 1
 		switch {
 		case st.Quote:
-			for j < len(ps) && ps[j].Style.Quote {
+			coKind := CalloutOf(st)
+			for j < len(ps) && ps[j].Style.Quote && CalloutOf(ps[j].Style) == coKind {
 				j++
 			}
 			inner := make([]richtext.Paragraph, j-i)
@@ -214,8 +215,15 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 					inner[k].Style.Quote = false
 					inner[k].Style.QuoteDepth = 0
 				}
+				if coKind != "" {
+					inner[k].Style = WithCallout(inner[k].Style, "")
+				}
 			}
-			b.WriteString("<blockquote>\n")
+			if coKind != "" {
+				b.WriteString(`<blockquote data-callout="` + escAttr(coKind) + `">` + "\n")
+			} else {
+				b.WriteString("<blockquote>\n")
+			}
 			writeBlocks(b, inner)
 			b.WriteString("</blockquote>\n")
 		case st.Row != richtext.NoRow:
@@ -231,10 +239,15 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 				k += writeList(b, ps[k:j])
 			}
 		case st.CodeBlock:
-			for j < len(ps) && ps[j].Style.CodeBlock && ps[j].Style.List == richtext.NoList {
+			lang := sanitizeCodeLang(st.CodeInfo)
+			for j < len(ps) && ps[j].Style.CodeBlock && sanitizeCodeLang(ps[j].Style.CodeInfo) == lang && ps[j].Style.List == richtext.NoList && ps[j].Style.Quote == st.Quote {
 				j++
 			}
-			b.WriteString("<pre>")
+			if lang != "" {
+				b.WriteString(`<pre><code class="language-` + escAttr(lang) + `">`)
+			} else {
+				b.WriteString("<pre>")
+			}
 			for k := i; k < j; k++ {
 				if k > i {
 					b.WriteString("\n")
@@ -243,7 +256,11 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 					escText(b, r.Text)
 				}
 			}
-			b.WriteString("</pre>\n")
+			if lang != "" {
+				b.WriteString("</code></pre>\n")
+			} else {
+				b.WriteString("</pre>\n")
+			}
 		case isHRParagraph(ps[i]):
 			b.WriteString("<hr>\n")
 		case isBlockMathParagraph(ps[i]):

@@ -400,8 +400,204 @@ func hasMarkdownDirective(s string) bool {
 }
 
 func MarkdownToNoteHTML(md string) string {
-	txt := richtext.ParseMarkdown(md)
-	return (&Note{}).HTML(txt)
+	protected, tokens, prefix := protectMarkdownMath(md)
+	txt := applyMarkdownCallouts(richtext.ParseMarkdown(protected))
+	out := (&Note{}).HTML(txt)
+	if len(tokens) == 0 {
+		return out
+	}
+	out = restoreMarkdownMath(out, tokens, prefix)
+	if n := Parse(out); !n.ReadOnly {
+		if norm := n.HTML(n.Text); norm != "" {
+			return norm
+		}
+	}
+	return out
+}
+
+func ParseCalloutMarker(text string) (kind, rest string, ok bool) {
+	trimmed := strings.TrimLeft(text, " \t")
+	if !strings.HasPrefix(trimmed, "[!") {
+		return "", "", false
+	}
+	end := strings.IndexByte(trimmed[2:], ']')
+	if end <= 0 {
+		return "", "", false
+	}
+	rawKind := trimmed[2 : 2+end]
+	kind = NormalizeCalloutKind(rawKind)
+	if kind == "" {
+		return "", "", false
+	}
+	after := trimmed[2+end+1:]
+	after = strings.TrimLeft(after, " \t\n\r\u2028")
+	return kind, after, true
+}
+
+func applyMarkdownCallouts(t richtext.Text) richtext.Text {
+	var ps []richtext.Paragraph
+	for _, p := range t.Paragraphs() {
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return t
+	}
+	changed := false
+	var out []richtext.Paragraph
+	for i := 0; i < len(ps); {
+		if !ps[i].Style.Quote || CalloutOf(ps[i].Style) != "" {
+			out = append(out, ps[i])
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(ps) && ps[j].Style.Quote {
+			j++
+		}
+		var firstBuf strings.Builder
+		for _, r := range ps[i].Runs {
+			firstBuf.WriteString(r.Text)
+		}
+		kind, rest, ok := ParseCalloutMarker(firstBuf.String())
+		if !ok {
+			out = append(out, ps[i:j]...)
+			i = j
+			continue
+		}
+		changed = true
+		for k := i; k < j; k++ {
+			cp := ps[k]
+			cp.Style = WithCallout(cp.Style, kind)
+			if k == i {
+				if rest == "" && k+1 < j {
+					continue
+				}
+				cp.Runs = nil
+				if rest != "" {
+					cp.Runs = []richtext.Run{{Text: rest}}
+				}
+			}
+			out = append(out, cp)
+		}
+		i = j
+	}
+	if !changed {
+		return t
+	}
+	return richtext.TextOf(out...)
+}
+
+func protectMarkdownMath(md string) (string, []MathToken, string) {
+	src := strings.ReplaceAll(md, "\r\n", "\n")
+	prefix := "GOTEROMATHPH"
+	for strings.Contains(src, prefix) {
+		prefix += "X"
+	}
+	var out strings.Builder
+	var tokens []MathToken
+	var plain strings.Builder
+
+	flushPlain := func() {
+		if plain.Len() == 0 {
+			return
+		}
+		seg := plain.String()
+		plain.Reset()
+		i := 0
+		for i < len(seg) {
+			if seg[i] == '`' {
+				tickEnd := i
+				for tickEnd < len(seg) && seg[tickEnd] == '`' {
+					tickEnd++
+				}
+				ticks := seg[i:tickEnd]
+				closeIdx := strings.Index(seg[tickEnd:], ticks)
+				if closeIdx >= 0 {
+					end := tickEnd + closeIdx + len(ticks)
+					out.WriteString(seg[i:end])
+					i = end
+					continue
+				}
+				out.WriteString(ticks)
+				i = tickEnd
+				continue
+			}
+			nextTick := strings.IndexByte(seg[i:], '`')
+			chunkEnd := len(seg)
+			if nextTick >= 0 {
+				chunkEnd = i + nextTick
+			}
+			for _, tok := range SplitMathTokens(seg[i:chunkEnd]) {
+				if !tok.Math {
+					out.WriteString(tok.Text)
+					continue
+				}
+				idx := len(tokens)
+				tokens = append(tokens, tok)
+				fmt.Fprintf(&out, "%s%dEND", prefix, idx)
+			}
+			i = chunkEnd
+		}
+	}
+
+	lines := strings.Split(src, "\n")
+	inFence := false
+	var fenceChar byte
+	fenceLen := 0
+	for li, line := range lines {
+		trimmed := strings.TrimLeft(line, " ")
+		if !inFence {
+			if len(line)-len(trimmed) <= 3 && len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+				ch := trimmed[0]
+				n := 0
+				for n < len(trimmed) && trimmed[n] == ch {
+					n++
+				}
+				if n >= 3 && (ch == '~' || !strings.Contains(trimmed[n:], "`")) {
+					flushPlain()
+					inFence, fenceChar, fenceLen = true, ch, n
+					out.WriteString(line)
+					if li < len(lines)-1 {
+						out.WriteByte('\n')
+					}
+					continue
+				}
+			}
+			plain.WriteString(line)
+			if li < len(lines)-1 {
+				plain.WriteByte('\n')
+			}
+			continue
+		}
+		out.WriteString(line)
+		if li < len(lines)-1 {
+			out.WriteByte('\n')
+		}
+		if len(line)-len(trimmed) <= 3 && len(trimmed) >= fenceLen && trimmed[0] == fenceChar {
+			n := 0
+			for n < len(trimmed) && trimmed[n] == fenceChar {
+				n++
+			}
+			if n >= fenceLen && strings.TrimSpace(trimmed[n:]) == "" {
+				inFence = false
+			}
+		}
+	}
+	flushPlain()
+	return out.String(), tokens, prefix
+}
+
+func restoreMarkdownMath(rawHTML string, tokens []MathToken, prefix string) string {
+	out := rawHTML
+	for idx, tok := range tokens {
+		marker := fmt.Sprintf("%s%dEND", prefix, idx)
+		repl := formatMathHTML(tok.Text, tok.Block)
+		if tok.Block {
+			out = strings.ReplaceAll(out, "<p>"+marker+"</p>", repl)
+		}
+		out = strings.ReplaceAll(out, marker, repl)
+	}
+	return out
 }
 
 var bnDirectiveLine = regexp.MustCompile(`(?m)^\s*//\s*@(use-markdown|use-refresh|beforeloop-begin|beforeloop-end|default-begin|default-end|afterloop-begin|afterloop-end|author|link|description|version)\b[^\n]*\n?`)

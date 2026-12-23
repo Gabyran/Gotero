@@ -44,7 +44,7 @@ func (a *App) noteHub() *noteHub {
 }
 
 func loadNoteEditor(st *store.Store, hub *noteHub, id int64) *noteEditor {
-	e := &noteEditor{id: id}
+	e := &noteEditor{id: id, mathPos: -1}
 	n, err := st.Note(id)
 	if err != nil {
 		e.failed = err.Error()

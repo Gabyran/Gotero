@@ -133,6 +133,18 @@ func appendPlainMathToken(out []MathToken, s string) []MathToken {
 	return append(out, MathToken{Text: s})
 }
 
+func findNextMathOpener(text string, from int) int {
+	for i := from; i < len(text); i++ {
+		if text[i] == '$' {
+			return i
+		}
+		if text[i] == '\\' && i+1 < len(text) && (text[i+1] == '(' || text[i+1] == '[') {
+			return i
+		}
+	}
+	return -1
+}
+
 func SplitMathTokens(text string) []MathToken {
 	if text == "" {
 		return nil
@@ -140,15 +152,51 @@ func SplitMathTokens(text string) []MathToken {
 	var out []MathToken
 	i := 0
 	for i < len(text) {
-		rel := strings.IndexByte(text[i:], '$')
-		if rel < 0 {
+		pos := findNextMathOpener(text, i)
+		if pos < 0 {
 			out = appendPlainMathToken(out, text[i:])
 			break
 		}
-		pos := i + rel
 		if isMathEscaped(text, pos) {
 			out = appendPlainMathToken(out, text[i:pos+1])
 			i = pos + 1
+			continue
+		}
+		if text[pos] == '\\' {
+			isBlock := text[pos+1] == '['
+			closeSeq := `\)`
+			if isBlock {
+				closeSeq = `\]`
+			}
+			matched := false
+			j := pos + 2
+			for j < len(text) {
+				k := strings.Index(text[j:], closeSeq)
+				if k < 0 {
+					break
+				}
+				end := j + k
+				if isMathEscaped(text, end) {
+					j = end + 1
+					continue
+				}
+				rawInner := text[pos+2 : end]
+				if !isBlock && (strings.Contains(rawInner, "\n\n") || strings.Contains(rawInner, "\r\n\r\n")) {
+					break
+				}
+				inner := strings.TrimSpace(rawInner)
+				if inner != "" {
+					out = appendPlainMathToken(out, text[i:pos])
+					out = append(out, MathToken{Text: inner, Math: true, Block: isBlock})
+					i = end + 2
+					matched = true
+				}
+				break
+			}
+			if !matched {
+				out = appendPlainMathToken(out, text[i:pos+2])
+				i = pos + 2
+			}
 			continue
 		}
 		if pos+1 < len(text) && text[pos+1] == '$' {
@@ -584,15 +632,112 @@ func stripMathDelims(s string, block bool) (string, bool) {
 		if len(t) >= 4 && strings.HasPrefix(t, "$$") && strings.HasSuffix(t, "$$") {
 			return t[2 : len(t)-2], true
 		}
+		if len(t) >= 4 && strings.HasPrefix(t, `\[`) && strings.HasSuffix(t, `\]`) {
+			return strings.TrimSpace(t[2 : len(t)-2]), true
+		}
 		if len(t) >= 2 && strings.HasPrefix(t, "$") && strings.HasSuffix(t, "$") {
 			return t[1 : len(t)-1], true
+		}
+		if len(t) >= 4 && strings.HasPrefix(t, `\(`) && strings.HasSuffix(t, `\)`) {
+			return strings.TrimSpace(t[2 : len(t)-2]), true
 		}
 		return s, false
 	}
 	if len(t) >= 2 && strings.HasPrefix(t, "$") && strings.HasSuffix(t, "$") {
 		return t[1 : len(t)-1], true
 	}
+	if len(t) >= 4 && strings.HasPrefix(t, `\(`) && strings.HasSuffix(t, `\)`) {
+		return strings.TrimSpace(t[2 : len(t)-2]), true
+	}
 	return s, false
+}
+
+func plainParagraphLines(n *xhtml.Node) (string, bool) {
+	if n == nil || n.Type != xhtml.ElementNode || n.DataAtom != atom.P || len(n.Attr) > 0 {
+		return "", false
+	}
+	var b strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch c.Type {
+		case xhtml.TextNode:
+			b.WriteString(c.Data)
+		case xhtml.ElementNode:
+			if c.DataAtom == atom.Br {
+				b.WriteByte('\n')
+				continue
+			}
+			return "", false
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
+}
+
+func extractSingleParaBlockMath(n *xhtml.Node) (string, bool) {
+	raw, ok := plainParagraphLines(n)
+	if !ok || !strings.Contains(raw, "\n") {
+		return "", false
+	}
+	t := strings.TrimSpace(raw)
+	for _, pair := range [][2]string{{"$$", "$$"}, {`\[`, `\]`}} {
+		open, closeSeq := pair[0], pair[1]
+		if len(t) > len(open)+len(closeSeq) && strings.HasPrefix(t, open) && strings.HasSuffix(t, closeSeq) {
+			inner := strings.TrimSpace(t[len(open) : len(t)-len(closeSeq)])
+			if inner != "" && !strings.Contains(inner, closeSeq) {
+				return inner, true
+			}
+		}
+	}
+	return "", false
+}
+
+func matchMultiParaBlockMath(nodes []*xhtml.Node, start int) (string, int, bool) {
+	firstRaw, ok := plainParagraphLines(nodes[start])
+	if !ok {
+		return "", 0, false
+	}
+	first := strings.TrimSpace(firstRaw)
+	var open, closeSeq string
+	switch {
+	case strings.HasPrefix(first, "$$"):
+		open, closeSeq = "$$", "$$"
+	case strings.HasPrefix(first, `\[`):
+		open, closeSeq = `\[`, `\]`
+	default:
+		return "", 0, false
+	}
+	rest := strings.TrimSpace(first[len(open):])
+	if rest != "" && strings.Contains(rest, closeSeq) {
+		return "", 0, false
+	}
+	var lines []string
+	if rest != "" {
+		lines = append(lines, rest)
+	}
+	for i := start + 1; i < len(nodes); i++ {
+		if nodes[i].Type == xhtml.TextNode && blank(nodes[i].Data) {
+			continue
+		}
+		raw, ok := plainParagraphLines(nodes[i])
+		if !ok {
+			return "", 0, false
+		}
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasSuffix(trimmed, closeSeq) {
+			before := strings.TrimSpace(trimmed[:len(trimmed)-len(closeSeq)])
+			if before != "" {
+				lines = append(lines, before)
+			}
+			inner := strings.TrimSpace(strings.Join(lines, "\n"))
+			if inner == "" {
+				return "", 0, false
+			}
+			return inner, i + 1, true
+		}
+		lines = append(lines, strings.TrimSpace(raw))
+	}
+	return "", 0, false
 }
 
 func formatMathHTML(latex string, block bool) string {
@@ -622,11 +767,28 @@ func normalizeMathHTML(stored string) string {
 		fmt.Fprintf(&b, ` data-schema-version="%s"`, escAttr(version))
 	}
 	b.WriteString(">")
-	for _, n := range nodes {
-		writeMathNormalized(&b, n, false)
-	}
+	writeMathNormalizedNodes(&b, nodes, false)
 	b.WriteString("</div>")
 	return b.String()
+}
+
+func writeMathNormalizedNodes(b *strings.Builder, nodes []*xhtml.Node, inRaw bool) {
+	for i := 0; i < len(nodes); {
+		if !inRaw {
+			if latex, end, ok := matchMultiParaBlockMath(nodes, i); ok {
+				b.WriteString(formatMathHTML(latex, true))
+				i = end
+				continue
+			}
+			if latex, ok := extractSingleParaBlockMath(nodes[i]); ok {
+				b.WriteString(formatMathHTML(latex, true))
+				i++
+				continue
+			}
+		}
+		writeMathNormalized(b, nodes[i], inRaw)
+		i++
+	}
 }
 
 func hasBlockMathDescendant(n *xhtml.Node) bool {
@@ -745,9 +907,7 @@ func writeMathNormalized(b *strings.Builder, n *xhtml.Node, inRaw bool) {
 				}
 			}
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			writeMathNormalized(b, c, childRaw)
-		}
+		writeMathNormalizedNodes(b, children(n), childRaw)
 		b.WriteString("</" + n.Data + ">")
 	}
 }

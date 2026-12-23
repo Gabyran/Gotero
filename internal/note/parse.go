@@ -30,14 +30,33 @@ type htmlParser struct {
 
 func (n *Note) parseNodes(nodes []*xhtml.Node) richtext.Text {
 	p := &htmlParser{note: n, space: true}
-	for _, x := range nodes {
-		p.walk(x, richtext.Attributes{})
-	}
+	p.walkNodes(nodes, richtext.Attributes{})
 	p.flush()
 	if len(p.paras) == 0 {
 		return richtext.Text{}
 	}
 	return richtext.TextOf(p.paras...)
+}
+
+func (p *htmlParser) walkNodes(nodes []*xhtml.Node, a richtext.Attributes) {
+	for i := 0; i < len(nodes); {
+		if p.pre == 0 && !p.inCell {
+			if latex, end, ok := matchMultiParaBlockMath(nodes, i); ok {
+				p.note.hasDelimMath = true
+				p.addBlockMathAtom(newMathAtom(latex, true, ""))
+				i = end
+				continue
+			}
+			if latex, ok := extractSingleParaBlockMath(nodes[i]); ok {
+				p.note.hasDelimMath = true
+				p.addBlockMathAtom(newMathAtom(latex, true, ""))
+				i++
+				continue
+			}
+		}
+		p.walk(nodes[i], a)
+		i++
+	}
 }
 
 func (p *htmlParser) begin() {
@@ -363,17 +382,27 @@ func (p *htmlParser) walk(n *xhtml.Node, a richtext.Attributes) {
 			st.QuoteDepth = d + 1
 		}
 		st.Quote = true
-		p.style = st
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			p.walk(c, a)
+		if !saved.Quote {
+			if co, ok := attrOf(n, "data-callout"); ok {
+				if kind := NormalizeCalloutKind(co); kind != "" {
+					st = WithCallout(st, kind)
+				}
+			}
 		}
+		p.style = st
+		p.walkNodes(children(n), a)
 		p.flush()
 		p.style = saved
 		return
 	case atom.Pre:
 		p.flush()
+		lang := ""
+		if soleCode := soleElement(n, atom.Code); soleCode != nil {
+			lang = codeLanguageOf(soleCode)
+		}
 		p.style = richtext.ParagraphStyle{
 			CodeBlock:  true,
+			CodeInfo:   lang,
 			Indent:     saved.Indent,
 			Quote:      saved.Quote,
 			QuoteDepth: saved.QuoteDepth,
