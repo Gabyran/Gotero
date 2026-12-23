@@ -12,8 +12,8 @@ var translateFS embed.FS
 var citeFS embed.FS
 
 const (
-	TranslatorsCommit = "b8ffbf0fae5f4017ecf6250b95072e25ca7f6d5d"
-	TranslatorsCNCommit = "527c5fc1865ac86398c31d3fbd7e43a03116d8ef"
+	TranslatorsCommit = "90d3b66febd822f12727bcf27f1afc7414230587"
+	TranslatorsCNCommit = "874a2bf69b91a50bf412e7ac6b2087680c16893d"
 )
 
 var (
