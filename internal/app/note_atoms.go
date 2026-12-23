@@ -295,7 +295,7 @@ func (e *noteEditor) citationMenu(ed ui.Element) {
 	})
 	marginPopover(ed, es.citeOpen, func() {
 		key, label := citationTarget(e.citeAtom)
-		ui.Column().Style(s.Padding(6, 8), s.Gap(2)).Children(func() {
+		ui.Column().Style(s.Padding(spaceGroup, spaceGroup), s.Gap(spaceTight)).Children(func() {
 			if key != "" {
 				ui.Button("显示条目").OnClick(func() {
 					e.cites.Show(key)

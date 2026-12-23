@@ -15,7 +15,7 @@ func (a *App) progressCell(t *ui.Theme, id int64, _ bool) {
 		fill = t.Success
 	}
 	hint := progressHint(e)
-	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Tooltip(hint).Label(tr("阅读进度 ") + hint).Children(func() {
+	ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Tooltip(hint).Label(tr("阅读进度 ") + hint).Children(func() {
 		bar := ui.Box().Style(s.Width(progressBarWidth), s.Height(progressBarHeight), s.Radius(progressBarHeight/2), s.Background(track), s.NoShrink(true))
 		bar.Children(func() {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Height(progressBarHeight), s.Radius(progressBarHeight/2),

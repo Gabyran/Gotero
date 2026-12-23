@@ -41,14 +41,14 @@ func (a *App) libCollSection(t *ui.Theme) {
 func (a *App) libCollRow(key, icon, name string, depth int, direct bool, coll, item int64) {
 	hovered := ui.NewSignal(false)
 	row := ui.Row().Key("libcollrow:"+key).
-		Style(s.Padding(0, 4), s.Radius(5), s.Gap(2), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+		Style(s.Padding(0, spaceTight), s.Radius(5), s.Gap(spaceTight), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
 		OnHover(hovered.Set)
 	row.Children(func() {
 		if depth > 0 {
 			ui.Box().Style(s.Width(float32(depth*16)), s.NoShrink(true))
 		}
 		ui.ButtonBase().Key("libcoll:"+key).
-			Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(3, 2), s.Radius(4), s.Gap(7), s.Align(s.Center)).
+			Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(spaceTight, spaceTight), s.Radius(4), s.Gap(spaceGroup), s.Align(s.Center)).
 			Label(name).
 			OnClick(func() { a.openLibCollItem(coll, item) }).
 			Children(func() {

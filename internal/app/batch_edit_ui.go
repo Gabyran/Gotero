@@ -13,6 +13,8 @@ import (
 	"gotero/internal/store"
 )
 
+const batchLabelWidth = 88
+
 var batchEditFieldKeys = []string{
 	"publicationTitle",
 	"language",
@@ -351,11 +353,11 @@ func (a *App) batchEditView() {
 		}, nil)
 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Padding(16, 20), s.Align(s.Center), s.Gap(10),
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceEdge), s.Align(s.Center), s.Gap(spaceGroup),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.Text(batchEditText("批量编辑字段", "Batch Edit Fields")).
 					Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Grow(1))
-				ui.Box().Style(s.Padding(2, 10), s.Radius(999), s.Background(marginStyle.AccentSoft)).Children(func() {
+				ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(999), s.Background(marginStyle.AccentSoft)).Children(func() {
 					ui.Text(func() string {
 						n := st.countSig.Get()
 						return batchEditText(fmt.Sprintf("已选 %d 个条目", n), fmt.Sprintf("%d items selected", n))
@@ -363,10 +365,10 @@ func (a *App) batchEditView() {
 				})
 			})
 
-			ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20), s.Gap(10), s.NoShrink(true)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceEdge), s.Gap(spacePair), s.NoShrink(true)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 					ui.Text(batchEditText("目标字段", "Target Field")).
-						Style(s.Width(90), s.FontSize(12.5), s.FontWeight(500), s.TextColor(s.Palette.Text), s.NoShrink(true))
+						Style(s.Width(batchLabelWidth), s.FontSize(12.5), s.FontWeight(500), s.TextColor(s.Palette.Text), s.NoShrink(true))
 					marginSelect(st.fieldLabelSig, batchEditFieldOptions).
 						Label(batchEditText("目标字段", "Target Field")).
 						Style(s.Grow(1))
@@ -381,9 +383,9 @@ func (a *App) batchEditView() {
 					)).Style(s.FontSize(11.5), s.TextColor(marginStyle.Mark))
 				})
 
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 					ui.Text(batchEditText("操作模式", "Operation")).
-						Style(s.Width(90), s.FontSize(12.5), s.FontWeight(500), s.TextColor(s.Palette.Text), s.NoShrink(true))
+						Style(s.Width(batchLabelWidth), s.FontSize(12.5), s.FontWeight(500), s.TextColor(s.Palette.Text), s.NoShrink(true))
 					ui.Segmented(
 						st.modeIdxSig,
 						batchEditText("设为固定值", "Set Value"),
@@ -401,24 +403,24 @@ func (a *App) batchEditView() {
 					mode := batchEditModes[modeIdx]
 					switch mode {
 					case store.BatchModeFindReplace:
-						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 								ui.Text(batchEditText("查找", "Find")).
-									Style(s.Width(90), s.FontSize(12.5), s.TextColor(s.Palette.Text), s.NoShrink(true))
+									Style(s.Width(batchLabelWidth), s.FontSize(12.5), s.TextColor(s.Palette.Text), s.NoShrink(true))
 								ui.TextInput(st.findSig).
 									Placeholder(batchEditText("查找文本或正则表达式", "Find text or regular expression")).
 									Label(batchEditText("查找", "Find")).
 									Style(s.Grow(1))
 							})
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 								ui.Text(batchEditText("替换为", "Replace with")).
-									Style(s.Width(90), s.FontSize(12.5), s.TextColor(s.Palette.Text), s.NoShrink(true))
+									Style(s.Width(batchLabelWidth), s.FontSize(12.5), s.TextColor(s.Palette.Text), s.NoShrink(true))
 								ui.TextInput(st.replaceSig).
 									Placeholder(batchEditText("替换为（留空则删除匹配内容）", "Replace with (leave empty to remove match)")).
 									Label(batchEditText("替换为", "Replace with")).
 									Style(s.Grow(1))
 							})
-							ui.Row().Style(s.Padding(0, 0, 0, 100), s.Gap(16), s.Align(s.Center)).Children(func() {
+							ui.Row().Style(s.Padding(0, 0, 0, batchLabelWidth+spaceGroup), s.Gap(spaceInset), s.Align(s.Center)).Children(func() {
 								ui.Checkbox(st.regexSig, batchEditText("正则表达式", "Regular Expression"))
 								ui.Checkbox(st.caseSig, batchEditText("区分大小写", "Case Sensitive"))
 							})
@@ -433,13 +435,13 @@ func (a *App) batchEditView() {
 							lbl = batchEditText("后缀内容", "Suffix")
 							ph = batchEditText("输入要追加到末尾的文本", "Enter suffix text")
 						}
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 							ui.Text(lbl).
-								Style(s.Width(90), s.FontSize(12.5), s.TextColor(s.Palette.Text), s.NoShrink(true))
+								Style(s.Width(batchLabelWidth), s.FontSize(12.5), s.TextColor(s.Palette.Text), s.NoShrink(true))
 							ui.TextInput(st.replaceSig).Placeholder(ph).Label(lbl).Style(s.Grow(1))
 						})
 					case store.BatchModeClear:
-						ui.Box().Style(s.Padding(4, 0, 0, 100)).Children(func() {
+						ui.Box().Style(s.Padding(spaceTight, 0, 0, batchLabelWidth+spaceGroup)).Children(func() {
 							ui.Text(batchEditText("将清空所选条目中的该字段内容", "This will clear the selected field on affected items")).
 								Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 						})
@@ -449,7 +451,7 @@ func (a *App) batchEditView() {
 
 			ui.Divider()
 
-			ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(12, 20), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(spacePair, spaceEdge), s.Gap(spaceGroup)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 					ui.Text(batchEditText("变更预览", "Preview")).
 						Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(s.Palette.Text))
@@ -468,13 +470,13 @@ func (a *App) batchEditView() {
 				})
 
 				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 						ui.Show(func() bool {
 							p := previewMemo.Get()
 							return p.err == "" && len(p.diffs) == 0
 						}, func() {
 							ui.Text(batchEditText("当前没有会发生变化的参数或条目", "No items will be modified")).
-								Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(8, 0))
+								Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(spaceGroup, 0))
 						})
 						ui.For(diffsMemo, func(d store.BatchEditDiff) int64 { return d.ItemID }, func(d store.BatchEditDiff) {
 							itemID := d.ItemID
@@ -487,7 +489,7 @@ func (a *App) batchEditView() {
 								return store.BatchEditDiff{}, false
 							}
 							ui.Column().Key(fmt.Sprintf("bediff:%d", itemID)).
-								Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(4), s.Radius(7),
+								Style(s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Gap(spaceTight), s.Radius(7),
 									s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).
 								Children(func() {
 									ui.Text(func() string {
@@ -496,7 +498,7 @@ func (a *App) batchEditView() {
 										}
 										return fmt.Sprintf("#%d", itemID)
 									}).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true))
-									ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+									ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 										ui.Text(func() string {
 											if cur, ok := findDiff(); ok && cur.Before != "" {
 												return cur.Before
@@ -517,7 +519,7 @@ func (a *App) batchEditView() {
 				})
 			})
 
-			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20), s.Gap(8), s.Align(s.Center),
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spaceEdge), s.Gap(spaceGroup), s.Align(s.Center),
 				s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.Text(st.statusSig).
 					Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.SingleLine(true))

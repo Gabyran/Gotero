@@ -48,7 +48,7 @@ func (a *App) settingsPrefSwitch(label, desc string, on bool, set func(bool)) ui
 
 func (a *App) settingsLiveRow(label string, desc func() string, descColor func() s.Color, control func()) {
 	ui.Row().Style(settingsRowStyle).Children(func() {
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			ui.Text(label).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
 			text := ui.Text(desc).Style(settingsDescStyle)
 			if descColor != nil {
@@ -56,22 +56,22 @@ func (a *App) settingsLiveRow(label string, desc func() string, descColor func()
 			}
 		})
 		if control != nil {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(control)
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(control)
 		}
 	})
 }
 
 func settingsRowError(msg func() string) {
 	ui.Show(func() bool { return msg() != "" }, func() {
-		ui.Text(msg).Style(s.Padding(0, 14, 8, 14), s.FontSize(11), s.TextColor(s.Palette.Danger))
+		ui.Text(msg).Style(s.Padding(0, spaceInset, spaceGroup, spaceInset), s.FontSize(11), s.TextColor(s.Palette.Danger))
 	})
 }
 
 func (a *App) settingsDisclosureRow(label, desc string, open *ui.Signal[bool]) ui.Element {
 	b := ui.ButtonBase().Label(label).OnClick(func() { open.Set(!open.Peek()) })
-	b.Style(s.Width(s.Fill), s.Padding(9, 14), s.MinHeight(40), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
+	b.Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.MinHeight(40), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
 	return b.Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair)).Children(func() {
 			a.settingsRowText(label, desc)
 			ui.DynamicOn(open.Get, func(on bool) {
 				ic := "chevron-right"
@@ -224,7 +224,7 @@ func (a *App) settingsRenameTemplate() {
 		return preview{text, false}
 	})
 	a.settingsStackRow(tr("文件名格式"), tr("可用变量：{{ firstCreator }} 作者、{{ year }} 年份、{{ title }} 标题"), func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.TextInput(tmpl).OnChange(func() {
 				if _, err := attachname.Parse(tmpl.Peek()); err == nil {
 					if err := a.st.SetPref(prefRenameTemplate, tmpl.Peek()); err != nil {
@@ -378,7 +378,7 @@ func (a *App) settingsCiteBody() {
 		save(next)
 	})
 
-	ui.Box().Style(s.Height(6))
+	ui.Box().Style(s.Height(spaceGroup))
 
 	a.settingsCard(func() {
 		if len(a.styles) == 0 {
@@ -448,7 +448,7 @@ func (a *App) settingsCiteBody() {
 				}
 				styleID := st.ID
 				row := ui.Row().Label(st.Title)
-				row.Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(7, 14), s.MinHeight(36), s.Gap(10), hoverFade(s.Background(s.Palette.SurfaceHover)))
+				row.Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(spaceGroup, spaceInset), s.MinHeight(36), s.Gap(spaceGroup), hoverFade(s.Background(s.Palette.SurfaceHover)))
 				if i == 0 {
 					row.Style(s.Radius(9, 9, 0, 0))
 				}
@@ -469,7 +469,7 @@ func (a *App) settingsCiteBody() {
 			}
 		}
 		a.settingsRowSep()
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(9, 14), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup)).Children(func() {
 			online := ui.Button("").Label(tr("在线找样式…")).OnClick(a.openStylesPage)
 			online.Children(func() {
 				ui.Icon(icons.Get("plus")).Style(s.FontSize(14))
@@ -484,7 +484,7 @@ func (a *App) settingsCiteBody() {
 
 func settingsStyleBadge(label string) {
 	c := ui.Current()
-	ui.Row().Style(s.Height(18), s.Padding(0, 7), s.Radius(999), s.Align(s.Center), s.NoShrink(true),
+	ui.Row().Style(s.Height(18), s.Padding(0, spaceGroup), s.Radius(999), s.Align(s.Center), s.NoShrink(true),
 		s.Background(func() s.Color { return c.Theme().Resolve(c.Theme().Text).Alpha(0.10) })).Children(func() {
 		ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.Text), s.SingleLine(true))
 	})
@@ -541,7 +541,7 @@ func (a *App) deleteStyle(id string) error {
 
 func (a *App) settingsReader() {
 	handlers := ui.NewSignal(false)
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.NoShrink(true)).Children(func() {
 		a.settingsHead(tr("阅读器"), tr("打开 PDF 的方式、批注颜色。"))
 
 		a.settingsCap(tr("打开"), nil)

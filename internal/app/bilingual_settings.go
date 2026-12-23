@@ -91,7 +91,7 @@ func biStepper(v, lo, hi int, label string, set func(int)) {
 			}
 		})
 	}
-	ui.Row().Label(label).Style(s.Gap(2), s.Padding(1), s.Radius(7), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center)).Children(func() {
+	ui.Row().Label(label).Style(s.Gap(spaceTight), s.Padding(spaceHair), s.Radius(7), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center)).Children(func() {
 		btn("minus", v <= lo, v-1)
 		ui.Text(strconv.Itoa(v)).Style(s.FontSize(13), s.FontWeight(500), s.Width(26), s.TextAlign(s.Center))
 		btn("plus", v >= hi, v+1)
@@ -167,7 +167,7 @@ func (a *App) settingsBilingual() {
 
 	a.settingsCap(tr("译文样子"), func() {
 		ui.ButtonBase().Label(tr("恢复默认")).
-			Style(s.Padding(2, 6), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
+			Style(s.Padding(spaceHair, spaceGroup), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
 			OnClick(func() {
 				for _, k := range []string{prefBiStyle, prefBiColor, prefBiFont, prefBiFontSize, prefBiLine} {
 					a.setBiPref(k, "")
@@ -282,16 +282,16 @@ func (a *App) settingsBilingual() {
 		})
 		ui.Show(g.clearConfirm.Get, func() {
 			ui.Text(tr("清空后已存的译文全部删掉，改过的段落也一样，下次打开要重新翻。")).
-				Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(0, 14, 12, 14))
+				Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(0, spaceInset, spacePair, spaceInset))
 		})
 	})
 }
 
 func (a *App) biPromptEditor() {
 	g := a.biSig()
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(0, 14, 12, 14)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(0, spaceInset, spacePair, spaceInset)).Children(func() {
 		ui.TextArea(g.promptText).Lines(6, 14).Label(tr("翻译提示词")).Style(s.FontSize(12.5), s.Width(s.Fill))
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Text(tr("{from} 和 {to} 会换成原文和译文语言")).
 				Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
 			ui.Button(tr("恢复内置")).OnClick(func() { g.promptText.Set(bilingual.DefaultPrompt) })
@@ -312,7 +312,7 @@ func (a *App) biClearConfirm() {
 	g := a.biSig()
 	ui.Button(tr("取消")).OnClick(func() { g.clearConfirm.Set(false) })
 	ui.ButtonBase().Label(tr("确认清空")).
-		Style(s.Height(28), s.Padding(0, 10), s.Radius(6), s.Background(s.Palette.Danger), s.Align(s.Center)).
+		Style(s.Height(28), s.Padding(0, spaceGroup), s.Radius(6), s.Background(s.Palette.Danger), s.Align(s.Center)).
 		OnClick(func() {
 			a.biResetJobs()
 			if err := a.biStore().Clear(); err != nil {
@@ -365,7 +365,7 @@ func (a *App) biPreview() {
 	if themeSnap(c).Dark {
 		ink = ink.Mix(s.RGB(255, 255, 255), 0.62)
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(14, 16), s.Radius(8), s.Background(s.Palette.Background),
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spaceInset, spaceInset), s.Radius(8), s.Background(s.Palette.Background),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 		ui.Text("Attention mechanisms have become an integral part of compelling sequence modeling and transduction models in various tasks.").
 			Style(s.Font(flowSerif), s.FontSize(15), s.LineHeight(1.6))

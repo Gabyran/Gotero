@@ -400,7 +400,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 	)
 	wrap.Children(func() {
 		card := ui.Column().Style(
-			s.Padding(10, 12), s.Gap(6), s.Radius(10), s.Background(s.Palette.Surface),
+			s.Padding(spacePair, spacePair), s.Gap(spaceGroup), s.Radius(10), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 8, Blur: 22, Color: s.RGBA(0, 0, 0, 0.18)}),
 		).Label(tr("翻译卡片"))
@@ -418,7 +418,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 			}
 		})
 		card.Children(func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				head := tr("翻译")
 				if st.Service != "" {
 					head = tr(st.Service)
@@ -441,7 +441,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 					ui.ButtonBase().Key("tr-card-auto-toggle").
 						Label(tr("选中文字后自动翻译")).
 						Tooltip(tr("划选文字后自动弹出译文卡片")).
-						Style(s.Padding(2, 7), s.Radius(5), s.Align(s.Center), s.NoShrink(true), autoBg, autoBorder).
+						Style(s.Padding(spaceHair, spaceGroup), s.Radius(5), s.Align(s.Center), s.NoShrink(true), autoBg, autoBorder).
 						OnClick(o.ToggleAuto).
 						Children(func() {
 							ui.Text(tr("自动翻译")).Style(s.FontSize(pillSize), s.TextColor(autoFg), s.SingleLine(true))
@@ -460,7 +460,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 			case st.ErrText != "":
 				ui.Text(st.ErrText).Style(s.FontSize(fontSize), s.TextColor(s.Palette.Danger), s.LineHeight(1.45))
 				if o.Redo != nil || o.Settings != nil {
-					ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 						if o.Redo != nil {
 							trActionButton(tr("重试"), actionSize).OnClick(o.Redo)
 						}
@@ -477,7 +477,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 					}
 					ui.Spans(termHighlightSpans(st.Dst, o.Terms, t.Accent.Alpha(0.18), t.Text, fontSize)).
 						Selectable().Label(tr("译文")).Style(s.LineHeight(1.55))
-					ui.Row().Style(s.Wrap(true), s.Gap(4)).Children(func() {
+					ui.Row().Style(s.Wrap(true), s.Gap(spaceTight)).Children(func() {
 						for _, m := range o.Terms {
 							ui.RichText(func() {
 								ui.Text(tr("术语 ")).Style(s.FontSize(termLabelSize), muted)
@@ -488,7 +488,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 				})
 			}
 			if !st.Loading && st.ErrText == "" {
-				ui.Row().Style(s.Wrap(true), s.Gap(2), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					if o.Vocab != nil {
 						trActionButton(tr("加入生词本"), actionSize).OnClick(o.Vocab)
 					}
@@ -522,7 +522,7 @@ func trCardDraw(st trSnapshot, at func() ui.Point, w float32, o trCardOpts) {
 
 func trHeaderIcon(icon, label string, size float32) ui.Element {
 	return ui.ButtonBase().Style(
-		s.Padding(4), s.Radius(5), s.NoShrink(true),
+		s.Padding(spaceTight), s.Radius(5), s.NoShrink(true),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(label).Tooltip(label).Children(func() {
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
@@ -531,7 +531,7 @@ func trHeaderIcon(icon, label string, size float32) ui.Element {
 
 func trActionButton(label string, size float32) ui.Element {
 	return ui.ButtonBase().Style(
-		s.Padding(4, 6), s.Radius(6),
+		s.Padding(spaceTight, spaceGroup), s.Radius(6),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(label).Tooltip(label).Children(func() {
 		ui.Text(label).Style(s.FontSize(size), s.TextColor(s.Palette.Text))

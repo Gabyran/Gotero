@@ -43,7 +43,7 @@ func formatCaptureDate(ts time.Time) string {
 }
 
 func captureCode4(code string) {
-	ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 		for _, r := range code {
 			ui.Box().Style(s.Width(26), s.Height(30), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -54,7 +54,7 @@ func captureCode4(code string) {
 }
 
 func captureStepRow(num string, active bool, title, desc string, body func()) {
-	ui.Row().Style(s.Align(s.Start), s.Gap(10)).Children(func() {
+	ui.Row().Style(s.Align(s.Start), s.Gap(spaceGroup)).Children(func() {
 		bg, fg := s.Palette.SurfacePressed, s.Palette.Text
 		if active {
 			bg, fg = s.Palette.Accent, s.Palette.AccentText
@@ -62,13 +62,13 @@ func captureStepRow(num string, active bool, title, desc string, body func()) {
 		ui.Box().Style(s.Width(20), s.Height(20), s.Radius(10), s.Background(bg), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Text(num).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(fg))
 		})
-		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
 			ui.Text(title).Style(s.FontSize(settingsRowLabel))
 			if desc != "" {
 				ui.Text(desc).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted))
 			}
 			if body != nil {
-				ui.Box().Style(s.Height(6))
+				ui.Box().Style(s.Height(spaceTight))
 				body()
 			}
 		})
@@ -92,9 +92,9 @@ func (a *App) captureInlinePairingCard(p connector.PairingChallenge) {
 	rem := captureCountdown(p.ExpiresAt)
 	expired := func() bool { return rem.Get() <= 0 }
 	who := captureClientLabel(p.Name, p.Browser)
-	ui.Row().Style(s.Padding(10, 12), s.Gap(10), s.Radius(8), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	ui.Row().Style(s.Padding(spacePair, spacePair), s.Gap(spaceGroup), s.Radius(8), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Align(s.Center)).Children(func() {
-		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
 			ui.Text(trf("%s 想连接", who)).Style(s.FontSize(settingsRowLabel))
 			ui.Text(func() string {
 				if expired() {
@@ -120,10 +120,10 @@ func (a *App) captureExtPane() {
 	compat := ui.NewSignal(a.st.PrefBool(connector.PrefZoteroCompat, true))
 	ui.Watch(prefs.Get, func(int, int) { compat.Set(a.st.PrefBool(connector.PrefZoteroCompat, true)) })
 
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 		a.settingsHead(tr("浏览器扩展"), tr("装上「Gotero 抓取」扩展，在论文页面点一下就能存进文库。"))
 		ui.DynamicOn(rev.Get, func(int) {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(a.captureExtBody)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(a.captureExtBody)
 		})
 
 		a.settingsCap(tr("旧版兼容"), nil)
@@ -145,8 +145,8 @@ func (a *App) captureExtBody() {
 	}
 
 	a.settingsCard(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(12, 14)).Children(func() {
-			ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spacePair), s.Padding(spacePair, spaceInset)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
 				captureExtStatusHead(snap)
 				if !snap.running {
 					captureExtStatusError(snap)
@@ -174,7 +174,7 @@ func (a *App) captureExtBody() {
 				if i > 0 {
 					a.settingsRowSep()
 				}
-				ui.Box().Style(s.Padding(10, 14)).Children(func() {
+				ui.Box().Style(s.Padding(spacePair, spaceInset)).Children(func() {
 					a.captureInlinePairingCard(req)
 				})
 			}
@@ -200,7 +200,7 @@ func (a *App) captureExtBody() {
 			})
 		}
 		a.settingsRowSep()
-		ui.Row().Style(s.Align(s.Center), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
 			ui.Button(tr("连接另一个浏览器…")).OnClick(a.openCaptureInstallWizard)
 		})
 	})
@@ -233,7 +233,7 @@ func captureExtStatusHead(snap captureStatusSnapshot) {
 		title = tr("本地抓取服务未运行")
 		dot = s.Of(s.BorderWidth(1.5), s.BorderColor(s.Palette.TextMuted))
 	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), dot)
 		ui.Text(title).Style(s.FontSize(14), s.FontWeight(500))
 	})
@@ -241,8 +241,8 @@ func captureExtStatusHead(snap captureStatusSnapshot) {
 
 func (a *App) captureExtOnboarding(snap captureStatusSnapshot, pending []connector.PairingChallenge) {
 	a.settingsCard(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(12, 14)).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spacePair), s.Padding(spacePair, spaceInset)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
 				ui.Text(tr("还没有浏览器连上")).Style(s.FontSize(14), s.FontWeight(500))
 				ui.Text(tr("装好扩展后按下面三步走，一次就好。")).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted))
 				if snap.portConflict || snap.listenErr != "" || !snap.running {
@@ -252,7 +252,7 @@ func (a *App) captureExtOnboarding(snap captureStatusSnapshot, pending []connect
 			ui.PrimaryButton(tr("安装到浏览器…")).OnClick(a.openCaptureInstallWizard)
 		})
 		a.settingsRowSep()
-		ui.Column().Style(s.Gap(8), s.Padding(14, 14, 16, 14)).Children(func() {
+		ui.Column().Style(s.Gap(spaceGroup), s.Padding(spaceInset, spaceInset, spaceInset, spaceInset)).Children(func() {
 			captureStepRow("1", false, tr("在 Chrome、Edge 或 Firefox 里装好扩展"), tr("点上面的按钮会打开安装向导，内置 715 条站点识别规则"), nil)
 			captureStepRow("2", false, tr("在扩展里点「连接 Gotero」"), "", nil)
 			captureStepRow("3", len(pending) > 0, tr("这里会出现一个确认码，和扩展里显示的一样就点「允许连接」"), "", func() {

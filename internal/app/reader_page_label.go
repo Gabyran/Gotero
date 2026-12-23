@@ -179,7 +179,7 @@ func (r *nativeReader) pageLabelDialog() {
 				e.open = false
 			}
 		})
-		ui.Column().Style(style.Width(300), style.Gap(10)).Children(func() {
+		ui.Column().Style(style.Width(300), style.Gap(spacePair)).Children(func() {
 			ui.Text(tr("编辑页码")).Style(style.FontWeight(style.Bold))
 			field := ui.TextInput(label)
 			field.OnChange(r.do(func() { e.label = label.Peek() }))
@@ -198,7 +198,7 @@ func (r *nativeReader) pageLabelDialog() {
 				radio(d.from, pageLabelFrom, tr("该页面和之后的页面。"), notNumber)
 				radio(d.all, pageLabelAll, tr("所有页面"), notNumber)
 			}).Label(tr("页码应用范围"))
-			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Justify(style.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(r.do(func() { e.open = false }))
 				ui.PrimaryButton(tr("更新")).Disabled(empty).OnClick(submit)
 			})

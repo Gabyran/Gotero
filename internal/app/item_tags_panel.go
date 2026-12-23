@@ -75,15 +75,15 @@ func (a *App) itemTagRow(t *ui.Theme, tag string) {
 	}
 
 	ui.Row().Key("tg:"+tag).
-		Style(s.Gap(4), s.Align(s.Center)).
+		Style(s.Gap(spaceTight), s.Align(s.Center)).
 		OnHover(hovered.Set).
 		Children(func() {
 			ui.DynamicOn(colorFn, func(col string) {
 				if col != "" {
-					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex(col)), s.Margin(0, 0, 0, 4), s.NoShrink(true)).
+					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex(col)), s.Margin(0, 0, 0, spaceTight), s.NoShrink(true)).
 						Tooltip(tipFn)
 				} else {
-					ui.Icon(icons.Get("tag")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 0, 4), s.NoShrink(true)).
+					ui.Icon(icons.Get("tag")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 0, spaceTight), s.NoShrink(true)).
 						Tooltip(tipFn)
 				}
 			})
@@ -136,13 +136,13 @@ func (a *App) clearItemTags(id int64) {
 
 func (a *App) tagChips(t *ui.Theme, tags []string) {
 	_ = t
-	ui.Row().Style(s.Wrap(true), s.Gap(4)).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Gap(spaceTight)).Children(func() {
 		for _, tag := range a.itemTagOrder(tags) {
 			color := a.itemTagColor(tag)
 			ui.Row().Style(
-				s.Padding(1, 7), s.Radius(9),
+				s.Padding(spaceHair, spaceGroup), s.Radius(9),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				s.Gap(4), s.Align(s.Center),
+				s.Gap(spaceTight), s.Align(s.Center),
 			).Children(func() {
 				if color != "" {
 					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex(color)), s.NoShrink(true))

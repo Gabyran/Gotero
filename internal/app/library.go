@@ -274,12 +274,14 @@ func (a *App) hasColl(id int64) bool {
 	return false
 }
 
+const mygoTableCellPadX = 10
+
 func (a *App) libCell(id int64, col int, fill func()) {
 	is := a.imp.sig(a)
 	forceKey := a.dragKey("row", id)
 	box := ui.Row().Style(
 		style.Grow(1), style.Shrink(1), style.MinWidth(0),
-		style.Height(style.Fill), style.Margin(0, -10), style.Padding(0, 10),
+		style.Height(style.Fill), style.Margin(0, -mygoTableCellPadX), style.Padding(0, mygoTableCellPadX),
 		style.Align(style.Center),
 		style.Background(func() style.Color {
 			if is.rowOver.Get() == id || is.force.Get() == forceKey {
@@ -1071,7 +1073,7 @@ var (
 		style.TextColor(style.Palette.TextMuted),
 		hoverFade(style.Background(marginStyle.Fill), style.TextColor(style.Palette.Text)),
 	)
-	libToolSep = style.Of(style.Width(1), style.Height(16), style.Margin(0, 6), style.Background(marginStyle.Separator))
+	libToolSep = style.Of(style.Width(1), style.Height(16), style.Margin(0, spaceGroup), style.Background(marginStyle.Separator))
 )
 
 func libTool(icon, label string, _ style.Color) ui.Element {
@@ -1094,7 +1096,7 @@ func libTool(icon, label string, _ style.Color) ui.Element {
 func libSplitTool(icon, label string) ui.Element {
 	l := tr(label)
 	hovered := ui.NewSignal(false)
-	return ui.ButtonBase().Style(libToolLook, style.Padding(0, 4, 0, 7), style.Gap(1)).Label(l).Tooltip(l).OnHover(hovered.Set).Children(func() {
+	return ui.ButtonBase().Style(libToolLook, style.Padding(0, spaceTight, 0, spaceGroup), style.Gap(0)).Label(l).Tooltip(l).OnHover(hovered.Set).Children(func() {
 		icons.Animated(icon, icons.AnimOptions{
 			Size:    16,
 			Hovered: hovered.Get,
@@ -1198,9 +1200,9 @@ func (a *App) libDialogs() {
 		if a.lib.editRename {
 			title, button = tr("重命名分类"), tr("重命名")
 		}
-		ui.Column().Style(style.Width(320), style.Gap(10)).Children(func() {
+		ui.Column().Style(style.Width(320), style.Gap(spacePair)).Children(func() {
 			ui.Text(title).Style(style.FontWeight(style.Bold))
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 				ui.Text(tr("名称："))
 				ui.TextInput(lv.editName).OnSubmit(a.commitCollectionEdit).Style(style.Grow(1)).AutoFocus().Label(tr("名称"))
 			})
@@ -1211,7 +1213,7 @@ func (a *App) libDialogs() {
 				}
 				ui.Text(tr("创建到：") + where).Style(style.TextColor(style.Palette.TextMuted))
 			}
-			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Justify(style.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() {
 					lv.editing.Set(false)
 					a.lib.editAdd = nil

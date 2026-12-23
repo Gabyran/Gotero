@@ -88,7 +88,7 @@ func (a *App) sectionNav(_ *ui.Theme, scroll ui.Element) {
 		return at
 	})
 	ui.Watch(active.Get, func(i, _ int) { a.pane.active = i })
-	ui.Column().Style(sectionNavLook, style.Padding(12, 0, 8, 0), style.Gap(2), style.Align(style.Center)).Children(func() {
+	ui.Column().Style(sectionNavLook, style.Padding(spacePair, 0, spaceGroup, 0), style.Gap(spaceTight), style.Align(style.Center)).Children(func() {
 		for i, s := range sections {
 			hovered := ui.NewSignal(false)
 			b := ui.ButtonBase().Key("nav:"+s.title).Label("跳到"+s.title).Tooltip(s.title).OnHover(hovered.Set).Style(sectionBtnLook, style.Dynamic(func() style.Attr {

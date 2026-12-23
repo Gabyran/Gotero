@@ -220,7 +220,7 @@ func (d *wordPrefsDialog) view() {
 	ui.Column().Focusable().FocusRing(false).AutoFocus().
 		Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		wordDlgPageHeader(tr("文档设置"), tr("只对这份 Word 文档生效。"))
-		ui.Column().Style(s.Grow(1), s.Padding(14, 22), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Padding(spaceInset, spaceSection), s.Gap(spacePair)).Children(func() {
 			d.viewFilter()
 			d.viewStyles()
 			d.viewOptionsCard()
@@ -232,7 +232,7 @@ func (d *wordPrefsDialog) view() {
 
 var wordPrefsCard = s.Of(s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10))
 
-var wordPrefsRowLook = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(42))
+var wordPrefsRowLook = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset), s.MinHeight(42))
 
 func (d *wordPrefsDialog) viewFilter() {
 	ui.SearchField(d.styleQuery).Placeholder(tr("筛选样式")).Label(tr("筛选样式")).
@@ -241,7 +241,7 @@ func (d *wordPrefsDialog) viewFilter() {
 }
 
 func wordPrefsEmpty(label string) {
-	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(16)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(spaceInset)).Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
 }
@@ -261,7 +261,7 @@ func (d *wordPrefsDialog) viewStyles() {
 			}
 			list := ui.List(rows, func(r wordPrefsRow) string { return r.id }, func(r wordPrefsRow, _ ui.ListRow) {
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					ui.Row().Style(s.Height(36), s.Padding(0, 14), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Height(36), s.Padding(0, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Text(r.title).Style(s.FontSize(13), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 						ui.Show(func() bool { return d.sel.Get() == r.id }, func() {
 							ui.Icon(icons.Get("check")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
@@ -289,7 +289,7 @@ func (d *wordPrefsDialog) viewStyles() {
 }
 
 func wordPrefsSep() {
-	wordDlgRule().Style(s.Width(s.Auto), s.Margin(0, 1))
+	wordDlgRule().Style(s.Width(s.Auto), s.Margin(0, 0))
 }
 
 func (d *wordPrefsDialog) viewOptionsCard() {
@@ -325,7 +325,7 @@ func (d *wordPrefsDialog) viewNote() {
 func (d *wordPrefsDialog) viewToggle(label, desc string, v *ui.Signal[bool]) {
 	ui.Row().Style(wordPrefsRowLook, s.MinHeight(44)).Children(func() {
 		ui.Column().OnClick(func() { v.Set(!v.Peek()) }).
-			Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Cursor(s.CursorPointer)).Children(func() {
+			Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Cursor(s.CursorPointer)).Children(func() {
 			ui.Text(label).Style(s.FontSize(13), s.LineHeight(1.23), s.TextColor(s.Palette.Text))
 			ui.Text(desc).Style(s.FontSize(11.5), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 		})
@@ -334,7 +334,7 @@ func (d *wordPrefsDialog) viewToggle(label, desc string, v *ui.Signal[bool]) {
 }
 
 func (d *wordPrefsDialog) viewFoot() {
-	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 22), s.Gap(8), s.Background(s.Palette.Background)).Children(func() {
+	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, spaceSection), s.Gap(spaceGroup), s.Background(s.Palette.Background)).Children(func() {
 		ui.Spacer()
 		ui.Button(tr("取消")).OnClick(d.cancel)
 		ui.PrimaryButton(tr("保存")).OnClick(d.ok)

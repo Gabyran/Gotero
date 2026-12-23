@@ -214,7 +214,7 @@ func (r *nativeReader) annotTextEditor() {
 			}
 		}).
 		Style(
-			s.Padding(2, 4), s.Radius(3),
+			s.Padding(spaceHair, spaceTight), s.Radius(3),
 			s.Background(s.Palette.Background),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 			s.FontSize(12),

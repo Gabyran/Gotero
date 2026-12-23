@@ -95,7 +95,7 @@ func (a *App) renderSectionNav(t *ui.Theme, scroll ui.Element) {
 	}
 	es := a.ed.sig()
 	ui.Column().Style(
-		s.Width(34), s.NoShrink(true), s.Padding(12, 0, 8, 0), s.Gap(2), s.Align(s.Center),
+		s.Width(34), s.NoShrink(true), s.Padding(spacePair, 0, spaceGroup, 0), s.Gap(spaceTight), s.Align(s.Center),
 		s.Background(marginStyle.Margin), s.BorderWidth(0, 0, 0, 1), s.BorderColor(marginStyle.Separator),
 	).Children(func() {
 		secs := append([]wp2bNavSec(nil), es.navSecs...)
@@ -184,7 +184,7 @@ func (a *App) detailPane() {
 		}
 		switch mk.kind {
 		case "empty":
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Background(s.Palette.Background)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceTight), s.Background(s.Palette.Background)).Children(func() {
 				ui.Text(tr("未选择条目")).Style(s.TextColor(s.Palette.TextMuted))
 				ui.Text(tr("单击条目查看详情，双击打开阅读")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
@@ -221,7 +221,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 		a.resetPaneNav()
 		var scroll ui.Element
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
-			ui.Row().Style(s.NoShrink(true), s.Padding(12, 14, 0, 18), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Padding(spacePair, spaceInset, 0, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				a.paneModeTabs()
 				ui.Spacer()
 				d0 := peekD()
@@ -232,10 +232,10 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 			a.retractionBanner(curD)
 			a.preprintBanner(curD)
 			ui.Column().Style(
-				s.NoShrink(true), s.Padding(12, 18, 12, 18), s.Gap(0),
+				s.NoShrink(true), s.Padding(spacePair, spaceInset, spacePair, spaceInset), s.Gap(0),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 			).Children(func() {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.ItemType(mk.itemType)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					ui.Text(func() string {
 						d := curD()
@@ -259,7 +259,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 						}
 						return d.Title
 					}).Style(s.Font(settingsTitleFont), s.FontSize(19), s.FontWeight(600), s.LineHeight(1.3),
-						s.Margin(8, 0, 6, 0), s.MaxLines(3), s.MinWidth(0))
+						s.Margin(spaceGroup, 0, spaceTight, 0), s.MaxLines(3), s.MinWidth(0))
 				}
 				if d0 := peekD(); d0 != nil {
 					a.trTitleLine(t, d0)
@@ -267,7 +267,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 				a.detailByline(curD)
 				a.quickActionRow(mk.id)
 			})
-			scroll = ui.ScrollView().TrackScroll(a.wp2bPaneScroll()).Style(s.Grow(1), s.Padding(4, 18, 16, 18))
+			scroll = ui.ScrollView().TrackScroll(a.wp2bPaneScroll()).Style(s.Grow(1), s.Padding(spaceTight, spaceInset, spaceInset, spaceInset))
 			scroll.Children(func() {
 				if editable {
 					a.section(secInfo, tr("信息"), 0, func() {
@@ -298,7 +298,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 						return d != nil && fieldValue(d.Fields, "abstractNote") != ""
 					}, func() {
 						a.section(secAbstract, tr("摘要"), 0, func() {
-							ui.Row().Style(s.Gap(6), s.Align(s.Start)).Children(func() {
+							ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
 								ui.Text(func() string {
 									d := curD()
 									if d == nil {
@@ -333,7 +333,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 							a.attachmentRows(t)
 							ui.Show(func() bool { return attCountFn() == 0 }, func() {
 								ui.Row().Style(
-									s.Padding(10, 8), s.Radius(6), s.Gap(6), s.Align(s.Center), s.Justify(s.Center),
+									s.Padding(spacePair, spaceGroup), s.Radius(6), s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center),
 									s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
 								).Children(func() {
 									ui.Icon(icons.Get("paperclip")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -502,7 +502,7 @@ func (a *App) sectionWithCount(i int, title string, countFn func() int, body fun
 	var p *ui.CollapsibleParts
 	head := func(grow bool) {
 		trEl := p.Trigger.Key("sec"+fmt.Sprint(i)).
-			Style(s.Padding(10, 0, 6, 0), s.Gap(6), s.Align(s.Center))
+			Style(s.Padding(spacePair, 0, spaceGroup, 0), s.Gap(spaceGroup), s.Align(s.Center))
 		if grow {
 			trEl.Style(s.Grow(1))
 		}
@@ -533,7 +533,7 @@ func (a *App) sectionWithCount(i int, title string, countFn func() int, body fun
 		head(false)
 	}
 	p.Panel(func(ui.Element) {
-		ui.Column().Style(s.Gap(4), s.Padding(0, 0, 8, 0)).Children(body)
+		ui.Column().Style(s.Gap(spaceTight), s.Padding(0, 0, spaceGroup, 0)).Children(body)
 	})
 	a.recordPaneSection(p.Trigger, i, title)
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(marginStyle.Separator))
@@ -549,7 +549,7 @@ func infoGrid(t *ui.Theme, d *store.Detail, open func(string), after func(string
 	if d == nil {
 		return
 	}
-	ui.Box().Style(s.Columns(s.Tracks(s.Fixed(detailLabelColWidth()), s.Fr(1))), s.GapX(14), s.GapY(0)).Children(func() {
+	ui.Box().Style(s.Columns(s.Tracks(s.Fixed(detailLabelColWidth()), s.Fr(1))), s.GapX(spacePair), s.GapY(0)).Children(func() {
 		row := func(label, value, link string, isDOI bool) {
 			empty := strings.TrimSpace(value) == ""
 			ui.Text(label).Style(
@@ -560,17 +560,17 @@ func infoGrid(t *ui.Theme, d *store.Detail, open func(string), after func(string
 					}
 					return s.Palette.TextMuted
 				}),
-				s.TextAlign(s.End), s.JustifySelf(s.End), s.Padding(5, 0), s.SingleLine(true),
+				s.TextAlign(s.End), s.JustifySelf(s.End), s.Padding(spaceTight, 0), s.SingleLine(true),
 			)
 			if link == "" {
-				tx := ui.Text(value).Selectable().Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(5, 0), s.MinHeight(26))
+				tx := ui.Text(value).Selectable().Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(spaceTight, 0), s.MinHeight(26))
 				if isDOI {
 					tx.Style(s.TextColor(s.Palette.Accent), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 				}
 				return
 			}
-			ui.Row().Style(s.MinWidth(0), s.Gap(4), s.Align(s.Center), s.MinHeight(26)).Children(func() {
-				tx := ui.Text(value).Selectable().Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(5, 0), s.MinWidth(0), s.Shrink(1))
+			ui.Row().Style(s.MinWidth(0), s.Gap(spaceTight), s.Align(s.Center), s.MinHeight(26)).Children(func() {
+				tx := ui.Text(value).Selectable().Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(spaceTight, 0), s.MinWidth(0), s.Shrink(1))
 				if isDOI {
 					tx.Style(s.TextColor(s.Palette.Accent), s.SingleLine(true))
 				}
@@ -626,7 +626,7 @@ func (a *App) attachmentRows(t *ui.Theme) {
 		focused := att.ID == a.focusKid
 		row := ui.ButtonBase().Key("att"+fmt.Sprint(att.ID)).
 			Style(
-				s.Padding(4, 6), s.Radius(5), s.Align(s.Center), s.Gap(7),
+				s.Padding(spaceTight, spaceGroup), s.Radius(5), s.Align(s.Center), s.Gap(spaceGroup),
 				s.When(focused, s.Background(s.Palette.Selection)),
 				s.When(!focused, s.Hover(s.Background(s.Palette.SurfaceHover))),
 			).
@@ -665,15 +665,15 @@ func (a *App) noteRows(t *ui.Theme) {
 		focused := n.ID == a.focusKid
 		ui.ButtonBase().Key("note"+fmt.Sprint(n.ID)).
 			Style(
-				s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Start),
+				s.Padding(spaceTight, spaceGroup), s.Radius(5), s.Gap(spaceGroup), s.Align(s.Start),
 				s.When(focused, s.Background(s.Palette.Selection)),
 				s.When(!focused, s.Hover(s.Background(s.Palette.SurfaceHover))),
 			).
 			Label(title).
 			OnClick(func() { a.openChildNote(n.ID) }).
 			Children(func() {
-				ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Margin(1, 0, 0, 0))
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 0, 0))
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 					ui.Text(title).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.SingleLine(true))
 					if body := strings.TrimSpace(strings.TrimPrefix(n.Text, n.Title)); body != "" {
 						lines := 2
@@ -698,13 +698,13 @@ func (a *App) annotationRows(t *ui.Theme) {
 		for i, an := range anns {
 			if i >= maxAnnotations {
 				ui.Text(trf("另有 %d 条批注，请在阅读器中查看", len(anns)-maxAnnotations)).
-					Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(4, 0))
+					Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(spaceTight, 0))
 				break
 			}
 			an := an
-			ui.Row().Style(s.Gap(8), s.Align(s.Stretch), s.Padding(3, 0)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Stretch), s.Padding(spaceTight, 0)).Children(func() {
 				ui.Box().Style(s.Width(3), s.NoShrink(true), s.Radius(2), s.Background(colorOf(an.Color)))
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 					text, comment := strings.TrimSpace(an.Text), strings.TrimSpace(an.Comment)
 					if text == "" && an.Type == 2 {
 						text, comment = comment, ""
@@ -718,7 +718,7 @@ func (a *App) annotationRows(t *ui.Theme) {
 						ui.Text(comment).Selectable().Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(4))
 					}
 				})
-				ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(1)).Children(func() {
+				ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(0)).Children(func() {
 					if an.Page != "" {
 						ui.Text(trf("第 %s 页", an.Page)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					}

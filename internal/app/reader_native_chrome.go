@@ -91,11 +91,11 @@ var (
 	toolbarBtnLook   = s.Of(s.Width(28), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), readerHoverBg)
 	toolbarMenuLook  = s.Of(s.Radius(6), s.Align(s.Center), readerHoverBg)
 	toolbarLabelLook = s.Of(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true))
-	toolbarSepLook   = s.Of(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 4))
+	toolbarSepLook   = s.Of(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, spaceTight))
 )
 
 func flatIcon(icon, label string) ui.Element {
-	return ui.ButtonBase().Style(s.Padding(4), s.Radius(5), readerHoverBg).Label(label).Tooltip(label).Children(func() {
+	return ui.ButtonBase().Style(s.Padding(spaceTight), s.Radius(5), readerHoverBg).Label(label).Tooltip(label).Children(func() {
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
 }
@@ -162,6 +162,7 @@ func (r *nativeReader) toolbar() {
 			return sg.page.Get() >= r.pages-1
 		}).OnClick(r.do(func() { r.turnPage(1) }))
 		r.pageBox()
+		ui.Box().Style(toolbarSepLook)
 
 		toolbarIconBtn("reader-zoom-out", "zoom-out", tr("缩小"), nil, func() bool {
 			return sg.zoom.Get() <= nreader.MinZoom
@@ -172,14 +173,15 @@ func (r *nativeReader) toolbar() {
 		}).OnClick(r.do(func() { r.zoomBy(1.25, r.viewW/2, r.viewH/2) }))
 		r.colFocusChip()
 
+		ui.Box().Style(toolbarSepLook)
 		r.themeOverlays(r.displayMenu())
 		r.attachMenu()
 
 		ui.Spacer()
 
-		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("批注工具")).Children(func() {
+		ui.Row().Style(s.Padding(spaceHair), s.Gap(spaceHair), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("批注工具")).Children(func() {
 			r.selectToolButton()
-			ui.Box().Style(s.Width(1), s.Height(14), s.Background(s.Palette.Border), s.Margin(0, 2))
+			ui.Box().Style(s.Width(1), s.Height(14), s.Background(s.Palette.Border), s.Margin(0, spaceHair))
 			for _, tool := range readerTools {
 				tool := tool
 				on := func() bool { return sg.tool.Get() == tool.id }
@@ -210,7 +212,7 @@ func (r *nativeReader) toolbar() {
 				}
 			}
 		})
-		ui.Row().Style(s.Padding(0, 0, 0, 6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Padding(0, 0, 0, spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.DynamicOn(func() string {
 				sg.rev.Get()
 				return r.pen + "|" + fmt.Sprint(r.annotColors())
@@ -242,7 +244,7 @@ func (r *nativeReader) toolbar() {
 			aiOn := func() bool { return sg.ctxOpen.Get() && sg.ctxTab.Get() == paneAIChat }
 			hovered := ui.NewSignal(false)
 			ui.ButtonBase().Key("reader-ai-btn").
-				Style(s.Padding(4, 8), s.Gap(5), toolbarMenuLook, s.When(aiOn, readerActiveBg)).
+				Style(s.Padding(spaceTight, spaceGroup), s.Gap(spaceTight), toolbarMenuLook, s.When(aiOn, readerActiveBg)).
 				Label(tr("AI 问答")).Tooltip(tr("打开 AI 问答窗格，围绕当前文献提问")).
 				OnHover(hovered.Set).
 				Children(func() {
@@ -287,7 +289,7 @@ func (r *nativeReader) toolbar() {
 		})
 	}).Style(s.Background(s.Palette.Background), s.Dynamic(func() s.Attr {
 		b := bar()
-		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
+		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup))
 	})).DragWindow().Label(tr("阅读器工具栏"))
 	r.findBar()
 }
@@ -301,7 +303,7 @@ func (r *nativeReader) scaleMenuItems(m *ui.Menu, labels [3]string) {
 
 func (r *nativeReader) zoomPresetMenu() {
 	sg := r.sig()
-	ui.ButtonBase().Key("reader-zoom-menu").Style(s.Padding(3, 6), s.Gap(3), toolbarMenuLook).
+	ui.ButtonBase().Key("reader-zoom-menu").Style(s.Padding(spaceTight), s.Gap(spaceTight), toolbarMenuLook).
 		Label(tr("缩放")).Tooltip(tr("缩放")).
 		Children(func() {
 			ui.Text(func() string {
@@ -328,7 +330,7 @@ func (r *nativeReader) zoomPresetMenu() {
 
 func (r *nativeReader) displayMenu() ui.Element {
 	c := ui.Current()
-	btn := ui.ButtonBase().Key("reader-display-menu").Style(s.Padding(4, 8), s.Gap(5), toolbarMenuLook).
+	btn := ui.ButtonBase().Key("reader-display-menu").Style(s.Padding(spaceTight), s.Gap(spaceTight), toolbarMenuLook).
 		Label(tr("显示")).Tooltip(tr("显示")).
 		Children(func() {
 			ui.Icon(icons.Get("book-open")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
@@ -441,7 +443,7 @@ func (r *nativeReader) pickTool(id int, on bool) {
 func (r *nativeReader) statusbar() {
 	sg := r.sig()
 	ui.Show(func() bool { return sg.status.Get() != "" }, func() {
-		ui.Row().Style(s.Height(22), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Height(22), s.Padding(0, spacePair), s.Align(s.Center)).Children(func() {
 			ui.Text(sg.status).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	})

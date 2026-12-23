@@ -14,7 +14,7 @@ func trItemKey(id int64, kind string) string {
 }
 
 func trMiniButton(label func() string, busy func() bool) ui.Element {
-	b := ui.ButtonBase().Style(s.Padding(3), s.Radius(4), hoverFade(s.Background(s.Palette.SurfaceHover)))
+	b := ui.ButtonBase().Style(s.Padding(spaceTight), s.Radius(4), hoverFade(s.Background(s.Palette.SurfaceHover)))
 	ui.Effect(func() { b.Label(label()).Tooltip(label()) })
 	b.Children(func() {
 		ui.Show(busy, func() {
@@ -79,10 +79,10 @@ func (a *App) trTranslationLine(id int64, field, name string, lines int, top flo
 		if text == "" {
 			return
 		}
-		ui.Row().Style(s.Gap(6), s.Align(s.Start), s.Margin(top, 0, 0, 4)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Start), s.Margin(top, 0, 0, spaceTight)).Children(func() {
 			ui.Text(text).Selectable().Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted),
 				s.LineHeight(1.45), s.MaxLines(lines), s.Grow(1), s.Shrink(1))
-			ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 				barTextButton(tr("编辑")).OnClick(func() { a.trOpenEdit(id, field, tr(name)) })
 				barTextButton(tr("清除")).OnClick(func() { a.trClearTranslation(id, field, tr(name)) })
 			})
@@ -122,13 +122,13 @@ func (a *App) trEditDialog() {
 	g := a.trSig()
 	marginModal(g.editOpen, func() {
 		e := a.langtr.edit
-		ui.Column().Style(s.Width(440), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(440), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(trf("编辑%s译文", e.label)).Style(s.FontWeight(700))
 			ui.TextArea(g.editText).Lines(3, 10).AutoFocus().Label(trf("%s译文", e.label))
 			ui.Show(func() bool { return g.editMsg.Get() != "" }, func() {
 				ui.Text(g.editMsg).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 			})
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() { g.editOpen.Set(false) })
 				ui.Button(tr("保存")).OnClick(func() {
 					if err := a.saveItemExtra(e.id, e.field, g.editText.Peek()); err != nil {

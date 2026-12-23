@@ -235,7 +235,7 @@ func (a *App) viewGroupDialog() {
 	lv := a.lv()
 	blank := func() bool { return strings.TrimSpace(lv.vgName.Get()) == "" }
 	marginModal(lv.vgEdit, func() {
-		ui.Column().Style(style.Width(320), style.Gap(10)).Children(func() {
+		ui.Column().Style(style.Width(320), style.Gap(spacePair)).Children(func() {
 			ui.Text(func() string {
 				lv.vgEdit.Get()
 				if a.ess.vgMode == "rename" {
@@ -245,7 +245,7 @@ func (a *App) viewGroupDialog() {
 			}).Style(style.FontWeight(style.Bold))
 			ui.TextInput(lv.vgName).OnSubmit(a.commitViewGroupDialog).AutoFocus().Label(tr("视图组名称"))
 			ui.Text(tr("视图组会记住显示哪些列，以及列的顺序和宽度。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Justify(style.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() { lv.vgEdit.Set(false) })
 				ui.PrimaryButton(tr("确定")).Disabled(blank).OnClick(a.commitViewGroupDialog)
 			})
@@ -253,7 +253,7 @@ func (a *App) viewGroupDialog() {
 	})
 }
 
-var viewGroupLook = style.Of(style.Padding(3, 5), style.Radius(5), style.Gap(4), style.Align(style.Center), hoverFade(style.Background(style.Palette.SurfaceHover)))
+var viewGroupLook = style.Of(style.Padding(spaceTight, spaceTight), style.Radius(5), style.Gap(spaceTight), style.Align(style.Center), hoverFade(style.Background(style.Palette.SurfaceHover)))
 
 func (a *App) viewGroupButton() {
 	lv := a.lv()

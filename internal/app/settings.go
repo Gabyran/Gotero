@@ -236,7 +236,7 @@ func (a *App) settingsNav() {
 		FocusRing(false).
 		Label(tr("设置分区")).
 		Role(ui.RoleTree)
-	nav.Style(s.Width(180), s.Height(s.Fill), s.NoShrink(true), s.Padding(6, 10), s.Gap(1),
+	nav.Style(s.Width(180), s.Height(s.Fill), s.NoShrink(true), s.Padding(spaceGroup), s.Gap(spaceTight),
 		s.Background(func() s.Color { return marginColor(c.Theme()) }),
 		s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border))
 	nav.OnShortcut(0, ui.KeyDown, func() { a.stepSettingsPane(1) })
@@ -255,7 +255,7 @@ func (a *App) settingsNav() {
 		ui.DynamicOn(a.setSig().plugins.Get, func(int) {
 			for gi, g := range a.settingsNavEntries() {
 				if title := settingsNavGroups[gi].title; title != "" {
-					ui.Text(tr(title)).Style(s.Margin(8, 0, 0, 0), s.Padding(1, 8), s.FontSize(12), s.FontWeight(600),
+					ui.Text(tr(title)).Style(s.Margin(spacePair, 0, 0, 0), s.Padding(0, spaceGroup), s.FontSize(12), s.FontWeight(600),
 						s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 				}
 				for _, e := range g {
@@ -282,7 +282,7 @@ func (a *App) settingsNavRow(nav ui.Element, e settingsNavEntry) {
 			a.selectSettingsEntry(e)
 			nav.Focus()
 		})
-	row.Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true), s.Padding(0, 7), s.Gap(9), s.Radius(8),
+	row.Style(s.Width(s.Fill), s.Height(28), s.NoShrink(true), s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Radius(8),
 		s.Align(s.Center), s.BorderWidth(1), s.Dynamic(func() s.Attr {
 			t := c.Theme()
 			text := t.Resolve(t.Text)
@@ -335,7 +335,7 @@ func (a *App) settingsView() {
 				return a.settingsBodyKey()
 			}, func(string) {
 				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.Shrink(1), s.MinWidth(0),
-					s.Padding(22, 28, 28, 28), s.Gap(6)).Children(func() {
+					s.Padding(spaceSection, spaceSection, spaceSection, spaceSection), s.Gap(spaceGroup)).Children(func() {
 					ui.DynamicOn(prefs.Get, func(int) { a.settingsBody() })
 				})
 			})

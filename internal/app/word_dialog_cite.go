@@ -454,7 +454,7 @@ func (d *wordCiteDialog) editItem(i int, f func(it *wordint.CitationDialogItem))
 func (d *wordCiteDialog) view() {
 	c := ui.Current()
 	ui.Shortcut(0, ui.KeyEscape, d.cancel)
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(26, 18, 18, 18)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(spaceSection, spaceInset, spaceInset, spaceInset)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip),
 			s.Dynamic(func() s.Attr {
@@ -471,7 +471,7 @@ func (d *wordCiteDialog) view() {
 }
 
 func (d *wordCiteDialog) viewTop() {
-	ui.Row().Style(s.Wrap(true), s.Gap(6), s.Align(s.Center), s.Padding(10, 14), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spacePair, spaceInset), s.NoShrink(true)).Children(func() {
 		ui.Icon(icons.Get("quote")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		var input ui.Element
 		refocus := func() { input.Focus() }
@@ -518,7 +518,7 @@ func (d *wordCiteDialog) viewBubble(i int, refocus func()) {
 	b := ui.ButtonBase().Label(text).OnClick(func() {
 		d.openEdit(i)
 		open.Set(true)
-	}).Style(s.Height(26), s.NoShrink(true), s.Padding(0, 10), s.Radius(13), s.Cursor(s.CursorPointer),
+	}).Style(s.Height(26), s.NoShrink(true), s.Padding(0, spaceGroup), s.Radius(13), s.Cursor(s.CursorPointer),
 		s.Dynamic(func() s.Attr {
 			m := margin(c.Theme())
 			if isActive() {
@@ -558,7 +558,7 @@ func (d *wordCiteDialog) viewEdit(i int) {
 			d.editItem(i, func(it *wordint.CitationDialogItem) { it.Label = WordDlgLocatorFromTitle(titles[idx]) })
 		}
 	})
-	ui.Column().Style(s.Width(272), s.Padding(12), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(272), s.Padding(spacePair), s.Gap(spaceGroup)).Children(func() {
 		wordCiteEditRow(tr("页码类型"), func() {
 			marginSelect(d.editLabel, shownTitles).Label(tr("页码类型")).Style(s.FontSize(12), s.Grow(1))
 		})
@@ -589,7 +589,7 @@ func (d *wordCiteDialog) viewEdit(i int) {
 }
 
 func wordCiteEditRow(label string, field func()) {
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(60))
 		field()
 	})
@@ -613,13 +613,13 @@ func (d *wordCiteDialog) viewRows() {
 			return
 		}
 		ui.Column().Style(s.Grow(1), s.Overflow(s.Clip)).Children(func() {
-			ui.Row().Style(s.Padding(8, 14, 4, 14)).Children(func() {
+			ui.Row().Style(s.Padding(spaceGroup, spaceInset, spaceTight, spaceInset)).Children(func() {
 				ui.Text(func() string { return trf("文库 · %d 条", len(d.rows.Get())) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
 			list := ui.List(d.rows, func(r wordCiteRow) int64 { return r.id }, func(r wordCiteRow, _ ui.ListRow) {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Get("file-text")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 						ui.Text(r.title).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true))
 						if sub := WordDlgCiteSubtitle(r); sub != "" {
 							ui.Text(sub).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -645,7 +645,7 @@ func (d *wordCiteDialog) viewEmpty(query bool) {
 	faint := s.TextColor(func() s.Color { return margin(c.Theme()).InkQuaternary })
 	title := s.Of(s.Font(settingsTitleFont), s.FontSize(15), s.FontWeight(600), s.TextColor(s.Palette.Text))
 	hint := s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(24), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(spaceSection), s.Gap(spaceGroup)).Children(func() {
 		if query {
 			ui.Icon(icons.Get("search-x")).Style(s.FontSize(24), faint)
 			ui.Text(func() string { return trf("文库里没有「%s」", strings.TrimSpace(d.input.Get())) }).Style(title)
@@ -669,12 +669,12 @@ func (d *wordCiteDialog) viewFoot() {
 	hint := func(text string) {
 		ui.Text(text).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	}
-	ui.Row().Style(s.Height(36), s.NoShrink(true), s.Padding(0, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
-		ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Height(36), s.NoShrink(true), s.Padding(0, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			wordDlgKeycap("↵")
 			hint(tr("选中"))
 		})
-		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			wordDlgKeycap("↵")
 			wordDlgKeycap("↵")
 			hint(tr("插入到 Word"))
@@ -682,7 +682,7 @@ func (d *wordCiteDialog) viewFoot() {
 		hint(tr("点引文加页码"))
 		ui.Spacer()
 		ui.ButtonBase().Label(tr("取消")).OnClick(d.cancel).
-			Style(s.Cursor(s.CursorPointer), s.Align(s.Center), s.Gap(6)).Children(func() {
+			Style(s.Cursor(s.CursorPointer), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 			wordDlgKeycap("esc")
 			hint(tr("取消"))
 		})

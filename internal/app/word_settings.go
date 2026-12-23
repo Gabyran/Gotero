@@ -206,8 +206,8 @@ func (a *App) wordSettingsRow() {
 	}
 	view := a.wordInstallWatch()
 	a.settingsSection("Word")
-	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-		ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
+	ui.Row().Style(s.Gap(spacePair), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
 			ui.Text(tr("Microsoft Word 插件")).Style(s.FontSize(12))
 			ui.Text(func() string {
 				text, _, _ := wordInstallRowText(view())

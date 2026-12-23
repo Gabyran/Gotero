@@ -378,22 +378,22 @@ func (a *App) whatsNewModal() {
 
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 
-			ui.Row().Style(s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12), s.Align(s.Start),
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceEdge, spaceInset, spaceEdge), s.Gap(spacePair), s.Align(s.Start),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("gotero")
 
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Text(title).Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600), s.LineHeight(1.25), s.TextColor(s.Palette.Text), s.SingleLine(true))
 						ui.Show(func() bool { return !ws.manual.Get() }, func() {
-							ui.Box().Style(s.Padding(2, 7), s.Radius(999), s.Background(marginStyle.OK.Alpha(0.12)),
+							ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(999), s.Background(marginStyle.OK.Alpha(0.12)),
 								s.BorderWidth(1), s.BorderColor(marginStyle.OK.Alpha(0.30))).Children(func() {
 								ui.Text(tr("已更新")).Style(updateBadgeText, s.FontWeight(500), s.TextColor(marginStyle.OK))
 							})
 						})
 					})
 
-					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Wrap(true)).Children(func() {
 						ui.Show(func() bool { return prevVer() != "" && ver() != "" }, func() {
 							ui.Text(prevVer).Style(updateMetaText, s.TextColor(marginStyle.InkTertiary), s.Strikethrough(true))
 							ui.Text("→").Style(updateMetaText, s.TextColor(marginStyle.InkTertiary))
@@ -411,20 +411,20 @@ func (a *App) whatsNewModal() {
 				})
 
 				ui.ButtonBase().Key("whats-new-close").
-					Style(s.Padding(4), s.Radius(6), s.TextColor(s.Palette.TextMuted), hoverFade(s.Background(s.Palette.SurfaceHover))).
+					Style(s.Padding(spaceTight), s.Radius(6), s.TextColor(s.Palette.TextMuted), hoverFade(s.Background(s.Palette.SurfaceHover))).
 					Label(tr("关闭")).Tooltip(tr("关闭")).OnClick(closeModal).Children(func() {
 					ui.Icon(icons.Get("x")).Style(s.FontSize(14))
 				})
 			})
 
-			ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 14, 20), s.Gap(11)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceEdge, spaceInset, spaceEdge), s.Gap(spacePair)).Children(func() {
 				renderUpdateChangelog(ws.notes.Get, notesMaxH)
 
-				ui.Row().Style(s.Width(s.Fill), s.Padding(9, 12), s.Gap(12), s.Radius(9), s.Align(s.Center),
+				ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Gap(spacePair), s.Radius(9), s.Align(s.Center),
 					s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
 					ui.Text(tr("Gotero 开源免费，欢迎支持或反馈")).Style(s.FontSize(12.5), s.TextColor(marginStyle.InkSecondary), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 
-					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 						whatsNewCommunityButton("whats-new-star", "star", marginStyle.Warn, tr("给个 Star"), goteroRepoURL, func() {
 							a.openInBrowser(goteroRepoURL)
 						})
@@ -435,10 +435,10 @@ func (a *App) whatsNewModal() {
 				})
 			})
 
-			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20, 14, 20), s.Gap(8), s.Align(s.Center),
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spaceEdge, spaceInset, spaceEdge), s.Gap(spaceGroup), s.Align(s.Center),
 				s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.ButtonBase().Key("whats-new-releases").
-					Style(s.Height(26), s.Padding(0, 8), s.Gap(4), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+					Style(s.Height(26), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 						s.TextColor(s.Palette.TextMuted),
 						hoverFade(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))).
 					Label(tr("完整更新日志")).Tooltip(goteroReleasesURL).
@@ -458,7 +458,7 @@ func (a *App) whatsNewModal() {
 
 func whatsNewCommunityButton(key, iconName string, iconCol s.Color, label, tooltip string, onClick func()) {
 	ui.Button("").Key(key).
-		Style(s.Height(28), s.Padding(0, 11), s.Gap(6), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).
+		Style(s.Height(28), s.Padding(0, spacePair), s.Gap(spaceGroup), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).
 		Label(label).Tooltip(tooltip).OnClick(onClick).
 		Children(func() {
 			ui.Icon(icons.Get(iconName)).Style(s.FontSize(13), s.TextColor(iconCol), s.NoShrink(true))

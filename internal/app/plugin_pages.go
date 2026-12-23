@@ -124,7 +124,7 @@ func (a *App) pluginBackLink() {
 		a.set.plug = ""
 		bumpRev(a.setSig().route)
 	})
-	b.Style(s.Gap(2), s.Align(s.Center), s.Radius(5), s.Padding(2, 6, 2, 2), s.Margin(-8, 0, 2, -2),
+	b.Style(s.Gap(spaceTight), s.Align(s.Center), s.Radius(5), s.Padding(spaceHair, spaceGroup, spaceHair, spaceTight), s.Margin(-spaceGroup, 0, spaceTight, -spaceTight),
 		s.AlignSelf(s.Start), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(icons.Get("chevron-left")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
@@ -146,10 +146,10 @@ type pluginHead struct {
 
 func (a *App) pluginPageHead(h pluginHead) {
 	a.pluginBackLink()
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair)).Children(func() {
 		pluginTile(h.icon, 38, h.on, h.plain)
-		ui.Column().Style(s.Gap(4), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(h.name).Style(s.Font(settingsTitleFont), s.FontSize(20), s.FontWeight(600), s.LineHeight(1.3), s.Shrink(1))
 				if h.badge != nil {
 					h.badge()
@@ -165,7 +165,7 @@ func (a *App) pluginPageHead(h pluginHead) {
 		}
 	})
 	if h.where != "" {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Align(s.Center), s.Padding(6, 2, 0, 2)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceTight), s.Align(s.Center), s.Padding(spaceGroup, 0, 0, 0)).Children(func() {
 			ui.Icon(icons.Get("map-pin")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Text(trf("出现在：%s", h.where)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
@@ -173,9 +173,9 @@ func (a *App) pluginPageHead(h pluginHead) {
 }
 
 func (a *App) pluginOffCard(note string, enable func()) {
-	ui.Box().Style(s.Height(8))
+	ui.Box().Style(s.Height(spaceGroup))
 	a.settingsCard(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(14), s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spacePair), s.Padding(spaceInset), s.Align(s.Start)).Children(func() {
 			ui.Text(note).Style(s.FontSize(12.5), s.LineHeight(1.55), s.TextColor(textTint(0.78)))
 			ui.PrimaryButton(tr("开启")).OnClick(enable)
 		})
@@ -183,7 +183,7 @@ func (a *App) pluginOffCard(note string, enable func()) {
 }
 
 func (a *App) pluginFoot(text string) {
-	ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(8, 2, 0, 2))
+	ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(spaceGroup, 0, 0, 0))
 }
 
 func (a *App) builtinPluginPage(p builtinPlugin) {
@@ -213,8 +213,8 @@ func (a *App) builtinPluginPage(p builtinPlugin) {
 
 func (a *App) pluginTryCard(body func(), hint func() string, action func()) {
 	a.settingsCard(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 0, 0, 0)).Children(body)
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(8, 14, 10, 14)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spacePair, 0, 0, 0)).Children(body)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spaceGroup, spaceInset, spacePair, spaceInset)).Children(func() {
 			if hint != nil {
 				ui.Text(hint).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 			} else {
@@ -230,7 +230,7 @@ func (a *App) pluginTryCard(body func(), hint func() string, action func()) {
 func fixedText(v string) func() string { return func() string { return v } }
 
 func pluginTryNote(text string) {
-	ui.Text(text).Style(s.FontSize(12.5), s.LineHeight(1.5), s.Padding(0, 14))
+	ui.Text(text).Style(s.FontSize(12.5), s.LineHeight(1.5), s.Padding(0, spaceInset))
 }
 
 func (a *App) tryTranslate() {
@@ -239,11 +239,11 @@ func (a *App) tryTranslate() {
 		ui.Text(tr("用的是下面选的服务")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
 	a.pluginTryCard(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 14)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, spaceInset)).Children(func() {
 			ui.TextArea(p.trText).Lines(2, 5).Label(tr("要翻译的文字")).Style(s.FontSize(13), s.Width(s.Fill))
 		})
 		ui.Show(func() bool { return p.trOut.Get().Text != "" || p.trErr.Get() != "" }, func() {
-			ui.Column().Style(s.Margin(0, 14), s.Padding(8, 10), s.Radius(7), s.Gap(2), s.Background(marginStyle.Margin)).Children(func() {
+			ui.Column().Style(s.Margin(0, spaceInset), s.Padding(spaceGroup, spacePair), s.Radius(7), s.Gap(spaceTight), s.Background(marginStyle.Margin)).Children(func() {
 				ui.Show(func() bool { return p.trErr.Get() != "" }, func() {
 					ui.Text(p.trErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 				}, func() {
@@ -320,13 +320,13 @@ func (a *App) tryTerms() {
 		return found{len(list), strings.Join(chips, "\n")}
 	})
 	a.pluginTryCard(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 14), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, spaceInset), s.Gap(spaceGroup)).Children(func() {
 			ui.TextArea(input).Lines(2, 4).Label(tr("原文")).Style(s.FontSize(13), s.Width(s.Fill))
 			ui.DynamicOn(func() string { return hits.Get().chips }, func(chips string) {
 				if chips == "" {
 					return
 				}
-				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Wrap(true)).Children(func() {
 					for _, chip := range strings.Split(chips, "\n") {
 						pluginChip(chip, true)
 					}
@@ -385,7 +385,7 @@ func (a *App) plugSampleRows(want func(store.Row) bool) []store.Row {
 func (a *App) plugSampleTable(rows []store.Row, mid string, midCell func(store.Row), last string, lastCell func(store.Row)) {
 	head := func(text string) { ui.Text(text).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted)) }
 	line := func(title func(), m func(), l func(), sep bool) {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Padding(6, 14), s.MinHeight(30)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spaceGroup, spaceInset), s.MinHeight(30)).Children(func() {
 			ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(title)
 			if m != nil {
 				ui.Row().Style(s.Width(120), s.NoShrink(true)).Children(m)
@@ -487,8 +487,8 @@ func (a *App) tryHeat() {
 		}
 		a.pluginTryCard(func() {
 			for _, r := range rows {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Padding(4, 14)).Children(func() {
-					ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(26), s.Align(s.Center), s.Padding(0, 6)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spaceTight, spaceInset)).Children(func() {
+					ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(26), s.Align(s.Center), s.Padding(0, spaceGroup)).Children(func() {
 						a.heatTitleBand(t, r.ID, false)
 						ui.Text(r.Title).Style(s.FontSize(12.5), s.SingleLine(true), s.Shrink(1))
 					})
@@ -576,7 +576,7 @@ func (a *App) xpiPluginPage(p xpi.PluginInfo) {
 		badge: func() { pluginStatusText(status, off, danger) },
 		set:   func(v bool) { a.setXPIPluginEnabled(p.ID, v) },
 	})
-	ui.Box().Style(s.Height(8))
+	ui.Box().Style(s.Height(spaceGroup))
 	a.xpiPluginBanner(p)
 	if !p.Enabled {
 		a.pluginOffCard(tr("开启后，这个插件加的列、菜单和设置都会回来。"), func() { a.setXPIPluginEnabled(p.ID, true) })
@@ -588,7 +588,7 @@ func (a *App) xpiPluginPage(p xpi.PluginInfo) {
 		}
 		a.settingsCap(capTitle, nil)
 		a.settingsCard(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(12, 14)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spacePair), s.Padding(spacePair, spaceInset)).Children(func() {
 				if p.State != xpiStateRunning {
 					ui.Text(tr("插件没在运行，设置页打不开")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 					return
@@ -603,7 +603,7 @@ func (a *App) xpiPluginPage(p xpi.PluginInfo) {
 				a.xsetPaneBody(t, pv)
 			})
 		})
-		ui.Text(tr("改了马上生效，不用保存")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(4, 2, 0, 2))
+		ui.Text(tr("改了马上生效，不用保存")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(spaceTight, 0, 0, 0))
 	}
 	a.xpiPluginSurfaces(p)
 	ask := ui.NewSignal(false)
@@ -640,7 +640,7 @@ func (a *App) xpiPluginPage(p xpi.PluginInfo) {
 		ui.AlertButton{Label: tr("取消")},
 		ui.AlertButton{Label: tr("卸载"), Destructive: true, OnClick: func() { a.uninstallXPIPlugin(p.ID) }})
 	if a.plugXPI.flash != "" {
-		ui.Text(a.plugXPI.flash).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(2, 2))
+		ui.Text(a.plugXPI.flash).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(spaceHair, spaceTight))
 	}
 	a.pluginFoot(tr("第三方插件能读写你的文库，只装信得过的。"))
 }
@@ -697,7 +697,7 @@ func (a *App) xpiPluginSurfaces(p xpi.PluginInfo) {
 				desc = tr("点一下切换是否在条目列表显示")
 			}
 			a.settingsStackRow(tr("列表列"), desc, func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Wrap(true)).Children(func() {
 					switch {
 					case len(cols) > 0:
 						for _, col := range cols {
@@ -729,7 +729,7 @@ func (a *App) xpiPluginSurfaces(p xpi.PluginInfo) {
 }
 
 func pluginChipList(labels []string, fallback string) {
-	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Wrap(true)).Children(func() {
 		if len(labels) == 0 {
 			pluginChip(fallback, false)
 			return
@@ -751,7 +751,7 @@ func (a *App) xpiColumnChip(col xpi.ColumnInfo) {
 		a.toggleColumn(colID)
 		shown.Set(a.columnVisible(colID))
 	})
-	btn.Style(s.Height(26), s.Padding(0, 9), s.Radius(6), s.Gap(5), s.Align(s.Center), s.Cursor(s.CursorPointer), s.BorderWidth(1))
+	btn.Style(s.Height(26), s.Padding(0, spaceGroup), s.Radius(6), s.Gap(spaceTight), s.Align(s.Center), s.Cursor(s.CursorPointer), s.BorderWidth(1))
 	btn.Children(func() {
 		ui.DynamicOn(shown.Get, func(on bool) {
 			if on {
@@ -791,9 +791,9 @@ func (a *App) nativePluginPage(p plugin.PluginInfo) {
 		badge: func() { pluginStatusText(status, off, danger) },
 		set:   func(v bool) { a.setNativePluginEnabled(p.Name, v) },
 	})
-	ui.Box().Style(s.Height(8))
+	ui.Box().Style(s.Height(spaceGroup))
 	problem := func(text string) ui.Element {
-		return ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(2))
+		return ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(spaceHair))
 	}
 	switch {
 	case p.Missing:
@@ -809,7 +809,7 @@ func (a *App) nativePluginPage(p plugin.PluginInfo) {
 	if len(p.Manifest.Settings) > 0 {
 		a.settingsCap(tr("插件自己的设置"), nil)
 		a.settingsCard(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12, 14)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spacePair), s.Padding(spacePair, spaceInset)).Children(func() {
 				for _, opt := range p.Manifest.Settings {
 					a.setting(p, opt)
 				}
@@ -831,7 +831,7 @@ func (a *App) nativePluginPage(p plugin.PluginInfo) {
 		a.pluginFoot(fmt.Sprintf("v%s", strings.TrimPrefix(p.Version, "v")))
 	}
 	if a.plugFlash != "" {
-		ui.Text(a.plugFlash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(2, 2))
+		ui.Text(a.plugFlash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(spaceHair, spaceTight))
 	}
 }
 

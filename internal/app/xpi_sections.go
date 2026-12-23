@@ -47,7 +47,7 @@ func (a *App) xsetSection(t *ui.Theme, sec xpi.SectionInfo) {
 		a.xsetSetSectionOpen(key, on)
 	})
 	p := ui.CollapsibleBase(open)
-	p.Trigger.Key("xpi-sec-" + key).Style(s.Padding(9, 0, 6, 0), s.Gap(6), s.Align(s.Center)).Children(func() {
+	p.Trigger.Key("xpi-sec-" + key).Style(s.Padding(spaceGroup, 0, spaceGroup, 0), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Icon(icons.Get("chevron-right")).Style(
 			s.FontSize(11), s.TextColor(s.Palette.TextMuted),
 			s.When(open, s.Rotate(90)),
@@ -58,7 +58,7 @@ func (a *App) xsetSection(t *ui.Theme, sec xpi.SectionInfo) {
 		ui.Text(a.xsetPluginLabel(sec.PluginID)+" 插件").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
 	p.Panel(func(ui.Element) {
-		ui.Column().Style(s.Gap(4), s.Padding(0, 0, 8, 0)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Padding(0, 0, spaceGroup, 0)).Children(func() {
 			a.xsetSectionBody(t, sec, open.Peek())
 		})
 	})

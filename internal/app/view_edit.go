@@ -104,11 +104,11 @@ func (a *App) editableValue(t *ui.Theme, key, value string, o valueOpts) ui.Elem
 		return 1
 	}
 	box := ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Grow(growAttr))
-	padY := float32(3)
-	inPadY := float32(2)
+	padY := float32(spaceTight)
+	inPadY := padY - 1
 	if o.size > 15 {
-		padY = 2
-		inPadY = 1
+		padY = spaceHair
+		inPadY = padY - 1
 	}
 	textBase := func() s.Attr {
 		var attrs []s.Attr
@@ -137,7 +137,7 @@ func (a *App) editableValue(t *ui.Theme, key, value string, o valueOpts) ui.Elem
 				inStyle := s.Of(
 					textBase,
 					s.Grow(1), s.Shrink(1), s.MinWidth(0),
-					s.Padding(inPadY, 5), s.Radius(4),
+					s.Padding(inPadY, spaceTight), s.Radius(4),
 					s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 				)
 				area := o.area
@@ -204,7 +204,7 @@ func (a *App) editableValue(t *ui.Theme, key, value string, o valueOpts) ui.Elem
 				b := ui.ButtonBase().Key("v:"+key).
 					Style(
 						s.MinWidth(0), s.MinHeight(o.minH),
-						s.Padding(padY, 5), s.Radius(4),
+						s.Padding(padY, spaceTight), s.Radius(4),
 						s.BorderWidth(1), s.BorderColor(s.Transparent),
 						s.Align(s.Center),
 						hoverFade(s.Background(s.Palette.SurfaceHover)),
@@ -252,7 +252,7 @@ func (a *App) editableValue(t *ui.Theme, key, value string, o valueOpts) ui.Elem
 				})
 			})
 		}, func() {
-			tx := ui.Text(valGet).Selectable().Style(textBase, s.Grow(1), s.Shrink(1), s.Padding(padY, 5))
+			tx := ui.Text(valGet).Selectable().Style(textBase, s.Grow(1), s.Shrink(1), s.Padding(padY, spaceTight))
 			if o.hasColor {
 				tx.Style(s.TextColor(o.color))
 			}
@@ -355,7 +355,7 @@ func (a *App) editableSuggest(key string, o valueOpts, textBase s.Attr, box ui.E
 		Style(
 			textBase,
 			s.Grow(1), s.Shrink(1), s.MinWidth(0),
-			s.Padding(2, 5), s.Radius(4),
+			s.Padding(spaceHair, spaceTight), s.Radius(4),
 			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 		).
 		Label(o.label).AutoFocus().
@@ -370,7 +370,7 @@ func (a *App) editableSuggest(key string, o valueOpts, textBase s.Attr, box ui.E
 	ui.Show(openReactive, func() {
 		ui.AttachTo(box, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 3, MatchWidth: true}, func(panel ui.Element) {
 			panel.Style(
-				s.MinWidth(160), s.MaxHeight(240), s.Padding(4), s.Radius(8), s.Overflow(s.Scroll),
+				s.MinWidth(160), s.MaxHeight(240), s.Padding(spaceTight), s.Radius(8), s.Overflow(s.Scroll),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.18)}),
 			)
@@ -382,7 +382,7 @@ func (a *App) editableSuggest(key string, o valueOpts, textBase s.Attr, box ui.E
 					sel := i == idx
 					ui.ButtonBase().Key(fmt.Sprintf("sugg:%d", i)).KeepFocus().
 						Style(
-							s.Padding(3, 8), s.Radius(4),
+							s.Padding(spaceTight, spaceGroup), s.Radius(4),
 							s.When(sel, s.Background(s.Palette.Accent)),
 							s.When(!sel, s.Hover(s.Background(s.Palette.SurfaceHover))),
 						).
@@ -466,7 +466,7 @@ func (a *App) headerTitle(t *ui.Theme) {
 	if d != nil {
 		initVal = fieldText(d, titleField(d.Type))
 	}
-	ui.Box().Style(s.Width(s.Fill), s.Margin(6, -5, 4, -5)).Children(func() {
+	ui.Box().Style(s.Width(s.Fill), s.Margin(spaceTight, -spaceTight, spaceTight, -spaceTight)).Children(func() {
 		a.editableValue(t, "head", initVal, valueOpts{
 			label:       "条目标题",
 			placeholder: tr("(无标题)"),
@@ -515,7 +515,7 @@ func (a *App) abstractSection(t *ui.Theme) {
 				d := a.editTargetReactive()
 				return d != nil && d.ID != 0 && absFn() != ""
 			}, func() {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					if d := a.editTarget(); d != nil {
 						a.trAbstractButton(d.ID, abstractTranslation(fieldValue(d.Fields, "extra")) != "")
 					}
@@ -552,11 +552,11 @@ func (a *App) infoEdit(t *ui.Theme) {
 				}
 				return s.Palette.TextMuted
 			}),
-			s.TextAlign(s.End), s.JustifySelf(s.End), s.Padding(4, 0), s.SingleLine(true),
+			s.TextAlign(s.End), s.JustifySelf(s.End), s.Padding(spaceTight, 0), s.SingleLine(true),
 		)
 	}
 
-	ui.Box().Style(s.Columns(s.Tracks(s.Fixed(detailLabelColWidth()), s.Fr(1))), s.GapX(9), s.GapY(0)).Children(func() {
+	ui.Box().Style(s.Columns(s.Tracks(s.Fixed(detailLabelColWidth()), s.Fr(1))), s.GapX(spaceGroup), s.GapY(0)).Children(func() {
 		label(fieldName("itemType"), nil)
 		ui.Row().Style(s.MinWidth(0)).Children(func() { a.typeSelect() })
 
@@ -600,7 +600,7 @@ func (a *App) infoEdit(t *ui.Theme) {
 				dateHovered := ui.NewSignal(false)
 				dateShow := func() bool { return dateHovered.Get() || es.key.Get() == "f:"+f }
 				ui.Row().Key("dr:"+f).
-					Style(s.MinWidth(0), s.Gap(4), s.Align(s.Center)).
+					Style(s.MinWidth(0), s.Gap(spaceTight), s.Align(s.Center)).
 					OnHover(dateHovered.Set).
 					Children(func() {
 						a.editableValue(t, "f:"+f, fieldText(d0, f), valueOpts{label: fieldName(f)})
@@ -619,7 +619,7 @@ func (a *App) infoEdit(t *ui.Theme) {
 			}
 			o.src = a.fieldSuggestSource(d0.Type, f, lib)
 			linkOf := func() string { return wp2bOpenableFieldLink(f, valOf()) }
-			ui.Row().Style(s.MinWidth(0), s.Gap(2), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.MinWidth(0), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 				a.editableValue(t, "f:"+f, fieldText(d0, f), o)
 				ui.DynamicOn(linkOf, func(link string) {
 					if link != "" {
@@ -638,7 +638,7 @@ func (a *App) infoEdit(t *ui.Theme) {
 			}
 			added, _, _ := a.st.ItemTimes(d.ID)
 			return localTime(added)
-		}).Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(4, 5), s.MinHeight(25))
+		}).Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(spaceTight, spaceTight), s.MinHeight(25))
 
 		label(tr("修改日期"), nil)
 		ui.Text(func() string {
@@ -648,7 +648,7 @@ func (a *App) infoEdit(t *ui.Theme) {
 			}
 			_, modified, _ := a.st.ItemTimes(d.ID)
 			return localTime(modified)
-		}).Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(4, 5), s.MinHeight(25))
+		}).Style(s.FontSize(12), s.LineHeight(1.4), s.Padding(spaceTight, spaceTight), s.MinHeight(25))
 	})
 	a.citedInfoRow(t)
 }
@@ -662,7 +662,7 @@ func (a *App) dateHint(key string, valFn func() string) {
 		return valFn()
 	}
 	ui.Show(func() bool { return a.canEditTargetReactive() && strings.TrimSpace(curVal()) != "" }, func() {
-		ui.Row().Style(s.Gap(3), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.NoShrink(true), s.Align(s.Center)).Children(func() {
 			for idx, lit := range []string{"y", "m", "d"} {
 				idx, lit := idx, lit
 				ui.Text(lit).Style(s.FontSize(10), s.TextColor(func() s.Color {
@@ -688,7 +688,7 @@ func (a *App) typeSelect() {
 	})
 	sel := ui.SelectBase(es.typeSel)
 	sel.Trigger.Key("itype").
-		Style(s.Padding(3, 5), s.MinHeight(25), s.Radius(4), s.Gap(4), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+		Style(s.Padding(spaceTight, spaceTight), s.MinHeight(25), s.Radius(4), s.Gap(spaceTight), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
 		Label("条目类型").
 		Children(func() {
 			ui.Text(func() string { return typeName(es.typeSel.Get()) }).Style(s.FontSize(12), s.LineHeight(1.4))
@@ -697,7 +697,7 @@ func (a *App) typeSelect() {
 	sel.Popup(func(panel ui.Element) {
 		panel.Style(
 			motionOverlay,
-			s.Margin(2, 0, 0, 0), s.Padding(4), s.Radius(8), s.MinWidth(160), s.Overflow(s.Scroll),
+			s.Margin(spaceHair, 0, 0, 0), s.Padding(spaceTight), s.Radius(8), s.MinWidth(160), s.Overflow(s.Scroll),
 			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.16)}),
 		)
@@ -706,7 +706,7 @@ func (a *App) typeSelect() {
 			lbl := typeName(typ)
 			sel.Item(typ).Label(lbl).
 				Style(
-					s.Padding(3, 10), s.Radius(5),
+					s.Padding(spaceTight, spaceGroup), s.Radius(5),
 					s.Focused(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)),
 				).
 				Children(func() {
@@ -756,7 +756,7 @@ func (a *App) creatorRow(t *ui.Theme, sc *zschema.Schema, itemType string, i, li
 			a.creatorGrip(i)
 		})
 		rb := ui.ButtonBase().Key(fmt.Sprintf("role%d", i)).
-			Style(s.Padding(4, 0), s.MinHeight(25), s.Radius(4), hoverFade(s.Background(s.Palette.SurfaceHover))).
+			Style(s.Padding(spaceTight, 0), s.MinHeight(25), s.Radius(4), hoverFade(s.Background(s.Palette.SurfaceHover))).
 			Label(fmt.Sprintf("第 %d 个创建者类型", i+1))
 		rb.Children(func() {
 			ui.Text(func() string { return roleName(crOf().Role) }).Style(
@@ -787,7 +787,7 @@ func (a *App) creatorRow(t *ui.Theme, sc *zschema.Schema, itemType string, i, li
 	})
 
 	row := ui.Row().Key(fmt.Sprintf("cr%d", i)).
-		Style(s.MinWidth(0), s.Gap(1), s.Align(s.Center)).
+		Style(s.MinWidth(0), s.Gap(0), s.Align(s.Center)).
 		OnHover(func(in bool) {
 			rowHovered.Set(in)
 			if in {
@@ -839,7 +839,7 @@ func (a *App) creatorRow(t *ui.Theme, sc *zschema.Schema, itemType string, i, li
 					pick:        a.creatorPick(i),
 					valFn:       func() string { return crOf().Last },
 				})
-				ui.Text(",").Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted), s.Margin(0, -3, 0, -5))
+				ui.Text(",").Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted), s.Margin(0, -spaceHair, 0, -spaceTight))
 				a.editableValue(t, keyPrefix+"first", cr0.First, valueOpts{
 					label:       fmt.Sprintf("第 %d 个创建者名", i+1),
 					placeholder: tr("名"),
@@ -853,10 +853,10 @@ func (a *App) creatorRow(t *ui.Theme, sc *zschema.Schema, itemType string, i, li
 		})
 
 		bar := ui.Row().Style(
-			s.Gap(1), s.Align(s.Center), s.NoShrink(true),
+			s.Gap(0), s.Align(s.Center), s.NoShrink(true),
 			s.Dynamic(func() s.Attr {
 				if showFn() {
-					return s.Of(s.Margin(0, 0, 0, 2), s.Opacity(1))
+					return s.Of(s.Margin(0, 0, 0, spaceHair), s.Opacity(1))
 				}
 				return s.Of(s.Width(0), s.Opacity(0))
 			}),
@@ -913,7 +913,7 @@ func (a *App) tagSection(t *ui.Theme) {
 		ui.Row().Style(s.Align(s.Center)).Children(func() {
 			p = ui.CollapsibleBase(openSig)
 			p.Trigger.Key("secTags").
-				Style(s.Grow(1), s.Padding(9, 0, 6, 0), s.Gap(6), s.Align(s.Center)).
+				Style(s.Grow(1), s.Padding(spaceGroup, 0, spaceGroup, 0), s.Gap(spaceGroup), s.Align(s.Center)).
 				Children(func() {
 					ui.Icon(icons.Get("chevron-right")).Style(
 						s.FontSize(11), s.TextColor(s.Palette.TextMuted),
@@ -934,14 +934,14 @@ func (a *App) tagSection(t *ui.Theme) {
 			})
 		})
 		p.Panel(func(ui.Element) {
-			list := ui.Column().Style(s.Gap(0), s.Padding(0, 0, 8, 0))
+			list := ui.Column().Style(s.Gap(0), s.Padding(0, 0, spaceGroup, 0))
 			list.Children(func() {
 				ui.For(tagsOf, func(tag string) string { return tag }, func(tag string) {
 					a.itemTagRow(t, tag)
 				})
 				ui.Show(func() bool { return es.key.Get() == "t:+" }, func() {
-					ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
-						ui.Icon(icons.Get("tag")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 0, 4))
+					ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
+						ui.Icon(icons.Get("tag")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 0, spaceTight))
 						a.editableValue(t, "t:+", "", valueOpts{
 							label: "新标签",
 							suggestFn: func() []string {

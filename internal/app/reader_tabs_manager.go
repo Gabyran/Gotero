@@ -182,7 +182,7 @@ func (a *App) tabManagerView() {
 	a.langScope(func() {
 		ui.Shortcut(0, ui.KeyEscape, a.closePanel)
 		flyoutBox(c).Children(func() {
-			ui.Row().Style(s.Padding(12, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.SearchField(querySig).
 					Placeholder(tr("搜索标题或作者")).
 					AutoFocus().
@@ -200,7 +200,7 @@ func (a *App) tabManagerView() {
 			}, nil)
 			ui.List(rowsMemo, func(r tabManagerRow) string { return r.key }, func(r tabManagerRow, _ ui.ListRow) {
 				a.tabManagerRow(c, r)
-			}).RowStyle(flyoutRowLook).Style(s.Grow(1), s.Padding(6))
+			}).RowStyle(flyoutRowLook).Style(s.Grow(1), s.Padding(spaceGroup))
 		})
 	})
 }
@@ -215,7 +215,7 @@ func (a *App) tabManagerActions() {
 			st.picked = map[int64]bool{}
 		}
 		picked := a.tabManagerPickedTabs()
-		ui.Row().Style(s.Padding(6, 14), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Text(trf("已选 %d 个", len(picked))).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Button(tr("全选")).OnClick(func() {
 				if st.picked == nil {
@@ -297,7 +297,7 @@ func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
 		}
 		n := len(a.tabGroupMembers(g.ID))
 		color := a.tabGroupColor(g)
-		ui.Row().Style(s.Height(26), s.Padding(0, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Height(26), s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(color), s.NoShrink(true))
 			ui.Text(g.Name).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(func() s.Color { return color.Mix(c.Theme().Text, 0.55) }))
 			ui.Text(trf("%d 个", n)).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
@@ -318,7 +318,7 @@ func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
 	case mgrRowRecent:
 		if row.closed == nil {
 			recent := a.tabManagerRecent()
-			ui.Row().Style(s.Height(28), s.Padding(0, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Height(28), s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("最近关闭")).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
 				ui.Text(trf("%d 个", len(recent))).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 				ui.Spacer()
@@ -331,7 +331,7 @@ func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
 		}
 		closed := *row.closed
 		ui.Row().Style(
-			s.Height(30), s.Padding(0, 10), s.Gap(8), s.Radius(5), s.Align(s.Center),
+			s.Height(30), s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Radius(5), s.Align(s.Center),
 			hoverFade(s.Background(s.Palette.SurfaceHover)),
 		).Children(func() {
 			ui.Icon(icons.Get("file-text")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -365,7 +365,7 @@ func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
 			}
 			a.selectTab(tab)
 			a.closePanel()
-		}).Style(s.Height(36), s.Padding(0, 10), s.Gap(8), s.Radius(5), s.Align(s.Center), rowLook)
+		}).Style(s.Height(36), s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Radius(5), s.Align(s.Center), rowLook)
 
 		el.Children(func() {
 			cb := ui.Checkbox(checkedSig, "").Label(trf("选择 %s", tab.title))
@@ -382,7 +382,7 @@ func (a *App) tabManagerRow(c *ui.Context, row tabManagerRow) {
 				subClicked = true
 				a.selectTab(tab)
 				a.closePanel()
-			}).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+			}).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tab.title).Style(s.FontSize(12), s.Grow(1), s.Shrink(1), s.SingleLine(true))
 				if tab.author != "" {
 					ui.Text(tab.author).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))

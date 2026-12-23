@@ -275,7 +275,7 @@ func (r *flowReader) findBar() {
 func (r *flowReader) findOptions() {
 	sg := r.sig()
 	ui.ButtonBase().Style(
-		s.Padding(2, 4), s.Radius(4),
+		s.Padding(spaceHair, spaceTight), s.Radius(4),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(tr("查找选项")).Tooltip(tr("查找选项")).Children(func() {
 		ui.Icon(icons.Get("search")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))

@@ -267,7 +267,7 @@ func (a *App) autobibSettings() {
 			}
 		})
 		a.settingsRowSep()
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
 			ui.Button("").Label(tr("添加自动导出…")).OnClick(func() {
 				a.openAutobibDialog(0)
 			}).Children(func() {
@@ -284,12 +284,12 @@ func (a *App) autobibTargetRow(tg autobib.Target, st autobibTargetState, home st
 	if danger {
 		descCol = s.Palette.Danger
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			ui.Text(autobibShortPath(tg.Path, home)).Style(s.FontSize(settingsRowLabel), s.FontFeatures("tnum"), s.LineHeight(1.23), s.SingleLine(true))
 			ui.Text(text).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.42), s.SingleLine(true), s.TextColor(descCol))
 		})
-		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Button(revealLabel()).OnClick(func() {
 				a.revealPathInFinder(tg.Path)
 			})
@@ -535,7 +535,7 @@ func (d *autobibDialog) add() {
 func (d *autobibDialog) view() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
 		wordDlgHeader(tr("自动导出 .bib"))
-		ui.Column().Style(s.Grow(1), s.Padding(16, 20), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Padding(spaceInset, spaceEdge), s.Gap(spacePair)).Children(func() {
 			d.viewScope()
 			d.viewFormat()
 			d.viewFile()
@@ -545,7 +545,7 @@ func (d *autobibDialog) view() {
 			})
 		})
 		ui.Divider()
-		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 20), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, spaceEdge), s.Gap(spaceGroup)).Children(func() {
 			ui.Spacer()
 			ui.Button(tr("取消")).OnClick(d.close)
 			ui.PrimaryButton(tr("添加")).Disabled(func() bool {
@@ -556,7 +556,7 @@ func (d *autobibDialog) view() {
 }
 
 func (d *autobibDialog) viewScope() {
-	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		ui.Text(tr("范围")).Style(s.FontSize(12), s.Width(44))
 		marginSelect(d.shown, d.labels).Style(s.FontSize(12), s.Grow(1)).Label(tr("范围")).OnChange(func() {
 			d.scope = autobibScopeIndex(d.scopes, d.shown.Peek())
@@ -565,14 +565,14 @@ func (d *autobibDialog) viewScope() {
 }
 
 func (d *autobibDialog) viewFormat() {
-	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		ui.Text(tr("格式")).Style(s.FontSize(12), s.Width(44))
 		ui.Segmented(d.format, "BibTeX", "BibLaTeX").Style(s.FontSize(12)).Label(tr("格式"))
 	})
 }
 
 func (d *autobibDialog) viewFile() {
-	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		ui.Text(tr("文件")).Style(s.FontSize(12), s.Width(44))
 		ui.TextInput(d.path).OnChange(func() {
 			p := d.path.Peek()

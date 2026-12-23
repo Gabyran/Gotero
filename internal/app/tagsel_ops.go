@@ -214,13 +214,13 @@ func (a *App) tagselDialogs() {
 	ui.Watch(ops.maxWarning.Get, func(on, _ bool) { op.maxWarning = on })
 
 	marginModal(ops.coloring, func() {
-		ui.Column().Style(s.Width(340), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(340), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("选择标签颜色及位置")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string { ops.rev.Get(); return op.tag }).
 				Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("颜色:")).Style(s.Width(44))
-				ui.Row().Style(s.Gap(4), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Gap(spaceTight), s.Wrap(true)).Children(func() {
 					for _, p := range store.TagColorPalette {
 						p := p
 						on := func() bool { return strings.EqualFold(ops.color.Get(), p) }
@@ -237,14 +237,14 @@ func (a *App) tagselDialogs() {
 					}
 				})
 			})
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("位置:")).Style(s.Width(44))
 				marginSelect(ops.pos, a.tagselPositions).Style(s.Width(70), s.MinWidth(70)).Label(tr("位置"))
 			})
 			ui.Text(func() string {
 				return strings.ReplaceAll(tr("你可以通过按下$NUMBER 为选定的条目添加标签"), "$NUMBER", ops.pos.Get())
 			}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
-			ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 				ui.Show(func() bool { ops.rev.Get(); return op.hadColor }, func() {
 					ui.Button(tr("移除颜色")).OnClick(func() {
 						op.coloring = false
@@ -286,7 +286,7 @@ func (a *App) tagselDialogs() {
 	}
 
 	marginModal(ops.renaming, func() {
-		ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(320), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("重命名标签")).Style(s.FontWeight(s.Bold))
 			ui.Text(tr("请为此标签输入一个新的名字。\n所有相关条目里的该标签都将改变。"))
 			ui.TextInput(ops.newName).
@@ -296,7 +296,7 @@ func (a *App) tagselDialogs() {
 				}).
 				OnSubmit(submitRename).
 				AutoFocus().Label(tr("标签名称"))
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() {
 					op.renaming = false
 					ops.renaming.Set(false)

@@ -203,7 +203,7 @@ func (a *App) settingsDataDirRow(keyPrefix string, showHint bool) {
 		ui.Button(tr("更改…")).Key(keyPrefix + ".changeDataDir").Disabled(a.dirFixed).OnClick(a.changeDataDir)
 	})
 	ui.Show(func() bool { return pending.Get() != "" && !a.dirFixed }, func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 14, 8, 14), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, spaceInset, spaceGroup, spaceInset), s.Gap(spaceGroup)).Children(func() {
 			ui.Button(tr("取消迁移")).Key(keyPrefix + ".cancelDataDir").OnClick(a.cancelPendingDataDir)
 			ui.Button(tr("立即重启")).Key(keyPrefix + ".relaunchDataDir").OnClick(a.relaunchGotero)
 		})

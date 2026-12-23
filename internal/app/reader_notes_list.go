@@ -107,7 +107,7 @@ func (r *nativeReader) notesList() {
 		})
 	})
 
-	ui.Row().Style(s.Padding(8, 10), s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.SearchField(querySig).
 			Placeholder(tr("搜索笔记")).
 			Label(tr("搜索笔记")).
@@ -118,7 +118,7 @@ func (r *nativeReader) notesList() {
 	ui.ScrollView().Style(s.Grow(1)).Children(func() {
 		ui.Dynamic(func() {
 			sg.notesRev.Get()
-			ui.Column().Style(s.Padding(8, 10), s.Gap(6)).Children(func() {
+			ui.Column().Style(s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup)).Children(func() {
 				if np.err != "" {
 					ui.Text(np.err).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					return
@@ -137,7 +137,7 @@ func (r *nativeReader) newNoteButton() {
 		return
 	}
 	b := ui.Button("").Key("reader-new-note").Label(tr("新建笔记")).Tooltip(tr("新建笔记")).Style(
-		s.Padding(2, 4), s.Radius(4),
+		s.Padding(spaceHair, spaceTight), s.Radius(4),
 	)
 	b.Children(func() {
 		ui.Icon(icons.Get("plus")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -202,7 +202,7 @@ func (r *nativeReader) noteSectionHeader(key, label string, count int) bool {
 		np.folded[key] = !folded
 		r.wp3bBumpNotes()
 	}).Style(
-		s.Padding(0, 8, 0, 0), s.Radius(4), s.Gap(4), s.Justify(s.Start),
+		s.Padding(0, spaceGroup, 0, 0), s.Radius(4), s.Gap(spaceTight), s.Justify(s.Start),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	)
 	b.Children(func() {
@@ -225,17 +225,17 @@ func (r *nativeReader) noteRow(key, title, modified, parent string) {
 		r.notesPtr().current = key
 		r.wp3bBumpNotes()
 	}).Style(
-		s.Padding(6, 8), s.Gap(2), s.Radius(6),
+		s.Padding(spaceGroup, spaceGroup), s.Gap(spaceTight), s.Radius(6),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Background(s.Palette.Background),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	)
 	row.Children(func() {
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			ui.Text(title).Style(s.FontSize(12), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 		})
-		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			if age := noteAge(modified); age != "" {
 				ui.Text(age).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 			}
@@ -284,7 +284,7 @@ func (r *nativeReader) allNotesSection() {
 		r.noteRow(row.Key, row.Title, row.Modified, row.ParentTitle)
 	}
 	if shown < len(all) {
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Button(tr("显示更多")).Key("notes-more").OnClick(func() {
 				np.shown = shown + notesPageSize
 				r.wp3bBumpNotes()
@@ -296,7 +296,7 @@ func (r *nativeReader) allNotesSection() {
 
 func (r *nativeReader) openNoteView(key, title, html string) {
 	np := r.notesPtr()
-	ui.Row().Style(s.Padding(6, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Padding(spaceGroup, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Button(tr("返回")).Label(tr("返回笔记列表")).Tooltip(tr("返回笔记列表")).OnClick(func() {
 			r.flushReaderNote()
 			*r.nedPtr() = nil

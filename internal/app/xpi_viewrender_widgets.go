@@ -61,7 +61,7 @@ func (r *xrenderer) textInput(n *xpi.ViewNode) {
 	ui.TextInputBase(v).Password(isPass).Key(xrenderNodeKey(id)).
 		Disabled(n.Disabled).
 		Style(
-			s.Height(28), s.Padding(0, 8), s.Radius(6),
+			s.Height(28), s.Padding(0, spaceGroup), s.Radius(6),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Background(s.Palette.Surface), s.FontSize(12),
 		).
@@ -102,7 +102,7 @@ func (r *xrenderer) button(n *xpi.ViewNode) {
 
 func (r *xrenderer) table(n *xpi.ViewNode) {
 	ui.Box().Key(xrenderNodeKey(n.ID)).
-		Style(s.Columns(s.Repeat(xrenderTableColumns(n), s.Fr(1))), s.Gap(6)).
+		Style(s.Columns(s.Repeat(xrenderTableColumns(n), s.Fr(1))), s.Gap(spaceGroup)).
 		Children(func() { r.cells(n) })
 }
 
@@ -137,7 +137,7 @@ func (r *xrenderer) cell(cell *xpi.ViewNode) {
 }
 
 func (r *xrenderer) list(n *xpi.ViewNode) {
-	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(2)).Children(func() {
+	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(spaceTight)).Children(func() {
 		for i := range n.Children {
 			k := &n.Children[i]
 			if k.Hidden {
@@ -151,7 +151,7 @@ func (r *xrenderer) list(n *xpi.ViewNode) {
 func (r *xrenderer) listRow(k *xpi.ViewNode) {
 	id := k.ID
 	ui.Row().Key(xrenderNodeKey(id)).
-		Style(s.Gap(8), s.Align(s.Center), s.FontSize(12), s.Padding(3, 4), s.Radius(6)).
+		Style(s.Gap(spaceGroup), s.Align(s.Center), s.FontSize(12), s.Padding(spaceTight, spaceTight), s.Radius(6)).
 		OnClick(func() { r.h.command(id) }).
 		Children(func() {
 			if txt := xrenderLabelText(k); txt != "" {

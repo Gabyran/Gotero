@@ -296,8 +296,8 @@ func (a *App) vocabView() {
 		g := a.vocabSig()
 		muted := s.TextColor(s.Palette.TextMuted)
 		none := func() bool { return a.vocabCount() == 0 }
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceInset), s.Gap(spacePair)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("生词本")).Style(s.FontSize(18), s.FontWeight(s.Bold))
 				ui.Text(func() string { return trf("共 %d 条", a.vocabCount()) }).Style(s.FontSize(11), muted)
 				ui.Spacer()
@@ -344,7 +344,7 @@ func (a *App) vocabListPane() {
 		}
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
-	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.TextInput(g.query).Placeholder(tr("搜词、上下文或译文")).OnChange(a.vocabReload).Label(tr("搜索生词")).Style(s.Width(200))
 		marginSelect(g.itemChoice, func() []string {
 			g.rev.Get()
@@ -365,7 +365,7 @@ func (a *App) vocabListPane() {
 		g.picked.Get()
 		return len(a.vocabPickedIDs())
 	}
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(func() string { return trf("选中 %d 条，批量设为：", picked()) }).Style(s.FontSize(11), muted)
 		for i, name := range vocab.MasteryNames() {
 			ui.Button(trf("设为%s", tr(name))).Disabled(func() bool { return picked() == 0 }).
@@ -375,7 +375,7 @@ func (a *App) vocabListPane() {
 	ui.Show(func() bool { return a.vocabCount() == 0 }, func() {
 		ui.Text(tr("还没有生词。在阅读器里选中文字，点「加入生词本」。")).Style(s.FontSize(12), muted)
 	}, func() {
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(2)).Children(func() {
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(spaceTight)).Children(func() {
 			ui.For(func() []vocab.Entry {
 				g.rev.Get()
 				return a.vocab.entries
@@ -388,13 +388,13 @@ func (a *App) vocabRow(e vocab.Entry) {
 	g := a.vocabSig()
 	id := e.ID
 	muted := s.TextColor(s.Palette.TextMuted)
-	ui.Row().Style(s.Gap(8), s.Padding(6, 8), s.Align(s.Center), s.Radius(6), s.NoShrink(true),
+	ui.Row().Style(s.Gap(spaceGroup), s.Padding(spaceGroup, spaceGroup), s.Align(s.Center), s.Radius(6), s.NoShrink(true),
 		hoverFade(s.Background(s.Palette.SurfaceHover))).Children(func() {
 		checked := ui.NewSignal(g.picked.Peek()[id])
 		ui.Watch(func() bool { return g.picked.Get()[id] }, func(on, _ bool) { checked.Set(on) })
 		ui.Checkbox(checked, "").Label(trf("选「%s」", e.Term)).OnChange(func() { a.vocabPick(id, checked.Peek()) })
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(e.Term).Style(s.FontSize(13), s.FontWeight(s.Bold), s.SingleLine(true))
 				ui.Badge(tr(vocab.MasteryName(e.Mastery))).Style(s.FontSize(10))
 				if e.Lemma != "" {
@@ -454,11 +454,11 @@ func (a *App) vocabDelete(ids []int64) {
 func (a *App) vocabDialogs() {
 	g := a.vocabSig()
 	marginModal(g.editing, func() {
-		ui.Column().Style(s.Width(420), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(420), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("编辑译文")).Style(s.FontSize(14), s.FontWeight(s.Bold))
 			ui.Text(a.vocabEditTerm()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			ui.TextInput(g.editText).OnSubmit(a.vocabSaveEdit).AutoFocus().Label(tr("译文"))
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() { g.editing.Set(false) })
 				ui.PrimaryButton(tr("保存译文")).OnClick(a.vocabSaveEdit)
 			})
@@ -590,7 +590,7 @@ func (a *App) vocabToolbarButton(_ *ui.Theme) {
 		return a.vocabOn()
 	}, func() {
 		hovered := ui.NewSignal(false)
-		ui.ButtonBase().Style(s.Padding(3, 5), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
+		ui.ButtonBase().Style(s.Padding(spaceTight, spaceTight), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
 			Label(tr("生词本")).Tooltip(tr("生词本")).OnHover(hovered.Set).OnClick(a.openVocab).Children(func() {
 			icons.Animated("book", icons.AnimOptions{
 				Size:    16,

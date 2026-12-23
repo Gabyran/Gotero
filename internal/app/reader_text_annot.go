@@ -633,7 +633,7 @@ func (r *nativeReader) textAnnotEditor() {
 						s.TextColor(col), s.BorderColor(col.Alpha(0.75)),
 					)
 				}),
-				s.Padding(2, 4), s.Radius(3),
+				s.Padding(spaceHair, spaceTight), s.Radius(3),
 				s.Background(s.RGBA(0, 0, 0, 0)),
 				s.BorderWidth(1),
 				s.PlaceholderColor(s.Palette.TextMuted.Alpha(0.75)),

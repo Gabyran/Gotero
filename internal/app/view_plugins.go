@@ -35,7 +35,7 @@ func (a *App) pluginsView() {
 			route.Get()
 			return a.set.plug
 		}, func(string) {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(22, 28, 28, 28), s.Gap(6),
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceSection, spaceSection, spaceSection, spaceSection), s.Gap(spaceGroup),
 				s.Background(s.Palette.Background)).Children(func() {
 				if a.set.plug == "" {
 					a.settingsPlugins()
@@ -174,7 +174,7 @@ func (a *App) pluginsOverview() {
 		}
 	})
 	if a.plugXPI.flash != "" {
-		ui.Text(a.plugXPI.flash).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(2, 2))
+		ui.Text(a.plugXPI.flash).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(spaceHair, spaceTight))
 	}
 	a.pluginFoot(tr("第三方插件能读写你的文库，只装信得过的。"))
 }
@@ -192,18 +192,18 @@ type pluginRow struct {
 }
 
 func (a *App) pluginOverviewRow(r pluginRow) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(7, 14, 7, 10), s.MinHeight(46)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset, spaceGroup, spacePair), s.MinHeight(46)).Children(func() {
 		info := ui.ButtonBase().Label(r.name).OnClick(func() {
 			a.set.pane = panePlugins
 			a.set.plug = r.key
 			bumpRev(a.setSig().route)
 		})
-		info.Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Radius(6), s.Padding(3, 4),
+		info.Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spacePair), s.Align(s.Center), s.Radius(6), s.Padding(spaceTight, spaceTight),
 			s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
 		info.Children(func() {
 			pluginTile(r.icon, 30, r.on, r.plain)
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					col := s.Palette.Text
 					if !r.on {
 						col = s.Palette.TextMuted
@@ -261,7 +261,7 @@ func pluginChip(text string, accent bool) {
 	if accent {
 		bg, border, fg = s.Background(accentTint(0.10)), s.BorderColor(accentTint(0.28)), s.Palette.Accent
 	}
-	ui.Row().Style(s.Height(24), s.Padding(0, 9), s.Radius(6), s.Align(s.Center), bg, s.BorderWidth(1), border, s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Height(24), s.Padding(0, spaceGroup), s.Radius(6), s.Align(s.Center), bg, s.BorderWidth(1), border, s.NoShrink(true)).Children(func() {
 		ui.Text(text).Style(s.FontSize(11.5), s.TextColor(fg), s.SingleLine(true))
 	})
 }
@@ -332,11 +332,11 @@ func (a *App) xpiPluginBanner(p xpi.PluginInfo) {
 		pick = func() s.Color { return c.Theme().Danger }
 	}
 	edge := func() s.Color { return c.Theme().Resolve(pick()).Alpha(0.32) }
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12), s.Radius(8), s.Background(s.Palette.Surface),
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spacePair, spacePair), s.Radius(8), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(edge)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(14), s.TextColor(pick), s.NoShrink(true))
-			ui.Column().Style(s.Grow(1), s.Gap(2), s.MinWidth(0)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(spaceTight), s.MinWidth(0)).Children(func() {
 				if p.State == xpiStateFailed {
 					ui.Text(tr("这个插件没能启动")).Style(s.FontSize(12), s.FontWeight(500))
 					ui.Text(truncate(p.Err, 200)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
@@ -350,10 +350,10 @@ func (a *App) xpiPluginBanner(p xpi.PluginInfo) {
 			})
 		})
 		if len(p.Missing) > 0 {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Wrap(true)).Children(func() {
 				limit := min(4, len(p.Missing))
 				for i := 0; i < limit; i++ {
-					ui.Row().Style(s.Height(22), s.Padding(0, 7), s.Radius(5), s.Align(s.Center),
+					ui.Row().Style(s.Height(22), s.Padding(0, spaceGroup), s.Radius(5), s.Align(s.Center),
 						s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.NoShrink(true)).Children(func() {
 						ui.Text(p.Missing[i]).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
@@ -390,7 +390,7 @@ func join(ss []string) string {
 }
 
 func (a *App) setting(p plugin.PluginInfo, opt plugin.Setting) {
-	ui.Column().Style(s.Gap(4)).Children(func() {
+	ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 		label := opt.Label
 		if label == "" {
 			label = opt.Key

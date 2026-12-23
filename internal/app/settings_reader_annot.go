@@ -37,7 +37,7 @@ func (a *App) settingsHeatBody() {
 		a.settingsRowSep()
 
 		a.settingsRow(tr("热力图颜色"), "", func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				for _, preset := range heatPresets {
 					name := tr(preset.Name)
 					fill := func() s.Color { return preset.pick(margin(c.Theme())) }
@@ -104,7 +104,7 @@ func (a *App) settingsHeatRecords(rev *ui.Signal[int]) {
 		}
 	}
 	if a.heat.migrateMsg != "" {
-		ui.Text(a.heat.migrateMsg).Style(s.Padding(0, 14, 8, 14), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Text(a.heat.migrateMsg).Style(s.Padding(0, spaceInset, spaceGroup, spaceInset), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	}
 
 	a.settingsRowSep()

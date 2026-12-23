@@ -51,7 +51,7 @@ func (a *App) advChildRows(parent int64) {
 		selected := func() bool { return as.selectedID.Get() == id }
 		ui.ButtonBase().Key(id).
 			Style(
-				s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(6, 16, 6, 40), s.Gap(8), s.Align(s.Center),
+				s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(spaceGroup, spaceInset, spaceGroup, spaceInset+spaceSection), s.Gap(spaceGroup), s.Align(s.Center),
 				s.BorderWidth(s.Edges{Bottom: 1}),
 				s.BorderColor(func() s.Color { return settingsRuleColor(c.Theme()) }),
 				s.When(selected, s.Background(marginStyle.FillStrong)),

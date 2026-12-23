@@ -306,11 +306,11 @@ func (a *App) pdf2zhModelPromptCard() {
 		return !st.status.ONNXActive
 	}, func() {
 		ui.Row().Style(
-			s.Width(s.Fill), s.Padding(10, 12), s.Gap(10), s.Radius(8), s.Align(s.Center),
+			s.Width(s.Fill), s.Padding(spacePair, spacePair), s.Gap(spaceGroup), s.Radius(8), s.Align(s.Center),
 			s.Background(s.Palette.Accent.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.22)),
 		).Children(func() {
 			ui.Icon(icons.Get("download")).Style(s.FontSize(16), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 				ui.Text(tr("建议下载高精度公式与版面识别包（71.8 MB）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
 				ui.Text(func() string {
 					st.rev.Get()
@@ -371,11 +371,11 @@ func (a *App) settingsPDF2ZHLayoutCard() {
 		}
 
 		ui.Row().Style(settingsRowStyle).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 				ui.Text(tr("高精度版面与公式识别")).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
 				ui.Text(modelSub).Style(settingsDescStyle)
 			})
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				ui.DynamicOn(st.rev.Get, func(int) {
 					if st.downloading {
 						ui.Button(tr("取消")).OnClick(a.cancelPDF2ZHModelDownload)
@@ -393,13 +393,13 @@ func (a *App) settingsPDF2ZHLayoutCard() {
 
 		ui.Show(func() bool { st.rev.Get(); return st.errMsg != "" }, func() {
 			a.settingsRowSep()
-			ui.Row().Style(s.Padding(8, 14)).Children(func() {
+			ui.Row().Style(s.Padding(spaceGroup, spaceInset)).Children(func() {
 				ui.Text(func() string { st.rev.Get(); return st.errMsg }).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 			})
 		})
 		ui.Show(func() bool { st.rev.Get(); return st.errMsg == "" && st.msg != "" }, func() {
 			a.settingsRowSep()
-			ui.Row().Style(s.Padding(8, 14)).Children(func() {
+			ui.Row().Style(s.Padding(spaceGroup, spaceInset)).Children(func() {
 				ui.Text(func() string { st.rev.Get(); return st.msg }).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 		})

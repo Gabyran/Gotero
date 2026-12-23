@@ -93,13 +93,13 @@ func (r *nativeReader) annotFilterBar() {
 		sg.rev.Get()
 		colors, tags, authors := r.filterColors(), r.filterTags(), r.filterAuthors()
 		hasCriteria := len(colors) > 1 || len(tags) > 1 || len(authors) > 1
-		ui.Column().Style(s.Padding(6, 10, 8, 10), s.Gap(6), s.Background(marginStyle.Margin)).Children(func() {
+		ui.Column().Style(s.Padding(spaceGroup, spacePair, spaceGroup, spacePair), s.Gap(spaceGroup), s.Background(marginStyle.Margin)).Children(func() {
 			if !hasCriteria {
 				ui.Text(tr("没有可筛选的颜色、标签或作者")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				return
 			}
 			if len(colors) > 1 {
-				ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					list := r.annotColors()
 					for _, col := range colors {
 						col := col
@@ -110,7 +110,7 @@ func (r *nativeReader) annotFilterBar() {
 				})
 			}
 			if len(tags) > 1 {
-				ui.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					for _, tag := range tags {
 						tag := tag
 						on := slices.Contains(r.annotSelTags, tag)
@@ -126,7 +126,7 @@ func (r *nativeReader) annotFilterBar() {
 							Label(tr("筛选标签 ") + tag).
 							Tooltip(tr("按标签筛选")).
 							OnClick(func() { r.toggleAnnotTag(tag) }).
-							Style(s.Padding(1, 6), s.Radius(9), chipLook).
+							Style(s.Padding(spaceHair, spaceGroup), s.Radius(9), chipLook).
 							Children(func() {
 								ui.Text(tag).Style(s.FontSize(11), s.TextColor(fg), s.SingleLine(true))
 							})
@@ -134,7 +134,7 @@ func (r *nativeReader) annotFilterBar() {
 				})
 			}
 			if len(authors) > 1 {
-				ui.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					for _, author := range authors {
 						author := author
 						on := slices.Contains(r.annotSelAuthors, author)
@@ -150,7 +150,7 @@ func (r *nativeReader) annotFilterBar() {
 							Label(tr("筛选作者 ") + author).
 							Tooltip(tr("按作者筛选")).
 							OnClick(func() { r.toggleAnnotAuthor(author) }).
-							Style(s.Padding(1, 6), s.Gap(3), s.Radius(9), chipLook).
+							Style(s.Padding(spaceHair, spaceGroup), s.Gap(spaceTight), s.Radius(9), chipLook).
 							Children(func() {
 								ui.Icon(icons.Get("user-round")).Style(s.FontSize(10), s.TextColor(fg))
 								ui.Text(author).Style(s.FontSize(11), s.TextColor(fg), s.SingleLine(true))

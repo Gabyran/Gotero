@@ -334,7 +334,7 @@ func (d *wordNoteDialog) textKey(k ui.TextKey) bool {
 func (d *wordNoteDialog) view() {
 	c := ui.Current()
 	ui.Shortcut(0, ui.KeyEscape, d.cancel)
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(26, 18, 18, 18)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(spaceSection, spaceInset, spaceInset, spaceInset)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip),
 			s.Dynamic(func() s.Attr {
@@ -351,7 +351,7 @@ func (d *wordNoteDialog) view() {
 }
 
 func (d *wordNoteDialog) viewTop() {
-	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(10, 14), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spacePair, spaceInset), s.NoShrink(true)).Children(func() {
 		ui.Icon(icons.Get("file-text")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		in := ui.TextInputBase(d.input).
 			Placeholder(wordNoteText("搜索笔记标题、正文或所属文献...", "Search note titles, content, or parent items...")).
@@ -377,7 +377,7 @@ func (d *wordNoteDialog) viewRows() {
 			return
 		}
 		ui.Column().Style(s.Grow(1), s.Overflow(s.Clip)).Children(func() {
-			ui.Row().Style(s.Padding(8, 14, 4, 14)).Children(func() {
+			ui.Row().Style(s.Padding(spaceGroup, spaceInset, spaceTight, spaceInset)).Children(func() {
 				ui.Text(func() string { return wordNoteCountLabel(len(d.rows.Get())) }).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
@@ -387,10 +387,10 @@ func (d *wordNoteDialog) viewRows() {
 				if badge == "" {
 					badge = wordNoteText("独立笔记", "Standalone Note")
 				}
-				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Get("file-text")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 							ui.Text(r.title).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1))
 							wordDlgPill(badge, s.Dynamic(func() s.Attr {
 								return s.Background(margin(c.Theme()).FillStrong)
@@ -420,7 +420,7 @@ func (d *wordNoteDialog) viewEmpty(query bool) {
 	faint := s.TextColor(func() s.Color { return margin(c.Theme()).InkQuaternary })
 	title := s.Of(s.Font(settingsTitleFont), s.FontSize(15), s.FontWeight(600), s.TextColor(s.Palette.Text))
 	hint := s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(24), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(spaceSection), s.Gap(spaceGroup)).Children(func() {
 		if query {
 			ui.Icon(icons.Get("search-x")).Style(s.FontSize(24), faint)
 			ui.Text(func() string { return wordNoteEmptyQueryLabel(strings.TrimSpace(d.input.Get())) }).Style(title)
@@ -438,12 +438,12 @@ func (d *wordNoteDialog) viewFoot() {
 	hint := func(text string) {
 		ui.Text(text).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	}
-	ui.Row().Style(s.Height(40), s.NoShrink(true), s.Padding(0, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
-		ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Height(40), s.NoShrink(true), s.Padding(0, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			wordDlgKeycap("↑↓")
 			hint(wordNoteText("选择", "Select"))
 		})
-		ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			wordDlgKeycap("↵")
 			hint(wordNoteText("插入到 Word", "Insert into Word"))
 		})

@@ -500,7 +500,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 				return tr("此笔记含有 Gotero 暂不能完全保留的排版样式（如合并单元格或自定义边框等），默认以只读方式显示，不会改动原文。")
 			}
 			ui.Row().Style(
-				s.NoShrink(true), s.Padding(8, 14), s.Gap(8), s.Align(s.Center),
+				s.NoShrink(true), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 				s.Background(marginStyle.Margin), s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 			).Children(func() {
 				ui.Icon(icons.Get("lock")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
@@ -508,7 +508,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 				if !e.note.Newer && e.failed == "" && !e.viewOnly {
 					ui.ButtonBase().Key(fmt.Sprint("note-unlock-", e.id)).
 						Style(
-							s.Height(24), s.Padding(0, 10), s.Radius(5), s.Align(s.Center),
+							s.Height(24), s.Padding(0, spaceGroup), s.Radius(5), s.Align(s.Center),
 							s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator), s.NoShrink(true),
 							hoverFade(s.Background(marginStyle.Fill)),
 						).
@@ -530,7 +530,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 			noteToolbar(t, e)
 		})
 		noteFindBar(e)
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(14, 20, 14, 20)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(spaceInset)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				var cardsLayer ui.Element
 				cardsLayer = ui.Box().Ref(&cardsLayer).Style(
@@ -739,7 +739,7 @@ func noteStatusBar(e *noteEditor) {
 		return [3]int{a, at, w}
 	})
 	ui.Row().Style(
-		s.NoShrink(true), s.Padding(7, 14), s.Gap(6), s.Align(s.Center),
+		s.NoShrink(true), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
 	).Children(func() {
 		ui.Icon(icons.Get("highlighter")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -802,7 +802,7 @@ func noteEditorSpans(e *noteEditor, base float32, p int, pstyle richtext.Paragra
 		if annotCommentAt >= 0 && runeOff >= annotCommentAt && strings.TrimSpace(spans[i].Text) != "" {
 			spans[i].Style = s.Of(spans[i].Style, s.TextColor(marginStyle.Mark))
 			if firstComment {
-				spans[i].Style = s.Of(spans[i].Style, s.Padding(0, 0, 0, 18))
+				spans[i].Style = s.Of(spans[i].Style, s.Padding(0, 0, 0, spaceInset))
 				firstComment = false
 			}
 		}
@@ -905,7 +905,7 @@ func (a *App) noteHeader() {
 	e := a.ned
 	es := e.sig()
 	ui.Row().Style(
-		s.NoShrink(true), s.Padding(8, 14), s.Gap(8), s.Align(s.Center),
+		s.NoShrink(true), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 	).Children(func() {
 		if e.parent != 0 {
@@ -920,7 +920,7 @@ func (a *App) noteHeader() {
 			}
 			ui.ButtonBase().Key("note-parent").
 				Style(
-					s.Padding(2, 6), s.Radius(4), s.Gap(4), s.Align(s.Center),
+					s.Padding(spaceHair, spaceGroup), s.Radius(4), s.Gap(spaceTight), s.Align(s.Center),
 					s.Shrink(1), s.MinWidth(0),
 					hoverFade(s.Background(marginStyle.Fill)),
 				).
@@ -954,7 +954,7 @@ func (a *App) noteHeader() {
 			}
 			return tr("已保存"), marginStyle.OK
 		}
-		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(999), s.Background(func() s.Color {
 				_, dot := statusInfo()
 				return dot
@@ -1064,7 +1064,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 	})
 
 	sep := func() {
-		ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, 1), s.Background(marginStyle.Separator), s.NoShrink(true))
+		ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, spaceHair), s.Background(marginStyle.Separator), s.NoShrink(true))
 	}
 	toggle := func(key, tip, icon string, on *ui.Signal[bool], run func()) ui.Element {
 		return ui.Toggle(on, "").Key("note-"+key).KeepFocus().
@@ -1093,7 +1093,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 	}
 	ui.Toolbar(func() {
 		marginToolbarSelect(styleLabel, styles).Key("note-style").KeepFocus().
-			Style(s.MinWidth(70), s.Width(70), s.Padding(4, 6)).Label(tr("格式化文本")).
+			Style(s.MinWidth(70), s.Width(70), s.Padding(spaceTight, spaceGroup)).Label(tr("格式化文本")).
 			OnChange(func() {
 				chosen := styleLabel.Peek()
 				for i, lbl := range styles {
@@ -1123,7 +1123,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 				e.onEditorChange(ui.Current())
 				e.closeLinkPopover()
 			}
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.TextInput(es.linkURL).Placeholder(tr("输入链接")).OnSubmit(commitLink).
 					AutoFocus().Style(s.Width(240)).Label(tr("输入链接")).
 					OnChange(func() { e.linkURL = es.linkURL.Peek() })
@@ -1169,7 +1169,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 			commitMath := func() {
 				e.commitMathFormula(ui.Current())
 			}
-			ui.Column().Style(s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 				ui.TextInput(es.mathLatex).Placeholder(tr("输入 LaTeX 公式，如 \\frac{a}{b}")).OnSubmit(commitMath).
 					AutoFocus().Style(s.Width(260)).Label(tr("输入 LaTeX 公式")).
 					OnChange(func() { e.mathLatex = es.mathLatex.Peek() })
@@ -1203,7 +1203,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 						}
 					})
 				})
-				ui.Row().Style(s.Width(260), s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(260), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Checkbox(es.mathBlock, tr("块级公式")).Key("note-math-block").OnChange(func() {
 						e.mathBlock = es.mathBlock.Peek()
 					})
@@ -1243,7 +1243,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 				ui.Icon(icons.Get("remove-formatting")).Style(s.FontSize(13))
 			})
 	}).Label(tr("格式")).Style(
-		s.NoShrink(true), s.Padding(3, 4), s.Gap(1),
+		s.NoShrink(true), s.Padding(spaceTight, spaceTight), s.Gap(0),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 	)
 }
@@ -1421,7 +1421,7 @@ func (a *App) noteMenu(m *ui.Menu) {
 func (a *App) noteButton() {
 	ui.ButtonBase().Key("new-note").
 		Style(
-			s.Height(28), s.Padding(0, 4, 0, 7), s.Gap(1), s.Radius(6), s.Align(s.Center),
+			s.Height(28), s.Padding(0, spaceTight, 0, spaceGroup), s.Gap(0), s.Radius(6), s.Align(s.Center),
 			s.TextColor(s.Palette.TextMuted),
 			hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
 		).

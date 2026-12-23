@@ -224,7 +224,7 @@ func (a *App) renderPluginView(_ *ui.Theme, h *pluginViewHost) {
 		return
 	}
 	r := &xrenderer{h: h, ed: h.edits}
-	ui.Column().Style(s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 		r.node(root)
 	})
 }

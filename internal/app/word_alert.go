@@ -49,13 +49,13 @@ func (a *App) wordShowAlert(err error) {
 func wordAlertView(content wordAlertContent, onClose func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
 		wordDlgHeader(content.title)
-		ui.Column().Style(s.Grow(1), s.Padding(16, 20), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Padding(spaceInset, spaceEdge), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(content.body).Style(s.FontSize(12))
 			if content.detail != "" {
 				ui.Text(content.detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 		})
-		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 20), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, spaceEdge), s.Gap(spaceGroup)).Children(func() {
 			ui.Spacer()
 			if content.settings {
 				ui.Button("知道了").OnClick(onClose)

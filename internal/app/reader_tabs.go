@@ -429,12 +429,12 @@ func (a *App) tabStrip() {
 	c := ui.Current()
 	bar := c.TitleBar()
 	ui.Row().Label(tr("标签栏")).DragWindow().Style(
-		s.Gap(4), s.Align(s.Center),
+		s.Gap(spaceTight), s.Align(s.Center),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		s.Dynamic(func() s.Attr {
 			b := bar.Get()
-			return s.Of(s.Height(max(b.Height, 36)), s.Padding(0, b.Right+8, 0, b.Left+8))
+			return s.Of(s.Height(max(b.Height, 36)), s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup))
 		}),
 	).Children(func() {
 		a.tabButton(nil)
@@ -539,14 +539,14 @@ func (a *App) tabButton(tab *readerTab) {
 		a.tabMenu(m, tab, idx)
 	})
 
-	padAttr := s.Padding(0, 12, 0, 10)
+	padAttr := s.Padding(0, spacePair, 0, spacePair)
 	var sizeAttr s.Attr
 	if tab != nil {
-		padAttr = s.Padding(0, 4, 0, 10)
+		padAttr = s.Padding(0, spaceTight, 0, spacePair)
 		sizeAttr = s.Of(s.Width(210), s.Shrink(1))
 	}
 	el.Style(
-		s.Height(28), padAttr, sizeAttr, s.Gap(6), s.Radius(6), s.Align(s.Center),
+		s.Height(28), padAttr, sizeAttr, s.Gap(spaceGroup), s.Radius(6), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
 			if dragOver.Get() {
 				return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))

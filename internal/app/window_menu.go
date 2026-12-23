@@ -25,7 +25,7 @@ func (a *App) ensureMenuBar() *mygo.Menu {
 }
 
 var (
-	winMenuLook   = s.Of(s.Height(24), s.Padding(0, 9), s.Radius(5), s.Justify(s.Center), s.Align(s.Center), s.NoShrink(true), hoverFade(s.Background(marginStyle.Fill)))
+	winMenuLook   = s.Of(s.Height(24), s.Padding(0, spaceGroup), s.Radius(5), s.Justify(s.Center), s.Align(s.Center), s.NoShrink(true), hoverFade(s.Background(marginStyle.Fill)))
 	winMenuOpened = s.Background(marginStyle.FillStrong)
 )
 
@@ -43,11 +43,11 @@ func (a *App) windowTitleMenuBar() {
 	}
 	a.winMenuOpen = make([]bool, len(topItems))
 
-	ui.Row().Style(height, s.Gap(4), s.Align(s.Center), s.Background(marginStyle.Margin), s.Dynamic(func() s.Attr {
+	ui.Row().Style(height, s.Gap(spaceTight), s.Align(s.Center), s.Background(marginStyle.Margin), s.Dynamic(func() s.Attr {
 		b := bar.Get()
-		return s.Padding(0, b.Right+10, 0, b.Left+8)
+		return s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup)
 	})).DragWindow().Label(tr("主菜单栏")).Children(func() {
-		ui.Row().Style(height, s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(height, s.Gap(spaceTight), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			for idx, top := range topItems {
 				if top == nil || !top.IsVisible() || len(top.Submenu) == 0 {
 					continue
@@ -94,7 +94,7 @@ func (a *App) windowTitleMenuBar() {
 			}
 		})
 		ui.Spacer()
-		ui.Row().Style(height, s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(height, s.Align(s.Center), s.Gap(spaceTight), s.NoShrink(true)).Children(func() {
 			a.updatePill()
 			a.windowSettingsButton()
 		})

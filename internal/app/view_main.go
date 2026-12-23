@@ -48,11 +48,11 @@ func (a *App) view() {
 
 var (
 	mainHeaderLook = s.Of(
-		s.Height(46), s.MinWidth(0), s.Padding(0, 12, 0, 16), s.Gap(4), s.Align(s.Center),
+		s.Height(48), s.MinWidth(0), s.Padding(0, spaceInset), s.Gap(spaceTight), s.Align(s.Center),
 		s.Background(s.Palette.Background), s.BorderColor(marginStyle.Separator), s.BorderWidth(0, 0, 1, 0),
 	)
 	statusLook = s.Of(
-		s.Height(26), s.Padding(0, 14), s.Gap(16), s.Align(s.Center),
+		s.Height(28), s.Padding(0, spaceInset), s.Gap(spaceInset), s.Align(s.Center),
 		s.Background(marginStyle.Margin), s.BorderColor(marginStyle.Separator), s.BorderWidth(1, 0, 0, 0),
 	)
 	statusText = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -63,7 +63,7 @@ var (
 func (a *App) mainBody() {
 	sg, lv := a.sig(), a.lv()
 	ui.Row().Style(mainHeaderLook).DragWindow().Children(func() {
-		ui.Row().Style(s.Align(s.Baseline), s.Gap(8), s.Margin(0, 14, 0, 0), s.Shrink(1), s.MinWidth(0)).Children(func() {
+		ui.Row().Style(s.Align(s.Baseline), s.Gap(spaceGroup), s.Margin(0, spaceInset, 0, 0), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			ui.Text(func() string { return sg.cur.Get().name }).Style(s.Font(settingsTitleFont), s.FontSize(15), s.FontWeight(600), s.LineHeight(1.2), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Shrink(1), s.MinWidth(48))
 			ui.Text(func() string { return trf("%d 个条目", len(sg.items.Get())) }).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 		})
@@ -135,13 +135,13 @@ func navPrefix(r ui.TreeRow) {
 		if !branch {
 			return
 		}
-		ui.Box().Style(s.Width(12), s.NoShrink(true))
+		ui.Box().Style(s.Width(spaceTight), s.NoShrink(true))
 	} else {
-		ui.Box().Style(s.Width(12+float32(depth-1)*14), s.NoShrink(true))
+		ui.Box().Style(s.Width(spaceTight+float32(depth-1)*spaceInset), s.NoShrink(true))
 	}
 	if branch {
 		right, down := icons.Get("chevron-right"), icons.Get("chevron-down")
-		r.Arrow().Style(s.Width(14), s.Height(28), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+		r.Arrow().Style(s.Width(spaceInset), s.Height(28), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Icon(func() *ui.SVG {
 				if r.Expanded() {
 					return down
@@ -150,21 +150,21 @@ func navPrefix(r ui.TreeRow) {
 			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
 	} else {
-		ui.Box().Style(s.Width(14), s.NoShrink(true))
+		ui.Box().Style(s.Width(spaceInset), s.NoShrink(true))
 	}
-	ui.Box().Style(s.Width(4), s.NoShrink(true))
+	ui.Box().Style(s.Width(spaceTight), s.NoShrink(true))
 }
 
 func (a *App) navRowView(k string, r ui.TreeRow) {
 	sg, lv := a.sig(), a.lv()
 	isColl := strings.HasPrefix(k, "coll:")
 	sys := k == "duplicates" || k == "unfiled" || k == "trash"
-	padL := float32(8)
+	padL := float32(0)
 	switch {
 	case isColl && (r.HasChildren() || r.Depth() > 1):
 		padL = 0
 	case isColl, strings.HasPrefix(k, "search:"):
-		padL = 30
+		padL = spaceSection
 	}
 	info := func() (string, string, int) {
 		sg.colls.Get()
@@ -188,7 +188,7 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 	icon, _, _ := a.navInfo(k)
 	hovered := ui.NewSignal(false)
 	ui.Row().OnHover(hovered.Set).Style(
-		s.Height(28), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(0, 8, 0, padL), s.Gap(8), s.Align(s.Center),
+		s.Height(28), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(0, spaceGroup, 0, padL), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Radius(6), s.BorderWidth(1),
 		s.BorderColor(func() s.Color {
 			if highlighted() {
@@ -216,7 +216,7 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 				return s.Palette.TextMuted
 			},
 		})
-		box := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+		box := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
 				_, name, _ := info()
 				return name
@@ -244,7 +244,7 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 func (a *App) sidebar() {
 	sg, lv := a.sig(), a.lv()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Background(marginStyle.Margin)).Children(func() {
-		ui.Row().Style(s.Padding(14, 16, 6, 16)).Children(func() {
+		ui.Row().Style(s.Padding(spaceInset, spaceInset, spaceGroup, spaceInset)).Children(func() {
 			ui.Text(tr("文库")).Style(s.FontSize(11), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.TextMuted))
 		})
 		index := ui.NewMemoFunc(func() map[string][]string {
@@ -253,10 +253,10 @@ func (a *App) sidebar() {
 			return a.navIndex()
 		}, nil)
 		tree := ui.Tree([]string{"lib"}, func(k string) string { return k }, func(k string) []string { return index.Get()[k] }, a.navRowView).
-			Expanded(lv.navOpen).Select(lv.navSel).Indent(14).Prefix(navPrefix)
+			Expanded(lv.navOpen).Select(lv.navSel).Indent(spaceInset).Prefix(navPrefix)
 		tree.SelectionColor(s.Palette.Accent.Alpha(0.13))
 		tree.SelectionTextColor(s.Palette.Accent)
-		tree.Style(s.Grow(1), s.Padding(0, 8)).Label(tr("分类")).Ref(&a.set.libraryPane)
+		tree.Style(s.Grow(1), s.Padding(0, spaceGroup)).Label(tr("分类")).Ref(&a.set.libraryPane)
 		lv.nav = tree.Element
 		ui.OnCleanup(func() {
 			lv.nav = ui.Element{}
@@ -779,7 +779,7 @@ func (a *App) cell(t *ui.Theme, id int64, col int) {
 				}
 			}
 			a.heatTitleBand(t, id, false)
-			ui.Icon(icon).Style(s.FontSize(13), s.TextColor(muted), s.Margin(0, 6, 0, 0))
+			ui.Icon(icon).Style(s.FontSize(13), s.TextColor(muted), s.Margin(0, spaceTight, 0, 0))
 			plain(title, text)
 			a.colorDots(id)
 		case "att":
@@ -802,7 +802,7 @@ func (a *App) cell(t *ui.Theme, id int64, col int) {
 			title, color = tr("(无标题)"), muted
 		}
 		a.heatTitleBand(t, it.ID, false)
-		ui.Icon(icons.ItemType(it.Type)).Style(s.FontSize(13), s.TextColor(muted), s.Margin(0, 6, 0, 0))
+		ui.Icon(icons.ItemType(it.Type)).Style(s.FontSize(13), s.TextColor(muted), s.Margin(0, spaceTight, 0, 0))
 		a.titleText(t, it.ID, title, color, false)
 		a.colorDots(it.ID)
 	case "creators":
@@ -1013,22 +1013,22 @@ func (a *App) statusbar() {
 		}, func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(0), s.NoShrink(true)).Children(func() {
 				ui.Text(func() string { return trf("%d 条笔记", stats.Get().notes) }).Style(statusText)
-				ui.Text("·").Style(statusText, s.Padding(0, 5))
+				ui.Text("·").Style(statusText, s.Padding(0, spaceTight))
 				ui.Show(func() bool { return stats.Get().anns > 0 }, func() {
 					ui.Text(func() string { return trf("%d 条批注", stats.Get().anns) }).Style(statusMark)
 				}, func() {
 					ui.Text(trf("%d 条批注", 0)).Style(statusText)
 				})
-				ui.Text("·").Style(statusText, s.Padding(0, 5))
+				ui.Text("·").Style(statusText, s.Padding(0, spaceTight))
 				ui.Text(func() string { return trf("%d 个附件", stats.Get().at) }).Style(statusText)
 			})
 		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spacePair), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceTight)).Children(func() {
 				ui.Text(cmdHint("K")).Style(statusKey)
 				ui.Text(tr("命令")).Style(statusText)
 			})
-			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceTight)).Children(func() {
 				ui.Text(cmdShiftHint("F")).Style(statusKey)
 				ui.Text(tr("高级搜索")).Style(statusText)
 			})

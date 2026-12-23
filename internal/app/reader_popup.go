@@ -129,7 +129,7 @@ func popupTextBtn(key, label, tip string, active, disabled bool, icon func(s.Col
 	if !disabled && onClick != nil {
 		b.OnClick(onClick)
 	}
-	b.Style(s.Padding(5, 8), s.Gap(5), s.Radius(6), s.Align(s.Center), look)
+	b.Style(s.Padding(spaceTight, spaceGroup), s.Gap(spaceTight), s.Radius(6), s.Align(s.Center), look)
 	b.Children(func() {
 		if icon != nil {
 			icon(ic)
@@ -202,7 +202,7 @@ func (r *nativeReader) selectionPopup() {
 				palette := r.annotColors()
 				curHex := pk.curHex
 				mode := pk.mode
-				ui.Row().Style(s.Padding(5, 6), s.Gap(2), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Padding(spaceTight, spaceGroup), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					popupTextBtn("pop-highlight", tr("高亮"), tr("高亮选中文字"), mode == nreader.TypeHighlight, false, func(_ s.Color) {
 						ui.Box().Style(
 							s.Width(12), s.Height(12), s.Radius(6),
@@ -233,7 +233,7 @@ func (r *nativeReader) selectionPopup() {
 							r.wp3bBump()
 						}
 					})
-					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, spaceTight))
 					popupTextBtn("pop-copy", tr("复制"), tr("复制选中文字"), false, false, func(ic s.Color) {
 						ui.Icon(icons.Get("copy")).Style(s.FontSize(13), s.TextColor(ic))
 					}, func() {
@@ -265,9 +265,9 @@ func (r *nativeReader) selectionPopup() {
 							r.wp3bBump()
 						})
 					}
-					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, spaceTight))
 					more := ui.ButtonBase().Key("pop-more").Label(tr("更多操作")).Tooltip(tr("更多操作")).Style(
-						s.Padding(5, 7), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+						s.Padding(spaceTight, spaceGroup), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 						hoverFade(s.Background(s.Palette.SurfaceHover)),
 					)
 					more.Children(func() {
@@ -308,7 +308,7 @@ func (r *nativeReader) selectionPopup() {
 					})
 				})
 				ui.Divider()
-				ui.Row().Style(s.Padding(6, 10), s.Gap(7), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Padding(spaceGroup, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text(tr("颜色")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					for _, col := range palette {
 						col := col
@@ -669,7 +669,7 @@ func (r *nativeReader) annotPopup() {
 			st.annotPopupW, st.annotPopupH = bounds.W, bounds.H
 		})
 		pop.Children(func() {
-			ui.Row().Style(s.Padding(5, 6), s.Gap(2), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Padding(spaceTight, spaceGroup), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 				convert := func(kind string) {
 					for _, k := range r.cardMemberKeys(key) {
 						r.convertAnnotation(k, kind)
@@ -716,7 +716,7 @@ func (r *nativeReader) annotPopup() {
 					})
 				}
 				if markup || pk.hasText || isImage {
-					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 3))
+					ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, spaceTight))
 				}
 				fg := s.Palette.Danger
 				var look s.Attr
@@ -726,7 +726,7 @@ func (r *nativeReader) annotPopup() {
 					fg = s.Palette.TextMuted.Alpha(0.55)
 				}
 				del := ui.ButtonBase().Key("apop-delete").Label(tr("删除批注")).Tooltip(tr("删除批注")).Disabled(!pk.canEdit).
-					Style(s.Padding(5, 8), s.Gap(5), s.Radius(6), s.Align(s.Center), look)
+					Style(s.Padding(spaceTight, spaceGroup), s.Gap(spaceTight), s.Radius(6), s.Align(s.Center), look)
 				if pk.canEdit {
 					del.OnClick(func() {
 						r.annotPopupKey = ""
@@ -740,7 +740,7 @@ func (r *nativeReader) annotPopup() {
 				})
 			})
 			ui.Divider()
-			ui.Row().Style(s.Padding(6, 10), s.Gap(7), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Padding(spaceGroup, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("颜色")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				for _, col := range r.annotColors() {
 					selected := pk.curHex == col.Value
@@ -775,10 +775,10 @@ func (r *nativeReader) annotPopup() {
 			switch {
 			case pk.textEdit:
 				ui.Divider()
-				ui.Column().Style(s.Padding(6, 8), s.Width(annotPopupDefaultW)).Children(func() { r.annotTextEditor() })
+				ui.Column().Style(s.Padding(spaceGroup, spaceGroup), s.Width(annotPopupDefaultW)).Children(func() { r.annotTextEditor() })
 			case pk.comment == popCommentEdit:
 				ui.Divider()
-				ui.Row().Style(s.Padding(6, 8), s.Width(annotPopupDefaultW)).Children(func() {
+				ui.Row().Style(s.Padding(spaceGroup, spaceGroup), s.Width(annotPopupDefaultW)).Children(func() {
 					a, _ := r.annotationByKey(key)
 					r.popupCommentArea(key, a.Comment)
 				})
@@ -786,7 +786,7 @@ func (r *nativeReader) annotPopup() {
 				ui.Divider()
 				draft := mirrorOf(r, &r.commentDraft)
 				note := ui.ButtonBase().Key("apop-comment-note").Label(tr("批注评论")).Disabled(!pk.canEdit).
-					Style(s.Margin(4), s.Padding(4, 6), s.Gap(5), s.Radius(6), s.Align(s.Start), s.Width(annotPopupDefaultW-8))
+					Style(s.Margin(spaceTight), s.Padding(spaceTight, spaceGroup), s.Gap(spaceTight), s.Radius(6), s.Align(s.Start), s.Width(annotPopupDefaultW-8))
 				if pk.canEdit {
 					note.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
 					note.OnClick(func() {
@@ -795,7 +795,7 @@ func (r *nativeReader) annotPopup() {
 					})
 				}
 				note.Children(func() {
-					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(spaceHair, 0, 0, 0), s.NoShrink(true))
 					ui.DynamicOn(func() string {
 						if d := draft.Get(); r.commentFocus && r.commentKey == key {
 							return d

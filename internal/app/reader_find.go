@@ -80,7 +80,7 @@ func (r *nativeReader) pageHits(page int) []int {
 	return out
 }
 
-var findStepLook = s.Of(s.Padding(4), s.Radius(5), readerHoverBg)
+var findStepLook = s.Of(s.Padding(spaceTight), s.Radius(5), readerHoverBg)
 
 func hitBounds(rects []pdfapi.Rect) (pdfapi.Rect, bool) {
 	if len(rects) == 0 {
@@ -144,7 +144,7 @@ func (r *nativeReader) findBar() {
 		return r.isFindOpen()
 	}, func() {
 		ui.Divider()
-		ui.Row().Style(s.Height(38), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.Background)).Label(tr("页内查找栏")).Children(func() {
+		ui.Row().Style(s.Height(38), s.Padding(0, spacePair), s.Gap(spaceGroup), s.Align(s.Center), s.Background(s.Palette.Background)).Label(tr("页内查找栏")).Children(func() {
 			search := ui.SearchField(sg.query).Placeholder(tr("在文档中查找"))
 			search.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape {
@@ -180,7 +180,7 @@ func (r *nativeReader) findBar() {
 			})
 			step("find-prev", "chevron-up", tr("上一个"), -1)
 			step("find-next", "chevron-down", tr("下一个"), 1)
-			ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, 4))
+			ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.Margin(0, spaceTight))
 			ui.Checkbox(bind(r, &r.highlightAll), tr("全部高亮")).Key("find-highlight-all").Style(s.FontSize(12))
 			matchCase := bind(r, &r.matchCase)
 			ui.Checkbox(matchCase, tr("区分大小写")).Key("find-match-case").Style(s.FontSize(12)).OnChange(func() {

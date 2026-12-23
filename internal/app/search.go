@@ -171,10 +171,10 @@ func (a *App) setQuickMode(id string) {
 }
 
 var (
-	quickBoxLook = style.Of(style.Width(248), style.MinWidth(130), style.Shrink(1), style.Height(30), style.Padding(0, 8, 0, 9), style.Gap(6), style.Radius(6),
+	quickBoxLook = style.Of(style.Width(248), style.MinWidth(130), style.Shrink(1), style.Height(30), style.Padding(0, spaceGroup, 0, spaceGroup), style.Gap(spaceGroup), style.Radius(6),
 		style.BorderWidth(1), style.BorderColor(marginStyle.Separator), style.Background(style.Palette.Surface), style.Align(style.Center))
-	quickModeLook = style.Of(style.Padding(2, 3), style.Radius(4), style.Gap(2), style.Align(style.Center), hoverFade(style.Background(marginStyle.Fill)))
-	quickHintLook = style.Of(style.Padding(3, 5), style.Radius(4), style.Background(marginStyle.Fill), style.NoShrink(true))
+	quickModeLook = style.Of(style.Padding(spaceHair, spaceTight), style.Radius(4), style.Gap(spaceTight), style.Align(style.Center), hoverFade(style.Background(marginStyle.Fill)))
+	quickHintLook = style.Of(style.Padding(spaceTight, spaceTight), style.Radius(4), style.Background(marginStyle.Fill), style.NoShrink(true))
 )
 
 func (a *App) quickSearchBar() {
@@ -203,7 +203,7 @@ func (a *App) quickSearchBar() {
 			}
 		})
 		ui.Show(func() bool { return sv.text.Get() != "" }, func() {
-			x := ui.ButtonBase().Key("quick-search-clear").Style(style.Padding(2), style.Radius(8)).Label(tr("清除搜索")).Tooltip(tr("清除搜索"))
+			x := ui.ButtonBase().Key("quick-search-clear").Style(style.Padding(spaceHair), style.Radius(8)).Label(tr("清除搜索")).Tooltip(tr("清除搜索"))
 			x.Children(func() { ui.Icon(icons.Get("x")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted)) })
 			x.OnClick(func() {
 				a.setQuickText("")
@@ -494,7 +494,7 @@ func (a *App) colorDots(id int64) {
 	for _, tc := range a.srch.colors {
 		for _, t := range tags {
 			if t.Name == tc.Name {
-				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(style.Hex(tc.Color)), style.Margin(0, 0, 0, 4), style.NoShrink(true)).Label(tc.Name).Tooltip(tc.Name)
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(style.Hex(tc.Color)), style.Margin(0, 0, 0, spaceTight), style.NoShrink(true)).Label(tc.Name).Tooltip(tc.Name)
 				break
 			}
 		}

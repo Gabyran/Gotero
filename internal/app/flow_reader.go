@@ -95,7 +95,7 @@ func flowIconButton(icon, label string) ui.Element {
 
 func flowFlatIcon(icon, label string) ui.Element {
 	return ui.ButtonBase().Style(
-		s.Padding(4), s.Radius(5),
+		s.Padding(spaceTight), s.Radius(5),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(label).Tooltip(label).Children(func() {
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))

@@ -61,7 +61,7 @@ func (r *xrenderer) container(n *xpi.ViewNode) {
 		}
 		return
 	}
-	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(8)).Children(func() {
+	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(spaceGroup)).Children(func() {
 		if n.Text != "" {
 			r.textLine(n, n.Text, false, "-t")
 		}
@@ -77,7 +77,7 @@ func (r *xrenderer) row(n *xpi.ViewNode) {
 		}
 		return
 	}
-	ui.Row().Key(xrenderNodeKey(n.ID)).Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Key(xrenderNodeKey(n.ID)).Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		if n.Text != "" {
 			r.textLine(n, n.Text, false, "-t")
 		}
@@ -87,7 +87,7 @@ func (r *xrenderer) row(n *xpi.ViewNode) {
 
 func (r *xrenderer) groupbox(n *xpi.ViewNode) {
 	kids := xrenderVisibleKids(n)
-	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(10)).Children(func() {
+	ui.Column().Key(xrenderNodeKey(n.ID)).Style(s.Gap(spacePair)).Children(func() {
 		if len(kids) > 0 && xrenderIsTitleTag(kids[0].Tag) {
 			r.caption(kids[0])
 			kids = kids[1:]
@@ -121,7 +121,7 @@ func (r *xrenderer) childList(kids []*xpi.ViewNode) {
 		}
 		isGroup := xrenderKindOf(k) == xrenderGroupbox
 		if prevGroup && isGroup {
-			ui.Divider().Style(s.Margin(6, 0))
+			ui.Divider().Style(s.Margin(spaceTight, 0))
 		}
 		prevGroup = isGroup
 		r.node(k)

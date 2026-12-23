@@ -172,7 +172,7 @@ func (a *App) quickTagDialog() {
 				bumpRev(qs.rev)
 			}
 		}
-		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(380), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(tr("给选中的条目打标签")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				qs.rev.Get()
@@ -204,7 +204,7 @@ func (a *App) quickTagDialog() {
 				}).
 				Style(s.Grow(1)).AutoFocus().Label(tr("标签名称"))
 
-			ui.Column().Style(s.Gap(1)).Children(func() {
+			ui.Column().Style(s.Gap(0)).Children(func() {
 				ui.Dynamic(func() {
 					qs.rev.Get()
 					_, has := a.chosenTagState()
@@ -220,7 +220,7 @@ func (a *App) quickTagDialog() {
 				})
 			})
 
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("上下键选择，回车确认")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 				ui.Button(tr("关闭")).OnClick(func() {
 					qt.open = false
@@ -240,7 +240,7 @@ func (a *App) quickTagDialog() {
 func (a *App) tagPickRow(sel bool, name string, has bool, pick func()) {
 	ui.ButtonBase().Key("tagpick:"+name).KeepFocus().
 		Style(
-			s.Grow(1), s.Padding(3, 7), s.Radius(4), s.Gap(6), s.Align(s.Center),
+			s.Grow(1), s.Padding(spaceTight, spaceGroup), s.Radius(4), s.Gap(spaceGroup), s.Align(s.Center),
 			s.When(sel, s.Background(s.Palette.Selection)),
 			s.When(!sel, s.Hover(s.Background(s.Palette.SurfaceHover))),
 		).
@@ -385,7 +385,7 @@ func (a *App) tagMergeDialog() {
 			}
 		}
 
-		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(380), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(tr("合并标签")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				ms.rev.Get()
@@ -416,7 +416,7 @@ func (a *App) tagMergeDialog() {
 				}).
 				Style(s.Grow(1)).AutoFocus().Label(tr("目标标签"))
 
-			ui.Column().Style(s.Gap(1)).Children(func() {
+			ui.Column().Style(s.Gap(0)).Children(func() {
 				ui.Dynamic(func() {
 					ms.rev.Get()
 					for i, name := range m.items {
@@ -431,7 +431,7 @@ func (a *App) tagMergeDialog() {
 				})
 			})
 
-			ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() {
 					m.open = false
 					ms.open.Set(false)

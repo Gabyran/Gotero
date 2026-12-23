@@ -602,7 +602,7 @@ type readerKeyCtlState struct {
 func (a *App) settingsReaderKeyRecorder(kb readerKeyBinding, rs *keyRecordState) {
 	c := ui.Current()
 	label := readerKeyLabel(kb)
-	rec := ui.Row().Style(s.Padding(2), s.Gap(3), s.Align(s.Center), s.Radius(7), s.Background(s.Palette.Surface),
+	rec := ui.Row().Style(s.Padding(spaceHair), s.Gap(spaceTight), s.Align(s.Center), s.Radius(7), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Dynamic(func() s.Attr {
 			return s.Shadow(s.BoxShadow{Spread: 3, Color: c.Theme().Resolve(s.Palette.Focus)})
 		})).
@@ -656,7 +656,7 @@ func (a *App) settingsReaderKeyRecorder(kb readerKeyBinding, rs *keyRecordState)
 		}
 	})
 	rec.Children(func() {
-		ui.Text(readerKeyText("按下快捷键…", "Press shortcut…")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(0, 6, 0, 4))
+		ui.Text(readerKeyText("按下快捷键…", "Press shortcut…")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(0, spaceGroup, 0, spaceTight))
 	})
 }
 
@@ -678,7 +678,7 @@ func (a *App) settingsReaderKeyControl(kb readerKeyBinding, rs *keyRecordState) 
 			}
 			return s.Palette.Border
 		}
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			caps := readerShortcutCaps(st.spec)
 			if len(caps) == 0 {
 				caps = []string{"—"}
@@ -686,7 +686,7 @@ func (a *App) settingsReaderKeyControl(kb readerKeyBinding, rs *keyRecordState) 
 			ui.ButtonBase().
 				Label(readerKeyText("修改「"+label+"」快捷键", "Change \""+label+"\" shortcut")).
 				OnClick(func() { rs.start(kb.cmd) }).
-				Style(s.Padding(2), s.Gap(3), s.Radius(7), s.Cursor(s.CursorPointer)).
+				Style(s.Padding(spaceHair), s.Gap(spaceTight), s.Radius(7), s.Cursor(s.CursorPointer)).
 				Children(func() {
 					for _, capText := range caps {
 						txt := capText
@@ -737,7 +737,7 @@ func (a *App) settingsReaderKeys(rs *keyRecordState) {
 				return ""
 			})
 			ui.Row().Style(settingsRowStyle).Children(func() {
-				ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 					ui.Text(label).Style(s.FontSize(settingsRowLabel))
 					ui.Show(func() bool { return warn.Get() != "" }, func() {
 						ui.Text(warn.Get).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.Warning))

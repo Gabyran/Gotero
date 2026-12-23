@@ -1365,7 +1365,7 @@ func (d *biDoc) rowExtra(i int) {
 func (d *biDoc) pageMarker(p int) {
 	f := d.flow
 	label := trf("第 %s 页", d.pageLabel(p))
-	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Margin(s.Pad(4, 0, f.fontSize, 0))).Label(label).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center), s.Margin(s.Pad(spaceTight, 0, f.fontSize, 0))).Label(label).Children(func() {
 		line := func() { ui.Box().Style(s.Height(1), s.Grow(1), s.Background(f.shade(0.1))) }
 		line()
 		ui.Text(label).Style(s.FontSize(11), s.TextColor(f.muted(0.4)), s.SingleLine(true))
@@ -1379,14 +1379,14 @@ func (d *biDoc) refsNotice() {
 		return
 	}
 	f := d.flow
-	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MarginBottom(f.fontSize*0.9)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.MarginBottom(f.fontSize*0.9)).Children(func() {
 		ui.Text(trf("参考文献 %d 条没翻，省额度", p.Refs)).Style(s.FontSize(12), s.TextColor(f.muted(0.5)))
 		ui.Text("·").Style(s.FontSize(12), s.TextColor(f.muted(0.4)))
 		ui.ButtonBase().Label(tr("这篇翻一下")).OnClick(func() {
 			d.ensureTranslator()
 			d.job.TranslateRefs()
 			d.sync()
-		}).Style(s.Padding(1, 4), s.Radius(4), hoverFade(s.Background(f.shade(0.06)))).Children(func() {
+		}).Style(s.Padding(spaceHair, spaceTight), s.Radius(4), hoverFade(s.Background(f.shade(0.06)))).Children(func() {
 			ui.Text(tr("这篇翻一下")).Style(s.FontSize(12), s.TextColor(f.accent))
 		})
 	})
@@ -1422,16 +1422,16 @@ func (d *biDoc) inkColor() s.Color {
 func biApplyStyle(el ui.Element, style string, ink s.Color, heading, title bool) ui.Element {
 	switch {
 	case title:
-		el.Style(s.Padding(2, 0))
+		el.Style(s.Padding(spaceHair, 0))
 	case style == "tint":
 		el.Style(s.Background(ink.Alpha(0.055)), s.Radius(8))
 		if heading {
-			el.Style(s.Padding(5, 12), s.AlignSelf(s.Start))
+			el.Style(s.Padding(spaceTight, spacePair), s.AlignSelf(s.Start))
 		} else {
-			el.Style(s.Padding(9, 14))
+			el.Style(s.Padding(spaceGroup, spaceInset))
 		}
 	case style == "line":
-		el.Style(s.BorderWidth(s.Pad(0, 0, 0, 2)), s.BorderColor(ink.Alpha(0.42)), s.Padding(2, 0, 2, 14))
+		el.Style(s.BorderWidth(s.Pad(0, 0, 0, 2)), s.BorderColor(ink.Alpha(0.42)), s.Padding(spaceHair, 0, spaceHair, spaceInset))
 		if heading {
 			el.Style(s.AlignSelf(s.Start))
 		}
@@ -1488,9 +1488,9 @@ func (d *biDoc) card(bu biUnit) {
 	}
 	f := d.flow
 	if st == bilingual.StateFailed {
-		ui.Column().Key("card-"+key).Style(s.Gap(4), s.Padding(9, 14), s.Radius(8), s.Background(s.Palette.Danger.Alpha(0.06)),
+		ui.Column().Key("card-"+key).Style(s.Gap(spaceTight), s.Padding(spaceGroup, spaceInset), s.Radius(8), s.Background(s.Palette.Danger.Alpha(0.06)),
 			s.MarginBottom(f.fontSize*1.1), biCardTransition).Children(func() {
-			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("这段没翻成：")+biErrText(err, d.host)).Style(s.FontSize(13), s.LineHeight(1.5), s.TextColor(s.Palette.Danger), s.Grow(1), s.Shrink(1))
 				ui.Button(tr("重试")).OnClick(func() { d.retranslate(key) })
 			})
@@ -1500,7 +1500,7 @@ func (d *biDoc) card(bu biUnit) {
 		})
 		return
 	}
-	el := ui.Column().Key("card-"+key).Style(s.Gap(6), s.MarginBottom(f.fontSize*1.1), biCardTransition)
+	el := ui.Column().Key("card-"+key).Style(s.Gap(spaceGroup), s.MarginBottom(f.fontSize*1.1), biCardTransition)
 	biApplyStyle(el, d.a.biStyle(), d.inkColor(), heading, bu.title)
 	el.OnHover(func(in bool) {
 		if in {
@@ -1527,7 +1527,7 @@ func (d *biDoc) card(bu biUnit) {
 				lines = []float32{0.4}
 			}
 			for _, w := range lines {
-				ui.Box().Style(s.Height(f.fontSize*0.62), s.Width(f.columnWidth()*0.86*w), s.Radius(4), s.Background(ink.Alpha(0.09)), s.Margin(3, 0))
+				ui.Box().Style(s.Height(f.fontSize*0.62), s.Width(f.columnWidth()*0.86*w), s.Radius(4), s.Background(ink.Alpha(0.09)), s.Margin(spaceTight, 0))
 			}
 			return
 		}
@@ -1549,7 +1549,7 @@ var biActionShadow = s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.12)}
 
 func (d *biDoc) actions(key string, e bilingual.Entry) {
 	c := ui.Current()
-	ui.Row().Style(s.Position(s.Absolute), s.Top(-13), s.Right(6), s.Gap(2), s.Padding(2), s.Radius(7),
+	ui.Row().Style(s.Position(s.Absolute), s.Top(-13), s.Right(6), s.Gap(spaceTight), s.Padding(spaceHair), s.Radius(7),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Shadow(biActionShadow), s.ZIndex(5)).Children(func() {
 		btn := func(icon, label string, click func()) {
@@ -1582,7 +1582,7 @@ func (d *biDoc) actions(key string, e bilingual.Entry) {
 
 func (d *biDoc) editor(key string) {
 	ui.TextArea(d.editText).Lines(3, 12).Label(tr("编辑译文")).AutoFocus().Style(s.FontSize(14))
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(tr("改过的段落不会被重翻覆盖")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
 		ui.Button(tr("取消")).OnClick(func() { d.editKey.Set("") })
 		ui.Button(tr("保存")).OnClick(func() {
@@ -1595,7 +1595,7 @@ func (d *biDoc) editor(key string) {
 
 func (d *biDoc) cardHeader(title, note string) {
 	f := d.flow
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(title).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(d.inkColor()))
 		if note != "" {
 			ui.Text(note).Style(s.FontSize(11), s.TextColor(f.muted(0.5)), s.Shrink(1))
@@ -1614,7 +1614,7 @@ func (d *biDoc) tableCard(text string) {
 	ink := d.inkColor()
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		for ri, row := range rows {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 0), s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(ink.Alpha(0.1))).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spaceTight, 0), s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(ink.Alpha(0.1))).Children(func() {
 				for ci := 0; ci < cols; ci++ {
 					cell := ""
 					if ci < len(row) {
@@ -1648,9 +1648,9 @@ func (d *biDoc) tocCard(bu biUnit, text string) {
 	}
 	d.cardHeader(tr("目录整页合成一张"), note)
 	size := max(d.effectiveFontSize()-1, 10)
-	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
 		for _, row := range pdfreflow.ParseRows(text) {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spacePair)).Children(func() {
 				ui.Text(row[0]).Style(s.FontSize(size), s.LineHeight(1.45), s.TextColor(d.inkColor()), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 				if len(row) > 1 {
 					ui.Text(row[len(row)-1]).Style(s.FontSize(size-1), s.TextColor(f.muted(0.5)), s.Shrink(0))
@@ -1723,7 +1723,7 @@ func (d *biDoc) stripBar(st biStripState) {
 	sep := func() { ui.Text("·").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)) }
 	muted := func(v string) { text(v).Style(s.TextColor(s.Palette.TextMuted), s.Shrink(1)) }
 	link := func(label string, click func()) {
-		ui.ButtonBase().Label(label).OnClick(click).Style(s.Padding(2, 6), s.Radius(5),
+		ui.ButtonBase().Label(label).OnClick(click).Style(s.Padding(spaceHair, spaceGroup), s.Radius(5),
 			hoverFade(s.Background(s.Palette.SurfaceHover))).Children(func() {
 			ui.Text(label).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Accent))
 		})
@@ -1776,7 +1776,7 @@ func (d *biDoc) stripBar(st biStripState) {
 		}
 	}
 	ui.Column().Key("bi-strip").Style(s.Width(s.Fill), s.Height(33), s.NoShrink(true), s.Overflow(s.Clip), s.Background(s.Palette.Surface), biStripTransition).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 14), s.Gap(8), s.Align(s.Center)).Children(body)
+		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(body)
 		bar := ui.Row().Style(s.Width(s.Fill), s.Height(2))
 		if frac < 0 {
 			bar.Style(s.Background(s.Palette.Border))
@@ -1846,14 +1846,14 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 	if st.on {
 		segs = append(segs, seg{biModeDual, tr("双语对照"), tr("原文与译文逐段对照阅读")})
 	}
-	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Margin(s.Pad(0, 6, 0, 0))).Children(func() {
-		ui.Row().Style(s.Padding(3), s.Gap(2), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Margin(0, spaceGroup, 0, 0)).Children(func() {
+		ui.Row().Style(s.Padding(spaceHair), s.Gap(spaceHair), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
 			s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("阅读方式")).Children(func() {
 			for _, sg := range segs {
 				sg := sg
 				active := sg.m == st.mode
 				col := s.Palette.TextMuted
-				b := ui.ButtonBase().Key(sg.label).Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, 9), s.Radius(6),
+				b := ui.ButtonBase().Key(sg.label).Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, spaceGroup), s.Radius(6),
 					s.Align(s.Center), s.Justify(s.Center))
 				if active {
 					col = s.Palette.Accent
@@ -1885,7 +1885,7 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 		col := s.Palette.TextMuted
 		label := tr("导出双语 PDF")
 		exp := ui.ButtonBase().Label(tr("导出双语 PDF")).Tooltip(tr("PDF 全文翻译（保留排版导出双语或纯译文 PDF）")).Disabled(st.busy).
-			Style(s.Height(32), s.Padding(0, 9), s.Gap(5), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+			Style(s.Height(32), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
 				s.BorderColor(s.Palette.Border), s.Align(s.Center), s.Justify(s.Center))
 		if st.busy {
 			col = s.Palette.Accent
@@ -1986,13 +1986,13 @@ func (d *biDoc) messageToolbar() {
 		d.a.biSegment(d.tab)
 	}).DragWindow().Label(tr("阅读器工具栏")).Style(s.Dynamic(func() s.Attr {
 		b := bar.Get()
-		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+10, 0, b.Left+10))
+		return s.Of(s.Height(max(b.Height, 44)), s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup))
 	}))
 }
 
 func (d *biDoc) messageBody(failed string) {
 	muted := s.TextColor(s.Palette.TextMuted)
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Align(s.Center), s.Justify(s.Center), s.Gap(spacePair)).Children(func() {
 		back := func() {
 			ui.Button(tr("回到原版")).OnClick(func() { d.setMode(biModePDF) })
 		}

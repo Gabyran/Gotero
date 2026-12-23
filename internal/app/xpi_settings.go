@@ -272,7 +272,7 @@ func (a *App) xpiSettingsView(pluginID string) {
 		c := ui.Current()
 		rev := a.xpiViews.sig()
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20), s.Gap(16)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceEdge), s.Gap(spaceInset)).Children(func() {
 				a.xsetPaneTabs(pluginID)
 				ui.Dynamic(func() {
 					rev.Get()
@@ -317,7 +317,7 @@ func (a *App) xsetPaneTabs(pluginID string) {
 }
 
 func (a *App) xsetUnsupportedBanner(_ *ui.Theme, n int) {
-	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Surface)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spaceGroup, spacePair), s.Radius(6), s.Background(s.Palette.Surface)).Children(func() {
 		ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(14), s.TextColor(s.Palette.Warning))
 		ui.Text(trf("这一页有 %d 处内容 Gotero 显示不了，其他设置都能正常改", n)).Style(s.FontSize(12), s.Grow(1))
 	})
@@ -390,7 +390,7 @@ func (a *App) xsetPaneBodyContent(t *ui.Theme, pv *xpiPaneView) {
 	case pv.loading:
 		ui.Text(tr("正在打开…")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 	case pv.err != nil:
-		ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 			ui.Text(tr("这页打不开：")).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
 			ui.Text(pv.err.Error()).Selectable().Style(s.FontSize(11.5), s.TextColor(s.Palette.Danger))
 		})

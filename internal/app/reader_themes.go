@@ -231,7 +231,7 @@ func (r *nativeReader) themeOverlays(anchor ui.Element) {
 
 func (r *nativeReader) themeMenu() {
 	c := ui.Current()
-	btn := ui.Button("").Key("reader-theme").Label(tr("主题")).Tooltip(tr("主题")).Style(style.Padding(2, 4), style.Radius(4), readerHoverBg)
+	btn := ui.Button("").Key("reader-theme").Label(tr("主题")).Tooltip(tr("主题")).Style(style.Padding(spaceHair, spaceTight), style.Radius(4), readerHoverBg)
 	btn.Children(func() {
 		ui.Icon(icons.Get("palette")).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 	})
@@ -253,13 +253,13 @@ var themeSwatchLook = style.Of(
 func (r *nativeReader) themePanel() {
 	sg := r.sig()
 	c := ui.Current()
-	ui.Column().Style(style.Width(260), style.Gap(8)).Children(func() {
+	ui.Column().Style(style.Width(260), style.Gap(spaceGroup)).Children(func() {
 		ui.DynamicOn(func() bool { return c.Theme().Dark }, func(dark bool) {
 			r.paperRow(dark)
 		})
 		ui.Divider()
 		ui.Text(tr("更多主题")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		ui.Row().Style(style.Width(260), style.Wrap(true), style.Gap(6)).Children(func() {
+		ui.Row().Style(style.Width(260), style.Wrap(true), style.Gap(spaceGroup)).Children(func() {
 			for _, def := range readerThemeDefs {
 				r.themeSwatch(def, false)
 			}
@@ -321,21 +321,21 @@ func (r *nativeReader) themeEditor() {
 				r.changed()
 			}
 		})
-		ui.Column().Style(style.Width(320), style.Gap(10)).Children(func() {
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Width(320), style.Gap(spacePair)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 				ui.Text(tr("主题名称："))
 				ui.TextInput(label).Style(style.Grow(1)).AutoFocus().Label(tr("主题名称"))
 			})
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 				ui.Text(tr("背景色"))
 				ui.ColorWell(bg).Label(tr("背景色"))
 			})
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 				ui.Text(tr("前景色："))
 				ui.ColorWell(fg).Label(tr("前景色"))
 			})
 			ui.Checkbox(invert, tr("图片反色")).Disabled(func() bool { return !darkTheme() })
-			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Row().Style(style.Gap(spaceGroup), style.Justify(style.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(r.do(func() { st.editing = false }))
 				ui.PrimaryButton(tr("保存")).Disabled(func() bool { return strings.TrimSpace(label.Get()) == "" }).OnClick(r.do(func() {
 					st.label, st.bg, st.fg, st.invert = label.Peek(), bg.Peek(), fg.Peek(), invert.Peek()

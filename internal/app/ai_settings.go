@@ -19,6 +19,12 @@ import (
 	"gotero/internal/importer"
 )
 
+const (
+	aiCheckSize        = 16
+	aiProviderIconSize = 18
+	aiFormLabelWidth   = 64
+)
+
 type aiSvcTest struct {
 	busy bool
 	ok   bool
@@ -288,7 +294,7 @@ func (a *App) settingsAI() {
 		st.rev.Get()
 		return a.st == nil || a.st.PrefBool(prefAIOn, true)
 	}, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 			ui.Show(func() bool { return len(st.ids.Get()) > 0 }, func() {
 				a.settingsCap(tr("默认模型"), nil)
 				a.settingsCard(func() {
@@ -328,9 +334,9 @@ func (a *App) settingsAI() {
 				ui.Show(st.adding, func() {
 					a.aiSvcEditor(true)
 				}, func() {
-					ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceGroup)).Children(func() {
 						ui.ButtonBase().Style(
-							s.Height(28), s.Padding(0, 8), s.Radius(6), s.Gap(5), s.Align(s.Center),
+							s.Height(28), s.Padding(0, spaceGroup), s.Radius(6), s.Gap(spaceTight), s.Align(s.Center),
 							hoverFade(s.Background(s.Palette.SurfaceHover)),
 						).Label(tr("添加服务")).OnClick(func() {
 							st.adding.Set(true)
@@ -345,7 +351,7 @@ func (a *App) settingsAI() {
 			})
 
 			ui.Text(tr("从 LLM for Zotero 和 Awesome GPT 搬来的配置都在这里。密钥不会显示出来。")).
-				Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Padding(10, 2))
+				Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Padding(spacePair, spaceTight))
 			a.aiImportDialog()
 		})
 	})
@@ -425,7 +431,7 @@ func (a *App) aiSvcStatus(id string) {
 		}
 		return s.Palette.TextMuted.Alpha(0.5), tr("未测试")
 	}
-	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4),
 			s.Background(func() s.Color { c, _ := statusInfo(); return c }))
 		ui.Text(func() string { _, text := statusInfo(); return text }).
@@ -450,7 +456,7 @@ func (a *App) aiSvcRow(id string) {
 	}
 
 	ui.ButtonBase().Style(
-		s.Width(s.Fill), s.Padding(9, 14), s.MinHeight(48), s.Gap(10), s.Align(s.Center),
+		s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.MinHeight(48), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
 			if !open() {
 				return s.Hover(s.Background(s.Palette.SurfaceHover))
@@ -477,11 +483,11 @@ func (a *App) aiSvcRow(id string) {
 	}).Children(func() {
 		ui.Dynamic(func() {
 			if p, ok := getP(); ok {
-				aiProviderIcon(p, 18)
+				aiProviderIcon(p, aiProviderIconSize)
 			}
 		})
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(func() string {
 					if p, ok := getP(); ok {
 						return aiSvcTitle(p)
@@ -491,7 +497,7 @@ func (a *App) aiSvcRow(id string) {
 				ui.Show(isDefault, func() {
 					ui.Text(tr("默认")).Style(
 						s.FontSize(10.5), s.TextColor(s.Palette.Accent),
-						s.Background(s.Palette.Accent.Alpha(0.1)), s.Padding(0, 5), s.Radius(4),
+						s.Background(s.Palette.Accent.Alpha(0.1)), s.Padding(0, spaceTight), s.Radius(4),
 					)
 				})
 			})
@@ -514,9 +520,9 @@ func (a *App) aiSvcRow(id string) {
 }
 
 func aiFormField[H ui.StringValue](label string, body func(), hint H) {
-	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
-		ui.Text(label).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Width(64), s.Margin(6, 0, 0, 0), s.NoShrink(true))
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(spacePair), s.Align(s.Start)).Children(func() {
+		ui.Text(label).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Width(aiFormLabelWidth), s.Margin(spaceTight, 0, 0, 0), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 			body()
 			ui.Text(hint).Style(s.FontSize(11.5), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 		})
@@ -576,9 +582,9 @@ func (a *App) aiSvcEditor(adding bool) {
 			a.aiSaveFormIfChanged()
 		}
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 14, 14, 42)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spacePair), s.Padding(spaceTight, spaceInset, spaceInset, spaceInset+aiProviderIconSize+spaceGroup)).Children(func() {
 		if adding {
-			ui.Text(tr("添加服务")).Style(s.FontSize(13), s.FontWeight(500), s.Margin(6, 0, 0, 0))
+			ui.Text(tr("添加服务")).Style(s.FontSize(13), s.FontWeight(500), s.Margin(spaceTight, 0, 0, 0))
 		}
 		aiFormField(tr("名字"), func() {
 			ui.TextInput(f.name).Placeholder(func() string { return aiNameFromBase(f.base.Get()) }).
@@ -605,7 +611,7 @@ func (a *App) aiSvcEditor(adding bool) {
 		}, tr("几个都行，用逗号隔开"))
 		aiFormField(tr("密钥"), func() {
 			ui.Show(func() bool { return f.hasKey.Get() && !adding }, func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text(tr("已设置")).Style(s.FontSize(12.5))
 					ui.Button(tr("换一个…")).OnClick(func() {
 						f.hasKey.Set(false)
@@ -624,7 +630,7 @@ func (a *App) aiSvcEditor(adding bool) {
 			}
 			return st.tests[f.id]
 		}
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(4, 0, 0, 76)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spaceTight, 0, 0, aiFormLabelWidth+spacePair)).Children(func() {
 			if adding {
 				ui.PrimaryButton(tr("测试并保存")).Disabled(func() bool {
 					tst := getTest()
@@ -673,7 +679,7 @@ func (a *App) aiSvcEditor(adding bool) {
 			ui.Spacer()
 			if !adding {
 				ui.ButtonBase().Style(
-					s.Height(28), s.Padding(0, 10), s.Radius(6),
+					s.Height(28), s.Padding(0, spaceGroup), s.Radius(6),
 					hoverFade(s.Background(s.Palette.Danger.Alpha(0.08))),
 				).Label(tr("删除")).OnClick(func() {
 					a.aiDeleteProvider(f.id)
@@ -848,13 +854,13 @@ func (a *App) aiImportDialog() {
 	im.init()
 	marginDialog(im.openSig, 0.28, func(_, panel ui.Element) {
 		panel.Style(
-			s.Width(520), s.MaxHeight(600), s.Padding(20), s.Radius(12),
+			s.Width(520), s.MaxHeight(600), s.Padding(spaceEdge), s.Radius(12),
 			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: s.RGBA(0, 0, 0, 0.18)}),
 		).Label(tr("从其他工具导入"))
 		panel.Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Grow(1), s.MinHeight(0)).Children(func() {
-				ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceInset), s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 					ui.Text(tr("从其他工具导入")).Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600))
 					ui.Text(tr("这台电脑上找到这些模型服务。勾了哪条才加哪条，已有的服务和默认模型不会动。")).
 						Style(s.FontSize(12.5), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
@@ -862,7 +868,7 @@ func (a *App) aiImportDialog() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
 					a.aiImportList(im)
 				})
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text(func() string {
 						im.rev.Get()
 						if im.msg != "" {
@@ -911,7 +917,7 @@ func (a *App) aiApplyImport() {
 
 func aiCheck(state func() int, label string, onClick func()) {
 	ui.ButtonBase().Style(
-		s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Width(aiCheckSize), s.Height(aiCheckSize), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.Dynamic(func() s.Attr {
 			if state() == 0 {
 				return s.Of(s.BorderWidth(1.2), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface))
@@ -934,7 +940,7 @@ func (a *App) aiImportList(im *aiImportState) {
 	im.init()
 	c := ui.Current()
 	ui.Show(im.loadSig, func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(16, 2)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spaceInset, spaceTight)).Children(func() {
 			ui.Spinner().Style(s.Width(14), s.Height(14))
 			ui.Text(tr("正在找这台电脑上的模型配置…")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 		})
@@ -942,13 +948,13 @@ func (a *App) aiImportList(im *aiImportState) {
 		ui.DynamicOn(im.rev.Get, func(int) {
 			if len(im.srcs) == 0 {
 				ui.Text(tr("这台电脑上没找到 CC Switch 或 magpie 的模型配置。")).
-					Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Padding(16, 2))
+					Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Padding(spaceInset, spaceTight))
 				return
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceInset)).Children(func() {
 				for _, src := range im.srcs {
 					src := src
-					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 						pickedCount := func() int {
 							im.rev.Get()
 							n := 0
@@ -969,7 +975,7 @@ func (a *App) aiImportList(im *aiImportState) {
 							}
 							return 1
 						}
-						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center), s.Padding(0, spaceTight)).Children(func() {
 							if len(src.Providers) > 0 {
 								aiCheck(groupState, src.Name, func() {
 									on := groupState() != 2
@@ -1008,14 +1014,14 @@ func (a *App) aiImportList(im *aiImportState) {
 									a.settingsRowSep()
 								}
 								ui.Column().Style(
-									s.Width(s.Fill), s.Gap(2), s.Padding(8, 12, 9, 38),
+									s.Width(s.Fill), s.Gap(spaceTight), s.Padding(spaceGroup, spacePair, spaceGroup, spacePair+aiCheckSize+spaceGroup),
 									s.Background(func() s.Color {
 										t := c.Theme()
 										return colorMix(t.Resolve(t.Surface), t.Resolve(t.Text), 0.025)
 									}),
 								).Children(func() {
 									ui.Text(fmt.Sprintf(tr("导不了的 · %d 条"), src.SkippedCount())).
-										Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 2, 0))
+										Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, spaceHair, 0))
 									for _, sk := range src.Skipped {
 										ui.RichText(func() {
 											ui.Text(strings.Join(sk.Names, "、")).Style(s.TextColor(func() s.Color {
@@ -1049,14 +1055,14 @@ func (a *App) aiImportRow(im *aiImportState, src importer.ExternalAISource, p ai
 		bumpRev(im.rev)
 	}
 	ui.ButtonBase().Style(
-		s.Width(s.Fill), s.Padding(8, 12), s.Gap(10), s.Align(s.Start),
+		s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Start),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(aiSvcTitle(p)).OnClick(toggle).Children(func() {
-		ui.Box().Style(s.Margin(1, 0, 0, 0)).Children(func() {
+		ui.Box().Style(s.Margin(0, 0, 0, 0)).Children(func() {
 			aiCheck(rowState, aiSvcTitle(p), toggle)
 		})
 		aiProviderIcon(p, 16)
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(0)).Children(func() {
 			ui.Text(aiSvcTitle(p)).Style(s.FontSize(13), s.LineHeight(1.38))
 			host := aiSvcHost(p.BaseURL)
 			if aiIsLocal(p.BaseURL) {
@@ -1075,7 +1081,7 @@ func (a *App) aiImportRow(im *aiImportState, src importer.ExternalAISource, p ai
 				if src.Offline {
 					icon, col, msg = "circle-alert", s.Palette.Warning, tr("magpie 现在没开，账号登录的模型没列进来")
 				}
-				ui.Row().Style(s.Gap(5), s.Align(s.Center), s.Margin(2, 0, 0, 0)).Children(func() {
+				ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center), s.Margin(spaceHair, 0, 0, 0)).Children(func() {
 					ui.Icon(icons.Get(icon)).Style(s.FontSize(12), s.TextColor(col))
 					ui.Text(msg).Style(s.FontSize(12), s.TextColor(col))
 				})

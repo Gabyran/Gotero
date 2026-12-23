@@ -319,3 +319,227 @@ func extractMarkdownLocalTargets(markdown string) []string {
 	}
 	return out
 }
+
+const (
+	spacingStylePath = "github.com/egoist/mygo/style"
+	spacingDir       = "internal/app"
+	spacingFile      = "internal/app/spacing.go"
+)
+
+var (
+	spacingCalls = map[string]bool{
+		"Gap": true, "GapX": true, "GapY": true, "Padding": true, "Margin": true, "MarginBottom": true,
+	}
+	spacingPassThrough = map[string]bool{"Pad": true, "float32": true, "float64": true, "min": true, "max": true}
+
+	spacingExemptFiles = map[string]string{
+		"flow_blocks.go":   "重排正文的排版随字号和行高走",
+		"motion_select.go": "逐像素照 MyGo 自带的 ui.Select",
+	}
+)
+
+func TestSpacingUsesTokens(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join(spacingDir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanned := 0
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") || spacingExemptFiles[filepath.Base(path)] != "" {
+			continue
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scanned++
+		for _, hit := range spacingScan(fset, f) {
+			t.Errorf("间距写死了数字，改用 %s 里的 space* 常量：%s", spacingFile, hit)
+		}
+	}
+	if scanned < 100 {
+		t.Fatalf("只扫到 %d 个界面文件，目录可能搬了", scanned)
+	}
+	for name := range spacingExemptFiles {
+		if _, err := os.Stat(filepath.Join(spacingDir, name)); err != nil {
+			t.Errorf("豁免名单里的 %s 已经不在了，请删掉：%v", name, err)
+		}
+	}
+}
+
+func spacingScan(fset *token.FileSet, f *ast.File) []string {
+	styleName := ""
+	for _, imp := range f.Imports {
+		if p, _ := strconv.Unquote(imp.Path.Value); p == spacingStylePath {
+			styleName = "style"
+			if imp.Name != nil {
+				styleName = imp.Name.Name
+			}
+		}
+	}
+	if styleName == "" {
+		return nil
+	}
+	var hits []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || !spacingCalls[sel.Sel.Name] {
+			return true
+		}
+		if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != styleName {
+			return true
+		}
+		for _, arg := range call.Args {
+			if lit := spacingLiteral(arg); lit != "" {
+				hits = append(hits, fset.Position(call.Pos()).String()+" "+sel.Sel.Name+" 用了 "+lit)
+			}
+		}
+		return true
+	})
+	return hits
+}
+
+func spacingLiteral(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		if v, err := strconv.ParseFloat(x.Value, 64); err != nil || v != 0 {
+			return x.Value
+		}
+	case *ast.ParenExpr:
+		return spacingLiteral(x.X)
+	case *ast.UnaryExpr:
+		return spacingLiteral(x.X)
+	case *ast.BinaryExpr:
+		if (x.Op == token.MUL || x.Op == token.QUO) && (spacingScalable(x.X) || spacingScalable(x.Y)) {
+			return ""
+		}
+		if lit := spacingLiteral(x.X); lit != "" {
+			return lit
+		}
+		return spacingLiteral(x.Y)
+	case *ast.CallExpr:
+		name := ""
+		switch fn := x.Fun.(type) {
+		case *ast.Ident:
+			name = fn.Name
+		case *ast.SelectorExpr:
+			name = fn.Sel.Name
+		}
+		if spacingPassThrough[name] {
+			for _, arg := range x.Args {
+				if lit := spacingLiteral(arg); lit != "" {
+					return lit
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func spacingScalable(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return strings.HasPrefix(x.Name, "space") || x.Name == "fontSize"
+	case *ast.SelectorExpr:
+		return x.Sel.Name == "fontSize"
+	}
+	return false
+}
+
+func TestSpacingScanCatchesLiterals(t *testing.T) {
+	const bad = `package x
+
+import s "github.com/egoist/mygo/style"
+
+func f(depth int) {
+	_ = s.Gap(6)
+	_ = s.Padding(0, spaceGroup, 0, 10)
+	_ = s.Margin(0, 0, 0, -5)
+	_ = s.Padding(4+float32(depth)*10, 0)
+	_ = s.Margin(s.Pad(0, 6, 0, 0))
+	_ = s.GapX(float32(8))
+	_ = s.Padding(spaceTight + 1)
+}
+`
+	const badPlainImport = `package x
+
+import "github.com/egoist/mygo/style"
+
+func f() { _ = style.Gap(8) }
+`
+	const good = `package x
+
+import s "github.com/egoist/mygo/style"
+
+func f(depth int, v struct{ fontSize float32 }) {
+	_ = s.Gap(0)
+	_ = s.Gap(spaceGroup)
+	_ = s.Padding(2*spaceTight, spaceInset+spaceSection)
+	_ = s.Margin(0, 0, 0, -spaceTight)
+	_ = s.Padding(0, 0, 0, spaceGroup+float32(depth)*spacePair)
+	_ = s.MarginBottom(v.fontSize * 0.8)
+	_ = s.Width(37)
+	_ = other.Gap(6)
+}
+`
+	for _, tc := range []struct {
+		name, src string
+		want      int
+	}{
+		{"别名引入", bad, 7},
+		{"原名引入", badPlainImport, 1},
+		{"用常量", good, 0},
+	} {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "x.go", tc.src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := spacingScan(fset, f); len(got) != tc.want {
+			t.Errorf("%s：抓到 %d 处，应为 %d 处：%v", tc.name, len(got), tc.want, got)
+		}
+	}
+}
+
+func TestSpacingScale(t *testing.T) {
+	want := map[string]string{
+		"spaceLine": "1", "spaceHair": "2", "spaceTight": "4", "spaceGroup": "8", "spacePair": "12",
+		"spaceInset": "16", "spaceEdge": "20", "spaceSection": "24", "spaceZone": "32", "spaceBreath": "48",
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), spacingFile, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("缺间距标尺：%v", err)
+	}
+	got := map[string]string{}
+	for _, decl := range f.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			vs := spec.(*ast.ValueSpec)
+			for i, name := range vs.Names {
+				if i < len(vs.Values) {
+					if lit, ok := vs.Values[i].(*ast.BasicLit); ok {
+						got[name.Name] = lit.Value
+					}
+				}
+			}
+		}
+	}
+	for name, v := range want {
+		if got[name] != v {
+			t.Errorf("%s = %q，应为 %s", name, got[name], v)
+		}
+	}
+	for name, v := range got {
+		if want[name] == "" {
+			t.Errorf("标尺多出一档 %s = %s", name, v)
+		}
+	}
+}

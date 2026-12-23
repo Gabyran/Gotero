@@ -60,7 +60,7 @@ func (a *App) settingsCitedBatch() {
 			}
 		})
 		a.settingsRowSep()
-		ui.Row().Style(s.Align(s.Center), s.Padding(10, 14), s.MinHeight(40)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Padding(spacePair, spaceInset), s.MinHeight(40)).Children(func() {
 			ui.Text(tr("查过的会记住 30 天，过期了自己悄悄更新。断网不会弹错，列里显示「—」")).
 				Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
 		})
@@ -80,9 +80,9 @@ func (a *App) settingsCitedBatchRow(p citations.Progress) {
 		detail += trf(" · 正在查 %s", p.Current)
 	}
 
-	ui.Column().Style(s.Gap(8), s.Padding(12, 14, 14, 14)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+	ui.Column().Style(s.Gap(spaceGroup), s.Padding(spacePair, spaceInset, spaceInset, spaceInset)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spacePair)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text(title).Style(s.FontSize(14), s.FontWeight(500))
 				ui.Text(detail).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})

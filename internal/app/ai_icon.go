@@ -117,7 +117,7 @@ func (a *App) aiIconField(f *aiSvcForm, adding bool) {
 		return tr("默认按接口地址和模型认厂商；认不出就从网站抓一个，抓不到再上传")
 	}
 	aiFormField(tr("图标"), func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(
 				s.Width(30), s.Height(30), s.Radius(7),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface),

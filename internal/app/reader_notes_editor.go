@@ -102,7 +102,7 @@ func (r *nativeReader) noteEditor(key, html string) {
 		ned.focus = false
 		ed.AutoFocus()
 	}
-	ed.Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(8, 10))
+	ed.Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceGroup, spacePair))
 }
 
 func (r *nativeReader) saveReaderNote() {

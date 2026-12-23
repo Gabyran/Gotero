@@ -172,7 +172,7 @@ func (a *App) heatTimeCell(t *ui.Theme, id int64, on bool) {
 		if d, ok := a.heatDetailOf(heat.Item); ok {
 			hint = heatHint(d)
 		}
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Tooltip(hint).Label(tr("阅读时长") + " " + hint).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Tooltip(hint).Label(tr("阅读时长") + " " + hint).Children(func() {
 			ui.Box().Style(s.Width(42), s.Height(4), s.Radius(2), s.Background(track), s.NoShrink(true)).Children(func() {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Height(4), s.Radius(2),
 					s.Width(s.Percent(pct)), s.Background(fill))
@@ -218,8 +218,8 @@ func (a *App) heatInfoRow(t *ui.Theme, d *store.Detail) {
 	ui.Dynamic(func() {
 		h.rev.Get()
 		rd, ok := a.heatBookDetail(d)
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			ui.Box().Style(s.Columns(s.Tracks(s.Fixed(infoLabelColWidth()), s.Fr(1))), s.GapX(10), s.GapY(5)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
+			ui.Box().Style(s.Columns(s.Tracks(s.Fixed(infoLabelColWidth()), s.Fr(1))), s.GapX(spaceGroup), s.GapY(spaceTight)).Children(func() {
 				ui.Text(tr("阅读时长")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
 				if !ok || rd.Secs <= 0 {
 					ui.Text(tr("还没有记录")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
@@ -227,7 +227,7 @@ func (a *App) heatInfoRow(t *ui.Theme, d *store.Detail) {
 				}
 				isOpen := func() bool { return h.openIDSig.Get() == d.ID }
 				ui.Row().Style(
-					s.Gap(5), s.Align(s.Center),
+					s.Gap(spaceTight), s.Align(s.Center),
 					s.Dynamic(func() s.Attr {
 						if isOpen() {
 							return s.Background(s.Palette.SurfaceHover)
@@ -285,7 +285,7 @@ func (a *App) heatChart(d store.ReadTimeDetail) {
 			chartBox.Repaint()
 		}
 	})
-	ui.Column().Style(s.Gap(3), s.Padding(0, 0, 4, 0)).Children(func() {
+	ui.Column().Style(s.Gap(spaceTight), s.Padding(0, 0, spaceTight, 0)).Children(func() {
 		chartBox = ui.Box().Style(
 			s.Height(56), s.NoShrink(true), s.Radius(6),
 			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
@@ -308,7 +308,7 @@ func (a *App) heatChart(d store.ReadTimeDetail) {
 				p.Fill(ui.Rect{X: x, Y: base.Y + base.H - bh, W: w, H: bh}, heatFill(th, col, u.secs, maxVal, false), 1)
 			}
 		})
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Text(heatUnitPos(1, d.Kind)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 			ui.Spacer()
 			ui.Text(heatUnitPos(span, d.Kind)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
@@ -329,16 +329,16 @@ func (a *App) heatSidebarBar(t *ui.Theme, id int64, jump func(unit int)) bool {
 	}
 	maxVal := heatPeak(segs)
 	ui.Column().Style(
-		s.NoShrink(true), s.Padding(6, 10, 8, 10), s.Gap(5),
+		s.NoShrink(true), s.Padding(spaceGroup, spacePair, spaceGroup, spacePair), s.Gap(spaceTight),
 		s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(s.Palette.Border),
 	).Children(func() {
-		ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get("book-open")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Text(tr("阅读热度")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			ui.Spacer()
 			ui.Text(heatDuration(d.Secs)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
-		ui.Row().Style(s.Height(10), s.Gap(1)).Children(func() {
+		ui.Row().Style(s.Height(10), s.Gap(spaceLine)).Children(func() {
 			for _, seg := range segs {
 				seg := seg
 				name := heatUnitPos(seg.from, d.Kind)
@@ -373,7 +373,7 @@ func (a *App) heatSettings() {
 	a.heatAppearanceSettings()
 
 	if pending := importer.CountPendingEtherealNotes(a.st); pending > 0 {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			a.settingsHint(trf("检测到当前库里有 %d 条旧版 Ethereal Style 阅读记录。", pending))
 			ui.Button(tr("导入 Ethereal Style 阅读记录")).Style(s.FontSize(settingsTextSize)).OnClick(a.heatImportLegacy)
 		})
@@ -384,7 +384,7 @@ func (a *App) heatSettings() {
 
 	ui.Dynamic(func() {
 		h.rev.Get()
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			items, secs := a.st.ReadTimeTotal()
 			if items <= 0 {
 				a.settingsHint(tr("现在还没有阅读时长记录。"))
@@ -413,7 +413,7 @@ func (a *App) heatAppearanceSettings() {
 		}
 	})
 
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		a.settingsLabel(tr("热力图颜色："))
 		for _, preset := range heatPresets {
 			preset := preset
@@ -454,7 +454,7 @@ func (a *App) heatAppearanceSettings() {
 		ui.Text(h.colorErrSig).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 	})
 
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		a.settingsLabel(tr("热力图浓淡："))
 		labels := make([]string, len(heatStrengths))
 		for i, lvl := range heatStrengths {
@@ -476,7 +476,7 @@ func (a *App) heatAppearanceSettings() {
 			previewBand.Repaint()
 		}
 	})
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		a.settingsLabel(tr("效果预览："))
 		ui.Box().Style(
 			s.Width(280), s.Height(26), s.Radius(6),

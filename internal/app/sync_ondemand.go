@@ -164,7 +164,7 @@ func (a *App) webdavAttachmentCacheCard(enabledSig *ui.Signal[bool]) {
 			return msg != ""
 		}, func() {
 			a.settingsRowSep()
-			ui.Row().Style(s.Padding(8, 14)).Children(func() {
+			ui.Row().Style(s.Padding(spaceGroup, spaceInset)).Children(func() {
 				ui.Text(func() string {
 					rev.Get()
 					st.mu.Lock()

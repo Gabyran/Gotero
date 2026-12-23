@@ -381,7 +381,7 @@ func (r *nativeReader) openOutlineEdit(tab int) {
 }
 
 var (
-	outlineRowLook     = style.Of(style.Height(outlineManualRowH), style.Padding(0, 6), style.Gap(6), style.Align(style.Center), style.Radius(5))
+	outlineRowLook     = style.Of(style.Height(outlineManualRowH), style.Padding(0, spaceGroup), style.Gap(spaceGroup), style.Align(style.Center), style.Radius(5))
 	outlineRowSelLook  = style.Background(style.Palette.Selection)
 	outlineRowOverLook = style.Of(style.BorderWidth(1), style.BorderColor(style.Palette.Accent))
 	outlineFieldLook   = style.Of(style.Height(24), style.FontSize(12))
@@ -497,7 +497,7 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 }
 
 func outlineToolButton(icon, label string) ui.Element {
-	return ui.ButtonBase().Style(style.Height(26), style.Padding(0, 7), style.Radius(5), style.Gap(4), style.Align(style.Center), readerHoverBg).Label(label).Tooltip(label).Children(func() {
+	return ui.ButtonBase().Style(style.Height(26), style.Padding(0, spaceGroup), style.Radius(5), style.Gap(spaceTight), style.Align(style.Center), readerHoverBg).Label(label).Tooltip(label).Children(func() {
 		ui.Icon(icons.Get(icon)).Style(style.FontSize(14), style.TextColor(style.Palette.Text))
 		ui.Text(label).Style(style.FontSize(12))
 	})
@@ -507,7 +507,7 @@ func (r *nativeReader) outlineManualBody() {
 	s := &r.outlineEdit
 	sg := r.sig()
 	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), outlineFrameLook).Children(func() {
-		ui.Row().Style(style.Height(36), style.Padding(0, 6), style.Gap(2), style.Align(style.Center), style.Background(style.Palette.Surface), outlineHeadLook).Children(func() {
+		ui.Row().Style(style.Height(36), style.Padding(0, spaceGroup), style.Gap(spaceTight), style.Align(style.Center), style.Background(style.Palette.Surface), outlineHeadLook).Children(func() {
 			outlineToolButton("plus", tr("新增")).OnClick(r.do(r.addOutlineRow))
 			outlineToolButton("indent-increase", tr("降一级")).OnClick(r.do(r.indentOutlineRow))
 			outlineToolButton("indent-decrease", tr("升一级")).OnClick(r.do(r.outdentOutlineRow))
@@ -516,13 +516,13 @@ func (r *nativeReader) outlineManualBody() {
 			ui.Text(func() string {
 				sg.rev.Get()
 				return strings.Replace(trCtx("outline", "共 %d 条"), "%d", strconv.Itoa(len(s.drafts)), 1)
-			}).Style(outlineMutedLook, style.Padding(0, 6))
+			}).Style(outlineMutedLook, style.Padding(0, spaceGroup))
 		})
-		ui.Row().Style(style.Padding(6, 12, 6, 28)).Children(func() {
+		ui.Row().Style(style.Padding(spaceGroup, spacePair, spaceGroup, spaceSection)).Children(func() {
 			ui.Text(tr("标题")).Style(outlineMutedLook, style.Grow(1))
 			ui.Text(tr("PDF 页")).Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
 		})
-		ui.ScrollView().Style(style.Grow(1), style.Padding(4)).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.Padding(spaceTight)).Children(func() {
 			ui.Column().Children(func() {
 				ui.For(r.outlineRowItems, func(it outlineRowItem) int { return it.idx }, r.outlineManualRow)
 			})
@@ -548,7 +548,7 @@ func (r *nativeReader) outlineManualHint() (string, bool) {
 func (r *nativeReader) outlineManualFooter() {
 	s := &r.outlineEdit
 	sg := r.sig()
-	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+	ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 		ui.Text(func() string {
 			sg.rev.Get()
 			hint, _ := r.outlineManualHint()
@@ -606,7 +606,7 @@ func (r *nativeReader) outlineFoundRow(row outlineFoundItem) {
 	s := &r.outlineEdit
 	i, it := row.idx, row.item
 	on := outlineFollow(r, func() bool { return i < len(s.checked) && s.checked[i] })
-	ui.Row().Key(fmt.Sprintf("outline-found-%d", i)).Style(style.Height(outlineFontRowH), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(5)).Children(func() {
+	ui.Row().Key(fmt.Sprintf("outline-found-%d", i)).Style(style.Height(outlineFontRowH), style.Padding(0, spaceGroup), style.Gap(spaceGroup), style.Align(style.Center), style.Radius(5)).Children(func() {
 		ui.Checkbox(on, "").OnChange(func() {
 			if i < len(s.checked) {
 				s.checked[i] = on.Peek()
@@ -630,8 +630,8 @@ func (r *nativeReader) outlineFontBody() {
 	if !s.detected && !s.detecting {
 		r.startOutlineDetect()
 	}
-	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), style.Gap(12)).Children(func() {
-		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(8, 10), style.Radius(6), style.Background(style.Palette.Surface)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), style.Gap(spacePair)).Children(func() {
+		ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center), style.Padding(spaceGroup, spacePair), style.Radius(6), style.Background(style.Palette.Surface)).Children(func() {
 			ui.Text(func() string {
 				sg.rev.Get()
 				text, _ := r.outlineDetectHint()
@@ -647,12 +647,12 @@ func (r *nativeReader) outlineFontBody() {
 			}).OnClick(r.do(r.startOutlineDetect))
 		})
 		ui.Column().Style(style.Grow(1), outlineFrameLook).Children(func() {
-			ui.Row().Style(style.Padding(6, 12), style.Gap(8), style.Align(style.Center), outlineHeadLook).Children(func() {
+			ui.Row().Style(style.Padding(spaceGroup, spacePair), style.Gap(spaceGroup), style.Align(style.Center), outlineHeadLook).Children(func() {
 				ui.Box().Style(style.Width(16))
 				ui.Text(tr("标题")).Style(outlineMutedLook, style.Grow(1))
 				ui.Text(tr("PDF 页")).Style(outlineMutedLook, style.Width(60), style.TextAlign(style.End))
 			})
-			ui.ScrollView().Style(style.Grow(1), style.Padding(2, 4)).Children(func() {
+			ui.ScrollView().Style(style.Grow(1), style.Padding(spaceHair, spaceTight)).Children(func() {
 				ui.Column().Children(func() {
 					ui.For(r.outlineFoundItems, func(it outlineFoundItem) int { return it.idx }, r.outlineFoundRow)
 				})
@@ -686,7 +686,7 @@ func (r *nativeReader) outlinePickHint() (string, bool, int) {
 func (r *nativeReader) outlinePickFooter() {
 	s := &r.outlineEdit
 	sg := r.sig()
-	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+	ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 		ui.Text(func() string {
 			sg.rev.Get()
 			hint, _, _ := r.outlinePickHint()
@@ -737,8 +737,8 @@ func (r *nativeReader) outlineTOCItems() []outlineTOCItem {
 func (r *nativeReader) outlineTOCBody() {
 	s := &r.outlineEdit
 	sg := r.sig()
-	ui.Column().Style(style.Width(340), style.Basis(340), style.Gap(10)).Children(func() {
-		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+	ui.Column().Style(style.Width(340), style.Basis(340), style.Gap(spacePair)).Children(func() {
+		ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 			ui.Text(tr("目录在第"))
 			ui.TextInput(bind(r, &s.from)).Style(style.Width(44), outlineFieldLook).Label(tr("起始页"))
 			ui.Text(tr("到"))
@@ -747,7 +747,7 @@ func (r *nativeReader) outlineTOCBody() {
 			ui.Spacer()
 			ui.Button(tr("读取")).Style(style.Height(24)).OnClick(r.do(r.readOutlineTOC))
 		})
-		ui.Column().Style(style.Gap(4), style.Grow(1)).Children(func() {
+		ui.Column().Style(style.Gap(spaceTight), style.Grow(1)).Children(func() {
 			ui.Text(tr("读出来的文字，可以直接改，也可以自己粘贴")).Style(outlineMutedLook)
 			text := bind(r, &s.tocText)
 			ui.TextArea(text).OnChange(func() {
@@ -756,7 +756,7 @@ func (r *nativeReader) outlineTOCBody() {
 				r.changed()
 			}).Style(style.FontSize(12), style.Grow(1)).Label(tr("印刷目录文字"))
 		})
-		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 			ui.Text(tr("页码偏移"))
 			offset := bind(r, &s.offset)
 			ui.TextInput(offset).OnChange(func() {
@@ -776,16 +776,16 @@ func (r *nativeReader) outlineTOCBody() {
 		})
 	})
 	ui.Column().Style(style.Grow(1), style.Shrink(1), style.Basis(0), outlineFrameLook).Children(func() {
-		ui.Row().Style(style.Padding(6, 12), outlineHeadLook).Children(func() {
+		ui.Row().Style(style.Padding(spaceGroup, spacePair), outlineHeadLook).Children(func() {
 			ui.Text(tr("生成结果")).Style(outlineMutedLook, style.Grow(1))
 			ui.Text(tr("印刷页")).Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
 			ui.Text(tr("PDF 页")).Style(outlineMutedLook, style.Width(56), style.TextAlign(style.End))
 		})
-		ui.ScrollView().Style(style.Grow(1), style.Padding(4)).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.Padding(spaceTight)).Children(func() {
 			ui.Column().Children(func() {
 				ui.For(r.outlineTOCItems, func(it outlineTOCItem) int { return it.idx }, func(row outlineTOCItem) {
 					it := row.item
-					ui.Row().Key(fmt.Sprintf("outline-toc-%d", row.idx)).Style(style.Height(outlineManualRowH), style.Padding(0, 8)).Children(func() {
+					ui.Row().Key(fmt.Sprintf("outline-toc-%d", row.idx)).Style(style.Height(outlineManualRowH), style.Padding(0, spaceGroup)).Children(func() {
 						ui.Box().Style(style.Width(float32(it.Depth) * outlineIndentWidth))
 						ui.Text(it.Title).Style(style.FontSize(12), style.SingleLine(true), style.Grow(1), style.Shrink(1))
 						ui.Text(row.printed).Style(style.FontSize(12), style.Width(56), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.End))
@@ -805,14 +805,14 @@ func (r *nativeReader) outlinePreviewPane() {
 			ui.Icon(icons.Get(icon)).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
 		}).OnClick(r.do(func() { r.stepOutlinePreview(dir) }))
 	}
-	ui.Column().Style(style.Grow(1), style.Gap(8), style.Padding(10), style.Radius(6), style.Background(style.Palette.Surface)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.Gap(spaceGroup), style.Padding(spacePair), style.Radius(6), style.Background(style.Palette.Surface)).Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			ui.Text(func() string {
 				sg.rev.Get()
 				r.outlinePreviewSync()
 				return r.outlinePreviewLabel()
 			}).Style(outlineMutedLook)
-			ui.Row().Style(style.Gap(2)).Children(func() {
+			ui.Row().Style(style.Gap(spaceTight)).Children(func() {
 				step("chevron-left", tr("上一页"), -1)
 				step("chevron-right", tr("下一页"), 1)
 			})
@@ -1262,12 +1262,12 @@ func (r *nativeReader) outlineEditDialog() {
 	ui.Watch(r.sig().rev.Get, func(int, int) { r.outlineEditUpkeep() })
 	marginModal(bind(r, &s.open), func() {
 		tab := bind(r, &s.tab)
-		ui.Column().Style(style.Width(outlineEditWidth), style.MaxWidth(style.Percent(100)), style.Height(outlineEditHeight), style.MaxHeight(style.Percent(100)), style.Gap(12)).Children(func() {
-			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Width(outlineEditWidth), style.MaxWidth(style.Percent(100)), style.Height(outlineEditHeight), style.MaxHeight(style.Percent(100)), style.Gap(spacePair)).Children(func() {
+			ui.Row().Style(style.Gap(spacePair), style.Align(style.Center)).Children(func() {
 				ui.Text(tr("编辑目录")).Style(style.FontWeight(style.Bold))
 				ui.Segmented(tab, tr("手动"), tr("按字号生成"), tr("从印刷目录")).Label(tr("编辑方式"))
 			})
-			ui.Row().Style(style.Grow(1), style.Gap(12), style.Align(style.Stretch)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.Gap(spacePair), style.Align(style.Stretch)).Children(func() {
 				ui.DynamicOn(tab.Get, func(tab int) {
 					switch tab {
 					case 1:

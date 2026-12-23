@@ -22,18 +22,18 @@ type mergeState struct {
 }
 
 var (
-	mergeHeadLook  = s.Of(s.NoShrink(true), s.Padding(16, 16, 12, 16), s.Gap(8), s.BorderColor(marginStyle.Separator), s.BorderWidth(0, 0, 1, 0))
-	mergeCountLook = s.Of(s.Padding(2, 8), s.Radius(999), s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(marginStyle.Separator))
-	mergeRowLook   = s.Of(s.Width(s.Fill), s.Padding(8, 10), s.Radius(8), s.Gap(8), s.Align(s.Center), s.BorderWidth(1))
+	mergeHeadLook  = s.Of(s.NoShrink(true), s.Padding(spaceInset, spaceInset, spacePair, spaceInset), s.Gap(spaceGroup), s.BorderColor(marginStyle.Separator), s.BorderWidth(0, 0, 1, 0))
+	mergeCountLook = s.Of(s.Padding(spaceHair, spaceGroup), s.Radius(999), s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(marginStyle.Separator))
+	mergeRowLook   = s.Of(s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Radius(8), s.Gap(spaceGroup), s.Align(s.Center), s.BorderWidth(1))
 	mergeRowOn     = s.Of(s.Background(marginStyle.AccentSoft), s.BorderColor(s.Palette.Accent.Alpha(0.45)))
 	mergeRowOff    = s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	mergeRadioLook = s.Of(s.Width(14), s.Height(14), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Background(s.Palette.Surface), s.BorderWidth(1.5))
-	mergeFootLook  = s.Of(s.NoShrink(true), s.Padding(10, 16), s.Gap(8), s.Align(s.Center), s.Background(marginStyle.Margin), s.BorderColor(marginStyle.Separator), s.BorderWidth(1, 0, 0, 0))
+	mergeFootLook  = s.Of(s.NoShrink(true), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center), s.Background(marginStyle.Margin), s.BorderColor(marginStyle.Separator), s.BorderWidth(1, 0, 0, 0))
 	mergeEmptyLook = s.Of(s.Width(44), s.Height(44), s.Radius(22), s.Align(s.Center), s.Justify(s.Center), s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(marginStyle.Separator))
-	mergePickLook  = s.Of(s.Height(22), s.Padding(0, 6), s.Radius(5), s.Gap(3), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	mergePickLook  = s.Of(s.Height(22), s.Padding(0, spaceGroup), s.Radius(5), s.Gap(spaceTight), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	mergePickOn    = s.Of(s.Background(marginStyle.AccentSoft), s.BorderColor(s.Palette.Accent.Alpha(0.35)))
 	mergePickOff   = s.Of(s.Background(marginStyle.Fill), s.BorderColor(marginStyle.Separator))
-	mergeOptLook   = s.Of(s.Padding(4, 10), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover)))
+	mergeOptLook   = s.Of(s.Padding(spaceTight, spaceGroup), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover)))
 )
 
 func (a *App) mergePane() bool {
@@ -53,7 +53,7 @@ func (a *App) mergePane() bool {
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		ui.Column().Style(mergeHeadLook).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Baseline)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Baseline)).Children(func() {
 				ui.Text(tr("合并重复")).Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600), s.LineHeight(1.25), s.TextColor(s.Palette.Text))
 				ui.Spacer()
 				heading := trf("%d 个重复条目", len(group))
@@ -64,8 +64,8 @@ func (a *App) mergePane() bool {
 					ui.Text(heading).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				})
 			})
-			ui.Text(tr("主条目")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0))
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(tr("主条目")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(spaceHair, 0, 0, 0))
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 				for _, id := range group {
 					on := func() bool {
 						rev.Get()
@@ -92,14 +92,14 @@ func (a *App) mergePane() bool {
 								ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.Palette.Accent))
 							})
 						})
-						ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 							ui.Text(title).Style(s.FontSize(12.5), s.TextColor(s.Palette.Text), s.SingleLine(true), s.FontWeight(func() s.Weight {
 								if on() {
 									return 600
 								}
 								return 400
 							}))
-							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+							ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 								ui.Text(mergeDate(m.added[id])).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 								ui.Show(on, func() {
 									ui.Text(tr("保留")).Style(s.FontSize(10.5), s.FontWeight(600), s.TextColor(s.Palette.Accent), s.SingleLine(true))
@@ -119,8 +119,8 @@ func (a *App) mergePane() bool {
 			})
 		})
 
-		ui.ScrollView().Style(s.Grow(1), s.Padding(12, 16, 16, 16)).Children(func() {
-			ui.Text(tr("字段")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 8, 0))
+		ui.ScrollView().Style(s.Grow(1), s.Padding(spacePair, spaceInset, spaceInset, spaceInset)).Children(func() {
+			ui.Text(tr("字段")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, spaceGroup, 0))
 			ui.DynamicOn(rev.Get, func(int) { a.mergeFields(func() { bumpRev(rev) }) })
 		})
 
@@ -133,7 +133,7 @@ func (a *App) mergePane() bool {
 }
 
 func (a *App) mergeEmptyState() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Background), s.Padding(24), s.Gap(10)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Background), s.Padding(spaceSection), s.Gap(spaceGroup)).Children(func() {
 		ui.Row().Style(mergeEmptyLook).Children(func() {
 			ui.Icon(icons.Get("check")).Style(s.FontSize(20), s.TextColor(marginStyle.OK))
 		})
@@ -228,7 +228,7 @@ func (a *App) mergeFields(changed func()) {
 				shown = "—"
 			}
 			opts := values[name]
-			ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Start)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
 				ui.Text(label).Style(s.Width(68), s.NoShrink(true), s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				ui.Text(shown).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(12.5), s.LineHeight(1.38), s.TextColor(s.Palette.Text), s.MaxLines(3)).Selectable()
 				if len(opts) < 2 {

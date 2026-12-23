@@ -79,11 +79,11 @@ func (a *App) tagselSplitDialog() {
 		}
 	})
 	marginModal(ops.splitting, func() {
-		ui.Column().Style(s.Width(360), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(360), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("拆分标签")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string { ops.rev.Get(); return op.splitName }).
 				Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("分割在")).Style(s.NoShrink(true))
 				ui.TextInput(ops.splitDelim).
 					OnChange(func() {
@@ -98,7 +98,7 @@ func (a *App) tagselSplitDialog() {
 					return tr("字符")
 				}).Style(s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			})
-			ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 				ui.Dynamic(func() {
 					ops.rev.Get()
 					for i := range op.splitItems {
@@ -113,7 +113,7 @@ func (a *App) tagselSplitDialog() {
 					}
 				})
 			})
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("未勾选的标签不会被保存.")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
 				ui.Button(tr("取消全选")).OnClick(func() {
 					for i := range op.splitItems {
@@ -132,7 +132,7 @@ func (a *App) tagselSplitDialog() {
 					}
 				})
 			})
-			ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() {
 					op.splitting = false
 					ops.splitting.Set(false)

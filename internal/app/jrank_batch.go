@@ -182,7 +182,7 @@ func (a *App) settingsBatch() {
 			detail += trf(" · 正在查 %s", p.Current)
 		}
 		ui.Text(detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		ui.Row().Style(s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 			if p.Running {
 				ui.Button(tr("停下来")).OnClick(func() {
 					a.jrank.CancelBatch()

@@ -47,7 +47,7 @@ func (a *App) vocabReviewCard() {
 	muted := s.TextColor(s.Palette.TextMuted)
 	e, ok := a.vocabReviewCurrent()
 	if !ok {
-		ui.Column().Style(s.Gap(8), s.Padding(12)).Children(func() {
+		ui.Column().Style(s.Gap(spaceGroup), s.Padding(spacePair)).Children(func() {
 			title := tr("今天没有要复习的生词。")
 			if n := g.done.Peek(); n > 0 {
 				title = trf("这一轮复习完了，共看了 %d 条。", n)
@@ -58,12 +58,12 @@ func (a *App) vocabReviewCard() {
 		})
 		return
 	}
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(trf("还剩 %d 条", len(a.vocab.review)-g.reviewI.Peek())).Style(s.FontSize(11), muted)
 		ui.Spacer()
 	})
 	ui.Row().Style(s.Justify(s.Center)).Children(func() {
-		ui.Column().Style(s.Width(640), s.Gap(10), s.Padding(18), s.Radius(10), s.Background(s.Palette.Surface),
+		ui.Column().Style(s.Width(640), s.Gap(spacePair), s.Padding(spaceInset), s.Radius(10), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 			ui.Text(tr("这个词或短语")).Style(s.FontSize(10.5), muted)
 			ui.Text(e.Term).Style(s.FontSize(22), s.FontWeight(s.Bold))
@@ -91,7 +91,7 @@ func (a *App) vocabReviewBack(e vocab.Entry) {
 	if e.Lemma != "" {
 		ui.Text(trf("原形：%s", e.Lemma)).Style(s.FontSize(11), muted)
 	}
-	ui.Row().Style(s.Gap(8)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 		ui.Button(tr("不认识")).OnClick(func() { a.vocabReviewAnswer(false) })
 		ui.PrimaryButton(tr("认识")).OnClick(func() { a.vocabReviewAnswer(true) })
 	})

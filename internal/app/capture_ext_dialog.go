@@ -138,11 +138,11 @@ func captureCountdown(expires time.Time) *ui.Signal[int] {
 
 func (a *App) capturePairDialogView() {
 	rev := a.captureRev()
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(22, 24), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceSection, spaceSection), s.Gap(spacePair)).Children(func() {
 		ui.Text(tr("浏览器扩展配对确认")).Style(s.FontSize(16), s.FontWeight(s.Bold))
 		ui.DynamicOn(rev.Get, func(int) {
 			ch, errMsg := a.currentCapturePairChallenge()
-			ui.Column().Style(s.Grow(1), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(spacePair)).Children(func() {
 				a.capturePairBody(ch, errMsg)
 			})
 		})
@@ -166,7 +166,7 @@ func (a *App) capturePairBody(ch *connector.PairingChallenge, errMsg string) {
 	ui.Text(trf("「%s」请求连接到 Gotero 文库。", clientDesc)).Style(s.FontSize(13))
 	ui.Text(tr("请核对浏览器扩展弹窗中显示的 4 位确认码是否一致：")).Style(s.FontSize(12), muted)
 
-	ui.Box().Style(s.Padding(14, 20), s.Radius(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	ui.Box().Style(s.Padding(spaceInset, spaceEdge), s.Radius(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Text(ch.Code).Style(s.FontSize(34), s.FontWeight(s.Bold), s.Font("monospace"))
 	})
@@ -190,7 +190,7 @@ func (a *App) capturePairBody(ch *connector.PairingChallenge, errMsg string) {
 	}
 
 	ui.Spacer()
-	ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 		ui.Button(tr("拒绝")).OnClick(func() { a.rejectCapturePairing(ch.PairID) })
 		ui.PrimaryButton(tr("允许连接")).Disabled(expired).OnClick(func() { a.approveCapturePairing(ch.PairID) })
 	})

@@ -171,7 +171,7 @@ func (a *App) pdf2zhDialog() {
 	d.init()
 	marginModal(d.openSig, func() {
 		t := themeSnap(c)
-		ui.Column().Style(s.Width(480-2*t.Space(5)), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(480-2*t.Space(5)), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("PDF 全文翻译")).Style(s.FontWeight(s.Bold))
 			ui.Text(tr("保留原版双栏排版、图表与数学公式，生成新的双语或纯译文 PDF，不会改动原文件。")).
 				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -181,7 +181,7 @@ func (a *App) pdf2zhDialog() {
 			ui.Dynamic(func() {
 				d.rev.Get()
 				if len(d.files) > 1 {
-					ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 						ui.RadioGroup(func() {
 							for i, f := range d.files {
 								idx := i
@@ -197,7 +197,7 @@ func (a *App) pdf2zhDialog() {
 				}
 			})
 
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("输出")).Style(s.FontSize(12), s.Width(64))
 				modeOpts := []string{tr("双语对照"), tr("纯译文"), tr("双语 + 纯译文")}
 				marginSelect(d.modeSig, modeOpts).Style(s.FontSize(12), s.Width(140)).Label(tr("输出")).OnChange(func() {
@@ -211,14 +211,14 @@ func (a *App) pdf2zhDialog() {
 				})
 			})
 
-			ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 				ui.RadioGroup(func() {
 					ui.DynamicOn(d.rev.Get, func(int) {
 						ui.Radio(d.allSig, true, trf("全部页面（%d 页）", d.pages)).Style(s.FontSize(12)).OnChange(func() {
 							d.all = d.allSig.Peek()
 						})
 					})
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Radio(d.allSig, false, tr("页面范围")).Style(s.FontSize(12)).OnChange(func() {
 							d.all = d.allSig.Peek()
 						})
@@ -244,7 +244,7 @@ func (a *App) pdf2zhDialog() {
 				}).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 			})
 
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() {
 					d.open = false
 					d.openSig.Set(false)
@@ -483,7 +483,7 @@ func (a *App) pdf2zhStripForKey(key string) {
 			return
 		}
 		ui.Row().Style(
-			s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center),
+			s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Center),
 			s.Background(s.Palette.Surface),
 			s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(s.Palette.Border),
 		).Children(func() {

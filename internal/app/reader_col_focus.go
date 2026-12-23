@@ -62,7 +62,7 @@ func (r *nativeReader) colFocusChip() {
 	}, func() {
 		ui.ButtonBase().Key("reader-col-focus-chip").
 			Style(
-				s.Height(24), s.Padding(0, 8), s.Gap(5), s.Radius(6),
+				s.Height(24), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Radius(6),
 				s.Background(s.Palette.Accent.Alpha(0.13)),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.32)),
 				s.Align(s.Center), s.Justify(s.Center),

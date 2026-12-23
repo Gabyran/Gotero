@@ -160,12 +160,12 @@ func (a *App) cmdView() {
 			cmd.Run()
 		}
 		flyoutBox(c).Children(func() {
-			ui.Row().Style(style.Padding(12, 14)).Children(func() {
+			ui.Row().Style(style.Padding(spacePair, spaceInset)).Children(func() {
 				ui.SearchField(query).Placeholder(tr("输入命令")).AutoFocus().Style(style.Grow(1), style.FontSize(15)).Label(tr("命令面板"))
 			})
 			ui.Divider()
 			list := ui.List(cmds, func(cm command) string { return cm.ID }, func(cm command, _ ui.ListRow) {
-				row := ui.Row().Style(style.Padding(8, 12), style.Gap(10), style.Align(style.Center))
+				row := ui.Row().Style(style.Padding(spaceGroup, spacePair), style.Gap(spaceGroup), style.Align(style.Center))
 				row.Children(func() {
 					ui.Text(cm.Title).Style(style.FontSize(13), style.TextColor(style.Palette.Text), style.Grow(1))
 					if cm.Hint != "" {
@@ -180,7 +180,7 @@ func (a *App) cmdView() {
 						}
 					}
 				})
-			}).Select(sv.cmdKey).SelectionColor(style.Palette.Selection).RowStyle(flyoutRowLook).Style(style.Grow(1), style.Padding(6))
+			}).Select(sv.cmdKey).SelectionColor(style.Palette.Selection).RowStyle(flyoutRowLook).Style(style.Grow(1), style.Padding(spaceGroup))
 			ui.WatchFunc(cmds.Get, func(_, _ []command) { pick(0) }, nil)
 			kept := false
 			ui.Watch(sv.cmdKey.Get, func(id, _ string) {

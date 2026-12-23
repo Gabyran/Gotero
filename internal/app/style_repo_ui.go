@@ -420,10 +420,10 @@ func (a *App) styleRepoView() {
 			return a.isRepoStyleInstalled(slug, title, parsed, byID, byFile, byTitle)
 		})
 
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(18, 20), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(spaceInset, spaceEdge), s.Gap(spacePair)).Children(func() {
 			a.styleRepoHeader(st, rowsMemo)
 			a.styleRepoSearchRow(st, rowsMemo)
-			ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(14), s.Align(s.Stretch)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(spaceInset), s.Align(s.Stretch)).Children(func() {
 				a.styleRepoListPane(st, rowsMemo)
 				a.styleRepoPreviewPane(st, selectedInstalled)
 			})
@@ -433,8 +433,8 @@ func (a *App) styleRepoView() {
 }
 
 func (a *App) styleRepoHeader(st *styleRepoState, rowsMemo *ui.Memo[[]styleRepoRow]) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 			ui.Text(styleRepoText("在线获取更多样式", "Get Additional Styles")).
 				Style(s.Font(settingsTitleFont), s.FontSize(19), s.FontWeight(600), s.LineHeight(1.25))
 			ui.Text(styleRepoText("从 Citation Style Language 公共样式库搜索、实时预览并一键安装。", "Search, preview, and install styles from the Citation Style Language repository.")).
@@ -447,7 +447,7 @@ func (a *App) styleRepoHeader(st *styleRepoState, rowsMemo *ui.Memo[[]styleRepoR
 }
 
 func (a *App) styleRepoSearchRow(st *styleRepoState, rowsMemo *ui.Memo[[]styleRepoRow]) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 		ui.SearchField(st.query).
 			Placeholder(styleRepoText("搜索样式名称或标识（如 apa、ieee、gb-t-7714）", "Search styles by title or slug (e.g. apa, ieee)")).
 			Label(styleRepoText("搜索样式", "Search styles")).
@@ -487,7 +487,7 @@ func (a *App) styleRepoListPane(st *styleRepoState, rowsMemo *ui.Memo[[]styleRep
 			case "loading":
 				styleRepoCenteredMessage(styleRepoText("正在加载样式索引…", "Loading style index…"), s.Palette.TextMuted)
 			case "error":
-				ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(16), s.Gap(8)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(spaceInset), s.Gap(spaceGroup)).Children(func() {
 					ui.Text(st.loadErr.Peek()).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 					ui.Button(styleRepoText("重试", "Retry")).OnClick(func() { a.loadStyleRepoIndex(true) })
 				})
@@ -496,8 +496,8 @@ func (a *App) styleRepoListPane(st *styleRepoState, rowsMemo *ui.Memo[[]styleRep
 			default:
 				list := ui.List(rowsMemo, func(r styleRepoRow) string { return r.slug }, func(r styleRepoRow, _ ui.ListRow) {
 					ui.Column().Style(s.Width(s.Fill)).Children(func() {
-						ui.Row().Style(s.Padding(8, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
-							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Row().Style(s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 								ui.Text(r.title).Style(s.FontSize(13), s.TextColor(s.Palette.Text), s.SingleLine(true))
 								if r.slug != r.title {
 									ui.Text(r.slug).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -519,7 +519,7 @@ func (a *App) styleRepoListPane(st *styleRepoState, rowsMemo *ui.Memo[[]styleRep
 
 func (a *App) styleRepoPreviewPane(st *styleRepoState, selectedInstalled *ui.Memo[bool]) {
 	cardLook := s.Of(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Padding(16), s.Gap(12))
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Padding(spaceInset), s.Gap(spacePair))
 	ui.Column().Style(cardLook).Children(func() {
 		ui.DynamicOn(func() string {
 			if st.selSlug.Get() == "" {
@@ -531,8 +531,8 @@ func (a *App) styleRepoPreviewPane(st *styleRepoState, selectedInstalled *ui.Mem
 				styleRepoCenteredMessage(styleRepoText("选择左侧样式查看引文与参考文献表预览", "Select a style to preview citation and bibliography"), s.Palette.TextMuted)
 				return
 			}
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 					ui.Text(func() string {
 						if t := st.previewTitle.Get(); t != "" {
 							return t
@@ -571,7 +571,7 @@ func (a *App) styleRepoPreviewPane(st *styleRepoState, selectedInstalled *ui.Mem
 				case "err":
 					styleRepoCenteredMessage(st.previewErr.Peek(), s.Palette.Danger)
 				default:
-					ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(12)).Children(func() {
+					ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(spacePair)).Children(func() {
 						styleRepoPreviewBlock(styleRepoText("文内引文", "Citation"), func() string { return st.previewCit.Get() })
 						styleRepoPreviewBlock(styleRepoText("参考文献表", "Bibliography"), func() string { return st.previewBib.Get() })
 					})
@@ -582,9 +582,9 @@ func (a *App) styleRepoPreviewPane(st *styleRepoState, selectedInstalled *ui.Mem
 }
 
 func styleRepoPreviewBlock(heading string, textFn func() string) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 		ui.Text(heading).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
-		ui.Box().Style(s.Width(s.Fill), s.Padding(12), s.Radius(8), s.Background(s.Palette.Background),
+		ui.Box().Style(s.Width(s.Fill), s.Padding(spacePair), s.Radius(8), s.Background(s.Palette.Background),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 			ui.Text(textFn).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.5), s.Width(s.Fill))
 		})
@@ -592,7 +592,7 @@ func styleRepoPreviewBlock(heading string, textFn func() string) {
 }
 
 func (a *App) styleRepoFooter(st *styleRepoState) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 		ui.Text(func() string { return st.statusMsg.Get() }).
 			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		ui.Button(styleRepoText("关闭", "Close")).OnClick(a.closeStyleRepo)
@@ -600,7 +600,7 @@ func (a *App) styleRepoFooter(st *styleRepoState) {
 }
 
 func styleRepoCenteredMessage(msg string, color s.Color) {
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Padding(16)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Padding(spaceInset)).Children(func() {
 		ui.Text(msg).Style(s.FontSize(12.5), s.TextColor(color))
 	})
 }
