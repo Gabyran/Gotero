@@ -35,6 +35,7 @@ func demoNative(t *testing.T, pages int) (*nativeReader, *reader.MemoryAnnotatio
 		Store:       st,
 		LibraryID:   1,
 		LibraryType: "user",
+		SkipFreeOS:  true,
 	})
 	t.Cleanup(r.close)
 	return r, st
@@ -369,6 +370,7 @@ func demoNativeCounting(t *testing.T, pages int) (*nativeReader, *countingAnnots
 		Store:       st,
 		LibraryID:   1,
 		LibraryType: "user",
+		SkipFreeOS:  true,
 	})
 	t.Cleanup(r.close)
 	return r, st

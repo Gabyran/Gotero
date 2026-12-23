@@ -19,11 +19,14 @@
   "windows": {
     "installDirName": "Gotero"
   },
+  "linux": {
+    "formats": ["deb", "pkgbuild"]
+  },
   "updates": {
     "publicKey": "0TpgQMe5M/KyyDSA0xUCaudaeBQHczpomujNJlIKQQ0=",
     "url": "https://dl.gotero.org",
     "tagPrefix": "v",
     "changelog": "CHANGELOG.md",
-    "deltas": 1
+    "deltas": 0
   }
 }

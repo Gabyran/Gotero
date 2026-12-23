@@ -25,6 +25,9 @@ func p7WriteShot(t *testing.T, tt *ui.Tester, name string) {
 	if img == nil {
 		t.Fatalf("no frame for %s", name)
 	}
+	if !shouldWriteTestShots() {
+		return
+	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		t.Fatal(err)

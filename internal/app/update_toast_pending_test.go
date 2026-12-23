@@ -18,6 +18,9 @@ func saveWP5Shot(t *testing.T, tt *ui.Tester, name string) {
 	if img == nil {
 		t.Fatalf("%s: nil image", name)
 	}
+	if !shouldWriteTestShots() {
+		return
+	}
 	dir := filepath.Join("..", "..", "screenshots")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir screenshots: %v", err)

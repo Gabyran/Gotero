@@ -13,6 +13,12 @@ import (
 
 func saveP7WP1Shot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
+	if !shouldWriteTestShots() {
+		if tt.Image() == nil {
+			t.Fatalf("no frame for %s", name)
+		}
+		return
+	}
 	dir := filepath.Join("..", "..", "screenshots")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

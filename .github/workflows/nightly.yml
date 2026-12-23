@@ -2,7 +2,6 @@ name: Nightly
 
 on:
   schedule:
-    # 每日北京时间凌晨 05:37 (UTC 21:37，避开整点与北美高峰期 macOS runner 排队)
     - cron: "37 21 * * *"
   workflow_dispatch:
 
@@ -27,32 +26,66 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Exclude workspace & Go cache from Windows Defender
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, "$env:USERPROFILE\go", "$env:LOCALAPPDATA\go-build" -ErrorAction SilentlyContinue
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gomod }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gobuild }}
+          key: gocache-${{ runner.os }}-${{ runner.arch }}-nightly-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ runner.arch }}-nightly-${{ hashFiles('go.sum') }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-nightly-
+            gocache-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Install CJK fonts (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
 
-      - name: Go vet (exclude third_party)
-        run: go list ./... | grep -v third_party | xargs go vet
-
-      - name: Go full test suite (exclude third_party)
+      - name: Go vet & Extension test suite (parallel)
         run: |
-          go list ./... | grep -v third_party > packages.txt
-          go test -count=1 -timeout 20m $(cat packages.txt)
+          set -euo pipefail
+          LOG_DIR="$(mktemp -d)"
+          bash -c 'go list ./... | grep -v third_party | xargs go vet' >"$LOG_DIR/vet.log" 2>&1 &
+          P1=$!
+          (cd extension && npm test) >"$LOG_DIR/ext.log" 2>&1 &
+          P2=$!
+          FAIL=0
+          if ! wait "$P1"; then cat "$LOG_DIR/vet.log"; FAIL=1; fi
+          if ! wait "$P2"; then cat "$LOG_DIR/ext.log"; FAIL=1; fi
+          exit "$FAIL"
 
-      - name: Extension test suite
-        working-directory: extension
-        run: npm test
+      - name: Go full test suite (sharded internal/app + parallel packages)
+        run: bash scripts/fast-test.sh --all
 
   ui-preview-video:
     name: Nightly UI Preview Video
@@ -63,12 +96,36 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gomod }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gobuild }}
+          key: gocache-${{ runner.os }}-${{ runner.arch }}-uipreview-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ runner.arch }}-uipreview-${{ hashFiles('go.sum') }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-uipreview-
+            gocache-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install ffmpeg and CJK fonts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-noto-cjk
 
       - name: Record headless UI frames
         run: GOTERO_PREVIEW_DIR="$PWD/nightly-preview" go test -count=1 -v ./internal/app -run '^TestUIPreviewRecording$'
@@ -76,7 +133,7 @@ jobs:
       - name: Encode nightly preview video and contact sheet
         run: |
           ffmpeg -y -framerate 30 -i nightly-preview/frame-%04d.png \
-            -c:v libx264 -pix_fmt yuv420p -movflags +faststart -crf 20 \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -movflags +faststart -crf 20 \
             nightly-preview/nightly-preview.mp4
           ffmpeg -y -pattern_type glob -i 'nightly-preview/stills/*.png' \
             -vf "scale=640:400,tile=2x5:margin=8:padding=8:color=0x1e293b" \
@@ -89,6 +146,7 @@ jobs:
         with:
           name: gotero-nightly-preview
           retention-days: 14
+          compression-level: 0
           path: |
             nightly-preview/nightly-preview.mp4
             nightly-preview/contact-sheet.png
@@ -106,7 +164,7 @@ jobs:
           - os: macos-latest
             platform: darwin/universal
             artifact: gotero-nightly-darwin-universal
-          - os: windows-latest
+          - os: ubuntu-latest
             platform: windows/amd64
             artifact: gotero-nightly-windows-amd64
           - os: ubuntu-latest
@@ -121,11 +179,41 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gomod }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gobuild }}
+          key: gocache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.platform }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.platform }}-${{ hashFiles('go.sum') }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.platform }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install NSIS (makensis) for Windows cross-packaging on Linux
+        if: matrix.platform == 'windows/amd64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends nsis
 
       - name: Build and stage browser extensions for embedding
         run: |
@@ -171,7 +259,7 @@ jobs:
             mv "$tmp_json" mygo.json
           fi
 
-      - name: Build macOS universal DMG
+      - name: Build macOS universal DMG (parallel arm64+amd64 pre-warm)
         if: matrix.platform == 'darwin/universal'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -180,12 +268,16 @@ jobs:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
         run: |
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -tags mygo_nodownload,mygo_noinspector -o /dev/null . &
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -tags mygo_nodownload,mygo_noinspector -o /dev/null . &
+          go build -o "$RUNNER_TEMP/mygo" github.com/egoist/mygo/cmd/mygo &
+          wait
           if [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-            go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY"
+            "$RUNNER_TEMP/mygo" build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY"
           elif [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_SIGNING_IDENTITY" ]; then
-            go tool mygo build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY" -skip-notarize
+            "$RUNNER_TEMP/mygo" build -platform darwin/universal -sign "$MACOS_SIGNING_IDENTITY" -skip-notarize
           else
-            go tool mygo build -platform darwin/universal -skip-notarize
+            "$RUNNER_TEMP/mygo" build -platform darwin/universal -skip-notarize
           fi
 
       - name: Build Windows NSIS installer
@@ -216,6 +308,7 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           retention-days: 14
+          compression-level: 0
           path: |
             build/**
             !build/darwin-universal/Gotero.app/**

@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf8"
 )
@@ -282,10 +285,14 @@ func scanJSNumber(src string, i int) int {
 	return i
 }
 
-func TestNoCodeComments(t *testing.T) {
-	fset := token.NewFileSet()
-	var violations []string
+var (
+	goLineCommentBytes  = []byte("//")
+	goBlockCommentBytes = []byte("/*")
+)
 
+func TestNoCodeComments(t *testing.T) {
+	t.Parallel()
+	var goPaths []string
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -299,24 +306,77 @@ func TestNoCodeComments(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
-		if err != nil {
-			return err
-		}
-		for _, cg := range f.Comments {
-			for _, c := range cg.List {
-				if isAllowedGoDirectiveComment(c.Text) {
-					continue
-				}
-				pos := fset.Position(c.Pos())
-				snippet := strings.SplitN(c.Text, "\n", 2)[0]
-				violations = append(violations, fmt.Sprintf("%s:%d:%d: %s", filepath.ToSlash(path), pos.Line, pos.Column, snippet))
-			}
-		}
+		goPaths = append(goPaths, path)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	ch := make(chan string, len(goPaths))
+	for _, p := range goPaths {
+		ch <- p
+	}
+	close(ch)
+	var (
+		mu         sync.Mutex
+		violations []string
+		scanErr    error
+		wg         sync.WaitGroup
+	)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fset := token.NewFileSet()
+			for path := range ch {
+				raw, rerr := os.ReadFile(path)
+				if rerr != nil {
+					mu.Lock()
+					if scanErr == nil {
+						scanErr = rerr
+					}
+					mu.Unlock()
+					return
+				}
+				if !bytes.Contains(raw, goLineCommentBytes) && !bytes.Contains(raw, goBlockCommentBytes) {
+					continue
+				}
+				f, perr := parser.ParseFile(fset, path, raw, parser.ParseComments)
+				if perr != nil {
+					mu.Lock()
+					if scanErr == nil {
+						scanErr = perr
+					}
+					mu.Unlock()
+					return
+				}
+				var local []string
+				for _, cg := range f.Comments {
+					for _, c := range cg.List {
+						if isAllowedGoDirectiveComment(c.Text) {
+							continue
+						}
+						pos := fset.Position(c.Pos())
+						snippet := strings.SplitN(c.Text, "\n", 2)[0]
+						local = append(local, fmt.Sprintf("%s:%d:%d: %s", filepath.ToSlash(path), pos.Line, pos.Column, snippet))
+					}
+				}
+				if len(local) > 0 {
+					mu.Lock()
+					violations = append(violations, local...)
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if scanErr != nil {
+		t.Fatal(scanErr)
 	}
 
 	jsRoots := []string{
@@ -344,6 +404,9 @@ func TestNoCodeComments(t *testing.T) {
 			if err != nil {
 				return err
 			}
+			if !bytes.Contains(raw, goLineCommentBytes) && !bytes.Contains(raw, goBlockCommentBytes) {
+				return nil
+			}
 			src := string(raw)
 			for _, off := range scanJSComments(src) {
 				line, col := offsetToLineCol(src, off)
@@ -361,6 +424,7 @@ func TestNoCodeComments(t *testing.T) {
 		}
 	}
 
+	slices.Sort(violations)
 	if len(violations) > 0 {
 		limit := len(violations)
 		if limit > 30 {

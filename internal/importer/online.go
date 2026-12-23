@@ -55,6 +55,7 @@ type OnlineOptions struct {
 	PreserveLocalState *bool
 	BeforeSwap         func() error
 	Progress           func(Progress)
+	Sleep              func(context.Context, time.Duration) error
 }
 
 type onlineFileRef struct {
@@ -115,6 +116,9 @@ func PullOnline(ctx context.Context, opts OnlineOptions) (*Result, error) {
 	}
 	client := sync.NewClient(key)
 	client.BaseURL = base
+	if opts.Sleep != nil {
+		client.Sleep = opts.Sleep
+	}
 
 	info, err := client.GetKeyInfo(ctx, false)
 	if err != nil {

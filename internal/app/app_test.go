@@ -178,40 +178,15 @@ func findItem(t *testing.T, st *store.Store, title string) connector.Item {
 func testApp(t *testing.T) *App {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(filepath.Join(dir, "gotero.db"))
+	dbPath := filepath.Join(dir, "gotero.db")
+	if err := os.WriteFile(dbPath, testAppStoreTemplate(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	if err := st.Exec(`INSERT INTO libraries(id, type, version) VALUES(1, 'user', 10)`); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	put := func(typ sync.ObjectType, key string, data map[string]any) {
-		t.Helper()
-		if err := st.PutObject(ctx, testLib, typ, &sync.Object{Key: key, Version: 3, Synced: true, Data: data}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	put(sync.TypeCollection, "POESIA01", map[string]any{"name": "诗歌", "parentCollection": false})
-	put(sync.TypeCollection, "NOVELA01", map[string]any{"name": "小说", "parentCollection": false})
-	books := []struct{ key, title, last string }{
-		{"ITEMAAAA", "雾中的拱门", "张三"},
-		{"ITEMBBBB", "海边的灯塔", "李四"},
-		{"ITEMCCCC", "旧城的雨", "王五"},
-	}
-	for _, b := range books {
-		data := map[string]any{"itemType": "book", "title": b.title, "date": "1966",
-			"creators":    []any{map[string]any{"creatorType": "author", "lastName": b.last, "firstName": "X"}},
-			"collections": []any{}, "dateAdded": "2024-01-01 00:00:00", "dateModified": "2024-01-01 00:00:00"}
-		if b.key == "ITEMCCCC" {
-			data["collections"] = []any{"POESIA01"}
-		}
-		put(sync.TypeItem, b.key, data)
-	}
-	put(sync.TypeItem, "NOTEAAAA", map[string]any{"itemType": "note", "parentItem": "ITEMAAAA", "note": "<p>读完于 2020</p>"})
-	put(sync.TypeItem, "ATTAAAAA", map[string]any{"itemType": "attachment", "parentItem": "ITEMAAAA", "linkMode": "imported_file",
-		"title": "雾中的拱门.pdf", "contentType": "application/pdf", "filename": "paper.pdf"})
 	attDir := filepath.Join(dir, "storage", "ATTAAAAA")
 	if err := os.MkdirAll(attDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -226,6 +201,7 @@ func testApp(t *testing.T) *App {
 	}
 	t.Cleanup(host.Close)
 	a := &App{dir: dir, st: st, sort: "title", sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	t.Cleanup(a.closeAllTabs)
 	t.Cleanup(func() {
 		a.mu.Lock()
 		cur := a.st

@@ -69,29 +69,141 @@ func (s *Store) notifyChanges() {
 	s.changeMu.Unlock()
 }
 
+const currentSchemaVersion = 1
+
+var (
+	schemaInitOnce sync.Once
+	schemaPragmas  []string
+	schemaDDL      []sqlite.Statement
+	freshInitBase  []sqlite.Statement
+)
+
+func preparedSchema() ([]string, []sqlite.Statement, []sqlite.Statement) {
+	schemaInitOnce.Do(func() {
+		for _, raw := range strings.Split(schemaSQL, ";") {
+			stmt := strings.TrimSpace(raw)
+			if stmt == "" {
+				continue
+			}
+			if strings.HasPrefix(strings.ToUpper(stmt), "PRAGMA ") {
+				schemaPragmas = append(schemaPragmas, stmt)
+			} else {
+				schemaDDL = append(schemaDDL, sqlite.Statement{SQL: stmt})
+			}
+		}
+		freshInitBase = make([]sqlite.Statement, 0, len(schemaDDL)+len(cachedWebDAVTableStmts)+len(cachedWebDAVTriggerStmts)+3)
+		freshInitBase = append(freshInitBase, schemaDDL...)
+		for _, q := range cachedWebDAVTableStmts {
+			freshInitBase = append(freshInitBase, sqlite.Statement{SQL: q})
+		}
+		for _, q := range cachedWebDAVTriggerStmts {
+			freshInitBase = append(freshInitBase, sqlite.Statement{SQL: q})
+		}
+		freshInitBase = append(freshInitBase,
+			sqlite.Statement{SQL: `INSERT OR REPLACE INTO meta(k, v) VALUES(?, '1')`, Args: []any{completeFoldMeta}},
+			sqlite.Statement{SQL: `INSERT OR REPLACE INTO webdav_sync_meta(k, v) VALUES(?, '0')`, Args: []any{metaOplogSuppress}},
+			sqlite.Statement{SQL: fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion)},
+		)
+	})
+	return schemaPragmas, schemaDDL, freshInitBase
+}
+
 func Open(path string) (*Store, error) {
 	db, err := sqlite.Open(context.Background(), path, sqlite.OpenOptions{BusyTimeout: 5_000_000_000})
 	if err != nil {
 		return nil, err
 	}
 	s := &Store{db: db, ctx: context.Background(), dir: filepath.Dir(path), path: path}
-	for _, stmt := range strings.Split(schemaSQL, ";") {
-		if strings.TrimSpace(stmt) == "" {
-			continue
-		}
+	pragmas, ddl, freshBase := preparedSchema()
+	for _, stmt := range pragmas {
 		if _, err := db.Execute(s.ctx, stmt); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("schema: %w", err)
 		}
 	}
+	vr, err := s.Query(`PRAGMA user_version`)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("schema version: %w", err)
+	}
+	var userVer int64
+	if vr.Next() {
+		userVer = vr.Int("user_version")
+	}
+	if userVer >= currentSchemaVersion {
+		if err := s.initWebDAVRuntime(); err != nil {
+			db.Close()
+			return nil, err
+		}
+		return s, nil
+	}
+
+	hasItems, err := s.hasTable("items")
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("schema check: %w", err)
+	}
+	if !hasItems {
+		devID, derr := newDeviceID()
+		if derr != nil {
+			db.Close()
+			return nil, derr
+		}
+		fp := deviceFingerprintFunc(s.dir)
+		stmts := make([]sqlite.Statement, len(freshBase)+2)
+		copy(stmts, freshBase)
+		stmts[len(freshBase)] = sqlite.Statement{
+			SQL:  `INSERT OR REPLACE INTO webdav_sync_meta(k, v) VALUES(?, ?)`,
+			Args: []any{metaDeviceID, devID},
+		}
+		stmts[len(freshBase)+1] = sqlite.Statement{
+			SQL:  `INSERT OR REPLACE INTO webdav_sync_meta(k, v) VALUES(?, ?)`,
+			Args: []any{metaDeviceFingerprint, fp},
+		}
+		if _, err := db.Transaction(s.ctx, stmts); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("schema: %w", err)
+		}
+		s.setFreshWebDAVState(devID, fp)
+		return s, nil
+	}
+
+	if err := s.migrateLegacyColumns(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	upgradeStmts := make([]sqlite.Statement, 0, len(ddl)+len(cachedWebDAVTableStmts)+len(cachedWebDAVTriggerStmts))
+	upgradeStmts = append(upgradeStmts, ddl...)
+	for _, q := range cachedWebDAVTableStmts {
+		upgradeStmts = append(upgradeStmts, sqlite.Statement{SQL: q})
+	}
+	for _, q := range cachedWebDAVTriggerStmts {
+		upgradeStmts = append(upgradeStmts, sqlite.Statement{SQL: q})
+	}
+	if _, err := db.Transaction(s.ctx, upgradeStmts); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("schema: %w", err)
+	}
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, err
 	}
+	if _, err := db.Execute(s.ctx, fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion)); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("schema version: %w", err)
+	}
 	return s, nil
 }
 
-func (s *Store) migrate() error {
+func (s *Store) hasTable(name string) (bool, error) {
+	r, err := s.Query(`SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name=? LIMIT 1`, name)
+	if err != nil {
+		return false, err
+	}
+	return r.Next(), nil
+}
+
+func (s *Store) migrateLegacyColumns() error {
 	cols := map[string]bool{}
 	r, err := s.Query(`PRAGMA table_info(items)`)
 	if err != nil {
@@ -100,42 +212,64 @@ func (s *Store) migrate() error {
 	for r.Next() {
 		cols[r.Str("name")] = true
 	}
+	var stmts []Stmt
 	if !cols["parent_key"] {
-		if err := s.Exec(`ALTER TABLE items ADD COLUMN parent_key TEXT NOT NULL DEFAULT ''`); err != nil {
-			return err
-		}
+		stmts = append(stmts, Stmt{SQL: `ALTER TABLE items ADD COLUMN parent_key TEXT NOT NULL DEFAULT ''`})
 	}
 	if !cols["listable"] {
-		if err := s.Exec(`ALTER TABLE items ADD COLUMN listable INTEGER NOT NULL DEFAULT 1`); err != nil {
-			return err
-		}
-		if err := s.Exec(`UPDATE items SET listable=0 WHERE type IN ('annotation','attachment','note')`); err != nil {
-			return err
-		}
-		if err := s.Exec(`CREATE INDEX IF NOT EXISTS items_list ON items(listable, title)`); err != nil {
-			return err
-		}
+		stmts = append(stmts,
+			Stmt{SQL: `ALTER TABLE items ADD COLUMN listable INTEGER NOT NULL DEFAULT 1`},
+			Stmt{SQL: `UPDATE items SET listable=0 WHERE type IN ('annotation','attachment','note')`},
+		)
 	}
-	if err := s.Exec(`UPDATE items SET listable=1 WHERE listable=0 AND parent=0 AND parent_key='' AND type IN ('attachment','note')`); err != nil {
-		return err
-	}
-	ccols := map[string]bool{}
-	cr, err := s.Query(`PRAGMA table_info(collections)`)
+	hasColls, err := s.hasTable("collections")
 	if err != nil {
 		return err
 	}
-	for cr.Next() {
-		ccols[cr.Str("name")] = true
-	}
-	if !ccols["parent_key"] {
-		if err := s.Exec(`ALTER TABLE collections ADD COLUMN parent_key TEXT NOT NULL DEFAULT ''`); err != nil {
+	if hasColls {
+		ccols := map[string]bool{}
+		cr, err := s.Query(`PRAGMA table_info(collections)`)
+		if err != nil {
 			return err
 		}
+		for cr.Next() {
+			ccols[cr.Str("name")] = true
+		}
+		if !ccols["parent_key"] {
+			stmts = append(stmts, Stmt{SQL: `ALTER TABLE collections ADD COLUMN parent_key TEXT NOT NULL DEFAULT ''`})
+		}
+	}
+	for _, c := range []struct{ table, col string }{
+		{"fields", "val_fold"},
+		{"creators", "last_fold"},
+		{"creators", "first_fold"},
+	} {
+		hasTbl, err := s.hasTable(c.table)
+		if err != nil {
+			return err
+		}
+		if !hasTbl {
+			continue
+		}
+		has, err := s.hasColumn(c.table, c.col)
+		if err != nil {
+			return err
+		}
+		if !has {
+			stmts = append(stmts, Stmt{SQL: `ALTER TABLE ` + c.table + ` ADD COLUMN ` + c.col + ` TEXT NOT NULL DEFAULT ''`})
+		}
+	}
+	return s.Batch(stmts)
+}
+
+func (s *Store) migrate() error {
+	if err := s.Exec(`UPDATE items SET listable=1 WHERE listable=0 AND parent=0 AND parent_key='' AND type IN ('attachment','note')`); err != nil {
+		return err
 	}
 	if err := s.migrateCompleteFold(); err != nil {
 		return err
 	}
-	return s.initWebDAVSync()
+	return s.initWebDAVRuntime()
 }
 
 func OpenRO(path string) (*Store, error) {

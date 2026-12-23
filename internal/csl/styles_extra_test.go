@@ -101,6 +101,7 @@ func checkStyleOutput(t *testing.T, styleName, kind, text string) {
 }
 
 func TestStylesExtra(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob(filepath.Join("testdata", "styles_extra", "*.csl"))
 	if err != nil {
 		t.Fatal(err)

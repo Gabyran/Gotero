@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -9,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -20,6 +23,7 @@ const (
 )
 
 var (
+	redlineMygoBytes = []byte(redlineMygo)
 	redlineMygoNames = map[string]bool{
 		"NewWebView": true, "WebView": true, "WebViewOptions": true,
 		"WebViewAvailable": true, "SetFrontend": true,
@@ -32,8 +36,8 @@ var (
 )
 
 func TestNoWebViewOrHiddenWindow(t *testing.T) {
-	fset := token.NewFileSet()
-	var hits []string
+	t.Parallel()
+	var paths []string
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -48,15 +52,65 @@ func TestNoWebViewOrHiddenWindow(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		hits = append(hits, redlineScan(fset, f)...)
+		paths = append(paths, path)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	ch := make(chan string, len(paths))
+	for _, p := range paths {
+		ch <- p
+	}
+	close(ch)
+	var (
+		mu      sync.Mutex
+		hits    []string
+		scanErr error
+		wg      sync.WaitGroup
+	)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fset := token.NewFileSet()
+			for path := range ch {
+				raw, rerr := os.ReadFile(path)
+				if rerr != nil {
+					mu.Lock()
+					if scanErr == nil {
+						scanErr = rerr
+					}
+					mu.Unlock()
+					return
+				}
+				if !bytes.Contains(raw, redlineMygoBytes) {
+					continue
+				}
+				f, perr := parser.ParseFile(fset, path, raw, parser.SkipObjectResolution)
+				if perr != nil {
+					mu.Lock()
+					if scanErr == nil {
+						scanErr = perr
+					}
+					mu.Unlock()
+					return
+				}
+				if h := redlineScan(fset, f); len(h) > 0 {
+					mu.Lock()
+					hits = append(hits, h...)
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if scanErr != nil {
+		t.Fatal(scanErr)
 	}
 	for _, h := range hits {
 		t.Errorf("红线：Gotero 不加 WebView、不开隐藏窗口或网页窗口：%s", h)

@@ -65,6 +65,17 @@ type WebDAVConflict struct {
 	ResolvedAt    string            `json:"resolvedAt,omitempty"`
 }
 
+func (s *Store) setFreshWebDAVState(id, fp string) {
+	if s.webdav == nil {
+		s.webdav = &webdavSyncState{}
+	}
+	s.webdav.mu.Lock()
+	s.webdav.deviceID = id
+	s.webdav.fingerprint = fp
+	s.webdav.clock = sync.NewClock(id)
+	s.webdav.mu.Unlock()
+}
+
 func (s *Store) initWebDAVSync() error {
 	if s.webdav == nil {
 		s.webdav = &webdavSyncState{}
@@ -75,16 +86,41 @@ func (s *Store) initWebDAVSync() error {
 	if err := s.initWebDAVTriggers(); err != nil {
 		return err
 	}
+	return s.initWebDAVRuntime()
+}
 
-	if err := s.setSyncMeta(metaOplogSuppress, "0"); err != nil {
+func (s *Store) initWebDAVRuntime() error {
+	if s.webdav == nil {
+		s.webdav = &webdavSyncState{}
+	}
+	meta := map[string]string{}
+	mr, err := s.Query(`SELECT k, v FROM webdav_sync_meta WHERE k IN (?, ?, ?, ?)`, metaOplogSuppress, metaDeviceID, metaDeviceFingerprint, metaLastHLC)
+	if err != nil {
 		return err
+	}
+	for mr.Next() {
+		meta[mr.Str("k")] = mr.Str("v")
+	}
+	if meta[metaOplogSuppress] != "0" {
+		if err := s.setSyncMeta(metaOplogSuppress, "0"); err != nil {
+			return err
+		}
 	}
 	fp := deviceFingerprintFunc(s.dir)
-	if _, _, err := s.ReconcileDeviceFingerprint(fp); err != nil {
-		return err
+	curID := strings.TrimSpace(meta[metaDeviceID])
+	curFP := meta[metaDeviceFingerprint]
+	if curID != "" && curFP == fp {
+		s.webdav.mu.Lock()
+		s.webdav.deviceID = curID
+		s.webdav.fingerprint = fp
+		s.webdav.mu.Unlock()
+	} else {
+		if _, _, err := s.ReconcileDeviceFingerprint(fp); err != nil {
+			return err
+		}
 	}
 	var seed sync.HLC
-	if raw, ok, err := s.syncMeta(metaLastHLC); err == nil && ok && raw != "" {
+	if raw := meta[metaLastHLC]; raw != "" {
 		if parsed, perr := sync.ParseHLC(raw); perr == nil {
 			seed = parsed
 		}
@@ -101,20 +137,32 @@ func (s *Store) initWebDAVSync() error {
 	return nil
 }
 
+var (
+	hostInfoOnce      gosync.Once
+	cachedHostName    string
+	cachedMachineID   string
+)
+
+func cachedHostInfo() (string, string) {
+	hostInfoOnce.Do(func() {
+		cachedHostName, _ = os.Hostname()
+		for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
+			if b, rerr := os.ReadFile(p); rerr == nil {
+				if trimmed := strings.TrimSpace(string(b)); trimmed != "" {
+					cachedMachineID = trimmed
+					break
+				}
+			}
+		}
+	})
+	return cachedHostName, cachedMachineID
+}
+
 func defaultDeviceFingerprint(dir string) string {
-	host, _ := os.Hostname()
+	host, machineID := cachedHostInfo()
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
 		absDir = dir
-	}
-	machineID := ""
-	for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
-		if b, rerr := os.ReadFile(p); rerr == nil {
-			if trimmed := strings.TrimSpace(string(b)); trimmed != "" {
-				machineID = trimmed
-				break
-			}
-		}
 	}
 	h := sha256.New()
 	h.Write([]byte(runtime.GOOS))

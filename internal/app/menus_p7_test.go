@@ -329,6 +329,7 @@ func TestReaderMenusP7AnnotCanvasTabs(t *testing.T) {
 	}
 
 	ttCanvas := canvasOnlyTester(r)
+	t.Cleanup(ttCanvas.Close)
 	settle(ttCanvas, 6)
 	openCanvasMenu(t, ttCanvas, r.canvasX+r.viewW/2, r.canvasY+r.viewH-60)
 	cGroups := shownMenuGroups(ttCanvas)

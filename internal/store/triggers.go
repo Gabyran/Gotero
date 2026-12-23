@@ -4,8 +4,8 @@ import "fmt"
 
 const oplogNotSuppressed = `COALESCE((SELECT v FROM webdav_sync_meta WHERE k='oplog_suppress'), '0') <> '1'`
 
-func (s *Store) initWebDAVTables() error {
-	stmts := []string{
+func webDAVTableStmts() []string {
+	return []string{
 		`CREATE TABLE IF NOT EXISTS webdav_sync_meta (
 			k TEXT PRIMARY KEY,
 			v TEXT NOT NULL DEFAULT ''
@@ -56,22 +56,32 @@ func (s *Store) initWebDAVTables() error {
 			PRIMARY KEY(lib, entity_type, entity_key)
 		)`,
 	}
-	for _, stmt := range stmts {
-		if err := s.Exec(stmt); err != nil {
-			return fmt.Errorf("webdav tables: %w", err)
-		}
+}
+
+func (s *Store) initWebDAVTables() error {
+	stmts := make([]Stmt, 0, len(cachedWebDAVTableStmts))
+	for _, q := range cachedWebDAVTableStmts {
+		stmts = append(stmts, Stmt{SQL: q})
+	}
+	if err := s.Batch(stmts); err != nil {
+		return fmt.Errorf("webdav tables: %w", err)
 	}
 	return nil
 }
 
-func (s *Store) initWebDAVTriggers() error {
+var (
+	cachedWebDAVTableStmts   = webDAVTableStmts()
+	cachedWebDAVTriggerStmts = webDAVTriggerStmts()
+)
+
+func webDAVTriggerStmts() []string {
 	itemTypeCaseNew := `CASE NEW.type WHEN 'note' THEN 'note' WHEN 'annotation' THEN 'annotation' ELSE 'item' END`
 	itemTypeCaseOld := `CASE OLD.type WHEN 'note' THEN 'note' WHEN 'annotation' THEN 'annotation' ELSE 'item' END`
 	itemTypeLookup := func(idExpr string) string {
 		return fmt.Sprintf(`(SELECT CASE type WHEN 'note' THEN 'note' WHEN 'annotation' THEN 'annotation' ELSE 'item' END FROM items WHERE id=%s)`, idExpr)
 	}
 
-	triggers := []string{
+	return []string{
 
 		fmt.Sprintf(`CREATE TRIGGER IF NOT EXISTS trg_webdav_items_insert
 			AFTER INSERT ON items
@@ -454,11 +464,15 @@ func (s *Store) initWebDAVTriggers() error {
 				);
 			END`, oplogNotSuppressed),
 	}
+}
 
-	for _, stmt := range triggers {
-		if err := s.Exec(stmt); err != nil {
-			return fmt.Errorf("webdav triggers: %w", err)
-		}
+func (s *Store) initWebDAVTriggers() error {
+	stmts := make([]Stmt, 0, len(cachedWebDAVTriggerStmts))
+	for _, q := range cachedWebDAVTriggerStmts {
+		stmts = append(stmts, Stmt{SQL: q})
+	}
+	if err := s.Batch(stmts); err != nil {
+		return fmt.Errorf("webdav triggers: %w", err)
 	}
 	return nil
 }

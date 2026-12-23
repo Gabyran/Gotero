@@ -83,6 +83,7 @@ func BenchmarkBibliography1000(b *testing.B) {
 }
 
 func TestConcurrentCalls(t *testing.T) {
+	t.Parallel()
 	styleXML, items := benchItems(t, 40)
 	loc := readLocaleXML(t, "en-US")
 	rt := New()

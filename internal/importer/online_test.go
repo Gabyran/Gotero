@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"gotero/internal/store"
 )
@@ -714,9 +715,22 @@ func TestPullOnlineFailureKeepsOldLibrary(t *testing.T) {
 	base := t.TempDir()
 	dir := filepath.Join(base, "data")
 	onlineOldLibrary(t, dir)
-	_, err := PullOnline(context.Background(), OnlineOptions{APIKey: onlineTestKey, BaseURL: srv.URL, DataDir: dir, Replace: true})
+	var sleeps int
+	_, err := PullOnline(context.Background(), OnlineOptions{
+		APIKey:  onlineTestKey,
+		BaseURL: srv.URL,
+		DataDir: dir,
+		Replace: true,
+		Sleep: func(ctx context.Context, _ time.Duration) error {
+			sleeps++
+			return ctx.Err()
+		},
+	})
 	if err == nil {
 		t.Fatal("pull should fail")
+	}
+	if sleeps == 0 {
+		t.Fatal("expected retry backoff to invoke custom Sleep hook")
 	}
 	if raw := mustRead(t, filepath.Join(dir, "gotero.db")); string(raw) != "vieja" {
 		t.Fatalf("旧库被动了：%q", raw)

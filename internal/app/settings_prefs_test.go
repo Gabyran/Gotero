@@ -138,12 +138,19 @@ func st2cStyleID(t *testing.T, a *App, suffix string) string {
 
 func st2cShot(t *testing.T, tt *ui.Tester, dir, name string) {
 	t.Helper()
+	st2cSettle(tt, 2)
+	img := tt.Image()
+	if img == nil {
+		t.Fatalf("%s: nil image", name)
+	}
+	if !shouldWriteTestShots() && strings.Contains(filepath.ToSlash(dir), "/screenshots") {
+		return
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	st2cSettle(tt, 2)
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, tt.Image()); err != nil {
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatal(err)
 	}
 	if buf.Len() < 2000 {

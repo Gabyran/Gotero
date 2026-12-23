@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -271,10 +270,6 @@ func TestReaderSidebarP7Screenshots(t *testing.T) {
 	settle(tt, 4)
 
 	dir := filepath.Join("..", "..", "screenshots")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
 	tt.SetScale(2)
 	tt.SetDark(false)
 	settle(tt, 4)

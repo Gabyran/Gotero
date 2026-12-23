@@ -110,6 +110,7 @@ func BenchmarkReaderOpen100Tabs(b *testing.B) {
 		if v := tt.OwnedWrites(); len(v) != 0 {
 			b.Errorf("owned writes: %v", v)
 		}
+		tt.Close()
 	})
 	tt.Frame()
 	b.ReportAllocs()

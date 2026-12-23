@@ -14,21 +14,44 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Exclude workspace & Go cache from Windows Defender
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, "$env:USERPROFILE\go", "$env:LOCALAPPDATA\go-build" -ErrorAction SilentlyContinue
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Build
-        run: go build ./...
-      - name: Vet (exclude third_party)
-        run: go list ./... | grep -v third_party | xargs go vet
-      - name: Test
+      - name: Resolve Go cache paths
+        id: go-cache-paths
         run: |
-          go list ./... | grep -v third_party > packages.txt
-          go test -count=1 -timeout 20m $(cat packages.txt)
+          echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gomod }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gobuild }}
+          key: gocache-${{ runner.os }}-${{ runner.arch }}-win-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ runner.arch }}-win-${{ hashFiles('go.sum') }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-win-
+            gocache-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build & Vet (exclude third_party)
+        run: |
+          go build ./...
+          go list ./... | grep -v third_party | xargs go vet
+      - name: Test (sharded)
+        run: bash scripts/fast-test.sh --all
       - name: Build and stage browser extensions
         run: |
           (cd extension && npm run build)
@@ -40,6 +63,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gotero-windows-amd64
+          compression-level: 0
           path: |
             build/**/gotero-setup-*.exe
             build/windows-amd64/**
@@ -55,7 +79,28 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gomod }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gobuild }}
+          key: gocache-${{ runner.os }}-${{ runner.arch }}-linux-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ runner.arch }}-linux-${{ hashFiles('go.sum') }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-linux-
+            gocache-${{ runner.os }}-${{ runner.arch }}-
       - name: Build
         run: go build ./...
       - name: Vet

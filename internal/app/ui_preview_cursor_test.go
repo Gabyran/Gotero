@@ -316,10 +316,26 @@ func (r *uiPreviewRecorder) tickCursor() {
 
 func (r *uiPreviewRecorder) captureFrame(tt *ui.Tester) []byte {
 	r.t.Helper()
-	raw := r.encodeFrame(tt)
-	r.writeFrameBytes(raw)
+	r.drainUI()
+	stepPreviewFrame(tt)
+	img := tt.Image()
+	if img == nil {
+		r.t.Fatal("ui.Tester returned nil frame image")
+	}
+	b := img.Bounds()
+	if b.Dx() != uiPreviewWidth || b.Dy() != uiPreviewHeight {
+		r.t.Fatalf("unexpected frame size %dx%d, want %dx%d", b.Dx(), b.Dy(), uiPreviewWidth, uiPreviewHeight)
+	}
+	if previewColorCount(img) < 12 {
+		r.t.Fatalf("frame %d looks blank (only %d sampled colors)", r.frameIdx+1, previewColorCount(img))
+	}
+	composited := r.compositeCursor(img)
+	if composited == img {
+		composited = cloneRGBA(img)
+	}
+	r.enqueueFrame(composited)
 	r.tickCursor()
-	return raw
+	return nil
 }
 
 func (r *uiPreviewRecorder) showCursor() {

@@ -13,6 +13,13 @@ func canvasOnlyTester(r *nativeReader) *ui.Tester {
 	return ui.NewTester(func() { r.canvas(r.panes[0]) }, 1000, 900)
 }
 
+func newCanvasOnlyTester(t *testing.T, r *nativeReader) *ui.Tester {
+	t.Helper()
+	tt := canvasOnlyTester(r)
+	t.Cleanup(tt.Close)
+	return tt
+}
+
 func openCanvasMenu(t *testing.T, tt *ui.Tester, x, y float32) {
 	t.Helper()
 	tt.RightClickAt(ui.Point{X: x, Y: y})
@@ -21,7 +28,7 @@ func openCanvasMenu(t *testing.T, tt *ui.Tester, x, y float32) {
 
 func TestCanvasMenuZoomsAndFits(t *testing.T) {
 	r, _ := demoNative(t, 6)
-	tt := canvasOnlyTester(r)
+	tt := newCanvasOnlyTester(t, r)
 	settle(tt, 12)
 	x, y := r.canvasX+r.viewW/2, r.canvasY+r.viewH-60
 	zoom := r.zoom
@@ -62,7 +69,7 @@ func TestCanvasMenuZoomsAndFits(t *testing.T) {
 
 func TestCanvasMenuTurnsPage(t *testing.T) {
 	r, _ := demoNative(t, 6)
-	tt := canvasOnlyTester(r)
+	tt := newCanvasOnlyTester(t, r)
 	settle(tt, 12)
 	if got := r.currentPage(); got != 0 {
 		t.Fatalf("start page %d", got)

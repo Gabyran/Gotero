@@ -73,12 +73,36 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gomod }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gobuild }}
+          key: gocache-${{ runner.os }}-${{ runner.arch }}-uipreview-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ runner.arch }}-uipreview-${{ hashFiles('go.sum') }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-uipreview-
+            gocache-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install ffmpeg and CJK fonts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-noto-cjk
 
       - name: Dump live outlines, direct storyboard, record & self-repair
         env:

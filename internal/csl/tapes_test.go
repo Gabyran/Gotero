@@ -33,6 +33,7 @@ func readLocaleXML(t *testing.T, lang string) string {
 }
 
 func TestTapes(t *testing.T) {
+	t.Parallel()
 	var files []string
 	for _, dir := range []string{"tapes", "tapes_extra"} {
 		matched, err := filepath.Glob(filepath.Join("testdata", dir, "*.json"))
@@ -44,67 +45,71 @@ func TestTapes(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("no tapes found")
 	}
-	ctx := context.Background()
 	for _, file := range files {
+		file := file
 		name := strings.TrimSuffix(filepath.Base(file), ".json")
-		data, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var tape tapeFile
-		if err := json.Unmarshal(data, &tape); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var styleXML string
-		if tape.StyleFile != "" {
-			b, err := os.ReadFile(filepath.Join("testdata", "styles", tape.StyleFile))
-			if err != nil {
-				b, err = os.ReadFile(filepath.Join("testdata", tape.StyleFile))
-			}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			data, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			styleXML = string(b)
-		}
-		locales := map[string]any{}
-		for _, lang := range tape.LocaleNames {
-			locales[lang] = readLocaleXML(t, lang)
-		}
-		rt := New()
-		passed := 0
-		for i, step := range tape.Steps {
-			req := map[string]any{}
-			for k, v := range step.Request {
-				req[k] = v
+			var tape tapeFile
+			if err := json.Unmarshal(data, &tape); err != nil {
+				t.Fatalf("%s: %v", name, err)
 			}
-			op, _ := req["op"].(string)
-			if op == "acquire" {
-				req["styleXML"] = styleXML
-				req["locales"] = locales
+			var styleXML string
+			if tape.StyleFile != "" {
+				b, err := os.ReadFile(filepath.Join("testdata", "styles", tape.StyleFile))
+				if err != nil {
+					b, err = os.ReadFile(filepath.Join("testdata", tape.StyleFile))
+				}
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				styleXML = string(b)
 			}
-			out, err := rt.Call(ctx, req)
-			if err != nil {
-				t.Logf("%s step %d (%s): error: %v", name, i, op, err)
-				continue
+			locales := map[string]any{}
+			for _, lang := range tape.LocaleNames {
+				locales[lang] = readLocaleXML(t, lang)
 			}
-			var got any
-			if err := json.Unmarshal(out, &got); err != nil {
-				t.Logf("%s step %d (%s): bad json: %v", name, i, op, err)
-				continue
+			rt := New()
+			passed := 0
+			for i, step := range tape.Steps {
+				req := map[string]any{}
+				for k, v := range step.Request {
+					req[k] = v
+				}
+				op, _ := req["op"].(string)
+				if op == "acquire" {
+					req["styleXML"] = styleXML
+					req["locales"] = locales
+				}
+				out, err := rt.Call(ctx, req)
+				if err != nil {
+					t.Logf("%s step %d (%s): error: %v", name, i, op, err)
+					continue
+				}
+				var got any
+				if err := json.Unmarshal(out, &got); err != nil {
+					t.Logf("%s step %d (%s): bad json: %v", name, i, op, err)
+					continue
+				}
+				if reflect.DeepEqual(got, step.Response) {
+					passed++
+					continue
+				}
+				switch op {
+				case "ping", "acquire", "put", "warm", "free":
+					t.Errorf("%s step %d (%s): mismatch\n got: %s\nwant: %s", name, i, op,
+						truncateJSON(got), truncateJSON(step.Response))
+				default:
+					t.Logf("%s step %d (%s): mismatch\n%s", name, i, op, firstDiff(got, step.Response))
+				}
 			}
-			if reflect.DeepEqual(got, step.Response) {
-				passed++
-				continue
-			}
-			switch op {
-			case "ping", "acquire", "put", "warm", "free":
-				t.Errorf("%s step %d (%s): mismatch\n got: %s\nwant: %s", name, i, op,
-					truncateJSON(got), truncateJSON(step.Response))
-			default:
-				t.Logf("%s step %d (%s): mismatch\n%s", name, i, op, firstDiff(got, step.Response))
-			}
-		}
-		t.Logf("%s: %d/%d steps", name, passed, len(tape.Steps))
+			t.Logf("%s: %d/%d steps", name, passed, len(tape.Steps))
+		})
 	}
 }
 
