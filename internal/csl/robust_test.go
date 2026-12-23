@@ -126,6 +126,7 @@ func runStyle(t *testing.T, path string, items []map[string]any) {
 }
 
 func TestAllStylesRender(t *testing.T) {
+	t.Parallel()
 	items := robustItems(t)
 	files := testStyleList(t)
 	if len(files) == 0 {
@@ -134,6 +135,7 @@ func TestAllStylesRender(t *testing.T) {
 	for _, path := range files {
 		path := path
 		t.Run(filepath.Base(path), func(t *testing.T) {
+			t.Parallel()
 			runStyle(t, path, items)
 		})
 	}

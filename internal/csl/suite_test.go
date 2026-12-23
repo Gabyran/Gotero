@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/text/language"
@@ -255,29 +257,73 @@ func runSuiteTest(t *testing.T, name string, fields map[string]string) suiteResu
 }
 
 func TestSuite(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob(filepath.Join("testdata", "suite", "*.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	pass := loadSuitePass(t)
+	filter := os.Getenv("CSL_FILTER")
+	type suiteJob struct {
+		idx  int
+		file string
+	}
+	resultsByIdx := make([]suiteResult, len(files))
+	hasResult := make([]bool, len(files))
+	jobs := make(chan suiteJob, len(files))
+	for i, file := range files {
+		jobs <- suiteJob{idx: i, file: file}
+	}
+	close(jobs)
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	var (
+		mu      sync.Mutex
+		readErr error
+		wg      sync.WaitGroup
+	)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				name := strings.TrimSuffix(filepath.Base(j.file), ".txt")
+				data, err := os.ReadFile(j.file)
+				if err != nil {
+					mu.Lock()
+					if readErr == nil {
+						readErr = err
+					}
+					mu.Unlock()
+					return
+				}
+				fields := parseSuiteFields(string(data))
+				if fields["MODE"] == "" {
+					continue
+				}
+				if filter != "" && !strings.Contains(name, filter) {
+					continue
+				}
+				resultsByIdx[j.idx] = runSuiteTest(t, name, fields)
+				hasResult[j.idx] = true
+			}
+		}()
+	}
+	wg.Wait()
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	type stat struct{ pass, total int }
 	stats := map[string]*stat{}
 	var results []suiteResult
 	var skipped int
-	for _, file := range files {
-		name := strings.TrimSuffix(filepath.Base(file), ".txt")
-		data, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		fields := parseSuiteFields(string(data))
-		if fields["MODE"] == "" {
+	for i := range files {
+		if !hasResult[i] {
 			continue
 		}
-		if f := os.Getenv("CSL_FILTER"); f != "" && !strings.Contains(name, f) {
-			continue
-		}
-		res := runSuiteTest(t, name, fields)
+		res := resultsByIdx[i]
 		if res.skipped {
 			skipped++
 			continue
