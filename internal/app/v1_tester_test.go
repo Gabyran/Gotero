@@ -65,7 +65,9 @@ func openV1App(t *testing.T, dir string) *App {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1}
+	a := &App{dir: dir, st: st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1}
+	t.Cleanup(a.closeAllTabs)
+	return a
 }
 
 var (

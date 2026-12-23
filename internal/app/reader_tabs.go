@@ -84,8 +84,7 @@ type readerTabs struct {
 	seq          int64
 	load         func(*readerTab) (*nativeReader, error)
 	loadFlow     func(*readerTab) (*flowReader, error)
-	prevLimit    int64
-	limited      bool
+	releaseMemLimit func()
 	uri          string
 	pool         *nreader.Pool
 	libID        int
@@ -784,9 +783,8 @@ func (a *App) loadTab(tab *readerTab) error {
 				}
 			}
 		}
-		if !ts.limited {
-			ts.limited = true
-			ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 96)))
+		if ts.releaseMemLimit == nil {
+			ts.releaseMemLimit = acquireReaderMemLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 96)))
 		}
 		return nil
 	}
@@ -807,9 +805,8 @@ func (a *App) loadTab(tab *readerTab) error {
 		}
 	}
 	tab.r = r
-	if !ts.limited {
-		ts.limited = true
-		ts.prevLimit = debug.SetMemoryLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 96)))
+	if ts.releaseMemLimit == nil {
+		ts.releaseMemLimit = acquireReaderMemLimit(readerMemLimit(a.st.PrefInt("reader.memLimitMB", 96)))
 	}
 	a.biRestore(tab)
 	return nil
@@ -1019,14 +1016,11 @@ func (a *App) releaseLimit() {
 	if ts.pool != nil {
 		ts.pool.Trim()
 	}
-	if !ts.limited {
+	if ts.releaseMemLimit == nil {
 		return
 	}
-	ts.limited = false
-	if ts.prevLimit > 0 {
-		debug.SetMemoryLimit(ts.prevLimit)
-	}
-	ts.prevLimit = 0
+	ts.releaseMemLimit()
+	ts.releaseMemLimit = nil
 }
 
 func (a *App) closeTab(tab *readerTab) {

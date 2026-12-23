@@ -241,7 +241,7 @@ type nativeReader struct {
 	saveTimer time.Time
 	closed    bool
 	dispose   func()
-	prevLimit int64
+	releaseMemLimit func()
 	tr        trCard
 	colFocus  colFocusState
 
@@ -337,7 +337,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	}
 	r.focusCanvas = true
 	if !opts.SharedLimit {
-		r.prevLimit = debug.SetMemoryLimit(readerMemLimit(budget.MemLimitMB))
+		r.releaseMemLimit = acquireReaderMemLimit(readerMemLimit(budget.MemLimitMB))
 	}
 	r.cache = nreader.NewCache(r.pool, int64(budget.CacheMB)<<20)
 	r.sched = nreader.NewScheduler(doc, r.pool, r.cache, workers)
@@ -400,9 +400,9 @@ func (r *nativeReader) close() {
 	if r.doc != nil {
 		_ = r.doc.Close()
 	}
-	if r.prevLimit > 0 {
-		debug.SetMemoryLimit(r.prevLimit)
-		r.prevLimit = 0
+	if r.releaseMemLimit != nil {
+		r.releaseMemLimit()
+		r.releaseMemLimit = nil
 	}
 	if !r.opts.SkipFreeOS {
 		debug.FreeOSMemory()

@@ -201,6 +201,7 @@ func testApp(t *testing.T) *App {
 	}
 	t.Cleanup(host.Close)
 	a := &App{dir: dir, st: st, sort: "title", sel: -1, hitSel: -1, cmdSel: -1, plugins: host}
+	t.Cleanup(a.closeAllTabs)
 	t.Cleanup(func() {
 		a.mu.Lock()
 		cur := a.st
