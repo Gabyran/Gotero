@@ -382,6 +382,13 @@ func (p *htmlParser) walk(n *xhtml.Node, a richtext.Attributes) {
 			st.QuoteDepth = d + 1
 		}
 		st.Quote = true
+		if !saved.Quote {
+			if co, ok := attrOf(n, "data-callout"); ok {
+				if kind := NormalizeCalloutKind(co); kind != "" {
+					st = WithCallout(st, kind)
+				}
+			}
+		}
 		p.style = st
 		p.walkNodes(children(n), a)
 		p.flush()
@@ -389,8 +396,13 @@ func (p *htmlParser) walk(n *xhtml.Node, a richtext.Attributes) {
 		return
 	case atom.Pre:
 		p.flush()
+		lang := ""
+		if soleCode := soleElement(n, atom.Code); soleCode != nil {
+			lang = codeLanguageOf(soleCode)
+		}
 		p.style = richtext.ParagraphStyle{
 			CodeBlock:  true,
+			CodeInfo:   lang,
 			Indent:     saved.Indent,
 			Quote:      saved.Quote,
 			QuoteDepth: saved.QuoteDepth,

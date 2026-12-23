@@ -401,7 +401,7 @@ func hasMarkdownDirective(s string) bool {
 
 func MarkdownToNoteHTML(md string) string {
 	protected, tokens, prefix := protectMarkdownMath(md)
-	txt := richtext.ParseMarkdown(protected)
+	txt := applyMarkdownCallouts(richtext.ParseMarkdown(protected))
 	out := (&Note{}).HTML(txt)
 	if len(tokens) == 0 {
 		return out
@@ -413,6 +413,78 @@ func MarkdownToNoteHTML(md string) string {
 		}
 	}
 	return out
+}
+
+func ParseCalloutMarker(text string) (kind, rest string, ok bool) {
+	trimmed := strings.TrimLeft(text, " \t")
+	if !strings.HasPrefix(trimmed, "[!") {
+		return "", "", false
+	}
+	end := strings.IndexByte(trimmed[2:], ']')
+	if end <= 0 {
+		return "", "", false
+	}
+	rawKind := trimmed[2 : 2+end]
+	kind = NormalizeCalloutKind(rawKind)
+	if kind == "" {
+		return "", "", false
+	}
+	after := trimmed[2+end+1:]
+	after = strings.TrimLeft(after, " \t\n\r\u2028")
+	return kind, after, true
+}
+
+func applyMarkdownCallouts(t richtext.Text) richtext.Text {
+	var ps []richtext.Paragraph
+	for _, p := range t.Paragraphs() {
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return t
+	}
+	changed := false
+	var out []richtext.Paragraph
+	for i := 0; i < len(ps); {
+		if !ps[i].Style.Quote || CalloutOf(ps[i].Style) != "" {
+			out = append(out, ps[i])
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(ps) && ps[j].Style.Quote {
+			j++
+		}
+		var firstBuf strings.Builder
+		for _, r := range ps[i].Runs {
+			firstBuf.WriteString(r.Text)
+		}
+		kind, rest, ok := ParseCalloutMarker(firstBuf.String())
+		if !ok {
+			out = append(out, ps[i:j]...)
+			i = j
+			continue
+		}
+		changed = true
+		for k := i; k < j; k++ {
+			cp := ps[k]
+			cp.Style = WithCallout(cp.Style, kind)
+			if k == i {
+				if rest == "" && k+1 < j {
+					continue
+				}
+				cp.Runs = nil
+				if rest != "" {
+					cp.Runs = []richtext.Run{{Text: rest}}
+				}
+			}
+			out = append(out, cp)
+		}
+		i = j
+	}
+	if !changed {
+		return t
+	}
+	return richtext.TextOf(out...)
 }
 
 func protectMarkdownMath(md string) (string, []MathToken, string) {

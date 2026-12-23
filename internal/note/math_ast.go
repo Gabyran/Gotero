@@ -23,6 +23,8 @@ const (
 	mnStyle
 	mnStack
 	mnSpace
+	mnBoxed
+	mnColor
 )
 
 type mathStyleMode uint8
@@ -630,10 +632,16 @@ func (p *mathASTParser) parseCommand() *mathNode {
 		return &mathNode{kind: mnSpace, space: 0.5}
 	case "displaystyle", "textstyle", "scriptstyle", "scriptscriptstyle", "limits", "nolimits", "notag", "nonumber":
 		return nil
+	case "boxed":
+		return &mathNode{kind: mnBoxed, base: p.parseArg()}
 	case "color", "textcolor":
-		p.readRawBraced()
+		col, _ := p.readRawBraced()
+		col = strings.TrimSpace(col)
 		if cmd == "textcolor" {
-			return p.parseArg()
+			return &mathNode{kind: mnColor, text: col, base: p.parseArg()}
+		}
+		if !p.eof() && p.s[p.i] == '{' {
+			return &mathNode{kind: mnColor, text: col, base: p.parseArg()}
 		}
 		return nil
 	case "pmod":

@@ -18,6 +18,7 @@ type MathRunStyle struct {
 	Font   MathFontKind
 	Italic bool
 	Bold   bool
+	Color  string
 }
 
 type MathMeasureFunc func(text string, st MathRunStyle) (width, ascent, descent float32)
@@ -92,6 +93,7 @@ type layoutEnv struct {
 	size    float32
 	display bool
 	mode    mathStyleMode
+	color   string
 }
 
 func defaultMathMeasure(text string, st MathRunStyle) (float32, float32, float32) {
@@ -151,7 +153,7 @@ func LayoutMath(latex string, opts MathLayoutOptions) MathBox {
 }
 
 func (l *mathLayouter) runStyle(env layoutEnv, isIdent bool) MathRunStyle {
-	st := MathRunStyle{Size: env.size, Font: MathFontSerif}
+	st := MathRunStyle{Size: env.size, Font: MathFontSerif, Color: env.color}
 	switch env.mode {
 	case msUpright:
 		st.Italic = false
@@ -268,8 +270,42 @@ func (l *mathLayouter) layout(n *mathNode, env layoutEnv) layoutBox {
 		return l.layoutMatrix(n, env)
 	case mnStack:
 		return l.layoutStack(n, env)
+	case mnBoxed:
+		return l.layoutBoxed(n, env)
+	case mnColor:
+		childEnv := env
+		childEnv.color = n.text
+		return l.layout(n.base, childEnv)
 	}
 	return layoutBox{}
+}
+
+func (l *mathLayouter) layoutBoxed(n *mathNode, env layoutEnv) layoutBox {
+	body := l.layout(n.base, env)
+	padX := max(env.size*0.28, 3.5)
+	padY := max(env.size*0.22, 3.0)
+	stroke := max(env.size*0.065, 1.0)
+	w := body.w + padX*2
+	topY := -body.asc - padY
+	botY := body.desc + padY
+	var out layoutBox
+	out.w = w
+	out.asc = body.asc + padY + stroke/2
+	out.desc = body.desc + padY + stroke/2
+	out.addBox(body, padX, 0)
+	out.ops = append(out.ops, MathDrawOp{
+		Kind:   MathOpPolyline,
+		Stroke: stroke,
+		Style:  MathRunStyle{Color: env.color},
+		Points: [][2]float32{
+			{stroke / 2, topY},
+			{w - stroke/2, topY},
+			{w - stroke/2, botY},
+			{stroke / 2, botY},
+			{stroke / 2, topY},
+		},
+	})
+	return out
 }
 
 func isBigOpNode(n *mathNode) bool {
@@ -386,7 +422,7 @@ func (l *mathLayouter) layoutBigOp(n *mathNode, env layoutEnv) layoutBox {
 func (l *mathLayouter) layoutScript(n *mathNode, env layoutEnv) layoutBox {
 	base := l.layout(n.base, env)
 	scriptSize := max(env.size*0.68, 8.0)
-	scriptEnv := layoutEnv{size: scriptSize, display: false, mode: env.mode}
+	scriptEnv := layoutEnv{size: scriptSize, display: false, mode: env.mode, color: env.color}
 
 	var supBox, subBox layoutBox
 	hasSup := n.sup != nil
