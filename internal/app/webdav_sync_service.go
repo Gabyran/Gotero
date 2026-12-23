@@ -300,6 +300,24 @@ func normalizeWebDAVURL(raw string) string {
 	return u
 }
 
+func stripWebDAVURLUserInfo(raw string) (clean, user, pass string) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return raw, "", ""
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return webdavURLUserInfoRe.ReplaceAllString(raw, "${1}:***@"), "", ""
+	}
+	if parsed.User == nil {
+		return raw, "", ""
+	}
+	user = parsed.User.Username()
+	pass, _ = parsed.User.Password()
+	parsed.User = nil
+	return parsed.String(), user, pass
+}
+
 func redactWebDAVSecrets(msg, rawURL, username, password string) string {
 	if msg == "" {
 		return ""
@@ -512,7 +530,8 @@ func (a *App) webdavLoadState() {
 	} else {
 		s.backend = syncBackendWebDAV
 	}
-	s.urlInput = a.st.Pref(prefWebDAVURL, "")
+	cleanURL, urlUser, urlPass := stripWebDAVURLUserInfo(a.st.Pref(prefWebDAVURL, ""))
+	s.urlInput = cleanURL
 	if strings.TrimSpace(s.urlInput) == "" && s.opts.MockURL != "" {
 		s.urlInput = s.opts.MockURL
 	}
@@ -525,7 +544,13 @@ func (a *App) webdavLoadState() {
 		s.providerID = sync.WebDAVProviderJianguoyun
 	}
 	s.userInput = a.st.Pref(prefWebDAVUsername, "")
+	if strings.TrimSpace(s.userInput) == "" && urlUser != "" {
+		s.userInput = urlUser
+	}
 	s.passInput = a.st.Pref(prefWebDAVPassword, "")
+	if s.passInput == "" && urlPass != "" {
+		s.passInput = urlPass
+	}
 
 	s.s3Endpoint = a.st.Pref(prefS3Endpoint, "")
 	s.s3Bucket = a.st.Pref(prefS3Bucket, "")
