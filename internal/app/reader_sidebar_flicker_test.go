@@ -114,8 +114,8 @@ func TestNativeReaderImageThumbPreload(t *testing.T) {
 		return out
 	}
 	onScreen := func() (n int) {
-		for _, node := range tt.Access().Nodes {
-			if node.Label == "图片批注缩略图" && node.Bounds.Y < 900 && node.Bounds.Y+node.Bounds.H > 0 {
+		for _, node := range tt.AccessAll() {
+			if node.Name == "图片批注缩略图" && node.Bounds.Y < 900 && node.Bounds.Y+node.Bounds.H > 0 {
 				n++
 			}
 		}
