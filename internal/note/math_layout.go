@@ -340,6 +340,19 @@ func isShortLowerIdent(n *mathNode) bool {
 	return false
 }
 
+func isFuncTextNode(n *mathNode) bool {
+	if n == nil || n.kind != mnText || len(n.text) < 2 {
+		return false
+	}
+	for i := 0; i < len(n.text); i++ {
+		c := n.text[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+			return false
+		}
+	}
+	return mathFuncNames[n.text]
+}
+
 func (l *mathLayouter) layoutSeq(items []*mathNode, env layoutEnv) layoutBox {
 	var out layoutBox
 	var x float32
@@ -368,6 +381,8 @@ func (l *mathLayouter) layoutSeq(items []*mathNode, env layoutEnv) layoutBox {
 				x += env.size * 0.18
 			} else if (prev.kind == mnMatrix || prev.kind == mnDelim) && (it.kind == mnMatrix || it.kind == mnDelim) {
 				x += env.size * 0.14
+			} else if isFuncTextNode(prev) && (it.kind == mnIdent || it.kind == mnScript) {
+				x += env.size * 0.16
 			}
 		}
 		child := l.layout(it, env)

@@ -25,43 +25,54 @@ const noteSaveDelay = time.Second
 const noteFontSize = 13.5
 
 type noteEditorSignals struct {
-	rev         *ui.Signal[int]
-	dirty       *ui.Signal[bool]
-	readOnly    *ui.Signal[bool]
-	failed      *ui.Signal[string]
-	spansVer    *ui.Signal[int]
-	linkOpen    *ui.Signal[bool]
-	linkURL     *ui.Signal[string]
-	citeOpen    *ui.Signal[bool]
-	mathOpen    *ui.Signal[bool]
-	mathLatex   *ui.Signal[string]
-	mathBlock   *ui.Signal[bool]
-	mathEditing *ui.Signal[bool]
+	rev           *ui.Signal[int]
+	dirty         *ui.Signal[bool]
+	readOnly      *ui.Signal[bool]
+	failed        *ui.Signal[string]
+	spansVer      *ui.Signal[int]
+	linkOpen      *ui.Signal[bool]
+	linkURL       *ui.Signal[string]
+	citeOpen      *ui.Signal[bool]
+	mathOpen      *ui.Signal[bool]
+	mathLatex     *ui.Signal[string]
+	mathBlock     *ui.Signal[bool]
+	mathEditing   *ui.Signal[bool]
+	colorOpen     *ui.Signal[bool]
+	itemLinkOpen  *ui.Signal[bool]
+	itemLinkQuery *ui.Signal[string]
+	findOpen      *ui.Signal[bool]
+	findQuery     *ui.Signal[string]
+	findCount     *ui.Signal[int]
+	findIdx       *ui.Signal[int]
 }
 
 type noteEditor struct {
-	id        int64
-	parent    int64
-	note      *note.Note
-	doc       *richtext.Document
-	saved     string
-	seen      uint64
-	dirty     bool
-	due       time.Time
-	focus     bool
-	failed    string
-	linkOpen  bool
-	linkURL   string
+	id           int64
+	parent       int64
+	note         *note.Note
+	doc          *richtext.Document
+	saved        string
+	seen         uint64
+	dirty        bool
+	due          time.Time
+	focus        bool
+	failed       string
+	linkOpen     bool
+	linkURL      string
 	mathOpen     bool
 	mathLatex    string
 	mathBlock    bool
 	mathPos      int
 	skipAutoMath bool
+	findOpen     bool
+	findQuery    string
+	findHits     []noteFindHit
+	findIdx      int
 	typing       bool
-	viewOnly  bool
-	rev       uint64
-	dressed   uint64
-	tried     map[*richtext.Attachment]bool
+	viewOnly     bool
+	rev          uint64
+	dressed      uint64
+	tried        map[*richtext.Attachment]bool
 
 	lib          int
 	fontSize     float32
@@ -79,11 +90,13 @@ type noteEditor struct {
 	parentAnnots int
 	parentAtts   int
 
-	el       ui.Element
-	saveFn   func()
-	onLink   func(url string)
-	cancelAt func()
-	sigs     *noteEditorSignals
+	el            ui.Element
+	saveFn        func()
+	onLink        func(url string)
+	pickImageFn   func()
+	searchItemsFn func(query string) []noteLinkCandidate
+	cancelAt      func()
+	sigs          *noteEditorSignals
 }
 
 func (e *noteEditor) sig() *noteEditorSignals {
@@ -93,18 +106,25 @@ func (e *noteEditor) sig() *noteEditorSignals {
 			ro = e.note.ReadOnly
 		}
 		e.sigs = &noteEditorSignals{
-			rev:         ui.NewSignal(0),
-			dirty:       ui.NewSignal(e.dirty),
-			readOnly:    ui.NewSignal(ro),
-			failed:      ui.NewSignal(e.failed),
-			spansVer:    ui.NewSignal(e.spansVer),
-			linkOpen:    ui.NewSignal(e.linkOpen),
-			linkURL:     ui.NewSignal(e.linkURL),
-			citeOpen:    ui.NewSignal(e.citeOpen),
-			mathOpen:    ui.NewSignal(e.mathOpen),
-			mathLatex:   ui.NewSignal(e.mathLatex),
-			mathBlock:   ui.NewSignal(e.mathBlock),
-			mathEditing: ui.NewSignal(false),
+			rev:           ui.NewSignal(0),
+			dirty:         ui.NewSignal(e.dirty),
+			readOnly:      ui.NewSignal(ro),
+			failed:        ui.NewSignal(e.failed),
+			spansVer:      ui.NewSignal(e.spansVer),
+			linkOpen:      ui.NewSignal(e.linkOpen),
+			linkURL:       ui.NewSignal(e.linkURL),
+			citeOpen:      ui.NewSignal(e.citeOpen),
+			mathOpen:      ui.NewSignal(e.mathOpen),
+			mathLatex:     ui.NewSignal(e.mathLatex),
+			mathBlock:     ui.NewSignal(e.mathBlock),
+			mathEditing:   ui.NewSignal(false),
+			colorOpen:     ui.NewSignal(false),
+			itemLinkOpen:  ui.NewSignal(false),
+			itemLinkQuery: ui.NewSignal(""),
+			findOpen:      ui.NewSignal(e.findOpen),
+			findQuery:     ui.NewSignal(e.findQuery),
+			findCount:     ui.NewSignal(len(e.findHits)),
+			findIdx:       ui.NewSignal(e.findIdx),
 		}
 	}
 	return e.sigs
@@ -211,6 +231,8 @@ func (a *App) openNote(id int64) {
 	e.viewOnly = !a.canEdit()
 	e.saveFn = a.saveNote
 	e.onLink = a.openNoteLink
+	e.pickImageFn = func() { a.pickNoteImage(e) }
+	e.searchItemsFn = a.searchNoteLinkCandidates
 	a.ned = e
 }
 
@@ -221,6 +243,8 @@ func (a *App) openNotePost(id int64, c *ui.Context) {
 	e.viewOnly = !a.canEdit()
 	e.saveFn = a.saveNote
 	e.onLink = a.openNoteLink
+	e.pickImageFn = func() { a.pickNoteImage(e) }
+	e.searchItemsFn = a.searchNoteLinkCandidates
 	a.ned = e
 }
 
@@ -505,6 +529,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 		ui.Show(func() bool { return !es.readOnly.Get() && !e.viewOnly }, func() {
 			noteToolbar(t, e)
 		})
+		noteFindBar(e)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(14, 20, 14, 20)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				var cardsLayer ui.Element
@@ -616,11 +641,28 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 					if !ro {
 						ed.OnShortcut(ui.Cmd, ui.KeyK, e.openLink)
 					}
+					ed.OnShortcut(ui.Cmd, ui.KeyF, e.openFind)
 					e.citationMenu(ed)
 					e.mathMenu(ed, ro)
 					if e.focus {
 						e.focus = false
 						ed.AutoFocus()
+					}
+				})
+				var calloutLayer ui.Element
+				calloutLayer = ui.Box().Ref(&calloutLayer).Style(
+					s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
+				).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					if e.doc == nil {
+						return
+					}
+					paintNoteCalloutAccents(p, r, e.doc.VisibleParagraphs(), noteCalloutParagraphs(e), c.Theme().Dark)
+				})
+				ui.Effect(func() {
+					scroll.Y()
+					es.rev.Get()
+					if calloutLayer.Valid() {
+						calloutLayer.Repaint()
 					}
 				})
 			})
@@ -762,6 +804,15 @@ func noteEditorSpans(e *noteEditor, base float32, p int, pstyle richtext.Paragra
 			if firstComment {
 				spans[i].Style = s.Of(spans[i].Style, s.Padding(0, 0, 0, 18))
 				firstComment = false
+			}
+		}
+		if dark {
+			res := s.Resolve(spans[i].Style)
+			if bg := res.Background(); bg.IsSet() && bg.A > 180 && !res.TextColor().IsSet() {
+				lum := 0.299*float32(bg.R) + 0.587*float32(bg.G) + 0.114*float32(bg.B)
+				if lum > 175 {
+					spans[i].Style = s.Of(spans[i].Style, s.TextColor(s.Hex("#1a1d21")))
+				}
 			}
 		}
 		runeOff += nRunes
@@ -920,12 +971,35 @@ func (a *App) noteHeader() {
 			).
 			Label(tr("更多操作")).Tooltip(tr("更多操作")).
 			PopoverMenuButton(func(menu *ui.Menu) {
+				menu.Item(tr("查找…")).OnClick(e.openFind)
+				if hs := noteHeadings(e.doc); len(hs) > 0 {
+					menu.Submenu(tr("大纲目录"), func(sub *ui.Menu) {
+						for _, h := range hs {
+							h := h
+							indent := strings.Repeat("  ", max(h.Level-1, 0))
+							sub.Item(indent + h.Title).OnClick(func() {
+								e.jumpToHeading(h)
+							})
+						}
+					})
+				}
+				menu.Separator()
 				menu.Item(tr("复制文本")).OnClick(func() {
 					if e.doc != nil {
-						c.Clipboard().SetText(e.doc.Text().String())
+						c.Clipboard().SetText(note.PlainText(e.doc.Text()))
 						a.setStatus(tr("已复制笔记内容"))
 					}
 				})
+				menu.Item(tr("复制为 Markdown")).OnClick(func() {
+					if e.doc != nil {
+						c.Clipboard().SetText(note.ToMarkdown(e.doc.Text()))
+						a.setStatus(tr("已复制 Markdown"))
+					}
+				})
+				menu.Item(tr("导出为 Markdown…")).OnClick(func() {
+					a.afterBuild(func() { a.exportNoteMarkdown(e) })
+				})
+				menu.Separator()
 				menu.Item(tr("笔记与批注")).OnClick(a.openNotesHub)
 				menu.Item(tr("管理笔记模板…")).OnClick(a.openNoteTemplates)
 			}).
@@ -995,7 +1069,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 	toggle := func(key, tip, icon string, on *ui.Signal[bool], run func()) ui.Element {
 		return ui.Toggle(on, "").Key("note-"+key).KeepFocus().
 			Style(
-				s.MinWidth(0), s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.MinWidth(0), s.Width(21), s.Height(22), s.Padding(0), s.Radius(5),
 				s.Justify(s.Center), s.Align(s.Center),
 				s.TextColor(s.Palette.TextMuted),
 				s.Hover(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
@@ -1019,7 +1093,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 	}
 	ui.Toolbar(func() {
 		marginToolbarSelect(styleLabel, styles).Key("note-style").KeepFocus().
-			Style(s.MinWidth(76), s.Width(76), s.Padding(4, 8)).Label(tr("格式化文本")).
+			Style(s.MinWidth(70), s.Width(70), s.Padding(4, 6)).Label(tr("格式化文本")).
 			OnChange(func() {
 				chosen := styleLabel.Peek()
 				for i, lbl := range styles {
@@ -1066,9 +1140,22 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 		toggle("strike", tr("删除线"), "strikethrough", strikeOn, doc.ToggleStrikethrough)
 		toggle("sup", tr("上标"), "superscript", supOn, func() { tag(note.TagSup) })
 		toggle("sub", tr("下标"), "subscript", subOn, func() { tag(note.TagSub) })
+		colorBtn := ui.ButtonBase().Key("note-color").KeepFocus().
+			Style(
+				s.MinWidth(0), s.Width(21), s.Height(22), s.Padding(0), s.Radius(5),
+				s.Justify(s.Center), s.Align(s.Center),
+				s.TextColor(s.Palette.TextMuted),
+				hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+			).
+			Label(tr("文字颜色与高亮")).Tooltip(tr("文字颜色与高亮")).
+			OnClick(func() { es.colorOpen.Set(!es.colorOpen.Peek()) }).
+			Children(func() {
+				ui.Icon(icons.Get("palette")).Style(s.FontSize(13))
+			})
+		noteColorPopover(colorBtn, e)
 		mathBtn := ui.ButtonBase().Key("note-math").KeepFocus().
 			Style(
-				s.MinWidth(0), s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.MinWidth(0), s.Width(21), s.Height(22), s.Padding(0), s.Radius(5),
 				s.Justify(s.Center), s.Align(s.Center),
 				s.TextColor(s.Palette.TextMuted),
 				hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
@@ -1130,9 +1217,22 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 				})
 			})
 		})
+		insertBtn := ui.ButtonBase().Key("note-insert").KeepFocus().
+			Style(
+				s.MinWidth(0), s.Width(21), s.Height(22), s.Padding(0), s.Radius(5),
+				s.Justify(s.Center), s.Align(s.Center),
+				s.TextColor(s.Palette.TextMuted),
+				hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
+			).
+			Label(tr("插入元素")).Tooltip(tr("插入元素")).
+			PopoverMenuButton(func(m *ui.Menu) { noteInsertMenu(m, e) }).
+			Children(func() {
+				ui.Icon(icons.Get("plus")).Style(s.FontSize(13))
+			})
+		noteItemLinkPopover(insertBtn, e)
 		ui.Button("").Key("note-clear").KeepFocus().
 			Style(
-				s.MinWidth(0), s.Width(22), s.Height(22), s.Padding(0), s.Radius(5),
+				s.MinWidth(0), s.Width(21), s.Height(22), s.Padding(0), s.Radius(5),
 				s.Justify(s.Center), s.Align(s.Center),
 				s.TextColor(s.Palette.TextMuted),
 				hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
@@ -1143,7 +1243,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 				ui.Icon(icons.Get("remove-formatting")).Style(s.FontSize(13))
 			})
 	}).Label(tr("格式")).Style(
-		s.NoShrink(true), s.Padding(3, 6), s.Gap(1),
+		s.NoShrink(true), s.Padding(3, 4), s.Gap(1),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 	)
 }

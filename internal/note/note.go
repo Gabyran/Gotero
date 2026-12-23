@@ -240,7 +240,7 @@ func writeBlocks(b *strings.Builder, ps []richtext.Paragraph) {
 			}
 		case st.CodeBlock:
 			lang := sanitizeCodeLang(st.CodeInfo)
-			for j < len(ps) && ps[j].Style.CodeBlock && sanitizeCodeLang(ps[j].Style.CodeInfo) == lang && ps[j].Style.List == richtext.NoList {
+			for j < len(ps) && ps[j].Style.CodeBlock && sanitizeCodeLang(ps[j].Style.CodeInfo) == lang && ps[j].Style.List == richtext.NoList && ps[j].Style.Quote == st.Quote {
 				j++
 			}
 			if lang != "" {

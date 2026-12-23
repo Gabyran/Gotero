@@ -53,6 +53,9 @@ func WithCallout(st richtext.ParagraphStyle, kind string) richtext.ParagraphStyl
 	if st.QuoteDepth <= 0 {
 		st.QuoteDepth = 1
 	}
+	st.CodeBlock = false
+	st.CodeInfo = ""
+	st.Row = richtext.NoRow
 	st.ID = calloutIDPrefix + norm
 	return st
 }

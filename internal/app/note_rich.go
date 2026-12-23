@@ -57,6 +57,22 @@ func noteCalloutParagraphs(e *noteEditor) []string {
 }
 
 func paintNoteCalloutCards(p *ui.Painter, r ui.Rect, boxes []richtext.ParagraphBox, callouts []string, dark bool) {
+	walkNoteCalloutGroups(r, boxes, callouts, dark, func(card ui.Rect, look calloutLook, isGroupStart bool) {
+		p.Fill(card, look.bg, 6)
+	})
+}
+
+func paintNoteCalloutAccents(p *ui.Painter, r ui.Rect, boxes []richtext.ParagraphBox, callouts []string, dark bool) {
+	walkNoteCalloutGroups(r, boxes, callouts, dark, func(card ui.Rect, look calloutLook, isGroupStart bool) {
+		p.Fill(ui.Rect{X: card.X, Y: card.Y, W: 3.5, H: card.H}, look.accent, 2)
+		if isGroupStart {
+			lbl := p.ShapeText(look.label, s.Of(s.FontSize(11), s.FontWeight(600)), 0)
+			p.Text(lbl, card.X+12, card.Y+6, look.accent)
+		}
+	})
+}
+
+func walkNoteCalloutGroups(r ui.Rect, boxes []richtext.ParagraphBox, callouts []string, dark bool, fn func(card ui.Rect, look calloutLook, isGroupStart bool)) {
 	if len(boxes) == 0 || len(callouts) == 0 {
 		return
 	}
@@ -84,18 +100,12 @@ func paintNoteCalloutCards(p *ui.Painter, r ui.Rect, boxes []richtext.ParagraphB
 			topPad = 24
 		}
 		card := ui.Rect{
-			X: r.X - 4,
+			X: r.X,
 			Y: r.Y + first.Top - topPad,
-			W: r.W + 8,
+			W: r.W,
 			H: (last.Top + last.Height) - first.Top + topPad + 10,
 		}
-		look := noteCalloutLook(kind, dark)
-		p.Fill(card, look.bg, 6)
-		p.Fill(ui.Rect{X: card.X, Y: card.Y, W: 3, H: card.H}, look.accent, 2)
-		if isGroupStart {
-			lbl := p.ShapeText(look.label, s.Of(s.FontSize(11), s.FontWeight(600)), 0)
-			p.Text(lbl, card.X+12, card.Y+6, look.accent)
-		}
+		fn(card, noteCalloutLook(kind, dark), isGroupStart)
 		i = j
 	}
 }
