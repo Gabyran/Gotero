@@ -289,3 +289,15 @@ func TestCmdAddNotePlainTextWithoutCitations(t *testing.T) {
 		t.Fatalf("unexpected errors: alerts=%+v errs=%+v", doc.alerts, env.errs.snapshot())
 	}
 }
+
+func TestParseNoteSegmentsPreservesMathFormula(t *testing.T) {
+	html := `<div data-schema-version="9"><p>公式 <span class="math">$E = mc^2$</span> 结束</p><pre class="math">$$\sum_{i=1}^n x_i$$</pre></div>`
+	segs := ParseNoteSegments(html)
+	if len(segs) != 1 || segs[0].Citation != nil {
+		t.Fatalf("segments = %+v", segs)
+	}
+	want := "公式 E = mc² 结束\n∑ᵢ₌₁ⁿ xᵢ"
+	if segs[0].Text != want {
+		t.Fatalf("ParseNoteSegments math text = %q, want %q", segs[0].Text, want)
+	}
+}
