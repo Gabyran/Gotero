@@ -129,6 +129,23 @@ func atomOf(n *xhtml.Node) *Atom {
 	return nil
 }
 
+func NewMathAtom(latex string, block bool) *Atom {
+	return newMathAtom(latex, block, formatMathHTML(latex, block))
+}
+
+func NewMathAttachment(latex string, block bool) *richtext.Attachment {
+	a := NewMathAtom(latex, block)
+	return &richtext.Attachment{Name: a.Label, Width: a.Width, Height: a.Height, Data: a}
+}
+
+func BlockMathStyle(base richtext.ParagraphStyle) richtext.ParagraphStyle {
+	return richtext.ParagraphStyle{ID: mathBlockID, Quote: base.Quote, QuoteDepth: base.QuoteDepth}
+}
+
+func IsBlockMathStyle(st richtext.ParagraphStyle) bool {
+	return st.ID == mathBlockID
+}
+
 func newMathAtom(latex string, block bool, rawHTML string) *Atom {
 	if rawHTML == "" {
 		rawHTML = formatMathHTML(latex, block)
