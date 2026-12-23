@@ -206,3 +206,192 @@ func TestCalloutAndSyntaxCodeVisualRenderLightAndDark(t *testing.T) {
 		t.Fatal("missing dark frame")
 	}
 }
+
+func TestNoteColorAndHighlightPopoverAppliesStyles(t *testing.T) {
+	a, _ := noteTestApp(t)
+	parent := itemIDByKey(t, a, "BOOK0001")
+	id, err := a.st.NewNote(parent, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SaveNote(id, `<div data-schema-version="9"><p>关键结论</p></div>`); err != nil {
+		t.Fatal(err)
+	}
+	a.load()
+	a.openChildNote(id)
+	a.openNote(id)
+
+	tt := newV1Tester(t, a.notePane, 420, 740)
+	frames(tt, 3)
+
+	a.ned.doc.SetSelection(0, 4)
+	frames(tt, 1)
+	if err := tt.Click("文字颜色与高亮"); err != nil {
+		t.Fatalf("missing color/highlight toolbar button: %v", err)
+	}
+	frames(tt, 2)
+	if err := tt.Click("朱红"); err != nil {
+		t.Fatalf("missing text color swatch 朱红: %v", err)
+	}
+	frames(tt, 1)
+	if err := tt.Click("暖黄"); err != nil {
+		t.Fatalf("missing highlight swatch 暖黄: %v", err)
+	}
+	frames(tt, 2)
+
+	a.saveNote()
+	saved := storedNote(t, a, id)
+	if !strings.Contains(saved, "color: #c43c2b") {
+		t.Fatalf("saved HTML missing text color #c43c2b:\n%s", saved)
+	}
+	if !strings.Contains(saved, "background-color: #fff3a3") {
+		t.Fatalf("saved HTML missing highlight #fff3a3:\n%s", saved)
+	}
+}
+
+func TestNoteInsertToolsTableCodeCalloutHRImageAndItemLink(t *testing.T) {
+	a, _ := noteTestApp(t)
+	parent := itemIDByKey(t, a, "BOOK0001")
+	id, err := a.st.NewNote(parent, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.load()
+	a.openChildNote(id)
+	a.openNote(id)
+
+	tt := newV1Tester(t, a.notePane, 420, 740)
+	frames(tt, 3)
+
+	if _, ok := tt.Find("插入元素"); !ok {
+		t.Fatalf("toolbar missing 插入元素 button: %v", tt.Texts())
+	}
+
+	a.ned.insertTable(2, 2)
+	a.ned.addTableRow()
+	a.ned.addTableCol()
+	frames(tt, 1)
+	html := a.ned.note.HTML(a.ned.doc.Text())
+	if !strings.Contains(html, "<table>") || strings.Count(html, "<tr>") != 3 || strings.Count(html, "<th>") != 3 {
+		t.Fatalf("table insert/addRow/addCol produced unexpected HTML:\n%s", html)
+	}
+	a.ned.deleteTableCol()
+	a.ned.deleteTableRow()
+	frames(tt, 1)
+	html = a.ned.note.HTML(a.ned.doc.Text())
+	if strings.Count(html, "<tr>") != 2 || strings.Count(html, "<th>") != 2 {
+		t.Fatalf("table deleteRow/deleteCol produced unexpected HTML:\n%s", html)
+	}
+
+	end := a.ned.doc.Text().Len()
+	a.ned.doc.SetSelection(end, end)
+	a.ned.insertHR()
+	end = a.ned.doc.Text().Len()
+	a.ned.doc.SetSelection(end, end)
+	a.ned.doc.InsertText("\nprint(1)")
+	a.ned.setCodeBlock("python")
+	end = a.ned.doc.Text().Len()
+	a.ned.doc.SetSelection(end, end)
+	a.ned.doc.InsertText("\n重要结论")
+	a.ned.setCallout("important")
+	end = a.ned.doc.Text().Len()
+	a.ned.doc.SetSelection(end, end)
+	a.ned.doc.InsertText("\n")
+	a.ned.insertItemLink("BOOK0001", "镜子之屋")
+
+	pngPath := filepath.Join(t.TempDir(), "chart.png")
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 240, 80))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pngPath, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ned.insertImageFromFile(pngPath); err != nil {
+		t.Fatalf("insertImageFromFile failed: %v", err)
+	}
+
+	a.saveNote()
+	saved := storedNote(t, a, id)
+	for _, want := range []string{
+		"<table>",
+		"<hr>",
+		`<pre><code class="language-python">print(1)</code></pre>`,
+		`<blockquote data-callout="important">`,
+		`<a href="gotero://item/BOOK0001"`,
+		`data-attachment-key="`,
+	} {
+		if !strings.Contains(saved, want) {
+			t.Fatalf("saved HTML missing %q:\n%s", want, saved)
+		}
+	}
+}
+
+func TestNoteInPlaceFindAndHeadingOutline(t *testing.T) {
+	a, _ := noteTestApp(t)
+	parent := itemIDByKey(t, a, "BOOK0001")
+	id, err := a.st.NewNote(parent, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawHTML := `<div data-schema-version="9">` +
+		`<h1>Attention 架构</h1>` +
+		`<p>第一段介绍 attention 机制。</p>` +
+		`<h2>实验对比</h2>` +
+		`<p>第三段总结 ATTENTION 收益。</p>` +
+		`</div>`
+	if err := a.st.SaveNote(id, rawHTML); err != nil {
+		t.Fatal(err)
+	}
+	a.load()
+	a.openChildNote(id)
+	a.openNote(id)
+
+	headings := noteHeadings(a.ned.doc)
+	if len(headings) != 2 || headings[0].Level != 1 || headings[0].Title != "Attention 架构" || headings[1].Level != 2 || headings[1].Title != "实验对比" {
+		t.Fatalf("unexpected headings: %+v", headings)
+	}
+
+	tt := newV1Tester(t, a.notePane, 420, 740)
+	frames(tt, 3)
+
+	a.ned.openFind()
+	frames(tt, 2)
+	if _, ok := tt.Find("在笔记中查找"); !ok {
+		t.Fatalf("find input did not open: %v", tt.Texts())
+	}
+	tt.Type("attention")
+	frames(tt, 2)
+	if !strings.Contains(strings.Join(tt.Texts(), " | "), "1 / 3") {
+		t.Fatalf("expected 1 / 3 match counter, got: %v", tt.Texts())
+	}
+	a0, z0 := a.ned.doc.Selection()
+	if z0-a0 != len("attention") {
+		t.Fatalf("first match selection = [%d,%d]", a0, z0)
+	}
+	if err := tt.Click("下一个匹配"); err != nil {
+		t.Fatal(err)
+	}
+	frames(tt, 2)
+	if !strings.Contains(strings.Join(tt.Texts(), " | "), "2 / 3") {
+		t.Fatalf("expected 2 / 3 after next, got: %v", tt.Texts())
+	}
+	a1, z1 := a.ned.doc.Selection()
+	if a1 <= a0 || z1-a1 != len("attention") {
+		t.Fatalf("second match selection = [%d,%d] did not advance from %d", a1, z1, a0)
+	}
+	if err := tt.Click("上一个匹配"); err != nil {
+		t.Fatal(err)
+	}
+	frames(tt, 2)
+	if !strings.Contains(strings.Join(tt.Texts(), " | "), "1 / 3") {
+		t.Fatalf("expected 1 / 3 after prev, got: %v", tt.Texts())
+	}
+	if err := tt.Click("关闭查找"); err != nil {
+		t.Fatal(err)
+	}
+	frames(tt, 2)
+	if _, ok := tt.Find("在笔记中查找"); ok {
+		t.Fatal("find bar did not close")
+	}
+}
