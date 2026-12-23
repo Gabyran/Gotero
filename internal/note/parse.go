@@ -30,14 +30,33 @@ type htmlParser struct {
 
 func (n *Note) parseNodes(nodes []*xhtml.Node) richtext.Text {
 	p := &htmlParser{note: n, space: true}
-	for _, x := range nodes {
-		p.walk(x, richtext.Attributes{})
-	}
+	p.walkNodes(nodes, richtext.Attributes{})
 	p.flush()
 	if len(p.paras) == 0 {
 		return richtext.Text{}
 	}
 	return richtext.TextOf(p.paras...)
+}
+
+func (p *htmlParser) walkNodes(nodes []*xhtml.Node, a richtext.Attributes) {
+	for i := 0; i < len(nodes); {
+		if p.pre == 0 && !p.inCell {
+			if latex, end, ok := matchMultiParaBlockMath(nodes, i); ok {
+				p.note.hasDelimMath = true
+				p.addBlockMathAtom(newMathAtom(latex, true, ""))
+				i = end
+				continue
+			}
+			if latex, ok := extractSingleParaBlockMath(nodes[i]); ok {
+				p.note.hasDelimMath = true
+				p.addBlockMathAtom(newMathAtom(latex, true, ""))
+				i++
+				continue
+			}
+		}
+		p.walk(nodes[i], a)
+		i++
+	}
 }
 
 func (p *htmlParser) begin() {
@@ -364,9 +383,7 @@ func (p *htmlParser) walk(n *xhtml.Node, a richtext.Attributes) {
 		}
 		st.Quote = true
 		p.style = st
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			p.walk(c, a)
-		}
+		p.walkNodes(children(n), a)
 		p.flush()
 		p.style = saved
 		return
