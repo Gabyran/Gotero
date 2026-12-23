@@ -389,10 +389,7 @@ func (a *App) startCaptureServerWith(opts captureServerOptions) {
 	st.onPairStart = opts.onPairStart
 	st.mu.Unlock()
 
-	selection := connector.NewStaticSelection(a.st)
-	if libs, err := a.st.Libraries(context.Background()); err == nil && len(libs) > 0 {
-		selection.Set(libs[0].TreeViewID())
-	}
+	selection := a.newConnectorSelection()
 
 	capturer := opts.capturer
 	if capturer == nil {

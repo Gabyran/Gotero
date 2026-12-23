@@ -239,7 +239,7 @@ func (a *App) refreshLibrary(keep int64) {
 	if cur.kind == "coll" {
 		cur.name = a.collName(cur.id)
 	}
-	sg.cur.Set(cur)
+	a.setCurScope(cur)
 	a.reload()
 	sg.detail.Set(nil)
 	if i, ok := a.index[keep]; ok {
@@ -1180,7 +1180,7 @@ func (a *App) newItem(typ string) {
 	case cur.kind == "tag" || a.inTrash():
 		sg.nav.Set("lib")
 		a.navRow = 0
-		sg.cur.Set(scope{kind: "lib", id: store.CollAll, name: tr(libName)})
+		a.setCurScope(scope{kind: "lib", id: store.CollAll, name: tr(libName)})
 	}
 	id, err := a.st.CreateItem(typ, coll)
 	if err != nil {

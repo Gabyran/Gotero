@@ -121,10 +121,7 @@ func (a *App) newMCPHandler() http.Handler {
 }
 
 func (a *App) startConnector() {
-	selection := connector.NewStaticSelection(a.st)
-	if libs, err := a.st.Libraries(context.Background()); err == nil && len(libs) > 0 {
-		selection.Set(libs[0].TreeViewID())
-	}
+	selection := a.newConnectorSelection()
 	mcp := a.newMCPHandler()
 	srv, err := connector.New(connector.Config{
 		Port:        connector.DefaultPort,

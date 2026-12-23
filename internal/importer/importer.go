@@ -175,7 +175,7 @@ func writeInto(db *store.Store, src *srcData) (*Result, error) {
 		seenItem[it.ID] = true
 		itemKeys[it.ID] = it.Key
 		add(`INSERT OR IGNORE INTO items(id,key,library,type,parent,version,synced,deleted,added,modified,title,creators_sort,date,listable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			it.ID, it.Key, it.Library, it.Type, it.ParentID, it.Version, it.Synced, boolInt(it.Deleted), it.DateAdded.Format("2006-01-02 15:04:05"), it.DateModified.Format("2006-01-02 15:04:05"), it.Title, creatorsSort(it.Creators), fieldValue(src.fields[it.ID], "date"), boolInt(!isAux(it.Type) || it.Type == "note" && it.ParentID == 0))
+			it.ID, it.Key, it.Library, it.Type, it.ParentID, it.Version, it.Synced, boolInt(it.Deleted), it.DateAdded.Format("2006-01-02 15:04:05"), it.DateModified.Format("2006-01-02 15:04:05"), it.Title, creatorsSort(it.Creators), fieldValue(src.fields[it.ID], "date"), boolInt(!isAux(it.Type) || (it.Type == "note" || it.Type == "attachment") && it.ParentID == 0))
 		bodies[it.ID] = []string{it.Title}
 		for _, c := range it.Creators {
 			bodies[it.ID] = append(bodies[it.ID], c.Display())

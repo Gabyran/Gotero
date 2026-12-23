@@ -360,7 +360,7 @@ func (a *App) tagselRename(old, name string) {
 	cur := a.sig().cur.Peek()
 	if cur.kind == "tag" && cur.name == old {
 		cur.name = name
-		a.sig().cur.Set(cur)
+		a.setCurScope(cur)
 	}
 	a.tagselAfterWrite()
 }

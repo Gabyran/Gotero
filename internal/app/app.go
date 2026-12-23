@@ -146,6 +146,7 @@ type App struct {
 	inputFocused bool
 	mu           sync.Mutex
 	status       string
+	liveCur      scope
 	sigOnce      sync.Once
 	sigs         *appSignals
 
@@ -512,8 +513,22 @@ func (a *App) load() {
 	a.restoreTabSession()
 }
 
+func (a *App) setCurScope(cur scope) {
+	a.mu.Lock()
+	a.liveCur = cur
+	a.mu.Unlock()
+	a.sig().cur.Set(cur)
+}
+
+func (a *App) currentScope() scope {
+	a.mu.Lock()
+	cur := a.liveCur
+	a.mu.Unlock()
+	return cur
+}
+
 func (a *App) selectScope(kind string, id int64, name string) {
-	a.sig().cur.Set(scope{kind: kind, id: id, name: name})
+	a.setCurScope(scope{kind: kind, id: id, name: name})
 	a.clearFilter()
 	a.reload()
 }
