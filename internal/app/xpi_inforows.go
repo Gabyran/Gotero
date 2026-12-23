@@ -109,7 +109,7 @@ func (a *App) pluginInfoRows(_ *ui.Theme) {
 		}
 		ui.Box().Style(
 			s.Columns(s.Tracks(s.Fixed(infoLabelColWidth()), s.Fr(1))),
-			s.GapX(10), s.GapY(5), s.Margin(5, 0, 0, 0),
+			s.GapX(spaceGroup), s.GapY(spaceTight), s.Margin(spaceTight, 0, 0, 0),
 		).Children(func() {
 			for _, v := range list {
 				label := v.row.Label
@@ -148,7 +148,7 @@ func (a *App) pluginInfoInput(key string, row xpi.InfoRow, label string) {
 		}).Element
 	}
 	in.Style(
-		s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(2, 5), s.Radius(4),
+		s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(spaceHair, spaceTight), s.Radius(4),
 		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 		s.FontSize(12.5),
 	).Label(label).OnFocus(func(focused bool) {

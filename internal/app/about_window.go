@@ -14,12 +14,12 @@ const appLicenseLine = "Gotero 是自由软件，依照 GNU Affero 通用公共�
 
 var (
 	aboutVersionBadge = s.Of(
-		s.Padding(2, 8), s.Radius(999),
+		s.Padding(spaceHair, spaceGroup), s.Radius(999),
 		s.Background(marginStyle.Fill),
 		s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
 	)
 	aboutDevBadge = s.Of(
-		s.Padding(2, 8), s.Radius(999),
+		s.Padding(spaceHair, spaceGroup), s.Radius(999),
 		s.Background(marginStyle.Warn.Alpha(0.14)),
 		s.BorderWidth(1), s.BorderColor(marginStyle.Warn.Alpha(0.32)),
 	)
@@ -78,9 +78,9 @@ func (a *App) aboutView() {
 			prereleases.Set(sn.Prereleases)
 		})
 
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(22, 24), s.Gap(12)).Children(func() {
-			ui.Column().Style(s.Gap(6)).Children(func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(spaceSection, spaceSection), s.Gap(spacePair)).Children(func() {
+			ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text("Gotero").Style(s.Font(settingsTitleFont), s.FontSize(24), s.FontWeight(600), s.LineHeight(1.2), s.TextColor(s.Palette.Text))
 					ui.Box().Style(aboutVersionBadge).Children(func() {
 						ui.Text(trf("版本 %s", ver)).Style(s.FontSize(11.5), s.TextColor(marginStyle.InkSecondary), s.SingleLine(true))
@@ -100,14 +100,14 @@ func (a *App) aboutView() {
 				}
 			})
 
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-				ui.Text(tr("软件更新")).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Padding(2, 2, 0, 2))
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
+				ui.Text(tr("软件更新")).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Padding(spaceHair, spaceTight, 0, spaceTight))
 				a.settingsCard(func() {
 					ui.Column().Style(s.Width(s.Fill)).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.Padding(12, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 							ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true),
 								s.Background(func() s.Color { return aboutDotColor(snap.Get().Status) }))
-							ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 								ui.Text(func() string { return updateStatusText(snap.Get()) }).
 									Style(s.FontSize(13), s.FontWeight(500),
 										s.TextColor(func() s.Color { return aboutStatusColor(snap.Get().Status) }))
@@ -146,7 +146,7 @@ func (a *App) aboutView() {
 						})
 
 						ui.Show(func() bool { return snap.Get().Status == updateDownloading }, func() {
-							ui.Box().Style(s.Width(s.Fill), s.Padding(0, 14, 12, 14)).Children(func() {
+							ui.Box().Style(s.Width(s.Fill), s.Padding(0, spaceInset, spacePair, spaceInset)).Children(func() {
 								updateProgressBox(snap.Get)
 							})
 						})
@@ -156,7 +156,7 @@ func (a *App) aboutView() {
 							return (sn.Status == updateAvailable || sn.Status == updateReadyToRelaunch) &&
 								strings.TrimSpace(sn.ReleaseNotes) != ""
 						}, func() {
-							ui.Box().Style(s.Width(s.Fill), s.Padding(0, 14, 12, 14)).Children(func() {
+							ui.Box().Style(s.Width(s.Fill), s.Padding(0, spaceInset, spacePair, spaceInset)).Children(func() {
 								renderUpdateChangelog(
 									func() string { return strings.TrimSpace(snap.Get().ReleaseNotes) },
 									func() float32 { return max(float32(80), min(float32(140), size.Get().Height-360)) },

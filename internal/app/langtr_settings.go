@@ -129,7 +129,7 @@ func (a *App) trTestRow(kind, svcName string, disabled bool) {
 		}
 		return trTestState{busy: st.busy, msg: st.msg, kind: st.msgKind}
 	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.DynamicOn(state, func(v trTestState) {
 				line := func(text string, color s.Color) {
@@ -141,7 +141,7 @@ func (a *App) trTestRow(kind, svcName string, disabled bool) {
 				case v.msg == "":
 					line(tr("发一句话过去，看能不能连上"), s.Palette.TextMuted)
 				case v.kind == trMsgOK:
-					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Grow(1)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Grow(1)).Children(func() {
 						ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(s.Palette.Success), s.NoShrink(true))
 						line(v.msg, s.Palette.Success)
 					})
@@ -251,7 +251,7 @@ func (a *App) settingsTranslate() {
 		if len(curSvc.Fields) > 0 {
 			a.settingsRowSep()
 			svcName := tr(curSvc.Name)
-			ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(12, 14)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceInset), s.Padding(spacePair, spaceInset)).Children(func() {
 				for i, f := range curSvc.Fields {
 					value := a.langtr.inputs[trPrefKey(curSvc.Kind, f.Key)]
 					if value == nil {
@@ -262,7 +262,7 @@ func (a *App) settingsTranslate() {
 					if len(curSvc.Fields) == 1 {
 						fieldTitle = svcName + " " + fLabel
 					}
-					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 						ui.Text(fieldTitle).Style(s.FontSize(settingsRowLabel), s.FontWeight(500))
 						hint := f.Hint
 						if hint == "" {

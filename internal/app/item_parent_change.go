@@ -147,7 +147,7 @@ func (a *App) changeParentDialog() {
 		d.open = on
 	})
 	marginModal(cs.open, func() {
-		ui.Column().Style(s.Width(420), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(420), s.Gap(spaceGroup)).Children(func() {
 			ui.Text("选择条目").Style(s.FontWeight(s.Bold))
 			ui.TextInput(cs.query).Placeholder("搜索条目").OnChange(func() {
 				d.query = cs.query.Peek()
@@ -155,7 +155,7 @@ func (a *App) changeParentDialog() {
 				cs.rows.Set(a.changeParentCandidates())
 			}).AutoFocus().Label("搜索条目")
 			ui.ScrollView().Style(s.Height(300)).Children(func() {
-				ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 					ui.Show(func() bool { return len(cs.rows.Get()) == 0 }, func() {
 						ui.Text("没有匹配的条目").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 					})
@@ -165,7 +165,7 @@ func (a *App) changeParentDialog() {
 							title = "(无标题)"
 						}
 						ui.ButtonBase().Key(fmt.Sprintf("cparpick:%d", r.ID)).
-							Style(s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+							Style(s.Padding(spaceTight, spaceGroup), s.Radius(5), s.Gap(spaceGroup), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
 							Label(title).
 							OnClick(func() { a.changeParent(d.ids, r.ID) }).
 							Children(func() {
@@ -175,7 +175,7 @@ func (a *App) changeParentDialog() {
 					})
 				})
 			})
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Show(func() bool { return cs.stand.Get() != "" }, func() {
 					ui.Button(cs.stand).OnClick(func() { a.changeParent(d.ids, 0) })
 				})

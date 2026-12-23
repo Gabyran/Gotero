@@ -453,7 +453,7 @@ func (a *App) matrixView() {
 		m := &a.mx
 		ms := m.sig()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			ui.Row().Style(s.NoShrink(true), s.Padding(12, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Icon(icons.Get("layout-grid")).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
 				ui.Text(tr("文献矩阵")).Style(s.FontSize(15), s.FontWeight(s.Bold))
 				ui.Text(ms.msg).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
@@ -481,7 +481,7 @@ func (a *App) matrixToolbar() {
 		}
 		return ""
 	}
-	ui.Row().Style(s.NoShrink(true), s.Padding(4, 16, 8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.NoShrink(true), s.Padding(spaceTight, spaceInset, spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Button(tr("添加列")).PopoverMenuButton(func(menu *ui.Menu) {
 			for _, f := range matrixFields {
 				if refsContain(m.refs, f.Key) {
@@ -567,9 +567,9 @@ func (a *App) matrixTable() {
 		ms.rev.Get()
 		return m.ids
 	}
-	ui.Column().Style(s.Padding(8, 12), s.Gap(0)).Children(func() {
-		ui.Row().Style(s.Gap(1)).Children(func() {
-			ui.Row().Style(s.Width(matrixItemW), s.NoShrink(true), s.Padding(6, 8), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
+	ui.Column().Style(s.Padding(spaceGroup, spacePair), s.Gap(0)).Children(func() {
+		ui.Row().Style(s.Gap(spaceLine)).Children(func() {
+			ui.Row().Style(s.Width(matrixItemW), s.NoShrink(true), s.Padding(spaceGroup, spaceGroup), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
 				ui.Text(tr("条目")).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
 			})
 			ui.Box().Style(s.Width(matrixItemW), s.Height(1))
@@ -581,7 +581,7 @@ func (a *App) matrixTable() {
 					return sc >= 0 && sc < len(m.refs) && m.refs[sc] == ref
 				}
 				ui.Row().Style(
-					s.Width(a.matrixColWidth(ref)), s.NoShrink(true), s.Padding(6, 8), s.Gap(4), s.Align(s.Center),
+					s.Width(a.matrixColWidth(ref)), s.NoShrink(true), s.Padding(spaceGroup, spaceGroup), s.Gap(spaceTight), s.Align(s.Center),
 					s.Background(func() s.Color {
 						if over.Get() {
 							return s.Palette.Accent.Alpha(0.2)
@@ -629,10 +629,10 @@ func (a *App) matrixTable() {
 			if title == "" {
 				title = tr("(无标题)")
 			}
-			ui.Row().Style(s.Gap(1), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+			ui.Row().Style(s.Gap(spaceLine), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 				ui.ButtonBase().Key("mx-item-"+strconv.FormatInt(id, 10)).
 					Style(
-						s.Width(matrixItemW), s.NoShrink(true), s.Padding(6, 8),
+						s.Width(matrixItemW), s.NoShrink(true), s.Padding(spaceGroup, spaceGroup),
 						s.Justify(s.Start), s.Align(s.Center),
 						hoverFade(s.Background(s.Palette.SurfaceHover)),
 					).
@@ -654,7 +654,7 @@ func (a *App) matrixTable() {
 					}
 					ui.ButtonBase().Key("mx-"+strconv.FormatInt(id, 10)+"-"+ref).
 						Style(
-							s.Width(a.matrixColWidth(ref)), s.NoShrink(true), s.Padding(6, 8),
+							s.Width(a.matrixColWidth(ref)), s.NoShrink(true), s.Padding(spaceGroup, spaceGroup),
 							s.Justify(s.Start), s.Align(s.Start),
 							hoverFade(s.Background(s.Palette.SurfaceHover)),
 						).
@@ -689,7 +689,7 @@ func (a *App) matrixEditBar() {
 		a.matrixCommit()
 	}
 	ui.Row().Style(
-		s.NoShrink(true), s.Padding(8, 16), s.Gap(8), s.Align(s.Center),
+		s.NoShrink(true), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Background(s.Palette.Surface), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Text(func() string {
@@ -725,7 +725,7 @@ func (a *App) matrixRenameBar() {
 		}
 	}
 	ui.Row().Style(
-		s.NoShrink(true), s.Padding(8, 16), s.Gap(8), s.Align(s.Center),
+		s.NoShrink(true), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Background(s.Palette.Surface), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Text(tr("新名字")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -744,7 +744,7 @@ func (a *App) matrixFooter() {
 	m := &a.mx
 	ms := m.sig()
 	ui.Row().Style(
-		s.NoShrink(true), s.Padding(8, 16), s.Gap(8), s.Align(s.Center),
+		s.NoShrink(true), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Text(func() string {

@@ -238,7 +238,7 @@ func (a *App) settingsAppearance() {
 		a.settingsRowSep()
 
 		a.settingsRow(tr("主题色"), tr("按钮、选中行和开关用这个颜色"), func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.NoShrink(true)).Children(func() {
 				for _, p := range accentPresets {
 					col := s.Hex(p.Hex)
 					fixed := func() s.Color { return col }
@@ -266,7 +266,7 @@ func (a *App) settingsAppearance() {
 		ui.Show(func() bool { return accentPick.Get() || custom() }, func() {
 			a.settingsRowSep()
 			a.settingsRow(tr("自选颜色"), tr("点色块打开调色盘，或直接填色值"), func() {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					ui.ColorWell(well).Label(tr("自选色盘")).Tooltip(tr("打开调色盘")).OnChange(func() {
 						w := well.Peek()
 						a.setAccentHex(fmt.Sprintf("#%02x%02x%02x", w.R, w.G, w.B))
@@ -292,7 +292,7 @@ func (a *App) settingsAppearance() {
 		a.settingsRowSep()
 
 		a.settingsRow(tr("字号"), "", func() {
-			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text("A").Style(s.FontSize(11))
 				ui.Slider(fontScale, 0.77, 1.85).Style(s.Width(156)).Label(tr("字号")).OnChange(func() {
 					a.setFontSize(strconv.FormatFloat(fontScale.Peek(), 'f', 2, 64))
@@ -311,7 +311,7 @@ func (a *App) settingsAppearance() {
 	a.settingsCap(tr("条目右栏顶部的按钮"), nil)
 	a.settingsCard(func() {
 		a.settingsRow(tr("预览"), "", func() {
-			ui.Row().Style(s.Gap(2), s.Padding(4), s.Radius(8), s.Align(s.Center),
+			ui.Row().Style(s.Gap(spaceTight), s.Padding(spaceTight), s.Radius(8), s.Align(s.Center),
 				s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 				for _, d := range quickActionDefs {
 					ui.Show(quick[d.Key], func() {
@@ -329,21 +329,21 @@ func (a *App) settingsAppearance() {
 					}
 					return true
 				}, func() {
-					ui.Text(tr("已全部隐藏")).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.Padding(3, 8))
+					ui.Text(tr("已全部隐藏")).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.Padding(spaceTight, spaceGroup))
 				})
 			})
 		})
 		a.settingsRowSep()
 
 		a.settingsStackRow("", "", func() {
-			ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Width(s.Fill), s.GapY(10), s.GapX(16), s.Padding(2, 0)).Children(func() {
+			ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Width(s.Fill), s.GapY(spacePair), s.GapX(spaceInset), s.Padding(spaceHair, 0)).Children(func() {
 				for _, d := range quickActionDefs {
 					on := quick[d.Key]
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Checkbox(on, "").Label(tr(d.Label)).OnChange(func() {
 							a.setQuickAction(d.Key, on.Peek())
 						})
-						ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Grow(1), s.MinWidth(0)).OnClick(func() {
+						ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Grow(1), s.MinWidth(0)).OnClick(func() {
 							on.Set(!on.Peek())
 							a.setQuickAction(d.Key, on.Peek())
 						}).Children(func() {
@@ -386,9 +386,9 @@ func appearancePreview(density *ui.Signal[int], fontScale *ui.Signal[float64]) {
 	titleSize := func() float32 { return 13 * float32(fontScale.Get()) }
 	metaSize := func() float32 { return 12 * float32(fontScale.Get()) }
 	meta := s.Of(s.FontSize(metaSize), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-	ui.Column().Style(s.Width(s.Fill), s.Padding(4, 6, 8, 6), s.Background(s.Palette.Surface), s.Radius(0, 0, 9, 9)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(spaceTight, spaceGroup, spaceGroup, spaceGroup), s.Background(s.Palette.Surface), s.Radius(0, 0, 9, 9)).Children(func() {
 		for i, r := range rows {
-			el := ui.Row().Style(s.Width(s.Fill), s.Padding(rowPad), s.Gap(10), s.Radius(6), s.Align(s.Center))
+			el := ui.Row().Style(s.Width(s.Fill), s.Padding(rowPad), s.Gap(spaceGroup), s.Radius(6), s.Align(s.Center))
 			if i == 0 {
 				el.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
 			}

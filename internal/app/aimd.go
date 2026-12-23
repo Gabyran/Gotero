@@ -255,7 +255,7 @@ func (m *aiMarkdown) run(txt string, st aiInline) {
 	if st.code {
 		attrs = append(attrs,
 			s.Font(aiMono), s.FontSize(m.size*0.9),
-			s.Background(s.Palette.SurfacePressed), s.Radius(4), s.Padding(1, 4),
+			s.Background(s.Palette.SurfacePressed), s.Radius(4), s.Padding(spaceHair, spaceTight),
 		)
 	}
 	e := ui.Text(txt)
@@ -266,7 +266,7 @@ func (m *aiMarkdown) run(txt string, st aiInline) {
 
 var aiPageChipLook = s.Of(
 	s.FontSize(11), s.FontWeight(s.Medium), s.FontFeatures("tnum"),
-	s.TextColor(s.Palette.Accent), s.Radius(4), s.Padding(1, 5),
+	s.TextColor(s.Palette.Accent), s.Radius(4), s.Padding(spaceHair, spaceTight),
 	s.Cursor(s.CursorPointer),
 	s.Background(s.Palette.Accent.Alpha(0.10)),
 	hoverFade(s.Background(s.Palette.Accent.Alpha(0.18))),
@@ -305,7 +305,7 @@ func (m *aiMarkdown) list(n *html.Node, caret bool) {
 	if m.size > 0 && m.line > 0 {
 		lh = m.line / m.size
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
 		i := start
 		for li := n.FirstChild; li != nil; li = li.NextSibling {
 			if li.Type != html.ElementNode || li.Data != "li" {
@@ -317,13 +317,13 @@ func (m *aiMarkdown) list(n *html.Node, caret bool) {
 			}
 			i++
 			item, tail := li, caret && li == last
-			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Start)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
 				ui.Text(mark).Style(
 					s.FontSize(m.size), s.LineHeight(lh),
 					s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"),
 					s.Width(m.size*1.2), s.NoShrink(true),
 				)
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(4)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(spaceTight)).Children(func() {
 					if aiHasBlock(item) {
 						m.blocks(item, tail)
 						return
@@ -377,7 +377,7 @@ func (m *aiMarkdown) code(n *html.Node) {
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8),
 	).Children(func() {
 		ui.Row().Style(
-			s.Width(s.Fill), s.Padding(4, 6, 4, 10), s.Align(s.Center),
+			s.Width(s.Fill), s.Padding(spaceTight, spaceGroup, spaceTight, spacePair), s.Align(s.Center),
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		).Children(func() {
 			ui.Text(lang).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
@@ -386,7 +386,7 @@ func (m *aiMarkdown) code(n *html.Node) {
 					onCopy(src)
 				}
 			}).Style(
-				s.Padding(2, 5), s.Radius(4), s.Gap(4), s.Align(s.Center),
+				s.Padding(spaceHair, spaceTight), s.Radius(4), s.Gap(spaceTight), s.Align(s.Center),
 				hoverFade(s.Background(s.Palette.SurfaceHover)),
 			).Children(func() {
 				ui.Icon(icons.Get("copy")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -394,7 +394,7 @@ func (m *aiMarkdown) code(n *html.Node) {
 			})
 		})
 		ui.ScrollView().Style(s.Width(s.Fill), s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).Children(func() {
-			ui.Text(src).Selectable().Style(s.Font(aiMono), s.FontSize(12), s.LineHeight(19.0/12), s.Padding(9, 12))
+			ui.Text(src).Selectable().Style(s.Font(aiMono), s.FontSize(12), s.LineHeight(19.0/12), s.Padding(spaceGroup, spacePair))
 		})
 	})
 }
@@ -410,9 +410,9 @@ func (m *aiMarkdown) quote(n *html.Node, caret bool) {
 	}
 	ui.Column().Style(
 		s.Width(s.Fill), s.Background(marginStyle.Margin),
-		s.Radius(8), s.Padding(10, 14, 12, 14), s.Gap(5),
+		s.Radius(8), s.Padding(spacePair, spaceInset, spacePair, spaceInset), s.Gap(spaceTight),
 	).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get("quote")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			ui.Text(tr("原文")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			if label != "" {
@@ -509,7 +509,7 @@ func (m *aiMarkdown) table(n *html.Node) {
 						w = 600
 					}
 					cell := td
-					ui.Column().Style(s.Grow(1), s.Basis(0), s.Shrink(1), s.Padding(5, 8)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.Shrink(1), s.Padding(spaceTight, spaceGroup)).Children(func() {
 						m.para(aiKids(cell), m.size-1, w, s.Palette.Text, false)
 					})
 				}

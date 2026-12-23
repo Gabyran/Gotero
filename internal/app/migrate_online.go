@@ -16,7 +16,7 @@ import (
 
 func (a *App) migrateOnlineSource() {
 	ms := a.mig.sig()
-	ui.Column().Style(s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 		ui.TextInput(ms.apiKey).Password(true).Placeholder(tr("粘贴 zotero.org 的 API 密钥")).
 			OnChange(func() {
 				a.mig.apiKey = ms.apiKey.Peek()
@@ -36,7 +36,7 @@ func (a *App) migrateOnlineSource() {
 		ui.Text(ms.onlineErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 	})
 	ui.Spacer()
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button(tr("取消")).Key("mig-online-cancel").OnClick(a.closeMigration)
 		ui.PrimaryButton(tr("开始迁移")).Key("mig-online-start").
 			Disabled(func() bool { return strings.TrimSpace(ms.apiKey.Get()) == "" }).

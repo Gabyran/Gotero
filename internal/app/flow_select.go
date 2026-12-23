@@ -449,7 +449,7 @@ func (r *flowReader) selectionBar() {
 				}
 				ui.DynamicOn(keyFn, func(pk flowBarKey) {
 					if pk.hasSel {
-						ui.Row().Style(s.Height(flowBarH-2), s.Padding(0, 6), s.Gap(4), s.Align(s.Center)).Children(func() {
+						ui.Row().Style(s.Height(flowBarH-2), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 							r.overlaySelectionActions(r.selectionParts())
 						})
 						return
@@ -462,13 +462,13 @@ func (r *flowReader) selectionBar() {
 						colStyle = s.MinWidth(flowBarW)
 					}
 					ui.Column().Style(colStyle).Children(func() {
-						ui.Row().Style(s.Height(flowBarH-2), s.Padding(0, 6), s.Gap(4), s.Align(s.Center)).Children(func() {
+						ui.Row().Style(s.Height(flowBarH-2), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 							r.overlayAnnotActions(pk)
 						})
 						switch pk.comment {
 						case popCommentEdit:
 							ui.Divider()
-							ui.Row().Style(s.Padding(6, 8), s.Width(flowBarW)).Children(func() {
+							ui.Row().Style(s.Padding(spaceGroup, spaceGroup), s.Width(flowBarW)).Children(func() {
 								a, _ := r.annotByKey(pk.targetKey)
 								r.popupCommentArea(pk.targetKey, a.Comment)
 							})
@@ -476,7 +476,7 @@ func (r *flowReader) selectionBar() {
 							ui.Divider()
 							draft := sg.commentDraft
 							note := ui.ButtonBase().Key("flow-apop-comment-note").Label(tr("批注评论")).Disabled(!pk.editable).
-								Style(s.Margin(4), s.Padding(4, 6), s.Gap(5), s.Radius(6), s.Align(s.Start), s.Width(flowBarW-8))
+								Style(s.Margin(spaceTight), s.Padding(spaceTight, spaceGroup), s.Gap(spaceTight), s.Radius(6), s.Align(s.Start), s.Width(flowBarW-2*spaceTight))
 							if pk.editable {
 								note.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
 								note.OnClick(func() {
@@ -485,7 +485,7 @@ func (r *flowReader) selectionBar() {
 								})
 							}
 							note.Children(func() {
-								ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+								ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(spaceHair, 0, 0, 0), s.NoShrink(true))
 								ui.DynamicOn(func() string {
 									if d := draft.Get(); r.commentFocus && r.commentKey == pk.targetKey {
 										return d
@@ -598,7 +598,7 @@ func (r *flowReader) overlaySelectionActions(parts []flowSelPart) {
 	annotColorDots(r.annotColors(), r.pen, 16, tr("标记颜色"), true, r.opts.EditColors, func(hex string) {
 		r.applyColor(hex, parts, nil)
 	})
-	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 3))
+	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, spaceTight))
 	flowIconButton("underline", tr("下划线")).OnClick(func() {
 		r.createAnnotation("underline", r.pen, parts, false)
 	})
@@ -630,7 +630,7 @@ func (r *flowReader) overlayAnnotActions(pk flowBarKey) {
 			r.applyColor(hex, nil, target)
 		}
 	})
-	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 3))
+	ui.Box().Style(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, spaceTight))
 	del := barTextButton(tr("删除")).Disabled(!pk.editable)
 	if pk.editable {
 		del.OnClick(func() {
@@ -653,7 +653,7 @@ func (r *flowReader) applyColor(col string, parts []flowSelPart, target *flowAnn
 
 func barTextButton(label string) ui.Element {
 	return ui.ButtonBase().Style(
-		s.Padding(4, 8), s.Radius(6),
+		s.Padding(spaceTight, spaceGroup), s.Radius(6),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(label).Tooltip(label).Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.Text))

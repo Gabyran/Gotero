@@ -579,22 +579,22 @@ func (a *App) uriView() {
 				a.closeURI()
 			}
 
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(10)).Children(func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceInset), s.Gap(spacePair)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text("链接:").Style(s.Width(40))
 					ui.TextInput(urlSig).Placeholder("https://…").
 						OnChange(func() { d.url = urlSig.Peek() }).
 						OnSubmit(submit).
 						Label("链接").Style(s.Grow(1))
 				})
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text("标题:").Style(s.Width(40))
 					ui.TextInput(titleSig).
 						OnChange(func() { d.title = titleSig.Peek() }).
 						OnSubmit(submit).
 						Label("标题").Style(s.Grow(1))
 				})
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text(msgSig).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 					ui.Button("取消").OnClick(a.closeURI)
 					ui.PrimaryButton("确定").OnClick(submit)
@@ -841,7 +841,7 @@ func (a *App) dropHint() {
 			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), s.Justify(s.Center),
 		).PassThrough(true).Children(func() {
 			ui.Row().Style(
-				s.Gap(6), s.Padding(7, 14), s.Align(s.Center), s.Radius(16),
+				s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset), s.Align(s.Center), s.Radius(16),
 				s.Background(s.Palette.Accent),
 				s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.Palette.Text.Alpha(0.18)}),
 			).Children(func() {

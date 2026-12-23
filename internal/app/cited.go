@@ -317,10 +317,10 @@ func (a *App) citedInfoRow(t *ui.Theme) {
 			return
 		}
 		e := a.citedEntry(q, true)
-		ui.Box().Style(s.Columns(s.Tracks(s.Fixed(infoLabelColWidth()), s.Fr(1))), s.GapX(10)).Children(func() {
+		ui.Box().Style(s.Columns(s.Tracks(s.Fixed(infoLabelColWidth()), s.Fr(1))), s.GapX(spaceGroup)).Children(func() {
 			ui.Text(tr("被引次数")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
-			ui.Column().Style(s.MinWidth(0), s.Gap(1)).Children(func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.MinWidth(0), s.Gap(0)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					a.citedText(e, s.Palette.Text, true)
 					a.citedRefreshButton(q)
 				})
@@ -334,7 +334,7 @@ func (a *App) citedInfoRow(t *ui.Theme) {
 
 func (a *App) citedRefreshButton(q citations.Query) {
 	ui.ButtonBase().Style(
-		s.Padding(2, 6), s.Radius(4), s.Align(s.Center),
+		s.Padding(spaceHair, spaceGroup), s.Radius(4), s.Align(s.Center),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(tr("刷新被引次数")).OnClick(func() {
 		a.cited.Refresh([]citations.Query{q})

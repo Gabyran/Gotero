@@ -281,7 +281,7 @@ func (a *App) popoutHeaderBar(pw *popoutWindow) {
 		return ""
 	})
 	ui.Row().Label(popoutLocalText("独立阅读窗口栏", "Pop-out Reader Bar")).Style(
-		s.Height(36), s.Padding(0, 12), s.Gap(8), s.Align(s.Center),
+		s.Height(36), s.Padding(0, spacePair), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Background(s.Palette.Surface),
 	).Children(func() {
 		ui.Icon(icons.Get("file-text")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
@@ -290,7 +290,7 @@ func (a *App) popoutHeaderBar(pw *popoutWindow) {
 			Label(dockLabel).
 			Tooltip(dockLabel).
 			Style(
-				s.Height(26), s.Padding(0, 10), s.Radius(6), s.Gap(5), s.Align(s.Center),
+				s.Height(26), s.Padding(0, spaceGroup), s.Radius(6), s.Gap(spaceTight), s.Align(s.Center),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				hoverFade(s.Background(s.Palette.SurfaceHover)),
 			).

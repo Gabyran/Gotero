@@ -574,7 +574,7 @@ func (a *App) noteTemplatesView() {
 				s.Width(244), s.NoShrink(true), s.Background(marginStyle.Margin),
 				s.BorderWidth(0, 1, 0, 0), s.BorderColor(marginStyle.Separator),
 			).Children(func() {
-				ui.Row().Style(s.NoShrink(true), s.Padding(14, 14, 10, 14), s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.NoShrink(true), s.Padding(spaceInset, spaceInset, spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Get("notebook-pen")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 					ui.Text(tr("笔记模板")).Style(s.Font(settingsTitleFont), s.FontSize(15), s.FontWeight(600))
 					ui.Spacer()
@@ -582,8 +582,8 @@ func (a *App) noteTemplatesView() {
 						return trf("%d 个", len(listFn()))
 					}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				})
-				ui.ScrollView().Style(s.Grow(1), s.Padding(0, 8, 8, 8)).Children(func() {
-					ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.ScrollView().Style(s.Grow(1), s.Padding(0, spaceGroup, spaceGroup, spaceGroup)).Children(func() {
+					ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 						ui.For(listFn, func(tpl note.Template) string { return tpl.ID }, func(tpl note.Template) {
 							selected := func() bool {
 								ts.rev.Get()
@@ -592,7 +592,7 @@ func (a *App) noteTemplatesView() {
 							}
 							ui.ButtonBase().Key("ntpl-row-"+tpl.ID).
 								Style(
-									s.Width(s.Fill), s.Padding(7, 10), s.Radius(6), s.Align(s.Center), s.Gap(6),
+									s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Radius(6), s.Align(s.Center), s.Gap(spaceGroup),
 									s.Dynamic(func() s.Attr {
 										if selected() {
 											return s.Background(marginStyle.AccentSoft)
@@ -629,7 +629,7 @@ func (a *App) noteTemplatesView() {
 					})
 				})
 				ui.Column().Style(
-					s.NoShrink(true), s.Padding(10, 10), s.Gap(6),
+					s.NoShrink(true), s.Padding(spacePair, spacePair), s.Gap(spaceGroup),
 					s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
 				).Children(func() {
 					ui.PrimaryButton(tr("新建模板")).Key("ntpl-new").Style(s.Width(s.Fill)).OnClick(a.ntplNew)
@@ -638,27 +638,27 @@ func (a *App) noteTemplatesView() {
 				})
 			})
 
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(16, 18), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(spaceInset, spaceInset), s.Gap(spacePair)).Children(func() {
 				hasSel := func() bool {
 					ts.rev.Get()
 					sel := ts.sel.Get()
 					return sel >= 0 && sel < len(st.list)
 				}
 				ui.Show(hasSel, func() {
-					ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.NoShrink(true), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Text(tr("名称")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 						ui.TextInput(ts.editName).Placeholder(tr("模板名称")).Style(s.Grow(1)).Label(tr("模板名称")).
 							OnChange(func() {
 								st.editName = ts.editName.Peek()
 								st.dirty = true
 							})
-						ui.Text(tr("范围")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						ui.Text(tr("范围")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true), s.Margin(0, 0, 0, spaceGroup))
 						marginSelect(ts.editScope, noteTemplateScopeOpts).Style(s.Width(94)).Label(tr("适用范围")).
 							OnChange(func() {
 								st.editScope = ts.editScope.Peek()
 								st.dirty = true
 							})
-						ui.Text(tr("格式")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						ui.Text(tr("格式")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true), s.Margin(0, 0, 0, spaceGroup))
 						marginSelect(ts.editFormat, noteTemplateFormatOpts).Style(s.Width(96)).Label(tr("模板格式")).
 							OnChange(func() {
 								st.editFormat = ts.editFormat.Peek()
@@ -666,13 +666,13 @@ func (a *App) noteTemplatesView() {
 							})
 					})
 
-					ui.Row().Style(s.NoShrink(true), s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Row().Style(s.NoShrink(true), s.Gap(spaceTight), s.Align(s.Center), s.Wrap(true)).Children(func() {
 						ui.Text(tr("插入变量：")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 						for _, v := range noteTemplateQuickVars {
 							v := v
 							ui.ButtonBase().Key("ntpl-var-"+v.token).
 								Style(
-									s.Height(22), s.Padding(0, 7), s.Radius(4),
+									s.Height(22), s.Padding(0, spaceGroup), s.Radius(4),
 									s.Align(s.Center), s.Background(marginStyle.Fill),
 									hoverFade(s.Background(marginStyle.FillStrong)),
 								).
@@ -703,7 +703,7 @@ func (a *App) noteTemplatesView() {
 						ui.Text(ts.msg).Style(s.FontSize(12), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 					})
 
-					ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.NoShrink(true), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Button(tr("复制")).Key("ntpl-dup").OnClick(a.ntplDuplicate)
 						ui.Button(tr("删除")).Key("ntpl-del").Style(s.TextColor(s.Palette.Danger)).OnClick(a.ntplDeleteCurrent)
 						ui.Button(tr("恢复内置")).Key("ntpl-restore").OnClick(a.ntplRestoreBuiltins)

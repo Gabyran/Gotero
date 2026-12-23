@@ -12,7 +12,7 @@ const (
 )
 
 var (
-	settingsRowStyle  = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40))
+	settingsRowStyle  = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset), s.MinHeight(40))
 	settingsDescStyle = s.Of(s.FontSize(settingsRowDesc), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted))
 )
 
@@ -25,7 +25,7 @@ func settingsRuleColor(t *ui.Theme) s.Color {
 }
 
 func (a *App) settingsHead(title, desc string) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 0, 4, 0)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight), s.Padding(0, 0, spaceGroup, 0)).Children(func() {
 		ui.Text(title).Style(s.Font(settingsTitleFont), s.FontSize(20), s.FontWeight(600), s.LineHeight(1.3))
 		if desc != "" {
 			ui.Text(desc).Style(settingsDescStyle)
@@ -34,7 +34,7 @@ func (a *App) settingsHead(title, desc string) {
 }
 
 func (a *App) settingsCap(title string, extra func()) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(14, 2, 0, 2)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceInset, 0, 0, 0)).Children(func() {
 		ui.Text(title).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted))
 		if extra != nil {
 			ui.Spacer()
@@ -49,12 +49,12 @@ func (a *App) settingsCard(rows func()) {
 
 func (a *App) settingsRowSep() {
 	c := ui.Current()
-	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Margin(0, 1),
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Margin(0, 0),
 		s.Background(func() s.Color { return settingsRuleColor(c.Theme()) }))
 }
 
 func (a *App) settingsRowText(label, desc string) ui.Element {
-	return ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+	return ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 		if label != "" {
 			ui.Text(label).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
 		}
@@ -68,7 +68,7 @@ func (a *App) settingsRow(label, desc string, control func()) {
 	ui.Row().Style(settingsRowStyle).Children(func() {
 		a.settingsRowText(label, desc)
 		if control != nil {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(control)
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(control)
 		}
 	})
 }
@@ -89,7 +89,7 @@ func (a *App) settingsSwitchRow(label, desc string, v *ui.Signal[bool], onChange
 }
 
 func (a *App) settingsStackRow(label, desc string, body func()) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(9, 14)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset)).Children(func() {
 		if label != "" || desc != "" {
 			a.settingsRowText(label, desc)
 		}

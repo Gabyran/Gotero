@@ -168,9 +168,9 @@ func (a *App) captureInstallWizardView() {
 	}
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(18, 20), s.Gap(12)).Children(func() {
-			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(spaceInset, spaceEdge), s.Gap(spacePair)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
 					ui.Text(tr("选择你常用的浏览器")).Style(s.FontSize(13), s.FontWeight(s.Bold))
 					ui.Text(subLabel).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				})
@@ -188,7 +188,7 @@ func (a *App) captureInstallWizardView() {
 				errMsg := st.installErr
 				st.mu.Unlock()
 				live := captureLive{snap: a.captureStatus(), pending: a.pendingCapturePairings(), newlyPaired: newlyPaired()}
-				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(spacePair)).Children(func() {
 					if k.browser == installBrowserFirefox {
 						a.captureInstallFirefoxSteps(c, a.hasSignedFirefoxXPI(), live)
 					} else {
@@ -201,7 +201,7 @@ func (a *App) captureInstallWizardView() {
 			})
 		})
 
-		ui.Row().Style(s.Padding(11, 20), s.Gap(10), s.Align(s.Center), s.NoShrink(true), s.Background(s.Palette.Surface),
+		ui.Row().Style(s.Padding(spacePair, spaceEdge), s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 			a.settingsHint(tr("可随时从「工具 → 安装浏览器扩展…」再次打开"))
 			ui.Spacer()
@@ -222,15 +222,15 @@ type captureLive struct {
 	newlyPaired bool
 }
 
-var captureFieldStyle = s.Of(s.Gap(8), s.Radius(6), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center))
+var captureFieldStyle = s.Of(s.Gap(spaceGroup), s.Radius(6), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center))
 
 func (a *App) captureInstallStepCard(num, title, hint string, highlight bool, body func()) {
 	borderColor := s.Palette.Border
 	if highlight {
 		borderColor = s.Palette.Accent
 	}
-	ui.Column().Style(s.Padding(11, 13), s.Gap(7), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(borderColor)).Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Column().Style(s.Padding(spacePair, spacePair), s.Gap(spaceGroup), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(borderColor)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Badge(num).Style(s.FontSize(10.5))
 			ui.Text(title).Style(s.FontSize(settingsTextSize), s.FontWeight(s.Bold), s.Grow(1), s.Shrink(1))
 		})
@@ -244,7 +244,7 @@ func (a *App) captureInstallStepCard(num, title, hint string, highlight bool, bo
 }
 
 func captureURLRow(c *ui.Context, url, toast string) {
-	ui.Row().Style(captureFieldStyle, s.Padding(6, 10)).Children(func() {
+	ui.Row().Style(captureFieldStyle, s.Padding(spaceGroup, spaceGroup)).Children(func() {
 		ui.Text(url).Style(s.FontSize(12), s.Font("monospace"), s.Grow(1), s.SingleLine(true)).Selectable()
 		ui.Button(tr("复制地址")).OnClick(func() {
 			c.WriteClipboard(url)
@@ -254,8 +254,8 @@ func captureURLRow(c *ui.Context, url, toast string) {
 }
 
 func (a *App) captureTargetRow(name, hint string, actions func()) {
-	ui.Row().Style(captureFieldStyle, s.Padding(8, 10)).Children(func() {
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+	ui.Row().Style(captureFieldStyle, s.Padding(spaceGroup, spacePair)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1)).Children(func() {
 			ui.Text(name).Style(s.FontSize(12), s.FontWeight(s.Bold), s.Font("monospace"))
 			a.settingsHint(hint)
 		})
@@ -381,11 +381,11 @@ func (a *App) captureInstallLiveStatus(live captureLive) {
 			clientDesc = trf("%s（%s）", p.Name, p.Browser)
 		}
 		a.settingsHint(tr("收到连接请求，请核对扩展弹窗中的 4 位确认码一致后允许连接："))
-		ui.Row().Style(captureFieldStyle, s.Padding(8, 10), s.Gap(10), s.BorderColor(s.Palette.Accent)).Children(func() {
-			ui.Box().Style(s.Padding(4, 10), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Row().Style(captureFieldStyle, s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.BorderColor(s.Palette.Accent)).Children(func() {
+			ui.Box().Style(s.Padding(spaceTight, spaceGroup), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 				ui.Text(p.Code).Style(s.FontSize(20), s.FontWeight(s.Bold), s.Font("monospace"))
 			})
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1)).Children(func() {
 				ui.Text(clientDesc).Style(s.FontSize(12), s.FontWeight(s.Bold))
 				ui.Text(func() string {
 					if expired() {
@@ -407,7 +407,7 @@ func (a *App) captureInstallLiveStatus(live captureLive) {
 
 	if live.newlyPaired {
 		c := ui.Current()
-		ui.Row().Style(captureFieldStyle, s.Padding(8, 10),
+		ui.Row().Style(captureFieldStyle, s.Padding(spaceGroup, spacePair),
 			s.BorderColor(func() s.Color { return margin(c.Theme()).OK })).Children(func() {
 			ui.Badge(tr("已连接")).Style(s.FontSize(10.5))
 			ui.Text(tr("浏览器扩展已配对成功，现在可以去网页保存文献了。")).Style(s.FontSize(12), s.Grow(1), s.Shrink(1))
@@ -420,7 +420,7 @@ func (a *App) captureInstallLiveStatus(live captureLive) {
 		return
 	}
 
-	ui.Row().Style(captureFieldStyle, s.Padding(7, 10)).Children(func() {
+	ui.Row().Style(captureFieldStyle, s.Padding(spaceGroup, spacePair)).Children(func() {
 		ui.Badge(tr("等待连接")).Style(s.FontSize(10.5))
 		ui.Text(trf("正在 %s 等待扩展发起连接，点击扩展图标后自动弹出 4 位确认码", live.snap.addr)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
 	})

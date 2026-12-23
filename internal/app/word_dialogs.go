@@ -62,7 +62,7 @@ func wordDlgRule() ui.Element {
 }
 
 func wordDlgPageHeader(title, desc string) {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(18, 22, 14, 22), s.Gap(4), s.NoShrink(true)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceSection, spaceInset, spaceSection), s.Gap(spaceTight), s.NoShrink(true)).Children(func() {
 		ui.Text(title).Style(s.Font(settingsTitleFont), s.FontSize(20), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.Text))
 		if desc != "" {
 			ui.Text(desc).Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted))
@@ -72,14 +72,14 @@ func wordDlgPageHeader(title, desc string) {
 }
 
 func wordDlgKeycap(label string) {
-	ui.Box().Style(s.Padding(1, 6), s.Radius(4), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(4), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
 }
 
 func wordDlgPill(label string, bg, fg s.Attr) {
-	ui.Box().Style(s.Padding(2, 8), s.Radius(999), bg,
+	ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(999), bg,
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(s.FontSize(11), s.FontWeight(500), fg, s.SingleLine(true))
 	})

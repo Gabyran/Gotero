@@ -324,7 +324,7 @@ func (r *nativeReader) ocrHintStrip() {
 func ocrBar() ui.Element {
 	return ui.Row().Style(
 		s.Height(36), s.NoShrink(true), s.Width(s.Fill),
-		s.Padding(0, 8, 0, 12), s.Gap(8), s.Align(s.Center),
+		s.Padding(0, spaceGroup, 0, spacePair), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(s.Palette.Border),
 	).Label(tr("文字识别"))
@@ -824,13 +824,13 @@ func (a *App) ocrDialog() {
 	d.init()
 	marginModal(d.openSig, func() {
 		t := themeSnap(c)
-		ui.Column().Style(s.Width(420-2*t.Space(5)), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(420-2*t.Space(5)), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("识别文字")).Style(s.FontWeight(s.Bold))
 			ui.Text(tr(ocrHelpMsg)).Style(s.FontSize(12))
 			ui.Dynamic(func() {
 				d.rev.Get()
 				if len(d.files) > 1 {
-					ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 						ui.RadioGroup(func() {
 							for i, f := range d.files {
 								idx := i
@@ -845,14 +845,14 @@ func (a *App) ocrDialog() {
 					})
 				}
 			})
-			ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 				ui.RadioGroup(func() {
 					ui.DynamicOn(d.rev.Get, func(int) {
 						ui.Radio(d.allSig, true, trf("全部页面（%d 页）", d.pages)).Style(s.FontSize(12)).OnChange(func() {
 							d.all = d.allSig.Peek()
 						})
 					})
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Radio(d.allSig, false, tr("页面范围")).Style(s.FontSize(12)).OnChange(func() {
 							d.all = d.allSig.Peek()
 						})
@@ -876,7 +876,7 @@ func (a *App) ocrDialog() {
 					return trf("页码范围不对（共 %d 页）", d.pages)
 				}).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 			})
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() {
 					d.open = false
 					d.openSig.Set(false)

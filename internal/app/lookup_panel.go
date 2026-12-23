@@ -52,7 +52,7 @@ func (a *App) lookupButton(_ func(string, string, s.Color) ui.Element) {
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key("toolbar-lookup").
 		Style(
-			s.Height(28), s.Padding(0, 9), s.Gap(5), s.Radius(6),
+			s.Height(28), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Radius(6),
 			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			s.Dynamic(func() s.Attr {
 				if ls.open.Get() {
@@ -102,8 +102,8 @@ func (a *App) lookupButton(_ func(string, string, s.Color) ui.Element) {
 func (a *App) lookupPanel() {
 	d := &a.look
 	ls := d.sig()
-	ui.Column().Style(s.Width(420), s.Padding(8), s.Gap(10)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Column().Style(s.Width(420), s.Padding(spaceGroup), s.Gap(spacePair)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get("scan-barcode")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 			ui.Text(tr("通过标识符添加条目")).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.SingleLine(true))
 			ui.Spacer()
@@ -120,7 +120,7 @@ func (a *App) lookupPanel() {
 				return false
 			}).
 			AutoFocus().Label(tr("标识符")).Disabled(ls.busy)
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Show(ls.busy, func() {
 				ui.ProgressBar(-1).Style(s.Grow(1)).Label(tr("正在检索…"))
 			}, func() {
@@ -132,7 +132,7 @@ func (a *App) lookupPanel() {
 				OnClick(a.addByIdentifiers)
 		})
 		ui.Show(func() bool { return ls.msg.Get() != "" }, func() {
-			ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 				ui.Show(func() bool { return ls.msgTitle.Get() != "" }, func() {
 					ui.Text(ls.msgTitle).Style(s.FontSize(12), s.FontWeight(s.Bold))
 				})

@@ -88,7 +88,7 @@ func wp3bFlatIcon(icon, label string) ui.Element {
 		return flatIcon(icon, label)
 	}
 	return ui.ButtonBase().Style(
-		s.Padding(4), s.Radius(5),
+		s.Padding(spaceTight), s.Radius(5),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Label(label).Tooltip(label).Children(func() {
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))

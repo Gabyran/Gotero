@@ -80,7 +80,7 @@ func mcpCopy(c *ui.Context, text string) {
 
 func mcpSmallButton(label, icon, text string, height, font float32, bg, ink s.Color, bordered bool, onClick func()) {
 	b := ui.ButtonBase().Label(label).OnClick(onClick)
-	b.Style(s.Height(height), s.Padding(0, 9), s.Gap(5), s.Radius(6), s.Background(bg), s.Align(s.Center), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
+	b.Style(s.Height(height), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Radius(6), s.Background(bg), s.Align(s.Center), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
 	if bordered {
 		b.Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	}
@@ -124,7 +124,7 @@ func (a *App) settingsMCP() {
 					OnClick(func() { mcpCopy(c, endpoint) })
 				connectLabel := mcpLocalText("连接 Agent", "Connect Agents")
 				btn := ui.ButtonBase().Label(connectLabel).OnClick(a.openMCPConnectModal)
-				btn.Style(s.Height(28), s.Padding(0, 10), s.Gap(6), s.Radius(6),
+				btn.Style(s.Height(28), s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Radius(6),
 					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 					s.Align(s.Center), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)))
 				btn.Children(func() {
@@ -132,7 +132,7 @@ func (a *App) settingsMCP() {
 					ui.Text(connectLabel).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true))
 					ui.DynamicOn(func() int { sg.mcp.Get(); return mcpConnectedCount(a.set.mcpClients) }, func(n int) {
 						if n > 0 {
-							ui.Box().Style(s.Padding(1, 6), s.Radius(8), s.Background(marginStyle.AccentSoft)).Children(func() {
+							ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(8), s.Background(marginStyle.AccentSoft)).Children(func() {
 								ui.Text(strconv.Itoa(n)).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.Accent), s.SingleLine(true))
 							})
 						}
@@ -160,14 +160,14 @@ func (a *App) settingsMCP() {
 }
 
 func (a *App) settingsMCPEndpointRow(label, value, desc string, controls func()) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(10, 14), s.MinHeight(44)).Children(func() {
-		ui.Column().Style(s.Gap(3), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair), s.Padding(spacePair, spaceInset), s.MinHeight(44)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			ui.Text(label).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.25))
 			ui.Text(value).Selectable().Style(s.FontSize(12), s.Font("monospace"), s.TextColor(marginStyle.InkSecondary), s.SingleLine(true))
 			ui.Text(desc).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 		})
 		if controls != nil {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(controls)
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(controls)
 		}
 	})
 }
@@ -179,8 +179,8 @@ type mcpModalKey struct {
 func (a *App) settingsMCPModal() {
 	sg := a.setSig()
 	marginModal(sg.mcpModalOpen, func() {
-		ui.Column().Style(s.Width(476), s.Gap(12)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(476), s.Gap(spacePair)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 				ui.Text(mcpLocalText("连接 AI 工具", "Connect AI Tools")).Style(s.FontSize(15), s.FontWeight(600), s.Grow(1))
 				ui.Segmented(sg.mcpModalTab,
 					mcpLocalText("本机 Agent", "Local Agents"),
@@ -218,7 +218,7 @@ func (a *App) settingsMCPModalAgentsTab() {
 		}
 	}
 
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 		ui.Text(mcpLocalText(
 			"开关即写入或移除配置，随时可回来管理。",
 			"Toggle to add or remove Gotero from each agent's config anytime.",
@@ -236,7 +236,7 @@ func (a *App) settingsMCPModalAgentsTab() {
 
 	if len(clients) == 0 {
 		a.settingsCard(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Icon(icons.Get("info")).Style(s.FontSize(18), s.TextColor(s.Palette.TextMuted))
 				ui.Text(mcpLocalText("未检测到常见本机 Agent", "No supported local agents detected")).Style(s.FontSize(13), s.FontWeight(500))
 				ui.Text(mcpLocalText(
@@ -247,7 +247,7 @@ func (a *App) settingsMCPModalAgentsTab() {
 			})
 		})
 	} else {
-		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(280), s.Gap(10)).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(280), s.Gap(spacePair)).Children(func() {
 			if len(connected) > 0 {
 				a.settingsMCPAgentGroup(mcpLocalText("已连接", "Connected"), connected)
 			}
@@ -263,7 +263,7 @@ func (a *App) settingsMCPModalAgentsTab() {
 		ui.Text(msg).Style(s.FontSize(11.5), s.TextColor(s.Palette.Success))
 	}
 
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceTight, 0, 0, 0)).Children(func() {
 		ui.Text(mcpLocalText(
 			"切换后重启对应 Agent 生效",
 			"Restart the agent for changes to take effect",
@@ -297,8 +297,8 @@ func (a *App) settingsMCPModalAgentsTab() {
 }
 
 func (a *App) settingsMCPAgentGroup(title string, list []mcpclients.Client) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, spaceTight)).Children(func() {
 			ui.Text(title).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			ui.Text(strconv.Itoa(len(list))).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 		})
@@ -343,12 +343,12 @@ func (a *App) settingsMCPAgentRow(cl mcpclients.Client) {
 			a.mcpModalResult("", mcpLocalText("已从 "+cl.Name+" 移除", "Disconnected "+cl.Name))
 		}
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9, 12), s.MinHeight(44)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spacePair), s.MinHeight(44)).Children(func() {
 		ui.Box().Style(s.Width(26), s.Height(26), s.Radius(6), s.Background(marginStyle.Margin), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Icon(icons.Get(iconName)).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		})
 		textCol := ui.Column().Tooltip(cl.DisplayPath)
-		textCol.Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+		textCol.Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 		if cl.ReadErr == "" {
 			textCol.OnClick(func() { toggle(!cl.Connected) }).Style(s.Cursor(s.CursorPointer))
 		}
@@ -373,13 +373,13 @@ func (a *App) settingsMCPModalOtherTab() {
 		"Copy the endpoint or command to any agent, or copy a config snippet below.",
 	)).Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 		a.settingsMCPQuickCopyBar("HTTP", endpoint)
 		a.settingsMCPQuickCopyBar("stdio", stdioCmd)
 	})
 
-	ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, spaceTight)).Children(func() {
 			ui.Text(mcpLocalText("按格式复制配置", "Copy config by format")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			ui.Text(mcpLocalText("不改本机文件", "Read-only copy")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 		})
@@ -394,11 +394,11 @@ func (a *App) settingsMCPModalOtherTab() {
 					name = "Generic JSON"
 					hint = "Claude Code, Cursor, Cline, etc."
 				}
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(8, 12), s.MinHeight(42)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spacePair), s.MinHeight(42)).Children(func() {
 					ui.Box().Style(s.Width(26), s.Height(26), s.Radius(6), s.Background(marginStyle.Margin), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 						ui.Icon(icons.Get("file-text")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 					})
-					ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+					ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 						ui.Text(name).Style(s.FontSize(13), s.LineHeight(1.25), s.SingleLine(true))
 						ui.Text(hint).Style(s.FontSize(11.5), s.LineHeight(1.35), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
@@ -410,7 +410,7 @@ func (a *App) settingsMCPModalOtherTab() {
 		})
 	})
 
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceTight, 0, 0, 0)).Children(func() {
 		ui.Text(mcpLocalText(
 			"读写权限沿用设置页开关",
 			"Read/write access follows your settings switches",
@@ -421,9 +421,9 @@ func (a *App) settingsMCPModalOtherTab() {
 
 func (a *App) settingsMCPQuickCopyBar(tag, value string) {
 	c := ui.Current()
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(6, 10), s.Radius(8),
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceGroup), s.Radius(8),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
-		ui.Box().Style(s.Padding(2, 6), s.Radius(4), s.Background(marginStyle.Margin), s.NoShrink(true)).Children(func() {
+		ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(4), s.Background(marginStyle.Margin), s.NoShrink(true)).Children(func() {
 			ui.Text(tag).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 		ui.Text(value).Selectable().Style(s.FontSize(12), s.Font("monospace"), s.TextColor(s.Palette.Text), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))

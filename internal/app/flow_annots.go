@@ -283,7 +283,7 @@ func (r *flowReader) flowAnnotCard(row flowAnnotCardRow) {
 		}
 	})
 	card.Children(func() {
-		ui.Row().KeepFocus().OnClick(pick).Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().KeepFocus().OnClick(pick).Style(s.Padding(spaceTight, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get(flowAnnotIcon(row.kind))).Style(s.FontSize(14), s.TextColor(col))
 			ui.Text(annotKindName(row.kind)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Spacer()
@@ -297,9 +297,9 @@ func (r *flowReader) flowAnnotCard(row flowAnnotCardRow) {
 			}
 		})
 		ui.Divider()
-		ui.Column().Style(s.Padding(8, 10), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup)).Children(func() {
 			if row.text != "" {
-				ui.Row().KeepFocus().OnClick(pick).Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
+				ui.Row().KeepFocus().OnClick(pick).Style(s.Gap(spaceGroup), s.Align(s.Stretch)).Children(func() {
 					ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(col))
 					ui.Text(flowClipText(collapseSpace(row.text), 320)).Style(s.FontSize(12), s.Grow(1))
 				})
@@ -322,7 +322,7 @@ func (r *flowReader) flowAnnotCard(row flowAnnotCardRow) {
 				renderCommentMarkdown(row.comment, s.Palette.Text)
 			}
 			if row.editable || row.multiSel {
-				ui.Row().Style(s.Wrap(true), s.Gap(5), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					annotColorDots(palette, row.color, 14, tr("批注颜色"), false, nil, func(hex string) {
 						keys := []string{key}
 						if r.flowAnnotSelected(key) && len(r.annotSelKeys) > 1 {
@@ -425,10 +425,10 @@ func annotKindName(kind string) string {
 
 func (r *flowReader) tagRow(a *flowAnnot, editable bool) {
 	if len(a.Tags) > 0 {
-		ui.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			for _, tag := range a.Tags {
 				tag := tag
-				ui.Row().Style(s.Padding(1, 5), s.Gap(3), s.Radius(4), s.Background(s.Palette.SurfaceHover), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Padding(spaceHair, spaceTight), s.Gap(spaceTight), s.Radius(4), s.Background(s.Palette.SurfaceHover), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Get("tag")).Style(s.FontSize(9), s.TextColor(s.Palette.TextMuted))
 					ui.Text(tag).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					if !editable {
@@ -506,7 +506,7 @@ func (r *flowReader) tocList() {
 			}
 			i, e := i, e
 			row := ui.Box().Style(
-				s.Padding(4, 6, 4, 6+float32(e.Level)*10),
+				s.Padding(spaceTight, spaceGroup, spaceTight, spaceGroup+float32(e.Level)*spacePair),
 				s.Radius(5),
 			).Focusable().Label(trf("目录 %s", e.Title)).OnClick(func() {
 				r.tocJump(i)

@@ -177,8 +177,8 @@ func (a *App) settingsMenuLists(rev *ui.Signal[int]) {
 		})
 	}
 
-	ui.Row().Style(s.Gap(16), s.Align(s.Start)).Children(func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+	ui.Row().Style(s.Gap(spaceInset), s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 			for gi, g := range itemMenuGroups {
 				if len(grouped[gi]) > 0 {
 					section(tr(g.title), grouped[gi])
@@ -234,7 +234,7 @@ func (a *App) menuConfigRow(label string, i int, hidden bool, rev *ui.Signal[int
 				bumpRev(rev)
 			}
 		})
-	row.Style(s.Align(s.Center), s.Gap(8), s.Padding(7, 14, 7, 10), s.MinHeight(38),
+	row.Style(s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset, spaceGroup, spacePair), s.MinHeight(38),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 		s.Dynamic(func() s.Attr {
 			if over.Get() {
@@ -271,13 +271,13 @@ func (a *App) menuPreviewColumn(st *itemMenuConfigState, grouped [][]int, rev *u
 	c := ui.Current()
 	reveal := revealKey()
 	divider := func() {
-		ui.Box().Style(s.Padding(2, 2)).Children(func() {
+		ui.Box().Style(s.Padding(spaceHair, spaceTight)).Children(func() {
 			ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
 		})
 	}
-	ui.Column().Style(s.Width(188), s.NoShrink(true), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Width(188), s.NoShrink(true), s.Gap(spaceGroup)).Children(func() {
 		a.settingsCap(tr("右键菜单预览"), nil)
-		ui.Column().Style(s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Padding(5), s.Gap(1)).Children(func() {
+		ui.Column().Style(s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Padding(spaceTight), s.Gap(0)).Children(func() {
 			wrote := false
 			limits := []int{5, 4, 3}
 			for gi := 0; gi < len(limits) && gi < len(grouped); gi++ {
@@ -307,7 +307,7 @@ func (a *App) menuPreviewColumn(st *itemMenuConfigState, grouped [][]int, rev *u
 				wrote = true
 				for _, label := range visible {
 					hi := label == reveal
-					item := ui.Row().Style(s.Padding(2, 8), s.Radius(4), s.Align(s.Center))
+					item := ui.Row().Style(s.Padding(spaceHair, spaceGroup), s.Radius(4), s.Align(s.Center))
 					if hi {
 						item.Style(s.Background(s.Palette.Accent))
 					}
@@ -334,7 +334,7 @@ func (a *App) menuPreviewColumn(st *itemMenuConfigState, grouped [][]int, rev *u
 					divider()
 				}
 				for _, name := range subGroups {
-					ui.Row().Style(s.Padding(2, 8), s.Radius(4), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Padding(spaceHair, spaceGroup), s.Radius(4), s.Align(s.Center)).Children(func() {
 						ui.Text(tr(name)).Label(tr(name)+" ›").Style(s.FontSize(12), s.MaxLines(1), s.Ellipsis("…"), s.Grow(1))
 						ui.Text("›").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					})
@@ -342,7 +342,7 @@ func (a *App) menuPreviewColumn(st *itemMenuConfigState, grouped [][]int, rev *u
 			}
 		})
 
-		ui.Row().Style(s.Padding(4, 0, 0, 0)).Children(func() {
+		ui.Row().Style(s.Padding(spaceTight, 0, 0, 0)).Children(func() {
 			ui.Button(tr("恢复默认")).OnClick(func() {
 				a.resetItemMenu()
 				bumpRev(rev)

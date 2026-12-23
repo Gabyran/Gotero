@@ -325,7 +325,7 @@ func (a *App) debugOutputView() {
 		}, nil)
 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Row().Style(s.Padding(12, 8), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Padding(spacePair, spaceGroup), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 				ui.Text(func() string {
 					rev.Get()
 					return a.debugStatusLabel()
@@ -347,7 +347,7 @@ func (a *App) debugOutputView() {
 					OnClick(a.clearDebugOutput)
 			})
 			ui.Divider()
-			ui.ScrollView().Style(s.Grow(1), s.Padding(10, 12)).Children(func() {
+			ui.ScrollView().Style(s.Grow(1), s.Padding(spacePair, spacePair)).Children(func() {
 				ui.Show(func() bool { return len(lines.Get()) == 0 }, func() {
 					ui.Text("暂无调试输出。").Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}, func() {

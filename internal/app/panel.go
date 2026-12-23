@@ -98,13 +98,13 @@ func (a *App) panelView() {
 	query := a.sig().query
 	a.langScope(func() {
 		flyoutBox(c).Children(func() {
-			ui.Row().Style(s.Padding(12, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				field := ui.SearchField(query).Placeholder(tr(panelSearchPlaceholder)).OnChange(a.runSearch)
 				field.AutoFocus().Style(s.Grow(1), s.FontSize(15)).Label(tr("快速搜索"))
 			})
 			ui.Divider()
 			list := ui.List(sv.hits, func(h store.Hit) int64 { return h.ID }, a.hitRow).
-				Select(sv.hitKey).SelectionColor(s.Palette.Selection).RowStyle(flyoutRowLook).Style(s.Grow(1), s.Padding(6))
+				Select(sv.hitKey).SelectionColor(s.Palette.Selection).RowStyle(flyoutRowLook).Style(s.Grow(1), s.Padding(spaceGroup))
 			kept := false
 			ui.Watch(sv.hitKey.Get, func(id, _ int64) {
 				if !kept {
@@ -124,7 +124,7 @@ func (a *App) panelView() {
 			ui.Shortcut(0, ui.KeyUp, func() { a.moveHit(-1) })
 			ui.Shortcut(0, ui.KeyEnter, a.openHit)
 			ui.Divider()
-			ui.Row().Style(s.Padding(8, 14)).Children(func() {
+			ui.Row().Style(s.Padding(spaceGroup, spaceInset)).Children(func() {
 				ui.Text(tr("↑↓ 选择   ↵ 打开附件   esc 关闭")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 				ui.Text(func() string { return trf("%d 条结果", len(sv.hits.Get())) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
@@ -133,7 +133,7 @@ func (a *App) panelView() {
 }
 
 func (a *App) hitRow(hit store.Hit, _ ui.ListRow) {
-	row := ui.Column().Style(s.Padding(7, 10), s.Gap(2))
+	row := ui.Column().Style(s.Padding(spaceGroup, spacePair), s.Gap(spaceTight))
 	row.Children(func() {
 		ui.Text(hit.Title).Style(s.FontSize(13), s.SingleLine(true))
 		line := hit.Creators

@@ -24,13 +24,13 @@ const (
 var (
 	emptyWrapLook = s.Of(
 		s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill),
-		s.Padding(32, 24, 24, 24),
+		s.Padding(spaceZone, spaceSection, spaceSection, spaceSection),
 		s.Align(s.Center), s.Justify(s.Center),
 	)
 	emptyCardLook = s.Of(
 		s.MaxWidth(420),
 		s.Align(s.Center),
-		s.Gap(10),
+		s.Gap(spaceGroup),
 	)
 	emptyBadgeLook = s.Of(
 		s.Width(44), s.Height(44), s.Radius(12),
@@ -51,7 +51,7 @@ var (
 	emptyHintLook = s.Of(
 		s.FontSize(11.5), s.LineHeight(1.4),
 		s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center),
-		s.Margin(4, 0, 0, 0),
+		s.Margin(spaceTight, 0, 0, 0),
 	)
 )
 
@@ -169,7 +169,7 @@ func (a *App) renderEmptyState(kind emptyKind) {
 			emptyBadge("library-big", s.Color{})
 			ui.Text(tr("开始建立你的文献库")).Style(emptyTitleLook)
 			ui.Text(tr("从 Zotero 完整迁移，或按 DOI / ISBN 添加第一篇文献。")).Style(emptySubLook)
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center), s.Margin(spaceTight, 0, 0, 0)).Children(func() {
 				ui.PrimaryButton(tr("从 Zotero 迁移…")).Key("empty-migrate").OnClick(a.openMigration)
 				ui.Button(tr("按标识符添加")).Key("empty-lookup").OnClick(a.openLookupFromEmpty)
 				ui.Button(tr("新建条目")).Key("empty-new-item").OnClick(func() { a.newItem("journalArticle") })
@@ -185,7 +185,7 @@ func (a *App) renderEmptyState(kind emptyKind) {
 				tps.rev.Get()
 				return a.emptyFilterSubtitle(cur, q)
 			}).Style(emptySubLook)
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center), s.Margin(spaceTight, 0, 0, 0)).Children(func() {
 				ui.PrimaryButton(tr("清除全部筛选")).Key("empty-clear-filters").OnClick(a.clearAllFilters)
 				ui.Button(tr("打开高级搜索…")).Key("empty-adv-search").OnClick(func() { a.openAdvanced("") })
 			})
@@ -194,7 +194,7 @@ func (a *App) renderEmptyState(kind emptyKind) {
 			emptyBadge("folder", s.Color{})
 			ui.Text(tr("该分类还没有条目")).Style(emptyTitleLook)
 			ui.Text(tr("可以从「我的文库」拖拽条目到此分类，或直接拖入 PDF 文件。")).Style(emptySubLook)
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center), s.Margin(spaceTight, 0, 0, 0)).Children(func() {
 				ui.Button(tr("按标识符添加")).Key("empty-lookup").OnClick(a.openLookupFromEmpty)
 				ui.Button(tr("新建条目")).Key("empty-new-item").OnClick(func() { a.newItem("journalArticle") })
 			})
@@ -218,7 +218,7 @@ func (a *App) renderEmptyState(kind emptyKind) {
 			emptyBadge("library-big", s.Color{})
 			ui.Text(tr("文库暂无条目")).Style(emptyTitleLook)
 			ui.Text(tr("按标识符添加或新建第一篇文献，或检查回收站中的条目。")).Style(emptySubLook)
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center), s.Margin(spaceTight, 0, 0, 0)).Children(func() {
 				ui.Button(tr("按标识符添加")).OnClick(a.openLookupFromEmpty)
 				ui.Button(tr("新建条目")).OnClick(func() { a.newItem("journalArticle") })
 			})

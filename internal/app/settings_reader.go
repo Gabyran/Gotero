@@ -209,7 +209,7 @@ func (a *App) settingsFileHandlerRow(label, pref string) {
 	}
 
 	ui.Row().Style(settingsRowStyle).Children(func() {
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			ui.Text(label).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
 			ui.Show(func() bool {
 				v := curPref.Get()
@@ -220,7 +220,7 @@ func (a *App) settingsFileHandlerRow(label, pref string) {
 				}).Style(settingsDescStyle)
 			})
 		})
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			marginSelect(shown, options).Label(label).Style(s.FontSize(settingsRowLabel), s.Width(180))
 		})
 	})

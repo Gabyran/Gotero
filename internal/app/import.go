@@ -66,9 +66,9 @@ func (a *App) addView() {
 	a.langScope(func() {
 		is := a.imp.sig(a)
 
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceInset), s.Gap(spacePair)).Children(func() {
 			ui.Text("DOI / ISBN").Style(s.FontSize(12), s.FontWeight(s.Bold))
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.TextInput(is.addID).Placeholder("10.1038/… 或 978-…").
 					OnChange(func() { a.addID = is.addID.Peek() }).
 					OnSubmit(a.lookup).

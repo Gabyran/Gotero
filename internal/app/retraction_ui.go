@@ -195,9 +195,9 @@ func (a *App) retractionBanner(curD func() *store.Detail) {
 	}, func() {
 		ui.Row().Style(
 			s.NoShrink(true),
-			s.Margin(10, 18, 0, 18),
-			s.Padding(10, 12),
-			s.Gap(10),
+			s.Margin(spaceGroup, spaceInset, 0, spaceInset),
+			s.Padding(spacePair, spacePair),
+			s.Gap(spaceGroup),
 			s.Align(s.Start),
 			s.Radius(8),
 			s.Background(marginStyle.MarkSoft),
@@ -208,9 +208,9 @@ func (a *App) retractionBanner(curD func() *store.Detail) {
 				s.FontSize(15),
 				s.TextColor(marginStyle.Mark),
 				s.NoShrink(true),
-				s.Margin(1, 0, 0, 0),
+				s.Margin(0, 0, 0, 0),
 			)
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 				ui.Text(func() string {
 					langRev.Get()
 					rec, ok := lookup()

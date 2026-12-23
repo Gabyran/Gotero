@@ -213,7 +213,7 @@ func (a *App) rtfScanDialog() {
 		d.open = on
 	})
 	marginModal(rs.open, func() {
-		ui.Column().Style(s.Width(620), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(620), s.Gap(spacePair)).Children(func() {
 			ui.Text("RTF 扫描").Style(s.FontWeight(s.Bold))
 			type rtfPageKey struct {
 				step   int
@@ -252,12 +252,12 @@ func (a *App) rtfIntroPage() {
 		ui.Text(ex).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
 	ui.Text(odfText("如要开始，请选择 RTF 或 ODT 输入文件和输出文件：", "Select an RTF or ODT input file and output file to begin:")).Style(s.FontSize(12))
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text("输入文件：").Style(s.FontSize(12))
 		ui.Text(func() string { return a.rtfPathLabel(rs.inPath.Get()) }).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 		ui.Button("选择输入文件…").OnClick(a.rtfChooseInput)
 	})
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text("输出文件：").Style(s.FontSize(12))
 		ui.Text(func() string { return a.rtfPathLabel(rs.outPath.Get()) }).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 		ui.Button("选择输出文件…").OnClick(a.rtfChooseOutput)
@@ -265,7 +265,7 @@ func (a *App) rtfIntroPage() {
 	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
 		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 	})
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button("取消").OnClick(func() {
 			d.open = false
 			rs.open.Set(false)
@@ -513,13 +513,13 @@ func (a *App) rtfCitationsPage() {
 	ui.Text("校验已引用的条目").Style(s.FontWeight(s.Bold))
 	ui.Text("请核查下面的已识别引文列表，以确保 Gotero 正确选择了相应的条目。在继续下一步之前，必须解决任何未映射或不明确的引用。").
 		Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Row().Style(s.Gap(8)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 		ui.Text("引注").Style(s.FontSize(12), s.FontWeight(s.Bold), s.Grow(1))
 		ui.Text("条目名称").Style(s.FontSize(12), s.FontWeight(s.Bold), s.Width(260))
 	})
 	ui.ScrollView().Style(s.Height(340), s.Grow(1)).Children(func() {
 		ui.DynamicOn(rs.mapsRev.Get, func(int) {
-			ui.Column().Style(s.Gap(3)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 				a.rtfGroup("未映射引注", rtfScanUnmapped)
 				a.rtfGroup("含糊的引注", rtfScanAmbiguous)
 				a.rtfGroup("已映射的引注", rtfScanMapped)
@@ -529,7 +529,7 @@ func (a *App) rtfCitationsPage() {
 	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
 		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 	})
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button("取消").OnClick(func() {
 			d.open = false
 			rs.open.Set(false)
@@ -550,14 +550,14 @@ func (a *App) rtfCitationsPage() {
 func (a *App) rtfGroup(label string, kind int) {
 	d := &a.rtf
 	rs := d.sig()
-	ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(8, 0, 0, 0))
+	ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(spaceGroup, 0, 0, 0))
 	for i := range d.maps {
 		if d.maps[i].kind != kind {
 			continue
 		}
 		idx := i
 		m := d.maps[i]
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Text(m.text).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 			title := ""
 			if m.id != 0 {
@@ -595,7 +595,7 @@ func (a *App) rtfPickPage() {
 		OnChange(func() { d.pickQuery = rs.pickQuery.Peek() }).
 		AutoFocus().Label("搜索条目")
 	ui.ScrollView().Style(s.Height(320), s.Grow(1)).Children(func() {
-		ui.Column().Style(s.Gap(2)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 			ui.For(rows, func(r store.Row) int64 { return r.ID }, func(row store.Row) {
 				itemID := row.ID
 				title := row.Title
@@ -608,7 +608,7 @@ func (a *App) rtfPickPage() {
 			})
 		})
 	})
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button("后退").OnClick(func() {
 			d.pick = -1
 			rs.pick.Set(-1)
@@ -688,7 +688,7 @@ func (a *App) rtfStylePage() {
 	}
 
 	ui.Text("文档格式化").Style(s.FontWeight(s.Bold))
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text("参考文献样式:").Style(s.FontSize(12))
 		marginSelect(rs.style, func() []string { return d.styleNames }).
 			Style(s.Grow(1)).Label("参考文献样式").OnChange(func() {
@@ -696,7 +696,7 @@ func (a *App) rtfStylePage() {
 			rs.shownLoc.Set(d.shownLocale())
 		})
 	})
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text("语言：").Style(s.FontSize(12))
 		marginSelect(rs.shownLoc, localeLabels).
 			Style(s.Grow(1)).Label("语言").
@@ -712,7 +712,7 @@ func (a *App) rtfStylePage() {
 			})
 	})
 	ui.Show(isNoteStyle, func() {
-		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spacePair), s.Align(s.Center)).Children(func() {
 			ui.Text("引注显示为:").Style(s.FontSize(12))
 			ui.Radio(rs.displayAs, "footnotes", "脚注").OnChange(func() { d.displayAs = rs.displayAs.Peek() })
 			ui.Radio(rs.displayAs, "endnotes", "尾注").OnChange(func() { d.displayAs = rs.displayAs.Peek() })
@@ -724,7 +724,7 @@ func (a *App) rtfStylePage() {
 	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
 		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 	})
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button("取消").OnClick(func() {
 			d.open = false
 			rs.open.Set(false)
@@ -747,7 +747,7 @@ func (a *App) rtfDonePage() {
 	ui.Show(func() bool { return rs.err.Get() != "" }, func() {
 		ui.Text(rs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 	})
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.PrimaryButton("完成").OnClick(func() {
 			d.open = false
 			rs.open.Set(false)

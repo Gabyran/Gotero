@@ -714,7 +714,7 @@ func (a *App) migrateView() {
 	a.useTheme()
 	a.langScope(func() {
 		ms := a.mig.sig()
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceInset), s.Gap(spacePair)).Children(func() {
 			ui.DynamicOn(ms.step.Get, func(step int) {
 				switch step {
 				case migStepPreview:
@@ -749,7 +749,7 @@ func (a *App) migrateSourceView() {
 			a.mig.onlineErr = ""
 			ms.onlineErr.Set("")
 		})
-	}).Key("mig-source-group").Style(s.Direction(s.Horizontal), s.Gap(16)).Label(tr("迁移来源"))
+	}).Key("mig-source-group").Style(s.Direction(s.Horizontal), s.Gap(spaceInset)).Label(tr("迁移来源"))
 
 	ui.Show(ms.online, func() {
 		a.migrateOnlineSource()
@@ -760,11 +760,11 @@ func (a *App) migrateSourceView() {
 					Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
 			ui.ScrollView().Key("mig-dirs-scroll").Style(s.Grow(1)).Children(func() {
-				ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 					for _, dir := range a.mig.dirs {
 						dir := dir
 						ui.ButtonBase().Key("mig-dir:"+dir).
-							Style(s.Padding(6, 8), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
+							Style(s.Padding(spaceGroup, spaceGroup), s.Radius(5), hoverFade(s.Background(s.Palette.SurfaceHover))).
 							Label(dir).
 							OnClick(func() { a.migSelect(dir) }).
 							Children(func() {
@@ -774,7 +774,7 @@ func (a *App) migrateSourceView() {
 				})
 			})
 		})
-		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 			ui.Button(tr("选择文件夹…")).Key("mig-pick-folder").OnClick(a.migPickFolder)
 			ui.Button(tr("取消")).Key("mig-source-cancel").OnClick(a.closeMigration)
 		})
@@ -807,7 +807,7 @@ func (a *App) migratePreviewView() {
 			ui.Spacer()
 		default:
 			ui.ScrollView().Key("mig-preview-scroll").Style(s.Grow(1)).Children(func() {
-				ui.Column().Style(s.Gap(10)).Children(func() {
+				ui.Column().Style(s.Gap(spacePair)).Children(func() {
 					sum := a.mig.probe
 					rows := [][2]string{
 						{tr("条目"), fmt.Sprint(sum.Items)},
@@ -817,9 +817,9 @@ func (a *App) migratePreviewView() {
 						{tr("分类"), fmt.Sprint(sum.Collections)},
 						{tr("附件总大小"), formatBytes(sum.StorageSize)},
 					}
-					ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 						for _, row := range rows {
-							ui.Row().Style(s.Gap(8)).Children(func() {
+							ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 								ui.Text(row[0]).Style(s.FontSize(12), s.Width(116))
 								ui.Text(row[1]).Style(s.FontSize(12))
 							})
@@ -835,7 +835,7 @@ func (a *App) migratePreviewView() {
 		}
 	})
 
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button(tr("换一个来源")).Key("mig-preview-back").OnClick(func() {
 			a.mig.step = migStepSource
 			ms.step.Set(migStepSource)
@@ -857,9 +857,9 @@ func (a *App) migrateTargetRow(scope string) {
 		}
 		return desc
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Radius(6), s.Background(s.Palette.Surface), s.Gap(4)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(spacePair), s.Radius(6), s.Background(s.Palette.Surface), s.Gap(spaceTight)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 				ui.Text(tr("Gotero 存储位置")).Style(s.FontSize(12), s.FontWeight(s.Bold))
 				ui.Text(pathDesc).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Selectable()
 			})
@@ -885,7 +885,7 @@ func (a *App) migrateConfirmView() {
 	home, _ := os.UserHomeDir()
 	ui.Text(tr("确认迁移")).Style(s.FontSize(13), s.FontWeight(s.Bold))
 	ui.ScrollView().Key("mig-confirm-scroll").Style(s.Grow(1)).Children(func() {
-		ui.Column().Style(s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 			ui.Text(func() string {
 				ms.rev.Get()
 				_ = ms.targetDir.Get()
@@ -918,7 +918,7 @@ func (a *App) migrateConfirmView() {
 			})
 		})
 	})
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button(tr("取消")).Key("mig-confirm-cancel").AutoFocus().OnClick(func() {
 			if a.mig.online {
 				a.mig.step = migStepSource
@@ -935,7 +935,7 @@ func (a *App) migrateProfileRelaySection(scope string) {
 	ms := a.mig.sig()
 	relayable := a.mig.profile.RelayableExtensions()
 	builtins := a.mig.profile.BuiltinExtensions()
-	ui.Column().Style(s.Padding(10), s.Radius(6), s.Background(s.Palette.Surface), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Padding(spacePair), s.Radius(6), s.Background(s.Palette.Surface), s.Gap(spaceGroup)).Children(func() {
 		ui.Checkbox(ms.relayProfile, tr("同时接力本机 Zotero 插件与偏好设置")).Key("mig-relay-profile-" + scope).OnChange(func() {
 			a.mig.relayProfile = ms.relayProfile.Peek()
 		})
@@ -945,7 +945,7 @@ func (a *App) migrateProfileRelaySection(scope string) {
 			}
 			if len(relayable) > 0 {
 				ui.Text(trf("可接力插件（%d 个）：", len(relayable))).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				ui.Column().Style(s.Gap(4)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 					for _, ext := range relayable {
 						ext := ext
 						label := ext.Name
@@ -1032,7 +1032,7 @@ func (a *App) migrateProgressView() {
 		}
 		return fmt.Sprintf("%s %d/%d", stage, ms.done.Get(), ms.total.Get())
 	}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 		ui.Button(tr("取消")).Key("mig-progress-cancel").OnClick(a.migCancel)
 	})
 }
@@ -1047,7 +1047,7 @@ func (a *App) migrateDoneView() {
 		} else {
 			res := a.mig.result
 			ui.ScrollView().Key("mig-done-scroll").Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
 					ui.Text(tr("迁移完成")).Style(s.Font(settingsTitleFont), s.FontSize(20), s.FontWeight(600), s.LineHeight(1.3))
 					if res == nil {
 						return
@@ -1073,7 +1073,7 @@ func (a *App) migrateDoneView() {
 				})
 			})
 		}
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			if res := a.mig.result; res != nil && res.Backup != "" && a.mig.errMsg == "" {
 				ui.Text(tr("备份：")+res.Backup).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1)).Selectable()
 			}

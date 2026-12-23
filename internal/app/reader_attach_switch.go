@@ -105,7 +105,7 @@ func (r *nativeReader) attachMenu() {
 	}, func() {
 		open := bind(r, &r.attachOpen)
 		btn := ui.Button("").Key("reader-attach").Label("切换附件版本").Tooltip("同一本书的其它版本").
-			Style(style.Padding(2, 6), style.Radius(4), readerHoverBg)
+			Style(style.Padding(spaceHair, spaceGroup), style.Radius(4), readerHoverBg)
 		btn.Children(func() {
 			ui.Icon(icons.Get("paperclip")).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
 			ui.Text(func() string {
@@ -120,11 +120,11 @@ func (r *nativeReader) attachMenu() {
 	})
 }
 
-var attachRowLook = style.Of(style.Padding(4, 6), style.Radius(5), readerHoverBg)
+var attachRowLook = style.Of(style.Padding(spaceTight, spaceGroup), style.Radius(5), readerHoverBg)
 
 func (r *nativeReader) attachPanel() {
 	sg := r.sig()
-	ui.Column().Style(style.Width(320), style.Gap(2), style.Padding(4)).Children(func() {
+	ui.Column().Style(style.Width(320), style.Gap(spaceTight), style.Padding(spaceTight)).Children(func() {
 		ui.For(func() []readerAttachItem {
 			sg.rev.Get()
 			return r.attachments
@@ -137,7 +137,7 @@ func (r *nativeReader) attachPanel() {
 					if current {
 						ui.Icon(icons.Get("check")).Style(style.FontSize(12), style.TextColor(style.Palette.Accent))
 					}
-					ui.Column().Style(style.Gap(1), style.Grow(1)).Children(func() {
+					ui.Column().Style(style.Gap(0), style.Grow(1)).Children(func() {
 						ui.Text(clipText(it.Title, 42)).Style(style.FontSize(12), style.SingleLine(true))
 						ui.Text(readerAttachMeta(it)).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 					})

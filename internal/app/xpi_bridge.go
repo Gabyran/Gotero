@@ -385,13 +385,13 @@ func (a *App) xpiPromptFrame(req *xpiUIRequest) {
 		a.xpiFinish(req, xpiUIResult{ok: false})
 	}
 	marginModal(bs.open, func() {
-		ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(320), s.Gap(spacePair)).Children(func() {
 			ui.Text(xpiDialogTitle(req)).Style(s.FontWeight(s.Bold))
 			if req.text != "" {
 				ui.Text(req.text).Style(s.TextColor(s.Palette.TextMuted))
 			}
 			ui.TextInputBase(bs.draft).OnSubmit(submit).AutoFocus().Label("输入")
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button("取消").OnClick(cancel)
 				ui.PrimaryButton("确定").OnClick(submit)
 			})

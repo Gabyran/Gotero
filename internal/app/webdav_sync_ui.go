@@ -107,7 +107,7 @@ func (a *App) webdavSettingsPane() {
 		intervalSig.Set(webdavIntervalOptionLabel(a.webdavIntervalSec()))
 	})
 
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 		a.settingsHead(tr("同步"), tr("用坚果云、InfiniCLOUD、Nextcloud 等 WebDAV 网盘，或 R2、S3、MinIO 等对象存储，在几台电脑之间同步整个文库。"))
 
 		a.webdavStatusCard(enabledSig, autoSig, intervalSig)
@@ -134,8 +134,12 @@ func (a *App) webdavSettingsPane() {
 		})
 
 		a.webdavServerCard(enabledSig, editingServer)
-		a.webdavAttachmentCacheCard(enabledSig)
-		a.webdavDangerCard(enabledSig, dangerOpen)
+		for _, card := range []func(){
+			func() { a.webdavAttachmentCacheCard(enabledSig) },
+			func() { a.webdavDangerCard(enabledSig, dangerOpen) },
+		} {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(spaceGroup, 0, 0, 0)).Children(card)
+		}
 	})
 }
 
@@ -225,9 +229,9 @@ func (a *App) webdavStatusCard(enabledSig, autoSig *ui.Signal[bool], intervalSig
 	}
 
 	a.settingsCard(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(11, 14), s.MinHeight(48)).Children(func() {
-			ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spacePair), s.Padding(spacePair, spaceInset), s.MinHeight(48)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 					ui.Box().Style(
 						s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true),
 						s.Dynamic(func() s.Attr {
@@ -258,7 +262,7 @@ func (a *App) webdavStatusCard(enabledSig, autoSig *ui.Signal[bool], intervalSig
 
 		a.settingsRowSep()
 
-		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
 			a.settingsRowText(tr("自动同步"), tr("在后台定时同步，不用手动点")).
 				Style(s.Dynamic(func() s.Attr {
 					if enabledSig.Get() {
@@ -275,7 +279,7 @@ func (a *App) webdavStatusCard(enabledSig, autoSig *ui.Signal[bool], intervalSig
 				a.wakeWebDAVSyncScheduler()
 			})
 
-			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 				labels := webdavIntervalOptionLabels()
 				marginSelect(intervalSig, labels).
 					Style(s.FontSize(settingsTextSize), s.Width(132)).
@@ -328,15 +332,15 @@ func (a *App) webdavFirstSyncWizardCard(enabledSig *ui.Signal[bool]) {
 		s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.45)),
 		s.Radius(10),
 	).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(9, 14)).Children(func() {
-			ui.Column().Style(s.Gap(2)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 				ui.Text(tr("首次连接向导")).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
 				ui.Text(detected).Style(settingsDescStyle)
 			})
 			ui.Text(tr("首次连接前会自动备份本地文库（gotero.db），原备份文件会保留在数据目录中。请选择首次同步方式：")).
 				Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted))
 			ui.RadioGroup(func() {
-				ui.Column().Style(s.Gap(6)).Children(func() {
+				ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 					ui.Radio(choiceSig, webdavWizardMerge, tr("双向合并同步")).Style(s.FontSize(settingsTextSize)).OnChange(func() {
 						st.mu.Lock()
 						st.wizardChoice = choiceSig.Peek()
@@ -366,7 +370,7 @@ func (a *App) webdavFirstSyncWizardCard(enabledSig *ui.Signal[bool]) {
 
 		a.settingsRowSep()
 
-		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
 			ui.Show(func() bool { return !enabledSig.Get() }, func() {
 				ui.Text(tr("请先开启下方「在这台电脑上同步」")).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			}, func() {
@@ -399,7 +403,7 @@ func (a *App) webdavConflictsCard(conflictsOpen *ui.Signal[bool]) {
 			snap := a.webdavSnapshotUI()
 			if len(snap.conflicts) == 0 {
 				a.settingsRow(tr("同步冲突记录"), tr("当前没有未处理的同步冲突。"), func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 						ui.Button(tr("刷新记录")).OnClick(func() {
 							a.webdavReloadConflicts()
 							bumpRev(rev)
@@ -421,9 +425,9 @@ func (a *App) webdavConflictsCard(conflictsOpen *ui.Signal[bool]) {
 				bannerDesc = trf("两台电脑同时改了「%s」的%s，先保留了较新的一版。", firstTitle, firstField)
 			}
 
-			ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(11, 14), s.MinHeight(48)).Children(func() {
-				ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spacePair), s.Padding(spacePair, spaceInset), s.MinHeight(48)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight), s.Grow(1)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 						ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(15), s.TextColor(s.Palette.Warning), s.NoShrink(true))
 						ui.Text(bannerTitle).Style(s.FontSize(13.5), s.FontWeight(500))
 					})
@@ -452,8 +456,8 @@ func (a *App) webdavConflictsCard(conflictsOpen *ui.Signal[bool]) {
 
 				a.settingsRowSep()
 
-				ui.Column().Style(s.Gap(6), s.Padding(10, 14)).Children(func() {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Gap(spaceGroup), s.Padding(spacePair, spaceInset)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Text(fmt.Sprintf("[%s] %s · %s", kindLabel, entityTitle, fieldLabel)).
 							Style(s.FontSize(13), s.FontWeight(500), s.Grow(1), s.SingleLine(true))
 
@@ -483,21 +487,21 @@ func (a *App) webdavConflictsCard(conflictsOpen *ui.Signal[bool]) {
 
 					if expanded {
 						ui.Column().Style(
-							s.Gap(4), s.Padding(8, 10), s.Radius(6),
+							s.Gap(spaceTight), s.Padding(spaceGroup, spacePair), s.Radius(6),
 							s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 						).Children(func() {
 							if cf.CreatedAt != "" {
 								ui.Text(tr("记录时间：")+cf.CreatedAt).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 							}
 							ui.Text(tr("条目标识：")+cf.EntityKey).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
-							ui.Text(tr("这台电脑当时内容：")+webdavCleanConflictValue(cf.LocalValue)).
+							ui.Text(tr("这台电脑当时内容：") + webdavCleanConflictValue(cf.LocalValue)).
 								Style(s.FontSize(11.5)).Selectable()
-							ui.Text(tr("网盘另一台设备内容：")+webdavCleanConflictValue(cf.RemoteValue)).
+							ui.Text(tr("网盘另一台设备内容：") + webdavCleanConflictValue(cf.RemoteValue)).
 								Style(s.FontSize(11.5)).Selectable()
 							if summary := webdavConflictPayloadSummary(cf); summary != "" {
 								ui.Text(summary).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
 							}
-							ui.Row().Style(s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+							ui.Row().Style(s.Gap(spaceGroup), s.Padding(spaceTight, 0, 0, 0)).Children(func() {
 								ui.Spacer()
 								ui.Button(tr("复制未采用的值")).OnClick(func() {
 									c.WriteClipboard(lostVal)
@@ -510,7 +514,7 @@ func (a *App) webdavConflictsCard(conflictsOpen *ui.Signal[bool]) {
 			}
 
 			a.settingsRowSep()
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(9, 14)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset)).Children(func() {
 				ui.Spacer()
 				ui.Button(tr("刷新记录")).OnClick(func() {
 					a.webdavReloadConflicts()
@@ -687,11 +691,11 @@ func (a *App) webdavServerCard(enabledSig, editingServer *ui.Signal[bool]) {
 				return title, desc
 			}
 			ui.Row().Style(settingsRowStyle).Children(func() {
-				ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 					ui.Text(func() string { t, _ := summary(); return t }).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
 					ui.Text(func() string { _, d := summary(); return d }).Style(settingsDescStyle)
 				})
-				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					ui.Button(tr("修改…")).OnClick(func() {
 						editingServer.Set(true)
 					})
@@ -719,7 +723,7 @@ func (a *App) webdavServerCard(enabledSig, editingServer *ui.Signal[bool]) {
 			})
 
 			a.settingsRow(tr("网盘服务"), "", func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 					marginSelect(backendSig, []string{backendWebDAVLabel, backendS3Label}).
 						Style(s.FontSize(settingsTextSize), s.Width(124)).
 						Label(tr("同步方式")).
@@ -768,7 +772,7 @@ func (a *App) webdavServerCard(enabledSig, editingServer *ui.Signal[bool]) {
 
 			a.settingsRowSep()
 
-			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
 				ui.Show(func() bool {
 					rev.Get()
 					snap := a.webdavSnapshotUI()
@@ -1084,7 +1088,7 @@ func (a *App) webdavDangerCard(enabledSig, dangerOpen *ui.Signal[bool]) {
 
 	a.settingsCard(func() {
 		ui.Row().Style(
-			s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40), s.Cursor(s.CursorPointer),
+			s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset), s.MinHeight(40), s.Cursor(s.CursorPointer),
 		).OnClick(func() {
 			dangerOpen.Set(!dangerOpen.Peek())
 		}).Children(func() {
@@ -1101,7 +1105,7 @@ func (a *App) webdavDangerCard(enabledSig, dangerOpen *ui.Signal[bool]) {
 		ui.Show(dangerOpen, func() {
 			a.settingsRowSep()
 			a.settingsStackRow(tr("强制覆盖或还原"), tr("日常使用无需点击以下按钮。仅当多台设备内容出现严重分叉、需要强制以其中一端为准时使用；执行前都会自动备份本地文库（gotero.db）兜底。"), func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 					ui.Spacer()
 					ui.Button(tr("还原成网盘版…")).
 						Style(s.TextColor(s.Palette.Danger)).

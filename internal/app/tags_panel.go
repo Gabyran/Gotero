@@ -202,14 +202,14 @@ func (a *App) tagSelector() {
 		s.Height(tagPanelHeight), s.NoShrink(true),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
 	).Children(func() {
-		ui.Row().Style(s.Padding(12, 16, 6, 16), s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Padding(spacePair, spaceInset, spaceGroup, spaceInset), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(tr("标签")).Style(s.FontSize(11), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.TextMuted))
 			ui.Show(func() bool { return selectedCount() > 0 }, func() {
 				ui.Text(func() string { return trf("已选 %d", selectedCount()) }).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				ui.ButtonBase().Key("tagpanel-clear").
 					Style(
-						s.Height(20), s.Padding(0, 6), s.Radius(4), s.Gap(3), s.Align(s.Center),
+						s.Height(20), s.Padding(0, spaceGroup), s.Radius(4), s.Gap(spaceTight), s.Align(s.Center),
 						s.Background(marginStyle.Card), s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
 						s.TextColor(s.Palette.TextMuted),
 						hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
@@ -229,7 +229,7 @@ func (a *App) tagSelector() {
 			a.tagPanelAdd()
 			more := ui.ButtonBase().Key("tagpanel-more").
 				Style(
-					s.Padding(2), s.Radius(4),
+					s.Padding(spaceHair), s.Radius(4),
 					s.TextColor(s.Palette.TextMuted),
 					hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
 				).
@@ -251,13 +251,13 @@ func (a *App) tagSelector() {
 			})
 		})
 
-		ui.Row().Style(s.Padding(8, 10, 10, 10)).Children(func() {
+		ui.Row().Style(s.Padding(spaceGroup)).Children(func() {
 			ui.SearchField(tps.query).
 				Placeholder(tr("筛选标签")).
 				OnChange(func() { a.tagQuery = tps.query.Peek() }).
 				Key("tag-filter").
 				Style(
-					s.Grow(1), s.Height(28), s.Padding(0, 8),
+					s.Grow(1), s.Height(28), s.Padding(0, spaceGroup),
 					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator), s.Radius(6),
 				).
 				Label(tr("筛选标签"))
@@ -320,7 +320,7 @@ func (a *App) tagPanelMenu(m *ui.Menu) {
 func (a *App) tagPanelAdd() {
 	ui.ButtonBase().Key("tagpanel-add").
 		Style(
-			s.Padding(2), s.Radius(4),
+			s.Padding(spaceHair), s.Radius(4),
 			s.TextColor(s.Palette.TextMuted),
 			hoverFade(s.Background(marginStyle.Fill), s.TextColor(s.Palette.Text)),
 		).
@@ -343,16 +343,16 @@ func (a *App) tagTreeBody(q string) {
 		}
 	})
 	if shown == 0 {
-		ui.Text(tr("无标签可显示")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Margin(4, 16))
+		ui.Text(tr("无标签可显示")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Margin(spaceTight, spaceInset))
 	}
 }
 
 func (a *App) tagTreeRow(row tagRow) {
-	padL := float32(12)
+	padL := float32(spacePair)
 	if row.depth > 0 {
-		padL = 30 + float32(row.depth-1)*14
+		padL = spacePair + spaceInset + float32(row.depth)*spaceGroup + spaceTight
 	}
-	ui.Row().Style(s.Height(24), s.Padding(0, 12, 0, padL), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Height(24), s.Padding(0, spacePair, 0, padL), s.Align(s.Center)).Children(func() {
 		if row.kids {
 			label := "展开 " + row.path
 			if row.open {
@@ -364,7 +364,7 @@ func (a *App) tagTreeRow(row tagRow) {
 			}
 			path := row.path
 			ui.ButtonBase().Key("tagfold:"+path).
-				Style(s.Width(14), s.Height(20), s.Radius(4), hoverFade(s.Background(marginStyle.Fill))).
+				Style(s.Width(spaceInset), s.Height(20), s.Radius(4), hoverFade(s.Background(marginStyle.Fill))).
 				Label(label).
 				OnClick(func() { a.tagFoldToggle(path) }).
 				Children(func() {
@@ -383,7 +383,7 @@ func (a *App) tagTreeLabel(row tagRow) {
 	b := ui.ButtonBase().Key("tagrow:"+row.path).
 		Style(
 			s.Height(24), s.Grow(1), s.Shrink(1), s.MinWidth(0),
-			s.Padding(0, 4), s.Radius(6), s.Gap(6), s.Align(s.Center),
+			s.Padding(0, spaceTight), s.Radius(6), s.Gap(spaceGroup), s.Align(s.Center),
 			s.When(on, s.Background(s.Palette.Accent.Alpha(0.13))),
 			s.When(canHover, s.Hover(s.Background(marginStyle.Fill))),
 		).
@@ -437,7 +437,7 @@ func (a *App) tagRowToggle(row tagRow) {
 
 func (a *App) tagFlatChips(q string) {
 	shown := 0
-	ui.Row().Style(s.Wrap(true), s.Padding(0, 12), s.Gap(2)).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Padding(0, spacePair), s.Gap(spaceTight)).Children(func() {
 		for _, tag := range a.srch.shown {
 			if q != "" && !strings.Contains(store.Fold(tag.name), q) {
 				continue
@@ -447,7 +447,7 @@ func (a *App) tagFlatChips(q string) {
 		}
 	})
 	if shown == 0 {
-		ui.Text(tr("无标签可显示")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Margin(4, 16))
+		ui.Text(tr("无标签可显示")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Margin(spaceTight, spaceInset))
 	}
 }
 
@@ -455,7 +455,7 @@ func (a *App) tagChip(tag scopeTag) {
 	on := a.srch.tags[tagNameKey(a, tag.name)]
 	b := ui.ButtonBase().Key("tag:"+tag.name).
 		Style(
-			s.Height(24), s.Padding(0, 6), s.Radius(6), s.Gap(6), s.Align(s.Center),
+			s.Height(24), s.Padding(0, spaceGroup), s.Radius(6), s.Gap(spaceGroup), s.Align(s.Center),
 			s.When(on, s.Background(s.Palette.Accent.Alpha(0.13))),
 			s.When(!on && tag.in, s.Hover(s.Background(marginStyle.Fill))),
 		).

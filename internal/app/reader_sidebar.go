@@ -58,20 +58,20 @@ func sidebarUI(r *nativeReader) *readerSidebarUIState {
 
 var (
 	sideTabLook = s.Of(
-		s.Grow(1), s.Padding(4, 4), s.Gap(4), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+		s.Grow(1), s.Padding(spaceTight, spaceTight), s.Gap(spaceTight), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 		s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0)), readerHoverBg,
 	)
 	sideTabOn    = s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border))
 	sideSwitcher = s.Of(
-		s.Width(s.Fill), s.Padding(2), s.Radius(8), s.Background(marginStyle.Fill),
+		s.Width(s.Fill), s.Padding(spaceHair), s.Radius(8), s.Background(marginStyle.Fill),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center),
 	)
 	annotCardOn = s.Of(
 		s.Background(s.Palette.Accent.Alpha(0.06)), s.BorderWidth(1.5),
 		s.BorderColor(s.Palette.Accent.Alpha(0.55)), s.Radius(2),
 	)
-	annotTagChip   = s.Of(s.Padding(1, 5), s.Gap(3), s.Radius(4), s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center))
-	cardActionLook = s.Of(s.Padding(3, 4), s.Gap(2), s.Radius(5), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), readerHoverBg)
+	annotTagChip   = s.Of(s.Padding(spaceHair, spaceTight), s.Gap(spaceTight), s.Radius(4), s.Background(marginStyle.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center))
+	cardActionLook = s.Of(s.Padding(spaceTight, spaceTight), s.Gap(spaceTight), s.Radius(5), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), readerHoverBg)
 )
 
 func (r *nativeReader) sidebar() {
@@ -84,7 +84,7 @@ func (r *nativeReader) sidebar() {
 		return filterOpen.Get() || r.annotFilterCriteriaActive()
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Basis(260), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-		ui.Row().Style(s.Padding(8, 10, 6, 10)).Children(func() {
+		ui.Row().Style(s.Padding(spaceGroup, spacePair, spaceGroup, spacePair)).Children(func() {
 			ui.Row().Style(sideSwitcher).Label(tr("侧栏视图")).Children(func() {
 				for id, label := range []string{"目录", "缩略图", "批注"} {
 					on := func() bool { return sg.sideTab.Get() == id }
@@ -110,7 +110,7 @@ func (r *nativeReader) sidebar() {
 			if tab != 0 && tab != 2 {
 				return
 			}
-			ui.Row().Style(s.Padding(0, 10, 8, 10), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Padding(0, spacePair, spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				if tab == 2 {
 					ui.SearchField(sg.annotQ).Placeholder(tr("搜索批注")).OnChange(func() {
 						r.annotQ = sg.annotQ.Peek()
@@ -153,7 +153,7 @@ func (r *nativeReader) sidebar() {
 					OnShortcut(0, ui.KeyBackspace, r.do(func() { r.deleteSelectedAnnotations() })).
 					OnShortcut(0, ui.KeyDelete, r.do(func() { r.deleteSelectedAnnotations() }))
 			default:
-				ui.ScrollView().Key("outline-scroll").Style(s.Grow(1), s.Padding(6), s.Gap(1)).Children(r.outlineList)
+				ui.ScrollView().Key("outline-scroll").Style(s.Grow(1), s.Padding(spaceGroup), s.Gap(0)).Children(r.outlineList)
 			}
 		})
 	})
@@ -316,14 +316,14 @@ func (r *nativeReader) annotList() {
 		sg.rev.Get()
 		return len(r.annots) == 0
 	}, func() {
-		ui.Column().Style(s.Padding(16, 12), s.Gap(4)).Children(func() {
+		ui.Column().Style(s.Padding(spaceInset, spacePair), s.Gap(spaceTight)).Children(func() {
 			ui.Text(tr("还没有批注")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			ui.Text(tr("选一个批注工具，或者拖选文字后点高亮")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
 	}, func() {
 		ui.For(rows, func(row annotCardRow) string { return row.key }, r.annotCard)
 		ui.Show(func() bool { return len(rows()) == 0 && r.annotFiltering() }, func() {
-			ui.Text(tr("没有符合筛选条件的批注")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(12))
+			ui.Text(tr("没有符合筛选条件的批注")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(spacePair))
 		})
 	})
 }
@@ -354,7 +354,7 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
 	}
 	card.Children(func() {
-		ui.Row().Style(s.Padding(8, 12, 4, 12), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Padding(spaceGroup, spacePair, spaceTight, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get(annotIcon(row.kind))).Style(s.FontSize(13), s.TextColor(col))
 			ui.Text(tr(kindName(row.kind))).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			ui.Spacer()
@@ -365,19 +365,19 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 		if !hasBody {
 			return
 		}
-		ui.Column().Style(s.Padding(2, 12, 8, 12), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Padding(spaceHair, spacePair, spaceGroup, spacePair), s.Gap(spaceGroup)).Children(func() {
 			switch {
 			case row.textEdit:
 				r.annotTextEditor()
 			case row.text != "":
-				ui.Row().Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Stretch)).Children(func() {
 					ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(col))
 					ui.Text(clipText(row.text, 320)).Style(s.FontSize(12), s.LineHeight(1.42), s.Grow(1))
 				})
 			case row.kind == nreader.TypeImage:
 				r.imageThumbCard(cur())
 			case row.kind == nreader.TypeInk:
-				ui.Row().Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Stretch)).Children(func() {
 					ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(col))
 					ui.Text(tr("[墨迹]")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
@@ -387,8 +387,8 @@ func (r *nativeReader) annotCard(row annotCardRow) {
 				el := r.commentField(key, cur().Comment, &st.commentEl)
 				el.Key("annot-comment-"+key).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Label(tr("批注评论"))
 			case row.comment != "":
-				ui.Row().Style(s.Gap(5), s.Align(s.Start)).Children(func() {
-					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+				ui.Row().Style(s.Gap(spaceTight), s.Align(s.Start)).Children(func() {
+					ui.Icon(icons.Get("pencil")).Style(s.FontSize(11), s.TextColor(marginStyle.Mark), s.Margin(spaceHair, 0, 0, 0), s.NoShrink(true))
 					renderCommentMarkdown(row.comment, marginStyle.Mark)
 				})
 			}
@@ -424,7 +424,7 @@ func cardActionBtn(key, icon, text, label string) ui.Element {
 func menuIconItem(m *ui.Menu, icon, label string) *ui.MenuItem {
 	it := m.Item(label)
 	it.Content(func(ui.MenuItemContent) {
-		ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Get(icon)).Style(s.FontSize(13))
 			ui.Text(label).Style(s.FontSize(12.5))
 		})
@@ -441,7 +441,7 @@ func (r *nativeReader) annotCardActions(row annotCardRow) {
 		sg.rev.Get()
 		return len(writable()) == 0
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Padding(2, 0, 0, 0), s.Gap(2), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(spaceHair, 0, 0, 0), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 		ui.ButtonBase().Key("annot-color-"+key).
 			Style(s.Width(18), s.Height(18), s.Radius(9), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), readerHoverBg).
 			Label(tr("改颜色")).Tooltip(tr("改颜色")).Disabled(locked).
@@ -524,7 +524,7 @@ func (r *nativeReader) tagRow(key string, editing bool) {
 		return a.Tags
 	}
 	ui.Show(func() bool { return len(tags()) > 0 }, func() {
-		ui.Row().Style(s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 			ui.For(tags, func(tag string) string { return tag }, func(tag string) {
 				ui.Row().Style(annotTagChip).Children(func() {
 					ui.Text(tag).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))

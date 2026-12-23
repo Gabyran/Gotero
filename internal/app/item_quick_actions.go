@@ -135,7 +135,7 @@ func (a *App) quickActionRow(id int64) {
 		}
 		hasFile := a.best[id] != "" || a.filePathOfID(id) != ""
 		url := a.wp2bOnlineURLFor(id)
-		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.Margin(10, 0, 0, -6)).Children(func() {
+		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center), s.Margin(spaceGroup, 0, 0, -(spaceTight+spaceHair))).Children(func() {
 			for _, d := range quickActionDefs {
 				d := d
 				if !on[d.Key] {

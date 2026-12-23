@@ -266,7 +266,7 @@ func (r *nativeReader) toolSizeOverlay() {
 			s.Position(s.Absolute),
 			s.Left(toolSizeOverlayX), s.Top(toolSizeOverlayY),
 			s.Width(toolSizeOverlayW), s.Height(toolSizeOverlayH),
-			s.Padding(0, 10), s.Gap(8), s.Radius(8),
+			s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Radius(8),
 			s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Align(s.Center),

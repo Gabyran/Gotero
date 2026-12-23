@@ -103,28 +103,28 @@ func (a *App) attachmentPane() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Row().Style(s.Grow(1), s.Align(s.Stretch)).Children(func() {
 			a.resetPaneNav()
-			scroll := ui.ScrollView().TrackScroll(a.wp2bPaneScroll()).Style(s.Grow(1), s.Padding(2, 16, 16, 16), s.Gap(10))
+			scroll := ui.ScrollView().TrackScroll(a.wp2bPaneScroll()).Style(s.Grow(1), s.Padding(spaceHair, spaceInset, spaceInset, spaceInset), s.Gap(spacePair))
 			scroll.Children(func() {
-				top := ui.Column().Style(s.Gap(10))
+				top := ui.Column().Style(s.Gap(spacePair))
 				top.Children(func() {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() { a.paneModeTabs() })
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() { a.paneModeTabs() })
 					a.attachmentPreview(attID, ct0, have0, attPreviewH, attThumbW, hint0)
-					ui.Box().Style(s.Columns(s.Tracks(s.Fixed(attInfoLabelColWidth()), s.Fr(1))), s.GapX(10), s.GapY(5)).Children(func() {
+					ui.Box().Style(s.Columns(s.Tracks(s.Fixed(attInfoLabelColWidth()), s.Fr(1))), s.GapX(spaceGroup), s.GapY(spaceTight)).Children(func() {
 						label := func(lbl string, pad bool) {
 							tx := ui.Text(lbl).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
 							if pad {
-								tx.Style(s.Margin(4, 0, 0, 0))
+								tx.Style(s.Margin(spaceTight, 0, 0, 0))
 							}
 						}
 						label("标题", editable)
 						if editable {
 							a.editableValue(t, "head", d0.Title, valueOpts{label: "条目标题", placeholder: "(无标题)"})
 						} else {
-							ui.Text(func() string { return curD().Title }).Selectable().Style(s.FontSize(12.5), s.Padding(0, 5))
+							ui.Text(func() string { return curD().Title }).Selectable().Style(s.FontSize(12.5), s.Padding(0, spaceTight))
 						}
 						label("文件名", editable && have0)
 						if !have0 {
-							ui.Text(name0).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Padding(2, 5))
+							ui.Text(name0).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Padding(spaceHair, spaceTight))
 						} else {
 							a.editableValue(t, "fn", name0, valueOpts{label: "文件名"})
 						}
@@ -157,7 +157,7 @@ func (a *App) attachmentPane() {
 					})
 				})
 				a.recordPaneSection(top, secInfo, "信息")
-				ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup)).Children(func() {
 					ui.Button("打开").Disabled(!have0).OnClick(func() {
 						a.wp2bOpenAttachment(attID, ct0)
 					})
@@ -186,7 +186,7 @@ func (a *App) attachmentPane() {
 }
 
 func attValue(v func() string) {
-	ui.Text(v).Selectable().Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Padding(0, 5))
+	ui.Text(v).Selectable().Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Padding(0, spaceTight))
 }
 
 func orDash(str string) string {

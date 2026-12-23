@@ -123,7 +123,7 @@ func (r *nativeReader) aiModelChip() {
 			k.pickOpen = next
 			k.pickOpenSig.Set(next)
 		}).Style(
-			s.Height(26), s.Padding(0, 6, 0, 5), s.Radius(6), s.Gap(6), s.Align(s.Center), s.Shrink(1),
+			s.Height(26), s.Padding(0, spaceGroup, 0, spaceTight), s.Radius(6), s.Gap(spaceGroup), s.Align(s.Center), s.Shrink(1),
 			s.Dynamic(func() s.Attr {
 				if k.pickOpenSig.Get() {
 					return s.Background(s.Palette.SurfacePressed)
@@ -233,7 +233,7 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 		}
 	}
 
-	ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Padding(0, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Padding(0, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Icon(icons.Get("search")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		ui.TextInputBase(qSig).
 			Placeholder(tr("搜索模型")).
@@ -249,12 +249,12 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 	})
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 	ui.Row().Style(s.Width(s.Fill), s.Height(324)).Children(func() {
-		ui.Column().Style(s.Width(36), s.Height(s.Fill), s.Padding(6, 0), s.Gap(3), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Column().Style(s.Width(36), s.Height(s.Fill), s.Padding(spaceGroup, 0), s.Gap(spaceTight), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			aiPickerRail(env, "all", tr("全部模型"), func() { ui.Icon(icons.Get("layout-grid")).Style(s.FontSize(15)) })
 			aiPickerRail(env, "fav", tr("收藏"), func() { ui.Icon(icons.Get("star")).Style(s.FontSize(15)) })
-			ui.Box().Style(s.Width(20), s.Height(1), s.Margin(2, 0), s.Background(s.Palette.Border), s.NoShrink(true))
+			ui.Box().Style(s.Width(20), s.Height(1), s.Margin(spaceHair, 0), s.Background(s.Palette.Border), s.NoShrink(true))
 			ui.ScrollView().Key(env.key+"-pick-rail").Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(3), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					for _, p := range ps {
 						p := p
 						ic := aiGroupIcon(p)
@@ -290,7 +290,7 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 					rail = "all"
 				}
 				favs := getFavs()
-				ui.Column().Style(s.Width(s.Fill), s.Padding(5)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(spaceTight)).Children(func() {
 					n := 0
 					for _, p := range ps {
 						if strings.HasPrefix(rail, "p:") && rail != "p:"+p.ID {
@@ -315,8 +315,8 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 								topM = 0
 							}
 							ui.Row().Style(
-								s.Width(s.Fill), s.Height(24), s.Padding(6, 8, 0, 8),
-								s.Gap(6), s.Align(s.Center), s.Margin(topM, 0, 0, 0),
+								s.Width(s.Fill), s.Height(24), s.Padding(spaceGroup, spaceGroup, 0, spaceGroup),
+								s.Gap(spaceGroup), s.Align(s.Center), s.Margin(topM, 0, 0, 0),
 							).Children(func() {
 								aiicons.Show(aiGroupIcon(p), 12)
 								ui.Text(aiSvcTitle(p)).Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -332,7 +332,7 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 						if rail == "fav" && q == "" {
 							msg = tr("还没收藏模型，悬停在模型上点星标就能收藏")
 						}
-						ui.Text(msg).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted), s.Padding(12, 8))
+						ui.Text(msg).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted), s.Padding(spacePair, spaceGroup))
 					}
 				})
 			})
@@ -345,7 +345,7 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 			env.manage()
 		}
 	}).Style(
-		s.Width(s.Fill), s.Height(34), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Justify(s.Start),
+		s.Width(s.Fill), s.Height(34), s.Padding(0, spacePair), s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Start),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	).Children(func() {
 		ui.Icon(icons.Get("settings")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
@@ -396,7 +396,7 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 	row := ui.Row().Key(env.key+"-pick-"+sel).
 		OnHover(func(in bool) { hovered.Set(in) }).
 		Style(
-			s.Width(s.Fill), s.Height(34), s.Padding(0, 4, 0, 0), s.Radius(7), s.Gap(4), s.Align(s.Center),
+			s.Width(s.Fill), s.Height(34), s.Padding(0, spaceTight, 0, 0), s.Radius(7), s.Gap(spaceTight), s.Align(s.Center),
 			rowLook,
 		)
 	row.Children(func() {
@@ -409,7 +409,7 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 			}).
 			Style(
 				s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill),
-				s.Padding(0, 4, 0, 8), s.Gap(9), s.Align(s.Center),
+				s.Padding(0, spaceTight, 0, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center),
 			).
 			Children(func() {
 				ic := aiicons.For("", p.BaseURL, m)
@@ -419,14 +419,14 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 				if !aiicons.Show(ic, 16) {
 					ui.Box().Style(s.Width(16), s.Height(16), s.NoShrink(true))
 				}
-				ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(9), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text(m).Style(s.FontSize(12.5), s.SingleLine(true), s.Shrink(1), s.FontFeatures("tnum"))
 					if tag := aiContextTag(aichat.ContextOf(m, env.wake)); tag != "" {
 						ui.Text(tag).Tooltip(fmt.Sprintf(tr("能装 %d 个 token"), aichat.ContextOf(m, nil))).Style(
-							s.FontSize(9), s.LineHeight(1.4), s.Padding(0, 4), s.Radius(4),
+							s.FontSize(9), s.LineHeight(1.4), s.Padding(0, spaceTight), s.Radius(4),
 							s.TextColor(s.Palette.TextMuted), s.Background(s.Palette.SurfacePressed),
 							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-							s.Margin(0, 0, 0, -4), s.NoShrink(true),
+							s.Margin(0, 0, 0, -spaceTight), s.NoShrink(true),
 						)
 					}
 					if note {
@@ -459,7 +459,7 @@ func aiPickerRow(env aiPickEnv, p aichat.Provider, m string, note, cur, fav bool
 			})
 		})
 		if cur {
-			ui.Icon(icons.Get("check")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true), s.Margin(0, 4, 0, 0))
+			ui.Icon(icons.Get("check")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true), s.Margin(0, spaceTight, 0, 0))
 		}
 	})
 }

@@ -270,9 +270,9 @@ func (a *App) preprintBanner(curD func() *store.Detail) {
 	}, func() {
 		ui.Row().Style(
 			s.NoShrink(true),
-			s.Margin(10, 18, 0, 18),
-			s.Padding(10, 12),
-			s.Gap(10),
+			s.Margin(spaceGroup, spaceInset, 0, spaceInset),
+			s.Padding(spacePair, spacePair),
+			s.Gap(spaceGroup),
 			s.Align(s.Center),
 			s.Radius(8),
 			s.Background(marginStyle.AccentSoft),
@@ -284,7 +284,7 @@ func (a *App) preprintBanner(curD func() *store.Detail) {
 				s.TextColor(marginStyle.Accent),
 				s.NoShrink(true),
 			)
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 				ui.Text(func() string {
 					langRev.Get()
 					return preprintHeadline(i18n.Current() == i18n.EnUS)
@@ -315,7 +315,7 @@ func (a *App) preprintBanner(curD func() *store.Detail) {
 			ui.ButtonBase().Key("preprint-upgrade").
 				Style(
 					s.NoShrink(true),
-					s.Padding(5, 10),
+					s.Padding(spaceTight, spaceGroup),
 					s.Radius(6),
 					s.Background(s.Palette.Accent),
 					s.TextColor(s.Palette.AccentText),

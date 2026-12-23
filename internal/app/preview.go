@@ -492,7 +492,7 @@ func (a *App) paneModeTabs() {
 	})
 	parts := ui.SegmentedBase(ps.mode)
 	parts.Group.Key("pane-mode").
-		Style(s.Align(s.Stretch), s.Padding(2), s.Gap(2), s.Radius(7), s.Background(marginStyle.Fill), s.NoShrink(true)).
+		Style(s.Align(s.Stretch), s.Padding(spaceHair), s.Gap(spaceTight), s.Radius(7), s.Background(marginStyle.Fill), s.NoShrink(true)).
 		Label(tr("右侧栏")).
 		Children(func() {
 			labels := []string{tr("信息"), tr("预览")}
@@ -500,7 +500,7 @@ func (a *App) paneModeTabs() {
 				i, label := i, label
 				on := func() bool { return ps.mode.Get() == i }
 				seg := parts.Segment().Label(label).Style(
-					s.Padding(3, 11), s.Radius(5),
+					s.Padding(spaceTight, spacePair), s.Radius(5),
 					s.Checked(
 						s.Background(s.Palette.Surface),
 						s.BorderWidth(0.5), s.BorderColor(marginStyle.Separator),
@@ -535,8 +535,8 @@ func (a *App) previewPane() {
 	})
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-		ui.Column().Style(s.NoShrink(true), s.Padding(12, 14, 8, 18), s.Gap(3)).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.NoShrink(true), s.Padding(spacePair, spaceInset, spaceGroup, spaceInset), s.Gap(spaceTight)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				a.paneModeTabs()
 			})
 			ui.Text(func() string {
@@ -567,7 +567,7 @@ func (a *App) previewPane() {
 			})
 		})
 
-		ui.Row().Style(s.NoShrink(true), s.Padding(0, 14, 8, 14), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.NoShrink(true), s.Padding(0, spaceInset, spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Show(func() bool { ps.rev.Get(); return p.kind == "pdf" && p.pages > 0 }, func() {
 				ui.Button(tr("上一页")).Key("pv-prev").
 					Disabled(func() bool { ps.rev.Get(); return p.page <= 0 || p.busy }).
@@ -610,19 +610,19 @@ func (a *App) previewPane() {
 		ui.DynamicOn(bodyState, func(st string) {
 			switch st {
 			case "busy":
-				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(spaceGroup)).Children(func() {
 					ui.Spinner().Label(tr("正在打开预览…"))
 					ui.Text(tr("正在打开预览…")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 			case "err":
-				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(16), s.Gap(6)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(spaceInset), s.Gap(spaceGroup)).Children(func() {
 					ui.Icon(icons.Get("info")).Style(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
 					ui.Text(func() string { ps.rev.Get(); return p.err }).
 						Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 				})
 			case "pdf":
-				ui.ScrollView().TrackScroll(p.scrollState()).Style(s.Grow(1), s.Padding(6, 12, 12, 12)).Children(func() {
-					ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
+				ui.ScrollView().TrackScroll(p.scrollState()).Style(s.Grow(1), s.Padding(spaceGroup, spacePair, spacePair, spacePair)).Children(func() {
+					ui.Column().Style(s.Gap(spaceGroup), s.Width(s.Fill)).Children(func() {
 						imgSrc := func() ui.ImageSource {
 							ps.rev.Get()
 							if p.bmp == nil && p.img != nil {
@@ -655,8 +655,8 @@ func (a *App) previewPane() {
 					ps.rev.Get()
 					return p.text
 				}
-				ui.ScrollView().TrackScroll(p.scrollState()).Style(s.Grow(1), s.Padding(6, 14, 14, 18)).Children(func() {
-					ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
+				ui.ScrollView().TrackScroll(p.scrollState()).Style(s.Grow(1), s.Padding(spaceGroup, spaceInset, spaceInset, spaceInset)).Children(func() {
+					ui.Column().Style(s.Gap(spaceGroup), s.Width(s.Fill)).Children(func() {
 						ui.Dynamic(func() {
 							for _, para := range parasFn() {
 								ui.Text(para).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.5))

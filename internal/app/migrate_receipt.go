@@ -40,14 +40,14 @@ func (a *App) migrateAIView() {
 		names = append(names, src.Name)
 	}
 	ui.ScrollView().Key("mig-ai-scroll").Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(tr("顺手导入模型配置？")).Style(s.Font(settingsTitleFont), s.FontSize(20), s.FontWeight(600), s.LineHeight(1.3))
 			ui.Text(fmt.Sprintf(tr("在这台电脑上找到了 %s 的模型服务。想在 AI 问答里用就勾上，默认一条都不导。以后在设置的 AI 问答页也能导。"), strings.Join(names, tr(" 和 ")))).
-				Style(s.FontSize(12.5), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 8, 0))
+				Style(s.FontSize(12.5), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, spaceGroup, 0))
 			a.aiImportList(im)
 		})
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(func() string {
 			im.rev.Get()
 			if im.msg != "" {
@@ -144,7 +144,7 @@ func migRoutePill(r importer.ReceiptRoute) {
 	ui.Text(tr(label)).Style(
 		s.FontSize(10.5), s.FontWeight(500),
 		s.TextColor(fg.(s.Color)), bgAttr,
-		s.Padding(1, 5), s.Radius(4), s.NoShrink(true),
+		s.Padding(spaceHair, spaceTight), s.Radius(4), s.NoShrink(true),
 	)
 }
 
@@ -168,7 +168,7 @@ func (a *App) migReceiptRow(p importer.PluginReceipt) {
 
 	ui.ButtonBase().Key("mig-rc-"+p.ID).
 		Style(
-			s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(9, 14), s.Gap(10), s.Align(s.Center),
+			s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 			hoverFade(s.Background(s.Palette.SurfaceHover)),
 		).
 		Label(p.Name).
@@ -181,8 +181,8 @@ func (a *App) migReceiptRow(p importer.PluginReceipt) {
 				ms.rcOpen.Set(p.ID)
 			}
 		}).Children(func() {
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(p.Name).Style(s.FontSize(13), s.SingleLine(true), s.Shrink(1))
 				migRoutePill(p.Route)
 			})
@@ -199,20 +199,20 @@ func (a *App) migReceiptRow(p importer.PluginReceipt) {
 	})
 
 	ui.Show(isOpen, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 14, 12, 14)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight), s.Padding(0, spaceInset, spacePair, spaceInset)).Children(func() {
 			if p.Reason != "" {
-				ui.Text(tr(p.Reason)).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 4, 0))
+				ui.Text(tr(p.Reason)).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, spaceTight, 0))
 			}
 			group := func(title, icon string, col s.Color, items []string) {
 				if len(items) == 0 {
 					return
 				}
 				ui.Text(fmt.Sprintf("%s · %d", tr(title), len(items))).
-					Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(6, 0, 2, 0))
+					Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(spaceTight, 0, spaceHair, 0))
 				for _, it := range items {
 					it := it
-					ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Start)).Children(func() {
-						ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(col), s.Margin(2, 0, 0, 0), s.NoShrink(true))
+					ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
+						ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(col), s.Margin(spaceHair, 0, 0, 0), s.NoShrink(true))
 						head, rest, ok := strings.Cut(tr(it), "：")
 						if !ok {
 							ui.Text(tr(it)).Style(s.FontSize(12.5), s.LineHeight(1.45), s.Shrink(1))
@@ -227,10 +227,10 @@ func (a *App) migReceiptRow(p importer.PluginReceipt) {
 			}
 			if ps := a.mig.rc.picked[p.Family]; len(ps) > 0 {
 				ui.Text(fmt.Sprintf("%s · %d", tr("搬过来的"), len(ps))).
-					Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(6, 0, 2, 0))
+					Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(spaceTight, 0, spaceHair, 0))
 				for _, pv := range ps {
 					pv := pv
-					ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						if !aiicons.Show(aiGroupIcon(pv), 14) {
 							ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true))
 						}
@@ -245,7 +245,7 @@ func (a *App) migReceiptRow(p importer.PluginReceipt) {
 			}
 			group("没搬的", "minus", s.Palette.TextMuted, p.Dropped)
 			for _, n := range p.Notes {
-				ui.Text(tr(n)).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted), s.Margin(4, 0, 0, 0))
+				ui.Text(tr(n)).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted), s.Margin(spaceTight, 0, 0, 0))
 			}
 		})
 	})
@@ -258,7 +258,7 @@ func (a *App) migReceiptCard(rs []importer.PluginReceipt) {
 			ext = true
 		}
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(10, 2, 0, 2)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center), s.Padding(spacePair, spaceTight, 0, spaceTight)).Children(func() {
 		capTitle := tr("插件")
 		if ext {
 			capTitle = tr("插件和工具")
@@ -267,7 +267,7 @@ func (a *App) migReceiptCard(rs []importer.PluginReceipt) {
 			Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 		ui.Spacer()
 		for _, x := range migRoutes {
-			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 				migRoutePill(x.route)
 				ui.Text(tr(x.legend)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})

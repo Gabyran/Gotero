@@ -373,7 +373,7 @@ func (a *App) createBibContentView() {
 	ui.DynamicOn(bs.rev.Get, func(int) {
 
 		ui.Column().Style(
-			s.Width(s.Fill), s.Padding(18, 22, 14, 22), s.Gap(4),
+			s.Width(s.Fill), s.Padding(spaceInset, spaceSection, spaceInset, spaceSection), s.Gap(spaceTight),
 			s.BorderWidth(s.Edges{Bottom: 1}), s.BorderColor(marginStyle.Separator),
 		).Children(func() {
 			ui.Text(tr("生成参考文献")).Style(s.Font(settingsTitleFont), s.FontSize(19), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.Text))
@@ -393,17 +393,17 @@ func (a *App) createBibContentView() {
 func (a *App) createBibEmptyBody() {
 	d := &a.bib
 	bs := d.sig()
-	ui.Column().Style(s.Width(s.Fill), s.Padding(18, 22)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceSection)).Children(func() {
 		ui.Column().Style(
 			s.Width(s.Fill), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10),
-			s.Padding(28, 24), s.Gap(8), s.Align(s.Center), s.Justify(s.Center),
+			s.Padding(spaceSection, spaceSection), s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center),
 		).Children(func() {
 			ui.Icon(icons.Get("square-dashed")).Style(s.FontSize(28), s.TextColor(marginStyle.InkQuaternary))
-			ui.Text(tr("还没装引用样式")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Margin(4, 0, 0, 0))
+			ui.Text(tr("还没装引用样式")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Margin(spaceTight, 0, 0, 0))
 			ui.Text(tr("到「设置 › 引用」里装一个，\n常用的 GB/T 7714、APA、Chicago 都能一键装。")).
 				Style(s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-			ui.Button(tr("打开设置")).Key("bib-open-settings").Style(s.Margin(6, 0, 0, 0)).OnClick(func() {
+			ui.Button(tr("打开设置")).Key("bib-open-settings").Style(s.Margin(spaceTight, 0, 0, 0)).OnClick(func() {
 				d.open = false
 				bs.open.Set(false)
 				a.set.pane = paneCite
@@ -430,13 +430,13 @@ func (a *App) createBibFormBody() {
 		return d.locks[d.styleIDs[st]]
 	}
 
-	ui.Column().Style(s.Width(s.Fill), s.Padding(16, 22, 18, 22), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceSection, spaceInset, spaceSection), s.Gap(spacePair)).Children(func() {
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
-			ui.Box().Style(s.Width(labelW), s.Padding(6, 0, 0, 0), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
+			ui.Box().Style(s.Width(labelW), s.Padding(spaceGroup, 0, 0, 0), s.NoShrink(true)).Children(func() {
 				ui.Text(tr("样式")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceGroup)).Children(func() {
 				marginSelect(bs.style, d.names).Key("bib-style").Style(s.Width(s.Fill)).Label(tr("参考文献样式")).OnChange(func() {
 					d.style = bs.style.Peek()
 					d.syncShown()
@@ -452,7 +452,7 @@ func (a *App) createBibFormBody() {
 					if len(links) == 0 {
 						return
 					}
-					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Text(tr("最近用过：")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 						for i, rname := range links {
 							rname := rname
@@ -475,13 +475,13 @@ func (a *App) createBibFormBody() {
 			})
 		})
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(labelW), s.NoShrink(true)).Children(func() {
 				ui.Text(tr("生成")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 			parts := ui.SegmentedBase(bs.modeIdx)
 			parts.Group.Key("bib-mode").
-				Style(s.Align(s.Stretch), s.Padding(2), s.Gap(2), s.Radius(7), s.Background(marginStyle.Fill), s.NoShrink(true)).
+				Style(s.Align(s.Stretch), s.Padding(spaceHair), s.Gap(spaceTight), s.Radius(7), s.Background(marginStyle.Fill), s.NoShrink(true)).
 				Label(tr("生成")).
 				OnChange(func() {
 					if bs.modeIdx.Peek() == 1 {
@@ -496,7 +496,7 @@ func (a *App) createBibFormBody() {
 					i, label := i, label
 					on := func() bool { return bs.modeIdx.Get() == i }
 					parts.Segment().Label(label).Style(
-						s.Padding(4, 12), s.Radius(5),
+						s.Padding(spaceTight, spacePair), s.Radius(5),
 						s.Checked(
 							s.Background(s.Palette.Surface),
 							s.BorderWidth(0.5), s.BorderColor(marginStyle.Separator),
@@ -514,7 +514,7 @@ func (a *App) createBibFormBody() {
 			})
 		})
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(labelW), s.NoShrink(true)).Children(func() {
 				ui.Text(tr("语言")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
@@ -542,11 +542,11 @@ func (a *App) createBibFormBody() {
 			})
 		})
 
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Margin(2, 0, 0, 0)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Margin(spaceHair, 0, 0, 0)).Children(func() {
 			ui.Text(tr("预览")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 			ui.Column().Style(
 				s.Width(s.Fill), s.Background(s.Palette.Surface),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Padding(12, 16),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Padding(spacePair, spaceInset),
 				s.Dynamic(func() s.Attr {
 					if bs.modeIdx.Get() == 1 {
 						return s.Of(s.MinHeight(110), s.MaxHeight(168))
@@ -591,7 +591,7 @@ func (a *App) createBibFooter() {
 	d := &a.bib
 	bs := d.sig()
 	ui.Row().Style(
-		s.Width(s.Fill), s.Padding(12, 22), s.Gap(8), s.Align(s.Center),
+		s.Width(s.Fill), s.Padding(spacePair, spaceSection), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Background(s.Palette.Background),
 		s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(marginStyle.Separator),
 	).Children(func() {

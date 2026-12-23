@@ -592,7 +592,7 @@ func (r *nativeReader) hoverPreviewCard(pane *readerPane) {
 			return false
 		})
 		card.Children(func() {
-			ui.Column().Style(s.Width(hoverPreviewImgW), s.Gap(6)).Children(func() {
+			ui.Column().Style(s.Width(hoverPreviewImgW), s.Gap(spaceGroup)).Children(func() {
 				ui.DynamicOn(func() hoverPreviewBodyKey {
 					rev.Get()
 					hp := &r.hoverPreview

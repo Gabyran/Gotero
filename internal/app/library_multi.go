@@ -20,32 +20,32 @@ type multiPreviewItem struct {
 
 var (
 	multiHeadLook = s.Of(
-		s.NoShrink(true), s.Width(s.Fill), s.Padding(16, 18), s.Gap(4),
+		s.NoShrink(true), s.Width(s.Fill), s.Padding(spaceInset, spaceInset), s.Gap(spaceTight),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 	)
 	multiBadgeLook = s.Of(
-		s.NoShrink(true), s.Padding(2, 8), s.Radius(999), s.Background(marginStyle.AccentSoft),
+		s.NoShrink(true), s.Padding(spaceHair, spaceGroup), s.Radius(999), s.Background(marginStyle.AccentSoft),
 	)
 	multiCardLook = s.Of(
 		s.Basis(0), s.Grow(1), s.Shrink(1), s.MinWidth(0),
-		s.Height(30), s.Padding(0, 10), s.Gap(6), s.Radius(6),
+		s.Height(30), s.Padding(0, spaceGroup), s.Gap(spaceGroup), s.Radius(6),
 		s.Align(s.Center),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		hoverFade(s.Background(s.Palette.SurfaceHover)),
 	)
 	multiRowCardLook = s.Of(
-		s.Width(s.Fill), s.Padding(8, 10), s.Gap(2), s.Radius(7),
+		s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Gap(spaceTight), s.Radius(7),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
 	)
 	multiDangerLook = s.Of(
-		s.NoShrink(true), s.Height(28), s.Padding(0, 10), s.Gap(5), s.Radius(6),
+		s.NoShrink(true), s.Height(28), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Radius(6),
 		s.Align(s.Center), s.Justify(s.Center),
 		s.Background(marginStyle.MarkSoft), s.BorderWidth(1), s.BorderColor(marginStyle.Mark.Alpha(0.28)),
 		s.TextColor(marginStyle.Mark),
 		hoverFade(s.Background(marginStyle.Mark.Alpha(0.16))),
 	)
 	multiFootLook = s.Of(
-		s.NoShrink(true), s.Width(s.Fill), s.Padding(10, 18), s.Gap(8), s.Align(s.Center),
+		s.NoShrink(true), s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator),
 	)
 )
@@ -112,7 +112,7 @@ func (a *App) renderLibMulti() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 
 		ui.Column().Style(multiHeadLook).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(func() string { return trf("已选择 %d 个条目", chosen.Len()) }).
 					Style(s.Font(settingsTitleFont), s.FontSize(17), s.FontWeight(600), s.LineHeight(1.25), s.TextColor(s.Palette.Text))
 				ui.Box().Style(multiBadgeLook).Children(func() {
@@ -123,15 +123,15 @@ func (a *App) renderLibMulti() {
 				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
 
-		ui.Column().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 18, 12, 18), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(spaceInset, spaceInset, spacePair, spaceInset), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(tr("常用操作")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 				actionCard("tag", "tag", tr("打标签…")).OnClick(a.quickTagOpen)
 				actionCard("coll", "folder-plus", tr("添加到分类…")).PopoverMenuButton(func(m *ui.Menu) {
 					a.addToCollMenu(m, a.wp2bTopIDs(a.wp2bChosenIDs()))
 				})
 			})
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 				actionCard("cite", "quote", tr("复制引文")).
 					Style(s.Opacity(func() float32 {
 						if !canCopyCite() {
@@ -165,7 +165,7 @@ func (a *App) renderLibMulti() {
 						}
 					})
 			})
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 				actionCard("export", "download", tr("导出条目…")).
 					Style(s.Opacity(func() float32 {
 						if !canExport() {
@@ -195,11 +195,11 @@ func (a *App) renderLibMulti() {
 		})
 
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-			ui.Box().Style(s.NoShrink(true), s.Padding(2, 18, 8, 18)).Children(func() {
+			ui.Box().Style(s.NoShrink(true), s.Padding(spaceHair, spaceInset, spaceGroup, spaceInset)).Children(func() {
 				ui.Text(tr("已选清单")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 			})
-			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(0, 18, 12, 18)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(0, spaceInset, spacePair, spaceInset)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 					ui.For(previewItems, func(it multiPreviewItem) int64 { return it.id }, func(it multiPreviewItem) {
 						ui.Column().Key(fmt.Sprintf("mprev:%d", it.id)).Style(multiRowCardLook).Children(func() {
 							ui.Text(it.title).Style(s.FontSize(12.5), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true))
@@ -215,7 +215,7 @@ func (a *App) renderLibMulti() {
 								n = 0
 							}
 							return trf("还有 %d 个条目未展开", n)
-						}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(4, 2))
+						}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(spaceTight, spaceTight))
 					})
 				})
 			})

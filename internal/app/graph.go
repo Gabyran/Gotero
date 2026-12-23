@@ -524,7 +524,7 @@ func (a *App) graphView() {
 	gs := g.sig()
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Row().Style(
-			s.Padding(8, 14), s.Gap(10), s.Align(s.Center),
+			s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		).Children(func() {
 			ui.Icon(icons.Get("map")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
@@ -558,7 +558,7 @@ func (a *App) graphView() {
 			})
 			a.tinyButton(t, "graphclose", "x", "关闭关系图谱", "关闭", true).OnClick(a.closeGraph)
 		})
-		ui.Row().Style(s.Padding(4, 14), s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Padding(spaceTight, spaceInset), s.Gap(spacePair), s.Align(s.Center)).Children(func() {
 			ui.Text("拖动平移，滚轮缩放，点一下选中，双击打开").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Show(func() bool {
 				gs.rev.Get()

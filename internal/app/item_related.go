@@ -54,7 +54,7 @@ func (a *App) relatedSection(t *ui.Theme) {
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
 		p = ui.CollapsibleBase(openSig)
 		p.Trigger.Key("secRelated").
-			Style(s.Grow(1), s.Padding(9, 0, 6, 0), s.Gap(6), s.Align(s.Center)).
+			Style(s.Grow(1), s.Padding(spaceGroup, 0, spaceGroup, 0), s.Gap(spaceGroup), s.Align(s.Center)).
 			Children(func() {
 				ui.Icon(icons.Get("chevron-right")).Style(
 					s.FontSize(11), s.TextColor(s.Palette.TextMuted),
@@ -70,7 +70,7 @@ func (a *App) relatedSection(t *ui.Theme) {
 		})
 	})
 	p.Panel(func(ui.Element) {
-		ui.Column().Style(s.Gap(4), s.Padding(0, 0, 8, 0)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Padding(0, 0, spaceGroup, 0)).Children(func() {
 			ui.For(rowsFn, func(r store.Row) int64 { return r.ID }, func(r store.Row) {
 				a.relatedRow(r)
 			})
@@ -87,11 +87,11 @@ func (a *App) relatedRow(r store.Row) {
 	}
 	hovered := ui.NewSignal(false)
 	ui.Row().Key(fmt.Sprintf("relrow:%d", r.ID)).
-		Style(s.Padding(0, 4), s.Radius(5), s.Gap(2), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+		Style(s.Padding(0, spaceTight), s.Radius(5), s.Gap(spaceTight), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
 		OnHover(hovered.Set).
 		Children(func() {
 			ui.ButtonBase().Key(fmt.Sprintf("rel:%d", r.ID)).
-				Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(3, 2), s.Radius(4), s.Gap(7), s.Align(s.Center)).
+				Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Padding(spaceTight, spaceTight), s.Radius(4), s.Gap(spaceGroup), s.Align(s.Center)).
 				Label(title).
 				OnClick(func() {
 					a.revealItem(r.ID)
@@ -205,7 +205,7 @@ func (a *App) relatedDialog() {
 		a.rel.open = on
 	})
 	marginModal(rs.open, func() {
-		ui.Column().Style(s.Width(420), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(420), s.Gap(spaceGroup)).Children(func() {
 			ui.Text("添加相关条目").Style(s.FontWeight(s.Bold))
 			ui.TextInput(rs.query).Placeholder("搜索条目").OnChange(func() {
 				a.rel.query = rs.query.Peek()
@@ -213,14 +213,14 @@ func (a *App) relatedDialog() {
 				rs.rows.Set(a.relatedCandidates())
 			}).AutoFocus().Label("搜索条目")
 			ui.ScrollView().Style(s.Height(300)).Children(func() {
-				ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 					ui.For(rs.rows, func(r store.Row) int64 { return r.ID }, func(r store.Row) {
 						title := r.Title
 						if title == "" {
 							title = "(无标题)"
 						}
 						ui.ButtonBase().Key(fmt.Sprintf("relpick:%d", r.ID)).
-							Style(s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+							Style(s.Padding(spaceTight, spaceGroup), s.Radius(5), s.Gap(spaceGroup), s.Align(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
 							Label(title).
 							OnClick(func() { a.addRelated(a.rel.item, r.ID) }).
 							Children(func() {

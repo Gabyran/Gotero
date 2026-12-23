@@ -509,7 +509,7 @@ func (r *nativeReader) outlineList() {
 			return rows
 		}, func(o outlineRow) int { return o.i }, func(o outlineRow) {
 			item := o.item
-			ui.Box().Style(style.Padding(4, 6, 4, 6+float32(item.Depth)*10), style.Radius(5)).Focusable().Label(item.Title).
+			ui.Box().Style(style.Padding(spaceTight, spaceGroup, spaceTight, spaceGroup+float32(item.Depth)*spacePair), style.Radius(5)).Focusable().Label(item.Title).
 				OnClick(func() {
 					r.jumpToRecorded(item.Page)
 					r.changed()

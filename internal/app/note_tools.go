@@ -679,7 +679,7 @@ func noteFindBar(e *noteEditor) {
 	es := e.sig()
 	ui.Show(es.findOpen.Get, func() {
 		ui.Row().Style(
-			s.NoShrink(true), s.Padding(5, 10), s.Gap(6), s.Align(s.Center),
+			s.NoShrink(true), s.Padding(spaceTight, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center),
 			s.Background(marginStyle.Margin), s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator),
 		).Children(func() {
 			ui.Icon(icons.Get("search")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
@@ -724,9 +724,9 @@ func noteFindBar(e *noteEditor) {
 func noteColorPopover(anchor ui.Element, e *noteEditor) {
 	es := e.sig()
 	marginPopover(anchor, es.colorOpen, func() {
-		ui.Column().Style(s.Gap(8), s.Padding(4)).Children(func() {
+		ui.Column().Style(s.Gap(spaceTight), s.Padding(spaceTight)).Children(func() {
 			ui.Text(tr("文字颜色")).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
-			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 				for _, sw := range noteTextSwatches {
 					sw := sw
 					bg := s.Palette.Surface
@@ -749,8 +749,8 @@ func noteColorPopover(anchor ui.Element, e *noteEditor) {
 						})
 				}
 			})
-			ui.Text(tr("高亮背景")).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
-			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+			ui.Text(tr("高亮背景")).Style(s.Margin(spaceGroup, 0, 0, 0), s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 				for _, sw := range noteHighlightSwatches {
 					sw := sw
 					bg := s.Palette.Surface
@@ -849,7 +849,7 @@ func noteItemLinkPopover(anchor ui.Element, e *noteEditor) {
 	}
 	es := e.sig()
 	marginPopover(anchor, es.itemLinkOpen, func() {
-		ui.Column().Style(s.Width(280), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(280), s.Gap(spaceGroup)).Children(func() {
 			ui.TextInput(es.itemLinkQuery).
 				Placeholder(tr("搜索条目以插入链接…")).
 				Label(tr("搜索条目")).
@@ -858,15 +858,15 @@ func noteItemLinkPopover(anchor ui.Element, e *noteEditor) {
 			ui.DynamicOn(es.itemLinkQuery.Get, func(q string) {
 				items := e.searchItemsFn(q)
 				if len(items) == 0 {
-					ui.Text(tr("没有匹配的条目")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(6, 4))
+					ui.Text(tr("没有匹配的条目")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(spaceGroup, spaceTight))
 					return
 				}
-				ui.Column().Style(s.Gap(2), s.MaxHeight(200), s.Overflow(s.Scroll)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight), s.MaxHeight(200), s.Overflow(s.Scroll)).Children(func() {
 					for _, it := range items {
 						it := it
 						ui.ButtonBase().Key("note-itemlink-"+it.Key).
 							Style(
-								s.Width(s.Fill), s.Padding(5, 8), s.Radius(5), s.Direction(s.Vertical), s.Align(s.Start), s.Gap(1),
+								s.Width(s.Fill), s.Padding(spaceTight, spaceGroup), s.Radius(5), s.Direction(s.Vertical), s.Align(s.Start), s.Gap(0),
 								hoverFade(s.Background(marginStyle.Fill)),
 							).
 							Label(it.Title).

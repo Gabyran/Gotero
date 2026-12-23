@@ -252,10 +252,10 @@ func jrankWarnIcon() {
 }
 
 func jrankPill(text string, tier jrankPillTier) ui.Element {
-	pill := ui.Row().Style(s.Height(18), s.Padding(0, 6), s.Radius(5), s.Align(s.Center), s.NoShrink(true))
+	pill := ui.Row().Style(s.Height(18), s.Padding(0, spaceGroup), s.Radius(5), s.Align(s.Center), s.NoShrink(true))
 	switch tier {
 	case jrankPillWarn:
-		pill.Style(s.Gap(3), s.BorderWidth(1), s.BorderColor(s.Palette.Danger)).Children(func() {
+		pill.Style(s.Gap(spaceTight), s.BorderWidth(1), s.BorderColor(s.Palette.Danger)).Children(func() {
 			jrankWarnIcon()
 			ui.Text(text).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 		})
@@ -379,7 +379,7 @@ func (a *App) jrankCell(t *ui.Theme, r store.Row, kind string, muted s.Color, _ 
 		if e.Rank.Warned() && tier != jrankPillWarn {
 			first, rest, tier = tr("预警"), text, jrankPillWarn
 		}
-		row := ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Tooltip(a.jrankFullTooltip(v.Name, e))
+		row := ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Tooltip(a.jrankFullTooltip(v.Name, e))
 		row.Children(func() {
 			p := jrankPill(first, tier)
 			if tier == jrankPillWarn {
@@ -523,21 +523,21 @@ func (a *App) journalRankRow(t *ui.Theme, field string, edit bool) {
 		label := ui.Text(tr("期刊分区")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.End), s.JustifySelf(s.End))
 		var padY, padX float32
 		if edit {
-			label.Style(s.Margin(4, 0, 0, 0))
-			padY, padX = 3, 6
+			label.Style(s.Margin(spaceTight, 0, 0, 0))
+			padY, padX = spaceTight, spaceTight
 		}
 		badges := jrank.BadgesSel(e.Rank, a.jrankSelection())
 		if len(badges) == 0 && e.FreeStatus != jrank.Found {
 			ui.Text(msg).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(padY, padX))
 			return
 		}
-		ui.Row().Style(s.MinWidth(0), s.Wrap(true), s.Gap(4), s.Align(s.Center), s.Padding(padY, padX)).Children(func() {
+		ui.Row().Style(s.MinWidth(0), s.Wrap(true), s.Gap(spaceTight), s.Align(s.Center), s.Padding(padY, padX)).Children(func() {
 			for _, b := range badges {
 				b.Text = jrankLocalizeText(b.Text)
 				jrankChip(b)
 			}
 			if e.FreeStatus == jrank.Found {
-				ui.Text(jrank.FreeSourceName).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.Margin(0, 2, 0, 0))
+				ui.Text(jrank.FreeSourceName).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.Margin(0, spaceHair, 0, 0))
 				for _, b := range jrank.FreeBadges(e.Free) {
 					b.Text = jrankLocalizeText(b.Text)
 					jrankChip(b)
@@ -555,7 +555,7 @@ func jrankChip(b jrank.Badge) {
 	case jrank.ToneWarn:
 		bg, fg = s.Palette.Danger.Alpha(0.12), s.Palette.Danger
 	}
-	ui.Row().Style(s.Padding(2, 7), s.Radius(4), s.Background(bg), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Padding(spaceHair, spaceGroup), s.Radius(4), s.Background(bg), s.Align(s.Center)).Children(func() {
 		ui.Text(b.Text).Style(s.FontSize(11), s.TextColor(fg), s.SingleLine(true))
 	})
 }
@@ -665,7 +665,7 @@ func (a *App) jrankFieldChip(key, label string) {
 		return a.jrankSelection()[key]
 	}
 	ui.ButtonBase().Style(
-		s.Padding(3, 10), s.Radius(6), s.Gap(5), s.Align(s.Center), s.Cursor(s.CursorPointer),
+		s.Padding(spaceTight, spaceGroup), s.Radius(6), s.Gap(spaceTight), s.Align(s.Center), s.Cursor(s.CursorPointer),
 		s.Dynamic(func() s.Attr {
 			t := c.Theme()
 			surf := t.Resolve(t.Surface)
@@ -739,7 +739,7 @@ func (a *App) settingsJournalRank() {
 		a.sig().prefsRev.Get()
 		return a.st == nil || a.st.PrefBool("jrank.on", true)
 	}, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 			a.settingsCap(tr("数据从哪来"), nil)
 			a.settingsCard(func() {
 				a.settingsSwitchRow(tr("OpenAlex"), tr("免费，不用密钥。给近两年篇均被引和 h 指数，不是影响因子"), free, func(on bool) {
@@ -770,7 +770,7 @@ func (a *App) settingsJournalRank() {
 
 				ui.Show(showKeyEditor, func() {
 					a.settingsStackRow(tr("easyScholar 密钥"), tr("登录 easyScholar，在个人中心的开放接口里复制 SecretKey。密钥只存在这台电脑上。"), func() {
-						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 							ui.TextInput(inputSig).Password(true).Placeholder(tr("粘贴 SecretKey")).
 								OnSubmit(a.jrankSaveKey).
 								OnChange(func() {
@@ -813,10 +813,10 @@ func (a *App) settingsJournalRank() {
 							statusText = tr("已保存（离线）")
 							statusColor = s.Palette.Warning
 						}
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
-							ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
+							ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 								ui.Text(tr("easyScholar")).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
-								ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Align(s.Center)).Children(func() {
+								ui.Row().Style(s.Width(s.Fill), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 									ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(dotColor), s.NoShrink(true))
 									ui.Text(statusText).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.42), s.TextColor(statusColor), s.NoShrink(true))
 									ui.Text("· "+tr("有了它才有中科院分区、JCR、CSSCI、北大核心")).
@@ -863,12 +863,12 @@ func (a *App) settingsJournalRank() {
 				}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 			a.settingsCard(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(12, 14, 14, 14), s.Gap(12)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset, spaceInset, spaceInset), s.Gap(spacePair)).Children(func() {
 					for _, grp := range jrankGroupedSpecs() {
 						grp := grp
-						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 							ui.Text(tr(grp.title)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(spaceGroup)).Children(func() {
 								for _, item := range grp.items {
 									a.jrankFieldChip(item.key, tr(item.label))
 								}
@@ -927,9 +927,9 @@ func (a *App) settingsRankBatchCard() {
 				if p.Current != "" && p.Running {
 					detail += trf(" · 正在查 %s", p.Current)
 				}
-				ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12, 14, 14, 14)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
-						ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spacePair, spaceInset, spaceInset, spaceInset)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair)).Children(func() {
+						ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.MinWidth(0)).Children(func() {
 							ui.Text(title).Style(s.FontSize(14), s.FontWeight(500))
 							ui.Text(detail).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 						})
@@ -940,7 +940,7 @@ func (a *App) settingsRankBatchCard() {
 								bumpRev(rev)
 							})
 						} else if p.Remaining > 0 {
-							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+							ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 								ui.Button(tr("不要了")).OnClick(func() {
 									a.jrank.DiscardBatch()
 									a.setStatus(tr("这批不查了"))
@@ -961,7 +961,7 @@ func (a *App) settingsRankBatchCard() {
 			}
 		})
 		a.settingsRowSep()
-		ui.Row().Style(s.Align(s.Center), s.Padding(10, 14), s.MinHeight(40)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Padding(spacePair, spaceInset), s.MinHeight(40)).Children(func() {
 			ui.Text(tr("查过的期刊会记住 180 天，查不到的记 30 天，同一本刊不会反复请求。")).
 				Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
 		})

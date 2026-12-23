@@ -319,7 +319,7 @@ func (a *App) exportHeaderView(d *exportDialog) {
 		}
 	}
 	ui.Column().Style(
-		s.Width(s.Fill), s.NoShrink(true), s.Padding(16, 20, 14, 20), s.Gap(4),
+		s.Width(s.Fill), s.NoShrink(true), s.Padding(spaceInset, spaceEdge, spaceInset, spaceEdge), s.Gap(spaceTight),
 		s.BorderWidth(s.Edges{Bottom: 1}), s.BorderColor(marginStyle.Separator),
 	).Children(func() {
 		ui.Text(title).Style(s.Font(settingsTitleFont), s.FontSize(19), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.Text))
@@ -330,10 +330,10 @@ func (a *App) exportHeaderView(d *exportDialog) {
 func (a *App) exportEmptyView() {
 	ui.Column().Style(
 		s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(8),
+		s.Align(s.Center), s.Justify(s.Center), s.Padding(spaceSection), s.Gap(spaceGroup),
 	).Children(func() {
 		ui.Icon(icons.Get("inbox")).Style(s.FontSize(34), s.TextColor(marginStyle.InkQuaternary))
-		ui.Text(tr("现在没有选中条目")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Margin(4, 0, 0, 0))
+		ui.Text(tr("现在没有选中条目")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Margin(spaceTight, 0, 0, 0))
 		ui.Text(tr("先在列表里选几条再导出；\n想导出整个分类，在左边右键它，选「导出分类…」。")).
 			Style(s.FontSize(12), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 	})
@@ -341,7 +341,7 @@ func (a *App) exportEmptyView() {
 
 func (a *App) exportBodyView(d *exportDialog) {
 	es := d.sig()
-	ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(14, 20, 18, 20), s.Gap(10)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(spaceInset, spaceEdge, spaceInset, spaceEdge), s.Gap(spacePair)).Children(func() {
 		ui.Show(func() bool { return es.errTitle.Get() != "" || es.errMsg.Get() != "" }, func() {
 			a.exportErrorBanner(d)
 		})
@@ -354,13 +354,13 @@ func (a *App) exportBodyView(d *exportDialog) {
 func (a *App) exportErrorBanner(d *exportDialog) {
 	es := d.sig()
 	ui.Row().Style(
-		s.Width(s.Fill), s.Padding(12, 14), s.Gap(10), s.Radius(10),
+		s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Radius(10),
 		s.Background(marginStyle.MarkSoft),
 		s.BorderWidth(1), s.BorderColor(marginStyle.Mark.Alpha(0.35)),
 		s.Align(s.Start),
 	).Children(func() {
-		ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(16), s.TextColor(marginStyle.Mark), s.Margin(2, 0, 0, 0), s.NoShrink(true))
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+		ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(16), s.TextColor(marginStyle.Mark), s.Margin(spaceHair, 0, 0, 0), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 			ui.Show(func() bool { return es.errTitle.Get() != "" }, func() {
 				ui.Text(es.errTitle).Style(s.FontSize(13), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(marginStyle.Mark))
 			})
@@ -373,7 +373,7 @@ func (a *App) exportErrorBanner(d *exportDialog) {
 
 func (a *App) exportFormatSection(d *exportDialog) {
 	es := d.sig()
-	ui.Text(tr("格式")).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.Padding(2, 2, 0, 2))
+	ui.Text(tr("格式")).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.Padding(spaceHair, spaceTight, 0, spaceTight))
 	primary, others := d.partitionFormats()
 	otherLabels := make([]string, 0, len(others))
 	for _, o := range others {
@@ -397,7 +397,7 @@ func (a *App) exportFormatSection(d *exportDialog) {
 			on := func() bool { return es.fmtMode.Get() == pf.label }
 			ui.RadioBase(es.fmtMode, pf.label).Key("exp-fmt-"+pf.id).
 				Style(
-					s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(11, 14), s.Gap(10),
+					s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spacePair),
 					s.Align(s.Center), s.Cursor(s.CursorPointer),
 					s.When(on, s.Background(marginStyle.Fill)),
 					s.When(func() bool { return !on() }, s.Hover(s.Background(s.Palette.SurfaceHover))),
@@ -407,7 +407,7 @@ func (a *App) exportFormatSection(d *exportDialog) {
 				}).
 				Children(func() {
 					exportRadioDot(on)
-					ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Text(pf.label).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true), s.NoShrink(true))
 						if desc := descByLabel[pf.label]; desc != "" {
 							ui.Text(tr(desc)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
@@ -422,11 +422,11 @@ func (a *App) exportFormatSection(d *exportDialog) {
 			}
 			onOther := func() bool { return es.fmtMode.Get() == "other" }
 			ui.Row().Style(
-				s.Width(s.Fill), s.Padding(8, 14), s.Gap(10), s.Align(s.Center),
+				s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 				s.When(onOther, s.Background(marginStyle.Fill)),
 			).Children(func() {
 				ui.RadioBase(es.fmtMode, "other").Key("exp-fmt-other").
-					Style(s.Direction(s.Horizontal), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.Cursor(s.CursorPointer)).
+					Style(s.Direction(s.Horizontal), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceGroup), s.Align(s.Center), s.Cursor(s.CursorPointer)).
 					OnChange(func() {
 						if d.otherChoice == "" {
 							d.otherChoice = defaultOtherFormat(otherLabels)
@@ -477,7 +477,7 @@ func (a *App) exportOptionsSection(d *exportDialog) {
 	es := d.sig()
 	ui.DynamicOn(es.optRev.Get, func(int) {
 		f := d.format()
-		ui.Text(trf("%s 选项", f.label)).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.Padding(6, 2, 0, 2))
+		ui.Text(trf("%s 选项", f.label)).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.Padding(spaceGroup, spaceTight, 0, spaceTight))
 
 		names := exportOptionOrder(f)
 		var boolOpts []string
@@ -493,7 +493,7 @@ func (a *App) exportOptionsSection(d *exportDialog) {
 
 		a.settingsCard(func() {
 			if len(boolOpts) == 0 && !showColls {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(12, 14)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset)).Children(func() {
 					ui.Text(tr("这个格式没有选项")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 				return
@@ -513,7 +513,7 @@ func (a *App) exportOptionsSection(d *exportDialog) {
 				if name == optExportFileData {
 					ui.Show(sig, func() {
 						a.settingsRowSep()
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14, 9, 34), s.MinHeight(40)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset, spaceGroup, spaceZone), s.MinHeight(40)).Children(func() {
 							a.settingsRowText(exportOptionLabel(optIncludeAnnotations), "").
 								Style(s.Cursor(s.CursorPointer)).
 								OnClick(func() {
@@ -543,7 +543,7 @@ func (a *App) exportOptionsSection(d *exportDialog) {
 func (a *App) exportMoreOptionsSection(d *exportDialog) {
 	es := d.sig()
 	ui.Row().Key("exp-more-toggle").
-		Style(s.Width(s.Fill), s.Padding(4, 2), s.Gap(6), s.Align(s.Center), s.Cursor(s.CursorPointer)).
+		Style(s.Width(s.Fill), s.Padding(spaceTight, spaceTight), s.Gap(spaceGroup), s.Align(s.Center), s.Cursor(s.CursorPointer)).
 		OnClick(func() {
 			next := !es.moreOpen.Peek()
 			d.moreOpen = next
@@ -592,7 +592,7 @@ func (a *App) exportMoreOptionsSection(d *exportDialog) {
 func (a *App) exportFooterView(d *exportDialog) {
 	es := d.sig()
 	ui.Row().Style(
-		s.Width(s.Fill), s.NoShrink(true), s.Padding(12, 20), s.Gap(8), s.Align(s.Center),
+		s.Width(s.Fill), s.NoShrink(true), s.Padding(spacePair, spaceEdge), s.Gap(spaceGroup), s.Align(s.Center),
 		s.Background(s.Palette.Background),
 		s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(marginStyle.Separator),
 	).Children(func() {

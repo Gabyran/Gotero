@@ -130,7 +130,7 @@ func (a *App) createParentDialog() {
 		d.open = on
 	})
 	marginModal(ps.open, func() {
-		ui.Column().Style(s.Width(460), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(460), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("创建上级条目")).Style(s.FontWeight(s.Bold))
 			ui.Text(tr("输入一个 DOI, ISBN, PMID, arXiv ID, 或 ADS Bibcode 来识别这个文件：")).
 				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -149,7 +149,7 @@ func (a *App) createParentDialog() {
 				}
 				return msg
 			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("手动录入")).Disabled(ps.busy).OnClick(a.createParentManual)
 				ui.Button(tr("取消")).OnClick(func() {
 					d.open = false

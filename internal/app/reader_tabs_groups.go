@@ -319,10 +319,10 @@ func (a *App) tabChrome(body func()) {
 			} else {
 				ui.Show(func() bool { return bar.Get().Height > 0 }, func() {
 					ui.Row().DragWindow().Style(
-						s.Gap(4), s.Align(s.Center), s.Background(marginStyle.Margin),
+						s.Gap(spaceTight), s.Align(s.Center), s.Background(marginStyle.Margin),
 						s.Dynamic(func() s.Attr {
 							b := bar.Get()
-							return s.Of(s.Height(b.Height), s.Padding(0, b.Right+10, 0, b.Left+10))
+							return s.Of(s.Height(b.Height), s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup))
 						}),
 					).Children(func() {
 						ui.Spacer()
@@ -349,7 +349,7 @@ func (a *App) marginaliaTabStrip() {
 	}, nil)
 	if a.showWindowMenuBar() {
 		ui.Row().DragWindow().Label(tr("标签栏")).Style(
-			s.Height(32), s.Padding(0, 10, 0, 10), s.Gap(2), s.Align(s.End),
+			s.Height(32), s.Padding(0, spacePair, 0, spacePair), s.Gap(spaceTight), s.Align(s.End),
 			s.Background(marginStyle.Margin),
 		).Children(func() {
 			a.marginaliaTabButton(nil)
@@ -362,11 +362,11 @@ func (a *App) marginaliaTabStrip() {
 	}
 	bar := c.TitleBar()
 	ui.Row().DragWindow().Label(tr("标签栏")).Style(
-		s.Gap(2), s.Align(s.End), s.Background(marginStyle.Margin),
+		s.Gap(spaceTight), s.Align(s.End), s.Background(marginStyle.Margin),
 		s.Dynamic(func() s.Attr {
 			b := bar.Get()
 			h := max(b.Height, 34)
-			return s.Of(s.Height(h), s.Padding(0, b.Right+10, 0, b.Left+10))
+			return s.Of(s.Height(h), s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup))
 		}),
 	).Children(func() {
 		a.marginaliaTabButton(nil)
@@ -375,7 +375,7 @@ func (a *App) marginaliaTabStrip() {
 		})
 		ui.Spacer()
 		ui.Row().Style(
-			s.Align(s.Center), s.Gap(4), s.NoShrink(true),
+			s.Align(s.Center), s.Gap(spaceTight), s.NoShrink(true),
 			s.Dynamic(func() s.Attr { return s.Height(max(bar.Get().Height, 34)) }),
 		).Children(func() {
 			a.updatePill()
@@ -467,14 +467,14 @@ func (a *App) marginaliaTabButton(tab *readerTab) {
 		a.tabMenu(menu, tab, idx)
 	})
 
-	padAttr := s.Padding(0, 12)
+	padAttr := s.Padding(0, spacePair)
 	var sizeAttr s.Attr
 	if tab != nil {
-		padAttr = s.Padding(0, 8, 0, 12)
+		padAttr = s.Padding(0, spaceGroup, 0, spacePair)
 		sizeAttr = s.Of(s.Width(210), s.Shrink(1))
 	}
 	el.Style(
-		s.Height(28), s.Gap(6), s.Align(s.Center), padAttr, sizeAttr, s.Radius(7, 7, 0, 0),
+		s.Height(28), s.Gap(spaceGroup), s.Align(s.Center), padAttr, sizeAttr, s.Radius(7, 7, 0, 0),
 		s.Dynamic(func() s.Attr {
 			if dragOver.Get() {
 				return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
@@ -556,7 +556,7 @@ func (a *App) tabRail() {
 	).Children(func() {
 		a.tabRailHeader(collapsedMemo)
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
-			ui.Column().Style(s.Padding(4, 5), s.Gap(3)).Children(func() {
+			ui.Column().Style(s.Padding(spaceTight, spaceTight), s.Gap(spaceTight)).Children(func() {
 				a.tabRailItem(nil, collapsedMemo)
 				itemsMemo := ui.NewMemoFunc(func() []railItem {
 					ts.revSig.Get()
@@ -597,12 +597,12 @@ func (a *App) tabRail() {
 			})
 		})
 		ui.Show(func() bool { return !collapsedMemo.Get() }, func() {
-			ui.Row().Style(s.Padding(2, 6, 6, 6), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Padding(spaceHair, spaceGroup, spaceGroup, spaceGroup), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Button(tr("标签页管理器")).OnClick(a.openTabManager).Style(s.FontSize(11), s.Grow(1))
 			})
 		}, func() {
 			ui.Show(func() bool { return !a.showWindowMenuBar() && bar.Get().Height == 0 }, func() {
-				ui.Column().Style(s.Padding(4, 0, 6, 0), s.Gap(4), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Padding(spaceTight, 0, spaceGroup, 0), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					a.windowSettingsButton()
 				})
 			})
@@ -614,7 +614,7 @@ func (a *App) tabRailHeader(collapsedMemo *ui.Memo[bool]) {
 	c := ui.Current()
 	bar := c.TitleBar()
 	ui.Row().DragWindow().Style(
-		s.Height(34), s.Padding(0, 8), s.Gap(4), s.Align(s.Center),
+		s.Height(34), s.Padding(0, spaceGroup), s.Gap(spaceTight), s.Align(s.Center),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Show(collapsedMemo.Get, func() {
@@ -717,7 +717,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 	})
 
 	el.Style(
-		s.Padding(0, 4), s.Gap(6), s.Radius(5), s.Align(s.Center),
+		s.Padding(0, spaceTight), s.Gap(spaceGroup), s.Radius(5), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
 			h := float32(34)
 			if tab != nil && !collapsedMemo.Get() {
@@ -813,7 +813,7 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 				a.invalidate()
 			}).
 			Style(
-				s.Height(10), s.Margin(4, 2, 4, 2), s.Radius(3),
+				s.Height(10), s.Margin(spaceTight, spaceHair, spaceTight, spaceHair), s.Radius(3),
 				s.Dynamic(func() s.Attr {
 					ts.revSig.Get()
 					return s.Background(a.tabGroupColor(g))
@@ -844,7 +844,7 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 				a.invalidate()
 			})
 			row.Style(
-				s.Height(24), s.Padding(0, 5), s.Gap(5), s.Radius(4), s.Align(s.Center),
+				s.Height(24), s.Padding(0, spaceTight), s.Gap(spaceTight), s.Radius(4), s.Align(s.Center),
 				s.Dynamic(func() s.Attr {
 					ts.revSig.Get()
 					col := a.tabGroupColor(g)
@@ -926,7 +926,7 @@ func (a *App) tabGroupRenameRow(g *tabGroup) {
 	ui.Watch(ts.groupDraftSig.Get, func(v string, _ string) {
 		ts.groupDraft = v
 	})
-	row := ui.Row().Style(s.Height(26), s.Padding(0, 4), s.Gap(4), s.Align(s.Center))
+	row := ui.Row().Style(s.Height(26), s.Padding(0, spaceTight), s.Gap(spaceTight), s.Align(s.Center))
 	row.OnShortcut(0, ui.KeyEscape, func() {
 		ts.groupEditing = ""
 		a.bumpTabs()

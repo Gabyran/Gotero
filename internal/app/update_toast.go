@@ -26,7 +26,7 @@ var updateOnAccent = s.LightDark(s.Hex("#ffffff"), s.Hex("#111318"))
 
 func renderUpdateChangelog(notes func() string, maxH func() float32) {
 	ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxH)).Children(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Padding(13, 15), s.Radius(9),
+		ui.Box().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Radius(9),
 			s.Background(marginStyle.Card), s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
 			ui.DynamicOn(func() string { return strings.TrimSpace(notes()) }, func(src string) {
 				if body := parseAIMarkdown(src); src != "" && body != nil {
@@ -123,7 +123,7 @@ func (a *App) updatePill() {
 	ui.Show(func() bool { return snap.Get().PillVisible }, func() {
 		ui.Row().Group().Style(s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.ButtonBase().
-				Style(s.Height(22), s.Padding(0, 9, 0, 7), s.Gap(4), s.Radius(999), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1),
+				Style(s.Height(22), s.Padding(0, spaceGroup, 0, spaceGroup), s.Gap(spaceTight), s.Radius(999), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1),
 					s.Dynamic(func() s.Attr { return look().style(c.Theme().Dark) })).
 				Label(func() string { return look().label }).
 				Tooltip(func() string { return look().tooltip }).
@@ -241,21 +241,21 @@ func (a *App) updateChangelogModal() {
 
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 
-			ui.Row().Style(s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12), s.Align(s.Start),
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceEdge, spaceInset, spaceEdge), s.Gap(spacePair), s.Align(s.Start),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.Image(goteroAppIconBitmap()).Fit(ui.Contain).Style(s.Width(44), s.Height(44), s.Radius(10), s.NoShrink(true)).Label("Gotero")
 
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 						ui.Text(title).Style(s.FontSize(16), s.FontWeight(600), s.LineHeight(1.25), s.SingleLine(true))
 						ui.Show(func() bool { return status() == updateReadyToRelaunch }, func() {
-							ui.Box().Style(s.Padding(2, 7), s.Radius(999), s.Background(marginStyle.OK.Alpha(0.12)),
+							ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(999), s.Background(marginStyle.OK.Alpha(0.12)),
 								s.BorderWidth(1), s.BorderColor(marginStyle.OK.Alpha(0.30))).Children(func() {
 								ui.Text(tr("重启后生效")).Style(updateBadgeText, s.FontWeight(500), s.TextColor(marginStyle.OK))
 							})
 						}, func() {
 							ui.Show(func() bool { return isPrereleaseVersion(snap.Get().AvailableVersion) }, func() {
-								ui.Box().Style(s.Padding(2, 7), s.Radius(999), s.Background(marginStyle.Fill),
+								ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(999), s.Background(marginStyle.Fill),
 									s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
 									ui.Text(tr("测试版")).Style(updateBadgeText, s.TextColor(marginStyle.InkSecondary))
 								})
@@ -263,7 +263,7 @@ func (a *App) updateChangelogModal() {
 						})
 					})
 
-					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Wrap(true)).Children(func() {
 						curVer := formatUpdateVersion(appVersion())
 						targetVer := func() string { return formatUpdateVersion(snap.Get().AvailableVersion) }
 						dim := s.Of(updateMetaText, s.TextColor(marginStyle.InkTertiary))
@@ -291,18 +291,18 @@ func (a *App) updateChangelogModal() {
 					})
 				})
 
-				ui.ButtonBase().Style(s.Padding(4), s.Radius(6), s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.SurfaceHover))).
+				ui.ButtonBase().Style(s.Padding(spaceTight), s.Radius(6), s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.SurfaceHover))).
 					Label(tr("关闭")).Tooltip(tr("关闭")).OnClick(closeModal).Children(func() {
 					ui.Icon(icons.Get("x")).Style(s.FontSize(14))
 				})
 			})
 
-			ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 16, 20), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(spaceInset, spaceEdge, spaceInset, spaceEdge), s.Gap(spacePair)).Children(func() {
 				ui.Show(func() bool { return status() == updateDownloading }, func() {
 					updateProgressBox(snap.Get)
 				})
 				ui.Show(func() bool { return status() == updateError }, func() {
-					ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(8), s.Radius(8), s.Align(s.Center),
+					ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spacePair), s.Gap(spaceGroup), s.Radius(8), s.Align(s.Center),
 						s.TextColor(s.Palette.Danger), s.Background(s.Palette.Danger.Alpha(0.10)),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.32))).Children(func() {
 						ui.Icon(icons.Get("circle-alert")).Style(s.FontSize(14), s.NoShrink(true))
@@ -318,7 +318,7 @@ func (a *App) updateChangelogModal() {
 					func() float32 { return max(140, modalH()-260) })
 			})
 
-			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20, 14, 20), s.Gap(8), s.Align(s.Center),
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spaceEdge, spaceInset, spaceEdge), s.Gap(spaceGroup), s.Align(s.Center),
 				s.Background(marginStyle.Margin), s.BorderWidth(1, 0, 0, 0), s.BorderColor(marginStyle.Separator)).Children(func() {
 				ui.DynamicOn(status, func(st updateStatus) {
 					switch st {
@@ -364,7 +364,7 @@ func (a *App) updateChangelogModal() {
 
 func updateProgressBox(snap func() updateSnapshot) {
 	pct := func() int { return min(100, max(0, snap().Progress)) }
-	ui.Column().Style(s.Width(s.Fill), s.Padding(10, 14), s.Gap(7), s.Radius(9),
+	ui.Column().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Radius(9),
 		s.Background(marginStyle.Card), s.BorderWidth(1), s.BorderColor(marginStyle.Separator)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
@@ -394,7 +394,7 @@ func updateProgressBox(snap func() updateSnapshot) {
 
 func ghostUpdateAction(label string) ui.Element {
 	return ui.ButtonBase().
-		Style(s.Height(26), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+		Style(s.Height(26), s.Padding(0, spaceGroup), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 			s.TextColor(s.Palette.TextMuted),
 			hoverFade(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))).
 		Label(label).Children(func() {

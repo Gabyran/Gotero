@@ -219,7 +219,7 @@ func (d *wordBibDialog) viewList() {
 		}
 		ui.List(d.rows, func(r wordBibRow) int { return r.index }, func(r wordBibRow, _ ui.ListRow) {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
-				ui.Row().Style(s.Padding(10, 14), s.Gap(8), s.Align(s.Start)).Children(func() {
+				ui.Row().Style(s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
 					txt := ui.Text(r.text).Style(s.FontSize(12.5), s.LineHeight(1.38), s.MaxLines(3), s.Grow(1), s.MinWidth(0))
 					if r.omitted {
 						txt.Style(s.TextColor(s.Palette.TextMuted), s.Strikethrough(true))
@@ -243,7 +243,7 @@ func (d *wordBibDialog) viewList() {
 }
 
 func (d *wordBibDialog) viewEdit() {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Background(s.Palette.Surface), s.Padding(16, 20), s.Gap(10)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Background(s.Palette.Surface), s.Padding(spaceInset, spaceEdge), s.Gap(spacePair)).Children(func() {
 		if d.loaded < 0 {
 			ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("没有可编辑的参考文献")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
@@ -260,7 +260,7 @@ func (d *wordBibDialog) viewEdit() {
 				return tr("从列表移除")
 			}
 			ui.ButtonBase().Label(label).OnClick(d.toggleOmit).
-				Style(s.Cursor(s.CursorPointer), s.Padding(2, 6), s.Radius(4)).Children(func() {
+				Style(s.Cursor(s.CursorPointer), s.Padding(spaceHair, spaceGroup), s.Radius(4)).Children(func() {
 				ui.Text(label).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true), s.Dynamic(func() s.Attr {
 					if d.omitted() {
 						return s.TextColor(s.Palette.Accent)
@@ -275,19 +275,19 @@ func (d *wordBibDialog) viewEdit() {
 				bumpRev(d.rev)
 			}).
 			Label(tr("参考文献内容")).
-			Style(s.Font(settingsTitleFont), s.FontSize(13.5), s.LineHeight(1.5), s.Grow(1), s.Padding(12, 14),
+			Style(s.Font(settingsTitleFont), s.FontSize(13.5), s.LineHeight(1.5), s.Grow(1), s.Padding(spacePair, spaceInset),
 				s.Background(s.Palette.Surface), s.TextColor(s.Palette.Text),
 				s.BorderWidth(1.5), s.BorderColor(s.Palette.Accent), s.Radius(8))
 		ui.Show(func() bool {
 			d.rev.Get()
 			return d.custom(d.loaded)
 		}, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.NoShrink(true)).Children(func() {
 				ui.Icon(icons.Get("pencil")).Style(s.FontSize(12), s.TextColor(s.Palette.Warning), s.NoShrink(true))
 				ui.Text(tr("改过的这条不再跟着样式自动更新")).Style(s.FontSize(12), s.TextColor(s.Palette.Warning), s.SingleLine(true))
 				ui.Spacer()
 				ui.ButtonBase().Label(tr("还原")).OnClick(d.restore).
-					Style(s.Cursor(s.CursorPointer), s.Padding(2, 6), s.Radius(4)).Children(func() {
+					Style(s.Cursor(s.CursorPointer), s.Padding(spaceHair, spaceGroup), s.Radius(4)).Children(func() {
 					ui.Text(tr("还原")).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Accent), s.SingleLine(true))
 				})
 			})
@@ -296,7 +296,7 @@ func (d *wordBibDialog) viewEdit() {
 }
 
 func (d *wordBibDialog) viewFoot() {
-	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, 22), s.Gap(8), s.Background(s.Palette.Background)).Children(func() {
+	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Padding(0, spaceSection), s.Gap(spaceGroup), s.Background(s.Palette.Background)).Children(func() {
 		ui.Text(d.summary).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		ui.Spacer()
 		ui.Button(tr("取消")).OnClick(d.cancel)

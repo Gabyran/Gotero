@@ -42,7 +42,7 @@ func renderCommentMarkdown(src string, color s.Color) {
 		return
 	}
 	m := commentMarkdown{size: 12, color: color}
-	ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 		m.blocks(body)
 	})
 }
@@ -212,7 +212,7 @@ func (m *commentMarkdown) run(txt string, st aiInline) {
 	if st.code {
 		attrs = append(attrs,
 			s.Font(aiMono), s.FontSize(m.size*0.9),
-			s.Background(s.Palette.SurfacePressed), s.Radius(3), s.Padding(0, 3),
+			s.Background(s.Palette.SurfacePressed), s.Radius(3), s.Padding(0, spaceTight),
 		)
 	}
 	e := ui.Text(txt)
@@ -231,7 +231,7 @@ func (m *commentMarkdown) list(n *html.Node) {
 			}
 		}
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
 		i := start
 		for li := n.FirstChild; li != nil; li = li.NextSibling {
 			if li.Type != html.ElementNode || li.Data != "li" {
@@ -243,13 +243,13 @@ func (m *commentMarkdown) list(n *html.Node) {
 			}
 			i++
 			item := li
-			ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Align(s.Start)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceTight), s.Align(s.Start)).Children(func() {
 				ui.Text(mark).Style(
 					s.FontSize(m.size), s.LineHeight(1.42),
 					s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"),
 					s.NoShrink(true),
 				)
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 					if aiHasBlock(item) {
 						m.blocks(item)
 						return
@@ -267,7 +267,7 @@ func (m *commentMarkdown) code(n *html.Node) {
 		return
 	}
 	ui.Box().Style(
-		s.Width(s.Fill), s.Padding(5, 7), s.Radius(5),
+		s.Width(s.Fill), s.Padding(spaceTight, spaceGroup), s.Radius(5),
 		s.Background(marginStyle.Margin),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 	).Children(func() {
@@ -276,9 +276,9 @@ func (m *commentMarkdown) code(n *html.Node) {
 }
 
 func (m *commentMarkdown) quote(n *html.Node) {
-	ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Stretch)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Stretch)).Children(func() {
 		ui.Box().Style(s.Width(2.5), s.Radius(1.25), s.Background(s.Palette.Border), s.NoShrink(true))
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 			inner := *m
 			inner.color = s.Palette.TextMuted
 			inner.blocks(n)

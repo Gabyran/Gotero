@@ -201,7 +201,7 @@ func annotColorMenuItem(m *ui.Menu, list []reader.AnnotColor, value, name string
 	it := m.Item(annotColorMenuLabel(list, value, name))
 	name = annotColorShown(name)
 	it.Content(func(content ui.MenuItemContent) {
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Hex(annotColorHexOf(list, value)))).
 				Label("颜色圆点 " + name)
 			ui.Text(name)

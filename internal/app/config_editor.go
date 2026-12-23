@@ -326,14 +326,14 @@ func (a *App) settingsConfigEditorDialog() {
 }
 
 func (a *App) configEditorRiskView() {
-	ui.Column().Style(s.Width(460), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(460), s.Gap(spacePair)).Children(func() {
 		ui.Text(configEditorText("修改高级配置可能影响稳定性", "Changing advanced preferences may affect stability")).
 			Style(s.FontSize(15), s.FontWeight(s.Bold))
 		ui.Text(configEditorText(
 			"修改底层偏好可能影响同步、阅读或插件稳定性；敏感凭据键已脱敏且仅支持在对应设置页修改。",
 			"Modifying raw preferences may affect sync, reading, or plugin stability; sensitive credential keys remain masked and read-only.",
 		)).Style(s.FontSize(12.5), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
-		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(spaceGroup), s.Padding(spaceTight, 0, 0, 0)).Children(func() {
 			ui.Button(configEditorText("取消", "Cancel")).OnClick(a.closeConfigEditor)
 			ui.PrimaryButton(configEditorText("接受风险并继续", "Accept the Risk and Continue")).OnClick(a.acceptConfigEditorRisk)
 		})
@@ -345,8 +345,8 @@ func (a *App) configEditorMainView(st *configEditorState) {
 		return filterConfigEntries(st.entries.Get(), st.query.Get())
 	}, slices.Equal[[]configPrefEntry])
 
-	ui.Column().Style(s.Width(640), s.Height(500), s.Gap(10)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(640), s.Height(500), s.Gap(spacePair)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(configEditorText("配置编辑器", "Config Editor")).Style(s.FontSize(15), s.FontWeight(600), s.Grow(1))
 			ui.Text(func() string {
 				return fmt.Sprintf("%d", len(rows.Get()))
@@ -360,7 +360,7 @@ func (a *App) configEditorMainView(st *configEditorState) {
 			Style(s.Width(s.Fill), s.Height(32), s.Radius(8), s.FontSize(12.5),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 			ui.TextInput(st.addKey).
 				Placeholder(configEditorText("新偏好 key", "New preference key")).
 				Label(configEditorText("新增偏好键", "New preference key")).
@@ -378,7 +378,7 @@ func (a *App) configEditorMainView(st *configEditorState) {
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Overflow(s.Clip)).Children(func() {
 			ui.DynamicOn(func() bool { return len(rows.Get()) == 0 }, func(empty bool) {
 				if empty {
-					ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(16)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Padding(spaceInset)).Children(func() {
 						ui.Text(configEditorText("没有匹配的偏好设置", "No matching preferences")).
 							Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
 					})
@@ -386,7 +386,7 @@ func (a *App) configEditorMainView(st *configEditorState) {
 				}
 				list := ui.List(rows, func(e configPrefEntry) string { return e.Key }, func(e configPrefEntry, _ ui.ListRow) {
 					ui.Column().Style(s.Width(s.Fill)).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 12), s.Gap(10), s.Align(s.Center)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Padding(0, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 							ui.Text(e.Key).Style(s.FontSize(12.5), s.Font("monospace"), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 							if e.Sensitive {
 								ui.Text(configMaskedValue).Style(s.FontSize(12.5), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
@@ -404,7 +404,7 @@ func (a *App) configEditorMainView(st *configEditorState) {
 		})
 
 		ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			s.Radius(8), s.Padding(10, 12), s.Gap(8), s.NoShrink(true)).Children(func() {
+			s.Radius(8), s.Padding(spacePair, spacePair), s.Gap(spaceGroup), s.NoShrink(true)).Children(func() {
 			ui.DynamicOn(func() configEditorSelKey {
 				return configEditorSelKey{key: st.selKey.Get(), rev: st.rev.Get()}
 			}, func(sel configEditorSelKey) {
@@ -420,7 +420,7 @@ func (a *App) configEditorMainView(st *configEditorState) {
 					return
 				}
 				if entry.Sensitive || isSensitivePrefKey(entry.Key) {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 						ui.Text(entry.Key).Style(s.FontSize(12.5), s.Font("monospace"), s.FontWeight(600), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
 						ui.Text(configMaskedValue).Style(s.FontSize(12.5), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					})
@@ -429,10 +429,10 @@ func (a *App) configEditorMainView(st *configEditorState) {
 					return
 				}
 				editVal := ui.NewSignal(entry.Value)
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 					ui.Text(entry.Key).Style(s.FontSize(12.5), s.Font("monospace"), s.FontWeight(600), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
 				})
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 					ui.TextInput(editVal).
 						Label(configEditorText("编辑偏好值", "Edit preference value")).
 						Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(12.5))

@@ -128,7 +128,7 @@ func (a *App) settingsTags() {
 		ui.Show(func() bool { tps.rev.Get(); return len(p.pinned) > 1 }, func() {
 			ui.ButtonBase().Key("tags-unpin-all").
 				Style(
-					s.Padding(3, 8), s.Radius(6), s.Cursor(s.CursorPointer),
+					s.Padding(spaceTight, spaceGroup), s.Radius(6), s.Cursor(s.CursorPointer),
 					s.TextColor(s.Palette.TextMuted),
 					hoverFade(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 				).
@@ -151,25 +151,25 @@ func (a *App) settingsTags() {
 		ui.Dynamic(func() {
 			tps.rev.Get()
 			if len(p.pinned) == 0 {
-				ui.Row().Style(s.Align(s.Center), s.Padding(9, 14), s.MinHeight(40)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).Children(func() {
 					ui.Text(tr("在标签栏里右键标签，选“置顶”，常用的标签就会排到最前面。")).
 						Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.TextMuted))
 				})
 				return
 			}
-			ui.Row().Style(s.Wrap(true), s.Gap(6), s.Padding(9, 14), s.MinHeight(40), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Wrap(true), s.Gap(spaceGroup), s.Padding(spaceGroup, spaceInset), s.MinHeight(40), s.Align(s.Center)).Children(func() {
 				for _, name := range p.pinned {
 					name := name
 					ui.Row().Key("pinned-chip-"+name).
 						Style(
-							s.Padding(3, 8, 3, 10), s.Radius(6),
+							s.Padding(spaceTight, spaceGroup, spaceTight, spacePair), s.Radius(6),
 							s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-							s.Gap(5), s.Align(s.Center),
+							s.Gap(spaceTight), s.Align(s.Center),
 						).
 						Children(func() {
 							ui.Text(name).Style(s.FontSize(12.5), s.SingleLine(true))
 							ui.ButtonBase().Key("unpin-"+name).
-								Style(s.Padding(0, 2), s.Radius(4), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover))).
+								Style(s.Padding(0, spaceTight), s.Radius(4), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover))).
 								Label(trf("取消置顶 %s", name)).Tooltip(tr("取消置顶")).
 								OnClick(func() { a.toggleTagPin(name) }).
 								Children(func() {
@@ -188,12 +188,12 @@ func (a *App) settingsTags() {
 			key = "B"
 		}
 		a.settingsRow(tr("选中条目后按这组键"), tr("输入时可以用拼音首字母找中文标签，回车加上"), func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				if key != "" {
-					ui.Row().Style(s.Gap(3), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 						for _, capText := range tagShortcutCaps(key) {
 							ui.Box().Style(
-								s.MinWidth(22), s.Height(22), s.Padding(0, 6), s.Radius(5),
+								s.MinWidth(22), s.Height(22), s.Padding(0, spaceGroup), s.Radius(5),
 								s.Background(s.Palette.Surface), s.BorderWidth(1, 1, 2, 1), s.BorderColor(s.Palette.Border),
 								s.Align(s.Center), s.Justify(s.Center),
 							).Children(func() {
@@ -205,7 +205,7 @@ func (a *App) settingsTags() {
 					ui.Text(tr("未设置")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				}
 				ui.ButtonBase().Key("tags-edit-shortcut").
-					Style(s.Padding(5, 9), s.Radius(6), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover))).
+					Style(s.Padding(spaceTight, spaceGroup), s.Radius(6), s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover))).
 					Label(tr("改…")).
 					OnClick(func() { a.set.pane = paneShortcuts }).
 					Children(func() {

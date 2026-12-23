@@ -233,7 +233,7 @@ func (a *App) resetKeyShortcuts(rs *keyRecordState) {
 
 func (a *App) settingsKeyCap(text func() string, border func() s.Color) {
 	mono := platform.FontFamily(runtime.GOOS, platform.FontMono)
-	ui.Box().Style(s.MinWidth(22), s.Height(22), s.Padding(0, 6), s.Align(s.Center), s.Justify(s.Center),
+	ui.Box().Style(s.MinWidth(22), s.Height(22), s.Padding(0, spaceGroup), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(s.Palette.Surface), s.BorderWidth(1, 1, 2, 1), s.BorderColor(border), s.Radius(5)).Children(func() {
 		label := ui.Text(text).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Text))
 		label.Style(s.Dynamic(func() s.Attr {
@@ -247,7 +247,7 @@ func (a *App) settingsKeyCap(text func() string, border func() s.Color) {
 
 func (a *App) settingsKeyRecorder(kb keyBinding, rs *keyRecordState) {
 	c := ui.Current()
-	rec := ui.Row().Style(s.Padding(2), s.Gap(3), s.Align(s.Center), s.Radius(7), s.Background(s.Palette.Surface),
+	rec := ui.Row().Style(s.Padding(spaceHair), s.Gap(spaceTight), s.Align(s.Center), s.Radius(7), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Dynamic(func() s.Attr {
 			return s.Shadow(s.BoxShadow{Spread: 3, Color: c.Theme().Resolve(s.Palette.Focus)})
 		})).
@@ -296,7 +296,7 @@ func (a *App) settingsKeyRecorder(kb keyBinding, rs *keyRecordState) {
 		for _, m := range keyModCaps(runtime.GOOS) {
 			a.settingsKeyCap(func() string { return m }, func() s.Color { return s.Palette.Border })
 		}
-		ui.Text(tr("按一个字母…")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(0, 6, 0, 4))
+		ui.Text(tr("按一个字母…")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(0, spaceGroup, 0, spaceTight))
 	})
 }
 
@@ -329,7 +329,7 @@ func (a *App) settingsKeyControl(kb keyBinding, rs *keyRecordState) {
 		ui.ButtonBase().
 			Label(trf("修改「%s」快捷键", tr(kb.label))).
 			OnClick(func() { rs.start(kb.cmd) }).
-			Style(s.Padding(2), s.Gap(3), s.Radius(7), s.Cursor(s.CursorPointer)).
+			Style(s.Padding(spaceHair), s.Gap(spaceTight), s.Radius(7), s.Cursor(s.CursorPointer)).
 			Children(func() {
 				for _, m := range keyModCaps(runtime.GOOS) {
 					a.settingsKeyCap(func() string { return m }, border)
@@ -348,7 +348,7 @@ func (a *App) settingsKeys() {
 	rs := a.keyRecState()
 	active := activeKeyBindings()
 
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(spacePair)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			a.settingsHead(tr("快捷键"), tr("点右边的按键，再按一个字母就换好了。"))
 		})
@@ -374,7 +374,7 @@ func (a *App) settingsKeys() {
 				return ""
 			})
 			ui.Row().Style(settingsRowStyle).Children(func() {
-				ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+				ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 					ui.Text(tr(kb.label)).Style(s.FontSize(settingsRowLabel))
 					ui.Show(func() bool { return warn.Get() != "" }, func() {
 						ui.Text(warn.Get).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.Warning))

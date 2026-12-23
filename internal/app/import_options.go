@@ -51,12 +51,12 @@ func (a *App) importOptionsView() {
 				return
 			}
 			newColl := ui.NewSignal(d.newColl)
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceInset), s.Gap(spacePair)).Children(func() {
 				ui.Checkbox(newColl, importNewCollectionTxt).OnChange(func() {
 					d.newColl = newColl.Peek()
 				})
 				ui.Spacer()
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Spacer()
 					ui.Button("取消").OnClick(a.closeImportOptions)
 					ui.PrimaryButton("继续").OnClick(a.confirmImportOptions)

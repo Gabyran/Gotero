@@ -75,7 +75,7 @@ func (r *nativeReader) toggleAIChat() {
 
 var (
 	ctxDropLook   = s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
-	ctxTabLook    = s.Of(s.Padding(3, 7), s.Radius(5), s.Gap(4), s.Align(s.Center), readerHoverBg)
+	ctxTabLook    = s.Of(s.Padding(spaceTight, spaceGroup), s.Radius(5), s.Gap(spaceTight), s.Align(s.Center), readerHoverBg)
 	ctxTabOnLook  = s.Of(s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	infoMutedLook = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 )
@@ -117,7 +117,7 @@ func (r *nativeReader) contextPane() {
 
 func (r *nativeReader) contextSwitch() {
 	sg := r.sig()
-	ui.Row().Style(s.Padding(6, 8), s.Gap(4), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Padding(spaceGroup, spaceGroup), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 		for _, it := range []struct{ id, icon, label string }{
 			{paneInfo, "file-text", "条目信息"},
 			{paneNotes, "notebook-pen", "笔记"},
@@ -240,7 +240,7 @@ func (r *nativeReader) infoView() {
 	})
 	ui.DynamicOn(key, func(k infoKey) {
 		if k.msg != "" {
-			ui.Text(k.msg).Style(infoMutedLook, s.Padding(8, 12))
+			ui.Text(k.msg).Style(infoMutedLook, s.Padding(spaceGroup, spacePair))
 			return
 		}
 		d := r.info
@@ -249,9 +249,9 @@ func (r *nativeReader) infoView() {
 		}
 		t := themeSnap(c)
 		edit := k.edit
-		ui.Column().Style(s.NoShrink(true), s.Padding(10, 14, 8, 14), s.Gap(3)).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
-				ui.Icon(icons.ItemType(d.Type)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0))
+		ui.Column().Style(s.NoShrink(true), s.Padding(spacePair, spaceInset, spaceGroup, spaceInset), s.Gap(spaceTight)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
+				ui.Icon(icons.ItemType(d.Type)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Margin(spaceHair, 0, 0, 0))
 				if edit {
 					a.editableValue(t, "head", fieldText(d, titleField(d.Type)), valueOpts{label: "条目标题", placeholder: "(无标题)", size: 14.5, bold: true, area: true})
 					return
@@ -269,7 +269,7 @@ func (r *nativeReader) infoView() {
 			}).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			if r.opts.OnShowItem != nil {
 				ui.Row().Children(func() {
-					ui.ButtonBase().Key("info-locate").Style(s.Padding(2, 6), s.Radius(5), s.Gap(4), s.Align(s.Center), readerHoverBg).
+					ui.ButtonBase().Key("info-locate").Style(s.Padding(spaceHair, spaceGroup), s.Radius(5), s.Gap(spaceTight), s.Align(s.Center), readerHoverBg).
 						Label("在文库中显示").Tooltip("在文库中显示").
 						Children(func() {
 							ui.Icon(icons.Get("search")).Style(infoMutedLook)
@@ -280,8 +280,8 @@ func (r *nativeReader) infoView() {
 			}
 		})
 		ui.Divider()
-		ui.ScrollView().Style(s.Grow(1), s.Padding(2, 14, 16, 14)).Children(func() {
-			ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.ScrollView().Style(s.Grow(1), s.Padding(spaceHair, spaceInset, spaceInset, spaceInset)).Children(func() {
+			ui.Column().Style(s.Gap(spaceTight)).Children(func() {
 				if edit {
 					a.section(secInfo, "信息", 0, func() { a.infoEdit(t) })
 					a.abstractSection(t)
@@ -313,12 +313,12 @@ func (r *nativeReader) infoView() {
 }
 
 func infoSection(title string, count int, body func()) {
-	ui.Row().Style(s.Padding(9, 0, 6, 0), s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Padding(spaceGroup, 0, spaceGroup, 0), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.FontSize(12.5))
 		if count > 0 {
 			ui.Text(fmt.Sprint(count)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 		}
 	})
-	ui.Column().Style(s.Gap(4), s.Padding(0, 0, 8, 0)).Children(body)
+	ui.Column().Style(s.Gap(spaceTight), s.Padding(0, 0, spaceGroup, 0)).Children(body)
 	ui.Divider()
 }

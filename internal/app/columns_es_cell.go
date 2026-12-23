@@ -86,7 +86,7 @@ func (a *App) tagsCell(_ *ui.Theme, id int64, muted s.Color, _ bool) {
 	}
 	shown := append(append([]string{}, dots...), plain...)
 	hint := tr("标签：") + strings.Join(shown, tr("、"))
-	row := ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Shrink(1), s.MinWidth(0)).Tooltip(hint).Label(hint)
+	row := ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center), s.Shrink(1), s.MinWidth(0)).Tooltip(hint).Label(hint)
 	row.Children(func() {
 		for _, name := range dots {
 			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex(a.tagColor(name))), s.NoShrink(true)).Tooltip(name)
@@ -107,8 +107,8 @@ func (a *App) tagTextCell(_ *ui.Theme, id int64, muted s.Color, _ bool) {
 }
 
 var (
-	essMenuLook  = s.Of(s.Grow(1), s.Padding(3, 6), s.Radius(4), hoverFade(s.Background(s.Palette.SurfaceHover)))
-	essPanelLook = s.Of(s.Width(150), s.Padding(4), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	essMenuLook  = s.Of(s.Grow(1), s.Padding(spaceTight, spaceGroup), s.Radius(4), hoverFade(s.Background(s.Palette.SurfaceHover)))
+	essPanelLook = s.Of(s.Width(150), s.Padding(spaceTight), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 )
 
 func (a *App) statusCell(t *ui.Theme, id int64, _ bool) {
@@ -140,14 +140,14 @@ func (a *App) statusCell(t *ui.Theme, id int64, _ bool) {
 			if t.Dark {
 				fg = colorMix(col, t.Text, 0.55)
 			}
-			ui.Row().Style(s.Height(18), s.Padding(0, 6), s.Radius(5), s.Background(col.Alpha(0.14)), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Height(18), s.Padding(0, spaceGroup), s.Radius(5), s.Background(col.Alpha(0.14)), s.Align(s.Center)).Children(func() {
 				ui.Text(label).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(fg), s.SingleLine(true))
 			})
 		case label != "":
 			ui.Text(label).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
 		default:
 			ui.Show(hover, func() {
-				ui.Row().Style(s.Height(18), s.Padding(0, 4), s.Gap(3), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Height(18), s.Padding(0, spaceTight), s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Get("plus")).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.NoShrink(true))
 					ui.Text(tr("状态")).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
 				})
@@ -164,10 +164,10 @@ func (a *App) statusCell(t *ui.Theme, id int64, _ bool) {
 	marginPopoverBase(row, open, func(panel ui.Element) {
 		panel.Style(essPanelLook)
 		panel.Children(func() {
-			ui.Column().Style(s.Gap(1)).Children(func() {
+			ui.Column().Style(s.Gap(0)).Children(func() {
 				opts := a.statusOptions()
 				if len(opts) == 0 {
-					ui.Text(tr("还没有状态标签")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(3, 6))
+					ui.Text(tr("还没有状态标签")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Padding(spaceTight, spaceGroup))
 					menuButton(t, tr("建好未读、在读、已读")).OnClick(func() {
 						open.Set(false)
 						a.statusCreateDefaults()
@@ -181,7 +181,7 @@ func (a *App) statusCell(t *ui.Theme, id int64, _ bool) {
 					}
 					b.OnClick(set(o.Name))
 				}
-				ui.Box().Style(s.Height(1), s.Background(s.Palette.Border), s.Margin(2, 0))
+				ui.Box().Style(s.Height(1), s.Background(s.Palette.Border), s.Margin(spaceHair, 0))
 				menuButton(t, tr("清除状态")).OnClick(set(""))
 			})
 		})
@@ -203,7 +203,7 @@ func (a *App) ratingCell(t *ui.Theme, id int64, _ bool) {
 	hover := ui.NewSignal(false)
 	preview := ui.NewSignal(0)
 	stars := make([]ui.Element, 0, essRatingMax)
-	row := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(20), s.Gap(1), s.Align(s.Center), s.ZIndex(1)).Tooltip(hint).Label(hint)
+	row := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(20), s.Gap(spaceLine), s.Align(s.Center), s.ZIndex(1)).Tooltip(hint).Label(hint)
 	a.cellDrop(row, id)
 	row.OnHover(func(in bool) {
 		hover.Set(in)

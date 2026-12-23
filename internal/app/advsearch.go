@@ -482,21 +482,21 @@ func (a *App) advLeftPane() {
 		s.Background(marginStyle.Margin),
 		s.BorderWidth(s.Edges{Right: 1}), s.BorderColor(s.Palette.Border),
 	).Children(func() {
-		ui.ScrollView().Key("adv.left.scroll").Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 14, 14, 14), s.Gap(12)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+		ui.ScrollView().Key("adv.left.scroll").Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceInset, spaceInset, spaceInset, spaceInset), s.Gap(spacePair)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
 				ui.Text(tr("高级搜索")).Style(s.Font(settingsTitleFont), s.FontSize(20), s.FontWeight(600), s.LineHeight(1.25), s.TextColor(s.Palette.Text))
 				ui.Text(tr("条件一改，右边马上跟着变。")).Style(s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 			})
 
 			ui.Show(func() bool { return as.key.Get() != "" || as.creating.Get() }, func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text(tr("名称:")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 					ui.TextInput(as.name).OnChange(func() { ad.name = as.name.Peek() }).
 						Key("adv.name").Style(s.Grow(1), s.MinWidth(0)).Label(tr("名称"))
 				})
 			})
 
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("匹配")).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 				ui.Segmented(as.joinIdx, tr("全部"), tr("任一")).Key("adv.join").
 					Style(s.FontSize(12), s.Background(s.Palette.Background)).Label(tr("匹配方式")).
@@ -506,7 +506,7 @@ func (a *App) advLeftPane() {
 					})
 			})
 
-			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 				ui.For(as.condUIDs, func(uid int) int { return uid }, func(uid int) {
 					a.advCondCard(uid)
 				})
@@ -515,7 +515,7 @@ func (a *App) advLeftPane() {
 			ui.Row().Style(s.Width(s.Fill)).Children(func() {
 				ui.ButtonBase().Key("adv.add").
 					Style(
-						s.Direction(s.Horizontal), s.Padding(4, 6), s.Radius(6), s.Gap(5), s.Align(s.Center),
+						s.Direction(s.Horizontal), s.Padding(spaceTight, spaceGroup), s.Radius(6), s.Gap(spaceTight), s.Align(s.Center),
 						hoverFade(s.Background(marginStyle.Fill)),
 					).
 					Label(tr("添加条件")).
@@ -582,9 +582,9 @@ func (a *App) advCondCard(uid int) {
 		Style(
 			s.Width(s.Fill), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10),
-			s.Padding(8, 10), s.Gap(7),
+			s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup),
 		).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			marginSelect(fieldLabel, defLabels).Key(fmt.Sprintf("adv.field.%d", uid)).
 				Style(s.Width(136)).Label(tr("条件")).
 				OnChange(func() {
@@ -642,7 +642,7 @@ func (a *App) advCondCard(uid int) {
 		ui.Box().Style(s.Width(s.Fill), s.Height(1),
 			s.Background(func() s.Color { return settingsRuleColor(c.Theme()) }))
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 			ui.DynamicOn(fieldID.Get, func(condID string) {
 				def := defOf(condID)
 				ops := kindOps[def.kind]
@@ -813,7 +813,7 @@ func (a *App) advMoreOptions() {
 	ui.Row().Style(s.Width(s.Fill)).Children(func() {
 		ui.ButtonBase().Key("adv.opts.toggle").
 			Style(
-				s.Direction(s.Horizontal), s.Padding(4, 6), s.Radius(6), s.Gap(5), s.Align(s.Center),
+				s.Direction(s.Horizontal), s.Padding(spaceTight, spaceGroup), s.Radius(6), s.Gap(spaceTight), s.Align(s.Center),
 				hoverFade(s.Background(marginStyle.Fill)),
 			).
 			Label(tr("更多选项")).
@@ -849,7 +849,7 @@ func (a *App) advMoreOptions() {
 	})
 
 	ui.Show(as.optsOpen, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 0, 8), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 0, spaceGroup), s.Gap(spaceGroup)).Children(func() {
 			ui.Checkbox(as.recursive, tr("搜索子分类")).Key("adv.opt.recursive").OnChange(func() {
 				ad.recursive = as.recursive.Peek()
 				a.syncAdvanced()
@@ -871,7 +871,7 @@ func (a *App) advLeftFooter() {
 	as := ad.sig()
 
 	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(10, 14),
+		s.Width(s.Fill), s.Padding(spacePair, spaceInset),
 		s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Show(as.naming, func() {
@@ -884,8 +884,8 @@ func (a *App) advLeftFooter() {
 				as.naming.Set(false)
 				a.saveAdvanced(name)
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Text(tr("存成")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 					ui.TextInput(as.draft).Placeholder(tr("输入搜索名称")).
 						OnChange(func() { ad.draft = as.draft.Peek() }).
@@ -935,7 +935,7 @@ func (a *App) advLeftFooter() {
 func (a *App) advSecondaryButton(key, label string, onClick func()) {
 	ui.ButtonBase().Key(key).
 		Style(
-			s.Padding(6, 10), s.Radius(7), s.Align(s.Center), s.Justify(s.Center),
+			s.Padding(spaceGroup, spaceGroup), s.Radius(7), s.Align(s.Center), s.Justify(s.Center),
 			hoverFade(s.Background(s.Palette.SurfaceHover)),
 		).
 		Label(label).OnClick(onClick).Children(func() {
@@ -949,7 +949,7 @@ func (a *App) advRightPane() {
 
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Background(s.Palette.Background)).Children(func() {
 		ui.Row().Style(
-			s.Width(s.Fill), s.Padding(12, 16), s.Gap(8), s.Align(s.Center),
+			s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
 			s.BorderWidth(s.Edges{Bottom: 1}), s.BorderColor(s.Palette.Border),
 		).Children(func() {
 			ui.Text(func() string {
@@ -981,7 +981,7 @@ func (a *App) advRightPane() {
 		})
 
 		ui.Row().Style(
-			s.Width(s.Fill), s.MinHeight(54), s.Padding(10, 16), s.Align(s.Center),
+			s.Width(s.Fill), s.MinHeight(54), s.Padding(spacePair, spaceInset), s.Align(s.Center),
 			s.BorderWidth(s.Edges{Top: 1}), s.BorderColor(s.Palette.Border),
 		).Children(func() {
 			ui.Text(tr("双击在文库中打开")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -990,7 +990,7 @@ func (a *App) advRightPane() {
 }
 
 func (a *App) advEmptyFresh() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(spaceSection), s.Gap(spaceGroup)).Children(func() {
 		ui.Icon(icons.Get("search")).Style(s.FontSize(28), s.TextColor(s.Palette.TextMuted))
 		ui.Text(tr("结果会出现在这里")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text))
 		ui.Text(tr("填好条件，结果会实时更新。加条件点左侧「添加条件」。")).
@@ -1001,14 +1001,14 @@ func (a *App) advEmptyFresh() {
 func (a *App) advEmptyNone() {
 	ad := &a.srch.adv
 	as := ad.sig()
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(spaceSection), s.Gap(spaceGroup)).Children(func() {
 		ui.Icon(icons.Get("search")).Style(s.FontSize(28), s.TextColor(s.Palette.TextMuted))
 		ui.Show(func() bool { return as.joinIdx.Get() == 0 && len(as.condUIDs.Get()) > 1 }, func() {
 			ui.Text(func() string {
 				return trf("没有条目同时满足这 %d 个条件", len(as.condUIDs.Get()))
 			}).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(s.Palette.Text))
 			ui.Text(tr("把「全部」换成「任一」，只要满足其中一个就算")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.Button(tr("改成任一")).Key("adv.switchAny").Style(s.Margin(6, 0, 0, 0)).OnClick(func() {
+			ui.Button(tr("改成任一")).Key("adv.switchAny").Style(s.Margin(spaceTight, 0, 0, 0)).OnClick(func() {
 				ad.any = true
 				as.joinIdx.Set(1)
 				a.syncAdvanced()
@@ -1039,7 +1039,7 @@ func (a *App) advResultsList() {
 				}
 				b := ui.ButtonBase().Key(r.ID).
 					Style(
-						s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(10, 16), s.Gap(10), s.Align(s.Start),
+						s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Align(s.Start),
 						s.BorderWidth(s.Edges{Bottom: 1}),
 						s.BorderColor(func() s.Color { return settingsRuleColor(c.Theme()) }),
 						s.When(selected, s.Background(marginStyle.FillStrong)),
@@ -1056,8 +1056,8 @@ func (a *App) advResultsList() {
 						}
 					})
 				b.Children(func() {
-					ui.Icon(icons.ItemType(r.Type)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0), s.NoShrink(true))
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+					ui.Icon(icons.ItemType(r.Type)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Margin(spaceHair, 0, 0, 0), s.NoShrink(true))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 						col := s.Palette.Text
 						if ad.match != nil && !ad.match[r.ID] {
 							col = s.Palette.TextMuted
@@ -1190,13 +1190,13 @@ func (a *App) searchModals() {
 			ms.renameOpen.Set(false)
 			a.renameSaved(a.srch.renameKey, name)
 		}
-		ui.Column().Style(s.Width(300), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(300), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("重命名搜索")).Style(s.FontWeight(s.Bold))
 			ui.TextInput(ms.renameName).
 				OnChange(func() { a.srch.renameName = ms.renameName.Peek() }).
 				OnSubmit(confirmRename).
 				Key("srch.rename.input").AutoFocus().Label(tr("搜索名称"))
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).Key("srch.rename.cancel").OnClick(func() {
 					a.srch.renaming = false
 					ms.renameOpen.Set(false)
@@ -1207,7 +1207,7 @@ func (a *App) searchModals() {
 	})
 
 	marginModal(ms.deleteOpen, func() {
-		ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(320), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("删除搜索")).Style(s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				name := ""
@@ -1218,7 +1218,7 @@ func (a *App) searchModals() {
 				}
 				return trf("您确定要删除搜索“%s”吗？", name)
 			})
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).Key("srch.delete.cancel").OnClick(func() {
 					a.srch.deleting = false
 					ms.deleteOpen.Set(false)

@@ -478,7 +478,7 @@ func (a *App) settingsOCR() {
 		a.sig().prefsRev.Get()
 		return a.st == nil || a.st.PrefBool("ocr.on", true)
 	}, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 			a.settingsCard(func() {
 				curLang := ""
 				if a.st != nil {
@@ -519,7 +519,7 @@ func (a *App) settingsOCR() {
 
 			if !hasSystem {
 				ui.Row().Style(
-					s.Width(s.Fill), s.Padding(9, 14), s.Gap(8), s.Radius(8), s.Align(s.Center),
+					s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Radius(8), s.Align(s.Center),
 					s.Background(marginStyle.Warn.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(marginStyle.Warn.Alpha(0.24)),
 				).Children(func() {
 					ui.Icon(icons.Get("info")).Style(s.FontSize(14), s.TextColor(marginStyle.Warn), s.NoShrink(true))
@@ -540,7 +540,7 @@ func (a *App) settingsOCR() {
 			}
 			rec := ocrRecommendForLibrary(st.libProfile, hasSystem)
 
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(14, 2, 0, 2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceInset, spaceTight, 0, spaceTight)).Children(func() {
 				ui.Text(tr("识别模型")).Style(s.FontSize(12), s.FontWeight(600), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				if rec.reason != "" {
 					ui.Text(rec.reason).Style(s.FontSize(11.5), s.LineHeight(1.33), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.Shrink(1))
@@ -559,7 +559,7 @@ func (a *App) settingsOCR() {
 						break
 					}
 				}
-				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 					if hasSystem {
 						a.ocrSystemCard(activeID == ocrModelSystem, rec.modelID == ocrModelSystem)
 					}
@@ -570,7 +570,7 @@ func (a *App) settingsOCR() {
 
 				if (anyLocalInstalled || (activeID != "" && activeID != ocrModelSystem)) && !st.hasRuntime {
 					ui.Row().Style(
-						s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Radius(8), s.Align(s.Center),
+						s.Width(s.Fill), s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.Radius(8), s.Align(s.Center),
 						s.Background(marginStyle.Warn.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(marginStyle.Warn.Alpha(0.24)),
 					).Children(func() {
 						ui.Icon(icons.Get("info")).Style(s.FontSize(14), s.TextColor(marginStyle.Warn), s.NoShrink(true))
@@ -583,9 +583,9 @@ func (a *App) settingsOCR() {
 				}
 			})
 
-			ui.Row().Style(s.Width(s.Fill), s.Padding(2, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(spaceHair, 0, 0, 0)).Children(func() {
 				ui.ButtonBase().Style(
-					s.Padding(6, 4), s.Gap(5), s.Radius(6), s.Align(s.Center),
+					s.Padding(spaceGroup, spaceTight), s.Gap(spaceTight), s.Radius(6), s.Align(s.Center),
 					hoverFade(s.Background(marginStyle.Fill)),
 				).Label(tr("高级设置")).OnClick(func() {
 					st.advOpen = !st.advOpenSig.Peek()
@@ -607,10 +607,10 @@ func (a *App) settingsOCR() {
 			})
 
 			ui.Show(func() bool { return st.errSig.Get() != "" }, func() {
-				ui.Text(st.errSig).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(4, 2))
+				ui.Text(st.errSig).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Padding(spaceTight, spaceTight))
 			})
 			ui.Show(func() bool { return st.errSig.Get() == "" && st.msgSig.Get() != "" }, func() {
-				ui.Text(st.msgSig).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(4, 2))
+				ui.Text(st.msgSig).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(spaceTight, spaceTight))
 			})
 
 			a.ocrScanDialog()
@@ -621,7 +621,7 @@ func (a *App) settingsOCR() {
 func (a *App) ocrModelCardShell(active bool, body func()) {
 	c := ui.Current()
 	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(11, 14), s.Gap(6), s.Radius(10),
+		s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup), s.Radius(10),
 		s.Dynamic(func() s.Attr {
 			if active {
 				alpha := float32(0.05)
@@ -659,7 +659,7 @@ func (a *App) ocrBadge(label string, kind ocrBadgeKind) {
 		border = marginStyle.Separator
 		fg = marginStyle.InkSecondary
 	}
-	ui.Box().Style(s.Padding(2, 7), s.Radius(5), s.Background(bg), s.BorderWidth(1), s.BorderColor(border)).Children(func() {
+	ui.Box().Style(s.Padding(spaceHair, spaceGroup), s.Radius(5), s.Background(bg), s.BorderWidth(1), s.BorderColor(border)).Children(func() {
 		ui.Text(label).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(fg), s.SingleLine(true))
 	})
 }
@@ -672,9 +672,9 @@ func (a *App) ocrMetricBars(label string, score int, active, highlight bool) {
 		fill = marginStyle.Warn
 	}
 	empty := marginStyle.FillStrong
-	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		ui.Row().Style(s.Align(s.Center), s.Gap(2.5)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(spaceTight)).Children(func() {
 			for i := 1; i <= 5; i++ {
 				col := empty
 				if i <= score {
@@ -687,7 +687,7 @@ func (a *App) ocrMetricBars(label string, score int, active, highlight bool) {
 }
 
 func (a *App) ocrActivePill() {
-	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(4, 4), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceTight, spaceTight), s.NoShrink(true)).Children(func() {
 		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(s.Palette.Accent))
 		ui.Text(tr("使用中")).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true))
 	})
@@ -696,8 +696,8 @@ func (a *App) ocrActivePill() {
 func (a *App) ocrSystemCard(active, recommended bool) {
 	meta := ocrSystemMeta()
 	a.ocrModelCardShell(active, func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 				ui.Text(meta.title).Style(s.FontSize(settingsRowLabel), s.FontWeight(600), s.SingleLine(true))
 				if recommended {
 					a.ocrBadge(tr("推荐"), ocrBadgeRec)
@@ -710,7 +710,7 @@ func (a *App) ocrSystemCard(active, recommended bool) {
 			}
 		})
 		ui.Text(meta.desc).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.38), s.TextColor(s.Palette.TextMuted))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(18), s.Padding(2, 0, 0, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceInset), s.Padding(spaceHair, 0, 0, 0)).Children(func() {
 			a.ocrMetricBars(tr("速度"), meta.speed, active, false)
 			a.ocrMetricBars(tr("精度"), meta.accuracy, active, false)
 			ui.Spacer()
@@ -724,8 +724,8 @@ func (a *App) ocrLocalModelCard(ps modelmgr.PackState, active, recommended, hasS
 	task := a.ocrSet.dl[ps.Pack.ID]
 
 	a.ocrModelCardShell(active && task == nil, func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 				ui.Text(meta.title).Style(s.FontSize(settingsRowLabel), s.FontWeight(600), s.SingleLine(true))
 				if recommended {
 					a.ocrBadge(tr("推荐"), ocrBadgeRec)
@@ -734,7 +734,7 @@ func (a *App) ocrLocalModelCard(ps modelmgr.PackState, active, recommended, hasS
 					a.ocrBadge(meta.badge, meta.badgeKnd)
 				}
 			})
-			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(spaceGroup), s.NoShrink(true)).Children(func() {
 				switch {
 				case task != nil:
 					ui.Button(tr("暂停")).OnClick(func() {
@@ -786,7 +786,7 @@ func (a *App) ocrLocalModelCard(ps modelmgr.PackState, active, recommended, hasS
 		}
 		ui.Text(desc).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.38), s.TextColor(descColor))
 
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(18), s.Padding(2, 0, 0, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceInset), s.Padding(spaceHair, 0, 0, 0)).Children(func() {
 			a.ocrMetricBars(tr("速度"), meta.speed, active && task == nil, false)
 			a.ocrMetricBars(tr("精度"), meta.accuracy, active && task == nil, meta.accHi)
 			ui.Spacer()
@@ -813,7 +813,7 @@ func (a *App) ocrLocalModelCard(ps modelmgr.PackState, active, recommended, hasS
 				}
 				return fmt.Sprintf("%d%%", int(r*100))
 			}
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(3, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceTight, 0, 0, 0)).Children(func() {
 				ui.ProgressBar(ratioFn).Style(s.Grow(1)).Label(meta.title)
 				ui.Text(progTextFn).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"), s.SingleLine(true))
 			})
@@ -842,10 +842,10 @@ func (a *App) ocrRemovePack(packID string, hasSystem bool) {
 func (a *App) ocrAdvancedBody() {
 	st := &a.ocrSet
 	st.init()
-	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(10, 14)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spacePair), s.Padding(spacePair, spaceInset)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
 			ui.Text(tr("推理运行库路径")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.TextInput(st.rtPathSig).Placeholder(modelmgr.CurrentRuntimeLibraryName()).
 					OnChange(func() { st.rtPath = st.rtPathSig.Peek() }).
 					Style(s.Grow(1)).Label(tr("推理运行库路径"))
@@ -861,13 +861,13 @@ func (a *App) ocrAdvancedBody() {
 				}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.FontFeatures("tnum"))
 			})
 		})
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceTight)).Children(func() {
 			ui.Text(tr("自定义镜像源（可选）")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			ui.TextInput(st.mirrorSig).Placeholder("https://…").
 				OnChange(func() { st.mirror = st.mirrorSig.Peek() }).
 				Style(s.Width(s.Fill)).Label(tr("自定义镜像源（可选）"))
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup)).Children(func() {
 			ui.Text(tr("模型目录：")+a.ocrModelManager().Root()).
 				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.Shrink(1))
 			ui.PrimaryButton(tr("保存")).OnClick(a.ocrSaveAdvanced)
@@ -1124,12 +1124,12 @@ func (a *App) ocrScanDialog() {
 	})
 
 	marginModal(sc.openSig, func() {
-		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(420), s.Gap(spacePair)).Children(func() {
 			ui.Text(tr("导入本机已有模型")).Style(s.FontWeight(s.Bold), s.FontSize(15))
 			ui.Text(tr("按文件校验自动识别。勾选后直接引用，不复制也不改动原文件。")).
 				Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted))
 
-			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				ui.TextInput(sc.dirSig).OnChange(func() { sc.dir = sc.dirSig.Peek() }).
 					Style(s.Grow(1)).Label(tr("目录路径"))
 				ui.Button(tr("更换…")).OnClick(a.ocrPickScanDir)
@@ -1154,7 +1154,7 @@ func (a *App) ocrScanDialog() {
 							checked := ui.NewSignal(sc.picked[id])
 							label := ocrPackTitle(match.Pack)
 							meta := ocrPackSizeLabel(match.Pack) + " · " + tr("校验匹配")
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9, 12)).Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Padding(spaceGroup, spacePair)).Children(func() {
 								ui.Checkbox(checked, label).OnChange(func() {
 									sc.picked[id] = checked.Peek()
 									bumpRev(sc.rev)
@@ -1178,7 +1178,7 @@ func (a *App) ocrScanDialog() {
 				return n
 			}
 
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Justify(s.End)).Children(func() {
 				ui.Button(tr("取消")).OnClick(func() {
 					a.ocrCancelScan()
 					sc.open = false

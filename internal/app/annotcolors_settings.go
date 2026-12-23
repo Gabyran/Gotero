@@ -176,7 +176,7 @@ func (a *App) settingsAnnotColors() {
 		st.load(a.annotColors())
 	})
 
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup)).Children(func() {
 		a.settingsCap(tr("批注颜色"), func() {
 			ui.Text(func() string {
 				st.rev.Get()
@@ -197,14 +197,14 @@ func (a *App) settingsAnnotColors() {
 		})
 
 		a.settingsCard(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(12, 14), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceGroup)).Children(func() {
 				ui.Dynamic(func() {
 					st.rev.Get()
 					sel := st.sel.Peek()
 					if sel < 0 || sel >= len(st.names) {
 						sel = 0
 					}
-					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(12), s.Padding(2, 0)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(spacePair), s.Padding(spaceHair, 0)).Children(func() {
 						for i := range st.names {
 							idx := i
 							swatchName := func() string {
@@ -220,7 +220,7 @@ func (a *App) settingsAnnotColors() {
 							}
 							selected := func() bool { return st.sel.Get() == idx }
 							ui.ButtonBase().Style(
-								s.Width(42), s.Padding(2, 0), s.Radius(6), s.Cursor(s.CursorPointer),
+								s.Width(42), s.Padding(spaceHair, 0), s.Radius(6), s.Cursor(s.CursorPointer),
 							).Label(swatchName).Tooltip(func() string {
 								st.rev.Get()
 								if idx >= len(st.hexes) {
@@ -231,15 +231,15 @@ func (a *App) settingsAnnotColors() {
 								st.sel.Set(idx)
 								st.syncEditor(idx)
 							}).Children(func() {
-								ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(5)).Children(func() {
+								ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceTight)).Children(func() {
 									ui.Box().Style(
 										s.Width(34), s.Height(34), s.Radius(17),
 										s.Align(s.Center), s.Justify(s.Center),
 										s.Dynamic(func() s.Attr {
 											if selected() {
-												return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Text), s.Padding(2))
+												return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Text), s.Padding(spaceHair))
 											}
-											return s.Of(s.Padding(4), s.Hover(s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted), s.Padding(3)))
+											return s.Of(s.Padding(spaceTight), s.Hover(s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted), s.Padding(spaceTight)))
 										}),
 									).Children(func() {
 										ui.Box().Style(
@@ -269,7 +269,7 @@ func (a *App) settingsAnnotColors() {
 
 						canAdd := len(st.names) < reader.AnnotColorMax
 						add := ui.ButtonBase().Style(
-							s.Width(42), s.Padding(2, 0), s.Radius(6),
+							s.Width(42), s.Padding(spaceHair, 0), s.Radius(6),
 							s.Dynamic(func() s.Attr {
 								if canAdd {
 									return s.Cursor(s.CursorPointer)
@@ -287,7 +287,7 @@ func (a *App) settingsAnnotColors() {
 						hovered := ui.NewSignal(false)
 						add.OnHover(func(in bool) { hovered.Set(in) })
 						add.Children(func() {
-							ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(5)).Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceTight)).Children(func() {
 								ui.Box().Style(s.Width(34), s.Height(34), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 									var circle ui.Element
 									ui.Effect(func() {
@@ -337,8 +337,8 @@ func (a *App) settingsAnnotColors() {
 					return len(st.names) > 0
 				}, func() {
 					ui.Row().Style(
-						s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Margin(4, 0, 0, 0),
-						s.Padding(8, 10), s.Radius(8), s.Background(marginStyle.Margin),
+						s.Width(s.Fill), s.Align(s.Center), s.Gap(spaceGroup), s.Margin(spaceTight, 0, 0, 0),
+						s.Padding(spaceGroup, spacePair), s.Radius(8), s.Background(marginStyle.Margin),
 					).Children(func() {
 						ui.Text(tr("名字")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 						ui.TextInput(st.nameSig).OnChange(func() {
@@ -349,7 +349,7 @@ func (a *App) settingsAnnotColors() {
 							}
 						}).Style(s.Width(96), s.FontSize(settingsRowLabel)).Label(tr("颜色名字"))
 
-						ui.Text(tr("颜色")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						ui.Text(tr("颜色")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true), s.Margin(0, 0, 0, spaceGroup))
 						ui.TextInput(st.hexSig).OnChange(func() {
 							idx := st.sel.Peek()
 							if idx >= 0 && idx < len(st.hexes) {
@@ -446,7 +446,7 @@ func (a *App) settingsAnnotColors() {
 				})
 
 				ui.Text(tr("颜色跟着文档同步；名字只存在这台电脑上，用来记它代表什么，比如「黄色 = 论点」。")).
-					Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Margin(2, 0, 0, 0))
+					Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Margin(spaceHair, 0, 0, 0))
 				ui.Show(func() bool { st.rev.Get(); return st.err != "" }, func() {
 					ui.Text(func() string { st.rev.Get(); return st.err }).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 				})
@@ -483,7 +483,7 @@ func (a *App) settingsAnnotColorLibrary(st *annotColorEdit) {
 			usage, err := a.annotColorUsage()
 			if err != nil {
 				a.settingsCard(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Padding(9, 14), s.MinHeight(40), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.MinHeight(40), s.Align(s.Center)).Children(func() {
 						ui.Text(err.Error()).Style(s.FontSize(settingsRowDesc), s.TextColor(s.Palette.Danger))
 					})
 				})
@@ -524,7 +524,7 @@ func (a *App) settingsAnnotColorLibrary(st *annotColorEdit) {
 				fillCol := s.Hex(swatchHex).Alpha(0.10)
 
 				colVal := color
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(9, 14), s.MinHeight(40)).
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(spacePair), s.Padding(spaceGroup, spaceInset), s.MinHeight(40)).
 					Draw(func(p *ui.Painter, r ui.Rect) {
 						w := r.W * ratio
 						if w <= 0 {
@@ -549,7 +549,7 @@ func (a *App) settingsAnnotColorLibrary(st *annotColorEdit) {
 						desc = trf("其中 %d 条只读", u.Total-u.Writable)
 					}
 					a.settingsRowText(name, desc)
-					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 						ui.Text(trf("%s 条", autobibThousands(u.Total))).
 							Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 						ui.Button(tr("改成…")).
@@ -598,7 +598,7 @@ func (a *App) settingsAnnotRecolorDialogs(st *annotColorEdit) {
 	st.init()
 	marginDialog(st.pickSig, 0.28, func(_, panel ui.Element) {
 		panel.Style(
-			s.Width(320), s.Padding(14), s.Radius(10),
+			s.Width(320), s.Padding(spaceInset), s.Radius(10),
 			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.18)}),
 		)
@@ -606,17 +606,17 @@ func (a *App) settingsAnnotRecolorDialogs(st *annotColorEdit) {
 			list := a.annotColors()
 			from := st.from
 			u := annotColorUsageFor(st.usage, from)
-			ui.Column().Style(s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Gap(spaceGroup)).Children(func() {
 				ui.Text(trf("把「%s」的批注改成", annotColorUsageLabel(list, from))).Style(s.FontSize(13), s.FontWeight(s.Bold))
 				ui.Text(trf("可改 %d 条，只读的 %d 条会跳过。", u.Writable, u.Total-u.Writable)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				ui.Column().Style(s.Gap(1)).Children(func() {
+				ui.Column().Style(s.Gap(0)).Children(func() {
 					for _, col := range list {
 						col := col
 						if col.Value == annotColorNormalized(from) {
 							continue
 						}
 						ui.ButtonBase().Style(
-							s.Padding(4, 6), s.Radius(6),
+							s.Padding(spaceTight, spaceGroup), s.Radius(6),
 							hoverFade(s.Background(s.Palette.SurfaceHover)),
 						).Label(tr("改成 ") + annotColorShown(col.Name)).OnClick(func() {
 							st.to = col.Value

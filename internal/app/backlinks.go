@@ -59,12 +59,12 @@ func (a *App) backlinksSection(t *ui.Theme) {
 						title = tr("笔记")
 					}
 					ui.ButtonBase().
-						Style(s.Padding(4, 6), s.Radius(5), s.Gap(7), s.Align(s.Start), hoverFade(s.Background(s.Palette.SurfaceHover))).
+						Style(s.Padding(spaceTight, spaceGroup), s.Radius(5), s.Gap(spaceGroup), s.Align(s.Start), hoverFade(s.Background(s.Palette.SurfaceHover))).
 						Label(title).
 						OnClick(func() { a.openBacklink(r.ID) }).
 						Children(func() {
-							ui.Icon(icons.Get("link")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Margin(1, 0, 0, 0))
-							ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+							ui.Icon(icons.Get("link")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Margin(0, 0, 0, 0))
+							ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(0)).Children(func() {
 								ui.Text(title).Style(s.FontSize(12.5), s.SingleLine(true))
 								if r.ParentTitle != "" {
 									ui.Text("来自 "+r.ParentTitle).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
