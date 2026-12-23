@@ -717,6 +717,43 @@ func TestWebDAVSyncPasswordNeverLeaksIntoLogsOrErrors(t *testing.T) {
 	}
 }
 
+func TestWebDAVLoadStateStripsEmbeddedURLCredentials(t *testing.T) {
+	secret := "nutstore" + "-pass-" + "9911!"
+	const user = "alice@example.com"
+
+	dav := newTestMockDAVServer(t, user, secret)
+	urlWithCreds := strings.Replace(dav.rootURL(), "http://", "http://"+user+":"+secret+"@", 1)
+
+	a := newWebDAVSyncTestApp(t, dav)
+	_ = a.st.SetPref(prefWebDAVURL, urlWithCreds)
+	_ = a.st.SetPref(prefWebDAVUsername, "")
+	_ = a.st.SetPref(prefWebDAVPassword, "")
+	a.webdavLoadState()
+
+	if a.webdavSync.urlInput != dav.rootURL() {
+		t.Fatalf("urlInput = %q, want %q", a.webdavSync.urlInput, dav.rootURL())
+	}
+	if a.webdavSync.userInput != user || a.webdavSync.passInput != secret {
+		t.Fatalf("extracted creds = (%q, %q), want (%q, %q)", a.webdavSync.userInput, a.webdavSync.passInput, user, secret)
+	}
+	if got := a.st.Pref(prefWebDAVURL, ""); got != urlWithCreds {
+		t.Fatalf("load must not mutate stored prefWebDAVURL: got %q, want %q", got, urlWithCreds)
+	}
+
+	b := newWebDAVSyncTestApp(t, dav)
+	_ = b.st.SetPref(prefWebDAVURL, urlWithCreds)
+	_ = b.st.SetPref(prefWebDAVUsername, "explicit-user")
+	_ = b.st.SetPref(prefWebDAVPassword, "explicit-pass")
+	b.webdavLoadState()
+
+	if b.webdavSync.urlInput != dav.rootURL() {
+		t.Fatalf("urlInput with explicit creds = %q, want %q", b.webdavSync.urlInput, dav.rootURL())
+	}
+	if b.webdavSync.userInput != "explicit-user" || b.webdavSync.passInput != "explicit-pass" {
+		t.Fatalf("explicit creds overwritten: (%q, %q)", b.webdavSync.userInput, b.webdavSync.passInput)
+	}
+}
+
 func TestWebDAVSyncSchedulerLifecycle(t *testing.T) {
 	user := "dav-user"
 	pass := "dav-" + "app-" + "02"
