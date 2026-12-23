@@ -24,18 +24,57 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Redline & TDD guardrails
-        run: go test -count=1 .
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
 
-      - name: Go vet (exclude third_party)
-        run: go list ./... | grep -v third_party | xargs go vet
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gomod }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Extension build, no-eval gate & tests
-        working-directory: extension
-        run: npm test
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-cache-paths.outputs.gobuild }}
+          key: gocache-${{ runner.os }}-${{ runner.arch }}-prgate-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ runner.arch }}-prgate-${{ hashFiles('go.sum') }}-
+            gocache-${{ runner.os }}-${{ runner.arch }}-prgate-
+            gocache-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run Redline, Go vet & Extension tests in parallel
+        run: |
+          set -euo pipefail
+          LOG_DIR="$(mktemp -d)"
+          go test -count=1 . >"$LOG_DIR/redline.log" 2>&1 &
+          P1=$!
+          bash -c 'go list ./... | grep -v third_party | xargs go vet' >"$LOG_DIR/vet.log" 2>&1 &
+          P2=$!
+          (cd extension && npm test) >"$LOG_DIR/ext.log" 2>&1 &
+          P3=$!
+
+          FAIL=0
+          for item in "$P1:redline" "$P2:vet" "$P3:ext"; do
+            pid="${item%%:*}"
+            name="${item#*:}"
+            if ! wait "$pid"; then
+              echo "::error::PR gate failed: $name"
+              cat "$LOG_DIR/${name}.log"
+              FAIL=1
+            else
+              echo "PASS: $name"
+            fi
+          done
+          exit "$FAIL"

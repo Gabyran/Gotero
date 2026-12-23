@@ -39,7 +39,11 @@ fi
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gotero-fast-test.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-APP_BIN="$TMP_DIR/app.test"
+APP_EXT=""
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW*|MSYS*|CYGWIN*) APP_EXT=".exe" ;;
+esac
+APP_BIN="$TMP_DIR/app.test${APP_EXT}"
 go test -c -o "$APP_BIN" ./internal/app
 
 ALL_APP_TESTS=()
