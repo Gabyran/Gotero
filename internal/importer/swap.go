@@ -59,6 +59,10 @@ var (
 	}
 )
 
+func RenameWithRetry(oldPath, newPath string) error {
+	return renameWithRetry(oldPath, newPath)
+}
+
 func renameWithRetry(oldPath, newPath string) error {
 	err := swapRename(oldPath, newPath)
 	for _, d := range swapRetryDelays {

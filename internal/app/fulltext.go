@@ -9,12 +9,45 @@ import (
 	"gotero/internal/store"
 )
 
+type itemLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
 type fulltextState struct {
 	mu      sync.Mutex
 	src     importer.FileTextSource
 	queue   []int64
 	queued  map[int64]bool
 	running bool
+	locks   map[int64]*itemLock
+}
+
+func (a *App) lockFullTextItem(id int64) func() {
+	if id == 0 {
+		return func() {}
+	}
+	a.ft.mu.Lock()
+	if a.ft.locks == nil {
+		a.ft.locks = map[int64]*itemLock{}
+	}
+	l := a.ft.locks[id]
+	if l == nil {
+		l = &itemLock{}
+		a.ft.locks[id] = l
+	}
+	l.refs++
+	a.ft.mu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		a.ft.mu.Lock()
+		l.refs--
+		if l.refs == 0 {
+			delete(a.ft.locks, id)
+		}
+		a.ft.mu.Unlock()
+	}
 }
 
 func (a *App) fulltextSource() importer.FileTextSource {
@@ -77,7 +110,9 @@ func (a *App) drainFullTextQueue() {
 		item := a.ft.queue[0]
 		a.ft.queue = a.ft.queue[1:]
 		a.ft.mu.Unlock()
+		unlock := a.lockFullTextItem(item)
 		_ = importer.ExtractAttachment(context.Background(), a.st, item, src)
+		unlock()
 		a.ft.mu.Lock()
 		delete(a.ft.queued, item)
 		a.ft.mu.Unlock()

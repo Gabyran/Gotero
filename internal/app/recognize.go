@@ -11,6 +11,7 @@ import (
 
 	"gotero/internal/attachname"
 	"gotero/internal/connector"
+	"gotero/internal/importer"
 	"gotero/internal/recognize"
 )
 
@@ -146,6 +147,9 @@ func (a *App) renameID(id int64) {
 }
 
 func (a *App) renameItem(ctx context.Context, lib int, key string) (string, error) {
+	id, _ := a.st.ItemIDByKey(lib, key)
+	unlock := a.lockFullTextItem(id)
+	defer unlock()
 	att, err := a.st.Item(ctx, lib, key)
 	if err != nil {
 		return "", err
@@ -179,7 +183,7 @@ func (a *App) renameItem(ctx context.Context, lib int, key string) (string, erro
 	if _, err := os.Stat(next); err == nil && !strings.EqualFold(next, old) {
 		return "", fmt.Errorf("文件已存在：%s", name)
 	}
-	if err := os.Rename(old, next); err != nil {
+	if err := importer.RenameWithRetry(old, next); err != nil {
 		return "", err
 	}
 	if data.LinkMode == "linked_file" {
@@ -189,7 +193,7 @@ func (a *App) renameItem(ctx context.Context, lib int, key string) (string, erro
 		delete(data.Extra, "path")
 	}
 	if _, err := a.st.UpdateItem(ctx, lib, data); err != nil {
-		os.Rename(next, old)
+		_ = importer.RenameWithRetry(next, old)
 		return "", err
 	}
 	return name, nil
