@@ -744,17 +744,45 @@ func (a *App) isRegular(id int64) bool {
 }
 
 func (a *App) collMenu(m *ui.Menu, parent int64, disabled func(int64) bool, pick func(int64)) {
+	a.collMenuChecked(m, parent, nil, disabled, pick)
+}
+
+func (a *App) collSubtreeMatches(id int64, match func(int64) bool) bool {
+	if match == nil {
+		return false
+	}
+	if match(id) {
+		return true
+	}
+	for _, c := range a.childColls(id) {
+		if a.collSubtreeMatches(c.ID, match) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) collMenuChecked(m *ui.Menu, parent int64, checked, disabled func(int64) bool, pick func(int64)) {
 	for _, c := range a.childColls(parent) {
 		id := c.ID
 		if len(a.childColls(id)) == 0 {
-			m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+			it := m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+			if checked != nil {
+				it.Checked(checked(id))
+			}
 			continue
 		}
-		m.Submenu(c.Name, func(m *ui.Menu) {
-			m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+		sub := m.Submenu(c.Name, func(m *ui.Menu) {
+			it := m.Item(c.Name).Disabled(disabled(id)).OnClick(func() { pick(id) })
+			if checked != nil {
+				it.Checked(checked(id))
+			}
 			m.Separator()
-			a.collMenu(m, id, disabled, pick)
+			a.collMenuChecked(m, id, checked, disabled, pick)
 		})
+		if checked != nil && a.collSubtreeMatches(id, checked) {
+			sub.Trailing("✓")
+		}
 	}
 }
 

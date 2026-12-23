@@ -839,6 +839,8 @@ func (a *App) cell(t *ui.Theme, id int64, col int) {
 		plain(displayDate(it.Added), muted)
 	case "modified":
 		plain(displayDate(it.Modified), muted)
+	case "collections":
+		plain(strings.Join(a.columnExtra(it.ID).Collections, ", "), muted)
 	case "tags":
 		a.tagsCell(t, it.ID, muted, false)
 	case essTagTextKind:
