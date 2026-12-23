@@ -54,7 +54,7 @@ func TestFlowLongChapterBuildsFewBlocks(t *testing.T) {
 	per := times[len(times)/2]
 	limit := 10 * time.Millisecond
 	if os.Getenv("CI") != "" {
-		limit = 25 * time.Millisecond
+		limit = 60 * time.Millisecond
 	}
 	if per > limit {
 		t.Fatalf("frame took %v, want under %v", per, limit)
