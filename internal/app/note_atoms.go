@@ -198,6 +198,20 @@ func (e *noteEditor) dressNoteAtoms(st *store.Store) {
 					}
 				}
 				if at.Width <= 0 || at.Height <= 0 {
+					if bmp, ok := at.Image.(*ui.Bitmap); ok && bmp != nil {
+						if bw, bh := bmp.Size(); bw > 0 && bh > 0 {
+							maxW := e.cardCitationWidth()
+							w := float32(bw)
+							h := float32(bh)
+							if w > maxW {
+								h = h * (maxW / w)
+								w = maxW
+							}
+							at.Width, at.Height = w, h
+						}
+					}
+				}
+				if at.Width <= 0 || at.Height <= 0 {
 					at.Width, at.Height = noteImageWidth, noteImageHeight
 				}
 				if at.Name == "" {

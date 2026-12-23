@@ -66,20 +66,26 @@ func paintMathBox(p *ui.Painter, mb preparedMathBox, r ui.Rect, padX float32, fg
 	}
 	draw := func(ox, oy float32) {
 		for i, op := range mb.box.Ops {
+			col := fg
+			if op.Style.Color != "" {
+				if parsed, ok := note.ParseCSSColor(op.Style.Color); ok {
+					col = parsed
+				}
+			}
 			switch op.Kind {
 			case note.MathOpText:
 				if l := mb.layouts[i]; l != nil {
-					p.Text(l, ox+op.X, oy+op.Y, fg)
+					p.Text(l, ox+op.X, oy+op.Y, col)
 				}
 			case note.MathOpRule:
-				p.Line(ox+op.X, oy+op.Y, ox+op.X2, oy+op.Y2, op.Stroke, fg)
+				p.Line(ox+op.X, oy+op.Y, ox+op.X2, oy+op.Y2, op.Stroke, col)
 			case note.MathOpPolyline:
 				if len(op.Points) >= 2 {
 					pts := make([][2]float32, len(op.Points))
 					for k, pt := range op.Points {
 						pts[k] = [2]float32{ox + pt[0], oy + pt[1]}
 					}
-					p.StrokePolyline(pts, op.Stroke, fg)
+					p.StrokePolyline(pts, op.Stroke, col)
 				}
 			}
 		}

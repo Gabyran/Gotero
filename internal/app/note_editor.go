@@ -81,6 +81,7 @@ type noteEditor struct {
 
 	el       ui.Element
 	saveFn   func()
+	onLink   func(url string)
 	cancelAt func()
 	sigs     *noteEditorSignals
 }
@@ -179,12 +180,37 @@ func (a *App) showNote() bool {
 	return true
 }
 
+func (a *App) openNoteLink(raw string) {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return
+	}
+	lower := strings.ToLower(u)
+	if strings.HasPrefix(lower, "gotero://item/") {
+		key := strings.Trim(u[len("gotero://item/"):], "/")
+		if key != "" && a.st != nil {
+			if id, err := a.resolveURIItemID("", key); err == nil && id != 0 {
+				a.showItemInLibrary(id)
+				return
+			}
+		}
+	}
+	if strings.HasPrefix(lower, "gotero://") || strings.HasPrefix(lower, "zotero://") {
+		if err := a.HandleURI(u); err != nil {
+			a.setStatus(err.Error())
+		}
+		return
+	}
+	a.openExternalURL(u)
+}
+
 func (a *App) openNote(id int64) {
 	a.flushNote()
 	e := loadNoteEditor(a.st, a.noteHub(), id)
 	e.cites = a.noteCitationActions(e.lib)
 	e.viewOnly = !a.canEdit()
 	e.saveFn = a.saveNote
+	e.onLink = a.openNoteLink
 	a.ned = e
 }
 
@@ -194,6 +220,7 @@ func (a *App) openNotePost(id int64, c *ui.Context) {
 	e.cites = a.noteCitationActions(e.lib)
 	e.viewOnly = !a.canEdit()
 	e.saveFn = a.saveNote
+	e.onLink = a.openNoteLink
 	a.ned = e
 }
 
@@ -389,6 +416,7 @@ func (e *noteEditor) onEditorChange(c *ui.Context) {
 		e.skipAutoMath = false
 	} else {
 		e.convertTypedMath()
+		e.convertTypedBlocks()
 	}
 	e.seen = e.doc.Version()
 	if !e.note.ReadOnly && !e.viewOnly {
@@ -502,6 +530,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						}
 					}
 					annotCards := noteAnnotCardParagraphs(e)
+					callouts := noteCalloutParagraphs(e)
 					th := c.Theme()
 					fillCol := margin(th).Fill
 					for _, bx := range boxes {
@@ -516,6 +545,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						}
 						p.Fill(card, fillCol, 8)
 					}
+					paintNoteCalloutCards(p, r, boxes, callouts, th.Dark)
 				})
 				ui.Effect(func() {
 					scroll.Y()
@@ -552,6 +582,7 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						FontSize:      size,
 						ReadOnly:      ro,
 						OnChange:      func() { e.onEditorChange(c) },
+						OnLink:        e.onLink,
 						OnCommand: func(name string) bool {
 							if name == "undo" || name == "redo" {
 								e.skipAutoMath = true
@@ -570,12 +601,12 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						OnLinkCommand: e.openLink,
 						TagStyle:      func(tag string) s.Attr { return noteTagStyle(tag, size, dark) },
 						Spans: func(p int, pstyle richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
-							return noteEditorSpans(e, size, p, pstyle, spans)
+							return noteEditorSpans(e, size, p, pstyle, spans, dark)
 						},
 						SpansVersion: es.spansVer.Get,
 						Space: func(p int) float32 {
 							meta := noteMetaString(e) != ""
-							return noteEditorSpace(meta, noteAnnotCardParagraphs(e), p)
+							return noteEditorSpace(meta, noteAnnotCardParagraphs(e), noteCalloutParagraphs(e), p)
 						},
 						Theme: noteRichTextTheme(),
 					}).TrackScroll(scroll).Ref(&e.el).Style(s.Grow(1))
@@ -636,7 +667,7 @@ func noteAnnotCardParagraphs(e *noteEditor) []bool {
 	return out
 }
 
-func noteEditorSpace(hasMeta bool, annotCards []bool, p int) float32 {
+func noteEditorSpace(hasMeta bool, annotCards []bool, callouts []string, p int) float32 {
 	var extra float32
 	if p == 1 && hasMeta {
 		extra += 24
@@ -646,6 +677,14 @@ func noteEditorSpace(hasMeta bool, annotCards []bool, p int) float32 {
 	}
 	if p > 0 && p-1 < len(annotCards) && annotCards[p-1] {
 		extra += 14
+	}
+	if p >= 0 && p < len(callouts) && callouts[p] != "" {
+		if p == 0 || callouts[p-1] != callouts[p] {
+			extra += 24
+		}
+	}
+	if p > 0 && p-1 < len(callouts) && callouts[p-1] != "" && (p >= len(callouts) || callouts[p] != callouts[p-1]) {
+		extra += 10
 	}
 	return extra
 }
@@ -702,7 +741,10 @@ func noteEditorCounts(e *noteEditor) (annots, atts, words int) {
 	return annots, atts, words
 }
 
-func noteEditorSpans(e *noteEditor, base float32, p int, pstyle richtext.ParagraphStyle, spans []ui.Span) []ui.Span {
+func noteEditorSpans(e *noteEditor, base float32, p int, pstyle richtext.ParagraphStyle, spans []ui.Span, dark bool) []ui.Span {
+	if pstyle.CodeBlock {
+		return applyCodeSpans(spans, pstyle.CodeInfo, dark)
+	}
 	isTitle := (p == 0 && pstyle.Row == richtext.NoRow && !pstyle.CodeBlock && !pstyle.Quote && pstyle.List == richtext.NoList) || pstyle.Heading > 0
 	annotCommentAt := noteAnnotCommentRuneOffset(e, p)
 	runeOff := 0
