@@ -977,7 +977,7 @@ func noteToolbar(_ *ui.Theme, e *noteEditor) {
 	}
 	ui.Toolbar(func() {
 		marginToolbarSelect(styleLabel, styles).Key("note-style").KeepFocus().
-			Style(s.MinWidth(66), s.Width(66), s.Padding(4, 8)).Label(tr("格式化文本")).
+			Style(s.MinWidth(76), s.Width(76), s.Padding(4, 8)).Label(tr("格式化文本")).
 			OnChange(func() {
 				chosen := styleLabel.Peek()
 				for i, lbl := range styles {

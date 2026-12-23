@@ -142,13 +142,17 @@ func dressMathAttachment(e *noteEditor, at *richtext.Attachment, a *note.Atom) {
 		if !fg.IsSet() {
 			fg = s.Hex("#1f2328")
 		}
-		if block {
-			p.Fill(r, mt.Fill.Alpha(0.75), radius)
-			p.Border(r, mt.Separator, 1, radius)
-		} else {
-			p.Fill(r, mt.Fill.Alpha(0.60), radius)
+		drawRect := r
+		if !block {
+			drawRect.Y += 2
 		}
-		paintMathBox(p, mb, r, padX, fg)
+		if block {
+			p.Fill(drawRect, mt.Fill.Alpha(0.75), radius)
+			p.Border(drawRect, mt.Separator, 1, radius)
+		} else {
+			p.Fill(drawRect, mt.Fill.Alpha(0.60), radius)
+		}
+		paintMathBox(p, mb, drawRect, padX, fg)
 	}
 }
 

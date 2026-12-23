@@ -272,6 +272,38 @@ func (l *mathLayouter) layout(n *mathNode, env layoutEnv) layoutBox {
 	return layoutBox{}
 }
 
+func isBigOpNode(n *mathNode) bool {
+	if n == nil {
+		return false
+	}
+	if n.kind == mnBigOp {
+		return true
+	}
+	return n.kind == mnScript && n.base != nil && n.base.kind == mnBigOp
+}
+
+func isRelationOp(sym string) bool {
+	switch sym {
+	case "=", "<", ">", "≤", "≥", "≠", "≈", "≡", "∼", "≃", "≅", "∝", "≪", "≫",
+		"→", "←", "↔", "⇒", "⇐", "⇔", "↦", "⟶", "⟵", "⟷", "⟹", "⟸", "⟺",
+		"∈", "∉", "∋", "⊂", "⊃", "⊆", "⊇", "⊢", "⊨", "≲", "≳", "≜", "≐",
+		"≺", "≻", "≼", "≽", "∣", "∥", "⊥":
+		return true
+	}
+	return false
+}
+
+func isShortLowerIdent(n *mathNode) bool {
+	if n == nil || n.kind != mnIdent || len(n.text) != 1 {
+		return false
+	}
+	switch n.text[0] {
+	case 'a', 'c', 'e', 'g', 'm', 'n', 'o', 'p', 'q', 'r', 's', 'u', 'v', 'w', 'x', 'y', 'z':
+		return true
+	}
+	return false
+}
+
 func (l *mathLayouter) layoutSeq(items []*mathNode, env layoutEnv) layoutBox {
 	var out layoutBox
 	var x float32
@@ -283,17 +315,24 @@ func (l *mathLayouter) layoutSeq(items []*mathNode, env layoutEnv) layoutBox {
 				isUnary = true
 			} else {
 				prev := items[idx-1]
-				if prev.kind == mnOp || prev.kind == mnBigOp || (prev.kind == mnText && (prev.text == "(" || prev.text == "[" || prev.text == "{" || prev.text == "," || prev.text == ";" || prev.text == ":")) {
+				if prev.kind == mnOp || isBigOpNode(prev) || (prev.kind == mnText && (prev.text == "(" || prev.text == "[" || prev.text == "{" || prev.text == "," || prev.text == ";" || prev.text == ":")) {
 					isUnary = true
 				}
 			}
 		}
-		if isBinOp && !isUnary && x > 0 {
-			x += env.size * 0.18
+		opGap := env.size * 0.18
+		if isBinOp && isRelationOp(it.text) {
+			opGap = env.size * 0.25
 		}
-		if it.kind == mnText && idx > 0 && (it.text == "," || it.text == ";") {
-		} else if idx > 0 && items[idx-1].kind == mnBigOp {
-			x += env.size * 0.14
+		if isBinOp && !isUnary && x > 0 {
+			x += opGap
+		} else if idx > 0 {
+			prev := items[idx-1]
+			if isBigOpNode(prev) {
+				x += env.size * 0.18
+			} else if (prev.kind == mnMatrix || prev.kind == mnDelim) && (it.kind == mnMatrix || it.kind == mnDelim) {
+				x += env.size * 0.14
+			}
 		}
 		child := l.layout(it, env)
 		out.addBox(child, x, 0)
@@ -308,10 +347,10 @@ func (l *mathLayouter) layoutSeq(items []*mathNode, env layoutEnv) layoutBox {
 			out.desc = child.desc
 		}
 		if isBinOp && !isUnary && idx < len(items)-1 {
-			x += env.size * 0.18
+			x += opGap
 		}
 		if it.kind == mnText && (it.text == "," || it.text == ";") && idx < len(items)-1 {
-			x += env.size * 0.14
+			x += env.size * 0.16
 		}
 	}
 	out.w = x
@@ -537,7 +576,11 @@ func (l *mathLayouter) layoutSqrt(n *mathNode, env layoutEnv) layoutBox {
 func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 	body := l.layout(n.base, env)
 	stroke := max(env.size*0.06, 0.9)
-	gap := max(env.size*0.12, 1.5)
+	gap := max(env.size*0.08, 1.1)
+	topAsc := body.asc
+	if isShortLowerIdent(n.base) && n.accent != "overline" {
+		topAsc = body.asc * 0.74
+	}
 	var out layoutBox
 	out.w = body.w
 	out.addBox(body, 0, 0)
@@ -546,7 +589,7 @@ func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 
 	switch n.accent {
 	case "overline", "bar":
-		y := -body.asc - gap - stroke/2
+		y := -topAsc - gap - stroke/2
 		out.ops = append(out.ops, MathDrawOp{
 			Kind:   MathOpRule,
 			X:      0,
@@ -555,7 +598,7 @@ func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 			Y2:     y,
 			Stroke: stroke,
 		})
-		out.asc = body.asc + gap + stroke + 0.8
+		out.asc = max(body.asc, topAsc+gap+stroke+0.8)
 	case "underline":
 		y := body.desc + gap + stroke/2
 		out.ops = append(out.ops, MathDrawOp{
@@ -574,7 +617,7 @@ func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 		}
 		x0 := (body.w - accW) / 2
 		h := max(env.size*0.16, 2.0)
-		baseY := -body.asc - gap
+		baseY := -topAsc - gap
 		out.ops = append(out.ops, MathDrawOp{
 			Kind:   MathOpPolyline,
 			Stroke: stroke,
@@ -584,12 +627,12 @@ func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 				{x0 + accW, baseY},
 			},
 		})
-		out.asc = body.asc + gap + h + stroke
+		out.asc = max(body.asc, topAsc+gap+h+stroke)
 	case "vec":
 		accW := max(body.w*0.85, env.size*0.42)
 		x0 := (body.w - accW) / 2
-		y := -body.asc - gap - env.size*0.10
 		head := max(env.size*0.14, 1.8)
+		y := -topAsc - gap - head*0.65
 		out.ops = append(out.ops, MathDrawOp{
 			Kind:   MathOpPolyline,
 			Stroke: stroke,
@@ -601,14 +644,14 @@ func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 				{x0 + accW - head, y + head*0.65},
 			},
 		})
-		out.asc = body.asc + gap + env.size*0.10 + head*0.7 + stroke
+		out.asc = max(body.asc, topAsc+gap+head*1.3+stroke)
 	case "tilde", "widetilde":
 		accW := min(max(body.w*0.76, env.size*0.40), body.w)
 		if n.accent == "widetilde" {
 			accW = body.w
 		}
 		x0 := (body.w - accW) / 2
-		midY := -body.asc - gap - env.size*0.08
+		midY := -topAsc - gap - env.size*0.08
 		amp := max(env.size*0.08, 1.0)
 		out.ops = append(out.ops, MathDrawOp{
 			Kind:   MathOpPolyline,
@@ -620,10 +663,10 @@ func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 				{x0 + accW, midY - amp*0.4},
 			},
 		})
-		out.asc = body.asc + gap + env.size*0.08 + amp + stroke
+		out.asc = max(body.asc, topAsc+gap+env.size*0.08+amp+stroke)
 	case "dot", "ddot":
 		r := max(env.size*0.055, 0.8)
-		y := -body.asc - gap - r
+		y := -topAsc - gap - r
 		cx := body.w / 2
 		if n.accent == "dot" {
 			out.ops = append(out.ops, MathDrawOp{Kind: MathOpRule, X: cx - r, Y: y, X2: cx + r, Y2: y, Stroke: r * 2})
@@ -634,7 +677,7 @@ func (l *mathLayouter) layoutAccent(n *mathNode, env layoutEnv) layoutBox {
 				MathDrawOp{Kind: MathOpRule, X: cx + sep - r, Y: y, X2: cx + sep + r, Y2: y, Stroke: r * 2},
 			)
 		}
-		out.asc = body.asc + gap + r*2 + 0.8
+		out.asc = max(body.asc, topAsc+gap+r*2+0.8)
 	}
 	return out
 }
