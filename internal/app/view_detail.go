@@ -325,10 +325,23 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 					return len(d.Attachments)
 				}
 				if editable {
-					a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
-						a.attachmentSectionPreview(t)
-						a.attachmentRows(t)
-					}, a.attachmentSectionAdd)
+					attDrop := ui.Column().Style(s.MinWidth(0))
+					a.detailAttachmentDrop(attDrop)
+					attDrop.Children(func() {
+						a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
+							a.attachmentSectionPreview(t)
+							a.attachmentRows(t)
+							ui.Show(func() bool { return attCountFn() == 0 }, func() {
+								ui.Row().Style(
+									s.Padding(10, 8), s.Radius(6), s.Gap(6), s.Align(s.Center), s.Justify(s.Center),
+									s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
+								).Children(func() {
+									ui.Icon(icons.Get("paperclip")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+									ui.Text(tr("拖放文件到此处添加附件")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+								})
+							})
+						}, a.attachmentSectionAdd)
+					})
 				} else {
 					ui.Show(func() bool { return attCountFn() > 0 }, func() {
 						a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {

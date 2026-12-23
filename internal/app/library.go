@@ -275,12 +275,25 @@ func (a *App) hasColl(id int64) bool {
 }
 
 func (a *App) libCell(id int64, col int, fill func()) {
-	box := ui.Row().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Align(style.Center)).Children(fill)
+	is := a.imp.sig(a)
+	forceKey := a.dragKey("row", id)
+	box := ui.Row().Style(
+		style.Grow(1), style.Shrink(1), style.MinWidth(0),
+		style.Height(style.Fill), style.Margin(0, -10), style.Padding(0, 10),
+		style.Align(style.Center),
+		style.Background(func() style.Color {
+			if is.rowOver.Get() == id || is.force.Get() == forceKey {
+				return style.Palette.Accent.Alpha(0.18)
+			}
+			return style.Transparent
+		}),
+	).Children(fill)
 	if col >= 0 && col < len(a.tblCols) {
 		if a.tblCols[col].Kind == "att" {
 			box.Style(style.Justify(style.Center))
 		}
 	}
+	a.cellDrop(box, id)
 	box.PopoverMenu(func(m *ui.Menu) {
 		a.itemMenu(m, id)
 		a.pluginItemMenu(m, id)
