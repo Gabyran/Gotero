@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -624,5 +625,134 @@ func TestDropOnStatusAndRatingCellsAddsChild(t *testing.T) {
 		if err != nil || len(kids) != 1 {
 			t.Fatalf("drop on %s cell: children %v %v", col.head, kids, err)
 		}
+	}
+}
+
+func TestRenameItemWaitsForInFlightFullTextExtraction(t *testing.T) {
+	a, _ := freshApp(t)
+	a.st.SetPref("autoRenameFiles", "false")
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var startOnce sync.Once
+	a.ft.src = func(ctx context.Context, req importer.TextRequest) (string, int, error) {
+		startOnce.Do(func() { close(started) })
+		<-release
+		return "indexed body text", 1, nil
+	}
+	book := addBook(t, a, "Geografía de la niebla", "Elguera", "1992")
+	ctx := context.Background()
+	att, err := a.attachFile(ctx, dropTarget{lib: 1, parent: book.Key}, copyFixture(t, "plain.pdf", "frio.pdf"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("fulltext extraction did not start")
+	}
+
+	type renameRes struct {
+		name string
+		err  error
+	}
+	renameDone := make(chan renameRes, 1)
+	go func() {
+		name, err := a.renameItem(ctx, 1, att.Key)
+		renameDone <- renameRes{name: name, err: err}
+	}()
+
+	select {
+	case res := <-renameDone:
+		close(release)
+		a.settle()
+		t.Fatalf("renameItem completed while fulltext extraction was still in flight: name=%q err=%v", res.name, res.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	oldPath := filepath.Join(a.dir, "storage", att.Key, "frio.pdf")
+	if _, err := os.Stat(oldPath); err != nil {
+		close(release)
+		a.settle()
+		t.Fatalf("source file moved during in-flight fulltext extraction: %v", err)
+	}
+
+	close(release)
+	var res renameRes
+	select {
+	case res = <-renameDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("renameItem did not finish after fulltext extraction released")
+	}
+	a.settle()
+
+	want := "Elguera - 1992 - Geografía de la niebla.pdf"
+	if res.err != nil {
+		t.Fatalf("renameItem error: %v", res.err)
+	}
+	if res.name != want {
+		t.Fatalf("renameItem name = %q, want %q", res.name, want)
+	}
+	if _, err := os.Stat(filepath.Join(a.dir, "storage", att.Key, want)); err != nil {
+		t.Fatalf("renamed file missing: %v", err)
+	}
+	aid, _ := a.st.ItemIDByKey(1, att.Key)
+	if ok, err := a.st.HasFullText(aid); err != nil || !ok {
+		t.Fatalf("expected fulltext indexed after serialized rename: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestRenameItemRetriesTransientOSLock(t *testing.T) {
+	a, _ := freshApp(t)
+	a.st.SetPref("autoRenameFiles", "false")
+	book := addBook(t, a, "Geografía de la niebla", "Elguera", "1992")
+	ctx := context.Background()
+	att, err := a.attachFile(ctx, dropTarget{lib: 1, parent: book.Key}, copyFixture(t, "plain.pdf", "frio.pdf"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.settle()
+
+	oldPath := filepath.Join(a.dir, "storage", att.Key, "frio.pdf")
+	dir := filepath.Dir(oldPath)
+	unlocked := make(chan struct{})
+	if runtime.GOOS == "windows" {
+		f, err := os.Open(oldPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var closeOnce sync.Once
+		release := func() { closeOnce.Do(func() { _ = f.Close() }) }
+		t.Cleanup(release)
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			release()
+			close(unlocked)
+		}()
+	} else {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permission lock")
+		}
+		if err := os.Chmod(dir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			_ = os.Chmod(dir, 0o755)
+			close(unlocked)
+		}()
+	}
+	defer func() { <-unlocked }()
+
+	want := "Elguera - 1992 - Geografía de la niebla.pdf"
+	name, err := a.renameItem(ctx, 1, att.Key)
+	if err != nil {
+		t.Fatalf("renameItem failed under transient OS lock: %v", err)
+	}
+	if name != want {
+		t.Fatalf("renameItem name = %q, want %q", name, want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, want)); err != nil {
+		t.Fatalf("renamed file missing: %v", err)
 	}
 }
