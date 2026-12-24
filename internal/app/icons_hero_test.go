@@ -3,6 +3,7 @@ package app
 import (
 	"image"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -27,6 +28,14 @@ func TestEmptyBadgeUsesLayeredSoftHero(t *testing.T) {
 	defer tt.Close()
 
 	tt.Frame()
+	for i := 0; i < 8; i++ {
+		d, ok := tt.NextTimer()
+		if !ok || d > 5*time.Millisecond {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+		tt.Advance(d)
+	}
 	if got := distinctOpaqueColors(tt.Image()); got <= 10 {
 		t.Fatalf("emptyBadge distinct opaque colors = %d, want > 10 for Layered Soft", got)
 	}
