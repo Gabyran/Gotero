@@ -113,8 +113,7 @@ func runCiteKey(e *env, c *command, args []string) int {
 
 func bibcliCiteKey(e *env, key string) (string, error) {
 	raw, _, err := execAction(e, "citekey.get", map[string]any{
-		"key":             key,
-		"assignIfMissing": false,
+		"key": key,
 	})
 	if err != nil {
 		if errors.Is(err, ops.ErrNotFound) {
@@ -134,8 +133,7 @@ func bibcliCiteKey(e *env, key string) (string, error) {
 		return "", err
 	}
 	raw, _, err = execAction(e, "citekey.get", map[string]any{
-		"key":             key,
-		"assignIfMissing": false,
+		"key": key,
 	})
 	if err != nil {
 		if errors.Is(err, ops.ErrNotFound) {
