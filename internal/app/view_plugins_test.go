@@ -6,7 +6,20 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
+
+func pluginsClick(tt *ui.Tester, label string, w, h float32) error {
+	if err := tt.Click(label); err == nil {
+		return nil
+	}
+	if r, ok := tt.Find(label); ok {
+		mid := ui.Point{X: w / 2, Y: h / 2}
+		tt.Scroll(mid, 0, r.Y+r.H/2-mid.Y)
+		tt.Frame()
+	}
+	return tt.Click(label)
+}
 
 func TestPluginsPageNilManager(t *testing.T) {
 	a := st2cApp(t)
@@ -28,9 +41,9 @@ func TestPluginsPageNotZoteroFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return []string{bad}, nil }
-	tt := newV1Tester(t, a.pluginsView, 760, 1100)
+	tt := newV1Tester(t, a.pluginsView, 760, 560)
 	tt.Frame()
-	if err := tt.Click("从文件安装…"); err != nil {
+	if err := pluginsClick(tt, "从文件安装…", 760, 560); err != nil {
 		t.Fatal(err)
 	}
 	a.imp.wg.Wait()
