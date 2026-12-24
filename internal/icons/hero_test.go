@@ -19,6 +19,17 @@ func distinctOpaqueRGB(img *image.RGBA) int {
 	return len(seen)
 }
 
+func settleHeroBitmap(tt *ui.Tester) {
+	for i := 0; i < 8; i++ {
+		d, ok := tt.NextTimer()
+		if !ok || d > 5*time.Millisecond {
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+		tt.Advance(d)
+	}
+}
+
 func TestHeroResolvesAllEmptyAndAttachmentIcons(t *testing.T) {
 	keys := []string{
 		"library-big", "folder", "trash-2", "search", "inbox", "check",
@@ -29,11 +40,13 @@ func TestHeroResolvesAllEmptyAndAttachmentIcons(t *testing.T) {
 			Hero(key, HeroOptions{Size: 32, Color: s.Hex("#1d3557")})
 		}, 64, 64)
 		tt.Frame()
+		settleHeroBitmap(tt)
 		if got := distinctOpaqueRGB(tt.Image()); got <= 10 {
 			t.Errorf("Hero(%q) light distinct opaque colors = %d, want > 10 for Layered Soft", key, got)
 		}
 		tt.SetDark(true)
 		tt.Frame()
+		settleHeroBitmap(tt)
 		if nonEmptyPixels(tt.Image()) == 0 {
 			t.Errorf("Hero(%q) dark rendered zero pixels", key)
 		}
@@ -45,6 +58,7 @@ func TestHeroResolvesAllEmptyAndAttachmentIcons(t *testing.T) {
 			AttachmentHero(ct, HeroOptions{Size: 52})
 		}, 80, 80)
 		tt.Frame()
+		settleHeroBitmap(tt)
 		if got := distinctOpaqueRGB(tt.Image()); got <= 10 {
 			t.Errorf("AttachmentHero(%q) distinct opaque colors = %d, want > 10", ct, got)
 		}
@@ -65,6 +79,7 @@ func TestHeroHoverMotionAndReduceMotion(t *testing.T) {
 	defer tt.Close()
 
 	tt.Frame()
+	settleHeroBitmap(tt)
 	if tt.FrameRequested() {
 		t.Fatalf("expected Hero at rest not to request animation frame")
 	}
@@ -76,6 +91,7 @@ func TestHeroHoverMotionAndReduceMotion(t *testing.T) {
 		t.Fatalf("expected hovering Hero to start Layered motion")
 	}
 	tt.Advance(140 * time.Millisecond)
+	settleHeroBitmap(tt)
 	midImg := cloneRGBA(tt.Image())
 	if !imagesDiffer(restImg, midImg) {
 		t.Fatalf("expected Hero mid-motion frame to differ from rest")
@@ -106,6 +122,7 @@ func TestHeroUnknownFallsBack(t *testing.T) {
 	}, 64, 64)
 	defer tt.Close()
 	tt.Frame()
+	settleHeroBitmap(tt)
 	if nonEmptyPixels(tt.Image()) == 0 {
 		t.Fatalf("expected unknown Hero fallback to render pixels")
 	}
@@ -125,6 +142,7 @@ func TestHeroCheckmarkUpperTipNotTruncated(t *testing.T) {
 	defer tt.Close()
 
 	tt.Frame()
+	settleHeroBitmap(tt)
 	img := tt.Image()
 	valley := pixelLuma(img, 57, 68)
 	upperTip := pixelLuma(img, 68, 56)
