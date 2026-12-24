@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -575,5 +576,105 @@ func TestLocalOpsExecutorErrorPassthroughAndRawMessageEncoding(t *testing.T) {
 	}
 	if tool.Content[0].Text != `{"source":"ipc","count":3}` {
 		t.Fatalf("json.RawMessage payload = %q, want exact JSON object", tool.Content[0].Text)
+	}
+}
+
+func TestOpsHandlerReadOnlyBlocksMarkdownExportAndCitekeyMutation(t *testing.T) {
+	tmpDir := t.TempDir()
+	st, err := store.Open(filepath.Join(tmpDir, "gotero.sqlite"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	reg := ops.NewRegistry()
+	exec := LocalOpsExecutor(reg, func() *ops.Env {
+		return &ops.Env{Store: st, DataDir: tmpDir}
+	})
+	rw := NewOpsHandler(reg, exec, ReadWritePolicy())
+
+	createdTool, rpcRep := callTool(t, rw, "create_item", map[string]any{
+		"itemType": "book",
+		"title":    "Read Only Boundary Test",
+		"creators": []string{"Knuth, Donald"},
+	})
+	if rpcRep.Error != nil || createdTool.IsError {
+		t.Fatalf("create_item failed: rpc=%+v, tool=%+v", rpcRep.Error, createdTool)
+	}
+	var created struct {
+		Key string `json:"key"`
+	}
+	if err := json.Unmarshal([]byte(createdTool.Content[0].Text), &created); err != nil || created.Key == "" {
+		t.Fatalf("decode created item: err=%v, text=%s", err, createdTool.Content[0].Text)
+	}
+
+	srcPDF := filepath.Join(tmpDir, "sample.pdf")
+	if err := os.WriteFile(srcPDF, []byte("%PDF-1.7\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attTool, rpcRep := callTool(t, rw, "add_attachment", map[string]any{
+		"parentKey": created.Key,
+		"path":      srcPDF,
+	})
+	if rpcRep.Error != nil || attTool.IsError {
+		t.Fatalf("add_attachment failed: rpc=%+v, tool=%+v", rpcRep.Error, attTool)
+	}
+	var att struct {
+		Key string `json:"key"`
+	}
+	if err := json.Unmarshal([]byte(attTool.Content[0].Text), &att); err != nil || att.Key == "" {
+		t.Fatalf("decode attachment: err=%v, text=%s", err, attTool.Content[0].Text)
+	}
+
+	annTool, rpcRep := callTool(t, rw, "create_annotation", map[string]any{
+		"attachmentKey": att.Key,
+		"type":          "highlight",
+		"text":          "important quote",
+		"pageLabel":     "1",
+	})
+	if rpcRep.Error != nil || annTool.IsError {
+		t.Fatalf("create_annotation failed: rpc=%+v, tool=%+v", rpcRep.Error, annTool)
+	}
+
+	ro := NewOpsHandler(reg, exec, ReadOnlyPolicy())
+	roTools := listToolNames(t, ro)
+	if _, leaked := roTools["export_markdown"]; leaked {
+		t.Fatal("export_markdown must not be exposed under ReadOnlyPolicy")
+	}
+
+	outDir := filepath.Join(tmpDir, "ro-export")
+	expTool, rpcRep := callTool(t, ro, "export_markdown", map[string]any{
+		"key": created.Key,
+		"dir": outDir,
+	})
+	if rpcRep.Error != nil || !expTool.IsError || !strings.Contains(expTool.Content[0].Text, "write permission is disabled") {
+		t.Fatalf("expected export_markdown rejected in read-only mode, got rpc=%+v, tool=%+v", rpcRep.Error, expTool)
+	}
+	if _, err := os.Stat(outDir); !os.IsNotExist(err) {
+		t.Fatalf("export_markdown created %s in read-only mode (stat err=%v)", outDir, err)
+	}
+
+	ckAssignTool, rpcRep := callTool(t, ro, "get_citation_key", map[string]any{
+		"key":             created.Key,
+		"assignIfMissing": true,
+	})
+	if rpcRep.Error != nil || !ckAssignTool.IsError {
+		t.Fatalf("expected get_citation_key assignIfMissing=true rejected in read-only mode, got rpc=%+v, tool=%+v", rpcRep.Error, ckAssignTool)
+	}
+
+	ckReadTool, rpcRep := callTool(t, ro, "get_citation_key", map[string]any{
+		"key": created.Key,
+	})
+	if rpcRep.Error != nil || ckReadTool.IsError {
+		t.Fatalf("get_citation_key read failed: rpc=%+v, tool=%+v", rpcRep.Error, ckReadTool)
+	}
+	var ck struct {
+		CitationKey string `json:"citationKey"`
+	}
+	if err := json.Unmarshal([]byte(ckReadTool.Content[0].Text), &ck); err != nil {
+		t.Fatalf("decode citationKey: %v", err)
+	}
+	if ck.CitationKey != "" {
+		t.Fatalf("get_citation_key mutated citationKey in read-only mode: %q", ck.CitationKey)
 	}
 }

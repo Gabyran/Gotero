@@ -27,11 +27,10 @@ func registerCitationActions(r *Registry) {
 	r.Register(Action{
 		Name:        "citekey.get",
 		MCPName:     "get_citation_key",
-		Description: "Read the citation key of an item; optionally assign missing keys first.",
+		Description: "Read the citation key of an item.",
 		Access:      AccessRead,
 		InputSchema: ObjectSchema(map[string]any{
-			"key":             StringProp("item key"),
-			"assignIfMissing": BoolProp("assign citation keys when the item has none"),
+			"key": StringProp("item key"),
 		}, "key"),
 		Run: runCitekeyGet,
 	})
@@ -62,7 +61,7 @@ func registerCitationActions(r *Registry) {
 		Name:        "md.export",
 		MCPName:     "export_markdown",
 		Description: "Export an item's PDF annotations as a Markdown file.",
-		Access:      AccessRead,
+		Access:      AccessWrite,
 		InputSchema: ObjectSchema(map[string]any{
 			"key": StringProp("item key"),
 			"dir": StringProp("output directory"),
@@ -109,6 +108,9 @@ func runCitekeyGet(ctx context.Context, env *Env, raw json.RawMessage) (Result, 
 	if err := DecodeArgs(raw, &in); err != nil {
 		return Result{}, err
 	}
+	if in.AssignIfMissing {
+		return Result{}, fmt.Errorf("%w: citekey.get is read-only; use citekey.assign to assign missing citation keys", ErrForbidden)
+	}
 	st, lib, err := RequireStore(env)
 	if err != nil {
 		return Result{}, err
@@ -121,21 +123,7 @@ func runCitekeyGet(ctx context.Context, env *Env, raw json.RawMessage) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
-	assigned := false
-	if ck == "" && in.AssignIfMissing {
-		assigned = true
-		if _, err := citekey.Assign(ctx, st); err != nil {
-			return Result{}, err
-		}
-		if ck, err = itemCitationKey(st, id); err != nil {
-			return Result{}, err
-		}
-	}
-	res := Result{Data: citekeyGetOutput{Key: in.Key, CitationKey: ck}, Summary: "citation key " + ck}
-	if assigned {
-		res.Changes = ChangeSet{ItemKeys: []string{in.Key}, AutoBibDirty: true}
-	}
-	return res, nil
+	return Result{Data: citekeyGetOutput{Key: in.Key, CitationKey: ck}, Summary: "citation key " + ck}, nil
 }
 
 func itemCitationKey(st *store.Store, id int64) (string, error) {

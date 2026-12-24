@@ -394,7 +394,7 @@ func TestWP1dRegistryContract(t *testing.T) {
 		"citekey.get":           {"get_citation_key", AccessRead},
 		"citekey.assign":        {"assign_citation_keys", AccessWrite},
 		"bib.export":            {"export_bib", AccessWrite},
-		"md.export":             {"export_markdown", AccessRead},
+		"md.export":             {"export_markdown", AccessWrite},
 		"cite.styles":           {"list_citation_styles", AccessRead},
 		"cite.format":           {"format_citation", AccessRead},
 		"pdf.ocr":               {"ocr_pdf", AccessWrite},

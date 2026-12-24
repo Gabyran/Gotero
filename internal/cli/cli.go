@@ -423,7 +423,7 @@ func execAction(e *env, action string, args any) (json.RawMessage, ops.ChangeSet
 	var st *store.Store
 	if !canRunWithoutDB(act.Name, rawArgs) {
 		dbPath := e.effectiveDB()
-		if needsWritableStore(act, rawArgs) {
+		if needsWritableStore(act) {
 			st, err = store.Open(dbPath)
 		} else {
 			st, err = store.OpenRO(dbPath)
@@ -485,19 +485,8 @@ func marshalActionArgs(args any) (json.RawMessage, error) {
 	}
 }
 
-func needsWritableStore(act ops.Action, rawArgs json.RawMessage) bool {
-	if act.Access != ops.AccessRead {
-		return true
-	}
-	if act.Name == "citekey.get" {
-		var in struct {
-			AssignIfMissing bool `json:"assignIfMissing"`
-		}
-		if json.Unmarshal(rawArgs, &in) == nil && in.AssignIfMissing {
-			return true
-		}
-	}
-	return false
+func needsWritableStore(act ops.Action) bool {
+	return act.Access != ops.AccessRead
 }
 
 func canRunWithoutDB(actionName string, rawArgs json.RawMessage) bool {

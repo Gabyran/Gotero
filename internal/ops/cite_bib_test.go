@@ -117,27 +117,42 @@ func TestCitationKeyGetAndAssign(t *testing.T) {
 		t.Fatalf("missing key must not report changes: %+v", res.Changes)
 	}
 
-	res, err = opsRun(t, st, "citekey.get", `{"key":"BOOK0001","assignIfMissing":true}`)
+	if _, err = opsRun(t, st, "citekey.get", `{"key":"BOOK0001","assignIfMissing":true}`); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("citekey.get assignIfMissing=true: err=%v, want ErrForbidden", err)
+	}
+	res, err = opsRun(t, st, "citekey.get", `{"key":"BOOK0001"}`)
 	if err != nil {
-		t.Fatalf("citekey.get assign: %v", err)
+		t.Fatalf("citekey.get after rejected assign: %v", err)
 	}
-	out = res.Data.(citekeyGetOutput)
-	if out.CitationKey == "" {
-		t.Fatalf("expected an assigned citation key, got %+v", out)
-	}
-	if !res.Changes.AutoBibDirty || len(res.Changes.ItemKeys) != 1 || res.Changes.ItemKeys[0] != "BOOK0001" {
-		t.Fatalf("unexpected changes: %+v", res.Changes)
+	if out = res.Data.(citekeyGetOutput); out.CitationKey != "" {
+		t.Fatalf("rejected assignIfMissing mutated citation key: %+v", out)
 	}
 
 	res, err = opsRun(t, st, "citekey.assign", `{}`)
 	if err != nil {
 		t.Fatalf("citekey.assign: %v", err)
 	}
-	if got := res.Data.(map[string]any)["assigned"]; got != 0 {
-		t.Fatalf("assigned = %v, want 0 (idempotent)", got)
+	if got := res.Data.(map[string]any)["assigned"]; got != 1 {
+		t.Fatalf("assigned = %v, want 1", got)
 	}
 	if !res.Changes.AutoBibDirty || !res.Changes.LibraryDirty {
 		t.Fatalf("assign must set LibraryDirty+AutoBibDirty: %+v", res.Changes)
+	}
+
+	res, err = opsRun(t, st, "citekey.get", `{"key":"BOOK0001"}`)
+	if err != nil {
+		t.Fatalf("citekey.get after assign: %v", err)
+	}
+	if out = res.Data.(citekeyGetOutput); out.CitationKey == "" {
+		t.Fatalf("expected an assigned citation key, got %+v", out)
+	}
+
+	res, err = opsRun(t, st, "citekey.assign", `{}`)
+	if err != nil {
+		t.Fatalf("citekey.assign second call: %v", err)
+	}
+	if got := res.Data.(map[string]any)["assigned"]; got != 0 {
+		t.Fatalf("assigned = %v, want 0 (idempotent)", got)
 	}
 
 	reg := NewRegistry()
