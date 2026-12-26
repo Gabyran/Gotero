@@ -12,6 +12,7 @@ import (
 
 type Options struct {
 	ResolveImage func(src string) (string, int, int, bool)
+	Math         bool
 }
 
 type Result struct {

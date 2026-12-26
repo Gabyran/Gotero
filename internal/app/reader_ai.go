@@ -123,8 +123,73 @@ func (rv *aiReveal) stepAt(now time.Time, reduceMotion bool, src string) (string
 		for rv.shown < len(src) && !utf8.RuneStart(src[rv.shown]) {
 			rv.shown++
 		}
+		rv.shown = aiCompleteMathPrefix(src, rv.shown)
 	}
 	return src[:rv.shown], rv.shown < len(src)
+}
+
+func aiCompleteMathPrefix(src string, shown int) int {
+	if shown <= 0 || shown >= len(src) {
+		return shown
+	}
+	i := 0
+	for i < shown {
+		if src[i] == '`' {
+			n := 0
+			for i+n < len(src) && src[i+n] == '`' {
+				n++
+			}
+			j := i + n
+			closed := false
+			for j < len(src) {
+				if src[j] != '`' {
+					j++
+					continue
+				}
+				k := 0
+				for j+k < len(src) && src[j+k] == '`' {
+					k++
+				}
+				if k == n {
+					i = j + k
+					closed = true
+					break
+				}
+				j += k
+			}
+			if !closed {
+				return shown
+			}
+			continue
+		}
+		var closeDelim string
+		openLen := 0
+		switch {
+		case strings.HasPrefix(src[i:], "\\("):
+			closeDelim, openLen = "\\)", 2
+		case strings.HasPrefix(src[i:], "\\["):
+			closeDelim, openLen = "\\]", 2
+		case strings.HasPrefix(src[i:], "$$"):
+			closeDelim, openLen = "$$", 2
+		case src[i] == '$' && (i == 0 || src[i-1] != '\\') && i+1 < len(src) && src[i+1] != ' ' && src[i+1] != '\n':
+			closeDelim, openLen = "$", 1
+		}
+		if openLen == 0 {
+			i++
+			continue
+		}
+		end := strings.Index(src[i+openLen:], closeDelim)
+		if end < 0 {
+			i += openLen
+			continue
+		}
+		closeEnd := i + openLen + end + len(closeDelim)
+		if closeEnd > shown {
+			return closeEnd
+		}
+		i = closeEnd
+	}
+	return shown
 }
 
 func (rv *aiReveal) peek(src string) (string, bool) {
@@ -422,6 +487,35 @@ func (r *nativeReader) aiRetry() {
 	k.bump()
 }
 
+func (r *nativeReader) aiPromptOptions() aichat.PromptOptions {
+	if r.opts.NoteDB == nil {
+		return aichat.PromptOptions{}
+	}
+	db := r.opts.NoteDB
+	return aichat.PromptOptions{
+		TextBudget:   aichat.ParseTextBudget(db.Pref(aichat.PrefTextBudget, "")),
+		SystemPrompt: db.Pref(aichat.PrefSystemPrompt, ""),
+		Language:     db.Pref(aichat.PrefLanguage, ""),
+		NoFollowUps:  !db.PrefBool(aichat.PrefFollowUps, true),
+	}
+}
+
+func (r *nativeReader) aiQuickPrompts() []aichat.QuickPrompt {
+	raw := ""
+	if r.opts.NoteDB != nil {
+		raw = r.opts.NoteDB.Pref(aichat.PrefPrompts, "")
+	}
+	if custom := aichat.ParseQuickPrompts(raw); len(custom) > 0 {
+		return custom
+	}
+	defs := aichat.DefaultQuickPrompts()
+	for i := range defs {
+		defs[i].Name = tr(defs[i].Name)
+		defs[i].Content = tr(defs[i].Content)
+	}
+	return defs
+}
+
 func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	k := r.aiState()
 	prov, model, ok := r.aiResolve()
@@ -432,6 +526,7 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 	}
 	paper := r.aiPaper()
 	history := r.aiHistory(upTo)
+	promptOpts := r.aiPromptOptions()
 	tl, n, labels := r.tl, r.pages, append([]string(nil), r.labels...)
 	app := r.opts.App
 	if app == nil {
@@ -463,7 +558,7 @@ func (r *nativeReader) aiGenerate(upTo int, replace int64) {
 			}
 		})
 		paper.Pages = pages
-		msgs := aichat.BuildMessages(paper, history, 0)
+		msgs := aichat.BuildMessagesWithOptions(paper, history, promptOpts)
 		text, err := aichat.Stream(ctx, nil, prov, model, msgs, func(d string) {
 			app.onUI(func() {
 				if !run.done {

@@ -84,7 +84,17 @@ func (m *commentMarkdown) blocks(n *html.Node) {
 		case "ul", "ol":
 			m.list(ch)
 		case "pre":
+			if aiIsCodeMath(ch) {
+				m.mathBlock(aiText(ch))
+				continue
+			}
 			m.code(ch)
+		case "div":
+			if aiIsMathBlock(ch) {
+				m.mathBlock(aiText(ch))
+				continue
+			}
+			m.blocks(ch)
 		case "blockquote":
 			m.quote(ch)
 		case "hr":
@@ -142,6 +152,17 @@ func (m *commentMarkdown) inline(n *html.Node, st aiInline, afterBR *bool) {
 		return
 	}
 	switch n.Data {
+	case "span":
+		if aiIsMathInline(n) {
+			m.mathInline(aiText(n))
+			*afterBR = false
+			return
+		}
+		if aiIsMathBlock(n) {
+			m.mathInline(aiText(n))
+			*afterBR = false
+			return
+		}
 	case "strong", "b":
 		st.bold = true
 	case "em", "i":
@@ -175,6 +196,40 @@ func (m *commentMarkdown) inline(n *html.Node, st aiInline, afterBR *bool) {
 	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 		m.inline(ch, st, afterBR)
 	}
+}
+
+func (m *commentMarkdown) mathInline(latex string) {
+	latex = strings.TrimSpace(latex)
+	if latex == "" {
+		return
+	}
+	display := aiMathDisplayLabel(latex)
+	ui.Text(display).Style(
+		s.Font(flowSerif), s.Italic(true), s.Background(marginStyle.Fill.Alpha(0.55)),
+		s.Radius(3), s.Padding(0, spaceTight),
+	)
+}
+
+func (m *commentMarkdown) mathBlock(latex string) {
+	latex = strings.TrimSpace(latex)
+	if latex == "" {
+		return
+	}
+	display := aiMathDisplayLabel(latex)
+	mb := prepareMathBox(latex, max(m.size*1.12, 13.5), true)
+	padX := float32(spacePair)
+	padY := float32(spaceGroup)
+	h := max(mb.box.Height+padY*2, 30)
+	ui.Box().Label(display).Style(
+		s.Width(s.Fill), s.Height(h), s.Radius(6),
+		s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	).Draw(func(p *ui.Painter, r ui.Rect) {
+		fg := p.Theme().Text
+		if !fg.IsSet() {
+			fg = s.Hex("#1f2328")
+		}
+		paintMathBox(p, mb, r, padX, fg)
+	})
 }
 
 func isTaskCheckbox(n *html.Node) bool {

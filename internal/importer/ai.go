@@ -175,53 +175,164 @@ func aiProviderName(base string) string {
 	return base
 }
 
+func llmProtocol(raw string) aichat.Protocol {
+	l := strings.ToLower(strings.TrimSpace(raw))
+	switch {
+	case strings.Contains(l, "anthropic") || strings.Contains(l, "claude"):
+		return aichat.ProtocolAnthropic
+	case strings.Contains(l, "responses"):
+		return aichat.ProtocolResponses
+	default:
+		return aichat.ProtocolChat
+	}
+}
+
+func llmBaseForProtocol(base string, proto aichat.Protocol) string {
+	if proto == aichat.ProtocolAnthropic {
+		return strings.TrimRight(strings.TrimSpace(base), "/")
+	}
+	return gptBaseURL(base)
+}
+
 func llmForZoteroProviders(all map[string]any) ([]aichat.Provider, string) {
-	raw, ok := prefStringVal(all, llmPrefPrefix+"modelProviderGroups")
-	if !ok {
-		return nil, ""
-	}
-	var groups []struct {
-		ID       string `json:"id"`
-		APIBase  string `json:"apiBase"`
-		APIKey   string `json:"apiKey"`
-		Protocol string `json:"providerProtocol"`
-		Models   []struct {
-			ID          string  `json:"id"`
-			Model       string  `json:"model"`
-			Temperature float64 `json:"temperature"`
-		} `json:"models"`
-	}
-	if json.Unmarshal([]byte(raw), &groups) != nil {
-		return nil, ""
-	}
 	lastUsed, _ := prefStringVal(all, llmPrefPrefix+"lastUsedModelEntryId")
 	var out []aichat.Provider
 	sel := ""
-	for _, g := range groups {
-		base := strings.TrimSpace(g.APIBase)
-		if !httpURL(base) {
-			continue
+	if raw, ok := prefStringVal(all, llmPrefPrefix+"modelProviderGroups"); ok {
+		var groups []struct {
+			ID       string `json:"id"`
+			Name     string `json:"name"`
+			Label    string `json:"label"`
+			APIBase  string `json:"apiBase"`
+			APIKey   string `json:"apiKey"`
+			Protocol string `json:"providerProtocol"`
+			Models   []struct {
+				ID          string  `json:"id"`
+				Model       string  `json:"model"`
+				Temperature float64 `json:"temperature"`
+			} `json:"models"`
 		}
-		p := aichat.Provider{ID: "llm-" + g.ID, Name: aiProviderName(base), BaseURL: gptBaseURL(base), Key: strings.TrimSpace(g.APIKey), Protocol: aichat.ProtocolChat}
-		if g.Protocol == "responses_api" {
-			p.Protocol = aichat.ProtocolResponses
-		}
-		for _, m := range g.Models {
-			name := strings.TrimSpace(m.Model)
-			if name == "" {
-				continue
+		if json.Unmarshal([]byte(raw), &groups) == nil {
+			for _, g := range groups {
+				base := strings.TrimSpace(g.APIBase)
+				if !httpURL(base) {
+					continue
+				}
+				proto := llmProtocol(g.Protocol)
+				name := strings.TrimSpace(g.Name)
+				if name == "" {
+					name = strings.TrimSpace(g.Label)
+				}
+				if name == "" {
+					name = aiProviderName(base)
+				}
+				p := aichat.Provider{
+					ID:       "llm-" + g.ID,
+					Name:     name,
+					BaseURL:  llmBaseForProtocol(base, proto),
+					Key:      strings.TrimSpace(g.APIKey),
+					Protocol: proto,
+				}
+				for _, m := range g.Models {
+					mname := strings.TrimSpace(m.Model)
+					if mname == "" {
+						continue
+					}
+					if p.Temperature == 0 {
+						p.Temperature = m.Temperature
+					}
+					p.Models = append(p.Models, mname)
+					if m.ID != "" && m.ID == lastUsed {
+						sel = aichat.Selection(p.ID, mname)
+					}
+				}
+				if len(p.Models) > 0 {
+					out = append(out, p)
+				}
 			}
-			if p.Temperature == 0 {
-				p.Temperature = m.Temperature
-			}
-			p.Models = append(p.Models, name)
-			if m.ID != "" && m.ID == lastUsed {
-				sel = aichat.Selection(p.ID, name)
+		}
+	}
+	if len(out) == 0 {
+		out, sel = llmForZoteroFallbackProviders(all, lastUsed)
+	}
+	return out, sel
+}
+
+func llmForZoteroFallbackProviders(all map[string]any, lastUsed string) ([]aichat.Provider, string) {
+	var out []aichat.Provider
+	sel := ""
+	if raw, ok := prefStringVal(all, llmPrefPrefix+"modelConfigs"); ok {
+		var cfgs []struct {
+			ID          string  `json:"id"`
+			Name        string  `json:"name"`
+			Label       string  `json:"label"`
+			APIBase     string  `json:"apiBase"`
+			BaseURL     string  `json:"baseURL"`
+			APIURL      string  `json:"apiUrl"`
+			APIKey      string  `json:"apiKey"`
+			Model       string  `json:"model"`
+			Temperature float64 `json:"temperature"`
+			Protocol    string  `json:"providerProtocol"`
+		}
+		if json.Unmarshal([]byte(raw), &cfgs) == nil {
+			for i, cfg := range cfgs {
+				base := strings.TrimSpace(cfg.APIBase)
+				if base == "" {
+					base = strings.TrimSpace(cfg.BaseURL)
+				}
+				if base == "" {
+					base = strings.TrimSpace(cfg.APIURL)
+				}
+				model := strings.TrimSpace(cfg.Model)
+				key := strings.TrimSpace(cfg.APIKey)
+				if !httpURL(base) || model == "" || (key == "" && !isLoopbackURL(base)) {
+					continue
+				}
+				proto := llmProtocol(cfg.Protocol)
+				name := strings.TrimSpace(cfg.Name)
+				if name == "" {
+					name = strings.TrimSpace(cfg.Label)
+				}
+				if name == "" {
+					name = aiProviderName(base)
+				}
+				id := strings.TrimSpace(cfg.ID)
+				if id == "" {
+					id = fmt.Sprintf("cfg%d", i+1)
+				}
+				p := aichat.Provider{
+					ID:          "llm-" + id,
+					Name:        name,
+					BaseURL:     llmBaseForProtocol(base, proto),
+					Key:         key,
+					Protocol:    proto,
+					Models:      []string{model},
+					Temperature: cfg.Temperature,
+				}
+				out = mergeAIProvider(out, p)
+				if cfg.ID != "" && cfg.ID == lastUsed {
+					sel = aichat.Selection(p.ID, model)
+				}
 			}
 		}
-		if len(p.Models) > 0 {
-			out = append(out, p)
+	}
+	if len(out) > 0 {
+		return out, sel
+	}
+	base := prefOr(all, llmPrefPrefix+"apiBase", prefOr(all, llmPrefPrefix+"baseURL", prefOr(all, llmPrefPrefix+"apiUrl", "")))
+	key := prefOr(all, llmPrefPrefix+"apiKey", "")
+	model := prefOr(all, llmPrefPrefix+"model", "")
+	if httpURL(base) && model != "" && (key != "" || isLoopbackURL(base)) {
+		p := aichat.Provider{
+			ID:          "llm-default",
+			Name:        aiProviderName(base),
+			BaseURL:     gptBaseURL(base),
+			Key:         key,
+			Protocol:    aichat.ProtocolChat,
+			Models:      []string{model},
+			Temperature: prefFloat(all, llmPrefPrefix+"temperature"),
 		}
+		out = append(out, p)
 	}
 	return out, sel
 }
@@ -231,7 +342,16 @@ func zoteroGPTProvider(all map[string]any) (aichat.Provider, bool) {
 	key, _ := prefStringVal(all, gptPrefPrefix+"secretKey")
 	model, _ := prefStringVal(all, gptPrefPrefix+"model")
 	base, key, model = strings.TrimSpace(base), strings.TrimSpace(key), strings.TrimSpace(model)
-	if !httpURL(base) || model == "" || key == "" {
+	if key == "" && base == "" {
+		return aichat.Provider{}, false
+	}
+	if base == "" {
+		base = "https://api.openai.com"
+	}
+	if model == "" {
+		model = "gpt-3.5-turbo"
+	}
+	if !httpURL(base) || (key == "" && !isLoopbackURL(base)) {
 		return aichat.Provider{}, false
 	}
 	p := aichat.Provider{ID: "zoterogpt", Name: "Awesome GPT · " + aiProviderName(base), BaseURL: gptBaseURL(base), Key: key, Protocol: aichat.ProtocolChat, Models: []string{model}}
@@ -244,6 +364,167 @@ func zoteroGPTProvider(all map[string]any) (aichat.Provider, bool) {
 		}
 	}
 	return p, true
+}
+
+func parsePluginQuickPrompts(raw string) []aichat.QuickPrompt {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	var objs []struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Title   string `json:"title"`
+		Label   string `json:"label"`
+		Tag     string `json:"tag"`
+		Content string `json:"content"`
+		Prompt  string `json:"prompt"`
+		Text    string `json:"text"`
+	}
+	if json.Unmarshal([]byte(trimmed), &objs) == nil && len(objs) > 0 {
+		var out []aichat.QuickPrompt
+		for _, o := range objs {
+			name := firstNonEmpty(o.Name, o.Title, o.Label, o.Tag)
+			content := firstNonEmpty(o.Content, o.Prompt, o.Text)
+			if name == "" && content == "" {
+				continue
+			}
+			out = append(out, aichat.QuickPrompt{ID: strings.TrimSpace(o.ID), Name: name, Content: content})
+		}
+		return out
+	}
+	var lines []string
+	if json.Unmarshal([]byte(trimmed), &lines) == nil && len(lines) > 0 {
+		var out []aichat.QuickPrompt
+		for _, s := range lines {
+			if s = strings.TrimSpace(s); s != "" {
+				out = append(out, aichat.QuickPrompt{Name: s, Content: s})
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if t := strings.TrimSpace(v); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+func prefIntVal(all map[string]any, key string) (int, bool) {
+	v, ok := all[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch x := v.(type) {
+	case int:
+		return x, true
+	case int64:
+		return int(x), true
+	case float64:
+		return int(x), true
+	case string:
+		var n int
+		if _, err := fmt.Sscan(strings.TrimSpace(x), &n); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+func extractAIReadingPrefs(all map[string]any, c *prefCollector, owner string) {
+	fam := owner
+	if fam == "" {
+		switch {
+		case hasPrefWithPrefix(all, llmPrefPrefix):
+			fam = familyLLM
+		case hasPrefWithPrefix(all, gptPrefPrefix):
+			fam = familyGPT
+		default:
+			fam = familyLLM
+		}
+	}
+	put := c.putFor(fam)
+
+	for _, k := range []string{
+		llmPrefPrefix + "systemPrompt",
+		llmPrefPrefix + "customSystemPrompt",
+		gptPrefPrefix + "systemPrompt",
+		gptPrefPrefix + "system",
+	} {
+		if v, ok := prefStringVal(all, k); ok {
+			put(RelayedPref{SourceKey: k, TargetKey: aichat.PrefSystemPrompt, Value: v, Label: "AI 问答系统提示词"})
+			break
+		}
+	}
+
+	for _, k := range []string{
+		llmPrefPrefix + "replyLanguage",
+		llmPrefPrefix + "responseLanguage",
+		llmPrefPrefix + "language",
+		gptPrefPrefix + "language",
+	} {
+		if v, ok := prefStringVal(all, k); ok {
+			if norm := normalizeTargetLang(v); norm != "" {
+				v = norm
+			}
+			put(RelayedPref{SourceKey: k, TargetKey: aichat.PrefLanguage, Value: v, Label: "AI 问答回复语言"})
+			break
+		}
+	}
+
+	for _, k := range []string{
+		llmPrefPrefix + "maxContextLength",
+		llmPrefPrefix + "maxTextLength",
+		llmPrefPrefix + "contextLength",
+	} {
+		if n, ok := prefIntVal(all, k); ok && n >= 10000 {
+			if n > 400000 {
+				n = 400000
+			}
+			put(RelayedPref{SourceKey: k, TargetKey: aichat.PrefTextBudget, Value: fmt.Sprintf("%d", n), Label: "AI 问答正文上限"})
+			break
+		}
+	}
+
+	var prompts []aichat.QuickPrompt
+	seen := map[string]bool{}
+	firstSrc := ""
+	for _, k := range []string{
+		llmPrefPrefix + "customPrompts",
+		llmPrefPrefix + "promptTemplates",
+		llmPrefPrefix + "quickPrompts",
+		gptPrefPrefix + "tags",
+		gptPrefPrefix + "customTags",
+	} {
+		raw, ok := prefStringVal(all, k)
+		if !ok {
+			continue
+		}
+		for _, qp := range parsePluginQuickPrompts(raw) {
+			key := qp.Name + "\x00" + qp.Content
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			if firstSrc == "" {
+				firstSrc = k
+			}
+			prompts = append(prompts, qp)
+		}
+	}
+	if len(prompts) > 0 {
+		put(RelayedPref{
+			SourceKey: firstSrc,
+			TargetKey: aichat.PrefPrompts,
+			Value:     aichat.EncodeQuickPrompts(prompts),
+			Label:     fmt.Sprintf("AI 快捷指令 %d 条", len(prompts)),
+		})
+	}
 }
 
 func hasPrefWithPrefix(all map[string]any, prefix string) bool {
@@ -386,6 +667,7 @@ func extractAIPrefs(all map[string]any, c *prefCollector) {
 		}
 		put(RelayedPref{SourceKey: llmPrefPrefix + "lastUsedModelEntryId", TargetKey: aichat.PrefDefault, Value: sel, Label: "AI 问答默认模型：" + model})
 	}
+	extractAIReadingPrefs(all, c, owner)
 	if !hasPrefWithPrefix(all, llmPrefPrefix) {
 		return
 	}
@@ -396,6 +678,17 @@ func extractAIPrefs(all map[string]any, c *prefCollector) {
 	if v, ok := prefStringVal(all, llmPrefPrefix+"embeddingModel"); ok && strings.TrimSpace(v) != "" {
 		c.drop(familyLLM, "全文库向量检索：Gotero 的 AI 问答目前只看当前这篇")
 	}
+}
+
+func prefEmptyForRelay(targetKey, cur string) bool {
+	trimmed := strings.TrimSpace(cur)
+	if trimmed == "" {
+		return true
+	}
+	if (targetKey == aichat.PrefProviders || targetKey == aichat.PrefPrompts) && trimmed == "[]" {
+		return true
+	}
+	return false
 }
 
 func withAIReceipt(rs []PluginReceipt, convs map[string]int) []PluginReceipt {

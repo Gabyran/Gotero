@@ -154,6 +154,12 @@ func (r *nativeReader) aiHeader() {
 			}
 		})
 		ui.Spacer()
+		ui.ButtonBase().Key("ai-settings").Label(tr("AI 设置")).Tooltip(tr("AI 阅读设置")).OnClick(r.aiOpenSettings).Style(
+			s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+			hoverFade(s.Background(s.Palette.SurfaceHover)),
+		).Children(func() {
+			ui.Icon(icons.Get("settings")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		})
 		ui.ButtonBase().Key("ai-new").Label(tr("新对话")).Tooltip(tr("新对话")).OnClick(r.aiNewConv).Style(
 			s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 			hoverFade(s.Background(s.Palette.SurfaceHover)),
@@ -196,17 +202,61 @@ func (r *nativeReader) aiFresh() {
 				return tr("会带上全文；在正文里选一段再问，会一起带上。")
 			}).Style(s.FontSize(13), s.LineHeight(1.54), s.TextColor(s.Palette.TextMuted))
 		})
-		qs := make([]string, len(aiStarterQuestions))
-		for i, q := range aiStarterQuestions {
-			qs[i] = tr(q)
-		}
-		r.aiSuggestions("ai-start", qs)
+		ui.Dynamic(func() {
+			k.revSig.Get()
+			if r.opts.App != nil {
+				r.opts.App.sig().prefsRev.Get()
+			}
+			r.aiQuickPromptButtons("ai-start", r.aiQuickPrompts())
+		})
 		ui.Dynamic(func() {
 			k.revSig.Get()
 			if k.err != nil {
 				r.aiErrorBlock()
 			}
 		})
+	})
+}
+
+func (r *nativeReader) aiQuickPromptButtons(key string, ps []aichat.QuickPrompt) {
+	ui.Column().Style(s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
+		for i, p := range ps {
+			p := p
+			ui.ButtonBase().Key(fmt.Sprintf("%s-%d", key, i)).Label(p.Name).Tooltip(p.Content).OnClick(func() {
+				r.aiAsk(p.Content)
+			}).Style(
+				s.Height(32), s.Padding(0, spacePair), s.Radius(16), s.Gap(spaceGroup), s.Align(s.Center), s.Shrink(1),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface),
+				hoverFade(s.Background(s.Palette.SurfaceHover)),
+			).Children(func() {
+				ui.Icon(icons.Get("corner-down-right")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+				ui.Text(p.Name).Style(s.FontSize(13), s.SingleLine(true), s.Shrink(1))
+			})
+		}
+	})
+}
+
+func (r *nativeReader) aiQuickPromptChip() {
+	btn := ui.ButtonBase().Key("ai-prompts").Label(tr("快捷指令")).Tooltip(tr("快捷指令")).Style(
+		s.Height(26), s.Padding(0, spaceGroup), s.Radius(6), s.Gap(spaceTight), s.Align(s.Center), s.NoShrink(true),
+		hoverFade(s.Background(s.Palette.SurfaceHover)),
+	)
+	btn.Children(func() {
+		ui.Icon(icons.Get("list")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr("指令")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	})
+	btn.PopoverMenuButton(func(m *ui.Menu) {
+		for _, p := range r.aiQuickPrompts() {
+			p := p
+			item := m.Item(p.Name).OnClick(func() {
+				r.aiAsk(p.Content)
+			})
+			if p.Content != p.Name {
+				item.Subtitle(truncate(p.Content, 36))
+			}
+		}
+		m.Separator()
+		m.Item(tr("AI 阅读设置…")).OnClick(r.aiOpenSettings)
 	})
 }
 
@@ -692,6 +742,7 @@ func (r *nativeReader) aiComposer() {
 
 			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				r.aiModelChip()
+				r.aiQuickPromptChip()
 				ui.Spacer()
 				ui.Dynamic(func() {
 					k.revSig.Get()

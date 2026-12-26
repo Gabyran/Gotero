@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,7 @@ type aiSvcForm struct {
 	name     *ui.Signal[string]
 	base     *ui.Signal[string]
 	models   *ui.Signal[string]
+	temp     *ui.Signal[string]
 	key      *ui.Signal[string]
 	proto    *ui.Signal[int]
 	hasKey   *ui.Signal[bool]
@@ -55,7 +57,8 @@ type aiSettingsState struct {
 	form   aiSvcForm
 	tests  map[string]*aiSvcTest
 
-	imp aiImportState
+	reading aiReadingState
+	imp     aiImportState
 }
 
 type aiImportState struct {
@@ -107,6 +110,7 @@ func (st *aiSettingsState) init() {
 			name:     ui.NewSignal(""),
 			base:     ui.NewSignal(""),
 			models:   ui.NewSignal(""),
+			temp:     ui.NewSignal(""),
 			key:      ui.NewSignal(""),
 			proto:    ui.NewSignal(0),
 			hasKey:   ui.NewSignal(false),
@@ -115,6 +119,7 @@ func (st *aiSettingsState) init() {
 			iconMsg:  ui.NewSignal(""),
 		}
 	})
+	st.reading.init()
 	st.imp.init()
 }
 
@@ -231,6 +236,25 @@ func (f *aiSvcForm) syncName() {
 	f.autoName = auto
 }
 
+func formatAITemp(t float64) string {
+	if t <= 0 {
+		return ""
+	}
+	return strconv.FormatFloat(t, 'f', -1, 64)
+}
+
+func parseAITemp(raw string, fallback float64) float64 {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v < 0 || v > 2 {
+		return fallback
+	}
+	return v
+}
+
 func (f *aiSvcForm) reset(p *aichat.Provider) {
 	if p == nil {
 		f.id = ""
@@ -238,6 +262,7 @@ func (f *aiSvcForm) reset(p *aichat.Provider) {
 		f.name.Set("")
 		f.base.Set("")
 		f.models.Set("")
+		f.temp.Set("")
 		f.key.Set("")
 		f.proto.Set(0)
 		f.hasKey.Set(false)
@@ -251,6 +276,7 @@ func (f *aiSvcForm) reset(p *aichat.Provider) {
 	f.name.Set(aiSvcTitle(*p))
 	f.base.Set(p.BaseURL)
 	f.models.Set(strings.Join(p.Models, ", "))
+	f.temp.Set(formatAITemp(p.Temperature))
 	f.key.Set("")
 	f.proto.Set(aiProtoIndex(p.Protocol))
 	f.hasKey.Set(strings.TrimSpace(p.Key) != "")
@@ -352,6 +378,7 @@ func (a *App) settingsAI() {
 
 			ui.Text(tr("从 LLM for Zotero 和 Awesome GPT 搬来的配置都在这里。密钥不会显示出来。")).
 				Style(s.FontSize(12), s.LineHeight(1.42), s.TextColor(s.Palette.TextMuted), s.Padding(spacePair, spaceTight))
+			a.aiReadingSettings()
 			a.aiImportDialog()
 		})
 	})
@@ -521,15 +548,15 @@ func (a *App) aiSvcRow(id string) {
 
 func aiFormField[H ui.StringValue](label string, body func(), hint H) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(spacePair), s.Align(s.Start)).Children(func() {
-		ui.Text(label).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Width(aiFormLabelWidth), s.Margin(spaceTight, 0, 0, 0), s.NoShrink(true))
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceTight), s.Order(2)).Children(func() {
 			body()
 			ui.Text(hint).Style(s.FontSize(11.5), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 		})
+		ui.Text(label).AccessHidden(true).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.Width(aiFormLabelWidth), s.Margin(spaceTight, 0, 0, 0), s.NoShrink(true), s.Order(1))
 	})
 }
 
-func (f aiSvcForm) buildProvider(old aichat.Provider, name, base, models, key, icon string, proto int) aichat.Provider {
+func (f aiSvcForm) buildProvider(old aichat.Provider, name, base, models, temp, key, icon string, proto int) aichat.Provider {
 	p := old
 	p.Name = strings.TrimSpace(name)
 	if p.Name == "" {
@@ -543,6 +570,7 @@ func (f aiSvcForm) buildProvider(old aichat.Provider, name, base, models, key, i
 			p.Models = append(p.Models, m)
 		}
 	}
+	p.Temperature = parseAITemp(temp, old.Temperature)
 	if k := strings.TrimSpace(key); k != "" {
 		p.Key = k
 	}
@@ -551,11 +579,11 @@ func (f aiSvcForm) buildProvider(old aichat.Provider, name, base, models, key, i
 }
 
 func (f aiSvcForm) provider(old aichat.Provider) aichat.Provider {
-	return f.buildProvider(old, f.name.Peek(), f.base.Peek(), f.models.Peek(), f.key.Peek(), f.icon.Peek(), f.proto.Peek())
+	return f.buildProvider(old, f.name.Peek(), f.base.Peek(), f.models.Peek(), f.temp.Peek(), f.key.Peek(), f.icon.Peek(), f.proto.Peek())
 }
 
 func (f aiSvcForm) providerRead(old aichat.Provider) aichat.Provider {
-	return f.buildProvider(old, f.name.Get(), f.base.Get(), f.models.Get(), f.key.Peek(), f.icon.Get(), f.proto.Get())
+	return f.buildProvider(old, f.name.Get(), f.base.Get(), f.models.Get(), f.temp.Get(), f.key.Peek(), f.icon.Get(), f.proto.Get())
 }
 
 func aiNewProviderID(ps []aichat.Provider, base string) string {
@@ -582,7 +610,7 @@ func (a *App) aiSvcEditor(adding bool) {
 			a.aiSaveFormIfChanged()
 		}
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(spacePair), s.Padding(spaceTight, spaceInset, spaceInset, spaceInset+aiProviderIconSize+spaceGroup)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Padding(spaceTight, spaceInset, spacePair, spaceInset+aiProviderIconSize+spaceGroup)).Children(func() {
 		if adding {
 			ui.Text(tr("添加服务")).Style(s.FontSize(13), s.FontWeight(500), s.Margin(spaceTight, 0, 0, 0))
 		}
@@ -606,9 +634,14 @@ func (a *App) aiSvcEditor(adding bool) {
 				Label(tr("协议")).OnChange(saveIfEdit)
 		}, map[bool]string{true: tr("不确定就选「对话接口」，大多数服务都支持"), false: ""}[adding])
 		aiFormField(tr("模型"), func() {
-			ui.TextInput(f.models).Placeholder(tr("比如 gpt-5.4")).
-				OnChange(saveIfEdit).Style(s.Width(s.Fill)).Label(tr("模型"))
-		}, tr("几个都行，用逗号隔开"))
+			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
+				ui.TextInput(f.models).Placeholder(tr("比如 gpt-5.4")).
+					OnChange(saveIfEdit).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Order(1)).Label(tr("模型"))
+				ui.TextInput(f.temp).Placeholder(tr("默认（如 0.3）")).
+					OnChange(saveIfEdit).Style(s.Width(116), s.NoShrink(true), s.Order(3)).Label(tr("温度"))
+				ui.Text(tr("温度")).AccessHidden(true).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true), s.Order(2))
+			})
+		}, tr("几个都行，用逗号隔开；温度留空用默认值，0 更稳，1 更发散"))
 		aiFormField(tr("密钥"), func() {
 			ui.Show(func() bool { return f.hasKey.Get() && !adding }, func() {
 				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
@@ -699,7 +732,7 @@ func (a *App) aiSaveFormIfChanged() {
 			continue
 		}
 		np := st.form.provider(p)
-		if np.Name == p.Name && np.BaseURL == p.BaseURL && np.Protocol == p.Protocol && strings.Join(np.Models, ",") == strings.Join(p.Models, ",") && np.Key == p.Key && np.Icon == p.Icon {
+		if np.Name == p.Name && np.BaseURL == p.BaseURL && np.Protocol == p.Protocol && strings.Join(np.Models, ",") == strings.Join(p.Models, ",") && np.Temperature == p.Temperature && np.Key == p.Key && np.Icon == p.Icon {
 			return
 		}
 		if np.BaseURL == "" || len(np.Models) == 0 {
