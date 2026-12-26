@@ -52,6 +52,12 @@ func (r *renderer) block(parent *html.Node, b *block) {
 		pre.AppendChild(code)
 		parent.AppendChild(pre)
 	case "math":
+		if r.st.opts.Math {
+			div := element("div", "class", "math-block")
+			div.AppendChild(&html.Node{Type: html.TextNode, Data: strings.TrimSpace(strings.Join(b.code, "\n"))})
+			parent.AppendChild(div)
+			return
+		}
 		pre := element("pre")
 		code := element("code", "class", "language-math")
 		code.AppendChild(&html.Node{Type: html.TextNode, Data: strings.Join(b.code, "\n")})

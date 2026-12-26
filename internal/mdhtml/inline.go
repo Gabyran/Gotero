@@ -39,6 +39,14 @@ func (p *inlineParser) run() {
 		c := s[p.i]
 		switch c {
 		case '\\':
+			if p.st.opts.Math && p.i+1 < len(s) {
+				if s[p.i+1] == '(' && p.bracketMath("\\)", "math-inline") {
+					continue
+				}
+				if s[p.i+1] == '[' && p.bracketMath("\\]", "math-block") {
+					continue
+				}
+			}
 			if p.i+1 < len(s) && isASCIIPunct(s[p.i+1]) {
 				p.flush()
 				p.addText(string(s[p.i+1]))
@@ -156,6 +164,38 @@ func (p *inlineParser) codeSpan() bool {
 	return false
 }
 
+func (p *inlineParser) bracketMath(closeDelim, class string) bool {
+	s := p.s
+	rest := s[p.i+2:]
+	searchFrom := 0
+	for searchFrom < len(rest) {
+		rel := strings.Index(rest[searchFrom:], closeDelim)
+		if rel < 0 {
+			return false
+		}
+		idx := searchFrom + rel
+		bs := 0
+		for j := idx - 1; j >= 0 && rest[j] == '\\'; j-- {
+			bs++
+		}
+		if bs%2 == 1 {
+			searchFrom = idx + 1
+			continue
+		}
+		content := strings.TrimSpace(rest[:idx])
+		if content == "" {
+			return false
+		}
+		p.flush()
+		span := element("span", "class", class)
+		span.AppendChild(&html.Node{Type: html.TextNode, Data: content})
+		p.parent.AppendChild(span)
+		p.i += 2 + idx + len(closeDelim)
+		return true
+	}
+	return false
+}
+
 func (p *inlineParser) mathSpan() bool {
 	s := p.s
 	if strings.HasPrefix(s[p.i:], "$$") {
@@ -164,9 +204,22 @@ func (p *inlineParser) mathSpan() bool {
 		if idx < 0 {
 			return false
 		}
+		content := strings.ReplaceAll(rest[:idx], "\n", " ")
+		if p.st.opts.Math {
+			content = strings.TrimSpace(content)
+			if content == "" {
+				return false
+			}
+			p.flush()
+			span := element("span", "class", "math-block")
+			span.AppendChild(&html.Node{Type: html.TextNode, Data: content})
+			p.parent.AppendChild(span)
+			p.i += 2 + idx + 2
+			return true
+		}
 		p.flush()
 		code := element("code")
-		code.AppendChild(&html.Node{Type: html.TextNode, Data: strings.ReplaceAll(rest[:idx], "\n", " ")})
+		code.AppendChild(&html.Node{Type: html.TextNode, Data: content})
 		p.parent.AppendChild(code)
 		p.i += 2 + idx + 2
 		return true
@@ -185,9 +238,14 @@ func (p *inlineParser) mathSpan() bool {
 				continue
 			}
 			p.flush()
-			code := element("code")
-			code.AppendChild(&html.Node{Type: html.TextNode, Data: rest[:k]})
-			p.parent.AppendChild(code)
+			var el *html.Node
+			if p.st.opts.Math {
+				el = element("span", "class", "math-inline")
+			} else {
+				el = element("code")
+			}
+			el.AppendChild(&html.Node{Type: html.TextNode, Data: rest[:k]})
+			p.parent.AppendChild(el)
 			p.i += 1 + k + 1
 			return true
 		}

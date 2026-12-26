@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -23,12 +24,13 @@ var externalAIHome = os.UserHomeDir
 var magpieHTTP = &http.Client{Timeout: 2 * time.Second}
 
 type ExternalAISource struct {
-	ID        string
-	Name      string
-	Providers []aichat.Provider
-	Notes     []string
-	Skipped   []ExternalAISkip
-	Offline   bool
+	ID           string
+	Name         string
+	Providers    []aichat.Provider
+	ReadingPrefs map[string]string
+	Notes        []string
+	Skipped      []ExternalAISkip
+	Offline      bool
 }
 
 type ExternalAISkip struct {
@@ -56,7 +58,73 @@ func DetectExternalAI() []ExternalAISource {
 	if x, ok := readCCSwitch(filepath.Join(home, ".cc-switch")); ok {
 		out = append(out, x)
 	}
+	if x, ok := readZoteroExternalAI(home); ok {
+		out = append(out, x)
+	}
 	return out
+}
+
+func readZoteroExternalAI(home string) (ExternalAISource, bool) {
+	env := ZoteroEnv{
+		Home:         home,
+		AppData:      filepath.Join(home, "AppData", "Roaming"),
+		LocalAppData: filepath.Join(home, "AppData", "Local"),
+	}
+	if realHome, err := os.UserHomeDir(); err == nil && samePath(home, realHome) {
+		if v := os.Getenv("APPDATA"); v != "" {
+			env.AppData = v
+		}
+		if v := os.Getenv("LOCALAPPDATA"); v != "" {
+			env.LocalAppData = v
+		}
+	}
+	profiles := DetectZoteroProfilesFor(runtime.GOOS, env)
+	if len(profiles) == 0 {
+		return ExternalAISource{}, false
+	}
+	var providers []aichat.Provider
+	reading := map[string]string{}
+	readingKeys := []string{
+		aichat.PrefSystemPrompt,
+		aichat.PrefLanguage,
+		aichat.PrefTextBudget,
+		aichat.PrefPrompts,
+	}
+	for _, prof := range profiles {
+		raw, err := os.ReadFile(filepath.Join(prof, "prefs.js"))
+		if err != nil {
+			continue
+		}
+		all := ParsePrefsJS(string(raw))
+		c := newPrefCollector()
+		extractAIPrefs(all, c)
+		if pref, ok := c.byTarget[aichat.PrefProviders]; ok {
+			for _, p := range aichat.ParseProviders(pref.Value) {
+				providers = mergeAIProvider(providers, p)
+			}
+		}
+		for _, k := range readingKeys {
+			if _, exists := reading[k]; exists {
+				continue
+			}
+			if pref, ok := c.byTarget[k]; ok && strings.TrimSpace(pref.Value) != "" {
+				reading[k] = pref.Value
+			}
+		}
+	}
+	if len(providers) == 0 {
+		return ExternalAISource{}, false
+	}
+	src := ExternalAISource{
+		ID:           "zotero",
+		Name:         "Zotero 插件（LLM for Zotero / Awesome GPT）",
+		Providers:    providers,
+		ReadingPrefs: reading,
+	}
+	if len(reading) > 0 {
+		src.Notes = append(src.Notes, "会一并带入插件里的系统提示词、快捷指令等阅读设置（不覆盖已手改的项）")
+	}
+	return src, true
 }
 
 func ApplyExternalAI(db *store.Store, picked []ExternalAISource) (int, error) {
@@ -68,6 +136,16 @@ func ApplyExternalAI(db *store.Store, picked []ExternalAISource) (int, error) {
 				continue
 			}
 			ps = mergeAIProvider(ps, p)
+		}
+		for k, v := range src.ReadingPrefs {
+			if strings.TrimSpace(v) == "" {
+				continue
+			}
+			if prefEmptyForRelay(k, db.Pref(k, "")) {
+				if err := db.SetPref(k, v); err != nil {
+					return 0, err
+				}
+			}
 		}
 	}
 	added := len(ps) - n

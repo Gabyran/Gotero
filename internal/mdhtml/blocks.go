@@ -60,8 +60,8 @@ func (p *blockParser) parse(lines []string) []*block {
 			i = p.fenced(lines, i, fence, info, &out)
 			continue
 		}
-		if strings.TrimSpace(line) == "$$" {
-			i = p.math(lines, i, &out)
+		if next, ok := p.tryMathBlock(lines, i, &out); ok {
+			i = next
 			continue
 		}
 		if indentOf(line) >= 4 {
@@ -280,11 +280,98 @@ func (p *blockParser) fenced(lines []string, i int, fence, info string, out *[]*
 	return i
 }
 
-func (p *blockParser) math(lines []string, i int, out *[]*block) int {
+func (p *blockParser) isMathBlockOpener(line string) bool {
+	if indentOf(line) >= 4 {
+		return false
+	}
+	t := strings.TrimSpace(line)
+	if t == "$$" {
+		return true
+	}
+	if !p.st.opts.Math {
+		return false
+	}
+	if strings.HasPrefix(t, "$$") {
+		if strings.HasSuffix(t, "$$") && len(t) >= 4 {
+			inner := t[2 : len(t)-2]
+			return strings.TrimSpace(inner) != "" && !strings.Contains(inner, "$$")
+		}
+		return !strings.Contains(t[2:], "$$")
+	}
+	if strings.HasPrefix(t, "\\[") {
+		if t == "\\[" {
+			return true
+		}
+		if strings.HasSuffix(t, "\\]") && len(t) >= 4 {
+			inner := t[2 : len(t)-2]
+			return strings.TrimSpace(inner) != "" && !strings.Contains(inner, "\\]")
+		}
+		return !strings.Contains(t[2:], "\\]")
+	}
+	return false
+}
+
+func (p *blockParser) tryMathBlock(lines []string, i int, out *[]*block) (int, bool) {
+	line := lines[i]
+	if indentOf(line) >= 4 {
+		return i, false
+	}
+	t := strings.TrimSpace(line)
+	if t == "$$" {
+		return p.mathDelim(lines, i, "$$", "", out), true
+	}
+	if !p.st.opts.Math {
+		return i, false
+	}
+	if strings.HasPrefix(t, "$$") {
+		if strings.HasSuffix(t, "$$") && len(t) >= 4 {
+			inner := t[2 : len(t)-2]
+			if strings.TrimSpace(inner) != "" && !strings.Contains(inner, "$$") {
+				*out = append(*out, &block{kind: "math", code: []string{strings.TrimSpace(inner)}})
+				return i + 1, true
+			}
+			return i, false
+		}
+		if !strings.Contains(t[2:], "$$") {
+			return p.mathDelim(lines, i, "$$", strings.TrimSpace(t[2:]), out), true
+		}
+	}
+	if strings.HasPrefix(t, "\\[") {
+		if t == "\\[" {
+			return p.mathDelim(lines, i, "\\]", "", out), true
+		}
+		if strings.HasSuffix(t, "\\]") && len(t) >= 4 {
+			inner := t[2 : len(t)-2]
+			if strings.TrimSpace(inner) != "" && !strings.Contains(inner, "\\]") {
+				*out = append(*out, &block{kind: "math", code: []string{strings.TrimSpace(inner)}})
+				return i + 1, true
+			}
+			return i, false
+		}
+		if !strings.Contains(t[2:], "\\]") {
+			return p.mathDelim(lines, i, "\\]", strings.TrimSpace(t[2:]), out), true
+		}
+	}
+	return i, false
+}
+
+func (p *blockParser) mathDelim(lines []string, i int, closeDelim, first string, out *[]*block) int {
 	i++
 	var code []string
+	if first != "" {
+		code = append(code, first)
+	}
 	for i < len(lines) {
-		if strings.TrimSpace(lines[i]) == "$$" {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == closeDelim {
+			i++
+			break
+		}
+		if p.st.opts.Math && strings.HasSuffix(trimmed, closeDelim) {
+			before := strings.TrimSpace(strings.TrimSuffix(trimmed, closeDelim))
+			if before != "" {
+				code = append(code, before)
+			}
 			i++
 			break
 		}
@@ -575,6 +662,9 @@ func (p *blockParser) paragraph(lines []string, i int, out *[]*block) int {
 				break
 			}
 			if isHTMLBlockStart(line) {
+				break
+			}
+			if p.st.opts.Math && p.isMathBlockOpener(line) {
 				break
 			}
 		}

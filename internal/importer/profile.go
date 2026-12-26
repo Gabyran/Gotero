@@ -251,7 +251,7 @@ func RelayProfileInto(tmpDir string, summary ProfileSummary, opts RelayOptions) 
 				continue
 			}
 
-			if strings.TrimSpace(db.Pref(targetKey, "")) != "" {
+			if !prefEmptyForRelay(targetKey, db.Pref(targetKey, "")) {
 				continue
 			}
 			if err := db.SetPref(targetKey, val); err != nil {

@@ -194,3 +194,56 @@ func TestContextOfReadsCachedCatalog(t *testing.T) {
 		t.Fatal("unknown model has a size")
 	}
 }
+
+func TestBuildMessagesWithOptionsAppliesPromptLanguageBudgetAndFollowUps(t *testing.T) {
+	paper := Paper{
+		Title:    "Drop Impact",
+		FullText: strings.Repeat("水滴撞击界面动力学", 30),
+	}
+	msgs := BuildMessagesWithOptions(paper, []Turn{{Role: "user", Text: "推导界面方程"}}, PromptOptions{
+		TextBudget:   20,
+		SystemPrompt: "推导公式时写出每一步假设。",
+		Language:     "en",
+		NoFollowUps:  true,
+	})
+	if len(msgs) != 2 || msgs[0].Role != "system" {
+		t.Fatalf("msgs = %+v", msgs)
+	}
+	sys := msgs[0].Content
+	if !strings.Contains(sys, "推导公式时写出每一步假设。") {
+		t.Fatalf("missing custom system prompt: %q", sys)
+	}
+	if !strings.Contains(sys, "English") {
+		t.Fatalf("missing language directive: %q", sys)
+	}
+	if strings.Contains(sys, followUpMarker) {
+		t.Fatalf("follow-up prompt should be omitted when NoFollowUps is true: %q", sys)
+	}
+	if !strings.Contains(sys, "正文太长，后面截掉了") {
+		t.Fatalf("budget was not applied: %q", sys)
+	}
+
+	withFollow := BuildMessagesWithOptions(paper, []Turn{{Role: "user", Text: "hi"}}, PromptOptions{Language: "zh-CN"})
+	if !strings.Contains(withFollow[0].Content, followUpMarker) || !strings.Contains(withFollow[0].Content, "简体中文") {
+		t.Fatalf("system prompt = %q", withFollow[0].Content)
+	}
+}
+
+func TestQuickPromptsRoundTripAndDefaults(t *testing.T) {
+	defs := DefaultQuickPrompts()
+	if len(defs) != 3 {
+		t.Fatalf("defaults = %+v", defs)
+	}
+	if got := EffectiveQuickPrompts(""); len(got) != 3 || got[0].Name != defs[0].Name {
+		t.Fatalf("effective default = %+v", got)
+	}
+	encoded := EncodeQuickPrompts([]QuickPrompt{
+		{ID: "sum", Name: "总结全文", Content: "请用三点总结核心贡献"},
+		{ID: "bad", Name: "   ", Content: "   "},
+		{Name: "公式推导", Content: "逐行解释主要公式"},
+	})
+	parsed := ParseQuickPrompts(encoded)
+	if len(parsed) != 2 || parsed[0].Name != "总结全文" || parsed[0].Content != "请用三点总结核心贡献" || parsed[1].Name != "公式推导" || parsed[1].ID == "" {
+		t.Fatalf("parsed = %+v", parsed)
+	}
+}

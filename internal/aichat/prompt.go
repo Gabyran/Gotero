@@ -138,11 +138,54 @@ func userContent(t Turn) string {
 	return b.String()
 }
 
+type PromptOptions struct {
+	TextBudget   int
+	SystemPrompt string
+	Language     string
+	NoFollowUps  bool
+}
+
+func languageDirective(code string) string {
+	switch strings.TrimSpace(code) {
+	case "", "auto":
+		return ""
+	case "zh-CN", "zh", "zh-Hans":
+		return "请始终使用简体中文回答。"
+	case "zh-TW", "zh-Hant":
+		return "請始終使用繁體中文回答。"
+	case "en", "en-US", "en-GB":
+		return "Always reply in English."
+	case "ja", "ja-JP":
+		return "常に日本語で回答してください。"
+	default:
+		return "请使用 " + strings.TrimSpace(code) + " 回答。"
+	}
+}
+
 func BuildMessages(p Paper, history []Turn, budget int) []Message {
-	if budget == 0 {
+	return BuildMessagesWithOptions(p, history, PromptOptions{TextBudget: budget})
+}
+
+func BuildMessagesWithOptions(p Paper, history []Turn, opts PromptOptions) []Message {
+	budget := opts.TextBudget
+	if budget <= 0 {
 		budget = DefaultTextBudget
 	}
-	msgs := []Message{{Role: "system", Content: systemPrompt + followUpPrompt + "\n\n" + paperBlock(p, budget)}}
+	var sys strings.Builder
+	sys.WriteString(systemPrompt)
+	if dir := languageDirective(opts.Language); dir != "" {
+		sys.WriteString(dir)
+	}
+	if !opts.NoFollowUps {
+		sys.WriteString(followUpPrompt)
+	}
+	if extra := strings.TrimSpace(opts.SystemPrompt); extra != "" {
+		sys.WriteString("\n\n用户附加要求：\n")
+		sys.WriteString(extra)
+	}
+	sys.WriteString("\n\n")
+	sys.WriteString(paperBlock(p, budget))
+	msgs := []Message{{Role: "system", Content: sys.String()}}
 	for _, t := range history {
 		switch t.Role {
 		case "user":

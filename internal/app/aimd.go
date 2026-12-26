@@ -12,6 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"gotero/internal/icons"
 	"gotero/internal/mdhtml"
+	"gotero/internal/note"
 	"gotero/internal/platform"
 )
 
@@ -33,11 +34,41 @@ type aiMarkdown struct {
 }
 
 func parseAIMarkdown(src string) *html.Node {
-	res := mdhtml.Parse([]byte(src), mdhtml.Options{})
+	res := mdhtml.Parse([]byte(src), mdhtml.Options{Math: true})
 	if res == nil || res.Root == nil {
 		return nil
 	}
 	return aiFind(res.Root, "body")
+}
+
+func aiNodeClass(n *html.Node) string {
+	if n == nil || n.Type != html.ElementNode {
+		return ""
+	}
+	for _, a := range n.Attr {
+		if a.Key == "class" {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func aiIsMathBlock(n *html.Node) bool {
+	return n != nil && n.Type == html.ElementNode && aiNodeClass(n) == "math-block"
+}
+
+func aiIsMathInline(n *html.Node) bool {
+	return n != nil && n.Type == html.ElementNode && aiNodeClass(n) == "math-inline"
+}
+
+func aiIsCodeMath(n *html.Node) bool {
+	if n == nil || n.Type != html.ElementNode || n.Data != "pre" {
+		return false
+	}
+	if code := aiFind(n, "code"); code != nil {
+		return aiNodeClass(code) == "language-math"
+	}
+	return false
 }
 
 func aiFind(n *html.Node, tag string) *html.Node {
@@ -109,7 +140,17 @@ func (m *aiMarkdown) blocks(n *html.Node, caret bool) {
 		case "ul", "ol":
 			m.list(ch, tail)
 		case "pre":
+			if aiIsCodeMath(ch) {
+				m.mathBlock(aiText(ch))
+				continue
+			}
 			m.code(ch)
+		case "div":
+			if aiIsMathBlock(ch) {
+				m.mathBlock(aiText(ch))
+				continue
+			}
+			m.blocks(ch, tail)
 		case "blockquote":
 			m.quote(ch, tail)
 		case "table":
@@ -158,6 +199,41 @@ func (m *aiMarkdown) para(nodes []*html.Node, size float32, weight int, color s.
 	if len(nodes) == 0 && !caret {
 		return
 	}
+	hasBlock := false
+	for _, n := range nodes {
+		if aiIsMathBlock(n) {
+			hasBlock = true
+			break
+		}
+	}
+	if !hasBlock {
+		m.richPara(nodes, size, weight, color, caret)
+		return
+	}
+	var seg []*html.Node
+	for i, n := range nodes {
+		if aiIsMathBlock(n) {
+			if len(seg) > 0 {
+				m.richPara(seg, size, weight, color, false)
+				seg = nil
+			}
+			m.mathBlock(aiText(n))
+			if caret && i == len(nodes)-1 {
+				m.richPara(nil, size, weight, color, true)
+			}
+			continue
+		}
+		seg = append(seg, n)
+	}
+	if len(seg) > 0 {
+		m.richPara(seg, size, weight, color, caret)
+	}
+}
+
+func (m *aiMarkdown) richPara(nodes []*html.Node, size float32, weight int, color s.Color, caret bool) {
+	if len(nodes) == 0 && !caret {
+		return
+	}
 	lh := float32(1.5)
 	if m.size > 0 && m.line > 0 {
 		lh = m.line / m.size
@@ -188,6 +264,15 @@ func (m *aiMarkdown) inline(n *html.Node, st aiInline) {
 		return
 	}
 	switch n.Data {
+	case "span":
+		if aiIsMathInline(n) {
+			m.mathInline(aiText(n), m.size)
+			return
+		}
+		if aiIsMathBlock(n) {
+			m.mathInline(aiText(n), m.size)
+			return
+		}
 	case "strong", "b":
 		st.bold = true
 	case "em", "i":
@@ -211,6 +296,75 @@ func (m *aiMarkdown) inline(n *html.Node, st aiInline) {
 	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 		m.inline(ch, st)
 	}
+}
+
+func aiMathDisplayLabel(latex string) string {
+	display := note.RenderMathUnicode(latex)
+	if strings.TrimSpace(display) == "" {
+		return latex
+	}
+	return display
+}
+
+func (m *aiMarkdown) mathInline(latex string, size float32) {
+	latex = strings.TrimSpace(latex)
+	if latex == "" {
+		return
+	}
+	display := aiMathDisplayLabel(latex)
+	mathSize := max(size, 13.0)
+	mb := prepareMathBox(latex, mathSize, false)
+	padX := float32(spaceTight)
+	padY := float32(spaceHair)
+	w := max(mb.box.Width+padX*2, 16)
+	h := max(mb.box.Height+padY*2, mathSize*1.2)
+	shift := -(mb.box.Descent + padY)
+	ui.Box().Label(display).Tooltip(latex).Style(
+		s.Width(w), s.Height(h), s.Margin(0, spaceHair), s.Radius(4),
+		s.BaselineShift(shift), s.Background(marginStyle.Fill.Alpha(0.55)),
+	).Draw(func(p *ui.Painter, r ui.Rect) {
+		fg := p.Theme().Text
+		if !fg.IsSet() {
+			fg = s.Hex("#1f2328")
+		}
+		paintMathBox(p, mb, r, padX, fg)
+	})
+}
+
+func (m *aiMarkdown) mathBlock(latex string) {
+	latex = strings.TrimSpace(latex)
+	if latex == "" {
+		return
+	}
+	display := aiMathDisplayLabel(latex)
+	mathSize := max(m.size*1.12, 15.0)
+	mb := prepareMathBox(latex, mathSize, true)
+	padX := float32(spaceInset)
+	padY := float32(spacePair)
+	h := max(mb.box.Height+padY*2, 38)
+	m.n++
+	onCopy := m.onCopy
+	ui.ButtonBase().
+		Key(fmt.Sprintf("%s-math-%d", m.key, m.n)).
+		Label(display).
+		Tooltip(tr("点击复制 LaTeX")).
+		OnClick(func() {
+			if onCopy != nil {
+				onCopy(latex)
+			}
+		}).
+		Style(
+			s.Width(s.Fill), s.Height(h), s.Radius(8),
+			s.Background(marginStyle.Margin), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Cursor(s.CursorPointer), hoverFade(s.Background(s.Palette.SurfaceHover)),
+		).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			fg := p.Theme().Text
+			if !fg.IsSet() {
+				fg = s.Hex("#1f2328")
+			}
+			paintMathBox(p, mb, r, padX, fg)
+		})
 }
 
 func (m *aiMarkdown) text(txt string, st aiInline) {
