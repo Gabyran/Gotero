@@ -2,7 +2,9 @@ package importer
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -253,5 +255,161 @@ func TestTranslateChatGPTJoinsAIProvidersAndDedupes(t *testing.T) {
 	ps = aichat.ParseProviders(collectMappedPrefs(all).byTarget[aichat.PrefProviders].Value)
 	if len(ps) != 3 || len(ps[2].Models) != 2 || ps[2].Models[1] != "gpt-4o" {
 		t.Fatalf("同一个接口和密钥应当合成一条：%+v", ps)
+	}
+}
+
+func TestAwesomeGPTDefaultsAndLoopbackImport(t *testing.T) {
+	onlyKey := map[string]any{
+		gptPrefPrefix + "secretKey": "sk-default-gpt",
+	}
+	c := collectMappedPrefs(onlyKey)
+	ps := aichat.ParseProviders(c.byTarget[aichat.PrefProviders].Value)
+	if len(ps) != 1 || ps[0].BaseURL != "https://api.openai.com/v1" || len(ps[0].Models) != 1 || ps[0].Models[0] != "gpt-3.5-turbo" || ps[0].Key != "sk-default-gpt" {
+		t.Fatalf("zoterogpt defaults = %+v", ps)
+	}
+
+	localOnly := map[string]any{
+		gptPrefPrefix + "api":   "http://127.0.0.1:11434/v1",
+		gptPrefPrefix + "model": "qwen2.5:14b",
+	}
+	c2 := collectMappedPrefs(localOnly)
+	ps2 := aichat.ParseProviders(c2.byTarget[aichat.PrefProviders].Value)
+	if len(ps2) != 1 || ps2[0].BaseURL != "http://127.0.0.1:11434/v1" || ps2[0].Models[0] != "qwen2.5:14b" {
+		t.Fatalf("zoterogpt loopback = %+v", ps2)
+	}
+}
+
+func TestLLMForZoteroAnthropicProtocolFallbackAndReadingPrefs(t *testing.T) {
+	all := map[string]any{
+		llmPrefPrefix + "modelProviderGroups": `[
+			{"id":"c1","name":"My Claude","apiBase":"https://claude.example.com","apiKey":"sk-cl","providerProtocol":"anthropic","models":[{"id":"cm1","model":"claude-sonnet-4","temperature":0.2}]}
+		]`,
+		llmPrefPrefix + "lastUsedModelEntryId": "cm1",
+		llmPrefPrefix + "systemPrompt":         "请按流体力学论文规范分析方程与边界条件。",
+		llmPrefPrefix + "replyLanguage":        "zh-CN",
+		llmPrefPrefix + "maxContextLength":     120000,
+		llmPrefPrefix + "customPrompts":        `[{"id":"p1","name":"提炼方程","content":"列出关键控制方程与无量纲数"}]`,
+		gptPrefPrefix + "tags":                 `[{"tag":"总结创新点","prompt":"总结这篇论文的三项主要创新"}]`,
+	}
+	c := collectMappedPrefs(all)
+	ps := aichat.ParseProviders(c.byTarget[aichat.PrefProviders].Value)
+	if len(ps) != 1 || ps[0].Protocol != aichat.ProtocolAnthropic || ps[0].Name != "My Claude" {
+		t.Fatalf("anthropic group = %+v", ps)
+	}
+	if got := c.byTarget[aichat.PrefSystemPrompt].Value; got != "请按流体力学论文规范分析方程与边界条件。" {
+		t.Fatalf("systemPrompt = %q", got)
+	}
+	if got := c.byTarget[aichat.PrefLanguage].Value; got != "zh-CN" {
+		t.Fatalf("language = %q", got)
+	}
+	if got := c.byTarget[aichat.PrefTextBudget].Value; got != "120000" {
+		t.Fatalf("textBudget = %q", got)
+	}
+	prompts := aichat.ParseQuickPrompts(c.byTarget[aichat.PrefPrompts].Value)
+	if len(prompts) != 2 || prompts[0].Name != "提炼方程" || prompts[1].Name != "总结创新点" {
+		t.Fatalf("prompts = %+v", prompts)
+	}
+
+	legacy := map[string]any{
+		llmPrefPrefix + "modelConfigs": `[{"id":"leg1","name":"Legacy LLM","apiBase":"https://legacy.example.com/v1","apiKey":"sk-leg","model":"deepseek-chat","temperature":0.5}]`,
+	}
+	cLeg := collectMappedPrefs(legacy)
+	psLeg := aichat.ParseProviders(cLeg.byTarget[aichat.PrefProviders].Value)
+	if len(psLeg) != 1 || psLeg[0].Name != "Legacy LLM" || psLeg[0].Models[0] != "deepseek-chat" || psLeg[0].Temperature != 0.5 {
+		t.Fatalf("legacy modelConfigs = %+v", psLeg)
+	}
+}
+
+func TestRelayProfileIntoReplacesEmptyProvidersArray(t *testing.T) {
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "gotero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetPref(aichat.PrefProviders, "[]"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := aichat.EncodeProviders([]aichat.Provider{{ID: "zoterogpt", BaseURL: "https://api.openai.com/v1", Key: "sk-1", Models: []string{"gpt-4o"}}})
+	summary := ProfileSummary{
+		MappedPrefs: []RelayedPref{{TargetKey: aichat.PrefProviders, Value: want, Secret: true}},
+	}
+	rep, err := RelayProfileInto(dir, summary, RelayOptions{SkipRelayXPIs: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Prefs != 1 {
+		t.Fatalf("rep.Prefs = %d, want 1", rep.Prefs)
+	}
+	db, err = store.Open(filepath.Join(dir, "gotero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if ps := aichat.ParseProviders(db.Pref(aichat.PrefProviders, "")); len(ps) != 1 || ps[0].Key != "sk-1" {
+		t.Fatalf("providers after relay = %+v", ps)
+	}
+}
+
+func TestDetectExternalAIIncludesZoteroAIPlugins(t *testing.T) {
+	home := t.TempDir()
+	old := externalAIHome
+	externalAIHome = func() (string, error) { return home, nil }
+	t.Cleanup(func() { externalAIHome = old })
+
+	roots := zoteroProfileRoots(runtime.GOOS, ZoteroEnv{
+		Home:         home,
+		AppData:      filepath.Join(home, "AppData", "Roaming"),
+		LocalAppData: filepath.Join(home, "AppData", "Local"),
+	})
+	if len(roots) == 0 {
+		t.Fatal("no zotero profile root for test OS")
+	}
+	prof := filepath.Join(roots[0], "abc.default")
+	if err := os.MkdirAll(prof, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(prof, "prefs.js"), []byte(`
+user_pref("extensions.zotero.llmforzotero.modelProviderGroups", "[{\"id\":\"g1\",\"name\":\"LLM Relay\",\"apiBase\":\"https://relay.example.com/v1\",\"apiKey\":\"sk-llm\",\"models\":[{\"id\":\"m1\",\"model\":\"deepseek-r1\",\"temperature\":0.3}]}]");
+user_pref("extensions.zotero.llmforzotero.systemPrompt", "先给结论再推导。");
+user_pref("extensions.zotero.llmforzotero.customPrompts", "[{\"id\":\"q1\",\"name\":\"拆解方法\",\"content\":\"分步骤拆解实验方法\"}]");
+user_pref("extensions.zotero.zoterogpt.secretKey", "sk-gpt-only");
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	srcs := DetectExternalAI()
+	var zSrc *ExternalAISource
+	for i := range srcs {
+		if srcs[i].ID == "zotero" {
+			zSrc = &srcs[i]
+		}
+	}
+	if zSrc == nil {
+		t.Fatalf("zotero source not detected: %+v", srcs)
+	}
+	if len(zSrc.Providers) != 2 {
+		t.Fatalf("zotero providers = %+v", zSrc.Providers)
+	}
+	if zSrc.ReadingPrefs[aichat.PrefSystemPrompt] != "先给结论再推导。" {
+		t.Fatalf("reading prefs = %+v", zSrc.ReadingPrefs)
+	}
+
+	db, err := store.Open(filepath.Join(t.TempDir(), "gotero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	added, err := ApplyExternalAI(db, []ExternalAISource{*zSrc})
+	if err != nil || added != 2 {
+		t.Fatalf("ApplyExternalAI = %d, %v", added, err)
+	}
+	if got := db.Pref(aichat.PrefSystemPrompt, ""); got != "先给结论再推导。" {
+		t.Fatalf("applied systemPrompt = %q", got)
+	}
+	if ps := aichat.ParseQuickPrompts(db.Pref(aichat.PrefPrompts, "")); len(ps) != 1 || ps[0].Name != "拆解方法" {
+		t.Fatalf("applied prompts = %+v", ps)
 	}
 }
