@@ -7,17 +7,58 @@ import (
 	"gotero/internal/platform"
 )
 
-func tabRectFullyInside(r ui.Rect, winW float32) bool {
-	return r.W >= 180 && r.H >= 20 && r.X >= -0.5 && r.X+r.W <= winW+0.5
+func tabRectCompactInside(r ui.Rect, winW float32) bool {
+	return r.W >= 88 && r.W <= 110 && r.H >= 20 && r.X >= -0.5 && r.X+r.W <= winW+0.5
 }
 
 func ctrlRectInside(r ui.Rect, winW float32) bool {
 	return r.W >= 16 && r.H >= 16 && r.X >= -0.5 && r.X+r.W <= winW+0.5
 }
 
+func TestTabBarCompactsManyTabsBeforeOverflow(t *testing.T) {
+	const winW float32 = 1135
+	a, ids := tabsApp(t, 8)
+	a.menuOS = platform.Windows
+	ts := a.tabs()
+	tt := newV1Tester(t, a.rootView, winW, 800)
+	for _, id := range ids {
+		a.openTab(id)
+	}
+	wp3bSettle(tt, 10)
+
+	for i := 1; i <= 8; i++ {
+		r, ok := tt.Find(tabName(i))
+		if !ok || r.X < -0.5 || r.X+r.W > winW+0.5 {
+			t.Fatalf("tab %d not visible inside window: ok=%v rect=%+v", i, ok, r)
+		}
+		if r.W >= 200 || r.W < 90 {
+			t.Fatalf("tab %d width = %.1f, want compact width in [90, 200)", i, r.W)
+		}
+	}
+	for _, label := range []string{"向左滚动标签页", "向右滚动标签页", "所有标签页"} {
+		if r, ok := tt.Find(label); ok && r.W > 0 && r.H > 0 {
+			t.Fatalf("unexpected overflow control %q shown while 8 compact tabs fit: %+v", label, r)
+		}
+	}
+	if err := tt.Click(tabName(1)); err != nil {
+		t.Fatalf("click compact first tab: %v", err)
+	}
+	wp3bSettle(tt, 4)
+	if ts.cur != ts.list[0] {
+		t.Fatalf("cur after clicking first compact tab = %v, want %v", ts.cur, ts.list[0])
+	}
+	if err := tt.Click(tabName(8)); err != nil {
+		t.Fatalf("click compact 8th tab: %v", err)
+	}
+	wp3bSettle(tt, 4)
+	if ts.cur != ts.list[7] {
+		t.Fatalf("cur after clicking 8th compact tab = %v, want %v", ts.cur, ts.list[7])
+	}
+}
+
 func TestTabBarOverflowWheelScrollsAndSwitchesHiddenTabs(t *testing.T) {
 	const winW float32 = 1135
-	a, ids := tabsApp(t, 10)
+	a, ids := tabsApp(t, 16)
 	a.menuOS = platform.Windows
 	ts := a.tabs()
 	tt := newV1Tester(t, a.rootView, winW, 800)
@@ -38,12 +79,12 @@ func TestTabBarOverflowWheelScrollsAndSwitchesHiddenTabs(t *testing.T) {
 	}
 
 	firstRect, ok := tt.Find(tabName(1))
-	if !ok || !tabRectFullyInside(firstRect, winW) {
-		t.Fatalf("first tab not visible after Cmd+2: ok=%v rect=%+v", ok, firstRect)
+	if !ok || !tabRectCompactInside(firstRect, winW) {
+		t.Fatalf("first tab not compactly visible after Cmd+2: ok=%v rect=%+v", ok, firstRect)
 	}
 
-	if r10, ok := tt.Find(tabName(10)); ok && tabRectFullyInside(r10, winW) {
-		t.Fatalf("expected 10th tab to overflow off-screen when scrolled left, got %+v", r10)
+	if rLast, ok := tt.Find(tabName(16)); ok && tabRectCompactInside(rLast, winW) {
+		t.Fatalf("expected 16th tab to overflow off-screen when scrolled left, got %+v", rLast)
 	}
 
 	for _, label := range []string{"向左滚动标签页", "向右滚动标签页", "所有标签页"} {
@@ -59,16 +100,16 @@ func TestTabBarOverflowWheelScrollsAndSwitchesHiddenTabs(t *testing.T) {
 	}
 	wp3bSettle(tt, 6)
 
-	lastRect, ok := tt.Find(tabName(10))
-	if !ok || !tabRectFullyInside(lastRect, winW) {
-		t.Fatalf("10th tab not scrolled into view by vertical mouse wheel: ok=%v rect=%+v", ok, lastRect)
+	lastRect, ok := tt.Find(tabName(16))
+	if !ok || !tabRectCompactInside(lastRect, winW) {
+		t.Fatalf("16th tab not scrolled into view by vertical mouse wheel: ok=%v rect=%+v", ok, lastRect)
 	}
-	if err := tt.Click(tabName(10)); err != nil {
-		t.Fatalf("click 10th tab after wheel scroll: %v", err)
+	if err := tt.Click(tabName(16)); err != nil {
+		t.Fatalf("click 16th tab after wheel scroll: %v", err)
 	}
 	wp3bSettle(tt, 6)
-	if ts.cur != ts.list[9] {
-		t.Fatalf("cur after clicking 10th tab = %v, want %v", ts.cur, ts.list[9])
+	if ts.cur != ts.list[15] {
+		t.Fatalf("cur after clicking 16th tab = %v, want %v", ts.cur, ts.list[15])
 	}
 
 	libRectAfter, ok := tt.Find("我的文库")
@@ -83,7 +124,7 @@ func TestTabBarOverflowWheelScrollsAndSwitchesHiddenTabs(t *testing.T) {
 	wp3bSettle(tt, 6)
 
 	firstAfter, ok := tt.Find(tabName(1))
-	if !ok || !tabRectFullyInside(firstAfter, winW) {
+	if !ok || !tabRectCompactInside(firstAfter, winW) {
 		t.Fatalf("first tab not scrolled back into view by horizontal scroll: ok=%v rect=%+v", ok, firstAfter)
 	}
 	if err := tt.Click(tabName(1)); err != nil {
@@ -97,7 +138,7 @@ func TestTabBarOverflowWheelScrollsAndSwitchesHiddenTabs(t *testing.T) {
 
 func TestTabBarOverflowArrowsAndAllTabsMenu(t *testing.T) {
 	const winW float32 = 1135
-	a, ids := tabsApp(t, 10)
+	a, ids := tabsApp(t, 16)
 	a.menuOS = platform.Windows
 	ts := a.tabs()
 	tt := newV1Tester(t, a.rootView, winW, 800)
@@ -114,15 +155,15 @@ func TestTabBarOverflowArrowsAndAllTabsMenu(t *testing.T) {
 			t.Fatalf("click scroll right arrow: %v", err)
 		}
 		tt.Frame()
-		if r, ok := tt.Find(tabName(10)); ok && tabRectFullyInside(r, winW) {
+		if r, ok := tt.Find(tabName(16)); ok && tabRectCompactInside(r, winW) {
 			break
 		}
 	}
 	wp3bSettle(tt, 4)
 
-	lastRect, ok := tt.Find(tabName(10))
-	if !ok || !tabRectFullyInside(lastRect, winW) {
-		t.Fatalf("10th tab not brought into view by right arrow: ok=%v rect=%+v", ok, lastRect)
+	lastRect, ok := tt.Find(tabName(16))
+	if !ok || !tabRectCompactInside(lastRect, winW) {
+		t.Fatalf("16th tab not brought into view by right arrow: ok=%v rect=%+v", ok, lastRect)
 	}
 
 	for range 10 {
@@ -130,14 +171,14 @@ func TestTabBarOverflowArrowsAndAllTabsMenu(t *testing.T) {
 			t.Fatalf("click scroll left arrow: %v", err)
 		}
 		tt.Frame()
-		if r, ok := tt.Find(tabName(1)); ok && tabRectFullyInside(r, winW) {
+		if r, ok := tt.Find(tabName(1)); ok && tabRectCompactInside(r, winW) {
 			break
 		}
 	}
 	wp3bSettle(tt, 4)
 
 	firstRect, ok := tt.Find(tabName(1))
-	if !ok || !tabRectFullyInside(firstRect, winW) {
+	if !ok || !tabRectCompactInside(firstRect, winW) {
 		t.Fatalf("first tab not brought back into view by left arrow: ok=%v rect=%+v", ok, firstRect)
 	}
 
@@ -149,22 +190,22 @@ func TestTabBarOverflowArrowsAndAllTabsMenu(t *testing.T) {
 	if !tt.HasText("标签页管理器") {
 		t.Fatalf("all-tabs menu missing 标签页管理器 entry; texts=%v", tt.Texts())
 	}
-	if err := tt.Click(tabName(10)); err != nil {
-		t.Fatalf("pick hidden 10th tab from all-tabs menu: %v", err)
+	if err := tt.Click(tabName(16)); err != nil {
+		t.Fatalf("pick hidden 16th tab from all-tabs menu: %v", err)
 	}
 	wp3bSettle(tt, 8)
-	if ts.cur != ts.list[9] {
-		t.Fatalf("cur after picking 10th tab from menu = %v, want %v", ts.cur, ts.list[9])
+	if ts.cur != ts.list[15] {
+		t.Fatalf("cur after picking 16th tab from menu = %v, want %v", ts.cur, ts.list[15])
 	}
-	lastAfterMenu, ok := tt.Find(tabName(10))
-	if !ok || !tabRectFullyInside(lastAfterMenu, winW) {
-		t.Fatalf("10th tab not auto-scrolled into view after menu selection: ok=%v rect=%+v", ok, lastAfterMenu)
+	lastAfterMenu, ok := tt.Find(tabName(16))
+	if !ok || !tabRectCompactInside(lastAfterMenu, winW) {
+		t.Fatalf("16th tab not auto-scrolled into view after menu selection: ok=%v rect=%+v", ok, lastAfterMenu)
 	}
 }
 
 func TestTabBarOverflowMacOSKeepsSettingsAndAutoScrollsActiveTab(t *testing.T) {
 	const winW float32 = 1000
-	a, ids := tabsApp(t, 10)
+	a, ids := tabsApp(t, 14)
 	a.menuOS = platform.Darwin
 	settingsOpened := 0
 	a.openSettingsFn = func() { settingsOpened++ }
@@ -187,9 +228,9 @@ func TestTabBarOverflowMacOSKeepsSettingsAndAutoScrollsActiveTab(t *testing.T) {
 		t.Fatalf("settingsOpened = %d, want 1", settingsOpened)
 	}
 
-	lastRect, ok := tt.Find(tabName(10))
-	if !ok || !tabRectFullyInside(lastRect, winW) {
-		t.Fatalf("newly opened 10th tab not auto-scrolled into view: ok=%v rect=%+v", ok, lastRect)
+	lastRect, ok := tt.Find(tabName(14))
+	if !ok || !tabRectCompactInside(lastRect, winW) {
+		t.Fatalf("newly opened 14th tab not auto-scrolled into view: ok=%v rect=%+v", ok, lastRect)
 	}
 
 	tt.Key(ui.Cmd, ui.Key2)
@@ -198,18 +239,18 @@ func TestTabBarOverflowMacOSKeepsSettingsAndAutoScrollsActiveTab(t *testing.T) {
 		t.Fatalf("Cmd+2 did not select first tab")
 	}
 	firstRect, ok := tt.Find(tabName(1))
-	if !ok || !tabRectFullyInside(firstRect, winW) {
+	if !ok || !tabRectCompactInside(firstRect, winW) {
 		t.Fatalf("first tab not auto-scrolled into view on Cmd+2: ok=%v rect=%+v", ok, firstRect)
 	}
 
 	tt.Key(ui.Cmd, ui.Key9)
 	wp3bSettle(tt, 8)
-	if ts.cur != ts.list[9] {
-		t.Fatalf("Cmd+9 did not select 10th tab")
+	if ts.cur != ts.list[13] {
+		t.Fatalf("Cmd+9 did not select 14th tab")
 	}
-	lastAgain, ok := tt.Find(tabName(10))
-	if !ok || !tabRectFullyInside(lastAgain, winW) {
-		t.Fatalf("10th tab not auto-scrolled into view on Cmd+9: ok=%v rect=%+v", ok, lastAgain)
+	lastAgain, ok := tt.Find(tabName(14))
+	if !ok || !tabRectCompactInside(lastAgain, winW) {
+		t.Fatalf("14th tab not auto-scrolled into view on Cmd+9: ok=%v rect=%+v", ok, lastAgain)
 	}
 }
 
@@ -222,6 +263,12 @@ func TestTabBarNoOverflowHidesScrollControls(t *testing.T) {
 	}
 	wp3bSettle(tt, 8)
 
+	for i := 1; i <= 2; i++ {
+		r, ok := tt.Find(tabName(i))
+		if !ok || r.W < 205 {
+			t.Fatalf("few tabs should keep full width, got ok=%v rect=%+v", ok, r)
+		}
+	}
 	for _, label := range []string{"向左滚动标签页", "向右滚动标签页", "所有标签页"} {
 		if r, ok := tt.Find(label); ok && r.W > 0 && r.H > 0 {
 			t.Fatalf("unexpected overflow control %q shown without overflow: %+v", label, r)
