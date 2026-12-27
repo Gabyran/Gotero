@@ -431,6 +431,11 @@ func TestZ11TabContentSettingsTabsAndWindowsAndI18n(t *testing.T) {
 	if got := b.winPref(prefTabsNewPosition, ""); got != "after" {
 		t.Fatalf("window B tabs.newPosition = %q, want after", got)
 	}
+	for _, k := range []string{prefWindowsRestoreSession, prefTabsNewPosition, prefTabsDragSwitch, prefTabsClosePinned} {
+		if _, frozen := b.conf[k]; frozen {
+			t.Fatalf("global pref %q must not be frozen into secondary window conf: %+v", k, b.conf)
+		}
+	}
 
 	t1 := &readerTab{key: "lib:1", kind: tabLibrary, title: "Lib 1", lib: &libTabState{Nav: "lib"}}
 	t2 := &readerTab{key: "lib:2", kind: tabLibrary, title: "Lib 2", lib: &libTabState{Nav: "lib"}}
@@ -524,3 +529,121 @@ func TestZ11TabContentSettingsTabsAndWindowsAndI18n(t *testing.T) {
 		}
 	}
 }
+
+func TestZ11TabContentRestoredTitlesAndAdvCrossWindowAndNoteToReaderFlush(t *testing.T) {
+	env := z11WinNewEnv(t)
+	a := env.a
+	noteID := addSyncedNote(t, a, "NOTEZ11A", "", `<div data-schema-version="9"><p>持久化的笔记标题</p></div>`)
+
+	ttA := newV1Tester(t, a.rootView, 1240, 800)
+	z11TabContentSettle(ttA, 4)
+
+	noteTab := a.openNoteTab(noteID)
+	z11TabContentSettle(ttA, 4)
+	a.ned.doc.SetText(richtext.ParseHTML("<p>切阅读器前自动保存</p>"))
+	a.ned.dirty = true
+	a.openTab(env.atts[0])
+	z11TabContentSettle(ttA, 4)
+
+	if got := storedNote(t, a, noteID); !strings.Contains(got, "切阅读器前自动保存") {
+		t.Fatalf("switching from note tab to reader tab did not flush note to DB: %q", got)
+	}
+
+	a.selectTab(nil)
+	z11TabContentSettle(ttA, 3)
+	a.setQuickText("title:Quantum")
+	ttA.Frame()
+	clickWith(ttA, ui.Cmd, "高级搜索…")
+	z11TabContentSettle(ttA, 4)
+	if len(a.srch.adv.results) != 2 {
+		t.Fatalf("expected 2 Quantum results before move/restart, got %+v", a.srch.adv.results)
+	}
+
+	a.selectTab(nil)
+	z11TabContentSettle(ttA, 3)
+	a.saveWindowSession()
+
+	rApp, _, _ := z11WinOpenAppAt(t, env.dir)
+	if rApp.tabs().cur != nil {
+		t.Fatalf("expected home tab active after restart, got %+v", rApp.tabs().cur)
+	}
+	var restoredNote, restoredAdv *readerTab
+	for _, tab := range rApp.tabs().list {
+		if tab == nil {
+			continue
+		}
+		switch tab.kind {
+		case tabNote:
+			restoredNote = tab
+		case tabAdvanced:
+			restoredAdv = tab
+		}
+	}
+	if restoredNote == nil || restoredNote.title != "切阅读器前自动保存" {
+		t.Fatalf("restored inactive note tab title = %+v, want 切阅读器前自动保存", restoredNote)
+	}
+	if restoredAdv == nil || restoredAdv.title != tr("高级搜索") {
+		t.Fatalf("restored inactive adv tab title = %+v, want %q", restoredAdv, tr("高级搜索"))
+	}
+	ttRestored := newV1Tester(t, rApp.rootView, 1240, 800)
+	z11TabContentSettle(ttRestored, 4)
+	if !ttRestored.HasText("切阅读器前自动保存") || !ttRestored.HasText("高级搜索") {
+		t.Fatalf("restored tab bar missing real titles: %v", ttRestored.Texts())
+	}
+
+	rApp.selectTab(restoredAdv)
+	z11TabContentSettle(ttRestored, 4)
+	if !rApp.srch.adv.ran || len(rApp.srch.adv.results) != 2 {
+		t.Fatalf("activating restored adv tab lost conditions/results: ran=%v conds=%+v results=%+v",
+			rApp.srch.adv.ran, rApp.srch.adv.conds, rApp.srch.adv.results)
+	}
+	if !ttRestored.HasText("2 个条目") || !ttRestored.HasText("Quantum Mechanics Primer") {
+		t.Fatalf("restored adv tab UI missing results: %v", ttRestored.Texts())
+	}
+
+	rApp.saveWindowSession()
+	rActive, _, _ := z11WinOpenAppAt(t, env.dir)
+	if rActive.tabs().cur == nil || rActive.tabs().cur.kind != tabAdvanced {
+		t.Fatalf("expected active adv tab on restart, got %+v", rActive.tabs().cur)
+	}
+	if !rActive.srch.adv.ran || len(rActive.srch.adv.results) != 2 {
+		t.Fatalf("active adv tab after restart lost conditions/results: ran=%v conds=%+v results=%+v",
+			rActive.srch.adv.ran, rActive.srch.adv.conds, rActive.srch.adv.results)
+	}
+
+	wNew := rActive.moveTabToNewWindow(rActive.tabs().cur, nil)
+	if wNew == nil || wNew.tabs().cur == nil || wNew.tabs().cur.kind != tabAdvanced {
+		t.Fatalf("moveTabToNewWindow failed for adv tab: %+v", wNew)
+	}
+	if !wNew.srch.adv.ran || len(wNew.srch.adv.conds) == 0 || len(wNew.srch.adv.results) != 2 {
+		t.Fatalf("moved adv tab in new window lost state: ran=%v conds=%+v results=%+v",
+			wNew.srch.adv.ran, wNew.srch.adv.conds, wNew.srch.adv.results)
+	}
+	ttNew := newV1Tester(t, wNew.rootView, 1100, 760)
+	z11TabContentSettle(ttNew, 4)
+	if !ttNew.HasText("2 个条目") || !ttNew.HasText("Quantum Mechanics Primer") {
+		t.Fatalf("new window adv tab UI did not render preserved results: %v", ttNew.Texts())
+	}
+
+	wOther := rActive.openMainWindow(newWindowOptions{})
+	wOther.openAdvancedIn(advOpenTab, "author:Gibbs", store.ModeTitleCreatorYear)
+	if len(wOther.srch.adv.results) != 1 {
+		t.Fatalf("expected 1 Gibbs result in wOther before move, got %+v", wOther.srch.adv.results)
+	}
+	wNew.moveTabToWindow(wNew.tabs().cur, wOther, -1)
+	advCount := 0
+	for _, tab := range wOther.tabs().list {
+		if tab != nil && tab.kind == tabAdvanced {
+			advCount++
+		}
+	}
+	if advCount != 1 {
+		t.Fatalf("moving adv tab into window with existing adv tab produced %d adv tabs, want 1", advCount)
+	}
+	if !wOther.srch.adv.ran || len(wOther.srch.adv.results) != 2 {
+		t.Fatalf("moved adv tab state did not replace/sync in target window: ran=%v results=%+v",
+			wOther.srch.adv.ran, wOther.srch.adv.results)
+	}
+	_ = noteTab
+}
+
