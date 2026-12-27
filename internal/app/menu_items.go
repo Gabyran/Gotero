@@ -1,6 +1,12 @@
 package app
 
-import "github.com/egoist/mygo"
+import (
+	"sync"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"gotero/internal/platform"
+)
 
 func (a *App) newItemMenuItems() []*mygo.MenuItem {
 	var out []*mygo.MenuItem
@@ -70,13 +76,226 @@ func (a *App) fileMenuItems() []*mygo.MenuItem {
 }
 
 type editMenuRefs struct {
+	undo        *mygo.MenuItem
+	redo        *mygo.MenuItem
+	readerMode  bool
 	rotateSep   *mygo.MenuItem
 	rotateLeft  *mygo.MenuItem
 	rotateRight *mygo.MenuItem
 }
 
+var (
+	readerTextFocusMu sync.Mutex
+	readerTextFocused = map[*App]map[ui.Element]bool{}
+)
+
+func (a *App) setReaderTextInputFocused(el ui.Element, on bool) {
+	if a == nil {
+		return
+	}
+	if on && !el.Valid() {
+		return
+	}
+	readerTextFocusMu.Lock()
+	m := readerTextFocused[a]
+	changed := false
+	if on {
+		if m == nil {
+			m = map[ui.Element]bool{}
+			readerTextFocused[a] = m
+		}
+		if !m[el] {
+			m[el] = true
+			changed = true
+		}
+	} else if m != nil && m[el] {
+		delete(m, el)
+		if len(m) == 0 {
+			delete(readerTextFocused, a)
+		}
+		changed = true
+	}
+	readerTextFocusMu.Unlock()
+	if changed {
+		a.syncEditMenu()
+	}
+}
+
+func (a *App) hasFocusedReaderTextInput() bool {
+	if a == nil {
+		return false
+	}
+	readerTextFocusMu.Lock()
+	defer readerTextFocusMu.Unlock()
+	m := readerTextFocused[a]
+	for el := range m {
+		if el.Valid() && el.FocusWithin() {
+			return true
+		}
+		delete(m, el)
+	}
+	if len(m) == 0 {
+		delete(readerTextFocused, a)
+	}
+	return false
+}
+
+func (a *App) trackReaderTextInput(el ui.Element) ui.Element {
+	if a == nil || !el.Valid() {
+		return el
+	}
+	ui.Watch(el.FocusWithin, func(on, _ bool) {
+		a.setReaderTextInputFocused(el, on)
+	})
+	ui.OnCleanup(func() {
+		a.setReaderTextInputFocused(el, false)
+	})
+	return el
+}
+
+func (a *App) isReaderTyping() bool {
+	if a == nil {
+		return false
+	}
+	if a.hasFocusedReaderTextInput() {
+		return true
+	}
+	tab := a.tabs().cur
+	if tab == nil || !tab.loaded() {
+		return false
+	}
+	switch {
+	case tab.bi != nil && tab.bi.mode != biModePDF && tab.bi.flow != nil:
+		return (tab.bi.editKey != nil && tab.bi.editKey.Peek() != "") || tab.bi.flow.isTyping()
+	case tab.flow != nil:
+		return tab.flow.isTyping()
+	case tab.r != nil:
+		return tab.r.isReaderTyping() || tab.r.focusSearch
+	}
+	return false
+}
+
+func (a *App) readerUndoRedoState() (active, canUndo bool, undoLabel string, canRedo bool, redoLabel string) {
+	if a.isReaderTyping() {
+		return false, false, "", false, ""
+	}
+	tab := a.tabs().cur
+	if tab == nil || !tab.loaded() {
+		return false, false, "", false, ""
+	}
+	var undoAct, redoAct string
+	switch {
+	case tab.bi != nil && tab.bi.mode != biModePDF && tab.bi.flow != nil:
+		canUndo = tab.bi.flow.canUndoAnnot()
+		canRedo = tab.bi.flow.canRedoAnnot()
+		undoAct = tab.bi.flow.undoAnnotAction()
+		redoAct = tab.bi.flow.redoAnnotAction()
+	case tab.flow != nil:
+		canUndo = tab.flow.canUndoAnnot()
+		canRedo = tab.flow.canRedoAnnot()
+		undoAct = tab.flow.undoAnnotAction()
+		redoAct = tab.flow.redoAnnotAction()
+	case tab.r != nil:
+		canUndo = tab.r.canUndoAnnotation()
+		canRedo = tab.r.canRedoAnnotation()
+		undoAct = tab.r.undoAnnotationAction()
+		redoAct = tab.r.redoAnnotationAction()
+	default:
+		return false, false, "", false, ""
+	}
+	if !canUndo && !canRedo {
+		return false, false, "", false, ""
+	}
+	undoLabel = tr("撤销")
+	if canUndo && undoAct != "" {
+		undoLabel = trf("撤销%s", tr(undoAct))
+	}
+	redoLabel = tr("重做")
+	if canRedo && redoAct != "" {
+		redoLabel = trf("重做%s", tr(redoAct))
+	}
+	return true, canUndo, undoLabel, canRedo, redoLabel
+}
+
+func (a *App) undoAnnotation() {
+	if a.isReaderTyping() {
+		return
+	}
+	tab := a.tabs().cur
+	if tab == nil {
+		return
+	}
+	if tab.bi != nil && tab.bi.mode != biModePDF && tab.bi.flow != nil {
+		tab.bi.flow.undoAnnot()
+		a.syncEditMenu()
+		a.invalidate()
+		return
+	}
+	if tab.flow != nil {
+		tab.flow.undoAnnot()
+		a.syncEditMenu()
+		a.invalidate()
+		return
+	}
+	if tab.r != nil {
+		tab.r.undoAnnotationChange()
+		tab.r.wp3bBump()
+		a.syncEditMenu()
+		a.invalidate()
+	}
+}
+
+func (a *App) redoAnnotation() {
+	if a.isReaderTyping() {
+		return
+	}
+	tab := a.tabs().cur
+	if tab == nil {
+		return
+	}
+	if tab.bi != nil && tab.bi.mode != biModePDF && tab.bi.flow != nil {
+		tab.bi.flow.redoAnnot()
+		a.syncEditMenu()
+		a.invalidate()
+		return
+	}
+	if tab.flow != nil {
+		tab.flow.redoAnnot()
+		a.syncEditMenu()
+		a.invalidate()
+		return
+	}
+	if tab.r != nil {
+		tab.r.redoAnnotationChange()
+		tab.r.wp3bBump()
+		a.syncEditMenu()
+		a.invalidate()
+	}
+}
+
 func (a *App) editMenuRefsFor() *editMenuRefs {
 	r := &editMenuRefs{}
+	active, canUndo, undoLabel, canRedo, redoLabel := a.readerUndoRedoState()
+	r.readerMode = active
+	if active {
+		r.undo = &mygo.MenuItem{
+			ID:          "edit-menu-undo",
+			Label:       undoLabel,
+			Accelerator: "CmdOrCtrl+Z",
+			Disabled:    !canUndo,
+			Click:       func(*mygo.MenuItem, *mygo.Window) { a.undoAnnotation() },
+		}
+		r.redo = &mygo.MenuItem{
+			ID:          "edit-menu-redo",
+			Label:       redoLabel,
+			Accelerator: "CmdOrCtrl+Shift+Z",
+			Disabled:    !canRedo,
+			Click:       func(*mygo.MenuItem, *mygo.Window) { a.redoAnnotation() },
+		}
+	} else {
+		r.undo = &mygo.MenuItem{ID: "edit-menu-undo", Role: mygo.RoleUndo}
+		r.redo = &mygo.MenuItem{ID: "edit-menu-redo", Role: mygo.RoleRedo}
+	}
 	r.rotateSep = mygo.Separator()
 	r.rotateLeft = &mygo.MenuItem{Label: tr("逆时针旋转"), Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.readerCmd(func(r *nativeReader) { r.rotateThumbPages([]int{r.currentPage()}, 270) })
@@ -87,7 +306,7 @@ func (a *App) editMenuRefsFor() *editMenuRefs {
 	return r
 }
 
-func (a *App) syncEditMenu() {
+func (a *App) syncEditRotateItems() {
 	r := a.editMen
 	if r == nil {
 		return
@@ -98,11 +317,70 @@ func (a *App) syncEditMenu() {
 	menuSetVisible(r.rotateRight, f.pdf)
 }
 
+var rebuildAppMenuBarFn func(*App)
+
+func init() {
+	rebuildAppMenuBarFn = func(a *App) {
+		a.nativeOnlyMenu = nil
+		a.menuBar = mygo.NewMenu(a.menuBarItems())
+		a.syncNativeMenus()
+		if a.menuTargetOS() != platform.Darwin || a.setAppMenuFn != nil || a.win != nil {
+			a.attachMenuBar()
+		}
+	}
+}
+
+func (a *App) syncEditMenu() {
+	r := a.editMen
+	if r == nil && a.menuBar == nil {
+		return
+	}
+	a.syncEditRotateItems()
+	active, canUndo, undoLabel, canRedo, redoLabel := a.readerUndoRedoState()
+	if a.menuBar != nil && rebuildAppMenuBarFn != nil {
+		barUndo := a.menuBar.ItemByID("edit-menu-undo")
+		barRedo := a.menuBar.ItemByID("edit-menu-redo")
+		barReaderMode := barUndo != nil && barUndo.Role == ""
+		if active != barReaderMode {
+			rebuildAppMenuBarFn(a)
+			return
+		}
+		if active {
+			if barUndo != nil {
+				if barUndo.Label != undoLabel {
+					barUndo.SetLabel(undoLabel)
+				}
+				menuSetEnabled(barUndo, canUndo)
+			}
+			if barRedo != nil {
+				if barRedo.Label != redoLabel {
+					barRedo.SetLabel(redoLabel)
+				}
+				menuSetEnabled(barRedo, canRedo)
+			}
+		}
+	}
+	if r != nil && active && r.readerMode {
+		if r.undo != nil {
+			if r.undo.Label != undoLabel {
+				r.undo.SetLabel(undoLabel)
+			}
+			menuSetEnabled(r.undo, canUndo)
+		}
+		if r.redo != nil {
+			if r.redo.Label != redoLabel {
+				r.redo.SetLabel(redoLabel)
+			}
+			menuSetEnabled(r.redo, canRedo)
+		}
+	}
+}
+
 func (a *App) editMenuItems() []*mygo.MenuItem {
 	r := a.editMenuRefsFor()
 	items := []*mygo.MenuItem{
-		{Role: mygo.RoleUndo},
-		{Role: mygo.RoleRedo},
+		r.undo,
+		r.redo,
 		mygo.Separator(),
 		{Role: mygo.RoleCut},
 		{Role: mygo.RoleCopy},
@@ -121,7 +399,7 @@ func (a *App) editMenuItems() []*mygo.MenuItem {
 		{Label: tr("命令面板…"), Accelerator: "CmdOrCtrl+K", Click: func(*mygo.MenuItem, *mygo.Window) { a.openCommands() }},
 	}
 	a.editMen = r
-	a.syncEditMenu()
+	a.syncEditRotateItems()
 	return items
 }
 

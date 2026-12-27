@@ -112,10 +112,13 @@ func (r *nativeReader) sidebar() {
 			}
 			ui.Row().Style(s.Padding(0, spacePair, spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				if tab == 2 {
-					ui.SearchField(sg.annotQ).Placeholder(tr("搜索批注")).OnChange(func() {
+					aq := ui.SearchField(sg.annotQ).Placeholder(tr("搜索批注")).OnChange(func() {
 						r.annotQ = sg.annotQ.Peek()
 						r.changed()
 					}).Key("side-annot-search").Style(s.Grow(1)).Label(tr("搜索批注"))
+					if r.opts.App != nil {
+						r.opts.App.trackReaderTextInput(aq)
+					}
 					ui.ButtonBase().Key("side-annot-filter").
 						Style(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), readerHoverBg, s.When(filtering, readerActiveBg)).
 						Label(tr("筛选批注")).Tooltip(tr("筛选批注")).
@@ -125,10 +128,13 @@ func (r *nativeReader) sidebar() {
 						OnClick(r.do(func() { st.filterOpen = !st.filterOpen }))
 					return
 				}
-				ui.SearchField(sg.outlineQ).Placeholder(tr("搜索目录")).OnChange(func() {
+				oq := ui.SearchField(sg.outlineQ).Placeholder(tr("搜索目录")).OnChange(func() {
 					r.outlineQ = sg.outlineQ.Peek()
 					r.changed()
 				}).Key("side-outline-search").Style(s.Grow(1)).Label(tr("搜索大纲"))
+				if r.opts.App != nil {
+					r.opts.App.trackReaderTextInput(oq)
+				}
 				if !r.opts.ReadOnly {
 					flatIcon("pencil", tr("编辑目录")).OnClick(r.do(func() { r.openOutlineEdit(0) }))
 				}
@@ -554,6 +560,9 @@ func (r *nativeReader) tagRow(key string, editing bool) {
 		field.OnChange(func() { r.tagDraft = draft.Peek() })
 		field.OnSubmit(r.do(func() { r.addTag(key, draft.Peek()) }))
 		el := field.Key("annot-tag-"+key).Style(s.Grow(1), s.FontSize(11)).Label(tr("添加标签"))
+		if r.opts.App != nil {
+			r.opts.App.trackReaderTextInput(el)
+		}
 		if st.tagFocusKey == key {
 			st.tagFocusKey = ""
 			el.AutoFocus()

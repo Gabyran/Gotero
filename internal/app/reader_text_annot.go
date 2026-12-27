@@ -601,6 +601,9 @@ func (r *nativeReader) textAnnotEditor() {
 			r.textEditFocus = false
 			field.AutoFocus()
 		}
+		if r.opts.App != nil {
+			r.opts.App.trackReaderTextInput(field.Element)
+		}
 		field.Key("text-annot-editor").
 			Label("文本批注编辑").
 			OnFocus(func(in bool) {

@@ -168,6 +168,9 @@ func (r *nativeReader) findBar() {
 			search.OnSubmit(r.do(func() { r.stepHit(1) }))
 			r.focusSearch = false
 			r.searchEl = search.Key("reader-find-input").Style(s.Width(220)).Label(tr("在文档中查找")).AutoFocus()
+			if r.opts.App != nil {
+				r.opts.App.trackReaderTextInput(r.searchEl)
+			}
 			ui.OnCleanup(func() { r.searchEl = ui.Element{} })
 			ui.Show(func() bool { return strings.TrimSpace(sg.query.Get()) != "" }, func() {
 				ui.Text(func() string {

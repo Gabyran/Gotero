@@ -249,6 +249,9 @@ func (r *nativeReader) pageBox() {
 		r.changed()
 	})
 	r.pageBoxEl = box
+	if r.opts.App != nil {
+		r.opts.App.trackReaderTextInput(box)
+	}
 	ui.Text(func() string {
 		sg.rev.Get()
 		return "/ " + fmt.Sprint(r.pages)

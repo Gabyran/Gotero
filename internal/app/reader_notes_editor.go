@@ -71,6 +71,9 @@ func (r *nativeReader) noteEditor(key, html string) {
 	}
 	if len(hubScopeOptions) > 0 {
 		noteBody(themeSnap(c), ned)
+		if r.opts.App != nil && ned.el.Valid() && !(ned.note != nil && ned.note.ReadOnly) {
+			r.opts.App.trackReaderTextInput(ned.el)
+		}
 		return
 	}
 
@@ -103,6 +106,9 @@ func (r *nativeReader) noteEditor(key, html string) {
 		ed.AutoFocus()
 	}
 	ed.Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(spaceGroup, spacePair))
+	if r.opts.App != nil && !(ned.note != nil && ned.note.ReadOnly) {
+		r.opts.App.trackReaderTextInput(ed)
+	}
 }
 
 func (r *nativeReader) saveReaderNote() {
