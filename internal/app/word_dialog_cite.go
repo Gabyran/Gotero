@@ -281,6 +281,17 @@ func (a *App) wordCiteRecent(id int64) []wordCiteRow {
 	return a.wordCiteRows([]int64{id}, 1)
 }
 
+func (a *App) wordReaderTabIsPDF(key string) bool {
+	if a.st == nil || key == "" {
+		return false
+	}
+	att, err := a.st.Attachment(context.Background(), key)
+	if err != nil {
+		return false
+	}
+	return att.ViewType() == "pdf"
+}
+
 func (a *App) wordReaderTabPage(tab *readerTab) (string, bool) {
 	if tab == nil {
 		return "", false
@@ -305,18 +316,27 @@ func (a *App) wordReaderTabPage(tab *readerTab) (string, bool) {
 	if tab.att == 0 && tab.key == "" {
 		return "", false
 	}
+	key := tab.key
+	if key == "" && a.st != nil && tab.att > 0 {
+		key, _ = a.st.ItemKey(tab.att)
+	}
+	if !a.wordReaderTabIsPDF(key) {
+		return "", false
+	}
 	if tab.page > 0 {
 		return strconv.Itoa(tab.page + 1), true
 	}
-	if tab.key != "" && a.st != nil {
-		if raw, err := a.st.ViewState(context.Background(), tab.key); err == nil && len(raw) > 0 {
-			var sv savedView
-			if json.Unmarshal(raw, &sv) == nil && sv.PageIndex >= 0 {
-				return strconv.Itoa(sv.PageIndex + 1), true
+	if key != "" && a.st != nil {
+		if raw, err := a.st.ViewState(context.Background(), key); err == nil && len(raw) > 0 {
+			var sv struct {
+				PageIndex *int `json:"pageIndex"`
+			}
+			if json.Unmarshal(raw, &sv) == nil && sv.PageIndex != nil && *sv.PageIndex >= 0 {
+				return strconv.Itoa(*sv.PageIndex + 1), true
 			}
 		}
 	}
-	return "1", true
+	return "", false
 }
 
 func (a *App) wordReaderTabPages() map[int64]string {
