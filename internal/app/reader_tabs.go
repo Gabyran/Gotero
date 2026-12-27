@@ -98,6 +98,7 @@ type readerTabs struct {
 	revSig        *ui.Signal[int]
 	groupDraftSig *ui.Signal[string]
 	stripScroll   *ui.ScrollState
+	stripSlotW    *ui.Signal[float32]
 }
 
 func (ts *readerTabs) initSigs() {
@@ -105,6 +106,7 @@ func (ts *readerTabs) initSigs() {
 		ts.revSig = ui.NewSignal(0)
 		ts.groupDraftSig = ui.NewSignal(ts.groupDraft)
 		ts.stripScroll = ui.NewScrollState()
+		ts.stripSlotW = ui.NewSignal[float32](0)
 	})
 }
 
