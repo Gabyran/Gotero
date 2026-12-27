@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
 )
@@ -344,8 +345,39 @@ const (
 	tabStripMaxWidth     float32 = 210
 	tabStripCompactWidth float32 = 140
 	tabStripMinWidth     float32 = 96
+	tabStripPinnedWidth  float32 = 36
 	tabStripScrollStep   float32 = 2 * (tabStripMinWidth + spaceTight)
 )
+
+func tabIconName(tab *readerTab) string {
+	if tab == nil {
+		return "library-big"
+	}
+	switch tab.kind {
+	case tabLibrary:
+		return "library-big"
+	case tabNote:
+		return "notebook-pen"
+	case tabAdvanced:
+		return "search"
+	default:
+		return "file-text"
+	}
+}
+
+func tabStripItemKey(tab *readerTab) string {
+	if tab == nil {
+		return "home-lib"
+	}
+	return tab.key
+}
+
+func (a *App) tabDisplayTitle(tab *readerTab) string {
+	if tab == nil || tab.kind == tabLibrary {
+		return a.libraryTabTitle(tab)
+	}
+	return tab.title
+}
 
 var tabStripNavLook = s.Of(
 	s.Width(24), s.Height(24), s.Radius(6),
@@ -389,25 +421,44 @@ func tabStripHandleScroll(scroll *ui.ScrollState, ev ui.ScrollEvent) bool {
 func (a *App) tabOverflowMenu(m *ui.Menu) {
 	ts := a.tabs()
 	m.MaxWidth(320)
-	m.Item(tr(libName)).Checked(ts.cur == nil).OnClick(func() {
-		a.selectTab(nil)
-	})
-	if len(ts.list) > 0 {
-		m.Separator()
-		for _, tab := range ts.list {
-			t := tab
-			m.Item(t.title).Checked(ts.cur == t).OnClick(func() {
-				a.selectTab(t)
-			})
-		}
+	order := a.tabOrder()
+	for _, tab := range order {
+		t := tab
+		m.Item(a.tabDisplayTitle(t)).Checked(ts.cur == t).OnClick(func() {
+			a.selectTab(t)
+		})
 	}
-	m.Separator()
+	if len(order) > 0 {
+		m.Separator()
+	}
 	m.Item(tr("标签页管理器")).OnClick(a.openTabManager)
 }
 
-func (a *App) marginaliaTabStripContent(tabsMemo *ui.Memo[[]*readerTab], scroll *ui.ScrollState) {
+func (a *App) marginaliaTabStripContent(scroll *ui.ScrollState) {
 	ts := a.tabs()
-	a.marginaliaTabButton(nil, nil)
+	pinnedMemo := ui.NewMemoFunc(func() []*readerTab {
+		ts.revSig.Get()
+		var out []*readerTab
+		for _, t := range a.tabOrder() {
+			if a.tabPinned(t) {
+				out = append(out, t)
+			}
+		}
+		return out
+	}, nil)
+	unpinnedMemo := ui.NewMemoFunc(func() []*readerTab {
+		ts.revSig.Get()
+		var out []*readerTab
+		for _, t := range a.tabOrder() {
+			if !a.tabPinned(t) {
+				out = append(out, t)
+			}
+		}
+		return out
+	}, nil)
+	ui.For(pinnedMemo, tabStripItemKey, func(tab *readerTab) {
+		a.marginaliaTabButton(tab, nil)
+	})
 	slot := ui.Row().Style(
 		s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.End),
 	)
@@ -421,7 +472,7 @@ func (a *App) marginaliaTabStripContent(tabsMemo *ui.Memo[[]*readerTab], scroll 
 	})
 	tabWidthMemo := ui.NewMemo(func() float32 {
 		ts.revSig.Get()
-		return tabStripTabWidth(ts.stripSlotW.Get(), len(ts.list))
+		return tabStripTabWidth(ts.stripSlotW.Get(), len(unpinnedMemo.Get()))
 	})
 	slot.Children(func() {
 		ui.Row().
@@ -435,7 +486,7 @@ func (a *App) marginaliaTabStripContent(tabsMemo *ui.Memo[[]*readerTab], scroll 
 				s.Gap(spaceTight), s.Align(s.End), s.Overflow(s.ScrollX),
 			).
 			Children(func() {
-				ui.For(tabsMemo, func(tab *readerTab) string { return tab.key }, func(tab *readerTab) {
+				ui.For(unpinnedMemo, tabStripItemKey, func(tab *readerTab) {
 					a.marginaliaTabButton(tab, tabWidthMemo)
 				})
 			})
@@ -481,29 +532,31 @@ func (a *App) marginaliaTabStrip() {
 	ts := a.tabs()
 	ts.initSigs()
 	c := ui.Current()
-	tabsMemo := ui.NewMemoFunc(func() []*readerTab {
-		ts.revSig.Get()
-		return append([]*readerTab(nil), ts.list...)
-	}, nil)
 	if a.showWindowMenuBar() {
-		ui.Row().DragWindow().Label(tr("标签栏")).Style(
+		stripRow := ui.Row().DragWindow().Label(tr("标签栏")).Style(
 			s.Height(32), s.Padding(0, spacePair, 0, spacePair), s.Gap(spaceTight), s.Align(s.End),
 			s.Background(marginStyle.Margin),
-		).Children(func() {
-			a.marginaliaTabStripContent(tabsMemo, ts.stripScroll)
+		)
+		a.trackTabStripElement(stripRow)
+		a.bindTabStripSurfaceDrops(stripRow)
+		stripRow.Children(func() {
+			a.marginaliaTabStripContent(ts.stripScroll)
 		})
 		return
 	}
 	bar := c.TitleBar()
-	ui.Row().DragWindow().Label(tr("标签栏")).Style(
+	stripRow := ui.Row().DragWindow().Label(tr("标签栏")).Style(
 		s.Gap(spaceTight), s.Align(s.End), s.Background(marginStyle.Margin),
 		s.Dynamic(func() s.Attr {
 			b := bar.Get()
 			h := max(b.Height, 34)
 			return s.Of(s.Height(h), s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup))
 		}),
-	).Children(func() {
-		a.marginaliaTabStripContent(tabsMemo, ts.stripScroll)
+	)
+	a.trackTabStripElement(stripRow)
+	a.bindTabStripSurfaceDrops(stripRow)
+	stripRow.Children(func() {
+		a.marginaliaTabStripContent(ts.stripScroll)
 		ui.Row().Style(
 			s.Align(s.Center), s.Gap(spaceTight), s.NoShrink(true),
 			s.Dynamic(func() s.Attr { return s.Height(max(bar.Get().Height, 34)) }),
@@ -517,30 +570,41 @@ func (a *App) marginaliaTabStrip() {
 func (a *App) marginaliaTabButton(tab *readerTab, tabWidth *ui.Memo[float32]) {
 	ts := a.tabs()
 	c := ui.Current()
-	icon, title := "library-big", tr(libName)
-	if tab != nil {
-		icon, title = "file-text", tab.title
-	}
+	icon := tabIconName(tab)
+	isPinned := ui.NewMemo(func() bool {
+		ts.revSig.Get()
+		return a.tabPinned(tab)
+	})
 	isCur := ui.NewMemo(func() bool {
 		ts.revSig.Get()
 		return ts.cur == tab
 	})
 	titleMemo := ui.NewMemo(func() string {
 		ts.revSig.Get()
-		if tab != nil {
-			return tab.title
+		a.sig().langRev.Get()
+		if tab == nil || tab.kind == tabLibrary {
+			a.sig().nav.Get()
+			a.sig().cur.Get()
+			return ui.Untrack(func() string { return a.libraryTabTitle(tab) })
 		}
-		return title
+		return tab.title
 	})
 	dragOver := ui.NewSignal(false)
 	closed := false
 	midDown := false
 	hovered := false
 
-	el := ui.Row().Focusable().Label(title).Tooltip(title)
+	el := ui.Row().Focusable().Key(tabStripItemKey(tab)).Label(titleMemo.Get).Tooltip(titleMemo.Get)
 	if tab != nil {
-		el.Key(tab.key).Drag(tabDrag{tab: tab})
+		if a.canNativeTabDrag() {
+			a.bindTabDrag(el, tab)
+		} else {
+			el.Drag(tabDrag{tab: tab, from: a})
+		}
 	}
+	el.OnDropOperation(func(_ tabDrag, _ transfer.Offer) transfer.Operation {
+		return transfer.Move
+	})
 	el.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
 	el.OnDrop(func(d tabDrag, _ ui.Point) {
 		dragOver.Set(false)
@@ -548,8 +612,11 @@ func (a *App) marginaliaTabButton(tab *readerTab, tabWidth *ui.Memo[float32]) {
 		if tab != nil {
 			idx = max(0, a.tabIndex(tab))
 		}
-		a.moveTab(d.tab, idx)
+		c.Post(func() {
+			a.acceptTabDrop(d, idx)
+		})
 	})
+	a.bindTabHoverSwitch(el, tab)
 	if tab != nil {
 		el.OnHover(func(in bool) { hovered = in })
 		el.OnPointer(func(ev ui.PointerEvent) {
@@ -575,7 +642,7 @@ func (a *App) marginaliaTabButton(tab *readerTab, tabWidth *ui.Memo[float32]) {
 				if b := el.Bounds(); b.W > 0 && b.H > 0 {
 					inside = ev.X >= 0 && ev.Y >= 0 && ev.X <= b.W && ev.Y <= b.H
 				}
-				if wasDown && inside {
+				if wasDown && inside && !a.tabPinned(tab) {
 					closed = true
 					a.closeTab(tab)
 				}
@@ -609,41 +676,39 @@ func (a *App) marginaliaTabButton(tab *readerTab, tabWidth *ui.Memo[float32]) {
 		}
 		return s.Hover(s.Background(marginStyle.Fill))
 	})
-	if tab == nil {
-		el.Style(
-			s.Height(28), s.Gap(spaceGroup), s.Align(s.Center),
-			s.Padding(0, spacePair), s.NoShrink(true), s.Radius(7, 7, 0, 0),
-			stateAttr,
-		)
-	} else {
-		ui.Watch(func() tabScrollRevealKey {
-			return tabScrollRevealKey{
-				active:   isCur.Get(),
-				overflow: ts.stripScroll.MaxX() > 0.5,
+	ui.Watch(func() tabScrollRevealKey {
+		return tabScrollRevealKey{
+			active:   !isPinned.Get() && isCur.Get(),
+			overflow: ts.stripScroll.MaxX() > 0.5,
+		}
+	}, func(k, _ tabScrollRevealKey) {
+		if k.active {
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+		}
+	})
+	el.Style(
+		s.Height(28), s.Align(s.Center), s.NoShrink(true), s.Radius(7, 7, 0, 0),
+		s.Dynamic(func() s.Attr {
+			if isPinned.Get() {
+				return s.Of(s.Width(tabStripPinnedWidth), s.Justify(s.Center), s.Padding(0), s.Gap(0))
 			}
-		}, func(k, _ tabScrollRevealKey) {
-			if k.active {
-				el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			if tab == nil && tabWidth == nil {
+				return s.Of(s.Padding(0, spacePair), s.Gap(spaceGroup))
 			}
-		})
-		el.Style(
-			s.Height(28), s.Align(s.Center), s.NoShrink(true), s.Radius(7, 7, 0, 0),
-			s.Dynamic(func() s.Attr {
-				w := tabStripMaxWidth
-				if tabWidth != nil {
-					w = tabWidth.Get()
-				}
-				if w < tabStripCompactWidth {
-					return s.Of(s.Width(w), s.Padding(0, spaceHair, 0, spaceTight), s.Gap(spaceHair))
-				}
-				return s.Of(s.Width(w), s.Padding(0, spaceGroup, 0, spacePair), s.Gap(spaceGroup))
-			}),
-			stateAttr,
-		)
-	}
+			w := tabStripMaxWidth
+			if tabWidth != nil {
+				w = tabWidth.Get()
+			}
+			if w < tabStripCompactWidth {
+				return s.Of(s.Width(w), s.Padding(0, spaceHair, 0, spaceTight), s.Gap(spaceHair))
+			}
+			return s.Of(s.Width(w), s.Padding(0, spaceGroup, 0, spacePair), s.Gap(spaceGroup))
+		}),
+		stateAttr,
+	)
 	el.Children(func() {
 		ui.Icon(icons.Get(icon)).Style(
-			s.FontSize(14),
+			s.FontSize(14), s.NoShrink(true),
 			s.TextColor(func() s.Color {
 				if isCur.Get() {
 					return marginStyle.Ink
@@ -651,20 +716,22 @@ func (a *App) marginaliaTabButton(tab *readerTab, tabWidth *ui.Memo[float32]) {
 				return marginStyle.InkTertiary
 			}),
 		)
-		ui.Text(titleMemo.Get).Style(
-			s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1),
-			s.TextColor(func() s.Color {
-				if isCur.Get() {
-					return marginStyle.Ink
-				}
-				return marginStyle.InkTertiary
-			}),
-		)
-		if tab != nil {
+		ui.Show(func() bool { return !isPinned.Get() }, func() {
+			ui.Text(titleMemo.Get).Style(
+				s.FontSize(12), s.SingleLine(true), s.Grow(1), s.Shrink(1),
+				s.TextColor(func() s.Color {
+					if isCur.Get() {
+						return marginStyle.Ink
+					}
+					return marginStyle.InkTertiary
+				}),
+			)
 			wp3bFlatIcon("x", tr("关闭标签页")).OnClick(func() {
 				closed = true
-				a.closeTab(tab)
+				a.requestCloseTab(tab, false)
 			})
+		})
+		if tab != nil && tab.att != 0 {
 			ui.DynamicOn(func() tabProgressKey {
 				ts.revSig.Get()
 				t := c.Theme()
@@ -696,7 +763,7 @@ func (a *App) tabRail() {
 		return a.tabsCollapsed()
 	})
 
-	ui.Column().Label(tr("标签列")).Style(
+	railCol := ui.Column().Label(tr("标签列")).Style(
 		s.NoShrink(true), s.Background(marginStyle.Margin),
 		s.BorderWidth(0, 1, 0, 0), s.BorderColor(marginStyle.Separator),
 		s.Dynamic(func() s.Attr {
@@ -706,24 +773,31 @@ func (a *App) tabRail() {
 			}
 			return s.Of(s.Width(w), s.Basis(w))
 		}),
-	).Children(func() {
+	)
+	a.trackTabStripElement(railCol)
+	a.bindTabStripSurfaceDrops(railCol)
+	railCol.Children(func() {
 		a.tabRailHeader(collapsedMemo)
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Padding(spaceTight, spaceTight), s.Gap(spaceTight)).Children(func() {
-				a.tabRailItem(nil, collapsedMemo)
 				itemsMemo := ui.NewMemoFunc(func() []railItem {
 					ts.revSig.Get()
-					list := append([]*readerTab(nil), ts.list...)
+					order := a.tabOrder()
 					var out []railItem
-					for i := 0; i < len(list); {
-						tab := list[i]
+					for i := 0; i < len(order); {
+						tab := order[i]
+						if tab == nil {
+							out = append(out, railItem{key: "t:home-lib", tab: nil})
+							i++
+							continue
+						}
 						g := a.tabGroupByID(tab.group)
-						if g == nil {
+						if g == nil || tab.pinned {
 							out = append(out, railItem{key: "t:" + tab.key, tab: tab})
 							i++
 							continue
 						}
-						n := a.tabGroupRun(list, i, g.ID)
+						n := a.tabGroupRun(order, i, g.ID)
 						out = append(out, railItem{
 							key:        "g:" + g.ID,
 							isGroup:    true,
@@ -732,7 +806,7 @@ func (a *App) tabRail() {
 						})
 						if !g.Collapsed {
 							for k := 0; k < n; k++ {
-								t := list[i+k]
+								t := order[i+k]
 								out = append(out, railItem{key: "t:" + t.key, tab: t})
 							}
 						}
@@ -794,35 +868,55 @@ func (a *App) tabRailHeader(collapsedMemo *ui.Memo[bool]) {
 func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 	ts := a.tabs()
 	c := ui.Current()
-	icon, title := "library-big", tr(libName)
-	if tab != nil {
-		icon, title = "file-text", tab.title
-	}
+	icon := tabIconName(tab)
+	isPinned := ui.NewMemo(func() bool {
+		ts.revSig.Get()
+		return a.tabPinned(tab)
+	})
 	isCur := ui.NewMemo(func() bool {
 		ts.revSig.Get()
 		return ts.cur == tab
 	})
 	titleMemo := ui.NewMemo(func() string {
 		ts.revSig.Get()
-		if tab != nil {
-			return tab.title
+		a.sig().langRev.Get()
+		if tab == nil || tab.kind == tabLibrary {
+			a.sig().nav.Get()
+			a.sig().cur.Get()
+			return ui.Untrack(func() string { return a.libraryTabTitle(tab) })
 		}
-		return title
+		return tab.title
 	})
 	dragOver := ui.NewSignal(false)
 	closed := false
 	midDown := false
 	hovered := false
 
-	el := ui.Row().Focusable().Label(title).Tooltip(title)
+	el := ui.Row().Focusable().Key(tabStripItemKey(tab)).Label(titleMemo.Get).Tooltip(titleMemo.Get)
 	if tab != nil {
-		el.Key(tab.key).Drag(tabDrag{tab: tab})
-		el.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
-		el.OnDrop(func(d tabDrag, _ ui.Point) {
-			dragOver.Set(false)
-			a.moveTab(d.tab, max(0, a.tabIndex(tab)))
+		if a.canNativeTabDrag() {
+			a.bindTabDrag(el, tab)
+		} else {
+			el.Drag(tabDrag{tab: tab, from: a})
+		}
+	}
+	el.OnDropOperation(func(_ tabDrag, _ transfer.Offer) transfer.Operation {
+		return transfer.Move
+	})
+	el.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
+	el.OnDrop(func(d tabDrag, _ ui.Point) {
+		dragOver.Set(false)
+		idx := 0
+		if tab != nil {
+			idx = max(0, a.tabIndex(tab))
+		}
+		c.Post(func() {
+			a.acceptTabDrop(d, idx)
 			a.invalidate()
 		})
+	})
+	a.bindTabHoverSwitch(el, tab)
+	if tab != nil {
 		el.OnHover(func(in bool) { hovered = in })
 		el.OnPointer(func(ev ui.PointerEvent) {
 			if ev.Button != 2 {
@@ -847,7 +941,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 				if b := el.Bounds(); b.W > 0 && b.H > 0 {
 					inside = ev.X >= 0 && ev.Y >= 0 && ev.X <= b.W && ev.Y <= b.H
 				}
-				if wasDown && inside {
+				if wasDown && inside && !a.tabPinned(tab) {
 					closed = true
 					a.closeTab(tab)
 				}
@@ -908,7 +1002,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 		}
 		ui.Icon(icons.Get(icon)).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		ui.Show(collapsedMemo.Get, func() {
-			if tab != nil {
+			if tab != nil && tab.att != 0 {
 				ui.DynamicOn(func() tabProgressKey {
 					ts.revSig.Get()
 					t := c.Theme()
@@ -922,11 +1016,13 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Justify(s.Center)).Children(func() {
 				ui.Text(titleMemo.Get).Style(s.FontSize(11.5), s.MaxLines(2), s.Ellipsis("…"))
 			})
-			if tab != nil {
+			ui.Show(func() bool { return !isPinned.Get() }, func() {
 				wp3bFlatIcon("x", tr("关闭标签页")).OnClick(func() {
 					closed = true
-					a.closeTab(tab)
+					a.requestCloseTab(tab, false)
 				})
+			})
+			if tab != nil && tab.att != 0 {
 				ui.DynamicOn(func() tabProgressKey {
 					ts.revSig.Get()
 					t := c.Theme()
@@ -942,7 +1038,7 @@ func (a *App) tabRailItem(tab *readerTab, collapsedMemo *ui.Memo[bool]) {
 
 func (a *App) tabGroupRun(list []*readerTab, start int, id string) int {
 	n := 0
-	for i := start; i < len(list) && list[i].group == id; i++ {
+	for i := start; i < len(list) && list[i] != nil && !list[i].pinned && list[i].group == id; i++ {
 		n++
 	}
 	return n
@@ -990,11 +1086,21 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 					ts.revSig.Get()
 					return g.Name
 				})
+			row.OnDropOperation(func(_ tabDrag, _ transfer.Offer) transfer.Operation {
+				return transfer.Move
+			})
 			row.OnDragOver(func(_ tabDrag, over bool) { dragOver.Set(over) })
 			row.OnDrop(func(d tabDrag, _ ui.Point) {
 				dragOver.Set(false)
-				a.addTabToGroup(d.tab, g.ID)
-				a.invalidate()
+				c.Post(func() {
+					if d.from != nil && d.from != a {
+						d.from.moveTabToWindow(d.tab, a, -1)
+					}
+					if d.tab != nil && !d.tab.pinned {
+						a.addTabToGroup(d.tab, g.ID)
+					}
+					a.invalidate()
+				})
 			})
 			row.Style(
 				s.Height(24), s.Padding(0, spaceTight), s.Gap(spaceTight), s.Radius(4), s.Align(s.Center),
