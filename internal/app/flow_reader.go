@@ -10,6 +10,7 @@ import (
 	"image"
 	"io"
 	"io/fs"
+	"math"
 	"net/url"
 	"os"
 	"strconv"
@@ -124,18 +125,24 @@ const (
 	flowTopInset    = 44
 	flowBottomInset = 80
 	prefFlowFont    = "reader.flow.fontSize"
+	prefFlowZoom    = "reader.flow.zoom"
 	prefFlowLine    = "reader.flow.lineHeight"
 	prefFlowWidth   = "reader.flow.width"
 	prefFlowMode    = "reader.flow.mode"
 	prefFlowJustify = "reader.flow.justify"
-	flowFontMin     = 12
-	flowFontMax     = 28
+	flowZoomMin     = 0.5
+	flowZoomMax     = 4.0
+	flowZoomDef     = 1.0
+	flowFontMin     = 8.5
+	flowFontMax     = 68
 	flowFontDef     = 17
 	flowLineDef     = 1
 	flowWidthDef    = 1
 	flowModeDef     = 0
 	flowChapterCap  = 4
 )
+
+var flowZoomSteps = []float32{0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0}
 
 var flowLineHeights = []float32{1.45, 1.7, 2.0}
 
@@ -600,6 +607,92 @@ func (r *flowReader) notifyAnnotsChanged() {
 	if x := r.opts.Extras; x != nil && x.OnAnnotsChange != nil {
 		x.OnAnnotsChange()
 	}
+	if r.opts.App != nil {
+		r.opts.App.syncEditMenu()
+	}
+}
+
+func (r *flowReader) isTyping() bool {
+	if r == nil {
+		return true
+	}
+	r.uiMu.Lock()
+	c := r.uiCtx
+	r.uiMu.Unlock()
+	if c != nil && c.FocusTakesText() {
+		return true
+	}
+	if r.focusSearch || r.commentFocus || r.popCommentFocus || r.cardCommentFocus || r.popEditKey != "" || r.tagKey != "" {
+		return true
+	}
+	if r.searchEl != nil && r.searchEl.Valid() && r.searchEl.Focused() {
+		return true
+	}
+	if r.popCommentEl.Valid() && r.popCommentEl.Focused() {
+		return true
+	}
+	if r.cardCommentEl.Valid() && r.cardCommentEl.Focused() {
+		return true
+	}
+	return false
+}
+
+func (r *flowReader) canUndoAnnot() bool {
+	return r != nil && r.canWrite() && len(r.hist.undo) > 0
+}
+
+func (r *flowReader) canRedoAnnot() bool {
+	return r != nil && r.canWrite() && len(r.hist.redo) > 0
+}
+
+func (r *flowReader) flowAnnotAction(ch flowAnnotChange, undo bool) string {
+	if len(ch.before) == 0 {
+		return ""
+	}
+	hasAdd, hasDel, hasEdit := false, false, false
+	for key, old := range ch.before {
+		_, ok := r.annotByKey(key)
+		switch {
+		case old == nil && ok:
+			if undo {
+				hasAdd = true
+			} else {
+				hasDel = true
+			}
+		case old != nil && !ok:
+			if undo {
+				hasDel = true
+			} else {
+				hasAdd = true
+			}
+		case old == nil && !ok:
+			hasDel = true
+		case old != nil && ok:
+			hasEdit = true
+		}
+	}
+	switch {
+	case hasAdd && !hasDel && !hasEdit:
+		return annotActionAdd
+	case hasDel && !hasAdd && !hasEdit:
+		return annotActionDelete
+	default:
+		return annotActionEdit
+	}
+}
+
+func (r *flowReader) undoAnnotAction() string {
+	if !r.canUndoAnnot() {
+		return ""
+	}
+	return r.flowAnnotAction(r.hist.undo[len(r.hist.undo)-1], true)
+}
+
+func (r *flowReader) redoAnnotAction() string {
+	if !r.canRedoAnnot() {
+		return ""
+	}
+	return r.flowAnnotAction(r.hist.redo[len(r.hist.redo)-1], false)
 }
 
 func (r *flowReader) resetResolvedAnnots() {
@@ -719,8 +812,76 @@ func (r *flowReader) setPref(key, val string) {
 	}
 }
 
+func (r *flowReader) zoomScale() float32 {
+	if r == nil || r.fontSize <= 0 {
+		return flowZoomDef
+	}
+	return flowClampF(r.fontSize/flowFontDef, flowZoomMin, flowZoomMax)
+}
+
+func (r *flowReader) zoomPercent() int {
+	return clampInt(int(math.Round(float64(r.zoomScale())*100)), int(flowZoomMin*100), int(flowZoomMax*100))
+}
+
+func (r *flowReader) setZoom(z float32) {
+	z = flowClampF(z, flowZoomMin, flowZoomMax)
+	targetFont := flowClampF(flowFontDef*z, flowFontMin, flowFontMax)
+	if targetFont == r.fontSize {
+		return
+	}
+	r.changeAppearance(func() {
+		r.fontSize = targetFont
+		r.setPref(prefFlowFont, strconv.Itoa(int(targetFont)))
+		r.setPref(prefFlowZoom, strconv.FormatFloat(float64(z), 'f', 2, 64))
+	})
+}
+
+func (r *flowReader) zoomIn() {
+	cur := r.zoomScale()
+	for _, step := range flowZoomSteps {
+		if step > cur+0.005 {
+			r.setZoom(step)
+			return
+		}
+	}
+	r.setZoom(flowZoomMax)
+}
+
+func (r *flowReader) zoomOut() {
+	cur := r.zoomScale()
+	for i := len(flowZoomSteps) - 1; i >= 0; i-- {
+		if flowZoomSteps[i] < cur-0.005 {
+			r.setZoom(flowZoomSteps[i])
+			return
+		}
+	}
+	r.setZoom(flowZoomMin)
+}
+
+func (r *flowReader) zoomReset() {
+	r.setZoom(flowZoomDef)
+}
+
 func (r *flowReader) loadPrefs() {
-	r.fontSize = flowClampF(float32(prefInt(r.pref(prefFlowFont, ""), flowFontDef)), flowFontMin, flowFontMax)
+	fontRaw := strings.TrimSpace(r.pref(prefFlowFont, ""))
+	zoomRaw := strings.TrimSpace(r.pref(prefFlowZoom, ""))
+	r.fontSize = flowFontDef
+	if fontRaw != "" {
+		if v, err := strconv.ParseFloat(fontRaw, 64); err == nil {
+			r.fontSize = flowClampF(float32(v), flowFontMin, flowFontMax)
+		} else {
+			r.fontSize = flowClampF(float32(prefInt(fontRaw, flowFontDef)), flowFontMin, flowFontMax)
+		}
+	}
+	if zoomRaw != "" {
+		if z, err := strconv.ParseFloat(zoomRaw, 64); err == nil {
+			zc := flowClampF(float32(z), flowZoomMin, flowZoomMax)
+			zf := flowClampF(flowFontDef*zc, flowFontMin, flowFontMax)
+			if fontRaw == "" || int(zf) == int(r.fontSize) {
+				r.fontSize = zf
+			}
+		}
+	}
 	r.lineMode = clampInt(prefInt(r.pref(prefFlowLine, ""), flowLineDef), 0, len(flowLineHeights)-1)
 	r.widthMode = clampInt(prefInt(r.pref(prefFlowWidth, ""), flowWidthDef), 0, len(flowColumnWidths)-1)
 	r.pageMode = clampInt(prefInt(r.pref(prefFlowMode, ""), flowModeDef), 0, 1)

@@ -11,7 +11,15 @@ import (
 
 const annotHistoryLimit = 100
 
+const (
+	annotActionAdd    = "添加批注"
+	annotActionEdit   = "修改批注"
+	annotActionDelete = "删除批注"
+	annotActionMerge  = "合并批注"
+)
+
 type annotChange struct {
+	action string
 	before map[string]*nreader.Annotation
 }
 
@@ -52,10 +60,50 @@ func (r *nativeReader) annotBefore(keys ...string) map[string]*nreader.Annotatio
 }
 
 func (r *nativeReader) annotRecordCreated(key string) {
-	r.annotRecord(map[string]*nreader.Annotation{key: nil})
+	r.annotRecordAction(annotActionAdd, map[string]*nreader.Annotation{key: nil})
 }
 
 func (r *nativeReader) annotRecord(prev map[string]*nreader.Annotation) {
+	r.annotRecordAction("", prev)
+}
+
+func (r *nativeReader) inferAnnotAction(before map[string]*nreader.Annotation, undo bool) string {
+	if len(before) == 0 {
+		return ""
+	}
+	hasAdd, hasDel, hasEdit := false, false, false
+	for key, old := range before {
+		_, ok := r.annotationByKey(key)
+		switch {
+		case old == nil && ok:
+			if undo {
+				hasAdd = true
+			} else {
+				hasDel = true
+			}
+		case old != nil && !ok:
+			if undo {
+				hasDel = true
+			} else {
+				hasAdd = true
+			}
+		case old == nil && !ok:
+			hasDel = true
+		case old != nil && ok:
+			hasEdit = true
+		}
+	}
+	switch {
+	case hasAdd && !hasDel && !hasEdit:
+		return annotActionAdd
+	case hasDel && !hasAdd && !hasEdit:
+		return annotActionDelete
+	default:
+		return annotActionEdit
+	}
+}
+
+func (r *nativeReader) annotRecordAction(action string, prev map[string]*nreader.Annotation) {
 	if r.annotHist.off || r.opts.Store == nil || len(prev) == 0 {
 		return
 	}
@@ -75,11 +123,55 @@ func (r *nativeReader) annotRecord(prev map[string]*nreader.Annotation) {
 	if !changed {
 		return
 	}
-	r.annotHist.undo = append(r.annotHist.undo, annotChange{before: prev})
+	if action == "" {
+		action = r.inferAnnotAction(prev, true)
+	}
+	r.annotHist.undo = append(r.annotHist.undo, annotChange{action: action, before: prev})
 	if len(r.annotHist.undo) > annotHistoryLimit {
 		r.annotHist.undo = r.annotHist.undo[1:]
 	}
 	r.annotHist.redo = nil
+	if r.opts.App != nil {
+		r.opts.App.syncEditMenu()
+	}
+}
+
+func (r *nativeReader) canUndoAnnotation() bool {
+	return r != nil && !r.opts.ReadOnly && len(r.annotHist.undo) > 0
+}
+
+func (r *nativeReader) canRedoAnnotation() bool {
+	return r != nil && !r.opts.ReadOnly && len(r.annotHist.redo) > 0
+}
+
+func (r *nativeReader) undoAnnotationAction() string {
+	if !r.canUndoAnnotation() {
+		return ""
+	}
+	pt := r.annotHist.undo[len(r.annotHist.undo)-1]
+	if pt.action != "" {
+		return pt.action
+	}
+	return r.inferAnnotAction(pt.before, true)
+}
+
+func (r *nativeReader) redoAnnotationAction() string {
+	if !r.canRedoAnnotation() {
+		return ""
+	}
+	pt := r.annotHist.redo[len(r.annotHist.redo)-1]
+	if pt.action != "" {
+		return pt.action
+	}
+	return r.inferAnnotAction(pt.before, false)
+}
+
+func (r *nativeReader) undoAnnotation() {
+	r.undoAnnotationChange()
+}
+
+func (r *nativeReader) redoAnnotation() {
+	r.redoAnnotationChange()
 }
 
 func (r *nativeReader) undoAnnotationChange() {
@@ -103,12 +195,16 @@ func (r *nativeReader) stepAnnotationHistory(back bool) {
 	}
 	point := (*from)[len(*from)-1]
 	*from = (*from)[:len(*from)-1]
+	action := point.action
+	if action == "" {
+		action = r.inferAnnotAction(point.before, back)
+	}
 	keys := make([]string, 0, len(point.before))
 	for key := range point.before {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	next := annotChange{before: make(map[string]*nreader.Annotation, len(keys))}
+	next := annotChange{action: action, before: make(map[string]*nreader.Annotation, len(keys))}
 	failed := false
 	for _, key := range keys {
 		next.before[key] = r.annotBefore(key)[key]
@@ -123,6 +219,9 @@ func (r *nativeReader) stepAnnotationHistory(back bool) {
 		}
 		return r.annots[i].Key < r.annots[j].Key
 	})
+	if r.opts.App != nil {
+		r.opts.App.syncEditMenu()
+	}
 	if failed {
 		return
 	}

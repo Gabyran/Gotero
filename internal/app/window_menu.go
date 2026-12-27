@@ -82,6 +82,7 @@ func (a *App) windowTitleMenuBar() {
 					}))
 				})
 				b.PopoverMenuButton(func(menu *ui.Menu) {
+					a.syncEditMenu()
 					if items := a.ensureMenuBar().Items(); idx < len(items) && items[idx] != nil {
 						a.populatePopoverMenuItems(menu, items[idx].Submenu)
 					}

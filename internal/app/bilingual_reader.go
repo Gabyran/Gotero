@@ -21,6 +21,7 @@ import (
 	"gotero/internal/pdf2zh"
 	"gotero/internal/pdfapi"
 	"gotero/internal/pdfreflow"
+	"gotero/internal/reader"
 )
 
 const (
@@ -384,6 +385,9 @@ func (d *biDoc) sync() {
 		}
 	}
 	bumpRev(d.a.biRev())
+	if d.a != nil {
+		d.a.syncEditMenu()
+	}
 }
 
 func (d *biDoc) syncBackToPDF(notify bool) {
@@ -931,6 +935,12 @@ func (d *biDoc) ensureFlow() bool {
 	if opts.PrefSet == nil && a.st != nil {
 		opts.PrefSet = a.st.SetPref
 	}
+	if opts.CustomThemes == nil && a.st != nil {
+		opts.CustomThemes = func() []reader.CustomTheme {
+			list, _ := a.st.ReaderCustomThemes()
+			return list
+		}
+	}
 	f, err := newFlowReader(opts)
 	if err != nil {
 		d.mu.Lock()
@@ -1444,7 +1454,7 @@ func (d *biDoc) effectiveFontSize() float32 {
 		return d.a.biFontSize()
 	}
 	if d.flow != nil && d.flow.fontSize > 0 {
-		return clampF(d.flow.fontSize-1, biFontSizeMin, biFontSizeMax)
+		return clampF(d.flow.fontSize-1, flowFontMin, flowFontMax)
 	}
 	return d.a.biFontSize()
 }
@@ -1791,11 +1801,12 @@ func (d *biDoc) stripBar(st biStripState) {
 }
 
 type biSegState struct {
-	mode   biMode
-	on     bool
-	export bool
-	busy   bool
-	drop   bool
+	mode    biMode
+	on      bool
+	export  bool
+	busy    bool
+	drop    bool
+	hasFlow bool
 }
 
 func (a *App) biSegState(tab *readerTab) biSegState {
@@ -1805,6 +1816,7 @@ func (a *App) biSegState(tab *readerTab) biSegState {
 	st := biSegState{on: a.biEnabled(), mode: biModePDF}
 	if tab.bi != nil {
 		st.mode = tab.bi.mode
+		st.hasFlow = tab.bi.flow != nil
 		if !st.on && st.mode == biModeDual {
 			st.mode, st.drop = biModeRead, true
 		}
@@ -1879,6 +1891,34 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 				})
 			}
 		})
+		if st.mode != biModePDF && tab.bi != nil && tab.bi.flow != nil {
+			f := tab.bi.flow
+			fsg := f.sig()
+			ui.Row().Style(
+				s.Padding(spaceHair), s.Gap(spaceHair), s.Radius(8),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Align(s.Center),
+			).Label(tr("阅读模式缩放")).Children(func() {
+				ui.ButtonBase().Label(tr("缩小")).Tooltip(tr("缩小")+" (Cmd/Ctrl+-)").
+					Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+					OnClick(f.zoomOut).Children(func() {
+					ui.Icon(icons.Get("minus")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				})
+				ui.ButtonBase().Label(tr("重置缩放")).Tooltip(tr("重置缩放")+" (Cmd/Ctrl+0)").
+					Style(s.Height(24), s.Padding(0, spaceTight), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+					OnClick(f.zoomReset).Children(func() {
+					ui.Text(func() string {
+						fsg.fontSize.Get()
+						return strconv.Itoa(f.zoomPercent()) + "%"
+					}).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true))
+				})
+				ui.ButtonBase().Label(tr("放大")).Tooltip(tr("放大")+" (Cmd/Ctrl++)").
+					Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), hoverFade(s.Background(s.Palette.SurfaceHover))).
+					OnClick(f.zoomIn).Children(func() {
+					ui.Icon(icons.Get("plus")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+		}
 		if !st.export {
 			return
 		}
@@ -1935,10 +1975,13 @@ func (d *biDoc) toolbarView() {
 			d.messageToolbar()
 			return
 		}
-		if d.flow == nil && !d.ensureFlow() {
-			c.Post(d.sync)
-			d.messageToolbar()
-			return
+		if d.flow == nil {
+			if !d.ensureFlow() {
+				c.Post(d.sync)
+				d.messageToolbar()
+				return
+			}
+			d.flow.syncTheme(ui.Untrack(func() bool { return c.Theme().Dark }))
 		}
 		d.flow.toolbarOnlyView()
 	})
@@ -1971,6 +2014,7 @@ func (d *biDoc) bodyView() {
 				f.uiMu.Lock()
 				f.uiCtx = c
 				f.uiMu.Unlock()
+				f.applyThemeSignals(ui.Untrack(func() bool { return c.Theme().Dark }))
 			})
 			d.a.pdf2zhDialog()
 		})
