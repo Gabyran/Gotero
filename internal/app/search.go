@@ -69,25 +69,39 @@ type searchState struct {
 	debounceTimer *time.Timer
 	debounceAfter func(time.Duration, func()) *time.Timer
 	findFn        func([]store.Condition, store.FindOptions) (*store.Result, error)
+
+	acList   []quickSuggestItem
+	acIdx    int
+	acClosed bool
+	acLastQ  string
 }
 
 type searchView struct {
-	text   *ui.Signal[string]
-	mode   *ui.Signal[string]
-	input  *ui.TextInputElement
-	hits   *ui.Signal[[]store.Hit]
-	hitKey *ui.Signal[int64]
-	cmdKey *ui.Signal[string]
+	text     *ui.Signal[string]
+	mode     *ui.Signal[string]
+	input    *ui.TextInputElement
+	hits     *ui.Signal[[]store.Hit]
+	hitKey   *ui.Signal[int64]
+	cmdKey   *ui.Signal[string]
+	focused  *ui.Signal[bool]
+	acItems  *ui.Signal[[]quickSuggestItem]
+	acIdx    *ui.Signal[int]
+	acClosed *ui.Signal[bool]
 }
 
 func (a *App) sv() *searchView {
 	a.srch.once.Do(func() {
+		a.srch.acIdx = -1
 		a.srch.v = &searchView{
-			text:   ui.NewSignal(a.srch.text),
-			mode:   ui.NewSignal(a.srch.mode),
-			hits:   ui.NewSignalFunc[[]store.Hit](nil, nil),
-			hitKey: ui.NewSignal(int64(0)),
-			cmdKey: ui.NewSignal(""),
+			text:     ui.NewSignal(a.srch.text),
+			mode:     ui.NewSignal(a.srch.mode),
+			hits:     ui.NewSignalFunc[[]store.Hit](nil, nil),
+			hitKey:   ui.NewSignal(int64(0)),
+			cmdKey:   ui.NewSignal(""),
+			focused:  ui.NewSignal(false),
+			acItems:  ui.NewSignalFunc[[]quickSuggestItem](nil, nil),
+			acIdx:    ui.NewSignal(-1),
+			acClosed: ui.NewSignal(false),
 		}
 	})
 	return a.srch.v
@@ -96,6 +110,7 @@ func (a *App) sv() *searchView {
 func (a *App) setQuickText(text string) {
 	a.srch.text = text
 	a.sv().text.Set(text)
+	a.updateQuickSuggestions(text)
 }
 
 func (a *App) focusSearch() {
@@ -180,7 +195,8 @@ var (
 func (a *App) quickSearchBar() {
 	sv := a.sv()
 	mode := func() string { return modeLabel(sv.mode.Get()) }
-	ui.Row().Style(quickBoxLook).Children(func() {
+	box := ui.Row().Style(quickBoxLook)
+	box.Children(func() {
 		b := ui.ButtonBase().Key("quick-search-mode").Style(quickModeLook).Label(tr("快速搜索模式")).Tooltip(mode)
 		b.Children(func() {
 			ui.Icon(icons.Get("search")).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
@@ -191,11 +207,27 @@ func (a *App) quickSearchBar() {
 				menu.Item(tr(md.label)).Radio(a.srch.mode == md.id).OnClick(func() { a.setQuickMode(md.id) })
 			}
 		})
-		in := ui.TextInputBase(sv.text).Placeholder(mode).OnChange(func() {
-			a.srch.text = sv.text.Peek()
-			a.runFilterSoon()
-		})
-		in.Key("quick-search-input").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(12)).Label(tr("快速搜索"))
+		in := ui.TextInputBase(sv.text).
+			Placeholder(mode).
+			TextRanges(func() []ui.TextRange {
+				return quickSyntaxTextRanges(sv.text.Get())
+			}).
+			OnChange(func() {
+				txt := sv.text.Peek()
+				a.srch.text = txt
+				a.updateQuickSuggestions(txt)
+				a.runFilterSoon()
+			}).
+			OnTextKey(a.onQuickTextKey)
+		in.Key("quick-search-input").
+			Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(12)).
+			Label(tr("快速搜索")).
+			OnFocus(func(on bool) {
+				sv.focused.Set(on)
+				if on && sv.text.Peek() != "" {
+					a.refreshQuickSuggestions(sv.text.Peek())
+				}
+			})
 		sv.input = in
 		ui.OnCleanup(func() {
 			if sv.input == in {
@@ -215,6 +247,7 @@ func (a *App) quickSearchBar() {
 			})
 		})
 	})
+	a.quickSearchOverlay(box)
 }
 
 func (a *App) clearFilter() {

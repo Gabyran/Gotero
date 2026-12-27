@@ -207,18 +207,21 @@ func condDefs() []condDef {
 		{"title", tr("标题"), "text"},
 		{"dateAdded", tr("添加日期"), "date"},
 		{"dateModified", tr("修改日期"), "date"},
-		{"tag", tr("标签"), "text"},
-		{"note", tr("笔记"), "note"},
-		{"childNote", tr("条目笔记"), "note"},
-		{"fulltextContent", tr("附件内容"), "note"},
-		{"fileTypeID", tr("附件类型"), "set"},
-		{"annotationText", tr("批注文本"), "note"},
-		{"annotationComment", tr("批注评论"), "note"},
-		{"publicationTitle", fieldName("publicationTitle"), "text"},
-		{"date", fieldName("date"), "date"},
-		{"accessDate", fieldName("accessDate"), "date"},
-		{"anyField", tr("任何字段"), "text"},
 	}
+	for _, df := range advDateFields {
+		defs = append(defs, condDef{df, fieldName(df), "date"})
+	}
+	defs = append(defs,
+		condDef{"tag", tr("标签"), "text"},
+		condDef{"note", tr("笔记"), "note"},
+		condDef{"childNote", tr("条目笔记"), "note"},
+		condDef{"fulltextContent", tr("附件内容"), "note"},
+		condDef{"fileTypeID", tr("附件类型"), "set"},
+		condDef{"annotationText", tr("批注文本"), "note"},
+		condDef{"annotationComment", tr("批注评论"), "note"},
+		condDef{"publicationTitle", fieldName("publicationTitle"), "text"},
+		condDef{"anyField", tr("任何字段"), "text"},
+	)
 	for _, f := range advExtraFields {
 		defs = append(defs, condDef{f, fieldName(f), "text"})
 	}
@@ -230,6 +233,9 @@ func defOf(id string) condDef {
 		if d.id == id {
 			return d
 		}
+	}
+	if store.IsDateField(id) {
+		return condDef{id, fieldName(id), "date"}
 	}
 	return condDef{id, fieldName(id), "text"}
 }
@@ -739,14 +745,13 @@ func advUnitLabel(unit string) string {
 }
 
 func (a *App) advSetValue(uid int, cond string) {
+	if cond == "collection" {
+		a.advCollectionPicker(uid)
+		return
+	}
 	ad := &a.srch.adv
 	var labels, values []string
 	switch cond {
-	case "collection":
-		for _, r := range a.tree() {
-			labels = append(labels, strings.Repeat("  ", r.Depth)+r.C.Name)
-			values = append(values, ad.collKeys[r.C.ID])
-		}
 	case "savedSearch":
 		for _, ss := range a.srch.saved {
 			if ss.Key == ad.key {
@@ -804,6 +809,90 @@ func (a *App) advSetValue(uid int, cond string) {
 				a.syncAdvanced()
 			}
 		})
+}
+
+func (a *App) advCollectionPicker(uid int) {
+	ad := &a.srch.adv
+	rows := a.tree()
+	if len(rows) == 0 {
+		ui.Text(tr("（无）")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+		return
+	}
+	nameForVal := func(val string) string {
+		for _, r := range rows {
+			if ad.collKeys[r.C.ID] == val {
+				return r.C.Name
+			}
+		}
+		return ""
+	}
+	cur := ""
+	if i := ad.condIndexByUID(uid); i >= 0 {
+		cur = nameForVal(ad.conds[i].val)
+		if cur == "" {
+			cur = rows[0].C.Name
+			ad.conds[i].val = ad.collKeys[rows[0].C.ID]
+		}
+	} else {
+		cur = rows[0].C.Name
+	}
+	curSig := ui.NewSignal(cur)
+	ui.Watch(ad.sig().condRev.Get, func(int, int) {
+		if i := ad.condIndexByUID(uid); i >= 0 {
+			if nm := nameForVal(ad.conds[i].val); nm != "" {
+				curSig.Set(nm)
+			}
+		}
+	})
+	btn := ui.ButtonBase().Key(fmt.Sprintf("adv.setval.%d", uid)).
+		Style(
+			s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0),
+			s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(spaceTight),
+			s.Padding(spaceTight, spacePair), s.Radius(6),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		).
+		Label(tr("值"))
+	btn.Children(func() {
+		ui.Text(curSig).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+		ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+	})
+	btn.PopoverMenuButton(func(m *ui.Menu) {
+		a.advBuildCollMenu(m, 0, uid, curSig)
+	})
+}
+
+func (a *App) advBuildCollMenu(m *ui.Menu, parent int64, uid int, curSig *ui.Signal[string]) {
+	ad := &a.srch.adv
+	pick := func(c store.Collection) {
+		if i := ad.condIndexByUID(uid); i >= 0 {
+			ad.conds[i].val = ad.collKeys[c.ID]
+		}
+		curSig.Set(c.Name)
+		a.syncAdvanced()
+	}
+	isSel := func(id int64) bool {
+		if i := ad.condIndexByUID(uid); i >= 0 {
+			return ad.collKeys[id] != "" && ad.collKeys[id] == ad.conds[i].val
+		}
+		return false
+	}
+	for _, c := range a.childColls(parent) {
+		c := c
+		if len(a.childColls(c.ID)) == 0 {
+			m.Item(c.Name).Checked(isSel(c.ID)).OnClick(func() { pick(c) })
+			continue
+		}
+		sub := m.Submenu(c.Name, func(sub *ui.Menu) {
+			sub.Item(c.Name).Checked(isSel(c.ID)).OnClick(func() { pick(c) })
+			sub.Separator()
+			a.advBuildCollMenu(sub, c.ID, uid, curSig)
+		})
+		if a.collSubtreeMatches(c.ID, isSel) {
+			sub.Trailing("✓")
+		}
+	}
 }
 
 func (a *App) advMoreOptions() {

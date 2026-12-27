@@ -55,6 +55,7 @@ type cfield struct {
 
 type citem struct {
 	id, parent int64
+	key        string
 	typ        string
 	deleted    bool
 	added      string
@@ -71,6 +72,7 @@ type citem struct {
 	ctype      string
 	colls      []int64
 	kids       []int64
+	annKids    []int64
 }
 
 func (it *citem) field(name string) (string, bool) {
@@ -86,6 +88,8 @@ type corpus struct {
 	items      []*citem
 	byID       map[int64]*citem
 	collByKey  map[string]int64
+	collKey    map[int64]string
+	collName   map[int64]string
 	collParent map[int64]int64
 }
 
@@ -191,7 +195,13 @@ func (s *Store) WarmFind() {
 }
 
 func (s *Store) buildCorpus() (*corpus, error) {
-	c := &corpus{byID: map[int64]*citem{}, collByKey: map[string]int64{}, collParent: map[int64]int64{}}
+	c := &corpus{
+		byID:       map[int64]*citem{},
+		collByKey:  map[string]int64{},
+		collKey:    map[int64]string{},
+		collName:   map[int64]string{},
+		collParent: map[int64]int64{},
+	}
 	intern := map[string]string{}
 	internStr := func(v string) string {
 		if existing, ok := intern[v]; ok {
@@ -204,7 +214,7 @@ func (s *Store) buildCorpus() (*corpus, error) {
 	const itemChunk = 500
 	var lastID int64 = -1
 	for {
-		r, err := s.Query(`SELECT id, parent, type, deleted, added, modified FROM items WHERE id > ? ORDER BY id LIMIT ?`, lastID, itemChunk)
+		r, err := s.Query(`SELECT id, key, parent, type, deleted, added, modified FROM items WHERE id > ? ORDER BY id LIMIT ?`, lastID, itemChunk)
 		if err != nil {
 			return nil, err
 		}
@@ -216,6 +226,7 @@ func (s *Store) buildCorpus() (*corpus, error) {
 			lastID = id
 			it := &citem{
 				id:       id,
+				key:      Fold(r.Str("key")),
 				parent:   r.Int("parent"),
 				typ:      internStr(r.Str("type")),
 				deleted:  r.Int("deleted") != 0,
@@ -230,8 +241,12 @@ func (s *Store) buildCorpus() (*corpus, error) {
 		}
 	}
 	for _, it := range c.items {
-		if p, ok := c.byID[it.parent]; ok && it.typ != "annotation" {
-			p.kids = append(p.kids, it.id)
+		if p, ok := c.byID[it.parent]; ok {
+			if it.typ == "annotation" {
+				p.annKids = append(p.annKids, it.id)
+			} else {
+				p.kids = append(p.kids, it.id)
+			}
 		}
 	}
 
@@ -285,10 +300,13 @@ func (s *Store) buildCorpus() (*corpus, error) {
 				list = list[:0]
 			}
 			name, val := internStr(fr.Str("name")), fr.Str("val")
-			if name == "date" {
-				it.date = sqlDatePart(val)
-				if len(it.date) >= 4 && it.date[:4] != "0000" {
-					it.year = it.date[:4]
+			if name == "date" || (it.date == "" && (name == "issueDate" || name == "dateDecided" || name == "dateEnacted")) {
+				d := sqlDatePart(val)
+				if d != "" {
+					it.date = d
+					if len(d) >= 4 && d[:4] != "0000" {
+						it.year = d[:4]
+					}
 				}
 			}
 			list = append(list, foldedField{name, Fold(val)})
@@ -304,13 +322,29 @@ func (s *Store) buildCorpus() (*corpus, error) {
 			if it == nil {
 				continue
 			}
-			first, last := cr.Str("first"), cr.Str("last")
-			name := strings.TrimSpace(first + " " + last)
-			alt := strings.TrimSpace(last + " " + first)
-			if it.creators != "" {
-				it.creators += "\x00"
+			first, last := strings.TrimSpace(cr.Str("first")), strings.TrimSpace(cr.Str("last"))
+			var parts []string
+			if full := strings.TrimSpace(first + " " + last); full != "" {
+				parts = append(parts, Fold(full))
 			}
-			it.creators += Fold(name + "\x00" + alt)
+			if alt := strings.TrimSpace(last + " " + first); alt != "" && alt != strings.TrimSpace(first+" "+last) {
+				parts = append(parts, Fold(alt))
+			}
+			if first != "" && last != "" {
+				parts = append(parts, Fold(last+", "+first))
+			}
+			if last != "" {
+				parts = append(parts, Fold(last))
+			}
+			if first != "" && first != last {
+				parts = append(parts, Fold(first))
+			}
+			if len(parts) > 0 {
+				if it.creators != "" {
+					it.creators += "\x00"
+				}
+				it.creators += strings.Join(parts, "\x00")
+			}
 		}
 
 		tr, err := s.Query(`SELECT item, name FROM tags WHERE item >= ? AND item <= ?`, lo, hi)
@@ -364,21 +398,31 @@ func (s *Store) buildCorpus() (*corpus, error) {
 		}
 	}
 
-	clr, err := s.Query(`SELECT id, key, parent FROM collections`)
+	clr, err := s.Query(`SELECT id, key, name, parent FROM collections`)
 	if err != nil {
 		return nil, err
 	}
 	for clr.Next() {
-		c.collByKey[clr.Str("key")] = clr.Int("id")
-		c.collParent[clr.Int("id")] = clr.Int("parent")
+		id := clr.Int("id")
+		key := clr.Str("key")
+		c.collByKey[key] = id
+		c.collKey[id] = key
+		c.collName[id] = Fold(clr.Str("name"))
+		c.collParent[id] = clr.Int("parent")
 	}
 	return c, nil
 }
 
 func sqlDatePart(v string) string {
+	v = strings.TrimSpace(v)
+	v = strings.Trim(v, "[]?")
 	head, _, _ := strings.Cut(strings.TrimSpace(v), " ")
+	head, _, _ = strings.Cut(head, "T")
 	if len(head) == 10 && head[4] == '-' && head[7] == '-' {
 		return head
+	}
+	if d := parseDateValue(head); d != "" {
+		return d
 	}
 	if len(head) >= 4 {
 		if _, err := strconv.Atoi(head[:4]); err == nil {
@@ -484,7 +528,7 @@ func (s *Store) find(conds []Condition, opts FindOptions, seen map[string]bool) 
 		}
 	}
 	for _, cd := range conds {
-		pr, err := s.condPred(c, cd, &p, ft, seen)
+		pr, err := s.condPred(c, cd, &p, opts, ft, seen)
 		if err != nil {
 			return nil, err
 		}
@@ -626,7 +670,7 @@ func fieldPred(names []string, m func(string) bool) pred {
 	}
 }
 
-func (s *Store) condPred(c *corpus, cd Condition, p *plan, ft map[string]map[int64]bool, seen map[string]bool) (pred, error) {
+func (s *Store) condPred(c *corpus, cd Condition, p *plan, opts FindOptions, ft map[string]map[int64]bool, seen map[string]bool) (pred, error) {
 	op := cd.Operator
 	val := Fold(strings.TrimSpace(cd.Value))
 	m := textMatch(op, val)
@@ -634,6 +678,9 @@ func (s *Store) condPred(c *corpus, cd Condition, p *plan, ft map[string]map[int
 	case "joinMode", "recursive", "noChildren", "includeParentsAndChildren", "deleted", "libraryID", "blockStart", "blockEnd", "retracted", "publications", "feed":
 		return nil, nil
 	case "quicksearch-titleCreatorYear", "quicksearch-fields", "quicksearch-everything", "quicksearch-titleCreatorYearNote":
+		if parsed := ParseQuickSearch(cd.Value); parsed.HasSyntax && parsed.Root != nil {
+			return s.syntaxPred(c, cd.Condition, parsed.Root, opts, ft)
+		}
 		return quickPred(cd.Condition, cd.Value, ft), nil
 	case "title":
 		return negate(op, fieldPred(mappedFields("title"), m)), nil
@@ -727,13 +774,14 @@ func (s *Store) condPred(c *corpus, cd Condition, p *plan, ft map[string]map[int
 			}
 		}
 		return negate(op, func(it *citem) bool { return set[it.id] }), nil
-	case "dateAdded", "dateModified", "date", "accessDate":
-		return dateCond(cd.Condition, op, strings.TrimSpace(cd.Value)), nil
 	case "unfiled":
 		if !flagOn(cd) {
 			return nil, nil
 		}
 		return func(it *citem) bool { return it.parent == 0 && len(it.colls) == 0 }, nil
+	}
+	if IsDateField(cd.Condition) {
+		return dateCond(cd.Condition, op, strings.TrimSpace(cd.Value)), nil
 	}
 	if strings.HasPrefix(cd.Condition, "num") {
 		return nil, nil
@@ -741,17 +789,35 @@ func (s *Store) condPred(c *corpus, cd Condition, p *plan, ft map[string]map[int
 	return negate(op, fieldPred(mappedFields(cd.Condition), m)), nil
 }
 
+func isItemKey(w string) bool {
+	if len(w) != 8 {
+		return false
+	}
+	for i := 0; i < 8; i++ {
+		c := w[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+			return false
+		}
+	}
+	return true
+}
+
 func quickPred(cond, q string, ft map[string]map[int64]bool) pred {
 	type wordPred struct {
-		m    func(string) bool
-		word string
-		ft   map[int64]bool
+		m     func(string) bool
+		word  string
+		isKey bool
+		ft    map[int64]bool
 	}
 	var words []wordPred
 	for _, w := range SplitWords(q) {
 		raw := strings.TrimPrefix(w, `"`)
 		f := Fold(raw)
-		wp := wordPred{m: func(s string) bool { return strings.Contains(s, f) }, word: f}
+		wp := wordPred{
+			m:     func(s string) bool { return strings.Contains(s, f) },
+			word:  f,
+			isKey: !strings.HasPrefix(w, `"`) && isItemKey(raw),
+		}
 		if cond == "quicksearch-everything" {
 			wp.ft = ft["q:"+w]
 		}
@@ -762,7 +828,7 @@ func quickPred(cond, q string, ft map[string]map[int64]bool) pred {
 	tcy = append(tcy, "shortTitle", "court")
 	return func(it *citem) bool {
 		for _, w := range words {
-			if !quickWord(cond, it, w.m, tcy) && !w.ft[it.id] {
+			if !quickWord(cond, it, w.word, w.isKey, w.m, tcy) && !w.ft[it.id] {
 				return false
 			}
 		}
@@ -770,7 +836,10 @@ func quickPred(cond, q string, ft map[string]map[int64]bool) pred {
 	}
 }
 
-func quickWord(cond string, it *citem, m func(string) bool, tcy []string) bool {
+func quickWord(cond string, it *citem, word string, isKey bool, m func(string) bool, tcy []string) bool {
+	if isKey && it.key != "" && it.key == word {
+		return true
+	}
 	switch it.typ {
 	case "annotation":
 		return cond == "quicksearch-everything" && (m(it.annText) || m(it.annComment))
@@ -807,19 +876,102 @@ func quickWord(cond string, it *citem, m func(string) bool, tcy []string) bool {
 	return false
 }
 
-func dateCond(name, op, val string) pred {
-	get := func(it *citem) string {
-		switch name {
-		case "dateAdded":
-			return it.added
-		case "dateModified":
-			return it.modified
-		case "date":
+func extraDateAliases(name string) []string {
+	switch name {
+	case "originalDate":
+		return []string{"original date", "original-date", "originaldate"}
+	case "priorityDate":
+		return []string{"priority date", "priority-date", "prioritydate", "original date", "original-date"}
+	case "filingDate":
+		return []string{"filing date", "filing-date", "filingdate", "submitted"}
+	case "issueDate":
+		return []string{"issue date", "issue-date", "issuedate", "issued"}
+	case "accessDate":
+		return []string{"access date", "access-date", "accessdate", "accessed"}
+	case "dateDecided":
+		return []string{"date decided", "date-decided", "datedecided"}
+	case "dateEnacted":
+		return []string{"date enacted", "date-enacted", "dateenacted"}
+	case "eventDate":
+		return []string{"event date", "event-date", "eventdate"}
+	case "date":
+		return []string{"issued", "date"}
+	}
+	return nil
+}
+
+func extraKeyLookup(it *citem, keys ...string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	extra, ok := it.field("extra")
+	if !ok || extra == "" {
+		return ""
+	}
+	for _, line := range strings.Split(extra, "\n") {
+		k, v, hasColon := strings.Cut(line, ":")
+		if !hasColon {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		normKey := strings.Join(strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(k)), " ")
+		for _, want := range keys {
+			normWant := strings.Join(strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(want)), " ")
+			if k == want || normKey == normWant {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+func itemDateValue(it *citem, name string) string {
+	switch name {
+	case "dateAdded":
+		return it.added
+	case "dateModified":
+		return it.modified
+	case "date":
+		if it.date != "" {
 			return it.date
 		}
-		v, _ := it.field(name)
-		return sqlDatePart(v)
+		for _, fn := range mappedFields("date") {
+			if v, ok := it.field(fn); ok && v != "" {
+				if d := sqlDatePart(v); d != "" {
+					return d
+				}
+			}
+		}
+	default:
+		if v, ok := it.field(name); ok && v != "" {
+			if d := sqlDatePart(v); d != "" {
+				return d
+			}
+		}
 	}
+	if ev := extraKeyLookup(it, extraDateAliases(name)...); ev != "" {
+		return sqlDatePart(ev)
+	}
+	return ""
+}
+
+func datePartPrefix(d string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(d, "-00"), "-00")
+}
+
+func datePartBefore(v, d string) bool {
+	return v < d
+}
+
+func datePartAfter(v, d string) bool {
+	return v > d && !strings.HasPrefix(v, datePartPrefix(d))
+}
+
+func dateCond(name, op, val string) pred {
 	if op == "isInTheLast" {
 		n, unit := 0, "days"
 		fmt.Sscanf(val, "%d %s", &n, &unit)
@@ -833,18 +985,22 @@ func dateCond(name, op, val string) pred {
 		default:
 			since = now.AddDate(0, 0, -n)
 		}
-		lim := since.Format("2006-01-02 15:04:05")
-		if name == "date" {
-			lim = lim[:10]
-		}
+		limFull := since.Format("2006-01-02 15:04:05")
+		limDay := limFull[:10]
 		return func(it *citem) bool {
-			v := get(it)
-			return v != "" && v >= lim
+			v := itemDateValue(it, name)
+			if v == "" {
+				return false
+			}
+			if len(v) <= 10 {
+				return v >= limDay
+			}
+			return v >= limFull
 		}
 	}
 	d := parseDateValue(val)
 	pr := func(it *citem) bool {
-		v := get(it)
+		v := itemDateValue(it, name)
 		if v == "" || d == "" {
 			return false
 		}
@@ -853,14 +1009,19 @@ func dateCond(name, op, val string) pred {
 		}
 		switch op {
 		case "isBefore":
-			return v < d
+			return datePartBefore(v, d)
 		case "isAfter":
-			return v > d && !strings.HasPrefix(v, strings.TrimSuffix(strings.TrimSuffix(d, "-00"), "-00"))
+			return datePartAfter(v, d)
 		}
-		return strings.HasPrefix(v, strings.TrimSuffix(strings.TrimSuffix(d, "-00"), "-00"))
+		return strings.HasPrefix(v, datePartPrefix(d))
 	}
 	if op == "isNot" {
-		return func(it *citem) bool { return !pr(it) }
+		return func(it *citem) bool {
+			if (it.typ == "note" || it.typ == "annotation") && name != "dateAdded" && name != "dateModified" {
+				return false
+			}
+			return !pr(it)
+		}
 	}
 	return pr
 }
@@ -874,16 +1035,21 @@ func parseDateValue(v string) string {
 		return time.Now().AddDate(0, 0, -1).Format("2006-01-02")
 	}
 	parts := strings.Split(v, "-")
-	if len(parts) == 0 || len(parts[0]) != 4 {
+	if len(parts) == 0 || len(parts) > 3 || len(parts[0]) != 4 {
+		return ""
+	}
+	if yr, err := strconv.Atoi(parts[0]); err != nil || yr < 1 || yr > 9999 {
 		return ""
 	}
 	out := parts[0]
 	for i := 1; i < 3; i++ {
 		p := "00"
 		if i < len(parts) {
-			if n, err := strconv.Atoi(parts[i]); err == nil {
-				p = fmt.Sprintf("%02d", n)
+			n, err := strconv.Atoi(parts[i])
+			if err != nil || n < 0 || n > 31 {
+				return ""
 			}
+			p = fmt.Sprintf("%02d", n)
 		}
 		out += "-" + p
 	}
