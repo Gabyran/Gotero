@@ -510,11 +510,11 @@ func (a *App) windowMenuTitle() string {
 }
 
 func (a *App) moveTabOrHomeToWindow(tab *readerTab, dst *App) {
-	if a == nil || dst == nil || a == dst {
+	if a == nil || dst == nil || a == dst || dst.isWindowClosed() || !dst.isLiveWindow() {
 		return
 	}
 	if tab != nil {
-		a.moveTabToWindow(tab, dst, -1)
+		moveOrFocusTabInWindow(a, dst, tab, -1)
 		return
 	}
 	st := a.captureLibrary()

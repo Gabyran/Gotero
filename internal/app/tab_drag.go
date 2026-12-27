@@ -94,29 +94,85 @@ func (a *App) bindTabDrag(el ui.Element, tab *readerTab) {
 	})
 }
 
+func (a *App) findEquivalentTab(tab *readerTab) *readerTab {
+	if a == nil || tab == nil {
+		return nil
+	}
+	for _, existing := range a.tabs().list {
+		if existing == nil {
+			continue
+		}
+		if existing == tab {
+			return existing
+		}
+		switch tab.kind {
+		case tabNote:
+			if existing.kind == tabNote && ((tab.item != 0 && existing.item == tab.item) || (tab.key != "" && existing.key == tab.key)) {
+				return existing
+			}
+		case tabAdvanced:
+			if existing.kind == tabAdvanced {
+				return existing
+			}
+		case tabReader:
+			if existing.kind == tabReader && tab.att != 0 && existing.att == tab.att {
+				return existing
+			}
+		}
+	}
+	return nil
+}
+
+func moveOrFocusTabInWindow(src, dst *App, tab *readerTab, index int) {
+	if dst == nil || tab == nil || dst.isWindowClosed() || !dst.isLiveWindow() {
+		return
+	}
+	if src == nil || (src != dst && src.tabIndex(tab) < 0) {
+		src = dst.ownerWindowOfTab(tab)
+	}
+	if src == dst {
+		to := index
+		if to < 0 || to >= len(dst.tabs().list) {
+			to = max(0, len(dst.tabs().list)-1)
+		}
+		dst.moveTab(tab, to)
+		return
+	}
+	if src != nil && tab.kind == tabNote {
+		src.flushNote()
+	}
+	if existing := dst.findEquivalentTab(tab); existing != nil {
+		if src != nil {
+			src.detachTab(tab)
+		}
+		if existing.kind == tabNote && existing.item != 0 && dst.st != nil {
+			if n, err := dst.st.Note(existing.item); err == nil && n != nil {
+				if t := store.NoteTitle(n.HTML); t != "" {
+					existing.title = t
+				}
+			}
+		}
+		dst.selectTab(existing)
+		dst.syncPopoutRefForTab(existing)
+		dst.focusMainWindow()
+		dst.saveWindowSession()
+		return
+	}
+	if src == nil {
+		dst.attachTab(tab, index)
+		dst.selectTab(tab)
+		dst.syncPopoutRefForTab(tab)
+		dst.focusMainWindow()
+		return
+	}
+	src.moveTabToWindow(tab, dst, index)
+}
+
 func (a *App) acceptTabDrop(d tabDrag, index int) {
 	if a == nil || d.tab == nil {
 		return
 	}
-	src := d.from
-	if src == nil {
-		src = a.ownerWindowOfTab(d.tab)
-	}
-	if src == nil {
-		a.attachTab(d.tab, index)
-		a.selectTab(d.tab)
-		a.focusMainWindow()
-		return
-	}
-	if src == a {
-		to := index
-		if to < 0 || to >= len(a.tabs().list) {
-			to = max(0, len(a.tabs().list)-1)
-		}
-		a.moveTab(d.tab, to)
-		return
-	}
-	src.moveTabToWindow(d.tab, a, index)
+	moveOrFocusTabInWindow(d.from, a, d.tab, index)
 }
 
 func isWaylandWithoutCursorPos(pt image.Point) bool {
