@@ -14,8 +14,12 @@ import (
 const tabSessionPref = "reader.tabs"
 
 type tabSessionEntry struct {
-	Key   string `json:"key"`
-	Group string `json:"group,omitempty"`
+	Key    string       `json:"key"`
+	Group  string       `json:"group,omitempty"`
+	Kind   tabKind      `json:"kind,omitempty"`
+	Pinned bool         `json:"pinned,omitempty"`
+	Lib    *libTabState `json:"lib,omitempty"`
+	Item   int64        `json:"item,omitempty"`
 }
 
 type tabSessionGroup struct {
@@ -26,9 +30,12 @@ type tabSessionGroup struct {
 }
 
 type tabSession struct {
-	Tabs   []tabSessionEntry `json:"tabs"`
-	Cur    int               `json:"cur"`
-	Groups []tabSessionGroup `json:"groups,omitempty"`
+	Tabs       []tabSessionEntry `json:"tabs"`
+	Cur        int               `json:"cur"`
+	Groups     []tabSessionGroup `json:"groups,omitempty"`
+	NoHome     bool              `json:"noHome,omitempty"`
+	HomePinned *bool             `json:"homePinned,omitempty"`
+	Home       *libTabState      `json:"home,omitempty"`
 }
 
 type tabMeta struct {
@@ -246,26 +253,7 @@ func (a *App) tabMetaUsable(m tabMeta) bool {
 }
 
 func (a *App) saveTabSession() {
-	if a.st == nil {
-		return
-	}
-	ts := a.tabs()
-	a.pruneTabGroups()
-	s := tabSession{Cur: -1}
-	for i, t := range ts.list {
-		s.Tabs = append(s.Tabs, tabSessionEntry{Key: t.key, Group: t.group})
-		if t == ts.cur {
-			s.Cur = i
-		}
-	}
-	for _, g := range ts.groups {
-		s.Groups = append(s.Groups, tabSessionGroup{ID: g.ID, Name: g.Name, Color: g.Color, Collapsed: g.Collapsed})
-	}
-	raw, err := json.Marshal(s)
-	if err != nil {
-		return
-	}
-	a.st.SetPref(tabSessionPref, string(raw))
+	a.saveWindowSession()
 }
 
 func (a *App) itemIDByKeyAny(key string) int64 {
@@ -313,10 +301,28 @@ func (a *App) restoreTabSession() {
 	if json.Unmarshal([]byte(raw), &s) != nil {
 		return
 	}
+	a.restoreTabSessionData(s, true)
+}
+
+func (a *App) restoreTabSessionData(s tabSession, isFirst bool) {
 	ts := a.tabs()
 	ts.list = nil
 	ts.cur = nil
 	ts.groups = nil
+	ts.liveLib = nil
+	ts.noHome = s.NoHome
+	ts.homePinInit = true
+	if s.HomePinned != nil {
+		ts.homePinned = *s.HomePinned
+	} else {
+		ts.homePinned = isFirst
+	}
+	if s.Home != nil {
+		ts.homeState = cloneLibTabState(*s.Home)
+	} else {
+		ts.homeState = libTabState{}
+	}
+
 	for _, g := range s.Groups {
 		if g.ID == "" || strings.TrimSpace(g.Name) == "" {
 			continue
@@ -329,7 +335,7 @@ func (a *App) restoreTabSession() {
 
 	keys := make([]string, 0, len(s.Tabs))
 	for _, e := range s.Tabs {
-		if e.Key != "" {
+		if e.Kind == tabReader && e.Key != "" {
 			keys = append(keys, e.Key)
 		}
 	}
@@ -337,17 +343,46 @@ func (a *App) restoreTabSession() {
 
 	var cur *readerTab
 	for i, e := range s.Tabs {
-		m, ok := metas[e.Key]
-		if !ok || !a.tabMetaUsable(m) {
-			continue
+		var tab *readerTab
+		switch e.Kind {
+		case tabLibrary:
+			st := libTabState{Nav: "lib"}
+			if e.Lib != nil {
+				st = cloneLibTabState(*e.Lib)
+			}
+			tab = &readerTab{
+				key:    nextLibTabKey(),
+				kind:   tabLibrary,
+				pinned: e.Pinned,
+				lib:    &st,
+				title:  a.libStateTitle(st),
+			}
+		case tabNote, tabAdvanced:
+			k := e.Key
+			if k == "" {
+				k = string(e.Kind) + ":" + nextLibTabKey()
+			}
+			tab = &readerTab{
+				key:    k,
+				kind:   e.Kind,
+				pinned: e.Pinned,
+				item:   e.Item,
+				title:  k,
+			}
+		default:
+			m, ok := metas[e.Key]
+			if !ok || !a.tabMetaUsable(m) {
+				continue
+			}
+			tab = &readerTab{
+				att:    m.id,
+				key:    e.Key,
+				pinned: e.Pinned,
+				title:  a.formatTabMetaTitle(m),
+				author: m.author,
+			}
 		}
-		tab := &readerTab{
-			att:    m.id,
-			key:    e.Key,
-			title:  a.formatTabMetaTitle(m),
-			author: m.author,
-		}
-		if e.Group != "" && a.tabGroupByID(e.Group) != nil {
+		if !tab.pinned && e.Group != "" && a.tabGroupByID(e.Group) != nil {
 			tab.group = e.Group
 		}
 		ts.list = append(ts.list, tab)
@@ -356,12 +391,30 @@ func (a *App) restoreTabSession() {
 		}
 	}
 	a.normalizeTabGroups()
-	a.bumpTabs()
+	a.sortPinnedTabsFirst()
+
+	if cur == nil && ts.noHome && len(ts.list) > 0 {
+		cur = ts.list[0]
+	}
+
 	if cur == nil {
+		ts.homePending = false
+		if !ts.noHome && !isDefaultLibTabState(ts.homeState) && a.colOn != nil {
+			a.applyLibrary(ts.homeState)
+		}
+		a.bumpTabs()
 		return
 	}
+
 	ts.cur = cur
 	ts.seq++
 	cur.used = ts.seq
+	ts.homePending = !ts.noHome && !isDefaultLibTabState(ts.homeState)
+	if cur.kind == tabLibrary {
+		ts.liveLib = cur
+		if cur.lib != nil && a.colOn != nil {
+			a.applyLibrary(*cur.lib)
+		}
+	}
 	a.bumpTabs()
 }

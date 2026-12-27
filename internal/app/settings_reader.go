@@ -262,25 +262,30 @@ func (a *App) settingsFileHandlerRow(label, pref string) {
 }
 
 func (a *App) refreshReaderTabTitles() {
-	list := a.tabs().list
+	list := a.allTabs()
 	if len(list) == 0 {
 		return
 	}
 	keys := make([]string, 0, len(list))
 	for _, t := range list {
-		if t.key != "" {
+		if t != nil && t.kind == tabReader && t.key != "" {
 			keys = append(keys, t.key)
 		}
 	}
 	metas := a.tabMetaByKeys(keys)
 	for _, t := range list {
+		if t == nil || t.kind != tabReader {
+			continue
+		}
 		if m, ok := metas[t.key]; ok {
 			t.title = a.formatTabMetaTitle(m)
 		} else {
 			t.title = a.tabTitle(t.att, t.key)
 		}
 	}
-	a.invalidate()
+	a.eachWindow(func(w *App) {
+		w.invalidate()
+	})
 }
 
 func (a *App) tabReaderTitle(name, key string) string {

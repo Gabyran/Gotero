@@ -153,7 +153,7 @@ const sortPref = "table.sort"
 func (a *App) loadSort() {
 	col, desc := "title", false
 	a.subSort = ""
-	raw := strings.TrimSpace(a.st.Pref(sortPref, ""))
+	raw := strings.TrimSpace(a.winPref(sortPref, ""))
 	if raw != "" {
 		primary, sub, _ := strings.Cut(raw, ",")
 		if id, dir, ok := strings.Cut(primary, ":"); ok && id != "" {
@@ -193,7 +193,7 @@ func (a *App) saveSort() {
 		return
 	}
 	a.sortPrefSeen = v
-	if err := a.st.SetPref(sortPref, v); err != nil {
+	if err := a.setWinPref(sortPref, v); err != nil {
 		a.logf("table sort: %v", err)
 	}
 }

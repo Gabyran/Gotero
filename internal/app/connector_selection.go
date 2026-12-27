@@ -20,7 +20,11 @@ func (a *App) newConnectorSelection() *appConnectorSelection {
 }
 
 func (s *appConnectorSelection) SelectedTarget(ctx context.Context) (connector.Target, error) {
-	cur := s.app.currentScope()
+	targetApp := s.app.activeApp()
+	if targetApp == nil {
+		targetApp = s.app
+	}
+	cur := targetApp.currentScope()
 	s.mu.Lock()
 	override := ""
 	if s.override != "" && s.atScope == cur {
@@ -29,16 +33,16 @@ func (s *appConnectorSelection) SelectedTarget(ctx context.Context) (connector.T
 	s.mu.Unlock()
 
 	if override != "" {
-		if t, err := s.app.st.ResolveTarget(ctx, override); err == nil {
+		if t, err := targetApp.st.ResolveTarget(ctx, override); err == nil {
 			return t, nil
 		}
 	}
 	if cur.kind == "coll" && cur.id > 0 {
-		if t, err := s.app.st.ResolveTarget(ctx, fmt.Sprintf("C%d", cur.id)); err == nil {
+		if t, err := targetApp.st.ResolveTarget(ctx, fmt.Sprintf("C%d", cur.id)); err == nil {
 			return t, nil
 		}
 	}
-	libs, err := s.app.st.Libraries(ctx)
+	libs, err := targetApp.st.Libraries(ctx)
 	if err != nil {
 		return connector.Target{}, err
 	}
@@ -48,13 +52,17 @@ func (s *appConnectorSelection) SelectedTarget(ctx context.Context) (connector.T
 		}
 	}
 	if len(libs) > 0 {
-		return s.app.st.ResolveTarget(ctx, libs[0].TreeViewID())
+		return targetApp.st.ResolveTarget(ctx, libs[0].TreeViewID())
 	}
 	return connector.Target{}, connector.ErrNotFound
 }
 
 func (s *appConnectorSelection) SelectTarget(_ context.Context, treeViewID string) error {
-	cur := s.app.currentScope()
+	targetApp := s.app.activeApp()
+	if targetApp == nil {
+		targetApp = s.app
+	}
+	cur := targetApp.currentScope()
 	s.mu.Lock()
 	s.override = treeViewID
 	s.atScope = cur

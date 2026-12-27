@@ -23,7 +23,7 @@ func (r *nativeReader) reopenAttachmentTabs() {
 		return
 	}
 	path, _ := app.attachmentFilePath(r.opts.Key)
-	for _, tab := range app.tabs().list {
+	for _, tab := range app.allTabs() {
 		if tab == nil || tab.r == nil || tab.r == r {
 			continue
 		}

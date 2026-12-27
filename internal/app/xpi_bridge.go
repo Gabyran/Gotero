@@ -105,7 +105,17 @@ func (u *xpiBridgeUI) push(req *xpiUIRequest) bool {
 	if u == nil || u.a == nil {
 		return false
 	}
-	a := u.a
+	a := u.a.activeApp()
+	if a == nil {
+		a = u.a
+	}
+	hb := &u.a.hostApp().xpiBridge
+	hb.mu.Lock()
+	stopped := hb.stopped
+	hb.mu.Unlock()
+	if stopped {
+		return false
+	}
 	b := &a.xpiBridge
 	b.mu.Lock()
 	if b.stopped {
@@ -237,11 +247,19 @@ func (a *App) stopXPIBridge() {
 }
 
 func (a *App) pluginsChanged() {
-	a.refreshPluginBar()
-	a.refreshPluginColumns()
-	a.refreshPluginSections()
-	a.invalidatePluginInfo(nil)
-	a.xpiWakeWatcher()
+	a.eachWindow(func(w *App) {
+		w.refreshPluginBar()
+		w.refreshPluginColumns()
+		w.refreshPluginSections()
+		w.invalidatePluginInfo(nil)
+	})
+	if !a.isLiveWindow() {
+		a.refreshPluginBar()
+		a.refreshPluginColumns()
+		a.refreshPluginSections()
+		a.invalidatePluginInfo(nil)
+	}
+	a.hostApp().xpiWakeWatcher()
 }
 
 func (a *App) xpiWakeWatcher() {
@@ -430,7 +448,7 @@ func (a *App) xpiSelectionSig() string {
 	selID := a.sig().selID.Peek()
 	chosen := a.lv().chosen.PeekLen()
 	att := int64(0)
-	if tab := a.tabs().cur; tab != nil {
+	if tab := a.tabs().cur; tab != nil && tab.kind == tabReader {
 		att = tab.att
 	}
 	var sig strings.Builder
@@ -483,7 +501,7 @@ func (a *App) xpiSendSelection() {
 	if cur.kind == "coll" {
 		sel.CollectionID = cur.id
 	}
-	if tab := a.tabs().cur; tab != nil {
+	if tab := a.tabs().cur; tab != nil && tab.kind == tabReader {
 		sel.ReaderItemID = tab.att
 	}
 	b := &a.xpiBridge

@@ -21,7 +21,7 @@ func panePrefKey(section int) string {
 func (a *App) loadPaneSections() {
 	a.paneScroll()
 	for i, name := range paneSectionNames {
-		a.shut[i] = a.st.Pref("panes."+name+".open", "true") == "false"
+		a.shut[i] = a.winPref("panes."+name+".open", "true") == "false"
 	}
 }
 
@@ -33,7 +33,7 @@ func (a *App) setPaneOpen(section int, open bool) {
 	if _, ok := paneSectionNames[section]; !ok {
 		return
 	}
-	if err := a.st.SetPref(panePrefKey(section), strconv.FormatBool(open)); err != nil {
+	if err := a.setWinPref(panePrefKey(section), strconv.FormatBool(open)); err != nil {
 		a.logf("pane pref: %v", err)
 	}
 }

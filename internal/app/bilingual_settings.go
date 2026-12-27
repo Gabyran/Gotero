@@ -27,13 +27,17 @@ type biSettingsState struct {
 }
 
 func (a *App) biSig() *biSettingsState {
-	if a.bi.rev == nil {
-		a.bi.rev = ui.NewSignal(0)
-		a.bi.promptOpen = ui.NewSignal(false)
-		a.bi.promptText = ui.NewSignal("")
-		a.bi.clearConfirm = ui.NewSignal(false)
+	h := a.hostApp()
+	if h == nil {
+		h = a
 	}
-	return &a.bi
+	if h.bi.rev == nil {
+		h.bi.rev = ui.NewSignal(0)
+		h.bi.promptOpen = ui.NewSignal(false)
+		h.bi.promptText = ui.NewSignal("")
+		h.bi.clearConfirm = ui.NewSignal(false)
+	}
+	return &h.bi
 }
 
 func (a *App) biRev() *ui.Signal[int] { return a.biSig().rev }
@@ -58,8 +62,8 @@ func (a *App) biStats() bilingual.Stats {
 }
 
 func (a *App) biResetJobs() {
-	for _, t := range a.tabs().list {
-		if t.bi != nil && t.bi.job != nil {
+	for _, t := range a.allTabs() {
+		if t != nil && t.bi != nil && t.bi.job != nil {
 			t.bi.job.Close()
 			t.bi.job = nil
 			t.bi.jobSig = ""

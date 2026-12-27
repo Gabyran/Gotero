@@ -49,25 +49,29 @@ func (a *App) loadLayout() {
 	a.layout.collections = a.layoutPrefOn(prefLayoutCollections)
 	a.layout.item = a.layoutPrefOn(prefLayoutItem)
 	a.layout.tags = a.layoutPrefOn(prefLayoutTags)
-	a.layout.stacked = strings.TrimSpace(a.st.Pref(prefLayoutMode, layoutStandard)) == layoutStacked
-	splitPct = a.splitPrefPct(prefSplitPct, splitPct)
-	splitStackedPct = a.splitPrefPct(prefSplitStackedPct, splitStackedPct)
+	a.layout.stacked = strings.TrimSpace(a.winPref(prefLayoutMode, layoutStandard)) == layoutStacked
+	sp := a.splitPrefPct(prefSplitPct, splitPct)
+	ssp := a.splitPrefPct(prefSplitStackedPct, splitStackedPct)
+	if !a.usesWindowConf() {
+		splitPct = sp
+		splitStackedPct = ssp
+	}
 	lv, side := a.lv(), a.sig().sideW
-	lv.split.Set(splitPct)
-	lv.splitStacked.Set(splitStackedPct)
+	lv.split.Set(sp)
+	lv.splitStacked.Set(ssp)
 	w := side.Peek()
 	if w <= 0 {
 		w = sidebarDefaultW
 	}
 	w = a.sidebarPrefWidth(w)
 	side.Set(w)
-	a.layout.splitWritten = splitPct
-	a.layout.stackWritten = splitStackedPct
+	a.layout.splitWritten = sp
+	a.layout.stackWritten = ssp
 	a.layout.sideWritten = w
 }
 
 func (a *App) sidebarPrefWidth(fallback float32) float32 {
-	v := strings.TrimSpace(a.st.Pref(prefSidebarWidth, ""))
+	v := strings.TrimSpace(a.winPref(prefSidebarWidth, ""))
 	if v == "" {
 		return fallback
 	}
@@ -79,7 +83,7 @@ func (a *App) sidebarPrefWidth(fallback float32) float32 {
 }
 
 func (a *App) splitPrefPct(key string, fallback float32) float32 {
-	v := strings.TrimSpace(a.st.Pref(key, ""))
+	v := strings.TrimSpace(a.winPref(key, ""))
 	if v == "" {
 		return fallback
 	}
@@ -105,11 +109,13 @@ func (a *App) trackSplitPrefs() {
 
 func (a *App) trackSplitPref(key string, v *ui.Signal[float32], written *float32) {
 	ui.Watch(v.Get, func(cur, _ float32) {
-		switch key {
-		case prefSplitPct:
-			splitPct = cur
-		case prefSplitStackedPct:
-			splitStackedPct = cur
+		if !a.usesWindowConf() {
+			switch key {
+			case prefSplitPct:
+				splitPct = cur
+			case prefSplitStackedPct:
+				splitStackedPct = cur
+			}
 		}
 		if cur <= 0 || cur == *written {
 			return
@@ -140,17 +146,17 @@ func (a *App) saveSplitPref(key string, v *ui.Signal[float32], written *float32)
 		return
 	}
 	*written = cur
-	if err := a.st.SetPref(key, splitPrefValue(cur)); err != nil {
+	if err := a.setWinPref(key, splitPrefValue(cur)); err != nil {
 		a.logf("layout pref: %v", err)
 	}
 }
 
 func (a *App) layoutPrefOn(key string) bool {
-	return strings.TrimSpace(a.st.Pref(key, "true")) != "false"
+	return strings.TrimSpace(a.winPref(key, "true")) != "false"
 }
 
 func (a *App) saveLayoutPref(key string, on bool) {
-	if err := a.st.SetPref(key, boolPref(on)); err != nil {
+	if err := a.setWinPref(key, boolPref(on)); err != nil {
 		a.logf("layout pref: %v", err)
 	}
 }
@@ -164,7 +170,7 @@ func (a *App) setLayoutStacked(on bool) {
 	if on {
 		mode = layoutStacked
 	}
-	if err := a.st.SetPref(prefLayoutMode, mode); err != nil {
+	if err := a.setWinPref(prefLayoutMode, mode); err != nil {
 		a.logf("layout pref: %v", err)
 	}
 	a.refreshMain()

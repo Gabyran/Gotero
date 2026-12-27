@@ -15,14 +15,22 @@ func (a *App) incomingDir() string {
 }
 
 func (a *App) pollIncoming() {
-	if a.win == nil {
+	act := a.activeApp()
+	if act == nil {
+		act = a
+	}
+	w := act.win
+	if w == nil {
+		w = a.win
+	}
+	if w == nil {
 		return
 	}
 	msgs := instance.Pop(a.incomingDir())
 	if len(msgs) == 0 {
 		return
 	}
-	a.win.Update(func() {
+	w.Update(func() {
 		for _, args := range msgs {
 			a.handleIncomingArgs(args)
 		}
@@ -30,24 +38,25 @@ func (a *App) pollIncoming() {
 }
 
 func (a *App) handleIncomingArgs(args []string) {
+	target := a.activeApp()
+	if target == nil {
+		target = a
+	}
 	for _, arg := range args {
 		if uri.HasScheme(arg) {
-			if err := a.HandleURI(arg); err != nil {
-				a.setStatus(err.Error())
-				if a.win == nil {
-					a.sig().status.Set(err.Error())
+			if err := target.HandleURI(arg); err != nil {
+				target.setStatus(err.Error())
+				if target.win == nil {
+					target.sig().status.Set(err.Error())
 				}
 			}
 			continue
 		}
 		if strings.EqualFold(filepath.Ext(arg), ".csl") {
-			a.handleOpenFile(arg)
+			target.handleOpenFile(arg)
 		}
 	}
-	if a.win != nil {
-		a.win.Show()
-		a.win.Focus()
-	}
+	target.focusMainWindow()
 }
 
 func (a *App) forwardToRunning() {

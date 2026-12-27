@@ -32,7 +32,23 @@ type appSignals struct {
 }
 
 func (a *App) sig() *appSignals {
+	var shared *appSignals
+	if wc := a.wcore.Load(); wc != nil && wc.host != nil && wc.host != a {
+		shared = wc.host.sig()
+	}
 	a.sigOnce.Do(func() {
+		connMsg := ui.NewSignal("")
+		updateRev := ui.NewSignal(0)
+		langRev := ui.NewSignal(0)
+		lookRev := ui.NewSignal(0)
+		prefsRev := ui.NewSignal(0)
+		if shared != nil {
+			connMsg = shared.connMsg
+			updateRev = shared.updateRev
+			langRev = shared.langRev
+			lookRev = shared.lookRev
+			prefsRev = shared.prefsRev
+		}
 		a.sigs = &appSignals{
 			nav:       ui.NewSignal("lib"),
 			sideW:     ui.NewSignal[float32](sidebarDefaultW),
@@ -47,20 +63,28 @@ func (a *App) sig() *appSignals {
 			query:     ui.NewSignal(""),
 			cmdQuery:  ui.NewSignal(""),
 			status:    ui.NewSignal(""),
-			connMsg:   ui.NewSignal(""),
-			updateRev: ui.NewSignal(0),
-			langRev:   ui.NewSignal(0),
-			lookRev:   ui.NewSignal(0),
-			prefsRev:  ui.NewSignal(0),
+			connMsg:   connMsg,
+			updateRev: updateRev,
+			langRev:   langRev,
+			lookRev:   lookRev,
+			prefsRev:  prefsRev,
 		}
 	})
 	return a.sigs
 }
 
 func (a *App) syncUI(fn func()) {
-	if a.win != nil {
-		a.win.Update(fn)
+	if w := a.windowPtr(); w != nil {
+		w.Update(fn)
 		return
+	}
+	if !a.isLiveWindow() {
+		if act := a.activeApp(); act != nil {
+			if w := act.windowPtr(); w != nil {
+				w.Update(fn)
+				return
+			}
+		}
 	}
 	fn()
 }

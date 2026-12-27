@@ -41,6 +41,18 @@ func (a *App) menuNewCollection() {
 func (a *App) fileMenuItems() []*mygo.MenuItem {
 	r := a.fileMenuRefsFor()
 	items := []*mygo.MenuItem{
+		{Label: tr("新建窗口"), Accelerator: "CmdOrCtrl+N", Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.openMainWindow(newWindowOptions{})
+		}},
+		{Label: tr("新建文库标签页"), Accelerator: "CmdOrCtrl+T", Click: func(*mygo.MenuItem, *mygo.Window) {
+			st := libTabState{Nav: "lib"}
+			if a.libraryViewActive() {
+				cur := a.captureLibrary()
+				st.Nav, st.Tag = cur.Nav, cur.Tag
+			}
+			a.openLibraryTab(st)
+		}},
+		mygo.Separator(),
 		{Label: tr("新建条目"), Submenu: a.newItemMenuItems()},
 		{Label: tr("新建笔记"), Submenu: []*mygo.MenuItem{
 			{Label: tr("条目笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { a.addNote(true) }},
@@ -161,7 +173,7 @@ func (a *App) isReaderTyping() bool {
 		return true
 	}
 	tab := a.tabs().cur
-	if tab == nil || !tab.loaded() {
+	if tab == nil || tab.kind != tabReader || !tab.loaded() {
 		return false
 	}
 	switch {
@@ -180,7 +192,7 @@ func (a *App) readerUndoRedoState() (active, canUndo bool, undoLabel string, can
 		return false, false, "", false, ""
 	}
 	tab := a.tabs().cur
-	if tab == nil || !tab.loaded() {
+	if tab == nil || tab.kind != tabReader || !tab.loaded() {
 		return false, false, "", false, ""
 	}
 	var undoAct, redoAct string
@@ -337,7 +349,8 @@ func (a *App) syncEditMenu() {
 	}
 	a.syncEditRotateItems()
 	active, canUndo, undoLabel, canRedo, redoLabel := a.readerUndoRedoState()
-	if a.menuBar != nil && rebuildAppMenuBarFn != nil {
+	isInactiveMac := a.menuTargetOS() == platform.Darwin && a.setAppMenuFn == nil && a.activeApp() != a
+	if !isInactiveMac && a.menuBar != nil && rebuildAppMenuBarFn != nil {
 		barUndo := a.menuBar.ItemByID("edit-menu-undo")
 		barRedo := a.menuBar.ItemByID("edit-menu-redo")
 		barReaderMode := barUndo != nil && barUndo.Role == ""
@@ -360,7 +373,7 @@ func (a *App) syncEditMenu() {
 			}
 		}
 	}
-	if r != nil && active && r.readerMode {
+	if !isInactiveMac && r != nil && active && r.readerMode {
 		if r.undo != nil {
 			if r.undo.Label != undoLabel {
 				r.undo.SetLabel(undoLabel)

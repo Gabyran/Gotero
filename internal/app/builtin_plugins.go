@@ -78,14 +78,15 @@ func (a *App) notesHubOn() bool  { return a.prefFeatureOn(prefNotesHubOn, true) 
 func (a *App) notifyFeatureChange() {
 	a.syncUI(a.prefsChanged)
 	a.invalidatePluginsUI()
-	if ts := a.tabs(); ts != nil {
-		for _, t := range ts.list {
-			if t.r != nil && t.r.opts.Wake != nil {
-				t.r.opts.Wake()
-			}
-			if t.flow != nil && t.flow.opts.Wake != nil {
-				t.flow.opts.Wake()
-			}
+	for _, t := range a.allTabs() {
+		if t == nil {
+			continue
+		}
+		if t.r != nil && t.r.opts.Wake != nil {
+			t.r.opts.Wake()
+		}
+		if t.flow != nil && t.flow.opts.Wake != nil {
+			t.flow.opts.Wake()
 		}
 	}
 }
@@ -143,11 +144,9 @@ func (a *App) setTranslateOn(on bool) {
 func (a *App) setBiEnabled(on bool) {
 	a.setBoolPref(prefBiOn, on)
 	if !on {
-		if ts := a.tabs(); ts != nil {
-			for _, tab := range ts.list {
-				if tab.bi != nil && tab.bi.mode == biModeDual {
-					tab.bi.setMode(biModeRead)
-				}
+		for _, tab := range a.allTabs() {
+			if tab != nil && tab.bi != nil && tab.bi.mode == biModeDual {
+				tab.bi.setMode(biModeRead)
 			}
 		}
 	}

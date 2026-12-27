@@ -131,10 +131,10 @@ type filterResult struct {
 
 func (a *App) loadSearch() {
 	s := &a.srch
-	s.mode = a.st.Pref("search.quicksearchMode", store.ModeFields)
+	s.mode = a.winPref("search.quicksearchMode", store.ModeFields)
 	a.sv().mode.Set(s.mode)
-	s.showAuto = a.st.Pref("tagSelector.showAutomatic", "true") == "true"
-	s.allTags = a.st.Pref("tagSelector.displayAllTags", "false") == "true"
+	s.showAuto = a.winPref("tagSelector.showAutomatic", "true") == "true"
+	s.allTags = a.winPref("tagSelector.displayAllTags", "false") == "true"
 	s.colors, _ = a.st.TagColors()
 	a.loadTagPanel()
 	a.loadItemTags()
@@ -179,7 +179,7 @@ func (a *App) setQuickMode(id string) {
 	}
 	a.srch.mode = id
 	a.sv().mode.Set(id)
-	a.st.SetPref("search.quicksearchMode", id)
+	_ = a.setWinPref("search.quicksearchMode", id)
 	if strings.TrimSpace(a.srch.text) != "" {
 		a.runFilter()
 	}
@@ -193,61 +193,75 @@ var (
 )
 
 func (a *App) quickSearchBar() {
-	sv := a.sv()
-	mode := func() string { return modeLabel(sv.mode.Get()) }
-	box := ui.Row().Style(quickBoxLook)
-	box.Children(func() {
-		b := ui.ButtonBase().Key("quick-search-mode").Style(quickModeLook).Label(tr("快速搜索模式")).Tooltip(mode)
-		b.Children(func() {
-			ui.Icon(icons.Get("search")).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
-			ui.Icon(icons.Get("chevron-down")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		})
-		b.PopoverMenuButton(func(menu *ui.Menu) {
-			for _, md := range quickModes {
-				menu.Item(tr(md.label)).Radio(a.srch.mode == md.id).OnClick(func() { a.setQuickMode(md.id) })
-			}
-		})
-		in := ui.TextInputBase(sv.text).
-			Placeholder(mode).
-			TextRanges(func() []ui.TextRange {
-				return quickSyntaxTextRanges(sv.text.Get())
-			}).
-			OnChange(func() {
-				txt := sv.text.Peek()
-				a.srch.text = txt
-				a.updateQuickSuggestions(txt)
-				a.runFilterSoon()
-			}).
-			OnTextKey(a.onQuickTextKey)
-		in.Key("quick-search-input").
-			Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(12)).
-			Label(tr("快速搜索")).
-			OnFocus(func(on bool) {
-				sv.focused.Set(on)
-				if on && sv.text.Peek() != "" {
-					a.refreshQuickSuggestions(sv.text.Peek())
+	renderBox := func() {
+		sv := a.sv()
+		mode := func() string { return modeLabel(sv.mode.Get()) }
+		box := ui.Row().Style(quickBoxLook)
+		box.Children(func() {
+			b := ui.ButtonBase().Key("quick-search-mode").Style(quickModeLook).Label(tr("快速搜索模式")).Tooltip(mode)
+			b.Children(func() {
+				ui.Icon(icons.Get("search")).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+				ui.Icon(icons.Get("chevron-down")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			})
+			b.PopoverMenuButton(func(menu *ui.Menu) {
+				for _, md := range quickModes {
+					menu.Item(tr(md.label)).Radio(a.srch.mode == md.id).OnClick(func() { a.setQuickMode(md.id) })
 				}
 			})
-		sv.input = in
-		ui.OnCleanup(func() {
-			if sv.input == in {
-				sv.input = nil
+			in := ui.TextInputBase(sv.text).
+				Placeholder(mode).
+				TextRanges(func() []ui.TextRange {
+					return quickSyntaxTextRanges(sv.text.Get())
+				}).
+				OnChange(func() {
+					txt := sv.text.Peek()
+					a.srch.text = txt
+					a.updateQuickSuggestions(txt)
+					a.runFilterSoon()
+				}).
+				OnTextKey(a.onQuickTextKey)
+			in.Key("quick-search-input").
+				Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(12)).
+				Label(tr("快速搜索")).
+				OnFocus(func(on bool) {
+					sv.focused.Set(on)
+					if on && sv.text.Peek() != "" {
+						a.refreshQuickSuggestions(sv.text.Peek())
+					}
+				})
+			sv.input = in
+			ui.OnCleanup(func() {
+				if sv.input == in {
+					sv.input = nil
+				}
+			})
+			ui.Show(func() bool { return sv.text.Get() != "" }, func() {
+				x := ui.ButtonBase().Key("quick-search-clear").Style(style.Padding(spaceHair), style.Radius(8)).Label(tr("清除搜索")).Tooltip(tr("清除搜索"))
+				x.Children(func() { ui.Icon(icons.Get("x")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted)) })
+				x.OnClick(func() {
+					a.setQuickText("")
+					a.runFilter()
+				})
+			}, func() {
+				ui.Row().Style(quickHintLook).Children(func() {
+					ui.Text(cmdHint("F")).Style(style.FontSize(10.5), style.FontWeight(500), style.LineHeight(1), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				})
+			})
+		})
+		a.quickSearchOverlay(box)
+	}
+	if len(quickSearchTrailing) == 0 {
+		renderBox()
+		return
+	}
+	ui.Row().Style(style.Gap(spaceTight), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).Children(func() {
+		renderBox()
+		for _, fn := range quickSearchTrailing {
+			if fn != nil {
+				fn(a)
 			}
-		})
-		ui.Show(func() bool { return sv.text.Get() != "" }, func() {
-			x := ui.ButtonBase().Key("quick-search-clear").Style(style.Padding(spaceHair), style.Radius(8)).Label(tr("清除搜索")).Tooltip(tr("清除搜索"))
-			x.Children(func() { ui.Icon(icons.Get("x")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted)) })
-			x.OnClick(func() {
-				a.setQuickText("")
-				a.runFilter()
-			})
-		}, func() {
-			ui.Row().Style(quickHintLook).Children(func() {
-				ui.Text(cmdHint("F")).Style(style.FontSize(10.5), style.FontWeight(500), style.LineHeight(1), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-			})
-		})
+		}
 	})
-	a.quickSearchOverlay(box)
 }
 
 func (a *App) clearFilter() {
@@ -474,7 +488,7 @@ func (a *App) refreshTags() {
 
 func (a *App) setTagPref(key string, on *bool, v bool) {
 	*on = v
-	a.st.SetPref(key, fmt.Sprint(v))
+	_ = a.setWinPref(key, fmt.Sprint(v))
 	a.refreshTags()
 }
 

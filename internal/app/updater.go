@@ -160,16 +160,20 @@ func (a *App) updater() *updaterManager {
 	if a == nil {
 		return newUpdaterManager(nil, mygoUpdateBackend{}, nil, time.Now)
 	}
+	h := a.hostApp()
+	if h == nil {
+		h = a
+	}
 	updaterRegistryMu.Lock()
 	defer updaterRegistryMu.Unlock()
-	if u, ok := updaterRegistry[a]; ok {
-		u.bindStore(a.st)
-		u.ensureOpenAbout(a.openAbout)
+	if u, ok := updaterRegistry[h]; ok {
+		u.bindStore(h.st)
+		u.ensureOpenAbout(func() { h.activeApp().openAbout() })
 		return u
 	}
-	u := newUpdaterManager(a.st, mygoUpdateBackend{}, a.notifyAboutUpdate, time.Now)
-	u.onOpenAbout = a.openAbout
-	updaterRegistry[a] = u
+	u := newUpdaterManager(h.st, mygoUpdateBackend{}, h.notifyAboutUpdate, time.Now)
+	u.onOpenAbout = func() { h.activeApp().openAbout() }
+	updaterRegistry[h] = u
 	return u
 }
 
@@ -182,7 +186,11 @@ func (a *App) notifyAboutUpdate() {
 	if a == nil {
 		return
 	}
-	a.onUI(func() { bumpRev(a.sig().updateRev) })
+	h := a.hostApp()
+	if h == nil {
+		h = a
+	}
+	h.onUI(func() { bumpRev(h.sig().updateRev) })
 }
 
 func (a *App) updateSnap() updateSnapshot {

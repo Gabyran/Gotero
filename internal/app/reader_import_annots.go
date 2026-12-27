@@ -141,33 +141,37 @@ func (a *App) pdfAnnotMarker(marker string) (int64, bool) {
 }
 
 func (a *App) beginPDFAnnotationImport(att int64) bool {
-	a.annotImport.mu.Lock()
-	defer a.annotImport.mu.Unlock()
-	if a.annotImport.busy == nil {
-		a.annotImport.busy = map[int64]bool{}
+	h := a.hostApp()
+	h.annotImport.mu.Lock()
+	defer h.annotImport.mu.Unlock()
+	if h.annotImport.busy == nil {
+		h.annotImport.busy = map[int64]bool{}
 	}
-	if a.annotImport.busy[att] {
+	if h.annotImport.busy[att] {
 		return false
 	}
-	a.annotImport.busy[att] = true
+	h.annotImport.busy[att] = true
 	return true
 }
 
 func (a *App) endPDFAnnotationImport(att int64) {
-	a.annotImport.mu.Lock()
-	delete(a.annotImport.busy, att)
-	a.annotImport.mu.Unlock()
+	h := a.hostApp()
+	h.annotImport.mu.Lock()
+	delete(h.annotImport.busy, att)
+	h.annotImport.mu.Unlock()
 }
 
 func (a *App) reloadPDFAnnotations(att int64, key string) {
-	for _, t := range a.tabs().list {
-		if t.att == att && t.r != nil {
+	for _, t := range a.allTabs() {
+		if t != nil && t.att == att && t.r != nil {
 			t.r.loadAnnotations()
 			t.r.wp3bBump()
 		}
 	}
-	a.syncFileMenu()
-	a.invalidate()
+	a.eachWindow(func(w *App) {
+		w.syncFileMenu()
+		w.invalidate()
+	})
 }
 
 func hasExternalPDFAnnotations(list []reader.Annotation) bool {

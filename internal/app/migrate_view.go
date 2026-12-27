@@ -594,6 +594,8 @@ func (a *App) detachForMigration() error {
 		a.mig.detachedWebDAV = a.webdavSync.schedStop != nil
 		a.webdavSync.schedMu.Unlock()
 
+		a.saveWindowSession()
+		a.closeSecondaryWindowsForMigration()
 		a.closeAllTabs()
 		a.cancelFindPDF()
 		a.flushNote()
@@ -691,6 +693,16 @@ func (a *App) reopenAfterMigration() error {
 		if restartWebDAV {
 			a.startWebDAVSync()
 		}
+		a.eachWindow(func(w *App) {
+			if w == a {
+				return
+			}
+			w.st = a.st
+			w.jrank = a.jrank
+			w.cited = a.cited
+			w.autobib = a.autobib
+			w.xpi = a.xpi
+		})
 		a.reload()
 	})
 	a.bg(func() { st.WarmFind() })

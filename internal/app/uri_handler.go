@@ -14,6 +14,11 @@ import (
 )
 
 func (a *App) HandleURI(raw string) error {
+	if a != nil && !a.isLiveWindow() {
+		if act := a.activeApp(); act != nil && act != a {
+			return act.HandleURI(raw)
+		}
+	}
 	act, err := uri.Parse(raw)
 	if err != nil {
 		return err
@@ -36,7 +41,7 @@ func (a *App) HandleURI(raw string) error {
 		if err != nil {
 			return err
 		}
-		if a.tabs().cur != nil {
+		if a.tabs().cur != nil || a.tabs().noHome {
 			a.selectTab(nil)
 		}
 		a.goNav(fmt.Sprintf("coll:%d", collID))
@@ -67,14 +72,15 @@ func (a *App) openURIPDF(attID int64, page int, annotKey string) error {
 	} else {
 		a.openTabFind(attID, "")
 	}
-	if a.tabs().cur == nil || a.tabs().cur.att != attID {
+	owner, tab := a.findAttachmentTab(attID)
+	if owner == nil || tab == nil || tab.att != attID {
 		if msg := strings.TrimSpace(a.sig().status.Peek()); msg != "" {
 			return errors.New(msg)
 		}
 		return fmt.Errorf("uri: failed to open PDF attachment %d", attID)
 	}
 
-	r := a.activeReader()
+	r := tab.r
 	if r == nil {
 		return nil
 	}
@@ -106,7 +112,7 @@ func (a *App) openURIPDF(attID int64, page int, annotKey string) error {
 		}
 	}
 	r.wp3bBump()
-	a.bumpTabs()
+	owner.bumpTabs()
 	return nil
 }
 
@@ -257,12 +263,13 @@ var (
 )
 
 func (a *App) uriQueue() *uriQueueState {
+	h := a.hostApp()
 	uriQueuesMu.Lock()
 	defer uriQueuesMu.Unlock()
-	st := uriQueues[a]
+	st := uriQueues[h]
 	if st == nil {
 		st = &uriQueueState{}
-		uriQueues[a] = st
+		uriQueues[h] = st
 	}
 	return st
 }
@@ -273,7 +280,7 @@ func (a *App) onOpenURL(raw string) {
 	}
 	st := a.uriQueue()
 	st.mu.Lock()
-	ready := st.ready || a.win != nil
+	ready := st.ready || a.win != nil || (a.activeApp() != nil && a.activeApp().win != nil)
 	if !ready {
 		st.pending = append(st.pending, raw)
 		st.mu.Unlock()
@@ -313,20 +320,21 @@ func (a *App) dispatchOpenURL(raw string) {
 	if a == nil {
 		return
 	}
+	target := a.activeApp()
+	if target == nil {
+		target = a
+	}
 	run := func() {
-		if err := a.HandleURI(raw); err != nil {
-			a.setStatus(err.Error())
-			if a.win == nil {
-				a.sig().status.Set(err.Error())
+		if err := target.HandleURI(raw); err != nil {
+			target.setStatus(err.Error())
+			if target.win == nil {
+				target.sig().status.Set(err.Error())
 			}
 		}
-		if a.win != nil {
-			a.win.Show()
-			a.win.Focus()
-		}
+		target.focusMainWindow()
 	}
-	if a.win != nil {
-		a.win.Update(run)
+	if target.win != nil {
+		target.win.Update(run)
 		return
 	}
 	run()

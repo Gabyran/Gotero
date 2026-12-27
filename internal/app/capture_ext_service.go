@@ -67,12 +67,13 @@ var (
 )
 
 func (a *App) captureRev() *ui.Signal[int] {
+	h := a.hostApp()
 	captureExtMapMu.Lock()
 	defer captureExtMapMu.Unlock()
-	rev := captureRevMap[a]
+	rev := captureRevMap[h]
 	if rev == nil {
 		rev = ui.NewSignal(0)
-		captureRevMap[a] = rev
+		captureRevMap[h] = rev
 	}
 	return rev
 }
@@ -82,27 +83,30 @@ func (a *App) captureChanged() {
 }
 
 func (a *App) captureState() *captureExtState {
+	h := a.hostApp()
 	captureExtMapMu.Lock()
 	defer captureExtMapMu.Unlock()
-	if st, ok := captureExtMap[a]; ok {
+	if st, ok := captureExtMap[h]; ok {
 		return st
 	}
 	st := &captureExtState{}
-	captureExtMap[a] = st
+	captureExtMap[h] = st
 	return st
 }
 
 func (a *App) existingCaptureState() *captureExtState {
+	h := a.hostApp()
 	captureExtMapMu.Lock()
 	defer captureExtMapMu.Unlock()
-	return captureExtMap[a]
+	return captureExtMap[h]
 }
 
 func (a *App) deleteCaptureState() *captureExtState {
+	h := a.hostApp()
 	captureExtMapMu.Lock()
 	defer captureExtMapMu.Unlock()
-	st := captureExtMap[a]
-	delete(captureExtMap, a)
+	st := captureExtMap[h]
+	delete(captureExtMap, h)
 	return st
 }
 
@@ -345,17 +349,21 @@ func (a *App) scheduleCaptureRefreshLocked(st *captureExtState) {
 		st.refreshFirstTitle = ""
 		st.mu.Unlock()
 
-		var keep int64
-		if key != "" && a.plugins != nil {
-			keep = a.itemIDByKey(key)
+		target := a.activeApp()
+		if target == nil {
+			target = a
 		}
-		a.refreshLibrary(keep)
+		var keep int64
+		if key != "" && target.plugins != nil {
+			keep = target.itemIDByKey(key)
+		}
+		target.refreshLibrary(keep)
 		bumpRev(a.captureRev())
 		if count > 0 {
 			if count == 1 && title != "" {
-				a.setStatus(trf("已从浏览器扩展保存：%s", title))
+				target.setStatus(trf("已从浏览器扩展保存：%s", title))
 			} else {
-				a.setStatus(trf("已从浏览器扩展保存 %d 个条目", count))
+				target.setStatus(trf("已从浏览器扩展保存 %d 个条目", count))
 			}
 		}
 	})

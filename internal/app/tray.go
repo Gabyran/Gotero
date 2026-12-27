@@ -14,10 +14,13 @@ import (
 
 func (a *App) trayMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: tr("快速搜索…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePanel() }},
+		{Label: tr("快速搜索…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.activeApp().togglePanel() }},
 		{Label: tr("显示文库"), Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.win.Show()
-			a.win.Focus()
+			if len(a.windows().apps) == 0 {
+				a.openMainWindow(newWindowOptions{})
+				return
+			}
+			a.activeApp().focusMainWindow()
 		}},
 		mygo.Separator(),
 		{Role: mygo.RoleQuit},
@@ -25,8 +28,9 @@ func (a *App) trayMenu() *mygo.Menu {
 }
 
 func (a *App) refreshTrayMenu() {
-	if a.tray != nil && runtime.GOOS == "linux" {
-		a.tray.SetMenu(a.trayMenu())
+	h := a.hostApp()
+	if h.tray != nil && runtime.GOOS == "linux" {
+		h.tray.SetMenu(h.trayMenu())
 	}
 }
 
@@ -46,7 +50,8 @@ func (a *App) setTrayPref(show bool) {
 }
 
 func (a *App) trayUsable() bool {
-	return a.tray != nil && platformTrayVisible(a.tray)
+	h := a.hostApp()
+	return h.tray != nil && platformTrayVisible(h.tray)
 }
 
 func (a *App) destroyTray() {

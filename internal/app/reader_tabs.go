@@ -25,6 +25,10 @@ type readerTab struct {
 	title      string
 	author     string
 	group      string
+	kind       tabKind
+	pinned     bool
+	lib        *libTabState
+	item       int64
 	page       int
 	find       string
 	r          *nativeReader
@@ -52,11 +56,19 @@ func (t *readerTab) closeReader() {
 	}
 }
 
-type tabDrag struct{ tab *readerTab }
+type tabDrag struct {
+	tab  *readerTab
+	from *App
+}
 
 type closedTab struct {
 	att        int64
 	key        string
+	kind       tabKind
+	pinned     bool
+	lib        *libTabState
+	item       int64
+	noHome     bool
 	page       int
 	title      string
 	author     string
@@ -69,6 +81,7 @@ type closedTab struct {
 type closedBatch struct {
 	tabs []closedTab
 	cur  int64
+	seq  int64
 }
 
 type readerTabs struct {
@@ -76,6 +89,12 @@ type readerTabs struct {
 	groups       []*tabGroup
 	closed       []closedBatch
 	recent       []closedTab
+	homePinned   bool
+	homePinInit  bool
+	noHome       bool
+	homePending  bool
+	homeState    libTabState
+	liveLib      *readerTab
 	groupEditing string
 	groupDraft   string
 	midPressed   *readerTab
@@ -124,7 +143,7 @@ func (a *App) bumpTabs() {
 }
 
 func (a *App) sharedReaderPool(poolMB int) *nreader.Pool {
-	ts := a.tabs()
+	ts := a.hostApp().tabs()
 	if ts.pool == nil {
 		if poolMB <= 0 {
 			poolMB = 32
@@ -184,14 +203,14 @@ func (a *App) cancelFreeOSMemory() {
 func (a *App) tabs() *readerTabs { return &a.readerTabsState }
 
 func (a *App) activeReader() *nativeReader {
-	if t := a.tabs().cur; t != nil {
+	if t := a.tabs().cur; t != nil && t.kind == tabReader {
 		return t.r
 	}
 	return nil
 }
 
 func (a *App) activeFlow() *flowReader {
-	if t := a.tabs().cur; t != nil {
+	if t := a.tabs().cur; t != nil && t.kind == tabReader {
 		return t.flow
 	}
 	return nil
@@ -217,7 +236,13 @@ func (a *App) currentRootMode() rootBodyMode {
 		return rootBodyMode{migrating: true}
 	}
 	tab := a.tabs().cur
-	if tab == nil {
+	if tab == nil || tab.kind == tabLibrary {
+		return rootBodyMode{kind: "lib"}
+	}
+	if tab.kind != tabReader {
+		if tabBodies[tab.kind] != nil {
+			return rootBodyMode{kind: string(tab.kind), key: tab.key}
+		}
 		return rootBodyMode{kind: "lib"}
 	}
 	if !tab.loaded() {
@@ -233,6 +258,59 @@ func (a *App) currentRootMode() rootBodyMode {
 		return rootBodyMode{kind: "bi", key: tab.key}
 	}
 	return rootBodyMode{kind: "lib"}
+}
+
+func (a *App) readerView(tab *readerTab) {
+	if tab == nil {
+		return
+	}
+	if tab.kind != tabReader && tab.kind != tabLibrary {
+		if fn := tabBodies[tab.kind]; fn != nil {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				a.tabChrome(func() {
+					ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+						fn(a, tab)
+					})
+				})
+				a.updateToast()
+			})
+		}
+		return
+	}
+	if tab.flow != nil {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
+			a.tabChrome(func() {
+				ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+					tab.flow.view()
+				})
+				a.styleInstallDialog()
+				a.heatTabTick(tab)
+			})
+			a.updateToast()
+		})
+		return
+	}
+	if tab.bi != nil && tab.r == nil {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
+			a.tabChrome(func() {
+				ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+					tab.bi.view()
+				})
+				a.styleInstallDialog()
+			})
+			a.updateToast()
+		})
+		return
+	}
+	if tab.r != nil {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
+			a.tabChrome(func() {
+				a.pdfTabContent(tab, true)
+				a.styleInstallDialog()
+			})
+			a.updateToast()
+		})
+	}
 }
 
 func (a *App) rootView() {
@@ -258,21 +336,13 @@ func (a *App) rootView() {
 				return
 			}
 			tab := ts.cur
-			if mode.kind == "placeholder" && tab != nil && !tab.loaded() {
-				if a.tabPainted {
-					c.Post(func() {
-						if ts.cur == tab && !tab.loaded() {
-							a.selectTab(tab)
-						}
-					})
-				} else {
-					a.tabPainted = true
-					c.Post(func() {
-						if ts.cur == tab && !tab.loaded() {
-							a.selectTab(tab)
-						}
-					})
-				}
+			if mode.kind == "placeholder" && tab != nil && tab.kind == tabReader && !tab.loaded() {
+				a.tabPainted = true
+				c.Post(func() {
+					if ts.cur == tab && !tab.loaded() {
+						a.selectTab(tab)
+					}
+				})
 				ui.Column().Style(
 					s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background),
 				).Children(func() {
@@ -282,44 +352,15 @@ func (a *App) rootView() {
 				})
 				return
 			}
-			if mode.kind == "lib" || tab == nil || !tab.loaded() {
+			if mode.kind == "lib" || tab == nil || tab.kind == tabLibrary {
 				a.rootLibraryView()
 				return
 			}
-			if mode.kind == "flow" && tab.flow != nil {
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
-					a.tabChrome(func() {
-						ui.Column().Key(tab.key).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-							tab.flow.view()
-						})
-						a.styleInstallDialog()
-						a.heatTabTick(tab)
-					})
-					a.updateToast()
-				})
+			if tab.kind == tabReader && !tab.loaded() {
+				a.rootLibraryView()
 				return
 			}
-			if mode.kind == "bi" && tab.bi != nil {
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
-					a.tabChrome(func() {
-						ui.Column().Key(tab.key+"#bi").Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-							tab.bi.view()
-						})
-						a.styleInstallDialog()
-					})
-					a.updateToast()
-				})
-				return
-			}
-			if tab.r != nil {
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).ObserveInput(a.heatTouch).Children(func() {
-					a.tabChrome(func() {
-						a.pdfTabContent(tab, true)
-						a.styleInstallDialog()
-					})
-					a.updateToast()
-				})
-			}
+			a.readerView(tab)
 		})
 	})
 }
@@ -380,35 +421,42 @@ func (a *App) rootLibraryView() {
 }
 
 func (a *App) tabShortcuts() {
-	ts := a.tabs()
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.triggerSettings)
+	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.openMainWindow(newWindowOptions{}) })
+	ui.Shortcut(ui.Cmd, ui.KeyT, func() {
+		st := libTabState{Nav: "lib"}
+		if a.libraryViewActive() {
+			cur := a.captureLibrary()
+			st.Nav, st.Tag = cur.Nav, cur.Tag
+		}
+		a.openLibraryTab(st)
+	})
 	ui.Shortcut(ui.Cmd, ui.KeyW, a.closeActiveTab)
 	ui.Shortcut(ui.Cmd, ui.KeyP, a.printReader)
-	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyT, a.undoCloseTab)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyT, a.reopenLastClosed)
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, a.openTabManager)
 	for i := 1; i <= 9; i++ {
 		n := i
 		ui.Shortcut(ui.Cmd, ui.Key1+ui.Key(i-1), func() {
-			if len(ts.list) == 0 {
+			order := a.tabOrder()
+			if len(order) <= 1 && (len(order) == 0 || order[0] == nil) {
 				return
 			}
 			switch {
-			case n == 1:
-				a.selectTab(nil)
 			case n == 9:
-				a.selectTab(ts.list[len(ts.list)-1])
-			case n-2 < len(ts.list):
-				a.selectTab(ts.list[n-2])
+				a.selectTab(order[len(order)-1])
+			case n-1 < len(order):
+				a.selectTab(order[n-1])
 			}
 		})
 	}
 	ui.Shortcut(ui.Ctrl, ui.KeyTab, func() {
-		if len(ts.list) > 0 {
+		if len(a.tabOrder()) > 1 {
 			a.cycleTab(1)
 		}
 	})
 	ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() {
-		if len(ts.list) > 0 {
+		if len(a.tabOrder()) > 1 {
 			a.cycleTab(-1)
 		}
 	})
@@ -416,7 +464,10 @@ func (a *App) tabShortcuts() {
 
 func (a *App) cycleTab(dir int) {
 	ts := a.tabs()
-	all := append([]*readerTab{nil}, ts.list...)
+	all := a.tabOrder()
+	if len(all) == 0 {
+		return
+	}
 	i := 0
 	for j, t := range all {
 		if t == ts.cur {
@@ -604,7 +655,9 @@ func (a *App) openTabs(atts []int64) {
 	ts := a.tabs()
 	existing := make(map[int64]*readerTab, len(ts.list))
 	for _, t := range ts.list {
-		existing[t.att] = t
+		if t != nil && t.kind == tabReader && t.att != 0 {
+			existing[t.att] = t
+		}
 	}
 	needIDs := make([]int64, 0, len(atts))
 	seen := make(map[int64]bool, len(atts))
@@ -613,8 +666,10 @@ func (a *App) openTabs(atts []int64) {
 			continue
 		}
 		seen[att] = true
-		if existing[att] == nil && a.popoutWindow(att) == nil {
-			needIDs = append(needIDs, att)
+		if existing[att] == nil {
+			if owner, _ := a.findAttachmentTab(att); owner == nil {
+				needIDs = append(needIDs, att)
+			}
 		}
 	}
 	metas := a.tabMetaByIDs(needIDs)
@@ -622,10 +677,12 @@ func (a *App) openTabs(atts []int64) {
 
 	var addedTabs []*readerTab
 	var last *readerTab
-	var popped int64
+	var remoteOwner *App
+	var remoteTab *readerTab
 	for _, att := range atts {
-		if a.popoutWindow(att) != nil {
-			popped = att
+		if owner, existingTab := a.findAttachmentTab(att); owner != nil && owner != a {
+			remoteOwner = owner
+			remoteTab = existingTab
 			continue
 		}
 		if t := existing[att]; t != nil {
@@ -645,14 +702,15 @@ func (a *App) openTabs(atts []int64) {
 			title:  a.formatTabMetaTitle(m),
 			author: m.author,
 		}
-		ts.list = append(ts.list, tab)
+		a.insertNewTab(tab)
 		existing[att] = tab
 		addedTabs = append(addedTabs, tab)
 		last = tab
 	}
 	if last == nil {
-		if popped != 0 {
-			a.focusPopout(popped, "")
+		if remoteOwner != nil && remoteTab != nil {
+			remoteOwner.selectTab(remoteTab)
+			remoteOwner.focusMainWindow()
 		}
 		return
 	}
@@ -682,17 +740,13 @@ func (a *App) openTabs(atts []int64) {
 }
 
 func (a *App) openTabFind(att int64, find string) {
-	if a.focusPopout(att, find) {
+	if owner, existing := a.findAttachmentTab(att); owner != nil && existing != nil {
+		owner.selectTab(existing)
+		owner.findInTab(existing, find)
+		owner.focusMainWindow()
 		return
 	}
 	ts := a.tabs()
-	for _, t := range ts.list {
-		if t.att == att {
-			a.selectTab(t)
-			a.findInTab(t, find)
-			return
-		}
-	}
 	metas := a.tabMetaByIDs([]int64{att})
 	m, ok := metas[att]
 	var key, title, author string
@@ -716,11 +770,11 @@ func (a *App) openTabFind(att int64, find string) {
 		return
 	}
 	a.markTabOpened(tab)
-	if cur := ts.cur; cur != nil && a.st.Pref(prefOpenInTab, "true") == "false" {
+	if cur := ts.cur; cur != nil && cur.kind == tabReader && !cur.pinned && a.st.Pref(prefOpenInTab, "true") == "false" {
 		if i := a.tabIndex(cur); i >= 0 {
 			ts.list[i] = tab
 		} else {
-			ts.list = append(ts.list, tab)
+			a.insertNewTab(tab)
 		}
 		if cur.r != nil {
 			wp3bDropExtra(cur.r)
@@ -734,7 +788,7 @@ func (a *App) openTabFind(att int64, find string) {
 		a.setStatus("已打开 " + tab.title)
 		return
 	}
-	ts.list = append(ts.list, tab)
+	a.insertNewTab(tab)
 	a.selectTab(tab)
 	a.setStatus("已打开 " + tab.title)
 }
@@ -937,49 +991,101 @@ func (a *App) selectTab(tab *readerTab) {
 	if tab != nil && a.tabIndex(tab) < 0 {
 		return
 	}
-	if prev := ts.cur; prev != nil && prev != tab {
-		a.heatLeave()
-		if prev.r != nil {
-			prev.r.suspend()
-			a.scheduleFreeOSMemory()
-		}
-		if prev.flow != nil {
-			prev.flow.saveState()
+	prev := ts.cur
+	rebuildingHome := tab == nil && ts.noHome
+	if rebuildingHome {
+		ts.noHome = false
+	}
+	if prev != tab || rebuildingHome {
+		if prev == nil && !rebuildingHome && a.colOn != nil && ts.liveLib == nil {
+			a.flushNote()
+			ts.homeState = a.captureLiveLibrary()
+		} else if prev != nil && prev.kind == tabLibrary && a.colOn != nil {
+			a.flushNote()
+			snap := a.captureLiveLibrary()
+			if prev.lib == nil {
+				prev.lib = &snap
+			} else {
+				*prev.lib = snap
+			}
+			prev.title = a.libStateTitle(snap)
+		} else if prev != nil && prev.kind == tabReader {
+			a.heatLeave()
+			if prev.r != nil {
+				prev.r.suspend()
+				a.scheduleFreeOSMemory()
+			}
+			if prev.flow != nil {
+				prev.flow.saveState()
+			}
 		}
 	}
 	ts.cur = tab
-	if tab != nil {
+	if tab == nil {
+		if a.libDirty {
+			a.libDirty = false
+			a.refreshLibraryLocal(a.sig().selID.Peek())
+		}
+		if ts.liveLib != nil || rebuildingHome || ts.homePending {
+			ts.liveLib = nil
+			ts.homePending = false
+			if !isDefaultLibTabState(ts.homeState) {
+				a.applyLibrary(ts.homeState)
+			} else {
+				a.applyLibrary(libTabState{Nav: "lib"})
+			}
+		}
+	} else {
 		ts.seq++
 		tab.used = ts.seq
-		if !tab.loaded() {
-			if err := a.loadTab(tab); err != nil {
-				ts.cur = nil
-				a.setStatus(tr("阅读器打不开：") + err.Error())
-				a.bumpTabs()
-				return
+		switch tab.kind {
+		case tabLibrary:
+			if a.libDirty {
+				a.libDirty = false
+				a.refreshLibraryLocal(0)
 			}
-			a.markTabOpened(tab)
-		}
-		if tab.r != nil {
-			tab.r.setFocusCanvas(true)
-			if tab.page > 0 {
-				tab.r.openPage = clampInt(tab.page, 0, max(0, tab.r.pages-1))
+			if ts.liveLib != tab {
+				ts.liveLib = tab
+				st := libTabState{Nav: "lib"}
+				if tab.lib != nil {
+					st = cloneLibTabState(*tab.lib)
+				}
+				a.applyLibrary(st)
+			}
+			tab.title = a.libraryTabTitle(tab)
+		case tabReader:
+			if !tab.loaded() {
+				if err := a.loadTab(tab); err != nil {
+					ts.cur = nil
+					a.setStatus(tr("阅读器打不开：") + err.Error())
+					a.bumpTabs()
+					return
+				}
+				a.markTabOpened(tab)
+			}
+			if tab.r != nil {
+				tab.r.setFocusCanvas(true)
+				if tab.page > 0 {
+					tab.r.openPage = clampInt(tab.page, 0, max(0, tab.r.pages-1))
+					tab.page = 0
+				}
+			} else {
 				tab.page = 0
 			}
-		} else {
-			tab.page = 0
 		}
 	}
 	a.syncFileMenu()
 	a.unloadIdle()
 	a.saveTabSession()
-	if a.win != nil {
-		title := "gotero"
-		if tab != nil {
+	title := "gotero"
+	if tab != nil {
+		if tab.kind == tabLibrary {
+			title = a.libraryTabTitle(tab)
+		} else if tab.title != "" {
 			title = tab.title
 		}
-		a.win.SetTitle(title)
 	}
+	a.setMainWindowTitle(title)
 	a.bumpTabs()
 }
 
@@ -1028,31 +1134,74 @@ func (a *App) releaseLimit() {
 }
 
 func (a *App) closeTab(tab *readerTab) {
+	if tab == nil {
+		a.closeHomeLibraryTab()
+		return
+	}
 	ts := a.tabs()
 	i := a.tabIndex(tab)
 	if i < 0 {
 		return
 	}
+	isLastInWindow := ts.noHome && len(ts.list) == 1
+	wc := a.windows()
+	wc.mu.Lock()
+	multiWin := len(wc.apps) > 1
+	wc.mu.Unlock()
+	if isLastInWindow && multiWin {
+		ws := a.buildWindowSession()
+		seq := a.nextCloseSeq()
+		wc.mu.Lock()
+		wc.closed = append(wc.closed, closedWindow{seq: seq, session: ws})
+		if len(wc.closed) > maxClosedBatches {
+			wc.closed = wc.closed[len(wc.closed)-maxClosedBatches:]
+		}
+		wc.mu.Unlock()
+		a.skipClosedRecord = true
+	}
+	if tab.kind == tabLibrary && ts.cur == tab && a.colOn != nil {
+		a.flushNote()
+		snap := a.captureLiveLibrary()
+		if tab.lib == nil {
+			tab.lib = &snap
+		} else {
+			*tab.lib = snap
+		}
+		tab.title = a.libStateTitle(snap)
+	}
 	if tab.openedOnce {
 		a.pluginReaderChanged(tab.att, "close")
 	}
 	entry := a.closedEntry(tab)
+	entry.kind = tab.kind
+	entry.pinned = tab.pinned
+	entry.item = tab.item
+	if tab.lib != nil {
+		cp := cloneLibTabState(*tab.lib)
+		entry.lib = &cp
+	}
 	if ts.cur == tab {
 		a.heatLeave()
 	}
-	a.pushClosedBatch(closedBatch{tabs: []closedTab{entry}, cur: a.currentTabAtt()})
-	a.pushRecentClosed([]closedTab{entry})
+	if !(isLastInWindow && multiWin) {
+		a.pushClosedBatch(closedBatch{tabs: []closedTab{entry}, cur: a.currentTabAtt(), seq: a.nextCloseSeq()})
+		a.pushRecentClosed([]closedTab{entry})
+	}
 	tab.closeReader()
+	if ts.liveLib == tab {
+		ts.liveLib = nil
+	}
+	a.clearPopoutRefForAtt(tab.att)
 	ts.list = append(ts.list[:i:i], ts.list[i+1:]...)
+	if ts.noHome && len(ts.list) == 0 {
+		ts.cur = nil
+		a.releaseLimit()
+		a.closeWindowSelf()
+		return
+	}
 	if ts.cur == tab {
 		ts.cur = nil
-		var next *readerTab
-		for _, t := range ts.list {
-			if next == nil || t.used > next.used {
-				next = t
-			}
-		}
-		a.selectTab(next)
+		a.selectTab(a.nextMRUTab(ts))
 	}
 	a.releaseLimit()
 	a.saveTabSession()
@@ -1061,9 +1210,7 @@ func (a *App) closeTab(tab *readerTab) {
 }
 
 func (a *App) closeActiveTab() {
-	if t := a.tabs().cur; t != nil {
-		a.closeTab(t)
-	}
+	a.requestCloseTab(a.tabs().cur, true)
 }
 
 func (a *App) menuCloseTab(w *mygo.Window) {
@@ -1081,10 +1228,21 @@ func (a *App) moveTab(tab *readerTab, to int) {
 		return
 	}
 	list := append(ts.list[:from:from], ts.list[from+1:]...)
-	to = clampInt(to, 0, len(list))
+	pCount := 0
+	for _, t := range list {
+		if t != nil && t.pinned {
+			pCount++
+		}
+	}
+	if tab.pinned {
+		to = clampInt(to, 0, pCount)
+	} else {
+		to = clampInt(to, pCount, len(list))
+	}
 	list = append(list[:to], append([]*readerTab{tab}, list[to:]...)...)
 	ts.list = list
 	a.normalizeTabGroups()
+	a.sortPinnedTabsFirst()
 	a.saveTabSession()
 	a.bumpTabs()
 }

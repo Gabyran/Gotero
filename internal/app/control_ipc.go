@@ -14,12 +14,13 @@ import (
 )
 
 func (a *App) opsRegistry() *ops.Registry {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.opsReg == nil {
-		a.opsReg = ops.NewRegistry()
+	h := a.hostApp()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.opsReg == nil {
+		h.opsReg = ops.NewRegistry()
 	}
-	return a.opsReg
+	return h.opsReg
 }
 
 func (a *App) currentStore() *store.Store {
@@ -145,31 +146,31 @@ func (a *App) applyOpsChanges(cs ops.ChangeSet) {
 			return
 		}
 		if cs.LibraryDirty || len(cs.ItemKeys) > 0 || len(cs.CollectionKeys) > 0 || len(cs.AttachmentKeys) > 0 || cs.NotesChanged {
-			sg := a.sig()
+			target := a.activeApp()
+			if target == nil {
+				target = a
+			}
+			sg := target.sig()
 			keep := sg.selID.Peek()
 			sg.detail.Set(nil)
-			a.refreshLibrary(keep)
+			target.refreshLibrary(keep)
 		}
 		if len(cs.AnnotationsKeys) > 0 {
 			annotSet := opsKeySet(cs.AnnotationsKeys)
-			if ts := a.tabs(); ts != nil {
-				for _, tab := range ts.list {
-					if tab != nil && tab.r != nil && annotSet[tab.key] {
-						tab.r.loadAnnotations()
-					}
+			for _, tab := range a.allTabs() {
+				if tab != nil && tab.r != nil && annotSet[tab.key] {
+					tab.r.loadAnnotations()
 				}
 			}
 		}
 		if len(cs.PDFRewrittenKeys) > 0 {
 			pdfSet := opsKeySet(cs.PDFRewrittenKeys)
-			if ts := a.tabs(); ts != nil {
-				for _, tab := range ts.list {
-					if tab != nil && tab.r != nil && pdfSet[tab.key] {
-						page := tab.r.currentPage()
-						if err := tab.r.reopenDocument(); err == nil {
-							tab.r.loadAnnotations()
-							tab.r.openPage = clampInt(page, 0, max(0, tab.r.pages-1))
-						}
+			for _, tab := range a.allTabs() {
+				if tab != nil && tab.r != nil && pdfSet[tab.key] {
+					page := tab.r.currentPage()
+					if err := tab.r.reopenDocument(); err == nil {
+						tab.r.loadAnnotations()
+						tab.r.openPage = clampInt(page, 0, max(0, tab.r.pages-1))
 					}
 				}
 			}

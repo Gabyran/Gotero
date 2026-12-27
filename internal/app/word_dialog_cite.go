@@ -293,7 +293,7 @@ func (a *App) wordReaderTabIsPDF(key string) bool {
 }
 
 func (a *App) wordReaderTabPage(tab *readerTab) (string, bool) {
-	if tab == nil {
+	if tab == nil || tab.kind != tabReader {
 		return "", false
 	}
 	if tab.r != nil {
@@ -345,9 +345,13 @@ func (a *App) wordReaderTabPages() map[int64]string {
 		isCur bool
 		used  int64
 	}
-	ts := a.tabs()
-	if len(ts.list) == 0 {
+	all := a.allTabs()
+	if len(all) == 0 {
 		return map[int64]string{}
+	}
+	var activeCur *readerTab
+	if act := a.activeApp(); act != nil {
+		activeCur = act.tabs().cur
 	}
 	best := map[int64]candidate{}
 	record := func(itemID int64, cand candidate) {
@@ -359,12 +363,12 @@ func (a *App) wordReaderTabPages() map[int64]string {
 			best[itemID] = cand
 		}
 	}
-	for _, tab := range ts.list {
+	for _, tab := range all {
 		page, ok := a.wordReaderTabPage(tab)
 		if !ok || page == "" {
 			continue
 		}
-		cand := candidate{page: page, isCur: tab == ts.cur, used: tab.used}
+		cand := candidate{page: page, isCur: tab == activeCur, used: tab.used}
 		attID := tab.att
 		var parentID int64
 		if a.st != nil {
@@ -442,8 +446,12 @@ func (a *App) wordCiteRun(ctx context.Context, req wordint.CitationDialogRequest
 	}
 	d := newWordCiteDialog(a, req.Items)
 	a.runOnMain(func() {
-		d.recent = a.sig().selID.Peek()
-		d.tabPages = a.wordReaderTabPages()
+		act := a.activeApp()
+		if act == nil {
+			act = a
+		}
+		d.recent = act.sig().selID.Peek()
+		d.tabPages = act.wordReaderTabPages()
 	})
 	if len(d.items) == 0 {
 		d.setRows(a.wordCiteRecent(d.recent))

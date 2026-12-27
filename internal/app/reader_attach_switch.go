@@ -163,7 +163,12 @@ func readerAttachMeta(it readerAttachItem) string {
 
 func (a *App) switchTabAttachment(att int64) {
 	tab := a.tabs().cur
-	if a.st == nil || tab == nil || att == 0 || tab.att == att {
+	if a.st == nil || tab == nil || tab.kind != tabReader || att == 0 || tab.att == att {
+		return
+	}
+	if owner, existing := a.findAttachmentTab(att); owner != nil && existing != nil && existing != tab {
+		owner.selectTab(existing)
+		owner.focusMainWindow()
 		return
 	}
 	key, err := a.st.ItemKey(att)

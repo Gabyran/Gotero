@@ -27,12 +27,13 @@ var (
 )
 
 func (a *App) citedRevSig() *ui.Signal[int] {
+	h := a.hostApp()
 	citedRevMu.Lock()
 	defer citedRevMu.Unlock()
-	sig := citedRevMap[a]
+	sig := citedRevMap[h]
 	if sig == nil {
 		sig = ui.NewSignal(0)
-		citedRevMap[a] = sig
+		citedRevMap[h] = sig
 	}
 	return sig
 }
@@ -72,19 +73,24 @@ func (a *App) citedChanged(drained bool) {
 			a.setStatus(fmt.Sprintf("正在更新被引次数 %d/%d", p.Done, p.Total))
 		}
 	}
-	if !drained || !a.citedSortWait {
+	if !drained {
 		return
 	}
-	a.citedSortWait = false
-	if a.sig().query.Peek() != "" || len(a.chosenIDs()) > 1 || a.sortKeyFor(a.sort) != citedKind {
-		return
-	}
-	keep := a.sig().selID.Peek()
-	a.reload()
-	if i, ok := a.index[keep]; ok {
-		a.selectItem(i)
-	}
-	a.setStatus("被引次数查完了，已经重新排好")
+	a.eachWindow(func(w *App) {
+		if !w.citedSortWait {
+			return
+		}
+		w.citedSortWait = false
+		if w.sig().query.Peek() != "" || len(w.chosenIDs()) > 1 || w.sortKeyFor(w.sort) != citedKind {
+			return
+		}
+		keep := w.sig().selID.Peek()
+		w.reload()
+		if i, ok := w.index[keep]; ok {
+			w.selectItem(i)
+		}
+		w.setStatus("被引次数查完了，已经重新排好")
+	})
 }
 
 func citedIsColumn(id string) bool {
