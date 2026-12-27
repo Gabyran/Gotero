@@ -229,6 +229,16 @@ func condDefs() []condDef {
 }
 
 func defOf(id string) condDef {
+	switch id {
+	case "quicksearch-titleCreatorYear":
+		return condDef{id, tr("标题、创建者、年份"), "text"}
+	case "quicksearch-fields":
+		return condDef{id, tr("所有字段和标签"), "text"}
+	case "quicksearch-everything":
+		return condDef{id, tr("所有内容"), "text"}
+	case "year":
+		return condDef{id, fieldName("date"), "text"}
+	}
 	for _, d := range condDefs() {
 		if d.id == id {
 			return d
@@ -469,14 +479,16 @@ func (a *App) saveAdvanced(name string) {
 	}
 }
 
+func (a *App) advBody() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
+		a.advLeftPane()
+		a.advRightPane()
+	})
+}
+
 func (a *App) advView() {
 	a.useTheme()
-	a.langScope(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
-			a.advLeftPane()
-			a.advRightPane()
-		})
-	})
+	a.langScope(a.advBody)
 }
 
 func (a *App) advLeftPane() {
@@ -1188,14 +1200,16 @@ func containsStr(list []string, str string) bool {
 }
 
 func (a *App) revealItem(id int64) {
+	if !a.libraryViewActive() {
+		a.ensureLibraryView()
+	}
 	if _, ok := a.index[id]; !ok {
 		a.navRow = 0
 		a.goNav("lib")
 	}
-	if i, ok := a.index[id]; ok {
-		a.selectItem(i)
-		a.selDirty = true
-	}
+	a.choose(id)
+	a.selDirty = true
+	a.revealRow()
 	if a.win != nil {
 		a.win.Focus()
 	}

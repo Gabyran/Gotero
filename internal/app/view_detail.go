@@ -67,7 +67,7 @@ func (a *App) resetPaneNav() {
 
 func (a *App) recordPaneSection(el ui.Element, sec int, title string) {
 	if len(sectionIcons) > 0 {
-		a.paneSection(el, sectionIcons[sec], title)
+		a.paneSectionWithID(el, sec, sectionIcons[sec], title)
 		return
 	}
 	es := a.ed.sig()
@@ -269,138 +269,14 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 			})
 			scroll = ui.ScrollView().TrackScroll(a.wp2bPaneScroll()).Style(s.Grow(1), s.Padding(spaceTight, spaceInset, spaceInset, spaceInset))
 			scroll.Children(func() {
-				if editable {
-					a.section(secInfo, tr("信息"), 0, func() {
-						a.infoEdit(t)
-						a.pluginInfoRows(t)
-						if d := peekD(); d != nil {
-							a.heatInfoRow(t, d)
-						}
-					})
-					a.abstractSection(t)
-				} else {
-					a.section(secInfo, tr("信息"), 0, func() {
-						ui.Dynamic(func() {
-							d := curD()
-							if d == nil {
-								return
-							}
-							infoGrid(t, d, a.wp2bOpenInBrowser, func(f string) { a.journalRankRow(t, f, false) })
-						})
-						a.citedInfoRow(t)
-						a.pluginInfoRows(t)
-						if d := peekD(); d != nil {
-							a.heatInfoRow(t, d)
-						}
-					})
-					ui.Show(func() bool {
-						d := curD()
-						return d != nil && fieldValue(d.Fields, "abstractNote") != ""
-					}, func() {
-						a.section(secAbstract, tr("摘要"), 0, func() {
-							ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
-								ui.Text(func() string {
-									d := curD()
-									if d == nil {
-										return ""
-									}
-									return fieldValue(d.Fields, "abstractNote")
-								}).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.45), s.Grow(1))
-								if d := peekD(); d != nil {
-									a.trAbstractButton(d.ID, abstractTranslation(fieldValue(d.Fields, "extra")) != "")
-								}
-							})
-							if d := peekD(); d != nil {
-								a.trAbstractLine(t, d)
-							}
-						})
-					})
+				orderFn := func() []int {
+					a.paneOrderSig().Get()
+					return a.paneOrder()
 				}
-
-				attCountFn := func() int {
-					d := curD()
-					if d == nil {
-						return 0
-					}
-					return len(d.Attachments)
-				}
-				if editable {
-					attDrop := ui.Column().Style(s.MinWidth(0))
-					a.detailAttachmentDrop(attDrop)
-					attDrop.Children(func() {
-						a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
-							a.attachmentSectionPreview(t)
-							a.attachmentRows(t)
-							ui.Show(func() bool { return attCountFn() == 0 }, func() {
-								ui.Row().Style(
-									s.Padding(spacePair, spaceGroup), s.Radius(6), s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center),
-									s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
-								).Children(func() {
-									ui.Icon(icons.Get("paperclip")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-									ui.Text(tr("拖放文件到此处添加附件")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
-								})
-							})
-						}, a.attachmentSectionAdd)
+				ui.For(orderFn, func(sec int) int { return sec }, func(sec int) {
+					ui.Column().Key(fmt.Sprintf("detail-sec-%d", sec)).Style(s.MinWidth(0)).Children(func() {
+						a.renderDetailSection(t, mk, sec, curD, peekD)
 					})
-				} else {
-					ui.Show(func() bool { return attCountFn() > 0 }, func() {
-						a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
-							a.attachmentSectionPreview(t)
-							a.attachmentRows(t)
-						})
-					})
-				}
-
-				noteCountFn := func() int {
-					d := curD()
-					if d == nil {
-						return 0
-					}
-					return len(d.Notes)
-				}
-				if editable {
-					a.sectionWithCount(secNotes, tr("笔记"), noteCountFn, func() { a.noteRows(t) }, a.noteSectionAdd)
-				} else {
-					ui.Show(func() bool { return noteCountFn() > 0 }, func() {
-						a.sectionWithCount(secNotes, tr("笔记"), noteCountFn, func() { a.noteRows(t) })
-					})
-				}
-
-				a.section(secLibColl, tr("文库和分类"), 0, func() { a.libCollSection(t) }, a.libCollSectionAdd)
-				a.backlinksSection(t)
-				a.relatedSection(t)
-
-				if editable {
-					a.tagSection(t)
-				} else {
-					ui.Show(func() bool {
-						d := curD()
-						return d != nil && len(d.Tags) > 0
-					}, func() {
-						a.sectionWithCount(secTags, tr("标签"), func() int {
-							if d := curD(); d != nil {
-								return len(d.Tags)
-							}
-							return 0
-						}, func() {
-							ui.Dynamic(func() {
-								if d := curD(); d != nil {
-									a.tagChips(t, d.Tags)
-								}
-							})
-						})
-					})
-				}
-
-				annCountFn := func() int {
-					d := curD()
-					if d == nil {
-						return 0
-					}
-					return len(d.Annotations)
-				}
-				ui.Show(func() bool { return annCountFn() > 0 }, func() {
-					a.sectionWithCount(secAnnotations, tr("批注"), annCountFn, func() { a.annotationRows(t) })
 				})
 
 				a.pluginSections(t)
@@ -409,6 +285,152 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 		})
 		a.renderSectionNav(t, scroll)
 	})
+}
+
+func (a *App) renderDetailSection(t *ui.Theme, mk detailModeKey, sec int, curD, peekD func() *store.Detail) {
+	editable := mk.editable
+	switch sec {
+	case secInfo:
+		if editable {
+			a.section(secInfo, tr("信息"), 0, func() {
+				a.infoEdit(t)
+				a.pluginInfoRows(t)
+				if d := peekD(); d != nil {
+					a.heatInfoRow(t, d)
+				}
+			})
+			return
+		}
+		a.section(secInfo, tr("信息"), 0, func() {
+			ui.Dynamic(func() {
+				d := curD()
+				if d == nil {
+					return
+				}
+				infoGrid(t, d, a.wp2bOpenInBrowser, func(f string) { a.journalRankRow(t, f, false) })
+			})
+			a.citedInfoRow(t)
+			a.pluginInfoRows(t)
+			if d := peekD(); d != nil {
+				a.heatInfoRow(t, d)
+			}
+		})
+	case secAbstract:
+		if editable {
+			a.abstractSection(t)
+			return
+		}
+		ui.Show(func() bool {
+			d := curD()
+			return d != nil && fieldValue(d.Fields, "abstractNote") != ""
+		}, func() {
+			a.section(secAbstract, tr("摘要"), 0, func() {
+				ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Start)).Children(func() {
+					ui.Text(func() string {
+						d := curD()
+						if d == nil {
+							return ""
+						}
+						return fieldValue(d.Fields, "abstractNote")
+					}).Selectable().Style(s.FontSize(12.5), s.LineHeight(1.45), s.Grow(1))
+					if d := peekD(); d != nil {
+						a.trAbstractButton(d.ID, abstractTranslation(fieldValue(d.Fields, "extra")) != "")
+					}
+				})
+				if d := peekD(); d != nil {
+					a.trAbstractLine(t, d)
+				}
+			})
+		})
+	case secAttachments:
+		attCountFn := func() int {
+			d := curD()
+			if d == nil {
+				return 0
+			}
+			return len(d.Attachments)
+		}
+		if editable {
+			attDrop := ui.Column().Style(s.MinWidth(0))
+			a.detailAttachmentDrop(attDrop)
+			attDrop.Children(func() {
+				a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
+					a.attachmentSectionPreview(t)
+					a.attachmentRows(t)
+					ui.Show(func() bool { return attCountFn() == 0 }, func() {
+						ui.Row().Style(
+							s.Padding(spacePair, spaceGroup), s.Radius(6), s.Gap(spaceGroup), s.Align(s.Center), s.Justify(s.Center),
+							s.BorderWidth(1), s.BorderColor(marginStyle.Separator),
+						).Children(func() {
+							ui.Icon(icons.Get("paperclip")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							ui.Text(tr("拖放文件到此处添加附件")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+						})
+					})
+				}, a.attachmentSectionAdd)
+			})
+			return
+		}
+		ui.Show(func() bool { return attCountFn() > 0 }, func() {
+			a.sectionWithCount(secAttachments, tr("附件"), attCountFn, func() {
+				a.attachmentSectionPreview(t)
+				a.attachmentRows(t)
+			})
+		})
+	case secNotes:
+		noteCountFn := func() int {
+			d := curD()
+			if d == nil {
+				return 0
+			}
+			return len(d.Notes)
+		}
+		if editable {
+			a.sectionWithCount(secNotes, tr("笔记"), noteCountFn, func() { a.noteRows(t) }, a.noteSectionAdd)
+			return
+		}
+		ui.Show(func() bool { return noteCountFn() > 0 }, func() {
+			a.sectionWithCount(secNotes, tr("笔记"), noteCountFn, func() { a.noteRows(t) })
+		})
+	case secLibColl:
+		a.section(secLibColl, tr("文库和分类"), 0, func() { a.libCollSection(t) }, a.libCollSectionAdd)
+	case secBacklinks:
+		a.backlinksSection(t)
+	case secRelated:
+		a.relatedSection(t)
+	case secTags:
+		if editable {
+			a.tagSection(t)
+			return
+		}
+		ui.Show(func() bool {
+			d := curD()
+			return d != nil && len(d.Tags) > 0
+		}, func() {
+			a.sectionWithCount(secTags, tr("标签"), func() int {
+				if d := curD(); d != nil {
+					return len(d.Tags)
+				}
+				return 0
+			}, func() {
+				ui.Dynamic(func() {
+					if d := curD(); d != nil {
+						a.tagChips(t, d.Tags)
+					}
+				})
+			})
+		})
+	case secAnnotations:
+		annCountFn := func() int {
+			d := curD()
+			if d == nil {
+				return 0
+			}
+			return len(d.Annotations)
+		}
+		ui.Show(func() bool { return annCountFn() > 0 }, func() {
+			a.sectionWithCount(secAnnotations, tr("批注"), annCountFn, func() { a.annotationRows(t) })
+		})
+	}
 }
 
 func (a *App) wp2bOpenInBrowser(u string) {

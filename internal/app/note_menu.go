@@ -58,25 +58,43 @@ func (a *App) noteRowMenu(m *ui.Menu, id int64) {
 	}
 	var entries []noteMenuEntry
 
-	entries = append(entries, noteMenuEntry{
-		label: "打开笔记",
-		build: func() {
-			m.Item(tr("打开笔记")).ID("打开笔记").Shortcut(0, ui.KeyEnter).Disabled(!single).OnClick(func() {
-				a.afterBuild(func() {
-					if isChild {
-						a.openChildNote(id)
-					} else {
-						a.choose(id)
-						a.selDirty = true
-						a.openNote(id)
-						if a.ned != nil {
-							a.ned.focus = true
+	entries = append(entries,
+		noteMenuEntry{
+			label: "打开笔记",
+			build: func() {
+				m.Item(tr("打开笔记")).ID("打开笔记").Shortcut(0, ui.KeyEnter).Disabled(!single).OnClick(func() {
+					a.afterBuild(func() {
+						if isChild {
+							a.openChildNote(id)
+						} else {
+							a.choose(id)
+							a.selDirty = true
+							a.openNote(id)
+							if a.ned != nil {
+								a.ned.focus = true
+							}
 						}
-					}
+					})
 				})
-			})
+			},
 		},
-	})
+		noteMenuEntry{
+			label: "在新标签页中打开",
+			build: func() {
+				m.Item(tr("在新标签页中打开")).ID("在新标签页中打开").Disabled(!single).OnClick(func() {
+					a.openNoteTab(id)
+				})
+			},
+		},
+		noteMenuEntry{
+			label: "在新窗口中打开",
+			build: func() {
+				m.Item(tr("在新窗口中打开")).ID("在新窗口中打开").Disabled(!single).OnClick(func() {
+					a.openNoteWindow(id)
+				})
+			},
+		},
+	)
 
 	if isChild {
 		entries = append(entries,

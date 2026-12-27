@@ -1,0 +1,11 @@
+{
+  "标签页与窗口": "Tabs and Windows",
+  "启动时恢复上次的窗口和标签页": "Restore windows and tabs from last session at startup",
+  "新标签页位置": "New tab position",
+  "末尾": "End",
+  "当前标签之后": "After current tab",
+  "拖动时悬停切换标签页": "Switch tabs when hovering during drag",
+  "允许快捷键关闭固定标签页": "Allow closing pinned tabs with keyboard shortcut",
+  "上移": "Move Up",
+  "下移": "Move Down"
+}

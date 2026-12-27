@@ -280,8 +280,66 @@ func (a *App) flushNotePost(c *ui.Context) {
 	id, html := e.id, e.saved
 	a.noteSavedModel(id, html)
 	if c != nil {
-		c.Post(func() { a.noteSavedNotify(id) })
+		c.Post(func() {
+			a.noteSavedNotify(id)
+			a.syncNoteAcrossWindows(id, html)
+		})
 	}
+}
+
+func (e *noteEditor) syncFromHub(st *store.Store, hub *noteHub) bool {
+	if e == nil || hub == nil || e.dirty {
+		return false
+	}
+	html, rev, ok := hub.newer(e.id, e.rev, e)
+	if !ok {
+		return false
+	}
+	e.note = note.Parse(html)
+	e.dressNoteAtoms(st)
+	e.doc.SetText(e.note.Text)
+	e.saved = html
+	e.seen = ui.Untrack(e.doc.Version)
+	e.rev = rev
+	e.syncSignals()
+	return true
+}
+
+func (a *App) syncNoteAcrossWindows(id int64, html string) {
+	if a == nil || id == 0 {
+		return
+	}
+	hub := a.noteHub()
+	title := store.NoteTitle(html)
+	a.eachWindow(func(w *App) {
+		if w == nil || w.isWindowClosed() {
+			return
+		}
+		w.syncUI(func() {
+			if w.ned != nil && w.ned.id == id {
+				w.ned.syncFromHub(w.st, hub)
+			}
+			if title != "" {
+				changed := false
+				for _, t := range w.tabs().list {
+					if t != nil && t.kind == tabNote && t.item == id && t.title != title {
+						t.title = title
+						changed = true
+					}
+				}
+				if changed {
+					if w.tabs().cur != nil && w.tabs().cur.kind == tabNote && w.tabs().cur.item == id {
+						w.setMainWindowTitle(title)
+					}
+					w.bumpTabs()
+				}
+			}
+			if w != a {
+				w.noteSavedModel(id, html)
+				w.noteSavedNotify(id)
+			}
+		})
+	})
 }
 
 func (e *noteEditor) saveExternal(st *store.Store, hub *noteHub) error {
@@ -375,6 +433,7 @@ func (a *App) noteSavedNotify(id int64) {
 func (a *App) noteSaved(id int64, html string) {
 	a.noteSavedModel(id, html)
 	a.noteSavedNotify(id)
+	a.syncNoteAcrossWindows(id, html)
 }
 
 func (a *App) notePane() {
@@ -603,11 +662,11 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 				}, func(k noteEdKey) {
 					ro, dark := k.ro, k.dark
 					ed := richtext.EditorBase(e.doc, richtext.EditorOptions{
-						Label:         tr("笔记"),
-						FontSize:      size,
-						ReadOnly:      ro,
-						OnChange:      func() { e.onEditorChange(c) },
-						OnLink:        e.onLink,
+						Label:    tr("笔记"),
+						FontSize: size,
+						ReadOnly: ro,
+						OnChange: func() { e.onEditorChange(c) },
+						OnLink:   e.onLink,
 						OnCommand: func(name string) bool {
 							switch name {
 							case "undo":
@@ -934,6 +993,10 @@ func (a *App) noteHeader() {
 				).
 				Label(tr("上级条目")).Tooltip(tr("返回上级条目")).
 				OnClick(func() {
+					if cur := a.tabs().cur; cur != nil && cur.kind == tabNote {
+						a.showItemInLibrary(e.parent)
+						return
+					}
 					a.choose(e.parent)
 					a.selDirty = true
 				}).
