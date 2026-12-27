@@ -324,7 +324,10 @@ func (r *nativeReader) themeEditor() {
 		ui.Column().Style(style.Width(320), style.Gap(spacePair)).Children(func() {
 			ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 				ui.Text(tr("主题名称："))
-				ui.TextInput(label).Style(style.Grow(1)).AutoFocus().Label(tr("主题名称"))
+				thIn := ui.TextInput(label).Style(style.Grow(1)).AutoFocus().Label(tr("主题名称"))
+				if r.opts.App != nil {
+					r.opts.App.trackReaderTextInput(thIn)
+				}
 			})
 			ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 				ui.Text(tr("背景色"))

@@ -1591,7 +1591,10 @@ func (d *biDoc) actions(key string, e bilingual.Entry) {
 }
 
 func (d *biDoc) editor(key string) {
-	ui.TextArea(d.editText).Lines(3, 12).Label(tr("编辑译文")).AutoFocus().Style(s.FontSize(14))
+	editArea := ui.TextArea(d.editText).Lines(3, 12).Label(tr("编辑译文")).AutoFocus().Style(s.FontSize(14))
+	if d.a != nil {
+		d.a.trackReaderTextInput(editArea)
+	}
 	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Text(tr("改过的段落不会被重翻覆盖")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Shrink(1))
 		ui.Button(tr("取消")).OnClick(func() { d.editKey.Set("") })

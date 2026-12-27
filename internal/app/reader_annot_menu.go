@@ -204,6 +204,9 @@ func (r *nativeReader) annotTextEditor() {
 		r.annotMenu.textFocus = false
 		field.AutoFocus()
 	}
+	if r.opts.App != nil {
+		r.opts.App.trackReaderTextInput(field.Element)
+	}
 	field.Key("annot-text-edit").
 		Label(tr("批注文本编辑")).
 		OnFocus(func(in bool) {

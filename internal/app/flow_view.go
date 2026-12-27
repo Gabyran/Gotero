@@ -49,6 +49,9 @@ func (r *flowReader) viewWith(showToolbar bool) {
 		if r.uiCtx == c {
 			r.uiCtx = nil
 		}
+		if r.watchCtx == c {
+			r.watchCtx = nil
+		}
 		r.uiMu.Unlock()
 		r.saveState()
 	})
@@ -313,9 +316,15 @@ func (r *flowReader) sidebar() {
 				}
 			}).Label(tr("侧栏视图"))
 			ui.Show(func() bool { return sg.sideTab.Get() == 1 }, func() {
-				ui.SearchField(sg.annotQ).Placeholder(tr("搜索批注")).Style(s.Grow(1)).Label(tr("搜索批注"))
+				qEl := ui.SearchField(sg.annotQ).Placeholder(tr("搜索批注")).Style(s.Grow(1)).Label(tr("搜索批注"))
+				if r.opts.App != nil {
+					r.opts.App.trackReaderTextInput(qEl)
+				}
 			}, func() {
-				ui.SearchField(sg.tocQ).Placeholder(tr("搜索目录")).Style(s.Grow(1)).Label(tr("搜索目录"))
+				qEl := ui.SearchField(sg.tocQ).Placeholder(tr("搜索目录")).Style(s.Grow(1)).Label(tr("搜索目录"))
+				if r.opts.App != nil {
+					r.opts.App.trackReaderTextInput(qEl)
+				}
 			})
 		})
 		ui.Divider()

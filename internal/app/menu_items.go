@@ -1,7 +1,10 @@
 package app
 
 import (
+	"sync"
+
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 	"gotero/internal/platform"
 )
 
@@ -81,9 +84,81 @@ type editMenuRefs struct {
 	rotateRight *mygo.MenuItem
 }
 
+var (
+	readerTextFocusMu sync.Mutex
+	readerTextFocused = map[*App]map[ui.Element]bool{}
+)
+
+func (a *App) setReaderTextInputFocused(el ui.Element, on bool) {
+	if a == nil {
+		return
+	}
+	if on && !el.Valid() {
+		return
+	}
+	readerTextFocusMu.Lock()
+	m := readerTextFocused[a]
+	changed := false
+	if on {
+		if m == nil {
+			m = map[ui.Element]bool{}
+			readerTextFocused[a] = m
+		}
+		if !m[el] {
+			m[el] = true
+			changed = true
+		}
+	} else if m != nil && m[el] {
+		delete(m, el)
+		if len(m) == 0 {
+			delete(readerTextFocused, a)
+		}
+		changed = true
+	}
+	readerTextFocusMu.Unlock()
+	if changed {
+		a.syncEditMenu()
+	}
+}
+
+func (a *App) hasFocusedReaderTextInput() bool {
+	if a == nil {
+		return false
+	}
+	readerTextFocusMu.Lock()
+	defer readerTextFocusMu.Unlock()
+	m := readerTextFocused[a]
+	for el := range m {
+		if el.Valid() && el.FocusWithin() {
+			return true
+		}
+		delete(m, el)
+	}
+	if len(m) == 0 {
+		delete(readerTextFocused, a)
+	}
+	return false
+}
+
+func (a *App) trackReaderTextInput(el ui.Element) ui.Element {
+	if a == nil || !el.Valid() {
+		return el
+	}
+	ui.Watch(el.FocusWithin, func(on, _ bool) {
+		a.setReaderTextInputFocused(el, on)
+	})
+	ui.OnCleanup(func() {
+		a.setReaderTextInputFocused(el, false)
+	})
+	return el
+}
+
 func (a *App) isReaderTyping() bool {
 	if a == nil {
 		return false
+	}
+	if a.hasFocusedReaderTextInput() {
+		return true
 	}
 	tab := a.tabs().cur
 	if tab == nil || !tab.loaded() {

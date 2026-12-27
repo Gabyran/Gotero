@@ -1452,6 +1452,13 @@ func (r *flowReader) syncTheme(dark bool) {
 		c := r.uiCtx
 		r.watchCtx = c
 		sg := r.sig()
+		ui.OnCleanup(func() {
+			r.uiMu.Lock()
+			if r.watchCtx == c {
+				r.watchCtx = nil
+			}
+			r.uiMu.Unlock()
+		})
 		ui.Watch(func() uint32 {
 			sg.focusSearch.Get()
 			sg.commentKey.Get()

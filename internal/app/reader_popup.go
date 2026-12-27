@@ -537,6 +537,9 @@ func (r *nativeReader) commentArea(key, comment string, slot *ui.Element, onFocu
 		r.changed()
 	})
 	el := area.Element
+	if r.opts.App != nil {
+		r.opts.App.trackReaderTextInput(el)
+	}
 	el.OnFocus(func(on bool) {
 		r.commentFocus = on
 		if onFocus != nil {
@@ -582,6 +585,9 @@ func (r *nativeReader) popupCommentArea(key, comment string) {
 		return true
 	})
 	el := area.Element
+	if r.opts.App != nil {
+		r.opts.App.trackReaderTextInput(el)
+	}
 	if st.popFocusKey == key {
 		st.popFocusKey = ""
 		end := len([]rune(r.commentDraft))

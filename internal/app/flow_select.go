@@ -560,6 +560,9 @@ func (r *flowReader) popupCommentArea(key, comment string) {
 		return true
 	})
 	el := area.Element
+	if r.opts.App != nil {
+		r.opts.App.trackReaderTextInput(el)
+	}
 	el.OnFocus(func(on bool) {
 		r.popCommentFocus = on
 		r.commentFocus = r.popCommentFocus || r.cardCommentFocus

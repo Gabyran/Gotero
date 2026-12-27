@@ -108,10 +108,13 @@ func (r *nativeReader) notesList() {
 	})
 
 	ui.Row().Style(s.Padding(spaceGroup, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
-		ui.SearchField(querySig).
+		ns := ui.SearchField(querySig).
 			Placeholder(tr("搜索笔记")).
 			Label(tr("搜索笔记")).
 			Style(s.Grow(1))
+		if r.opts.App != nil {
+			r.opts.App.trackReaderTextInput(ns)
+		}
 		r.newNoteButton()
 	})
 	ui.Divider()

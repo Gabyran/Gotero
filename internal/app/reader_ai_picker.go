@@ -17,6 +17,7 @@ const aiPrefFavorites = "ai.favorites"
 const aiStarGold = "#D4A017"
 
 type aiPickEnv struct {
+	app       *App
 	key       string
 	openSig   *ui.Signal[bool]
 	qSig      *ui.Signal[string]
@@ -162,6 +163,7 @@ func (r *nativeReader) aiPickEnv() aiPickEnv {
 	k := r.aiState()
 	k.initSigs()
 	return aiPickEnv{
+		app:       r.opts.App,
 		key:       "ai",
 		openSig:   k.pickOpenSig,
 		qSig:      k.pickQSig,
@@ -235,7 +237,7 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 
 	ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Padding(0, spacePair), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 		ui.Icon(icons.Get("search")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-		ui.TextInputBase(qSig).
+		qIn := ui.TextInputBase(qSig).
 			Placeholder(tr("搜索模型")).
 			Label(tr("搜索模型")).
 			OnChange(func() {
@@ -246,6 +248,9 @@ func aiPickerPanel(env aiPickEnv, curID, curModel string) {
 			AutoFocus().
 			Key(env.key+"-pick-q").
 			Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(13))
+		if env.app != nil {
+			env.app.trackReaderTextInput(qIn)
+		}
 	})
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 	ui.Row().Style(s.Width(s.Fill), s.Height(324)).Children(func() {

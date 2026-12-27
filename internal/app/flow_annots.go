@@ -381,6 +381,9 @@ func (r *flowReader) cardCommentArea(key, comment string) {
 	})
 	el := area.Element
 	el.Key("flow-card-comment-"+key).Style(s.Width(s.Fill), s.MinHeight(0)).Label(tr("批注评论"))
+	if r.opts.App != nil {
+		r.opts.App.trackReaderTextInput(el)
+	}
 	if r.commentWant {
 		r.commentWant = false
 		el.AutoFocus()
@@ -465,6 +468,9 @@ func (r *flowReader) tagRow(a *flowAnnot, editable bool) {
 			}
 		})
 		field.Style(s.Grow(1), s.FontSize(11)).Label(tr("添加标签"))
+		if r.opts.App != nil {
+			r.opts.App.trackReaderTextInput(field.Element)
+		}
 	})
 }
 

@@ -244,6 +244,9 @@ func (r *flowReader) findBar() {
 	})
 	search.Style(s.Width(150)).Label(tr("在全书里查找"))
 	r.searchEl = search
+	if r.opts.App != nil {
+		r.opts.App.trackReaderTextInput(search.Element)
+	}
 	ui.Watch(sg.focusSearch.Get, func(want, _ bool) {
 		if want {
 			r.focusSearch = false

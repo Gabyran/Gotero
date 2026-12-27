@@ -185,6 +185,9 @@ func (r *nativeReader) pageLabelDialog() {
 			field.OnChange(r.do(func() { e.label = label.Peek() }))
 			field.OnSubmit(submit)
 			field.AutoFocus().Label(trCtx("pageLabel", "页码"))
+			if r.opts.App != nil {
+				r.opts.App.trackReaderTextInput(field.Element)
+			}
 			ui.RadioGroup(func() {
 				radio := func(show bool, value, text string, off func() bool) {
 					if !show {

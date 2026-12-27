@@ -719,7 +719,7 @@ func (r *nativeReader) aiComposer() {
 					}
 				})
 			})
-			ui.TextAreaBase(k.inputSig).
+			aiIn := ui.TextAreaBase(k.inputSig).
 				Lines(2, 8).
 				Placeholder(func() string {
 					k.revSig.Get()
@@ -739,6 +739,9 @@ func (r *nativeReader) aiComposer() {
 				Label(tr("提问")).
 				OnFocus(func(in bool) { focused.Set(in) }).
 				Style(s.Width(s.Fill), s.FontSize(14), s.LineHeight(1.5), s.Padding(0, spaceTight))
+			if r.opts.App != nil {
+				r.opts.App.trackReaderTextInput(aiIn)
+			}
 
 			ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 				r.aiModelChip()

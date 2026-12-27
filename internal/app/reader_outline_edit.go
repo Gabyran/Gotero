@@ -474,6 +474,9 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 			}
 			r.changed()
 		}).Style(style.Grow(1), style.Shrink(1), outlineFieldLook).Label(tr("标题"))
+		if r.opts.App != nil {
+			r.opts.App.trackReaderTextInput(in)
+		}
 		if s.focus {
 			s.focus = false
 			in.AutoFocus()
@@ -484,7 +487,7 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 			ui.TextInput(page).ReadOnly(true).Style(style.Width(52), outlineFieldLook).Label(tr("PDF 页码"))
 			return
 		}
-		ui.TextInput(page).OnChange(func() {
+		pageIn := ui.TextInput(page).OnChange(func() {
 			if i < len(s.drafts) {
 				outlineDraftSetPage(&s.drafts[i], page.Peek())
 				normalizeOutlineDrafts(s.drafts)
@@ -492,6 +495,9 @@ func (r *nativeReader) outlineManualRow(it outlineRowItem) {
 			r.changed()
 		}).Style(style.Width(52), outlineFieldLook).Label(tr("PDF 页码")).
 			OnShortcut(0, ui.KeyTab, indent).OnShortcut(ui.Shift, ui.KeyTab, outdent)
+		if r.opts.App != nil {
+			r.opts.App.trackReaderTextInput(pageIn)
+		}
 	})
 	row.OnClick(r.do(func() { s.sel = i }))
 }
@@ -740,32 +746,42 @@ func (r *nativeReader) outlineTOCBody() {
 	ui.Column().Style(style.Width(340), style.Basis(340), style.Gap(spacePair)).Children(func() {
 		ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 			ui.Text(tr("目录在第"))
-			ui.TextInput(bind(r, &s.from)).Style(style.Width(44), outlineFieldLook).Label(tr("起始页"))
+			fromIn := ui.TextInput(bind(r, &s.from)).Style(style.Width(44), outlineFieldLook).Label(tr("起始页"))
 			ui.Text(tr("到"))
-			ui.TextInput(bind(r, &s.to)).Style(style.Width(44), outlineFieldLook).Label(tr("结束页"))
+			toIn := ui.TextInput(bind(r, &s.to)).Style(style.Width(44), outlineFieldLook).Label(tr("结束页"))
 			ui.Text(tr("页"))
 			ui.Spacer()
 			ui.Button(tr("读取")).Style(style.Height(24)).OnClick(r.do(r.readOutlineTOC))
+			if r.opts.App != nil {
+				r.opts.App.trackReaderTextInput(fromIn)
+				r.opts.App.trackReaderTextInput(toIn)
+			}
 		})
 		ui.Column().Style(style.Gap(spaceTight), style.Grow(1)).Children(func() {
 			ui.Text(tr("读出来的文字，可以直接改，也可以自己粘贴")).Style(outlineMutedLook)
 			text := bind(r, &s.tocText)
-			ui.TextArea(text).OnChange(func() {
+			tocIn := ui.TextArea(text).OnChange(func() {
 				s.tocText = text.Peek()
 				r.scheduleOutlineTOC()
 				r.changed()
 			}).Style(style.FontSize(12), style.Grow(1)).Label(tr("印刷目录文字"))
+			if r.opts.App != nil {
+				r.opts.App.trackReaderTextInput(tocIn)
+			}
 		})
 		ui.Row().Style(style.Gap(spaceGroup), style.Align(style.Center)).Children(func() {
 			ui.Text(tr("页码偏移"))
 			offset := bind(r, &s.offset)
-			ui.TextInput(offset).OnChange(func() {
+			offIn := ui.TextInput(offset).OnChange(func() {
 				s.offset = offset.Peek()
 				s.offsetTouched = true
 				s.tocAuto = ""
 				r.scheduleOutlineTOC()
 				r.changed()
 			}).Style(style.Width(52), outlineFieldLook).Label(tr("页码偏移"))
+			if r.opts.App != nil {
+				r.opts.App.trackReaderTextInput(offIn)
+			}
 			ui.Text(func() string {
 				sg.rev.Get()
 				if s.tocNote != "" {
