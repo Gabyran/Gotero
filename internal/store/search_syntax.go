@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,43 +90,68 @@ type shortPrefixSpec struct {
 }
 
 var shortPrefixMap = map[string]shortPrefixSpec{
-	"by":          {field: "creator", op: "contains"},
-	"author":      {field: "creator", op: "contains"},
-	"creator":     {field: "creator", op: "contains"},
-	"title":       {field: "title", op: "contains"},
-	"tag":         {field: "tag", op: "is"},
-	"tags":        {field: "numTags", op: "is"},
-	"year":        {field: "year", op: "is"},
-	"date":        {field: "date", op: "is"},
-	"after":       {field: "date", op: "isAfter"},
-	"before":      {field: "date", op: "isBefore"},
-	"added":       {field: "dateAdded", op: "is"},
-	"modified":    {field: "dateModified", op: "is"},
-	"accessed":    {field: "accessDate", op: "is"},
-	"type":        {field: "itemType", op: "is"},
-	"journal":     {field: "publicationTitle", op: "contains"},
-	"publication": {field: "publicationTitle", op: "contains"},
-	"venue":       {field: "publicationTitle", op: "contains"},
-	"publisher":   {field: "publisher", op: "contains"},
-	"place":       {field: "place", op: "contains"},
-	"lang":        {field: "language", op: "contains"},
-	"language":    {field: "language", op: "contains"},
-	"doi":         {field: "DOI", op: "contains"},
-	"isbn":        {field: "ISBN", op: "contains"},
-	"issn":        {field: "ISSN", op: "contains"},
-	"url":         {field: "url", op: "contains"},
-	"abstract":    {field: "abstractNote", op: "contains"},
-	"extra":       {field: "extra", op: "contains"},
-	"collection":  {field: "collection", op: "contains"},
-	"in":          {field: "collection", op: "contains"},
-	"note":        {field: "note", op: "contains"},
-	"notes":       {field: "numNotes", op: "is"},
-	"annotation":  {field: "annotation", op: "contains"},
-	"annotations": {field: "numAnnotations", op: "is"},
-	"attachments": {field: "numAttachments", op: "is"},
-	"has":         {field: "has", op: "is"},
-	"is":          {field: "is", op: "is"},
-	"key":         {field: "key", op: "is"},
+	"by":              {field: "creator", op: "contains"},
+	"author":          {field: "creator", op: "contains"},
+	"creator":         {field: "creator", op: "contains"},
+	"title":           {field: "title", op: "contains"},
+	"tag":             {field: "tag", op: "is"},
+	"tags":            {field: "numTags", op: "is"},
+	"year":            {field: "year", op: "is"},
+	"date":            {field: "date", op: "is"},
+	"after":           {field: "date", op: "isAfter"},
+	"before":          {field: "date", op: "isBefore"},
+	"added":           {field: "dateAdded", op: "is"},
+	"modified":        {field: "dateModified", op: "is"},
+	"accessed":        {field: "accessDate", op: "is"},
+	"type":            {field: "itemType", op: "is"},
+	"journal":         {field: "publicationTitle", op: "contains"},
+	"publication":     {field: "publicationTitle", op: "contains"},
+	"venue":           {field: "publicationTitle", op: "contains"},
+	"publisher":       {field: "publisher", op: "contains"},
+	"place":           {field: "place", op: "contains"},
+	"lang":            {field: "language", op: "contains"},
+	"language":        {field: "language", op: "contains"},
+	"doi":             {field: "DOI", op: "contains"},
+	"isbn":            {field: "ISBN", op: "contains"},
+	"issn":            {field: "ISSN", op: "contains"},
+	"url":             {field: "url", op: "contains"},
+	"abstract":        {field: "abstractNote", op: "contains"},
+	"extra":           {field: "extra", op: "contains"},
+	"collection":      {field: "collection", op: "contains"},
+	"in":              {field: "collection", op: "contains"},
+	"note":            {field: "note", op: "contains"},
+	"notes":           {field: "numNotes", op: "is"},
+	"annotation":      {field: "annotation", op: "contains"},
+	"annotations":     {field: "numAnnotations", op: "is"},
+	"attachments":     {field: "numAttachments", op: "is"},
+	"volume":          {field: "volume", op: "is"},
+	"issue":           {field: "issue", op: "is"},
+	"pages":           {field: "pages", op: "contains"},
+	"edition":         {field: "edition", op: "is"},
+	"numpages":        {field: "numPages", op: "is"},
+	"volumes":         {field: "numberOfVolumes", op: "is"},
+	"numberofvolumes": {field: "numberOfVolumes", op: "is"},
+	"seriesnumber":    {field: "seriesNumber", op: "is"},
+	"number":          {field: "number", op: "is"},
+	"has":             {field: "has", op: "is"},
+	"is":              {field: "is", op: "is"},
+	"key":             {field: "key", op: "is"},
+}
+
+var numericSyntaxFields = map[string]bool{
+	"volume":          true,
+	"issue":           true,
+	"pages":           true,
+	"numPages":        true,
+	"numberOfVolumes": true,
+	"edition":         true,
+	"seriesNumber":    true,
+	"number":          true,
+	"section":         true,
+	"partNumber":      true,
+	"versionNumber":   true,
+	"episodeNumber":   true,
+	"session":         true,
 }
 
 var naturalSingleFields = map[string]string{
@@ -170,10 +196,22 @@ var naturalSingleFields = map[string]string{
 	"annotation":       "annotation",
 	"collection":       "collection",
 	"volume":           "volume",
+	"volumes":          "numberOfVolumes",
+	"numberofvolumes":  "numberOfVolumes",
 	"issue":            "issue",
 	"pages":            "pages",
+	"numpages":         "numPages",
 	"series":           "series",
+	"seriesnumber":     "seriesNumber",
 	"edition":          "edition",
+	"number":           "number",
+	"section":          "section",
+	"partnumber":       "partNumber",
+	"version":          "versionNumber",
+	"versionnumber":    "versionNumber",
+	"episode":          "episodeNumber",
+	"episodenumber":    "episodeNumber",
+	"session":          "session",
 	"archive":          "archive",
 	"key":              "key",
 }
@@ -205,6 +243,12 @@ var naturalDoubleFields = map[string]string{
 	"note count":         "numNotes",
 	"attachment count":   "numAttachments",
 	"annotation count":   "numAnnotations",
+	"num pages":          "numPages",
+	"page count":         "numPages",
+	"series number":      "seriesNumber",
+	"part number":        "partNumber",
+	"version number":     "versionNumber",
+	"episode number":     "episodeNumber",
 }
 
 var naturalTripleFields = map[string]string{
@@ -212,6 +256,8 @@ var naturalTripleFields = map[string]string{
 	"number of notes":       "numNotes",
 	"number of attachments": "numAttachments",
 	"number of annotations": "numAnnotations",
+	"number of pages":       "numPages",
+	"number of volumes":     "numberOfVolumes",
 }
 
 var validHasTargets = map[string]bool{
@@ -875,6 +921,30 @@ func parseShortPrefixToken(t rawLexToken) (SyntaxToken, bool) {
 		ct.Valid = low == "unfiled"
 		return ct, true
 	}
+	if numericSyntaxFields[spec.field] {
+		if cmp, rest := splitLeadingCmp(val); cmp != "" {
+			if cmp == "is" || cmp == "isNot" {
+				ct.Operator, ct.Value, ct.Valid = cmp, rest, rest != ""
+				return ct, true
+			}
+			if isValidFloat(rest) {
+				ct.Operator, ct.Value, ct.Valid = cmp, rest, true
+				return ct, true
+			}
+			ct.Valid = false
+			return ct, true
+		}
+		if a, b, ok := strings.Cut(val, ".."); ok && isValidFloat(a) && isValidFloat(b) {
+			ct.Operator, ct.Value, ct.ValueEnd, ct.Valid = "between", a, b, true
+			return ct, true
+		}
+		if spec.field != "pages" {
+			if a, b, ok := strings.Cut(val, "-"); ok && isValidFloat(a) && isValidFloat(b) {
+				ct.Operator, ct.Value, ct.ValueEnd, ct.Valid = "between", a, b, true
+				return ct, true
+			}
+		}
+	}
 	ct.Value = val
 	ct.Valid = true
 	return ct, true
@@ -1184,21 +1254,46 @@ func (p *syntaxParser) matchNaturalOp(idx int) (string, int, bool) {
 	return "", 0, false
 }
 
+func isValidFloat(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	return err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+
+func isRangeOrCompareOp(op string) bool {
+	switch op {
+	case "between", ">", "<", ">=", "<=", "isBefore", "isAfter", "isInTheLast":
+		return true
+	}
+	return false
+}
+
 func validateConditionValue(field, op, val, valEnd string) bool {
 	if strings.TrimSpace(val) == "" {
 		return false
 	}
 	switch field {
 	case "numTags", "numNotes", "numAttachments", "numAnnotations":
-		if op == "between" {
+		switch op {
+		case "between":
 			return isNonNegInt(val) && isNonNegInt(valEnd)
+		case "is", "isNot", ">", "<", ">=", "<=":
+			return isNonNegInt(val)
+		default:
+			return false
 		}
-		return isNonNegInt(val)
 	case "year":
-		if op == "between" {
+		switch op {
+		case "between":
 			return isFourDigitYear(val) && isFourDigitYear(valEnd)
+		case "is", "isNot", ">", "<", ">=", "<=", "isBefore", "isAfter":
+			return isFourDigitYear(val)
+		default:
+			return false
 		}
-		return isFourDigitYear(val)
 	}
 	if IsDateField(field) {
 		if op == "between" {
@@ -1207,6 +1302,22 @@ func validateConditionValue(field, op, val, valEnd string) bool {
 		if op == "isBefore" || op == "isAfter" || op == ">=" || op == "<=" || op == ">" || op == "<" {
 			return parseDateValue(val) != ""
 		}
+		return true
+	}
+	if numericSyntaxFields[field] {
+		switch op {
+		case "between":
+			return isValidFloat(val) && isValidFloat(valEnd)
+		case ">", "<", ">=", "<=":
+			return isValidFloat(val)
+		case "isBefore", "isAfter", "isInTheLast":
+			return false
+		default:
+			return true
+		}
+	}
+	if isRangeOrCompareOp(op) {
+		return false
 	}
 	return true
 }
@@ -1546,7 +1657,70 @@ func evalSyntaxCondition(c *corpus, expr *SearchExpr, top *citem, allowDeleted b
 	if IsDateField(expr.Field) {
 		return evalDateSyntaxCondition(top, expr.Field, op, rawVal, expr.ValueEnd)
 	}
+	if numericSyntaxFields[expr.Field] && (op == "between" || op == ">" || op == "<" || op == ">=" || op == "<=") {
+		return evalNumericFieldCondition(top, expr.Field, op, rawVal, expr.ValueEnd)
+	}
 	return negateBool(op, fieldPred(mappedFields(expr.Field), m)(top))
+}
+
+func evalNumericFieldCondition(top *citem, field, op, v1, v2 string) bool {
+	if top.typ == "annotation" || top.typ == "note" {
+		return false
+	}
+	if op == "between" {
+		lo, err1 := strconv.ParseFloat(strings.TrimSpace(v1), 64)
+		hi, err2 := strconv.ParseFloat(strings.TrimSpace(v2), 64)
+		if err1 != nil || err2 != nil || math.IsNaN(lo) || math.IsNaN(hi) {
+			return false
+		}
+		if lo > hi {
+			lo, hi = hi, lo
+		}
+		for _, fn := range mappedFields(field) {
+			fv, ok := top.field(fn)
+			if !ok {
+				continue
+			}
+			got, err := strconv.ParseFloat(strings.TrimSpace(fv), 64)
+			if err == nil && !math.IsNaN(got) && got >= lo && got <= hi {
+				return true
+			}
+		}
+		return false
+	}
+	want, err := strconv.ParseFloat(strings.TrimSpace(v1), 64)
+	if err != nil || math.IsNaN(want) {
+		return false
+	}
+	for _, fn := range mappedFields(field) {
+		fv, ok := top.field(fn)
+		if !ok {
+			continue
+		}
+		got, err := strconv.ParseFloat(strings.TrimSpace(fv), 64)
+		if err != nil || math.IsNaN(got) {
+			continue
+		}
+		switch op {
+		case ">":
+			if got > want {
+				return true
+			}
+		case "<":
+			if got < want {
+				return true
+			}
+		case ">=":
+			if got >= want {
+				return true
+			}
+		case "<=":
+			if got <= want {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func trimDOIPrefix(s string) string {

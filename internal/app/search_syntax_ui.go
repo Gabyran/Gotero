@@ -544,7 +544,7 @@ func (a *App) shortPrefixValueSuggestions(replaceFrom int, rawPrefix, kind, part
 	var out []quickSuggestItem
 	switch kind {
 	case "tag", "tags":
-		for _, tg := range a.quickLibraryTags() {
+		for _, tg := range a.quickLibraryTags(fPart) {
 			ft := store.Fold(tg)
 			if fPart != "" && !strings.Contains(ft, fPart) {
 				continue
@@ -560,7 +560,7 @@ func (a *App) shortPrefixValueSuggestions(replaceFrom int, rawPrefix, kind, part
 		}
 		sortPrefixFirst(out, rawPrefix, fPart)
 	case "by", "author", "creator":
-		for _, cr := range a.quickLibraryCreators() {
+		for _, cr := range a.quickLibraryCreators(fPart) {
 			fl := store.Fold(cr.Last)
 			ff := store.Fold(strings.TrimSpace(cr.First + " " + cr.Last))
 			if fPart != "" && !strings.Contains(fl, fPart) && !strings.Contains(ff, fPart) {
@@ -670,7 +670,11 @@ func trimQuickSuggestions(items []quickSuggestItem) []quickSuggestItem {
 	return items
 }
 
-func (a *App) quickLibraryTags() []string {
+func escapeSQLLike(str string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(str)
+}
+
+func (a *App) quickLibraryTags(fPart string) []string {
 	if a == nil {
 		return nil
 	}
@@ -680,22 +684,58 @@ func (a *App) quickLibraryTags() []string {
 	if a.st == nil {
 		return nil
 	}
-	r, err := a.st.Query(`SELECT DISTINCT name FROM tags WHERE name <> '' ORDER BY name COLLATE NOCASE LIMIT 100`)
+	var (
+		r   *store.Rows
+		err error
+	)
+	if fPart == "" {
+		r, err = a.st.Query(`SELECT DISTINCT t.name AS name FROM tags t JOIN items i ON i.id = t.item WHERE t.name <> '' AND i.deleted = 0 ORDER BY t.name COLLATE NOCASE LIMIT 60`)
+	} else {
+		r, err = a.st.Query(`SELECT DISTINCT t.name AS name FROM tags t JOIN items i ON i.id = t.item WHERE t.name <> '' AND i.deleted = 0 ORDER BY t.name COLLATE NOCASE`)
+	}
 	if err != nil {
 		return nil
 	}
 	var out []string
 	for r.Next() {
-		out = append(out, r.Str("name"))
+		nm := r.Str("name")
+		if fPart != "" && !strings.Contains(store.Fold(nm), fPart) {
+			continue
+		}
+		out = append(out, nm)
 	}
 	return out
 }
 
-func (a *App) quickLibraryCreators() []store.CreatorMatch {
+func (a *App) quickLibraryCreators(fPart string) []store.CreatorMatch {
 	if a == nil || a.st == nil {
 		return nil
 	}
-	r, err := a.st.Query(`SELECT last, first FROM creators WHERE last <> '' ORDER BY last_fold, first_fold LIMIT 120`)
+	var (
+		r   *store.Rows
+		err error
+	)
+	if fPart == "" {
+		r, err = a.st.Query(`SELECT DISTINCT c.last AS last, c.first AS first FROM creators c JOIN items i ON i.id = c.item WHERE c.last <> '' AND i.deleted = 0 ORDER BY c.last_fold, c.first_fold LIMIT 60`)
+	} else {
+		esc := escapeSQLLike(fPart)
+		subPat := "%" + esc + "%"
+		prefPat := esc + "%"
+		r, err = a.st.Query(`SELECT DISTINCT c.last AS last, c.first AS first
+			FROM creators c JOIN items i ON i.id = c.item
+			WHERE c.last <> '' AND i.deleted = 0
+			  AND (
+			    c.last_fold LIKE ? ESCAPE '\'
+			    OR c.first_fold LIKE ? ESCAPE '\'
+			    OR (c.first_fold || ' ' || c.last_fold) LIKE ? ESCAPE '\'
+			    OR (c.last_fold || ' ' || c.first_fold) LIKE ? ESCAPE '\'
+			    OR c.last LIKE ? ESCAPE '\'
+			    OR c.first LIKE ? ESCAPE '\'
+			  )
+			ORDER BY (c.last_fold LIKE ? ESCAPE '\') DESC, c.last_fold, c.first_fold
+			LIMIT 200`,
+			subPat, subPat, subPat, subPat, subPat, subPat, prefPat)
+	}
 	if err != nil {
 		return nil
 	}

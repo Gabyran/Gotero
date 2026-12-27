@@ -625,17 +625,23 @@ func textMatch(op, val string) func(string) bool {
 		return func(s string) bool { return s == val }
 	case "beginsWith":
 		return func(s string) bool { return strings.HasPrefix(s, val) }
-	case "isLessThan", "isGreaterThan":
+	case "isLessThan", "isGreaterThan", "<", ">", "<=", ">=":
 		n, err := strconv.ParseFloat(val, 64)
 		return func(s string) bool {
 			m, e := strconv.ParseFloat(strings.TrimSpace(s), 64)
 			if err != nil || e != nil {
 				return false
 			}
-			if op == "isLessThan" {
+			switch op {
+			case "isLessThan", "<":
 				return m < n
+			case "<=":
+				return m <= n
+			case ">=":
+				return m >= n
+			default:
+				return m > n
 			}
-			return m > n
 		}
 	}
 	return func(s string) bool { return strings.Contains(s, val) }
