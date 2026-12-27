@@ -1,5 +1,7 @@
 package store
 
+import "slices"
+
 type CollectionNode struct {
 	ID       int64
 	Name     string
@@ -28,8 +30,11 @@ func (s *Store) ExportCollections(root int64) ([]CollectionNode, error) {
 		nodes[n.ID] = n
 		order = append(order, n.ID)
 	}
-	ir, err := s.Query(`SELECT ci.coll AS coll, i.key AS key FROM collection_items ci JOIN items i ON i.id=ci.item
-		WHERE i.deleted=0 AND i.parent=0 AND i.type<>'annotation' ORDER BY i.title COLLATE NOCASE`)
+	ir, err := s.Query(`SELECT ci.coll AS coll, i.key AS key FROM collection_items ci
+		JOIN items i ON i.id=ci.item
+		JOIN collections c ON c.id=ci.coll
+		WHERE c.library=? AND i.library=? AND i.deleted=0 AND i.parent=0 AND i.type<>'annotation'
+		ORDER BY i.title COLLATE NOCASE`, libID, libID)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +50,7 @@ func (s *Store) ExportCollections(root int64) ([]CollectionNode, error) {
 	}
 	var build func(n *CollectionNode) CollectionNode
 	build = func(n *CollectionNode) CollectionNode {
-		out := CollectionNode{ID: n.ID, Name: n.Name, Parent: n.Parent, Items: n.Items}
+		out := CollectionNode{ID: n.ID, Name: n.Name, Parent: n.Parent, Items: slices.Clone(n.Items)}
 		for _, c := range byParent[n.ID] {
 			out.Children = append(out.Children, build(c))
 		}

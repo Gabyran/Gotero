@@ -218,25 +218,82 @@ func collectParaSpans(txt richtext.Text) []paraSpan {
 	return out
 }
 
-func findMultiParaTypedMath(spans []paraSpan) (startIdx, endIdx int, latex string, ok bool) {
+type multiParaMathMatch struct {
+	startIdx int
+	endIdx   int
+	openOff  int
+	closeEnd int
+	latex    string
+}
+
+func findFirstUnescapedSeq(s, seq string, from int) int {
+	for i := from; i < len(s); {
+		k := strings.Index(s[i:], seq)
+		if k < 0 {
+			return -1
+		}
+		pos := i + k
+		if !isBackslashEscaped(s, pos) {
+			return pos
+		}
+		i = pos + 1
+	}
+	return -1
+}
+
+func countUnescapedSeq(s, seq string) int {
+	count := 0
+	for i := 0; i < len(s); {
+		pos := findFirstUnescapedSeq(s, seq, i)
+		if pos < 0 {
+			break
+		}
+		count++
+		i = pos + len(seq)
+	}
+	return count
+}
+
+func findMultiParaOpen(s string) (openIdx int, openSeq, closeSeq string, ok bool) {
+	idxDollar := findFirstUnescapedSeq(s, "$$", 0)
+	idxBracket := findFirstUnescapedSeq(s, `\[`, 0)
+	switch {
+	case idxDollar >= 0 && (idxBracket < 0 || idxDollar <= idxBracket):
+		openIdx, openSeq, closeSeq = idxDollar, "$$", "$$"
+	case idxBracket >= 0:
+		openIdx, openSeq, closeSeq = idxBracket, `\[`, `\]`
+	default:
+		return 0, "", "", false
+	}
+	prefix := s[:openIdx]
+	for _, tk := range note.SplitMathTokens(prefix) {
+		if tk.Math {
+			return 0, "", "", false
+		}
+	}
+	if strings.ContainsAny(prefix, "$") {
+		for i := 0; i < len(prefix); i++ {
+			if prefix[i] == '$' && !isBackslashEscaped(prefix, i) {
+				return 0, "", "", false
+			}
+		}
+	}
+	if findFirstUnescapedSeq(s, closeSeq, openIdx+len(openSeq)) >= 0 {
+		return 0, "", "", false
+	}
+	return openIdx, openSeq, closeSeq, true
+}
+
+func findMultiParaTypedMath(spans []paraSpan) (multiParaMathMatch, bool) {
 	for i := 0; i < len(spans); i++ {
 		if !spans[i].plain {
 			continue
 		}
-		first := strings.TrimSpace(spans[i].text)
-		var open, closeSeq string
-		switch {
-		case strings.HasPrefix(first, "$$"):
-			open, closeSeq = "$$", "$$"
-		case strings.HasPrefix(first, `\[`):
-			open, closeSeq = `\[`, `\]`
-		default:
+		openIdx, openSeq, closeSeq, ok := findMultiParaOpen(spans[i].text)
+		if !ok {
 			continue
 		}
-		rest := strings.TrimSpace(first[len(open):])
-		if rest != "" && strings.Contains(rest, closeSeq) {
-			continue
-		}
+		rest := strings.TrimSpace(spans[i].text[openIdx+len(openSeq):])
 		var lines []string
 		if rest != "" {
 			lines = append(lines, rest)
@@ -245,22 +302,35 @@ func findMultiParaTypedMath(spans []paraSpan) (startIdx, endIdx int, latex strin
 			if !spans[j].plain || spans[j].para.Style.Quote != spans[i].para.Style.Quote || spans[j].para.Style.QuoteDepth != spans[i].para.Style.QuoteDepth {
 				break
 			}
-			trimmed := strings.TrimSpace(spans[j].text)
-			if strings.HasSuffix(trimmed, closeSeq) {
-				before := strings.TrimSpace(trimmed[:len(trimmed)-len(closeSeq)])
+			lineText := spans[j].text
+			closeIdx := findFirstUnescapedSeq(lineText, closeSeq, 0)
+			if closeIdx >= 0 {
+				if openSeq == "$$" && countUnescapedSeq(lineText, "$$") >= 2 {
+					break
+				}
+				if openSeq == `\[` && findFirstUnescapedSeq(lineText, `\[`, 0) >= 0 && findFirstUnescapedSeq(lineText, `\[`, 0) < closeIdx {
+					break
+				}
+				before := strings.TrimSpace(lineText[:closeIdx])
 				if before != "" {
 					lines = append(lines, before)
 				}
 				inner := strings.TrimSpace(strings.Join(lines, "\n"))
 				if inner != "" {
-					return i, j, inner, true
+					return multiParaMathMatch{
+						startIdx: i,
+						endIdx:   j,
+						openOff:  spans[i].start + utf8.RuneCountInString(spans[i].text[:openIdx]),
+						closeEnd: spans[j].start + utf8.RuneCountInString(lineText[:closeIdx+len(closeSeq)]),
+						latex:    strings.ReplaceAll(inner, "\u2028", "\n"),
+					}, true
 				}
 				break
 			}
-			lines = append(lines, strings.TrimSpace(spans[j].text))
+			lines = append(lines, strings.TrimSpace(lineText))
 		}
 	}
-	return 0, 0, "", false
+	return multiParaMathMatch{}, false
 }
 
 type singleParaMathMatch struct {
@@ -416,7 +486,7 @@ func (e *noteEditor) convertTypedMath() bool {
 		return false
 	}
 	spans0 := collectParaSpans(initial)
-	_, _, _, hasMulti := findMultiParaTypedMath(spans0)
+	_, hasMulti := findMultiParaTypedMath(spans0)
 	_, hasSingle := findSingleParaTypedMath(spans0)
 	if !hasMulti && !hasSingle {
 		return false
@@ -424,6 +494,7 @@ func (e *noteEditor) convertTypedMath() bool {
 
 	e.doc.BreakUndoCoalescing()
 	converted := false
+	maxSteps := max(64, initial.Len()+1)
 	e.doc.Edit(func(ed *richtext.Edit) {
 		_, caret := ed.Selection()
 		adjustCaret := func(start, oldEnd, newLen int) {
@@ -434,28 +505,57 @@ func (e *noteEditor) convertTypedMath() bool {
 				caret = start + newLen
 			}
 		}
-		for step := 0; step < 64; step++ {
+		for step := 0; step < maxSteps; step++ {
 			curText := ed.Text()
 			spans := collectParaSpans(curText)
-			if si, ei, latex, ok := findMultiParaTypedMath(spans); ok {
-				startOff := spans[si].start
-				endOff := spans[ei].end
-				att := note.NewMathAttachment(latex, true)
+			if mm, ok := findMultiParaTypedMath(spans); ok {
+				att := note.NewMathAttachment(mm.latex, true)
 				a, _ := note.AtomOf(att)
 				dressMathAttachment(e, att, a)
-				ed.ReplaceString(startOff, endOff, string(richtext.ObjectReplacement), richtext.Attributes{Attachment: att})
-				baseSt := spans[si].para.Style
-				ed.FormatParagraphs(startOff, startOff, func(ps *richtext.ParagraphStyle) {
-					*ps = note.BlockMathStyle(baseSt)
-				})
-				adjustCaret(startOff, endOff, 1)
+				baseSt := spans[mm.startIdx].para.Style
+				prefix := curText.Slice(spans[mm.startIdx].start, mm.openOff).String()
+				suffix := curText.Slice(mm.closeEnd, spans[mm.endIdx].end).String()
+				hasPre := strings.TrimSpace(prefix) != ""
+				hasSuf := strings.TrimSpace(suffix) != ""
+				if !hasPre && !hasSuf {
+					startOff := spans[mm.startIdx].start
+					endOff := spans[mm.endIdx].end
+					ed.ReplaceString(startOff, endOff, string(richtext.ObjectReplacement), richtext.Attributes{Attachment: att})
+					ed.FormatParagraphs(startOff, startOff, func(ps *richtext.ParagraphStyle) {
+						*ps = note.BlockMathStyle(baseSt)
+					})
+					adjustCaret(startOff, endOff, 1)
+				} else {
+					replaceStart := mm.openOff
+					replaceEnd := mm.closeEnd
+					var inserted int
+					mathPos := replaceStart
+					if hasPre {
+						ed.ReplaceString(replaceStart, replaceEnd, "\n", richtext.Attributes{})
+						mathPos = replaceStart + 1
+						ed.ReplaceString(mathPos, mathPos, string(richtext.ObjectReplacement), richtext.Attributes{Attachment: att})
+						inserted = 2
+					} else {
+						ed.ReplaceString(replaceStart, replaceEnd, string(richtext.ObjectReplacement), richtext.Attributes{Attachment: att})
+						inserted = 1
+					}
+					if hasSuf {
+						ed.ReplaceString(mathPos+1, mathPos+1, "\n", richtext.Attributes{})
+						inserted++
+					}
+					ed.FormatParagraphs(mathPos, mathPos, func(ps *richtext.ParagraphStyle) {
+						*ps = note.BlockMathStyle(baseSt)
+					})
+					adjustCaret(replaceStart, replaceEnd, inserted)
+				}
 				converted = true
 				continue
 			}
 			if m, ok := findSingleParaTypedMath(spans); ok {
 				inTable := m.paraStyle.Row != richtext.NoRow
 				block := m.block && !inTable
-				att := note.NewMathAttachment(m.latex, block)
+				latex := strings.ReplaceAll(m.latex, "\u2028", "\n")
+				att := note.NewMathAttachment(latex, block)
 				a, _ := note.AtomOf(att)
 				dressMathAttachment(e, att, a)
 
