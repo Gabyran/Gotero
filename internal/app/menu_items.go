@@ -81,7 +81,29 @@ type editMenuRefs struct {
 	rotateRight *mygo.MenuItem
 }
 
+func (a *App) isReaderTyping() bool {
+	if a == nil {
+		return false
+	}
+	tab := a.tabs().cur
+	if tab == nil || !tab.loaded() {
+		return false
+	}
+	switch {
+	case tab.bi != nil && tab.bi.mode != biModePDF && tab.bi.flow != nil:
+		return (tab.bi.editKey != nil && tab.bi.editKey.Peek() != "") || tab.bi.flow.isTyping()
+	case tab.flow != nil:
+		return tab.flow.isTyping()
+	case tab.r != nil:
+		return tab.r.isReaderTyping() || tab.r.focusSearch
+	}
+	return false
+}
+
 func (a *App) readerUndoRedoState() (active, canUndo bool, undoLabel string, canRedo bool, redoLabel string) {
+	if a.isReaderTyping() {
+		return false, false, "", false, ""
+	}
 	tab := a.tabs().cur
 	if tab == nil || !tab.loaded() {
 		return false, false, "", false, ""
@@ -89,25 +111,16 @@ func (a *App) readerUndoRedoState() (active, canUndo bool, undoLabel string, can
 	var undoAct, redoAct string
 	switch {
 	case tab.bi != nil && tab.bi.mode != biModePDF && tab.bi.flow != nil:
-		if (tab.bi.editKey != nil && tab.bi.editKey.Peek() != "") || tab.bi.flow.isTyping() {
-			return false, false, "", false, ""
-		}
 		canUndo = tab.bi.flow.canUndoAnnot()
 		canRedo = tab.bi.flow.canRedoAnnot()
 		undoAct = tab.bi.flow.undoAnnotAction()
 		redoAct = tab.bi.flow.redoAnnotAction()
 	case tab.flow != nil:
-		if tab.flow.isTyping() {
-			return false, false, "", false, ""
-		}
 		canUndo = tab.flow.canUndoAnnot()
 		canRedo = tab.flow.canRedoAnnot()
 		undoAct = tab.flow.undoAnnotAction()
 		redoAct = tab.flow.redoAnnotAction()
 	case tab.r != nil:
-		if tab.r.isReaderTyping() {
-			return false, false, "", false, ""
-		}
 		canUndo = tab.r.canUndoAnnotation()
 		canRedo = tab.r.canRedoAnnotation()
 		undoAct = tab.r.undoAnnotationAction()
@@ -130,6 +143,9 @@ func (a *App) readerUndoRedoState() (active, canUndo bool, undoLabel string, can
 }
 
 func (a *App) undoAnnotation() {
+	if a.isReaderTyping() {
+		return
+	}
 	tab := a.tabs().cur
 	if tab == nil {
 		return
@@ -155,6 +171,9 @@ func (a *App) undoAnnotation() {
 }
 
 func (a *App) redoAnnotation() {
+	if a.isReaderTyping() {
+		return
+	}
 	tab := a.tabs().cur
 	if tab == nil {
 		return

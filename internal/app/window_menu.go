@@ -42,6 +42,28 @@ func (a *App) windowTitleMenuBar() {
 		open[i] = ui.NewSignal(false)
 	}
 	a.winMenuOpen = make([]bool, len(topItems))
+	a.tabs().initSigs()
+	ui.Watch(func() bool {
+		a.tabs().revSig.Get()
+		a.biRev().Get()
+		if tab := a.tabs().cur; tab != nil {
+			if tab.flow != nil {
+				fsg := tab.flow.sig()
+				fsg.focusSearch.Get()
+				fsg.commentKey.Get()
+				fsg.active.Get()
+				if tab.flow.searchEl != nil {
+					_ = tab.flow.searchEl.Focused()
+				}
+				_ = tab.flow.popCommentEl.Focused()
+				_ = tab.flow.cardCommentEl.Focused()
+			}
+			return a.readerTabTypingMask(tab) != 0 || a.isReaderTyping()
+		}
+		return false
+	}, func(_, _ bool) {
+		c.Post(a.syncEditMenu)
+	})
 
 	ui.Row().Style(height, s.Gap(spaceTight), s.Align(s.Center), s.Background(marginStyle.Margin), s.Dynamic(func() s.Attr {
 		b := bar.Get()

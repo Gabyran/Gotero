@@ -1828,11 +1828,70 @@ func (a *App) biSegState(tab *readerTab) biSegState {
 	return st
 }
 
+func (a *App) readerTabTypingMask(tab *readerTab) uint32 {
+	if a == nil || tab == nil {
+		return 0
+	}
+	var mask uint32
+	setBit := func(bit uint, on bool) {
+		if on {
+			mask |= 1 << bit
+		}
+	}
+	if tab.bi != nil && tab.bi.mode != biModePDF && tab.bi.flow != nil {
+		editing := tab.bi.editKey != nil && tab.bi.editKey.Get() != ""
+		f := tab.bi.flow
+		fsg := f.sig()
+		fsg.focusSearch.Get()
+		fsg.commentKey.Get()
+		fsg.active.Get()
+		fsg.query.Get()
+		fsg.annotQ.Get()
+		fsg.tocQ.Get()
+		searchFocused := f.searchEl != nil && f.searchEl.Valid() && f.searchEl.Focused()
+		popFocused := f.popCommentEl.Focused()
+		cardFocused := f.cardCommentEl.Focused()
+		setBit(0, editing || f.isTyping())
+		setBit(1, f.focusSearch)
+		setBit(2, searchFocused)
+		setBit(3, popFocused)
+		setBit(7, cardFocused)
+		setBit(8, editing)
+		return mask
+	}
+	if tab.r != nil {
+		if tab.r.readerPane != nil {
+			tab.r.sig().rev.Get()
+		}
+		searchFocused := tab.r.searchEl.Focused()
+		pageFocused := tab.r.pageBoxEl.Focused()
+		st := sidebarUI(tab.r)
+		popFocused := st.popCommentEl.Focused()
+		commentFocused := st.commentEl.Focused()
+		tagFocused := st.tagEl.Focused()
+		setBit(0, tab.r.isReaderTyping() || tab.r.focusSearch)
+		setBit(1, tab.r.focusSearch)
+		setBit(2, searchFocused)
+		setBit(3, popFocused)
+		setBit(4, commentFocused)
+		setBit(5, tagFocused)
+		setBit(6, pageFocused)
+		return mask
+	}
+	return 0
+}
+
 func (a *App) biSegment(tab *readerTab) {
 	if tab == nil {
 		return
 	}
 	c := ui.Current()
+	ui.Watch(func() uint32 {
+		a.biRev().Get()
+		return a.readerTabTypingMask(tab)
+	}, func(_, _ uint32) {
+		c.Post(a.syncEditMenu)
+	})
 	ui.DynamicOn(func() biSegState { return a.biSegState(tab) }, func(st biSegState) {
 		if st.drop {
 			c.Post(func() {

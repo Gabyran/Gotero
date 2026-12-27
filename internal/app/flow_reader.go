@@ -434,10 +434,11 @@ type flowReader struct {
 	selBarH float32
 	tr      trCard
 
-	sigOnce sync.Once
-	sigs    *flowSignals
-	uiMu    sync.Mutex
-	uiCtx   *ui.Context
+	sigOnce  sync.Once
+	sigs     *flowSignals
+	uiMu     sync.Mutex
+	uiCtx    *ui.Context
+	watchCtx *ui.Context
 }
 
 type flowSignals struct {
@@ -582,6 +583,9 @@ func (r *flowReader) setActive(key string) {
 		r.commentDraft = ""
 		sg.commentKey.Set("")
 		sg.commentDraft.Set("")
+	}
+	if r.opts.App != nil {
+		r.opts.App.syncEditMenu()
 	}
 }
 
@@ -1412,7 +1416,7 @@ func (r *flowReader) wake() {
 	})
 }
 
-func (r *flowReader) syncTheme(dark bool) {
+func (r *flowReader) syncThemeState(dark bool) {
 	changed := r.themeDark != dark
 	if changed {
 		r.marksDirty = true
@@ -1442,9 +1446,46 @@ func (r *flowReader) syncTheme(dark bool) {
 	r.themeDef = td
 }
 
+func (r *flowReader) syncTheme(dark bool) {
+	r.syncThemeState(dark)
+	if r.opts.App != nil && r.uiCtx != nil && r.watchCtx != r.uiCtx {
+		c := r.uiCtx
+		r.watchCtx = c
+		sg := r.sig()
+		ui.Watch(func() uint32 {
+			sg.focusSearch.Get()
+			sg.commentKey.Get()
+			sg.active.Get()
+			sg.annotsRev.Get()
+			sg.query.Get()
+			sg.annotQ.Get()
+			sg.tocQ.Get()
+			var mask uint32
+			if r.isTyping() {
+				mask |= 1 << 0
+			}
+			if r.focusSearch {
+				mask |= 1 << 1
+			}
+			if r.searchEl != nil && r.searchEl.Valid() && r.searchEl.Focused() {
+				mask |= 1 << 2
+			}
+			if r.popCommentEl.Focused() {
+				mask |= 1 << 3
+			}
+			if r.cardCommentEl.Focused() {
+				mask |= 1 << 4
+			}
+			return mask
+		}, func(_, _ uint32) {
+			c.Post(r.opts.App.syncEditMenu)
+		})
+	}
+}
+
 func (r *flowReader) applyThemeSignals(dark bool) {
 	prevDark, prevID := r.themeDark, r.themeID
-	r.syncTheme(dark)
+	r.syncThemeState(dark)
 	if r.sigs != nil {
 		r.sigs.themeDark.Set(r.themeDark)
 		r.sigs.themeID.Set(r.themeID)
@@ -1470,7 +1511,7 @@ func (r *flowReader) chooseTheme(id string) {
 	}
 	r.setPref(key, id)
 	r.themeID = ""
-	r.syncTheme(r.themeDark)
+	r.syncThemeState(r.themeDark)
 	if r.sigs != nil {
 		r.sigs.themeID.Set(r.themeID)
 		bumpRev(r.sigs.docRev)
