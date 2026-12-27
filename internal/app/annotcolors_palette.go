@@ -72,7 +72,10 @@ func (a *App) resetAnnotColors() error {
 }
 
 func (a *App) reloadAnnotColors() {
-	for _, tab := range a.tabs().list {
+	for _, tab := range a.allTabs() {
+		if tab == nil {
+			continue
+		}
 		if tab.r != nil {
 			tab.r.loadAnnotations()
 		}

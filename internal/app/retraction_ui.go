@@ -35,6 +35,9 @@ var (
 )
 
 func retractionStateOf(a *App) *retractionAppState {
+	if a != nil {
+		a = a.hostApp()
+	}
 	retractionMu.Lock()
 	defer retractionMu.Unlock()
 	st := retractionMap[a]

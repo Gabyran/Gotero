@@ -85,12 +85,13 @@ func (st *ocrReaderState) setHintClosed(v bool) {
 }
 
 func (a *App) ocrRevSig() *ui.Signal[int] {
+	h := a.hostApp()
 	ocrRevMu.Lock()
 	defer ocrRevMu.Unlock()
-	sig := ocrRevMap[a]
+	sig := ocrRevMap[h]
 	if sig == nil {
 		sig = ui.NewSignal(0)
-		ocrRevMap[a] = sig
+		ocrRevMap[h] = sig
 	}
 	return sig
 }
@@ -644,7 +645,7 @@ func (a *App) ocrFinishUI(job *ocrJob, state int, msg string, ocrPages, skipped 
 
 func (a *App) resetBilingualForPath(path string) map[*readerTab]biMode {
 	var modes map[*readerTab]biMode
-	for _, tab := range a.tabs().list {
+	for _, tab := range a.allTabs() {
 		if tab == nil || tab.r == nil || tab.bi == nil {
 			continue
 		}
@@ -679,7 +680,7 @@ func (a *App) restoreBilingualModes(modes map[*readerTab]biMode) {
 }
 
 func (a *App) ocrTab(key string) *readerTab {
-	for _, tab := range a.tabs().list {
+	for _, tab := range a.allTabs() {
 		if tab != nil && tab.r != nil && tab.key == key {
 			return tab
 		}

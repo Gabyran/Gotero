@@ -277,7 +277,9 @@ func (a *App) invokePopoverMenuItem(it *mygo.MenuItem) {
 			}
 		}
 	case mygo.RoleClose:
-		if a.win != nil {
+		if a.mwin != nil {
+			a.mwin.Close()
+		} else if a.win != nil {
 			a.win.Close()
 		}
 	case mygo.RoleToggleFullScreen:

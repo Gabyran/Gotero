@@ -142,7 +142,7 @@ func (r *nativeReader) releaseDocument() {
 func (a *App) releaseReaderDocsForPath(path string, self *nativeReader) []*nativeReader {
 	var out []*nativeReader
 	done := map[*nativeReader]bool{}
-	for _, tab := range a.tabs().list {
+	for _, tab := range a.allTabs() {
 		if tab == nil || tab.r == nil || done[tab.r] {
 			continue
 		}

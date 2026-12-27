@@ -22,16 +22,22 @@ func (a *App) panelFlyoutOptions(width, height int, content mygo.Content) (mygo.
 		Content:   content,
 	}
 	if a.trayUsable() {
-		opts.Tray = a.tray
+		opts.Tray = a.hostApp().tray
 		opts.Popover = true
 		return opts, true
 	}
-	if a.win != nil {
-		w, _ := a.win.ContentSize()
+	win := a.win
+	if win == nil {
+		if act := a.activeApp(); act != nil {
+			win = act.win
+		}
+	}
+	if win != nil {
+		w, _ := win.ContentSize()
 		if w <= 0 {
 			w = 1240
 		}
-		opts.Parent = a.win
+		opts.Parent = win
 		opts.Anchor = mygo.Rectangle{X: w / 2, Y: 44, Width: 1, Height: 1}
 		return opts, true
 	}
@@ -219,7 +225,13 @@ func (a *App) openHit() {
 	if a.hitSel < 0 || a.hitSel >= len(a.hits) {
 		return
 	}
-	a.openFileFind(a.hits[a.hitSel].ID, a.sig().query.Peek())
+	target := a
+	if !target.isLiveWindow() {
+		if act := a.activeApp(); act != nil {
+			target = act
+		}
+	}
+	target.openFileFind(a.hits[a.hitSel].ID, a.sig().query.Peek())
 	a.closePanel()
 }
 

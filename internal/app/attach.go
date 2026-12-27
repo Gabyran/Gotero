@@ -131,28 +131,54 @@ func (g *bgGroup) Wait() {
 }
 
 func (a *App) bg(f func()) {
-	a.imp.wg.Add(1)
+	h := a.hostApp()
+	h.imp.wg.Add(1)
 	go func() {
-		defer a.imp.wg.Done()
+		defer h.imp.wg.Done()
 		f()
 	}()
 }
 
 func (a *App) onUI(f func()) {
-	if a.win != nil {
-		a.win.Update(f)
+	if w := a.windowPtr(); w != nil {
+		w.Update(f)
 		return
 	}
-	a.imp.mu.Lock()
-	a.imp.queue = append(a.imp.queue, f)
-	a.imp.mu.Unlock()
+	if act := a.activeApp(); act != nil && act != a {
+		if w := act.windowPtr(); w != nil {
+			w.Update(f)
+			return
+		}
+	}
+	if h := a.hostApp(); h != nil && h != a {
+		if w := h.windowPtr(); w != nil {
+			w.Update(f)
+			return
+		}
+	}
+	if mw := a.migWindowPtr(); mw != nil {
+		mw.Update(f)
+		return
+	}
+	if mygo.App.IsReady() {
+		go mygo.RunOnMain(f)
+		return
+	}
+	h := a.hostApp()
+	h.imp.mu.Lock()
+	h.imp.queue = append(h.imp.queue, f)
+	h.imp.mu.Unlock()
 }
 
 func (a *App) translator(ctx context.Context) (translate.Translator, func(), error) {
 	if a.imp.translator != nil {
 		return a.imp.translator(ctx)
 	}
-	svc, err := a.translateService(ctx)
+	h := a.hostApp()
+	if h != a && h.imp.translator != nil {
+		return h.imp.translator(ctx)
+	}
+	svc, err := h.translateService(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,8 +189,15 @@ func (a *App) openDialog(o mygo.OpenDialogOptions) ([]string, error) {
 	if a.imp.openDlg != nil {
 		return a.imp.openDlg(o)
 	}
+	if h := a.hostApp(); h != a && h.imp.openDlg != nil {
+		return h.imp.openDlg(o)
+	}
 	if o.Parent == nil {
-		o.Parent = a.win
+		if a.win != nil {
+			o.Parent = a.win
+		} else if act := a.activeApp(); act != nil {
+			o.Parent = act.win
+		}
 	}
 	return mygo.Dialog.Open(o)
 }
@@ -173,7 +206,14 @@ func (a *App) saveDialog(o mygo.SaveDialogOptions) (string, error) {
 	if a.imp.saveDlg != nil {
 		return a.imp.saveDlg(o)
 	}
-	o.Parent = a.win
+	if h := a.hostApp(); h != a && h.imp.saveDlg != nil {
+		return h.imp.saveDlg(o)
+	}
+	if a.win != nil {
+		o.Parent = a.win
+	} else if act := a.activeApp(); act != nil {
+		o.Parent = act.win
+	}
 	return mygo.Dialog.Save(o)
 }
 

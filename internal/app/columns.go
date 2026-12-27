@@ -76,7 +76,7 @@ var defaultColumnIDs = []string{"title", "creators", "date", "type", progressKin
 
 func (a *App) loadColumns() {
 	shown := map[string]bool{}
-	if v := strings.TrimSpace(a.st.Pref(colsPref, "")); v != "" {
+	if v := strings.TrimSpace(a.winPref(colsPref, "")); v != "" {
 		for _, id := range strings.Split(v, ",") {
 			if id = strings.TrimSpace(id); id != "" {
 				shown[id] = true
@@ -87,7 +87,9 @@ func (a *App) loadColumns() {
 			shown[id] = true
 		}
 	}
-	a.progressColumnDefault(shown)
+	if !shown[progressKind] && a.st != nil && a.winPref(prefProgressCol, "1") != "0" {
+		shown[progressKind] = true
+	}
 	shown["title"] = true
 	a.colOn = shown
 }
@@ -112,25 +114,15 @@ func (a *App) visibleColumns() []libColumn {
 }
 
 func (a *App) saveColumns() {
-	defs := a.columnDefs()
-	ids := make([]string, 0, len(defs)+len(a.colOn))
-	seen := make(map[string]bool, len(defs))
-	for _, c := range defs {
-		seen[c.ID] = true
-		if a.columnVisible(c.ID) {
-			ids = append(ids, c.ID)
+	_ = a.setWinPref(colsPref, a.columnsPrefString())
+	if a.usesWindowConf() {
+		v := "1"
+		if !a.columnVisible(progressKind) {
+			v = "0"
 		}
+		_ = a.setWinPref(prefProgressCol, v)
+		return
 	}
-	off := make([]string, 0, len(a.colOn))
-	for id, on := range a.colOn {
-		if !on || seen[id] || !strings.HasPrefix(id, xcolsPrefix) {
-			continue
-		}
-		off = append(off, id)
-	}
-	slices.Sort(off)
-	ids = append(ids, off...)
-	_ = a.st.SetPref(colsPref, strings.Join(ids, ","))
 	a.saveProgressColumn(a.columnVisible(progressKind))
 }
 

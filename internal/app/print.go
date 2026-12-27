@@ -19,7 +19,7 @@ func (a *App) cleanPrintDir() {
 
 func (a *App) printReader() {
 	tab := a.tabs().cur
-	if tab == nil || tab.att == 0 {
+	if tab == nil || tab.kind != tabReader || tab.att == 0 {
 		a.setStatus("先打开一个文档再打印")
 		return
 	}

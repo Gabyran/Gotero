@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -48,21 +49,28 @@ type App struct {
 	cited         *citations.Service
 	citedSortWait bool
 
-	win          *mygo.Window
-	panel        *mygo.Window
-	tray         *mygo.Tray
-	trayDetach   func()
-	traySyncing  bool
-	menuBar      *mygo.Menu
-	menuOS       string
-	setAppMenuFn func(*mygo.Menu)
-	setWinMenuFn func(*mygo.Menu)
-	winMenuOpen  []bool
-	xpiBridge    xpiBridgeState
-	xpiMenu      xpiMenuState
-	xpiCols      xpiColumnState
-	xpiInfo      xpiInfoState
-	xpiViews     xpiViewsState
+	win              *mygo.Window
+	mwin             mainWin
+	wcore            atomic.Pointer[windowCore]
+	winID            string
+	conf             map[string]string
+	winClosed        atomic.Bool
+	skipClosedRecord bool
+	libDirty         bool
+	panel            *mygo.Window
+	tray             *mygo.Tray
+	trayDetach       func()
+	traySyncing      bool
+	menuBar          *mygo.Menu
+	menuOS           string
+	setAppMenuFn     func(*mygo.Menu)
+	setWinMenuFn     func(*mygo.Menu)
+	winMenuOpen      []bool
+	xpiBridge        xpiBridgeState
+	xpiMenu          xpiMenuState
+	xpiCols          xpiColumnState
+	xpiInfo          xpiInfoState
+	xpiViews         xpiViewsState
 
 	all           []store.Row
 	colOn         map[string]bool
@@ -296,10 +304,12 @@ func (a *App) ready() {
 		TitleBarStyle: mygo.TitleBarHidden,
 		Content:       ui.View(a.rootView),
 	})
+	a.bindMainWindow(a.win)
 	a.menu()
 	tracef("window created")
 	a.win.Show()
 	a.win.Focus()
+	a.mountPendingWindows()
 	if a.set.dataDirMsg != "" {
 		a.setStatus(a.set.dataDirMsg)
 	}
@@ -318,11 +328,25 @@ func (a *App) ready() {
 	}
 	a.readyTray()
 	tracef("tray ready")
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		a.saveWindowSession()
+		a.windows().quitting = true
+	})
+	mygo.App.OnQuitCanceled(func() {
+		a.windows().quitting = false
+	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.windows().quitting = true
 		a.cancelMigrationAndWait()
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
+		a.eachWindow(func(w *App) {
+			if w != a {
+				w.flushNote()
+				w.closeAllTabs()
+			}
+		})
 		a.closeAllTabs()
 		a.stopAutoUpdateCheck()
 		a.stopWebDAVSync()
@@ -375,7 +399,9 @@ func (a *App) attachMenuBar() {
 			a.setAppMenuFn(a.menuBar)
 			return
 		}
-		mygo.App.SetMenu(a.menuBar)
+		if a.activeApp() == a {
+			mygo.App.SetMenu(a.menuBar)
+		}
 		return
 	}
 
@@ -478,9 +504,11 @@ func (a *App) closeAllTabReaders() {
 			t.closeReader()
 		}
 	}
+	a.forceReleaseMemLimit()
 }
 
 func (a *App) load() {
+	_ = a.windows()
 	colls, err := a.st.ListCollections()
 	if err != nil {
 		a.setStatus(err.Error())
@@ -510,7 +538,7 @@ func (a *App) load() {
 	a.reloadTerms()
 	a.selectScope("lib", store.CollAll, tr(libName))
 	a.closeAllTabReaders()
-	a.restoreTabSession()
+	a.restoreWindows()
 }
 
 func (a *App) setCurScope(cur scope) {
@@ -583,7 +611,18 @@ func (a *App) setStatus(msg string) {
 	a.mu.Lock()
 	a.status = msg
 	a.mu.Unlock()
-	a.onUI(func() { a.sig().status.Set(msg) })
+	target := a
+	if !a.isLiveWindow() {
+		if act := a.activeApp(); act != nil {
+			target = act
+		}
+	}
+	if target != a {
+		target.mu.Lock()
+		target.status = msg
+		target.mu.Unlock()
+	}
+	target.onUI(func() { target.sig().status.Set(msg) })
 }
 
 func (a *App) selectItem(idx int) {

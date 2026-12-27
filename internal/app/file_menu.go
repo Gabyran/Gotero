@@ -90,7 +90,7 @@ func (a *App) fileMenuFlags() fileMenuFlags {
 	f.files = len(a.fileTargets(ids))
 	f.oneRegular = len(ids) == 1 && a.isRegular(ids[0])
 	tab := a.tabs().cur
-	if tab == nil {
+	if tab == nil || tab.kind != tabReader || tab.att == 0 {
 		return f
 	}
 	f.reader = true

@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 
+	"github.com/egoist/mygo"
 	"gotero/internal/translate"
 )
 
@@ -27,21 +28,37 @@ func (a *App) startTranslators() {
 }
 
 func (a *App) setTranslatorRepo(repo *translate.Repo) {
-	a.repoMu.Lock()
-	a.repo = repo
-	a.repoMu.Unlock()
+	h := a.hostApp()
+	h.repoMu.Lock()
+	h.repo = repo
+	h.repoMu.Unlock()
 }
 
 func (a *App) translatorRepo() *translate.Repo {
-	a.repoMu.Lock()
-	defer a.repoMu.Unlock()
-	return a.repo
+	h := a.hostApp()
+	h.repoMu.Lock()
+	defer h.repoMu.Unlock()
+	return h.repo
 }
 
 func (a *App) onMainReady(f func()) {
-	if a.win == nil {
-		f()
+	if w := a.windowPtr(); w != nil {
+		w.Update(f)
 		return
 	}
-	a.win.Update(f)
+	if act := a.activeApp(); act != nil {
+		if w := act.windowPtr(); w != nil {
+			w.Update(f)
+			return
+		}
+	}
+	if mw := a.migWindowPtr(); mw != nil {
+		mw.Update(f)
+		return
+	}
+	if mygo.App.IsReady() {
+		go mygo.RunOnMain(f)
+		return
+	}
+	f()
 }

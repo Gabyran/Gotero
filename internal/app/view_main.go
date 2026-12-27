@@ -322,6 +322,7 @@ func (a *App) goNav(k string) {
 			a.selectScope("search", ss.ID, ss.Name)
 		}
 	}
+	a.syncActiveLibraryTabMeta()
 }
 
 func (a *App) syncNavRow(k string) {
@@ -1066,7 +1067,12 @@ func (a *App) showItemInLibrary(id int64) {
 	if id == 0 {
 		return
 	}
-	if a.tabs().cur != nil {
+	if target := a.liveTargetApp(); target != nil && target != a {
+		target.showItemInLibrary(id)
+		target.focusMainWindow()
+		return
+	}
+	if a.tabs().cur != nil || a.tabs().noHome {
 		a.selectTab(nil)
 	}
 	if !a.inMyLibrary() {

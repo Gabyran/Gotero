@@ -548,7 +548,7 @@ func (a *App) vocabJump(e vocab.Entry) {
 		return
 	}
 	a.openTab(att)
-	tab := a.tabs().cur
+	owner, tab := a.findAttachmentTab(att)
 	if tab == nil {
 		return
 	}
@@ -561,7 +561,9 @@ func (a *App) vocabJump(e vocab.Entry) {
 			tab.flow.setChapter(ch, "")
 		}
 	}
-	if a.win != nil {
+	if owner != nil {
+		owner.focusMainWindow()
+	} else if a.win != nil {
 		a.win.Focus()
 	}
 	a.vocabSig().msg.Set(trf("已跳到「%s」的位置", e.Term))

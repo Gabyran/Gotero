@@ -29,7 +29,7 @@ func (a *App) columnsChanged() { bumpRev(a.lv().cols) }
 
 func (a *App) loadTableLayout() {
 	a.tblLayoutSeen = ""
-	raw := strings.TrimSpace(a.st.Pref(tableLayoutPref, ""))
+	raw := strings.TrimSpace(a.winPref(tableLayoutPref, ""))
 	if raw == "" {
 		return
 	}
@@ -108,7 +108,7 @@ func (a *App) saveTableLayout() {
 		return
 	}
 	a.tblLayoutSeen = cur
-	if err := a.st.SetPref(tableLayoutPref, cur); err != nil {
+	if err := a.setWinPref(tableLayoutPref, cur); err != nil {
 		a.logf("table layout: %v", err)
 	}
 }

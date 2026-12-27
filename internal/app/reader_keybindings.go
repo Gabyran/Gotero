@@ -487,14 +487,15 @@ func (r *nativeReader) readerTabForSelf() *readerTab {
 	if t := a.tabs().cur; t != nil && t.r == r {
 		return t
 	}
-	for _, t := range a.tabs().list {
+	all := a.allTabs()
+	for _, t := range all {
 		if t != nil && t.r == r {
 			return t
 		}
 	}
 	if r.opts.Key != "" {
-		for _, t := range a.tabs().list {
-			if t != nil && t.key == r.opts.Key {
+		for _, t := range all {
+			if t != nil && t.kind == tabReader && t.key == r.opts.Key {
 				return t
 			}
 		}

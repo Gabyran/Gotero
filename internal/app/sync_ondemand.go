@@ -228,9 +228,8 @@ func (a *App) webdavCleanCacheClicked() {
 
 func (a *App) openAttachmentKeys() map[string]bool {
 	openKeys := map[string]bool{}
-	ts := a.tabs()
-	for _, t := range ts.list {
-		if t == nil {
+	for _, t := range a.allTabs() {
+		if t == nil || t.kind != tabReader {
 			continue
 		}
 		if t.key != "" {

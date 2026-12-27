@@ -228,12 +228,12 @@ func (r *nativeReader) pluginReaderMenu(m *ui.Menu) {
 }
 
 func (a *App) xpiReaderAtt(r *nativeReader) int64 {
-	for _, tab := range a.tabs().list {
-		if tab.r == r {
+	for _, tab := range a.allTabs() {
+		if tab != nil && tab.r == r {
 			return tab.att
 		}
 	}
-	if tab := a.tabs().cur; tab != nil {
+	if tab := a.tabs().cur; tab != nil && tab.kind == tabReader {
 		return tab.att
 	}
 	return 0
@@ -374,7 +374,7 @@ func (a *App) xpiBarSelection() xpi.Selection {
 	if cur.kind == "coll" {
 		sel.CollectionID = cur.id
 	}
-	if tab := a.tabs().cur; tab != nil {
+	if tab := a.tabs().cur; tab != nil && tab.kind == tabReader {
 		sel.ReaderItemID = tab.att
 	}
 	return sel

@@ -215,6 +215,27 @@ func (a *App) topIDs(ids []int64) []int64 {
 }
 
 func (a *App) refreshLibrary(keep int64) {
+	a.refreshLibraryLocal(keep)
+	a.eachWindow(func(other *App) {
+		if other == a {
+			return
+		}
+		notify := func() {
+			if other.libraryViewActive() {
+				other.refreshLibraryLocal(other.sig().selID.Peek())
+			} else {
+				other.libDirty = true
+			}
+		}
+		if other.win != nil && other.win != a.win {
+			other.win.Update(notify)
+		} else {
+			notify()
+		}
+	})
+}
+
+func (a *App) refreshLibraryCollectionsAndCounts() {
 	sg, lv := a.sig(), a.lv()
 	if colls, err := a.st.ListCollections(); err == nil {
 		sg.colls.Set(colls)
@@ -230,6 +251,12 @@ func (a *App) refreshLibrary(keep int64) {
 	a.navLib, a.navSubs = nil, nil
 	bumpRev(lv.navRev)
 	a.loadChildren()
+}
+
+func (a *App) refreshLibraryLocal(keep int64) {
+	a.libDirty = false
+	sg, lv := a.sig(), a.lv()
+	a.refreshLibraryCollectionsAndCounts()
 	cur := sg.cur.Peek()
 	if cur.kind == "coll" && !a.hasColl(cur.id) {
 		sg.nav.Set("lib")
@@ -262,6 +289,7 @@ func (a *App) refreshLibrary(keep int64) {
 	} else if lv.chosen.PeekLen() > 0 {
 		lv.chosen.Clear()
 	}
+	a.syncActiveLibraryTabMeta()
 	bumpRev(lv.reveal)
 }
 
@@ -943,6 +971,13 @@ func (a *App) navMenu(m *ui.Menu, k string) {
 		m.Item(tr("清空回收站")).Disabled(a.sig().counts.Peek().trash == 0).Danger().OnClick(func() { a.ask("empty", nil, 0) })
 	case strings.HasPrefix(k, "coll:"):
 		id := navColl(k)
+		m.Item(tr("在新标签页中打开")).OnClick(func() {
+			a.openLibraryTab(libTabState{Nav: k})
+		})
+		m.Item(tr("在新窗口中打开")).OnClick(func() {
+			a.openMainWindow(newWindowOptions{Library: &libTabState{Nav: k}})
+		})
+		m.Separator()
 		m.Item(tr("新建子分类…")).OnClick(func() { a.newCollection(id, nil) })
 		m.Item(tr("重命名")).OnClick(func() { a.renameCollection(id) })
 		m.Submenu(tr("移动到"), func(m *ui.Menu) {
