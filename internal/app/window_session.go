@@ -80,6 +80,14 @@ func (a *App) buildTabSession(isFirst bool) tabSession {
 			}
 			e.Lib = &st
 		}
+		if t.kind == tabAdvanced {
+			if t == ts.cur {
+				t.adv = a.captureAdvTab()
+			}
+			if t.adv != nil {
+				e.Adv = cloneAdvTabSnapshot(t.adv)
+			}
+		}
 		if t == ts.cur {
 			s.Cur = len(s.Tabs)
 		}

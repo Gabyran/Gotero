@@ -14,12 +14,13 @@ import (
 const tabSessionPref = "reader.tabs"
 
 type tabSessionEntry struct {
-	Key    string       `json:"key"`
-	Group  string       `json:"group,omitempty"`
-	Kind   tabKind      `json:"kind,omitempty"`
-	Pinned bool         `json:"pinned,omitempty"`
-	Lib    *libTabState `json:"lib,omitempty"`
-	Item   int64        `json:"item,omitempty"`
+	Key    string          `json:"key"`
+	Group  string          `json:"group,omitempty"`
+	Kind   tabKind         `json:"kind,omitempty"`
+	Pinned bool            `json:"pinned,omitempty"`
+	Lib    *libTabState    `json:"lib,omitempty"`
+	Adv    *advTabSnapshot `json:"adv,omitempty"`
+	Item   int64           `json:"item,omitempty"`
 }
 
 type tabSessionGroup struct {
@@ -357,7 +358,7 @@ func (a *App) restoreTabSessionData(s tabSession, isFirst bool) {
 				lib:    &st,
 				title:  a.libStateTitle(st),
 			}
-		case tabNote, tabAdvanced:
+		case tabNote:
 			k := e.Key
 			if k == "" {
 				k = string(e.Kind) + ":" + nextLibTabKey()
@@ -367,7 +368,20 @@ func (a *App) restoreTabSessionData(s tabSession, isFirst bool) {
 				kind:   e.Kind,
 				pinned: e.Pinned,
 				item:   e.Item,
-				title:  k,
+				title:  a.noteTabTitle(e.Item),
+			}
+		case tabAdvanced:
+			k := e.Key
+			if k == "" {
+				k = string(e.Kind) + ":" + nextLibTabKey()
+			}
+			tab = &readerTab{
+				key:    k,
+				kind:   e.Kind,
+				pinned: e.Pinned,
+				item:   e.Item,
+				title:  tr("高级搜索"),
+				adv:    cloneAdvTabSnapshot(e.Adv),
 			}
 		default:
 			m, ok := metas[e.Key]
@@ -421,6 +435,14 @@ func (a *App) restoreTabSessionData(s tabSession, isFirst bool) {
 		if cur.lib != nil && a.colOn != nil {
 			a.applyLibrary(*cur.lib)
 		}
+	} else if cur.kind == tabAdvanced {
+		a.mergeExtraAdvTabs(cur)
+		if cur.adv != nil {
+			a.applyAdvTabSnapshot(cur.adv)
+		} else {
+			cur.adv = a.captureAdvTab()
+		}
+		cur.title = tr("高级搜索")
 	}
 	a.bumpTabs()
 }
