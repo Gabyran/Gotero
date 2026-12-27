@@ -11,20 +11,24 @@ func init() {
 	tabBodies[tabNote] = (*App).noteTabView
 }
 
-func (a *App) newNoteTab(id int64) *readerTab {
+func (a *App) noteTabTitle(id int64) string {
 	title := tr("笔记")
-	if a != nil && a.st != nil {
+	if a != nil && a.st != nil && id != 0 {
 		if n, err := a.st.Note(id); err == nil && n != nil {
 			if t := store.NoteTitle(n.HTML); t != "" {
 				title = t
 			}
 		}
 	}
+	return title
+}
+
+func (a *App) newNoteTab(id int64) *readerTab {
 	return &readerTab{
 		key:   "note:" + strconv.FormatInt(id, 10),
 		kind:  tabNote,
 		item:  id,
-		title: title,
+		title: a.noteTabTitle(id),
 	}
 }
 

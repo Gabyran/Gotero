@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -18,6 +19,164 @@ const (
 	advOpenWindow
 )
 
+type advCondSnapshot struct {
+	Cond string `json:"cond"`
+	Op   string `json:"op"`
+	Val  string `json:"val,omitempty"`
+	Num  string `json:"num,omitempty"`
+	Unit string `json:"unit,omitempty"`
+}
+
+type advTabSnapshot struct {
+	Join     string            `json:"join,omitempty"`
+	Conds    []advCondSnapshot `json:"conds,omitempty"`
+	Subcolls bool              `json:"subcolls,omitempty"`
+	TopOnly  bool              `json:"topOnly,omitempty"`
+	WithKin  bool              `json:"withKin,omitempty"`
+	Deleted  bool              `json:"deleted,omitempty"`
+	Scope    string            `json:"scope,omitempty"`
+	Key      string            `json:"key,omitempty"`
+	Name     string            `json:"name,omitempty"`
+	Creating bool              `json:"creating,omitempty"`
+	OptsOpen bool              `json:"optsOpen,omitempty"`
+}
+
+func cloneAdvTabSnapshot(src *advTabSnapshot) *advTabSnapshot {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	cp.Conds = slices.Clone(src.Conds)
+	return &cp
+}
+
+func advTabSnapshotsEqual(a, b *advTabSnapshot) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	if a.Join != b.Join ||
+		a.Subcolls != b.Subcolls ||
+		a.TopOnly != b.TopOnly ||
+		a.WithKin != b.WithKin ||
+		a.Deleted != b.Deleted ||
+		a.Scope != b.Scope ||
+		a.Key != b.Key ||
+		a.Name != b.Name ||
+		a.Creating != b.Creating ||
+		a.OptsOpen != b.OptsOpen {
+		return false
+	}
+	return slices.Equal(a.Conds, b.Conds)
+}
+
+func (a *App) captureAdvTab() *advTabSnapshot {
+	if a == nil {
+		return nil
+	}
+	ad := &a.srch.adv
+	snap := &advTabSnapshot{
+		Subcolls: ad.recursive,
+		TopOnly:  ad.noKids,
+		WithKin:  ad.withKin,
+		Key:      ad.key,
+		Name:     ad.name,
+		Creating: ad.creating,
+		OptsOpen: ad.optsOpen,
+	}
+	if ad.any {
+		snap.Join = "any"
+	}
+	if nav := a.sig().nav.Peek(); nav != "" && nav != "lib" {
+		snap.Scope = nav
+	}
+	if len(ad.conds) > 0 {
+		snap.Conds = make([]advCondSnapshot, 0, len(ad.conds))
+		for _, ac := range ad.conds {
+			snap.Conds = append(snap.Conds, advCondSnapshot{
+				Cond: ac.cond,
+				Op:   ac.op,
+				Val:  ac.val,
+				Num:  ac.num,
+				Unit: ac.unit,
+			})
+		}
+	}
+	return snap
+}
+
+func (a *App) applyAdvTabSnapshot(snap *advTabSnapshot) {
+	if a == nil || snap == nil {
+		return
+	}
+	a.initAdvanced("")
+	ad := &a.srch.adv
+	ad.any = snap.Join == "any"
+	ad.recursive = snap.Subcolls
+	ad.noKids = snap.TopOnly
+	ad.withKin = snap.WithKin
+	ad.key = snap.Key
+	ad.name = snap.Name
+	ad.creating = snap.Creating
+	ad.optsOpen = snap.OptsOpen
+	if len(snap.Conds) > 0 {
+		ad.conds = make([]advCond, 0, len(snap.Conds))
+		for _, c := range snap.Conds {
+			unit := c.Unit
+			if unit == "" {
+				unit = "days"
+			}
+			ad.conds = append(ad.conds, advCond{
+				cond: c.Cond,
+				op:   c.Op,
+				val:  c.Val,
+				num:  c.Num,
+				unit: unit,
+			})
+		}
+	}
+	ad.ensureCondUIDs()
+	if a.st != nil && a.advHasInput() {
+		a.runAdvanced()
+	}
+	a.syncUI(func() { ad.syncAll() })
+}
+
+func (a *App) syncActiveAdvTab() {
+	if a == nil {
+		return
+	}
+	ts := a.tabs()
+	if ts.cur != nil && ts.cur.kind == tabAdvanced {
+		ts.cur.adv = a.captureAdvTab()
+	}
+}
+
+func (a *App) mergeExtraAdvTabs(keep *readerTab) {
+	if a == nil || keep == nil || keep.kind != tabAdvanced {
+		return
+	}
+	ts := a.tabs()
+	changed := false
+	out := make([]*readerTab, 0, len(ts.list))
+	for _, t := range ts.list {
+		if t != nil && t != keep && t.kind == tabAdvanced {
+			if keep.adv == nil && t.adv != nil {
+				keep.adv = cloneAdvTabSnapshot(t.adv)
+			}
+			changed = true
+			continue
+		}
+		out = append(out, t)
+	}
+	if changed {
+		ts.list = out
+		a.bumpTabs()
+	}
+}
+
 func init() {
 	tabBodies[tabAdvanced] = (*App).advTabView
 	quickSearchTrailing = append(quickSearchTrailing, (*App).advSearchButton)
@@ -34,17 +193,30 @@ func advTargetFor(m ui.Modifiers) advOpenTarget {
 }
 
 func (a *App) advTabView(tab *readerTab) {
+	c := ui.Current()
 	if tab != nil {
+		a.mergeExtraAdvTabs(tab)
+		if tab.adv != nil {
+			if !advTabSnapshotsEqual(a.captureAdvTab(), tab.adv) || (!a.srch.adv.ran && len(tab.adv.Conds) > 0) {
+				a.applyAdvTabSnapshot(tab.adv)
+			}
+		} else {
+			tab.adv = a.captureAdvTab()
+		}
 		want := tr("高级搜索")
 		if tab.title != want {
 			tab.title = want
-			c := ui.Current()
 			c.Post(func() {
 				a.setMainWindowTitle(want)
 				a.bumpTabs()
 			})
 		}
 	}
+	ui.OnCleanup(func() {
+		if tab != nil && a.tabIndex(tab) >= 0 {
+			tab.adv = a.captureAdvTab()
+		}
+	})
 	a.advBody()
 }
 
@@ -116,6 +288,7 @@ func (a *App) openAdvancedIn(target advOpenTarget, quick, mode string) {
 			tab.title = tr("高级搜索")
 		}
 		a.prefillAdvanced(quick, mode)
+		tab.adv = a.captureAdvTab()
 		a.selectTab(tab)
 	case advOpenWindow:
 		tab := &readerTab{
@@ -128,6 +301,7 @@ func (a *App) openAdvancedIn(target advOpenTarget, quick, mode string) {
 		})
 		if b != nil {
 			b.prefillAdvanced(quick, mode)
+			tab.adv = b.captureAdvTab()
 		}
 	}
 }
@@ -150,6 +324,7 @@ func (a *App) prefillAdvanced(quick, mode string) {
 	a.initAdvanced("")
 	q := strings.TrimSpace(quick)
 	if q == "" {
+		a.syncActiveAdvTab()
 		return
 	}
 	ad := &a.srch.adv
@@ -171,6 +346,7 @@ func (a *App) prefillAdvanced(quick, mode string) {
 	if a.st != nil && a.advHasInput() {
 		a.runAdvanced()
 	}
+	a.syncActiveAdvTab()
 	a.syncUI(func() { ad.syncAll() })
 }
 

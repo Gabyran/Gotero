@@ -406,6 +406,7 @@ func (a *App) syncAdvanced() {
 		ad.match = nil
 		ad.selectedID = 0
 		ad.syncResults()
+		a.syncActiveAdvTab()
 		return
 	}
 	a.runAdvanced()
@@ -419,6 +420,7 @@ func (a *App) scheduleAdvanced(c *ui.Context) {
 		as.cancelDebounce = nil
 	}
 	ad.dirty = true
+	a.syncActiveAdvTab()
 	as.cancelDebounce = c.After(advSearchDelay, func() {
 		as.cancelDebounce = nil
 		if ad.dirty {
@@ -456,6 +458,7 @@ func (a *App) runAdvanced() {
 		}
 	}
 	ad.syncResults()
+	a.syncActiveAdvTab()
 }
 
 func (a *App) saveAdvanced(name string) {
@@ -470,6 +473,7 @@ func (a *App) saveAdvanced(name string) {
 	as.key.Set(key)
 	as.name.Set(name)
 	as.creating.Set(false)
+	a.syncActiveAdvTab()
 	a.loadSaved()
 	if ss, err := a.st.SavedSearchByKey(key); err == nil && ss != nil {
 		nav := fmt.Sprintf("search:%d", ss.ID)

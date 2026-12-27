@@ -191,7 +191,7 @@ func (a *App) setTabWindowPref(key, val string) {
 	a.eachWindow(func(w *App) {
 		w.mu.Lock()
 		if w.conf != nil {
-			w.conf[key] = val
+			delete(w.conf, key)
 		}
 		w.mu.Unlock()
 	})
