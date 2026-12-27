@@ -339,6 +339,102 @@ func (a *App) tabChrome(body func()) {
 	})
 }
 
+const tabStripScrollStep float32 = 214
+
+var tabStripNavLook = s.Of(
+	s.Width(24), s.Height(24), s.Radius(6),
+	s.Justify(s.Center), s.Align(s.Center), s.NoShrink(true),
+	hoverFade(s.Background(marginStyle.Fill)),
+)
+
+type tabScrollRevealKey struct {
+	active   bool
+	overflow bool
+}
+
+func tabStripHandleScroll(scroll *ui.ScrollState, ev ui.ScrollEvent) bool {
+	maxX := scroll.MaxX()
+	if maxX <= 0.5 || ev.DX != 0 || ev.DY == 0 {
+		return false
+	}
+	curX, _, ok := scroll.Target()
+	if !ok {
+		curX = scroll.X()
+	}
+	scroll.ScrollTo(max(0, min(curX+ev.DY, maxX)), 0)
+	return true
+}
+
+func (a *App) tabOverflowMenu(m *ui.Menu) {
+	ts := a.tabs()
+	m.MaxWidth(320)
+	m.Item(tr(libName)).Checked(ts.cur == nil).OnClick(func() {
+		a.selectTab(nil)
+	})
+	if len(ts.list) > 0 {
+		m.Separator()
+		for _, tab := range ts.list {
+			t := tab
+			m.Item(t.title).Checked(ts.cur == t).OnClick(func() {
+				a.selectTab(t)
+			})
+		}
+	}
+	m.Separator()
+	m.Item(tr("标签页管理器")).OnClick(a.openTabManager)
+}
+
+func (a *App) marginaliaTabStripContent(tabsMemo *ui.Memo[[]*readerTab], scroll *ui.ScrollState) {
+	a.marginaliaTabButton(nil)
+	ui.Row().
+		TrackScroll(scroll).
+		Scrollbars(false).
+		OnScroll(func(ev ui.ScrollEvent) bool {
+			return tabStripHandleScroll(scroll, ev)
+		}).
+		Style(
+			s.Height(s.Fill), s.Shrink(1), s.MinWidth(0),
+			s.Gap(spaceTight), s.Align(s.End), s.Overflow(s.ScrollX),
+		).
+		Children(func() {
+			ui.For(tabsMemo, func(tab *readerTab) string { return tab.key }, func(tab *readerTab) {
+				a.marginaliaTabButton(tab)
+			})
+		})
+	ui.Show(func() bool {
+		return scroll.MaxX() > 0.5
+	}, func() {
+		ui.Row().Style(s.Height(28), s.Align(s.Center), s.Gap(spaceHair), s.NoShrink(true)).Children(func() {
+			ui.Box().Style(s.Width(1), s.Height(14), s.Margin(0, spaceHair), s.Background(marginStyle.Separator), s.NoShrink(true))
+			ui.ButtonBase().Key("tab-scroll-left").Style(tabStripNavLook).
+				Label(tr("向左滚动标签页")).Tooltip(tr("向左滚动标签页")).
+				Disabled(func() bool { return scroll.X() <= 0.5 }).
+				OnClick(func() {
+					scroll.ScrollTo(max(0, scroll.X()-tabStripScrollStep), 0)
+				}).
+				Children(func() {
+					ui.Icon(icons.Get("chevron-left")).Style(s.FontSize(13), s.TextColor(marginStyle.InkSecondary))
+				})
+			ui.ButtonBase().Key("tab-scroll-right").Style(tabStripNavLook).
+				Label(tr("向右滚动标签页")).Tooltip(tr("向右滚动标签页")).
+				Disabled(func() bool { return scroll.MaxX()-scroll.X() <= 0.5 }).
+				OnClick(func() {
+					scroll.ScrollTo(min(scroll.MaxX(), scroll.X()+tabStripScrollStep), 0)
+				}).
+				Children(func() {
+					ui.Icon(icons.Get("chevron-right")).Style(s.FontSize(13), s.TextColor(marginStyle.InkSecondary))
+				})
+			ui.ButtonBase().Key("tab-overflow-menu").Style(tabStripNavLook).
+				Label(tr("所有标签页")).Tooltip(tr("所有标签页")).
+				PopoverMenuButton(a.tabOverflowMenu).
+				Children(func() {
+					ui.Icon(icons.Get("chevron-down")).Style(s.FontSize(13), s.TextColor(marginStyle.InkSecondary))
+				})
+		})
+	})
+	ui.Spacer()
+}
+
 func (a *App) marginaliaTabStrip() {
 	ts := a.tabs()
 	ts.initSigs()
@@ -352,11 +448,7 @@ func (a *App) marginaliaTabStrip() {
 			s.Height(32), s.Padding(0, spacePair, 0, spacePair), s.Gap(spaceTight), s.Align(s.End),
 			s.Background(marginStyle.Margin),
 		).Children(func() {
-			a.marginaliaTabButton(nil)
-			ui.For(tabsMemo, func(tab *readerTab) string { return tab.key }, func(tab *readerTab) {
-				a.marginaliaTabButton(tab)
-			})
-			ui.Spacer()
+			a.marginaliaTabStripContent(tabsMemo, ts.stripScroll)
 		})
 		return
 	}
@@ -369,11 +461,7 @@ func (a *App) marginaliaTabStrip() {
 			return s.Of(s.Height(h), s.Padding(0, b.Right+spaceGroup, 0, b.Left+spaceGroup))
 		}),
 	).Children(func() {
-		a.marginaliaTabButton(nil)
-		ui.For(tabsMemo, func(tab *readerTab) string { return tab.key }, func(tab *readerTab) {
-			a.marginaliaTabButton(tab)
-		})
-		ui.Spacer()
+		a.marginaliaTabStripContent(tabsMemo, ts.stripScroll)
 		ui.Row().Style(
 			s.Align(s.Center), s.Gap(spaceTight), s.NoShrink(true),
 			s.Dynamic(func() s.Attr { return s.Height(max(bar.Get().Height, 34)) }),
@@ -468,10 +556,20 @@ func (a *App) marginaliaTabButton(tab *readerTab) {
 	})
 
 	padAttr := s.Padding(0, spacePair)
-	var sizeAttr s.Attr
+	sizeAttr := s.NoShrink(true)
 	if tab != nil {
 		padAttr = s.Padding(0, spaceGroup, 0, spacePair)
-		sizeAttr = s.Of(s.Width(210), s.Shrink(1))
+		sizeAttr = s.Of(s.Width(210), s.NoShrink(true))
+		ui.Watch(func() tabScrollRevealKey {
+			return tabScrollRevealKey{
+				active:   isCur.Get(),
+				overflow: ts.stripScroll.MaxX() > 0.5,
+			}
+		}, func(k, _ tabScrollRevealKey) {
+			if k.active {
+				el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			}
+		})
 	}
 	el.Style(
 		s.Height(28), s.Gap(spaceGroup), s.Align(s.Center), padAttr, sizeAttr, s.Radius(7, 7, 0, 0),
