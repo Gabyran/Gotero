@@ -252,20 +252,23 @@ func TestCollectionMenuP7FourGroupsAndDanger(t *testing.T) {
 	}
 	f.tt.Frame()
 	groups := shownMenuGroups(f.tt)
-	if len(groups) != 4 {
-		t.Fatalf("collection menu expected 4 groups, got %d: %v", len(groups), groups)
+	if len(groups) != 5 {
+		t.Fatalf("collection menu expected 5 groups, got %d: %v", len(groups), groups)
 	}
-	if !slices.Equal(groups[0], []string{"新建子分类…", "重命名", "移动到"}) {
+	if !slices.Equal(groups[0], []string{"在新标签页中打开", "在新窗口中打开"}) {
 		t.Fatalf("group 0 = %v", groups[0])
 	}
-	if !slices.Equal(groups[2], []string{"删除分类…"}) {
-		t.Fatalf("group 2 = %v", groups[2])
+	if !slices.Equal(groups[1], []string{"新建子分类…", "重命名", "移动到"}) {
+		t.Fatalf("group 1 = %v", groups[1])
 	}
-	if !slices.Equal(groups[3], []string{"删除分类和条目…"}) {
+	if !slices.Equal(groups[3], []string{"删除分类…"}) {
 		t.Fatalf("group 3 = %v", groups[3])
 	}
-	if !slices.Equal(groups[1], []string{"导出…", "自动导出为 .bib…", "创建参考文献表…", "生成报告…"}) {
-		t.Fatalf("group 1 = %v", groups[1])
+	if !slices.Equal(groups[4], []string{"删除分类和条目…"}) {
+		t.Fatalf("group 4 = %v", groups[4])
+	}
+	if !slices.Equal(groups[2], []string{"导出…", "自动导出为 .bib…", "创建参考文献表…", "生成报告…"}) {
+		t.Fatalf("group 2 = %v", groups[2])
 	}
 }
 
