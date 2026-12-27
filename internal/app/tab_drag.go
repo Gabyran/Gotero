@@ -142,6 +142,21 @@ func moveOrFocusTabInWindow(src, dst *App, tab *readerTab, index int) {
 		src.flushNote()
 	}
 	if existing := dst.findEquivalentTab(tab); existing != nil {
+		var advSnap *advTabSnapshot
+		if tab.kind == tabAdvanced {
+			if src != nil && src.tabs().cur == tab {
+				live := src.captureAdvTab()
+				if live != nil && (len(live.Conds) > 0 || tab.adv == nil) {
+					advSnap = cloneAdvTabSnapshot(live)
+				} else {
+					advSnap = cloneAdvTabSnapshot(tab.adv)
+				}
+			} else if tab.adv != nil {
+				advSnap = cloneAdvTabSnapshot(tab.adv)
+			} else if src != nil {
+				advSnap = cloneAdvTabSnapshot(src.captureAdvTab())
+			}
+		}
 		if src != nil {
 			src.detachTab(tab)
 		}
@@ -151,6 +166,11 @@ func moveOrFocusTabInWindow(src, dst *App, tab *readerTab, index int) {
 					existing.title = t
 				}
 			}
+		}
+		if existing.kind == tabAdvanced && advSnap != nil {
+			existing.adv = cloneAdvTabSnapshot(advSnap)
+			dst.applyAdvTabSnapshot(existing.adv)
+			existing.adv = dst.captureAdvTab()
 		}
 		dst.selectTab(existing)
 		dst.syncPopoutRefForTab(existing)

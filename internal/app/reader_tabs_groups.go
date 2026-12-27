@@ -1093,10 +1093,20 @@ func (a *App) tabRailGroupHeader(g *tabGroup, collapsedMemo *ui.Memo[bool]) {
 			row.OnDrop(func(d tabDrag, _ ui.Point) {
 				dragOver.Set(false)
 				c.Post(func() {
-					if d.from != nil && d.from != a {
-						d.from.moveTabToWindow(d.tab, a, -1)
+					if a.isWindowClosed() || !a.isLiveWindow() {
+						return
 					}
-					if d.tab != nil && !d.tab.pinned {
+					src := d.from
+					if src == nil && d.tab != nil {
+						src = a.ownerWindowOfTab(d.tab)
+					}
+					if src != nil && src != a {
+						moveOrFocusTabInWindow(src, a, d.tab, -1)
+						if kept := a.findEquivalentTab(d.tab); kept != nil {
+							d.tab = kept
+						}
+					}
+					if d.tab != nil && !d.tab.pinned && a.tabIndex(d.tab) >= 0 {
 						a.addTabToGroup(d.tab, g.ID)
 					}
 					a.invalidate()
