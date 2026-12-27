@@ -28,6 +28,7 @@ type readerTab struct {
 	kind       tabKind
 	pinned     bool
 	lib        *libTabState
+	adv        *advTabSnapshot
 	item       int64
 	page       int
 	find       string
@@ -1029,6 +1030,8 @@ func (a *App) selectTab(tab *readerTab) {
 			if prev.flow != nil {
 				prev.flow.saveState()
 			}
+		} else if prev != nil && prev.kind == tabAdvanced {
+			prev.adv = a.captureAdvTab()
 		}
 	}
 	ts.cur = tab
@@ -1098,6 +1101,16 @@ func (a *App) selectTab(tab *readerTab) {
 			} else {
 				tab.page = 0
 			}
+		case tabAdvanced:
+			a.mergeExtraAdvTabs(tab)
+			if tab.adv != nil {
+				if !advTabSnapshotsEqual(a.captureAdvTab(), tab.adv) || (!a.srch.adv.ran && len(tab.adv.Conds) > 0) {
+					a.applyAdvTabSnapshot(tab.adv)
+				}
+			} else {
+				tab.adv = a.captureAdvTab()
+			}
+			tab.title = tr("高级搜索")
 		}
 	}
 	a.syncFileMenu()

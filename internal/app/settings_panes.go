@@ -153,6 +153,83 @@ func (a *App) settingsGeneral() {
 		a.settingsRowSep()
 		a.settingsTrashAutoEmpty()
 	})
+
+	a.settingsTabsWindows()
+}
+
+func (a *App) restoreSessionPref() bool {
+	return prefBool(a.winPref(prefWindowsRestoreSession, "true"), true)
+}
+
+func (a *App) newTabPositionPref() string {
+	switch strings.TrimSpace(a.winPref(prefTabsNewPosition, "end")) {
+	case "after", "afterCurrent", "next":
+		return "after"
+	default:
+		return "end"
+	}
+}
+
+func (a *App) dragSwitchTabsPref() bool {
+	return prefBool(a.winPref(prefTabsDragSwitch, "true"), true)
+}
+
+func (a *App) closePinnedTabsPref() bool {
+	return prefBool(a.winPref(prefTabsClosePinned, "false"), false)
+}
+
+func (a *App) setTabWindowPref(key, val string) {
+	if a == nil {
+		return
+	}
+	if a.st != nil {
+		if err := a.st.SetPref(key, val); err != nil {
+			a.setStatus(err.Error())
+			return
+		}
+	}
+	a.eachWindow(func(w *App) {
+		w.mu.Lock()
+		if w.conf != nil {
+			delete(w.conf, key)
+		}
+		w.mu.Unlock()
+	})
+	a.prefsChanged()
+}
+
+func (a *App) settingsTabsWindows() {
+	c := ui.Current()
+	a.settingsCap(tr("标签页与窗口"), nil)
+	a.settingsCard(func() {
+		a.settingsPrefSwitch(tr("启动时恢复上次的窗口和标签页"), "", a.restoreSessionPref(),
+			func(on bool) { a.setTabWindowPref(prefWindowsRestoreSession, boolPrefValue(on)) })
+		a.settingsRowSep()
+
+		posIdx := ui.NewSignal(0)
+		if a.newTabPositionPref() == "after" {
+			posIdx = ui.NewSignal(1)
+		}
+		a.settingsRow(tr("新标签页位置"), "", func() {
+			ui.Segmented(posIdx, tr("末尾"), tr("当前标签之后")).Label(tr("新标签页位置")).
+				Style(s.FontSize(settingsRowLabel), s.Background(func() s.Color { return marginColor(c.Theme()) }))
+		})
+		onPick(posIdx, func(i int) {
+			v := "end"
+			if i == 1 {
+				v = "after"
+			}
+			a.setTabWindowPref(prefTabsNewPosition, v)
+		})
+		a.settingsRowSep()
+
+		a.settingsPrefSwitch(tr("拖动时悬停切换标签页"), "", a.dragSwitchTabsPref(),
+			func(on bool) { a.setTabWindowPref(prefTabsDragSwitch, boolPrefValue(on)) })
+		a.settingsRowSep()
+
+		a.settingsPrefSwitch(tr("允许快捷键关闭固定标签页"), "", a.closePinnedTabsPref(),
+			func(on bool) { a.setTabWindowPref(prefTabsClosePinned, boolPrefValue(on)) })
+	})
 }
 
 func (a *App) settingsGeneralLanguage() {
