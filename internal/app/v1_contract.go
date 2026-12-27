@@ -3,6 +3,7 @@ package app
 import (
 	"gotero/internal/store"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -85,6 +86,14 @@ func (a *App) syncUI(fn func()) {
 				return
 			}
 		}
+	}
+	if mw := a.migWindowPtr(); mw != nil {
+		mw.Update(fn)
+		return
+	}
+	if mygo.App.IsReady() {
+		mygo.RunOnMain(fn)
+		return
 	}
 	fn()
 }

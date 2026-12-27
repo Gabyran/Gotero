@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 
+	"github.com/egoist/mygo"
 	"gotero/internal/translate"
 )
 
@@ -50,6 +51,14 @@ func (a *App) onMainReady(f func()) {
 			w.Update(f)
 			return
 		}
+	}
+	if mw := a.migWindowPtr(); mw != nil {
+		mw.Update(f)
+		return
+	}
+	if mygo.App.IsReady() {
+		go mygo.RunOnMain(f)
+		return
 	}
 	f()
 }

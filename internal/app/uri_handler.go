@@ -280,7 +280,7 @@ func (a *App) onOpenURL(raw string) {
 	}
 	st := a.uriQueue()
 	st.mu.Lock()
-	ready := st.ready || a.win != nil || (a.activeApp() != nil && a.activeApp().win != nil)
+	ready := st.ready || a.windowPtr() != nil || (a.activeApp() != nil && a.activeApp().windowPtr() != nil)
 	if !ready {
 		st.pending = append(st.pending, raw)
 		st.mu.Unlock()
@@ -327,14 +327,14 @@ func (a *App) dispatchOpenURL(raw string) {
 	run := func() {
 		if err := target.HandleURI(raw); err != nil {
 			target.setStatus(err.Error())
-			if target.win == nil {
+			if target.windowPtr() == nil {
 				target.sig().status.Set(err.Error())
 			}
 		}
 		target.focusMainWindow()
 	}
-	if target.win != nil {
-		target.win.Update(run)
+	if w := target.windowPtr(); w != nil {
+		w.Update(run)
 		return
 	}
 	run()

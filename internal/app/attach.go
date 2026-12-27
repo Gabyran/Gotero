@@ -156,6 +156,14 @@ func (a *App) onUI(f func()) {
 			return
 		}
 	}
+	if mw := a.migWindowPtr(); mw != nil {
+		mw.Update(f)
+		return
+	}
+	if mygo.App.IsReady() {
+		go mygo.RunOnMain(f)
+		return
+	}
 	h := a.hostApp()
 	h.imp.mu.Lock()
 	h.imp.queue = append(h.imp.queue, f)

@@ -196,13 +196,27 @@ func (m *migrateState) selectedRelayExtensionIDs() []string {
 	return ids
 }
 
+func (a *App) migWindowPtr() *mygo.Window {
+	if a == nil {
+		return nil
+	}
+	h := a.hostApp()
+	if h == nil {
+		h = a
+	}
+	h.mu.Lock()
+	w := h.mig.win
+	h.mu.Unlock()
+	return w
+}
+
 func (a *App) openMigration() {
 	if h := a.hostApp(); h != nil && h != a {
 		h.openMigration()
 		return
 	}
-	if a.mig.win != nil {
-		a.mig.win.Focus()
+	if w := a.migWindowPtr(); w != nil {
+		w.Focus()
 		return
 	}
 	a.mig.step = migStepSource
@@ -226,7 +240,7 @@ func (a *App) openMigration() {
 	a.mig.focused = false
 	a.mig.totalItems = a.libraryItemCount()
 	a.mig.syncSignals()
-	a.mig.win = mygo.NewWindow(mygo.WindowOptions{
+	migWin := mygo.NewWindow(mygo.WindowOptions{
 		Title:     tr("从 Zotero 迁移"),
 		Width:     580,
 		Height:    480,
@@ -234,9 +248,18 @@ func (a *App) openMigration() {
 		MinHeight: 380,
 		Content:   ui.View(a.migrateView),
 	})
-	a.mig.win.OnClosed(func() { a.mig.win = nil })
-	a.mig.win.Show()
-	a.mig.win.Focus()
+	a.mu.Lock()
+	a.mig.win = migWin
+	a.mu.Unlock()
+	migWin.OnClosed(func() {
+		a.mu.Lock()
+		if a.mig.win == migWin {
+			a.mig.win = nil
+		}
+		a.mu.Unlock()
+	})
+	migWin.Show()
+	migWin.Focus()
 	if dir := importer.NewestZoteroDir(a.mig.dirs); dir != "" {
 		a.migSelect(dir)
 	}
@@ -254,6 +277,10 @@ func (a *App) libraryItemCount() int {
 }
 
 func (a *App) runOnMain(f func()) {
+	if mygo.App.IsReady() {
+		mygo.RunOnMain(f)
+		return
+	}
 	if w := a.windowPtr(); w != nil {
 		done := make(chan struct{})
 		w.Update(func() {
@@ -690,11 +717,17 @@ func (a *App) reopenAfterMigration() error {
 	}
 	a.useAIIconDir()
 	a.runOnMain(func() {
-		restartAutoBib := a.mig.detachedAutoBib || a.win != nil
-		restartJRank := a.mig.detachedJRank || a.win != nil
-		restartCited := a.mig.detachedCited || a.win != nil
-		restartCapture := a.mig.detachedCapture || a.win != nil
-		restartWebDAV := a.mig.detachedWebDAV || a.win != nil
+		wc := a.windows()
+		wc.mu.Lock()
+		needHostWin := wc.migNeedHostW
+		wc.migNeedHostW = false
+		wc.mu.Unlock()
+		hasWin := a.windowPtr() != nil || needHostWin
+		restartAutoBib := a.mig.detachedAutoBib || hasWin
+		restartJRank := a.mig.detachedJRank || hasWin
+		restartCited := a.mig.detachedCited || hasWin
+		restartCapture := a.mig.detachedCapture || hasWin
+		restartWebDAV := a.mig.detachedWebDAV || hasWin
 		a.mig.detached = false
 		a.mig.detachedAutoBib = false
 		a.mig.detachedJRank = false
@@ -713,8 +746,13 @@ func (a *App) reopenAfterMigration() error {
 		if restartAutoBib {
 			a.startAutoBib()
 		}
+		if needHostWin {
+			a.mountMainWindow(nil)
+			wc.active.Store(a)
+		}
+		a.mountPendingWindows()
 		a.mig.totalItems = a.libraryItemCount()
-		if a.win != nil {
+		if a.windowPtr() != nil {
 			a.startTranslators()
 			a.startConnector()
 			a.startControlServer()
@@ -726,16 +764,6 @@ func (a *App) reopenAfterMigration() error {
 		if restartWebDAV {
 			a.startWebDAVSync()
 		}
-		wc := a.windows()
-		wc.mu.Lock()
-		needHostWin := wc.migNeedHostW
-		wc.migNeedHostW = false
-		wc.mu.Unlock()
-		if needHostWin {
-			a.mountMainWindow(nil)
-			wc.active.Store(a)
-		}
-		a.mountPendingWindows()
 		a.eachWindow(func(w *App) {
 			if w == a {
 				return
@@ -1147,8 +1175,11 @@ func (a *App) closeMigration() {
 		h.closeMigration()
 		return
 	}
-	if w := a.mig.win; w != nil {
-		a.mig.win = nil
+	a.mu.Lock()
+	w := a.mig.win
+	a.mig.win = nil
+	a.mu.Unlock()
+	if w != nil {
 		w.Close()
 	}
 	a.mig.apiKey = ""

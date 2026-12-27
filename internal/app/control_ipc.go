@@ -53,9 +53,9 @@ func (a *App) opsReplaceFile(path string, data []byte) error {
 	}
 	var released []*nativeReader
 	runSync := func(fn func()) {
-		if a.win != nil {
+		if w := a.windowPtr(); w != nil {
 			done := make(chan struct{})
-			a.win.Update(func() {
+			w.Update(func() {
 				fn()
 				close(done)
 			})

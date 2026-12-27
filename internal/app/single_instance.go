@@ -19,9 +19,9 @@ func (a *App) pollIncoming() {
 	if act == nil {
 		act = a
 	}
-	w := act.win
+	w := act.windowPtr()
 	if w == nil {
-		w = a.win
+		w = a.windowPtr()
 	}
 	if w == nil {
 		return
@@ -46,7 +46,7 @@ func (a *App) handleIncomingArgs(args []string) {
 		if uri.HasScheme(arg) {
 			if err := target.HandleURI(arg); err != nil {
 				target.setStatus(err.Error())
-				if target.win == nil {
+				if target.windowPtr() == nil {
 					target.sig().status.Set(err.Error())
 				}
 			}
