@@ -284,7 +284,7 @@ func TestNoteMenuP7FourItemsAndConfig(t *testing.T) {
 	}
 	frames(tt, 2)
 	gotChild := tt.Menu()
-	wantChild := []string{"打开笔记", "改变上级条目…", "生成条目报告…", "-", "移到回收站…"}
+	wantChild := []string{"打开笔记", "在新标签页中打开", "在新窗口中打开", "改变上级条目…", "生成条目报告…", "-", "移到回收站…"}
 	if strings.Join(gotChild, "|") != strings.Join(wantChild, "|") {
 		t.Fatalf("child note menu = %v, want %v", gotChild, wantChild)
 	}
@@ -313,7 +313,7 @@ func TestNoteMenuP7FourItemsAndConfig(t *testing.T) {
 	}
 	frames(tt, 2)
 	gotStandalone := tt.Menu()
-	wantStandalone := []string{"打开笔记", "添加到分类", "创建上级条目…", "生成条目报告…", "-", "移到回收站…"}
+	wantStandalone := []string{"打开笔记", "在新标签页中打开", "在新窗口中打开", "添加到分类", "创建上级条目…", "生成条目报告…", "-", "移到回收站…"}
 	if strings.Join(gotStandalone, "|") != strings.Join(wantStandalone, "|") {
 		t.Fatalf("standalone note menu = %v, want %v", gotStandalone, wantStandalone)
 	}
