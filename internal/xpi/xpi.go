@@ -19,6 +19,13 @@ import (
 
 const schemePrefix = "gotero-xpi://"
 
+type manifestZoteroTarget struct {
+	ID               string `json:"id"`
+	Version          string `json:"version"`
+	StrictMinVersion string `json:"strict_min_version"`
+	StrictMaxVersion string `json:"strict_max_version"`
+}
+
 type manifestFile struct {
 	Name        string `json:"name"`
 	Version     string `json:"version"`
@@ -30,11 +37,84 @@ type manifestFile struct {
 		URL  string `json:"url"`
 	} `json:"developer"`
 	Applications struct {
-		Zotero struct {
-			ID      string `json:"id"`
-			Version string `json:"version"`
-		} `json:"zotero"`
+		Zotero manifestZoteroTarget `json:"zotero"`
 	} `json:"applications"`
+	BrowserSpecificSettings struct {
+		Zotero manifestZoteroTarget `json:"zotero"`
+	} `json:"browser_specific_settings"`
+}
+
+func (m manifestFile) zoteroTarget() manifestZoteroTarget {
+	if m.Applications.Zotero.ID != "" {
+		return m.Applications.Zotero
+	}
+	return m.BrowserSpecificSettings.Zotero
+}
+
+func CompareVersion(a, b string) int {
+	pa := splitVersionParts(a)
+	pb := splitVersionParts(b)
+	n := len(pa)
+	if len(pb) > n {
+		n = len(pb)
+	}
+	for i := 0; i < n; i++ {
+		sa := "0"
+		if i < len(pa) {
+			sa = pa[i]
+		}
+		sb := "0"
+		if i < len(pb) {
+			sb = pb[i]
+		}
+		if sa == sb {
+			continue
+		}
+		if sa == "*" {
+			return 1
+		}
+		if sb == "*" {
+			return -1
+		}
+		na, erra := strconv.Atoi(sa)
+		nb, errb := strconv.Atoi(sb)
+		if erra == nil && errb == nil {
+			if na < nb {
+				return -1
+			}
+			if na > nb {
+				return 1
+			}
+			continue
+		}
+		if sa < sb {
+			return -1
+		}
+		return 1
+	}
+	return 0
+}
+
+func splitVersionParts(v string) []string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil
+	}
+	return strings.Split(v, ".")
+}
+
+func IsVersionCompatible(minVer, maxVer, currentVer string) bool {
+	if minVer = strings.TrimSpace(minVer); minVer != "" {
+		if CompareVersion(currentVer, minVer) < 0 {
+			return false
+		}
+	}
+	if maxVer = strings.TrimSpace(maxVer); maxVer != "" {
+		if CompareVersion(currentVer, maxVer) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 type archive struct {

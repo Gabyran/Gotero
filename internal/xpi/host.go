@@ -104,7 +104,14 @@ func (p *Plugin) installHost() {
 	h := rt.NewObject()
 
 	h.Set("info", func() map[string]any {
-		return map[string]any{"id": p.id, "version": p.version, "rootURI": p.rootURI}
+		return map[string]any{
+			"id":               p.id,
+			"version":          p.version,
+			"rootURI":          p.rootURI,
+			"strictMinVersion": p.strictMinVersion,
+			"strictMaxVersion": p.strictMaxVersion,
+			"isCompatible":     IsVersionCompatible(p.strictMinVersion, p.strictMaxVersion, "11.0"),
+		}
 	})
 
 	h.Set("log", func(level string, msg string) {
