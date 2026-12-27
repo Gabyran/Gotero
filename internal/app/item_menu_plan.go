@@ -292,13 +292,35 @@ func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
 	entries := append([]itemMenuPlanEntry(nil), p.entries...)
 	if a != nil && !a.inTrash() {
 		hasBatch := false
+		hasUnrelate := false
+		relateIdx := -1
+		relateSec := p.section
 		batchSec := p.section
-		for _, e := range entries {
+		for i, e := range entries {
 			if e.label == "批量编辑字段…" {
 				hasBatch = true
 			}
+			if e.label == "关联条目" {
+				relateIdx = i
+				relateSec = e.section
+			}
+			if e.label == "取消关联条目" {
+				hasUnrelate = true
+			}
 			if e.label == "关联条目" || e.label == "合并条目…" {
 				batchSec = e.section
+			}
+		}
+		if relateIdx >= 0 && !hasUnrelate {
+			if relIDs := a.wp2bRegularIDs(a.wp2bTopIDs(a.wp2bChosenIDs())); len(relIDs) > 1 && a.hasRelatedPair(relIDs) {
+				unrelateEntry := itemMenuPlanEntry{
+					label:   "取消关联条目",
+					section: relateSec,
+					item: func(it *ui.MenuItem) {
+						it.OnClick(func() { a.unrelateItems(relIDs) })
+					},
+				}
+				entries = append(entries[:relateIdx+1], append([]itemMenuPlanEntry{unrelateEntry}, entries[relateIdx+1:]...)...)
 			}
 		}
 		if !hasBatch {
@@ -330,7 +352,7 @@ func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
 	last := -1.0
 	for i, e := range entries {
 		if e.container == nil {
-			if e.label != "批量编辑字段…" {
+			if e.label != "批量编辑字段…" && e.label != "取消关联条目" {
 				labels = append(labels, e.label)
 			}
 			if cfg.hidden[e.label] || e.show != nil && !e.show() {
@@ -340,6 +362,14 @@ func (p *itemMenuPlan) flush(a *App, m *ui.Menu, cfg *itemMenuConfigState) {
 			if r, ok := rank[e.label]; ok {
 				k = r
 				last = r
+			} else if e.label == "取消关联条目" {
+				if r, ok := rank["关联条目"]; ok {
+					k = r + 0.0005
+				} else if last >= 0 {
+					k = last + 0.001*float64(i+1)
+				} else {
+					k = -1 + 0.001*float64(i)
+				}
 			} else if last >= 0 {
 				k = last + 0.001*float64(i+1)
 			} else {

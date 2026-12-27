@@ -229,7 +229,7 @@ func (a *App) renderItemDetailPane(t *ui.Theme, mk detailModeKey) {
 					a.trTitleButton(d0.ID, titleTranslation(fieldValue(d0.Fields, "extra")) != "")
 				}
 			})
-			a.retractionBanner(curD)
+			a.retractionBannerWithDismiss(curD)
 			a.preprintBanner(curD)
 			ui.Column().Style(
 				s.NoShrink(true), s.Padding(spacePair, spaceInset, spacePair, spaceInset), s.Gap(0),

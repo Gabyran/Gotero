@@ -251,20 +251,68 @@ func dupYear(s string) string {
 
 func dupISBNs(s string) []string {
 	var out []string
+	seen := map[string]bool{}
+	add := func(isbn string) {
+		if isbn == "" || seen[isbn] {
+			return
+		}
+		seen[isbn] = true
+		out = append(out, isbn)
+	}
 	for _, part := range strings.FieldsFunc(s, func(r rune) bool {
-		return r == ',' || r == ';' || r == '\n' || r == '\r'
+		return r == ',' || r == ';' || r == '\n' || r == '\r' || r == '/' || r == '|'
 	}) {
-		if isbn := dupISBN(part); isbn != "" {
-			out = append(out, isbn)
+		cleaned := dupStripISBNNoise(part)
+		if isbn := dupISBN(cleaned); isbn != "" {
+			add(isbn)
+			continue
+		}
+		for _, tok := range strings.Fields(cleaned) {
+			if isbn := dupISBN(tok); isbn != "" {
+				add(isbn)
+			}
 		}
 	}
 	return out
 }
 
+func dupStripISBNNoise(s string) string {
+	s = strings.TrimSpace(s)
+	for {
+		low := strings.ToLower(s)
+		switch {
+		case strings.HasPrefix(low, "isbn-13:"):
+			s = strings.TrimSpace(s[len("isbn-13:"):])
+		case strings.HasPrefix(low, "isbn-10:"):
+			s = strings.TrimSpace(s[len("isbn-10:"):])
+		case strings.HasPrefix(low, "isbn13:"):
+			s = strings.TrimSpace(s[len("isbn13:"):])
+		case strings.HasPrefix(low, "isbn10:"):
+			s = strings.TrimSpace(s[len("isbn10:"):])
+		case strings.HasPrefix(low, "isbn:"):
+			s = strings.TrimSpace(s[len("isbn:"):])
+		case strings.HasPrefix(low, "isbn "):
+			s = strings.TrimSpace(s[len("isbn "):])
+		default:
+			goto donePrefix
+		}
+	}
+donePrefix:
+	for strings.HasSuffix(s, ")") {
+		open := strings.LastIndexByte(s, '(')
+		if open < 0 {
+			break
+		}
+		s = strings.TrimSpace(s[:open])
+	}
+	return s
+}
+
 func dupISBN(s string) string {
+	s = dupStripISBNNoise(s)
 	var b strings.Builder
 	for _, r := range strings.ToUpper(s) {
-		if r == '-' || r == ' ' || r == '\u00a0' {
+		if unicode.IsSpace(r) || r == '-' || (r >= '\u2010' && r <= '\u2015') || r == '\u2212' {
 			continue
 		}
 		b.WriteRune(r)
@@ -272,22 +320,52 @@ func dupISBN(s string) string {
 	isbn := b.String()
 	switch len(isbn) {
 	case 13:
-		return isbn
-	case 10:
-		body := "978" + isbn[:9]
+		if !strings.HasPrefix(isbn, "978") && !strings.HasPrefix(isbn, "979") {
+			return ""
+		}
 		sum := 0
-		for i, r := range body {
-			d := int(r - '0')
-			if d < 0 || d > 9 {
+		for i, r := range isbn {
+			if r < '0' || r > '9' {
 				return ""
 			}
+			d := int(r - '0')
 			if i%2 == 0 {
 				sum += d
 			} else {
 				sum += d * 3
 			}
 		}
-		return body + strconv.Itoa((10-sum%10)%10)
+		if sum%10 != 0 {
+			return ""
+		}
+		return isbn
+	case 10:
+		sum10 := 0
+		for i, r := range isbn {
+			var v int
+			if r == 'X' && i == 9 {
+				v = 10
+			} else if r >= '0' && r <= '9' {
+				v = int(r - '0')
+			} else {
+				return ""
+			}
+			sum10 += v * (10 - i)
+		}
+		if sum10%11 != 0 {
+			return ""
+		}
+		body := "978" + isbn[:9]
+		sum13 := 0
+		for i, r := range body {
+			d := int(r - '0')
+			if i%2 == 0 {
+				sum13 += d
+			} else {
+				sum13 += d * 3
+			}
+		}
+		return body + strconv.Itoa((10-sum13%10)%10)
 	}
 	return ""
 }
