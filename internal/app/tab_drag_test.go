@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/platform"
@@ -713,6 +714,161 @@ func TestZ11TabStripDeduplicatesNoteAndAdvTabsAndGuardsClosedTargetOnCrossWindow
 		d.acceptTabDrop(tabDrag{tab: tab0, from: a}, 0)
 		if a.tabIndex(tab0) < 0 || len(d.tabs().list) != 0 {
 			t.Fatalf("acceptTabDrop on closed window D must be ignored: a.idx=%d d.list=%+v", a.tabIndex(tab0), d.tabs().list)
+		}
+	})
+}
+
+func TestZ11TabStripGroupHeaderDedupeAndAdvSnapshotTransfer(t *testing.T) {
+	t.Run("vertical_rail_group_header_cross_window_note_drop_dedupes_and_joins_group", func(t *testing.T) {
+		env := z11TabStripNewEnv(t)
+		a := env.a
+		if err := a.st.SetPref(prefTabsPlacement, "left"); err != nil {
+			t.Fatal(err)
+		}
+		a.openTab(env.atts[0])
+		tab0 := a.tabs().list[0]
+		grp := a.addTabToNewGroup(tab0)
+		a.renameTabGroup(grp.ID, "研读组")
+
+		noteA := a.openNoteTab(env.noteID)
+		if noteA == nil || noteA.group != "" {
+			t.Fatalf("unexpected noteA = %+v", noteA)
+		}
+		a.selectTab(tab0)
+
+		b := a.openMainWindow(newWindowOptions{})
+		noteKey := fmt.Sprintf("note:%d", env.noteID)
+		noteB := &readerTab{
+			key:   noteKey,
+			kind:  tabNote,
+			item:  env.noteID,
+			title: noteA.title,
+		}
+		b.attachTab(noteB, -1)
+		b.selectTab(noteB)
+
+		tt := newV1Tester(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Box().Label("外窗笔记拖拽源").Style(s.Width(24), s.Height(24), s.NoShrink(true)).Drag(tabDrag{tab: noteB, from: b})
+				ui.Box().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill)).Children(a.rootView)
+			})
+		}, 1264, 800)
+		wp3bSettle(tt, 4)
+
+		srcRect, ok := tt.Find("外窗笔记拖拽源")
+		if !ok {
+			t.Fatal("missing 外窗笔记拖拽源")
+		}
+		hdrRect, ok := tt.Find("标签组 研读组")
+		if !ok {
+			t.Fatalf("missing 标签组 研读组 header in vertical rail: %v", tt.Texts())
+		}
+		z11TabStripDragHold(tt, srcRect.Center(), hdrRect.Center())
+		tt.Release(hdrRect.Center())
+		wp3bSettle(tt, 4)
+
+		if got := z11TabStripCountKind(a.tabs().list, tabNote); got != 1 {
+			t.Fatalf("group header cross-window drop duplicated tabNote in A: count=%d list=%+v", got, a.tabs().list)
+		}
+		if noteA.group != grp.ID {
+			t.Fatalf("deduped noteA was not added to group %q: got group=%q", grp.ID, noteA.group)
+		}
+		if a.tabs().cur != noteA {
+			t.Fatalf("expected noteA focused in A, got %+v", a.tabs().cur)
+		}
+		if len(b.tabs().list) != 0 {
+			t.Fatalf("noteB was not removed from B: b.list=%+v", b.tabs().list)
+		}
+	})
+
+	t.Run("acceptTabDrop_transfers_adv_conditions_and_results_to_active_blank_adv_tab", func(t *testing.T) {
+		env := z11TabStripNewEnv(t)
+		a := env.a
+		a.openAdvancedIn(advOpenTab, "", "")
+		if len(a.tabs().list) != 1 || a.tabs().list[0].kind != tabAdvanced {
+			t.Fatalf("expected blank adv tab in A, got %+v", a.tabs().list)
+		}
+		advA := a.tabs().list[0]
+		if len(a.srch.adv.results) != 0 {
+			t.Fatalf("expected 0 results on blank advA, got %d", len(a.srch.adv.results))
+		}
+
+		b := a.openMainWindow(newWindowOptions{})
+		b.openAdvancedIn(advOpenTab, "title:Quantum", store.ModeTitleCreatorYear)
+		if len(b.tabs().list) != 1 || len(b.srch.adv.results) != 2 {
+			t.Fatalf("expected 2 Quantum results in B, got tabs=%d results=%d", len(b.tabs().list), len(b.srch.adv.results))
+		}
+		advB := b.tabs().list[0]
+
+		a.acceptTabDrop(tabDrag{tab: advB, from: b}, 0)
+
+		if got := z11TabStripCountKind(a.tabs().list, tabAdvanced); got != 1 {
+			t.Fatalf("expected 1 tabAdvanced in A, got %d", got)
+		}
+		if a.tabs().cur != advA {
+			t.Fatalf("expected advA active in A, got %+v", a.tabs().cur)
+		}
+		if advA.adv == nil || len(advA.adv.Conds) == 0 || advA.adv.Conds[0].Val != "Quantum" {
+			t.Fatalf("advA snapshot did not receive Quantum condition: %+v", advA.adv)
+		}
+		if len(a.srch.adv.results) != 2 {
+			t.Fatalf("expected 2 Quantum results in A after transfer, got %d", len(a.srch.adv.results))
+		}
+		ttA := newV1Tester(t, a.rootView, 1240, 800)
+		wp3bSettle(ttA, 4)
+		if !ttA.HasText("Quantum Mechanics Primer") || !ttA.HasText("Quantum Electrodynamics") {
+			t.Fatalf("A adv UI did not render transferred Quantum results: %v", ttA.Texts())
+		}
+		if z11TabStripCountKind(b.tabs().list, tabAdvanced) != 0 {
+			t.Fatalf("advB was not detached from B: %+v", b.tabs().list)
+		}
+	})
+
+	t.Run("menu_move_transfers_adv_conditions_and_results_to_background_blank_adv_tab", func(t *testing.T) {
+		env := z11TabStripNewEnv(t)
+		a := env.a
+		a.openAdvancedIn(advOpenTab, "", "")
+		advA := a.tabs().list[0]
+		a.openTab(env.atts[0])
+		tab0 := a.tabs().list[1]
+
+		b := a.openMainWindow(newWindowOptions{})
+		b.openAdvancedIn(advOpenTab, "title:Quantum", store.ModeTitleCreatorYear)
+		if len(b.srch.adv.results) != 2 {
+			t.Fatalf("expected 2 Quantum results in B, got %d", len(b.srch.adv.results))
+		}
+		advB := b.tabs().list[0]
+
+		ttA := newV1Tester(t, a.rootView, 1240, 800)
+		wp3bSettle(ttA, 3)
+		ttB := newV1Tester(t, b.rootView, 1240, 800)
+		wp3bSettle(ttB, 3)
+
+		tabMenuOpen(t, ttB, advB.title)
+		if err := ttB.Click("移到窗口"); err != nil {
+			t.Fatalf("open 移到窗口 in B: %v", err)
+		}
+		wp3bSettle(ttB, 2)
+		if err := ttB.Click(tab0.title); err != nil {
+			t.Fatalf("click window A (%q) in B submenu: %v", tab0.title, err)
+		}
+		wp3bSettle(ttB, 3)
+		wp3bSettle(ttA, 4)
+
+		if got := z11TabStripCountKind(a.tabs().list, tabAdvanced); got != 1 {
+			t.Fatalf("expected 1 tabAdvanced in A, got %d", got)
+		}
+		if a.tabs().cur != advA {
+			t.Fatalf("expected advA active in A, got %+v", a.tabs().cur)
+		}
+		if advA.adv == nil || len(advA.adv.Conds) == 0 || advA.adv.Conds[0].Val != "Quantum" {
+			t.Fatalf("advA snapshot did not receive Quantum condition via menu move: %+v", advA.adv)
+		}
+		if len(a.srch.adv.results) != 2 {
+			t.Fatalf("expected 2 Quantum results in A after menu move, got %d", len(a.srch.adv.results))
+		}
+		if !ttA.HasText("Quantum Mechanics Primer") || !ttA.HasText("Quantum Electrodynamics") {
+			t.Fatalf("A adv UI did not render transferred Quantum results after menu move: %v", ttA.Texts())
 		}
 	})
 }
