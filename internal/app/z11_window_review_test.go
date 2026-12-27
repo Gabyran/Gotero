@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,10 +62,13 @@ func TestZ11WinReviewApptestHelper(t *testing.T) {
 	a.load()
 
 	var helperErr error
+	workerDone := make(chan struct{})
 	mygo.App.SetName("gotero-z11-test")
 	mygo.App.WhenReady(func() {
+		mainGID := z11WinGoroutineID()
 		a.ready()
 		go func() {
+			defer close(workerDone)
 			defer mygo.App.Quit()
 			time.Sleep(40 * time.Millisecond)
 
@@ -131,12 +136,65 @@ func TestZ11WinReviewApptestHelper(t *testing.T) {
 				case <-time.After(800 * time.Millisecond):
 					helperErr = fmt.Errorf("onUI callback from closed secondary window never ran on active window")
 				}
+
+			case "migrate_after_host_close":
+				var sec *App
+				mygo.RunOnMain(func() {
+					a.startXPI()
+					sec = a.openMainWindow(newWindowOptions{})
+					sec.toggleColumn("ISSN")
+					a.win.Close()
+				})
+				time.Sleep(30 * time.Millisecond)
+				mygo.RunOnMain(func() {
+					sec.openMigration()
+				})
+				time.Sleep(20 * time.Millisecond)
+				if err := sec.detachForMigration(); err != nil {
+					helperErr = fmt.Errorf("detachForMigration: %w", err)
+					return
+				}
+				var detachedRunGID string
+				a.runOnMain(func() {
+					detachedRunGID = z11WinGoroutineID()
+				})
+				if err := sec.reopenAfterMigration(); err != nil {
+					helperErr = fmt.Errorf("reopenAfterMigration: %w", err)
+					return
+				}
+				done := make(chan error, 1)
+				mygo.RunOnMain(func() {
+					defer a.closeMigration()
+					if detachedRunGID != mainGID {
+						done <- fmt.Errorf("runOnMain while windows closed ran off main thread: got %s, want %s", detachedRunGID, mainGID)
+						return
+					}
+					if a.windowPtr() == nil {
+						done <- fmt.Errorf("expected reopened host windowPtr != nil")
+						return
+					}
+					if a.conn == nil || a.ctrl == nil || a.xpi == nil {
+						done <- fmt.Errorf("host services not restarted after migration: conn=%v ctrl=%v xpi=%v", a.conn != nil, a.ctrl != nil, a.xpi != nil)
+						return
+					}
+					if !a.columnVisible("ISSN") {
+						done <- fmt.Errorf("surviving secondary window conf ISSN lost after migration")
+						return
+					}
+					done <- nil
+				})
+				if err := <-done; err != nil {
+					helperErr = err
+					return
+				}
+				time.Sleep(30 * time.Millisecond)
 			}
 		}()
 	})
 	if err := mygo.App.Run(); err != nil {
 		t.Fatalf("App.Run: %v", err)
 	}
+	<-workerDone
 	if helperErr != nil {
 		t.Fatal(helperErr)
 	}
@@ -196,6 +254,26 @@ func TestZ11WinReviewApptestReadyRestoreSearchCloseAndOnUI(t *testing.T) {
 
 		z11WinRunApptestSubprocess(t, "closed_window_onui", env.dir)
 	})
+
+	t.Run("migrate_after_host_close_restarts_services_on_main_thread", func(t *testing.T) {
+		env := z11WinNewEnv(t)
+		a := env.a
+		a.windows().quitting = true
+		a.closeAllTabs()
+		_ = a.st.Close()
+
+		z11WinRunApptestSubprocess(t, "migrate_after_host_close", env.dir)
+	})
+}
+
+func z11WinGoroutineID() string {
+	var buf [64]byte
+	n := runtime.Stack(buf[:], false)
+	fields := strings.Fields(string(buf[:n]))
+	if len(fields) >= 2 {
+		return fields[1]
+	}
+	return ""
 }
 
 func TestZ11WinReviewDirtySwitchPreservesLibraryTabSnapshots(t *testing.T) {
