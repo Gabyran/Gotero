@@ -82,6 +82,10 @@ func (s *Session) fieldIndex(field Field) int {
 }
 
 func (s *Session) Cite(ctx context.Context, field Field) ([]*SessionCitation, error) {
+	return s.CiteWithItems(ctx, field, nil)
+}
+
+func (s *Session) CiteWithItems(ctx context.Context, field Field, preset []CitationDialogItem) ([]*SessionCitation, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -133,6 +137,7 @@ func (s *Session) Cite(ctx context.Context, field Field) ([]*SessionCitation, er
 	if err != nil {
 		return nil, err
 	}
+	items = s.mergePresetDialogItems(ctx, items, preset)
 	if s.deps.Dialogs == nil {
 		return nil, ErrNotImplemented
 	}
@@ -140,11 +145,19 @@ func (s *Session) Cite(ctx context.Context, field Field) ([]*SessionCitation, er
 	if err != nil {
 		return nil, err
 	}
-	if !ok || len(res) == 0 {
+	if !ok {
 		if newField {
 			_ = field.Delete()
 		}
 		return nil, ErrUserCancelled
+	}
+	if len(res) == 0 {
+		if newField {
+			_ = field.Delete()
+			return nil, ErrUserCancelled
+		}
+		s.removeCitation(citation, index, field)
+		return nil, nil
 	}
 
 	data, err := s.citationFromDialog(ctx, citation, res)
@@ -176,6 +189,60 @@ func (s *Session) Cite(ctx context.Context, field Field) ([]*SessionCitation, er
 	delete(s.removeCode, citation.index)
 	delete(s.deleteFields, citation.index)
 	return []*SessionCitation{citation}, nil
+}
+
+func (s *Session) removeCitation(citation *SessionCitation, index int, field Field) {
+	if citation != nil && citation.Data != nil && citation.Data.CitationID != "" {
+		delete(s.usedIDs, citation.Data.CitationID)
+	}
+	if index >= 0 {
+		delete(s.citationByIndex, index)
+		s.deleteFields[index] = true
+		filtered := s.citations[:0]
+		for _, c := range s.citations {
+			if c != citation && c.index != index {
+				filtered = append(filtered, c)
+			}
+		}
+		s.citations = filtered
+		return
+	}
+	if field != nil {
+		_ = field.Delete()
+	}
+}
+
+func (s *Session) mergePresetDialogItems(ctx context.Context, items, preset []CitationDialogItem) []CitationDialogItem {
+	for _, add := range preset {
+		if add.ItemID != 0 && (add.Title == "" || add.Creators == "" || add.Year == "") {
+			if it, err := s.libraryItem(ctx, add.ItemID); err == nil && it != nil {
+				if add.Title == "" {
+					add.Title = sessionCSLString(it.CSL, "title")
+				}
+				if add.Creators == "" {
+					add.Creators = sessionCSLCreators(it.CSL)
+				}
+				if add.Year == "" {
+					add.Year = sessionCSLYear(it.CSL)
+				}
+				if add.Container == "" {
+					add.Container = sessionCSLString(it.CSL, "container-title")
+				}
+			}
+		}
+		dup := false
+		for _, ex := range items {
+			if ex.Ref == add.Ref && ex.ItemID == add.ItemID && ex.Locator == add.Locator && ex.Label == add.Label &&
+				ex.Prefix == add.Prefix && ex.Suffix == add.Suffix && ex.SuppressAuthor == add.SuppressAuthor {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			items = append(items, add)
+		}
+	}
+	return items
 }
 
 func (s *Session) citationFromDialog(ctx context.Context, base *SessionCitation, list []CitationDialogItem) (*CitationData, error) {

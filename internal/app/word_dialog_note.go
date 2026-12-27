@@ -2,9 +2,13 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"html"
+	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +20,7 @@ import (
 	"gotero/internal/i18n"
 	"gotero/internal/icons"
 	"gotero/internal/store"
+	"gotero/internal/wordint"
 	"gotero/model"
 )
 
@@ -23,14 +28,22 @@ const wordNoteSnippetMax = 120
 
 type wordNoteRow struct {
 	id          int64
+	kind        string
 	title       string
 	snippet     string
+	parentID    int64
 	parentTitle string
+	pageLabel   string
+	modified    string
+	html        string
 }
 
 type wordNoteResult struct {
-	noteID int64
-	ok     bool
+	noteID       int64
+	html         string
+	switchToCite bool
+	citeItem     wordint.CitationDialogItem
+	ok           bool
 }
 
 type wordNoteDialog struct {
@@ -108,10 +121,161 @@ func (a *App) wordNoteRowFromStore(r store.NoteRow) wordNoteRow {
 	}
 	return wordNoteRow{
 		id:          r.ID,
+		kind:        "note",
 		title:       title,
 		snippet:     snippet,
+		parentID:    r.Parent,
 		parentTitle: strings.TrimSpace(r.ParentTitle),
+		modified:    r.Modified,
 	}
+}
+
+func wordAnnotationPageLabel(page, position string) string {
+	if p := strings.TrimSpace(page); p != "" {
+		return p
+	}
+	if strings.TrimSpace(position) == "" {
+		return ""
+	}
+	var pos struct {
+		PageIndex *int `json:"pageIndex"`
+	}
+	if json.Unmarshal([]byte(position), &pos) == nil && pos.PageIndex != nil && *pos.PageIndex >= 0 {
+		return strconv.Itoa(*pos.PageIndex + 1)
+	}
+	return ""
+}
+
+func (a *App) wordAnnotationHTML(parentID int64, text, comment, pageLabel string) string {
+	var b strings.Builder
+	b.WriteString(`<div data-schema-version="9">`)
+	if text != "" || parentID > 0 {
+		b.WriteString(`<p>`)
+		if text != "" {
+			b.WriteString(`“`)
+			b.WriteString(html.EscapeString(text))
+			b.WriteString(`”`)
+		}
+		if parentID > 0 {
+			if key, err := a.st.ItemKey(parentID); err == nil && key != "" {
+				uri := "http://zotero.org/users/local/" + a.wordLocalUserKey() + "/items/" + key
+				item := map[string]any{"uris": []string{uri}}
+				if pageLabel != "" {
+					item["locator"] = pageLabel
+					item["label"] = wordDlgLocatorTypes[0].id
+				}
+				payload := map[string]any{
+					"citationItems": []any{item},
+					"properties":    map[string]any{},
+				}
+				if raw, err := json.Marshal(payload); err == nil {
+					if text != "" {
+						b.WriteByte(' ')
+					}
+					preview := key
+					if pageLabel != "" {
+						preview = "p. " + pageLabel
+					}
+					b.WriteString(`<span class="citation" data-citation="`)
+					b.WriteString(html.EscapeString(url.PathEscape(string(raw))))
+					b.WriteString(`">(<span class="citation-item">`)
+					b.WriteString(html.EscapeString(preview))
+					b.WriteString(`</span>)</span>`)
+				}
+			}
+		}
+		b.WriteString(`</p>`)
+	}
+	if comment != "" {
+		b.WriteString(`<p>`)
+		b.WriteString(html.EscapeString(comment))
+		b.WriteString(`</p>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+func (a *App) wordAnnotationRows(libID int, qLower string) []wordNoteRow {
+	if a.st == nil {
+		return nil
+	}
+	r, err := a.st.Query(`SELECT i.id AS id, i.modified AS modified, a.text AS text, a.comment AS comment,
+			a.page AS page, a.position AS position,
+			COALESCE(p.id, 0) AS parent_id, COALESCE(p.title, att.title, '') AS parent_title
+		FROM annotations a
+		JOIN items i ON i.id = a.item
+		JOIN items att ON att.id = a.parent
+		LEFT JOIN items p ON p.id = att.parent
+		WHERE i.deleted = 0 AND att.deleted = 0 AND i.library = ?
+		ORDER BY i.modified DESC, i.id DESC
+		LIMIT ?`, libID, wordDlgScanLimit)
+	if err != nil {
+		return nil
+	}
+	var out []wordNoteRow
+	for r.Next() {
+		id := r.Int("id")
+		modified := r.Str("modified")
+		text := strings.TrimSpace(r.Str("text"))
+		comment := strings.TrimSpace(r.Str("comment"))
+		parentID := r.Int("parent_id")
+		parentTitle := strings.TrimSpace(r.Str("parent_title"))
+		pageLabel := wordAnnotationPageLabel(r.Str("page"), r.Str("position"))
+		if qLower != "" {
+			if !strings.Contains(strings.ToLower(text), qLower) &&
+				!strings.Contains(strings.ToLower(comment), qLower) &&
+				!strings.Contains(strings.ToLower(parentTitle), qLower) &&
+				!strings.Contains(strings.ToLower(pageLabel), qLower) {
+				continue
+			}
+		}
+		title := clipNoteRunes(text, 60)
+		if title == "" {
+			title = clipNoteRunes(comment, 60)
+		}
+		if title == "" {
+			title = wordNoteText("批注", "Annotation")
+		}
+		snippet := ""
+		if text != "" && comment != "" {
+			snippet = clipNoteRunes(comment, wordNoteSnippetMax)
+		} else if text != "" {
+			snippet = clipNoteRunes(text, wordNoteSnippetMax)
+		}
+		out = append(out, wordNoteRow{
+			id:          id,
+			kind:        "annotation",
+			title:       title,
+			snippet:     snippet,
+			parentID:    parentID,
+			parentTitle: parentTitle,
+			pageLabel:   pageLabel,
+			modified:    modified,
+			html:        a.wordAnnotationHTML(parentID, text, comment, pageLabel),
+		})
+	}
+	return out
+}
+
+func (a *App) wordCiteItemForNoteRow(r wordNoteRow) wordint.CitationDialogItem {
+	if r.parentID <= 0 {
+		return wordint.CitationDialogItem{}
+	}
+	item := wordint.CitationDialogItem{
+		ItemID: r.parentID,
+		Title:  r.parentTitle,
+	}
+	if rows := a.wordCiteRows([]int64{r.parentID}, 1); len(rows) > 0 {
+		item.Title = rows[0].title
+		item.Creators = rows[0].creators
+		item.Year = rows[0].year
+		item.Container = rows[0].container
+	}
+	if r.pageLabel != "" {
+		item.Locator = r.pageLabel
+		item.Label = wordDlgLocatorTypes[0].id
+	}
+	return item
 }
 
 func clipNoteRunes(s string, maxLen int) string {
@@ -136,27 +300,26 @@ func (a *App) wordNoteSearch(q string) []wordNoteRow {
 		libIDs = []int{1}
 	}
 
-	type candidate struct {
-		storeRow store.NoteRow
-		row      wordNoteRow
-	}
 	seen := map[int64]bool{}
-	var items []candidate
+	var items []wordNoteRow
 
 	for _, libID := range libIDs {
 		rows, err := a.st.ListNotes(libID, q, wordDlgResultLimit)
-		if err != nil {
-			continue
+		if err == nil {
+			for _, r := range rows {
+				if seen[r.ID] {
+					continue
+				}
+				seen[r.ID] = true
+				items = append(items, a.wordNoteRowFromStore(r))
+			}
 		}
-		for _, r := range rows {
-			if seen[r.ID] {
+		for _, ar := range a.wordAnnotationRows(libID, qLower) {
+			if seen[ar.id] {
 				continue
 			}
-			seen[r.ID] = true
-			items = append(items, candidate{
-				storeRow: r,
-				row:      a.wordNoteRowFromStore(r),
-			})
+			seen[ar.id] = true
+			items = append(items, ar)
 		}
 	}
 
@@ -175,26 +338,22 @@ func (a *App) wordNoteSearch(q string) []wordNoteRow {
 					strings.Contains(strings.ToLower(nr.snippet), qLower) ||
 					strings.Contains(strings.ToLower(nr.parentTitle), qLower) {
 					seen[r.ID] = true
-					items = append(items, candidate{storeRow: r, row: nr})
+					items = append(items, nr)
 				}
 			}
 		}
 	}
 
 	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].storeRow.Modified != items[j].storeRow.Modified {
-			return items[i].storeRow.Modified > items[j].storeRow.Modified
+		if items[i].modified != items[j].modified {
+			return items[i].modified > items[j].modified
 		}
-		return items[i].storeRow.ID > items[j].storeRow.ID
+		return items[i].id > items[j].id
 	})
 	if len(items) > wordDlgResultLimit {
 		items = items[:wordDlgResultLimit]
 	}
-	out := make([]wordNoteRow, 0, len(items))
-	for _, it := range items {
-		out = append(out, it.row)
-	}
-	return out
+	return items
 }
 
 func (a *App) wordNoteContent(ctx context.Context, noteID int64) (string, error) {
@@ -202,20 +361,37 @@ func (a *App) wordNoteContent(ctx context.Context, noteID int64) (string, error)
 		return "", err
 	}
 	n, err := a.st.Note(noteID)
-	if err != nil {
-		return "", err
+	if err == nil && n != nil {
+		return n.HTML, nil
 	}
-	return n.HTML, nil
+	if a.st != nil {
+		r, qerr := a.st.Query(`SELECT a.text AS text, a.comment AS comment, a.page AS page, a.position AS position,
+				COALESCE(p.id, 0) AS parent_id
+			FROM annotations a
+			JOIN items att ON att.id = a.parent
+			LEFT JOIN items p ON p.id = att.parent
+			WHERE a.item = ?`, noteID)
+		if qerr == nil && r.Next() {
+			return a.wordAnnotationHTML(
+				r.Int("parent_id"),
+				strings.TrimSpace(r.Str("text")),
+				strings.TrimSpace(r.Str("comment")),
+				wordAnnotationPageLabel(r.Str("page"), r.Str("position")),
+			), nil
+		}
+	}
+	return "", err
 }
 
 func (a *App) wordSelectNote(ctx context.Context) (int64, bool, error) {
 	defer a.word.dlg.Store(nil)
-	return a.wordNoteRun(ctx)
+	res, ok, err := a.wordNoteOrCiteRun(ctx)
+	return res.NoteID, ok, err
 }
 
-func (a *App) wordNoteRun(ctx context.Context) (int64, bool, error) {
+func (a *App) wordNoteOrCiteRun(ctx context.Context) (wordint.NoteDialogResult, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return 0, false, err
+		return wordint.NoteDialogResult{}, false, err
 	}
 	d := newWordNoteDialog(a)
 	d.setRows(a.wordNoteSearch(""))
@@ -224,10 +400,21 @@ func (a *App) wordNoteRun(ctx context.Context) (int64, bool, error) {
 	a.wordDlgShow(d.win)
 	select {
 	case r := <-d.done:
-		return r.noteID, r.ok, nil
+		if !r.ok {
+			return wordint.NoteDialogResult{}, false, nil
+		}
+		out := wordint.NoteDialogResult{
+			NoteID:       r.noteID,
+			HTML:         r.html,
+			SwitchToCite: r.switchToCite,
+		}
+		if r.switchToCite && r.citeItem.ItemID > 0 {
+			out.CiteItems = []wordint.CitationDialogItem{r.citeItem}
+		}
+		return out, true, nil
 	case <-ctx.Done():
 		d.win.Close()
-		return 0, false, ctx.Err()
+		return wordint.NoteDialogResult{}, false, ctx.Err()
 	}
 }
 
@@ -293,16 +480,58 @@ func (d *wordNoteDialog) move(delta int) {
 	}
 }
 
-func (d *wordNoteDialog) confirmSel() {
+func (d *wordNoteDialog) selectedRow() (wordNoteRow, bool) {
 	id := d.sel.Peek()
-	if id == 0 {
-		rows := d.rows.Peek()
-		if len(rows) == 0 {
-			return
-		}
-		id = rows[0].id
+	rows := d.rows.Peek()
+	if id == 0 && len(rows) > 0 {
+		return rows[0], true
 	}
-	d.settle(wordNoteResult{noteID: id, ok: true}, true)
+	for _, r := range rows {
+		if r.id == id {
+			return r, true
+		}
+	}
+	return wordNoteRow{}, false
+}
+
+func (d *wordNoteDialog) canSwitchToCite() bool {
+	id := d.sel.Get()
+	rows := d.rows.Get()
+	if id == 0 {
+		if len(rows) == 0 {
+			return false
+		}
+		return rows[0].parentID > 0
+	}
+	for _, r := range rows {
+		if r.id == id {
+			return r.parentID > 0
+		}
+	}
+	return false
+}
+
+func (d *wordNoteDialog) confirmSel() {
+	r, ok := d.selectedRow()
+	if !ok {
+		return
+	}
+	d.settle(wordNoteResult{noteID: r.id, html: r.html, ok: true}, true)
+}
+
+func (d *wordNoteDialog) switchToCite() {
+	r, ok := d.selectedRow()
+	if !ok || r.parentID <= 0 {
+		return
+	}
+	item := d.a.wordCiteItemForNoteRow(r)
+	d.settle(wordNoteResult{
+		noteID:       r.id,
+		html:         r.html,
+		switchToCite: true,
+		citeItem:     item,
+		ok:           true,
+	}, true)
 }
 
 func (d *wordNoteDialog) cancel() {
@@ -384,11 +613,26 @@ func (d *wordNoteDialog) viewRows() {
 			list := ui.List(d.rows, func(r wordNoteRow) int64 { return r.id }, func(r wordNoteRow, _ ui.ListRow) {
 				c := ui.Current()
 				badge := r.parentTitle
-				if badge == "" {
+				if r.kind == "annotation" {
+					switch {
+					case r.pageLabel != "" && badge != "":
+						badge = fmt.Sprintf("p. %s · %s", r.pageLabel, badge)
+					case r.pageLabel != "":
+						badge = fmt.Sprintf("p. %s · %s", r.pageLabel, wordNoteText("批注", "Annotation"))
+					case badge != "":
+						badge = wordNoteText("批注 · ", "Annotation · ") + badge
+					default:
+						badge = wordNoteText("批注", "Annotation")
+					}
+				} else if badge == "" {
 					badge = wordNoteText("独立笔记", "Standalone Note")
 				}
+				iconName := "file-text"
+				if r.kind == "annotation" {
+					iconName = "quote"
+				}
 				ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
-					ui.Icon(icons.Get("file-text")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+					ui.Icon(icons.Get(iconName)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
 						ui.Row().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 							ui.Text(r.title).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1))
@@ -449,6 +693,9 @@ func (d *wordNoteDialog) viewFoot() {
 		})
 		ui.Spacer()
 		ui.Button(wordNoteText("取消", "Cancel")).OnClick(d.cancel).Style(s.Height(26))
+		ui.Button(wordNoteText("改为插入引文", "Cite Source")).OnClick(d.switchToCite).
+			Disabled(func() bool { return !d.canSwitchToCite() }).
+			Style(s.Height(26))
 		ui.Button(wordNoteText("插入笔记", "Insert Note")).OnClick(d.confirmSel).
 			Disabled(func() bool { return d.sel.Get() == 0 }).
 			Style(s.Height(26))

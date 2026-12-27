@@ -23,7 +23,7 @@ var (
 	edtfShapeRe    = regexp.MustCompile(`^-?[0-9]{4}[-0-9~?%]*(?:/-?[0-9]{4}[-0-9~?%]*)?$`)
 	edtfStartRe    = regexp.MustCompile(`^[-0-9]\S*$`)
 	edtfDateRe     = regexp.MustCompile(`^(-?[0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?([~?%])?$`)
-	condensedRe    = regexp.MustCompile(`^([0-9]{4})-([0-9]{2}|[0-9]{4})$`)
+	condensedRe    = regexp.MustCompile(`^([0-9]{4})-([0-9]{2}|[0-9]{4})([~?%]?)$`)
 	unpaddedYearRe = regexp.MustCompile(`(^|/)-([0-9]{1,3})([-~?%/]|$)`)
 )
 
@@ -183,7 +183,7 @@ func ParseEDTF(value string) (*EDTFDate, bool) {
 			}
 		}
 		if end > begin {
-			normalized = match[1] + "/" + edtfYear(end)
+			normalized = match[1] + "/" + edtfYear(end) + match[3]
 		}
 	}
 	if circa && !strings.HasSuffix(normalized, "~") && !strings.HasSuffix(normalized, "?") && !strings.HasSuffix(normalized, "%") {

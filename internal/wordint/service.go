@@ -252,7 +252,7 @@ func (s *Service) cmdAddEditCitationField(ctx context.Context, session *Session,
 }
 
 func (s *Service) finishCitations(ctx context.Context, session *Session, citations []*SessionCitation) error {
-	if session.Data != nil && session.Data.Prefs.DelayUpdates {
+	if len(citations) > 0 && session.Data != nil && session.Data.Prefs.DelayUpdates {
 		for _, c := range citations {
 			if err := session.WriteDelayedCitation(ctx, c); err != nil {
 				return err
