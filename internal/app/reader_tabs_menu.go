@@ -304,10 +304,26 @@ func (a *App) undoCloseTab() {
 
 func (a *App) closeOtherTabs(tab *readerTab) {
 	ts := a.tabs()
+	closeHome := tab != nil && !ts.noHome && !a.tabPinned(nil)
 	keep := make([]*readerTab, 0, len(ts.list))
 	batch := closedBatch{cur: a.currentTabAtt(), curKey: a.currentTabKey(), seq: a.nextCloseSeq()}
+	if closeHome {
+		if ts.cur == nil && a.colOn != nil {
+			a.flushNote()
+			ts.homeState = a.captureLiveLibrary()
+		}
+		snap := cloneLibTabState(ts.homeState)
+		batch.tabs = append(batch.tabs, closedTab{
+			kind:   tabLibrary,
+			noHome: true,
+			pinned: false,
+			title:  a.libraryTabTitle(nil),
+			lib:    &snap,
+		})
+		ts.noHome = true
+	}
 	for _, t := range ts.list {
-		if t == tab {
+		if t == tab || (t != nil && t.pinned) {
 			keep = append(keep, t)
 			continue
 		}
@@ -315,15 +331,28 @@ func (a *App) closeOtherTabs(tab *readerTab) {
 		if t.openedOnce {
 			a.pluginReaderChanged(t.att, "close")
 		}
+		if ts.liveLib == t {
+			ts.liveLib = nil
+			ts.homePending = true
+		}
+		a.clearPopoutRefForAtt(t.att)
 		t.closeReader()
 	}
 	ts.list = keep
 	a.pushClosedBatch(batch)
 	a.pushRecentClosed(batch.tabs)
-	if tab != nil {
+	a.normalizeTabGroups()
+	a.sortPinnedTabsFirst()
+	if tab != nil && a.tabIndex(tab) >= 0 {
 		a.selectTab(tab)
-	} else {
+	} else if !ts.noHome {
 		a.selectTab(nil)
+		a.releaseLimit()
+	} else if len(ts.list) > 0 {
+		a.selectTab(a.nextMRUTab(ts))
+		a.releaseLimit()
+	} else {
+		ts.cur = nil
 		a.releaseLimit()
 	}
 	a.saveTabSession()
@@ -333,23 +362,55 @@ func (a *App) closeOtherTabs(tab *readerTab) {
 
 func (a *App) closeTabsToRight(tab *readerTab) {
 	ts := a.tabs()
-	start := 0
-	if tab != nil {
-		idx := a.tabIndex(tab)
-		if idx < 0 {
-			return
+	order := a.tabOrder()
+	pos := -1
+	for i, t := range order {
+		if t == tab {
+			pos = i
+			break
 		}
-		start = idx + 1
 	}
-	if start >= len(ts.list) {
+	if pos < 0 || pos+1 >= len(order) {
 		return
 	}
-	keep := make([]*readerTab, 0, len(ts.list))
-	keep = append(keep, ts.list[:start]...)
+	toClose := map[*readerTab]bool{}
+	closeHome := false
+	for _, t := range order[pos+1:] {
+		if a.tabPinned(t) {
+			continue
+		}
+		if t == nil {
+			closeHome = true
+		} else {
+			toClose[t] = true
+		}
+	}
+	if !closeHome && len(toClose) == 0 {
+		return
+	}
 	batch := closedBatch{cur: a.currentTabAtt(), curKey: a.currentTabKey(), seq: a.nextCloseSeq()}
 	closedCur := false
-	for _, t := range ts.list[start:] {
-		if t != nil && t.pinned {
+	if closeHome && !ts.noHome {
+		if ts.cur == nil {
+			closedCur = true
+			if a.colOn != nil {
+				a.flushNote()
+				ts.homeState = a.captureLiveLibrary()
+			}
+		}
+		snap := cloneLibTabState(ts.homeState)
+		batch.tabs = append(batch.tabs, closedTab{
+			kind:   tabLibrary,
+			noHome: true,
+			pinned: false,
+			title:  a.libraryTabTitle(nil),
+			lib:    &snap,
+		})
+		ts.noHome = true
+	}
+	keep := make([]*readerTab, 0, len(ts.list))
+	for _, t := range ts.list {
+		if !toClose[t] {
 			keep = append(keep, t)
 			continue
 		}
@@ -362,7 +423,9 @@ func (a *App) closeTabsToRight(tab *readerTab) {
 		}
 		if ts.liveLib == t {
 			ts.liveLib = nil
+			ts.homePending = true
 		}
+		a.clearPopoutRefForAtt(t.att)
 		t.closeReader()
 	}
 	if len(batch.tabs) == 0 {
@@ -371,19 +434,95 @@ func (a *App) closeTabsToRight(tab *readerTab) {
 	ts.list = keep
 	a.pushClosedBatch(batch)
 	a.pushRecentClosed(batch.tabs)
+	a.normalizeTabGroups()
+	a.sortPinnedTabsFirst()
 	if closedCur {
 		ts.cur = nil
-		if tab != nil {
+		if tab != nil && a.tabIndex(tab) >= 0 {
 			a.selectTab(tab)
+		} else if !ts.noHome {
+			a.selectTab(nil)
 		} else {
 			a.selectTab(a.nextMRUTab(ts))
 		}
 	} else {
 		a.releaseLimit()
 	}
-	a.normalizeTabGroups()
 	a.saveTabSession()
 	a.bumpTabs()
+}
+
+func (a *App) closableOtherTabsCount(tab *readerTab) int {
+	n := 0
+	for _, t := range a.tabOrder() {
+		if t != tab && !a.tabPinned(t) {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *App) closableTabsToRightCount(tab *readerTab) int {
+	order := a.tabOrder()
+	pos := -1
+	for i, t := range order {
+		if t == tab {
+			pos = i
+			break
+		}
+	}
+	if pos < 0 {
+		return 0
+	}
+	n := 0
+	for _, t := range order[pos+1:] {
+		if !a.tabPinned(t) {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *App) otherLiveWindows() []*App {
+	var out []*App
+	a.eachWindow(func(w *App) {
+		if w != nil && w != a && !w.isWindowClosed() {
+			out = append(out, w)
+		}
+	})
+	return out
+}
+
+func (a *App) windowMenuTitle() string {
+	if a == nil {
+		return "Gotero"
+	}
+	ts := a.tabs()
+	if ts.cur != nil {
+		return a.windowTitle()
+	}
+	if !ts.noHome {
+		if t := a.libraryTabTitle(nil); t != "" {
+			return t
+		}
+	}
+	return a.windowTitle()
+}
+
+func (a *App) moveTabOrHomeToWindow(tab *readerTab, dst *App) {
+	if a == nil || dst == nil || a == dst || dst.isWindowClosed() || !dst.isLiveWindow() {
+		return
+	}
+	if tab != nil {
+		moveOrFocusTabInWindow(a, dst, tab, -1)
+		return
+	}
+	st := a.captureLibrary()
+	if !a.tabs().noHome && len(a.tabs().list) > 0 {
+		a.requestCloseTab(nil, false)
+	}
+	dst.openLibraryTab(st)
+	dst.focusMainWindow()
 }
 
 func (a *App) showTabInLibrary(tab *readerTab) {
@@ -395,25 +534,64 @@ func (a *App) showTabInLibrary(tab *readerTab) {
 
 func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 	ts := a.tabs()
-	if tab != nil {
+	isLibTab := tab == nil || tab.kind == tabLibrary
+	pinned := a.tabPinned(tab)
+
+	if tab != nil && tab.kind == tabReader {
 		m.Item(tr("在文库中显示")).OnClick(func() {
 			a.showTabInLibrary(tab)
 		})
 		m.Item(popoutLocalText("在新窗口中打开", "Open in New Window")).OnClick(func() {
 			a.popoutTab(tab)
 		})
-		m.Separator()
+	}
+	m.Item(tr("复制标签页")).Disabled(!isLibTab).OnClick(func() {
+		a.duplicateLibraryTab(tab)
+	})
+	if pinned {
+		m.Item(tr("取消固定标签页")).OnClick(func() {
+			a.setTabPinned(tab, false)
+		})
+	} else {
+		m.Item(tr("固定标签页")).OnClick(func() {
+			a.setTabPinned(tab, true)
+		})
+	}
+
+	m.Separator()
+	canMoveNewWin := !(tab != nil && ts.noHome && len(ts.list) == 1 && ts.list[0] == tab)
+	m.Item(tr("移到新窗口")).Disabled(!canMoveNewWin).OnClick(func() {
+		a.moveTabToNewWindow(tab, nil)
+	})
+	otherWins := a.otherLiveWindows()
+	if len(otherWins) > 0 {
+		m.Submenu(tr("移到窗口"), func(wm *ui.Menu) {
+			for _, otherWin := range otherWins {
+				dst := otherWin
+				wm.Item(dst.windowMenuTitle()).OnClick(func() {
+					a.moveTabOrHomeToWindow(tab, dst)
+				})
+			}
+		})
+	}
+	if tab != nil {
+		minIdx := a.pinnedTabCount()
+		maxIdx := len(ts.list) - 1
+		if tab.pinned {
+			minIdx = 0
+			maxIdx = max(0, a.pinnedTabCount()-1)
+		}
 		m.Submenu(tr("移动标签"), func(sm *ui.Menu) {
-			sm.Item(tr("移动到头部")).Disabled(idx <= 0).OnClick(func() {
-				a.moveTab(tab, 0)
+			sm.Item(tr("移动到头部")).Disabled(idx <= minIdx).OnClick(func() {
+				a.moveTab(tab, minIdx)
 			})
-			sm.Item(tr("移到末尾")).Disabled(idx < 0 || idx >= len(ts.list)-1).OnClick(func() {
-				a.moveTab(tab, len(ts.list)-1)
+			sm.Item(tr("移到末尾")).Disabled(idx < 0 || idx >= maxIdx).OnClick(func() {
+				a.moveTab(tab, maxIdx)
 			})
 		})
 		g := a.tabGroupByID(tab.group)
 		m.Submenu(tr("标签组"), func(sm *ui.Menu) {
-			sm.Item(tr("加入新组")).OnClick(func() {
+			sm.Item(tr("加入新组")).Disabled(tab.pinned).OnClick(func() {
 				a.addTabToNewGroup(tab)
 				a.invalidate()
 			})
@@ -429,24 +607,37 @@ func (a *App) tabMenu(m *ui.Menu, tab *readerTab, idx int) {
 					continue
 				}
 				id := other.ID
-				sm.Item(trf("加入「%s」", other.Name)).OnClick(func() {
+				sm.Item(trf("加入「%s」", other.Name)).Disabled(tab.pinned).OnClick(func() {
 					a.addTabToGroup(tab, id)
 					a.invalidate()
 				})
 			}
 		})
-		m.Separator()
-		m.Item(tr("关闭")).Shortcut(ui.Cmd, ui.KeyW).OnClick(func() {
-			a.closeTab(tab)
-		})
 	}
-	others := len(ts.list)
-	if tab != nil {
-		others--
-	}
-	m.Item(tr("关闭其他标签页")).Disabled(others <= 0).OnClick(func() {
+
+	m.Separator()
+	m.Item(tr("关闭")).Shortcut(ui.Cmd, ui.KeyW).Disabled(tab == nil && ts.noHome).OnClick(func() {
+		a.requestCloseTab(tab, false)
+	})
+	m.Item(tr("关闭其他标签页")).Disabled(a.closableOtherTabsCount(tab) == 0).OnClick(func() {
 		a.closeOtherTabs(tab)
 	})
+	m.Item(tr("关闭右侧标签页")).Disabled(a.closableTabsToRightCount(tab) == 0).OnClick(func() {
+		a.closeTabsToRight(tab)
+	})
+
 	m.Separator()
-	m.Item(tr("重新打开已关闭的标签页")).Disabled(len(ts.closed) == 0).OnClick(a.undoCloseTab)
+	var tabSeq int64
+	if len(ts.closed) > 0 {
+		tabSeq = ts.closed[len(ts.closed)-1].seq
+	}
+	winSeq := a.lastClosedWindowSeq()
+	reopenLabel := tr("重新打开已关闭的标签页")
+	if winSeq > 0 && (len(ts.closed) == 0 || winSeq > tabSeq) {
+		reopenLabel = tr("重新打开已关闭的窗口")
+	}
+	m.Item(reopenLabel).
+		Shortcut(ui.Cmd|ui.Shift, ui.KeyT).
+		Disabled(len(ts.closed) == 0 && winSeq == 0).
+		OnClick(a.reopenLastClosed)
 }

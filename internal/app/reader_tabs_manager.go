@@ -79,11 +79,29 @@ func (a *App) tabManagerRows() []tabManagerRow {
 	ts := a.tabs()
 	var rows []tabManagerRow
 	curGroup := ""
-	for _, tab := range ts.list {
-		if !a.tabManagerMatchesTitle(tab.title, tab.author) {
+	for _, tab := range a.tabOrder() {
+		if tab == nil {
+			title := a.libraryTabTitle(nil)
+			if !a.tabManagerMatchesTitle(title, "") {
+				continue
+			}
+			curGroup = ""
+			active := ts.cur == nil
+			pinned := a.tabPinned(nil)
+			rows = append(rows, tabManagerRow{
+				key:  "t:home:" + strconv.FormatBool(pinned) + ":" + strconv.FormatBool(active) + ":" + title,
+				kind: mgrRowTab,
+				tab:  nil,
+			})
 			continue
 		}
-		if tab.group != curGroup {
+		title := a.tabDisplayTitle(tab)
+		if !a.tabManagerMatchesTitle(title, tab.author) {
+			continue
+		}
+		if tab.pinned {
+			curGroup = ""
+		} else if tab.group != curGroup {
 			curGroup = tab.group
 			if g := a.tabGroupByID(tab.group); g != nil {
 				rows = append(rows, tabManagerRow{
@@ -93,10 +111,10 @@ func (a *App) tabManagerRows() []tabManagerRow {
 				})
 			}
 		}
-		picked := ts.mgr.picked[tab.att]
+		picked := tab.att != 0 && ts.mgr.picked[tab.att]
 		active := ts.cur == tab
 		rows = append(rows, tabManagerRow{
-			key:  "t:" + tab.key + ":" + tab.group + ":" + strconv.FormatBool(picked) + ":" + strconv.FormatBool(active),
+			key:  "t:" + tab.key + ":" + tab.group + ":" + strconv.FormatBool(tab.pinned) + ":" + strconv.FormatBool(picked) + ":" + strconv.FormatBool(active) + ":" + title,
 			kind: mgrRowTab,
 			tab:  tab,
 		})
@@ -134,7 +152,7 @@ func (a *App) tabManagerPickedTabs() []*readerTab {
 	ts := a.tabs()
 	var out []*readerTab
 	for _, t := range ts.list {
-		if ts.mgr.picked[t.att] {
+		if t != nil && t.att != 0 && ts.mgr.picked[t.att] {
 			out = append(out, t)
 		}
 	}
