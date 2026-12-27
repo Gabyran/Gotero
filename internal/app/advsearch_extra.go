@@ -6,6 +6,10 @@ import (
 	"gotero/internal/icons"
 )
 
+var advDateFields = []string{
+	"date", "originalDate", "accessDate", "filingDate", "issueDate",
+}
+
 var advExtraFields = []string{
 	"abstractNote", "publisher", "place", "language", "extra", "DOI", "ISBN", "url",
 	"volume", "issue", "pages", "series", "edition", "ISSN", "shortTitle",
