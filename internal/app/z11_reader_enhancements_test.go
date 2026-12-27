@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/aichat"
 	"gotero/internal/i18n"
 	"gotero/internal/nreader"
 	"gotero/internal/pdf/pdfengine"
@@ -57,6 +58,9 @@ func z11ReaderOpenApp(t *testing.T, dbPath, cfgDir string, pdfBytes []byte, init
 			Title:       tab.title,
 			Author:      "Gabi",
 			Store:       st,
+			Notes:       st,
+			NoteDB:      st,
+			NoteHub:     a.noteHub(),
 			LibraryID:   1,
 			LibraryType: "user",
 			App:         a,
@@ -755,6 +759,168 @@ func TestZ11ReaderTypingGuardsEditMenuUndo(t *testing.T) {
 		flowSettle(tt, 2)
 		if len(f.annots) != 1 {
 			t.Fatalf("Cmd+Z deleted flow annotation while typing in search: annots=%d", len(f.annots))
+		}
+	})
+
+	t.Run("epub_switch_to_library_and_back_keeps_find_focus_guard", func(t *testing.T) {
+		defer i18n.SetLocale(i18n.DefaultLocale)
+		i18n.SetLocale(i18n.ZhCN)
+
+		a := flowTestApp(t)
+		a.menuOS = platform.Darwin
+		var appMenu *mygo.Menu
+		a.setAppMenuFn = func(m *mygo.Menu) { appMenu = m }
+		a.menu()
+
+		data := longFlowEPUB(t)
+		dir := t.TempDir()
+		path := filepath.Join(dir, "book-reopen.epub")
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mem := reader.NewMemoryAnnotations()
+		f, err := newFlowReader(flowOptions{
+			Key:         "Z11FLRSW",
+			Title:       "book",
+			ContentType: "application/epub+zip",
+			Store:       mem,
+			ViewState:   mem,
+			Pref:        a.st.Pref,
+			PrefSet:     a.st.SetPref,
+			LibraryID:   1,
+			LibraryType: "user",
+			Author:      "Gabi",
+			App:         a,
+			Open: func() (io.ReadSeekCloser, error) {
+				return os.Open(path)
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(f.close)
+		tab := &readerTab{att: 102, key: "Z11FLRSW", title: "book", flow: f}
+		a.tabs().list = append(a.tabs().list, tab)
+		a.tabs().cur = tab
+
+		tt := newV1Tester(t, a.rootView, 1240, 800)
+		flowSettle(tt, 6)
+
+		a.selectTab(nil)
+		flowSettle(tt, 4)
+		a.selectTab(tab)
+		flowSettle(tt, 6)
+
+		parts := []flowSelPart{{Block: 1, DocStart: f.blocks()[1].Start, DocEnd: f.blocks()[1].Start + 10}}
+		if !f.createAnnotation("highlight", "#ff6666", parts, false) {
+			t.Fatal("flow createAnnotation failed")
+		}
+		flowSettle(tt, 3)
+
+		customUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if customUndo == nil || customUndo.Label != "撤销添加批注" || customUndo.Role != "" {
+			t.Fatalf("mounted a.menuBar undo after switch back & highlight = %+v, want 撤销添加批注", customUndo)
+		}
+
+		if err := tt.Click("在全书里查找"); err != nil {
+			t.Fatalf("click flow search field after switch back: %v", err)
+		}
+		flowSettle(tt, 3)
+		tt.Type("trincheras")
+		flowSettle(tt, 2)
+
+		findUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if findUndo == nil || findUndo.Role != mygo.RoleUndo || findUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo after EPUB switch-back typing = %+v, want RoleUndo", findUndo)
+		}
+		if appMenu.ItemByID("edit-menu-undo").Role != mygo.RoleUndo {
+			t.Fatalf("attached appMenu undo after EPUB switch-back typing = %+v, want RoleUndo", appMenu.ItemByID("edit-menu-undo"))
+		}
+		if len(f.annots) != 1 {
+			t.Fatalf("annots = %d, want 1", len(f.annots))
+		}
+	})
+
+	t.Run("pdf_ai_input_and_sidebar_filter_focus_restore_role_undo", func(t *testing.T) {
+		needsAnnotCore(t)
+		defer i18n.SetLocale(i18n.DefaultLocale)
+		i18n.SetLocale(i18n.ZhCN)
+
+		path := filepath.Join("..", "reader", "testdata", "en.pdf")
+		if _, err := os.Stat(path); err != nil {
+			t.Skip("missing test pdf")
+		}
+		pdfBytes, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dbPath := filepath.Join(t.TempDir(), "gotero.db")
+		a, ids := z11ReaderOpenApp(t, dbPath, t.TempDir(), pdfBytes, true)
+		_ = a.st.SetPref(aichat.PrefProviders, aichat.EncodeProviders([]aichat.Provider{
+			{ID: "t", Name: "测试服务", BaseURL: "http://127.0.0.1:1/v1", Key: "k", Models: []string{"gpt-test"}},
+		}))
+		_ = a.st.SetPref(aichat.PrefDefault, "t/gpt-test")
+		a.menuOS = platform.Darwin
+		var appMenu *mygo.Menu
+		a.setAppMenuFn = func(m *mygo.Menu) { appMenu = m }
+		a.menu()
+
+		tt := newV1Tester(t, a.rootView, 1400, 800)
+		a.openTab(ids[0])
+		wp3bSettle(tt, 8)
+		r := a.activeReader()
+		if r == nil {
+			t.Fatal("expected activeReader")
+		}
+		r.relayout(r.viewW)
+
+		z11ReaderSeedPDFAnnot(t, r, "Z11AI01", "#ff6666", "")
+		wp3bSettle(tt, 2)
+
+		customUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if customUndo == nil || customUndo.Label != "撤销添加批注" || customUndo.Role != "" {
+			t.Fatalf("mounted a.menuBar undo after highlight = %+v, want 撤销添加批注", customUndo)
+		}
+
+		if err := tt.Click("AI 问答"); err != nil {
+			t.Fatalf("click AI 问答: %v", err)
+		}
+		wp3bSettle(tt, 4)
+		if err := tt.Focus("提问"); err != nil {
+			t.Fatalf("focus AI 提问 input: %v", err)
+		}
+		wp3bSettle(tt, 2)
+
+		aiFocusUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if aiFocusUndo == nil || aiFocusUndo.Role != mygo.RoleUndo || aiFocusUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo upon focusing AI input = %+v, want RoleUndo", aiFocusUndo)
+		}
+		tt.Type("summarize")
+		wp3bSettle(tt, 2)
+
+		aiUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if aiUndo == nil || aiUndo.Role != mygo.RoleUndo || aiUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo while typing in AI input = %+v, want RoleUndo", aiUndo)
+		}
+		if appMenu.ItemByID("edit-menu-undo").Role != mygo.RoleUndo {
+			t.Fatalf("attached appMenu undo while typing in AI input = %+v, want RoleUndo", appMenu.ItemByID("edit-menu-undo"))
+		}
+
+		if err := tt.Focus("搜索批注"); err != nil {
+			t.Fatalf("focus 搜索批注: %v", err)
+		}
+		wp3bSettle(tt, 2)
+
+		filterFocusUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if filterFocusUndo == nil || filterFocusUndo.Role != mygo.RoleUndo || filterFocusUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo upon focusing sidebar filter = %+v, want RoleUndo", filterFocusUndo)
+		}
+		tt.Type("filter")
+		wp3bSettle(tt, 2)
+
+		filterUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if filterUndo == nil || filterUndo.Role != mygo.RoleUndo || filterUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo while typing in sidebar filter = %+v, want RoleUndo", filterUndo)
 		}
 	})
 }
