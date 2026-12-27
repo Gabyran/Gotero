@@ -576,3 +576,185 @@ func TestZ11ReaderEditUndoRedoMenuAndI18n(t *testing.T) {
 		}
 	})
 }
+
+func TestZ11ReaderTypingGuardsEditMenuUndo(t *testing.T) {
+	t.Run("pdf_find_and_comment_focus_restore_role_undo_and_block_custom_click", func(t *testing.T) {
+		needsAnnotCore(t)
+		defer i18n.SetLocale(i18n.DefaultLocale)
+		i18n.SetLocale(i18n.ZhCN)
+
+		path := filepath.Join("..", "reader", "testdata", "en.pdf")
+		if _, err := os.Stat(path); err != nil {
+			t.Skip("missing test pdf")
+		}
+		pdfBytes, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dbPath := filepath.Join(t.TempDir(), "gotero.db")
+		a, ids := z11ReaderOpenApp(t, dbPath, t.TempDir(), pdfBytes, true)
+		a.menuOS = platform.Darwin
+		var appMenu *mygo.Menu
+		a.setAppMenuFn = func(m *mygo.Menu) { appMenu = m }
+		a.menu()
+
+		tt := newV1Tester(t, a.rootView, 1400, 800)
+		a.openTab(ids[0])
+		wp3bSettle(tt, 8)
+		r := a.activeReader()
+		if r == nil {
+			t.Fatal("expected activeReader")
+		}
+		r.relayout(r.viewW)
+
+		seed := z11ReaderSeedPDFAnnot(t, r, "Z11TYP01", "#ff6666", "")
+		wp3bSettle(tt, 2)
+
+		customUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if customUndo == nil || customUndo.Label != "撤销添加批注" || customUndo.Role != "" || customUndo.Click == nil {
+			t.Fatalf("mounted a.menuBar undo after highlight = %+v, want custom 撤销添加批注", customUndo)
+		}
+		if appMenu == nil || appMenu.ItemByID("edit-menu-undo").Label != "撤销添加批注" {
+			t.Fatalf("attached appMenu undo not synced: %+v", appMenu)
+		}
+
+		r.setFindOpen(true)
+		r.changed()
+		wp3bSettle(tt, 4)
+		tt.Type("hello")
+		wp3bSettle(tt, 2)
+
+		if !r.isReaderTyping() {
+			t.Fatal("expected isReaderTyping true while PDF find input is focused")
+		}
+		findUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if findUndo == nil || findUndo.Role != mygo.RoleUndo || findUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo while typing in find box = %+v, want RoleUndo", findUndo)
+		}
+		if appMenu.ItemByID("edit-menu-undo").Role != mygo.RoleUndo {
+			t.Fatalf("attached appMenu undo while typing = %+v, want RoleUndo", appMenu.ItemByID("edit-menu-undo"))
+		}
+
+		customUndo.Click(customUndo, a.win)
+		if len(r.annots) != 1 {
+			t.Fatalf("stale custom Undo Click deleted annotation while typing: annots=%d", len(r.annots))
+		}
+		tt.Key(ui.Cmd, ui.KeyZ)
+		wp3bSettle(tt, 2)
+		if len(r.annots) != 1 {
+			t.Fatalf("Cmd+Z deleted annotation while typing in find box: annots=%d", len(r.annots))
+		}
+
+		r.closeFindBar()
+		r.changed()
+		wp3bSettle(tt, 4)
+		restoredUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if restoredUndo == nil || restoredUndo.Label != "撤销添加批注" || restoredUndo.Role != "" {
+			t.Fatalf("mounted a.menuBar undo after leaving find box = %+v, want 撤销添加批注", restoredUndo)
+		}
+
+		r.beginComment(seed.Key)
+		r.changed()
+		wp3bSettle(tt, 4)
+		tt.Type("draft comment")
+		wp3bSettle(tt, 2)
+
+		commentUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if commentUndo == nil || commentUndo.Role != mygo.RoleUndo || commentUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo while typing comment = %+v, want RoleUndo", commentUndo)
+		}
+		restoredUndo.Click(restoredUndo, a.win)
+		if len(r.annots) != 1 {
+			t.Fatalf("stale custom Undo Click deleted annotation while typing comment: annots=%d", len(r.annots))
+		}
+		tt.Key(ui.Cmd, ui.KeyZ)
+		wp3bSettle(tt, 2)
+		if len(r.annots) != 1 {
+			t.Fatalf("Cmd+Z deleted annotation while typing comment: annots=%d", len(r.annots))
+		}
+	})
+
+	t.Run("flow_reader_find_focus_restores_role_undo_and_blocks_custom_click", func(t *testing.T) {
+		defer i18n.SetLocale(i18n.DefaultLocale)
+		i18n.SetLocale(i18n.ZhCN)
+
+		a := flowTestApp(t)
+		a.menuOS = platform.Darwin
+		var appMenu *mygo.Menu
+		a.setAppMenuFn = func(m *mygo.Menu) { appMenu = m }
+		a.menu()
+
+		data := longFlowEPUB(t)
+		dir := t.TempDir()
+		path := filepath.Join(dir, "book.epub")
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mem := reader.NewMemoryAnnotations()
+		f, err := newFlowReader(flowOptions{
+			Key:         "Z11FLTYP",
+			Title:       "book",
+			ContentType: "application/epub+zip",
+			Store:       mem,
+			ViewState:   mem,
+			Pref:        a.st.Pref,
+			PrefSet:     a.st.SetPref,
+			LibraryID:   1,
+			LibraryType: "user",
+			Author:      "Gabi",
+			App:         a,
+			Open: func() (io.ReadSeekCloser, error) {
+				return os.Open(path)
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(f.close)
+		tab := &readerTab{att: 101, key: "Z11FLTYP", title: "book", flow: f}
+		a.tabs().list = append(a.tabs().list, tab)
+		a.tabs().cur = tab
+
+		tt := newV1Tester(t, a.rootView, 1240, 800)
+		flowSettle(tt, 8)
+
+		parts := []flowSelPart{{Block: 1, DocStart: f.blocks()[1].Start, DocEnd: f.blocks()[1].Start + 10}}
+		if !f.createAnnotation("highlight", "#ff6666", parts, false) {
+			t.Fatal("flow createAnnotation failed")
+		}
+		flowSettle(tt, 3)
+
+		customUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if customUndo == nil || customUndo.Label != "撤销添加批注" || customUndo.Role != "" || customUndo.Click == nil {
+			t.Fatalf("mounted a.menuBar undo after flow highlight = %+v, want custom 撤销添加批注", customUndo)
+		}
+
+		if err := tt.Click("在全书里查找"); err != nil {
+			t.Fatalf("click flow search field: %v", err)
+		}
+		flowSettle(tt, 3)
+		tt.Type("trincheras")
+		flowSettle(tt, 2)
+
+		if !f.isTyping() {
+			t.Fatal("expected flow isTyping true while search field focused")
+		}
+		findUndo := a.menuBar.ItemByID("edit-menu-undo")
+		if findUndo == nil || findUndo.Role != mygo.RoleUndo || findUndo.Click != nil {
+			t.Fatalf("mounted a.menuBar undo while typing in flow search = %+v, want RoleUndo", findUndo)
+		}
+		if appMenu.ItemByID("edit-menu-undo").Role != mygo.RoleUndo {
+			t.Fatalf("attached appMenu undo while typing in flow search = %+v", appMenu.ItemByID("edit-menu-undo"))
+		}
+
+		customUndo.Click(customUndo, a.win)
+		if len(f.annots) != 1 {
+			t.Fatalf("stale custom Undo Click deleted flow annotation while typing: annots=%d", len(f.annots))
+		}
+		tt.Key(ui.Cmd, ui.KeyZ)
+		flowSettle(tt, 2)
+		if len(f.annots) != 1 {
+			t.Fatalf("Cmd+Z deleted flow annotation while typing in search: annots=%d", len(f.annots))
+		}
+	})
+}
