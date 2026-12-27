@@ -319,3 +319,35 @@ func TestZ11CiteDialogsEnUSNoHan(t *testing.T) {
 	}
 	assertNoHan("z11-note-en", ttNote.Texts())
 }
+
+func TestZ11CiteNoteRowToCitationItem(t *testing.T) {
+	a := prefsTestApp(t)
+	parentID, _, _, attKeys := z11CiteSeedItemWithAttachments(t, a, "Attention Is All You Need", 1)
+
+	if err := a.st.SaveAnnotation(context.Background(), reader.Annotation{
+		Key:     "Z11ANN03",
+		Version: 1,
+		Data: reader.AnnotationData{
+			ParentItem:          attKeys[0],
+			AnnotationType:      "highlight",
+			AnnotationText:      "Positional encodings",
+			AnnotationColor:     "#ffd400",
+			AnnotationSortIndex: "00005|000000|00010",
+			AnnotationPosition:  `{"pageIndex":5,"rects":[[10,10,60,22]]}`,
+		},
+	}); err != nil {
+		t.Fatalf("SaveAnnotation: %v", err)
+	}
+
+	rows := a.wordNoteSearch("")
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(rows))
+	}
+	item := a.wordCiteItemForNoteRow(rows[0])
+	if item.ItemID != parentID || item.Locator != "6" || item.Label != "page" {
+		t.Fatalf("converted item = %+v, want ItemID=%d Locator=6 Label=page", item, parentID)
+	}
+	if item.Creators != "Vaswani" || item.Year != "2021" || item.Title != "Attention Is All You Need" {
+		t.Fatalf("converted metadata = %+v", item)
+	}
+}

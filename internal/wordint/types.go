@@ -165,6 +165,17 @@ type BibEditEntry struct {
 	Omitted bool
 }
 
+type NoteDialogResult struct {
+	NoteID       int64
+	HTML         string
+	SwitchToCite bool
+	CiteItems    []CitationDialogItem
+}
+
+type NoteCiteDialoger interface {
+	SelectNoteOrCite(ctx context.Context) (NoteDialogResult, bool, error)
+}
+
 type Dialogs interface {
 	Citation(ctx context.Context, req CitationDialogRequest) ([]CitationDialogItem, bool, error)
 	DocPrefs(ctx context.Context, cur DocPrefs, first bool) (DocPrefs, bool, error)
@@ -180,6 +191,7 @@ type Deps struct {
 	LocalUserKey     func() string
 	OnError          func(command string, err error)
 	SelectNoteDialog func(ctx context.Context) (int64, bool, error)
+	SelectNoteOrCite func(ctx context.Context) (NoteDialogResult, bool, error)
 	NoteContent      func(ctx context.Context, noteID int64) (string, error)
 }
 

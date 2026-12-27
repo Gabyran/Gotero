@@ -511,14 +511,31 @@ func (f *dylibField) Select() error {
 }
 
 func (f *dylibField) SetText(text string, isRich bool) error {
-	t, keep := cstr(text)
-	var rich byte
+	empty := byte(0)
 	if isRich {
-		rich = 1
+		if text == "" {
+			return f.call(func(p unsafe.Pointer) error {
+				return f.o.check(f.o.f.setText(p, &empty, 0))
+			})
+		}
+		t, keep := cstr(text)
+		return f.call(func(p unsafe.Pointer) error {
+			defer keep()
+			if err := f.o.check(f.o.f.setText(p, &empty, 0)); err != nil {
+				return err
+			}
+			return f.o.check(f.o.f.setText(p, t, 1))
+		})
 	}
+	if text == "" {
+		return f.call(func(p unsafe.Pointer) error {
+			return f.o.check(f.o.f.setText(p, &empty, 0))
+		})
+	}
+	t, keep := cstr(text)
 	return f.call(func(p unsafe.Pointer) error {
 		defer keep()
-		return f.o.check(f.o.f.setText(p, t, rich))
+		return f.o.check(f.o.f.setText(p, t, 0))
 	})
 }
 

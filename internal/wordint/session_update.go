@@ -19,8 +19,9 @@ func (s *Session) UpdateDocument(ctx context.Context, forceCitations int, forceB
 		}
 	}
 
+	dropBibs := len(s.citations) == 0
 	var res *RenderResult
-	if len(s.citations) > 0 || len(s.bibliographies) > 0 {
+	if len(s.citations) > 0 {
 		out, err := s.render(ctx, s.citations, len(s.bibliographies) > 0)
 		if err != nil {
 			return err
@@ -28,11 +29,11 @@ func (s *Session) UpdateDocument(ctx context.Context, forceCitations int, forceB
 		res = out
 	}
 
-	dropBibs := len(s.citations) == 0
 	if len(s.bibliographies) > 0 && dropBibs {
 		for _, b := range s.bibliographies {
-			idx := s.bibliographyIndex(b)
-			s.deleteFields[idx] = true
+			if idx := s.bibliographyIndex(b); idx >= 0 {
+				s.deleteFields[idx] = true
+			}
 		}
 	}
 
@@ -65,6 +66,15 @@ func (s *Session) UpdateDocument(ctx context.Context, forceCitations int, forceB
 
 	if err := s.applyFieldRemovals(); err != nil {
 		return err
+	}
+	if dropBibs && len(s.bibliographies) > 0 {
+		s.bibliographies = nil
+		s.bibUncited = nil
+		s.bibOmitted = nil
+		s.bibCustom = map[string]string{}
+		if s.Data != nil {
+			s.Data.BibSet = false
+		}
 	}
 	return s.writeDocumentData()
 }

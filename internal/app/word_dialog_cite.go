@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,6 +52,10 @@ type wordCiteDialog struct {
 	recent int64
 	seq    atomic.Int64
 
+	tabPages      map[int64]string
+	suggestSel    *ui.Signal[bool]
+	manualLocator map[int]bool
+
 	editLabel    *ui.Signal[string]
 	editLocator  *ui.Signal[string]
 	editPrefix   *ui.Signal[string]
@@ -62,18 +68,25 @@ type wordCiteDialog struct {
 
 func newWordCiteDialog(a *App, items []wordint.CitationDialogItem) *wordCiteDialog {
 	d := &wordCiteDialog{
-		a:            a,
-		items:        append([]wordint.CitationDialogItem(nil), items...),
-		rev:          ui.NewSignal(0),
-		input:        ui.NewSignal(""),
-		rows:         ui.NewSignalFunc([]wordCiteRow(nil), slices.Equal[[]wordCiteRow]),
-		sel:          ui.NewSignal[int64](0),
-		editLabel:    ui.NewSignal(""),
-		editLocator:  ui.NewSignal(""),
-		editPrefix:   ui.NewSignal(""),
-		editSuffix:   ui.NewSignal(""),
-		editSuppress: ui.NewSignal(false),
-		done:         make(chan wordCiteResult, 1),
+		a:             a,
+		items:         append([]wordint.CitationDialogItem(nil), items...),
+		rev:           ui.NewSignal(0),
+		input:         ui.NewSignal(""),
+		rows:          ui.NewSignalFunc([]wordCiteRow(nil), slices.Equal[[]wordCiteRow]),
+		sel:           ui.NewSignal[int64](0),
+		suggestSel:    ui.NewSignal(false),
+		manualLocator: map[int]bool{},
+		editLabel:     ui.NewSignal(""),
+		editLocator:   ui.NewSignal(""),
+		editPrefix:    ui.NewSignal(""),
+		editSuffix:    ui.NewSignal(""),
+		editSuppress:  ui.NewSignal(false),
+		done:          make(chan wordCiteResult, 1),
+	}
+	for i, it := range d.items {
+		if strings.TrimSpace(it.Locator) != "" {
+			d.manualLocator[i] = true
+		}
 	}
 	d.active = len(d.items) - 1
 	return d
@@ -268,12 +281,150 @@ func (a *App) wordCiteRecent(id int64) []wordCiteRow {
 	return a.wordCiteRows([]int64{id}, 1)
 }
 
+func (a *App) wordReaderTabPage(tab *readerTab) (string, bool) {
+	if tab == nil {
+		return "", false
+	}
+	if tab.r != nil {
+		page := tab.r.currentPage()
+		if tab.r.layout == nil {
+			switch {
+			case tab.r.openPage > 0:
+				page = tab.r.openPage
+			case tab.r.pending != nil && tab.r.pending.page > 0:
+				page = tab.r.pending.page
+			case tab.page > 0:
+				page = tab.page
+			}
+		}
+		return tab.r.pageLabel(page), true
+	}
+	if tab.flow != nil {
+		return "", false
+	}
+	if tab.att == 0 && tab.key == "" {
+		return "", false
+	}
+	if tab.page > 0 {
+		return strconv.Itoa(tab.page + 1), true
+	}
+	if tab.key != "" && a.st != nil {
+		if raw, err := a.st.ViewState(context.Background(), tab.key); err == nil && len(raw) > 0 {
+			var sv savedView
+			if json.Unmarshal(raw, &sv) == nil && sv.PageIndex >= 0 {
+				return strconv.Itoa(sv.PageIndex + 1), true
+			}
+		}
+	}
+	return "1", true
+}
+
+func (a *App) wordReaderTabPages() map[int64]string {
+	type candidate struct {
+		page  string
+		isCur bool
+		used  int64
+	}
+	ts := a.tabs()
+	if len(ts.list) == 0 {
+		return map[int64]string{}
+	}
+	best := map[int64]candidate{}
+	record := func(itemID int64, cand candidate) {
+		if itemID == 0 || cand.page == "" {
+			return
+		}
+		prev, ok := best[itemID]
+		if !ok || (cand.isCur && !prev.isCur) || (cand.isCur == prev.isCur && cand.used > prev.used) {
+			best[itemID] = cand
+		}
+	}
+	for _, tab := range ts.list {
+		page, ok := a.wordReaderTabPage(tab)
+		if !ok || page == "" {
+			continue
+		}
+		cand := candidate{page: page, isCur: tab == ts.cur, used: tab.used}
+		attID := tab.att
+		var parentID int64
+		if a.st != nil {
+			if attID > 0 {
+				if r, err := a.st.Query(`SELECT parent FROM items WHERE id=?`, attID); err == nil && r.Next() {
+					parentID = r.Int("parent")
+				}
+			} else if tab.key != "" {
+				if r, err := a.st.Query(`SELECT id, parent FROM items WHERE key=?`, tab.key); err == nil && r.Next() {
+					attID = r.Int("id")
+					parentID = r.Int("parent")
+				}
+			}
+		}
+		record(attID, cand)
+		record(parentID, cand)
+	}
+	out := make(map[int64]string, len(best))
+	for id, cand := range best {
+		out[id] = cand.page
+	}
+	return out
+}
+
+func (d *wordCiteDialog) suggestedPage(itemID int64) string {
+	if itemID == 0 || d.a == nil {
+		return ""
+	}
+	if d.tabPages != nil {
+		return d.tabPages[itemID]
+	}
+	return d.a.wordReaderTabPages()[itemID]
+}
+
+func (d *wordCiteDialog) suggestion() (int, string, bool) {
+	if d.active < 0 || d.active >= len(d.items) {
+		return 0, "", false
+	}
+	if d.manualLocator[d.active] {
+		return 0, "", false
+	}
+	it := d.items[d.active]
+	if strings.TrimSpace(it.Locator) != "" {
+		return 0, "", false
+	}
+	page := d.suggestedPage(it.ItemID)
+	if page == "" {
+		return 0, "", false
+	}
+	return d.active, page, true
+}
+
+func (d *wordCiteDialog) acceptSuggestion() bool {
+	idx, page, ok := d.suggestion()
+	if !ok {
+		return false
+	}
+	d.items[idx].Label = wordDlgLocatorTypes[0].id
+	d.items[idx].Locator = page
+	d.suggestSel.Set(false)
+	if rows := d.rows.Peek(); len(rows) > 0 && d.sel.Peek() == 0 {
+		d.sel.Set(rows[0].id)
+	}
+	if idx == d.active {
+		d.editLabel.Set(tr(WordDlgLocatorTitle(wordDlgLocatorTypes[0].id)))
+		d.editLocator.Set(page)
+	}
+	bumpRev(d.rev)
+	return true
+}
+
 func (a *App) wordCiteRun(ctx context.Context, req wordint.CitationDialogRequest) ([]wordint.CitationDialogItem, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
 	d := newWordCiteDialog(a, req.Items)
-	a.runOnMain(func() { d.recent = a.sig().selID.Peek() })
+	a.runOnMain(func() {
+		d.recent = a.sig().selID.Peek()
+		d.tabPages = a.wordReaderTabPages()
+	})
 	if len(d.items) == 0 {
 		d.setRows(a.wordCiteRecent(d.recent))
 	}
@@ -311,6 +462,9 @@ func (d *wordCiteDialog) post(f func()) {
 func (d *wordCiteDialog) reload(delay bool) {
 	seq := d.seq.Add(1)
 	q := strings.TrimSpace(d.input.Peek())
+	if q != "" {
+		d.suggestSel.Set(false)
+	}
 	recent := d.recent
 	a := d.a
 	a.bg(func() {
@@ -362,9 +516,13 @@ func (d *wordCiteDialog) addSel() {
 	}
 	r := d.rows.Peek()[i]
 	it := wordint.CitationDialogItem{ItemID: r.id, Title: r.title, Creators: r.creators, Year: r.year, Container: r.container}
-	items, index, _ := WordDlgAddItem(d.items, it)
+	items, index, added := WordDlgAddItem(d.items, it)
 	d.items = items
 	d.active = index
+	if added {
+		delete(d.manualLocator, index)
+	}
+	d.suggestSel.Set(false)
 	bumpRev(d.rev)
 	d.input.Set("")
 	d.reload(false)
@@ -387,9 +545,11 @@ func (d *wordCiteDialog) backspace() {
 		return
 	}
 	d.items = d.items[:len(d.items)-1]
+	delete(d.manualLocator, len(d.items))
 	if d.active >= len(d.items) {
 		d.active = len(d.items) - 1
 	}
+	d.suggestSel.Set(false)
 	bumpRev(d.rev)
 }
 
@@ -404,15 +564,46 @@ func (d *wordCiteDialog) textKey(k ui.TextKey) bool {
 			k.SetText("")
 			return true
 		}
+		if d.suggestSel.Peek() && d.acceptSuggestion() {
+			return true
+		}
 		d.enter()
 		return true
 	case ui.KeyUp:
 		if k.Mods == 0 {
+			if d.suggestSel.Peek() {
+				return true
+			}
+			if strings.TrimSpace(d.input.Peek()) == "" && d.selIndex() == 0 {
+				if _, _, ok := d.suggestion(); ok {
+					d.suggestSel.Set(true)
+					d.sel.Set(0)
+					return true
+				}
+			}
 			d.move(-1)
 			return true
 		}
 	case ui.KeyDown:
 		if k.Mods == 0 {
+			if strings.TrimSpace(d.input.Peek()) == "" {
+				if _, _, ok := d.suggestion(); ok {
+					if !d.suggestSel.Peek() {
+						d.suggestSel.Set(true)
+						d.sel.Set(0)
+						return true
+					}
+					if rows := d.rows.Peek(); len(rows) > 0 {
+						d.suggestSel.Set(false)
+						d.sel.Set(rows[0].id)
+						if d.list != nil {
+							d.list.ScrollTo(0, 0)
+						}
+						return true
+					}
+					return true
+				}
+			}
 			d.move(1)
 			return true
 		}
@@ -464,6 +655,7 @@ func (d *wordCiteDialog) view() {
 				return s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: s.RGBA(0, 0, 0, 0.06)})
 			})).Children(func() {
 			d.viewTop()
+			d.viewSuggestion()
 			d.viewRows()
 			d.viewFoot()
 		})
@@ -497,6 +689,55 @@ func (d *wordCiteDialog) viewTop() {
 		input.Style(s.FontSize(14), s.Grow(1), s.MinWidth(120), s.TextColor(s.Palette.Text))
 	})
 	wordDlgRule()
+}
+
+func (d *wordCiteDialog) viewSuggestion() {
+	type state struct {
+		show bool
+		page string
+	}
+	ui.DynamicOn(func() state {
+		d.rev.Get()
+		if strings.TrimSpace(d.input.Get()) != "" {
+			return state{}
+		}
+		_, page, ok := d.suggestion()
+		return state{show: ok, page: page}
+	}, func(st state) {
+		if !st.show {
+			return
+		}
+		c := ui.Current()
+		label := "p. " + st.page
+		row := ui.Row().Label(label).OnClick(func() { d.acceptSuggestion() }).
+			Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center),
+				s.Cursor(s.CursorPointer), s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					if d.suggestSel.Get() {
+						return s.Background(wordDlgRowSel)
+					}
+					return s.Of(s.Background(margin(c.Theme()).AccentSoft), s.Hover(s.Background(wordDlgRowSel)))
+				}))
+		row.Children(func() {
+			ui.Icon(icons.Get("book-open")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			ui.Text(tr("当前阅读页")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			wordDlgPill(label, s.Dynamic(func() s.Attr {
+				return s.Background(margin(c.Theme()).AccentSoft)
+			}), s.TextColor(s.Palette.Accent))
+			ui.Spacer()
+			ui.Show(func() bool { return d.suggestSel.Get() }, func() {
+				wordDlgKeycap("↵")
+			})
+			ui.Show(func() bool { return !d.suggestSel.Get() }, func() {
+				ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center)).Children(func() {
+					wordDlgKeycap("↓")
+					wordDlgKeycap("↵")
+					ui.Text(tr("采纳页码")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				})
+			})
+		})
+		wordDlgRule()
+	})
 }
 
 func (d *wordCiteDialog) bubbleText(i int) string {
@@ -564,11 +805,38 @@ func (d *wordCiteDialog) viewEdit(i int) {
 		})
 		wordCiteEditRow(tr("页码"), func() {
 			wordCiteEditInput(d.editLocator, tr("页码"), func() {
+				d.manualLocator[i] = true
 				d.editItem(i, func(it *wordint.CitationDialogItem) {
 					it.Locator = d.editLocator.Peek()
 					if strings.TrimSpace(it.Locator) != "" && it.Label == "" {
 						it.Label = wordDlgLocatorTypes[0].id
 					}
+				})
+			})
+		})
+		ui.DynamicOn(func() string {
+			d.rev.Get()
+			if i < 0 || i >= len(d.items) || d.manualLocator[i] || strings.TrimSpace(d.items[i].Locator) != "" {
+				return ""
+			}
+			return d.suggestedPage(d.items[i].ItemID)
+		}, func(page string) {
+			if page == "" {
+				return
+			}
+			c := ui.Current()
+			wordCiteEditRow(tr("建议页码"), func() {
+				ui.ButtonBase().Label("p. " + page).OnClick(func() {
+					d.editLabel.Set(tr(WordDlgLocatorTitle(wordDlgLocatorTypes[0].id)))
+					d.editLocator.Set(page)
+					d.editItem(i, func(it *wordint.CitationDialogItem) {
+						it.Label = wordDlgLocatorTypes[0].id
+						it.Locator = page
+					})
+				}).Style(s.Cursor(s.CursorPointer)).Children(func() {
+					wordDlgPill("p. "+page, s.Dynamic(func() s.Attr {
+						return s.Background(margin(c.Theme()).AccentSoft)
+					}), s.TextColor(s.Palette.Accent))
 				})
 			})
 		})
@@ -617,6 +885,7 @@ func (d *wordCiteDialog) viewRows() {
 				ui.Text(func() string { return trf("文库 · %d 条", len(d.rows.Get())) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
 			list := ui.List(d.rows, func(r wordCiteRow) int64 { return r.id }, func(r wordCiteRow, _ ui.ListRow) {
+				c := ui.Current()
 				ui.Row().Style(s.Width(s.Fill), s.Padding(spaceGroup, spaceInset), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Get("file-text")).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(spaceTight)).Children(func() {
@@ -625,6 +894,11 @@ func (d *wordCiteDialog) viewRows() {
 							ui.Text(sub).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 						}
 					})
+					if page := d.suggestedPage(r.id); page != "" {
+						wordDlgPill("p. "+page, s.Dynamic(func() s.Attr {
+							return s.Background(margin(c.Theme()).AccentSoft)
+						}), s.TextColor(s.Palette.Accent))
+					}
 					ui.Show(func() bool { return d.sel.Get() == r.id }, func() { wordDlgKeycap("↵") })
 				})
 			})

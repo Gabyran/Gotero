@@ -28,6 +28,11 @@ func (d *wordDialogs) EditBibliography(ctx context.Context, entries []wordint.Bi
 	return d.a.wordBibRun(ctx, entries)
 }
 
+func (d *wordDialogs) SelectNoteOrCite(ctx context.Context) (wordint.NoteDialogResult, bool, error) {
+	defer d.a.word.dlg.Store(nil)
+	return d.a.wordNoteOrCiteRun(ctx)
+}
+
 func (a *App) wordDlgRoot(view func()) func() {
 	return func() {
 		a.useTheme()

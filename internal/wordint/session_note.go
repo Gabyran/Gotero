@@ -148,6 +148,46 @@ func (s *Service) cmdAddNote(ctx context.Context, session *Session) error {
 	if _, err := session.Init(ctx, false, false); err != nil {
 		return err
 	}
+	selectOrCite := s.deps.SelectNoteOrCite
+	if selectOrCite == nil {
+		if nc, ok := s.deps.Dialogs.(NoteCiteDialoger); ok {
+			selectOrCite = nc.SelectNoteOrCite
+		}
+	}
+	if selectOrCite != nil {
+		res, ok, err := selectOrCite(ctx)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrUserCancelled
+		}
+		if res.SwitchToCite {
+			if len(res.CiteItems) == 0 {
+				return ErrUserCancelled
+			}
+			field, err := session.Doc().CursorInField(session.fieldType())
+			if err != nil {
+				return err
+			}
+			citations, err := session.CiteWithItems(ctx, field, res.CiteItems)
+			if err != nil {
+				return err
+			}
+			return s.finishCitations(ctx, session, citations)
+		}
+		html := res.HTML
+		if html == "" {
+			if res.NoteID == 0 || s.deps.NoteContent == nil {
+				return ErrUserCancelled
+			}
+			html, err = s.deps.NoteContent(ctx, res.NoteID)
+			if err != nil {
+				return err
+			}
+		}
+		return session.AddNote(ctx, html)
+	}
 	if s.deps.SelectNoteDialog == nil || s.deps.NoteContent == nil {
 		return ErrNotImplemented
 	}

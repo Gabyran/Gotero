@@ -135,3 +135,83 @@ func TestZ11UpdateDocumentRemovesBibliographyWhenLastCitationDeleted(t *testing.
 		}
 	})
 }
+
+func TestZ11CmdAddNoteSwitchToCitationWithPageLocator(t *testing.T) {
+	uri := "http://zotero.org/users/1/items/AAA"
+	doc := CmdFakeDoc()
+	doc.data = SessionTestDocData(t, "s1", NoteNone)
+	bib := FakeDocAddField(doc.fakeDocument, FieldTypeField, SessionTestBibCode(t, &BibliographyData{}), "{Bibliography}")
+
+	env := CmdEnv(t, doc)
+	env.lib.items = []*Item{CmdItem(11, "AAA", uri)}
+	env.rend.fn = func(req RenderRequest) (*RenderResult, error) {
+		res := &RenderResult{Clusters: map[string]string{}}
+		for _, c := range req.Clusters {
+			res.Clusters[c.ID] = "(" + c.Items[0].ID + ":" + c.Items[0].Locator + ")"
+		}
+		if req.Bibliography {
+			b := &RenderedBibliography{Params: map[string]any{"bibstart": "", "bibend": ""}}
+			for _, item := range req.Items {
+				id := sessionIDString(item["id"])
+				b.Entries = append(b.Entries, RenderedEntry{ID: id, Text: "条目" + id})
+			}
+			res.Bibliography = b
+		}
+		return res, nil
+	}
+
+	var gotReq CitationDialogRequest
+	env.dlgs.citationFn = func(_ context.Context, req CitationDialogRequest) ([]CitationDialogItem, bool, error) {
+		gotReq = req
+		return req.Items, true, nil
+	}
+
+	svc := NewService(Deps{
+		Opener:       env.open,
+		Library:      env.lib,
+		Renderer:     env.rend,
+		Dialogs:      env.dlgs,
+		DefaultStyle: func() (string, string) { return "s1", "zh-CN" },
+		OnError:      env.errs.add,
+		SelectNoteOrCite: func(ctx context.Context) (NoteDialogResult, bool, error) {
+			return NoteDialogResult{
+				SwitchToCite: true,
+				CiteItems: []CitationDialogItem{
+					{ItemID: 11, Locator: "42", Label: "page"},
+				},
+			}, true, nil
+		},
+	})
+	defer svc.Close()
+
+	svc.Exec("fake", "addNote", "doc1", "0")
+	env.waitCloses(t, 1)
+
+	if len(gotReq.Items) != 1 || gotReq.Items[0].ItemID != 11 || gotReq.Items[0].Locator != "42" || gotReq.Items[0].Label != "page" {
+		t.Fatalf("citation dialog preset = %+v", gotReq.Items)
+	}
+	if gotReq.Items[0].Title != "书名AAA" || gotReq.Items[0].Year != "2020" {
+		t.Fatalf("expected metadata hydrated for preset item: %+v", gotReq.Items[0])
+	}
+	fields, err := doc.Fields(FieldTypeField)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fields) != 2 {
+		t.Fatalf("fields = %d, want 2 (1 bib + 1 citation)", len(fields))
+	}
+	cf := fields[1].(*fakeField)
+	if cf.text != "(11:42)" {
+		t.Fatalf("citation field text = %q, want (11:42)", cf.text)
+	}
+	fc, err := DecodeFieldCode(cf.code)
+	if err != nil || fc.Citation == nil || len(fc.Citation.CitationItems) != 1 {
+		t.Fatalf("citation field code = %+v err=%v", fc, err)
+	}
+	if fc.Citation.CitationItems[0].Locator != "42" || fc.Citation.CitationItems[0].Label != "page" {
+		t.Fatalf("citation item locator = %+v", fc.Citation.CitationItems[0])
+	}
+	if bib.deleted || bib.text == "{Bibliography}" {
+		t.Fatalf("expected refreshed bibliography, got deleted=%v text=%q", bib.deleted, bib.text)
+	}
+}
