@@ -144,6 +144,18 @@ func (a *App) onUI(f func()) {
 		w.Update(f)
 		return
 	}
+	if act := a.activeApp(); act != nil && act != a {
+		if w := act.windowPtr(); w != nil {
+			w.Update(f)
+			return
+		}
+	}
+	if h := a.hostApp(); h != nil && h != a {
+		if w := h.windowPtr(); w != nil {
+			w.Update(f)
+			return
+		}
+	}
 	h := a.hostApp()
 	h.imp.mu.Lock()
 	h.imp.queue = append(h.imp.queue, f)

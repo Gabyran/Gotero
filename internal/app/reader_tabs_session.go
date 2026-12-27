@@ -393,6 +393,12 @@ func (a *App) restoreTabSessionData(s tabSession, isFirst bool) {
 	a.normalizeTabGroups()
 	a.sortPinnedTabsFirst()
 
+	if len(ts.list) == 0 && ts.noHome {
+		ts.noHome = false
+		if s.HomePinned == nil {
+			ts.homePinned = isFirst
+		}
+	}
 	if cur == nil && ts.noHome && len(ts.list) > 0 {
 		cur = ts.list[0]
 	}

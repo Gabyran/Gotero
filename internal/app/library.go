@@ -235,8 +235,7 @@ func (a *App) refreshLibrary(keep int64) {
 	})
 }
 
-func (a *App) refreshLibraryLocal(keep int64) {
-	a.libDirty = false
+func (a *App) refreshLibraryCollectionsAndCounts() {
 	sg, lv := a.sig(), a.lv()
 	if colls, err := a.st.ListCollections(); err == nil {
 		sg.colls.Set(colls)
@@ -252,6 +251,12 @@ func (a *App) refreshLibraryLocal(keep int64) {
 	a.navLib, a.navSubs = nil, nil
 	bumpRev(lv.navRev)
 	a.loadChildren()
+}
+
+func (a *App) refreshLibraryLocal(keep int64) {
+	a.libDirty = false
+	sg, lv := a.sig(), a.lv()
+	a.refreshLibraryCollectionsAndCounts()
 	cur := sg.cur.Peek()
 	if cur.kind == "coll" && !a.hasColl(cur.id) {
 		sg.nav.Set("lib")

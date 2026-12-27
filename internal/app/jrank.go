@@ -95,19 +95,37 @@ func (a *App) jrankChanged(drained bool) {
 	if drained {
 		a.jrankFlushExtra()
 	}
-	if !drained || !a.jrankSortWait {
-		return
+	notifiedSelf := false
+	a.eachWindow(func(w *App) {
+		if w == a {
+			notifiedSelf = true
+		}
+		bumpRev(w.set.jrank.sig())
+		if !drained || !w.jrankSortWait {
+			return
+		}
+		w.jrankSortWait = false
+		if w.sig().query.Peek() != "" || len(w.chosenIDs()) > 1 || !jrankSortKey(w.sortKeyFor(w.sort)) {
+			return
+		}
+		keep := w.sig().selID.Peek()
+		w.reload()
+		if i, ok := w.index[keep]; ok {
+			w.selectItem(i)
+		}
+		w.setStatus(tr("期刊分区查完了，已经重新排好"))
+	})
+	if !notifiedSelf && drained && a.jrankSortWait {
+		a.jrankSortWait = false
+		if a.sig().query.Peek() == "" && len(a.chosenIDs()) <= 1 && jrankSortKey(a.sortKeyFor(a.sort)) {
+			keep := a.sig().selID.Peek()
+			a.reload()
+			if i, ok := a.index[keep]; ok {
+				a.selectItem(i)
+			}
+			a.setStatus(tr("期刊分区查完了，已经重新排好"))
+		}
 	}
-	a.jrankSortWait = false
-	if a.sig().query.Peek() != "" || len(a.chosenIDs()) > 1 || !jrankSortKey(a.sortKeyFor(a.sort)) {
-		return
-	}
-	keep := a.sig().selID.Peek()
-	a.reload()
-	if i, ok := a.index[keep]; ok {
-		a.selectItem(i)
-	}
-	a.setStatus(tr("期刊分区查完了，已经重新排好"))
 }
 
 func isJRankKind(kind string) bool {

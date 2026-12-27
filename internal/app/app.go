@@ -54,23 +54,23 @@ type App struct {
 	wcore            atomic.Pointer[windowCore]
 	winID            string
 	conf             map[string]string
-	winClosed        bool
+	winClosed        atomic.Bool
 	skipClosedRecord bool
 	libDirty         bool
 	panel            *mygo.Window
-	tray         *mygo.Tray
-	trayDetach   func()
-	traySyncing  bool
-	menuBar      *mygo.Menu
-	menuOS       string
-	setAppMenuFn func(*mygo.Menu)
-	setWinMenuFn func(*mygo.Menu)
-	winMenuOpen  []bool
-	xpiBridge    xpiBridgeState
-	xpiMenu      xpiMenuState
-	xpiCols      xpiColumnState
-	xpiInfo      xpiInfoState
-	xpiViews     xpiViewsState
+	tray             *mygo.Tray
+	trayDetach       func()
+	traySyncing      bool
+	menuBar          *mygo.Menu
+	menuOS           string
+	setAppMenuFn     func(*mygo.Menu)
+	setWinMenuFn     func(*mygo.Menu)
+	winMenuOpen      []bool
+	xpiBridge        xpiBridgeState
+	xpiMenu          xpiMenuState
+	xpiCols          xpiColumnState
+	xpiInfo          xpiInfoState
+	xpiViews         xpiViewsState
 
 	all           []store.Row
 	colOn         map[string]bool
@@ -309,6 +309,7 @@ func (a *App) ready() {
 	tracef("window created")
 	a.win.Show()
 	a.win.Focus()
+	a.mountPendingWindows()
 	if a.set.dataDirMsg != "" {
 		a.setStatus(a.set.dataDirMsg)
 	}
@@ -503,6 +504,7 @@ func (a *App) closeAllTabReaders() {
 			t.closeReader()
 		}
 	}
+	a.forceReleaseMemLimit()
 }
 
 func (a *App) load() {

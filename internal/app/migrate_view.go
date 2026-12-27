@@ -197,6 +197,10 @@ func (m *migrateState) selectedRelayExtensionIDs() []string {
 }
 
 func (a *App) openMigration() {
+	if h := a.hostApp(); h != nil && h != a {
+		h.openMigration()
+		return
+	}
 	if a.mig.win != nil {
 		a.mig.win.Focus()
 		return
@@ -250,14 +254,25 @@ func (a *App) libraryItemCount() int {
 }
 
 func (a *App) runOnMain(f func()) {
-	if a.win != nil {
+	if w := a.windowPtr(); w != nil {
 		done := make(chan struct{})
-		a.win.Update(func() {
+		w.Update(func() {
 			f()
 			close(done)
 		})
 		<-done
 		return
+	}
+	if act := a.activeApp(); act != nil && act != a {
+		if w := act.windowPtr(); w != nil {
+			done := make(chan struct{})
+			w.Update(func() {
+				f()
+				close(done)
+			})
+			<-done
+			return
+		}
 	}
 	f()
 }
@@ -398,6 +413,10 @@ func (a *App) migResetTargetDir() {
 }
 
 func (a *App) migBegin() {
+	if h := a.hostApp(); h != nil && h != a {
+		h.migBegin()
+		return
+	}
 	a.mig.onlineErr = ""
 	a.mig.targetErr = ""
 	if a.mig.online && strings.TrimSpace(a.mig.apiKey) == "" {
@@ -444,6 +463,10 @@ func (a *App) migBegin() {
 }
 
 func (a *App) migStart() {
+	if h := a.hostApp(); h != nil && h != a {
+		h.migStart()
+		return
+	}
 	if a.mig.busy {
 		return
 	}
@@ -471,6 +494,10 @@ func (a *App) migStart() {
 }
 
 func (a *App) migCancel() {
+	if h := a.hostApp(); h != nil && h != a {
+		h.migCancel()
+		return
+	}
 	if a.mig.cancel != nil {
 		a.mig.cancel()
 	}
@@ -581,6 +608,9 @@ func (a *App) runMigrationSource(ctx context.Context, target string) (*importer.
 }
 
 func (a *App) detachForMigration() error {
+	if h := a.hostApp(); h != nil && h != a {
+		return h.detachForMigration()
+	}
 	var ab *autobib.Runner
 	var jr *jrank.Service
 	var ci *citations.Service
@@ -644,6 +674,9 @@ func (a *App) shutdownTranslate() {
 }
 
 func (a *App) reopenAfterMigration() error {
+	if h := a.hostApp(); h != nil && h != a {
+		return h.reopenAfterMigration()
+	}
 	st, err := store.Open(filepath.Join(a.dir, "gotero.db"))
 	if err != nil {
 		return err
@@ -693,6 +726,16 @@ func (a *App) reopenAfterMigration() error {
 		if restartWebDAV {
 			a.startWebDAVSync()
 		}
+		wc := a.windows()
+		wc.mu.Lock()
+		needHostWin := wc.migNeedHostW
+		wc.migNeedHostW = false
+		wc.mu.Unlock()
+		if needHostWin {
+			a.mountMainWindow(nil)
+			wc.active.Store(a)
+		}
+		a.mountPendingWindows()
 		a.eachWindow(func(w *App) {
 			if w == a {
 				return
@@ -710,6 +753,10 @@ func (a *App) reopenAfterMigration() error {
 }
 
 func (a *App) cancelMigrationAndWait() {
+	if h := a.hostApp(); h != nil && h != a {
+		h.cancelMigrationAndWait()
+		return
+	}
 	if a.mig.cancel != nil {
 		a.mig.cancel()
 	}
@@ -1096,6 +1143,10 @@ func (a *App) migrateDoneView() {
 }
 
 func (a *App) closeMigration() {
+	if h := a.hostApp(); h != nil && h != a {
+		h.closeMigration()
+		return
+	}
 	if w := a.mig.win; w != nil {
 		a.mig.win = nil
 		w.Close()

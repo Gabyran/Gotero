@@ -385,13 +385,22 @@ func (a *App) runFilter() {
 		}
 		return r
 	}
-	if a.win == nil {
+	if a.windowPtr() == nil {
+		if a.isWindowClosed() {
+			return
+		}
 		a.applyFilter(run())
 		return
 	}
 	go func() {
 		r := run()
-		a.win.Update(func() {
+		if a.isWindowClosed() {
+			return
+		}
+		a.onUI(func() {
+			if a.isWindowClosed() || a.st == nil {
+				return
+			}
 			if seq == a.srch.seq {
 				a.applyFilter(r)
 			}

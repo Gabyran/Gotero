@@ -24,16 +24,17 @@ type mainWin interface {
 }
 
 type windowCore struct {
-	mu        sync.Mutex
-	host      *App
-	apps      []*App
-	active    atomic.Pointer[App]
-	closed    []closedWindow
-	closeSeq  int64
-	nextID    int
-	quitting  bool
-	restoring bool
-	newWin    func(mygo.WindowOptions) mainWin
+	mu           sync.Mutex
+	host         *App
+	apps         []*App
+	active       atomic.Pointer[App]
+	closed       []closedWindow
+	closeSeq     int64
+	nextID       int
+	quitting     bool
+	restoring    bool
+	migNeedHostW bool
+	newWin       func(mygo.WindowOptions) mainWin
 }
 
 type newWindowOptions struct {
@@ -76,6 +77,13 @@ func (a *App) hostApp() *App {
 	return a
 }
 
+func (a *App) isWindowClosed() bool {
+	if a == nil {
+		return true
+	}
+	return a.winClosed.Load()
+}
+
 func (a *App) isLiveWindow() bool {
 	if a == nil {
 		return false
@@ -84,6 +92,18 @@ func (a *App) isLiveWindow() bool {
 	wc.mu.Lock()
 	defer wc.mu.Unlock()
 	return slices.Contains(wc.apps, a)
+}
+
+func (a *App) liveTargetApp() *App {
+	if a == nil {
+		return nil
+	}
+	if a.isWindowClosed() || !a.isLiveWindow() {
+		if act := a.activeApp(); act != nil && act != a && act.isLiveWindow() {
+			return act
+		}
+	}
+	return a
 }
 
 func (a *App) activeApp() *App {
@@ -225,6 +245,83 @@ func (a *App) bindMainWindow(mw mainWin) {
 	mw.OnClosed(func() {
 		a.handleMainWindowClosed()
 	})
+	wc := a.windows()
+	wc.mu.Lock()
+	isHostReady := wc.host == a && !wc.restoring && len(wc.apps) > 1
+	wc.mu.Unlock()
+	if isHostReady {
+		a.mountPendingWindows()
+	}
+}
+
+func (a *App) mountMainWindow(at *mygo.Point) mainWin {
+	if a == nil {
+		return nil
+	}
+	if existingMW, existingW := a.mainWindowRef(); existingMW != nil || existingW != nil {
+		return existingMW
+	}
+	wc := a.windows()
+	wc.mu.Lock()
+	newWin := wc.newWin
+	id := a.winID
+	isHost := wc.host == a
+	wc.mu.Unlock()
+
+	stateKey := "main"
+	if id != "" {
+		stateKey = "main-" + id
+	} else if !isHost {
+		stateKey = "main-secondary"
+	}
+	opts := mygo.WindowOptions{
+		Title:         a.windowTitle(),
+		Width:         1240,
+		Height:        780,
+		MinWidth:      820,
+		MinHeight:     480,
+		StateKey:      stateKey,
+		TitleBarStyle: mygo.TitleBarHidden,
+		Position:      at,
+		Content:       ui.View(a.rootView),
+	}
+	var mw mainWin
+	host := a.hostApp()
+	if newWin != nil {
+		mw = newWin(opts)
+	} else if (host != nil && host.windowPtr() != nil) || mygo.App.IsReady() {
+		mw = mygo.NewWindow(opts)
+	}
+	if mw != nil {
+		a.bindMainWindow(mw)
+		if a.windowPtr() != nil || a.setAppMenuFn != nil || a.setWinMenuFn != nil {
+			a.menu()
+		}
+		mw.Show()
+		mw.Focus()
+	}
+	return mw
+}
+
+func (a *App) mountPendingWindows() {
+	if a == nil {
+		return
+	}
+	mountedAny := false
+	a.eachWindow(func(w *App) {
+		if w == nil || w == a {
+			return
+		}
+		mw, win := w.mainWindowRef()
+		if mw == nil && win == nil {
+			if w.mountMainWindow(nil) != nil {
+				mountedAny = true
+			}
+		}
+	})
+	if mountedAny && a.isLiveWindow() {
+		a.focusMainWindow()
+	}
 }
 
 func (a *App) handleMainWindowFocused() {
@@ -251,7 +348,7 @@ func (a *App) closeWindowSelf() {
 	mw, w := a.mainWindowRef()
 	if mw != nil {
 		mw.Close()
-		if !a.winClosed {
+		if !a.winClosed.Load() {
 			a.handleMainWindowClosed()
 		}
 		return
@@ -370,7 +467,7 @@ func (a *App) openMainWindow(o newWindowOptions) *App {
 	wc.mu.Unlock()
 
 	b := a.forkWindow(id)
-	b.winClosed = false
+	b.winClosed.Store(false)
 
 	if o.Session != nil {
 		b.conf = make(map[string]string, len(o.Session.Conf))
@@ -412,34 +509,9 @@ func (a *App) openMainWindow(o newWindowOptions) *App {
 	if !slices.Contains(wc.apps, b) {
 		wc.apps = append(wc.apps, b)
 	}
-	newWin := wc.newWin
 	wc.mu.Unlock()
 
-	opts := mygo.WindowOptions{
-		Title:         b.windowTitle(),
-		Width:         1240,
-		Height:        780,
-		MinWidth:      820,
-		MinHeight:     480,
-		StateKey:      "main-" + id,
-		TitleBarStyle: mygo.TitleBarHidden,
-		Position:      o.At,
-		Content:       ui.View(b.rootView),
-	}
-	var mw mainWin
-	if newWin != nil {
-		mw = newWin(opts)
-	} else if a.windowPtr() != nil || mygo.App.IsReady() {
-		mw = mygo.NewWindow(opts)
-	}
-	if mw != nil {
-		b.bindMainWindow(mw)
-		if b.windowPtr() != nil || b.setAppMenuFn != nil || b.setWinMenuFn != nil {
-			b.menu()
-		}
-		mw.Show()
-		mw.Focus()
-	}
+	b.mountMainWindow(o.At)
 	wc.active.Store(b)
 	if h := wc.host; h != nil && !h.isLiveWindow() {
 		bmw, bw := b.mainWindowRef()
@@ -457,14 +529,14 @@ func (a *App) handleMainWindowClosed() {
 	}
 	wc := a.windows()
 	wc.mu.Lock()
-	if a.winClosed {
+	if a.winClosed.Load() {
 		wc.mu.Unlock()
 		return
 	}
 	idx := slices.Index(wc.apps, a)
 	quitting := wc.quitting
 	if quitting {
-		a.winClosed = true
+		a.winClosed.Store(true)
 		wc.mu.Unlock()
 		a.flushNote()
 		a.closeAllTabReaders()
@@ -483,7 +555,7 @@ func (a *App) handleMainWindowClosed() {
 		a.saveWindowSession()
 		a.closeAllTabReaders()
 		wc.mu.Lock()
-		a.winClosed = true
+		a.winClosed.Store(true)
 		if i := slices.Index(wc.apps, a); i >= 0 {
 			wc.apps = append(wc.apps[:i:i], wc.apps[i+1:]...)
 		}
@@ -519,7 +591,7 @@ func (a *App) handleMainWindowClosed() {
 	a.releaseLimit()
 
 	wc.mu.Lock()
-	a.winClosed = true
+	a.winClosed.Store(true)
 	if i := slices.Index(wc.apps, a); i >= 0 {
 		wc.apps = append(wc.apps[:i:i], wc.apps[i+1:]...)
 	}
@@ -566,24 +638,39 @@ func (a *App) closeSecondaryWindowsForMigration() {
 		return
 	}
 	wc.mu.Lock()
+	hostWasInApps := slices.Contains(wc.apps, host)
+	anyBoundWin := false
 	others := make([]*App, 0, len(wc.apps))
 	for _, w := range wc.apps {
-		if w != nil && w != host {
+		if w == nil {
+			continue
+		}
+		mw, win := w.mainWindowRef()
+		if mw != nil || win != nil {
+			anyBoundWin = true
+		}
+		if w != host {
 			others = append(others, w)
 		}
+	}
+	if !hostWasInApps {
+		wc.migNeedHostW = anyBoundWin || wc.newWin != nil || mygo.App.IsReady()
+		host.winClosed.Store(false)
+		host.setWindowRefs(nil, nil)
 	}
 	wc.apps = []*App{host}
 	wc.active.Store(host)
 	wc.mu.Unlock()
 
 	for _, w := range others {
-		w.winClosed = true
+		w.winClosed.Store(true)
 		w.flushNote()
 		w.closeAllTabReaders()
-		if w.mwin != nil {
-			w.mwin.Close()
-		} else if w.win != nil {
-			w.win.Close()
+		mw, win := w.mainWindowRef()
+		if mw != nil {
+			mw.Close()
+		} else if win != nil {
+			win.Close()
 		}
 		w.setWindowRefs(nil, nil)
 	}

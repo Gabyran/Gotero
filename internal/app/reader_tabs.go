@@ -79,39 +79,40 @@ type closedTab struct {
 }
 
 type closedBatch struct {
-	tabs []closedTab
-	cur  int64
-	seq  int64
+	tabs   []closedTab
+	cur    int64
+	curKey string
+	seq    int64
 }
 
 type readerTabs struct {
-	list         []*readerTab
-	groups       []*tabGroup
-	closed       []closedBatch
-	recent       []closedTab
-	homePinned   bool
-	homePinInit  bool
-	noHome       bool
-	homePending  bool
-	homeState    libTabState
-	liveLib      *readerTab
-	groupEditing string
-	groupDraft   string
-	midPressed   *readerTab
-	mgr          tabManagerState
-	cur          *readerTab
-	seq          int64
-	load         func(*readerTab) (*nativeReader, error)
-	loadFlow     func(*readerTab) (*flowReader, error)
+	list            []*readerTab
+	groups          []*tabGroup
+	closed          []closedBatch
+	recent          []closedTab
+	homePinned      bool
+	homePinInit     bool
+	noHome          bool
+	homePending     bool
+	homeState       libTabState
+	liveLib         *readerTab
+	groupEditing    string
+	groupDraft      string
+	midPressed      *readerTab
+	mgr             tabManagerState
+	cur             *readerTab
+	seq             int64
+	load            func(*readerTab) (*nativeReader, error)
+	loadFlow        func(*readerTab) (*flowReader, error)
 	releaseMemLimit func()
-	uri          string
-	pool         *nreader.Pool
-	libID        int
-	libType      string
-	freeMu       sync.Mutex
-	freeTimer    *time.Timer
-	popouts      map[int64]*popoutWindow
-	newPopoutWin func(mygo.WindowOptions) popoutWin
+	uri             string
+	pool            *nreader.Pool
+	libID           int
+	libType         string
+	freeMu          sync.Mutex
+	freeTimer       *time.Timer
+	popouts         map[int64]*popoutWindow
+	newPopoutWin    func(mygo.WindowOptions) popoutWin
 
 	sigOnce       sync.Once
 	revSig        *ui.Signal[int]
@@ -648,6 +649,11 @@ func (a *App) openTabs(atts []int64) {
 	if len(atts) == 0 {
 		return
 	}
+	if target := a.liveTargetApp(); target != nil && target != a {
+		target.openTabs(atts)
+		target.focusMainWindow()
+		return
+	}
 	if len(atts) == 1 {
 		a.openTab(atts[0])
 		return
@@ -740,6 +746,11 @@ func (a *App) openTabs(atts []int64) {
 }
 
 func (a *App) openTabFind(att int64, find string) {
+	if target := a.liveTargetApp(); target != nil && target != a {
+		target.openTabFind(att, find)
+		target.focusMainWindow()
+		return
+	}
 	if owner, existing := a.findAttachmentTab(att); owner != nil && existing != nil {
 		owner.selectTab(existing)
 		owner.findInTab(existing, find)
@@ -1022,35 +1033,50 @@ func (a *App) selectTab(tab *readerTab) {
 	}
 	ts.cur = tab
 	if tab == nil {
-		if a.libDirty {
-			a.libDirty = false
-			a.refreshLibraryLocal(a.sig().selID.Peek())
-		}
 		if ts.liveLib != nil || rebuildingHome || ts.homePending {
+			target := cloneLibTabState(ts.homeState)
+			if a.libDirty {
+				a.libDirty = false
+				a.refreshLibraryCollectionsAndCounts()
+			}
 			ts.liveLib = nil
 			ts.homePending = false
-			if !isDefaultLibTabState(ts.homeState) {
-				a.applyLibrary(ts.homeState)
+			if !isDefaultLibTabState(target) {
+				a.applyLibrary(target)
 			} else {
 				a.applyLibrary(libTabState{Nav: "lib"})
 			}
+		} else if a.libDirty {
+			a.libDirty = false
+			keep := a.sig().selID.Peek()
+			if keep == 0 {
+				keep = ts.homeState.Selected
+			}
+			a.refreshLibraryLocal(keep)
 		}
 	} else {
 		ts.seq++
 		tab.used = ts.seq
 		switch tab.kind {
 		case tabLibrary:
-			if a.libDirty {
-				a.libDirty = false
-				a.refreshLibraryLocal(0)
-			}
 			if ts.liveLib != tab {
-				ts.liveLib = tab
 				st := libTabState{Nav: "lib"}
 				if tab.lib != nil {
 					st = cloneLibTabState(*tab.lib)
 				}
+				if a.libDirty {
+					a.libDirty = false
+					a.refreshLibraryCollectionsAndCounts()
+				}
+				ts.liveLib = tab
 				a.applyLibrary(st)
+			} else if a.libDirty {
+				a.libDirty = false
+				keep := a.sig().selID.Peek()
+				if keep == 0 && tab.lib != nil {
+					keep = tab.lib.Selected
+				}
+				a.refreshLibraryLocal(keep)
 			}
 			tab.title = a.libraryTabTitle(tab)
 		case tabReader:
@@ -1113,24 +1139,25 @@ func (a *App) unloadIdle() {
 	a.releaseLimit()
 }
 
-func (a *App) releaseLimit() {
+func (a *App) forceReleaseMemLimit() {
 	ts := a.tabs()
-	for _, t := range ts.list {
-		if t.loaded() {
-			return
-		}
-	}
-	if a.popoutCount() > 0 {
-		return
-	}
 	if ts.pool != nil {
 		ts.pool.Trim()
 	}
-	if ts.releaseMemLimit == nil {
-		return
+	if ts.releaseMemLimit != nil {
+		ts.releaseMemLimit()
+		ts.releaseMemLimit = nil
 	}
-	ts.releaseMemLimit()
-	ts.releaseMemLimit = nil
+}
+
+func (a *App) releaseLimit() {
+	ts := a.tabs()
+	for _, t := range ts.list {
+		if t != nil && t.loaded() {
+			return
+		}
+	}
+	a.forceReleaseMemLimit()
 }
 
 func (a *App) closeTab(tab *readerTab) {
@@ -1184,7 +1211,7 @@ func (a *App) closeTab(tab *readerTab) {
 		a.heatLeave()
 	}
 	if !(isLastInWindow && multiWin) {
-		a.pushClosedBatch(closedBatch{tabs: []closedTab{entry}, cur: a.currentTabAtt(), seq: a.nextCloseSeq()})
+		a.pushClosedBatch(closedBatch{tabs: []closedTab{entry}, cur: a.currentTabAtt(), curKey: a.currentTabKey(), seq: a.nextCloseSeq()})
 		a.pushRecentClosed([]closedTab{entry})
 	}
 	tab.closeReader()
@@ -1247,21 +1274,35 @@ func (a *App) moveTab(tab *readerTab, to int) {
 	a.bumpTabs()
 }
 
-func (a *App) closeAllTabs() {
+func (a *App) closeAllTabsSelf() {
 	ts := a.tabs()
 	a.cancelFreeOSMemory()
 	a.heatLeave()
-	a.closeAllPopouts()
 	for _, t := range ts.list {
-		t.closeReader()
+		if t != nil {
+			t.closeReader()
+		}
 	}
 	ts.list = nil
 	ts.cur = nil
-	if ts.pool != nil {
-		ts.pool.Trim()
-	}
-	a.releaseLimit()
+	ts.liveLib = nil
+	a.forceReleaseMemLimit()
 	a.bumpTabs()
+}
+
+func (a *App) closeAllTabs() {
+	if a == nil {
+		return
+	}
+	a.closeAllPopouts()
+	if a == a.hostApp() {
+		a.eachWindow(func(w *App) {
+			if w != nil && w != a {
+				w.closeAllTabsSelf()
+			}
+		})
+	}
+	a.closeAllTabsSelf()
 }
 
 func (a *App) readerCmd(fn func(*nativeReader)) {

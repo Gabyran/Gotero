@@ -1067,6 +1067,11 @@ func (a *App) showItemInLibrary(id int64) {
 	if id == 0 {
 		return
 	}
+	if target := a.liveTargetApp(); target != nil && target != a {
+		target.showItemInLibrary(id)
+		target.focusMainWindow()
+		return
+	}
 	if a.tabs().cur != nil || a.tabs().noHome {
 		a.selectTab(nil)
 	}

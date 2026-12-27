@@ -215,6 +215,9 @@ func (a *App) syncActiveLibraryTabMeta() {
 	}
 	ts := a.tabs()
 	if ts.cur != nil && ts.cur.kind == tabLibrary {
+		if ts.liveLib != ts.cur {
+			return
+		}
 		snap := a.captureLiveLibrary()
 		if ts.cur.lib == nil {
 			ts.cur.lib = &snap
@@ -228,6 +231,9 @@ func (a *App) syncActiveLibraryTabMeta() {
 			a.bumpTabs()
 		}
 	} else if ts.cur == nil && !ts.noHome {
+		if ts.liveLib != nil || ts.homePending {
+			return
+		}
 		ts.homeState.Nav = a.sig().nav.Peek()
 		if cur := a.sig().cur.Peek(); cur.kind == "tag" {
 			ts.homeState.Tag = cur.name
@@ -279,6 +285,11 @@ func (a *App) ensureLibraryView() {
 func (a *App) openLibraryTab(state libTabState) *readerTab {
 	if a == nil {
 		return nil
+	}
+	if target := a.liveTargetApp(); target != nil && target != a {
+		t := target.openLibraryTab(state)
+		target.focusMainWindow()
+		return t
 	}
 	cp := cloneLibTabState(state)
 	if cp.Nav == "" {
@@ -711,7 +722,7 @@ func (a *App) closeHomeLibraryTab() {
 		return
 	}
 
-	a.pushClosedBatch(closedBatch{tabs: []closedTab{entry}, cur: a.currentTabAtt(), seq: a.nextCloseSeq()})
+	a.pushClosedBatch(closedBatch{tabs: []closedTab{entry}, cur: a.currentTabAtt(), curKey: a.currentTabKey(), seq: a.nextCloseSeq()})
 	ts.noHome = true
 	if ts.liveLib == nil {
 		ts.liveLib = nil

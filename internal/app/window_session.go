@@ -89,6 +89,9 @@ func (a *App) buildTabSession(isFirst bool) tabSession {
 	for _, g := range ts.groups {
 		s.Groups = append(s.Groups, tabSessionGroup{ID: g.ID, Name: g.Name, Color: g.Color, Collapsed: g.Collapsed})
 	}
+	if len(s.Tabs) == 0 && s.NoHome {
+		s.NoHome = false
+	}
 	return s
 }
 
@@ -297,52 +300,5 @@ func (a *App) reopenLastClosed() {
 		a.reopenClosedWindow()
 		return
 	}
-	if len(ts.closed) == 0 {
-		return
-	}
-
-	last := ts.closed[len(ts.closed)-1]
-	hasSpecial := false
-	for _, c := range last.tabs {
-		if c.noHome || c.kind != tabReader {
-			hasSpecial = true
-			break
-		}
-	}
-	if !hasSpecial {
-		a.undoCloseTab()
-		return
-	}
-
-	ts.closed = ts.closed[:len(ts.closed)-1]
-	for _, c := range last.tabs {
-		switch {
-		case c.noHome:
-			ts.noHome = false
-			ts.homePinned = c.pinned
-			if c.lib != nil {
-				ts.homeState = cloneLibTabState(*c.lib)
-			}
-			a.selectTab(nil)
-		case c.kind == tabLibrary:
-			st := libTabState{Nav: "lib"}
-			if c.lib != nil {
-				st = cloneLibTabState(*c.lib)
-			}
-			t := a.openLibraryTab(st)
-			if t != nil {
-				if c.pinned {
-					a.setTabPinned(t, true)
-				}
-				a.moveTab(t, clampInt(c.index, 0, max(0, len(ts.list)-1)))
-			}
-		default:
-			t := a.reopenClosedTab(c)
-			if t != nil && c.pinned {
-				a.setTabPinned(t, true)
-			}
-		}
-	}
-	a.saveTabSession()
-	a.bumpTabs()
+	a.undoCloseTab()
 }
