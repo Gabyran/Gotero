@@ -565,3 +565,154 @@ func TestZ11TabStripDropBlankAreaOpensCollectionTwoPDFsAndNote(t *testing.T) {
 		t.Fatalf("note item drop did not open & select tabNote: list=%+v cur=%+v", a.tabs().list, a.tabs().cur)
 	}
 }
+
+func z11TabStripCountKind(list []*readerTab, kind tabKind) int {
+	n := 0
+	for _, t := range list {
+		if t != nil && t.kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+func TestZ11TabStripDeduplicatesNoteAndAdvTabsAndGuardsClosedTargetOnCrossWindowMove(t *testing.T) {
+	t.Run("acceptTabDrop_dedupes_note_tab", func(t *testing.T) {
+		env := z11TabStripNewEnv(t)
+		a := env.a
+		noteKey := fmt.Sprintf("note:%d", env.noteID)
+		noteA := &readerTab{key: noteKey, kind: tabNote, item: env.noteID, title: "Standalone Research Note"}
+		a.attachTab(noteA, -1)
+		a.openTab(env.atts[0])
+		tab0 := a.tabs().list[1]
+		if a.tabs().cur != tab0 {
+			t.Fatalf("expected tab0 active in A, got %+v", a.tabs().cur)
+		}
+
+		b := a.openMainWindow(newWindowOptions{})
+		noteB := &readerTab{key: noteKey, kind: tabNote, item: env.noteID, title: "Standalone Research Note"}
+		b.attachTab(noteB, -1)
+		b.selectTab(noteB)
+
+		a.acceptTabDrop(tabDrag{tab: noteB, from: b}, -1)
+		if got := z11TabStripCountKind(a.tabs().list, tabNote); got != 1 {
+			t.Fatalf("cross-window acceptTabDrop duplicated tabNote in A: count=%d list=%+v", got, a.tabs().list)
+		}
+		if a.tabs().cur != noteA {
+			t.Fatalf("acceptTabDrop did not focus existing noteA in A: cur=%+v, want %+v", a.tabs().cur, noteA)
+		}
+		if len(b.tabs().list) != 0 {
+			t.Fatalf("noteB was not removed from B: b.list=%+v", b.tabs().list)
+		}
+	})
+
+	t.Run("menu_move_dedupes_note_and_closes_nohome_source", func(t *testing.T) {
+		env := z11TabStripNewEnv(t)
+		a := env.a
+		noteKey := fmt.Sprintf("note:%d", env.noteID)
+		noteA := &readerTab{key: noteKey, kind: tabNote, item: env.noteID, title: "Standalone Research Note"}
+		a.attachTab(noteA, -1)
+		a.openTab(env.atts[0])
+		tab0 := a.tabs().list[1]
+
+		noteC := &readerTab{key: noteKey, kind: tabNote, item: env.noteID, title: "Standalone Research Note"}
+		c := a.openMainWindow(newWindowOptions{
+			Tabs:   []*readerTab{noteC},
+			NoHome: true,
+		})
+		ttA := newV1Tester(t, a.rootView, 1240, 800)
+		wp3bSettle(ttA, 3)
+		ttC := newV1Tester(t, c.rootView, 1240, 800)
+		wp3bSettle(ttC, 3)
+
+		tabMenuOpen(t, ttC, noteC.title)
+		if err := ttC.Click("移到窗口"); err != nil {
+			t.Fatalf("open 移到窗口 in C: %v", err)
+		}
+		wp3bSettle(ttC, 2)
+		if err := ttC.Click(tab0.title); err != nil {
+			t.Fatalf("click window A (%q) in C submenu: %v", tab0.title, err)
+		}
+		wp3bSettle(ttC, 3)
+		wp3bSettle(ttA, 3)
+
+		if got := z11TabStripCountKind(a.tabs().list, tabNote); got != 1 {
+			t.Fatalf("menu 移到窗口 duplicated tabNote in A: count=%d list=%+v", got, a.tabs().list)
+		}
+		if a.tabs().cur != noteA {
+			t.Fatalf("menu 移到窗口 did not activate existing noteA in A: cur=%+v", a.tabs().cur)
+		}
+		if c.isLiveWindow() {
+			t.Fatal("single-tab NoHome window C should close when its duplicate note tab moves into A")
+		}
+	})
+
+	t.Run("dedupes_advanced_tab_on_drop_and_menu", func(t *testing.T) {
+		env := z11TabStripNewEnv(t)
+		a := env.a
+		advA := &readerTab{key: "adv:1", kind: tabAdvanced, title: "高级搜索"}
+		a.attachTab(advA, -1)
+		a.openTab(env.atts[0])
+		tab0 := a.tabs().list[1]
+
+		b := a.openMainWindow(newWindowOptions{})
+		advB := &readerTab{key: "adv:2", kind: tabAdvanced, title: "高级搜索"}
+		b.attachTab(advB, -1)
+		b.selectTab(advB)
+
+		a.acceptTabDrop(tabDrag{tab: advB, from: b}, 0)
+		if got := z11TabStripCountKind(a.tabs().list, tabAdvanced); got != 1 {
+			t.Fatalf("cross-window acceptTabDrop duplicated tabAdvanced in A: count=%d list=%+v", got, a.tabs().list)
+		}
+		if a.tabs().cur != advA {
+			t.Fatalf("acceptTabDrop did not activate existing advA in A: cur=%+v", a.tabs().cur)
+		}
+		if z11TabStripCountKind(b.tabs().list, tabAdvanced) != 0 {
+			t.Fatalf("advB was not removed from B: b.list=%+v", b.tabs().list)
+		}
+
+		a.selectTab(tab0)
+		advB2 := &readerTab{key: "adv:3", kind: tabAdvanced, title: "高级搜索"}
+		b.attachTab(advB2, -1)
+		b.moveTabOrHomeToWindow(advB2, a)
+		if got := z11TabStripCountKind(a.tabs().list, tabAdvanced); got != 1 || a.tabs().cur != advA {
+			t.Fatalf("moveTabOrHomeToWindow duplicated or failed to activate advA: count=%d cur=%+v", got, a.tabs().cur)
+		}
+	})
+
+	t.Run("guards_closed_target_window_on_menu_and_drop", func(t *testing.T) {
+		env := z11TabStripNewEnv(t)
+		a := env.a
+		a.openTab(env.atts[0])
+		tab0 := a.tabs().list[0]
+
+		betaState := libTabState{Nav: fmt.Sprintf("coll:%d", env.colls["TSCOLBET"])}
+		d := a.openMainWindow(newWindowOptions{Library: &betaState})
+		dWin := (*env.created)[len(*env.created)-1]
+		a.selectTab(tab0)
+
+		ttA := newV1Tester(t, a.rootView, 1240, 800)
+		wp3bSettle(ttA, 3)
+
+		tabMenuOpen(t, ttA, tab0.title)
+		if err := ttA.Click("移到窗口"); err != nil {
+			t.Fatalf("open 移到窗口 in A: %v", err)
+		}
+		wp3bSettle(ttA, 2)
+		dWin.Close()
+		if d.isLiveWindow() {
+			t.Fatal("expected window D to be closed")
+		}
+		if err := ttA.Click("Beta"); err != nil {
+			t.Fatalf("click stale Beta target after D closed: %v", err)
+		}
+		wp3bSettle(ttA, 2)
+		if a.tabIndex(tab0) < 0 {
+			t.Fatal("tab0 must not be detached into already-closed window D via stale menu item")
+		}
+		d.acceptTabDrop(tabDrag{tab: tab0, from: a}, 0)
+		if a.tabIndex(tab0) < 0 || len(d.tabs().list) != 0 {
+			t.Fatalf("acceptTabDrop on closed window D must be ignored: a.idx=%d d.list=%+v", a.tabIndex(tab0), d.tabs().list)
+		}
+	})
+}
