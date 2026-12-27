@@ -103,3 +103,25 @@ func TestZ11ParseQuickSearchTokensAndAST(t *testing.T) {
 		}
 	})
 }
+
+func TestZ11ParseQuickSearchNumericAndInvalidTextComparisons(t *testing.T) {
+	vol := ParseQuickSearch("volume > 5")
+	if !vol.HasSyntax || len(vol.Conditions) != 1 {
+		t.Fatalf("expected valid numeric comparison for 'volume > 5', got %+v", vol)
+	}
+	if vol.Conditions[0].Field != "volume" || vol.Conditions[0].Operator != ">" || vol.Conditions[0].Value != "5" || !vol.Conditions[0].Valid {
+		t.Fatalf("unexpected volume condition: %+v", vol.Conditions[0])
+	}
+
+	for _, bad := range []string{"title > foo", "creator >= smith", "tag < draft", "volume > notanumber"} {
+		got := ParseQuickSearch(bad)
+		if got.HasSyntax {
+			t.Errorf("%q should have HasSyntax=false, got %+v", bad, got)
+		}
+		for _, c := range got.Conditions {
+			if c.Valid {
+				t.Errorf("%q produced Valid=true condition %+v", bad, c)
+			}
+		}
+	}
+}

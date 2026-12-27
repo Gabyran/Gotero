@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"slices"
 	"strings"
@@ -322,5 +323,105 @@ func TestZ11SearchAdvancedCollectionSubmenuAndOriginalDate(t *testing.T) {
 	tt.Frame()
 	if len(a.srch.adv.results) != 1 || a.srch.adv.results[0].Title != "Manuscrito antiguo" {
 		t.Fatalf("Original Date isBefore 1900 got results %+v, want Manuscrito antiguo", a.srch.adv.results)
+	}
+}
+
+func TestZ11SearchAutocompleteLargeCatalogAndInvalidCmpNotHighlighted(t *testing.T) {
+	a, _ := searchApp(t)
+	ctx := context.Background()
+	for i := 1; i <= 150; i++ {
+		key := fmt.Sprintf("ITAB%04d", i)
+		last := fmt.Sprintf("Abbot%03d", i)
+		tg := fmt.Sprintf("alpha%03d", i)
+		data := map[string]any{
+			"key":          key,
+			"itemType":     "journalArticle",
+			"title":        fmt.Sprintf("Early Paper %03d", i),
+			"creators":     []any{map[string]any{"creatorType": "author", "firstName": "Alice", "lastName": last}},
+			"tags":         []any{map[string]any{"tag": tg}},
+			"dateAdded":    "2024-01-01 00:00:00",
+			"dateModified": "2024-01-01 00:00:00",
+		}
+		if err := a.st.PutObject(ctx, fixtureLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zData := map[string]any{
+		"key":          "ITZHANG1",
+		"itemType":     "journalArticle",
+		"title":        "Quantum Lattice Dynamics",
+		"creators":     []any{map[string]any{"creatorType": "author", "firstName": "Wei", "lastName": "Zhang"}},
+		"tags":         []any{map[string]any{"tag": "zoology"}},
+		"dateAdded":    "2024-01-02 00:00:00",
+		"dateModified": "2024-01-02 00:00:00",
+	}
+	if err := a.st.PutObject(ctx, fixtureLib, sync.TypeItem, &sync.Object{Key: "ITZHANG1", Version: 1, Synced: true, Data: zData}); err != nil {
+		t.Fatal(err)
+	}
+	a.load()
+	a.setQuickMode(store.ModeTitleCreatorYear)
+
+	tt := newV1Tester(t, a.mainTestView, 1240, 780)
+	tt.Frame()
+
+	if err := tt.Click("快速搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("by:Zha")
+	tt.Frame()
+	if !tt.HasExactText("by:Zhang") {
+		t.Fatalf("expected 'by:Zhang' in 150+ creator catalog, got texts=%v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if a.srch.text != "by:Zhang " {
+		t.Fatalf("adopted creator = %q, want %q", a.srch.text, "by:Zhang ")
+	}
+	if got := shownTitles(a); !slices.Equal(got, []string{"Quantum Lattice Dynamics"}) {
+		t.Fatalf("filtered titles for by:Zhang = %v", got)
+	}
+
+	a.setQuickText("")
+	a.runFilter()
+	tt.Frame()
+	if err := tt.Click("快速搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("creator is Zha")
+	tt.Frame()
+	if !tt.HasExactText("creator is Zhang") {
+		t.Fatalf("expected 'creator is Zhang' in 150+ creator catalog, got texts=%v", tt.Texts())
+	}
+
+	a.sig().tags.Set(nil)
+	a.setQuickText("")
+	a.runFilter()
+	tt.Frame()
+	if err := tt.Click("快速搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("tag:zoo")
+	tt.Frame()
+	if !tt.HasExactText("tag:zoology") {
+		t.Fatalf("expected 'tag:zoology' via SQL fallback in 150+ tag catalog, got texts=%v", tt.Texts())
+	}
+
+	a.setQuickText("")
+	a.runFilter()
+	tt.Frame()
+	if err := tt.Click("快速搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("title > foo")
+	tt.Frame()
+	inInfo, ok := tt.AccessNamed("快速搜索")
+	if !ok {
+		t.Fatal("missing quick-search-input access node")
+	}
+	if chroma := z11SearchCountChromaticPixels(tt.Image(), inInfo.Bounds); chroma >= 15 {
+		t.Fatalf("expected invalid comparison 'title > foo' NOT to be highlighted, got chroma=%d", chroma)
+	}
+	if tt.HasText("标题 > foo") {
+		t.Fatalf("expected no condition badge for invalid 'title > foo', texts=%v", tt.Texts())
 	}
 }

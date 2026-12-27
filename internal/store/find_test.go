@@ -593,3 +593,58 @@ func TestZ11IsOperatorCaseAndDiacritics(t *testing.T) {
 		}
 	}
 }
+
+func TestZ11NumericFieldComparisons(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	put := func(key string, data map[string]any) int64 {
+		t.Helper()
+		data["key"] = key
+		data["dateAdded"] = "2024-01-01 00:00:00"
+		data["dateModified"] = "2024-01-01 00:00:00"
+		if err := st.PutObject(ctx, userLib, sync.TypeItem, &sync.Object{Key: key, Version: 1, Synced: true, Data: data}); err != nil {
+			t.Fatal(err)
+		}
+		id, err := st.itemID(userLib, key)
+		if err != nil || id == 0 {
+			t.Fatalf("item %s: %v", key, err)
+		}
+		return id
+	}
+	ids := map[string]int64{
+		"ITEMVOL3": put("ITEMVOL3", map[string]any{
+			"itemType": "journalArticle", "title": "Volume Three Study",
+			"volume": "3", "issue": "1", "pages": "12",
+		}),
+		"ITEMVOL5": put("ITEMVOL5", map[string]any{
+			"itemType": "journalArticle", "title": "Volume Five Study",
+			"volume": "5", "issue": "2", "pages": "45",
+		}),
+		"ITEMVOL6": put("ITEMVOL6", map[string]any{
+			"itemType": "journalArticle", "title": "Volume Six Study",
+			"volume": "6", "issue": "3", "pages": "88",
+		}),
+		"ITEMVL15": put("ITEMVL15", map[string]any{
+			"itemType": "book", "title": "Volume Fifteen Monograph",
+			"volume": "15", "numberOfVolumes": "20", "numPages": "320", "edition": "3",
+		}),
+	}
+	cases := []struct {
+		q    string
+		want []string
+	}{
+		{"volume > 5", []string{"ITEMVL15", "ITEMVOL6"}},
+		{"volume < 5", []string{"ITEMVOL3"}},
+		{"volume >= 5", []string{"ITEMVL15", "ITEMVOL5", "ITEMVOL6"}},
+		{"volume <= 5", []string{"ITEMVOL3", "ITEMVOL5"}},
+		{"volume between 5 and 10", []string{"ITEMVOL5", "ITEMVOL6"}},
+		{"issue >= 2 and pages < 60", []string{"ITEMVOL5"}},
+		{"number of volumes >= 10 and numPages > 200 and edition >= 2", []string{"ITEMVL15"}},
+	}
+	for _, tc := range cases {
+		got := tops(t, st, QuickConditions(ModeTitleCreatorYear, tc.q), ids)
+		if !same(got, tc.want...) {
+			t.Errorf("%q: got %v, want %v", tc.q, got, tc.want)
+		}
+	}
+}
