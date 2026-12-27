@@ -351,3 +351,116 @@ func TestZ11CiteNoteRowToCitationItem(t *testing.T) {
 		t.Fatalf("converted metadata = %+v", item)
 	}
 }
+
+func z11CiteSeedItemWithTypedAttachment(t *testing.T, a *App, title, contentType, filename string) (int64, int64, string) {
+	t.Helper()
+	ctx := context.Background()
+	saved, err := a.st.SaveItems(ctx, 1, []connector.ItemData{{
+		ItemType: "book",
+		Title:    title,
+		Creators: []connector.Creator{{CreatorType: "author", FirstName: "Ashish", LastName: "Vaswani"}},
+		Extra:    map[string]any{"date": "2021"},
+	}})
+	if err != nil {
+		t.Fatalf("SaveItems parent: %v", err)
+	}
+	parentKey := saved[0].Key
+	parentID, err := a.st.ItemIDByKey(1, parentKey)
+	if err != nil || parentID == 0 {
+		t.Fatalf("ItemIDByKey parent: %d %v", parentID, err)
+	}
+	savedAtt, err := a.st.SaveItems(ctx, 1, []connector.ItemData{{
+		ItemType:    "attachment",
+		ParentItem:  parentKey,
+		LinkMode:    "imported_file",
+		Title:       filename,
+		ContentType: contentType,
+		Filename:    filename,
+	}})
+	if err != nil {
+		t.Fatalf("SaveItems att: %v", err)
+	}
+	attKey := savedAtt[0].Key
+	attID, err := a.st.ItemIDByKey(1, attKey)
+	if err != nil || attID == 0 {
+		t.Fatalf("ItemIDByKey att: %d %v", attID, err)
+	}
+	return parentID, attID, attKey
+}
+
+func TestZ11CiteDialogUnloadedTabPageSuggestion(t *testing.T) {
+	t.Run("unloaded-epub-with-progress-does-not-suggest", func(t *testing.T) {
+		a := prefsTestApp(t)
+		parentID, attID, attKey := z11CiteSeedItemWithTypedAttachment(t, a, "EPUB Book", "application/epub+zip", "book.epub")
+		if err := a.st.SaveViewState(context.Background(), attKey, []byte(`{"chapter":4,"block":12,"offset":0,"pct":64,"progress":0.635}`)); err != nil {
+			t.Fatalf("SaveViewState: %v", err)
+		}
+		tab := &readerTab{att: attID, key: attKey, used: 1}
+		a.tabs().list = []*readerTab{tab}
+		a.tabs().cur = tab
+
+		d := newWordCiteDialog(a, []wordint.CitationDialogItem{
+			{ItemID: parentID, Title: "EPUB Book", Creators: "Vaswani", Year: "2021"},
+		})
+		var seenTheme *ui.Theme
+		tt := newV1Tester(t, wordDlgThemeView(a, d.view, &seenTheme), 640, 400)
+		tt.Frame()
+
+		if tt.HasText("p. 1") {
+			t.Fatalf("unloaded EPUB tab should not suggest p. 1: %v", tt.Texts())
+		}
+		if got := d.suggestedPage(parentID); got != "" {
+			t.Fatalf("suggestedPage for unloaded EPUB = %q, want empty", got)
+		}
+	})
+
+	t.Run("unloaded-pdf-missing-page-index-does-not-suggest", func(t *testing.T) {
+		a := prefsTestApp(t)
+		parentID, attID, attKey := z11CiteSeedItemWithTypedAttachment(t, a, "PDF Missing State", "application/pdf", "paper.pdf")
+		if err := a.st.SaveViewState(context.Background(), attKey, []byte(`{"scale":"page-fit","rotation":0}`)); err != nil {
+			t.Fatalf("SaveViewState: %v", err)
+		}
+		tab := &readerTab{att: attID, key: attKey, page: 0, used: 1}
+		a.tabs().list = []*readerTab{tab}
+		a.tabs().cur = tab
+
+		d := newWordCiteDialog(a, []wordint.CitationDialogItem{
+			{ItemID: parentID, Title: "PDF Missing State", Creators: "Vaswani", Year: "2021"},
+		})
+		var seenTheme *ui.Theme
+		tt := newV1Tester(t, wordDlgThemeView(a, d.view, &seenTheme), 640, 400)
+		tt.Frame()
+
+		if tt.HasText("p. 1") {
+			t.Fatalf("unloaded PDF without pageIndex and tab.page==0 should not suggest p. 1: %v", tt.Texts())
+		}
+		if got := d.suggestedPage(parentID); got != "" {
+			t.Fatalf("suggestedPage for unloaded PDF missing pageIndex = %q, want empty", got)
+		}
+	})
+
+	t.Run("unloaded-pdf-explicit-zero-page-index-suggests-1", func(t *testing.T) {
+		a := prefsTestApp(t)
+		parentID, attID, attKey := z11CiteSeedItemWithTypedAttachment(t, a, "PDF Explicit Page Zero", "application/pdf", "paper.pdf")
+		if err := a.st.SaveViewState(context.Background(), attKey, []byte(`{"pageIndex":0,"scale":"page-fit"}`)); err != nil {
+			t.Fatalf("SaveViewState: %v", err)
+		}
+		tab := &readerTab{att: attID, key: attKey, page: 0, used: 1}
+		a.tabs().list = []*readerTab{tab}
+		a.tabs().cur = tab
+
+		d := newWordCiteDialog(a, []wordint.CitationDialogItem{
+			{ItemID: parentID, Title: "PDF Explicit Page Zero", Creators: "Vaswani", Year: "2021"},
+		})
+		var seenTheme *ui.Theme
+		tt := newV1Tester(t, wordDlgThemeView(a, d.view, &seenTheme), 640, 400)
+		tt.Frame()
+
+		if !tt.HasText("p. 1") {
+			t.Fatalf("unloaded PDF with explicit pageIndex:0 should suggest p. 1: %v", tt.Texts())
+		}
+		if got := d.suggestedPage(parentID); got != "1" {
+			t.Fatalf("suggestedPage for explicit pageIndex:0 = %q, want \"1\"", got)
+		}
+	})
+}
