@@ -106,6 +106,49 @@ func TestZ11ManifestStrictMaxVersionAndVersionReporting(t *testing.T) {
 	if !out.IsCompatible {
 		t.Fatalf("addon.isCompatible = false, want true")
 	}
+
+	if !IsVersionCompatible("11.0", "11.*", "11.0") {
+		t.Fatalf("IsVersionCompatible(11.0, 11.*, 11.0) = false, want true")
+	}
+	if IsVersionCompatible("7.0", "10.*", "11.0") {
+		t.Fatalf("IsVersionCompatible(7.0, 10.*, 11.0) = true, want false")
+	}
+	if IsVersionCompatible("", "10.*", "11.0") {
+		t.Fatalf("IsVersionCompatible('', 10.*, 11.0) = true, want false")
+	}
+
+	oldSrc := filepath.Join(dir, "z10.xpi")
+	z11WriteManifestXPI(t, oldSrc, map[string]any{
+		"name":    "Z10 Plugin",
+		"version": "1.0.0",
+		"applications": map[string]any{
+			"zotero": map[string]any{
+				"id":                 "z10-plugin@example.com",
+				"version":            "1.0.0",
+				"strict_min_version": "7.0",
+				"strict_max_version": "10.*",
+			},
+		},
+	}, `function startup() {}`)
+	oldInfo, err := m.Install(context.Background(), oldSrc)
+	if err != nil {
+		t.Fatalf("install z10 manifest: %v", err)
+	}
+	if oldInfo.StrictMaxVersion != "10.*" || oldInfo.IsCompatible {
+		t.Fatalf("oldInfo = %+v, want StrictMaxVersion=10.* and IsCompatible=false", oldInfo)
+	}
+	oldP, ok := m.Plugin("z10-plugin@example.com")
+	if !ok {
+		t.Fatal("z10 plugin not running")
+	}
+	oldCompat := evalPromiseJSON(t, oldP, `(async function () {
+		var mod = ChromeUtils.import("resource://gre/modules/AddonManager.jsm");
+		var addon = await mod.AddonManager.getAddonByID("z10-plugin@example.com");
+		return { isCompatible: Boolean(addon && addon.isCompatible) };
+	})()`)
+	if oldCompat != `{"isCompatible":false}` {
+		t.Fatalf("z10 addon.isCompatible = %s, want false", oldCompat)
+	}
 }
 
 func TestZ11LibraryViewLifecycleOrderAndArgs(t *testing.T) {
