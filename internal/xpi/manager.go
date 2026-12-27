@@ -28,35 +28,40 @@ const (
 var errNotZotero = errors.New("这不是 Zotero 插件")
 
 type PluginInfo struct {
-	ID          string
-	Name        string
-	Version     string
-	Description string
-	Author      string
-	Homepage    string
-	File        string
-	FileSize    int64
-	Enabled     bool
-	State       string
-	Err         string
-	Missing     []string
-	Reg         Registrations
+	ID               string
+	Name             string
+	Version          string
+	StrictMinVersion string
+	StrictMaxVersion string
+	IsCompatible     bool
+	Description      string
+	Author           string
+	Homepage         string
+	File             string
+	FileSize         int64
+	Enabled          bool
+	State            string
+	Err              string
+	Missing          []string
+	Reg              Registrations
 }
 
 type pluginEntry struct {
-	file        string
-	fileSize    int64
-	id          string
-	name        string
-	version     string
-	description string
-	author      string
-	homepage    string
-	state       string
-	err         string
-	missing     []string
-	reg         Registrations
-	plugin      *Plugin
+	file             string
+	fileSize         int64
+	id               string
+	name             string
+	version          string
+	strictMinVersion string
+	strictMaxVersion string
+	description      string
+	author           string
+	homepage         string
+	state            string
+	err              string
+	missing          []string
+	reg              Registrations
+	plugin           *Plugin
 }
 
 type Manager struct {
@@ -249,21 +254,27 @@ func (m *Manager) pluginInfo(id string) PluginInfo {
 
 func (m *Manager) infoLocked(e *pluginEntry) PluginInfo {
 	info := PluginInfo{
-		ID:          e.id,
-		Name:        e.name,
-		Version:     e.version,
-		Description: e.description,
-		Author:      e.author,
-		Homepage:    e.homepage,
-		File:        e.file,
-		FileSize:    e.fileSize,
-		Enabled:     !m.disabled[e.id],
-		State:       e.state,
-		Err:         e.err,
+		ID:               e.id,
+		Name:             e.name,
+		Version:          e.version,
+		StrictMinVersion: e.strictMinVersion,
+		StrictMaxVersion: e.strictMaxVersion,
+		IsCompatible:     IsVersionCompatible(e.strictMinVersion, e.strictMaxVersion, "11.0"),
+		Description:      e.description,
+		Author:           e.author,
+		Homepage:         e.homepage,
+		File:             e.file,
+		FileSize:         e.fileSize,
+		Enabled:          !m.disabled[e.id],
+		State:            e.state,
+		Err:              e.err,
 	}
 	if e.plugin != nil {
 		info.Name = e.plugin.Name()
 		info.Version = e.plugin.Version()
+		info.StrictMinVersion = e.plugin.strictMinVersion
+		info.StrictMaxVersion = e.plugin.strictMaxVersion
+		info.IsCompatible = IsVersionCompatible(info.StrictMinVersion, info.StrictMaxVersion, "11.0")
 		info.Missing = e.plugin.Missing()
 		info.Reg = e.plugin.Registrations()
 		return info
@@ -371,6 +382,8 @@ func (m *Manager) startEntry(e *pluginEntry) {
 		e.id = mi.id
 		e.name = mi.name
 		e.version = mi.version
+		e.strictMinVersion = mi.strictMinVersion
+		e.strictMaxVersion = mi.strictMaxVersion
 		e.description = mi.description
 		e.author = mi.author
 		e.homepage = mi.homepage
@@ -423,13 +436,15 @@ func (m *Manager) startEntry(e *pluginEntry) {
 }
 
 type manifestInfo struct {
-	id          string
-	name        string
-	version     string
-	description string
-	author      string
-	homepage    string
-	fileSize    int64
+	id               string
+	name             string
+	version          string
+	strictMinVersion string
+	strictMaxVersion string
+	description      string
+	author           string
+	homepage         string
+	fileSize         int64
 }
 
 func cleanManifestText(s string) string {
@@ -441,12 +456,13 @@ func cleanManifestText(s string) string {
 }
 
 func manifestMeta(mf manifestFile, file string) manifestInfo {
-	id := mf.Applications.Zotero.ID
+	target := mf.zoteroTarget()
+	id := target.ID
 	name := cleanManifestText(mf.Name)
 	if name == "" {
 		name = id
 	}
-	version := mf.Applications.Zotero.Version
+	version := target.Version
 	if version == "" {
 		version = mf.Version
 	}
@@ -463,13 +479,15 @@ func manifestMeta(mf manifestFile, file string) manifestInfo {
 		size = st.Size()
 	}
 	return manifestInfo{
-		id:          id,
-		name:        name,
-		version:     version,
-		description: cleanManifestText(mf.Description),
-		author:      author,
-		homepage:    homepage,
-		fileSize:    size,
+		id:               id,
+		name:             name,
+		version:          version,
+		strictMinVersion: strings.TrimSpace(target.StrictMinVersion),
+		strictMaxVersion: strings.TrimSpace(target.StrictMaxVersion),
+		description:      cleanManifestText(mf.Description),
+		author:           author,
+		homepage:         homepage,
+		fileSize:         size,
 	}
 }
 
@@ -482,7 +500,7 @@ func readManifestInfo(file string) *manifestInfo {
 	if err != nil {
 		return nil
 	}
-	if !validPluginID(mf.Applications.Zotero.ID) {
+	if !validPluginID(mf.zoteroTarget().ID) {
 		return nil
 	}
 	mi := manifestMeta(mf, file)
@@ -517,7 +535,8 @@ func (m *Manager) Install(ctx context.Context, src string) (PluginInfo, error) {
 	if err != nil {
 		return PluginInfo{}, errNotZotero
 	}
-	id := mf.Applications.Zotero.ID
+	target := mf.zoteroTarget()
+	id := target.ID
 	if !validPluginID(id) {
 		return PluginInfo{}, errNotZotero
 	}
@@ -525,7 +544,7 @@ func (m *Manager) Install(ctx context.Context, src string) (PluginInfo, error) {
 	if name == "" || strings.HasPrefix(name, "__MSG_") {
 		name = id
 	}
-	version := mf.Applications.Zotero.Version
+	version := target.Version
 	if version == "" {
 		version = mf.Version
 	}
@@ -547,15 +566,17 @@ func (m *Manager) Install(ctx context.Context, src string) (PluginInfo, error) {
 
 	mi := manifestMeta(mf, file)
 	e := &pluginEntry{
-		file:        file,
-		fileSize:    mi.fileSize,
-		id:          mi.id,
-		name:        mi.name,
-		version:     mi.version,
-		description: mi.description,
-		author:      mi.author,
-		homepage:    mi.homepage,
-		state:       stateStarting,
+		file:             file,
+		fileSize:         mi.fileSize,
+		id:               mi.id,
+		name:             mi.name,
+		version:          mi.version,
+		strictMinVersion: mi.strictMinVersion,
+		strictMaxVersion: mi.strictMaxVersion,
+		description:      mi.description,
+		author:           mi.author,
+		homepage:         mi.homepage,
+		state:            stateStarting,
 	}
 	m.mu.Lock()
 	m.removeLocked(id)

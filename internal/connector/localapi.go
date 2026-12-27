@@ -2,13 +2,63 @@ package connector
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+
+	"gotero/internal/cite"
+	"gotero/internal/csl"
+	zsync "gotero/internal/sync"
 )
 
 const LocalAPIVersion = 3
+
+type SyncedSetting struct {
+	Value   any `json:"value"`
+	Version int `json:"version"`
+}
+
+type SettingsProvider interface {
+	SyncedSettings(ctx context.Context, libraryID int) (map[string]SyncedSetting, error)
+}
+
+type syncSettingsStore interface {
+	Settings(ctx context.Context, lib zsync.Library) (map[string]zsync.Setting, error)
+}
+
+var (
+	serverSettingsMu sync.Mutex
+	serverSettings   = map[*Server]SettingsProvider{}
+)
+
+func (s *Server) SetSettingsProvider(p SettingsProvider) {
+	serverSettingsMu.Lock()
+	defer serverSettingsMu.Unlock()
+	if p == nil {
+		delete(serverSettings, s)
+		return
+	}
+	serverSettings[s] = p
+}
+
+func (s *Server) settingsProvider() SettingsProvider {
+	serverSettingsMu.Lock()
+	p := serverSettings[s]
+	serverSettingsMu.Unlock()
+	if p != nil {
+		return p
+	}
+	if sp, ok := s.store.(SettingsProvider); ok {
+		return sp
+	}
+	if sp, ok := s.prefs.(SettingsProvider); ok {
+		return sp
+	}
+	return nil
+}
 
 type apiRoute struct {
 	pattern string
@@ -30,6 +80,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{pattern: "/api/creatorFields", methods: get, handle: s.handleAPICreatorFields},
 
 		{pattern: "/api/users/:userID/settings", methods: all, handle: s.handleAPISettings},
+		{pattern: "/api/users/:userID/settings/:settingKey", methods: all, handle: s.handleAPISetting},
 		{pattern: "/api/users/:userID/items", methods: all, handle: s.handleAPIItems},
 		{pattern: "/api/users/:userID/items/top", methods: all, handle: s.handleAPIItems},
 		{pattern: "/api/users/:userID/items/:itemKey", methods: all, handle: s.handleAPIItem},
@@ -191,11 +242,85 @@ func (s *Server) handleAPICreatorFields(r *request) (resp, error) {
 	}), nil
 }
 
+func (s *Server) loadSettings(ctx context.Context) (map[string]SyncedSetting, int, error) {
+	out := map[string]SyncedSetting{
+		PrefAutomaticSnapshots:      {Value: s.automaticSnapshots(), Version: 0},
+		PrefDownloadAssociatedFiles: {Value: s.downloadAssociatedFiles(), Version: 0},
+		PrefAutomaticTags:           {Value: s.automaticTags(), Version: 0},
+	}
+	libraryID, err := s.apiLibraryID(ctx)
+	if err != nil {
+		libraryID = 1
+	}
+	if provider := s.settingsProvider(); provider != nil {
+		provided, err := provider.SyncedSettings(ctx, libraryID)
+		if err != nil {
+			return nil, 0, err
+		}
+		for k, v := range provided {
+			out[k] = v
+		}
+	} else if ss, ok := s.store.(syncSettingsStore); ok {
+		stored, err := ss.Settings(ctx, zsync.Library{Type: zsync.UserLibrary, ID: int64(libraryID)})
+		if err != nil {
+			return nil, 0, err
+		}
+		for k, v := range stored {
+			out[k] = SyncedSetting{Value: v.Value, Version: v.Version}
+		}
+	}
+	maxVersion := 0
+	for _, v := range out {
+		if v.Version > maxVersion {
+			maxVersion = v.Version
+		}
+	}
+	return out, maxVersion, nil
+}
+
 func (s *Server) handleAPISettings(r *request) (resp, error) {
 	if out, done := s.prepareAPI(r); done {
 		return out, nil
 	}
-	return s.apiJSON(200, map[string]any{}), nil
+	settings, maxVersion, err := s.loadSettings(r.context())
+	if err != nil {
+		return resp{}, err
+	}
+	if since := r.query.Get("since"); since != "" {
+		n, err := strconv.Atoi(since)
+		if err != nil || n < 0 {
+			return s.apiText(400, "Invalid 'since' value '"+since+"'\n"), nil
+		}
+		if n > 0 {
+			filtered := make(map[string]SyncedSetting)
+			for k, v := range settings {
+				if v.Version > n {
+					filtered[k] = v
+				}
+			}
+			settings = filtered
+		}
+	}
+	res := s.apiJSON(200, settings)
+	res.headers["Last-Modified-Version"] = strconv.Itoa(maxVersion)
+	return res, nil
+}
+
+func (s *Server) handleAPISetting(r *request) (resp, error) {
+	if out, done := s.prepareAPI(r); done {
+		return out, nil
+	}
+	settings, maxVersion, err := s.loadSettings(r.context())
+	if err != nil {
+		return resp{}, err
+	}
+	val, ok := settings[r.params["settingKey"]]
+	if !ok {
+		return s.apiText(404, "Not found"), nil
+	}
+	res := s.apiJSON(200, val)
+	res.headers["Last-Modified-Version"] = strconv.Itoa(maxVersion)
+	return res, nil
 }
 
 func (s *Server) handleAPIItems(r *request) (resp, error) {
@@ -248,6 +373,11 @@ func (s *Server) handleAPIItem(r *request) (resp, error) {
 	item, err := s.store.Item(ctx, libraryID, r.params["itemKey"])
 	if err != nil {
 		return s.apiText(404, "Not found"), nil
+	}
+	format := strings.TrimSpace(r.query.Get("format"))
+	include := parseIncludeParam(r.query.Get("include"))
+	if needsCSLRender(format, include) {
+		return s.renderItemsCSL(ctx, r, []Item{item}, format, include, true)
 	}
 	return s.apiJSON(200, item), nil
 }
@@ -377,11 +507,158 @@ func (s *Server) apiItemList(r *request, items []Item) (resp, error) {
 			lastModified = it.Version
 		}
 	}
+	format := strings.TrimSpace(r.query.Get("format"))
+	include := parseIncludeParam(r.query.Get("include"))
+	if needsCSLRender(format, include) {
+		out, err := s.renderItemsCSL(r.context(), r, items, format, include, false)
+		if err != nil {
+			return resp{}, err
+		}
+		if out.status == 200 && format != "bib" && format != "citation" {
+			out.headers["Total-Results"] = strconv.Itoa(total)
+			out.headers["Last-Modified-Version"] = strconv.Itoa(lastModified)
+			out.headers["Link"] = s.buildLinkHeader(r, start, limit, total)
+		}
+		return out, nil
+	}
 	out := s.apiJSON(200, items)
 	out.headers["Total-Results"] = strconv.Itoa(total)
 	out.headers["Last-Modified-Version"] = strconv.Itoa(lastModified)
 	out.headers["Link"] = s.buildLinkHeader(r, start, limit, total)
 	return out, nil
+}
+
+func parseIncludeParam(raw string) map[string]bool {
+	out := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		p := strings.TrimSpace(part)
+		if p != "" {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+func needsCSLRender(format string, include map[string]bool) bool {
+	return format == "bib" || format == "citation" || include["bib"] || include["citation"]
+}
+
+func (s *Server) renderItemsCSL(ctx context.Context, r *request, items []Item, format string, include map[string]bool, single bool) (resp, error) {
+	styleParam := strings.TrimSpace(r.query.Get("style"))
+	if styleParam == "" {
+		styleParam = "apa"
+	}
+	bundle, err := s.StyleRegistry().resolveBundle(ctx, styleParam, 0)
+	if err != nil {
+		return s.apiText(400, err.Error()+"\n"), nil
+	}
+	memStore := cite.NewMemoryStyleStore()
+	for _, st := range bundle {
+		if err := memStore.Put(ctx, st); err != nil {
+			return resp{}, err
+		}
+	}
+	svc := cite.NewService(cite.NewStyleManager(memStore), cite.EmbeddedLocales{}, csl.New())
+	locale := strings.TrimSpace(r.query.Get("locale"))
+	eng, err := svc.Acquire(ctx, bundle[0].ID, locale, "html")
+	if err != nil {
+		return s.apiText(400, err.Error()+"\n"), nil
+	}
+	conv, err := cite.NewConverter("en-US")
+	if err != nil {
+		return resp{}, err
+	}
+
+	cslItems := make([]map[string]any, 0, len(items))
+	cslIDs := make([]string, 0, len(items))
+	citeMap := make(map[string]bool, len(items))
+	for _, it := range items {
+		if it.Data.ItemType == ItemTypeNote || it.Data.ItemType == ItemTypeAttachment {
+			continue
+		}
+		raw, err := json.Marshal(it)
+		if err != nil {
+			return resp{}, err
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return resp{}, err
+		}
+		converted, err := conv.ItemToCSL(m)
+		if err != nil {
+			continue
+		}
+		cslItems = append(cslItems, converted)
+		cslIDs = append(cslIDs, it.Key)
+		citeMap[it.Key] = true
+	}
+
+	if len(cslItems) > 0 {
+		if err := eng.Put(ctx, cslItems...); err != nil {
+			return resp{}, err
+		}
+	}
+
+	if format == "bib" {
+		if len(cslIDs) == 0 {
+			return s.apiResp(200, "text/html; charset=utf-8", []byte("")), nil
+		}
+		bibRes, err := eng.Bibliography(ctx, cslIDs, "html")
+		if err != nil {
+			return resp{}, err
+		}
+		return s.apiResp(200, "text/html; charset=utf-8", []byte(bibRes.Output)), nil
+	}
+
+	if format == "citation" {
+		if len(cslIDs) == 0 {
+			return s.apiResp(200, "text/html; charset=utf-8", []byte("")), nil
+		}
+		cItems := make([]cite.CitationItem, 0, len(cslIDs))
+		for _, id := range cslIDs {
+			cItems = append(cItems, cite.CitationItem{ID: id})
+		}
+		citOut, err := eng.Citation(ctx, cItems, "html")
+		if err != nil {
+			return resp{}, err
+		}
+		return s.apiResp(200, "text/html; charset=utf-8", []byte(citOut)), nil
+	}
+
+	outList := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		entry := map[string]any{
+			"key":     it.Key,
+			"version": it.Version,
+			"library": it.Library,
+		}
+		if include["data"] {
+			entry["data"] = it.Data
+		}
+		if include["bib"] {
+			bibStr := ""
+			if citeMap[it.Key] {
+				if res, err := eng.Bibliography(ctx, []string{it.Key}, "html"); err == nil {
+					bibStr = res.Output
+				}
+			}
+			entry["bib"] = bibStr
+		}
+		if include["citation"] {
+			citStr := ""
+			if citeMap[it.Key] {
+				if res, err := eng.Citation(ctx, []cite.CitationItem{{ID: it.Key}}, "html"); err == nil {
+					citStr = res
+				}
+			}
+			entry["citation"] = citStr
+		}
+		outList = append(outList, entry)
+	}
+	if single {
+		return s.apiJSON(200, outList[0]), nil
+	}
+	return s.apiJSON(200, outList), nil
 }
 
 func (s *Server) apiCollectionList(r *request, colls []Collection) (resp, error) {

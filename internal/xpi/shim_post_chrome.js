@@ -139,16 +139,17 @@
     globalImport: function () {},
   };
 
+  var hostInfo = H.info();
   var addon = {
-    id: H.info().id,
-    version: H.info().version,
-    name: H.info().id,
+    id: hostInfo.id,
+    version: hostInfo.version,
+    name: hostInfo.id,
     isActive: true,
     isSystem: false,
     type: "extension",
     userDisabled: false,
     appDisabled: false,
-    isCompatible: true,
+    isCompatible: hostInfo.isCompatible !== false,
     reload: function () {
       return Promise.resolve();
     },

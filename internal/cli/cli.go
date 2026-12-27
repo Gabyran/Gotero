@@ -26,16 +26,19 @@ var Version = "0.1.0"
 var ocrHookMu sync.Mutex
 
 type env struct {
-	DataDir    string
-	DB         string
-	ExplicitDB bool
-	LibraryID  int
-	JSON       bool
-	Stdout     io.Writer
-	Stderr     io.Writer
-	Stdin      io.Reader
-	Ctx        context.Context
-	Reg        *ops.Registry
+	DataDir          string
+	DB               string
+	ExplicitDB       bool
+	LibraryID        int
+	JSON             bool
+	Debug            bool
+	DebugText        bool
+	SkipBundledFiles bool
+	Stdout           io.Writer
+	Stderr           io.Writer
+	Stdin            io.Reader
+	Ctx              context.Context
+	Reg              *ops.Registry
 }
 
 type command struct {
@@ -103,6 +106,9 @@ func runMain(args []string, e *env, hooks MainHooks) (bool, int, string) {
 		return true, 0, ""
 	}
 	if len(rest) == 0 {
+		if !e.JSON && !e.ExplicitDB && e.LibraryID == 0 && (e.Debug || e.DebugText || e.SkipBundledFiles) {
+			return false, 0, e.effectiveDataDir()
+		}
 		return true, e.failCode(2, ops.ErrInvalidInput, errors.New("missing command; run `gotero help` or `gotero gui`")), ""
 	}
 
@@ -204,6 +210,17 @@ func (e *env) usesExternalDB() bool {
 	return filepath.Clean(e.DB) != filepath.Clean(filepath.Join(dir, "gotero.db"))
 }
 
+func parseGlobalBoolFlag(flagName, val string, hasEq bool) (bool, error) {
+	if !hasEq {
+		return true, nil
+	}
+	b, err := strconv.ParseBool(val)
+	if err != nil {
+		return false, fmt.Errorf("invalid %s value %q", flagName, val)
+	}
+	return b, nil
+}
+
 func parseGlobalFlags(args []string, e *env) ([]string, bool, error) {
 	i := 0
 	for i < len(args) {
@@ -221,15 +238,56 @@ func parseGlobalFlags(args []string, e *env) ([]string, bool, error) {
 		name, val, hasEq := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 		switch name {
 		case "json":
-			if hasEq {
-				b, err := strconv.ParseBool(val)
-				if err != nil {
-					return nil, false, fmt.Errorf("invalid --json value %q", val)
-				}
-				e.JSON = b
-			} else {
-				e.JSON = true
+			b, err := parseGlobalBoolFlag("--json", val, hasEq)
+			if err != nil {
+				return nil, false, err
 			}
+			e.JSON = b
+			i++
+		case "debug":
+			b, err := parseGlobalBoolFlag("--debug", val, hasEq)
+			if err != nil {
+				return nil, false, err
+			}
+			e.Debug = b
+			i++
+		case "debug-text":
+			b, err := parseGlobalBoolFlag("--debug-text", val, hasEq)
+			if err != nil {
+				return nil, false, err
+			}
+			e.DebugText = b
+			i++
+		case "skip-bundled-files":
+			b, err := parseGlobalBoolFlag("--skip-bundled-files", val, hasEq)
+			if err != nil {
+				return nil, false, err
+			}
+			e.SkipBundledFiles = b
+			i++
+		case "ZoteroDebug":
+			b, err := parseGlobalBoolFlag("-ZoteroDebug", val, hasEq)
+			if err != nil {
+				return nil, false, err
+			}
+			e.Debug = b
+			fmt.Fprintln(e.Stderr, "gotero: warning: -ZoteroDebug is deprecated; use --debug instead")
+			i++
+		case "ZoteroDebugText":
+			b, err := parseGlobalBoolFlag("-ZoteroDebugText", val, hasEq)
+			if err != nil {
+				return nil, false, err
+			}
+			e.DebugText = b
+			fmt.Fprintln(e.Stderr, "gotero: warning: -ZoteroDebugText is deprecated; use --debug-text instead")
+			i++
+		case "ZoteroSkipBundledFiles":
+			b, err := parseGlobalBoolFlag("-ZoteroSkipBundledFiles", val, hasEq)
+			if err != nil {
+				return nil, false, err
+			}
+			e.SkipBundledFiles = b
+			fmt.Fprintln(e.Stderr, "gotero: warning: -ZoteroSkipBundledFiles is deprecated; use --skip-bundled-files instead")
 			i++
 		case "data-dir":
 			if !hasEq {
@@ -300,7 +358,7 @@ func (e *env) printHelp() {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	fmt.Fprintln(e.Stdout, "用法: gotero [--data-dir 目录] [--db 文件] [--library ID] [--json] <命令> [参数]")
+	fmt.Fprintln(e.Stdout, "用法: gotero [--data-dir 目录] [--db 文件] [--library ID] [--json] [--debug] [--debug-text] [--skip-bundled-files] <命令> [参数]")
 	fmt.Fprintln(e.Stdout, "gotero gui")
 	for _, name := range names {
 		fmt.Fprintln(e.Stdout, commands[name].Usage)

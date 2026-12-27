@@ -30,13 +30,15 @@ type timer struct {
 }
 
 type Plugin struct {
-	id      string
-	name    string
-	version string
-	rootURI string
-	arch    *archive
-	lib     Library
-	prefs   *prefs
+	id               string
+	name             string
+	version          string
+	strictMinVersion string
+	strictMaxVersion string
+	rootURI          string
+	arch             *archive
+	lib              Library
+	prefs            *prefs
 
 	rt   *goja.Runtime
 	jobs chan func()
@@ -78,11 +80,12 @@ func Open(p string, lib Library, prefsPath string) (*Plugin, error) {
 	if err := json.Unmarshal([]byte(src), &m); err != nil {
 		return nil, fmt.Errorf("xpi: 解析 manifest.json 失败：%w", err)
 	}
-	id := m.Applications.Zotero.ID
+	target := m.zoteroTarget()
+	id := target.ID
 	if id == "" {
 		return nil, fmt.Errorf("xpi: %s 的 manifest.json 没有 applications.zotero.id", p)
 	}
-	version := m.Applications.Zotero.Version
+	version := target.Version
 	if version == "" {
 		version = m.Version
 	}
@@ -91,18 +94,20 @@ func Open(p string, lib Library, prefsPath string) (*Plugin, error) {
 		name = id
 	}
 	pl := &Plugin{
-		id:      id,
-		name:    name,
-		version: version,
-		rootURI: schemePrefix + id + "/",
-		arch:    a,
-		lib:     lib,
-		prefs:   newPrefs(a, prefsPath),
-		missing: map[string]bool{},
-		jobs:    make(chan func()),
-		wake:    make(chan struct{}, 1),
-		done:    make(chan struct{}),
-		dataDir: pluginDataDir(prefsPath, id),
+		id:               id,
+		name:             name,
+		version:          version,
+		strictMinVersion: strings.TrimSpace(target.StrictMinVersion),
+		strictMaxVersion: strings.TrimSpace(target.StrictMaxVersion),
+		rootURI:          schemePrefix + id + "/",
+		arch:             a,
+		lib:              lib,
+		prefs:            newPrefs(a, prefsPath),
+		missing:          map[string]bool{},
+		jobs:             make(chan func()),
+		wake:             make(chan struct{}, 1),
+		done:             make(chan struct{}),
+		dataDir:          pluginDataDir(prefsPath, id),
 	}
 	if err := pl.initRuntime(); err != nil {
 		return nil, err
@@ -403,6 +408,9 @@ func (p *Plugin) Startup(ctx context.Context) error {
 			if err := p.callHook(ctx, "onMainWindowLoad", false, p.windowArg(), p.rt.ToValue(9)); err != nil {
 				return err
 			}
+			if err := p.callHook(ctx, "onLibraryViewLoad", false, p.libraryViewArg(), p.rt.ToValue(9)); err != nil {
+				return err
+			}
 		}
 		p.started = true
 		return nil
@@ -424,6 +432,9 @@ func (p *Plugin) shutdown(ctx context.Context, quit bool) error {
 		reason := int64(4)
 		if quit {
 			reason = 2
+			if err := p.callHook(ctx, "onLibraryViewUnload", false, p.libraryViewArg(), p.rt.ToValue(10)); err != nil {
+				p.logError(err.Error())
+			}
 			if err := p.callHook(ctx, "onMainWindowUnload", false, p.windowArg(), p.rt.ToValue(10)); err != nil {
 				p.logError(err.Error())
 			}
@@ -511,6 +522,22 @@ func (p *Plugin) bootArg() *goja.Object {
 func (p *Plugin) windowArg() *goja.Object {
 	o := p.rt.NewObject()
 	o.Set("window", p.rt.Get("window"))
+	return o
+}
+
+func (p *Plugin) libraryViewArg() *goja.Object {
+	o := p.rt.NewObject()
+	winVal := p.rt.Get("window")
+	o.Set("window", winVal)
+	var lvVal goja.Value = goja.Undefined()
+	if winObj, ok := winVal.(*goja.Object); ok && winObj != nil {
+		if paneVal := winObj.Get("ZoteroPane"); paneVal != nil && !goja.IsUndefined(paneVal) && !goja.IsNull(paneVal) {
+			if paneObj := paneVal.ToObject(p.rt); paneObj != nil {
+				lvVal = paneObj.Get("libraryView")
+			}
+		}
+	}
+	o.Set("libraryView", lvVal)
 	return o
 }
 

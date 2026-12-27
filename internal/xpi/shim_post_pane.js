@@ -370,11 +370,80 @@
     syncSelection();
   };
 
+  var libraryView = {
+    id: "zotero-library-view-1",
+    window: win,
+    document: doc,
+    zoteroPane: pane,
+    itemsView: pane.itemsView,
+    collectionsView: pane.collectionsView,
+    get itemPane() {
+      return pane.itemPane;
+    },
+    getElement: function (id) {
+      if (id === undefined || id === null || id === "") return null;
+      return doc.getElementById(String(id));
+    },
+  };
+  pane.libraryView = libraryView;
+  pane.libraryViews = [libraryView];
+
   var tabs = win.Zotero_Tabs || {};
-  tabs._tabs = [{ id: "zotero-pane", type: "library", data: {}, title: "" }];
+  tabs._tabs = [{ id: "zotero-pane", type: "library", data: {}, title: "", pinned: false }];
   tabs.selectedIndex = 0;
   tabs.selectedID = "zotero-pane";
   tabs.selectedType = "library";
+
+  function findTabIndex(id) {
+    var key = String(id);
+    for (var i = 0; i < tabs._tabs.length; i++) {
+      if (tabs._tabs[i].id === key) return i;
+    }
+    return -1;
+  }
+
+  function pinnedBoundary(list) {
+    var idx = 0;
+    while (idx < list.length && list[idx].pinned) idx++;
+    return idx;
+  }
+
+  function refreshTabSelection(preferredID) {
+    var targetID = preferredID !== undefined ? String(preferredID) : String(tabs.selectedID || "");
+    var idx = findTabIndex(targetID);
+    if (idx < 0 && tabs._tabs.length > 0) idx = 0;
+    if (idx >= 0) {
+      tabs.selectedIndex = idx;
+      tabs.selectedID = tabs._tabs[idx].id;
+      tabs.selectedType = tabs._tabs[idx].type;
+    } else {
+      tabs.selectedIndex = -1;
+      tabs.selectedID = "";
+      tabs.selectedType = "";
+    }
+  }
+
+  function partitionPinned(list) {
+    var pinned = [];
+    var regular = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].pinned) pinned.push(list[i]);
+      else regular.push(list[i]);
+    }
+    return pinned.concat(regular);
+  }
+
+  tabs.isLibraryTab = function (id) {
+    var idx = findTabIndex(id);
+    return idx >= 0 && tabs._tabs[idx].type === "library";
+  };
+  Object.defineProperty(tabs, "selectedIsLibrary", {
+    enumerable: true,
+    configurable: true,
+    get: function () {
+      return tabs.isLibraryTab(tabs.selectedID);
+    },
+  });
   tabs.getTabIDByItemID = function (itemID) {
     return "reader-" + Number(itemID);
   };
@@ -383,12 +452,68 @@
     return tab ? tab.id : "";
   };
   tabs.getState = function () {
-    return { selectedID: tabs.selectedID, selectedType: tabs.selectedType };
+    return {
+      selectedID: tabs.selectedID,
+      selectedType: tabs.selectedType,
+      selectedIsLibrary: tabs.selectedIsLibrary,
+    };
   };
-  tabs.select = noop;
-  tabs.close = noop;
+  tabs.select = function (id) {
+    var idx = findTabIndex(id);
+    if (idx < 0) return false;
+    refreshTabSelection(tabs._tabs[idx].id);
+    return true;
+  };
+  tabs.close = function (id) {
+    var idx = findTabIndex(id);
+    if (idx < 0) return false;
+    var wasSelected = tabs._tabs[idx].id === tabs.selectedID;
+    tabs._tabs.splice(idx, 1);
+    if (wasSelected) {
+      var fallback = tabs._tabs[Math.min(idx, tabs._tabs.length - 1)];
+      refreshTabSelection(fallback ? fallback.id : "");
+    } else {
+      refreshTabSelection();
+    }
+    return true;
+  };
+  tabs.setPinned = function (id, pinned) {
+    var idx = findTabIndex(id);
+    if (idx < 0) return false;
+    var tab = tabs._tabs[idx];
+    tab.pinned = Boolean(pinned);
+    tabs._tabs.splice(idx, 1);
+    var insertAt = pinnedBoundary(tabs._tabs);
+    tabs._tabs.splice(insertAt, 0, tab);
+    refreshTabSelection();
+    return true;
+  };
   tabs.add = function (options) {
-    return options && options.id ? String(options.id) : X.nextId("tab");
+    var opts = options || {};
+    var id = opts.id ? String(opts.id) : X.nextId("tab");
+    var existing = findTabIndex(id);
+    if (existing >= 0) {
+      if (opts.select !== false) refreshTabSelection(id);
+      return id;
+    }
+    var tab = {
+      id: id,
+      type: opts.type ? String(opts.type) : "tab",
+      data: opts.data || {},
+      title: opts.title === undefined || opts.title === null ? "" : String(opts.title),
+      pinned: Boolean(opts.pinned),
+    };
+    if (tab.pinned) {
+      tabs._tabs.splice(pinnedBoundary(tabs._tabs), 0, tab);
+    } else {
+      tabs._tabs.push(tab);
+    }
+    if (opts.select !== false) {
+      refreshTabSelection(id);
+    } else {
+      refreshTabSelection();
+    }
+    return id;
   };
   win.Zotero_Tabs = tabs;
 
@@ -405,31 +530,42 @@
       type: "reader",
       data: { itemID: itemID, readerType: "pdf" },
       title: "",
+      pinned: false,
+      _fromReader: true,
     };
   }
 
   function syncTabs() {
-    var list = [{ id: "zotero-pane", type: "library", data: {}, title: "" }];
+    var byID = {};
+    var preserved = [];
+    for (var i = 0; i < tabs._tabs.length; i++) {
+      var existing = tabs._tabs[i];
+      byID[existing.id] = existing;
+      if (!existing._fromReader) preserved.push(existing);
+    }
+    if (!byID["zotero-pane"]) {
+      preserved.unshift({ id: "zotero-pane", type: "library", data: {}, title: "", pinned: false });
+    }
     var seen = {};
+    var list = preserved.slice();
     X.readers.forEach(function (r) {
       if (seen[r.itemID]) return;
       seen[r.itemID] = true;
-      list.push(readerTab(r.itemID));
+      var rt = readerTab(r.itemID);
+      if (byID[rt.id]) rt.pinned = Boolean(byID[rt.id].pinned);
+      list.push(rt);
     });
     var cur = selection.readerItemID;
-    if (cur && !seen[cur]) list.push(readerTab(cur));
-    tabs._tabs = list;
-    tabs.selectedIndex = 0;
-    tabs.selectedType = "library";
-    tabs.selectedID = "zotero-pane";
+    if (cur && !seen[cur]) {
+      var crt = readerTab(cur);
+      if (byID[crt.id]) crt.pinned = Boolean(byID[crt.id].pinned);
+      list.push(crt);
+    }
+    tabs._tabs = partitionPinned(list);
     if (cur) {
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].id === "reader-" + cur) {
-          tabs.selectedIndex = i;
-          tabs.selectedType = "reader";
-          tabs.selectedID = list[i].id;
-        }
-      }
+      refreshTabSelection("reader-" + cur);
+    } else {
+      refreshTabSelection("zotero-pane");
     }
   }
 

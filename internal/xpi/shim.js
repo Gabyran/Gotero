@@ -1803,6 +1803,13 @@
       "menu_HelpPopup",
       "sortSubmenuKeys",
       "zotero-tabs-menu",
+      "zotero-items-tree",
+      "zotero-collections-tree",
+      "zotero-item-pane",
+      "zotero-item-pane-content",
+      "zotero-items-toolbar",
+      "zotero-search-box",
+      "zotero-tag-selector",
     ];
     for (var pi = 0; pi < presets.length; pi++) {
       var preset = makeElement(doc, "div", D.xul);
@@ -2107,12 +2114,64 @@
     return item;
   }
 
+  var windowPrefStates = [];
+  var windowPrefObservers = [];
+
+  function findWindowPrefState(targetWin, create) {
+    var w = targetWin || win;
+    for (var i = 0; i < windowPrefStates.length; i++) {
+      if (windowPrefStates[i].win === w) return windowPrefStates[i];
+    }
+    if (!create) return null;
+    var entry = { win: w, values: {}, has: {} };
+    windowPrefStates.push(entry);
+    return entry;
+  }
+
+  function notifyPrefObservers(fullKey, value) {
+    prefObservers.slice().forEach(function (o) {
+      if (o.key !== fullKey || typeof o.handler !== "function") return;
+      try {
+        o.handler(value);
+      } catch (e) {
+        H.log("error", "pref observer: " + String(e));
+      }
+    });
+  }
+
+  function notifyWindowPrefObservers(targetWin, fullKey, value) {
+    var w = targetWin || win;
+    windowPrefObservers.slice().forEach(function (o) {
+      if (o.win !== w || o.key !== fullKey || typeof o.handler !== "function") return;
+      try {
+        o.handler(value);
+      } catch (e) {
+        H.log("error", "window pref observer: " + String(e));
+      }
+    });
+  }
+
   var Prefs = track("Zotero.Prefs", {
     get: function (key, isGlobal) {
       return H.prefGet(prefKey(key, isGlobal));
     },
     set: function (key, value, isGlobal) {
-      H.prefSet(prefKey(key, isGlobal), value);
+      var fullKey = prefKey(key, isGlobal);
+      var prev = H.prefGet(fullKey);
+      H.prefSet(fullKey, value);
+      if (prev !== value) {
+        notifyPrefObservers(fullKey, value);
+        windowPrefObservers.slice().forEach(function (o) {
+          if (o.key !== fullKey || typeof o.handler !== "function") return;
+          var st = findWindowPrefState(o.win, false);
+          if (st && st.has[fullKey]) return;
+          try {
+            o.handler(value);
+          } catch (e) {
+            H.log("error", "window pref observer: " + String(e));
+          }
+        });
+      }
     },
     clear: function (key, isGlobal) {
       H.prefClear(prefKey(key, isGlobal));
@@ -2129,6 +2188,45 @@
           return;
         }
       }
+      for (var j = 0; j < windowPrefObservers.length; j++) {
+        if (windowPrefObservers[j].id === id) {
+          windowPrefObservers.splice(j, 1);
+          return;
+        }
+      }
+    },
+    getForWindow: function (targetWin, key, isGlobal) {
+      var fullKey = prefKey(key, isGlobal);
+      var st = findWindowPrefState(targetWin, false);
+      if (st && st.has[fullKey]) return st.values[fullKey];
+      return H.prefGet(fullKey);
+    },
+    setForWindow: function (targetWin, key, value, isGlobal) {
+      var w = targetWin || win;
+      var fullKey = prefKey(key, isGlobal);
+      var st = findWindowPrefState(w, true);
+      var had = Boolean(st.has[fullKey]);
+      var prev = st.values[fullKey];
+      st.values[fullKey] = value;
+      st.has[fullKey] = true;
+      if (!had || prev !== value) {
+        notifyWindowPrefObservers(w, fullKey, value);
+      }
+    },
+    clearForWindow: function (targetWin, key, isGlobal) {
+      var w = targetWin || win;
+      var fullKey = prefKey(key, isGlobal);
+      var st = findWindowPrefState(w, false);
+      if (!st || !st.has[fullKey]) return;
+      delete st.values[fullKey];
+      delete st.has[fullKey];
+      notifyWindowPrefObservers(w, fullKey, H.prefGet(fullKey));
+    },
+    observeForWindow: function (targetWin, key, handler, isGlobal) {
+      var w = targetWin || win;
+      var id = nextId("winprefobs");
+      windowPrefObservers.push({ id: id, win: w, key: prefKey(key, isGlobal), handler: handler });
+      return id;
     },
   });
 
@@ -2366,7 +2464,7 @@
       H.uiReady();
       return uiReady;
     },
-    version: "8.0",
+    version: "11.0",
     platformMajorVersion: 140,
     isMac: true,
     hiDPI: false,
@@ -2378,6 +2476,9 @@
     },
     getActiveZoteroPane: function () {
       return win.ZoteroPane;
+    },
+    getZoteroPanes: function () {
+      return [win.ZoteroPane];
     },
     Prefs: Prefs,
     Items: Items,
@@ -2582,7 +2683,26 @@
       },
     }),
     vc: track("Services.vc", {
-      compare: function () {
+      compare: function (a, b) {
+        var pa = String(a === undefined || a === null ? "" : a).trim().split(".");
+        var pb = String(b === undefined || b === null ? "" : b).trim().split(".");
+        var n = Math.max(pa.length, pb.length);
+        for (var i = 0; i < n; i++) {
+          var sa = i < pa.length && pa[i] !== "" ? pa[i] : "0";
+          var sb = i < pb.length && pb[i] !== "" ? pb[i] : "0";
+          if (sa === sb) continue;
+          if (sa === "*") return 1;
+          if (sb === "*") return -1;
+          var na = Number(sa);
+          var nb = Number(sb);
+          if (!isNaN(na) && !isNaN(nb) && /^\d+$/.test(sa) && /^\d+$/.test(sb)) {
+            if (na < nb) return -1;
+            if (na > nb) return 1;
+            continue;
+          }
+          if (sa < sb) return -1;
+          return 1;
+        }
         return 0;
       },
     }),
