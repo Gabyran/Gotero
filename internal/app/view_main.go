@@ -203,20 +203,20 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 			return s.Transparent
 		}),
 	).Children(func() {
-		icons.Animated(icon, icons.AnimOptions{
-			Size:    15,
-			Hovered: hovered.Get,
-			ColorFunc: func() s.Color {
-				if r.Selected() || highlighted() {
-					return s.Palette.Accent
-				}
-				if hovered.Get() {
-					return s.Palette.Text
-				}
-				return s.Palette.TextMuted
-			},
-		})
 		box := ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(spaceGroup), s.Align(s.Center)).Children(func() {
+			icons.Animated(icon, icons.AnimOptions{
+				Size:    15,
+				Hovered: hovered.Get,
+				ColorFunc: func() s.Color {
+					if r.Selected() || highlighted() {
+						return s.Palette.Accent
+					}
+					if hovered.Get() {
+						return s.Palette.Text
+					}
+					return s.Palette.TextMuted
+				},
+			})
 			ui.Text(func() string {
 				_, name, _ := info()
 				return name
@@ -236,6 +236,7 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 		if isColl {
 			id := navColl(k)
 			box.DragFrom(func() any { return libCollDrag{id: id} })
+			box.OnClick(func() { a.lv().navSel.Set(k) })
 		}
 		a.navTarget(box, k)
 	})
@@ -243,15 +244,33 @@ func (a *App) navRowView(k string, r ui.TreeRow) {
 
 func (a *App) sidebar() {
 	sg, lv := a.sig(), a.lv()
+	navQuery := ui.NewSignal("")
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Background(marginStyle.Margin)).Children(func() {
 		ui.Row().Style(s.Padding(spaceInset, spaceInset, spaceGroup, spaceInset)).Children(func() {
 			ui.Text(tr("文库")).Style(s.FontSize(11), s.FontWeight(600), s.LineHeight(1.3), s.TextColor(s.Palette.TextMuted))
 		})
+		ui.Row().Style(s.Padding(0, spaceGroup, spaceGroup, spaceGroup)).Children(func() {
+			ui.SearchField(navQuery).
+				Placeholder(tr("筛选分类")).
+				Key("nav-filter").
+				Style(
+					s.Grow(1), s.Height(28), s.Padding(0, spaceGroup),
+					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(marginStyle.Separator), s.Radius(6),
+				).
+				Label(tr("筛选分类"))
+		})
 		index := ui.NewMemoFunc(func() map[string][]string {
 			sg.colls.Get()
 			lv.navRev.Get()
-			return a.navIndex()
+			idx, _ := a.filteredNavIndex(navQuery.Get())
+			return idx
 		}, nil)
+		ui.Watch(navQuery.Get, func(q, _ string) {
+			_, expand := a.filteredNavIndex(q)
+			for _, k := range expand {
+				lv.navOpen.Add(k)
+			}
+		})
 		tree := ui.Tree([]string{"lib"}, func(k string) string { return k }, func(k string) []string { return index.Get()[k] }, a.navRowView).
 			Expanded(lv.navOpen).Select(lv.navSel).Indent(spaceInset).Prefix(navPrefix)
 		tree.SelectionColor(s.Palette.Accent.Alpha(0.13))
@@ -601,6 +620,9 @@ func (a *App) table() {
 	}, nil)
 	wrap := ui.Column().Style(s.Grow(1), s.MinWidth(0))
 	a.tableDrop(wrap)
+	var dragRestoreActive bool
+	var dragRestoreSel int64
+	var dragRestoreChosen []int64
 	wrap.Children(func() {
 		ui.DynamicOn(func() libTableKey {
 			cur := sg.cur.Get()
@@ -618,12 +640,84 @@ func (a *App) table() {
 				}
 			}
 			tblCols := a.tblCols
+			var pendingRowID int64
+			var anchorRowID int64
 			tbl := ui.Table(rows, func(r libRow) int64 { return r.id }, cols, func(r libRow, col int) {
-				a.libCell(r.id, col, func() {
-					if col == 0 {
-						a.rowArrow(r)
+				rowID := r.id
+				cellWrap := ui.Row().Style(
+					s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill),
+					s.Margin(0, -mygoTableCellPadX), s.Padding(0, mygoTableCellPadX),
+					s.Align(s.Center),
+				)
+				cellWrap.DragFrom(func() any {
+					pendingRowID = 0
+					dragRestoreActive = true
+					dragRestoreSel = sg.selID.Peek()
+					dragRestoreChosen = lv.chosen.PeekKeys()
+					if lv.chosen.PeekHas(rowID) && lv.chosen.PeekLen() > 1 {
+						list := ui.Untrack(rows.Get)
+						var ids []int64
+						for _, lr := range list {
+							if lv.chosen.PeekHas(lr.id) {
+								ids = append(ids, lr.id)
+							}
+						}
+						if len(ids) > 0 {
+							return libItemsDrag{ids: ids}
+						}
 					}
-					a.cell(themeSnap(c), r.id, col)
+					return libItemsDrag{ids: []int64{rowID}}
+				})
+				cellWrap.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Button != 0 {
+						return
+					}
+					switch ev.Kind {
+					case ui.PointerCancel:
+						if pendingRowID == rowID {
+							pendingRowID = 0
+						}
+					case ui.PointerPress:
+						dragRestoreActive = false
+						if ev.Mods&ui.Shift != 0 {
+							pendingRowID = 0
+							a.selectTableRange(ui.Untrack(rows.Get), anchorRowID, rowID)
+							return
+						}
+						if ev.Mods&ui.Cmd != 0 {
+							pendingRowID = 0
+							anchorRowID = rowID
+							a.toggleTableRowSelection(ui.Untrack(rows.Get), rowID)
+							return
+						}
+						if ev.Clicks == 2 {
+							pendingRowID = 0
+							anchorRowID = rowID
+							a.choose(rowID)
+							lv.chosen.Replace(rowID)
+							if a.ess.remID == 0 {
+								a.openSelected()
+							}
+							return
+						}
+						pendingRowID = rowID
+					case ui.PointerRelease:
+						if pendingRowID != rowID {
+							return
+						}
+						pendingRowID = 0
+						anchorRowID = rowID
+						a.choose(rowID)
+						lv.chosen.Replace(rowID)
+					}
+				})
+				cellWrap.Children(func() {
+					a.libCell(r.id, col, func() {
+						if col == 0 {
+							a.rowArrow(r)
+						}
+						a.cell(themeSnap(c), r.id, col)
+					})
 				})
 			})
 			tbl.Select(sg.selID).SelectMany(lv.chosen).Columns(lv.columns).
@@ -684,6 +778,22 @@ func (a *App) table() {
 		lv.reveal.Get()
 		return sg.selID.Get()
 	}, func(id, _ int64) {
+		if dragRestoreActive {
+			dragRestoreActive = false
+			if id == dragRestoreSel && dragRestoreSel != 0 && len(dragRestoreChosen) > 1 {
+				var kept []int64
+				for _, cid := range dragRestoreChosen {
+					if _, ok := a.index[cid]; ok {
+						kept = append(kept, cid)
+					} else if _, ok := a.kid[cid]; ok {
+						kept = append(kept, cid)
+					}
+				}
+				if len(kept) > 1 {
+					lv.chosen.Replace(kept...)
+				}
+			}
+		}
 		if !a.lib.choosing && id != a.lib.seen {
 			a.lib.seen = id
 			if id == 0 {
@@ -715,6 +825,58 @@ func (a *App) table() {
 		a.syncFileMenu()
 		a.syncEditMenu()
 	})
+}
+
+func (a *App) selectTableRange(list []libRow, anchorID, targetID int64) {
+	if anchorID == 0 {
+		anchorID = a.sig().selID.Peek()
+	}
+	ai, ti := -1, -1
+	for i, lr := range list {
+		if lr.id == anchorID {
+			ai = i
+		}
+		if lr.id == targetID {
+			ti = i
+		}
+	}
+	lv := a.lv()
+	if ai < 0 || ti < 0 {
+		a.choose(targetID)
+		lv.chosen.Replace(targetID)
+		return
+	}
+	lo, hi := min(ai, ti), max(ai, ti)
+	ids := make([]int64, 0, hi-lo+1)
+	for i := lo; i <= hi; i++ {
+		ids = append(ids, list[i].id)
+	}
+	lv.chosen.Replace(ids...)
+	a.choose(targetID)
+}
+
+func (a *App) toggleTableRowSelection(list []libRow, rowID int64) {
+	sg, lv := a.sig(), a.lv()
+	if lv.chosen.PeekHas(rowID) {
+		lv.chosen.Delete(rowID)
+		if sg.selID.Peek() == rowID {
+			var nextID int64
+			for _, lr := range list {
+				if lv.chosen.PeekHas(lr.id) {
+					nextID = lr.id
+					break
+				}
+			}
+			if nextID != 0 {
+				a.choose(nextID)
+			} else {
+				a.clearSelection()
+			}
+		}
+		return
+	}
+	lv.chosen.Add(rowID)
+	a.choose(rowID)
 }
 
 var libArrowLook = s.Of(s.Width(16), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))

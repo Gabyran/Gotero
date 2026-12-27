@@ -51,11 +51,52 @@ func (a *App) tagPanelRefresh() {
 	lastSeen := map[string]int64{}
 	in := map[string]bool{}
 	manual := map[string]bool{}
-	add := func(id int64) {
+	manualPath := map[string]bool{}
+	markManual := func(name string) {
+		manual[name] = true
+		if opts.sep != "" {
+			manualPath[a.tagPathCached(name, opts.sep)] = true
+		}
+	}
+	collect := func(id int64) {
 		for _, t := range a.srch.itemTags[id] {
 			in[t.Name] = true
 			if t.Type == 0 {
-				manual[t.Name] = true
+				markManual(t.Name)
+			}
+		}
+	}
+	scopeRows := a.sig().items.Peek()
+	for _, row := range scopeRows {
+		collect(row.ID)
+		for _, k := range a.kids[row.ID] {
+			collect(k)
+		}
+	}
+	all := map[string]bool{}
+	if a.srch.allTags {
+		for _, list := range a.srch.itemTags {
+			for _, t := range list {
+				all[t.Name] = true
+				if t.Type == 0 {
+					markManual(t.Name)
+				}
+			}
+		}
+	}
+	tagVisible := func(name string) bool {
+		if a.srch.showAuto || manual[name] || a.srch.tags[name] || colorMap[name] != "" {
+			return true
+		}
+		if opts.sep != "" && manualPath[a.tagPathCached(name, opts.sep)] {
+			return true
+		}
+		return false
+	}
+	add := func(id int64) {
+		for _, t := range a.srch.itemTags[id] {
+			if !tagVisible(t.Name) {
+				continue
 			}
 			for _, path := range a.tagPrefixes(t.Name, opts.sep) {
 				if lastSeen[path] == id {
@@ -66,21 +107,10 @@ func (a *App) tagPanelRefresh() {
 			}
 		}
 	}
-	for _, row := range a.sig().items.Peek() {
+	for _, row := range scopeRows {
 		add(row.ID)
 		for _, k := range a.kids[row.ID] {
 			add(k)
-		}
-	}
-	all := map[string]bool{}
-	if a.srch.allTags {
-		for _, list := range a.srch.itemTags {
-			for _, t := range list {
-				all[t.Name] = true
-				if t.Type == 0 {
-					manual[t.Name] = true
-				}
-			}
 		}
 	}
 	names := make([]string, 0, len(in)+len(all))
@@ -100,7 +130,7 @@ func (a *App) tagPanelRefresh() {
 			if seen[name] {
 				continue
 			}
-			if !manual[name] && !a.srch.showAuto && !a.srch.tags[name] {
+			if !tagVisible(name) {
 				continue
 			}
 			take(name)
@@ -116,7 +146,7 @@ func (a *App) tagPanelRefresh() {
 			foldOf[path] = store.Fold(path)
 		}
 	}
-	p.info = a.tagPanelInfo(names, counts, manual, colorMap)
+	p.info = a.tagPanelInfo(names, counts, manual, colorMap, opts.sep)
 	for path, n := range counts {
 		inf := p.info[path]
 		inf.count = n

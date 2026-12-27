@@ -10,7 +10,7 @@ import (
 )
 
 func (a *App) importCollectionTree(lib int, root int64, saved []connector.Item, colls []translate.Collection) error {
-	ids, err := a.savedImportIDs(lib, saved)
+	ids, topKeys, err := a.savedTopImportIDs(lib, saved)
 	if err != nil {
 		return err
 	}
@@ -18,8 +18,13 @@ func (a *App) importCollectionTree(lib int, root int64, saved []connector.Item, 
 		inFile := map[string]bool{}
 		markImportItems(colls, inFile)
 		rest := make([]int64, 0, len(saved))
+		seen := make(map[int64]bool, len(saved))
 		for _, it := range saved {
-			if id := ids[it.Key]; id != 0 && !inFile[it.Key] {
+			if !topKeys[it.Key] {
+				continue
+			}
+			if id := ids[it.Key]; id != 0 && !inFile[it.Key] && !seen[id] {
+				seen[id] = true
 				rest = append(rest, id)
 			}
 		}
@@ -29,7 +34,7 @@ func (a *App) importCollectionTree(lib int, root int64, saved []connector.Item, 
 			}
 		}
 	}
-	return a.createImportCollections(lib, root, colls, ids)
+	return a.createImportCollections(lib, root, colls, ids, topKeys)
 }
 
 func (a *App) savedImportIDs(lib int, saved []connector.Item) (map[string]int64, error) {
@@ -42,6 +47,22 @@ func (a *App) savedImportIDs(lib int, saved []connector.Item) (map[string]int64,
 	return a.st.ItemIDsByKeys(lib, keys)
 }
 
+func (a *App) savedTopImportIDs(lib int, saved []connector.Item) (map[string]int64, map[string]bool, error) {
+	keys := make([]string, 0, len(saved))
+	topKeys := make(map[string]bool, len(saved))
+	for _, it := range saved {
+		if it.Key == "" || it.Data.ParentItem != "" {
+			continue
+		}
+		if !topKeys[it.Key] {
+			topKeys[it.Key] = true
+			keys = append(keys, it.Key)
+		}
+	}
+	ids, err := a.st.ItemIDsByKeys(lib, keys)
+	return ids, topKeys, err
+}
+
 func markImportItems(colls []translate.Collection, keys map[string]bool) {
 	for _, c := range colls {
 		for _, key := range c.Items {
@@ -51,7 +72,7 @@ func markImportItems(colls []translate.Collection, keys map[string]bool) {
 	}
 }
 
-func (a *App) createImportCollections(lib int, parent int64, colls []translate.Collection, ids map[string]int64) error {
+func (a *App) createImportCollections(lib int, parent int64, colls []translate.Collection, ids map[string]int64, topKeys map[string]bool) error {
 	for _, c := range colls {
 		name := strings.TrimSpace(c.Name)
 		if name == "" {
@@ -62,8 +83,13 @@ func (a *App) createImportCollections(lib int, parent int64, colls []translate.C
 			return err
 		}
 		items := make([]int64, 0, len(c.Items))
+		seen := make(map[int64]bool, len(c.Items))
 		for _, key := range c.Items {
-			if item := ids[key]; item != 0 {
+			if !topKeys[key] {
+				continue
+			}
+			if item := ids[key]; item != 0 && !seen[item] {
+				seen[item] = true
 				items = append(items, item)
 			}
 		}
@@ -72,7 +98,7 @@ func (a *App) createImportCollections(lib int, parent int64, colls []translate.C
 				return err
 			}
 		}
-		if err := a.createImportCollections(lib, id, c.Children, ids); err != nil {
+		if err := a.createImportCollections(lib, id, c.Children, ids, topKeys); err != nil {
 			return err
 		}
 	}

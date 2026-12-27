@@ -609,17 +609,25 @@ func noteBody(t *ui.Theme, e *noteEditor) {
 						OnChange:      func() { e.onEditorChange(c) },
 						OnLink:        e.onLink,
 						OnCommand: func(name string) bool {
-							if name == "undo" || name == "redo" {
-								e.skipAutoMath = true
+							switch name {
+							case "undo":
+								e.skipAutoMath = e.doc.CanUndo()
+							case "redo":
+								e.skipAutoMath = e.doc.CanRedo()
+							default:
+								e.skipAutoMath = false
 							}
 							return false
 						},
 						OnKey: func(key ui.Key, mods ui.Modifiers) bool {
 							if key == ui.KeyZ && mods&(ui.Cmd|ui.Ctrl) != 0 {
-								e.skipAutoMath = true
-							}
-							if key == ui.KeyY && mods&ui.Ctrl != 0 {
-								e.skipAutoMath = true
+								if mods&ui.Shift != 0 {
+									e.skipAutoMath = e.doc.CanRedo()
+								} else {
+									e.skipAutoMath = e.doc.CanUndo()
+								}
+							} else if key == ui.KeyY && mods&ui.Ctrl != 0 {
+								e.skipAutoMath = e.doc.CanRedo()
 							}
 							return false
 						},

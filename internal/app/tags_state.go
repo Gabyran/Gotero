@@ -286,11 +286,11 @@ func (a *App) noteTagUse(names ...string) {
 	}
 }
 
-func (a *App) tagPanelInfo(names []string, counts map[string]int, manual map[string]bool, colorMap map[string]string) map[string]tagInfo {
+func (a *App) tagPanelInfo(names []string, counts map[string]int, manual map[string]bool, colorMap map[string]string, sep string) map[string]tagInfo {
 	p := &a.srch.tp
 	info := map[string]tagInfo{}
 	for _, name := range names {
-		path := a.tagPathCached(name, p.sep)
+		path := a.tagPathCached(name, sep)
 		inf, seen := info[path]
 		if !seen {
 			inf.auto = true
