@@ -2,10 +2,49 @@ package store
 
 import (
 	"fmt"
+	"net/url"
 	"sort"
+	"strings"
 
 	"gotero/internal/itemdata"
 )
+
+func isWebLinkAttachment(d map[string]any) bool {
+	if itemdata.String(d["itemType"]) != "attachment" {
+		return false
+	}
+	mode := strings.TrimSpace(itemdata.String(d["linkMode"]))
+	if n, ok := linkModeNames[mode]; ok {
+		mode = n
+	}
+	return mode == "linked_url"
+}
+
+func normalizeWebLinkURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return raw
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
+		port = ""
+	}
+	if port != "" {
+		u.Host = host + ":" + port
+	} else {
+		u.Host = host
+	}
+	if u.Path != "" {
+		u.Path = strings.TrimRight(u.Path, "/")
+	}
+	return u.String()
+}
 
 func (s *Store) MergeItems(master int64, others []int64, fields map[string]string) error {
 	mref, err := s.itemRef(master)
@@ -46,6 +85,46 @@ func (s *Store) MergeItems(master int64, others []int64, fields map[string]strin
 	if err != nil {
 		return err
 	}
+	otherDatas := make([]map[string]any, len(others))
+	masterWebLink := mref.typ == "attachment" && isWebLinkAttachment(md)
+	masterURL := normalizeWebLinkURL(itemdata.String(md["url"]))
+	for i, o := range others {
+		od, err := s.ItemData(o)
+		if err != nil {
+			return err
+		}
+		if mref.typ == "attachment" {
+			otherWebLink := isWebLinkAttachment(od)
+			if masterWebLink || otherWebLink {
+				if !masterWebLink || !otherWebLink {
+					return fmt.Errorf("store: cannot merge web link attachment with non-web-link attachment")
+				}
+				otherURL := normalizeWebLinkURL(itemdata.String(od["url"]))
+				if masterURL == "" || otherURL == "" || masterURL != otherURL {
+					return fmt.Errorf("store: cannot merge web link attachments with different URLs")
+				}
+			}
+		}
+		otherDatas[i] = od
+	}
+	seenWebLinks := map[string]bool{}
+	if masterKids, err := s.childIDs([]int64{master}); err == nil {
+		for _, mkid := range masterKids {
+			kref, err := s.itemRef(mkid)
+			if err != nil || kref.deleted {
+				continue
+			}
+			kd, err := s.ItemData(mkid)
+			if err != nil {
+				continue
+			}
+			if isWebLinkAttachment(kd) {
+				if nu := normalizeWebLinkURL(itemdata.String(kd["url"])); nu != "" {
+					seenWebLinks[nu] = true
+				}
+			}
+		}
+	}
 	tags := mergeTagSet(md["tags"])
 	rels := mergeRelationMap(md["relations"])
 	for pred, objs := range rels {
@@ -59,10 +138,7 @@ func (s *Store) MergeItems(master int64, others []int64, fields map[string]strin
 	var back []inbound
 	colls := map[int64]bool{}
 	for i, o := range others {
-		od, err := s.ItemData(o)
-		if err != nil {
-			return err
-		}
+		od := otherDatas[i]
 		for name, typ := range mergeTagSet(od["tags"]) {
 			if _, ok := tags[name]; !ok {
 				tags[name] = typ
@@ -89,6 +165,26 @@ func (s *Store) MergeItems(master int64, others []int64, fields map[string]strin
 		}
 		key := mref.key
 		for _, kid := range kids {
+			kref, err := s.itemRef(kid)
+			if err != nil {
+				return err
+			}
+			if kref.deleted {
+				continue
+			}
+			kd, err := s.ItemData(kid)
+			if err != nil {
+				return err
+			}
+			if isWebLinkAttachment(kd) {
+				nu := normalizeWebLinkURL(itemdata.String(kd["url"]))
+				if nu != "" {
+					if seenWebLinks[nu] {
+						continue
+					}
+					seenWebLinks[nu] = true
+				}
+			}
 			if err := s.EditItem(kid, func(d map[string]any) error {
 				d["parentItem"] = key
 				return nil
