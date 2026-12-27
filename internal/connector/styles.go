@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"regexp"
 	"sort"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"gotero/internal/cite"
+	"gotero/web"
 )
 
 var cslTitleRe = regexp.MustCompile(`(?s)<title[^>]*>(.*?)</title>`)
@@ -125,11 +127,58 @@ func styleShortSlug(id string) string {
 	return strings.TrimSuffix(s, ".csl")
 }
 
+var (
+	bundledStylesOnce sync.Once
+	bundledStylesByID map[string]*cite.Style
+	bundledStylesList []*cite.Style
+)
+
+func loadBundledStyles() {
+	bundledStylesOnce.Do(func() {
+		bundledStylesByID = map[string]*cite.Style{}
+		names, err := fs.Glob(web.CiteStyles, "*.csl")
+		if err != nil {
+			return
+		}
+		for _, name := range names {
+			raw, err := fs.ReadFile(web.CiteStyles, name)
+			if err != nil {
+				continue
+			}
+			st, err := cite.ParseStyle(string(raw))
+			if err != nil {
+				continue
+			}
+			st.FileName = name
+			bundledStylesByID[st.ID] = st
+			bundledStylesList = append(bundledStylesList, st)
+		}
+	})
+}
+
+func lookupBundledStyle(id string) *cite.Style {
+	loadBundledStyles()
+	if st, ok := bundledStylesByID[id]; ok {
+		return st
+	}
+	want := styleShortSlug(id)
+	if want == "" {
+		return nil
+	}
+	for _, st := range bundledStylesList {
+		if styleShortSlug(st.ID) == want || strings.TrimSuffix(st.FileName, ".csl") == want {
+			return st
+		}
+	}
+	return nil
+}
+
 type StyleRegistry struct {
 	mu        sync.RWMutex
 	installed map[string]*cite.Style
 	cache     map[string]*cite.Style
 	alias     map[string]string
+	store     cite.StyleStore
 	fetcher   StyleFetcher
 }
 
@@ -148,6 +197,12 @@ func (r *StyleRegistry) SetFetcher(fetcher StyleFetcher) {
 	r.fetcher = fetcher
 }
 
+func (r *StyleRegistry) SetStore(store cite.StyleStore) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.store = store
+}
+
 func (r *StyleRegistry) InstallStyle(ctx context.Context, styleXML, origin string) (string, error) {
 	title, err := (TitleStyleInstaller{}).InstallStyle(ctx, styleXML, origin)
 	if err != nil {
@@ -160,15 +215,33 @@ func (r *StyleRegistry) InstallStyle(ctx context.Context, styleXML, origin strin
 	r.mu.Lock()
 	r.installed[parsed.ID] = parsed
 	delete(r.cache, parsed.ID)
+	stStore := r.store
 	r.mu.Unlock()
+	if stStore != nil {
+		if err := stStore.Put(ctx, parsed); err != nil {
+			return "", err
+		}
+	}
 	return parsed.Title, nil
 }
 
 func (r *StyleRegistry) InstalledStyles() []string {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]string, 0, len(r.installed))
+	seen := make(map[string]bool, len(r.installed))
 	for id := range r.installed {
+		seen[id] = true
+	}
+	stStore := r.store
+	r.mu.RUnlock()
+	if stStore != nil {
+		if list, err := stStore.List(context.Background()); err == nil {
+			for _, st := range list {
+				seen[st.ID] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for id := range seen {
 		out = append(out, id)
 	}
 	sort.Strings(out)
@@ -188,8 +261,38 @@ func (r *StyleRegistry) CachedStyles() []string {
 
 func (r *StyleRegistry) HasInstalledStyle(id string) bool {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return lookupStyleInMap(r.installed, id) != nil
+	found := lookupStyleInMap(r.installed, id) != nil
+	r.mu.RUnlock()
+	if found {
+		return true
+	}
+	return r.lookupStoreStyle(context.Background(), id) != nil
+}
+
+func (r *StyleRegistry) lookupStoreStyle(ctx context.Context, id string) *cite.Style {
+	r.mu.RLock()
+	stStore := r.store
+	r.mu.RUnlock()
+	if stStore == nil {
+		return nil
+	}
+	if st, err := stStore.Get(ctx, id); err == nil && st != nil {
+		return st
+	}
+	want := styleShortSlug(id)
+	if want == "" {
+		return nil
+	}
+	list, err := stStore.List(ctx)
+	if err != nil {
+		return nil
+	}
+	for _, st := range list {
+		if styleShortSlug(st.ID) == want || strings.TrimSuffix(st.FileName, ".csl") == want {
+			return st
+		}
+	}
+	return nil
 }
 
 func lookupStyleInMap(m map[string]*cite.Style, id string) *cite.Style {
@@ -230,6 +333,13 @@ func (r *StyleRegistry) resolveBundle(ctx context.Context, styleID string, depth
 		r.mu.RUnlock()
 		return r.withParent(ctx, st, depth)
 	}
+	r.mu.RUnlock()
+
+	if st := r.lookupStoreStyle(ctx, key); st != nil {
+		return r.withParent(ctx, st, depth)
+	}
+
+	r.mu.RLock()
 	if resolvedID, ok := r.alias[key]; ok {
 		if st := r.cache[resolvedID]; st != nil {
 			r.mu.RUnlock()
@@ -242,6 +352,10 @@ func (r *StyleRegistry) resolveBundle(ctx context.Context, styleID string, depth
 	}
 	fetcher := r.fetcher
 	r.mu.RUnlock()
+
+	if st := lookupBundledStyle(key); st != nil {
+		return r.withParent(ctx, st, depth)
+	}
 
 	if fetcher == nil {
 		return nil, ErrStyleNotFound
@@ -293,6 +407,9 @@ func (s *Server) StyleRegistry() *StyleRegistry {
 		return reg
 	}
 	reg := NewStyleRegistry(nil)
+	if ss, ok := s.store.(cite.StyleStore); ok {
+		reg.SetStore(ss)
+	}
 	serverStyles[s] = reg
 	return reg
 }

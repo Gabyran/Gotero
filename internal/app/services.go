@@ -120,20 +120,30 @@ func (a *App) newMCPHandler() http.Handler {
 	)
 }
 
-func (a *App) startConnector() {
-	selection := a.newConnectorSelection()
-	mcp := a.newMCPHandler()
-	srv, err := connector.New(connector.Config{
-		Port:        connector.DefaultPort,
+func (a *App) connectorStyleRegistry() *connector.StyleRegistry {
+	reg := connector.NewStyleRegistry(connector.NewHTTPStyleFetcher(cite.DefaultStyleRepoRawBaseURL, nil))
+	reg.SetStore(a.st)
+	return reg
+}
+
+func (a *App) connectorConfig(port int, ephemeral bool) connector.Config {
+	return connector.Config{
+		Port:        port,
+		Ephemeral:   ephemeral,
 		Version:     "10.0.7",
 		Store:       fullTextStore{Store: a.st, app: a},
 		Prefs:       a.st,
-		Selection:   selection,
+		Selection:   a.newConnectorSelection(),
 		Translators: translatorRegistry{repo: a.translatorRepo},
 		Importer:    a,
-		MCP:         mcp,
+		Styles:      a.connectorStyleRegistry(),
+		MCP:         a.newMCPHandler(),
 		Word:        a.wordCommand,
-	})
+	}
+}
+
+func (a *App) startConnector() {
+	srv, err := connector.New(a.connectorConfig(connector.DefaultPort, false))
 	if err != nil {
 		a.setStatus("本地连接服务出错：" + err.Error())
 		return
