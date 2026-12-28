@@ -54,25 +54,30 @@ type cfield struct {
 }
 
 type citem struct {
-	id, parent int64
-	key        string
-	typ        string
-	deleted    bool
-	added      string
-	modified   string
-	date       string
-	year       string
-	fields     []cfield
-	all        string
-	creators   string
-	tags       []string
-	note       string
-	annText    string
-	annComment string
-	ctype      string
-	colls      []int64
-	kids       []int64
-	annKids    []int64
+	id, parent      int64
+	topID           int64
+	topDeleted      bool
+	topIsAnnotation bool
+	key             string
+	typ             string
+	deleted         bool
+	added           string
+	modified        string
+	date            string
+	year            string
+	fields          []cfield
+	all             string
+	tcy             string
+	creators        string
+	tags            []string
+	tagsJoined      string
+	note            string
+	annText         string
+	annComment      string
+	ctype           string
+	colls           []int64
+	kids            []int64
+	annKids         []int64
 }
 
 func (it *citem) field(name string) (string, bool) {
@@ -147,11 +152,22 @@ func Fold(s string) string {
 	return b.String()
 }
 
+func (s *Store) HasWarmCorpus() bool {
+	if s == nil {
+		return false
+	}
+	f := &s.fnd
+	f.mu.Lock()
+	ok := f.c != nil && f.gen == s.dataGen.Load()
+	f.mu.Unlock()
+	return ok
+}
+
 func (s *Store) corpus() (*corpus, error) {
 	f := &s.fnd
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	g := s.gen.Load()
+	g := s.dataGen.Load()
 	if f.c != nil && f.gen == g {
 		s.touchCorpusLocked()
 		return f.c, nil
@@ -194,6 +210,22 @@ func (s *Store) WarmFind() {
 	debug.FreeOSMemory()
 }
 
+var tcyFieldSetOnce sync.Once
+var tcyFieldSet map[string]bool
+
+func isTCYField(name string) bool {
+	tcyFieldSetOnce.Do(func() {
+		tcyFieldSet = map[string]bool{"shortTitle": true, "court": true}
+		for _, n := range mappedFields("title") {
+			tcyFieldSet[n] = true
+		}
+		for _, n := range mappedFields("publicationTitle") {
+			tcyFieldSet[n] = true
+		}
+	})
+	return tcyFieldSet[name]
+}
+
 func (s *Store) buildCorpus() (*corpus, error) {
 	c := &corpus{
 		byID:       map[int64]*citem{},
@@ -211,34 +243,25 @@ func (s *Store) buildCorpus() (*corpus, error) {
 		return v
 	}
 
-	const itemChunk = 500
-	var lastID int64 = -1
-	for {
-		r, err := s.Query(`SELECT id, key, parent, type, deleted, added, modified FROM items WHERE id > ? ORDER BY id LIMIT ?`, lastID, itemChunk)
-		if err != nil {
-			return nil, err
+	ir, err := s.Query(`SELECT id, key, parent, type, deleted, added, modified FROM items ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	c.items = make([]*citem, 0, ir.Len())
+	c.byID = make(map[int64]*citem, ir.Len())
+	for ir.Next() {
+		id := ir.Int("id")
+		it := &citem{
+			id:       id,
+			key:      Fold(ir.Str("key")),
+			parent:   ir.Int("parent"),
+			typ:      internStr(ir.Str("type")),
+			deleted:  ir.Int("deleted") != 0,
+			added:    ir.Str("added"),
+			modified: ir.Str("modified"),
 		}
-		if r.Len() == 0 {
-			break
-		}
-		for r.Next() {
-			id := r.Int("id")
-			lastID = id
-			it := &citem{
-				id:       id,
-				key:      Fold(r.Str("key")),
-				parent:   r.Int("parent"),
-				typ:      internStr(r.Str("type")),
-				deleted:  r.Int("deleted") != 0,
-				added:    r.Str("added"),
-				modified: r.Str("modified"),
-			}
-			c.items = append(c.items, it)
-			c.byID[it.id] = it
-		}
-		if r.Len() < itemChunk {
-			break
-		}
+		c.items = append(c.items, it)
+		c.byID[id] = it
 	}
 	for _, it := range c.items {
 		if p, ok := c.byID[it.parent]; ok {
@@ -247,6 +270,14 @@ func (s *Store) buildCorpus() (*corpus, error) {
 			} else {
 				p.kids = append(p.kids, it.id)
 			}
+		}
+	}
+	for _, it := range c.items {
+		top := c.top(it.id)
+		if top != nil {
+			it.topID = top.id
+			it.topDeleted = top.deleted
+			it.topIsAnnotation = top.typ == "annotation"
 		}
 	}
 
@@ -277,124 +308,148 @@ func (s *Store) buildCorpus() (*corpus, error) {
 		it.fields = fields
 	}
 
-	const rangeStep = 250
-	for start := 0; start < len(c.items); start += rangeStep {
-		end := min(start+rangeStep, len(c.items))
-		lo := c.items[start].id
-		hi := c.items[end-1].id
-		fr, err := s.Query(`SELECT item, name, val FROM fields WHERE item >= ? AND item <= ? ORDER BY item`, lo, hi)
-		if err != nil {
-			return nil, err
+	fr, err := s.Query(`SELECT item, name, val, val_fold FROM fields ORDER BY item`)
+	if err != nil {
+		return nil, err
+	}
+	var cur *citem
+	var list []foldedField
+	for fr.Next() {
+		id := fr.Int("item")
+		it := c.byID[id]
+		if it == nil {
+			continue
 		}
-		var cur *citem
-		var list []foldedField
-		for fr.Next() {
-			id := fr.Int("item")
-			it := c.byID[id]
-			if it == nil {
-				continue
-			}
-			if cur != it {
-				flushFields(cur, list)
-				cur = it
-				list = list[:0]
-			}
-			name, val := internStr(fr.Str("name")), fr.Str("val")
-			if name == "date" || (it.date == "" && (name == "issueDate" || name == "dateDecided" || name == "dateEnacted")) {
-				d := sqlDatePart(val)
-				if d != "" {
-					it.date = d
-					if len(d) >= 4 && d[:4] != "0000" {
-						it.year = d[:4]
-					}
+		if cur != it {
+			flushFields(cur, list)
+			cur = it
+			list = list[:0]
+		}
+		name, val, vf := internStr(fr.Str("name")), fr.Str("val"), fr.Str("val_fold")
+		if vf == "" && val != "" {
+			vf = Fold(val)
+		}
+		if name == "date" || (it.date == "" && (name == "issueDate" || name == "dateDecided" || name == "dateEnacted")) {
+			d := sqlDatePart(val)
+			if d != "" {
+				it.date = d
+				if len(d) >= 4 && d[:4] != "0000" {
+					it.year = d[:4]
 				}
 			}
-			list = append(list, foldedField{name, Fold(val)})
 		}
-		flushFields(cur, list)
+		list = append(list, foldedField{name, vf})
+	}
+	flushFields(cur, list)
 
-		cr, err := s.Query(`SELECT item, first, last FROM creators WHERE item >= ? AND item <= ? ORDER BY item, ord`, lo, hi)
-		if err != nil {
-			return nil, err
+	cr, err := s.Query(`SELECT item, first, last, first_fold, last_fold FROM creators ORDER BY item, ord`)
+	if err != nil {
+		return nil, err
+	}
+	var cCur *citem
+	var cBuf strings.Builder
+	flushCreators := func() {
+		if cCur != nil && cBuf.Len() > 0 {
+			cCur.creators = cBuf.String()
 		}
-		for cr.Next() {
-			it := c.byID[cr.Int("item")]
-			if it == nil {
-				continue
-			}
-			first, last := strings.TrimSpace(cr.Str("first")), strings.TrimSpace(cr.Str("last"))
-			var parts []string
-			if full := strings.TrimSpace(first + " " + last); full != "" {
-				parts = append(parts, Fold(full))
-			}
-			if alt := strings.TrimSpace(last + " " + first); alt != "" && alt != strings.TrimSpace(first+" "+last) {
-				parts = append(parts, Fold(alt))
-			}
-			if first != "" && last != "" {
-				parts = append(parts, Fold(last+", "+first))
-			}
-			if last != "" {
-				parts = append(parts, Fold(last))
-			}
-			if first != "" && first != last {
-				parts = append(parts, Fold(first))
-			}
-			if len(parts) > 0 {
-				if it.creators != "" {
-					it.creators += "\x00"
-				}
-				it.creators += strings.Join(parts, "\x00")
+		cBuf.Reset()
+	}
+	for cr.Next() {
+		it := c.byID[cr.Int("item")]
+		if it == nil {
+			continue
+		}
+		if cCur != it {
+			flushCreators()
+			cCur = it
+		}
+		ff := strings.TrimSpace(cr.Str("first_fold"))
+		lf := strings.TrimSpace(cr.Str("last_fold"))
+		if ff == "" {
+			if raw := strings.TrimSpace(cr.Str("first")); raw != "" {
+				ff = Fold(raw)
 			}
 		}
+		if lf == "" {
+			if raw := strings.TrimSpace(cr.Str("last")); raw != "" {
+				lf = Fold(raw)
+			}
+		}
+		if ff == "" && lf == "" {
+			continue
+		}
+		appendPart := func(p string) {
+			if p == "" {
+				return
+			}
+			if cBuf.Len() > 0 {
+				cBuf.WriteByte(0)
+			}
+			cBuf.WriteString(p)
+		}
+		if ff != "" && lf != "" {
+			appendPart(ff + " " + lf)
+			appendPart(lf + " " + ff)
+			appendPart(lf + ", " + ff)
+			appendPart(lf)
+			if ff != lf {
+				appendPart(ff)
+			}
+		} else if lf != "" {
+			appendPart(lf)
+		} else {
+			appendPart(ff)
+		}
+	}
+	flushCreators()
 
-		tr, err := s.Query(`SELECT item, name FROM tags WHERE item >= ? AND item <= ?`, lo, hi)
-		if err != nil {
-			return nil, err
+	tr, err := s.Query(`SELECT item, name FROM tags`)
+	if err != nil {
+		return nil, err
+	}
+	for tr.Next() {
+		if it := c.byID[tr.Int("item")]; it != nil {
+			it.tags = append(it.tags, internStr(Fold(tr.Str("name"))))
 		}
-		for tr.Next() {
-			if it := c.byID[tr.Int("item")]; it != nil {
-				it.tags = append(it.tags, internStr(Fold(tr.Str("name"))))
-			}
-		}
+	}
 
-		nr, err := s.Query(`SELECT item, html FROM notes WHERE item >= ? AND item <= ?`, lo, hi)
-		if err != nil {
-			return nil, err
+	nr, err := s.Query(`SELECT item, html FROM notes`)
+	if err != nil {
+		return nil, err
+	}
+	for nr.Next() {
+		if it := c.byID[nr.Int("item")]; it != nil {
+			it.note = Fold(model.StripHTML(nr.Str("html")))
 		}
-		for nr.Next() {
-			if it := c.byID[nr.Int("item")]; it != nil {
-				it.note = Fold(model.StripHTML(nr.Str("html")))
-			}
-		}
+	}
 
-		ar, err := s.Query(`SELECT item, text, comment FROM annotations WHERE item >= ? AND item <= ?`, lo, hi)
-		if err != nil {
-			return nil, err
+	ar, err := s.Query(`SELECT item, text, comment FROM annotations`)
+	if err != nil {
+		return nil, err
+	}
+	for ar.Next() {
+		if it := c.byID[ar.Int("item")]; it != nil {
+			it.annText, it.annComment = Fold(ar.Str("text")), Fold(ar.Str("comment"))
 		}
-		for ar.Next() {
-			if it := c.byID[ar.Int("item")]; it != nil {
-				it.annText, it.annComment = Fold(ar.Str("text")), Fold(ar.Str("comment"))
-			}
-		}
+	}
 
-		atr, err := s.Query(`SELECT item, content_type FROM attachments WHERE item >= ? AND item <= ?`, lo, hi)
-		if err != nil {
-			return nil, err
+	atr, err := s.Query(`SELECT item, content_type FROM attachments`)
+	if err != nil {
+		return nil, err
+	}
+	for atr.Next() {
+		if it := c.byID[atr.Int("item")]; it != nil {
+			it.ctype = internStr(strings.ToLower(atr.Str("content_type")))
 		}
-		for atr.Next() {
-			if it := c.byID[atr.Int("item")]; it != nil {
-				it.ctype = internStr(strings.ToLower(atr.Str("content_type")))
-			}
-		}
+	}
 
-		cir, err := s.Query(`SELECT coll, item FROM collection_items WHERE item >= ? AND item <= ?`, lo, hi)
-		if err != nil {
-			return nil, err
-		}
-		for cir.Next() {
-			if it := c.byID[cir.Int("item")]; it != nil {
-				it.colls = append(it.colls, cir.Int("coll"))
-			}
+	cir, err := s.Query(`SELECT coll, item FROM collection_items`)
+	if err != nil {
+		return nil, err
+	}
+	for cir.Next() {
+		if it := c.byID[cir.Int("item")]; it != nil {
+			it.colls = append(it.colls, cir.Int("coll"))
 		}
 	}
 
@@ -410,6 +465,39 @@ func (s *Store) buildCorpus() (*corpus, error) {
 		c.collName[id] = Fold(clr.Str("name"))
 		c.collParent[id] = clr.Int("parent")
 	}
+
+	var tb strings.Builder
+	for _, it := range c.items {
+		if len(it.tags) == 1 {
+			it.tagsJoined = it.tags[0]
+		} else if len(it.tags) > 1 {
+			it.tagsJoined = strings.Join(it.tags, "\x00")
+		}
+		tb.Reset()
+		if it.creators != "" {
+			tb.WriteString(it.creators)
+		}
+		if it.year != "" {
+			if tb.Len() > 0 {
+				tb.WriteByte(0)
+			}
+			tb.WriteString(it.year)
+		}
+		for i := range it.fields {
+			f := it.fields[i]
+			if isTCYField(f.name) {
+				v := it.all[f.off:f.end]
+				if v != "" {
+					if tb.Len() > 0 {
+						tb.WriteByte(0)
+					}
+					tb.WriteString(v)
+				}
+			}
+		}
+		it.tcy = tb.String()
+	}
+
 	return c, nil
 }
 
@@ -537,15 +625,15 @@ func (s *Store) find(conds []Condition, opts FindOptions, seen map[string]bool) 
 		}
 	}
 	res := &Result{Match: map[int64]bool{}}
+	tops := map[int64]bool{}
 	for _, it := range c.items {
 		if p.noKids && it.parent != 0 {
 			continue
 		}
-		top := c.top(it.id)
-		if top == nil {
+		if it.topID == 0 {
 			continue
 		}
-		if !opts.Deleted && (it.deleted || top.deleted) {
+		if !opts.Deleted && (it.deleted || it.topDeleted) {
 			continue
 		}
 		if !p.eval(it) {
@@ -556,6 +644,9 @@ func (s *Store) find(conds []Condition, opts FindOptions, seen map[string]bool) 
 			id = it.parent
 		}
 		res.Match[id] = true
+		if !p.withKin && !it.topIsAnnotation {
+			tops[it.topID] = true
+		}
 	}
 	if p.withKin {
 		for id := range res.Match {
@@ -572,11 +663,10 @@ func (s *Store) find(conds []Condition, opts FindOptions, seen map[string]bool) 
 				}
 			}
 		}
-	}
-	tops := map[int64]bool{}
-	for id := range res.Match {
-		if t := c.top(id); t != nil && t.typ != "annotation" {
-			tops[t.id] = true
+		for id := range res.Match {
+			if it := c.byID[id]; it != nil && it.topID != 0 && !it.topIsAnnotation {
+				tops[it.topID] = true
+			}
 		}
 	}
 	res.Top = make([]int64, 0, len(tops))
@@ -651,15 +741,16 @@ func anyPart(joined string, m func(string) bool) bool {
 	if joined == "" {
 		return false
 	}
-	if strings.IndexByte(joined, 0) < 0 {
-		return m(joined)
-	}
-	for _, part := range strings.Split(joined, "\x00") {
+	for {
+		part, rest, found := strings.Cut(joined, "\x00")
 		if m(part) {
 			return true
 		}
+		if !found {
+			return false
+		}
+		joined = rest
 	}
-	return false
 }
 
 func fieldPred(names []string, m func(string) bool) pred {
@@ -810,31 +901,53 @@ func isItemKey(w string) bool {
 
 func quickPred(cond, q string, ft map[string]map[int64]bool) pred {
 	type wordPred struct {
-		m     func(string) bool
-		word  string
-		isKey bool
-		ft    map[int64]bool
+		word     string
+		isKey    bool
+		hasNull  bool
+		ft       map[int64]bool
 	}
 	var words []wordPred
 	for _, w := range SplitWords(q) {
 		raw := strings.TrimPrefix(w, `"`)
 		f := Fold(raw)
 		wp := wordPred{
-			m:     func(s string) bool { return strings.Contains(s, f) },
-			word:  f,
-			isKey: !strings.HasPrefix(w, `"`) && isItemKey(raw),
+			word:    f,
+			isKey:   !strings.HasPrefix(w, `"`) && isItemKey(raw),
+			hasNull: strings.IndexByte(f, 0) >= 0,
 		}
 		if cond == "quicksearch-everything" {
 			wp.ft = ft["q:"+w]
 		}
 		words = append(words, wp)
 	}
-	tcy := mappedFields("title")
-	tcy = append(tcy, mappedFields("publicationTitle")...)
-	tcy = append(tcy, "shortTitle", "court")
+	if cond == "quicksearch-titleCreatorYear" {
+		return func(it *citem) bool {
+			if it.typ == "annotation" || it.typ == "note" {
+				for _, w := range words {
+					if !(w.isKey && it.key != "" && it.key == w.word) {
+						return false
+					}
+				}
+				return true
+			}
+			for _, w := range words {
+				if w.isKey && it.key != "" && it.key == w.word {
+					continue
+				}
+				if w.hasNull {
+					if !anyPart(it.tcy, func(s string) bool { return strings.Contains(s, w.word) }) {
+						return false
+					}
+				} else if !strings.Contains(it.tcy, w.word) {
+					return false
+				}
+			}
+			return true
+		}
+	}
 	return func(it *citem) bool {
 		for _, w := range words {
-			if !quickWord(cond, it, w.word, w.isKey, w.m, tcy) && !w.ft[it.id] {
+			if !quickWordFast(cond, it, w.word, w.isKey, w.hasNull) && !w.ft[it.id] {
 				return false
 			}
 		}
@@ -842,44 +955,48 @@ func quickPred(cond, q string, ft map[string]map[int64]bool) pred {
 	}
 }
 
-func quickWord(cond string, it *citem, word string, isKey bool, m func(string) bool, tcy []string) bool {
+func quickContains(joined, word string, hasNull bool) bool {
+	if joined == "" {
+		return false
+	}
+	if !hasNull {
+		return strings.Contains(joined, word)
+	}
+	return anyPart(joined, func(s string) bool { return strings.Contains(s, word) })
+}
+
+func quickWord(cond string, it *citem, word string, isKey bool, _ func(string) bool, _ []string) bool {
+	return quickWordFast(cond, it, word, isKey, strings.IndexByte(word, 0) >= 0)
+}
+
+func quickWordFast(cond string, it *citem, word string, isKey, hasNull bool) bool {
 	if isKey && it.key != "" && it.key == word {
 		return true
 	}
 	switch it.typ {
 	case "annotation":
-		return cond == "quicksearch-everything" && (m(it.annText) || m(it.annComment))
+		return cond == "quicksearch-everything" && (strings.Contains(it.annText, word) || strings.Contains(it.annComment, word))
 	case "note":
 		if cond == "quicksearch-titleCreatorYear" {
 			return false
 		}
-		if m(it.note) {
+		if strings.Contains(it.note, word) {
 			return true
 		}
-	}
-	if anyPart(it.creators, m) {
-		return true
 	}
 	if cond == "quicksearch-titleCreatorYear" || cond == "quicksearch-titleCreatorYearNote" {
-		if it.year != "" && m(it.year) {
+		if quickContains(it.tcy, word, hasNull) {
 			return true
 		}
-		for _, n := range tcy {
-			if v, ok := it.field(n); ok && m(v) {
-				return true
-			}
-		}
-		return cond == "quicksearch-titleCreatorYearNote" && it.typ == "note" && m(it.note)
+		return cond == "quicksearch-titleCreatorYearNote" && it.typ == "note" && strings.Contains(it.note, word)
 	}
-	if anyPart(it.all, m) {
+	if quickContains(it.creators, word, hasNull) {
 		return true
 	}
-	for _, t := range it.tags {
-		if m(t) {
-			return true
-		}
+	if quickContains(it.all, word, hasNull) {
+		return true
 	}
-	return false
+	return quickContains(it.tagsJoined, word, hasNull)
 }
 
 func extraDateAliases(name string) []string {

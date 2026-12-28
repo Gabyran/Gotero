@@ -21,6 +21,7 @@ type Store struct {
 	dir        string
 	path       string
 	gen        atomic.Int64
+	dataGen    atomic.Int64
 	closed     atomic.Bool
 	changeMu   sync.Mutex
 	changeSubs map[uint64]chan struct{}
@@ -334,9 +335,17 @@ func containsPrefsSQL(q string) bool {
 	return strings.Contains(strings.ToLower(q), "prefs")
 }
 
+func (s *Store) DataGen() int64 {
+	if s == nil {
+		return 0
+	}
+	return s.dataGen.Load()
+}
+
 func (s *Store) Exec(q string, args ...any) error {
 	s.opMu.RLock()
 	s.gen.Add(1)
+	s.dataGen.Add(1)
 	_, err := s.db.Execute(s.ctx, q, args...)
 	s.opMu.RUnlock()
 	if err == nil {
@@ -354,6 +363,7 @@ func (s *Store) Batch(stmts []Stmt) error {
 	}
 	s.opMu.RLock()
 	s.gen.Add(1)
+	s.dataGen.Add(1)
 	touchesPrefs := false
 	out := make([]sqlite.Statement, len(stmts))
 	for i, st := range stmts {

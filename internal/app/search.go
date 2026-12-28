@@ -385,7 +385,7 @@ func (a *App) runFilter() {
 		}
 		return r
 	}
-	if a.windowPtr() == nil {
+	if a.windowPtr() == nil || (a.st != nil && a.st.HasWarmCorpus() && a.srch.findFn == nil && a.srch.mode != store.ModeEverything) {
 		if a.isWindowClosed() {
 			return
 		}
