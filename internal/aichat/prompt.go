@@ -37,7 +37,11 @@ type Turn struct {
 	Quote string
 }
 
-const systemPrompt = "你是学术阅读助手，帮读者理解下面这篇文献。回答以文献内容为准，文献里找不到的就直说没写，不要编。用读者提问的语言回答，说人话，先给结论；可以用 Markdown 的小标题、列表、加粗和代码块，大段引用原文用 > 引用块。正文按页标了 [p.页码]，引用或依据某一页时在句末照样写上 [p.页码]，只写正文里出现过的页码。"
+const systemPrompt = "你是学术阅读助手，帮读者理解他们正在读的这篇文献，文献内容在读者的第一条消息里。回答以文献内容为准，文献里找不到的就直说没写，不要编。用读者提问的语言回答，说人话，先给结论；可以用 Markdown 的小标题、列表、加粗和代码块，大段引用原文用 > 引用块。正文按页标了 [p.页码]，引用或依据某一页时在句末照样写上 [p.页码]，只写正文里出现过的页码。"
+
+const paperIntro = "这是我正在读的文献，后面的问题都是问它：\n\n"
+
+const questionIntro = "\n我的问题：\n\n"
 
 const followUpMarker = "【追问】"
 
@@ -183,9 +187,12 @@ func BuildMessagesWithOptions(p Paper, history []Turn, opts PromptOptions) []Mes
 		sys.WriteString("\n\n用户附加要求：\n")
 		sys.WriteString(extra)
 	}
-	sys.WriteString("\n\n")
-	sys.WriteString(paperBlock(p, budget))
-	msgs := []Message{{Role: "system", Content: sys.String()}}
+	intro := paperIntro + paperBlock(p, budget)
+	if len(history) > 0 && history[0].Role == "user" {
+		intro += questionIntro + userContent(history[0])
+		history = history[1:]
+	}
+	msgs := []Message{{Role: "system", Content: sys.String()}, {Role: "user", Content: intro}}
 	for _, t := range history {
 		switch t.Role {
 		case "user":
