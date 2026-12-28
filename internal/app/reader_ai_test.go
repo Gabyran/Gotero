@@ -174,8 +174,8 @@ func TestReaderAIAsksStreamsAndCitesPages(t *testing.T) {
 			t.Fatalf("follow-up marker leaked: %q", s)
 		}
 	}
-	if len(seen) == 0 || !strings.HasPrefix(seen[0], "system: ") || !strings.Contains(seen[0], "[p.") {
-		t.Fatalf("system prompt lacks paged text: %.200q", seen)
+	if len(seen) < 2 || !strings.HasPrefix(seen[1], "user: ") || !strings.Contains(seen[1], "[p.1]") || !strings.HasSuffix(seen[1], "讲了什么") {
+		t.Fatalf("user message lacks paged text: %.200q", seen)
 	}
 	r := a.tabs().cur.r
 	if err := tt.Click("p.2"); err != nil {
@@ -470,7 +470,7 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 	})
 
 	var mu sync.Mutex
-	var sysPrompts []string
+	var paperPrompts []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Messages []struct{ Role, Content string }
@@ -478,11 +478,12 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Lock()
 		for _, m := range body.Messages {
-			if m.Role == "system" {
-				sysPrompts = append(sysPrompts, m.Content)
+			if m.Role == "user" {
+				paperPrompts = append(paperPrompts, m.Content)
+				break
 			}
 		}
-		n := len(sysPrompts)
+		n := len(paperPrompts)
 		mu.Unlock()
 		reply := fmt.Sprintf("第%d次回答完毕。", n)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -533,11 +534,11 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 	aiWaitFor(t, a, tt, "第1次回答完毕。")
 
 	mu.Lock()
-	if len(sysPrompts) != 1 {
+	if len(paperPrompts) != 1 {
 		mu.Unlock()
-		t.Fatalf("got %d system prompts before OCR, want 1", len(sysPrompts))
+		t.Fatalf("got %d paper prompts before OCR, want 1", len(paperPrompts))
 	}
-	beforePrompt := sysPrompts[0]
+	beforePrompt := paperPrompts[0]
 	mu.Unlock()
 	if !strings.Contains(beforePrompt, "还没有可用的正文") {
 		t.Fatalf("expected pre-OCR prompt to lack body text, got: %q", beforePrompt)
@@ -556,17 +557,17 @@ func TestReaderAIGetsFullTextAfterOCR(t *testing.T) {
 	aiWaitFor(t, a, tt, "第2次回答完毕。")
 
 	mu.Lock()
-	if len(sysPrompts) != 2 {
+	if len(paperPrompts) != 2 {
 		mu.Unlock()
-		t.Fatalf("got %d system prompts after OCR, want 2", len(sysPrompts))
+		t.Fatalf("got %d paper prompts after OCR, want 2", len(paperPrompts))
 	}
-	afterPrompt := sysPrompts[1]
+	afterPrompt := paperPrompts[1]
 	mu.Unlock()
 	if strings.Contains(afterPrompt, "还没有可用的正文") {
-		t.Fatalf("post-OCR system prompt still says no body text: %q", afterPrompt)
+		t.Fatalf("post-OCR paper prompt still says no body text: %q", afterPrompt)
 	}
 	if !strings.Contains(afterPrompt, "这是识别出的正文内容") || !strings.Contains(afterPrompt, "hola") {
-		t.Fatalf("post-OCR system prompt missing OCR text: %q", afterPrompt)
+		t.Fatalf("post-OCR paper prompt missing OCR text: %q", afterPrompt)
 	}
 }
 
@@ -582,7 +583,7 @@ func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
 	req1Hit := make(chan struct{}, 1)
 	releaseReq1 := make(chan struct{})
 	var mu sync.Mutex
-	var sysPrompts []string
+	var paperPrompts []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Messages []struct{ Role, Content string }
@@ -590,11 +591,12 @@ func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Lock()
 		for _, m := range body.Messages {
-			if m.Role == "system" {
-				sysPrompts = append(sysPrompts, m.Content)
+			if m.Role == "user" {
+				paperPrompts = append(paperPrompts, m.Content)
+				break
 			}
 		}
-		n := len(sysPrompts)
+		n := len(paperPrompts)
 		mu.Unlock()
 		if n == 1 {
 			select {
@@ -663,7 +665,7 @@ func TestReaderAIInFlightBeforeOCRDoesNotPoisonCache(t *testing.T) {
 	aiWaitFor(t, a, tt, "并发第2次回答。")
 
 	mu.Lock()
-	afterPrompt := sysPrompts[len(sysPrompts)-1]
+	afterPrompt := paperPrompts[len(paperPrompts)-1]
 	mu.Unlock()
 	if !strings.Contains(afterPrompt, "并发场景识别出的正文") {
 		t.Fatalf("post-OCR prompt after concurrent settle missing OCR text: %q", afterPrompt)
