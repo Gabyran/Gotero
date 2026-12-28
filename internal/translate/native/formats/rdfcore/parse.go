@@ -62,6 +62,9 @@ func (s *Store) ParseXML(data []byte) error {
 }
 
 func buildXMLTree(data []byte) (*xmlElement, error) {
+	if bytes.IndexByte(data, '<') < 0 {
+		return nil, io.EOF
+	}
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	dec.Strict = false
 	var stack []*xmlElement

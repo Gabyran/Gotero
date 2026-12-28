@@ -216,6 +216,9 @@ func (r *nativeReader) mount(c *ui.Context) {
 	r.uiMu.Lock()
 	r.uiCtx = c
 	r.uiMu.Unlock()
+	if r.sched != nil {
+		r.tilesReady()
+	}
 	ui.OnCleanup(func() {
 		r.uiMu.Lock()
 		if r.uiCtx == c {

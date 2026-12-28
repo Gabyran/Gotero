@@ -1,9 +1,11 @@
 package csl
 
 import (
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type bibParams struct {
@@ -26,6 +28,252 @@ type bibResult struct {
 
 func (e *engine) bibliographyNode() *node {
 	return e.style.bibliography
+}
+
+type dualBibResult struct {
+	htmlParams  *bibParams
+	htmlEntries []string
+	textParams  *bibParams
+	textEntries []string
+}
+
+func (e *engine) makeBibliographyDual() *dualBibResult {
+	bib := e.bibliographyNode()
+	if bib == nil {
+		return nil
+	}
+	layout := bib.kid("layout")
+	if layout == nil {
+		return nil
+	}
+	items := e.renderItems()
+	if s := bib.kid("sort"); s != nil {
+		items = e.sortItems(items, "bibliography", s)
+	}
+	fHTML := formatByName("html")
+	fText := formatByName("text")
+	mkParams := func(f *outFormat) *bibParams {
+		p := &bibParams{
+			EntrySpacing:       intAttr(bib, "entry-spacing", 1),
+			LineSpacing:        intAttr(bib, "line-spacing", 1),
+			BibliographyErrors: []any{},
+			BibStart:           bibStart(f),
+			BibEnd:             bibEnd(f),
+		}
+		if v := bib.attr("second-field-align"); v != "" {
+			p.SecondFieldAlign = v
+		} else {
+			p.SecondFieldAlign = false
+		}
+		if bib.attr("hanging-indent") == "true" {
+			p.HangingIndent = true
+		}
+		return p
+	}
+	htmlParams := mkParams(fHTML)
+	textParams := mkParams(fText)
+	htmlEntries := make([]string, 0, len(items))
+	textEntries := make([]string, 0, len(items))
+	htmlIDs := make([][]string, 0, len(items))
+	textIDs := make([][]string, 0, len(items))
+	htmlMaxOff, textMaxOff := 0, 0
+	substitute, hasSubstitute := bib.attrs["subsequent-author-substitute"]
+	var subState *bibSubState
+	if hasSubstitute {
+		subState = &bibSubState{
+			substitute: substitute,
+			rule:       e.subsequentAuthorRule(),
+		}
+	}
+	hasSFA := bib.attr("second-field-align") != ""
+	usesCitNum := e.usesCitationNumber()
+	_ = e.usesYearSuffixVariable()
+	if subState == nil && len(items) >= 32 {
+		type renderedDual struct {
+			hText string
+			tText string
+			lmW   int
+		}
+		out := make([]renderedDual, len(items))
+		workers := runtime.GOMAXPROCS(0)
+		if workers > 8 {
+			workers = 8
+		}
+		chunk := (len(items) + workers - 1) / workers
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			lo := w * chunk
+			if lo >= len(items) {
+				break
+			}
+			hi := lo + chunk
+			if hi > len(items) {
+				hi = len(items)
+			}
+			wg.Add(1)
+			go func(lo, hi int) {
+				defer wg.Done()
+				for idx := lo; idx < hi; idx++ {
+					it := items[idx]
+					c := e.newCtx(it, "bibliography")
+					c.citationNumber = e.citationNumbers[it.id]
+					c.yearSuffix = e.yearSuffixFor(it.id)
+					var r *rt
+					if hasSFA {
+						r = c.renderLayoutSecondField(layout)
+					} else {
+						r = c.renderLayout(layout)
+					}
+					if r == nil {
+						r = &rt{text: ""}
+					}
+					typographicTree(r, e.loc)
+					r = e.attachBibLink(r, it.id, false)
+					rd := renderedDual{
+						hText: r.render(fHTML),
+						tText: r.render(fText),
+					}
+					if hasSFA {
+						rd.lmW = leftMarginWidth(r)
+					}
+					out[idx] = rd
+				}
+			}(lo, hi)
+		}
+		wg.Wait()
+		for idx, it := range items {
+			rd := out[idx]
+			if strings.TrimSpace(rd.hText) == "" {
+				if usesCitNum {
+					hText := itoa(len(htmlEntries)+1) + ". [CSL STYLE ERROR: reference with no printed form.]"
+					htmlEntries = append(htmlEntries, bibliographyEntry(fHTML, hText))
+					htmlIDs = append(htmlIDs, []string{it.id})
+				} else {
+					htmlParams.BibliographyErrors = append(htmlParams.BibliographyErrors, map[string]any{
+						"index":      idx,
+						"itemID":     it.id,
+						"error_code": 1,
+					})
+					htmlIDs = append(htmlIDs, []string{it.id})
+				}
+			} else {
+				htmlEntries = append(htmlEntries, bibliographyEntry(fHTML, rd.hText))
+				htmlIDs = append(htmlIDs, []string{it.id})
+				if hasSFA && rd.lmW > htmlMaxOff {
+					htmlMaxOff = rd.lmW
+				}
+			}
+			if strings.TrimSpace(rd.tText) == "" {
+				if usesCitNum {
+					tText := itoa(len(textEntries)+1) + ". [CSL STYLE ERROR: reference with no printed form.]"
+					textEntries = append(textEntries, bibliographyEntry(fText, tText))
+					textIDs = append(textIDs, []string{it.id})
+				} else {
+					textParams.BibliographyErrors = append(textParams.BibliographyErrors, map[string]any{
+						"index":      idx,
+						"itemID":     it.id,
+						"error_code": 1,
+					})
+					textIDs = append(textIDs, []string{it.id})
+				}
+			} else {
+				textEntries = append(textEntries, bibliographyEntry(fText, rd.tText))
+				textIDs = append(textIDs, []string{it.id})
+				if hasSFA && rd.lmW > textMaxOff {
+					textMaxOff = rd.lmW
+				}
+			}
+		}
+		htmlParams.MaxOffset = htmlMaxOff
+		htmlParams.EntryIDs = htmlIDs
+		textParams.MaxOffset = textMaxOff
+		textParams.EntryIDs = textIDs
+		return &dualBibResult{
+			htmlParams:  htmlParams,
+			htmlEntries: htmlEntries,
+			textParams:  textParams,
+			textEntries: textEntries,
+		}
+	}
+	for idx, it := range items {
+		c := e.newCtx(it, "bibliography")
+		c.citationNumber = e.citationNumbers[it.id]
+		c.yearSuffix = e.yearSuffixFor(it.id)
+		c.bibSub = subState
+		var r *rt
+		if hasSFA {
+			r = c.renderLayoutSecondField(layout)
+		} else {
+			r = c.renderLayout(layout)
+		}
+		if r == nil {
+			r = &rt{text: ""}
+		}
+		if subState != nil && !c.bibSubDone {
+			subState.prevRendered = ""
+			subState.prevShown = nil
+		}
+		typographicTree(r, e.loc)
+		r = e.attachBibLink(r, it.id, false)
+
+		hText := r.render(fHTML)
+		if strings.TrimSpace(hText) == "" {
+			if usesCitNum {
+				hText = itoa(len(htmlEntries)+1) + ". [CSL STYLE ERROR: reference with no printed form.]"
+				htmlEntries = append(htmlEntries, bibliographyEntry(fHTML, hText))
+				htmlIDs = append(htmlIDs, []string{it.id})
+			} else {
+				htmlParams.BibliographyErrors = append(htmlParams.BibliographyErrors, map[string]any{
+					"index":      idx,
+					"itemID":     it.id,
+					"error_code": 1,
+				})
+				htmlIDs = append(htmlIDs, []string{it.id})
+			}
+		} else {
+			htmlEntries = append(htmlEntries, bibliographyEntry(fHTML, hText))
+			htmlIDs = append(htmlIDs, []string{it.id})
+			if hasSFA {
+				if n := leftMarginWidth(r); n > htmlMaxOff {
+					htmlMaxOff = n
+				}
+			}
+		}
+
+		tText := r.render(fText)
+		if strings.TrimSpace(tText) == "" {
+			if usesCitNum {
+				tText = itoa(len(textEntries)+1) + ". [CSL STYLE ERROR: reference with no printed form.]"
+				textEntries = append(textEntries, bibliographyEntry(fText, tText))
+				textIDs = append(textIDs, []string{it.id})
+			} else {
+				textParams.BibliographyErrors = append(textParams.BibliographyErrors, map[string]any{
+					"index":      idx,
+					"itemID":     it.id,
+					"error_code": 1,
+				})
+				textIDs = append(textIDs, []string{it.id})
+			}
+		} else {
+			textEntries = append(textEntries, bibliographyEntry(fText, tText))
+			textIDs = append(textIDs, []string{it.id})
+			if hasSFA {
+				if n := leftMarginWidth(r); n > textMaxOff {
+					textMaxOff = n
+				}
+			}
+		}
+	}
+	htmlParams.MaxOffset = htmlMaxOff
+	htmlParams.EntryIDs = htmlIDs
+	textParams.MaxOffset = textMaxOff
+	textParams.EntryIDs = textIDs
+	return &dualBibResult{
+		htmlParams:  htmlParams,
+		htmlEntries: htmlEntries,
+		textParams:  textParams,
+		textEntries: textEntries,
+	}
 }
 
 func (e *engine) makeBibliography() *bibResult {

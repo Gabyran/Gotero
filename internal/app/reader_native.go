@@ -353,7 +353,23 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 			r.labels[i] = fmt.Sprint(i + 1)
 		}
 	}
-	r.outline, _ = doc.Outline(ctx)
+	if opts.App != nil && opts.App.windowPtr() != nil {
+		go func() {
+			ol, err := doc.Outline(context.Background())
+			if err != nil || len(ol) == 0 {
+				return
+			}
+			opts.App.onUI(func() {
+				if r.closed {
+					return
+				}
+				r.outline = ol
+				r.wp3bBump()
+			})
+		}()
+	} else {
+		r.outline, _ = doc.Outline(ctx)
+	}
 	r.loadAnnotations()
 	r.loadToolSizes()
 	r.loadCustomThemes()
@@ -765,24 +781,44 @@ func (r *nativeReader) allWants() []nreader.Request {
 }
 
 func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
+	r.pump()
 	r.canvasX, r.canvasY = rect.X, rect.Y
 	r.ratio = p.Scale()
 	if r.ratio <= 0 {
 		r.ratio = 1
 	}
 	r.viewport(rect.W, rect.H)
+	if r.opts.App != nil {
+		ts := r.opts.App.tabs()
+		ts.lastViewW, ts.lastViewH, ts.lastRatio = rect.W, rect.H, r.ratio
+	}
 	vis := r.visiblePages(rect.H)
 	r.want = r.want[:0]
 	visTiles := make([][]nreader.Request, len(vis))
+	cur := r.currentPage()
+	var pref []nreader.Request
 	for vi, i := range vis {
 		tiles := r.pageTiles(i)
 		visTiles[vi] = tiles
+		onscreen := false
+		if r.layout != nil && i >= 0 && i < len(r.layout.Pages) {
+			box := r.layout.Pages[i]
+			y0 := box.Y - r.scroll
+			onscreen = y0 <= rect.H && y0+box.H >= 0
+		}
 		for _, t := range tiles {
 			if e := r.bmps[t.Key()]; e == nil || e.stale {
-				r.want = append(r.want, t)
+				if i == cur {
+					r.want = append([]nreader.Request{t}, r.want...)
+				} else if onscreen {
+					r.want = append(r.want, t)
+				} else {
+					pref = append(pref, t)
+				}
 			}
 		}
 	}
+	r.want = append(r.want, pref...)
 	r.sched.Want(r.allWants())
 	p.Fill(rect, r.themeBackground(), 0)
 	if r.layout == nil {
@@ -1390,6 +1426,36 @@ func (r *nativeReader) visiblePages(viewH float32) []int {
 	return r.layout.Visible(r.scroll, viewH, 0.25, 0.75)
 }
 
+func (r *nativeReader) prewarmInitialPage(w, h, ratio float32) {
+	if r == nil || r.sched == nil || w <= 0 || h <= 0 || ratio <= 0 {
+		return
+	}
+	r.ratio = ratio
+	r.viewport(w, h)
+	if r.layout == nil {
+		return
+	}
+	r.kickPageRender(r.currentPage())
+}
+
+func (r *nativeReader) kickPageRender(page int) {
+	if r == nil || r.sched == nil || r.layout == nil || r.ratio <= 0 || page < 0 || page >= r.pages {
+		return
+	}
+	tiles := r.pageTiles(page)
+	wants := make([]nreader.Request, 0, len(tiles))
+	for _, t := range tiles {
+		if e := r.bmps[t.Key()]; e == nil || e.stale {
+			wants = append(wants, t)
+		}
+	}
+	if len(wants) == 0 {
+		return
+	}
+	r.want = append(r.want[:0], wants...)
+	r.sched.Want(r.allWants())
+}
+
 func (r *nativeReader) jumpTo(page int) {
 	if r.layout == nil || page < 0 || page >= r.pages {
 		return
@@ -1397,9 +1463,10 @@ func (r *nativeReader) jumpTo(page int) {
 	r.hideHoverPreview()
 	if r.layout.Scroll == nreader.ScrollHorizontal {
 		r.scrollX = r.layout.ScrollXForPage(page)
-		return
+	} else {
+		r.scroll = r.layout.ScrollForPage(page, r.viewH)
 	}
-	r.scroll = r.layout.ScrollForPage(page, r.viewH)
+	r.kickPageRender(page)
 }
 
 func (r *nativeReader) zoomBy(f, x, y float32) {

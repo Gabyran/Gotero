@@ -402,6 +402,8 @@ func (a *App) noteSavedModel(id int64, html string) {
 		for i := range rows {
 			if rows[i].ID == id {
 				rows[i].Title = title
+				a.invalidateSortCache()
+				a.invalidateLibCache()
 			}
 		}
 	}

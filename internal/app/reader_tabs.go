@@ -108,6 +108,9 @@ type readerTabs struct {
 	releaseMemLimit func()
 	uri             string
 	pool            *nreader.Pool
+	lastViewW       float32
+	lastViewH       float32
+	lastRatio       float32
 	libID           int
 	libType         string
 	freeMu          sync.Mutex
@@ -872,6 +875,9 @@ func (a *App) loadTab(tab *readerTab) error {
 			a.onUI(func() {
 				r.wp3bBump()
 			})
+		}
+		if ts.lastViewW > 0 && ts.lastViewH > 0 && ts.lastRatio > 0 {
+			r.prewarmInitialPage(ts.lastViewW, ts.lastViewH, ts.lastRatio)
 		}
 	}
 	tab.r = r

@@ -153,6 +153,9 @@ func sortUnits(units []ReadTimeUnit) {
 }
 
 func (s *Store) ReadTimeBatch(ids []int64, buckets int) ([]ReadTimeHeat, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
 	if buckets < 1 {
 		buckets = 1
 	}
@@ -163,6 +166,94 @@ func (s *Store) ReadTimeBatch(ids []int64, buckets int) ([]ReadTimeHeat, error) 
 	perKind := map[kindKey]*ReadTimeHeat{}
 	best := map[int64]*ReadTimeHeat{}
 	var order []int64
+	if len(ids) > readProgressChunk {
+		r, err := s.Query(`SELECT r.item AS item, i.parent AS parent, r.kind AS kind, SUM(r.secs) AS secs,
+				COUNT(DISTINCT r.unit) AS units, MAX(r.total) AS total, MAX(r.unit) AS max_unit
+			FROM read_time r JOIN items i ON i.id=r.item
+			GROUP BY r.item, r.kind`)
+		if err != nil {
+			return nil, err
+		}
+		if r.Len() == 0 {
+			return nil, nil
+		}
+		want := make(map[int64]bool, len(ids))
+		for _, id := range ids {
+			want[id] = true
+		}
+		for r.Next() {
+			item := r.Int("item")
+			if !want[item] {
+				continue
+			}
+			total := int(r.Int("total"))
+			maxUnit := int(r.Int("max_unit"))
+			span := total
+			if maxUnit > span {
+				span = maxUnit
+			}
+			if span < 1 {
+				span = 1
+			}
+			nb := span
+			if nb > buckets {
+				nb = buckets
+			}
+			h := &ReadTimeHeat{
+				Item:    item,
+				Parent:  r.Int("parent"),
+				Kind:    r.Str("kind"),
+				Secs:    int(r.Int("secs")),
+				Units:   int(r.Int("units")),
+				Total:   total,
+				Span:    span,
+				Buckets: make([]int, nb),
+			}
+			perKind[kindKey{item, h.Kind}] = h
+			if cur, ok := best[item]; !ok {
+				order = append(order, item)
+				best[item] = h
+			} else if h.Secs > cur.Secs {
+				best[item] = h
+			}
+		}
+		if len(order) == 0 {
+			return nil, nil
+		}
+		ur, err := s.Query(`SELECT item, kind, unit, SUM(secs) AS secs FROM read_time GROUP BY item, kind, unit`)
+		if err != nil {
+			return nil, err
+		}
+		for ur.Next() {
+			h := perKind[kindKey{ur.Int("item"), ur.Str("kind")}]
+			if h == nil || len(h.Buckets) == 0 {
+				continue
+			}
+			secs := int(ur.Int("secs"))
+			if secs <= 0 {
+				continue
+			}
+			if secs > h.Peak {
+				h.Peak = secs
+			}
+			unit := int(ur.Int("unit"))
+			b := (unit - 1) * len(h.Buckets) / h.Span
+			if b < 0 {
+				b = 0
+			}
+			if b >= len(h.Buckets) {
+				b = len(h.Buckets) - 1
+			}
+			if secs > h.Buckets[b] {
+				h.Buckets[b] = secs
+			}
+		}
+		out := make([]ReadTimeHeat, 0, len(order))
+		for _, id := range order {
+			out = append(out, *best[id])
+		}
+		return out, nil
+	}
 	err := progressChunks(ids, func(chunk []int64) error {
 		marks := progressMarks(len(chunk))
 		args := progressArgs(chunk)

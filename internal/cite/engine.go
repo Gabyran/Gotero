@@ -235,6 +235,59 @@ func (e *Engine) Bibliography(ctx context.Context, ids []string, format string) 
 	return &result, nil
 }
 
+type BibliographyDualResult struct {
+	Kind string `json:"kind"`
+	HTML string `json:"html"`
+	Text string `json:"text"`
+}
+
+func (e *Engine) BibliographyHTMLAndText(ctx context.Context, ids []string) (*BibliographyDualResult, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.acquire(ctx); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		ids = e.order
+	}
+	if len(ids) == 0 {
+		return nil, errors.New("cite: no items")
+	}
+	response, err := e.service.call(ctx, map[string]any{
+		"op": "bibliography_both", "handle": e.handle, "ids": ids,
+	})
+	if err != nil {
+		if strings.Contains(err.Error(), "unknown op") {
+			htmlResp, herr := e.service.call(ctx, map[string]any{
+				"op": "bibliography", "handle": e.handle, "ids": ids, "format": "html",
+			})
+			if herr != nil {
+				return nil, herr
+			}
+			textResp, terr := e.service.call(ctx, map[string]any{
+				"op": "bibliography", "handle": e.handle, "ids": ids, "format": "text",
+			})
+			if terr != nil {
+				return nil, terr
+			}
+			var hr, tr BibliographyResult
+			if err := json.Unmarshal(htmlResp, &hr); err != nil {
+				return nil, fmt.Errorf("cite: invalid bibliography response: %w", err)
+			}
+			if err := json.Unmarshal(textResp, &tr); err != nil {
+				return nil, fmt.Errorf("cite: invalid bibliography response: %w", err)
+			}
+			return &BibliographyDualResult{Kind: hr.Kind, HTML: hr.Output, Text: tr.Output}, nil
+		}
+		return nil, err
+	}
+	var result BibliographyDualResult
+	if err := json.Unmarshal(response, &result); err != nil {
+		return nil, fmt.Errorf("cite: invalid bibliography response: %w", err)
+	}
+	return &result, nil
+}
+
 type CitationItem struct {
 	ID             string
 	Locator        string

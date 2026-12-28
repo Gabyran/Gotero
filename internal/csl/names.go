@@ -960,6 +960,38 @@ func (c *ctx) givenName(optNode *node, nv *nameValue, index int) *rt {
 	return c.namePart(optNode, "given", given, false)
 }
 
+func hasMultiOrCtrlSpace(s string) bool {
+	prevSpace := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ' ' {
+			if prevSpace {
+				return true
+			}
+			prevSpace = true
+			continue
+		}
+		if c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v' {
+			return true
+		}
+		prevSpace = false
+	}
+	return false
+}
+
+func isSimpleASCIIWord(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+			return false
+		}
+	}
+	return true
+}
+
 func initializeWithStr(name, terminator string, hyphen, normalizeOnly bool) string {
 	if name == "" {
 		return ""
@@ -967,26 +999,42 @@ func initializeWithStr(name, terminator string, hyphen, normalizeOnly bool) stri
 	if name == "Lord" || name == "Lady" {
 		return name
 	}
-	plain := reLeadingTags.ReplaceAllString(name, "")
+	if len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z' && !strings.Contains(terminator, "%s") {
+		return strings.TrimRightFunc(name+terminator, unicode.IsSpace)
+	}
+	hasTag := strings.IndexByte(name, '<') >= 0
+	plain := name
+	if hasTag {
+		plain = reLeadingTags.ReplaceAllString(name, "")
+	}
 	if !startsRomanesque(plain) && !strings.Contains(terminator, "%s") {
 		return name
 	}
-	if !hyphen {
-		name = strings.ReplaceAll(name, "-", " ")
+	hasHyphen := strings.IndexByte(name, '-') >= 0
+	if hasHyphen {
+		if !hyphen {
+			name = strings.ReplaceAll(name, "-", " ")
+			hasHyphen = false
+		} else {
+			name = reAroundHyphen.ReplaceAllString(name, "-")
+			name = reHyphenLower.ReplaceAllString(name, "\u2013$1")
+		}
 	}
-	name = reAroundHyphen.ReplaceAllString(name, "-")
-	name = reSpaces.ReplaceAllString(name, " ")
-	name = reHyphenLower.ReplaceAllString(name, "\u2013$1")
-	for i := len(name) - 2; i >= 0; i-- {
-		if name[i] == '.' && name[i+1] != ' ' {
-			name = name[:i] + ". " + name[i+1:]
+	if hasMultiOrCtrlSpace(name) {
+		name = reSpaces.ReplaceAllString(name, " ")
+	}
+	if strings.IndexByte(name, '.') >= 0 {
+		for i := len(name) - 2; i >= 0; i-- {
+			if name[i] == '.' && name[i+1] != ' ' {
+				name = name[:i] + ". " + name[i+1:]
+			}
 		}
 	}
 	words, seps := splitNameWords(name)
 	if len(words) == 0 {
 		return name
 	}
-	if len(seps) == 0 && !strings.Contains(name, "<") {
+	if len(seps) == 0 && !hasTag {
 		if m := reNoDotEnd.FindString(name); len([]rune(m)) == 1 && m == strings.ToUpper(m) {
 			words[0] += "."
 		}
@@ -1003,11 +1051,16 @@ func initializeWithStr(name, terminator string, hyphen, normalizeOnly bool) stri
 			b.WriteString(seps[i])
 		}
 	}
-	ret := b.String()
-	ret = reTrailingSpace.ReplaceAllString(ret, "")
-	ret = reAroundHyphen.ReplaceAllString(ret, "-")
-	ret = reSpaces.ReplaceAllString(ret, " ")
-	ret = reHyphenLower2.ReplaceAllString(ret, "-$1")
+	ret := strings.TrimRightFunc(b.String(), unicode.IsSpace)
+	if strings.IndexByte(ret, '-') >= 0 {
+		ret = reAroundHyphen.ReplaceAllString(ret, "-")
+	}
+	if hasMultiOrCtrlSpace(ret) {
+		ret = reSpaces.ReplaceAllString(ret, " ")
+	}
+	if strings.Contains(ret, "\u2013") {
+		ret = reHyphenLower2.ReplaceAllString(ret, "-$1")
+	}
 	return ret
 }
 
@@ -1155,10 +1208,17 @@ func initializeNameWords(words, seps []string, terminator string) {
 		if n == "" {
 			continue
 		}
-		m := reInitialEnd.FindStringSubmatch(n)
+		var m []string
 		first, rest, dots := "", "", ""
-		if m != nil {
-			first, rest, dots = m[1], m[2], m[3]
+		if isSimpleASCIIWord(n) {
+			first = n[:1]
+			rest = n[1:]
+			m = []string{n, first, rest, ""}
+		} else {
+			m = reInitialEnd.FindStringSubmatch(n)
+			if m != nil {
+				first, rest, dots = m[1], m[2], m[3]
+			}
 		}
 		if m == nil && !startsRomanesque(reLeadingTags.ReplaceAllString(n, "")) && len([]rune(n)) > 1 && strings.Contains(terminator, "%s") {
 			r := []rune(n)

@@ -1,9 +1,12 @@
 package csl
 
 import (
+	"bytes"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"golang.org/x/text/collate"
@@ -283,9 +286,15 @@ func (c *ctx) dateSortKeyFrom(d *dateValue, parts []string) string {
 	return b.String()
 }
 
+type precomputedKey struct {
+	empty bool
+	han   bool
+	bytes []byte
+}
+
 type sortKeyPair struct {
 	it   *item
-	keys []string
+	keys []precomputedKey
 }
 
 func (e *engine) sortItems(items []*item, area string, sortNode *node) []*item {
@@ -296,27 +305,112 @@ func (e *engine) sortItems(items []*item, area string, sortNode *node) []*item {
 	if len(keys) == 0 {
 		return items
 	}
-	pairs := make([]*sortKeyPair, 0, len(items))
-	for _, it := range items {
-		p := &sortKeyPair{it: it}
-		for _, kn := range keys {
-			p.keys = append(p.keys, e.sortKeyValue(it, area, kn))
+	desc := make([]bool, len(keys))
+	for i, kn := range keys {
+		desc[i] = kn.attr("sort") == "descending"
+	}
+	hanFirst := e.hanFirst()
+	_ = e.usesYearSuffixVariable()
+	lang := "en-US"
+	if e.loc != nil && e.loc.primary != "" {
+		lang = e.loc.primary
+	}
+	pairs := make([]sortKeyPair, len(items))
+	if len(items) >= 32 {
+		workers := runtime.GOMAXPROCS(0)
+		if workers > 8 {
+			workers = 8
 		}
-		pairs = append(pairs, p)
+		chunk := (len(items) + workers - 1) / workers
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			lo := w * chunk
+			if lo >= len(items) {
+				break
+			}
+			hi := lo + chunk
+			if hi > len(items) {
+				hi = len(items)
+			}
+			wg.Add(1)
+			go func(lo, hi int) {
+				defer wg.Done()
+				coll := collate.New(language.Make(lang), collate.IgnoreCase, collate.IgnoreDiacritics, collate.Numeric)
+				buf := &collate.Buffer{}
+				for idx := lo; idx < hi; idx++ {
+					it := items[idx]
+					pk := make([]precomputedKey, len(keys))
+					for i, kn := range keys {
+						raw := e.sortKeyValue(it, area, kn)
+						if raw == "" {
+							pk[i].empty = true
+							continue
+						}
+						kt := sortKeyText(raw)
+						if hanFirst {
+							pk[i].han = startsHan(kt)
+						}
+						buf.Reset()
+						pk[i].bytes = append([]byte(nil), coll.KeyFromString(buf, kt)...)
+					}
+					pairs[idx] = sortKeyPair{it: it, keys: pk}
+				}
+			}(lo, hi)
+		}
+		wg.Wait()
+	} else {
+		coll := e.collator()
+		buf := &collate.Buffer{}
+		for idx, it := range items {
+			pk := make([]precomputedKey, len(keys))
+			for i, kn := range keys {
+				raw := e.sortKeyValue(it, area, kn)
+				if raw == "" {
+					pk[i].empty = true
+					continue
+				}
+				kt := sortKeyText(raw)
+				if hanFirst {
+					pk[i].han = startsHan(kt)
+				}
+				buf.Reset()
+				pk[i].bytes = append([]byte(nil), coll.KeyFromString(buf, kt)...)
+			}
+			pairs[idx] = sortKeyPair{it: it, keys: pk}
+		}
 	}
 	sort.SliceStable(pairs, func(x, y int) bool {
-		a, b := pairs[x], pairs[y]
+		a, b := pairs[x].keys, pairs[y].keys
 		for i := range keys {
-			r := e.compareSortKeys(a.keys[i], b.keys[i], keys[i].attr("sort") == "descending")
+			ak, bk := a[i], b[i]
+			if ak.empty || bk.empty {
+				if ak.empty == bk.empty {
+					continue
+				}
+				return !ak.empty
+			}
+			var r int
+			if hanFirst && ak.han != bk.han {
+				if ak.han {
+					r = -1
+				} else {
+					r = 1
+				}
+			} else {
+				r = bytes.Compare(ak.bytes, bk.bytes)
+			}
 			if r != 0 {
+				if desc[i] {
+					return r > 0
+				}
 				return r < 0
 			}
 		}
 		return false
 	})
 	out := make([]*item, len(pairs))
-	for i, p := range pairs {
-		out[i] = p.it
+	for i := range pairs {
+		out[i] = pairs[i].it
 	}
 	return out
 }

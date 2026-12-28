@@ -584,6 +584,113 @@ func inlineSearchText(title, creators string, rec *itemdata.Record) string {
 	return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
 }
 
+func appendMultiInsert(stmts []Stmt, prefix, tuple, suffix string, cols, maxRows int, args []any) []Stmt {
+	total := len(args) / cols
+	if total == 0 {
+		return stmts
+	}
+	for start := 0; start < total; start += maxRows {
+		end := start + maxRows
+		if end > total {
+			end = total
+		}
+		n := end - start
+		var sb strings.Builder
+		sb.Grow(len(prefix) + n*(len(tuple)+1) + len(suffix))
+		sb.WriteString(prefix)
+		for i := 0; i < n; i++ {
+			if i > 0 {
+				sb.WriteByte(',')
+			}
+			sb.WriteString(tuple)
+		}
+		sb.WriteString(suffix)
+		stmts = append(stmts, Stmt{
+			SQL:  sb.String(),
+			Args: args[start*cols : end*cols],
+		})
+	}
+	return stmts
+}
+
+func appendChunkedDelete(stmts []Stmt, prefix string, ids []int64) []Stmt {
+	const chunk = 400
+	for start := 0; start < len(ids); start += chunk {
+		end := start + chunk
+		if end > len(ids) {
+			end = len(ids)
+		}
+		n := end - start
+		var sb strings.Builder
+		sb.Grow(len(prefix) + n*2 + 2)
+		sb.WriteString(prefix)
+		sb.WriteByte('(')
+		args := make([]any, n)
+		for i := 0; i < n; i++ {
+			if i > 0 {
+				sb.WriteByte(',')
+			}
+			sb.WriteByte('?')
+			args[i] = ids[start+i]
+		}
+		sb.WriteByte(')')
+		stmts = append(stmts, Stmt{SQL: sb.String(), Args: args})
+	}
+	return stmts
+}
+
+func (s *Store) orphanParentKeys(libID int, keys []string) (map[string]bool, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	const chunk = 400
+	var out map[string]bool
+	for start := 0; start < len(keys); start += chunk {
+		end := start + chunk
+		if end > len(keys) {
+			end = len(keys)
+		}
+		part := keys[start:end]
+		ph := strings.Repeat("?,", len(part))
+		ph = ph[:len(ph)-1]
+		args := make([]any, 0, len(part)+1)
+		args = append(args, libID)
+		for _, k := range part {
+			args = append(args, k)
+		}
+		r, err := s.Query(`SELECT DISTINCT parent_key FROM items WHERE library=? AND parent_key IN (`+ph+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			if out == nil {
+				out = make(map[string]bool)
+			}
+			out[r.Str("parent_key")] = true
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) isOplogSuppressed() bool {
+	r, err := s.Query(`SELECT v FROM webdav_sync_meta WHERE k='oplog_suppress'`)
+	if err != nil || !r.Next() {
+		return false
+	}
+	return r.Str("v") == "1"
+}
+
+func itemOpEntityType(typ string) string {
+	switch typ {
+	case "note":
+		return "note"
+	case "annotation":
+		return "annotation"
+	default:
+		return "item"
+	}
+}
+
 func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sync.Object) ([]*itemdata.Record, error) {
 	if len(objs) == 0 {
 		return nil, nil
@@ -593,6 +700,8 @@ func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sy
 	prepared := make([]preparedItemObj, 0, len(objs))
 	keySet := make(map[string]bool, len(objs)*2)
 	lookupKeys := make([]string, 0, len(objs)*2)
+	objKeys := make([]string, 0, len(objs))
+	objKeySeen := make(map[string]bool, len(objs))
 	needColls := false
 
 	for _, obj := range objs {
@@ -632,6 +741,10 @@ func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sy
 			keySet[obj.Key] = true
 			lookupKeys = append(lookupKeys, obj.Key)
 		}
+		if !objKeySeen[obj.Key] {
+			objKeySeen[obj.Key] = true
+			objKeys = append(objKeys, obj.Key)
+		}
 		if rec.ParentKey != "" && !keySet[rec.ParentKey] {
 			keySet[rec.ParentKey] = true
 			lookupKeys = append(lookupKeys, rec.ParentKey)
@@ -648,6 +761,9 @@ func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sy
 		})
 	}
 
+	s.batchMu.Lock()
+	defer s.batchMu.Unlock()
+
 	idByKey, err := s.itemIDsByKeys(libID, lookupKeys)
 	if err != nil {
 		return nil, err
@@ -659,8 +775,31 @@ func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sy
 			return nil, err
 		}
 	}
+	orphanParents, err := s.orphanParentKeys(libID, objKeys)
+	if err != nil {
+		return nil, err
+	}
 
-	stmts := make([]Stmt, 0, len(prepared)*14)
+	needNewID := false
+	for i := range prepared {
+		if idByKey[prepared[i].obj.Key] == 0 {
+			needNewID = true
+			break
+		}
+	}
+	var nextID int64
+	if needNewID {
+		mr, err := s.Query(`SELECT COALESCE(MAX(id), 0) AS m FROM items`)
+		if err != nil {
+			return nil, err
+		}
+		if mr.Next() {
+			nextID = mr.Int("m") + 1
+		} else {
+			nextID = 1
+		}
+	}
+
 	insertedInBatch := make(map[string]bool)
 	for i := range prepared {
 		p := &prepared[i]
@@ -668,24 +807,48 @@ func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sy
 			p.id = existing
 			continue
 		}
-		if insertedInBatch[p.obj.Key] {
-			continue
-		}
-		insertedInBatch[p.obj.Key] = true
 		p.isNew = true
-		parent := int64(0)
+		p.id = nextID
+		nextID++
+		idByKey[p.obj.Key] = p.id
+		insertedInBatch[p.obj.Key] = true
+	}
+	for i := range prepared {
+		p := &prepared[i]
 		if p.rec.ParentKey != "" {
-			parent = idByKey[p.rec.ParentKey]
+			p.parentID = idByKey[p.rec.ParentKey]
 		}
-		stmts = append(stmts, Stmt{
-			SQL: `INSERT INTO items(key, library, type, parent, parent_key, version, synced, deleted, added, modified, title, creators_sort, date, listable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			Args: []any{
-				p.obj.Key, libID, p.rec.Type, parent, p.rec.ParentKey, p.obj.Version, boolInt(p.obj.Synced), boolInt(p.rec.Deleted),
-				p.rec.DateAdded, p.rec.DateModified, p.title, p.creators, p.sortDate, p.listable,
-			},
-		})
 	}
 
+	lastIdxByKey := make(map[string]int, len(prepared))
+	for i := range prepared {
+		lastIdxByKey[prepared[i].obj.Key] = i
+	}
+
+	suppressBatch := len(prepared) >= 8 && !s.isOplogSuppressed()
+	stmts := make([]Stmt, 0, len(prepared)/4+32)
+	if suppressBatch {
+		stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO webdav_sync_meta(k, v) VALUES('oplog_suppress', '1')`})
+	}
+
+	itemInsertArgs := make([]any, 0, len(prepared)*15)
+	syncObjArgs := make([]any, 0, len(prepared)*6)
+	fieldArgs := make([]any, 0, len(prepared)*16)
+	creatorArgs := make([]any, 0, len(prepared)*16)
+	tagArgs := make([]any, 0, len(prepared)*6)
+	relArgs := make([]any, 0, 16)
+	collItemArgs := make([]any, 0, len(prepared)*3)
+	bodyArgs := make([]any, 0, len(prepared)*2)
+	searchArgs := make([]any, 0, len(prepared)*4)
+	var oplogArgs []any
+	if suppressBatch {
+		oplogArgs = make([]any, 0, len(prepared)*12)
+	}
+	var updateIDs []int64
+	var deleteSearchIDs []int64
+	var updateStmts []Stmt
+	var subtypeStmts []Stmt
+	var linkStmts []Stmt
 	var rebuildKeys []string
 	rebuildKeySeen := map[string]bool{}
 	addRebuildKey := func(k string) {
@@ -695,83 +858,56 @@ func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sy
 		}
 	}
 	type noteLinkTask struct {
-		key  string
+		id   int64
 		html string
 	}
 	var noteTasks []noteLinkTask
 
 	for i := range prepared {
 		p := &prepared[i]
-		id := idByKey[p.obj.Key]
-		idExpr := `(SELECT id FROM items WHERE library=? AND key=?)`
-		idArgs := []any{libID, p.obj.Key}
-		if id != 0 {
-			idExpr = `?`
-			idArgs = []any{id}
-		}
-
-		hasParent := p.rec.ParentKey != ""
-		parentID := int64(0)
-		parentExpr := `?`
-		parentArgs := []any{int64(0)}
-		if hasParent {
-			if pid := idByKey[p.rec.ParentKey]; pid != 0 {
-				parentID = pid
-				parentArgs = []any{pid}
-			} else if insertedInBatch[p.rec.ParentKey] {
-				parentExpr = `COALESCE((SELECT id FROM items WHERE library=? AND key=?), 0)`
-				parentArgs = []any{libID, p.rec.ParentKey}
-			}
-		}
-
-		stmts = append(stmts, Stmt{
-			SQL: `INSERT INTO sync_object(lib, type, key, version, synced, json) VALUES(?,?,?,?,?,?)
-				ON CONFLICT(lib, type, key) DO UPDATE SET version=excluded.version, synced=excluded.synced, json=excluded.json`,
-			Args: []any{lKey, string(sync.TypeItem), p.obj.Key, p.obj.Version, boolInt(p.obj.Synced), p.rawJSON},
-		})
-
-		if !p.isNew {
-			args := make([]any, 0, 15)
-			args = append(args, p.rec.Type)
-			args = append(args, parentArgs...)
-			args = append(args, p.rec.ParentKey, p.obj.Version, boolInt(p.obj.Synced), boolInt(p.rec.Deleted),
-				p.rec.DateAdded, p.rec.DateModified, p.title, p.creators, p.sortDate, p.listable)
-			args = append(args, idArgs...)
-			stmts = append(stmts,
-				Stmt{
-					SQL:  `UPDATE items SET type=?, parent=` + parentExpr + `, parent_key=?, version=?, synced=?, deleted=?, added=?, modified=?, title=?, creators_sort=?, date=?, listable=? WHERE id=` + idExpr,
-					Args: args,
-				},
-				Stmt{SQL: `DELETE FROM fields WHERE item=` + idExpr, Args: idArgs},
-				Stmt{SQL: `DELETE FROM creators WHERE item=` + idExpr, Args: idArgs},
-				Stmt{SQL: `DELETE FROM tags WHERE item=` + idExpr, Args: idArgs},
-				Stmt{SQL: `DELETE FROM relations WHERE item=` + idExpr, Args: idArgs},
-				Stmt{SQL: `DELETE FROM collection_items WHERE item=` + idExpr, Args: idArgs},
+		if p.isNew {
+			itemInsertArgs = append(itemInsertArgs,
+				p.id, p.obj.Key, libID, p.rec.Type, p.parentID, p.rec.ParentKey, p.obj.Version, boolInt(p.obj.Synced), boolInt(p.rec.Deleted),
+				p.rec.DateAdded, p.rec.DateModified, p.title, p.creators, p.sortDate, p.listable,
 			)
-		} else if hasParent && parentID == 0 && insertedInBatch[p.rec.ParentKey] {
-			args := append(append([]any{}, parentArgs...), idArgs...)
-			stmts = append(stmts, Stmt{
-				SQL:  `UPDATE items SET parent=` + parentExpr + ` WHERE id=` + idExpr,
-				Args: args,
+		} else {
+			updateIDs = append(updateIDs, p.id)
+			updateStmts = append(updateStmts, Stmt{
+				SQL: `UPDATE items SET type=?, parent=?, parent_key=?, version=?, synced=?, deleted=?, added=?, modified=?, title=?, creators_sort=?, date=?, listable=? WHERE id=?`,
+				Args: []any{
+					p.rec.Type, p.parentID, p.rec.ParentKey, p.obj.Version, boolInt(p.obj.Synced), boolInt(p.rec.Deleted),
+					p.rec.DateAdded, p.rec.DateModified, p.title, p.creators, p.sortDate, p.listable, p.id,
+				},
 			})
 		}
 
+		if lastIdxByKey[p.obj.Key] != i {
+			continue
+		}
+
+		syncObjArgs = append(syncObjArgs, lKey, string(sync.TypeItem), p.obj.Key, p.obj.Version, boolInt(p.obj.Synced), p.rawJSON)
+
 		for _, f := range p.rec.Fields {
-			args := append(append([]any{}, idArgs...), f.Name, f.Value, Fold(f.Value))
-			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO fields(item, name, val, val_fold) VALUES(` + idExpr + `,?,?,?)`, Args: args})
+			fieldArgs = append(fieldArgs, p.id, f.Name, f.Value, Fold(f.Value))
 		}
 		for ord, c := range p.rec.Creators {
-			args := append(append([]any{}, idArgs...), ord, c.First, c.Last, c.Mode, c.Role, Fold(c.Last), Fold(c.First))
-			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO creators(item, ord, first, last, mode, role, last_fold, first_fold) VALUES(` + idExpr + `,?,?,?,?,?,?,?)`, Args: args})
+			creatorArgs = append(creatorArgs, p.id, ord, c.First, c.Last, c.Mode, c.Role, Fold(c.Last), Fold(c.First))
 		}
 		for _, tag := range p.rec.Tags {
-			args := append(append([]any{}, idArgs...), tag, p.rec.TagTypes[tag])
-			stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO tags(item, name, type) VALUES(` + idExpr + `,?,?)`, Args: args})
+			tagType := p.rec.TagTypes[tag]
+			tagArgs = append(tagArgs, p.id, tag, tagType)
+			if suppressBatch {
+				payload, _ := json.Marshal(map[string]any{"itemKey": p.obj.Key, "tag": tag, "type": tagType})
+				oplogArgs = append(oplogArgs, "tag", p.obj.Key+":"+tag, "upsert", libID, p.id, string(payload))
+			}
 		}
 		for pred, vals := range p.rec.Relations {
 			for _, v := range vals {
-				args := append(append([]any{}, idArgs...), pred, v)
-				stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO relations(item, predicate, object) VALUES(` + idExpr + `,?,?)`, Args: args})
+				relArgs = append(relArgs, p.id, pred, v)
+				if suppressBatch {
+					payload, _ := json.Marshal(map[string]any{"itemKey": p.obj.Key, "predicate": pred, "object": v})
+					oplogArgs = append(oplogArgs, "relation", p.obj.Key+"|"+pred+"|"+v, "upsert", libID, p.id, string(payload))
+				}
 			}
 		}
 		if len(p.rec.Collections) > 0 {
@@ -779,108 +915,145 @@ func (s *Store) putItemObjects(ctx context.Context, lib sync.Library, objs []*sy
 			for _, ck := range p.rec.Collections {
 				if cid := collMap[ck]; cid != 0 {
 					validColls = append(validColls, ck)
-					args := append([]any{cid}, idArgs...)
-					stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO collection_items(coll, item, ord) VALUES(?,` + idExpr + `,0)`, Args: args})
+					collItemArgs = append(collItemArgs, cid, p.id, 0)
 				}
 			}
 			p.rec.Collections = validColls
 		}
 		if p.rec.Type == "note" {
 			html := p.rec.Note
-			args := append(append(append([]any{}, idArgs...), parentArgs...), noteTitle(html), html)
-			stmts = append(stmts,
-				Stmt{SQL: `INSERT OR REPLACE INTO notes(item, parent, title, html) VALUES(` + idExpr + `,` + parentExpr + `,?,?)`, Args: args},
-				Stmt{SQL: `DELETE FROM annotations WHERE item=` + idExpr, Args: idArgs},
-				Stmt{SQL: `DELETE FROM attachments WHERE item=` + idExpr, Args: idArgs},
-			)
+			subtypeStmts = append(subtypeStmts, Stmt{
+				SQL:  `INSERT OR REPLACE INTO notes(item, parent, title, html) VALUES(?,?,?,?)`,
+				Args: []any{p.id, p.parentID, noteTitle(html), html},
+			})
+			if !p.isNew {
+				subtypeStmts = append(subtypeStmts,
+					Stmt{SQL: `DELETE FROM annotations WHERE item=?`, Args: []any{p.id}},
+					Stmt{SQL: `DELETE FROM attachments WHERE item=?`, Args: []any{p.id}},
+				)
+			}
 			if !p.isNew || len(noteRefKeys(html)) > 0 {
-				noteTasks = append(noteTasks, noteLinkTask{key: p.obj.Key, html: html})
+				noteTasks = append(noteTasks, noteLinkTask{id: p.id, html: html})
 			}
 		}
 		if p.rec.Type == "attachment" {
 			path := p.rec.AttachmentPath()
-			args := append(append(append([]any{}, idArgs...), parentArgs...), p.rec.Attachment.LinkMode, p.rec.Attachment.ContentType, path, 0, p.rec.Attachment.MD5, p.rec.Attachment.MTime)
-			stmts = append(stmts,
-				Stmt{SQL: `INSERT OR REPLACE INTO attachments(item, parent, link_mode, content_type, path, sync_state, hash, mtime) VALUES(` + idExpr + `,` + parentExpr + `,?,?,?,?,?,?)`, Args: args},
-				Stmt{SQL: `DELETE FROM notes WHERE item=` + idExpr, Args: idArgs},
-				Stmt{SQL: `DELETE FROM annotations WHERE item=` + idExpr, Args: idArgs},
-			)
+			subtypeStmts = append(subtypeStmts, Stmt{
+				SQL:  `INSERT OR REPLACE INTO attachments(item, parent, link_mode, content_type, path, sync_state, hash, mtime) VALUES(?,?,?,?,?,?,?,?)`,
+				Args: []any{p.id, p.parentID, p.rec.Attachment.LinkMode, p.rec.Attachment.ContentType, path, 0, p.rec.Attachment.MD5, p.rec.Attachment.MTime},
+			})
+			if !p.isNew {
+				subtypeStmts = append(subtypeStmts,
+					Stmt{SQL: `DELETE FROM notes WHERE item=?`, Args: []any{p.id}},
+					Stmt{SQL: `DELETE FROM annotations WHERE item=?`, Args: []any{p.id}},
+				)
+			}
 		}
 		if p.rec.Type == "annotation" {
-			args := append(append(append([]any{}, idArgs...), parentArgs...),
-				itemdata.AnnotationTypeCode(p.rec.Annotation.Type), p.rec.Annotation.Author, p.rec.Annotation.Text,
-				p.rec.Annotation.Comment, p.rec.Annotation.Color, p.rec.Annotation.Page, p.rec.Annotation.Sort, p.rec.Annotation.Position, boolInt(p.rec.Annotation.External))
-			stmts = append(stmts,
-				Stmt{SQL: `INSERT OR REPLACE INTO annotations(item, parent, type, author, text, comment, color, page, sort, position, external) VALUES(` + idExpr + `,` + parentExpr + `,?,?,?,?,?,?,?,?,?)`, Args: args},
-				Stmt{SQL: `DELETE FROM notes WHERE item=` + idExpr, Args: idArgs},
-				Stmt{SQL: `DELETE FROM attachments WHERE item=` + idExpr, Args: idArgs},
-			)
+			subtypeStmts = append(subtypeStmts, Stmt{
+				SQL: `INSERT OR REPLACE INTO annotations(item, parent, type, author, text, comment, color, page, sort, position, external) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+				Args: []any{
+					p.id, p.parentID, itemdata.AnnotationTypeCode(p.rec.Annotation.Type), p.rec.Annotation.Author, p.rec.Annotation.Text,
+					p.rec.Annotation.Comment, p.rec.Annotation.Color, p.rec.Annotation.Page, p.rec.Annotation.Sort, p.rec.Annotation.Position, boolInt(p.rec.Annotation.External),
+				},
+			})
+			if !p.isNew {
+				subtypeStmts = append(subtypeStmts,
+					Stmt{SQL: `DELETE FROM notes WHERE item=?`, Args: []any{p.id}},
+					Stmt{SQL: `DELETE FROM attachments WHERE item=?`, Args: []any{p.id}},
+				)
+			}
 		}
 
-		linkArgs := append(append(append([]any{}, idArgs...), libID, p.obj.Key), idArgs...)
-		stmts = append(stmts, Stmt{
-			SQL:  `UPDATE items SET parent=` + idExpr + ` WHERE library=? AND parent_key=? AND parent<>` + idExpr,
-			Args: linkArgs,
-		})
+		if orphanParents[p.obj.Key] {
+			linkStmts = append(linkStmts, Stmt{
+				SQL:  `UPDATE items SET parent=? WHERE library=? AND parent_key=? AND parent<>?`,
+				Args: []any{p.id, libID, p.obj.Key, p.id},
+			})
+		}
 
-		parentResolved := parentID != 0 || (hasParent && insertedInBatch[p.rec.ParentKey])
+		parentResolved := p.parentID != 0
 		if p.rec.Type != "attachment" && !parentResolved {
 			text := inlineSearchText(p.title, p.creators, p.rec)
-			bodyArgs := append(append([]any{}, idArgs...), text)
-			searchArgs := append(append([]any{}, idArgs...), tokenize.Index(p.title), tokenize.Index(p.creators), tokenize.Index(text))
-			stmts = append(stmts,
-				Stmt{SQL: `INSERT OR REPLACE INTO bodies(item, text) VALUES(` + idExpr + `,?)`, Args: bodyArgs},
-				Stmt{SQL: `DELETE FROM search WHERE rowid=` + idExpr, Args: idArgs},
-				Stmt{SQL: `INSERT INTO search(rowid, title, creators, body) VALUES(` + idExpr + `,?,?,?)`, Args: searchArgs},
-			)
+			bodyArgs = append(bodyArgs, p.id, text)
+			if !p.isNew {
+				deleteSearchIDs = append(deleteSearchIDs, p.id)
+			}
+			searchArgs = append(searchArgs, p.id, tokenize.Index(p.title), tokenize.Index(p.creators), tokenize.Index(text))
 		} else {
 			addRebuildKey(p.obj.Key)
 			if parentResolved {
 				addRebuildKey(p.rec.ParentKey)
 			}
 		}
+
+		if suppressBatch {
+			oplogArgs = append(oplogArgs, itemOpEntityType(p.rec.Type), p.obj.Key, "upsert", libID, p.id, "")
+		}
+	}
+
+	stmts = appendMultiInsert(stmts,
+		`INSERT INTO items(id, key, library, type, parent, parent_key, version, synced, deleted, added, modified, title, creators_sort, date, listable) VALUES `,
+		`(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, "", 15, 50, itemInsertArgs)
+	stmts = append(stmts, updateStmts...)
+	if len(updateIDs) > 0 {
+		stmts = appendChunkedDelete(stmts, `DELETE FROM fields WHERE item IN `, updateIDs)
+		stmts = appendChunkedDelete(stmts, `DELETE FROM creators WHERE item IN `, updateIDs)
+		stmts = appendChunkedDelete(stmts, `DELETE FROM tags WHERE item IN `, updateIDs)
+		stmts = appendChunkedDelete(stmts, `DELETE FROM relations WHERE item IN `, updateIDs)
+		stmts = appendChunkedDelete(stmts, `DELETE FROM collection_items WHERE item IN `, updateIDs)
+	}
+	stmts = appendMultiInsert(stmts,
+		`INSERT INTO sync_object(lib, type, key, version, synced, json) VALUES `,
+		`(?,?,?,?,?,?)`,
+		` ON CONFLICT(lib, type, key) DO UPDATE SET version=excluded.version, synced=excluded.synced, json=excluded.json`,
+		6, 120, syncObjArgs)
+	stmts = appendMultiInsert(stmts,
+		`INSERT OR REPLACE INTO fields(item, name, val, val_fold) VALUES `,
+		`(?,?,?,?)`, "", 4, 200, fieldArgs)
+	stmts = appendMultiInsert(stmts,
+		`INSERT OR REPLACE INTO creators(item, ord, first, last, mode, role, last_fold, first_fold) VALUES `,
+		`(?,?,?,?,?,?,?,?)`, "", 8, 100, creatorArgs)
+	stmts = appendMultiInsert(stmts,
+		`INSERT OR REPLACE INTO tags(item, name, type) VALUES `,
+		`(?,?,?)`, "", 3, 250, tagArgs)
+	stmts = appendMultiInsert(stmts,
+		`INSERT OR REPLACE INTO relations(item, predicate, object) VALUES `,
+		`(?,?,?)`, "", 3, 250, relArgs)
+	stmts = appendMultiInsert(stmts,
+		`INSERT OR REPLACE INTO collection_items(coll, item, ord) VALUES `,
+		`(?,?,?)`, "", 3, 250, collItemArgs)
+	stmts = append(stmts, subtypeStmts...)
+	stmts = append(stmts, linkStmts...)
+	stmts = appendMultiInsert(stmts,
+		`INSERT OR REPLACE INTO bodies(item, text) VALUES `,
+		`(?,?)`, "", 2, 300, bodyArgs)
+	if len(deleteSearchIDs) > 0 {
+		stmts = appendChunkedDelete(stmts, `DELETE FROM search WHERE rowid IN `, deleteSearchIDs)
+	}
+	stmts = appendMultiInsert(stmts,
+		`INSERT INTO search(rowid, title, creators, body) VALUES `,
+		`(?,?,?,?)`, "", 4, 150, searchArgs)
+	if suppressBatch {
+		stmts = appendMultiInsert(stmts,
+			`INSERT INTO webdav_oplog(entity_type, entity_key, op, library, row_id, payload) VALUES `,
+			`(?,?,?,?,?,?)`, "", 6, 120, oplogArgs)
+		stmts = append(stmts, Stmt{SQL: `INSERT OR REPLACE INTO webdav_sync_meta(k, v) VALUES('oplog_suppress', '0')`})
 	}
 
 	if err := s.Batch(stmts); err != nil {
 		return nil, err
 	}
 
-	if len(noteTasks) > 0 || len(rebuildKeys) > 0 {
-		needLookup := make([]string, 0, len(noteTasks)+len(rebuildKeys))
-		needSeen := map[string]bool{}
-		addNeed := func(k string) {
-			if k != "" && idByKey[k] == 0 && !needSeen[k] {
-				needSeen[k] = true
-				needLookup = append(needLookup, k)
-			}
+	for _, nt := range noteTasks {
+		if err := s.indexNoteLinks(nt.id, libID, nt.html); err != nil {
+			return nil, err
 		}
-		for _, nt := range noteTasks {
-			addNeed(nt.key)
-		}
-		for _, rk := range rebuildKeys {
-			addNeed(rk)
-		}
-		if len(needLookup) > 0 {
-			fetched, err := s.itemIDsByKeys(libID, needLookup)
-			if err != nil {
+	}
+	for _, rk := range rebuildKeys {
+		if id := idByKey[rk]; id != 0 {
+			if err := s.rebuildSearch(id); err != nil {
 				return nil, err
-			}
-			for k, id := range fetched {
-				idByKey[k] = id
-			}
-		}
-		for _, nt := range noteTasks {
-			if id := idByKey[nt.key]; id != 0 {
-				if err := s.indexNoteLinks(id, libID, nt.html); err != nil {
-					return nil, err
-				}
-			}
-		}
-		for _, rk := range rebuildKeys {
-			if id := idByKey[rk]; id != 0 {
-				if err := s.rebuildSearch(id); err != nil {
-					return nil, err
-				}
 			}
 		}
 	}

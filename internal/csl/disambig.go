@@ -1,7 +1,9 @@
 package csl
 
 import (
+	"runtime"
 	"strings"
+	"sync"
 )
 
 const (
@@ -168,6 +170,12 @@ func (d *disambiguator) renderText(id string) string {
 }
 
 func (d *disambiguator) countDisambigConds() int {
+	if d.e.style == nil || d.e.style.citation == nil {
+		return 0
+	}
+	if d.e.style.maxDisambigChecked {
+		return d.e.style.maxDisambig
+	}
 	seenMacros := map[string]bool{}
 	var scan func(n *node, depth int) int
 	scan = func(n *node, depth int) int {
@@ -191,10 +199,10 @@ func (d *disambiguator) countDisambigConds() int {
 		}
 		return total
 	}
-	if d.e.style == nil || d.e.style.citation == nil {
-		return 0
-	}
-	return scan(d.e.style.citation, 0)
+	res := scan(d.e.style.citation, 0)
+	d.e.style.maxDisambig = res
+	d.e.style.maxDisambigChecked = true
+	return res
 }
 
 func (d *disambiguator) compute(clusters [][]citeItem) {
@@ -240,19 +248,53 @@ func (d *disambiguator) compute(clusters [][]citeItem) {
 	d.hasInitializeWith = d.styleHasInitializeWith()
 
 	if d.addGivens && d.rule != "by-cite" {
-		d.expandGivensByRule(order)
-		d.resetStuckGivens(order)
-		d.propagateGivens(order)
+		d.expandGivensByRuleFast(order)
 	}
 
 	groups := map[string][]string{}
 	var groupOrder []string
-	for _, id := range order {
-		key := d.renderText(id)
-		if _, ok := groups[key]; !ok {
-			groupOrder = append(groupOrder, key)
+	if len(order) >= 32 {
+		_ = d.e.usesYearSuffixVariable()
+		rendered := make([]string, len(order))
+		workers := runtime.GOMAXPROCS(0)
+		if workers > 8 {
+			workers = 8
 		}
-		groups[key] = append(groups[key], id)
+		chunk := (len(order) + workers - 1) / workers
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			lo := w * chunk
+			if lo >= len(order) {
+				break
+			}
+			hi := lo + chunk
+			if hi > len(order) {
+				hi = len(order)
+			}
+			wg.Add(1)
+			go func(lo, hi int) {
+				defer wg.Done()
+				for i := lo; i < hi; i++ {
+					rendered[i] = d.renderText(order[i])
+				}
+			}(lo, hi)
+		}
+		wg.Wait()
+		for i, id := range order {
+			key := rendered[i]
+			if _, ok := groups[key]; !ok {
+				groupOrder = append(groupOrder, key)
+			}
+			groups[key] = append(groups[key], id)
+		}
+	} else {
+		for _, id := range order {
+			key := d.renderText(id)
+			if _, ok := groups[key]; !ok {
+				groupOrder = append(groupOrder, key)
+			}
+			groups[key] = append(groups[key], id)
+		}
 	}
 	for _, key := range groupOrder {
 		members := groups[key]
@@ -441,6 +483,12 @@ func (d *disambiguator) tryDisambigCond(ids []string) {
 }
 
 func (e *engine) usesYearSuffixVariable() bool {
+	if e.style == nil {
+		return false
+	}
+	if e.style.usesYearSuffixChecked {
+		return e.style.usesYearSuffix
+	}
 	var scan func(n *node, depth int) bool
 	scan = func(n *node, depth int) bool {
 		if n == nil || depth > 24 {
@@ -467,12 +515,16 @@ func (e *engine) usesYearSuffixVariable() bool {
 		}
 		return false
 	}
+	res := false
 	for _, area := range []*node{e.style.citation, e.style.bibliography} {
 		if scan(area, 0) {
-			return true
+			res = true
+			break
 		}
 	}
-	return false
+	e.style.usesYearSuffix = res
+	e.style.usesYearSuffixChecked = true
+	return res
 }
 
 func (c *ctx) implicitYearSuffix() string {
@@ -486,31 +538,274 @@ func (c *ctx) implicitYearSuffix() string {
 }
 
 func (d *disambiguator) styleHasInitializeWith() bool {
-	if d.e.style != nil && d.e.style.root != nil && d.e.style.root.has("initialize-with") {
-		return true
-	}
-	var scan func(n *node, depth int) bool
-	scan = func(n *node, depth int) bool {
-		if n == nil || depth > 24 {
-			return false
-		}
-		if n.has("initialize-with") {
-			return true
-		}
-		if n.name == "text" && n.attr("macro") != "" {
-			return scan(d.e.style.macros[n.attr("macro")], depth+1)
-		}
-		for _, k := range n.kids {
-			if scan(k, depth+1) {
-				return true
-			}
-		}
+	if d.e.style == nil {
 		return false
 	}
-	if d.e.style != nil && d.e.style.citation != nil && scan(d.e.style.citation, 0) {
-		return true
+	if d.e.style.hasInitWithChecked {
+		return d.e.style.hasInitWith
 	}
-	return false
+	res := false
+	if d.e.style.root != nil && d.e.style.root.has("initialize-with") {
+		res = true
+	} else {
+		var scan func(n *node, depth int) bool
+		scan = func(n *node, depth int) bool {
+			if n == nil || depth > 24 {
+				return false
+			}
+			if n.has("initialize-with") {
+				return true
+			}
+			if n.name == "text" && n.attr("macro") != "" {
+				return scan(d.e.style.macros[n.attr("macro")], depth+1)
+			}
+			for _, k := range n.kids {
+				if scan(k, depth+1) {
+					return true
+				}
+			}
+			return false
+		}
+		if d.e.style.citation != nil && scan(d.e.style.citation, 0) {
+			res = true
+		}
+	}
+	d.e.style.hasInitWith = res
+	d.e.style.hasInitWithChecked = true
+	return res
+}
+
+type givenBucketKey struct {
+	pos    int
+	family string
+	ndp    string
+}
+
+type givenItemCount struct {
+	given string
+	key   string
+	count int
+}
+
+type givenBucket struct {
+	items []givenItemCount
+}
+
+func (d *disambiguator) renderGivenCached(cache map[string][3]string, hasCache map[string][3]bool, given string, level int) string {
+	if level == givenDefault {
+		return ""
+	}
+	if h := hasCache[given]; h[level] {
+		return cache[given][level]
+	}
+	var out string
+	switch level {
+	case givenFull:
+		out = initializeWithStr(given, ".", true, true)
+	case givenInitials:
+		if !d.hasInitializeWith {
+			out = given
+		} else {
+			out = initializeWithStr(given, ".", true, false)
+		}
+	}
+	c := cache[given]
+	c[level] = out
+	cache[given] = c
+	h := hasCache[given]
+	h[level] = true
+	hasCache[given] = h
+	return out
+}
+
+func (d *disambiguator) expandGivensByRuleFast(ids []string) {
+	primary := d.rule == "primary-name" || d.rule == "primary-name-with-initials"
+	withInitials := strings.HasSuffix(d.rule, "-with-initials")
+	maxLvl := givenFull
+	if withInitials {
+		maxLvl = givenInitials
+	}
+
+	rawBuckets := make(map[givenBucketKey]map[string]int, len(ids))
+	nameLists := make([][]*nameValue, len(ids))
+	for idx, id := range ids {
+		list := d.nameList(id)
+		nameLists[idx] = list
+		limit := len(list)
+		if primary && limit > 1 {
+			limit = 1
+		}
+		for pos := 0; pos < limit; pos++ {
+			nv := list[pos]
+			if nv.given == "" {
+				continue
+			}
+			bk := givenBucketKey{pos: pos, family: nv.family, ndp: nv.nonDroppingParticle}
+			m := rawBuckets[bk]
+			if m == nil {
+				m = map[string]int{}
+				rawBuckets[bk] = m
+			}
+			m[nv.given]++
+		}
+	}
+
+	buckets := make([]givenBucket, 0, len(rawBuckets))
+	for bk, m := range rawBuckets {
+		if len(m) < 2 {
+			continue
+		}
+		b := givenBucket{items: make([]givenItemCount, 0, len(m))}
+		for g, cnt := range m {
+			b.items = append(b.items, givenItemCount{given: g, key: bk.family + "\x00" + g, count: cnt})
+		}
+		buckets = append(buckets, b)
+	}
+	if len(buckets) == 0 {
+		return
+	}
+
+	rCache := make(map[string][3]string, 64)
+	rHas := make(map[string][3]bool, 64)
+
+	ambigOf := func(levels map[string]int) int {
+		total := 0
+		for _, b := range buckets {
+			byRender := make(map[string][2]int, len(b.items))
+			for _, it := range b.items {
+				rv := d.renderGivenCached(rCache, rHas, it.given, levels[it.key])
+				st := byRender[rv]
+				st[0] += it.count
+				st[1] += it.count * it.count
+				byRender[rv] = st
+			}
+			for _, st := range byRender {
+				if st[0]*st[0] > st[1] {
+					total += (st[0]*st[0] - st[1]) / 2
+				}
+			}
+		}
+		return total
+	}
+
+	cloneLevels := func(src map[string]int) map[string]int {
+		dst := make(map[string]int, len(src))
+		for k, v := range src {
+			dst[k] = v
+		}
+		return dst
+	}
+
+	levels := map[string]int{}
+	bestAmbig := ambigOf(levels)
+	if bestAmbig == 0 {
+		return
+	}
+	bestLevels := cloneLevels(levels)
+
+	for round := 0; round < 4; round++ {
+		changed := false
+		next := cloneLevels(levels)
+		for _, b := range buckets {
+			byRender := make(map[string][]givenItemCount, len(b.items))
+			for _, it := range b.items {
+				rv := d.renderGivenCached(rCache, rHas, it.given, levels[it.key])
+				byRender[rv] = append(byRender[rv], it)
+			}
+			for _, group := range byRender {
+				if len(group) < 2 {
+					continue
+				}
+				bumpable := 0
+				for _, it := range group {
+					if levels[it.key] < givenFull {
+						bumpable++
+					}
+				}
+				if bumpable < 2 {
+					continue
+				}
+				for _, it := range group {
+					lv := levels[it.key]
+					if lv < givenFull {
+						nl := lv + 1
+						if nl > maxLvl {
+							nl = maxLvl
+						}
+						if nl > next[it.key] {
+							next[it.key] = nl
+							changed = true
+						}
+					}
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+		levels = next
+		cur := ambigOf(levels)
+		if cur < bestAmbig {
+			bestAmbig = cur
+			bestLevels = cloneLevels(levels)
+			if bestAmbig == 0 {
+				break
+			}
+		}
+	}
+	levels = bestLevels
+
+	keep := make(map[string]bool, len(levels))
+	for _, b := range buckets {
+		firstVal := ""
+		diff := false
+		for i, it := range b.items {
+			rv := d.renderGivenCached(rCache, rHas, it.given, levels[it.key])
+			if i == 0 {
+				firstVal = rv
+			} else if rv != firstVal {
+				diff = true
+				break
+			}
+		}
+		if diff {
+			for _, it := range b.items {
+				keep[it.key] = true
+			}
+		}
+	}
+	for k := range levels {
+		if !keep[k] || levels[k] == 0 {
+			delete(levels, k)
+		}
+	}
+	if len(levels) == 0 {
+		return
+	}
+
+	for idx, id := range ids {
+		list := nameLists[idx]
+		limit := len(list)
+		if primary && limit > 1 {
+			limit = 1
+		}
+		var cfg *ambigConfig
+		for pos := 0; pos < limit; pos++ {
+			nv := list[pos]
+			if nv.given == "" {
+				continue
+			}
+			fk := nv.family + "\x00" + nv.given
+			if lv := levels[fk]; lv > 0 {
+				if cfg == nil {
+					cfg = d.config(id)
+				}
+				if lv > cfg.givens[fk] {
+					cfg.givens[fk] = lv
+				}
+			}
+		}
+	}
 }
 
 func (d *disambiguator) propagateGivens(ids []string) {

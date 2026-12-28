@@ -32,8 +32,12 @@ func rectMask(b image.Rectangle, r geom.Rect) *raster.Mask {
 				row[x-b.Min.X] = coverage(cx * cy)
 			}
 		}
-		for x := lo; x < hi; x++ {
-			row[x-b.Min.X] = full
+		if lo < hi {
+			mid := row[lo-b.Min.X : hi-b.Min.X]
+			mid[0] = full
+			for filled := 1; filled < len(mid); filled *= 2 {
+				copy(mid[filled:], mid[:filled])
+			}
 		}
 		for x := hi; x < end; x++ {
 			if cx := spanOverlap(float64(x), x0, x1); cx > 0 {

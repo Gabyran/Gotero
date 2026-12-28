@@ -1,7 +1,7 @@
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
-PRAGMA temp_store=FILE;
-PRAGMA cache_size=-2000;
+PRAGMA temp_store=MEMORY;
+PRAGMA cache_size=-8000;
 PRAGMA mmap_size=0;
 
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS items(
 );
 CREATE UNIQUE INDEX IF NOT EXISTS items_key ON items(library, key);
 CREATE INDEX IF NOT EXISTS items_parent ON items(parent);
+CREATE INDEX IF NOT EXISTS items_parent_key ON items(library, parent_key) WHERE parent_key <> '';
 CREATE INDEX IF NOT EXISTS items_type ON items(type);
 CREATE INDEX IF NOT EXISTS items_title ON items(title);
 CREATE INDEX IF NOT EXISTS items_list ON items(listable, deleted, title COLLATE NOCASE);

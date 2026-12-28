@@ -112,20 +112,50 @@ func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, r
 	if err != nil {
 		return 0, attach, err
 	}
-	saved, err := a.st.SaveItems(ctx, lib, a.translatedTags(a.withoutAssociatedFiles(datas), forceTagType))
+	prepared := a.translatedTags(a.withoutAssociatedFiles(datas), forceTagType)
+	prePlaced := false
+	if len(res.Collections) == 0 && len(prepared) > 0 && (collName != "" || target != 0) {
+		root := target
+		if collName != "" {
+			name, err := a.uniqueImportCollectionName(int64(lib), collName)
+			if err != nil {
+				return 0, attach, err
+			}
+			id, err := a.st.CreateCollectionIn(int64(lib), name, 0)
+			if err != nil {
+				return 0, attach, err
+			}
+			root = id
+		}
+		if root != 0 {
+			if _, collKey, err := a.st.CollectionRef(root); err == nil && collKey != "" {
+				for i := range prepared {
+					if prepared[i].ParentItem == "" && prepared[i].ItemType != "annotation" {
+						prepared[i].Collections = append(prepared[i].Collections, collKey)
+					}
+				}
+				prePlaced = true
+			}
+		}
+	}
+	saved, err := a.st.SaveItems(ctx, lib, prepared)
 	if err != nil {
 		return 0, attach, err
 	}
-	if err := a.placeImported(lib, target, collName, saved, res.Collections); err != nil {
-		return len(saved), attach, err
+	if !prePlaced {
+		if err := a.placeImported(lib, target, collName, saved, res.Collections); err != nil {
+			return len(saved), attach, err
+		}
 	}
 	a.onUI(func() {
 		a.refreshLibrary(a.sig().selID.Peek())
 	})
-	attach = a.importAttachments(lib, res.Attachments, baseDir)
-	a.onUI(func() {
-		a.refreshLibrary(a.sig().selID.Peek())
-	})
+	if len(res.Attachments) > 0 {
+		attach = a.importAttachments(lib, res.Attachments, baseDir)
+		a.onUI(func() {
+			a.refreshLibrary(a.sig().selID.Peek())
+		})
+	}
 	return len(saved), attach, nil
 }
 

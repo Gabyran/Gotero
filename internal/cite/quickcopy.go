@@ -120,15 +120,11 @@ func (q *QuickCopy) Content(ctx context.Context, setting string, items []map[str
 		return &Content{Text: text, HTML: html}, nil
 	}
 
-	htmlResult, err := engine.Bibliography(ctx, ids, "html")
+	dual, err := engine.BibliographyHTMLAndText(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	textResult, err := engine.Bibliography(ctx, ids, "text")
-	if err != nil {
-		return nil, err
-	}
-	content := &Content{Text: textResult.Output, HTML: htmlResult.Output}
+	content := &Content{Text: dual.Text, HTML: dual.HTML}
 	if format.ContentType == "html" {
 		content.Text = content.HTML
 	}

@@ -21,6 +21,7 @@ type Store struct {
 	dir        string
 	path       string
 	gen        atomic.Int64
+	dataGen    atomic.Int64
 	closed     atomic.Bool
 	changeMu   sync.Mutex
 	changeSubs map[uint64]chan struct{}
@@ -32,6 +33,7 @@ type Store struct {
 	prefLoaded bool
 	prefSeq    uint64
 	opMu       sync.RWMutex
+	batchMu    sync.Mutex
 	backupMu   sync.Mutex
 }
 
@@ -69,7 +71,7 @@ func (s *Store) notifyChanges() {
 	s.changeMu.Unlock()
 }
 
-const currentSchemaVersion = 1
+const currentSchemaVersion = 2
 
 var (
 	schemaInitOnce sync.Once
@@ -131,6 +133,21 @@ func Open(path string) (*Store, error) {
 		userVer = vr.Int("user_version")
 	}
 	if userVer >= currentSchemaVersion {
+		if err := s.initWebDAVRuntime(); err != nil {
+			db.Close()
+			return nil, err
+		}
+		return s, nil
+	}
+	if userVer == 1 {
+		v2Stmts := []sqlite.Statement{
+			{SQL: `CREATE INDEX IF NOT EXISTS items_parent_key ON items(library, parent_key) WHERE parent_key <> ''`},
+			{SQL: fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion)},
+		}
+		if _, err := db.Transaction(s.ctx, v2Stmts); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("schema v2: %w", err)
+		}
 		if err := s.initWebDAVRuntime(); err != nil {
 			db.Close()
 			return nil, err
@@ -318,9 +335,17 @@ func containsPrefsSQL(q string) bool {
 	return strings.Contains(strings.ToLower(q), "prefs")
 }
 
+func (s *Store) DataGen() int64 {
+	if s == nil {
+		return 0
+	}
+	return s.dataGen.Load()
+}
+
 func (s *Store) Exec(q string, args ...any) error {
 	s.opMu.RLock()
 	s.gen.Add(1)
+	s.dataGen.Add(1)
 	_, err := s.db.Execute(s.ctx, q, args...)
 	s.opMu.RUnlock()
 	if err == nil {
@@ -338,6 +363,7 @@ func (s *Store) Batch(stmts []Stmt) error {
 	}
 	s.opMu.RLock()
 	s.gen.Add(1)
+	s.dataGen.Add(1)
 	touchesPrefs := false
 	out := make([]sqlite.Statement, len(stmts))
 	for i, st := range stmts {

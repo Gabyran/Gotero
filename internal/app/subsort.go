@@ -50,10 +50,7 @@ func (a *App) setSubSort(col string) {
 	keep := a.sig().selID.Peek()
 	a.subSort = col
 	a.saveSort()
-	a.reload()
-	if i, ok := a.index[keep]; ok {
-		a.selectItem(i)
-	}
+	a.resortAfterSortChange(keep)
 }
 
 func (a *App) dropHiddenSubSort() {

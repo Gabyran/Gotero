@@ -280,10 +280,7 @@ func (a *App) setSortColumn(col string) {
 		a.subSort = ""
 	}
 	a.saveSort()
-	a.reload()
-	if i, ok := a.index[keep]; ok {
-		a.selectItem(i)
-	}
+	a.resortAfterSortChange(keep)
 	a.viewMenuChanged()
 }
 

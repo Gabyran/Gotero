@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"golang.org/x/text/collate"
@@ -278,6 +279,8 @@ func (r *Runtime) Call(ctx context.Context, request map[string]any) (out json.Ra
 		return json.Marshal(map[string]any{"ok": true})
 	case "bibliography":
 		return r.bibliography(e, request)
+	case "bibliography_both":
+		return r.bibliographyBoth(e, request)
 	case "citation":
 		return r.citation(e, request)
 	case "renderDocument":
@@ -308,12 +311,6 @@ func (r *Runtime) acquire(request map[string]any) (json.RawMessage, error) {
 		e.setFormat(format)
 		e.wrapURLAndDOI = true
 		e.renderIDs = nil
-		e.items = map[string]*item{}
-		e.order = nil
-		store := r.store(handle)
-		for id, raw := range store {
-			e.putItem(id, raw)
-		}
 		return json.Marshal(map[string]any{
 			"created":         false,
 			"styleClass":      e.style.class,
@@ -429,15 +426,35 @@ func (r *Runtime) bibliography(e *engine, request map[string]any) (json.RawMessa
 	})
 }
 
-func joinStrings(parts []string, sep string) string {
-	out := ""
-	for i, p := range parts {
-		if i > 0 {
-			out += sep
+func (r *Runtime) bibliographyBoth(e *engine, request map[string]any) (json.RawMessage, error) {
+	ids := stringList(request["ids"])
+	e.setFormat("html")
+	e.updateItems(ids)
+	asCitationList, _ := request["asCitationList"].(bool)
+	if !asCitationList {
+		if bib := e.makeBibliographyDual(); bib != nil {
+			htmlOut := inlineCSSHTML(bib.htmlParams, bib.htmlParams.BibStart+strings.Join(bib.htmlEntries, "")+bib.htmlParams.BibEnd)
+			textOut := bib.textParams.BibStart + strings.Join(bib.textEntries, "") + bib.textParams.BibEnd
+			return json.Marshal(map[string]any{
+				"kind": "bibliography",
+				"html": htmlOut,
+				"text": textOut,
+			})
 		}
-		out += p
 	}
-	return out
+	e.setFormat("html")
+	htmlOut := e.citationList(ids)
+	e.setFormat("text")
+	textOut := e.citationList(ids)
+	return json.Marshal(map[string]any{
+		"kind": "citations",
+		"html": htmlOut,
+		"text": textOut,
+	})
+}
+
+func joinStrings(parts []string, sep string) string {
+	return strings.Join(parts, sep)
 }
 
 func rtfBibStyle(p *bibParams) string {

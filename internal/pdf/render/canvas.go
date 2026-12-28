@@ -190,7 +190,39 @@ func (c *Canvas) StrokePath(p *geom.Path, m geom.Matrix, st raster.StrokeStyle, 
 
 func (c *Canvas) FillRect(r image.Rectangle, d *Draw) {
 	r = r.Intersect(c.clipRect(d))
+	if d.SoftMask != nil {
+		r = r.Intersect(d.SoftMask.Rect)
+	}
 	if r.Empty() {
+		return
+	}
+	L := c.top()
+	img := L.img
+	r = r.Intersect(img.Rect)
+	if r.Empty() {
+		return
+	}
+	var clipMask *raster.Mask
+	if d.Clip != nil && d.Clip.Mask != nil && !r.In(d.Clip.OpaqueRect) {
+		clipMask = d.Clip.Mask
+	}
+	alpha := uint32(math.Round(math.Max(0, math.Min(1, d.Alpha)) * 255))
+	if alpha == 0 {
+		return
+	}
+	if d.Paint == nil && clipMask == nil && d.SoftMask == nil && L.shape == nil && !L.knockout && d.Blend == BlendNormal && alpha == 255 && d.Color[3] == 255 {
+		w := r.Dx()
+		sc := d.Color
+		o0 := img.PixOffset(r.Min.X, r.Min.Y)
+		first := img.Pix[o0 : o0+4*w]
+		first[0], first[1], first[2], first[3] = sc[0], sc[1], sc[2], 255
+		for filled := 4; filled < len(first); filled *= 2 {
+			copy(first[filled:], first[:filled])
+		}
+		for y := r.Min.Y + 1; y < r.Max.Y; y++ {
+			o := img.PixOffset(r.Min.X, y)
+			copy(img.Pix[o:o+4*w], first)
+		}
 		return
 	}
 	cov := c.scratch(r)
@@ -286,6 +318,112 @@ func (c *Canvas) ClipMask(cur *Clip, mk *raster.Mask) *Clip {
 func aligned(v float64) bool { return math.Abs(v-math.Round(v)) < 1e-3 }
 
 func (c *Canvas) composite(cov *raster.Mask, r image.Rectangle, d *Draw) {
+	r = r.Intersect(c.clipRect(d)).Intersect(cov.Rect)
+	if d.SoftMask != nil {
+		r = r.Intersect(d.SoftMask.Rect)
+	}
+	if r.Empty() {
+		return
+	}
+	L := c.top()
+	img := L.img
+	r = r.Intersect(img.Rect)
+	if r.Empty() {
+		return
+	}
+	alpha := uint32(math.Round(math.Max(0, math.Min(1, d.Alpha)) * 255))
+	if alpha == 0 {
+		return
+	}
+	var clipMask *raster.Mask
+	if d.Clip != nil && d.Clip.Mask != nil && !r.In(d.Clip.OpaqueRect) {
+		clipMask = d.Clip.Mask
+	}
+	if d.Paint == nil && clipMask == nil && d.SoftMask == nil && L.shape == nil && !L.knockout && d.Blend == BlendNormal {
+		w := r.Dx()
+		sc := d.Color
+		if alpha == 255 && sc[3] == 255 {
+			if sc[0] == 0 && sc[1] == 0 && sc[2] == 0 {
+				for y := r.Min.Y; y < r.Max.Y; y++ {
+					covRow := cov.Pix[(y-cov.Rect.Min.Y)*cov.Stride+r.Min.X-cov.Rect.Min.X : (y-cov.Rect.Min.Y)*cov.Stride+r.Min.X-cov.Rect.Min.X+w]
+					o := img.PixOffset(r.Min.X, y)
+					dst := img.Pix[o : o+4*w]
+					for x, k8 := range covRow {
+						if k8 == 0 {
+							continue
+						}
+						off := 4 * x
+						if k8 == 255 {
+							dst[off], dst[off+1], dst[off+2], dst[off+3] = 0, 0, 0, 255
+							continue
+						}
+						k := uint32(k8)
+						ia := 255 - k
+						t0 := uint32(dst[off])*ia + 128
+						dst[off] = uint8((t0 + t0>>8) >> 8)
+						t1 := uint32(dst[off+1])*ia + 128
+						dst[off+1] = uint8((t1 + t1>>8) >> 8)
+						t2 := uint32(dst[off+2])*ia + 128
+						dst[off+2] = uint8((t2 + t2>>8) >> 8)
+						if dst[off+3] != 255 {
+							t3 := uint32(dst[off+3])*ia + 128
+							dst[off+3] = uint8(k + ((t3 + t3>>8) >> 8))
+						}
+					}
+				}
+				return
+			}
+			sr, sg, sb := uint32(sc[0]), uint32(sc[1]), uint32(sc[2])
+			for y := r.Min.Y; y < r.Max.Y; y++ {
+				covRow := cov.Pix[(y-cov.Rect.Min.Y)*cov.Stride+r.Min.X-cov.Rect.Min.X : (y-cov.Rect.Min.Y)*cov.Stride+r.Min.X-cov.Rect.Min.X+w]
+				o := img.PixOffset(r.Min.X, y)
+				dst := img.Pix[o : o+4*w]
+				for x, k8 := range covRow {
+					if k8 == 0 {
+						continue
+					}
+					off := 4 * x
+					if k8 == 255 {
+						dst[off], dst[off+1], dst[off+2], dst[off+3] = sc[0], sc[1], sc[2], 255
+						continue
+					}
+					k := uint32(k8)
+					ia := 255 - k
+					dst[off] = uint8(mul255(sr, k) + mul255(uint32(dst[off]), ia))
+					dst[off+1] = uint8(mul255(sg, k) + mul255(uint32(dst[off+1]), ia))
+					dst[off+2] = uint8(mul255(sb, k) + mul255(uint32(dst[off+2]), ia))
+					if dst[off+3] != 255 {
+						dst[off+3] = uint8(k + mul255(uint32(dst[off+3]), ia))
+					}
+				}
+			}
+			return
+		}
+		sr, sg, sb, sa0 := uint32(sc[0]), uint32(sc[1]), uint32(sc[2]), uint32(sc[3])
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			covRow := cov.Pix[(y-cov.Rect.Min.Y)*cov.Stride+r.Min.X-cov.Rect.Min.X : (y-cov.Rect.Min.Y)*cov.Stride+r.Min.X-cov.Rect.Min.X+w]
+			o := img.PixOffset(r.Min.X, y)
+			dst := img.Pix[o : o+4*w]
+			for x, k8 := range covRow {
+				if k8 == 0 {
+					continue
+				}
+				k := mul255(uint32(k8), alpha)
+				sa := mul255(sa0, k)
+				off := 4 * x
+				ia := 255 - sa
+				dst[off] = uint8(mul255(sr, k) + mul255(uint32(dst[off]), ia))
+				dst[off+1] = uint8(mul255(sg, k) + mul255(uint32(dst[off+1]), ia))
+				dst[off+2] = uint8(mul255(sb, k) + mul255(uint32(dst[off+2]), ia))
+				dst[off+3] = uint8(sa + mul255(uint32(dst[off+3]), ia))
+			}
+		}
+		return
+	}
+	c.compositeGeneric(cov, r, d)
+}
+
+func (c *Canvas) compositeGeneric(cov *raster.Mask, r image.Rectangle, d *Draw) {
 	r = r.Intersect(c.clipRect(d)).Intersect(cov.Rect)
 	if d.SoftMask != nil {
 		r = r.Intersect(d.SoftMask.Rect)
