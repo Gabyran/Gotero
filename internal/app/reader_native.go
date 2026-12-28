@@ -781,6 +781,7 @@ func (r *nativeReader) allWants() []nreader.Request {
 }
 
 func (r *nativeReader) drawPages(p *ui.Painter, rect ui.Rect) {
+	r.pump()
 	r.canvasX, r.canvasY = rect.X, rect.Y
 	r.ratio = p.Scale()
 	if r.ratio <= 0 {

@@ -216,6 +216,15 @@ func (r *nativeReader) mount(c *ui.Context) {
 	r.uiMu.Lock()
 	r.uiCtx = c
 	r.uiMu.Unlock()
+	if pageChanged, thumbChanged := r.pump(); pageChanged || thumbChanged {
+		r.sig().status.Set(r.status)
+		if pageChanged {
+			r.repaintCanvases()
+		}
+		if thumbChanged {
+			r.repaintThumbs()
+		}
+	}
 	ui.OnCleanup(func() {
 		r.uiMu.Lock()
 		if r.uiCtx == c {
