@@ -75,6 +75,10 @@ func (a *App) sig() *appSignals {
 }
 
 func (a *App) syncUI(fn func()) {
+	if a.startupLoading.Load() {
+		fn()
+		return
+	}
 	if w := a.windowPtr(); w != nil {
 		w.Update(fn)
 		return

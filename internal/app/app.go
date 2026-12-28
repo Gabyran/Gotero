@@ -81,6 +81,7 @@ type App struct {
 	sortCache     sortKeyCache
 	libCache      libScopeCache
 	loadDone      chan struct{}
+	startupLoading atomic.Bool
 	prog          progressState
 	heat          heatState
 	ess           essState
@@ -258,8 +259,12 @@ func Run(dir string) {
 	a.plugins.OnStatus(a.setStatus)
 	a.applyColorScheme()
 	a.loadDone = make(chan struct{})
+	a.startupLoading.Store(true)
 	go func() {
-		defer close(a.loadDone)
+		defer func() {
+			a.startupLoading.Store(false)
+			close(a.loadDone)
+		}()
 		a.emptyExpiredTrash()
 		a.startJournalRank()
 		a.startCitationCounts()
