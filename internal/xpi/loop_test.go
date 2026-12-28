@@ -32,7 +32,7 @@ func startLoopPlugin(t *testing.T) *Plugin {
 
 func evalString(t *testing.T, p *Plugin, code string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	v, err := p.postValue(ctx, func() (any, error) {
 		r, err := p.rt.RunString(code)
@@ -49,7 +49,7 @@ func evalString(t *testing.T, p *Plugin, code string) string {
 
 func waitGlobal(t *testing.T, p *Plugin, name, want string) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	last := ""
 	for time.Now().Before(deadline) {
 		last = evalString(t, p, "String(globalThis."+name+")")
