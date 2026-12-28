@@ -17,6 +17,8 @@ const batchLabelWidth = 88
 
 var batchEditFieldKeys = []string{
 	"publicationTitle",
+	"conferenceName",
+	"proceedingsTitle",
 	"language",
 	"publisher",
 	"place",
