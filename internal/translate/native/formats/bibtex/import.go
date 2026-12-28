@@ -9,6 +9,8 @@ type parser struct {
 	pos     int
 	strings map[string]string
 	items   []map[string]any
+
+	keepCitationKeys bool
 }
 
 func newParser(text string) *parser {
@@ -286,6 +288,10 @@ func (p *parser) finishItem(it *convItem) {
 	}
 	if !it.has("publisher") && it.backupPublisher != "" {
 		it.set("publisher", it.backupPublisher)
+	}
+
+	if p.keepCitationKeys && it.itemID != "" {
+		it.fields["citationKey"] = it.itemID
 	}
 
 	item := map[string]any{"itemType": it.kind}
