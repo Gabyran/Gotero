@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/connector"
 	"gotero/internal/i18n"
 )
 
@@ -190,5 +192,63 @@ func TestBatchEditUIDialogPreviewApplyAndUndoFlow(t *testing.T) {
 		if got != "Vallmar Press" {
 			t.Fatalf("item %d publisher after undo = %q", id, got)
 		}
+	}
+}
+
+func TestBatchEditOffersConferenceFields(t *testing.T) {
+	defer i18n.SetLocale(i18n.DefaultLocale)
+	i18n.SetLocale(i18n.ZhCN)
+
+	for _, tc := range []struct{ field, option string }{
+		{"conferenceName", "会议名称 (conferenceName)"},
+		{"proceedingsTitle", "会议论文集标题 (proceedingsTitle)"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			a, _ := freshApp(t)
+			saved, err := a.st.SaveItems(context.Background(), 1, []connector.ItemData{
+				{ItemType: "conferencePaper", Title: "Paper one"},
+				{ItemType: "conferencePaper", Title: "Paper two"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []int64
+			for _, it := range saved {
+				id, err := a.st.ItemIDByKey(1, it.Key)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, id)
+			}
+			a.openBatchEdit(ids)
+			tt := newV1Tester(t, a.batchEditView, 820, 620)
+			frames(tt, 3)
+			if err := tt.Click("目标字段"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if err := tt.Click(tc.option); err != nil {
+				t.Fatalf("select %s: %v (texts=%v)", tc.option, err, tt.Texts())
+			}
+			tt.Advance(time.Second)
+			if err := tt.Click("新值"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("NeurIPS 2017")
+			frames(tt, 2)
+			if err := tt.Click("应用更改"); err != nil {
+				t.Fatal(err)
+			}
+			frames(tt, 2)
+			for _, id := range ids {
+				d, err := a.st.Detail(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := fieldValue(d.Fields, tc.field); got != "NeurIPS 2017" {
+					t.Errorf("item %d %s = %q", id, tc.field, got)
+				}
+			}
+		})
 	}
 }
