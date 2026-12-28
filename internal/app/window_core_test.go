@@ -170,6 +170,9 @@ func z11WinOpenAppAt(t *testing.T, dir string) (*App, *[]*z11WinFakeMainWin, *z1
 		a.eachWindow(func(w *App) {
 			w.closeAllTabs()
 		})
+		if a.st != nil && a.st != st {
+			_ = a.st.Close()
+		}
 	})
 	a.load()
 	return a, created, hostWin
