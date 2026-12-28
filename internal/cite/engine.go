@@ -257,6 +257,28 @@ func (e *Engine) BibliographyHTMLAndText(ctx context.Context, ids []string) (*Bi
 		"op": "bibliography_both", "handle": e.handle, "ids": ids,
 	})
 	if err != nil {
+		if strings.Contains(err.Error(), "unknown op") {
+			htmlResp, herr := e.service.call(ctx, map[string]any{
+				"op": "bibliography", "handle": e.handle, "ids": ids, "format": "html",
+			})
+			if herr != nil {
+				return nil, herr
+			}
+			textResp, terr := e.service.call(ctx, map[string]any{
+				"op": "bibliography", "handle": e.handle, "ids": ids, "format": "text",
+			})
+			if terr != nil {
+				return nil, terr
+			}
+			var hr, tr BibliographyResult
+			if err := json.Unmarshal(htmlResp, &hr); err != nil {
+				return nil, fmt.Errorf("cite: invalid bibliography response: %w", err)
+			}
+			if err := json.Unmarshal(textResp, &tr); err != nil {
+				return nil, fmt.Errorf("cite: invalid bibliography response: %w", err)
+			}
+			return &BibliographyDualResult{Kind: hr.Kind, HTML: hr.Output, Text: tr.Output}, nil
+		}
 		return nil, err
 	}
 	var result BibliographyDualResult
