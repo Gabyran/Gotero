@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -80,6 +79,8 @@ type App struct {
 	rowExtra      map[int64]store.RowExtra
 	extraLoaded   extraLoadedState
 	sortCache     sortKeyCache
+	libCache      libScopeCache
+	loadDone      chan struct{}
 	prog          progressState
 	heat          heatState
 	ess           essState
@@ -255,16 +256,16 @@ func Run(dir string) {
 	}
 	tracef("store open")
 	a.plugins.OnStatus(a.setStatus)
-	a.emptyExpiredTrash()
-	a.startJournalRank()
-	a.startCitationCounts()
-	a.load()
-	a.startXPI()
-	a.startAutoBib()
-	a.st.ShrinkMemory()
-	debug.FreeOSMemory()
-	tracef("data loaded")
 	a.applyColorScheme()
+	a.loadDone = make(chan struct{})
+	go func() {
+		defer close(a.loadDone)
+		a.emptyExpiredTrash()
+		a.startJournalRank()
+		a.startCitationCounts()
+		a.load()
+		tracef("data loaded")
+	}()
 
 	tracef("before run")
 	if os.Getenv("GOTERO_SHOT_LIGHT") != "" {
@@ -295,6 +296,9 @@ func tracef(format string, args ...any) {
 
 func (a *App) ready() {
 	tracef("app ready")
+	if a.loadDone != nil {
+		<-a.loadDone
+	}
 	a.cleanPrintDir()
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "Gotero",
@@ -318,16 +322,22 @@ func (a *App) ready() {
 	a.startSingleInstanceWatch()
 	a.queueInitialZoteroArgs()
 	a.flushPendingURLs()
-	a.startParts()
-	a.startWebDAVSync()
-	a.startRetractionSync()
 	if os.Getenv("GOTERO_SHOTS") == "" && os.Getenv("GOTERO_SHOTS_PARTS") == "" {
 		a.checkWhatsNewOnLaunch()
-		a.startAutoUpdateCheck()
 	}
-	if st := a.currentStore(); st != nil {
-		a.bg(func() { st.WarmFind() })
-	}
+	a.bg(func() {
+		a.startXPI()
+		a.startAutoBib()
+		a.startParts()
+		a.startWebDAVSync()
+		a.startRetractionSync()
+		if os.Getenv("GOTERO_SHOTS") == "" && os.Getenv("GOTERO_SHOTS_PARTS") == "" {
+			a.startAutoUpdateCheck()
+		}
+		if st := a.currentStore(); st != nil {
+			st.WarmFind()
+		}
+	})
 	a.readyTray()
 	tracef("tray ready")
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
@@ -523,7 +533,6 @@ func (a *App) load() {
 	counts := sg.counts.Peek()
 	counts.all, counts.trash, counts.unfiled, _ = a.st.Counts()
 	sg.counts.Set(counts)
-	a.refreshDupCount()
 	a.loadColumns()
 	a.backfillProgress()
 	if err := a.st.EnsureNoteLinks(); err != nil {
@@ -541,6 +550,7 @@ func (a *App) load() {
 	a.selectScope("lib", store.CollAll, tr(libName))
 	a.closeAllTabReaders()
 	a.restoreWindows()
+	a.refreshDupCount()
 }
 
 func (a *App) setCurScope(cur scope) {
@@ -564,11 +574,13 @@ func (a *App) selectScope(kind string, id int64, name string) {
 }
 
 func (a *App) reload() {
-	a.mig.totalItems = a.libraryItemCount()
-	var rows []store.Row
-	var err error
 	a.srch.scopeMatch = nil
 	cur := a.sig().cur.Peek()
+	if a.tryReloadFromLibCache(cur) {
+		return
+	}
+	var rows []store.Row
+	var err error
 	if cur.kind == "tag" {
 		rows, err = a.st.ItemsByTag(cur.name, 0)
 	} else if cur.kind == "search" {
@@ -581,6 +593,11 @@ func (a *App) reload() {
 	if err != nil {
 		a.setStatus(err.Error())
 		return
+	}
+	if cur.kind == "lib" && cur.id == store.CollAll {
+		a.mig.totalItems = len(rows)
+	} else {
+		a.mig.totalItems = a.libraryItemCount()
 	}
 	if a.isDuplicates() {
 		a.loadDupGroups()
@@ -595,6 +612,9 @@ func (a *App) reload() {
 	a.citedAutoLookup(rows)
 	if !a.sortRowsByPlugin(rows) {
 		a.sortRows(rows)
+	}
+	if cur.kind == "lib" && cur.id == store.CollAll {
+		a.saveLibCache(rows)
 	}
 	a.sig().query.Set("")
 	a.clearSelection()

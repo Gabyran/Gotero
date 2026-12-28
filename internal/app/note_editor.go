@@ -403,6 +403,7 @@ func (a *App) noteSavedModel(id int64, html string) {
 			if rows[i].ID == id {
 				rows[i].Title = title
 				a.invalidateSortCache()
+				a.invalidateLibCache()
 			}
 		}
 	}

@@ -205,6 +205,7 @@ func (a *App) tabProgress(id int64) (progressEntry, bool) {
 func (a *App) progressReload() {
 	a.loadProgress(a.sig().items.Peek())
 	a.invalidateSortCache()
+	a.invalidateLibCache()
 	if a.sortKeyFor(a.sort) == progressKind {
 		keep := a.sig().selID.Peek()
 		a.sortRows(a.sig().items.Peek())

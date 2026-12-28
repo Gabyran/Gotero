@@ -110,12 +110,36 @@ func progressRow(r *Rows) ReadProgress {
 }
 
 func (s *Store) ReadProgressBatch(ids []int64) ([]ReadProgress, error) {
-	out := make([]ReadProgress, 0, len(ids))
+	if len(ids) == 0 {
+		return nil, nil
+	}
 	const selectProgress = `SELECT p.item, i.parent, p.kind, p.pct, p.pos, p.total, p.updated
-		FROM read_progress p JOIN items i ON i.id=p.item WHERE `
+		FROM read_progress p JOIN items i ON i.id=p.item`
+	if len(ids) > readProgressChunk {
+		r, err := s.Query(selectProgress)
+		if err != nil {
+			return nil, err
+		}
+		if r.Len() == 0 {
+			return nil, nil
+		}
+		want := make(map[int64]bool, len(ids))
+		for _, id := range ids {
+			want[id] = true
+		}
+		out := make([]ReadProgress, 0, r.Len())
+		for r.Next() {
+			row := progressRow(r)
+			if want[row.Item] || want[row.Parent] {
+				out = append(out, row)
+			}
+		}
+		return out, nil
+	}
+	out := make([]ReadProgress, 0, len(ids))
 	err := progressChunks(ids, func(chunk []int64) error {
 		marks := progressMarks(len(chunk))
-		for _, q := range []string{selectProgress + `i.parent IN (` + marks + `)`, selectProgress + `p.item IN (` + marks + `)`} {
+		for _, q := range []string{selectProgress + ` WHERE i.parent IN (` + marks + `)`, selectProgress + ` WHERE p.item IN (` + marks + `)`} {
 			r, err := s.Query(q, progressArgs(chunk)...)
 			if err != nil {
 				return err

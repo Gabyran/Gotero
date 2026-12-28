@@ -598,6 +598,7 @@ func (a *App) refreshItem(id int64) {
 		}
 		a.all = slices.Insert(a.all, pos, row)
 		a.invalidateSortCache()
+		a.invalidateLibCache()
 	}
 	a.refilter()
 	a.itemChanged(id)
