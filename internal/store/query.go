@@ -68,9 +68,17 @@ func (s *Store) ListCollections() ([]Collection, error) {
 }
 
 func (s *Store) ListCollectionsIn(libID int64) ([]Collection, error) {
-	r, err := s.Query(`SELECT c.id AS id, c.name AS name, c.parent AS parent,
-		(SELECT count(*) FROM collection_items ci JOIN items i ON i.id=ci.item WHERE ci.coll=c.id AND i.deleted=0) AS n
-		FROM collections c WHERE c.library=? ORDER BY c.name COLLATE NOCASE`, libID)
+	r, err := s.Query(`SELECT c.id AS id, c.name AS name, c.parent AS parent, COALESCE(cnt.n, 0) AS n
+		FROM collections c
+		LEFT JOIN (
+			SELECT ci.coll AS coll, count(*) AS n
+			FROM collection_items ci
+			JOIN items i ON i.id=ci.item
+			WHERE i.deleted=0
+			GROUP BY ci.coll
+		) cnt ON cnt.coll=c.id
+		WHERE c.library=?
+		ORDER BY c.name COLLATE NOCASE`, libID)
 	if err != nil {
 		return nil, err
 	}
@@ -85,8 +93,8 @@ func (s *Store) Counts() (all, trash, unfiled int, err error) {
 	r, err := s.Query(`SELECT
 		(SELECT count(*) FROM items WHERE deleted=0 AND listable=1) AS a,
 		(SELECT count(*) FROM items WHERE deleted=1 AND type<>'annotation' AND (parent=0 OR parent IN (SELECT id FROM items WHERE deleted=0))) AS b,
-		(SELECT count(*) FROM items WHERE deleted=0 AND listable=1
-			AND id NOT IN (SELECT item FROM collection_items) AND parent=0) AS c`)
+		(SELECT count(*) FROM items WHERE deleted=0 AND listable=1 AND parent=0
+			AND NOT EXISTS (SELECT 1 FROM collection_items ci WHERE ci.item=items.id)) AS c`)
 	if err != nil {
 		return 0, 0, 0, err
 	}
