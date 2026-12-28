@@ -25,6 +25,9 @@ type xnode struct {
 }
 
 func parseXML(text string) (*xnode, error) {
+	if strings.IndexByte(text, '<') < 0 {
+		return nil, io.EOF
+	}
 	dec := xml.NewDecoder(strings.NewReader(text))
 	dec.Strict = false
 	dec.Entity = xml.HTMLEntity

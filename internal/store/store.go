@@ -32,6 +32,7 @@ type Store struct {
 	prefLoaded bool
 	prefSeq    uint64
 	opMu       sync.RWMutex
+	batchMu    sync.Mutex
 	backupMu   sync.Mutex
 }
 
@@ -69,7 +70,7 @@ func (s *Store) notifyChanges() {
 	s.changeMu.Unlock()
 }
 
-const currentSchemaVersion = 1
+const currentSchemaVersion = 2
 
 var (
 	schemaInitOnce sync.Once
@@ -131,6 +132,21 @@ func Open(path string) (*Store, error) {
 		userVer = vr.Int("user_version")
 	}
 	if userVer >= currentSchemaVersion {
+		if err := s.initWebDAVRuntime(); err != nil {
+			db.Close()
+			return nil, err
+		}
+		return s, nil
+	}
+	if userVer == 1 {
+		v2Stmts := []sqlite.Statement{
+			{SQL: `CREATE INDEX IF NOT EXISTS items_parent_key ON items(library, parent_key) WHERE parent_key <> ''`},
+			{SQL: fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion)},
+		}
+		if _, err := db.Transaction(s.ctx, v2Stmts); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("schema v2: %w", err)
+		}
 		if err := s.initWebDAVRuntime(); err != nil {
 			db.Close()
 			return nil, err
