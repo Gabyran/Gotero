@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"runtime/debug"
 	"sort"
 	"strconv"
@@ -308,39 +309,45 @@ func (s *Store) buildCorpus() (*corpus, error) {
 		it.fields = fields
 	}
 
-	fr, err := s.Query(`SELECT item, name, val, val_fold FROM fields ORDER BY item`)
-	if err != nil {
-		return nil, err
-	}
-	var cur *citem
-	var list []foldedField
-	for fr.Next() {
-		id := fr.Int("item")
-		it := c.byID[id]
-		if it == nil {
-			continue
+	const fieldChunk = 2000
+	for start := 0; start < len(c.items); start += fieldChunk {
+		end := min(start+fieldChunk, len(c.items))
+		lo := c.items[start].id
+		hi := c.items[end-1].id
+		fr, err := s.Query(`SELECT item, name, CASE WHEN val_fold<>'' THEN val_fold ELSE val END AS vf, CASE WHEN val_fold='' AND val<>'' THEN 1 ELSE 0 END AS nf FROM fields WHERE item >= ? AND item <= ? ORDER BY item`, lo, hi)
+		if err != nil {
+			return nil, err
 		}
-		if cur != it {
-			flushFields(cur, list)
-			cur = it
-			list = list[:0]
-		}
-		name, val, vf := internStr(fr.Str("name")), fr.Str("val"), fr.Str("val_fold")
-		if vf == "" && val != "" {
-			vf = Fold(val)
-		}
-		if name == "date" || (it.date == "" && (name == "issueDate" || name == "dateDecided" || name == "dateEnacted")) {
-			d := sqlDatePart(val)
-			if d != "" {
-				it.date = d
-				if len(d) >= 4 && d[:4] != "0000" {
-					it.year = d[:4]
+		var cur *citem
+		var list []foldedField
+		for fr.Next() {
+			id := fr.Int("item")
+			it := c.byID[id]
+			if it == nil {
+				continue
+			}
+			if cur != it {
+				flushFields(cur, list)
+				cur = it
+				list = list[:0]
+			}
+			name, vf := internStr(fr.Str("name")), fr.Str("vf")
+			if fr.Int("nf") != 0 {
+				vf = Fold(vf)
+			}
+			if name == "date" || (it.date == "" && (name == "issueDate" || name == "dateDecided" || name == "dateEnacted")) {
+				d := sqlDatePart(vf)
+				if d != "" {
+					it.date = d
+					if len(d) >= 4 && d[:4] != "0000" {
+						it.year = d[:4]
+					}
 				}
 			}
+			list = append(list, foldedField{name, vf})
 		}
-		list = append(list, foldedField{name, vf})
+		flushFields(cur, list)
 	}
-	flushFields(cur, list)
 
 	cr, err := s.Query(`SELECT item, first, last, first_fold, last_fold FROM creators ORDER BY item, ord`)
 	if err != nil {
@@ -626,26 +633,110 @@ func (s *Store) find(conds []Condition, opts FindOptions, seen map[string]bool) 
 	}
 	res := &Result{Match: map[int64]bool{}}
 	tops := map[int64]bool{}
-	for _, it := range c.items {
-		if p.noKids && it.parent != 0 {
-			continue
+	if len(c.items) >= 2048 {
+		workers := runtime.GOMAXPROCS(0)
+		if workers > 8 {
+			workers = 8
 		}
-		if it.topID == 0 {
-			continue
+		if workers > 1 {
+			chunk := (len(c.items) + workers - 1) / workers
+			type hitPair struct {
+				id       int64
+				topID    int64
+				topIsAnn bool
+			}
+			perW := make([][]hitPair, workers)
+			var wg sync.WaitGroup
+			for w := 0; w < workers; w++ {
+				lo := w * chunk
+				if lo >= len(c.items) {
+					break
+				}
+				hi := lo + chunk
+				if hi > len(c.items) {
+					hi = len(c.items)
+				}
+				wg.Add(1)
+				go func(w, lo, hi int) {
+					defer wg.Done()
+					var local []hitPair
+					for _, it := range c.items[lo:hi] {
+						if p.noKids && it.parent != 0 {
+							continue
+						}
+						if it.topID == 0 {
+							continue
+						}
+						if !opts.Deleted && (it.deleted || it.topDeleted) {
+							continue
+						}
+						if !p.eval(it) {
+							continue
+						}
+						id := it.id
+						if it.typ == "annotation" {
+							id = it.parent
+						}
+						local = append(local, hitPair{id: id, topID: it.topID, topIsAnn: it.topIsAnnotation})
+					}
+					perW[w] = local
+				}(w, lo, hi)
+			}
+			wg.Wait()
+			for _, local := range perW {
+				for _, h := range local {
+					res.Match[h.id] = true
+					if !p.withKin && !h.topIsAnn {
+						tops[h.topID] = true
+					}
+				}
+			}
+		} else {
+			for _, it := range c.items {
+				if p.noKids && it.parent != 0 {
+					continue
+				}
+				if it.topID == 0 {
+					continue
+				}
+				if !opts.Deleted && (it.deleted || it.topDeleted) {
+					continue
+				}
+				if !p.eval(it) {
+					continue
+				}
+				id := it.id
+				if it.typ == "annotation" {
+					id = it.parent
+				}
+				res.Match[id] = true
+				if !p.withKin && !it.topIsAnnotation {
+					tops[it.topID] = true
+				}
+			}
 		}
-		if !opts.Deleted && (it.deleted || it.topDeleted) {
-			continue
-		}
-		if !p.eval(it) {
-			continue
-		}
-		id := it.id
-		if it.typ == "annotation" {
-			id = it.parent
-		}
-		res.Match[id] = true
-		if !p.withKin && !it.topIsAnnotation {
-			tops[it.topID] = true
+	} else {
+		for _, it := range c.items {
+			if p.noKids && it.parent != 0 {
+				continue
+			}
+			if it.topID == 0 {
+				continue
+			}
+			if !opts.Deleted && (it.deleted || it.topDeleted) {
+				continue
+			}
+			if !p.eval(it) {
+				continue
+			}
+			id := it.id
+			if it.typ == "annotation" {
+				id = it.parent
+			}
+			res.Match[id] = true
+			if !p.withKin && !it.topIsAnnotation {
+				tops[it.topID] = true
+			}
 		}
 	}
 	if p.withKin {
