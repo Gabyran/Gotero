@@ -412,16 +412,43 @@ func TestZ11SearchAutocompleteLargeCatalogAndInvalidCmpNotHighlighted(t *testing
 	if err := tt.Click("快速搜索"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("title > foo")
+	tt.Type("plain text")
 	tt.Frame()
 	inInfo, ok := tt.AccessNamed("快速搜索")
 	if !ok {
 		t.Fatal("missing quick-search-input access node")
 	}
-	if chroma := z11SearchCountChromaticPixels(tt.Image(), inInfo.Bounds); chroma >= 15 {
-		t.Fatalf("expected invalid comparison 'title > foo' NOT to be highlighted, got chroma=%d", chroma)
+	plainChroma := z11SearchCountChromaticPixels(tt.Image(), inInfo.Bounds)
+
+	a.setQuickText("")
+	a.runFilter()
+	tt.Frame()
+	if err := tt.Click("快速搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("title > foo")
+	tt.Frame()
+	invalidChroma := z11SearchCountChromaticPixels(tt.Image(), inInfo.Bounds)
+	if invalidChroma > plainChroma+20 {
+		t.Fatalf("expected invalid comparison 'title > foo' NOT to be highlighted above plain baseline (%d), got chroma=%d", plainChroma, invalidChroma)
 	}
 	if tt.HasText("标题 > foo") {
 		t.Fatalf("expected no condition badge for invalid 'title > foo', texts=%v", tt.Texts())
+	}
+	if parsed := store.ParseQuickSearch("title > foo"); parsed.HasSyntax {
+		t.Fatalf("expected invalid comparison 'title > foo' to have HasSyntax==false, got %+v", parsed.Tokens)
+	}
+
+	a.setQuickText("")
+	a.runFilter()
+	tt.Frame()
+	if err := tt.Click("快速搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("volume > 5")
+	tt.Frame()
+	validChroma := z11SearchCountChromaticPixels(tt.Image(), inInfo.Bounds)
+	if validChroma < plainChroma+15 {
+		t.Fatalf("expected valid comparison 'volume > 5' to be highlighted above plain baseline (%d), got chroma=%d", plainChroma, validChroma)
 	}
 }
