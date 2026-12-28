@@ -101,6 +101,110 @@ func TestSetSortColumnPreservesSelectionAndFilter(t *testing.T) {
 	}
 }
 
+func seedHiddenSortFixture(t *testing.T) *App {
+	t.Helper()
+	a, _ := freshApp(t)
+	lib := sync.Library{Type: sync.UserLibrary, ID: 1}
+	items := []map[string]any{
+		{"key": "HDN00001", "itemType": "journalArticle", "title": "Zebra", "date": "2020", "publicationTitle": "Nature", "publisher": "Springer", "language": "zh-CN", "DOI": "10.1000/z", "volume": "10", "citationKey": "zkey"},
+		{"key": "HDN00002", "itemType": "journalArticle", "title": "alpha", "date": "2019", "publicationTitle": "Cell", "publisher": "MIT Press", "language": "en", "DOI": "10.1000/a", "volume": "2", "citationKey": "akey"},
+		{"key": "HDN00003", "itemType": "journalArticle", "title": "Alpha", "date": "", "publicationTitle": "Science", "publisher": "Elsevier", "language": "de", "DOI": "10.1000/m", "volume": "1", "citationKey": "mkey"},
+		{"key": "HDN00004", "itemType": "journalArticle", "title": "", "date": "2021", "publicationTitle": "", "publisher": "", "language": "", "DOI": "", "volume": "", "citationKey": ""},
+		{"key": "HDN00005", "itemType": "journalArticle", "title": "Beta", "date": "2020", "publicationTitle": "Nature", "publisher": "MIT Press", "language": "en", "DOI": "10.1000/b", "volume": "3", "citationKey": "bkey"},
+		{"key": "HDN00006", "itemType": "journalArticle", "title": "beta", "date": "2018", "publicationTitle": "Science", "publisher": "AAAS", "language": "fr", "DOI": "10.1000/c", "volume": "12", "citationKey": "ckey"},
+	}
+	for i, d := range items {
+		d["dateAdded"] = fmt.Sprintf("2026-01-%02d 09:00:00", i+1)
+		d["dateModified"] = fmt.Sprintf("2026-01-%02d 10:00:00", 10-i)
+		d["creators"] = []any{map[string]any{"creatorType": "author", "firstName": "A", "lastName": []string{"Wang", "Chen", "Smith", "García", "Chen", "Zhang"}[i]}}
+		if err := a.st.PutObject(context.Background(), lib, sync.TypeItem, &sync.Object{Key: d["key"].(string), Version: 1, Synced: true, Data: d}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.colOn = map[string]bool{"title": true, "creators": true, "date": true}
+	a.saveColumns()
+	a.load()
+	return a
+}
+
+func TestHiddenColumnSortPreservesSQLOrder(t *testing.T) {
+	a := seedHiddenSortFixture(t)
+	hiddenCols := []string{"publicationTitle", "publisher", "language", "DOI", "volume", "citationKey"}
+	for _, col := range hiddenCols {
+		for pass := 0; pass < 2; pass++ {
+			a.setSortColumn(col)
+			got := itemIDsOf(a.sig().items.Peek())
+			sqlRows, err := a.st.ListItems(store.CollAll, col, a.desc, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := itemIDsOf(sqlRows)
+			if !slices.Equal(got, want) {
+				t.Fatalf("hidden col=%s desc=%v:\n got=%v\nwant=%v", col, a.desc, got, want)
+			}
+			for _, sub := range []string{"title", "date", "creators"} {
+				a.setSubSort(sub)
+				gotSub := itemIDsOf(a.sig().items.Peek())
+				ref, err := a.st.ListItems(store.CollAll, col, a.desc, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.sortRowsDirect(ref, col, sub, a.desc)
+				wantSub := itemIDsOf(ref)
+				if !slices.Equal(gotSub, wantSub) {
+					t.Fatalf("hidden col=%s desc=%v sub=%s:\n got=%v\nwant=%v", col, a.desc, sub, gotSub, wantSub)
+				}
+			}
+			a.setSubSort("")
+		}
+	}
+}
+
+func TestHideSortedColumnReloadAndRestart(t *testing.T) {
+	a := seedHiddenSortFixture(t)
+	for _, col := range []string{"publicationTitle", "publisher", "language", "volume", "citationKey"} {
+		a.toggleColumn(col)
+		a.setSortColumn(col)
+		a.toggleColumn(col)
+		a.reload()
+		got := itemIDsOf(a.sig().items.Peek())
+		sqlRows, err := a.st.ListItems(store.CollAll, col, a.desc, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := itemIDsOf(sqlRows)
+		if !slices.Equal(got, want) {
+			t.Fatalf("hide+reload col=%s desc=%v:\n got=%v\nwant=%v", col, a.desc, got, want)
+		}
+	}
+
+	a.toggleColumn("publisher")
+	a.setSortColumn("publisher")
+	a.setSortColumn("publisher")
+	wantVisible := itemIDsOf(a.sig().items.Peek())
+	restarted := &App{dir: a.dir, st: a.st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: a.plugins}
+	restarted.sig().nav.Set("lib")
+	restarted.load()
+	if restarted.sort != "publisher" || !restarted.desc {
+		t.Fatalf("restart sort = (%s, %v), want (publisher, true)", restarted.sort, restarted.desc)
+	}
+	if got := itemIDsOf(restarted.sig().items.Peek()); !slices.Equal(got, wantVisible) {
+		t.Fatalf("restart visible sort mismatch:\n got=%v\nwant=%v", got, wantVisible)
+	}
+
+	a.toggleColumn("publisher")
+	restartedHidden := &App{dir: a.dir, st: a.st, sort: "title", sel: -1, row: -1, hitSel: -1, cmdSel: -1, plugins: a.plugins}
+	restartedHidden.sig().nav.Set("lib")
+	restartedHidden.load()
+	if restartedHidden.sort != "title" || restartedHidden.desc {
+		t.Fatalf("restart after hiding sorted col = (%s, %v), want (title, false)", restartedHidden.sort, restartedHidden.desc)
+	}
+	restartedHidden.reload()
+	if got := itemIDsOf(restartedHidden.sig().items.Peek()); len(got) != 6 {
+		t.Fatalf("restart after hide rows = %d, want 6", len(got))
+	}
+}
+
 func BenchmarkSortRows10k(b *testing.B) {
 	r := rand.New(rand.NewSource(7))
 	lasts := []string{"Smith", "García", "Müller", "Chen", "Wang", "Johnson", "Kim", "张", "李", "王", "陈", "刘"}

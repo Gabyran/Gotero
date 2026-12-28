@@ -141,6 +141,7 @@ func (a *App) toggleColumn(id string) {
 	a.saveColumns()
 	a.dropHiddenSubSort()
 	a.tblCols = a.visibleColumns()
+	a.invalidateLibCache()
 	a.loadRowExtras(a.sig().items.Peek())
 	a.columnsChanged()
 	a.viewMenuChanged()

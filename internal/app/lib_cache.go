@@ -162,7 +162,7 @@ func (a *App) tryReloadFromLibCache(cur scope) bool {
 	if a.st == nil || a.libCache.allRows == nil || a.libCache.gen != a.st.DataGen() {
 		return false
 	}
-	if !a.libCacheCoversExtras() {
+	if !a.canResortInMemory() || !a.libCacheCoversExtras() {
 		return false
 	}
 	if _, _, isPlug := a.xpiasyncPluginKey(); isPlug {

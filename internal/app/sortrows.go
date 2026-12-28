@@ -649,6 +649,10 @@ func (a *App) sortRows(rows []store.Row) {
 	if !appSortedColumn(key) && !(sub != "" && appQuerySortedColumn(key)) {
 		return
 	}
+	if !a.canResortInMemory() {
+		a.sortRowsDirect(rows, key, sub, a.desc)
+		return
+	}
 	a.sortRowsInMemory(rows)
 }
 
