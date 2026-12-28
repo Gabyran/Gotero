@@ -78,6 +78,8 @@ type App struct {
 	tblCols       []libColumn
 	tblLayoutSeen string
 	rowExtra      map[int64]store.RowExtra
+	extraLoaded   extraLoadedState
+	sortCache     sortKeyCache
 	prog          progressState
 	heat          heatState
 	ess           essState
@@ -587,23 +589,33 @@ func (a *App) reload() {
 		sortByType(rows, a.desc)
 	}
 	a.all = rows
-	a.setItems(rows)
+	a.invalidateSortCache()
 	a.loadRowExtras(rows)
 	a.jrankAutoLookup(rows)
 	a.citedAutoLookup(rows)
 	if !a.sortRowsByPlugin(rows) {
 		a.sortRows(rows)
 	}
-	a.setItems(rows)
 	a.sig().query.Set("")
 	a.clearSelection()
 	if a.isDuplicates() {
 		a.merge = mergeState{}
-	}
-	if a.isDuplicates() && len(rows) > 0 && !a.dupNoSelect {
-		a.choose(rows[0].ID)
+		a.setItems(rows)
+		if len(rows) > 0 && !a.dupNoSelect {
+			a.choose(rows[0].ID)
+		}
+		a.dupNoSelect = false
+		a.runFilter()
+		return
 	}
 	a.dupNoSelect = false
+	if len(a.tagFilterGroups()) == 0 && len(store.QuickConditions(a.srch.mode, a.srch.text)) == 0 && a.ess.filter == 0 {
+		a.srch.match = a.srch.scopeMatch
+		a.setItems(rows)
+		a.refreshTags()
+		return
+	}
+	a.setItems(rows)
 	a.runFilter()
 }
 

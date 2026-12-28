@@ -229,9 +229,17 @@ func (a *App) attHeaderIcon() bool {
 	return true
 }
 
+type extraLoadedState struct {
+	fields map[string]bool
+	tags   bool
+	kids   bool
+	colls  bool
+}
+
 func (a *App) loadRowExtras(rows []store.Row) {
 	a.loadProgress(rows)
 	a.loadHeat(rows)
+	a.invalidateSortCache()
 	names := make([]string, 0, 5)
 	wantTags, wantKids, wantColls := false, false, false
 	names = append(names, "extra")
@@ -288,6 +296,7 @@ func (a *App) loadRowExtras(rows []store.Row) {
 	}
 	if len(names) == 0 && !wantTags && !wantKids && !wantColls {
 		a.rowExtra = nil
+		a.extraLoaded = extraLoadedState{}
 		return
 	}
 	ids := make([]int64, 0, len(rows))
@@ -312,6 +321,11 @@ func (a *App) loadRowExtras(rows []store.Row) {
 		}
 	}
 	a.rowExtra = extras
+	fm := make(map[string]bool, len(names))
+	for _, name := range names {
+		fm[name] = true
+	}
+	a.extraLoaded = extraLoadedState{fields: fm, tags: wantTags, kids: wantKids, colls: wantColls}
 }
 
 func (a *App) columnExtra(id int64) store.RowExtra {
