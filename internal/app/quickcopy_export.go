@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"sort"
@@ -38,13 +37,96 @@ func (a *App) wp2bItemJSON(ctx context.Context, lib int, item connector.Item) (t
 	if m, err := a.itemJSON(ctx, lib, item); m != nil || err != nil {
 		return m, err
 	}
-	raw, err := json.Marshal(item.Data)
-	if err != nil {
-		return nil, err
+	d := item.Data
+	m := make(translate.Item, len(d.Extra)+18)
+	for k, v := range d.Extra {
+		m[k] = v
 	}
-	var m translate.Item
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, err
+	if d.Key != "" {
+		m["key"] = d.Key
+	}
+	if d.Version != 0 {
+		m["version"] = float64(d.Version)
+	}
+	if d.ItemType != "" {
+		m["itemType"] = d.ItemType
+	}
+	if d.ParentItem != "" {
+		m["parentItem"] = d.ParentItem
+	}
+	if d.Title != "" {
+		m["title"] = d.Title
+	}
+	if len(d.Creators) > 0 {
+		cs := make([]any, len(d.Creators))
+		for i, c := range d.Creators {
+			cm := map[string]any{}
+			if c.CreatorType != "" {
+				cm["creatorType"] = c.CreatorType
+			}
+			if c.FirstName != "" {
+				cm["firstName"] = c.FirstName
+			}
+			if c.LastName != "" {
+				cm["lastName"] = c.LastName
+			}
+			if c.Name != "" {
+				cm["name"] = c.Name
+			}
+			cs[i] = cm
+		}
+		m["creators"] = cs
+	}
+	if len(d.Tags) > 0 {
+		ts := make([]any, len(d.Tags))
+		for i, t := range d.Tags {
+			tm := map[string]any{"tag": t.Tag}
+			if t.Type != 0 {
+				tm["type"] = float64(t.Type)
+			}
+			ts[i] = tm
+		}
+		m["tags"] = ts
+	}
+	if len(d.Collections) > 0 {
+		cs := make([]any, len(d.Collections))
+		for i, c := range d.Collections {
+			cs[i] = c
+		}
+		m["collections"] = cs
+	}
+	if len(d.Relations) > 0 {
+		m["relations"] = d.Relations
+	}
+	if d.DateAdded != "" {
+		m["dateAdded"] = d.DateAdded
+	}
+	if d.DateModified != "" {
+		m["dateModified"] = d.DateModified
+	}
+	if d.Note != "" {
+		m["note"] = d.Note
+	}
+	if d.URL != "" {
+		m["url"] = d.URL
+	}
+	if d.AccessDate != "" {
+		m["accessDate"] = d.AccessDate
+	}
+	if d.LinkMode != "" {
+		m["linkMode"] = d.LinkMode
+	}
+	if d.ContentType != "" {
+		m["contentType"] = d.ContentType
+	}
+	if d.Filename != "" {
+		m["filename"] = d.Filename
+	}
+	if d.MD5 != "" {
+		m["md5"] = d.MD5
+	}
+	if d.MTime != 0 {
+		m["mtime"] = float64(d.MTime)
 	}
 	m["key"] = item.Key
 	m["uri"] = "http://zotero.org/users/local/gotero/items/" + item.Key

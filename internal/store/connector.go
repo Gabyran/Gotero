@@ -489,21 +489,107 @@ func recordToConnectorItem(libRef connector.LibraryRef, rec *itemdata.Record) (c
 	if rec.Attachment.Path != "" && strings.HasPrefix(rec.Attachment.Path, "storage:") && rec.Attachment.Filename == "" {
 		rec.Attachment.Filename = strings.TrimPrefix(rec.Attachment.Path, "storage:")
 	}
-	raw, err := json.Marshal(rec.Data())
-	if err != nil {
-		return connector.Item{}, err
+	if rec.Type == "annotation" {
+		raw, err := json.Marshal(rec.Data())
+		if err != nil {
+			return connector.Item{}, err
+		}
+		var data connector.ItemData
+		if err := json.Unmarshal(raw, &data); err != nil {
+			return connector.Item{}, err
+		}
+		data.Key = rec.Key
+		data.Version = rec.Version
+		if data.DateAdded == "" {
+			data.DateAdded = rec.DateAdded
+		}
+		if data.DateModified == "" {
+			data.DateModified = rec.DateModified
+		}
+		return connector.Item{
+			Key:       rec.Key,
+			Version:   rec.Version,
+			DateAdded: rec.DateAdded,
+			Library:   libRef,
+			Data:      data,
+		}, nil
 	}
-	var data connector.ItemData
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return connector.Item{}, err
+	data := connector.ItemData{
+		Key:          rec.Key,
+		Version:      rec.Version,
+		ItemType:     rec.Type,
+		ParentItem:   rec.ParentKey,
+		Title:        rec.Title,
+		DateAdded:    rec.DateAdded,
+		DateModified: rec.DateModified,
+		Note:         rec.Note,
+		Collections:  rec.Collections,
 	}
-	data.Key = rec.Key
-	data.Version = rec.Version
-	if data.DateAdded == "" {
-		data.DateAdded = rec.DateAdded
+	if len(rec.Fields) > 0 {
+		for _, f := range rec.Fields {
+			if f.Name == "title" || f.Value == "" {
+				continue
+			}
+			switch f.Name {
+			case "url":
+				data.URL = f.Value
+			case "accessDate":
+				data.AccessDate = f.Value
+			default:
+				if data.Extra == nil {
+					data.Extra = make(map[string]any, len(rec.Fields))
+				}
+				data.Extra[f.Name] = f.Value
+			}
+		}
 	}
-	if data.DateModified == "" {
-		data.DateModified = rec.DateModified
+	if rec.Deleted {
+		if data.Extra == nil {
+			data.Extra = map[string]any{}
+		}
+		data.Extra["deleted"] = true
+	}
+	if len(rec.Creators) > 0 {
+		cs := make([]connector.Creator, len(rec.Creators))
+		for i, c := range rec.Creators {
+			if c.Mode == 1 || c.First == "" {
+				cs[i] = connector.Creator{CreatorType: c.Role, Name: c.Last}
+			} else {
+				cs[i] = connector.Creator{CreatorType: c.Role, FirstName: c.First, LastName: c.Last}
+			}
+		}
+		data.Creators = cs
+	}
+	if len(rec.Tags) > 0 {
+		ts := make([]connector.Tag, len(rec.Tags))
+		for i, t := range rec.Tags {
+			ts[i] = connector.Tag{Tag: t, Type: rec.TagTypes[t]}
+		}
+		data.Tags = ts
+	}
+	if len(rec.Relations) > 0 {
+		rels := make(map[string]any, len(rec.Relations))
+		for pred, vals := range rec.Relations {
+			arr := make([]any, len(vals))
+			for i, v := range vals {
+				arr[i] = v
+			}
+			rels[pred] = arr
+		}
+		data.Relations = rels
+	}
+	if rec.Type == "attachment" {
+		data.LinkMode = rec.Attachment.LinkMode
+		data.ContentType = rec.Attachment.ContentType
+		data.Filename = rec.Attachment.Filename
+		data.MD5 = rec.Attachment.MD5
+		data.MTime = rec.Attachment.MTime
+		if rec.Attachment.Path != "" && !strings.HasPrefix(rec.Attachment.Path, "storage:") {
+			if data.Extra == nil {
+				data.Extra = map[string]any{}
+			}
+			data.Extra["path"] = rec.Attachment.Path
+		}
 	}
 	return connector.Item{
 		Key:       rec.Key,
@@ -728,7 +814,7 @@ func (s *Store) ItemsByIDs(ctx context.Context, ids []int64) ([]connector.Item, 
 	}
 	byID := make(map[int64]*itemdata.Record, len(uniq))
 	libByID := make(map[int64]int, len(uniq))
-	const chunk = 400
+	const chunk = 800
 	for start := 0; start < len(uniq); start += chunk {
 		end := min(start+chunk, len(uniq))
 		in := joinIDs(uniq[start:end])
@@ -740,12 +826,22 @@ func (s *Store) ItemsByIDs(ctx context.Context, ids []int64) ([]connector.Item, 
 		if err != nil {
 			return nil, err
 		}
+		hasNote, hasAtt, hasAnn := false, false, false
 		for r.Next() {
 			id := r.Int("id")
+			typ := r.Str("type")
+			switch typ {
+			case "note":
+				hasNote = true
+			case "attachment":
+				hasAtt = true
+			case "annotation":
+				hasAnn = true
+			}
 			libByID[id] = int(r.Int("library"))
 			byID[id] = &itemdata.Record{
 				Key:          r.Str("key"),
-				Type:         r.Str("type"),
+				Type:         typ,
 				ParentKey:    r.Str("parent_key"),
 				Version:      int(r.Int("version")),
 				Deleted:      r.Int("deleted") != 0,
@@ -816,48 +912,54 @@ func (s *Store) ItemsByIDs(ctx context.Context, ids []int64) ([]connector.Item, 
 			}
 		}
 
-		nr, err := s.Query(`SELECT item, html FROM notes WHERE item IN (` + in + `)`)
-		if err != nil {
-			return nil, err
-		}
-		for nr.Next() {
-			if rec := byID[nr.Int("item")]; rec != nil {
-				rec.Note = nr.Str("html")
+		if hasNote {
+			nr, err := s.Query(`SELECT item, html FROM notes WHERE item IN (` + in + `)`)
+			if err != nil {
+				return nil, err
 			}
-		}
-
-		ar, err := s.Query(`SELECT item, link_mode, content_type, path, hash, mtime FROM attachments WHERE item IN (` + in + `)`)
-		if err != nil {
-			return nil, err
-		}
-		for ar.Next() {
-			if rec := byID[ar.Int("item")]; rec != nil {
-				rec.Attachment.LinkMode = ar.Str("link_mode")
-				rec.Attachment.ContentType = ar.Str("content_type")
-				rec.Attachment.Path = ar.Str("path")
-				rec.Attachment.MD5 = ar.Str("hash")
-				rec.Attachment.MTime = ar.Int("mtime")
-				if strings.HasPrefix(rec.Attachment.Path, "storage:") {
-					rec.Attachment.Filename = strings.TrimPrefix(rec.Attachment.Path, "storage:")
+			for nr.Next() {
+				if rec := byID[nr.Int("item")]; rec != nil {
+					rec.Note = nr.Str("html")
 				}
 			}
 		}
 
-		anr, err := s.Query(`SELECT item, type, author, text, comment, color, page, sort, position, external FROM annotations WHERE item IN (` + in + `)`)
-		if err != nil {
-			return nil, err
+		if hasAtt {
+			ar, err := s.Query(`SELECT item, link_mode, content_type, path, hash, mtime FROM attachments WHERE item IN (` + in + `)`)
+			if err != nil {
+				return nil, err
+			}
+			for ar.Next() {
+				if rec := byID[ar.Int("item")]; rec != nil {
+					rec.Attachment.LinkMode = ar.Str("link_mode")
+					rec.Attachment.ContentType = ar.Str("content_type")
+					rec.Attachment.Path = ar.Str("path")
+					rec.Attachment.MD5 = ar.Str("hash")
+					rec.Attachment.MTime = ar.Int("mtime")
+					if strings.HasPrefix(rec.Attachment.Path, "storage:") {
+						rec.Attachment.Filename = strings.TrimPrefix(rec.Attachment.Path, "storage:")
+					}
+				}
+			}
 		}
-		for anr.Next() {
-			if rec := byID[anr.Int("item")]; rec != nil {
-				rec.Annotation.Type = itemdata.AnnotationTypeName(int(anr.Int("type")))
-				rec.Annotation.Author = anr.Str("author")
-				rec.Annotation.Text = anr.Str("text")
-				rec.Annotation.Comment = anr.Str("comment")
-				rec.Annotation.Color = anr.Str("color")
-				rec.Annotation.Page = anr.Str("page")
-				rec.Annotation.Sort = anr.Str("sort")
-				rec.Annotation.Position = anr.Str("position")
-				rec.Annotation.External = anr.Int("external") != 0
+
+		if hasAnn {
+			anr, err := s.Query(`SELECT item, type, author, text, comment, color, page, sort, position, external FROM annotations WHERE item IN (` + in + `)`)
+			if err != nil {
+				return nil, err
+			}
+			for anr.Next() {
+				if rec := byID[anr.Int("item")]; rec != nil {
+					rec.Annotation.Type = itemdata.AnnotationTypeName(int(anr.Int("type")))
+					rec.Annotation.Author = anr.Str("author")
+					rec.Annotation.Text = anr.Str("text")
+					rec.Annotation.Comment = anr.Str("comment")
+					rec.Annotation.Color = anr.Str("color")
+					rec.Annotation.Page = anr.Str("page")
+					rec.Annotation.Sort = anr.Str("sort")
+					rec.Annotation.Position = anr.Str("position")
+					rec.Annotation.External = anr.Int("external") != 0
+				}
 			}
 		}
 	}

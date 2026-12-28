@@ -147,6 +147,12 @@ type style struct {
 	demoteNonDroppingParticle string
 	initializeWithHyphen      bool
 	uppercaseSubtitles        bool
+	usesYearSuffixChecked     bool
+	usesYearSuffix            bool
+	hasInitWithChecked        bool
+	hasInitWith               bool
+	maxDisambigChecked        bool
+	maxDisambig               int
 }
 
 var boolOptionDefaults = map[string]bool{
