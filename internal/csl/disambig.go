@@ -157,12 +157,11 @@ func (d *disambiguator) itemCtx(id string) *ctx {
 }
 
 func (d *disambiguator) renderText(id string) string {
-	layout := d.e.citationLayout()
 	c := d.itemCtx(id)
-	if layout == nil || c == nil {
+	if c == nil || c.layout == nil {
 		return ""
 	}
-	r := joinRT(c.renderKids(layout), "")
+	r := joinRT(c.renderKids(c.layout), "")
 	if r == nil {
 		return ""
 	}

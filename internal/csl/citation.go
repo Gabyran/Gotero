@@ -14,10 +14,7 @@ type citationCluster struct {
 }
 
 func (e *engine) citationLayout() *node {
-	if e.style.citation == nil {
-		return nil
-	}
-	return e.style.citation.kid("layout")
+	return e.layouts["citation"].main
 }
 
 type lastCiteInfo struct {
@@ -178,6 +175,15 @@ type renderedItem struct {
 	author     string
 	number     int
 	suffix     string
+	layout     *node
+}
+
+func (c *ctx) settleOwnQuotes(r *rt) {
+	if r == nil || c.loc == c.e.loc {
+		return
+	}
+	typographicTree(r, c.loc)
+	markRawQuotes(r)
 }
 
 func (e *engine) citationText(cit *citationCluster) string {
@@ -244,10 +250,11 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 		}
 		var r *rt
 		if ci.authorOnly {
-			r = e.renderAuthorPart(c, layout)
+			r = e.renderAuthorPart(c, c.layout)
 		} else {
-			r = joinRT(c.renderKids(layout), "")
+			r = joinRT(c.renderKids(c.layout), "")
 		}
+		c.settleOwnQuotes(r)
 		if r == nil || r.empty() {
 			continue
 		}
@@ -267,8 +274,9 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 			c2.yearSuffix = c.yearSuffix
 			c2.citationNumber = c.citationNumber
 			e.strictNoNames = true
-			r2 := joinRT(c2.renderKids(layout), "")
+			r2 := joinRT(c2.renderKids(c2.layout), "")
 			e.strictNoNames = false
+			c2.settleOwnQuotes(r2)
 			if r2 != nil {
 				noAuthor = r2.plain()
 				noAuthorRT = r2
@@ -302,7 +310,7 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 		}
 		author := ""
 		if !ci.authorOnly && citeNode.attr("cite-group-delimiter") != "" && citeNode.attr("collapse") == "" {
-			author = e.citationAuthorString(it, layout)
+			author = e.citationAuthorString(it)
 		}
 		rendered = append(rendered, renderedItem{
 			ci:         ci,
@@ -313,9 +321,13 @@ func (e *engine) citationTextWith(cit *citationCluster, st *docState) string {
 			author:     author,
 			number:     c.citationNumber,
 			suffix:     c.yearSuffix,
+			layout:     c.layout,
 		})
 	}
 	joined := e.collapseCluster(citeNode, rendered, st)
+	if len(rendered) > 0 {
+		layout = layout.withAttr("suffix", rendered[len(rendered)-1].layout.attr("suffix"))
+	}
 	if joined == nil {
 		onlyAuthor := len(items) > 0
 		for _, ci := range items {
@@ -467,6 +479,9 @@ func (e *engine) collapseCluster(citeNode *node, items []renderedItem, st *docSt
 			}
 			if !skip {
 				d := layoutDelim
+				if own := prev.layout.attr("delimiter"); own != "" {
+					d = own
+				}
 				if citeGroupDelim != "" && prev.author != "" && it.author == prev.author {
 					d = citeGroupDelim
 				}
@@ -893,7 +908,6 @@ func (e *engine) sortCiteItems(items []citeItem, sortNode *node) []citeItem {
 		dirs   []bool
 		author string
 	}
-	layout := e.citationLayout()
 	grouped := e.groupedCitationSort()
 	groupedDesc := keys[0].attr("sort") == "descending"
 	pairs := make([]pair, 0, len(items))
@@ -904,7 +918,7 @@ func (e *engine) sortCiteItems(items []citeItem, sortNode *node) []citeItem {
 		}
 		p := pair{item: ci}
 		if grouped {
-			p.author = e.citationAuthorString(it, layout)
+			p.author = e.citationAuthorString(it)
 			p.keys = append(p.keys, p.author)
 			p.dirs = append(p.dirs, groupedDesc)
 		}
@@ -1035,14 +1049,17 @@ func (e *engine) citationTracksPosition() bool {
 	return scan(e.style.citation, 0)
 }
 
-func (e *engine) citationAuthorString(it *item, layout *node) string {
-	if it == nil || layout == nil {
+func (e *engine) citationAuthorString(it *item) string {
+	if it == nil {
 		return ""
 	}
 	var captured string
 	c := e.newCtx(it, "citation")
 	c.nameCapture = &captured
-	c.renderKids(layout)
+	if c.layout == nil {
+		return ""
+	}
+	c.renderKids(c.layout)
 	if captured == "" {
 		return ""
 	}

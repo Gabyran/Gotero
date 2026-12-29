@@ -16,6 +16,7 @@ type Style struct {
 	Class           string
 	Version         string
 	DefaultLocale   string
+	LayoutLocales   []string
 	Parent          string
 	URL             string
 	Updated         string
@@ -48,7 +49,30 @@ type cslStyleXML struct {
 			Term           string `xml:"term,attr"`
 		} `xml:"category"`
 	} `xml:"info"`
-	Bibliography *struct{} `xml:"bibliography"`
+	Citation     cslAreaXML  `xml:"citation"`
+	Bibliography *cslAreaXML `xml:"bibliography"`
+}
+
+type cslAreaXML struct {
+	Layouts []struct {
+		Locale string `xml:"locale,attr"`
+	} `xml:"layout"`
+}
+
+func (parsed *cslStyleXML) layoutLocales() []string {
+	areas := []cslAreaXML{parsed.Citation}
+	if parsed.Bibliography != nil {
+		areas = append(areas, *parsed.Bibliography)
+	}
+	var out []string
+	for _, area := range areas {
+		for _, layout := range area.Layouts {
+			if tags := strings.Fields(layout.Locale); len(tags) > 0 {
+				out = append(out, tags[0])
+			}
+		}
+	}
+	return out
 }
 
 func ParseStyle(xmlText string) (*Style, error) {
@@ -71,6 +95,7 @@ func ParseStyle(xmlText string) (*Style, error) {
 		Class:           parsed.Class,
 		Version:         parsed.Version,
 		DefaultLocale:   parsed.DefaultLocale,
+		LayoutLocales:   parsed.layoutLocales(),
 		Updated:         parsed.Info.Updated,
 		HasBibliography: parsed.Bibliography != nil,
 		XML:             xmlText,
@@ -223,6 +248,10 @@ type ResolvedStyle struct {
 	Locale             string
 	ForceLocale        bool
 	UppercaseSubtitles bool
+}
+
+func (r *ResolvedStyle) wantedLocales() []string {
+	return append([]string{r.Locale, r.Independent.DefaultLocale}, r.Independent.LayoutLocales...)
 }
 
 var uppercaseSubtitleStyles = []string{"apa", "academy-of-management", "freshwater-science"}
