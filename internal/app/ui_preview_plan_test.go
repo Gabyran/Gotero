@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -54,9 +55,50 @@ func previewScreenSum(tt *ui.Tester) [sha256.Size]byte {
 	return sha256.Sum256(img.Pix)
 }
 
+func previewDrawnMenuItems(tt *ui.Tester) []ui.AccessInfo {
+	var out []ui.AccessInfo
+	for _, n := range tt.AccessAll() {
+		switch n.Role {
+		case ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio:
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func previewOpenMenu(tt *ui.Tester) []string {
+	if items := tt.Menu(); len(items) > 0 {
+		return items
+	}
+	var out []string
+	for _, n := range previewDrawnMenuItems(tt) {
+		out = append(out, n.Name)
+	}
+	return out
+}
+
+func (r *uiPreviewRecorder) chooseMenuItem(tt *ui.Tester, path ...string) error {
+	if len(tt.Menu()) > 0 {
+		return tt.ChooseMenuItem(path...)
+	}
+	for _, label := range path {
+		items := previewDrawnMenuItems(tt)
+		i := slices.IndexFunc(items, func(n ui.AccessInfo) bool { return n.Name == label })
+		if i < 0 {
+			return fmt.Errorf("no menu item %q", label)
+		}
+		if items[i].Disabled {
+			return fmt.Errorf("menu item %q is disabled", label)
+		}
+		at := rectMid(items[i].Bounds)
+		r.glideAndPressAt(tt, at.X, at.Y, "", false)
+	}
+	return nil
+}
+
 func previewStepNoEffect(tt *ui.Tester, st uiPreviewPlanStep, before [sha256.Size]byte) string {
 	if strings.EqualFold(st.Button, "right") {
-		if len(tt.Menu()) == 0 {
+		if len(previewOpenMenu(tt)) == 0 {
 			return "the right-click opened no context menu here"
 		}
 		return ""
@@ -316,6 +358,11 @@ func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
 	st.installBaseClients = 1
 	st.mu.Unlock()
 	a.set.revealPath = func(string) {}
+	a.openURL = func(string) error { return nil }
+	a.openPath = func(string) error { return nil }
+	a.imp.reveal = func(string) {}
+	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return nil, nil }
+	a.imp.saveDlg = func(mygo.SaveDialogOptions) (string, error) { return "", nil }
 	return a.stopCaptureServer
 }
 
@@ -610,7 +657,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 
 			handleStepError := func(stepIdx int, st uiPreviewPlanStep, msg string) bool {
 				live := previewAppendReaderOutline(extractTesterOutline(tt, viewName, paneName, currentLocale), a.activeReader())
-				if items := tt.Menu(); len(items) > 0 {
+				if items := previewOpenMenu(tt); len(items) > 0 {
 					live.OutlineText += "\nContext menu open: " + strings.Join(items, " | ")
 				}
 				fullErr := fmt.Sprintf("scene %s (step %d %s): %s", sc.ID, stepIdx+1, st.Op, msg)
@@ -744,11 +791,11 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					if len(st.Path) == 0 && st.Target != "" {
 						st.Path = []string{st.Target}
 					}
-					if err := tt.ChooseMenuItem(st.Path...); err != nil {
+					if err := rec.chooseMenuItem(tt, st.Path...); err != nil {
 						if st.Optional {
 							continue
 						}
-						if handleStepError(stepIdx, st, fmt.Sprintf("menu %v: %v (open menu: %v)", st.Path, err, tt.Menu())) {
+						if handleStepError(stepIdx, st, fmt.Sprintf("menu %v: %v (open menu: %v)", st.Path, err, previewOpenMenu(tt))) {
 							break
 						}
 					}
