@@ -37,15 +37,17 @@ type Turn struct {
 	Quote string
 }
 
-const systemPrompt = "你是学术阅读助手，帮读者理解他们正在读的这篇文献，文献内容在读者的第一条消息里。回答以文献内容为准，文献里找不到的就直说没写，不要编。用读者提问的语言回答，说人话，先给结论；可以用 Markdown 的小标题、列表、加粗和代码块，大段引用原文用 > 引用块。正文按页标了 [p.页码]，引用或依据某一页时在句末照样写上 [p.页码]，只写正文里出现过的页码。"
-
-const paperIntro = "这是我正在读的文献，后面的问题都是问它：\n\n"
-
-const questionIntro = "\n我的问题：\n\n"
+const systemPrompt = "你是学术阅读助手，帮读者理解他们正在读的文献。"
 
 const followUpMarker = "【追问】"
 
-const followUpPrompt = "回答写完后另起一行写「" + followUpMarker + "」，下面三行各写一个读者可能接着问这篇文献的短问题，每个不超过 20 个字，不加编号。"
+const (
+	paperRule    = "我问的文献是这段对话第一条消息里 <paper> 标签中的内容，以它为准，里面没有的就直说没写，不要编。"
+	languageRule = "用我提问的语言回答。"
+	styleRule    = "说人话，先给结论；可以用 Markdown 的小标题、列表、加粗和代码块，大段引用原文用 > 引用块。"
+	citationRule = "正文按页标了 [p.页码]，引用或依据某一页时在句末照样写上 [p.页码]，只写正文里出现过的页码。"
+	followUpRule = "回答写完后另起一行写「" + followUpMarker + "」，下面三行各写一个我可能接着问这篇文献的短问题，用回答的语言，每个不超过 20 个字，不加编号。"
+)
 
 func clip(s string, budget int) (string, bool) {
 	s = strings.TrimSpace(s)
@@ -175,35 +177,43 @@ func BuildMessagesWithOptions(p Paper, history []Turn, opts PromptOptions) []Mes
 	if budget <= 0 {
 		budget = DefaultTextBudget
 	}
-	var sys strings.Builder
-	sys.WriteString(systemPrompt)
-	if dir := languageDirective(opts.Language); dir != "" {
-		sys.WriteString(dir)
-	}
-	if !opts.NoFollowUps {
-		sys.WriteString(followUpPrompt)
-	}
-	if extra := strings.TrimSpace(opts.SystemPrompt); extra != "" {
-		sys.WriteString("\n\n用户附加要求：\n")
-		sys.WriteString(extra)
-	}
-	intro := paperIntro + paperBlock(p, budget)
-	if len(history) > 0 && history[0].Role == "user" {
-		intro += questionIntro + userContent(history[0])
-		history = history[1:]
-	}
-	msgs := []Message{{Role: "system", Content: sys.String()}, {Role: "user", Content: intro}}
+	turns := make([]Message, 0, len(history)+1)
 	for _, t := range history {
 		switch t.Role {
 		case "user":
-			msgs = append(msgs, Message{Role: "user", Content: userContent(t)})
+			turns = append(turns, Message{Role: "user", Content: userContent(t)})
 		case "assistant":
 			if strings.TrimSpace(t.Text) != "" {
-				msgs = append(msgs, Message{Role: "assistant", Content: t.Text})
+				turns = append(turns, Message{Role: "assistant", Content: t.Text})
 			}
 		}
 	}
-	return msgs
+	if len(turns) == 0 || turns[0].Role != "user" {
+		turns = append([]Message{{Role: "user"}}, turns...)
+	}
+	turns[0].Content = strings.TrimSpace("<paper>\n" + paperBlock(p, budget) + "</paper>\n\n" + turns[0].Content)
+	for i := len(turns) - 1; i >= 0; i-- {
+		if turns[i].Role == "user" {
+			turns[i].Content += "\n\n" + answerRules(opts)
+			break
+		}
+	}
+	return append([]Message{{Role: "system", Content: systemPrompt}}, turns...)
+}
+
+func answerRules(opts PromptOptions) string {
+	language := languageDirective(opts.Language)
+	if language == "" {
+		language = languageRule
+	}
+	rules := []string{paperRule, language, styleRule, citationRule}
+	if !opts.NoFollowUps {
+		rules = append(rules, followUpRule)
+	}
+	if extra := strings.TrimSpace(opts.SystemPrompt); extra != "" {
+		rules = append(rules, extra)
+	}
+	return "回答要求：\n- " + strings.Join(rules, "\n- ")
 }
 
 func SplitFollowUps(text string) (string, []string) {
