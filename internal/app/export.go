@@ -32,7 +32,7 @@ type exportFormat struct {
 }
 
 var builtinFormats = []exportFormat{
-	{id: "9cb70025-a888-4a29-a210-93ec52da40d4", label: "BibTeX", target: "bib", options: map[string]any{"exportCharset": "UTF-8", "exportNotes": true, "exportFileData": false, "useJournalAbbreviation": false}},
+	{id: "9cb70025-a888-4a29-a210-93ec52da40d4", label: "BibTeX", target: "bib", options: map[string]any{"exportCharset": "UTF-8", "exportNotes": true, "exportFileData": false, "useJournalAbbreviation": false, optOmitFields: ""}},
 	{id: "bc03b4fe-436d-4a1f-ba59-de4d2d7a63f7", label: "CSL JSON", target: "json"},
 	{id: "32d59d2d-b65a-4da4-b0a3-bdd3cfb979e7", label: "RIS", target: "ris", options: map[string]any{"exportCharset": "UTF-8", "exportNotes": true, "exportFileData": false}},
 	{id: rdfTranslator, label: "Zotero RDF", target: "rdf", options: map[string]any{"exportNotes": true, "exportFileData": false}},
@@ -80,6 +80,7 @@ type exportDialog struct {
 	saved        map[string]any
 	checks       map[string]*bool
 	enc          string
+	omit         string
 	annot        bool
 	moreOpen     bool
 	exporting    bool
@@ -527,6 +528,19 @@ func (a *App) exportOptionsSection(d *exportDialog) {
 						})
 					})
 				}
+			}
+			if _, ok := f.options[optOmitFields]; ok {
+				if wrote {
+					a.settingsRowSep()
+				}
+				wrote = true
+				fields := newBibFieldPicker(d.omit, func(omit string) { d.omit = omit })
+				a.settingsRow(tr("导出字段"), "", func() {
+					fields.selectBox().Key("exp-fields").Style(s.MinWidth(140), s.FontSize(12.5))
+				})
+				ui.Show(fields.custom, func() {
+					ui.Box().Style(s.Width(s.Fill), s.Padding(spaceTight, spaceInset, spaceInset, spaceInset)).Children(fields.grid)
+				})
 			}
 			if showColls {
 				if wrote {

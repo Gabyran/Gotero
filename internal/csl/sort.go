@@ -159,10 +159,11 @@ func defaultCollator() *collate.Collator {
 }
 
 func (e *engine) sortKeyValue(it *item, area string, kn *node) string {
+	_, loc := e.layoutFor(area, it)
 	c := &ctx{
 		e:          e,
 		it:         it,
-		loc:        e.loc,
+		loc:        loc,
 		area:       area,
 		areaNode:   e.style.area(area),
 		sortKey:    true,

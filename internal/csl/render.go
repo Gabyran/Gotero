@@ -34,6 +34,7 @@ type ctx struct {
 	e              *engine
 	it             *item
 	loc            *localeSet
+	layout         *node
 	area           string
 	areaNode       *node
 	sortKey        bool

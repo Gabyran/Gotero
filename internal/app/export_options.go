@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -20,6 +21,7 @@ const (
 	optExportNotes        = "exportNotes"
 	optExportFileData     = "exportFileData"
 	optIncludeAnnotations = "includeAnnotations"
+	optOmitFields         = "omitFields"
 )
 
 var exportOptionLabels = map[string]string{
@@ -157,6 +159,12 @@ func (a *App) exportSettings() map[string]any {
 }
 
 func (a *App) saveExportSettings(options map[string]any) {
+	if _, ok := options[optOmitFields]; !ok {
+		if omit, ok := a.exportSettings()[optOmitFields]; ok {
+			options = maps.Clone(options)
+			options[optOmitFields] = omit
+		}
+	}
 	raw, err := json.Marshal(options)
 	if err != nil {
 		return
@@ -184,6 +192,7 @@ func (a *App) syncExportFormat(d *exportDialog, f exportFormat) {
 		checks[name] = &value
 	}
 	d.checks = checks
+	d.omit, _ = d.saved[optOmitFields].(string)
 	d.annot = false
 	if _, ok := f.options[optExportFileData]; ok {
 		if saved, ok := d.saved[optIncludeAnnotations].(bool); ok {
@@ -220,6 +229,10 @@ func (d *exportDialog) displayOptions(f exportFormat) map[string]any {
 		}
 		if name == optExportCharset {
 			options[name] = exportCharsetValue(d.enc)
+			continue
+		}
+		if name == optOmitFields {
+			options[name] = d.omit
 			continue
 		}
 		if check, ok := d.checks[name]; ok {

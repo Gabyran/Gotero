@@ -17,6 +17,7 @@ type engine struct {
 	styleName            string
 	style                *style
 	loc                  *localeSet
+	layouts              map[string]*areaLayouts
 	formatName           string
 	items                map[string]*item
 	order                []string
@@ -64,6 +65,7 @@ func newEngine(styleXML, lang string, locales map[string]string, formatName stri
 		citationNumbers: map[string]int{},
 		yearSuffix:      map[string]string{},
 	}
+	e.prepareLayouts(locales)
 	e.disambig = newDisambiguator(e)
 	return e, nil
 }
@@ -83,6 +85,7 @@ func (e *engine) putItem(id string, raw map[string]any) {
 	e.itemGen++
 	it := newItem(raw, e.parseNames)
 	it.id = id
+	it.layoutLang = e.layoutLang(it)
 	if _, exists := e.items[id]; !exists {
 		e.order = append(e.order, id)
 	}

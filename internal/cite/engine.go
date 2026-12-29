@@ -18,6 +18,8 @@ type Service struct {
 	Locales LocaleStore
 	Runtime Runtime
 
+	OmitVariables func(styleID string) []string
+
 	mu      sync.Mutex
 	engines map[string]*Engine
 }
@@ -69,7 +71,7 @@ func (s *Service) Acquire(ctx context.Context, styleID, locale, format string) (
 	if err != nil {
 		return nil, err
 	}
-	bundle, resolvedLocale := localeBundle(s.Locales, resolved.Locale, resolved.Independent.DefaultLocale)
+	bundle, resolvedLocale := localeBundle(s.Locales, resolved.wantedLocales()...)
 	if bundle == nil {
 		return nil, fmt.Errorf("cite: no locale available for %s", resolved.Locale)
 	}
@@ -124,7 +126,7 @@ func (e *Engine) acquire(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	bundle, resolvedLocale := localeBundle(e.service.Locales, resolved.Locale, resolved.Independent.DefaultLocale)
+	bundle, resolvedLocale := localeBundle(e.service.Locales, resolved.wantedLocales()...)
 	if bundle == nil {
 		return fmt.Errorf("cite: no locale available for %s", resolved.Locale)
 	}
@@ -166,6 +168,10 @@ func (e *Engine) Put(ctx context.Context, items ...map[string]any) error {
 	if err := e.acquire(ctx); err != nil {
 		return err
 	}
+	var omitted []string
+	if e.service.OmitVariables != nil {
+		omitted = e.service.OmitVariables(e.styleID)
+	}
 	payload := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		id, _ := item["id"].(string)
@@ -176,7 +182,7 @@ func (e *Engine) Put(ctx context.Context, items ...map[string]any) error {
 			e.order = append(e.order, id)
 		}
 		e.items[id] = item
-		payload = append(payload, item)
+		payload = append(payload, withoutVariables(item, omitted))
 	}
 	if len(payload) == 0 {
 		return nil

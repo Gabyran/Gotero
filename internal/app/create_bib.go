@@ -289,7 +289,7 @@ func (a *App) refreshCreateBibPreview() {
 		locale = ""
 	}
 	citation := d.mode == "cite"
-	key := styleID + "|" + d.mode + "|" + locale + "|" + itoa(len(d.ids))
+	key := styleID + "|" + d.mode + "|" + locale + "|" + itoa(len(d.ids)) + "|" + strings.Join(a.hiddenCiteFields(styleID), ",")
 	if d.previewKey == key {
 		return
 	}
@@ -541,6 +541,8 @@ func (a *App) createBibFormBody() {
 				}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 			})
 		})
+
+		a.createBibFieldsRow(labelW)
 
 		ui.Column().Style(s.Width(s.Fill), s.Gap(spaceGroup), s.Margin(spaceHair, 0, 0, 0)).Children(func() {
 			ui.Text(tr("预览")).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))

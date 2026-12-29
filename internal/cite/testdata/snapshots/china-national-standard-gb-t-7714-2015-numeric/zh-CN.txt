@@ -1,9 +1,9 @@
 === BIBLIOGRAPHY TEXT (bibliography) ===
 [1] Full Text PDF[Z/OL]. [2024-02-01]. https://example.org/paper.pdf.
 [2] STEVENS W. The Idea of Order at Key West[M]//VENDLER H. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985: 101-103.
-[3] Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429公元前.
+[3] Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429 BC.
 [4] LECUN Y, BENGIO Y, HINTON G. Deep Learning[J/OL]. Nature, 2015, 521(7553): 436-444. DOI:10.1038/nature14539.
-[5] BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th 版. Chicago: University of Chicago Press, 2016.
+[5] BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th ed. Chicago: University of Chicago Press, 2016.
 [6] BORGES J L. Ficciones[M]. Buenos Aires: Sur, 1944.
 [7] GARCÍA LÓPEZ M. La novela histórica en la España contemporánea[D]. Madrid: Universidad Complutense de Madrid, 2018.
 [8] RAWLS J. A Theory of Justice[M/OL]. Cambridge, MA: Harvard University Press, 1971. DOI:10.4159/9780674042605.
@@ -25,13 +25,13 @@
     <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[2]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">STEVENS W. The Idea of Order at Key West[M]//VENDLER H. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985: 101-103.</div>
   </div>
   <div class="csl-entry" style="clear: left; ">
-    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[3]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429公元前.</div>
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[3]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429 BC.</div>
   </div>
   <div class="csl-entry" style="clear: left; ">
     <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[4]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">LECUN Y, BENGIO Y, HINTON G. Deep Learning[J/OL]. Nature, 2015, 521(7553): 436-444. DOI:<a href="https://doi.org/10.1038/nature14539">10.1038/nature14539</a>.</div>
   </div>
   <div class="csl-entry" style="clear: left; ">
-    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[5]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th 版. Chicago: University of Chicago Press, 2016.</div>
+    <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[5]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th ed. Chicago: University of Chicago Press, 2016.</div>
   </div>
   <div class="csl-entry" style="clear: left; ">
     <div class="csl-left-margin" style="float: left; padding-right: 0.5em;text-align: right; width: 2em;">[6]</div><div class="csl-right-inline" style="margin: 0 .4em 0 2.5em;">BORGES J L. Ficciones[M]. Buenos Aires: Sur, 1944.</div>
@@ -72,11 +72,11 @@
 \
 [2]\tab STEVENS W. The Idea of Order at Key West[M]//VENDLER H. The Harvard Book of Contemporary American Poetry. Cambridge, MA: Harvard University Press, 1985: 101-103.
 \
-[3]\tab Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429\uc0\u20844{}\uc0\u20803{}\uc0\u21069{}.
+[3]\tab Livy. Ancient Rome[M]. Cambridge, MA: Loeb, 429 BC.
 \
 [4]\tab LECUN Y, BENGIO Y, HINTON G. Deep Learning[J/OL]. Nature, 2015, 521(7553): 436-444. DOI:10.1038/nature14539.
 \
-[5]\tab BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th \uc0\u29256{}. Chicago: University of Chicago Press, 2016.
+[5]\tab BOOTH W C, COLOMB G G, WILLIAMS J M. The Craft of Research[M]. 4th ed. Chicago: University of Chicago Press, 2016.
 \
 [6]\tab BORGES J L. Ficciones[M]. Buenos Aires: Sur, 1944.
 \

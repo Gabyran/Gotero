@@ -61,6 +61,20 @@ func (n *node) kidsNamed(name string) []*node {
 	return out
 }
 
+func (n *node) withAttr(k, v string) *node {
+	if v == "" || n.attr(k) == v {
+		return n
+	}
+	out := *n
+	out.attrs = map[string]string{k: v}
+	for name, value := range n.attrs {
+		if name != k {
+			out.attrs[name] = value
+		}
+	}
+	return &out
+}
+
 func (n *node) up(k string) *node {
 	for p := n; p != nil; p = p.parent {
 		if p.has(k) {
