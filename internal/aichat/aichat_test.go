@@ -105,13 +105,13 @@ func TestBuildMessages(t *testing.T) {
 	if len(msgs) != 3 || msgs[0].Role != "system" {
 		t.Fatalf("msgs = %+v", msgs)
 	}
-	if !strings.Contains(msgs[0].Content, "后面截掉了") || strings.Count(msgs[0].Content[strings.Index(msgs[0].Content, "正文："):], "字") != 10 {
-		t.Fatalf("system = %q", msgs[0].Content)
+	if !strings.Contains(msgs[1].Content, "后面截掉了") || strings.Count(strings.Split(msgs[1].Content, "</paper>")[0], "字") != 10 {
+		t.Fatalf("paper = %q", msgs[1].Content)
 	}
-	if msgs[1].Content != "> línea uno\n> línea dos\n\n这句什么意思" {
+	if !strings.Contains(msgs[1].Content, "\n\n> línea uno\n> línea dos\n\n这句什么意思\n\n") {
 		t.Fatalf("user = %q", msgs[1].Content)
 	}
-	if !strings.Contains(BuildMessages(Paper{Title: "T"}, nil, 0)[0].Content, "还没有可用的正文") {
+	if !strings.Contains(BuildMessages(Paper{Title: "T"}, []Turn{{Role: "user", Text: "q"}}, 0)[1].Content, "还没有可用的正文") {
 		t.Fatal("没正文要说明")
 	}
 }
@@ -128,12 +128,12 @@ func TestErrorHintsNameTheHost(t *testing.T) {
 
 func TestBuildMessagesIncludesAnnotationsOnlyWhenGiven(t *testing.T) {
 	p := Paper{Title: "T", FullText: "body", Annotations: []Annotation{{Page: "3", Text: "a\n  key   line", Comment: "重要"}, {}}}
-	sys := BuildMessages(p, nil, 0)[0].Content
-	if !strings.Contains(sys, "- 第 3 页 「a key line」 批：重要") {
-		t.Fatalf("system = %q", sys)
+	sent := BuildMessages(p, []Turn{{Role: "user", Text: "q"}}, 0)[1].Content
+	if !strings.Contains(sent, "- 第 3 页 「a key line」 批：重要") {
+		t.Fatalf("paper = %q", sent)
 	}
 	p.Annotations = nil
-	if strings.Contains(BuildMessages(p, nil, 0)[0].Content, "读者的批注") {
+	if strings.Contains(BuildMessages(p, []Turn{{Role: "user", Text: "q"}}, 0)[1].Content, "读者的批注") {
 		t.Fatal("关掉批注后不该带上")
 	}
 }
@@ -209,23 +209,23 @@ func TestBuildMessagesWithOptionsAppliesPromptLanguageBudgetAndFollowUps(t *test
 	if len(msgs) != 2 || msgs[0].Role != "system" {
 		t.Fatalf("msgs = %+v", msgs)
 	}
-	sys := msgs[0].Content
-	if !strings.Contains(sys, "推导公式时写出每一步假设。") {
-		t.Fatalf("missing custom system prompt: %q", sys)
+	sent := msgs[1].Content
+	if !strings.Contains(sent, "推导公式时写出每一步假设。") {
+		t.Fatalf("missing custom system prompt: %q", sent)
 	}
-	if !strings.Contains(sys, "English") {
-		t.Fatalf("missing language directive: %q", sys)
+	if !strings.Contains(sent, "English") {
+		t.Fatalf("missing language directive: %q", sent)
 	}
-	if strings.Contains(sys, followUpMarker) {
-		t.Fatalf("follow-up prompt should be omitted when NoFollowUps is true: %q", sys)
+	if strings.Contains(sent, followUpMarker) {
+		t.Fatalf("follow-up prompt should be omitted when NoFollowUps is true: %q", sent)
 	}
-	if !strings.Contains(sys, "正文太长，后面截掉了") {
-		t.Fatalf("budget was not applied: %q", sys)
+	if !strings.Contains(msgs[1].Content, "正文太长，后面截掉了") {
+		t.Fatalf("budget was not applied: %q", msgs[1].Content)
 	}
 
 	withFollow := BuildMessagesWithOptions(paper, []Turn{{Role: "user", Text: "hi"}}, PromptOptions{Language: "zh-CN"})
-	if !strings.Contains(withFollow[0].Content, followUpMarker) || !strings.Contains(withFollow[0].Content, "简体中文") {
-		t.Fatalf("system prompt = %q", withFollow[0].Content)
+	if !strings.Contains(withFollow[1].Content, followUpMarker) || !strings.Contains(withFollow[1].Content, "简体中文") {
+		t.Fatalf("sent = %q", withFollow[1].Content)
 	}
 }
 
