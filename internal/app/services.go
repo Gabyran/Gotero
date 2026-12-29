@@ -216,6 +216,7 @@ func (a *App) citeRuntime() (*cite.Service, error) {
 	defer a.citeMu.Unlock()
 	if a.citeSvc == nil {
 		svc := cite.NewService(cite.NewStyleManager(a.st), cite.EmbeddedLocales{}, csl.New())
+		svc.OmitVariables = a.hiddenCiteFields
 		a.citeSvc = svc
 		if err := a.seedStyles(); err != nil {
 			a.citeSvc = nil

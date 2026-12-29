@@ -4,11 +4,13 @@ import (
 	"sort"
 	"strings"
 
+	"gotero/internal/bibfields"
 	"gotero/internal/connector"
 )
 
 type Options struct {
 	BibLaTeX bool
+	Omit     []string
 }
 
 type field struct {
@@ -74,8 +76,9 @@ func buildEntry(it connector.Item, opts Options) (entry, bool) {
 		key = d.Key
 	}
 	e := entry{key: key, typ: bibType(d.ItemType, d.Field("thesisType"), opts.BibLaTeX)}
+	omitted := bibfields.Omit(opts.Omit...).For(d.ItemType)
 	add := func(name, value string) {
-		if value != "" {
+		if value != "" && !omitted[name] {
 			e.fields = append(e.fields, field{name: name, value: value})
 		}
 	}

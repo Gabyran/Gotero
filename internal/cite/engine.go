@@ -18,6 +18,8 @@ type Service struct {
 	Locales LocaleStore
 	Runtime Runtime
 
+	OmitVariables func(styleID string) []string
+
 	mu      sync.Mutex
 	engines map[string]*Engine
 }
@@ -166,6 +168,10 @@ func (e *Engine) Put(ctx context.Context, items ...map[string]any) error {
 	if err := e.acquire(ctx); err != nil {
 		return err
 	}
+	var omitted []string
+	if e.service.OmitVariables != nil {
+		omitted = e.service.OmitVariables(e.styleID)
+	}
 	payload := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		id, _ := item["id"].(string)
@@ -176,7 +182,7 @@ func (e *Engine) Put(ctx context.Context, items ...map[string]any) error {
 			e.order = append(e.order, id)
 		}
 		e.items[id] = item
-		payload = append(payload, item)
+		payload = append(payload, withoutVariables(item, omitted))
 	}
 	if len(payload) == 0 {
 		return nil

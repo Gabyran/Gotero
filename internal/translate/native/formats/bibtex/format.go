@@ -20,6 +20,7 @@ func init() {
 			"exportNotes":            true,
 			"exportFileData":         false,
 			"useJournalAbbreviation": false,
+			"omitFields":             "",
 		},
 		Detect: Detect,
 		Import: Import,
