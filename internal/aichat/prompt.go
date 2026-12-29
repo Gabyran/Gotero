@@ -46,7 +46,7 @@ const (
 	languageRule = "用我提问的语言回答。"
 	styleRule    = "说人话，先给结论；可以用 Markdown 的小标题、列表、加粗和代码块，大段引用原文用 > 引用块。"
 	citationRule = "正文按页标了 [p.页码]，引用或依据某一页时在句末照样写上 [p.页码]，只写正文里出现过的页码。"
-	followUpRule = "回答写完后另起一行写「" + followUpMarker + "」，下面三行各写一个我可能接着问这篇文献的短问题，用回答的语言，每个不超过 20 个字，不加编号。"
+	followUpRule = "回答写完后另起一行写「" + followUpMarker + "」，下面三行各写一个我可能接着问这篇文献的短问题，用回答的语言，中文不超过 20 个字，其他语言不超过 12 个词，不加编号。"
 )
 
 func clip(s string, budget int) (string, bool) {
