@@ -42,11 +42,12 @@ const systemPrompt = "你是学术阅读助手，帮读者理解他们正在读�
 const followUpMarker = "【追问】"
 
 const (
-	paperRule    = "我问的文献是这段对话第一条消息里 <paper> 标签中的内容，以它为准，里面没有的就直说没写，不要编。"
+	paperRule    = "我问的文献是这段对话第一条消息里 <paper> 标签中的内容。问到这篇文献时以它为准，里面没有的就直说没写，不要编。"
+	outsideRule  = "我说的话跟这篇文献无关时（打招呼、翻译一句话、问通用概念），照常直接回答，不用提这篇文献，也不写页码。"
 	languageRule = "用我提问的语言回答。"
 	styleRule    = "说人话，先给结论；可以用 Markdown 的小标题、列表、加粗和代码块，大段引用原文用 > 引用块。"
 	citationRule = "正文按页标了 [p.页码]，引用或依据某一页时在句末照样写上 [p.页码]，只写正文里出现过的页码。"
-	followUpRule = "回答写完后另起一行写「" + followUpMarker + "」，下面三行各写一个我可能接着问这篇文献的短问题，用回答的语言，中文不超过 20 个字，其他语言不超过 12 个词，不加编号。"
+	followUpRule = "回答写完后另起一行写「" + followUpMarker + "」，下面三行各写一个我可能接着问的短问题，用回答的语言，中文不超过 20 个字，其他语言不超过 12 个词，不加编号。"
 )
 
 func clip(s string, budget int) (string, bool) {
@@ -206,7 +207,7 @@ func answerRules(opts PromptOptions) string {
 	if language == "" {
 		language = languageRule
 	}
-	rules := []string{paperRule, language, styleRule, citationRule}
+	rules := []string{paperRule, outsideRule, language, styleRule, citationRule}
 	if !opts.NoFollowUps {
 		rules = append(rules, followUpRule)
 	}
