@@ -1003,6 +1003,15 @@ func TestUIPreviewSandboxSanityAndOutlines(t *testing.T) {
 			t.Fatalf("missing %s outline", key)
 		}
 	}
+	if menu := bundle.Views["main:item-menu"].OutlineText; !strings.Contains(menu, `"批量编辑字段…"`) {
+		t.Fatalf("main:item-menu outline lacks the menu of several papers:\n%s", menu)
+	}
+	if batch := bundle.Views["main:batch-edit"].OutlineText; !strings.Contains(batch, `"目标字段"`) || !strings.Contains(batch, `"应用更改"`) {
+		t.Fatalf("main:batch-edit outline lacks the batch edit window:\n%s", batch)
+	}
+	if strings.Contains(bundle.Views["about"].OutlineText, "批量编辑") || strings.Contains(bundle.Views["reader"].OutlineText, "批量编辑") {
+		t.Fatal("the batch edit window leaked into a later outline")
+	}
 	readerText := bundle.Views["reader"].OutlineText
 	if !strings.Contains(readerText, "PDF canvas: page 1 of") || !strings.Contains(readerText, `"Attention Is All You Need"`) {
 		t.Fatalf("reader outline lacks the page text map:\n%s", readerText)

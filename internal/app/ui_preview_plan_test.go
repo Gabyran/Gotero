@@ -1188,6 +1188,77 @@ func TestUIPreviewPlanPicksFromDrawnItemMenu(t *testing.T) {
 	}
 }
 
+func TestUIPreviewPlanShowsBatchEditOnSeveralPapers(t *testing.T) {
+	outDir := t.TempDir()
+	planPath := filepath.Join(outDir, "plan.json")
+	raw := `{
+	  "title": "Batch edit",
+	  "director": "test-director",
+	  "scopes": ["library"],
+	  "scenes": [
+	    {
+	      "id": "batch-edit",
+	      "scope": "library",
+	      "name": "批量编辑两篇会议论文",
+	      "still": "01-batch-edit.png",
+	      "view": "main",
+	      "steps": [
+	        {"op": "click", "target": "Attention Is All You Need"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "mods": "Mod"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "button": "right"},
+	        {"op": "menu", "path": ["批量编辑字段…"]},
+	        {"op": "assert_text", "text": "已选 2 个条目"},
+	        {"op": "click", "target": "目标字段"},
+	        {"op": "click", "target": "语言 (language)"},
+	        {"op": "click", "target": "新值"},
+	        {"op": "type", "text": "en-US"},
+	        {"op": "assert_text", "text": "预计影响 2 个条目"},
+	        {"op": "shot", "name": "filled", "caption": "填好的批量编辑"},
+	        {"op": "click", "target": "应用更改"},
+	        {"op": "assert_text", "text": "已更新 2 个条目"},
+	        {"op": "click", "target": "关闭"},
+	        {"op": "assert_text", "text": "变更预览"}
+	      ]
+	    },
+	    {
+	      "id": "library-after",
+	      "scope": "library",
+	      "name": "回到文库",
+	      "still": "02-library-after.png",
+	      "view": "main",
+	      "steps": [
+	        {"op": "click", "target": "Attention Is All You Need"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "mods": "Hyper"}
+	      ]
+	    }
+	  ]
+	}`
+	if err := os.WriteFile(planPath, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GOTERO_PREVIEW_ALLOW_PARTIAL", "1")
+	runUIPreviewPlan(t, outDir, planPath)
+
+	mRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m uiPreviewManifest
+	if err := json.Unmarshal(mRaw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Errors) != 2 {
+		t.Fatalf("want only the closed window and the unknown modifier reported, got %q", m.Errors)
+	}
+	if !strings.Contains(m.Errors[0], "step 15 assert_text") {
+		t.Fatalf("the batch edit window should be gone after 关闭: %q", m.Errors[0])
+	}
+	if !strings.Contains(m.Errors[1], "scene library-after (step 2 click)") || !strings.Contains(m.Errors[1], "Hyper") {
+		t.Fatalf("an unknown modifier should be reported: %q", m.Errors[1])
+	}
+}
+
 func TestPreviewSandboxNeverWaitsForTheDesktop(t *testing.T) {
 	sb := newPreviewSandbox(t, ui.NewSignal(""))
 	a := sb.app
