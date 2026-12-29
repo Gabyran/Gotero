@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/extbundle"
 	"gotero/internal/i18n"
@@ -1085,6 +1086,85 @@ func TestUIPreviewPlanShotAndPartialError(t *testing.T) {
 	}
 	if !m.Interactive {
 		t.Fatalf("a plan with a click should be marked interactive")
+	}
+}
+
+func TestUIPreviewPlanPicksFromDrawnItemMenu(t *testing.T) {
+	outDir := t.TempDir()
+	planPath := filepath.Join(outDir, "plan.json")
+	raw, err := json.Marshal(uiPreviewPlan{
+		Title:    "Drawn item menu",
+		Director: "test-director",
+		Scopes:   []string{"library"},
+		Scenes: []uiPreviewPlanScene{{
+			ID:     "item-menu",
+			Scope:  "library",
+			Name:   "条目右键菜单",
+			Still:  "01-item-menu.png",
+			View:   "main",
+			Locale: "zh-CN",
+			Steps: []uiPreviewPlanStep{
+				{Op: "click", X: 640, Y: 700, Button: "right"},
+				{Op: "click", Target: "Attention Is All You Need"},
+				{Op: "click", Target: "Attention Is All You Need", Button: "right"},
+				{Op: "menu", Path: []string{"没有这一项"}},
+				{Op: "menu", Path: []string{"添加到分类", "计算机视觉"}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(planPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GOTERO_PREVIEW_ALLOW_PARTIAL", "1")
+	runUIPreviewPlan(t, outDir, planPath)
+
+	mRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m uiPreviewManifest
+	if err := json.Unmarshal(mRaw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Errors) != 2 {
+		t.Fatalf("want only the empty-spot right-click and the unknown item reported, got %q", m.Errors)
+	}
+	if !strings.Contains(m.Errors[0], "step 1 click") || !strings.Contains(m.Errors[0], "opened no context menu") {
+		t.Fatalf("right-click on an empty spot: %q", m.Errors[0])
+	}
+	if !strings.Contains(m.Errors[1], "step 4 menu") || !strings.Contains(m.Errors[1], "没有这一项") || !strings.Contains(m.Errors[1], "复制引文") {
+		t.Fatalf("an unknown item should be reported with the open menu's items: %q", m.Errors[1])
+	}
+}
+
+func TestPreviewSandboxNeverWaitsForTheDesktop(t *testing.T) {
+	sb := newPreviewSandbox(t, ui.NewSignal(""))
+	a := sb.app
+	paper := savedItemID(t, a, "PRVITEM1")
+	if a.onlineURLFor(paper) == "" {
+		t.Fatal("the seeded paper has no online address")
+	}
+	for name, act := range map[string]func(){
+		"open online": func() { a.openOnline(paper) },
+		"reveal file": func() { a.revealFile(sb.attID) },
+		"system open": func() { a.openExternal(sb.attID) },
+		"open dialog": func() { _, _ = a.openDialog(mygo.OpenDialogOptions{}) },
+		"save dialog": func() { _, _ = a.saveDialog(mygo.SaveDialogOptions{}) },
+	} {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			act()
+		}()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Errorf("%s waits for a desktop the recorder does not have", name)
+		}
 	}
 }
 
