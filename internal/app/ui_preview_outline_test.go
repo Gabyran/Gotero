@@ -656,6 +656,24 @@ func newPreviewSandbox(t *testing.T, caption *ui.Signal[string]) *previewSandbox
 						})
 					})
 				})
+			case "batch-edit":
+				ui.Overlay(func() {
+					ui.Column().Key("preview-batch-backdrop").Style(
+						s.Position(s.Absolute), s.Left(0), s.Top(0),
+						s.Width(uiPreviewWidth), s.Height(uiPreviewHeight),
+						s.Justify(s.Center), s.Align(s.Center),
+						s.Background(s.RGBA(15, 23, 42, 0.30)),
+					).Children(func() {
+						ui.Column().Key("preview-batch-card").Style(
+							s.Width(820), s.Height(620), s.Radius(10),
+							s.Background(s.Palette.Background),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Shadow(s.BoxShadow{Y: 14, Blur: 38, Color: s.RGBA(0, 0, 0, 0.26)}),
+						).Children(func() {
+							a.batchEditView()
+						})
+					})
+				})
 			}
 		})
 	}, caption)
@@ -698,6 +716,19 @@ func (sb *previewSandbox) setDark(d bool) {
 func (sb *previewSandbox) syncDark() {
 	if sb.darkMode != sb.darkApplied {
 		sb.setDark(sb.darkMode)
+	}
+}
+
+func (sb *previewSandbox) syncBatchEdit() {
+	st := batchEditStateOf(sb.app)
+	st.mu.Lock()
+	open := st.open
+	st.mu.Unlock()
+	shown := sb.mainOverlay.Peek() == "batch-edit"
+	if open && !shown {
+		sb.mainOverlay.Set("batch-edit")
+	} else if !open && shown {
+		sb.mainOverlay.Set("")
 	}
 }
 
@@ -873,6 +904,18 @@ func seedPreviewLibrary(t *testing.T, a *App) int64 {
 	return savedItemID(t, a, attKey)
 }
 
+func previewClickRow(t *testing.T, tt *ui.Tester, title string, mods ui.Modifiers) {
+	t.Helper()
+	x, y, ok := findPreviewTargetCenter(tt, title)
+	if !ok {
+		t.Fatalf("row %q not on screen", title)
+	}
+	tt.HoldModifiers(mods)
+	defer tt.HoldModifiers(0)
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	tt.Frame()
+}
+
 func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 	t.Helper()
 	defer i18n.SetLocale(i18n.DefaultLocale)
@@ -954,6 +997,20 @@ func dumpUIPreviewOutlines(t *testing.T, outPath string) previewOutlinesBundle {
 		settlePreviewAnimations(sb.mainTT)
 	}
 
+	const otherPaper = "Large Language Models as Zero-Shot Reasoners"
+	previewClickRow(t, sb.mainTT, "Attention Is All You Need", 0)
+	previewClickRow(t, sb.mainTT, otherPaper, ui.Cmd)
+	x, y, _ := findPreviewTargetCenter(sb.mainTT, otherPaper)
+	sb.mainTT.RightClickAt(ui.Point{X: x, Y: y})
+	captureView("main:item-menu", "main", "item-menu", sb.mainTT)
+	if err := pickMenu(sb.mainTT, "批量编辑字段…"); err != nil {
+		t.Fatalf("outline dump batch edit: %v", err)
+	}
+	sb.syncBatchEdit()
+	captureView("main:batch-edit", "main", "batch-edit", sb.mainTT)
+	sb.app.closeBatchEdit()
+	sb.syncBatchEdit()
+
 	for _, pane := range paneKeys {
 		sb.showWizard.Set(false)
 		sb.selectSettingsPane(pane)
@@ -1002,6 +1059,15 @@ func TestUIPreviewSandboxSanityAndOutlines(t *testing.T) {
 		if _, ok := bundle.Views[key]; !ok {
 			t.Fatalf("missing %s outline", key)
 		}
+	}
+	if menu := bundle.Views["main:item-menu"].OutlineText; !strings.Contains(menu, `"批量编辑字段…"`) {
+		t.Fatalf("main:item-menu outline lacks the menu of several papers:\n%s", menu)
+	}
+	if batch := bundle.Views["main:batch-edit"].OutlineText; !strings.Contains(batch, `"目标字段"`) || !strings.Contains(batch, `"应用更改"`) {
+		t.Fatalf("main:batch-edit outline lacks the batch edit window:\n%s", batch)
+	}
+	if strings.Contains(bundle.Views["about"].OutlineText, "批量编辑") || strings.Contains(bundle.Views["reader"].OutlineText, "批量编辑") {
+		t.Fatal("the batch edit window leaked into a later outline")
 	}
 	readerText := bundle.Views["reader"].OutlineText
 	if !strings.Contains(readerText, "PDF canvas: page 1 of") || !strings.Contains(readerText, `"Attention Is All You Need"`) {

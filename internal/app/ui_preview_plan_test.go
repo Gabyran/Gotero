@@ -160,6 +160,7 @@ type uiPreviewPlanStep struct {
 	Within   string   `json:"within,omitempty"`
 	Button   string   `json:"button,omitempty"`
 	Double   bool     `json:"double,omitempty"`
+	Mods     string   `json:"mods,omitempty"`
 	Path     []string `json:"path,omitempty"`
 	Kind     string   `json:"kind,omitempty"`
 	Color    string   `json:"color,omitempty"`
@@ -285,8 +286,17 @@ func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
 	if name == " " {
 		parts = []string{" "}
 	}
+	mods, ok := previewModifiers(parts[:len(parts)-1])
+	if !ok {
+		return 0, ui.KeyUnknown, false
+	}
+	k, ok := previewKeyFromName(parts[len(parts)-1])
+	return mods, k, ok
+}
+
+func previewModifiers(names []string) (ui.Modifiers, bool) {
 	var mods ui.Modifiers
-	for _, m := range parts[:len(parts)-1] {
+	for _, m := range names {
 		switch strings.ToLower(strings.TrimSpace(m)) {
 		case "mod", "cmd", "command", "meta", "primary":
 			mods |= ui.Cmd
@@ -297,11 +307,10 @@ func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
 		case "alt", "option", "opt":
 			mods |= ui.Alt
 		default:
-			return 0, ui.KeyUnknown, false
+			return 0, false
 		}
 	}
-	k, ok := previewKeyFromName(parts[len(parts)-1])
-	return mods, k, ok
+	return mods, true
 }
 
 func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
@@ -369,6 +378,9 @@ func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
 func findPreviewTargetCenter(tt *ui.Tester, target string) (float32, float32, bool) {
 	tt.Frame()
 	if info, ok := tt.AccessByRole(ui.RolePopUpButton, target); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
+		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
+	}
+	if info, ok := tt.AccessByRole(ui.RoleTextField, target); ok && !info.Offscreen && info.Bounds.W > 0 && info.Bounds.H > 0 {
 		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
 	}
 	if rect, ok := tt.Find(target); ok && rect.W > 0 && rect.H > 0 {
@@ -543,6 +555,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	rec.app = a
 	rec.afterAct = func(tt *ui.Tester) {
 		previewWaitReaderModeReady(t, a, tt)
+		sb.syncBatchEdit()
 	}
 	attID := sb.attID
 	mainTT := sb.mainTT
@@ -603,6 +616,8 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 			}
 
 			var tt *ui.Tester
+			a.closeBatchEdit()
+			sb.syncBatchEdit()
 			viewName := strings.ToLower(strings.TrimSpace(sc.View))
 			paneName := strings.ToLower(strings.TrimSpace(sc.Pane))
 			switch viewName {
@@ -769,7 +784,23 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 							break
 						}
 					}
+					var mods ui.Modifiers
+					if st.Mods != "" {
+						held, ok := previewModifiers(strings.Split(st.Mods, "+"))
+						if !ok {
+							if handleStepError(stepIdx, st, fmt.Sprintf("unsupported modifiers %q", st.Mods)) {
+								break
+							}
+						}
+						mods = held
+					}
+					if mods != 0 {
+						tt.HoldModifiers(mods)
+					}
 					lastRaw = rec.glideAndPressAt(tt, cx, cy, st.Button, st.Double)
+					if mods != 0 {
+						tt.HoldModifiers(0)
+					}
 					settlePreviewAnimations(tt)
 					rec.assertSanity(tt, fmt.Sprintf("scene:%s:click:%s", sc.ID, st.Target))
 				case "drag":
@@ -830,7 +861,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					rec.interactive = true
 					tt.Key(mods, k)
-					previewWaitReaderModeReady(t, a, tt)
+					rec.afterAct(tt)
 					lastRaw = rec.hold(tt, previewAfterKeyFrames)
 					settlePreviewAnimations(tt)
 				case "scroll":
@@ -1185,6 +1216,77 @@ func TestUIPreviewPlanPicksFromDrawnItemMenu(t *testing.T) {
 	}
 	if !strings.Contains(m.Errors[1], "step 4 menu") || !strings.Contains(m.Errors[1], "没有这一项") || !strings.Contains(m.Errors[1], "复制引文") {
 		t.Fatalf("an unknown item should be reported with the open menu's items: %q", m.Errors[1])
+	}
+}
+
+func TestUIPreviewPlanShowsBatchEditOnSeveralPapers(t *testing.T) {
+	outDir := t.TempDir()
+	planPath := filepath.Join(outDir, "plan.json")
+	raw := `{
+	  "title": "Batch edit",
+	  "director": "test-director",
+	  "scopes": ["library"],
+	  "scenes": [
+	    {
+	      "id": "batch-edit",
+	      "scope": "library",
+	      "name": "批量编辑两篇会议论文",
+	      "still": "01-batch-edit.png",
+	      "view": "main",
+	      "steps": [
+	        {"op": "click", "target": "Attention Is All You Need"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "mods": "Mod"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "button": "right"},
+	        {"op": "menu", "path": ["批量编辑字段…"]},
+	        {"op": "assert_text", "text": "已选 2 个条目"},
+	        {"op": "click", "target": "目标字段"},
+	        {"op": "click", "target": "语言 (language)"},
+	        {"op": "click", "target": "新值"},
+	        {"op": "type", "text": "en-US"},
+	        {"op": "assert_text", "text": "预计影响 2 个条目"},
+	        {"op": "shot", "name": "filled", "caption": "填好的批量编辑"},
+	        {"op": "click", "target": "应用更改"},
+	        {"op": "assert_text", "text": "已更新 2 个条目"},
+	        {"op": "click", "target": "关闭"},
+	        {"op": "assert_text", "text": "变更预览"}
+	      ]
+	    },
+	    {
+	      "id": "library-after",
+	      "scope": "library",
+	      "name": "回到文库",
+	      "still": "02-library-after.png",
+	      "view": "main",
+	      "steps": [
+	        {"op": "click", "target": "Attention Is All You Need"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "mods": "Hyper"}
+	      ]
+	    }
+	  ]
+	}`
+	if err := os.WriteFile(planPath, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GOTERO_PREVIEW_ALLOW_PARTIAL", "1")
+	runUIPreviewPlan(t, outDir, planPath)
+
+	mRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m uiPreviewManifest
+	if err := json.Unmarshal(mRaw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Errors) != 2 {
+		t.Fatalf("want only the closed window and the unknown modifier reported, got %q", m.Errors)
+	}
+	if !strings.Contains(m.Errors[0], "step 15 assert_text") {
+		t.Fatalf("the batch edit window should be gone after 关闭: %q", m.Errors[0])
+	}
+	if !strings.Contains(m.Errors[1], "scene library-after (step 2 click)") || !strings.Contains(m.Errors[1], "Hyper") {
+		t.Fatalf("an unknown modifier should be reported: %q", m.Errors[1])
 	}
 }
 
