@@ -419,7 +419,7 @@ const (
 var autobibDlg *autobibDialog
 
 func (a *App) openAutobibDialog(coll int64) {
-	if a.st == nil {
+	if a.st == nil || a.win == nil && a.settingsWin == nil {
 		return
 	}
 	if autobibDlg != nil {
