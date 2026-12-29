@@ -39,7 +39,7 @@ func (a *App) importText(text string) error {
 		return errors.New(tr("识别出错：") + err.Error())
 	}
 	defer release()
-	res, err := svc.Import(ctx, []byte(text), translate.ImportOptions{})
+	res, err := svc.Import(ctx, []byte(text), translate.ImportOptions{KeepCitationKeys: true})
 	if err != nil {
 		a.logf("import: %v", err)
 		if errors.Is(err, translate.ErrNoTranslator) || errors.Is(err, translate.ErrUnknownTranslator) {

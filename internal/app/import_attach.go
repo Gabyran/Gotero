@@ -33,6 +33,8 @@ type importAttachReport struct {
 	Missing  []string
 	Skipped  []string
 	Canceled bool
+
+	RenamedKeys []string
 }
 
 func (r importAttachReport) count() int {
@@ -44,6 +46,7 @@ func (r *importAttachReport) merge(other importAttachReport) {
 	r.Links += other.Links
 	r.Missing = append(r.Missing, other.Missing...)
 	r.Skipped = append(r.Skipped, other.Skipped...)
+	r.RenamedKeys = append(r.RenamedKeys, other.RenamedKeys...)
 	if other.Canceled {
 		r.Canceled = true
 	}
@@ -411,6 +414,9 @@ func attachSummary(rep importAttachReport) string {
 	}
 	if len(rep.Skipped) > 0 {
 		msg += "；" + itoa(len(rep.Skipped)) + " 个附件跳过：" + attachmentListText(rep.Skipped, 3)
+	}
+	if len(rep.RenamedKeys) > 0 {
+		msg += "；" + itoa(len(rep.RenamedKeys)) + " 个引用键重复，已改名：" + attachmentListText(rep.RenamedKeys, 3)
 	}
 	if rep.Canceled {
 		msg += "；附件导入已取消，已导入的条目和附件都保留"

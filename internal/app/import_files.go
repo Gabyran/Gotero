@@ -74,7 +74,7 @@ func (a *App) importOneFile(path string, lib int, target int64) (importFileOutco
 		return importFileOutcome{}, errors.New("识别出错：" + err.Error())
 	}
 	defer release()
-	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path)})
+	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path), KeepCitationKeys: true})
 	if err != nil {
 		a.logf("import: %v", err)
 		return importFileOutcome{}, errors.New("导入出错：" + err.Error())
@@ -109,6 +109,10 @@ func (a *App) saveTranslatedTreeIn(ctx context.Context, lib int, target int64, i
 func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, res translate.ImportResult, collName, baseDir string, forceTagType bool) (int, importAttachReport, error) {
 	var attach importAttachReport
 	datas, err := toConnectorItems(res.Items)
+	if err != nil {
+		return 0, attach, err
+	}
+	attach.RenamedKeys, err = a.renameClashingCitationKeys(lib, datas)
 	if err != nil {
 		return 0, attach, err
 	}
@@ -151,7 +155,7 @@ func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, r
 		a.refreshLibrary(a.sig().selID.Peek())
 	})
 	if len(res.Attachments) > 0 {
-		attach = a.importAttachments(lib, res.Attachments, baseDir)
+		attach.merge(a.importAttachments(lib, res.Attachments, baseDir))
 		a.onUI(func() {
 			a.refreshLibrary(a.sig().selID.Peek())
 		})

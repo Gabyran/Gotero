@@ -439,7 +439,7 @@ func (a *App) importInto(ctx context.Context, t dropTarget, path string) (import
 		return importFileOutcome{}, errors.New("识别出错：" + err.Error())
 	}
 	defer release()
-	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path)})
+	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path), KeepCitationKeys: true})
 	if err != nil {
 		return importFileOutcome{}, errors.New("导入出错：" + err.Error())
 	}
