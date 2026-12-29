@@ -161,6 +161,7 @@ type convItem struct {
 	eprint          string
 	eprinttype      string
 	backupLocation  string
+	venue           string
 	backupPublisher string
 	itemID          string
 }
@@ -401,6 +402,8 @@ func (p *parser) processField(it *convItem, field, value, rawValue string) {
 	default:
 		if label, ok := extraIdentifiers[field]; ok {
 			it.extra = append(it.extra, Extra{Field: label, Value: jsTrim(value)})
+		} else if p.keepUnknownFields {
+			it.keepUnknown(field, value)
 		}
 	}
 }

@@ -16,9 +16,10 @@ const (
 )
 
 type ImportInput struct {
-	Text             string
-	Filename         string
-	KeepCitationKeys bool
+	Text              string
+	Filename          string
+	KeepCitationKeys  bool
+	KeepUnknownFields bool
 }
 
 type ImportOutput struct {

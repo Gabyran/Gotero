@@ -28,6 +28,7 @@ func (a *App) importPaths(paths []string) {
 	a.bg(func() {
 		var ok, failed, items int
 		var attach importAttachReport
+		var merges []*bibMergeJob
 		for _, path := range paths {
 			out, err := a.importOneFile(path, lib, target)
 			if err != nil {
@@ -35,12 +36,24 @@ func (a *App) importPaths(paths []string) {
 				a.logf("import %s: %v", filepath.Base(path), err)
 				continue
 			}
+			if out.merge != nil {
+				merges = append(merges, out.merge)
+				continue
+			}
 			ok++
 			items += out.items
 			attach.merge(out.attach)
 		}
 		a.logAttachmentProblems(attach)
-		a.setStatus(importSummary(len(paths), ok, items, failed, attach))
+		var msgs []string
+		if ok+failed > 0 {
+			msgs = append(msgs, importSummary(len(paths), ok, items, failed, attach))
+		}
+		if len(merges) > 0 {
+			msgs = append(msgs, bibMergeWaitingText(merges))
+		}
+		a.setStatus(strings.Join(msgs, " · "))
+		a.queueBibMerges(merges)
 	})
 }
 
@@ -59,6 +72,7 @@ func importSummary(files, ok, items, failed int, attach importAttachReport) stri
 type importFileOutcome struct {
 	items  int
 	attach importAttachReport
+	merge  *bibMergeJob
 }
 
 func (a *App) importOneFile(path string, lib int, target int64) (importFileOutcome, error) {
@@ -74,7 +88,7 @@ func (a *App) importOneFile(path string, lib int, target int64) (importFileOutco
 		return importFileOutcome{}, errors.New("识别出错：" + err.Error())
 	}
 	defer release()
-	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path), KeepCitationKeys: true})
+	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path), KeepCitationKeys: true, KeepUnknownFields: true})
 	if err != nil {
 		a.logf("import: %v", err)
 		return importFileOutcome{}, errors.New("导入出错：" + err.Error())
@@ -82,6 +96,10 @@ func (a *App) importOneFile(path string, lib int, target int64) (importFileOutco
 	name := ""
 	if a.importIntoNewCollection() {
 		name = importCollectionName(path)
+	}
+	job := &bibMergeJob{name: filepath.Base(path), baseDir: filepath.Dir(path), lib: lib, target: target, collName: name, res: *res}
+	if needed, err := a.bibMergeNeeded(ctx, path, job); needed || err != nil {
+		return importFileOutcome{merge: job}, err
 	}
 	n, attach, err := a.saveTranslatedImport(ctx, lib, target, *res, name, filepath.Dir(path), false)
 	return importFileOutcome{items: n, attach: attach}, err
@@ -106,15 +124,26 @@ func (a *App) saveTranslatedTreeIn(ctx context.Context, lib int, target int64, i
 	return n, err
 }
 
+type savedImport struct {
+	keys       []string
+	collection int64
+	attach     importAttachReport
+}
+
 func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, res translate.ImportResult, collName, baseDir string, forceTagType bool) (int, importAttachReport, error) {
-	var attach importAttachReport
+	out, err := a.saveImport(ctx, lib, target, res, collName, baseDir, forceTagType)
+	return len(out.keys), out.attach, err
+}
+
+func (a *App) saveImport(ctx context.Context, lib int, target int64, res translate.ImportResult, collName, baseDir string, forceTagType bool) (savedImport, error) {
+	var out savedImport
 	datas, err := toConnectorItems(res.Items)
 	if err != nil {
-		return 0, attach, err
+		return out, err
 	}
-	attach.RenamedKeys, err = a.renameClashingCitationKeys(lib, datas)
+	out.attach.RenamedKeys, err = a.renameClashingCitationKeys(lib, datas)
 	if err != nil {
-		return 0, attach, err
+		return out, err
 	}
 	prepared := a.translatedTags(a.withoutAssociatedFiles(datas), forceTagType)
 	prePlaced := false
@@ -123,13 +152,13 @@ func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, r
 		if collName != "" {
 			name, err := a.uniqueImportCollectionName(int64(lib), collName)
 			if err != nil {
-				return 0, attach, err
+				return out, err
 			}
 			id, err := a.st.CreateCollectionIn(int64(lib), name, 0)
 			if err != nil {
-				return 0, attach, err
+				return out, err
 			}
-			root = id
+			root, out.collection = id, id
 		}
 		if root != 0 {
 			if _, collKey, err := a.st.CollectionRef(root); err == nil && collKey != "" {
@@ -144,23 +173,26 @@ func (a *App) saveTranslatedImport(ctx context.Context, lib int, target int64, r
 	}
 	saved, err := a.st.SaveItems(ctx, lib, prepared)
 	if err != nil {
-		return 0, attach, err
+		return out, err
+	}
+	for _, item := range saved {
+		out.keys = append(out.keys, item.Key)
 	}
 	if !prePlaced {
 		if err := a.placeImported(lib, target, collName, saved, res.Collections); err != nil {
-			return len(saved), attach, err
+			return out, err
 		}
 	}
 	a.onUI(func() {
 		a.refreshLibrary(a.sig().selID.Peek())
 	})
 	if len(res.Attachments) > 0 {
-		attach.merge(a.importAttachments(lib, res.Attachments, baseDir))
+		out.attach.merge(a.importAttachments(lib, res.Attachments, baseDir))
 		a.onUI(func() {
 			a.refreshLibrary(a.sig().selID.Peek())
 		})
 	}
-	return len(saved), attach, nil
+	return out, nil
 }
 
 func (a *App) importDestination(ctx context.Context) (int, int64) {
