@@ -58,6 +58,7 @@ func Detect(text string) bool {
 func Import(ctx context.Context, in native.ImportInput) (*native.ImportOutput, error) {
 	p := newParser(in.Text)
 	p.keepCitationKeys = in.KeepCitationKeys
+	p.keepUnknownFields = in.KeepUnknownFields
 	p.parse()
 	items, atts := native.APIJSONAllWithAttachments(p.items)
 	return &native.ImportOutput{Items: items, Attachments: atts}, nil

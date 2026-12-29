@@ -40,10 +40,11 @@ func (s *Service) bridgeCall(ctx context.Context, method string, params any, out
 }
 
 type importParams struct {
-	Text             string `json:"text"`
-	TranslatorID     string `json:"translatorID,omitempty"`
-	Filename         string `json:"filename,omitempty"`
-	KeepCitationKeys bool   `json:"keepCitationKeys,omitempty"`
+	Text              string `json:"text"`
+	TranslatorID      string `json:"translatorID,omitempty"`
+	Filename          string `json:"filename,omitempty"`
+	KeepCitationKeys  bool   `json:"keepCitationKeys,omitempty"`
+	KeepUnknownFields bool   `json:"keepUnknownFields,omitempty"`
 }
 
 func (s *Service) Import(ctx context.Context, data []byte, opts ImportOptions) (*ImportResult, error) {
@@ -51,7 +52,7 @@ func (s *Service) Import(ctx context.Context, data []byte, opts ImportOptions) (
 }
 
 func (s *Service) ImportString(ctx context.Context, text string, opts ImportOptions) (*ImportResult, error) {
-	params := importParams{Text: text, TranslatorID: opts.TranslatorID, Filename: opts.Filename, KeepCitationKeys: opts.KeepCitationKeys}
+	params := importParams{Text: text, TranslatorID: opts.TranslatorID, Filename: opts.Filename, KeepCitationKeys: opts.KeepCitationKeys, KeepUnknownFields: opts.KeepUnknownFields}
 	var result ImportResult
 	if err := s.bridgeCall(ctx, methodImport, params, &result); err != nil {
 		return nil, translateError(err)

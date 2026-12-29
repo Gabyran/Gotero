@@ -73,10 +73,11 @@ func (b *Bridge) Call(ctx context.Context, method string, params any, result any
 }
 
 type importRequest struct {
-	Text             string `json:"text"`
-	TranslatorID     string `json:"translatorID"`
-	Filename         string `json:"filename"`
-	KeepCitationKeys bool   `json:"keepCitationKeys"`
+	Text              string `json:"text"`
+	TranslatorID      string `json:"translatorID"`
+	Filename          string `json:"filename"`
+	KeepCitationKeys  bool   `json:"keepCitationKeys"`
+	KeepUnknownFields bool   `json:"keepUnknownFields"`
 }
 
 func refs(list []Format) []translate.Ref {
@@ -115,7 +116,7 @@ func (b *Bridge) importData(ctx context.Context, raw []byte) (any, error) {
 		}
 		chosen = found[0]
 	}
-	out, err := chosen.Import(ctx, ImportInput{Text: req.Text, Filename: req.Filename, KeepCitationKeys: req.KeepCitationKeys})
+	out, err := chosen.Import(ctx, ImportInput{Text: req.Text, Filename: req.Filename, KeepCitationKeys: req.KeepCitationKeys, KeepUnknownFields: req.KeepUnknownFields})
 	if err != nil {
 		return nil, fmt.Errorf("Import failed: %w", err)
 	}

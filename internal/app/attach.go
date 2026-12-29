@@ -27,6 +27,7 @@ type importSignals struct {
 	addMsg     *ui.Signal[string]
 	addBusy    *ui.Signal[bool]
 	impOptsRev *ui.Signal[int]
+	mergeRev   *ui.Signal[int]
 	expRev     *ui.Signal[int]
 	uriRev     *ui.Signal[int]
 	rowOver    *ui.Signal[int64]
@@ -66,6 +67,11 @@ type importState struct {
 
 	impOpts    *importOptionsDialog
 	impOptsWin *mygo.Window
+
+	merges        []*bibMergeJob
+	merge         *bibMergeSession
+	mergeWin      *mygo.Window
+	mergePlanning bool
 }
 
 func (st *importState) sig(a *App) *importSignals {
@@ -80,6 +86,7 @@ func (st *importState) sig(a *App) *importSignals {
 			addMsg:     ui.NewSignal(addMsg),
 			addBusy:    ui.NewSignal(addBusy),
 			impOptsRev: ui.NewSignal(0),
+			mergeRev:   ui.NewSignal(0),
 			expRev:     ui.NewSignal(0),
 			uriRev:     ui.NewSignal(0),
 			rowOver:    ui.NewSignal(st.rowCur),
@@ -386,11 +393,16 @@ func (a *App) dropFiles(t dropTarget, paths []string) {
 		var added []connector.Item
 		var attach importAttachReport
 		var msgs []string
+		var merges []*bibMergeJob
 		for _, p := range paths {
 			if t.parent == "" && importExts[strings.ToLower(filepath.Ext(p))] {
 				out, err := a.importInto(ctx, t, p)
 				if err != nil {
 					msgs = append(msgs, filepath.Base(p)+"："+err.Error())
+					continue
+				}
+				if out.merge != nil {
+					merges = append(merges, out.merge)
 					continue
 				}
 				attach.merge(out.attach)
@@ -410,9 +422,13 @@ func (a *App) dropFiles(t dropTarget, paths []string) {
 		if len(added) > 0 {
 			msgs = append(msgs, "添加了 "+itoa(len(added))+" 个附件")
 		}
+		if len(merges) > 0 {
+			msgs = append(msgs, bibMergeWaitingText(merges))
+		}
 		a.logAttachmentProblems(attach)
 		a.setStatus(strings.Join(msgs, " · "))
 		a.onUI(func() { a.refreshLibrary(last) })
+		a.queueBibMerges(merges)
 		for _, item := range added {
 			switch {
 			case t.parent != "":
@@ -439,9 +455,13 @@ func (a *App) importInto(ctx context.Context, t dropTarget, path string) (import
 		return importFileOutcome{}, errors.New("识别出错：" + err.Error())
 	}
 	defer release()
-	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path), KeepCitationKeys: true})
+	res, err := tr.Import(ctx, data, translate.ImportOptions{Filename: filepath.Base(path), KeepCitationKeys: true, KeepUnknownFields: true})
 	if err != nil {
 		return importFileOutcome{}, errors.New("导入出错：" + err.Error())
+	}
+	job := &bibMergeJob{name: filepath.Base(path), baseDir: filepath.Dir(path), lib: t.lib, target: t.collID, res: *res}
+	if needed, err := a.bibMergeNeeded(ctx, path, job); needed || err != nil {
+		return importFileOutcome{merge: job}, err
 	}
 	n, attach, err := a.saveTranslatedImport(ctx, t.lib, t.collID, *res, "", filepath.Dir(path), false)
 	return importFileOutcome{items: n, attach: attach}, err

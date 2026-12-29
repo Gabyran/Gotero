@@ -10,7 +10,8 @@ type parser struct {
 	strings map[string]string
 	items   []map[string]any
 
-	keepCitationKeys bool
+	keepCitationKeys  bool
+	keepUnknownFields bool
 }
 
 func newParser(text string) *parser {
@@ -268,8 +269,11 @@ func (p *parser) getFieldValue(first rune) string {
 }
 
 func (p *parser) finishItem(it *convItem) {
+	if it.venue != "" {
+		it.extra = append(it.extra, Extra{Field: "event-place", Value: it.venue})
+	}
 	if it.backupLocation != "" {
-		if it.kind == "conferencePaper" {
+		if it.kind == "conferencePaper" && it.venue == "" {
 			it.extra = append(it.extra, Extra{Field: "event-place", Value: it.backupLocation})
 		} else if !it.has("place") {
 			it.set("place", it.backupLocation)

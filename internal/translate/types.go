@@ -17,9 +17,10 @@ type Ref struct {
 }
 
 type ImportOptions struct {
-	TranslatorID     string
-	Filename         string
-	KeepCitationKeys bool
+	TranslatorID      string
+	Filename          string
+	KeepCitationKeys  bool
+	KeepUnknownFields bool
 }
 
 type ImportResult struct {
