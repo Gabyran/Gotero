@@ -174,7 +174,7 @@ func TestReaderAIAsksStreamsAndCitesPages(t *testing.T) {
 			t.Fatalf("follow-up marker leaked: %q", s)
 		}
 	}
-	if len(seen) < 2 || !strings.HasPrefix(seen[1], "user: ") || !strings.Contains(seen[1], "[p.1]") || !strings.HasSuffix(seen[1], "讲了什么") {
+	if len(seen) < 2 || !strings.HasPrefix(seen[1], "user: ") || !strings.Contains(seen[1], "[p.1]") || !strings.Contains(seen[1], "讲了什么\n\n") || !strings.Contains(seen[1], "【追问】") {
 		t.Fatalf("user message lacks paged text: %.200q", seen)
 	}
 	r := a.tabs().cur.r

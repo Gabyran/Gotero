@@ -105,10 +105,10 @@ func TestBuildMessages(t *testing.T) {
 	if len(msgs) != 3 || msgs[0].Role != "system" {
 		t.Fatalf("msgs = %+v", msgs)
 	}
-	if !strings.Contains(msgs[1].Content, "后面截掉了") || strings.Count(msgs[1].Content[strings.Index(msgs[1].Content, "正文："):], "字") != 10 {
+	if !strings.Contains(msgs[1].Content, "后面截掉了") || strings.Count(strings.Split(msgs[1].Content, "</paper>")[0], "字") != 10 {
 		t.Fatalf("paper = %q", msgs[1].Content)
 	}
-	if !strings.HasSuffix(msgs[1].Content, "\n\n> línea uno\n> línea dos\n\n这句什么意思") {
+	if !strings.Contains(msgs[1].Content, "\n\n> línea uno\n> línea dos\n\n这句什么意思\n\n") {
 		t.Fatalf("user = %q", msgs[1].Content)
 	}
 	if !strings.Contains(BuildMessages(Paper{Title: "T"}, []Turn{{Role: "user", Text: "q"}}, 0)[1].Content, "还没有可用的正文") {
@@ -209,23 +209,23 @@ func TestBuildMessagesWithOptionsAppliesPromptLanguageBudgetAndFollowUps(t *test
 	if len(msgs) != 2 || msgs[0].Role != "system" {
 		t.Fatalf("msgs = %+v", msgs)
 	}
-	sys := msgs[0].Content
-	if !strings.Contains(sys, "推导公式时写出每一步假设。") {
-		t.Fatalf("missing custom system prompt: %q", sys)
+	sent := msgs[1].Content
+	if !strings.Contains(sent, "推导公式时写出每一步假设。") {
+		t.Fatalf("missing custom system prompt: %q", sent)
 	}
-	if !strings.Contains(sys, "English") {
-		t.Fatalf("missing language directive: %q", sys)
+	if !strings.Contains(sent, "English") {
+		t.Fatalf("missing language directive: %q", sent)
 	}
-	if strings.Contains(sys, followUpMarker) {
-		t.Fatalf("follow-up prompt should be omitted when NoFollowUps is true: %q", sys)
+	if strings.Contains(sent, followUpMarker) {
+		t.Fatalf("follow-up prompt should be omitted when NoFollowUps is true: %q", sent)
 	}
 	if !strings.Contains(msgs[1].Content, "正文太长，后面截掉了") {
 		t.Fatalf("budget was not applied: %q", msgs[1].Content)
 	}
 
 	withFollow := BuildMessagesWithOptions(paper, []Turn{{Role: "user", Text: "hi"}}, PromptOptions{Language: "zh-CN"})
-	if !strings.Contains(withFollow[0].Content, followUpMarker) || !strings.Contains(withFollow[0].Content, "简体中文") {
-		t.Fatalf("system prompt = %q", withFollow[0].Content)
+	if !strings.Contains(withFollow[1].Content, followUpMarker) || !strings.Contains(withFollow[1].Content, "简体中文") {
+		t.Fatalf("sent = %q", withFollow[1].Content)
 	}
 }
 

@@ -16,7 +16,7 @@ func TestPaperStillReachesModelWhenServiceDropsSystemPrompt(t *testing.T) {
 		Pages:       []Page{{Label: "7", Text: "rebound time shrinks with surface temperature"}},
 		Annotations: []Annotation{{Page: "7", Text: "rebound time", Comment: "核对单位"}},
 	}
-	msgs := BuildMessagesWithOptions(paper, []Turn{{Role: "user", Text: "这篇主要解决什么问题？"}}, PromptOptions{})
+	msgs := BuildMessagesWithOptions(paper, []Turn{{Role: "user", Text: "这篇主要解决什么问题？"}}, PromptOptions{SystemPrompt: "先列物理假设。"})
 	for _, proto := range []Protocol{ProtocolChat, ProtocolResponses, ProtocolAnthropic} {
 		var body map[string]any
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +39,7 @@ func TestPaperStillReachesModelWhenServiceDropsSystemPrompt(t *testing.T) {
 				kept.WriteString(m["content"].(string) + "\n")
 			}
 		}
-		for _, want := range []string{"Droplet Impact on Heated Copper", "[p.7]\nrebound time shrinks with surface temperature", "批：核对单位", "这篇主要解决什么问题？"} {
+		for _, want := range []string{"Droplet Impact on Heated Copper", "[p.7]\nrebound time shrinks with surface temperature", "批：核对单位", "这篇主要解决什么问题？", "[p.页码]", "【追问】", "先列物理假设。"} {
 			if !strings.Contains(kept.String(), want) {
 				t.Errorf("%s: 去掉系统提示词后少了 %q，剩下 %q", proto, want, kept.String())
 			}
@@ -54,7 +54,7 @@ func TestPaperIsSentOnceAheadOfTheConversation(t *testing.T) {
 		{Role: "assistant", Text: "答一"},
 		{Role: "user", Text: "问二"},
 	}, 0)
-	if len(msgs) != 4 || msgs[1].Role != "user" || !strings.HasSuffix(msgs[1].Content, "问一") || msgs[2].Content != "答一" || msgs[3].Content != "问二" {
+	if len(msgs) != 4 || msgs[1].Role != "user" || !strings.HasSuffix(msgs[1].Content, "问一") || msgs[2].Content != "答一" || !strings.HasPrefix(msgs[3].Content, "问二\n\n") {
 		t.Fatalf("msgs = %+v", msgs)
 	}
 	total := 0
@@ -66,7 +66,37 @@ func TestPaperIsSentOnceAheadOfTheConversation(t *testing.T) {
 	}
 
 	msgs = BuildMessages(paper, []Turn{{Role: "assistant", Text: "旧回答"}, {Role: "user", Text: "接着问"}}, 0)
-	if len(msgs) != 4 || msgs[1].Role != "user" || !strings.Contains(msgs[1].Content, "rebound") || msgs[2].Content != "旧回答" || msgs[3].Content != "接着问" {
+	if len(msgs) != 4 || msgs[1].Role != "user" || !strings.Contains(msgs[1].Content, "rebound") || msgs[2].Content != "旧回答" || !strings.HasPrefix(msgs[3].Content, "接着问\n\n") {
 		t.Fatalf("以回答开头的旧对话：%+v", msgs)
+	}
+}
+
+func TestCurrentQuestionCarriesTheRulesAndPointsAtThePaper(t *testing.T) {
+	msgs := BuildMessages(Paper{Title: "Droplet", FullText: "rebound"}, []Turn{
+		{Role: "user", Text: "问一"},
+		{Role: "assistant", Text: "请把文章发给我。"},
+		{Role: "user", Text: "问二"},
+	}, 0)
+	last := msgs[len(msgs)-1].Content
+	for _, want := range []string{"第一条消息", "<paper>", "[p.页码]", "【追问】"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("当前问题里少了 %q：%q", want, last)
+		}
+	}
+	first := msgs[1].Content
+	if !strings.HasPrefix(first, "<paper>\n") || strings.Count(first, "</paper>") != 1 || strings.Contains(first, "【追问】") {
+		t.Fatalf("first = %q", first)
+	}
+}
+
+func TestChosenLanguageReplacesTheFollowTheQuestionRule(t *testing.T) {
+	ask := []Turn{{Role: "user", Text: "q"}}
+	auto := BuildMessagesWithOptions(Paper{Title: "T"}, ask, PromptOptions{})[1].Content
+	if !strings.Contains(auto, "用我提问的语言回答") {
+		t.Fatalf("auto = %q", auto)
+	}
+	fixed := BuildMessagesWithOptions(Paper{Title: "T"}, ask, PromptOptions{Language: "en"})[1].Content
+	if strings.Contains(fixed, "用我提问的语言回答") || !strings.Contains(fixed, "Always reply in English.") {
+		t.Fatalf("fixed = %q", fixed)
 	}
 }
