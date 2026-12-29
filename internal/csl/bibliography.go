@@ -42,8 +42,7 @@ func (e *engine) makeBibliographyDual() *dualBibResult {
 	if bib == nil {
 		return nil
 	}
-	layout := bib.kid("layout")
-	if layout == nil {
+	if e.layouts["bibliography"].main == nil {
 		return nil
 	}
 	items := e.renderItems()
@@ -120,14 +119,14 @@ func (e *engine) makeBibliographyDual() *dualBibResult {
 					c.yearSuffix = e.yearSuffixFor(it.id)
 					var r *rt
 					if hasSFA {
-						r = c.renderLayoutSecondField(layout)
+						r = c.renderLayoutSecondField(c.layout)
 					} else {
-						r = c.renderLayout(layout)
+						r = c.renderLayout(c.layout)
 					}
 					if r == nil {
 						r = &rt{text: ""}
 					}
-					typographicTree(r, e.loc)
+					typographicTree(r, c.loc)
 					r = e.attachBibLink(r, it.id, false)
 					rd := renderedDual{
 						hText: r.render(fHTML),
@@ -202,9 +201,9 @@ func (e *engine) makeBibliographyDual() *dualBibResult {
 		c.bibSub = subState
 		var r *rt
 		if hasSFA {
-			r = c.renderLayoutSecondField(layout)
+			r = c.renderLayoutSecondField(c.layout)
 		} else {
-			r = c.renderLayout(layout)
+			r = c.renderLayout(c.layout)
 		}
 		if r == nil {
 			r = &rt{text: ""}
@@ -213,7 +212,7 @@ func (e *engine) makeBibliographyDual() *dualBibResult {
 			subState.prevRendered = ""
 			subState.prevShown = nil
 		}
-		typographicTree(r, e.loc)
+		typographicTree(r, c.loc)
 		r = e.attachBibLink(r, it.id, false)
 
 		hText := r.render(fHTML)
@@ -285,8 +284,7 @@ func (e *engine) makeBibliographyWith(cited map[string]bool) *bibResult {
 	if bib == nil {
 		return nil
 	}
-	layout := bib.kid("layout")
-	if layout == nil {
+	if e.layouts["bibliography"].main == nil {
 		return nil
 	}
 	items := e.renderItems()
@@ -327,9 +325,9 @@ func (e *engine) makeBibliographyWith(cited map[string]bool) *bibResult {
 		c.bibSub = subState
 		var r *rt
 		if bib.attr("second-field-align") != "" {
-			r = c.renderLayoutSecondField(layout)
+			r = c.renderLayoutSecondField(c.layout)
 		} else {
-			r = c.renderLayout(layout)
+			r = c.renderLayout(c.layout)
 		}
 		if r == nil {
 			r = &rt{text: ""}
@@ -338,7 +336,7 @@ func (e *engine) makeBibliographyWith(cited map[string]bool) *bibResult {
 			subState.prevRendered = ""
 			subState.prevShown = nil
 		}
-		typographicTree(r, e.loc)
+		typographicTree(r, c.loc)
 		r = e.attachBibLink(r, it.id, cited[it.id])
 		text := r.render(f)
 		if strings.TrimSpace(text) == "" {
@@ -479,10 +477,12 @@ func (e *engine) renderItems() []*item {
 }
 
 func (e *engine) newCtx(it *item, area string) *ctx {
+	layout, loc := e.layoutFor(area, it)
 	return &ctx{
 		e:         e,
 		it:        it,
-		loc:       e.loc,
+		loc:       loc,
+		layout:    layout,
 		area:      area,
 		areaNode:  e.style.area(area),
 		usedNames: map[string]bool{},

@@ -55,6 +55,8 @@ type item struct {
 	fields map[string]string
 	names  map[string][]*nameValue
 	dates  map[string]*dateValue
+
+	layoutLang string
 }
 
 func jsonString(v any) string {
