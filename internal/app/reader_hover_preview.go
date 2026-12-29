@@ -85,7 +85,7 @@ type hoverPreviewState struct {
 
 	mu      sync.Mutex
 	pending *hoverPreviewResult
-	queued  atomic.Bool
+	queued  atomic.Pointer[ui.Context]
 	wg      sync.WaitGroup
 }
 

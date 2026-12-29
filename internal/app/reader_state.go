@@ -228,15 +228,16 @@ func (r *nativeReader) mount(c *ui.Context) {
 	})
 }
 
-func (r *nativeReader) postUI(queued *atomic.Bool, fn func()) {
+func (r *nativeReader) postUI(queuedOn *atomic.Pointer[ui.Context], fn func()) {
 	r.uiMu.Lock()
 	c := r.uiCtx
+	skip := c == nil || queuedOn.Swap(c) == c
 	r.uiMu.Unlock()
-	if c == nil || !queued.CompareAndSwap(false, true) {
+	if skip {
 		return
 	}
 	c.Post(func() {
-		queued.Store(false)
+		queuedOn.CompareAndSwap(c, nil)
 		if !r.closed {
 			fn()
 		}
