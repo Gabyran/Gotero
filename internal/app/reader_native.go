@@ -249,9 +249,9 @@ type nativeReader struct {
 	sigs        *readerSignals
 	uiMu        sync.Mutex
 	uiCtx       *ui.Context
-	pokeQueued  atomic.Bool
-	tilesQueued atomic.Bool
-	wantQueued  atomic.Bool
+	pokeQueued  atomic.Pointer[ui.Context]
+	tilesQueued atomic.Pointer[ui.Context]
+	wantQueued  atomic.Pointer[ui.Context]
 	rawWake     func()
 	flushing    bool
 	canvasEls   [2]ui.Element
