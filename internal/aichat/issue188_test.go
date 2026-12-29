@@ -107,3 +107,12 @@ func TestFollowUpLengthIsCountedPerLanguage(t *testing.T) {
 		t.Fatalf("sent = %q", sent)
 	}
 }
+
+func TestQuestionsOutsideThePaperAreAnsweredDirectly(t *testing.T) {
+	sent := BuildMessages(Paper{Title: "T"}, []Turn{{Role: "user", Text: "你好"}}, 0)[1].Content
+	for _, want := range []string{"问到这篇文献时以它为准，里面没有的就直说没写，不要编", "跟这篇文献无关", "照常直接回答"} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("少了 %q：%q", want, sent)
+		}
+	}
+}
