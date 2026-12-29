@@ -88,7 +88,7 @@ func TestWP12CitePaneCardsAndBadge(t *testing.T) {
 		"已装的样式",
 		"在线找样式…",
 		"从文件添加…",
-		"右键一个样式可以删掉",
+		"右键样式可自定义或删除",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("cite pane missing %q: %v", want, tt.Texts())

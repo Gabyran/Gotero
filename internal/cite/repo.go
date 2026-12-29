@@ -14,8 +14,6 @@ import (
 	"sync"
 	"time"
 	"unicode"
-
-	"gotero/internal/csl"
 )
 
 const (
@@ -513,44 +511,40 @@ func previewSampleItems() []map[string]any {
 }
 
 func PreviewStyle(xmlBytes []byte, locale string) (PreviewResult, error) {
-	style, err := ParseStyle(string(xmlBytes))
+	engine, err := standaloneEngine(string(xmlBytes), locale, nil)
 	if err != nil {
 		return PreviewResult{}, err
 	}
-	if style.IsDependent() {
-		return PreviewResult{}, fmt.Errorf("cite: dependent style %s requires parent %s", style.Title, style.Parent)
-	}
-	store := NewMemoryStyleStore()
+	return previewResult(engine, previewSampleItems())
+}
+
+func previewResult(engine *Engine, items []map[string]any) (PreviewResult, error) {
 	ctx := context.Background()
-	if err := store.Put(ctx, style); err != nil {
+	if err := engine.Put(ctx, items...); err != nil {
 		return PreviewResult{}, err
 	}
-	svc := NewService(NewStyleManager(store), EmbeddedLocales{}, csl.New())
-	if strings.TrimSpace(locale) == "" {
-		locale = style.DefaultLocale
+	ids := make([]string, len(items))
+	cites := make([]CitationItem, len(items))
+	for i, item := range items {
+		ids[i] = item["id"].(string)
+		cites[i] = CitationItem{ID: ids[i]}
 	}
-	if strings.TrimSpace(locale) == "" {
-		locale = "en-US"
-	}
-	eng, err := svc.Acquire(ctx, style.ID, locale, "text")
+	citation, err := engine.Citation(ctx, cites, "text")
 	if err != nil {
 		return PreviewResult{}, err
 	}
-	if err := eng.Put(ctx, previewSampleItems()...); err != nil {
-		return PreviewResult{}, err
-	}
-	citation, err := eng.Citation(ctx, []CitationItem{{ID: "preview-1"}, {ID: "preview-2"}}, "text")
+	bib, err := engine.Bibliography(ctx, ids, "text")
 	if err != nil {
 		return PreviewResult{}, err
 	}
-	bib, err := eng.Bibliography(ctx, []string{"preview-1", "preview-2"}, "text")
+	style, err := engine.service.Styles.Get(ctx, engine.StyleID())
 	if err != nil {
 		return PreviewResult{}, err
 	}
 	return PreviewResult{
 		StyleID:      style.ID,
 		StyleTitle:   style.Title,
-		Locale:       eng.Locale(),
+		Locale:       engine.Locale(),
 		Citation:     strings.TrimSpace(citation),
 		Bibliography: strings.TrimSpace(bib.Output),
 	}, nil

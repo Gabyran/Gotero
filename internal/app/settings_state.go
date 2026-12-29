@@ -15,6 +15,7 @@ type settingsState struct {
 	plug       string
 	jrank      jrankSettings
 	delStyle   string
+	customizer *styleCustomizer
 	colors     annotColorEdit
 	accent     string
 	accentOwn  bool

@@ -530,6 +530,7 @@ func (a *App) settingsCiteBody() {
 					row.Style(s.Radius(9, 9, 0, 0))
 				}
 				row.ContextMenu(func(m *ui.Menu) {
+					m.Item(tr("自定义样式…")).OnClick(func() { a.openStyleCustomizer(styleID) })
 					m.Item(tr("删除样式…")).OnClick(func() {
 						a.set.delStyle = styleID
 						a.setSig().delAsk.Set(true)
@@ -554,7 +555,7 @@ func (a *App) settingsCiteBody() {
 			})
 			ui.Button(tr("从文件添加…")).Tooltip(tr("从文件添加一个样式")).OnClick(a.installStyleDialog)
 			ui.Spacer()
-			ui.Text(tr("右键一个样式可以删掉")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Text(tr("右键样式可自定义或删除")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	})
 }
