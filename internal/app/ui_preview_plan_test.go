@@ -8,11 +8,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/extbundle"
 	"gotero/internal/i18n"
@@ -53,9 +55,50 @@ func previewScreenSum(tt *ui.Tester) [sha256.Size]byte {
 	return sha256.Sum256(img.Pix)
 }
 
+func previewDrawnMenuItems(tt *ui.Tester) []ui.AccessInfo {
+	var out []ui.AccessInfo
+	for _, n := range tt.AccessAll() {
+		switch n.Role {
+		case ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio:
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func previewOpenMenu(tt *ui.Tester) []string {
+	if items := tt.Menu(); len(items) > 0 {
+		return items
+	}
+	var out []string
+	for _, n := range previewDrawnMenuItems(tt) {
+		out = append(out, n.Name)
+	}
+	return out
+}
+
+func (r *uiPreviewRecorder) chooseMenuItem(tt *ui.Tester, path ...string) error {
+	if len(tt.Menu()) > 0 {
+		return tt.ChooseMenuItem(path...)
+	}
+	for _, label := range path {
+		items := previewDrawnMenuItems(tt)
+		i := slices.IndexFunc(items, func(n ui.AccessInfo) bool { return n.Name == label })
+		if i < 0 {
+			return fmt.Errorf("no menu item %q", label)
+		}
+		if items[i].Disabled {
+			return fmt.Errorf("menu item %q is disabled", label)
+		}
+		at := rectMid(items[i].Bounds)
+		r.glideAndPressAt(tt, at.X, at.Y, "", false)
+	}
+	return nil
+}
+
 func previewStepNoEffect(tt *ui.Tester, st uiPreviewPlanStep, before [sha256.Size]byte) string {
 	if strings.EqualFold(st.Button, "right") {
-		if len(tt.Menu()) == 0 {
+		if len(previewOpenMenu(tt)) == 0 {
 			return "the right-click opened no context menu here"
 		}
 		return ""
@@ -117,6 +160,7 @@ type uiPreviewPlanStep struct {
 	Within   string   `json:"within,omitempty"`
 	Button   string   `json:"button,omitempty"`
 	Double   bool     `json:"double,omitempty"`
+	Mods     string   `json:"mods,omitempty"`
 	Path     []string `json:"path,omitempty"`
 	Kind     string   `json:"kind,omitempty"`
 	Color    string   `json:"color,omitempty"`
@@ -242,8 +286,17 @@ func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
 	if name == " " {
 		parts = []string{" "}
 	}
+	mods, ok := previewModifiers(parts[:len(parts)-1])
+	if !ok {
+		return 0, ui.KeyUnknown, false
+	}
+	k, ok := previewKeyFromName(parts[len(parts)-1])
+	return mods, k, ok
+}
+
+func previewModifiers(names []string) (ui.Modifiers, bool) {
 	var mods ui.Modifiers
-	for _, m := range parts[:len(parts)-1] {
+	for _, m := range names {
 		switch strings.ToLower(strings.TrimSpace(m)) {
 		case "mod", "cmd", "command", "meta", "primary":
 			mods |= ui.Cmd
@@ -254,11 +307,10 @@ func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
 		case "alt", "option", "opt":
 			mods |= ui.Alt
 		default:
-			return 0, ui.KeyUnknown, false
+			return 0, false
 		}
 	}
-	k, ok := previewKeyFromName(parts[len(parts)-1])
-	return mods, k, ok
+	return mods, true
 }
 
 func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
@@ -315,12 +367,20 @@ func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
 	st.installBaseClients = 1
 	st.mu.Unlock()
 	a.set.revealPath = func(string) {}
+	a.openURL = func(string) error { return nil }
+	a.openPath = func(string) error { return nil }
+	a.imp.reveal = func(string) {}
+	a.imp.openDlg = func(mygo.OpenDialogOptions) ([]string, error) { return nil, nil }
+	a.imp.saveDlg = func(mygo.SaveDialogOptions) (string, error) { return "", nil }
 	return a.stopCaptureServer
 }
 
 func findPreviewTargetCenter(tt *ui.Tester, target string) (float32, float32, bool) {
 	tt.Frame()
 	if info, ok := tt.AccessByRole(ui.RolePopUpButton, target); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
+		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
+	}
+	if info, ok := tt.AccessByRole(ui.RoleTextField, target); ok && !info.Offscreen && info.Bounds.W > 0 && info.Bounds.H > 0 {
 		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
 	}
 	if rect, ok := tt.Find(target); ok && rect.W > 0 && rect.H > 0 {
@@ -495,6 +555,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	rec.app = a
 	rec.afterAct = func(tt *ui.Tester) {
 		previewWaitReaderModeReady(t, a, tt)
+		sb.syncBatchEdit()
 	}
 	attID := sb.attID
 	mainTT := sb.mainTT
@@ -555,6 +616,8 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 			}
 
 			var tt *ui.Tester
+			a.closeBatchEdit()
+			sb.syncBatchEdit()
 			viewName := strings.ToLower(strings.TrimSpace(sc.View))
 			paneName := strings.ToLower(strings.TrimSpace(sc.Pane))
 			switch viewName {
@@ -609,7 +672,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 
 			handleStepError := func(stepIdx int, st uiPreviewPlanStep, msg string) bool {
 				live := previewAppendReaderOutline(extractTesterOutline(tt, viewName, paneName, currentLocale), a.activeReader())
-				if items := tt.Menu(); len(items) > 0 {
+				if items := previewOpenMenu(tt); len(items) > 0 {
 					live.OutlineText += "\nContext menu open: " + strings.Join(items, " | ")
 				}
 				fullErr := fmt.Sprintf("scene %s (step %d %s): %s", sc.ID, stepIdx+1, st.Op, msg)
@@ -721,7 +784,23 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 							break
 						}
 					}
+					var mods ui.Modifiers
+					if st.Mods != "" {
+						held, ok := previewModifiers(strings.Split(st.Mods, "+"))
+						if !ok {
+							if handleStepError(stepIdx, st, fmt.Sprintf("unsupported modifiers %q", st.Mods)) {
+								break
+							}
+						}
+						mods = held
+					}
+					if mods != 0 {
+						tt.HoldModifiers(mods)
+					}
 					lastRaw = rec.glideAndPressAt(tt, cx, cy, st.Button, st.Double)
+					if mods != 0 {
+						tt.HoldModifiers(0)
+					}
 					settlePreviewAnimations(tt)
 					rec.assertSanity(tt, fmt.Sprintf("scene:%s:click:%s", sc.ID, st.Target))
 				case "drag":
@@ -743,11 +822,11 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					if len(st.Path) == 0 && st.Target != "" {
 						st.Path = []string{st.Target}
 					}
-					if err := tt.ChooseMenuItem(st.Path...); err != nil {
+					if err := rec.chooseMenuItem(tt, st.Path...); err != nil {
 						if st.Optional {
 							continue
 						}
-						if handleStepError(stepIdx, st, fmt.Sprintf("menu %v: %v (open menu: %v)", st.Path, err, tt.Menu())) {
+						if handleStepError(stepIdx, st, fmt.Sprintf("menu %v: %v (open menu: %v)", st.Path, err, previewOpenMenu(tt))) {
 							break
 						}
 					}
@@ -782,7 +861,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					rec.interactive = true
 					tt.Key(mods, k)
-					previewWaitReaderModeReady(t, a, tt)
+					rec.afterAct(tt)
 					lastRaw = rec.hold(tt, previewAfterKeyFrames)
 					settlePreviewAnimations(tt)
 				case "scroll":
@@ -1085,6 +1164,156 @@ func TestUIPreviewPlanShotAndPartialError(t *testing.T) {
 	}
 	if !m.Interactive {
 		t.Fatalf("a plan with a click should be marked interactive")
+	}
+}
+
+func TestUIPreviewPlanPicksFromDrawnItemMenu(t *testing.T) {
+	outDir := t.TempDir()
+	planPath := filepath.Join(outDir, "plan.json")
+	raw, err := json.Marshal(uiPreviewPlan{
+		Title:    "Drawn item menu",
+		Director: "test-director",
+		Scopes:   []string{"library"},
+		Scenes: []uiPreviewPlanScene{{
+			ID:     "item-menu",
+			Scope:  "library",
+			Name:   "条目右键菜单",
+			Still:  "01-item-menu.png",
+			View:   "main",
+			Locale: "zh-CN",
+			Steps: []uiPreviewPlanStep{
+				{Op: "click", X: 640, Y: 700, Button: "right"},
+				{Op: "click", Target: "Attention Is All You Need"},
+				{Op: "click", Target: "Attention Is All You Need", Button: "right"},
+				{Op: "menu", Path: []string{"没有这一项"}},
+				{Op: "menu", Path: []string{"添加到分类", "计算机视觉"}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(planPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GOTERO_PREVIEW_ALLOW_PARTIAL", "1")
+	runUIPreviewPlan(t, outDir, planPath)
+
+	mRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m uiPreviewManifest
+	if err := json.Unmarshal(mRaw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Errors) != 2 {
+		t.Fatalf("want only the empty-spot right-click and the unknown item reported, got %q", m.Errors)
+	}
+	if !strings.Contains(m.Errors[0], "step 1 click") || !strings.Contains(m.Errors[0], "opened no context menu") {
+		t.Fatalf("right-click on an empty spot: %q", m.Errors[0])
+	}
+	if !strings.Contains(m.Errors[1], "step 4 menu") || !strings.Contains(m.Errors[1], "没有这一项") || !strings.Contains(m.Errors[1], "复制引文") {
+		t.Fatalf("an unknown item should be reported with the open menu's items: %q", m.Errors[1])
+	}
+}
+
+func TestUIPreviewPlanShowsBatchEditOnSeveralPapers(t *testing.T) {
+	outDir := t.TempDir()
+	planPath := filepath.Join(outDir, "plan.json")
+	raw := `{
+	  "title": "Batch edit",
+	  "director": "test-director",
+	  "scopes": ["library"],
+	  "scenes": [
+	    {
+	      "id": "batch-edit",
+	      "scope": "library",
+	      "name": "批量编辑两篇会议论文",
+	      "still": "01-batch-edit.png",
+	      "view": "main",
+	      "steps": [
+	        {"op": "click", "target": "Attention Is All You Need"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "mods": "Mod"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "button": "right"},
+	        {"op": "menu", "path": ["批量编辑字段…"]},
+	        {"op": "assert_text", "text": "已选 2 个条目"},
+	        {"op": "click", "target": "目标字段"},
+	        {"op": "click", "target": "语言 (language)"},
+	        {"op": "click", "target": "新值"},
+	        {"op": "type", "text": "en-US"},
+	        {"op": "assert_text", "text": "预计影响 2 个条目"},
+	        {"op": "shot", "name": "filled", "caption": "填好的批量编辑"},
+	        {"op": "click", "target": "应用更改"},
+	        {"op": "assert_text", "text": "已更新 2 个条目"},
+	        {"op": "click", "target": "关闭"},
+	        {"op": "assert_text", "text": "变更预览"}
+	      ]
+	    },
+	    {
+	      "id": "library-after",
+	      "scope": "library",
+	      "name": "回到文库",
+	      "still": "02-library-after.png",
+	      "view": "main",
+	      "steps": [
+	        {"op": "click", "target": "Attention Is All You Need"},
+	        {"op": "click", "target": "Large Language Models as Zero-Shot Reasoners", "mods": "Hyper"}
+	      ]
+	    }
+	  ]
+	}`
+	if err := os.WriteFile(planPath, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GOTERO_PREVIEW_ALLOW_PARTIAL", "1")
+	runUIPreviewPlan(t, outDir, planPath)
+
+	mRaw, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m uiPreviewManifest
+	if err := json.Unmarshal(mRaw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Errors) != 2 {
+		t.Fatalf("want only the closed window and the unknown modifier reported, got %q", m.Errors)
+	}
+	if !strings.Contains(m.Errors[0], "step 15 assert_text") {
+		t.Fatalf("the batch edit window should be gone after 关闭: %q", m.Errors[0])
+	}
+	if !strings.Contains(m.Errors[1], "scene library-after (step 2 click)") || !strings.Contains(m.Errors[1], "Hyper") {
+		t.Fatalf("an unknown modifier should be reported: %q", m.Errors[1])
+	}
+}
+
+func TestPreviewSandboxNeverWaitsForTheDesktop(t *testing.T) {
+	sb := newPreviewSandbox(t, ui.NewSignal(""))
+	a := sb.app
+	paper := savedItemID(t, a, "PRVITEM1")
+	if a.onlineURLFor(paper) == "" {
+		t.Fatal("the seeded paper has no online address")
+	}
+	for name, act := range map[string]func(){
+		"open online": func() { a.openOnline(paper) },
+		"reveal file": func() { a.revealFile(sb.attID) },
+		"system open": func() { a.openExternal(sb.attID) },
+		"open dialog": func() { _, _ = a.openDialog(mygo.OpenDialogOptions{}) },
+		"save dialog": func() { _, _ = a.saveDialog(mygo.SaveDialogOptions{}) },
+	} {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			act()
+		}()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Errorf("%s waits for a desktop the recorder does not have", name)
+		}
 	}
 }
 

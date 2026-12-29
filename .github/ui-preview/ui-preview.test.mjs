@@ -262,6 +262,7 @@ test("validatePlan & validateSteps accept new ops and ui_change:false while reje
             { op: "drag", x: 300, y: 200, to_x: 420, to_y: 260 },
             { op: "press", key: "Mod+Z" },
             { op: "click", x: 640, y: 52 },
+            { op: "click", target: "Attention Is All You Need", mods: "Mod+Shift" },
             { op: "shot", name: "after", caption: "撤销之后" },
           ],
         },
@@ -276,6 +277,8 @@ test("validatePlan & validateSteps accept new ops and ui_change:false while reje
     { op: "reader_annotate", text: "x", kind: "ink" },
     { op: "menu" },
     { op: "press" },
+    { op: "click", target: "x", mods: "Hyper" },
+    { op: "click", target: "x", mods: ["Mod"] },
   ]) {
     const res = validateSteps([bad]);
     assert.equal(res.ok, false, JSON.stringify(bad));
@@ -303,6 +306,21 @@ test("outlines for the screens a diff touches come first and survive the length 
   assert.deepEqual(
     relevantOutlineKeys(analyzeDiffSignals({ files: ["internal/app/webdav_ui.go"] }), outlines),
     ["settings:sync"]
+  );
+});
+
+test("a batch edit diff brings the item menu and the batch edit window along", () => {
+  const outlines = {
+    views: {
+      main: { outline_text: "list" },
+      about: { outline_text: "about" },
+      "main:item-menu": { outline_text: "menu" },
+      "main:batch-edit": { outline_text: "window" },
+    },
+  };
+  assert.deepEqual(
+    relevantOutlineKeys(analyzeDiffSignals({ files: ["internal/app/batch_edit_ui.go"] }), outlines),
+    ["main", "main:item-menu", "main:batch-edit"]
   );
 });
 

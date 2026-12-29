@@ -172,7 +172,7 @@ export function analyzeDiffSignals({ files = [], diffText = "", prTitle = "", pr
 
   const libraryTouched = nonTestFiles.some(
     (f) =>
-      /^internal\/app\/(view_|columns|library|tags_panel|item_|menu_items|file_menu|backlinks|preview|notes_hub)/.test(f) ||
+      /^internal\/app\/(view_|columns|library|batch_edit|tags_panel|item_|menu_items|file_menu|backlinks|preview|notes_hub)/.test(f) ||
       /^internal\/icons\//.test(f) ||
       /^resources\//.test(f)
   );
@@ -928,7 +928,10 @@ function hasText(v) {
 }
 
 const STEP_NEEDS = {
-  click: (st) => hasPoint(st) || "needs target or x,y",
+  click: (st) =>
+    !hasPoint(st)
+      ? "needs target or x,y"
+      : st.mods === undefined || (typeof st.mods === "string" && /^(Mod|Shift|Alt|Ctrl)(\+(Mod|Shift|Alt|Ctrl))*$/i.test(st.mods)) || 'mods must be "Mod", "Shift" or a combination such as "Mod+Shift"',
   hover: (st) => hasPoint(st) || "needs target or x,y",
   drag: (st) => (hasPoint(st) && hasPoint(st, "to_")) || "needs both ends (target|x,y and to_target|to_x,to_y)",
   menu: (st) => (Array.isArray(st.path) && st.path.length > 0 && st.path.every(hasText)) || hasText(st.target) || "needs path",
@@ -1139,6 +1142,7 @@ export function relevantOutlineKeys(sig, outlines) {
   if (sig.about) add("about");
   if (sig.i18n || sig.settingsGeneral) add("settings:general");
   if (sig.library || picked.length === 0) add("main");
+  if (sig.library) add((k) => k.startsWith("main:"));
   return picked;
 }
 
@@ -1183,12 +1187,13 @@ const DIRECTOR_SYSTEM_PROMPT = `You plan a short screen recording that shows a r
 - A clean HOME: ~/Gotero (active library), ~/Zotero (mock Zotero source: 128 items, 64 attachments, 2.4 GB), ~/Documents/Gotero (empty), ~/Documents/Gotero-Archive (an existing Gotero library), ~/Documents/Gotero-Online, ~/Downloads (non-empty).
 - The library has 5 papers ("Attention Is All You Need", "医学影像残差网络综述", "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", "Large Language Models as Zero-Shot Reasoners", "中文学术文献自动翻译与术语对齐综述"), 1 note, bundled CSL styles, a WebDAV fixture and a local browser-extension pairing server.
 - One PDF: "Attention Is All You Need", 15 pages. It has no annotations until a step makes one. An offline mock bilingual translator is pre-wired, so clicking "重排阅读", "双语对照", and "原版 PDF" inside "阅读方式" renders the reflowed paper and Chinese translation cards without network access.
-- Not available: OS file pickers (use prepare_datadir_pick / prepare_migrate_target), the network (zotero.org, real WebDAV, live external AI chat endpoints, updater downloads), relaunching the app. System context menus are not drawn in the picture either: after a right-click, pick the item with "menu" and name it in the caption. List what could not be shown in "unseen".
+- Not available: OS file pickers (use prepare_datadir_pick / prepare_migrate_target), the network (zotero.org, real WebDAV, live external AI chat endpoints, updater downloads), relaunching the app. The library's context menus show in the picture; those inside the reader are the system's and do not. Either way pick the item with "menu" after a right-click and name it in the caption. List what could not be shown in "unseen".
 
 ### Scenes
 view is one of: main, reader, settings (with "pane"), about, commands, panel, migrate.
 - "reader" starts with the PDF already open, the sidebar closed and nothing selected. Annotations and scroll position carry over to the next reader scene. Any other view closes the reader.
 - An outline shows one moment. "reader:selection" was taken after a reader_select; "reader:annotation" after a reader_annotate, a click on 侧栏 and a click on the 批注 tab. Your scene has to make those steps itself before it can use what such an outline shows.
+- "main:item-menu" is the context menu of two selected papers, "main:batch-edit" the 批量编辑字段 window opened from it. To get there: click one paper, click another with mods "Mod", right-click that one, then menu ["批量编辑字段…"]. With a single paper selected the menu has no such item.
 - Settings panes: general, sync, capture, export, cite, reader, rank, advanced, keys, translate, cited, tags, terms, appearance, menus, plugins, ai, ocr, bilingual.
 Each scene's "name" is a short Chinese title of what it demonstrates; it becomes a heading in the PR description.
 
@@ -1197,7 +1202,7 @@ Pointing steps take "target" (a label exactly as the outline prints it) or "x","
 - When a label appears more than once on screen, add "within": the label of the group or toolbar it sits in. Example: 高亮 is both a tool in "批注工具" and a button in the "选区工具" popup.
 - x,y from an outline hold only while the layout is as it was when the outline was taken; once a sidebar or popup has moved things, use labels.
 - Every click, drag, type, press and menu step must visibly do something. The recorder compares the screen before and after and fails a step that changed nothing (a click on an empty spot, a key pressed with nothing selected). Add "optional": true only to an action that is not supposed to show (copying, say).
-- click {target|x,y, within?, button?: "right", double?: true}
+- click {target|x,y, within?, button?: "right", double?: true, mods?: "Mod"|"Shift"}: "Mod" adds a paper to the selection, "Shift" selects up to it
 - hover {target|x,y, within?}
 - drag {target|x,y, to_target|to_x,to_y}
 - type {text, target?}: clicks the target first when given
