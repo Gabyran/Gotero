@@ -100,3 +100,10 @@ func TestChosenLanguageReplacesTheFollowTheQuestionRule(t *testing.T) {
 		t.Fatalf("fixed = %q", fixed)
 	}
 }
+
+func TestFollowUpLengthIsCountedPerLanguage(t *testing.T) {
+	sent := BuildMessages(Paper{Title: "T"}, []Turn{{Role: "user", Text: "q"}}, 0)[1].Content
+	if !strings.Contains(sent, "中文不超过 20 个字，其他语言不超过 12 个词") {
+		t.Fatalf("sent = %q", sent)
+	}
+}
