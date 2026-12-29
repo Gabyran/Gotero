@@ -225,3 +225,20 @@ func TestAutobibSettingsCardUI(t *testing.T) {
 		t.Fatalf("target not removed: %v", tt.Texts())
 	}
 }
+
+func TestAutobibDialogWithoutWindowReturns(t *testing.T) {
+	a := newV1App(t)
+	done := make(chan struct{})
+	go func() {
+		a.openAutobibDialog(0)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("openAutobibDialog blocks when no window is open")
+	}
+	if autobibDlg != nil {
+		t.Fatal("dialog kept as open although no window was shown")
+	}
+}
