@@ -160,6 +160,7 @@ type uiPreviewPlanStep struct {
 	Within   string   `json:"within,omitempty"`
 	Button   string   `json:"button,omitempty"`
 	Double   bool     `json:"double,omitempty"`
+	Mods     string   `json:"mods,omitempty"`
 	Path     []string `json:"path,omitempty"`
 	Kind     string   `json:"kind,omitempty"`
 	Color    string   `json:"color,omitempty"`
@@ -285,8 +286,17 @@ func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
 	if name == " " {
 		parts = []string{" "}
 	}
+	mods, ok := previewModifiers(parts[:len(parts)-1])
+	if !ok {
+		return 0, ui.KeyUnknown, false
+	}
+	k, ok := previewKeyFromName(parts[len(parts)-1])
+	return mods, k, ok
+}
+
+func previewModifiers(names []string) (ui.Modifiers, bool) {
 	var mods ui.Modifiers
-	for _, m := range parts[:len(parts)-1] {
+	for _, m := range names {
 		switch strings.ToLower(strings.TrimSpace(m)) {
 		case "mod", "cmd", "command", "meta", "primary":
 			mods |= ui.Cmd
@@ -297,11 +307,10 @@ func previewChordFromName(name string) (ui.Modifiers, ui.Key, bool) {
 		case "alt", "option", "opt":
 			mods |= ui.Alt
 		default:
-			return 0, ui.KeyUnknown, false
+			return 0, false
 		}
 	}
-	k, ok := previewKeyFromName(parts[len(parts)-1])
-	return mods, k, ok
+	return mods, true
 }
 
 func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
@@ -369,6 +378,9 @@ func setupPreviewSettingsFixtures(t *testing.T, a *App) func() {
 func findPreviewTargetCenter(tt *ui.Tester, target string) (float32, float32, bool) {
 	tt.Frame()
 	if info, ok := tt.AccessByRole(ui.RolePopUpButton, target); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
+		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
+	}
+	if info, ok := tt.AccessByRole(ui.RoleTextField, target); ok && !info.Offscreen && info.Bounds.W > 0 && info.Bounds.H > 0 {
 		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2, true
 	}
 	if rect, ok := tt.Find(target); ok && rect.W > 0 && rect.H > 0 {
@@ -543,6 +555,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 	rec.app = a
 	rec.afterAct = func(tt *ui.Tester) {
 		previewWaitReaderModeReady(t, a, tt)
+		sb.syncBatchEdit()
 	}
 	attID := sb.attID
 	mainTT := sb.mainTT
@@ -603,6 +616,8 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 			}
 
 			var tt *ui.Tester
+			a.closeBatchEdit()
+			sb.syncBatchEdit()
 			viewName := strings.ToLower(strings.TrimSpace(sc.View))
 			paneName := strings.ToLower(strings.TrimSpace(sc.Pane))
 			switch viewName {
@@ -769,7 +784,23 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 							break
 						}
 					}
+					var mods ui.Modifiers
+					if st.Mods != "" {
+						held, ok := previewModifiers(strings.Split(st.Mods, "+"))
+						if !ok {
+							if handleStepError(stepIdx, st, fmt.Sprintf("unsupported modifiers %q", st.Mods)) {
+								break
+							}
+						}
+						mods = held
+					}
+					if mods != 0 {
+						tt.HoldModifiers(mods)
+					}
 					lastRaw = rec.glideAndPressAt(tt, cx, cy, st.Button, st.Double)
+					if mods != 0 {
+						tt.HoldModifiers(0)
+					}
 					settlePreviewAnimations(tt)
 					rec.assertSanity(tt, fmt.Sprintf("scene:%s:click:%s", sc.ID, st.Target))
 				case "drag":
@@ -830,7 +861,7 @@ func runUIPreviewPlan(t *testing.T, outDir, planPath string) {
 					}
 					rec.interactive = true
 					tt.Key(mods, k)
-					previewWaitReaderModeReady(t, a, tt)
+					rec.afterAct(tt)
 					lastRaw = rec.hold(tt, previewAfterKeyFrames)
 					settlePreviewAnimations(tt)
 				case "scroll":
