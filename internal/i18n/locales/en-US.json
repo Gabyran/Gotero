@@ -3187,5 +3187,11 @@
   "跟提问一致": "Match Question",
   "阅读与回答": "Reading & Replies",
   "附加给 AI 的阅读角色、回答风格或公式推导要求": "Extra role, style, or formula-derivation instructions for the AI",
-  "默认（如 0.3）": "Default (e.g. 0.3)"
+  "默认（如 0.3）": "Default (e.g. 0.3)",
+  "显示字段": "Show",
+  "随当前样式保存": "Saved with this style",
+  "导出字段": "Fields",
+  "全部字段": "All fields",
+  "仅核心字段": "Core fields only",
+  "关键词": "Keywords"
 }

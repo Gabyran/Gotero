@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gotero/internal/bibfields"
 	"gotero/internal/translate/native"
 	"gotero/internal/translate/native/formats/bibtex"
 )
@@ -21,6 +22,7 @@ func init() {
 			"exportNotes":            false,
 			"exportFileData":         false,
 			"useJournalAbbreviation": false,
+			"omitFields":             "",
 		},
 		Export: Export,
 	})
@@ -311,10 +313,11 @@ type exporter struct {
 	exportNotes            bool
 	exportFileData         bool
 	noteUsed               bool
+	omitted                bibfields.Omitted
 }
 
 func (e *exporter) writeField(field, value string, isMacro bool, noEscape bool) {
-	if value == "" {
+	if value == "" || e.omitted[field] {
 		return
 	}
 	e.b.WriteString(",\n\t" + field + " = ")
@@ -371,6 +374,7 @@ func export(in native.ExportInput) string {
 		exportNotes:            bibtex.OptionBool(in.Options, "exportNotes"),
 		exportFileData:         bibtex.OptionBool(in.Options, "exportFileData"),
 	}
+	omitted := bibfields.Omit(bibtex.ValueString(in.Options["omitFields"]))
 	e.b.WriteString("\n")
 	citekeys := map[string]bool{}
 	first := true
@@ -380,6 +384,7 @@ func export(in native.ExportInput) string {
 			continue
 		}
 		e.noteUsed = false
+		e.omitted = omitted.For(itemType)
 		typ := zotero2biblatexTypeMap[itemType]
 		if itemType == "bookSection" && creatorCheck(item, "bookAuthor") {
 			typ = "inbook"

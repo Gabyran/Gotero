@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -104,6 +105,25 @@ func TestBuildFilteringAndHierarchy(t *testing.T) {
 	_, _, err = Build(ctx, st, Target{LibraryID: 1, CollectionKey: "MISSING", Format: FormatBibTeX})
 	if err == nil || err.Error() != "分类不存在了" {
 		t.Fatalf("missing collection err: %v", err)
+	}
+}
+
+func TestBuildLeavesOutChosenFields(t *testing.T) {
+	st := autobibOpenStore(t)
+	autobibSaveItem(t, st, connector.ItemData{ItemType: "journalArticle", Title: "Deep learning", Extra: map[string]any{"DOI": "10.1038/nature14539", "abstractNote": "Resumen", "volume": "521"}})
+	complete, _, err := Build(context.Background(), st, Target{Format: FormatBibTeX, LibraryID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(complete), "doi = {10.1038/nature14539}") || !strings.Contains(string(complete), "abstract = {Resumen}") {
+		t.Fatalf("default output lost fields:\n%s", complete)
+	}
+	trimmed, _, err := Build(context.Background(), st, Target{Format: FormatBibTeX, LibraryID: 1, Omit: "doi,abstract"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(trimmed), "doi") || strings.Contains(string(trimmed), "abstract") || !strings.Contains(string(trimmed), "volume = {521}") {
+		t.Fatalf("chosen fields were not left out:\n%s", trimmed)
 	}
 }
 

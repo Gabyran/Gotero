@@ -27,6 +27,7 @@ type Target struct {
 	LibraryID     int    `json:"libraryID"`
 	CollectionKey string `json:"collectionKey,omitempty"`
 	ScopeName     string `json:"scopeName"`
+	Omit          string `json:"omit,omitempty"`
 }
 
 type Result struct {
@@ -88,7 +89,7 @@ func Build(ctx context.Context, st *store.Store, t Target) ([]byte, int, error) 
 		}
 		filtered = append(filtered, it)
 	}
-	data := bibtex.Render(filtered, bibtex.Options{BibLaTeX: t.Format == FormatBibLaTeX})
+	data := bibtex.Render(filtered, bibtex.Options{BibLaTeX: t.Format == FormatBibLaTeX, Omit: []string{t.Omit}})
 	return data, len(filtered), nil
 }
 

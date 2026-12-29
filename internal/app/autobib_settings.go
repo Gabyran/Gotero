@@ -20,6 +20,8 @@ import (
 	"gotero/internal/store"
 )
 
+const autobibLabelWidth = 44
+
 type autobibTargetState struct {
 	count int
 	err   string
@@ -404,12 +406,20 @@ type autobibDialog struct {
 	format *ui.Signal[int]
 	path   *ui.Signal[string]
 	dup    *ui.Signal[bool]
+	omit   string
+	fields *bibFieldPicker
 }
+
+const (
+	autobibDialogWidth      = 440
+	autobibDialogHeight     = 364
+	autobibDialogGridHeight = 60
+)
 
 var autobibDlg *autobibDialog
 
 func (a *App) openAutobibDialog(coll int64) {
-	if a.st == nil {
+	if a.st == nil || a.win == nil && a.settingsWin == nil {
 		return
 	}
 	if autobibDlg != nil {
@@ -418,6 +428,20 @@ func (a *App) openAutobibDialog(coll int64) {
 		}
 		return
 	}
+	d := a.newAutobibDialog(coll)
+	d.win = a.wordDlgWindow(tr("自动导出 .bib"), autobibDialogWidth, autobibDialogHeight-autobibDialogGridHeight, d.view)
+	d.win.OnClosed(func() {
+		if autobibDlg == d {
+			autobibDlg = nil
+		}
+	})
+	autobibDlg = d
+	mygo.App.Focus()
+	d.win.Show()
+	d.win.Focus()
+}
+
+func (a *App) newAutobibDialog(coll int64) *autobibDialog {
 	colls := a.sig().colls.Peek()
 	if len(colls) == 0 {
 		colls, _ = a.st.ListCollections()
@@ -435,16 +459,22 @@ func (a *App) openAutobibDialog(coll int64) {
 		path:   ui.NewSignal(""),
 		dup:    ui.NewSignal(false),
 	}
-	d.win = a.wordDlgWindow(tr("自动导出 .bib"), 440, 264, d.view)
-	d.win.OnClosed(func() {
-		if autobibDlg == d {
-			autobibDlg = nil
-		}
+	d.fields = newBibFieldPicker("", func(omit string) {
+		d.omit = omit
+		d.fitFields()
 	})
-	autobibDlg = d
-	mygo.App.Focus()
-	d.win.Show()
-	d.win.Focus()
+	return d
+}
+
+func (d *autobibDialog) fitFields() {
+	if d.win == nil {
+		return
+	}
+	height := autobibDialogHeight
+	if d.fields.shown.Peek() != tr(bibFieldsCustom) {
+		height -= autobibDialogGridHeight
+	}
+	d.win.SetSize(autobibDialogWidth, height)
 }
 
 func (d *autobibDialog) scopeIndex() int {
@@ -522,6 +552,7 @@ func (d *autobibDialog) add() {
 		LibraryID:     a.userLib(context.Background()),
 		CollectionKey: key,
 		ScopeName:     sc.name,
+		Omit:          d.omit,
 	}
 	list := autobibState.add(tg)
 	a.autobibSave(list)
@@ -539,6 +570,7 @@ func (d *autobibDialog) view() {
 			d.viewScope()
 			d.viewFormat()
 			d.viewFile()
+			d.viewFields()
 			ui.Text(tr("子分类里的文献也会导出")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Show(d.dup, func() {
 				ui.Text(tr("这个文件已经在自动导出了")).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
@@ -557,7 +589,7 @@ func (d *autobibDialog) view() {
 
 func (d *autobibDialog) viewScope() {
 	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Text(tr("范围")).Style(s.FontSize(12), s.Width(44))
+		ui.Text(tr("范围")).Style(s.FontSize(12), s.Width(autobibLabelWidth))
 		marginSelect(d.shown, d.labels).Style(s.FontSize(12), s.Grow(1)).Label(tr("范围")).OnChange(func() {
 			d.scope = autobibScopeIndex(d.scopes, d.shown.Peek())
 		})
@@ -566,14 +598,24 @@ func (d *autobibDialog) viewScope() {
 
 func (d *autobibDialog) viewFormat() {
 	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Text(tr("格式")).Style(s.FontSize(12), s.Width(44))
+		ui.Text(tr("格式")).Style(s.FontSize(12), s.Width(autobibLabelWidth))
 		ui.Segmented(d.format, "BibTeX", "BibLaTeX").Style(s.FontSize(12)).Label(tr("格式"))
+	})
+}
+
+func (d *autobibDialog) viewFields() {
+	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Text(tr("字段")).Style(s.FontSize(12), s.Width(autobibLabelWidth))
+		d.fields.selectBox().Style(s.FontSize(12), s.Grow(1))
+	})
+	ui.Show(d.fields.custom, func() {
+		ui.Box().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 0, 0, autobibLabelWidth+spaceGroup)).Children(d.fields.grid)
 	})
 }
 
 func (d *autobibDialog) viewFile() {
 	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Text(tr("文件")).Style(s.FontSize(12), s.Width(44))
+		ui.Text(tr("文件")).Style(s.FontSize(12), s.Width(autobibLabelWidth))
 		ui.TextInput(d.path).OnChange(func() {
 			p := d.path.Peek()
 			d.dup.Set(strings.TrimSpace(p) != "" && autobibState.pathTaken(p))
