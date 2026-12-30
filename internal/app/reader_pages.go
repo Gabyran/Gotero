@@ -186,6 +186,7 @@ func (r *nativeReader) reopenDocument() error {
 	old, release := r.doc, r.dispose
 	r.doc, r.dispose = doc, dispose
 	r.imgThumbs.setClosed(false)
+	r.tl.Close()
 	if old != nil {
 		_ = old.Close()
 	}
