@@ -64,16 +64,18 @@ func mul8(a, b uint8) uint8 {
 }
 
 type Rasterizer struct {
-	bounds  image.Rectangle
-	w, h    int
-	acc     []float32
-	pen     [2]float32
-	start   [2]float32
-	minX    float64
-	minY    float64
-	maxX    float64
-	maxY    float64
-	touched bool
+	bounds   image.Rectangle
+	w, h     int
+	acc      []float32
+	pen      [2]float32
+	start    [2]float32
+	minX     float64
+	minY     float64
+	maxX     float64
+	maxY     float64
+	touched  bool
+	dirty    bool
+	dirtyLen int
 }
 
 var accPool = sync.Pool{New: func() any { return new([]float32) }}
@@ -98,6 +100,13 @@ func (z *Rasterizer) Release() {
 	}
 	if cap(z.acc) > maxIdleAcc {
 		z.acc = nil
+		z.dirty = false
+		z.dirtyLen = 0
+	} else if z.dirty {
+		n := min(z.dirtyLen, cap(z.acc))
+		clear(z.acc[:n])
+		z.dirty = false
+		z.dirtyLen = 0
 	}
 	z.bounds = image.Rectangle{}
 	z.w, z.h = 0, 0
@@ -118,10 +127,18 @@ func (z *Rasterizer) Reset(bounds image.Rectangle) {
 	n := z.w*z.h + 1
 	if cap(z.acc) < n {
 		z.acc = make([]float32, n)
+		z.dirty = false
+		z.dirtyLen = 0
 	} else {
+		if z.dirty {
+			dn := min(z.dirtyLen, cap(z.acc))
+			clear(z.acc[:dn])
+			z.dirty = false
+			z.dirtyLen = 0
+		}
 		z.acc = z.acc[:n]
-		clear(z.acc)
 	}
+	z.pen, z.start = [2]float32{}, [2]float32{}
 	z.minX, z.minY = math.Inf(1), math.Inf(1)
 	z.maxX, z.maxY = math.Inf(-1), math.Inf(-1)
 	z.touched = false
@@ -170,7 +187,7 @@ func (z *Rasterizer) add(row []float32, i int, v float32) {
 func (z *Rasterizer) line(bx, by float32) {
 	ax, ay := z.pen[0], z.pen[1]
 	z.pen = [2]float32{bx, by}
-	if math.IsNaN(float64(bx)) || math.IsNaN(float64(by)) || math.IsNaN(float64(ax)) || math.IsNaN(float64(ay)) {
+	if bx != bx || by != by || ax != ax || ay != ay {
 		return
 	}
 	dir := float32(1)
@@ -186,10 +203,14 @@ func (z *Rasterizer) line(bx, by float32) {
 		return
 	}
 	z.touched = true
-	z.minX = math.Min(z.minX, float64(min(ax, bx)))
-	z.maxX = math.Max(z.maxX, float64(max(ax, bx)))
-	z.minY = math.Min(z.minY, float64(ay))
-	z.maxY = math.Max(z.maxY, float64(by))
+	z.dirty = true
+	if n := z.w * z.h; n > z.dirtyLen {
+		z.dirtyLen = n
+	}
+	z.minX = min(z.minX, float64(min(ax, bx)))
+	z.maxX = max(z.maxX, float64(max(ax, bx)))
+	z.minY = min(z.minY, float64(ay))
+	z.maxY = max(z.maxY, float64(by))
 	dxdy := (bx - ax) / (by - ay)
 	x := ax
 	if ay < 0 {
@@ -268,6 +289,30 @@ func (z *Rasterizer) Rasterize(evenOdd bool, dst *Mask) image.Rectangle {
 	x1 := min(int(math.Ceil(z.maxX))+2, z.w)
 	used := image.Rect(0, y0, x1, y1).Add(z.bounds.Min).Intersect(dst.Rect)
 	w := z.w
+	if !evenOdd && z.bounds == dst.Rect && dst.Stride == w {
+		for y := y0; y < y1; y++ {
+			off := y * w
+			row := z.acc[off : off+w]
+			out := dst.Pix[off : off+w]
+			var s float32
+			for x := 0; x < w; x++ {
+				s += row[x]
+				row[x] = 0
+				a := s
+				if a < 0 {
+					a = -a
+				}
+				if a > 1 {
+					a = 1
+				}
+				out[x] = uint8(a*255 + 0.5)
+			}
+		}
+		z.touched = false
+		z.dirty = false
+		z.dirtyLen = 0
+		return used
+	}
 	for y := y0; y < y1; y++ {
 		row := z.acc[y*w : y*w+w]
 		dy := y + z.bounds.Min.Y
@@ -302,6 +347,8 @@ func (z *Rasterizer) Rasterize(evenOdd bool, dst *Mask) image.Rectangle {
 		}
 	}
 	z.touched = false
+	z.dirty = false
+	z.dirtyLen = 0
 	return used
 }
 
