@@ -52,6 +52,7 @@ func (r *nativeReader) toggleNotes() {
 	default:
 		r.setContextTab(paneNotes)
 	}
+	r.rememberContext()
 	r.wp3bBumpNotes()
 	r.wp3bBump()
 }

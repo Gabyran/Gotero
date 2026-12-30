@@ -30,6 +30,7 @@ const (
 	prefDefaultZoom     = "reader.defaultZoom"
 	prefOpenInTab       = "reader.openInTab"
 	prefReaderSidebar   = "reader.sidebarOpen"
+	prefReaderContext   = "reader.contextOpen"
 	prefBaseDir         = store.BaseAttachmentPathPref
 	prefBundledStyles   = "styles.bundled"
 	prefSnapshots       = connector.PrefAutomaticSnapshots
@@ -80,7 +81,7 @@ func (a *App) epubOpensInSystem() bool { return a.fileHandlerIsSystem(prefEPUBHa
 
 func (a *App) snapshotOpensInSystem() bool { return a.fileHandlerIsSystem(prefSnapshotHandler) }
 
-func (a *App) readerSidebarOpen() bool { return a.st.Pref(prefReaderSidebar, "false") != "false" }
+func (a *App) readerSidebarOpen() bool { return a.prefFeatureOn(prefReaderSidebar, true) }
 
 func (a *App) colorScheme() mygo.ThemeSource {
 	switch a.st.Pref(prefColorScheme, "auto") {

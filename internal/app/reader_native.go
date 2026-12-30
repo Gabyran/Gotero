@@ -376,6 +376,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	r.loadToolSizes()
 	r.loadCustomThemes()
 	r.restoreState()
+	r.restoreContext()
 	if strings.TrimSpace(opts.Find) != "" {
 		r.pendingFind = strings.TrimSpace(opts.Find)
 	}

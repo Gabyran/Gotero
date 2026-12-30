@@ -1378,11 +1378,12 @@ func (a *App) viewMenu() []*mygo.MenuItem {
 		{Label: tr("展开/折叠侧边栏"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			if f := a.activeFlow(); f != nil {
 				f.sideOpen = !f.sideOpen
+				rememberOpen(f.opts.PrefSet, prefReaderSidebar, f.sideOpen)
 				f.wake()
 				a.invalidate()
 				return
 			}
-			a.readerCmd(func(r *nativeReader) { r.sideOpen = !r.sideOpen })
+			a.readerCmd((*nativeReader).toggleSidebar)
 		}},
 		{Label: tr("开/合内容窗格"), Click: cmd((*nativeReader).toggleNotes)},
 		mygo.Separator(),
