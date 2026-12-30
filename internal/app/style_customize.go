@@ -26,6 +26,7 @@ var (
 )
 
 type styleCustomizer struct {
+	styleID  string
 	sourceID string
 	title    string
 	xml      string
@@ -44,6 +45,12 @@ type styleCustomizer struct {
 }
 
 func (a *App) openStyleCustomizer(styleID string) {
+	if open := a.set.customizer; open != nil && open.styleID == styleID {
+		if open.win != nil {
+			open.win.Focus()
+		}
+		return
+	}
 	d, err := a.newStyleCustomizer(styleID)
 	if err != nil {
 		a.setSig().styleMsg.Set(tr("无法打开样式：") + err.Error())
@@ -65,18 +72,12 @@ func (a *App) openStyleCustomizer(styleID string) {
 }
 
 func (a *App) styleCustomizerWindow(d *styleCustomizer) mygo.WindowOptions {
-	parent := a.settingsWin
-	if parent == nil {
-		parent = a.win
-	}
 	return mygo.WindowOptions{
 		Title:     tr("自定义样式"),
 		Width:     820,
 		Height:    580,
 		MinWidth:  760,
 		MinHeight: 460,
-		Modal:     true,
-		Parent:    parent,
 		Content:   ui.View(func() { a.styleCustomizerView(d) }),
 	}
 }
@@ -112,6 +113,7 @@ func (a *App) newStyleCustomizer(styleID string) (*styleCustomizer, error) {
 	}
 	hidden := a.hiddenCiteFields(styleID)
 	return &styleCustomizer{
+		styleID:  styleID,
 		sourceID: base.ID,
 		title:    style.Title,
 		xml:      xml,
