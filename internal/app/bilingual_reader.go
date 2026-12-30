@@ -91,7 +91,7 @@ func (a *App) biPref(key, def string) string {
 	return a.st.Pref(key, def)
 }
 
-func (a *App) biEnabled() bool { return a.biPref(prefBiOn, "1") != "0" }
+func (a *App) biEnabled() bool { return a.prefFeatureOn(prefBiOn, true) }
 
 func (a *App) biBool(key string, def bool) bool {
 	d := "0"
