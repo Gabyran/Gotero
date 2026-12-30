@@ -239,3 +239,27 @@ func TestReopeningTheSameStyleKeepsUnsavedEdits(t *testing.T) {
 		t.Fatal("opening another style showed the first style's window")
 	}
 }
+
+func TestReturningToAnEarlierStyleKeepsItsWindow(t *testing.T) {
+	a := customizerApp(t)
+	nature := bundledStyleID(t, a, "/nature")
+	national := bundledStyleID(t, a, "/china-national-standard-gb-t-7714-2015-numeric")
+	openCustomizer(t, a, nature)
+	first := a.set.customizer
+	first.name.Set("Nature 组会用")
+	openCustomizer(t, a, national)
+	second := a.set.customizer
+	openCustomizer(t, a, nature)
+	if a.set.customizer != first {
+		t.Fatalf("returning to the first style opened another customizer named %q", a.set.customizer.name.Peek())
+	}
+	a.closeStyleCustomizer(first)
+	openCustomizer(t, a, national)
+	if a.set.customizer != second {
+		t.Fatal("closing one customizer forgot the other one")
+	}
+	openCustomizer(t, a, nature)
+	if a.set.customizer == first || a.set.customizer.name.Peek() == "Nature 组会用" {
+		t.Fatal("a closed customizer came back with its old edits")
+	}
+}
