@@ -11,6 +11,7 @@ import (
 const (
 	prefReaderTabTitle       = "tabs.title.reader"
 	prefReaderTextAnnotMode  = "reader.textSelectionAnnotationMode"
+	prefClickZoomColumn      = "reader.clickZoomColumn"
 	prefAutoDisableNoteTool  = "reader.autoDisableTool.note"
 	prefAutoDisableTextTool  = "reader.autoDisableTool.text"
 	prefAutoDisableImageTool = "reader.autoDisableTool.image"

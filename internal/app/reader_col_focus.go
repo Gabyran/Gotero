@@ -28,6 +28,10 @@ type colFocusState struct {
 	cache map[int][]pdfapi.Rect
 }
 
+func (r *nativeReader) clickZoomsColumn() bool {
+	return prefFuncFeatureOn(r.opts.Pref, prefClickZoomColumn, false)
+}
+
 func (r *nativeReader) selectToolButton() {
 	sg := r.sig()
 	on := func() bool { return sg.tool.Get() == toolSelect && !sg.hand.Get() }
@@ -294,7 +298,7 @@ func (r *nativeReader) clearColFocusHover() {
 
 func (r *nativeReader) updateColFocusHover(x, y float32) bool {
 	prevOn, prevPage, prevIdx := r.colFocus.hoverOn, r.colFocus.hoverPage, r.colFocus.hoverIdx
-	if r.colFocus.active || r.layout == nil || r.hand || r.tool != toolSelect || r.textEditKey != "" || r.drag || r.handDrag || r.barDrag != barAxisNone {
+	if r.colFocus.active || !r.clickZoomsColumn() || r.layout == nil || r.hand || r.tool != toolSelect || r.textEditKey != "" || r.drag || r.handDrag || r.barDrag != barAxisNone {
 		r.clearColFocusHover()
 		return prevOn != r.colFocus.hoverOn || prevPage != r.colFocus.hoverPage || prevIdx != r.colFocus.hoverIdx
 	}
