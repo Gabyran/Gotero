@@ -2,53 +2,49 @@ package render
 
 import (
 	"bytes"
-	"container/list"
 	"math"
-	"runtime"
 	"strconv"
-	"sync"
-	"weak"
 
 	"gotero/internal/pdf/cos"
 	"gotero/internal/pdf/geom"
 )
 
-type wp4ArgKind uint8
+type textScanArgKind uint8
 
 const (
-	wp4ArgNum wp4ArgKind = iota
-	wp4ArgName
-	wp4ArgStr
-	wp4ArgHex
-	wp4ArgArray
-	wp4ArgDict
-	wp4ArgOther
+	textScanArgNum textScanArgKind = iota
+	textScanArgName
+	textScanArgStr
+	textScanArgHex
+	textScanArgArray
+	textScanArgDict
+	textScanArgOther
 )
 
-type wp4Arg struct {
-	kind  wp4ArgKind
+type textScanArg struct {
+	kind  textScanArgKind
 	start int
 	end   int
 	dict  cos.Dict
 }
 
-type wp4CMSpan struct {
+type textScanCMSpan struct {
 	start int
 	end   int
 }
 
 const (
-	wp4ClsRegular   = 0
-	wp4ClsSpace     = 1
-	wp4ClsDelimiter = 2
+	textScanClsRegular   = 0
+	textScanClsSpace     = 1
+	textScanClsDelimiter = 2
 )
 
 var (
-	wp4CharClass [256]uint8
-	wp4FastStop  [256]uint8
-	wp4FastOp    [256]uint8
-	wp4HexLUT    [256]int8
-	wp4Pow10     = [23]float64{
+	textScanCharClass [256]uint8
+	textScanFastStop  [256]uint8
+	textScanFastOp    [256]uint8
+	textScanHexLUT    [256]int8
+	textScanPow10     = [23]float64{
 		1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10,
 		1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
 	}
@@ -56,209 +52,64 @@ var (
 
 func init() {
 	for _, c := range []byte{0, '\t', '\n', '\f', '\r', ' '} {
-		wp4CharClass[c] = wp4ClsSpace
+		textScanCharClass[c] = textScanClsSpace
 	}
 	for _, c := range []byte("()<>[]{}/%") {
-		wp4CharClass[c] = wp4ClsDelimiter
+		textScanCharClass[c] = textScanClsDelimiter
 	}
-	for i := range wp4FastStop {
-		wp4FastStop[i] = 1
+	for i := range textScanFastStop {
+		textScanFastStop[i] = 1
 	}
 	for _, c := range []byte{0, '\t', '\n', '\f', '\r', ' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '-', '.', 'c', 'f', 'h', 'l', 'S', 'v', 'y'} {
-		wp4FastStop[c] = 0
+		textScanFastStop[c] = 0
 	}
 	for _, c := range []byte{'c', 'f', 'h', 'l', 'S', 'v', 'y'} {
-		wp4FastOp[c] = 1
+		textScanFastOp[c] = 1
 	}
-	for i := range wp4HexLUT {
-		wp4HexLUT[i] = -1
+	for i := range textScanHexLUT {
+		textScanHexLUT[i] = -1
 	}
 	for c := byte('0'); c <= '9'; c++ {
-		wp4HexLUT[c] = int8(c - '0')
+		textScanHexLUT[c] = int8(c - '0')
 	}
 	for c := byte('a'); c <= 'f'; c++ {
-		wp4HexLUT[c] = int8(c - 'a' + 10)
+		textScanHexLUT[c] = int8(c - 'a' + 10)
 	}
 	for c := byte('A'); c <= 'F'; c++ {
-		wp4HexLUT[c] = int8(c - 'A' + 10)
+		textScanHexLUT[c] = int8(c - 'A' + 10)
 	}
 }
 
-const (
-	wp4NoTextFormCap  = 4096
-	wp4TextCacheLimit = 4 << 20
-)
-
-var (
-	wp4CacheSentinel = cos.Ref{Num: 0, Gen: 65535}
-	wp4CacheMu       sync.Mutex
-	wp4CacheMap      = map[weak.Pointer[Cache]]*wp4CacheState{}
-)
-
-type wp4TextEntry struct {
-	key  uint64
-	val  any
-	size int64
-}
-
-type wp4CacheState struct {
-	noTextForms map[cos.Ref]struct{}
-	textMap     map[uint64]*list.Element
-	textLRU     *list.List
-	textBytes   int64
-}
-
-func wp4CleanupCache(wp weak.Pointer[Cache]) {
-	wp4CacheMu.Lock()
-	delete(wp4CacheMap, wp)
-	wp4CacheMu.Unlock()
-}
-
-func (c *Cache) wp4State(create bool) (*wp4CacheState, bool) {
-	if c == nil {
-		return nil, false
-	}
-	wp := weak.Make(c)
-	c.mu.Lock()
-	_, alive := c.fonts[wp4CacheSentinel]
-	if !alive && !create {
-		c.mu.Unlock()
-		wp4CacheMu.Lock()
-		delete(wp4CacheMap, wp)
-		wp4CacheMu.Unlock()
-		return nil, false
-	}
-	if !alive {
-		c.fonts[wp4CacheSentinel] = nil
-	}
-	wp4CacheMu.Lock()
-	st := wp4CacheMap[wp]
-	if !alive || st == nil {
-		if !create {
-			delete(wp4CacheMap, wp)
-			wp4CacheMu.Unlock()
-			c.mu.Unlock()
-			return nil, false
-		}
-		existed := st != nil
-		st = &wp4CacheState{
-			noTextForms: map[cos.Ref]struct{}{},
-			textMap:     map[uint64]*list.Element{},
-			textLRU:     list.New(),
-		}
-		wp4CacheMap[wp] = st
-		if !existed {
-			runtime.AddCleanup(c, wp4CleanupCache, wp)
-		}
-	}
-	c.mu.Unlock()
-	return st, true
-}
-
-func (c *Cache) wp4IsNoTextForm(ref cos.Ref) bool {
-	if c == nil || ref.Num == 0 {
-		return false
-	}
-	st, ok := c.wp4State(false)
-	if !ok {
-		return false
-	}
-	_, hit := st.noTextForms[ref]
-	wp4CacheMu.Unlock()
-	return hit
-}
-
-func (c *Cache) wp4MarkNoTextForm(ref cos.Ref) {
-	if c == nil || ref.Num == 0 {
-		return
-	}
-	st, ok := c.wp4State(true)
-	if !ok {
-		return
-	}
-	if len(st.noTextForms) >= wp4NoTextFormCap {
-		clear(st.noTextForms)
-	}
-	st.noTextForms[ref] = struct{}{}
-	wp4CacheMu.Unlock()
-}
-
-func (c *Cache) LookupText(key uint64) (any, bool) {
-	st, ok := c.wp4State(false)
-	if !ok {
-		return nil, false
-	}
-	el, hit := st.textMap[key]
-	if !hit {
-		wp4CacheMu.Unlock()
-		return nil, false
-	}
-	st.textLRU.MoveToFront(el)
-	val := el.Value.(*wp4TextEntry).val
-	wp4CacheMu.Unlock()
-	return val, true
-}
-
-func (c *Cache) StoreText(key uint64, val any, size int64) {
-	if c == nil || size <= 0 || size > wp4TextCacheLimit {
-		return
-	}
-	st, ok := c.wp4State(true)
-	if !ok {
-		return
-	}
-	if el, hit := st.textMap[key]; hit {
-		ent := el.Value.(*wp4TextEntry)
-		st.textBytes -= ent.size
-		ent.val = val
-		ent.size = size
-		st.textBytes += size
-		st.textLRU.MoveToFront(el)
-	} else {
-		ent := &wp4TextEntry{key: key, val: val, size: size}
-		st.textMap[key] = st.textLRU.PushFront(ent)
-		st.textBytes += size
-	}
-	for st.textBytes > wp4TextCacheLimit && st.textLRU.Len() > 0 {
-		back := st.textLRU.Back()
-		ent := back.Value.(*wp4TextEntry)
-		st.textLRU.Remove(back)
-		delete(st.textMap, ent.key)
-		st.textBytes -= ent.size
-	}
-	wp4CacheMu.Unlock()
-}
-
-type wp4TextResult struct {
+type textScanResult struct {
 	sawText       bool
 	sawOC         bool
 	hitDepthLimit bool
 	poppedBelow   bool
 }
 
-type wp4TextScanner struct {
+type textScanner struct {
 	r          *Renderer
 	b          []byte
 	pos        int
-	args       [64]wp4Arg
+	args       [64]textScanArg
 	argc       int
 	lazyArr    [32]int
 	lazyStack  []int
-	cmArr      [32]wp4CMSpan
-	pendingCMs []wp4CMSpan
+	cmArr      [32]textScanCMSpan
+	pendingCMs []textScanCMSpan
 	strBuf     []byte
 	nameBuf    []byte
 	savedDepth int
-	res        wp4TextResult
+	res        textScanResult
 }
 
 func (r *Renderer) execText(content []byte) error {
-	var sc wp4TextScanner
+	var sc textScanner
 	sc.init(r, content)
 	return sc.run()
 }
 
-func (s *wp4TextScanner) init(r *Renderer, content []byte) {
+func (s *textScanner) init(r *Renderer, content []byte) {
 	s.r = r
 	s.b = content
 	s.pos = 0
@@ -268,7 +119,7 @@ func (s *wp4TextScanner) init(r *Renderer, content []byte) {
 	s.savedDepth = len(r.stack)
 }
 
-func (s *wp4TextScanner) run() error {
+func (s *textScanner) run() error {
 	r := s.r
 	b := s.b
 	n := len(b)
@@ -286,13 +137,13 @@ func (s *wp4TextScanner) run() error {
 				chunkEnd := min(n, i+8192)
 				for i+8 <= chunkEnd {
 					p := b[i : i+8 : i+8]
-					if (wp4FastStop[p[0]] | wp4FastStop[p[1]] | wp4FastStop[p[2]] | wp4FastStop[p[3]] |
-						wp4FastStop[p[4]] | wp4FastStop[p[5]] | wp4FastStop[p[6]] | wp4FastStop[p[7]]) != 0 {
+					if (textScanFastStop[p[0]] | textScanFastStop[p[1]] | textScanFastStop[p[2]] | textScanFastStop[p[3]] |
+						textScanFastStop[p[4]] | textScanFastStop[p[5]] | textScanFastStop[p[6]] | textScanFastStop[p[7]]) != 0 {
 						break
 					}
 					i += 8
 				}
-				for i < chunkEnd && wp4FastStop[b[i]] == 0 {
+				for i < chunkEnd && textScanFastStop[b[i]] == 0 {
 					i++
 				}
 				if i < chunkEnd {
@@ -307,8 +158,8 @@ func (s *wp4TextScanner) run() error {
 				break
 			}
 			c := b[i]
-			if i+1 >= n || wp4CharClass[b[i+1]] != wp4ClsRegular {
-				if c == 'q' && (i == fastStart || wp4CharClass[b[i-1]] != wp4ClsRegular) {
+			if i+1 >= n || textScanCharClass[b[i+1]] != textScanClsRegular {
+				if c == 'q' && (i == fastStart || textScanCharClass[b[i-1]] != textScanClsRegular) {
 					s.pos = i + 1
 					r.ops++
 					if r.ops&255 == 0 && r.ctx != nil && r.ctx.Err() != nil {
@@ -320,7 +171,7 @@ func (s *wp4TextScanner) run() error {
 					}
 					continue
 				}
-				if c == 'Q' && (i == fastStart || wp4CharClass[b[i-1]] != wp4ClsRegular) {
+				if c == 'Q' && (i == fastStart || textScanCharClass[b[i-1]] != textScanClsRegular) {
 					s.pos = i + 1
 					r.ops++
 					if r.ops&255 == 0 && r.ctx != nil && r.ctx.Err() != nil {
@@ -340,7 +191,7 @@ func (s *wp4TextScanner) run() error {
 					continue
 				}
 				if c == 'm' {
-					if i == fastStart || wp4CharClass[b[i-1]] != wp4ClsRegular {
+					if i == fastStart || textScanCharClass[b[i-1]] != textScanClsRegular {
 						s.pos = i + 1
 						r.ops++
 						if r.ops&255 == 0 && r.ctx != nil && r.ctx.Err() != nil {
@@ -349,7 +200,7 @@ func (s *wp4TextScanner) run() error {
 						}
 						continue
 					}
-					if b[i-1] == 'c' && (i-1 == fastStart || wp4CharClass[b[i-2]] != wp4ClsRegular) {
+					if b[i-1] == 'c' && (i-1 == fastStart || textScanCharClass[b[i-2]] != textScanClsRegular) {
 						s.pos = i + 1
 						r.ops++
 						if r.ops&255 == 0 && r.ctx != nil && r.ctx.Err() != nil {
@@ -357,7 +208,7 @@ func (s *wp4TextScanner) run() error {
 							return r.err
 						}
 						if len(s.lazyStack) > 0 {
-							s.pendingCMs = append(s.pendingCMs, wp4CMSpan{start: fastStart, end: i - 1})
+							s.pendingCMs = append(s.pendingCMs, textScanCMSpan{start: fastStart, end: i - 1})
 						} else {
 							s.applyCMRange(fastStart, i-1)
 						}
@@ -365,29 +216,29 @@ func (s *wp4TextScanner) run() error {
 					}
 				}
 			}
-			if wp4CharClass[c] == wp4ClsRegular {
-				for i > fastStart && wp4CharClass[b[i-1]] == wp4ClsRegular {
+			if textScanCharClass[c] == textScanClsRegular {
+				for i > fastStart && textScanCharClass[b[i-1]] == textScanClsRegular {
 					i--
 				}
 				c = b[i]
 			}
-			if wp4CharClass[c] == wp4ClsRegular && !wp4IsNumLead(c) {
+			if textScanCharClass[c] == textScanClsRegular && !textScanIsNumLead(c) {
 				tokEnd := i + 1
-				for tokEnd < n && wp4CharClass[b[tokEnd]] == wp4ClsRegular {
+				for tokEnd < n && textScanCharClass[b[tokEnd]] == textScanClsRegular {
 					tokEnd++
 				}
 				tok := b[i:tokEnd]
-				if wp4IsBoolOrNull(tok) {
+				if textScanIsBoolOrNull(tok) {
 					s.collectFastArgs(fastStart, i)
-					s.pushArg(wp4Arg{kind: wp4ArgOther, start: i, end: tokEnd})
+					s.pushArg(textScanArg{kind: textScanArgOther, start: i, end: tokEnd})
 					s.pos = tokEnd
 					continue
 				}
 				if len(tok) == 2 && tok[0] == 'B' && tok[1] == 'I' {
-					s.pos = r.wp4SkipInlineImage(b, tokEnd)
+					s.pos = r.textScanSkipInlineImage(b, tokEnd)
 					continue
 				}
-				if wp4NeedsArgs(tok) {
+				if textScanNeedsArgs(tok) {
 					s.collectFastArgs(fastStart, i)
 					s.pos = tokEnd
 					if r.checkCtx() {
@@ -401,7 +252,7 @@ func (s *wp4TextScanner) run() error {
 				if r.checkCtx() {
 					return r.err
 				}
-				if wp4NoArgOp(tok) {
+				if textScanNoArgOp(tok) {
 					s.execOp(tok)
 				}
 				continue
@@ -417,11 +268,11 @@ func (s *wp4TextScanner) run() error {
 	return r.err
 }
 
-func wp4IsNumLead(c byte) bool {
+func textScanIsNumLead(c byte) bool {
 	return (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'
 }
 
-func wp4IsBoolOrNull(tok []byte) bool {
+func textScanIsBoolOrNull(tok []byte) bool {
 	switch len(tok) {
 	case 4:
 		return (tok[0] == 't' && tok[1] == 'r' && tok[2] == 'u' && tok[3] == 'e') ||
@@ -432,7 +283,7 @@ func wp4IsBoolOrNull(tok []byte) bool {
 	return false
 }
 
-func wp4NeedsArgs(tok []byte) bool {
+func textScanNeedsArgs(tok []byte) bool {
 	switch len(tok) {
 	case 1:
 		return tok[0] == '\'' || tok[0] == '"'
@@ -456,7 +307,7 @@ func wp4NeedsArgs(tok []byte) bool {
 	return false
 }
 
-func wp4NoArgOp(tok []byte) bool {
+func textScanNoArgOp(tok []byte) bool {
 	switch len(tok) {
 	case 1:
 		return tok[0] == 'q' || tok[0] == 'Q'
@@ -471,11 +322,11 @@ func wp4NoArgOp(tok []byte) bool {
 	return false
 }
 
-func wp4TrailingArgsStart(b []byte, lo, hi int) int {
+func textScanTrailingArgsStart(b []byte, lo, hi int) int {
 	for k := hi - 1; k >= lo; k-- {
-		if wp4FastOp[b[k]] != 0 {
+		if textScanFastOp[b[k]] != 0 {
 			j := k + 1
-			for j < hi && wp4CharClass[b[j]] == wp4ClsRegular {
+			for j < hi && textScanCharClass[b[j]] == textScanClsRegular {
 				j++
 			}
 			return j
@@ -484,48 +335,48 @@ func wp4TrailingArgsStart(b []byte, lo, hi int) int {
 	return lo
 }
 
-func (s *wp4TextScanner) collectFastArgs(lo, hi int) {
-	start := wp4TrailingArgsStart(s.b, lo, hi)
+func (s *textScanner) collectFastArgs(lo, hi int) {
+	start := textScanTrailingArgsStart(s.b, lo, hi)
 	s.scanNumericSpan(start, hi)
 }
 
-func (s *wp4TextScanner) scanNumericSpan(lo, hi int) {
+func (s *textScanner) scanNumericSpan(lo, hi int) {
 	b := s.b
 	i := lo
 	for i < hi {
-		for i < hi && wp4CharClass[b[i]] == wp4ClsSpace {
+		for i < hi && textScanCharClass[b[i]] == textScanClsSpace {
 			i++
 		}
 		if i >= hi {
 			break
 		}
 		tokStart := i
-		for i < hi && wp4CharClass[b[i]] == wp4ClsRegular {
+		for i < hi && textScanCharClass[b[i]] == textScanClsRegular {
 			i++
 		}
-		if wp4ValidNumber(b[tokStart:i]) {
-			s.pushArg(wp4Arg{kind: wp4ArgNum, start: tokStart, end: i})
+		if textScanValidNumber(b[tokStart:i]) {
+			s.pushArg(textScanArg{kind: textScanArgNum, start: tokStart, end: i})
 		} else {
 			s.argc = 0
 		}
 	}
 }
 
-func (s *wp4TextScanner) pushArg(a wp4Arg) {
+func (s *textScanner) pushArg(a textScanArg) {
 	if s.argc < len(s.args) {
 		s.args[s.argc] = a
 		s.argc++
 	}
 }
 
-func (s *wp4TextScanner) opPushQ() {
+func (s *textScanner) opPushQ() {
 	if len(s.r.stack)+len(s.lazyStack) > 512 {
 		return
 	}
 	s.lazyStack = append(s.lazyStack, len(s.pendingCMs))
 }
 
-func (s *wp4TextScanner) opPopQ() {
+func (s *textScanner) opPopQ() {
 	if n := len(s.lazyStack); n > 0 {
 		cmBase := s.lazyStack[n-1]
 		s.lazyStack = s.lazyStack[:n-1]
@@ -538,7 +389,7 @@ func (s *wp4TextScanner) opPopQ() {
 	s.r.popState()
 }
 
-func (s *wp4TextScanner) flushLazy() {
+func (s *textScanner) flushLazy() {
 	if len(s.lazyStack) == 0 {
 		return
 	}
@@ -557,8 +408,8 @@ func (s *wp4TextScanner) flushLazy() {
 	s.pendingCMs = s.pendingCMs[:0]
 }
 
-func (s *wp4TextScanner) applyCMRange(lo, hi int) {
-	var saved [64]wp4Arg
+func (s *textScanner) applyCMRange(lo, hi int) {
+	var saved [64]textScanArg
 	savedCount := s.argc
 	if savedCount > 0 {
 		copy(saved[:savedCount], s.args[:savedCount])
@@ -574,13 +425,13 @@ func (s *wp4TextScanner) applyCMRange(lo, hi int) {
 	s.argc = savedCount
 }
 
-func (s *wp4TextScanner) skipSpaceAndComments() {
+func (s *textScanner) skipSpaceAndComments() {
 	b := s.b
 	n := len(b)
 	i := s.pos
 	for i < n {
 		c := b[i]
-		if wp4CharClass[c] == wp4ClsSpace {
+		if textScanCharClass[c] == textScanClsSpace {
 			i++
 			continue
 		}
@@ -596,7 +447,7 @@ func (s *wp4TextScanner) skipSpaceAndComments() {
 	s.pos = i
 }
 
-func (s *wp4TextScanner) scanOneSlow() bool {
+func (s *textScanner) scanOneSlow() bool {
 	s.skipSpaceAndComments()
 	b := s.b
 	n := len(b)
@@ -607,12 +458,12 @@ func (s *wp4TextScanner) scanOneSlow() bool {
 	c := b[start]
 	switch c {
 	case '(':
-		end, ok := wp4SkipLiteralString(b, start)
+		end, ok := textScanSkipLiteralString(b, start)
 		s.pos = end
 		if !ok {
 			return false
 		}
-		s.pushArg(wp4Arg{kind: wp4ArgStr, start: start, end: end})
+		s.pushArg(textScanArg{kind: textScanArgStr, start: start, end: end})
 		return true
 	case '<':
 		if start+1 < n && b[start+1] == '<' {
@@ -630,20 +481,20 @@ func (s *wp4TextScanner) scanOneSlow() bool {
 			}
 			s.pos = next
 			d, _ := o.(cos.Dict)
-			s.pushArg(wp4Arg{kind: wp4ArgDict, start: start, end: next, dict: d})
+			s.pushArg(textScanArg{kind: textScanArgDict, start: start, end: next, dict: d})
 			return true
 		}
-		end := wp4SkipHexString(b, start)
+		end := textScanSkipHexString(b, start)
 		s.pos = end
-		s.pushArg(wp4Arg{kind: wp4ArgHex, start: start, end: end})
+		s.pushArg(textScanArg{kind: textScanArgHex, start: start, end: end})
 		return true
 	case '[':
-		end, status := wp4SkipArray(b, start, 1)
-		if status == wp4SkipEOF {
+		end, status := textScanSkipArray(b, start, 1)
+		if status == textScanSkipEOF {
 			s.pos = n
 			return false
 		}
-		if status == wp4SkipErr {
+		if status == textScanSkipErr {
 			if end >= n {
 				s.pos = n
 				return false
@@ -653,15 +504,15 @@ func (s *wp4TextScanner) scanOneSlow() bool {
 			return true
 		}
 		s.pos = end
-		s.pushArg(wp4Arg{kind: wp4ArgArray, start: start, end: end})
+		s.pushArg(textScanArg{kind: textScanArgArray, start: start, end: end})
 		return true
 	case '/':
 		end := start + 1
-		for end < n && wp4CharClass[b[end]] == wp4ClsRegular {
+		for end < n && textScanCharClass[b[end]] == textScanClsRegular {
 			end++
 		}
 		s.pos = end
-		s.pushArg(wp4Arg{kind: wp4ArgName, start: start, end: end})
+		s.pushArg(textScanArg{kind: textScanArgName, start: start, end: end})
 		return true
 	case ']', '{', '}', ')':
 		s.pos = start + 1
@@ -678,23 +529,23 @@ func (s *wp4TextScanner) scanOneSlow() bool {
 	}
 
 	end := start + 1
-	for end < n && wp4CharClass[b[end]] == wp4ClsRegular {
+	for end < n && textScanCharClass[b[end]] == textScanClsRegular {
 		end++
 	}
 	tok := b[start:end]
-	if wp4IsNumLead(c) && wp4ValidNumber(tok) {
+	if textScanIsNumLead(c) && textScanValidNumber(tok) {
 		s.pos = end
-		s.pushArg(wp4Arg{kind: wp4ArgNum, start: start, end: end})
+		s.pushArg(textScanArg{kind: textScanArgNum, start: start, end: end})
 		return true
 	}
-	if wp4IsBoolOrNull(tok) {
+	if textScanIsBoolOrNull(tok) {
 		s.pos = end
-		s.pushArg(wp4Arg{kind: wp4ArgOther, start: start, end: end})
+		s.pushArg(textScanArg{kind: textScanArgOther, start: start, end: end})
 		return true
 	}
 	s.pos = end
 	if len(tok) == 2 && tok[0] == 'B' && tok[1] == 'I' {
-		s.pos = s.r.wp4SkipInlineImage(b, end)
+		s.pos = s.r.textScanSkipInlineImage(b, end)
 		s.argc = 0
 		return true
 	}
@@ -706,7 +557,7 @@ func (s *wp4TextScanner) scanOneSlow() bool {
 	return true
 }
 
-func (s *wp4TextScanner) execOp(tok []byte) {
+func (s *textScanner) execOp(tok []byte) {
 	r := s.r
 	switch len(tok) {
 	case 1:
@@ -766,12 +617,12 @@ func (s *wp4TextScanner) execOp(tok []byte) {
 				}
 			}
 		case 'g':
-			if tok[1] == 's' && s.argc > 0 && s.args[0].kind == wp4ArgName {
+			if tok[1] == 's' && s.argc > 0 && s.args[0].kind == textScanArgName {
 				s.flushLazy()
 				r.extGState(r.dict(r.lookup("ExtGState", s.argName(0))))
 			}
 		case 'D':
-			if tok[1] == 'o' && s.argc > 0 && r.visible() && s.args[0].kind == wp4ArgName {
+			if tok[1] == 'o' && s.argc > 0 && r.visible() && s.args[0].kind == textScanArgName {
 				s.flushLazy()
 				s.doTextXObject(r.lookup("XObject", s.argName(0)))
 			}
@@ -801,7 +652,7 @@ func (s *wp4TextScanner) execOp(tok []byte) {
 				if s.argc >= 2 {
 					s.flushLazy()
 					ts := &r.gs.text
-					if s.args[0].kind == wp4ArgName {
+					if s.args[0].kind == textScanArgName {
 						ts.font = r.loadFontByName(s.argName(0))
 					}
 					ts.size = s.argFloat(1)
@@ -850,7 +701,7 @@ func (s *wp4TextScanner) execOp(tok []byte) {
 					}
 				}
 			case 'J':
-				if s.argc > 0 && s.args[s.argc-1].kind == wp4ArgArray {
+				if s.argc > 0 && s.args[s.argc-1].kind == textScanArgArray {
 					s.flushLazy()
 					s.res.sawText = true
 					s.execTJ(s.args[s.argc-1])
@@ -863,11 +714,11 @@ func (s *wp4TextScanner) execOp(tok []byte) {
 		} else if tok[0] == 'B' && tok[1] == 'D' && tok[2] == 'C' {
 			hide := false
 			if s.argc >= 2 && r.opt.Visible != nil {
-				if s.args[0].kind == wp4ArgName && s.argName(0) == "OC" {
+				if s.args[0].kind == textScanArgName && s.argName(0) == "OC" {
 					var oc cos.Object
-					if s.args[1].kind == wp4ArgName {
+					if s.args[1].kind == textScanArgName {
 						oc = r.lookupRaw("Properties", s.argName(1))
-					} else if s.args[1].kind == wp4ArgDict {
+					} else if s.args[1].kind == textScanArgDict {
 						oc = s.args[1].dict
 					} else {
 						oc, _ = cos.NewContentParser(s.b[s.args[1].start:s.args[1].end]).Parse()
@@ -893,7 +744,7 @@ func (s *wp4TextScanner) execOp(tok []byte) {
 	}
 }
 
-func (s *wp4TextScanner) doTextXObject(o cos.Object) {
+func (s *textScanner) doTextXObject(o cos.Object) {
 	r := s.r
 	stm, ok := o.(*cos.Stream)
 	if !ok {
@@ -912,7 +763,7 @@ func (s *wp4TextScanner) doTextXObject(o cos.Object) {
 	s.drawTextForm(stm)
 }
 
-func wp4MayHaveTextOrFormOrMC(data []byte) bool {
+func textScanMayHaveTextOrFormOrMC(data []byte) bool {
 	return bytes.IndexByte(data, 'T') >= 0 ||
 		bytes.IndexByte(data, '\'') >= 0 ||
 		bytes.IndexByte(data, '"') >= 0 ||
@@ -921,7 +772,7 @@ func wp4MayHaveTextOrFormOrMC(data []byte) bool {
 		bytes.IndexByte(data, 'E') >= 0
 }
 
-func (s *wp4TextScanner) drawTextForm(stm *cos.Stream) {
+func (s *textScanner) drawTextForm(stm *cos.Stream) {
 	r := s.r
 	if r.forms[stm] || r.depth > 28 {
 		s.res.hitDepthLimit = true
@@ -930,7 +781,7 @@ func (s *wp4TextScanner) drawTextForm(stm *cos.Stream) {
 	if r.err != nil {
 		return
 	}
-	if stm.Ref.Num != 0 && r.cache.wp4IsNoTextForm(stm.Ref) {
+	if stm.Ref.Num != 0 && r.cache.isNoTextForm(stm.Ref) {
 		return
 	}
 	if r.ctx != nil && r.ctx.Err() != nil {
@@ -941,9 +792,9 @@ func (s *wp4TextScanner) drawTextForm(stm *cos.Stream) {
 	if err != nil && len(data) == 0 {
 		return
 	}
-	if !wp4MayHaveTextOrFormOrMC(data) && bytes.IndexByte(data, 'Q') < 0 {
+	if !textScanMayHaveTextOrFormOrMC(data) && bytes.IndexByte(data, 'Q') < 0 {
 		if stm.Ref.Num != 0 {
-			r.cache.wp4MarkNoTextForm(stm.Ref)
+			r.cache.markNoTextForm(stm.Ref)
 		}
 		return
 	}
@@ -970,7 +821,7 @@ func (s *wp4TextScanner) drawTextForm(stm *cos.Stream) {
 	if pushed {
 		r.res = append(r.res, res)
 	}
-	var child wp4TextScanner
+	var child textScanner
 	child.init(r, data)
 	child.run()
 	if pushed {
@@ -992,11 +843,11 @@ func (s *wp4TextScanner) drawTextForm(stm *cos.Stream) {
 	if stm.Ref.Num != 0 && r.err == nil &&
 		!child.res.sawText && !child.res.sawOC && !child.res.hitDepthLimit && !child.res.poppedBelow &&
 		len(r.hidden) == hiddenBefore && r.hideN == hideNBefore {
-		r.cache.wp4MarkNoTextForm(stm.Ref)
+		r.cache.markNoTextForm(stm.Ref)
 	}
 }
 
-func (s *wp4TextScanner) execTJ(a wp4Arg) {
+func (s *textScanner) execTJ(a textScanArg) {
 	b := s.b
 	r := s.r
 	i := a.start + 1
@@ -1008,7 +859,7 @@ func (s *wp4TextScanner) execTJ(a wp4Arg) {
 	for i < end {
 		for i < end {
 			c := b[i]
-			if wp4CharClass[c] == wp4ClsSpace {
+			if textScanCharClass[c] == textScanClsSpace {
 				i++
 				continue
 			}
@@ -1027,11 +878,11 @@ func (s *wp4TextScanner) execTJ(a wp4Arg) {
 		c := b[i]
 		switch c {
 		case '(':
-			next, ok := wp4SkipLiteralString(b[:end], i)
+			next, ok := textScanSkipLiteralString(b[:end], i)
 			if !ok {
 				return
 			}
-			s.strBuf = wp4DecodeLiteralString(b[i:next], s.strBuf[:0])
+			s.strBuf = textScanDecodeLiteralString(b[i:next], s.strBuf[:0])
 			if len(s.strBuf) > 0 {
 				last = r.showText(s.strBuf)
 			}
@@ -1046,21 +897,21 @@ func (s *wp4TextScanner) execTJ(a wp4Arg) {
 				}
 				continue
 			}
-			next := wp4SkipHexString(b[:end], i)
-			s.strBuf = wp4DecodeHexString(b[i:next], s.strBuf[:0])
+			next := textScanSkipHexString(b[:end], i)
+			s.strBuf = textScanDecodeHexString(b[i:next], s.strBuf[:0])
 			if len(s.strBuf) > 0 {
 				last = r.showText(s.strBuf)
 			}
 			i = next
 		case '[':
-			next, status := wp4SkipArray(b[:end], i, 2)
-			if status != wp4SkipOK {
+			next, status := textScanSkipArray(b[:end], i, 2)
+			if status != textScanSkipOK {
 				return
 			}
 			i = next
 		case '/':
 			i++
-			for i < end && wp4CharClass[b[i]] == wp4ClsRegular {
+			for i < end && textScanCharClass[b[i]] == textScanClsRegular {
 				i++
 			}
 		case '>':
@@ -1074,12 +925,12 @@ func (s *wp4TextScanner) execTJ(a wp4Arg) {
 		default:
 			tokStart := i
 			i++
-			for i < end && wp4CharClass[b[i]] == wp4ClsRegular {
+			for i < end && textScanCharClass[b[i]] == textScanClsRegular {
 				i++
 			}
 			tok := b[tokStart:i]
-			if wp4IsNumLead(c) && wp4ValidNumber(tok) {
-				v := wp4ParseFloat(tok)
+			if textScanIsNumLead(c) && textScanValidNumber(tok) {
+				v := textScanParseFloat(tok)
 				if math.IsNaN(v) || math.IsInf(v, 0) {
 					v = 0
 				}
@@ -1096,18 +947,18 @@ func (s *wp4TextScanner) execTJ(a wp4Arg) {
 	}
 }
 
-func (s *wp4TextScanner) argFloat(idx int) float64 {
-	if idx < 0 || idx >= s.argc || s.args[idx].kind != wp4ArgNum {
+func (s *textScanner) argFloat(idx int) float64 {
+	if idx < 0 || idx >= s.argc || s.args[idx].kind != textScanArgNum {
 		return 0
 	}
-	v := wp4ParseFloat(s.b[s.args[idx].start:s.args[idx].end])
+	v := textScanParseFloat(s.b[s.args[idx].start:s.args[idx].end])
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return 0
 	}
 	return v
 }
 
-func (s *wp4TextScanner) argMatrix() (geom.Matrix, bool) {
+func (s *textScanner) argMatrix() (geom.Matrix, bool) {
 	if s.argc < 6 {
 		return geom.Identity, false
 	}
@@ -1115,10 +966,10 @@ func (s *wp4TextScanner) argMatrix() (geom.Matrix, bool) {
 	base := s.argc - 6
 	for i := range 6 {
 		a := s.args[base+i]
-		if a.kind != wp4ArgNum {
+		if a.kind != textScanArgNum {
 			return geom.Identity, false
 		}
-		v := wp4ParseFloat(s.b[a.start:a.end])
+		v := textScanParseFloat(s.b[a.start:a.end])
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return geom.Identity, false
 		}
@@ -1127,7 +978,7 @@ func (s *wp4TextScanner) argMatrix() (geom.Matrix, bool) {
 	return m, true
 }
 
-func (s *wp4TextScanner) argName(idx int) cos.Name {
+func (s *textScanner) argName(idx int) cos.Name {
 	a := s.args[idx]
 	raw := s.b[a.start+1 : a.end]
 	if bytes.IndexByte(raw, '#') < 0 {
@@ -1136,7 +987,7 @@ func (s *wp4TextScanner) argName(idx int) cos.Name {
 	out := s.nameBuf[:0]
 	for i := 0; i < len(raw); i++ {
 		if raw[i] == '#' && i+2 < len(raw) {
-			hi, lo := wp4HexLUT[raw[i+1]], wp4HexLUT[raw[i+2]]
+			hi, lo := textScanHexLUT[raw[i+1]], textScanHexLUT[raw[i+2]]
 			if hi >= 0 && lo >= 0 {
 				out = append(out, byte(hi<<4|lo))
 				i += 2
@@ -1149,23 +1000,23 @@ func (s *wp4TextScanner) argName(idx int) cos.Name {
 	return cos.Name(out)
 }
 
-func (s *wp4TextScanner) argString(idx int) ([]byte, bool) {
+func (s *textScanner) argString(idx int) ([]byte, bool) {
 	if idx < 0 || idx >= s.argc {
 		return nil, false
 	}
 	a := s.args[idx]
 	switch a.kind {
-	case wp4ArgStr:
-		s.strBuf = wp4DecodeLiteralString(s.b[a.start:a.end], s.strBuf[:0])
+	case textScanArgStr:
+		s.strBuf = textScanDecodeLiteralString(s.b[a.start:a.end], s.strBuf[:0])
 		return s.strBuf, true
-	case wp4ArgHex:
-		s.strBuf = wp4DecodeHexString(s.b[a.start:a.end], s.strBuf[:0])
+	case textScanArgHex:
+		s.strBuf = textScanDecodeHexString(s.b[a.start:a.end], s.strBuf[:0])
 		return s.strBuf, true
 	}
 	return nil, false
 }
 
-func (r *Renderer) wp4SkipInlineImage(content []byte, pos int) int {
+func (r *Renderer) textScanSkipInlineImage(content []byte, pos int) int {
 	dict := cos.Dict{}
 	n := len(content)
 	for {
@@ -1190,7 +1041,7 @@ func (r *Renderer) wp4SkipInlineImage(content []byte, pos int) int {
 			dict[name] = v
 		}
 	}
-	if pos < n && wp4CharClass[content[pos]] == wp4ClsSpace {
+	if pos < n && textScanCharClass[content[pos]] == textScanClsSpace {
 		pos++
 	}
 	end := findEI(content, pos, r.inlineLength(dict))
@@ -1201,7 +1052,7 @@ func (r *Renderer) wp4SkipInlineImage(content []byte, pos int) int {
 	return next
 }
 
-func wp4SkipLiteralString(b []byte, start int) (int, bool) {
+func textScanSkipLiteralString(b []byte, start int) (int, bool) {
 	n := len(b)
 	i := start + 1
 	depth := 1
@@ -1225,7 +1076,7 @@ func wp4SkipLiteralString(b []byte, start int) (int, bool) {
 	return n, false
 }
 
-func wp4DecodeLiteralString(raw []byte, dst []byte) []byte {
+func textScanDecodeLiteralString(raw []byte, dst []byte) []byte {
 	n := len(raw)
 	if n < 2 {
 		return dst
@@ -1277,7 +1128,7 @@ func wp4DecodeLiteralString(raw []byte, dst []byte) []byte {
 	return dst
 }
 
-func wp4SkipHexString(b []byte, start int) int {
+func textScanSkipHexString(b []byte, start int) int {
 	k := bytes.IndexByte(b[start+1:], '>')
 	if k < 0 {
 		return len(b)
@@ -1285,7 +1136,7 @@ func wp4SkipHexString(b []byte, start int) int {
 	return start + 1 + k + 1
 }
 
-func wp4DecodeHexString(raw []byte, dst []byte) []byte {
+func textScanDecodeHexString(raw []byte, dst []byte) []byte {
 	n := len(raw)
 	if n < 1 {
 		return dst
@@ -1298,7 +1149,7 @@ func wp4DecodeHexString(raw []byte, dst []byte) []byte {
 		if c == '>' {
 			break
 		}
-		v := wp4HexLUT[c]
+		v := textScanHexLUT[c]
 		if v < 0 {
 			continue
 		}
@@ -1315,24 +1166,24 @@ func wp4DecodeHexString(raw []byte, dst []byte) []byte {
 	return dst
 }
 
-type wp4SkipStatus uint8
+type textScanSkipStatus uint8
 
 const (
-	wp4SkipOK wp4SkipStatus = iota
-	wp4SkipEOF
-	wp4SkipErr
+	textScanSkipOK textScanSkipStatus = iota
+	textScanSkipEOF
+	textScanSkipErr
 )
 
-func wp4SkipArray(b []byte, start int, depth int) (int, wp4SkipStatus) {
+func textScanSkipArray(b []byte, start int, depth int) (int, textScanSkipStatus) {
 	if depth > 64 {
-		return start + 1, wp4SkipErr
+		return start + 1, textScanSkipErr
 	}
 	n := len(b)
 	i := start + 1
 	for i < n {
 		for i < n {
 			c := b[i]
-			if wp4CharClass[c] == wp4ClsSpace {
+			if textScanCharClass[c] == textScanClsSpace {
 				i++
 				continue
 			}
@@ -1346,44 +1197,44 @@ func wp4SkipArray(b []byte, start int, depth int) (int, wp4SkipStatus) {
 			break
 		}
 		if i >= n {
-			return n, wp4SkipEOF
+			return n, textScanSkipEOF
 		}
 		switch b[i] {
 		case ']':
-			return i + 1, wp4SkipOK
+			return i + 1, textScanSkipOK
 		case '[':
-			next, status := wp4SkipArray(b, i, depth+1)
-			if status != wp4SkipOK {
+			next, status := textScanSkipArray(b, i, depth+1)
+			if status != textScanSkipOK {
 				return next, status
 			}
 			i = next
 		case '(':
-			next, ok := wp4SkipLiteralString(b, i)
+			next, ok := textScanSkipLiteralString(b, i)
 			if !ok {
-				return n, wp4SkipEOF
+				return n, textScanSkipEOF
 			}
 			i = next
 		case '<':
 			if i+1 < n && b[i+1] == '<' {
 				if depth+1 > 64 {
-					return i + 2, wp4SkipErr
+					return i + 2, textScanSkipErr
 				}
 				sub := cos.NewContentParser(b[i:])
 				_, err := sub.Parse()
 				next := i + sub.Lexer().Pos()
 				if err != nil {
 					if next >= n {
-						return n, wp4SkipEOF
+						return n, textScanSkipEOF
 					}
-					return next, wp4SkipErr
+					return next, textScanSkipErr
 				}
 				i = next
 			} else {
-				i = wp4SkipHexString(b, i)
+				i = textScanSkipHexString(b, i)
 			}
 		case '/':
 			i++
-			for i < n && wp4CharClass[b[i]] == wp4ClsRegular {
+			for i < n && textScanCharClass[b[i]] == textScanClsRegular {
 				i++
 			}
 		case '>':
@@ -1397,19 +1248,19 @@ func wp4SkipArray(b []byte, start int, depth int) (int, wp4SkipStatus) {
 		default:
 			tokStart := i
 			i++
-			for i < n && wp4CharClass[b[i]] == wp4ClsRegular {
+			for i < n && textScanCharClass[b[i]] == textScanClsRegular {
 				i++
 			}
 			tok := b[tokStart:i]
-			if wp4IsObjBoundary(tok) {
-				return tokStart, wp4SkipOK
+			if textScanIsObjBoundary(tok) {
+				return tokStart, textScanSkipOK
 			}
 		}
 	}
-	return n, wp4SkipEOF
+	return n, textScanSkipEOF
 }
 
-func wp4IsObjBoundary(tok []byte) bool {
+func textScanIsObjBoundary(tok []byte) bool {
 	switch len(tok) {
 	case 3:
 		return tok[0] == 'o' && tok[1] == 'b' && tok[2] == 'j'
@@ -1422,7 +1273,7 @@ func wp4IsObjBoundary(tok []byte) bool {
 	return false
 }
 
-func wp4ValidNumber(tok []byte) bool {
+func textScanValidNumber(tok []byte) bool {
 	n := len(tok)
 	p := 0
 	for p < n && (tok[p] == '+' || tok[p] == '-') {
@@ -1466,7 +1317,7 @@ func wp4ValidNumber(tok []byte) bool {
 	return p == n
 }
 
-func wp4ParseFloat(tok []byte) float64 {
+func textScanParseFloat(tok []byte) float64 {
 	n := len(tok)
 	p := 0
 	neg := false
@@ -1530,7 +1381,7 @@ func wp4ParseFloat(tok []byte) float64 {
 		return float64(mant)
 	}
 	if isReal && sigDigits <= 15 && fracDigits <= 22 && mant <= (1<<53) {
-		f := float64(mant) / wp4Pow10[fracDigits]
+		f := float64(mant) / textScanPow10[fracDigits]
 		if neg {
 			f = -f
 		}

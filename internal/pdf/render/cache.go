@@ -83,6 +83,7 @@ type Cache struct {
 	globalsLRU    *list.List
 	globalsFlight map[cos.Ref]*globalsFlight
 	forms         *formCache
+	texts         textCache
 }
 
 type globalsFlight struct {
@@ -362,6 +363,7 @@ func (c *Cache) Clear() {
 	if c.forms != nil {
 		c.forms.clear()
 	}
+	c.texts.clear()
 	for i := range c.shards {
 		sh := &c.shards[i]
 		sh.mu.Lock()
