@@ -109,7 +109,7 @@ func (d *Document) Close() error {
 	}
 	d.closed = true
 	if d.cache != nil {
-		d.cache.Clear()
+		d.cache.Close()
 	}
 	d.extra.Range(func(k, _ any) bool {
 		d.extra.Delete(k)
@@ -420,6 +420,7 @@ func (p *Page) Render(ctx context.Context, dst *image.RGBA, opt RenderOptions) e
 		Cache:         d.cache,
 		Visible:       d.visibleFunc(opt.Print),
 		Theme:         opt.Theme,
+		PageRef:       p.Ref,
 	})
 	r.ClipRect(p.CropBox)
 	content, _ := p.Contents()

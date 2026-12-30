@@ -101,3 +101,29 @@ func (g *gstate) clone() *gstate {
 	n := *g
 	return &n
 }
+
+func (g *gstate) deepClone() *gstate {
+	n := *g
+	if len(g.fill.comps) > 0 {
+		n.fill.comps = append([]float64(nil), g.fill.comps...)
+	}
+	if len(g.stroke.comps) > 0 {
+		n.stroke.comps = append([]float64(nil), g.stroke.comps...)
+	}
+	if len(g.dash) > 0 {
+		n.dash = append([]float64(nil), g.dash...)
+	}
+	return &n
+}
+
+func deviceSpaceID(cs color.Space) (uint8, bool) {
+	switch cs {
+	case nil, color.DeviceGray:
+		return 1, true
+	case color.DeviceRGB:
+		return 2, true
+	case color.DeviceCMYK:
+		return 3, true
+	}
+	return 0, false
+}

@@ -82,6 +82,7 @@ type Cache struct {
 	globals       map[cos.Ref]*list.Element
 	globalsLRU    *list.List
 	globalsFlight map[cos.Ref]*globalsFlight
+	forms         *formCache
 }
 
 type globalsFlight struct {
@@ -94,6 +95,10 @@ func NewCache(limit int64) *Cache {
 	defaultBudget := limit <= 0
 	if defaultBudget {
 		limit = 24 << 20
+	}
+	formLimit := int64(formCacheDefaultLimit)
+	if !defaultBudget && limit < formLimit {
+		formLimit = limit
 	}
 	imgLimit := limit * 2 / 3
 	glyphLimit := limit / 3
@@ -116,6 +121,7 @@ func NewCache(limit int64) *Cache {
 		globals:       map[cos.Ref]*list.Element{},
 		globalsLRU:    list.New(),
 		globalsFlight: map[cos.Ref]*globalsFlight{},
+		forms:         newFormCache(formLimit),
 	}
 	for i := range c.shards {
 		c.shards[i].glyphs = map[glyphKey]*list.Element{}
@@ -353,6 +359,9 @@ func (c *Cache) Clear() {
 	clear(c.globals)
 	c.globalsLRU.Init()
 	c.mu.Unlock()
+	if c.forms != nil {
+		c.forms.clear()
+	}
 	for i := range c.shards {
 		sh := &c.shards[i]
 		sh.mu.Lock()
@@ -361,6 +370,23 @@ func (c *Cache) Clear() {
 		sh.bytes = 0
 		sh.mu.Unlock()
 	}
+}
+
+func (c *Cache) Close() {
+	if c == nil {
+		return
+	}
+	c.Clear()
+	if c.forms != nil {
+		c.forms.close()
+	}
+}
+
+func (c *Cache) FormStats() (entries int, bytes int64) {
+	if c == nil || c.forms == nil {
+		return 0, 0
+	}
+	return c.forms.stats()
 }
 
 func (c *Cache) Stats() (glyphs int, glyphBytes int64, images int, imageBytes int64) {

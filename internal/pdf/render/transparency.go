@@ -51,6 +51,16 @@ func (r *Renderer) runGroup(group cos.Dict, data []byte) {
 	gs := r.gs
 	isolated, _ := cos.AsBool(r.resolve(group["I"]))
 	knockout, _ := cos.AsBool(r.resolve(group["K"]))
+	if r.formProbe {
+		if knockout {
+			r.markFormUnsafe()
+			return
+		}
+		if isolated {
+			r.formIsolatedDepth++
+			defer func() { r.formIsolatedDepth-- }()
+		}
+	}
 	plain := gs.fillAlpha >= 1 && gs.blend == BlendNormal && gs.softMask == nil && !knockout
 	if plain && (!isolated || !bytes.Contains(data, []byte("gs"))) {
 		r.exec(data)
@@ -80,6 +90,10 @@ func (r *Renderer) setSoftMask(o cos.Object) {
 	gs := r.gs
 	if n, ok := o.(cos.Name); ok && n == "None" {
 		gs.softMask = nil
+		return
+	}
+	if r.formProbe {
+		r.markFormUnsafe()
 		return
 	}
 	d, ok := cos.AsDict(o)
