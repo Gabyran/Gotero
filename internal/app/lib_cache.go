@@ -56,8 +56,10 @@ func (a *App) libCacheCoversExtras() bool {
 	for _, c := range a.visibleColumns() {
 		switch c.Kind {
 		case "field", "fielddate":
-			if !es.fields[c.Field] {
-				return false
+			for _, f := range store.ColumnFieldNames(c.Field) {
+				if !es.fields[f] {
+					return false
+				}
 			}
 		case jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR:
 			for _, f := range jrankVenueFields {

@@ -279,8 +279,8 @@ func (a *App) sqliteTieBreak(key string, desc bool, rx, ry store.Row) int {
 	case "type":
 		c = strings.Compare(rx.Type, ry.Type)
 	case "publicationTitle", "publisher", "language", "ISBN", "DOI":
-		vx := a.rowExtra[rx.ID].Fields[key]
-		vy := a.rowExtra[ry.ID].Fields[key]
+		vx := a.columnFieldValue(rx, key)
+		vy := a.columnFieldValue(ry, key)
 		ex, ey := vx == "", vy == ""
 		if ex != ey {
 			if ex {
@@ -329,7 +329,12 @@ func (a *App) sortNeedsExtraLoaded(key string) bool {
 	if c, ok := columnByID(key); ok {
 		switch c.Kind {
 		case "field", "fielddate":
-			return a.extraLoaded.fields[c.Field]
+			for _, f := range store.ColumnFieldNames(c.Field) {
+				if !a.extraLoaded.fields[f] {
+					return false
+				}
+			}
+			return true
 		case "plugin":
 			return true
 		}
@@ -657,10 +662,16 @@ func (a *App) sortRows(rows []store.Row) {
 }
 
 func rowSortKeys(a *App, rows []store.Row, key string) ([][]byte, []bool) {
-	coll := rowCollator()
-	buf := &collate.Buffer{}
 	keys := make([][]byte, len(rows))
 	empty := make([]bool, len(rows))
+	if len(a.extraLoaded.fields) > 0 && !a.sortNeedsExtraLoaded(key) {
+		for i := range empty {
+			empty[i] = true
+		}
+		return keys, empty
+	}
+	coll := rowCollator()
+	buf := &collate.Buffer{}
 	for i, r := range rows {
 		v := strings.TrimSpace(rowSortValue(a, key, r))
 		if v == "" {

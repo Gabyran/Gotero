@@ -979,15 +979,11 @@ func (a *App) cell(t *ui.Theme, id int64, col int) {
 	case "type":
 		plain(typeName(it.Type), muted)
 	case "field":
-		name := ""
-		if col >= 0 && col < len(a.tblCols) {
-			name = a.tblCols[col].Field
-		}
-		plain(a.columnExtra(it.ID).Fields[name], muted)
+		plain(a.columnFieldValue(it, a.columnFieldName(col)), muted)
 	case "trtitle":
 		plain(columnTitleTranslation(a.columnExtra(it.ID).Fields["extra"]), muted)
 	case "fielddate":
-		plain(displayDate(a.columnExtra(it.ID).Fields[a.columnFieldName(col)]), muted)
+		plain(displayDate(a.columnFieldValue(it, a.columnFieldName(col))), muted)
 	case "year":
 		plain(rowYear(it.Date), muted)
 	case jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR:
