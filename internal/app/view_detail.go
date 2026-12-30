@@ -498,11 +498,12 @@ func detailVenue(d *store.Detail) string {
 	if d == nil {
 		return ""
 	}
-	for _, name := range []string{
-		"publicationTitle", "bookTitle", "proceedingsTitle", "conferenceName",
-		"websiteTitle", "blogTitle", "encyclopediaTitle", "dictionaryTitle",
-		"forumTitle", "programTitle", "seriesTitle", "publisher",
-	} {
+	for _, name := range store.ColumnFieldCandidates(d.Type, "publicationTitle") {
+		if v := fieldValue(d.Fields, name); v != "" {
+			return v
+		}
+	}
+	for _, name := range []string{"seriesTitle", "publisher"} {
 		if v := fieldValue(d.Fields, name); v != "" {
 			return v
 		}

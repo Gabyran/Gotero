@@ -129,7 +129,7 @@ var sortEmptyLast = map[string]bool{
 }
 
 func fieldSortExpr(name string) string {
-	return "ifnull((SELECT val FROM fields WHERE item=i.id AND name='" + name + "'), '')"
+	return loadColumnFieldPlan(name).sortExpr
 }
 
 func sortOrder(sortBy string, desc bool) string {

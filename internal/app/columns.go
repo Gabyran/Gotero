@@ -247,7 +247,7 @@ func (a *App) loadRowExtras(rows []store.Row) {
 	for _, c := range a.visibleColumns() {
 		switch c.Kind {
 		case "field", "fielddate":
-			names = append(names, c.Field)
+			names = append(names, store.ColumnFieldNames(c.Field)...)
 		case "trtitle":
 			names = append(names, "extra")
 		case jrankKindRank, jrankKindIF, jrankKindCAS, jrankKindJCR:
@@ -299,6 +299,17 @@ func (a *App) loadRowExtras(rows []store.Row) {
 		a.rowExtra = nil
 		a.extraLoaded = extraLoadedState{}
 		return
+	}
+	if len(names) > 1 {
+		seen := make(map[string]bool, len(names))
+		uniq := names[:0]
+		for _, name := range names {
+			if !seen[name] {
+				seen[name] = true
+				uniq = append(uniq, name)
+			}
+		}
+		names = uniq
 	}
 	ids := make([]int64, 0, len(rows))
 	for _, r := range rows {
