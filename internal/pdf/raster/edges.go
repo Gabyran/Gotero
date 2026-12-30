@@ -366,7 +366,7 @@ func (z *Rasterizer) RasterizeRGBA(evenOdd bool, img *image.RGBA, sc [4]uint8, a
 	}
 	y0 := max(int(math.Floor(z.minY)), 0)
 	y1 := min(int(math.Ceil(z.maxY))+1, z.h)
-	x1 := min(int(math.Ceil(z.maxX))+2, z.w)
+	x1 := max(min(int(math.Ceil(z.maxX))+2, z.w), 0)
 	w := z.w
 	bx, by := z.bounds.Min.X, z.bounds.Min.Y
 	acc := z.acc
