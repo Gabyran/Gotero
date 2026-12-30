@@ -50,7 +50,7 @@ func (a *App) sortValue(c libColumn, r store.Row) string {
 		}
 		return a.who[r.ID]
 	case "field", "fielddate":
-		return a.rowExtra[r.ID].Fields[c.Field]
+		return a.columnFieldValue(r, c.Field)
 	case "year":
 		return rowYear(r.Date)
 	case "collections":
@@ -99,4 +99,8 @@ func (a *App) columnFieldName(col int) string {
 		return ""
 	}
 	return a.tblCols[col].Field
+}
+
+func (a *App) columnFieldValue(r store.Row, field string) string {
+	return store.ResolveColumnField(r.Type, field, a.columnExtra(r.ID).Fields)
 }
