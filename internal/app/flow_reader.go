@@ -751,7 +751,7 @@ func newFlowReader(opts flowOptions) (*flowReader, error) {
 		title:        opts.Title,
 		docs:         map[int]*flowChapter{},
 		imgs:         map[string]*flowImage{},
-		sideOpen:     true,
+		sideOpen:     prefFuncFeatureOn(opts.Pref, prefReaderSidebar, true),
 		spineOf:      map[int]int{},
 		marksChapter: -1,
 		marksDirty:   true,

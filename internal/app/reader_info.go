@@ -59,6 +59,21 @@ func (r *nativeReader) toggleContext() {
 			r.loadNotes()
 		}
 	}
+	r.rememberContext()
+}
+
+func (r *nativeReader) rememberContext() {
+	rememberOpen(r.opts.PrefSet, prefReaderContext, r.notes.open)
+}
+
+func (r *nativeReader) restoreContext() {
+	if !prefFuncFeatureOn(r.opts.Pref, prefReaderContext, false) {
+		return
+	}
+	r.notes.open = true
+	if r.contextTab() == paneNotes {
+		r.loadNotesFromStore()
+	}
 }
 
 func (r *nativeReader) toggleAIChat() {
@@ -71,6 +86,7 @@ func (r *nativeReader) toggleAIChat() {
 	default:
 		r.setContextTab(paneAIChat)
 	}
+	r.rememberContext()
 }
 
 var (
