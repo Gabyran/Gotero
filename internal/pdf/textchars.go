@@ -3,6 +3,7 @@ package pdf
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -30,6 +31,15 @@ func (p *Page) RawChars(ctx context.Context) ([]text.Char, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	cacheKey := uint64(p.Index)<<1 | 0
+	if cached, ok := d.cache.LookupText(cacheKey); ok {
+		if raw, ok := cached.([]text.Char); ok {
+			return slices.Clone(raw), nil
+		}
+	}
 	chars := make([]text.Char, 0, 512)
 	cx := charCtx{norm: map[string]string{}}
 	r := render.New(d.cos, nil, geom.Identity, render.Options{
@@ -46,15 +56,37 @@ func (p *Page) RawChars(ctx context.Context) ([]text.Char, error) {
 	if err := r.Run(ctx, content, p.Resources); err != nil {
 		return nil, err
 	}
+	d.cache.StoreText(cacheKey, slices.Clone(chars), int64(len(chars))*256+128)
 	return chars, nil
 }
 
 func (p *Page) Chars(ctx context.Context) ([]text.Char, error) {
+	d := p.doc
+	d.mu.Lock()
+	closed := d.closed
+	d.mu.Unlock()
+	if closed {
+		return nil, ErrClosed
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	cacheKey := uint64(p.Index)<<1 | 1
+	if cached, ok := d.cache.LookupText(cacheKey); ok {
+		if structured, ok := cached.([]text.Char); ok {
+			return slices.Clone(structured), nil
+		}
+	}
 	raw, err := p.RawChars(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return text.Structure(raw, p.View()), nil
+	out := text.Structure(raw, p.View())
+	d.cache.StoreText(cacheKey, slices.Clone(out), int64(len(out))*256+128)
+	return out, nil
 }
 
 type charCtx struct {
