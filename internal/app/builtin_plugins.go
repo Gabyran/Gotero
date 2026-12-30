@@ -143,13 +143,13 @@ func (a *App) setTranslateOn(on bool) {
 
 func (a *App) setBiEnabled(on bool) {
 	a.setBoolPref(prefBiOn, on)
-	if !on {
-		for _, tab := range a.allTabs() {
-			if tab != nil && tab.bi != nil && tab.bi.mode == biModeDual {
-				tab.bi.setMode(biModeRead)
-			}
-		}
-	}
+	a.biLeaveDisabledModes()
+	a.notifyFeatureChange()
+}
+
+func (a *App) setReflowOn(on bool) {
+	a.setBoolPref(prefReaderReflow, on)
+	a.biLeaveDisabledModes()
 	a.notifyFeatureChange()
 }
 

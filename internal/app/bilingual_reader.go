@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	prefReaderReflow  = "reader.reflow"
 	prefBiOn          = "bilingual.on"
 	prefBiFrom        = "bilingual.from"
 	prefBiTo          = "bilingual.to"
@@ -92,6 +93,26 @@ func (a *App) biPref(key, def string) string {
 }
 
 func (a *App) biEnabled() bool { return a.prefFeatureOn(prefBiOn, true) }
+
+func (a *App) reflowOn() bool { return a.prefFeatureOn(prefReaderReflow, true) }
+
+func (a *App) biAllowedMode(want biMode) biMode {
+	if want == biModeDual && !a.biEnabled() {
+		want = biModeRead
+	}
+	if want == biModeRead && !a.reflowOn() {
+		want = biModePDF
+	}
+	return want
+}
+
+func (a *App) biLeaveDisabledModes() {
+	for _, tab := range a.allTabs() {
+		if tab != nil && tab.bi != nil {
+			tab.bi.setMode(a.biAllowedMode(tab.bi.mode))
+		}
+	}
+}
 
 func (a *App) biBool(key string, def bool) bool {
 	d := "0"
@@ -1806,6 +1827,7 @@ func (d *biDoc) stripBar(st biStripState) {
 type biSegState struct {
 	mode    biMode
 	on      bool
+	reflow  bool
 	export  bool
 	busy    bool
 	drop    bool
@@ -1816,12 +1838,12 @@ func (a *App) biSegState(tab *readerTab) biSegState {
 	a.biRev().Get()
 	a.sig().prefsRev.Get()
 	a.pdf2zhRevSig().Get()
-	st := biSegState{on: a.biEnabled(), mode: biModePDF}
+	st := biSegState{on: a.biEnabled(), reflow: a.reflowOn(), mode: biModePDF}
 	if tab.bi != nil {
 		st.mode = tab.bi.mode
 		st.hasFlow = tab.bi.flow != nil
-		if !st.on && st.mode == biModeDual {
-			st.mode, st.drop = biModeRead, true
+		if allowed := a.biAllowedMode(st.mode); allowed != st.mode {
+			st.mode, st.drop = allowed, true
 		}
 	}
 	st.export = st.on && tab.att != 0 && tab.r != nil
@@ -1898,8 +1920,8 @@ func (a *App) biSegment(tab *readerTab) {
 	ui.DynamicOn(func() biSegState { return a.biSegState(tab) }, func(st biSegState) {
 		if st.drop {
 			c.Post(func() {
-				if tab.bi != nil && !a.biEnabled() && tab.bi.mode == biModeDual {
-					tab.bi.setMode(biModeRead)
+				if tab.bi != nil {
+					tab.bi.setMode(a.biAllowedMode(tab.bi.mode))
 				}
 			})
 		}
@@ -1915,44 +1937,48 @@ func (a *App) biSegmentBar(tab *readerTab, st biSegState) {
 	}
 	segs := []seg{
 		{biModePDF, tr("原版 PDF"), tr("保留 PDF 原始固定排版")},
-		{biModeRead, tr("重排阅读"), tr("提取为单栏流式排版，便于连续阅读")},
+	}
+	if st.reflow {
+		segs = append(segs, seg{biModeRead, tr("重排阅读"), tr("提取为单栏流式排版，便于连续阅读")})
 	}
 	if st.on {
 		segs = append(segs, seg{biModeDual, tr("双语对照"), tr("原文与译文逐段对照阅读")})
 	}
 	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.Margin(0, spaceGroup, 0, 0)).Children(func() {
-		ui.Row().Style(s.Padding(spaceHair), s.Gap(spaceHair), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
-			s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("阅读方式")).Children(func() {
-			for _, sg := range segs {
-				sg := sg
-				active := sg.m == st.mode
-				col := s.Palette.TextMuted
-				b := ui.ButtonBase().Key(sg.label).Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, spaceGroup), s.Radius(6),
-					s.Align(s.Center), s.Justify(s.Center))
-				if active {
-					col = s.Palette.Accent
-				} else {
-					b.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
-					b.OnClick(func() { a.biDocFor(tab).setMode(sg.m) })
-				}
-				b.Children(func() {
+		if len(segs) > 1 {
+			ui.Row().Style(s.Padding(spaceHair), s.Gap(spaceHair), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+				s.BorderColor(s.Palette.Border), s.Align(s.Center)).Label(tr("阅读方式")).Children(func() {
+				for _, sg := range segs {
+					sg := sg
+					active := sg.m == st.mode
+					col := s.Palette.TextMuted
+					b := ui.ButtonBase().Key(sg.label).Label(sg.label).Tooltip(sg.tip).Style(s.Height(24), s.Padding(0, spaceGroup), s.Radius(6),
+						s.Align(s.Center), s.Justify(s.Center))
 					if active {
-						ui.Box().Key("pill").PassThrough(true).Style(
-							s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
-							s.Radius(6), s.Background(s.Palette.Accent.Alpha(0.13)),
-							ui.Animate(&ui.Transition{
-								Animation: biSegPillSpring,
-								Match:     biSegPillMatch{key: tab.key},
-							}),
-						)
+						col = s.Palette.Accent
+					} else {
+						b.Style(hoverFade(s.Background(s.Palette.SurfaceHover)))
+						b.OnClick(func() { a.biDocFor(tab).setMode(sg.m) })
 					}
-					ui.Text(sg.label).Style(
-						s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true), s.ZIndex(1),
-						ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}}),
-					)
-				})
-			}
-		})
+					b.Children(func() {
+						if active {
+							ui.Box().Key("pill").PassThrough(true).Style(
+								s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
+								s.Radius(6), s.Background(s.Palette.Accent.Alpha(0.13)),
+								ui.Animate(&ui.Transition{
+									Animation: biSegPillSpring,
+									Match:     biSegPillMatch{key: tab.key},
+								}),
+							)
+						}
+						ui.Text(sg.label).Style(
+							s.FontSize(12), s.FontWeight(500), s.TextColor(col), s.SingleLine(true), s.ZIndex(1),
+							ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}}),
+						)
+					})
+				}
+			})
+		}
 		if st.mode != biModePDF && tab.bi != nil && tab.bi.flow != nil {
 			f := tab.bi.flow
 			fsg := f.sig()

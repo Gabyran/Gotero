@@ -659,6 +659,10 @@ func (a *App) settingsReader() {
 				func(on bool) { a.setBoolPref(prefOpenInTab, on) })
 
 			a.settingsRowSep()
+			a.settingsPrefSwitch(tr("工具栏显示「重排阅读」"), tr("关掉就只看原版 PDF。双语对照在「插件 → 双语对照」里关"),
+				a.reflowOn(), a.setReflowOn)
+
+			a.settingsRowSep()
 			a.settingsReaderTabRows()
 			a.settingsRowSep()
 

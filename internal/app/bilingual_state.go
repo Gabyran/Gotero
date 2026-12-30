@@ -91,8 +91,11 @@ func (a *App) biRestore(tab *readerTab) {
 		return
 	}
 	mode := biModeRead
-	if s.Mode == "dual" && a.biEnabled() {
+	if s.Mode == "dual" {
 		mode = biModeDual
+	}
+	if mode = a.biAllowedMode(mode); mode == biModePDF {
+		return
 	}
 	d := a.biDocFor(tab)
 	d.restorePos = &flowPos{Chapter: 0, Block: s.Block, Offset: s.Off}
