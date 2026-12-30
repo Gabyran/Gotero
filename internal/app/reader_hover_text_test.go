@@ -188,3 +188,23 @@ func TestHoverTextArrivalUpdatesTheSplitViewUnderThePointer(t *testing.T) {
 	}
 	t.Fatalf("cursor = %v over text in the second view, want CursorText", r.sig().cursor.Peek())
 }
+
+func TestReleasingTheFileStopsHoverTextFirst(t *testing.T) {
+	r, doc, tt, over := slowTextReader(t)
+	tt.MoveTo(over)
+	tt.Frame()
+	for range 400 {
+		if started, _, _ := doc.counts(); started > 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	r.releaseDocument()
+	started, _, cancelled := doc.counts()
+	doc.mu.Lock()
+	closedMid := doc.closedMid
+	doc.mu.Unlock()
+	if started != 1 || cancelled != 1 || closedMid {
+		t.Fatalf("file released under a running hover read: started=%d cancelled=%d closedMid=%v", started, cancelled, closedMid)
+	}
+}
