@@ -100,25 +100,47 @@ func (m Matrix) ApplyVector(p Point) Point {
 }
 
 func (m Matrix) TransformRect(r Rect) Rect {
-	p := [4]Point{m.Apply(Point{r.X0, r.Y0}), m.Apply(Point{r.X1, r.Y0}), m.Apply(Point{r.X0, r.Y1}), m.Apply(Point{r.X1, r.Y1})}
-	out := Rect{p[0].X, p[0].Y, p[0].X, p[0].Y}
-	for _, q := range p[1:] {
-		out.X0 = math.Min(out.X0, q.X)
-		out.Y0 = math.Min(out.Y0, q.Y)
-		out.X1 = math.Max(out.X1, q.X)
-		out.Y1 = math.Max(out.Y1, q.Y)
+	if m[1] == 0 && m[2] == 0 {
+		x0, x1 := m[0]*r.X0+m[4], m[0]*r.X1+m[4]
+		if x0 > x1 {
+			x0, x1 = x1, x0
+		}
+		y0, y1 := m[3]*r.Y0+m[5], m[3]*r.Y1+m[5]
+		if y0 > y1 {
+			y0, y1 = y1, y0
+		}
+		return Rect{x0, y0, x1, y1}
 	}
-	return out
+	p0 := m.Apply(Point{r.X0, r.Y0})
+	p1 := m.Apply(Point{r.X1, r.Y0})
+	p2 := m.Apply(Point{r.X0, r.Y1})
+	p3 := m.Apply(Point{r.X1, r.Y1})
+	return Rect{
+		X0: min(min(p0.X, p1.X), min(p2.X, p3.X)),
+		Y0: min(min(p0.Y, p1.Y), min(p2.Y, p3.Y)),
+		X1: max(max(p0.X, p1.X), max(p2.X, p3.X)),
+		Y1: max(max(p0.Y, p1.Y), max(p2.Y, p3.Y)),
+	}
 }
 
 func (m Matrix) ExpansionFactor() float64 {
+	if m[1] == 0 && m[2] == 0 {
+		a, b := math.Abs(m[0]), math.Abs(m[3])
+		if a == b {
+			return a
+		}
+		return math.Sqrt(a * b)
+	}
 	return math.Sqrt(math.Abs(m.Det()))
 }
 
 func (m Matrix) MaxExpansion() float64 {
+	if m[1] == 0 && m[2] == 0 {
+		return max(math.Abs(m[0]), math.Abs(m[3]))
+	}
 	a := math.Hypot(m[0], m[1])
 	b := math.Hypot(m[2], m[3])
-	return math.Max(a, b)
+	return max(a, b)
 }
 
 type Op uint8
@@ -200,14 +222,15 @@ func (p *Path) Bounds() Rect {
 	if len(p.Pts) == 0 {
 		return Rect{}
 	}
-	r := Rect{p.Pts[0].X, p.Pts[0].Y, p.Pts[0].X, p.Pts[0].Y}
+	x0, y0 := p.Pts[0].X, p.Pts[0].Y
+	x1, y1 := x0, y0
 	for _, q := range p.Pts[1:] {
-		r.X0 = math.Min(r.X0, q.X)
-		r.Y0 = math.Min(r.Y0, q.Y)
-		r.X1 = math.Max(r.X1, q.X)
-		r.Y1 = math.Max(r.Y1, q.Y)
+		x0 = min(x0, q.X)
+		y0 = min(y0, q.Y)
+		x1 = max(x1, q.X)
+		y1 = max(y1, q.Y)
 	}
-	return r
+	return Rect{x0, y0, x1, y1}
 }
 
 func (p *Path) Walk(fn func(op Op, pts []Point)) {
@@ -223,7 +246,8 @@ func (p *Path) IsRect() (Rect, bool) {
 	if len(p.Ops) < 4 || len(p.Ops) > 6 || p.Ops[0] != MoveTo {
 		return Rect{}, false
 	}
-	var pts []Point
+	var buf [6]Point
+	n := 0
 	for i, op := range p.Ops {
 		switch op {
 		case MoveTo:
@@ -239,21 +263,25 @@ func (p *Path) IsRect() (Rect, bool) {
 		default:
 			return Rect{}, false
 		}
-		pts = append(pts, p.Pts[len(pts)])
-	}
-	if len(pts) == 5 {
-		if pts[4] != pts[0] {
+		if n >= len(buf) || n >= len(p.Pts) {
 			return Rect{}, false
 		}
-		pts = pts[:4]
+		buf[n] = p.Pts[n]
+		n++
 	}
-	if len(pts) != 4 {
+	if n == 5 {
+		if buf[4] != buf[0] {
+			return Rect{}, false
+		}
+		n = 4
+	}
+	if n != 4 {
 		return Rect{}, false
 	}
-	h := pts[0].Y == pts[1].Y && pts[1].X == pts[2].X && pts[2].Y == pts[3].Y && pts[3].X == pts[0].X
-	v := pts[0].X == pts[1].X && pts[1].Y == pts[2].Y && pts[2].X == pts[3].X && pts[3].Y == pts[0].Y
+	h := buf[0].Y == buf[1].Y && buf[1].X == buf[2].X && buf[2].Y == buf[3].Y && buf[3].X == buf[0].X
+	v := buf[0].X == buf[1].X && buf[1].Y == buf[2].Y && buf[2].X == buf[3].X && buf[3].Y == buf[0].Y
 	if !h && !v {
 		return Rect{}, false
 	}
-	return Rect{pts[0].X, pts[0].Y, pts[2].X, pts[2].Y}.Normalize(), true
+	return Rect{buf[0].X, buf[0].Y, buf[2].X, buf[2].Y}.Normalize(), true
 }

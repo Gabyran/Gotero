@@ -2,6 +2,7 @@ package raster
 
 import (
 	"math"
+	"sync"
 
 	"gotero/internal/pdf/geom"
 )
@@ -37,43 +38,95 @@ type vertex struct {
 	curve bool
 }
 
-type polyline struct {
-	pts    []vertex
+type subRange struct {
+	start  int
+	end    int
 	closed bool
 }
 
-type collector struct {
-	subs []polyline
-	cur  *polyline
-	tol  float64
+type strokeScratch struct {
+	subs       []subRange
+	verts      []vertex
+	dashSubs   []subRange
+	dashVerts  []vertex
+	dashBuf    []float64
+	polyBuf    []geom.Point
+	unitCircle []geom.Point
+	unitN      int
+	unitR      float64
+	fc         flatCollector
 }
 
-func (c *collector) MoveTo(x, y float64) {
-	c.subs = append(c.subs, polyline{pts: []vertex{{p: geom.Point{X: x, Y: y}}}})
-	c.cur = &c.subs[len(c.subs)-1]
+const maxIdleStrokeVerts = 65536
+
+var strokePool = sync.Pool{New: func() any { return &strokeScratch{} }}
+
+func acquireStrokeScratch() *strokeScratch {
+	sc, _ := strokePool.Get().(*strokeScratch)
+	if sc == nil {
+		return &strokeScratch{}
+	}
+	sc.subs = sc.subs[:0]
+	sc.verts = sc.verts[:0]
+	sc.dashSubs = sc.dashSubs[:0]
+	sc.dashVerts = sc.dashVerts[:0]
+	sc.dashBuf = sc.dashBuf[:0]
+	sc.polyBuf = sc.polyBuf[:0]
+	return sc
 }
 
-func (c *collector) LineTo(x, y float64) {
-	if c.cur == nil {
+func releaseStrokeScratch(sc *strokeScratch) {
+	if cap(sc.verts) > maxIdleStrokeVerts {
+		sc.verts = nil
+	}
+	if cap(sc.dashVerts) > maxIdleStrokeVerts {
+		sc.dashVerts = nil
+	}
+	if cap(sc.subs) > 4096 {
+		sc.subs = nil
+	}
+	if cap(sc.dashSubs) > 4096 {
+		sc.dashSubs = nil
+	}
+	strokePool.Put(sc)
+}
+
+type flatCollector struct {
+	sc     *strokeScratch
+	hasSub bool
+}
+
+func (c *flatCollector) MoveTo(x, y float64) {
+	start := len(c.sc.verts)
+	c.sc.verts = append(c.sc.verts, vertex{p: geom.Point{X: x, Y: y}})
+	c.sc.subs = append(c.sc.subs, subRange{start: start, end: start + 1})
+	c.hasSub = true
+}
+
+func (c *flatCollector) LineTo(x, y float64) {
+	if !c.hasSub {
 		c.MoveTo(x, y)
 		return
 	}
-	c.cur.pts = append(c.cur.pts, vertex{p: geom.Point{X: x, Y: y}})
+	c.sc.verts = append(c.sc.verts, vertex{p: geom.Point{X: x, Y: y}})
+	c.sc.subs[len(c.sc.subs)-1].end = len(c.sc.verts)
 }
 
-func (c *collector) ClosePath() {
-	if c.cur != nil {
-		c.cur.closed = true
+func (c *flatCollector) ClosePath() {
+	if c.hasSub {
+		c.sc.subs[len(c.sc.subs)-1].closed = true
 	}
 }
 
-func flattenUser(p *geom.Path, tol float64) []polyline {
-	c := &collector{tol: tol}
+func flattenUserInto(sc *strokeScratch, p *geom.Path, tol float64) {
+	c := &sc.fc
+	c.sc = sc
+	c.hasSub = false
 	var cur, start geom.Point
 	have := false
 	j := 0
 	ensure := func() {
-		if c.cur == nil || have == false {
+		if !c.hasSub || !have {
 			c.MoveTo(cur.X, cur.Y)
 			start = cur
 			have = true
@@ -94,16 +147,16 @@ func flattenUser(p *geom.Path, tol float64) []polyline {
 			j++
 		case geom.QuadTo:
 			ensure()
-			n := len(c.cur.pts)
+			n := len(sc.verts)
 			flattenQuad(cur, p.Pts[j], p.Pts[j+1], tol, c)
-			markCurve(c.cur, n)
+			markCurveRange(sc.verts, n)
 			cur = p.Pts[j+1]
 			j += 2
 		case geom.CubeTo:
 			ensure()
-			n := len(c.cur.pts)
+			n := len(sc.verts)
 			flattenCubic(cur, p.Pts[j], p.Pts[j+1], p.Pts[j+2], tol, c)
-			markCurve(c.cur, n)
+			markCurveRange(sc.verts, n)
 			cur = p.Pts[j+2]
 			j += 3
 		case geom.Close:
@@ -114,44 +167,107 @@ func flattenUser(p *geom.Path, tol float64) []polyline {
 			}
 		}
 	}
-	return c.subs
 }
 
-func markCurve(pl *polyline, from int) {
-	for i := from; i < len(pl.pts)-1; i++ {
-		pl.pts[i].curve = true
+func markCurveRange(verts []vertex, from int) {
+	for i := from; i < len(verts)-1; i++ {
+		verts[i].curve = true
 	}
 }
 
 type polySink struct {
-	m   geom.Matrix
-	out LineSink
+	m      geom.Matrix
+	negDet bool
+	out    LineSink
+	sc     *strokeScratch
 }
 
-func (s *polySink) poly(pts ...geom.Point) {
-	if len(pts) < 3 {
+func (s *polySink) polySlice(pts []geom.Point) {
+	n := len(pts)
+	if n < 3 {
 		return
 	}
 	area := 0.0
-	for i := range pts {
-		a, b := pts[i], pts[(i+1)%len(pts)]
-		area += a.X*b.Y - b.X*a.Y
+	for i := 0; i < n-1; i++ {
+		area += pts[i].X*pts[i+1].Y - pts[i+1].X*pts[i].Y
 	}
-	if s.m.Det() < 0 {
+	area += pts[n-1].X*pts[0].Y - pts[0].X*pts[n-1].Y
+	if s.negDet {
 		area = -area
 	}
 	if area > 0 {
-		for i, j := 0, len(pts)-1; i < j; i, j = i+1, j-1 {
-			pts[i], pts[j] = pts[j], pts[i]
+		p := s.m.Apply(pts[n-1])
+		s.out.MoveTo(p.X, p.Y)
+		for i := n - 2; i >= 0; i-- {
+			p = s.m.Apply(pts[i])
+			s.out.LineTo(p.X, p.Y)
 		}
+		s.out.ClosePath()
+		return
 	}
 	p := s.m.Apply(pts[0])
 	s.out.MoveTo(p.X, p.Y)
-	for _, q := range pts[1:] {
-		p = s.m.Apply(q)
+	for i := 1; i < n; i++ {
+		p = s.m.Apply(pts[i])
 		s.out.LineTo(p.X, p.Y)
 	}
 	s.out.ClosePath()
+}
+
+func (s *polySink) poly3(a, b, c geom.Point) {
+	area := (a.X*b.Y - b.X*a.Y) + (b.X*c.Y - c.X*b.Y) + (c.X*a.Y - a.X*c.Y)
+	if s.negDet {
+		area = -area
+	}
+	if area > 0 {
+		a, c = c, a
+	}
+	p := s.m.Apply(a)
+	s.out.MoveTo(p.X, p.Y)
+	p = s.m.Apply(b)
+	s.out.LineTo(p.X, p.Y)
+	p = s.m.Apply(c)
+	s.out.LineTo(p.X, p.Y)
+	s.out.ClosePath()
+}
+
+func (s *polySink) poly4(a, b, c, d geom.Point) {
+	area := (a.X*b.Y - b.X*a.Y) + (b.X*c.Y - c.X*b.Y) + (c.X*d.Y - d.X*c.Y) + (d.X*a.Y - a.X*d.Y)
+	if s.negDet {
+		area = -area
+	}
+	if area > 0 {
+		a, d = d, a
+		b, c = c, b
+	}
+	p := s.m.Apply(a)
+	s.out.MoveTo(p.X, p.Y)
+	p = s.m.Apply(b)
+	s.out.LineTo(p.X, p.Y)
+	p = s.m.Apply(c)
+	s.out.LineTo(p.X, p.Y)
+	p = s.m.Apply(d)
+	s.out.LineTo(p.X, p.Y)
+	s.out.ClosePath()
+}
+
+func StrokeBoundsExpand(m geom.Matrix, st StrokeStyle) float64 {
+	w := math.Abs(st.Width)
+	minExp := minExpansion(m)
+	if st.MinWidth > 0 && minExp > 0 && w*minExp < st.MinWidth {
+		w = st.MinWidth / minExp
+	}
+	mult := 1.5
+	if st.Join == MiterJoin {
+		ml := st.MiterLimit
+		if ml < 1 {
+			ml = 10
+		}
+		if ml > mult {
+			mult = ml
+		}
+	}
+	return w/2*mult + 1
 }
 
 func Stroke(p *geom.Path, m geom.Matrix, st StrokeStyle, tol float64, out LineSink) {
@@ -162,7 +278,8 @@ func Stroke(p *geom.Path, m geom.Matrix, st StrokeStyle, tol float64, out LineSi
 	if w < 0 {
 		w = -w
 	}
-	exp := math.Sqrt(math.Abs(m.Det()))
+	det := m.Det()
+	exp := math.Sqrt(math.Abs(det))
 	if exp == 0 || math.IsNaN(exp) || math.IsInf(exp, 0) {
 		return
 	}
@@ -172,27 +289,42 @@ func Stroke(p *geom.Path, m geom.Matrix, st StrokeStyle, tol float64, out LineSi
 	}
 	hw := w / 2
 	utol := tol / math.Max(exp, 1e-9)
-	subs := flattenUser(p, utol)
+
+	sc := acquireStrokeScratch()
+	defer releaseStrokeScratch(sc)
+
+	flattenUserInto(sc, p, utol)
+	subs := sc.subs
+	verts := sc.verts
 	if len(st.Dash) > 0 {
-		subs = applyDash(subs, st.Dash, st.DashPhase)
+		if applyDashInto(sc, st.Dash, st.DashPhase) {
+			subs = sc.dashSubs
+			verts = sc.dashVerts
+		}
 	}
-	sink := &polySink{m: m, out: out}
+	sink := polySink{m: m, negDet: det < 0, out: out, sc: sc}
 	ml := st.MiterLimit
 	if ml < 1 {
 		ml = 10
 	}
 	roundN := circleSegments(hw*exp, tol)
-	for _, sp := range subs {
-		strokeSub(sink, sp, hw, st.Cap, st.Join, ml, roundN)
+	if st.Cap == RoundCap || st.Join == RoundJoin {
+		prepareCircle(sc, hw, roundN)
+	}
+	for _, sr := range subs {
+		strokeSub(&sink, verts[sr.start:sr.end], sr.closed, hw, st.Cap, st.Join, ml, roundN)
 	}
 }
 
 func minExpansion(m geom.Matrix) float64 {
+	if m[1] == 0 && m[2] == 0 {
+		return min(math.Abs(m[0]), math.Abs(m[3]))
+	}
 	a, b, c, d := m[0], m[1], m[2], m[3]
 	s1 := a*a + b*b + c*c + d*d
 	det := math.Abs(a*d - b*c)
-	disc := math.Sqrt(math.Max(s1*s1/4-det*det, 0))
-	return math.Sqrt(math.Max(s1/2-disc, 0))
+	disc := math.Sqrt(max(s1*s1/4-det*det, 0))
+	return math.Sqrt(max(s1/2-disc, 0))
 }
 
 func circleSegments(r, tol float64) int {
@@ -209,25 +341,44 @@ func circleSegments(r, tol float64) int {
 	return n
 }
 
-func dedupe(sp polyline) polyline {
-	if len(sp.pts) == 0 {
-		return sp
+func prepareCircle(sc *strokeScratch, r float64, n int) {
+	if sc.unitN == n && sc.unitR == r && len(sc.unitCircle) == n {
+		return
 	}
-	out := sp.pts[:1:1]
-	out = append([]vertex(nil), out...)
-	for _, v := range sp.pts[1:] {
-		l := out[len(out)-1].p
+	if cap(sc.unitCircle) < n {
+		sc.unitCircle = make([]geom.Point, n)
+	} else {
+		sc.unitCircle = sc.unitCircle[:n]
+	}
+	step := 2 * math.Pi / float64(n)
+	for i := 0; i < n; i++ {
+		sn, cs := math.Sincos(step * float64(i))
+		sc.unitCircle[i] = geom.Point{X: r * cs, Y: r * sn}
+	}
+	sc.unitN = n
+	sc.unitR = r
+}
+
+func dedupeInPlace(pts []vertex, closed bool) []vertex {
+	if len(pts) == 0 {
+		return pts
+	}
+	n := 1
+	for i := 1; i < len(pts); i++ {
+		l := pts[n-1].p
+		v := pts[i]
 		if math.Abs(v.p.X-l.X) > 1e-9 || math.Abs(v.p.Y-l.Y) > 1e-9 {
-			out = append(out, v)
+			pts[n] = v
+			n++
 		}
 	}
-	if sp.closed && len(out) > 2 {
-		f, l := out[0].p, out[len(out)-1].p
+	if closed && n > 2 {
+		f, l := pts[0].p, pts[n-1].p
 		if math.Abs(f.X-l.X) <= 1e-9 && math.Abs(f.Y-l.Y) <= 1e-9 {
-			out = out[:len(out)-1]
+			n--
 		}
 	}
-	return polyline{pts: out, closed: sp.closed}
+	return pts[:n]
 }
 
 func unit(a, b geom.Point) geom.Point {
@@ -240,61 +391,81 @@ func unit(a, b geom.Point) geom.Point {
 }
 
 func circle(s *polySink, c geom.Point, r float64, n int) {
-	pts := make([]geom.Point, n)
-	for i := range pts {
-		a := 2 * math.Pi * float64(i) / float64(n)
-		pts[i] = geom.Point{X: c.X + r*math.Cos(a), Y: c.Y + r*math.Sin(a)}
+	sc := s.sc
+	if cap(sc.polyBuf) < n {
+		sc.polyBuf = make([]geom.Point, n)
+	} else {
+		sc.polyBuf = sc.polyBuf[:n]
 	}
-	s.poly(pts...)
+	pts := sc.polyBuf
+	uc := sc.unitCircle
+	for i := 0; i < n; i++ {
+		pts[i] = geom.Point{X: c.X + uc[i].X, Y: c.Y + uc[i].Y}
+	}
+	s.polySlice(pts)
 }
 
-func strokeSub(s *polySink, sp polyline, hw float64, cp Cap, jn Join, ml float64, rn int) {
-	sp = dedupe(sp)
-	n := len(sp.pts)
+func strokeSub(s *polySink, raw []vertex, closed bool, hw float64, cp Cap, jn Join, ml float64, rn int) {
+	pts := dedupeInPlace(raw, closed)
+	n := len(pts)
 	if n == 0 {
 		return
 	}
 	if n == 1 {
-		c := sp.pts[0].p
+		c := pts[0].p
 		switch cp {
 		case RoundCap:
 			circle(s, c, hw, rn)
 		case SquareCap:
-			s.poly(geom.Point{X: c.X - hw, Y: c.Y - hw}, geom.Point{X: c.X + hw, Y: c.Y - hw}, geom.Point{X: c.X + hw, Y: c.Y + hw}, geom.Point{X: c.X - hw, Y: c.Y + hw})
+			s.poly4(
+				geom.Point{X: c.X - hw, Y: c.Y - hw},
+				geom.Point{X: c.X + hw, Y: c.Y - hw},
+				geom.Point{X: c.X + hw, Y: c.Y + hw},
+				geom.Point{X: c.X - hw, Y: c.Y + hw},
+			)
 		}
 		return
 	}
 	segs := n - 1
-	if sp.closed && n > 2 {
+	if closed && n > 2 {
 		segs = n
 	}
 	for i := 0; i < segs; i++ {
-		a, b := sp.pts[i].p, sp.pts[(i+1)%n].p
+		a, b := pts[i].p, pts[(i+1)%n].p
 		d := unit(a, b)
 		nx, ny := -d.Y*hw, d.X*hw
-		s.poly(geom.Point{X: a.X + nx, Y: a.Y + ny}, geom.Point{X: b.X + nx, Y: b.Y + ny}, geom.Point{X: b.X - nx, Y: b.Y - ny}, geom.Point{X: a.X - nx, Y: a.Y - ny})
+		s.poly4(
+			geom.Point{X: a.X + nx, Y: a.Y + ny},
+			geom.Point{X: b.X + nx, Y: b.Y + ny},
+			geom.Point{X: b.X - nx, Y: b.Y - ny},
+			geom.Point{X: a.X - nx, Y: a.Y - ny},
+		)
 	}
-	joinAt := func(i int) {
-		prev := sp.pts[(i-1+n)%n].p
-		cur := sp.pts[i]
-		next := sp.pts[(i+1)%n].p
+	if closed && n > 2 {
+		for i := 0; i < n; i++ {
+			prev := pts[(i-1+n)%n].p
+			cur := pts[i]
+			next := pts[(i+1)%n].p
+			j := jn
+			if cur.curve && j == MiterJoin {
+				j = BevelJoin
+			}
+			join(s, prev, cur.p, next, hw, j, ml, rn)
+		}
+		return
+	}
+	for i := 1; i < n-1; i++ {
+		prev := pts[i-1].p
+		cur := pts[i]
+		next := pts[i+1].p
 		j := jn
 		if cur.curve && j == MiterJoin {
 			j = BevelJoin
 		}
 		join(s, prev, cur.p, next, hw, j, ml, rn)
 	}
-	if sp.closed && n > 2 {
-		for i := 0; i < n; i++ {
-			joinAt(i)
-		}
-		return
-	}
-	for i := 1; i < n-1; i++ {
-		joinAt(i)
-	}
-	capAt(s, sp.pts[0].p, unit(sp.pts[1].p, sp.pts[0].p), hw, cp, rn)
-	capAt(s, sp.pts[n-1].p, unit(sp.pts[n-2].p, sp.pts[n-1].p), hw, cp, rn)
+	capAt(s, pts[0].p, unit(pts[1].p, pts[0].p), hw, cp, rn)
+	capAt(s, pts[n-1].p, unit(pts[n-2].p, pts[n-1].p), hw, cp, rn)
 }
 
 func capAt(s *polySink, p, d geom.Point, hw float64, cp Cap, rn int) {
@@ -304,7 +475,12 @@ func capAt(s *polySink, p, d geom.Point, hw float64, cp Cap, rn int) {
 	case SquareCap:
 		nx, ny := -d.Y*hw, d.X*hw
 		e := geom.Point{X: p.X + d.X*hw, Y: p.Y + d.Y*hw}
-		s.poly(geom.Point{X: p.X + nx, Y: p.Y + ny}, geom.Point{X: e.X + nx, Y: e.Y + ny}, geom.Point{X: e.X - nx, Y: e.Y - ny}, geom.Point{X: p.X - nx, Y: p.Y - ny})
+		s.poly4(
+			geom.Point{X: p.X + nx, Y: p.Y + ny},
+			geom.Point{X: e.X + nx, Y: e.Y + ny},
+			geom.Point{X: e.X - nx, Y: e.Y - ny},
+			geom.Point{X: p.X - nx, Y: p.Y - ny},
+		)
 	}
 }
 
@@ -329,55 +505,61 @@ func join(s *polySink, prev, p, next geom.Point, hw float64, jn Join, ml float64
 	a := geom.Point{X: p.X + n0.X, Y: p.Y + n0.Y}
 	b := geom.Point{X: p.X + n1.X, Y: p.Y + n1.Y}
 	if jn == MiterJoin {
-		c := math.Sqrt(math.Max((1+dot)/2, 0))
+		c := math.Sqrt(max((1+dot)/2, 0))
 		if c > 1e-9 && 1/c <= ml {
 			mx, my := n0.X+n1.X, n0.Y+n1.Y
 			l := math.Hypot(mx, my)
 			if l > 1e-12 {
 				k := hw / c / l
 				m := geom.Point{X: p.X + mx*k, Y: p.Y + my*k}
-				s.poly(p, a, m, b)
+				s.poly4(p, a, m, b)
 				return
 			}
 		}
 	}
-	s.poly(p, a, b)
+	s.poly3(p, a, b)
 }
 
-func applyDash(subs []polyline, dash []float64, phase float64) []polyline {
+func applyDashInto(sc *strokeScratch, dash []float64, phase float64) bool {
 	total := 0.0
 	for _, d := range dash {
 		if d < 0 {
-			return subs
+			return false
 		}
 		total += d
 	}
 	if total <= 0 || math.IsNaN(total) || math.IsInf(total, 0) {
-		return subs
+		return false
 	}
 	if len(dash)%2 == 1 {
-		dash = append(append([]float64(nil), dash...), dash...)
+		sc.dashBuf = append(sc.dashBuf[:0], dash...)
+		sc.dashBuf = append(sc.dashBuf, dash...)
+		dash = sc.dashBuf
 		total *= 2
 	}
-	var out []polyline
-	for _, sp := range subs {
-		sp = dedupe(sp)
-		pts := sp.pts
+	for _, sr := range sc.subs {
+		pts := dedupeInPlace(sc.verts[sr.start:sr.end], sr.closed)
 		if len(pts) < 2 {
 			if len(pts) == 1 {
-				out = append(out, sp)
+				st := len(sc.dashVerts)
+				sc.dashVerts = append(sc.dashVerts, pts[0])
+				sc.dashSubs = append(sc.dashSubs, subRange{start: st, end: st + 1, closed: sr.closed})
 			}
 			continue
 		}
-		if sp.closed {
-			pts = append(append([]vertex(nil), pts...), pts[0])
+		segCount := len(pts) - 1
+		if sr.closed {
+			segCount = len(pts)
 		}
 		var length float64
-		for i := 1; i < len(pts); i++ {
-			length += math.Hypot(pts[i].p.X-pts[i-1].p.X, pts[i].p.Y-pts[i-1].p.Y)
+		for i := 0; i < segCount; i++ {
+			a, b := pts[i].p, pts[(i+1)%len(pts)].p
+			length += math.Hypot(b.X-a.X, b.Y-a.Y)
 		}
 		if length/total > 1e6 {
-			out = append(out, sp)
+			st := len(sc.dashVerts)
+			sc.dashVerts = append(sc.dashVerts, pts...)
+			sc.dashSubs = append(sc.dashSubs, subRange{start: st, end: len(sc.dashVerts), closed: sr.closed})
 			continue
 		}
 		ph := math.Mod(phase, total)
@@ -391,13 +573,17 @@ func applyDash(subs []polyline, dash []float64, phase float64) []polyline {
 		}
 		left := dash[idx] - ph
 		on := idx%2 == 0
-		var cur *polyline
+		hasCur := false
 		if on {
-			out = append(out, polyline{pts: []vertex{pts[0]}})
-			cur = &out[len(out)-1]
+			st := len(sc.dashVerts)
+			sc.dashVerts = append(sc.dashVerts, pts[0])
+			sc.dashSubs = append(sc.dashSubs, subRange{start: st, end: st + 1})
+			hasCur = true
 		}
-		for i := 1; i < len(pts); i++ {
-			a, b := pts[i-1].p, pts[i].p
+		for i := 0; i < segCount; i++ {
+			a := pts[i].p
+			nextV := pts[(i+1)%len(pts)]
+			b := nextV.p
 			seg := math.Hypot(b.X-a.X, b.Y-a.Y)
 			pos := 0.0
 			for seg-pos > left {
@@ -405,21 +591,25 @@ func applyDash(subs []polyline, dash []float64, phase float64) []polyline {
 				t := pos / seg
 				q := geom.Point{X: a.X + (b.X-a.X)*t, Y: a.Y + (b.Y-a.Y)*t}
 				if on {
-					cur.pts = append(cur.pts, vertex{p: q})
-					cur = nil
+					sc.dashVerts = append(sc.dashVerts, vertex{p: q})
+					sc.dashSubs[len(sc.dashSubs)-1].end = len(sc.dashVerts)
+					hasCur = false
 				} else {
-					out = append(out, polyline{pts: []vertex{{p: q}}})
-					cur = &out[len(out)-1]
+					st := len(sc.dashVerts)
+					sc.dashVerts = append(sc.dashVerts, vertex{p: q})
+					sc.dashSubs = append(sc.dashSubs, subRange{start: st, end: st + 1})
+					hasCur = true
 				}
 				on = !on
 				idx = (idx + 1) % len(dash)
 				left = dash[idx]
 			}
 			left -= seg - pos
-			if on && cur != nil {
-				cur.pts = append(cur.pts, pts[i])
+			if on && hasCur {
+				sc.dashVerts = append(sc.dashVerts, nextV)
+				sc.dashSubs[len(sc.dashSubs)-1].end = len(sc.dashVerts)
 			}
 		}
 	}
-	return out
+	return true
 }
