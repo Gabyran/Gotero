@@ -142,6 +142,64 @@ func wp7PageToWindow(r *nativeReader, page int, px, py float32) ui.Point {
 	}
 }
 
+func wp7ColumnZoomOn(key, def string) string {
+	if key == "reader.clickZoomColumn" {
+		return "true"
+	}
+	return def
+}
+
+func TestClickingAColumnLeavesZoomAloneUnlessTurnedOn(t *testing.T) {
+	a := testApp(t)
+	r := newNativeReader(wp7TwoColumnAcademicPDF(t), nativeOptions{
+		Key:         "WP7COL02",
+		Title:       "TwoCol.pdf",
+		Store:       reader.NewMemoryAnnotations(),
+		HideSidebar: true,
+		Pref:        a.st.Pref,
+		PrefSet:     a.st.SetPref,
+	})
+	defer r.close()
+	tt := newV1Tester(t, r.view, 1000, 800)
+	settle(tt, 6)
+	zoom := r.layout.Zoom
+	blank := wp7PageToWindow(r, 0, 120, 155)
+
+	tt.MoveTo(blank)
+	settle(tt, 10)
+	if r.colFocus.hoverOn {
+		t.Fatal("column outline shows while click-to-zoom is off")
+	}
+	tt.ClickAt(blank)
+	settle(tt, 4)
+	if r.colFocus.active || r.layout.Zoom != zoom {
+		t.Fatalf("a plain click zoomed the page from %.3f to %.3f", zoom, r.layout.Zoom)
+	}
+
+	a.set.pane = paneReader
+	st := newV1Tester(t, a.settingsView, 760, 1400)
+	st.Frame()
+	if err := st.Click("点一下分栏就放大"); err != nil {
+		t.Fatal(err)
+	}
+	st.Frame()
+	tt.ClickAt(blank)
+	settle(tt, 4)
+	if !r.colFocus.active || r.layout.Zoom <= zoom {
+		t.Fatalf("turning the switch on did not bring column zoom back: %+v", r.colFocus)
+	}
+
+	if err := st.Click("点一下分栏就放大"); err != nil {
+		t.Fatal(err)
+	}
+	st.Frame()
+	tt.ClickAt(wp7PageToWindow(r, 0, 40, 155))
+	settle(tt, 4)
+	if r.colFocus.active {
+		t.Fatal("turning the switch off left the page stuck in column zoom")
+	}
+}
+
 func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 	doc := wp7TwoColumnAcademicPDF(t)
 	st := reader.NewMemoryAnnotations()
@@ -150,6 +208,7 @@ func TestWP7DualColumnClickToFocusAndNavigation(t *testing.T) {
 		Title:       "TwoCol.pdf",
 		Store:       st,
 		HideSidebar: true,
+		Pref:        wp7ColumnZoomOn,
 	})
 	defer r.close()
 
@@ -289,6 +348,7 @@ func TestWP7DualColumnClickGuardsSingleColumnAndAnnotations(t *testing.T) {
 			Title:       "OneCol.pdf",
 			Store:       reader.NewMemoryAnnotations(),
 			HideSidebar: true,
+			Pref:        wp7ColumnZoomOn,
 		})
 		defer r.close()
 		tt := newV1Tester(t, r.view, 1000, 800)
@@ -309,6 +369,7 @@ func TestWP7DualColumnClickGuardsSingleColumnAndAnnotations(t *testing.T) {
 			Title:       "TwoColAnnot.pdf",
 			Store:       st,
 			HideSidebar: true,
+			Pref:        wp7ColumnZoomOn,
 		})
 		defer r.close()
 
