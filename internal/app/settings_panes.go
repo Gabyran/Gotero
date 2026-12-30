@@ -648,6 +648,11 @@ func (a *App) settingsReader() {
 			})
 
 			a.settingsRowSep()
+			a.settingsPrefSwitch(tr("点一下分栏就放大"), tr("双栏论文里点哪一栏就放大哪一栏，按 Esc 还原"),
+				a.prefFeatureOn(prefClickZoomColumn, false),
+				func(on bool) { a.setBoolPref(prefClickZoomColumn, on) })
+
+			a.settingsRowSep()
 
 			a.settingsPrefSwitch(tr("在新标签页中打开 PDF"), tr("关掉就替换当前标签页里的文件"),
 				a.st.Pref(prefOpenInTab, "true") != "false",

@@ -1667,7 +1667,7 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 			}
 		}
 	}
-	if r.tool == toolSelect && !r.hand && !hadFocusBlock && r.downAnnotKey == "" {
+	if r.tool == toolSelect && !r.hand && !hadFocusBlock && r.downAnnotKey == "" && (r.colFocus.active || r.clickZoomsColumn()) {
 		r.colFocus.down = true
 		r.colFocus.downX, r.colFocus.downY = x, y
 	}
