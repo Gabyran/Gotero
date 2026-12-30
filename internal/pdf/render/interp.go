@@ -142,7 +142,14 @@ func (r *Renderer) checkCtx() bool {
 }
 
 func (r *Renderer) exec(content []byte) error {
-	p := cos.NewParser(content)
+	if r.opt.NoPaint {
+		return r.execText(content)
+	}
+	return r.execOps(content)
+}
+
+func (r *Renderer) execOps(content []byte) error {
+	p := cos.NewContentParser(content)
 	lx := p.Lexer()
 	var args []cos.Object
 	saved := len(r.stack)

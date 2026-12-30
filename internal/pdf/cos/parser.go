@@ -18,6 +18,8 @@ type Parser struct {
 
 func NewParser(b []byte) *Parser { return &Parser{lx: NewLexer(b)} }
 
+func NewContentParser(b []byte) *Parser { return NewParser(b) }
+
 func (p *Parser) Lexer() *Lexer { return p.lx }
 
 func (p *Parser) Parse() (Object, error) {
