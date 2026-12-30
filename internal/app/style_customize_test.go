@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
 	"gotero/internal/connector"
@@ -205,4 +206,36 @@ func TestStyleCustomizerInEnglish(t *testing.T) {
 		}
 	}
 	saveTestShot(t, tt, "style-customize-en.png")
+}
+
+func TestStyleCustomizerOpensAsItsOwnWindow(t *testing.T) {
+	a := customizerApp(t)
+	d, err := a.newStyleCustomizer(bundledStyleID(t, a, "/nature"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.settingsWin = &mygo.Window{}
+	defer func() { a.settingsWin = nil }()
+	opts := a.styleCustomizerWindow(d)
+	if opts.Modal || opts.Parent != nil {
+		t.Fatalf("customizer hangs off the narrower settings window: modal=%v parent=%v", opts.Modal, opts.Parent != nil)
+	}
+	if opts.Title != "自定义样式" {
+		t.Fatalf("window title %q", opts.Title)
+	}
+}
+
+func TestReopeningTheSameStyleKeepsUnsavedEdits(t *testing.T) {
+	a := customizerApp(t)
+	nature := bundledStyleID(t, a, "/nature")
+	openCustomizer(t, a, nature)
+	a.set.customizer.name.Set("Nature 组会用")
+	openCustomizer(t, a, nature)
+	if got := a.set.customizer.name.Peek(); got != "Nature 组会用" {
+		t.Fatalf("reopening replaced the unsaved name with %q", got)
+	}
+	openCustomizer(t, a, bundledStyleID(t, a, "/china-national-standard-gb-t-7714-2015-numeric"))
+	if got := a.set.customizer.name.Peek(); got == "Nature 组会用" {
+		t.Fatal("opening another style showed the first style's window")
+	}
 }
