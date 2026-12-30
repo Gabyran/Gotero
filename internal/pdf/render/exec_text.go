@@ -821,9 +821,17 @@ func (s *textScanner) drawTextForm(stm *cos.Stream) {
 	if pushed {
 		r.res = append(r.res, res)
 	}
+	base := len(r.res)
+	if pushed {
+		base--
+	}
+	outerLow := *r.resLow
+	*r.resLow = base
 	var child textScanner
 	child.init(r, data)
 	child.run()
+	selfContained := *r.resLow >= base
+	*r.resLow = min(outerLow, *r.resLow)
 	if pushed {
 		r.res = r.res[:len(r.res)-1]
 	}
@@ -840,7 +848,7 @@ func (s *textScanner) drawTextForm(stm *cos.Stream) {
 	if child.res.poppedBelow {
 		s.res.poppedBelow = true
 	}
-	if stm.Ref.Num != 0 && r.err == nil &&
+	if stm.Ref.Num != 0 && r.err == nil && selfContained &&
 		!child.res.sawText && !child.res.sawOC && !child.res.hitDepthLimit && !child.res.poppedBelow &&
 		len(r.hidden) == hiddenBefore && r.hideN == hideNBefore {
 		r.cache.markNoTextForm(stm.Ref)

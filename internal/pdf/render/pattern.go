@@ -37,6 +37,8 @@ func (r *Renderer) sub(dst *image.RGBA, base geom.Matrix) *Renderer {
 	s.fallbackFont = r.fallbackFont
 	s.meshes = r.meshes
 	s.tiles = r.tiles
+	s.inFormCache = r.inFormCache
+	s.resLow = r.resLow
 	return s
 }
 

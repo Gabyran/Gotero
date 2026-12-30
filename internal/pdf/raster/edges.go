@@ -216,6 +216,8 @@ func (z *Rasterizer) AddEdges(el EdgeList, offX, offY float32) {
 				continue
 			}
 			dxdy := e.DxDy
+			bx := e.BX + offX
+			loX, hiX := min(ax, bx), max(ax, bx)
 			x := ax
 			for y := y0; y < y1; y++ {
 				row := acc[y*w : y*w+w]
@@ -232,7 +234,7 @@ func (z *Rasterizer) AddEdges(el EdgeList, offX, offY float32) {
 				if dy <= 0 {
 					continue
 				}
-				xn := x + dxdy*dy
+				xn := min(max(x+dxdy*dy, loX), hiX)
 				d := dy * dir
 				x0, x1 := x, xn
 				if x0 > x1 {

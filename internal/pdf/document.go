@@ -420,7 +420,6 @@ func (p *Page) Render(ctx context.Context, dst *image.RGBA, opt RenderOptions) e
 		Cache:         d.cache,
 		Visible:       d.visibleFunc(opt.Print),
 		Theme:         opt.Theme,
-		PageRef:       p.Ref,
 	})
 	r.ClipRect(p.CropBox)
 	content, _ := p.Contents()

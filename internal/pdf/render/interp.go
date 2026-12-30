@@ -25,7 +25,6 @@ type Options struct {
 	OnGlyph       func(*GlyphEvent)
 	TextCompat    bool
 	Theme         *Theme
-	PageRef       cos.Ref
 }
 
 type Renderer struct {
@@ -63,7 +62,7 @@ type Renderer struct {
 	formUnsafe        bool
 	formIsolatedDepth int
 	formResBase       int
-	formUsedParentRes bool
+	resLow            *int
 }
 
 var ErrCanceled = errors.New("render: canceled")
@@ -84,6 +83,7 @@ func New(doc *cos.Doc, c *Canvas, base geom.Matrix, opt Options) *Renderer {
 	}
 	r.meshes = map[*cos.Stream]*shading{}
 	r.tiles = map[tileKey]*tileImage{}
+	r.resLow = new(int)
 	var bounds image.Rectangle
 	if c != nil {
 		bounds = c.Bounds
@@ -128,16 +128,22 @@ func (r *Renderer) markFormUnsafe() {
 func (r *Renderer) lookupRaw(cat, name cos.Name) cos.Object {
 	for i := len(r.res) - 1; i >= 0; i-- {
 		if d := r.dict(r.res[i][cat]); d != nil {
+			r.noteResourceLevel(i)
 			if v, ok := d[name]; ok {
-				if r.formProbe && i < r.formResBase {
-					r.formUsedParentRes = true
-				}
 				return v
 			}
 			return nil
 		}
 	}
+	r.noteResourceLevel(-1)
 	return nil
+}
+
+func (r *Renderer) noteResourceLevel(level int) {
+	*r.resLow = min(*r.resLow, level)
+	if r.formProbe && level < r.formResBase {
+		r.markFormUnsafe()
+	}
 }
 
 func (r *Renderer) Run(ctx context.Context, content []byte, res cos.Dict) error {

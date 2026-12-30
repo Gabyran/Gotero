@@ -85,13 +85,11 @@ type ocDep struct {
 }
 
 type formEntry struct {
-	key       formKey
-	rect      image.Rectangle
-	img       *image.RGBA
-	bytes     int64
-	ocDeps    []ocDep
-	parentRes bool
-	pageRef   cos.Ref
+	key    formKey
+	rect   image.Rectangle
+	img    *image.RGBA
+	bytes  int64
+	ocDeps []ocDep
 }
 
 type formTileSpec struct {
@@ -109,14 +107,17 @@ type formFlight struct {
 	imgs      map[formKey]*image.RGBA
 	rects     map[formKey]image.Rectangle
 	ocDeps    []ocDep
-	parentRes bool
-	pageRef   cos.Ref
 	light     bool
 	lightData []byte
 	unsafe    bool
 	err       error
 	finished  bool
 	canceled  bool
+}
+
+type formBypassKey struct {
+	id     formStreamID
+	themed bool
 }
 
 type formCache struct {
@@ -128,6 +129,8 @@ type formCache struct {
 	index   map[formKey][]*list.Element
 	flights map[formKey]*formFlight
 	light   map[formStreamID]struct{}
+	bypass  map[formBypassKey]struct{}
+	closed  bool
 	wg      sync.WaitGroup
 }
 
@@ -141,6 +144,7 @@ func newFormCache(limit int64) *formCache {
 		index:   map[formKey][]*list.Element{},
 		flights: map[formKey]*formFlight{},
 		light:   map[formStreamID]struct{}{},
+		bypass:  map[formBypassKey]struct{}{},
 	}
 }
 
@@ -154,6 +158,7 @@ func (fc *formCache) clear() {
 	clear(fc.index)
 	fc.bytes = 0
 	clear(fc.light)
+	clear(fc.bypass)
 	seen := map[*formFlight]struct{}{}
 	for k, fl := range fc.flights {
 		delete(fc.flights, k)
@@ -170,6 +175,9 @@ func (fc *formCache) close() {
 	if fc == nil {
 		return
 	}
+	fc.mu.Lock()
+	fc.closed = true
+	fc.mu.Unlock()
 	fc.clear()
 	fc.wg.Wait()
 }
@@ -201,6 +209,25 @@ func (fc *formCache) markLight(id formStreamID, gen uint64) {
 	fc.mu.Unlock()
 }
 
+func (fc *formCache) bypasses(k formBypassKey) bool {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	_, ok := fc.bypass[k]
+	return ok
+}
+
+func (fc *formCache) markBypass(k formBypassKey, gen uint64) {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	if fc.gen != gen {
+		return
+	}
+	if len(fc.bypass) >= formMaxLightEntries {
+		clear(fc.bypass)
+	}
+	fc.bypass[k] = struct{}{}
+}
+
 func matchesOC(deps []ocDep, vis func(cos.Object) bool) bool {
 	for _, dep := range deps {
 		got := true
@@ -214,7 +241,7 @@ func matchesOC(deps []ocDep, vis func(cos.Object) bool) bool {
 	return true
 }
 
-func (fc *formCache) lookup(k formKey, vis func(cos.Object) bool, pageRef cos.Ref) (*formEntry, bool) {
+func (fc *formCache) lookup(k formKey, vis func(cos.Object) bool) (*formEntry, bool) {
 	fc.mu.Lock()
 	elems := fc.index[k]
 	if len(elems) == 0 {
@@ -224,9 +251,6 @@ func (fc *formCache) lookup(k formKey, vis func(cos.Object) bool, pageRef cos.Re
 	var ocCandidates []*formEntry
 	for _, el := range elems {
 		e := el.Value.(*formEntry)
-		if e.parentRes && (pageRef.Num == 0 || e.pageRef != pageRef) {
-			continue
-		}
 		if len(e.ocDeps) == 0 {
 			fc.lru.MoveToFront(el)
 			fc.mu.Unlock()
@@ -293,7 +317,7 @@ func (fc *formCache) put(e *formEntry, gen uint64) {
 	}
 	for _, el := range fc.index[e.key] {
 		cur := el.Value.(*formEntry)
-		if cur.parentRes == e.parentRes && cur.pageRef == e.pageRef && sameOCDeps(cur.ocDeps, e.ocDeps) {
+		if sameOCDeps(cur.ocDeps, e.ocDeps) {
 			fc.lru.MoveToFront(el)
 			return
 		}
@@ -577,7 +601,6 @@ type formRenderSnapshot struct {
 	tol              float64
 	themeFull        bool
 	themeForceInvert bool
-	pageRef          cos.Ref
 }
 
 func (r *Renderer) makeFormSnapshot(s *cos.Stream, fmCanon geom.Matrix, bbox geom.Rect) *formRenderSnapshot {
@@ -598,7 +621,6 @@ func (r *Renderer) makeFormSnapshot(s *cos.Stream, fmCanon geom.Matrix, bbox geo
 		depth:    r.depth,
 		opt:      opt,
 		tol:      r.c.Tol,
-		pageRef:  r.opt.PageRef,
 	}
 	if r.mapper != nil {
 		snap.themeFull = r.mapper.fullPage
@@ -617,7 +639,7 @@ func (r *Renderer) tryDrawFormCached(s *cos.Stream, fm geom.Matrix, bbox geom.Re
 		return false, nil
 	}
 	baseKey, ok := r.formBaseKey(s, lin, px, py)
-	if !ok {
+	if !ok || fc.bypasses(formBypassKey{id: baseKey.id, themed: baseKey.hasTheme}) {
 		return false, nil
 	}
 	bCanon := raster.DeviceRect(fmCanon.TransformRect(bbox), formCanonLimit)
@@ -659,7 +681,7 @@ func (r *Renderer) tryDrawFormCached(s *cos.Stream, fm geom.Matrix, bbox geom.Re
 			if resolved[i] != nil {
 				continue
 			}
-			if e, hit := fc.lookup(t.key, r.opt.Visible, r.opt.PageRef); hit {
+			if e, hit := fc.lookup(t.key, r.opt.Visible); hit {
 				resolved[i] = e.img
 				resolvedRect[i] = e.rect
 				continue
@@ -687,6 +709,10 @@ func (r *Renderer) tryDrawFormCached(s *cos.Stream, fm geom.Matrix, bbox geom.Re
 		var toStart []formTileSpec
 
 		fc.mu.Lock()
+		if fc.closed {
+			fc.mu.Unlock()
+			return false, nil
+		}
 		for _, t := range misses {
 			if fl, ok := fc.flights[t.key]; ok && !fl.canceled {
 				if _, dup := waitSeen[fl]; !dup {
@@ -712,13 +738,12 @@ func (r *Renderer) tryDrawFormCached(s *cos.Stream, fm geom.Matrix, bbox geom.Re
 					keys[i] = t.key
 				}
 				fl := &formFlight{
-					done:    make(chan struct{}),
-					ctx:     fctx,
-					cancel:  cancel,
-					refs:    1,
-					gen:     fc.gen,
-					keys:    keys,
-					pageRef: r.opt.PageRef,
+					done:   make(chan struct{}),
+					ctx:    fctx,
+					cancel: cancel,
+					refs:   1,
+					gen:    fc.gen,
+					keys:   keys,
 				}
 				for _, k := range keys {
 					fc.flights[k] = fl
@@ -762,10 +787,6 @@ func (r *Renderer) tryDrawFormCached(s *cos.Stream, fm geom.Matrix, bbox geom.Re
 				}
 				r.err = fl.err
 				return true, nil
-			}
-			if fl.parentRes && (r.opt.PageRef.Num == 0 || fl.pageRef != r.opt.PageRef) {
-				needRetry = true
-				continue
 			}
 			if len(fl.ocDeps) > 0 && !matchesOC(fl.ocDeps, r.opt.Visible) {
 				needRetry = true
@@ -891,6 +912,7 @@ func (fc *formCache) runBatchFlight(fl *formFlight, snap *formRenderSnapshot, ba
 	} else {
 		sub.formResBase = len(sub.res)
 	}
+	*sub.resLow = sub.formResBase
 
 	if group := sub.dict(snap.stream.Dict["Group"]); group != nil {
 		sub.runGroup(group, data)
@@ -898,7 +920,8 @@ func (fc *formCache) runBatchFlight(fl *formFlight, snap *formRenderSnapshot, ba
 		sub.exec(data)
 	}
 
-	if ocOverflow || sub.formUnsafe || errors.Is(sub.err, errFormUnsafe) {
+	if ocOverflow || sub.formUnsafe || *sub.resLow < sub.formResBase || errors.Is(sub.err, errFormUnsafe) {
+		fc.markBypass(formBypassKey{id: snap.streamID, themed: sub.mapper != nil}, fl.gen)
 		fl.unsafe = true
 		fl.lightData = data
 		return
@@ -914,11 +937,9 @@ func (fc *formCache) runBatchFlight(fl *formFlight, snap *formRenderSnapshot, ba
 	}
 
 	fl.ocDeps = ocDeps
-	fl.parentRes = sub.formUsedParentRes
 	fl.imgs = make(map[formKey]*image.RGBA, len(batch))
 	fl.rects = make(map[formKey]image.Rectangle, len(batch))
 
-	cacheable := !sub.formUsedParentRes || snap.pageRef.Num != 0
 	for _, t := range batch {
 		var tileImg *image.RGBA
 		if len(batch) == 1 && t.rect == batchRect {
@@ -928,17 +949,13 @@ func (fc *formCache) runBatchFlight(fl *formFlight, snap *formRenderSnapshot, ba
 		}
 		fl.imgs[t.key] = tileImg
 		fl.rects[t.key] = t.rect
-		if cacheable {
-			fc.put(&formEntry{
-				key:       t.key,
-				rect:      t.rect,
-				img:       tileImg,
-				bytes:     int64(len(tileImg.Pix)),
-				ocDeps:    ocDeps,
-				parentRes: sub.formUsedParentRes,
-				pageRef:   snap.pageRef,
-			}, fl.gen)
-		}
+		fc.put(&formEntry{
+			key:    t.key,
+			rect:   t.rect,
+			img:    tileImg,
+			bytes:  int64(len(tileImg.Pix)),
+			ocDeps: ocDeps,
+		}, fl.gen)
 	}
 }
 
