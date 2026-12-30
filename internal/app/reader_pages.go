@@ -128,6 +128,7 @@ func (r *nativeReader) releaseDocument() {
 	r.imgThumbs.setClosed(true)
 	r.imgThumbs.wait()
 	r.sched.Stop()
+	r.tl.Close()
 	if r.doc != nil {
 		_ = r.doc.Close()
 		r.doc = nil
