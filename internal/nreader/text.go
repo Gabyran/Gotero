@@ -2,6 +2,7 @@ package nreader
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"sync"
@@ -80,30 +81,99 @@ type Hit struct {
 
 const maxCachedTextPages = 32
 
+var errTextInterrupted = errors.New("page text extraction interrupted")
+
+type textFlight struct {
+	done chan struct{}
+	page *PageText
+	err  error
+}
+
+type textWarmRequest struct {
+	page  int
+	ready func()
+}
+
 type TextLayer struct {
-	doc   pdfapi.Document
-	mu    sync.Mutex
-	pages map[int]*PageText
-	order []int
+	doc     pdfapi.Document
+	mu      sync.Mutex
+	pages   map[int]*PageText
+	order   []int
+	flights map[int]*textFlight
+
+	warmPage   int
+	warmNext   *textWarmRequest
+	warmCancel context.CancelFunc
+	warmFailed map[int]bool
+	warmWG     sync.WaitGroup
+	closed     bool
 }
 
 func NewTextLayer(doc pdfapi.Document) *TextLayer {
-	return &TextLayer{doc: doc, pages: map[int]*PageText{}}
+	return &TextLayer{
+		doc:        doc,
+		pages:      map[int]*PageText{},
+		flights:    map[int]*textFlight{},
+		warmFailed: map[int]bool{},
+	}
 }
 
 func (t *TextLayer) Page(ctx context.Context, page int) (*PageText, error) {
-	t.mu.Lock()
-	if p, ok := t.pages[page]; ok {
+	for {
+		t.mu.Lock()
+		if p, ok := t.pages[page]; ok {
+			t.mu.Unlock()
+			return p, nil
+		}
+		f, shared := t.flights[page]
+		if !shared {
+			f = &textFlight{done: make(chan struct{}), err: errTextInterrupted}
+			t.flights[page] = f
+		}
 		t.mu.Unlock()
-		return p, nil
+		if !shared {
+			t.extract(ctx, page, f)
+			return f.page, f.err
+		}
+		select {
+		case <-f.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		if !abandonedExtraction(f.err) {
+			return f.page, f.err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
-	t.mu.Unlock()
+}
+
+func abandonedExtraction(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func (t *TextLayer) extract(ctx context.Context, page int, f *textFlight) {
+	defer func() {
+		t.mu.Lock()
+		if t.flights[page] == f {
+			delete(t.flights, page)
+			if f.err == nil {
+				t.store(page, f.page)
+			}
+		}
+		t.mu.Unlock()
+		close(f.done)
+	}()
 	quads, err := t.doc.Text(ctx, page)
 	if err != nil {
-		return nil, err
+		f.err = err
+		return
 	}
-	p := buildPageText(page, quads)
-	t.mu.Lock()
+	f.page, f.err = buildPageText(page, quads), nil
+}
+
+func (t *TextLayer) store(page int, p *PageText) {
 	if _, exists := t.pages[page]; !exists {
 		if len(t.order) >= maxCachedTextPages {
 			evict := t.order[0]
@@ -114,15 +184,83 @@ func (t *TextLayer) Page(ctx context.Context, page int) (*PageText, error) {
 		t.order = append(t.order, page)
 	}
 	t.pages[page] = p
-	t.mu.Unlock()
-	return p, nil
+}
+
+func (t *TextLayer) Warm(page int, ready func()) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || t.pages[page] != nil || t.warmFailed[page] {
+		return
+	}
+	if t.warmCancel != nil {
+		t.warmNext = nil
+		if t.warmPage != page {
+			t.warmNext = &textWarmRequest{page: page, ready: ready}
+		}
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.warmCancel = cancel
+	t.warmPage = page
+	t.warmWG.Add(1)
+	go t.warm(ctx, textWarmRequest{page: page, ready: ready})
+}
+
+func (t *TextLayer) warm(ctx context.Context, req textWarmRequest) {
+	defer t.warmWG.Done()
+	for {
+		_, err := t.Page(ctx, req.page)
+		t.mu.Lock()
+		if ctx.Err() != nil {
+			t.mu.Unlock()
+			return
+		}
+		if err != nil {
+			t.warmFailed[req.page] = true
+		}
+		next := t.warmNext
+		t.warmNext = nil
+		if next == nil {
+			t.warmCancel()
+			t.warmCancel = nil
+		} else {
+			t.warmPage = next.page
+		}
+		t.mu.Unlock()
+		if err == nil && req.ready != nil {
+			req.ready()
+		}
+		if next == nil {
+			return
+		}
+		req = *next
+	}
 }
 
 func (t *TextLayer) Forget() {
 	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.forget()
+}
+
+func (t *TextLayer) forget() {
 	t.pages = map[int]*PageText{}
 	t.order = nil
+	t.flights = map[int]*textFlight{}
+	t.warmFailed = map[int]bool{}
+	t.warmNext = nil
+	if t.warmCancel != nil {
+		t.warmCancel()
+		t.warmCancel = nil
+	}
+}
+
+func (t *TextLayer) Close() {
+	t.mu.Lock()
+	t.closed = true
+	t.forget()
 	t.mu.Unlock()
+	t.warmWG.Wait()
 }
 
 func (t *TextLayer) PageText(ctx context.Context, page int) (string, error) {

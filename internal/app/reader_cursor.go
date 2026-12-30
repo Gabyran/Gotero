@@ -1,8 +1,6 @@
 package app
 
 import (
-	"context"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -101,8 +99,8 @@ func (r *nativeReader) trackToolCursor(x, y float32) bool {
 	overText := false
 	switch r.tool {
 	case toolHighlight, toolUnderline, toolSelect:
-		if r.tl != nil {
-			overText = r.tl.HasTextAt(context.Background(), page, px, py, 2)
+		if text := r.hoverText(page); text != nil {
+			overText = text.ContainsPoint(px, py, 2)
 		}
 	}
 	r.toolCur = toolCursorState{on: true, page: page, pt: pt, overText: overText}
@@ -116,6 +114,33 @@ func (r *nativeReader) trackToolCursor(x, y float32) bool {
 		return prevCur != r.toolCur
 	}
 	return false
+}
+
+func (r *nativeReader) hoverText(page int) *nreader.PageText {
+	if r.tl == nil {
+		return nil
+	}
+	if text, ok := r.tl.CachedPage(page); ok {
+		return text
+	}
+	r.tl.Warm(page, r.hoverTextReady)
+	return nil
+}
+
+func (r *nativeReader) hoverTextReady() {
+	r.postUI(&r.hoverTextQueued, func() {
+		if !r.ptrSet || r.ptrPane == nil || r.drag || r.handDrag || r.barDrag != barAxisNone {
+			return
+		}
+		r.onPane(r.ptrPane, func() {
+			r.afterPointerMove(r.refreshHover(r.ptrX, r.ptrY))
+		})
+	})
+}
+
+func (r *nativeReader) refreshHover(x, y float32) bool {
+	hovered := r.updateHoverOnMove(x, y)
+	return r.updateColFocusHover(x, y) || hovered
 }
 
 func (r *nativeReader) updateMarkupHover() {
