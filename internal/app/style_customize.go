@@ -51,14 +51,25 @@ func (a *App) openStyleCustomizer(styleID string) {
 	}
 	a.set.customizer = d
 	a.refreshStylePreview(d)
+	if a.settingsWin == nil && a.win == nil {
+		return
+	}
+	d.win = mygo.NewWindow(a.styleCustomizerWindow(d))
+	d.win.OnClosed(func() {
+		if a.set.customizer == d {
+			a.set.customizer = nil
+		}
+	})
+	d.win.Show()
+	d.win.Focus()
+}
+
+func (a *App) styleCustomizerWindow(d *styleCustomizer) mygo.WindowOptions {
 	parent := a.settingsWin
 	if parent == nil {
 		parent = a.win
 	}
-	if parent == nil {
-		return
-	}
-	d.win = mygo.NewWindow(mygo.WindowOptions{
+	return mygo.WindowOptions{
 		Title:     tr("自定义样式"),
 		Width:     820,
 		Height:    580,
@@ -67,14 +78,7 @@ func (a *App) openStyleCustomizer(styleID string) {
 		Modal:     true,
 		Parent:    parent,
 		Content:   ui.View(func() { a.styleCustomizerView(d) }),
-	})
-	d.win.OnClosed(func() {
-		if a.set.customizer == d {
-			a.set.customizer = nil
-		}
-	})
-	d.win.Show()
-	d.win.Focus()
+	}
 }
 
 func (a *App) closeStyleCustomizer(d *styleCustomizer) {
