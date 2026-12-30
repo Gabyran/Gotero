@@ -22,6 +22,8 @@ type settingsState struct {
 	accentPick bool
 	fontScale  float64
 
+	customizers map[string]*styleCustomizer
+
 	libraryPane ui.Element
 
 	revealPath func(string)

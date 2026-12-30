@@ -45,7 +45,8 @@ type styleCustomizer struct {
 }
 
 func (a *App) openStyleCustomizer(styleID string) {
-	if open := a.set.customizer; open != nil && open.styleID == styleID {
+	if open := a.set.customizers[styleID]; open != nil {
+		a.set.customizer = open
 		if open.win != nil {
 			open.win.Focus()
 		}
@@ -57,16 +58,16 @@ func (a *App) openStyleCustomizer(styleID string) {
 		return
 	}
 	a.set.customizer = d
+	if a.set.customizers == nil {
+		a.set.customizers = map[string]*styleCustomizer{}
+	}
+	a.set.customizers[styleID] = d
 	a.refreshStylePreview(d)
 	if a.settingsWin == nil && a.win == nil {
 		return
 	}
 	d.win = mygo.NewWindow(a.styleCustomizerWindow(d))
-	d.win.OnClosed(func() {
-		if a.set.customizer == d {
-			a.set.customizer = nil
-		}
-	})
+	d.win.OnClosed(func() { a.forgetStyleCustomizer(d) })
 	d.win.Show()
 	d.win.Focus()
 }
@@ -83,11 +84,18 @@ func (a *App) styleCustomizerWindow(d *styleCustomizer) mygo.WindowOptions {
 }
 
 func (a *App) closeStyleCustomizer(d *styleCustomizer) {
+	a.forgetStyleCustomizer(d)
+	if d.win != nil {
+		d.win.Close()
+	}
+}
+
+func (a *App) forgetStyleCustomizer(d *styleCustomizer) {
 	if a.set.customizer == d {
 		a.set.customizer = nil
 	}
-	if d.win != nil {
-		d.win.Close()
+	if a.set.customizers[d.styleID] == d {
+		delete(a.set.customizers, d.styleID)
 	}
 }
 
