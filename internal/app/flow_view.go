@@ -120,6 +120,7 @@ func (r *flowReader) toolbar() {
 	tb := ui.Toolbar(func() {
 		ui.Toggle(sg.sideOpen, "").Label(tr("侧栏")).Tooltip(tr("侧栏")).OnChange(func() {
 			r.sideOpen = sg.sideOpen.Peek()
+			rememberOpen(r.opts.PrefSet, prefReaderSidebar, r.sideOpen)
 		}).Children(func() {
 			ui.Icon(icons.Get("panel-left")).Style(s.FontSize(16))
 		})

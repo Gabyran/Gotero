@@ -28,6 +28,10 @@ type colFocusState struct {
 	cache map[int][]pdfapi.Rect
 }
 
+func (r *nativeReader) clickZoomsColumn() bool {
+	return prefFuncFeatureOn(r.opts.Pref, prefClickZoomColumn, false)
+}
+
 func (r *nativeReader) selectToolButton() {
 	sg := r.sig()
 	on := func() bool { return sg.tool.Get() == toolSelect && !sg.hand.Get() }
@@ -106,6 +110,13 @@ func (r *nativeReader) detectPageColumns(page int) []pdfapi.Rect {
 	}
 	r.colFocus.cache[page] = cols
 	return cols
+}
+
+func (r *nativeReader) hoverPageColumns(page int) []pdfapi.Rect {
+	if _, known := r.colFocus.cache[page]; !known && r.tl != nil && r.hoverText(page) == nil {
+		return nil
+	}
+	return r.detectPageColumns(page)
 }
 
 func colHitIndex(cols []pdfapi.Rect, pt nreader.Point) int {
@@ -287,7 +298,7 @@ func (r *nativeReader) clearColFocusHover() {
 
 func (r *nativeReader) updateColFocusHover(x, y float32) bool {
 	prevOn, prevPage, prevIdx := r.colFocus.hoverOn, r.colFocus.hoverPage, r.colFocus.hoverIdx
-	if r.colFocus.active || r.layout == nil || r.hand || r.tool != toolSelect || r.textEditKey != "" || r.drag || r.handDrag || r.barDrag != barAxisNone {
+	if r.colFocus.active || !r.clickZoomsColumn() || r.layout == nil || r.hand || r.tool != toolSelect || r.textEditKey != "" || r.drag || r.handDrag || r.barDrag != barAxisNone {
 		r.clearColFocusHover()
 		return prevOn != r.colFocus.hoverOn || prevPage != r.colFocus.hoverPage || prevIdx != r.colFocus.hoverIdx
 	}
@@ -305,7 +316,7 @@ func (r *nativeReader) updateColFocusHover(x, y float32) bool {
 		r.clearColFocusHover()
 		return prevOn != r.colFocus.hoverOn || prevPage != r.colFocus.hoverPage || prevIdx != r.colFocus.hoverIdx
 	}
-	cols := r.detectPageColumns(page)
+	cols := r.hoverPageColumns(page)
 	idx := colHitIndex(cols, pt)
 	if idx < 0 {
 		r.clearColFocusHover()
@@ -358,7 +369,7 @@ func (r *nativeReader) drawColFocusOverlay(p *ui.Painter, page int, dst ui.Rect,
 	if !r.colFocus.hoverOn || r.colFocus.hoverPage != page || r.tool != toolSelect || r.hand || r.drag || r.linkHover || r.markupHover {
 		return
 	}
-	cols := r.detectPageColumns(page)
+	cols := r.hoverPageColumns(page)
 	if r.colFocus.hoverIdx < 0 || r.colFocus.hoverIdx >= len(cols) {
 		return
 	}

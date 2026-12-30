@@ -200,6 +200,7 @@ type nativeReader struct {
 	ptrX          float32
 	ptrY          float32
 	ptrSet        bool
+	ptrPane       *readerPane
 	ptrMods       ui.Modifiers
 
 	tool        int
@@ -251,6 +252,7 @@ type nativeReader struct {
 	uiCtx       *ui.Context
 	pokeQueued  atomic.Pointer[ui.Context]
 	tilesQueued atomic.Pointer[ui.Context]
+	hoverTextQueued atomic.Pointer[ui.Context]
 	wantQueued  atomic.Pointer[ui.Context]
 	rawWake     func()
 	flushing    bool
@@ -374,6 +376,7 @@ func newNativeReader(doc pdfapi.Document, opts nativeOptions) *nativeReader {
 	r.loadToolSizes()
 	r.loadCustomThemes()
 	r.restoreState()
+	r.restoreContext()
 	if strings.TrimSpace(opts.Find) != "" {
 		r.pendingFind = strings.TrimSpace(opts.Find)
 	}
@@ -409,7 +412,7 @@ func (r *nativeReader) close() {
 	if r.opts.Pool == nil {
 		r.pool.Trim()
 	}
-	r.tl.Forget()
+	r.tl.Close()
 	r.imgThumbs.setClosed(true)
 	r.imgThumbs.wait()
 	r.closeHoverPreview()
@@ -702,7 +705,7 @@ func (r *nativeReader) canvasInner(pane *readerPane, idx int, label string) {
 		if !ok {
 			return
 		}
-		r.onPane(pane, func() { r.ptrX, r.ptrY, r.ptrSet = x, y, true })
+		r.onPane(pane, func() { r.ptrX, r.ptrY, r.ptrSet, r.ptrPane = x, y, true, pane })
 	})
 	if idx == 0 {
 		if r.focusCanvas {
@@ -1492,6 +1495,7 @@ func clampF(v, lo, hi float32) float32 {
 
 func (r *nativeReader) wheel(ev ui.ScrollEvent) bool {
 	r.ptrX, r.ptrY, r.ptrSet = ev.X, ev.Y, true
+	r.ptrPane = r.readerPane
 	dx, dy := ev.Distance()
 	if math.IsNaN(float64(dx)) || math.IsInf(float64(dx), 0) {
 		dx = 0
@@ -1526,6 +1530,7 @@ func (r *nativeReader) wheel(ev ui.ScrollEvent) bool {
 
 func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 	r.ptrX, r.ptrY, r.ptrSet = x, y, true
+	r.ptrPane = r.readerPane
 	r.hasDown = false
 	r.downAnnotKey = ""
 	r.colFocus.down = false
@@ -1667,7 +1672,7 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 			}
 		}
 	}
-	if r.tool == toolSelect && !r.hand && !hadFocusBlock && r.downAnnotKey == "" {
+	if r.tool == toolSelect && !r.hand && !hadFocusBlock && r.downAnnotKey == "" && (r.colFocus.active || r.clickZoomsColumn()) {
 		r.colFocus.down = true
 		r.colFocus.downX, r.colFocus.downY = x, y
 	}
@@ -1703,6 +1708,7 @@ func (r *nativeReader) pointerDown(x, y float32, button int) bool {
 
 func (r *nativeReader) pointerMove(x, y float32) bool {
 	r.ptrX, r.ptrY, r.ptrSet = x, y, true
+	r.ptrPane = r.readerPane
 	r.hoverPreview.suppressed = false
 	if r.barDrag != barAxisNone {
 		return r.scrollbarPointerMove(x, y)
@@ -1759,11 +1765,7 @@ func (r *nativeReader) pointerMove(x, y float32) bool {
 		return true
 	}
 	if !r.drag || r.layout == nil {
-		hovered := r.updateHoverOnMove(x, y)
-		if r.updateColFocusHover(x, y) {
-			hovered = true
-		}
-		return hovered
+		return r.refreshHover(x, y)
 	}
 	if !r.dragMoved && math.Hypot(float64(x-r.dragDownX), float64(y-r.dragDownY)) > gestureSlopPx {
 		r.dragMoved = true

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -145,13 +146,22 @@ func (r *nativeReader) do(fn func()) func() {
 	}
 }
 
+func rememberOpen(set func(key, value string) error, key string, open bool) {
+	if set != nil {
+		_ = set(key, strconv.FormatBool(open))
+	}
+}
+
+func (r *nativeReader) toggleSidebar() {
+	r.sideOpen = !r.sideOpen
+	rememberOpen(r.opts.PrefSet, prefReaderSidebar, r.sideOpen)
+}
+
 func (r *nativeReader) toolbar() {
 	sg := r.sig()
 	bar := r.titleBar()
 	ui.Toolbar(func() {
-		toolbarIconBtn("reader-side", "panel-left", tr("侧栏"), sg.sideOpen.Get, nil).OnClick(r.do(func() {
-			r.sideOpen = !r.sideOpen
-		}))
+		toolbarIconBtn("reader-side", "panel-left", tr("侧栏"), sg.sideOpen.Get, nil).OnClick(r.do(r.toggleSidebar))
 		ui.Box().Style(toolbarSepLook)
 
 		toolbarIconBtn("reader-prev-page", "chevron-up", tr("上一页"), nil, func() bool {

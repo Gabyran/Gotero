@@ -100,9 +100,7 @@ var readerKeyBindings = []readerKeyBinding{
 		zh:  "切换左栏",
 		en:  "Toggle Left Sidebar",
 		def: "S",
-		run: func(r *nativeReader) {
-			r.sideOpen = !r.sideOpen
-		},
+		run: (*nativeReader).toggleSidebar,
 	},
 	{
 		cmd: cmdReaderToggleSplit,

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/cite"
 	"gotero/internal/connector"
@@ -205,4 +206,60 @@ func TestStyleCustomizerInEnglish(t *testing.T) {
 		}
 	}
 	saveTestShot(t, tt, "style-customize-en.png")
+}
+
+func TestStyleCustomizerOpensAsItsOwnWindow(t *testing.T) {
+	a := customizerApp(t)
+	d, err := a.newStyleCustomizer(bundledStyleID(t, a, "/nature"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.settingsWin = &mygo.Window{}
+	defer func() { a.settingsWin = nil }()
+	opts := a.styleCustomizerWindow(d)
+	if opts.Modal || opts.Parent != nil {
+		t.Fatalf("customizer hangs off the narrower settings window: modal=%v parent=%v", opts.Modal, opts.Parent != nil)
+	}
+	if opts.Title != "自定义样式" {
+		t.Fatalf("window title %q", opts.Title)
+	}
+}
+
+func TestReopeningTheSameStyleKeepsUnsavedEdits(t *testing.T) {
+	a := customizerApp(t)
+	nature := bundledStyleID(t, a, "/nature")
+	openCustomizer(t, a, nature)
+	a.set.customizer.name.Set("Nature 组会用")
+	openCustomizer(t, a, nature)
+	if got := a.set.customizer.name.Peek(); got != "Nature 组会用" {
+		t.Fatalf("reopening replaced the unsaved name with %q", got)
+	}
+	openCustomizer(t, a, bundledStyleID(t, a, "/china-national-standard-gb-t-7714-2015-numeric"))
+	if got := a.set.customizer.name.Peek(); got == "Nature 组会用" {
+		t.Fatal("opening another style showed the first style's window")
+	}
+}
+
+func TestReturningToAnEarlierStyleKeepsItsWindow(t *testing.T) {
+	a := customizerApp(t)
+	nature := bundledStyleID(t, a, "/nature")
+	national := bundledStyleID(t, a, "/china-national-standard-gb-t-7714-2015-numeric")
+	openCustomizer(t, a, nature)
+	first := a.set.customizer
+	first.name.Set("Nature 组会用")
+	openCustomizer(t, a, national)
+	second := a.set.customizer
+	openCustomizer(t, a, nature)
+	if a.set.customizer != first {
+		t.Fatalf("returning to the first style opened another customizer named %q", a.set.customizer.name.Peek())
+	}
+	a.closeStyleCustomizer(first)
+	openCustomizer(t, a, national)
+	if a.set.customizer != second {
+		t.Fatal("closing one customizer forgot the other one")
+	}
+	openCustomizer(t, a, nature)
+	if a.set.customizer == first || a.set.customizer.name.Peek() == "Nature 组会用" {
+		t.Fatal("a closed customizer came back with its old edits")
+	}
 }

@@ -26,6 +26,7 @@ var (
 )
 
 type styleCustomizer struct {
+	styleID  string
 	sourceID string
 	title    string
 	xml      string
@@ -44,45 +45,57 @@ type styleCustomizer struct {
 }
 
 func (a *App) openStyleCustomizer(styleID string) {
+	if open := a.set.customizers[styleID]; open != nil {
+		a.set.customizer = open
+		if open.win != nil {
+			open.win.Focus()
+		}
+		return
+	}
 	d, err := a.newStyleCustomizer(styleID)
 	if err != nil {
 		a.setSig().styleMsg.Set(tr("无法打开样式：") + err.Error())
 		return
 	}
 	a.set.customizer = d
-	a.refreshStylePreview(d)
-	parent := a.settingsWin
-	if parent == nil {
-		parent = a.win
+	if a.set.customizers == nil {
+		a.set.customizers = map[string]*styleCustomizer{}
 	}
-	if parent == nil {
+	a.set.customizers[styleID] = d
+	a.refreshStylePreview(d)
+	if a.settingsWin == nil && a.win == nil {
 		return
 	}
-	d.win = mygo.NewWindow(mygo.WindowOptions{
+	d.win = mygo.NewWindow(a.styleCustomizerWindow(d))
+	d.win.OnClosed(func() { a.forgetStyleCustomizer(d) })
+	d.win.Show()
+	d.win.Focus()
+}
+
+func (a *App) styleCustomizerWindow(d *styleCustomizer) mygo.WindowOptions {
+	return mygo.WindowOptions{
 		Title:     tr("自定义样式"),
 		Width:     820,
 		Height:    580,
 		MinWidth:  760,
 		MinHeight: 460,
-		Modal:     true,
-		Parent:    parent,
 		Content:   ui.View(func() { a.styleCustomizerView(d) }),
-	})
-	d.win.OnClosed(func() {
-		if a.set.customizer == d {
-			a.set.customizer = nil
-		}
-	})
-	d.win.Show()
-	d.win.Focus()
+	}
 }
 
 func (a *App) closeStyleCustomizer(d *styleCustomizer) {
+	a.forgetStyleCustomizer(d)
+	if d.win != nil {
+		d.win.Close()
+	}
+}
+
+func (a *App) forgetStyleCustomizer(d *styleCustomizer) {
 	if a.set.customizer == d {
 		a.set.customizer = nil
 	}
-	if d.win != nil {
-		d.win.Close()
+	if a.set.customizers[d.styleID] == d {
+		delete(a.set.customizers, d.styleID)
 	}
 }
 
@@ -108,6 +121,7 @@ func (a *App) newStyleCustomizer(styleID string) (*styleCustomizer, error) {
 	}
 	hidden := a.hiddenCiteFields(styleID)
 	return &styleCustomizer{
+		styleID:  styleID,
 		sourceID: base.ID,
 		title:    style.Title,
 		xml:      xml,
