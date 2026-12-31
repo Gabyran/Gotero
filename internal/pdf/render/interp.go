@@ -28,35 +28,41 @@ type Options struct {
 }
 
 type Renderer struct {
-	doc          *cos.Doc
-	c            *Canvas
-	ctx          context.Context
-	opt          Options
-	gs           *gstate
-	stack        []*gstate
-	path         geom.Path
-	cur          geom.Point
-	start        geom.Point
-	clipMode     int
-	res          []cos.Dict
-	depth        int
-	forms        map[*cos.Stream]bool
-	hidden       []bool
-	hideN        int
-	ops          int
-	cache        *Cache
-	base         geom.Matrix
-	baseInv      geom.Matrix
-	mapper       *colorMapper
-	err          error
-	rootClip     *Clip
-	glyphBuf     []font.Glyph
-	strokeBuf    geom.Path
-	glyphEv      GlyphEvent
-	fallbackFont *fontRef
-	patBase      geom.Matrix
-	meshes       map[*cos.Stream]*shading
-	tiles        map[tileKey]*tileImage
+	doc               *cos.Doc
+	c                 *Canvas
+	ctx               context.Context
+	opt               Options
+	gs                *gstate
+	stack             []*gstate
+	path              geom.Path
+	cur               geom.Point
+	start             geom.Point
+	clipMode          int
+	res               []cos.Dict
+	depth             int
+	forms             map[*cos.Stream]bool
+	hidden            []bool
+	hideN             int
+	ops               int
+	cache             *Cache
+	base              geom.Matrix
+	baseInv           geom.Matrix
+	mapper            *colorMapper
+	err               error
+	rootClip          *Clip
+	glyphBuf          []font.Glyph
+	strokeBuf         geom.Path
+	glyphEv           GlyphEvent
+	fallbackFont      *fontRef
+	patBase           geom.Matrix
+	meshes            map[*cos.Stream]*shading
+	tiles             map[tileKey]*tileImage
+	inFormCache       bool
+	formProbe         bool
+	formUnsafe        bool
+	formIsolatedDepth int
+	formResBase       int
+	resLow            *int
 }
 
 var ErrCanceled = errors.New("render: canceled")
@@ -77,6 +83,7 @@ func New(doc *cos.Doc, c *Canvas, base geom.Matrix, opt Options) *Renderer {
 	}
 	r.meshes = map[*cos.Stream]*shading{}
 	r.tiles = map[tileKey]*tileImage{}
+	r.resLow = new(int)
 	var bounds image.Rectangle
 	if c != nil {
 		bounds = c.Bounds
@@ -111,16 +118,32 @@ func (r *Renderer) lookup(cat, name cos.Name) cos.Object {
 	return r.resolve(r.lookupRaw(cat, name))
 }
 
+func (r *Renderer) markFormUnsafe() {
+	r.formUnsafe = true
+	if r.err == nil {
+		r.err = errFormUnsafe
+	}
+}
+
 func (r *Renderer) lookupRaw(cat, name cos.Name) cos.Object {
 	for i := len(r.res) - 1; i >= 0; i-- {
 		if d := r.dict(r.res[i][cat]); d != nil {
+			r.noteResourceLevel(i)
 			if v, ok := d[name]; ok {
 				return v
 			}
 			return nil
 		}
 	}
+	r.noteResourceLevel(-1)
 	return nil
+}
+
+func (r *Renderer) noteResourceLevel(level int) {
+	*r.resLow = min(*r.resLow, level)
+	if r.formProbe && level < r.formResBase {
+		r.markFormUnsafe()
+	}
 }
 
 func (r *Renderer) Run(ctx context.Context, content []byte, res cos.Dict) error {
@@ -142,7 +165,14 @@ func (r *Renderer) checkCtx() bool {
 }
 
 func (r *Renderer) exec(content []byte) error {
-	p := cos.NewParser(content)
+	if r.opt.NoPaint {
+		return r.execText(content)
+	}
+	return r.execOps(content)
+}
+
+func (r *Renderer) execOps(content []byte) error {
+	p := cos.NewContentParser(content)
 	lx := p.Lexer()
 	var args []cos.Object
 	saved := len(r.stack)
@@ -645,6 +675,10 @@ func (r *Renderer) extGState(d cos.Dict) {
 					}
 				}
 			}
+			if r.formProbe && gs.blend != BlendNormal && r.formIsolatedDepth == 0 {
+				r.markFormUnsafe()
+				return
+			}
 		case "SMask":
 			r.setSoftMask(v)
 		case "TK":
@@ -681,6 +715,10 @@ func (r *Renderer) doXObject(o cos.Object) {
 	case "Form":
 		r.drawForm(s, geom.Identity, nil)
 	case "Image":
+		if r.formProbe && r.mapper != nil {
+			r.markFormUnsafe()
+			return
+		}
 		r.drawImageXObject(s)
 	}
 }
@@ -723,9 +761,43 @@ func (r *Renderer) drawForm(s *cos.Stream, extra geom.Matrix, res cos.Dict) {
 	if r.forms[s] || r.depth > 28 || r.err != nil {
 		return
 	}
-	data, err := r.doc.StreamData(s)
-	if err != nil && len(data) == 0 {
+	if r.ctx != nil && r.ctx.Err() != nil {
+		r.err = r.ctx.Err()
 		return
+	}
+	fm := r.formMatrix(s).Mul(extra).Mul(r.gs.ctm)
+	bbox, hasBBox := r.rectOf(s.Dict["BBox"])
+	var data []byte
+	if !r.opt.NoPaint && r.c != nil {
+		clipRect := r.c.Bounds
+		if r.gs.clip != nil {
+			clipRect = clipRect.Intersect(r.gs.clip.Rect)
+		}
+		if clipRect.Empty() {
+			return
+		}
+		if hasBBox {
+			if bbox.Empty() {
+				return
+			}
+			if raster.DeviceRect(fm.TransformRect(bbox), clipRect).Empty() {
+				return
+			}
+		}
+		if !r.inFormCache && res == nil && hasBBox && r.cache != nil && r.cache.forms != nil {
+			handled, fallbackData := r.tryDrawFormCached(s, fm, bbox, clipRect)
+			if handled {
+				return
+			}
+			data = fallbackData
+		}
+	}
+	if data == nil {
+		var err error
+		data, err = r.doc.StreamData(s)
+		if err != nil && len(data) == 0 {
+			return
+		}
 	}
 	r.forms[s] = true
 	r.depth++
@@ -736,11 +808,11 @@ func (r *Renderer) drawForm(s *cos.Stream, extra geom.Matrix, res cos.Dict) {
 	r.pushState()
 	defer r.popState()
 	gs := r.gs
-	gs.ctm = r.formMatrix(s).Mul(extra).Mul(gs.ctm)
+	gs.ctm = fm
 	savedBase := r.patBase
 	r.patBase = gs.ctm
 	defer func() { r.patBase = savedBase }()
-	if bbox, ok := r.rectOf(s.Dict["BBox"]); ok {
+	if hasBBox {
 		r.ClipRect(bbox)
 	}
 	if res == nil {
@@ -803,6 +875,10 @@ func (r *Renderer) inlineImage(lx *cos.Lexer, content []byte) {
 	}
 	lx.SetPos(next)
 	if r.visible() {
+		if r.formProbe && r.mapper != nil {
+			r.markFormUnsafe()
+			return
+		}
 		r.drawInlineImage(dict, data)
 	}
 }

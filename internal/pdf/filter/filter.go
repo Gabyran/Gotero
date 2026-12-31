@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/klauspost/compress/flate"
 	"github.com/klauspost/compress/zlib"
@@ -78,6 +79,74 @@ func IsImageFilter(name string) bool {
 	return false
 }
 
+type zlibReaderItem struct {
+	br bytes.Reader
+	zr io.ReadCloser
+}
+
+type flateReaderItem struct {
+	br bytes.Reader
+	fr io.ReadCloser
+}
+
+var (
+	zlibPool  sync.Pool
+	flatePool sync.Pool
+	chunkPool = sync.Pool{
+		New: func() any {
+			b := make([]byte, copyChunk)
+			return &b
+		},
+	}
+)
+
+func acquireZlib(data []byte) (*zlibReaderItem, error) {
+	if v := zlibPool.Get(); v != nil {
+		item := v.(*zlibReaderItem)
+		item.br.Reset(data)
+		if err := item.zr.(zlib.Resetter).Reset(&item.br, nil); err != nil {
+			item.br.Reset(nil)
+			zlibPool.Put(item)
+			return nil, err
+		}
+		return item, nil
+	}
+	item := &zlibReaderItem{}
+	item.br.Reset(data)
+	zr, err := zlib.NewReader(&item.br)
+	if err != nil {
+		item.br.Reset(nil)
+		return nil, err
+	}
+	item.zr = zr
+	return item, nil
+}
+
+func releaseZlib(item *zlibReaderItem) {
+	_ = item.zr.Close()
+	item.br.Reset(nil)
+	zlibPool.Put(item)
+}
+
+func acquireFlate(data []byte) *flateReaderItem {
+	if v := flatePool.Get(); v != nil {
+		item := v.(*flateReaderItem)
+		item.br.Reset(data)
+		_ = item.fr.(flate.Resetter).Reset(&item.br, nil)
+		return item
+	}
+	item := &flateReaderItem{}
+	item.br.Reset(data)
+	item.fr = flate.NewReader(&item.br)
+	return item
+}
+
+func releaseFlate(item *flateReaderItem) {
+	_ = item.fr.Close()
+	item.br.Reset(nil)
+	flatePool.Put(item)
+}
+
 func readLimited(r io.Reader, limit int, hint int) ([]byte, error) {
 	return readLimitedCtx(nil, r, limit, hint)
 }
@@ -94,48 +163,126 @@ func readLimitedCtx(ctx context.Context, r io.Reader, limit int, hint int) ([]by
 	if initCap < limit {
 		initCap = min(limit+1, initCap+64)
 	}
-	out := make([]byte, 0, initCap)
+	first := make([]byte, 0, initCap)
+	for len(first) < cap(first) {
+		if ctx != nil {
+			if err := ctx.Err(); err != nil {
+				return first, err
+			}
+		}
+		end := cap(first)
+		if end-len(first) > copyChunk {
+			end = len(first) + copyChunk
+		}
+		n, rerr := r.Read(first[len(first):end])
+		first = first[:len(first)+n]
+		if len(first) > limit {
+			return first[:limit], ErrLimit
+		}
+		if rerr == io.EOF {
+			return first, nil
+		}
+		if rerr != nil {
+			return first, rerr
+		}
+	}
+
+	type chunkSlice struct {
+		cp *[]byte
+		n  int
+	}
+	var stackChunks [64]chunkSlice
+	chunks := stackChunks[:0]
+	total := len(first)
+	defer func() {
+		for _, ch := range chunks {
+			chunkPool.Put(ch.cp)
+		}
+	}()
+
+	var retErr error
 	for {
 		if ctx != nil {
 			if err := ctx.Err(); err != nil {
-				return out, err
+				retErr = err
+				break
 			}
 		}
-		if len(out) == cap(out) {
-			if len(out) > limit {
-				return out[:limit], ErrLimit
+		if total > limit {
+			retErr = ErrLimit
+			break
+		}
+		cp := chunkPool.Get().(*[]byte)
+		buf := *cp
+		filled := 0
+		done := false
+		for filled < len(buf) {
+			if ctx != nil {
+				if err := ctx.Err(); err != nil {
+					retErr = err
+					done = true
+					break
+				}
 			}
-			nextCap := cap(out) * 2
-			if nextCap < 4096 {
-				nextCap = 4096
+			maxRead := len(buf) - filled
+			if rem := limit + 1 - total; rem < maxRead {
+				maxRead = rem
 			}
-			if nextCap > limit+1 {
-				nextCap = limit + 1
+			if maxRead <= 0 {
+				retErr = ErrLimit
+				done = true
+				break
 			}
-			grown := make([]byte, len(out), nextCap)
-			copy(grown, out)
-			out = grown
+			n, rerr := r.Read(buf[filled : filled+maxRead])
+			filled += n
+			total += n
+			if total > limit {
+				retErr = ErrLimit
+				done = true
+				break
+			}
+			if rerr == io.EOF {
+				done = true
+				break
+			}
+			if rerr != nil {
+				retErr = rerr
+				done = true
+				break
+			}
 		}
-
-		end := cap(out)
-		if end-len(out) > copyChunk {
-			end = len(out) + copyChunk
+		if filled > 0 {
+			chunks = append(chunks, chunkSlice{cp: cp, n: filled})
+		} else {
+			chunkPool.Put(cp)
 		}
-		n, rerr := r.Read(out[len(out):end])
-		out = out[:len(out)+n]
-		if len(out) > limit {
-			return out[:limit], ErrLimit
-		}
-		if rerr == io.EOF {
-			return out, nil
-		}
-		if rerr != nil {
-			return out, rerr
+		if done {
+			break
 		}
 	}
+
+	outLen := total
+	if outLen > limit {
+		outLen = limit
+	}
+	if len(chunks) == 0 {
+		return first[:outLen], retErr
+	}
+	out := make([]byte, outLen)
+	off := copy(out, first)
+	for _, ch := range chunks {
+		if off >= outLen {
+			break
+		}
+		off += copy(out[off:], (*ch.cp)[:ch.n])
+	}
+	return out, retErr
 }
 
-const copyChunk = 1 << 20
+const (
+	copyChunk       = 1 << 20
+	maxUnhintedInit = 2 << 20
+)
 
 func Flate(data []byte, limit int) ([]byte, error) {
 	return FlateCtx(nil, data, limit)
@@ -153,13 +300,13 @@ func flateHintCtx(ctx context.Context, data []byte, limit, hint int) ([]byte, er
 		data = data[1:]
 	}
 	if hint <= 0 {
-		hint = len(data) * 4
+		hint = min(len(data)*4, maxUnhintedInit)
 	}
 	if len(data) >= 2 && (uint(data[0])<<8|uint(data[1]))%31 == 0 && data[0]&0x0f == 8 {
-		zr, err := zlib.NewReader(bytes.NewReader(data))
+		zitem, err := acquireZlib(data)
 		if err == nil {
-			out, err := readLimitedCtx(ctx, zr, limit, hint)
-			_ = zr.Close()
+			out, err := readLimitedCtx(ctx, zitem.zr, limit, hint)
+			releaseZlib(zitem)
 			if ctx != nil && ctx.Err() != nil {
 				return out, err
 			}
@@ -170,9 +317,9 @@ func flateHintCtx(ctx context.Context, data []byte, limit, hint int) ([]byte, er
 				return out, nil
 			}
 		}
-		fr := flate.NewReader(bytes.NewReader(data[2:]))
-		raw, err := readLimitedCtx(ctx, fr, limit, hint)
-		_ = fr.Close()
+		fitem := acquireFlate(data[2:])
+		raw, err := readLimitedCtx(ctx, fitem.fr, limit, hint)
+		releaseFlate(fitem)
 		if ctx != nil && ctx.Err() != nil {
 			return raw, err
 		}
@@ -184,9 +331,9 @@ func flateHintCtx(ctx context.Context, data []byte, limit, hint int) ([]byte, er
 		}
 		return nil, err
 	}
-	fr := flate.NewReader(bytes.NewReader(data))
-	out, err := readLimitedCtx(ctx, fr, limit, hint)
-	_ = fr.Close()
+	fitem := acquireFlate(data)
+	out, err := readLimitedCtx(ctx, fitem.fr, limit, hint)
+	releaseFlate(fitem)
 	if ctx != nil && ctx.Err() != nil {
 		return out, err
 	}

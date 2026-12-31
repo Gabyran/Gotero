@@ -53,6 +53,7 @@ type Canvas struct {
 	span   []uint8
 	Tol    float64
 	memo   clipMemo
+	pc     *pathCache
 }
 
 type clipMemo struct {
@@ -110,6 +111,10 @@ func (c *Canvas) Fill(r image.Rectangle, col [4]uint8) {
 var covPool sync.Pool
 
 func (c *Canvas) Release() {
+	if c.pc != nil {
+		c.pc.reset()
+		c.pc = nil
+	}
 	if c.cov != nil {
 		if cap(c.cov.Pix) <= 4<<20 {
 			covPool.Put(c.cov)
@@ -123,6 +128,12 @@ func (c *Canvas) Release() {
 }
 
 func (c *Canvas) scratch(r image.Rectangle) *raster.Mask {
+	m := c.scratchNoClear(r)
+	clear(m.Pix)
+	return m
+}
+
+func (c *Canvas) scratchNoClear(r image.Rectangle) *raster.Mask {
 	n := r.Dx() * r.Dy()
 	if c.cov == nil {
 		c.cov, _ = covPool.Get().(*raster.Mask)
@@ -133,54 +144,227 @@ func (c *Canvas) scratch(r image.Rectangle) *raster.Mask {
 	c.cov.Rect = r
 	c.cov.Stride = r.Dx()
 	c.cov.Pix = c.cov.Pix[:n]
-	clear(c.cov.Pix)
 	return c.cov
 }
 
+func drawAlpha(a float64) uint32 {
+	if a <= 0 {
+		return 0
+	}
+	if a >= 1 {
+		return 255
+	}
+	return uint32(math.Round(a * 255))
+}
+
 func (c *Canvas) clipRect(d *Draw) image.Rectangle {
-	r := c.Bounds
+	r := c.Bounds.Intersect(c.top().img.Rect)
 	if d.Clip != nil {
 		r = r.Intersect(d.Clip.Rect)
+		if d.Clip.Mask != nil {
+			r = r.Intersect(d.Clip.Mask.Rect)
+		}
+	}
+	if d.SoftMask != nil {
+		r = r.Intersect(d.SoftMask.Rect)
 	}
 	return r
 }
 
-func (c *Canvas) rasterPath(p *geom.Path, m geom.Matrix, eo bool, lim image.Rectangle) (*raster.Mask, image.Rectangle) {
-	b := raster.DeviceRect(m.TransformRect(p.Bounds()), lim)
-	if b.Empty() {
-		return nil, b
+func (c *Canvas) skipDraw(d *Draw) bool {
+	if d == nil || drawAlpha(d.Alpha) == 0 {
+		return true
 	}
-	c.z.Reset(b)
-	raster.Flatten(p, m, c.Tol, c.z)
-	cov := c.scratch(b)
+	L := c.top()
+	return d.Paint == nil && d.Color == ([4]uint8{}) && d.Blend == BlendNormal && !L.knockout && L.shape == nil
+}
+
+func (c *Canvas) maskedOut(b image.Rectangle, d *Draw) bool {
+	area := b.Dx() * b.Dy()
+	if area > 4096 {
+		return false
+	}
+	if d.Clip != nil && d.Clip.Mask != nil && !b.In(d.Clip.OpaqueRect) {
+		if maskAllZero(d.Clip.Mask, b) {
+			return true
+		}
+	}
+	if d.SoftMask != nil {
+		if maskAllZero(d.SoftMask, b) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Canvas) drawWithCache(p *geom.Path, m geom.Matrix, kind pathKind, st raster.StrokeStyle, b, lim image.Rectangle, d *Draw) bool {
+	if b.Dx() > pathCacheMaxDim || b.Dy() > pathCacheMaxDim {
+		return false
+	}
+	if len(p.Ops) > pathCacheMaxOps || len(p.Pts) > pathCacheMaxPts {
+		return false
+	}
+	if kind == pathKindStroke && len(st.Dash) > pathCacheMaxDash {
+		return false
+	}
+	if c.pc == nil {
+		c.pc = newPathCache(pathCacheMaxBytes)
+	}
+	spec := &c.pc.spec
+	if !buildShapeSpec(spec, p, m, kind, st, c.Tol) {
+		return false
+	}
+	eo := kind == pathKindFillEO
+	ge := c.pc.lookupGeom(spec)
+	var edges raster.EdgeList
+	if ge != nil {
+		edges = ge.edges
+		if edges.Empty() {
+			return true
+		}
+		mk := maskKey{geomID: ge.id, fx: spec.fxBits, fy: spec.fyBits}
+		if me := c.pc.lookupMask(mk); me != nil {
+			shifted := raster.Mask{
+				Rect:   me.mask.Rect.Add(image.Pt(spec.ox, spec.oy)),
+				Stride: me.mask.Stride,
+				Pix:    me.mask.Pix,
+			}
+			c.composite(&shifted, shifted.Rect, d)
+			return true
+		}
+		c.rasterEdges(edges, spec.ox, spec.oy, spec.fx, spec.fy, eo, lim, d, mk, true)
+		return true
+	}
+	if !c.pc.geomRepeated(spec.hash) {
+		return false
+	}
+	c.pc.ec.Reset(spec.p0.X, spec.p0.Y)
+	if kind == pathKindStroke {
+		raster.Stroke(p, m, st, c.Tol, &c.pc.ec)
+	} else {
+		raster.Flatten(p, m, c.Tol, &c.pc.ec)
+	}
+	edges = c.pc.ec.Finish()
+	ge = c.pc.putGeom(spec, edges)
+	if edges.Empty() {
+		return true
+	}
+	var mk maskKey
+	canPromote := false
+	if ge != nil {
+		mk = maskKey{geomID: ge.id, fx: spec.fxBits, fy: spec.fyBits}
+		canPromote = true
+	}
+	c.rasterEdges(edges, spec.ox, spec.oy, spec.fx, spec.fy, eo, lim, d, mk, canPromote)
+	return true
+}
+
+func (c *Canvas) canDirectBlend(rb image.Rectangle, d *Draw) bool {
+	L := c.top()
+	if d.Paint != nil || d.SoftMask != nil || L.shape != nil || L.knockout || d.Blend != BlendNormal {
+		return false
+	}
+	if d.Clip != nil && d.Clip.Mask != nil && !rb.In(d.Clip.OpaqueRect) {
+		return false
+	}
+	return rb.In(L.img.Rect)
+}
+
+func (c *Canvas) rasterEdges(edges raster.EdgeList, ox, oy int, fx, fy float32, eo bool, lim image.Rectangle, d *Draw, mk maskKey, canPromote bool) {
+	fullRect := image.Rect(
+		ox+int(math.Floor(float64(edges.MinX+fx)))-1,
+		oy+int(math.Floor(float64(edges.MinY+fy)))-1,
+		ox+int(math.Ceil(float64(edges.MaxX+fx)))+2,
+		oy+int(math.Ceil(float64(edges.MaxY+fy)))+2,
+	)
+	rb := fullRect.Intersect(lim)
+	if rb.Empty() {
+		return
+	}
+	if canPromote && c.pc.phaseRepeated(mk) && fullRect.Dx() <= pathCacheMaxDim && fullRect.Dy() <= pathCacheMaxDim {
+		c.z.Reset(fullRect)
+		c.z.AddEdges(edges, float32(ox-fullRect.Min.X)+fx, float32(oy-fullRect.Min.Y)+fy)
+		cov := c.scratchNoClear(fullRect)
+		u := c.z.Rasterize(eo, cov)
+		if u.Empty() {
+			return
+		}
+		c.pc.putMask(mk, u.Sub(image.Pt(ox, oy)), cov, u)
+		c.composite(cov, u, d)
+		return
+	}
+	c.z.Reset(rb)
+	c.z.AddEdges(edges, float32(ox-rb.Min.X)+fx, float32(oy-rb.Min.Y)+fy)
+	if c.canDirectBlend(rb, d) {
+		c.z.RasterizeRGBA(eo, c.top().img, d.Color, drawAlpha(d.Alpha))
+		return
+	}
+	cov := c.scratchNoClear(rb)
 	u := c.z.Rasterize(eo, cov)
-	return cov, u
+	if u.Empty() {
+		return
+	}
+	c.composite(cov, u, d)
 }
 
 func (c *Canvas) FillPath(p *geom.Path, m geom.Matrix, eo bool, d *Draw) {
-	cov, u := c.rasterPath(p, m, eo, c.clipRect(d))
-	if cov == nil || u.Empty() {
+	if p == nil || len(p.Ops) == 0 || len(p.Pts) == 0 || c.skipDraw(d) {
+		return
+	}
+	lim := c.clipRect(d)
+	if lim.Empty() {
+		return
+	}
+	b := raster.DeviceRect(m.TransformRect(p.Bounds()), lim)
+	if b.Empty() || c.maskedOut(b, d) {
+		return
+	}
+	kind := pathKindFillNZ
+	if eo {
+		kind = pathKindFillEO
+	}
+	if c.drawWithCache(p, m, kind, raster.StrokeStyle{}, b, lim, d) {
+		return
+	}
+	c.z.Reset(b)
+	raster.Flatten(p, m, c.Tol, c.z)
+	if c.canDirectBlend(b, d) {
+		c.z.RasterizeRGBA(eo, c.top().img, d.Color, drawAlpha(d.Alpha))
+		return
+	}
+	cov := c.scratchNoClear(b)
+	u := c.z.Rasterize(eo, cov)
+	if u.Empty() {
 		return
 	}
 	c.composite(cov, u, d)
 }
 
 func (c *Canvas) StrokePath(p *geom.Path, m geom.Matrix, st raster.StrokeStyle, d *Draw) {
-	lim := c.clipRect(d)
-	w := st.Width
-	if st.MinWidth > w*m.MaxExpansion() {
-		w = st.MinWidth / math.Max(m.ExpansionFactor(), 1e-9)
+	if p == nil || len(p.Ops) == 0 || len(p.Pts) == 0 || c.skipDraw(d) {
+		return
 	}
-	ext := w/2*math.Max(st.MiterLimit, 1.5) + 1
+	lim := c.clipRect(d)
+	if lim.Empty() {
+		return
+	}
+	ext := raster.StrokeBoundsExpand(m, st)
 	bb := p.Bounds()
 	bb = geom.Rect{X0: bb.X0 - ext, Y0: bb.Y0 - ext, X1: bb.X1 + ext, Y1: bb.Y1 + ext}
 	b := raster.DeviceRect(m.TransformRect(bb), lim)
-	if b.Empty() {
+	if b.Empty() || c.maskedOut(b, d) {
+		return
+	}
+	if c.drawWithCache(p, m, pathKindStroke, st, b, lim, d) {
 		return
 	}
 	c.z.Reset(b)
 	raster.Stroke(p, m, st, c.Tol, c.z)
-	cov := c.scratch(b)
+	if c.canDirectBlend(b, d) {
+		c.z.RasterizeRGBA(false, c.top().img, d.Color, drawAlpha(d.Alpha))
+		return
+	}
+	cov := c.scratchNoClear(b)
 	u := c.z.Rasterize(false, cov)
 	if u.Empty() {
 		return

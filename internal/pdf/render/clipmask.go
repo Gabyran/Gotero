@@ -67,3 +67,22 @@ func coverage(a float64) uint8 {
 	}
 	return uint8(a*255 + 0.5)
 }
+
+func maskAllZero(m *raster.Mask, r image.Rectangle) bool {
+	r = r.Intersect(m.Rect)
+	if r.Empty() {
+		return true
+	}
+	w := r.Dx()
+	xOff := r.Min.X - m.Rect.Min.X
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		off := (y-m.Rect.Min.Y)*m.Stride + xOff
+		row := m.Pix[off : off+w]
+		for _, v := range row {
+			if v != 0 {
+				return false
+			}
+		}
+	}
+	return true
+}

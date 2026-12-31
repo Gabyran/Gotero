@@ -109,7 +109,7 @@ func (d *Document) Close() error {
 	}
 	d.closed = true
 	if d.cache != nil {
-		d.cache.Clear()
+		d.cache.Close()
 	}
 	d.extra.Range(func(k, _ any) bool {
 		d.extra.Delete(k)
