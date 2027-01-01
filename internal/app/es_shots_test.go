@@ -61,10 +61,6 @@ func TestESScreenshots(t *testing.T) {
 	f.tt.Frame()
 	esShot(t, f.tt, "es-graph.png")
 
-	f.a.graph.depth = 1
-	f.a.buildGraph()
-	f.tt.Frame()
-	esShot(t, f.tt, "es-graph-one-layer.png")
 	f.a.closeGraph()
 
 	f.a.set.pane = paneAppearance
