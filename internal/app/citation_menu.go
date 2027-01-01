@@ -49,7 +49,7 @@ func (a *App) currentCollectionID() int64 {
 
 func (a *App) exportChosenItems() {
 	ids := a.wp2bTopIDs(a.chosenIDs())
-	if len(ids) == 0 {
+	if _, _, ok := a.exportMenuItem(ids); !ok {
 		a.setStatus(tr("先选一条条目"))
 		return
 	}
