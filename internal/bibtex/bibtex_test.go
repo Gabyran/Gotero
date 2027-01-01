@@ -68,6 +68,7 @@ func TestJournalArticleBibTeX(t *testing.T) {
   editor = {Family, Given},
   journal = {Journal of Tests},
   year = {2020},
+  month = may,
   volume = {12},
   number = {3},
   pages = {1--10},
