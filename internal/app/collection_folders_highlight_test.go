@@ -134,3 +134,45 @@ func TestSwitchingToFoldersShowsTheChosenItem(t *testing.T) {
 	f.wantLit("folders", bajo, 0)
 	f.wantChosen("folders", "ITEMBBBB")
 }
+
+func TestMenuKeyOpensTheMenuOfTheChosenRow(t *testing.T) {
+	for _, c := range []struct {
+		name, nav, row string
+		nth            int
+	}{
+		{"plain list", "我的文库", bajo, 0},
+		{"own row beside a copy", "Poesía", cantos, 1},
+		{"copy inside a folder", "Poesía", cantos, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFolderFixture(t)
+			if c.nav == "Poesía" {
+				f.toggleFolder("Posguerra")
+			} else {
+				f.click(c.nav)
+				f.tt.Frame()
+			}
+			f.clickRow(c.row, c.nth)
+			f.tt.Key(ui.Shift, ui.KeyF10)
+			f.tt.Frame()
+			item, ok := f.tt.Find("移到回收站…")
+			if !ok {
+				t.Fatal("Shift+F10 opened no item menu")
+			}
+			if r := f.listedAt(c.row, c.nth); item.Y <= r.Y {
+				t.Errorf("menu item at %v, want it below the row at %v", item, r)
+			}
+			f.wantLit("menu open", c.row, c.nth)
+			if c.nav != "Poesía" {
+				return
+			}
+			f.click("从分类中移除条目…")
+			f.tt.Frame()
+			f.click("移除")
+			f.tt.Frame()
+			held := map[int][2][]string{0: {{"ITEMAAAA"}, {"ITEMCCCC"}}, 1: {{"ITEMAAAA", "ITEMCCCC"}, nil}}[c.nth]
+			f.wantHeld("Posguerra", f.coll["POSGUE01"], held[0]...)
+			f.wantHeld("Poesía", f.coll["POESIA01"], held[1]...)
+		})
+	}
+}
