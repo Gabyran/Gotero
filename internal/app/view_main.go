@@ -922,14 +922,14 @@ const doubleTapGap = 500 * time.Millisecond
 func (a *App) noteTap(r libRow) {
 	a.lib.tapped = rowTap{}
 	if r.key != r.id {
-		a.lib.tapped = rowTap{id: r.id, home: r.home, at: time.Now()}
+		a.lib.tapped = rowTap{id: r.id, home: r.home, at: ui.Current().Now()}
 	}
 }
 
 func (a *App) tappedAgain(r libRow) bool {
 	t := a.lib.tapped
 	a.lib.tapped = rowTap{}
-	return t.id == r.id && t.home == r.home && t.id != 0 && time.Since(t.at) < doubleTapGap
+	return t.id == r.id && t.home == r.home && t.id != 0 && ui.Current().Now().Sub(t.at) < doubleTapGap
 }
 
 func (a *App) toggleTableRowSelection(list []libRow, rowID int64) {
