@@ -51,6 +51,7 @@ type graphState struct {
 	open        bool
 	root        int64
 	roots       []int64
+	partial     bool
 	onlyChosen  bool
 	weakTags    bool
 	weakAuthors bool
@@ -118,6 +119,11 @@ func (a *App) openGraph(ids ...int64) {
 		a.setStatus("先选一条条目")
 		return
 	}
+	roots = a.graphDrawable(roots)
+	if len(roots) == 0 {
+		a.setStatus(tr("选中的条目在回收站里，没有图谱可画"))
+		return
+	}
 	if len(roots) > graphMaxChosen {
 		roots = roots[:graphMaxChosen]
 		a.setStatus(trf("选得太多，图谱只画前 %d 篇", graphMaxChosen))
@@ -165,33 +171,28 @@ func (a *App) buildGraph() {
 	g := &a.graph
 	g.nodes = nil
 	g.edges = nil
+	g.partial = false
 	g.hover = -1
 	g.fitted = false
-	root := g.root
-	if root == 0 {
+	g.roots = a.graphDrawable(g.roots)
+	if len(g.roots) == 0 {
+		a.setStatus(tr("选中的条目在回收站里，没有图谱可画"))
 		g.syncSignals()
 		return
 	}
+	if !slices.Contains(g.roots, g.root) {
+		g.root = g.roots[0]
+	}
+	root := g.root
 	manual, shared := a.graphManualLinks(g.roots), a.graphSharedGroups(g.roots)
 	ids := slices.Clone(g.roots)
 	if !g.onlyChosen {
 		ids = append(ids, graphClosest(g.roots, manual, shared)...)
 	}
-	rows, err := a.st.Query(`SELECT id, type, title, date, creators_sort FROM items WHERE listable=1 AND id IN (` + graphIDList(ids) + `) ORDER BY title`)
-	if err != nil {
-		a.setStatus(err.Error())
-	}
-	byID := make(map[int64]graphNode, len(ids))
-	if err == nil {
-		for rows.Next() {
-			n := graphNode{ID: rows.Int("id"), Type: rows.Str("type"), Title: rows.Str("title"), Year: displayYear(rows.Str("date")), Who: rows.Str("creators_sort")}
-			byID[n.ID] = n
-		}
-	}
+	byID := a.graphItems(ids)
 	index := make(map[int64]int, len(ids))
 	for _, id := range ids {
 		n := byID[id]
-		n.ID = id
 		if strings.TrimSpace(n.Title) == "" {
 			n.Title = "(无标题)"
 		}
@@ -199,16 +200,15 @@ func (a *App) buildGraph() {
 		index[id] = len(g.nodes)
 		g.nodes = append(g.nodes, n)
 	}
+	var lines []graphEdge
 	paired := map[[2]int]bool{}
 	link := func(x, y int, kind string) {
 		pair := [2]int{min(x, y), max(x, y)}
-		if x == y || paired[pair] || len(g.edges) >= graphMaxEdges {
+		if x == y || paired[pair] {
 			return
 		}
 		paired[pair] = true
-		g.nodes[x].Deg++
-		g.nodes[y].Deg++
-		g.edges = append(g.edges, graphEdge{A: x, B: y, Weak: kind != graphKindRelated, Kind: kind})
+		lines = append(lines, graphEdge{A: x, B: y, Weak: kind != graphKindRelated, Kind: kind})
 	}
 	for i, id := range g.roots {
 		for _, other := range manual[id] {
@@ -218,7 +218,15 @@ func (a *App) buildGraph() {
 		}
 	}
 	for _, group := range shared {
-		graphSharedPairs(group, index, len(g.roots), link)
+		if !graphSharedPairs(group, index, len(g.roots), link) {
+			g.partial = true
+		}
+	}
+	g.partial = g.partial || len(lines) > graphMaxEdges
+	g.edges = graphKeepLines(lines, len(g.nodes))
+	for _, e := range g.edges {
+		g.nodes[e.A].Deg++
+		g.nodes[e.B].Deg++
 	}
 	links := make([]graphLink, 0, len(g.edges))
 	for _, e := range g.edges {
@@ -420,6 +428,9 @@ func (a *App) graphView() {
 			ui.Spacer()
 			ui.Text(func() string {
 				gs.rev.Get()
+				if g.partial {
+					return trf("%d 个条目 · %d 条连线（太多，没画全）", len(g.nodes), len(g.edges))
+				}
 				return trf("%d 个条目 · %d 条连线", len(g.nodes), len(g.edges))
 			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Show(func() bool {
@@ -508,7 +519,7 @@ func (a *App) graphView() {
 
 func (g *graphState) labelled(i int) bool {
 	n := g.nodes[i]
-	return len(g.nodes) <= 60 || g.zoom > 1.25 || n.Root || n.ID == g.sel || i == g.hover
+	return len(g.nodes) <= 60 || g.zoom > 1.25 || n.Root && len(g.roots) == 1 || n.ID == g.sel || i == g.hover
 }
 
 func (a *App) drawGraph(p *ui.Painter, rect ui.Rect, t *ui.Theme) {

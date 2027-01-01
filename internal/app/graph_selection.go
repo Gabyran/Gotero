@@ -81,6 +81,48 @@ func (a *App) graphSharedGroups(roots []int64) []graphShared {
 	return out
 }
 
+func (a *App) graphItems(ids []int64) map[int64]graphNode {
+	out := make(map[int64]graphNode, len(ids))
+	rows, err := a.st.Query(`SELECT id, type, title, date, creators_sort FROM items WHERE listable=1 AND deleted=0 AND id IN (` + graphIDList(ids) + `)`)
+	if err != nil {
+		a.setStatus(err.Error())
+		return out
+	}
+	for rows.Next() {
+		n := graphNode{ID: rows.Int("id"), Type: rows.Str("type"), Title: rows.Str("title"), Year: displayYear(rows.Str("date")), Who: rows.Str("creators_sort")}
+		out[n.ID] = n
+	}
+	return out
+}
+
+func (a *App) graphDrawable(ids []int64) []int64 {
+	items := a.graphItems(ids)
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := items[id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func graphKeepLines(lines []graphEdge, nodes int) []graphEdge {
+	if len(lines) <= graphMaxEdges {
+		return lines
+	}
+	linked := make([]bool, nodes)
+	var kept, rest []graphEdge
+	for _, e := range lines {
+		if linked[e.A] && linked[e.B] {
+			rest = append(rest, e)
+			continue
+		}
+		linked[e.A], linked[e.B] = true, true
+		kept = append(kept, e)
+	}
+	return append(kept, rest[:graphMaxEdges-len(kept)]...)
+}
+
 func (a *App) graphManualLinks(roots []int64) map[int64][]int64 {
 	out := map[int64][]int64{}
 	for _, id := range roots {
@@ -88,6 +130,7 @@ func (a *App) graphManualLinks(roots []int64) map[int64][]int64 {
 		if err != nil {
 			continue
 		}
+		rel = a.graphDrawable(rel)
 		slices.Sort(rel)
 		out[id] = rel
 	}
@@ -137,7 +180,7 @@ func graphClosest(roots []int64, manual map[int64][]int64, shared []graphShared)
 	return out[:min(len(out), graphMaxRelated)]
 }
 
-func graphSharedPairs(group graphShared, index map[int64]int, roots int, add func(x, y int, kind string)) {
+func graphSharedPairs(group graphShared, index map[int64]int, roots int, add func(x, y int, kind string)) bool {
 	var mine, others []int
 	for _, id := range group.items {
 		switch i, ok := index[id]; {
@@ -147,9 +190,10 @@ func graphSharedPairs(group graphShared, index map[int64]int, roots int, add fun
 			others = append(others, i)
 		}
 	}
+	chained := len(mine) > graphPairUpTo
 	for m, i := range mine {
 		rest := mine[m+1:]
-		if len(mine) > graphPairUpTo {
+		if chained {
 			rest = rest[:min(1, len(rest))]
 		}
 		for _, j := range rest {
@@ -159,6 +203,7 @@ func graphSharedPairs(group graphShared, index map[int64]int, roots int, add fun
 			add(i, j, group.kind)
 		}
 	}
+	return !chained
 }
 
 func graphLineColor(kind string) s.Color {
