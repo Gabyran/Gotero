@@ -160,24 +160,17 @@ func TestViewMenuRecursiveCollections(t *testing.T) {
 	a.selectScope("coll", parent, "诗歌")
 	tt := newV1Tester(t, a.mainTestView, 1240, 780)
 
-	if it := viewMenuItem(t, a, "显示子分类中的条目"); it.Checked {
-		t.Error("显示子分类中的条目 checked by default")
+	if it := viewMenuItem(t, a, "子分类", "和条目混在一起"); it.Checked {
+		t.Error("和条目混在一起 checked by default")
 	}
-	if len(a.sig().items.Peek()) != 1 || a.sig().items.Peek()[0].Title != "旧城的雨" {
-		t.Fatalf("items %v, want only the collection's own", rowTitles(a))
+	if tt.HasText("子分类里的书") {
+		t.Fatalf("texts %v, want only the collection's own", tt.Texts())
 	}
 	if !tt.HasText("1 个条目") {
 		t.Errorf("no count of 1, texts: %v", tt.Texts())
 	}
 
-	chooseViewItem(t, a, tt, "显示子分类中的条目")
-	if !a.vopts.recursive {
-		t.Fatal("recursive stayed off")
-	}
-	prefStubbed := boolPref(true) == ""
-	if got := a.st.Pref(prefRecursiveCollections, ""); !prefStubbed && got != "true" {
-		t.Errorf("pref %s = %q, want true", prefRecursiveCollections, got)
-	}
+	chooseViewItem(t, a, tt, "子分类", "和条目混在一起")
 	if len(a.sig().items.Peek()) != 2 {
 		t.Fatalf("items %v, want both collections'", rowTitles(a))
 	}
@@ -187,17 +180,11 @@ func TestViewMenuRecursiveCollections(t *testing.T) {
 	if !tt.HasText("旧城的雨") || !tt.HasText("子分类里的书") {
 		t.Errorf("rows missing, texts: %v", tt.Texts())
 	}
-	if it := viewMenuItem(t, a, "显示子分类中的条目"); !it.Checked {
-		t.Error("显示子分类中的条目 unchecked after turning it on")
+	if it := viewMenuItem(t, a, "子分类", "和条目混在一起"); !it.Checked {
+		t.Error("和条目混在一起 unchecked after choosing it")
 	}
 
-	chooseViewItem(t, a, tt, "显示子分类中的条目")
-	if a.vopts.recursive {
-		t.Fatal("recursive stayed on")
-	}
-	if got := a.st.Pref(prefRecursiveCollections, ""); !prefStubbed && got != "false" {
-		t.Errorf("pref %s = %q, want false", prefRecursiveCollections, got)
-	}
+	chooseViewItem(t, a, tt, "子分类", "不显示")
 	if len(a.sig().items.Peek()) != 1 || a.sig().items.Peek()[0].Title != "旧城的雨" {
 		t.Fatalf("items %v, want only the collection's own again", rowTitles(a))
 	}

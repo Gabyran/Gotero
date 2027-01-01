@@ -412,7 +412,7 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		"布局", "密度", "字体大小", "笔记字体大小",
 		"阅读器", "放大", "缩小", "重置缩放", "自动调整大小", "适应页面宽度", "适应页面高度",
 		"手形工具", "滚动", "拆分视图",
-		"列", "排序方式", "显示子分类中的条目",
+		"列", "排序方式", "子分类",
 	})
 	readerHdr := menuByLabel(view, "阅读器")
 	if readerHdr == nil || !readerHdr.Disabled {
