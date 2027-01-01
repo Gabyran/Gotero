@@ -222,7 +222,7 @@ func TestSeparateClicksOnACopyDoNotOpenIt(t *testing.T) {
 	f.a.openNative = func(int64) { opened++ }
 	at := f.rowPoint(arco, 0)
 	f.tt.ClickCount(at, 1)
-	time.Sleep(600 * time.Millisecond)
+	f.tt.Advance(600 * time.Millisecond)
 	f.tt.ClickCount(at, 1)
 	if opened != 0 {
 		t.Errorf("two separate clicks opened the item %d times", opened)
