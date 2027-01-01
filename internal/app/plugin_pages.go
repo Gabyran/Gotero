@@ -516,7 +516,7 @@ func (a *App) plugFocusMain() {
 func (a *App) tryGraph() {
 	a.settingsCap(tr("试一试"), nil)
 	a.pluginTryCard(func() {
-		pluginTryNote(tr("以一篇文献为中心，把共同作者、共同标签的文献连起来，点节点能继续展开。"))
+		pluginTryNote(tr("把选中的文献，和跟它们有共同作者、共同标签的文献连成一张图。"))
 	}, func() string {
 		if title := a.plugSelectedTitle(); title != "" {
 			return trf("从你选中的「%s」出发", truncate(title, 40))
@@ -526,7 +526,7 @@ func (a *App) tryGraph() {
 		ui.PrimaryButton(tr("打开关系图谱")).
 			Disabled(func() bool { return a.plugSelectedTitle() == "" }).
 			OnClick(func() {
-				a.openGraph(0)
+				a.openGraph(a.regularIDs(a.topIDs(a.chosenIDs()))...)
 				a.plugFocusMain()
 			})
 	})
