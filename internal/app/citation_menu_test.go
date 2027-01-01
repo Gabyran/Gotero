@@ -1,11 +1,13 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"gotero/internal/cite"
 	"gotero/internal/i18n"
 	"gotero/internal/platform"
 )
@@ -147,5 +149,112 @@ func TestCitationMenuInEnglish(t *testing.T) {
 	want := "Copy Citation|Copy Bibliography|Create Bibliography…|-|Import…|Import from Clipboard|Export Selected Items…|Export Library…|Auto-Export as .bib…|-|Citation Styles…|.bib Fields…|-|RTF Scan|Word Plugin…"
 	if got := strings.Join(menuLabels(citationMenu(t, a)), "|"); got != want {
 		t.Fatalf("citation menu = %s, want %s", got, want)
+	}
+}
+
+func TestCitationMenuOpensSettingsFromAnotherWindow(t *testing.T) {
+	a := emptyApp(t)
+	opened := 0
+	a.openSettingsFn = func() { opened++ }
+	b := a.openMainWindow(newWindowOptions{})
+	a.menuOS, b.menuOS = platform.Darwin, platform.Darwin
+	for _, label := range []string{"引用样式…", "Word 插件…"} {
+		a.set.pane = paneGeneral
+		chooseCitation(t, b, label)
+		if a.set.pane != paneCite {
+			t.Errorf("%s in the second window left the settings on page %d, want %d", label, a.set.pane, paneCite)
+		}
+	}
+	if opened != 2 {
+		t.Errorf("settings opened %d times, want 2", opened)
+	}
+}
+
+func TestCitationMenuSettingsBeforeTheWindowIsReady(t *testing.T) {
+	a := emptyApp(t)
+	a.openSettingsFn = nil
+	chooseCitation(t, a, "引用样式…")
+	if a.set.pane != paneCite {
+		t.Errorf("settings page %d, want %d", a.set.pane, paneCite)
+	}
+}
+
+func TestCitationMenuDialogsShowWhileReading(t *testing.T) {
+	for label, title := range map[string]string{"创建参考文献表…": "生成参考文献", "RTF 扫描": "RTF 扫描"} {
+		t.Run(label, func(t *testing.T) {
+			a, atts := tabsApp(t, 1)
+			tt := newV1Tester(t, a.rootView, 1100, 800)
+			settle(tt, 4)
+			a.choose(a.sig().items.Peek()[0].ID)
+			a.openTab(atts[0])
+			settle(tt, 6)
+			if a.currentRootMode().kind != "pdf" || tt.HasText(title) {
+				t.Fatalf("not reading: mode %q, texts %v", a.currentRootMode().kind, tt.Texts())
+			}
+			chooseCitation(t, a, label)
+			settle(tt, 6)
+			if !tt.HasText(title) {
+				t.Errorf("%s shows nothing in the reader: %v", label, tt.Texts())
+			}
+		})
+	}
+}
+
+func TestCitationMenuTellsCitationFromBibliography(t *testing.T) {
+	f := newLibFixture(t)
+	f.click("Arco de la niebla")
+	var asked []bool
+	f.a.imp.clip = func(cite.Content) error { return nil }
+	f.a.imp.quote = func(_ context.Context, _ []map[string]any, citation bool) (*cite.Content, error) {
+		asked = append(asked, citation)
+		return &cite.Content{Text: "x"}, nil
+	}
+	chooseCitation(t, f.a, "复制引文")
+	f.a.settle()
+	chooseCitation(t, f.a, "复制参考文献")
+	f.a.settle()
+	if len(asked) != 2 || !asked[0] || asked[1] {
+		t.Errorf("asked for citations %v, want [true false]", asked)
+	}
+}
+
+func TestCitationMenuExportsTheWholeLibrary(t *testing.T) {
+	f := newLibFixture(t)
+	f.click("Arco de la niebla")
+	chooseCitation(t, f.a, "导出文库…")
+	if d := f.a.imp.exp; d == nil || len(d.ids) != 4 || !d.colls {
+		t.Errorf("export dialog = %+v, want all 4 items", d)
+	}
+}
+
+func TestCitationMenuStartsFromTheOpenCollection(t *testing.T) {
+	f := newLibFixture(t)
+	if got := f.a.currentCollectionID(); got != 0 {
+		t.Errorf("in the library: collection %d, want 0", got)
+	}
+	f.click("Poesía")
+	if got := f.a.currentCollectionID(); got != f.coll["POESIA01"] {
+		t.Errorf("in Poesía: collection %d, want %d", got, f.coll["POESIA01"])
+	}
+}
+
+func TestCitationMenuRefusesToExportABareAttachment(t *testing.T) {
+	f := newLibFixture(t)
+	if err := f.a.st.Exec(`UPDATE items SET parent=0, listable=1 WHERE key='ATTAAAAA'`); err != nil {
+		t.Fatal(err)
+	}
+	f.a.invalidateLibCache()
+	f.a.reload()
+	f.tt.Frame()
+	f.a.choose(f.item["ATTAAAAA"])
+	if _, ok := f.a.index[f.item["ATTAAAAA"]]; !ok {
+		t.Fatal("the attachment is not listed on its own")
+	}
+	chooseCitation(t, f.a, "导出所选条目…")
+	if f.a.imp.exp != nil {
+		t.Error("an export with nothing in it opened")
+	}
+	if got := f.a.status; got != "先选一条条目" {
+		t.Errorf("status %q", got)
 	}
 }
