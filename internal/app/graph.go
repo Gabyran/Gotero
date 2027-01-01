@@ -1,25 +1,22 @@
 package app
 
 import (
-	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/icons"
-	"gotero/internal/store"
 )
 
 const (
-	graphMaxNodes     = 500
-	graphMaxEdges     = 1200
-	graphNodeRadius   = 7
-	graphMinZoom      = 0.25
-	graphMaxZoom      = 2.6
-	graphLabelMax     = 18
-	graphDefaultDepth = 2
+	graphMaxChosen  = 450
+	graphMaxEdges   = 1200
+	graphNodeRadius = 7
+	graphMinZoom    = 0.25
+	graphMaxZoom    = 2.6
+	graphLabelMax   = 18
 )
 
 type graphNode struct {
@@ -28,7 +25,6 @@ type graphNode struct {
 	Type  string
 	Year  string
 	Who   string
-	Depth int
 	Deg   int
 	Root  bool
 	X     float32
@@ -44,7 +40,7 @@ type graphEdge struct {
 
 type graphSignals struct {
 	rev         *ui.Signal[int]
-	depth       *ui.Signal[int]
+	scope       *ui.Signal[int]
 	weakTags    *ui.Signal[bool]
 	weakAuthors *ui.Signal[bool]
 	hover       *ui.Signal[int]
@@ -54,7 +50,8 @@ type graphSignals struct {
 type graphState struct {
 	open        bool
 	root        int64
-	depth       int
+	roots       []int64
+	onlyChosen  bool
 	weakTags    bool
 	weakAuthors bool
 	nodes       []graphNode
@@ -76,13 +73,9 @@ type graphState struct {
 
 func (g *graphState) sig() *graphSignals {
 	if g.sigs == nil {
-		d := g.depth - 1
-		if d < 0 {
-			d = 0
-		}
 		g.sigs = &graphSignals{
 			rev:         ui.NewSignal(0),
-			depth:       ui.NewSignal(d),
+			scope:       ui.NewSignal(g.scopeIndex()),
 			weakTags:    ui.NewSignal(g.weakTags),
 			weakAuthors: ui.NewSignal(g.weakAuthors),
 			hover:       ui.NewSignal(g.hover),
@@ -91,15 +84,18 @@ func (g *graphState) sig() *graphSignals {
 	return g.sigs
 }
 
+func (g *graphState) scopeIndex() int {
+	if g.onlyChosen {
+		return 1
+	}
+	return 0
+}
+
 func (g *graphState) syncSignals() {
 	if g.sigs == nil {
 		return
 	}
-	d := g.depth - 1
-	if d < 0 {
-		d = 0
-	}
-	g.sigs.depth.Set(d)
+	g.sigs.scope.Set(g.scopeIndex())
 	g.sigs.weakTags.Set(g.weakTags)
 	g.sigs.weakAuthors.Set(g.weakAuthors)
 	g.sigs.hover.Set(g.hover)
@@ -113,22 +109,31 @@ func (g *graphState) repaint() {
 	}
 }
 
-func (a *App) openGraph(id int64) {
-	if id == 0 {
-		id = a.detailID()
+func (a *App) openGraph(ids ...int64) {
+	roots := uniqueTopIDs(ids)
+	if id := a.detailID(); len(roots) == 0 && id != 0 {
+		roots = []int64{id}
 	}
-	if id == 0 {
+	if len(roots) == 0 {
 		a.setStatus("先选一条条目")
 		return
 	}
+	if len(roots) > graphMaxChosen {
+		roots = roots[:graphMaxChosen]
+		a.setStatus(trf("选得太多，图谱只画前 %d 篇", graphMaxChosen))
+	}
+	sel := int64(0)
+	if len(roots) == 1 {
+		sel = roots[0]
+	}
 	a.graph = graphState{
 		open:        true,
-		root:        id,
-		depth:       graphDefaultDepth,
+		root:        roots[0],
+		roots:       roots,
 		weakTags:    true,
 		weakAuthors: true,
 		zoom:        1,
-		sel:         id,
+		sel:         sel,
 		hover:       -1,
 	}
 	a.buildGraph()
@@ -167,40 +172,12 @@ func (a *App) buildGraph() {
 		g.syncSignals()
 		return
 	}
-	depth := g.depth
-	if depth < 1 {
-		depth = 1
+	manual, shared := a.graphManualLinks(g.roots), a.graphSharedGroups(g.roots)
+	ids := slices.Clone(g.roots)
+	if !g.onlyChosen {
+		ids = append(ids, graphClosest(g.roots, manual, shared)...)
 	}
-	if depth > 2 {
-		depth = 2
-	}
-	ids := []int64{root}
-	seen := map[int64]bool{root: true}
-	frontier := []int64{root}
-	for d := 1; d <= depth && len(frontier) > 0 && len(ids) < graphMaxNodes; d++ {
-		var next []int64
-		for _, id := range frontier {
-			rel, err := a.st.RelatedItems(id)
-			if err != nil {
-				continue
-			}
-			sort.Slice(rel, func(i, j int) bool { return rel[i] < rel[j] })
-			for _, n := range rel {
-				if seen[n] || len(ids) >= graphMaxNodes {
-					continue
-				}
-				seen[n] = true
-				ids = append(ids, n)
-				next = append(next, n)
-			}
-		}
-		frontier = next
-	}
-	list := make([]string, 0, len(ids))
-	for _, id := range ids {
-		list = append(list, fmt.Sprint(id))
-	}
-	rows, err := a.st.Query(`SELECT id, type, title, date, creators_sort FROM items WHERE listable=1 AND id IN (` + strings.Join(list, ",") + `) ORDER BY title`)
+	rows, err := a.st.Query(`SELECT id, type, title, date, creators_sort FROM items WHERE listable=1 AND id IN (` + graphIDList(ids) + `) ORDER BY title`)
 	if err != nil {
 		a.setStatus(err.Error())
 	}
@@ -211,27 +188,6 @@ func (a *App) buildGraph() {
 			byID[n.ID] = n
 		}
 	}
-	depthOf := map[int64]int{root: 0}
-	{
-		cur := []int64{root}
-		for d := 1; d <= depth && len(cur) > 0; d++ {
-			var next []int64
-			for _, id := range cur {
-				rel, rerr := a.st.RelatedItems(id)
-				if rerr != nil {
-					continue
-				}
-				for _, n := range rel {
-					if _, ok := depthOf[n]; ok {
-						continue
-					}
-					depthOf[n] = d
-					next = append(next, n)
-				}
-			}
-			cur = next
-		}
-	}
 	index := make(map[int64]int, len(ids))
 	for _, id := range ids {
 		n := byID[id]
@@ -239,51 +195,31 @@ func (a *App) buildGraph() {
 		if strings.TrimSpace(n.Title) == "" {
 			n.Title = "(无标题)"
 		}
-		n.Depth = depthOf[id]
-		n.Root = id == root
+		n.Root = len(g.nodes) < len(g.roots)
 		index[id] = len(g.nodes)
 		g.nodes = append(g.nodes, n)
 	}
-	strong := map[int64]bool{}
-	addEdge := func(a1, b1 int, weak bool, kind string) {
-		if a1 < 0 || b1 < 0 || a1 == b1 || a1 >= len(g.nodes) || b1 >= len(g.nodes) {
+	paired := map[[2]int]bool{}
+	link := func(x, y int, kind string) {
+		pair := [2]int{min(x, y), max(x, y)}
+		if x == y || paired[pair] || len(g.edges) >= graphMaxEdges {
 			return
 		}
-		if len(g.edges) >= graphMaxEdges {
-			return
-		}
-		lo, hi := a1, b1
-		if lo > hi {
-			lo, hi = hi, lo
-		}
-		key := int64(lo)<<32 | int64(hi)
-		if weak && strong[key] {
-			return
-		}
-		if !weak {
-			if strong[key] {
-				return
-			}
-			strong[key] = true
-		}
-		g.nodes[a1].Deg++
-		g.nodes[b1].Deg++
-		g.edges = append(g.edges, graphEdge{A: a1, B: b1, Weak: weak, Kind: kind})
+		paired[pair] = true
+		g.nodes[x].Deg++
+		g.nodes[y].Deg++
+		g.edges = append(g.edges, graphEdge{A: x, B: y, Weak: kind != graphKindRelated, Kind: kind})
 	}
-	for i, n := range g.nodes {
-		rel, err := a.st.RelatedItems(n.ID)
-		if err != nil {
-			continue
-		}
-		for _, other := range rel {
-			j, ok := index[other]
-			if !ok {
-				continue
+	for i, id := range g.roots {
+		for _, other := range manual[id] {
+			if j, ok := index[other]; ok {
+				link(i, j, graphKindRelated)
 			}
-			addEdge(i, j, false, "")
 		}
 	}
-	a.graphWeakEdges(ids, index, addEdge)
+	for _, group := range shared {
+		graphSharedPairs(group, index, len(g.roots), link)
+	}
 	links := make([]graphLink, 0, len(g.edges))
 	for _, e := range g.edges {
 		links = append(links, graphLink{A: e.A, B: e.B})
@@ -311,64 +247,6 @@ func displayYear(date string) string {
 		return d[:4]
 	}
 	return ""
-}
-
-func (a *App) graphWeakEdges(ids []int64, index map[int64]int, add func(int, int, bool, string)) {
-	if !a.graph.weakTags && !a.graph.weakAuthors {
-		return
-	}
-	list := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if id > 0 {
-			list = append(list, fmt.Sprint(id))
-		}
-	}
-	if len(list) == 0 {
-		return
-	}
-	in := strings.Join(list, ",")
-	if a.graph.weakTags {
-		r, err := a.st.Query(`SELECT item, name FROM tags WHERE item IN (` + in + `) ORDER BY name, item`)
-		if err == nil {
-			var last string
-			prev := -1
-			for r.Next() {
-				name := r.Str("name")
-				i, ok := index[r.Int("item")]
-				if !ok {
-					continue
-				}
-				if name != last {
-					last, prev = name, -1
-				}
-				if prev >= 0 {
-					add(prev, i, true, "tag")
-				}
-				prev = i
-			}
-		}
-	}
-	if a.graph.weakAuthors {
-		r, err := a.st.Query(`SELECT item, last AS last, first AS first FROM creators WHERE item IN (` + in + `) AND role='author' ORDER BY last, first, item`)
-		if err == nil {
-			var last string
-			prev := -1
-			for r.Next() {
-				name := store.Fold(r.Str("last") + "|" + r.Str("first"))
-				i, ok := index[r.Int("item")]
-				if !ok {
-					continue
-				}
-				if name != last {
-					last, prev = name, -1
-				}
-				if prev >= 0 {
-					add(prev, i, true, "author")
-				}
-				prev = i
-			}
-		}
-	}
 }
 
 func (a *App) graphScreen(n graphNode) (float32, float32) {
@@ -528,9 +406,12 @@ func (a *App) graphView() {
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		).Children(func() {
 			ui.Icon(icons.Get("map")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text("关系图谱").Style(s.FontWeight(s.Bold), s.FontSize(13))
+			ui.Text(tr("关系图谱")).Style(s.FontWeight(s.Bold), s.FontSize(13))
 			ui.Text(func() string {
 				gs.rev.Get()
+				if len(g.roots) > 1 {
+					return trf("选中的 %d 篇", len(g.roots))
+				}
 				if i := a.graphIndex(g.root); i >= 0 {
 					return g.nodes[i].Title
 				}
@@ -539,18 +420,23 @@ func (a *App) graphView() {
 			ui.Spacer()
 			ui.Text(func() string {
 				gs.rev.Get()
-				return fmt.Sprintf("%d 个条目 · %d 条连线", len(g.nodes), len(g.edges))
+				return trf("%d 个条目 · %d 条连线", len(g.nodes), len(g.edges))
 			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			ui.Segmented(gs.depth, "1 层", "2 层").Style(s.FontSize(11)).OnChange(func() {
-				g.depth = gs.depth.Peek() + 1
-				a.buildGraph()
+			ui.Show(func() bool {
+				gs.rev.Get()
+				return len(g.roots) > 1
+			}, func() {
+				ui.Segmented(gs.scope, tr("加上相关文献"), tr("只看选中的")).Style(s.FontSize(11)).OnChange(func() {
+					g.onlyChosen = gs.scope.Peek() == 1
+					a.buildGraph()
+				})
 			})
-			ui.Checkbox(gs.weakTags, "共同标签").Style(s.FontSize(11)).OnChange(func() {
-				g.weakTags = gs.weakTags.Peek()
-				a.buildGraph()
-			})
-			ui.Checkbox(gs.weakAuthors, "共同作者").Style(s.FontSize(11)).OnChange(func() {
+			graphKindToggle(gs.weakAuthors, tr("共同作者"), graphKindAuthor, func() {
 				g.weakAuthors = gs.weakAuthors.Peek()
+				a.buildGraph()
+			})
+			graphKindToggle(gs.weakTags, tr("共同标签"), graphKindTag, func() {
+				g.weakTags = gs.weakTags.Peek()
 				a.buildGraph()
 			})
 			a.tinyButton(t, "graphfit", "scale", "显示全部节点", "居中", true).OnClick(func() {
@@ -625,7 +511,6 @@ func (a *App) drawGraph(p *ui.Painter, rect ui.Rect, t *ui.Theme) {
 	cx, cy := rect.X+rect.W/2, rect.Y+rect.H/2
 	toX := func(x float32) float32 { return cx + (x-g.panX)*g.zoom }
 	toY := func(y float32) float32 { return cy + (y-g.panY)*g.zoom }
-	textMutedCol := t.Resolve(t.TextMuted)
 	accentCol := t.Resolve(t.Accent)
 	borderCol := t.Resolve(t.Border)
 	surfaceCol := t.Resolve(t.Surface)
@@ -637,16 +522,10 @@ func (a *App) drawGraph(p *ui.Painter, rect ui.Rect, t *ui.Theme) {
 		x0, y0 := toX(na.X), toY(na.Y)
 		x1, y1 := toX(nb.X), toY(nb.Y)
 		path := (&ui.Path{}).MoveTo(x0, y0).LineTo(x1, y1)
-		if e.Weak {
+		if e.Kind == graphKindTag {
 			path.Dash(0, 4, 3)
-			col := textMutedCol.Alpha(0.35)
-			if e.Kind == "author" {
-				col = accentCol.Alpha(0.22)
-			}
-			p.StrokePath(path, 1, col)
-			continue
 		}
-		p.StrokePath(path, 1.2, borderCol)
+		p.StrokePath(path, graphLineWidth(e.Kind), t.Resolve(graphLineColor(e.Kind)))
 	}
 	showLabels := len(g.nodes) <= 60 || g.zoom > 1.25
 	for i, n := range g.nodes {
@@ -662,16 +541,19 @@ func (a *App) drawGraph(p *ui.Painter, rect ui.Rect, t *ui.Theme) {
 		stroke := borderCol
 		width := float32(1.2)
 		switch {
-		case n.ID == g.sel:
-			fill, stroke, width = accentCol, accentCol, 2
 		case n.Root:
-			fill, stroke, width = accentCol.Alpha(0.85), accentCol, 2
+			fill, stroke = accentCol, accentCol
+		case n.ID == g.sel:
+			fill, stroke, width = surfaceHoverCol, accentCol, 2
 		case i == g.hover:
 			fill, stroke = surfaceHoverCol, accentCol
 		}
 		circle := (&ui.Path{}).Circle(x, y, r*g.zoom)
 		p.FillPath(circle, fill)
 		p.StrokePath(circle, width, stroke)
+		if n.Root && n.ID == g.sel && len(g.roots) > 1 {
+			p.StrokePath((&ui.Path{}).Circle(x, y, r*g.zoom+3), 1.2, accentCol)
+		}
 		if showLabels || n.Root || n.ID == g.sel || i == g.hover {
 			label := truncate(n.Title, graphLabelMax)
 			size := float32(11) * min(max(g.zoom, 0.8), 1.3)
