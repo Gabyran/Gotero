@@ -52,7 +52,7 @@ func TestMenuBarDesktopLayoutWindowsAndLinux(t *testing.T) {
 			for _, it := range bar {
 				got = append(got, it.Label)
 			}
-			want := []string{"文件", "编辑", "视图", "前往", "工具", "窗口", "帮助"}
+			want := []string{"文件", "编辑", "视图", "前往", "引用", "工具", "窗口", "帮助"}
 			if !slices.Equal(got, want) {
 				t.Fatalf("%s top menus = %v, want %v", goos, got, want)
 			}
@@ -160,7 +160,7 @@ func TestMainWindowChromeMenuAndSettingsButtons(t *testing.T) {
 			t.Fatalf("click 工具: %v", err)
 		}
 		stepFrames(tt, 3)
-		for _, want := range []string{"插件…", "管理附件", "RTF 扫描", "重建索引"} {
+		for _, want := range []string{"插件…", "管理附件", "重建索引"} {
 			if !tt.HasText(want) {
 				t.Fatalf("工具 dropdown missing %q; texts=%v", want, tt.Texts())
 			}
