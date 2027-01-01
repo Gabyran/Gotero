@@ -65,8 +65,8 @@ func (a *App) fileMenuItems() []*mygo.MenuItem {
 		{Label: tr("新建已保存搜索…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.newSavedSearch() }},
 		mygo.Separator(),
 		{Label: tr("通过标识符添加…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openAdd() }},
-		{Label: tr("导入…"), Accelerator: "CmdOrCtrl+Shift+I", Click: func(*mygo.MenuItem, *mygo.Window) { a.importFile() }},
-		{Label: tr("从剪贴板导入"), Accelerator: "CmdOrCtrl+Shift+Alt+I", Click: func(*mygo.MenuItem, *mygo.Window) { a.importFromClipboard() }},
+		a.importMenuItem(),
+		a.importClipboardMenuItem(),
 		{Label: tr("从 Zotero 迁移…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openMigration() }},
 		mygo.Separator(),
 		{Label: tr("添加附件"), Submenu: r.attachSub},
@@ -76,7 +76,7 @@ func (a *App) fileMenuItems() []*mygo.MenuItem {
 		r.showFile,
 		r.saveAs,
 		{Label: tr("导出 PDF…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.exportPDFSelection() }},
-		{Label: tr("导出文库…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.exportLibrary() }},
+		a.exportLibraryMenuItem(),
 		{Label: tr("打印"), Accelerator: "CmdOrCtrl+P", Click: func(*mygo.MenuItem, *mygo.Window) { a.printReader() }},
 		mygo.Separator(),
 		{Label: tr("设置…"), Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.triggerSettings() }},
@@ -404,9 +404,6 @@ func (a *App) editMenuItems() []*mygo.MenuItem {
 		r.rotateLeft,
 		r.rotateRight,
 		mygo.Separator(),
-		{Label: tr("复制引文"), Accelerator: a.keyAccelerator("copySelectedItemCitationsToClipboard"), Click: func(*mygo.MenuItem, *mygo.Window) { a.copyCitation(false) }},
-		{Label: tr("复制参考文献"), Accelerator: "CmdOrCtrl+Shift+C", Click: func(*mygo.MenuItem, *mygo.Window) { a.copyCitation(true) }},
-		mygo.Separator(),
 		{Label: tr("全局速搜面板…"), Accelerator: "CmdOrCtrl+Alt+F", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePanel() }},
 		{Label: tr("高级搜索…"), Accelerator: "CmdOrCtrl+Shift+F", Click: func(*mygo.MenuItem, *mygo.Window) { a.openAdvanced("") }},
 		{Label: tr("命令面板…"), Accelerator: "CmdOrCtrl+K", Click: func(*mygo.MenuItem, *mygo.Window) { a.openCommands() }},
@@ -442,7 +439,6 @@ func (a *App) rearrangeToolsMenu(items []*mygo.MenuItem) []*mygo.MenuItem {
 	add(take("安装浏览器扩展…"))
 	out = append(out, mygo.Separator())
 	add(take("管理附件"))
-	add(take("RTF 扫描"))
 	add(take("重建索引"))
 	for _, it := range items {
 		if it.Type != mygo.MenuItemSeparator && byLabel[it.Label] == it {

@@ -81,8 +81,6 @@ func (a *App) toolsMenuItems() []*mygo.MenuItem {
 		{Label: tr("插件…"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openPlugins() }},
 		{Label: tr("重新加载插件"), Click: func(*mygo.MenuItem, *mygo.Window) { a.plugins.Reload() }},
 		{Label: tr("重建索引"), Click: func(*mygo.MenuItem, *mygo.Window) { a.rebuildFulltext() }},
-		mygo.Separator(),
-		{Label: tr("RTF 扫描"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openRTFScan() }},
 	}
 }
 
