@@ -132,7 +132,7 @@ func (a *App) tableEmptyState() {
 	tps := a.srch.tp.sig()
 	sv := a.sv()
 
-	ui.Show(func() bool { return len(sg.items.Get()) == 0 }, func() {
+	ui.Show(func() bool { return a.nothingListed() }, func() {
 		ui.DynamicOn(func() emptyKind {
 			sg.items.Get()
 			cur := sg.cur.Get()

@@ -30,10 +30,10 @@ var viewFontSizes = []string{"0.77", "0.85", "0.92", "1.00", "1.08", "1.15", "1.
 var noteFontSizes = []int{11, 12, 13, 14, 15, 16, 18, 24, 36, 48, 64, 72, 96}
 
 type viewOptions struct {
-	recursive bool
-	density   string
-	fontSize  string
-	noteFont  int
+	subcolls string
+	density  string
+	fontSize string
+	noteFont int
 }
 
 func normalizeFontSize(v string) (string, bool) {
@@ -48,7 +48,7 @@ func normalizeFontSize(v string) (string, bool) {
 }
 
 func (a *App) loadViewOptions() {
-	a.vopts.recursive = a.st.PrefBool(prefRecursiveCollections, false)
+	a.loadSubcollections()
 	a.vopts.density = densityComfortable
 	switch strings.TrimSpace(a.st.Pref(prefUIDensity, "")) {
 	case densityCompact:
@@ -284,28 +284,13 @@ func (a *App) setSortColumn(col string) {
 	a.viewMenuChanged()
 }
 
-func (a *App) toggleRecursiveCollections() {
-	a.vopts.recursive = !a.vopts.recursive
-	if err := a.st.SetPref(prefRecursiveCollections, boolPref(a.vopts.recursive)); err != nil {
-		a.logf("recursive collections pref: %v", err)
-	}
-	keep := a.sig().selID.Peek()
-	a.reload()
-	if i, ok := a.index[keep]; ok {
-		a.selectItem(i)
-	}
-	a.viewMenuChanged()
-}
-
 func (a *App) libraryViewMenu() []*mygo.MenuItem {
 	return []*mygo.MenuItem{
 		mygo.Separator(),
 		{ID: "view-columns", Label: tr("列"), Submenu: a.columnPickerMenu()},
 		{ID: "view-sort", Label: tr("排序方式"), Submenu: a.sortByMenu()},
 		mygo.Separator(),
-		{ID: "view-recursive-collections", Label: tr("显示子分类中的条目"), Type: mygo.MenuItemCheckbox,
-			Checked: a.vopts.recursive,
-			Click:   func(*mygo.MenuItem, *mygo.Window) { a.toggleRecursiveCollections() }},
+		{ID: "view-subcollections", Label: tr("子分类"), Submenu: a.subcollectionsMenu()},
 	}
 }
 
@@ -371,15 +356,15 @@ func (a *App) rearrangeViewMenu(items []*mygo.MenuItem) []*mygo.MenuItem {
 
 	colIt := take("列")
 	sortIt := take("排序方式")
-	recIt := take("显示子分类中的条目")
+	subIt := take("子分类")
 	if colIt != nil || sortIt != nil {
 		out = append(out, mygo.Separator())
 		add(colIt)
 		add(sortIt)
 	}
-	if recIt != nil {
+	if subIt != nil {
 		out = append(out, mygo.Separator())
-		add(recIt)
+		add(subIt)
 	}
 	return out
 }

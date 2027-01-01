@@ -426,11 +426,13 @@ func (a *App) applyFilter(r *filterResult) {
 		a.setStatus(r.err.Error())
 		return
 	}
+	a.pinChoice()
 	open := a.lv().open
 	for _, id := range a.srch.opened {
 		open.Delete(id)
 	}
 	a.srch.opened = nil
+	a.lv().foldersShut.Clear()
 	keep := a.sig().selID.Peek()
 	if r == nil || r.top == nil {
 		a.srch.match = a.srch.scopeMatch
@@ -474,12 +476,14 @@ func (a *App) applyFilter(r *filterResult) {
 			if i, ok := a.index[k.Parent]; ok {
 				a.sel = i
 				a.setSelection(keep)
+				a.openFoldersToChosen(keep)
 				a.revealRow()
 				return
 			}
 		} else if i, ok := a.index[keep]; ok {
 			a.sel = i
 			a.setSelection(keep)
+			a.openFoldersToChosen(keep)
 			a.revealRow()
 			return
 		}

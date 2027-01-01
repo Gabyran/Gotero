@@ -192,7 +192,7 @@ func (a *App) tryReloadFromLibCache(cur scope) bool {
 		if !a.ensureCollItemsCache() {
 			return false
 		}
-		if !a.vopts.recursive {
+		if !a.scopeCoversSubtree(cur) {
 			if a.libCache.collFallback[cur.id] {
 				return false
 			}
@@ -228,6 +228,7 @@ func (a *App) tryReloadFromLibCache(cur scope) bool {
 				rows[i] = a.libCache.allRows[idx]
 			}
 		}
+		a.fillFolderMembers(a.cachedCollItems)
 		a.all = rows
 		a.invalidateSortCache()
 		a.rowExtra = a.libCache.allExtras

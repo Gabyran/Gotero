@@ -48,8 +48,9 @@ func TestCollectionSwitchCacheMatchesFreshReload(t *testing.T) {
 		t.Fatalf("colls = %d, want 3", len(colls))
 	}
 
-	for _, recursive := range []bool{false, true} {
-		a.vopts.recursive = recursive
+	for _, label := range []string{"显示为文件夹", "和条目混在一起", "不显示"} {
+		it := viewMenuItem(t, a, "子分类", label)
+		it.Click(it, nil)
 		for _, c := range colls {
 			nav := fmt.Sprintf("coll:%d", int64(c.ID))
 			a.goNav(nav)
@@ -58,7 +59,7 @@ func TestCollectionSwitchCacheMatchesFreshReload(t *testing.T) {
 			a.reload()
 			want := itemIDsOf(a.sig().items.Peek())
 			if !slices.Equal(got, want) {
-				t.Fatalf("recursive=%v nav=%s mismatch:\n got=%v\nwant=%v", recursive, nav, got, want)
+				t.Fatalf("%s nav=%s mismatch:\n got=%v\nwant=%v", label, nav, got, want)
 			}
 		}
 		a.goNav("lib")
@@ -67,7 +68,7 @@ func TestCollectionSwitchCacheMatchesFreshReload(t *testing.T) {
 		a.reload()
 		want := itemIDsOf(a.sig().items.Peek())
 		if !slices.Equal(got, want) {
-			t.Fatalf("recursive=%v nav=lib mismatch:\n got=%v\nwant=%v", recursive, got, want)
+			t.Fatalf("%s nav=lib mismatch:\n got=%v\nwant=%v", label, got, want)
 		}
 	}
 

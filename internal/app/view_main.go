@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -65,7 +66,7 @@ func (a *App) mainBody() {
 	ui.Row().Style(mainHeaderLook).DragWindow().Children(func() {
 		ui.Row().Style(s.Align(s.Baseline), s.Gap(spaceGroup), s.Margin(0, spaceInset, 0, 0), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			ui.Text(func() string { return sg.cur.Get().name }).Style(s.Font(settingsTitleFont), s.FontSize(15), s.FontWeight(600), s.LineHeight(1.2), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Shrink(1), s.MinWidth(48))
-			ui.Text(func() string { return trf("%d 个条目", len(sg.items.Get())) }).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(func() string { return trf("%d 个条目", a.listedCount()) }).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 		})
 		a.libToolbar()
 		a.noteButton()
@@ -557,6 +558,9 @@ func (a *App) clearSelection() {
 }
 
 func (a *App) rowOf(id int64) int {
+	if a.folders != nil {
+		return rowByKey(a.libRows(0), id)
+	}
 	open := a.lv().open
 	n := 0
 	for _, r := range a.sig().items.Peek() {
@@ -577,10 +581,15 @@ func (a *App) rowOf(id int64) int {
 }
 
 type libRow struct {
-	id   int64
-	kid  bool
-	kids int
-	rev  int
+	key    int64
+	id     int64
+	kid    bool
+	kids   int
+	rev    int
+	folder int64
+	home   int64
+	depth  int
+	count  int
 }
 
 type libTableKey struct {
@@ -591,16 +600,34 @@ type libTableKey struct {
 func (a *App) itemKids(id int64) []int64 { return a.kids[id] }
 
 func (a *App) libRows(rev int) []libRow {
+	if a.folders != nil {
+		return a.folderRows(rev)
+	}
 	items := a.sig().items.Peek()
-	open := a.lv().open
 	out := make([]libRow, 0, len(items))
 	for _, r := range items {
-		kids := a.kids[r.ID]
-		out = append(out, libRow{id: r.ID, kids: len(kids), rev: rev})
-		if len(kids) > 0 && open.PeekHas(r.ID) {
-			for _, k := range kids {
-				out = append(out, libRow{id: k, kid: true, rev: rev})
-			}
+		out = a.appendItemRows(out, libRow{key: r.ID, id: r.ID, rev: rev})
+	}
+	return out
+}
+
+func (a *App) appendItemRows(out []libRow, r libRow) []libRow {
+	kids := a.kids[r.id]
+	r.kids = len(kids)
+	out = append(out, r)
+	if len(kids) > 0 && a.lv().open.PeekHas(r.id) {
+		for _, k := range kids {
+			out = append(out, libRow{key: k, id: k, kid: true, home: r.home, depth: r.depth, rev: r.rev})
+		}
+	}
+	return out
+}
+
+func (a *App) shownItems() []int64 {
+	var out []int64
+	for _, r := range a.libRows(0) {
+		if r.folder == 0 && !r.kid {
+			out = append(out, r.id)
 		}
 	}
 	return out
@@ -616,8 +643,11 @@ func (a *App) table() {
 		sg.items.Get()
 		lv.cells.Get()
 		lv.open.Keys()
+		lv.foldersOpen.Keys()
+		lv.foldersShut.Keys()
 		n++
-		return a.libRows(n)
+		a.lib.rows = a.libRows(n)
+		return a.lib.rows
 	}, nil)
 	wrap := ui.Column().Style(s.Grow(1), s.MinWidth(0))
 	a.tableDrop(wrap)
@@ -643,8 +673,12 @@ func (a *App) table() {
 			tblCols := a.tblCols
 			var pendingRowID int64
 			var anchorRowID int64
-			tbl := ui.Table(rows, func(r libRow) int64 { return r.id }, cols, func(r libRow, col int) {
-				rowID := r.id
+			tbl := ui.Table(rows, func(r libRow) int64 { return r.key }, cols, func(r libRow, col int) {
+				if r.folder != 0 {
+					a.folderCell(r, col)
+					return
+				}
+				rowID, rowKey := r.id, r.key
 				cellWrap := ui.Row().Style(
 					s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill),
 					s.Margin(0, -mygoTableCellPadX), s.Padding(0, mygoTableCellPadX),
@@ -652,6 +686,7 @@ func (a *App) table() {
 				)
 				cellWrap.DragFrom(func() any {
 					pendingRowID = 0
+					a.noteHome(r)
 					dragRestoreActive = true
 					dragRestoreSel = sg.selID.Peek()
 					dragRestoreChosen = lv.chosen.PeekKeys()
@@ -659,7 +694,7 @@ func (a *App) table() {
 						list := ui.Untrack(rows.Get)
 						var ids []int64
 						for _, lr := range list {
-							if lv.chosen.PeekHas(lr.id) {
+							if lr.key == lr.id && lv.chosen.PeekHas(lr.id) {
 								ids = append(ids, lr.id)
 							}
 						}
@@ -669,6 +704,13 @@ func (a *App) table() {
 					}
 					return libItemsDrag{ids: []int64{rowID}}
 				})
+				if rowKey != rowID {
+					cellWrap.OnDragging(func(on bool) {
+						if !on {
+							a.refreshRows()
+						}
+					})
+				}
 				cellWrap.OnPointer(func(ev ui.PointerEvent) {
 					if ev.Button != 0 {
 						return
@@ -682,16 +724,17 @@ func (a *App) table() {
 						dragRestoreActive = false
 						if ev.Mods&ui.Shift != 0 {
 							pendingRowID = 0
-							a.selectTableRange(ui.Untrack(rows.Get), anchorRowID, rowID)
+							a.selectTableRange(ui.Untrack(rows.Get), anchorRowID, rowKey)
 							return
 						}
 						if ev.Mods&ui.Cmd != 0 {
 							pendingRowID = 0
 							anchorRowID = rowID
+							a.settleHome(r)
 							a.toggleTableRowSelection(ui.Untrack(rows.Get), rowID)
 							return
 						}
-						if ev.Clicks == 2 {
+						if ev.Clicks == 2 || a.tappedAgain(r) {
 							pendingRowID = 0
 							anchorRowID = rowID
 							a.choose(rowID)
@@ -708,13 +751,16 @@ func (a *App) table() {
 						}
 						pendingRowID = 0
 						anchorRowID = rowID
+						a.noteTap(r)
+						a.settleHome(r)
 						a.choose(rowID)
 						lv.chosen.Replace(rowID)
 					}
 				})
 				cellWrap.Children(func() {
-					a.libCell(r.id, col, func() {
+					a.libCell(r, col, func() {
 						if col == 0 {
+							a.rowIndent(r)
 							a.rowArrow(r)
 						}
 						a.cell(themeSnap(c), r.id, col)
@@ -732,7 +778,7 @@ func (a *App) table() {
 					list := ui.Untrack(rows.Get)
 					var ids []int64
 					for _, i := range idx {
-						if i >= 0 && i < len(list) {
+						if i >= 0 && i < len(list) && list[i].folder == 0 {
 							ids = append(ids, list[i].id)
 						}
 					}
@@ -750,6 +796,8 @@ func (a *App) table() {
 				tbl.Sort(lv.order)
 			}
 			tbl.RowHeight(32)
+			tbl.Rows.MenuKeepsSelection()
+			a.copyMenu(tbl.Rows.Element)
 			tbl.Rows.SelectionColor(s.Palette.Accent.Alpha(0.12))
 			tbl.Style(s.Grow(1), s.MinWidth(0)).Label(tr("条目"))
 			lv.table = tbl
@@ -779,6 +827,10 @@ func (a *App) table() {
 		lv.reveal.Get()
 		return sg.selID.Get()
 	}, func(id, _ int64) {
+		if id < 0 {
+			a.settleRowKey(ui.Untrack(rows.Get), id)
+			return
+		}
 		if dragRestoreActive {
 			dragRestoreActive = false
 			if id == dragRestoreSel && dragRestoreSel != 0 && len(dragRestoreChosen) > 1 {
@@ -814,10 +866,19 @@ func (a *App) table() {
 			return
 		}
 		a.selDirty = false
+		if a.rowOf(id) < 0 {
+			a.pinChoice()
+			a.openFoldersTo(id)
+		}
 		if i := a.rowOf(id); i >= 0 && lv.table != nil {
 			lv.table.Rows.ScrollTo(i, 0)
 		}
 	}, nil)
+	ui.Watch(a.choiceHasRowKeys, func(on, _ bool) {
+		if on {
+			a.dropRowKeysFromChoice(ui.Untrack(rows.Get))
+		}
+	})
 	ui.Effect(func() {
 		sg.selID.Get()
 		sg.cur.Get()
@@ -828,32 +889,55 @@ func (a *App) table() {
 	})
 }
 
-func (a *App) selectTableRange(list []libRow, anchorID, targetID int64) {
+func (a *App) selectTableRange(list []libRow, anchorID, targetKey int64) {
 	if anchorID == 0 {
 		anchorID = a.sig().selID.Peek()
 	}
 	ai, ti := -1, -1
 	for i, lr := range list {
-		if lr.id == anchorID {
+		if lr.key == anchorID {
 			ai = i
 		}
-		if lr.id == targetID {
+		if lr.key == targetKey {
 			ti = i
 		}
 	}
-	lv := a.lv()
-	if ai < 0 || ti < 0 {
+	if ti < 0 {
+		return
+	}
+	lv, targetID := a.lv(), list[ti].id
+	if ai < 0 {
+		a.settleHome(list[ti])
 		a.choose(targetID)
 		lv.chosen.Replace(targetID)
 		return
 	}
 	lo, hi := min(ai, ti), max(ai, ti)
-	ids := make([]int64, 0, hi-lo+1)
+	ids, taken := make([]int64, 0, hi-lo+1), make(map[int64]bool, hi-lo+1)
 	for i := lo; i <= hi; i++ {
-		ids = append(ids, list[i].id)
+		if id := list[i].id; list[i].folder == 0 && !taken[id] {
+			taken[id] = true
+			ids = append(ids, list[i].id)
+		}
 	}
+	a.settleRange(list[lo : hi+1])
 	lv.chosen.Replace(ids...)
 	a.choose(targetID)
+}
+
+const doubleTapGap = 500 * time.Millisecond
+
+func (a *App) noteTap(r libRow) {
+	a.lib.tapped = rowTap{}
+	if r.key != r.id {
+		a.lib.tapped = rowTap{id: r.id, home: r.home, at: ui.Current().Now()}
+	}
+}
+
+func (a *App) tappedAgain(r libRow) bool {
+	t := a.lib.tapped
+	a.lib.tapped = rowTap{}
+	return t.id == r.id && t.home == r.home && t.id != 0 && ui.Current().Now().Sub(t.at) < doubleTapGap
 }
 
 func (a *App) toggleTableRowSelection(list []libRow, rowID int64) {
@@ -1147,7 +1231,7 @@ func (a *App) statusbar() {
 		return cache
 	})
 	ui.Row().Style(statusLook).Children(func() {
-		ui.Text(func() string { return trf("%d 个条目", len(sg.items.Get())) }).Style(statusText)
+		ui.Text(func() string { return trf("%d 个条目", a.listedCount()) }).Style(statusText)
 		ui.Text(sg.status).Style(statusText, s.Grow(1))
 		ui.Dynamic(func() {
 			sg.status.Get()
