@@ -29,6 +29,7 @@ type importSignals struct {
 	impOptsRev *ui.Signal[int]
 	mergeRev   *ui.Signal[int]
 	expRev     *ui.Signal[int]
+	fieldsRev  *ui.Signal[int]
 	uriRev     *ui.Signal[int]
 	rowOver    *ui.Signal[int64]
 	navOver    *ui.Signal[string]
@@ -62,6 +63,7 @@ type importState struct {
 
 	exp    *exportDialog
 	expWin *mygo.Window
+	fields *bibFieldsEditor
 	uri    *uriDialog
 	uriWin *mygo.Window
 
@@ -88,6 +90,7 @@ func (st *importState) sig(a *App) *importSignals {
 			impOptsRev: ui.NewSignal(0),
 			mergeRev:   ui.NewSignal(0),
 			expRev:     ui.NewSignal(0),
+			fieldsRev:  ui.NewSignal(0),
 			uriRev:     ui.NewSignal(0),
 			rowOver:    ui.NewSignal(st.rowCur),
 			navOver:    ui.NewSignal(st.navCur),

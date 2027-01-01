@@ -535,8 +535,17 @@ func (a *App) exportOptionsSection(d *exportDialog) {
 				}
 				wrote = true
 				fields := newBibFieldPicker(d.omit, func(omit string) { d.omit = omit })
-				a.settingsRow(tr("导出字段"), "", func() {
-					fields.selectBox().Key("exp-fields").Style(s.MinWidth(140), s.FontSize(12.5))
+				ui.Row().Style(settingsRowStyle).Children(func() {
+					ui.Column().Style(s.Gap(spaceTight), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+						ui.Text(tr("导出字段")).Style(s.FontSize(settingsRowLabel), s.LineHeight(1.23))
+						ui.Show(fields.byType, func() {
+							ui.Text(a.bibFieldsSummary).Style(settingsDescStyle)
+						})
+					})
+					ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+						ui.Show(fields.byType, func() { ui.Button(tr("编辑…")).Key("exp-fields-edit").OnClick(a.openBibFields) })
+						fields.selectBox().Key("exp-fields").Style(s.MinWidth(140), s.FontSize(12.5))
+					})
 				})
 				ui.Show(fields.custom, func() {
 					ui.Box().Style(s.Width(s.Fill), s.Padding(spaceTight, spaceInset, spaceInset, spaceInset)).Children(fields.grid)

@@ -607,6 +607,7 @@ func (d *autobibDialog) viewFields() {
 	ui.Row().Style(s.Gap(spaceGroup), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		ui.Text(tr("字段")).Style(s.FontSize(12), s.Width(autobibLabelWidth))
 		d.fields.selectBox().Style(s.FontSize(12), s.Grow(1))
+		ui.Show(d.fields.byType, func() { ui.Button(tr("编辑…")).OnClick(d.a.openBibFields) })
 	})
 	ui.Show(d.fields.custom, func() {
 		ui.Box().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 0, 0, autobibLabelWidth+spaceGroup)).Children(d.fields.grid)

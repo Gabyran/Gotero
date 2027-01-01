@@ -313,11 +313,11 @@ type exporter struct {
 	exportNotes            bool
 	exportFileData         bool
 	noteUsed               bool
-	omitted                bibfields.Omitted
+	omitted                bibfields.Filter
 }
 
 func (e *exporter) writeField(field, value string, isMacro bool, noEscape bool) {
-	if value == "" || e.omitted[field] {
+	if value == "" || e.omitted.Omits(field) {
 		return
 	}
 	e.b.WriteString(",\n\t" + field + " = ")
@@ -374,7 +374,7 @@ func export(in native.ExportInput) string {
 		exportNotes:            bibtex.OptionBool(in.Options, "exportNotes"),
 		exportFileData:         bibtex.OptionBool(in.Options, "exportFileData"),
 	}
-	omitted := bibfields.Omit(bibtex.ValueString(in.Options["omitFields"]))
+	rules := bibfields.Parse(bibtex.ValueString(in.Options["omitFields"]))
 	e.b.WriteString("\n")
 	citekeys := map[string]bool{}
 	first := true
@@ -384,7 +384,7 @@ func export(in native.ExportInput) string {
 			continue
 		}
 		e.noteUsed = false
-		e.omitted = omitted.For(itemType)
+		e.omitted = rules.For(itemType)
 		typ := zotero2biblatexTypeMap[itemType]
 		if itemType == "bookSection" && creatorCheck(item, "bookAuthor") {
 			typ = "inbook"
@@ -417,6 +417,10 @@ func export(in native.ExportInput) string {
 			if value := bibtex.ItemField(item, mapping[1]); value != "" {
 				e.writeField(mapping[0], value, false, false)
 			}
+		}
+
+		if itemType == "conferencePaper" {
+			e.writeField("venue", bibtex.ItemField(item, "eventPlace"), false, false)
 		}
 
 		patentNumber := bibtex.ItemField(item, "patentNumber")
