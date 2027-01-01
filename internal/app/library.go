@@ -36,6 +36,8 @@ type libState struct {
 	homes  map[int64]int64
 	rows   []libRow
 	tapped rowTap
+
+	menuRow int64
 }
 
 type rowTap struct {
@@ -346,23 +348,29 @@ func (a *App) libCell(r libRow, col int, fill func()) {
 	}
 	a.cellDrop(box, id)
 	box.OnMenuPress(func(ui.Point) { a.chooseForMenu(r) })
-	box.PopoverMenu(func(m *ui.Menu) {
-		a.noteHome(r)
-		a.itemMenu(m, id)
-		a.pluginItemMenu(m, id)
+}
+
+func (a *App) rowMenu(rows ui.Element) {
+	rows.PopoverMenu(func(m *ui.Menu) {
+		if id := a.lib.menuRow; id != 0 {
+			a.itemMenu(m, id)
+			a.pluginItemMenu(m, id)
+		}
+	})
+	ui.Watch(ui.Current().PopoverMenuOpen, func(open, _ bool) {
+		if !open {
+			a.lib.menuRow = 0
+		}
 	})
 }
 
 func (a *App) chooseForMenu(r libRow) {
+	a.lib.menuRow = r.id
 	chosen := a.lv().chosen
 	if r.key == r.id && chosen.PeekHas(r.id) {
 		return
 	}
-	if r.key != r.id {
-		chosen.Replace(r.key)
-		a.sig().selID.Set(r.key)
-		return
-	}
+	a.settleHome(r)
 	a.choose(r.id)
 	if len(a.dupGroupOf(r.id)) == 0 {
 		chosen.Replace(r.id)

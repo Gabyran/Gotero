@@ -53,6 +53,7 @@ func (a *App) setSubcollections(mode string) {
 	a.reload()
 	if i, ok := a.index[keep]; ok {
 		a.selectItem(i)
+		a.revealRow()
 	}
 	a.viewMenuChanged()
 }

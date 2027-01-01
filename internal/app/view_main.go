@@ -704,6 +704,13 @@ func (a *App) table() {
 					}
 					return libItemsDrag{ids: []int64{rowID}}
 				})
+				if rowKey != rowID {
+					cellWrap.OnDragging(func(on bool) {
+						if !on {
+							a.refreshRows()
+						}
+					})
+				}
 				cellWrap.OnPointer(func(ev ui.PointerEvent) {
 					if ev.Button != 0 {
 						return
@@ -790,6 +797,7 @@ func (a *App) table() {
 			}
 			tbl.RowHeight(32)
 			tbl.Rows.MenuKeepsSelection()
+			a.rowMenu(tbl.Rows.Element)
 			tbl.Rows.SelectionColor(s.Palette.Accent.Alpha(0.12))
 			tbl.Style(s.Grow(1), s.MinWidth(0)).Label(tr("条目"))
 			lv.table = tbl
