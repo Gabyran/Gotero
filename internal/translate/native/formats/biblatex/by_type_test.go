@@ -29,3 +29,17 @@ func TestExportWritesTheFieldsChosenForEachType(t *testing.T) {
 		t.Errorf("places are mixed up:\n%s", out)
 	}
 }
+
+func TestExportAlwaysNamesTheBooksAuthor(t *testing.T) {
+	item := translate.Item{
+		"itemType": "bookSection", "title": "Paths", "citationKey": "lin2009", "bookTitle": "Graphs", "date": "2009", "publisher": "Springer",
+		"creators": []any{
+			map[string]any{"creatorType": "author", "firstName": "Mei", "lastName": "Lin"},
+			map[string]any{"creatorType": "bookAuthor", "firstName": "Jane", "lastName": "Doe"},
+		},
+	}
+	out := export(native.ExportInput{Items: []translate.Item{item}, Options: map[string]any{"omitFields": `{"bookSection":[]}`}})
+	if !regexp.MustCompile(`bookauthor = \{Doe, Jane\}`).MatchString(out) {
+		t.Errorf("the book lost its author:\n%s", out)
+	}
+}

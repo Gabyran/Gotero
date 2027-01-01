@@ -72,3 +72,14 @@ func TestExportAddressPrefersWhereTheConferenceWasHeld(t *testing.T) {
 		t.Errorf("address is not where the conference was held:\n%s", out)
 	}
 }
+
+func TestExportAddressSkipsABlankConferencePlace(t *testing.T) {
+	item := translate.Item{"itemType": "conferencePaper", "title": "T", "citationKey": "t", "eventPlace": "  ", "place": "New York"}
+	out, err := ExportFormat(native.ExportInput{Items: []translate.Item{item}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`address = \{New York\}`).MatchString(out) {
+		t.Errorf("a blank conference place hid the publisher's place:\n%s", out)
+	}
+}

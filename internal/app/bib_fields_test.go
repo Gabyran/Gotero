@@ -190,7 +190,7 @@ func TestTypesWithEveryFieldTickedSayAll(t *testing.T) {
 	if got := count("全部"); got != 5 {
 		t.Fatalf("%d types keep everything, want 5: %v", got, window.Texts())
 	}
-	clickAll(t, window, "会议论文", "编者", "卷", "丛书", "月份", "出版社", "DOI", "ISBN", "网址", "摘要", "关键词", "语言")
+	clickAll(t, window, "会议论文", "编者", "卷", "编号", "丛书", "月份", "出版社", "DOI", "ISBN", "网址", "摘要", "关键词", "语言", "其余字段")
 	if got := count("全部"); got != 6 {
 		t.Fatalf("a type with every box ticked should say so: %v", window.Texts())
 	}
@@ -247,4 +247,129 @@ func TestBibFieldsWindowInEnglish(t *testing.T) {
 		}
 	}
 	saveTestShot(t, window, "bib-fields-window-en.png")
+}
+
+func TestUntickingOneFieldKeepsTheUnlistedOnes(t *testing.T) {
+	a, ids := bibFieldsApp(t)
+	people := []connector.Creator{{CreatorType: "author", FirstName: "Mei", LastName: "Lin"}}
+	saved, err := a.st.SaveItems(context.Background(), 1, []connector.ItemData{
+		{ItemType: "book", Title: "Graphs", Creators: people, Extra: map[string]any{
+			"citationKey": "lin2009", "publisher": "Springer", "date": "2009", "DOI": "10.1000/b", "ISBN": "978-0-387-84857-0",
+			"shortTitle": "G", "extra": "a remark",
+		}},
+		{ItemType: "journalArticle", Title: "Paths", Creators: people, Extra: map[string]any{
+			"citationKey": "lin2010", "publicationTitle": "Nature", "date": "2010", "volume": "4", "extra": "a remark",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids = []int64{savedItemID(t, a, saved[0].Key), savedItemID(t, a, saved[1].Key)}
+	a.saveExportSettings(map[string]any{"omitFields": "by-type"})
+	edit := func(labels ...string) string {
+		t.Helper()
+		a.openBibFields()
+		window := newV1Tester(t, a.bibFieldsView, 760, 600)
+		window.Frame()
+		clickAll(t, window, labels...)
+		clickAll(t, window, "完成")
+		a.exportScope(ids, "refs", 0, false)
+		return omitFieldsExport(t, a, ids)
+	}
+	out := edit("图书", "DOI")
+	wantExportedFields(t, out, "lin2009", "author", "isbn", "note", "publisher", "shorttitle", "title", "year")
+	wantExportedFields(t, out, "lin2010", "author", "journal", "title", "volume", "year")
+	out = edit("其余字段", "图书", "其余字段")
+	wantExportedFields(t, out, "lin2009", "author", "isbn", "publisher", "title", "year")
+	wantExportedFields(t, out, "lin2010", "author", "journal", "note", "title", "volume", "year")
+}
+
+func TestEveryFieldBoxShowsInThePreview(t *testing.T) {
+	a, _ := bibFieldsApp(t)
+	a.openBibFields()
+	window := newV1Tester(t, a.bibFieldsView, 760, 900)
+	window.Frame()
+	preview := func() string {
+		for _, text := range window.Texts() {
+			if strings.HasPrefix(text, "@") {
+				return text
+			}
+		}
+		t.Fatalf("no preview: %v", window.Texts())
+		return ""
+	}
+	for _, kind := range []string{"期刊文章", "会议论文", "图书", "图书章节", "学位论文", "报告", "其他类型"} {
+		clickAll(t, window, kind)
+		boxes := 0
+		for _, info := range window.AccessAll() {
+			if info.Role != ui.RoleCheckBox {
+				continue
+			}
+			boxes++
+			before := preview()
+			clickAll(t, window, info.Name)
+			if preview() == before {
+				t.Errorf("%s: ticking %s changes nothing in the preview:\n%s", kind, info.Name, before)
+			}
+		}
+		if boxes < 9 {
+			t.Errorf("%s has %d boxes", kind, boxes)
+		}
+	}
+}
+
+func TestSummaryCountsOnlyFieldsItKnows(t *testing.T) {
+	a, ids := bibFieldsApp(t)
+	a.saveExportSettings(map[string]any{"omitFields": "by-type"})
+	a.st.SetPref("export.bibFieldsByType", `{"journalArticle":["volume","made-up"],"conferencePaper":["address","address"]}`)
+	a.exportScope(ids, "refs", 0, false)
+	dialog := newV1Tester(t, a.exportView, 480, 900)
+	dialog.Frame()
+	if !dialog.HasText("期刊文章 5 个，会议论文 5 个") {
+		t.Fatalf("summary counts fields no window lists: %v", dialog.Texts())
+	}
+}
+
+func TestRequiredFieldsStayInsideTheirCard(t *testing.T) {
+	defer i18n.SetLocale(i18n.DefaultLocale)
+	i18n.SetLocale(i18n.EnUS)
+	a, _ := bibFieldsApp(t)
+	a.openBibFields()
+	window := newV1Tester(t, a.bibFieldsView, 760, 600)
+	window.SetScale(2)
+	window.Frame()
+	clickAll(t, window, "Book Section")
+	for _, label := range []string{"Author", "Title", "Book title", "Publisher", "Year"} {
+		at, ok := window.Find(label)
+		if !ok {
+			t.Fatalf("no %q: %v", label, window.Texts())
+		}
+		if right := at.X + at.W; right > 700 {
+			t.Errorf("%s ends at %v, past the card", label, right)
+		}
+	}
+	saveTestShot(t, window, "bib-fields-window-en-section.png")
+}
+
+func TestAutobibTaskOpensTheFieldsItFollows(t *testing.T) {
+	a, _ := bibFieldsApp(t)
+	keep, loaded := autobibState.targets, autobibState.loaded
+	t.Cleanup(func() { autobibState.targets, autobibState.loaded = keep, loaded })
+	autobibState.loaded = true
+	show := func(omit string) *ui.Tester {
+		autobibState.targets = []autobib.Target{{ID: "one", Path: "/tmp/papers.bib", Format: autobib.FormatBibTeX, ScopeName: "我的文库", Omit: omit}}
+		tt := newV1Tester(t, func() { a.useTheme(); a.autobibSettings() }, 760, 420)
+		tt.SetScale(2)
+		tt.Frame()
+		return tt
+	}
+	if tt := show("doi"); tt.HasText("字段…") {
+		t.Fatalf("this task has its own fields: %v", tt.Texts())
+	}
+	tt := show("by-type")
+	saveTestShot(t, tt, "bib-fields-autobib-task.png")
+	clickAll(t, tt, "字段…")
+	if a.imp.fields == nil {
+		t.Fatal("the task did not open the .bib fields")
+	}
 }
