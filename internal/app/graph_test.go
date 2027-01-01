@@ -109,27 +109,20 @@ func graphFixture(t *testing.T) (*libFixture, int64, int64, int64, int64) {
 	return f, a, b, c, d
 }
 
-func TestGraphBuildDepth(t *testing.T) {
-	f, a, b, c, _ := graphFixture(t)
+func TestGraphOfOneItemAddsWhatSharesWithIt(t *testing.T) {
+	f, a, b, c, d := graphFixture(t)
 	f.a.openGraph(a)
+	f.tt.Frame()
 	if !f.a.graph.open || f.a.graph.root != a {
 		t.Fatalf("graph not open: %+v", f.a.graph)
 	}
-	ids := map[int64]bool{}
-	for _, n := range f.a.graph.nodes {
-		ids[n.ID] = true
+	for name, id := range map[string]int64{"itself": a, "its related item": b, "the same author": c, "the same tag": d} {
+		if !f.a.graph.has(id) {
+			t.Errorf("graph lacks %s (%d)", name, id)
+		}
 	}
-	if !ids[a] || !ids[b] || !ids[c] {
-		t.Fatalf("two layers should hold %d, %d, %d: %v", a, b, c, ids)
-	}
-	f.a.graph.depth = 1
-	f.a.buildGraph()
-	ids = map[int64]bool{}
-	for _, n := range f.a.graph.nodes {
-		ids[n.ID] = true
-	}
-	if !ids[a] || !ids[b] || ids[c] {
-		t.Fatalf("one layer should hold %d and %d only: %v", a, b, ids)
+	if f.tt.HasText("1 层") || f.tt.HasText("只看选中的") {
+		t.Errorf("one item offers a scope to choose: %v", f.tt.Texts())
 	}
 }
 
