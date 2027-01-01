@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -175,5 +176,212 @@ func TestGraphLeavesOutTrashedItems(t *testing.T) {
 	f.a.buildGraph()
 	if f.a.graph.has(ids["one"]) {
 		t.Error("a trashed item is still shown")
+	}
+}
+
+func graphCrowd(t *testing.T, f *libFixture, prefix string, n int, tags ...string) []int64 {
+	t.Helper()
+	ids := make([]int64, 0, n)
+	for i := range n {
+		ids = append(ids, putGraphItem(t, f, fmt.Sprintf("%s%04d", prefix, i), fmt.Sprintf("%s %03d", prefix, i), fmt.Sprintf("Autor%s%03d", prefix, i), tags...))
+	}
+	return ids
+}
+
+func setGraphAuthors(t *testing.T, f *libFixture, id int64, people ...model.Creator) {
+	t.Helper()
+	if err := f.a.st.SetCreators(id, people); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func lonelyNodes(f *libFixture) []string {
+	g := &f.a.graph
+	linked := map[int]bool{}
+	for _, e := range g.edges {
+		linked[e.A], linked[e.B] = true, true
+	}
+	var out []string
+	for i, n := range g.nodes {
+		if !linked[i] {
+			out = append(out, n.Title)
+		}
+	}
+	return out
+}
+
+func TestGraphLinksEveryItemEvenWhenLinesRunOut(t *testing.T) {
+	f := newLibFixture(t)
+	first := graphCrowd(t, f, "AAAA", 80, "alfa")
+	second := graphCrowd(t, f, "BBBB", 40, "beta")
+	f.a.openGraph(append(slices.Clone(first[:40]), second[:20]...)...)
+	f.tt.Frame()
+	f.tt.Frame()
+	if lonely := lonelyNodes(f); len(lonely) > 0 {
+		t.Errorf("%d items that share a tag have no line: %v", len(lonely), lonely)
+	}
+	if got := len(f.a.graph.edges); got != 1200 {
+		t.Errorf("%d lines, want the full 1200", got)
+	}
+	if !f.tt.HasText("110 个条目 · 1200 条连线（太多，没画全）") {
+		t.Errorf("nothing says lines are missing: %v", f.tt.Texts())
+	}
+}
+
+func TestGraphChainsALargeChosenCrowd(t *testing.T) {
+	f := newLibFixture(t)
+	ids := graphCrowd(t, f, "AAAA", 25, "alfa")
+	f.a.openGraph(ids...)
+	f.tt.Frame()
+	f.tt.Frame()
+	if got := len(f.a.graph.edges); got != 24 {
+		t.Errorf("%d lines between 25 items sharing one tag, want a chain of 24", got)
+	}
+	if lonely := lonelyNodes(f); len(lonely) > 0 {
+		t.Errorf("no line to %v", lonely)
+	}
+	if !f.tt.HasText("25 个条目 · 24 条连线（太多，没画全）") {
+		t.Errorf("nothing says lines are missing: %v", f.tt.Texts())
+	}
+}
+
+func TestGraphLeavesOutChosenItemsInTheTrash(t *testing.T) {
+	f, ids := openSelectionGraph(t)
+	if err := f.a.st.TrashItems([]int64{ids["b"]}); err != nil {
+		t.Fatal(err)
+	}
+	f.click("只看选中的")
+	f.tt.Frame()
+	if f.a.graph.has(ids["b"]) || f.tt.HasText("选中的 2 篇") {
+		t.Errorf("a chosen item in the trash is still counted: %v", f.tt.Texts())
+	}
+	if !f.a.graph.has(ids["a"]) {
+		t.Error("the other chosen item went missing")
+	}
+	f.a.closeGraph()
+	f.a.openGraph(ids["b"])
+	if f.a.graph.open {
+		t.Error("a graph opened for an item in the trash")
+	}
+	if got := f.a.status; got != "选中的条目在回收站里，没有图谱可画" {
+		t.Errorf("status %q", got)
+	}
+}
+
+func TestGraphPutsManualLinksFirst(t *testing.T) {
+	f := newLibFixture(t)
+	root := graphCrowd(t, f, "ROOT", 1, "alfa", "beta")[0]
+	graphCrowd(t, f, "AAAA", 60, "alfa", "beta")
+	hand := graphCrowd(t, f, "HAND", 1, "otra")[0]
+	if err := f.a.st.AddRelated(root, hand); err != nil {
+		t.Fatal(err)
+	}
+	f.a.openGraph(root)
+	if got := len(f.a.graph.nodes); got != 51 {
+		t.Errorf("%d nodes, want the item and 50 more", got)
+	}
+	if kind, ok := pairKind(f, root, hand); !ok || kind != "" {
+		t.Errorf("line to the hand-linked item is %q (%v)", kind, ok)
+	}
+	for _, e := range f.a.graph.edges {
+		if e.Kind == "" && e.Weak {
+			t.Error("the hand-made link is drawn as a weak one")
+		}
+	}
+}
+
+func TestGraphSkipsHandLinkedNotes(t *testing.T) {
+	f := newLibFixture(t)
+	root := graphCrowd(t, f, "ROOT", 1, "alfa")[0]
+	data := map[string]any{"itemType": "note", "note": "<p>apunte</p>", "parentItem": "ROOT0000",
+		"dateAdded": "2024-01-01 00:00:00", "dateModified": "2024-01-01 00:00:00"}
+	if err := f.a.st.PutObject(context.Background(), testLib, sync.TypeItem, &sync.Object{Key: "NOTE0001", Version: 3, Synced: true, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.a.st.AddRelated(root, savedItemID(t, f.a, "NOTE0001")); err != nil {
+		t.Fatal(err)
+	}
+	f.a.openGraph(root)
+	if got := len(f.a.graph.nodes); got != 1 {
+		t.Errorf("nodes %+v, want the item alone", f.a.graph.nodes)
+	}
+}
+
+func TestGraphDrawsAtMost450ChosenItems(t *testing.T) {
+	f := newLibFixture(t)
+	f.a.openGraph(graphCrowd(t, f, "AAAA", 451)...)
+	if got := len(f.a.graph.nodes); got != 450 {
+		t.Errorf("%d nodes, want 450", got)
+	}
+	if got := f.a.status; got != "选得太多，图谱只画前 450 篇" {
+		t.Errorf("status %q", got)
+	}
+}
+
+func TestGraphCommandTakesEveryChosenItem(t *testing.T) {
+	f := newLibFixture(t)
+	f.click("Arco de la niebla")
+	f.clickWith(ui.Cmd, "Bajo la niebla")
+	for _, cmd := range f.a.commands() {
+		if cmd.ID == "graph" {
+			cmd.Run()
+		}
+	}
+	f.tt.Frame()
+	if !f.a.graph.open || !f.a.graph.has(f.item["ITEMAAAA"]) || !f.a.graph.has(f.item["ITEMBBBB"]) || !f.tt.HasText("选中的 2 篇") {
+		t.Errorf("command drew %+v", f.a.graph.nodes)
+	}
+}
+
+func TestGraphSharedAuthorsAreTheSamePerson(t *testing.T) {
+	f := newLibFixture(t)
+	list := graphCrowd(t, f, "AAAA", 6)
+	root, same, namesake, editor, blank, trashed := list[0], list[1], list[2], list[3], list[4], list[5]
+	ana := model.Creator{Last: "Molina", First: "Ana", Role: "author"}
+	setGraphAuthors(t, f, root, ana, model.Creator{Role: "author"})
+	setGraphAuthors(t, f, same, ana)
+	setGraphAuthors(t, f, namesake, model.Creator{Last: "Molina", First: "Luis", Role: "author"})
+	setGraphAuthors(t, f, editor, model.Creator{Last: "Molina", First: "Ana", Role: "editor"})
+	setGraphAuthors(t, f, blank, model.Creator{Role: "author"})
+	setGraphAuthors(t, f, trashed, ana)
+	if err := f.a.st.TrashItems([]int64{trashed}); err != nil {
+		t.Fatal(err)
+	}
+	f.a.openGraph(root)
+	if kind, ok := pairKind(f, root, same); !ok || kind != "author" {
+		t.Errorf("same author linked as %q (%v)", kind, ok)
+	}
+	for name, id := range map[string]int64{"a namesake": namesake, "an editor": editor, "a nameless author": blank, "a trashed item": trashed} {
+		if f.a.graph.has(id) {
+			t.Errorf("%s came along", name)
+		}
+	}
+}
+
+func TestGraphDrawsOneLineForSeveralSharedPoints(t *testing.T) {
+	f := newLibFixture(t)
+	list := graphCrowd(t, f, "AAAA", 2, "alfa", "beta", "gama")
+	ana := model.Creator{Last: "Molina", First: "Ana", Role: "author"}
+	setGraphAuthors(t, f, list[0], ana)
+	setGraphAuthors(t, f, list[1], ana)
+	f.a.openGraph(list[0])
+	if edges := f.a.graph.edges; len(edges) != 1 || edges[0].Kind != "author" {
+		t.Errorf("lines %+v, want one for the shared author", edges)
+	}
+}
+
+func TestCrowdedGraphShowsTitlesOnlyWhereAsked(t *testing.T) {
+	f := newLibFixture(t)
+	f.a.openGraph(graphCrowd(t, f, "AAAA", 70, "alfa")...)
+	g := &f.a.graph
+	g.zoom, g.hover, g.sel = 1, 3, g.nodes[5].ID
+	for i, want := range map[int]bool{0: false, 3: true, 5: true, 40: false} {
+		if got := g.labelled(i); got != want {
+			t.Errorf("title of item %d shown = %v, want %v", i, got, want)
+		}
+	}
+	f.a.openGraph(graphCrowd(t, f, "BBBB", 3, "beta")...)
+	if !f.a.graph.labelled(0) {
+		t.Error("a small graph hides its titles")
 	}
 }
