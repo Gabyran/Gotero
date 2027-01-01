@@ -8,8 +8,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/bibfields"
-	"gotero/internal/bibtex"
 	"gotero/internal/i18n"
+	"gotero/internal/translate"
+	"gotero/internal/translate/native"
+	"gotero/internal/translate/native/formats/bibtex"
 )
 
 const (
@@ -42,10 +44,12 @@ var bibFieldNames = map[string]string{
 	"publisher":   "出版社",
 	"school":      "学校",
 	"institution": "机构",
+
+	bibfields.Others: "其余字段",
 }
 
 var bibFieldNamesByType = map[string]map[string]string{
-	"conferencePaper": {"address": "会议地点", "booktitle": "论文集"},
+	"conferencePaper": {"address": "会议地点", "booktitle": "论文集", "number": "编号"},
 	"book":            {"number": "丛书号"},
 	"bookSection":     {"number": "丛书号"},
 	"thesis":          {"address": "地点"},
@@ -86,13 +90,12 @@ func (a *App) bibFieldsSummary() string {
 	a.imp.sig(a).fieldsRev.Get()
 	profile := a.savedBibFields()
 	count := func(id string) string {
-		kept, chosen := profile[id]
-		if !chosen {
+		if _, chosen := profile[id]; !chosen {
 			return tr("全部")
 		}
 		for _, group := range bibfields.Groups() {
 			if group.ID == id {
-				return trf("%d 个", len(group.Required)+len(kept))
+				return trf("%d 个", group.Count(profile))
 			}
 		}
 		return ""
@@ -167,7 +170,11 @@ func (d *bibFieldsEditor) preview() []ui.Span {
 	if !ok {
 		return nil
 	}
-	text := strings.TrimSpace(string(bibtex.Render(sample, bibtex.Options{Omit: []string{d.profile().String()}})))
+	text, err := bibtex.ExportFormat(native.ExportInput{Items: []translate.Item{sample}, Options: map[string]any{"omitFields": d.profile().String()}})
+	if err != nil {
+		return nil
+	}
+	text = strings.ReplaceAll(strings.TrimSpace(text), "\t", "  ")
 	var spans []ui.Span
 	for i, line := range strings.Split(text, "\n") {
 		if i > 0 {
@@ -312,7 +319,7 @@ func bibFieldCode(name string) ui.Element {
 
 func (a *App) bibFieldsCard(group bibFieldGroup) {
 	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.Gap(spaceInset), s.Align(s.Center), s.MinHeight(40)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(spacePair, spaceInset), s.GapX(spaceInset), s.GapY(spaceTight), s.Wrap(true), s.Align(s.Center), s.MinHeight(40)).Children(func() {
 			ui.Text(tr("必填")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 			for _, name := range group.Required {
 				ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center), s.NoShrink(true)).Children(func() {
@@ -332,7 +339,9 @@ func (a *App) bibFieldsCard(group bibFieldGroup) {
 							}
 							name := group.Optional[row[column]]
 							ui.Checkbox(group.checks[row[column]], bibFieldLabel(group.ID, name)).Key("bib-field-"+name).Style(s.FontSize(12.5), s.NoShrink(true))
-							bibFieldCode(name)
+							if name != bibfields.Others {
+								bibFieldCode(name)
+							}
 						})
 					}
 				})

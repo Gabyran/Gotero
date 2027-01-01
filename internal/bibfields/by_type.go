@@ -10,6 +10,7 @@ import (
 const (
 	ByType  = "by-type"
 	PrefKey = "export.bibFieldsByType"
+	Others  = "others"
 
 	otherTypes = "other"
 )
@@ -20,26 +21,40 @@ type Group struct {
 	Optional []string
 }
 
+func (g Group) lists(name string) bool {
+	return slices.Contains(g.Required, name) || slices.Contains(g.Optional, name)
+}
+
+func (g Group) Count(p Profile) int {
+	count := 0
+	for _, name := range slices.Concat(g.Required, g.Optional) {
+		if p.Keeps(g, name) {
+			count++
+		}
+	}
+	return count
+}
+
 type Profile map[string][]string
 
 var groups = []Group{
 	{"journalArticle", []string{"author", "title", "journal", "year"},
-		[]string{"volume", "number", "pages", "month", "doi", "issn", "url", "abstract", "keywords", "language"}},
+		[]string{"volume", "number", "pages", "month", "doi", "issn", "url", "abstract", "keywords", "language", Others}},
 	{"conferencePaper", []string{"author", "title", "booktitle", "year"},
-		[]string{"address", "pages", "editor", "volume", "series", "month", "publisher", "doi", "isbn", "url", "abstract", "keywords", "language"}},
+		[]string{"address", "pages", "editor", "volume", "number", "series", "month", "publisher", "doi", "isbn", "url", "abstract", "keywords", "language", Others}},
 	{"book", []string{"author", "title", "publisher", "year"},
-		[]string{"editor", "address", "volume", "number", "series", "month", "doi", "isbn", "url", "abstract", "keywords", "language"}},
+		[]string{"editor", "address", "volume", "number", "series", "month", "doi", "isbn", "url", "abstract", "keywords", "language", Others}},
 	{"bookSection", []string{"author", "title", "booktitle", "publisher", "year"},
-		[]string{"editor", "pages", "address", "volume", "number", "series", "month", "doi", "isbn", "url", "abstract", "keywords", "language"}},
+		[]string{"editor", "pages", "address", "volume", "number", "series", "month", "doi", "isbn", "url", "abstract", "keywords", "language", Others}},
 	{"thesis", []string{"author", "title", "school", "year"},
-		[]string{"address", "month", "doi", "isbn", "url", "abstract", "keywords", "language"}},
+		[]string{"address", "month", "doi", "isbn", "url", "abstract", "keywords", "language", Others}},
 	{"report", []string{"author", "title", "institution", "year"},
-		[]string{"number", "address", "pages", "month", "doi", "isbn", "url", "abstract", "keywords", "language"}},
+		[]string{"number", "address", "pages", "month", "doi", "isbn", "url", "abstract", "keywords", "language", Others}},
 	{otherTypes, []string{"author", "title", "year"},
-		[]string{"editor", "publisher", "address", "volume", "number", "pages", "series", "month", "doi", "isbn", "issn", "url", "abstract", "keywords", "language"}},
+		[]string{"editor", "publisher", "address", "volume", "number", "pages", "series", "month", "doi", "isbn", "issn", "url", "abstract", "keywords", "language", Others}},
 }
 
-var alwaysWritten = []string{"file", "annote", "annotation", "translator", "edition", "type"}
+var alwaysWritten = []string{"file", "annote", "annotation", "translator", "bookauthor", "edition", "type"}
 
 var sharedNames = map[string]string{
 	"journaltitle": "journal",
@@ -102,8 +117,8 @@ func (p Profile) omitted(itemType string, name string) bool {
 	if itemType == "thesis" && name == "institution" {
 		name = "school"
 	}
-	if group.ID == otherTypes && !slices.Contains(group.Optional, name) {
-		return false
+	if !group.lists(name) {
+		name = Others
 	}
 	if name == "url" && keepsAddress(itemType) {
 		return false

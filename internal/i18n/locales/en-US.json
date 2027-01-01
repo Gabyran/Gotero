@@ -997,6 +997,7 @@
   "字体大小": "Font Size",
   "字号": "Font Size",
   "字段": "Fields",
+  "字段…": "Fields…",
   "字符": "character",
   "字符串": "string",
   "字符编码": "Character Encoding",
@@ -3281,5 +3282,7 @@
   "bib\u0004学校": "School",
   "bib\u0004机构": "Institution",
   "bib\u0004地点": "Place",
-  "bib\u0004报告编号": "Report no."
+  "bib\u0004报告编号": "Report no.",
+  "bib\u0004编号": "Number",
+  "bib\u0004其余字段": "Other fields"
 }

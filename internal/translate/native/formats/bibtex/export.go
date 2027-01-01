@@ -371,7 +371,7 @@ func ExportFormat(in native.ExportInput) (string, error) {
 			}
 			value := getField(item, mapping[1])
 			if mapping[0] == "address" && itemType == "conferencePaper" {
-				value = firstNonEmpty(getField(item, "eventPlace"), value)
+				value = firstNonEmpty(jsTrim(getField(item, "eventPlace")), value)
 			}
 			if value != "" {
 				e.writeField(mapping[0], value, false)

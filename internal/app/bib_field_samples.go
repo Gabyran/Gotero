@@ -1,76 +1,76 @@
 package app
 
-import "gotero/internal/connector"
+import "gotero/internal/translate"
 
-func bibSample(itemType, title string, people []connector.Creator, tag string, fields map[string]any) []connector.Item {
-	url, _ := fields["url"].(string)
-	data := connector.ItemData{ItemType: itemType, Title: title, Creators: people, URL: url, Extra: fields}
-	if tag != "" {
-		data.Tags = []connector.Tag{{Tag: tag}}
+func bibSample(itemType, title string, people []any, tag string, fields map[string]string) translate.Item {
+	item := translate.Item{"itemType": itemType, "title": title, "creators": people, "tags": []any{map[string]any{"tag": tag}}}
+	for name, value := range fields {
+		item[name] = value
 	}
-	return []connector.Item{{Data: data}}
+	return item
 }
 
-func bibAuthors(names ...[2]string) []connector.Creator {
-	out := make([]connector.Creator, 0, len(names))
+func bibPeople(role string, names ...[2]string) []any {
+	out := make([]any, 0, len(names))
 	for _, name := range names {
-		out = append(out, connector.Creator{CreatorType: "author", FirstName: name[0], LastName: name[1]})
+		out = append(out, map[string]any{"creatorType": role, "firstName": name[0], "lastName": name[1]})
 	}
 	return out
 }
 
-func bibEditors(names ...[2]string) []connector.Creator {
-	out := bibAuthors(names...)
-	for i := range out {
-		out[i].CreatorType = "editor"
-	}
-	return out
-}
-
-var bibFieldSamples = map[string][]connector.Item{
+var bibFieldSamples = map[string]translate.Item{
 	"journalArticle": bibSample("journalArticle", "Deep learning",
-		bibAuthors([2]string{"Yann", "LeCun"}, [2]string{"Yoshua", "Bengio"}, [2]string{"Geoffrey", "Hinton"}), "neural networks",
-		map[string]any{
+		bibPeople("author", [2]string{"Yann", "LeCun"}, [2]string{"Yoshua", "Bengio"}, [2]string{"Geoffrey", "Hinton"}), "neural networks",
+		map[string]string{
 			"citationKey": "lecun2015", "publicationTitle": "Nature", "date": "2015-05-28", "volume": "521", "issue": "7553", "pages": "436–444",
 			"DOI": "10.1038/nature14539", "ISSN": "1476-4687", "url": "https://www.nature.com/articles/nature14539", "language": "en",
 			"abstractNote": "Deep learning allows computational models that are composed of multiple processing layers to learn representations of data.",
+			"extra":        "Read before the seminar",
 		}),
 	"conferencePaper": bibSample("conferencePaper", "U-Net: Convolutional Networks for Biomedical Image Segmentation",
-		append(bibAuthors([2]string{"Olaf", "Ronneberger"}, [2]string{"Philipp", "Fischer"}, [2]string{"Thomas", "Brox"}),
-			bibEditors([2]string{"Nassir", "Navab"}, [2]string{"Joachim", "Hornegger"})...), "segmentation",
-		map[string]any{
+		append(bibPeople("author", [2]string{"Olaf", "Ronneberger"}, [2]string{"Philipp", "Fischer"}, [2]string{"Thomas", "Brox"}),
+			bibPeople("editor", [2]string{"Nassir", "Navab"}, [2]string{"Joachim", "Hornegger"})...), "segmentation",
+		map[string]string{
 			"citationKey": "ronneberger2015", "proceedingsTitle": "Medical Image Computing and Computer-Assisted Intervention", "date": "2015-10",
-			"volume": "9351", "series": "Lecture Notes in Computer Science", "pages": "234–241", "publisher": "Springer", "eventPlace": "Munich, Germany",
-			"DOI": "10.1007/978-3-319-24574-4_28", "ISBN": "978-3-319-24573-7", "url": "https://arxiv.org/abs/1505.04597", "language": "en",
+			"volume": "9351", "seriesNumber": "9351", "series": "Lecture Notes in Computer Science", "pages": "234–241", "publisher": "Springer",
+			"eventPlace": "Munich, Germany", "DOI": "10.1007/978-3-319-24574-4_28", "ISBN": "978-3-319-24573-7",
+			"url": "https://arxiv.org/abs/1505.04597", "language": "en",
 			"abstractNote": "There is large consent that successful training of deep networks requires many thousand annotated training samples.",
+			"extra":        "Read before the seminar",
 		}),
-	"book": bibSample("book", "The Elements of Statistical Learning",
-		bibAuthors([2]string{"Trevor", "Hastie"}, [2]string{"Robert", "Tibshirani"}, [2]string{"Jerome", "Friedman"}), "statistics",
-		map[string]any{
-			"citationKey": "hastie2009", "publisher": "Springer", "place": "New York", "date": "2009", "series": "Springer Series in Statistics",
-			"DOI": "10.1007/978-0-387-84858-7", "ISBN": "978-0-387-84857-0", "url": "https://hastie.su.domains/ElemStatLearn/", "language": "en",
+	"book": bibSample("book", "A Short Book of Graphs",
+		append(bibPeople("author", [2]string{"Jane", "Doe"}), bibPeople("editor", [2]string{"John", "Roe"})...), "graphs",
+		map[string]string{
+			"citationKey": "doe2009", "publisher": "Example Press", "place": "New York", "date": "2009-03", "volume": "2", "series": "Short Books",
+			"seriesNumber": "14", "DOI": "10.1000/book", "ISBN": "978-0-00-000000-2", "url": "https://example.org/graphs", "language": "en",
+			"abstractNote": "An introduction to graphs.", "extra": "Read before the seminar",
 		}),
-	"bookSection": bibSample("bookSection", "Learning internal representations by error propagation",
-		append(bibAuthors([2]string{"David", "Rumelhart"}, [2]string{"Geoffrey", "Hinton"}, [2]string{"Ronald", "Williams"}),
-			bibEditors([2]string{"David", "Rumelhart"}, [2]string{"James", "McClelland"})...), "backpropagation",
-		map[string]any{
-			"citationKey": "rumelhart1986", "bookTitle": "Parallel Distributed Processing", "publisher": "MIT Press", "place": "Cambridge, MA",
-			"date": "1986", "volume": "1", "pages": "318–362", "language": "en",
+	"bookSection": bibSample("bookSection", "Walking Along Paths",
+		append(bibPeople("author", [2]string{"Jane", "Doe"}), bibPeople("editor", [2]string{"John", "Roe"})...), "paths",
+		map[string]string{
+			"citationKey": "doe2010", "bookTitle": "A Short Book of Graphs", "publisher": "Example Press", "place": "New York", "date": "2010-03",
+			"volume": "2", "series": "Short Books", "seriesNumber": "14", "pages": "31–58", "DOI": "10.1000/book.3", "ISBN": "978-0-00-000000-2",
+			"url": "https://example.org/graphs/3", "language": "en", "abstractNote": "How to walk a graph without getting lost.",
+			"extra": "Read before the seminar",
 		}),
-	"thesis": bibSample("thesis", "An Algebra for Theoretical Genetics", bibAuthors([2]string{"Claude", "Shannon"}), "genetics",
-		map[string]any{
-			"citationKey": "shannon1940", "university": "Massachusetts Institute of Technology", "place": "Cambridge, MA", "date": "1940", "language": "en",
+	"thesis": bibSample("thesis", "Counting Paths in Large Graphs", bibPeople("author", [2]string{"Jane", "Doe"}), "paths",
+		map[string]string{
+			"citationKey": "doe2007", "university": "Example University", "place": "Cambridge", "date": "2007-06", "DOI": "10.1000/thesis",
+			"ISBN": "978-0-00-000000-2", "url": "https://example.org/thesis", "language": "en",
+			"abstractNote": "Ways to count paths when the graph does not fit in memory.", "extra": "Read before the seminar",
 		}),
-	"report": bibSample("report", "The PageRank Citation Ranking: Bringing Order to the Web",
-		bibAuthors([2]string{"Lawrence", "Page"}, [2]string{"Sergey", "Brin"}, [2]string{"Rajeev", "Motwani"}, [2]string{"Terry", "Winograd"}), "web search",
-		map[string]any{
-			"citationKey": "page1999", "institution": "Stanford InfoLab", "reportNumber": "1999-66", "place": "Stanford, CA", "date": "1999-11",
-			"url": "http://ilpubs.stanford.edu:8090/422/", "language": "en",
+	"report": bibSample("report", "Measuring Graph Libraries", bibPeople("author", [2]string{"Jane", "Doe"}, [2]string{"John", "Roe"}), "benchmarks",
+		map[string]string{
+			"citationKey": "doe2012", "institution": "Example Institute", "reportNumber": "2012-08", "place": "Cambridge", "date": "2012-08",
+			"pages": "1–24", "DOI": "10.1000/report", "ISBN": "978-0-00-000000-2", "url": "https://example.org/report", "language": "en",
+			"abstractNote": "Six graph libraries on the same machine.", "extra": "Read before the seminar",
 		}),
-	"other": bibSample("preprint", "Layer Normalization",
-		bibAuthors([2]string{"Jimmy Lei", "Ba"}, [2]string{"Jamie Ryan", "Kiros"}, [2]string{"Geoffrey", "Hinton"}), "normalization",
-		map[string]any{
-			"citationKey": "ba2016", "date": "2016-07-21", "DOI": "10.48550/arXiv.1607.06450", "url": "https://arxiv.org/abs/1607.06450", "language": "en",
-			"abstractNote": "Training state-of-the-art, deep neural networks is computationally expensive.",
+	"other": bibSample("encyclopediaArticle", "Graph",
+		append(bibPeople("author", [2]string{"Jane", "Doe"}), bibPeople("editor", [2]string{"John", "Roe"})...), "graphs",
+		map[string]string{
+			"citationKey": "doe2014", "encyclopediaTitle": "Example Encyclopedia", "publisher": "Example Press", "place": "New York", "date": "2014-09",
+			"volume": "3", "seriesNumber": "14", "series": "Reference Books", "pages": "112–115", "DOI": "10.1000/entry", "ISBN": "978-0-00-000000-2",
+			"ISSN": "0000-0019", "url": "https://example.org/graph", "language": "en", "abstractNote": "Points, and the lines between them.",
+			"extra": "Read before the seminar",
 		}),
 }

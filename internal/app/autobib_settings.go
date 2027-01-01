@@ -15,6 +15,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"gotero/internal/autobib"
+	"gotero/internal/bibfields"
 	"gotero/internal/cite"
 	"gotero/internal/icons"
 	"gotero/internal/store"
@@ -292,6 +293,9 @@ func (a *App) autobibTargetRow(tg autobib.Target, st autobibTargetState, home st
 			ui.Text(text).Style(s.FontSize(settingsRowDesc), s.LineHeight(1.42), s.SingleLine(true), s.TextColor(descCol))
 		})
 		ui.Row().Style(s.Gap(spaceTight), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			if tg.Omit == bibfields.ByType {
+				ui.Button(tr("字段…")).OnClick(a.openBibFields)
+			}
 			ui.Button(revealLabel()).OnClick(func() {
 				a.revealPathInFinder(tg.Path)
 			})
