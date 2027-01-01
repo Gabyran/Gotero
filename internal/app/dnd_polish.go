@@ -50,7 +50,7 @@ func (a *App) dropItemsOnCollection(ids []int64, targetColl int64, move bool) {
 		return
 	}
 	cur := a.sig().cur.Peek()
-	if a.allInside(top, targetColl) {
+	if a.allInside(top, targetColl) && !(move && a.movesFrom(top, targetColl)) {
 		return
 	}
 	if move && cur.kind == "coll" && cur.id != 0 {

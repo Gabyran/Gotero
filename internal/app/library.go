@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -32,7 +33,14 @@ type libState struct {
 	askIDs  []int64
 	askColl int64
 
-	homes map[int64]int64
+	homes  map[int64]int64
+	rows   []libRow
+	tapped rowTap
+}
+
+type rowTap struct {
+	id, home int64
+	at       time.Time
 }
 
 type libView struct {
@@ -337,11 +345,28 @@ func (a *App) libCell(r libRow, col int, fill func()) {
 		}
 	}
 	a.cellDrop(box, id)
+	box.OnMenuPress(func(ui.Point) { a.chooseForMenu(r) })
 	box.PopoverMenu(func(m *ui.Menu) {
 		a.noteHome(r)
 		a.itemMenu(m, id)
 		a.pluginItemMenu(m, id)
 	})
+}
+
+func (a *App) chooseForMenu(r libRow) {
+	chosen := a.lv().chosen
+	if r.key == r.id && chosen.PeekHas(r.id) {
+		return
+	}
+	if r.key != r.id {
+		chosen.Replace(r.key)
+		a.sig().selID.Set(r.key)
+		return
+	}
+	a.choose(r.id)
+	if len(a.dupGroupOf(r.id)) == 0 {
+		chosen.Replace(r.id)
+	}
 }
 
 func (a *App) libTable(tbl ui.Element) {
@@ -408,15 +433,16 @@ func (a *App) expandAll() {
 
 func (a *App) collapseAll() {
 	sg := a.sig()
+	a.pinChoice()
 	a.lv().open.Clear()
-	a.lv().foldersOpen.Clear()
-	a.forgetHiddenChoice()
+	a.closeEveryFolder()
 	if _, ok := a.kid[sg.selID.Peek()]; ok {
 		a.focusKid = 0
 		if items := sg.items.Peek(); a.sel >= 0 && a.sel < len(items) {
 			a.setSelection(items[a.sel].ID)
 		}
 	}
+	a.forgetHiddenChoice()
 	if sg.selID.Peek() != 0 {
 		a.revealRow()
 	}
@@ -963,7 +989,7 @@ func (a *App) navTarget(box ui.Element, k string) {
 		}
 		return style.Transparent
 	}))
-	box.OnDragOver(func(v any, in bool) { over.Set(in && a.canDrop(k, v)) })
+	box.OnDragOver(func(v any, in bool) { over.Set(in && a.canDropNow(k, v)) })
 	box.OnDrop(func(v any, _ ui.Point) {
 		over.Set(false)
 		a.dropOnWithMove(k, v, ui.Current().Modifiers()&ui.Shift != 0)
@@ -1055,7 +1081,13 @@ func (a *App) draggedColl(v any) (int64, bool) {
 	return d.id, ok && d.id != 0
 }
 
-func (a *App) canDrop(k string, v any) bool {
+func (a *App) canDrop(k string, v any) bool { return a.canDropAs(k, v, false) }
+
+func (a *App) canDropNow(k string, v any) bool {
+	return a.canDropAs(k, v, ui.Current().Modifiers()&ui.Shift != 0)
+}
+
+func (a *App) canDropAs(k string, v any, move bool) bool {
 	if ids, ok := a.draggedItems(v); ok {
 		switch {
 		case k == "trash":
@@ -1066,7 +1098,7 @@ func (a *App) canDrop(k string, v any) bool {
 				return false
 			}
 			top := a.topIDs(ids)
-			return len(top) > 0 && !a.allInside(top, to)
+			return len(top) > 0 && (!a.allInside(top, to) || move && a.movesFrom(top, to))
 		}
 		return false
 	}
@@ -1094,7 +1126,7 @@ func (a *App) dropOn(k string, v any) {
 }
 
 func (a *App) dropOnWithMove(k string, v any, move bool) {
-	if !a.canDrop(k, v) {
+	if !a.canDropAs(k, v, move) {
 		return
 	}
 	if ids, ok := a.draggedItems(v); ok {

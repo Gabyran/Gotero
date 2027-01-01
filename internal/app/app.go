@@ -583,6 +583,7 @@ func (a *App) selectScope(kind string, id int64, name string) {
 func (a *App) reload() {
 	a.srch.scopeMatch = nil
 	cur := a.sig().cur.Peek()
+	a.pinChoice()
 	a.folders = a.scopeFolders(cur)
 	if a.tryReloadFromLibCache(cur) {
 		return

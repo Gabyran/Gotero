@@ -137,6 +137,11 @@ func (a *App) openEveryFolder() {
 	if a.folders == nil {
 		return
 	}
+	a.pinChoice()
+	if a.listFiltered() {
+		a.lv().foldersShut.Clear()
+		return
+	}
 	for coll := range a.folders.members {
 		if coll != a.folders.root {
 			a.lv().foldersOpen.Add(coll)
@@ -156,6 +161,7 @@ func (a *App) folderOpen(coll int64) bool {
 }
 
 func (a *App) toggleFolder(coll int64) {
+	a.pinChoice()
 	lv := a.lv()
 	if a.listFiltered() {
 		lv.foldersShut.Toggle(coll)
@@ -163,6 +169,22 @@ func (a *App) toggleFolder(coll int64) {
 		lv.foldersOpen.Toggle(coll)
 	}
 	a.forgetHiddenChoice()
+	if lv.table != nil {
+		lv.table.Rows.Focus()
+	}
+}
+
+func (a *App) closeEveryFolder() {
+	lv := a.lv()
+	if !a.listFiltered() || a.folders == nil {
+		lv.foldersOpen.Clear()
+		return
+	}
+	for coll := range a.folders.members {
+		if coll != a.folders.root {
+			lv.foldersShut.Add(coll)
+		}
+	}
 }
 
 func (a *App) folderRows(rev int) []libRow {
@@ -244,9 +266,68 @@ func (a *App) noteHome(r libRow) bool {
 }
 
 func (a *App) settleHome(r libRow) {
-	if a.noteHome(r) {
+	if a.noteHome(r) && r.key != r.id {
 		a.refreshRows()
 	}
+}
+
+func (a *App) homeWithin(top int64) int64 {
+	if home := a.lib.homes[top]; a.folders != nil && a.folders.members[home][top] {
+		return home
+	}
+	return 0
+}
+
+func (a *App) pinChoice() {
+	chosen := a.lv().chosen
+	if a.folders == nil || chosen.PeekLen() == 0 {
+		return
+	}
+	type place struct{ top, home int64 }
+	listed := map[place]bool{}
+	for _, r := range a.lib.rows {
+		if r.folder == 0 {
+			listed[place{a.topOf(r.id), r.home}] = true
+		}
+	}
+	for _, r := range a.lib.rows {
+		if top := a.topOf(r.id); r.folder == 0 && r.key == r.id && chosen.PeekHas(r.id) && !listed[place{top, a.lib.homes[top]}] {
+			a.noteHome(r)
+		}
+	}
+}
+
+func (a *App) settleRange(rows []libRow) {
+	settled := map[int64]bool{}
+	for _, r := range rows {
+		if r.folder == 0 && r.key == r.id {
+			settled[a.topOf(r.id)] = true
+			a.noteHome(r)
+		}
+	}
+	moved := false
+	for _, r := range rows {
+		if top := a.topOf(r.id); r.folder == 0 && !settled[top] {
+			settled[top] = true
+			moved = a.noteHome(r) || moved
+		}
+	}
+	if moved {
+		a.refreshRows()
+	}
+}
+
+func (a *App) movesFrom(ids []int64, to int64) bool {
+	cur := a.sig().cur.Peek()
+	if a.folders == nil || cur.kind != "coll" {
+		return false
+	}
+	for from := range a.itemsByHome(ids, cur.id) {
+		if from != to {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) itemsByHome(ids []int64, coll int64) map[int64][]int64 {
@@ -300,7 +381,9 @@ func (a *App) forgetHiddenChoice() {
 	}
 	shown := map[int64]bool{}
 	for _, r := range a.libRows(0) {
-		shown[r.id] = true
+		if home := a.homeWithin(a.topOf(r.id)); r.folder == 0 && (home == 0 || home == r.home) {
+			shown[r.id] = true
+		}
 	}
 	lv := a.lv()
 	hidden := 0
@@ -314,6 +397,10 @@ func (a *App) forgetHiddenChoice() {
 	}
 	sel := a.sig().selID.Peek()
 	if hidden == 0 && (sel == 0 || shown[sel]) {
+		return
+	}
+	if len(kept) == 0 && sel != 0 && shown[sel] {
+		lv.chosen.Replace(sel)
 		return
 	}
 	if len(kept) == 0 {
@@ -335,10 +422,10 @@ func (a *App) openFoldersTo(id int64) bool {
 	if _, ok := a.index[top]; !ok {
 		return false
 	}
-	open := a.lv().foldersOpen
+	open, home := a.lv().foldersOpen, a.homeWithin(top)
 	var walk func(coll int64) bool
 	walk = func(coll int64) bool {
-		if fs.members[coll][top] {
+		if coll == home || home == 0 && fs.members[coll][top] {
 			return true
 		}
 		for _, c := range fs.kids[coll] {
@@ -351,6 +438,15 @@ func (a *App) openFoldersTo(id int64) bool {
 		return false
 	}
 	return walk(fs.root)
+}
+
+func (a *App) openFoldersToChosen(id int64) {
+	home := a.homeWithin(a.topOf(id))
+	rows := a.libRows(0)
+	if i := rowByKey(rows, id); i < 0 || home != 0 && rows[i].home != home {
+		a.openFoldersTo(id)
+	}
+	a.forgetHiddenChoice()
 }
 
 func rowByKey(rows []libRow, key int64) int {
@@ -368,23 +464,20 @@ func (a *App) settleRowKey(rows []libRow, key int64) {
 		a.chooseRow(r.id)
 		return
 	}
-	was := rowByKey(rows, a.lib.seen)
 	step := 1
-	if was > i {
+	if rowByKey(rows, a.lib.seen) > i {
 		step = -1
 	}
-	for j := i + step; j >= 0 && j < len(rows); j += step {
-		if r := rows[j]; r.folder == 0 {
-			a.settleHome(r)
-			a.chooseRow(r.id)
-			return
+	for _, step := range []int{step, -step} {
+		for j := i + step; j >= 0 && j < len(rows); j += step {
+			if r := rows[j]; r.folder == 0 {
+				a.settleHome(r)
+				a.chooseRow(r.id)
+				return
+			}
 		}
 	}
-	if was < 0 {
-		a.clearSelection()
-		return
-	}
-	a.chooseRow(rows[was].id)
+	a.clearSelection()
 }
 
 func (a *App) chooseRow(id int64) {
@@ -406,11 +499,16 @@ func (a *App) choiceHasRowKeys() bool {
 func (a *App) dropRowKeysFromChoice(rows []libRow) {
 	chosen := a.lv().chosen
 	ids := map[int64]int64{}
+	var picked []libRow
 	for _, r := range rows {
 		if r.folder == 0 {
 			ids[r.key] = r.id
+			if chosen.PeekHas(r.key) {
+				picked = append(picked, r)
+			}
 		}
 	}
+	a.settleRange(picked)
 	kept := map[int64]bool{}
 	for _, k := range chosen.PeekKeys() {
 		if k < 0 {
@@ -454,7 +552,7 @@ func (a *App) folderCell(r libRow, col int) {
 	box.OnClick(func() { a.enterFolder(r.folder) }).TabStop(false)
 	box.DragFrom(func() any { return libCollDrag{id: r.folder} })
 	box.OnDragOver(func(v any, in bool) {
-		if in && a.canDrop(k, v) {
+		if in && a.canDropNow(k, v) {
 			over.Set(r.folder)
 		} else if over.Peek() == r.folder {
 			over.Set(0)

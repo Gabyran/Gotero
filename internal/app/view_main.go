@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -645,7 +646,8 @@ func (a *App) table() {
 		lv.foldersOpen.Keys()
 		lv.foldersShut.Keys()
 		n++
-		return a.libRows(n)
+		a.lib.rows = a.libRows(n)
+		return a.lib.rows
 	}, nil)
 	wrap := ui.Column().Style(s.Grow(1), s.MinWidth(0))
 	a.tableDrop(wrap)
@@ -725,7 +727,7 @@ func (a *App) table() {
 							a.toggleTableRowSelection(ui.Untrack(rows.Get), rowID)
 							return
 						}
-						if ev.Clicks == 2 {
+						if ev.Clicks == 2 || a.tappedAgain(r) {
 							pendingRowID = 0
 							anchorRowID = rowID
 							a.choose(rowID)
@@ -742,6 +744,7 @@ func (a *App) table() {
 						}
 						pendingRowID = 0
 						anchorRowID = rowID
+						a.noteTap(r)
 						a.settleHome(r)
 						a.choose(rowID)
 						lv.chosen.Replace(rowID)
@@ -786,6 +789,7 @@ func (a *App) table() {
 				tbl.Sort(lv.order)
 			}
 			tbl.RowHeight(32)
+			tbl.Rows.MenuKeepsSelection()
 			tbl.Rows.SelectionColor(s.Palette.Accent.Alpha(0.12))
 			tbl.Style(s.Grow(1), s.MinWidth(0)).Label(tr("条目"))
 			lv.table = tbl
@@ -855,6 +859,7 @@ func (a *App) table() {
 		}
 		a.selDirty = false
 		if a.rowOf(id) < 0 {
+			a.pinChoice()
 			a.openFoldersTo(id)
 		}
 		if i := a.rowOf(id); i >= 0 && lv.table != nil {
@@ -894,6 +899,7 @@ func (a *App) selectTableRange(list []libRow, anchorID, targetKey int64) {
 	}
 	lv, targetID := a.lv(), list[ti].id
 	if ai < 0 {
+		a.settleHome(list[ti])
 		a.choose(targetID)
 		lv.chosen.Replace(targetID)
 		return
@@ -906,8 +912,24 @@ func (a *App) selectTableRange(list []libRow, anchorID, targetKey int64) {
 			ids = append(ids, list[i].id)
 		}
 	}
+	a.settleRange(list[lo : hi+1])
 	lv.chosen.Replace(ids...)
 	a.choose(targetID)
+}
+
+const doubleTapGap = 500 * time.Millisecond
+
+func (a *App) noteTap(r libRow) {
+	a.lib.tapped = rowTap{}
+	if r.key != r.id {
+		a.lib.tapped = rowTap{id: r.id, home: r.home, at: time.Now()}
+	}
+}
+
+func (a *App) tappedAgain(r libRow) bool {
+	t := a.lib.tapped
+	a.lib.tapped = rowTap{}
+	return t.id == r.id && t.home == r.home && t.id != 0 && time.Since(t.at) < doubleTapGap
 }
 
 func (a *App) toggleTableRowSelection(list []libRow, rowID int64) {
