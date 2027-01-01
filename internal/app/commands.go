@@ -34,7 +34,7 @@ func (a *App) commands() []command {
 		{ID: "batch-edit", Title: batchEditText("批量编辑字段…", "Batch Edit Fields…"), Run: func() { a.openBatchEdit(a.wp2bRegularIDs(a.wp2bTopIDs(a.wp2bChosenIDs()))) }},
 	}
 	if a.graphOn() {
-		cmds = append(cmds, command{ID: "graph", Title: tr("查看关系图谱"), Run: func() { a.openGraph(a.detailID()) }})
+		cmds = append(cmds, command{ID: "graph", Title: tr("查看关系图谱"), Run: func() { a.openGraph(a.regularIDs(a.topIDs(a.chosenIDs()))...) }})
 	}
 	if a.notesHubOn() {
 		cmds = append(cmds, command{ID: "notes-hub", Title: tr("笔记与批注"), Run: a.openNotesHub})

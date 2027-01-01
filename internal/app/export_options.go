@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/htmlindex"
+	"gotero/internal/bibfields"
 	"gotero/internal/translate"
 )
 
@@ -266,6 +267,9 @@ func (a *App) runExportWith(ctx context.Context, ids []int64, colls []translate.
 	notes := true
 	if _, ok := opts[optExportNotes]; ok {
 		notes = exportBoolOption(opts, optExportNotes, true)
+	}
+	if choice, ok := opts[optOmitFields].(string); ok {
+		opts[optOmitFields] = bibfields.Resolve(choice, a.st.Pref)
 	}
 	fileData := exportBoolOption(opts, optExportFileData, false)
 	items, err := a.exportData(ctx, ids, notes)

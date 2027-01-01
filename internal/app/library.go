@@ -619,9 +619,9 @@ func (a *App) itemMenu(m *ui.Menu, id int64) {
 		it.Disabled(!single || a.onlineURLFor(id) == "")
 		it.OnClick(func() { a.openOnline(id) })
 	})
-	if single && !isKid && a.isRegular(id) {
+	if graphed := a.regularIDs(top); len(graphed) > 0 {
 		p.item("查看关系图谱", func(it *ui.MenuItem) {
-			it.OnClick(func() { a.openGraph(id) })
+			it.OnClick(func() { a.openGraph(graphed...) })
 		})
 	}
 	p.sep()

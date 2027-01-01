@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"gotero/internal/connector"
+	native "gotero/internal/translate/native/formats/bibtex"
 )
 
 var (
@@ -14,6 +15,8 @@ var (
 	yearRe      = regexp.MustCompile(`(?:^|[^0-9])([0-9]{4})(?:[^0-9]|$)`)
 	fullDateRe  = regexp.MustCompile(`^[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?)?$`)
 )
+
+var monthMacros = []string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
 
 func cleanMarkup(s string) string {
 	return htmlTagRe.ReplaceAllString(s, "")
@@ -108,6 +111,14 @@ func bibDate(date string) string {
 		return d
 	}
 	return yearOf(d)
+}
+
+func monthOf(date string) string {
+	_, month, ok := native.StrToDate(date)
+	if !ok || month < 0 || month >= len(monthMacros) {
+		return ""
+	}
+	return monthMacros[month]
 }
 
 func pagesValue(s string) string {

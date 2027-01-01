@@ -293,3 +293,42 @@ func autobibWaitFor(t *testing.T, timeout time.Duration, cond func() bool) {
 	}
 	t.Fatal("timeout waiting for condition")
 }
+
+func TestBuildFollowsTheFieldsChosenForEachType(t *testing.T) {
+	st := autobibOpenStore(t)
+	autobibSaveItem(t, st, connector.ItemData{ItemType: "journalArticle", Title: "Deep learning", Extra: map[string]any{"DOI": "10.1038/nature14539", "volume": "521", "date": "2015-05-28"}})
+	autobibSaveItem(t, st, connector.ItemData{ItemType: "conferencePaper", Title: "Residual", Extra: map[string]any{"DOI": "10.1109/cvpr", "volume": "4", "eventPlace": "Las Vegas"}})
+	build := func() string {
+		t.Helper()
+		out, _, err := Build(context.Background(), st, Target{Format: FormatBibTeX, LibraryID: 1, Omit: "by-type"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	untouched := build()
+	for _, want := range []string{"volume = {521}", "address = {Las Vegas}"} {
+		if !strings.Contains(untouched, want) {
+			t.Errorf("starting choice lost %q:\n%s", want, untouched)
+		}
+	}
+	for _, gone := range []string{"doi", "month", "volume = {4}"} {
+		if strings.Contains(untouched, gone) {
+			t.Errorf("starting choice kept %q:\n%s", gone, untouched)
+		}
+	}
+	if err := st.SetPref("export.bibFieldsByType", `{"journalArticle":["doi"],"conferencePaper":["volume"]}`); err != nil {
+		t.Fatal(err)
+	}
+	chosen := build()
+	for _, want := range []string{"doi = {10.1038/nature14539}", "volume = {4}"} {
+		if !strings.Contains(chosen, want) {
+			t.Errorf("saved choice lost %q:\n%s", want, chosen)
+		}
+	}
+	for _, gone := range []string{"volume = {521}", "10.1109/cvpr", "Las Vegas"} {
+		if strings.Contains(chosen, gone) {
+			t.Errorf("saved choice kept %q:\n%s", gone, chosen)
+		}
+	}
+}

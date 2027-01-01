@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"gotero/internal/bibfields"
 	"gotero/internal/bibtex"
 	"gotero/internal/connector"
 	"gotero/internal/store"
@@ -89,7 +90,7 @@ func Build(ctx context.Context, st *store.Store, t Target) ([]byte, int, error) 
 		}
 		filtered = append(filtered, it)
 	}
-	data := bibtex.Render(filtered, bibtex.Options{BibLaTeX: t.Format == FormatBibLaTeX, Omit: []string{t.Omit}})
+	data := bibtex.Render(filtered, bibtex.Options{BibLaTeX: t.Format == FormatBibLaTeX, Omit: []string{bibfields.Resolve(t.Omit, st.Pref)}})
 	return data, len(filtered), nil
 }
 
