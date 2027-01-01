@@ -37,7 +37,7 @@ type libState struct {
 	rows   []libRow
 	tapped rowTap
 
-	menuRow int64
+	menuCopy int64
 }
 
 type rowTap struct {
@@ -348,24 +348,33 @@ func (a *App) libCell(r libRow, col int, fill func()) {
 	}
 	a.cellDrop(box, id)
 	box.OnMenuPress(func(ui.Point) { a.chooseForMenu(r) })
+	if r.key == r.id {
+		box.PopoverMenu(func(m *ui.Menu) { a.rowMenu(m, id) })
+	}
 }
 
-func (a *App) rowMenu(rows ui.Element) {
+func (a *App) rowMenu(m *ui.Menu, id int64) {
+	a.itemMenu(m, id)
+	a.pluginItemMenu(m, id)
+}
+
+func (a *App) copyMenu(rows ui.Element) {
 	rows.PopoverMenu(func(m *ui.Menu) {
-		if id := a.lib.menuRow; id != 0 {
-			a.itemMenu(m, id)
-			a.pluginItemMenu(m, id)
+		if id := a.lib.menuCopy; id != 0 {
+			a.rowMenu(m, id)
 		}
 	})
 	ui.Watch(ui.Current().PopoverMenuOpen, func(open, _ bool) {
 		if !open {
-			a.lib.menuRow = 0
+			a.lib.menuCopy = 0
 		}
 	})
 }
 
 func (a *App) chooseForMenu(r libRow) {
-	a.lib.menuRow = r.id
+	if r.key != r.id {
+		a.lib.menuCopy = r.id
+	}
 	chosen := a.lv().chosen
 	if r.key == r.id && chosen.PeekHas(r.id) {
 		return

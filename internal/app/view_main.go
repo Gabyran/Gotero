@@ -797,7 +797,7 @@ func (a *App) table() {
 			}
 			tbl.RowHeight(32)
 			tbl.Rows.MenuKeepsSelection()
-			a.rowMenu(tbl.Rows.Element)
+			a.copyMenu(tbl.Rows.Element)
 			tbl.Rows.SelectionColor(s.Palette.Accent.Alpha(0.12))
 			tbl.Style(s.Grow(1), s.MinWidth(0)).Label(tr("条目"))
 			lv.table = tbl
