@@ -391,10 +391,11 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 		t.Fatalf("编辑 menu roles 3..7 unexpected: %+v", edit)
 	}
 	editLabels := menuLabels(edit)
-	inOrder(editLabels, []string{"复制引文", "复制参考文献", "全局速搜面板…", "高级搜索…", "命令面板…"})
+	inOrder(editLabels, []string{"全局速搜面板…", "高级搜索…", "命令面板…"})
+	if slices.Contains(editLabels, "复制引文") || slices.Contains(editLabels, "复制参考文献") {
+		t.Fatalf("编辑 menu still holds the citation items: %v", editLabels)
+	}
 	for label, wantAcc := range map[string]string{
-		"复制引文":    a.keyAccelerator("copySelectedItemCitationsToClipboard"),
-		"复制参考文献":  "CmdOrCtrl+Shift+C",
 		"全局速搜面板…": "CmdOrCtrl+Alt+F",
 		"高级搜索…":   "CmdOrCtrl+Shift+F",
 		"命令面板…":   "CmdOrCtrl+K",
@@ -431,7 +432,7 @@ func TestMenuBarP7FileEditViewToolsAndShortcuts(t *testing.T) {
 
 	tools := a.rearrangeToolsMenu(a.toolsMenuItems())
 	toolsLabels := menuLabels(tools)
-	wantTools := strings.Join([]string{"插件…", "重新加载插件", "安装浏览器扩展…", "-", "管理附件", "RTF 扫描", "重建索引"}, "|")
+	wantTools := strings.Join([]string{"插件…", "重新加载插件", "安装浏览器扩展…", "-", "管理附件", "重建索引"}, "|")
 	if strings.Join(toolsLabels, "|") != wantTools {
 		t.Fatalf("工具 menu = %v, want %s", toolsLabels, wantTools)
 	}

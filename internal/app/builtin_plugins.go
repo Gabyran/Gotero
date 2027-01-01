@@ -205,13 +205,16 @@ func (a *App) openSettingsPane(pane int) {
 	if pane < 0 || pane >= len(paneKeys) {
 		return
 	}
-	a.set.pane = pane
+	h := a.hostApp()
+	h.set.pane = pane
 	if pane == panePlugins {
-		a.set.plug = ""
+		h.set.plug = ""
 	}
-	a.routeSettingsPane()
-	bumpRev(a.setSig().route)
-	a.openSettingsFn()
+	h.routeSettingsPane()
+	bumpRev(h.setSig().route)
+	if a.openSettingsFn != nil {
+		a.openSettingsFn()
+	}
 	a.invalidate()
 }
 

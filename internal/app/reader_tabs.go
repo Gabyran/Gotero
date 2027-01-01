@@ -265,6 +265,12 @@ func (a *App) currentRootMode() rootBodyMode {
 	return rootBodyMode{kind: "lib"}
 }
 
+func (a *App) readerDialogs() {
+	a.createBibDialog()
+	a.rtfScanDialog()
+	a.updateToast()
+}
+
 func (a *App) readerView(tab *readerTab) {
 	if tab == nil {
 		return
@@ -277,7 +283,7 @@ func (a *App) readerView(tab *readerTab) {
 						fn(a, tab)
 					})
 				})
-				a.updateToast()
+				a.readerDialogs()
 			})
 		}
 		return
@@ -291,7 +297,7 @@ func (a *App) readerView(tab *readerTab) {
 				a.styleInstallDialog()
 				a.heatTabTick(tab)
 			})
-			a.updateToast()
+			a.readerDialogs()
 		})
 		return
 	}
@@ -303,7 +309,7 @@ func (a *App) readerView(tab *readerTab) {
 				})
 				a.styleInstallDialog()
 			})
-			a.updateToast()
+			a.readerDialogs()
 		})
 		return
 	}
@@ -313,7 +319,7 @@ func (a *App) readerView(tab *readerTab) {
 				a.pdfTabContent(tab, true)
 				a.styleInstallDialog()
 			})
-			a.updateToast()
+			a.readerDialogs()
 		})
 	}
 }
