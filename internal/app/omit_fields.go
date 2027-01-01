@@ -16,6 +16,7 @@ const (
 	bibFieldsAll    = "全部字段"
 	bibFieldsCore   = "仅核心字段"
 	bibFieldsCustom = "自定义"
+	bibFieldsByType = "按类型自定义"
 )
 
 var citeFieldChoices = []struct{ label, variable string }{
@@ -84,13 +85,22 @@ func newBibFieldPicker(omit string, change func(omit string)) *bibFieldPicker {
 	case 0:
 		mode = bibFieldsCore
 	}
+	if omit == bibfields.ByType {
+		mode = bibFieldsByType
+	}
 	p.shown = ui.NewSignal(tr(mode))
 	return p
 }
 
 func (p *bibFieldPicker) custom() bool { return p.shown.Get() == tr(bibFieldsCustom) }
 
+func (p *bibFieldPicker) byType() bool { return p.shown.Get() == tr(bibFieldsByType) }
+
 func (p *bibFieldPicker) notify() {
+	if p.shown.Peek() == tr(bibFieldsByType) {
+		p.change(bibfields.ByType)
+		return
+	}
 	var omitted []string
 	for i, choice := range bibFieldChoices {
 		if !p.checks[i].Peek() {
@@ -101,10 +111,10 @@ func (p *bibFieldPicker) notify() {
 }
 
 func (p *bibFieldPicker) selectBox() ui.Element {
-	return marginSelect(p.shown, []string{tr(bibFieldsAll), tr(bibFieldsCore), tr(bibFieldsCustom)}).
+	return marginSelect(p.shown, []string{tr(bibFieldsAll), tr(bibFieldsCore), tr(bibFieldsCustom), tr(bibFieldsByType)}).
 		Label(tr("导出字段")).
 		OnChange(func() {
-			if mode := p.shown.Peek(); mode != tr(bibFieldsCustom) {
+			if mode := p.shown.Peek(); mode == tr(bibFieldsAll) || mode == tr(bibFieldsCore) {
 				for _, check := range p.checks {
 					check.Set(mode == tr(bibFieldsAll))
 				}

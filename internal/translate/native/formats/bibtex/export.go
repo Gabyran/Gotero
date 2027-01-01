@@ -57,7 +57,7 @@ type exporter struct {
 	exportNotes            bool
 	exportFileData         bool
 	useJournalAbbreviation bool
-	omitted                bibfields.Omitted
+	omitted                bibfields.Filter
 }
 
 func optionString(options map[string]any, name string) string {
@@ -245,7 +245,7 @@ func buildCiteKey(item map[string]any, extra []Extra, citekeys map[string]bool) 
 }
 
 func (e *exporter) writeField(field, value string, isMacro bool) {
-	if value == "" || e.omitted[field] {
+	if value == "" || e.omitted.Omits(field) {
 		return
 	}
 	e.b.WriteString(",\n\t" + field + " = ")
@@ -327,7 +327,7 @@ func ExportFormat(in native.ExportInput) (string, error) {
 		exportFileData:         optionBool(in.Options, "exportFileData"),
 		useJournalAbbreviation: optionBool(in.Options, "useJournalAbbreviation"),
 	}
-	omitted := bibfields.Omit(optionString(in.Options, "omitFields"))
+	rules := bibfields.Parse(optionString(in.Options, "omitFields"))
 	e.b.WriteString("\n")
 	citekeys := map[string]bool{}
 	first := true
@@ -336,7 +336,7 @@ func ExportFormat(in native.ExportInput) (string, error) {
 		if itemType == "note" || itemType == "attachment" {
 			continue
 		}
-		e.omitted = omitted.For(itemType)
+		e.omitted = rules.For(itemType)
 		typ := zotero2bibtexTypeMap[itemType]
 		suppressType := false
 		if typ == "phdthesis" {
@@ -369,7 +369,11 @@ func ExportFormat(in native.ExportInput) (string, error) {
 			if suppressType && mapping[0] == "type" {
 				continue
 			}
-			if value := getField(item, mapping[1]); value != "" {
+			value := getField(item, mapping[1])
+			if mapping[0] == "address" && itemType == "conferencePaper" {
+				value = firstNonEmpty(jsTrim(getField(item, "eventPlace")), value)
+			}
+			if value != "" {
 				e.writeField(mapping[0], value, false)
 			}
 		}

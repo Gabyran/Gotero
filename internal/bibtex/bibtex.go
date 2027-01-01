@@ -16,6 +16,7 @@ type Options struct {
 type field struct {
 	name  string
 	value string
+	macro bool
 }
 
 type entry struct {
@@ -50,6 +51,10 @@ func Render(items []connector.Item, opts Options) []byte {
 		for _, f := range e.fields {
 			b.WriteString("  ")
 			b.WriteString(f.name)
+			if f.macro {
+				b.WriteString(" = " + f.value + ",\n")
+				continue
+			}
 			b.WriteString(" = {")
 			b.WriteString(f.value)
 			b.WriteString("},\n")
@@ -76,10 +81,15 @@ func buildEntry(it connector.Item, opts Options) (entry, bool) {
 		key = d.Key
 	}
 	e := entry{key: key, typ: bibType(d.ItemType, d.Field("thesisType"), opts.BibLaTeX)}
-	omitted := bibfields.Omit(opts.Omit...).For(d.ItemType)
+	omitted := bibfields.Parse(opts.Omit...).For(d.ItemType)
 	add := func(name, value string) {
-		if value != "" && !omitted[name] {
+		if value != "" && !omitted.Omits(name) {
 			e.fields = append(e.fields, field{name: name, value: value})
+		}
+	}
+	addMacro := func(name, value string) {
+		if value != "" && !omitted.Omits(name) {
+			e.fields = append(e.fields, field{name: name, value: value, macro: true})
 		}
 	}
 	add("title", protectCase(text(d.Field("title"))))
@@ -104,6 +114,7 @@ func buildEntry(it connector.Item, opts Options) (entry, bool) {
 		add("date", bibDate(plain(d.Field("date"))))
 	} else {
 		add("year", yearOf(plain(d.Field("date"))))
+		addMacro("month", monthOf(plain(d.Field("date"))))
 	}
 	add("volume", text(d.Field("volume")))
 	num := d.Field("issue")
@@ -114,12 +125,20 @@ func buildEntry(it connector.Item, opts Options) (entry, bool) {
 		num = d.Field("seriesNumber")
 	}
 	add("number", text(num))
+	add("series", text(d.Field("series")))
 	add("pages", text(pagesValue(d.Field("pages"))))
 	add("publisher", text(d.Field("publisher")))
 	if opts.BibLaTeX {
 		add("location", text(d.Field("place")))
+		if d.ItemType == "conferencePaper" {
+			add("venue", text(d.Field("eventPlace")))
+		}
 	} else {
-		add("address", text(d.Field("place")))
+		place := d.Field("place")
+		if held := d.Field("eventPlace"); d.ItemType == "conferencePaper" && plain(held) != "" {
+			place = held
+		}
+		add("address", text(place))
 	}
 	if d.ItemType == "thesis" {
 		if opts.BibLaTeX {

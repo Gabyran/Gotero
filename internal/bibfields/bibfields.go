@@ -23,13 +23,19 @@ func Omit(names ...string) Omitted {
 }
 
 func (o Omitted) For(itemType string) Omitted {
-	switch itemType {
-	case "webpage", "blogPost", "forumPost":
-	default:
+	if !keepsAddress(itemType) {
 		return o
 	}
 	kept := maps.Clone(o)
 	delete(kept, "url")
 	delete(kept, "urldate")
 	return kept
+}
+
+func keepsAddress(itemType string) bool {
+	switch itemType {
+	case "webpage", "blogPost", "forumPost":
+		return true
+	}
+	return false
 }
