@@ -431,6 +431,7 @@ func (a *App) applyFilter(r *filterResult) {
 		open.Delete(id)
 	}
 	a.srch.opened = nil
+	a.lv().foldersShut.Clear()
 	keep := a.sig().selID.Peek()
 	if r == nil || r.top == nil {
 		a.srch.match = a.srch.scopeMatch

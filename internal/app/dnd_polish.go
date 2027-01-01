@@ -50,7 +50,7 @@ func (a *App) dropItemsOnCollection(ids []int64, targetColl int64, move bool) {
 		return
 	}
 	cur := a.sig().cur.Peek()
-	if cur.kind == "coll" && cur.id == targetColl {
+	if a.allInside(top, targetColl) {
 		return
 	}
 	if move && cur.kind == "coll" && cur.id != 0 {
@@ -59,7 +59,7 @@ func (a *App) dropItemsOnCollection(ids []int64, targetColl int64, move bool) {
 			a.setDropStatus(err.Error())
 			return
 		}
-		if err := a.st.RemoveFromCollection(srcColl, top); err != nil {
+		if err := a.removeFromHomes(top, srcColl, targetColl); err != nil {
 			a.setDropStatus(err.Error())
 			a.refreshLibrary(a.sig().selID.Peek())
 			return

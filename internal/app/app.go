@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -80,6 +81,7 @@ type App struct {
 	extraLoaded   extraLoadedState
 	sortCache     sortKeyCache
 	libCache      libScopeCache
+	folders       *folderScope
 	loadDone      chan struct{}
 	startupLoading atomic.Bool
 	prog          progressState
@@ -581,6 +583,7 @@ func (a *App) selectScope(kind string, id int64, name string) {
 func (a *App) reload() {
 	a.srch.scopeMatch = nil
 	cur := a.sig().cur.Peek()
+	a.folders = a.scopeFolders(cur)
 	if a.tryReloadFromLibCache(cur) {
 		return
 	}
@@ -590,7 +593,7 @@ func (a *App) reload() {
 		rows, err = a.st.ItemsByTag(cur.name, 0)
 	} else if cur.kind == "search" {
 		rows, err = a.savedSearchRows()
-	} else if cur.kind == "coll" && a.vopts.recursive {
+	} else if a.scopeCoversSubtree(cur) {
 		rows, err = a.st.ListItemsRecursive(cur.id, a.sort, a.desc, 0)
 	} else {
 		rows, err = a.st.ListItems(cur.id, a.sort, a.desc, 0)
@@ -598,6 +601,20 @@ func (a *App) reload() {
 	if err != nil {
 		a.setStatus(err.Error())
 		return
+	}
+	if a.folders != nil {
+		inside, err := a.st.AllCollectionItems()
+		if err != nil {
+			a.setStatus(err.Error())
+			return
+		}
+		live := make(map[int64]bool, len(rows))
+		for _, r := range rows {
+			live[r.ID] = true
+		}
+		a.fillFolderMembers(func(coll int64) []int64 {
+			return slices.DeleteFunc(inside[coll], func(id int64) bool { return !live[id] })
+		})
 	}
 	if cur.kind == "lib" && cur.id == store.CollAll {
 		a.mig.totalItems = len(rows)

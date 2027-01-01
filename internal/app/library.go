@@ -31,11 +31,19 @@ type libState struct {
 
 	askIDs  []int64
 	askColl int64
+
+	homes map[int64]int64
 }
 
 type libView struct {
-	chosen  *ui.Set[int64]
-	open    *ui.Set[int64]
+	chosen *ui.Set[int64]
+	open   *ui.Set[int64]
+
+	foldersOpen *ui.Set[int64]
+	foldersShut *ui.Set[int64]
+	folderOver  *ui.Signal[int64]
+	folderHover *ui.Signal[int64]
+
 	cells   *ui.Signal[int]
 	cols    *ui.Signal[int]
 	main    *ui.Signal[int]
@@ -69,6 +77,10 @@ func (a *App) lv() *libView {
 		a.lib.v = &libView{
 			chosen:       ui.NewSet[int64](),
 			open:         ui.NewSet[int64](),
+			foldersOpen:  ui.NewSet[int64](),
+			foldersShut:  ui.NewSet[int64](),
+			folderOver:   ui.NewSignal(int64(0)),
+			folderHover:  ui.NewSignal(int64(0)),
 			cells:        ui.NewSignal(0),
 			cols:         ui.NewSignal(0),
 			main:         ui.NewSignal(0),
@@ -304,7 +316,8 @@ func (a *App) hasColl(id int64) bool {
 
 const mygoTableCellPadX = 10
 
-func (a *App) libCell(id int64, col int, fill func()) {
+func (a *App) libCell(r libRow, col int, fill func()) {
+	id := r.id
 	is := a.imp.sig(a)
 	forceKey := a.dragKey("row", id)
 	box := ui.Row().Style(
@@ -325,6 +338,7 @@ func (a *App) libCell(id int64, col int, fill func()) {
 	}
 	a.cellDrop(box, id)
 	box.PopoverMenu(func(m *ui.Menu) {
+		a.noteHome(r)
 		a.itemMenu(m, id)
 		a.pluginItemMenu(m, id)
 	})
@@ -386,6 +400,7 @@ func (a *App) expandAll() {
 		}
 	}
 	a.lv().open.Replace(ids...)
+	a.openEveryFolder()
 	if a.sig().selID.Peek() != 0 {
 		a.revealRow()
 	}
@@ -394,6 +409,8 @@ func (a *App) expandAll() {
 func (a *App) collapseAll() {
 	sg := a.sig()
 	a.lv().open.Clear()
+	a.lv().foldersOpen.Clear()
+	a.forgetHiddenChoice()
 	if _, ok := a.kid[sg.selID.Peek()]; ok {
 		a.focusKid = 0
 		if items := sg.items.Peek(); a.sel >= 0 && a.sel < len(items) {
@@ -453,7 +470,7 @@ func (a *App) askText() (title, msg, button string) {
 }
 
 func (a *App) neighborAfter(ids []int64) int64 {
-	items := a.sig().items.Peek()
+	items := a.shownItems()
 	if len(ids) == 0 || len(items) == 0 {
 		return 0
 	}
@@ -463,7 +480,7 @@ func (a *App) neighborAfter(ids []int64) int64 {
 	}
 	first, last := -1, -1
 	for i, r := range items {
-		if removed[r.ID] {
+		if removed[r] {
 			if first < 0 {
 				first = i
 			}
@@ -474,13 +491,13 @@ func (a *App) neighborAfter(ids []int64) int64 {
 		return 0
 	}
 	for i := last + 1; i < len(items); i++ {
-		if !removed[items[i].ID] {
-			return items[i].ID
+		if !removed[items[i]] {
+			return items[i]
 		}
 	}
 	for i := first - 1; i >= 0; i-- {
-		if !removed[items[i].ID] {
-			return items[i].ID
+		if !removed[items[i]] {
+			return items[i]
 		}
 	}
 	return 0
@@ -499,7 +516,7 @@ func (a *App) doAsk() {
 			a.setStatus(trf("已将 %d 个条目移到回收站", len(ids)))
 		}
 	case "remove":
-		err = a.st.RemoveFromCollection(coll, ids)
+		err = a.removeFromHomes(ids, coll, 0)
 	case "erase":
 		keep = a.neighborAfter(ids)
 		err = a.st.EraseItems(ids)
@@ -1048,8 +1065,8 @@ func (a *App) canDrop(k string, v any) bool {
 			if to == 0 {
 				return false
 			}
-			cur := a.sig().cur.Peek()
-			return len(a.topIDs(ids)) > 0 && !(cur.kind == "coll" && cur.id == to)
+			top := a.topIDs(ids)
+			return len(top) > 0 && !a.allInside(top, to)
 		}
 		return false
 	}
