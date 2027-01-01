@@ -192,8 +192,7 @@ func (s *Store) ListItemsRecursive(coll int64, sortBy string, desc bool, limit i
 		return nil, err
 	}
 	q := `SELECT i.id, i.type, i.title, i.creators_sort, i.date, i.added, i.modified FROM items i
-		JOIN collection_items ci ON ci.item=i.id
-		WHERE ci.coll IN (` + joinIDs(tree) + `) AND i.deleted=0 GROUP BY i.id ORDER BY ` + sortOrder(sortBy, desc)
+		WHERE i.id IN (SELECT item FROM collection_items WHERE coll IN (` + joinIDs(tree) + `)) AND i.deleted=0 ORDER BY ` + sortOrder(sortBy, desc)
 	if limit > 0 {
 		q += fmt.Sprintf(" LIMIT %d", limit)
 	}
