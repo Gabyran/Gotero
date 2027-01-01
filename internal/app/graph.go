@@ -506,6 +506,11 @@ func (a *App) graphView() {
 	})
 }
 
+func (g *graphState) labelled(i int) bool {
+	n := g.nodes[i]
+	return len(g.nodes) <= 60 || g.zoom > 1.25 || n.Root || n.ID == g.sel || i == g.hover
+}
+
 func (a *App) drawGraph(p *ui.Painter, rect ui.Rect, t *ui.Theme) {
 	g := &a.graph
 	cx, cy := rect.X+rect.W/2, rect.Y+rect.H/2
@@ -527,7 +532,6 @@ func (a *App) drawGraph(p *ui.Painter, rect ui.Rect, t *ui.Theme) {
 		}
 		p.StrokePath(path, graphLineWidth(e.Kind), t.Resolve(graphLineColor(e.Kind)))
 	}
-	showLabels := len(g.nodes) <= 60 || g.zoom > 1.25
 	for i, n := range g.nodes {
 		x, y := toX(n.X), toY(n.Y)
 		if x < rect.X-40 || x > rect.X+rect.W+40 || y < rect.Y-40 || y > rect.Y+rect.H+40 {
@@ -554,7 +558,7 @@ func (a *App) drawGraph(p *ui.Painter, rect ui.Rect, t *ui.Theme) {
 		if n.Root && n.ID == g.sel && len(g.roots) > 1 {
 			p.StrokePath((&ui.Path{}).Circle(x, y, r*g.zoom+3), 1.2, accentCol)
 		}
-		if showLabels || n.Root || n.ID == g.sel || i == g.hover {
+		if g.labelled(i) {
 			label := truncate(n.Title, graphLabelMax)
 			size := float32(11) * min(max(g.zoom, 0.8), 1.3)
 			l := p.ShapeText(label, s.FontSize(size), 0)
